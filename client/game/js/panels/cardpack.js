@@ -777,7 +777,8 @@ function shimmerFace(slot, R) {
   // Ordered by SELECTOR, not by document order, so the name always leads even if
   // the card's markup is rearranged later.
   const parts = [];
-  for (const sel of SHIMMER_ORDER) front.querySelectorAll(sel).forEach(el => parts.push(el));
+  // (only what shows: an Archideck card's back is hidden behind its front until it's turned over)
+  for (const sel of SHIMMER_ORDER) front.querySelectorAll(sel).forEach(el => { if (el.getClientRects().length) parts.push(el); });
   if (!parts.length) return;
   // Spread the run across the rank's dwell, floored so a Common doesn't machine-gun
   // and capped so a Legendary's tail doesn't outlast the time the card is on screen.

@@ -11,9 +11,9 @@ import {
   beastMesh, sweep, tube, blob, spike, tuft, sheet, loop, eye, mammalHead, quadruped, arthropod, serpent, mound, batWing,
   add, sub, mul, madd, norm, cross, lerp3, rot, keys, smooth, fnoise, rng, C, mix, shade, GLOW, MAT, scaleFrom, triCount,
   shadeTo, glow, jointedLeg, socketEye, scaleEdge, veinAt, spotAt, PULSE, FILM, TRANSLUCENT, mark, vlen, furCoat, furOver,
-} from '/client/game/js/panels/gl/beast-kit.js';
-import { houndLook } from '/client/game/js/panels/gl/beast-looks.js';
-import { FIGURE_BONES, FIGURE_BONE } from '/client/game/js/panels/figure.js';
+} from './beast-kit.js';
+import { houndLook } from './beast-looks.js';
+import { FIGURE_BONES, FIGURE_BONE } from '../figure.js';
 
 export const GROUPS = [
   { key: 'people', label: 'People' },
@@ -1627,4 +1627,19 @@ for (const rcp of Object.values(BESTIARY)) {
     const fn = rcp[k];
     if (fn) rcp[k] = (M, t, o) => { M.pal = { ...palOf(fam), ...(rcp.pal || {}) }; return fn(M, t, o); };
   }
+}
+
+// A pet (content/pets, plugins/pets) on a trading card: the bestiary's cat in that pet's own coat, by the colours a
+// photograph shows (client/shared/archideck.js petPhotoLook). The Room Stage draws a pet from the cat kit
+// (gl/cat-kit.js) skinned on the GPU; a card is one still frame, so the beast kit's cat is the one that's built.
+// `look` is { base, nose, pads, iris, scale }; anything missing keeps the tom's.
+export function petCat(M, look = {}, t = 0) {
+  const base = look.base || CAT.coat, dark = shade(base, 0.62), pale = mix(base, '#efe6d6', 0.45);
+  return catFur(M, quadruped(M, {
+    ...CAT, seed: 23, scale: Math.max(0.3, Math.min(0.75, Number(look.scale) || 0.6)) * 0.7, scars: 0,
+    coat: base, back: dark, belly: pale, legs: base, paws: base, pads: look.pads || CAT.pads,
+    stripes: look.pattern === 'tabby' ? [26, dark, 0.3] : null,
+    head: { ...CAT.head, col: base, cheek: pale, tabby: dark, iris: look.iris || CAT.head.iris, nose: look.nose || CAT.head.nose, gape: 0, ears: () => 'prick' },
+    tail: { ...CAT.tail, col: base, rings: look.pattern === 'tabby' ? [8, dark] : null },
+  }, t));
 }

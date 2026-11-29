@@ -239,7 +239,7 @@ const PAPER = [0.95, 0.92, 0.85];
 export const PRINT_TUNE = { cell: 2.4, gain: 1.1, sat: 1.12, grain: 0.03, under: 0.18, screen: 0.5, rink: 1.45 };
 
 export function printPhoto(src, spec = {}) {
-  const W = PHOTO_W, H = PHOTO_H, T = PRINT_TUNE;
+  const W = spec.w || PHOTO_W, H = spec.h || PHOTO_H, T = PRINT_TUNE;
   // the source at print size, boosted
   const s = document.createElement('canvas'); s.width = W; s.height = H;
   const sx = s.getContext('2d', { willReadFrequently: true });
@@ -305,3 +305,304 @@ function seeded(str) {
   for (const ch of String(str)) { a ^= ch.charCodeAt(0); a = Math.imul(a, 16777619); }
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+
+// ── THE ARCHIDECK: an Architect card's photograph ──────────────────────────────
+// The front of an Architect card (plugins/cards renderCard, spec.photo) is its subject shot in ROOM's own renderer
+// (gl/room.js), the close-up figure for a person and the Bestiary's model for an enemy (gl/bestiary.js), in a
+// studio: a seamless sweep in the rank's colour and two gelled lamps (client/shared/archideck.js STUDIO). The pose
+// and camera were rolled when the card was struck and are only read here, so every copy of a card is one picture.
+//
+// TWO PASSES, ONE PRINT. The subject is shot on the sweep (the PLATE), then again on a flat unlit key colour, and
+// where the second frame isn't the key is the subject's MATTE. The plate is printed (printPhoto's four plates), and
+// the CUT-OUT is the same printed pixels through the matte, so the foil on the card can lie behind the subject and
+// a big pull can step out over its own frame (archicard.css). The key frame is only ever a matte, never a picture.
+// ⚠ COMIC INK ALWAYS. The house's ink is a setting (Settings → Cel Shading); a card is printed in the house style
+// whatever the reader has on, so the switch is thrown for the shot and put back in the same task.
+export const ARCHI_W = 320, ARCHI_H = 448;      // the card's front is 5:7
+const archiCache = new Map();
+let archiChain = Promise.resolve();
+export const ARCHI_CAM = { pad: 1.28, debug: false, last: null };
+
+/** The printed photograph for an Archideck photo spec: { plate, cut } as data URLs, or null if it can't be shot. */
+export function archiPhoto(spec) {
+  const key = JSON.stringify(spec);
+  let p = archiCache.get(key);
+  if (!p) {
+    p = archiChain = archiChain.then(() => archiShoot(spec)).catch((err) => { console.warn('[cards] archideck photo failed:', err?.message || err); return null; });
+    archiCache.set(key, p);
+  }
+  return p;
+}
+
+let studio = null;
+function studioRenderer() {
+  studio ??= (async () => {
+    const [{ createRoomRenderer }, people, mesh, kit, best, deck] = await Promise.all([
+      import('./gl/room.js'), import('./gl/room-people.js'), import('./gl/ballpark-mesh.js'), import('./gl/beast-kit.js'),
+      import('./gl/bestiary.js'), import('../../../shared/archideck.js'),
+    ]);
+    // ⚠ ON THE PAGE, OFF THE SCREEN: the renderer sizes its buffer from the canvas's own layout size
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    // (twice the print's size, so the crop that finishes the framing stays sharp)
+    canvas.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + ARCHI_W * 2 + 'px;height:' + ARCHI_H * 2 + 'px;pointer-events:none;';
+    document.body.appendChild(canvas);
+    const R = createRoomRenderer(canvas, {});
+    if (!R) { canvas.remove(); return null; }
+    people.preparePeople();
+    return { R, canvas, people, mesh, kit, best, deck };
+  })();
+  return studio;
+}
+
+// The sweep: a floor running back into a cove and up a wall, in one colour, lit (MATTE) for the plate and unlit
+// (the beast kit's GLOW) for the key. Sized to the subject so the cove sits just behind it.
+function sweepRoom(S, col, floor, size, unlit) {
+  const { createBatch, vtx, MAT } = S.mesh;
+  const mat = unlit ? S.kit.GLOW : MAT.MATTE;
+  const b = createBatch(4096);
+  const lin = (c) => c.map((v) => Math.pow(v / 255, 2.2));
+  const C = lin(col), F = lin(floor), W = Math.max(6, size * 5), back = -Math.max(1.2, size * 1.1), rCove = Math.max(0.8, size * 0.7), top = Math.max(6, size * 4);
+  const quad = (a, bb, c, d, n, k) => { for (const p of [a, bb, c, a, c, d]) vtx(b, p, n, [0, 0], k, mat); };
+  // the floor, coming forward past the lens
+  const front = Math.max(8, size * 6);
+  quad([-W, 0, front], [W, 0, front], [W, 0, back + rCove], [-W, 0, back + rCove], [0, 1, 0], unlit ? C : F);
+  // the cove, a quarter round in steps, the floor's colour turning into the wall's
+  const N = 10;
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * Math.PI / 2, a1 = ((i + 1) / N) * Math.PI / 2;
+    const p = (a) => [back + rCove - Math.sin(a) * rCove, rCove - Math.cos(a) * rCove];
+    const [z0, y0] = p(a0), [z1, y1] = p(a1), k = (i + 0.5) / N;
+    const n = [0, Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2)];
+    const c = unlit ? C : F.map((v, j) => v + (C[j] - v) * k);
+    quad([-W, y0, z0], [W, y0, z0], [W, y1, z1], [-W, y1, z1], n, c);
+  }
+  quad([-W, rCove, back], [W, rCove, back], [W, top, back], [-W, top, back], [0, 0, 1], C);
+  return { solid: b, screen: createBatch(1), glass: createBatch(1), view: createBatch(1), textured: new Map() };
+}
+
+const KEY_RGB = [255, 0, 255];
+async function archiShoot(spec) {
+  const S = await studioRenderer();
+  if (!S || !spec?.subject) return null;
+  const { R, canvas, people, kit, best, deck } = S;
+  const subj = spec.subject, pose = spec.pose || {}, cam = spec.cam || {};
+  const L = { world: (u, v, y) => [u, y, v], r: [1, 0, 0], f: [0, 0, 1] };
+  // the subject faces +z toward the lens, turned a little toward the camera's swing
+  const yaw = (cam.az || 0) * 0.55 + (cam.turn || 0);
+  const beasts = S.mesh.createBatch(8192);
+  let recs = [], size = [0.45, 1.8, 0.35, 0];
+  const t = Number(pose.t) || 0;
+  const faceTo = [Math.sin(yaw), 0, Math.cos(yaw)];
+  if (subj.kind === 'figure') {
+    const body = { id: subj.id || 'archideck', at: [0, 0], yaw, pose: 'stand', sculpt: true, sex: subj.sex || 'male',
+      ...(subj.figure ? { figure: subj.figure } : {}), ...(pose.clip ? { clip: pose.clip, phase: pose.phase ?? 0.5 } : {}),
+      mood: { m: pose.mood || 'neutral', i: pose.moodI ?? 0.7 }, gaze: pose.gaze || [0, 0] };
+    recs = figureRecs(people, L, body);
+    size = [0.45, 1.8, 0.35, 0];
+  } else if (subj.kind === 'enemy') {
+    const rcp = best.BESTIARY[subj.ref];
+    if (!rcp) return null;
+    if (rcp.build) {
+      const M = kit.beastMesh();
+      rcp.build(M, t);
+      kit.toBatch(beasts, M, kit.placeAt([0, 0, 0], faceTo));
+      size = extentSize(kit.extentOf(M));
+    } else if (rcp.figure) {
+      const body = { ...best.figureBody(subj.ref, rcp, [0, 0], yaw, t), ...(rcp.clip ? { phase: pose.phase ?? 0.5 } : {}) };
+      recs = figureRecs(people, L, body, (rec) => {
+        if (rcp.key) rec.key = { ...rec.key, ...rcp.key };
+        if (rcp.stretch) best.stretchRows(rec.rows, rcp.stretch);
+        if (rcp.gear) { const M = kit.beastMesh(); try { rcp.gear(M, t); } catch (e) { console.warn(subj.ref, e); } kit.toBatch(beasts, M, kit.boneXf(rec.rows)); }
+      });
+      const h = (rcp.height || 1.78) * (rcp.size || 1);
+      size = [0.45 * (rcp.width || 1), h, 0.35, 0];
+    }
+  } else if (subj.kind === 'cat') {
+    const M = kit.beastMesh();
+    best.petCat(M, subj.look || {}, t);
+    kit.toBatch(beasts, M, kit.placeAt([0, 0, 0], faceTo));
+    size = extentSize(kit.extentOf(M));
+  }
+  // The camera: the framing's share of the subject's height filling the frame, aimed at the middle of that share,
+  // swung round and up or down as the card rolled, and the whole width of anything wide kept in.
+  const fr = deck.FRAMING[pose.frame] || deck.FRAMING.full;
+  // (the width as the lens sees it: the subject's width across, its depth as far as the camera's swing shows it)
+  const az = Math.abs(cam.az || 0) + Math.abs(yaw) * 0.5;
+  const base = size[3] || 0, tall = Math.max(0.05, size[1] - base), wide = 2 * (size[0] * Math.abs(Math.cos(az)) + size[2] * Math.abs(Math.sin(az)));
+  const fov = cam.fov || 28, aspect = ARCHI_W / ARCHI_H;
+  const person = recs.length > 0 && subj.kind !== 'cat';
+  const shown = person ? tall * fr.fill : tall;
+  const needV = Math.max(shown, (person && pose.frame !== 'full') ? 0 : wide / aspect) * ARCHI_CAM.pad;
+  let dist = needV / 2 / Math.tan(fov * Math.PI / 360) + size[2] * 0.6;
+  // aimed a little below the middle of what's shown, so the subject stands clear of the name plate
+  // (a portrait is cropped at the plate on purpose, so it keeps headroom instead)
+  const at = [0, base + (person ? tall - shown * 0.5 + tall * 0.015 : tall * 0.5) - needV * (person && pose.frame !== 'full' ? -0.04 : 0.1), 0];
+  const camYaw = Math.PI + (cam.az || 0), pitch = cam.el || 0;
+  const cy = Math.cos(pitch);
+  const eye = [at[0] - Math.sin(camYaw) * cy * dist, Math.max(0.05, at[1] - Math.sin(pitch) * dist), at[2] - Math.cos(camYaw) * cy * dist];
+  const st = deck.STUDIO[spec.studio?.rank] || deck.STUDIO.common, big = Math.max(tall, wide, 1);
+  const lamps = [
+    { p: [eye[0] * 0.6 + big * 0.9, Math.max(2.6, big * 1.7), eye[2] * 0.6 + big * 0.3], k: 1.5 * st.keyK, tint: st.key },
+    { p: [-eye[0] * 0.5 - big * 0.5, big * 0.8 + 0.5, -Math.max(1.0, big * 0.9)], k: 1.2 * st.backK, tint: st.back },
+  ];
+  if (spec.studio?.sweep === 'spot') lamps.push({ p: [0, big * 2.6, -Math.max(1, big * 0.8)], k: 0.9, tint: st.back });
+  const light = { lamp: lamps[0].p, lamps, lampOn: true, day: 0.15, sky: [0.75, 0.82, 0.95], rim: 1.2, dof: false,
+    win: { p: [-30, 2, 2], n: [1, 0, 0], a: [0, 0, 0.01], b: [0, 0.01, 0] } };
+  const view = { eye, yaw: camYaw, pitch, fov };
+  R.setBeasts(beasts);
+  R.setFigures(recs);
+  // the plate, on the sweep
+  R.setRoom(sweepRoom(S, st.paper, st.floor, big, false), () => null);
+  // ⚠ A PERSON WAITS FOR THE FINISHED FIGURE. Until the lit programs link and the faces upload, the figure layer
+  // draws a flat stand-in, and a card is printed once: drawn now, it would be a black silhouette for good (in this
+  // session's cache). The first card of a session can wait a while for the link; the rest find it done.
+  if (recs.length) await figuresFinished(R, view, light);
+  const had = globalThis.__houseComic;
+  globalThis.__houseComic = true;
+  try {
+    const keyRoom = sweepRoom(S, KEY_RGB, KEY_RGB, big, true), plateRoom = sweepRoom(S, st.paper, st.floor, big, false);
+    // THE FRAMING IS MEASURED, NOT GUESSED. A model's bounds take in fur, halos and a tail the lens hardly sees, so
+    // a whole subject is first shot on the key, its matte measured, and the camera moved in and across until what
+    // shows fills the frame above the name plate. A portrait (knee, waist) is cropped on purpose and keeps its framing.
+    // Up to four looks, none moving in more than 1.8 times: moving in on something with depth grows its near end more than its far one.
+    if (!person || pose.frame === 'full') for (let pass = 0; pass < 4; pass++) {
+      R.setRoom(keyRoom, () => null);
+      R.render(view, light);
+      const box = matteBox(canvas);
+      if (ARCHI_CAM.debug) (ARCHI_CAM.boxes ||= []).push({ pass, box, at: at.slice(), dist });
+      if (box) {
+        const tanH = Math.tan(fov * Math.PI / 360);
+        const right = [-Math.cos(camYaw), 0, Math.sin(camYaw)];
+        const move = (nx, ny, d) => { const h = 2 * d * tanH; for (let i = 0; i < 3; i++) at[i] += right[i] * nx * h * aspect; at[1] -= ny * h; };
+        // centre it, at the distance it was shot from
+        move((box[0] + box[2]) / 2 - 0.5, (box[1] + box[3]) / 2 - 0.5, dist);
+        // in or out until it fills the frame above the plate, then down so it stands clear of it
+        // a subject running off an edge measures smaller than it is, so it only ever comes back out
+        const off = box[0] <= 0.01 || box[1] <= 0.01 || box[2] >= 0.99 || box[3] >= 0.99;
+        let k = Math.max(0.4, Math.min(1.8, Math.min(0.7 / Math.max(0.01, box[2] - box[0]), 0.5 / Math.max(0.01, box[3] - box[1]))));
+        if (off) k = Math.min(k, 0.7);
+        if (pass && !off && Math.abs(k - 1) < 0.06) break;
+        dist /= k;
+        move(0, 0.09, dist);
+        // ⚠ THE LENS STAYS ABOVE THE FLOOR. Something rat-high wants the camera under it to sit higher in the frame;
+        // held at the floor instead, the camera tips down by as much, which puts it where it was meant to go.
+        const p0 = view.pitch, cp = Math.cos(p0);
+        let ey = at[1] - Math.sin(p0) * dist;
+        if (ey < 0.04) { ey = 0.04; view.pitch = Math.asin(Math.max(-0.9, Math.min(0.9, (at[1] - ey) / dist))); }
+        view.eye = [at[0] - Math.sin(camYaw) * cp * dist, ey, at[2] - Math.cos(camYaw) * cp * dist];
+      }
+    }
+    R.setRoom(plateRoom, () => null);
+    R.render(view, light);
+    const plate = copyOf(canvas);
+    // the key, for the matte
+    R.setRoom(keyRoom, () => null);
+    R.render(view, light);
+    const key = copyOf(canvas);
+    if (ARCHI_CAM.debug) ARCHI_CAM.last = { plate, key };
+    globalThis.__houseComic = had;
+    // and the crop that finishes the framing: the camera's looks get a deep subject near, never exact
+    const crop = !person || pose.frame === 'full' ? cropTo(matteBox(key), key.width, key.height) : null;
+    return await printArchi(crop ? cropped(plate, crop) : plate, crop ? cropped(key, crop) : key, spec);
+  } finally { globalThis.__houseComic = had; }
+}
+
+const FIG_WAIT_MS = 4 * 60 * 1000;
+async function figuresFinished(R, view, light) {
+  const t0 = performance.now();
+  while (!R.figuresFinished && performance.now() - t0 < FIG_WAIT_MS) {
+    R.render(view, light);
+    await new Promise((res) => setTimeout(res, 300));
+  }
+}
+
+// A body's record off figurePeople, posed and held. ⚠ figurePeople eases between a person's clips by their id, so a
+// person shot once in another pose would come out halfway back to it: the record is asked for twice, the second
+// time long after any ease would have finished.
+let figClock = 1000;
+function figureRecs(people, L, body, after) {
+  figClock += 100;
+  people.figurePeople(L, [body], figClock, { level: 'hd' });
+  const [rec] = people.figurePeople(L, [body], figClock + 30, { level: 'hd' });
+  if (!rec) return [];
+  after?.(rec);
+  return [rec];
+}
+// How much a pixel is the key, 0..1. The key comes out of the renderer tone mapped and brighter in the middle of
+// the frame than at its edges, so it's told by its CHROMA, not its colour: red and blue together, well over green.
+// A subject's own magenta would key out too, which is why the key is the one hue nothing in the city is painted.
+function keyness(r, g, b) {
+  const m = Math.min(r, b) - g - Math.abs(r - b) * 1.2;
+  return Math.max(0, Math.min(1, (m - 45) / 50));
+}
+
+// The 5:7 rectangle of a frame (w × h) that puts the subject (its matte's box, 0..1) at the card's framing: 58% of
+// the height or 80% of the width, its middle at 41% down. Never smaller than half the frame (it'd go soft), and
+// moved back inside the frame if it runs off it. Null when there's nothing to frame.
+function cropTo(box, w, h) {
+  if (!box) return null;
+  const aspect = ARCHI_W / ARCHI_H;
+  let ch = Math.max((box[3] - box[1]) * h / 0.58, (box[2] - box[0]) * w / 0.8 / aspect);
+  ch = Math.max(h * 0.5, Math.min(h, ch));
+  const cw = Math.min(w, ch * aspect);
+  ch = cw / aspect;
+  let x = ((box[0] + box[2]) / 2) * w - cw / 2, y = ((box[1] + box[3]) / 2) * h - ch * 0.41;
+  x = Math.max(0, Math.min(w - cw, x)); y = Math.max(0, Math.min(h - ch, y));
+  return [x, y, cw, ch];
+}
+function cropped(src, [x, y, w, h]) {
+  const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
+  c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+  return c;
+}
+
+// Where the subject is in a key frame, as [x0, y0, x1, y1] in 0..1 of the frame, or null when there's nothing there.
+function matteBox(src) {
+  const w = 80, h = 112, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(src, 0, 0, w, h);
+  const D = x.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+    const o = (y * w + i) * 4;
+    if (keyness(D[o], D[o + 1], D[o + 2]) > 0.5) continue;
+    if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h];
+}
+const extentSize = ([lo, hi]) => [Math.max(Math.abs(lo[0]), hi[0], 0.03), Math.max(0.03, hi[1]), Math.max(Math.abs(lo[2]), hi[2], 0.03), Math.max(0, lo[1])];
+
+// The print: the plate through printPhoto's four plates at the card's size, and the cut-out as those printed pixels
+// where the key frame isn't the key. The matte is softened a pixel at its edge so the cut-out doesn't stair-step.
+async function printArchi(plateSrc, keySrc, spec) {
+  const W = ARCHI_W, H = ARCHI_H;
+  const plateUrl = printPhoto(plateSrc, { name: JSON.stringify(spec.subject).slice(0, 60), w: W, h: H });
+  const km = document.createElement('canvas'); km.width = W; km.height = H;
+  const kx = km.getContext('2d', { willReadFrequently: true });
+  kx.drawImage(keySrc, 0, 0, W, H);
+  const K = kx.getImageData(0, 0, W, H).data;
+  const alpha = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) alpha[i] = 1 - keyness(K[i * 4], K[i * 4 + 1], K[i * 4 + 2]);
+  const img = await loadImg(plateUrl);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(img, 0, 0, W, H);
+  const P = cx.getImageData(0, 0, W, H);
+  let any = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let a = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = Math.max(0, Math.min(W - 1, x + dx)), yy = Math.max(0, Math.min(H - 1, y + dy));
+      a += alpha[yy * W + xx];
+    }
+    const v = Math.round(Math.min(1, (a / 9) * 1.15) * 255);
+    P.data[(y * W + x) * 4 + 3] = v;
+    any += v > 128 ? 1 : 0;
+  }
+  cx.putImageData(P, 0, 0);
+  // a frame with nothing in it (the subject off the edge, or a renderer that drew nothing) is a failed shot
+  if (any < W * H * 0.005) return null;
+  return { plate: plateUrl, cut: c.toDataURL('image/png') };
+}
+const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });

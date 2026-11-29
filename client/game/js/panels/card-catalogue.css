@@ -1,0 +1,74 @@
+/* THE CARD CATALOGUE (card-catalogue.js): a binder lying open, two pages of plastic pockets on a dark table. */
+#card-catalogue-overlay { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(40,32,26,.92), rgba(6,5,6,.97)); --lx: 50%; --ly: 30%; }
+.cat-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(96vw, 1180px); }
+.cat-head { display: flex; align-items: baseline; gap: 14px; width: 100%; color: var(--text, #ddd); font-size: 13px; letter-spacing: .06em; }
+.cat-head b { font-size: 16px; letter-spacing: .12em; text-transform: uppercase; }
+.cat-head span { color: var(--text-dim, #8a8a96); flex: 1; }
+.cat-x { background: none; border: 1px solid rgba(255,255,255,.25); color: #ddd; border-radius: 4px; padding: 2px 9px; cursor: pointer; }
+
+/* the binder: two pages and the spine's rings, on a black vinyl cover a little bigger than the pages */
+.cat-binder { position: relative; display: grid; grid-template-columns: 1fr 34px 1fr; gap: 0; width: 100%; padding: 14px;
+  border-radius: 14px; background: linear-gradient(160deg, #1c1b20, #0c0c0f); box-shadow: 0 30px 70px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.05);
+  perspective: 2200px; }
+.cat-binder.single { grid-template-columns: 1fr; width: min(96vw, 560px); }
+.cat-binder.single .cat-rings, .cat-binder.single .cat-right { display: none; }
+.cat-page { position: relative; padding: 14px 14px 26px; border-radius: 6px; background: linear-gradient(180deg, #e9e6df, #d8d3c8);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), inset 14px 0 18px -14px rgba(0,0,0,.35); min-height: 100px; }
+.cat-right { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), inset -14px 0 18px -14px rgba(0,0,0,.35); }
+.cat-rings { display: flex; flex-direction: column; justify-content: space-around; align-items: center; }
+.cat-rings i { display: block; width: 26px; height: 12px; border-radius: 7px; background: linear-gradient(180deg, #f4f4f8, #8a8c96 50%, #3a3c44); box-shadow: 0 2px 3px rgba(0,0,0,.6); }
+.cat-endpaper { height: 100%; min-height: 200px; border-radius: 4px; background: repeating-linear-gradient(45deg, #cfc9bc 0 6px, #d8d3c8 6px 12px); }
+.cat-folio { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 10px; letter-spacing: .3em; color: #6a655c; }
+
+/* the pockets: clear plastic, a seam at the top, gone milky at the edges, catching the light where the pointer is */
+.cat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cat-pocket { position: relative; aspect-ratio: 5 / 7; border-radius: 4px; background: rgba(255,255,255,.22);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.65), inset 0 0 10px rgba(255,255,255,.45), 0 1px 2px rgba(0,0,0,.15); }
+.cat-pocket::before { content: ''; position: absolute; left: 6%; right: 6%; top: 5px; height: 2px; border-radius: 2px; background: rgba(0,0,0,.12); z-index: 3; }
+.cat-pocket.full { cursor: zoom-in; }
+.cat-pocket .cat-card { position: absolute; inset: 4px; }
+.cat-pocket .cat-card .archi-front { box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.cat-pocket .cat-card .card-face:not(.archi) { display: block; height: 100%; overflow: hidden; margin: 0; padding: 6px; font-size: 7px; line-height: 1.3; max-width: none; }
+.cat-sheen { position: absolute; inset: 0; z-index: 4; border-radius: 4px; pointer-events: none;
+  background: radial-gradient(60% 40% at var(--lx) var(--ly), rgba(255,255,255,.55), transparent 70%),
+    linear-gradient(115deg, transparent 30%, rgba(255,255,255,.28) 46%, transparent 52%, transparent 60%, rgba(255,255,255,.12) 66%, transparent 72%);
+  mix-blend-mode: screen; }
+.cat-pocket.full:hover .cat-card { transform: translateY(-3px); transition: transform .15s; }
+
+/* the turning leaf */
+.cat-leaf { position: absolute; top: 14px; bottom: 14px; width: calc(50% - 31px); right: 14px; display: none; transform-style: preserve-3d; pointer-events: none; }
+.cat-leaf.fwd { right: 14px; transform-origin: calc(-17px) 50%; }
+.cat-leaf.back { left: 14px; right: auto; transform-origin: calc(100% + 17px) 50%; }
+.cat-leaf.single { width: calc(100% - 28px); }
+.cat-leaf.single.fwd { transform-origin: 0 50%; }
+.cat-leaf.single.back { transform-origin: 100% 50%; }
+.cat-leaf.go { display: block; }
+.cat-leaf.go.fwd { animation: cat-turn-fwd .55s cubic-bezier(.4,.1,.3,1) forwards; }
+.cat-leaf.go.back { animation: cat-turn-back .55s cubic-bezier(.4,.1,.3,1) forwards; }
+.cat-leaf-front, .cat-leaf-back { position: absolute; inset: 0; border-radius: 6px; backface-visibility: hidden;
+  background: linear-gradient(90deg, #d0cbc0, #ece9e2 40%, #cfc9bc); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.cat-leaf-back { transform: rotateY(180deg); background: linear-gradient(270deg, #d0cbc0, #ece9e2 40%, #cfc9bc); }
+@keyframes cat-turn-fwd { from { transform: rotateY(0deg); } to { transform: rotateY(-180deg); } }
+@keyframes cat-turn-back { from { transform: rotateY(0deg); } to { transform: rotateY(180deg); } }
+
+.cat-foot { display: flex; align-items: center; gap: 16px; color: var(--text-dim, #8a8a96); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.cat-turn { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.2); color: #ddd; border-radius: 50%; width: 34px; height: 34px; cursor: pointer; }
+.cat-turn:hover { background: rgba(255,255,255,.14); }
+.cat-hint { color: var(--text-dim, #8a8a96); font-size: 11px; }
+
+/* a card lifted out of its pocket */
+.cat-lift { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  background: rgba(0,0,0,.6); opacity: 0; transition: opacity .2s; cursor: zoom-out; }
+.cat-lift.on { opacity: 1; }
+.cat-big { position: relative; width: min(78vw, 360px); aspect-ratio: 5 / 7; transform: translateY(30px) scale(.85); transition: transform .3s cubic-bezier(.2,1.3,.4,1); }
+.cat-lift.on .cat-big { transform: none; }
+.cat-big .archi-front { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) !important; }
+.cat-big .card-face:not(.archi) { display: block; height: 100%; overflow-y: auto; margin: 0; max-width: none; font-size: 12px; }
+.cat-big .archi-front .archi-name { font-size: 28px; }
+.cat-big-hint { color: #bbb; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-leaf.go.fwd, .cat-leaf.go.back { animation-duration: .01s; }
+  .cat-big, .cat-lift { transition: none; }
+}

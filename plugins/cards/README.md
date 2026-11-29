@@ -1,6 +1,6 @@
 # cards — trading cards, minting, packs
 
-**Built 2026-07-30.** Design write-up: [docs/proposals/trading-cards.md](../../docs/proposals/trading-cards.md).
+**Built 2026-07-30.** The Archideck (3D photographs and catalogues) built 2026-11-28. Design write-up: [docs/proposals/trading-cards.md](../../docs/proposals/trading-cards.md).
 
 A card is a **frozen snapshot of somebody**. Three subject types share one shell:
 
@@ -126,6 +126,8 @@ Cards struck before marks existed were given them once, in 2026-08.
 | `openpack` / `tear` | anywhere you're carrying a sleeve | consumes one sleeve, **rolls**, reveals; `openpack deadball` / `openpack puck` tears a league sleeve |
 | `cards` | anywhere | your shelf; `cards <name>` reads one in full |
 | `scrap` | `flags.card_mint` furniture | eats duplicates at ₵25 each |
+| `catalogue` / `catalog` | anywhere (`buy` at a card machine) | `add`, `remove`, `set on <table>`, `pickup`, `name <title>`, `buy`; bare, lists yours and any lying here |
+| `thumb` | a catalogue lying here, or your own (`thumb mine`) | opens the binder viewer |
 
 Packs: sleeve **size is rolled** (4/5/6/7, plus a 1% nine-card mis-cut). Every card but the last
 rolls against the pool; the last excludes Common, so every sleeve holds at least an Uncommon. Cards
@@ -259,6 +261,33 @@ Two contracts worth not undoing, both regress-tested:
   a name on it is a shopping list, and it would leak the roster of everyone who has minted.
 
 Cold path: two reads, only when the app is opened. No tick, no cache.
+
+## The Archideck (first edition, 2026-11-28)
+
+Every Architect card is now two-sided, like a real trading card. The **front** is a photograph of the subject in 3D, posed in a studio; the **back** is everything the card always said (the prose, the quote, the record). The sports cards keep their own fronts and backs (below); this is the Architect set. All earlier cards were taken back and the set struck again as the Archideck's first edition (`scripts/oneshots/archideck-reset.mjs`).
+
+**What the photograph is, as data.** `client/shared/archideck.js` `rollPhoto` decides the pose, the face they pull, the camera and the studio once, from the card's own seed, and the card keeps it on `spec.photo`. The client only reads it, so every copy of a card is the same picture, and a change to the pose tables changes only cards struck after it. People stand in weighted, natural poses (a hip out, arms folded, a hand at the chin); an armed player stands as their weapon holds them; an animal or enemy is caught at a moment of its own clip. The top of the ladder gets a lower camera and a tipped horizon.
+
+**Who is in it** is `photo.js`:
+
+- a **player** is their body (the MORPHEX columns, `player-figure.js`) in exactly what they had on at the terminal (`paper-doll.js figureWorn`, the Pack's reading of a worn row). The mint preview picks the pose and the strike reuses it.
+- an **NPC** is their settled look (`figure-text.js npcFigure`: authored, or read from their description and clothes, in work clothes on shift) and their id, which rolls whatever the look leaves open, as ROOM does. So they wear on the card what they wear in their flat.
+- a **pet** is the bestiary's cat in its own coat (`content/pets`).
+- an **enemy** is its recipe in `client/game/js/panels/gl/bestiary.js` (moved there from the Modelshop for this): every one of the 72 has one, a person built on the close-up figure or a beast from the beast kit.
+
+**How it's shot** is `card-photo.js` `archiPhoto`, in ROOM's own renderer, comic ink always on. The subject stands on a seamless sweep in the rank's colour under two gelled lamps (`STUDIO`). A whole subject is framed by measurement, not by its model's bounds: it's shot on a magenta key, its matte measured, the camera moved in (up to four looks, a low animal tipping the lens down rather than going under the floor), and the frame cropped to put it above the name plate. Then it's shot twice more: the **plate** on the sweep, and the subject alone on the key for a **cut-out**. Both are printed through the same four-colour halftone as the sports photos. ⚠ A person's shot waits until the figure layer is finished (`R.figuresFinished`: the lit programs linked and the faces uploaded), or the first card of a session would be printed as a black stand-in.
+
+**The effects** are `archicard.js` and `archicard.css`. The front is layers: the plate, the rank's foil, the cut-out in front of the foil, the frame, the type and a glint. The foil climbs the ladder: paper on a Common, a silver sheen, a prismatic sweep behind the subject on a Rare with a foil frame, a full reverse-holo star field on an Epic, glittering gold leaf on a Legendary, and the Architect's own scan lines over a void, the picture slipping now and then. A Legendary's and an Architect's subject steps out over the top of its own frame. Over the card the pointer is the light: the front leans toward it, the plate and the cut-out move by different amounts for depth, and the foil's colour rakes across with it. One observer installed at boot shoots every card that reaches the page (the log, the pack reveal, the Binder, a catalogue), so nothing that shows a card has to know about any of it. In the log the front sits beside the back; everywhere else it's one side at a time with a turn-over control.
+
+## Catalogues
+
+A **card catalogue** (`card_catalogue`, ₵400 from any card machine: `catalogue buy`) is a clear plastic binder of 54 pockets, nine to a page. `catalogue.js` holds it.
+
+- Carried, it's an ordinary item and its pockets are its row's `custom_data.cards`. `catalogue add <card>` takes one copy off your shelf and slots it; `catalogue remove <card>` puts it back on the shelf of whoever takes it out. A card in a catalogue is on nobody's shelf, so giving the catalogue away gives its cards with it.
+- `catalogue set on <table>` lays it open on a table, desk or counter: the carried row becomes a player-placed furniture row (origin `player`, never touched by the content pipeline), its pockets moved to `flags.cards`, with `look.drawn` false so the Room Stage doesn't stand it on the floor as a piece of its own. Anybody in the room can `thumb` it; only the one who set it out can `catalogue pickup` it or change what's in it. Six at most to a room.
+- `thumb` opens the viewer (`card-catalogue.js`): a binder lying open, two pages of plastic pockets catching the light, pages that turn, and a card you can lift out of its pocket, big, to tilt in the light and turn over. One page at a time on a phone. The list of what's in it goes to the log too.
+
+The reset empties every catalogue's pockets along with every shelf.
 
 ## Sports cards: the Deadball and Cluster Puck season sets
 

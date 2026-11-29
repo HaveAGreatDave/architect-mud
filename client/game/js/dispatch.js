@@ -27,7 +27,7 @@ import { openContainerPanel, refreshContainerPanel, getActiveContainerId, showCo
 import {
   openWardrobePanel, refreshWardrobePanel, getActiveWardrobeId, showWardrobeNotify, openLightViewDialog,
   openMorphexPanel, closeMorphexPanel, openAtmPanel, closeAtmPanel, updateAtmPanel, playAtmDrainSfx,
-  openPianoPanel, closePianoPanel, onRoomNote, onVoiceConfig, openCardMachinePanel, cardMachineVend, openPackReveal,
+  openPianoPanel, closePianoPanel, onRoomNote, onVoiceConfig, openCardMachinePanel, cardMachineVend, openPackReveal, openCardCatalogue,
   openSlotsPanel, openCardMintPanel, cardMintStruck, openCorpConsole, updateCorpConsole, openCorpMap,
   openMediaDeckPanel, updateMediaDeckBroadcast, applyMediaDeckOverlay, openDeviceInspectPanel, consumeExamineLogSuppression,
   openCircuitHack, openTextBreach, isTextBreachActive, openNullBoard, openTextNullBoard, isTextNullActive,
@@ -1630,6 +1630,8 @@ const handlers = {
     roomMod?.then((m) => m.closeRoomStage(true)).catch(() => {});
   },
   cardpack_open: (msg) => { if (msg.render !== 'log') openPackReveal(msg); if (msg.message) appendHtml(msg.message, 'loot'); },
+  // a card catalogue thumbed through: the binder is the show, the list in the log is the record
+  card_catalogue: (msg) => { if (msg.render !== 'log') openCardCatalogue(msg); if (msg.message) appendHtml(msg.message, 'loot'); },
   // Same contract again: the cabinet is the show, the character box is the
   // record and always prints, so the bottom rung losing the panel loses nothing.
   // The cabinet and the character box are the same information; print the box

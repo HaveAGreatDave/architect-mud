@@ -1,0 +1,12 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "card_catalogue",
+  "name": "card catalogue",
+  "tags": {
+    "description": "A clear plastic binder of card pockets, nine to a page and six pages, ARCHIDECK on the spine. The pockets go milky at the creases with thumbing. Slot cards in, or leave it open on a table for whoever comes by."
+  },
+  "type": "misc",
+  "value": 400,
+  "weight": 340
+}

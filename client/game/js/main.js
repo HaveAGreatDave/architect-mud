@@ -1440,3 +1440,7 @@ for (const id of ["minimap-grid", "minimap-grid-mob", "minimap-grid-hud"]) {
 		{ passive: true },
 	);
 })();
+
+// Architect trading cards (panels/archicard.js): one observer shoots every card's photo and lights its foil,
+// wherever a card reaches the page (the log, the pack reveal, the Binder, a catalogue).
+import('./panels/archicard.js').then((m) => m.ensureArchiCards()).catch((err) => console.warn('[cards] archicard:', err?.message || err));

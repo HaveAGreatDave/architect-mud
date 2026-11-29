@@ -556,6 +556,83 @@ export default async function regress({ run, check, getPlayer }) {
     r = await run('scrap');
     check('scrap with no dupes answers cleanly', r?.type === 'output', JSON.stringify(r)?.slice(0, 120));
 
+    // ── the Archideck: every card's photograph, rolled once ───────────────────
+    {
+      const AD = await import('../../client/shared/archideck.js');
+      const PH = await import('./photo.js');
+      const { renderCard: RC } = await import('./index.js');
+      const a1 = AD.rollPhoto({ kind: 'enemy', ref: 'enemy_scav' }, { rarity: 'rare', seed: 'enemy:enemy_scav' });
+      const a2 = AD.rollPhoto({ kind: 'enemy', ref: 'enemy_scav' }, { rarity: 'rare', seed: 'enemy:enemy_scav' });
+      check("a card's photograph is the same every time it's rolled from its seed", JSON.stringify(a1) === JSON.stringify(a2));
+      const clips = new Set(Array.from({ length: 24 }, (_, i) => AD.rollPhoto({ kind: 'figure', id: 'x' }, { seed: 's' + i }).pose.clip));
+      check('people are posed differently from card to card', clips.size >= 6, [...clips].join(','));
+      const armed = AD.rollPhoto({ kind: 'figure', id: 'x' }, { seed: 'q', weapon: 'firearms' }).pose.clip;
+      check('an armed subject stands as a gun holds them', ['guard', 'guardScan', 'holdup', 'point'].includes(armed), armed);
+      check('the top of the ladder is shot with a tipped horizon', AD.rollPhoto({ kind: 'figure', id: 'x' }, { seed: 'q', rarity: 'legendary' }).cam.roll !== 0
+        && AD.rollPhoto({ kind: 'figure', id: 'x' }, { seed: 'q', rarity: 'common' }).cam.roll === 0);
+      // a player is printed in what they had on at the terminal
+      const { rows: torso } = await query(`SELECT id FROM items WHERE tags->>'slot' = 'torso' AND tags->>'layer' IS DISTINCT FROM 'underwear' LIMIT 1`);
+      const bare = PH.playerPhoto({ id: 'p1', biological_sex: 'male' }, [], 'common', 'p1:1');
+      const dressed = torso[0] ? PH.playerPhoto({ id: 'p1', biological_sex: 'male' }, [{ item_id: torso[0].id, layer: 2 }], 'common', 'p1:1') : null;
+      check("a player's photograph carries their body and their clothes", bare.subject.kind === 'figure' && !!bare.subject.figure && bare.subject.figure.wear?.top === false
+        && (!dressed || dressed.subject.figure.wear?.top === true), JSON.stringify(dressed?.subject.figure?.wear));
+      const np = PH.npcPhoto({ id: 'npc_regress', sex: 'female', name: 'N', description: 'A tall woman in a red raincoat.', flags: {} }, 'rare');
+      check("an NPC's photograph is keyed on their id, as ROOM rolls them", np.subject.kind === 'figure' && np.subject.id === 'npc_regress' && np.subject.sex === 'female');
+      check("a pet's photograph is the cat in its coat", PH.npcPhoto({ id: 'npc_pet_x', flags: { animal: true } }, 'common', { look: { coat: { base: '#123456' } } }).subject.look.base === '#123456');
+      check("an enemy's photograph names its bestiary recipe", PH.enemyPhoto({ id: 'enemy_scav' }, 'common').subject.ref === 'enemy_scav');
+      // the face: two sides, the photo spec escaped into its attribute, the old face untouched without one
+      const row = { series: 1, serial: 7, subject_type: 'npc', subject_ref: 'n', subject_name: 'Dee "Two" <Moss>', rarity: 'epic', power: 9,
+        spec: { photo: np }, text_blocks: { epithet: 'Fixer', last_seen: 'Seen.' } };
+      const f = RC(row);
+      check('an Archideck card has a front with its photo and a back with its prose', f.includes('archi-front') && f.includes('data-archi="') && f.includes('archi-back') && f.includes('card-narration'));
+      check("the photo's spec and the name are escaped on the face", !f.includes('"subject"') && f.includes('&quot;subject&quot;') && !f.includes('<Moss>'));
+      const old = RC({ ...row, spec: {} });
+      check('a card with no photograph keeps the one-sided face', !old.includes('archi') && old.includes('card-handle'));
+    }
+
+    // ── catalogues: pockets come off the shelf and go back on it ───────────────
+    {
+      const { _test: T } = await import('./index.js');
+      const { giveItemById } = await import('../../server/engine/inventory.js');
+      const FURN_TABLE = 'furn_cards_regress_table';
+      const card = await T.insertCard({ subject_type: 'npc', subject_ref: 'regress_catalogue', subject_name: 'Regress Catalogue Subject', body: 'male', rarity: 'common', power: 1, spec: {}, text_blocks: {} }, { poolWeight: 0 });
+      try {
+        await T.grant(player.id, card.id);
+        await query(`DELETE FROM player_inventory WHERE player_id=$1 AND item_id='card_catalogue'`, [player.id]);
+        await giveItemById(player.id, 'card_catalogue', 1, { stack: false, customData: { cards: [] } });
+        let c = await run('catalogue add Regress Catalogue Subject');
+        const held = await query('SELECT qty FROM card_holdings WHERE player_id=$1 AND card_id=$2', [player.id, card.id]);
+        const inv = await query(`SELECT custom_data FROM player_inventory WHERE player_id=$1 AND item_id='card_catalogue'`, [player.id]);
+        check('slotting a card takes it off the shelf and into a pocket', c?.type === 'output' && !held.rows.length && (inv.rows[0]?.custom_data?.cards || []).includes(card.id), JSON.stringify(c)?.slice(0, 160));
+        c = await run('thumb mine');
+        check('thumbing a catalogue opens it on its own cards', c?.type === 'card_catalogue' && c.cards?.length === 1 && c.cards[0].id === card.id && !!c.message, JSON.stringify(c)?.slice(0, 160));
+        player.current_zone = Z;
+        c = await run('catalogue set');
+        check('a catalogue with no table to lie on stays in your hands', c?.type === 'error', JSON.stringify(c)?.slice(0, 120));
+        await insertFurniture({ id: FURN_TABLE, name: 'test coffee table', description: 'a low table', object_type: 'furniture', zone_id: Z, flags: JSON.stringify({}) });
+        c = await run('catalogue set on coffee table');
+        const out = await query(`SELECT id, flags FROM furniture WHERE zone_id=$1 AND flags ? 'card_catalogue'`, [Z]);
+        const gone = await query(`SELECT 1 FROM player_inventory WHERE player_id=$1 AND item_id='card_catalogue'`, [player.id]);
+        check('set out, a catalogue is a placed piece on the table, its pockets with it', c?.type === 'output' && out.rows.length === 1 && out.rows[0].flags.on === 'test coffee table'
+          && out.rows[0].flags.cards.includes(card.id) && out.rows[0].flags.look?.drawn === false && !gone.rows.length, JSON.stringify(c)?.slice(0, 160));
+        c = await run('thumb');
+        check('anybody in the room can thumb one that lies out', c?.type === 'card_catalogue' && c.cards?.length === 1, JSON.stringify(c)?.slice(0, 160));
+        c = await run('catalogue pickup');
+        const back = await query(`SELECT custom_data FROM player_inventory WHERE player_id=$1 AND item_id='card_catalogue'`, [player.id]);
+        const left = await query(`SELECT 1 FROM furniture WHERE zone_id=$1 AND flags ? 'card_catalogue'`, [Z]);
+        check('picked up, it is an item again with its cards in it', c?.type === 'output' && !left.rows.length && (back.rows[0]?.custom_data?.cards || []).includes(card.id), JSON.stringify(c)?.slice(0, 160));
+        c = await run('catalogue remove regress catalogue');
+        const shelf = await query('SELECT qty FROM card_holdings WHERE player_id=$1 AND card_id=$2', [player.id, card.id]);
+        check('taking a card out puts it back on the shelf', c?.type === 'output' && shelf.rows[0]?.qty === 1, JSON.stringify(c)?.slice(0, 160));
+      } finally {
+        await query(`DELETE FROM player_inventory WHERE player_id=$1 AND item_id='card_catalogue'`, [player.id]).catch(() => {});
+        const W = await import('../../server/engine/world.js');
+        await W.deleteFurnitureWhere(`DELETE FROM furniture WHERE id=$1 OR (zone_id=$2 AND flags ? 'card_catalogue')`, [FURN_TABLE, Z]).catch(() => {});
+        await query('DELETE FROM cards WHERE id=$1', [card.id]).catch(() => {});
+        T.invalidatePool();
+      }
+    }
+
     // ── sports cards: a league, its editions, a sleeve ───────────────────────
     // A fake league through the real leagueNow, so the rules are tested without a season.
     const SP = await import('./sports.js');

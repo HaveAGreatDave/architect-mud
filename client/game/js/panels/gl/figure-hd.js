@@ -3022,6 +3022,8 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.bindTexture(gl.TEXTURE_2D, null);
   const feed = createFaceAtlasFeed({ half, ink: true });
+  // whether the faces are in yet: until then every face is the stand-in (a one-frame shot waits on it, card-photo.js)
+  let atlasIn = false;
   function pollAtlas() {
     let img = null;
     try { img = feed.poll(); } catch { img = null; }
@@ -3038,6 +3040,7 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      atlasIn = true;
     } catch { /* the stand-in stays */ }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
@@ -3047,6 +3050,8 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
   let tris = 0;
   return {
     get tris() { return tris; },
+    // the lit programs linked and the faces uploaded: a frame drawn now is the finished figure, not its stand-in
+    get finished() { return ready() && atlasIn; },
     // build a mesh ahead of its first draw (it takes some tens of milliseconds)
     prepare(key) { meshOf(key); },
     // the lit body and its ink have linked (the street's close-up level waits on this, gl/street-hd.js)

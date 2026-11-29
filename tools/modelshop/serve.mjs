@@ -356,7 +356,7 @@ const server = createServer(async (req, res) => {
     // The Room Stage opened on any room in content/, with no server (scripts/shapes/room-stage.mjs
     // gates the meshes; this is a picture). Bare, the rooms it can open; with `zone`, that room's
     // rows and its en-suite's, read off the files.
-    // Every enemy in content/enemies drawn to ROOM's standard (bestiary-recipes.js): the people as the close-up
+    // Every enemy in content/enemies drawn to ROOM's standard (client/game/js/panels/gl/bestiary.js): the people as the close-up
     // figure, the rest from the beast kit (gl/beast-kit.js). A concept; this is a picture.
     if (req.method === 'GET' && path === '/bestiary.html') {
       return send(res, 200, await readFile(join(HERE, 'bestiary.html')), 'text/html; charset=utf-8');

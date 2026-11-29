@@ -1172,6 +1172,8 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
       get mirrorSeen() { return mirrorSeen; },
       catMesh, freeCatMesh, setCats,
       get figureTris() { return fig.tris; },
+      // the close-up figure is drawn finished (lit and with its faces), not as a stand-in: a one-frame shot waits for it
+      get figuresFinished() { return fig.finished; },
       // where the chrome's probe stands and the box it's projected on, for a bench to check (null with no chrome)
       get probe() { return probe ? { p: probe.p, min: probe.min, max: probe.max, size: probe.size } : null; },
       prepareFigure: (key) => fig.prepare(key),

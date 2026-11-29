@@ -26,6 +26,10 @@ import {
 import { escapeHtml as esc } from '../../server/engine/html.js';
 import { SPORTS, SPORTS_PACK_PRICE, leagueOfWord } from './sports.js';
 import { buySportsPack, openSportsPack, heldSportsLeague } from './sports-verbs.js';
+import { playerPhoto, npcPhoto, enemyPhoto } from './photo.js';
+import { ARCHIDECK } from '../../client/shared/archideck.js';
+import { makeCatalogueVerbs, CATALOGUE_ITEM } from './catalogue.js';
+import { giveItemById } from '../../server/engine/inventory.js';
 
 const MINT_FEE = 2500;
 // THESE TWO NUMBERS ARE COUPLED — never move one without the other.
@@ -57,6 +61,9 @@ const PACK_ITEM = 'card_foil_sleeve';
 // Recent speech per player, for the Overheard region. Capped, never persisted:
 // a restart forgetting what you said an hour ago is the correct amount of memory.
 const recentSay = new Map();          // playerId -> [{ text, zoneId, at }]
+// The pose a mint preview showed, so the strike that follows prints it (photo.js). RAM only.
+const mintSeeds = new Map();          // playerId -> { seed, at }
+const MINT_SEED_MS = 30 * 60 * 1000;
 // The pack pool, cached behind one writer (mint + strike). See architecture.md
 // read tiers: a pack pull must not hit the DB for the whole catalogue.
 let pool = null;                      // [{ id, rarity, subject_name, subject_type }]
@@ -150,6 +157,7 @@ async function cmdMintQuote(args, raw, player, broadcast) {
   const text = String(raw || '').replace(/^\s*\S+\s*/, '').trim();
   if (/^(clear|none|off)$/i.test(text)) {
     pendingQuote.delete(player.id);
+  mintSeeds.delete(player.id);
     return { type: 'output', message: 'Quote cleared. The card will use whatever you were last heard saying.' };
   }
   if (!text) {
@@ -240,14 +248,42 @@ function recordLine(r) {
 // (mintquote, or a line overheard from say) and a card is collected by other
 // players, so it was stored XSS. Escaping at render covers every card already
 // struck; the authored sources carry no markup.
+// THE ARCHIDECK FACE. A card with a photograph (spec.photo, photo.js) is two-sided, as a real trading card is: the
+// FRONT is the picture, full bleed, with the name, the rank and the number on it; the BACK is everything below,
+// the prose and the record, unchanged. They are one element, and the client turns it over (archicard.js): the log
+// lays the two side by side, the reveal and the Binder show the front with a TURN OVER control. The photo slot
+// carries the photograph's spec as data and the client shoots it (card-photo.js); without WebGL the slot keeps a
+// drawn stand-in, so the card is never blank.
+// ⚠ The front's name and rank keep .card-handle / .card-sub / .card-power, which the reveal's shimmer walks
+// (cardpack.js SHIMMER_ORDER), and the back keeps every class it had.
+const POWER_WORD = (row) => (row.subject_type === 'enemy' ? 'Threat' : row.subject_type === 'npc' ? 'Standing' : 'Power');
+const KIND_WORD = { player: 'Player', npc: 'Local', enemy: 'Hostile' };
+function archiFront(row) {
+  const t = row.text_blocks || {}, ph = row.spec.photo;
+  const no = String(row.serial).padStart(4, '0');
+  return `<span class="archi-front">`
+    + `<span class="card-photo archi-photo" data-archi="${esc(JSON.stringify(ph))}" data-rank="${esc(row.rarity)}"><span class="archi-standin" aria-hidden="true"></span></span>`
+    + `<span class="archi-holo" aria-hidden="true"></span><span class="archi-glint" aria-hidden="true"></span>`
+    + `<span class="archi-top"><span class="archi-brand">${ARCHIDECK.name}</span><span class="archi-ed">${row.subject_type === 'player' ? 'Player' : '1st Ed.'}</span></span>`
+    + `<span class="archi-plate">`
+    + `<span class="card-handle archi-name">${esc(row.subject_name)}</span>`
+    + `<span class="card-sub archi-sub">${esc(t.epithet || KIND_WORD[row.subject_type] || row.subject_type)} · ${rankSpan(row.rarity)}</span>`
+    + `<span class="archi-foot"><span class="archi-no">№ ${no}</span><span class="card-power archi-power">${POWER_WORD(row)} <b>${row.power}</b></span></span>`
+    + `</span>`
+    + `<button type="button" class="archi-turn" data-archi-turn title="Turn the card over">⟲</button>`
+    + `</span>`;
+}
+
 export function renderCard(row) {
   const t = row.text_blocks || {};
   const s = row.spec || {};
   const out = [];
-  out.push(`<span class="card-face card-${row.rarity}">`);
-  out.push(`<span class="card-serial">Series ${row.series} · № ${String(row.serial).padStart(4, '0')}</span>`);
-  out.push(`<span class="card-handle">${esc(row.subject_name)}</span>`);
-  out.push(`<span class="card-sub">${esc(t.epithet || row.subject_type)} · ${rankSpan(row.rarity)}</span>`);
+  const archi = !!s.photo;
+  out.push(`<span class="card-face card-${row.rarity}${archi ? ' archi' : ''}"${archi ? ` data-rank="${esc(row.rarity)}" data-kind="${esc(row.subject_type)}"` : ''}>`);
+  if (archi) out.push(archiFront(row), '<span class="archi-back">');
+  out.push(`<span class="card-serial">${archi ? `${ARCHIDECK.name} · ${ARCHIDECK.editionName}` : `Series ${row.series}`} · № ${String(row.serial).padStart(4, '0')}</span>`);
+  out.push(`<span class="${archi ? 'archi-backname' : 'card-handle'}">${esc(row.subject_name)}</span>`);
+  out.push(`<span class="${archi ? 'archi-backsub' : 'card-sub'}">${esc(t.epithet || row.subject_type)} · ${rankSpan(row.rarity)}</span>`);
   // The physical line, the way a real card carries HT/WT. Lifted from the
   // subject's own description, so it can never argue with the prose below it —
   // and simply absent when nobody wrote anything physical down.
@@ -278,7 +314,8 @@ export function renderCard(row) {
   if (t.quote && t.quote !== SILENCE) out.push(`<span class="card-quote">“${esc(t.quote)}”</span>`);
   if (s.record) out.push(`<span class="card-block"><span class="card-lbl">Record</span>${recordLine(s.record)}</span>`);
   if (s.hp_max) out.push(`<span class="card-block"><span class="card-lbl">Field data</span>HP ${s.hp_max} · hit ${s.hit ?? 1} · dodge ${s.dodge ?? 1}</span>`);
-  out.push(`<span class="card-power">${row.subject_type === 'enemy' ? 'Threat' : row.subject_type === 'npc' ? 'Standing' : 'Power'} <b>${row.power}</b></span>`);
+  if (archi) out.push(`<span class="archi-backpower">${POWER_WORD(row)} <b>${row.power}</b></span>`, '</span>');
+  else out.push(`<span class="card-power">${POWER_WORD(row)} <b>${row.power}</b></span>`);
   out.push(`</span>`);
   return out.join('');
 }
@@ -417,6 +454,12 @@ async function cmdMint(args, raw, player, broadcast) {
     quotes: written ? [{ text: written, authored: true }, ...overheard] : overheard,
     dossier: await gatherDossier(player),
   });
+  // THE PHOTOGRAPH: this body in these clothes, posed (photo.js). The preview picks the pose's seed and the strike
+  // reuses it, so the pose you're shown is the pose you pay for; change clothes between the two and the card shows
+  // what you changed into, because it's what you had on when it struck. Held in RAM a while, never persisted.
+  let held = mintSeeds.get(player.id);
+  if (!held || Date.now() - held.at > MINT_SEED_MS) { held = { seed: `player:${player.id}:${Date.now()}`, at: Date.now() }; mintSeeds.set(player.id, held); }
+  card.spec = { ...(card.spec || {}), photo: playerPhoto(player, equipped, card.rarity, held.seed) };
 
   // PREVIEW FIRST, always. Nobody should pay and THEN discover their quote
   // didn't qualify.
@@ -654,7 +697,7 @@ async function cmdOpenPack(args, raw, player, broadcast) {
     const held = await heldSportsLeague(player.id);
     if (held) return openSportsPack(held, player, broadcast);
   }
-  const catalogue = await getPool();
+  let catalogue = await getPool();
   if (!catalogue.length) return { type: 'error', message: "The pool is empty. There's nothing in the sleeve to be." };
   const sleeve = await consumeSleeve(player.id);
   if (!sleeve) {
@@ -668,11 +711,22 @@ async function cmdOpenPack(args, raw, player, broadcast) {
   // stream so asking the question doesn't change the answer to the next one.
   const hot = sleeve.seed != null ? isHotSeed(sleeve.seed) : Math.random() < HOT_CHANCE;
   const ranks = rollSleeve(rand, hot ? HOT_RANK_WEIGHT : RANK_WEIGHT);
-  const picks = ranks.map((rank, i) => pickAtRank(catalogue, rank, i === ranks.length - 1 ? 1 : 0, rand));
+  let picks = ranks.map((rank, i) => pickAtRank(catalogue, rank, i === ranks.length - 1 ? 1 : 0, rand));
 
   // One read for the whole sleeve, never one per card (architecture.md read
   // tiers) — the reveal wants the full face, and the pool only carries the stub.
-  const { rows: full } = await query('SELECT * FROM cards WHERE id = ANY($1)', [picks.map(p => p.id)]);
+  let { rows: full } = await query('SELECT * FROM cards WHERE id = ANY($1)', [picks.map(p => p.id)]);
+  // ⚠ A POOL CACHED BEFORE A RESET NAMES CARDS THAT ARE GONE (scripts/oneshots/archideck-reset.mjs runs beside a
+  // live server). One missing face means the cache is stale: read the pool again and deal the same ranks from it.
+  if (new Set(full.map((r) => r.id)).size < new Set(picks.map((p) => p.id)).size) {
+    invalidatePool();
+    catalogue = await getPool();
+    if (!catalogue.length) return { type: 'error', message: "The pool is empty. There's nothing in the sleeve to be." };
+    const again = sleeve.seed != null ? mulberry32(sleeve.seed) : Math.random;
+    rollSleeve(again, hot ? HOT_RANK_WEIGHT : RANK_WEIGHT);
+    picks = ranks.map((rank, i) => pickAtRank(catalogue, rank, i === ranks.length - 1 ? 1 : 0, again));
+    ({ rows: full } = await query('SELECT * FROM cards WHERE id = ANY($1)', [picks.map(p => p.id)]));
+  }
   const byId = new Map(full.map(r => [r.id, r]));
 
   const cards = [];
@@ -796,11 +850,13 @@ export async function strikeSeries(series = 1) {
   // `SELECT * FROM npcs` — that pulled every row's dialogue_tree and
   // behaviour_graph JSONB across the wire to read a name and a description.
   const npcs = [...world.npcs.values()];
-  const [{ rows: enemies }, { rows: spawns }, { rows: existing }] = await Promise.all([
+  const [{ rows: enemies }, { rows: spawns }, { rows: existing }, { rows: pets }] = await Promise.all([
     query('SELECT * FROM enemies'),
     query('SELECT enemy_id, SUM(max_count) AS max_count, MIN(spawn_weight) AS spawn_weight, COUNT(*) AS zones FROM zone_spawns GROUP BY enemy_id'),
     query('SELECT subject_type, subject_ref FROM cards WHERE series=$1', [series]),
+    query('SELECT npc_id, look FROM pets').catch(() => ({ rows: [] })),
   ]);
+  const petBy = new Map(pets.map((p) => [p.npc_id, p]));
   const have = new Set(existing.map(r => `${r.subject_type}:${r.subject_ref}`));
   const spawnBy = new Map(spawns.map(s => [s.enemy_id, s]));
   let struck = 0;
@@ -808,13 +864,17 @@ export async function strikeSeries(series = 1) {
   for (const npc of npcs) {
     if (have.has(`npc:${npc.id}`) || npc.flags?.card_exclude) continue;
     if (!String(npc.description || '').trim()) continue;
-    await insertCard(buildNpcCard(npc), { series });
+    const card = buildNpcCard(npc);
+    card.spec = { ...(card.spec || {}), photo: npcPhoto(npc, card.rarity, petBy.get(npc.id) || null) };
+    await insertCard(card, { series });
     struck++;
   }
   for (const e of enemies) {
     if (have.has(`enemy:${e.id}`) || e.flags?.card_exclude) continue;
     if (!String(e.description || '').trim()) continue;
-    await insertCard(buildEnemyCard(e, spawnBy.get(e.id) || {}), { series });
+    const card = buildEnemyCard(e, spawnBy.get(e.id) || {});
+    card.spec = { ...(card.spec || {}), photo: enemyPhoto(e, card.rarity) };
+    await insertCard(card, { series });
     struck++;
   }
   invalidatePool();
@@ -824,11 +884,14 @@ export async function strikeSeries(series = 1) {
 // Admin-issued Architect rank. pool_weight 0 — it never rolls and never appears
 // in a pack, so it only enters circulation by being traded.
 export async function issueArchitect({ handle, epithet, lastSeen, origin, quote }) {
-  const { rows } = await query('SELECT id, handle FROM players WHERE LOWER(handle)=LOWER($1)', [handle]);
+  const { rows } = await query('SELECT * FROM players WHERE LOWER(handle)=LOWER($1)', [handle]);
   if (!rows.length) return { error: 'No such player.' };
+  // shot in what they have on as it's issued, like any mint (photo.js)
+  const { rows: equipped } = await query('SELECT item_id, layer, condition FROM player_inventory WHERE player_id=$1 AND is_equipped=1', [rows[0].id]);
   const card = {
     subject_type: 'player', subject_ref: String(rows[0].id), subject_name: rows[0].handle,
-    body: 'male', rarity: 'architect', power: 0, spec: { issued: true },
+    body: rows[0].biological_sex === 'female' ? 'female' : 'male', rarity: 'architect', power: 0,
+    spec: { issued: true, photo: playerPhoto(rows[0], equipped, 'architect', `architect:${rows[0].id}:${Date.now()}`) },
     text_blocks: { epithet: epithet || 'Architect issue', last_seen: lastSeen || '', origin: origin || '', quote: quote || '' },
   };
   const struck = await insertCard(card, { poolWeight: 0 });
@@ -986,7 +1049,24 @@ export const specializedActions = [
   { verb: 'scrap',   requiredFlag: 'card_mint',   handler: null },
 ];
 
+// ── catalogues (catalogue.js) ──────────────────────────────────────────────────
+// A card machine sells the binder too: `catalogue buy` at one, ₵400, into your inventory empty.
+const CATALOGUE_PRICE = 400;
+const catalogueVerbs = makeCatalogueVerbs({ renderCard, invalidatePool });
+async function cmdCatalogueOrBuy(args, raw, player, broadcast) {
+  if (!/^(buy|purchase)$/i.test(String(args?.[0] || ''))) return catalogueVerbs.cmdCatalogue(args, raw, player, broadcast);
+  const machine = machineHere(player.current_zone);
+  if (!machine) return { type: 'error', message: 'Catalogues come out of a card machine, the same as sleeves.' };
+  if (!isPluggedIn(machine)) return { type: 'error', message: `The ${machine.name} is dark.` };
+  if (!(await adjustCredits(player, -CATALOGUE_PRICE, undefined, 'cards:catalogue'))) return { type: 'error', message: `A catalogue is ₵${CATALOGUE_PRICE}. You have ₵${player.credits || 0}.` };
+  await giveItemById(player.id, CATALOGUE_ITEM, 1, { stack: false, customData: { cards: [] } });
+  return { type: 'output', message: `The ${machine.name} drops a clear plastic catalogue into the tray: six pages, fifty-four pockets, all empty. <span class="cmd">catalogue add</span> a card to start it.` };
+}
+
 export const commands = {
+  catalogue: cmdCatalogueOrBuy,
+  catalog: cmdCatalogueOrBuy,
+  thumb: catalogueVerbs.cmdThumb,
   mint: cmdMint,
   mintquote: cmdMintQuote,
   cards: cmdCards,

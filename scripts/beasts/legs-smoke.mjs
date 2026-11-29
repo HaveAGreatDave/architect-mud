@@ -13,7 +13,7 @@ import { dirname, resolve } from 'node:path';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const hook = `export async function resolve(spec, ctx, next) {
-  if (spec.startsWith('/client/') || spec === '/bestiary-recipes.js') return next(${JSON.stringify(pathToFileURL(ROOT).href)} + (spec === '/bestiary-recipes.js' ? '/tools/modelshop' : '') + spec, ctx);
+  if (spec.startsWith('/client/')) return next(${JSON.stringify(pathToFileURL(ROOT).href)} + spec, ctx);
   return next(spec, ctx);
 }`;
 register('data:text/javascript,' + encodeURIComponent(hook));
@@ -21,7 +21,7 @@ register('data:text/javascript,' + encodeURIComponent(hook));
 const { beastMesh, triCount } = await import(pathToFileURL(resolve(ROOT, 'client/game/js/panels/gl/beast-kit.js')).href);
 const { GAITS } = await import(pathToFileURL(resolve(ROOT, 'client/game/js/panels/gl/beast-legs.js')).href);
 const { BEAST_LOOKS } = await import(pathToFileURL(resolve(ROOT, 'client/game/js/panels/gl/beast-looks.js')).href);
-const { BESTIARY } = await import(pathToFileURL(resolve(ROOT, 'tools/modelshop/bestiary-recipes.js')).href);
+const { BESTIARY } = await import(pathToFileURL(resolve(ROOT, 'client/game/js/panels/gl/bestiary.js')).href);
 
 const verbose = process.argv.includes('--verbose');
 const TOL = 0.005, BUDGET = 90000, STEPS = 24;

@@ -9,7 +9,7 @@
 <!--
   Every enemy in content/enemies drawn to ROOM's standard, in the Room Stage's own renderer (gl/room.js): the
   people as the close-up figure (figure.js, gl/figure-hd.js) with their gear on its bones, everything else from
-  the beast kit (gl/beast-kit.js), comic-lit and inked as the people are. The recipes are bestiary-recipes.js.
+  the beast kit (gl/beast-kit.js), comic-lit and inked as the people are. The recipes are client/game/js/panels/gl/bestiary.js.
   A concept: only the gutter hound ships to the Room Stage (gl/beast-looks.js).
 
   ?id=enemy_gutter_hound opens on one; ?mode=lineup stands them all in rows. Drag to orbit, wheel to zoom.
@@ -71,7 +71,7 @@ import { createRoomRenderer, roomMatrices, projectWith } from '/client/game/js/p
 import { figurePeople } from '/client/game/js/panels/gl/room-people.js';
 import { createBatch, vtx, MAT } from '/client/game/js/panels/gl/ballpark-mesh.js';
 import { beastMesh, toBatch, placeAt, boneXf, triCount, extentOf } from '/client/game/js/panels/gl/beast-kit.js';
-import { BESTIARY, GROUPS, stretchRows, figureBody } from '/bestiary-recipes.js';
+import { BESTIARY, GROUPS, stretchRows, figureBody } from '/client/game/js/panels/gl/bestiary.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);

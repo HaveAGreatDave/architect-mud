@@ -385,6 +385,9 @@ const slots = panel('slots', () => import('./slots.js'));
 export const openCardMachinePanel = call(cardpack, 'openCardMachinePanel');
 export const cardMachineVend = call(cardpack, 'cardMachineVend');   // plays the vend even with no machine open
 export const openPackReveal = call(cardpack, 'openPackReveal');
+// a card catalogue, thumbed through (plugins/cards catalogue.js)
+const cardcat = panel('cardcat', () => import('./card-catalogue.js'));
+export const openCardCatalogue = call(cardcat, 'openCardCatalogue');
 export const openCardMintPanel = call(cardmint, 'openCardMintPanel');
 export const cardMintStruck = ifLoaded(cardmint, 'cardMintStruck');
 export const openSlotsPanel = call(slots, 'openSlotsPanel');

@@ -1,0 +1,173 @@
+/* ARCHIDECK CARD FACES (archicard.js). The front is a print in layers, back to front:
+     1 the plate (the subject on the studio sweep), moved a little against the pointer
+     2 the foil, which is the rank's: nothing on a Common, a sheen, a foil frame, the whole sweep in holo
+     3 the cut-out (the subject alone), moved further than the plate, so the subject stands off the sweep
+     4 the frame; a Legendary's and the Architect's own subject steps out over it
+     5 the name plate, the brand line and the turn-over control
+     6 the glint, a hotspot under the pointer
+   Every moving thing reads four variables archicard.js writes: --px, --py (the pointer on the card, 0..1) and
+   --rx, --ry (the lean). Untouched, they rest at the middle and the card lies flat. */
+
+.card-face.archi { --px: .5; --py: .5; --acc: #b8b2a6; --acc2: #6c675f;
+  display: flex; gap: 16px; align-items: flex-start; max-width: 700px; padding: 10px; border-left-width: 1px; }
+.card-face.archi[data-rank="uncommon"] { --acc: #6fe39a; --acc2: #2f8a55; }
+.card-face.archi[data-rank="rare"] { --acc: #5fd0ff; --acc2: #2a6fb0; }
+.card-face.archi[data-rank="epic"] { --acc: #c88bff; --acc2: #6a32b8; }
+.card-face.archi[data-rank="legendary"] { --acc: #ffc35a; --acc2: #c0621a; }
+.card-face.archi[data-rank="architect"] { --acc: #f4f8ff; --acc2: #6a7090; }
+
+.archi-front { position: relative; display: block; flex: 0 0 auto; width: 240px; aspect-ratio: 5 / 7; border-radius: 11px;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease-out;
+  transform-style: preserve-3d; isolation: isolate; color: #fff; font-family: inherit; user-select: none;
+  box-shadow: 0 14px 32px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.6); }
+.archi-front.lit { transition: transform .08s linear; }
+.archi-back { display: block; flex: 1 1 auto; min-width: 0; }
+.archi-backname { display: block; font-size: 1.25em; font-weight: 700; letter-spacing: .04em; margin: 2px 0 1px; }
+.archi-backsub { display: block; font-size: .78em; letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim); }
+.archi-backpower { display: block; margin-top: 9px; font-size: .75em; letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
+.archi-backpower b { color: var(--yellow); font-size: 1.5em; letter-spacing: 0; }
+
+/* 1 · the plate, and the stand-in drawn until it lands */
+.archi-photo { position: absolute; inset: 0; z-index: 1; display: block; overflow: hidden; border-radius: 11px;
+  background: radial-gradient(120% 80% at 50% 35%, color-mix(in srgb, var(--acc2) 70%, #fff 8%), #0b0b10 92%); }
+.archi-standin { position: absolute; inset: 0; display: block;
+  background:
+    radial-gradient(14% 10% at 50% 30%, rgba(0,0,0,.55) 98%, transparent 100%),
+    radial-gradient(24% 30% at 50% 62%, rgba(0,0,0,.5) 98%, transparent 100%),
+    linear-gradient(105deg, transparent 35%, rgba(255,255,255,.14) 50%, transparent 65%) 0 0 / 250% 100%;
+  animation: archi-develop 1.6s linear infinite; }
+.archi-photo[data-shot="done"] .archi-standin { display: none; }
+@keyframes archi-develop { from { background-position: 0 0, 0 0, 150% 0; } to { background-position: 0 0, 0 0, -100% 0; } }
+.archi-img { position: absolute; display: block; pointer-events: none; }
+.archi-plate-img { left: -4%; top: -4%; width: 108%; height: 108%; object-fit: cover;
+  transform: translate(calc((var(--px) - .5) * -8px), calc((var(--py) - .5) * -8px)); transition: transform .25s ease-out;
+  animation: archi-in .6s ease-out both; }
+@keyframes archi-in { from { opacity: 0; filter: brightness(2.2) blur(3px); } to { opacity: 1; filter: none; } }
+
+/* 3 · the cut-out, in front of the foil. Clipped to the frame on most cards; see 4 for the two that aren't. */
+.archi-cut { left: -4%; top: -4%; width: 108%; height: 108%; z-index: 3; border-radius: 11px;
+  clip-path: inset(4% 4% 4% 4% round 9px);
+  transform: translate(calc((var(--px) - .5) * 10px), calc((var(--py) - .5) * 8px)) translateZ(18px);
+  transition: transform .25s ease-out; animation: archi-in .6s ease-out .05s both;
+  filter: drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
+
+/* 2 · the foil */
+.archi-holo { position: absolute; inset: 0; z-index: 2; display: block; border-radius: 11px; pointer-events: none; opacity: 0; }
+/* a Common is paper: a little tooth and nothing shines */
+.card-face.archi[data-rank="common"] .archi-holo { opacity: .5; mix-blend-mode: multiply;
+  background: repeating-radial-gradient(circle at 30% 40%, rgba(0,0,0,.05) 0 1px, transparent 1px 3px); }
+/* Uncommon: a silver sheen that runs with the light */
+.card-face.archi[data-rank="uncommon"] .archi-holo { opacity: .55; mix-blend-mode: soft-light;
+  background: linear-gradient(115deg, transparent calc(var(--px) * 100% - 30%), rgba(255,255,255,.75) calc(var(--px) * 100%), transparent calc(var(--px) * 100% + 30%)); }
+/* Rare: the sweep goes faintly prismatic behind the subject */
+.card-face.archi[data-rank="rare"] .archi-holo { opacity: .38; mix-blend-mode: color-dodge;
+  background: linear-gradient(calc(110deg + var(--px) * 40deg), #ff5ea8, #5fd0ff 30%, #8affc0 50%, #ffd86e 70%, #b07cff);
+  background-size: 200% 200%; background-position: calc(var(--px) * 100%) calc(var(--py) * 100%); }
+/* Epic: the whole sweep in holo, a reverse-holo: bands of colour and a field of stars, the subject unfoiled on top */
+.card-face.archi[data-rank="epic"] .archi-holo { opacity: .7; mix-blend-mode: color-dodge;
+  background:
+    radial-gradient(circle at 20% 30%, #fff 0 1px, transparent 1.6px) 0 0 / 23px 29px,
+    radial-gradient(circle at 70% 60%, #fff 0 .8px, transparent 1.4px) 0 0 / 31px 19px,
+    repeating-linear-gradient(calc(125deg + var(--px) * 30deg), #ff5ea8 0 8%, #5fd0ff 12% 20%, #8affc0 24% 32%, #ffd86e 36% 44%, #b07cff 48% 56%);
+  background-position: 0 0, 0 0, calc(var(--px) * 160%) calc(var(--py) * 160%); background-size: 23px 29px, 31px 19px, 260% 260%;
+  animation: archi-twinkle 3.2s ease-in-out infinite; }
+@keyframes archi-twinkle { 50% { filter: brightness(1.35) hue-rotate(25deg); } }
+/* Legendary: gold leaf, glittering, and the light catching it in a band */
+.card-face.archi[data-rank="legendary"] .archi-holo { opacity: .5; mix-blend-mode: color-dodge;
+  background:
+    radial-gradient(circle, rgba(255,240,190,.95) 0 .7px, transparent 1.3px) 0 0 / 7px 9px,
+    radial-gradient(circle, rgba(255,210,120,.8) 0 .6px, transparent 1.2px) 3px 4px / 11px 7px,
+    linear-gradient(calc(120deg + var(--px) * 40deg), #4a2a08, #ffcc66 35%, #fff2c8 calc(30% + var(--px) * 40%), #d08a2a 65%, #3a1e06);
+  background-size: 7px 9px, 11px 7px, 220% 220%; background-position: 0 0, 3px 4px, calc(var(--px) * 120%) calc(var(--py) * 120%);
+  animation: archi-glitter 1.8s steps(6) infinite; }
+@keyframes archi-glitter { 50% { background-position: 2px 3px, 5px 1px, calc(var(--px) * 120%) calc(var(--py) * 120%); filter: brightness(1.2); } }
+/* the Architect's own: no colour at all, a raster of scan lines over a void, and the picture slipping */
+.card-face.archi[data-rank="architect"] .archi-holo { opacity: .55; mix-blend-mode: screen;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.14) 0 1px, transparent 1px 3px),
+    linear-gradient(calc(var(--py) * 180deg), transparent 30%, rgba(200,220,255,.35) 50%, transparent 70%); }
+.card-face.archi[data-rank="architect"] .archi-plate-img { animation: archi-in .6s ease-out both, archi-slip 5.5s steps(1) 1s infinite; }
+@keyframes archi-slip { 0%, 93%, 100% { clip-path: none; transform: translate(calc((var(--px) - .5) * -8px), calc((var(--py) - .5) * -8px)); }
+  94% { clip-path: inset(30% 0 52% 0); transform: translate(-7px, 0); } 96% { clip-path: inset(62% 0 20% 0); transform: translate(6px, 0); } }
+
+/* 4 · the frame: a printed border in the rank's colour, a foil border from Rare up */
+.archi-front::after { content: ''; position: absolute; inset: 0; z-index: 4; border-radius: 11px; pointer-events: none;
+  padding: 7px; background: linear-gradient(160deg, var(--acc), var(--acc2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.card-face.archi[data-rank="rare"] .archi-front::after, .card-face.archi[data-rank="epic"] .archi-front::after {
+  background: conic-gradient(from calc(var(--px) * 360deg), #ff5ea8, #ffd86e, #8affc0, #5fd0ff, #b07cff, #ff5ea8); }
+.card-face.archi[data-rank="legendary"] .archi-front::after {
+  background: linear-gradient(calc(130deg + var(--px) * 60deg), #5a3208, #ffd47a 30%, #fff6d8 calc(35% + var(--px) * 30%), #c07a22 70%, #4a2806); }
+.card-face.archi[data-rank="architect"] .archi-front::after { padding: 3px; background: linear-gradient(180deg, #fff, #8890b8); }
+/* A big pull stands out of its frame: the cut-out is clipped only at the sides and bottom, raised over the border
+   and stood forward, so the head comes up past the top edge. */
+.card-face.archi:is([data-rank="legendary"], [data-rank="architect"]) .archi-cut { z-index: 5; clip-path: inset(-20% 4% 4% 4% round 9px);
+  transform: translate(calc((var(--px) - .5) * 12px), calc((var(--py) - .5) * 9px - 10px)) scale(1.07) translateZ(28px); transform-origin: 50% 100%; }
+
+/* 5 · the type */
+.archi-top { position: absolute; left: 12px; right: 12px; top: 11px; z-index: 6; display: flex; justify-content: space-between;
+  font-size: 9px; letter-spacing: .28em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+.archi-brand { font-weight: 700; color: var(--acc); }
+.archi-ed { opacity: .8; }
+.card-face.archi[data-kind="player"] .archi-ed { color: #04121a; background: linear-gradient(90deg, #7fe8ff, #fff, #7fe8ff); padding: 1px 6px; border-radius: 2px; opacity: 1; text-shadow: none; font-weight: 700; }
+.archi-plate { position: absolute; left: 7px; right: 7px; bottom: 7px; z-index: 6; display: block; padding: 22px 10px 8px;
+  border-radius: 0 0 6px 6px; background: linear-gradient(180deg, transparent, rgba(4,4,8,.72) 38%, rgba(4,4,8,.9)); }
+.archi-front .archi-name { display: block; margin: 0; font-size: 19px; line-height: 1.05; font-weight: 800; letter-spacing: .02em;
+  color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 14px color-mix(in srgb, var(--acc) 45%, transparent); overflow-wrap: anywhere; }
+.archi-front .archi-sub { display: block; margin-top: 3px; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.75); }
+.archi-foot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; font-size: 9px; letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.6); }
+.archi-front .archi-power { display: inline; margin: 0; font-size: 9px; color: rgba(255,255,255,.7); }
+.archi-front .archi-power b { color: var(--acc); font-size: 15px; letter-spacing: 0; }
+.card-face.archi[data-rank="architect"] .archi-name { text-shadow: -1.5px 0 rgba(255,40,80,.7), 1.5px 0 rgba(40,220,255,.7), 0 2px 0 #000; }
+.archi-turn { position: absolute; right: 9px; top: 26px; z-index: 8; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.45); color: #fff; font-size: 13px; line-height: 20px; cursor: pointer; opacity: 0; transition: opacity .2s; }
+.archi-front:hover .archi-turn, .archi-turn:focus-visible { opacity: 1; }
+
+/* 6 · the glint, and the shine that runs across a card as it lands */
+.archi-glint { position: absolute; inset: 0; z-index: 7; display: block; border-radius: 11px; pointer-events: none; opacity: 0; transition: opacity .3s;
+  mix-blend-mode: overlay; background: radial-gradient(circle 42% at calc(var(--px) * 100%) calc(var(--py) * 100%), rgba(255,255,255,.9), rgba(255,255,255,.2) 45%, transparent 70%); }
+.archi-front.lit .archi-glint { opacity: .75; }
+.archi-front.shot::before { content: ''; position: absolute; inset: 0; z-index: 7; border-radius: 11px; pointer-events: none;
+  background: linear-gradient(74deg, transparent 40%, rgba(255,255,255,.5) 49%, rgba(220,250,255,.7) 51%, transparent 60%) -100% 0 / 300% 100% no-repeat;
+  mix-blend-mode: overlay; animation: archi-shine 1.1s cubic-bezier(.3,.6,.4,1) .2s both; }
+@keyframes archi-shine { to { background-position: 200% 0; } }
+/* Legendary and up: motes of light drifting up off the foil */
+.card-face.archi:is([data-rank="legendary"], [data-rank="architect"]) .archi-glint { opacity: .5;
+  background: radial-gradient(circle 42% at calc(var(--px) * 100%) calc(var(--py) * 100%), rgba(255,255,255,.9), transparent 70%),
+    radial-gradient(circle, rgba(255,255,255,.9) 0 1px, transparent 2px) 0 0 / 37px 53px; animation: archi-motes 6s linear infinite; }
+@keyframes archi-motes { to { background-position: 0 0, 0 -212px; } }
+
+/* ── One side at a time: the reveal, the Binder and a catalogue show the front and turn it over ── */
+.cp-front:has(.card-face.archi) { padding: 0; overflow: visible; background: none; border: none; }
+.cp-card-side:has(.card-face.archi) { overflow: visible; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .card-face.archi { display: block; margin: 0; padding: 0; max-width: none; border: none; background: none; height: 100%; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-front { width: 100%; height: 100%; transform: none; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-front .archi-name { font-size: clamp(14px, 7.5cqw, 26px); }
+:is(.cp-front, .tos-bnd-face, .cat-card) .card-face.archi { container-type: inline-size; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-back { display: none; height: 100%; overflow-y: auto; padding: 12px; border-radius: 11px;
+  background: linear-gradient(170deg, #0b1118, #131c26); box-sizing: border-box; font-size: 12px; line-height: 1.5; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .card-face.archi.turned .archi-front { display: none; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .card-face.archi.turned .archi-back { display: block; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .card-face.archi.turned::after { content: '⟲ turn back'; position: absolute; right: 10px; top: 8px; font-size: 9px; letter-spacing: .2em; color: var(--text-dim); }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-turn { opacity: .8; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .card-face.archi.turned { position: relative; cursor: pointer; }
+/* the reveal's own holo and glare would doubly foil a card that has its own */
+.cp-front:has(.card-face.archi).holo::after, .cp-front:has(.card-face.archi) .cp-glare { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .archi-front, .archi-plate-img, .archi-cut { transition: none; animation: none; }
+  .archi-holo, .archi-glint, .archi-front.shot::before, .archi-standin { animation: none; }
+}
+
+/* Small, the type scales with the card (a catalogue's pocket is a third of a page), and the turn-over waits for the
+   card to be lifted out. */
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-front .archi-name { font-size: clamp(9px, 8.5cqw, 26px); }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-front :is(.archi-sub, .archi-foot, .archi-power) { font-size: clamp(5.5px, 3.6cqw, 10px); }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-front .archi-power b { font-size: clamp(8px, 6cqw, 16px); }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-top { font-size: clamp(5px, 3.4cqw, 9px); left: 5%; right: 5%; top: 4%; letter-spacing: .2em; }
+:is(.cp-front, .tos-bnd-face, .cat-card) .archi-plate { padding: 10% 5% 4%; }
+.cat-pocket .archi-turn { display: none; }
+
+/* the tablet Binder lays a card out at the app's width; a card is a card-sized thing */
+.tos-bnd-face .card-face.archi { max-width: 300px; margin: 0 auto; }
+.tos-bnd-face:has(.card-face.archi) { padding: 10px; }

@@ -17,6 +17,8 @@
 > one is the same argument finished. Sections below that describe two faces are superseded and kept
 > only as the record of why there was nearly a second.
 >
+> **The Archideck (2026-11-28):** the one-face rule above is superseded. Every Architect card now has a front, a 3D photograph of its subject posed in a studio, and a back, which is the text face unchanged. It isn't the deleted vector portrait come back: there's a photograph for every subject, enemies included (the bestiary has a model for all 72), and the pose is data rolled once at strike and kept, so it can't drift. Catalogues, plastic binders you can leave on a table, came with it. See "The Archideck" and "Catalogues" in the [plugin README](../../plugins/cards/README.md).
+>
 > **Sports cards (2026-10-28):** the Deadball and Cluster Puck season sets are a separate set with
 > fronts and backs, stats frozen at purchase and special editions; see the "Sports cards" section of
 > the [plugin README](../../plugins/cards/README.md).
