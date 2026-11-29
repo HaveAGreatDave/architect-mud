@@ -1740,7 +1740,7 @@ async function cmdTruckSync(args, raw, player) {
     sendToPlayer(player.id, {
       type: 'emote',
       message: `<span class="text-amber">The wheels find the other road and stay on it. You're on the ${r.tookFork.name} limb now.</span>`
-        + ` <span class="text-dim">Steer back across if that wasn't what you meant, or ${teachVerb('route', 'route')} to see what each one costs you.</span>`,
+        + ` <span class="text-dim">Steer back across if that wasn't what you meant.</span>`,
     });
   }
 
@@ -1825,7 +1825,10 @@ async function cmdTruckSync(args, raw, player) {
           type: 'emote',
           message: '<span class="text-amber">A junction, of sorts: the graded road splits around a stand of dead pylons and both halves go on being road.</span>'
             + ` <span class="text-dim">You're on the ${(info.dests.find(d => d.key === rig.destKey)?.heading) || 'far'} side of it. `
-            + `${others.map(d => `<b>${d.heading}</b>`).join(', ')} the other way: ${teachVerb('route', 'route')} while you're still on it.</span>`,
+            + `${others.map(d => `<b>${d.heading}</b>`).join(', ')} the other way: `
+            // `route` is the text rung's fork. In the cab the wheels take it (reconcileCorridor).
+            + (isTextDriving(player.id) ? `${teachVerb('route', 'route')} while you're still on it.` : 'steer onto it if that\'s where you\'re going.')
+            + '</span>',
         });
       }
     }
@@ -2153,26 +2156,40 @@ async function cmdTruckEvent(args, raw, player) {
 // launchCrossing; the truck lays its road over the chain that produced.
 async function leaveTheMap(player, rig, broadcast) {
   const from = getZone(rig.zoneId || player.current_zone);
-  const gate = voidGateOf(from);
-  if (!gate) {
-    // The map ran out but there is no void behind this edge — back onto the last real tile.
+  // ⚠ THE DRIVER STAYS IN THE SEAT. Whatever goes wrong at the rim, the answer is the truck stopped
+  // on the last real tile with the driver still in it: never `forcedPark`, never the walker's text
+  // crossing. The vehicle is the interface for the road; the room-by-room crossing is for walkers.
+  const holdAtRim = (line) => {
     const back = surfaceAt(Math.round(rig.x), Math.round(rig.y)) ? null : from;
     if (back && back.grid_x != null) { rig.x = back.grid_x; rig.y = back.grid_y; }
     rig.speed = 0;
     pushCab(rig, { stopped: true });
-    sendToPlayer(player.id, { type: 'emote', message: '<span class="text-amber">The road simply stops. Past the last of the hardtop there\'s nothing anybody has built a way through.</span>' });
+    sendToPlayer(player.id, { type: 'emote', message: `<span class="text-amber">${line}</span>` });
     return { type: 'noop' };
-  }
+  };
+  const gate = voidGateOf(from);
+  // The map ran out but there is no void behind this edge.
+  if (!gate) return holdAtRim('The road simply stops. Past the last of the hardtop there\'s nothing anybody has built a way through.');
 
   await flushZone(player, rig);                 // the drive through town is committed here, once
-  const res = await launchCrossing(player, gate, broadcast, null);
-  const info = player._crossing && crossingInfo(player._crossing.instanceId);
-  if (!info) { await forcedPark(player); return res || { type: 'noop' }; }
-
-  // Which way: the load's destination first, then the driver's `route`, then the first limb.
-  const destKey = aimedDest(info, rig)?.key || info.dests?.[0]?.key;
-  const chain = destKey ? crossingChain(player._crossing.instanceId, destKey) : [];
-  if (!chain.length) { await forcedPark(player); return res || { type: 'noop' }; }
+  await launchCrossing(player, gate, broadcast, null);
+  const instanceId = player._crossing?.instanceId;
+  const info = instanceId && crossingInfo(instanceId);
+  // Which way: the load's destination first, then the driver's `route`, then any limb with a road.
+  let destKey = info ? (aimedDest(info, rig)?.key || info.dests?.[0]?.key) : null;
+  let chain = destKey ? crossingChain(instanceId, destKey) : [];
+  if (info && !chain.length) {
+    for (const d of info.dests || []) {
+      const c = crossingChain(instanceId, d.key);
+      if (c.length) { destKey = d.key; chain = c; break; }
+    }
+  }
+  if (!chain.length) {
+    // No road to lay. If the launch put the driver in a waste room, bring them back onto the tile
+    // they left from, still seated: landing outside the room set tears the instance down.
+    if (from && player.current_zone !== from.id) await landOn(player, rig, from);
+    return holdAtRim('The hardtop runs out into haze and the nav head can\'t find a road in it. You pull up at the edge.');
+  }
 
   joinCorridor(rig, { instanceId: player._crossing.instanceId, destKey, voidKey: info.voidKey,
     window: info.window, chain, dest: crossingDest(player._crossing.instanceId, destKey),
@@ -2185,7 +2202,7 @@ async function leaveTheMap(player, rig, broadcast) {
   sendToPlayer(player.id, {
     type: 'emote',
     message: '<span class="text-amber">The last streetlight goes by and the hardtop gives way to something graded rather than built. The map ends. The road, for whatever it\'s worth out here, does not.</span>'
-      + (aimed ? `\n<span class="text-dim">Running for ${aimed.heading}.${(info.dests?.length || 0) > 1 ? ` The fork is ${info.trunk} rooms out: ${teachVerb('route', 'route')} until you take it.` : ''}</span>` : ''),
+      + (aimed ? `\n<span class="text-dim">Running for ${aimed.heading}.${(info.dests?.length || 0) > 1 ? ` The road forks ${info.trunk} rooms out: ${isTextDriving(player.id) ? `${teachVerb('route', 'route')} until you take it` : 'steer onto the limb you want'}.` : ''}</span>` : ''),
   });
   return { type: 'noop' };
 }
