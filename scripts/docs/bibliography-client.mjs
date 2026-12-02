@@ -72,7 +72,7 @@ const json = JSON.stringify(build(readFileSync(SRC, 'utf8'))) + '\n';
 if (process.argv.includes('--check')) {
   let cur = '';
   try { cur = readFileSync(OUT, 'utf8'); } catch {}
-  if (cur !== json) {
+  if (cur.replace(/\r\n/g, '\n') !== json) { // a Windows checkout writes the file with CRLF
     console.error('bibliography: client/shared/bibliography.json is out of date with docs/reference/bibliography.md.\nRun: node scripts/docs/bibliography-client.mjs');
     process.exit(1);
   }
