@@ -2358,7 +2358,14 @@ const handlers = {
   // the engine crossfades and ignores a repeat of the space it is already in.
   audio_space: (msg) => { window.AudioEngine?.setSpace?.(msg.space); },
   audio_sample: (msg) => { console.log('[audio] sample received', msg.def?.id, msg.def?.name); window.AudioEngine?.playSample(msg.def); },
-  audio_ambience: (msg) => { window.AudioEngine?.loopSound(msg.def); },
+  // a loop with a sample layer waits for the sample, or it starts silent
+  audio_ambience: (msg) => {
+    const AE = window.AudioEngine, ids = (msg.def?.config?.layers || []).map((l) => l.sample).filter(Boolean);
+    if (!AE) return;
+    if (!ids.length || !AE.preloadSamples) { AE.loopSound(msg.def); return; }
+    AE.preloadSamples(ids).then(() => AE.loopSound(msg.def)).catch(() => {});
+  },
+  audio_preload: (msg) => { window.AudioEngine?.preloadSamples?.(msg.ids || []); },
   audio_loop_gain: (msg) => { window.AudioEngine?.setLoopGain(msg.id, msg.gain, msg.ramp ?? 0.4); },
   audio_duck: (msg) => { window.AudioEngine?.duckLoop?.(msg.id, msg.fraction, msg.hold); },
   audio_stop: (msg) => { window.AudioEngine?.stop(msg.scope, msg.id); },

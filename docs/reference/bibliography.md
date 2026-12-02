@@ -354,6 +354,7 @@ The recordings the CPhL's and Deadball's crowd patches were fitted to: each patc
 | [small crowd gasp shock surprise](https://freesound.org/people/HowardV/sounds/264376/) | HowardV | `hk-crowd-gasp`, `db-crowd-gasp` | not shipped: one held breath, not a gasp |
 | [Crowd and field noise before and during homerun hit at MLB baseball stadium](https://freesound.org/people/bmadore/sounds/691975/) | bmadore | Deadball's `crowdBed()`, `db-crowd-cheer` | not shipped: its uploader notes stadium music under the crowd |
 | [baseball sounds.mp3](https://freesound.org/people/bowlingballout/sounds/58596/) | bowlingballout | `db-crowd-boo` | `crowd_park`, a loop; `crowd_boo_park`, one cut |
+| [2010-01-05 Tornado siren test.flac](https://freesound.org/people/thaighaudio/sounds/121532/) | thaighaudio | the intro TV's air raid siren (prologue) | `tornado_siren` |
 | [Sitcom Laughter 9x, Small Audience](https://freesound.org/people/Kinoton/sounds/383207/) | Kinoton | the TV studio audience | `studio_laugh_sitcom` |
 | [live audience comedy show genuine laughter_moderate.wav](https://freesound.org/people/HowardV/sounds/581528/) | HowardV | the TV studio audience | `studio_laugh_genuine` |
 | [small audience laughter.wav](https://freesound.org/people/cognito%20perceptu/sounds/17121/) | cognito perceptu | the TV studio audience | `studio_laugh_small` |

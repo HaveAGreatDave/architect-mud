@@ -1191,6 +1191,13 @@ export const FIELD = {
    [ 0.3, 1.66,
     -9.3 ] ]
  },
+ "tornado_siren": {
+  "id": "smp_field_tornado_siren",
+  "kind": "bed",
+  "dur": 20.558,
+  "loop": [ 0.3, 20.3 ],
+  "lufs": -17
+ },
  "studio_laugh_sitcom": {
   "id": "smp_field_studio_laugh_sitcom",
   "kind": "calls",

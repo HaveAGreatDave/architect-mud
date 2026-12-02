@@ -171,6 +171,8 @@ export const SOURCES = [
   { key: 'crowd_cheer', user: 'FlatHill', id: 324756, title: 'Sports Crowd Various Sounds', kind: 'calls', cuts: [[181.33, 3.8], [100.1, 3.8], [152.2, 3.8]] },
   { key: 'crowd_boo', user: 'TRP', id: 577098, title: 'Crowd, large outrage then booing reaction, hockey game, 2011.wav', kind: 'calls', cuts: [[17, 3.6], [20.6, 3.5], [26.39, 1.49]] },
   { key: 'crowd_boo_park', user: 'bowlingballout', id: 58596, title: 'baseball sounds.mp3', kind: 'calls', cuts: [[391.28, 1.66]] },
+  // the intro TV's air raid warning: a real US outdoor warning siren on its monthly test
+  { key: 'tornado_siren', user: 'thaighaudio', id: 121532, title: '2010-01-05 Tornado siren test.flac', kind: 'bed', len: 20, rms: -18, steady: false },
   // the studio audience the TV's talk and game shows play (tv.js playCrowd): laughs, oohs, ahhs and boos
   { key: 'studio_laugh_sitcom', user: 'Kinoton', id: 383207, title: 'Sitcom Laughter 9x, Small Audience', kind: 'calls', n: 9, max: 4 },
   { key: 'studio_laugh_genuine', user: 'HowardV', id: 581528, title: 'live audience comedy show genuine laughter_moderate.wav', kind: 'shot', max: 5 },
