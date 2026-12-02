@@ -74,6 +74,7 @@ registerProtectionProvider((zoneId) => {
 export async function initWorld() {
   await loadZones();
   await applyExitOverrides();
+  applyWings();
   await loadNpcs();
   await loadSpawnTemplates();
   computeAllZoneThreat();
@@ -760,6 +761,45 @@ async function applyExitOverrides(onlyZoneId = null) {
   }
 }
 
+// ── Wings ──────────────────────────────────────────────────────────────────────
+// A WING IS PART OF ANOTHER ROOM (flags.room.wing_of): a flat's hall open whole onto its living room
+// (docs/proposals/building-stage.md "Wings"). It's a zone in the content only so the building graph can place its
+// rectangle and the doors in its walls; nobody stands in it. Here its exits become its room's, and every exit into
+// it leads to that room instead, so walking in from the lift or the bedroom lands you in the living room. The doors
+// on those links stay on their connections (doorOnLink finds them through wingsOf).
+const WING_OF = new Map(), WINGS = new Map();
+export const wingOf = (id) => WING_OF.get(id) || null;
+export const wingsOf = (id) => WINGS.get(id) || [];
+// ⚠ THE BUILDING PLAN IS LAID OUT FROM THE EXITS AS AUTHORED, NOT AS FOLDED HERE (planExitsOf, roomstage buildingOfRoom).
+// Built from the folded ones, the Solenne's landings opened north straight into the living room, so the plan put the
+// lobby door, and the lift behind it, in the kitchen's south glass, and the hall's L was gone. Every zone this rewrites
+// keeps its own exits here.
+const PLAN_EXITS = new Map();
+export const planExitsOf = (id) => PLAN_EXITS.get(id) || null;
+function applyWings() {
+  WING_OF.clear(); WINGS.clear(); PLAN_EXITS.clear();
+  for (const z of world.zones.values()) {
+    const m = z.flags?.room?.wing_of;
+    if (m && m !== z.id && world.zones.has(m)) { WING_OF.set(z.id, m); WINGS.set(m, [...(WINGS.get(m) || []), z.id]); }
+  }
+  if (!WING_OF.size) return;
+  const to = (v) => (Array.isArray(v) ? [...new Set(v.map((t) => WING_OF.get(t) || t))] : WING_OF.get(v) || v);
+  for (const [w, m] of WING_OF) {
+    const W = world.zones.get(w), M = world.zones.get(m), ex = { ...(M.exits || {}) };
+    if (!PLAN_EXITS.has(m)) PLAN_EXITS.set(m, M.exits);
+    for (const [dir, v] of Object.entries(ex)) { const left = [].concat(v).filter((t) => t !== w); if (!left.length) delete ex[dir]; else ex[dir] = Array.isArray(v) ? left : left[0]; }
+    for (const [dir, v] of Object.entries(W.exits || {})) { const t = [].concat(v).filter((x) => x !== m); if (t.length) ex[dir] = t.length === 1 ? t[0] : t; }
+    M.exits = ex;
+  }
+  for (const z of world.zones.values()) {
+    if (WING_OF.has(z.id) || !z.exits) continue;
+    let hit = false;
+    for (const v of Object.values(z.exits)) if ([].concat(v).some((t) => WING_OF.has(t))) { hit = true; break; }
+    if (hit && !PLAN_EXITS.has(z.id)) PLAN_EXITS.set(z.id, z.exits);
+    if (hit) z.exits = Object.fromEntries(Object.entries(z.exits).map(([d, v]) => [d, to(v)]));
+  }
+}
+
 // Wire an exit at play time: persists the override and updates the live zone.
 export async function addExitOverride(zoneId, direction, targetZone, source = null) {
   await query(
@@ -1177,6 +1217,12 @@ export function getDoorForExit(zoneId, exitDir, targetId = null) {
  *   row is recorded on that end (which is all `zone_id` ever meant).
  */
 export function getDoorForEdge(fromId, toId) {
+  // a link into a room may be authored on its wing's wall (applyWings)
+  if (!getConnectionBetween(fromId, toId)) {
+    for (const f of [fromId, ...wingsOf(fromId)]) for (const t of [toId, ...wingsOf(toId)]) {
+      if ((f !== fromId || t !== toId) && getConnectionBetween(f, t)) return getDoorForEdge(f, t);
+    }
+  }
   const connection = getConnectionBetween(fromId, toId);
   if (!connection) return null;
   const door = doorByConnection.get(connection.id);
@@ -1981,10 +2027,42 @@ export function isLivePlayer(player) {
 export function hasActivePlayers() { return world.players.size > 0; }
 
 export function getEnemyInstance(id) { return world.enemies.get(id) || null; }
+// What a body in a 3D view is doing this moment, an enemy's or a player's: 'atk' (it swung), 'hit' (it was hurt), 'die'. RAM only; a view
+// plays the clip from `at` (plugins/streetfoes). Stamped where the swing or the damage happens, nowhere else.
+// A listener (plugins/streetfoes) hears each beat so a view gets it at once, not on the next second.
+const foeBeatListeners = [];
+export function onFoeBeat(fn) { foeBeatListeners.push(fn); }
+// `o` on a blow: { part, crit }, the body part it landed on and whether it was a critical; the fall carries the last one,
+// so a view knows which bone broke and whether it took a limb off.
+export function foeBeat(enemy, c, o = null) {
+  if (!enemy) return;
+  if (c === 'hit' && o) enemy._lastBlow = { part: o.part || null, crit: !!o.crit };
+  const blow = c === 'die' ? enemy._lastBlow : c === 'hit' ? o : null;
+  enemy._beat = { c, at: Date.now(), ...(blow?.part ? { part: blow.part } : {}), ...(blow?.crit ? { crit: 1 } : {}) };
+  for (const fn of foeBeatListeners) { try { fn(enemy); } catch { /* a view never breaks a swing */ } }
+}
+// An enemy that walks onto the next tile (plugins/streetfoes) changes zone, so the tick's same-zone checks hold.
+export function moveEnemyToZone(id, zoneId) {
+  const e = world.enemies.get(id), to = world.zones.get(zoneId);
+  if (!e || !to || e.zoneId === zoneId) return false;
+  world.zones.get(e.zoneId)?.enemies.delete(id);
+  e.zoneId = zoneId;
+  to.enemies.add(id);
+  return true;
+}
+// Enemies killed in the last few seconds, kept so a 3D view can play the fall before the body goes. RAM only.
+export const fallenEnemies = new Map();
+const FALLEN_MS = 8000;
 export function removeEnemyInstance(id) {
   const e = world.enemies.get(id);
+  if (e && (e.hp ?? 1) <= 0) {
+    const now = Date.now();
+    for (const [k, v] of fallenEnemies) if (now - v.at > FALLEN_MS) fallenEnemies.delete(k);
+    fallenEnemies.set(id, { e, at: now });
+  }
   if (e) world.zones.get(e.zoneId)?.enemies.delete(id);
   world.enemies.delete(id);
+  if (e && fallenEnemies.get(id)?.e === e) foeBeat(e, 'die');
 }
 
 const SPAWN_MESSAGES = [

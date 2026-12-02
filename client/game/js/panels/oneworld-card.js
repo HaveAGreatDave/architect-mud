@@ -6,24 +6,43 @@
 // own layout, and what it offers is room-acts.js pieceActs over the piece the server sent on `room_view` (its `acts`,
 // furnitureActs). Every line sends its own typed verb, so nothing here decides anything. Sit down and Lie down put the
 // camera on the seat as well (freelook-view.js owSit), and Get up or a step takes it off.
-// ⚠ NOT EVERY LINE YET. A verb the Stage works with something of its own (the kitchen, a set's picture, a
-// vending machine's front, the card table, a keypad) is left off until that piece moves over (STAGE_ONLY); it's still
-// there to type.
+// ⚠ NOT EVERY LINE YET. A verb the Stage works with something of its own (the kitchen, a set's picture, a keypad) is
+// left off until that piece moves over (STAGE_ONLY); it's still there to type. The card table's lines are pokerActs'.
 import { pieceActs, vendorActs } from '../../../shared/room-acts.js';
 import { roomAim, openingInside } from '../../../shared/room-layout.js';
 import { FT_M } from '../../../shared/world-scale.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 
-// a vending machine's front and the card table (a poker_update opens the Stage). A Cachet's keypad isn't one: its pad is
-// keypad.js's own overlay, and the card offers it as the Stage's does (`keypad` below).
+// a vending machine's front (the card has its flavours instead: vendorActs). A Cachet's keypad isn't one: its pad is
+// keypad.js's own overlay, and the card offers it as the Stage's does (`keypad` below). The card table's lines are
+// pokerActs', so its join, pokerplay and leave never come through pieceActs.
 export const STAGE_ONLY = new Set(['vend', 'join', 'pokerplay', 'leave']);
+
+// A card table's lines (plugins/gametable), as room-stage.js actsOf has them. Sat in a free chair, F deals you in; in
+// the game and sat, Get up keeps your seat (you check or fold while you're away) and Leave cashes you out; stood at
+// the table, F takes a chair (yours if you're holding one) and deals you in. Null for a piece that's no part of a
+// table. `you` is your id, `pieces` the room's (a chair's table is the one whose `chairs` name it). Pure.
+export function pokerActs(piece, seats = [], { sat = false, you = null, pieces = [] } = {}) {
+  const own = piece.board?.poker ? piece.board : null;
+  const st = own || (pieces || []).find((q) => q.board?.poker && q.board.chairs && Object.values(q.board.chairs).includes(piece.id))?.board;
+  if (!st) return null;
+  const inGame = !!st.seats?.some((q) => q && q.id === you);
+  const leave = { verb: 'leave', label: 'Leave the game', cmd: 'leave' };
+  if (own && sat && !inGame) return [{ verb: 'join', label: 'Join the game', cmd: 'join' }, GET_UP];
+  if (inGame && sat) return [{ ...GET_UP, label: 'Get up (keep seat)' }, leave];
+  const rest = pieceActs(piece, seats).filter((a) => !STAGE_ONLY.has(a.verb) && a.verb !== 'keypad');
+  if (own) return [{ verb: 'pokerplay', label: inGame ? 'Back to the game' : 'Play poker', cmd: 'join' }, ...(inGame ? [leave] : []), ...rest];
+  return inGame ? [...rest, leave] : null;
+}
 
 // What the card lists for a piece: the Stage's lines less the ones only the Stage can work yet. Sat on it, Get up comes
 // first and there's no sitting down again, as on the Stage (room-stage.js actsOf). Pure.
 export const GET_UP = { verb: 'stand', label: 'Get up', cmd: 'stand' };
-export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad = false } = {}) {
+export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad = false, you = null, pieces = [] } = {}) {
   // a vending machine: its flavours and its plug, each a typed verb (room-acts.js vendorActs), as the Stage's card has them
   if (piece.form === 'vendor' && piece.vend) return vendorActs(piece);
+  const pk = pokerActs(piece, seats, { sat, you, pieces });
+  if (pk) return pk;
   // a set's Watch is its power switch, and says which way it'll go (room-stage.js actsOf), when `tvOn` is known
   let acts = pieceActs(piece, seats).filter((a) => !STAGE_ONLY.has(a.verb) && a.verb !== 'keypad')
     .map((a) => (a.verb === 'watch' && tvOn !== null ? { ...a, label: tvOn ? 'Turn it off' : 'Turn it on' } : a));
@@ -42,7 +61,12 @@ export function seatFor(seats, pieceId, verb) {
   return all.find((q) => !!q.lie === lie) || null;
 }
 // The verb the server is sent for sitting on a seat: its own (a toilet's is 'poop'), as the Stage's onSit sends.
-export const sitCmd = (seat, piece) => `${seat?.lie ? 'lie' : seat?.verb || 'sit'} ${piece.name}`;
+// A card table's chairs all share a name, so one of those is named by its id (`pieces` the room's, whose table lists
+// its `chairs`), or the server seats you in the first, as room-stage.js onSit has it (plugins/interactions maybeSitAtPoker).
+export const sitCmd = (seat, piece, pieces = []) => {
+  const gameChair = !seat?.lie && (pieces || []).some((q) => q.board?.chairs && Object.values(q.board.chairs).includes(piece.id));
+  return gameChair ? `sit ${piece.id}` : `${seat?.lie ? 'lie' : seat?.verb || 'sit'} ${piece.name}`;
+};
 
 // Which piece of a room you're facing: `at` and `ahead` are [u, v] in the room's own frame, `ahead` a point a step
 // in front of you. `pieces` is room_view's; a piece in the en-suite isn't offered from the main room. Pure.
@@ -98,7 +122,8 @@ export function createOneWorldCard(root, onAct) {
       const k = piece && (acts.length || piece.lock) ? piece.id + acts.map((a) => a.verb + ':' + a.label).join() : '';
       shown = k ? piece : null;
       if (k === key) return;
-      key = k; el.hidden = !k;
+      // the card stays hidden for now: the floating brackets (oneworld-prompt.js) mark the target, and F/2-9 still work
+      key = k; el.hidden = true;
       nameEl.textContent = k ? piece.name || '' : '';
       actsEl.innerHTML = acts.slice(0, 9).map((a, i) => `<button type="button" data-i="${i}"><kbd>${i ? i + 1 : 'F'}</kbd>${esc(a.label)}</button>`).join('');
     },

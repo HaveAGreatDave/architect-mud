@@ -72,6 +72,23 @@ export default async function regress({ run, check, getPlayer }) {
     check('take removed the furniture row', !piecesHere().some(f => f.id === piece.id));
     check('take returned the item', await invCount(p.id, STOOL) === before);
 
+    // ── a bought Cachet comes with its lab behind it, and goes with it ───────
+    const cachet = getItem('item_furn_cachet_v900');
+    check('the Cachet Vantage 900 is an item', !!cachet);
+    if (cachet) {
+      const cid = await placeFurnitureFromItem(cachet, APT, p.id);
+      const cab = getZoneFurniture(APT).find(f => f.id === cid), lab = cab && getZoneFurniture(APT).find(f => f.id === cab.flags?.conceal_hides);
+      check('a placed Cachet hides a lab of its own', !!lab && lab.flags?.concealed === true && lab.flags?.conceal_hidden_by === cid && lab.flags?.crafting_station === 'chem_lab' && lab.owner_id === p.id, JSON.stringify(lab));
+      check('the placed Cachet keeps its false wall and none of the item\'s lab', !!cab?.flags?.look?.dims && !cab.flags.conceal_with, JSON.stringify(cab?.flags));
+      const w = cachet.weight;
+      cachet.weight = 1;   // (a real one is far too heavy to carry; only the pairing is checked here)
+      freshWeight();
+      r = await run(`take ${cachet.name}`);
+      cachet.weight = w;
+      check('take lifts the Cachet and its lab together', /pick up/i.test(r?.message || '') && !getZoneFurniture(APT).some(f => f.id === cid || f.id === lab?.id), r?.message);
+      await query('DELETE FROM player_inventory WHERE player_id = $1 AND item_id = $2', [p.id, cachet.id]);
+    }
+
     // ── take: falls through for anything that isn't yours ────────────────────
     await insertFurniture({ id: AUTHORED, zone_id: APT, name: 'regress lamp', description: 'A test lamp.', object_type: 'furniture', flags: '{}' });
     r = await run('take regress lamp');

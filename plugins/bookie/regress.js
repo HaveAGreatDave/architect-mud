@@ -1,6 +1,7 @@
 // Bookie regression suite: the pricing maths and the guards. The take-and-settle
 // path needs a live airing and a bookie in the room; that's manual QA.
 import { _test } from './index.js';
+import { insertFurniture, deleteFurniture } from '../../server/engine/world.js';
 
 export default async function regress({ run, check }) {
   const even = _test.homeWinProb({ wins: 5, losses: 5 }, { wins: 5, losses: 5 });
@@ -31,4 +32,27 @@ export default async function regress({ run, check }) {
   check('odds with no bookie in the room errors', r2?.type === 'error', r2?.message);
   const r3 = await run('slips');
   check('slips answers anywhere', r3?.type === 'output', r3?.message);
+
+  // The board in the room (room.boards): a window flagged book_window carries it; with no bookie in, it's empty.
+  const Z = 'zone_bookie_regress', WIN = 'furn_bookie_regress_window';
+  try {
+    check('a room with no window has no board', _test.roomBoards(Z) === undefined);
+    await insertFurniture({ id: WIN, name: 'test book window', description: 'a test window', object_type: 'furniture', zone_id: Z,
+      flags: JSON.stringify({ book_window: true }) }, 'ON CONFLICT (id) DO UPDATE SET flags=EXCLUDED.flags, zone_id=EXCLUDED.zone_id');
+    const b = _test.roomBoards(Z)?.[WIN]?.book;
+    check('a window with no bookie in shows an empty board', b && b.by === null && Array.isArray(b.games) && b.games.length === 0, JSON.stringify(b));
+    // a game on the air, priced, its book open for another minute, then shut
+    const now = Date.now(), cid = 'regress_channel';
+    _test.games.set(cid, { gameId: 'g1', sport: 'hockey', away: 'Rustpile Rats', home: 'Coldwater Kingfishers', endsAtMs: now + 600000,
+      openUntil: now + 60000, line: { away: 2.4, home: 1.55, awayRow: { wins: 2, losses: 8 }, homeRow: { wins: 8, losses: 2 } } });
+    const row = _test.boardOf(now).find((g) => g.away === 'Rustpile Rats');
+    check('the board carries both prices and the records', row?.awayOdds === 2.4 && row.homeOdds === 1.55 && row.awayRec === '2-8', JSON.stringify(row));
+    check('an open book says so', row?.open === true, JSON.stringify(row));
+    check('a book past its four minutes is shut', _test.boardOf(now + 120000).find((g) => g.away === 'Rustpile Rats')?.open === false);
+    _test.games.get(cid).line = null;
+    check('a game still being priced is on the board, shut', _test.boardOf(now).find((g) => g.away === 'Rustpile Rats')?.open === false);
+    _test.games.delete(cid);
+  } finally {
+    await deleteFurniture(WIN).catch(() => {});
+  }
 }

@@ -1,0 +1,11 @@
+{
+  "description": "A row of recessed downlights along the hall ceiling.",
+  "flags": {},
+  "id": "furn_light_zone_hf_chainfree_f3_h1",
+  "light_type": "overhead",
+  "lumen_output": 900,
+  "name": "the downlights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_hf_chainfree_f3_h1"
+}

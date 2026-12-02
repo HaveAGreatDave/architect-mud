@@ -1,0 +1,30 @@
+{
+  "description": "A television in a wooden cabinet on a shelf high at the end of the bar, the sound down and the picture up. It stays on KSAB, channel 7.",
+  "flags": {
+    "aliases": "set,tv,television,screen",
+    "broadcast_device_type": "tv",
+    "broadcast_receiver": true,
+    "channel_default": 7,
+    "interactions": [
+      "watch"
+    ],
+    "spot": {
+      "along": 8.19,
+      "wall": "left"
+    },
+    "spot_staff": true,
+    "tuned_channel": 7,
+    "tv": true,
+    "tv_dial_freq": 7
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_solenne_penthouse_mulcahy_set_8a15",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "the set over the bar",
+  "object_type": "tv",
+  "power_draw_kw": 0.3,
+  "price": 0,
+  "zone_id": "zone_solenne_penthouse"
+}

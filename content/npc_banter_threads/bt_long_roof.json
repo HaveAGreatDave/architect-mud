@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_roof",
+  "lines": [
+    "\"My roof's leaking again.\"",
+    "\"Still? I thought he fixed it.\"",
+    "\"He sent a man. The man put tape on it.\"",
+    "\"Tape? On a roof?\"",
+    "---",
+    "\"Right over the bed, of all places.\"",
+    "\"Move the bed.\"",
+    "\"I moved the bed. It found the bed.\"",
+    "\"Put a bucket under it.\"",
+    "---",
+    "\"I've got three buckets going. It sounds like a band in there.\"",
+    "\"Have you told him again?\"",
+    "\"He said he'll send someone.\"",
+    "\"When?\"",
+    "---",
+    "\"He didn't say. He never says.\"",
+    "\"Come and stay at mine if it gets bad.\"",
+    "\"Thanks. I might.\"",
+    "\"I mean it. The sofa's lumpy but it's dry.\""
+  ],
+  "personality": null,
+  "sort_order": 721,
+  "topic": "rent"
+}
+

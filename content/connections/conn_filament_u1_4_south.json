@@ -1,0 +1,9 @@
+{
+  "a": "zone_filament_u1_4",
+  "b": "zone_filament_f1_h1",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_filament_u1_4_south",
+  "lockable": true,
+  "one_way": false
+}

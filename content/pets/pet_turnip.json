@@ -1,0 +1,35 @@
+{
+  "id": "pet_turnip",
+  "look": {
+    "breed": "domestic",
+    "build": {
+      "belly": 1.05,
+      "head": 0.98,
+      "length": 0.94
+    },
+    "coat": {
+      "base": "#7a7672",
+      "nose": "#b07a78",
+      "seed": 8,
+      "tabby": {
+        "col": "#2e2c2a",
+        "kind": "mackerel"
+      },
+      "white": 0.12
+    },
+    "eyes": {
+      "iris": "#b8b040",
+      "size": 1.02
+    },
+    "scale": 0.56
+  },
+  "npc_id": "npc_pet_turnip",
+  "personality": {
+    "dominant": 0.3,
+    "friendly": 0.7,
+    "impulsive": 0.2,
+    "outgoing": 0.4,
+    "skittish": 0.3
+  },
+  "species": "cat"
+}

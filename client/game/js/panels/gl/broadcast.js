@@ -178,7 +178,7 @@ export function createBroadcastPass(gl) {
     }
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
     const u = {};
-    return { p, u: (n) => (u[n] ??= gl.getUniformLocation(p, n)) };
+    return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) };
   };
   const LENS = link(LENS_FS), SCREEN = link(SCREEN_FS);
   if (!LENS || !SCREEN) return null;

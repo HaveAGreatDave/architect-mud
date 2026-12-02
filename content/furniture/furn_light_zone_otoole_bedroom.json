@@ -1,0 +1,18 @@
+{
+  "description": "An angled lamp clamped to the workbench, and a bulb in a paper shade over the bed.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_otoole_bedroom",
+  "light_type": "lamp",
+  "lumen_output": 2000,
+  "name": "a bench lamp",
+  "object_type": "light",
+  "power_draw_kw": 0.01,
+  "price": 40,
+  "zone_id": "zone_otoole_bedroom"
+}

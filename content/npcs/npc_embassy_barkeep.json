@@ -567,7 +567,8 @@
       "defer": {
         "poker": "npc_orion_dex"
       }
-    }
+    },
+    "trade": "bartender"
   },
   "home_activities": [],
   "home_zone": "zone_apt_7",

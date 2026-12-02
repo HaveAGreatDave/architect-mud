@@ -63,18 +63,28 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     const P = (lx, z) => at(lx, d.plane, z);
     // a point moved onto the leaves' plane along the line from the eye (see the ⚠ above), `layer` steps nearer
     const n = [E[0], E[1]], c0 = n[0] * P(0, 0)[0] + n[1] * P(0, 0)[1];
+    const inside = !!eye && n[0] * eye[0] + n[1] * eye[1] < c0;
     const onPlane = (p, layer) => {
       if (!eye) return p;
       const dx = p[0] - eye[0], dy = p[1] - eye[1], dz = p[2] - eye[2], den = n[0] * dx + n[1] * dy;
-      if (Math.abs(den) < 1e-6) return p;
+      if (Math.abs(den) < 1e-6) return null;
       const t = (c0 - n[0] * eye[0] - n[1] * eye[1]) / den, len = Math.hypot(dx, dy, dz) * t;
-      if (!(t > 0) || !(len > 1e-4)) return p;
+      // a corner a grazing line of sight would throw far along the plane is left where it is
+      if (!(t > 0.33 && t < 3) || !(len > 1e-4)) return null;
       const k = t * Math.max(0.5, 1 - (layer * LAYER) / len);
       return [eye[0] + dx * k, eye[1] + dy * k, eye[2] + dz * k];
     };
     // one quad of the door: corners in the doorway's frame, drawn on the leaves' plane
-    const Q = (pts, fill, alpha = 1, layer = 1, ramp = null, skin = null) =>
-      emitDecoFill(ctx, cam, pts.map((p) => onPlane(p, layer)), fill, alpha, LEAF_PULL, 'streetdoor', true, ramp, skin);
+    // ⚠ WHOLE QUADS, AND NEVER FROM INSIDE. The move onto the plane is for the backing (point 3 above), drawn only
+    // from outside. From inside, an open leaf stands between the eye and the plane, so moving it there put it behind
+    // the lobby's own glass and wall; near edge-on the line of sight barely meets the plane, and some corners were
+    // thrown far off while others stayed put. Either way parts of the leaf vanished as you came round it. So a quad
+    // moves only if every corner moves sanely; otherwise it's drawn where it really is.
+    const Q = (pts, fill, alpha = 1, layer = 1, ramp = null, skin = null) => {
+      let out = pts;
+      if (!inside) { const moved = pts.map((p) => onPlane(p, layer)); if (moved.every((m) => m !== null)) out = moved; }
+      emitDecoFill(ctx, cam, out, fill, alpha, LEAF_PULL, 'streetdoor', true, ramp, skin);
+    };
     const open = Math.max(0, Math.min(1, d.open || 0)), z0 = sill + H * SILL, z1 = sill + H * HEAD;
 
     // ── 2. WHAT FILLS THE OPENING ─────────────────────────────────────────────────────────────
@@ -84,7 +94,6 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     const portal = !!(portals && portals.has(d.x + ',' + d.y));
     // ⚠ NOT FROM INSIDE. The backing stands for the lobby seen from the street; with the eye behind the leaves'
     // plane (walking the lobby in one-world) it is a slab of colour across the street through the glass.
-    const inside = !!eye && n[0] * eye[0] + n[1] * eye[1] < c0;
     if (!portal && !inside) {
       const back = d.back ?? d.plane - 0.006, B = (lx, z) => at(lx, back, z);
       const quad = [B(-half, top), B(half, top), B(half, sill), B(-half, sill)];
@@ -241,16 +250,92 @@ function hingedGlass({ d, Q, P, at, half, top, z0, z1: zHead, open, pane, trim, 
       bar(stile + e, 1 - stile - e, z0 + h * 0.16, z0 + h * 0.17, bead, 2, bt);
       bar(0.12, 0.88, z0 + h * 0.03, z0 + h * 0.13, deep, 3, T * 1.25);
       if (L.monogram) quad(s > 0 ? 0.58 : 0.42, s > 0 ? 0.42 : 0.58, z0 + h * 0.04, z0 + h * 0.12, metal, 4, null, 1, monogramSkin(L.monogram, metal), sg * T * 1.3);
-      const f0 = leaves === 1 ? 0.8 : 0.7, f1 = leaves === 1 ? 0.9 : 0.86, mz = z0 + h * 0.56, mh = h * 0.42, fp = (f0 + f1) / 2, pw = (f1 - f0) * 0.12;
-      // the posts it stands off the glass on, then the cast S itself out in front of the frame
-      for (const zq of [mz - mh * 0.38, mz + mh * 0.38]) bar(fp - pw, fp + pw, zq - h * 0.012, zq + h * 0.012, metal, 4, T * 2.2);
-      quad(f0, f1, mz - mh / 2, mz + mh / 2, metal, 5, null, 1, sHandleSkin(metal, pane[1], s > 0), sg * T * 2.3);
+      const f0 = leaves === 1 ? 0.8 : 0.7, f1 = leaves === 1 ? 0.9 : 0.86;
+      sPull({ pt, sees, Q, metal, fp: (f0 + f1) / 2, W: (f1 - f0) * ln, mz: z0 + h * 0.56, mh: h * 0.42, flip: s > 0, sg, T, ln });
       continue;
     }
     // the pull: a plate by the free edge, with the monogram if the building has one
     const mz = z0 + h * 0.5, mh = h * 0.16, f0 = leaves === 1 ? 0.84 : 0.72, f1 = leaves === 1 ? 0.92 : 0.86;
     // ⚠ a right leaf runs from its hinge leftward, so its plate's corners go the other way or the letter reads backwards
     bar(s > 0 ? f1 : f0, s > 0 ? f0 : f1, mz - mh / 2, mz + mh / 2, metal, 2, T * 1.4, L?.monogram ? monogramSkin(L.monogram, metal) : null);
+  }
+}
+
+// THE S PULL IN THE ROUND: a cast bar swept along an S, out in front of the leaf on two round posts that stand on
+// rosettes on the glass, with a ball at each end. Every facet is a quad of its own shaded by its own normal against a
+// light above and in front, so it reads as solid metal from any side; facets turned from the eye aren't drawn.
+// `pt(f, z, o)` is the leaf's frame (across the leaf, height, out of its plane), all in tiles; `W` and `mh` are the
+// pull's width and height, `flip` mirrors it so a pair meets as a figure.
+const PULL_N = 20, PULL_SIDES = 10;
+function sPull({ pt, sees, Q, metal, fp, W, mz, mh, flip, sg, T, ln }) {
+  const M = 1 / TILE_M, r = 0.0125 * M, front = sg * (T + 0.055 * M), mir = flip ? -1 : 1;
+  // the bar's line, as the old card drew it (a 64 by 256 card), in tiles about the pull's middle
+  const card = (px, py) => [mir * (px - 32) / 64 * W, (128 - py) / 256 * mh];
+  const arcs = [[[44, 26], [8, 10], [6, 112], [32, 128]], [[32, 128], [58, 144], [56, 246], [20, 230]]];
+  const line = [];
+  for (const [p0, p1, p2, p3] of arcs) {
+    for (let i = line.length ? 1 : 0; i <= PULL_N; i++) {
+      const u = i / PULL_N, a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, d = u ** 3;
+      line.push(card(a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]));
+    }
+  }
+  // a point `x` tiles across and `y` up off the middle, `o` tiles out of the leaf
+  const at = (x, y, o) => pt(fp + x / ln, mz + y, o);
+  // brightness of a facet whose normal is (nx across, ny up, nf out toward the front)
+  const lit = (nx, ny, nf) => {
+    const l = Math.max(0, nx * 0.28 * mir + ny * 0.5 + nf * 0.82), spec = l ** 14;
+    return 0.38 + 0.62 * l + 0.6 * spec;
+  };
+  const face = (pts, mid, out, k) => { if (sees(mid, out)) Q(pts, shade(metal, k), 1, 5); };
+  // the bar: a ring of PULL_SIDES round each point of the line, joined ring to ring
+  const rings = line.map((p, i) => {
+    const q0 = line[Math.max(0, i - 1)], q1 = line[Math.min(line.length - 1, i + 1)];
+    let tx = q1[0] - q0[0], ty = q1[1] - q0[1];
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const nx = -ty, ny = tx;
+    return Array.from({ length: PULL_SIDES }, (_, j) => {
+      const g = j / PULL_SIDES * Math.PI * 2, c = Math.cos(g), s = Math.sin(g);
+      return { p: at(p[0] + nx * c * r, p[1] + ny * c * r, front + sg * s * r), n: [nx * c, ny * c, s] };
+    });
+  });
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const A = rings[i], B = rings[i + 1], axis = at((line[i][0] + line[i + 1][0]) / 2, (line[i][1] + line[i + 1][1]) / 2, front);
+    for (let j = 0; j < PULL_SIDES; j++) {
+      const jn = (j + 1) % PULL_SIDES, n = [0, 1, 2].map((k) => (A[j].n[k] + A[jn].n[k]) / 2);
+      const out = [0, 1, 2].map((k) => (A[j].p[k] + A[jn].p[k] + B[j].p[k] + B[jn].p[k]) / 4);
+      face([A[j].p, A[jn].p, B[jn].p, B[j].p], axis, out, lit(...n));
+    }
+  }
+  // a ball on each end of the bar
+  const ball = (x, y, o, rb) => {
+    const c = at(x, y, o), LAT = 5, LON = 10;
+    const P = (la, lo) => { const ph = -Math.PI / 2 + la / LAT * Math.PI, lm = lo / LON * Math.PI * 2, cp = Math.cos(ph); return { p: at(x + rb * cp * Math.cos(lm), y + rb * cp * Math.sin(lm), o + sg * rb * Math.sin(ph)), n: [cp * Math.cos(lm), cp * Math.sin(lm), Math.sin(ph)] }; };
+    for (let la = 0; la < LAT; la++) for (let lo = 0; lo < LON; lo++) {
+      const a = P(la, lo), b = P(la, lo + 1), cc = P(la + 1, lo + 1), dd = P(la + 1, lo);
+      const n = [0, 1, 2].map((k) => (a.n[k] + cc.n[k]) / 2), out = [0, 1, 2].map((k) => (a.p[k] + cc.p[k]) / 2);
+      face([a.p, b.p, cc.p, dd.p], c, out, lit(...n));
+    }
+  };
+  ball(line[0][0], line[0][1], front, r * 1.7);
+  ball(line[line.length - 1][0], line[line.length - 1][1], front, r * 1.7);
+  // a round post out of the glass, from depth o0 to o1, at (x, y)
+  const post = (x, y, o0, o1, rp, kk = 1) => {
+    const ring = (o) => Array.from({ length: PULL_SIDES }, (_, j) => { const g = j / PULL_SIDES * Math.PI * 2; return { p: at(x + Math.cos(g) * rp, y + Math.sin(g) * rp, o), n: [Math.cos(g), Math.sin(g), 0] }; });
+    const A = ring(o0), B = ring(o1), axis = at(x, y, (o0 + o1) / 2);
+    for (let j = 0; j < PULL_SIDES; j++) {
+      const jn = (j + 1) % PULL_SIDES, n = [0, 1, 2].map((k) => (A[j].n[k] + A[jn].n[k]) / 2);
+      face([A[j].p, A[jn].p, B[jn].p, B[j].p], axis, [0, 1, 2].map((k) => (A[j].p[k] + B[jn].p[k]) / 2), lit(...n) * kk);
+    }
+    // the cap facing out
+    const cap = at(x, y, o1);
+    if (sees(at(x, y, (o0 + o1) / 2), cap)) Q(B.map((q) => q.p), shade(metal, lit(0, 0, 1) * kk), 1, 5);
+  };
+  // the posts: where the line passes a quarter of the way in from each end, a stepped rosette on the glass under each
+  for (const i of [Math.round(line.length * 0.16), Math.round(line.length * 0.84)]) {
+    const [x, y] = line[i], g = sg * T;
+    post(x, y, g, g + sg * 0.006 * M, r * 2.8, 0.85);
+    post(x, y, g + sg * 0.006 * M, g + sg * 0.012 * M, r * 1.9, 1);
+    post(x, y, g + sg * 0.012 * M, front, r * 0.75, 0.9);
   }
 }
 

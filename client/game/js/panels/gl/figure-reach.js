@@ -14,9 +14,10 @@
 //
 // Every point here is in bind space (figure.js: metres, Y up, facing +Z, the left hand on +X, the arms hanging).
 
-import { FIGURE_BONE as BN, handScaleOf, fingerTipsOf, bustApex, bustOf } from '../figure.js';
-import { mixShape, shapeOfGrip, handsUniforms, pinchOf, HAND_SHAPES, handPose, bendPoint, POSE_THUMB } from './figure-hands.js';
+import { FIGURE_BONE as BN, handScaleOf, fingerTipsOf, bustApex, bustOf, handDown } from '../figure.js';
+import { mixShape, shapeOfGrip, handsUniforms, pinchOf, HAND_SHAPES, handPose, bendPoint, POSE_THUMB, idleHand, clawedHand } from './figure-hands.js';
 import { gripOf, GRIPS, fromLocal, thumbOnto, thumbPad, PHONE_SIZE } from './figure-grips.js';
+import { POLE as POLE_AT } from '../actor-pole.js';
 import { dishOf } from '../../../../shared/home-meals.js';
 
 // ── What can be held: where it sits in the hand and the end of it that goes to the mouth (or the arm) ──────────────
@@ -29,6 +30,8 @@ export const HELD = Object.freeze({
   // behind a bar: a spirit bottle by its body with a pour spout at the tip, a shaker tin, a pint glass
   liquor: { at: [0.03, 0.075, 0], axis: 'f', len: 0.19, back: 0.1, r: 0.036 },
   shaker: { at: [0.03, 0.07, 0], axis: 'f', len: 0.13, back: 0.06, r: 0.045 },
+  // an aerosol held round its body, nozzle up past the thumb (actor3d.js sprayPose, sprayShakePose)
+  spraycan: { at: [0.03, 0.07, 0], axis: 'f', len: 0.115, back: 0.085, r: 0.033 },
   pint: { at: [0.03, 0.07, 0], axis: 'f', len: 0.085, back: 0.065, r: 0.04 },
   can: { at: [0.03, 0.07, 0], axis: 'f', len: 0.07, back: 0.05, r: 0.033 },
   glass: { at: [0.03, 0.07, 0], axis: 'f', len: 0.05, back: 0.04, r: 0.036 },
@@ -53,15 +56,17 @@ export const HELD = Object.freeze({
   note: { len: 0.054, back: 0.014, r: 0.001 }, wad: { len: 0.054, back: 0.014, r: 0.004 }, card: { len: 0.074, back: 0.014, r: 0.001 },
   deck: { len: 0.044, back: 0.044, r: 0.008 }, pad: { len: 0.075, back: 0.075, r: 0.004 },
   book: { len: 0.09, back: 0.09, r: 0.012 }, remote: { len: 0.1, back: 0.07, r: 0.011 }, controller: { len: 0.06, back: 0.06, r: 0.02 },
+  x90: { len: 0.095, back: 0.095, r: 0.012 }, x90Open: { len: 0.095, back: 0.095, r: 0.012 },
 });
 const AXES = { a: (s) => [-s, 0, 0], d: () => [0, -1, 0], f: () => [0, 0, 1] };
 const axisOf = (name, s) => (name[0] === '-' ? AXES[name[1]](s).map((v) => -v) : AXES[name](s));
 // the wrist, which a hand is scaled about (figure.js handMesh)
 const wristOf = (s) => [s * 0.195, 0.868, -0.004];
-// a point in the hand's frame as bind space, for side s and a hand scaled by k
+// a point in the hand's frame as bind space, for side s and a hand scaled by k (`d` as fitted before the palm was
+// lengthened: figure.js handDown)
 export function handPoint(s, [a, d, f], k = 1) {
   const W = wristOf(s);
-  return [W[0] + k * -s * a, W[1] - k * d, W[2] + k * f];
+  return [W[0] + k * -s * a, W[1] - k * handDown(d), W[2] + k * f];
 }
 // Where a held thing is in bind space: its middle, the way it runs, its tip and its far end, and with a grip its
 // whole frame (F: o, X its length, Y its face, Z across).
@@ -101,6 +106,8 @@ const SCROLL = { R: H('cup', { hold: 'phone' }), phone: 'thumb' };
 const TIP = { R: H('pinch', { hold: 'note' }) };
 const POLE = Object.freeze({ pole: true });
 export const CLIP_HANDS = Object.freeze({
+  // the X-90 in your right hand (freelook-view.js heldClipNow): the fingers closed on it (figure-grips.js x90)
+  holdOut: { R: H('cup', { hold: 'x90' }) },
   eat: EAT, sitEat: EAT,
   drink: DRINK, sitDrink: { ...DRINK, cup: true },
   smoke: SMOKE, sitSmoke: SMOKE, sitBarSmoke: SMOKE, leanSmoke: SMOKE, walkSmoke: SMOKE,
@@ -113,6 +120,9 @@ export const CLIP_HANDS = Object.freeze({
   polish: { L: H('cup', { hold: 'glass' }), R: H('rag', { hold: 'rag' }) },
   pour: { L: H('cup', { hold: 'glass' }), R: H('cup', { hold: 'liquor' }) },
   shakeTin: { L: H('flat'), R: H('cup', { hold: 'shaker' }) },
+  // a spray can: shaken by the shoulder, then held out at the wall (actor3d.js sprayShakePose, sprayPose)
+  sprayShake: { L: H('relax'), R: H('cup', { hold: 'spraycan' }) },
+  spray: { L: H('fist'), R: H('cup', { hold: 'spraycan' }) },
   tapPull: { L: H('cup', { hold: 'pint' }), R: H('fist') },
   checkBottle: { L: H('relax'), R: H('cup', { hold: 'liquor' }) },
   slideGlass: { L: H('flat'), R: H('flat') },
@@ -156,12 +166,65 @@ export const CLIP_HANDS = Object.freeze({
     ['sitGameLose' + s, { L: H('cup'), R: H('cup', { hold: 'controller' }) }], ['sitCheers' + s, { L: H('relax'), R: H('cup', { hold: 'can' }) }],
     ['sitShowPhone' + s, PHONE], ['sitPassRemote' + s, { L: H('relax'), R: H('cup', { hold: 'remote' }) }],
   ])),
+  // a dancer's hands on herself (GOALS hipL and the rest): the palm put on her where the clip brings it near, so a hand
+  // on the hip is on it, not an inch off or into it
+  hipCircle: { L: H('flat', { at: 'palm', goal: 'hipL', near: 0.2, full: 0.08 }), R: H('loose') },
+  backArch: { L: H('flat', { at: 'palm', goal: 'hipL', near: 0.2, full: 0.08 }), R: H('relax', { at: 'palm', goal: 'headBackR', near: 0.24, full: 0.13 }) },
+  lookBack: { L: H('relax'), R: H('flat', { at: 'palm', goal: 'seatR', near: 0.24, full: 0.14 }) },
+  hairWhip: { L: H('relax', { at: 'palm', goal: 'headBackL', near: 0.22, full: 0.09 }), R: H('relax', { at: 'palm', goal: 'headBackR', near: 0.22, full: 0.09 }) },
+  dropLow: { L: H('flat', { at: 'palm', goal: 'kneeL', near: 0.2, full: 0.07 }), R: H('flat', { at: 'palm', goal: 'kneeR', near: 0.2, full: 0.07 }) },
+  // (the roll's hands come down the front onto the thighs at its bottom, from a way off: the clip's sweep ends 25 cm short)
+  bodyRoll: { L: H('flat', { at: 'palm', goal: 'thighL', near: 0.36, full: 0.27 }), R: H('flat', { at: 'palm', goal: 'thighR', near: 0.36, full: 0.27 }) },
   // at a dancer's pole: any hand the clip brings near it closes round it (polePlan)
-  poleLean: POLE, poleHold: POLE, poleKick: POLE, poleSlide: POLE,
+  poleLean: POLE, poleHold: POLE, poleKick: POLE, poleSlide: POLE, poleHug: POLE,
 });
 // a clip's own name with a man's wide knees taken off (actor3d.js wideKnees)
 const baseClip = (c) => String(c || '').replace(/Wide$/, '');
 export const clipHands = (c) => { const b = baseClip(c); return CLIP_HANDS[b] || (b === 'sitDeal' ? CLIP_HANDS.deal : null); };
+
+// ── What a gesture does with the hands ────────────────────────────────────────────────────────────────────────────
+// A clip with nothing in its hands and no reach still means something by them: a shrug's palms are open, a knock is a
+// fist, a scream presses the palms to the cheeks. Without this every gesture left both hands as the person's own at
+// rest. Each is [shape, weight] for a side, mixed over that person's own resting hand (idleHand) by the weight, so
+// two people shrugging still don't shrug the same hand. The sides are the figure's own (R its right), and a clip is
+// named as actor3d.js and actor-moods.js name it, without a man's `Wide`.
+const G = (L, R = L, w = 0.8) => ({ ...(L ? { L: [L, w] } : {}), ...(R ? { R: [R, w] } : {}) });
+const GR = (R, w = 0.85) => ({ R: [R, w] });
+export const GESTURE_HANDS = Object.freeze({
+  talk: G('loose', 'loose', 0.65),
+  // up and open: the shrug's palms, hands held out, backing off with the palms out
+  shrug: G('open'), idleShrug: G('open'), handsOut: G('open'), handTurn: G('open'), reachTake: GR('open', 0.9),handsWonder: G('open'), backAway: G('open'),
+  // thrown wide: caught by surprise, hands up
+  touchSign: GR('flat', 0.95), latticeJolt: G('spread', 'spread', 0.95),
+  startle: G('spread'), sitStartle: G('spread'), handsUp: G('spread', 'spread', 0.9),
+  idleStretch: G('spread', 'spread', 0.6), sitStretch: G('spread', 'spread', 0.6), idleYawn: G('spread', 'spread', 0.5), sitYawn: G('spread', 'spread', 0.5),
+  // clasped together pleading; flat on the cheeks screaming, on the chest and hip after, round somebody, rubbing warm
+  plead: G('clasp'), sitPlead: G('clasp'), scream: G('flat'), sitScream: G('flat'), shaken: G('flat'), sitShaken: G('flat'),
+  hug: G('flat', 'flat', 0.7), canoodle: G('flat', 'flat', 0.6), huddle: G('flat', 'flat', 0.6),
+  coldRub: G('flat'), sitColdRub: G('flat'), idleRub: G('flat'), sitRub: G('flat'),
+  idleArms: G('flat', 'flat', 0.6), sitFold: G('flat', 'flat', 0.6), idlePockets: G('flat', 'flat', 0.7), idleWhistle: G('flat', 'flat', 0.7), idleHips: G('flat', 'flat', 0.7),
+  hotFan: GR('flat'), sitFan: GR('flat'), hotBrow: GR('flat'), sitBrow: GR('flat'),
+  // cupped round a breath on the hands
+  coldBlow: G('rag'), sitBlow: G('rag'),
+  // closed: cheering, chanting, a fist pump, a knock, a cough into the fist, stamping off
+  cheer: G('fist', 'fist', 0.75), chant: G('fist', 'fist', 0.75), fistPump: GR('fist', 0.95), sitFistPump: GR('fist', 0.95),
+  knock: GR('fist', 0.95), sitRap: GR('fist', 0.9), idleCough: GR('fist', 0.6), cough: GR('fist', 0.6), walkStomp: G('fist', 'fist', 0.55),
+  // half closed and tight: wringing them, shivering, working the knuckles, a chin on a loose fist, looking at the nails
+  panicLook: G('tense', 'tense', 0.85), shiver: G('tense'), sitShiver: G('tense'), idleKnuckles: G('tense'), walkMarch: G('tense', 'tense', 0.5),
+  idleChin: GR('tense', 0.75), sitChin: GR('tense', 0.75), idleNails: GR('tense', 0.9), sitNails: GR('tense', 0.9),
+  // a finger at it: pointing and laughing; a tug at the collar; a hand back through the hair
+  pointLaugh: GR('point', 0.95), hotTug: GR('pinch', 0.8), sitTug: GR('pinch', 0.8), idleHair: GR('loose', 0.8),
+  // round something: somebody's hand, a steering wheel, a glass raised with nothing said of it
+  shake: GR('clasp', 0.9), sitDrive: G('clasp', 'clasp', 0.9), toastUp: GR('cup', 0.9),
+  // dancing: loose, a little open
+  dance: G('loose', 'loose', 0.5), groove: G('loose', 'loose', 0.5), swaySing: G('loose', 'loose', 0.5),
+  shimmy: G('loose', 'loose', 0.5),   // (bodyRoll and hipCircle are CLIP_HANDS's now: their hands go on her)
+});
+// `id`'s free hand on side L in clip `clip`: the gesture's shape over their own at rest, or just their own
+export function gestureHand(clip, L, id, mood, s, t) {
+  const own = idleHand(id, mood, s, t), g = GESTURE_HANDS[baseClip(clip)]?.[L];
+  return g ? mixShape(own, g[0], g[1]) : own;
+}
 
 // ── The arithmetic ────────────────────────────────────────────────────────────────────────────────────────────────
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -250,6 +313,38 @@ function twistOf(M, L) {
   if (a < -Math.PI) a += 2 * Math.PI;
   return a;
 }
+// THE WRIST'S REACH. However the clip keyed it and whatever the reach and the grips did to it after, a hand ends within
+// what a wrist can do: bent toward the palm up to WRIST.flex, back up to WRIST.ext, toward the thumb WRIST.radial and
+// toward the little finger WRIST.ulnar, the two together inside the ellipse they make (a wrist bent hard back can
+// barely go sideways). Measured from the forearm, as the way the fingers point; the turn about the forearm's own line
+// is the forearm's (twistHand) and is left alone. Past it, the hand is brought back to the edge, about the wrist.
+// Before, a clip or a reach could fold the hand back flat onto the forearm.
+// (a real wrist's full range: about 80, 70, 25 and 40 degrees)
+export const WRIST = Object.freeze({ flex: 1.4, ext: 1.22, radial: 0.44, ulnar: 0.7 });
+// how far a wrist is bent as a share of its reach (1 at the edge): its bend toward the palm, toward the thumb, and that
+function wristBend(M, s, L) {
+  const f = M[BN['farm' + L]], h = M[BN['hand' + L]];
+  const fx = unit([f[0], f[1], f[2]]), fy = unit([f[4], f[5], f[6]]), fz = unit([f[8], f[9], f[10]]);
+  const D1 = mul(unit([h[4], h[5], h[6]]), -1), lx = dot(fx, D1), ly = dot(fy, D1), lz = dot(fz, D1);
+  // bent toward the palm (it faces the body's middle: -x on the left) positive, toward the thumb (+z) positive
+  const fl = Math.atan2(-s * lx, -ly), dv = Math.atan2(lz, Math.hypot(lx, ly));
+  const kf = fl / (fl >= 0 ? WRIST.flex : WRIST.ext), kd = dv / (dv >= 0 ? WRIST.radial : WRIST.ulnar);
+  return { fl, dv, D1, fx, fy, fz, e: Math.hypot(kf, kd) };
+}
+export function limitWrist(M, s, L) {
+  const f = M[BN['farm' + L]];
+  const { fl, dv, D1, fx, fy, fz, e } = wristBend(M, s, L);
+  // (globalThis.__wristLog, an array, collects how far past each wrist was: scripts/shapes/hands.mjs reads it)
+  if (globalThis.__wristLog && e > 1) globalThis.__wristLog.push({ L, fl, dv, e });
+  if (e <= 1) return false;
+  const fl2 = fl / e, dv2 = dv / e, c = Math.cos(dv2);
+  // the fingers' way at the edge, in the forearm's frame, then the body's
+  const d2 = [-s * Math.sin(fl2) * c, -Math.cos(fl2) * c, Math.sin(dv2)], D2 = unit(add(add(mul(fx, d2[0]), mul(fy, d2[1])), mul(fz, d2[2])));
+  const R = turnOnto(D1, D2);
+  if (!R) return false;
+  turnBones(M, [BN['hand' + L]], R, at(f, jointOf(s, 'W')));
+  return true;
+}
 // Shoulder, elbow, wrist: the arm bent so the bind point `pt` on the hand lands on `goal` (both in the body's space
 // after the pose), the hand kept as it's held. Twice over, since moving the wrist moves where `pt` is.
 // `elbow`, if given, is the way the elbow should point instead (body space).
@@ -297,6 +392,9 @@ function clearBust(M, key, keep = {}) {
       let moved = false;
       for (const [seg, bones, a0, a1] of [['u', [iu, ifa, ih], 'S', 'E'], ['f', [ifa, ih], 'E', 'W']]) {
         const C = M[BN.chest], r = ARM_R[seg], P0 = at(M[bones[0]], jointOf(s, a0)), P1 = at(M[seg === 'u' ? ifa : ih], jointOf(s, a1));
+        // toLocal is affine, so the samples between the two ends lie between their depths: with both ends behind the
+        // bust's front plane every sample would be passed over, and the segment is (an arm at the side, most poses)
+        if (toLocal(C, P0)[2] < CHEST_Z - 0.02 && toLocal(C, P1)[2] < CHEST_Z - 0.02) continue;
         let worst = null;
         for (let k = 0; k <= 6; k++) {
           const P = lerp3(P0, P1, 0.35 + 0.65 * (k / 6)), q = toLocal(C, P);
@@ -357,6 +455,15 @@ const GOALS = {
   // shift or a lean into the slap doesn't move it off the other person's.
   fiveR: [null, [-0.22, 1.82, 0.288]],
   fiveL: [null, [0.22, 1.82, 0.288]],
+  // HER OWN BODY, where a dancer's hands go on it (actor3d.js hipCircle, backArch, lookBack, hairWhip, dropLow,
+  // bodyRoll): on the close-up figure's own skin, measured on a woman of middling weight, the palm on it. A heavier
+  // body's is a centimetre out at most, which the palm's own give takes.
+  hipL: [BN.pelvis, [0.212, 0.975, 0.0]], hipR: [BN.pelvis, [-0.212, 0.975, 0.0]],
+  seatL: [BN.pelvis, [0.09, 0.925, -0.15]], seatR: [BN.pelvis, [-0.09, 0.925, -0.15]],
+  thighL: [BN.thighL, [0.083, 0.712, 0.083]], thighR: [BN.thighR, [-0.083, 0.712, 0.083]],
+  kneeL: [BN.thighL, [0.088, 0.505, 0.055]], kneeR: [BN.thighR, [-0.088, 0.505, 0.055]],
+  // the back of the head over the hair, either side of the middle, where fingers laced behind it lie
+  headBackL: [BN.head, [0.035, 1.63, -0.12]], headBackR: [BN.head, [-0.035, 1.63, -0.12]],
   // a fist bump: the middle of the fist at chest height, short of the middle by half a fist so the knuckles meet
   bumpR: [null, [-0.14, 1.22, 0.255]],
   bumpL: [null, [0.14, 1.22, 0.255]],
@@ -482,7 +589,7 @@ function phonePlan(M, spec, out, { t, id, keyOf }) {
   }
   if (how === 'look' && hashOf(id, 9) >= 0.35) {
     // the left index's tip onto the glass, pointing into it
-    const kL = keyOf(1), tipL = bendPoint(fingerTipsOf(1, kL)[0], 1, 0, 0.999, 'point'), goal = onGlass(touch.u, touch.v, touch.h + 0.008);
+    const kL = keyOf(1), tipL = bendPoint(fingerTipsOf(1, kL)[0], 1, 0, 0.999, 'point', kL), goal = onGlass(touch.u, touch.v, touch.h + 0.008);
     const iw = w * (1 - 0.15 * Math.max(0, touch.h - 0.01) / 0.01);
     // the finger comes up to the glass from below and the left, tipped in to it, the hand under the phone
     const from = add(add(add(goal, mul(G.X, -0.07)), mul(G.Y, 0.03)), mul(G.Z, -0.03));
@@ -577,22 +684,97 @@ function mealPlan(M, out, { t, id, keyOf, meal, lift, bite, table }) {
 const PALM_A_PLATE = 0.035;
 
 // ── The pole ──────────────────────────────────────────────────────────────────────────────────────────────────────
-// The pole stands a quarter of a metre in front of the dancer (actor3d.js poleHoldPose), 5 cm across. A hand the
-// clip brings within 40 cm of it reaches the rest of the way, at the height the clip put it, the palm on the
-// pole's near side and the fingers closing round it as it arrives; one further off is left to the clip.
-const POLE_Z = 0.25, POLE_R = 0.025;
-function polePlan(M, out, keyOf) {
+// The pole stands a quarter of a metre in front of the dancer (actor-pole.js POLE), 48 mm across. A hand the clip
+// brings within 40 cm of it reaches the rest of the way at the height the clip put it, and closes round it: the hand
+// turned so its pole grip (figure-grips.js GRIPS.pole, a power grip on a bar that size) lies along the real pole, the
+// fingers wrapped round it and flattened onto it by the shader (uHold). Of the ways a hand can go round a pole (palm
+// on any side of it, thumb up or down) it takes the one nearest how the clip turned it, so the wrist isn't wrung.
+// One further off is left to the clip. `pole` is where the pole is in her frame (her height moves it; POLE_AT if not given).
+//
+// The height is the clip's, as far as her arm reaches: a hand the clip keyed high over her head grips the pole as high
+// as her shoulder lets it, rather than the arm stretching out of the socket after it. Of the ways round, each is tried
+// on a copy of the arm, and the one that leaves the wrist least bent is kept (a grip the wrist can't make is what
+// limitWrist would then pull off the pole); between two near alike, the one nearer how the clip turned the hand.
+const POLE_TRY = [0, -0.5, 0.5, -1, 1];   // turns about the pole tried, radians, from where the hand comes at it
+// and where the elbow points (her frame, the left arm's; the right's mirrored): as the clip had it, out and down, out and up
+const POLE_ELBOW = [null, [0.75, -0.55, -0.2], [0.85, 0.35, -0.3]];
+// every way of holding it tried: [how much lower, turn about the pole, bar up or down, elbow]
+const POLE_WAYS = [];
+for (const yk of [0, 0.07, 0.14]) for (const tw of POLE_TRY) for (const up of [1, -1]) for (const el of POLE_ELBOW) POLE_WAYS.push([yk, tw, up, el]);
+// ⚠ NOT ALL OF THEM EVERY FRAME. Ninety tries a hand was 12 ms a dancer. A hand on the pole keeps the way it took last
+// frame (by who she is, `id`), tries one other each frame in turn, and goes over to it only if it's clearly better
+// (POLE_SWITCH), so a grip doesn't flicker between two near alike. With no `id` (the checks) all are tried.
+const poleWays = new Map(), POLE_SWITCH = 0.15, POLE_BAD = 1.4, POLE_MISS = 0.004;
+// `own`: the clip is one of the pole's own (clipHands `pole`), whose hands are meant on it. Any other clip danced at
+// the pole (a body roll, a hair whip) has its hands where it put them, on her own body or in the air, and a hand of
+// one only takes hold of the pole when it comes up high and close to it.
+function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true) {
   for (const [L, s] of [['L', 1], ['R', -1]]) {
-    const k = keyOf(s), pt = handPoint(s, PALM, k), P = at(M[BN['hand' + L]], pt);
-    const dx = P[0], dz = P[2] - POLE_Z, d = Math.hypot(dx, dz) || 1e-4, w = ease((0.4 - (d - POLE_R)) / 0.28);
+    const k = keyOf(s), g = gripOf('pole', s, k), C = M[BN['hand' + L]];
+    // where the grip's bar is in the hand as the clip has it, and how far that is off the pole
+    const P = at(C, g.frame.o), dx = P[0] - pole.x, dz = P[2] - pole.z, d = Math.hypot(dx, dz) || 1e-4;
+    // (all the way on inside 12 cm, so a hand the clip has at the pole is on it, not most of the way there)
+    const w = own ? ease((0.4 - (d - pole.r)) / 0.28) : ease((0.18 - (d - pole.r)) / 0.12) * smooth01((P[1] - 1.3) / 0.15);
     out.on[L] = w;
     if (w <= 0) { out.shapes[L] = 'relax'; continue; }
-    const y = Math.max(0.35, Math.min(2.25, P[1])), r = POLE_R + 0.012;
-    const goal = [dx / d * r, y, POLE_Z + dz / d * r];
-    reachTo(M, s, L, pt, add(P, mul(sub(goal, P), w)));
-    out.shapes[L] = mixShape('relax', 'fist', 0.85 * w);
+    // as high as she reaches from her shoulder: the arm's two bones and the wrist to the bar, a little short of straight
+    const S = at(M[BN['uarm' + L]], jointOf(s, 'S')), E = at(M[BN['farm' + L]], jointOf(s, 'E')), Wj = at(C, jointOf(s, 'W'));
+    const R = (len(sub(E, S)) + len(sub(Wj, E)) + len(sub(P, Wj))) * 0.97, h = Math.hypot(S[0] - pole.x, S[2] - pole.z);
+    const dy = Math.sqrt(Math.max(0, R * R - h * h));
+    const y0 = Math.max(0.35, Math.min(2.25, S[1] + dy, Math.max(S[1] - dy, P[1])));
+    const qc = quatOf(C);
+    // one way of holding it, tried on a copy of the arm: { D (the hand), el (the elbow), score }
+    // (a little nearer her shoulder's height is tried too, for when the bar's off to the side of the wrist and the arm
+    // falls short of where the clip asked)
+    const tryWay = ([yk, tw, up, el0]) => {
+      const y = y0 + Math.sign(S[1] - y0) * Math.min(Math.abs(S[1] - y0), yk), o = [pole.x, y, pole.z];
+      const a = Math.atan2(-dx, -dz) + tw, Y = [Math.sin(a), 0, Math.cos(a)];
+      const D = handFor(g, frame(o, [0, up, 0], Y)), el = el0 && [s * el0[0], el0[1], el0[2]], T = M.slice();
+      placeHand(T, s, L, D, 1, el); placeHand(T, s, L, D, 1, el);
+      // the bar not reaching the pole costs most (a centimetre short is a hand in the air, or through it); then a wrist
+      // past its reach; then how much it bends, how far the hand turned from the clip's, moving the elbow off the
+      // clip's, and gripping lower than the clip asked
+      const miss = len(sub(at(T[BN['hand' + L]], g.frame.o), o)), e = wristBend(T, s, L).e;
+      return { D, el, miss, e, score: miss * 120 + Math.max(0, e - 1) * 10 + e + 0.3 * (1 - Math.abs(dot4(qc, quatOf(D)))) + (el ? 0.08 : 0) + yk * 2 };
+    };
+    let best = null;
+    const mine = id ? poleWays.get(id + L) : null;
+    // the way kept, unless it's gone bad (the bar a few millimetres off the pole, or the wrist past its reach: POLE_BAD),
+    // when they're all tried again that frame
+    const cur = mine ? tryWay(POLE_WAYS[mine.i]) : null;
+    if (cur && cur.score < POLE_BAD) {
+      best = cur;
+      for (let n = 0; n < 3; n++) {
+        const j = (mine.next = (mine.next + 1) % POLE_WAYS.length);
+        if (j === mine.i) continue;
+        const alt = tryWay(POLE_WAYS[j]);
+        if (alt.score < best.score - POLE_SWITCH) { mine.i = j; best = alt; }
+      }
+    } else {
+      let bi = 0;
+      POLE_WAYS.forEach((wy, i) => { const r = tryWay(wy); if (!best || r.score < best.score) { best = r; bi = i; } });
+      if (id) {
+        if (poleWays.size > 256) poleWays.clear();
+        if (mine) mine.i = bi; else poleWays.set(id + L, { i: bi, next: bi });
+      }
+    }
+    // a hand that can't get onto the pole by any way doesn't half-hold it in the air beside it
+    // nor one whose wrist can't make the grip (limitWrist would only turn it back off the pole): in a clip that isn't the
+    // pole's own not at all, in one of the pole's own a little past is let be
+    if (best.miss > POLE_MISS || best.e > (own ? 1.15 : 1)) { out.on[L] = 0; out.shapes[L] = 'relax'; continue; }
+    const bestEl = best.el;
+    best = best.D;
+    // (twice: the reach is solved twice over inside, and the bar lands a centimetre short of the pole after one)
+    placeHand(M, s, L, best, w, bestEl);
+    out.tw[L] = placeHand(M, s, L, best, w, bestEl);
+    (out.poleOn ||= { L: 0, R: 0 })[L] = w;
+    out.shapes[L] = mixShape('relax', { j: g.pose }, Math.min(1, w * 1.25));
+    out.poleHold = out.poleHold || {};
+    if (w > 0.5) out.poleHold[L] = g.hold;
   }
 }
+const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 
 // ── Small motions with nothing to place ───────────────────────────────────────────────────────────────────────────
 // A thumb flicking through a wad (counting), and the thumb idling on whatever the hand's round
@@ -609,18 +791,21 @@ function thumbFlick(pose, t, seed) {
 // and `lift` how far its seat raises it, `table` the height of the top of the table it's eaten at (metres, or null); `t` the clock and `id` who it is, for the hands' own motions. Gives the
 // bones, gl/figure-hd.js's hand uniforms, what's in each hand for gl/room-held.js (`hold`, by side, and how far each
 // hand has arrived, `on`), and, eating, where the plate is (`plate`, body space) and whether the knife's been put down.
-export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null } = {}) {
+// `pole`: she's at a dancer's pole, where it is in her frame (actor-pole.js POLE), whatever the clip: any hand near it holds it.
+export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, mood = null, pole = null } = {}) {
   const spec = clipHands(clip), shapes = {}, tw = { L: 0, R: 0 }, hold = { L: null, R: null }, on = { L: 0, R: 0 }, gripHold = { L: null, R: null };
   const keyOf = (s) => handScaleOf(key, s);
   let M = S;
-  const out = { shapes, tw, hold, on, plate: null, knifeDown: false };
+  const out = { shapes, tw, hold, on, plate: null, knifeDown: false }, reached = { L: null, R: null };
   // how near the clip brings the right palm to the mouth: when a bite is taken
   const biteOf = () => { const [gb, gp] = GOALS.mouth, d = len(sub(at(S[BN.handR], handPoint(-1, PALM, keyOf(-1))), at(S[gb], gp))); return ease((0.24 - d) / 0.11); };
   for (const [L, s] of [['L', 1], ['R', -1]]) {
     const h = spec?.[L], k = keyOf(s);
     // a glass the figure holds in its own mesh is gripped round; its cigarette is between the fingers
     const own = props[L], base = own ? (own === 'cigarette' ? 'cig' : 'cup') : null;
-    shapes[L] = h ? h.grip : base || (grip ? shapeOfGrip(grip, s) : 'relax');
+    // a clip that says nothing of its hands leaves them as this person's own, at rest, moved by the mood, or as its
+    // gesture shapes them over that (GESTURE_HANDS)
+    shapes[L] = h ? h.grip : base || (grip ? shapeOfGrip(grip, s) : gestureHand(clip, L, id, mood, s, t));
     hold[L] = holds[L] || (own ? null : h?.hold || null);
     // sat with a drink and nothing said of what: a mug, a can or a bottle, by who they are
     if (L === 'R' && spec?.cup && !holds.R && !own) hold.R = ['mug', 'bottle', 'can', 'mug'][Math.floor(hashOf(id, 31) * 4)];
@@ -634,9 +819,10 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   } else if (spec?.meal && meal) {
     M = Array.from(S);
     mealPlan(M, out, { t, id, keyOf, meal: typeof meal === 'object' ? meal : null, lift, bite: biteOf(), table });
-  } else if (spec?.pole) {
+  } else if (spec?.pole || pole) {
     M = Array.from(S);
-    polePlan(M, out, keyOf);
+    polePlan(M, out, keyOf, pole || POLE_AT, id, !!spec?.pole);
+    for (const L of ['L', 'R']) if (out.poleHold?.[L]) gripHold[L] = out.poleHold[L];
   } else {
     for (const [L, s] of [['L', 1], ['R', -1]]) {
       const h = spec?.[L], k = keyOf(s);
@@ -659,8 +845,9 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
       // a pinch is turned so the fingers point into the mouth rather than the hand standing up across the face
       const fr = h.at === 'pinch' ? { c: jointOf(s, 'W'), tip: pinchOf(s, shapes[L], k) } : h.at === 'tip' && hold[L] ? heldFrame(hold[L], s, k, shapes[L]) : null;
       if (h.aim && fr) aimHand(M, s, L, fr, goal, w * h.aim, h.pour || 0);
-      const pt = pointOf(h, s, k, shapes[L], hold[L]), from = at(M[BN['hand' + L]], pt);
-      reachTo(M, s, L, pt, add(from, mul(sub(goal, from), w)));
+      const pt = pointOf(h, s, k, shapes[L], hold[L]), from = at(M[BN['hand' + L]], pt), to = add(from, mul(sub(goal, from), w));
+      reachTo(M, s, L, pt, to);
+      reached[L] = { pt, to };
     }
   }
   // writing: the pen's point on the pad the left hand holds up, going along a line and back to the next
@@ -678,12 +865,27 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
     if (M === S) M = Array.from(S);
     shapes[L] = mixShape(shapes[L] || 'relax', 'pinch', Math.min(1, reach.k * 1.4));
     const pt = pinchOf(s, shapes[L], k), from = at(M[BN['hand' + L]], pt);
-    reachTo(M, s, L, pt, add(from, mul(sub(reach.goal, from), Math.min(1, reach.k))));
+    const to = add(from, mul(sub(reach.goal, from), Math.min(1, reach.k)));
+    reachTo(M, s, L, pt, to);
+    reached[L] = { pt, to };
     on[L] = Math.max(on[L], reach.k);
   }
   // a grip worked out afresh this frame (a meal's tools, the phone) carries its own contact cylinder
   for (const [L, s] of [['L', 1], ['R', -1]]) if (hold[L] && GRIPS[hold[L]] && !gripHold[L]) gripHold[L] = gripOf(hold[L], s, keyOf(s)).hold;
   // last, the arms kept off the bust: a clip measured on a flat chest folds an arm through it
   if (key.sculpt && key.bust > 0.05) { if (M === S) M = Array.from(S); const both = len(sub(at(M[BN.handL], jointOf(1, 'W')), at(M[BN.handR], jointOf(-1, 'W')))) < 0.2; clearBust(M, key, { L: on.L > 0 || both, R: on.R > 0 || both || !!out.plate }); }
-  return { S: M, hands: handsUniforms(shapes.L, shapes.R, tw.L, tw.R, gripHold.L, gripHold.R), hold, on, plate: out.plate, knifeDown: out.knifeDown };
+  // and every wrist within its reach (WRIST), after all of that, copying the bones only if one is past it. A hand
+  // that was reaching for something reaches again from the wrist it's left with, so the shoulder and elbow make up
+  // what the wrist can't (twice: the reach moves the hand, which can take the wrist past again)
+  for (const [L, s] of [['L', 1], ['R', -1]]) for (let pass = 0; pass < 2; pass++) {
+    let hit;
+    if (M === S) { const T = Array.from(S); hit = limitWrist(T, s, L); if (hit) M = T; } else hit = limitWrist(M, s, L);
+    if (!hit || !reached[L]) break;
+    reachTo(M, s, L, reached[L].pt, reached[L].to);
+  }
+  // a clawed hand with nothing in it hooks instead of balling up, so its claws stay out of its palm (clawedHand)
+  // (not a hand that reached with a point on it, which was found on the shape it reached with)
+  if (key.body?.claws) for (const L of ['L', 'R']) if (!hold[L] && !gripHold[L] && !reached[L]) shapes[L] = clawedHand(shapes[L]);
+  // (`poleOn`: how far each hand is onto a dancer's pole, polePlan's; scripts/shapes/pole-fit.mjs reads it)
+  return { S: M, hands: handsUniforms(shapes.L, shapes.R, tw.L, tw.R, gripHold.L, gripHold.R), hold, on, plate: out.plate, knifeDown: out.knifeDown, poleOn: out.poleOn || null };
 }

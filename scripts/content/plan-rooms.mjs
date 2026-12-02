@@ -123,6 +123,27 @@ for (const r of res.rooms) {
     grid_x: 2 * Math.round(((r.rect[0] + r.rect[1]) / 2 - origin[0]) / 4), grid_y: -2 * Math.round(((r.rect[2] + r.rect[3]) / 2 - origin[1]) / 4), grid_z: r.s,
   });
 }
+// A room's centre isn't its cell: the lobby runs the building's depth, so its centre sits between the shop and the
+// back room and the doors came out diagonal on the map (lobby west -> shop at -2,+2; lobby up -> f1 a row north).
+// So the cells follow the doors and climbs from the lobby: a door is two cells its way, a climb is the same column.
+// A room whose cell is taken keeps its centre's cell, and is reported.
+{
+  const STEP = { north: [0, -2], south: [0, 2], east: [2, 0], west: [-2, 0], northeast: [2, -2], northwest: [-2, -2], southeast: [2, 2], southwest: [-2, 2] };
+  const links = new Map(res.rooms.map((r) => [r.id, []]));
+  for (const d of res.doors) { links.get(d.a).push([d.b, STEP[d.dir], 0]); links.get(d.b).push([d.a, STEP[OPP[d.dir]], 0]); }
+  for (const c of res.climbs) { links.get(c.a).push([c.b, [0, 0], 1]); links.get(c.b).push([c.a, [0, 0], -1]); }
+  const at = new Map([['lobby', [0, 0, 0]]]), used = new Set(['0,0,0']), queue = ['lobby'];
+  while (queue.length) {
+    const id = queue.shift(), [x, y, z] = at.get(id);
+    for (const [to, [dx, dy]] of links.get(id)) {
+      if (at.has(to)) continue;
+      const cell = [x + dx, y + dy, zones.get(to).grid_z], key = cell.join();
+      if (used.has(key)) { console.warn(`grid: ${to}'s cell ${key} is taken; it keeps its centre's cell`); continue; }
+      at.set(to, cell); used.add(key); queue.push(to);
+    }
+  }
+  for (const [id, [x, y]] of at) { const z = zones.get(id); z.grid_x = x; z.grid_y = y; }
+}
 const conns = [];
 const conn = (aId, dir, bId) => conns.push({ a: aId, b: bId, blocked: false, dir, id: `conn_${aId.replace(/^zone_/, '')}_${dir}`, lockable: false, one_way: false });
 for (const d of res.doors) {

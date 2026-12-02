@@ -13,6 +13,7 @@
 //
 // A cat (a pet: plugins/pets) is drawn apart, by catsFrame below: skinned on the GPU (gl/cat-gpu.js) and moving every
 // frame, living its day (client/shared/cat-life.js) and answering the server's beats.
+import { capMap } from '../../../../shared/cap-map.js';
 import { faunaWorldFaces } from '../fauna3d.js';
 import { createBatch, vtx, lin, MAT } from './ballpark-mesh.js';
 import { toBatch, placeAt, beastMesh } from './beast-kit.js';
@@ -888,7 +889,7 @@ function closeUp(fauna) {
 const LENGTH_M = { quadruped: 1.35, bird: 0.6 };
 
 // one model's faces in model units (x forward, y left, z up) with its extent, cached per kind/id/state/beat
-const _model = new Map();
+const _model = capMap(new Map(), 32);
 function modelOf(kind, id, state, beat) {
   const key = kind + '/' + id + ':' + state + ':' + beat;
   let m = _model.get(key);

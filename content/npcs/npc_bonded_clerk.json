@@ -158,7 +158,8 @@
       "a shirt buttoned to the collar, no tie",
       "a vest and boxers, both laundered to grey"
     ],
-    "personality": "clerk"
+    "personality": "clerk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u6_2",

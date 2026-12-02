@@ -92,7 +92,7 @@
     "world_exit_zone": "zone_district_921_902"
   },
   "grid_x": -2,
-  "grid_y": -2,
+  "grid_y": 0,
   "grid_z": 5,
   "id": "zone_yards_tenement_u5_1",
   "map_id": "map_int_yards_tenement",

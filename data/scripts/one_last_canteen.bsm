@@ -1,0 +1,555 @@
+@broadcast "Coldwater Basin: One Last Canteen"
+@channel ch_7_1782953079593
+@category romcom
+@length 5400
+@type film
+@presents "Coldwater Reclamation Pictures"
+@rating "CERTIFIED: MILDLY HAUNTED APPLIANCES & UNREGULATED ROMANCE"
+@director "Mara Vane & Devon Kowalski"
+@airtime 21
+@airday Saturday
+
+::cast
+JULES | Jules Vane | over-caffeinated scavenger & reluctant romantic | female | tall and wiry, short red hair, green coveralls, work boots
+HANK | Hank Kowalski | painfully polite thermos owner & accidental demolitionist | male | stocky, brown hair, stubble, glasses, a navy parka, khaki trousers
+SCRAPPER | Carl the Scrapper | local opportunistic scavenger with poor timing | male | skinny, a short man, grey beard, a rust duster, black boots
+::endcast
+
+::asset canteen_title_card
++-------------------------------------------------------------------+
+|                                                                   |
+|        K S A B - 7   P R E S E N T S   A   F I L M   B Y          |
+|                                                                   |
+|            C O L D W A T E R   B A S I N   2 0 7 7                |
+|                                                                   |
+|              O N E   L A S T   C A N T E E N                      |
+|                                                                   |
++-------------------------------------------------------------------+
+::endasset
+
+LETTERBOX on
+FADE in 3
+TITLE canteen_title_card
+4s
+
+ACT 1: High Voltage & Low Expectations
+SLUG COLDWATER BASIN: THE OLD PUMP | 2077 | DUSK
+
+SCENE coldwater dusk dry
+PROP water_pump crates at mc KEEP
+PROP work_bench table at mr KEEP
+PROP battery_rig crates at fc
+PROP thermos_prop table at fl
+
+CAM 1 WIDE on water_pump
+MARK JULES a
+MARK HANK c
+MOOD JULES happy
+MOOD HANK afraid
+
+The wind pushes ochre dust across the cracked concrete around the old Coldwater Basin water pump. Jules kneels over a humming four-slot toaster wired directly to a salvaged truck battery with thick copper jumper cables. Hank sits two paces away on an overturned crate, cradling a dented stainless-steel thermos in both hands as if it might detonate.
+
+♪ distant power lines hum and snap in the dry evening wind ♪
+
+CAM 2 MEDIUM on JULES
+ANIM JULES adjust
+JULES:
+Relax, Hank. It's not a bomb. It's a high-voltage bagel launcher. Totally safe unless you butter it while it's plugged in.
+
+CAM 3 MEDIUM on HANK
+ANIM HANK brace
+HANK:
+Jules, the lid hissed at me when I looked at it. It sounded like a radiator losing an argument.
+
+CAM 2 CLOSEUP on JULES
+MOOD JULES amused
+ANIM JULES wink
+JULES:
+That's just pressure equalization. Or maybe it's flirting with you. Hard to tell with pre-blackout stainless steel.
+
+CAM 3 CLOSEUP on HANK
+MOOD HANK confused
+ANIM HANK shrug
+HANK:
+I just wanted to ask if your "no-refunds" rule covers "mildly haunted." And also, did you sleep at all last night? Your hair is doing that gravity thing again.
+
+CAM 2 TIGHT on JULES
+MOOD JULES flirty
+ANIM JULES adjust
+JULES:
+I slept three hours. And the hair is aerodynamic. Keeps me from drifting away when you stand near me.
+
+CAM 3 TIGHT on HANK
+MOOD HANK happy
+ANIM HANK nod
+HANK:
+Is that a voltage joke or a compliment? Because I'm prepared to take either one very seriously.
+
+JULES:
+Take it as a warning, Hank. If you stand within six feet of this battery, your fillings might pick up KSAB-7.
+
+HANK:
+Jokes on you. I already listen to KSAB-7. Mostly for the weather reports that tell me which direction the acid rain is leaning.
+
+LOWER_THIRD
+COLDWATER BASIN: SECTOR 4
+Atmospheric Static: 42% · Structural Stability: Optional
+LOWER_THIRD_END
+
+CAM 1 WIDE on battery_rig
+ANIM JULES point
+JULES:
+Hand me the insulated pliers on the bench. Not the ones with the melted handle. Those are strictly decorative now.
+
+MARK HANK b
+ANIM HANK reach
+HANK:
+Right away. One pair of non-melted pliers, coming up.
+
+Hank steps carefully around a coil of copper wire, lifts the pliers with two fingers like a surgical instrument, and places them gently in Jules's palm. Their fingers brush for half a second. Both freeze.
+
+CAM 4 TWO_SHOT JULES HANK
+MOOD JULES surprised
+MOOD HANK surprised
+ANIM JULES stare
+ANIM HANK stare
+
+2s
+
+JULES:
+Static discharge. Definitely static.
+
+HANK:
+Oh, totally. Very dry air tonight. Practically zero humidity. My heart rate only spiked for meteorological reasons.
+
+CAM 2 CLOSEUP on JULES
+MOOD JULES smirking
+ANIM JULES wink
+JULES:
+Keep telling yourself that, Kowalski. Now step back before I test the secondary coil.
+
+CAM 3 MEDIUM on HANK
+MOOD HANK afraid
+MARK HANK c
+ANIM HANK brace
+HANK:
+Stepping back. Six feet. Seven feet. Actually, is behind the water pump far enough, or should I stand in the next postal code?
+
+JULES:
+Behind the pump is fine. Unless the capacitor blows, in which case we both get an involuntary haircut.
+
+Jules touches the positive clamp to the toaster's side terminal. A bright blue arc snaps across the gap. The toaster's heating elements glow blinding cherry-orange in less than a second.
+
+CAM 4 INSERT battery_rig
+2s
+
+CAM 1 CRASH_ZOOM on battery_rig
+MOOD JULES shocked
+ANIM JULES brace
+JULES:
+Uh oh. That's not medium-rare. That's plasma.
+
+HANK:
+Jules! The bagel is levitating!
+
+JULES:
+It's magnetic induction! Totally normal! Just don't make eye contact with the crust!
+
+BZZZT-POP! With the sound of a champagne cork fired out of an air cannon, the toaster launches a blackened, smoking bagel high into the dusk air.
+
+CAM 4 OVERHEAD on water_pump
+The charred bagel arcs gracefully over the rusted water pump, bounces once off the iron flywheel, and drops straight into Hank's open canvas messenger bag with a soft thud.
+
+CAM 3 MEDIUM on HANK
+MOOD HANK surprised
+ANIM HANK stare
+HANK:
+Well. Look at that.
+
+CAM 2 MEDIUM on JULES
+MOOD JULES amused
+ANIM JULES laugh
+JULES:
+Tell me you meant to catch that.
+
+HANK:
+I didn't move a muscle. Even the bread is trying to get closer to me.
+
+JULES:
+Don't let it go to your head. It's burnt, and it probably voids your bag's warranty.
+
+HANK:
+Jokes on you again. I found this bag in a drainage ditch behind the clone facility. The only warranty it had was for mild dampness.
+
+FADE out 2
+2s
+
+ACT 2: The Mood-Sensitive Seal
+SLUG COLDWATER BASIN: THE WORK BENCH | 2077 | EVENING
+
+FADE in 2
+SCENE coldwater night dry
+PROP water_pump crates at mc KEEP
+PROP work_bench table at mr KEEP
+PROP lantern_lamp floor_lamp at bl
+PROP thermos_prop table at fl
+
+CAM 1 WIDE on work_bench
+MARK HANK b
+MOOD JULES thinking
+MOOD HANK happy
+
+Night settles over Coldwater Basin. A salvaged battery lantern flickers on the work bench, throwing warm amber light across scattered wrenches, solder spools, and Hank's dented thermos. Jules sits on the edge of the table examining the thermos under a magnifying visor.
+
+♪ warm low synth hum drifts from the salvaged lantern ♪
+
+CAM 2 OVER_SHOULDER JULES on HANK
+ANIM HANK point
+HANK:
+See that dent right above the ridge? That happened last Tuesday when a stray hubcap rolled down the ridge and took out my mailbox.
+
+CAM 3 OVER_SHOULDER HANK on JULES
+ANIM JULES adjust
+JULES:
+Uh-huh. And when did the musical lockup start?
+
+HANK:
+This morning. I poured hot chicory coffee into it, screwed the cap down, and said, "Hope you don't leak like the last one."
+
+JULES:
+You insulted its craftsmanship to its face?
+
+HANK:
+It's a cylinder of metal, Jules!
+
+JULES:
+It's a 2059 AeroLock Thermal Vessel with an adaptive pressure gasket and a piezoelectric chime circuit. You hurt its feelings.
+
+CAM 2 CLOSEUP on HANK
+MOOD HANK skeptical
+ANIM HANK shrug
+HANK:
+Okay, even if I accept the premise that my thermos has emotional depth, why did it play a three-second jazz solo?
+
+CAM 3 CLOSEUP on JULES
+MOOD JULES smug
+ANIM JULES tap
+JULES:
+Because jazz is the universal language of passive-aggression. Watch.
+
+Jules cradles the thermos in both hands, leans close to the lid, and speaks in a soft, soothing voice.
+
+ANIM JULES leanin
+JULES:
+Hey there. Nobody thinks you're going to leak. You're a very handsome, structurally sound vacuum flask.
+
+HANK:
+Are you seriously whispering affirmations to my coffee cup?
+
+JULES:
+Shh. You're ruining the vibe.
+
+Jules twists the cap gently. Click, hiss. The lid turns smoothly and pops free without a single note of music.
+
+CAM 4 TWO_SHOT JULES HANK
+MOOD HANK shocked
+MOOD JULES smug
+ANIM HANK stare
+ANIM JULES wink
+
+2s
+
+HANK:
+No way.
+
+JULES:
+Psychology, Hank. Ninety percent of salvage work is just convincing old hardware it still has a purpose.
+
+HANK:
+Wait a second. If it responds to tone of voice... what happens if I try?
+
+JULES:
+Go ahead. Just don't sound desperate. Hardware smells desperation.
+
+Hank takes the thermos, clears his throat, and stares down at the cap with intense sincerity.
+
+ANIM HANK nod
+HANK:
+I appreciate your thermal retention. And I'm sorry I compared you to my old canteen. Also, Jules thinks you're handsome, and honestly, I trust her judgment on pretty much everything.
+
+CAM 2 CLOSEUP on JULES
+MOOD JULES flirty
+ANIM JULES nod
+JULES:
+Smooth. Very smooth. Using a thermos to sneak in a compliment.
+
+HANK:
+Did it work?
+
+JULES:
+Check the seal.
+
+Hank twists the cap. It opens effortlessly. Inside, faint steam curls up into the lantern light.
+
+HANK:
+Still piping hot. You're a miracle worker, Jules Vane.
+
+JULES:
+Don't tell the neighbors. They'll start bringing me broken blenders and expecting couples therapy.
+
+OVERLAY basin_trivia
+COLDWATER BASIN CONSUMER ADVISORY
+Never argue with pre-blackout kitchenware after sundown.
+OVERLAY_END
+
+3s
+
+CAM 1 MEDIUM on work_bench
+ANIM JULES stretch
+JULES:
+You know, you're different from the usual crowd around Coldwater Basin, Hank.
+
+HANK:
+How so?
+
+JULES:
+Most folks come out here looking for copper wire, pre-war batteries, or an untraceable rifle. You walked three miles through ash fog just to get your coffee thermos apologized to.
+
+HANK:
+Well, it's a really good thermos. And... I kind of needed an excuse to walk out to Sector 4.
+
+JULES:
+Oh yeah? What's in Sector 4 besides rusted pumps and stray clones?
+
+HANK:
+You. Fixing toasters that launch baked goods into orbit.
+
+CAM 2 TIGHT on JULES
+MOOD JULES happy
+ANIM JULES laugh
+JULES:
+Careful, Kowalski. Keep talking like that and I might actually share the unburnt half of that bagel.
+
+HANK:
+Now you're spoiling me.
+
+FADE out 2
+2s
+
+ACT 3: Perimeter Defense & Soft Foam
+SLUG COLDWATER BASIN: SCRAP ALLEY | 2077 | LATE NIGHT
+
+FADE in 2
+SCENE coldwater night dry
+PROP water_pump crates at mc KEEP
+PROP work_bench table at mr KEEP
+PROP scrap_pile crates at bl
+PROP foam_stack bed at br
+PROP oil_drums crates at bc
+
+CAM 1 WIDE on scrap_pile
+MOOD JULES thinking
+MOOD HANK happy
+
+Jules packs her tools into a heavy canvas crate while Hank coils the jumper cables with obsessive neatness. Beyond the lantern's glow, a shadow shifts behind a mound of scrap tires and corrugated tin.
+
+♪ metallic clink echoes from the dark scrap pile ♪
+
+CAM 2 SNAP_TIGHT on JULES
+MOOD JULES stern
+ANIM JULES stare
+JULES:
+Hold still.
+
+HANK:
+Did the thermos sigh again?
+
+JULES:
+No. That came from behind the tire stack. Three o'clock.
+
+CAM 4 WHIP on scrap_pile
+A startled figure, Carl the Scrapper, pops up behind the scrap pile, clutching a heavy iron crowbar completely upside down.
+
+MOOD SCRAPPER afraid
+ANIM SCRAPPER brace
+SCRAPPER:
+Whoa! Hey! Don't shoot!
+
+CAM 2 MEDIUM on JULES
+MOOD JULES determined
+ANIM JULES point
+JULES:
+Aha! Ambush! Nobody moves! Especially the guy holding the crowbar backwards!
+
+SCRAPPER:
+I wasn't even attacking! I was trying to borrow a jumper cable! My skimmer battery died two ridges back!
+
+JULES:
+Likely story! In Coldwater Basin, nobody borrows jumper cables after midnight without announcing themselves at fifty yards!
+
+CAM 3 MEDIUM on HANK
+MOOD HANK determined
+ANIM HANK reach
+HANK:
+Don't worry, Jules, I've got you covered! I've been practicing my perimeter defense!
+
+JULES:
+Hank, wait, don't touch the...
+
+Hank grabs a loose coiled garden hose on the ground, intending to lasso the Scrapper's boots. He swings wide, misses the Scrapper by four feet, and snags the retaining rope holding back a pyramid of empty steel oil drums.
+
+CAM 4 INSERT oil_drums
+1.5s
+
+CAM 1 PAN to oil_drums
+The retaining rope snaps. Three empty fifty-gallon oil drums topple off the stack and roll slowly, rhythmically, down the gentle slope straight toward the Scrapper's shins.
+
+SHOT
+Thunk. Thunk. Thunk. The hollow drums bump the Scrapper right behind the knees with gentle metallic boings, tipping him neatly backward onto a towering stack of discarded foam mattress pads without leaving a scratch.
+SHOT_END
+
+CAM 4 MEDIUM on SCRAPPER
+MOOD SCRAPPER confused
+ANIM SCRAPPER shrug
+SCRAPPER:
+...Huh. This foam is actually really supportive. Is this memory foam?
+
+CAM 2 TIGHT on JULES
+MOOD JULES amused
+ANIM JULES laugh
+JULES:
+Non-lethal crowd control. Mostly.
+
+CAM 3 MEDIUM on HANK
+MOOD HANK grimacing
+ANIM HANK shrug
+HANK:
+I meant to stop him gracefully. My foot slipped on a pebble. I mostly just wanted to look cool in front of you.
+
+JULES:
+Look cool? Hank, you just defeated an armed intruder using gravity, three empty barrels, and orthopedic bedding. That's peak Coldwater Basin tactics.
+
+SCRAPPER:
+For the record, I'm still not armed! The crowbar's rubber-coated!
+
+JULES:
+Stay in the foam, Carl. Hank, toss him the spare green jumper cable. The one with the chewed insulation.
+
+HANK:
+On it.
+
+Hank tosses the coiled cable gently into the foam pile. Carl catches it with both hands.
+
+SCRAPPER:
+Much obliged! You two have a lovely evening! Try not to blow up the water pump!
+
+STRIKE scrap_pile
+STRIKE oil_drums
+2s
+
+ACT 4: Across the Basin Before Dark
+SLUG COLDWATER BASIN: THE RIDGE ROAD | 2077 | PRE-DAWN
+
+SCENE coldwater dawn dry
+PROP water_pump crates at mc
+PROP thermos_prop table at mr
+
+CAM 1 WIDE on water_pump
+MOOD JULES flirty
+MOOD HANK happy
+
+The eastern horizon over Coldwater Basin turns pale violet and gold. Jules hoists her battery pack onto her shoulder while Hank tucks the newly cooperative thermos securely under his arm.
+
+♪ soft acoustic synth chords rise over the quiet basin ♪
+
+CAM 2 MEDIUM on JULES
+ANIM JULES wave
+JULES:
+Well. Perimeter secured, thermos rehabilitated, and only one bagel lost in action. Not a bad night's work.
+
+CAM 3 MEDIUM on HANK
+ANIM HANK nod
+HANK:
+Best Tuesday I've had all year. Even counting the part where I almost got hit by flying sourdough.
+
+JULES:
+It was an everything bagel, Hank. Have some respect.
+
+HANK:
+My apologies to the bagel.
+
+CAM 4 TWO_SHOT JULES HANK
+MARK HANK b
+MOOD JULES happy
+MOOD HANK flirty
+ANIM JULES leanin
+ANIM HANK leanin
+
+Jules steps closer, adjusting the strap of her battery pack. She looks up at Hank with a genuine, unguarded smile.
+
+JULES:
+Tell you what. Walk me back toward the main settlement, before my toaster decides to propose on its own.
+
+HANK:
+I'd like that. Just... maybe carry the car battery on your left side?
+
+CAM 2 CLOSEUP on JULES
+MOOD JULES smirking
+ANIM JULES wink
+JULES:
+Why's that?
+
+CAM 3 CLOSEUP on HANK
+MOOD HANK happy
+ANIM HANK nod
+HANK:
+Closer to my heart. Or your heart. Whichever one's running on fewer volts.
+
+CAM 2 CLOSEUP on JULES
+MOOD JULES laughing
+ANIM JULES laugh
+JULES:
+Careful, Kowalski. If we keep this up, we're gonna need a bigger thermos.
+
+HANK:
+I know a guy in Sector 2 who sells two-gallon jugs. Slightly dented, zero jazz solos.
+
+JULES:
+Now you're talking romance.
+
+CAM 1 PULL_BACK on water_pump
+Jules bumps Hank's shoulder lightly with hers. They fall into step side by side along the dusty ridge road as the morning sun clears the industrial towers of Coldwater Basin. Behind them on the work bench, the toaster gives one last tiny, contented click and goes completely quiet.
+
+MUSIC basin_dusk_theme
+Warm dawn synth resolves as Jules and Hank walk toward town.
+MUSIC_END
+
+FADE out 4
+4s
+
+CREDITS 20
+COLDWATER BASIN: ONE LAST CANTEEN
+A KSAB-7 Original Motion Picture
+
+JULES VANE
+Mara Vane
+
+HANK KOWALSKI
+Devon Kowalski
+
+CARL THE SCRAPPER
+Buster McGee
+
+DIRECTED BY
+Mara Vane & Devon Kowalski
+
+FILMED ON LOCATION IN
+Coldwater Basin, Sector 4
+
+SPECIAL THANKS TO
+O'Toole's Surplus (Est. 1924)
+For the Foam Mattresses
+END_CREDITS
+
+LETTERBOX off
+END

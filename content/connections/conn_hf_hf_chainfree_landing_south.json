@@ -1,9 +1,9 @@
 {
-  "a": "zone_hf_chainfree_landing",
-  "b": "zone_hf_chainfree_u3",
+  "a": "zone_hf_chainfree_u3",
+  "b": "zone_hf_chainfree_landing",
   "blocked": false,
-  "dir": "south",
+  "dir": "north",
   "id": "conn_hf_hf_chainfree_landing_south",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

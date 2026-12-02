@@ -45,7 +45,7 @@ And on 2026-10-27:
 
 ## 1. The boat (powerboat plugin)
 
-**The hull** is a fourth `TYPES` row, the **Keel Mk 1**: a 16 ft riveted aluminium open skiff with a 15 hp tiller outboard. Keel builds her in the Shed and sells her across his own desk.
+**The hull** is a fourth `TYPES` row, the **Keel Mk 1**: a 14 ft riveted aluminium open skiff with a 15 hp tiller outboard. Keel builds her in the Shed and sells her across his own desk.
 
 - She's slow, about 18 mph flat out, but steady in a swell, with a wide `hullBeam` and a low `driftTau`.
 - She costs ₵3,900. Keel sells and hires her at the Eastern Marina, the cheap yard. Both marinas service her.
@@ -222,6 +222,7 @@ You type `fish` while you're aboard an anchored boat with a rod.
 
 - **Rod mode.** The R key, or the rod holder, puts you in rod mode. The throttle stops working, and the HUD shows the line instead: how deep the lure is, how much line is out, and the drag.
 - **Both views work.** In first person you look out from the thwart over the rod tip. In chase view the camera moves in over your shoulder, with a new `boatFrame('rod')`.
+- **It's you in the boat.** In chase view the man on the thwart, with the rod or at the tiller, is your own close-up figure, dressed as the Pack dresses you. The helm's `boat_sim` carries `self` (the Pack's look and worn rows, `plugins/powerboat/helm.js`), `angler.js anglerFigure` hangs the figure on the rod clips through Deadball's bridge (`diamond/figure-rig.js figureRows`, the rod held as a bat), and `glass/rod-rig.js` queues it for the street's close-up layer (`gl/figure-queue.js`, `gl/street-hd.js drawQueued`). Until the figure is built and its shader has linked, Deadball's ballplayer body stands in. From the seat there's still no body, only the rod.
 - **Direction.** A left drag, the arrows or the stick swing the direction. It moves by how far you move it and stays where you leave it; it never follows the pointer's position on the screen.
 - **Looking round.** A middle or right drag looks round in the seat and orbits in chase view, and so does any drag once the line's out. The camera stays where you leave it until you aim, start a cast, switch view or double-click, and then it goes back to following the aim.
 - **Distance.** Hold Space or the button to set the distance. It goes up and comes back down, like the shore power meter.

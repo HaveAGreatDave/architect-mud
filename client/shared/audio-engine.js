@@ -228,6 +228,13 @@
     _applySpace(_roomOverride || _zoneSpace || 'outdoor', { instant: true });
   }
 
+  // the convolver a voice's own reverb (its 'verb') goes through, one per destination (Speech, V.verb)
+  const _voiceVerbs = new Map();
+  function voiceVerb(c, dest) {
+    let cv = _voiceVerbs.get(dest);
+    if (!cv) { cv = c.createConvolver(); cv.buffer = impulseFor('hall'); cv.connect(dest); _voiceVerbs.set(dest, cv); }
+    return cv;
+  }
   function impulseFor(name) {
     const cached = _irCache.get(name);
     if (cached) return cached;
@@ -530,14 +537,23 @@
     masterGain.gain.setTargetAtTime(_masterTarget(), t, 0.02);
     const level = {
       music: _settings.music ? _settings.musicVolume : 0,
-      sfx: _settings.sfx ? _settings.sfxVolume : 0,
-      ambient: _settings.ambientVolume ?? 0.5,
+      // The world's buses stay shut while the client says no world is on screen (the login).
+      sfx: !_worldHeld && _settings.sfx ? _settings.sfxVolume : 0,
+      ambient: _worldHeld ? 0 : (_settings.ambientVolume ?? 0.5),
       tv: _settings.tv ? _settings.tvVolume : 0,
       // Follows the sfx slider but never the sfx routing.
       ui: _settings.sfx ? _settings.sfxVolume : 0,
     };
     // Only the slider gains. The duck gains after them belong to duck().
     for (const name of BUS_NAMES) for (const g of buses[name].slider) g.gain.setTargetAtTime(level[name], t, 0.02);
+  }
+
+  let _worldHeld = false;
+  function holdWorld(on) {
+    on = !!on;
+    if (on === _worldHeld) return;
+    _worldHeld = on;
+    if (ctx) _applyGains();
   }
 
   function applyVolumeSettings(settings) {
@@ -2950,10 +2966,12 @@
       // that is flat (high-passed, no peak) beside the band, as Klatt's bypass path:
       // /f v θ ð/ are mostly flat, /ʃ ʒ/ peak at F3 with energy on above it, /s z/
       // are nearly all peak. setNoiseBand keeps each phoneme's level as `ng` set it.
-      S:{t:'F',d:100,nf:6700,nq:1.3,ng:0.11,vd:0,lf:ALV,sib:1,fl:0.05},  Z:{t:'F',d:95,nf:5600,nq:1.3,ng:0.12,vd:.5,lf:ALV,sib:1,fl:0.05},
+      // (S, F and TH's `ng` raised 2026-11-28 to David's level against the vowel beside them: they
+      // were 3.5, 8.1 and 5.4 dB under, tools/voice-fit/measure-consonants.mjs)
+      S:{t:'F',d:100,nf:6700,nq:1.3,ng:0.165,vd:0,lf:ALV,sib:1,fl:0.05},  Z:{t:'F',d:95,nf:5600,nq:1.3,ng:0.12,vd:.5,lf:ALV,sib:1,fl:0.05},
       SH:{t:'F',d:115,nf:4000,nq:1.2,ng:0.07,vd:0,lf:PAL,sib:1,fl:0.4},   ZH:{t:'F',d:100,nf:4000,nq:1.2,ng:0.07,vd:.5,lf:PAL,sib:1,fl:0.4},
-      F:{t:'F',d:100,nf:5000,nq:0.6,ng:0.013,vd:0,lf:LAB,fl:0.85},  V:{t:'F',d:90,nf:4000,nq:0.6,ng:0.011,vd:.5,lf:LAB,fl:0.85},
-      TH:{t:'F',d:100,nf:6000,nq:0.6,ng:0.011,vd:0,lf:DEN,fl:0.75}, DH:{t:'F',d:80,nf:3200,nq:0.6,ng:0.008,vd:.5,lf:DEN,fl:0.75},
+      F:{t:'F',d:100,nf:5000,nq:0.6,ng:0.033,vd:0,lf:LAB,fl:0.85},  V:{t:'F',d:90,nf:4000,nq:0.6,ng:0.011,vd:.5,lf:LAB,fl:0.85},
+      TH:{t:'F',d:100,nf:6000,nq:0.6,ng:0.0205,vd:0,lf:DEN,fl:0.75}, DH:{t:'F',d:80,nf:3200,nq:0.6,ng:0.008,vd:.5,lf:DEN,fl:0.75},
       HH:{t:'H',d:80,nf:2200,nq:0.4,vd:0},
       // A laugh's pulses (laughPhones): a short, breathy vowel after each /h/. HA for "ha",
       // HE for "heh" and "hee".
@@ -2970,6 +2988,10 @@
       // glottalised final /t/ before a consonant ("tha' man"): held, never released
       TQ:{t:'S',d:60,nf:4600,vd:0,lf:ALV,asp:0,bd:0,bg:0,gq:1},
       DX:{t:'S',d:28,nf:2600,vd:.7,lf:ALV,asp:0,bg:0.15},
+      // a flap that was /t/ ("writer", "get it"): it sounds as DX, but the vowel before it
+      // keeps a little of its shortening (Fox and Terbeek 1977), so "beat again" and "bead
+      // again" stay apart (`flapT` in segmentDuration)
+      DT:{t:'S',d:28,nf:2600,vd:.7,lf:ALV,asp:0,bg:0.15,flapT:1},
       // Pauses. A word gap is barely a gap; each punctuation break has its own
       // length. `term` ends a phrase (re-pitch, declination reset).
       _:{t:'P',d:40},              // word gap
@@ -2995,7 +3017,9 @@
     const isGap   = c => !!(PH[c] && PH[c].t === 'P');
 
     // The base vowels: F1 and F2 of one real speaker (a deep Canadian voice, recorded
-    // reading data/voice/oracle-recording-script.txt and fitted by tools/voice-fit), with
+    // reading data/voice/oracle-recording-script.txt and fitted by tools/voice-fit; since
+    // 2026-11-28 refitted to his running speech in Part 3, where the citation words had left
+    // front F2 up to 250 Hz high and open F1 up to 95 high: tools/voice-fit/fit-reduction.mjs), with
     // the drift through each vowel (vs) and each diphthong's end (to). Stored at the
     // table's own reference, the speaker over 0.96 (a typical male fshift), so an average
     // man lands on what was measured and every other voice scales from it. F3 stays PH's:
@@ -3003,11 +3027,11 @@
     // Each GA or Canadian voice mixes these into PH by its own `base` (voiceFromName);
     // RP keeps PH. TUNING.baseVowels scales every mix, 0 off.
     const BASE_VOWELS = {
-      IY:{f:[303,2388],vs:[1.021,0.959]}, IH:{f:[436,1754],vs:[1.043,0.955]}, EH:{f:[488,1593],vs:[1.034,0.963]},
-      AE:{f:[610,1478],vs:[0.961,0.949]}, AA:{f:[566,1033],vs:[0.98,1.135]}, AO:{f:[567,1058],vs:[0.993,1.106]},
-      UH:{f:[431,1347],vs:[0.995,1.077]}, UW:{f:[314,1165],vs:[1,0.979]}, AH:{f:[494,1253],vs:[0.911,1.043]},
-      ER:{f:[444,1511],vs:[0.918,0.921]}, EY:{f:[430,1896],to:[335,2134]}, AY:{f:[535,1203],to:[424,1678]},
-      OW:{f:[450,1006],to:[374,980]}, AW:{f:[515,1414],to:[414,1107]}, OY:{f:[463,877],to:[420,1615]},
+      IY:{f:[310,2233],vs:[1.021,0.959]}, IH:{f:[436,1639],vs:[1.043,0.955]}, EH:{f:[442,1505],vs:[1.034,0.963]},
+      AE:{f:[534,1483],vs:[0.961,0.949]}, AA:{f:[546,1053],vs:[0.98,1.135]}, AO:{f:[567,1058],vs:[0.993,1.106]},
+      UH:{f:[431,1347],vs:[0.995,1.077]}, UW:{f:[309,1131],vs:[1,0.979]}, AH:{f:[494,1253],vs:[0.911,1.043]},
+      ER:{f:[444,1391],vs:[0.918,0.921]}, EY:{f:[426,1679],to:[332,1890]}, AY:{f:[454,1167],to:[359,1627]},
+      OW:{f:[438,900],to:[365,877]}, AW:{f:[434,1491],to:[349,1168]}, OY:{f:[463,877],to:[420,1615]},
     };
 
     // Hand dictionary; wins over CMU. '*' marks primary stress, AX schwa.
@@ -3074,9 +3098,12 @@
     // Content words said on the channel recently (speak sets it around textToPhonemes);
     // placeAccents leaves the line's words in _said for speak to keep.
     let _given = null, _said = null;
+    // Words the packed lexicon gets wrong for speech, for every voice under a caller's own `opt.lex`. "you're" was
+    // Y UW R, the long oo of "you" and then an R, which a slow voice drew out into two syllables ("you-er"); the
+    // dictionary's other reading, Y UH R, is the one syllable people say.
+    const LEX_FIX = { "you're": 'Y * UH R', youre: 'Y * UH R', combatant: 'K * AA M B AX T AX N T', combatants: 'K * AA M B AX T AX N T S', crafter: 'K R * AE F T ER' };
     function lexLook(w){
-      if (!_lex) return null;
-      const v = _lex[w];
+      const v = (_lex && _lex[w]) || LEX_FIX[w];
       return v ? String(v).trim().split(/\s+/) : null;
     }
 
@@ -3122,6 +3149,8 @@
         const m = /^([A-Z]+)([012])$/.exec(tok);
         if (!m) { out.push(tok); continue; }
         if (m[2] === '1') out.push('*');
+        // secondary stress, which had been dropped: "afternoon" lost its first beat
+        else if (m[2] === '2' && TUNING.secondary > 0) out.push('~');
         out.push(m[1] === 'AH' && m[2] === '0' ? 'AX' : m[1]);
       }
       return out;
@@ -3162,7 +3191,12 @@
     function pronounceWord(w){
       const ph = pronounceWordRaw(w);
       if (!Array.isArray(ph) || ph.length < 2) return ph;
-      return ph.filter((p, i) => i === 0 || p !== ph[i - 1] || DEGEM_VOWEL.test(p));
+      const out = ph.filter((p, i) => i === 0 || p !== ph[i - 1] || DEGEM_VOWEL.test(p));
+      // A last syllable spelled -id or -it keeps its /ɪ/ ("STOO-pid", "LIM-it", "HAB-it"):
+      // the lexicon gave most of them a schwa ("stuhpd"), though it has IH for valid and visit.
+      const n = out.length;
+      if (n >= 3 && /[a-z]i[dt]$/i.test(String(w)) && out[n - 2] === 'AX' && (out[n - 1] === 'D' || out[n - 1] === 'T') && !isMark(out[n - 3])) out[n - 2] = 'IH';
+      return out;
     }
     // Vowel-less words said as sounds, not spelled.
     const INTERJECTION = /^(?:s+h+|p+s+t+|h+m+|m+|b+r+|g+r+|t+s+k+|z+|p+f+t+|c+h+)$/i;
@@ -3223,6 +3257,17 @@
         if (ph) { const last = ph[ph.length-1];
           if (SIBILANT.has(last)) return [...ph,'IH','Z'];
           return [...ph, VOICED_END.has(last)?'Z':'S']; }
+      }
+      // A consonant and "-le" with an ending ("crumpled", "tickled", "bubbles") is always that
+      // word and /d/ or /z/, so an unknown stem is safe to read by rule here. Whole, the
+      // trees read "crumpled" as "crump-led".
+      if ((m = /^(.+[bcdfgkptz])l(ed|es)$/.exec(w)) && w.length > 5 && !stemPh(w.slice(0, -1))) {
+        let st = stemPh(m[1] + 'le') || pronounceWordRaw(m[1] + 'le');
+        if (st && st.length && (st[st.length - 1] === 'L')) {
+          // "-le" after a consonant is always its own syllable (the spelling rules alone drop it)
+          if (!VOWELS.has(st[st.length - 2])) st = [...st.slice(0, -1), 'AX', 'L'];
+          return [...st, m[2] === 'ed' ? 'D' : 'Z'];
+        }
       }
       if ((m=/^(.+?)ed$/.exec(w)) && w.length>3) {
         // try the silent e back ("hoped")
@@ -3694,11 +3739,36 @@ return out;
       creak:       1.0,    // phrase-final vocal fry; 0 disables
       loudFall:    1.0,    // scales the sentence's fall in loudness and the post-nuclear drop (LOUD); 0 is level
       vvCoart:     1.0,    // an unstressed vowel leaning toward the next stressed one across a consonant; 0 is off
+      termK:       1,      // a statement's last target, scaled (the fall it ends on); a voice's `termK` wins
+      microPost:   1.0,    // the onset bump after an obstruent laid on the worklet's pitch track after its smoothing, in microVl/microVd; 0 is the old bump inside the smoothing
+      microVl:     1.4,    // semitones a vowel starts over its target after a voiceless consonant: 1.4 measured 0.42 to David's 0.75 through the tracker (Hombert 1978 has 1 to 2)
+      microVd:     0.7,    // ... after a voiced obstruent: 0.33 to his 0.38 (his rose too, where Hombert's lowered)
+      microTau:    0.04,   // s, how fast the bump falls back to the target
+      wordUnst:    3.5,    // dB of a voice's unaccDb an unstressed vowel inside a stressed word is spared (inWordUnstressed), so the small words carry the contrast; 0 is off
+      wordPeak:    1.3,    // the syllable after a stress in its word takes this share of the accent's rise: over 1 is the peak arriving late (David's stressed vowel 0.23 semitones over the rest of its word, the voice's 1.57; 1.3 gives 0.39)
+      closeK:      1.0,    // a voiceless stop's closure, as a multiple of its 0.6 share of the stop; a voice's own wins (V.closeK)
+      dhVoice:     0.32,   // a lenited /ð/'s voicing (the tract open, half its hiss)
+      jhVoice:     4.2,    // the voicing under a /dʒ/'s hiss between voiced sounds, as a multiple of VFRIC: 4.2 broke 25% of them to David's 29% (it was all); 1 is the old
+      vbar:        3.0,    // a voiced stop's voice bar between voiced sounds, as a multiple of VBAR: 3 put David's 6 ms of dip at 5 (it was 23); 1 is the old bar
+      listFlat:    1.0,    // a list item is a level plateau (nucKind 'list') and the list rule counts content words after 'and'; 0 is the old rising continuation
+      listPeak:    0.3,    // a list item's accent, as a share of a prenuclear peak (David's items sat within half a semitone of his median)
+      contrast:    1.0,    // the accent after a contrast word ('not', 'but', 'only') is L+H*, a scoop; 0 leaves it to accKind
+      onsetLead:   1.0,    // each syllable's pitch target is approached from its onset consonant (up to 80 ms before the vowel), not its vowel; 0 is at the vowel
+      nucLead:     0.05,   // a falling nucleus's approach starts this long (s) before its vowel (0 at its vowel): David's statement-final vowel started high, the voice's rose into its fall
+      qRise:       1.0,    // a yes/no question's nucleus as a rising accent, in lilt; 0 is the old low accent (qLow)
+      qLow:        0.5,    // how deep a yes/no question's low accent (L*) goes before the rise; 1 was the depth before 2026-11-28
+      contHold:    1.0,    // a comma's nucleus holds up instead of half-falling (pitchAt); 0 is the old half-fall
       hardOnset:   1.0,    // the glottal catch on a vowel-initial word (see hardOnset); 0 fades every vowel in
+      rhoticF3:    1.0,    // r-colour: F3 under 2.1 kHz rings narrower, and the formant controller leaves /ɝ/ and /r/'s F3 alone; 0 is off
+      pitchFlow:   80,     // pitch with momentum (flowPitch, qTA), per second: higher follows the targets tighter; 0 is the plain approach. Worklet only. Every voice since 2026-11-28; fitted on David
+      finalU:      1.5,    // an unstressed, unreduced last vowel's own phrase-final lengthening (segmentDuration), as `final` is 1 for Klatt's; a voice's `finalU` wins
+      secondary:   1.0,    // the lexicon's secondary stress ('~'): full length, a little louder and pressed, no accent; 0 drops it as before
+      attack:      1.0,    // a vowel after a released stop comes in at 4 ms, not 12; 0 is the old ramp
+      lenite:      1.0,    // running-speech voicing: /h/ breathy-voiced and /ð/ mostly voice between voiced sounds, the flap a tap not a closure; 0 is each sound as said alone
       // Intonation and rhythm against VCTK's North American readers (oracle-teacher.md, "Intonation
       // and rhythm"). glide, downstep, nucFall and stressLen at 1, declFront and preHead at 0, give the
       // rules as they were before 2026-11-24.
-      glide:       1.5,    // how slowly pitch moves to each target (accent rises, the nuclear fall)
+      glide:       0.7,    // how slowly pitch moves to each target (accent rises, the nuclear fall). 1.5 against VCTK before pitchFlow; with the momentum on top that was slow twice over, accents never reached their targets and the downstep vanished. 0.7 put David's frame-to-frame movement on (0.128 to his 0.129)
       declFront:   1,      // 0 declines evenly over a phrase; 1 front-loads it (most of the fall in the first third, as read speech does)
       downstep:    0.6,    // scales how far each accent steps down from the one before
       preHead:     0.5,      // lifts the unstressed syllables before a phrase's first accent, in units of lilt
@@ -3817,7 +3887,10 @@ return out;
     // '_M' is a minor break nobody typed.
     const isLong = p => typeof p === 'string' && p.charCodeAt(0) === 126;   // '~'
     //   '=' a filler word starts: quick and flat up to the next juncture (quickShape)
-    const isMark = p => p === '*' || p === '!' || p === '^' || p === '+' || p === '=' || isLong(p);
+    // '~' is the lexicon's secondary stress ("CONverSAtion"): longer and a little pressed,
+    // never accented. Every rule that reads stress reads '*' and '!' by name, so '~' passes
+    // them by as a plain mark.
+    const isMark = p => p === '*' || p === '!' || p === '^' || p === '+' || p === '=' || p === '~' || p === '%' || isLong(p);
     const PRONOUN = new Set('it me him her us them you this that one'.split(' '));
     const FILLER_ONE = new Set('uh um er erm hmm mm'.split(' '));
     const FILLER_TWO = new Set(['you know', 'i mean', 'i guess', 'you see']);
@@ -3857,11 +3930,15 @@ return out;
       return out;
     }
 
+    const STRONG_EDGE = { to: 'T * UW', of: '* AH V', and: '* AE N D', the: 'DH * AH' };
     // `edge`: last word before a pause. Nothing reduces at a phrase edge.
     function stressWord(ph, word, edge){
       // ⚠ Monosyllables only: deaccenting flattens every vowel ("into" to "uhn-tuh").
       const syl = ph.filter(p => VOWELS.has(p)).length;
       if (FUNC.has(word) && !edge && syl <= 1) return deaccent(ph);
+      // At a phrase edge a function word takes its strong form, which the lexicon gives some
+      // of them reduced: "if you need me to" ends on "too", not "tah"
+      if (edge && STRONG_EDGE[word]) return STRONG_EDGE[word].split(' ');
       if (ph.includes('*')) return ph;                     // the dictionary knew
       return guessStress(ph, word);
     }
@@ -3879,6 +3956,15 @@ return out;
     const isEmphatic = (tok) => {
       const letters = tok.replace(/[^A-Za-z]/g, '');
       return letters.length >= 2 && letters === letters.toUpperCase();
+    };
+    // ...but "TV", "ATM", "FM", "UV" are names said as letters, not shouted words: five
+    // letters or fewer and either no vowel letter or a syllable for every letter. As
+    // emphasis each was shouted on its first letter ("T! v"), where English stresses
+    // the last ("tee-VEE"). "NO", "STOP", "AGAIN" have fewer syllables than letters.
+    const isInitialism = (tok, ph) => {
+      const L = tok.replace(/[^A-Za-z]/g, '');
+      if (L.length < 2 || L.length > 5 || L !== L.toUpperCase()) return false;
+      return !/[AEIOU]/.test(L) || ph.filter(p => VOWELS.has(p)).length === L.length;
     };
 
     // Connected-speech transforms over the finished run; junctures are transparent.
@@ -3973,6 +4059,35 @@ return out;
       return out;
     }
 
+    // Is the sound at i inside a voiced run: the last sound before it voiced (a vowel, nasal,
+    // liquid or glide, or a voiced obstruent), with word gaps but no written break between?
+    // `prev` is the scheduler's prevP, which crosses word gaps.
+    function voicedRun(ph, i, prev) {
+      if (!prev) return false;
+      let j = i - 1; while (j >= 0 && (isMark(ph[j]) || ph[j] === '_')) j--;
+      if (j < 0 || isBreak(ph[j])) return false;
+      return prev.t === 'V' || prev.t === 'N' || prev.t === 'L' || (prev.vd || 0) >= 0.5;
+    }
+    // Per phone: 1 for an unstressed vowel in a word that has a stress (the 'a-' of 'about'),
+    // 2 if a stressed vowel came before it in that word (the '-den' of 'garden'); 0 otherwise
+    // (a small word, or a stressed vowel). Words end at a juncture or a break.
+    function inWordUnstressed(ph) {
+      const out = new Array(ph.length).fill(0);
+      let a = 0;
+      const close = (b) => {
+        if (!ph.slice(a, b).some(c => c === '*' || c === '!' || c === '~')) return;
+        let seen = false, mark = false;
+        for (let k = a; k < b; k++) {
+          const c = ph[k];
+          if (c === '*' || c === '!' || c === '~') { mark = true; continue; }
+          if (!VOWELS.has(c)) continue;
+          if (mark) { seen = true; mark = false; continue; }
+          out[k] = seen ? 2 : 1;
+        }
+      };
+      for (let i = 0; i <= ph.length; i++) if (i === ph.length || ph[i] === '_' || isBreak(ph[i])) { close(i); a = i + 1; }
+      return out;
+    }
     // Across a word gap, never a break. Skips stress marks both ways.
     const skipAfter = (ph, i) => { let j = i + 1; while (isMark(ph[j])) j++; return j; };
     const skipBefore = (ph, i) => { let j = i - 1; while (j >= 0 && isMark(ph[j])) j--; return j; };
@@ -4021,11 +4136,22 @@ return out;
         if (out[i] !== 'T' && out[i] !== 'D') continue;
         let a = i - 1; while (isMark(out[a])) a--;
         if (!VOWELS.has(out[a]) && out[a] !== 'R') continue;
+        // Across a word gap a final /t d/ flaps before a vowel whatever its stress: "get it",
+        // "what a", "at all" (Kahn 1976; Patterson and Connine 2001). David voiced a fifth of
+        // his /t/ this way and the voice none.
+        // A flap from /t/ is DT, from /d/ DX: they sound alike, but the vowel before keeps a
+        // little of its difference (PH's DT).
+        const flap = out[i] === 'T' && TUNING.lenite > 0 ? 'DT' : 'DX';
+        if (out[i + 1] === '_' && TUNING.lenite > 0) {
+          let j = i + 2; while (isMark(out[j])) j++;
+          if (VOWELS.has(out[j])) out[i] = flap;
+          continue;
+        }
         // a marker before the vowel means stressed: no flap ("atomic")
         const b = i + 1;
         if (isMark(out[b])) continue;
         if (!VOWELS.has(out[b])) continue;
-        out[i] = 'DX';
+        out[i] = flap;
       }
       return out;
     }
@@ -4099,6 +4225,15 @@ return out;
       'although though since after before with from for in on at by into onto through across ' +
       'around behind between under over without toward towards against during among along beyond').split(' '));
     const MINOR_MIN = 10, MINOR_TAIL = 4;
+    // A clause starts sooner: before a conjunction or a relative word a break comes after 7
+    // syllables. Kokoro, reading the game's own lines, paused there after 5 to 9 ("I remember
+    // getting caught out in the rain | and..."), where ORACLE, at 10 for every word, broke at
+    // a fifth of its rate; VCTK's readers paused before these words 3 to 5% of the time against
+    // 1% elsewhere (2026-12-01).
+    // Only in a long stretch (16 syllables or more, before and after), so an ordinary call
+    // ("Vale takes it down the left side and fires a shot on goal", 15) stays one phrase.
+    const MINOR_MIN_CLAUSE = 7, MINOR_LONG_CLAUSE = 16;
+    const CLAUSE_BREAK = new Set('and but or so because while when where whereas until unless although though since who which'.split(' '));
     // ... or before an auxiliary after a long subject: the subject-verb break, the one
     // Bachenko & Fitzpatrick (1990) found readers make most ("the man who sold the old
     // car | was arrested"). Needs a content word before it, as the others do.
@@ -4107,6 +4242,7 @@ return out;
 
     // A repeated word right after one of these keeps its accent.
     const CONTRAST = new Set(['not', 'but', 'or', 'nor', 'than', 'versus', 'vs']);
+    const CONTRAST_ACC = new Set(['not', 'but', 'instead', 'rather', 'only', 'even', 'than', 'versus', 'vs']);
     const lemma = (w) => {
       w = w.replace(/'s?$/, '');
       if (w.length > 4 && /ies$/.test(w)) return w.slice(0, -3) + 'y';
@@ -4153,6 +4289,7 @@ return out;
     // '_L', and a short '_LA' goes in before the 'and', so the item before it rises too.
     function markLists(seq) {
       const LIST_JOIN = new Set(['and', 'or']);
+      const LIST_LIGHT = new Set(['a', 'an', 'the', 'of', 'some']);
       let st = 0;
       for (let i = 0; i <= seq.length; i++) {
         const e = seq[i];
@@ -4167,11 +4304,19 @@ return out;
           const chunks = bounds.slice(1).map((b, n) => words.filter(k => k > bounds[n] && k < b));
           const last = chunks[chunks.length - 1];
           const join = last.findIndex(k => LIST_JOIN.has(seq[k].w));
-          if (join > 0 && chunks.slice(1).every(c => c.length && c.length <= 4) && last.length - join <= 4) {
+          // after the 'and', articles and 'of' don't count: 'and a bag of grapes' is three, where
+          // five words failed it ('and the lights were off' is still five)
+          const tail = TUNING.listFlat > 0 ? last.slice(join + 1).filter(k => !LIST_LIGHT.has(seq[k].w)).length + 1 : last.length - join;
+          // join 0 is a comma before the 'and' ('pears, and grapes'): that comma is the item's own
+          // (and its items short, or 'home, the door was open, and ...' is a list)
+          const oxford = join === 0 && TUNING.listFlat > 0 && chunks.slice(1, -1).every(c => c.length <= 3) && tail <= 3;
+          if ((join > 0 || oxford) && chunks.slice(1, TUNING.listFlat > 0 ? -1 : undefined).every(c => c.length && c.length <= 4) && join <= 4 && tail <= (TUNING.listFlat > 0 ? 3 : 4)) {
             for (const k of commas) seq[k] = '_L';
-            let at = last[join];
-            if (seq[at - 1] === '_') seq[at - 1] = '_LA'; else seq.splice(at, 0, '_LA');
-            i++;
+            if (!oxford) {
+              let at = last[join];
+              if (seq[at - 1] === '_') seq[at - 1] = '_LA'; else seq.splice(at, 0, '_LA');
+              i++;
+            }
           }
         }
         st = i + 1;
@@ -4184,6 +4329,15 @@ return out;
       const content = e => isWord(e) && !e.func;
       const nextWord = (i) => { let j = i + 1; while (seq[j] === '_') j++; return isWord(seq[j]) ? j : -1; };
 
+      // 0. Two primaries in one word: the lexicon gives them to letter names ("TV", "OK",
+      // "ATM"), the -teens and compounds like "outside" and "downstairs". The last is the
+      // word's stress and the others secondary ("nineTEEN", "T.V."), or it carried two
+      // accents; the rhythm rule (5) moves it back when a stress follows straight on.
+      if (TUNING.secondary > 0) for (const e of seq) {
+        if (!isWord(e) || e.ph.filter(p => p === '*').length < 2) continue;
+        const last = e.ph.lastIndexOf('*');
+        e.ph = e.ph.map((p, k) => (p === '*' && k !== last ? '~' : p));
+      }
       // 1. Compounds: the second noun gives its accent to the first.
       for (let i = 0; i < seq.length; i++) {
         const a = seq[i]; if (!content(a) || a.emph) continue;
@@ -4215,12 +4369,12 @@ return out;
         const e = seq[i];
         if (isBreak(e)) { syl = 0; continue; }
         if (!isWord(e)) continue;
-        if ((BREAK_BEFORE.has(e.w) || AUX_BREAK.has(e.w)) && syl >= MINOR_MIN && seq[i - 1] === '_') {
+        if ((BREAK_BEFORE.has(e.w) || AUX_BREAK.has(e.w) || CLAUSE_BREAK.has(e.w)) && syl >= (CLAUSE_BREAK.has(e.w) ? MINOR_MIN_CLAUSE : MINOR_MIN) && seq[i - 1] === '_') {
           let k = i - 2; while (seq[k] === '_') k--;
           if (content(seq[k]) && !BREAK_BEFORE.has(seq[k].w)) {
             let tail = 0;
             for (let m = i + 1; m < seq.length && !isBreak(seq[m]); m++) if (isWord(seq[m])) tail += seq[m].syl;
-            if (tail >= MINOR_TAIL) { seq[i - 1] = '_M'; syl = 0; }
+            if (tail >= MINOR_TAIL && (syl >= MINOR_MIN || syl + tail >= MINOR_LONG_CLAUSE)) { seq[i - 1] = '_M'; syl = 0; }
           }
         }
         syl += e.syl;
@@ -4280,16 +4434,50 @@ return out;
       for (let i = 0; i < seq.length; i++) if (isBreak(seq[i])) { nucleus(from, i); from = i + 1; }
       nucleus(from, seq.length);
 
+      // 5. THE RHYTHM RULE (Liberman and Prince 1977; Hayes 1984). A word stressed on its
+      // last syllable with a secondary before it gives its stress back to the secondary
+      // when an accented word stressed on its first follows straight on: "thirTEEN" but
+      // "THIRteen MEN", "outSIDE" but "OUTside WORK", "TV" but "T.V. SHOW". Never the
+      // nucleus, never across a break.
+      if (TUNING.secondary > 0) {
+        const accented = (e) => isWord(e) && !e.given && !e.tail && !e.filler && e.ph.includes('*');
+        const vowelsOf = (ph) => ph.filter(p => VOWELS.has(p)).length;
+        const stressAt = (ph) => { let v = 0; for (let k = 0; k < ph.length; k++) { if (VOWELS.has(ph[k])) v++; if (ph[k] === '*') return v; } return -1; };
+        for (let i = 0; i < seq.length; i++) {
+          const a = seq[i]; if (!accented(a) || a.nucleus || a.emph) continue;
+          const j = nextWord(i); if (j < 0 || !accented(seq[j])) continue;
+          const at = stressAt(a.ph), sec = a.ph.indexOf('~');
+          if (sec < 0 || sec > a.ph.indexOf('*') || at !== vowelsOf(a.ph) - 1) continue;   // stressed on its last vowel
+          if (stressAt(seq[j].ph) !== 0) continue;   // the next word's stress must be on its first vowel
+          a.ph = a.ph.map((p, k) => (k === sec ? '*' : p === '*' ? '~' : p));
+        }
+      }
+
+      // 6. Contrast takes L+H* (Pierrehumbert and Hirschberg 1990): the first accented word
+      // after 'not', 'but', 'instead', 'only' and the like in the same phrase scoops, a dip
+      // then a late peak, 'this one, not that one'. 'or' isn't one: 'tea or coffee?' offers.
+      if (TUNING.contrast > 0) for (let i = 0; i < seq.length; i++) {
+        if (!isWord(seq[i]) || !CONTRAST_ACC.has(seq[i].w)) continue;
+        for (let j = i + 1; j < seq.length && !isBreak(seq[j]); j++) {
+          const b = seq[j]; if (!isWord(b)) continue;
+          if (!b.func && !b.given && !b.tail && !b.filler && (b.ph.includes('*') || b.ph.includes('!'))) { b.contrast = true; break; }
+        }
+      }
+
       const out = [];
       for (const e of seq) {
         if (!isWord(e)) { out.push(e); continue; }
         let ph = e.ph;
-        if (e.given || e.tail) ph = ph.filter(p => p !== '*');
+        // a deaccented word keeps where its stress is, as a secondary: the length and the
+        // press without the pitch ("a CONversation ... the conversation")
+        if (e.given || e.tail) ph = TUNING.secondary > 0 ? ph.map(p => (p === '*' ? '~' : p)) : ph.filter(p => p !== '*');
         if (e.filler) ph = ['=', ...ph.filter(p => p !== '*' && p !== '!')];
         if (e.nucleus) {
           const s = ph.includes('!') ? ph.indexOf('!') : ph.indexOf('*');
           if (s >= 0) ph = [...ph.slice(0, s), '+', ...ph.slice(s)];
         }
+        // '%' before the stress mark: this accent is a contrast's scoop
+        if (e.contrast) { const s = ph.includes('!') ? ph.indexOf('!') : ph.indexOf('*'); if (s >= 0) ph = [...ph.slice(0, s), '%', ...ph.slice(s)]; }
         out.push(...ph);
       }
       return out;
@@ -4364,6 +4552,7 @@ return out;
     const H_VERB = wordSet("to will would can could should must might may shall please don't didn't won't wouldn't can't couldn't shouldn't doesn't do does did not never i you we they let's i'll you'll we'll they'll he'll she'll it'll i'd you'd we'd they'd also just always often");
     const H_OBJ = wordSet("the a an it them this that these those your my his her our their its him me us some any");
     const H_BE = wordSet("is are was were be been being am i'm we're you're they're it's he's she's that's there's");
+    const H_SUBJ = wordSet("i you he she we they it who");
     // Noun/verb pairs that move the stress: a REcord, to reCORD.
     const STRESS_PAIR = {
       record: ['R * EH K ER D', 'R AX K * AO R D'], present: ['P R * EH Z AX N T', 'P R IH Z * EH N T'],
@@ -4379,7 +4568,18 @@ return out;
       contest: ['K * AA N T EH S T', 'K AX N T * EH S T'], protest: ['P R * OW T EH S T', 'P R AX T * EH S T'],
       conduct: ['K * AA N D AH K T', 'K AX N D * AH K T'], transport: ['T R * AE N S P AO R T', 'T R AE N S P * AO R T'],
       upset: ['AH P S * EH T', '* AH P S EH T'],   // "I'm upset" is the usual one; "an UPset" the noun
+      address: ['* AE D R EH S', 'AX D R * EH S'], survey: ['S * ER V EY', 'S ER V * EY'],
+      escort: ['* EH S K AO R T', 'IH S K * AO R T'], extract: ['* EH K S T R AE K T', 'IH K S T R * AE K T'],
+      convert: ['K * AA N V ER T', 'K AX N V * ER T'], console: ['K * AA N S OW L', 'K AX N S * OW L'],
+      compound: ['K * AA M P AW N D', 'K AX M P * AW N D'], discount: ['D * IH S K AW N T', 'D IH S K * AW N T'],
+      torment: ['T * AO R M EH N T', 'T AO R M * EH N T'], reject: ['R * IY JH EH K T', 'R IH JH * EH K T'],
+      attribute: ['* AE T R AX B Y UW T', 'AX T R * IH B Y UW T'], perfect: ['P * ER F EH K T', 'P ER F * EH K T'],
     };
+    // A pair word with an object straight after it is the verb ("record the show", "they
+    // protest the cuts", "present your papers"), unless a determiner sits before it ("the
+    // record the band made" stays a noun). Only a cue word before it said so, so a line
+    // that opened on the verb, or a noun subject before it, always got the noun.
+    const pairVerb = (p, n) => H_VERB.has(p) || (H_OBJ.has(n) && !H_OBJ.has(p) && p !== 'of' && p !== 'on' && p !== 'in');
     const LIVE_ADJ_PREV = new Set([...wordSet("go goes went going gone reporting broadcasting coming streaming airing a an the"), ...H_BE]);
     const LIVE_ADJ_NEXT = wordSet("from music wire wires round rounds ammo ammunition feed feeds show shows broadcast broadcasts bait coverage action audience tv television event events footage shot shots picture pictures studio grenade grenades current rail mic microphone camera cameras stream recording album performance band");
     const LEAD_METAL_NEXT = wordSet("pipe pipes paint poisoning shot weight weights lined apron sheet sheets crystal solder foil bullet bullets pencil pencils acid flashing seal seals ingot ingots glass based free");
@@ -4394,21 +4594,49 @@ return out;
       live:  ['L * IH V', 'L * AY V', (p, n) => (p === null && n === null) || LIVE_ADJ_PREV.has(p) || LIVE_ADJ_NEXT.has(n)],
       wind:  ['W * IH N D', 'W * AY N D', (p, n) => n === 'up' || n === 'down' || ((p === null || H_VERB.has(p)) && WIND_VERB_NEXT.has(n))],
       winds: ['W * IH N D Z', 'W * AY N D Z', (p, n) => n === 'up' || n === 'down'],
-      wound: ['W * UW N D', 'W * AW N D', (p, n) => ['up', 'down', 'round', 'around', 'tight', 'tighter', 'tightly'].includes(n)],
+      // the past of "wind": "wound up", or a subject then an object ("he wound the clock")
+      wound: ['W * UW N D', 'W * AW N D', (p, n) => ['up', 'down', 'round', 'around', 'tight', 'tighter', 'tightly'].includes(n) || (H_SUBJ.has(p) && H_OBJ.has(n))],
       close: ['K L * OW S', 'K L * OW Z', (p, n) => (p === null || H_VERB.has(p)) && CLOSE_OBJ.has(n)],
       use:   ['Y * UW S', 'Y * UW Z', (p, n) => H_VERB.has(p) || (p === null && H_OBJ.has(n))],
       used:  ['Y * UW Z D', 'Y * UW S T', (p, n) => n === 'to'],
     };
     for (const [w, [noun, verb]] of Object.entries(STRESS_PAIR)) {
       // A verb after a verb cue; otherwise the noun, the commoner in this game's lines.
-      HOMOGRAPH[w] = [noun, verb, (p) => H_VERB.has(p)];
+      HOMOGRAPH[w] = [noun, verb, (p, n) => (TUNING.secondary > 0 ? pairVerb(p, n) : H_VERB.has(p))];
       // The -s form: "she records" against "the records".
       const s = (ph) => { const last = ph.split(' ').pop(); return ph + (SIBILANT.has(last) ? ' IH Z' : VOICED_END.has(last) ? ' Z' : ' S'); };
       HOMOGRAPH[w + 's'] = [s(noun), s(verb), (p) => p === 'he' || p === 'she' || p === 'it' || p === 'who'];
     }
+    // Found against Kokoro and the readers (2026-12-01): each was said one way in every context.
+    const TEAR_DROP_NEXT = wordSet("gas drop drops ran runs rolled rolls fell falls streamed duct ducts slid");
+    Object.assign(HOMOGRAPH, {
+      // a teardrop after a determiner or before what it does; the verb otherwise ("tear it up")
+      tear:  ['T * EH R', 'T * IH R', (p, n) => wordSet("a the his her my your our their one single no first last").has(p) || TEAR_DROP_NEXT.has(n)],
+      tears: ['T * IH R Z', 'T * EH R Z', (p) => p === 'he' || p === 'she' || p === 'it' || p === 'who'],
+      // the quarrel rhymes with "cow": "a row about money", "the row with her"
+      row:   ['R * OW', 'R * AW', (p, n) => (p === 'a' || p === 'the' || p === 'big' || p === 'blazing') && ['about', 'with', 'over', 'between'].includes(n)],
+      // "I am content", "content with that": the adjective, stressed late
+      content: ['K * AA N T EH N T', 'K AX N T * EH N T', (p, n) => H_BE.has(p) || wordSet("feel feels felt seem seems seemed quite perfectly very so more less not").has(p) || n === 'to' || n === 'with'],
+      // the verbs voice their /s/: "excuse me", "to house them"
+      excuse: ['IH K S K Y * UW S', 'IH K S K Y * UW Z', (p, n) => H_VERB.has(p) || (p === null && H_OBJ.has(n))],
+      house: ['HH * AW S', 'HH * AW Z', (p, n) => wordSet("to will would can could should must might").has(p) && H_OBJ.has(n)],
+    });
+    // -ate words: the verb keeps a full "-ATE" (to sepaRATE), the adjective or noun reduces it
+    // ("keep them SEParit", "an ESTimit"). The lexicon gives the word; context picks the vowel.
+    const ATE_PAIR = wordSet("separate estimate moderate alternate graduate associate deliberate duplicate approximate intimate advocate delegate articulate appropriate elaborate subordinate coordinate degenerate aggregate animate designate initiate");
+    function ateForm(w, prev, next) {
+      const ph = pronounceWord(w); if (!ph) return null;
+      const v = ph.map(p => VOWELS.has(p)).lastIndexOf(true); if (v < 0 || ph[v + 1] !== 'T') return null;
+      const out = ph.slice(); const mark = isMark(out[v - 1]) ? v - 1 : -1;
+      const verb = pairVerb(prev, next) || (prev === null && H_OBJ.has(next));
+      if (verb) { out[v] = 'EY'; if (mark < 0) out.splice(v, 0, '~'); }
+      else { out[v] = 'AX'; if (mark >= 0 && out[mark] !== '*' && out[mark] !== '!') out.splice(mark, 1); }
+      return out;
+    }
     // `prev`/`next`: the neighbouring words, lower case, or null at a phrase edge. A
     // book's own lexicon entry wins, as it does over everything else.
     function homograph(w, prev, next) {
+      if (ATE_PAIR.has(w) && !lexLook(w)) return ateForm(w, prev ?? null, next ?? null);
       const e = HOMOGRAPH[w];
       if (!e || lexLook(w)) return null;
       return (e[2](prev ?? null, next ?? null) ? e[1] : e[0]).split(' ');
@@ -4482,7 +4710,7 @@ return out;
         const w = said.toLowerCase().replace(/[^a-z']/g, '');
         const next = edge ? null : toks[j].toLowerCase().replace(/[’]/g, "'").replace(/[^a-z']/g, '') || null;
         let ph = laughPhones(w) || stressWord(homograph(w, prevWordIn(seq), next) || pronounceWord(said), w, edge);
-        if (!shouty && (shout || isEmphatic(said))) {
+        if (!shouty && (shout || (isEmphatic(said) && !(TUNING.secondary > 0 && isInitialism(said, ph))))) {
           const at = ph.indexOf('*');
           if (at >= 0) ph[at] = '!';                       // promote the lexical accent
           else {                                           // a deaccented function word can still be emphasised
@@ -4662,15 +4890,16 @@ return out;
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         mic: 1, sell: 0.35, f1: 1.03, bright: 1.1, vs: false,
       },
-      // DOOMCAST: a weatherman reading the end of the world in a level voice.
+      // DOOMCAST: an excited young man, high for a male voice, quick, with a
+      // wide bouncing lilt and a floor of sell so every line sounds like good news.
       'dex rime': {
-        f0: 104, fshift: 0.96, speed: 1.18, ring: 0,
+        f0: 142, fshift: 1.0, speed: 1.42, ring: 0,
         oq: 0.56,
-        jitter: 0.004, breath: 0.004,
-        lilt: 0.06, decl: 0.15,
+        jitter: 0.004, breath: 0.003,
+        lilt: 0.13, decl: 0.08,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.7, sell: 0, f1: 1.02, bright: 1.08, vs: false,
+        mic: 0.4, sell: 0.45, f1: 1.04, bright: 1.12, vs: false,
       },
       // Jackpot Protocol: a warm game-show host who believes in it.
       'marisa okoye': {
@@ -4712,6 +4941,38 @@ return out;
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         mic: 0.9, sell: 0, f1: 1, bright: 1.02, vs: false,
       },
+      // The In Between's chrome attendant (docs/proposals/the-inbetween.md): a low man's voice at an ordinary pace,
+      // close, with a hall round it. Near ORACLE's fitted natural voice (natural 1, no ring, no growl).
+      // ⚠ Not under about 60 Hz: at 40, ORACLE's floor, every fall in a line was clipped flat on the floor and he
+      // droned on one note (measured 40 to 42 Hz over three lines against David's recording's 73 to 110), which
+      // read as a buzz rather than a deep man. f0 89 comes out at a median of about 83 Hz, David's own, moving
+      // about as far as his does (tools/voice-fit, part3; David chose it 2026-11-30 over 64, 71 and 77).
+      'chrome attendant': {
+        // (speed 1.0 was slow and he slurred: the dulled top, bright 0.8 with F4 and F5 pulled down and the shelf at
+        // 8 dB, smeared his consonants. The fitted top back, and the pace of the station's other men)
+        // Timbre fitted to David's Part 3 (fit-timbre.mjs, 16 lines, 2026-11-30): oq 0.65 with the shelf at 20 dB
+        // scored 2.69 against 3.04 for oq 0.5 at 14 on spectrum, band periodicity and pulse. His own vowel targets
+        // (fshift 1) bought only 0.04 more, so the tract stays. Still about 6 dB short of David over 5 kHz.
+        // lilt 0.06 and speed 1.2 read flat: over 100 of VCTK's American men's sentences his pitch
+        // spread 1.07 semitones to theirs 2.21 at 9.6 phones a second to their 14.3. 0.24 and 1.45
+        // put him at 1.97, a statement ending at -2.85 to their -2.88, and 11.4 (David chose it
+        // by ear, 2026-12-01). The pitch and the timbre above stay as he chose them on 11-30.
+        f0: 89, fshift: 0.92, speed: 1.45, ring: 0,
+        oq: 0.65,
+        jitter: 0.003, breath: 0.005,
+        lilt: 0.24, decl: 0.14,
+        drive: 0, growl: 0, growl2: 0,
+        natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
+        mic: 0.6, sell: 0, f1: 1, bright: 1, vs: false,
+        hpcDb: 20, lowHz: 220, lowDb: 2,
+        verb: 0.3,
+        // his scripted lines carry a mood and effort that lifted him a few semitones over the fitted pitch;
+        // David wants every line at the depth he's fitted to, so a mood colours his delivery but not his register
+        pitchMax: 1,
+        // well over the station's other voices and the room's effects: he must be clearly heard (David, 2026-11-30).
+        // 3 is the most the voice chain takes (audio-engine's `level` clamp); the hall is drier so it doesn't wash him out
+        level: 3,
+      },
     };
     // On air he's billed by his role, so a caption may name him either way.
     NAMED_VOICES['the control voice'] = NAMED_VOICES['control'] = NAMED_VOICES['leland vey'];
@@ -4726,14 +4987,39 @@ return out;
     // Anyone else ('other', 'nonbinary', 'none') sits in the middle and spreads wider.
     const VOICE_SPECTRUM = {
       female: { f0: 200, st: 2.4, ft: 1.12, ftSd: 0.035, oq: [0.58, 0.68, 0.78, 0.78] },
-      male:   { f0: 110, st: 2.4, ft: 0.96, ftSd: 0.035, oq: [0.48, 0.58, 0.68, 0.78] },
-      other:  { f0: 148, st: 3.6, ft: 1.04, ftSd: 0.05,  oq: [0.48, 0.58, 0.68, 0.78] },
+      male:   { f0: 110, st: 2.4, ft: 0.96, ftSd: 0.035, oq: [0.48, 0.58, 0.68, 0.78], declK: 1.35 },
+      other:  { f0: 148, st: 3.6, ft: 1.04, ftSd: 0.05,  oq: [0.48, 0.58, 0.68, 0.78], declK: 1.15 },
     };
     // A uniform draw to a logistic deviate scaled to unit sd.
     const logisticZ = u => { const p = Math.max(0.001, Math.min(0.999, u)); return 0.5513 * Math.log(p / (1 - p)); };
 
     // `sex` ('female', 'male', anything else for the middle) places the voice; without
     // one the name's own coin picks a side, as it always did.
+    // A rolled voice's inherent length per phone (`durs`, a factor on PH's `d`), from pairing
+    // each phone with the same phone in the same sentence read by VCTK's American speakers
+    // (250 lines, mid-phrase tokens, each line's tempo taken out; 2026-12-01). Three quarters
+    // of each gap, held to 0.75-1.35, since MFA's 30 ms floor flatters the shortest sounds.
+    // SH (30 tokens) takes the sibilants' factor; K is pushed further as it reaches only the closure.
+    // UW is left out: its tokens were mostly "you", "who", "do" and "too", which readers clip,
+    // and its 0.87 made "stupid" "stuhpd".
+    // Vowels take half of theirs (the square root): the whole of it evened vowel lengths out
+    // (varco 40 to 36, nPVI 49 to 43, against VCTK's 46 and 52) while it matched each median.
+    // Fitted and cast voices carry their own `durs` and never read this.
+    const ROLL_DURS = {"AA":0.97,"AO":0.97,"AX":1.02,"AY":0.94,"B":1.05,"D":1.04,"DH":0.88,"DT":1.17,"EH":0.93,"ER":0.96,"EY":0.94,"F":1.3,"G":1.05,"HH":1.23,"IY":0.98,"JH":0.88,"K":0.82,"L":1.07,"M":1.05,"N":0.96,"NG":1.12,"OW":0.91,"P":1.06,"R":0.91,"S":1.28,"SH":1.25,"T":0.89,"V":0.96,"W":0.95,"Y":1.35,"Z":1.06};
+    // `opt.blend` on speak(): { seed, sex, voice, k } mixes another voice into this one by k
+    // (0 none, 1 all of it), as Kokoro mixes its voices by averaging them: kin who sound
+    // related, or a voice pulled toward a mood's. Pitch, tract, speed and pitch movement go by
+    // ratio, the rest straight; anything not a number stays the first voice's.
+    const BLEND_LOG = new Set(['f0', 'fshift', 'speed']);
+    const BLEND_LIN = ['ring', 'oq', 'jitter', 'breath', 'lilt', 'decl', 'drive', 'growl', 'base'];
+    function blendVoice(V, b) {
+      const k = Math.max(0, Math.min(1, +(b && b.k) || 0));
+      if (!k) return V;
+      const W = Object.assign(voiceFromName(b.seed || '', b.sex), b.voice || null), out = Object.assign({}, V);
+      for (const f of BLEND_LOG) if (V[f] > 0 && W[f] > 0) out[f] = V[f] * (W[f] / V[f]) ** k;
+      for (const f of BLEND_LIN) if (typeof V[f] === 'number' && typeof W[f] === 'number') out[f] = V[f] + (W[f] - V[f]) * k;
+      return out;
+    }
     function voiceFromName(name, sex){
       const r = mulberry32(hashName(name)); const pick = arr => arr[Math.floor(r()*arr.length)];
       const named = NAMED_VOICES[(name||'').toLowerCase().trim()];
@@ -4744,15 +5030,21 @@ return out;
         f0:     Math.max(75, Math.min(290, S.f0 * 2 ** (S.st * zP / 12))),
         // a higher voice tends to a smaller tract, loosely
         fshift: S.ft * (1 + S.ftSd * (0.35 * zP + 0.94 * logisticZ(r()))),
-        speed:  1.24+r()*0.24,
+        // speed, lilt and decl centre on the VCTK-fitted voices (data/voice/natural-*.json: 1.616,
+        // 0.244, 0.158). The old 1.24-1.48 and 0.05-0.10 left every NPC about 20% slower and half as
+        // varied in pitch as VCTK's American speakers (2026-12-01). Same draws, so nobody's other
+        // rolls moved; each voice keeps its place inside the range.
+        speed:  1.45+r()*0.30,
         ring:   r()<0.25 ? 0.10+r()*0.22 : r()*0.06,
         // open quotient, see glottalWave(); women's voices run breathier on average
         oq:     pick(S.oq),
         jitter: 0.004+r()*0.016,
         // Breath runs continuously, so two thirds of voices get none.
         breath: r() < 0.34 ? 0.010 + r()*0.014 : 0,
-        lilt:   0.05+r()*0.05,   // how far F0 moves on a stressed vowel
-        decl:   0.10+r()*0.05,   // phrase-final declination (pitch falls as breath goes)
+        lilt:   0.17+r()*0.13,   // how far F0 moves on a stressed vowel
+        // a man's falls further: rolled men fell 2.6 semitones over a line to VCTK's American men's 5.3,
+        // where the women already matched (`declK`, VOICE_SPECTRUM)
+        decl:   (0.13+r()*0.06) * (S.declK ?? 1),   // phrase-final declination (pitch falls as breath goes)
         // ⚠ EVERYTHING NEW GOES AT THE BOTTOM: a field inserted above shifts every
         // later draw and silently renames every narrator.
         //
@@ -4916,9 +5208,16 @@ return out;
       // Phrase-final lengthening of the whole last rhyme, scaled by the break's weight.
       const fin = ctx.fin;
       // `final` scales the lengthening (1 is Klatt's; a fitted voice can read with less).
-      const fk = ctx.final ?? 1;
+      let fk = ctx.final ?? 1;
+      // Lengthening is greatest on the very last syllable, stressed or not (Turk and
+      // Shattuck-Hufnagel 2007). David stretched an unstressed last vowel (the "-ute" of
+      // "minute.") 1.67 times and a stressed one 1.17; one `final` pooled them. A voice's
+      // `finalU` scales the unstressed, unreduced one apart (a schwa barely lengthens).
+      if (ctx.finalU != null && p.t === 'V' && !ctx.stress && code !== 'AX') fk = ctx.finalU;
       if (fin != null && p.t !== 'P') {
-        if (!fin || isTerm(fin)) dur *= ev(1 + 0.30 * fk);
+        // `finalCoda`: the consonants after the last vowel of a sentence stretch further still
+        // (a voice's own; 1 is none). VCTK's readers held them about 1.6 times ORACLE's.
+        if (!fin || isTerm(fin)) dur *= ev((1 + 0.30 * fk) * (p.t !== 'V' && ctx.finalCoda ? ctx.finalCoda : 1));
         else if (PH[fin].minor) dur *= ev(1 + 0.08 * fk);
         else if (isBreak(fin)) dur *= ev(1 + 0.18 * fk);
       }
@@ -4943,13 +5242,16 @@ return out;
         // AX is already reduced: don't shorten it again.
         const sl = TUNING.stressLen * (ctx.stressLen ?? 1);
         dur *= ev(ctx.stress === 2 ? 1 + (ctx.shout ? 1.15 : 0.65) * TUNING.emphasis
-             : ctx.stress ? 1 + 0.12 * sl : (code === 'AX' ? 1 : Math.max(0.5, 1 - 0.2 * sl)));
+             : ctx.stress ? 1 + 0.12 * sl
+             // a secondary stress isn't shortened as unstressed (Klatt 1979 counts it stressed)
+             : ctx.sec && p.t === 'V' ? 1 - (1 - Math.max(0.5, 1 - 0.2 * sl)) * (1 - TUNING.secondary)
+             : (code === 'AX' ? 1 : Math.max(0.5, 1 - 0.2 * sl)));
         // Postvocalic context (Klatt rule 9, "bad" vs "bat"): full effect when stressed
         // or phrase-final, half elsewhere. AX only ever lengthens.
         const n = ctx.nxt;
         if (n && (n.t === 'F' || n.t === 'S' || n.t === 'H' || n.t === 'N')) {
           let k = n.t === 'N' ? 0.92 : n.t === 'H' ? 0.85
-            : (n.t === 'S' || n.stopFirst) ? (n.vd ? 1.20 : 0.80) : (n.vd ? 1.30 : 0.90);
+            : n.flapT ? 1.05 : (n.t === 'S' || n.stopFirst) ? (n.vd ? 1.20 : 0.80) : (n.vd ? 1.30 : 0.90);
           if (code === 'AX') k = Math.max(1, k);
           const w = 0.75 + ((ctx.stress || ctx.fin != null ? 1 : 0.5) - 0.75) * nat;
           dur *= 1 + (k - 1) * w;
@@ -5020,8 +5322,25 @@ return out;
       return out;
     }
 
+    // Which stops are released though another stop follows: in an emphasised word ('!'), a stop before the word's last
+    // stop ("PERFECT", "ACT"), so the K is heard and the word doesn't end on a lone T (the In Between's attendant,
+    // David 2026-12-01). True at the index of the first stop.
+    function emphReleases(phon) {
+      const out = new Array(phon.length).fill(false);
+      let w0 = 0;
+      for (let i = 0; i <= phon.length; i++) {
+        if (i < phon.length && !isGap(phon[i])) continue;
+        if (phon.slice(w0, i).includes('!')) {
+          const segs = []; for (let k = w0; k < i; k++) if (PH[phon[k]]) segs.push(k);
+          const a = segs[segs.length - 2], b = segs[segs.length - 1];
+          if (a != null && PH[phon[a]].t === 'S' && PH[phon[b]].t === 'S') out[a] = true;
+        }
+        w0 = i + 1;
+      }
+      return out;
+    }
     function stopTiming(p, ctx) {
-      const unreleased = !!(p.gq || (ctx.nxt && ctx.nxt.t === 'S'));
+      const unreleased = !!(p.gq || (ctx.nxt && ctx.nxt.t === 'S' && !ctx.rel));
       let asp = (p.asp || 0)/1000/ctx.speed;
       if (ctx.prevCode === 'S') asp *= 0.15;                      // unaspirated after /s/
       else if (ctx.nxt && ctx.nxt.t === 'L') asp *= 0.5;          // fricated into a liquid
@@ -5036,28 +5355,29 @@ return out;
     // Total duration (s) of a run. ⚠ Only sums segmentDuration/stopTiming; never
     // reimplement a rule here. `dl` is deliveryFor's result.
     function estimateDuration(phon, speed, shout, dl) {
-      let t = 0.08, stress = 0, prevCode = null, held = false, long = 0;
+      let t = 0.08, stress = 0, sec = false, prevCode = null, held = false, long = 0;
       let wordScale = sylScale(sylFrom(phon, 0));
       const fins = rhymeBreaks(phon), sfins = stressBreaks(phon, fins), gaps = pauseShape(phon), quick = quickShape(phon), feet = footSizes(phon), clips = sonorantClips(phon), shape = phraseShape(phon);
-      const tempo = tempoShape(phon, dl && dl.rush);
+      const tempo = tempoShape(phon, dl && dl.rush), rels = emphReleases(phon);
       for (let i = 0; i < phon.length; i++) {
         const code = phon[i];
         if (code === '^') { held = true; continue; }
         if (isLong(code)) { long = +code.slice(1) || 0; continue; }
         if (code === '=') continue;
+        if (code === '~') { sec = true; continue; }
         if (isMark(code)) { stress = code === '!' ? 2 : 1; continue; }
         const p = PH[code]; if (!p) continue;
         let j = i + 1; while (isMark(phon[j])) j++;
         const nxtCode = phon[j], nxt = PH[nxtCode];
         if (p.t === 'P') wordScale = sylScale(sylFrom(phon, i + 1));
-        const ctx = { nxtCode, nxt, nxtStress: phon.slice(i + 1, j).some(c => c === '*' || c === '!'), prevCode, stress, shout, wordScale, speed, held, hold: dl && dl.hold, pause: dl && dl.pause, durs: dl && dl.durs, final: dl && dl.final, stressLen: dl && dl.stressLen, long, longK: dl && dl.longK, nat: dl && dl.nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1 };
+        const ctx = { rel: rels[i], nxtCode, nxt, nxtStress: phon.slice(i + 1, j).some(c => c === '*' || c === '!'), prevCode, stress, sec, shout, wordScale, speed, held, hold: dl && dl.hold, pause: dl && dl.pause, durs: dl && dl.durs, final: dl && dl.final, finalU: dl && dl.finalU, finalCoda: dl && dl.finalCoda, stressLen: dl && dl.stressLen, long, longK: dl && dl.longK, nat: dl && dl.nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1 };
         const dur = segmentDuration(p, code, ctx);
         long = 0;
-        if (p.t === 'V') { stress = 0; held = false; }
+        if (p.t === 'V') { stress = 0; sec = false; held = false; }
         if (p.t === 'F' && p.stopFirst) t += AFFRICATE_CLOSURE;
         if (p.t === 'S') {
           const { unreleased, asp } = stopTiming(p, ctx);
-          t += dur*0.6 + (unreleased ? 0.02 : (p.bd ?? 20) / 1000 + asp);
+          t += dur * 0.6 * (p.vd ? 1 : (dl && dl.closeK) || TUNING.closeK) + (unreleased ? 0.02 : (p.bd ?? 20) / 1000 + asp);
         } else {
           t += dur;
         }
@@ -5356,6 +5676,28 @@ return out;
         tracks[f * NP] *= Math.pow(2, c / 1200);
       }
     }
+    // PITCH WITH MOMENTUM (the target approximation model, qTA: Prom-on, Xu and Thipakorn 2009;
+    // Xu and Prom-on 2014). Each pitch target is reached by setTargetAtTime, a first-order
+    // approach that rushes to the target and parks there; against David's Part 3 the voice
+    // held its pitch still more often (17% of frames to his 13%), moved less from frame to
+    // frame (0.103 semitones to his 0.129) and then jumped further between the flat stretches
+    // (a spread of 3.15 semitones to his 2.31): a staircase, which is heard as monotone. A
+    // larynx has mass. Here the f0 track, in semitones, goes through three matched one-pole
+    // stages, qTA's critically damped third-order system, at `lam` a second: plateaus become
+    // slopes and steps S-curves, and the stepped declination falls continuously. The delay
+    // (about 3 / lam) is left in: English accents peak later than ORACLE puts them.
+    function flowPitch(tracks, frames, frame, NP, lam) {
+      const a = 1 - Math.exp(-frame * lam);
+      let y1 = 0, y2 = 0, y3 = 0;
+      for (let f = 0; f < frames; f++) {
+        const hz = tracks[f * NP];
+        if (!(hz > 0)) continue;
+        const x = 12 * Math.log2(hz);
+        if (f === 0 || !(y3 > 0)) { y1 = y2 = y3 = x; }
+        y1 += (x - y1) * a; y2 += (y1 - y2) * a; y3 += (y2 - y3) * a;
+        tracks[f * NP] = 2 ** (y3 / 12);
+      }
+    }
     // The formant controller (docs/proposals/oracle-teacher.md): one network for every voice,
     // trained on VCTK's 108 speakers with each one's vocal-tract length taken out, so it moves
     // formants the way people do from sound to sound and leaves where a voice's sit alone.
@@ -5426,8 +5768,12 @@ return out;
       const codes = plist.map(q => doc.alias[q.p] || q.p);
       const out = formantLogs(doc, codes, at, plist.map(q => q.acc));
       const son = new Set(doc.sonorants), ts = [], vs = [];
+      // VCTK's speakers are mostly British and drop the r: the controller learned to lift
+      // /ɝ/'s F3 (by about 270 Hz on the fitted voice) and so took the r-colour off. On r
+      // sounds it keeps F1 and F2 and leaves F3 to the rules.
+      const RH = TUNING.rhoticF3 > 0 ? new Set(['ER', 'R']) : null;
       codes.forEach((c, i) => {
-        if (son.has(c)) doc.points.forEach((u, j) => { ts.push(at[i] + u * (at[i + 1] - at[i])); vs.push(out[i].slice(3 * j, 3 * j + 3)); });
+        if (son.has(c)) doc.points.forEach((u, j) => { ts.push(at[i] + u * (at[i + 1] - at[i])); const o = out[i].slice(3 * j, 3 * j + 3); if (RH && RH.has(c)) o[2] = 0; if (plist[i].own && TUNING.rhoticF3 > 0) o[0] = o[1] = o[2] = 0; vs.push(o); });
         else if (c[0] !== '_') { ts.push((at[i] + at[i + 1]) / 2); vs.push([0, 0, 0]); }
       });
       if (!ts.length) return;
@@ -5449,15 +5795,29 @@ return out;
       srcK: 1, aspK: 1, fricK: 1, closureK: 1,
       fricPulse: 0.6,   // a voiced fricative's noise drops this far in the closed phase (scaled by `natural`)
       bwK: 1,           // every formant bandwidth, scaled
-      bwF: [0.75, 1, 1.5, 1],   // F1-F4 bandwidths each, against VCTK's men (Praat, mid-vowel): F1 rang wide, F3 narrow
+      bwF: [0.75, 1, 1.2, 1],   // F1-F4 bandwidths each (F1 and F2 come from b1/b2 below when they're set); F3 fitted per frame to David
+      // F1 and F2 bandwidths rising with their formant, as a speaker's do (fitted to David per
+      // frame: tools/voice-fit/fit-bandwidths.mjs), scaled in the worklet by a voice's fshift
+      b1A: 65, b1B: 0.1, b2A: 85, b2B: 0.1,
+      // pulse dispersion (worklet `disp`, `dispA`): eight allpass sections at 0.8 spread each
+      // pulse through its period; vowel crest factor 11.7 to 10.9 dB against David's 10.4.
+      // David chose the strong setting by ear over moderate (six at 0.7) and none
+      disp: 8, dispA: 0.8,
       // The higher-pole correction (worklet `Shelf`): VCTK's men sit 10-15 dB over the
       // cascade from 3 kHz up and 5 dB under 250 Hz (docs/proposals/oracle-teacher.md, timbre)
       hpcHz: 2800, hpcDb: 16, lowHz: 200, lowDb: 0,   // a low shelf blurs /iy/'s F1, and VCTK's close mics lift the bass anyway
-      hbHz: 4500, hbK: 0.006, hbH: 0.035,  // breath above 4.5 kHz on voicing, and on /h/ and aspiration (worklet `hb1`/`hb2`)
+      hbHz: 4500, hbK: 0.003, hbH: 0.035,  // breath above 4.5 kHz on voicing, and on /h/ and aspiration (worklet `hb1`/`hb2`)
       tiltK: 1,         // the graph's tilt corner, scaled, becomes the LF return phase
       emph: 0.88,       // pre-emphasis into the cascade, unity at 500 Hz (else 6-11 dB dark at F3)
       cycJitter: 0.5,   // per-cycle random jitter, as a share of the LFO jitter depth
       shimmer: 0.02,    // per-cycle amplitude spread
+      // Mixed excitation (worklet `ahp`): the share of the pulse's power above aperHz swapped for
+      // flow-pulsed noise, more on lax periods and less on pressed ones. Fitted on Part 3: the
+      // plain pulse held 5 to 9 dB more periodicity than David from 1 to 4 kHz, the buzz, and
+      // 0.22 at 600 Hz lands within 1 dB of him in each band below 4 kHz, with the long-term
+      // spectrum within 0.6 dB (tools/voice-fit/measure-bands.mjs). 0 is the plain pulse.
+      aper: 0.22,
+      aperHz: 600,
       // scaled by the voice's `natural`:
       rdBreath: 6,      // Rd rises by this share per unit of aspiration (breath holds the folds apart)
       aspPulse: 0.8,    // how far aspiration drops in the closed phase (0 steady, 1 silent)
@@ -5551,7 +5911,17 @@ return out;
       if (queued && chan.lines.length > QUEUE_MAX) return null;
       if (!queued) cancel(chName);
       // `opt.voice` overrides the rolled parameters (the Voice Lab auditions with it).
-      const V = Object.assign(voiceFromName(opt.seed || text, opt.sex), opt.voice || null);
+      const V = blendVoice(Object.assign(voiceFromName(opt.seed || text, opt.sex), opt.voice || null), opt.blend);
+      // Every voice's timing unless it has its own (ROLL_DURS), and its last word's coda and
+      // unstressed vowel, also from VCTK's readers (ORACLE's were 0.63 and 0.75 of theirs; about
+      // 60% of each gap, as the aligner runs a final phone through its release; finalU 2 is its
+      // cap). Pronunciation, not character, so named voices take it too; a fitted voice (its own
+      // durs and finalU, as David's and the natural ones have) keeps its own.
+      if (V.durs == null) {
+        V.durs = ROLL_DURS;
+        if (V.finalCoda == null) V.finalCoda = 1.3;
+        if (V.finalU == null) V.finalU = 2;
+      }
       if (V.vs) text = readMatchups(text);
       // A named voice can carry its accent; the caller's wins.
       const accent = opt.accent || V.accent;
@@ -5572,6 +5942,8 @@ return out;
       if (DV) {
         for (const k in DV.mul || {}) if (typeof D[k] === 'number' && Number.isFinite(+DV.mul[k])) D[k] *= Math.max(0, +DV.mul[k]);
         for (const k in DV.add || {}) if (typeof D[k] === 'number' && Number.isFinite(+DV.add[k])) D[k] += +DV.add[k];
+        // `pitchMax`: how far a mood or effort may lift this voice's register (1 keeps it where it was fitted)
+        if (V.pitchMax != null) D.pitch = Math.min(D.pitch, Math.max(1, +V.pitchMax));
       }
       const whisperAmt = DV ? Math.max(0, Math.min(1, +DV.whisper || 0)) : 0;
       // A voice's own pause length, apart from its speed: pauses are divided by `speed`
@@ -5579,6 +5951,14 @@ return out;
       if (V.pause) D.pause = (D.pause || 1) * Math.max(0.5, Math.min(4, +V.pause));
       if (V.durs) D.durs = V.durs;
       if (V.final != null) D.final = Math.max(0, Math.min(2, +V.final));
+      // an unstressed last vowel's own scale (Turk and Shattuck-Hufnagel 2007): see segmentDuration
+      D.finalU = Math.max(0, Math.min(2, +(V.finalU ?? TUNING.finalU)));
+      // the final rhyme's consonants, apart from its vowel (segmentDuration); 1 is none
+      D.finalCoda = Math.max(1, Math.min(2, +(V.finalCoda ?? 1)));
+      D.closeK = Math.max(0.5, Math.min(3, +(V.closeK ?? TUNING.closeK)));
+      // a voice's own stress-length contrast, on top of the mood's (the fitted voice's 0.45 took David's
+      // in-word ratio from 1.68 to 1.45, his 1.33)
+      D.stressLen = (D.stressLen ?? 1) * Math.max(0, +(V.stressLen ?? 1));
       if (D.finalK !== 1) D.final = Math.max(0, Math.min(3, (D.final ?? 1) * D.finalK));   // phrase-final lengthening, 1 is Klatt's   // per-phone lengths, for segmentDuration and estimateDuration alike
       // Per line: a speaker's register drifts a little from line to line (±0.35
       // semitone), so consecutive lines don't sit on one pitch. Drawn from the text, so
@@ -5714,11 +6094,20 @@ return out;
         voiceTail.connect(into);
         voiceTail = crushOut;
       }
+      // `level`: a named voice's own loudness, applied AFTER the compressors (before them they squash it straight back)
+      if (!ui && +V.level > 0 && +V.level !== 1) { const lv = c.createGain(); lv.gain.value = Math.max(0.25, Math.min(3, +V.level)); voiceTail.connect(lv); voiceTail = lv; }
       // `opt.position`: the finished voice goes through the seat panner before its bus, so
       // the horn's slaps come from the same place as the voice. No doppler: the worklet has
       // no detune to take it, and nobody talks fast enough to need one.
       const sp = !ui && opt.position != null ? spatialOpen(out, { ...opt, doppler: false }, null) : null;
       const dest = sp ? sp.input : out;
+      // `opt.reverb` (0 to 1): a send off the finished voice into a SPACES room (`opt.space`, 'stone' unset),
+      // on top of the dry line. Never on 'ui'.
+      if (!ui && +opt.reverb > 0 && reverbNode) {
+        const space = SPACES[opt.space] ? opt.space : 'stone';
+        const send = c.createGain(); send.gain.value = Math.min(1, +opt.reverb) * 2.5;
+        voiceTail.connect(send).connect(sourceRoomInput('sfx', space));
+      }
       // `opt.pa`: through a street horn. Never on 'ui'.
       if (opt.pa && !ui) {
         const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.9;
@@ -5735,6 +6124,12 @@ return out;
         }
       } else {
         voiceTail.connect(dest);
+      }
+      // 'verb': a voice's own reverb, 0 to 1, on top of the room's: a hall's tail (SPACES.hall) on a send of its own,
+      // one convolver per bus shared by every line, so a voice can carry its space wherever it's heard. Never on 'ui'.
+      if (!ui && +V.verb > 0) {
+        const vs = c.createGain(); vs.gain.value = Math.min(1, +V.verb) * 0.6;
+        voiceTail.connect(vs).connect(voiceVerb(c, dest));
       }
 
       const glot = S.createOscillator(); glot.frequency.value = F0;
@@ -5867,8 +6262,8 @@ return out;
       const aspG = S.createGain(); aspG.gain.value = 0;
       nz.connect(aspG).connect(tilt);
 
-      // A queued line starts after the last one on its channel, one line gap on.
-      const after = queued ? chan.lines[chan.lines.length - 1].end + (TUNING.lineGapMs || 0) / 1000 : 0;
+      // A queued line starts after the last one on its channel, one line gap on (`gapMs` sets this line's own).
+      const after = queued ? chan.lines[chan.lines.length - 1].end + (opt.gapMs != null ? +opt.gapMs : (TUNING.lineGapMs || 0)) / 1000 : 0;
       const t0 = Math.max(c.currentTime + 0.05, after); let t = t0;
       // F4's starting frequency; setF moves it with F3.
       forms[3].frequency.setValueAtTime(3600 * fshift, t0);
@@ -5890,9 +6285,13 @@ return out;
         const f3 = arr[2] * r3, f4 = Math.max(f3 + 500, 3600 + 0.5 * (f3 - 2500));
         const F = [arr[0]*fshift*D.f1, arr[1]*r2*fshift, f3*fshift, f4*fshift];
         const A = cascadeGains(F, wide);
+        // R-COLOUR is a low F3 that rings: David's /ɝ/ had F3 at 1680 Hz and 110 wide, the
+        // voice's 255 wide with every vowel's bandwidth. Nothing but an r takes F3 under
+        // 2.1 kHz, so that's the cue: narrower as it falls, up to 1.8 times by 1.7 kHz.
+        const rq = TUNING.rhoticF3 > 0 ? 1 + 0.8 * TUNING.rhoticF3 * Math.max(0, Math.min(1, (2100 - F[2] / fshift) / 400)) : 1;
         for (let k = 0; k < 4; k++) {
           forms[k].frequency.setTargetAtTime(F[k], when, k0);
-          forms[k].Q.setTargetAtTime(qFor(F[k], k) / (wide ? 1.8 : 1), when, k0);
+          forms[k].Q.setTargetAtTime(qFor(F[k], k) * (k === 2 ? rq : 1) / (wide ? 1.8 : 1), when, k0);
           // amplitudes glide too (stepping clicks)
           fgain[k].gain.setTargetAtTime(A[k], when, k0);
         }
@@ -5986,7 +6385,7 @@ return out;
       // a non-terminal break, is low (L*) in a question. Prenuclear peaks downstep.
       // '!' sits above all; '^' keeps its own climb.
       const ACC = { nuc: 1.6, pre: 1.15, down: 0.6, fall: 1.0, half: 0.3, low: 0.6, postFall: 0.9, postStress: 0.75 };
-      const nucKind = end => (end === '_Q' ? 'low' : !end || isTerm(end) ? 'fall' : 'cont');
+      const nucKind = end => (end === '_Q' ? 'low' : !end || isTerm(end) ? 'fall' : TUNING.listFlat > 0 && (end === '_L' || end === '_LA') ? 'list' : 'cont');
       // A performing line rolls its own shapes: how high the nucleus goes, how far each
       // peak steps down, how deep the fall and how late a rise peaks. Plain, it's ACC.
       const pv = (lo, hi) => 1 + P.amt * (lo + (hi - lo) * P.r());
@@ -6004,23 +6403,36 @@ return out;
         return x < pf ? 'flat' : x < pf + pu ? 'up' : x < pf + pu + ps ? 'scoop' : 'H';
       };
       let afterNuc = null, downN = 0, declOff = 0;
+      const microEv = [];   // [time from t0, semitones]: onset bumps laid on after flowPitch
       // sagShape's value for the vowel being pitched, and the last prenuclear peak's lift
-      let curSag = 1, lastPeak = 1;
+      let curSag = 1, lastPeak = 1, curPost = false;
       // Graph only (the worklet's `tense` does this): 0 at a phrase's start, 1 at its end,
       // weighted to the back. Voice quality relaxes with it: darker, breathier, softer.
       const relaxAt = frac => (wk || shoutLine) ? 0 : TUNING.relax * nat * Math.max(0, Math.min(1, frac - declOff)) ** 2;
-      const pitchAt = (when, frac, stressed, f1, nextCode, nuc, dur) => {
-        const df = Math.max(0, frac - declOff), dk = TUNING.declFront * D.declFront, dstep = 1 - (1 - AC.down) * TUNING.downstep * D.downstep;
+      const pitchAt = (when, frac, stressed, f1, nextCode, nuc, dur, lead = 0) => {
+        const df = Math.max(0, frac - declOff), dk = TUNING.declFront * D.declFront, dstep = 1 - (1 - AC.down) * TUNING.downstep * D.downstep * (V.downstepK ?? 1);
         const fall = 1 - (phraseDecl[phraseIx] ?? V.decl) * (df + dk * (1 - (1 - Math.min(1, df)) ** 2 - df));   // declination
         let lift, fallTo = 0, scoop = false;
         if (stressed === 2) lift = 1 + lilt * 3.4 * TUNING.emphasis;
-        else if (nuc === 'low') lift = 1 - lilt * AC.low;
+        // a yes/no question's low accent before its rise: David's three started over his median
+        // and rose further, so it's half as deep (TUNING.qLow)
+        // A yes/no question's nucleus RISES (L*H, or H* into H-H%): David's stressed syllable of
+        // the last word was up already ("PEPper?" +4.3 semitones) or climbed through it ("SUNdays?"
+        // +1.0 to +2.1). As a low accent (L*) the voice fell through it and left the rise to the
+        // last consonant and the silence after, where it wasn't heard (TUNING.qRise; 0 is L*).
+        else if (nuc === 'low') lift = TUNING.qRise > 0 ? 1 + lilt * TUNING.qRise : 1 - lilt * AC.low * TUNING.qLow;
+        // A list item is a plateau (H-L%): a small accent held level to its comma. David's
+        // 'apples, pears, plums' sat at +0.5, +0.1 and -0.1 semitones on his median; as
+        // continuations each rose 4 to 6 and the list sounded like questions.
+        else if (nuc === 'list' || afterNuc === 'list') lift = 1 + lilt * AC.pre * TUNING.listFlat * TUNING.listPeak;
         else if (nuc && !dur) lift = 1 + lilt;   // held or drawn: starts from a plain accent
         else if (nuc) lift = 1 + lilt * AC.nuc * (downN ? dstep : 1);
-        else if (afterNuc === 'fall') lift = 1 - lilt * (stressed ? AC.postStress : AC.postFall) * TUNING.nucFall * D.nucFall;
+        else if (afterNuc === 'fall') lift = 1 - lilt * (stressed ? AC.postStress : AC.postFall) * TUNING.nucFall * D.nucFall * (V.nucFallK ?? 1);
         else if (afterNuc === 'cont') lift = 1 - lilt * AC.half;
+        // ... and what follows a question's nucleus stays up and climbs on to the end
+        else if (afterNuc === 'low' && TUNING.qRise > 0) lift = 1 + lilt * TUNING.qRise * 1.3;
         else if (stressed && !afterNuc) {
-          const k = accKind();
+          const k = curContrast && TUNING.contrast > 0 ? 'scoop' : accKind();
           if (k === 'flat') lift = 1 - lilt * 0.15;
           else {
             if (k === 'up') downN = 0;
@@ -6030,30 +6442,74 @@ return out;
         }
         // between two near accents the pitch bridges at the last peak's height, and sags
         // to the old drop only across a longer gap
+        // ... and the syllable after a stress in its own word carries the peak on (David's stressed
+        // vowel was 0.23 semitones over the rest of its word, the voice's 1.57)
+        else if (curPost) lift = 1 + (lastPeak - 1) * TUNING.wordPeak;
         else lift = 1 + (lastPeak - 1) * 0.85 * (1 - curSag) - lilt * 0.45 * curSag;
         // the head before a phrase's first accent starts up, not in a trough (VCTK's readers open ~2 st over the line)
         if (lift !== undefined && !downN && !afterNuc && !nuc && !stressed) lift += lilt * TUNING.preHead * D.preHead;
-        if (nuc === 'fall') fallTo = 1 - lilt * AC.fall * TUNING.nucFall * D.nucFall;
-        else if (nuc === 'cont') fallTo = 1 - lilt * AC.half;
+        if (nuc === 'fall') fallTo = 1 - lilt * AC.fall * TUNING.nucFall * D.nucFall * (V.nucFallK ?? 1);
+        // A comma's nucleus holds where its accent took it: David's rose to +2.8 semitones and
+        // stayed at +2.4 to the vowel's end, where the half-fall took the voice's to -0.3 (L-H%
+        // or H-H%, the continuation; tools/voice-fit/measure-boundary.mjs). Its boundary tone
+        // (`hold`) keeps it up. TUNING.contHold 0 is the old half-fall.
+        else if (nuc === 'cont') fallTo = TUNING.contHold > 0 ? 1 : 1 - lilt * AC.half;   // (a hold: set to the peak below)
+        else if (nuc === 'list') fallTo = 1;   // held level, as the comma's hold below
         if (nuc) afterNuc = nuc;
-        const hold = mix(BOUNDARY[nextCode] || 1);
+        // A voice's `peakK` scales only the rises above the line, never the falls: David's
+        // accents rose to +4.6 semitones over his median where the voice's reached +3.3, and
+        // `lilt`, which scales both, deepened the falls with them (tools/voice-fit/fit-melody.mjs).
+        if (lift !== undefined && lift > 1 && V.peakK) lift = 1 + (lift - 1) * V.peakK;
+        if (((nuc === 'cont' && TUNING.contHold > 0) || nuc === 'list') && lift !== undefined) fallTo = lift;
+        const hold = mix(TUNING.listFlat > 0 && (nextCode === '_L' || nextCode === '_LA') ? 1 : BOUNDARY[nextCode] || 1);   // a list item's plateau has no boundary rise
         const pk = (phraseK[phraseIx] ?? 1) * (curAside ? ASIDE_K : 1);
         const f = pq(F0 * pk * fall * lift * hold * intrinsicF0(f1) * mix(micro));
         // MICROPROSODY at the onset (Lehiste & Peterson 1961, Hombert 1978): after a
         // voiceless obstruent the vowel starts ~5% high and falls to its target in about
         // 50 ms; after a voiced one it starts ~3% low. On top of the small whole-vowel `micro`.
         const onset = micro > 1 ? 1 + (micro - 1) * 3 : micro < 1 ? 1 + (micro - 1) * 2 : 1;
+        // On the worklet the onset's bump is laid on the pitch track after its smoothing
+        // (flowPitch), which blurred a 15 ms bump to nothing: David's vowels start 0.75
+        // semitones over their middle after a voiceless consonant and 0.38 after a voiced
+        // obstruent, and fall to it within 50 ms (tools/voice-fit/measure-micro.mjs).
+        const microLate = wk && TUNING.microPost > 0 && !V.steps;
+        if (microLate && micro !== 1 && dur) microEv.push([when - t0, (micro > 1 ? TUNING.microVl : TUNING.microVd) * TUNING.microPost * nat]);
         // A rising accent peaks late in its vowel, not at the onset: start part way
         // up and reach the peak a third of the way through. A fall starts high.
         // A scoop starts below the line and peaks past the vowel's middle.
-        if (lift > 1 && dur && !fallTo && !V.steps) {
-          glot.frequency.setTargetAtTime(pq(f / (1 + (lift - 1) * (scoop ? 1.1 : 0.55) * nat)), when, 0.04 * TUNING.glide * D.glide);
-          glot.frequency.setTargetAtTime(f, when + dur * (scoop ? 0.55 : peakAt), 0.05 * TUNING.glide * D.glide);
-        } else if (onset !== 1 && dur && !V.steps) {
+        // A question's nucleus rises from wherever the pitch is, at once: as a scoop (a drop
+        // below the line, then a peak past the middle) a short vowel spent itself on the drop,
+        // "open?" went 99 Hz down to 82 and back to only 87, and it was heard as a fall.
+        // After a question's nucleus the syllables leave the pitch to the one rise that runs
+        // from it to the end (the terminal contour, which starts at `qNucT`); their own targets
+        // broke it into steps and left most of it on the last consonant.
+        const qTail = !nuc && afterNuc === 'low' && TUNING.qRise > 0;
+        if (qTail) {
+          // nothing: the rise carries it
+        } else if (nuc === 'low' && TUNING.qRise > 0 && dur && !V.steps) {
+          glot.frequency.setTargetAtTime(f, when, 0.03);
+          qNucT = when + dur * 0.3; qNucF = f;
+        } else if (nuc === 'fall' && curContrast && TUNING.contrast > 0 && dur && !V.steps) {
+          // a contrastive nucleus scoops (L+H* L): down over its onset, up to a peak late in
+          // the vowel, and only then the fall
+          glot.frequency.setTargetAtTime(pq(f / (1 + (lift - 1) * 1.1 * nat)), when - Math.max(lead, 0.03), 0.03);
+          glot.frequency.setTargetAtTime(pq(f * (1 + (lift - 1) * 0.4 * TUNING.contrast)), when + dur * 0.15, 0.03 * TUNING.glide * D.glide);
+          scoop = true;
+        } else if (nuc === 'fall' && TUNING.nucLead > 0 && dur && !V.steps) {
+          // A falling nucleus is reached over the consonant before its vowel, not in it: David's
+          // statement-final vowel started at -0.7 semitones and fell; the voice's, starting its
+          // approach at the vowel from the sag before it, started at -4.0 and rose before it fell
+          glot.frequency.setTargetAtTime(f, when - TUNING.nucLead, 0.03);
+        } else if (lift > 1 && dur && !fallTo && !V.steps) {
+          glot.frequency.setTargetAtTime(pq(f / (1 + (lift - 1) * (scoop ? 1.1 : 0.55) * nat)), when - lead, 0.04 * TUNING.glide * D.glide);
+          // a contrast's high is raised over a plain accent's, and reached a little sooner
+          const cx = curContrast && TUNING.contrast > 0;
+          glot.frequency.setTargetAtTime(cx ? pq(f * (1 + (lift - 1) * 0.4 * TUNING.contrast)) : f, when + dur * (cx ? 0.45 : scoop ? 0.55 : peakAt), 0.05 * TUNING.glide * D.glide);
+        } else if (onset !== 1 && dur && !V.steps && !microLate) {
           glot.frequency.setTargetAtTime(pq(f * mix(onset)), when, 0.006);
           glot.frequency.setTargetAtTime(f, when + 0.015, 0.02);
-        } else glot.frequency.setTargetAtTime(f, when, V.steps ? 0.012 : 0.05 * TUNING.glide * D.glide);
-        if (fallTo && dur) glot.frequency.setTargetAtTime(pq(F0 * pk * fall * fallTo * hold * intrinsicF0(f1)), when + dur * 0.35, Math.max(0.03, dur * 0.3) * TUNING.glide * D.glide);
+        } else glot.frequency.setTargetAtTime(f, V.steps ? when : when - lead, V.steps ? 0.012 : 0.05 * TUNING.glide * D.glide);
+        if (fallTo && dur) glot.frequency.setTargetAtTime(pq(F0 * pk * fall * fallTo * hold * intrinsicF0(f1)), when + dur * (scoop && nuc ? 0.6 : 0.35), Math.max(0.03, dur * 0.3) * TUNING.glide * D.glide);
         micro = 1;
         // Tilt tracks effort. On the worklet `tense` does it, so the tilt stays plain.
         const tf = wk ? TUNING.tiltPlain : stressed === 2 ? TUNING.tiltEmph : stressed ? TUNING.tiltStress : TUNING.tiltPlain;
@@ -6101,17 +6557,22 @@ return out;
         // every pause in the gap: any but a word gap ('__', a comma, a full stop) is a break
         let k = j;
         for (; k >= 0 && (isMark(phon[k]) || (PH[phon[k]] && PH[phon[k]].t === 'P')); k--) if (!isMark(phon[k]) && phon[k] !== '_' && phon[k] !== '_LA') return 1;
-        if (k < 0 || stressed) return 1;
+        if (k < 0) return 1;
+        // Mid-phrase, a stressed vowel-initial word is glottalised, not stopped: creak with
+        // the voice running through (Pierrehumbert and Talkin 1992). With the closure here
+        // too, the voice broke voicing at 71% of mid-phrase vowel-initial words to David's 29%.
+        if (stressed) return 0.9;
         return k >= 0 && PH[phon[k]] && PH[phon[k]].t === 'V' ? 0.5 : 0;
       }
 
       let wordScale = sylScale(sylFrom(phon, 0));
       const fins = rhymeBreaks(phon), sfins = stressBreaks(phon, fins), gaps = pauseShape(phon), quick = quickShape(phon), feet = footSizes(phon), clips = sonorantClips(phon), shape = phraseShape(phon);
-      const tempo = tempoShape(phon, D.rush);
+      const inWord = inWordUnstressed(phon);
+      const tempo = tempoShape(phon, D.rush), rels = emphReleases(phon);
       let curAside = false, inhales = 0, lastBreath = t0;   // the line starts on a breath
       const rounds = roundAhead(phon), sags = sagShape(phon);
-      let pendingStress = 0, pendingHeld = false, pendingLong = 0, prevNasal = false, prevP = null, prevCode = null;
-      let pendingNuc = null, voicedEnd = null;
+      let pendingStress = 0, pendingSec = false, pendingHeld = false, pendingLong = 0, prevNasal = false, prevP = null, prevCode = null, prevStart = 0, pendingContrast = false, curContrast = false;
+      let pendingNuc = null, voicedEnd = null, lastVowelT = t0, lastVowelDur = 0, qNucT = null, qNucF = 0;
       const holdK = shoutLine ? Math.min(D.hold, 1.4) : D.hold;
 
       // `opt.trace`: an array to receive each phoneme's start (s from line start).
@@ -6128,10 +6589,19 @@ return out;
         if (isLong(code)) { pendingLong = +code.slice(1) || 0; continue; }
         if (code === '+') { let j = i + 1; while (j < phon.length && !isBreak(phon[j])) j++; pendingNuc = nucKind(phon[j]); continue; }
         if (code === '=') continue;
+        if (code === '~') { pendingSec = true; continue; }
+        if (code === '%') { pendingContrast = true; continue; }
         if (isMark(code)) { pendingStress = code === '!' ? 2 : 1; continue; }
         let p = phOf(code); if (!p) continue;
         if (p.t !== 'P') voicedEnd = null;
-        if (plist) plist.push({ p: code, at: t - t0, acc: p.t === 'V' && pendingStress ? 1 : 0 });
+        const phStart = t;
+        // (a flap from /t/ is a flap to the controllers, which were trained on DX alone)
+        // `own`: a vowel and liquid whose formants come from the speaker's own r/l pairs
+        // (V.liquids): the controller leaves those alone, since VCTK's mostly British speakers
+        // front /u/ and drop the r, and moved "pool" toward "pyool"
+        let own = false;
+        if (plist && V.liquids) { let j = i + 1; while (isMark(phon[j])) j++; own = !!(V.liquids[code + '|' + phon[j]] || (prevCode && V.liquids[prevCode + '|' + code])); }
+        if (plist) plist.push({ p: code === 'DT' ? 'DX' : code, at: t - t0, acc: p.t === 'V' && pendingStress ? 1 : 0, own });
         if (trace) trace.push({ p: code, at: t - t0, ...(p.t === 'V' && pendingNuc ? { nuc: pendingNuc } : null), ...(p.t === 'V' && pendingStress ? { acc: pendingStress } : null) });
         const long = pendingLong; pendingLong = 0;
         const nxt = phAt(i+1);
@@ -6149,13 +6619,15 @@ return out;
         // This consonant's locus bent to its vowel (LOCUS_EQ): the one after it, else
         // the one before. The fixed locus for anything else.
         const lf = p.lf && locusEq(p.lf, nxt && nxt.t === 'V' ? nxt.f : prevP && prevP.t === 'V' ? prevP.f : null, TUNING.locusEq, V.locus);
-        const segCtx = { nxtCode, nxt, nxtStress: phon.slice(i + 1, nj).some(c => c === '*' || c === '!'), prevCode, stress: pendingStress, shout: shoutLine, wordScale, speed, held: pendingHeld, hold: holdK, pause: (D.pause || 1) * (1 + PASSAGE.rate * passK), durs: D.durs, final: D.final, stressLen: D.stressLen, long, longK: D.longK, nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1 };
+        const segCtx = { rel: rels[i], nxtCode, nxt, nxtStress: phon.slice(i + 1, nj).some(c => c === '*' || c === '!'), prevCode, stress: pendingStress, sec: pendingSec, shout: shoutLine, wordScale, speed, held: pendingHeld, hold: holdK, pause: (D.pause || 1) * (1 + PASSAGE.rate * passK), durs: D.durs, final: D.final, finalU: D.finalU, finalCoda: D.finalCoda, stressLen: D.stressLen, long, longK: D.longK, nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1 };
         curAside = shape.aside[i];
         curRound = rounds[i] && p.t !== 'V';
         let dur = segmentDuration(p, code, segCtx);
 
         if (p.t==='V' || p.t==='N' || p.t==='L') {
           const stressed = pendingStress; pendingStress = 0;
+          // secondary stress: a vowel's own, never a pitch accent's
+          const sec = p.t === 'V' && !stressed && pendingSec; if (p.t === 'V') pendingSec = false;
           const held = pendingHeld && p.t === 'V'; if (p.t === 'V') pendingHeld = false;
           let f = p.f;
           if (p.df && !(nxt && nxt.t === 'V')) f = p.df;
@@ -6167,6 +6639,10 @@ return out;
           const nasalNext = nxt && nxt.t === 'N';
           const nasal = p.t === 'N', nasalised = nasal || prevNasal || nasalNext;
           if (nasalised && p.t === 'V') f = [f[0]*1.07, f[1], f[2]];
+          // (A pull of every vowel toward /ə/ for running speech, after Lindblom 1990, was
+          // fitted on 2026-11-28 and gained almost nothing: Part 3's vowels differ from the
+          // citation targets vowel by vowel, not by shrinking, so the fitted voice's own
+          // targets were refitted instead: tools/voice-fit/fit-reduction.mjs.)
           // Undershoot (Lindblom), tau ~75 ms; stressed vowels resist. ⚠ Keep
           // TUNING.undershoot small: the glide already undershoots, and doubling it
           // turned "some" into "sim".
@@ -6221,7 +6697,7 @@ return out;
             if (nasalised) nzero.frequency.setTargetAtTime(az, t, 0.020);
             nzero.gain.setTargetAtTime(nasalised ? -7 : 0, t, 0.020);
           }
-          let vg = p.t==='V' ? (stressed === 2 ? (shoutLine ? 1.4 : 1.25) : stressed ? 0.95 : 0.72) : rhotic ? 0.85 : code === 'L' ? 0.5 : 0.6;
+          let vg = p.t==='V' ? (stressed === 2 ? (shoutLine ? 1.4 : 1.25) : stressed ? 0.95 : sec ? 0.72 + 0.12 * TUNING.secondary : 0.72) : rhotic ? 0.85 : code === 'L' ? 0.5 : 0.6;
           vg *= p.t === 'V' && stressed ? D.loud : 1 + (D.loud - 1) * 0.5;
           vg *= 1 - whisperAmt;   // a whisper has no voicing; breath carries it (below)
           // Devoicing: an unstressed vowel between voiceless obstruents ("potato")
@@ -6238,7 +6714,12 @@ return out;
           // `loudFall`, `postNuc` and `unaccFall` (tools/voice-fit/fit-loud.mjs).
           const lpos = Math.max(0, Math.min(1, (t - phraseT0) / (phraseDur[phraseIx] || totalDur)));
           const fallK = p.t === 'V' && stressed ? 1 : (V.unaccFall ?? LOUD.unacc);   // the accents fall; the small words mostly don't
-          if (p.t === 'V' && !stressed && V.unaccDb) vg *= 10 ** (-V.unaccDb / 20);   // a fitted voice's own accent contrast
+          // An unstressed syllable of a stressed word stays near its stress's level; the small words
+          // carry the contrast. Inside a word David's stressed vowel was 2.7 dB over the others and the
+          // voice's 4.7, with the line's accented-over-unaccented the same in both (4.4 and 4.3).
+          const wordUn = p.t === 'V' && !stressed && inWord[i] && TUNING.wordUnst > 0;
+          // (TUNING.wordUnst: the dB of a voice's unaccDb such a syllable is spared)
+          if (p.t === 'V' && !stressed && V.unaccDb) vg *= 10 ** (-Math.max(0, V.unaccDb - (wordUn ? TUNING.wordUnst : 0)) / 20);   // a fitted voice's own accent contrast
           vg *= 10 ** (-((V.loudFall ?? LOUD.fall) * fallK * lpos + (afterNuc ? (V.postNuc ?? LOUD.post) : 0)) * TUNING.loudFall * nat / 20);
           // Hard onset (Pierrehumbert & Talkin 1992; Dilley et al. 1996): a word that starts
           // on a vowel is begun with a glottal catch when it starts a phrase or carries the
@@ -6247,14 +6728,18 @@ return out;
           // few creaky pulses. Taken out of the vowel's own time, so the timing is unmoved.
           const hard = p.t === 'V' && !p.ownLiq ? hardOnset(i, stressed) * TUNING.hardOnset * nat : 0;
           if (hard > 0) {
+            // a closure only after a break (1); mid-phrase (under 1) the voicing snaps on
+            // from where it is, never through zero, or each catch is a seam between words
             const gap = hard >= 1 && t - t0 > 0.05 ? Math.min(0.025, dur * 0.2) : 0;
-            voiced.gain.setTargetAtTime(0, t, 0.003);
+            if (gap > 0) voiced.gain.setTargetAtTime(0, t, 0.003);
             voiced.gain.setTargetAtTime(vg, t + gap, 0.004);
             if (creakP && !asks) {   // a question's onset is sharp but not creaky: it keeps no creak at all
               creakP.setTargetAtTime(Math.min(1, 0.75 * hard), t + gap, 0.004);
               creakP.setTargetAtTime(0, t + gap + Math.min(0.04, dur * 0.3), 0.012);
             }
-          } else voiced.gain.setTargetAtTime(vg, t, 0.012);
+          // After a released stop the vowel comes in at once: the voice's stop releases measured
+          // 3.5-4.5 dB under David's, the vowel ramping in where his starts on the release
+          } else voiced.gain.setTargetAtTime(vg, t, TUNING.attack > 0 && prevP && prevP.t === 'S' ? 0.004 : 0.012);
           // Syllable envelope: decay through the back half (a held nucleus barely sags).
           const drawn = long && p.t === 'V';
           if (p.t === 'V' && !drawn) voiced.gain.setTargetAtTime(vg * (held ? 0.95 : 0.86), t + dur * (held ? 0.8 : 0.55), held ? 0.08 : 0.05);
@@ -6264,14 +6749,22 @@ return out;
           aspG.gain.setTargetAtTime(aspV + (ASP_H * (p.t === 'V' ? 1 : 0.6) - aspV) * whisperAmt, t, 0.01);
           if (p.t === 'V') {
             const nuc = pendingNuc; pendingNuc = null;
+            curContrast = pendingContrast; pendingContrast = false;
             const frac = (t - phraseT0) / (phraseDur[phraseIx] || totalDur);
             // The boundary tone goes on the last vowel before a break, whatever ends the
             // word: keyed on the next sound, "today," rose and "it," didn't.
-            curSag = sags[i];
-            const fv = pitchAt(t, frac, stressed, f[0], fins[i] || null, nuc, held || drawn ? 0 : dur);
+            curSag = sags[i]; curPost = inWord[i] === 2 && TUNING.wordUnst > 0;
+            // The pitch heads for this syllable's target from its first consonant, not its vowel
+            // (Xu's target approximation runs over the whole syllable): the voice moved its pitch
+            // inside the vowel, 0.20 semitones a frame against David's 0.15, starting each vowel
+            // 0.75 semitones off its middle after a sonorant where his started on it
+            // (tools/voice-fit/measure-micro.mjs). Never over a pause, never from a vowel.
+            const lead = TUNING.onsetLead > 0 && prevP && prevP.t !== 'V' && prevP.t !== 'P' ? Math.min(0.08, Math.max(0, t - prevStart)) * TUNING.onsetLead : 0;
+            const fv = pitchAt(t, frac, stressed, f[0], fins[i] || null, nuc, held || drawn ? 0 : dur, lead);
+            lastVowelT = t; lastVowelDur = dur;
             // Worklet tension: accents press, the phrase end relaxes, a shout stays pressed.
             if (tense) {
-              let m = stressed === 2 ? 0.7 : nuc || held ? 0.78 : stressed ? 0.86 : 1.08;
+              let m = stressed === 2 ? 0.7 : nuc || held ? 0.78 : stressed ? 0.86 : sec ? 1.08 - 0.12 * TUNING.secondary : 1.08;
               if (p.laugh) m *= 1.8;   // a laugh's pulse is breathy, open folds
               const pos = Math.max(0, Math.min(1, frac - declOff));
               m *= 1 + 0.55 * pos * pos;
@@ -6296,7 +6789,9 @@ return out;
             // and brightens; unsold, it sags. A steady one is an organ note.
             if (drawn) {
               const sold = D.e > 0 || phraseBang[phraseIx] > 0;
-              const peak = sold ? 2 ** ((1.5 + 1.0 * Math.max(0, D.e) + 0.5 * phraseBang[phraseIx]) * nat / 12) : 2 ** (-2 * nat / 12);
+              // unsold, at least a lilt under the target: with a fixed 2 semitones, a voice of wide
+              // lilt fell further on a plain "No." than on a grieving "Noooo."
+              const peak = sold ? 2 ** ((1.5 + 1.0 * Math.max(0, D.e) + 0.5 * phraseBang[phraseIx]) * nat / 12) : Math.min(2 ** (-2 * nat / 12), 1 - lilt * nat);
               glot.frequency.setTargetAtTime(pq(fv * peak), t + 0.03, dur * 0.12);
               if (sold) glot.frequency.setTargetAtTime(pq(fv * peak * mix(1 + 0.025 * Math.max(0.4, D.e))), t + dur * 0.45, dur * 0.25);
               glot.frequency.setTargetAtTime(pq(fv * peak * mix(sold ? 0.96 : 0.92)), t + dur * 0.86, 0.05);
@@ -6327,9 +6822,17 @@ return out;
           const finalH = !nxt || nxt.t === 'P';
           nzero.gain.setTargetAtTime(0, t, 0.02);
           noiseG.gain.setTargetAtTime(0, t, 0.006);
-          voiced.gain.setTargetAtTime(0, t, 0.010);
+          // Between voiced sounds in a phrase the folds keep going: /h/ is breathy voice, [ɦ]
+          // ("ahead", "the hat", "his head"), not a gap (Pierrehumbert and Talkin 1992). David
+          // voices about half his /h/; the voice broke voicing on 96% of them, and each one
+          // cut the line like a word break. A stressed /h/ ("the HAT") stays voiceless: with
+          // it voiced too, the voice voiced 80% to David's half.
+          const hAcc = phon[i + 1] === '*' || phon[i + 1] === '!';
+          const hv = TUNING.lenite > 0 && !finalH && !hAcc && nxt && nxt.t === 'V' && voicedRun(phon, i, prevP);
+          voiced.gain.setTargetAtTime(hv ? 0.38 * TUNING.lenite : 0, t, 0.010);
+          if (hv && tense) tense.setTargetAtTime(Math.min(2.7, rd0 * 1.8), t, 0.01);
           setF(t, (nxt && nxt.f) || [600, 1200, 2400], true, 0.012);
-          aspG.gain.setTargetAtTime(ASP_H * TUNING.aspiration * (finalH ? TUNING.finalTaper : 1), t, 0.010);
+          aspG.gain.setTargetAtTime(ASP_H * TUNING.aspiration * (finalH ? TUNING.finalTaper : 1) * (hv ? 0.8 : 1), t, 0.010);
           micro = 1.015;
           t += dur;
           aspG.gain.setTargetAtTime(0, t, 0.012);
@@ -6337,8 +6840,11 @@ return out;
           nzero.gain.setTargetAtTime(0, t, 0.02);
           aspG.gain.setTargetAtTime(0, t, 0.006);
           // An affricate is a closure, then noise that snaps on (else /tʃ/ reads as /ʃ/).
+          // /dʒ/ between voiced sounds voices through as /b d g/ do (TUNING.vbar): David's 'engine',
+          // 'soldiers' and 'did you' broke voicing on 29%, the voice's on every one
+          const jhRun = p.stopFirst && p.vd && TUNING.vbar > 1 && voicedRun(phon, i, prevP);
           if (p.stopFirst) {
-            if (p.vd) { murmur(t, lf); voiced.gain.setTargetAtTime(VBAR, t, 0.006); }
+            if (p.vd) { murmur(t, lf); voiced.gain.setTargetAtTime(VBAR * (jhRun ? TUNING.vbar : 1), t, 0.006); }
             else { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(0, t, 0.005); }
             noiseG.gain.setTargetAtTime(0, t, 0.005);
             t += AFFRICATE_CLOSURE;
@@ -6349,9 +6855,22 @@ return out;
           // A final fricative is quieter and stops sooner (nothing masks its tail).
           const finalF = !nxt || nxt.t === 'P';
           if (finalF) fam *= TUNING.finalTaper;
+          // /ð/ after a voiced sound in running speech is mostly voice with little hiss, often
+          // an approximant ("in the", "and that"): David's broke voicing on 27%, the voice's 41%.
+          // The tract stays open (no murmur), so the voice carries through.
+          // ... and /v/ likewise: David's /v/ and /ð/ centred near 1.9 kHz, mostly voice; the
+          // voice's at 4.1 and 3.6 kHz, mostly noise (tools/voice-fit/measure-consonants.mjs)
+          // /ð/ in any context but straight after a pause (his were nearly vowel-loud, -3.4 dB,
+          // wherever they fell); /v/ only between voiced sounds, and with less voice and more
+          // of its hiss than /ð/, or it came out louder and lower than his
+          const isV = code === 'V';
+          const afterPause = (() => { let j = i - 1; while (j >= 0 && isMark(phon[j])) j--; return j < 0 || isBreak(phon[j]); })();
+          const dhLen = TUNING.lenite > 0 && (code === 'DH' ? !afterPause : isV && voicedRun(phon, i, prevP));
+          if (dhLen) fam *= 1 - (isV ? 0.25 : 0.5) * TUNING.lenite;
           noiseG.gain.setTargetAtTime(fam, t, p.stopFirst ? 0.002 : 0.014);
           // voiced fricative: weak voicing through a near-closed tract
-          if (p.vd) { murmur(t, lf, 0.10); voiced.gain.setTargetAtTime(VFRIC, t, 0.010); }
+          if (dhLen) { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(VFRIC + ((isV ? 0.18 : TUNING.dhVoice) - VFRIC) * TUNING.lenite, t, 0.010); }
+          else if (p.vd) { murmur(t, lf, 0.10); voiced.gain.setTargetAtTime(VFRIC * (jhRun ? TUNING.jhVoice : 1), t, 0.010); }
           else {
             if (lf) setF(t, lf, false, 0.012);   // place cue
             voiced.gain.setTargetAtTime(0, t, 0.008);
@@ -6360,15 +6879,32 @@ return out;
           t += dur;
           // The exponential overhang is the breathy tail: cut it at an edge.
           noiseG.gain.setTargetAtTime(0, t, 0.02 * (finalF ? TUNING.finalTaper ** 2 : 1));
+        } else if (p.t==='S' && (code === 'DX' || code === 'DT') && TUNING.lenite > 0) {
+          // A flap is a tap, not a closure: the tongue flicks the ridge and the voice runs
+          // through it with a dip ("water", "a lot of"). As a stop's closure (a voice bar, F1
+          // only) it broke voicing on half of them against David's fifth.
+          nzero.gain.setTargetAtTime(0, t, 0.02);
+          aspG.gain.setTargetAtTime(0, t, 0.004);
+          noiseG.gain.setTargetAtTime(0, t, 0.004);
+          if (lf) setF(t, lf, false, 0.006);
+          voiced.gain.setTargetAtTime(0.6 - 0.35 * TUNING.lenite, t, 0.005);
+          micro = 0.99;
+          t += dur;
         } else if (p.t==='S') {
           // Closure: silence, or a voice bar through a closed tract (murmur). F2/F3
           // travel to the locus either way.
           nzero.gain.setTargetAtTime(0, t, 0.02);
           aspG.gain.setTargetAtTime(0, t, 0.004);
           noiseG.gain.setTargetAtTime(0, t, 0.004);
-          if (p.vd) { murmur(t, lf); voiced.gain.setTargetAtTime(VBAR * Math.min(1, p.vd * 2.5), t, 0.006); }
+          // Between voiced sounds a /b d g/ voices through its closure: David's level hardly dips
+          // (6 ms under the vowels' minus 20 dB, the voice's 23 at the plain bar), and each dip
+          // was a seam. (TUNING.vbar, a multiple of VBAR.)
+          const vbar = p.vd && TUNING.vbar > 1 && voicedRun(phon, i, prevP) ? TUNING.vbar : 1;
+          if (p.vd) { murmur(t, lf); voiced.gain.setTargetAtTime(VBAR * vbar * Math.min(1, p.vd * 2.5), t, 0.006); }
           else { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(0, t, 0.004); }
-          t += dur*0.6;
+          // A /p t k/ closure is held longer (TUNING.closeK): David's silence ran 81 ms to the
+          // voice's 48, which spent the time on the vowels and evened the rhythm out
+          t += dur * 0.6 * (p.vd ? 1 : D.closeK);
           // ⚠ Unreleased only before another stop, never before a pause (a final
           // "ct" would vanish). This path skips the loop tail, so it must update prev*.
           const timing = stopTiming(p, segCtx);
@@ -6409,11 +6945,20 @@ return out;
           // keeps prevP/prevCode so coarticulation crosses it.
           wordScale = sylScale(sylFrom(phon, i + 1));
           const junctureOnly = code === '_';
-          voiced.gain.setTargetAtTime(junctureOnly ? 0.45 : 0, t, junctureOnly ? 0.012 : 0.02);
-          // tapered like a final fricative, or it sighs across the boundary
-          noiseG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);
-          aspG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);
-          nzero.gain.setTargetAtTime(0, t, 0.02);
+          // LINKING. After a word that ends on a vowel, nasal, liquid or glide, the juncture
+          // holds that sound for its time and touches nothing: "barn and" runs on as one
+          // stretch of voice, the slight word-final lengthening real speech has. Switching the
+          // nasal zero off and the voice down inside a held /n/ or /l/ left 30 ms that was
+          // neither, and the next vowel came in like a splice: after a sonorant the voice
+          // broke voicing at 48% of vowel-initial words to David's 10%.
+          const linked = junctureOnly && TUNING.lenite > 0 && prevP && (prevP.t === 'V' || prevP.t === 'N' || prevP.t === 'L');
+          if (!linked) {
+            voiced.gain.setTargetAtTime(junctureOnly ? 0.45 : 0, t, junctureOnly ? 0.012 : 0.02);
+            // tapered like a final fricative, or it sighs across the boundary
+            noiseG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);
+            aspG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);
+            nzero.gain.setTargetAtTime(0, t, 0.02);
+          }
           // A quiet breath in over the back of a long break, if six or more syllables follow
           // and BREATH_GAP has passed since the line began or the last breath: people breathe
           // every few seconds, not at every full stop. It sits inside the pause, so timing and
@@ -6432,7 +6977,7 @@ return out;
           t += dur;
         }
         prevNasal = p.t === 'N';
-        if (code !== '_') { prevP = p; prevCode = code; }
+        if (code !== '_') { prevP = p; prevCode = code; prevStart = phStart; }
       }
       const end = t + 0.08;
       if (P.s) P.s.end = end;   // the speaker's gap is counted from here
@@ -6450,12 +6995,18 @@ return out;
       const lastK = phraseK[phraseK.length - 1] ?? 1;
       const vEnd = voicedEnd ?? t;
       glot.frequency.setTargetAtTime(
-        pq(rise ? F0 * lastK * (1 + lilt * 1.9) : F0 * lastK * (1 - V.decl * D.decl * nat) * mix(trail ? 0.88 : 0.94)),
-        Math.max(t0, vEnd - 0.18), 0.06);
+        // (a question ends at least a semitone over its nucleus, which its boundary tone lifts too)
+        pq(rise ? Math.max(F0 * lastK * (1 + lilt * 1.9), qNucF * 2 ** (1 / 12)) : F0 * lastK * (1 - V.decl * D.decl * nat) * mix(trail ? 0.88 : 0.94) * (V.termK ?? TUNING.termK)),
+        // ... and after the last vowel's own targets, or they override it: a question's rise
+        // was set 180 ms before the voice stopped, the last vowel's pitch came later, and the
+        // question ended falling (-1.2 semitones to David's +1.8)
+        (rise && qNucT != null) ? qNucT : Math.max(t0, vEnd - 0.18, rise ? lastVowelT + 0.4 * lastVowelDur : t0), (rise && qNucT != null) ? Math.max(0.05, (vEnd - qNucT) / 2) : 0.06);
       // Statement-final creak; not on questions, floored above a growl.
       const creak = TUNING.creak * D.creak * nat;
       if (!asks && creak > 0) {
-        const cf = Math.max(0.55, 1 - 0.30 * creak);
+        // how far the creak drops the pitch: a voice's `creakDrop` scales it (David's statements
+        // end 2.2 semitones under his median, the voice's at 3.6 with the whole drop)
+        const cf = Math.max(0.55, 1 - 0.30 * creak * (V.creakDrop ?? 1));
         // ⚠ Carry the trail factor through, or creak erases the terminal contour.
         // see docs/systems-procedural-audio.md#creak-was-erasing-the-terminal-contour
         glot.frequency.setTargetAtTime(pq(F0 * lastK * cf * (trail ? 0.94 : 1)), Math.max(t0, vEnd - 0.07), 0.035);
@@ -6482,6 +7033,13 @@ return out;
         };
         WK_TRACK.forEach((key, col) => P[key].sample(t0, frames, WK.frame, tracks, col, NP));
         if (plist && plist.length && V.pitchNet) applyPitchNet(V.pitchNet, plist, tracks, frames, WK.frame, NP);
+        const lam = V.pitchFlow ?? TUNING.pitchFlow;
+        if (lam > 0) flowPitch(tracks, frames, WK.frame, NP, lam);
+        for (const [at, st] of microEv) {
+          for (let fi = Math.max(0, Math.round(at / WK.frame)), n = 0; fi < frames && n < 30; fi++, n++) {
+            if (tracks[fi * NP] > 0) tracks[fi * NP] *= 2 ** (st * Math.exp(-n * WK.frame / TUNING.microTau) / 12);
+          }
+        }
         if (plist && plist.length && fnet) applyFormantNet(fnet, plist, tracks, frames, WK.frame, NP);
         if (plist && plist.length && snet) applySourceNet(snet, plist, tracks, frames, WK.frame, NP);
         if (plist && plist.length && cnet) applyConsonantNet(cnet, plist, tracks, frames, WK.frame, NP);
@@ -6508,7 +7066,7 @@ return out;
         node.port.postMessage({ type: 'line', names: WK_TRACK, frames, frame: WK.frame, t0, tracks, k: {
           // a voice can set its own tracheal coupling (`trach`, 0 off): on a low, lax
           // voice the parted pairs read as nasal (tools/voice-fit)
-          ...WK, trach: V.trach ?? WK.trach, hpcHz: V.hpcHz ?? WK.hpcHz, hpcDb: V.hpcDb ?? WK.hpcDb, f0: F0, fshift, oq: Math.max(0.4, Math.min(0.85, V.oq + D.oq * nat)), natural: nat, buzz: buzzAmt, rd0,
+          ...WK, trach: V.trach ?? WK.trach, aper: V.aper ?? WK.aper, f4K: V.f4K ?? 1, f5Hz: V.f5Hz ?? 4800, f5Bw: V.f5Bw ?? 400, bwF: V.bwF ?? WK.bwF, b1A: V.b1A ?? WK.b1A, b1B: V.b1B ?? WK.b1B, b2A: V.b2A ?? WK.b2A, b2B: V.b2B ?? WK.b2B, hpcHz: V.hpcHz ?? WK.hpcHz, hpcDb: V.hpcDb ?? WK.hpcDb, lowHz: V.lowHz ?? WK.lowHz, lowDb: V.lowDb ?? WK.lowDb, f0: F0, fshift, oq: Math.max(0.4, Math.min(0.85, V.oq + D.oq * nat)), natural: nat, buzz: buzzAmt, rd0,
           growl: growlAmt, growlRatio: V.growlRatio ?? 0.5, growl2: growlAmt > 0 ? (V.growl2 || 0) : 0, growl2Ratio: V.growl2Ratio ?? 1.5,
           lpA: 1 - Math.exp(-2 * Math.PI * 9000 / c.sampleRate), flatHz: FRIC_FLAT_HZ, flatQ: FRIC_FLAT_Q,
         } }, [tracks.buffer]);
@@ -6568,7 +7126,7 @@ return out;
   })();
 
   global.AudioEngine = {
-    init, onUnlock, applyVolumeSettings, setMonoAudio,
+    init, onUnlock, applyVolumeSettings, setMonoAudio, holdWorld,
     playSfx, lastSfxAt, playSample, clearSampleCache, preloadSamples, sampleEnvelope, sampleReady: (id) => !!fieldBuffer(id),
     renderSfx, renderSong, wavBytes, varyConfig,
     MOD_TARGETS,

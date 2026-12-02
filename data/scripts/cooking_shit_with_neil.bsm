@@ -86,14 +86,20 @@ SHOT_END
 NEIL:
 I look like fuckin Dorothy in this stupid thing man you couldnt find anything better?
 
+MOOD NEIL annoyed
+
 PRODUCER:
 Like the Wizard of Oz? You're making a Wizard of Oz reference in the big '26? We're live dude...
+
+MOOD PRODUCER bored
 
 NEIL:
 What do you mean live in thought we couldn't do live anymore
 
 PRODUCER:
 Father Jerome gave me the WiFi password; We had to move to YouTube. They didnt want us on tv after the unregulated drugs and the anti semitism allegations
+
+MOOD NEIL angry
 
 CAM 2 SNAP_TIGHT on Neil McManistan
 
@@ -111,6 +117,8 @@ Colonel Tom
 
 NEIL:
 Its Uncle Tom
+
+ANIM NEIL point
 
 PRODUCER:
 Colonel Tom was Elvis' manager, and he sold anti Elvis merch as well, thats what you mean right? An uncle tom is a pejorative term for an African American that's subservient to whites
@@ -130,8 +138,12 @@ What could that possibly have to do with anything we're doing here?
 NEIL:
 They can't keep their fingers out of the dykes over there
 
+MOOD NEIL smug
+
 PRODUCER:
 I am genuinely sorry that I asked.
+
+MOOD PRODUCER disgusted
 
 EVENT FADE_OUT
 
@@ -156,6 +168,8 @@ CAM 1 WIDE on the kitchen counter
 NEIL:
 What the hell was that?! You're a fuckin snitch man, where did you get that footage?
 
+MOOD NEIL angry
+
 PRODUCER:
 Ive got several cameras hidden everywhere man youre a loose cannon i cant believe they're letting us film here
 
@@ -170,6 +184,8 @@ FATHER JEROME:
 I should have known better but the lord demands forgiveness, you must forget a better path and become an upright man
 
 NEIL:
+
+MOOD FATHER JEROME stern
 Im doing the best I can father but im a fuckin bent over man, ever since Barb bent me over and fucked me good before she left
 
 FATHER JEROME:
@@ -183,6 +199,8 @@ Thats a very dated reference and you cant say Heeb in church
 
 FATHER JEROME:
 Was that an encino man reference earlier too?
+
+MOOD NEIL sad
 
 NEIL:
 Im sorry father. Today we're gonna learn how to make hamburger helper. First things first, we need to do some grocery shopping. Lets see what we have in the pantry.
@@ -221,6 +239,9 @@ today we're going to be making hamburger helper. Ive chosen the cheeseburger var
 PRODUCER:
 This is your big cooking show? Making hamburger helper? If you want to do a cooking show you're going to need original recipes. This is just instructions with Neil
 
+MOOD NEIL angry
+ANIM NEIL point
+
 NEIL:
 Who the fuck are you, Colonel Sanders?! Don't you judge me I'm gonna add shit, im gonna drive the seasonings to it. Don't forget about the secret ingredient. Didn't think about that did you
 
@@ -238,6 +259,8 @@ Fuck sake! Don't film me film that pan ya fuckin maroon
 PRODUCER:
 You gotta chill out man Father Jerome is in the livestream right now freaking out in the chat. Also, who the hell is Colonel sanders?
 
+ANIM PRODUCER phone
+
 NEIL:
 He invented chicken, you fast food luddite, read a book
 
@@ -250,8 +273,12 @@ SHOT_END
 FATHER JEROME:
 I HEARD THAT! THE LORD HEARS THAT AND HE ISN'T HAPPY
 
+MOOD FATHER JEROME angry
+
 NEIL:
 WELL I MUST TRULY BE MADE IN THE LORDS IMAGE FATHER, BECAUSE IM NOT TOO HAPPY HERE EITHER! IM MAKING FUCKIN HAMBURGER HELPER IN SOME FUCKIN KITCHENETTE IN SOME LEAKY ALCOVE OF THIS FUCKIN HOUSE OF THE LORD AND YOU KNOW WHAT?!?! THE LORD SHOULD BE PISSED! WE SHOULD ALL BE PISSED! THEY NAILED HIS BOY TO SOME FUCKIN 6X6'S! YOU KNOW THEY DID FATHER
+
+ANIM NEIL slam
 
 FATHER JEROME:
 We've talked about this Neil, you have to stop all this talk about the Jews, you know christ was a jew?
@@ -261,6 +288,8 @@ If thats how they treat their own imagine what they do to their enemies, father
 
 PRODUCER:
 I think I smell something burning
+
+MOOD PRODUCER afraid
 
 CAM 2 PAN to the stove
 
@@ -277,11 +306,16 @@ CAM 1 CLOSEUP on Neil McManistan
 NEIL:
 I'm glad you were all here to witness it happen, the bitter reality of this cruel world we're living in...
 
+MOOD NEIL sad
+ANIM NEIL lens
+
 FATHER JEROME:
 You can't be smoking in the church its a sin against the lord we've talked about this-
 
 NEIL:
 BAN FATHER JEROME FROM THE STREAM
+
+MOOD NEIL angry
 
 PRODUCER:
 I'm not too sure that will do much he's just in other ro-
@@ -308,11 +342,15 @@ Maybe you should listen to him
 NEIL:
 You wanna talk about a path father ive been sliding down so fast im gonna find my ass in China! I've been thrown out of more basements than one of your altar boys when youre finished you don't scare me
 
+MOOD PRODUCER shocked
+
 PRODUCER:
 JESUS CHRIST!
 
 FATHER JEROME:
 I won't allow you to broadcast this blasphemy on our wifi any longer Neil you need to open this door at once!
+
+MOOD NEIL crying
 
 ACTION npc_neil_mcmanistan lights a fresh cigarette off the one he is already smoking and takes a long, furious drag.
 
@@ -338,6 +376,8 @@ SHOT_END
 PRODUCER:
 Please don't use my name on this program
 
+MOOD PRODUCER sad
+
 FATHER JEROME:
 I CANT TAKE THIS ANY LONGER IM CHANGING THE WIFI PASSWORD!
 
@@ -345,6 +385,8 @@ ACTION npc_neil_mcmanistan walks away from the door, opens a drawer and takes ou
 
 ACTION npc_neil_mcmanistan takes a long swig standing up, with the drawer still open.
 
+
+MOOD NEIL drunk
 CAM 1 MEDIUM on Neil McManistan
 
 NEIL:

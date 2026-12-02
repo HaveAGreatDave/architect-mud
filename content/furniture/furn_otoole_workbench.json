@@ -1,0 +1,29 @@
+{
+  "description": "A workbench under the front windows: a soldering iron in its stand, a reel of solder, and three valves laid out on a cloth like a surgeon's tray.",
+  "flags": {
+    "aliases": "workbench,bench,valves,soldering iron",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "desk",
+      "wear": 0.5,
+      "wood": "#5a3a26"
+    },
+    "spot": {
+      "along": 1.2,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_workbench",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "workbench",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_bedroom"
+}

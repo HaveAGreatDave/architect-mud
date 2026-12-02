@@ -1,0 +1,27 @@
+{
+  "description": null,
+  "flags": {
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "module",
+      "dims": [
+        0.6,
+        0.6,
+        0.92
+      ],
+      "top": "butcher",
+      "front": "#2f4a3a"
+    }
+  },
+  "id": "item_furn_kitchen_unit_60_butcher",
+  "name": "kitchen unit, butcher block",
+  "tags": {
+    "description": "A 60 cm base cupboard in deep green under an oiled butcher-block top. Whatever it joins takes the same top."
+  },
+  "type": "furniture",
+  "value": 240,
+  "weight": 26000
+}

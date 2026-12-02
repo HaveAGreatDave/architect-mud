@@ -1,0 +1,59 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The back half of a bigger flat, split off with a stud wall that rings when you knock on it. A kitchenette stands where the old bathroom was. The window looks over the grass to the Basin.",
+  "exits": {
+    "east": "zone_corbett_f3_h1"
+  },
+  "flags": {
+    "building_name": "Corbett Mansions",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 70,
+    "room": {
+      "d": 3.04,
+      "doors": {
+        "east": 0
+      },
+      "face": 270,
+      "floor_m": 10.92,
+      "h": 3.64,
+      "panes": [
+        {
+          "a": -1.63,
+          "b": -0.63,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": 0.17,
+          "b": 1.17,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 4.42
+    },
+    "window": {
+      "description": "A tall sash window with the city spread out under it.",
+      "light": 0.8,
+      "name": "the sash window",
+      "visibility": 0.85
+    },
+    "world_exit_zone": "zone_district_916_906"
+  },
+  "grid_x": -2,
+  "grid_y": 2,
+  "grid_z": 3,
+  "id": "zone_corbett_u3_2",
+  "map_id": "map_int_corbett",
+  "marker": "4C",
+  "name": "Corbett Mansions, Unit 4C",
+  "parent_zone": "zone_district_916_906"
+}

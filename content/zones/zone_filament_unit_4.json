@@ -4,21 +4,111 @@
   "bg_color": "#2b2620",
   "description": "The best of the four, which is a claim about the other three. A proper fireplace with the grate still in it, a picture rail all the way round, and a hairline crack from the corner of the window to the ceiling that the landlord describes as historic.",
   "exits": {
-    "west": "zone_filament_landing"
+    "south": "zone_filament_landing"
   },
   "flags": {
+    "building_name": "Filament Buildings",
+    "building_type": "apartment",
     "floor": "boards",
     "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
     "rent_cost": 55,
+    "room": {
+      "d": 5.8,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              2.47,
+              3.35
+            ],
+            "r": 0.78
+          },
+          {
+            "at": [
+              -1.48,
+              1.47
+            ],
+            "r": 0.35
+          }
+        ],
+        "torn": [
+          {
+            "along": 3.57,
+            "n": 2,
+            "seed": 22,
+            "wall": "left",
+            "y": 1.7
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "south": 0.65
+      },
+      "face": 0,
+      "floor_m": 5.07,
+      "h": 2.97,
+      "panes": [
+        {
+          "a": 4.19,
+          "b": 5.29,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 1.79,
+          "b": 2.89,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -1.44,
+          "b": -0.34,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 0.96,
+          "b": 2.06,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 6.46
+    },
     "window": {
       "description": "A corner window catching light from two directions, which in the Filaments is close to a luxury.",
       "light": 0.85,
       "name": "the corner window",
       "visibility": 0.85
-    }
+    },
+    "world_exit_zone": "zone_district_897_905"
   },
-  "grid_x": 1,
-  "grid_y": 0,
+  "grid_x": 0,
+  "grid_y": -2,
   "grid_z": 1,
   "id": "zone_filament_unit_4",
   "map_id": "map_int_filament",

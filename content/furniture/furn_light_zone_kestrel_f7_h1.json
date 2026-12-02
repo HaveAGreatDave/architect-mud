@@ -1,0 +1,11 @@
+{
+  "description": "A round bulkhead light in a wire guard. It hums.",
+  "flags": {},
+  "id": "furn_light_zone_kestrel_f7_h1",
+  "light_type": "overhead",
+  "lumen_output": 900,
+  "name": "the hall light",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_kestrel_f7_h1"
+}

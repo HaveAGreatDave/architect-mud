@@ -48,7 +48,7 @@
     "covert": true,
     "deal_from": 2,
     "deal_to": 6,
-    "inner_circle_flag": "keller_inner_circle",
+    "inner_circle_flag": "dealer_inner_circle",
     "passphrases": [
       "clearance rack's open",
       "you on the list",

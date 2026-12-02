@@ -3,6 +3,7 @@ import { drawSky } from './sky.js';
 // and the HUD still paint over it. `MASS_OFF` is the seam (an arm drawn with lights, no mass).
 // ⚠ The mesh is cached on the map window's contents and rebuilt only when that changes. A per-frame
 // rebuild draws the same picture, so check `glLastFrame().builds` (1 over a turning camera).
+import { groundHeightAt } from './ground-height.js';   // the scatter's lift, the JS twin of the floor's height
 import { createGLView, MAX_LIGHTS } from './context.js';
 import { buildAtlas, growAtlas, faceUVs } from './atlas.js';
 import { lightMatrix, eyePos, nearFor, viewProjMatrix, setJitter } from './camera.js';
@@ -15,6 +16,7 @@ import { FOG_H_SCALE } from './fog.js';
 import { SHADOW_BIAS_TILES, SHADOW_SIZE } from './shadow.js';
 import { venueState, venueEpoch, serviceNear } from '../world-feed.js';
 import { roofsABerth } from '../glass/model-registry.js';
+import { cpuMark } from './core/timer.js';
 
 const scenes = new Map();
 
@@ -499,6 +501,32 @@ function propShadowFor(cam, camAt, cssH, dpr, opts) {
     ground: Math.min(1, k * Math.min(0.4, sun.alpha)),
   };
 }
+// `glPropEvery` N redraws the street-furniture map one frame in N and reuses it in between (sixty-fps.md:
+// on Marrow on foot the casters and the map were 0.4 to 2.5 ms of `world:gl` a frame). The reuse is a
+// correct map one frame old: context.js keeps the matrix it was drawn with and every lookup reads that, so
+// a person's shadow lags them by a frame's walk, about a centimetre. ⚠ Never across a recentre (the map is
+// in the window's frame, so a reused one would be a tile out for a frame) nor a resize. 1 or 0 draws every frame.
+// How many frames old a kept mirror or prop map a late frame may use (frameLate), and how much further the
+// mirror's camera may have moved: four frames' walk is a few centimetres, and a turn still draws it fresh.
+const LATE_KEEP = 4, LATE_SLACK = 3;
+const propReuse = (g, opts) => mapReuse(g, opts, 'propKeep', opts.glPropEvery, opts.glPropShadow > 0);
+// The street lamps' maps the same way (`glLampEvery`, sixty-fps.md): the lamps don't move, the people under
+// them do, and building their casters and drawing up to four maps was 1.5 ms of a night paint on Marrow on
+// foot. A reused frame hands context.js last frame's maps with last frame's lamps and matrices, so every
+// lookup is still a correct map one frame old.
+const lampReuse = (g, opts) => mapReuse(g, opts, 'lampKeep', opts.glLampEvery, opts.glLampShadow > 0);
+// Whether a map kept in `g[slot]` may stand in for this frame's: drawn at most `every` frames apart (more on a
+// late frame), never across a recentre or a resize, and only while the map is on (`on`).
+function mapReuse(g, opts, slot, every, on) {
+  const N = every | 0, wc = opts.wc || null, w = g.canvas ? g.canvas.width : 0, h = g.canvas ? g.canvas.height : 0;
+  const k = g[slot];
+  // A late frame (gl/install.js frameLate) may reuse a map up to LATE_KEEP frames old, even with N at 1.
+  const cap = opts.frameLate ? Math.max(N, LATE_KEEP) : N;
+  const fresh = !!(k && k.w === w && k.h === h && (k.wc === wc || (k.wc && wc && k.wc[0] === wc[0] && k.wc[1] === wc[1])));
+  if (cap > 1 && fresh && k.n < cap - 1 && on) { k.n++; return true; }
+  g[slot] = { n: 0, w, h, wc: wc ? [wc[0], wc[1]] : null };
+  return false;
+}
 // The bay's retained groups go with the street kit's sets as kept arrays (bayCasterSplit).
 const propCasters = (cam, camAt, cssH, dpr, opts, bay = bayCasterSplit(opts.bay)) => ({
   solids: [bay.loose, opts.fauna, (opts.bay && opts.bay.fades) || null],
@@ -846,6 +874,13 @@ export function glRoomCats(id) {
   const g = scenes.get(id);
   return g && g.view && g.view.roomCats ? g.view.roomCats() : null;
 }
+// Whether a street view's close-up figure layer can draw a room's people this frame (gl/street-hd.js roomReady: it loads
+// and links in the background, and asking starts it). Until it can, the room keeps the crowd's body for them
+// (freelook-view.js owFigTick `figTok`), or a busy room stood empty while the layer linked.
+export function glRoomFiguresReady(id) {
+  const g = scenes.get(id);
+  return !!(g && g.view && g.view.roomFiguresReady && g.view.roomFiguresReady());
+}
 export function glInteriorPass(id, cam, opts = {}) {
   const g = scenes.get(id);
   if (!g || !g.view || !g.canvas || !g.view.drawInteriorAlone || !cam) return null;
@@ -969,7 +1004,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
       const pwr = deps.glPowerForCell ? deps.glPowerForCell(it.c) : null;
       const win = pwr ? pwr.win : null;
       for (const tk of texKeysOf(faces)) need.add(texVariant(tk, win));
-      groups.push({ ox: keepM ? it.wx - ax : it.gx, oy: keepM ? it.wy - ay : it.gy, key: keepM ? tileKeyOf(it, true) : undefined,
+      groups.push({ ox: keepM ? it.wx - ax : it.gx, oy: keepM ? it.wy - ay : it.gy, key: keepM ? tileKeyOf(it, true) + (it.jit < -1 ? '~' + it.jit : '') : undefined,   // a reach kept past FAR rides the vertex data, so it's in the key
         jit: it.jit || 0, faces, win, nb: pwr ? pwr.nb : null });
       nFaces += faces.length;
     }
@@ -1057,8 +1092,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     // rebuild a step; on glDuskGPU it's null, and the shader blends.
     const rectOf = (f, grp) => (g.atlas && f.texKey ? g.atlas.rect.get(texVariant(f.texKey, grp && grp.win)) : null);
     const nbPack = duskGPU ? null : (opts.nb || 0);
-    if (keepM) g.view.uploadKept(groups, rectOf, nbPack, full);
-    else g.view.uploadGroups(groups, rectOf, nbPack);
+    cpuMark('w:massUpload', () => { if (keepM) g.view.uploadKept(groups, rectOf, nbPack, full); else g.view.uploadGroups(groups, rectOf, nbPack); });
     g.bakeMemo = null;
     builds++;
     g.key = key;
@@ -1068,6 +1102,27 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // Every frame, built or not: the window moves under a kept buffer without changing its key.
   if (g.view.setMassShift) g.view.setMassShift(g.anchor ? g.anchor.x - wcx : 0, g.anchor ? g.anchor.y - wcy : 0);
 
+  // The ground's height for whatever stands on it (RENDER_TUNE.groundZ): the floor's own state, or null.
+  const GZ = opts.floor && opts.floor.groundZ && opts.floor.height ? opts.floor : null;
+  // ── WHAT STANDS ON THE HILLS (gl/ground-height.js) ─────────────────────────────────────────────
+  // People and animals (opts.fauna: 'actor' and 'inst' records, in the map window's frame), the light
+  // sprites and the decals (the craft's frame: the window's less the sub-tile offset) are made fresh
+  // each frame, so each is lifted here by the ground under it, once ('_gz'). A bird keeps its height
+  // over the ground. The own ship's lights are left alone: groundLift already raised her, and every
+  // one of them is within a few metres of her. 0 in every region, so the city is untouched.
+  if (GZ) {
+    const T = GZ.height, k = GZ.gzK, wx = GZ.wcx || 0, wy = GZ.wcy || 0, ox = wx + (cam.ox || 0), oy = wy + (cam.oy || 0);
+    const H = (x, y) => groundHeightAt(T, x, y, k.gentle, k.cliff, k.tier);
+    if (opts.fauna) for (const q of opts.fauna) if (q && (q.actor || q.inst) && !q._gz && Number.isFinite(q.x)) { q.z = (q.z || 0) + H(q.x + wx, q.y + wy); if (q.limbZ != null) q.limbZ += H(q.x + wx, q.y + wy); q._gz = 1; }
+    if (opts.sprites) for (const L of opts.sprites) if (L && !L._gz && Number.isFinite(L.x) && Math.hypot(L.x, L.y) > 0.15) { L.z = (L.z || 0) + H(L.x + ox, L.y + oy); L._gz = 1; }
+    if (opts.decals) for (const d of opts.decals) {
+      if (!d || d._gz) continue;
+      const up = (P) => (P && P.every((v) => v && Number.isFinite(v[2])) ? P.map((v) => [v[0], v[1], v[2] + H(v[0] + ox, v[1] + oy)]) : P);
+      if (d.p) d.p = up(d.p);
+      if (d.rp) { const same = d.rc === d.rp; d.rp = up(d.rp); if (same) d.rc = d.rp; else if (d.rc) d.rc = up(d.rc); }
+      d._gz = 1;
+    }
+  }
   // The sub-tile offset the mesh doesn't carry, folded into fx/fy so camera.js (held by gl:parity) is unchanged.
   const camAt = (cam.ox || cam.oy)
     ? { ...cam, fx: (cam.fx || 0) + cam.ox, fy: (cam.fy || 0) + cam.oy }
@@ -1116,15 +1171,15 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   const cloudShadow = cloudShadowFor(g.view.cloudShadowFrame ? g.view.cloudShadowFrame() : null, opts.wc, opts.glCloudShadow, opts.sun, opts.now, opts.glSunShafts);
   // The skyline strip the glass reflects (gl/skyline.js), from the same cells and eye.
   // ⚠ Set before `draw`, which binds it.
-  if ((opts.glEnvCity == null ? 1 : opts.glEnvCity) > 0 && g.view.setSkyline) g.view.setSkyline(cells, eyePos(camAt), skylineFaces(deps, cells));
+  if ((opts.glEnvCity == null ? 1 : opts.glEnvCity) > 0 && g.view.setSkyline) cpuMark('w:skyline', () => g.view.setSkyline(cells, eyePos(camAt), skylineFaces(deps, cells)));
   // The wall walks the light grid for the lift, wash and wet lobe (not the shaft, which keeps slots).
   const drawOpts = { ...(opts.draw || {}), lights: wallLights, gridWall: washOn || wetOn || liftOn || signOn, signLift: signOn ? signLift : 0, lampLift: liftOn ? lampLift : 0, lightWrap: LIGHT_TUNE.wrap,
     lightFocus: LIGHT_TUNE.focus, cssH,
     ao: opts.glAO || 0, aoFall: AO_TUNE.fall, bakedAo: opts.glBakedAo || 0, sunShadow: sunShadowFor(g, opts, camAt),
     // The weather's shadow, off last frame's cloud bake (gl/cloudshadow.js); the road takes the same one.
     cloudShadow,
-    propShadow: propShadowFor(cam, camAt, cssH, dpr, opts),
-    lampShadow: lampShadowFor(cam, camAt, cssH, dpr, opts, gridLights || lightList),
+    propShadow: propReuse(g, opts) ? { reuse: true } : propShadowFor(cam, camAt, cssH, dpr, opts),
+    lampShadow: lampReuse(g, opts) ? { reuse: true } : lampShadowFor(cam, camAt, cssH, dpr, opts, gridLights || lightList),
     // ⚠ The eye comes off `camAt`, the shifted camera; the plain cam slides every highlight.
     eye: eyePos(camAt),
     // ⚠ The city in the glass is rebuilt every frame, not with the mass buffer, or it snaps per tile.
@@ -1138,7 +1193,12 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     // Ground fog density, shared by three shaders (gl/fog.js).
     fogH: opts.glFogH || 0, fogHScale: FOG_H_SCALE, scatter: scatterNow,
     bumpStr: opts.glBump == null ? 1 : opts.glBump,
+    // The material detail (docs/proposals/material-detail.md): its strength, where it fades in tiles ahead, and the
+    // window's centre in world tiles, which lays the grain in the world rather than in the window
+    detail: opts.glDetail > 0 ? opts.glDetail : 0, detailFade: opts.glDetailFade || null, detailO: [wcx, wcy],
     matPage: matOn ? 1 : 0,
+    // Curtain glass drawn per pixel (gl/core/glsl/curtain.js); off unless asked, like the bevel.
+    curtain: opts.glCurtain > 0 ? opts.glCurtain : 0, curtainNight: Math.min(1, Math.max(0, opts.night || 0)),
     envCube: opts.glEnvCube > 0 ? 1 : 0, envSky: opts.envSky || null, ggx: opts.glGGX > 0 ? 1 : 0,
     surfPage: surfOn ? 1 : 0, heightGain: opts.glHeightGain > 0 ? opts.glHeightGain : 0.33,
     metalRefl: opts.glMetalRefl == null ? 1 : opts.glMetalRefl,
@@ -1183,16 +1243,25 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   let own = null, rest = ship;
   if (ship && ship.length) {
     const rig = [], mp = [], flat = [];
+    // A kept hull (windshield.js ownGroup) goes over as a group in whichever of `rig` and `flat` it lands in,
+    // so its `at` is taken again in each: dropped here, its records were streamed where they were built.
+    const G = ship.groups, gR = G ? [] : null, gF = G ? [] : null;
+    let gi = 0;
     for (let i = 0; i < ship.length; i++) {
       const f = ship[i];
+      while (G && gi < G.length && G[gi].at <= i) {
+        const g = G[gi++];
+        if (g.at === i) { gR.push({ ...g, at: rig.length }); gF.push({ ...g, at: flat.length }); }
+      }
       if (f.interior) room.push(f);
       else { rig.push(f); (f.mp ? mp : flat).push(f); }
     }
+    if (G) { rig.groups = gR; flat.groups = gF; }
     own = shipModel ? mp : null;
     rest = own && own.length ? flat : room.length ? rig : ship;
   }
   if (g.view.uploadShip) g.view.uploadShip(own || [], shipModel || null, (opts.ship && opts.ship.shipState) || null);
-  if (g.view.uploadSolids) g.view.uploadSolids([rest, opts.bay, opts.fauna]);
+  if (g.view.uploadSolids) cpuMark('w:uploadSolids', () => g.view.uploadSolids([rest, opts.bay, opts.fauna]));
   if (g.view.uploadInterior) g.view.uploadInterior(room, (opts.ship && opts.ship.interiorModel) || null, (opts.ship && opts.ship.interiorLight) || null, (opts.ship && opts.ship.interiorAtt) || null);
   // A PLACE (docs/proposals/the-inbetween.md): rooms on their own patch of empty ground, with no city, ground, sea or
   // sky round them. gl/room-void.js draws the field behind them instead (gl/interiors.js), so none of those passes run.
@@ -1207,16 +1276,19 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // (sixty-fps.md). `glMirrorEvery` N reuses the last one for up to N - 1 frames while the camera
   // has barely moved: walking, the view matrix changes by about 0.01 a frame and the reflection
   // lags by that. Any turn, a resize or a frame with no mirror draws it fresh. 1 draws every frame.
-  const mirrorVP = mirrorWants && opts.glMirrorEvery > 1 ? viewProjMatrix(camAt, cssH) : null;
+  // A late frame (gl/install.js frameLate) may keep it up to LATE_KEEP frames, at LATE_SLACK times the slack.
+  const mEvery = opts.frameLate && mirrorWants ? Math.max(opts.glMirrorEvery || 1, LATE_KEEP) : opts.glMirrorEvery;
+  const mSlack = (opts.glMirrorSlack || 0.02) * (opts.frameLate ? LATE_SLACK : 1);
+  const mirrorVP = mirrorWants && mEvery > 1 ? viewProjMatrix(camAt, cssH) : null;
   const mk = g.mirrorKeep;
-  let mirrorStill = !!(mirrorVP && mk && mk.tex && mk.n < opts.glMirrorEvery - 1
+  let mirrorStill = !!(mirrorVP && mk && mk.tex && mk.n < mEvery - 1
     && mk.w === g.canvas.width && mk.h === g.canvas.height);
-  for (let i = 0; mirrorStill && i < 16; i++) if (Math.abs(mk.vp[i] - mirrorVP[i]) > (opts.glMirrorSlack || 0.02)) mirrorStill = false;
+  for (let i = 0; mirrorStill && i < 16; i++) if (Math.abs(mk.vp[i] - mirrorVP[i]) > mSlack) mirrorStill = false;
   const reflTex = !mirrorWants ? null : mirrorStill ? (mk.n++, mk.tex)
     : g.view.drawMirror(cam, { sprites: opts.sprites, decals: opts.decals, cssH, scale: opts.glMirrorRes,
         // The sky in the puddle: clouds composite over ground.js's flat fallback.
         clouds: (opts.glMirrorSky === 0) ? null : opts.clouds, cloudState: opts.cloudState,
-        massCam: camAt, mass: opts.glMirrorMass == null ? 1 : opts.glMirrorMass, massOpts: drawOpts,
+        massCam: camAt, mass: opts.glMirrorMass == null ? 1 : opts.glMirrorMass, massOpts: drawOpts, split: opts.glMirrorSplit === 0 ? 0 : 1,
         // ⚠ The band (`opts.fogBand`), never massOpts' `fog`, which is a colour array and threw.
         fog: opts.fogBand });
   if (!mirrorStill) g.mirrorKeep = mirrorVP && reflTex ? { vp: mirrorVP, tex: reflTex, n: 0, w: g.canvas.width, h: g.canvas.height } : null;
@@ -1237,10 +1309,13 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // ⚠ Wet reflections go on the ground pass, not the floor: GROUND_FULL draws paved tiles over it.
   // ⚠ Solids draw inside the depth-buffered half, so the city can hide them. The count covers the
   // rig and the depot shed. They take the city's lights and night.
-  const solids = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, ...SOLID_WATER,
+  const solids = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, ...SOLID_WATER, gz: GZ,
     lights: lightList, lightWrap: LIGHT_TUNE.wrap, lightFocus: LIGHT_TUNE.focus,
     // The cel look for the cloth, and the vehicles (gl/cloth.js, solids.js).
     toon: opts.glToon || 0, toonBands: opts.glToonBands,
+    // the street kit's puddles mirror the street's reflection buffer, as the ground's do (gl/solids.js uKitRefl):
+    // only here, in the main pass, since the mirror pass draws the solids into that buffer
+    kitRefl: reflTex && mirrorGain > 0 ? { tex: reflTex, gain: mirrorGain / 32, w: g.canvas ? g.canvas.width : 1, h: g.canvas ? g.canvas.height : 1, rain: opts.glRain > 0 ? opts.glRain : 0, time: tNow } : null,
     nightDim: 1 - (opts.night || 0) * (opts.glNightDark || 0) }) : 0;
 
   const fl = opts.floor;
@@ -1273,7 +1348,8 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // ⚠ The sea mesh draws after the floor, which writes a flat plane's depth that would hide every
   // trough. Shifted camera: its vertices are map-window tiles.
   const water = opts.floor && !PLACE && g.view.drawWater
-    ? g.view.drawWater(camAt, opts.floor, cssH, reflTex ? {
+    // the rain falling now rides on the floor's state for the drops on the sea (gl/water.js uRain)
+    ? g.view.drawWater(camAt, opts.glRain > 0 ? { ...opts.floor, rain: opts.glRain } : opts.floor, cssH, reflTex ? {
         tex: reflTex, sky: opts.skyStrip || null,
         w: g.canvas ? g.canvas.width : 1, h: g.canvas ? g.canvas.height : 1,
       } : null) : 0;
@@ -1289,6 +1365,10 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   const ground = SUB || PLACE ? 0 : g.view.drawGround(camAt, opts.ground, cssH, {
     // No haze band: per-quad alpha already fades the road.
     fog: opts.fogBand,
+    // The window centre in world tiles, for the road's surface detail to hold still (gl/ground.js roadDetail).
+    wcx: opts.floor ? opts.floor.wcx : 0, wcy: opts.floor ? opts.floor.wcy : 0, roadDetail: opts.floor ? opts.floor.roadDetail : 0,
+    // The relief's height, for the road and the massifs to stand on (RENDER_TUNE.groundZ): the floor's own state.
+    gz: GZ,
     // The sky's two ends, for water where the city doesn't cover it (see `uSkyHor` in ground.js).
     skyBand: opts.skyBand,
     // The sky itself; the pair above is the fallback (see `uSky` in ground.js).
@@ -1325,7 +1405,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     // ⚠ The window centre comes from opts, not the floor: `opts.floor` is null with glFloor off.
     wcX: (opts.wc && opts.wc.x) || 0, wcY: (opts.wc && opts.wc.y) || 0,
     // ⚠ The canvas's own size, not the reflection buffer's (see `uReflVP`).
-    reflTex, reflGain: mirrorGain, pudScale: opts.glPuddle, time: tNow, ripple: opts.glRipple,
+    reflTex, reflGain: mirrorGain, pudScale: opts.glPuddle, time: tNow, ripple: opts.glRipple, rain: opts.glRain > 0 ? opts.glRain : 0,
     glint: opts.glGlint,
     groundBias: opts.glGroundBias,
     cloudShadow,
@@ -1335,6 +1415,10 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   });
   // ⚠ The far dissolve after floor, sea and roads: a translucent block drawn with the mass claimed
   // its whole silhouette in depth and left a dark cut-out. Before people, lights and signs.
+  // Mount Cinder (gl/volcano.js), after the ground it stands on. Rides FLOOR_STATE ('volcano').
+  if (!SUB && !PLACE && opts.floor && opts.floor.volcano && g.view.drawVolcano) g.view.drawVolcano(camAt, opts.floor.volcano, cssH, { fog: opts.fogBand, gz: GZ });
+  // Tumbleweeds and dust (gl/drift.js). Rides FLOOR_STATE ('drift').
+  if (!SUB && !PLACE && opts.floor && opts.floor.drift && g.view.drawDrift) g.view.drawDrift(camAt, opts.floor.drift, cssH, { fog: opts.fogBand, gz: GZ });
   const hazeFade = g.view.drawFade && !PLACE ? g.view.drawFade(camAt, drawOpts) : 0;
   // People after the ground: the pavement band is translucent paint above road level and would
   // blend over their feet. The mirror draws them with the solids (context.js).
@@ -1346,7 +1430,14 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   const film = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, film: true, ...SOLID_WATER }) : 0;
   // The rooms inside the buildings near the eye (gl/interiors.js), on this depth buffer, so the city and they hide
   // each other as they stand. After the film, before the lights.
-  if (opts.interiors && g.view.drawInteriors) g.view.drawInteriors(cam, opts.interiors, cssH, { night: opts.night || 0, sun: opts.sun });
+  // the city past the glass from the worker's faces (gl/pano.js), at the far plane under the rooms: fills what nothing
+  // above drew, or with `over` everything, the depth cleared, so the rooms stand on the faces alone
+  if (opts.pano && opts.pano.faces && g.view.setPanoFace) {
+    const seen = g.panoSeq || (g.panoSeq = []);
+    opts.pano.faces.forEach((f, i) => { if (f && f.pic && f.seq !== seen[i]) { g.view.setPanoFace(i, f.pic, f.lens, f.eye); seen[i] = f.seq; } });
+  }
+  if (opts.pano && g.view.drawPano) g.view.drawPano(cam, cssH, opts.pano.room, opts.pano.ground || 0, !!opts.pano.over);
+  if (opts.interiors && g.view.drawInteriors) cpuMark('w:interiors', () => g.view.drawInteriors(cam, opts.interiors, cssH, { night: opts.night || 0, sun: opts.sun }));
   // ⚠ Lights and the layers after them take the plain camera: they're camera-frame, only the cached
   // mesh is map-window. ⚠ Their gain needs the float target (exactly 1 without it), or glows clip white.
   // TAA split (gl/taa.js): everything above was jittered and resolved; everything below draws
@@ -1379,8 +1470,29 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // Scatter carries the renderer's fog curve, matching the 2-D fogTint.
   // Snow on scatter takes `snowBB` (ground depth with the billboard flag folded in), not `glSnow`,
   // so `RENDER_TUNE.glSnowBB = 0` turns off only this layer.
+  // The scatter stands on the ground's height (gl/ground-height.js): each card lifted at its anchor, on the CPU,
+  // since the cards are made fresh each frame. Their x, y are the craft's frame: the window's plus the offset.
+  if (GZ && opts.scatter && opts.scatter.length) {
+    const T = GZ.height, k = GZ.gzK, ox = (GZ.wcx || 0) + (cam.ox || 0), oy = (GZ.wcy || 0) + (cam.oy || 0);
+    for (const b of opts.scatter) if (b && !b._gz) { b.z = (b.z || 0) + groundHeightAt(T, b.x + ox, b.y + oy, k.gentle, k.cliff, k.tier); b._gz = 1; }
+  }
   const scatter = g.view.drawBillboards(cam, opts.scatter, cssH, opts.fogBand,
     { depth: opts.snowBB > 0 ? opts.snowBB : 0, col: opts.snowCol }, lightList, opts.windBB);
+  // The rain in the air in front of you (gl/rain.js), after everything it can fall in front of and before the cabin,
+  // which clears the depth. The drops catch more light at night under the signs than against a grey day: a cool
+  // grey by day, a little brighter and bluer at night. None under a roof (windshield.js glRain3d).
+  const nightK = Math.min(1, Math.max(0, opts.night || 0));
+  const rainDrops = opts.glRain3d > 0.01 && g.view.drawRain && !SUB && !PLACE
+    ? g.view.drawRain(cam, cssH, { rate: Math.min(1, opts.glRain3d), now: tNow, col: [0.032 + 0.013 * nightK, 0.035 + 0.019 * nightK, 0.04 + 0.032 * nightK] })
+    : 0;
+  // The fog in the air, lit by the street (gl/fog-vol.js, RENDER_TUNE.glVolFog, off by default): as thick as the street
+  // haze and the rain make it, with a floor so a clear night still has a little, and the sky's light in it dimming toward
+  // night so the lamps and the neon carry it then. Over everything drawn so far; the cabin comes after.
+  const fogVol = opts.glVolFog > 0 && g.view.drawFog && !SUB && !PLACE
+    ? g.view.drawFog({ lights: lightList, now: tNow,
+      density: opts.glVolFog * (0.08 + 4 * (opts.glFogH || 0) + 0.3 * Math.min(1, opts.glRain3d || 0)),
+      amb: [0.05 - 0.035 * nightK, 0.055 - 0.037 * nightK, 0.06 - 0.036 * nightK] })
+    : 0;
 
   // ⚠ The cabin is last of the depth-buffered passes: it clears depth (drawInterior), and anything
   // drawn before it would otherwise paint over it. No fog. Skipped here when the seat draws it later
@@ -1402,7 +1514,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // `shadowSize`, `wet`, `hdr` and `mirror` are reported because each can be zero or absent for
   // several reasons that all draw a correct picture; the number says which.
   // `mass` only for a harness that sets globalThis.__massDebug (massKeep's check).
-  return { interior, faces: g.faces || 0, massDrawn: g.view.massDrawn ? g.view.massDrawn() : null, builds, mass: globalThis.__massDebug && g.view.massDebug ? g.view.massDebug() : undefined, lights, lit: lightList || [], taa: taaDone ? (g.taaN % TAA_TUNE.samples) + 1 : 0, lightGrid: g.view.groundGrid ? g.view.groundGrid() : null, wallGrid: g.view.wallGrid ? g.view.wallGrid() : null, curtains, decals, decalBinds, strokes, scatter, solids, film, hazeFade, ship: (opts.ship || []).length, bay: (opts.bay || []).length, fauna: (opts.fauna || []).length, actors, bbTex: g.view.billboardTextures ? g.view.billboardTextures() : 0, ground, floor, fishShadows: fish, wet: opts.glWet || 0, snow: opts.glSnow || 0, tracks: opts.tracks ? opts.tracks.n : 0, mirror: reflTex ? mirrorGain : 0, mirrorKept: mirrorStill, mirrorPeak: mirrorProbe, shadowSize: g.view.shadowSize || 0, propShadow: g.view.propShadow || null, lampShadow: g.view.lampShadow || null, hdr: graded, canvas: g.canvas,
+  return { interior, faces: g.faces || 0, massDrawn: g.view.massDrawn ? g.view.massDrawn() : null, builds, mass: globalThis.__massDebug && g.view.massDebug ? g.view.massDebug() : undefined, lights, lit: lightList || [], taa: taaDone ? (g.taaN % TAA_TUNE.samples) + 1 : 0, lightGrid: g.view.groundGrid ? g.view.groundGrid() : null, wallGrid: g.view.wallGrid ? g.view.wallGrid() : null, curtains, decals, decalBinds, strokes, scatter, solids, film, hazeFade, ship: (opts.ship || []).length, bay: (opts.bay || []).length, fauna: (opts.fauna || []).length, actors, trees: g.view.treeCount ? g.view.treeCount() : 0, bbTex: g.view.billboardTextures ? g.view.billboardTextures() : 0, ground, floor, fishShadows: fish, wet: opts.glWet || 0, rain: rainDrops, fogVol, snow: opts.glSnow || 0, tracks: opts.tracks ? opts.tracks.n : 0, mirror: reflTex ? mirrorGain : 0, mirrorKept: mirrorStill, mirrorPeak: mirrorProbe, shadowSize: g.view.shadowSize || 0, propShadow: g.view.propShadow || null, lampShadow: g.view.lampShadow || null, hdr: graded, canvas: g.canvas,
     // Handed over only with the city's depth in the float target: the cloud deck goes back for it (blitOf).
     blit: graded && g.view.hdrLive() ? blitOf(g) : null };
 }

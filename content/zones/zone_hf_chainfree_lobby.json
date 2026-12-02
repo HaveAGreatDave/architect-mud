@@ -1,8 +1,10 @@
 {
   "ambient_theme": "indoors",
-  "description": "The bottom bulge of the tower, used half as a lobby and half as an office, with a desk at an angle across the curve and two chairs facing it. On the wall behind the desk: a cutaway of the building with every flat coloured in, green for sold, amber for reserved and white for available, redrawn by hand often enough that the paper has gone soft at the pin holes. There is a great deal more white on it than the board outside would lead you to expect.",
+  "description": "The podium's ground floor, half lobby and half letting office: a desk by the glass and two chairs facing it. On the wall behind the desk is a cutaway of the tower with every flat coloured green for let and white for available. The white has been redrawn so often the paper is soft at the pin holes.",
   "exits": {
     "down": "zone_util_zone_hf_chainfree_lobby",
+    "north": "zone_hf_chainfree_u0_n",
+    "south": "zone_hf_chainfree_u0_s",
     "up": "zone_hf_chainfree_landing",
     "west": "zone_district_900_914"
   },
@@ -12,6 +14,27 @@
     "floor": "stone",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 14.6,
+      "doors": {
+        "north": 0,
+        "south": 1.66,
+        "up": [
+          0.6,
+          7.8
+        ],
+        "west": -0.6
+      },
+      "face": 270,
+      "h": 4.6,
+      "street_door": {
+        "kind": "single",
+        "w": 1
+      },
+      "studio": false,
+      "w": 3.32,
+      "windowless": true
+    },
     "window": {
       "description": "The whole curve of the lowest bead, from the collar down to the floor, looking out at the junction where Kettle Lane meets Sorrel Way. It is the only lit window on this side of the street after six.",
       "light": 0.8,

@@ -85,10 +85,13 @@ const FE_VOICE = {
   hornet:      { coreB: 56, coreS: 28, wave: 'triangle', pulseB: 0.5, pulseS: 0, pDep: [0.02, 0.02], biteB: 1700, biteS: 2400, biteM: 0.4, subB: 32, subM: 1.1, lpB: 260, lpS: 480, crk: 0, det: 1.003, mas: 0.95,
     fan: { bpfB: 300, bpfS: 900, beat: [1, 1.0045, 0.9958, 1.0082], motorB: 1900, motorS: 4200, roar: 0.7, rev: 0.1 } },
   // THE WOLVERINE. Five broad blades a fan, so the blade-pass tone is low, and the four fans run well apart
-  // in speed, so they beat slowly and hard: a throb. A sawtooth core and a little crackle for the freight
-  // motors, the loudest duct roar in the class, and the biggest overshoot on a blip.
-  wolverine:    { coreB: 38, coreS: 34, wave: 'sawtooth', pulseB: 0.5, pulseS: 0, pDep: [0.03, 0.03], biteB: 1000, biteS: 1700, biteM: 0.55, subB: 22, subM: 2.0, lpB: 220, lpS: 520, crk: 0.15, det: 1.006, mas: 1.2,
-    fan: { bpfB: 150, bpfS: 560, beat: [1, 1.011, 0.989, 1.021], motorB: 1100, motorS: 2600, roar: 1.35, rev: 0.24 } },
+  // in speed, so they beat slowly and hard: a throb. Brakk's freight motors are cammed to lope like a big
+  // V8 at idle (the slow, deep core pulse), with a sawtooth core, real crackle, the loudest duct roar in
+  // the class and the biggest overshoot on a blip. Lift off hard, or let BOOST go, and the motors spit
+  // two to four pops and then roar back up (`backfire`). Nothing burns; Brakk tuned the bus to do it.
+  wolverine:    { coreB: 36, coreS: 38, wave: 'sawtooth', pulseB: 5.5, pulseS: 12, pDep: [0.32, 0.22], biteB: 1000, biteS: 1700, biteM: 0.55, subB: 22, subM: 2.0, lpB: 240, lpS: 620, crk: 0.7, det: 1.009, mas: 1.2,
+    fan: { bpfB: 150, bpfS: 560, beat: [1, 1.011, 0.989, 1.021], motorB: 1100, motorS: 2600, roar: 1.35, rev: 0.24,
+      backfire: { pops: [2, 4], gap: 0.085, crack: 0.16, thump: 0.22, growl: 0.11, growlHz: [38, 74], hold: 1.4 } } },
   // THE WRAITH. Nine blades a fan and the four held close together in speed, so the blade-pass tone is
   // higher and smoother than the Merlin's and barely beats: a turbine hum where the Merlin shimmers.
   wraith:     { coreB: 44, coreS: 26, wave: 'triangle', pulseB: 0.5, pulseS: 0, pDep: [0.02, 0.02], biteB: 1200, biteS: 1900, biteM: 0.4, subB: 28, subM: 1.4, lpB: 230, lpS: 460, crk: 0, det: 1.002, mas: 1.0,
@@ -271,6 +274,16 @@ function createFlightEngine(cls) {
       const roarBP = filt('bandpass', 900, 0.8), roarG = gain(0); noiseSrc().connect(roarBP).connect(roarG).connect(master);
       const roarLow = filt('lowpass', 260, 0.9), roarLowG = gain(0); noiseSrc().connect(roarLow).connect(roarLowG).connect(master);
       fan = { bus: fanBus, tones, motor, motorG, motor2, motor2G, roarBP, roarG, roarLowG, spd: 0 };
+      // The backfire (a voice whose `fan` has a `backfire` block): a crack of bright noise and a low
+      // thump per pop, then a growl, two detuned saws through a low-pass, that swells and hangs.
+      if (V.fan.backfire) {
+        const crackHP = filt('highpass', 380, 0.7), crackBP = filt('bandpass', 1300, 0.9), crackG = gain(0);
+        noiseSrc().connect(crackHP).connect(crackBP).connect(crackG).connect(master);
+        const thump = osc('sine', 62), thumpG = gain(0); thump.connect(thumpG).connect(master);
+        const growlLP = filt('lowpass', 420, 1.6), growlG = gain(0); growlLP.connect(growlG).connect(master);
+        const growl = osc('sawtooth', 40), growl2 = osc('sawtooth', 41.3); growl.connect(growlLP); growl2.connect(growlLP);
+        fan.bf = { crackG, thumpG, thump, growl, growl2, growlLP, growlG, hi: 0, next: 0 };
+      }
     }
 
     src.forEach(n => { try { n.start(now); } catch {} });
@@ -397,6 +410,37 @@ function updateFans(N, V, rpm, thr, load, dop, highsMul, lowsMul, ext, set) {
   set(F.roarBP.frequency, 500 + sp * 1400, 0.1);
   set(F.roarG.gain, on * (0.01 + sp * sp * 0.07) * Fv.roar * (0.7 + load * 0.6) * (F.boost ? 1.6 : 1), 0.1);
   set(F.roarLowG.gain, on * (0.02 + sp * 0.05) * lowsMul, 0.12);
+  if (F.bf) backfire(F, Fv.backfire, thr, sp, now, ext);
+  F.boostWas = F.boost;
+}
+
+// Lift off sharply (the throttle falls 0.3 inside a few frames) or let BOOST go at speed, and the
+// motors spit a run of pops and then roar back up. A cool-down keeps a stab at the keys to one run.
+function backfire(F, B, thr, sp, now, ext) {
+  const X = F.bf;
+  X.hi = Math.max(thr, X.hi * 0.94);
+  const lift = X.hi - thr > 0.3, boostOff = F.boostWas && !F.boost;
+  if (!(lift || boostOff) || sp < 0.3 || now < X.next) return;
+  X.hi = thr;
+  const n = B.pops[0] + Math.floor(Math.random() * (B.pops[1] - B.pops[0] + 1)), loud = ext ? 1.3 : 1;
+  const env = (p, t, peak, dur) => { p.setValueAtTime(0, t); p.linearRampToValueAtTime(peak, t + 0.004); p.exponentialRampToValueAtTime(0.0001, t + dur); p.setValueAtTime(0, t + dur + 0.005); };
+  try {
+    for (const p of [X.crackG.gain, X.thumpG.gain, X.growlG.gain, X.growl.frequency, X.growl2.frequency, X.thump.frequency]) p.cancelScheduledValues(now);
+    let t = now + 0.02;
+    for (let i = 0; i < n; i++) {
+      const k = 0.7 + Math.random() * 0.5;
+      env(X.crackG.gain, t, B.crack * k * loud, 0.05 + Math.random() * 0.03);
+      X.thump.frequency.setValueAtTime(70 + Math.random() * 20, t); X.thump.frequency.exponentialRampToValueAtTime(38, t + 0.09);
+      env(X.thumpG.gain, t, B.thump * k * loud, 0.1);
+      t += B.gap * (0.7 + Math.random() * 0.7);
+    }
+    // The roar: the growl climbs from a grumble to a bark as the fans pick back up, and hangs.
+    const g = X.growlG.gain, [h0, h1] = B.growlHz;
+    g.setValueAtTime(0, t); g.linearRampToValueAtTime(B.growl * loud, t + 0.14);
+    g.setTargetAtTime(0, t + 0.3, B.hold / 3);
+    for (const [o, d] of [[X.growl, 1], [X.growl2, 1.033]]) { o.frequency.setValueAtTime(h0 * d, t); o.frequency.exponentialRampToValueAtTime(h1 * d, t + 0.35); o.frequency.exponentialRampToValueAtTime(h0 * 1.2 * d, t + B.hold); }
+  } catch { /* a context closing under us */ }
+  X.next = now + 1.1;
 }
 
 function stopFlightEngine(fast) {

@@ -263,7 +263,8 @@
       "a sensible beige bra and high-waisted briefs"
     ],
     "mis_willing": false,
-    "personality": "guard"
+    "personality": "guard",
+    "trade": "security"
   },
   "home_activities": [],
   "home_zone": "zone_corbett_12b",

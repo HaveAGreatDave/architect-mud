@@ -127,6 +127,16 @@ error between the two steps can't tear them:
     dead drop ([systems-flight.md](systems-flight.md#ordering--the-counter-is-a-vendor-shelf)) while
     `mule_counter` books a drone drop at the Scald ([smuggle](../plugins/smuggle/README.md)).
 
+**Stolen goods and fences (as built).** Walking out of a shop with unpaid stock turns the row's
+`custom_data.unpaid` into `custom_data.stolen` (the robbed vendor's id), an instance key, so it never
+merges with a clean stack. A stolen row sells only to a vendor with a `flags.fence` object; anyone
+else refuses it and it doesn't appear on their Sell tab, and the robbed shop never buys its own
+stock back. A fence pays `rate` on the item's value, rising evenly to `rate_max` at `trust_max`
+(both under the clean 0.4), and won't take anything worth more than `max_value`. Each stolen sale
+adds `trust_per_sale` to the player flag `trust_flag`; reaching the cap sets `inner_circle_flag`
+once and says `inner_circle_line`. Kade at Sentimental Value Pawn is the beginner rung: 200₵ cap,
+20% to 32%, and his payoff line sends you to Glitch and Sabine Brace, who aren't flagged fences yet.
+
 **Shelves — one NPC, a front counter and a back room.** A `vendor_inventory` entry may carry a
 `shelf` label. Entries with **no** `shelf` are the front counter: what `shop` and the implicit
 "Browse your wares" option open. A labelled entry is only ever visible to an `OPEN_SHOP` action that

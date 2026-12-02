@@ -4,21 +4,158 @@
   "bg_color": "#2b2620",
   "description": "One room and a scullery behind a curtain. The bed folds up into a cabinet against the wall and the cabinet door has been off its top hinge for a while now. The window faces the green, which means washing, which means a grey light that is nonetheless daylight.",
   "exits": {
-    "south": "zone_filament_stair"
+    "east": "zone_filament_stair"
   },
   "flags": {
+    "building_name": "Filament Buildings",
+    "building_type": "apartment",
     "floor": "boards",
     "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
     "rent_cost": 45,
+    "room": {
+      "d": 5.52,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              -7.48,
+              3.54
+            ],
+            "r": 0.6
+          },
+          {
+            "at": [
+              4.49,
+              1
+            ],
+            "r": 0.35
+          }
+        ],
+        "torn": [
+          {
+            "along": 3.97,
+            "n": 2,
+            "seed": 89,
+            "wall": "left",
+            "y": 1.7
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "east": -1.89
+      },
+      "face": 270,
+      "h": 5.07,
+      "panes": [
+        {
+          "a": -6.55,
+          "b": -5.45,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -4.15,
+          "b": -3.05,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -1.75,
+          "b": -0.65,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 0.65,
+          "b": 1.75,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 3.05,
+          "b": 4.15,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 5.45,
+          "b": 6.55,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 1.65,
+          "b": 2.75,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 4.05,
+          "b": 5.15,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 1.65,
+          "b": 2.75,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 4.05,
+          "b": 5.15,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 16.4
+    },
     "window": {
       "description": "A sash window onto the drying green, painted shut at some point and then freed with a chisel by somebody impatient.",
       "light": 0.7,
       "name": "the green window",
       "visibility": 0.75
-    }
+    },
+    "world_exit_zone": "zone_district_897_905"
   },
-  "grid_x": 0,
-  "grid_y": -1,
+  "grid_x": -2,
+  "grid_y": 0,
   "grid_z": 0,
   "id": "zone_filament_unit_1",
   "map_id": "map_int_filament",

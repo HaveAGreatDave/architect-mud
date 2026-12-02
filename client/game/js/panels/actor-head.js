@@ -66,14 +66,15 @@ export const FACE = {
 export const ZC = -0.006; // the skull's centre line front to back
 
 // The skull, crown to chin. Above 1.655 it's an ellipsoid; below, these rows: half-width, front,
-// back, where it's widest front to back, and how square the front is (2 is an ellipse).
+// back, where it's widest front to back, and how square the front is (2 is an ellipse). The bottom rows are
+// full (2026-11-29): the chin narrowed from 4.7 cm to a point over its last 2.3 cm and read as a V from the front.
 const LOWER = [
   // y       w       zf      zb      zw     nf
-  [1.5235, 0.0080, 0.064, 0.036, 0.050, 2.0],
-  [1.5290, 0.0240, 0.079, 0.012, 0.042, 2.2],
-  [1.5360, 0.0360, 0.086, -0.014, 0.022, 2.3],
-  [1.5460, 0.0470, 0.090, -0.040, 0.006, 2.4],
-  [1.5580, 0.0540, 0.092, -0.060, -0.004, 2.5],
+  [1.5235, 0.0150, 0.064, 0.036, 0.050, 2.0],
+  [1.5290, 0.0315, 0.079, 0.012, 0.042, 2.2],
+  [1.5360, 0.0425, 0.086, -0.014, 0.022, 2.3],
+  [1.5460, 0.0510, 0.090, -0.040, 0.006, 2.4],
+  [1.5580, 0.0560, 0.092, -0.060, -0.004, 2.5],
   [1.5720, 0.0590, 0.093, -0.077, 0.000, 2.6],
   [1.5880, 0.0630, 0.092, -0.089, 0.003, 2.7],
   [1.6050, 0.0665, 0.090, -0.097, 0.002, 2.7],
@@ -204,7 +205,11 @@ export function tunedFace(style, tune) {
 // straight up to the ear; from the front the face was an egg. `square` (from the head's own `jawSq`, so a soft
 // head has none) widens the jaw down to a corner level with the mouth, broadens the chin and flattens its front, and
 // brings the chin's underside forward, so in profile it ends in a corner. The chin's own bump is lower and taller.
-const squareJaw = (K) => { if (K.soft) return { jawSq: K.jawSq * 0.75, chinTall: 1.45, chinRound: 1 }; const q = Math.min(1.2, K.jawSq || 0); return { square: q, jawSq: K.jawSq * 1.1, jawY: K.jawSq ? 1.564 : K.jawY, chin: K.chin * (1 - 0.3 * Math.min(1, q)), chinTall: 1 + 0.4 * q, chinUp: (K.chinUp || 0) + 0.004 * Math.min(1, q), nose: K.nose * (1 - 0.36 * Math.min(1, q)), tip: K.tip * (1 - 0.1 * Math.min(1, q)), tipR: 1 + 0.4 * Math.min(1, q), lips: Math.max(K.lips, 0.95 - 0.25 * Math.min(1, q)) }; };
+// Softened (2026-11-25, the redesign sheets): the corner and the flat front kept but at about half, the chin
+// rounded under (`chinRound`), and the nose's tip broader and rounder, so a man's face reads gentle in profile.
+// Rounded again (2026-11-29): the square to about two thirds and the turn under nearly twice, since the box still
+// ended the chin in a flat wedge over a level underside.
+const squareJaw = (K) => { if (K.soft) return { jawSq: K.jawSq * 0.75, chinTall: 1.45, chinRound: 1 }; const q = Math.min(0.42, 0.4 * (K.jawSq || 0)); return { square: q, jawSq: K.jawSq * 0.7, jawR: 0.026, jawY: K.jawSq ? 1.564 : K.jawY, chin: K.chin * (1 - 0.35 * Math.min(1, q)), chinTall: 1.2 + 0.3 * q, chinRound: 1.3, chinFlat: (K.chinFlat || 0) * 0.5, chinUp: (K.chinUp || 0) + 0.004 * Math.min(1, q), nose: K.nose * (1 - 0.36 * Math.min(1, q)), tip: K.tip * 1.05, tipR: 1.55, lips: Math.max(K.lips, 0.95 - 0.25 * Math.min(1, q)) }; };
 export function hdFace(style) {
   const name = style + '+hd';
   if (!FACE_STYLES[name]) { const K = FACE_STYLES[style]; FACE_STYLES[name] = { ...K, lips: Math.max(K.lips, 0.95), wings: K.wings * 1.1, cheek: K.cheek * 0.14, hollow: K.hollow * 0.5, cheekS: 2.0, cheekX: 0.057, cheekDy: -0.009, brow: K.brow * 0.3, browEdge: K.browEdge * 2.1, socket: K.socket * 0.6, ...squareJaw(K) }; }
@@ -342,7 +347,10 @@ export function skullPoint(y, phi, style = 'real') {
     z += K.asym * 0.0014 * gauss(x, y, 0.045, 1.62, 0.02, 0.02);   // the left cheekbone a little fuller
     x += K.asym * 0.0011 * gauss(x, y, 0, 1.6, 0.013, 0.022);      // the nose a little off true
   }
-  return [x, y + (K.chinUp || 0) * sstep(1.556, 1.522, y) - (K.fat || 0) * 0.012 * sstep(1.542, 1.524, y), z];
+  // the lowest rings curve up at the sides, so the chin turns under in a U from the front and its underside climbs to
+  // the jaw's corner: level rings ended every head on a straight shelf
+  const cup = 0.009 * sstep(1.55, 1.5235, y) * Math.abs(c) ** 1.4;
+  return [x, y + cup + (K.chinUp || 0) * sstep(1.556, 1.522, y) -(K.fat || 0) * 0.012 * sstep(1.542, 1.524, y), z];
 }
 // The sculpted eye's opening, by face: its centre's half-width, half its length, how far the lids stand above
 // and below the middle, and how much it tilts up to the outer corner. gl/figure-hd.js draws the same curve.
@@ -610,6 +618,10 @@ export const NECK_SCULPT = 1.13;
 // back thicker than its front. The rink and park players keep the plain tube and their triangle budget; so does the street figure.
 // `ph` runs round from the left side (+x) through the throat (+z) at a quarter turn.
 const SCM_TOP = 1.575, SCM_FOOT = 1.438;
+// The sculpted neck's foot flares out sideways into the slope of the trapezius, as a ratio of its width, so the column
+// runs down onto the shoulders instead of standing in a plateau on a hard line. Sideways only (an ellipse's rx), so
+// figure.js's neckAt can carry the same flare and every neckline and collar stays outside it.
+export const neckFlare = (y) => 0.42 * sstep(1.458, 1.425, y);
 function scmRidge(ph, y) {
   const t = Math.max(0, Math.min(1, (SCM_TOP - y) / (SCM_TOP - SCM_FOOT))), env = sstep(SCM_FOOT - 0.004, SCM_FOOT + 0.022, y) * sstep(SCM_TOP + 0.01, SCM_TOP - 0.03, y);
   let best = 0;
@@ -627,14 +639,15 @@ function addNeck(M, n, rows, k = 1, fineNeck = false, adam = false) {
   const rings = [], f = [1, 2, 3].map((k) => spline(NECK.map((r) => [r[0], r[k]])));
   for (let i = 0; i < R; i++) {
     const y = NECK_TOP - ((NECK_TOP - NECK_FOOT) * i) / (R - 1);
-    const rx = f[0](y) * k, rz = f[1](y) * k, cz = f[2](y), w = sstep(1.495, 1.565, y), r = [];
+    const rx = f[0](y) * k * (sculpt ? 1 + neckFlare(y) : 1), rz = f[1](y) * k, cz = f[2](y), w = sstep(1.495, 1.565, y), r = [];
     for (let j = 0; j < N; j++) {
       const ph = (j * TAU) / N, s = Math.sin(ph), c = Math.cos(ph);
       // the throat is flatter than the back of the neck
       let px = rx * c, pz = rz * s * (s > 0 ? 0.92 : 1);
       if (sculpt) {
         // the back of the neck thicker than the front (the shoulders' slope is the torso's, under the collar)
-        if (s < 0) pz *= 1.05;
+        // (drawn back in at its foot, which is inside the torso and came out through the upper back)
+        if (s < 0) pz *= 1.05 - 0.09 * sstep(1.45, 1.425, y);
         // and its top wider at the sides and the back, up under the skull: the column was 3 cm narrower than the
         // head behind the ears, which stood out over it as a ledge with nothing running down from it into the neck
         // (a little, and only close under the skull: more of it stood out under the jaw as a ring round the neck)

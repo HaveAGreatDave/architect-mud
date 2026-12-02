@@ -18,6 +18,14 @@
 // A "thread" is an ordered array of turn strings; turn i is spoken by
 // participant[i % participants.length], so a 2-NPC scene alternates A/B/A/B.
 // Turn convention matches chitchat: "quoted" → say bubble, unquoted → emote.
+//
+// A thread can run long. A line that is exactly `---` splits it into BEATS: the
+// first beat always plays, and each later one plays only if the pair keeps going
+// (CONTINUE_CHANCE, more for a pair who talk often), so the same topic is a short
+// exchange one day and a two-minute conversation the next. Speakers keep
+// alternating across the break, so write the beats as one continuous talk; a
+// dropped topic just stops at the end of a beat. A beat starts after a longer
+// pause, which reads as the two of them thinking it over.
 // Never while a participant is working, dead, in combat, or mid-shop, and only
 // when the room has a witness — re-checked before every turn.
 
@@ -35,21 +43,56 @@ import { getRelation } from './relations.js';
 const START_CHANCE    = 0.33;          // per eligible zone, per initiation tick
 const TURN_GAP_MS      = [2500, 4000]; // random delay between turns
 const ZONE_COOLDOWN_MS = [2, 4];       // minutes of quiet after a scene ends (min..max)
-const MAX_TURNS        = 8;            // cap however long a chosen thread runs
+const MAX_TURNS        = 8;            // cap on one beat
+const MAX_SCENE_TURNS  = 40;           // cap on a whole topic, every beat together
+const BEAT_GAP_MS      = [5000, 8000]; // the pause before a new beat
+const CONTINUE_CHANCE  = 0.75;         // that a pair goes on to the next beat
+const REGULAR_BONUS    = 0.1;          // added for a pair who talk often
 const OWN_POOL_BIAS    = 0.7;          // chance to draw from per-NPC + personality pool over generic
+
+// ── Beats ─────────────────────────────────────────────────────────────────────
+export const BEAT_MARK = '---';
+// A thread's lines cut at every `---`, empty beats dropped.
+export function splitBeats(thread) {
+  const beats = [[]];
+  for (const line of thread) {
+    if (String(line).trim() === BEAT_MARK) beats.push([]);
+    else beats[beats.length - 1].push(line);
+  }
+  return beats.filter(b => b.length);
+}
+// How far into a topic this pair gets: the first beat, then each next one on a roll,
+// stopping at the first miss. Each beat is held to MAX_TURNS, the whole to MAX_SCENE_TURNS.
+// Returns { turns, breaks } where breaks are the indices that open a later beat.
+export function playBeats(beats, talks = 0, roll = Math.random) {
+  const p = CONTINUE_CHANCE + (talks >= 4 ? REGULAR_BONUS : 0);
+  const turns = [], breaks = [];
+  for (let i = 0; i < beats.length; i++) {
+    if (i > 0 && roll() >= p) break;
+    const beat = beats[i].slice(0, MAX_TURNS);
+    if (turns.length + beat.length > MAX_SCENE_TURNS) break;
+    if (i > 0) breaks.push(turns.length);
+    turns.push(...beat);
+  }
+  return { turns, breaks };
+}
 
 // ── Shared library (loaded from DB) ───────────────────────────────────────────
 // { generic: [thread], byPersonality: { slug: [thread] } } where thread = [line].
 let library = { generic: [], byPersonality: {} };
+// thread → the parley topic it's about (a column on the row), for a player who speaks up.
+const threadTopic = new WeakMap();
+export const topicOfThread = (thread) => threadTopic.get(thread) || null;
 
 export async function loadBanterLibrary() {
   const next = { generic: [], byPersonality: {} };
   try {
-    const { rows } = await query('SELECT personality, lines, enabled FROM npc_banter_threads ORDER BY sort_order, id');
+    const { rows } = await query('SELECT personality, lines, enabled, topic FROM npc_banter_threads ORDER BY sort_order, id');
     for (const row of rows) {
       if (row.enabled === false) continue;
       const lines = Array.isArray(row.lines) ? row.lines : [];
       if (!lines.length) continue;
+      if (row.topic) threadTopic.set(lines, row.topic);
       const slug = row.personality || '';
       if (slug) (next.byPersonality[slug] ||= []).push(lines);
       else next.generic.push(lines);
@@ -63,6 +106,10 @@ export async function loadBanterLibrary() {
 // ── Active scenes ─────────────────────────────────────────────────────────────
 // zoneId → { participants:[npcId], turns:[str], index, timer } while a scene runs.
 const activeScenes = new Map();
+// zoneId → { participants, topic, lastSpeaker, at } for a topic that just finished,
+// so a player can still answer it a few seconds after the last line.
+const recentScenes = new Map();
+const RECENT_SCENE_MS = 30_000;
 // zoneId → timestamp; no new scene starts before this.
 const zoneCooldown = new Map();
 
@@ -299,6 +346,7 @@ function personalise(line, speaker, other, third) {
 
 function endScene(zoneId) {
   const scene = activeScenes.get(zoneId);
+  if (scene?.finished && scene.topic) recentScenes.set(zoneId, { participants: scene.participants, topic: scene.topic, lastSpeaker: scene.lastSpeaker, said: scene.turns, at: Date.now() });
   if (scene?.timer) clearTimeout(scene.timer);
   activeScenes.delete(zoneId);
   if (scene?.participants?.length) emit('npc.banter.end', { zoneId, participants: scene.participants });
@@ -335,9 +383,11 @@ function runTurn(zoneId, broadcast) {
   broadcast(zoneId, formatChitchat(speaker, personalise(scene.turns[scene.index], speaker, other), { kind: 'banter' }));
   if (speaker._ai) speaker._ai.lastSay = Date.now(); // share chitchat cooldown so they don't double-talk
   scene.index++;
+  scene.lastSpeaker = speaker.id;
 
   if (scene.index >= scene.turns.length) { scene.finished = true; return endScene(zoneId); }
-  scene.timer = setTimeout(() => runTurn(zoneId, broadcast), randInt(TURN_GAP_MS[0], TURN_GAP_MS[1]));
+  const gap = scene.breaks?.has(scene.index) ? BEAT_GAP_MS : TURN_GAP_MS;
+  scene.timer = setTimeout(() => runTurn(zoneId, broadcast), randInt(gap[0], gap[1]));
 }
 
 async function startScene(zoneId, npcs, broadcast) {
@@ -349,7 +399,7 @@ async function startScene(zoneId, npcs, broadcast) {
 
   // Pick a thread. Topical threads resolve their {tokens} against a one-time weather/
   // sports snapshot; if the data isn't there right now, try again for a plain thread.
-  let turns = null, tokens = null, chosen = null;
+  let turns = null, tokens = null, chosen = null, breaks = [];
   for (let attempt = 0; attempt < 5 && !turns; attempt++) {
     const thread = pickThread(initiator, memory.recent);
     if (!thread) break;                                   // nothing authored yet
@@ -371,8 +421,9 @@ async function startScene(zoneId, npcs, broadcast) {
     if (memory.talks > 0 && Math.random() < CALLBACK_CHANCE) head.push(...(pickFrame(frames.callbacks, tokens) || []));
     else if (Math.random() < OPENER_CHANCE) head.push(...(pickFrame(frames.openers?.[acquaintance(memory.talks)], tokens) || []));
     const tail = Math.random() < CLOSER_CHANCE ? (pickFrame(frames.closers, tokens) || []) : [];
-    const body = turns.slice(0, MAX_TURNS);
-    turns = [...head, ...body, ...tail];
+    const played = playBeats(splitBeats(turns), memory.talks);
+    breaks = played.breaks.map(i => i + head.length);
+    turns = [...head, ...played.turns, ...tail];
   }
 
   // The reservation may have been cleared while we awaited (zone emptied, etc.).
@@ -383,7 +434,7 @@ async function startScene(zoneId, npcs, broadcast) {
   const participants = [initiator.id, partner.id];
   memory.talks++; memory.at = Date.now();
   if (chosen) { memory.recent.push(chosen); if (memory.recent.length > RECENT_PER_PAIR) memory.recent.shift(); }
-  activeScenes.set(zoneId, { participants, turns, index: 0, timer: null, broadcast, tokens });
+  activeScenes.set(zoneId, { participants, turns, breaks: new Set(breaks), index: 0, timer: null, broadcast, tokens, topic: topicOfThread(chosen) });
   // the Room Stage turns them to face each other (plugins/roomstage/npc-life.js)
   emit('npc.banter.start', { zoneId, participants });
   runTurn(zoneId, broadcast);
@@ -394,6 +445,25 @@ async function startScene(zoneId, npcs, broadcast) {
 export const isBanterBusy = (zoneId) => activeScenes.has(zoneId);
 export function holdBanterZone(zoneId, ms) {
   zoneCooldown.set(zoneId, Math.max(zoneCooldown.get(zoneId) ?? 0, Date.now() + ms));
+}
+
+// For a player who speaks up (plugins/parley/banter-join.js): what the pair in this room
+// are talking about, running or finished in the last half-minute, and who spoke last.
+// Only a thread with a topic counts. → { participants, topic, lastSpeaker, running, said } or null.
+export function banterSceneIn(zoneId) {
+  const s = activeScenes.get(zoneId);
+  if (s && !s.pending && s.topic) return { participants: [...s.participants], topic: s.topic, lastSpeaker: s.lastSpeaker || null, running: true, said: s.turns.slice(0, s.index) };
+  const r = recentScenes.get(zoneId);
+  if (r && Date.now() - r.at < RECENT_SCENE_MS) return { participants: [...r.participants], topic: r.topic, lastSpeaker: r.lastSpeaker || null, running: false, said: r.said || [] };
+  return null;
+}
+// Hold a running scene's next line back by `ms`, so somebody answering a player isn't talked over.
+export function pauseBanter(zoneId, ms) {
+  const s = activeScenes.get(zoneId);
+  if (!s || s.pending || !s.timer) return false;
+  clearTimeout(s.timer);
+  s.timer = setTimeout(() => runTurn(zoneId, s.broadcast), ms);
+  return true;
 }
 
 // Initiation tick (scheduled). Scans witnessed zones and occasionally kicks off
@@ -422,3 +492,6 @@ export function npcBanterTick({ broadcast }) {
     startScene(zoneId, npcs, broadcast).catch(() => endScene(zoneId));
   }
 }
+
+// For regress: the scene maps, so a test can stand a pair mid-topic without timers.
+export const _banterTest = { active: activeScenes, recent: recentScenes };

@@ -1,0 +1,9 @@
+{
+  "a": "zone_solenne_hall_40r",
+  "b": "zone_solenne_apt_r_hall",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_solenne_hall_40r_north_hall",
+  "lockable": true,
+  "one_way": false
+}

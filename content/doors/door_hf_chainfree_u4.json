@@ -1,7 +1,7 @@
 {
-  "connection_id": "conn_hf_hf_chainfree_landing_west",
+  "connection_id": "conn_hf_chainfree_u4_north",
   "door_type": "basic",
-  "exit_dir": "west",
+  "exit_dir": "north",
   "flags": {},
   "hololock_difficulty": 5,
   "hp": 1000,
@@ -17,6 +17,6 @@
       "difficulty": 5
     }
   },
-  "target_zone": "zone_hf_chainfree_u4",
-  "zone_id": "zone_hf_chainfree_landing"
+  "target_zone": "zone_hf_chainfree_f3_h1",
+  "zone_id": "zone_hf_chainfree_u4"
 }

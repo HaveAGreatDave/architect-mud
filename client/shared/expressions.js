@@ -50,6 +50,8 @@ export const EXPRESSIONS = {
   flirty:    { winkL: 1, smirk: 0.7, smile: 0.25, browR: 0.5, headR: 0.4, headP: 0.2, gazeX: 0.3, gazeY: 0.2 },
   stern:     { browIn: 0.75, browL: -0.3, browR: -0.3, lid: -0.3, frown: 0.2, squint: 0.2, blink: 0.6, press: 0.6, jawOut: 0.3, headP: 0.2 },
   laughing:  { smile: 1, jaw: 0.45, squint: 0.9, cheek: 1, teeth: 0.8, browUp: 0.25, blink: 1.4, headP: -0.5 },
+  // touched by somebody they love (room-stage.js `caressed`): eyes half shut, a small smile, the chin a little down
+  tender:    { smile: 0.35, lid: -0.6, squint: 0.1, cheek: 0.25, browUp: 0.15, blink: 0.45, headP: 0.15 },
   crying:    { browUp: 1, browIn: 0.5, frown: 0.9, squint: 0.7, cheek: 0.4, jaw: 0.1, flare: 0.4, lid: -0.3, blink: 2.2, headP: 0.6, gazeY: -0.7 },
   shocked:   { browUp: 1, lid: 1, jaw: 0.6, round: 0.5, flare: 0.3, blink: 0.2, headP: -0.2 },
   thinking:  { browL: 0.55, browIn: 0.3, lid: -0.2, pout: 0.5, jawSide: 0.6, press: 0.3, blink: 0.7, headR: 0.35, headP: -0.15, gazeX: -0.8, gazeY: 0.7 },
@@ -100,6 +102,7 @@ export const MOOD_TELL = {
   flirty:    ['is smiling at you.', 'winks.'],
   stern:     ['looks stern.', 'is not in the mood for any of it.'],
   laughing:  ['is laughing.', 'is helpless with laughter.'],
+  tender:    ['looks content.', 'has their eyes half shut, smiling.'],
   crying:    ['is close to tears.', 'is crying.'],
   shocked:   ['looks shocked.', 'is open-mouthed with shock.'],
   thinking:  ['is thinking it over.', 'is deep in thought.'],

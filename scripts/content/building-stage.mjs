@@ -103,6 +103,23 @@ const rule = (ok, why) => { if (!ok) fails.push(why); };
   rule(has(stairs({ stair: { ...flight, at: [-2, 2] } }, {}).L, 'stair_off_room'), 'a flight running out through its own wall is caught');
   rule(has(stairs({ stair: flight }, { doors: { down: [2.5, 2.4] } }).L, 'stair_off_floor'), 'a well past the edge of the floor above is caught');
   rule(!stairs({}, {}).L.doors.some((d) => d.flight), 'a stair with no flight stays text');
+  // a hidden room (flags.room.behind): flush behind its host's back wall, `at` along it, with no doorway either side
+  {
+    const hid = plan([z('st', { south: 'a' }), z('a', { north: 'st' }, 8, 4), z('h', { out: 'a' }, 3, 2, { behind: { room: 'a', at: 2 } })]);
+    const A = hid.rooms.a, H = hid.rooms.h;
+    rule(!hid.problems.length && H && Math.abs(H.box[5] - (A.box[4] - 0.28)) < 1e-6 && H.box[0] === 0.5 && H.box[1] === 3.5 && !hid.doors.some((d) => d.from === 'h' || d.to === 'h'),
+      `a hidden room stands flush behind its host with no door (got ${JSON.stringify({ p: hid.problems, A: A?.box, H: H?.box })})`);
+    rule(has(plan([z('st', { south: 'a' }), z('a', { north: 'st' }, 8, 4), z('h', { out: 'a' }, 3, 2, { behind: { room: 'a', at: 3.5 } })]), 'behind_off_wall'), 'a hidden room past the end of its host is caught');
+  }
+  // a ship's ladder (docs/proposals/echelon-ladders.md): steep, its rungs 0.3 m apart, its hatch cut back behind its foot
+  const lad = { at: [-2, 6], climb: 'front', form: 'ladder', pitch: 80 };
+  const lk = stairs({ stair: lad }, { doors: { down: [-2, 5.5] } }), LF = lk.L.doors.find((d) => d.kind === 'stairs')?.flight;
+  rule(!lk.L.problems.length && LF?.form === 'ladder' && LF.n === 10 && LF.len < 0.6 && LF.well0 < 0 && LF.hole === 0 && LF.cross > 0 && LF.cross < LF.len,
+    `a ladder is planned with its rungs, its hatch and where it crosses (got ${JSON.stringify({ p: lk.L.problems, LF })})`);
+  const comp = stairs({ stair: { ...lad, form: 'companion', pitch: 65 } }, { doors: { down: [-2, 4.9] } }).L.doors.find((d) => d.kind === 'stairs')?.flight;
+  rule(comp?.n === 13 && comp.len > 1 && comp.len < 1.5, `a companion ladder rises at its pitch (got ${JSON.stringify(comp)})`);
+  rule(has(stairs({ stair: { ...lad, at: [-2, 0.3] } }, { doors: { down: [-2, 0] } }).L, 'stair_off_room'), 'a ladder whose hatch runs back through the wall is caught');
+  rule(has(stairs({ stair: lad }, { doors: { down: [-2, 0.2] } }).L, 'stair_off_floor'), 'a hatch past the edge of the floor above is caught');
 }
 if (fails.length) { for (const why of fails) console.error(`✗ building-stage rule: ${why}`); process.exit(1); }
 

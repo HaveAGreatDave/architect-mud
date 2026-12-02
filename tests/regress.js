@@ -1483,6 +1483,31 @@ section('layer 1i3: archetype tiers (chitchat / home / banter)');
     if (j.lines.some(l => /[—–]/.test(l))) dashed.push(j.id);
   }
   check('no banter thread uses an em dash', !dashed.length, dashed.join(', '));
+
+  // Long topics: `---` cuts a thread into beats (npc-banter.js splitBeats). A mark at
+  // either end or two together is an empty beat; an odd beat hands the next one to
+  // the other speaker, which the author never meant. A topic is a parley small-talk
+  // id, or a player who speaks up gets nothing.
+  const { splitBeats, playBeats } = await import('../server/engine/npc-banter.js');
+  const { SMALL_TALK } = await import('../plugins/parley/smalltalk.js');
+  const badBeats = [], badTopics = [];
+  for (const f of await fsp.readdir(btDir)) {
+    if (!f.endsWith('.json')) continue;
+    const j = JSON.parse(await fsp.readFile(new URL(f, btDir), 'utf8'));
+    const marks = j.lines.filter(l => l.trim() === '---').length;
+    const beats = splitBeats(j.lines);
+    if (marks && (beats.length !== marks + 1 || beats.slice(0, -1).some(b => b.length % 2))) badBeats.push(j.id);
+    if (j.topic != null && !SMALL_TALK[j.topic]) badTopics.push(`${j.id}:${j.topic}`);
+  }
+  check('every long banter topic cuts into even, non-empty beats', !badBeats.length, badBeats.join(', '));
+  check('every banter topic is a parley small-talk id', !badTopics.length, badTopics.join(', '));
+  const beats = splitBeats(['a', 'b', '---', 'c', 'd', '---', 'e', 'f']);
+  check('splitBeats cuts at ---', beats.length === 3 && beats[2].join() === 'e,f');
+  const all = playBeats(beats, 0, () => 0), first = playBeats(beats, 0, () => 0.99);
+  check('playBeats goes on while the pair keep talking, and marks where each beat starts',
+    all.turns.length === 6 && all.breaks.join() === '2,4', JSON.stringify(all));
+  check('playBeats always plays the first beat and stops at the first miss',
+    first.turns.join() === 'a,b' && !first.breaks.length, JSON.stringify(first));
 }
 
 // ── Layer 1i2: NPC-vs-NPC combat ──────────────────────────────────────────

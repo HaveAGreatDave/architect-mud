@@ -1,3 +1,4 @@
+import { formatGrams } from '/shared/settings.js';
 import { state } from '../state.js';
 import { appendMsg, appendHtml } from '../render.js';
 import { sendDialogue, sendCmd, sendCmdQuiet, buyFromNpc, buyManyFromNpc, sellToNpc, sellAllToNpc, sendRaw } from '../net.js';
@@ -123,11 +124,7 @@ function sectionItems(list, sort) {
   return sections.map(g => ({ group: g, items: sortItems(byGroup.get(g), sort) }));
 }
 
-function formatWeight(g) {
-  if (g == null) return '';
-  if (g < 1000) return `${Math.round(g)}g`;
-  return `${(Math.round(g / 100) / 10)}kg`;
-}
+function formatWeight(g) { return g == null ? '' : formatGrams(g); }
 
 // The credits counter rolls from the old balance to the new one, the way a depot's
 // does (purchase-moment.js). `lastShownCredits` is the value currently on screen; a

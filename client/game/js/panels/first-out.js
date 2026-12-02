@@ -1,0 +1,130 @@
+// THE FIRST WAY OUT: a film played the first time you walk out of a room that names one (`flags.room.exit_film`,
+// 'first_out' on the clone facility). The camera's taken off you and stood in the street facing the door; a song starts;
+// you walk out and down the street looking round you while the camera backs away ahead of you; at 15 s it takes off
+// over the city, low past the buildings and up again, and finishes on one high wide shot with the ARCHITECT title over
+// it before it drops back to your eyes at the door. Escape ends it at once.
+//
+// This file is pure: an anchor in (the door, the way out, the region's middle), a pose for a time out. It draws nothing
+// and knows no place; freelook-view.js owFilmTick plays it. Positions are world tiles, heights tiles over the ground.
+import { m2t } from '../../../shared/world-scale.js';
+
+export const FILM_SONG = Object.freeze({ id: 'film_first_out', recording: '/assets/music/the-architects-floor.opus', gain: 1 });
+export const FILM_LEN = 75.8;          // the song's length (76.0 s, the extended outro), less a breath so the cut back lands on its last note
+export const FILM_FLY_AT = 15;         // the camera leaves you
+export const FILM_LOGO = Object.freeze({ in: 64, full: 66.5, out: 72.8, gone: 73.6 });
+const WALK_SPEED = 1.05;               // m/s, an unhurried walk
+const WALK_FROM = 1.2, WALK_TO = 14.5; // seconds: out of the door, and stopped as the camera goes
+const FLY_R = 14;                      // tiles: how far out from the region's middle the passes swing (Coldwater is ~34 across)
+
+const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// how far you've walked by t, in metres: eased in and out of the walk
+export function filmWalked(t) {
+  const T = WALK_TO - WALK_FROM, ramp = 1.2;
+  const u = Math.max(0, Math.min(T, t - WALK_FROM));
+  // a trapezoid of speed: up over `ramp`, held, down over `ramp`; its integral
+  const v = WALK_SPEED, a = v / ramp;
+  if (u < ramp) return 0.5 * a * u * u;
+  if (u < T - ramp) return 0.5 * v * ramp + v * (u - ramp);
+  const r = T - u;
+  return v * (T - ramp) - 0.5 * a * r * r;
+}
+export const filmWalking = (t) => t > WALK_FROM + 0.15 && t < WALK_TO - 0.3;
+
+// where you look while you walk: up at the towers and side to side, as somebody seeing it all for the first time.
+// Degrees off the way you're walking, and up.
+export function filmGaze(t) {
+  if (t < WALK_FROM) return { yaw: 0, pitch: 4 };
+  const k = Math.min(1, (t - WALK_FROM) / 1.5);
+  return { yaw: k * (38 * Math.sin(t * 0.55) + 14 * Math.sin(t * 1.3 + 1)), pitch: k * (22 + 12 * Math.sin(t * 0.42 + 0.6)) };
+}
+
+// the flight's keys, laid out round the region's middle from where you came out. A key is { t, p: [x,y,z], a: [x,y,z] }:
+// where the camera is and the point it looks at, z in tiles over the ground.
+function flightKeys(A) {
+  const M = m2t, { cx, cy, fx, fy } = A;
+  // the first pass comes from your side of the city, so the dive runs in over the streets you just walked
+  let ux = A.dx - cx, uy = A.dy - cy;
+  const ul = Math.hypot(ux, uy);
+  if (ul < 2) { ux = -fx; uy = -fy; } else { ux /= ul; uy /= ul; }
+  const rot = (deg) => { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return [ux * c - uy * s, ux * s + uy * c]; };
+  const at = (deg, rad) => { const [x, y] = rot(deg); return [cx + x * rad * FLY_R, cy + y * rad * FLY_R]; };
+  const C = (z) => [cx, cy, M(z)];
+  const [bx, by] = [A.dx + fx * M(filmWalked(99)), A.dy + fy * M(filmWalked(99))];
+  const k = [];
+  // straight up off you, looking down at you shrinking, then over toward the middle
+  k.push({ t: 19.5, p: [bx - fx * M(6), by - fy * M(6), M(70)], a: [bx, by, 0] });
+  k.push({ t: 24, p: [...at(10, 0.9), M(150)], a: C(0) });
+  // down into the streets, flat out along them toward the middle
+  k.push({ t: 29.2, p: [...at(-5, 0.75), M(28)], a: C(20) });
+  k.push({ t: 33.7, p: [...at(185, 0.15), M(20)], a: [...at(190, 0.9), M(25)] });
+  // up and round over the far side
+  k.push({ t: 38.2, p: [...at(230, 1.0), M(75)], a: C(10) });
+  // and down again past the towers on the flank
+  k.push({ t: 43.3, p: [...at(290, 0.7), M(24)], a: [...at(330, 0.6), M(30)] });
+  k.push({ t: 47.8, p: [...at(350, 0.55), M(30)], a: C(30) });
+  // low over the water side and back through the middle
+  k.push({ t: 52.3, p: [...at(60, 0.85), M(26)], a: C(15) });
+  k.push({ t: 56.8, p: [...at(130, 0.4), M(40)], a: [...at(200, 0.8), M(20)] });
+  // up, out and back for the whole of it
+  k.push({ t: 62, p: [...at(160, 1.9), M(260)], a: C(0) });
+  k.push({ t: 67.5, p: [...at(185, 2.0), M(275)], a: C(0) });
+  k.push({ t: 73.6, p: [...at(205, 2.1), M(290)], a: C(0) });
+  return k;
+}
+
+// a Catmull-Rom through keys with uneven times (Hermite, tangents by time), so the speed runs smooth across each key
+function spline(keys, t, field) {
+  let i = 0;
+  while (i < keys.length - 2 && t > keys[i + 1].t) i++;
+  const k0 = keys[Math.max(0, i - 1)], k1 = keys[i], k2 = keys[i + 1], k3 = keys[Math.min(keys.length - 1, i + 2)];
+  const h = k2.t - k1.t, u = Math.max(0, Math.min(1, (t - k1.t) / h));
+  const u2 = u * u, u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+  const out = [0, 0, 0];
+  for (let j = 0; j < 3; j++) {
+    const m1 = (k2[field][j] - k0[field][j]) / (k2.t - k0.t || 1) * h;
+    const m2 = (k3[field][j] - k1[field][j]) / (k3.t - k1.t || 1) * h;
+    out[j] = h00 * k1[field][j] + h10 * m1 + h01 * k2[field][j] + h11 * m2;
+  }
+  return out;
+}
+
+// the camera on the street, ahead of you and backing away: from 4.5 m to 13 m off, 1.6 m to 5 m up, looking at your head
+function streetCam(A, t) {
+  const M = m2t, w = M(filmWalked(t)), bx = A.dx + A.fx * w, by = A.dy + A.fy * w;
+  const k = ss(0, FILM_FLY_AT, t), back = M(lerp(4.5, 13, k)), up = M(lerp(1.5, 5, k * k));
+  // a little off to one side, swinging slowly across, so the door and the street behind you both get seen
+  const side = M(lerp(1.2, -2.5, k)), rx = -A.fy, ry = A.fx;
+  return { p: [bx + A.fx * back + rx * side, by + A.fy * back + ry * side, up], a: [bx, by, M(1.45 + 0.2 * k)], body: [bx, by] };
+}
+
+// THE POSE AT t. A is { dx, dy (the door, tiles), fx, fy (the way out, a unit vector), cx, cy (the region's middle),
+// eye (your eye's height over the ground, tiles) }. Returns { p, a, body, logo, done }: the camera, what it looks at,
+// where you're drawn (null once the camera's left you), the title's 0..1, and true when it's over.
+export function filmPose(A, t) {
+  if (t >= FILM_LEN) return { done: true };
+  const logo = ss(FILM_LOGO.in, FILM_LOGO.full, t) * (1 - ss(FILM_LOGO.out, FILM_LOGO.gone, t));
+  const S = streetCam(A, t);
+  if (t <= FILM_FLY_AT) return { p: S.p, a: S.a, body: S.body, logo };
+  const keys = A.keys || (A.keys = [{ t: FILM_FLY_AT, ...streetCam(A, FILM_FLY_AT) }, ...flightKeys(A)]);
+  const last = keys[keys.length - 1];
+  let p, a;
+  if (t <= last.t) { p = spline(keys, t, 'p'); a = spline(keys, t, 'a'); }
+  else {
+    // THE WHOOSH: from the high shot back to your own eyes at the door, fast and eased in, looking out the way you came
+    const u = ss(last.t, FILM_LEN, t), e = u * u;
+    const home = [A.dx, A.dy, A.eye], look = [A.dx + A.fx * m2t(30), A.dy + A.fy * m2t(30), A.eye];
+    p = [0, 1, 2].map((j) => lerp(last.p[j], home[j], e));
+    a = [0, 1, 2].map((j) => lerp(last.a[j], look[j], ss(0, 0.6, u)));
+  }
+  // the street keeps drawing you till the camera's well up and away
+  return { p, a, body: t < 22 ? S.body : null, logo };
+}
+
+// yaw (degrees, 0 = north, as the free camera's) and pitch (radians) from p looking at a
+export function filmAim(p, a) {
+  const dx = a[0] - p[0], dy = a[1] - p[1], dz = a[2] - p[2];
+  return { yaw: Math.atan2(dx, -dy) * 180 / Math.PI, pitch: Math.atan2(dz, Math.hypot(dx, dy) || 1e-6) };
+}

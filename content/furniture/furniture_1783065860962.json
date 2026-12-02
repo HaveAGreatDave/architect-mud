@@ -21,9 +21,10 @@
       "along": 2,
       "wall": "front"
     },
-    "tuned_channel": 5,
+    "spot_staff": true,
+    "tuned_channel": 7,
     "tv": true,
-    "tv_dial_freq": 5
+    "tv_dial_freq": 7
   },
   "hp": null,
   "hp_max": null,

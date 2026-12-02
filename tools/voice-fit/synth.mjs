@@ -16,7 +16,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const load = (p) => new Function(readFileSync(join(ROOT, p), 'utf8'))();
 const SR = 48000;
 
-export async function setup({ seed = 'Vox Rime' } = {}) {
+// `k`: worklet line constants laid over what speak() posts (an A/B on a source setting).
+export async function setup({ seed = 'Vox Rime', k = null } = {}) {
   const param = (v = 0) => ({ value: v, setValueAtTime() { return this; }, setTargetAtTime() { return this; },
     linearRampToValueAtTime() { return this; }, exponentialRampToValueAtTime() { return this; }, cancelScheduledValues() { return this; } });
   const node = (extra = {}) => ({ connect: (d) => d, disconnect() {}, start() {}, stop() {}, ...extra });
@@ -64,8 +65,9 @@ export async function setup({ seed = 'Vox Rime' } = {}) {
     made.length = 0;
     A.speak(text, { seed, backend: 'worklet', fresh: true, voice, ...(trace ? { trace } : {}), ...(opts || {}) });
     const wn = made.filter(m => m.name === 'oracle-voice').pop();
-    const line = wn?.posted.find(m => m.type === 'line');
+    let line = wn?.posted.find(m => m.type === 'line');
     if (!line) throw new Error('no line rendered: ' + text);
+    if (k) line = { ...line, k: { ...line.k, ...k } };
     render.last = { ...line, processorOptions: wn.opts.processorOptions };   // the tracks and constants the worklet got (ddsp/export.mjs)
     const out = play(line, wn.opts.processorOptions);
     A.cancelSpeech();

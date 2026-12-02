@@ -135,6 +135,8 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     direction(label) { if (key) player?.liveDirection(label); },
     // the show moving somebody: the talk show's host to the star for the monologue, and back (the `blocking` overlay)
     block(name, to) { if (key) player?.liveBlock(name, to); },
+    // a script's MARK, MOOD or ANIM line (the `staging` overlay)
+    staging(o) { if (key) player?.liveStaging(o); },
     // facts the picture shows as they change (the score bug's score, on an arena's wall); kept for a stage
     // turned on mid-show
     data(patch) { Object.assign(facts, patch); if (key) player?.liveData(patch); },

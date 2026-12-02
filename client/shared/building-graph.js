@@ -57,6 +57,7 @@ export function zoneSpecOf(Z, z) {
 export function buildingGraph({ zones, maps, specOf = () => null, world = 'map_world' }) {
   const Z = zones instanceof Map ? zones : new Map([...zones].map((z) => [z.id, z]));
   const byMap = new Map();
+  const hiddenRooms = [...Z.values()].filter((z) => !z.map_id && typeof z.flags?.room?.behind?.room === 'string');
   for (const z of Z.values()) {
     if (!z.map_id || z.map_id === world || z.map_id === SET_ASIDE_MAP) continue;
     if (!byMap.has(z.map_id)) byMap.set(z.map_id, []);
@@ -76,6 +77,8 @@ export function buildingGraph({ zones, maps, specOf = () => null, world = 'map_w
     };
     const mine = new Set(list.map((z) => z.id));
     for (const z of list) b.rooms.push({ id: z.id, name: z.name, spec: !!specOf(z) });
+    // a hidden room (flags.room.behind) is in its host's building though it's on no map, since a map would show it
+    for (const z of hiddenRooms) if (mine.has(z.flags.room.behind.room)) b.rooms.push({ id: z.id, name: z.name, spec: !!specOf(z), hidden: true });
     for (const z of list) {
       for (const dir of Object.keys(z.exits || {})) {
         const targets = exitTargets(z.exits, dir);
@@ -233,7 +236,7 @@ export function roomOpenings(b, plan, zoneId, parked = null) {
     const dir = mine ? d.dir : (b.doors.find((x) => x.from === zoneId && x.to === other)?.dir ?? null);
     // the ground floor's way into the car is a plain door in the plan; its landing gets the bronze doors too
     const landing = !lift && !!plan.lifts?.[other] && d.kind === 'door';
-    out.push({ wall: side.wall, a: side.a, b: side.b, kind: d.kind === 'door' && !dir ? 'shut' : d.kind, dir, to: other, ...deep, ...(d.slide || landing ? { slide: true } : {}), ...(d.swing ? { swing: true } : {}), ...(d.hand ? { hand: true } : {}), ...(d.dark ? { dark: true } : {}), ...(d.glass ? { glass: d.glass } : {}), ...(d.door ? { door: d.door } : {}), ...(d.keypad ? { keypad: true } : {}), ...(landing ? { lift: true } : {}) });
+    out.push({ wall: side.wall, a: side.a, b: side.b, kind: d.kind === 'door' && !dir ? 'shut' : d.kind, dir, to: other, ...deep, ...(d.slide || landing ? { slide: true } : {}), ...(d.swing ? { swing: true } : {}), ...(d.hand ? { hand: true } : {}), ...(d.dark ? { dark: true } : {}), ...(d.glass ? { glass: d.glass } : {}), ...(d.door ? { door: d.door } : {}), ...(d.keypad ? { keypad: true } : {}), ...(landing ? { lift: true } : {}), ...(d.whole ? { whole: true } : {}) });
   }
   return out;
 }
@@ -307,6 +310,7 @@ export function walkPlans({ zones, maps, specOf }) {
 // specOf(zoneId) is a room's Stage spec; nameOf(zoneId) its name.
 // `parked` is where a lift car stands when `zoneId` is one (roomOpenings); a car seen from one of its
 // stops is open on that stop.
+const FAR_THROUGH_M2 = 16;
 export function buildingView(bld, zoneId, spec, { specOf, nameOf = () => '', parked = null }) {
   const own = withDoorways(spec, roomOpenings(bld.b, bld.plan, zoneId, parked)), neighbours = [];
   for (const o of own.openings) {
@@ -315,6 +319,19 @@ export function buildingView(bld, zoneId, spec, { specOf, nameOf = () => '', par
     const s = specOf(o.to), at = placeFrom(bld.plan, zoneId, o.to);
     if (!s || !at) continue;
     neighbours.push({ zone: o.to, name: nameOf(o.to), spec: { ...withDoorways(s, roomOpenings(bld.b, bld.plan, o.to, zoneId)), ...at } });
+  }
+  // ⚠ THROUGH A HALL, THE ROOMS OFF IT TOO (`far`). A small room you only pass through (a flat's entry hall, 2.3 by
+  // 5.4 m) showed its other doorways black until you crossed into it, and the room past it popped in at the line.
+  // So the rooms one door past a small next room on the same floor come too, placed from here, and are drawn as
+  // shells like any neighbour. They aren't sent ahead (aheadPayload) and no doorway of this room leads to them.
+  for (const n of neighbours.slice()) {
+    if (n.spec.floor || (n.spec.w || 0) * (n.spec.d || 0) > FAR_THROUGH_M2) continue;
+    for (const o of n.spec.openings || []) {
+      if (o.kind !== 'door' || o.to === zoneId || !bld.plan.rooms[o.to] || neighbours.some((x) => x.zone === o.to)) continue;
+      const s = specOf(o.to), at = placeFrom(bld.plan, zoneId, o.to);
+      if (!s || !at || at.floor) continue;
+      neighbours.push({ zone: o.to, name: nameOf(o.to), far: true, spec: { ...withDoorways(s, roomOpenings(bld.b, bld.plan, o.to, n.zone)), ...at } });
+    }
   }
   return { spec: own, building: { id: bld.b.id, name: bld.b.name, neighbours } };
 }
@@ -339,10 +356,10 @@ export function buildingLayout(b, { zones, specOf }) {
     if (!st) return null;
     const A = rooms[lower], B = rooms[upper], g = flightOf(st, A.h), hw = g.w / 2 + STAIR.rail;
     const inside = (R, box) => box[0] >= -R.w / 2 - EPS && box[1] <= R.w / 2 + EPS && box[2] >= -EPS && box[3] <= R.d + EPS;
-    if (!inside(A, flightBox(g, 0, g.len, -hw, hw))) problems.push({ kind: 'stair_off_room', zone: lower, to: upper });
+    if (!inside(A, flightBox(g, g.well0 ?? 0, g.len, -hw, hw))) problems.push({ kind: 'stair_off_room', zone: lower, to: upper });
     const fl = { ...g, foot: toPlan(A, g.foot), climb: toPlan(A, g.climb, true), head: toPlan(A, g.head), y: A.floor };
     const mine = { ...g, foot: toRoom(B, fl.foot), climb: toRoom(B, fl.climb, true) };
-    if (!inside(B, flightBox(mine, g.hole - STAIR.rail, g.len + 0.6, -g.w / 2 - STAIR.gap, g.w / 2 + STAIR.gap))) problems.push({ kind: 'stair_off_floor', zone: upper, to: lower });
+    if (!inside(B, flightBox(mine, (g.well0 ?? g.hole) - STAIR.rail, g.len + 0.6, -g.w / 2 - STAIR.gap, g.w / 2 + STAIR.gap))) problems.push({ kind: 'stair_off_floor', zone: upper, to: lower });
     return fl;
   };
   // a point in a placed room's own frame (u across, v back from the front wall) as [x, z] from its middle
@@ -354,6 +371,9 @@ export function buildingLayout(b, { zones, specOf }) {
   const streetDoorOf = (id) => glassDoorOf(Z.get(id)?.flags?.room?.street_door);
   // `flags.room.door_w`: { <dir>: metres }, a doorway wider than a door (a stadium's way through to its stands, up to
   // 4 m). The wider of the two rooms' says, so both sides cut the same opening
+  // 'whole' there: no doorway at all, the two rooms open into each other along all the wall they share, floor to
+  // ceiling, so they read as one space (a flat open to its own hall). Either room saying so is enough
+  const wholeOf = (id, dir) => Z.get(id)?.flags?.room?.door_w?.[dir] === 'whole';
   const doorWOf = (id, dir) => { const v = Number(Z.get(id)?.flags?.room?.door_w?.[dir]); return Number.isFinite(v) ? Math.max(DOOR_W, Math.min(4, v)) : DOOR_W; };
   const offOf = (id, dir) => { const v = Number(Z.get(id)?.flags?.room?.doors?.[dir]); return Number.isFinite(v) ? v : 0; };
   const ext = (R) => (R.face % 180 === 0 ? [R.w, R.d] : [R.d, R.w]);
@@ -369,8 +389,10 @@ export function buildingLayout(b, { zones, specOf }) {
   // Where along its wall a door is, as `offOf` measures it: the authored offset, else, through the back wall of a
   // flat (a room with a studio plan or an en-suite), the flat's own front door, so a corridor meets that door and
   // not the en-suite beside it; else the middle.
-  const offAt = (id, face, dir) => {
-    const own = Number(Z.get(id)?.flags?.room?.doors?.[dir]);
+  // A wall with two doors on it (two exits the same way, as a flat open to its landing and its hall) gives each its
+  // own offset: 'doors[dir]' as { <zone id>: metres }, keyed by the room through it.
+  const offAt = (id, face, dir, to) => {
+    const v = Z.get(id)?.flags?.room?.doors?.[dir], own = Number(v && typeof v === 'object' && !Array.isArray(v) ? v[to] : v);
     if (Number.isFinite(own)) return own;
     const s = specOf(Z.get(id)), side = sideOf({ face }, dir);
     if (!s?.door || !(s.annex || s.plan) || !side || side !== backOf(face)) return 0;
@@ -445,7 +467,7 @@ export function buildingLayout(b, { zones, specOf }) {
     }
     const side = sideOf(A, dir);
     if (!side) return null;
-    const [nx, nz] = COMPASS[side], [aex, aez] = ext(A), [bex, bez] = ext(B), shift = offAt(from, A.face, dir) - offAt(to, face, OPPOSITE[dir]);
+    const [nx, nz] = COMPASS[side], [aex, aez] = ext(A), [bex, bez] = ext(B), shift = offAt(from, A.face, dir, to) - offAt(to, face, OPPOSITE[dir], from);
     // a door through a flat's back wall goes past its en-suite, on either side
     const gap = ROOM_GAP + (side === backOf(A.face) ? A.deep : 0) + (SIDE[norm(BEARING[side] + 180)] === backOf(face) ? deepOf(to) : 0);
     return { cx: ax + nx * ((aex + bex) / 2 + gap) + (nz ? shift : 0), cz: az + nz * ((aez + bez) / 2 + gap) + (nx ? shift : 0), y: A.floor };
@@ -471,13 +493,24 @@ export function buildingLayout(b, { zones, specOf }) {
     // a street door can be a pair of automatic glass doors, as wide as it says (flags.room.street_door)
     const sd = kind === 'front' ? streetDoorOf(from) : null, dw = sd ? sd.w : kind === 'door' ? Math.max(doorWOf(from, dir), doorWOf(to, OPPOSITE[dir])) : DOOR_W;
     const [nx, nz] = COMPASS[side], aDeep = side === backOf(A.face) ? A.deep : 0;
+    if (kind === 'door' && rooms[to] && !aDeep && (wholeOf(from, dir) || wholeOf(to, OPPOSITE[dir]))) {
+      // the stretch of wall the two rooms share, along the axis the wall runs
+      const B = rooms[to], bSide = SIDE[norm(BEARING[side] + 180)], k = nz ? 0 : 4;
+      const lo = Math.max(A.box[k], B.box[k]), hi = Math.min(A.box[k + 1], B.box[k + 1]), dw = r2(hi - lo - 0.04);
+      if (dw >= DOOR_W && !(bSide === backOf(B.face) && B.deep)) {
+        const w = opening(from, A, side, 0), m = r2((lo + hi) / 2), wallAt = nz ? [m, w[1], w[2]] : [w[0], w[1], m];
+        const g = ROOM_GAP, sides = { [from]: { ...onWalls(A, wallAt, dw), whole: true }, [to]: { ...onWalls(B, [wallAt[0] + nx * g, wallAt[1], wallAt[2] + nz * g], dw), whole: true } };
+        doors.push({ kind, from, dir, to, at: wallAt, sides, whole: true });
+        return;
+      }
+    }
     // on the room's own wall, and (through a flat's back wall) out past its en-suite at the end of its hall
-    const wallAt = opening(from, A, side, offAt(from, A.face, dir), dw), at = [r2(wallAt[0] + nx * aDeep), wallAt[1], r2(wallAt[2] + nz * aDeep)];
+    const wallAt = opening(from, A, side, offAt(from, A.face, dir, to), dw), at = [r2(wallAt[0] + nx * aDeep), wallAt[1], r2(wallAt[2] + nz * aDeep)];
     const sides = { [from]: { ...onWalls(A, wallAt, dw), ...(aDeep ? { deep: aDeep } : {}) } };
     if (rooms[to] && kind === 'door') {
       // the same opening on the far room's own wall, across the gap and the far room's own hall
       const B = rooms[to], bSide = SIDE[norm(BEARING[side] + 180)], bDeep = bSide === backOf(B.face) ? B.deep : 0, g = ROOM_GAP + bDeep;
-      opening(to, B, bSide, offAt(to, B.face, OPPOSITE[dir]), dw);
+      opening(to, B, bSide, offAt(to, B.face, OPPOSITE[dir], from), dw);
       sides[to] = { ...onWalls(B, [at[0] + nx * g, at[1], at[2] + nz * g], dw), ...(bDeep ? { deep: bDeep } : {}) };
     }
     doors.push({ kind, from, dir, to, at, sides, ...(sd ? { slide: true } : {}), ...(sd?.swing ? { swing: true } : {}), ...(sd?.hand ? { hand: true } : {}), ...(sd?.dark ? { dark: true } : {}), ...(sd?.glass ? { glass: sd.glass } : {}), ...(sd && sd.kind !== 'sliding' && sd.kind !== 'swing' ? { door: sd.kind } : {}), ...(sd?.keypad ? { keypad: true } : {}) });
@@ -546,13 +579,34 @@ export function buildingLayout(b, { zones, specOf }) {
     lifts[C] = { ground: exitTargets(car.exits, 'out')[0] || null, stops: placed };
   }
   // a street door names the facade it opens onto, so the Stage can stand you in it coming back in
+  // A HIDDEN ROOM (`flags.room.behind`: { room, at }): one no door reaches, standing flush against the back wall of a
+  // placed room `room`, `at` metres along it from its middle (to the host's right, as its u runs), facing the way the
+  // host faces, so its front wall is the host's back wall. It's reached however the text reaches it (the Echelon's
+  // boudoir, by the suite's mirrored wardrobe), and no doorway is cut either side, so nothing in the host gives it
+  // away. Across a host's en-suite band it stands beside the en-suite, never past it: `behind_annex` if they meet.
+  for (const r of b.rooms || []) {
+    const id = r.id, bh = Z.get(id)?.flags?.room?.behind, A = bh && rooms[bh.room];
+    if (!A || rooms[id] || !r.spec) continue;
+    const s = specOf(Z.get(id)), side = backOf(A.face), [nx, nz] = COMPASS[side], [ax, az] = mid(A);
+    const [aex, aez] = ext(A), [bex, bez] = ext({ w: s.w, d: s.d, face: A.face }), f = A.face * Math.PI / 180, rv = [Math.cos(f), -Math.sin(f)];
+    const off = Number(bh.at) || 0, half = (nz ? aez + bez : aex + bex) / 2 + ROOM_GAP;
+    const R = make(id, A.face, r2(ax + nx * half + rv[0] * off), r2(az + nz * half + rv[1] * off), A.floor);
+    R.behind = bh.room; R.foot = [R.box[0], R.box[1], R.box[4], R.box[5]];
+    rooms[id] = R;
+    const an = specOf(Z.get(bh.room))?.annex;
+    if (an && Math.min(an.u[1], off + s.w / 2) - Math.max(an.u[0], off - s.w / 2) > -ROOM_GAP + EPS) problems.push({ kind: 'behind_annex', zone: id, to: bh.room });
+    if (Math.abs(off) + s.w / 2 > A.w / 2 + EPS) problems.push({ kind: 'behind_off_wall', zone: id, to: bh.room });
+  }
   for (const f of b.front) if (rooms[f.from]) record('front', f.from, f.dir, f.to || null);
   for (const l of b.links) if (rooms[l.from]) record('link', l.from, l.dir, null);
 
   // two rooms overlap when what they cover does: the floor, and the en-suite, hall and balcony past it (footOf)
   const ids = Object.keys(rooms).sort();
   for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-    const P = rooms[ids[i]], Q = rooms[ids[j]], p = P.foot || [P.box[0], P.box[1], P.box[4], P.box[5]], q = Q.foot || [Q.box[0], Q.box[1], Q.box[4], Q.box[5]];
+    const P = rooms[ids[i]], Q = rooms[ids[j]];
+    // a hidden room stands in its host's en-suite band by design; behind_annex checks it against the en-suite itself
+    if (P.behind === ids[j] || Q.behind === ids[i]) continue;
+    const p = P.foot || [P.box[0], P.box[1], P.box[4], P.box[5]], q = Q.foot || [Q.box[0], Q.box[1], Q.box[4], Q.box[5]];
     const o = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
     if (o(p[0], p[1], q[0], q[1]) > EPS && o(P.box[2], P.box[3], Q.box[2], Q.box[3]) > EPS && o(p[2], p[3], q[2], q[3]) > EPS) problems.push({ kind: 'overlap', zone: ids[i], to: ids[j] });
   }

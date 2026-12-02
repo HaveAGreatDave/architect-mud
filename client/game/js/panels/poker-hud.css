@@ -1,0 +1,157 @@
+/* ---- the card table's controls, pinned to the felt (room-poker-hud.js, on the Room Stage and in GLASS) ----
+   Only while you're seated in a game. Coloured from the player's theme ([data-theme], client/shared/themes.css):
+   --accent is the line, --bg the glass, --text the lettering, --green/--red the call and the all-in, so a
+   player on another theme gets their own colours. Every length is in em off one font size that follows the
+   picture's size (container units on the layer, clamped), so it reads the same in a small pane and on a big
+   screen. Each .pkt is placed at its anchor by a transform each frame. */
+:is(#room-stage, .ow-pk) .rs-pkt {
+	position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; container-type: size;
+	--pk-a: var(--accent, #00f0ff); --pk-hot: var(--red, #ff2a6d); --pk-go: var(--green, #2bff88);
+	--pk-bg: color-mix(in srgb, var(--bg, #02060b) 80%, transparent); --pk-ink: var(--accent-ink, #02060b);
+	--pk-text: var(--text-bright, var(--text, #e6fbff)); --pk-dim: var(--text-dim, #8fb8c8);
+	--pk-tab: polygon(0 0, calc(100% - 0.7em) 0, 100% 0.7em, 100% 100%, 0.7em 100%, 0 calc(100% - 0.7em));
+	font-size: clamp(10px, 2.1cqmin, 17px);
+}
+:is(#room-stage, .ow-pk) .rs-pkt[hidden] { display: none; }
+:is(#room-stage, .ow-pk) .pkt {
+	position: absolute; left: 0; top: 0; pointer-events: auto; will-change: transform;
+	display: flex; flex-direction: column; align-items: center; gap: 0.35em;
+	font: 1em/1.2 var(--cy-lbl); letter-spacing: 0.08em; text-transform: uppercase; color: var(--pk-text);
+	--stem: 1.2em;
+}
+/* the glass panels: a tab with a cut corner, a hairline in the theme's accent, a brighter rule along the foot */
+:is(#room-stage, .ow-pk) :is(.pkt-pot, .pkt-stack, .pkt-mid) {
+	translate: -50% calc(-100% - var(--stem)); padding: 0.55em 0.85em 0.7em; clip-path: var(--pk-tab);
+	background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--pk-a) 6%, transparent) 0 1px, transparent 1px 3px),
+		linear-gradient(180deg, var(--pk-bg), color-mix(in srgb, var(--pk-a) 16%, var(--pk-bg)));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pk-a) 60%, transparent), inset 0 -2px 0 var(--pk-a);
+	backdrop-filter: blur(3px);
+	animation: pkt-in 0.22s ease-out both;
+}
+@keyframes pkt-in { from { opacity: 0; clip-path: polygon(0 100%, 100% 100%, 100% 100%, 0 100%); } }
+/* a hairline stem from the panel down to what it's about on the felt */
+:is(#room-stage, .ow-pk) .pkt::after {
+	content: ''; position: absolute; left: 50%; bottom: calc(-1 * var(--stem)); width: 1px; height: var(--stem); pointer-events: none;
+	background: linear-gradient(var(--pk-a), transparent);
+}
+:is(#room-stage, .ow-pk) .pkt-pot { pointer-events: none; min-width: 6em; }
+:is(#room-stage, .ow-pk) .pkt-pot span { color: var(--pk-a); font-size: 0.8em; letter-spacing: 0.22em; }
+:is(#room-stage, .ow-pk) .pkt-pot b { font: 700 1.45em/1 var(--cy-head); color: var(--pk-text); }
+:is(#room-stage, .ow-pk) .pkt-stack { gap: 0.45em; min-width: 11em; translate: var(--stem) calc(-100% - var(--stem)); }
+:is(#room-stage, .ow-pk) .pkt-stack::after { left: calc(-1 * var(--stem)); bottom: 0; width: var(--stem); height: 1px; background: linear-gradient(270deg, var(--pk-a), transparent); }
+:is(#room-stage, .ow-pk) .rs-pkt.acting .pkt-stack {
+	box-shadow: inset 0 0 0 1px var(--pk-a), inset 0 -3px 0 var(--pk-a), inset 0 0 2em color-mix(in srgb, var(--pk-a) 25%, transparent);
+	animation: pkt-in 0.22s ease-out both, pkt-breathe 1.4s ease-in-out infinite;
+}
+@keyframes pkt-breathe { 50% { filter: brightness(1.25); } }
+:is(#room-stage, .ow-pk) .pkt-k { color: var(--pk-dim); font-size: 0.8em; letter-spacing: 0.18em; }
+:is(#room-stage, .ow-pk) .pkt-mid { flex-direction: row; gap: 0.5em; }
+:is(#room-stage, .ow-pk) .pkt-muck { translate: calc(-100% - var(--stem)) -50%; }
+:is(#room-stage, .ow-pk) .pkt-muck::after { left: auto; right: calc(-1 * var(--stem)); bottom: 50%; width: var(--stem); height: 1px; background: linear-gradient(90deg, var(--pk-a), transparent); }
+/* your cards: a viewfinder laid over them that you click to turn them up, the hand read off them under it, on the
+   rail, clear of the board. It hangs from its top, and pokerPlace sizes the viewfinder to the cards each frame
+   (--hw, --hh) */
+:is(#room-stage, .ow-pk) .pkt-cards { translate: -50% 0; flex-direction: column-reverse; cursor: pointer; touch-action: none; user-select: none; }
+:is(#room-stage, .ow-pk) .pkt-cards::after { display: none; }
+:is(#room-stage, .ow-pk) .pkt-read {
+	display: flex; flex-direction: column; align-items: center; gap: 0.1em; padding: 0.35em 0.8em; white-space: nowrap;
+	clip-path: var(--pk-tab); background: var(--pk-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pk-a) 50%, transparent);
+}
+:is(#room-stage, .ow-pk) .pkt-read b { font: 700 1.05em var(--cy-head); color: var(--pk-a); }
+:is(#room-stage, .ow-pk) .pkt-read i { font: 600 1.05em var(--cy-mono); font-style: normal; color: var(--pk-text); text-transform: none; letter-spacing: 0.04em; }
+:is(#room-stage, .ow-pk) .pkt-read em { font-style: normal; color: var(--pk-go); font-size: 0.8em; }
+:is(#room-stage, .ow-pk) .pkt-cards:not(.up) .pkt-read i { display: none; }
+:is(#room-stage, .ow-pk) .pkt-hit {
+	--c: 1em; width: var(--hw, 7.5em); height: var(--hh, 4.2em); display: flex; align-items: flex-end; justify-content: center; box-sizing: border-box;
+	background:
+		linear-gradient(var(--pk-a), var(--pk-a)) left top / var(--c) 2px, linear-gradient(var(--pk-a), var(--pk-a)) left top / 2px var(--c),
+		linear-gradient(var(--pk-a), var(--pk-a)) right top / var(--c) 2px, linear-gradient(var(--pk-a), var(--pk-a)) right top / 2px var(--c),
+		linear-gradient(var(--pk-a), var(--pk-a)) left bottom / var(--c) 2px, linear-gradient(var(--pk-a), var(--pk-a)) left bottom / 2px var(--c),
+		linear-gradient(var(--pk-a), var(--pk-a)) right bottom / var(--c) 2px, linear-gradient(var(--pk-a), var(--pk-a)) right bottom / 2px var(--c);
+	background-repeat: no-repeat; opacity: 0.6; transition: opacity 0.15s, --c 0.15s;
+}
+:is(#room-stage, .ow-pk) .pkt-hit span { font-size: 0.7em; letter-spacing: 0.2em; color: var(--pk-a); opacity: 0.75; transition: opacity 0.15s; text-shadow: 0 0 0.4em var(--pk-bg), 0 0 0.2em var(--pk-bg); }
+:is(#room-stage, .ow-pk) .pkt-cards:hover .pkt-hit { opacity: 1; --c: 1.4em; }
+:is(#room-stage, .ow-pk) .pkt-cards:hover .pkt-hit span { opacity: 1; }
+/* the buttons: tabs in the theme's colours */
+:is(#room-stage, .ow-pk) :is(.pkt-b, .pkt-size button) {
+	cursor: pointer; border: 0; border-radius: 0; clip-path: var(--pk-tab); padding: 0.55em 0.9em; white-space: nowrap;
+	font: 1em/1 var(--cy-lbl); letter-spacing: 0.08em; text-transform: uppercase; color: var(--pk-text);
+	background: color-mix(in srgb, var(--pk-a) 14%, var(--pk-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pk-a) 55%, transparent);
+	transition: background 0.12s, transform 0.08s;
+}
+:is(#room-stage, .ow-pk) :is(.pkt-b, .pkt-size button):hover { background: color-mix(in srgb, var(--pk-a) 32%, var(--pk-bg)); }
+:is(#room-stage, .ow-pk) :is(.pkt-b, .pkt-size button):active { transform: translateY(1px); }
+:is(#room-stage, .ow-pk) .pkt-b.go { background: color-mix(in srgb, var(--pk-go) 22%, var(--pk-bg)); box-shadow: inset 0 0 0 1px var(--pk-go); }
+:is(#room-stage, .ow-pk) .pkt-b.hot { background: color-mix(in srgb, var(--pk-hot) 22%, var(--pk-bg)); box-shadow: inset 0 0 0 1px var(--pk-hot); }
+:is(#room-stage, .ow-pk) .pkt-b.cold { color: var(--pk-dim); background: var(--pk-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pk-dim) 60%, transparent); }
+:is(#room-stage, .ow-pk) .pkt-b.gold { background: var(--pk-a); color: var(--pk-ink); box-shadow: none; }
+:is(#room-stage, .ow-pk) .pkt-stack .pkt-b { width: 100%; }
+:is(#room-stage, .ow-pk) .pkt-size { display: flex; align-items: center; gap: 0.25em; }
+:is(#room-stage, .ow-pk) .pkt-size b { min-width: 4.8em; text-align: center; font: 700 1.15em var(--cy-head); color: var(--pk-a); }
+:is(#room-stage, .ow-pk) .pkt-size button { padding: 0.35em 0.6em; }
+/* the betting panel and the between-hands buttons are docked at the right edge of the picture, out of the middle,
+   where the table is. They're placed here, not each frame, and carry no stem down to the felt. */
+:is(#room-stage, .ow-pk) .pkt[data-dock] {
+	left: auto; top: auto; right: 1em; bottom: 5.5em; translate: none; transform: none !important; max-width: 40cqw;
+}
+:is(#room-stage, .ow-pk) .pkt[data-dock="top"] { bottom: auto; top: 4.5em; }
+:is(#room-stage, .ow-pk) .pkt[data-dock]::after { display: none; }
+:is(#room-stage, .ow-pk) .pkt-stack[data-dock] { min-width: 10em; }
+:is(#room-stage, .ow-pk) .pkt-gap { height: 0.4em; }
+/* the cards strip: the board and your own two, at the top middle of the picture, read without looking down at the felt */
+:is(#room-stage, .ow-pk) .pkt[data-dock="cards"] {
+	left: 50%; right: auto; top: 0.8em; bottom: auto; translate: -50% 0; max-width: 96cqw;
+	flex-direction: row; align-items: flex-end; gap: 1.1em; padding: 0.5em 0.8em 0.6em; pointer-events: auto;
+}
+:is(#room-stage, .ow-pk) .pkh-grp { display: flex; flex-direction: column; align-items: center; gap: 0.3em; }
+:is(#room-stage, .ow-pk) .pkh-grp > span { font-size: 0.65em; letter-spacing: 0.22em; color: var(--pk-dim); }
+:is(#room-stage, .ow-pk) .pkh-row { display: flex; gap: 0.3em; }
+:is(#room-stage, .ow-pk) .pkh-c {
+	position: relative; width: 2.7em; height: 3.8em; border-radius: 0.3em; display: block; overflow: hidden;
+	font: 700 1em/1 var(--cy-head); text-transform: none; letter-spacing: 0; font-style: normal;
+	background: linear-gradient(160deg, #fffdf6, #ece6d6); color: #15171c;
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 0.15em 0.45em rgba(0, 0, 0, 0.55), 0 0.02em 0 rgba(255, 255, 255, 0.6);
+}
+:is(#room-stage, .ow-pk) .pkh-c > b { position: absolute; left: 0.22em; top: 0.18em; display: flex; flex-direction: column; align-items: center; font-size: 0.95em; line-height: 0.95; }
+:is(#room-stage, .ow-pk) .pkh-c > b s { text-decoration: none; font-size: 0.85em; }
+:is(#room-stage, .ow-pk) .pkh-c > b.far { left: auto; top: auto; right: 0.22em; bottom: 0.18em; rotate: 180deg; }
+:is(#room-stage, .ow-pk) .pkh-c > u { position: absolute; inset: 0; display: grid; place-items: center; text-decoration: none; font-size: 1.7em; }
+:is(#room-stage, .ow-pk) .pkh-c.red { color: #c8202f; }
+:is(#room-stage, .ow-pk) .pkh-c.won { box-shadow: 0 0 0 2px var(--pk-go), 0 0 0.8em color-mix(in srgb, var(--pk-go) 60%, transparent), 0 0.15em 0.45em rgba(0, 0, 0, 0.55); }
+:is(#room-stage, .ow-pk) .pkh-c.empty { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+:is(#room-stage, .ow-pk) .pkh-c.back {
+	background: radial-gradient(circle at 50% 50%, #e0c070 0 0.35em, transparent 0.37em), repeating-linear-gradient(45deg, #8a1826 0 0.22em, #5c0e1b 0.22em 0.44em);
+	box-shadow: inset 0 0 0 0.2em #f4f1ea, inset 0 0 0 0.26em #e0c070, 0 0.15em 0.45em rgba(0, 0, 0, 0.55);
+}
+:is(#room-stage, .ow-pk) .pkh-c.dealt { animation: pkh-deal 0.35s cubic-bezier(.2,.8,.3,1.2) both; }
+:is(#room-stage, .ow-pk) .pkh-c.flip { animation: pkh-flip 0.3s ease-out both; }
+@keyframes pkh-deal { from { opacity: 0; transform: translateY(-0.8em) rotate(-8deg) scale(0.85); } }
+@keyframes pkh-flip { from { transform: perspective(20em) rotateY(90deg); } }
+/* the board as the ceiling sees it: a patch of baize under a lamp */
+:is(#room-stage, .ow-pk) .pkh-felt {
+	cursor: pointer; padding: 0.4em 0.7em 0.35em; border-radius: 1.6em / 1.2em;
+	background: radial-gradient(ellipse at 50% 40%, #2f8a52, #155a32 70%, #0d3c22);
+	box-shadow: inset 0 0 0 0.22em #3a2414, inset 0 0 0 0.3em #c9a25a, inset 0 0.6em 1.4em rgba(0, 0, 0, 0.35), 0 0.3em 1em rgba(0, 0, 0, 0.5);
+}
+:is(#room-stage, .ow-pk) .pkh-felt > span { color: #e9dfb8; }
+:is(#room-stage, .ow-pk) .pkh-felt > span em { font-style: normal; color: color-mix(in srgb, #e9dfb8 60%, transparent); margin-left: 0.5em; }
+:is(#room-stage, .ow-pk) .pkh-felt:hover > span em { color: #fff; }
+:is(#room-stage, .ow-pk) .pkh-pot { font: 700 0.8em var(--cy-head); letter-spacing: 0.12em; color: #f5d77a; }
+:is(#room-stage, .ow-pk) .pkh-mine.up .pkh-row { filter: drop-shadow(0 0 0.5em color-mix(in srgb, var(--pk-a) 45%, transparent)); }
+:is(#room-stage, .ow-pk) .pkt-figs { display: grid; grid-template-columns: repeat(3, auto); gap: 0.2em 0.9em; width: 100%; }
+:is(#room-stage, .ow-pk) .pkt-figs span { display: flex; flex-direction: column; font-size: 0.65em; letter-spacing: 0.18em; color: var(--pk-dim); }
+:is(#room-stage, .ow-pk) .pkt-figs b { font: 700 1.45em/1.1 var(--cy-head); color: var(--pk-text); letter-spacing: 0.02em; }
+:is(#room-stage, .ow-pk) .pkt-raise { display: flex; flex-direction: column; align-items: stretch; gap: 0.35em; width: 100%; padding: 0.4em 0; border-block: 1px solid color-mix(in srgb, var(--pk-a) 25%, transparent); }
+:is(#room-stage, .ow-pk) .pkt-raise .pkt-size { justify-content: space-between; }
+:is(#room-stage, .ow-pk) .pkt-pre button { flex: 1; font-size: 0.8em; padding: 0.35em 0.3em; }
+:is(#room-stage, .ow-pk) .pkt-slide input { width: 100%; accent-color: var(--pk-a); cursor: pointer; }
+:is(#room-stage, .ow-pk) .pkh-mine { cursor: pointer; touch-action: none; user-select: none; }
+:is(#room-stage, .ow-pk) .pkh-hand { font-size: 0.75em; color: var(--pk-a); min-height: 1.2em; text-transform: none; letter-spacing: 0.04em; }
+@media (max-width: 600px) { :is(#room-stage, .ow-pk) .pkt[data-dock="cards"] { font-size: 0.8em; gap: 0.6em; } }
+@media (prefers-reduced-motion: reduce) { :is(#room-stage, .ow-pk) :is(.pkt-pot, .pkt-stack, .pkt-mid) { animation: none !important; } }
+/* in GLASS (.ow-pk, freelook-view.js owPokerTick) the layer wears the Room Stage's quiet skin: the theme's mono face at
+   the text game's sizes, as room-stage.css's QUIET section sets for #room-stage */
+.ow-pk { position: absolute; inset: 0; pointer-events: none; --cy-head: var(--font-mono); --cy-lbl: var(--font-mono); --cy-mono: var(--font-mono); }
+/* the quiet skin's size (room-stage.css QUIET), last so it wins on both hosts: this sheet loads after room-stage.css */
+:is(#room-stage, .ow-pk) .rs-pkt { font-size: clamp(9px, 1.6cqmin, 13px); }

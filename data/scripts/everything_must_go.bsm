@@ -43,6 +43,8 @@ NPC npc_emg_pim
 
 ACTION npc_emg_vance spreads his arms.
 
+MOOD Vance Pellow smug
+
 Vance Pellow:
 Good morning, Coldwater. Everything you see today was in somebody's flat last week.
 
@@ -60,6 +62,8 @@ LOWER_THIRD_END
 
 CAM 3 MEDIUM on Jolene
 
+MOOD Jolene Marsh happy
+
 ACTION npc_emg_jolene holds up the toaster.
 
 Jolene Marsh:
@@ -76,9 +80,13 @@ They don't make them like that any more. They don't make them at all, actually. 
 
 EVENT LAUGHTER
 
+ANIM Vance Pellow laugh
+
 CAM 2 MEDIUM on Pim
 
 ACTION npc_emg_pim picks up the phone.
+
+MOOD Pim bored
 
 Pim:
 Vance, I've got a caller on line three.
@@ -98,6 +106,8 @@ ACTION npc_emg_vance leans in.
 Vance Pellow:
 Was. Was her toaster.
 
+MOOD Vance Pellow determined
+
 Pim:
 She wants to buy it back.
 
@@ -109,6 +119,8 @@ Then the price just went up. Sentimental value.
 Jolene Marsh:
 Forty credits.
 
+MOOD Pim sad
+
 Pim:
 She's crying.
 
@@ -116,6 +128,8 @@ Vance Pellow:
 Forty-five.
 
 EVENT LAUGHTER
+
+ANIM Vance Pellow point
 
 ::scene LOT TWO
 
@@ -129,6 +143,8 @@ Lot two. A family photograph, frame included.
 Vance Pellow:
 Lovely frame. Real wood. You can take the family out.
 
+MOOD Jolene Marsh shocked
+
 Jolene Marsh:
 Vance, that's my sister.
 
@@ -141,6 +157,8 @@ EVENT LAUGHTER
 
 Jolene Marsh:
 She said she was moving.
+MOOD Jolene Marsh sad
+
 
 Vance Pellow:
 She did move. Twelve credits, Coldwater.
@@ -153,6 +171,8 @@ Line one wants the toaster and the sister.
 Vance Pellow:
 The sister isn't for sale. Yet.
 
+ANIM Vance Pellow holdup
+
 EVENT LAUGHTER
 
 ::scene LAST LOT
@@ -161,11 +181,15 @@ CAM 2 MEDIUM on Pim
 
 ACTION npc_emg_pim picks up the phone.
 
+MOOD Pim afraid
+
 Pim:
 Vance, there's a man on line six. He's from the bank.
 
 Vance Pellow:
 Tell him we're live.
+
+MOOD Vance Pellow afraid
 
 Pim:
 He says he knows. He says he's in reception.
@@ -180,12 +204,16 @@ ACTION npc_emg_pim looks at the phones.
 Pim:
 And the phones.
 
+MOOD Vance Pellow determined
+
 CAM 1 WIDE
 
 ACTION npc_emg_vance looks into the camera.
 
 Vance Pellow:
 You heard him, Coldwater. Everything must go.
+
+ANIM Vance Pellow spread
 
 EVENT APPLAUSE
 

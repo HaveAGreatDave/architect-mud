@@ -51,7 +51,7 @@ function def(id, name, layers) {
     config: { duration: +(reach * 0.25).toFixed(4), layers } };
 }
 
-export const SURFACES = Object.freeze(['pave', 'road', 'chrome', 'grate', 'wood', 'dirt', 'grass']);
+export const SURFACES = Object.freeze(['pave', 'road', 'chrome', 'grate', 'wood', 'dirt', 'grass', 'carpet', 'void']);
 
 export const BUILTINS = [
   def('fs-pave', 'Footstep: concrete', step([
@@ -89,6 +89,18 @@ export const BUILTINS = [
     noise({ hz: 1400, q: 0.6, d: 0.06, r: 0.03, gain: 0.19, colour: 'pink' }),
     noise({ type: 'lowpass', hz: 420, q: 0.5, d: 0.03, r: 0.015, gain: 0.12 }),
   ], [noise({ type: 'highpass', hz: 4200, q: 0.5, d: 0.04, r: 0.02, gain: 0.02, delay: 0.02 })])),
+  def('fs-carpet', 'Footstep: carpet', step([
+    noise({ hz: 400, q: 0.8, d: 0.03, r: 0.02, gain: 0.16 }),
+    tone({ hz: 95, to: 80, d: 0.035, r: 0.02, gain: 0.06 }),
+    noise({ hz: 2400, q: 0.6, d: 0.05, r: 0.02, gain: 0.05, colour: 'pink' }),
+  ], [])),
+  // a void room's wireframe floor (flags.room.void, the In Between): nothing to strike, so the foot lands on the grid
+  // as a soft glassy tick with a faint shimmer after it, the same family as the room's own print light
+  def('fs-void', 'Footstep: void grid', step([
+    tone({ hz: 1320, mod: 3.01, index: 0.6, indexEnd: 0.05, d: 0.07, r: 0.06, gain: 0.05 }),
+    tone({ hz: 1980, d: 0.05, r: 0.05, gain: 0.02, delay: 0.012 }),
+    noise({ type: 'highpass', hz: 6000, q: 0.5, d: 0.02, r: 0.02, gain: 0.015 }),
+  ], [tone({ hz: 2640, d: 0.12, r: 0.1, gain: 0.008, delay: 0.06 })])),
   // wet ground in rain: a thin slap of water over the step
   def('fs-wet', 'Footstep: wet', [
     noise({ type: 'highpass', hz: 3000, q: 0.6, d: 0.035, r: 0.02, gain: 0.07 }),
@@ -151,6 +163,9 @@ export function surfaceOf(c, lx = 0, ly = 0, { laneHalf = 0.12, deck = false } =
   if (c.bt) return 'pave';             // a building's own forecourt
   return BIOME[c.biome] || 'pave';
 }
+// Indoors: a room's `flags.floor` (sent as `ground` on room_view) to a step. Wood unless the room says otherwise.
+const FLOOR = { boards: 'wood', concrete: 'pave', stone: 'pave', tile: 'pave', linoleum: 'pave', carpet: 'carpet', metal: 'chrome', dirt: 'dirt' };
+export const floorSurface = (floor) => FLOOR[floor] || 'wood';
 export const wetWeather = (wx) => /rain|storm|drizzle|shower|acid|sleet/.test(String(wx || '').toLowerCase());
 
 // How much plays at each Sound Detail (client/shared/settings.js sfxDetail): nothing at off, the

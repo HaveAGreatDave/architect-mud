@@ -139,7 +139,8 @@
       "field": "zone_district_925_903",
       "shift_start": 0
     },
-    "personality": "charter_pilot"
+    "personality": "charter_pilot",
+    "trade": "pilot"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u2_2",

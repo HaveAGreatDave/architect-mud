@@ -1,0 +1,23 @@
+{
+  "name": "streetfoes",
+  "version": "1.0.0",
+  "description": "Placed enemies in the street on foot (GLASS). Each stands at a spot on its tile; walk inside its notice range and it sees you and comes at you, get away inside the grace time and it gives up and walks home, let it reach you and the ordinary tick fight starts. Walkers are kept out of the zone's threat roll by an aggro gate, so range is the only way a fight starts on foot. Sends street_foes (position, state, last beat, hp) to each walker's view. A fight starting shakes its tile: bystanders back off, watch or phone it in; a gang flanks and may break when its leader falls; a body lies where it fell while its corpse lasts. RAM only.",
+  "commands": [],
+  "hooks": [],
+  "events": {
+    "emits": [
+      "police.dispatch"
+    ],
+    "consumes": [
+      "foot.pos",
+      "player.logout"
+    ]
+  },
+  "ticks": [
+    "1s"
+  ],
+  "dependencies": [
+    "freelook",
+    "aerialmap"
+  ]
+}

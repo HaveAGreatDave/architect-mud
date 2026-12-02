@@ -4,21 +4,102 @@
   "bg_color": "#2b2620",
   "description": "A front flat on the second floor, two windows onto Filament Street and the streetlight directly outside one of them, which is either a feature or the reason the last tenant left. The floor slopes toward the front wall by an amount you stop noticing in about a week.",
   "exits": {
-    "south": "zone_filament_landing"
+    "north": "zone_filament_landing"
   },
   "flags": {
+    "building_name": "Filament Buildings",
+    "building_type": "apartment",
     "floor": "boards",
     "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
     "rent_cost": 55,
+    "room": {
+      "d": 5.8,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              -2.18,
+              5.17
+            ],
+            "r": 0.65
+          },
+          {
+            "at": [
+              1.31,
+              0.85
+            ],
+            "r": 0.35
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "north": -0.64
+      },
+      "face": 180,
+      "floor_m": 5.07,
+      "h": 2.97,
+      "panes": [
+        {
+          "a": 1.79,
+          "b": 2.89,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 4.19,
+          "b": 5.29,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 0.34,
+          "b": 1.44,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -2.06,
+          "b": -0.96,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 6.46
+    },
     "window": {
       "description": "Two sash windows onto Filament Street, the nearer one washed in flat orange all night from the lamp outside.",
       "light": 0.8,
       "name": "the street windows",
       "visibility": 0.85
-    }
+    },
+    "world_exit_zone": "zone_district_897_905"
   },
   "grid_x": 0,
-  "grid_y": -1,
+  "grid_y": 2,
   "grid_z": 1,
   "id": "zone_filament_unit_3",
   "map_id": "map_int_filament",

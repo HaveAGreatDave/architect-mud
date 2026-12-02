@@ -10,6 +10,11 @@
     "interactions": [
       "lean"
     ],
+    "spot": {
+      "along": 12.9,
+      "wall": "right"
+    },
+    "spot_staff": true,
     "wardrobe": true
   },
   "hp": null,

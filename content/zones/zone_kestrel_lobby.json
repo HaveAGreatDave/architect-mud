@@ -3,8 +3,10 @@
   "description": "A lobby faced in Solenne's pale stone for the first three metres and painted plasterboard after that. Steel mailboxes line one wall, half the names out of date. The lift doors are taped shut with \"out of order\" on the tape. The stair climbs a glass tower you can see the street through.",
   "exits": {
     "down": "zone_util_zone_kestrel_lobby",
+    "east": "zone_kestrel_u0_e",
     "south": "zone_district_913_908",
-    "up": "zone_kestrel_f3"
+    "up": "zone_kestrel_f3",
+    "west": "zone_kestrel_u0_w"
   },
   "flags": {
     "building_name": "The Flute",
@@ -12,6 +14,44 @@
     "floor": "tile",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 10.3,
+      "doors": {
+        "east": 1.13,
+        "south": -0.91,
+        "up": [
+          -0.9,
+          4.73
+        ],
+        "west": 1.13
+      },
+      "face": 180,
+      "h": 4.44,
+      "panes": [
+        {
+          "a": 0.55,
+          "b": 1.67,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.6,
+          "y1": 2.4
+        },
+        {
+          "a": -1.65,
+          "b": -0.05,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.6,
+          "y1": 2.4
+        }
+      ],
+      "street_door": {
+        "kind": "single",
+        "w": 1
+      },
+      "studio": false,
+      "w": 3.93
+    },
     "window": {
       "description": "The stair tower is glazed from the pavement to the roof, so the lobby gets daylight down the full height of the building. Marrow Street goes past on the other side of it.",
       "light": 0.85,

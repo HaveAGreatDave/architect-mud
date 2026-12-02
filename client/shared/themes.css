@@ -23,8 +23,8 @@
 	--bg2: #e9e6de;
 	--bg3: #ddd9cf;
 	--border: #c8c3b6;
-	--text: #3a3834;
-	--text-dim: #6f6a5e;
+	--text: #272623;
+	--text-dim: #514d44;
 	--text-bright: #1a1916;
 	--accent: #c4197f;
 	--accent-dim: #f5cfe5;
@@ -42,8 +42,8 @@
 	--bg2: #e2eaf6;
 	--bg3: #d4e0f0;
 	--border: #a8c0de;
-	--text: #1c2e4a;
-	--text-dim: #476488;
+	--text: #192943;
+	--text-dim: #3b5371;
 	--text-bright: #08182e;
 	--accent: #1a60d0;
 	--accent-dim: #bcd4f0;
@@ -61,8 +61,8 @@
 	--bg2: #f5eccc;
 	--bg3: #ecd8b0;
 	--border: #c8a870;
-	--text: #3c2c10;
-	--text-dim: #6f5a3c;
+	--text: #34260e;
+	--text-dim: #624f35;
 	--text-bright: #1a1008;
 	--accent: #c07000;
 	--accent-dim: #f8e4b0;
@@ -81,7 +81,7 @@
 	--bg3: #ccecda;
 	--border: #90d0a8;
 	--text: #1a3028;
-	--text-dim: #3d6b5b;
+	--text-dim: #345b4d;
 	--text-bright: #081818;
 	--accent: #1a9050;
 	--accent-dim: #b0e8cc;
@@ -100,7 +100,7 @@
 	--bg3: #e2dcf4;
 	--border: #b8a8d8;
 	--text: #2a1e48;
-	--text-dim: #7060a0;
+	--text-dim: #55497a;
 	--text-bright: #100a30;
 	--accent: #5030b0;
 	--accent-dim: #d0c4f0;
@@ -119,7 +119,7 @@
 	--bg3: #d4d8de;
 	--border: #a8b0bc;
 	--text: #1e2530;
-	--text-dim: #505f73;
+	--text-dim: #435061;
 	--text-bright: #0a1018;
 	--accent: #2878a8;
 	--accent-dim: #b8d4e8;
@@ -138,7 +138,7 @@
 	--bg3: #e4e4de;
 	--border: #c0c0b8;
 	--text: #1a1a18;
-	--text-dim: #706868;
+	--text-dim: #585252;
 	--text-bright: #000000;
 	--accent: #d42040;
 	--accent-dim: #fcccd4;
@@ -157,7 +157,7 @@
 	--bg3: #dee4ea;
 	--border: #b4bec8;
 	--text: #181e28;
-	--text-dim: #4a6070;
+	--text-dim: #425564;
 	--text-bright: #081018;
 	--accent: #0d7a50;
 	--accent-dim: #c0e8d8;
@@ -384,8 +384,8 @@
 	--bg2: #e6e9ef;
 	--bg3: #dce0e8;
 	--border: #bcc0cc;
-	--text: #4c4f69;
-	--text-dim: #63677a;
+	--text: #252734;
+	--text-dim: #4c4f5e;
 	--text-bright: #1e2030;
 	--accent: #1e66f5;
 	--accent-dim: #d6e2ff;
@@ -403,8 +403,8 @@
 	--bg2: #f0e6da;
 	--bg3: #e6dccb;
 	--border: #cfc4b0;
-	--text: #575279;
-	--text-dim: #656177;
+	--text: #272536;
+	--text-dim: #504c5e;
 	--text-bright: #393552;
 	--accent: #b4637a;
 	--accent-dim: #f0dfe4;
@@ -422,8 +422,8 @@
 	--bg2: #ece3c9;
 	--bg3: #e0d4b2;
 	--border: #c2b184;
-	--text: #3b3222;
-	--text-dim: #6f6142;
+	--text: #282217;
+	--text-dim: #554b33;
 	--text-bright: #211a0e;
 	--accent: #b5601a;
 	--accent-dim: #ecd9be;
@@ -441,8 +441,8 @@
 	--bg2: #f8e6f6;
 	--bg3: #f2d9ef;
 	--border: #e0aede;
-	--text: #4a2b52;
-	--text-dim: #8a4f8a;
+	--text: #38203e;
+	--text-dim: #704070;
 	--text-bright: #2a0f34;
 	--accent: #e6217f;
 	--accent-dim: #fbcce4;
@@ -498,8 +498,8 @@
 	--bg2: #e4e9cf;
 	--bg3: #d9e0bf;
 	--border: #bcc79c;
-	--text: #4a5340;
-	--text-dim: #6f7a5c;
+	--text: #23281f;
+	--text-dim: #4a513d;
 	--text-bright: #333c28;
 	--accent: #6f942e;
 	--accent-dim: #d5e2b4;
@@ -517,8 +517,8 @@
 	--bg2: #ecdcc8;
 	--bg3: #e3cfb5;
 	--border: #cbb193;
-	--text: #4b3a2a;
-	--text-dim: #7a6449;
+	--text: #271e16;
+	--text-dim: #574734;
 	--text-bright: #332417;
 	--accent: #c0562b;
 	--accent-dim: #ecd0b8;
@@ -625,4 +625,156 @@
 	--yellow: #dcc274;
 	--cyan: #6fbcae;
 	--purple: #c496c4;
+}
+
+/* Cyanide — near-black teal base, cyan as the lead: accent, borders and glow */
+[data-theme="cyanide"] {
+	--bg: #061114;
+	--bg2: #0a1a1f;
+	--bg3: #10262d;
+	--border: #1d4a55;
+	--text: #c4eef4;
+	--text-dim: #6fa6b0;
+	--text-bright: #ecfdff;
+	--accent: #22d8f0;
+	--accent-dim: #073a44;
+	--green: #4fe0a0;
+	--red: #ff6b7a;
+	--orange: #ffa45c;
+	--yellow: #f2dc6b;
+	--cyan: #5ff0ff;
+	--purple: #a99cff;
+}
+
+/* Cyanotype — blueprint-paper white with a cool cast, deep cyan lead */
+[data-theme="cyanotype"] {
+	--bg: #eef8fa;
+	--bg2: #ddf0f4;
+	--bg3: #cbe6ec;
+	--border: #7fb6c2;
+	--text: #0c2a31;
+	--text-dim: #2e5760;
+	--text-bright: #021418;
+	--accent: #00788c;
+	--accent-dim: #bfe8f0;
+	--green: #11753f;
+	--red: #b8202c;
+	--orange: #a8520f;
+	--yellow: #7a6400;
+	--cyan: #006a7c;
+	--purple: #5a33a3;
+}
+
+/* Lacquer — warm cream paper, vermilion lead: the cream-and-red pairing */
+[data-theme="lacquer"] {
+	--bg: #f7f0e1;
+	--bg2: #efe5d0;
+	--bg3: #e6d8bc;
+	--border: #c9ab86;
+	--text: #2e1a14;
+	--text-dim: #6e4f42;
+	--text-bright: #1a0b07;
+	--accent: #c42a1c;
+	--accent-dim: #f4d2c4;
+	--green: #2f6e3a;
+	--red: #a8141c;
+	--orange: #b4520f;
+	--yellow: #7d5e00;
+	--cyan: #1d6a74;
+	--purple: #6b2f7a;
+}
+
+/* Delft — porcelain ivory, cobalt lead: blue-and-white china */
+[data-theme="delft"] {
+	--bg: #f8f6ef;
+	--bg2: #eeebe0;
+	--bg3: #e2ddcd;
+	--border: #a9b3c9;
+	--text: #14213f;
+	--text-dim: #4a5878;
+	--text-bright: #070f26;
+	--accent: #1f4fb0;
+	--accent-dim: #d3def5;
+	--green: #2a6b45;
+	--red: #b02a2a;
+	--orange: #a9581a;
+	--yellow: #7a6200;
+	--cyan: #11677e;
+	--purple: #5b3aa0;
+}
+
+/* Matcha — oat-milk cream, deep tea-green lead */
+[data-theme="matcha"] {
+	--bg: #f4f1e4;
+	--bg2: #e9e6d3;
+	--bg3: #dcd9c0;
+	--border: #a9b48a;
+	--text: #1f2a17;
+	--text-dim: #55613f;
+	--text-bright: #0e170a;
+	--accent: #3f7a2a;
+	--accent-dim: #d8e6c4;
+	--green: #2f7a2f;
+	--red: #b3332a;
+	--orange: #ad5c16;
+	--yellow: #7c6500;
+	--cyan: #1d6f6a;
+	--purple: #6a3e86;
+}
+
+/* Oxblood — deep burgundy leather, cream lead: cream-and-red inverted */
+[data-theme="oxblood"] {
+	--bg: #230c0e;
+	--bg2: #2e1214;
+	--bg3: #3c1a1c;
+	--border: #6b2e2e;
+	--text: #f0e2cc;
+	--text-dim: #b8957f;
+	--text-bright: #fff6e6;
+	--accent: #f2dcb4;
+	--accent-dim: #4a1f1f;
+	--green: #9fc98a;
+	--red: #ff6a5c;
+	--orange: #f0a060;
+	--yellow: #f0d27a;
+	--cyan: #84c4c0;
+	--purple: #d09ad8;
+}
+
+/* Racing — British racing green, brass and cream lead */
+[data-theme="racing"] {
+	--bg: #0c1b14;
+	--bg2: #12251b;
+	--bg3: #1a3125;
+	--border: #2f5340;
+	--text: #ece4cc;
+	--text-dim: #a2a283;
+	--text-bright: #fbf6e4;
+	--accent: #d8b45a;
+	--accent-dim: #2c3a22;
+	--green: #7fd08f;
+	--red: #f07468;
+	--orange: #e8a05a;
+	--yellow: #eed27a;
+	--cyan: #78c8bc;
+	--purple: #c4a0e0;
+}
+
+/* Admiral — ink navy, saffron lead: a naval dress uniform */
+[data-theme="admiral"] {
+	--bg: #0b1226;
+	--bg2: #111a33;
+	--bg3: #182342;
+	--border: #2c3c66;
+	--text: #e6e2d4;
+	--text-dim: #8f97b3;
+	--text-bright: #fbf8ee;
+	--accent: #f2a51e;
+	--accent-dim: #2e2a26;
+	--green: #6fd09a;
+	--red: #f06a6a;
+	--orange: #f5a053;
+	--yellow: #f4d15c;
+	--cyan: #66c8e8;
+	--purple: #b39cf2;
 }

@@ -24,6 +24,29 @@ export function texture2D(gl, { w, h, depth = false, format = null, type = null,
   return t;
 }
 
+// A painted picture as a mipmapped texture: `src` is anything texImage2D takes (a canvas, an ImageBitmap). sRGB by
+// default, so a sample is linear; REPEAT for a material that tiles; anisotropic filtering where the device has it.
+// Null if the upload fails, with the texture deleted. Uploads to whichever unit is active.
+// (the extension is per context, and asking for it is what turns it on there, so it's kept by context)
+const ANISO = new WeakMap();
+export function pictureTexture(gl, src, { srgb = true, repeat = true, aniso = 8 } = {}) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  try { gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src); }
+  catch { gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteTexture(t); return null; }
+  gl.generateMipmap(gl.TEXTURE_2D);
+  const wr = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr);
+  if (!ANISO.has(gl)) ANISO.set(gl, gl.getExtension('EXT_texture_filter_anisotropic') || null);
+  const anisoExt = ANISO.get(gl);
+  if (anisoExt && aniso > 1) gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, aniso);
+  return t;
+}
+
 // Whether what's drawn into `fb` (a framebuffer, or null for the canvas) is float. A copy of its picture taken by blit
 // has to be float too: WebGL2 refuses a blit between float and fixed-point colour, and a multisampled source wants the
 // same format exactly. GLASS draws into an RGBA16F target where it can (gl/hdr.js); the Room Stage's canvas is 8-bit.

@@ -12,11 +12,12 @@
     "seat_idx": 3,
     "spot": {
       "at": [
-        3.6,
-        5.65
+        3.73,
+        3.76
       ],
       "turn": 0
-    }
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

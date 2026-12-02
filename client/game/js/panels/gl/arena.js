@@ -357,7 +357,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
       }
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('arena link: ' + gl.getProgramInfoLog(p));
       const u = {};
-      return { p, u: (n) => (u[n] ??= gl.getUniformLocation(p, n)) };
+      return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) };
     };
     const LIT = prog(LIT_VS, LIT_FS), ICE = prog(ICE_VS, ICE_FS), PT = prog(PT_VS, PT_FS), POST = prog(POST_VS, POST_FS);
     const INK = prog(INK_VS, INK_FS), FANS = prog(RINK_CROWD_VS, RINK_CROWD_FS), LINES = prog(POST_VS, LINES_FS);

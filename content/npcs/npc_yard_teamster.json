@@ -158,7 +158,8 @@
       "cargo trousers with too many pockets",
       "steel-caps worn to the steel"
     ],
-    "personality": "labourer"
+    "personality": "labourer",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_restassured_u1_1",

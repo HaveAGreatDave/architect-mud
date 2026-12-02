@@ -224,6 +224,93 @@ export const FIELD = {
   "loop": [ 0.3, 28.3 ],
   "lufs": -23.9
  },
+ "lap_soft": {
+  "id": "smp_field_lap_soft",
+  "kind": "bed",
+  "dur": 20.558,
+  "loop": [ 0.3, 20.3 ],
+  "lufs": -27.4
+ },
+ "wavelets": {
+  "id": "smp_field_wavelets",
+  "kind": "bed",
+  "dur": 22.57,
+  "loop": [ 0.3, 22.3 ],
+  "lufs": -23.3
+ },
+ "surf_heavy": {
+  "id": "smp_field_surf_heavy",
+  "kind": "bed",
+  "dur": 28.578,
+  "loop": [ 0.3, 28.3 ],
+  "lufs": -21.8
+ },
+ "surf_storm": {
+  "id": "smp_field_surf_storm",
+  "kind": "bed",
+  "dur": 30.563,
+  "loop": [ 0.3, 30.3 ],
+  "lufs": -19.4
+ },
+ "quay_slap": {
+  "id": "smp_field_quay_slap",
+  "kind": "bed",
+  "dur": 20.558,
+  "loop": [ 0.3, 20.3 ],
+  "lufs": -31.3
+ },
+ "crash_small": {
+  "id": "smp_field_crash_small",
+  "kind": "calls",
+  "dur": 22.805,
+  "slices": [
+   [ 0.3, 3.5,
+    -18.3 ],
+   [ 4.05, 3.5,
+    -18.7 ],
+   [ 7.8, 3.5,
+    -20.3 ],
+   [ 11.55, 3.5,
+    -18.8 ],
+   [ 15.3, 3.5,
+    -16.3 ],
+   [ 19.05, 3.5,
+    -16 ] ]
+ },
+ "crash_big": {
+  "id": "smp_field_crash_big",
+  "kind": "calls",
+  "dur": 28.813,
+  "slices": [
+   [ 0.3, 4.5,
+    -9.9 ],
+   [ 5.05, 4.5,
+    -10.8 ],
+   [ 9.8, 4.5,
+    -11.5 ],
+   [ 14.55, 4.5,
+    -9.8 ],
+   [ 19.3, 4.5,
+    -10.1 ],
+   [ 24.05, 4.5,
+    -10.7 ] ]
+ },
+ "crash_storm": {
+  "id": "smp_field_crash_storm",
+  "kind": "calls",
+  "dur": 29.074,
+  "slices": [
+   [ 0.3, 5.5,
+    -17.5 ],
+   [ 6.05, 5.5,
+    -16 ],
+   [ 11.8, 5.5,
+    -17.2 ],
+   [ 17.55, 5.5,
+    -17.1 ],
+   [ 23.3, 5.5,
+    -14.3 ] ]
+ },
  "goose": {
   "id": "smp_field_goose",
   "kind": "calls",

@@ -28,6 +28,8 @@ import { COMIC, COMIC_LIGHT_GLSL } from './comic-light.js';
 import { vehicleLightOf, cabinComicOf } from './house-style.js';
 
 const INK_UNIT = 27;   // the ink lines' texture (gl/toon.js); clear of the cabin's 6 and 7 and the light grid's 8..10
+const KIT_SUN_UNIT = 19, KIT_SUN_N_UNIT = 16;   // and its near cascade (uKSunNT) on 16, which no other layer uses   // the city's sun map for the marks (uKSunT); no other layer uses 19
+const KIT_REFL_UNIT = 18;   // the street's reflection buffer, for the kit's puddles (uKitReflT); no other layer uses 18
 const SHIP_LIGHT_DEFAULT = [0.55, 0.95, 0.45];   // windshield.js shipLightOf
 const STRIDE = 15;
 const GROUP_ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);   // uGroupM for everything not placed   // pos3, colour3, alpha1, normal3, metal1, local3, tex1
@@ -67,6 +69,7 @@ function putVertex(d, o, v, r, g, b, qa, nn, mk, L, tx, C) {
 // off it would crawl across the dash every frame the aircraft moved. Only interior faces carry it;
 // everything else passes 0 for `tex` and the texture block is skipped.
 
+import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 const VERT = `#version 300 es
 in vec3 aPos;
 in vec3 aColor;
@@ -96,6 +99,12 @@ uniform vec2 uRetShift;
 // A retained group's own placement (bayGroup's 'xf'): a rigid part kept once at rest and moved here, in the window's
 // frame, by a matrix the CPU works out from the clock. The identity for everything else.
 uniform mat4 uGroupM;
+// The ground's height (gl/ground-height.js, RENDER_TUNE.groundZ): a vehicle, a hoodoo or a boulder in the
+// wildlands stands on it, each vertex lifted by the ground under it, so a rig on a slope pitches with it.
+// Off (0) for the own ship, which windshield.js lifts by its centre, and for the cabin.
+uniform vec2 uGzWc;
+uniform float uGzOn;
+${GROUND_HEIGHT_GLSL}
 // ⚠ CENTROID, BECAUSE OF MSAA. With multisampling a pixel a triangle only partly covers is shaded
 // ONCE, at the pixel centre, even when that centre lies outside the triangle, and every varying is
 // EXTRAPOLATED to it. On a thin part at a low resolution-dial step (the Drake's minigun at 54%)
@@ -134,6 +143,7 @@ void main() {
   vec4 wp = uModel * vec4(seatAtt(aPos), 1.0);
   wp.xy += uRetShift;
   wp = uGroupM * wp;
+  if (uGzOn > 0.5) wp.z += groundHeight(wp.xy + uGzWc);
   // Under the surface the outline wavers, as anything seen through moving water does. Only below
   // uWaterZ, which is far under the world unless a hull is afloat, so every other solid is untouched.
   float wdz = uWaterZ - wp.z;
@@ -193,6 +203,49 @@ uniform vec2 uMarkN;      // the share of a mark's ambient the night leaves it, 
 // The street kit's wet look (RENDER_TUNE.kitWet): the map window's centre in world tiles, so a puddle
 // stays on its bit of lane as the window recentres, and the gain (0 is the kit as it was).
 uniform vec4 uMarkW;
+// The street's reflection buffer for the kit's puddles (draw's 'kitRefl', the main pass only): xy the canvas in
+// pixels, z its strength (0 is off, the puddles as they were), w how hard it's raining now (the rings); uKitT the
+// frame's clock in seconds.
+uniform sampler2D uKitReflT; uniform vec4 uKitRefl; uniform float uKitT;
+const float KIT_RAIN_CELL = 0.0224;   // tiles: about 40 cm of puddle to each drop (as gl/ground.js RAIN_CELL)
+// The city's sun map for the marks (draw's 'kitSun': context.js worldSun, the walls' far cascade): the street kit's lane
+// and walkways in the shadows of the buildings over them. The ground's shadow hulls are drawn under the kit and hidden
+// by it, so until this a kit street had no building shadow on it at all. x on, y the map's texel, z its bias.
+uniform highp sampler2D uKSunT; uniform mat4 uKSunVP; uniform vec3 uKSun;
+// and the near cascade (context.js nearFrame), the tiles round the eye at a finer texel, taking over where it covers so
+// the shadow on the walkway at your feet isn't the far map's blocks. x on, y texel, z bias, as uKSun.
+uniform highp sampler2D uKSunNT; uniform mat4 uKSunNVP; uniform vec3 uKSunN;
+// One bilinear percentage-closer tap: the 2 by 2 texels round 'uv' compared with 'r' and blended by where 'uv' falls
+// between their centres ('t' the texel). 1 lit, 0 in shadow.
+float kitPcf(highp sampler2D m, vec2 uv, float r, float t) {
+  vec2 st = uv / t - 0.5, f = fract(st), b = (floor(st) + 0.5) * t;
+  float a = step(r, textureLod(m, b, 0.0).r), c = step(r, textureLod(m, b + vec2(t, 0.0), 0.0).r);
+  float d = step(r, textureLod(m, b + vec2(0.0, t), 0.0).r), e = step(r, textureLod(m, b + vec2(t, t), 0.0).r);
+  return mix(mix(a, c, f.x), mix(d, e, f.x), f.y);
+}
+float kitSunMap(highp sampler2D m, mat4 vp, vec3 k, vec3 wp, out float cover) {
+  vec3 p = (vp * vec4(wp, 1.0)).xyz * 0.5 + 0.5;
+  // outside the map's box is lit, never shadowed (as context.js sunShadow); the taps stay unconditional
+  float inside = (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) ? 0.0 : 1.0;
+  vec2 e = min(p.xy, 1.0 - p.xy);
+  cover = clamp(min(e.x, e.y) * 10.0, 0.0, 1.0) * inside;
+  vec2 uv = clamp(p.xy, 0.0, 1.0);
+  float r = clamp(p.z - k.z * 2.0, 0.0, 1.0), t = k.y;
+  // ⚠ BILINEAR PCF, FOUR OF THEM OVER A TEXEL AND A HALF. The lane is seen nearly flat and close, so one texel of the
+  // near map (about 10 cm) covers 20 to 40 pixels of walkway, and any sum of hard taps, four or eight, drew the shadow's
+  // edge as a staircase of those texels. Each tap here compares the 2 by 2 texels round it and blends the four answers
+  // by where it falls between them, so the edge is a ramp across a texel rather than a step.
+  float s = kitPcf(m, uv + vec2(-0.75, -0.75) * t, r, t) + kitPcf(m, uv + vec2(0.75, -0.75) * t, r, t)
+          + kitPcf(m, uv + vec2(-0.75, 0.75) * t, r, t) + kitPcf(m, uv + vec2(0.75, 0.75) * t, r, t);
+  return 1.0 - (1.0 - s * 0.25) * inside;
+}
+float kitSunVis(vec3 wp) {
+  if (uKSun.x < 0.5) return 1.0;
+  float cf, cn;
+  float far = kitSunMap(uKSunT, uKSunVP, uKSun, wp, cf);
+  float near = kitSunMap(uKSunNT, uKSunNVP, uKSunN, wp, cn);
+  return uKSunN.x > 0.5 ? mix(far, near, cn) : far;
+}
 // The city's own lights, the same list the mass shader takes (world.js pickLights), and the night
 // outside them. Off (0 lights, dim 1) on every draw that does not hand them over.
 uniform int uWLN;
@@ -765,12 +818,14 @@ void main() {
     float night = uMarkP.x, day = 1.0 - night;
     if (vTex >= -4) {
       float nl = max(0.0, dot(n, uMarkL)), sky = 0.5 + 0.5 * n.z;
-      float k = (0.34 + 0.20 * sky) * mix(1.0, uMarkN.x, night) + 0.62 * nl * uMarkP.z;
+      // the sun's strength here, through the city's shadow (kitSunVis): every sun term below, light, highlight and glint, takes it
+      float sunK = uMarkP.z * kitSunVis(vPos);
+      float k = (0.34 + 0.20 * sky) * mix(1.0, uMarkN.x, night) + 0.62 * nl * sunK;
       if (vTex == -2) k *= 1.0 - 0.22 * uMarkP.y;
       float spec = 0.0;
       if (vTex != -2) {
         float nh = max(0.0, dot(n, normalize(uMarkL + v)));
-        spec = pow(nh, vTex == -4 ? 40.0 : 18.0) * (vTex == -4 ? 0.9 : 0.42 + 0.4 * uMarkP.y) * uMarkP.z;
+        spec = pow(nh, vTex == -4 ? 40.0 : 18.0) * (vTex == -4 ? 0.9 : 0.42 + 0.4 * uMarkP.y) * sunK;
       }
       float nb = night * 0.32;
       c = clamp(c * k * (1.0 - nb) + vec3(30.0, 38.0, 58.0) / 255.0 * nb + spec, 0.0, 1.0);
@@ -786,7 +841,7 @@ void main() {
           float mx = max(max(c.r, c.g), max(c.b, 1.0 / 255.0));
           float r = clamp((0.30 + 0.45 * fres) * (1.0 + 0.9 * wet) * uMarkW.z, 0.0, 0.88);
           c = mix(c, env * (0.55 + 0.45 * c / mx), r);
-          c += pow(max(0.0, dot(R, uMarkL)), 60.0 + 200.0 * wet) * (0.5 + 0.9 * wet) * uMarkP.z;
+          c += pow(max(0.0, dot(R, uMarkL)), 60.0 + 200.0 * wet) * (0.5 + 0.9 * wet) * sunK;
         }
         if (wet > 0.02 && vPos.z < 0.006) {
           vec2 pw = (vPos.xy + uMarkW.xy) * 4.0;
@@ -794,7 +849,35 @@ void main() {
           float level = mix(0.80, 0.42, wet), band = max(0.03, fwidth(f) * 1.5);
           float pud = smoothstep(level, level + band, f) * min(1.0, uMarkW.z);
           float wr = clamp(0.10 + 0.85 * fres, 0.0, 0.9);
-          vec3 water = mix(c * 0.45, env, wr) + pow(max(0.0, dot(R, uMarkL)), 300.0) * 1.2 * uMarkP.z;
+          // ── AND THE CITY IN IT (uKitRefl.z, the main pass only) ──
+          // The puddle mirrors the street's own reflection buffer, the one the ground's puddles read (gl/ground.js):
+          // the signs, windows and lamps over the lane, laid over the sky where nothing stands above. Without it a
+          // wet lane at night held only the sky's gradient, which at night is next to black. While it rains, drops
+          // land in it and rings bend what it shows, as on the ground (uKitRefl.w the rain, faded off with distance
+          // because a ring under a pixel is noise; by distance rather than fwidth, as this is deep in branches).
+          vec3 sky = env;
+          if (uKitRefl.z > 0.0) {
+            vec2 ruv = gl_FragCoord.xy / uKitRefl.xy;
+            float near = 1.0 - smoothstep(0.5, 1.3, length(uEye - vPos));
+            if (uKitRefl.w > 0.001 && pud > 0.01 && near > 0.001) {
+              vec2 rp = (vPos.xy + uMarkW.xy) / KIT_RAIN_CELL, rd = vec2(0.0);
+              float rate = 0.55 + 1.1 * uKitRefl.w;
+              for (int k = 0; k < 2; k++) {
+                vec2 q = rp + float(k) * vec2(0.37, 0.61);
+                vec2 cc = floor(q), fq = fract(q) - 0.5;
+                float h = fract(sin(dot(cc, vec2(127.1, 311.7)) + float(k) * 17.13) * 43758.5453);
+                float age = fract(uKitT * rate + h);
+                vec2 d = fq - (vec2(fract(h * 13.7), fract(h * 71.3)) - 0.5) * 0.5;
+                float r = length(d), w = (r - age * 0.45) / 0.05;
+                rd += (r > 1e-4 ? d / r : vec2(0.0)) * (exp(-w * w) * (1.0 - age));
+              }
+              ruv += rd * (3.0 * uKitRefl.w * pud * near / uKitRefl.y);
+            }
+            vec4 im = texture(uKitReflT, ruv);
+            sky = im.rgb + env * (1.0 - im.a);
+            wr = clamp(wr * (0.6 + 0.4 * uKitRefl.z), 0.0, 0.95);
+          }
+          vec3 water = mix(c * 0.45, sky, wr) + pow(max(0.0, dot(R, uMarkL)), 300.0) * 1.2 * sunK;
           c = mix(c * (1.0 - 0.25 * wet), water, pud);
         }
         c = clamp(c, vec3(0.0), vec3(1.0));
@@ -1392,7 +1475,7 @@ export function createSolidsLayer(gl, opt = {}) {
     color: gl.getAttribLocation(prog, 'aColor'),
     alpha: gl.getAttribLocation(prog, 'aAlpha'),
     viewProj: gl.getUniformLocation(prog, 'uViewProj'),
-    model: gl.getUniformLocation(prog, 'uModel'),
+    model: gl.getUniformLocation(prog, 'uModel'), gzOn: gl.getUniformLocation(prog, 'uGzOn'), gzWc: gl.getUniformLocation(prog, 'uGzWc'), gzTex: gl.getUniformLocation(prog, 'uGZTex'), gzRect: gl.getUniformLocation(prog, 'uGZRect'), gzK: gl.getUniformLocation(prog, 'uGZK'),
     attA: gl.getUniformLocation(prog, 'uAttA'), attB: gl.getUniformLocation(prog, 'uAttB'), attOn: gl.getUniformLocation(prog, 'uAttOn'),
     nMat: gl.getUniformLocation(prog, 'uNMat'), nMatOn: gl.getUniformLocation(prog, 'uNMatOn'),
     lmSun: gl.getUniformLocation(prog, 'uLmSun'), lmOn: gl.getUniformLocation(prog, 'uLmOn'), lmK: gl.getUniformLocation(prog, 'uLmK'), lmL: gl.getUniformLocation(prog, 'uLmL'),
@@ -1426,6 +1509,9 @@ export function createSolidsLayer(gl, opt = {}) {
     markHor: gl.getUniformLocation(prog, 'uMarkHor'), markTop: gl.getUniformLocation(prog, 'uMarkTop'), markG: gl.getUniformLocation(prog, 'uMarkG'),
     markN: gl.getUniformLocation(prog, 'uMarkN'),
     markW: gl.getUniformLocation(prog, 'uMarkW'),
+    kSunT: gl.getUniformLocation(prog, 'uKSunT'), kSunVP: gl.getUniformLocation(prog, 'uKSunVP'), kSun: gl.getUniformLocation(prog, 'uKSun'),
+    kSunNT: gl.getUniformLocation(prog, 'uKSunNT'), kSunNVP: gl.getUniformLocation(prog, 'uKSunNVP'), kSunN: gl.getUniformLocation(prog, 'uKSunN'),
+    kitReflT: gl.getUniformLocation(prog, 'uKitReflT'), kitRefl: gl.getUniformLocation(prog, 'uKitRefl'), kitT: gl.getUniformLocation(prog, 'uKitT'),
     vCutA: gl.getUniformLocation(prog, 'uVCutA'), vCutB: gl.getUniformLocation(prog, 'uVCutB'), vCutZ: gl.getUniformLocation(prog, 'uVCutZ'), vCutT: gl.getUniformLocation(prog, 'uVCutT'),
   };
   const wlP = new Float32Array(36), wlC = new Float32Array(36), wlR = new Float32Array(12);
@@ -1825,6 +1911,7 @@ export function createSolidsLayer(gl, opt = {}) {
     if (wt) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, wt); gl.uniform1i(cl.uWSun, 6); }
     gl.activeTexture(gl.TEXTURE0);
   }
+  let gzTag = null, gzTex = null;   // the ground's height planes (gl/ground-height.js)
   function draw(cam, cssH, opts = {}) {
     const first = opts.film ? filmAt : 0, n = opts.film ? count - filmAt : filmAt;
     const runs = !opts.film && ret && ret.n ? ret.runs : null;
@@ -1845,6 +1932,14 @@ export function createSolidsLayer(gl, opt = {}) {
     // draw, and the whole room clips away to nothing. See drawInterior.
     gl.uniformMatrix4fv(loc.viewProj, false, opts.vp || viewProjMatrix(cam, cssH, opts.near, opts.far));
     gl.uniformMatrix4fv(loc.model, false, model || IDENT);
+    // The ground's height on unit 14, for the world's solids only (not the own ship, not the cabin).
+    const gz = !model && !cabin ? opts.gz : null, gzT = gz && gz.height;
+    if (loc.gzOn) {
+      gl.uniform1f(loc.gzOn, gzT ? 1 : 0);
+      if (gzT && gzT !== gzTag) { gzTag = gzT; gzTex = uploadGroundHeight(gl, gzTex, gzT, 14); }
+      bindGroundHeight(gl, loc, 14, gzTex, gzT, gz && gz.gzK || { gentle: 1, cliff: 1, tier: 0.42 });
+      gl.uniform2f(loc.gzWc, gz ? gz.wcx || 0 : 0, gz ? gz.wcy || 0 : 0);
+    }
     // ⚠ SET ON EVERY DRAW, ON or OFF. A prewarmed program can be shared by more than one layer, and a
     // uniform left on by the ship's draw would light the next layer's faces with the ship's sun.
     const S = model ? shipP : null;
@@ -1896,6 +1991,32 @@ export function createSolidsLayer(gl, opt = {}) {
       gl.uniform3f(loc.markL, 0, 0, 1); gl.uniform3f(loc.markL2, 0, 0, 1); gl.uniform4f(loc.markP, 0, 0, 0, 0); gl.uniform2f(loc.markN, 1, 0); gl.uniform4f(loc.markW, 0, 0, 0, 0);
       gl.uniform3f(loc.markHor, 0, 0, 0); gl.uniform3f(loc.markTop, 0, 0, 0); gl.uniform3f(loc.markG, 0, 0, 0);
     }
+    // The kit's puddles read the street's reflection buffer (world.js 'kitRefl', the main pass only, so the mirror
+    // pass never reads the buffer it's drawing into). ⚠ ITS OWN UNIT, BOUND TO NULL WHEN OFF: a sampler left on a
+    // unit that holds the frame's own target is a feedback loop the draw refuses, sampled or not.
+    const KR = M && M.w && M.w[2] > 0 && opts.kitRefl && opts.kitRefl.tex ? opts.kitRefl : null;
+    if (loc.kitReflT) {
+      gl.activeTexture(gl.TEXTURE0 + KIT_REFL_UNIT); gl.bindTexture(gl.TEXTURE_2D, KR ? KR.tex : null); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(loc.kitReflT, KIT_REFL_UNIT);
+    }
+    gl.uniform4f(loc.kitRefl, KR ? KR.w || 1 : 1, KR ? KR.h || 1 : 1, KR ? Math.min(1, KR.gain || 0) : 0, KR ? Math.min(1, KR.rain || 0) : 0);
+    gl.uniform1f(loc.kitT, KR ? KR.time || 0 : 0);
+    // the city's sun map for the marks (context.js worldSun, 'kitSun'): the kit's lane in the buildings' shadows. Its own
+    // unit, bound to null when there's none, for the reason over KIT_REFL_UNIT.
+    const KS = M && opts.kitSun && opts.kitSun.tex ? opts.kitSun : null;
+    if (loc.kSunT) {
+      gl.activeTexture(gl.TEXTURE0 + KIT_SUN_UNIT); gl.bindTexture(gl.TEXTURE_2D, KS ? KS.tex : null); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(loc.kSunT, KIT_SUN_UNIT);
+    }
+    if (KS) gl.uniformMatrix4fv(loc.kSunVP, false, KS.vp);
+    gl.uniform3f(loc.kSun, KS ? 1 : 0, KS ? KS.texel || 0 : 0, KS ? KS.bias || 0 : 0);
+    const KN = KS && opts.kitSunN && opts.kitSunN.tex ? opts.kitSunN : null;
+    if (loc.kSunNT) {
+      gl.activeTexture(gl.TEXTURE0 + KIT_SUN_N_UNIT); gl.bindTexture(gl.TEXTURE_2D, KN ? KN.tex : null); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(loc.kSunNT, KIT_SUN_N_UNIT);
+    }
+    if (KN) gl.uniformMatrix4fv(loc.kSunNVP, false, KN.vp);
+    gl.uniform3f(loc.kSunN, KN ? 1 : 0, KN ? KN.texel || 0 : 0, KN ? KN.bias || 0 : 0);
     gl.uniform1f(loc.waterZ, opts.water != null ? opts.water : -1e9);
     gl.uniform1f(loc.waterT, (performance.now() / 1000) % 1000);
     gl.uniform4f(loc.kitFade, 0, 0, 1e9, 1);

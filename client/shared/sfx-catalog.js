@@ -1083,6 +1083,43 @@
         // The foil finally giving and the stack shifting inside.
         { waveform: 'noise', noiseMix: 1, delay: 0.45, filter: { type: 'lowpass', freq: 1500, q: 0.7 }, adsr: { a: 0.005, d: 0.14, s: 0, r: 0.1 }, gain: 0.18 } ] } },
 
+    // The prologue's Starter Gear bag (client/game/js/panels/gearbag.js), one cue per beat of its effects.
+    { id: 'gearbag-drop', name: 'Gear bag — the pack drops in and lands', group: 'cards', category: 'sfx', priority: 6,
+      config: { duration: 0.8, layers: [
+        { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 600, q: 0.8 }, pitchBend: { to: 200, time: 0.5 }, adsr: { a: 0.25, d: 0.2, s: 0, r: 0.1 }, gain: 0.14 },
+        { waveform: 'sine', freq: 110, delay: 0.42, pitchBend: { to: 48, time: 0.18 }, adsr: { a: 0.002, d: 0.22, s: 0, r: 0.12 }, gain: 0.32 },
+        { waveform: 'noise', noiseMix: 1, delay: 0.42, filter: { type: 'lowpass', freq: 900, q: 0.7 }, adsr: { a: 0.002, d: 0.12, s: 0, r: 0.08 }, gain: 0.16 } ] } },
+    { id: 'gearbag-charge', name: 'Gear bag — strain before the rip', group: 'cards', category: 'sfx', priority: 7,
+      config: { duration: 0.4, layers: [
+        { waveform: 'sawtooth', freq: 70, pitchBend: { to: 180, time: 0.3 }, filter: { type: 'lowpass', freq: 700, q: 4 }, adsr: { a: 0.08, d: 0.2, s: 0.3, r: 0.08 }, gain: 0.12 },
+        { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 2500, q: 1.5 }, adsr: { a: 0.2, d: 0.1, s: 0, r: 0.08 }, gain: 0.07 } ] } },
+    { id: 'gearbag-burst', name: 'Gear bag — the mouth bursts with light', group: 'cards', category: 'sfx', priority: 8,
+      config: { duration: 1.6, layers: [
+        { waveform: 'sine', freq: 80, pitchBend: { to: 36, time: 0.3 }, adsr: { a: 0.002, d: 0.35, s: 0, r: 0.2 }, gain: 0.35 },
+        { waveform: 'noise', noiseMix: 1, filter: { type: 'lowpass', freq: 2400, q: 0.7 }, adsr: { a: 0.002, d: 0.3, s: 0, r: 0.25 }, gain: 0.2 },
+        { waveform: 'noise', noiseMix: 1, delay: 0.05, filter: { type: 'highpass', freq: 5000, q: 0.7 }, adsr: { a: 0.01, d: 0.9, s: 0, r: 0.4 }, gain: 0.07 },
+        ...[523, 659, 784, 1047, 1319].map((f, i) => ({ waveform: 'sine', freq: f, delay: 0.06 + i * 0.07, adsr: { a: 0.004, d: 0.7, s: 0, r: 0.35 }, gain: 0.06 })),
+        { waveform: 'triangle', freq: 2093, delay: 0.4, detune: 7, adsr: { a: 0.01, d: 0.8, s: 0, r: 0.4 }, gain: 0.025 } ] } },
+    { id: 'gearbag-whoosh', name: 'Gear bag — a card dealt through the air', group: 'cards', category: 'sfx', priority: 5,
+      config: { duration: 0.5, layers: [
+        { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 500, q: 1.4 }, pitchBend: { to: 2600, time: 0.35 }, adsr: { a: 0.18, d: 0.2, s: 0, r: 0.1 }, gain: 0.16 } ] } },
+    { id: 'gearbag-reveal', name: 'Gear bag — face up, a shimmer', group: 'cards', category: 'sfx', priority: 6,
+      config: { duration: 1.1, layers: [
+        ...[1568, 1760, 2093, 2637, 3136].map((f, i) => ({ waveform: 'sine', freq: f, delay: i * 0.045, adsr: { a: 0.003, d: 0.45, s: 0, r: 0.25 }, gain: 0.035 })),
+        { waveform: 'noise', noiseMix: 1, filter: { type: 'highpass', freq: 6000, q: 0.7 }, adsr: { a: 0.05, d: 0.5, s: 0, r: 0.2 }, gain: 0.05 } ] } },
+    { id: 'gearbag-equip', name: 'Gear bag — a wearable piece, heavier sting', group: 'cards', category: 'sfx', priority: 7,
+      config: { duration: 0.9, layers: [
+        { waveform: 'sine', freq: 98, pitchBend: { to: 55, time: 0.2 }, adsr: { a: 0.002, d: 0.3, s: 0, r: 0.15 }, gain: 0.28 },
+        { waveform: 'square', freq: 392, filter: { type: 'lowpass', freq: 1800, q: 1 }, adsr: { a: 0.004, d: 0.4, s: 0, r: 0.2 }, gain: 0.05 },
+        { waveform: 'square', freq: 587, delay: 0.09, filter: { type: 'lowpass', freq: 2200, q: 1 }, adsr: { a: 0.004, d: 0.5, s: 0, r: 0.25 }, gain: 0.05 } ] } },
+    { id: 'gearbag-tick', name: 'Gear bag — the light moves to another button', group: 'cards', category: 'ui', priority: 3,
+      config: { duration: 0.08, layers: [
+        { waveform: 'square', freq: 1400, filter: { type: 'lowpass', freq: 3000, q: 1 }, adsr: { a: 0.001, d: 0.03, s: 0, r: 0.02 }, gain: 0.05 } ] } },
+    { id: 'gearbag-stow', name: 'Gear bag — the piece lands in your pack', group: 'cards', category: 'sfx', priority: 5,
+      config: { duration: 0.5, layers: [
+        { waveform: 'sine', freq: 880, pitchBend: { to: 1760, time: 0.08 }, adsr: { a: 0.002, d: 0.12, s: 0, r: 0.08 }, gain: 0.07 },
+        { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 900, q: 1 }, adsr: { a: 0.002, d: 0.06, s: 0, r: 0.05 }, gain: 0.12 } ] } },
+
     { id: 'cards-slide', name: 'Cards — card slides off the stack', group: 'cards', category: 'sfx', priority: 4,
       config: { duration: 0.22, layers: [
         { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 1250, q: 1.1 }, adsr: { a: 0.012, d: 0.11, s: 0, r: 0.07 }, gain: 0.13 },

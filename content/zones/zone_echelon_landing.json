@@ -27,16 +27,20 @@
         "downlights": true,
         "runner": {
           "hex": "#2a1f2e"
+        },
+        "walls": {
+          "hex": "#3b2a1e",
+          "kind": "walnut",
+          "on": [
+            "back",
+            "front"
+          ]
         }
       },
       "doors": {
         "down": [
-          0,
-          1.1
-        ],
-        "up": [
-          0,
-          3
+          -0.24,
+          3.15
         ]
       },
       "face": 0,
@@ -45,6 +49,7 @@
         "left",
         "right"
       ],
+      "ground": "teak",
       "h": 3,
       "hull": {
         "sides": [
@@ -59,6 +64,20 @@
             3.67
           ]
         ]
+      },
+      "stair": {
+        "at": [
+          1.2,
+          1.21
+        ],
+        "climb": "back",
+        "form": "companion",
+        "hatch": {
+          "coaming": 0.05,
+          "lid": "hinged"
+        },
+        "pitch": 70,
+        "w": 0.7
       },
       "studio": false,
       "tone": {

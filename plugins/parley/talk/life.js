@@ -1,0 +1,283 @@
+// parley small talk: somebody's life. Family, love, friends, pets, what they do for
+// fun, music, the feeds, books, their body, their age, what they wear.
+// See smalltalk.js for the shape of a topic.
+
+export const LIFE = {
+  family: {
+    match: [
+      [/\b(?:do you have|have you got|got any) (?:a )?(?:family|brothers?|sisters?|siblings|parents|relatives|folks)\b/, 0.95],
+      [/\b(?:your|ur) (?:family|mum|mom|mother|dad|father|parents|brother|sister|folks|gran|grandma|grandad|nan|uncle|aunt|cousin)\b/, 0.9],
+      [/\bare your parents (?:alive|around|still)\b/, 0.95],
+    ],
+    state: 'family',
+    states: {
+      kin: ["There's {kin}. That's my lot.", "{kin}. We look after each other.", "Just {kin}. Small family, big arguments.", "{kin}. You've probably met them. Everyone has."],
+      none: {
+        stranger: ["Not really. It's just me.", "Some. We don't talk.", "Bit personal, that.", "Somewhere. Not here.", "My mum's still going. Barely. Yours?"],
+        familiar: ["My parents are gone. I've got a brother out past the Curtain, if he's still alive.", "My mum's in a home in the north. I visit when I can afford the fare.", "It's just me. Has been a long time. I'm fine with it, mostly.", "Big family. Too big. I moved out to get some quiet."],
+      },
+    },
+    terse: ["No.", "Not your business."],
+    duty: ["I don't discuss my family on shift."],
+    robot: ["I have a manufacturer. I don't think that counts."],
+    warm: ["Oh, loads! Don't get me started, I'll be here all night."],
+    yes: ["That's nice. Hold on to them.", "Lucky you."],
+    no: ["Yeah. It's a lot of us, these days.", "Sorry. That's hard."],
+    answer: ["Families, eh?", "Yeah. Can't live with them."],
+  },
+  kids: {
+    match: [[/\b(?:do you have|have you got|got any) (?:kids|children|a son|a daughter|a kid|a baby)\b/, 0.95], [/\b(?:your|ur) (?:kids|children|son|daughter|baby)\b/, 0.9], [/\bdo you want (?:kids|children)\b/, 0.95]],
+    stances: {
+      none: ["No kids. Can barely look after myself.", "No. Wouldn't bring a kid into this.", "Not that I know of. Ha. No.", "No. Maybe one day. Probably not."],
+      some: ["One. She's at school, if she's gone in today.", "Two boys. Eat me out of house and home.", "Got a little one. Doesn't sleep. So I don't either.", "Grown up and gone. They call sometimes."],
+    },
+    weights: { none: 2, some: 1 },
+    terse: ["No.", "Why?"],
+    robot: ["No."],
+    yes: ["Aw. How old?", "Hard work, isn't it?"],
+    no: ["Probably sensible.", "Me neither, really."],
+  },
+  partner: {
+    match: [
+      [/\bare you (?:married|seeing (?:someone|anyone|somebody)|with someone|with anyone|taken|engaged|divorced)\b/, 0.96],
+      [/\b(?:do you have|have you got|got) (?:a )?(?:partner|boyfriend|girlfriend|husband|wife|other half|fella|bloke)\b/, 0.96],
+      [/\b(?:your|ur) (?:partner|boyfriend|girlfriend|husband|wife|other half)\b/, 0.9],
+    ],
+    state: 'partner',
+    states: {
+      taken: {
+        stranger: ["I'm with somebody, yeah.", "Taken. Sorry.", "Yeah, I'm seeing someone."],
+        familiar: ["{partner}. Don't tell everybody.", "Me and {partner}. It's early days.", "{partner}, yeah. Don't make it weird."],
+      },
+      none: {
+        stranger: ["That's a bit forward.", "Why do you ask?", "Not at the moment.", "No. And I'm not looking.", "Was. Not any more. Long story."],
+        familiar: ["No. Had someone once. Didn't work out.", "Single. It's cheaper.", "No. I work too much for that.", "Nobody'd have me. I'm joking. Mostly."],
+      },
+    },
+    terse: ["No.", "Not your business."],
+    duty: ["I'm on duty. Personal questions can wait."],
+    robot: ["No."],
+    answer: ["Good luck to you.", "Huh. Right."],
+  },
+  love: {
+    match: [[/\b(?:love life|dating|romance|in love|ever been in love|true love|soulmate|relationships?|heartbreak|heartbroken)\b/, 0.8], [/\bhave you ever been in love\b|\bdo you believe in love\b/, 0.95]],
+    stances: {
+      romantic: ["Once. Properly. Never got over it, really.", "I believe in it. Haven't found it, but I believe in it.", "Love's the only thing worth anything. Shame it doesn't pay."],
+      cynical: ["Love? Something people sell you.", "Tried it. Gave it back.", "Love's lovely till the rent's due."],
+      private: ["That's a bit personal.", "Buy me a drink first.", "Ask me again when I know you."],
+    },
+    terse: ["No.", "Don't."],
+    robot: ["I don't think I'm built for it."],
+    warm: ["Oh, love! I'm always in love. It never works out."],
+  },
+  friends: {
+    match: [[/\b(?:do you have|have you got|got) (?:many |any |a lot of )?friends\b/, 0.95], [/\b(?:your|ur) (?:friends|mates|best friend|pals)\b|\bwho are your friends\b|\bwill you be my friend\b|\bcan we be friends\b|\bare we friends\b/, 0.92]],
+    lines: {
+      stranger: ["A few. The good kind.", "Some. Not as many as I used to.", "Friends? Around here? A couple.", "We've just met. Let's not rush it.", "Mostly people from work. That's sad, isn't it?"],
+      familiar: ["You're all right, you. Count yourself on the list.", "Course we're friends. Don't make it weird.", "Few good ones. You're getting there."],
+      wary: ["Friends? You and me? Not yet."],
+    },
+    terse: ["Some.", "Not you."],
+    robot: ["I'm not sure I can have friends. I can be friendly."],
+    warm: ["Oh, everybody's my friend! Well, nearly."],
+  },
+  lonely: {
+    match: [[/\bare you lonely\b|\bdo you get lonely\b|\bdo you live alone\b|\bon your own\b/, 0.92]],
+    lines: ["Sometimes. Doesn't everyone?", "Bit. Evenings are the worst.", "No. I like my own company. Mostly.", "Lonely? In this crowd? Every day.", "Not while I'm working. After, maybe."],
+    terse: ["No.", "Sometimes."],
+    robot: ["I'm alone most of the night. I don't mind it."],
+  },
+  pets: {
+    match: [[/\b(?:do you have|have you got|got) (?:a |any )?(?:pets?|animals?|cat|dog|bird|fish)\b/, 0.95], [/\b(?:your|ur) (?:pet|cat|dog)\b|\bpets?\b/, 0.8], [/\b(?:cat|cats|kitten|kitty|dog|dogs|puppy|doggy)\b/, 0.7], [/\b(?:cat|dog) person\b/, 0.95]],
+    stances: {
+      cat: ["I've got a cat. Well, she's got me.", "Cat person. They don't pretend to like you.", "There's a cat that comes to my window. I feed it. That counts.", "My cat hates everybody. I love her."],
+      dog: ["Dog person, me. Always will be.", "I had a dog when I was little. Best friend I ever had.", "I'd love a dog. Landlord says no."],
+      none: ["No pets. Can't afford to feed myself.", "No. They die and break your heart.", "Allergic. To all of them, somehow.", "There's rats in my building. Does that count?"],
+    },
+    terse: ["No.", "Cats."],
+    robot: ["Animals don't like me. I think it's the hum."],
+    warm: ["Oh, do you have a pet? Tell me everything."],
+    yes: ["Aw. What's its name?", "Good. Everybody needs something to look after."],
+    no: ["Probably sensible.", "You should get one. They make it bearable."],
+    answer: ["Aw.", "Ha. Sounds about right.", "Lovely."],
+  },
+  animals: {
+    match: [[/\b(?:birds?|pigeons?|geese|goose|gulls?|seagulls?|rats?|mice|animals?|wildlife)\b/, 0.6]],
+    lines: ["Pigeons everywhere. Rats with wings.", "There's geese down by the water. Don't go near them.", "The gulls'll take the food out of your hand.", "Rats are bigger every year. I swear it.", "I like the birds. They don't want anything from you."],
+    terse: ["Vermin.", "Don't care."],
+    robot: ["The birds avoid me."],
+  },
+  hobbies: {
+    match: [
+      [/\bwhat do you do (?:for fun|in your (?:free|spare) time|when you are not working|after work|on your days off)\b/, 0.97],
+      [/\b(?:any|got any|do you have any) (?:hobbies|interests|hobby)\b|\bwhat are your (?:hobbies|interests)\b/, 0.97],
+      [/\bhow do you (?:relax|unwind|switch off|have fun)\b|\bwhat do you like doing\b|\bwhat do you like to do\b/, 0.95],
+      [/\b(?:hobby|hobbies|free time|spare time|days? off)\b/, 0.8],
+    ],
+    stances: {
+      quiet: ["Not much. I sleep, mostly.", "I read. Badly, but I read.", "Watch the feeds. Fall asleep. Same every night.", "Sit by the window and watch people. Sounds sad, it isn't."],
+      social: ["Drink. Talk rubbish with my friends. Repeat.", "Cards, on a Thursday. I always lose.", "Go out. Dancing, if my knees let me.", "Watch the game with a few mates. Shout at the screen."],
+      making: ["I fix things. Old radios, mostly.", "I draw a bit. Don't ask to see.", "I grow tomatoes in a bucket on the roof. Three, this year.", "Cooking. When I've got the money for food."],
+      none: ["Fun? I work. Then I sleep. Then I work.", "I don't get spare time. I get tired time.", "Used to have hobbies. Then I got a job."],
+    },
+    terse: ["Sleep.", "Nothing.", "Drink."],
+    duty: ["I train. Keeps me sharp."],
+    robot: ["I recharge. It isn't a hobby, but it's what I do."],
+    warm: ["Oh, everything! Singing, mostly. Badly. Loudly."],
+    answer: ["Huh. Sounds all right.", "Each to their own.", "I might try that.", "Ha. Yeah, I can see you doing that."],
+  },
+  music: {
+    match: [[/\b(?:music|songs?|band|bands|singer|sing|singing|concerts?|gigs?|tunes|playlist|records?|guitar|piano|drums)\b/, 0.75], [/\bwhat (?:music|kind of music|sort of music) do you like\b|\bfav(?:ou?rite)? (?:song|band|singer|music)\b/, 0.97], [/\bdo you (?:play|sing)\b/, 0.85]],
+    stances: {
+      loud: ["Loud stuff. The louder the better.", "Anything you can dance to. I can't dance, mind.", "The stuff at the Palais. Brass, drums, sweat."],
+      old: ["Old songs. Stuff from before. Nobody makes it like that now.", "My dad's records. That's all I listen to.", "The old crooners. Don't laugh."],
+      quiet: ["Something quiet. I get enough noise.", "Whatever's on the radio. I don't really pick.", "I hum. Does humming count?"],
+      none: ["Not really a music person.", "Music's just noise to me. Sorry.", "Never had the ear for it."],
+      plays: ["I play a bit. Guitar. Very badly.", "I sing in the shower. Neighbours bang on the wall.", "Used to be in a band. We were awful. Best year of my life."],
+    },
+    terse: ["Loud.", "Don't care."],
+    robot: ["I can play a tone. People don't like it."],
+    warm: ["Oh, I love a sing-along! Do you sing?"],
+    yes: ["Ha. We should go to a gig.", "Good taste."],
+    no: ["Fair enough. More quiet for you.", "Shame."],
+    answer: ["Never heard of them. I'll look them up.", "Ha. Good taste.", "Not my thing. Glad you like it."],
+  },
+  dancing: {
+    match: [[/\b(?:dance|dancing|dancer|club|clubbing|nightclub)\b/, 0.75], [/\bcan you dance\b|\bdo you dance\b|\bwant to dance\b|\bshall we dance\b/, 0.95]],
+    stances: {
+      yes: ["I love dancing. Can't, but I love it.", "Give me a drink and I'll dance with anyone.", "Every weekend. My feet are ruined."],
+      no: ["No. I've got two left feet.", "I don't dance. I hold the drinks.", "Not since my knee went."],
+    },
+    terse: ["No.", "No chance."],
+    robot: ["I can move. I wouldn't call it dancing."],
+  },
+  broadcast: {
+    match: [[/\b(?:tv|telly|television|feeds?|the feed|shows?|broadcast|channel|programmes?|programs?|series|news show|ksab)\b/, 0.7], [/\bwhat do you watch\b|\bfav(?:ou?rite)? (?:show|programme|program|channel)\b|\bdid you see (?:that|the) show\b/, 0.95]],
+    stances: {
+      watches: ["I watch everything. Rubbish, mostly.", "The quiz shows. I shout the answers at the screen.", "Whatever's on. It's company.", "The late news. Puts me to sleep every time."],
+      sport: ["Only the sport. Everything else is noise.", "I watch the games. That's it."],
+      none: ["Don't watch it. It rots your brain.", "No time. Haven't seen a show in years.", "It's all adverts now. I gave up."],
+    },
+    terse: ["Don't watch it.", "Sport."],
+    robot: ["I receive the broadcast. I don't watch it."],
+    warm: ["Oh, have you seen the one with the chef? I cry every time."],
+    answer: ["Never seen it. Any good?", "Ha. I'll give it a go.", "Oh, that's a good one."],
+  },
+  films: {
+    match: [[/\b(?:films?|movies?|cinema|pictures)\b/, 0.75], [/\bfav(?:ou?rite)? (?:film|movie)\b/, 0.97]],
+    stances: {
+      likes: ["Love an old film. The ones where everyone smokes.", "I like the scary ones. I don't sleep after.", "Anything with a car chase."],
+      meh: ["Haven't seen a film in years.", "I fall asleep in the first ten minutes. Every time.", "They don't make them like they used to. Do they make them at all?"],
+    },
+    terse: ["Don't watch them.", "No."],
+    robot: ["I've stored a few. I don't understand the endings."],
+  },
+  books: {
+    match: [[/\b(?:books?|read|reading|novels?|library|poetry|poems?|author|writer)\b/, 0.7], [/\bdo you read\b|\bfav(?:ou?rite)? (?:book|author)\b|\bwhat are you reading\b/, 0.95]],
+    stances: {
+      reads: ["I read when I can. Old stuff, mostly.", "There's a library on my tablet. I'm working through it.", "I like a mystery. I always guess wrong.", "Read every night. Helps me sleep."],
+      none: ["Not much of a reader, me.", "I can read. I just don't.", "Haven't read a book since school. Don't tell anyone."],
+    },
+    terse: ["No.", "Sometimes."],
+    robot: ["I can read anything. I don't enjoy it."],
+    warm: ["Oh, I love a love story. The sadder the better."],
+    answer: ["I'll have a look for that.", "Huh. Never heard of it.", "Any good?"],
+  },
+  games: {
+    match: [[/\b(?:cards|card games?|poker|chess|dice|board games?|video games?|games?|gambling|gamble|betting|casino|slots|lottery)\b/, 0.6], [/\bdo you (?:play|gamble|bet)\b|\bfancy a game\b|\bwant to play\b/, 0.85]],
+    stances: {
+      gambler: ["I like a bet. I lose, but I like it.", "Cards every week. I'm down a fortune.", "Never been to the casino sober. Never left it with money."],
+      careful: ["Not me. I've seen people lose everything.", "I'll play for fun. Never for money.", "Gambling's a tax on hope. I'm out of hope, so I'm out."],
+      chess: ["Chess, if I can find anyone. Nobody plays any more.", "I'm good at chess. Bad at everything else."],
+    },
+    terse: ["No.", "Sometimes."],
+    duty: ["Not on duty. And it had better be legal."],
+    robot: ["I'd win. Nobody likes that."],
+  },
+  sport_play: {
+    match: [[/\bdo you (?:play|do) (?:any )?(?:sport|sports|football|hockey|ball)\b|\bdo you (?:exercise|work out|train|go to the gym|run|lift)\b|\b(?:gym|exercise|workout|working out|keep fit|fitness)\b/, 0.85]],
+    stances: {
+      fit: ["I go to the gym every morning. Before work.", "I run. Gets my head straight.", "I lift. Look at these arms. Go on, look."],
+      lazy: ["Exercise? I walk to work. That's plenty.", "I used to play. Then my knee went.", "Does running for the bus count?"],
+    },
+    terse: ["No.", "Sometimes."],
+    duty: ["Every day. It's part of the job."],
+    robot: ["My joints get serviced. Does that count?"],
+  },
+  holidays: {
+    match: [[/\b(?:holiday|holidays|vacation|time off|getaway|trip)\b/, 0.75], [/\bwhere would you go if you could\b|\bdream holiday\b/, 0.95]],
+    stances: {
+      dreams: ["Somewhere with a beach. A clean one.", "Somewhere dry. Anywhere dry.", "I'd go north. See snow that isn't grey."],
+      never: ["Never had one. Never will.", "Holiday? What's that?", "Last time I had time off I was ill the whole week."],
+    },
+    terse: ["Never had one.", "No."],
+    robot: ["I've never been switched off for longer than an hour."],
+  },
+  weekend: {
+    match: [[/\b(?:weekend|saturday|sunday|tonight|night off|day off)\b/, 0.7], [/\bwhat are you doing (?:later|tonight|this weekend|after|after work|tomorrow)\b|\bany plans\b|\bgot plans\b/, 0.95]],
+    lines: {
+      stranger: ["Nothing. Same as always.", "Working. Then sleeping.", "Might go out. Probably won't.", "Sitting at home with the heating on, if I can afford it.", "Not sure yet. Why, what's on?"],
+      familiar: ["Why, are you offering?", "Nothing yet. Got any ideas?", "There's a game on. Come and watch."],
+    },
+    terse: ["Working.", "Nothing."],
+    duty: ["Back on shift."],
+    robot: ["The same as today."],
+    answer: ["Sounds good.", "Have fun. Don't get arrested.", "Ha. Rather you than me."],
+  },
+  age: {
+    match: [[/\bhow old are you\b|\bwhat is your age\b|\bwhat age are you\b|\bwhen were you born\b|\bare you (?:old|young)\b/, 0.97]],
+    lines: ["Old enough to know better.", "Rude question.", "Older than I look. I hope.", "Guess. No, don't guess.", "Too old for this, that's how old.", "Younger than I feel.", "Old enough. You?", "Ask my knees. They'll tell you."],
+    terse: ["Old enough.", "Why?"],
+    duty: ["Old enough to do this job."],
+    robot: ["I was assembled some years ago. The plate says when."],
+    warm: ["A lady never tells! Or a gent. Or anyone. Never tell."],
+    answer: ["Huh. You look it. No, you look great.", "Babies, the lot of you.", "Ha. Enjoy it while it lasts."],
+  },
+  birthday: {
+    match: [[/\b(?:birthday|birthdays)\b|\bwhen is your birthday\b/, 0.9]],
+    lines: ["I don't celebrate it. Just another day older.", "Last month. Nobody noticed.", "Not telling. You'd only forget.", "Winter. Always cold, always raining.", "Why, are you getting me something?"],
+    terse: ["Don't have one.", "Not telling."],
+    robot: ["My activation date is in the logs."],
+    answer: ["Happy birthday, then. Early. Or late.", "Ha. I'll remember. I won't."],
+  },
+  school: {
+    match: [[/\b(?:school|college|university|uni|education|studied|degree|teacher)\b/, 0.75], [/\bdid you go to school\b|\bwhat did you study\b/, 0.95]],
+    stances: {
+      left: ["Left at fifteen. Never looked back.", "School? I was there. Didn't learn much.", "I was good at maths. Then I wasn't."],
+      studied: ["I trained, once. Fat lot of good it did me.", "I studied. Now look at me.", "I've got a certificate somewhere. Somewhere."],
+    },
+    terse: ["Didn't.", "Long time ago."],
+    robot: ["I was programmed. Same thing, mostly."],
+  },
+  health: {
+    match: [
+      [/\bare you (?:ill|sick|unwell|hurt|injured|poorly)\b|\bhow is your (?:health|back|knee|leg|arm|head|cold)\b/, 0.95],
+      [/\byou (?:look|seem) (?:ill|sick|unwell|pale|tired|rough|ropey|knackered|worn out)\b/, 0.95],
+      [/\b(?:doctor|hospital|clinic|medicine|cough|sneeze|headache|back pain)\b/, 0.7],
+    ],
+    lines: ["My back's killing me. Always is.", "Bit of a cold. Everyone's got it.", "I'm fine. Bit tired.", "I'm alive. That's the bar these days.", "Doctor says I should rest. Doctor doesn't pay my rent.", "Fine, thanks. Touch wood.", "Rough night. That's all. Don't worry about it."],
+    terse: ["Fine.", "I'll live."],
+    duty: ["Fit for duty."],
+    robot: ["All systems are within tolerance. Mostly."],
+    warm: ["Oh, you're sweet to ask. I'm all right, really."],
+  },
+  looks: {
+    match: [[/\b(?:your|ur) (?:hair|clothes|outfit|coat|jacket|shoes|boots|hat|tattoo|tattoos|scar|eyes|glasses)\b|\bwhere did you get (?:that|those|your)\b|\bwhat are you wearing\b/, 0.9], [/\b(?:fashion|outfit|style|clothes|tattoos?|piercings?|haircut)\b/, 0.7]],
+    lines: ["This? Had it for years.", "Got it down the market. Bargain.", "My sister did it. Don't look too close.", "It was cheap. You can tell, can't you?", "Thanks. I think. Was that a compliment?", "Long story. Involves a bet."],
+    terse: ["It's clothes.", "Why?"],
+    duty: ["It's a uniform. Not a fashion choice."],
+    robot: ["I was issued this casing."],
+    warm: ["Oh, this old thing? Ha. Thank you, love."],
+  },
+  augments: {
+    match: [[/\b(?:augments?|augmented|augs|chrome|implants?|cyberware|cybernetic|bionic|wired|mods?|upgraded)\b/, 0.75], [/\bare you (?:chromed|augmented|wired|modded)\b|\bdo you have (?:any )?(?:augments|implants|chrome)\b/, 0.97]],
+    stances: {
+      none: ["No chrome on me. All original parts.", "Can't afford it. Wouldn't want it anyway.", "No. I like knowing what's mine.", "Not me. I've seen installs go wrong."],
+      some: ["Just a little bit. Eyes. Don't tell anyone.", "Couple of bits. Nothing fancy. Helps with the work.", "One in the arm. Still aches when it rains."],
+      wants: ["I'm saving up. One day.", "I'd get better eyes, if I had the money.", "Everyone's getting chrome. I feel left behind."],
+    },
+    terse: ["No.", "Not your business."],
+    duty: ["Standard issue. That's all I'll say."],
+    robot: ["I'm nothing but augments."],
+  },
+};

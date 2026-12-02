@@ -1,0 +1,19 @@
+{
+  "description": "Rolled out of the bar wall's false back on a motorised rail: a steel and borosilicate bench, a sealed glove box, a jacketed reactor, underlit reagent racks and a fume extractor quiet enough to pass for décor. It's better kit than most hospitals have.",
+  "flags": {
+    "conceal_hidden_by": "furn_solenne_apt_b_up_cachet_v900_1d61",
+    "concealed": true,
+    "crafting_station": "chem_lab",
+    "station_quality": "pristine"
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_solenne_apt_b_up_chem_lab_1d61",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "concealed chem lab",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_solenne_apt_b_up"
+}

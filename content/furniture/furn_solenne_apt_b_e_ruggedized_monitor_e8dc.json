@@ -1,0 +1,30 @@
+{
+  "description": "A military-spec portable display, matte black, bolted to a repurposed equipment rack. The screen is scratched but perfectly legible.",
+  "flags": {
+    "broadcast_device_type": "tv",
+    "broadcast_receiver": true,
+    "interactions": [
+      "watch"
+    ],
+    "item_id": "item_furn_ruggedized_monitor",
+    "spot": {
+      "along": 4.25,
+      "wall": "right"
+    },
+    "spot_staff": true,
+    "tv": true,
+    "tv_dial_freq": 7,
+    "tv_skin": "flatscreen",
+    "wealth": "middle"
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_solenne_apt_b_e_ruggedized_monitor_e8dc",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "chrome feed TV",
+  "object_type": "furniture",
+  "power_draw_kw": 0.06,
+  "price": 1600,
+  "zone_id": "zone_solenne_apt_b_e"
+}

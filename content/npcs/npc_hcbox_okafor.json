@@ -201,7 +201,8 @@
       "a white blouse",
       "a grey wool skirt",
       "flat black shoes"
-    ]
+    ],
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_hcbox_office",

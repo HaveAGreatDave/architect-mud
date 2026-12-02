@@ -7,10 +7,15 @@
       "form": "lacquer"
     },
     "spot": {
-      "on": "furn_penthouse_bar",
-      "x": 1.15
+      "at": [
+        1.5,
+        1.1
+      ],
+      "turn": 90
     },
-    "vends": "item_overclock",
+    "spot_staff": true,
+    "vend_cooldown_s": 30,
+    "vend_line": "The lid lifts with a sigh of cool air and the card slot takes its due. You pick the vial out of its foam.",
     "vend_menu": [
       {
         "item": "item_overclock",
@@ -29,8 +34,7 @@
         "price": 90
       }
     ],
-    "vend_line": "The lid lifts with a sigh of cool air and the card slot takes its due. You pick the vial out of its foam.",
-    "vend_cooldown_s": 30
+    "vends": "item_overclock"
   },
   "hp": null,
   "hp_max": null,

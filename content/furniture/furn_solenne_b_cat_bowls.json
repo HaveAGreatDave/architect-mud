@@ -11,12 +11,10 @@
     },
     "pet_bowls": "pet_scrappy",
     "spot": {
-      "at": [
-        0.64,
-        7.35
-      ],
-      "turn": 0
-    }
+      "along": 1.55,
+      "wall": "front"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

@@ -102,7 +102,8 @@ function ownView(canvas, grade) {
     dispose() { try { R.dispose(); } catch { /* the context may be gone already */ } },
   };
 }
-// The Room Stage's own lab (room-stage.js answers `chem:open` with a host when the room has one out).
+// The room's own lab: room-stage.js, or GLASS walking the room (freelook-view.js owChemOpen), answers `chem:open`
+// with a host when the room has one out.
 function hostView(host) {
   return {
     hosted: true, canvas: host.canvas,
@@ -112,8 +113,8 @@ function hostView(host) {
     dispose() { host.show(null); host.work(null); window.dispatchEvent(new Event('chem:close')); },
   };
 }
+// The Room Stage answers when it's up, and a room walked in GLASS when you're in one (freelook-view.js owChemOpen).
 function askHost() {
-  if (!document.body.classList.contains('room-stage-on')) return null;
   const ask = new CustomEvent('chem:open', { detail: { host: null } });
   window.dispatchEvent(ask);
   return ask.detail.host;

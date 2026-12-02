@@ -3,7 +3,19 @@
   "flags": {
     "click_cmd": "buypack",
     "interactions": [],
+    "look": {
+      "arche": "prop",
+      "form": "packs",
+      "label": "Cards"
+    },
     "notable": true,
+    "spot": {
+      "at": [
+        -6.3,
+        8.4
+      ],
+      "turn": 90
+    },
     "vends_packs": 1
   },
   "hp": null,

@@ -1,11 +1,12 @@
 {
   "ambient_theme": "indoors",
-  "description": "The eleventh floor landing, the top one. The stair carries on to a steel door marked Roof. The lino is newer up here, because the old lot curled in the heat under the roof. Below the stair glass the whole of Marrow Street is laid out, with Solenne going up past you like a wall of water.",
+  "description": "The eleventh floor landing, the top one. The stair carries on to a steel door marked Roof. The lino is newer up here. 11C and 11D are down the hall. Below the stair glass the whole of Marrow Street is laid out, with Solenne going up past you like a wall of water.",
   "exits": {
     "down": "zone_kestrel_f7",
-    "east": "zone_kestrel_11b",
+    "north": "zone_kestrel_11b",
+    "south": "zone_kestrel_11a",
     "up": "zone_kestrel_roof",
-    "west": "zone_kestrel_11a"
+    "west": "zone_kestrel_f10_h1"
   },
   "flags": {
     "building_name": "The Flute",
@@ -13,11 +14,33 @@
     "floor": "linoleum",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 6.46,
+      "doors": {
+        "down": [
+          0,
+          0.66
+        ],
+        "north": 0,
+        "south": -0.65,
+        "up": [
+          0,
+          0.66
+        ],
+        "west": 0.1
+      },
+      "face": 270,
+      "floor_m": 33.69,
+      "h": 3.25,
+      "studio": false,
+      "w": 2.12,
+      "windowless": true
+    },
     "world_exit_zone": "zone_district_913_908"
   },
   "grid_x": 0,
   "grid_y": 0,
-  "grid_z": 3,
+  "grid_z": 10,
   "id": "zone_kestrel_f11",
   "map_id": "map_int_kestrel",
   "name": "The Flute, Eleventh Floor Landing",

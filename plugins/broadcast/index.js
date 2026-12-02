@@ -32,8 +32,9 @@ import { skylineAround } from '../../server/engine/skyline.js';
 import { HOCKEY, rivalOf, healSlot, reprintSlots, rosterFor } from './sports/hockey.js';
 import { bindingOf, whereabouts, seasonLine } from './sports/league-npcs.js';
 import { finalPackage, packageText } from './sports/final-package.js';
-import { deskSegment, deskOverlay, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId } from './sequences.js';
-import { npcFigure } from '../../client/shared/figure-text.js';
+import { deskSegment, deskOverlay, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet } from './sequences.js';
+import { applyDress, dressSet } from '../../client/shared/stage-dress.js';
+import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { factsAt, watchOf, boothCuts, pickBoothCut, cutFacts } from './sports/facts.js';
 import { gameLore } from './sports/club-lore.js';
 import {
@@ -285,6 +286,32 @@ function _block(bb, stageZoneId, npcId, to) {
   if (floor?.set) for (const pl of getZonePlayers(stageZoneId) || []) if (pl?.id) sendToPlayer(pl.id, floor);
   return { overlayType: 'blocking', name: world.npcs.get(npcId)?.name || '', to };
 }
+// Whether a script dresses its own stage with SCENE lines (stage-dress.js): then it plays on the volume
+// stage, and a film's SLUGs don't move it to the backlot. Asked of the same graph object on every line.
+const _dressCache = new WeakMap();
+function _dressesStage(graph) {
+  if (!graph?.nodes) return false;
+  if (!_dressCache.has(graph)) _dressCache.set(graph, Object.values(graph.nodes).some((n) => (n.data || n).scene));
+  return _dressCache.get(graph);
+}
+// The looks a script gives its people (the compiler's `look` staging nodes): [{ npc_id | name, dress: { sex, figure } }],
+// the figure read from the words by figureFromText, each comma-separated part also a worn layer so
+// "green coveralls" reads as clothes without an "in" or "wearing" in front of it. Kept per graph object, so it's worked out once.
+const _looksCache = new WeakMap();
+function _castLooks(graph) {
+  if (!graph?.nodes) return [];
+  if (!_looksCache.has(graph)) {
+    const out = [];
+    for (const n of Object.values(graph.nodes)) {
+      const d = n.data || n;
+      if (n.type !== 'staging' || !d.look) continue;
+      const sex = d.look.sex || '';
+      out.push({ ...(d.npc_id ? { npc_id: d.npc_id } : { name: d.name }), dress: { ...(sex ? { sex } : {}), ...(d.look.text ? { figure: figureFromText(d.look.text, String(d.look.text).split(/[,;]/), sex) } : {}) } });
+    }
+    _looksCache.set(graph, out);
+  }
+  return _looksCache.get(graph);
+}
 function roomSetFor(zoneId) {
   const none = { type: 'room_set', zone: zoneId, set: null };
   let set = roomSet(graphicsCache, zoneId);
@@ -327,6 +354,17 @@ function _itemOnAir(state) {
 function _stageSwap(channelId) {
   try { const { type, ...rest } = stageFor(channelId); return { ...rest, overlayType: 'stage' }; } catch { return null; }
 }
+// How a set dresses somebody with no NPC (`looks`, keyed by lower-case name): the booth's dressing for an
+// announcer, so he's the same man at the desk. { sex, figure } or {}.
+function _namedLook(name) {
+  const lc = String(name).toLowerCase();
+  for (const row of graphicsCache.values()) {
+    if (row.type !== 'set') continue;
+    const look = setOfId(graphicsCache, row.id)?.looks?.[lc];
+    if (look) return { ...(look.sex ? { sex: look.sex } : {}), ...(look.figure ? { figure: look.figure } : {}) };
+  }
+  return {};
+}
 function stageFor(channelId) {
   const state = channelRuntime.get(channelId), none = { type: 'tv_stage', channel: channelId, set: null };
   if (!state) return none;
@@ -344,9 +382,17 @@ function stageFor(channelId) {
   const scene = state.graphBlackboard?.sceneSet;
   if (scene && scene.bid === bid) {
     const sset = setOfId(graphicsCache, scene.id);
-    if (sset) return { ...none, set: sset, broadcast: bid, programName: item?.broadcastName || '', people: [] };
+    // a film's cast have no NPCs; the looks its ::cast gives them are who stands there
+    if (sset) return { ...none, set: sset, broadcast: bid, programName: item?.broadcastName || '', people: _castLooks(item?.broadcastGraph).filter((l) => l.name).map((l) => ({ id: `cast:${l.name}`, name: l.name, ...l.dress })) };
   }
   const graph = item?.broadcastGraph || null, zone = graph?._locationZone || state.studioZoneId || null;
+  // The sports desk between games (assembleSportsMagazine) is no playlist row, so it's found by its graph's
+  // id; its hosts are the slate's announcers, display names with no NPC, seated as the set's cast.
+  const mag = _magazineCache?.graph;
+  if (mag && bid && mag._broadcastId === bid) {
+    return { ...none, set: stageSet(graphicsCache, { broadcast: bid, zone, type: 'sports' }), broadcast: bid, programName: MAGAZINE_NAME,
+      people: (mag._deskHosts || []).map((name) => ({ id: `cast:${name}`, name, ..._namedLook(name) })) };
+  }
   // A show assembled from pools names its own cast, the host first so they take the first mark. A talk
   // show seats its host and sidekick and leaves the guest's chair for whoever speaks as the guest,
   // since the guest's lines are a persona's, never the guest NPC's. Anybody else on the floor isn't in
@@ -369,13 +415,26 @@ function stageFor(channelId) {
     const billed = _anchorDisplayFor(graph, n.id);
     return { id: n.id, name: n.name, sex: n.sex, figure: npcFigure(n), ...(billed && billed !== n.name ? { billed } : {}), ...(placed?.[n.id] ? { to: placed[n.id] } : {}) };
   });
+  // the script's own word on how its people look (::cast's sex and looks, @look): over an NPC's own look,
+  // and for a film's cast, who have no NPC, the only look they get
+  for (const l of _castLooks(graph)) {
+    const p = l.npc_id ? people.find((x) => x.id === l.npc_id) : people.find((x) => x.name === l.name);
+    if (p) Object.assign(p, l.dress);
+    else if (l.name && people.length < 16) people.push({ id: `cast:${l.name}`, name: l.name, ...l.dress });
+  }
   // a talk show's guest is tonight's: the persona the day draws, or the townsperson who's come in to do it
   if (item?.playback_mode === 'talkshow' && item.talkshowScript) {
     const persona = talkshowPersonaFor(item.talkshowScript, talkshowDayBucket());
     const guest = guestPerson(persona, talkshowRealGuest(persona, item.talkshowScript.guestNpc));
     if (guest && !people.some((p) => p.name === guest.name)) people.push(guest);
   }
-  const set = stageSet(graphicsCache, { broadcast: bid, zone, type: item?.playback_mode || '' });
+  let set = stageSet(graphicsCache, { broadcast: bid, zone, type: item?.playback_mode || '' });
+  // a script that dresses its own stage (SCENE lines) goes on the volume stage unless a set is made for it,
+  // and a late viewer gets the stage as it's dressed now
+  const own = String(bid || '').split(':')[0];
+  if (!(set?.broadcasts || []).includes(own) && _dressesStage(graph)) set = volumeSet(graphicsCache) || set;
+  const dressed = state.graphBlackboard?.dress;
+  if (set && dressed?.bid === bid) set = dressSet(set, dressed.dress);
   return { ...none, set, broadcast: bid, programName: item?.broadcastName || '', people, ...(pools ? { kind: item.playback_mode } : {}),
     // a name super over whoever speaks is a news show's; a sitcom or a talk show never puts one up
     ...(item?.playback_mode === 'news' || state.channelType === 'news' ? { news: true } : {}) };
@@ -923,7 +982,7 @@ function logBroadcast(channelId, level, msg, node = null) {
 
 // Node types the graph walker knows how to run. Anything else is skipped on air.
 const KNOWN_BROADCAST_NODES = new Set([
-  'start', 'say', 'music', 'npc_action', 'ticker', 'npc_anchor', 'camera_cut',
+  'start', 'say', 'music', 'npc_action', 'ticker', 'npc_anchor', 'camera_cut', 'staging',
   'title_card', 'credits', 'overlay', 'show_overlay', 'clear_overlay',
   'tech_difficulties', 'event', 'wait', 'condition', 'loop', 'random',
   'set_flag', 'inject_news', 'break',
@@ -2899,7 +2958,14 @@ function assembleSportsMagazine(scripts, finished, next, gameOf = _airedGame) {
   let n = 0, prevId = null;
   const add = (data) => { const id = `mg_${n++}`; nodes[id] = { holdMs: MAGAZINE_LINE_MS, ...data }; if (prevId) nodes[prevId].next = id; prevId = id; return id; };
   const startId = add({ type: 'start' });
-  const say = (text, extra = {}) => add({ type: 'say', text, style: 'raw', ...extra });
+  // The desk is hosted by the slate's own play-by-play voices (each script's `announcer`), taking
+  // turns a line each, so the stage seats them and every line is somebody's.
+  const hosts = [...new Set(scripts.map((s) => String(s.announcer || '').trim()).filter(Boolean))];
+  let turn = 0;
+  const say = (text, extra = {}) => {
+    const host = hosts.length ? hosts[turn++ % hosts.length] : '';
+    return add({ type: 'say', text: host ? `${host} says, "${text.replace(/"/g, "'")}"` : text, style: 'raw', ...(host ? { speaker: host } : {}), ...extra });
+  };
   const bySport = new Map(scripts.map((s) => [sportOf(s).id, s]));
   const results = [];
   for (const slot of finished) {
@@ -2941,6 +3007,7 @@ function assembleSportsMagazine(scripts, finished, next, gameOf = _airedGame) {
   }
   say("That's the desk. Stay with us.");
   const graph = _normalizeBroadcastGraph({ _start: startId, nodes });
+  graph._deskHosts = hosts;
   graph._loopMs = Object.values(nodes).reduce((t, nd) => t + (nd.type === 'start' ? 0 : nd.holdMs), 0);
   return graph;
 }
@@ -9523,6 +9590,34 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         break;
       }
 
+      // A script's MARK, MOOD or ANIM line (bsm-format.md): where somebody stands, the face they keep and an
+      // act played by name. Only a 3-D stage has bodies to move, so it goes to the sets as a `staging` overlay
+      // (sequence-player.js liveStaging) and the text picture ignores it.
+      case 'staging': {
+        const d = node.data || {};
+        bb.currentNode = _resolveEdge(edges, nodeId, 'next');
+        // SCENE / PROP / STRIKE dress the stage (client/shared/stage-dress.js): kept for the broadcast on
+        // air, so stageFor sends a late viewer the stage as it's dressed now, and sent to the sets as it airs
+        if (d.scene || d.prop || d.strike) {
+          const bid = bb.activeBroadcastId || null;
+          bb.dress = { bid, dress: applyDress(bb.dress?.bid === bid ? bb.dress.dress : {}, { scene: d.scene, time: d.time, weather: d.weather, prop: d.prop, strike: d.strike }) };
+          bb.waitUntil = nowMs;
+          const change = { ...(d.scene ? { scene: d.scene, time: d.time || '', weather: d.weather || '' } : {}), ...(d.prop ? { prop: d.prop } : {}), ...(d.strike ? { strike: d.strike } : {}) };
+          return { style: 'overlay', overlay: { overlayType: 'staging', dress: change }, key: `drs:${channelId}:${nodeId}:${nowMs}` };
+        }
+        // a film's people are its cast, by name, with no NPC behind them (bsm-format.md, Films)
+        const name = d.name || world.npcs.get(d.npc_id)?.name || '';
+        if (!name || !(d.mark || d.mood || d.anim)) { nodeId = bb.currentNode; bb.currentNode = null; break; }
+        bb.waitUntil = nowMs;
+        // the show's own two places are the talk show's blocking, kept so a late viewer is seated to match
+        const to = String(d.mark || '').toLowerCase();
+        if (to === 'standup' || to === 'seat') {
+          return { style: 'overlay', overlay: _block(bb, stageZoneId, d.npc_id, to), key: `blk:${channelId}:${nodeId}:${nowMs}` };
+        }
+        const overlay = { overlayType: 'staging', name, ...(d.mark ? { mark: d.mark } : {}), ...(d.mood ? { mood: d.mood } : {}), ...(d.anim ? { anim: d.anim } : {}) };
+        return { style: 'overlay', overlay, key: `stg:${channelId}:${nodeId}:${nowMs}` };
+      }
+
       case 'camera_cut': {
         const zoneId = node.data?.zone_id;
         const label = node.data?.label || zoneId;
@@ -9718,7 +9813,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
         bb.waitUntil = nowMs + (overlay.duration * 1000);
         // a film's SLUG is a lower third: when it names another backlot set, the 3-D stage moves there with it
-        if (overlayType === 'lower_third' && overlay.text && _itemOnAir(state)?.playback_mode === 'film') {
+        // A film that dresses its own stage (SCENE lines) stays on the volume stage: its SLUGs are captions only.
+        if (overlayType === 'lower_third' && overlay.text && _itemOnAir(state)?.playback_mode === 'film' && !_dressesStage(graph)) {
           const sid = sceneSetFor(graphicsCache, { broadcast: bb.activeBroadcastId, slug: `${overlay.text} | ${overlay.subtext}` });
           if (sid && !(bb.sceneSet?.bid === bb.activeBroadcastId && bb.sceneSet.id === sid)) {
             bb.sceneSet = { bid: bb.activeBroadcastId, id: sid };

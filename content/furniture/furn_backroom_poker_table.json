@@ -4,7 +4,23 @@
     "game_table_id": "gametable_neonvig_oldschool",
     "interactions": [
       "examine"
-    ]
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        2.5,
+        1.45,
+        0.78
+      ],
+      "form": "poker"
+    },
+    "spot": {
+      "at": [
+        2.4,
+        6.5
+      ],
+      "turn": 0
+    }
   },
   "hp": null,
   "hp_max": null,

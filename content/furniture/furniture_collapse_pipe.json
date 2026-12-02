@@ -1,0 +1,35 @@
+{
+  "description": "The mouth of a corrugated steel pipe, hanging in the air with nothing holding it up. Green fluid runs out of it over the lip and falls away to nothing. Down it, a long way off, there's a city.",
+  "flags": {
+    "interactions": [
+      "use"
+    ],
+    "prologue_pipe": true,
+    "look": {
+      "arche": "prop",
+      "form": "pipe_mouth",
+      "dims": [
+        1.4,
+        0.6,
+        2.3
+      ]
+    },
+    "spot": {
+      "at": [
+        0,
+        3.6
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furniture_collapse_pipe",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "pipe mouth",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_the_collapse"
+}

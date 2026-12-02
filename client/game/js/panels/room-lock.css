@@ -8,17 +8,24 @@
 	--rl-hue: #ff2a4f; --rl-ink: #0c0b0e; --rl-paper: #f6f1df;
 	position: absolute; left: 0; top: 0; transform-origin: 0 0; box-sizing: border-box; pointer-events: none;
 	display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 16px;
-	font-family: 'K7 Bungee', Bungee, 'Arial Black', Impact, sans-serif; color: var(--rl-hue);
+	font-family: 'K7 Bungee', Bungee, 'Arial Black', Impact, sans-serif;
+	/* the words: the lock's colour lifted toward white, so they read as lit glass and not as glow alone */
+	color: color-mix(in srgb, var(--rl-hue) 62%, #fff);
+	/* a dark pane behind the words (the room shows through only faintly), faint scanlines, and a brighter band
+	   across the top where the light comes in off the reader */
 	background:
-		repeating-linear-gradient(0deg, color-mix(in srgb, var(--rl-hue) 16%, transparent) 0 2px, transparent 2px 6px),
-		color-mix(in srgb, var(--rl-hue) 13%, rgba(6, 10, 18, 0.5));
+		linear-gradient(180deg, color-mix(in srgb, var(--rl-hue) 22%, transparent), transparent 22%),
+		repeating-linear-gradient(0deg, color-mix(in srgb, var(--rl-hue) 7%, transparent) 0 1px, transparent 1px 4px),
+		color-mix(in srgb, var(--rl-hue) 10%, rgba(4, 6, 12, 0.84));
 	border: 2px solid var(--rl-hue); border-radius: 6px;
-	box-shadow: 0 0 26px color-mix(in srgb, var(--rl-hue) 55%, transparent), inset 0 0 30px color-mix(in srgb, var(--rl-hue) 22%, transparent);
-	text-shadow: 0 0 10px color-mix(in srgb, var(--rl-hue) 70%, transparent);
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 22px color-mix(in srgb, var(--rl-hue) 50%, transparent), inset 0 0 18px color-mix(in srgb, var(--rl-hue) 18%, transparent);
+	/* a tight dark edge first, then the glow: the edge is what keeps a letter's shape against a bright room */
+	text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 8px color-mix(in srgb, var(--rl-hue) 75%, transparent);
+	-webkit-font-smoothing: antialiased;
 	animation: rl-hum 3.2s ease-in-out infinite;
-	will-change: transform;
 }
-@keyframes rl-hum { 0%, 100% { opacity: 0.94; } 47% { opacity: 1; } 50% { opacity: 0.8; } 53% { opacity: 1; } }
+/* a flicker, never so deep the words go: it was down to 0.8 */
+@keyframes rl-hum { 0%, 100% { opacity: 0.97; } 47% { opacity: 1; } 50% { opacity: 0.9; } 53% { opacity: 1; } }
 :is(#room-stage, .fl-root) .rl-holo.rl-far .rl-acts, :is(#room-stage, .fl-root) .rl-holo.rl-far .rl-note { visibility: hidden; }
 :is(#room-stage, .fl-root) .rl-holo.rl-shake { animation: rl-shake 0.3s ease-out; }
 @keyframes rl-shake { 0%, 100% { translate: 0 0; } 20% { translate: -5px 0; } 45% { translate: 4px 0; } 70% { translate: -2px 0; } }
@@ -51,7 +58,7 @@
 :is(#room-stage, .fl-root) .rl-act {
 	flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 6px 4px;
 	font: inherit; font-size: 1.0625rem; letter-spacing: 0.02em; white-space: nowrap; text-transform: uppercase; color: var(--rl-hue); cursor: pointer; pointer-events: auto;
-	background: rgba(6, 10, 18, 0.55); border: 2px solid var(--rl-hue); border-radius: 4px; text-shadow: inherit;
+	background: rgba(4, 6, 12, 0.8); border: 2px solid var(--rl-hue); border-radius: 4px; text-shadow: inherit;
 }
 :is(#room-stage, .fl-root) .rl-act:hover, :is(#room-stage, .fl-root) .rl-act:focus-visible { background: var(--rl-hue); color: #06080c; text-shadow: none; outline: none; }
 :is(#room-stage, .fl-root) .rl-acts:has(.rl-act + .rl-act) .rl-act { font-size: 0.9375rem; }
@@ -233,10 +240,23 @@ body:has(#dialogue-panel.active) :is(#room-stage, .fl-root) .rl-layer { display:
 
 /* theme colours from the text game ([data-theme], client/shared/themes.css): locked is --red, hacking
    --cyan, overrides --orange, set --green; ink and paper are the theme's brightest text and its panel. */
-:is(#room-stage, .fl-root) .rl-holo { --rl-hue: var(--red); --rl-ink: var(--text-bright); --rl-paper: var(--bg2); background: color-mix(in srgb, var(--rl-hue) 10%, color-mix(in srgb, var(--bg) 70%, transparent)); box-shadow: none; text-shadow: none; animation: none; }
+/* Legible first, as the monitor in the room is: a near-solid pane in the theme's own dark, the words the lock's
+   colour lifted toward the theme's brightest text, a dark edge round every letter so a bright wall behind doesn't
+   eat it, a lit band and faint scanlines so it still reads as light and not as paper. */
+:is(#room-stage, .fl-root) .rl-holo { --rl-hue: var(--red); --rl-ink: var(--text-bright); --rl-paper: var(--bg2); animation: none; }
+:is(#room-stage, .fl-root) .rl-holo:not(.rl-comic, .rlh) {
+	color: color-mix(in srgb, var(--rl-hue) 60%, var(--text-bright));
+	background:
+		linear-gradient(180deg, color-mix(in srgb, var(--rl-hue) 24%, transparent), transparent 24%),
+		repeating-linear-gradient(0deg, color-mix(in srgb, var(--rl-hue) 6%, transparent) 0 1px, transparent 1px 4px),
+		color-mix(in srgb, var(--rl-hue) 8%, color-mix(in srgb, var(--bg) 90%, transparent));
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 80%, transparent), 0 0 18px color-mix(in srgb, var(--rl-hue) 45%, transparent), inset 0 0 14px color-mix(in srgb, var(--rl-hue) 16%, transparent);
+	text-shadow: 0 0 2px var(--bg), 0 0 1px var(--bg), 0 0 7px color-mix(in srgb, var(--rl-hue) 55%, transparent);
+}
+:is(#room-stage, .fl-root) .rl-holo:not(.rl-comic, .rlh) .rl-state strong { color: color-mix(in srgb, var(--rl-hue) 75%, var(--text-bright)); }
 :is(#room-stage, .fl-root) .rl-act-hack, :is(#room-stage, .fl-root) .rl-hacking { --rl-hue: var(--cyan); }
 :is(#room-stage, .fl-root) .rl-overriding { --rl-hue: var(--orange); }
-:is(#room-stage, .fl-root) :is(.rl-act, .rl-burst, .rl-ch, .rl-g-fb i) { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+:is(#room-stage, .fl-root) :is(.rl-act, .rl-burst, .rl-ch, .rl-g-fb i) { background: color-mix(in srgb, var(--bg) 92%, transparent); }
 :is(#room-stage, .fl-root) .rl-icon::after { background: var(--bg); }
 :is(#room-stage, .fl-root) .rl-act:hover, :is(#room-stage, .fl-root) .rl-act:focus-visible, :is(#room-stage, .fl-root) .rl-fl.rl-going { color: var(--bg); }
 :is(#room-stage, .fl-root) .rl-burst.rl-bad, :is(#room-stage, .fl-root) .rl-comic .rl-burst.rl-bad { color: var(--red); }

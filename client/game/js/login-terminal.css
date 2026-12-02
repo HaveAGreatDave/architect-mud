@@ -1,0 +1,529 @@
+/* The login terminal (login-terminal.js): two OSIRIS monitors on a steel desk, the live city on
+   one and a Commodore terminal on the other, a name plate above and a deck of working switches
+   below. Every colour comes from the theme, as osiris.css's do (docs/reference/osiris.md): the
+   accent lights the terminal, --cyan the city. A color-mix here gives one percentage or two that
+   sum to 100, or the steel turns see-through. */
+@font-face { font-family: "Oxanium"; src: url("/shared/fonts/oxanium.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Orbitron"; src: url("/shared/fonts/orbitron.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+/* Sixtyfour (OFL, docs/reference/fonts.md): wide pixel capitals after the Commodore 64. */
+@font-face { font-family: "Sixtyfour"; src: url("/shared/fonts/sixtyfour.woff2") format("woff2"); font-display: swap; }
+
+#auth-screen.lt-on {
+	--lt-steel: color-mix(in srgb, var(--bg3) 55%, #2a3038);
+	--lt-steel-hi: color-mix(in srgb, var(--lt-steel) 78%, #fff);
+	--lt-steel-lo: color-mix(in srgb, var(--lt-steel) 55%, #000);
+	--lt-glass-hi: color-mix(in srgb, var(--accent) 5%, var(--bg));
+	--lt-glass-lo: color-mix(in srgb, var(--bg) 82%, #000);
+	--lt-etch: color-mix(in srgb, var(--text) 72%, var(--lt-steel));
+	--lt-head: "Oxanium", var(--font-mono, monospace);
+	--lt-on: var(--green, #5f5);
+	/* flex-start with the desk's margin:auto, never align-items:center: a centred child taller
+	   than the screen is clipped at the top and can't be scrolled back to (styles.css #auth-screen). */
+	align-items: flex-start; justify-content: center; overflow: auto; padding: 24px;
+	background:
+		radial-gradient(900px circle at 30% 10%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%),
+		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px),
+		color-mix(in srgb, var(--bg) 60%, var(--lt-steel));
+}
+#auth-screen.lt-on #auth-box { display: none; }
+
+/* ── The desk ──────────────────────────────────────────────────────────────────────────── */
+.lt-desk {
+	display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 28px;
+	width: min(1400px, 100%); margin: auto;
+}
+.lt-head, .lt-deck { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .lt-desk { grid-template-columns: minmax(0, 1fr); } }
+
+/* Steel: brushed grain, a lit top edge, a shadowed foot, chamfered corners. Every plate on the desk. */
+.lt-mon, .lt-head, .lt-deck {
+	position: relative;
+	background:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.09), transparent 18%, transparent 78%, rgba(0, 0, 0, 0.3)),
+		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px, rgba(0, 0, 0, 0.03) 3px 4px),
+		var(--lt-steel);
+	--lt-cut: 16px;
+	clip-path: polygon(var(--lt-cut) 0, calc(100% - var(--lt-cut)) 0, 100% var(--lt-cut), 100% calc(100% - var(--lt-cut)), calc(100% - var(--lt-cut)) 100%, var(--lt-cut) 100%, 0 calc(100% - var(--lt-cut)), 0 var(--lt-cut));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.45), inset 1px 0 0 rgba(255, 255, 255, 0.05), inset -1px 0 0 rgba(0, 0, 0, 0.3);
+}
+/* The neon edge, set in from the steel's own edge. */
+.lt-mon::after, .lt-head::after, .lt-deck::after {
+	content: ''; position: absolute; inset: 5px; pointer-events: none; clip-path: inherit;
+	border: 1px solid color-mix(in srgb, var(--lt-edge) 55%, transparent);
+	box-shadow: 0 0 12px color-mix(in srgb, var(--lt-edge) 35%, transparent), inset 0 0 10px color-mix(in srgb, var(--lt-edge) 12%, transparent);
+}
+.lt-mon-city { --lt-edge: var(--cyan, var(--accent)); }
+.lt-mon-term, .lt-head, .lt-deck { --lt-edge: var(--accent); }
+
+/* Hex bolts with a socket. */
+.lt-bolt {
+	position: absolute; width: 11px; height: 11px; z-index: 1;
+	clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+	background:
+		radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.75) 0 26%, transparent 30%),
+		linear-gradient(150deg, var(--lt-steel-hi), var(--lt-steel-lo));
+	filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7));
+}
+.lt-bolt:nth-of-type(1) { left: 24px; top: 9px; } .lt-bolt:nth-of-type(2) { right: 24px; top: 9px; }
+.lt-bolt:nth-of-type(3) { left: 24px; bottom: 9px; } .lt-bolt:nth-of-type(4) { right: 24px; bottom: 9px; }
+
+/* Engraved lettering: dark in the cut, a lit lip below it. */
+.lt-plate, .lt-lbl, .lt-readout {
+	font: 600 1rem/1 var(--lt-head); letter-spacing: 3px; text-transform: uppercase;
+	text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* ── A monitor ─────────────────────────────────────────────────────────────────────────── */
+.lt-mon { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 22px; }
+.lt-plate { display: flex; justify-content: space-between; padding: 0 16px; color: color-mix(in srgb, var(--lt-edge) 70%, var(--text-dim)); }
+.lt-live b { color: var(--red); font-weight: normal; animation: lt-blink 1.6s steps(1) infinite; }
+.lt-pwr-off .lt-live b, .lt-link-off .lt-live b { color: color-mix(in srgb, var(--red) 25%, #000); animation: none; }
+
+/* The bezel round the tube: a dark chamfered well the glass sits in. */
+.lt-glass {
+	position: relative; aspect-ratio: 4 / 3; overflow: hidden; isolation: isolate;
+	border-radius: 9% / 12%;
+	background: radial-gradient(120% 100% at 50% 35%, var(--lt-glass-hi), var(--lt-glass-lo));
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--lt-steel) 50%, #000),
+		0 0 0 5px color-mix(in srgb, var(--lt-steel) 85%, #fff),
+		0 0 0 9px color-mix(in srgb, var(--lt-steel) 60%, #000),
+		inset 0 0 26px rgba(0, 0, 0, 0.85);
+	transition: background 0.4s;
+}
+/* Bubble glass: a curved highlight and dark corners over the picture. */
+.lt-glass::before {
+	content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
+	background:
+		radial-gradient(60% 34% at 32% 14%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 55%, transparent 70%),
+		radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(0, 0, 0, 0.55) 100%);
+	box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(0, 0, 0, 0.7);
+}
+/* Scanlines over the picture. */
+.lt-glass::after {
+	content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+	background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.18) 2px 3px);
+}
+/* What the tube shows. PWR collapses it to a line, then a dot, then dark; on again it blooms back. */
+.lt-screen { transform-origin: 50% 50%; transition: transform 0.18s ease-in, filter 0.18s, opacity 0.12s 0.18s; }
+.lt-cityscr { position: absolute; inset: 0; }
+.lt-pwr-off .lt-screen { transform: scale(0.003, 0.003); filter: brightness(6); opacity: 0;
+	animation: lt-collapse 0.42s ease-in forwards; }
+@keyframes lt-collapse {
+	0% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+	45% { transform: scale(1, 0.006); filter: brightness(4); opacity: 1; }
+	80% { transform: scale(0.02, 0.006); filter: brightness(6); opacity: 1; }
+	100% { transform: scale(0.003, 0.003); opacity: 0; }
+}
+.lt-root:not(.lt-pwr-off) .lt-screen.lt-was-off { animation: lt-bloom 0.5s ease-out; }
+@keyframes lt-bloom {
+	0% { transform: scale(0.02, 0.006); filter: brightness(6); opacity: 1; }
+	40% { transform: scale(1, 0.01); filter: brightness(3); }
+	100% { transform: scale(1, 1); filter: brightness(1); }
+}
+.lt-pwr-off .lt-glass { background: #020203; }
+
+/* ── The city: a 320 by 240 picture scaled up with its pixels showing ─────────────────── */
+.lt-post { position: absolute; left: 50%; top: 50%; display: block; transform-origin: 50% 50%; image-rendering: pixelated; z-index: 0;
+	opacity: var(--lt-sig, 0); filter: contrast(calc(0.6 + var(--lt-sig, 0) * 0.4)) brightness(calc(0.7 + var(--lt-sig, 0) * 0.3)); }
+.lt-static { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; image-rendering: pixelated;
+	opacity: calc(1 - var(--lt-sig, 0) * 0.92); mix-blend-mode: screen; }
+.lt-static[hidden] { display: none; }
+/* Tuning in, the vertical hold slips: the picture jumps up and down on one axis only, never sideways
+   (a sideways step on top of an up-down one looked like copies pasted diagonally). */
+.lt-tuning .lt-post { animation: lt-hold 0.42s steps(1) infinite; }
+@keyframes lt-hold { 0% { translate: 0 0; } 20% { translate: 0 -2.5%; } 35% { translate: 0 1%; } 55% { translate: 0 -0.8%; } 70% { translate: 0 3%; } 85% { translate: 0 0.5%; } }
+.lt-tag {
+	position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 12px 8% 14px;
+	font: clamp(13px, 1.1vw, 17px)/1.6 "Sixtyfour", var(--font-mono, monospace);
+	color: #f4f4f4; text-shadow: 0 0 4px rgba(255, 255, 255, 0.4), 2px 2px 0 #000;
+	background: linear-gradient(0deg, color-mix(in srgb, var(--bg) 85%, transparent), transparent);
+}
+/* The feed's lettering is on the tube, so the scanlines cut through it. */
+.lt-tag::after, .lt-osd > span::after {
+	content: ''; position: absolute; inset: 0; pointer-events: none;
+	background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.5) 2px 3px);
+}
+.lt-crt-off :is(.lt-tag, .lt-osd > span)::after { display: none; }
+.lt-link-off .lt-tag { color: var(--red); background: color-mix(in srgb, var(--bg) 92%, #000); }
+
+/* ── The terminal: a Commodore screen in the theme's colours ───────────────────────────── */
+.lt-term {
+	--lt-c64-border: var(--bg3, var(--bg2));
+	--lt-c64-field: var(--bg);
+	--lt-c64-ink: var(--text);
+	padding: 7% 8%; background: var(--lt-c64-border);
+}
+.lt-pwr-off .lt-term { background: #020203; }
+.lt-c64 {
+	position: relative; z-index: 1; height: 100%; overflow-y: auto; scrollbar-width: none; padding: 12px 14px;
+	border-radius: 6% / 8%; filter: url(#lt-bulge);
+	background: var(--lt-c64-field); color: var(--lt-c64-ink);
+	font: clamp(15px, 1.3vw, 20px)/1.7 "Sixtyfour", var(--font-mono, monospace); text-transform: uppercase; letter-spacing: 0.02em;
+}
+.lt-c64::-webkit-scrollbar { display: none; }
+.lt-out { white-space: pre-wrap; text-shadow: 0 0 4px currentColor; }
+.lt-p { color: var(--accent); }
+.lt-c { color: var(--cyan, var(--accent)); }
+.lt-a { color: var(--yellow, var(--text)); }
+.lt-g { color: var(--green, var(--accent)); }
+.lt-r { color: var(--red); }
+.lt-d { color: color-mix(in srgb, var(--lt-c64-ink, var(--text)) 65%, transparent); }
+.lt-line { display: flex; align-items: center; position: relative; text-shadow: 0 0 4px currentColor; }
+.lt-line[hidden] { display: none; }
+.lt-pr { color: inherit; white-space: pre; }
+.lt-line input { all: unset; flex: 1; min-width: 0; font: inherit; text-transform: inherit; color: inherit; caret-color: transparent; }
+.lt-ghost { position: absolute; pointer-events: none; color: inherit; white-space: pre; }
+.lt-cur { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; background: currentColor; animation: lt-blink 0.66s steps(1) infinite; }
+@keyframes lt-blink { 50% { opacity: 0; } }
+.lt-drop { position: absolute; left: 0; top: 100%; margin-top: 4px; min-width: 300px; z-index: 4;
+	background: var(--lt-c64-field); border: 2px solid var(--lt-c64-ink); box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.6); }
+.lt-drop[hidden] { display: none; }
+.lt-drop div { padding: 6px 12px; color: var(--lt-c64-ink); cursor: pointer; display: flex; justify-content: space-between; gap: 20px; }
+.lt-drop div.on, .lt-drop div:hover { background: var(--lt-c64-ink); color: var(--lt-c64-field); }
+.lt-drop small { font-size: 0.85em; opacity: 0.7; }
+.lt-drop small:hover { color: var(--red); opacity: 1; }
+.lt-hint { position: relative; z-index: 3; margin-top: 16px; font-size: 0.85em; line-height: 1.9; }
+.lt-hint kbd { font: inherit; color: var(--yellow, var(--accent)); }
+.lt-keys { display: grid; grid-template-columns: repeat(2, max-content); gap: 10px 2.2em; margin-bottom: 12px; }
+/* A C64 program's menu: the function key in reverse video, then its option in plain ink.
+   Pointed at, the whole line goes reverse, as a highlighted menu row did. */
+.lt-keys button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 0.7em; font: inherit; color: var(--lt-c64-ink); padding: 2px 6px 2px 0; }
+.lt-keys kbd { font: inherit; padding: 2px 6px; background: var(--accent); color: var(--lt-c64-field); }
+.lt-keys button:hover, .lt-keys button:focus-visible { background: var(--lt-c64-ink); color: var(--lt-c64-field); outline: none; }
+.lt-keys button:hover kbd, .lt-keys button:focus-visible kbd { background: var(--lt-c64-field); color: var(--accent); }
+.lt-form { position: relative; z-index: 3; }
+/* LINK off: the whole field is the BASIC error, over whatever was there. */
+.lt-link-off .lt-c64 { overflow: hidden; }
+.lt-404 { position: absolute; inset: 0; z-index: 5; padding: 22px 18px; white-space: pre-wrap; background: var(--lt-c64-field); text-shadow: 0 0 4px currentColor; }
+.lt-404[hidden] { display: none; }
+
+/* ── The name plate ────────────────────────────────────────────────────────────────────── */
+.lt-head { --lt-cut: 12px; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 14px 28px; }
+.lt-head span { font: 700 1.7rem/1 "Orbitron", var(--lt-head); letter-spacing: 12px; color: var(--accent);
+	text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent), 0 -1px 0 rgba(0, 0, 0, 0.6); }
+.lt-lamp { width: 12px; height: 12px; border-radius: 50%;
+	background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--accent) 35%, #000), #000);
+	box-shadow: 0 0 0 2px var(--lt-steel-lo), 0 0 0 3px var(--lt-steel-hi), inset 0 1px 2px #000; }
+.lt-lamp.on { background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--accent) 40%, #fff), var(--accent) 60%);
+	box-shadow: 0 0 0 2px var(--lt-steel-lo), 0 0 0 3px var(--lt-steel-hi), 0 0 12px var(--accent); }
+.lt-pwr-off .lt-lamp.on { background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--accent) 35%, #000), #000);
+	box-shadow: 0 0 0 2px var(--lt-steel-lo), 0 0 0 3px var(--lt-steel-hi), inset 0 1px 2px #000; }
+
+/* ── The deck: two meters either side of a bank of four switches ──────────────────────── */
+.lt-deck { --lt-cut: 12px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 28px; padding: 16px 32px; }
+.lt-lbl, .lt-readout { font-size: 0.9rem; color: var(--lt-etch); }
+.lt-meter { display: flex; align-items: center; gap: 14px; }
+.lt-baud { justify-content: flex-end; }
+
+/* A meter: LED segments behind a dark window, green to amber to red. */
+.lt-leds {
+	display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; flex: 1; max-width: 260px; height: 20px; padding: 4px;
+	background: #050607; border-radius: 3px;
+	box-shadow: inset 0 2px 4px #000, 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.lt-leds i { border-radius: 1px; background: color-mix(in srgb, var(--lt-on) 12%, #000); transition: background 0.08s, box-shadow 0.08s; }
+.lt-leds i.on { background: var(--lt-on); box-shadow: 0 0 6px var(--lt-on); }
+.lt-leds i:nth-child(n + 8).on { background: var(--yellow, #fc3); box-shadow: 0 0 6px var(--yellow, #fc3); }
+.lt-leds i:nth-child(n + 11).on { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.lt-link-off .lt-sigleds i.on { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.lt-baudleds { flex: 0 0 120px; }
+.lt-readout { min-width: 4.2ch; padding: 4px 8px; border-radius: 3px; background: #050607; color: var(--cyan, var(--accent)); letter-spacing: 2px;
+	box-shadow: inset 0 2px 4px #000, 0 1px 0 rgba(255, 255, 255, 0.1); text-shadow: 0 0 6px currentColor; text-align: right; }
+.lt-pwr-off .lt-leds i.on { background: color-mix(in srgb, var(--lt-on) 12%, #000); box-shadow: none; }
+.lt-pwr-off .lt-readout { color: transparent; text-shadow: none; }
+
+/* FINE TUNE: a smaller knob beside the SIG meter, its readout warming toward the frequency on the air. */
+.lt-fine { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.lt-fine .lt-lbl { font-size: 0.6rem; }
+.lt-knob.lt-fknob { width: 34px; height: 34px; }
+.lt-knob.lt-fknob i { top: 3px; height: 12px; transform-origin: 50% 14px; }
+.lt-freq { --lt-near: 0; min-width: 4.6ch;
+	color: color-mix(in srgb, var(--yellow, #fc3) calc(var(--lt-near) * 100%), var(--cyan, var(--accent)));
+	text-shadow: 0 0 calc(6px + var(--lt-near) * 10px) currentColor; }
+.lt-freq.lt-lock { color: var(--lt-on); }
+.lt-tune .lt-sigleds { min-width: 60px; }
+
+/* The baud knob: knurled metal with a pointer, turned by clicking (shift goes back) or the wheel. */
+.lt-knob {
+	all: unset; cursor: pointer; position: relative; width: 44px; height: 44px; border-radius: 50%; flex: none;
+	background:
+		radial-gradient(circle at 50% 50%, var(--lt-steel) 0 52%, transparent 53%),
+		repeating-conic-gradient(var(--lt-steel-hi) 0 6deg, var(--lt-steel-lo) 6deg 12deg);
+	box-shadow: 0 3px 5px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+	transform: rotate(var(--lt-turn, 20deg)); transition: transform 0.15s cubic-bezier(.3, 1.6, .5, 1);
+}
+.lt-knob i { position: absolute; left: 50%; top: 5px; width: 3px; height: 13px; margin-left: -1.5px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 5px var(--accent); }
+.lt-knob:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+/* The switch bank: a recessed tray, four bat-handle toggles each with its lamp above. */
+.lt-bank {
+	display: flex; gap: 22px; padding: 10px 22px 8px; border-radius: 6px;
+	background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.15));
+	box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.lt-sw { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.lt-sw:focus-visible .lt-tog { outline: 2px solid var(--accent); outline-offset: 3px; }
+.lt-led {
+	width: 10px; height: 10px; border-radius: 50%;
+	background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--lt-on) 25%, #000), #000);
+	box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 1px 2px #000;
+}
+.lt-sw[aria-checked="true"] .lt-led { background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--lt-on) 40%, #fff), var(--lt-on) 60%); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), 0 0 10px var(--lt-on); }
+.lt-sw[data-sw="link"][aria-checked="false"] .lt-led { background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--red) 40%, #fff), var(--red) 60%); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), 0 0 10px var(--red); }
+.lt-pwr-off .lt-sw:not([data-sw="pwr"]) .lt-led { background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--lt-on) 25%, #000), #000); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 1px 2px #000; }
+/* The toggle: a round escutcheon plate and a chrome bat handle, up for on, down for off. */
+.lt-tog {
+	position: relative; width: 30px; height: 30px; border-radius: 50%;
+	background: radial-gradient(circle at 40% 35%, var(--lt-steel-hi), var(--lt-steel-lo) 75%);
+	box-shadow: 0 2px 3px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+.lt-tog::before {   /* the bushing */
+	content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+	background: radial-gradient(circle at 40% 35%, #ddd, #555 70%); box-shadow: 0 0 0 1px #000;
+}
+.lt-tog i {   /* the handle, foreshortened: drawn from the bushing up (or down) */
+	position: absolute; left: 50%; width: 8px; height: 22px; margin-left: -4px; border-radius: 4px 4px 3px 3px;
+	background: linear-gradient(90deg, #6d7278, #f4f6f8 35%, #a9afb6 55%, #4c5157);
+	box-shadow: 0 2px 3px rgba(0, 0, 0, 0.7);
+	bottom: 50%; transform-origin: 50% 100%; transition: transform 0.09s ease-out;
+}
+.lt-sw[aria-checked="false"] .lt-tog i { transform: scaleY(-1); }
+.lt-sw:active .lt-tog i { transform: scaleY(0.3); }
+
+/* ── CRT off: a flat panel. No bulge, no glare, no scanlines, no glow, no roll ────────────── */
+.lt-crt-off .lt-glass { border-radius: 3px; }
+.lt-crt-off .lt-glass::before, .lt-crt-off .lt-glass::after { display: none; }
+.lt-crt-off .lt-c64 { filter: none; border-radius: 0; }
+.lt-crt-off :is(.lt-out, .lt-line, .lt-404, .lt-tag) { text-shadow: none; }
+.lt-crt-off .lt-tuning .lt-post { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+	.lt-cur, .lt-live b, .lt-tuning .lt-post, .lt-pwr-off .lt-screen, .lt-screen.lt-was-off { animation: none; }
+}
+
+/* ── One light for the whole desk ─────────────────────────────────────────────────────────
+   The tubes' glare sits top left, so everything on the deck is lit from there too: a bright
+   upper-left rim, a shaded lower-right, and a shadow cast down and to the right onto the steel. */
+.lt-bank {
+	background:
+		linear-gradient(160deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.18) 60%, rgba(255, 255, 255, 0.04)),
+		var(--lt-steel-lo);
+	box-shadow:
+		inset 3px 4px 8px rgba(0, 0, 0, 0.75),      /* the tray's lip shades its top-left floor */
+		inset -1px -1px 0 rgba(255, 255, 255, 0.08), /* and catches the light on its far edge */
+		0 1px 0 rgba(255, 255, 255, 0.1);
+}
+/* Each toggle: a domed escutcheon with its shadow on the tray, a nut, then the handle. */
+.lt-tog {
+	background:
+		radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55), transparent 32%),
+		radial-gradient(circle at 40% 35%, var(--lt-steel-hi), var(--lt-steel-lo) 72%, color-mix(in srgb, var(--lt-steel-lo) 60%, #000));
+	box-shadow:
+		3px 4px 5px rgba(0, 0, 0, 0.6),            /* cast */
+		inset -2px -3px 4px rgba(0, 0, 0, 0.45),   /* lower-right in shade */
+		inset 1px 1px 1px rgba(255, 255, 255, 0.35),
+		0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+.lt-tog::before {   /* the hex nut round the bushing */
+	width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 0;
+	clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+	background: linear-gradient(140deg, #f0f2f4, #8b9097 45%, #3a3e43);
+}
+.lt-tog i {
+	/* chrome lit from the left, a hot line where the light lands, a ball end */
+	background:
+		radial-gradient(circle at 35% 18%, rgba(255, 255, 255, 0.9), transparent 22%),
+		linear-gradient(90deg, #5b6066, #ffffff 30%, #b9bfc6 52%, #6b7077 78%, #3d4146);
+	box-shadow: 4px 3px 4px rgba(0, 0, 0, 0.55);   /* the handle's shadow on the plate */
+	border-radius: 5px 5px 3px 3px;
+}
+.lt-sw[aria-checked="false"] .lt-tog i { box-shadow: 4px -3px 4px rgba(0, 0, 0, 0.55); }   /* flipped, the shadow flips with it */
+/* Lamps: a steel bezel ring, a lens with a pinpoint of light on its top left. */
+.lt-led, .lt-lamp { position: relative; }
+.lt-led::after, .lt-lamp::after {
+	content: ''; position: absolute; left: 22%; top: 16%; width: 30%; height: 26%; border-radius: 50%;
+	background: rgba(255, 255, 255, 0.7); filter: blur(0.4px); pointer-events: none;
+}
+.lt-led { box-shadow: 0 0 0 2px var(--lt-steel-lo), 0 0 0 3px var(--lt-steel-hi), 2px 2px 3px 3px rgba(0, 0, 0, 0.45), inset 0 1px 2px #000; }
+/* The knob: a skirt, a knurled grip, a domed cap, and a long soft shadow. */
+.lt-knob {
+	background:
+		radial-gradient(circle at 36% 30%, rgba(255, 255, 255, 0.5), transparent 26%),
+		radial-gradient(circle at 50% 50%, var(--lt-steel-hi) 0 30%, var(--lt-steel) 44%, transparent 53%),
+		repeating-conic-gradient(var(--lt-steel-hi) 0 5deg, var(--lt-steel-lo) 5deg 10deg);
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--lt-steel-lo) 70%, #000),   /* the skirt */
+		0 0 0 5px var(--lt-steel-hi),
+		5px 7px 9px rgba(0, 0, 0, 0.65),                             /* cast */
+		inset -3px -4px 6px rgba(0, 0, 0, 0.5),
+		inset 2px 2px 2px rgba(255, 255, 255, 0.3);
+}
+/* Meter windows and the readout: dark glass with a sliver of reflection along the top. */
+.lt-leds, .lt-readout { position: relative; overflow: hidden; }
+.lt-leds::after, .lt-readout::after {
+	content: ''; position: absolute; inset: 0; pointer-events: none;
+	background: linear-gradient(170deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 35%, transparent 50%);
+}
+.lt-leds { box-shadow: inset 2px 3px 5px #000, inset -1px -1px 0 rgba(255, 255, 255, 0.06), 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.6); }
+/* The bolts and the name plate's lamps cast too. */
+.lt-bolt { filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.7)); }
+.lt-lamp { box-shadow: 0 0 0 2px var(--lt-steel-lo), 0 0 0 3px var(--lt-steel-hi), 2px 3px 3px 3px rgba(0, 0, 0, 0.4), inset 0 1px 2px #000; }
+.lt-lamp.on { box-shadow: 0 0 0 2px var(--lt-steel-lo), 0 0 0 3px var(--lt-steel-hi), 2px 3px 3px 3px rgba(0, 0, 0, 0.4), 0 0 14px var(--accent); }
+/* Only the pointer turns: turning the whole knob would swing its highlight and shadow round with it. */
+.lt-knob { transform: none; }
+.lt-knob i { top: 4px; height: 16px; transform-origin: 50% 18px; transform: rotate(var(--lt-turn, 20deg)); transition: transform 0.15s cubic-bezier(.3, 1.6, .5, 1); }
+/* Narrow: the deck stacks, the switch bank on top and a meter either side below it. */
+@media (max-width: 1000px) {
+	.lt-deck { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; padding: 16px 22px; }
+	.lt-baud { justify-content: flex-start; }
+	.lt-baudleds { flex: 1 1 auto; min-width: 40px; }
+	.lt-bank { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+	.lt-leds { max-width: none; }
+}
+.lt-readout { flex: none; min-width: 5.4ch; }
+
+/* The camera's on-screen display: blocky white letters with a hard black shadow, as a CCTV
+   character generator wrote them over the picture. */
+.lt-osd { position: absolute; inset: 0; z-index: 2; pointer-events: none; padding: 9% 9% 0;
+	font: clamp(11px, 0.95vw, 15px)/1.5 "Sixtyfour", var(--font-mono, monospace); color: #f4f4f4;
+	text-shadow: 2px 2px 0 #000, 0 0 4px rgba(255, 255, 255, 0.4); }
+.lt-osd-cam { position: absolute; left: 9%; top: 9%; }
+.lt-osd-time { position: absolute; left: 9%; top: calc(9% + 1.6em); opacity: 0.9; }
+.lt-osd-rec { position: absolute; right: 9%; top: 9%; }
+.lt-osd-rec b { color: #ff3b30; font-weight: normal; animation: lt-blink 1.2s steps(1) infinite; }
+.lt-city:not(.lt-in) .lt-osd, .lt-pwr-off .lt-osd { display: none; }
+.lt-crt-off .lt-osd { text-shadow: 2px 2px 0 #000; }
+
+/* ── The login screen's dressing ────────────────────────────────────────────────────────── */
+/* The title band: reverse video across the field, and four slanted stripes after it in the
+   theme's colours, as 80s home computers dressed their logos. */
+.lt-title {
+	display: flex; align-items: center; gap: 1em; margin: -12px -14px 14px; padding: 8px 14px;
+	background: var(--lt-c64-ink); color: var(--lt-c64-field); position: sticky; top: -12px; z-index: 4;
+}
+.lt-title span { letter-spacing: 0.08em; }
+.lt-title b { display: flex; gap: 4px; margin-left: auto; transform: skewX(-24deg); }
+.lt-title i { display: block; width: 0.9em; height: 1.1em; }
+.lt-title i:nth-child(1) { background: var(--red); }
+.lt-title i:nth-child(2) { background: var(--orange, var(--yellow, var(--accent))); }
+.lt-title i:nth-child(3) { background: var(--yellow, var(--accent)); }
+.lt-title i:nth-child(4) { background: var(--cyan, var(--accent)); }
+/* Loading: the C64's tape-loading raster bars running through the border, in the theme's colours. */
+.lt-term.lt-loading {
+	background:
+		repeating-linear-gradient(0deg,
+			var(--lt-c64-border) 0 7px, var(--accent) 7px 11px, var(--lt-c64-border) 11px 15px,
+			var(--cyan, var(--accent)) 15px 18px, var(--lt-c64-border) 18px 26px, var(--yellow, var(--accent)) 26px 28px,
+			var(--lt-c64-border) 28px 33px, var(--red) 33px 35px, var(--lt-c64-border) 35px 44px);
+	background-size: 100% 44px;
+	animation: lt-load 0.24s steps(6) infinite;
+}
+@keyframes lt-load { to { background-position: 0 44px; } }
+.lt-crt-off .lt-term.lt-loading, .lt-pwr-off .lt-term.lt-loading { animation: none; background: var(--lt-c64-border); }
+.lt-pwr-off .lt-term.lt-loading { background: #020203; }
+
+/* ── Light ─────────────────────────────────────────────────────────────────────────────────
+   A soft sheen across every plate from the top left, where the tubes' glare comes from, and a
+   faint sweep where brushed steel catches it. */
+.lt-mon::before, .lt-head::before, .lt-deck::before {
+	content: ''; position: absolute; inset: 0; pointer-events: none; clip-path: inherit;
+	background:
+		radial-gradient(120% 90% at 12% -10%, rgba(255, 255, 255, 0.12), transparent 55%),
+		linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.04) 48%, transparent 58%),
+		radial-gradient(90% 70% at 100% 110%, rgba(0, 0, 0, 0.22), transparent 60%);
+}
+
+/* Phillips screws in place of the bolts: a domed head, its cross cut, lit from the top left. */
+.lt-bolt {
+	width: 12px; height: 12px; border-radius: 50%; clip-path: none;
+	background:
+		linear-gradient(45deg, transparent 44%, rgba(0, 0, 0, 0.75) 44% 56%, transparent 56%),
+		linear-gradient(-45deg, transparent 44%, rgba(0, 0, 0, 0.75) 44% 56%, transparent 56%),
+		radial-gradient(circle at 35% 30%, #f2f4f6, var(--lt-steel-hi) 30%, var(--lt-steel-lo) 75%);
+	box-shadow: 1px 2px 2px rgba(0, 0, 0, 0.6), inset -1px -1px 1px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.35);
+	filter: none;
+}
+.lt-bolt:nth-of-type(2) { rotate: 25deg; } .lt-bolt:nth-of-type(3) { rotate: -15deg; } .lt-bolt:nth-of-type(4) { rotate: 60deg; }
+
+/* Speaker grilles in the name plate: a field of punched holes. */
+.lt-grille {
+	flex: 1; max-width: 220px; height: 22px; border-radius: 4px;
+	background: radial-gradient(circle, #050607 0 1.6px, transparent 2px) 0 0 / 7px 7px, color-mix(in srgb, var(--lt-steel) 80%, #000);
+	box-shadow: inset 1px 2px 3px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.lt-head { justify-content: space-between; }
+
+/* Each monitor's maker's badge and its power LED, under the tube. */
+.lt-badge { display: flex; align-items: center; justify-content: space-between; padding: 2px 18px 0; }
+.lt-badge span {
+	font: 700 0.75rem/1 "Orbitron", var(--lt-head); letter-spacing: 3px; padding: 4px 8px; border-radius: 2px;
+	color: color-mix(in srgb, var(--lt-steel) 30%, #fff);
+	background: linear-gradient(180deg, #2a2d31, #111315);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 1px 2px 2px rgba(0, 0, 0, 0.6);
+	text-shadow: 0 1px 0 #000;
+}
+.lt-badge em { font-style: normal; color: var(--lt-edge); }
+.lt-pled { width: 8px; height: 8px; border-radius: 50%; position: relative;
+	background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--lt-on) 40%, #fff), var(--lt-on) 60%);
+	box-shadow: 0 0 0 2px var(--lt-steel-lo), 0 0 8px var(--lt-on); }
+.lt-pwr-off .lt-pled { background: radial-gradient(circle at 40% 35%, #444, #000); box-shadow: 0 0 0 2px var(--lt-steel-lo); }
+
+/* Dymo tape under the switches: embossed white letters on black, a little crooked. */
+.lt-sw .lt-lbl {
+	font: 700 0.72rem/1 var(--lt-head); letter-spacing: 2px; padding: 4px 6px 3px; border-radius: 2px;
+	color: #f1f1f1; background: linear-gradient(180deg, #1b1c1e, #0b0b0c);
+	text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25), 0 -1px 0 #000;
+	box-shadow: 1px 2px 2px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.lt-sw:nth-child(odd) .lt-lbl { rotate: -1.5deg; } .lt-sw:nth-child(even) .lt-lbl { rotate: 1deg; }
+
+/* The deck's sections sit in grooves cut into the plate. */
+.lt-meter { position: relative; padding: 10px 16px; border-radius: 6px;
+	box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.55), inset -1px -1px 0 rgba(255, 255, 255, 0.07); }
+
+/* The baud dial: an engraved ring of ticks with the four rates round the knob. */
+.lt-dial { position: relative; width: 92px; height: 72px; display: grid; place-items: end center; flex: none; }
+.lt-dial::before {
+	content: ''; position: absolute; left: 50%; bottom: 0; width: 64px; height: 64px; margin-left: -32px; border-radius: 50%;
+	background: repeating-conic-gradient(from -70deg, rgba(0, 0, 0, 0.75) 0 1.2deg, transparent 1.2deg 10deg);
+	mask: radial-gradient(circle, transparent 0 25px, #000 26px 31px, transparent 32px);
+	-webkit-mask: radial-gradient(circle, transparent 0 25px, #000 26px 31px, transparent 32px);
+	clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 50%, 0 62%);
+}
+.lt-dial em {
+	position: absolute; left: 50%; bottom: 32px; font: 700 0.55rem/1 var(--lt-head); font-style: normal; letter-spacing: 0.5px;
+	color: var(--lt-etch); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.1);
+	transform: translateX(-50%) rotate(var(--a)) translateY(-34px) rotate(calc(-1 * var(--a)));
+}
+.lt-dial .lt-knob { margin-bottom: 10px; }
+/* The dial, spread out: wider, the rates further from the knob, ticks as short engraved marks. */
+.lt-dial { width: 124px; height: 84px; }
+.lt-dial::before {
+	width: 76px; height: 76px; margin-left: -38px; bottom: 4px; mask: none; -webkit-mask: none;
+	background: repeating-conic-gradient(from -90deg, var(--lt-etch) 0 1.4deg, transparent 1.4deg 12.5deg);
+	clip-path: none;
+	-webkit-mask: radial-gradient(circle, transparent 0 31px, #000 32px 37px, transparent 38px);
+	mask: radial-gradient(circle, transparent 0 31px, #000 32px 37px, transparent 38px);
+	opacity: 0.55;
+}
+.lt-dial em { bottom: 42px; transform: translateX(-50%) rotate(var(--a)) translateY(-28px) rotate(calc(-1 * var(--a))); }
+.lt-dial .lt-knob { margin-bottom: 20px; }
+@media (max-width: 1000px) {
+	.lt-baud { flex-wrap: wrap; justify-content: center; }
+	.lt-baudleds { flex: 1 1 100%; max-width: none; }
+}
+.lt-dial { width: 150px; height: 100px; }
+.lt-dial em { bottom: 36px; transform: translateX(-50%) rotate(var(--a)) translateY(-52px) rotate(calc(-1 * var(--a))); font-size: 0.62rem; }
+
+/* A slow baud crackles the terminal: the tube jumps and a link warning flashes over it. */
+.lt-warn { position: absolute; left: 8%; right: 8%; top: 44%; z-index: 6; text-align: center; padding: 6px 0;
+	background: var(--red); color: var(--lt-c64-field); letter-spacing: 0.1em; pointer-events: none; }
+.lt-warn[hidden] { display: none; }
+.lt-crackle .lt-c64 { animation: lt-crackle 0.12s steps(2) infinite; }
+@keyframes lt-crackle {
+	0% { translate: 0 0; filter: brightness(1.6) contrast(1.4); }
+	50% { translate: 3px -2px; filter: brightness(0.5) blur(0.6px); }
+	100% { translate: -2px 1px; filter: brightness(1.2); }
+}
+@media (prefers-reduced-motion: reduce) { .lt-crackle .lt-c64 { animation: none; } }

@@ -1,0 +1,58 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A long, low flat behind the lobby, once the porter's. The stair goes up the other side of the wall, and you hear every tenant come home. The sash windows have bars on them.",
+  "exits": {
+    "south": "zone_corbett_lobby"
+  },
+  "flags": {
+    "building_name": "Corbett Mansions",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 60,
+    "room": {
+      "d": 3.44,
+      "doors": {
+        "south": -1.41
+      },
+      "face": 0,
+      "h": 3.64,
+      "panes": [
+        {
+          "a": 1.28,
+          "b": 2.28,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": 0.68,
+          "b": 3.14,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 3.2
+        }
+      ],
+      "studio": false,
+      "w": 12.56
+    },
+    "window": {
+      "description": "A tall sash window with the city spread out under it.",
+      "light": 0.8,
+      "name": "the sash window",
+      "visibility": 0.85
+    },
+    "world_exit_zone": "zone_district_916_906"
+  },
+  "grid_x": 0,
+  "grid_y": -2,
+  "grid_z": 0,
+  "id": "zone_corbett_u0_n",
+  "map_id": "map_int_corbett",
+  "marker": "G",
+  "name": "Corbett Mansions, Ground Floor Flat",
+  "parent_zone": "zone_district_916_906"
+}

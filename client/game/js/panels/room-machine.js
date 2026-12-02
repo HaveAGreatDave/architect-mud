@@ -12,6 +12,7 @@
 // ⚠ THE MESH IS GLASS'S. buildZamboni draws it in the rink's feet, z up; it's built once per livery into a scratch
 // batch and each vertex carried into the room's metres here, into the beasts batch as the shed's truck is
 // (room-hoist.js). Nothing here shapes a machine.
+import { capMap } from '../../../shared/cap-map.js';
 import { vtx, MAT } from './gl/ballpark-mesh.js';
 import { RESURFACER } from '../../../shared/stadium.js';
 import { FT_M } from '../../../shared/world-scale.js';
@@ -24,7 +25,7 @@ const facing = (turn) => { const a = (turn || 0) * Math.PI / 180; return [Math.s
 const dec = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
 let meshMod = null;
-const _meshes = new Map();
+const _meshes = capMap(new Map(), 48);
 // the machine's triangles in its own frame (f forward, g left, h up; metres from its footprint's middle), per look
 function meshOf(final, driver) {
   const key = `${final ? 1 : 0}${driver ? 1 : 0}`;

@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_stairs_song",
+  "lines": [
+    "\"Was that you singing on the stairs last night?\"",
+    "\"Was it loud?\"",
+    "\"It wasn't bad. What was it?\"",
+    "\"Something my dad used to play. Old stuff, from before.\"",
+    "---",
+    "\"Do you know the words or just the tune?\"",
+    "\"About half. I make up the rest.\"",
+    "\"So that's why it went on about a goat.\"",
+    "\"That bit is real, I swear.\"",
+    "---",
+    "\"You should come to the Palais one night. They do old songs on Thursdays.\"",
+    "\"Do they? I thought it was all dancing there.\"",
+    "\"Thursdays it's old songs. Pensioners and people like you.\"",
+    "\"People like me?\"",
+    "---",
+    "\"People who sing on stairs.\"",
+    "\"Fine. Thursday. But I'm not getting up on stage.\"",
+    "\"Nobody asked you to.\"",
+    "\"Good. Just so we know.\""
+  ],
+  "personality": null,
+  "sort_order": 732,
+  "topic": "music"
+}
+

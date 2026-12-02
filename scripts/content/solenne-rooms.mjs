@@ -159,7 +159,7 @@ room(S('lobby'), {
 });
 edit(S('lobby'), (z) => {
   const dec = z.flags.room.decor;
-  dec.floor = { ...dec.floor, medallion: [0, 5.75, 1.8] };
+  dec.floor = { ...dec.floor, medallion: [0, 3.25, 1.75] };
   dec.lights = [{ at: [0, 5.75], drop: 2.4, k: 1.9, r: 1.3, tiers: 3 }, { at: [-6.5, 5.75], drop: 2, k: 1.2, r: 0.7, tiers: 2 }, { at: [6.5, 5.75], drop: 2, k: 1.2, r: 0.7, tiers: 2 }];
   dec.plants = [[-2.4, 10.6, 1.2], [2.4, 10.6, 1.2], [10.3, 0.95, 1.1], [-6.3, 0.95, 1.05], [-10.4, 10.6, 1.05], [10.4, 10.6, 1.05]];
   dec.sconces = { points: [['back', -3.4], ['back', 3.4], ['back', -7.8], ['back', 7.8]], y: 2.9 };

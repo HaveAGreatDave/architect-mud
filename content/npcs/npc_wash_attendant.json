@@ -153,7 +153,8 @@
     ],
     "mis_never": false,
     "personality": "vendor",
-    "repairman": false
+    "repairman": false,
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_apt_7",

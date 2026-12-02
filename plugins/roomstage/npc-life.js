@@ -57,7 +57,11 @@ const FLOOR_MARGIN = 0.9;
 const BATHROOM_CHANCE = 0.12;              // of the times they get up, in a flat with an en-suite
 const TALK_REACH = 1.6, TALK_GAP = 0.9;    // near enough to talk, and how far apart they stop
 const AFTER_TALK_MS = [5_000, 20_000];
-const RITUAL_MS = 20_000;                  // longer than any beat: a ritual that never says it ended
+// moments on cue: which move names the client has (actor-moments.js MOMENT_MOVES), and how many idle people in a
+// room look round when somebody comes in
+const MOMENT_MOVE = /^(stretch|yawn|watch|neck|eyes|scratch|pat|phone|cough|look|roll|shake|nose|ear|cuff|back|sigh|nod|chin|smooth)$/;
+const ARRIVE_LOOK = 0.6;
+const RITUAL_MS = 20_000;                 // longer than any beat: a ritual that never says it ended
 // Frightened (panic.js): a beat's clip is held this long, longer than the gap between beats, and the seated
 // twin of each clip that has one (actor-moods.js), so somebody sat down when it starts can do it in the chair.
 const PANIC_HOLD_MS = 30_000;
@@ -253,6 +257,12 @@ export function createNpcLife({ viewers, annexOf, mainOf, specOf, roomPieces, se
   const seen = new Map();   // zoneId -> who was there at the last look
   const using = new Map();  // npcId -> { clip, until }, while a ritual has them
   const clipOfUse = (id) => { const u = using.get(id); if (u && u.until <= Date.now()) using.delete(id); return using.get(id)?.clip || null; };
+  // MOMENTS ON CUE (docs/proposals/npc-moments.md): a moment the server asks for, over the one their day would play
+  // (client/shared/npc-day.js). npcId -> { m: 'look.R2', t0 } (t0 epoch ms, when it starts); the client plays it
+  // from t0 and goes back to the day after (gl/room-people.js). Nothing stops what they're at.
+  const moments = new Map();
+  const MOMENT_MS = 7000;
+  const momentOf = (id, now) => { const m = moments.get(id); if (m && m.t0 + MOMENT_MS <= now) { moments.delete(id); return null; } return m || null; };
 
   const here = (main) => { const annex = annexOf(main); return [...getZoneNpcs(main), ...(annex ? getZoneNpcs(annex.id) : [])]; };
   // (an animal is never a resident here: a pet's day is its own, plugins/pets and client/shared/cat-life.js)
@@ -764,12 +774,14 @@ export function createNpcLife({ viewers, annexOf, mainOf, specOf, roomPieces, se
     const stash = life.stash ? { k: life.stash.k, of: life.stash.of, beat: life.stash.beat, at: life.stash.at, gone: now - life.stash.t0 } : null;
     const said = life.talk && life.talkClip && life.talkClip.until > now ? life.talkClip.clip : null;
     const seatClip = use ? sitUse : stash ? null : (said && SIT_TWIN[said]) || life.clip;
-    if (life.seat !== null) return { posture: life.pose, on: life.on, seat: life.seat, ...(seatClip ? { clip: seatClip } : {}), ...(meal ? { meal } : {}), ...(stash ? { stash } : {}), ...(shut ? { shut: true } : {}) };
+    // a moment on cue shows only on somebody idle: a clip of their own (eating, a ritual) wins
+    const mo = momentOf(n.id, now), moment = mo ? { moment: mo } : {};
+    if (life.seat !== null) return { posture: life.pose, on: life.on, seat: life.seat, ...(seatClip ? { clip: seatClip } : {}), ...(meal ? { meal } : {}), ...(stash ? { stash } : {}), ...(shut ? { shut: true } : {}), ...moment };
     const step = life.talk || use ? null : stepOf(life, now);
     const clip = life.talk ? said || 'listen' : use || step?.clip || life.clip;
     // a step with the piece open says which piece: the client swings its doors (room-stage.js openFridge)
     const open = step?.open && life.job == null && life.on == null ? life.usePiece : !step && !r && life.openPiece != null ? life.openPiece : null;
-    return { at: life.at.map((x) => +x.toFixed(2)), yaw: life.yaw || 0, ...(clip ? { clip } : {}), ...(open ? { open } : {}), ...(shut ? { shut: true } : {}), ...(meal ? { meal } : {}) };
+    return { at: life.at.map((x) => +x.toFixed(2)), yaw: life.yaw || 0, ...(clip ? { clip } : {}), ...(open ? { open } : {}), ...(shut ? { shut: true } : {}), ...(meal ? { meal } : {}), ...moment };
   }
 
   // The room's opening: everyone at home is already somewhere, not queued by the door.
@@ -1058,6 +1070,33 @@ export function createNpcLife({ viewers, annexOf, mainOf, specOf, roomPieces, se
       if (viewers.get(main)?.size) sendPeople(main).catch(() => {});
     },
     bathroom,
+    // A moment on cue (`npc.moment`, from any plugin): `move` one of actor-moments.js MOMENT_MOVES, `side` 'R'/'L',
+    // `size` 1..3, `delay` ms before it starts.
+    moment({ npc, move, side = 'R', size = 2, delay = 0 }) {
+      if (!npc?.id || !MOMENT_MOVE.test(String(move))) return false;
+      moments.set(npc.id, { m: `${move}.${side === 'L' ? 'L' : 'R'}${Math.max(1, Math.min(3, size | 0))}`, t0: Date.now() + Math.max(0, delay) });
+      const main = mainOf(npc.zone_id);
+      if (viewers.get(main)?.size) sendPeople(main).catch(() => {});
+      return true;
+    },
+    // Somebody has come into the room: those idle in it look round at them, a few at once and the rest a beat later,
+    // the way a room notices a door. Side and size from where they are: a glance for somebody in front, a turn for
+    // somebody off to the side, nothing for somebody behind them (they didn't see).
+    arrived(main, who) {
+      const at = whereOf(who), now = Date.now();
+      if (!at?.zone || mainOf(at.zone) !== main || !Array.isArray(at.at)) return 0;
+      let n = 0;
+      for (const [id, l] of lives) {
+        if (l.main !== main || !l.L || l.route || l.talk || l.steps || l.stash || clipOfUse(id) || momentOf(id, now) || Math.random() > ARRIVE_LOOK) continue;
+        let d = roomYaw(l.L, at.at[0] - l.at[0], at.at[1] - l.at[1]) - (l.yaw || 0);
+        d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+        if (Math.abs(d) > 2.3) continue;
+        moments.set(id, { m: `look.${d > 0 ? 'L' : 'R'}${Math.abs(d) < 0.5 ? 1 : Math.abs(d) < 1.3 ? 2 : 3}`, t0: now + 300 + Math.random() * 1800 });
+        n++;
+      }
+      if (n && viewers.get(main)?.size) sendPeople(main).catch(() => {});
+      return n;
+    },
     // A scene has started in home-life.js: they go and do it, at the next tick.
     scene({ zoneId, npcId, kind }) {
       const life = lives.get(npcId);

@@ -81,7 +81,7 @@ body.helm-freecam.freecam-idle .helm-freecam-hint{ opacity:0; pointer-events:non
    thing somebody hangs over this chase view is out of the shot the day it is added.
    '.ws-label' is 'ECHELON · AFT' in the corner, which is a caption, and '.ws-frame''s ::after
    is glazing on a wheelhouse the camera is not inside. */
-body.bigscreen .helm-root > *:not(.helm-chase){ display:none !important; }
+body.bigscreen .helm-root > *:not(.helm-chase):not(.hud-keep){ display:none !important; }
 body.bigscreen .helm-root .ws-label,
 body.bigscreen .helm-root .ws-frame::after{ display:none; }
 body.bigscreen .helm-root{ border-radius:0; }

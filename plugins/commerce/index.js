@@ -613,10 +613,11 @@ on('zone.entered', async ({ actor: player, zone, from }) => {
   const lifted = await carriedUnpaid(player.id, shopOwner);
   if (!lifted.length) return;
 
-  // Out the door, it's theirs no longer — clear the mark either way. Whether the
-  // clerk or the ceiling camera actually made you is surveillance's witness roll;
-  // it's charged at the SHOP's zone, where the witnesses are.
-  await query(`UPDATE player_inventory SET custom_data = custom_data - 'unpaid' WHERE id = ANY($1::text[])`, [lifted.map(r => r.id)]);
+  // Out the door, it's no longer unpaid but stolen: the mark names the shop it
+  // came from, and only a vendor flagged `fence` will buy it (engine/vendor.js).
+  // Whether the clerk or the ceiling camera actually made you is surveillance's
+  // witness roll; it's charged at the SHOP's zone, where the witnesses are.
+  await query(`UPDATE player_inventory SET custom_data = (custom_data - 'unpaid') || jsonb_build_object('stolen', $2::text) WHERE id = ANY($1::text[])`, [lifted.map(r => r.id), shopOwner]);
   const vendor = world.npcs.get(shopOwner);
   sendToPlayer(player.id, { type:'output', message:
     `<span class="msg-danger">You walk out with ${lifted.map(r => r.name).join(', ')} unpaid for.${vendor ? ` Behind you, ${vendor.name} looks up.` : ''}</span>` });

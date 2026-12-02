@@ -28,6 +28,7 @@ import { SEA_DETAIL_GLSL, SEA_DETAIL_AMT, bindSeaDetail } from './sea-detail.js'
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
 import { TOON_GLSL } from './toon.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
+import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 
 // A screen-filling triangle rather than a quad: no diagonal seam, one fewer vertex, and the
 // interpolators do not care. The vertex shader synthesises it from gl_VertexID, so there is no
@@ -107,6 +108,13 @@ uniform float uWildOn;
 uniform sampler2D uRelief;  // the carved relief: r = ground height (world z), g = how far into the wildlands (wildlands.js reliefShadePlanes)
 uniform vec4  uReliefRect;  // x0, y0 in world tiles, then the texture's size in world tiles
 uniform float uReliefOn;
+uniform float uGZOn;        // RENDER_TUNE.groundZ: march the ray through the relief's height
+uniform float uGZMax;       // the relief's highest point, world z: no ray above it can hit
+uniform float uGZFar;
+// how far the march looks, in forward tiles (uGZFar); the height itself is gl/ground-height.js
+${GROUND_HEIGHT_GLSL}
+const int GZ_STEPS = 40;
+uniform int uGZN;           // the steps actually taken (RENDER_TUNE.groundZSteps), at most GZ_STEPS
 uniform float uFarOn;     // RENDER_TUNE.farTerrain; 0 puts the clamp back
 
 // THE VOID HIGHWAY, PAST THE WINDOW. Segment endpoints in window-relative tiles (the frame wx/wy
@@ -537,12 +545,13 @@ void main() {
   float l = ((sx - uCx) / uHalfW) * d * uLAT;
   // Under pitch a row is no longer a depth: cast the ray, undo the rotation, meet the ground.
   // uHorizonY is then the PRINCIPAL point. 'fz' is the rotated depth the projection divides by.
-  float fz = d;
+  float fz = d; bool skyRay = false;
   if (uPitch != 0.0) {
     float cp = cos(uPitch), sp = sin(uPitch);
     float ys = -(sy - uHorizonY) / uDepth;          // u'/f'
     float u = ys * cp - sp;                          // height per unit f'
-    if (u >= -1e-4) discard;                          // the ray never reaches the ground: sky
+    if (u >= -1e-4 && uGZOn < 0.5) discard;          // the ray never reaches the ground: sky (the march may still meet a hill)
+    if (u >= -1e-4) { u = -1e-4; skyRay = true; }
     fz = uEH / -u;
     d = (cp + ys * sp) * fz;
     l = ((sx - uCx) / uHalfW) * fz * uLAT;
@@ -550,6 +559,58 @@ void main() {
   }
   float wx = uA.x + d * uSinh + l * uCosh;
   float wy = uA.y - d * uCosh + l * uSinh;
+  // ── THE GROUND HAS HEIGHT (RENDER_TUNE.groundZ, wildlands-relief.md phase 5) ─────────────────
+  // The ray marches through the relief instead of meeting z = 0. Everything after keys on the hit
+  // (wx, wy, d, l), so every material term is unchanged; 'hz' is the hit's height for the fog. A ray
+  // that leaves the plane's answer alone (no hill in its way) keeps it exactly, and so does a ray
+  // over a region, where the relief is 0. A ray above the horizon can still meet a hill, so the
+  // sky discards below wait for the march's answer ('gzHit').
+  float hz = 0.0;
+  bool gzHit = false;
+  if (uGZOn > 0.5 && uReliefOn > 0.5) {
+    float cp = 1.0, sp = 0.0;
+    if (uPitch != 0.0) { cp = cos(uPitch); sp = sin(uPitch); }
+    float ys = -(sy - uHorizonY) / uDepth;
+    float u = ys * cp - sp;                        // ray height per unit forward depth
+    float dPer = cp + ys * sp;
+    float lPer = ((sx - uCx) / uHalfW) * uLAT;
+    vec2 stepW = vec2(dPer * uSinh + lPer * uCosh, -dPer * uCosh + lPer * uSinh);
+    float fPlane = u < -1e-5 ? uEH / -u : 1e9;
+    float f0 = 0.03, f1 = min(fPlane, uGZFar);
+    if (uEH > uGZMax) {
+      if (u < -1e-5) f0 = max(f0, (uEH - uGZMax) / -u); else f1 = -1.0;
+    } else if (u > 1e-5) f1 = min(f1, (uGZMax - uEH) / u);
+    if (f1 > f0) {
+      int nSteps = clamp(uGZN, 4, GZ_STEPS);
+      float r = pow(f1 / f0, 1.0 / float(nSteps));
+      float fa = f0, fb = f0;
+      bool hit = false;
+      for (int i = 0; i < GZ_STEPS; i++) {
+        if (i >= nSteps) break;
+        fb = fa * r;
+        vec2 aw = uA + stepW * fb + uWc;
+        if (uEH + u * fb <= groundHeight(aw)) { hit = true; break; }
+        fa = fb;
+      }
+      if (hit) {
+        for (int i = 0; i < 7; i++) {
+          float fm = 0.5 * (fa + fb);
+          vec2 aw = uA + stepW * fm + uWc;
+          if (uEH + u * fm <= groundHeight(aw)) fb = fm; else fa = fm;
+        }
+        // Only when the hill stands in front of the plane's own hit: a plane hit nearer than any
+        // ground is the plane (ground at 0 there), and the march found it as the same point.
+        fz = fb;
+        d = dPer * fb;
+        l = lPer * fb;
+        wx = uA.x + d * uSinh + l * uCosh;
+        wy = uA.y - d * uCosh + l * uSinh;
+        hz = uEH + u * fb;
+        p = max(0.004, uEH / max(d, 1e-4));
+        gzHit = true;
+      }
+    }
+  }
   for (int i = 0; i < MAX_HOLE; i++) {
     if (i >= uHoleN) break;
     vec4 hb = uHole[i];
@@ -559,7 +620,7 @@ void main() {
 
   // Everything above the horizon belongs to the sky pass; leave it alone rather than painting over
   // it, because this buffer is composited onto a frame that already has a sky in it.
-  if (uPitch == 0.0 && sy <= uHorizonY) discard;
+  if (!gzHit && uPitch == 0.0 && sy <= uHorizonY) discard; if (skyRay && !gzHit) discard;
 
   // High-frequency detail aliases into a checkerboard once one pixel spans several world units.
   // Fading the AMPLITUDE with distance is the cheap mip-map the 2-D pass uses, and dropping it
@@ -1346,6 +1407,33 @@ void main() {
   vec3 mAdd = moon * ih * vec3(120.0, 140.0, 185.0) / 255.0;
   vec3 col = ((base * tex + spec) * ih + uHor * haze) * uNm
            + mAdd + capAdd * vec3(1.0, 1.0, 1.06);
+  // ── A CLIFF FACE (gl/ground-height.js) ──────────────────────────────────────────────────────
+  // Steep ground is rock: the relief's height is the cliff, so the face is shaded here from the
+  // height's own normal, in sandstone beds by height (a darker cap at each tier's top, desert
+  // varnish streaking down), lit by the sun and dark on the side away from it.
+  if (gzHit) {
+    vec2 hp = vec2(wx, wy) + uWc;
+    float e = 0.12;
+    float h0 = groundHeight(hp);
+    vec2 gr = vec2(groundHeight(hp + vec2(e, 0.0)) - h0, groundHeight(hp + vec2(0.0, e)) - h0) / e;
+    float steep = smoothstep(1.1, 2.4, length(gr));
+    if (steep > 0.0) {
+      vec3 nrm = normalize(vec3(-gr, 1.0));
+      vec3 sunV = normalize(vec3(uSunDir, max(0.15, uSunElev)));
+      float lam = 0.35 + 0.75 * max(0.0, dot(nrm, sunV));
+      // Beds of uneven thickness: a slow wobble along the face, so no two lines run parallel.
+      float bed = hz * 3.4 + fbm2(hp.x * 0.35, hp.y * 0.35, 2, 0.5) * 0.9;
+      float band = fract(bed), thick = fract(bed * 0.37 + 0.2);
+      vec3 rock = mix(vec3(0.60, 0.31, 0.19), vec3(0.76, 0.47, 0.30), smoothstep(0.2, 0.7, band));
+      rock = mix(rock, vec3(0.88, 0.70, 0.52), smoothstep(0.86, 0.97, thick) * 0.55);   // a pale bed
+      float cap = smoothstep(0.80, 0.98, fract(hz / max(uGZK.z * uGZK.y, 1e-3)));
+      rock = mix(rock, vec3(0.42, 0.22, 0.14), cap * 0.5);                           // the caprock lip
+      float varnish = smoothstep(0.55, 0.9, fbm2(hp.x * 3.1 + hp.y * 0.4, hz * 2.0, 2, 0.5));
+      rock *= 1.0 - varnish * 0.35;
+      vec3 face = (rock * lam * ih + uHor * haze) * uNm;
+      col = mix(col, face, steep);
+    }
+  }
   // Greyer as well as darker after dark, as the walls and roads are; the lights below add colour back.
   col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), clamp((1.0 - uNm) * 1.1, 0.0, 0.85));
 
@@ -1445,7 +1533,7 @@ void main() {
   // multiplies is what gets THROUGH — see gl/fog.js. Applied separately they sum past 1 in thick
   // weather and the far field becomes a flat plate of fog colour.
   float ffd = clamp((d - uFogNear) / max(1e-3, uFogFar - uFogNear), 0.0, 1.0);
-  float fw = 1.0 - (1.0 - ffd * ffd * uFogAmt) * (1.0 - heightFog(uEH, 0.0, d, uFogH, uFogHScale));
+  float fw = 1.0 - (1.0 - ffd * ffd * uFogAmt) * (1.0 - heightFog(uEH, hz, d, uFogH, uFogHScale));
   // At level 2 the fog is a mix toward a colour like the haze: on display values, then decoded.
   if (fw > 0.001) col = uLinIn > 0.5 ? glassLin(glassSrgb(col) * (1.0 - fw) + uFogCol * fw) : col * (1.0 - fw) + uFogCol * fw;
 
@@ -1460,11 +1548,13 @@ void main() {
   // lost to the floor: past a screen row every carriageway took a green tint, and no polygon offset
   // the ground uses could reach it. Only the depth moves; everything above used the true row.
   float dz = fz;
-  float syD = sy - 0.5 / uDpr;
-  if (uPitch != 0.0) {
-    float uD = -(syD - uHorizonY) / uDepth * cos(uPitch) - sin(uPitch);
-    if (uD < -1e-4) dz = uEH / -uD;
-  } else if (syD > uHorizonY) dz = uEH / ((syD - uHorizonY) / uDepth);
+  if (!gzHit) {
+    float syD = sy - 0.5 / uDpr;
+    if (uPitch != 0.0) {
+      float uD = -(syD - uHorizonY) / uDepth * cos(uPitch) - sin(uPitch);
+      if (uD < -1e-4) dz = uEH / -uD;
+    } else if (syD > uHorizonY) dz = uEH / ((syD - uHorizonY) / uDepth);
+  }
   gl_FragDepth = clamp((uZA + uZB / max(dz, 1e-4) + 1.0) * 0.5, 0.0, 1.0);
   // The readouts are display values at every level, so at level 2 they're decoded here, which is
   // what glassOut does for them at level 1.
@@ -1536,7 +1626,7 @@ export function createFloorLayer(gl) {
     hole: U('uHole'), holeN: U('uHoleN'),
     farDirt: U('uFarDirt'), farRock: U('uFarRock'), farOn: U('uFarOn'),
     wild: U('uWild'), wildRect: U('uWildRect'), wildOn: U('uWildOn'),
-    relief: U('uRelief'), reliefRect: U('uReliefRect'), reliefOn: U('uReliefOn'),
+    relief: U('uRelief'), reliefRect: U('uReliefRect'), reliefOn: U('uReliefOn'), gzOn: U('uGZOn'), gzMax: U('uGZMax'), gzFar: U('uGZFar'), gzTex: U('uGZTex'), gzRect: U('uGZRect'), gzK: U('uGZK'), gzN: U('uGZN'),
     nRoad: U('uNRoad'), roadSeg: U('uRoadSeg'), roadW: U('uRoadW'), roadCol: U('uRoadCol'),
     fogAmt: U('uFogAmt'), fogNear: U('uFogNear'), fogFar: U('uFogFar'), fogCol: U('uFogCol'),
     fogH: U('uFogH'), fogHScale: U('uFogHScale'),
@@ -1555,7 +1645,7 @@ export function createFloorLayer(gl) {
   };
 
   const vao = gl.createVertexArray();   // nothing bound: the triangle is synthesised from gl_VertexID
-  let t0 = null, t1 = null, t2 = null, t3 = null, lutTag = null, lutN = 0, tW = null, wildTag = null, tR = null, reliefTag = null;
+  let t0 = null, t1 = null, t2 = null, t3 = null, lutTag = null, lutN = 0, tW = null, wildTag = null, tR = null, reliefTag = null, tGZ = null, gzTag = null;
 
   function tex(unit) {
     const t = gl.createTexture();
@@ -1659,6 +1749,14 @@ export function createFloorLayer(gl) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, rd.w, rd.h, 0, gl.RG, gl.FLOAT, rd.data);
     }
     gl.uniform1f(loc.reliefOn, rd ? 1 : 0);
+    const hd = s.groundZ && rd ? s.height : null;
+    gl.uniform1f(loc.gzOn, hd ? 1 : 0);
+    // The height planes on unit 13 (gl/ground-height.js).
+    if (hd && hd !== gzTag) { gzTag = hd; tGZ = uploadGroundHeight(gl, tGZ, hd, 13); }
+    bindGroundHeight(gl, loc, 13, tGZ, hd, s.gzK || { gentle: 1, cliff: 1, tier: 0.42 });
+    gl.uniform1f(loc.gzMax, hd ? hd.rMax * (s.gzK ? s.gzK.cliff : 1) + Math.max(0, hd.gMax) * (s.gzK ? s.gzK.gentle : 1) + 0.01 : 0);
+    gl.uniform1f(loc.gzFar, s.gzFar || 260);
+    gl.uniform1i(loc.gzN, s.gzSteps || 40);
     if (rd) {
       gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, tR); gl.uniform1i(loc.relief, 8);
       gl.uniform4f(loc.reliefRect, rd.x0, rd.y0, (rd.w - 1) * rd.step, (rd.h - 1) * rd.step);

@@ -8,7 +8,8 @@
     "fuel.prices",
     "swim.afloat",
     "shop.neverShuts",
-    "room.vehicles"
+    "room.vehicles",
+    "map.position"
   ],
   "commands": [
     "boat",

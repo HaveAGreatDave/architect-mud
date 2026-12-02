@@ -1,0 +1,157 @@
+{
+  "bays": [
+    {
+      "at": [
+        -6.4,
+        -2.8
+      ],
+      "kind": "curtain",
+      "side": "west",
+      "storeys": [
+        0,
+        1
+      ],
+      "y0": 0.3,
+      "y1": 3.2
+    },
+    {
+      "at": [
+        2.8,
+        6.4
+      ],
+      "kind": "curtain",
+      "side": "west",
+      "storeys": [
+        0,
+        1
+      ],
+      "y0": 0.3,
+      "y1": 3.2
+    },
+    {
+      "kind": "curtain",
+      "pitch": 3,
+      "side": "west",
+      "storeys": [
+        1,
+        13
+      ],
+      "w": 2.6,
+      "y0": 0.1,
+      "y1": 3
+    },
+    {
+      "kind": "curtain",
+      "pitch": 3,
+      "side": "east",
+      "storeys": [
+        1,
+        13
+      ],
+      "w": 2.6,
+      "y0": 0.1,
+      "y1": 3
+    },
+    {
+      "kind": "curtain",
+      "pitch": 3,
+      "side": "north",
+      "storeys": [
+        1,
+        13
+      ],
+      "w": 2.6,
+      "y0": 0.1,
+      "y1": 3
+    },
+    {
+      "kind": "curtain",
+      "pitch": 3,
+      "side": "south",
+      "storeys": [
+        1,
+        13
+      ],
+      "w": 2.6,
+      "y0": 0.1,
+      "y1": 3
+    }
+  ],
+  "building_type": "apartment",
+  "door": {
+    "at": 0,
+    "side": "west"
+  },
+  "facade": "zone_district_900_914",
+  "floors": [
+    3
+  ],
+  "ground_h": 4.6,
+  "ids": {
+    "f3": "landing",
+    "u3_1": "u3",
+    "u3_2": "u4",
+    "u3_3": "u1",
+    "u3_4": "u2"
+  },
+  "layout": "tenement",
+  "masses": [
+    {
+      "rect": [
+        -7.6,
+        7.6,
+        -7.6,
+        7.6
+      ],
+      "storeys": [
+        0,
+        1
+      ]
+    },
+    {
+      "rect": [
+        -6.6,
+        6.6,
+        -6.6,
+        6.6
+      ],
+      "storeys": [
+        1,
+        4
+      ]
+    },
+    {
+      "rect": [
+        -5.9,
+        5.9,
+        -5.9,
+        5.9
+      ],
+      "storeys": [
+        4,
+        10
+      ]
+    },
+    {
+      "rect": [
+        -5.6,
+        5.6,
+        -5.6,
+        5.6
+      ],
+      "storeys": [
+        10,
+        13
+      ]
+    }
+  ],
+  "note": "8 Kettle Lane, the stack that turns (content/building_models/8kettlelane.json, written in metres at this tile): a 4.6 m chrome podium 15.2 m square, then four glazed blocks of three 3.4 m storeys. The bottom block, storeys 1 to 3, is 13.2 m square and centred on the podium, so its rooms fit at any facing; the three above are pushed 2.8 m off the middle and are no storeys anyone walks, so they are listed centred here only to count the storeys. The flats are on storey 3, as they always were. The door is in the middle of the west front, under the canopy. The ids say chainfree, the building's first name.",
+  "roof": {},
+  "shared": [],
+  "slug": "hf_chainfree",
+  "storey_h": 3.4,
+  "tile": [
+    900,
+    914
+  ]
+}

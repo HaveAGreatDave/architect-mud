@@ -169,6 +169,11 @@ export default async function regress({ run, check, getPlayer }) {
       check('room.sheetHang hangs it and moves the run with it', hung === true && run2.length === 2 && run2.every((f) => f.flags?.sheet_spot?.wall === 'right' && f.flags.sheet_spot.along === 2), JSON.stringify(run2.map((f) => f.flags)));
       check('room.sheets carries the spot', hooks['room.sheets'](zone).every((s) => s.spot?.wall === 'right'));
       check('room.sheetHang refuses a roll the player lacks', (await hooks['room.sheetHang']({ player: p, zoneId: zone, inv: stock[0].inv, spot: { wall: 'left' } })) === false);
+      const djerkRow = getZoneFurniture(zone).find((f) => f.flags?.poster_key === 'djerk');
+      const peeled = await hooks['room.sheetPeel']({ player: p, zoneId: zone, furniture: djerkRow });
+      const back = await query(`SELECT 1 FROM player_inventory WHERE player_id=$1 AND item_id='item_poster_djerk'`, [p.id]);
+      check('room.sheetPeel takes a hung poster down into the hands', peeled === true && !getZoneFurniture(zone).some((f) => f.flags?.poster_key === 'djerk') && back.rows.length === 1);
+      check('room.sheetPeel leaves furniture that is not a poster', (await hooks['room.sheetPeel']({ player: p, zoneId: zone, furniture: { id: 'x', flags: {} } })) === false);
     } finally {
       await deleteFurnitureWhere(`DELETE FROM furniture WHERE zone_id=$1 AND flags->>'poster_key' IN ('kiyo','djerk')`, [zone]);
       await query(`DELETE FROM player_inventory WHERE player_id=$1 AND item_id LIKE 'item_poster_%'`, [p.id]);

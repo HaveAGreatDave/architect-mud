@@ -67,7 +67,14 @@
     <label>y <input type="range" id="oy" min="-2" max="2" step="0.01" value="0"><span id="oyOut"></span></label>
     <label>z <input type="range" id="oz" min="-1" max="1" step="0.01" value="0"><span id="ozOut"></span></label>
     <h3>Making one</h3>
-    <p style="color:var(--dim)">Run <code>tools/mesh-gen/generate.py</code> on a picture. Or open, drop or paste (Ctrl+V) a .glb, .obj or picture.</p>
+    <p style="color:var(--dim)">Open, drop or paste (Ctrl+V) a picture: one object, plain background. Then name it and Generate. It runs <code>tools/mesh-gen/generate.py</code> here, and a .glb or .obj opens as it is.</p>
+    <label>name <input id="genName" placeholder="my-ref" style="grid-column:span 2;background:var(--bg);color:var(--fg);border:1px solid var(--line);font:inherit"></label>
+    <label>engine <select id="genEngine" style="grid-column:span 2"><option value="hunyuan">Hunyuan3D-2 mini</option><option value="lato">LATO.2 (Linux)</option></select></label>
+    <label>steps <input type="range" id="genSteps" min="10" max="60" step="1" value="30"><span id="genStepsOut">30</span></label>
+    <label>detail <select id="genOctree" style="grid-column:span 2"><option value="256">256</option><option value="384">384 (finer, slower)</option></select></label>
+    <label class="tick"><input type="checkbox" id="genForce"> replace one of the same name</label>
+    <button id="gen" disabled title="Open, drop or paste a picture first">Generate</button>
+    <pre id="genLog" style="white-space:pre-wrap;color:var(--dim);font-size:11px;max-height:160px;overflow-y:auto"></pre>
   </aside>
   <div class="stage">
     <canvas id="view"></canvas>

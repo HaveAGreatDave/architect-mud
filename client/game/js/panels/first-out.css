@@ -1,0 +1,23 @@
+/* THE FIRST WAY OUT's title (first-out.js, freelook-view.js owFilmTick): ARCHITECT over the city's last wide shot.
+   Its opacity and --film-k (0..1) are set each frame from the film's clock. */
+@font-face { font-family: 'Film Orbitron'; src: url('../../../shared/fonts/orbitron.woff2') format('woff2'); font-weight: 400 900; font-display: block; }
+.film-logo {
+  position: absolute; inset: 0; z-index: 40; pointer-events: none; opacity: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4vh;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 60%);
+}
+.film-logo-word {
+  font-family: 'Film Orbitron', 'Michroma', sans-serif; font-weight: 900;
+  font-size: clamp(48px, 11vw, 190px); line-height: 1; color: #f4fbff;
+  /* the letters close up from wide as it comes in */
+  letter-spacing: calc((1 - var(--film-k, 0)) * 0.6em + 0.14em);
+  padding-left: calc((1 - var(--film-k, 0)) * 0.6em + 0.14em);
+  text-shadow: 0 0 18px rgba(120, 220, 255, 0.85), 0 0 60px rgba(60, 160, 255, 0.55), 0 4px 0 rgba(0, 0, 0, 0.5);
+  transform: scale(calc(1.08 - var(--film-k, 0) * 0.08));
+}
+.film-logo-rule {
+  height: 3px; width: calc(var(--film-k, 0) * 46vw);
+  background: linear-gradient(90deg, rgba(120, 220, 255, 0), #9fe8ff 50%, rgba(120, 220, 255, 0));
+  box-shadow: 0 0 14px rgba(120, 220, 255, 0.9);
+}
+.ow-film .fl-card, .ow-film .fl-prompt, .ow-film .street-tags { display: none !important; }

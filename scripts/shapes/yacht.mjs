@@ -36,9 +36,9 @@ stubCanvas('__yacht', W, H);
 // Open Basin water with the Echelon a few tiles ahead — her ordinary case, and the one the report
 // is about: nothing around her but the city behind.
 const N = 41, R = 20;
-const sea = (withYacht) => Array.from({ length: N }, (_, y) => Array.from({ length: N }, (_, x) => (
+const sea = (withYacht, gw) => Array.from({ length: N }, (_, y) => Array.from({ length: N }, (_, x) => (
   withYacht && x === R && y === R - 5
-    ? { kind: 'land', biome: 'water', road: 0, mark: 'yacht', heading: 30, wake: { spd: 0.2 }, flr: 0 }
+    ? { kind: 'land', biome: 'water', road: 0, mark: 'yacht', heading: 30, wake: { spd: 0.2 }, flr: 0, gw }
     : { kind: 'land', biome: 'water', road: 0, flr: 0 }
 )));
 const map = sea(true);
@@ -168,6 +168,14 @@ if (on.ship.length && turned.ship.length) {
   if (her.canvas > 0) problems.push(`${her.canvas} face(s) of her are still painted over the composited city`);
 }
 
+// Alongside a pier, her gangway, ladder, lines and fenders (`gw` on her cell) are fittings too, on the same layers.
+{
+  const NIGHT = { ...BASE, hour: 2 };
+  const free = collect({ ...NIGHT, map: sea(true) }, 1), moored = collect({ ...NIGHT, map: sea(true, 'e') }, 1);
+  if (!(moored.strokes > free.strokes && moored.decals > free.decals)) problems.push(`docked, the Echelon draws no gangway: strokes ${free.strokes} -> ${moored.strokes}, decals ${free.decals} -> ${moored.decals}`);
+  if (moored.canvas > 0) problems.push(`docked, ${moored.canvas} face(s) of her gangway are painted over the composited city`);
+}
+
 // ── AND THE WAY OUT STILL WORKS ─────────────────────────────────────────────
 // The control: an empty sink is also what a scene with no yacht in it returns, so glShip 0 has to
 // hand her hull back to the canvas queue. A canvas face there proves the scene holds the Echelon.
@@ -188,6 +196,26 @@ if (REPORT) {
   row('GLASS 2, glShip 0', off);
   if (on.ship.length) console.log(`\n  the hull spans ${span(on.ship, 0).toFixed(2)} x ${span(on.ship, 1).toFixed(2)} tiles and stands ${span(on.ship, 2).toFixed(3)} tall.`);
   console.log('');
+}
+
+// ── HER LADDER, AS SHE LIES ALONGSIDE ───────────────────────────────────────
+// Docked, she lies starboard-to (plugins/yacht dockTo, STARBOARD_TO), and her accommodation ladder is the one sum the
+// model draws and the walker climbs (yachtGangway). On every side it has to leave her rail on her starboard side, come
+// down to a foot standing on the pier's tile (past the tile edge, short of the pier's middle), be wide enough to walk,
+// and climb no steeper than a ship's accommodation ladder goes (55 degrees).
+{
+  const { yachtGangway, STARBOARD_TO, QUAY_Z } = await import('../../client/shared/yacht-hull.js');
+  const { TILE_M } = await import('../../client/shared/world-scale.js');
+  for (const [gw, [dx, dy]] of Object.entries({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] })) {
+    const G = yachtGangway(STARBOARD_TO[gw], gw);
+    const reach = (p) => p[0] * dx + p[1] * dy, run = Math.hypot(G.foot[0] - G.top[0], G.foot[1] - G.top[1]);
+    const pitch = Math.atan2(G.zTop - QUAY_Z, run) * 180 / Math.PI;
+    if (!G.abeam || G.s !== 1) problems.push(`docked to the ${gw}, she isn't starboard-to (s ${G.s}, abeam ${G.abeam})`);
+    if (!(reach(G.foot) > 0.5 && reach(G.foot) < 0.9)) problems.push(`docked to the ${gw}, her ladder's foot is ${reach(G.foot).toFixed(2)} tiles out, not on the pier`);
+    if (!(reach(G.top) > 0 && reach(G.top) < 0.5)) problems.push(`docked to the ${gw}, her ladder's head is ${reach(G.top).toFixed(2)} tiles out, not at her rail`);
+    if (G.half * 2 * TILE_M < 1.0) problems.push(`her ladder is ${(G.half * 2 * TILE_M).toFixed(2)} m wide, too narrow to walk`);
+    if (!(pitch > 20 && pitch < 55)) problems.push(`her ladder climbs at ${pitch.toFixed(0)} degrees`);
+  }
 }
 
 if (problems.length) {

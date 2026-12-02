@@ -1,0 +1,18 @@
+{
+  "name": "aerialmap",
+  "version": "1.0.0",
+  "description": "Live positions for the aerial minimap: you and your party, to the metre. A vehicle's position comes from the sync map.position hook (flight, trucking, powerboat), a walker's from the foot_pos message their GLASS view sends once a second, anyone else's from their tile. Sent as map_peers once a second, only to clients whose minimap is the aerial one (map_watch). RAM only: no table, no query, nothing persisted.",
+  "commands": [],
+  "hooks": [],
+  "events": {
+    "emits": [],
+    "consumes": [
+      "foot.pos",
+      "map.watch",
+      "player.logout"
+    ]
+  },
+  "ticks": ["1s"],
+  "extensionPoints": ["map.position"],
+  "dependencies": []
+}

@@ -313,9 +313,67 @@ function loadFiles(files) {
   let n = 0;
   for (const f of files) {
     if (/\.(glb|obj)$/i.test(f.name)) { S.ref = null; $('ref').value = ''; $('meta').textContent = ''; setRefFrom(f.name, f); n++; }
-    else if (/^image\//.test(f.type)) { showImage(URL.createObjectURL(f)); n++; }
+    else if (/^image\//.test(f.type)) { showImage(URL.createObjectURL(f)); setPicture(f); n++; }
   }
   return n;
+}
+
+// ---------------------------------------------------------------- generating one
+
+// The last picture opened, dropped or pasted: what Generate sends to /api/mesh-gen.
+function setPicture(f) {
+  S.pic = f;
+  const b = $('gen');
+  b.disabled = false; b.title = 'Make a mesh from this picture with generate.py';
+  const nm = $('genName');
+  if (!nm.value) nm.value = (f.name || 'pasted').replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 64) || 'ref';
+}
+
+const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+async function generate() {
+  if (!S.pic) return;
+  const ext = EXT[S.pic.type];
+  const log = $('genLog');
+  if (!ext) { log.textContent = 'The picture must be a PNG, JPEG or WebP.'; return; }
+  const q = new URLSearchParams({
+    name: $('genName').value.trim(), engine: $('genEngine').value, ext,
+    steps: $('genSteps').value, octree: $('genOctree').value, force: $('genForce').checked ? '1' : '0',
+  });
+  const r = await fetch('/api/mesh-gen?' + q, { method: 'POST', body: S.pic });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) { log.textContent = body.error || `the server said ${r.status}`; return; }
+  log.textContent = 'Started. The first run downloads the weights and takes a while.';
+  watchJob();
+}
+
+// Polls the job while it runs; when it's done, reloads the list and opens the new reference.
+async function watchJob() {
+  const b = $('gen'), log = $('genLog');
+  let job;
+  try { job = await (await fetch('/api/mesh-gen')).json(); } catch { setTimeout(watchJob, 3000); return; }
+  if (job.state === 'idle') return;
+  const secs = (((job.ended || Date.now()) - job.started) / 1000) | 0;
+  b.disabled = job.state === 'running';
+  b.textContent = job.state === 'running' ? `Making ${job.name}… ${secs}s` : 'Generate';
+  // Progress bars redraw with \r; show each line as it last stood.
+  if (job.log) job.log = job.log.split('\n').map((l) => l.split('\r').filter((s) => s.trim()).pop() || '').join('\n');
+  if (job.log) { log.textContent = job.log; log.scrollTop = log.scrollHeight; }
+  if (job.state === 'running') { setTimeout(watchJob, 2000); return; }
+  if (job.state === 'failed') { log.textContent = (job.log || '') + `\n\nFailed (exit ${job.code ?? '?'}).`; return; }
+  if (S.lastDone === job.started) return;
+  S.lastDone = job.started;
+  await refreshRefs();
+  const r = S.refs.find((x) => x.name === job.name);
+  if (r) { $('ref').value = r.name; await loadRef(r); }
+}
+
+async function refreshRefs() {
+  const sel = $('ref');
+  try { S.refs = await (await fetch('/api/mesh-refs')).json(); } catch { S.refs = []; }
+  sel.innerHTML = '';
+  sel.append(new Option(S.refs.length ? '(pick a reference)' : '(none in tools/mesh-gen/out yet)', ''));
+  for (const r of S.refs) sel.append(new Option(r.name, r.name));
 }
 // Pasted text is read as OBJ if it has vertex and face lines (copied out of an editor).
 function loadText(text) {
@@ -366,10 +424,13 @@ function bindRange(id, key, k = 1) {
 async function init() {
   if (!gl) { $('status').textContent = 'This page needs WebGL2.'; return; }
   const sel = $('ref'), model = $('model');
-  try { S.refs = await (await fetch('/api/mesh-refs')).json(); } catch { S.refs = []; }
-  sel.innerHTML = '';
-  sel.append(new Option(S.refs.length ? '(pick a reference)' : '(none in tools/mesh-gen/out yet)', ''));
-  for (const r of S.refs) sel.append(new Option(r.name, r.name));
+  await refreshRefs();
+  $('gen').addEventListener('click', generate);
+  $('genSteps').addEventListener('input', (e) => { $('genStepsOut').textContent = e.target.value; });
+  const hunyuanOnly = () => { for (const id of ['genSteps', 'genOctree']) $(id).disabled = $('genEngine').value !== 'hunyuan'; };
+  $('genEngine').addEventListener('change', hunyuanOnly);
+  hunyuanOnly();
+  watchJob(); // a run started before a reload is still going
   sel.addEventListener('change', () => { const r = S.refs.find((x) => x.name === sel.value); if (r) loadRef(r); });
   model.append(new Option('(no game model)', ''));
   for (const r of shapeModelRegistry()) model.append(new Option(r.key, r.key));

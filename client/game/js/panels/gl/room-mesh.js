@@ -19,7 +19,7 @@ import { roomKit } from './room-kit.js';
 import { hobRings } from '../room-cook.js';   // a hob's rings, which the kitchen's burner stands on
 import { createBatch, MAT, STRIDE } from './ballpark-mesh.js';
 import { cachetWing, cachetInner, cachetPad } from '../../../../shared/room-layout.js';
-import { facing, COUNTER_H, doorwaysOf, liftButtons, liftPanelAt, hallOf, stairsOf, wellBoxes, flightAt, flightDir, STAIR, cutRects } from '../../../../shared/room-layout.js';
+import { facing, COUNTER_H, doorwaysOf, liftButtons, liftPanelAt, hallOf, stairsOf, wellBoxes, spiralCut, flightAt, flightDir, STAIR, cutRects } from '../../../../shared/room-layout.js';
 import { drawStadiumForm } from './room-stadium.js';
 import { drawDepotShed } from './room-depot.js';
 import { hullWalls, hullFloor, drawHullShell } from './room-hull.js';   // a room that isn't a box (spec.hull)
@@ -38,7 +38,7 @@ export { FITTED_FORMS };
 // once across itself, so it has no repeat.
 export const ROOM_TEXTURES = Object.freeze({ roomPlant: 2.4, roomPlantCeiling: 2.4, roomPanel: 2.4, roomBoards: 1.8, roomPlaster: 3.6, roomCeiling: 2.4, roomWeave: 0.45, roomSteel: 0.9,
   roomWood: 1.1, roomConcrete: 1.6, roomTile: 0.9, roomCanvas: 0.8, roomTicking: 0.6, roomOak: 1.15, roomPlasterFine: 3.0, roomStone: 2.0, roomMarble: 2.4, roomTerrazzo: 1.4, roomWool: 0.7, roomFacade: 3.4, roomBrick: 1.3,
-  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7 });
+  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2 });
 export const ROOM_RUG = 'roomRug';
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE, EMISSIVE } = MAT;
@@ -194,6 +194,8 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const balOut = spec.balcony ? outsideOf(facade, fine) : null;
   // a copy: a door's glass transom is added to it below, and the spec is built from again and again
   const panes = spec.windowless ? [] : spec.windows?.length ? [...spec.windows] : [{ wall: 'front', a: win[0], b: win[1], y0: win[2], y1: win[3], kind: 'sash' }];
+  // a two-way mirror in an inside wall (room-layout.js `twoway`), in a windowless room as much as any
+  for (const q of spec.twoway || []) panes.push({ ...q, kind: 'twoway' });
   const annex = spec.annex || null;
   // a room that isn't a box (room-layout.js hullSpecOf): its sides, and a raked front or a deck's ends, are drawn by
   // gl/room-hull.js, so no pane goes in them here and no upright wall stands there
@@ -204,7 +206,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const bay = spec.bay === 'truck';
   // the floor: boards, run from the window to the door, or stone; cut round a pit when there's one
   if (!bay) {
-    const pit = spec.pit, key = spec.ground === 'plant' ? 'roomPlant' : spec.ground === 'marble' ? 'roomMarble' : spec.ground === 'terrazzo' ? 'roomTerrazzo' : spec.ground === 'tile' ? 'roomTile' : spec.ground === 'concrete' ? 'roomConcrete' : spec.ground === 'stone' || spec.ground === 'rubber' ? 'roomStone' : fine ? 'roomOak' : 'roomBoards', t = ROOM_TEXTURES[key];
+    const pit = spec.pit, key = spec.ground === 'plant' ? 'roomPlant' : spec.ground === 'marble' ? 'roomMarble' : spec.ground === 'terrazzo' ? 'roomTerrazzo' : spec.ground === 'tile' ? 'roomTile' : spec.ground === 'concrete' ? 'roomConcrete' : spec.ground === 'teak' ? 'roomTeak' : spec.ground === 'stone' || spec.ground === 'rubber' ? 'roomStone' : fine ? 'roomOak' : 'roomBoards', t = ROOM_TEXTURES[key];
     const tint = spec.ground === 'plant' ? '#ffffff' : spec.ground === 'stone' ? PALE_STONE : spec.ground === 'rubber' ? '#33363a' : spec.ground === 'concrete' ? '#8a8c8a' : spec.ground === 'tile' ? '#eef0ee' : (/^#[0-9a-f]{6}$/i.test(spec.tone?.floor || '') ? spec.tone.floor : '#ffffff'), marble = spec.ground === 'marble' || spec.ground === 'terrazzo';
     // a wet floor (spec.wet) is darker by the water on it and as glossy as glaze, whatever it's made of
     const wetK = spec.wet ? 0.6 : 1;
@@ -232,10 +234,15 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
       // cut round the well of a flight coming up from the floor below (stairsOf, `wall: 'floor'`)
       // ⚠ AND WITH NO SLAB UNDER IT. The two rooms of a flight are drawn together, flush, and the slab hung 20 cm into
       // the room below as a black beam right across its ceiling. The room below edges the well instead (drawFlight).
-      const wells = stairsOf(spec).filter((o) => o.wall === 'floor').flatMap(wellBoxes);
-      if (hullS && !wells.length) hullFloor(hullS, D, 0, layQ);
-      else for (const q of cutRects([-hu, hu, 0, D], wells)) lay(...q);
-      if (!wells.length && !hullS) box(-hu - T, hu + T, -T, D + T, -0.2, -0.01, '#2a2622');
+      // a spiral's well is cut as its own ring (spiralCut), the rest as rectangles
+      const ups = stairsOf(spec).filter((o) => o.wall === 'floor'), wells = ups.filter((o) => !o.spiral).flatMap(wellBoxes);
+      const arcs = ups.filter((o) => o.spiral).map((o) => spiralCut(o, [-hu, hu, 0, D]));
+      if (hullS && !ups.length) hullFloor(hullS, D, 0, layQ);
+      else {
+        for (const q of cutRects([-hu, hu, 0, D], [...wells, ...arcs.map((a) => a.box)])) lay(...q);
+        for (const a of arcs) for (const q of a.quads) layQ(q.map(([u, v]) => [u, v, 0]));
+      }
+      if (!ups.length && !hullS) box(-hu - T, hu + T, -T, D + T, -0.2, -0.01, '#2a2622');
     } else {
       const g = 0.06;
       lay(-hu, hu, 0, pit.v0); lay(-hu, hu, pit.v1, D); lay(-hu, pit.u0, pit.v0, pit.v1); lay(pit.u1, hu, pit.v0, pit.v1);
@@ -247,12 +254,16 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   // the ceiling, and a slab over it. A roof deck (spec.open) has neither: over it is the sky the glass shows
   // A flight up out of this room goes through it, so it's cut round the flight's well (stairsOf, `wall: 'ceiling'`).
   if (!spec.open && !bay) {
-    const key = spec.ground === 'plant' ? 'roomPlantCeiling' : fine ? 'roomPlasterFine' : 'roomCeiling', t = ROOM_TEXTURES[key], wells = stairsOf(spec).filter((o) => o.wall === 'ceiling').flatMap(wellBoxes);
+    const key = spec.ground === 'plant' ? 'roomPlantCeiling' : fine ? 'roomPlasterFine' : 'roomCeiling', t = ROOM_TEXTURES[key], downs = stairsOf(spec).filter((o) => o.wall === 'ceiling'), wells = downs.filter((o) => !o.spiral).flatMap(wellBoxes);
+    const arcs = downs.filter((o) => o.spiral).map((o) => spiralCut(o, [-hu, hu, 0, D]));
     const ceil = (ps) => quad(TB(key), ps, [0, -1, 0], C(tone.ceiling || (club ? '#1c181e' : '#f2efe8'), 1), E, ps.map((q) => [q[0] / t, q[1] / t]));
-    if (hullS && !wells.length) hullFloor(hullS, D, H, ceil, true);
-    else for (const [u0, u1, v0, v1] of cutRects([-hu, hu, 0, D], wells)) ceil([[u0, v1, H], [u1, v1, H], [u1, v0, H], [u0, v0, H]]);
+    if (hullS && !downs.length) hullFloor(hullS, D, H, ceil, true);
+    else {
+      for (const [u0, u1, v0, v1] of cutRects([-hu, hu, 0, D], [...wells, ...arcs.map((a) => a.box)])) ceil([[u0, v1, H], [u1, v1, H], [u1, v0, H], [u0, v0, H]]);
+      for (const a of arcs) for (const q of a.quads) ceil([...q].reverse().map(([u, v]) => [u, v, H]));
+    }
     // (and none over it with a floor above it: it would stand up through that floor)
-    if (!wells.length && !hullS) box(-hu - T, hu + T, -T, D + T, H + 0.01, H + 0.2, '#8a8680');
+    if (!downs.length && !hullS) box(-hu - T, hu + T, -T, D + T, H + 0.01, H + 0.2, '#8a8680');
   }
 
   // THE WALLS, each cut round what's in it: a wall is its length less its openings, with the wall
@@ -302,6 +313,14 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const SLIDE_BOX = 0.24;
   // a flat's front door on a corridor is at the end of a hall beside its en-suite: the back wall opens on the hall
   const HALL_H = Math.min(H, DH + 0.22);
+  // A WHOLE OPENING TAKES ITS CORNER when the wall round that corner is open the same way: a side wall carries the
+  // corners, and its last few centimetres stood alone in the open floor as a post
+  const wholeEnd = (w, e) => cut.some((x) => x.whole && x.wall === w && (e < 0 ? x.a < -hu + 0.35 : x.b > hu - 0.35));
+  const wholeSpan = (o) => {
+    if (o.wall !== 'left' && o.wall !== 'right') return [o.a, o.b];
+    const e = o.wall === 'left' ? -1 : 1;
+    return [o.a < 0.35 && wholeEnd('front', e) ? -T : o.a, o.b > D - 0.35 && wholeEnd('back', e) ? D + T : o.b];
+  };
   for (const o of cut) {
     const hall = hallOf(spec, o);
     if (hall) { holes.back.push({ a: hall.a, b: hall.b, y0: 0, y1: HALL_H }); continue; }
@@ -310,6 +329,8 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     // ⚠ IN A GLASS FRONT THE GLASS GOES ON OVER THE FANLIGHT. Walled from the fanlight to the ceiling, the Solenne's
     // two storeys of glass had a black band standing over its door
     const over = fan && glassHead(o.wall) > fan.y1 + 0.4 ? glassHead(o.wall) : 0;
+    // a whole wall open onto the next room (door_w 'whole') goes to the ceiling, with no head over it
+    if (o.whole) { const [a, b] = wholeSpan(o); holes[o.wall].push({ a, b, y0: 0, y1: H + 0.01, whole: true }); continue; }
     holes[o.wall].push({ a: o.a, b: o.b, y0: 0, y1: over || (fan ? fan.y1 : o.slide && glassHead(o.wall) > DH + SLIDE_BOX + 0.3 ? glassHead(o.wall) : DH) });
     if (fan) panes.push({ wall: o.wall, a: o.a, b: o.b, y0: fan.y0, y1: fan.y1, kind: 'fan' });
     if (over) panes.push({ wall: o.wall, a: o.a, b: o.b, y0: fan.y1 + 0.1, y1: over, kind: 'curtain' });
@@ -321,7 +342,14 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     .filter(([w]) => !hullOwn?.has(w)).map(([w, lo, hi]) => (hullS ? [w, -hullHalf(hullS, w === 'front' ? 0 : D), hullHalf(hullS, w === 'front' ? 0 : D)] : [w, lo, hi]))) {
     let s = lo;
     const runs = solidRuns[wall] = [];
-    for (const q of holes[wall].sort((m, n) => m.a - n.a)) {
+    // two whole openings side by side (into two rooms that are open to each other too) are one: the stub of wall
+    // between them is only the two rooms' wall ends, and it stood in the open floor as a column
+    holes[wall] = holes[wall].sort((m, n) => m.a - n.a).reduce((out, q) => {
+      const l = out[out.length - 1];
+      if (l?.whole && q.whole && q.a - l.b < 0.5) out[out.length - 1] = { ...l, b: Math.max(l.b, q.b) }; else out.push(q);
+      return out;
+    }, []);
+    for (const q of holes[wall]) {
       if (q.a > s) { wallBox(wall, s, q.a, 0, WT); runs.push([s, q.a]); }
       if (q.y0 > 0) wallBox(wall, q.a, q.b, 0, q.y0);
       if (q.y1 < WT) wallBox(wall, q.a, q.b, q.y1, WT);
@@ -357,7 +385,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
 
   // (an opening onto a rink, `kind: 'open'`, is only the hole: the ice under the room shows through it, and it lets in
   // no daylight, since what's past it is a lit building)
-  const windows = panes.filter((q) => q.kind !== 'open').map((q) => drawPane(K, q, { hu, D, H, trim, fine }));
+  const windows = panes.filter((q) => q.kind !== 'open').map((q) => drawPane(K, q, { hu, D, H, trim, fine })).filter(Boolean);
   if (hullS) windows.push(...drawHullShell(K, L, { H, D, wallC, plaster, trim, accent, glass: hullS.glass || [] }));
   // the world: a box well clear of the flat, seen wherever the walls don't stop you seeing it
   {
@@ -379,6 +407,8 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     // in its far wall
     const DB = hall ? hall.v1 : D;
     const span = (a, b, p0, p1) => o.wall === 'front' ? [a, b, -p1, -p0] : o.wall === 'back' ? [a, b, DB + p0, DB + p1] : o.wall === 'left' ? [-hu - p1, -hu - p0, a, b] : [hu + p0, hu + p1, a, b];
+    // one floor runs on into the next room: no threshold, the room's own boards laid on through its wall's depth
+    if (o.whole && joined.has(o.to)) { const [a, b] = wholeSpan(o); K.lay(...span(a, b, 0, T)); continue; }
     if (joined.has(o.to)) { box(...span(o.a, o.b, 0, T), -0.02, 0, '#3a3634', 1); continue; }
     // automatic doors: a dark sill, aluminium jambs, and the operator box across the head, as wide as the leaves
     // slide; the leaves themselves are drawn apart (slideLeaves) so they can open as you come up to them
@@ -549,12 +579,16 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   if (spec.void) {
     for (const b of [K.solid, K.screen, K.glass, view, ...K.textured.values()]) { b.n = 0; delete b.kit; }
     K.screens.length = 0; K.dials.length = 0;
+    // the black void (the Broadcast) is near black: its pieces glow on their own faces and cast no light on the room
+    if ((spec.void === 'black' || spec.void === 'collapse') && K.lamps) K.lamps.length = 0;
     // north is the way the zone's north exit opens (its opening off the building plan), or the back wall without one
     const nx = (spec.openings || []).find((q) => q.dir === 'north' && q.wall && Number.isFinite(q.a) && Number.isFinite(q.b));
     const m = nx ? (nx.a + nx.b) / 2 : 0;
     const [nu, nv] = !nx ? [0, D] : nx.wall === 'front' ? [m, 0] : nx.wall === 'left' ? [-hu, m] : nx.wall === 'right' ? [hu, m] : [m, D];
     const o = L.world(0, D / 2, 0), n = L.world(nu, nv, 0);
-    K.voidRoom = { kind: spec.void, floor: o[1], centre: o, north: [n[0] - o[0], n[2] - o[2]], pieces: L.placed.map((p) => { const c = L.world(p.u, p.v, 0); return [c[0], c[2], Math.max(0.5, Math.hypot(p.w, p.d) * 0.62)]; }) };
+    // and the room's own bounds (its floor's four corners and its height), which the arrival scans in as a wireframe
+    const corners = [[-hu, 0], [hu, 0], [hu, D], [-hu, D]].map(([u, v]) => { const c = L.world(u, v, 0); return [c[0], c[2]]; });
+    K.voidRoom = { kind: spec.void, floor: o[1], centre: o, corners, height: H, north: [n[0] - o[0], n[2] - o[2]], pieces: L.placed.map((p) => { const c = L.world(p.u, p.v, 0); return [c[0], c[2], Math.max(0.5, Math.hypot(p.w, p.d) * 0.62)]; }) };
   }
   const isCar = !!(spec.car || spec.lift);
   if (isCar) drawCar(K, L, { DH, doorways });
@@ -571,7 +605,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   if (spec.walls) drawPartitions(K, spec.walls, H, spec.decor?.walls ? { wallC, plaster, trim, accent, clad: spec.decor.walls } : null);
   if (spec.stairs) drawStairs(K, spec.stairs);
   // a flight to the next floor: drawn by the room it stands in, and the balustrade round its well by the room above
-  for (const o of stairsOf(spec)) { if (o.spiral) { if (o.wall === 'ceiling') drawSpiral(K, o, { fine, club, trim }); else drawSpiralWell(K, o, { fine, club, trim }); } else if (o.wall === 'ceiling') drawFlight(K, o, { H, hu, D, fine, club, trim, plaster }); else drawWell(K, o, { hu, D, fine, club, trim }); }
+  for (const o of stairsOf(spec)) { if (o.form) { if (o.wall === 'ceiling') drawLadder(K, o, { fine }); else drawHatch(K, o, { fine }); continue; } if (o.spiral) { if (o.wall === 'ceiling') drawSpiral(K, o, { fine, club, trim }); } else if (o.wall === 'ceiling') drawFlight(K, o, { H, hu, D, fine, club, trim, plaster }); else drawWell(K, o, { hu, D, fine, club, trim }); }
   // the furniture's stretch of each batch (`b.kit`, [first, count] in vertices): gl/room.js inks it in the
   // house line whether or not the room is, as it does the people. The kitchen's units are furniture too.
   const kitFrom = () => new Map([K.solid, ...K.textured.values()].map((b) => [b, b.n]));
@@ -622,9 +656,16 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   // the hall.
   // Never the doorway it's seen through (`joined`): from inside the car that's the landing's own lift doors, and
   // drawn shut they stood behind the car's open ones, a second pair to walk through.
-  const shown = shell || doorsIn ? slides.filter((o) => !joined.has(o.to)) : slides;
+  // In GLASS (`doorsIn`) never the street door either: glass/street-doors.js stands its own leaves in it and swings
+  // them, and these drawn shut behind them were a second pair inside the first (the Embassy's, 2026-11-26).
+  const shown = shell || doorsIn ? slides.filter((o) => !joined.has(o.to) && !(doorsIn && o.kind === 'front')) : slides;
   const slideDoors = !isCar && shown.length ? slideLeaves(K, L, { DH, ways: shown, keep: shell || doorsIn }) : null;
-  return { ...K, view, lamps: [...rest, ...kept, ...spa], windows, spin, swing, liftDoors, slideDoors: shell || doorsIn ? null : slideDoors };
+  // In GLASS a lift landing's bronze pair is a doorway onto a room of the building, so `shown` leaves it out, and the
+  // shaft stood open. It's lifted out here instead, as the car's own are, for the street view to slide with the car's
+  // (freelook-view.js owLiftDoorTick). Each leaf keeps its `to`, the car's zone.
+  const landWays = doorsIn && !isCar ? slides.filter((o) => o.lift && joined.has(o.to)) : [];
+  const landDoors = landWays.length ? slideLeaves(K, L, { DH, ways: landWays }) : null;
+  return { ...K, view, lamps: [...rest, ...kept, ...spa], windows, spin, swing, liftDoors, landDoors, slideDoors: shell || doorsIn ? null : slideDoors };
 }
 
 // THE CABINET ROUND A COLD ROOM: a back, two sides, a top and a floor, open at the front where the door hangs, so
@@ -1198,7 +1239,7 @@ function drawRoundPit(K, q, { key, tint, surf, over = [] }) {
 function clubRig(K, L, { H, D, hu, lamps, lampOn }) {
   const { box, ball, lathe } = K, rod = rodOf(K), spec = L.spec, W = (u, v, y) => L.world(u, v, y);
   const [cu, cv] = spec.pit ? [spec.pit.cu ?? (spec.pit.u0 + spec.pit.u1) / 2, spec.pit.cv ?? (spec.pit.v0 + spec.pit.v1) / 2] : [0, D / 2];
-  const s = Math.min(2.2, hu - 1, D / 4), y = H - 0.45, steel = '#2a2a2e', glow = lampOn ? 1.8 : 0.5;
+  const s = Math.min(2.2, hu - 1, D / 4), y = H - 0.45, steel = '#2a2a2e', glow = lampOn ? 1.2 : 0.4;
   const c4 = [[cu - s, cv - s], [cu + s, cv - s], [cu + s, cv + s], [cu - s, cv + s]];
   // the truss: two chords a side with a zigzag between, hung from the ceiling at its corners
   for (let i = 0; i < 4; i++) {
@@ -1239,7 +1280,7 @@ function clubRig(K, L, { H, D, hu, lamps, lampOn }) {
   const front = L.placed.find((p) => p.form === 'stage'), bar = L.placed.find((p) => p.form === 'bar'), back = L.placed.find((p) => p.form === 'barwall');
   // glow strips: red LED under the stage's lip and down both sides of the runway, a ring round the pit's
   // rim, and a warm strip under the back bar's shelves, so the room reads by its edges and not only its lamps
-  const red = '#ff2040', led = lampOn ? 2.2 : 0.6, even = (p) => Math.round(((p.turn % 360) + 360) % 360 / 90) % 2 === 0;
+  const red = '#ff2040', led = lampOn ? 1.5 : 0.5, even = (p) => Math.round(((p.turn % 360) + 360) % 360 / 90) % 2 === 0;
   if (front && even(front)) { const v = front.v + front.d / 2; box(front.u - front.w / 2, front.u + front.w / 2, v - 0.02, v + 0.005, 0.05, 0.09, red, led, null, GLOW); }
   if (rw && even(rw)) for (const su of [-1, 1]) { const u = rw.u + su * (rw.w / 2 + 0.005); box(u - 0.012, u + 0.012, rw.v - rw.d / 2, rw.v + rw.d / 2, rw.h - 0.12, rw.h - 0.08, red, led, null, GLOW); }
   if (spec.pit?.round) {
@@ -1251,12 +1292,14 @@ function clubRig(K, L, { H, D, hu, lamps, lampOn }) {
     for (const yy of [1.25, 1.75]) box(u0, u1, v0, v1, yy, yy + 0.02, '#ffb060', lampOn ? 1.6 : 0.5, null, GLOW);
   }
   // the lamps (each tint is over the warm lamp colour gl/room.js gives every lamp, 1 : 0.82 : 0.6)
-  lamps.push({ p: W(tip[0], tip[1], H - 0.7), annex: false, k: 3.2, tint: [1, 1.02, 1.15] });
-  lamps.push({ p: W(cu, cv - s, y - 0.3), annex: false, k: 12, tint: [0.95, 1.2, 1.65], fx: { kind: 'strobe', every: 13, on: 3.2, rate: 9 } });
-  lamps.push({ p: W(cu - s, cv, 2.0), annex: false, k: 4.4, tint: [1.15, 0.15, 1.5], fx: { kind: 'sweep', c: W(cu - s * 0.5, cv, 2.0), r: [3, 3], speed: 0.55 } });
-  lamps.push({ p: W(cu + s, cv, 2.0), annex: false, k: 4.0, tint: [0.12, 1.0, 1.7], fx: { kind: 'sweep', c: W(cu + s * 0.5, cv, 2.0), r: [3, 3], speed: 0.41, off: Math.PI } });
-  lamps.push({ p: W(front ? front.u : 0, front ? front.v + front.d / 2 + 0.6 : 1, 0.6), annex: false, k: 2.6, tint: [1.3, 0.08, 0.25], fx: { kind: 'beat', bpm: 124 } });
-  if (bar) lamps.push({ p: W(bar.u, bar.v, 2.3), annex: false, k: 1.9, tint: [1, 0.72, 0.55] });
+  // every lamp but the bar's plays the show's cue sheet (gl/club-show.js): dark and building, a hit,
+  // the peak, a breakdown to the spot alone; the strobe fires only on the hit and the odd downbeat
+  lamps.push({ p: W(tip[0], tip[1], H - 0.7), annex: false, k: 4.2, tint: [1, 1.02, 1.15], fx: { show: 'spot', bpm: 124 } });
+  lamps.push({ p: W(cu, cv - s, y - 0.3), annex: false, k: 10, tint: [0.95, 1.2, 1.65], fx: { show: 'strobe', bpm: 124 } });
+  lamps.push({ p: W(cu - s, cv, 2.0), annex: false, k: 4.4, tint: [1.15, 0.15, 1.5], fx: { kind: 'sweep', show: 'wash', bpm: 124, c: W(cu - s * 0.5, cv, 2.0), r: [3, 3], speed: 0.55 } });
+  lamps.push({ p: W(cu + s, cv, 2.0), annex: false, k: 4.0, tint: [0.12, 1.0, 1.7], fx: { kind: 'sweep', show: 'wash', bpm: 124, c: W(cu + s * 0.5, cv, 2.0), r: [3, 3], speed: 0.41, off: Math.PI } });
+  lamps.push({ p: W(front ? front.u : 0, front ? front.v + front.d / 2 + 0.6 : 1, 0.6), annex: false, k: 3.4, tint: [1.3, 0.08, 0.25], fx: { show: 'stage', bpm: 124 } });
+  if (bar) lamps.push({ p: W(bar.u, bar.v, 2.3), annex: false, k: 0.9, tint: [1, 0.72, 0.55] });
 }
 
 // A VIP ROOM (spec.club 'vip'): the club's back room, smaller and slower. Red neon low and high round
@@ -1415,6 +1458,104 @@ function drawFlight(K, o, { hu, D, fine, club, trim }) {
   }
 }
 
+// A SHIP'S LADDER (room-layout.js `form`), drawn by the room it stands in, through the hatch over it. A `ladder` is
+// two tube stiles with round rungs, running on past the deck above as grab handles; a `companion` is open treads of
+// chequer plate between flat stringers with a tube rail each side. Both are painted steel, as a ship's are.
+// docs/proposals/echelon-ladders.md
+function drawLadder(K, o, { fine = false } = {}) {
+  const F = K.frame(o.foot[0], o.foot[1], o.climb[0], o.climb[1]), { pbox } = F, rod = rodOf(K);
+  const hw = o.w / 2, riser = o.rise / o.n, len = o.len, rise = o.rise, g = o.going;
+  // a finished deck's ladders are an owner's: polished stainless and teak, lit at every step. Below decks they're
+  // the crew's: painted steel, chequer plate and a yellow nose on every tread.
+  const steel = fine ? '#c8ccd0' : '#8a9096', surf = fine ? GLOSS : METAL, tread = fine ? '#8a5a34' : '#6a6e72';
+  const zAt = (y) => (y / rise) * len;   // the line of the noses, as z for a height
+  if (o.form === 'ladder') {
+    // the stiles, carried on past the deck above and bent over at the top as hand-holds, on bolted foot plates
+    const top = rise + 1.0, zt = zAt(top);
+    for (const x of [-hw, hw]) {
+      rod(F.P(x, 0, -0.02), F.P(x, top, zt - 0.02), 0.022, steel, 1, surf);
+      rod(F.P(x, top, zt - 0.02), F.P(x, top + 0.06, zt - 0.2), 0.022, steel, 1, surf);
+      pbox(x - 0.05, x + 0.05, 0, 0.012, -0.08, 0.04, steel, 0.85, null, surf);
+      // a bracket back to the bulkhead behind, half way up, as a long ladder has
+      rod(F.P(x, rise * 0.5, zAt(rise * 0.5)), F.P(x, rise * 0.5, zAt(rise * 0.5) - 0.18), 0.012, steel, 0.9, surf);
+    }
+    for (let i = 0; i < o.n - 1; i++) {
+      const y = (i + 1) * riser, z = i * g;
+      rod(F.P(-hw, y, z), F.P(hw, y, z), 0.016, steel, 1.05, surf);
+      // a rubber grip sleeve on the middle of every rung
+      rod(F.P(-hw * 0.55, y, z), F.P(hw * 0.55, y, z), 0.019, '#1c1c1e', 0.9, MATTE);
+    }
+  } else {
+    for (let i = 0; i < o.n - 1; i++) {
+      const y = (i + 1) * riser, z = i * g;
+      pbox(-hw + 0.01, hw - 0.01, y - 0.03, y, z - 0.06, z + 0.11, tread, 1, null, fine ? SATIN : METAL);
+      // the nose: a stainless strip with a lit line under it on her decks, a painted yellow edge on the crew's
+      if (fine) {
+        pbox(-hw + 0.01, hw - 0.01, y - 0.035, y + 0.002, z - 0.07, z - 0.055, steel, 1.1, null, GLOSS);
+        pbox(-hw + 0.03, hw - 0.03, y - 0.045, y - 0.035, z - 0.05, z - 0.03, '#ffe6b8', 1.6, null, EMISSIVE);
+        for (let k = -2; k <= 2; k++) pbox(k * hw * 0.38 - 0.004, k * hw * 0.38 + 0.004, y, y + 0.002, z - 0.05, z + 0.1, '#3a2414', 1, null, MATTE);   // the caulked seams in the teak
+      } else pbox(-hw + 0.01, hw - 0.01, y - 0.03, y + 0.002, z - 0.07, z - 0.03, '#e6b422', 1.05, null, MATTE);
+    }
+    for (const sd of [-1, 1]) {
+      const x0 = sd < 0 ? -hw - 0.02 : hw, x1 = sd < 0 ? -hw : hw + 0.02;
+      slopeBoard(K, F, x0, x1, -0.08, len + 0.04, 0, 0.2, rise - 0.2, rise, fine ? '#1e1e20' : steel, 0.9);
+      // the rail: a tube off the stringer, a hand's height over the noses, carried on up past the deck above, its
+      // ends turned down into the floor so nothing catches a sleeve
+      const X = sd * (hw + 0.06);
+      rod(F.P(X, 0.9, 0), F.P(X, rise + 0.95, zAt(rise) + 0.05), 0.02, steel, 1, surf);
+      rod(F.P(X, 0.9, 0), F.P(X, 0.05, -0.12), 0.02, steel, 1, surf);
+      rod(F.P(X, rise + 0.95, zAt(rise) + 0.05), F.P(X, rise, zAt(rise) + 0.3), 0.02, steel, 1, surf);
+      for (const y of [0.45, rise * 0.5, rise - 0.1]) rod(F.P(sd * hw, y + 0.2, zAt(y)), F.P(X, y + 0.88, zAt(y)), 0.012, steel, 1, surf);
+    }
+  }
+  // the hatch's frame in the ceiling: a steel angle round the cut, so its edge is a ship's and not plaster
+  const wx = hw + STAIR.gap, z0 = o.well0, cw = 0.05, ch = 0.12;
+  for (const sd of [-1, 1]) pbox(sd < 0 ? -wx - cw : wx, sd < 0 ? -wx : wx + cw, rise - ch, rise, z0 - cw, len + cw, steel, 0.8, null, surf);
+  for (const z of [z0 - cw, len]) pbox(-wx - cw, wx + cw, rise - ch, rise, z, z + cw, steel, 0.8, null, surf);
+  // a light let into the frame over the foot, so you can see the rungs at night
+  pbox(-0.08, 0.08, rise - ch - 0.01, rise - ch, z0 + 0.02, z0 + 0.1, '#fff4dc', 1.7, null, EMISSIVE);
+}
+// THE HATCH A LADDER COMES UP THROUGH, drawn by the room above: a coaming round the cut with a rubber gasket on its
+// top, the lid stood up on one long side on its stay with its hinges and dogs, a grab bar either side of the
+// ladder's head, and on a crew deck a yellow and black edge so nobody walks into it. `hatch.lid`: a steel plate, a
+// flush plate with no coaming, or a `panel` faced in this room's own floor.
+function drawHatch(K, o, { fine }) {
+  const F = K.frame(o.foot[0], o.foot[1], o.climb[0], o.climb[1]), { pbox } = F, rod = rodOf(K);
+  const hw = o.w / 2, wx = hw + STAIR.gap, z0 = o.well0, z1 = o.len, lid = o.hatch?.lid || 'hinged';
+  const c = lid === 'flush' ? 0.015 : Math.max(0.02, o.hatch?.coaming ?? 0.1), t = 0.05;
+  const steel = fine ? '#c8ccd0' : '#8a9096', surf = fine ? GLOSS : METAL;
+  const ring = (y0, y1, x, k, hex, s) => {
+    for (const sd of [-1, 1]) pbox(sd < 0 ? -x - k : x, sd < 0 ? -x : x + k, y0, y1, z0 - k, z1 + k, hex, 1, null, s);
+    for (const z of [z0 - k, z1]) pbox(-x - k, x + k, y0, y1, z, z + k, hex, 1, null, s);
+  };
+  ring(0, c, wx, t, steel, surf);
+  ring(c, c + 0.008, wx + 0.012, t - 0.024, '#141414', MATTE);   // the gasket
+  // below decks a hazard edge on the deck round it: yellow and black, a stripe every 10 cm
+  if (!fine && lid !== 'panel') {
+    const e = 0.07, x = wx + t;
+    for (const sd of [-1, 1]) for (let z = z0 - t - e, i = 0; z < z1 + t + e; z += 0.1, i++) pbox(sd < 0 ? -x - e : x, sd < 0 ? -x : x + e, 0, 0.003, z, Math.min(z + 0.1, z1 + t + e), i % 2 ? '#141414' : '#e6b422', 1, null, MATTE);
+    for (const zz of [z0 - t - e, z1 + t]) for (let xx = -x - e, i = 0; xx < x + e; xx += 0.1, i++) pbox(xx, Math.min(xx + 0.1, x + e), 0, 0.003, zz, zz + e, i % 2 ? '#e6b422' : '#141414', 1, null, MATTE);
+  }
+  // the lid, hinged along one long side and stood up on its stay, so it's no taller than the hatch is wide
+  const L = 2 * (wx + t), face = lid === 'panel' ? (fine ? '#b89068' : '#a08060') : fine ? '#b8bcc0' : '#7e8489', X = wx + t;
+  pbox(X + 0.02, X + 0.06, c, c + L, z0 - t, z1 + t, face, 1, null, lid === 'panel' ? SATIN : surf);
+  for (const z of [z0 + 0.05, z1 - 0.05]) pbox(X - 0.01, X + 0.03, c - 0.01, c + 0.04, z - 0.05, z + 0.05, steel, 0.9, null, surf);   // the hinges
+  rod(F.P(X + 0.06, c + L * 0.7, (z0 + z1) / 2), F.P(X + 0.4, c, (z0 + z1) / 2), 0.01, steel, 1, surf);
+  if (lid !== 'panel') {
+    // the dogs: a lever at each end of the lid's free edge, swung open
+    for (const z of [z0 + 0.12, z1 - 0.12]) {
+      pbox(X + 0.06, X + 0.09, c + L - 0.08, c + L - 0.02, z - 0.03, z + 0.03, steel, 0.9, null, surf);
+      rod(F.P(X + 0.09, c + L - 0.05, z), F.P(X + 0.22, c + L - 0.05, z + 0.08), 0.009, '#b02020', 1, MATTE);
+    }
+  }
+  // a grab bar standing up off the deck either side of the ladder's head, bent over towards the hatch
+  for (const sd of [-1, 1]) {
+    const x = sd * (hw + 0.02);
+    rod(F.P(x, c, z1 + 0.06), F.P(x, 0.95, z1 + 0.06), 0.018, steel, 1, surf);
+    rod(F.P(x, 0.95, z1 + 0.06), F.P(x, 0.95, z1 - 0.12), 0.018, steel, 1, surf);
+  }
+}
+
 // THE WELL A FLIGHT COMES UP THROUGH, drawn by the room above: a balustrade round it on the floor's edge, its long
 // sides stopping where the flight's own rail has come up through the floor high enough to take over, and across
 // the end the flight goes down from. A side along a wall has none.
@@ -1475,21 +1616,6 @@ function drawSpiral(K, o, { fine, club, trim }) {
   for (let s = 0.2; s <= o.len + 1e-6; s += 0.2) { const b = P(s, xout + k * 0.05, nose(s) + 0.92); rod(a, b, 0.026, railC, 1, SATIN); a = b; }
   rod(P(0, xout + k * 0.05, 0), P(0, xout + k * 0.05, nose(0) + 1.0), 0.04, iron, 1);
 }
-// THE WELL A SPIRAL COMES UP THROUGH, drawn by the room above: a balustrade round both edges of the ring and across
-// the end it goes down from, open at the top step, where you walk off onto the floor
-function drawSpiralWell(K, o, { fine, club, trim }) {
-  const rod = rodOf(K), k = o.spiral, X = o.w / 2 + STAIR.gap + 0.03, iron = fine || club ? '#1e1c1c' : trim, railC = fine ? '#5a3a24' : club ? '#2a2226' : '#6a4a30';
-  const P = (s, x, y) => [...flightAt(o, s, x), y], s0 = o.hole - 0.03, s1 = o.len - 0.05;
-  for (const x of [X, -X]) {
-    let a = P(s0, x, 0.95);
-    for (let s = s0; s <= s1 + 1e-6; s += 0.13) rod(P(s, x, 0), P(s, x, 0.95), 0.012, iron, 0.95);
-    for (let s = s0 + 0.2; s <= s1 + 1e-6; s += 0.2) { const b = P(s, x, 0.95); rod(a, b, 0.028, railC, 1, SATIN); a = b; }
-    rod(P(s0, x, 0), P(s0, x, 1.0), 0.04, iron, 1);
-  }
-  rod(P(s0, -X, 0.95), P(s0, X, 0.95), 0.028, railC, 1, SATIN);
-  for (let x = -X + 0.13; x < X; x += 0.13) rod(P(s0, x, 0), P(s0, x, 0.95), 0.012, iron, 0.95);
-}
-
 function drawPit(K, q, { key, tint, surf }) {
   const dh = q.depth / 2, s = q.step, t = 0.04, mat = { t: key, c: tint };
   K.lay(q.u0, q.u1, q.v0, q.v0 + s, -dh); K.lay(q.u0, q.u1, q.v1 - s, q.v1, -dh);
@@ -1859,7 +1985,8 @@ function drawHall(K, { hall, o, D, T, DH, H, fine, trim, wallC, plaster, lampOn 
     // ceiling begun there fought the underside of that wall the same way
     const ps = [[a, v1, H], [b, v1, H], [b, D + T, H], [a, D + T, H]], t = ROOM_TEXTURES.roomPlasterFine;
     quad(TB('roomPlasterFine'), ps, [0, -1, 0], C('#f2efe8', 1), E0, ps.map((q) => [q[0] / t, q[1] / t]));
-    box(a - T, b + T, D + T, v1 + T, H + 0.01, H + 0.2, '#8a8680');
+    // (none with a floor above: a stair up means the storey over it is walked, and the lid would stand through it)
+    if (!stairsOf(K.L.spec).some((o) => o.wall === 'ceiling')) box(a - T, b + T, D + T, v1 + T, H + 0.01, H + 0.2, '#8a8680');
   }
   // its walls from the back wall's far face, and the far wall round the doorway
   box(a - T, a, D + T, v1, 0, H, wallC, 1, plaster);
@@ -1889,6 +2016,14 @@ function drawPane(K, q, { hu, D, trim, fine }) {
   const glass = (z) => K.quad(K.glass, [P(-half, y0, z), P(half, y0, z), P(half, y1, z), P(-half, y1, z)], N(0, 0, 1), [0.8, 0.86, 0.9], GLOSS, [[100 - half, y0], [100 + half, y0], [100 + half, y1], [100 - half, y1]], true);
   // a fanlight over a street door: the glass alone, the door's bronze bars round and over it (buildRoomMesh)
   if (q.kind === 'fan') glass(-0.06);
+  else if (q.kind === 'twoway') {
+    // a two-way mirror in an inside wall: a thin bronze frame in the reveal, and smoked glass with an inside uv (so
+    // gl/room.js never takes it for a pane to the weather); `mirror`, and the piece standing in it glazes it instead
+    const bronze = '#6a5232';
+    for (const [a, b, c, e] of [[-half, -half + 0.02, y0, y1], [half - 0.02, half, y0, y1], [-half, half, y0, y0 + 0.02], [-half, half, y1 - 0.02, y1]]) pbox(a, b, c, e, -0.14, -0.01, bronze, 1, null, METAL);
+    if (!q.mirror) K.quad(K.glass, [P(-half, y0, -0.07), P(half, y0, -0.07), P(half, y1, -0.07), P(-half, y1, -0.07)], N(0, 0, 1), [0.42, 0.36, 0.4], GLOSS, null, true);
+    return null;   // an inside pane lets no daylight in: it's no window to the room's light
+  }
   else if (q.kind === 'curtain') {
     // ⚠ PROUD OF THE WALL. The strips of wall over and under the glass end at -0.14, and a frame ending
     // there too fights them for the same pixels, which flickers along the deck
@@ -2116,7 +2251,8 @@ function buildAnnex(K, { H, D, T, DH, lampOn, lamps, doorShut }) {
     box(u0 - T, u1 + T, v0 - T, v1 + T, -0.2, -0.01, '#2a2622');
     const cp = [[u0, v1, H], [u1, v1, H], [u1, v0, H], [u0, v0, H]], ct = ROOM_TEXTURES.roomCeiling;
     quad(TB('roomCeiling'), cp, [0, -1, 0], C('#f2efe8', 0.96), E0, cp.map((q) => [q[0] / ct, q[1] / ct]));
-    box(u0 - T, u1 + T, v0 - T, v1 + T, H + 0.01, H + 0.2, '#8a8680');
+    // (none with a floor above, as the room's own: it stood up through the floor of a duplex's upper storey)
+    if (!stairsOf(L.spec).some((o) => o.wall === 'ceiling')) box(u0 - T, u1 + T, v0 - T, v1 + T, H + 0.01, H + 0.2, '#8a8680');
   }
   // the walls: two sides and the far one with its slot; and a lining on the flat's side of the door
   const slot = [Math.max(u0 + 0.3, (u0 + u1) / 2 - 0.6), Math.min(u1 - 0.3, (u0 + u1) / 2 + 0.6), H - 0.75, H - 0.3];
@@ -2542,9 +2678,52 @@ function drawPiece(K, p) {
       break;
     }
     case 'crt': {
+      // `look.style` 'pearl': the In Between's set (the Broadcast), cousin to the podium you set your body at
+      // (room-podium.js): pearl-white and chrome lit in cyan, smaller, a squarer tube, up on a slender stem out of a
+      // pool of light instead of on a wooden cabinet. `stand` is where the set's underside sits off the floor.
+      if (p.style === 'pearl') {
+        const S = p.stand || 1.15, CYAN = '#3fe2ff', PALE = '#bdf4ff', PEARL = '#e9eef2', IVORY = '#d6dbdf', CHROME = '#d3d9e0', SMOKE = '#12161b', GRAPH = '#3a3d42';
+        const bw = 0.46, bh = 0.36, z0 = -0.13, z1 = 0.13, y0 = S, y1 = S + bh, cyS = (y0 + y1) / 2;
+        // the pool of light it stands in: a dark polished disc, a cyan ring round its edge and a pale one inside
+        lat(0, 0, [[0, 0], [0.26, 0], [0.26, 0.03], [0.24, 0.045], [0, 0.05]], '#2a2f36', 1, 40, GLOSS);
+        lat(0, 0, [[0.262, 0.004], [0.3, 0.004], [0.3, 0.012], [0.262, 0.012]], CYAN, 1.7, 40, GLOW);
+        lat(0, 0, [[0.16, 0.05], [0.19, 0.05], [0.19, 0.054], [0.16, 0.054]], PALE, 1.4, 32, GLOW);
+        // the stem: flared at the foot, a waist, a cup under the set
+        lat(0, 0, [[0.11, 0.05], [0.08, 0.1], [0.04, 0.2], [0.03, S * 0.55], [0.03, S - 0.12], [0.05, S - 0.06], [0.09, S - 0.01], [0, S]], CHROME, 1.05, 28, METAL);
+        // two rings of light round the stem, as the podium's
+        for (const y of [S * 0.38, S * 0.62]) lat(0, 0, [[0.06, y - 0.006], [0.075, y - 0.006], [0.075, y + 0.006], [0.06, y + 0.006]], PALE, 1.5, 28, GLOW);
+        // the set: a pearl shell, chamfered at its front corners, the tube's hood behind it in graphite
+        pbox(-bw / 2, bw / 2, y0 + 0.02, y1 - 0.02, z0, z1, PEARL, 1, null, GLOSS);
+        pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, z0, z1, PEARL, 1, null, GLOSS);
+        pbox(-bw / 2 + 0.05, bw / 2 - 0.05, y0 + 0.04, y1 - 0.04, z0 - 0.14, z0, GRAPH, 1, null, SATIN);
+        pbox(-bw / 2 + 0.1, bw / 2 - 0.1, y0 + 0.08, y1 - 0.08, z0 - 0.22, z0 - 0.14, GRAPH, 0.9, null, SATIN);
+        // the face: ivory plate, a chrome flash down each side, a cyan seam round the shell
+        pbox(-bw / 2 + 0.015, bw / 2 - 0.015, y0 + 0.015, y1 - 0.015, z1, z1 + 0.006, IVORY, 1, null, SATIN);
+        for (const sx of [-1, 1]) pbox(sx * (bw / 2) - 0.004, sx * (bw / 2) + 0.004, cyS - 0.11, cyS + 0.11, -0.06, 0.08, CHROME, 1.05, null, METAL);
+        for (const yy of [y0 + 0.002, y1 - 0.006]) pbox(-bw / 2 + 0.02, bw / 2 - 0.02, yy, yy + 0.004, z1 - 0.004, z1 + 0.002, CYAN, 1.6, null, GLOW);
+        // the bezel: smoked glass round the tube, the tube itself bulging out, and a strip under it
+        const sw = 0.36, sh = 0.25, sx0 = -sw / 2, sx1 = sw / 2, sy0 = y1 - 0.035 - sh, sy1 = y1 - 0.035, zf = z1 + 0.006;
+        pbox(sx0 - 0.02, sx1 + 0.02, sy0 - 0.02, sy1 + 0.02, zf, zf + 0.006, SMOKE, 1, null, GLOSS);
+        for (const [a0, a1, b0, b1] of [[sx0 - 0.022, sx1 + 0.022, sy1 + 0.02, sy1 + 0.024], [sx0 - 0.022, sx1 + 0.022, sy0 - 0.024, sy0 - 0.02], [sx0 - 0.024, sx0 - 0.02, sy0 - 0.02, sy1 + 0.02], [sx1 + 0.02, sx1 + 0.024, sy0 - 0.02, sy1 + 0.02]]) pbox(a0, a1, b0, b1, zf, zf + 0.01, CHROME, 1.1, null, METAL);
+        noteScreen(K, p, F, sw / 2, sy0, sy1, zf + 0.03, 0);
+        const gx = 6, gy = 5;
+        for (let i = 0; i < gx; i++) for (let j = 0; j < gy; j++) {
+          const xa = sx0 + sw * i / gx, xb = sx0 + sw * (i + 1) / gx, ya = sy0 + sh * j / gy, yb = sy0 + sh * (j + 1) / gy;
+          const bz = (x, y) => zf + 0.008 + 0.018 * (1 - (x / (sw / 2)) ** 2) * (1 - ((y - (sy0 + sy1) / 2) / (sh / 2)) ** 2);
+          const uv = (x, y) => [1 - (x - sx0) / sw, 1 - (y - sy0) / sh];
+          K.quad(K.screen, [P(xa, ya, bz(xa, ya)), P(xb, ya, bz(xb, ya)), P(xb, yb, bz(xb, yb)), P(xa, yb, bz(xa, yb))], F.N(0, 0, 1), [1, 1, 1], E(), [uv(xa, ya), uv(xb, ya), uv(xb, yb), uv(xa, yb)], true);
+        }
+        // under the glass: a brushed strip and a cyan power lamp
+        pbox(-0.16, 0.16, y0 + 0.012, y0 + 0.03, zf, zf + 0.004, '#b9bec4', 1, null, METAL);
+        pbox(0.1, 0.118, y0 + 0.016, y0 + 0.026, zf + 0.004, zf + 0.008, CYAN, 1.8, null, GLOW);
+        // on top: a short chrome post and a ring of light standing on it, its antenna
+        lat(0, -0.02, [[0.025, y1], [0.018, y1 + 0.05], [0, y1 + 0.05]], CHROME, 1.05, 16, METAL);
+        lat(0, -0.02, [[0.05, y1 + 0.06], [0.06, y1 + 0.06], [0.06, y1 + 0.068], [0.05, y1 + 0.068]], CYAN, 1.7, 28, GLOW);
+        break;
+      }
       // a cathode set on a low cabinet: a deep tapered body, a bezel, a bulging face, two knobs and
       // a pair of rabbit ears
-      const ch = 0.5, bw = Math.min(w, 0.62), bh = Math.min(h, 0.5), bd = Math.max(0.42, Math.min(0.5, bw * 0.75));
+      const ch = p.stand || 0.5, bw = Math.min(w, 0.62), bh = Math.min(h, 0.5), bd = Math.max(0.42, Math.min(0.5, bw * 0.75));
       pbox(-hw, hw, 0, ch, -hd, hd, '#3a2a1e', 0.85, wood, SATIN);
       pbox(-hw + 0.02, hw - 0.02, 0.06, ch - 0.06, hd, hd + 0.004, '#2a1e16', 0.9, wood, SATIN);
       const zf = hd - 0.02, zb = zf - bd;
@@ -2739,6 +2918,28 @@ function drawPiece(K, p) {
       pbox(hw * 0.45, hw - 0.04, ty + 0.16, ty + 0.25, hd - 0.02, hd - 0.014, '#0a1a10', 1, null, GLOSS);
       pbox(hw * 0.5, hw - 0.08, ty + 0.2, ty + 0.235, hd - 0.014, hd - 0.012, '#48ff8a', 1.5);
       for (let i = 0; i < 9; i++) pbox(hw * 0.5 + (i % 3) * 0.035, hw * 0.5 + (i % 3) * 0.035 + 0.025, ty + 0.05 + Math.floor(i / 3) * 0.03, ty + 0.07 + Math.floor(i / 3) * 0.03, hd - 0.02, hd - 0.012, '#d8d4c8', 1, null, SATIN);
+      break;
+    }
+    case 'module': {
+      // a kitchen module (docs/proposals/kitchen-modules.md): plinth, carcass and doors, under a worktop that runs on
+      // into the next unit's (p.run, from joinRuns), so a run of them reads as one fitted kitchen. The ends and
+      // the worktop's overhang are drawn only where the run ends.
+      const run = p.run || {}, front = p.front || '#e8e4dc', slab = KITCHEN_SLABS[run.top] || STONE, slabHex = KITCHEN_TOP_HEX[run.top] || '#a8a49c';
+      const tt = 0.035, ty = h - tt, l0 = run.l ? -hw : -hw - 0.012, r0 = run.r ? hw : hw + 0.012;
+      pbox(-hw, hw, 0, 0.1, -hd, hd - 0.07, '#1a1a1a', 0.9);
+      pbox(-hw, hw, 0.1, ty, -hd, hd - 0.02, front, 0.9, null, SATIN);
+      // two doors on a unit 0.6 wide or more, one on a narrow one; a hairline between them, a bar handle each
+      const n = w >= 0.59 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const x0 = -hw + 0.003 + i * w / n, x1 = x0 + w / n - 0.006, hx = n === 1 || i === 1 ? x0 + 0.05 : x1 - 0.05;
+        pbox(x0, x1, 0.11, ty - 0.004, hd - 0.02, hd, front, 0.97, null, SATIN);
+        rod(P(hx, ty - 0.2, hd + 0.02), P(hx, ty - 0.08, hd + 0.02), 0.006, '#c8ccd0', 1.05);
+      }
+      if (!run.l) pbox(-hw, -hw + 0.018, 0, ty, -hd, hd, front, 0.86, null, SATIN);
+      if (!run.r) pbox(hw - 0.018, hw, 0, ty, -hd, hd, front, 0.86, null, SATIN);
+      pbox(l0, r0, ty, h, -hd, hd + 0.025, slabHex, 1, slab, MATTE);
+      // the upstand at the wall
+      pbox(l0, r0, h, h + 0.06, -hd, -hd + 0.015, slabHex, 0.96, slab, MATTE);
       break;
     }
     case 'counter': case 'desk': {
@@ -2970,6 +3171,27 @@ export function paintRoomTexture(doc, key, seed = 1) {
       g.fillRect(x0, r() * N, bw, 1.5);
     }
     specks(3000, 2, ['rgba(90,62,36,1)', 'rgba(230,206,170,1)'], 0.06);
+  } else if (key === 'roomTeak') {
+    // a yacht's laid teak: narrow planks of honey to tobacco, black caulking in every seam, butt joints staggered
+    // plank to plank, and the grain running long and straight, as a deck is laid
+    const n = 8, bw = N / n, seam = 3;
+    g.fillStyle = '#141210'; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < n; i++) {
+      const x0 = i * bw, cut = (0.2 + ((i * 0.37) % 1) * 0.6) * N;   // where this plank's butt joint falls
+      for (const [y0, y1] of [[0, cut], [cut + seam, N]]) {
+        const base = 0.86 + r() * 0.22;
+        g.fillStyle = `rgb(${Math.round(176 * base)},${Math.round(122 * base)},${Math.round(70 * base)})`;
+        g.fillRect(x0 + seam / 2, y0, bw - seam, y1 - y0);
+        for (let k = 0; k < 18; k++) {
+          const x = x0 + seam / 2 + r() * (bw - seam), amp = 0.4 + r() * 1.6, ph = r() * 6.28;
+          g.strokeStyle = r() < 0.6 ? `rgba(96,60,30,${0.08 + r() * 0.16})` : `rgba(222,178,120,${0.06 + r() * 0.12})`;
+          g.lineWidth = 0.5 + r() * 1.4; g.beginPath();
+          for (let y = y0; y <= y1; y += 8) { const xx = x + Math.sin(y / N * Math.PI * 2 + ph) * amp; if (y > y0) g.lineTo(xx, y); else g.moveTo(xx, y); }
+          g.stroke();
+        }
+      }
+    }
+    specks(2400, 2, ['rgba(80,50,24,1)', 'rgba(230,190,140,1)'], 0.05);
   } else if (key === 'roomFacade') {
     // the building's face from outside: a storey of dark glass, a slab edge, two bays
     g.fillStyle = '#39414a'; g.fillRect(0, 0, N, N);
@@ -3031,6 +3253,33 @@ export function paintRoomTexture(doc, key, seed = 1) {
     specks(coarse ? 3000 : 8000, coarse ? 4 : 2, ['#a8a8a8', '#e8e8e8'], 0.35);
     if (tick) { g.fillStyle = 'rgba(60,80,120,0.55)'; for (let x = 0; x < N; x += 64) { g.fillRect(x + 6, 0, 10, N); g.fillRect(x + 22, 0, 3, N); } }
     for (let i = 0; i < 6; i++) blot(r() * N, r() * N, 50 + r() * 80, 'rgba(90,90,90,0.12)');
+  } else if (key === 'roomCorrugate') {
+    // galvanised steel gone bad (the Collapse's pipe, gl/room-decor.js pipe_mouth): zinc spangle under a dull grey-green,
+    // rust blooming through in patches with runs off them, pits, grime and scratches, and the green of the fluid soaked
+    // into it. The corrugation is the model's; this is the surface
+    g.fillStyle = '#8e958f'; g.fillRect(0, 0, N, N);
+    // the spangle: zinc crystals, each a flat facet a shade off its neighbours
+    for (let i = 0; i < 900; i++) {
+      const x = r() * N, y = r() * N, rad = 6 + r() * 22;
+      g.fillStyle = r() < 0.5 ? `rgba(220,228,222,${0.05 + r() * 0.09})` : `rgba(60,66,62,${0.05 + r() * 0.09})`;
+      g.beginPath(); const m = 5 + (r() * 3 | 0); for (let j = 0; j < m; j++) { const a = j / m * 6.283 + r() * 0.5, rr = rad * (0.6 + r() * 0.5); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill();
+    }
+    specks(14000, 1.4, ['#6c736d', '#b4bbb5', '#5a5f58'], 0.35);
+    // grime, in broad soft patches
+    for (let i = 0; i < 14; i++) blot(r() * N, r() * N, 40 + r() * 120, 'rgba(40,44,36,0.22)');
+    // rust: a brown halo, an orange bloom, a dark core, and runs down off it
+    for (let i = 0; i < 11; i++) {
+      const x = r() * N, y = r() * N, sz = 12 + r() * 48;
+      blot(x, y, sz * 1.9, 'rgba(92,58,30,0.28)'); blot(x, y, sz * 1.1, 'rgba(156,78,28,0.5)'); blot(x, y, sz * 0.45, 'rgba(70,34,16,0.6)');
+      for (let j = 0; j < 3; j++) { const rx = x + (r() - 0.5) * sz, len = 30 + r() * 120, w = 2 + r() * 5, gr = g.createLinearGradient(0, y, 0, y + len); gr.addColorStop(0, 'rgba(120,62,24,0.45)'); gr.addColorStop(1, 'rgba(120,62,24,0)'); g.fillStyle = gr; g.fillRect(rx, y, w, len); }
+    }
+    specks(2500, 1.8, ['#a65a22', '#6b3417', '#c27a3a'], 0.4);
+    // the fluid's stain: green soaked in, darker at the edge where it dried
+    for (let i = 0; i < 6; i++) { const x = r() * N, y = r() * N, sz = 30 + r() * 70; blot(x, y, sz, 'rgba(40,120,60,0.2)'); g.strokeStyle = 'rgba(28,80,40,0.25)'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, sz * 0.7, 0, 6.283); g.stroke(); }
+    // pits and scratches
+    specks(900, 2.2, ['#2e2a24', '#4a3a2a'], 0.55);
+    g.lineCap = 'round';
+    for (let i = 0; i < 90; i++) { const x = r() * N, y = r() * N, a = r() * 6.283, l = 8 + r() * 60; g.strokeStyle = r() < 0.6 ? 'rgba(210,216,210,0.3)' : 'rgba(30,30,26,0.28)'; g.lineWidth = 0.5 + r(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
   } else if (key === 'roomSteel') {
     // brushed steel: long horizontal strokes and a soft sheen
     g.fillStyle = '#c6cacf'; g.fillRect(0, 0, N, N);
@@ -3367,7 +3616,9 @@ function onWall(K, L, wall, a0, a1, d0, d1, y0, y1, hex, k = 1, tex = null, surf
   else K.box(hu - d1, hu - d0, a0, a1, y0, y1, hex, k, tex, surf);
 }
 
-const BRONZE_0 = '#8a6a44', BRONZE_DARK_0 = '#3a2c1e', WALNUT_0 = { t: 'roomOak', c: '#5a3a26' }, BRASS_0 = '#c9a24a';
+// STRIP_0: the thin light over a car's doorway, in the panel's amber (spec.car.glow over it). It was `P.glow || LAMP`, which
+// read the const it declared, so every car with no glow of its own threw as it was built.
+const BRONZE_0 = '#8a6a44', BRONZE_DARK_0 = '#3a2c1e', WALNUT_0 = { t: 'roomOak', c: '#5a3a26' }, BRASS_0 = '#c9a24a', STRIP_0 = '#ffc874';
 
 // A LIFT CAR (spec.car, or spec.lift while you ride it): walnut below a brass rail, mirror-bronze above
 // in three panels with dark reveals, a dark bronze skirting, bronze jambs and a header round each
@@ -3375,7 +3626,7 @@ const BRONZE_0 = '#8a6a44', BRONZE_DARK_0 = '#3a2c1e', WALNUT_0 = { t: 'roomOak'
 function drawCar(K, L, { DH, doorways }) {
   // spec.car may carry its own colours (room-layout.js carLook); each falls back to the walnut-and-bronze car
   const P = typeof L.spec.car === 'object' ? L.spec.car : {};
-  const BRONZE = P.metal || BRONZE_0, BRONZE_DARK = P.metal_dark || BRONZE_DARK_0, BRASS = P.trim || BRASS_0, PANEL = P.panel || null, LAMP = P.glow || LAMP, MIRROR = P.mirror || null;
+  const BRONZE = P.metal || BRONZE_0, BRONZE_DARK = P.metal_dark || BRONZE_DARK_0, BRASS = P.trim || BRASS_0, PANEL = P.panel || null, STRIP = P.glow || STRIP_0, MIRROR = P.mirror || null;
   const WALNUT = PANEL ? { t: WALNUT_0.t, c: PANEL } : WALNUT_0;
   const { box, quad, TB, C, E } = K, hu = L.w / 2, D = L.d, H = L.h;
   const runs = { front: [[-hu, hu]], back: [[-hu, hu]], left: [[0, D]], right: [[0, D]] };
@@ -3426,17 +3677,15 @@ function drawCar(K, L, { DH, doorways }) {
     onWall(K, L, o.wall, o.a, o.b, -0.14, 0.04, -0.004, 0.006, '#9ea3a8', 1.1, null, METAL);
     onWall(K, L, o.wall, o.a, o.b, 0.04, 0.06, 0.004, 0.008, '#c8ccd0', 1.2, null, METAL);
   }
-  // over the open doors, the floor indicator: an amber strip in a dark bezel, an arrow either end
+  // over the open doors, the floor indicator: a slim band of black glass in a hairline frame of the trim, with one
+  // thin light along its middle. No arrows built from blocks: at this size they read as pixels, not a fitting.
   for (const o of doorways) {
-    const m = (o.a + o.b) / 2, y0 = DH + 0.12, y1 = Math.min(H - 0.18, DH + 0.24);
-    if (y1 - y0 < 0.06) continue;
-    onWall(K, L, o.wall, m - 0.2, m + 0.2, 0.008, 0.03, y0, y1, '#14100c', 1, null, METAL);
-    onWall(K, L, o.wall, m - 0.08, m + 0.08, 0.03, 0.034, y0 + 0.025, y1 - 0.025, LAMP, 1.7, null, GLOW);
-    for (const s of [-1, 1]) {
-      const x = m + s * 0.145, yc = (y0 + y1) / 2;
-      onWall(K, L, o.wall, x - 0.025, x + 0.025, 0.03, 0.034, yc + (s > 0 ? 0.005 : -0.02), yc + (s > 0 ? 0.02 : -0.005), LAMP, 1.4, null, GLOW);
-      onWall(K, L, o.wall, x - 0.012, x + 0.012, 0.03, 0.034, yc + (s > 0 ? 0.02 : -0.032), yc + (s > 0 ? 0.032 : -0.02), LAMP, 1.4, null, GLOW);
-    }
+    const m = (o.a + o.b) / 2, y0 = DH + 0.13, y1 = Math.min(H - 0.18, DH + 0.21);
+    if (y1 - y0 < 0.05) continue;
+    const hw = Math.min(0.34, (o.b - o.a) * 0.32), yc = (y0 + y1) / 2, e = 0.006;
+    onWall(K, L, o.wall, m - hw - e, m + hw + e, 0.008, 0.026, y0 - e, y1 + e, BRASS, 1.15, null, GLOSS);
+    onWall(K, L, o.wall, m - hw, m + hw, 0.026, 0.03, y0, y1, '#050506', 1, null, GLOSS);
+    onWall(K, L, o.wall, m - hw * 0.55, m + hw * 0.55, 0.03, 0.032, yc - 0.0035, yc + 0.0035, STRIP, 1.35, null, GLOW);
   }
   // a brass handrail on standoffs along each side wall, clear of the button panel
   const panel = L.spec.lift ? liftButtons(L.spec) : [];

@@ -32,16 +32,24 @@
         },
         "rug": false
       },
-      "doors": {
-        "up": [
-          0,
-          3.9
-        ]
-      },
       "face": 0,
       "finish": "plain",
       "ground": "rubber",
       "h": 3,
+      "stair": {
+        "at": [
+          0.8,
+          2.56
+        ],
+        "climb": "back",
+        "form": "companion",
+        "hatch": {
+          "coaming": 0,
+          "lid": "panel"
+        },
+        "pitch": 65,
+        "w": 0.7
+      },
       "studio": false,
       "tone": {
         "accent": "#d9a441",

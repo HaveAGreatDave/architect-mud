@@ -1,0 +1,72 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "start": {
+        "type": "start",
+        "next": "have_life"
+      },
+      "have_life": {
+        "type": "action",
+        "action_type": "HAVE_LIFE",
+        "next": "home_check"
+      },
+      "home_check": {
+        "type": "condition",
+        "condition_type": "AT_HOME",
+        "ifTrue": "home_idle",
+        "ifFalse": "have_life"
+      },
+      "home_idle": {
+        "type": "action",
+        "action_type": "AT_HOME_LIFE",
+        "next": "have_life"
+      }
+    }
+  },
+  "chitchat": [
+    "leans against the wall and lights another one off the end of the last.",
+    "\"They bought a crane that drives itself. It doesn't smoke, either.\"",
+    "smokes with his eyes shut and his head back against the bricks.",
+    "\"I'm not waiting for anything. I just like this wall.\""
+  ],
+  "description": "A thin man in his forties in a docker's coat two sizes too big. He worked the cranes at the fish works until they bought a machine that does it. He spends most days against a wall with a cigarette.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a docker's donkey jacket, two sizes too big",
+      "a grey hooded top",
+      "thermal long johns"
+    ],
+    "haunt_zones": [
+      "zone_district_925_921",
+      "zone_district_925_917",
+      "zone_district_921_922"
+    ],
+    "loafs": true,
+    "mis_willing": false,
+    "personality": "unemployed"
+  },
+  "home_activities": [
+    "rolls a cigarette on his knee in the tent door.",
+    "\"Noreen. Have we got matches?\""
+  ],
+  "home_zone": "zone_district_920_922",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_overspill_fergal_coppard",
+  "name": "Fergal Coppard",
+  "npc_type": "unemployed",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

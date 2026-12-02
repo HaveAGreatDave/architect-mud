@@ -1,3 +1,4 @@
+import { formatGrams } from '/shared/settings.js';
 import { sendCmdSilent } from '../net.js';
 import { escapeHtml } from '/shared/dom.js';
 import { makeFloatable, promptQty } from './confirm.js';
@@ -25,11 +26,7 @@ export function closeLootPanel() {
   if (cid) sendCmdSilent(`closeloot ${cid}`);
 }
 
-function formatWeight(g) {
-  g = Number(g) || 0;
-  if (g < 1000) return `${Math.round(g)}g`;
-  return `${(Math.round(g / 100) / 10).toString()}kg`;
-}
+function formatWeight(g) { return formatGrams(g); }
 
 
 function lootCmd(itemId, corpseId, qty) {

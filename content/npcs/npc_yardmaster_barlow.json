@@ -227,10 +227,11 @@
       "steel-capped boots scuffed down to the metal"
     ],
     "mis_willing": false,
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "industrial"
   },
   "home_activities": [],
-  "home_zone": "zone_mq_chrome_202",
+  "home_zone": "zone_apt_8",
   "hp": 26,
   "hp_max": 26,
   "id": "npc_yardmaster_barlow",

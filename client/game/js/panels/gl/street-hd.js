@@ -25,12 +25,19 @@
 // draws them, so nobody blinks out while the 114k-character shader compiles.
 
 import { figurePeople, figureLooks } from './room-people.js';
+import { cpuMark } from './core/timer.js';
 import { FIGURE_CROWN } from '../figure.js';
 import { figureAhead } from '../figure-ahead.js';
+import { figureQueue } from './figure-queue.js';
 import { viewProjMatrix, multiply, eyePos } from './camera.js';
 import { HOUSE } from './house-style.js';
 import { LIN, linRgb } from './colour.js';
 import { setRoomLight as roomLight } from './room-light-uniforms.js';
+import { createStreetBeasts, streetKit } from './street-beasts.js';   // an enemy's gear, skinned off its pose
+// the X-ray and the limbs off (gl/street-xray.js), loaded the first time somebody dies or loses one: it brings the
+// rink's mesh code with it, which nobody else on the street needs
+let XR = null, _xrP = null;
+const xrNow = () => { if (!XR && !_xrP) _xrP = import('./street-xray.js').then((m) => { XR = m; }).catch(() => { _xrP = null; }); return XR; };
 
 // `on` 0 is the crowd for everybody, as before. `px` is how tall somebody is on the screen, in device pixels,
 // before they're drawn close up, and `off` the share of that they drop back under (so a figure on the line
@@ -67,6 +74,27 @@ const LP = new Float32Array(LAMPS * 3), LK = new Float32Array(LAMPS), TINT = new
 let figMod = null, figLoading = null;
 const loadFigure = () => (figLoading ??= import('./figure-hd.js').then((m) => { figMod = m; }, (e) => { console.warn('street close-up off:', e && e.message); }));
 
+const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+// A posed body's rows turned about its feet by `lean` [axis x, axis y (tiles, horizontal), angle, pivot height]: the
+// tiles' (x, y) is the room frame's (X, Z), and its feet are the body's `at` and `lift` (street-hd.js pose). In place.
+export function leanRows(rows, lean, body) {
+  const [ax, ay, ang] = lean;
+  if (!(Math.abs(ang) > 1e-4) || !body) return;
+  // (the room frame is the tiles' mirrored, so the same turn there is the other way: -ang, or he'd lean away from the
+  // crowd's body of him, gl/actors.js tumbleV)
+  const l = Math.hypot(ax, ay) || 1, kx = ax / l, kz = ay / l, c = Math.cos(ang), sn = Math.sin(-ang), t = 1 - c;
+  // Rodrigues about k = (kx, 0, kz), as rows of a 3x3
+  const R = [c + kx * kx * t, -kz * sn, kx * kz * t, kz * sn, c, -kx * sn, kz * kx * t, kx * sn, c + kz * kz * t];
+  const P = [body.at[0], body.lift || 0, body.at[1]];
+  for (let o = 0; o + 12 <= rows.length; o += 12) {
+    const m = [rows[o], rows[o + 1], rows[o + 2], rows[o + 4], rows[o + 5], rows[o + 6], rows[o + 8], rows[o + 9], rows[o + 10]];
+    const tv = [rows[o + 3] - P[0], rows[o + 7] - P[1], rows[o + 11] - P[2]];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) rows[o + i * 4 + j] = R[i * 3] * m[j] + R[i * 3 + 1] * m[3 + j] + R[i * 3 + 2] * m[6 + j];
+      rows[o + i * 4 + 3] = R[i * 3] * tv[0] + R[i * 3 + 1] * tv[1] + R[i * 3 + 2] * tv[2] + P[i];
+    }
+  }
+}
 export function createStreetHD(gl) {
   let fig = null;
   // (with the censor's panels: the vat hall's sleepers, drawn through this layer in one-world, are bare, drawRoom)
@@ -74,6 +102,18 @@ export function createStreetHD(gl) {
   // who's close up, kept a frame to the next so the line has a margin (STREET_HD.off)
   const held = new Set(), hdHeld = new Set();
   let chosen = [], recs = [], posedFor = -1, frame = 0;
+  // an enemy's gear (gl/bestiary.js `gear`: a blade, a pipe, a gas mask, plates), built on its bones each frame from
+  // the posed rows as the bestiary page builds it, and drawn after the bodies (`gear` on the crowd's record is its id)
+  let gearL = null, gearList = [];
+  // A kill seen through, and the limbs it takes off (gl/street-xray.js). `death` on the crowd's record is
+  // { at (performance.now() of the fall), part, crit, seed }; for XRAY.ms from it the body is drawn as the rink's X-ray,
+  // slowed (XRAY.slow), and a critical kill on a limb takes it off and throws it. The pieces lie where they land as long
+  // as their body is still being sent.
+  const XRAY = { ms: 1300, lead: 220, slow: 0.35 };
+  const RINK_PART = { head: 'head', left_arm: 'armL', right_arm: 'armR', left_leg: 'legL', right_leg: 'legR' };
+  let xrayL = null, xrayItems = [], pieceList = [];
+  const limbs = new Map();   // body id -> { L (throwLimb, absolute rink frame), part, t0, batch }
+  const xrayPool = [];
   const env = { eye: [0, 0, 0], A: [0, 0, 0], s: 1, key: [0, 0, 1], night: 0 };
 
   // From this frame's actor records: mark who's drawn close up (r.close = 1; `hd` is the heading) before the crowd uploads, so it knows
@@ -87,7 +127,7 @@ export function createStreetHD(gl) {
     // whatever your size, the far LOD or STREET_HD.on: the crowd's copy of you is hidden even while your figure builds.
     if (!STREET_HD.on) {
       held.clear(); streetHdStats.cand = 0;
-      for (const r of actorRecs) if (r.self && r.o && r.o.hd && r.o.hd.id) { r.close = 1; if (lookReady(r.o.hd)) { layer(); chosen.push(r); } }
+      for (const r of actorRecs) if (r.self && r.o && r.o.hd && r.o.hd.id) { r.close = 1; layer(); if (lookReady(r.o.hd)) chosen.push(r); }
       return chosen.length;
     }
     const cand = [];
@@ -95,7 +135,9 @@ export function createStreetHD(gl) {
     for (const r of actorRecs) {
       const id = r.o && r.o.hd && r.o.hd.id;
       if (r.px > top) top = r.px;
-      if (id && r.self) { r.close = 1; cand.push(r); continue; }
+      // (and the layer's programs start compiling the moment you're in the list, not once your look is built: the two
+      // run side by side, so the In Between's wireframe you is there when the arrival looks down at it)
+      if (id && r.self) { r.close = 1; cand.push(r); layer(); continue; }
       if (!id || r.lod || !(r.px > 0)) continue;
       // somebody knocked flying: limb by limb here whatever their size (street-ragdoll.js), first in the queue;
       // with no bones to bring (the whole-body tumble), the crowd's body draws them
@@ -163,26 +205,102 @@ export function createStreetHD(gl) {
     const kl = Math.hypot(r0.lx || 0, r0.ly || 0, 0.35) || 1;
     env.key = [(r0.lx || 0) / kl, 0.35 / kl, (r0.ly || 0) / kl];
     env.night = Math.max(0, Math.min(1, (1 - (r0.nl ?? r0.lum ?? 1)) / 0.38));
+    // an enemy's recipe (gl/bestiary.js), for the parts of its look that aren't its figure: mood, face, hat, scarf
+    const K = chosen.some((r) => r.gear) ? streetKit() : null;
     const bodies = chosen.map((r) => {
-      const L = r.o.hd;
+      const L = r.o.hd, rcp = K && r.gear ? K.BESTIARY[r.gear] : null;
       // hdPx 0: anybody big enough to come off the crowd's body is the full figure, never the lite one
       // you (the Pack, the view from behind) are always the full figure, however small on the screen
       const level = r.self || r.px >= STREET_HD.hdPx * (hdHeld.has(L.id) ? STREET_HD.off : 1) ? 'hd' : 'lite';
       if (level === 'hd') hdHeld.add(L.id); else hdHeld.delete(L.id);
       return { level, id: L.id, sex: L.sex, figure: L.figure, wear: L.wear || null, sculpt: true, pose: 'stand',
         at: [(r.x - env.A[0]) / s, (r.y - env.A[1]) / s], lift: ((r.limbZ ?? r.z ?? 0) - env.A[2]) / s,
+        // where they are with the camera left out: `at` is off the eye (env.A), so a camera move read as their travel
+        // and shook the bust, seat and hair springs (room-people.js bounceOf)
+        travel: [r.x / s, r.y / s, (r.limbZ ?? r.z ?? 0) / s],
         // the crowd's forward F = (cos hd, sin hd) in tiles is the room's (sin yaw, cos yaw)
         yaw: Math.PI / 2 - (r.hd || 0),
-        clip: r.hdClip || r.clip || 'idle', phase: r.hdClip ? r.hdPh || 0 : r.ph || 0,
+        clip: r.hdClip || r.clip || 'idle', phase: r.hdClip ? r.hdPh || 0 : r.ph || 0, ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}),
+        // which way their walk goes off the way they face, and their shoulders off their hips (you, walking backwards
+        // or sideways: freelook-view.js extSelf)
+        ...(r.dir ? { dir: r.dir } : {}), ...(r.twist ? { twist: r.twist } : {}), ...(r.snap ? { snap: true } : {}),
         ...regard(r, L.id, now),
+        // their free hands are their own at rest (gl/figure-hands.js idleHand, off the id); somebody who stares you
+        // down holds them ready, half closed
+        ...(r.rg === 'stare' ? { mood: { m: 'stern', i: 0.8 } } : {}),
+        ...(rcp ? { mood: { m: rcp.mood || 'angry', i: rcp.moodI ?? 0.8 }, ...(rcp.facial ? { facial: rcp.facial } : {}),
+          ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => rcp[k]).map((k) => [k, rcp[k]])) } : {}),
         // their own bones, laid out with no turn of their own (street-ragdoll.js works in this frame)
         ...(r.limb ? { skin: r.limb, yaw: 0 } : {}),
         // their height: a settled one, or the crowd's own five per cent either way
         height: L.figure && L.figure.height ? undefined : FIGURE_CROWN * ((r.s / s) || 1) };
     });
     recs = figurePeople(FRAME, bodies, now / 1000, { level: 'hd', eye: env.eye });
+    gearList = [];
+    xrayItems = []; pieceList = [];
+    const XM = chosen.some((r) => r.death || r.lost) ? xrNow() : null;
+    const gore = XM ? XM.xrayGore() : 'off';
+    const { severable, sever, jointsOf, xrayBatches, throwLimb, limbAt, limbBatch, rinkToTiles, AM } = XM || {};
+    // the lean of somebody short of a leg (windshield.js foeLimp): the whole posed body turned about its feet
+    for (let i = 0; i < recs.length; i++) if (chosen[i].lean && recs[i]?.rows) leanRows(recs[i].rows, chosen[i].lean, bodies[i]);
+    const k = s / 3.2808, off = [env.A[0] / k, -env.A[1] / k, env.A[2] / k];   // the anchor in the rink frame (street-xray.js rinkToTiles)
+    const Mr = XM ? rinkToTiles(env.A, s) : null;
+    const seenLimbs = new Set();
+    if (gore !== 'off') for (let i = 0; i < recs.length; i++) {
+      const D = chosen[i].death, rec = recs[i];
+      if ((!D && !chosen[i].lost) || !rec || !rec.rows) continue;
+      const id = chosen[i].o.hd.id;
+      // limbs off: each lost in the fight (`lost`, [part, when]) and a critical killing blow's, cut from the rows every
+      // frame from then on, the piece thrown once
+      const cuts = (chosen[i].lost || []).filter(([p, at]) => severable(p) && now >= at).map(([p, at]) => ({ part: p, at }));
+      if (D && D.crit && severable(D.part) && !cuts.some((c) => c.part === D.part)) cuts.push({ part: D.part, at: D.at });
+      const missing = {};
+      for (const c of cuts) {
+        const piece = sever(rec.rows, c.part);
+        missing[RINK_PART[c.part]] = true;
+        const key = id + '|' + c.part;
+        if (!limbs.has(key) && piece) {
+          const abs = piece.map((p) => [p[0] + off[0], p[1] + off[1], p[2] + off[2]]);
+          limbs.set(key, { L: throwLimb(abs, [abs[0][0] - 1, abs[0][1], abs[0][2]], (D?.seed || 7) + c.part.length), part: c.part, t0: c.at, batch: AM.createBatch(2048) });
+        }
+        const lb = limbs.get(key);
+        if (lb) {
+          seenLimbs.add(key);
+          const P = limbAt(lb.L, (now - lb.t0) / 1000).map((p) => [p[0] - off[0], p[1] - off[1], p[2] - off[2]]);
+          pieceList.push({ batch: limbBatch(AM.reset(lb.batch), P, lb.part, gore), M: Mr });
+        }
+      }
+      if (!D) continue;
+      const since = now - D.at;
+      // the X-ray, for its window: in, held, out, the break played slowed down
+      if (since >= 0 && since < XRAY.ms) {
+        const q = since / XRAY.ms, kk = Math.min(1, q / 0.12) * Math.min(1, (1 - q) / 0.2);
+        const out = xrayPool[xrayItems.length] || (xrayPool[xrayItems.length] = { solid: AM.createBatch(1 << 15), glow: AM.createBatch(1 << 13) });
+        try {
+          xrayBatches(jointsOf(rec.rows), { seed: D.seed || 1, part: D.part, d: (since - XRAY.lead) / 1000 * XRAY.slow, missing }, gore, out);
+          xrayItems.push({ solid: out.solid, glow: out.glow, k: kk, M: Mr });
+          rec.xrayed = true;
+        } catch { /* a body the X-ray can't read is drawn as it is */ }
+      }
+    }
+    // pieces whose body has gone from the street go with it
+    for (const key of limbs.keys()) if (!seenLimbs.has(key) && !chosen.some((r) => r.o?.hd?.id === key.split('|')[0])) limbs.delete(key);
+    const X = chosen.some((r) => r.gear) ? streetKit() : null;
+    if (X) for (let i = 0; i < recs.length; i++) {
+      const rcp = chosen[i].gear && X.BESTIARY[chosen[i].gear], rec = recs[i];
+      if (!rcp || !rec || !rec.rows) continue;
+      if (rcp.stretch) X.stretchRows(rec.rows, rcp.stretch);
+      if (!rcp.gear) continue;
+      try {
+        const M = X.beastMesh();
+        rcp.gear(M, now / 1000);
+        const b = { data: new Float32Array(Math.max(64, M.M.length * 3) * 12), n: 0 };
+        X.toBatch(b, M, X.boneXf(rec.rows));
+        gearList.push({ batch: b, M: IDENT, sun: env.key, lum: 1 - 0.38 * env.night });
+      } catch { /* a recipe that throws draws its wearer bare */ }
+    }
     // you, under your own eyes, from the neck down (freelook-view.js fpSelf, figure-hd.js uNoHead)
-    for (let i = 0; i < recs.length; i++) { const nh = chosen[i].o.hd.noHead; if (nh && recs[i]) recs[i].noHead = nh; if (chosen[i].o.hd.outline && recs[i]) { recs[i].outline = true; recs[i].outlineForm = chosen[i].o.hd.outlineForm ?? 1; } }
+    for (let i = 0; i < recs.length; i++) { const nh = chosen[i].o.hd.noHead; if (nh && recs[i]) recs[i].noHead = nh; if (chosen[i].o.hd.outline && recs[i]) { recs[i].outline = true; recs[i].outlineForm = chosen[i].o.hd.outlineForm ?? 1; recs[i].printAt = chosen[i].o.hd.printAt ?? 99; recs[i].printUp = !!chosen[i].o.hd.printUp; } }
     streetHdStats.poseMs = performance.now() - t0;
     return recs;
   }
@@ -282,18 +400,35 @@ export function createStreetHD(gl) {
     },
     get ready() { return ready(); },
     get count() { return chosen.length; },
+    // The figures queued for this frame in frames of their own (gl/figure-queue.js: the angler on the skiff), drawn
+    // as drawRoom draws a room's people, then the list emptied. Asking makes the layer, so the queuer learns `ready`.
+    drawQueued(camAt, cssH, opts = {}) {
+      const Q = figureQueue.list;
+      layer();
+      figureQueue.ready = ready();
+      if (!Q.length) return 0;
+      let n = 0;
+      if (ready()) {
+        const vp = opts.vp || viewProjMatrix(camAt, cssH, opts.near, opts.far);
+        for (const q of Q) if (q.recs?.length && this.drawRoom(multiply(vp, q.M), q.recs, q.light)) n += q.recs.length;
+      }
+      Q.length = 0;
+      return n;
+    },
     // Draws the chosen people in the main pass; false when it drew nothing (the crowd then keeps them).
     draw(camAt, cssH, opts = {}) {
       streetHdStats.ready = ready();
       streetHdStats.drawn = 0;
       if (!chosen.length || !ready()) return false;
       const now = opts.now ?? performance.now();
-      const R = pose(camAt, now);
+      let R = cpuMark('hd:pose', () => pose(camAt, now));
       if (!R.length) return false;
       const { A, s } = env;
       // the room frame into tiles: X → x, Y → z, Z → y, scaled by tiles a metre, about the anchor
       const M = [s, 0, 0, 0, 0, 0, s, 0, 0, s, 0, 0, A[0], A[1], A[2], 1];
-      const VP = multiply(opts.vp || viewProjMatrix(camAt, cssH, opts.near, opts.far), M);
+      const VP0 = opts.vp || viewProjMatrix(camAt, cssH, opts.near, opts.far), VP = multiply(VP0, M);
+      // a body being X-rayed isn't drawn: its shell and its bones are (street-xray.js), after everybody else
+      if (R.some((r) => r.xrayed)) R = R.filter((r) => !r.xrayed);
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
       // whatever the street's passes left on, the figure's own state, as gl/room.js draws it
       gl.enable(gl.DEPTH_TEST);
@@ -304,7 +439,7 @@ export function createStreetHD(gl) {
       // figure-hd.js binds the face atlas on unit 1 and leaves it there; whatever the street had on it goes back
       gl.activeTexture(gl.TEXTURE1);
       const unit1 = gl.getParameter(gl.TEXTURE_BINDING_2D);
-      fig.ink(VP, R, (P) => {
+      if (R.length) cpuMark('hd:ink', () => fig.ink(VP, R, (P) => {
         const k = h / 900;
         gl.uniform2f(P.u('uRes'), w, h);
         gl.uniform4f(P.u('uInk'), 0.01, HOUSE.px[0] * k, HOUSE.px[1] * k, 0);
@@ -313,8 +448,10 @@ export function createStreetHD(gl) {
         gl.uniform3fv(P.u('uCol'), ink);
         gl.uniform3f(P.u('uKey'), 0, 1, 0);
         gl.uniform1f(P.u('uWeigh'), HOUSE.weigh);
-      });
-      fig.draw(VP, R, (P) => setLight(P, opts.lights, w, h));
+      }));
+      if (R.length) cpuMark('hd:draw', () => fig.draw(VP, R, (P) => setLight(P, opts.lights, w, h)));
+      if (gearList.length) cpuMark('hd:gear', () => (gearL || (gearL = createStreetBeasts(gl))).drawBatches(gearList, VP));
+      if (xrayItems.length || pieceList.length) cpuMark('hd:xray', () => (xrayL || (xrayL = XR.createStreetXray(gl))).draw(xrayItems, pieceList, VP0));
       gl.bindVertexArray(null);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, unit1);

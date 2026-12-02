@@ -1,0 +1,9 @@
+{
+  "a": "zone_otoole_stockroom",
+  "b": "zone_otoole_flat",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_otoole_stockroom_west_st02",
+  "lockable": false,
+  "one_way": false
+}

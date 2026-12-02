@@ -227,7 +227,8 @@
       "heavy cotton trousers and an apron tied twice round"
     ],
     "personality": "vendor",
-    "set_aside": true
+    "set_aside": true,
+    "trade": "cook"
   },
   "home_activities": [],
   "home_zone": "zone_loafing_shop",

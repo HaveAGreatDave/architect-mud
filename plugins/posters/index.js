@@ -362,6 +362,14 @@ export const hooks = {
     await hangPoster(r, player, zoneId, spot);
     return true;
   },
+  // The arrange mode's Save taking a hung poster down (plugins/roomstage arrangeLayout `sheet-<id>`): the same peel
+  // as `takedown`, the roll into the player's hands. True when it was a poster of ours.
+  'room.sheetPeel': async ({ player, furniture: f }) => {
+    if (!f?.flags?.poster_key) return false;
+    // the room hears "rearranges the posters" from roomstage, so no second line here
+    const r = await peelPoster(f, player, () => {});
+    return r?.type !== 'error';
+  },
   'furniture.describe': async (f) => {
     if (f?.flags?.hero_poster !== true) return undefined;
 

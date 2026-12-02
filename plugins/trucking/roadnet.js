@@ -40,7 +40,7 @@ import { VOIDS, currentWindow } from '../voidwalking/index.js';
 import { surfaceAt } from '../flight/state.js';
 import { buildRoad, destsFor, gatePair, gateGeneration } from './state.js';
 import { corridorAt, corridorLocate, composeRoad, bucketOf, routeBuckets, pairKey, OFFROAD_R, PAVED_R, SHOULDER_W,
-  corridorPos, pavedAt, lanesAt, conditionAt, dirtAt } from './corridor.js';
+  corridorPos, pavedAt, lanesAt, conditionAt, dirtAt, surfaceDirtAt } from './corridor.js';
 import { segmentAt } from '../../client/shared/highways.js';
 import { apronAt, PLAZA_LEN } from './plaza.js';
 
@@ -583,7 +583,8 @@ function buildRibbons(net) {
         // the Deadwater road starts down the trunk it shares, and what is left of it is a branch.
         const pri = Math.max(...v.map((p) => RIB_PRI[segmentAt(rt, p.s)?.type || 'branch'] ?? 1));
         runs.push({ id, pri, dirt: dirtAt(rt, v[0].s) ? 1 : 0, a0: v[0].a, pts: v.map((p) => ({
-          x: p.x, y: p.y, a: p.a, w: pavedAt(rt, p.s), c: conditionAt(rt, p.s), n: lanesAt(rt, p.s) })) });
+          x: p.x, y: p.y, a: p.a, w: pavedAt(rt, p.s), c: conditionAt(rt, p.s), n: lanesAt(rt, p.s),
+          d: surfaceDirtAt(rt, p.s, Math.round(p.x), Math.round(p.y)) ? 1 : 0 })) });
       }
       i = j + 1;
     }
@@ -645,7 +646,7 @@ export function nearRibbons(x, y, radius = RIBBON_R) {
         const p = [];
         for (let k = lo; k <= hi; k++) {
           const q = P[k];
-          p.push(Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100, Math.round(q.w * 100) / 100, Math.round(q.c * 100) / 100, q.n);
+          p.push(Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100, Math.round(q.w * 100) / 100, Math.round(q.c * 100) / 100, q.n + (q.d ? 8 : 0));   // lanes, +8 where it has gone to dirt (surfaceDirtAt)
         }
         out.push({ id: run.id, pri: run.pri, dirt: run.dirt, a0: Math.round(P[lo].a * 100) / 100, p });
       }

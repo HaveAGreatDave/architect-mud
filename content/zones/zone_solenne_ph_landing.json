@@ -6,11 +6,10 @@
   "ambient_theme": "indoors",
   "bg_color": "#242a33",
   "color": "#efe4cd",
-  "description": "The penthouse's own landing, walnut and stone, the lift behind you and nobody else's door. The flat is <b>west</b>, its east room <b>east</b>. The elevator is <b>in</b>.",
+  "description": "The penthouse's own landing, walnut and stone, the lift behind you and nobody else's door. The penthouse is <b>north</b>. The elevator is <b>in</b>.",
   "exits": {
-    "east": "zone_solenne_penthouse_e",
     "in": "zone_solenne_elevator",
-    "west": "zone_solenne_penthouse"
+    "north": "zone_solenne_penthouse_hall"
   },
   "flags": {
     "building_name": "Solenne Residences",
@@ -30,7 +29,7 @@
         },
         "downlights": false,
         "plaques": {
-          "zone_solenne_penthouse": "PH"
+          "zone_solenne_penthouse_hall": "PH"
         },
         "rug": false,
         "walls": [
@@ -54,9 +53,8 @@
         ]
       },
       "doors": {
-        "east": 0,
         "in": 0.05,
-        "west": 0
+        "north": 0
       },
       "face": 0,
       "finish": "fine",

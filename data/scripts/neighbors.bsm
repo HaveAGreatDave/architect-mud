@@ -55,6 +55,9 @@ NPC npc_donna
 
 EVENT APPLAUSE
 
+MOOD FRANK annoyed
+MOOD DONNA tired
+
 FRANK:
 Donna!
 
@@ -75,6 +78,8 @@ Frank...
 
 DONNA:
 They're all loud.
+
+ANIM DONNA sigh
 
 EVENT LAUGHTER
 
@@ -101,6 +106,8 @@ How long?
 FRANK:
 Yesterday.
 
+ANIM FRANK spread
+
 EVENT LAUGHTER
 
 ENTER maintenance_bot
@@ -120,6 +127,8 @@ Estimated repair time...
 BOT:
 Three to five business months.
 
+MOOD FRANK shocked
+
 EVENT LAUGHTER
 
 FRANK:
@@ -127,6 +136,8 @@ Can you at least stop the leak?
 
 BOT:
 Leak subscription expired.
+
+ANIM DONNA lens
 
 EVENT APPLAUSE
 EVENT LAUGHTER
@@ -151,6 +162,8 @@ Well...
 
 DONNA:
 It's louder.
+
+MOOD DONNA sarcastic
 
 BOT:
 Repair successful.
@@ -184,6 +197,8 @@ EVENT LAUGHTER
 ACTION npc_frank watches as the ceiling light flickers violently.
 
 ACTION npc_frank stares as a ceiling tile drops into his lap.
+
+MOOD FRANK tired
 
 FRANK:
 ...

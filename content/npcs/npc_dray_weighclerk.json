@@ -158,7 +158,8 @@
       "a jumper worn through at both elbows",
       "a vest, shorts, and a second pair of socks"
     ],
-    "personality": "quiet"
+    "personality": "quiet",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u7_1",

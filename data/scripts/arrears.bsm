@@ -42,6 +42,9 @@ NPC npc_arrears_gil
 NPC npc_arrears_dot
 NPC npc_arrears_nan
 
+MOOD Gil Haddow tired
+MOOD Dot Haddow determined
+
 Gil Haddow:
 He's coming at four.
 
@@ -49,6 +52,8 @@ Dot Haddow:
 Then she's your mother till five.
 
 ACTION npc_arrears_nan sips her tea.
+
+MOOD Nan smug
 
 Nan:
 Mother's extra.
@@ -91,6 +96,8 @@ ACTION npc_arrears_prosser enters the frame.
 Mr Prosser:
 Afternoon. Annual inspection. Don't get up.
 
+MOOD Mr Prosser stern
+
 ACTION npc_arrears_prosser looks around the room.
 
 Mr Prosser:
@@ -109,6 +116,8 @@ My mother.
 Nan:
 Hello, Gilbert.
 
+ANIM Nan wink
+
 EVENT LAUGHTER
 
 CAM 3 MEDIUM on Prosser
@@ -117,6 +126,8 @@ ACTION npc_arrears_prosser reads his clipboard.
 
 Mr Prosser:
 It says here your mother's dead.
+
+MOOD Gil Haddow shocked
 
 Dot Haddow:
 She got better.
@@ -128,6 +139,8 @@ EVENT LAUGHTER
 
 Mr Prosser:
 Then she's a new adult in the unit. That's forty a week on the rent.
+
+MOOD Gil Haddow angry
 
 CAM 2 CLOSEUP on Gil
 
@@ -176,10 +189,14 @@ ACTION npc_arrears_prosser writes on his clipboard.
 Mr Prosser:
 Subletting. That's a breach.
 
+MOOD Dot Haddow grimacing
+
 ACTION npc_arrears_gil sighs.
 
 Gil Haddow:
 How much is a breach?
+
+ANIM Mr Prosser count
 
 Mr Prosser:
 Let me see. Forty for the adult, plus a cut of the thirty, plus I don't like your tone.
@@ -189,6 +206,8 @@ I haven't got a tone.
 
 Mr Prosser:
 Sixty.
+
+MOOD Gil Haddow sad
 
 EVENT LAUGHTER
 
@@ -200,6 +219,8 @@ ACTION npc_arrears_prosser looks at the armchair.
 
 Mr Prosser:
 Is the chair free after five?
+
+MOOD Mr Prosser flirty
 
 CAM 2 CLOSEUP on Nan
 

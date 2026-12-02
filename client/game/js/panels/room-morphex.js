@@ -14,7 +14,8 @@
 import { createBatch, grid, ellipsoid, vtx, lin, MAT } from './gl/ballpark-mesh.js';
 import { facing, roomYaw } from '../../../shared/room-layout.js';
 import { playerFigure } from '../../../shared/player-figure.js';
-import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, FACE_SHAPE_EYES, TUNE_MIN, TUNE_MAX, SKIN_RGB, TATTOO_PLACES, TATTOO_INKS } from '../../../shared/morphex-catalog.js';
+import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, FACE_SHAPE_EYES, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE } from '../../../shared/morphex-catalog.js';
+import { HAIR_COLORS, HAIR_LENGTHS, EYE_COLORS, SWATCH, label, copyLook, draftGet, draftSet, draftOrders } from './morphex-draft.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 
 const CSS = await loadCss(new URL('./room-morphex.css', import.meta.url));
@@ -23,19 +24,7 @@ function ensureStyles() {
   const s = document.createElement('style'); s.id = 'rmx-css'; s.textContent = CSS; document.head.appendChild(s);
 }
 
-// What's for sale. The values are the ones plugins/cosmetic-machine accepts (client/shared/morphex-catalog.js);
-// the prices are the brochure's.
-const HAIR_COLORS = ['black', 'dark brown', 'brown', 'auburn', 'dirty blonde', 'blonde', 'red', 'grey', 'white', 'silver', 'dyed blue', 'dyed green', 'dyed purple', 'dyed red'];
-const HAIR_LENGTHS = ['shaved', 'short', 'medium', 'long', 'very_long'];
-const EYE_COLORS = ['brown', 'dark brown', 'blue', 'light blue', 'green', 'hazel', 'grey', 'amber'];
-const SWATCH = {
-  black: '#181412', 'dark brown': '#30201a', brown: '#563a24', auburn: '#78341e', 'dirty blonde': '#967a4e', blonde: '#ceb070', red: '#963218',
-  grey: '#8c8a86', white: '#dedcd6', silver: '#bec2c8', 'dyed blue': '#2850c8', 'dyed green': '#28a050', 'dyed purple': '#6e32aa', 'dyed red': '#c81e28',
-  'light blue': '#78aadc', blue: '#3c6eb4', green: '#468246', hazel: '#786432', amber: '#be8228',
-};
-const hexOf = (rgb) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
-for (const [k, v] of Object.entries(SKIN_RGB)) SWATCH['skin:' + k] = hexOf(v);
-for (const [k, v] of Object.entries(TATTOO_INKS)) SWATCH['ink:' + k] = hexOf(v);
+// What's for sale is morphex-draft.js's; the prices are the brochure's.
 const LINES = [
   'Feeling ordinary? That is a symptom.',
   'YOU, BUT BETTER. Or different. We do not judge. We do invoice.',
@@ -49,13 +38,15 @@ const LINES = [
 ];
 const TABS = [['hair', 'HAIR'], ['face', 'FACE'], ['body', 'BODY'], ['ink', 'INK']];
 const PRICE = 10;
-const label = (s) => String(s).replace(/_/g, ' ');
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 // a fake list price per row, the same every visit, so the struck-out number looks considered
 const rrp = (k) => { let h = 7; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 499 + (h % 45) * 100; };
-// the look as a menu holds it: nested parts copied so a draft never writes into the look it started from
-const copyLook = (l) => ({ ...l, face: { ...(l.face || {}) }, tattoos: { ...(l.tattoos || {}) }, ink: l.ink || 'black' });
-
+// height and weight read in feet and inches and pounds first, the metric after (David, 2026-11-30)
+function imperial(k, v) {
+  v = Number(v) || 0;
+  if (k === 'height_cm') { const i = Math.round(v / 2.54); return `${Math.floor(i / 12)}′${i % 12}″ · ${v} cm`; }
+  return `${Math.round(v * 2.20462)} lb · ${v} kg`;
+}
 export function createMorphex({ L, piece, mount, me, send, done }) {
   ensureStyles();
   // the pod's frame: its middle on the floor and the way its open side faces, in the room's u and v
@@ -79,30 +70,13 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
   const ui = document.createElement('div');
   ui.className = 'rmx';
   mount.appendChild(ui);
-  // a chip's key: a column ('hair_color'), a face part ('face.shape'), a tattoo place ('tat.cheek') or 'ink'
-  const get = (k) => (k.startsWith('face.') ? draft.face[k.slice(5)] : k.startsWith('tat.') ? draft.tattoos[k.slice(4)] || 'none' : draft[k]);
-  const set = (k, v) => {
-    if (k.startsWith('face.')) draft.face[k.slice(5)] = v;
-    else if (k.startsWith('tat.')) { if (v === 'none') delete draft.tattoos[k.slice(4)]; else draft.tattoos[k.slice(4)] = v; }
-    else draft[k] = v;
-  };
-  // what BECOME sends: the typed verbs, one a change
-  function orders() {
-    const out = [];
-    const COL = { hair_color: 'hair color', hair_length: 'hair length', hair_style: 'hair style', eye_color: 'eye color', height_cm: 'height', weight_kg: 'weight' };
-    for (const [k, verb] of Object.entries(COL)) if (draft[k] !== was[k]) out.push(`morphex ${verb} ${draft[k]}`);
-    for (const k of Object.keys(FACE)) if (draft.face[k] && draft.face[k] !== was.face[k]) out.push(`morphex face ${k} ${draft.face[k]}`);
-    for (const p of Object.keys(TATTOO_PLACES)) { const a = draft.tattoos[p] || 'none', b = was.tattoos[p] || 'none'; if (a !== b) out.push(`morphex tattoo ${p} ${a}`); }
-    for (const k of Object.keys(FACE_TUNE)) { const a = Number(draft.face[k]) || 0; if (a !== (Number(was.face[k]) || 0)) out.push(`morphex face ${k} ${a}`); }
-    if (draft.ink !== was.ink) out.push(`morphex ink ${draft.ink}`);
-    return out;
-  }
+  const get = (k) => draftGet(draft, k), set = (k, v) => draftSet(draft, k, v), orders = () => draftOrders(draft, was);
   const totalHtml = (n) => (n ? `${n} change${n > 1 ? 's' : ''} · <b>${n * PRICE}₵</b> <small>first one free if you've never had one</small>` : '<small>Pick something. You can afford to be someone.</small>');
   function paint() {
     const n = orders().length;
     const chips = (key, list, sw = '') => list.map((x) => `<button class="rmx-chip${get(key) === x ? ' on' : ''}${sw ? ' sw' : ''}" data-k="${key}" data-v="${esc(x)}"${sw ? ` style="--sw:${SWATCH[sw + x] || SWATCH[x] || '#888'}"` : ''} title="${esc(label(x))}">${sw ? '' : esc(label(x))}</button>`).join('');
     const row = (key, title, body) => `<section class="rmx-row"><header><b>${title}</b><span class="rmx-p"><s>RRP ${rrp(key).toLocaleString()}₵</s> ${PRICE}₵</span></header><div class="rmx-opts">${body}</div></section>`;
-    const slider = (key, min, max, unit, lab) => `<input type="range" min="${min}" max="${max}" step="1" data-k="${key}" value="${draft[key]}" aria-label="${lab}"><output>${draft[key]} ${unit}</output>`;
+    const slider = (key, min, max, unit, lab) => `<input type="range" min="${min}" max="${max}" step="1" data-k="${key}" value="${draft[key]}" aria-label="${lab}"><output>${imperial(key, draft[key])}</output>`;
     const tab = {
       hair: () => row('hair_color', 'Hair colour', chips('hair_color', HAIR_COLORS, ':')) + row('hair_style', `Hair style <small>${HAIR_STYLE_NAMES.length} cuts</small>`, chips('hair_style', HAIR_STYLE_NAMES)) + row('hair_length', 'Hair length <small>for cuts that grow</small>', chips('hair_length', HAIR_LENGTHS)),
       face: () => {
@@ -120,6 +94,16 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
           + `<section class="rmx-row"><header><b>Fine tuning <small>each slider moved is one change</small></b><button class="rmx-reset" data-act="untune">Reset</button></header><div class="rmx-opts">${sliders(restKeys)}</div></section>`;
       },
       body: () => row('height_cm', 'Height', slider('height_cm', 150, 205, 'cm', 'Height in centimetres')) + row('weight_kg', 'Build', slider('weight_kg', 45, 130, 'kg', 'Weight in kilograms'))
+        // the body's sliders (BODY_TUNE), for everybody
+        + `<section class="rmx-row"><header><b>Shape <small>each slider moved is one change</small></b></header><div class="rmx-opts">${Object.entries(BODY_TUNE).map(([k, T]) => {
+          const v = get('shape.' + k);
+          return `<label class="rmx-sl" title="${esc(T.lo)} to ${esc(T.hi)}"><span>${esc(T.label)}</span><input type="range" min="${TUNE_MIN}" max="${TUNE_MAX}" step="1" data-k="shape.${k}" value="${v}" aria-label="${esc(T.label)}, ${esc(T.lo)} to ${esc(T.hi)}"><output>${v > 0 ? '+' + v : v}</output></label>`;
+        }).join('')}</div></section>`
+        // the mature layer's sliders (MIS_TUNE), only on a look that carries `body`: only an MIS player's does
+        + (draft.body ? `<section class="rmx-row"><header><b>Mature <small>each slider moved is one change</small></b></header><div class="rmx-opts">${Object.entries(MIS_TUNE).filter(([, T]) => !T.sex || T.sex === draft.body.sex).map(([k, T]) => {
+          const v = get('mis.' + k);
+          return `<label class="rmx-sl" title="${esc(T.lo)} to ${esc(T.hi)}"><span>${esc(T.label)}</span><input type="range" min="${TUNE_MIN}" max="${TUNE_MAX}" step="1" data-k="mis.${k}" value="${v}" aria-label="${esc(T.label)}, ${esc(T.lo)} to ${esc(T.hi)}"><output>${v > 0 ? '+' + v : v}</output></label>`;
+        }).join('')}</div></section>` : '')
         + `<label class="rmx-up"><input type="checkbox" data-up ${S.upsell ? 'checked' : ''}> Add CONFIDENCE™ for 0₵. <small>Does nothing. Most popular.</small></label>`,
       ink: () => row('ink', 'Ink <small>one for all of them</small>', chips('ink', Object.keys(TATTOO_INKS), 'ink:')) + Object.entries(TATTOO_PLACES).map(([p, T]) => row('tat.' + p, T.label, chips('tat.' + p, ['none', ...T.designs]))).join(''),
     }[S.tab];
@@ -161,7 +145,8 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
     if (k) {
       const n = Number(e.target.value);
       if (k.startsWith('face.')) { if (n) set(k, n); else delete draft.face[k.slice(5)]; e.target.nextElementSibling.textContent = n > 0 ? '+' + n : String(n); }
-      else { draft[k] = n; e.target.nextElementSibling.textContent = `${n} ${k === 'height_cm' ? 'cm' : 'kg'}`; }
+      else if (k.startsWith('mis.')) { set(k, n); e.target.nextElementSibling.textContent = n > 0 ? '+' + n : String(n); }
+      else { draft[k] = n; e.target.nextElementSibling.textContent = imperial(k, n); }
       S.pulse = performance.now();
       const c = orders().length, t = ui.querySelector('.rmx-total');
       if (t) { t.innerHTML = totalHtml(c); ui.querySelector('.rmx-buy').disabled = !c; }

@@ -327,7 +327,8 @@
         "npc_cherry_dancer_opal",
         "npc_cherry_dancer_peaches"
       ]
-    }
+    },
+    "trade": "security"
   },
   "home_activities": [],
   "home_zone": "zone_hf_chainfree_u1",

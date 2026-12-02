@@ -1,0 +1,7 @@
+{
+  "capacity_kw": 5000,
+  "generator_id": "gen_zone_util_zone_filament_stair",
+  "id": "zone_filament_u1_4",
+  "name": "Unit 6",
+  "source_type": "junction_box"
+}

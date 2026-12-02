@@ -33,6 +33,8 @@ import { on } from '../../server/engine/events.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { dispatchAction } from '../../server/engine/actions.js';
 import { registerLockType } from '../../server/engine/locks.js';
+import { STARBOARD_TO } from '../../client/shared/yacht-hull.js';
+import { cmdMove } from '../../server/engine/commands/movement.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { handlePlayerDeath } from '../../server/engine/gameLoop.js';
 
@@ -201,6 +203,21 @@ on('zone.entered', async ({ actor, zone }) => {
   bc?.(zone, { type: 'zone_event', message: `${actor.handle} sets foot aboard the Echelon... and is gone in a flash of white light.` }, actor.id);
   sendToPlayer(actor.id, { type: 'output', message: "The deck recognises an intruder. There's a flash of white, and then nothing at all." });
   await handlePlayerDeath(actor, null, { type: 'admin', label: SMITE_LABEL }).catch(e => console.error('[yacht] smite:', e.message));
+});
+
+// ── The walk ashore ─────────────────────────────────────────────────────────────
+// On foot in the street view, out of her foyer's door is onto her accommodation ladder (freelook-view.js ladderHead), not
+// onto her weather deck: so a walker who steps out onto the deck while the gangway's down goes straight on down it to
+// the pier, as the view has them walking. Typed, `out` still leaves you on deck. After the move that brought them here
+// has finished, so its own room text and window go first.
+on('zone.entered', ({ actor, zone, from }) => {
+  if (zone !== EXTERIOR || !actor?.id || !actor._onFoot || !getLivePlayer(actor.id)) return;
+  const was = getZone(from), dir = getZone(EXTERIOR)?.flags?.entrance;
+  if (!dir || !was?.flags?.yacht || was.id === EXTERIOR) return;
+  setTimeout(() => {
+    if (actor.current_zone !== EXTERIOR) return;
+    cmdMove(dir, actor, getBroadcast()).catch((e) => console.error('[yacht] ashore:', e.message));
+  }, 0);
 });
 
 // ── Admin Console: invite management ────────────────────────────────────────────
@@ -417,8 +434,14 @@ async function dockTo(pierZoneId, dirYachtToPier) {
   await addExitOverride(EXTERIOR, dirYachtToPier, pierZoneId, DOCK_SOURCE);
   await addExitOverride(pierZoneId, REVERSE[dirYachtToPier], EXTERIOR, DOCK_SOURCE);
   // Her door faces the pier the gangway drops onto — authored live (see buildingEntranceDir).
+  // She lies starboard-to: her boarding door is the foyer's starboard front, where its room stands you, and her
+  // accommodation ladder comes down from it (yacht-hull.js STARBOARD_TO, docs/proposals/echelon-decks.md "Boarding her").
   const ext = getZone(EXTERIOR);
-  if (ext) ext.flags = { ...(ext.flags || {}), entrance: dirYachtToPier };
+  if (ext) {
+    const heading = STARBOARD_TO[dirYachtToPier[0]];
+    ext.flags = { ...(ext.flags || {}), entrance: dirYachtToPier, ...(heading != null ? { heading } : {}) };
+    if (heading != null) await persistYachtPos(ext.grid_x, ext.grid_y, heading);
+  }
 }
 
 function rebuildFlightIndex() {

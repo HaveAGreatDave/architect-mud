@@ -69,10 +69,11 @@ The mass stays as it is. It's one cached buffer the GPU draws for nearly nothing
 
 ## Inside a building
 
-**Built 2026-11-25, not yet measured.** Walking a building in GLASS, your storey is cut out of its mass (`roomCut`), so the readback looked through the room's walls and hid almost nothing. Two fixes:
+**Built 2026-11-25; the aperture measured 2026-11-26** ([sixty-fps.md](sixty-fps.md#the-aperture-culls-arms-too-built-2026-11-26)). Walking a building in GLASS, your storey is cut out of its mass (`roomCut`), so the readback looked through the room's walls and hid almost nothing. Two fixes:
 
 - **The rooms' walls go into the depth the readback takes** (gl/interiors.js `drawDepth`, called by context.js `occRooms` just before `onMassDepth`). Solid parts only; glass writes no depth, so a window still shows the street.
 - **Only what a way out looks onto** (`apertureFrame`, `apertureHidden` in windshield.js, `RENDER_TUNE.aperture`). Under a roof (`roofed`), every pane of every room in the frame and every street door is a wedge of bearings from the eye; a tile whose wedge meets none of them skips what `gpuHidden` already skips (lamps, signals, the kit, people, Lite signs). It's this frame's answer, so it doesn't wait on the GPU and still works on a wet road. Height is left out, so it only ever keeps too much; tiles within 1.5 of the eye are always kept. The profiler counts `aperAsk` and `aperSkip`. A room whose windows aren't listed as `panes` would lose its view: turn `aperture` off to check.
+- **And their arms** (`RENDER_TUNE.apertureArms`, 2026-11-26): a building, mark or dressed tile the aperture hides is `off`, as one off the side of the canvas is, so it runs no arm. In Screw It that skips 216 of 365 tiles a frame and takes about a fifth off the frame; in a glass flat high up it skips almost nothing.
 
 ## Risks
 

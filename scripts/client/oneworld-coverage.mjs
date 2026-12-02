@@ -11,7 +11,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { walkPlans, buildingView, zoneSpecOf } from '../../client/shared/building-graph.js';
+import { walkPlans, buildingGraph, buildingView, zoneSpecOf, SET_ASIDE_MAP } from '../../client/shared/building-graph.js';
 import { roomLayout, layRows } from '../../client/shared/room-layout.js';
 import { oneWorldBlocker } from '../../client/game/js/panels/glass/interiors-near.js';
 
@@ -22,7 +22,8 @@ const read = (dir) => readdirSync(join(ROOT, 'content', dir)).filter((f) => f.en
 
 const zones = new Map(read('zones').map((z) => [z.id, z]));
 const specOf = (id) => { const z = zones.get(id); return z ? zoneSpecOf(zones, z) : null; };
-const plans = walkPlans({ zones, maps: read('maps'), specOf: (z) => zoneSpecOf(zones, z) });
+const maps = read('maps');
+const plans = walkPlans({ zones, maps, specOf: (z) => zoneSpecOf(zones, z) });
 const rows = new Map();
 for (const r of read('furniture')) if (r.zone_id) (rows.get(r.zone_id) || rows.set(r.zone_id, []).get(r.zone_id)).push(r);
 const items = new Map(read('items').map((i) => [i.id, i]));
@@ -69,7 +70,23 @@ for (const bld of new Set(plans.values())) {
 }
 let off = 0;
 const offList = [];
-for (const z of zones.values()) if (z.flags?.room && !plans.has(z.id)) { off++; offList.push(z.id); }
+// ⚠ EVERY ZONE WITH A STAGE SPEC, NOT ONLY `flags.room`: a flat (`is_apartment`) gets its Stage at FLAT_ROOM's size
+// with no `flags.room` (plugins/roomstage/index.js), and counting `flags.room` alone left 40 flats out of this line.
+// A room nobody can reach is counted as stored, not off-walk: it's waiting for a site, not for a plan. That's a room on
+// the set-aside map, in a building whose facade was set aside (stored-buildings.md), or in a building with no facade
+// at all (rooms only, like Chrome Court).
+const stored = new Set();
+for (const b of buildingGraph({ zones, maps, specOf: (z) => zoneSpecOf(zones, z) }).values()) if (b.stored || !b.facade) for (const r of b.rooms) stored.add(r.id);
+for (const z of zones.values()) if (z.map_id === SET_ASIDE_MAP) stored.add(z.id);
+// An en-suite (`annex`) is drawn behind its flat's back wall as part of the flat (room-layout.js withAnnex), so one
+// whose flat is on a walk goes with the flat, not off-walk: the Echelon's owner's head with her suite.
+const annexed = new Set();
+for (const id of plans.keys()) { const a = specOf(id)?.annex?.zone; if (a) annexed.add(a); }
+const storedList = [], annexList = [];
+for (const z of zones.values()) {
+  if (plans.has(z.id) || !specOf(z.id)) continue;
+  if (stored.has(z.id)) storedList.push(z.id); else if (annexed.has(z.id)) annexList.push(z.id); else { off++; offList.push(z.id); }
+}
 
 const on = [...by.values()].reduce((a, l) => a + l.length, 0);
 console.log(`one-world coverage: ${buildings.size} buildings on a ready walk, ${on} rooms on them; ${off} Stage rooms not on a ready walk`);
@@ -80,5 +97,9 @@ for (const k of [...order, ...[...by.keys()].filter((k) => !order.includes(k))])
   console.log(`  ${k.padEnd(13)} ${String(l.length).padStart(4)}`);
   if (LIST) for (const id of l.sort()) console.log('      ' + id);
 }
+console.log(`  ${'en-suite'.padEnd(13)} ${String(annexList.length).padStart(4)}`);
+if (LIST) for (const id of annexList.sort()) console.log('      ' + id);
 console.log(`  ${'off-walk'.padEnd(13)} ${String(off).padStart(4)}`);
 if (LIST) for (const id of offList.sort()) console.log('      ' + id);
+console.log(`  ${'stored'.padEnd(13)} ${String(storedList.length).padStart(4)}`);
+if (LIST) for (const id of storedList.sort()) console.log('      ' + id);

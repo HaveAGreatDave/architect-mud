@@ -69,6 +69,16 @@ function surfaceTile(zone) {
 // push, so nobody ever sees a stale frame; it exists to collapse simultaneous viewers, not to
 // slow the feed down.
 const TALLY_MS = 400;
+
+// Somebody who hangs about on the street: `flags.loafs` says so either way, else no job to go to and either the
+// unemployed type or a personality (server/engine/npc-personality.js) with no work in it.
+const LOAF_PERSONALITIES = new Set(['unemployed', 'vagrant', 'lowlife']);
+export function loafs(npc) {
+  const f = npc?.flags?.loafs;
+  if (f === true || f === false) return f;
+  if (npc?.npc_type === 'unemployed') return true;
+  return !npc?.work_zone_id && npc?.npc_type !== 'vendor' && LOAF_PERSONALITIES.has(npc?.flags?.personality);
+}
 let _tally = null, _tallyAt = 0;
 
 function tally() {
@@ -82,7 +92,10 @@ function tally() {
     // what a plugin has them doing on the tile (plugins/beach: lying on a towel, swimming), for GLASS to draw
     let b = null;
     try { b = gatherHookSync('npc.streetPose', npc)[0] || null; } catch { b = null; }
-    out.push({ id: npc.id, t: token(npc.id), x: z.grid_x, y: z.grid_y, f: npc.sex === 'female', g: npcFigure(npc), b });
+    // somebody with no job to be at: street life has them hang about, mostly against a wall with a smoke, and lying
+    // about on rough ground (glass/street-life.js `loaf`)
+    const l = !b && !npc._combatTargetId && loafs(npc) ? 1 : 0;
+    out.push({ id: npc.id, t: token(npc.id), x: z.grid_x, y: z.grid_y, f: npc.sex === 'female', g: npcFigure(npc), b, l });
   }
   for (const [pid, p] of world.players) {
     // Airborne players are drawn as aircraft by the contact pass; they are not pedestrians.
@@ -116,6 +129,7 @@ export function streetActors(cx, cy, radius, excludeId = null) {
     if (a.f) o.s = 1;
     if (a.g) o.g = a.g;
     if (a.b) o.b = a.b;
+    if (a.l) o.l = 1;
     // somebody minding a spot (a street dealer's `post`) takes each viewer their own way: a stare for a stranger, a nod
     // for somebody they know. Asked per viewer, only for the few on a post.
     if (a.b && a.b.k === 'post' && excludeId) {

@@ -577,6 +577,65 @@ export function computeSellUnitPrice(value, statCool, discount = 0, { potency = 
   return Math.max(1, Math.floor((value || 0) * rate * pot * qual * part * coolMult * (1 + discount)));
 }
 
+// ─── Fences: who buys stolen goods ───────────────────────────────────────────
+// A row carrying `custom_data.stolen` (set by commerce when you walk out of a
+// shop with unpaid stock; the value is the robbed vendor's id) sells only to a
+// vendor whose flags carry a `fence` object:
+//
+//   fence: { max_value, rate, rate_max, trust_flag, trust_per_sale, trust_max,
+//            inner_circle_flag, inner_circle_line, refuse_line }
+//
+// `rate` is what he pays on the item's value with no trust, rising evenly to
+// `rate_max` at `trust_max`. Both sit under the 0.4 a clean sale gets: hot goods
+// are worth less. `max_value` caps what he'll touch (a beginner fence takes
+// small stuff). Every stolen sale raises `trust_flag` by `trust_per_sale`;
+// reaching `trust_max` sets `inner_circle_flag` once and says `inner_circle_line`,
+// which is where a beginner fence points you at the next rung.
+export const isStolenRow = (cd) => typeof cd?.stolen === 'string' && cd.stolen.length > 0;
+
+export function fenceRate(fence, trust) {
+  const lo = Number(fence?.rate) || 0.2;
+  const hi = Math.max(lo, Number(fence?.rate_max) || lo);
+  const cap = Number(fence?.trust_max) || 100;
+  const t = Math.min(1, Math.max(0, (Number(trust) || 0) / cap));
+  return lo + (hi - lo) * t;
+}
+
+export function fenceUnitPrice(value, statCool, fence, trust) {
+  const coolMult = 1 + (statCool || 0) * 0.05;
+  return Math.max(1, Math.floor((value || 0) * fenceRate(fence, trust) * coolMult));
+}
+
+// Why this vendor won't buy this stolen row, or null if he will.
+export function fenceRefusal(npc, robbedId, value) {
+  const fence = npc?.flags?.fence;
+  if (robbedId && robbedId === npc?.id) return `${npc.name} looks at it, then at you. "That's mine. You know that's mine."`;
+  if (!fence) return `${npc?.name || 'The vendor'} turns it over and pushes it back. "I know where that came from. Not here."`;
+  const max = Number(fence.max_value) || 0;
+  if (max && (value || 0) > max) return fence.refuse_line || `${npc.name} pushes it back across the counter. "Too hot for me. Somebody bigger might take it."`;
+  return null;
+}
+
+async function readFenceTrust(fence, playerId) {
+  if (!fence?.trust_flag) return 0;
+  return Number(await getFlag('player', fence.trust_flag, { id: playerId })) || 0;
+}
+
+// Raise trust after a stolen sale; returns the payoff line the first time the
+// cap is reached, else ''.
+async function bumpFenceTrust(fence, player) {
+  if (!fence?.trust_flag) return '';
+  const cap = Number(fence.trust_max) || 100;
+  const before = await readFenceTrust(fence, player.id);
+  const after = Math.min(cap, before + (Number(fence.trust_per_sale) || 5));
+  if (after === before) return '';
+  await setFlag('player', fence.trust_flag, String(after), player);
+  if (after < cap || !fence.inner_circle_flag) return '';
+  if (await getFlag('player', fence.inner_circle_flag, player)) return '';
+  await setFlag('player', fence.inner_circle_flag, 'true', player);
+  return fence.inner_circle_line ? `\n<span class="msg-system">${fence.inner_circle_line}</span>` : '';
+}
+
 // List the player's sellable items (excludes equipped + quest items), each with the
 // sell price this vendor would pay. Drives the GUI shop's Sell tab.
 export async function getSellableInventory(player, npc) {
@@ -593,10 +652,23 @@ export async function getSellableInventory(player, npc) {
   const isFoodBuyer = !!npc.flags?.food_buyer;
   const isBountyBuyer = !!npc.flags?.bounty_buyer;
   const isFishBuyer = !!npc.flags?.fish_buyer;
+  const parseCd = (raw) => typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch { return {}; } })() : (raw || {});
+  // Stolen rows only show at a counter that would actually buy them.
+  const fenceTrust = npc.flags?.fence ? await readFenceTrust(npc.flags.fence, player.id) : 0;
   const sellable = rows
     .filter(r => !r.tags?.quest_item)
+    .filter(r => { const cd = parseCd(r.custom_data); return !isStolenRow(cd) || !fenceRefusal(npc, cd.stolen, r.value); })
     .map(r => {
-      const cd = typeof r.custom_data === 'string' ? (() => { try { return JSON.parse(r.custom_data); } catch { return {}; } })() : (r.custom_data || {});
+      const cd = parseCd(r.custom_data);
+      if (isStolenRow(cd)) {
+        return {
+          inventory_id: r.id, name: `${r.name} (hot)`, quantity: r.quantity,
+          description: r.tags?.description ?? r.description ?? '',
+          category: vendorCategory(r.tags), stats: vendorStatLines(r.tags), weight: r.weight,
+          price: fenceUnitPrice(r.value, r.stat_cool, npc.flags.fence, fenceTrust),
+          _tags: r.tags || {},
+        };
+      }
       return {
         inventory_id: r.id,
         name: r.name,
@@ -644,9 +716,16 @@ export async function sellToVendor(player, npc, inventoryId, quantity = 1) {
   const want = Math.floor(Number(quantity));
   if (!Number.isFinite(want) || want < 1) return { success: false, message: 'Sell how many?' };
   const sellQty = Math.min(want, invItem.quantity);
-  const discount = await vendorDiscount(player.id, npc);
   const cd = typeof invItem.custom_data === 'string' ? (() => { try { return JSON.parse(invItem.custom_data); } catch { return {}; } })() : (invItem.custom_data || {});
-  const sellPrice = computeSellUnitPrice(invItem.value, invItem.stat_cool, discount, { potency: Number(cd?.potency) || 1, drugBuyer: !!npc.flags?.drug_buyer && !!invItem.tags?.drug, cookQuality: cd?.cook_quality || null, foodBuyer: !!npc.flags?.food_buyer && !!cd?.cook_quality, bountyBuyer: !!npc.flags?.bounty_buyer && !!invItem.tags?.vermin_part, fishBuyer: !!npc.flags?.fish_buyer && !!invItem.tags?.raw_fish, portion: (Number(cd?.portion) || 1) * (Number(cd?.yield) || 1) }) * sellQty;
+  const stolen = isStolenRow(cd);
+  if (stolen) {
+    const no = fenceRefusal(npc, cd.stolen, invItem.value);
+    if (no) return { success: false, message: no };
+  }
+  const discount = stolen ? 0 : await vendorDiscount(player.id, npc);
+  const sellPrice = stolen
+    ? fenceUnitPrice(invItem.value, invItem.stat_cool, npc.flags.fence, await readFenceTrust(npc.flags.fence, player.id)) * sellQty
+    : computeSellUnitPrice(invItem.value, invItem.stat_cool, discount, { potency: Number(cd?.potency) || 1, drugBuyer: !!npc.flags?.drug_buyer && !!invItem.tags?.drug, cookQuality: cd?.cook_quality || null, foodBuyer: !!npc.flags?.food_buyer && !!cd?.cook_quality, bountyBuyer: !!npc.flags?.bounty_buyer && !!invItem.tags?.vermin_part, fishBuyer: !!npc.flags?.fish_buyer && !!invItem.tags?.raw_fish, portion: (Number(cd?.portion) || 1) * (Number(cd?.yield) || 1) }) * sellQty;
 
   // Pay out and remove the sold item together, so a crash can't credit the
   // player while leaving the item in their inventory (or vice versa).
@@ -666,12 +745,14 @@ export async function sellToVendor(player, npc, inventoryId, quantity = 1) {
   emit('vendor.sale', {
     player: { id: player.id, handle: player.handle }, npcId: npc?.id,
     itemId: invItem.item_id, tags: invItem.tags || {}, quantity: sellQty,
-    price: sellPrice, zoneId: player.current_zone,
+    price: sellPrice, zoneId: player.current_zone, stolen,
   });
+
+  const trustLine = stolen ? await bumpFenceTrust(npc.flags.fence, player) : '';
 
   return {
     success: true,
-    message: `You sell ${sellQty}x ${invItem.name} for ${sellPrice} credits. (${player.credits} total)`,
+    message: `You sell ${sellQty}x ${invItem.name} for ${sellPrice} credits. (${player.credits} total)${trustLine}`,
     credits: player.credits,
   };
 }

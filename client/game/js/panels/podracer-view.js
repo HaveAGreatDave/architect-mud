@@ -797,7 +797,7 @@ function ensurePodStyles() {
     .pod-out-note{ margin:0 0 12px; }
     .pod-out .pod-chip{ margin-right:8px; }
     @media (max-width:720px){ .pod-read{ white-space:normal; max-width:60vw; } }
-    body.bigscreen .pod-root > *:not(.pod-view){ display:none !important; }
+    body.bigscreen .pod-root > *:not(.pod-view):not(.hud-keep){ display:none !important; }
     /* The yard's garage (depot-shell.js bayHtml) is its own screen: the seat's chrome steps out of it. */
     .pod-root:has(> .ds-bay.open) > :is(.pod-chrome, .pod-panel, .pod-chips){ visibility:hidden; }
     body.bigscreen .pod-root .ws-label,

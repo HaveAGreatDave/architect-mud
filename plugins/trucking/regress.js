@@ -12,7 +12,7 @@ import { mapWindow, surfaceAt, isRoadCell, bounds as worldBounds } from '../flig
 import { TYPES, SURFACES, createTruckState, step, truckShift, truckSplit, bestGear, truckHitch, truckUnhitch, FADE_AT } from '../../client/game/js/panels/flight-model.js';
 import { VOIDS, _test as voidTest } from '../voidwalking/index.js';
 import { corridorFor, corridorAt, corridorLocate, corridorPos, corridorProvider, TILES_PER_ROOM, CORRIDOR_R, OFFROAD_R, nodeAt, sOfNode, roomLenOf, reliefPathFor, HIGH_OFF, trailFor, trailPos, campsOf, trailOffsetOn, isCampOn,
-  addWreck, wrecksOn, wreckAhead, _clearWrecks, roadKm, signsBetween, ARROW_WORDS, isCarriageway, pavedAt, lanesAt, PAVED_R, attachSigns, joinRoutes, reverseRoute, pairKey } from './corridor.js';
+  addWreck, wrecksOn, wreckAhead, _clearWrecks, roadKm, signsBetween, ARROW_WORDS, isCarriageway, pavedAt, lanesAt, PAVED_R, attachSigns, joinRoutes, reverseRoute, pairKey, surfaceDirtAt, dirtAt, conditionAt, BROKEN_TO_DIRT } from './corridor.js';
 import { highGroundAt } from '../../client/shared/wildlands.js';
 import { CAB_VIEW_TUNE } from '../../client/shared/cab-render-tune.js';   // pure data, no DOM — that is exactly why it is not defined in windshield.js
 import { rigs, rigOf, reconcileTruck, topTilesPerSec, surfaceUnder, CAB_RADIUS, truckContactsNear,
@@ -414,6 +414,16 @@ async function regressBody({ run, check, getPlayer }) {
       }
     }
     check('every roadside structure is a modelled building type', badType === null, badType);
+
+    // Nothing seeded stands on the rim: a shed at mile 0 was a wall on the seam a rig leaves town by.
+    let atEnd = null;
+    for (const s of [0, 1, 2, a.L - 2, a.L - 1, a.L]) {
+      for (let t = -a.R; t <= a.R && !atEnd; t++) {
+        const p = corridorPos(a, s, t), c = corridorAt(a, Math.round(p.x), Math.round(p.y));
+        if (c?.flags?.building_type && !c.flags.wreck) atEnd = `${c.flags.building_type} @ s=${s}`;
+      }
+    }
+    check('no roadside structure at either end of the road', atEnd === null, atEnd);
   }
 
 
@@ -2233,6 +2243,24 @@ async function regressBody({ run, check, getPlayer }) {
     }
   }
 
+  // ── 4e-ter. The surface, sound and broken ──────────────────────────────────
+  // An asphalt highway holds in places and goes back to dirt in others (surfaceDirtAt): somewhere on
+  // the network there's both, and a stretch well past breaking is dirt while a sound one is tarmac.
+  {
+    const net = roadNetwork(voidTest.currentWindow());
+    let paved = 0, broken = 0, wrongGood = 0, wrongBad = 0;
+    for (const r of net.routes) for (let s = 0; s < r.L; s += 3) {
+      if (dirtAt(r, s)) continue;
+      const c = conditionAt(r, s), p = corridorPos(r, s, 0), x = Math.round(p.x), y = Math.round(p.y);
+      const d = surfaceDirtAt(r, s, x, y);
+      if (d) broken++; else paved++;
+      if (c < 0.5 && d) wrongGood++;
+      if (c > BROKEN_TO_DIRT + 0.1 && !d) wrongBad++;
+    }
+    check('an asphalt highway is sound in places and gone to dirt in others', paved > 0 && broken > 0, `${paved} paved, ${broken} dirt`);
+    check('…a sound stretch is never dirt, and one well past breaking always is', !wrongGood && !wrongBad, `${wrongGood} / ${wrongBad}`);
+  }
+
   // ── 4e-bis. The inspection plaza ───────────────────────────────────────────
   // The scale house given somewhere to stand: an interchange synthesised out of the corridor's own
   // geometry, with the SAME two laws at the bottom of it. Everything here is about the geometry and
@@ -2246,9 +2274,12 @@ async function regressBody({ run, check, getPlayer }) {
       attachPlazas(r, [{ key: DK, name: 'The Reach' }]);
       return r;
     };
-    const r = mk(4242);
+    // The highways carry none (HIGHWAY_PLAZAS); the machinery below is tested on one placed by hand.
+    check('the highway carries no scale stop', mk(4242).plazas.length === 0, JSON.stringify(mk(4242).plazas));
+    const mkP = (win) => { const r = mk(win); r.plazas = plazasFor(r, []); return r; };
+    const r = mkP(4242);
     const P = r.plazas?.[0];
-    check('a long road carries an inspection plaza', !!P, JSON.stringify(r.plazas));
+    check('a long road can still carry an inspection plaza', !!P, JSON.stringify(r.plazas));
 
     // A road too short to fit one between its own ramps gets none, rather than one hanging off the
     // end of a carriageway that is still narrowing.
@@ -2274,8 +2305,8 @@ async function regressBody({ run, check, getPlayer }) {
     // this week meet the same station in the same state, which is what lets the radio call, the
     // gantry and the board all be telling the truth.
     check('the same road in the same week is the same station',
-      JSON.stringify(mk(4242).plazas) === JSON.stringify(r.plazas));
-    check('…and the week rolls it', JSON.stringify(mk(4243).plazas) !== JSON.stringify(r.plazas));
+      JSON.stringify(mkP(4242).plazas) === JSON.stringify(r.plazas));
+    check('…and the week rolls it', JSON.stringify(mkP(4243).plazas) !== JSON.stringify(r.plazas));
 
     if (P) {
       // ⚠ 1. THE APRON IS THE ROAD, PEELED. At the very start of the taper it IS the mainline —

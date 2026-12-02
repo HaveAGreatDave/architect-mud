@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_transit",
+  "lines": [
+    "\"Is the line running today?\"",
+    "\"Partly. They've shut it from the Row to the bridge.\"",
+    "\"Again? What is it this time?\"",
+    "\"Something in the tunnel. Nobody's saying what.\"",
+    "---",
+    "\"Last time it was flooding.\"",
+    "\"Time before that it was a body.\"",
+    "\"Don't.\"",
+    "\"I'm only saying. They never tell you.\"",
+    "---",
+    "\"So how are you getting in?\"",
+    "\"Walking, I suppose. It's forty minutes.\"",
+    "\"I'd get a lift off someone with a car.\"",
+    "\"Who do I know with a car?\"",
+    "---",
+    "\"They keep saying they'll fix it properly.\"",
+    "\"They said that when I was at school.\"",
+    "\"Maybe it's a good sign it's shut. Maybe they're actually fixing it.\"",
+    "\"Maybe. I'll believe it when I get to work dry.\""
+  ],
+  "personality": null,
+  "sort_order": 723,
+  "topic": "transport"
+}
+

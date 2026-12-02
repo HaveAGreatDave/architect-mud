@@ -18,6 +18,7 @@
 // (lightbox, gilt, enamel, neon), which take the room's stadium style with this mark's font.
 //
 // ⚠ NOTHING HERE NAMES A PLACE. The words and colours are the room's content; this only paints them.
+import { capMap } from '../../../shared/cap-map.js';
 import { paintSign, styleOf } from './stadium-signs.js';
 import { facing } from '../../../shared/room-layout.js';
 
@@ -97,7 +98,7 @@ function weather(g, cw, ch, k, R) {
   g.restore();
 }
 
-const cache = new Map();
+const cache = capMap(new Map(), 128);
 /** A mark's canvas, cached by what makes it. */
 // `part` splits a lit mark in two: 'panel' the painted board it's on, 'light' its lit words alone (a lit decal is
 // added to the room, so a dark board drawn with it would add nothing and the words would float on the wall)

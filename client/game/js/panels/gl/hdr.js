@@ -502,6 +502,8 @@ export function createHDRLayer(gl) {
   // null if there was nothing bound to resolve.
   function composite(opts = {}) {
     if (!bound) return null;
+    // a lens over the frame (gl/glass-dof.js, a room you're inside): its depth copied while the target's still bound
+    const dofDepth = opts.dof && opts.dof.apply ? depthCopy() : null;
     bound = false;
     // After a TAA split the resolved colour already holds the frame, with the late layers on it.
     if (splitDone) { splitDone = false; gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(emptyVao); }
@@ -509,6 +511,9 @@ export function createHDRLayer(gl) {
     const bloomOn = opts.bloom > 0;
     gl.activeTexture(gl.TEXTURE0);
     if (bloomOn) gatherBloom(opts);
+    // 3b. the lens, off the resolved colour and the depth, read by the grade in the scene's place (the bloom stays sharp)
+    let sceneTex = resolved.tex;
+    if (dofDepth) { try { sceneTex = opts.dof.apply(resolved.tex, dofDepth, W, H) || resolved.tex; } catch (err) { console.warn('[glass] the lens failed:', err && err.message); } }
 
     // 4. Grade onto the canvas — or, with FXAA, into an eight-bit target that pass then reads.
     // ⚠ Built lazily and kept, so a frame with FXAA off allocates nothing new.
@@ -518,7 +523,7 @@ export function createHDRLayer(gl) {
       aa = !!ldr;
     }
     use(comp, aa ? ldr.fbo : null, W, H);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, resolved.tex); gl.uniform1i(u.compScene, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex); gl.uniform1i(u.compScene, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomOn ? chain[0].b.tex : resolved.tex); gl.uniform1i(u.compB0, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, bloomOn ? chain[1].b.tex : resolved.tex); gl.uniform1i(u.compB1, 2);
     gl.uniform1f(u.compBloom, bloomOn ? opts.bloom : 0);

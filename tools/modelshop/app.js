@@ -20,6 +20,7 @@ import './street.js';
 import './districtcost.js';
 // __benchRoute() / __benchRoutes(): fixed drives through the real city, for per-device baselines. See route.js.
 import './route.js';
+import './roombench.js';
 // __glAtlasHash() — every baked wall and roof surface, hashed, to prove a painter change left the albedo alone.
 import './atlashash.js';
 // __glRefShots() — real districts at four times of day, saved and diffed across a code change.

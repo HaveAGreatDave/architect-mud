@@ -1,0 +1,45 @@
+{
+  "description": "Sal Brennock's window: a grille, a slot and a chalk price for every game on the air. He takes bets on whatever's on the screens and pays at the house's rate. Ask for the odds.",
+  "flags": {
+    "aliases": [
+      "book",
+      "window",
+      "sal",
+      "betting window",
+      "odds",
+      "bookie"
+    ],
+    "book_window": true,
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.6,
+        0.8,
+        2.6
+      ],
+      "form": "boxoffice",
+      "label": "The Book",
+      "sub": "Deadball · Clusterpuck"
+    },
+    "spot": {
+      "at": [
+        4.5,
+        12.35
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_casino_book",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the book",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_casino_interior"
+}

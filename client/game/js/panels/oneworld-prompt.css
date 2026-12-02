@@ -34,3 +34,6 @@
 /* a touch screen has no F: the brackets stay, the key line doesn't */
 @media (pointer: coarse) { .ow-prompt-say { display: none; } }
 body:has(#dialogue-panel.active) .ow-prompt { display: none; }
+
+/* nor brackets and keys while a locked shot holds the camera (.ow-cine) */
+.ow-cine .ow-prompt { display: none !important; }

@@ -15,7 +15,10 @@ import { fileURLToPath } from 'url';
 import { canonicalJson } from './lib.mjs';
 import { actOfLine } from '../../client/shared/npc-acts.js';
 import { ACTOR_ACTS } from '../../client/game/js/panels/actor3d.js';
-import { parseDoc, resolveSet } from '../../client/shared/sequence.js';
+import { parseDoc, resolveSet, actNamed } from '../../client/shared/sequence.js';
+import { MOODS } from '../../client/shared/expressions.js';
+import { checkDress } from '../../client/shared/stage-dress.js';
+import { SET_PIECES } from '../../client/game/js/panels/gl/set-mesh.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -57,6 +60,22 @@ else {
     seen.add(nid);
     const n = c.broadcastGraph.nodes[nid];
     if (n.type === 'npc_anchor') who = String(n.display || '').toLowerCase();
+    // MARK / MOOD / ANIM: a mark the set has, a mood there is, an act the body can do where it stands
+    if (n.type === 'staging' && (n.scene || n.prop || n.strike)) {
+      for (const e of checkDress(set, n, Object.keys(SET_PIECES))) errs.push(`${n.scene ? 'SCENE' : 'PROP'}: ${e}`);
+      continue;
+    }
+    if (n.type === 'staging') {
+      const name = String(n.npc_id || '').replace(/^npc_/, '');
+      if (n.mark && !/^(standup|seat)$/i.test(n.mark) && !marks[n.mark]) errs.push(`MARK ${name} ${n.mark}: ${setId} has no mark ${n.mark}`);
+      if (n.mood && !MOODS.includes(n.mood)) errs.push(`MOOD ${name} ${n.mood}: no such mood`);
+      if (n.anim) {
+        const act = actNamed(n.anim), pose = poseOf[who] || 'stand';
+        if (!act) errs.push(`ANIM ${name} ${n.anim}: no such act`);
+        else if (ACTOR_ACTS[act] && !ACTOR_ACTS[act][pose]) errs.push(`ANIM ${name} ${n.anim}: can't be done ${pose === 'sit' ? 'sitting' : 'standing'}`);
+      }
+      continue;
+    }
     if (n.type !== 'npc_action') continue;
     const act = actOfLine(n.message), pose = poseOf[who] || 'stand';
     if (!act) errs.push(`"${n.message}" isn't an act`);

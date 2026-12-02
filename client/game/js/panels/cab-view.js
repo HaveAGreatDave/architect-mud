@@ -7,7 +7,7 @@
 
 import { paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield,
   groundObstructionAt, streetKitFootAt, MODEL_MAX_EXTENT, TRUCK_STEP_Z, RENDER_TUNE, navMarks, cabTrim, cabWheelHub, cabWheelGeom, cabGpsRect, cabControlRects, cabDashCanvas , ROAD_RIG_MUL, interiorHotspots,
-  perfBegin, perfEnd, perfTick, lastViewState, windshieldContext } from './windshield.js';
+  perfBegin, perfEnd, perfTick, lastViewState, windshieldContext, reliefGradeAt } from './windshield.js';
 import { TYPES, IDLE, createTruckState, truckReadout, step, truckShift, truckSplit, truckSelectGear, bestGear } from './flight-model.js';
 import { createFreeCam, freeCamHint, bindFreeCamPointer, bindFreeCamIdle } from './freecam.js';
 import { internMap } from './map-intern.js';
@@ -3074,6 +3074,8 @@ function frame(now) {
     if (st.park) st.input.brake = 1;
     // …and a lift still bringing the rig up holds it, whatever the pedals say (liftStep)
     const liftK = liftStep(dt);
+    // The grade under her on the wildlands' relief (0 in a region, or with RENDER_TUNE.groundZ off).
+    st.input.grade = reliefGradeAt(st.sim.x, st.sim.y, st.sim.heading);
     step(st.sim, st.input, P, dt);
     const r = truckReadout(st.sim, P);
     // ── WHAT IS THROWING THE CAB ABOUT ────────────────────────────────────────

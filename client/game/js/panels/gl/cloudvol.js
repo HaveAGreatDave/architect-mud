@@ -18,10 +18,16 @@ import { viewProjMatrix, mat4f } from './camera.js';
 import { compileShader } from './programs.js';
 import { invert as invert4 } from './core/mat4.js';
 import { linearOut, applyLinOut } from './colour.js';
+import { cpuMark } from './core/timer.js';
 
 const NOISE_N = 64;
-const COVER_N = 64;          // coverage texels a side
-const COVER_RANGE = 56;   // tiles either side of the camera the coverage map spans
+const COVER_N = 96;          // coverage texels a side (about 1.7 tiles a texel)
+const COVER_RANGE = 80;   // tiles either side of the camera the coverage map spans: out to the horizon, so nothing past it needs a sprite
+const COVER_EVERY = 4;    // frames a coverage bake may be kept for while nothing it reads has moved (see draw)
+const COVER_SLACK = 0.02; // tiles a cell may drift before a kept bake is redone: a ninetieth of a texel
+// How far a cell's intensity may move before a kept bake is redone. The cells swell and fade a little every
+// frame, so an exact test baked every frame; the map holds intensity in 255 steps, so one step is one level.
+const COVER_I_SLACK = 1 / 255;
 const FRONT_ASPECT = 1.7;  // a cell is this much longer across its motion and this much shorter along it (2.9:1 overall)
 const GLOW_R = 4;                 // tiles a lit tile's glow spreads across the base
 const GLOW_GAIN = 0.12;           // how many summed sources it takes to saturate (1 - e^-gain·sum)
@@ -369,7 +375,21 @@ void main() {
   }
   t0 = max(t0, 0.0); t1 = min(t1, uFar);
   if (t1 <= t0) return;
-  float dt = (t1 - t0) / float(uSteps);
+  // ── THE GRAZING FADE (2026-11-28) ──────────────────────────────────────────────────────────
+  // From under the deck, a ray a few degrees over level meets the base 50 to 76 tiles off, and that
+  // far edge sat on the third storey of the block across the street: it read as a cloud base at the
+  // third storey, in front of a building it was miles behind. Out there the air between is haze,
+  // so the deck thins into it between 9 and 23 degrees up. Only from under the base; flying in or
+  // over it the cloud is all there. The shafts above keep their own fade.
+  float graze = mix(1.0, smoothstep(0.15, 0.40, rd.z), smoothstep(0.0, 2.0, uBase - ro.z));
+  if (graze < 0.004) return;
+  // ⚠ THE STEPS GROW WITH DISTANCE FROM THE EYE. Even steps from inside the slab were a tile and a half
+  // long next to the eye, and a jittered tile-and-a-half step is a coarse grain the history can't
+  // settle while you fly through: the speckled mosaic at the boundary. Where the ray starts in or
+  // near the cloud they are spaced as the square, so the near cloud is sampled finely.
+  float warp = 1.0 - smoothstep(0.0, 4.0, t0);
+  float L = t1 - t0, invN = 1.0 / float(uSteps);
+  float dt = L * invN;
   // Interleaved gradient noise, rotated per frame: breaks the step banding into a fine grain.
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.618034);
   float T = 1.0, wsum = 0.0, tsum = 0.0;
@@ -398,7 +418,9 @@ void main() {
   vec3 haloCol = vec3(1.0, 0.82, 0.62) * exp(-pow((ang - 0.375) / 0.01, 2.0)) + vec3(0.75, 0.85, 1.0) * halo;
   for (int i = 0; i < 128; i++) {
     if (i >= uSteps) break;
-    float t = t0 + (float(i) + jit) * dt;
+    float u = (float(i) + jit) * invN;
+    float t = t0 + L * mix(u, u * u, warp);
+    dt = L * invN * mix(1.0, 2.0 * u, warp) + 1e-4;
     vec3 p = ro + rd * t;
     vec4 cs = cover(p);
     // The footprint: the larger of the step and the pixel's width at this distance.
@@ -489,6 +511,7 @@ void main() {
   // cloud edge) the grain flashed. Here it follows the veil's ice opacity along the ray, which is
   // as smooth as the cloud's alpha.
   acc += haloCol * (haloAcc * uCirSheet * 0.12 * uSunStr);
+  acc *= graze; T = 1.0 - (1.0 - T) * graze;
   float alpha = 1.0 - T;
   // The shaded air is in front of the cloud: black at 'dark' over it, premultiplied.
   vec4 cur = vec4(acc * (1.0 - dark), 1.0 - T * (1.0 - dark));
@@ -539,13 +562,28 @@ void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
   // A tent over the march target: four bilinear taps half a texel either way, so the jitter's grain
   // that the history didn't settle (a turn, a new cloud) is spread over 4x4 texels, not left per pixel.
-  vec2 hx = 0.5 / uLowRes;
-  vec4 c = (texture(uCol, uv + vec2(-hx.x, -hx.y)) + texture(uCol, uv + vec2(hx.x, -hx.y))
-          + texture(uCol, uv + vec2(-hx.x, hx.y)) + texture(uCol, uv + vec2(hx.x, hx.y))) * (0.25 * uFade);
-  if (c.a < 0.003) discard;
   ivec2 q = clamp(ivec2(uv * uLowRes), ivec2(0), ivec2(uLowRes) - 1);
   vec4 dp = texelFetch(uDist, q, 0);
   float t = (dp.r * 255.0 * 256.0 + dp.g * 255.0) / 65535.0 * uFar;
+  vec2 hx = 0.5 / uLowRes;
+  vec4 c = (texture(uCol, uv + vec2(-hx.x, -hx.y)) + texture(uCol, uv + vec2(hx.x, -hx.y))
+          + texture(uCol, uv + vec2(-hx.x, hx.y)) + texture(uCol, uv + vec2(hx.x, hx.y))) * 0.25;
+  // ⚠ CLOSE TO, THE TENT WASN'T ENOUGH. Flying through the base, or with a cloud a few tiles off, the
+  // history is thrown away most frames and the march's grain showed as a checkered mosaic, each
+  // quarter-res texel its own speck. Within eight tiles the blur widens to a 3x3 of bilinear taps a
+  // texel and a half apart (weights 1-2-1), about 6x6 texels; a near cloud is soft anyway.
+  float nearK = 1.0 - smoothstep(1.0, 8.0, t);
+  if (nearK > 0.01) {
+    vec2 r = 1.5 / uLowRes;
+    vec4 b = vec4(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      float w = float((2 - abs(x)) * (2 - abs(y)));
+      b += texture(uCol, uv + vec2(float(x), float(y)) * r) * w;
+    }
+    c = mix(c, b / 16.0, nearK);
+  }
+  c *= uFade;
+  if (c.a < 0.003) discard;
   // ⚠ ONE DEPTH WAS A WALL. A tower either stood wholly in front of the cloud or wholly behind it,
   // so a face went from clear to white along one line. The cloud is laid down in slices spread
   // through it instead, each a share of the alpha, so a wall reaching deeper in is covered more.
@@ -806,6 +844,8 @@ export function createCloudVolume(gl) {
   }
 
   let frame = 0;
+  // The last coverage bake's inputs (see the ⚠ in draw), or null.
+  let coverKept = null;
   // Draws into whatever framebuffer the caller has bound (the float target when HDR is live), on
   // its depth buffer. Returns the number of cells that fed it, so 0 means "drew nothing".
   function draw(cam, W, H, cssH, vol, opts = {}) {
@@ -818,7 +858,39 @@ export function createCloudVolume(gl) {
     sizeTarget(w, h);
     const cstep = (2 * COVER_RANGE) / COVER_N, ox0 = vol.ox || 0, oy0 = vol.oy || 0;
     const coverOff = [Math.round(ox0 / cstep) * cstep - ox0, Math.round(oy0 / cstep) * cstep - oy0];
-    bakeCover(vol.cells, coverOff[0], coverOff[1], vol.cum == null ? 0.5 : vol.cum, vol.wind);
+    // ⚠ NOT EVERY FRAME (sixty-fps.md, the GL pass split). The bake walks every cell over the map in JavaScript
+    // and sends it up: 1.8 ms of a paint on Marrow on foot, the clouds' whole CPU cost. What it writes depends on
+    // the cells where they are in the WORLD and on the snapped grid, not on the eye: a cell's place in the map is
+    // (its world x) less the grid's world origin. So a bake is kept while the grid hasn't stepped and every cell
+    // is where it was to within COVER_SLACK tiles (the cells come eye-relative, so ox/oy are added back), for at
+    // most COVER_EVERY - 1 frames. Walking, that's a bake every fourth frame; a fast aircraft steps the grid and
+    // bakes every frame, as before. `opts.coverEvery` 1 bakes every frame.
+    const cum = vol.cum == null ? 0.5 : vol.cum, wd0 = vol.wind || null;
+    const every = opts.coverEvery == null ? COVER_EVERY : opts.coverEvery;
+    const gx = Math.round(ox0 / cstep), gy = Math.round(oy0 / cstep);
+    const K = coverKept;
+    let still = !!(K && every > 1 && K.n < every - 1 && K.gx === gx && K.gy === gy && K.cum === cum
+      && K.wx === (wd0 ? wd0[0] : 0) && K.wy === (wd0 ? wd0[1] : 0) && K.w.length === vol.cells.length);
+    for (let i = 0; still && i < vol.cells.length; i++) {
+      const c = vol.cells[i], k = K.w[i];
+      if (Math.abs(c.x + ox0 - k.x) > COVER_SLACK || Math.abs(c.y + oy0 - k.y) > COVER_SLACK || c.r !== k.r || Math.abs(c.i - k.i) > COVER_I_SLACK
+        || c.storm !== k.storm || c.cb !== k.cb || c.heap !== k.heap || c.rain !== k.rain || c.vx !== k.vx || c.vy !== k.vy) still = false;
+    }
+    // `globalThis.__coverWhy = {}` counts why a frame baked
+    const WHY = globalThis.__coverWhy;
+    if (WHY && K && !still) {
+      const c = vol.cells, why = !(every > 1) ? 'off' : K.n >= every - 1 ? 'age' : K.gx !== gx || K.gy !== gy ? 'grid' : K.cum !== cum ? 'cum'
+        : K.wx !== (wd0 ? wd0[0] : 0) || K.wy !== (wd0 ? wd0[1] : 0) ? 'wind' : K.w.length !== c.length ? 'count'
+        : c.some((q, i) => Math.abs(q.x + ox0 - K.w[i].x) > COVER_SLACK || Math.abs(q.y + oy0 - K.w[i].y) > COVER_SLACK) ? 'moved'
+        : c.some((q, i) => Math.abs(q.i - K.w[i].i) > COVER_I_SLACK) ? 'intensity' : 'other';
+      WHY[why] = (WHY[why] || 0) + 1;
+    }
+    if (still) K.n++;
+    else {
+      cpuMark('cloudvol:cover', () => bakeCover(vol.cells, coverOff[0], coverOff[1], cum, vol.wind));
+      coverKept = { n: 0, gx, gy, cum, wx: wd0 ? wd0[0] : 0, wy: wd0 ? wd0[1] : 0,
+        w: vol.cells.map((c) => ({ x: c.x + ox0, y: c.y + oy0, r: c.r, i: c.i, storm: c.storm, cb: c.cb, heap: c.heap, rain: c.rain, vx: c.vx, vy: c.vy })) };
+    }
     // `opts.vp` is a caller's own matrix into this frame (camera-relative tiles, z up): the ballpark's
     const vp = opts.vp || viewProjMatrix(cam, cssH || H);
     const inv = invert4(vp);
@@ -828,7 +900,7 @@ export function createCloudVolume(gl) {
     // Pass 0: the shadow bake (gl/cloudshadow.js), for the city's cloud shadows and the shafts.
     const s = vol.sun || [0.4, 0.2, 0.9];
     const shaftOn = (vol.shaft || 0) > 0;
-    if (opts.shadow || shaftOn) bakeShadow(vol, coverOff, s, ((opts.now || 0) / 1000) % 3600, opts.now || 0);
+    if (opts.shadow || shaftOn) cpuMark('cloudvol:shadow', () => bakeShadow(vol, coverOff, s, ((opts.now || 0) / 1000) % 3600, opts.now || 0));
     // Pass 1: the march, at low resolution, into this frame's half of the colour pair.
     const ox = vol.ox || 0, oy = vol.oy || 0;
     // A jump (a respawn, a teleport, a seat change) makes last frame a different place entirely.
@@ -836,8 +908,7 @@ export function createCloudVolume(gl) {
     const histW = histOK && prevVP ? Math.max(0, Math.min(0.97, opts.temporal == null ? 0.85 : opts.temporal)) : 0;
     const hist = colTexs[cur];
     cur ^= 1;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colTexs[cur], 0);
+    cpuMark('cloudvol:target', () => { gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colTexs[cur], 0); });
     gl.viewport(0, 0, w, h);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.depthMask(false);
@@ -891,14 +962,14 @@ export function createCloudVolume(gl) {
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, shaftOn && shTex ? shTex : null); gl.uniform1i(um.shMap, 4);
     gl.uniform1f(um.shOn, shaftOn && shTex ? Math.min(1, vol.shaft) : 0);
     gl.uniform1f(um.air, vol.air == null ? 0.015 : vol.air);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    cpuMark('cloudvol:march', () => gl.drawArrays(gl.TRIANGLES, 0, 3));
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, null);
     prevVP = vp; prevOx = ox; prevOy = oy; histOK = true;
 
     // Pass 2: the composite, at full resolution, on the caller's depth buffer.
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevFb);
+    cpuMark('cloudvol:bindback', () => gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevFb));
     gl.viewport(0, 0, W, H);
     gl.clearColor(0, 0, 0, 0);
     // ⚠ colour only: the city's depth is what we test against. `opts.over` draws over the caller's
@@ -921,7 +992,7 @@ export function createCloudVolume(gl) {
     gl.uniform1f(uc.spread, 1.5);
     for (let k = 0; k < SLICES; k++) {
       gl.uniform1f(uc.slice, -1 + (2 * k + 1) / SLICES);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      cpuMark('cloudvol:comp', () => gl.drawArrays(gl.TRIANGLES, 0, 3));
     }
     gl.depthMask(true);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);

@@ -27,6 +27,8 @@ function makeCtx() {
       if (k === 'measureText') return (txt) => ({ width: String(txt == null ? '' : txt).length * 20 });
       if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createConicGradient') return () => gradient;
       if (k === 'createPattern') return () => null;
+      // The identity matrix: glass-rain's snapshot reads the device-pixel scale off it.
+      if (k === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
       // ⚠ TWO ARITIES, AND THEY ARE NOT THE SAME ONE. `getImageData(x, y, w, h)` takes a rect;
       // `createImageData(w, h)` takes a SIZE. Answering both with the four-argument shape made
       // createImageData(w, h) read w as x and hand back a 1×1 buffer, so the first caller to fill it
@@ -50,7 +52,7 @@ function makeEl(tag) {
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     getContext: () => makeCtx(),
     appendChild(c) { this.children.push(c); return c; },
-    removeChild() {}, remove() {}, setAttribute() {}, getAttribute() { return null; },
+    removeChild() {}, remove() {}, setAttribute() {}, getAttribute() { return null; }, hasAttribute() { return false; }, removeAttribute() {},
     addEventListener() {}, removeEventListener() {}, insertAdjacentHTML() {},
     querySelector() { return null; }, querySelectorAll() { return []; },
     getBoundingClientRect: () => ({ x: 0, y: 0, width: 8, height: 8, top: 0, left: 0, right: 8, bottom: 8 }),

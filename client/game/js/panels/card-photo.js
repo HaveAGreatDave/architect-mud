@@ -423,10 +423,16 @@ async function archiShoot(spec) {
     best.petCat(M, subj.look || {}, t);
     kit.toBatch(beasts, M, kit.placeAt([0, 0, 0], faceTo));
     size = extentSize(kit.extentOf(M));
+  } else if (subj.kind === 'item') {
+    // a carried thing off gl/item-models.js (the starter gear bag's reveal, panels/gearbag.js)
+    const { buildItemModel } = await import('./gl/item-models.js');
+    size = buildItemModel(beasts, subj.model);
   }
   // The camera: the framing's share of the subject's height filling the frame, aimed at the middle of that share,
   // swung round and up or down as the card rolled, and the whole width of anything wide kept in.
-  const fr = deck.FRAMING[pose.frame] || deck.FRAMING.full;
+  // (a 'zoom' names its own share, pose.fill, and is aimed pose.lift of the height down from the top: the likeness screen's close-ups)
+  const zoom = pose.frame === 'zoom' && pose.fill > 0;
+  const fr = zoom ? { fill: pose.fill } : deck.FRAMING[pose.frame] || deck.FRAMING.full;
   // (the width as the lens sees it: the subject's width across, its depth as far as the camera's swing shows it)
   const az = Math.abs(cam.az || 0) + Math.abs(yaw) * 0.5;
   const base = size[3] || 0, tall = Math.max(0.05, size[1] - base), wide = 2 * (size[0] * Math.abs(Math.cos(az)) + size[2] * Math.abs(Math.sin(az)));
@@ -437,7 +443,8 @@ async function archiShoot(spec) {
   let dist = needV / 2 / Math.tan(fov * Math.PI / 360) + size[2] * 0.6;
   // aimed a little below the middle of what's shown, so the subject stands clear of the name plate
   // (a portrait is cropped at the plate on purpose, so it keeps headroom instead)
-  const at = [0, base + (person ? tall - shown * 0.5 + tall * 0.015 : tall * 0.5) - needV * (person && pose.frame !== 'full' ? -0.04 : 0.1), 0];
+  const at = zoom && person ? [0, base + tall * (1 - (pose.lift ?? fr.fill * 0.5)), 0]
+    : [0, base + (person ? tall - shown * 0.5 + tall * 0.015 : tall * 0.5) - needV * (person && pose.frame !== 'full' ? -0.04 : 0.1), 0];
   const camYaw = Math.PI + (cam.az || 0), pitch = cam.el || 0;
   const cy = Math.cos(pitch);
   const eye = [at[0] - Math.sin(camYaw) * cy * dist, Math.max(0.05, at[1] - Math.sin(pitch) * dist), at[2] - Math.cos(camYaw) * cy * dist];

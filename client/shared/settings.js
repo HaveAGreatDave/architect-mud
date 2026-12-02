@@ -6,7 +6,7 @@ export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, t
 // default look of the product; keep it in step with the inline boot script in
 // client/game/index.html, which sets the same value before any module loads so the
 // first paint isn't a different colour from the second.
-const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'C', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, roomDof: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', audio: DEFAULT_AUDIO_SETTINGS };
+const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'F', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, imperialDefault: 1, roomDof: 'on', mouselook: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', skin: 'classic', audio: DEFAULT_AUDIO_SETTINGS };
 
 // ── The accessibility surface, declared once ─────────────────────────────────
 //
@@ -229,12 +229,29 @@ export function ballGlowOn() {
 
 const DEFAULT_FELT_GREEN = '#1a4a1a';
 
+// Settings → Scale: Metric or Imperial (stored as tempUnit 'C' or 'F', its old name; absent is Imperial, the default since 2026-11-30).
+// (a save from before Imperial was the default, with no imperialDefault mark, reads as Imperial: see loadSettings)
+const unitImperial = (st) => st.imperialDefault == null || st.tempUnit !== 'C';
+export function imperialUnits() {
+  try { const raw = localStorage.getItem(SETTINGS_KEY); return !raw || unitImperial(JSON.parse(raw)); } catch { return true; }
+}
+
+// an item's weight, from grams, in the player's scale: ounces under a pound and pounds over it, or g and kg.
+// `sp` puts a space before the unit ('12 oz' rather than '12oz').
+export function formatGrams(g, sp = '') {
+  g = Number(g) || 0;
+  if (imperialUnits()) {
+    const oz = g / 28.3495;
+    return oz < 16 ? `${Math.round(oz * 10) / 10}${sp}oz` : `${Math.round(oz / 16 * 10) / 10}${sp}lb`;
+  }
+  return g < 1000 ? `${Math.round(g)}${sp}g` : `${Math.round(g / 100) / 10}${sp}kg`;
+}
+
 export function formatTemp(tempC) {
   if (tempC === null || tempC === undefined) return null;
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    const unit = raw ? (JSON.parse(raw).tempUnit || 'C') : 'C';
-    if (unit === 'F') return `${Math.round(tempC * 9 / 5 + 32)}°F`;
+    if (!raw || unitImperial(JSON.parse(raw))) return `${Math.round(tempC * 9 / 5 + 32)}°F`;
   } catch {}
   return `${tempC}°C`;
 }
@@ -245,14 +262,16 @@ const LIGHT_THEMES = [
   ['light','Parchment'],['inkwell','Inkwell'],['studio','Studio'],
   ['arctic','Arctic'],['solar','Solar'],['mint','Mint'],['lavender','Lavender'],['fog','Fog'],
   ['latte','Latte'],['rose','Rosewater'],['papertape','Papertape'],['bubblegum','Bubblegum'],
-  ['meadow','Meadow'],['clay','Clay'],['highbeam','Highbeam'],
+  ['meadow','Meadow'],['clay','Clay'],['highbeam','Highbeam'],['cyanotype','Cyanotype'],
+  ['lacquer','Lacquer'],['delft','Delft'],['matcha','Matcha'],
 ];
 const DARK_THEMES = [
   ['dark','Void'],['eclipse','Eclipse'],['iron','Iron'],
   ['contrast','Terminal'],['phosphor','Phosphor Green'],['synthwave','Synthwave'],['bloodmoon','Blood Moon'],['slate','Slate'],
   ['aurora','Aurora'],['neon','Neon'],['cathode','Cathode'],['grove','Grove'],
   ['tide','Tide'],['dusk','Dusk'],['solarflare','Solar Flare'],
-  ['abyss','Abyss'],['mulberry','Mulberry'],['umber','Umber'],
+  ['abyss','Abyss'],['mulberry','Mulberry'],['umber','Umber'],['cyanide','Cyanide'],
+  ['oxblood','Oxblood'],['racing','Racing Green'],['admiral','Admiral'],
 ];
 const BUILTIN_THEMES = [...LIGHT_THEMES, ...DARK_THEMES];
 
@@ -383,6 +402,10 @@ export function loadSettings() {
     // goes into the next save, so turning it off afterwards sticks. 'on' was always a choice.
     if (stored.comicDefault == null && merged.celShade === 'off') merged.celShade = 'comic';
     merged.comicDefault = 1;
+    // Imperial became the default on 2026-11-30, the same way: a save from before holds tempUnit 'C', the old default,
+    // so it moves to Imperial once; the mark goes into the next save and a Metric chosen after it sticks.
+    if (stored.imperialDefault == null) merged.tempUnit = 'F';
+    merged.imperialDefault = 1;
     // The Renderer setting's values changed with GLASS Lite (2026-11-09). Every save holds '2', the
     // old default, which wasn't a choice, so it reads as 'auto'; '1' (GLASS 1, no longer offered) as
     // 'lite', the lighter renderer that player asked for.
@@ -503,6 +526,9 @@ export function applySettings(settings) {
   document.documentElement.setAttribute('data-dictation', settings.dictation || 'off');
   window._applyDictation?.(settings.dictation || 'off');
   window._applyUiSound?.(settings.uiSound || 'on');
+  // Interface: the classic client or the cockpit skin over it (js/osiris.js, docs/reference/osiris.md).
+  // Desktop only; a phone keeps the classic layout whatever this says.
+  window._applySkin?.(settings.skin || 'classic');
   // Play by Play: whether a sports broadcast's live picture announces each pitch (playByPlayOn).
   document.documentElement.setAttribute('data-play-by-play', settings.playByPlay || 'on');
   // Booth in the Stands: the seat reads the booth's calls aloud (standsBoothOn).
@@ -624,7 +650,7 @@ export function applySettings(settings) {
   // A real setting rather than a hidden key because the fallback exists for people
   // whose machine can't run the canvas path well, and telling them to open devtools
   // is not a fallback.
-  window._applyMinimapRender?.((settings.minimapRender || 'smooth') === 'smooth');
+  window._applyMinimapRender?.(settings.minimapRender || 'smooth');
 
   // Cel shading in the 3-D views: 'off', 'on' (RENDER_TUNE.glToon + glInk) or 'comic' (the house
   // style, gl/house-style.js). Comic by default. Same hook pattern.

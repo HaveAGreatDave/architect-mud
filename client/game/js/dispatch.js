@@ -6,9 +6,9 @@ import { sessionGet, sessionSet, sessionRemove } from './session-store.js';
 import { floatCredits } from './credits-float.js';
 import { appendMsg, appendHtml, appendPre, updateVitals, parseZoneInfo, showDevPanelButton, setRoomButton, roomButtonAvailable, setAreaPane, setPaneSilent, showSkyBanner, pointAtRoomTarget, setRoomBeacon, clearRoomBeacons, isAreaPaneVisible } from './render.js';
 import { sendCmd, sendCmdSilent, sendRaw, closeConnection, attemptAutoReauth, showVerifyScreen, rememberDisplayRung, setRoomOpener } from './net.js';
-import { preVeil, dropPreVeil } from './panels/glass-veil.js';
+import { preVeil, dropPreVeil, holdPreVeil } from './panels/glass-veil.js';
 import { setVerbs } from './complete.js';
-import { renderMinimap, setRoadWindow, setGpsRoute, setRunState, startAutoWalk, resumeAutoWalkIfArmed, setAutoWalkPersist, isAutoWalking, isManualAutoWalkInProgress, cancelAutoWalk, autoWalkBlocked, resolveAutoWalkPicker, armAutoWalkPrompt, notifyElevatorDoors } from './panels/minimap.js';
+import { renderMinimap, setAerialPeers, aerialRewatch, setRoadWindow, setGpsRoute, setRunState, startAutoWalk, resumeAutoWalkIfArmed, setAutoWalkPersist, isAutoWalking, isManualAutoWalkInProgress, cancelAutoWalk, autoWalkBlocked, resolveAutoWalkPicker, armAutoWalkPrompt, notifyElevatorDoors } from './panels/minimap.js';
 import { updateEnvironmentHUD, updateZoneTempHUD, refreshZoneVisibility, signalPowerOut, isFxIndoors, setEnvUnreal } from './panels/environment.js';
 import { setWeatherEventFx, setFireworksGlow, launchFirework, isWeatherFxSuppressed } from './panels/weather-fx.js';
 import { noteStrike } from '../../shared/strike-feed.js';
@@ -67,7 +67,7 @@ import { openCab, closeCab, cabContext, cabGalley, isCabActive } from './panels/
 import { openBoat, closeBoat, boatSetWorld, isBoatActive } from './panels/lazy-views.js';
 import { openPodracer, closePodracer, podracerSetWorld, isPodracerActive, isPodracerDepotActive, openPodracerDepot, closePodracerDepot, closePodracerBay } from './panels/lazy-views.js';
 import { openMarina, closeMarina, marinaSetData, isMarinaActive, openMarinaService, closeMarinaService } from './panels/lazy-views.js';
-import { openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookSetActors, freelookSetHere, freelookSetContacts, freelookStep, freelookTakeRoom, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookPiece, freelookBoard, freelookCanTake, freelookMorphex, freelookArrange, freelookSet, freelookPack, freelookPackDirty } from './panels/lazy-views.js';
+import { openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetFoes, freelookCombatBeat, freelookSetHere, freelookSetContacts, freelookStep, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookPiece, freelookInteriors, freelookBoard, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
 import { noteFirework, noteAAState, noteAAFire, noteVenueLit, noteVenueRoof, noteVenuePlay, notePadLift } from './panels/world-feed.js';
 import { airHorn, loadTv } from './panels/lazy-views.js';
 import { openTruckDepot, closeTruckDepot, closeBayService, isTruckDepotActive } from './panels/lazy-views.js';
@@ -98,6 +98,14 @@ import { onPanelData, onPanelFeed, onPanelCatalog, syncPanels, refreshCustomPane
 import { loadSettings, sfxDetail } from '/shared/settings.js';
 import { noteBirdStrikes } from './panels/bird-strikes.js';
 import { onFeedbackOk, onFeedbackErr, rememberClientError } from './feedback-telemetry.js';
+
+// The fight HUD on foot (panels/foot-combat.js), loaded the first time an enemy in the street has seen you.
+let _footCombat = null;
+function footCombatFoes(foes) {
+  const live = (foes || []).some((f) => f && f.b && (f.b.tg || f.b.st === 'spotted' || f.b.st === 'engaged' || (f.b.body && f.b.near)));
+  if (!_footCombat && !live) return;
+  (_footCombat ||= import('./panels/foot-combat.js')).then((m) => m.footCombatUpdate(foes, state.player)).catch(() => {});
+}
 
 
 const DEV_ROLES = ['admin', 'dev', 'builder', 'designer'];
@@ -464,12 +472,16 @@ function roomOpening() {
 }
 setRoomOpener(roomOpening);
 // The room button's room taken into the street view (`world`): its veil goes once the view's own first builds are done
-// and the room has had a few frames to draw, so you arrive in the room, never on the street first. 15 s at most.
+// and the room has had a few frames to draw, so you arrive in the room, never on the street first. 30 s at most.
+// ⚠ IT HOLDS THE VEIL FOR THAT LONG. The press's veil had its own 20 s ttl, counted from the press: on a slow street
+// build it lapsed first and showed the street view's own veil under it, the second loading screen. holdPreVeil
+// restarts it, and the cap is 30 s, past the street view's own build on a weak PC.
 // And past those, until every room of the building is built whole (freelookRoomsReady), and at least ROOM_VEIL_MIN_MS
 // in all, so the people the room came with are stood in it and drawn before it shows.
 const ROOM_VEIL_MIN_MS = 1200;
 function roomVeilOff(t0 = performance.now(), frames = 0) {
-  const late = performance.now() - t0 >= 15000;
+  if (!frames && performance.now() - t0 < 50) holdPreVeil('room-stage', 31000);
+  const late = performance.now() - t0 >= 30000;
   if (!late && (freelookVeiled() || !freelookRoomsReady() || performance.now() - t0 < ROOM_VEIL_MIN_MS)) { requestAnimationFrame(() => roomVeilOff(t0, 0)); return; }
   if (frames < 6) { requestAnimationFrame(() => roomVeilOff(t0, frames + 1)); return; }
   dropPreVeil('room-stage');
@@ -555,6 +567,7 @@ const handlers = {
     clearTimeout(state.authTimeout);
     state.authPending = false;
     state.player = msg.player;
+    aerialRewatch();   // a new socket: the server forgot this minimap was the aerial one
     document.getElementById('auth-screen').style.display = 'none';
     // Every pre-game overlay goes down here, not just the login form. The verify
     // and reset windows are separate fixed elements at z-index 300, so one left
@@ -740,6 +753,9 @@ const handlers = {
   combat: (() => {
     return (msg) => {
       const el = appendHtml(msg.message, msg.killed ? 'loot' : 'combat');
+      _footCombat?.then((m) => m.footCombatMsg(msg, state.player)).catch(() => {});
+      // your swing, for your body on foot: not a stance change, a dodge or a flee wait (those carry noRefresh/progressMs)
+      if (!msg.noRefresh && !msg.progressMs && isFreelookActive()) freelookCombatBeat('swing', { crit: !!msg.crit, killed: !!msg.killed, text: msg.message });
       if (msg.killed && msg.corpseLink) appendHtml(`${msg.corpseLink}`, 'loot');
       // Timed combat lines (a dodge window, the wait for the next flee attempt)
       // carry their own countdown bar, the same way a butchering emote does.
@@ -758,12 +774,16 @@ const handlers = {
 
   combat_incoming: (msg) => {
     appendHtml(msg.message, 'combat-incoming');
+    if (isFreelookActive()) freelookCombatBeat('hit', { crit: !!msg.crit });
+    _footCombat?.then((m) => m.footCombatHurt()).catch(() => {});
     if (state.player && msg.player_update) { Object.assign(state.player, msg.player_update); updateVitals(state.player); }
   },
 
-  combat_miss: (msg) => { appendHtml(msg.message, 'system'); },
+  combat_miss: (msg) => { appendHtml(msg.message, 'system'); if (isFreelookActive()) freelookCombatBeat('dodge'); _footCombat?.then((m) => m.footCombatSlip()).catch(() => {}); },
 
   player_death: (msg) => {
+    if (isFreelookActive()) freelookCombatBeat('die', { text: msg.message });
+    _footCombat?.then((m) => m.footCombatHide()).catch(() => {});
     appendHtml(msg.message, 'death');
     if (state.player && msg.player_update) { Object.assign(state.player, msg.player_update); updateVitals(state.player); }
     // Death can land while any sticky area-pane app is open (flight cockpit, truck cab,
@@ -830,7 +850,12 @@ const handlers = {
     }
   },
   broadcast_ambient: (msg) => {
-    if (msg.speechText) appendMsg(`[TV] "${msg.speechText}"`, 'broadcast-ambient');
+    // ⚠ PLAIN TEXT: a line can carry the show's markup (a verb-teach action-link round a word), and appendMsg writes
+    // text, so the tags showed in the log. Parsed with DOMParser, which runs no script and loads nothing.
+    if (msg.speechText) {
+      const said = /</.test(msg.speechText) ? (new DOMParser().parseFromString(String(msg.speechText), 'text/html').body.textContent || '') : msg.speechText;
+      appendMsg(`[TV] "${said}"`, 'broadcast-ambient');
+    }
   },
   // `dest: 'tablet'` is the portable tuner answering — it feeds the Tablet TV app's
   // viewport instead of popping the standalone CRT set open over the game.
@@ -995,6 +1020,8 @@ const handlers = {
     // Refresh only a panel that's actually up: an id left behind by a panel shut some other way
     // used to swallow every later open, so the wardrobe never came up again.
     const up = document.getElementById('wardrobe-panel')?.classList.contains('active');
+    // On foot in GLASS a wardrobe opens the Pack on what you can wear (freelook-view.js freelookWardrobe)
+    if (!up && freelookWardrobe(msg)) return;
     if (up && getActiveWardrobeId()) refreshWardrobePanel(msg);
     else openWardrobePanel(msg);
   },
@@ -1003,9 +1030,10 @@ const handlers = {
   // up, so the panel doesn't flicker on every self-issued `workspace`.
   workspace_view: (msg) => {
     if (msg.mainMsg) appendHtml(msg.mainMsg, 'help');
-    // A chem lab's bench, in the Room Stage on the visual rung: the bench comes up in 3D at the room's own lab
-    // (chem-stage.js openChemBench), or the HUD when there's no lab out in this room
-    if (msg.provider === 'chembench' && document.body.classList.contains('room-stage-on') && state.player?.displayRung !== 'textgames' && state.player?.displayRung !== 'log' && typeof WebGL2RenderingContext !== 'undefined') {
+    // A chem lab's bench, in the Room Stage or a room walked in GLASS on the visual rung: the bench comes up in 3D at
+    // the room's own lab (chem-stage.js openChemBench, which either answers as its host), or the HUD when there's no lab
+    // out in this room
+    if (msg.provider === 'chembench' && (document.body.classList.contains('room-stage-on') || freelookInside()) && state.player?.displayRung !== 'textgames' && state.player?.displayRung !== 'log' && typeof WebGL2RenderingContext !== 'undefined') {
       if (isWorkspaceOpen()) closeWorkspacePanel();
       openChemBenchOr(msg, () => { if (isWorkspaceOpen()) refreshWorkspacePanel(msg); else openWorkspacePanel(msg); });
       return;
@@ -1372,8 +1400,9 @@ const handlers = {
   // rider already got the chime, the panel and the prose. This is purely so an
   // auto-walk riding the car knows the moment to step out.
   elevator_doors: (msg) => { notifyElevatorDoors(msg); },
-  // a lift you're in has started to move: the Room Stage counts the floors and sways with it (room-stage.js roomRide)
-  elevator_ride: (msg) => { roomMod?.then((m) => m.roomRide?.(msg)).catch(() => {}); },
+  // a lift you're in has started to move: the Room Stage counts the floors and sways with it (room-stage.js roomRide),
+  // or the car you're walking in GLASS seals its doors for it (freelook-view.js freelookRide)
+  elevator_ride: (msg) => { if (freelookRide(msg)) return; roomMod?.then((m) => m.roomRide?.(msg)).catch(() => {}); },
 
   gps_route: (msg) => {
     // A background quest re-plot (routeToObjective/routeToTurnIn: continueOnArrival,
@@ -1460,6 +1489,12 @@ const handlers = {
   // only takes your own hole cards out of the pane (room-stage.js roomPokerPane) and draws the rest itself
   poker_update: (msg) => {
     if (document.getElementById('room-stage')) { roomMod?.then((m) => m.roomPokerPane(msg.html)).catch(() => {}); return; }
+    // walking the table's room in GLASS, GLASS is the table (freelook-view.js owPokerTick): it takes only your cards
+    if (freelookPokerPane(msg.html)) return;
+    // ⚠ AND WHILE GLASS IS COMING UP, OR IS UP AND ABOUT TO TAKE THE ROOM, NOTHING OPENS THE STAGE: the cards wait for
+    // whichever takes the room (room_view below). Logging in sat at a table sent this before GLASS had the room, and the
+    // `room` below opened the Stage over it.
+    if (glassOnLoadPending || isFreelookActive()) { pokerPending = msg.html; return; }
     // where the room can be opened, the felt pane is never hung: the Stage opens and takes the felt's cards once up
     if (document.querySelector('.dpad-room-btn[data-room="available"]')) {
       pokerPending = msg.html;
@@ -1516,6 +1551,9 @@ const handlers = {
   // moment the attendant accepts your shape, so its reaction isn't delivered to
   // the back of a modal the player is still standing in front of.
   morphex_close: () => { closeMorphexPanel(); selfLookMessage('morphex_close'); },
+  // the prologue lets you on to the next void room (plugins/prologue onward): its door opens and the room beyond it is
+  // drawn at last (spec.door_until / spec.hidden_until)
+  void_onward: (msg) => { if (msg?.key) selfLookMessage(String(msg.key)); },
   atm_panel: (msg) => { openAtmPanel(msg); },
   // The piano. `instrument_note` is somebody ELSE playing — the server excludes
   // the player from their own broadcast, because their client already sounded
@@ -1585,9 +1623,13 @@ const handlers = {
   // the room the last room_view showed goes with this one, so GLASS can stand you at the way back to it: kept here because
   // the street view loads lazily and wasn't there to see the Stage's earlier rooms
   // the room button's `world` (plugins/roomstage): the street view was sent first, and this waits, a tenth of a second at a
-  // time for up to eight, for it to be up with the room's building in it, then goes on as walking in does
-  room_view: (msg) => { if (msg.world && !freelookCanTake(msg.zone) && (msg._wait = (msg._wait || 0) + 1) <= 80) { setTimeout(() => handlers.room_view(msg), 100); return; } loginRoomVeil = false; const stageUp = !!document.getElementById('room-stage'), prev = lastRoomView; lastRoomView = { zone: msg.zone, car: !!msg.lift }; if (freelookTakeRoom(msg, prev)) { setRoomButton({ open: true }); if (msg.world) roomVeilOff(); else dropPreVeil('room-stage', true); if (stageUp) roomMod?.then((m) => m.closeRoomStage(true, null, { fade: true })).catch(() => {}); return; } if (msg.vehicles) closeCounters(); setRoomButton({ open: true }); loadRoom().then((m) => { m.openRoomStage(msg); pokerOpening = false; if (pokerPending) { m.roomPokerPane(pokerPending); pokerPending = null; } }).catch((e) => { dropPreVeil('room-stage', true); setRoomButton({ open: false }); console.error('[room]', e); }); },
+  // time for up to eight (a minute once the street view exists and is only still loading, as on a slow first load
+  // into the In Between, where the Stage has no wireframe and no arrival shot), for it to be up with the room's
+  // building in it, then goes on as walking in does
+  room_view: (msg) => { if (msg.world && !freelookCanTake(msg.zone) && (msg._wait = (msg._wait || 0) + 1) <= (freelookComing() ? 600 : 80)) { setTimeout(() => handlers.room_view(msg), 100); return; } loginRoomVeil = false; const stageUp = !!document.getElementById('room-stage'), prev = lastRoomView; lastRoomView = { zone: msg.zone, car: !!msg.lift }; if (freelookTakeRoom(msg, prev)) { setRoomButton({ open: true }); if (msg.world) roomVeilOff(); else dropPreVeil('room-stage', true); if (pokerPending) { freelookPokerPane(pokerPending); pokerPending = null; } if (stageUp) roomMod?.then((m) => m.closeRoomStage(true, null, { fade: true })).catch(() => {}); return; } if (msg.vehicles) closeCounters(); setRoomButton({ open: true }); loadRoom().then((m) => { m.openRoomStage(msg); pokerOpening = false; if (pokerPending) { m.roomPokerPane(pokerPending); pokerPending = null; } }).catch((e) => { dropPreVeil('room-stage', true); setRoomButton({ open: false }); console.error('[room]', e); }); },
   room_ahead: (msg) => { roomMod?.then((m) => m.roomAhead?.(msg)).catch(() => {}); },
+  // a tall building's next floors, for a lift ride in GLASS (freelook-view.js freelookInteriors)
+  freelook_interiors: (msg) => { freelookInteriors(msg); },
   room_piece: (msg) => { if (freelookPiece(msg)) return; roomMod?.then((m) => m.roomPiece(msg)).catch(() => {}); },
   // how the arrange mode's Save went (plugins/roomstage arrangeLayout)
   room_arranged: (msg) => { if (freelookArrange('arranged', msg)) return; roomMod?.then((m) => m.roomArranged(msg)).catch(() => {}); },
@@ -1606,17 +1648,26 @@ const handlers = {
   // a body coming down a tube to a release vat (plugins/roomstage, on a respawn): the Vat Hall plays it
   room_vat: (msg) => { if (freelookVat(msg)) return; roomMod?.then((m) => m.roomVat(msg)).catch(() => {}); },
   // the shutters over a room's glass and the scene on them, changed from its control panel (plugins/envcontrol)
-  room_glass: (msg) => { roomMod?.then((m) => m.roomGlass(msg)).catch(() => {}); },
+  room_glass: (msg) => { if (freelookGlass(msg)) return; roomMod?.then((m) => m.roomGlass(msg)).catch(() => {}); },
   room_power: (msg) => { freelookPower(msg); roomMod?.then((m) => m.roomPower(msg)).catch(() => {}); },
   room_plumbing: (msg) => { roomMod?.then((m) => m.roomPlumbing(msg)).catch(() => {}); },
   // a tag sprayed on a room's wall or cleaned off it (plugins/roomstage, plugins/graffiti)
   room_tags: (msg) => { if (freelookWalls(msg, 'tags')) return; roomMod?.then((m) => m.roomTags(msg)).catch(() => {}); },
   room_sheets: (msg) => { if (freelookWalls(msg, 'sheets')) return; roomMod?.then((m) => m.roomSheets(msg)).catch(() => {}); },
+  // the In Between's attendant has said his first words: the arrival's shot lets go (plugins/prologue attendantGreet)
+  inbetween_greeted: () => { freelookGreeted(); },
+  // the attendant's eyes as he makes a remark (plugins/prologue REMARKS): look, pop, droop, roll, snub
+  attendant_fx: (msg) => { freelookAttFx(msg); },
+  // something put in your hands, held up and looked at in GLASS (plugins/prologue: the holosign's X-90)
+  held_look: (msg) => { freelookHeldLook(msg); },
+  // a holosign changed for you (plugins/prologue: the Lattice's sign pressed, then telling you to go on), after `delay` ms
+  holo_set: (msg) => { const go = () => import('./panels/room-holosign.js').then((m) => m.setHoloState(msg.id, { ...(msg.rows ? { rows: msg.rows } : {}), press: !!msg.press, done: !!msg.done })).catch(() => {}); msg.delay > 0 ? setTimeout(go, msg.delay) : go(); },
   room_vehicles: (msg) => { if (freelookVehicles(msg)) return; roomMod?.then((m) => m.roomVehicles(msg)).catch(() => {}); },
   room_tickets: (msg) => { roomMod?.then((m) => m.roomTickets(msg)).catch(() => {}); },
   room_set: (msg) => { if (freelookSet(msg)) return; roomMod?.then((m) => m.roomSet(msg)).catch(() => {}); },
   room_here: (msg) => { roomMod?.then((m) => m.roomHere(msg)).catch(() => {}); },
-  room_outlook: (msg) => { roomMod?.then((m) => m.roomOutlook(msg)).catch(() => {}); },
+  // the Stage's view out, and the street view's inside one world (freelook-view.js freelookOutlook: the same worker's faces)
+  room_outlook: (msg) => { freelookOutlook(msg); roomMod?.then((m) => m.roomOutlook(msg)).catch(() => {}); },
   room_sky: (msg) => { roomMod?.then((m) => m.roomSky(msg)).catch(() => {}); },
   // `street`: out of a building's street door, with the street view on its way (plugins/freelook); the
   // room holds still until it takes the pane, and closes anyway if it never comes
@@ -1629,6 +1680,11 @@ const handlers = {
     }
     roomMod?.then((m) => m.closeRoomStage(true)).catch(() => {});
   },
+  // the prologue's Starter Gear bag (plugins/prologue gearbag): the same pack-style reveal, one piece of kit at a time
+  gearbag_open: (msg) => { import('./panels/foot-dock.js').then((m) => (msg.render === 'log' ? m.announcePack() : m.setIntroPack(true))).catch(() => {}); if (msg.render !== 'log') import('./panels/gearbag.js').then((m) => m.openGearBag(msg)).catch((e) => console.error('[gearbag]', e?.message)); if (msg.message) appendHtml(msg.message, 'loot'); },
+  gearbag_step: (msg) => { import('./panels/gearbag.js').then((m) => m.stepGearBag(msg)).catch(() => {}); if (msg.message) appendHtml(msg.message, 'loot'); },
+  // the Broadcast's cabinet has opened on the bag: the prose says so; the room draws it as a locker
+  gear_cabinet: (msg) => { import('./panels/gear-pod.js').then((m) => m.gearCabinet(msg)).catch((e) => console.error('[gear-pod]', e?.message)); },
   cardpack_open: (msg) => { if (msg.render !== 'log') openPackReveal(msg); if (msg.message) appendHtml(msg.message, 'loot'); },
   // a card catalogue thumbed through: the binder is the show, the list in the log is the record
   card_catalogue: (msg) => { if (msg.render !== 'log') openCardCatalogue(msg); if (msg.message) appendHtml(msg.message, 'loot'); },
@@ -1810,7 +1866,9 @@ const handlers = {
       return;
     }
     if (msg.render === 'text') { openTextHololock(args, () => openHololock(args)); return; }
-    // a door of the room you're walking round: the same lock, played on the hologram at the door (panels/room-lock.js)
+    // a door of the room you're walking round: the same lock, played on the hologram at the door (panels/room-lock.js),
+    // on the Stage or in the room you're walking in GLASS (freelook-view.js freelookLockHack)
+    if (freelookLockHack(msg, args)) return;
     if (roomMod && document.getElementById('room-stage')) { roomMod.then((m) => { if (!m.roomLockHack(msg, args)) openHololock(args); }).catch(() => openHololock(args)); return; }
     openHololock(args);
   },
@@ -1864,6 +1922,10 @@ const handlers = {
   },
   // Fishing from an anchored boat: one message type with a phase (docs/proposals/boat-fishing.md §5b).
   boatfish: (msg) => { loadBoatFish().then((m) => m.onBoatFishMessage(msg)).catch((e) => console.error('[boatfish]', e?.message)); },
+  architect_head: (msg) => { import('./panels/architect-head.js').then((m) => m.architectHead(msg)).catch((e) => console.error('[architect-head]', e?.message)); },
+  pipe_shutter: (msg) => { import('./panels/architect-head.js').then((m) => m.pipeShutter(msg)).catch((e) => console.error('[architect-head]', e?.message)); },
+  tv_words: (msg) => { import('./panels/tv-words.js').then((m) => m.tvWords(msg)).catch((e) => console.error('[tv-words]', e?.message)); },
+  pipe_slide: (msg) => { import('./panels/pipe-slide.js').then((m) => m.playPipeSlide(msg)).catch((e) => console.error('[pipe-slide]', e?.message)); },
   carousel_ride: (msg) => { import('./panels/carousel-ride.js').then((m) => m.playCarouselRide(msg)).catch((e) => console.error('[carousel]', e?.message)); },
 
   // ── Flight (cockpit HUD + takeoff/landing minigames) ─────────────────────
@@ -1984,10 +2046,12 @@ const handlers = {
   // in off the street on foot the Room Stage takes the pane next, and the `look` puts the room's text under it
   // (`indoors`: that Stage is coming, so the street view is kept asleep for the walk back out, its last frame over
   // the pane until the room has drawn; freelook-view.js parkFreelook)
-  freelook_close: (msg) => { if (msg?.indoors && freelookInside()) return; if (msg?.indoors) parkFreelook(); else closeFreelook(); closeUnderLook(); sendCmdSilent('look'); },
+  freelook_close: (msg) => { _footCombat?.then((m) => m.footCombatHide()).catch(() => {}); if (msg?.indoors && freelookInside()) return; if (msg?.indoors) parkFreelook(); else closeFreelook({ byPlayer: true }); closeUnderLook(); sendCmdSilent('look'); },
   freelook_step: (msg) => { freelookStep(msg); },
+  street_foes: (msg) => { if (isFreelookActive()) freelookSetFoes(msg.foes, msg.fighters, msg.now); footCombatFoes(msg.foes); },
   freelook_sky: (msg) => { if (isFreelookActive()) { freelookSetSky(msg.sky); if (msg.actors !== undefined) freelookSetActors(msg.actors); freelookSetHere(msg.here); } },
   freelook_contacts: (msg) => { if (isFreelookActive()) freelookSetContacts(msg.contacts); },   // what is moving in front of the camera
+  map_peers: (msg) => setAerialPeers(msg.peers),   // you and your party to the metre, for the aerial minimap (plugins/aerialmap)
   helm_sky: (msg) => { if (!isHelmActive()) return; helmSetSky(msg.sky); if (msg.actors !== undefined) helmSetFar({ actors: msg.actors }); },   // live sim weather field, streamed like the flight sim's
   helm_contacts: (msg) => { if (isHelmActive()) helmSetContacts(msg.contacts); },   // planes over the Basin, drawn in the chase view
   // Passage complete → re-centre the chase view on the new tile's real world window, then unlock.
@@ -2400,7 +2464,7 @@ const handlers = {
   // "This room has no weather and no clock" (plugins/prologue, off flags.prologue).
   // Strips the weather readout from the HUD and scrambles the time — Coldwater's
   // forecast has no business showing over a corridor with no floor.
-  env_unreal: (msg) => { setEnvUnreal(!!msg.unreal); },
+  env_unreal: (msg) => { setEnvUnreal(!!msg.unreal); import('./panels/foot-dock.js').then((m) => m.setIntroPack(!!msg.pack)).catch(() => {}); },
 
   // ── What a substance is doing to your sight ────────────────────────────────
   //

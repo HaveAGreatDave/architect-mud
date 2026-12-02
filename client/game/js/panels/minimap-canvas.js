@@ -73,6 +73,222 @@ let lastPayloadAt = 0;
 let motionOff = false;
 const fx = { kind: null, t0: 0, dur: 0 }; // z-change / portal flourish
 
+// ── Aerial ───────────────────────────────────────────────────────────────────
+// Settings → Minimap → Aerial: the same tiles with the city's buildings drawn from straight above
+// over them, and you and your party as dots where you really are. The roofs are GLASS Lite's own
+// faces flattened to plan offline (scripts/map/plan-bake.mjs → assets/plan/plan.json), so this
+// needs no WebGL and runs no model. Each face is a polygon in its own colour, and painting them
+// lowest first is a correct overhead view. They go into the surface buffer like everything else,
+// so a frame is still a blit; the dots are drawn on top per frame, because they move.
+//
+// THE CAMERA FOLLOWS WHERE YOU ARE, NOT YOUR TILE, when the server knows better (a walker in an
+// alley, anyone in a vehicle): `map_peers` carries your own position and the camera eases to it.
+// The buffer is laid out round the camera's nearest whole tile and rebuilt when the camera has
+// drifted past its margin, which a payload would normally have done for it.
+const PLAN_URL = new URL('../../assets/plan/plan.json', import.meta.url);
+const SHADOW = 0.45;          // a face's shadow falls this far south-east per tile of its height
+const PEER_MS = 1000;         // the push cadence; a dot glides between pushes over this long
+const SELF_FRESH_MS = 3000;   // your own position from the server, trusted for the camera this long
+const aerial = { on: false, plan: null, q: 128, loading: false, failed: false, byTile: new Map(), peers: new Map(), self: null };
+
+export function setAerial(on) {
+	on = !!on;
+	if (on === aerial.on) return;
+	aerial.on = on;
+	if (!on) { aerial.peers.clear(); aerial.self = null; }
+	scene.dirty = true;
+}
+
+function loadPlan() {
+	if (aerial.plan || aerial.loading || aerial.failed) return;
+	aerial.loading = true;
+	fetch(PLAN_URL).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((p) => {
+		aerial.q = p.q || 128;
+		for (const t of p.tiles || []) aerial.byTile.set(`${t[0]}:${t[1]}`, t);
+		aerial.plan = p;
+		scene.dirty = true;
+		start();
+	}).catch((e) => { aerial.failed = true; console.warn('[minimap] no aerial plan', e); })
+		.finally(() => { aerial.loading = false; });
+}
+
+const planned = (node) => aerial.on && !!aerial.plan && scene.worldMap && !scene.space?.virtual
+	&& node.grid_x != null && aerial.byTile.has(`${node.grid_x}:${node.grid_y}`);
+
+// A peer's position as it's drawn right now: eased from where it was drawn when the push came.
+function peerAt(p, now) {
+	const k = Math.max(0, Math.min(1, (now - p.t0) / PEER_MS));
+	return [p.fx + (p.x - p.fx) * k, p.fy + (p.y - p.fy) * k];
+}
+
+export function setAerialPeers(list) {
+	if (!aerial.on) return;
+	const now = performance.now();
+	const seen = new Set();
+	for (const q of list) {
+		if (q?.id == null || !Number.isFinite(q.x) || !Number.isFinite(q.y)) continue;
+		seen.add(q.id);
+		const was = aerial.peers.get(q.id);
+		// From where it's drawn now, so a dot never jumps back to its last push; a long way is a jump.
+		const [dx, dy] = was ? peerAt(was, now) : [q.x, q.y];
+		const far = Math.max(Math.abs(q.x - dx), Math.abs(q.y - dy)) > 4;
+		aerial.peers.set(q.id, { ...q, fx: far ? q.x : dx, fy: far ? q.y : dy, t0: now });
+		if (q.self) aerial.self = { ...q, at: now };
+	}
+	for (const id of [...aerial.peers.keys()]) if (!seen.has(id)) aerial.peers.delete(id);
+	followSelf(now, false);
+	start();
+}
+
+// The server's word on where you are, if it's fresher and finer than your tile and on this map.
+function selfTarget(now) {
+	const s = aerial.self, sp = scene.space;
+	if (!aerial.on || !s || !sp || sp.virtual || s.kind === 'tile') return null;
+	if (now - s.at > SELF_FRESH_MS || s.map !== sp.mapId || (s.gz || 0) !== (sp.z || 0)) return null;
+	if (scene.cur && Math.max(Math.abs(s.x - scene.cur[0]), Math.abs(s.y - scene.cur[1])) > 5) return null;
+	return [s.x, s.y];
+}
+
+function followSelf(now, snap) {
+	const t = selfTarget(now);
+	if (!t) return false;
+	if (snap || motionOff) retarget(t[0], t[1], true, now);
+	else {
+		cam.fromX = cam.x; cam.fromY = cam.y; cam.toX = t[0]; cam.toY = t[1];
+		cam.t0 = now; cam.dur = PEER_MS;
+	}
+	// The buffer holds MARGIN tiles round the tile it was laid out on; past that, lay it out again.
+	if (Math.max(Math.abs(Math.round(cam.toX) - (scene.builtX ?? cam.toX)), Math.abs(Math.round(cam.toY) - (scene.builtY ?? cam.toY))) >= MARGIN) scene.dirty = true;
+	return true;
+}
+
+// The roofs, into the buffer: shadows first as one layer (so two overlapping don't darken twice),
+// then every face of every building near the buffer, lowest first.
+function drawPlan(buf) {
+	const { ctx, tileDev: t, ox, oy, span } = buf;
+	const q = aerial.q, REACH = 3;   // a model can overhang its own tile by a couple of tiles
+	const faces = [];
+	for (let r = -REACH; r < span + REACH; r++) {
+		for (let c = -REACH; c < span + REACH; c++) {
+			const tile = aerial.byTile.get(`${ox + c}:${oy + r}`);
+			if (!tile) continue;
+			const bx = (c + 0.5) * t, by = (r + 0.5) * t;
+			for (const f of tile[4]) faces.push([f, bx, by]);
+		}
+	}
+	if (!faces.length) return;
+	faces.sort((a, b) => a[0][1] - b[0][1]);
+	const poly = (g, f, bx, by, off) => {
+		g.moveTo(bx + (f[2] / q + off) * t, by + (f[3] / q + off) * t);
+		for (let i = 4; i < f.length; i += 2) g.lineTo(bx + (f[i] / q + off) * t, by + (f[i + 1] / q + off) * t);
+		g.closePath();
+	};
+	if (!buf.shade || buf.shade.width !== buf.cv.width) {
+		buf.shade = document.createElement('canvas');
+		buf.shade.width = buf.shade.height = buf.cv.width;
+	}
+	const sg = buf.shade.getContext('2d');
+	sg.setTransform(1, 0, 0, 1, 0, 0);
+	sg.clearRect(0, 0, buf.shade.width, buf.shade.height);
+	sg.fillStyle = '#000';
+	sg.beginPath();
+	for (const [f, bx, by] of faces) poly(sg, f, bx, by, Math.min(1.2, (f[1] / q) * SHADOW));
+	sg.fill();
+	ctx.save();
+	ctx.globalAlpha = 0.32;
+	ctx.drawImage(buf.shade, 0, 0);
+	ctx.restore();
+	const hex = (v) => '#' + v.toString(16).padStart(6, '0');
+	ctx.save();
+	ctx.lineJoin = 'round';
+	ctx.lineWidth = Math.max(1, t * 0.012);
+	for (const [f, bx, by] of faces) {
+		ctx.beginPath();
+		poly(ctx, f, bx, by, 0);
+		ctx.fillStyle = hex(f[0]);
+		ctx.fill();
+		// a hairline the colour of the face, darker, so a roof's edge reads against the one under it
+		ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+		ctx.stroke();
+	}
+	ctx.restore();
+}
+
+// Doors on top of the roofs: the plan covers the tile, so a shop's way in would be under it. A tick
+// on the edge it faces, in the door colour the plain map uses (red when a law holds it shut).
+function drawPlanDoors(ctx, cells, t) {
+	ctx.save();
+	for (const [node, px, py] of cells) {
+		if (!node.enterable || !planned(node)) continue;
+		const d = node.entrance || 'south', w = Math.max(2, Math.round(t * 0.14)), len = t * 0.36, m = (t - len) / 2;
+		ctx.fillStyle = node.shut ? themeColor('--red', '#d65a5a') : '#ffbf3a';
+		if (d === 'north') ctx.fillRect(px + m, py, len, w);
+		else if (d === 'south') ctx.fillRect(px + m, py + t - w, len, w);
+		else if (d === 'west') ctx.fillRect(px, py + m, w, len);
+		else ctx.fillRect(px + t - w, py + m, w, len);
+	}
+	ctx.restore();
+}
+
+// A peer's colour: fixed by their id, so a friend is the same colour every session.
+function peerInk(id) {
+	let h = 2166136261;
+	for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+	h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
+	return `hsl(${(h >>> 0) % 360}, 80%, 62%)`;
+}
+
+function drawWedge(ctx, x, y, r, hdg, ink) {
+	const a = (hdg - 90) * Math.PI / 180;   // compass to canvas: 0 is north, 90 east
+	ctx.save();
+	ctx.fillStyle = ink;
+	ctx.globalAlpha = 0.9;
+	ctx.beginPath();
+	ctx.moveTo(x + Math.cos(a) * r * 2.1, y + Math.sin(a) * r * 2.1);
+	ctx.lineTo(x + Math.cos(a + 2.5) * r * 1.05, y + Math.sin(a + 2.5) * r * 1.05);
+	ctx.lineTo(x + Math.cos(a - 2.5) * r * 1.05, y + Math.sin(a - 2.5) * r * 1.05);
+	ctx.closePath();
+	ctx.fill();
+	ctx.restore();
+}
+
+function drawPeers(ctx, view, now) {
+	const size = view.cssSize, tp = view.tilePx, sp = scene.space;
+	if (!sp || sp.virtual) return;
+	const r = Math.max(3, tp * 0.2);
+	for (const p of aerial.peers.values()) {
+		if (p.self || p.map !== sp.mapId || (p.gz || 0) !== (sp.z || 0)) continue;
+		const [wx, wy] = peerAt(p, now);
+		const x = size / 2 + (wx - cam.x) * tp, y = size / 2 + (wy - cam.y) * tp;
+		if (x < -r * 3 || y < -r * 3 || x > size + r * 3 || y > size + r * 3) continue;
+		const ink = peerInk(p.id);
+		if (p.hdg != null && p.kind !== 'tile') drawWedge(ctx, x, y, r, p.hdg, ink);
+		ctx.save();
+		ctx.fillStyle = ink;
+		ctx.strokeStyle = '#0b0d10';
+		ctx.lineWidth = 1.5;
+		ctx.beginPath();
+		if (p.kind === 'air' || p.kind === 'truck' || p.kind === 'boat' || p.kind === 'vehicle') ctx.rect(x - r, y - r, r * 2, r * 2);
+		else ctx.arc(x, y, r, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.stroke();
+		if (p.name && tp >= 14) {
+			ctx.font = `bold ${Math.max(9, Math.round(tp * 0.42))}px ${monoFamily()}`;
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'bottom';
+			ctx.lineWidth = 3;
+			ctx.strokeText(p.name, x, y - r - 2);
+			ctx.fillText(p.name, x, y - r - 2);
+		}
+		ctx.restore();
+	}
+}
+
+const peersMoving = (now) => {
+	for (const p of aerial.peers.values()) if (now - p.t0 < PEER_MS) return true;
+	return false;
+};
+
 let filterOk = null;
 function supportsFilter(ctx) {
 	if (filterOk === null) {
@@ -205,9 +421,11 @@ function nodeAt(x, y) {
 
 function drawSurface(buf) {
 	const { ctx, tileDev: t, span } = buf;
-	const ox = cam.toX - Math.floor(span / 2);
-	const oy = cam.toY - Math.floor(span / 2);
+	// round: the aerial camera can sit between tiles (followSelf); the buffer is laid out on whole ones
+	const ox = Math.round(cam.toX) - Math.floor(span / 2);
+	const oy = Math.round(cam.toY) - Math.floor(span / 2);
 	buf.ox = ox; buf.oy = oy;
+	scene.builtX = Math.round(cam.toX); scene.builtY = Math.round(cam.toY);
 
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.clearRect(0, 0, buf.cv.width, buf.cv.height);
@@ -232,7 +450,9 @@ function drawSurface(buf) {
 	}
 	// Doors last, as their own pass: an edge sits ON the boundary between two tiles,
 	// so drawing it inline would let the next tile's fill paint over half of it.
-	for (const [node, px, py] of cells) drawEdges(ctx, node, px, py, t);
+	const roofs = aerial.on && !!aerial.plan && scene.worldMap && !scene.space.virtual;
+	for (const [node, px, py] of cells) if (!roofs || !planned(node)) drawEdges(ctx, node, px, py, t);
+	if (roofs) { drawPlan(buf); drawPlanDoors(ctx, cells, t); }
 	drawRoute(ctx, buf);
 }
 
@@ -270,8 +490,10 @@ function drawTile(ctx, node, px, py, t, remembered) {
 		ctx.strokeRect(px + 0.5, py + 0.5, t - 1, t - 1);
 	}
 
-	// 2. Glyph layer — the same three-way decision symFor() makes for the DOM.
-	drawGlyph(ctx, node, px, py, t, ink, landmarkInk);
+	// 2. Glyph layer — the same three-way decision symFor() makes for the DOM. Under an aerial roof
+	//    the roof is the drawing, so the rooftop icon and its label plate would only be painted over.
+	const roofed = planned(node);
+	if (!roofed) drawGlyph(ctx, node, px, py, t, ink, landmarkInk);
 
 	// 3. Perimeter wall — one band per outward face, ON the tile's own edge, so a run
 	//    of tiles draws one continuous line and a corner draws an L. Same faces the DOM
@@ -289,7 +511,7 @@ function drawTile(ctx, node, px, py, t, remembered) {
 	if (node.spec?.lot_gate) curtainFaces(ctx, px, py, t, node.spec.lot_gate, true, '#39d6ff');
 
 	// 4. Enterable buildings are doors, not rooms — outlined, and clickable (hitTest).
-	if (node.enterable) {
+	if (node.enterable && !roofed) {
 		ctx.globalAlpha *= 0.9;
 		// Red when a law is holding it shut (shop hours) — same rule, same colour and
 		// same source flag as the DOM path's .mm-shut, so the two surfaces agree.
@@ -518,6 +740,11 @@ function blit(view, now) {
 	ctx.drawImage(buf.cv, sx, sy, sw, sw, 0, 0, size, size);
 	ctx.restore();
 
+	if (aerial.on) {
+		drawPeers(ctx, view, now);
+		const s = selfTarget(now) && aerial.self;
+		if (s && s.hdg != null) drawWedge(ctx, size / 2, size / 2, tilePx * 0.18, s.hdg, themeColor('--accent', '#5b9af5'));
+	}
 	drawBeacon(ctx, size / 2, size / 2, tilePx, now);
 }
 
@@ -598,7 +825,7 @@ let lastBlit = 0;
 function frame(now) {
 	raf = requestAnimationFrame(frame);
 	lastFrame = now;
-	const busy = cam.dur > 0 || !!fx.kind || scene.dirty;
+	const busy = cam.dur > 0 || !!fx.kind || scene.dirty || (aerial.on && peersMoving(now));
 	if (!busy && now - lastBlit < (motionOff ? STILL_MS : IDLE_MS)) return;
 	lastBlit = now;
 	stepCamera(now);
@@ -655,9 +882,11 @@ function wireInput(view) {
  * Draw a payload. `current` is the is_current node; `direction` is the move that
  * produced it (null for a re-render in place, e.g. an overlay or zoom change).
  */
-export function renderMinimapCanvas(nodes, current, direction) {
+export function renderMinimapCanvas(nodes, current, direction, aerialOn = false) {
 	ensureViews();
 	if (!views.length) return false;
+	setAerial(aerialOn);
+	if (aerialOn) loadPlan();
 
 	const now = performance.now();
 	motionOff = document.documentElement.getAttribute('data-motion') === 'off';
@@ -735,7 +964,9 @@ export function renderMinimapCanvas(nodes, current, direction) {
 		|| prev.mapId !== space.mapId || prev.z !== space.z || space.virtual
 		|| scene.lastR !== R || !direction || jumped;
 	scene.lastR = R;
-	retarget(cx, cy, snap, now);
+	scene.cur = gridded ? [cx, cy] : null;
+	// Aerial: where the server says you are, when it knows better than the tile (see followSelf).
+	if (!followSelf(now, snap)) retarget(cx, cy, snap, now);
 
 	// Up/down/in/out have no direction to glide along, so they keep the flourish the
 	// DOM slide gave them: rising expands, descending contracts, a doorway just fades.

@@ -8,6 +8,7 @@
     ],
     "look": {
       "arche": "prop",
+      "drawn": false,
       "form": "morphex",
       "pod": true
     },

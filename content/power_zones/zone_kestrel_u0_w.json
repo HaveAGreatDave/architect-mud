@@ -1,0 +1,7 @@
+{
+  "capacity_kw": 5000,
+  "generator_id": "gen_zone_util_zone_kestrel_lobby",
+  "id": "zone_kestrel_u0_w",
+  "name": "The Flute, Unit G1",
+  "source_type": "junction_box"
+}

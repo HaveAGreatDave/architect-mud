@@ -34,7 +34,8 @@ const A = globalThis.AudioEngine;
 if (!A?._phonemesFor) { console.error('✗ audio-engine did not expose its debug hooks'); process.exit(1); }
 
 let fails = 0;
-const say = (t, opt) => A._phonemesFor(t, opt).join(' ');
+// '~' (a secondary stress) is never what these checks are about: they read sounds
+const say = (t, opt) => A._phonemesFor(t, opt).filter(p => p !== '~').join(' ');
 
 function check(label, cond, detail) {
   if (cond) return;
@@ -248,7 +249,7 @@ lacks('a word with no run has no marker', 'He scores.', '~');
       check(`${f}: ::say ${w} has a stressed vowel`, /\*/.test(ph), ph);
       // As written, give or take General American flapping, which runs after the
       // lexicon on purpose ("Pankratov" is pank-RAH-dov in an American booth).
-      const norm = (x) => x.replace(/[*!] /g, '').replace(/\b[TD]\b/g, 'DX');
+      const norm = (x) => x.replace(/[*!] /g, '').replace(/\b(DT|[TD])\b/g, 'DX');
       const got = say(w, { lex: lexMap });
       check(`${f}: ::say ${w} is read as written`, norm(got) === norm(ph), `${ph}\n      got   ${got}`);
     }
@@ -348,7 +349,7 @@ lacks('…nor an invented name', 'marrick', 'R R');
 // The other direction: degemination must not eat a real repeated sound or flatten
 // an ordinary word. These are the shapes most at risk from a careless filter.
 has('a single medial consonant is untouched', 'happy', 'HH * AE P IY');
-has('…and so is a flap', 'little', 'L * IH DX AX L');
+has('…and so is a flap (from /t/, so DT)', 'little', 'L * IH DT AX L');
 has('…and a long vowel run survives', 'banana', 'B AX N * AE N AX');
 // ⚠ Asserts the FILTER'S SCOPE, not that this pronunciation is any good. `kaalo`
 // is a made-up word whose "aa" the letter rules read as AE AE, two vowels, before
@@ -372,6 +373,9 @@ has('waders is not "wadders"',        'waders', 'W * EY');
 has('odell is a name, not "oddle"',   'odell', 'OW D * EH L');
 has('canteen stresses the second',    'canteen', 'T * IY N');
 has('vestibule keeps its /j/',        'vestibule', 'B Y UW L');
+// an unknown consonant + "-le" word with an ending is that word and /d/ ("crump-ledd" once)
+has('crumpled is crumple and /d/',    'crumpled', 'M P AX L D');
+has('tickled likewise',               'tickled', 'K AX L D');
 lacks('rooke does not rhyme with kook', 'rooke', 'R * UW K');
 
 // ── RP: non-rhoticity, and the linking-r that survives it ────────────────────

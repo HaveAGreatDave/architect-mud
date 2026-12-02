@@ -1,0 +1,30 @@
+{
+  "description": "An old television with a fat glass screen, standing on nothing in front of the chair. No cable runs to it, and it isn't plugged in.",
+  "flags": {
+    "aliases": "tv,television,telly,screen",
+    "look": {
+      "arche": "screen",
+      "form": "crt",
+      "wear": 0,
+      "stand": 1.15,
+      "style": "pearl"
+    },
+    "spot": {
+      "at": [
+        0,
+        7.4
+      ]
+    },
+    "tv_skin": "crt"
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furniture_broadcast_tv",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "old television",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_the_broadcast"
+}

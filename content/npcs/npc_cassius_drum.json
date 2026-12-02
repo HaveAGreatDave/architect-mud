@@ -222,7 +222,8 @@
       "grey boxer-briefs"
     ],
     "mis_willing": false,
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [
     "stitches something under a low light, squinting",

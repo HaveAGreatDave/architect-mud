@@ -198,7 +198,8 @@
       "a pair of rigger gloves tucked into the waistband at the back",
       "steel-capped boots with the laces doubled round the ankle",
       "plain underthings"
-    ]
+    ],
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_hf_deposit_racking",

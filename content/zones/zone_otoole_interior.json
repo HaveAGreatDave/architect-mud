@@ -10,7 +10,8 @@
   "color": "#d8c8a0",
   "description": "Oak floorboards groan underfoot, warped by a century of boots. Steel shelves bolted into the 1924 brick sag under canteens, bedrolls, lamps, copper wire and crates of boots. It smells of gun grease, wool and the chicory on the hotplate by the radiator. By the door, a corkboard is pinned thick with clones' notes about who they used to be.",
   "exits": {
-    "west": "zone_district_920_903"
+    "west": "zone_district_920_903",
+    "up": "zone_otoole_stockroom"
   },
   "flags": {
     "building_name": "O'Toole's Surplus",
@@ -19,8 +20,8 @@
     "is_interior": true,
     "world_exit_zone": "zone_district_920_903",
     "room": {
-      "w": 7,
-      "d": 11,
+      "w": 14,
+      "d": 11.6,
       "h": 3.6,
       "face": 270,
       "studio": false,
@@ -38,16 +39,16 @@
       "panes": [
         {
           "wall": "front",
-          "a": -3.1,
-          "b": -1.2,
-          "y0": 0.5,
+          "a": -6.2,
+          "b": -2.8,
+          "y0": 0.6,
           "y1": 2.4
         },
         {
           "wall": "front",
-          "a": 1.2,
-          "b": 3.1,
-          "y0": 0.5,
+          "a": 2.8,
+          "b": 6.2,
+          "y0": 0.6,
           "y1": 2.4
         }
       ],
@@ -113,20 +114,12 @@
             "w": 1.4,
             "h": 0.9,
             "seed": 7
-          },
-          {
-            "wall": "right",
-            "at": 9.2,
-            "y": 2.5,
-            "w": 1.2,
-            "h": 0.7,
-            "seed": 11
           }
         ],
         "doors": [
           {
             "wall": "back",
-            "at": 2.7,
+            "at": 1.5,
             "w": 0.9
           }
         ],
@@ -161,6 +154,14 @@
             "plateHex": "#24473a"
           }
         ]
+      },
+      "stair": {
+        "at": [
+          6.35,
+          5.4
+        ],
+        "climb": "back",
+        "w": 0.95
       }
     }
   },

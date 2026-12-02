@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_night_shelter",
+  "lines": [
+    "\"Where are you sleeping tonight?\"",
+    "\"The drain under the overpass, if nobody is in it.\"",
+    "\"There was someone in it last night. Big fella, had a dog.\"",
+    "\"Then I'll try the church.\"",
+    "---",
+    "\"Church shuts at ten now.\"",
+    "\"Since when?\"",
+    "\"Since somebody took the candlesticks.\"",
+    "\"Wasn't me.\"",
+    "---",
+    "\"I know it wasn't you. You'd have sold them and bought me a drink.\"",
+    "\"I would have, yeah.\"",
+    "\"There's the laundrette. It's warm, and the man doesn't mind till six.\"",
+    "\"He minds. He just doesn't say anything.\"",
+    "---",
+    "\"Same thing, isn't it?\"",
+    "\"Close enough. Laundrette, then.\"",
+    "\"I'll come with you. It's safer in twos.\"",
+    "\"Bring that blanket. The one that doesn't smell.\""
+  ],
+  "personality": "vagrant",
+  "sort_order": 736,
+  "topic": "area"
+}
+

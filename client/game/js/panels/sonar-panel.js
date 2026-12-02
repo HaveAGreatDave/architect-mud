@@ -41,7 +41,7 @@ function ensureStyles() {
 export function mountSonar(root, on) {
   ensureStyles();
   const el = document.createElement('div');
-  el.className = 'sn-unit';
+  el.className = 'sn-unit hud-keep';   // big screen keeps it (bigscreen.js, hud-keep)
   el.hidden = true;
   el.innerHTML = `<div class="sn-head"><span class="sn-name">SOUNDER</span><span class="sn-under" data-r="under"></span></div>
     <canvas class="sn-screen" data-r="screen"></canvas>

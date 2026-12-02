@@ -489,15 +489,15 @@ export function createSSAOLayer(gl, posLoc) {
     gl.bindVertexArray(null);
     // The mass's depth alone, for the occlusion readback (gl/occ-readback.js), before anything that moves goes in.
     // It binds its own target, so this pass's is put back.
+    // the rooms you're inside, into the same depth before it's read (context.js occRooms); their own program, so ours
+    // goes back after. They take the lines and the occlusion too, as the room's walls should, readback or not.
+    if (opts.occRooms) {
+      try { opts.occRooms(); } catch { /* without them the readback just sees further */ }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, depthFbo); gl.viewport(0, 0, DW, DH);
+      gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE);
+      gl.useProgram(depthProg);
+    }
     if (opts.onMassDepth) {
-      // the rooms you're inside, into the same depth before it's read (context.js occRooms); their own program, so ours
-      // goes back after. They take the lines and the occlusion too, as the room's walls should.
-      if (opts.occRooms) {
-        try { opts.occRooms(); } catch { /* without them the readback just sees further */ }
-        gl.bindFramebuffer(gl.FRAMEBUFFER, depthFbo); gl.viewport(0, 0, DW, DH);
-        gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE);
-        gl.useProgram(depthProg);
-      }
       try { opts.onMassDepth(depthTex, DW, DH); } catch { /* no answer this frame is a full answer */ }
       gl.bindFramebuffer(gl.FRAMEBUFFER, depthFbo);
       gl.viewport(0, 0, DW, DH);
@@ -581,7 +581,8 @@ export function createSSAOLayer(gl, posLoc) {
     return { ao: aoTex, ink: inkTex };
   }
 
-  return { render, pass, dispose, get size() { return [W, H]; } };
+  // the depth prepass as it was last drawn, and its size, for a pass that reads it after (gl/fog-vol.js); null before one
+  return { render, pass, dispose, get size() { return [W, H]; }, get depth() { return depthTex ? { tex: depthTex, w: DW, h: DH } : null; } };
 }
 
 // ── THE SAME OCCLUSION FROM A DEPTH TEXTURE AND A PLAIN PERSPECTIVE MATRIX ────────────────────

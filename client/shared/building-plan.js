@@ -23,8 +23,8 @@
 // generator turns those into content files; nothing here knows a file.
 //
 // What it does (model-plan.md "Phase 3"):
-//   - picks the floors that get rooms (walkableStoreys): all of a low building, else the top, every third or fourth
-//     storey down from it, and every setback;
+//   - picks the floors that get rooms (walkableStoreys): all of a low building, or the plan's own `floors` list, else
+//     the top, every third or fourth storey down from it, and every setback;
 //   - puts the core where the stair stands on every one of them, inside the smallest of them;
 //   - lays each upper floor as a chain of landing and halls with flats either side (`depth`: the chain runs from
 //     the front to the back and the flats look out of the sides; `across`: it runs along the front and the flats
@@ -119,6 +119,9 @@ export function walkableStoreys(plan, seed = '') {
   // `floors: 'all'` on the plan: a building people live in, where every storey is lived on and the walk past more
   // landings is the price of housing them
   if (n <= 4 || plan.floors === 'all') return [...Array(n).keys()];
+  // a list of storeys: the ones the model has room to walk, when a setback is too small for a landing and a row
+  // (Corbett Mansions' top block) and the seed's picks would land in it. The ground is always one.
+  if (Array.isArray(plan.floors)) return [...new Set([0, ...plan.floors.filter((s) => Number.isInteger(s) && s > 0 && s < n)])].sort((a, b) => a - b);
   const step = 3 + pick(seed, 'step', 2), set = new Set([0]), steps = new Set();
   for (let s = n - 1; s > 0; s -= step) { set.add(s); if (s !== n - 1) steps.add(s); }
   // every mass over the ground gets a floor: its lowest storey, if the steps didn't land in it, and a step storey

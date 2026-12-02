@@ -1,0 +1,31 @@
+{
+  "description": "A pearl-white pod on a chrome stem, the old television's twin, standing in its own pool of cyan light. Its lid is shut and has no catch on it.",
+  "flags": {
+    "aliases": "pod,gear pod,pearl pod,cabinet,bag,starter gear,gear bag,starter gear bag",
+    "interactions": [
+      "use"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "gearpod"
+    },
+    "prologue_gearbag": true,
+    "spot": {
+      "at": [
+        1.1,
+        7.2
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furniture_broadcast_cabinet",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "gear pod",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_the_broadcast"
+}

@@ -9,6 +9,7 @@
     "landforms: features that exist only in the wildlands. Render and prose only, never collision.",
     "edge: how far past a region's rim its own edge terrain carries on before the wildlands take over, per terrain (tiles). Terrains not listed use default."
   ],
+  "_drift": "drift on a halo: how much loose stuff the wind moves round that region (tumbleweeds, dust sheets, dust devils; gl/drift.js), 0 to 1. Full inside the region, gone by its reach.",
   "halo": {
     "region_deadwater": {
       "biome": "ash",
@@ -16,15 +17,18 @@
     },
     "region_the_reach": {
       "biome": "scrub",
-      "reach": 42
+      "reach": 42,
+      "drift": 1
     },
     "region_scarletwastes": {
       "biome": "scarlet",
-      "reach": 48
+      "reach": 48,
+      "drift": 0.55
     },
     "region_terminus": {
       "biome": "hardpan",
-      "reach": 40
+      "reach": 40,
+      "drift": 0.4
     },
     "region_coldwater": {
       "biome": "badlands",
@@ -110,6 +114,15 @@
       "solidRadius": 27,
       "fade": 10,
       "ledge": { "x": 753, "y": 1049, "r": 3 },
+      "flows": [
+        { "bearing": 200, "width": 2.2, "wander": 0.35, "reach": 1.0 },
+        { "bearing": 128, "width": 1.6, "wander": 0.5, "reach": 0.8 },
+        { "bearing": 292, "width": 1.3, "wander": 0.45, "reach": 0.65 }
+      ],
+      "camp": {
+        "_comment": "The Null's listening post at the foot, hidden under a cloak: render only. bearing is degrees from east, clockwise toward south (the screen's +y); dist is tiles from the summit.",
+        "owner": "ideology_null", "bearing": 35, "dist": 33, "r": 6, "cloak": true
+      },
       "plume": {
         "toward": "region_deadwater",
         "length": 190,

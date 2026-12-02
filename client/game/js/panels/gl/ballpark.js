@@ -1243,7 +1243,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
       }
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('ballpark link: ' + gl.getProgramInfoLog(p));
       const u = {};
-      return { p, u: (n) => (u[n] ??= gl.getUniformLocation(p, n)) };
+      return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) };
     };
     const LIT = prog(LIT_VS, LIT_FS), CROWD = prog(CROWD_VS, CROWD_FS), CARD = prog(CARD_VS, CARD_FS), SKY = prog(FULL_VS, SKY_FS), FINAL = prog(FULL_VS, FINAL_FS);
     const CURT = prog(CURTAIN_VS, CURTAIN_FRAG), OVER = prog(FULL_VS, OVERLAY_FS);

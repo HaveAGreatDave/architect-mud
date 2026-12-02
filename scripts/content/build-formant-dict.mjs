@@ -69,12 +69,16 @@ async function existingWords() {
 // voiceless TH as "thee-r", "don't" as "dahnt", "i'm" as "im", "you're" as "yowr".
 // Upstream has them all, correctly. They are added explicitly rather than by
 // widening the frequency cut, so the subset stays curated and the diff stays small.
+// The -own/-owl words after them are there because the guesser reads "ow" as the
+// vowel in "own": "frowned" came out as "froaned".
 const EXTRA = `
 i'm i'll i've i'd you're you'll you've you'd we're we'll we've we'd they're they'll
 they've they'd he's he'll he'd she's she'll she'd it's it'll that's that'll there's
 here's what's who's where's when's how's let's y'all o'clock ma'am
 don't doesn't didn't won't wouldn't can't cannot couldn't shouldn't mustn't
 isn't aren't wasn't weren't hasn't haven't hadn't ain't needn't
+frown frowns frowned frowning scowl scowls scowled scowling growl growls growled growling
+drown drowns drowned drowning crown crowns crowned crowning brown browned gown gowns
 `.trim().split(/\s+/);
 
 // THE GAME'S OWN VOCABULARY. The curated subset was chosen as "common English

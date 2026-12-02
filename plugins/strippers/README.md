@@ -43,6 +43,10 @@ generic and lives in the **mis** plugin: a dancer carries
 `flags.mis_ok = true`. Elsewhere the dancer just waves you off — no fleeing, no
 fight — so the main-room rule is "tip and watch".
 
+## Hands on a dancer
+
+MIS's `touch`, `grope`, `squeeze` and `fondle` on a dancer go past the bouncer like any other act: on the floor he warns you, then throws you out. In a VIP room (`flags.mis_ok`) she answers the spot you name (`touch candy thigh`: hair, cheek, neck, shoulder, hand, back, waist, thigh) through the `mis.npcTouch` hook. In ROOM, on the Stage or walked in GLASS, anybody with MIS on can press and drag on her with the mouse: the spot is how far down her the pointer is, sent as that same `touch` every 1.8 s while you drag. `room.npcTouch` marks her `dancer`, and `tickled` for 2.5 s after a touch. RAM only.
+
 ## Tick usage
 
 - `15s` — each dancer in an occupied zone cools its heat, re-dresses if it dropped

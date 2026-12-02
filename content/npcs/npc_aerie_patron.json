@@ -123,7 +123,8 @@
       "a shirt woven from something extinct",
       "silk that has never met a working day"
     ],
-    "personality": "corporate"
+    "personality": "corporate",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u1_3",

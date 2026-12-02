@@ -202,14 +202,41 @@ function ductRing(cf, cg, n = 24) {
   }
   return faces;
 }
+// ── The cowl: a faceted collar that stands each duct up off the body ─────────────
+// The same collar as hovercar-lib.mjs's cowlFaces (the Merlin keeps its own older file): eight flat
+// sides, chamfered top and bottom, rising COWL.rise over the ring's lip with the throat carried up.
+const COWL = { rise: 0.048, th: 0.016, bev: 0.011 };
+const COWL_K = 1 / Math.cos(Math.PI / 8), COWL_R = (D.rOut + COWL.th) * COWL_K;
+function cowlFaces(cf, cg) {
+  const faces = [], { rise, th, bev } = COWL, sides = 8;
+  const hB = D.h0 - 0.004, hT = D.h1 + rise, rO = COWL_R, rTop = (D.rOut + 0.003) * COWL_K;
+  const P = (r, a, h) => [cf + Math.cos(a) * r, cg + Math.sin(a) * r, h];
+  const ang = (i) => (i + 0.5) / sides * Math.PI * 2;
+  for (let i = 0; i < sides; i++) {
+    const a0 = ang(i), a1 = ang(i + 1), am = (a0 + a1) / 2, c = Math.cos(am), sn = Math.sin(am);
+    const lit = 0.6 + 0.32 * Math.max(0, c * 0.5 + sn * 0.3);
+    faces.push(faceOut([P(rO, a0, hB + bev), P(rO, a1, hB + bev), P(rO, a1, hT - bev), P(rO, a0, hT - bev)], [c, sn, 0], { paint: 'hull', sh: lit }));
+    faces.push(faceOut([P(rO, a0, hT - bev), P(rO, a1, hT - bev), P(rTop, a1, hT), P(rTop, a0, hT)], [c * 0.7, sn * 0.7, 0.7], { paint: 'hull', sh: Math.min(1, lit + 0.14) }));
+    faces.push(faceOut([P(rO, a0, hB + bev), P(rO, a1, hB + bev), P(rTop, a1, hB), P(rTop, a0, hB)], [c * 0.7, sn * 0.7, -0.7], { paint: 'carbon', sh: 0.32 }));
+    faces.push(faceOut([P(rTop, a0, hT), P(rTop, a1, hT), P(D.rIn, a1, hT), P(D.rIn, a0, hT)], [0, 0, 1], { paint: 'trim', sh: 0.9 }));
+    faces.push(faceOut([P(D.rIn, a0, D.h1), P(D.rIn, a1, D.h1), P(D.rIn, a1, hT), P(D.rIn, a0, hT)], [-c, -sn, 0], { paint: 'duct', sh: 0.3 }));
+    faces.push(faceOut([P(rTop, a0, hB), P(rTop, a1, hB), P(D.rIn, a1, hB), P(D.rIn, a0, hB)], [0, 0, -1], { paint: 'carbon', sh: 0.28 }));
+  }
+  for (let q = 0; q < 4; q++) {
+    const a = q * Math.PI / 2, b = P((D.rIn + rTop) / 2, a, hT + 0.0015), e = 0.005;
+    faces.push(faceOut([[b[0] - e, b[1] - e, b[2]], [b[0] + e, b[1] - e, b[2]], [b[0] + e, b[1] + e, b[2]], [b[0] - e, b[1] + e, b[2]]], [0, 0, 1], { paint: 'metal', sh: 0.95 }));
+  }
+  return faces;
+}
 const ducts = mirror('ducts', D.at.flatMap(([f, g], i) => {
   const nm = i ? 'rear' : 'front';
   return [
     poly(nm + ' duct', ductRing(f, g), FINE),
+    poly(nm + ' cowl', cowlFaces(f, g), FINE),
     { kind: 'drum', name: nm + ' fan motor', f, g, r: 0.03, n: 14, z: [R(D.fanH - 0.03), R(D.fanH - 0.004)], role: 'nacelle', paint: 'metal', sh: { base: 0.6, alt: 0.12 }, bottom: { sh: 0.35 }, ...FINE },
     { kind: 'drum', name: nm + ' spinner', f, g, r: 0.018, n: 12, z: [R(D.fanH - 0.004), R(D.fanH + 0.008)], role: 'nacelle', paint: 'trim', sh: { base: 0.85 }, top: { sh: 1 }, ...FINE },
     // The arch's running light: a ring of LED round the top lip's outer edge, nav colours on the fronts.
-    tube(nm + ' arch light', range(-70, 70, 10).map((d) => [f + Math.cos((d + (i ? 180 : 0)) * DEG) * (D.rOut + 0.002), g + Math.sin((d + (i ? 180 : 0)) * DEG) * (D.rOut + 0.002), D.h1 - 0.012]), 0.004, { role: 'nacelle', paint: 'led', sh: 1, sides: 5, ...FINE }),
+    tube(nm + ' arch light', range(-70, 70, 10).map((d) => [f + Math.cos((d + (i ? 180 : 0)) * DEG) * (COWL_R + 0.002), g + Math.sin((d + (i ? 180 : 0)) * DEG) * (COWL_R + 0.002), D.h1 + COWL.rise - 0.022]), 0.004, { role: 'nacelle', paint: 'led', sh: 1, sides: 5, ...FINE }),
   ];
 }));
 
@@ -308,7 +335,7 @@ const coarse = [
     stations: [ST[0], ST[3], ST[5], ST[7], ST[9], ST[11], ST[13], ST[15]].map((s) => ({ f: s.f, rg: s.rg, rvT: s.rvT, rvB: s.rvB, cz: s.cz, boxy: s.boxy })),
     capFore: { kind: 'apex', at: [0.808, 0, -0.045] }, capAft: { kind: 'flat' },
     regions: [{ at: [ST[6].f, ST[7].f], k: [2, 3, 4], role: 'glass', tint: GLASS }] },
-  mirror('ducts (far)', D.at.map(([f, g], i) => ({ kind: 'drum', name: (i ? 'rear' : 'front') + ' duct (far)', f, g, r: D.rOut, n: 10, z: [D.h0, D.h1], role: 'nacelle', paint: 'hull', sh: { base: 0.62, alt: 0.12 }, top: { sh: 0.3 }, ...COARSE }))),
+  mirror('ducts (far)', D.at.map(([f, g], i) => ({ kind: 'drum', name: (i ? 'rear' : 'front') + ' duct (far)', f, g, r: D.rOut + COWL.th, n: 8, z: [D.h0, R(D.h1 + COWL.rise)], role: 'nacelle', paint: 'hull', sh: { base: 0.62, alt: 0.12 }, top: { sh: 0.3 }, ...COARSE }))),
   mirror('fins (far)', [group('fin (far)', [{ kind: 'blade', name: 'fin (far)', paint: 'carbon', role: 'fin', t: 0.01, sh: [0.9, 0.7], outline: [[-0.56, 0.10], [-0.74, 0.24], [-0.80, 0.24], [-0.80, 0.06]] }], { xf: { t: [0, 0.15, 0] }, ...COARSE })]),
 ];
 
@@ -324,8 +351,8 @@ for (const [f, g] of D.at) for (const s of [1, -1]) {
 // (`pushAng`) and how fast it reads (`push`) off the push on the stick, the airspeed and BOOST.
 rotors.push({ at: [PU.f - 0.02, 0, PU.h], plane: 'fore', r: PU.r, blades: 9, lead: 0.5, run: 'push', angle: 'pushAng' });
 const lamps = [
-  { at: [D.at[0][0] + D.rOut * 0.6, -(D.at[0][1] + D.rOut * 0.8), D.h1 - 0.01], n: [0, -1, 0], rgb: '255,55,55', kind: 'steady' },
-  { at: [D.at[0][0] + D.rOut * 0.6, D.at[0][1] + D.rOut * 0.8, D.h1 - 0.01], n: [0, 1, 0], rgb: '60,255,95', kind: 'steady' },
+  { at: [D.at[0][0] + COWL_R * 0.6, -(D.at[0][1] + COWL_R * 0.8), D.h1 - 0.01], n: [0, -1, 0], rgb: '255,55,55', kind: 'steady' },
+  { at: [D.at[0][0] + COWL_R * 0.6, D.at[0][1] + COWL_R * 0.8, D.h1 - 0.01], n: [0, 1, 0], rgb: '60,255,95', kind: 'steady' },
   { at: [0.77, 0.10, -0.03], n: [1, 0, 0], rgb: '236,244,255', kind: 'steady' },
   { at: [0.77, -0.10, -0.03], n: [1, 0, 0], rgb: '236,244,255', kind: 'steady' },
   { at: [-0.80, 0.13, 0.05], n: [-1, 0, 0], rgb: '255,40,40', kind: 'steady' },

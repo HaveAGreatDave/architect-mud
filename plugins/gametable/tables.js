@@ -21,11 +21,25 @@ export function tableClassFor(gameType) {
 }
 
 export async function loadAllTables() {
-  const { rows } = await query('SELECT * FROM game_tables');
+  // the rows, and the table pieces the furniture names, in one round trip
+  const [{ rows }, { rows: pieces }] = await Promise.all([
+    query('SELECT * FROM game_tables'),
+    query("SELECT id, zone_id, name, flags FROM furniture WHERE flags ? 'game_table_id' AND NOT (flags ? 'seat_idx')").catch(() => ({ rows: [] })),
+  ]);
   for (const row of rows) {
     if (activeTables.has(row.id)) continue;
     const Klass = tableClassFor(row.game_type);
     new Klass(row);
+  }
+  // ⚠ A TABLE THE FURNITURE NAMES BUT NO ROW HOLDS, made in memory from its piece. `game_tables` isn't in content/,
+  // so a database built from the files had chairs and a felt and no game: sitting down answered "No game table here."
+  // The piece's look says which game (`form` 'games' is a chess board, anything else a felt). Nothing is written:
+  // a row the live database already has always wins, and a made table's saved state just has no row to land in.
+  for (const p of pieces) {
+    const id = p.flags?.game_table_id;
+    if (!id || activeTables.has(id)) continue;
+    const gameType = p.flags?.look?.form === 'games' ? 'chess' : 'holdem';
+    new (tableClassFor(gameType))({ id, zone_id: p.zone_id, name: p.name || 'card table', game_type: gameType, config: {}, state: {}, phase: 'WaitingForPlayers' });
   }
 }
 

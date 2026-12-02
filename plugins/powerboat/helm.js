@@ -42,6 +42,7 @@ import { TYPES } from '../../client/game/js/panels/flight-model.js';
 import { boardCheck, noteTaken } from '../../server/engine/vehicle-access.js';
 import { standAt } from '../../server/engine/vehicle-stand.js';
 import { unindexBoat } from './access.js';
+import { packOf } from '../roomstage/pack.js';
 import { anchorFromRow, anchorSql, anchorParam, isLandTile } from './anchor.js';
 import { seaContext } from '../fishing/sea.js';
 import { clampToSwing } from '../../client/shared/boat-anchor.js';
@@ -272,8 +273,12 @@ export async function cmdHelm(args, raw, player) {
   // ⚠ READ HERE AND NOT IN `helmContext`, WHICH IS SYNC AND HAS THREE READERS INCLUDING THE GATE.
   // Making it async to fetch one flag would make every one of them await a database round trip on
   // a payload that is otherwise assembled entirely out of memory.
-  const first = !(await getFlag('player', HELM_TAUGHT, player));
-  sendToPlayer(player.id, { ...helmContext(boat, at, player.id), type: 'boat_sim', first });
+  // You on the skiff's thwart in rod mode are your own figure (angler.js), dressed as the Pack dresses you: the
+  // Pack's own rows (roomstage pack.js), worn ones only. One read, at the helm and never on the sync.
+  const [taught, pack] = await Promise.all([getFlag('player', HELM_TAUGHT, player), packOf(player).catch(() => null)]);
+  const first = !taught;
+  const self = pack ? { you: pack.you, sex: pack.sex, look: pack.look, items: pack.items.filter((x) => x.worn) } : null;
+  sendToPlayer(player.id, { ...helmContext(boat, at, player.id), type: 'boat_sim', first, self });
   // ── THE SHIPWRIGHT COMES TO THE SLOT ───────────────────────────────────────
   // Taken from under cover, the marina's bench arrives as an overlay on the glass: servicing,
   // repairs, paint and name, and casting off is the lever. The telemetry tick takes it down when

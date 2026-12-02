@@ -75,6 +75,7 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [How the cloud volume is lit (`cloudVolPhase`, `cloudVolMs`)](#how-the-cloud-volume-is-lit-cloudvolphase-cloudvolms)
 - [Cloud shadows on the city (`RENDER_TUNE.glCloudShadow`)](#cloud-shadows-on-the-city-render_tuneglcloudshadow)
 - [Sun shafts (`RENDER_TUNE.glSunShafts`)](#sun-shafts-render_tuneglsunshafts)
+- [The deck from the street and up close (2026-11-28)](#the-deck-from-the-street-and-up-close-2026-11-28)
 - [Cloud genera](#cloud-genera)
 - [The deck's own sunset (`vol.sunCol`)](#the-decks-own-sunset-volsuncol)
 - [Nothing in the cloud deck is cut (2026-10-02)](#nothing-in-the-cloud-deck-is-cut-2026-10-02)
@@ -954,6 +955,26 @@ On by default since 2026-10-18 (off on the phone tier). A third atlas page (unit
 - Trap: a drum in a frost (or any `DRUM_MAT`) palette can't glow after dark. It takes the family's texture on the GPU, and a textured face ignores the night capture's colour, so it keeps its day look at midnight. The clone facility's vats (2026-10) use a plain key, `ty_clone_wall`, with a `litStyle(..., 'frost')` style: lit as frost by day, and a bright night albedo above the night-dim cutoff, so they glow.
 - `FROST_WALL` had held one key, making it a coolant tank rather than a material; etched glass is what a nightclub's dance hall and a couture vitrine are lit through.
 
+### Curtain glass (`RENDER_TUNE.glCurtain`, 2026-11-29)
+
+On by default, off on the phone tier, and it needs `glMat`. Every solid upright face of the glass family (a box in a `GLASS_WALL` palette, and a glazed drum from `hfGlass`) is drawn per pixel by [gl/core/glsl/curtain.js](../../client/game/js/panels/gl/core/glsl/curtain.js) instead of from its atlas tile. The tile was 16 by 32 texels for five storeys with its reflection painted in, and a drum had no grid at all, so the towers read as grey-blue boxes and flat drums.
+
+- The grid comes from the face's own edges (`faceEdges`, the bevel's distances) and the ruler's storey (`STOREY_TILES`): whole panes of about 1.55 m across a face, so a mullion lands on every corner, and a slab cover, a spandrel band and a transom in every storey. A tapered facet has no edges and takes the world position along the face. Floors line up across a building's faces because they're cut from world z.
+- Each pane has its own tilt, bow, tint and reflectance off a hash of its column, storey and the face's corner, so one reflection breaks into a pane-by-pane mosaic and the sun catches some sheets and not others.
+- The reflection is the existing cube and skyline strip, at a coated-glass F0 of about 0.4 rising to a mirror at grazing (not the glass row's own F0, which was tuned over an atlas with the sky painted in). The reflected skyline varies block to block by bearing and takes some sky light by day.
+- Behind each vision pane is an office, found by intersecting the view ray with the room's floor, ceiling, side and back walls (interior mapping). Lights go on by zone, four panes by a storey, warm, neutral or cool by the zone, with blinds here and there; the lit share follows `night` (about half by day, seven in ten at dusk, under half at night), not the dusk blend, which is still near 0 at dusk. It's added after the night dim, weighted by what the glass doesn't reflect. A building whose power is off has its own blend at 0 and its offices dark (`vNbK`).
+- Two distances: past about a pixel a pane, the frame, tilt and room detail go to their averages and the room isn't traced; the lit zones hold until a zone is under a pixel, which keeps a far tower's lit floors at night.
+- Traps: it's the one call of `curtainAt`, for the D3D inlining crash, and it runs behind a per-fragment branch, so it takes no derivatives; `main()` hands it the world position's. The frame shades as `metal` (`uFrameMat`) and the glass as `glass`, through the rows that were there. `glCurtain` is on the install.js allowlist (`glopts` fails it otherwise).
+- Measured 2026-11-29 on an RTX 2070 Super in headless Edge (D3D11), `__benchRoute`, median of three runs alternating off and on. It's shader work only, so CPU didn't move. The mass pass, ms a frame, off → on:
+
+  | route | Lite | Full |
+  |---|---|---|
+  | halcyon-cab | 3.22 → 3.20 | 2.75 → 2.92 |
+  | halcyon-cab-night | 3.39 → 3.34 | 3.21 → 3.46 |
+  | halcyon-air | 5.21 → 5.31 | 4.60 → 4.80 |
+
+  Whole-frame GPU medians moved by less than their run-to-run spread (about a millisecond). Before the room was skipped on sub-pixel panes, the air route cost +0.5 ms on the mass pass. No weak-GPU number exists yet; SwiftShader has no timer query, so it can't give one.
+
 ### Vehicle exteriors (`metalKOf`)
 
 A vehicle's exterior has one material number per face: positive is a metal (a mirror tinted by its colour), negative a clear coat (untinted, strongest at grazing), 0 flat. A glossy coat (`coatGloss` in `gl/solids.js`: none at satin −0.1 and rubber, all of it from metallic −0.3) also takes its own sun highlight and a wider grazing sheen, outside only and never on a flat plate; without it a gloss paint caught 30% of a chrome highlight and read as poster paint. `metalKOf` in [client/shared/vehicle-materials.js](../../client/shared/vehicle-materials.js) decides it; `gl/solids.js` draws it per pixel and `reflectEnv` per face on the 2-D path. The Drake is the standard, and `npm run shapes:smoke` runs [vehicle-materials.mjs](../../scripts/shapes/vehicle-materials.mjs), which fails if her materials change.
@@ -1265,6 +1286,15 @@ The haze in a view is sunlight the air scatters toward you, and air standing in 
 - **On the sky** (the march in `gl/cloudvol.js`): a ray going up crosses the air to the cloud base in 16 steps, and the shaded share becomes a black veil in front of the cloud, at most 0.6, faded in over the first few degrees above level so the beams don't end on a line at the horizon. The air's haze is `vol.air`: 0.015 per tile of clear air plus half the height fog.
 - **The bake runs before the march now**, so the sky reads this frame's map; the walls and the road still read last frame's.
 - The shafts follow the sun down until just after sunset, and need the volume, as the shadows do.
+
+## The deck from the street and up close (2026-11-28)
+
+- **The base is never under 80 storeys** (`SKYLINE_Z` in windshield.js), half again the Solenne's crown. Fog and every other weather included.
+- **The grazing fade.** From under the base, a ray a few degrees over level meets the deck 50 to 76 tiles off, and that far edge lined up with the third storey of the block across the street, so it looked like a base at the third storey. The march (`graze` in gl/cloudvol.js) thins the deck between 9 and 23 degrees up, only from more than 2 tiles under the base. Raising the base alone doesn't fix this: the far edge always sits low on the screen.
+- **Steps grow from the eye.** Where a ray starts in or near the cloud (`t0` under 4 tiles), the march spaces its steps as the square, so the cloud next to the eye isn't sampled in tile-and-a-half steps. Those were the checkered grain when flying through a base.
+- **The near blur.** Within 8 tiles of the hit the composite widens from the 2×2 tent to a 3×3 of bilinear taps 1.5 texels apart, about 6×6 march texels. Depth still comes from the one texel, so the blur doesn't move the cloud in front of a tower.
+
+`tools/sandbox/cloud-light.html`'s last row has all three: the street looking level, just under the base and inside it.
 
 ## Cloud genera
 
@@ -1730,7 +1760,8 @@ Flags: `RENDER_TUNE.glSeaFoamSim` and `RENDER_TUNE.glSeaBore` (0 on both is the 
 - Trap: SEA_K is 2.55, so a reach written as 10/SEA_K is 4 tiles, all under an aircraft seat's nose. The bench needs `extra: { bare: true }` and a low eye near a beach to see it.
 - Trap: a bench canvas read with drawImage straight after `__glSeaShot` comes back empty; await a `toBlob` first.
 - The breaker's face (`RENDER_TUNE.glSeaFace`, `seaSurfFace` in `gl/sea-glsl.js`): in the surf zone the crest stands up taller and sharper, a little ahead of its base, with a scooped hollow about a third of a wave in front of it. It has its own derivative for the light, and the lip's root rides it. Hulls don't: `surfHullGain` scales the swell, not the lean or the face.
-- The breaking sound (`field-audio.js`, `surfBreakFrame`): on the nearest open shore, a crash when the swell's phase there crosses the lip line (`seaSurfPhaseAt` in `sea-swell.js`, the JS twin of `seaSurfPhase`), then the wash hissing up the sand 0.7 s later. It's scaled by the wind, and there's none at a quay or in a calm. The long swell's period is 35 s, so that is how often a wave crashes; the recorded surf bed fills between.
+- The breaking sound (`field-audio.js`, `surfBreakFrame`): on the nearest open shore, a crash when the swell's phase there crosses the lip line (`seaSurfPhaseAt` in `sea-swell.js`, the JS twin of `seaSurfPhase`), then the wash hissing up the sand. Each crash is as big as its own wave: the height at the shore (the roll and the wind sea the mesh displaces, times the shelter) is sampled every frame, and crest to trough since the last crash sizes the next, so the swell's sets of bigger waves hit harder. The wind sea's crests passing the shore are smaller spills between. None at a quay or on a flat calm. The long swell's period is 35 s, so that is how often a big wave crashes; the recorded surf bed fills between.
+- The surf bed (`field-audio.js`, `SURF_LADDER`): eight recordings from a glassy lap to a storm sea, each the whole sound at its own wave height. The input is the sea state's Hs times the shelter at the shore (`shoreSea` in windshield.js), never the view's wind, which tops out near 12 kt. Between two rungs both play, crossfaded at equal power on a log scale of height; a rung that isn't built is skipped. A quay has its own ladder, lapping to slapping the wall.
 - Not built: spray off the lip.
 
 ## Far swell
@@ -2469,3 +2500,15 @@ A night city has far more lights near the camera than there are slots, so the ch
 GLASS 2 has no per-vertex emission channel, and that's a measured result. One was built, wired end to end and gated: it derived emission for free by comparing `tileMesh`'s noon and midnight captures (a face brighter after dark is emitting), found 596 faces on 136 of 173 models, and moved 0.0% of wall pixels at every seat and strength (worst difference 1/255). Every one of those faces was flat, and a flat face takes `solid = 0`, which already skips the texture, key shading, wall ramp and material block. GLASS says a surface is lit from within by drawing it as an unshaded adornment.
 
 What's actually missing isn't reachable per vertex: the lit windows still shaded like brickwork are in a facade's atlas texture, where the window grid and the wall share one textured mass face. Fixing that needs a per-texel emissive mask (a second atlas page), a float target to go brighter than white, and a bloom kernel to spread it.
+
+## Volumetric fog (`RENDER_TUNE.glVolFog`, off)
+
+gl/fog-vol.js marches every pixel's ray to the first building in the SSAO prepass's depth (or the ground plane, which isn't in that buffer), adding the light the air scatters toward you at each of 20 steps: the sky's glow, and the 16 strongest of the frame's lights by their night-weighted `lamp` colour. It needs `glSsao` on, and draws nothing without that depth. Thickness is the street haze (`fogGround`), the rain falling now and a floor. Built 2026-11-30 and seen only in the Modelshop's street, which renders as day, so the glow round a lamp at night hasn't been judged. Try it with `__wsTune.glVolFog = 1`. Trap: like the rain, it must leave the destination's alpha alone (`blendFuncSeparate(ONE, SRC_ALPHA, ZERO, ONE)`), or the sky behind the GL buffer goes solid.
+
+## Building shadows on the street kit
+
+The kit's lane and walkways are drawn by the solids layer, in the marks' branch, which read no shadow map, and the ground's shadow hulls are drawn under the kit and hidden by it, so until 2026-11-30 a Coldwater street had no building shadow on it at all. Now the marks read the city's sun map (`kitSunVis` in gl/solids.js, `kitSun` and `kitSunN` from context.js drawSolids: worldSun and the near cascade), eight taps over a texel and a half, and every sun term in the branch (light, highlight, puddle glint) goes through it. Open: in the Modelshop's street the edge still shows the far map's 0.9 m texels, so the near cascade isn't taking over there; check in the game before tuning the filter.
+
+## Rain on the sea
+
+While it rains (`glRain`, the rate falling now), drops pock the sea near the eye: the puddles' rings (gl/ground.js), added to the sea's slope before `N` is built in gl/water.js, so the reflection, the highlight and the glitter all show them. Gone past about 1.6 tiles, where a ring is under a pixel and the chop already reads as rough. The rate rides on the floor's state (`rain` in world.js drawWater). Checked with `__glSeaShot` and both clocks pinned: rain on against off changes the sea's band and nothing else.

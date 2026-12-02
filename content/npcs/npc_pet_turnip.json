@@ -1,0 +1,36 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "sniffs your bag for anything from the shop.",
+    "stretches out in a square of light.",
+    "chirps at you and walks off.",
+    "blinks at you, slowly."
+  ],
+  "description": "A small grey tabby with a white chin and one ear folded at the tip. She is Tomasz Kessel's, and as old as some of his customers' tabs.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "animal": true,
+    "no_banter": true,
+    "pet": "pet_turnip",
+    "posted": true
+  },
+  "home_activities": [],
+  "home_zone": "zone_meridian_unit_201",
+  "hp": 10,
+  "hp_max": 10,
+  "id": "npc_pet_turnip",
+  "name": "Turnip",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

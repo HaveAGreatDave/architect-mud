@@ -238,7 +238,8 @@
       "corduroy trousers and, in the shop, no shoes at all"
     ],
     "personality": "vendor",
-    "repairman": true
+    "repairman": true,
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_sole_shop",

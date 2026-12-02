@@ -11,6 +11,9 @@
 // and `p.form` the row's flags; nothing here knows a wardrobe is called "Polaris".
 
 import { MAT } from './ballpark-mesh.js';
+// A one-way pane's uv starts here (gl/room.js and gl/interiors.js read it): a two-way mirror, silvered from the side its
+// normal faces and smoked glass from behind. Past the 100 of a pane to the weather and the 300 of a doorway's shutter.
+export const ONE_WAY_UV = 400;
 import { HUNG_AT, LACQUER_BODY } from '../../../../shared/room-layout.js';
 import { drawLab, glassLathe, liquidLathe, fillOf } from './lab-mesh.js';
 import { OFFICE_FORMS } from './room-office.js';
@@ -686,6 +689,38 @@ const FORMS = {
     // a hard case on top of a lived-in one
     if (c.wear > 0.3 && r() < 0.7) pbox(-hw * 0.5, hw * 0.3, h, h + 0.18, -hd * 0.6, hd * 0.5, '#3a4048', 0.9, null, METAL);
   },
+  mirrorwall(c) {
+    // a mirrored wardrobe built flush into the panelling: a walnut surround, a bronze shadow line between five tall
+    // panels of smoked glass, a cove of light along its top. With any lamp in the room lit it's a mirror and nothing
+    // else. In the dark the middle panel shows a thin line of warm pink round its edge, the lamp in the room behind it
+    // through the gap (furniture `opens_dark`, plugins/yacht; docs/proposals/echelon-decks.md "The boudoir").
+    const { F, p } = c, { pbox, P, N } = F, hw = p.w / 2, hd = p.d / 2, h = p.h, n = 5, lit = c.K.lampOn !== false;
+    const walnut = { t: 'roomOak', c: '#3b2a1e' }, bronze = '#8a6a3e', y0 = 0.07, y1 = h - 0.1;
+    // ⚠ A SURROUND, NOT A CARCASS. Its glass is one-way (gl/room.js, uv from ONE_WAY_UV): silvered from the room, clear
+    // from behind. Behind it is the room's wall cut away (`twoway` with `mirror`, room-layout.js), so a box of walnut
+    // behind the panels would be all the room on the other side ever saw.
+    for (const [a, b] of [[-hw, -hw + 0.03], [hw - 0.03, hw]]) pbox(a, b, 0, h, -hd, hd, '#ffffff', 1, walnut, SATIN);   // the stiles
+    pbox(-hw, hw, 0, y0, -hd, hd, '#1a1410', 0.9, null, SATIN);                                    // the plinth
+    pbox(-hw, hw, y1, h, -hd, hd + 0.01, '#ffffff', 1, walnut, SATIN);                              // the cornice
+    pbox(-hw + 0.03, hw - 0.03, y1 + 0.01, y1 + 0.018, hd - 0.02, hd + 0.015, '#ffe6c4', lit ? 1.6 : 0.6);   // its cove
+    const pw = (p.w - 0.06) / n, z = hd - 0.006;
+    // lit, every panel's a mirror to the room; dark, the middle one's only smoked glass, the lit room behind it showing
+    const pane = (x0, x1, oneWay) => c.K.quad(c.K.glass, [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], N(0, 0, 1),
+      oneWay ? [0.82, 0.84, 0.88] : [0.5, 0.36, 0.42], GLOSS, oneWay ? [[ONE_WAY_UV + x0, y0], [ONE_WAY_UV + x1, y0], [ONE_WAY_UV + x1, y1], [ONE_WAY_UV + x0, y1]] : null, true);
+    for (let i = 0; i < n; i++) {
+      const x0 = -hw + 0.03 + i * pw, x1 = x0 + pw - 0.01;
+      pane(x0, x1, lit || !c.p.opens_dark || i !== 2);
+      if (i < n - 1) pbox(x1, x1 + 0.01, y0, y1, hd - 0.02, hd - 0.004, bronze, 1, null, METAL);
+    }
+    if (!lit && c.p.opens_dark) {
+      // the seam round the middle panel, and a breath of the same light on the floor under it
+      const x0 = -hw + 0.03 + 2 * pw, x1 = x0 + pw - 0.01, pink = '#ff6fa8', e = 0.006, z = hd + 0.002;
+      pbox(x0 - e, x0, 0.07, h - 0.1, z - 0.004, z, pink, 2.2);
+      pbox(x1, x1 + e, 0.07, h - 0.1, z - 0.004, z, pink, 2.2);
+      pbox(x0, x1, h - 0.1, h - 0.1 + e, z - 0.004, z, pink, 2.2);
+      pbox(x0 + 0.05, x1 - 0.05, 0.001, 0.004, hd, hd + 0.14, '#ff6fa8', 0.9);
+    }
+  },
   valet(c) {
     // a fitted dressing wall: flush panels with a shadow gap and no handles, a light line along the
     // plinth, and one bay left open with a lit rail and shelves of folded things
@@ -1109,6 +1144,24 @@ const FORMS = {
     pbox(-hw, hw, 0, 0.03, hd, hd + 0.01, '#ff3a5a', 1.6);
     for (let i = 0; i < 9; i++) { const x = -hw + 0.3 + c.r() * (p.w - 0.6), z = -hd + 0.2 + c.r() * (p.d - 0.4); pbox(x - 0.25, x + 0.25, h + 0.001, h + 0.003, z - 0.004, z + 0.004, '#e8c8d0', 0.8, null, MATTE); }
     c.rod(P(0, h, hd * 0.2), P(0, h + 3.1, hd * 0.2), 0.024, '#dfe2e6', 1.2, METAL, 10);
+    // a flight of steps up its front at each end, in the same acrylic, each tread's nosing lit, a chrome rail on the
+    // outer side. Only on a stage tall and wide enough to need them. (They stand in front of the piece's footprint)
+    if (h >= 0.45 && p.w >= 3) {
+      const n = Math.max(2, Math.round(h / 0.22)), rise = h / n, run = 0.3, sw = 0.9;
+      for (const sx of [-1, 1]) {
+        const x0 = sx < 0 ? -hw + 0.15 : hw - 0.15 - sw, x1 = x0 + sw, out = sx < 0 ? x0 : x1;
+        for (let i = 0; i < n; i++) {
+          const top = rise * (n - i), z0 = hd + i * run, z1 = z0 + run;
+          pbox(x0, x1, 0, top - 0.04, z0, z1, '#7a1022', 1.25, null, GLOSS);
+          pbox(x0, x1, top - 0.04, top, z0, z1, '#c02038', 1.35, null, GLOSS);
+          pbox(x0, x1, top - 0.03, top - 0.01, z1 - 0.01, z1 + 0.003, '#ff3a5a', 1.6);
+        }
+        const zb = hd + n * run - 0.15;
+        c.rod(P(out, rise + 0.9, zb), P(out, h + 0.9, hd + 0.1), 0.02, '#dfe2e6', 1.2, METAL, 8);
+        c.rod(P(out, 0, zb), P(out, rise + 0.9, zb), 0.02, '#dfe2e6', 1.2, METAL, 8);
+        c.rod(P(out, h, hd + 0.1), P(out, h + 0.9, hd + 0.1), 0.02, '#dfe2e6', 1.2, METAL, 8);
+      }
+    }
   },
   runway(c) {
     // the stage carried on out into the room: where the floor's under it, a block like the stage;

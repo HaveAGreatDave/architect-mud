@@ -17,7 +17,7 @@
 import { adjustRelation } from '../../server/engine/relations.js';
 import { setNpcMood } from '../../server/engine/npc-mood.js';
 import { parse } from './parse.js';
-import { react, splitLine, talkFresh } from './react.js';
+import { react, splitLine, talkFresh, awaitingAnswer } from './react.js';
 import { genericLines } from './generic.js';
 import { exchangeFor } from './sports.js';
 
@@ -91,8 +91,8 @@ export function _resetOverheard() { overheardAt.clear(); }
 // ordinary react() result, or the hand-off); `extra` are the others, in order.
 export function converse({ player, npc, text, room = [], direct = false, canTalk = () => true, authored = () => true }) {
   const handled = new Set([npc.id]);
-  const parsed = parse(text, { topics: npc.flags?.parley?.topics, names: nameParts(npc) });
-  if (!direct && !authored(npc) && !parsed.confidence) return null;
+  const parsed = parse(text, { topics: npc.flags?.parley?.topics, names: nameParts(npc), me: player.handle });
+  if (!direct && !authored(npc) && !parsed.confidence && !awaitingAnswer(player.id, npc.id, text)) return null;
   const extra = [];
   const others = room.filter((n) => n.id !== npc.id && canTalk(n));
   let partner = npc;
@@ -111,7 +111,7 @@ export function converse({ player, npc, text, room = [], direct = false, canTalk
   if (target) {
     const pool = linesFor(npc, [`defer:${parsed.topic}`, 'defer']) || ['Ask {other}.'];
     out = { line: splitLine(fill(pickOne(pool), { other: target, player })), key: 'defer', ended: false, parsed };
-    const theirs = parse(text, { topics: target.flags?.parley?.topics, names: nameParts(target) });
+    const theirs = parse(text, { topics: target.flags?.parley?.topics, names: nameParts(target), me: player.handle });
     const ans = react(target, player, theirs, { room });
     if (ans) { extra.push({ npc: target, line: ans.line, key: ans.key }); partner = target; handled.add(target.id); }
   }

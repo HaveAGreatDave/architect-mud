@@ -24,8 +24,16 @@ const FLOAT = 0.006;  // m
 // Clips that take a foot off the floor on purpose, and why. Anything else that lifts one fails.
 const LIFTS = {
   undress: 'a foot lifted out of each trouser leg',
+  unDress: 'a foot lifted out of the dress, one then the other',
+  unTrousers: 'balanced on one foot to pull each trouser leg off',
+  unSkirt: 'stepping forward out of the skirt',
+  unShoes: 'each heel brought up behind for the hand to work the shoe off',
+  unHose: 'each foot lifted to roll the stocking down it',
+  unPants: 'a foot stepped out of the briefs, one then the other',
   poleKick: 'the left leg kicks up in a fan',
+  jump: 'hopping on the spot, both feet off the floor half a beat at a time',
   poleLean: 'the right leg is hooked round the pole',
+  poleHug: 'the left leg comes up and wraps the pole',
   stumble: 'the right foot catches and comes up',
   coldStamp: 'stamping, each foot straight up and down',
   vatFloat: 'floating in the vat',
@@ -33,8 +41,9 @@ const LIFTS = {
   leanSmoke: 'leaning on a wall, the left foot up flat on it behind',
   dealerLean: 'leaning on a wall, the left foot up flat on it behind, its heel tapping',
 };
-// Not standing on the soles: seated, lying (sunbathing too), swimming, and the walks, which have their own gates (actors.mjs, gaits.mjs).
-const SKIP = /^(sit|lie|sleep|walk|sunbathe|swim)|Wide$/;
+// Not standing on the soles: seated, lying (sunbathing too), swimming, the walks, which have their own gates (actors.mjs,
+// gaits.mjs), and an enemy's fall (plugins/streetfoes), which goes from its feet to its back and slides them doing it.
+const SKIP = /^(sit|lie|sleep|walk|sunbathe|swim|die$)|Wide$/;
 
 const B = {};
 FIGURE_BONES.forEach((b, i) => { B[b[0]] = i; });

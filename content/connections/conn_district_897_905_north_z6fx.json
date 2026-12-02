@@ -1,8 +1,8 @@
 {
-  "a": "zone_district_897_905",
-  "b": "zone_filament_stair",
+  "a": "zone_filament_stair",
+  "b": "zone_district_897_905",
   "blocked": false,
-  "dir": "north",
+  "dir": "south",
   "id": "conn_district_897_905_north_z6fx",
   "lockable": true,
   "one_way": false

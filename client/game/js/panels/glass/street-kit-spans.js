@@ -76,6 +76,34 @@ export function kitCamera(B, u, v, z, phase) {
   if (Math.sin(t * 4 + phase) > 0) box(u + du * 0.5, v + dv * 0.5, M(0.025), M(0.025), zc + M(0.08), zc + M(0.13), C.red, 'lit');
 }
 
+// People inside a glass bridge, built like the street's crowd: legs that swing, a coat in its own colour,
+// arms, a head with hair. Near to each is all of that; at the middle distance a coat and a head. A pure
+// function of the clock, as the lift cars are. `w` is how far off the centreline they walk.
+const COATS = [[176, 58, 52], [52, 92, 150], [210, 182, 120], [60, 118, 96], [128, 80, 140], [36, 40, 48], [220, 220, 214], [190, 120, 60]];
+const SKIN = [[230, 196, 168], [196, 150, 112], [140, 98, 70], [96, 66, 48]];
+const HAIR = [[30, 24, 20], [92, 60, 34], [200, 170, 110], [140, 140, 140]];
+const LEGS = [[34, 38, 52], [60, 54, 46], [24, 24, 28]];
+function riders(B, u, zf, reach, count, w, period) {
+  const { box, near } = B, t = (B.now || 0) / 1000;
+  for (let i = 0; i < count; i++) {
+    const ph = (t / (period + i * 3) + i / count + i * 0.07) % 1, k = ph < 0.5 ? ph * 2 : 2 - ph * 2, dir = ph < 0.5 ? 1 : -1;
+    const v = -reach + 2 * reach * k, uu = u + (i % 2 ? w : -w), h = 1 + ((i * 37) % 11 - 5) * 0.012;
+    const coat = COATS[(i * 5 + 3) % COATS.length], skin = SKIN[(i * 3) % SKIN.length];
+    const zh = zf + M(0.86 * h), zs = zh + M(0.6 * h), zt = zs + M(0.26 * h);
+    if (near) {
+      const sw = Math.sin(t * 5.2 + i * 1.7) * M(0.16) * dir;
+      for (const e of [-1, 1]) box(uu + e * M(0.09), v + e * sw, M(0.07), M(0.08), zf, zh, LEGS[i % LEGS.length], 'paint');
+      box(uu, v, M(0.2), M(0.13), zh - M(0.08), zs, coat, 'paint');
+      for (const e of [-1, 1]) box(uu + e * M(0.25), v - e * sw * 0.8, M(0.05), M(0.06), zh - M(0.02), zs - M(0.04), coat, 'paint');
+      box(uu, v, M(0.1), M(0.1), zs, zt, skin, 'paint');
+      box(uu, v - dir * M(0.02), M(0.11), M(0.1), zt - M(0.05), zt + M(0.03), HAIR[(i * 7) % HAIR.length], 'paint');
+    } else {
+      box(uu, v, M(0.2), M(0.16), zf, zs, coat, 'paint');
+      box(uu, v, M(0.11), M(0.11), zs, zt, skin, 'paint');
+    }
+  }
+}
+
 // Two dark steel decks tied together by a lattice down each side, amber lights along every edge.
 function service(B) {
   if (!B.doStatic) return;
@@ -129,17 +157,8 @@ function sky(B) {
     }
   }
   if (!doDynamic) return;
-  // The riders first and the glass over them. Four people pacing up and down, a figure each near to,
-  // a post at the middle distance, nobody from far off.
-  if (!far) {
-    const t = (B.now || 0) / 1000, reach = L - M(2.5), zf = z1, Hn = M(1.15);
-    for (let i = 0; i < 4; i++) {
-      const ph = (t / 46 + i / 4 + i * 0.07) % 1, k = ph < 0.5 ? ph * 2 : 2 - ph * 2;
-      const v = -reach + 2 * reach * k, uu = u + (i % 2 ? M(0.5) : -M(0.5));
-      box(uu, v, M(0.2), M(0.22), zf, zf + Hn, C.rider, 'paint');
-      if (near) box(uu, v, M(0.13), M(0.13), zf + Hn, zf + Hn + M(0.3), C.head, 'paint');
-    }
-  }
+  // The riders first and the glass over them: four people pacing up and down, dressed like the street.
+  if (!far) riders(B, u, z1, L - M(2.5), 4, M(0.5), 46);
   const n = 8, a0 = -Math.asin(S.SKY_FLOOR / S.SKY_R), a1 = Math.PI - a0;
   for (let i = 0; i < n; i++) {
     const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n;
@@ -148,17 +167,23 @@ function sky(B) {
   if (B.night > 0.2 && B.light) { const p = F(u, 0, z0); B.light(p[0], p[1], p[2], '255,210,122', 7, 0.3 * B.night); }
 }
 
-// A dark box glazed in gold, with angled steel fins under it.
+// The executive tube: a steel floor and roof, cyan glass down both sides, gold lit edges, angled fins
+// under it, and the people it's for walking about inside where the street can see them. The glass is
+// film drawn after the riders, as the skybridge's is.
 function exec(B) {
-  const { box, face, F, line, near, far, doStatic, doDynamic } = B;
+  const { box, face, pane, F, line, near, far, doStatic, doDynamic } = B;
   const u = SPAN.U, hu = M(S.EXEC_W / 2), L = B.land || SPAN.LAND, z0 = M(S.EXEC_Z), z1 = z0 + M(S.EXEC_H);
+  const zf = z0 + M(0.3), zr = z1 - M(0.25);
   if (doStatic) {
-    box(u, 0, hu, L, z0, z1, C.box, 'metal', C.box, 'metal', true);
+    box(u, 0, hu, L, z0, zf, C.box, 'metal', C.box, 'metal', true);
+    box(u, 0, hu, L, zr, z1, C.box, 'metal', C.box, 'metal', true);
     box(u, 0, M(0.25), L, z0 - M(0.05), z0 - M(0.01), C.cyan, 'lit', C.cyan, 'lit', true);
+    box(u, 0, M(0.3), L, zr - M(0.04), zr - M(0.01), C.gold, 'lit');
     for (const e of [-1, 1]) {
-      const ue = u + e * (hu + M(0.01)), g0 = z0 + M(0.55), g1 = z0 + M(1.6);
-      face([F(ue, -L, g0), F(ue, L, g0), F(ue, L, g1), F(ue, -L, g1)], C.gold, 'lit');
-      if (near) for (let v = -L + M(1.5); v < L; v += M(1.6)) box(ue + e * M(0.005), v, M(0.012), M(0.03), g0, g1, C.mullion, 'paint');
+      const ue = u + e * (hu + M(0.01));
+      box(ue, 0, M(0.015), L, zf - M(0.04), zf, C.gold, 'lit');
+      box(ue, 0, M(0.015), L, zr, zr + M(0.04), C.gold, 'lit');
+      if (!far) for (let v = -L + M(1.5); v < L; v += M(near ? 1.6 : 3.2)) box(ue, v, M(0.02), M(0.035), zf, zr, C.mullion, 'metal');
       if (line) { line(F(u + e * hu, -L, z1), F(u + e * hu, L, z1)); line(F(u + e * hu, -L, z0), F(u + e * hu, L, z0)); }
     }
     if (!far) {
@@ -171,7 +196,13 @@ function exec(B) {
       }
     }
   }
-  if (doDynamic && B.night > 0.2 && B.light) { const p = F(u, 0, z0); B.light(p[0], p[1], p[2], '255,210,122', 9, 0.3 * B.night); }
+  if (!doDynamic) return;
+  if (!far) riders(B, u, zf, L - M(2.5), 5, M(0.9), 58);
+  for (const e of [-1, 1]) {
+    const ue = u + e * hu;
+    pane([F(ue, -L, zf), F(ue, L, zf), F(ue, L, zr), F(ue, -L, zr)], C.cyan, 0.24);
+  }
+  if (B.night > 0.2 && B.light) { const p = F(u, 0, z0); B.light(p[0], p[1], p[2], '111,227,255', 9, 0.3 * B.night); }
 }
 
 const DRAW = { service, sky, exec };

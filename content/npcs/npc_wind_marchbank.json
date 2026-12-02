@@ -227,7 +227,8 @@
       "soft-soled shoes for a floor she crosses four hundred times a day",
       "a slip and plain underthings"
     ],
-    "set_aside": true
+    "set_aside": true,
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_wind_balcony",

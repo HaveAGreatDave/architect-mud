@@ -1,8 +1,8 @@
 {
-  "a": "zone_district_900_914",
-  "b": "zone_hf_chainfree_lobby",
+  "a": "zone_hf_chainfree_lobby",
+  "b": "zone_district_900_914",
   "blocked": false,
-  "dir": "east",
+  "dir": "west",
   "id": "conn_hf_district_900_914_east",
   "lockable": true,
   "one_way": false

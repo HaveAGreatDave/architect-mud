@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ARCHITECT login: terminal mock-up</title>
+<style>
+:root{--pink:#ff2e88;--cyan:#2ef2ff;--amber:#ffb347;--green:#7dff9a;--dim:#6b5a7a;--ink:#e6dcf0;--red:#ff4b3a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05030a;color:var(--ink);font:15px/1.5 "Consolas","Courier New",monospace;overflow:hidden}
+#loginCity{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+.haze{position:fixed;inset:0;background:radial-gradient(ellipse at 60% 40%,#0000 45%,#05030a99 100%),linear-gradient(0deg,#05030ab0 0,#0000 35%)}
+.rain{position:fixed;inset:0;background:repeating-linear-gradient(100deg,#0000 0 14px,#2ef2ff0c 14px 15px);animation:rain .5s linear infinite}
+@keyframes rain{to{background-position:-40px 160px}}
+.tag{position:fixed;left:22px;top:16px;font-size:11px;letter-spacing:.2em;color:var(--cyan);opacity:.7}
+.term{position:fixed;left:4vw;bottom:5vh;width:min(600px,92vw);padding:14px 18px 16px;font-size:14px;
+  background:#0a0612c4;border:1px solid #ff2e8866;box-shadow:0 0 0 1px #000,0 0 40px #ff2e8833,inset 0 0 40px #000;backdrop-filter:blur(3px)}
+.term::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#0000 0 2px,#00000055 2px 3px)}
+.bar{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:-6px 0 12px;letter-spacing:.15em}
+.bar b{color:var(--pink);font-weight:normal}
+#out{white-space:pre-wrap;text-shadow:0 0 6px currentColor}
+#out .p{color:var(--pink)} #out .c{color:var(--cyan)} #out .a{color:var(--amber)} #out .g{color:var(--green)} #out .r{color:var(--red)} #out .d{color:var(--dim)}
+.line{display:flex;align-items:center;position:relative;text-shadow:0 0 6px currentColor}
+.line .pr{color:var(--pink);white-space:pre}
+.line input{all:unset;flex:1;color:var(--cyan);caret-color:transparent;min-width:0}
+.cur{display:inline-block;width:9px;height:17px;background:var(--cyan);box-shadow:0 0 8px var(--cyan);animation:blink 1s steps(1) infinite;vertical-align:-3px}
+@keyframes blink{50%{opacity:0}}
+.ghost{position:absolute;pointer-events:none;color:var(--cyan)}
+.drop{position:absolute;left:0;top:100%;margin-top:4px;min-width:240px;background:#0d0818;border:1px solid #2ef2ff55;box-shadow:0 8px 24px #000,0 0 14px #2ef2ff22;z-index:3}
+.drop div{padding:4px 10px;color:var(--cyan);cursor:pointer;display:flex;justify-content:space-between;gap:20px}
+.drop div small{color:var(--dim)}
+.drop div.on,.drop div:hover{background:#2ef2ff22}
+.drop .x{color:var(--dim)} .drop .x:hover{color:var(--red)}
+.hint{margin-top:12px;font-size:11px;color:var(--dim)}
+.hint kbd{color:var(--amber);font:inherit}
+</style>
+</head>
+<body>
+<canvas id="loginCity"></canvas>
+<div class="haze"></div><div class="rain"></div>
+<div class="tag" id="tag">COLDWATER · LIVE · loading the city…</div>
+
+<div class="term" id="term">
+  <div class="bar"><span><b>●</b> tty1</span><span>ARCHITECT // BASIN NET</span><span>9600 BAUD</span></div>
+  <div id="out"></div>
+  <div class="line" id="line" hidden>
+    <span class="pr" id="pr"></span><input id="in" autocomplete="off" spellcheck="false"><span class="ghost" id="ghost"></span>
+    <div class="drop" id="drop" hidden></div>
+  </div>
+  <div class="hint" id="hint" hidden><kbd>↓</kbd> saved logins · <kbd>Tab</kbd> complete · <kbd>Enter</kbd> send · <kbd>Esc</kbd> skip</div>
+</div>
+
+<script>
+// Saved handles only. Passwords stay with the browser's own password manager.
+const KEY = 'mock_saved_logins';
+const mem = {};
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return mem[k] ?? null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem[k] = v; } } };
+const saved = () => JSON.parse(store.get(KEY) || '["cyd","rusty_otoole","guest_4471"]');
+const keep = (h) => store.set(KEY, JSON.stringify([h, ...saved().filter(x => x !== h)].slice(0, 6)));
+const forget = (h) => store.set(KEY, JSON.stringify(saved().filter(x => x !== h)));
+
+const out = document.getElementById('out'), line = document.getElementById('line'), inp = document.getElementById('in'),
+  pr = document.getElementById('pr'), ghost = document.getElementById('ghost'), drop = document.getElementById('drop'), hint = document.getElementById('hint');
+let skip = false;
+addEventListener('keydown', e => { if (e.key === 'Escape') skip = true; });
+const wait = ms => new Promise(r => setTimeout(r, skip ? 0 : ms));
+
+async function type(text, cls = '', cps = 55) {
+  const span = document.createElement('span'); if (cls) span.className = cls; out.appendChild(span);
+  for (const ch of text) { span.textContent += ch; if (!skip) await wait(ch === '\n' ? 90 : 1000 / cps); }
+}
+const say = (t, c, cps) => type(t + '\n', c, cps);
+
+function cursor() { ghost.innerHTML = ''; const m = document.createElement('span'); m.style.visibility = 'hidden';
+  m.textContent = inp.type === 'password' ? '•'.repeat(inp.value.length) : inp.value; ghost.append(m, Object.assign(document.createElement('span'), { className: 'cur' }));
+  ghost.style.left = pr.offsetWidth + 'px'; }
+
+function prompt(label, secret) {
+  return new Promise(res => {
+    pr.textContent = label; inp.value = ''; inp.type = secret ? 'password' : 'text';
+    inp.setAttribute('autocomplete', secret ? 'current-password' : 'username');
+    line.hidden = false; hint.hidden = secret; inp.focus(); cursor();
+    let sel = -1;
+    const list = () => secret ? [] : saved().filter(h => h.startsWith(inp.value));
+    const draw = () => {
+      const l = list(); drop.hidden = !l.length || drop.dataset.open !== '1'; drop.innerHTML = '';
+      l.forEach((h, i) => { const d = document.createElement('div'); if (i === sel) d.className = 'on';
+        d.innerHTML = `<span>${h}</span><small class="x" title="Forget">forget ✕</small>`;
+        d.onmousedown = e => { e.preventDefault(); if (e.target.classList.contains('x')) { forget(h); draw(); return; } inp.value = h; drop.dataset.open = ''; draw(); cursor(); };
+        drop.appendChild(d); });
+    };
+    inp.oninput = () => { sel = -1; drop.dataset.open = inp.value ? '1' : ''; draw(); cursor(); };
+    inp.onkeydown = e => {
+      const l = list();
+      if (e.key === 'ArrowDown' && !secret) { e.preventDefault(); drop.dataset.open = '1'; sel = Math.min(sel + 1, l.length - 1); draw(); }
+      else if (e.key === 'ArrowUp' && !secret) { e.preventDefault(); sel = Math.max(sel - 1, 0); draw(); }
+      else if (e.key === 'Tab' && l.length) { e.preventDefault(); inp.value = l[Math.max(sel, 0)]; drop.dataset.open = ''; draw(); cursor(); }
+      else if (e.key === 'Enter') {
+        e.preventDefault(); if (sel >= 0 && l[sel] && drop.dataset.open) inp.value = l[sel];
+        drop.dataset.open = ''; draw(); line.hidden = true; hint.hidden = true;
+        out.append(Object.assign(document.createElement('span'), { className: 'p', textContent: label }),
+          Object.assign(document.createElement('span'), { className: 'c', textContent: (secret ? '' : inp.value) + '\n' }));
+        res(inp.value);
+      }
+      setTimeout(cursor);
+    };
+    document.getElementById('term').onclick = () => inp.focus();
+  });
+}
+
+async function run() {
+  await say('BASIN NET  v4.11  (c) 2076 Coldwater Municipal Authority', 'd', 120);
+  await say('tty1 // node coldwater-03 // uplink ok', 'd', 120);
+  await wait(250);
+  await say('');
+  await say('Welcome to Coldwater.', 'p', 22);
+  await say('The rain is mostly water tonight. Mostly.', 'a', 30);
+  await say('Last login is none of our business.', 'd', 30);
+  await say('');
+  for (;;) {
+    skip = false;
+    const user = await prompt('login: ');
+    const pass = await prompt('password: ', true);
+    await type('checking credentials ', 'd', 200);
+    for (let i = 0; i < 6; i++) { await type('▮', 'c'); await wait(60); }
+    out.append('\n');
+    if (pass === 'wrong') { await say('ACCESS DENIED. Try again.', 'r', 60); await say(''); continue; }
+    keep(user);
+    await say(`OK. Good evening, ${user}.`, 'g', 50);
+    await say('Mounting /city ... done', 'd', 140);
+    await wait(500);
+    document.body.style.transition = 'opacity .6s'; document.body.style.opacity = 0;
+    break;
+  }
+}
+run();
+</script>
+<script type="module">
+// The real city: GLASS Lite over the Basin, at an hour and in weather, slowly turning.
+// ?hour=21.5&weather=rain&x=892&y=906 to pick; default is the local clock and rain.
+import { paintWindshield, RENDER_TUNE } from '/client/game/js/panels/windshield.js';
+import { installGL } from '/client/game/js/panels/gl/install.js';
+import { liteReady } from '/client/game/js/panels/gl/lite.js';
+import { world, SEATS } from '/districtcost.js';
+const q = new URLSearchParams(location.search);
+const now = new Date();
+const hour = +(q.get('hour') ?? (now.getHours() + now.getMinutes() / 60));
+const weather = q.get('weather') || 'rain';
+const x = +(q.get('x') || 905), y = +(q.get('y') || 905);
+RENDER_TUNE.glassLite = 1;
+const el = document.getElementById('loginCity');
+installGL(() => el);
+const w = await world();
+const S = SEATS.air, R = S.r, N = R * 2 + 1, bare = { kind: 'land', biome: 'badlands', flr: 0 };
+const map = Array.from({ length: N }, (_, j) => Array.from({ length: N }, (_, i) => w.cells[(x + i - R) + ',' + (y + j - R)] || bare));
+const lite = await liteReady([[x, y]]);
+const hh = String(Math.floor(hour) % 24).padStart(2, '0'), mm = String(Math.round((hour % 1) * 60)).padStart(2, '0');
+document.getElementById('tag').textContent = `COLDWATER · LIVE · ${hh}:${mm} · ${weather.toUpperCase()}${lite ? '' : ' · (lite bake missing)'}`;
+const camZ = +(q.get('z') || 1.6), pitch = +(q.get('pitch') || -0.12);
+// A free camera with no aircraft round it, as the street view's, set high over the water.
+const view = { ...S, external: true, hideOwnShip: true, deckOverhead: true, height: 0, speed: 0, phase: 'cruise', worldBlend: 1, hour, weather, map, mapCenter: { x, y }, mapOffset: { x: 0, y: 0 }, acX: x, acY: y, wxField: null };
+const t0 = performance.now();
+function frame() {
+  const W = innerWidth, H = innerHeight;
+  if (el.width !== W) { el.width = W; el.height = H; el.style.width = W + 'px'; el.style.height = H + 'px'; }
+  const yaw = (200 + (performance.now() - t0) / 1000 * 1.5) % 360;
+  paintWindshield('loginCity', { ...view, heading: yaw, freeCam: { x: 0, y: 0, z: camZ, yaw, pitch, roll: 0, fov: 1 } });
+  requestAnimationFrame(frame);
+}
+frame();
+window.__loginCity = { hour, weather, lite };
+</script>
+</body>
+</html>

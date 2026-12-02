@@ -103,6 +103,28 @@ density (`alkali` very nearly bare — a salt flat that sprouts a bush stops rea
 `hardpan` and `alkali` are still palette entries only. **`cliff` no longer is**, on both counts: the
 Scarletwastes landform pass paints it, and it scatters nothing because it is a raised mass now rather
 than a tint with rocks on it. See below.
+
+## A terrain tile's name (2026-11-28)
+
+Plain ground has no name of its own. A zone file on `map_world` that isn't a building, is painted a
+terrain whose palette entry has a `place`, and has no `name`, is called `<place> X:<x> Y:<y>`
+("Grasslands X:901 Y:912"), with ` Z:<z>` added off ground level, since the Basin has water at two
+depths. `terrainTileName` in [derive.mjs](../scripts/content/derive.mjs) makes the name, and
+`readContentTree` fills it in, so import, lint and regress all see the name the database holds.
+`zones.name` stays NOT NULL. Export, the dev panel's save-hook and the Studio drop a name that equals
+the derived one, so a file carries only a name somebody chose, and moving a tile renames it.
+
+The terrains with a `place` are the natural ones: grass, forest, sand, gravel, water, scrub,
+redrock, hardpan, alkali, plateau, basalt, deadwood, sinter, hotspring, ramp, cliff, scree, ash,
+marsh and underwater. Streets and other built ground (road, dirt_road, asphalt, concrete,
+weighbridge, park, dirt, dock, sewer) have none, so those tiles still need an authored name, and
+content:lint fails a zone file with no name that can't be derived.
+
+An authored name is an override, which is how a landmark on open ground keeps its own: a camp, the
+Thornwarren's rows, the AA sites, a quest stop. [terrain-names.mjs](../scripts/content/terrain-names.mjs)
+took the pool names off 14,944 tiles and kept about 390 of these. Before then, hundreds of tiles shared
+one invented name ("Coldwater Basin" on 684 of them), so a name couldn't find a tile.
+
 ## The volcanic set: `basalt` + `deadwood` + `sinter` + `hotspring` (2026-08-12)
 
 Four surfaces added for Deadwater, whose reservoir is now geothermal. **They are SURFACES, not

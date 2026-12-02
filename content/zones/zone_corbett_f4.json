@@ -1,9 +1,10 @@
 {
   "ambient_theme": "indoors",
-  "description": "The fourth floor landing, at the top of a long stone flight: polished boards, a runner down the middle and a tall sash window onto Lever Lane. Front doors with brass numbers face each other, 4A to the west and 4B to the east. The lift cage hangs dark in its lattice shaft.",
+  "description": "The fourth floor landing, at the top of a long stone flight: polished boards, a runner down the middle and a tall sash window onto Lever Lane. Front doors with brass numbers face each other, 4A to the west and 4B to the east. The lift cage hangs dark in its lattice shaft. 4C and 4D are down the hall.",
   "exits": {
     "down": "zone_corbett_lobby",
     "east": "zone_corbett_4b",
+    "south": "zone_corbett_f3_h1",
     "up": "zone_corbett_f8",
     "west": "zone_corbett_4a"
   },
@@ -13,11 +14,33 @@
     "floor": "boards",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 6.46,
+      "doors": {
+        "down": [
+          0,
+          0.66
+        ],
+        "east": 0.65,
+        "south": -0.1,
+        "up": [
+          0,
+          0.66
+        ],
+        "west": 0.65
+      },
+      "face": 180,
+      "floor_m": 10.92,
+      "h": 3.64,
+      "studio": false,
+      "w": 2.12,
+      "windowless": true
+    },
     "world_exit_zone": "zone_district_916_906"
   },
   "grid_x": 0,
   "grid_y": 0,
-  "grid_z": 1,
+  "grid_z": 3,
   "id": "zone_corbett_f4",
   "map_id": "map_int_corbett",
   "name": "Corbett Mansions, Fourth Floor Landing",

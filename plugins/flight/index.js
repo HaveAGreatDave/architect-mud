@@ -494,13 +494,15 @@ async function tryVesselAction(type, player, broadcast, params = {}) {
 // `quiet`). Kept on the
 // craft (custom_data.underglow) and sent with it to other pilots (airContact). Taps on the wheel come
 // fast, so the write is put off a moment and the last colour wins.
+// Colours a player can type by name. The seat's Shift+G steps through the same list.
+const UNDERGLOW_NAMED = { blue: '#2f7bff', cyan: '#30e6ff', violet: '#a060ff', magenta: '#ff3ccf', orange: '#ff7a1a', white: '#e8f0ff', green: '#3cff7a', red: '#ff2a2a' };
 async function cmdUnderglow(args, raw, player) {
   const live = player.aircraftId ? liveAircraft.get(player.aircraftId) : null;
   if (!live) return { type: 'emote', message: "You're not aboard anything." };
-  if (live.type?.class !== 'merlin') return { type: 'emote', message: 'This craft has no underglow.' };
+  if (!isHoverCar(live.type?.class)) return { type: 'emote', message: 'This craft has no underglow.' };
   const w = String(args[0] || '').toLowerCase();
-  const hex = /^#[0-9a-f]{6}$/.test(w) ? w : (w === 'off' || w === 'none') ? null : undefined;
-  if (hex === undefined) return { type: 'emote', message: 'Usage: underglow #rrggbb, or underglow off.' };
+  const hex = /^#[0-9a-f]{6}$/.test(w) ? w : (w === 'off' || w === 'none') ? null : UNDERGLOW_NAMED[w];
+  if (hex === undefined) return { type: 'emote', message: 'Usage: underglow #rrggbb, a colour (' + Object.keys(UNDERGLOW_NAMED).join(', ') + '), or underglow off.' };
   const cd = live.row.custom_data || (live.row.custom_data = {});
   if (hex) cd.underglow = hex; else delete cd.underglow;
   clearTimeout(live._glowSave);
@@ -2682,6 +2684,13 @@ export const hooks = {
   // it — and the entry carries its own `knockOut`, so the weather plugin never
   // learns what an aircraft is. See state.js: crewedAircraft.
   'vehicle.crewed': () => crewedAircraft(),
+  // Where a pilot or passenger is between tiles, for the aerial minimap (plugins/aerialmap). Sync, RAM.
+  'map.position': (player) => {
+    const live = player?.aircraftId ? liveAircraft.get(player.aircraftId) : null;
+    if (!live || !live.occupants?.has(player.id)) return null;
+    const x = live.fx ?? live.row.grid_x, y = live.fy ?? live.row.grid_y;
+    return x == null || y == null ? null : { x, y, hdg: toDeg(live.row.heading), kind: 'air' };
+  },
 };
 
 // ── Dev-panel routes ────────────────────────────────────────────────────────

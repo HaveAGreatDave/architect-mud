@@ -158,7 +158,8 @@
       "a shirt ironed in a hurry",
       "the shoes of a man who walks a great deal for others"
     ],
-    "personality": "official"
+    "personality": "official",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u1_4",

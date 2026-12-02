@@ -1,0 +1,29 @@
+{
+  "description": "Wooden crates stencilled with sizes, the lids nailed down on the ones Rusty is saving.",
+  "flags": {
+    "aliases": "crates,crate,boots",
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "store",
+      "form": "crate",
+      "wear": 0.6,
+      "wood": "#6a5032"
+    },
+    "spot": {
+      "along": 1.4,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_stock_crates",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "crates of boots",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_stockroom"
+}

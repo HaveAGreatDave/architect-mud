@@ -24,6 +24,13 @@ const FLOOR = {
   rubbish: { dims: (c) => [2 * num(c.r?.[0], 0.6), 2 * num(c.r?.[1], 0.6), 0.05], name: 'heap of rubbish', flat: true },
   litter: { dims: (c) => [2 * num(c.r?.[0], 0.6), 2 * num(c.r?.[1], 0.6), 0.03], name: 'litter', flat: true },
   mags: { dims: () => [0.6, 0.5, 0.05], name: 'pile of magazines', flat: true },
+  bags: { dims: () => [0.9, 0.7, 0.5], name: 'heap of bags' },
+  kit: { dims: () => [0.8, 0.6, 0.5], name: 'pile of kit' },
+  puddles: { dims: (c) => [2 * num(c.r?.[0], 0.4), 2 * num(c.r?.[1], 0.3), 0.01], name: 'puddle', flat: true },
+  // what hangs from the ceiling: `flat` so nothing on the floor minds it, and as tall as it hangs so a click on it finds it
+  pendants: { dims: (c) => [0.5, 0.5, num(c.y, 2.3)], name: 'pendant light', flat: true },
+  lights: { dims: (c) => [2 * num(c.r, 0.45), 2 * num(c.r, 0.45), 2.4], name: 'chandelier', flat: true },
+  fans: { dims: (c) => [2 * num(c[2], 0.6), 2 * num(c[2], 0.6), 2.4], name: 'ceiling fan', flat: true },
 };
 const textW = (c, h) => Math.max(0.3, String(c.text || '').length * h * 0.7);
 const WALL = {
@@ -40,7 +47,17 @@ const WALL = {
   trophy: { w: () => 0.6, h: () => 0.5, name: 'trophy' },
   clocks: { w: (c) => Math.max(0.4, (Array.isArray(c.list) ? c.list.length : 1) * num(c.gap, 0.46)), h: () => 0.5, name: 'row of clocks' },
   directory: { w: () => 0.9, h: () => 1.1, name: 'directory board' },
+  darts: { w: () => 0.5, h: () => 0.5, name: 'dartboard' },
+  drops: { w: (c) => Math.max(0.2, num(c.n, 3) * 0.15), h: () => 0.3, name: 'drips', along: true },
+  // a wall light: only the ones put in place (`sconces.points`); spaced along every run, they're the building's
+  sconces: { w: () => 0.2, h: () => 0.35, name: 'wall light', along: true },
 };
+// `decor.sconces` is one object for the set ({ y, hex, kind, points: [[wall, along], ...] }), not a list: each point
+// is sent as an entry of its own carrying the set's look, and the set is kept with no points
+const SHARED = (c) => { const { points, ...rest } = c; return rest; };
+const listOf = (decor, key) => key === 'sconces'
+  ? (Array.isArray(decor.sconces?.points) ? decor.sconces.points.map((pt) => ({ ...SHARED(decor.sconces), wall: pt?.[0], along: pt?.[1] })) : [])
+  : [].concat(decor[key] || []);
 export const DECOR_KINDS = [...Object.keys(FLOOR), ...Object.keys(WALL)];
 
 const MOVED = new Map();   // zone id → { "<key>:<i>": spot }
@@ -76,7 +93,7 @@ export function decorOf(zoneId, decor) {
   const moved = MOVED.get(zoneId) || {}, list = [];
   let out = decor;
   for (const key of DECOR_KINDS) {
-    const arr = [].concat(decor[key] || []);
+    const arr = listOf(decor, key);
     if (!arr.length) continue;
     const keep = [];
     arr.forEach((c, i) => {
@@ -88,7 +105,7 @@ export function decorOf(zoneId, decor) {
       list.push({ key, i, entry: ok ? entryAt(key, own, m) : own });
     });
     if (out === decor) out = { ...decor };
-    out[key] = keep;
+    out[key] = key === 'sconces' ? { ...decor.sconces, points: keep.map((c) => [c.wall, c.along]) } : keep;
   }
   return { decor: out, list };
 }
@@ -129,6 +146,7 @@ export function dropDecor(zoneId, decor, ids) {
     moved[`${key}:${+i - [...g].filter((x) => x < +i).length}`] = spot;
   }
   for (const [key, g] of gone) {
+    if (key === 'sconces' && Array.isArray(decor.sconces?.points)) { out.sconces = { ...decor.sconces, points: decor.sconces.points.filter((_, i) => !g.has(i)) }; continue; }
     if (!Array.isArray(decor[key])) { if (g.has(0)) delete out[key]; continue; }
     out[key] = decor[key].filter((_, i) => !g.has(i));
     if (!out[key].length) delete out[key];

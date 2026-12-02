@@ -1,4 +1,4 @@
-import { world, getEnemyInstance, removeEnemyInstance, getLivePlayer, getZone, getZonePlayers, getZoneEnemies, getZoneNpcs, tryBattleCry, zoneTerrain } from './world.js';
+import { world, getEnemyInstance, removeEnemyInstance, foeBeat, getLivePlayer, getZone, getZonePlayers, getZoneEnemies, getZoneNpcs, tryBattleCry, zoneTerrain } from './world.js';
 import { getNpcCombatLine } from './npc-personality.js';
 import { effectiveSkill, awardSkillUse } from './skills.js';
 import { ensureTunables, getTunable } from './tunables.js';
@@ -51,6 +51,17 @@ export function formatBattleCry(name, raw) {
 // tick guard logs loudly instead of silently dropping combat.
 let playerCombat = null;
 export function registerPlayerCombat(fns) { playerCombat = fns; }
+
+// ── WHO MAY BE AGGROED BY THE ZONE ROLL ─────────────────────────────────────
+// The zone's threat roll (gameLoop) and a graph's ACQUIRE_TARGET pick any player in the zone. A plugin may take a
+// player out of that pool when something else decides their aggro: on foot in GLASS it's how close they walk to the
+// enemy (plugins/streetfoes). A gate returns true to keep the player in the pool. Sync, RAM only.
+const aggroGates = [];
+export function registerAggroGate(fn) { aggroGates.push(fn); }
+export function zoneAggroAllowed(enemy, player) {
+  for (const g of aggroGates) { try { if (g(enemy, player) === false) return false; } catch { /* a broken gate never blocks */ } }
+  return true;
+}
 export function getPlayerCombat() { return playerCombat; }
 
 const COOLDOWNS = {
@@ -1021,8 +1032,10 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
 
   // Water drags the swing out on top of the stance interval.
   setCooldown(player.id, 'attack', swingInterval(player) + (water?.swingExtraMs || 0));
+  foeBeat(player, 'atk');   // the swing, hit or miss, for a 3D view of you (plugins/streetfoes)
 
   if (!hit) {
+    foeBeat(enemy, 'dodge');   // a miss is the enemy getting out of the way, for a 3D view
     // Closed out HERE and not below, so a miss still reaches 'post': a swing
     // that missed taught you as much about the thing as one that landed. The
     // hit branch closes its own after the damage is known.
@@ -1221,6 +1234,7 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
 
   enemy.hp -= damage;
   enemy.targetId = player.id;
+  foeBeat(enemy, 'hit', { part, crit: !!critical });
 
   // The hit branch's single 'post', with the outcome complete.
   endSwing(swing, { hit, margin, damage, impacts, critical, part, killed: enemy.hp <= 0 });
@@ -1295,6 +1309,7 @@ export async function enemyAttackPlayer(enemy, player) {
   if (now - enemy.lastAttack < attackInterval) return null;
   const isFirstStrike = enemy.lastAttack === 0;
   enemy.lastAttack = now;
+  foeBeat(enemy, 'atk');
 
   // Wounded arms degrade a mob's swing exactly as they degrade a player's — the
   // half of §8b that makes aiming at a limb a TACTIC rather than just flavour.
@@ -1317,6 +1332,7 @@ export async function enemyAttackPlayer(enemy, player) {
     ? formatBattleCry(enemy.name, cries[Math.floor(Math.random() * cries.length)].replace(/\$enemy/g, enemy.name).replace(/\$player/g, player.handle)) + '\n'
     : '';
 
+  foeBeat(player, hit ? 'hit' : 'dodge');   // struck, or slipping it, for a 3D view of you (plugins/streetfoes)
   if (!hit) {
     // Evading trains Dodge — the closer the call, the better you learn (abs margin).
     await awardSkillUse(player.id, 'dodge', margin);
@@ -1465,6 +1481,7 @@ export function killEnemyInstance(player, enemyInstanceId) {
   player.mob_kills = (player.mob_kills || 0) + 1;
   query('UPDATE players SET mob_kills=mob_kills+1 WHERE id=$1', [player.id]).catch(() => {});
   const loot = resolveEnemyLoot(enemy);
+  enemy.hp = 0;
   removeEnemyInstance(enemyInstanceId);
   return {
     killed: true,
@@ -1583,6 +1600,7 @@ export async function applyStrikeToEnemy(player, enemy, { min, max, damageType =
 
   enemy.hp -= damage;
   enemy.targetId = player?.id || enemy.targetId;
+  foeBeat(enemy, 'hit', { part });
 
   if (enemy.hp <= 0) {
     if (player) {
@@ -2119,6 +2137,7 @@ export async function npcAttackEnemy(npc, enemy, { credit = null } = {}) {
   });
 
   enemy.hp = Math.max(0, (enemy.hp ?? enemy.hp_max ?? 20) - damage);
+  foeBeat(enemy, 'hit', { part, crit: !!critical });
 
   // Make it mutual — but ONLY behind the flag. ai-behaviour honours a non-player
   // targetId on an enemy solely when `flags.attacks_npcs` is set; without it the

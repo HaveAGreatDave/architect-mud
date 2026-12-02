@@ -4,10 +4,22 @@
     "interactions": [
       "spin"
     ],
+    "look": {
+      "arche": "prop",
+      "form": "slots",
+      "label": "Double or Nothing"
+    },
     "slot_default": 10,
     "slot_machine": true,
     "slot_max": 100,
-    "slot_min": 5
+    "slot_min": 5,
+    "spot": {
+      "at": [
+        -6.25,
+        4.6
+      ],
+      "turn": 90
+    }
   },
   "hp": null,
   "hp_max": null,

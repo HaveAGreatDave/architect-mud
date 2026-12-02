@@ -1,0 +1,75 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The back of what was a bigger flat, split off with a stud wall. A kitchenette and a bed fit if nothing else does. The window looks north towards the Basin.",
+  "exits": {
+    "south": "zone_kestrel_f3_h1"
+  },
+  "flags": {
+    "building_name": "The Flute",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 70,
+    "room": {
+      "d": 3.7,
+      "doors": {
+        "south": 0
+      },
+      "face": 0,
+      "floor_m": 10.94,
+      "h": 3.25,
+      "panes": [
+        {
+          "a": 2.92,
+          "b": 3.4,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": 0.72,
+          "b": 1.92,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": -1.83,
+          "b": -0.23,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        },
+        {
+          "a": 0.37,
+          "b": 1.97,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 4.96
+    },
+    "window": {
+      "description": "A bronze-framed picture window that doesn't open, with Marrow Street below.",
+      "light": 0.85,
+      "name": "the picture window",
+      "visibility": 0.9
+    },
+    "world_exit_zone": "zone_district_913_908"
+  },
+  "grid_x": -2,
+  "grid_y": -2,
+  "grid_z": 3,
+  "id": "zone_kestrel_u3_4",
+  "map_id": "map_int_kestrel",
+  "marker": "3D",
+  "name": "The Flute, Unit 3D",
+  "parent_zone": "zone_district_913_908"
+}

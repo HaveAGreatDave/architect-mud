@@ -1,0 +1,123 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A front room on the second floor with one window onto Filament Street. The gas meter is in the cupboard by the door, and it ticks.",
+  "exits": {
+    "north": "zone_filament_f1_h1"
+  },
+  "flags": {
+    "building_name": "Filament Buildings",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 170,
+    "room": {
+      "d": 5.8,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              2.86,
+              5.16
+            ],
+            "r": 0.74
+          },
+          {
+            "at": [
+              -1.72,
+              1.73
+            ],
+            "r": 0.35
+          }
+        ],
+        "torn": [
+          {
+            "along": 4.2,
+            "n": 2,
+            "seed": 44,
+            "wall": "left",
+            "y": 1.7
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "north": 0.78
+      },
+      "face": 180,
+      "floor_m": 5.07,
+      "h": 2.97,
+      "panes": [
+        {
+          "a": 1.79,
+          "b": 2.89,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 4.19,
+          "b": 5.29,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 2.82,
+          "b": 3.47,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 0.42,
+          "b": 1.52,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -1.98,
+          "b": -0.88,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 7.54
+    },
+    "window": {
+      "description": "A sash window onto the drying green, painted shut at some point and then freed with a chisel by somebody impatient.",
+      "light": 0.7,
+      "name": "the green window",
+      "visibility": 0.75
+    },
+    "world_exit_zone": "zone_district_897_905"
+  },
+  "grid_x": 2,
+  "grid_y": 2,
+  "grid_z": 1,
+  "id": "zone_filament_u1_2",
+  "map_id": "map_int_filament",
+  "marker": "5",
+  "name": "Unit 5",
+  "parent_zone": "zone_district_897_905"
+}

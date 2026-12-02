@@ -1,8 +1,8 @@
 {
-  "a": "zone_district_913_908",
-  "b": "zone_kestrel_lobby",
+  "a": "zone_kestrel_lobby",
+  "b": "zone_district_913_908",
   "blocked": false,
-  "dir": "north",
+  "dir": "south",
   "id": "conn_hf_district_913_908_north",
   "lockable": true,
   "one_way": false

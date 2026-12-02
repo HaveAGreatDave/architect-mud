@@ -25,6 +25,8 @@
 // and the seat ladder (seat-ladder.js) takes the log, the command box or the whole page away. The
 // log is folded by default, so what the server answers a line with comes up on the card (`roomSays`).
 
+import { isEnvUnreal } from './environment.js';
+import { state } from '../state.js';   // whether MIS is on for you (a dancer under the mouse)
 import { switchOf, saveSwitch, litOf } from '../../../shared/room-lights.js';
 import { lightAt } from '../../../shared/sky-keys.js';
 import { FT_M } from '../../../shared/world-scale.js';
@@ -34,13 +36,14 @@ import { createHands } from './stands-hands.js';
 import { closeDialogue } from './dialogue.js';
 import { loadCss } from '../../../shared/dom.js';
 import { LIFT_STOREY } from '../../../shared/building-graph.js';
-import { cachetInner, WASH_FORMS, doorwaysOf } from '../../../shared/room-layout.js';
+import { cachetInner, WASH_FORMS, doorwaysOf, openingStrip } from '../../../shared/room-layout.js';
 import { roomPath, roomNearFree, crowdSpot, crowdSeed, lineSpots, linePoints } from '../../../shared/room-layout.js';
 import { pieceHangs, cleanSpot } from '../../../shared/room-layout.js';
 import { roomLayout, inAnnex, onBalcony, pathAt, pathLength, roomYaw, seatsClash, openingCrossed, openingInside, roomFree, roomSees, facing, FT_PER_M, pieceBoxes, heldShort, openingPast, flightLocal, WALL_T } from '../../../shared/room-layout.js';
 import { pieceActs, personActs as personLines } from '../../../shared/room-acts.js';
 import { createRoomWalk } from './room-walk.js';
 import { createOutlook, warmOutlook } from './room-outlook.js';
+import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
 import { createRoomWindow } from './room-window.js';
 import { makeContactTrack } from './world-feed.js';
 import { createRoomSound } from './room-sound.js';
@@ -57,6 +60,7 @@ import { trophyCup } from './gl/room-stadium.js';
 import { paintCupRoll, CUP_FACE } from './gl/room-cup.js';
 import { loadFace } from './stadium-signs.js';
 import { footDockHTML, bindFootDock } from './foot-dock.js';
+import { interiorToggleHTML, bindInteriorToggle } from './interior-view.js';   // GLASS or ROOM for rooms
 import { setScreenHour } from './gl/room-screens.js';
 import { createRoomLift } from './room-lift.js';
 import { createMorphex } from './room-morphex.js';
@@ -72,17 +76,24 @@ import { playerFigure, lookOfPlayer } from '../../../shared/player-figure.js';
 const figs = new Map();
 function figOf(p) {
   if (p.figure || !p.look) return p.figure;
-  const k = JSON.stringify(p.look);
+  const k = JSON.stringify(p.look) + '|' + p.sex + '|' + JSON.stringify(p.worn || null);
   let f = figs.get(k);
-  if (!f) { if (figs.size > 64) figs.clear(); f = playerFigure(p.look); figs.set(k, f); }
+  if (!f) {
+    if (figs.size > 64) figs.clear();
+    f = playerFigure(p.look);
+    // a player is drawn in what they have on (roomstage sends 'worn'), down to their underwear in the In Between,
+    // never in clothes rolled off their id
+    if (f && Array.isArray(p.worn)) f = { ...f, ...figureWorn(p.worn, { sex: p.sex === 'female' ? 'female' : 'male', skin: f.skin || null }) };
+    figs.set(k, f);
+  }
   return f;
 }
 import { coverWithVeil, finishVeil, placeVeil } from './glass-veil.js';
 import { STRIDE } from './gl/ballpark-mesh.js';
 import { seatLadderHTML, bindSeatLadder, releaseSeatLadder, keepSeatRung } from './seat-ladder.js';
 import { createRoomRenderer, warmRoomCanvas, roomFailureLog } from './gl/room.js';
-import { assembleBatch } from './gl/room-mesh.js';
-import { buildRoom, withShells, roomKitchenKit, spinBatch, swingBatch, liftDoorBatch, paintRoomTexture, paintView, paintScreen, ROOM_RUG } from './gl/room-mesh.js';
+import { cachetStep, cachetSfx } from './cachet-motion.js';   // a Cachet going round, as GLASS plays it too
+import { buildRoom, withShells, roomKitchenKit, swingBatch, liftDoorBatch, paintRoomTexture, paintView, paintScreen, ROOM_RUG } from './gl/room-mesh.js';
 import { figurePeople, figureLooks, FIGURE_LOD, dressOf, clipOnce, actClip, clipHold, clipDur } from './gl/room-people.js';
 import { figureAhead } from './figure-ahead.js';
 import { mealProps } from './gl/room-meals.js';
@@ -100,16 +111,21 @@ const drapesDrawn = (g) => !!g?.down && g.paint?.kind === 'drapes';
 const glassCover = (g) => (drapesDrawn(g) ? { ...g, down: false } : g);
 import { heldProps } from './gl/room-held.js';
 import { pokerProps, pokerLive, pokerMineAt, pokerAnchors } from './gl/room-poker.js';
+import { slotProps, slotLive } from './gl/room-slots.js';
 import { chessSquareAt, createChessHand, chessHandProps, chessPlaying, createChessActs, chessCarryProps } from './gl/room-chess-play.js';
-import { handOf, drawsOf, inHand, SUIT_GLYPH } from '../../../shared/poker-hand.js';
+import { createPokerHud, pokerMineOfPane } from './room-poker-hud.js';
 import { stashAt } from '../../../shared/table-stash.js';
 import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';
 import { actOfLine, speakerOf } from '../../../shared/npc-acts.js';
+import { undressClip, RELEASE } from '../../../shared/undress.js';
 import { createRoomStadium } from './room-stadium.js';
 import { createVatCycle } from './room-vatcycle.js';
 import { vatSleepers, sleeperCapsules } from './room-vat-sleepers.js';
 import { cookFrame, cookersIn, coldIn } from './room-cook.js';   // where the kitchen stands in a room (shared with GLASS)   // the bodies in the clone vats (shared with GLASS)
 import { ticketActs } from '../../../shared/stadium.js';
+// a left click on a person, seat or station walks you to it and uses it; off for now, since it fired by accident
+// while looking round. F does it instead.
+const CLICK_PICKS = false;
 
 // the pane strip the live window view builds (lookOut): the margin each side, as a fraction of the width, for pitch
 // and a tall building leaning in from off the strip
@@ -133,8 +149,6 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 
 // how far a pixel of drag turns the head, radians
 const TURN = 0.0045;
-const SPIN_MS = 3000;   // a Cachet's turntable, half a turn
-const ASSEMBLE_MS = 12000;   // a Cachet in a false wall: the bar turning away and the lab coming up out of its recess
 const hashOf = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
 
 let ui = null;
@@ -224,36 +238,21 @@ function keepMesh(key, mesh) {
 // was, and the late reply is dropped. Null when there's no worker, and the caller builds it here.
 // ⚠ MESH_FIELDS IS EVERYTHING THE STAGE READS OFF A MESH; the rest of buildRoom's return can't be posted.
 const MESH_FIELDS = ['solid', 'glass', 'screen', 'textured', 'view', 'mats', 'screens', 'lamps', 'windows', 'spin', 'slideDoors', 'liftDoors', 'dials', 'vats', 'gantries', 'voidRoom'];
-let meshWorker = null, meshAsked = 0;
-const meshWaits = new Map(), meshPending = new Map();
+// the one mesh worker, shared with the rooms GLASS draws (room-mesh-pool.js)
+const meshPending = new Map();
 function bakeOffThread(spec, pieces, opts) {
   const key = bakeKey(roomKey(spec, pieces), opts);
   const have = baked.get(key);
   if (have) return Promise.resolve(have.mesh);
   if (meshPending.has(key)) return meshPending.get(key);
   if (!meshWorkerUp()) return null;
-  const id = ++meshAsked;
-  const p = new Promise((done) => meshWaits.set(id, (mesh, error) => {
+  const p = askMeshWorker({ spec, pieces, opts, fields: MESH_FIELDS }).then(({ mesh, error }) => {
     meshPending.delete(key);
     if (error && error !== 'worker') console.warn('[room] baking off the thread:', error);
-    done(mesh ? (baked.get(key)?.mesh || keepMesh(key, mesh)) : null);
-  }));
+    return mesh ? (baked.get(key)?.mesh || keepMesh(key, mesh)) : null;
+  });
   meshPending.set(key, p);
-  meshWorker.postMessage({ id, spec, pieces, opts, fields: MESH_FIELDS });
   return p;
-}
-function meshWorkerUp() {
-  if (meshWorker === false) return false;
-  if (meshWorker) return true;
-  try {
-    meshWorker = new Worker(new URL('./room-mesh-worker.js', import.meta.url), { type: 'module' });
-    meshWorker.onmessage = ({ data: { id, mesh, bitmap, error } }) => { const w = meshWaits.get(id); if (w) { meshWaits.delete(id); w(error ? null : mesh || bitmap, error); } };
-    // a worker that won't load: everything waiting is built here, and nothing is sent to it for a minute. Then it's
-    // tried again: a server restarting under --watch refuses the worker's fetch for a few seconds, and giving up for
-    // good left every room after it baked on the main thread until a reload
-    meshWorker.onerror = (e) => { console.warn('[room] mesh worker:', e.message || e); meshWorker.terminate(); meshWorker = false; setTimeout(() => { if (meshWorker === false) meshWorker = null; }, 60000); for (const w of meshWaits.values()) w(null, 'worker'); meshWaits.clear(); };
-    return true;
-  } catch { meshWorker = false; return false; }
 }
 // ⚠ A MATERIAL BAKED AHEAD IS PAINTED IN THE SAME WORKER (room-mesh-worker.js), as an ImageBitmap for the renderer to
 // upload. Painted here it was 5 to 35 ms of one frame, run every 60 ms whether or not you were turning: the hitches
@@ -261,13 +260,10 @@ function meshWorkerUp() {
 // a font the page loaded and a worker hasn't. Null when there's no worker, or for a sign; the bitmap or null after.
 function paintOffThread(key, seed) {
   if (key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' || !meshWorkerUp()) return null;
-  const id = ++meshAsked;
-  const p = new Promise((done) => meshWaits.set(id, (bitmap, error) => {
+  return askMeshWorker({ texture: key, seed }).then(({ bitmap, error }) => {
     if (error && error !== 'worker') console.warn('[room] painting off the thread:', error);
-    done(bitmap || null);
-  }));
-  meshWorker.postMessage({ id, texture: key, seed });
-  return p;
+    return bitmap || null;
+  });
 }
 // a mesh of its own to add the shells to, the kept one left as it was built
 const meshCopy = (m) => { const cp = (b) => ({ ...b, data: b.data.slice() }); return { ...m, solid: cp(m.solid), glass: cp(m.glass), screen: cp(m.screen), textured: new Map([...m.textured].map(([k, b]) => [k, cp(b)])) }; };
@@ -283,7 +279,16 @@ export function roomVeilPlace(msg) {
 
 // Spare room canvases, one per kind (see out or not), made when the page is idle (gl/room.js warmRoomCanvas)
 const spares = new Map();
-function takeSpare(see) { const c = spares.get(see) || null; spares.delete(see); return c; }
+// ⚠ A SPARE CAN DIE WHILE IT WAITS. The browser drops the oldest context when a page goes over its cap, and a GPU
+// reset drops them all; getContext on that canvas then hands back the same lost context, and the room failed to
+// build with "room lit link: null" (2026-11-26). A lost spare is thrown away and the room makes its own.
+function takeSpare(see) {
+  const c = spares.get(see) || null; spares.delete(see);
+  if (!c) return null;
+  let lost = true;
+  try { lost = !!c.getContext('webgl2')?.isContextLost?.() || !c.getContext('webgl2'); } catch { lost = true; }
+  return lost ? null : c;
+}
 function warmSpares() {
   const phone = matchMedia('(pointer: coarse)').matches;
   const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
@@ -321,6 +326,7 @@ function openStage(msg) {
       </span>
       <span class="rs-ladder">${seatLadderHTML('rs-chip')}</span>
       <button type="button" class="rs-arrange" title="${msg.admin ? 'Set the room up: move, add and remove furniture (B, staff)' : 'Move your furniture round (B)'}"${msg.mine || msg.admin ? '' : ' hidden'}>Arrange</button>
+      ${interiorToggleHTML('rs-iv')}
       <button type="button" class="rs-vattest" title="Kill a random NPC somewhere and reprint them here, down a tube into a release vat (staff)" hidden>Vat test</button>
       <button type="button" class="rs-leave" title="Back to the room text">▣ Close</button>
     </div>
@@ -343,7 +349,7 @@ function openStage(msg) {
       </div>
       ${footDockHTML()}
       <!-- the controls tip is off for now (too much text); drop rs-tip-gone and hidden to bring it back -->
-      <div class="rs-tip rs-tip-gone" hidden>WASD to walk, Shift to run, C to crouch · drag to look, Q and E to turn · face something or click it to see what you can do: F or a number picks · the switch by the door has the lights: L, - and = · click a fire's dial to set it, or , and . · F on a set you're looking at turns it on or off, and [ and ] or the wheel on its picture change the channel · I for your pack, to dress, undress, eat and drink, and P for what you can eat and drink · G to tag the wall you're facing, with a can on you · T for your tablet</div>
+      <div class="rs-tip rs-tip-gone" hidden>WASD to walk, Shift to run, C to crouch · drag to look, Q and E to turn · face something or click it to see what you can do: F or a number picks · the switch by the door has the lights: L, - and = · click a fire's dial to set it, or , and . · F on a set you're looking at turns it on or off, and [ and ] or the wheel on its picture change the channel · I for your pack, to dress, undress, eat and drink, and P for what you can eat and drink · G to tag the wall you're facing, with a can on you · V looks from behind you · H shows your health and stamina · T for your tablet</div>
     </div>`;
   // into the game pane, over the room text, which stays underneath for when the Stage closes
   const pane = document.getElementById('area-content');
@@ -395,6 +401,10 @@ function openStage(msg) {
   const rinky = !!msg.spec?.rink || !!msg.building?.neighbours?.some((n) => n.spec?.rink);
   const phone0 = phone, see = (!phone0 && !!msg.hasView) || rinky;
   // the view's renderer starts loading now, beside the room's own build, unless this building's view is parked for us
+  // ⚠ A VIEW PARKED FOR ANOTHER BUILDING GOES NOW. Only the same building can take it (takeParked), and each one is a
+  // whole GLASS in its own worker: kept its PARK_MS beside this room's warm one and live one, a walk from building to
+  // building held three copies of the renderer at once (2026-11-25)
+  if (parkedView && parkedView.building !== msg.building?.id) dropParked();
   if (see && !(parkedView && parkedView.building === msg.building?.id)) warmOutlook();
   const R = createRoomRenderer(canvas, { phone, see });
   if (!R) {
@@ -442,7 +452,9 @@ function openStage(msg) {
     shells = nextDoor.map((n) => {
       try {
         n.L = roomLayout(n.spec, n.pieces);
-        const rk = roomKey(n.spec, n.pieces), so = { seed: hashOf(n.zone), lampOn: litOf(n.zone, n.power), joined: new Set([msg.zone]), shell: true };
+        // a wing is this room's floor, so it's lit as this room is, not by its own switch and power
+        const wing = n.spec?.wing_of === msg.zone;
+        const rk = roomKey(n.spec, n.pieces), so = { seed: hashOf(n.zone), lampOn: wing ? litOf(msg.zone, msg.power) : litOf(n.zone, n.power), joined: new Set([msg.zone, ...nextDoor.map((x) => x.zone)]), shell: true };
         const m = bakedMesh(rk, n.L, so), lit = so.lampOn ? nextLightOf(n.L, m) : null;
         if (lit) nextLight.push(lit);
         keys.push(bakeKey(rk, so));
@@ -471,10 +483,13 @@ function openStage(msg) {
     // (a plain flat's front door stands open while somebody goes through it: watchMoves)
     // (and a balcony room's outside in its building's own paint: takeFacade)
     const o = { ...opts, joined, ...(S.morphPod != null ? { busy: S.morphPod } : {}), ...(S.frontOpen ? { frontOpen: true } : {}), ...(S.drapes ? { drawn: true } : {}), ...(S.facade && L.spec?.balcony ? { facade: S.facade } : {}) }, ck = composeKey(bakeKey(S.key, o), shellKeys);
-    const c = shells.length ? composed.get(ck) : null;
+    // arranging, the rooms next door (their shells) are left out: their chairs and desks showed through the cut walls
+    // and nothing in them can be picked from here
+    const sh = S.arrange?.on ? [] : shells;
+    const c = sh.length ? composed.get(ck) : null;
     if (c) return c;
     const m = bakedMesh(S.key, L, o);
-    return shells.length ? withShells(meshCopy(m), shells) : m;
+    return sh.length ? withShells(meshCopy(m), sh) : m;
   };
   const paint = (key) => {
     const tk = key === ROOM_RUG ? key + '|' + seed : key;
@@ -538,7 +553,7 @@ function openStage(msg) {
   S.vendor = vendorUi;
   const EMPTY_BATCH = { data: new Float32Array(0), n: 0 };
   function pushLocks() {
-    const parts = [S.lockBatch || EMPTY_BATCH, S.landBatch || EMPTY_BATCH, vendorUi.batch()].filter((x) => x.n);
+    const parts = [S.lockBatch || EMPTY_BATCH, S.landBatch || EMPTY_BATCH, S.wingBatch || EMPTY_BATCH, vendorUi.batch()].filter((x) => x.n);
     if (parts.length < 2) { R.setLocks(parts[0] || EMPTY_BATCH); return; }
     // one scratch, grown only: the upload reads the first n vertices, and copies them to the GPU there and then
     const n = parts.reduce((t, x) => t + x.n, 0), need = n * 12;
@@ -565,7 +580,22 @@ function openStage(msg) {
   // the server's locks, and a door panel for each hand-opened glass pair (no lock on it: Open and Close only)
   const glassPanels = () => (S.spec?.openings || []).filter((o) => o.slide && o.hand && o.to && o.dir && !o.lift)
     .map((o) => ({ to: o.to, dir: o.dir, glass: true, lock: false, locked: false, pass: true, yours: true, hack: false, open: (S.slideShut?.[o.to] ?? 1) < 0.5 }));
-  const locksWithGlass = () => [...(S.locks || []).filter((k) => !k.glass), ...glassPanels()];
+  const locksWithGlass = () => [...(S.locks || []).filter((k) => !k.glass && !k.wing), ...glassPanels()];
+  // ⚠ A WING'S DOORS, DRAWN FROM THIS ROOM (`wing` on a lock: plugins/roomstage lockedWays). Nobody stands in a flat's
+  // hall, so its front door and bedroom door came only as bare doorways seen from the living room. They're laid on the
+  // wing's own layout, as the landing's are from a lift car, and worked from here: the verbs are this room's.
+  const wingUi = createRoomLocks({ host, project: (p, w, h) => R.project(p, w, h), setBatch: (b) => { S.wingBatch = b; pushLocks(); },
+    send: (cmd) => { S.listenUntil = performance.now() + 2500; sendCmd(cmd); } });
+  const wingWith = () => nextDoor.find((n) => n.spec?.wing_of === msg.zone && (S.locks || []).some((k) => k.wing === n.zone));
+  function loadWingLocks(fresh) {
+    const n = wingWith();
+    if (n && !n.L) { try { n.L = roomLayout(n.spec, n.pieces); } catch { /* drawn without */ } }
+    S.lockWing = n?.L ? n : null;
+    if (S.lockWing) wingUi.load(n.L, S.locks.filter((k) => k.wing === n.zone), { fresh, via: msg.via || null }); else wingUi.load(S.L, [], { fresh: true });
+  }
+  S.loadWingLocks = loadWingLocks;
+  // where you stand, in the wing's own frame: its doors open as you come up to them
+  const atInWing = () => { const n = S.lockWing, w = S.walk?.at; if (!n?.L || !w || !S.L) return null; const q = n.L.local(S.L.world(w[0], w[1], 0)); return [q[0], q[1]]; };
   // a lift car's panel: the same kind of hologram, with a button for each floor (room-lift.js)
   const liftUi = createRoomLift({ host, project: (p, w, h) => R.project(p, w, h), press: (n) => pressFloor(n) });
   // a depot shed's lift and the truck on it (room-hoist.js); nothing in any other room
@@ -625,7 +655,7 @@ function openStage(msg) {
     // arranging, the room is drawn from the draft (room-arrange.js apply): S.pieces stays the server's
     const wd = S.wallDrag?.kind === 'piece' ? S.wallDrag : null;
     const pieces = S.arrange?.on ? S.arrange.apply(S.pieces) : wd ? S.pieces.map((p) => (p.id === wd.id ? { ...p, spot: wd.spot } : p)) : S.pieces;
-    const L = roomLayout(S.spec, pieces);
+    const L = withWings(roomLayout(S.spec, pieces), pieces);
     const was = S.walk ? { at: S.walk.at, sat: S.walk.sat } : null;
     // walked in from the next room: just inside the doorway you came through, facing in
     const via = !was && msg.via ? (S.spec.openings || []).find((o) => o.to === msg.via) : null;
@@ -643,6 +673,7 @@ function openStage(msg) {
     // (a new room starts its doors shut, but for the one you came through; the same room keeps them where they are)
     lockUi.load(L, locksWithGlass(), { fresh: !keepPlace, via: msg.via || null });
     loadLanding(L);
+    loadWingLocks(!keepPlace);
     // in a car, its own panel; on a landing, the panel of the car next door, so it's there before you step in
     const car = S.spec.lift ? null : nextDoor.find((n) => n.lift && n.L);
     if (car) liftUi.load(car.L, { ...car.spec, lift: car.lift }, true); else liftUi.load(L);
@@ -720,7 +751,7 @@ function openStage(msg) {
     // ⚠ PAST THE BACK WALL ISN'T ALWAYS THE EN-SUITE. A building's doorway can be in the same wall (Solenne 30-B's
     // west door), and stepping through it sent `in` and `west` in one frame. Only the en-suite's own width counts,
     // and not while a doorway is being crossed.
-    if (S.going || openingCrossed(L, w.at)) return;
+    if (S.going || openingCrossed(L, w.at, w.ground)) return;
     const A = L.annex, inSpan = !Number.isFinite(A.u0) || (w.at[0] > A.u0 - 0.15 && w.at[0] < A.u1 + 0.15);
     const want = !inAnnex(L, w.at[1], w.at[0]) ? msg.zone : inSpan ? S.spec.annex.zone : S.here;
     if (want === S.here) return;
@@ -745,13 +776,15 @@ function openStage(msg) {
     if (!L?.spec.openings || !w?.at || w.sat || S.leaving) return;
     if (S.going) {
       if (now - S.going.t < 1800) return;
-      const o = S.going.o, back = heldAtDoor(L, o, w.at);
+      const o = S.going.o, back = S.going.wing ? wingHeld(S.going.wing, o, w.at) : heldAtDoor(L, o, w.at);
       S.going = null;
       w.moveTo(back);
       flash(o.kind === 'stair' ? `You can't get ${o.dir} the stairs.` : "The door won't let you through.", false);
       return;
     }
-    const o = openingCrossed(L, w.at);
+    // the whole wall onto a wing isn't a doorway: its floor is this room's (withWings)
+    const o0 = openingCrossed(L, w.at, w.ground), o = o0?.whole && wingZones.has(o0.to) ? null : o0;
+    if (!o && watchWingDoorways(now)) return;
     // ⚠ JUST THROUGH FROM THE NEXT ROOM, YOU'RE STILL IN THIS ROOM'S WALL. The two rooms' walls stand back to back,
     // so the spot where the last room called you through is 0.2 m short of where this one calls you in. Arriving
     // there used to jump you forward to this room's side of the line, every crossing a quick server answered. Now
@@ -771,6 +804,46 @@ function openStage(msg) {
     if (lockUi.enter(o.to) !== 'go') { w.moveTo(heldAtDoor(L, o, w.at)); return; }
     S.going = { o, t: now };
     sendCmd(o.dir);
+  }
+
+  // A WING (flags.room.wing_of) IS THIS ROOM'S FLOOR: a flat's hall open whole onto its living room. Its rectangle is
+  // walked as one of this room's (room-layout.js wingRects), and its own doorways, the lobby's and the bedroom's, are
+  // crossed from here: the server gave this room the wing's exits (server/engine/world.js applyWings), so it's the
+  // same `move <dir>`. Each is checked in the wing's own frame, as its room would.
+  let wingZones = new Set();
+  const wingsHere = () => nextDoor.filter((n) => n.spec?.wing_of === msg.zone && n.L);
+  function withWings(L, pieces) {
+    const ws = wingsHere();
+    wingZones = new Set(ws.map((n) => n.zone));
+    if (!ws.length) return L;
+    // a rectangle in the wing's frame [u0, u1, v0, v1], as one in this room's
+    const box = (n, [u0, u1, v0, v1]) => {
+      const c = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => L.local(n.L.world(u, v, 0)));
+      return [Math.min(...c.map((p) => p[0])), Math.max(...c.map((p) => p[0])), Math.min(...c.map((p) => p[1])), Math.max(...c.map((p) => p[1]))];
+    };
+    const wingRects = ws.map((n) => box(n, [-n.L.w / 2, n.L.w / 2, 0, n.L.d]));
+    const wingStrips = ws.flatMap((n) => doorwaysOf(n.spec).filter((o) => o.to !== msg.zone && o.kind !== 'stair').map((o) => box(n, openingStrip(n.spec, o, 0.9 * (n.L.ft || 1), n.L.radius))));
+    return roomLayout({ ...S.spec, wingRects, wingStrips }, pieces);
+  }
+  const toWing = (n, at) => { const p = S.L.world(at[0], at[1], 0), q = n.L.local(p); return [q[0], q[1]]; };
+  const fromWing = (n, at) => { const p = n.L.world(at[0], at[1], 0), q = S.L.local(p); return [q[0], q[1]]; };
+  const wingHeld = (n, o, at) => fromWing(n, heldAtDoor(n.L, o, toWing(n, at)));
+  function watchWingDoorways(now) {
+    const w = S.walk;
+    for (const n of wingsHere()) {
+      const at = toWing(n, w.at), o = openingCrossed(n.L, at, w.ground);
+      if (!o || o.to === msg.zone) continue;
+      if (S.came) {
+        const past = o.to === S.came.to ? pastDoor(n.L, o, at) : null;
+        if (past === null || past > S.came.past + 0.03) S.came = null;
+        else { S.came.past = Math.min(S.came.past, past); return true; }
+      }
+      if (lockUi.enter(o.to) !== 'go') { w.moveTo(wingHeld(n, o, w.at)); return true; }
+      S.going = { o, t: now, wing: n };
+      sendCmd(o.dir);
+      return true;
+    }
+    return false;
   }
 
   // The en-suite's door: shut behind a resident in there, and it stays shut till they come out. It used to give as
@@ -801,18 +874,6 @@ function openStage(msg) {
   // A Cachet going round: lifted out of the room and turned on the people's layer, then put back as
   // whatever's facing out now.
   S.turn = (piece, was) => { S.spin = { turning: { id: piece.id, from: was, to: piece.form }, t0: performance.now(), mesh: null }; };
-  // a heavy part seating home: a low thump, a short knock of metal, a little grit
-  function chunk(i) {
-    const f = 1 + ((i * 37) % 7 - 3) * 0.04;
-    try {
-      window.AudioEngine?.playSfx({ id: 'sfx_cachet_chunk', name: 'sfx_cachet_chunk', category: 'sfx', priority: 3, config: { duration: 0.35, layers: [
-        { waveform: 'sine', freq: 70 * f, pitchBend: { to: 44 * f, time: 0.12 }, adsr: { a: 0.002, d: 0.16, s: 0, r: 0.08 }, gain: 0.45 },
-        { waveform: 'square', freq: 210 * f, filter: { type: 'lowpass', freq: 900, q: 1.2 }, adsr: { a: 0.001, d: 0.05, s: 0, r: 0.04 }, gain: 0.08 },
-        { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 1400 * f, q: 1.6 }, adsr: { a: 0.001, d: 0.06, s: 0, r: 0.04 }, gain: 0.07 },
-      ] } }, 0.5);
-    } catch { /* silent is still a reveal */ }
-  }
-  // the mechanism's own noises: the latch letting go and dropping home, and the motor under it
   // A high five's slap and a fist bump's knock, at the moment the two hands meet (actor3d.js highFivePose and
   // fistBumpPose). Only the right-handed half of a pair sounds, so a pair is heard once.
   const CONTACT = {
@@ -828,47 +889,13 @@ function openStage(msg) {
     const c = CONTACT[clip];
     if (c) setTimeout(() => cachetSfx(c.id, c.dur, c.layers, c.vol), c.at * dur * 1000);
   }
-  function cachetSfx(id, duration, layers, vol = 0.5) {
-    try { window.AudioEngine?.playSfx({ id, name: id, category: 'sfx', priority: 3, config: { duration, layers } }, vol); } catch { /* silent is still a reveal */ }
-  }
-  const latch = (home) => cachetSfx(home ? 'sfx_cachet_lock' : 'sfx_cachet_unlatch', 0.3, [
-    { waveform: 'square', freq: home ? 1800 : 2400, filter: { type: 'bandpass', freq: home ? 2200 : 3000, q: 4 }, adsr: { a: 0.001, d: 0.025, s: 0, r: 0.02 }, gain: 0.12 },
-    { waveform: 'noise', noiseMix: 1, filter: { type: 'highpass', freq: 3500, q: 0.8 }, adsr: { a: 0.001, d: 0.03, s: 0, r: 0.02 }, gain: 0.08 },
-    { waveform: 'sine', freq: home ? 90 : 140, pitchBend: { to: home ? 52 : 110, time: 0.1 }, adsr: { a: 0.002, d: 0.14, s: 0, r: 0.06 }, gain: home ? 0.5 : 0.22 },
-  ]);
-  const motor = (ms) => cachetSfx('sfx_cachet_motor', ms / 1000, [
-    { waveform: 'sawtooth', freq: 62, pitchBend: { to: 78, time: ms / 2000 }, filter: { type: 'lowpass', freq: 420, q: 2 }, adsr: { a: 0.35, d: 0.2, s: 0.7, r: 0.5 }, gain: 0.07 },
-    { waveform: 'sine', freq: 124, adsr: { a: 0.4, d: 0.2, s: 0.6, r: 0.5 }, gain: 0.05 },
-    { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 700, q: 1.4 }, adsr: { a: 0.5, d: 0.2, s: 0.5, r: 0.5 }, gain: 0.03 },
-  ], 0.4);
-  // A turntable's half turn, from 0 to 1 over the move: a little kick back as the latch lets go, a slow
-  // start for the weight of it, a run, then past home by a few degrees and back as it drops on the latch
-  function turnProfile(k) {
-    const KICK = 0.08, RUN = 0.86;
-    if (k < KICK) return -0.012 * Math.sin(Math.PI * k / KICK);
-    if (k < RUN) { const x = (k - KICK) / (RUN - KICK); return 1.025 * (x * x * x * (x * (x * 6 - 15) + 10)); }
-    const x = (k - RUN) / (1 - RUN);
-    return 1 + 0.025 * Math.cos(1.5 * Math.PI * x) * (1 - x);
-  }
   function watchSpin(now) {
     const sp = S.spin;
     if (!sp?.mesh) return;
-    const ms = sp.mesh.asm ? ASSEMBLE_MS : SPIN_MS, k = Math.min(1, (now - sp.t0) / ms);
-    if (!sp.started) { sp.started = true; latch(false); motor(ms * (sp.mesh.asm ? 0.9 : 0.82)); }
-    if (!sp.mesh.asm && !sp.locked && k >= 0.86) { sp.locked = true; latch(true); }
-    if (sp.mesh.asm) { const b = assembleBatch(sp.mesh, k); R.setPeople(b); R.setPropsGlass(b.glass); }
-    else R.setPeople(spinBatch(sp.mesh, turnProfile(k) * Math.PI));
-    // each part that arrives lands with a chunk; parts that land together chunk once
-    if (sp.mesh.asm) {
-      sp.landed ||= new Set();
-      for (const m of sp.mesh.moves) {
-        const at = m.land, key = at?.toFixed(2);   // the k each unit locks home at (gl/room-mesh.js assembly)
-        if (at == null || k < at || sp.landed.has(key)) continue;
-        sp.landed.add(key);
-        chunk(sp.landed.size);
-      }
-    }
-    if (k < 1) return;
+    const step = cachetStep(sp, now);
+    R.setPeople(step.batch);
+    if (step.glass) R.setPropsGlass(step.glass);
+    if (!step.done) return;
     if (sp.mesh.asm) R.setPropsGlass(null);
     S.spin = null;
     R.setPeople({ data: new Float32Array(0), n: 0 });
@@ -1385,7 +1412,8 @@ function openStage(msg) {
   // Nothing is written until its Save, which is the `arrange layout` verb.
   const setRoomWhole = R.setRoom;
   // (and while the Pack has the camera going round you: room-pack.js, packView)
-  R.setRoom = (m, paint) => setRoomWhole(S.arrange?.on ? S.arrange.cut(m) : S.packCam ? packCut(m) : m, paint);
+  // (arranging, roomMesh leaves the rooms next door out: nothing in them can be picked from here)
+  R.setRoom = (m, paint) => setRoomWhole(S.arrange?.on ? S.arrange.cut(m) : S.packCam ? packCut(m) : S.extCam ? extCut(m) : m, paint);
   function startArrange() {
     if (!(msg.mine || msg.admin) || S.arrange?.on || S.morph?.on || S.cooking || !S.L) return;
     hoverEl.hidden = true;
@@ -1401,6 +1429,8 @@ function openStage(msg) {
     rebuild();
   }
   root.querySelector('.rs-arrange')?.addEventListener('click', () => startArrange());
+  // GLASS or ROOM (interior-view.js): to GLASS, the room is asked for again and the street view takes it
+  bindInteriorToggle(root.querySelector('.rs-iv'), () => sendCmdQuiet('room'));
   const vatBtn = root.querySelector('.rs-vattest');
   vatBtn?.addEventListener('click', () => sendCmd('room vatdrop'));
 
@@ -1712,6 +1742,8 @@ function openStage(msg) {
     const was = lampOn;
     lampOn = switchOn && power !== 'off';
     showLamp();
+    // a wing goes on and off with this room (reshell lights it from this room's switch)
+    if (lampOn !== was && nextDoor.some((n) => n.spec?.wing_of === msg.zone)) reshell();
     if (lampOn !== was) rebuild();
   };
   // dimming needs no rebuild, only the lamps' own light: turning it up from off does
@@ -1859,9 +1891,42 @@ function openStage(msg) {
     return out;
   }
   function packView(open) {
+    if (open && S.extCam) S.extCam = null;
     const was = !!S.packCam;
     S.packCam = open && S.L && S.walk?.at ? { yaw: seat.yaw + Math.PI, pitch: PACK_PITCH, zoom: 1, goal: { yaw: seat.yaw + Math.PI, pitch: PACK_PITCH, zoom: 1 }, face: seat.yaw, t: 0 } : null;
     if (was !== !!S.packCam && S.mesh) R.setRoom(S.mesh, paint);
+  }
+  // THE VIEW FROM BEHIND YOU (V), as on the street: the camera EXT_BACK behind you and over your head, turning as you
+  // turn, and you drawn walking (mirrorBody). The walls come down as they do for the Pack (cutaway), so it can stand
+  // behind you anywhere in the room; the furniture stays.
+  const EXT_BACK = 2.6, EXT_UP = 0.55, EXT_AIM = 1.45, EXT_FOV = 60;
+  const extCuts = new WeakMap();
+  function extCut(m) {
+    const c = extCuts.get(m);
+    if (c && c.L === S.L) return c.m;
+    const out = { ...cutaway(m, S.L), lamps: m.lamps, windows: m.windows };
+    extCuts.set(m, { L: S.L, m: out });
+    return out;
+  }
+  function extView(on = !S.extCam) {
+    const was = !!S.extCam;
+    S.extCam = on && S.L && S.walk?.at && !S.packCam ? { t: 0, yaw: seat.yaw } : null;
+    if (was !== !!S.extCam && S.mesh) R.setRoom(S.mesh, paint);
+  }
+  function extCamNow(now) {
+    const E = S.extCam, L = S.L, w = S.walk;
+    if (!E || !L || !w?.at) return null;
+    const dt = E.t ? Math.min(0.1, (now - E.t) / 1000) : 1, k = 1 - Math.exp(-dt * 10);
+    E.t = now;
+    let dy = seat.yaw - E.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); E.yaw += dy * k;
+    const m = S.spec.unit === 'ft' ? FT_PER_M : 1, s = w.sat, at = s ? [s.u, s.v] : w.at;
+    // looked down, the eye rides EXT_UP over the shoulder; brought level it drops to shoulder height, so the
+    // camera can sit flat behind you and look along the floor rather than always over your head
+    const pitch = Math.max(-1.1, Math.min(0.3, (seat.pitch || 0) - 0.22)), cp = Math.cos(pitch), d = EXT_BACK * m;
+    const up = EXT_UP * Math.max(0, Math.min(1, -pitch / 0.45));
+    const c = L.world(at[0], at[1], (s ? 0.9 : EXT_AIM) * m);
+    const eye = [c[0] - Math.sin(E.yaw) * cp * d, c[1] - Math.sin(pitch) * d + up * m, c[2] - Math.cos(E.yaw) * cp * d];
+    return { eye, yaw: E.yaw, pitch, fov: EXT_FOV, mode: 'free', subject: Math.hypot(eye[0] - c[0], eye[1] - c[1], eye[2] - c[2]) };
   }
   function packTurn(dYaw = 0, dPitch = 0, zoom = 1) {
     const g = S.packCam?.goal;
@@ -1886,7 +1951,7 @@ function openStage(msg) {
     const eye = [c[0] - Math.sin(pc.yaw) * cp * d, c[1] - Math.sin(pc.pitch) * d, c[2] - Math.cos(pc.yaw) * cp * d];
     const nx = ((r.left + r.width / 2) - (cr.left + cr.width / 2)) / (cr.width / 2), ny = ((cr.top + cr.height / 2) - (r.top + r.height / 2)) / (cr.height / 2);
     const ax = Math.atan(nx * Math.tan(half) * aspect), ay = Math.atan(ny * Math.tan(half));
-    return { eye, yaw: pc.yaw + ax, pitch: pc.pitch - ay, fov: PACK_FOV, mode: 'free' };
+    return { eye, yaw: pc.yaw + ax, pitch: pc.pitch - ay, fov: PACK_FOV, mode: 'free', subject: d };
   }
   // your body for it: stood where you are, or in your seat, dressed from the Pack (kept per outfit)
   let packFig = { sig: null, fig: null };
@@ -1906,7 +1971,7 @@ function openStage(msg) {
     const w = S.walk;
     if (!w?.at || !S.L) return null;
     const mine = S.people.find((p) => p.id === S.you), base = (mine && figOf(mine)) || figOf({ look: lookOfPlayer({}) }) || {};
-    const items = S.pack?.worn(), sex = mine?.sex || 'male';
+    const items = S.pack?.worn() || mine?.worn || [], sex = mine?.sex || 'male';
     const sig = items ? items.filter((x) => x.worn && x.slot).map((x) => x.id).join(',') : '';
     if (packFig.sig !== sig || packFig.base !== base) packFig = { sig, base, fig: items ? { ...base, ...figureWorn(items, { sex, skin: base.skin || null }) } : base };
     const s = w.sat;
@@ -1961,7 +2026,7 @@ function openStage(msg) {
   function restingSheets() {
     if (!S.L) return [];
     const runs = runsNow().filter(({ g }) => g.set !== S.scene?.set);
-    return sheetDecals(S.L, runs, new Set(runs.filter(({ g }) => isWhole(g) && seenJoin(g.set)).map(({ g }) => g.set)), { laid: !!S.arrange?.on });
+    return sheetDecals(S.L, runs, new Set(runs.filter(({ g }) => isWhole(g) && seenJoin(g.set)).map(({ g }) => g.set)), { laid: S.arrange?.on ? (wall) => !S.arrange.standing(wall) : false });
   }
   function skipOnTap(e) { if (S.scene) { S.scene.skip(); e.stopPropagation(); e.preventDefault(); } }
   function startJoin(set) {
@@ -2005,7 +2070,7 @@ function openStage(msg) {
     label: 'the wall in here', ground: 'plaster',
     aim: () => (S.L && S.walk?.at ? aimWall(S.L, seat.eye, seat.yaw || 0, seat.pitch || 0) : null),
     // the piece as this room's wall will have it, so what goes on in the session is what stays up
-    bake: (text, runs, face, finish) => bakeRoomTag({ t: text, r: runs, f: face, x: finish, v: tagVariant(S.here || S.msg.zone) }),
+    bake: (text, runs, face, finish, back) => bakeRoomTag({ t: text, r: runs, f: face, x: finish, b: back, v: tagVariant(S.here || S.msg.zone) }),
     preview(src, fresh, len = 12) {
       if (!src) { S.sprayLive = null; paintTags(); return; }
       if (!S.sprayLive) {
@@ -2031,21 +2096,26 @@ function openStage(msg) {
   // under the pointer at once, here (catTouch: he leans and rubs into your hand, or turns round at you), and every
   // PET_EVERY of stroking it's sent as the typed 'pet <cat> <spot>', so the server's ladder runs and everybody in the
   // room sees him answer. Hovering over his face, he looks at the pointer.
-  const PET_EVERY = 1100, PET_REACH = 1.5;
+  const PET_EVERY = 1100, PET_REACH = 1.5, DANCER_EVERY = 1800;
+  const misOn = () => state.player?.mis_enabled === 1 || state.player?.mis_enabled === true;
   const PET_SAY = { chin: 'Scratch under the chin', cheek: 'Rub his cheek', head: 'Stroke his head', ears: 'Rub behind the ears', back: 'Stroke his back', tail: 'Stroke his tail', paws: 'Touch a paw', belly: 'Rub his belly' };
   let petting = null;
   const catUnder = (x, y, w, h) => (S.walk && S.beasts?.some((b) => b?.cat) ? catHit(R.project, x, y, w, h, S.beasts) : null);
   const catNear = (id) => { const A = catActors().get(id), me = S.walk?.at; return !!A && !!me && Math.hypot(A.at[0] - me[0], A.at[1] - me[1]) <= PET_REACH; };
-  const petSend = (p) => { sendCmdQuiet((p.person ? 'caress ' : 'pet ') + p.name + ' ' + p.spot); p.sent = performance.now(); p.moved = 0; if (p.person) S.tickle.set(p.id, performance.now() + 1600); };
-  // TICKLING SOMEBODY WHO'S YOURS (plugins/consort life.js): the same press-and-drag, on a person the server marks
-  // `keeper` as you. The spot is how far down them the pointer is; they laugh and squirm at once here, and every
-  // PET_EVERY of it is sent as the typed 'caress <name> <spot>', so the server's ladder runs and the room sees it.
-  S.tickle = new Map();   // person id → performance.now() the squirm lasts until
-  const TICKLE_SAY = { hair: 'Ruffle their hair', cheek: 'Touch their cheek', neck: 'Tickle their neck', shoulder: 'Squeeze a shoulder', back: 'Tickle their back', waist: 'Tickle their sides', thigh: 'Tickle a knee', hand: 'Take their hand' };
-  const tickleAt = (x, y, w, h) => {
+  const petSend = (p) => { sendCmdQuiet((p.dancer ? 'touch ' : p.person ? 'caress ' : 'pet ') + p.name + ' ' + p.spot); p.sent = performance.now(); p.moved = 0; if (p.person) caressNow(p.id, p.spot); };
+  // CARESSING SOMEBODY WHO'S YOURS (plugins/consort life.js): the same press-and-drag, on a person the server marks
+  // `keeper` as you. The spot is how far down them the pointer is; they lean into your hand there at once (room-people.js
+  // `caress`), and every PET_EVERY of it is sent as the typed 'caress <name> <spot>', so the server's ladder runs and the
+  // room sees it.
+  S.caress = new Map();   // person id → { until: performance.now() the touch lasts till, spot: where your hand is }
+  const caressNow = (id, spot) => S.caress.set(id, { until: performance.now() + 1600, spot });
+  const CARESS_SAY = { hair: 'Ruffle their hair', cheek: 'Touch their cheek', neck: 'Caress their neck', shoulder: 'Squeeze a shoulder', back: 'Caress their back', waist: 'Caress their waist', thigh: 'Caress a knee', hand: 'Take their hand' };
+  const caressAt = (x, y, w, h) => {
     if (!S.walk) return null;
     const p = personAt(x, y, w, h);
-    if (!p?.keeper || p.keeper !== S.you) return null;
+    // or a dancer, for anybody with MIS on (plugins/strippers): sent as MIS's 'touch <name> <spot>', past the bouncer
+    const dancer = !!p?.dancer && misOn();
+    if (!dancer && (!p?.keeper || p.keeper !== S.you)) return null;
     const pl = placeOf(p);
     const base = S.L.baseAt(pl.at[0], pl.at[1]), top = pl.pose === 'lie' ? (pl.top || 0.4) + 0.5 : (pl.pose === 'sit' ? 1.45 + (pl.lift || 0) : 1.95) + base;
     const a = R.project(S.L.world(pl.at[0], pl.at[1], top), w, h), b = R.project(S.L.world(pl.at[0], pl.at[1], base), w, h);
@@ -2053,7 +2123,7 @@ function openStage(msg) {
     const f = (y - a.y) / Math.max(1, b.y - a.y), side = Math.abs(x - (a.x + b.x) / 2) / Math.max(12, (b.y - a.y) * 0.3);
     const spot = f < 0.09 ? 'hair' : f < 0.15 ? 'cheek' : f < 0.2 ? 'neck' : side > 0.6 && f < 0.55 ? (f < 0.3 ? 'shoulder' : 'hand') : f < 0.4 ? 'back' : f < 0.56 ? 'waist' : 'thigh';
     const me = S.walk.at, near = Math.hypot(pl.at[0] - me[0], pl.at[1] - me[1]) <= PET_REACH + 0.3;
-    return { id: p.id, name: String(p.name).split(/\s+/)[0], spot, near, person: true };
+    return { id: p.id, name: String(p.name).split(/\s+/)[0], spot, near, person: true, ...(dancer ? { dancer: true } : {}) };
   };
   // a chessboard with your game on it: pick a man up and put him down (gl/room-chess-play.js). The man in your hand is
   // off his square in the mesh (the piece's board swapped till you let go) and drawn in the props layer.
@@ -2091,11 +2161,11 @@ function openStage(msg) {
     // pressing on a cat starts stroking it, not looking round
     if (e.button === 0) {
       const b = host.getBoundingClientRect(), hit = catUnder(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
-      const tk = !hit && tickleAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
+      const tk = !hit && caressAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
       if (tk) {
         if (!tk.near) { flash(`${tk.name} is out of reach.`, false); return; }
         petting = { ...tk, x: e.clientX, y: e.clientY, moved: 0, sent: 0, pointer: e.pointerId };
-        S.tickle.set(tk.id, performance.now() + 1600);
+        caressNow(tk.id, tk.spot);
         host.style.cursor = 'grabbing';
         try { host.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
         e.preventDefault();
@@ -2255,11 +2325,11 @@ function openStage(msg) {
       petting.moved += Math.hypot(e.clientX - petting.x, e.clientY - petting.y);
       petting.x = e.clientX; petting.y = e.clientY;
       if (petting.person) {
-        const tk = tickleAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
+        const tk = caressAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
         if (tk && tk.id === petting.id) {
           petting.spot = tk.spot;
-          if (petting.moved > 6) S.tickle.set(tk.id, performance.now() + 1600);
-          if (petting.moved > 24 && performance.now() - petting.sent > PET_EVERY) petSend(petting);
+          if (petting.moved > 6) caressNow(tk.id, tk.spot);
+          if (petting.moved > 24 && performance.now() - petting.sent > (petting.dancer ? DANCER_EVERY : PET_EVERY)) petSend(petting);
         }
         return;
       }
@@ -2267,7 +2337,7 @@ function openStage(msg) {
       if (hit && hit.id === petting.id) {
         petting.spot = hit.spot;
         catTouch(hit.id, { ...hit, down: true });
-        if (petting.moved > 24 && performance.now() - petting.sent > PET_EVERY) petSend(petting);
+        if (petting.moved > 24 && performance.now() - petting.sent > (petting.dancer ? DANCER_EVERY : PET_EVERY)) petSend(petting);
       }
       return;
     }
@@ -2281,11 +2351,11 @@ function openStage(msg) {
         hoverEl.style.left = (e.clientX - b.left + 16) + 'px'; hoverEl.style.top = (e.clientY - b.top + 12) + 'px';
         return;
       }
-      const tk = tickleAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
+      const tk = caressAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
       if (tk) {
         host.style.cursor = 'grab';
         hoverEl.hidden = false;
-        hoverEl.textContent = tk.near ? `${tk.name}: ${TICKLE_SAY[tk.spot].toLowerCase()}` : tk.name;
+        hoverEl.textContent = tk.near ? `${tk.name}: ${CARESS_SAY[tk.spot].toLowerCase()}` : tk.name;
         hoverEl.style.left = (e.clientX - b.left + 16) + 'px'; hoverEl.style.top = (e.clientY - b.top + 12) + 'px';
         return;
       }
@@ -2329,11 +2399,14 @@ function openStage(msg) {
     // a vending machine's button, or its plug, pressed on the machine itself
     const vh = vendorUi.hitAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height, S.walk.at);
     if (vh) { if (vh.act.verb === 'vendpress') vendorUi.press(vh.piece.id, vh.act.item); S.listenUntil = performance.now() + 2500; sendCmd(vh.act.cmd); return; }
-    const who = personAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
-    if (who) { S.held = { who: who.id, at: [...S.walk.at] }; return; }
     // the fire's dial, before the fireplace it's on
     const dial = dialAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
     if (dial) { if (fireDialOpen === dial) closeFire(); else openFire(dial); return; }
+    // A click no longer picks a person, seat or station: it fired by accident while looking round. F uses what
+    // you're aimed at (room-walk's onUse). Set CLICK_PICKS true to bring the click back.
+    if (!CLICK_PICKS) return;
+    const who = personAt(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
+    if (who) { S.held = { who: who.id, at: [...S.walk.at] }; return; }
     const hit = S.walk.hit(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
     const id = hit?.station?.piece ?? hit?.seat?.piece, piece = S.pieces.find((p) => p.id === id);
     if (!piece) { S.held = null; return; }
@@ -2377,6 +2450,8 @@ function openStage(msg) {
         return;
       }
     }
+    // the tutorial's FOV is the camera's own: only its shots zoom (environment.js isEnvUnreal, the prologue's zones)
+    if (isEnvUnreal()) return;
     seat.fov = Math.max(30, Math.min(95, seat.fov * (e.deltaY > 0 ? 1.06 : 1 / 1.06))); }, { passive: false });
   let flashT = 0;
   function flash(text, ok) {
@@ -2431,16 +2506,13 @@ function openStage(msg) {
     if (k === 'Escape' && (!fireHud.hidden || !lightHud.hidden)) { closeFire(); e.preventDefault(); return; }
     if (/^[1-9]$/.test(k) && S.card?.acts[k - 1]) { if (!e.repeat) runAct(S.card.acts[k - 1]); e.preventDefault(); return; }
     // sat in a hand at a card table, C is your cards (tap to turn them up, hold to look) and V the view from the ceiling
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && (k === 'c' || k === 'C' || k === 'v' || k === 'V') && pokerSeated()) {
-      if (!e.repeat) { if (k === 'v' || k === 'V') { S.pokerTop = !S.pokerTop; pokerBar(); } else peekPress(); }
-      e.preventDefault(); return;
-    }
-    if (S.pokerTop && k === 'Escape') { S.pokerTop = false; pokerBar(); e.preventDefault(); return; }
+    if (pokerHud.keyDown(e)) { e.preventDefault(); return; }
     if (S.walk?.key(e, true)) { e.preventDefault(); return; }
     if (k === 'Escape' && S.held) { S.held = null; e.preventDefault(); }
     // Escape never closes the stage: the toolbar's Close button does (David, 2026-11-12)
     // T, I and P are the dock's (foot-dock.js), as they are on the street
     if (dock.key(e)) e.preventDefault();
+    else if ((k === 'v' || k === 'V') && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) extView(); e.preventDefault(); }
     else if ((k === 'g' || k === 'G') && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) openCan(); e.preventDefault(); }
     else if ((k === 'b' || k === 'B') && (msg.mine || msg.admin) && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) startArrange(); e.preventDefault(); }
     else if (k === 'l' || k === 'L') { toggleLamp(); e.preventDefault(); }
@@ -2457,7 +2529,7 @@ function openStage(msg) {
     else if (k === 'ArrowDown') { turn(0, 20); e.preventDefault(); }
   };
   const onKeyUp = (e) => {
-    if ((e.key === 'c' || e.key === 'C') && peekDown) { peekRelease(); return; }
+    if (pokerHud.keyUp(e)) return;
     if (!ui?.hands?.key(e, false)) S.walk?.key(e, false);
   };
   document.addEventListener('keydown', onKey);
@@ -2666,6 +2738,32 @@ function openStage(msg) {
     // how hard the line is said (client/shared/delivery.js): the face widens for a yell
     return m ? (l.effort ? { ...m, effort: l.effort } : m) : undefined;
   };
+  // Clothes off one at a time (client/shared/undress.js): the server's count (`undress.off`) moves at once, but the
+  // figure keeps the garment on until the clip for it gets to where it leaves the body (RELEASE), so it comes off in
+  // the hands. Each further one waits for the last clip to finish. Sitting, lying or walking, there's no clip: it's
+  // just off. RAM only, per person in the room; on first sight they're as the count says.
+  const undoing = new Map();
+  function undressing(p, pl, now) {
+    const want = p.undress?.off || 0;
+    let u = undoing.get(p.id);
+    if (!u) { undoing.set(p.id, { shown: want, clip: null, t0: 0, layers: p.undress?.layers || [] }); return null; }
+    if (p.undress?.layers) u.layers = p.undress.layers;
+    if (u.clip) {
+      const ph = (now - u.t0) / 1000 / clipDur(u.clip);
+      if (!u.done && ph >= (RELEASE[u.clip] ?? 0.5)) { u.shown = Math.max(0, u.shown + u.dir); u.done = true; }
+      if (ph < 1) return { clip: u.clip, phase: Math.min(0.999, ph) };
+      u.clip = null;
+    }
+    if (want === u.shown) return null;
+    if (pl.pose !== 'stand' || pl.clip === 'walk' || !u.layers.length) { u.shown = want; return null; }
+    u.dir = want > u.shown ? 1 : -1; u.done = false; u.t0 = now;
+    u.clip = u.dir > 0 ? undressClip(u.layers[u.shown]) : 'redress';
+    return { clip: u.clip, phase: 0 };
+  }
+  const undressOf = (p) => {
+    const u = undoing.get(p.id), off = u ? u.shown : p.undress?.off || 0;
+    return off > 0 && p.undress?.layers ? { undress: { layers: p.undress.layers, off } } : {};
+  };
   const SIT_DOWN = 1100, SIT_UP = 700;
   function eased(p, pl) {
     const now = performance.now(), k = 1 - Math.exp(-Math.min(0.1, (now - easedAt) / 1000) * 9), e = shown.get(p.id);
@@ -2687,6 +2785,9 @@ function openStage(msg) {
       if (onceFrom.get(p.id)?.clip !== k) { onceFrom.set(p.id, { clip: k, t0: now }); contactSound(out.clip, once); }
       out.phase = Math.min(0.999, (now - onceFrom.get(p.id).t0) / 1000 / once);
     }
+    // a garment coming off (or going back on), in the clip for it, over the line that said so
+    const ud = undressing(p, pl, now);
+    if (ud) { out.clip = ud.clip; out.phase = ud.phase; }
     if (pl.pose === 'lie') return out;
     if (!e || Math.hypot(e.at[0] - pl.at[0], e.at[1] - pl.at[1]) > 2) { shown.set(p.id, { at: [...pl.at], yaw: pl.yaw, pose: pl.pose }); return out; }
     // sitting down and getting up: from on their feet to the seat's clip over SIT_DOWN, turning to face out first
@@ -2713,11 +2814,14 @@ function openStage(msg) {
   // what's in their right hand (gl/figure-reach.js HELD)
   const ACT_CLIP = { eat: ['eat', 'sitEat'], drink: ['drink', 'sitDrink'], smoke: ['smoke', 'sitSmoke'], swallow: ['swallow', 'sitPill'], inject: ['inject', 'sitTie'], snort: ['snort', 'sitLine'], huff: ['huff', 'sitHuff'], tip: ['tipOffer', 'sitTipOffer'] };
   const acted = (p, pl) => (!p.act || !ACT_CLIP[p.act] || !pl || pl.pose === 'lie' || pl.clip === 'walk' ? pl : { ...pl, clip: ACT_CLIP[p.act][pl.pose === 'sit' ? 1 : 0] });
-  // being tickled (by you, here, at once; or by anybody, as the server's `tickled` says): they laugh, and
-  // figurePeople shakes them on the spot (room-people.js `tickle`). Lying down, it's the laugh without the clip.
-  const tickled = (p, pl) => {
-    if (!(p.tickled || (S.tickle?.get(p.id) || 0) > performance.now()) || p.asleep || p.out) return {};
-    return { tickle: 1, mood: { m: 'laughing', i: 1, s: 2 }, ...(pl.pose === 'stand' && pl.clip !== 'walk' ? { clip: 'laugh' } : {}) };
+  // being caressed (by you, here, at once; or by anybody, as the server's `tickled` says): their eyes half shut and
+  // they lean into the hand where it is, breathing slower (room-people.js `caress`). Your own touch says where it is
+  // and where you're stood, so they lean your way; somebody else's, seen from across the room, is the look and the breath.
+  const caressed = (p) => {
+    const c = S.caress?.get(p.id), mine = !!c && c.until > performance.now();
+    if (!(p.tickled || mine) || p.asleep || p.out) return {};
+    const me = mine && S.walk?.at;
+    return { caress: { spot: mine ? c.spot : null, ...(me ? { from: S.L.world(me[0], me[1], 0) } : {}) }, mood: { m: 'tender', i: 0.85 } };
   };
   const bodiesNow = () => {
     const bodies = [];
@@ -2730,7 +2834,7 @@ function openStage(msg) {
       if (pl?.at && S.talk?.who === p.name && pl.pose === 'stand' && pl.clip !== 'walk') pl = { ...pl, yaw: S.talk.faceYou(p.name, S.L.world(pl.at[0], pl.at[1], 0), seat) ?? pl.yaw };
       // `rest` and `manner` pick what they idle at: asleep, out cold, or at work behind a bar, and `watch` is a dancer they
       // keep looking at (plugins/roomstage)
-      if (pl) bodies.push({ id: p.id, ...eased(p, pl), dress: dressOf(p.order), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel, ...(p.gait ? { gait: p.gait } : {}), mouth: mouthOf(p.name), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood, meal: p.meal, ...(p.watch ? { watch: S.L.world(p.watch[0], p.watch[1], p.watch[2]) } : {}), ...(p.stash && pl.seat ? { stash: p.stash, stashAt: stashNow(p.stash) } : {}), ...(p.act && p.hold ? { holds: { R: p.hold } } : {}), ...(p.bar ? { bar: p.bar } : {}), ...(S.chessFrame?.reach.get(p.id) ? { reach: S.chessFrame.reach.get(p.id) } : {}), ...tickled(p, pl) });
+      if (pl) bodies.push({ id: p.id, ...eased(p, pl), dress: dressOf(p.order), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel, ...(p.gait ? { gait: p.gait } : {}), ...undressOf(p), mouth: mouthOf(p.name), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood, meal: p.meal, ...(p.moment ? { moment: p.moment } : {}), ...(p.watch ? { watch: S.L.world(p.watch[0], p.watch[1], p.watch[2]) } : {}), ...(p.stash && pl.seat ? { stash: p.stash, stashAt: stashNow(p.stash) } : {}), ...(p.act && p.hold ? { holds: { R: p.hold } } : {}), ...(p.bar ? { bar: p.bar } : {}), ...(S.chessFrame?.reach.get(p.id) ? { reach: S.chessFrame.reach.get(p.id) } : {}), ...caressed(p) });
     }
     // and whoever's next door, seen through the doorway: drawn, tagged, never spoken to from here (`next`)
     for (const n of S.next) {
@@ -2739,13 +2843,15 @@ function openStage(msg) {
         // (somebody still walking out of this room is drawn here, not where they've got to)
         if (p.id === S.you || p.annex || leaving.has(p.id)) return;
         const pl = placeNext(n, p, i);
-        bodies.push({ id: p.id, ...eased(p, pl), next: true, dress: dressOf(p.order), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel, ...(p.gait ? { gait: p.gait } : {}), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood });
+        bodies.push({ id: p.id, ...eased(p, pl), next: true, dress: dressOf(p.order), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, ...undressOf(p), feel: p.feel, ...(p.gait ? { gait: p.gait } : {}), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood });
       });
     }
     // you, while the MORPHEX pod has you (room-morphex.js): walking in, standing in it, walking out
     if (S.morph?.on) { const me = S.morph.self(performance.now()); if (me) bodies.push(me); }
     // and you, while the Pack has the camera going round you
     else if (S.packCam) { const me = packBody(); if (me) bodies.push(me); }
+    // and you, from behind (V)
+    else if (S.extCam) { const me = mirrorBody(performance.now() / 1000); if (me) bodies.push(me); }
     easedAt = performance.now();
     return bodies;
   };
@@ -2889,7 +2995,7 @@ function openStage(msg) {
       const carSpec = a.lift ? { ...a.spec, lift: a.lift } : a.spec, near = new Set(ahead.map((x) => x.zone));
       rooms.push(room(carSpec, S.pieces, { seed: hashOf(msg.zone), lampOn, doorShut: false, joined: near }));
       for (const x of ahead) {
-        rooms.push(room(x.spec, x.pieces, { seed: hashOf(x.zone), lampOn: litOf(x.zone, x.power), joined: new Set([msg.zone]), shell: true }));
+        rooms.push(room(x.spec, x.pieces, { seed: hashOf(x.zone), lampOn: litOf(x.zone, x.power), joined: new Set([msg.zone, ...ahead.map((y) => y.zone)]), shell: true }));
         for (const p of x.people) if (p.id !== S.you && !p.annex && !drawn.has(p.id)) { drawn.add(p.id); figures.push(figure(p, figLevel)); if (FIGURE_LOD.on) lite.push(figure(p, 'lite')); }
       }
     }
@@ -2904,7 +3010,7 @@ function openStage(msg) {
       const mine = (job) => Object.assign(job, { zone: r.zone });
       rooms.push(mine(room(spec, n.pieces, own)));
       for (const x of around) {
-        const pieces = x.pieces || (x.zone === msg.zone ? S.pieces : []), so = { seed: hashOf(x.zone), lampOn: litOf(x.zone, x.power), joined: new Set([r.zone]), shell: true };
+        const pieces = x.pieces || (x.zone === msg.zone ? S.pieces : []), so = { seed: hashOf(x.zone), lampOn: litOf(x.zone, x.power), joined: new Set([r.zone, ...around.map((y) => y.zone)]), shell: true };
         parts.push({ spec: x.spec, pieces, opts: so });
         rooms.push(mine(room(x.spec, pieces, so)));
         for (const p of x.people || []) {
@@ -3005,218 +3111,13 @@ function openStage(msg) {
     R.setCats(f.cats);
     catVoice.tick(f.voices);
   }
-  // The card table's controls are on the table: small holograms pinned to the felt (gl/room-poker.js pokerAnchors),
-  // not a bar over the picture. Your cards are the peek (click them to turn them up, again to put them down) with the hand's
-  // name over them; your stack is check/call, the bet (the wheel over it sizes it), raise and all in; a fold chip
-  // sits by your cards to muck them; the pot reads the street and the pot; an empty seat says Sit; the middle of the
-  // felt between hands has the dealer and the bots. Each button is the verb typed (plugins/gametable), so the table
-  // decides everything; the hand's name is only read off the cards (client/shared/poker-hand.js). The markup is
-  // built again only when what it shows changes; the places move every frame.
-  let barEl = null, barSig = '', betAmt = 0;
-  const cardTxt = (c) => (c ? `${String(c.rank).replace('T', '10')}${SUIT_GLYPH[c.suit] || ''}` : '');
-  // how big a bet the sizer offers: the least it may be and the most (all you have)
-  function betRange(st, me) {
-    const most = (me.chips || 0) + (me.bet || 0), bb = st.bb || 10;
-    const least = st.toMatch > 0 ? st.toMatch + Math.max(st.minRaise || 0, bb) : bb;
-    return { least: Math.min(least, most), most };
-  }
-  function sizeBet(how) {
-    const st2 = S.pieces.find((q) => q.board?.poker)?.board, me2 = st2?.seats?.find((s) => s && s.id === S.you);
-    if (!me2) return;
-    const r = betRange(st2, me2), step = Math.max(1, st2.bb || 10), pot = st2.pot || 0;
-    // a raise "to" a share of the pot: what you'd owe to call, plus that share of the pot after your call
-    const owe2 = Math.max(0, (st2.toMatch || 0) - (me2.bet || 0)), after = pot + owe2;
-    const potTo = (k) => (st2.toMatch || 0) + Math.round(after * k / step) * step;
-    const to = { dn: betAmt - step, up: betAmt + step, min: r.least, half: potTo(0.5), twoThirds: potTo(2 / 3), pot: potTo(1) }[how];
-    betAmt = Math.max(r.least, Math.min(r.most, Math.round(to)));
-    syncBet();
-  }
-  // The bet's figure in place, on the label, the button and the slider, without building the panel again (that would
-  // drop a slider you're dragging)
-  function syncBet() {
-    if (!barEl) return;
-    const txt = `₵${betAmt.toLocaleString()}`;
-    barEl.querySelectorAll('[data-bet]').forEach((el) => { el.textContent = txt; });
-    const sl = barEl.querySelector('.pkt-slide input');
-    if (sl && +sl.value !== betAmt) sl.value = betAmt;
-    const go = barEl.querySelector('[data-betgo]');
-    if (go) go.dataset.cmd = `${go.dataset.betgo} ${betAmt}`;
-  }
-  // Your cards: tap to turn them up until you tap again, or hold to look and let go to put them down. The same for the
-  // mouse on the cards and for the C key.
-  let peekDown = 0;
-  function peekPress() {
-    if (peekDown) return;
-    peekDown = performance.now();
-    S.peek = { held: !!S.peek?.on, on: true };
-    pokerBar();
-  }
-  function peekRelease() {
-    if (!peekDown) return;
-    // anything short of a deliberate hold is a tap, so an unhurried click still turns them up
-    const tap = performance.now() - peekDown < 450;
-    peekDown = 0;
-    S.peek.on = tap ? !S.peek.held : false;
-    pokerBar();
-  }
-  // whether you're sat in a hand at this room's table, so the table's keys are live
-  const pokerSeated = () => {
-    const st = S.pieces.find((q) => q.board?.poker)?.board;
-    return !!(st && S.walk?.sat && st.seats?.some((s) => s && s.id === S.you && !s.away));
-  };
-  // The board from the ceiling: V swings the picture to look straight down on the felt, again to come back
-  function pokerTopCam() {
-    if (!S.pokerTop) return null;
-    const A = pokerAnchors(), mid = A?.mid, eye = seat.eye;
-    if (!mid || !eye || !pokerSeated()) { S.pokerTop = false; return null; }
-    const far = Math.max(0.6, Math.hypot(eye[0] - mid[0], eye[2] - mid[2]));
-    return { eye: [mid[0], mid[1] + far * 0.95, mid[2]], yaw: seat.yaw, pitch: -1.5, fov: 52, mode: 'free' };
-  }
-  const RANK_TXT = (c) => String(c.rank).replace('T', '10');
-  // a card in the HUD: the index in two corners and the suit big in the middle, red for hearts and diamonds
-  const hudCard = (c, cls = '') => `<i class="pkh-c${c.suit === 'h' || c.suit === 'd' ? ' red' : ''} ${cls}"><b>${esc(RANK_TXT(c))}<s>${SUIT_GLYPH[c.suit] || ''}</s></b><u>${SUIT_GLYPH[c.suit] || ''}</u><b class="far">${esc(RANK_TXT(c))}<s>${SUIT_GLYPH[c.suit] || ''}</s></b></i>`;
-  function pokerBar(off = false) {
-    const st = !off && S.pieces.find((q) => q.board?.poker)?.board;
-    if (!st) { if (barEl) barEl.hidden = true; barSig = ''; return; }
-    const me = st.seats?.find((s) => s && s.id === S.you), live = st.phase === 'InProgress';
-    // nothing over the picture until you're in the game: F on the table from your chair deals you in (actsOf)
-    // and nothing while you're up from the table either: the HUD is only for someone sitting at it
-    if (!me || me.away || !S.walk?.sat) { if (barEl) barEl.hidden = true; barSig = ''; return; }
-    const open = st.seats?.some((s) => !s), bots = st.seats?.filter((s) => s?.bot).length || 0;
-    const mine = me && S.pokerMine, board = st.board || [];
-    const hand = mine ? handOf([...mine, ...board]) : null, draws = mine ? drawsOf(mine, board) : [];
-    const acting = !!(live && me?.acting), owe = acting ? Math.max(0, (st.toMatch || 0) - (me.bet || 0)) : 0;
-    const R = acting ? betRange(st, me) : null;
-    if (R) betAmt = Math.max(R.least, Math.min(R.most, betAmt || R.least));
-    const verb = (st.toMatch || 0) > 0 ? 'raise' : 'bet';
-    const B = (label, cmd, cls = '') => `<button type="button" class="pkt-b ${cls}" data-cmd="${esc(cmd)}">${label}</button>`;
-    const street = st.street ? st.street.toUpperCase() : st.phase === 'HandComplete' ? 'SHOWDOWN' : 'WAITING';
-    const nOpen = st.seats?.filter((s) => !s).length || 0;
-    const sig = [street, !!me?.away, st.pot, me?.chips, me?.bet, acting, owe, JSON.stringify(mine), JSON.stringify(board), open, nOpen, bots, !!st.dealer, !!me, R?.least, R?.most, S.peek?.on, !!S.pokerTop].join('|');
-    if (sig !== barSig) {
-      barSig = sig;
-      if (!barEl) {
-        barEl = document.createElement('div');
-        barEl.className = 'rs-pkt';
-        barEl.addEventListener('click', (e) => {
-          if (e.target.closest('[data-top]')) { S.pokerTop = !S.pokerTop; pokerBar(); return; }
-          const btn = e.target.closest('[data-cmd],[data-size]');
-          if (!btn) return;
-          if (btn.dataset.cmd) sendCmd(btn.dataset.cmd); else sizeBet(btn.dataset.size);
-        });
-        // the slider sizes the bet as you drag it
-        barEl.addEventListener('input', (e) => {
-          if (!e.target.matches('.pkt-slide input')) return;
-          betAmt = +e.target.value;
-          syncBet();
-        });
-        // the wheel over your stack sizes the bet, a big blind a notch
-        barEl.addEventListener('wheel', (e) => {
-          if (!e.target.closest('.pkt-stack')) return;
-          e.preventDefault(); e.stopPropagation();
-          sizeBet(e.deltaY < 0 ? 'up' : 'dn');
-        }, { passive: false });
-        // your cards: click to turn them up until you click again, or hold to look and let go to put them down
-        barEl.addEventListener('pointerdown', (e) => {
-          if (e.target.closest('.pkt')) e.stopPropagation();
-          if (!e.target.closest('[data-peek]')) return;
-          e.stopPropagation();
-          peekPress();
-        });
-        barEl.addEventListener('pointerup', peekRelease);
-        barEl.addEventListener('pointerleave', peekRelease, true);
-        barEl.addEventListener('pointercancel', peekRelease, true);
-        host.append(barEl);
-      }
-      const made = (c) => !!mine && inHand(hand, c) && (hand.rank > 0 || mine.includes(c));
-      const handLine = hand ? `<b>${esc(hand.name)}</b>${mine ? `<i>${mine.map(cardTxt).join(' ')}${board.some(made) ? ' + ' + board.filter(made).map(cardTxt).join(' ') : ''}</i>` : ''}`
-        : `<b>${live ? 'Your cards' : 'Waiting for the deal'}</b>`;
-      const parts = [];
-      // the cards strip: the board as it's dealt (flop, turn, river), and your two, face down until you peek
-      {
-        // the board as the ceiling sees it: a patch of felt with the five cards on it, the pot under them
-        const face = (c, cls = '') => hudCard(c, `${made(c) ? 'won' : ''} ${cls}`);
-        const slots = [0, 1, 2, 3, 4].map((i) => (board[i] ? face(board[i], 'dealt') : '<i class="pkh-c empty"></i>')).join('');
-        const up = !!S.peek?.on && !!mine;
-        const two = mine ? mine.map((c) => (up && c ? face(c, 'flip') : '<i class="pkh-c back"></i>')).join('') : '<i class="pkh-c empty"></i><i class="pkh-c empty"></i>';
-        const streetName = board.length >= 5 ? 'RIVER' : board.length === 4 ? 'TURN' : board.length === 3 ? 'FLOP' : live ? 'PRE-FLOP' : 'BOARD';
-        parts.push(`<div class="pkt pkt-hud" data-dock="cards">
-          <div class="pkh-grp pkh-felt" data-top title="V: look down on the table from the ceiling"><span>${esc(streetName)} <em>${S.pokerTop ? '▣ TABLE VIEW · V' : '▣ OVERHEAD · V'}</em></span><div class="pkh-row">${slots}</div><span class="pkh-pot">POT ₵${(st.pot || 0).toLocaleString()}</span></div>
-          <div class="pkh-grp pkh-mine${up ? ' up' : ''}" data-peek title="Click or C to turn your cards up; again to put them down. Hold to look."><span>${up ? 'YOUR HAND' : 'CLICK OR C TO LOOK'}</span><div class="pkh-row">${two}</div>
-          ${up && hand ? `<div class="pkh-hand">${esc(hand.name)}</div>` : ''}</div></div>`);
-      }
-      parts.push(`<div class="pkt pkt-pot" data-at="pot"><span>${esc(street)}</span><b>₵${(st.pot || 0).toLocaleString()}</b></div>`);
-      {
-        parts.push(`<div class="pkt pkt-cards${S.peek?.on ? ' up' : ''}" data-at="cards" data-peek title="Click to turn your cards up; click again to put them down">
-          <div class="pkt-read">${handLine}${draws.length ? `<em>${esc(draws.join(' · '))}</em>` : ''}</div>
-          <div class="pkt-hit"><span>${S.peek?.on ? 'CLICK TO HIDE' : 'CLICK TO LOOK'}</span></div></div>`);
-        // the betting panel is docked at the side of the picture, not pinned over the felt in front of you, so the
-        // middle of the screen stays the table; Fold is in it, at the foot, away from Call
-        // up from the table: the seat is held and checks or folds for you until you sit back down
-        if (acting) {
-          parts.push(`<div class="pkt pkt-stack" data-dock title="Wheel to size the bet">
-            <div class="pkt-figs"><span>STACK<b>₵${(me.chips || 0).toLocaleString()}</b></span><span>POT<b>₵${(st.pot || 0).toLocaleString()}</b></span><span>TO CALL<b>${owe ? `₵${owe.toLocaleString()}` : '—'}</b></span></div>
-            ${owe >= (me.chips || 0) ? B(`Call all in ₵${(me.chips || 0).toLocaleString()}`, 'allin', 'go') : owe ? B(`Call ₵${owe.toLocaleString()}`, 'call', 'go') : B('Check', 'check', 'go')}
-            ${R.most > R.least && owe < (me.chips || 0) ? `<div class="pkt-raise">
-              <span class="pkt-size"><button type="button" data-size="dn" title="One big blind less">−</button><b data-bet>₵${betAmt.toLocaleString()}</b><button type="button" data-size="up" title="One big blind more">+</button></span>
-              <label class="pkt-slide"><input type="range" min="${R.least}" max="${R.most}" step="${Math.max(1, st.bb || 10)}" value="${betAmt}" aria-label="Bet size"></label>
-              <span class="pkt-size pkt-pre"><button type="button" data-size="min">Min</button><button type="button" data-size="half">½ Pot</button><button type="button" data-size="twoThirds">⅔ Pot</button><button type="button" data-size="pot">Pot</button></span>
-              <button type="button" class="pkt-b gold" data-betgo="${verb}" data-cmd="${verb} ${betAmt}">${verb === 'raise' ? 'Raise to' : 'Bet'} <span data-bet>₵${betAmt.toLocaleString()}</span></button></div>` : ''}
-            ${B(`All in ₵${(me.chips || 0).toLocaleString()}`, 'allin', 'hot')}<span class="pkt-gap"></span>${B('Fold', 'fold', 'cold')}</div>`);
-        } else {
-          // 'leave' cashes you out but keeps you in the chair, so "Just sit" is the way to sit here without playing;
-          // F on the table deals you back in
-          parts.push(`<div class="pkt pkt-stack idle" data-dock><span class="pkt-k">STACK ₵${(me.chips || 0).toLocaleString()}</span>${B(live ? 'Leave the game' : 'Just sit, no cards', 'leave', 'cold')}</div>`);
-        }
-      }
-      if (!live) {
-        const host2 = `${open ? B('Deal in AI', 'summon', 'gold') : ''}${bots ? B('Bot out', 'evict') : ''}${B(st.dealer ? 'Send dealer off' : 'Call dealer', 'calldealer')}`;
-        parts.push(`<div class="pkt pkt-mid" data-dock="top">${host2}</div>`);
-      }
-      barEl.innerHTML = parts.join('');
-      barEl.classList.toggle('acting', acting);
-    }
-    barEl.hidden = false;
-    pokerPlace();
-  }
-  // Each hologram to its place on the felt this frame; one that's behind you or off the picture is hidden.
-  function pokerPlace() {
-    const A = pokerAnchors();
-    if (!barEl || !A) return;
-    const b = host.getBoundingClientRect();
-    for (const el of barEl.children) {
-      // a docked panel stays where the sheet puts it, at the side
-      if (el.dataset.dock !== undefined) continue;
-      const k = el.dataset.at, p = k?.startsWith('open') ? A.open[+k.slice(4)] : A[k] || A.me?.[k];
-      // your cards: the hotspot is the cards themselves, the box round their corners as drawn this frame (lying
-      // down or turned up), padded and never smaller than a thumb; it hangs from its top, the hand's name under it on
-      // the rail, so it never sits over the board
-      if (k === 'cards' && A.me?.box?.length) {
-        const pts = A.me.box.map((w) => R.project(w, b.width, b.height)).filter(Boolean);
-        if (pts.length) {
-          const xs = pts.map((s) => s.x), ys = pts.map((s) => s.y), pad = 10;
-          const w = Math.max(150, Math.max(...xs) - Math.min(...xs) + pad * 2), h = Math.max(110, Math.max(...ys) - Math.min(...ys) + pad * 2);
-          const cx = (Math.max(...xs) + Math.min(...xs)) / 2, top = (Math.max(...ys) + Math.min(...ys)) / 2 - h / 2;
-          const vis = cx > -40 && cx < b.width + 40 && top > -h && top < b.height + 40;
-          el.style.display = vis ? '' : 'none';
-          if (vis) { el.style.setProperty('--hw', `${w.toFixed(0)}px`); el.style.setProperty('--hh', `${h.toFixed(0)}px`); el.style.transform = `translate(${cx.toFixed(0)}px, ${top.toFixed(0)}px)`; }
-          continue;
-        }
-      }
-      const q = p && R.project(p, b.width, b.height);
-      const vis = !!q && q.x > -40 && q.x < b.width + 40 && q.y > -40 && q.y < b.height + 40;
-      el.style.display = vis ? '' : 'none';
-      if (vis) el.style.transform = `translate(${q.x.toFixed(0)}px, ${q.y.toFixed(0)}px)`;
-    }
-  }
-  // How far your cards are lifted toward you, 0 down to 1 up, eased toward what the Peek button says.
-  let peekK = 0, peekT = 0;
-  function peekNow(t) {
-    const dt = Math.max(0, Math.min(0.1, t - (peekT || t)));
-    peekT = t;
-    peekK += ((S.peek?.on ? 1 : 0) - peekK) * Math.min(1, dt * 7);
-    return peekK < 0.002 ? 0 : peekK;
-  }
+  // The card table's controls: small holograms pinned to the felt (room-poker-hud.js, shared with GLASS). Each
+  // button is the verb typed, so the table decides everything.
+  const pokerHud = createPokerHud({ host, send: (c) => sendCmd(c), project: (p, w, h) => R.project(p, w, h),
+    state: () => ({ board: S.pieces.find((q) => q.board?.poker)?.board || null, you: S.you, sat: !!S.walk?.sat }) });
+  S.pokerHud = pokerHud;
+  const pokerBar = (off = false) => pokerHud.bar(off);
+  const pokerTopCam = () => pokerHud.topCam(seat.eye, seat.yaw);
   // Looking out on the street (a window or a balcony), the lens keeps the room and what's just outside it sharp and
   // blurs only the buildings further off: the room's diagonal and six metres more (gl/room-dof.js `sharp`).
   function streetSharp() {
@@ -3227,7 +3128,7 @@ function openStage(msg) {
   }
   // While you hold cards at a table, the lens is pinned at them (gl/room-dof.js), so they're never what's blurred.
   function pokerFocus() {
-    const at = S.pokerMine && pokerMineAt(), eye = seat.eye;
+    const at = pokerHud.mine && pokerMineAt(), eye = seat.eye;
     const out = at && eye ? { focus: Math.max(0.3, Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2])) } : {};
     const band = tableBand();
     if (band) out.focusBand = band;
@@ -3273,14 +3174,28 @@ function openStage(msg) {
   // and glances are too small to see stepping at that distance, and posing a body was most of what a busy room
   // cost the CPU. Anybody walking, talking, next door, close (6 m) or changing pose is posed every frame as before.
   const poseKept = new Map(), figWait = new Map();
+  // An escort (`escort` on a room_people row, the In Between's attendant) is printed into each room he follows you
+  // to, toes to head, as one-world does it (freelook-view.js REPRINT): his clock starts on the first frame he's posed,
+  // so he's never drawn whole before the print. Before this the Stage had no print, and he stood there already made.
+  const escortT0 = new Map();
+  const ESCORT_PRINT = 2.4, ESCORT_EYES = 1.1;
+  function escortWake(bd, t) {
+    if (!S.people.some((p) => p.escort && p.id === bd.id)) return null;
+    const key = S.msg?.zone + '|' + bd.id;
+    if (!escortT0.has(key)) escortT0.set(key, t);
+    const e = t - escortT0.get(key);
+    if (e < 0) { escortT0.set(key, t); return 0; }
+    return e < ESCORT_PRINT ? 0.15 * e / ESCORT_PRINT : e < ESCORT_PRINT + ESCORT_EYES ? 0.15 + 0.07 * (e - ESCORT_PRINT) / ESCORT_EYES : null;
+  }
   function posePeople(bodies, t) {
+    bodies = bodies.map((bd) => { const w = escortWake(bd, t); return w == null ? bd : { ...bd, wake: w }; });
     // ⚠ THE CAMERA'S EYE, NOT YOURS: a conversation's shot (room-talk.js) or a close-up is inches from their face while
     // you stand across the room, and measured from you they went lite (no painted face, no eyes) on the closest shot
     const eye = S.viewEye || seat.eye;
-    const opts = { level: figLevel, eye };
+    const opts = { level: figLevel, eye, hour: hourNow(), now: Date.now() };
     const me = eye ? S.L.local(eye) : S.walk?.at, far = 6 * (S.spec.unit === 'ft' ? FT_PER_M : 1);
     const keep = (bd) => {
-      if (!me || bd.clip || bd.mix || bd.blend || bd.next || bd.mouth || bd.phase !== undefined || !Array.isArray(bd.at)) return null;
+      if (!me || bd.wake != null || bd.clip || bd.mix || bd.blend || bd.next || bd.mouth || bd.moment || bd.phase !== undefined || !Array.isArray(bd.at)) return null;
       const k = poseKept.get(bd.id);
       if (!k || t - k.t > 0.066 || t < k.t || k.L !== S.L || k.u !== bd.at[0] || k.v !== bd.at[1] || k.pose !== bd.pose) return null;
       return Math.hypot(bd.at[0] - me[0], bd.at[1] - me[1]) > far ? k.rec : null;
@@ -3333,7 +3248,7 @@ function openStage(msg) {
     // Asked from the room's open (any mirror in it) so you're usually made before you reach it; until then the
     // mirror shows the room without you.
     if (R.hasMirror) {
-      const me = !S.morph?.on && !S.packCam ? mirrorBody(t) : null, ready = me && figuresReady([me], figLevel);
+      const me = !S.morph?.on && !S.packCam && !S.extCam ? mirrorBody(t) : null, ready = me && figuresReady([me], figLevel);
       R.setMirrorFigures(ready && R.mirrorSeen ? figurePeople(S.L, [me], t, { level: figLevel }) : []);
     }
     drawBeasts();
@@ -3351,7 +3266,9 @@ function openStage(msg) {
     const fridge = S.fridge?.swing ? S.fridge : null;
     // and a hand of hold'em on a card table (gl/room-poker.js): the cards, the chips, the deal
     const poker = pokerLive(S.pieces);
-    if (!poker && barEl && !barEl.hidden) pokerBar(true);
+    // and the reels of a slot machine that's been pulled (gl/room-slots.js)
+    const slots = slotLive(S.pieces);
+    if (!poker && pokerHud.shown) pokerBar(true);
     // a shower running, a stream, a bowl that isn't clean (gl/room-plumbing.js)
     const plumb = plumbingLive(S.plumb);
     if (plumb) showerStepOut();
@@ -3360,14 +3277,15 @@ function openStage(msg) {
     // a shut lacquer box with nothing else going on draws the same props every frame: build them once per layout
     // and leave the uploaded batch alone until something moves (a lid, a meal, a hand), not 60 rebuilds a second
     const chess = !!S.chessHand?.hold || !!S.chessFrame?.carry.length;
-    const still = box && !S.lidK && !lidTo && !(eating || using || holding || fridge || poker || plumb || drip || chess);
+    const still = box && !S.lidK && !lidTo && !(eating || using || holding || fridge || poker || slots || plumb || drip || chess);
     if (still && S.propsStill === S.L) { /* the batch on the GPU is already this */ }
-    else if (eating || using || box || holding || S.propsOn || fridge || poker || plumb || drip || chess) {
+    else if (eating || using || box || holding || S.propsOn || fridge || poker || slots || plumb || drip || chess) {
       S.propsStill = still ? S.L : null;
       const b = mealProps(S.L, bodies, recs, t);
       stashProps(b, S.L, bodies, recs, t, { id: S.lidFor, k: S.lidK || 0 });
       heldProps(b, bodies, recs);
-      if (poker) { pokerProps(b, S.L, S.pieces, { id: S.you, cards: S.pokerMine, peek: peekNow(t) }, t, S.walk?.at || null); pokerBar(); }
+      if (poker) { pokerProps(b, S.L, S.pieces, { id: S.you, cards: pokerHud.mine, peek: pokerHud.peekK(t) }, t, S.walk?.at || null); pokerBar(); }
+      if (slots) slotProps(b, S.L, S.pieces, t);
       if (chess) { chessHandProps(b, S.L, S.chessHand, t); chessCarryProps(b, S.L, S.chessFrame?.carry); }
       if (fridge) swingBatch(b, fridge.swing, fridge.k);
       // a running shower's steam goes on the see-through layer, unless a stage has that layer (chem, the kitchen)
@@ -3376,7 +3294,7 @@ function openStage(msg) {
       if (steam) { R.setPropsGlass(steam); S.steamOn = true; } else if (S.steamOn) { R.setPropsGlass(null); S.steamOn = false; }
       if (drip) leaksProps(b, S.L, t);
       // (an open fridge keeps it on a frame longer, so its doors leave the props layer once they're back in the room)
-      R.setProps(b); S.propsOn = eating || using || box || holding || !!fridge || poker || plumb || drip;
+      R.setProps(b); S.propsOn = eating || using || box || holding || !!fridge || poker || slots || plumb || drip;
     }
     if (!plumb && S.steamOn) { R.setPropsGlass(null); S.steamOn = false; }
     // a name over each head. The host's size is kept by a ResizeObserver: reading its rect every frame forced a
@@ -3598,6 +3516,7 @@ function openStage(msg) {
     watchSlideDoors(now);
     lockUi.slide(now);
     landUi.slide(now);
+    wingUi.slide(now);
     // with every pane under a lit scene there's nothing out there to paint
     // the view out isn't painted under lit shutters, unless a balcony door can open through them onto it
     S.seeLens = S.outlook?.tick(h, liveWx(), S.shutters.covered && !S.spec?.balcony ? null : lookOut()) || S.seeLens;
@@ -3635,7 +3554,7 @@ function openStage(msg) {
     watchJoins(now);
     const join = ax ? null : joinFrame(now);
     // the Pack open: the camera round you (packCamNow)
-    const packed = !join && !ax && !cook && S.packCam ? packCamNow(now) : null;
+    const packed = !join && !ax && !cook ? (S.packCam ? packCamNow(now) : S.extCam ? extCamNow(now) : null) : null;
     // a flat's door panel showing its camera: the landing drawn again from the camera's eye (room-feed.js)
     const feed = feedRequest(now, msg.zone, nextDoor, S.feedAt || (S.feedAt = { at: 0 }));
     // a Cup close up: the camera round it (room-closeup.js)
@@ -3661,15 +3580,16 @@ function openStage(msg) {
     // where the picture is taken from, for who is drawn close up (posePeople)
     S.viewEye = (join?.cam || ax?.cam || cook?.cam || packed || vatcam || close || talk || null)?.eye || null;
     const topCam = !join && !ax && !cook && !packed && !close && !talk ? pokerTopCam() : null;
-    R.render(join?.cam || ax?.cam || cook?.cam || packed || vatcam || close || talk || topCam || seat, { lamps: S.mesh.lamps, next: nextLit(Lr, seat.eye), lampOn, lampLevel: (power === 'low' ? lampLevel * EMERGENCY_K : lampLevel) * (S.spec.dim ?? 1), vatGain: S.spec.dim ? 1 + 1.6 * (1 - S.spec.dim) : 1, fire, flame,day: Math.min(1, (dayOf(h) * outside.dimOf() + out.flash * 0.5) * (S.spec.daylight ?? 1)), sky: S.drapes ? sky.map((v) => v * 0.3) : sky, wins: S.mesh.windows, annex, outZ: S.spec.balcony ? 0.145 : undefined, outRing: S.spec.balcony?.wrap ? [-S.spec.w / 2 - 0.145, S.spec.w / 2 + 0.145, S.spec.balcony.sides ? -1e6 : -S.spec.balcony.wrap - 0.005] : undefined, front: Lr.f, right: Lr.r, bearing: S.bearing, outside: out, lens: ax ? undefined : S.seeLens, tvOn: tvNow(now), shut, focusSharp: streetSharp(), panoGround: panoGround(), ...(feed ? { feed } : {}), ...pokerFocus(), ...(close || talk ? { dof: false } : {}) });
+    R.render(join?.cam || ax?.cam || cook?.cam || packed || vatcam || close || talk || topCam || seat, { lamps: S.mesh.lamps, next: nextLit(Lr, seat.eye), lampOn, lampLevel: (power === 'low' ? lampLevel * EMERGENCY_K : lampLevel) * (S.spec.dim ?? 1), vatGain: S.spec.dim ? 1 + 1.6 * (1 - S.spec.dim) : 1, fire, flame,day: Math.min(1, (dayOf(h) * outside.dimOf() + out.flash * 0.5) * (S.spec.daylight ?? 1)), sky: S.drapes ? sky.map((v) => v * 0.3) : sky, wins: S.mesh.windows, annex, outZ: S.spec.balcony ? 0.145 : undefined, outRing: S.spec.balcony?.wrap ? [-S.spec.w / 2 - 0.145, S.spec.w / 2 + 0.145, S.spec.balcony.sides ? -1e6 : -S.spec.balcony.wrap - 0.005] : undefined, front: Lr.f, right: Lr.r, bearing: S.bearing, outside: out, lens: ax ? undefined : S.seeLens, tvOn: tvNow(now), shut, focusSharp: streetSharp(), panoGround: panoGround(), ...(feed ? { feed } : {}), ...pokerFocus(), ...(join || ax || cook || vatcam || close || talk || topCam ? { dof: false } : packed?.subject ? { focus: packed.subject, focusSharp: packed.subject } : packed ? { dof: false } : {}) });
     if (bob) seat.eye[1] -= bob;
-    if (ax) { ax.after(); if (lockUi.count) lockUi.hide(); if (landUi.count) landUi.hide(); hearing.tick(outside.hear, placeOfEar(h, now), outdoors); placeVoices(); return; }
+    if (ax) { ax.after(); if (lockUi.count) lockUi.hide(); if (landUi.count) landUi.hide(); if (wingUi.count) wingUi.hide(); hearing.tick(outside.hear, placeOfEar(h, now), outdoors); placeVoices(); return; }
     // shutters or blinds shut over the glass: a keypad or panel past a pane is hidden behind them
     // and a lift car with its doors shut hides everything past them: the landing's keypads showed through
     const sealed = !!S.spec?.lift && (S.liftShut || 0) > 0.05;
     const vis = { veiled: !!shf && (shf.drop > 0.5 || shf.vane > 0.6), sealed };
     if (lockUi.count) lockUi.draw(host.clientWidth, host.clientHeight, seat.eye, S.walk?.at, S.drawnBodies, vis);
-    if (landUi.count) landUi.draw(host.clientWidth, host.clientHeight, seat.eye, null, S.drawnBodies, sealed ? { sealed } : undefined);   // the landing's own layout: where you stand is read from the eye
+    if (landUi.count) landUi.draw(host.clientWidth, host.clientHeight, seat.eye, null, S.drawnBodies, sealed ? { sealed } : undefined);
+    if (wingUi.count) wingUi.draw(host.clientWidth, host.clientHeight, seat.eye, atInWing(), S.drawnBodies, vis);   // the landing's own layout: where you stand is read from the eye
     if (envUi.on) envUi.draw(host.clientWidth, host.clientHeight, seat.eye, S.walk?.at, S.drawnBodies, vis);
     if (liftUi.on) liftUi.draw(host.clientWidth, host.clientHeight, readoutNow(now), S.ride && rideK(now)?.k < 1 ? S.ride : null);
     hearing.tick(outside.hear, placeOfEar(h, now), outdoors);
@@ -3911,6 +3831,7 @@ function openStage(msg) {
     S.studio?.dispose();
     lockUi.stop();
     landUi.stop();
+    wingUi.stop();
     liftUi.stop();
     envUi.stop();
     window.removeEventListener('envctl:light', onPanelLight);
@@ -4216,6 +4137,10 @@ export function roomBoard(msg) {
   const p = list?.find((x) => x.id === msg.piece);
   // a poker felt is drawn every frame off the piece's state (gl/room-poker.js): nothing to rebuild
   if (p && msg.board?.poker) { p.board = msg.board; return; }
+  // so are a slot machine's reels (gl/room-slots.js)
+  if (p && msg.board?.slot) { p.board = msg.board; return; }
+  // a bookie's board is in the room's mesh (gl/room-stadium.js bookBoard): it's rebuilt, a few times a game
+  if (p && msg.board?.book) { p.board = msg.board; if (n) S.reshell(); ui.rebuild(); return; }
   if (!p) return;
   // what the table was showing (the server's last, under anything a hand has off it), and whatever was in your hand
   // goes back: the board the server sends is the board
@@ -4235,12 +4160,7 @@ export function roomBoard(msg) {
 // `data-p3d`): the room's state on the table carries nobody's, so gl/room-poker.js turns yours face up from these.
 export function roomPokerPane(html) {
   const S = ui?.S;
-  if (!S) return;
-  const m = /data-p3d="([^"]*)"/.exec(String(html || ''));
-  let st = null;
-  try { st = m ? JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')) : null; } catch { st = null; }
-  const cards = st?.seats?.find((s) => s?.me)?.cards;
-  S.pokerMine = Array.isArray(cards) && cards.some(Boolean) ? cards : null;
+  if (S?.pokerHud) S.pokerHud.mine = pokerMineOfPane(html);
 }
 
 // The rooms past the next doorways, to build before you reach one (`bake` in openStage).
@@ -4276,7 +4196,8 @@ export function roomLocks(msg) {
   const S = ui?.S;
   if (!S?.L || msg.zone !== S.msg.zone) return;
   S.locks = msg.locks || [];
-  ui.lockUi?.load(S.L, S.locks, { fresh: false, override: msg.override || null });
+  ui.lockUi?.load(S.L, S.locks.filter((k) => !k.wing), { fresh: false, override: msg.override || null });
+  S.loadWingLocks?.(false);
   if (msg.fx) ui.lockUi?.play?.(msg.fx);
 }
 // A `hololock_game` for a door of the room you're in: the bypass is played on its hologram. False when this room

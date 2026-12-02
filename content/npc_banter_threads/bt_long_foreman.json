@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_foreman",
+  "lines": [
+    "\"New foreman's started.\"",
+    "\"What's he like?\"",
+    "\"Young. Keeps a list on his tablet of who's late.\"",
+    "\"Are you on it?\"",
+    "---",
+    "\"Twice. Both times because the line was down.\"",
+    "\"Did you tell him that?\"",
+    "\"He said the line's not his problem.\"",
+    "\"It is if nobody can get to work.\"",
+    "---",
+    "\"He'll learn. They all do after a winter.\"",
+    "\"Or he'll get moved up and we'll get another one.\"",
+    "\"That's how it goes. The good ones stay and the bad ones get promoted.\"",
+    "\"Don't say that where he can hear it.\"",
+    "---",
+    "\"I'm not daft.\"",
+    "\"Keep your head down a month. He'll find someone else to watch.\"",
+    "\"I am keeping my head down. I'm also looking at other sites.\"",
+    "\"Fair enough. Tell me if you hear of anything.\""
+  ],
+  "personality": "labourer",
+  "sort_order": 733,
+  "topic": "boss"
+}
+

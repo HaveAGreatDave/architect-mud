@@ -1825,6 +1825,14 @@ export function crewedRigs() {
   return out;
 }
 
+// Where this player's rig is, for the aerial minimap (plugins/aerialmap `map.position`). Only in the world's
+// frame, for the reason inWorldFrame gives; on the void highway the map has nothing to put it on.
+export function truckPositionOf(player) {
+  const rig = rigs.get(player?.id);
+  if (!rig || !inWorldFrame(rig) || rig.x == null || rig.y == null) return null;
+  return { x: rig.x, y: rig.y, hdg: rig.heading ?? null, kind: 'truck' };
+}
+
 export function truckContactsNear(x, y, range = 26) {
   const out = [];
   for (const rig of rigs.values()) {

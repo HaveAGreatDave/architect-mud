@@ -1,0 +1,72 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "start": {
+        "type": "start",
+        "next": "have_life"
+      },
+      "have_life": {
+        "type": "action",
+        "action_type": "HAVE_LIFE",
+        "next": "home_check"
+      },
+      "home_check": {
+        "type": "condition",
+        "condition_type": "AT_HOME",
+        "ifTrue": "home_idle",
+        "ifFalse": "have_life"
+      },
+      "home_idle": {
+        "type": "action",
+        "action_type": "AT_HOME_LIFE",
+        "next": "have_life"
+      }
+    }
+  },
+  "chitchat": [
+    "lies on his back on the ground with his coat under his head.",
+    "coughs, and lies there a while longer.",
+    "\"I'm resting. It's a free country. It's a free yard, anyway.\"",
+    "smokes lying down, tapping the ash off onto the dirt."
+  ],
+  "description": "A big man in his twenties with a split boot and a cough. He came in from the Wildlands side and never found anything to do. He spends the afternoons lying in the Sink with his coat for a pillow.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a canvas work coat with the lining gone",
+      "a sweatshirt with the logo picked off",
+      "boxer shorts"
+    ],
+    "haunt_zones": [
+      "zone_district_919_923",
+      "zone_district_925_917",
+      "zone_district_924_915"
+    ],
+    "loafs": true,
+    "mis_willing": false,
+    "personality": "unemployed"
+  },
+  "home_activities": [
+    "sleeps with his boots on.",
+    "\"Joss. Is it day yet?\""
+  ],
+  "home_zone": "zone_district_919_923",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_overspill_clem_varley",
+  "name": "Clem Varley",
+  "npc_type": "unemployed",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

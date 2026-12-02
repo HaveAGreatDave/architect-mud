@@ -213,7 +213,8 @@
       "a buttoned shirt and a tie he does not loosen even in here",
       "heavy trousers with the cuffs inside his boots, deliberately",
       "a vest and plain underthings"
-    ]
+    ],
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_current_switch",

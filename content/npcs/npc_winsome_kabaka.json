@@ -172,7 +172,8 @@
       "a t-shirt gone soft with washing",
       "a plain bra and briefs"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_filament_unit_2",

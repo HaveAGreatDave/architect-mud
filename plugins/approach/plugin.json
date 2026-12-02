@@ -1,0 +1,8 @@
+{
+  "name": "approach",
+  "version": "1.0.0",
+  "description": "People come up to you: somebody who knows you says hello out in public, and a resident wants to know what you're doing in their home. Opens the dialogue panel on what they said, with answers, Talk properly and the parley box.",
+  "commands": [],
+  "hooks": ["dialogue.synthetic"],
+  "ticks": []
+}

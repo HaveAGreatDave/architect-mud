@@ -32,6 +32,7 @@ import { dispatchAction } from '../../server/engine/actions.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { pick } from '../../server/engine/util.js';
 import { peopleChanged, tipped } from '../roomstage/index.js';
+import { wornLayers } from '../../client/shared/work-wear.js';
 
 // ── Tunables ──────────────────────────────────────────────────────────────────
 const NAKED_AT       = 500;              // heat at which every layer is off + graphic
@@ -50,7 +51,8 @@ const playerTips = new Map(); // playerId -> lifetime credits tipped (this proce
 const idleTicks  = new Map(); // npcId -> consecutive ticks since the last tip (drives re-dress)
 
 const isStripper = (npc) => !!npc?.flags?.stripper && !npc._dead;
-const layersOf   = (npc) => Array.isArray(npc.flags?.clothing_layers) ? npc.flags.clothing_layers : [];
+// what she has on now: the costume on shift, her own clothes off it (client/shared/work-wear.js)
+const layersOf   = (npc) => wornLayers(npc) || [];
 // The show only happens on a club floor. A dancer who's wandered off-shift out into
 // the city (an exterior tile) never performs — no poles on the street.
 const isVenueZone = (zone) => !!(zone?.flags?.is_interior || zone?.flags?.is_building);
@@ -204,6 +206,7 @@ function redressPlainNpc(npc, zoneId) {
   if (idle < REDRESS_GRACE) return;
   const newPeeled = peeledNow - 1;
   npc._clothingPeeled = newPeeled;
+  peopleChanged(zoneId);
   if (newPeeled === 0) {
     idleTicks.delete(npc.id);
     sendToZone(zoneId, { type: 'zone_event', message: `${npc.name} pulls their clothes back on and straightens up.` });
@@ -475,3 +478,42 @@ async function cmdLapdance(args, raw, player, broadcast) {
 }
 
 export const commands = { tip: cmdTip, lapdance: cmdLapdance, privatedance: cmdLapdance };
+
+// ── hands on a dancer, by spot ──────────────────────────────────────────────────
+// MIS's `touch`/`grope`/`squeeze`/`fondle` on a dancer goes past the bouncer as any act does (mis.npc_act above), and
+// in a VIP room, where she'll have it, she answers the spot (`mis.npcTouch`, sync). ROOM sends it as you press and
+// drag on her with the mouse (`room.npcTouch`: `dancer: true`, and `tickled` while a touch is fresh, so the room sees
+// her answer). RAM only.
+const TOUCH_SAY = {
+  hair:     ['She tips her head back into your hand.', 'She lets you, then shakes her hair back into place.'],
+  cheek:    ['She turns her face into your palm for a second.', '"Careful with the makeup, sweetheart."'],
+  neck:     ['She shivers and laughs at herself for it.', '"Mm. You found the one spot."'],
+  shoulder: ['She rolls the shoulder under your hand like it\'s been a long shift.', '"Little lower and you\'re paying extra."'],
+  hand:     ['She laces her fingers through yours and leads your hand where she wants it.', 'She squeezes back, then lets go.'],
+  back:     ['She arches into it.', 'She leans back against you and keeps dancing.'],
+  waist:    ['She sways her hips under your hands.', '"Hands where I can feel them. Good."'],
+  thigh:    ['She hooks a leg over yours.', '"That\'s the expensive part."'],
+};
+const TOUCHED_MS = 2500;
+const touchPick = (arr, npc) => arr[(Math.floor(Date.now() / 3000) + String(npc.id).length) % arr.length];
+function dancerTouched({ npc, part }) {
+  if (!isStripper(npc) || !getZone(npc.zone_id)?.flags?.mis_ok) return undefined;
+  const spot = Object.keys(TOUCH_SAY).find((k) => String(part || '').toLowerCase().includes(k));
+  if (!spot) return undefined;
+  const now = Date.now(), fresh = now - (npc._touchedAt || 0) > TOUCHED_MS;
+  npc._touchedAt = now;
+  if (fresh) {
+    peopleChanged(npc.zone_id);
+    setTimeout(() => { if (Date.now() - npc._touchedAt >= TOUCHED_MS) peopleChanged(npc.zone_id); }, TOUCHED_MS + 100).unref?.();
+  }
+  const line = touchPick(TOUCH_SAY[spot], npc);
+  return { message: line.startsWith('"') ? `${npc.name} says, ${line}` : line.replace(/^She/, npc.name) };
+}
+function dancerTouch(npc) {
+  if (!isStripper(npc)) return undefined;
+  return { dancer: true, ...(Date.now() - (npc._touchedAt || 0) < TOUCHED_MS ? { tickled: true } : {}) };
+}
+export const hooks = {
+  'mis.npcTouch': (a) => { try { return dancerTouched(a); } catch { return undefined; } },
+  'room.npcTouch': (npc) => { try { return dancerTouch(npc); } catch { return undefined; } },
+};

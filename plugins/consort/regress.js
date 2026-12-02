@@ -6,6 +6,7 @@ import { ARCHETYPES, PAIRINGS, renderLine, pronounsFor, soloSafe, needsOther, te
 import { generateAppearance, appearanceCard, describeAppearance, intimateCard, intimateHeadline, BUILDS, rngFor } from './appearance.js';
 import * as roster from './roster.js';
 import * as life from './life.js';
+import { bindDance, danceStage, consortDancing, DANCE_ASK } from './dance.js';
 import { consortDay, consortNeeds, CONSORT_ACTS } from '../../client/shared/consort-life.js';
 
 export default async function regress({ check }) {
@@ -877,4 +878,31 @@ export default async function regress({ check }) {
     _test.arousal.delete(id); _test.lastSpoke.delete(id); _test.moodCap.delete(id);
   }
   _test.pendingSettle.delete('regress_keeper');
+
+  // ── Dancing for their keeper (dance.js) ────────────────────────────────────
+  {
+    check('dance: "dance for me" is asking', DANCE_ASK.test('dance for me') && DANCE_ASK.test('Would you dance?') && DANCE_ASK.test('give me a dance'));
+    check('dance: talking about a dance is not asking', !DANCE_ASK.test('I went to a dance last week') && !DANCE_ASK.test('the dance floor was packed'));
+    const ar = new Map(), home = 'regress_consort_home';
+    const nina = mk({ id: 'regress_consort_dance', zone_id: home, home_zone: home, posture: 'standing' });
+    bindDance({ arousal: ar, arousedAt: _test.AROUSED_AT ?? 66, layersOf: (n) => n.flags.clothing_layers, isPrivate: () => false, keeperIn: () => true });
+    // awake (just woken, whatever the clock says) and fed
+    nina._fedAt = Date.now(); nina._seenAt = Date.now(); nina._wokenAt = Date.now();
+    check("dance: with their keeper and not warmed up or asked, they don't", danceStage(nina, home, [], null) === undefined);
+    ar.set(nina.id, 90);
+    const st = danceStage(nina, home, [], null);
+    check('dance: warmed up past the line, they dance the floor set', st && st.manner === 'floorwork', JSON.stringify(st));
+    nina._clothingPeeled = 2;
+    check('dance: half their layers off, the hot half of it', danceStage(nina, home, [], null)?.manner === 'floorHot');
+    nina._clothingPeeled = 0; ar.delete(nina.id); nina._danceUntil = Date.now() + 60_000;
+    check('dance: asked, they dance whatever their arousal', danceStage(nina, home, [], null)?.manner === 'floorwork');
+    const stage = { id: 'p1', form: 'stage', spot: { at: [1, 2], turn: 0 }, dims: [3, 2, 0.6] };
+    const ps = danceStage(nina, home, [stage], null);
+    check('dance: a room with a pole, they dance at it', ps?.manner === 'pole' && Array.isArray(ps.at) && Array.isArray(ps.face), JSON.stringify(ps));
+    check("dance: sat down, they don't", danceStage({ ...nina, sittingOn: 'sofa' }, home, [], null) === undefined);
+    check("dance: not in a room of theirs, they don't", danceStage({ ...nina, zone_id: 'elsewhere' }, 'elsewhere', [], null) === undefined);
+    bindDance({ keeperIn: () => false });
+    check("dance: their keeper not there, they don't", !consortDancing(nina, home));
+    bindDance({ keeperIn: null });
+  }
 }

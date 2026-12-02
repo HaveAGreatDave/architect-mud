@@ -309,7 +309,8 @@
       "a good wool shirt with the sleeves rolled past the elbow",
       "plain dark trousers and boots kept clean on purpose"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_stuffit_work",

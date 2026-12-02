@@ -1,0 +1,270 @@
+// THE PIPE'S GOO (the Collapse): the vat fluid pushing down the pipe's floor and over its lip, as a slow, heavy gel. It
+// comes along the bottom of the tube in fat lumps that shove each other forward, swells over the lip's bead when a lump
+// arrives, and sags off a few spots on thick threads; a blob hangs, stretches under its own weight, lets go and wobbles
+// all the way down. On the floor it lands in a lump and piles up into domed mounds that jiggle when more drops on them,
+// spread slowly and merge when they touch.
+//
+// It's lit like jelly, not drawn as a glow: every surface is two layers, a glossy core (GLOSS) and a see-through liquid
+// skin over it (material 44, drawn in the glass pass), so the room's lamps and the vats leave a bright catchlight on the
+// skin, the light goes into it, and the core shows through darker at the middle and paler at the rims. Normals are per
+// vertex, so a highlight slides over a lump as it moves instead of flicking from facet to facet.
+//
+// freelook-view.js calls `pipeGooTick(r, now)` every frame a room is walked in GLASS; it hangs the result on the room
+// as 'gooExtra' and 'gooGlass' (glass/interiors-near.js draws them with the room's other extras). Picture only: nothing
+// is sent.
+import { facing } from '../../../shared/room-layout.js';
+import { pipeMouthOpen } from './architect-head.js';
+
+const G = 9.8;
+const ETA = 120;            // the thread's viscous drag on its blob: lower runs faster
+const FEED = 0.32;          // how fast a blob fills from the pipe (mass a second)
+const M0 = 0.9;             // a fresh blob's mass
+const S0 = 0.015;           // a fresh thread's length, m
+const GREEN = '#3dff7a', DEEP = '#1f8a3e', HOT = '#c8ffd8', DARK = '#0c3a1c';
+// the mouth's own sizes (gl/room-decor.js pipe_mouth): its centre is h - 0.75 up, its bore R, the flange's face FZ out
+const LIP = { R: 0.55, h: 2.3, len: 2.4, FZ: 0.07 };
+const DEPTH = 0.1;          // the stream's depth down the middle of the tube
+const SPOTS = [-0.15, -0.05, 0.06, 0.16];
+const DRIP_Z = 0.12;        // how far out of the mouth the threads hang, clear of the flange
+const GEL_T = 0.032;        // how high a pile of the gel stands at its middle, m
+const LIQUID = 44;          // gl/interiors.js: light through a liquid, drawn in the glass pass
+const PUSH = 0.16;          // how fast the lumps come along the pipe, m/s
+
+let mesh = null;   // gl/ballpark-mesh.js, loaded once
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function freshSource(x) {
+  return { x, z: DRIP_Z + rnd(-0.008, 0.012), m: M0 * rnd(0.6, 1), s: S0, v: 0, brk: rnd(0.45, 0.9), wait: rnd(0, 4), rec: 0 };
+}
+
+function makeState() {
+  return { src: SPOTS.map(freshSource), drops: [], puddles: [], bubbles: [], t: 0 };
+}
+
+function land(S, d) {
+  const vol = d.m * 0.0006;
+  let p = S.puddles.find((P) => Math.hypot(P.x - d.x, P.z - d.z) < P.r + 0.03);
+  if (!p) S.puddles.push(p = { x: d.x + rnd(-0.015, 0.015), z: d.z + rnd(-0.015, 0.02), vol: 0, r: 0.012, seed: Math.random() * 10, hits: [], jy: 0, jv: 0 });
+  p.vol += vol;
+  p.hits.push({ x: d.x - p.x, z: d.z - p.z, t: 0, k: Math.min(1.2, 0.4 + d.m) });
+  // the whole pile takes the knock: it squashes down and wide, then jiggles back up
+  p.jv -= 1.6 * Math.min(1, 0.3 + d.m);
+}
+
+function step(S, dt, lipY) {
+  S.t += dt;
+  for (const q of S.src) {
+    if (q.wait > 0) { q.wait -= dt; q.m += FEED * dt * 0.5; continue; }
+    q.m += FEED * dt;
+    // the thread's pull on its blob falls as it gets longer and thinner (viscous, Trouton): so it creeps, then sags
+    const a = G - (ETA * q.v) / (q.m * Math.max(q.s, 0.01));
+    q.v = Math.max(0, q.v + a * dt);
+    if (q.rec > 0) { q.rec -= dt; q.s += (S0 - q.s) * Math.min(1, dt * 5); q.v *= 0.8; }   // drawing back up after a break
+    else q.s += q.v * dt;
+    const bottom = lipY - q.s;
+    if (q.s > q.brk || bottom < 0.05) {
+      // it pinches at the foot: the blob goes, a bead or two of the thread with it, and the rest draws back to the lip
+      S.drops.push({ x: q.x, y: bottom, z: q.z, vy: -q.v, m: q.m, ph: Math.random() * 6, age: 0 });
+      if (Math.random() < 0.6) S.drops.push({ x: q.x, y: lipY - q.s * rnd(0.4, 0.7), z: q.z, vy: -q.v * 0.4, m: q.m * rnd(0.08, 0.15), ph: Math.random() * 6, age: 0 });
+      q.m = M0 * rnd(0.5, 0.9); q.v = 0; q.rec = 0.9; q.brk = rnd(0.45, 0.9); q.wait = rnd(2, 5.5);
+    }
+  }
+  for (const d of S.drops) {
+    d.age += dt;
+    d.vy -= G * dt;
+    d.y += d.vy * dt;
+    if (d.y <= 0.004) { d.dead = true; land(S, d); }
+  }
+  S.drops = S.drops.filter((d) => !d.dead);
+  // piles spread slowly toward the size a mound of their volume makes, and jiggle on a soft spring
+  for (const p of S.puddles) {
+    p.vol = Math.min(p.vol, 0.004) * (1 - dt * 0.001);
+    const want = Math.sqrt(p.vol / (Math.PI * GEL_T * 0.5));
+    p.r += (want - p.r) * Math.min(1, dt * 0.18);
+    p.jv += (-140 * p.jy - 3.2 * p.jv) * dt;
+    p.jy = Math.max(-0.45, Math.min(0.45, p.jy + p.jv * dt));
+    for (const h of p.hits) h.t += dt;
+    p.hits = p.hits.filter((h) => h.t < 4.5);
+    if (p.r > 0.07 && Math.random() < dt * 0.06) {
+      const a = Math.random() * 6.283, rr = Math.random() * p.r * 0.5;
+      S.bubbles.push({ x: p.x + Math.cos(a) * rr, z: p.z + Math.sin(a) * rr, t: 0, life: rnd(1.5, 3), r: rnd(0.006, 0.014) });
+    }
+  }
+  for (let i = 0; i < S.puddles.length; i++) for (let j = i + 1; j < S.puddles.length; j++) {
+    const a = S.puddles[i], b = S.puddles[j];
+    if (a.dead || b.dead || Math.hypot(a.x - b.x, a.z - b.z) > (a.r + b.r) * 0.8) continue;
+    const w = a.vol / (a.vol + b.vol || 1);
+    a.x = a.x * w + b.x * (1 - w); a.z = a.z * w + b.z * (1 - w); a.vol += b.vol; a.r = Math.max(a.r, b.r);
+    a.jv += b.jv * (1 - w) - 0.6; b.dead = true;
+  }
+  S.puddles = S.puddles.filter((p) => !p.dead);
+  for (const b of S.bubbles) b.t += dt;
+  S.bubbles = S.bubbles.filter((b) => b.t < b.life + 0.3);
+}
+
+// the lumps coming along the pipe: broad, slow swells, each pushing the next, and how much one is passing at (x, z)
+function lumpAt(x, z, t) {
+  const ph = z * 4.2 - t * PUSH * 4.2 + x * 1.5;
+  return 0.65 * Math.max(0, Math.sin(ph)) ** 2 + 0.35 * Math.max(0, Math.sin(z * 7.1 - t * PUSH * 7.1 - x * 3.4 + 1.3)) ** 2;
+}
+// the stream's surface at (x, z): its depth, the lumps, and a meniscus up the walls at its edges
+function streamY(x, z, t, C) {
+  const floor = C - LIP.R, hw = Math.sqrt(2 * LIP.R * DEPTH - DEPTH * DEPTH), e = Math.min(1, Math.abs(x) / hw);
+  return floor + DEPTH * 0.75 + 0.035 * lumpAt(x, z, t) * (1 - e * e) + 0.016 * e ** 6;
+}
+
+// A smooth sheet, (NI + 1) by (NJ + 1) points from `P(i, j)` in the pipe's frame: normals per vertex from its
+// neighbours, turned toward `ref(i, j)` (also in the pipe's frame). Drawn twice: the glossy core, pulled in along the
+// normal by `inset(i, j)`, and the liquid skin on the surface itself.
+function sheet(core, skin, W, NI, NJ, P, ref, inset, colCore, colSkin, wrapI = false) {
+  const { vtx } = mesh;
+  const O = W(0, 0, 0), Wd = (v) => { const p = W(v[0], v[1], v[2]); return [p[0] - O[0], p[1] - O[1], p[2] - O[2]]; };
+  const pts = [];
+  for (let i = 0; i <= NI; i++) { const row = []; for (let j = 0; j <= NJ; j++) row.push(W(...P(i, j))); pts.push(row); }
+  const at = (i, j) => pts[wrapI ? ((i % NI) + NI) % NI : Math.max(0, Math.min(NI, i))][Math.max(0, Math.min(NJ, j))];
+  const nor = [];
+  for (let i = 0; i <= NI; i++) {
+    const row = [];
+    for (let j = 0; j <= NJ; j++) {
+      const a = at(i + 1, j), b = at(i - 1, j), c = at(i, j + 1), d = at(i, j - 1);
+      const u = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], v = [c[0] - d[0], c[1] - d[1], c[2] - d[2]];
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const R = Wd(ref(i, j)), L = Math.hypot(...n);
+      if (L < 1e-12) n = R; else if (n[0] * R[0] + n[1] * R[1] + n[2] * R[2] < 0) n = n.map((x) => -x);
+      const l = Math.hypot(...n) || 1;
+      row.push(n.map((x) => x / l));
+    }
+    nor.push(row);
+  }
+  // each point's core position and colours, worked out once, not once per triangle corner
+  const UV = [0, 0], GL = mesh.MAT.GLOSS, cp = [], cc = [], sc = [];
+  for (let i = 0; i <= NI; i++) {
+    const r1 = [], r2 = [], r3 = [];
+    for (let j = 0; j <= NJ; j++) {
+      const p = pts[i][j], n = nor[i][j], k = inset(i, j);
+      // shade by which way the surface faces, so a lump reads as a round thing: lit on top, dark where it rolls under
+      const up = Math.max(0, Math.min(1, n[1] * 0.5 + 0.5)), sh = 0.28 + 0.9 * up * up, rim = 1 - Math.abs(n[1]);
+      r1.push([p[0] - n[0] * k, p[1] - n[1] * k, p[2] - n[2] * k]);
+      r2.push(colCore(i, j).map((v) => v * sh));
+      r3.push(colSkin(i, j).map((v) => v * (0.55 + 0.35 * up + 0.4 * rim * rim)));
+    }
+    cp.push(r1); cc.push(r2); sc.push(r3);
+  }
+  const Q = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
+  for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) {
+    for (const [a, c] of Q) vtx(core, cp[i + a][j + c], nor[i + a][j + c], UV, cc[i + a][j + c], GL);
+    for (const [a, c] of Q) vtx(skin, pts[i + a][j + c], nor[i + a][j + c], UV, sc[i + a][j + c], LIQUID);
+  }
+}
+
+// a blob of the gel: a glossy core inside a see-through skin, with smooth normals (ballpark-mesh ellipsoid)
+function blob(core, skin, c, r, colCore, colSkin, rows = 10, cols = 14) {
+  const { ellipsoid, MAT } = mesh, I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  ellipsoid(core, c, I, r.map((x) => x * 0.72), rows, cols, colCore, MAT.GLOSS);
+  ellipsoid(skin, c, I, r, rows, cols, colSkin, LIQUID);
+}
+
+function draw(S, core, skin, W, lipY, C, now) {
+  const { rod, lin, MAT } = mesh;
+  const tone = (hex, k) => lin(hex).map((c) => c * k), mixc = (a, c, f) => a.map((x, i) => x + (c[i] - x) * f);
+  const glow = (k) => tone(GREEN, k), deepc = lin(DEEP), darkc = lin(DARK);
+  const jelly = tone(GREEN, 1.05);      // the skin: bright enough to let the core show through, not so bright it vanishes
+  const t = now / 1000;
+  const hw = Math.sqrt(2 * LIP.R * DEPTH - DEPTH * DEPTH);
+  // THE STREAM down the tube's floor, from deep in the dark out to the lip, the lumps pushing along it and going dark
+  // the further in it is, as the pipe does
+  const NX = 16, NZ = 56, Z0 = -LIP.len * 0.85;
+  const sx = (i) => -hw + 2 * hw * i / NX, sz = (k) => Z0 * (1 - k / NZ);
+  const FD = Array.from({ length: NZ + 1 }, (_, k) => Math.max(0.05, (1 - (-sz(k)) / LIP.len) ** 1.6)), fade = (k) => FD[k];
+  sheet(core, skin, W, NX, NZ,
+    (i, k) => [sx(i), streamY(sx(i), sz(k), t, C), sz(k)],
+    () => [0, 1, 0],
+    (i, k) => 0.045 * (1 - (Math.abs(sx(i)) / hw) ** 2),
+    (i, k) => mixc(darkc, deepc, 1 - Math.abs(sx(i)) / hw * 0.6).map((v) => v * fade(k) * 1.6),
+    (i, k) => jelly.map((v) => v * (0.3 + 0.7 * fade(k))));
+  // THE CURL over the lip: the stream rolls out over the bead and down to where the threads hang, fattest over the drip
+  // spots, and swelling as each lump arrives at the mouth
+  const NS = 18, CX = 34, cw = hw * 0.92, ROLL = 0.78;
+  sheet(core, skin, W, CX, NS, (i, s) => {
+    const x = -cw + 2 * cw * i / CX, th = (s / NS) * Math.PI * ROLL, e = Math.abs(x) / cw;
+    const y0 = streamY(x, 0, t, C), arrive = lumpAt(x, 0, t);
+    const fat = (0.02 + 0.03 * arrive) * (1 - e * e) + SPOTS.reduce((m, q) => Math.max(m, 0.022 * Math.exp(-(((x - q) / 0.05) ** 2))), 0);
+    // past a quarter turn it hangs: the sheet sags down the outside of the flange toward the threads, heaviest over them
+    const hang = Math.max(0, th - Math.PI / 2), sag = SPOTS.reduce((m, q) => Math.max(m, Math.exp(-(((x - q) / 0.045) ** 2))), 0);
+    const z = (DRIP_Z + 0.02 * arrive) * Math.sin(Math.min(th, Math.PI / 2)) + fat * Math.sin(th) - hang * 0.02;
+    const y = y0 - (y0 - (lipY - 0.012)) * (1 - Math.cos(Math.min(th, Math.PI / 2))) + fat * Math.cos(th) * 0.6
+      - hang * (0.05 + 0.07 * sag + 0.03 * arrive) * (1 - e * e) - 0.01 * e * e;
+    return [x, y, z];
+  }, (i, s) => { const th = (s / NS) * Math.PI * ROLL; return [0, Math.cos(th), Math.sin(th)]; },
+  (i) => 0.012 * (1 - (2 * i / CX - 1) ** 2), () => glow(0.85), () => jelly);
+  // the threads: thick where they leave the curl, thinning and swaying slowly further down
+  for (const q of S.src) {
+    const N = 16, rb = 0.024 * Math.cbrt(q.m);
+    let prev = W(q.x, lipY - 0.004, q.z);
+    for (let i = 1; i <= N; i++) {
+      const f = i / N, sway = Math.sin(t * 0.6 + q.x * 40 + f * 2) * 0.008 * f * f * (q.s / 0.6);
+      const p = W(q.x + sway, lipY - q.s * f, q.z + sway * 0.5);
+      // a neck flaring into the curl, then a thick rope that thins as it stretches, with slow beads running down it
+      const neck = 1 + 1.8 * Math.exp(-f * 7), bead = 1 + 0.22 * Math.sin(f * 14 - t * 1.3 + q.x * 50);
+      const base = Math.max(0.007, 0.03 * (1 - f * 0.5) / Math.sqrt(Math.max(0.25, q.s / 0.12))) * neck * bead;
+      rod(core, prev, p, base, glow(0.95 - f * 0.35), MAT.GLOSS);
+      rod(skin, prev, p, base * 1.3, jelly.map((v) => v * (0.9 - f * 0.2)), LIQUID);
+      prev = p;
+    }
+    // the blob, sagging as it stretches and quivering slowly on the end of its thread
+    const st = 1 + Math.min(0.6, q.s * 0.5 + q.v * 0.8), wob = 1 + 0.06 * Math.sin(t * 4.5 + q.x * 30);
+    const c = W(q.x, lipY - q.s - rb * 0.7, q.z);
+    blob(core, skin, c, [rb / Math.sqrt(st) * wob, rb * st / wob, rb / Math.sqrt(st) * wob], glow(1.0), jelly, 12, 16);
+  }
+  // falling blobs: let go long, then wobbling between tall and squat all the way down, the wobble dying away
+  for (const d of S.drops) {
+    const r = 0.022 * Math.cbrt(d.m), w = 0.4 * Math.exp(-d.age * 1.2) * Math.sin(d.age * 13 + d.ph);
+    const st = (1 + w) * (1 + Math.min(0.25, -d.vy * 0.03));
+    blob(core, skin, W(d.x, d.y, d.z), [r / Math.sqrt(st), r * st, r / Math.sqrt(st)], glow(1.0), jelly, 9, 12);
+  }
+  // piles: domed mounds standing up off the floor, a lump where each blob came down sinking slowly back in, the whole
+  // pile jiggling on its spring (squashed down and wide, then up and narrow)
+  for (const p of S.puddles) {
+    const n = 32, RN = 7, top = Math.min(GEL_T, p.vol / (Math.PI * p.r * p.r * 0.5 + 1e-6)) * (1 + p.jy), spread = 1 - p.jy * 0.35;
+    const lump = (x, z) => p.hits.reduce((m, h) => {
+      const k = Math.max(0, 1 - h.t / 4.5), d2 = ((x - h.x) ** 2 + (z - h.z) ** 2) / 0.0012;
+      return m + 0.016 * h.k * k * k * Math.exp(-d2) * (1 + 0.3 * Math.sin(h.t * 7) * k);
+    }, 0);
+    const P = (i, j) => {
+      const a = i / n * Math.PI * 2, f = j / RN, wob = 1 + 0.08 * Math.sin(a * 3 + p.seed) + 0.04 * Math.sin(a * 5 + p.seed * 2 + t * 0.15);
+      const x = Math.cos(a) * p.r * wob * f * spread, z = Math.sin(a) * p.r * wob * f * spread;
+      // a rounded-over edge: steep at the rim, flat across the top
+      return [p.x + x, 0.002 + top * Math.sqrt(Math.max(0, 1 - f ** 2.6)) + lump(x, z), p.z + z];
+    };
+    sheet(core, skin, W, n, RN, P, () => [0, 1, 0], (i, j) => top * 0.45 * (1 - (j / RN) ** 2),
+      (i, j) => mixc(glow(0.95), deepc.map((v) => v * 1.2), (j / RN) ** 2), () => jelly, true);
+  }
+  // bubbles: up through a pile, swell, pop
+  for (const g of S.bubbles) {
+    if (g.t >= g.life) continue;
+    const r = g.r * Math.min(1, g.t / 0.6);
+    blob(core, skin, W(g.x, 0.004 + r * 0.5, g.z), [r, r * 0.75, r], glow(1.1), jelly, 6, 8);
+  }
+}
+
+// `r` is the room being walked (its layout r.L, with world(u, v, y)); sets r.gooExtra and r.gooGlass, or clears them
+// with no pipe.
+export function pipeGooTick(r, now) {
+  const pm = r?.L?.placed?.find((p) => p.form === 'pipe_mouth');
+  // shut, nothing runs; opened, the sim starts fresh, so the drip and the piles build up from nothing
+  if (!pm || !pipeMouthOpen()) { if (r) { r.gooExtra = null; r.gooGlass = null; r.gooSim = null; } return; }
+  if (!mesh) { mesh = import('./gl/ballpark-mesh.js').then((m) => { mesh = m; }).catch(() => { mesh = null; }); return; }
+  if (mesh instanceof Promise) return;
+  const S = r.gooSim || (r.gooSim = makeState());
+  const dt = Math.min(0.05, Math.max(0, (now - (S.last || now)) / 1000)); S.last = now;
+  const C = Math.max(1.2, (pm.h || LIP.h) - 0.75), lipY = C - LIP.R + 0.01;
+  for (let k = 0; k < 2; k++) step(S, dt / 2, lipY);
+  // the piece's own frame (gl/room-kit.js frame): x across, y up, z out of its front, into the room's metres
+  const [fu, fv] = facing(pm.turn), su = -fv, sv = fu;
+  const W = (x, y, z) => r.L.world(pm.u + su * x + fu * z, pm.v + sv * x + fv * z, y);
+  const core = mesh.createBatch(12288), skin = mesh.createBatch(12288);
+  draw(S, core, skin, W, lipY, C, now);
+  const ver = (r.gooExtra?.ver || 0) + 1;
+  r.gooExtra = core.n ? { batch: core, ver } : null;
+  r.gooGlass = skin.n ? { batch: skin, ver, glass: true } : null;
+}

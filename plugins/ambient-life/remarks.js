@@ -46,7 +46,7 @@ const S = (say) => ({ say }), E = (act) => ({ act });
 const HELLO = {
   close: [S('{name}! Come here, how are you?'), S('There you are. I was just thinking about you.'), E('lights up when {you} comes in.')],
   familiar: [S('Hey, {name}.'), S('Oh good, it\'s you.'), S('Alright, {name}? Long time.'), E('lifts a hand to {you}.')],
-  known: [S('You again.'), E('nods at {you}.'), S('Alright?')],
+  known: [S('You again.'), E('nods at {you}.'), S('{name}, are you alright?')],
   wary: [E('watches {you} come in and doesn\'t say anything.'), S('Oh. It\'s you.')],
   hostile: [S('Not you.'), E('turns their back on {you}.')],
 };
@@ -64,8 +64,8 @@ const ABOUT = {
 const CHAT = {
   close: [S('{name}, you have to hear this. Actually, later.'), S('Stay a bit. I\'ll put the kettle on.'), S('You eating properly, {name}?')],
   familiar: [S('How\'s things, {name}?'), S('Busy day?'), S('You heard the rent\'s going up again?'), S('Did you see the game?')],
-  known: [S('Alright?'), S('Cold one today.'), S('You live round here?')],
-  stranger: [E('looks {you} up and down.'), S('Can I help you?'), S('Alright?'), E('gives {you} a short nod.')],
+  known: [S('{name}, are you alright?'), S('Cold one today.'), S('You live round here?')],
+  stranger: [E('looks {you} up and down.'), S('Can I help you?'), S('You alright?'), E('gives {you} a short nod.')],
   wary: [S('Something you want?'), E('keeps an eye on {you}.')],
   hostile: [S('Keep walking.'), S('I\'ve got nothing to say to you.')],
 };

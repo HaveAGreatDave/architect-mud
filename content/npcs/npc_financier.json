@@ -158,7 +158,8 @@
       "a shirt the colour of a spreadsheet",
       "socks that cost more than your boots"
     ],
-    "personality": "corporate"
+    "personality": "corporate",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u3_4",

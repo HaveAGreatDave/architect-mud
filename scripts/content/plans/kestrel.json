@@ -1,0 +1,113 @@
+{
+  "note": "The Flute (once Kestrel Court, so the ids say kestrel). Measured from its named GLASS model (theflute in building-shapes.js, content/building_models/kestrelcourt.json) at 914,908 through skyline-scale.js buildingScale, twelve floors, at 17.9 m a tile unit (the Yards fit calibrates it): a 4.44 m ground floor 13.4 by 10.9 m, then storeys of 3.25 m in a 12.3 by 9.8 m shaft to 37 m, and a 10.5 by 8.1 m lift motor room on the roof that is no storey. The street door is in the south front 1.8 m west of the middle, under the canopy (the model's windowBay with a door). The east wall is shared with the Solenne Residences. The walked floors are 3, 7 and 10, the top, for the flats named 3, 7 and 11.",
+  "slug": "kestrel",
+  "facade": "zone_district_913_908",
+  "tile": [
+    914,
+    908
+  ],
+  "building_type": "apartment",
+  "layout": "mansion",
+  "storey_h": 3.25,
+  "ground_h": 4.44,
+  "floors": [
+    3,
+    7,
+    10
+  ],
+  "masses": [
+    {
+      "rect": [
+        -6.68,
+        6.68,
+        -5.45,
+        5.45
+      ],
+      "storeys": [
+        0,
+        1
+      ]
+    },
+    {
+      "rect": [
+        -6.15,
+        6.15,
+        -4.92,
+        4.92
+      ],
+      "storeys": [
+        1,
+        11
+      ]
+    }
+  ],
+  "door": {
+    "side": "south",
+    "at": -1.76
+  },
+  "bays": [
+    {
+      "side": "south",
+      "storeys": [
+        0,
+        1
+      ],
+      "kind": "sash",
+      "at": [
+        1.4,
+        4
+      ],
+      "y0": 0.6,
+      "y1": 3.4
+    },
+    {
+      "side": "south",
+      "storeys": [
+        1,
+        11
+      ],
+      "kind": "sash",
+      "pitch": 2.2,
+      "w": 1.6,
+      "y0": 0.6,
+      "y1": 2.4
+    },
+    {
+      "side": "north",
+      "storeys": [
+        0,
+        11
+      ],
+      "kind": "sash",
+      "pitch": 2.2,
+      "w": 1.6,
+      "y0": 0.6,
+      "y1": 2.4
+    },
+    {
+      "side": "west",
+      "storeys": [
+        1,
+        11
+      ],
+      "kind": "sash",
+      "pitch": 2.2,
+      "w": 1.2,
+      "y0": 0.9,
+      "y1": 2.4
+    }
+  ],
+  "shared": [
+    "east"
+  ],
+  "roof": {},
+  "ids": {
+    "f10": "f11",
+    "u3_1": "3a",
+    "u3_3": "3b",
+    "u7_1": "7a",
+    "u7_3": "7b",
+    "u10_1": "11a",
+    "u10_3": "11b"
+  }
+}

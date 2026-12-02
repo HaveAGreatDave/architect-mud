@@ -1110,6 +1110,24 @@ export function drawStreetKit(o) {
           prev = p;
         }
       }
+      // ⚠ COVERED, AND GLASS ALL ROUND, so it's dry in the rain and still a view over the street. Film walls
+      // from the rail to head height on each edge, a pitched film roof to a steel ridge, rafters at every
+      // other hanger. Film is tested against depth but not written to it, so the arches, the people on the
+      // deck and the street beyond still show through.
+      const zw = DECK_Z1 + M(2.5), zp = DECK_Z1 + M(2.85), NR = near ? 10 : 5;
+      for (const e of [-1, 1]) {
+        const ue = ub + e * hu;
+        pane([F(ue, vL, zr + M(0.06)), F(ue, vR, zr + M(0.06)), F(ue, vR, zw), F(ue, vL, zw)], PAL.glass, 0.22);
+        pane([F(ue, vL, zw), F(ue, vR, zw), F(ub, vR, zp), F(ub, vL, zp)], PAL.glass, 0.3);
+        box(ue, vc, M(0.035), dv, zw - M(0.04), zw + M(0.02), PAL.steel, 'metal');
+        if (!far) for (let i = 0; i <= NR; i += near ? 2 : 1) {
+          const v = vL + 2 * dv * i / NR;
+          strut(F(ue, v, zr + M(0.06)), F(ue, v, zw), M(0.03), PAL.steel, 'metal');
+          strut(F(ue, v, zw), F(ub, v, zp), M(0.035), PAL.steel, 'metal');
+        }
+      }
+      box(ub, vc, M(0.05), dv, zp - M(0.02), zp + M(0.05), PAL.steelDk, 'metal');
+      if (near) box(ub, vc, M(0.012), dv, zp - M(0.09), zp - M(0.04), PAL.cyan, 'lit');
     }
 
   }

@@ -1,0 +1,72 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "start": {
+        "type": "start",
+        "next": "have_life"
+      },
+      "have_life": {
+        "type": "action",
+        "action_type": "HAVE_LIFE",
+        "next": "home_check"
+      },
+      "home_check": {
+        "type": "condition",
+        "condition_type": "AT_HOME",
+        "ifTrue": "home_idle",
+        "ifFalse": "have_life"
+      },
+      "home_idle": {
+        "type": "action",
+        "action_type": "AT_HOME_LIFE",
+        "next": "have_life"
+      }
+    }
+  },
+  "chitchat": [
+    "lies out on the ground in the one patch of sun, eyes shut.",
+    "shifts along the wall a few feet, after the sun.",
+    "\"Don't stand there. You're in my light.\"",
+    "smokes a cigarette down to his fingers."
+  ],
+  "description": "An old man with a white beard and a coat tied shut with string. He doesn't say what he did before and nobody asks. He lies about wherever the sun is, and moves when it does.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a long overcoat tied with string",
+      "two jumpers, one over the other",
+      "long johns"
+    ],
+    "haunt_zones": [
+      "zone_district_925_917",
+      "zone_district_921_922",
+      "zone_district_924_915"
+    ],
+    "loafs": true,
+    "mis_willing": false,
+    "personality": "unemployed"
+  },
+  "home_activities": [
+    "sits in the corner of the wall and watches the Curtain hum.",
+    "\"Bryony. Wake me if anything happens.\""
+  ],
+  "home_zone": "zone_district_927_923",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_overspill_sol_haddow",
+  "name": "Sol Haddow",
+  "npc_type": "unemployed",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

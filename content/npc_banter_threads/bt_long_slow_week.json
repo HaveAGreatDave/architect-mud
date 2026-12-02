@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_slow_week",
+  "lines": [
+    "\"Slow today.\"",
+    "\"Slow all week.\"",
+    "\"It's the end of the month. Nobody's got anything till payday.\"",
+    "\"I've got rent due the same day they get paid.\"",
+    "---",
+    "\"Are you still doing credit for regulars?\"",
+    "\"For three of them. Two pay.\"",
+    "\"Which one doesn't?\"",
+    "\"I'm not saying. But he's always very polite about it.\"",
+    "---",
+    "\"You should put a sign up. No credit.\"",
+    "\"Then the two who pay go somewhere that does.\"",
+    "\"Can't win.\"",
+    "\"No. You just lose a bit slower than the shop next door.\"",
+    "---",
+    "\"Did you see the new place on the corner?\"",
+    "\"The one with the lights? I give it three months.\"",
+    "\"I said two.\"",
+    "\"We'll see who's right. Loser buys lunch.\""
+  ],
+  "personality": "vendor",
+  "sort_order": 734,
+  "topic": "money"
+}
+

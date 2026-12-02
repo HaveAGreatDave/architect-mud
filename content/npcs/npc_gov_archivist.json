@@ -157,7 +157,8 @@
       "a high-buttoned blouse",
       "sensible, forgotten underthings"
     ],
-    "personality": "clerk"
+    "personality": "clerk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u4_1",

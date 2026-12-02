@@ -1,8 +1,10 @@
 // THE ANGLER: you, sat on the skiff's aft thwart with a rod, for boat fishing's rod mode.
 //
-// The body is Deadball's ballplayer (gl/ballplayer-mesh.js buildBody), built once in the rig's bind
-// pose and skinned here on the CPU into whatever the clips say, because the seat draws it into
-// GLASS's solids rather than the ballpark's own skinned pass. The clips are Deadball's too, in its
+// The body is your own close-up figure (anglerFigure, at the bottom), dressed from the helm's `self` and
+// drawn by the street's close-up layer. Until that's built and linked, and for anybody with no `self`,
+// it's Deadball's ballplayer (gl/ballplayer-mesh.js buildBody), built once in the rig's bind pose and
+// skinned here on the CPU into whatever the clips say, because the seat draws it into GLASS's solids
+// rather than the ballpark's own skinned pass. The clips are Deadball's, in its
 // schema (content/animation_clips/fish_*.json, baked into diamond/clips.js): the rod is held the
 // way a bat is, both hands on it, so the rig puts the hands where the rod is and the rod is the bat's
 // knob and direction (rig.js solvePose, J.batKnob and J.batDir).
@@ -203,4 +205,47 @@ export function rodPoints(J, pull, bend = 0, n = 10) {
     out.push([k[0] + d[0] * along + q[0] * off, k[1] + d[1] * along + q[1] * off, k[2] + d[2] * along + q[2] * off]);
   }
   return out;
+}
+
+// ── You, as your own figure ──────────────────────────────────────────────────────────────────────
+// In the chase view the man on the thwart is you: ROOM's close-up figure (figure.js, drawn by gl/figure-hd.js
+// through the street's close-up layer, gl/street-hd.js drawFigures), dressed from the Pack's rows as the street's
+// Pack dresses you (freelook-view.js packSelf), and hung on this rig by Deadball's own bridge
+// (diamond/figure-rig.js figureRows), the rod held as a bat is. `self` is the helm's push ({ you, sex, look, items },
+// plugins/powerboat/helm.js); without it there's nobody to dress, and the ballplayer body above stands in.
+// Loaded the first time it's asked for, and null until your figure is built (figure-ahead.js, in a worker);
+// rod-rig.js draws the ballplayer meanwhile, so nobody blinks out.
+let FM = null, fmP = null;
+const loadFigure = () => fmP || (fmP = Promise.all([import('../../../shared/player-figure.js'), import('../../../shared/paper-doll.js'),
+  import('./gl/room-people.js'), import('./diamond/figure-rig.js'), import('./gl/figure-hands.js'), import('./figure-ahead.js')])
+  .then(([pf, pd, people, rig, hands, ahead]) => { FM = { pf, pd, people, rig, hands, ahead }; }, (e) => { console.warn('[angler] no figure:', e && e.message); }));
+const _figs = new Map();
+function figureOfSelf(self) {
+  const items = self.items || [], sex = self.sex === 'female' ? 'female' : 'male';
+  const sig = items.map((x) => x.id).join(',') + '|' + JSON.stringify(self.look || null) + '|' + sex + '|' + self.you;
+  let F = _figs.get(sig);
+  if (F) return F;
+  const base = FM.pf.playerFigure(self.look || {}) || {};
+  const fig = { ...base, ...FM.pd.figureWorn(items, { sex, skin: base.skin || null }) };
+  const hd = FM.people.streetLook(String(self.you || 'you'), sex === 'female', fig).hd;
+  const rec = FM.people.figureLook({ id: self.you || hd.id, sex, sculpt: true, figure: hd.figure, wear: hd.wear || null }, 'hd');
+  F = { rec: rec && { ...rec, clean: false, sway: [0, 0, 0], jiggle: null, seatJ: null }, fit: { weight: fig.weight ?? 0.5, build: 'average' }, rows: null, grip: { L: false, R: false } };
+  _figs.set(sig, F);
+  if (_figs.size > 4) _figs.delete(_figs.keys().next().value);
+  return F;
+}
+/**
+ * Your figure's record for this frame, posed to `sol` (solveAngler's): `rows` in metres in the rig's frame (feet
+ * over FT_M), its hands closed on the rod. Null until it can be drawn.
+ */
+export function anglerFigure(self, sol, now = 0) {
+  if (!self || !self.you || !sol) return null;
+  if (!FM) { loadFigure(); return null; }
+  const F = figureOfSelf(self);
+  if (!F.rec || !FM.ahead.figureAhead(F.rec.key)) return null;
+  const frames = boneFrames(sol);
+  F.rows = FM.rig.figureRows(sol, frames, F.fit, F.rows || undefined, null, F.grip);
+  const tw = FM.rig.forearmTwist(F.rows), H = FM.rig.handHolds(sol.J, null), h = FM.hands;
+  const b = (now / 1000) % 4.3;
+  return { ...F.rec, rows: F.rows, hands: h.handsUniforms(h.shapeMix(H.L), h.shapeMix(H.R), tw?.L || 0, tw?.R || 0, sol.J.gripL ? FM.rig.GRIP_HOLD : null, sol.J.gripR ? FM.rig.GRIP_HOLD : null), blink: b < 0.15 ? Math.sin((b / 0.15) * Math.PI) : 0 };
 }

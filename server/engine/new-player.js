@@ -4,7 +4,7 @@
 // (commands/world.js) mirrors the same starting values for a reset.
 
 import { randomUUID, randomBytes } from 'crypto';
-import { query } from '../models/db.js';
+import { query, dbIsLocal } from '../models/db.js';
 import { world } from './world.js';
 import { evictPlayerFlags, setFlagById } from './flags.js';
 import { emit } from './events.js';
@@ -51,6 +51,14 @@ export async function handleTaken(handle, exceptId = null) {
 
 // Inserts a brand-new character in the prologue's first room and returns its id.
 // Throws on a unique violation (23505) for the caller to answer.
+// ⚠ LOCAL ONLY: every account made on a developer's own database is an admin (asked for 2026-11-26), so a test
+// character can `tp` and `sysop` without a hand edit. Only where the DB host is this machine and NODE_ENV isn't
+// production; prod's DB is remote, so it can't reach here. A guest made this way is an admin, not a 'guest', so
+// locally it can't `register` (routes.js checks for the guest role). The server's two sign-up paths call this;
+// regress calls insertNewPlayer directly with the role it's testing, and keeps it.
+export function localRole(role) {
+  return dbIsLocal() && process.env.NODE_ENV !== 'production' ? 'admin' : role;
+}
 export async function insertNewPlayer({ username, password, handle, email = null, role = 'player', displayRung = null }) {
   // Starting appearance is fully randomized (sex included) so the chargen
   // terminal opens on a random look the player then reshapes.
@@ -75,6 +83,9 @@ export async function insertNewPlayer({ username, password, handle, email = null
      biologicalSex, app.hair_style, app.hair_length, app.hair_color, app.eye_color,
      app.height_cm, app.weight_kg, JSON.stringify(app.appearance_data), email ? email.toLowerCase().trim() : null]
   );
+  // Dressed in the default pair of underwear (gameLoop.js equipStarterOutfit's set): a new character always has the
+  // mature layer (MIS) off, and with it off nobody is made naked. MORPHEX swaps the set if the sex changes.
+  await equipDefaultUnderwear(id, biologicalSex);
   // The auth screen's pre-login Display Mode choice has to be on the row before
   // the first login, because the prologue's cold open fires on it. Only a real
   // selection reaches us, so the never-chosen state survives.
@@ -82,6 +93,28 @@ export async function insertNewPlayer({ username, password, handle, email = null
     await setFlagById(id, DISPLAY_MODE_FLAG, displayRung).catch(() => {});
   }
   return id;
+}
+
+// The default underwear by sex: [item, slot], worn on layer 1. The same set the respawn gantry issues.
+export const DEFAULT_UNDERWEAR = {
+  male: [['item_underwear_male', 'legs']],
+  female: [['item_underwear_female_top', 'torso'], ['item_underwear_female_bottom', 'legs']],
+};
+export async function equipDefaultUnderwear(playerId, sex) {
+  const set = DEFAULT_UNDERWEAR[sex === 'male' ? 'male' : 'female'];
+  await query(
+    `INSERT INTO player_inventory (id,player_id,item_id,quantity,condition,is_equipped,slot,layer)
+     SELECT gen_random_uuid()::text, $1, i.id, 1, 1, 1, s.slot, 1
+       FROM unnest($2::text[], $3::text[]) AS s(item, slot) JOIN items i ON i.id = s.item
+      WHERE NOT EXISTS (SELECT 1 FROM player_inventory p WHERE p.player_id=$1 AND p.item_id=i.id AND p.is_equipped=1)`,
+    [playerId, set.map((x) => x[0]), set.map((x) => x[1])]).catch((e) => console.warn('[new-player] underwear:', e.message));
+}
+// MORPHEX changed the sex: if the default set is what's worn (and MIS is off), it's swapped for the other sex's.
+// Anything else the player chose to wear is theirs and stays.
+export async function swapDefaultUnderwear(playerId, fromSex, toSex) {
+  const from = DEFAULT_UNDERWEAR[fromSex === 'male' ? 'male' : 'female'].map((x) => x[0]);
+  const { rowCount } = await query('DELETE FROM player_inventory WHERE player_id=$1 AND is_equipped=1 AND item_id = ANY($2)', [playerId, from]).catch(() => ({ rowCount: 0 }));
+  if (rowCount) await equipDefaultUnderwear(playerId, toSex);
 }
 
 // ── Purge ───────────────────────────────────────────────────────────────────

@@ -34,7 +34,7 @@ import { isMisActive } from '../../server/engine/mis.js';
 import { addHorniness } from '../mis/mis-system.js';
 import { registerInputMatcher } from '../../server/engine/plugins.js';
 import { formatChitchat, moveEntity } from '../../server/engine/ai-behaviour.js';
-import { on } from '../../server/engine/events.js';
+import { on, emit } from '../../server/engine/events.js';
 import { exitTargets } from '../../server/engine/exits.js';
 import { renderDialogueNode } from '../../server/engine/dialogue.js';
 import { query } from '../../server/models/db.js';
@@ -47,6 +47,7 @@ import { gameMinutes } from '../../server/engine/clock.js';
 import { getZoneTemperature, getZoneSeverity, getWeatherDescription } from '../../server/engine/environment.js';
 import { impairmentOf } from '../../server/engine/impairment.js';
 import { rehydrateConsorts, consortRowsOf, privateSpacesOf } from './hire.js';
+import { bindDance, danceStage, danceTick, askedToDance } from './dance.js';
 import './bliss-app.js';   // registers the B.L.I.S.S. tablet app (MIS-gated)
 import { cmdBliss } from './bliss-cmd.js';   // …and the same register, by typing
 import { pick, randInt } from '../../server/engine/util.js';
@@ -1137,6 +1138,7 @@ function playSettleQuestion(zoneId, a, b, keeper) {
 function onPlayerSay({ player, text }) {
   if (!player) return;
   if (resolveQuestion(player, text)) return;   // a solo consort's question outranks nothing else; it's just first
+  if (askedToDance(player, text)) return;     // "dance for me" (dance.js)
   const p = pendingSettle.get(player.id);
   if (!p) return;
   const a = world.npcs.get(p.aId);
@@ -1318,6 +1320,8 @@ function resolveQuestion(player, text) {
 // a good while, and only occasionally change or comment. Nothing here is hardcoded
 // to a content id — the area is read off zone flags.
 const isIntimateZone = (zone) => !!zone?.flags?.echelon_suite;   // suite + boudoir
+// dance.js: when they dance for their keeper, off the same arousal, layers and private rooms
+bindDance({ arousal, arousedAt: AROUSED_AT, layersOf, isPrivate: (zoneId) => isIntimateZone(world.zones.get(zoneId)) });
 
 // Three bespoke Echelon decks, then the two GENERAL registers.
 //
@@ -1783,6 +1787,8 @@ function consortTick() {
       const players = getZonePlayers(zoneId);
       const consorts = getZoneNpcs(zoneId).filter(isConsort);
       if (!consorts.length) continue;
+      // dancing for their keeper, or stopped (dance.js): the room's picture is told
+      danceTick(zoneId, consorts);
 
       // A two-hander is a room-level event; try it once, before the per-NPC beats,
       // and only when the room is private (no stranger to be shy in front of).
@@ -1886,6 +1892,7 @@ function consortTick() {
               tieredZoneLine(zoneId, peelTame(npc.name, layers[i]), peelHot(npc.name, layers[i]));
             }
             npc._clothingPeeled = after;
+            emit('room.peopleChanged', { zoneId });            // the Room Stage takes each off in her hands
             if (after >= layers.length) tieredZoneLine(zoneId, bareTame(npc.name), bareHot(npc.name));
             lastSpoke.set(npc.id, now);
             continue;                                            // the undress is her beat this tick
@@ -1893,6 +1900,7 @@ function consortTick() {
           if (after < before && layers.length) {
             const g = layers[before - 1];                        // innermost-off goes back on first
             npc._clothingPeeled = before - 1;
+            emit('room.peopleChanged', { zoneId });
             tieredZoneLine(zoneId, redressTame(npc.name, g), redressHot(npc.name, g));
             lastSpoke.set(npc.id, now);
             continue;                                            // the cover-up is her beat this tick
@@ -2214,6 +2222,8 @@ export const hooks = {
   'npc.talk': (payload) => onTalk(payload).catch(e => { console.error('[consort] onTalk:', e.message); return undefined; }),
   'furniture.describe': (f, viewer) => { try { return onFurnitureDescribe(f, viewer); } catch (e) { console.error('[consort] onFurnitureDescribe:', e.message); return undefined; } },
   'room.npcTouch': (npc) => { try { return npcTouch(npc); } catch { return undefined; } },
+  // a consort dancing for their keeper: at the room's pole, or on its floor (dance.js)
+  'room.npcStage': (npc, zoneId, pieces, spec) => { try { return danceStage(npc, zoneId, pieces, spec); } catch { return undefined; } },
   'player.say': (payload) => { try { onPlayerSay(payload); } catch (e) { console.error('[consort] onPlayerSay:', e.message); } return undefined; },
 };
 

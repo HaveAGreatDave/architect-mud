@@ -26,7 +26,7 @@ import { sendPasswordResetEmail, sendVerificationEmail, isMailerConfigured, mail
 import { isEmailVerificationEnabled, setEmailVerificationEnabled } from '../engine/emailVerification.js';
 import { areRegistrationsOpen, registrationsClosedMessage, setRegistrationsOpen } from '../engine/registrations.js';
 import { randomAppearance } from '../engine/appearance.js';
-import { HANDLE_RE, handleProblem, handleTaken, insertNewPlayer, purgePlayers } from '../engine/new-player.js';
+import { HANDLE_RE, handleProblem, handleTaken, insertNewPlayer, purgePlayers, localRole } from '../engine/new-player.js';
 import { emailProblem, normalizeEmail } from '../../client/shared/email-check.js';
 import { usernameProblem, normalizeUsername } from '../../client/shared/username-check.js';
 import { RUNGS as DISPLAY_RUNGS, DISPLAY_MODE_FLAG } from '../engine/presentation.js';
@@ -60,7 +60,7 @@ import { handleDeploymentsApi } from './deployments.routes.js';
 import { handleBackupApi } from './backup.routes.js';
 import { fireRoutes, fireHook } from '../engine/plugins.js';
 import { handlePlayerDeath } from '../engine/gameLoop.js';
-import { recomputePower, reloadPowerTopology, getEnvironmentState, markPowerTopologyDirty } from '../engine/environment.js';
+import { recomputePower, reloadPowerTopology, getEnvironmentState, markPowerTopologyDirty, getHUDPayload } from '../engine/environment.js';
 import { ensureTunables, getTunable, reloadTunables } from '../engine/tunables.js';
 import { getNetXp, statSpent, maxHpForEndurance, flushSkillIp } from '../engine/ip.js';
 import { SKILLS } from '../engine/skills.js';
@@ -312,6 +312,13 @@ async function dispatchApiRequest(url, method, body, headers) {
   // door is a sentence on the page rather than a rejection after typing it all in.
   if (path==='/registrations/status' && method==='GET') {
     return { status:200, body:{ open: areRegistrationsOpen(), message: registrationsClosedMessage() } };
+  }
+  // Public: the login terminal's conditions line and the city behind it. RAM only (the
+  // environment's in-memory state), no query, so a login screen left open costs nothing.
+  if (path==='/login/sky' && method==='GET') {
+    const h = getHUDPayload();
+    return { status:200, body:{ date: h.date, time: h.time, season: h.season, weather: h.currentWeatherType, intensity: h.currentIntensity,
+      forecast: h.weatherType, tempC: h.tempC, feelsLikeC: h.feelsLikeC, windKph: h.windKph, humidityPct: h.humidityPct, online: world.players.size } };
   }
   if (path==='/registrations/toggle' && method==='POST') {
     // Server-wide switch: dev and admin only, not the content roles.
@@ -622,7 +629,7 @@ async function apiRegister(body) {
   try {
     if (await handleTaken(handle)) return {status:409,body:{error:'That name is taken.'}};
     // No starting inventory: the prologue hands out gear on its own terms.
-    const id = await insertNewPlayer({ username, password, handle, email, displayRung });
+    const id = await insertNewPlayer({ username, password, handle, email, displayRung, role: localRole('player') });
     logActivity('char_created', handle);
     fireHook('player.create', { id, handle, username: username.toLowerCase(), role: 'player' }).catch(() => {});
     if (isEmailVerificationEnabled()) {
@@ -698,7 +705,9 @@ export async function claimGuestAccount(playerId, body) {
 }
 
 async function apiLogin(body) {
-  const {username,password} = body||{};
+  // the name cleaned as registration saved it (normalizeUsername: trimmed, NFKC, no zero-width marks), or a trailing
+  // space from a phone's keyboard or an autofill found no account and the right password read as wrong
+  const password = body?.password, username = normalizeUsername(body?.username);
   if (!username||!password) return {status:400,body:{error:'username and password required'}};
   const wait = accountLocked(username);
   if (wait) return { status: 429, headers: { 'Retry-After': String(wait) }, body: { error: 'Too many failed attempts on this account. Wait a few minutes and try again.' } };
@@ -770,11 +779,11 @@ async function apiResendVerification(body) {
 // takes the login instead, so only the owner can move it, and only while it's
 // unverified.
 async function apiChangeEmail(body) {
-  const { username, password, email } = body||{};
+  const { password, email } = body||{}, username = normalizeUsername(body?.username);
   if (!username || !password || !email) return { status:400, body:{ error:'Username, password and email are all needed.' } };
   const wait = accountLocked(username);
   if (wait) return { status:429, headers:{ 'Retry-After': String(wait) }, body:{ error:'Too many failed attempts on this account. Wait a few minutes and try again.' } };
-  const { rows } = await query('SELECT * FROM players WHERE username=$1', [String(username).toLowerCase()]);
+  const { rows } = await query('SELECT * FROM players WHERE username=$1', [username.toLowerCase()]);
   if (!rows.length || !(await verifyAndUpgrade(rows[0], password))) {
     noteFailedLogin(username);
     return { status:401, body:{ error:'Invalid credentials' } };
@@ -1585,7 +1594,7 @@ async function apiGetNpcBroadcastSchedule(id) {
 
 // ── Shared ambient-banter library ─────────────────────────────────────────────
 async function apiListBanter() {
-  const {rows}=await query('SELECT id,personality,lines,enabled,sort_order FROM npc_banter_threads ORDER BY sort_order, id');
+  const {rows}=await query('SELECT id,personality,lines,enabled,sort_order,topic FROM npc_banter_threads ORDER BY sort_order, id');
   return {status:200,body:rows};
 }
 // Bulk-replace the whole library (the dev-panel editor sends the full list).
@@ -1598,8 +1607,8 @@ async function apiReplaceBanter(body) {
       const lines = Array.isArray(t.lines) ? t.lines.map(l=>String(l).trim()).filter(Boolean) : [];
       if (!lines.length) continue;
       const id = t.id && /^bt_/.test(t.id) ? t.id : `bt_${Date.now().toString(36)}_${i}`;
-      await query('INSERT INTO npc_banter_threads (id,personality,lines,enabled,sort_order) VALUES ($1,$2,$3,$4,$5)',
-        [id, (t.personality||'').trim()||null, JSON.stringify(lines), t.enabled===false?false:true, i]);
+      await query('INSERT INTO npc_banter_threads (id,personality,lines,enabled,sort_order,topic) VALUES ($1,$2,$3,$4,$5,$6)',
+        [id, (t.personality||'').trim()||null, JSON.stringify(lines), t.enabled===false?false:true, i, String(t.topic||'').trim()||null]);
       i++;
     }
     await loadBanterLibrary();

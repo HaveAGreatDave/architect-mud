@@ -106,9 +106,9 @@ const housings = mirror('housings', D.at.flatMap(([f, g], i) => {
       faceOut([[f - 0.15, 0.24, 0.0], [f - 0.11, g - D.rIn, D.h1 + 0.004], [f - 0.11, g - D.rIn, D.h0 + 0.02], [f - 0.15, 0.24, -0.07]], [-1, 0.2, 0], { paint: 'hull', role: 'body', sh: 0.52 }),
       faceOut([[f + 0.15, 0.24, -0.07], [f - 0.15, 0.24, -0.07], [f - 0.11, g - D.rIn, D.h0 + 0.02], [f + 0.11, g - D.rIn, D.h0 + 0.02]], [0, 0.2, -1], { paint: 'carbon', sh: 0.35 }),
     ], FINE),
-    bead(nm + ' housing weld', Array.from({ length: 25 }, (_, k) => { const a = k / 24 * Math.PI * 2; return [f + Math.cos(a) * (D.rOut + 0.001), g + Math.sin(a) * (D.rOut + 0.001), D.h1 - 0.006]; })),
+    bead(nm + ' housing weld', Array.from({ length: 25 }, (_, k) => { const a = k / 24 * Math.PI * 2; const r = (D.rOut + 0.024) * 1.0824 + 0.001; return [f + Math.cos(a) * r, g + Math.sin(a) * r, D.h1 + 0.065 - 0.014]; })),
     // A steel guard bar across the outside of each housing, as on a freight fan.
-    steel(nm + ' guard', range(-50, 50, 8).map((d) => [f + Math.sin(d * Math.PI / 180) * (D.rOut + 0.012), g + Math.cos(d * Math.PI / 180) * (D.rOut + 0.012), (D.h0 + D.h1) / 2]), 0.006),
+    steel(nm + ' guard', range(-50, 50, 8).map((d) => [f + Math.sin(d * Math.PI / 180) * (D.rOut + 0.042), g + Math.cos(d * Math.PI / 180) * (D.rOut + 0.042), (D.h0 + D.h1) / 2]), 0.006),
   ];
 }));
 
@@ -159,7 +159,7 @@ const doc = {
     },
     parts: [
       body, ...K.glassFrame({ r: 0.0065 }), ...K.mirrors(0.14, 22, 'metal'), ...K.doors({ sign: 1 }), ...nose, ...bonnet, ...welds, ...flanks, ...tail,
-      ...K.jets(0.70, -0.70), K.ducts({ lip: 'metal', archLight: false, armG: 0.2, armChord: 0.22 }), housings, ...K.feet(), ...K.cabinInside({ dashF: 0.06, dashH: 0.08, wheelR: 0.05 }),
+      ...K.jets(0.70, -0.70), K.ducts({ lip: 'metal', archLight: false, armG: 0.2, armChord: 0.22, cowl: { rise: 0.065, th: 0.024, bev: 0.014, lid: 'metal' } }), housings, ...K.feet(), ...K.cabinInside({ dashF: 0.06, dashH: 0.08, wheelR: 0.05 }),
       ...coarse,
     ],
   },

@@ -1,0 +1,22 @@
+{
+  "description": "",
+  "flags": {
+    "aliases": [
+      "cooker",
+      "hob",
+      "rings",
+      "stove",
+      "oven"
+    ],
+    "gen": true,
+    "interactions": [
+      "lean"
+    ],
+    "stove_tier": "mid"
+  },
+  "id": "furn_hf_chainfree_u0_s_hob",
+  "name": "the cooker",
+  "object_type": "fixture",
+  "power_draw_kw": 0.3,
+  "zone_id": "zone_hf_chainfree_u0_s"
+}

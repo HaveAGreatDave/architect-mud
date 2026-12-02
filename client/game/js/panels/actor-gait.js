@@ -42,9 +42,9 @@ const BASE = {
   roll: 4.5,       // shoulders against the hips
   bend: 1.5,       // trunk over the stance leg
   head: -2,        // head pitch: positive looks down
-  arm: 17,         // arm swing, each way
-  elbow: 15,       // elbow bend
-  elbowSwing: 20,  // more bend going forward
+  arm: 14,         // arm swing, each way: the arms hang at the sides and swing from the shoulder
+  elbow: 7,        // elbow bend: nearly straight, a relaxed hang
+  elbowSwing: 9,   // a little more bend going forward, never the forearm held out in front
   abduct: 0.1,     // arms off the body (radians)
   across: 4,       // forward, an arm swings in across the body
   limp: 0,         // 0..1: the right leg hurts
@@ -56,6 +56,7 @@ const BASE = {
   lag: 0.035,      // the chest turns after the hips, the head after the chest (a share of the cycle each)
   whip: 0.14,      // the arm comes forward quicker than it goes back
   wrist: 1,        // how loose the hands are: they trail the forearm's swing
+  fly: 0,          // a run's rise off the ground while both feet are up (metres); 0 for anything that walks
 };
 
 // Each gait is the base with a few numbers changed. The names are the clips' ('walk' + the key).
@@ -100,6 +101,10 @@ export const GAITS = {
   Timid: { step: 0.43, duty: 0.63, width: 0.035, lift: 0.03, strike: 5, push: 11, yaw: 2.5, list: 1.4, sway: 0.018, lean: 5, roll: 1.5, bend: 0.8, head: 11, arm: 5, elbow: 38, elbowSwing: 5, abduct: 0.03, across: 9, toeOut: 2, settle: 0.7, wrist: 0.5 },
   // somebody who is looked at and knows it: slow and level, the back straight, the chin up, the hands quiet
   Proud: { step: 0.6, duty: 0.61, lift: 0.045, strike: 8, push: 18, yaw: 3.5, list: 1.6, sway: 0.018, lean: -3, roll: 2, bend: 0.6, head: -7, arm: 9, elbow: 12, elbowSwing: 6, abduct: 0.09, across: 1, toeOut: 8, settle: 0.5, tiltSwing: 0.4, wrist: 0.5 },
+  // a run, as Shift has you: each foot down little more than a third of the stride, so both are off the ground between
+  // steps; the hips sink into each landing (bounce, negative) and lift in the air, the knee stays bent, the heel kicks up
+  // behind, the body leans into it and the arms drive from bent elbows. Its step is the longest any gait has.
+  Run: { step: 0.9, duty: 0.38, ahead: 0.38, lift: 0.17, give: 0.95, crouch: 0.03, bounce: -0.035, fly: 0.045, strike: 4, push: 30, tilt: 9, yaw: 7, list: 2.4, sway: 0.012, lean: 8, roll: 8, bend: 1, head: 2, arm: 36, elbow: 86, elbowSwing: 16, abduct: 0.12, across: 12, settle: 2, tiltSwing: 0.6, lag: 0.025, whip: 0.08, wrist: 0.4, phase: 0.02 },
   // too much energy for a walk: up off every step, the arms swinging to the chest
   Bouncy: { step: 0.63, duty: 0.55, lift: 0.085, bounce: 0.03, strike: 5, push: 32, yaw: 5.5, roll: 6, lean: 1.5, head: -4, arm: 29, elbow: 30, elbowSwing: 30, abduct: 0.12, across: 6, phase: 0.05, settle: 1.8, wrist: 1.8, whip: 0.2 },
   // a few drinks in: the line wanders and the steps come a little uneven, but they're still walking
@@ -110,6 +115,26 @@ export const GAITS = {
   Waddle: { step: 0.4, duty: 0.6, width: 0.11, lift: 0.035, sway: 0.06, list: 0.8, bend: 7, yaw: 5, roll: 2, lean: 0, head: -1, arm: 9, elbow: 24, elbowSwing: 6, abduct: 0.26, across: 0, toeOut: 17, strike: 4, push: 12, settle: 1.4 },
 };
 export const GAIT_NAMES = Object.keys(GAITS);
+
+// WHICH WAY THE WALK GOES. `a` is the way they're going against the way they face, radians, positive toward the
+// figure's left: 0 ahead, π backwards, ±π/2 sideways. The hips take the whole of a shallow diagonal, up to
+// GAIT_HIP_TURN either side of ahead or of straight back, and hand it back to the legs from there to straight
+// sideways, where they don't turn at all (so the turn never jumps as the way goes round); the shoulders turn back
+// against them, so the chest stays square to where they face while the legs go where they're going. What's left
+// over is walked in the hips' frame: backwards the steps are shorter, sideways shorter still and wider, the feet a
+// little apart fore and aft and the swinging one carried round in front, so a side-step doesn't kick through the
+// foot that's down. The arms swing less the further off ahead it is.
+// { h: the hips' turn, cb, sb: the rest of the way in the hips' frame, k: the step's share, side: how sideways it is,
+//   split (metres),
+//   cross: the swing carried in front (metres), arm: the arms' share }
+export const GAIT_HIP_TURN = 0.7;
+const SIDE_WIDTH = 0.165;
+export function gaitDir(a = 0) {
+  const w = Math.atan2(Math.sin(a), Math.cos(a)), back = Math.abs(w) > Math.PI / 2, x = back ? Math.PI - Math.abs(w) : Math.abs(w);
+  const C = GAIT_HIP_TURN, turn = x <= C ? x : (C * (Math.PI / 2 - x)) / (Math.PI / 2 - C);
+  const h = Math.sign(w) * (back ? -turn : turn), b = a - h, cb = Math.cos(b), sb = Math.sin(b), side = sb * sb;
+  return { h, cb, sb, k: 1 - 0.58 * side - 0.14 * Math.max(0, -cb), side, split: 0.06 * sb, cross: 0.05 * side, arm: 0.5 + 0.5 * Math.abs(cb) };
+}
 
 // The clips, built with actor3d.js's own skeleton helpers so this file has no copy of the rig.
 // K = { newPose, setR, fk, B, REST, BONES, bump, smooth, TAU, DEG }.
@@ -128,16 +153,18 @@ export function gaitClips(K) {
   const warp = (p, k) => p + (k * Math.sin(TAU * p)) / TAU;
 
   // Where one ankle is, in the ground frame (+x the figure's left, +y up, +z ahead), and the foot's pitch
-  // (positive toe down), for leg phase q (0 at heel strike). `w` is how loaded the leg is.
-  function foot(G, q, side, hurt) {
+  // (positive toe down), for leg phase q (0 at heel strike). `w` is how loaded the leg is. `T` is the way the walk
+  // goes (gaitDir): the path is laid along it in the hips' frame and turned with the hips into the ground's.
+  function foot(G, q, side, hurt, T) {
     const D = hurt ? G.duty - 0.1 * G.limp : G.duty;
-    const travel = 2 * G.step * D, zf = travel * G.ahead, zb = travel - zf;
-    let z, lift = 0, e, w, circ = 0;
+    const travel = 2 * G.step * T.k * D, zf = travel * G.ahead, zb = travel - zf;
+    let z, lift = 0, S, Pu, w, circ = 0;
     if (q < D) {
       const u = q / D;
       z = zf - travel * u;
-      e = -G.strike * (1 - smooth(0, 0.2, u)) + G.push * Math.pow(smooth(0.5, 1, u), 1.4);
-      w = 1 - smooth(0.82, 1, u) * 0.7;
+      S = G.strike * (1 - smooth(0, 0.2, u)); Pu = G.push * Math.pow(smooth(0.5, 1, u), 1.4);
+      // (a run's foot carries the body until it leaves: there's no other foot down to take it)
+      w = 1 - smooth(0.82, 1, u) * (G.fly ? 0 : 0.7);
     } else {
       // Hermite from toe-off to strike, leaving and landing at the stance's own speed backwards: the foot
       // swings past where it lands and draws back onto it (terminal swing), so it meets the ground still
@@ -147,11 +174,19 @@ export function gaitClips(K) {
       // the knee leads: the foot comes up fast behind and lowers slowly in front
       const clear = hurt ? G.lift * 0.7 : G.lift;
       lift = clear * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.8)), 1.3);
-      e = G.push * (1 - smooth(0, 0.3, s)) - G.strike * smooth(0.55, 1, s);
+      Pu = G.push * (1 - smooth(0, 0.3, s)); S = G.strike * smooth(0.55, 1, s);
       w = smooth(0.7, 1, s);   // loaded by the time it lands, so the hips don't drop a step at the strike
+      // a run's leaves the body gradually as it comes up, so the hips rise off it into the air rather than jumping
+      if (G.fly) w = Math.max(w, 1 - smooth(0, 0.25, s));
       // a stiff leg swings round the side instead of bending
       if (hurt) circ = 0.07 * G.limp * Math.sin(Math.PI * s);
     }
+    // the heel strikes and the toe pushes off going ahead (S, Pu: how far each tips the foot). Going backwards it's toe,
+    // heel, heel off, toe off: the foot lands on its ball behind and leaves heel first in front, which is what gives the
+    // front leg its reach as the body moves away from it. Going sideways it lands flat and the heel still comes up as it
+    // leaves, or the trailing leg runs out of reach and drags its foot.
+    const fw = Math.max(0, T.cb), bk = Math.max(0, -T.cb), sw = 1 - Math.abs(T.cb);
+    const e = fw * (Pu - S) + bk * (0.9 * S + 0.7 * Pu) + sw * 0.8 * Pu;
     // the pivot. Toe up, whichever point of the sole is lowest at this pitch sits on the ground where it
     // would be with the foot flat at z, so the heel rolls rather than slides; heel up, the foot hinges on
     // the ball joint over its flat toes
@@ -168,7 +203,15 @@ export function gaitClips(K) {
     // the roll goes along the foot, which is toed out: straight ahead, a toed-out foot's pad slid sideways as the
     // heel came up (4 cm a step for the swagger)
     const h = side * G.toeOut * DEG, roll = az - z;
-    return { x: side * (G.width + circ + wob) + Math.sin(h) * roll, y: ay + lift, z: z + Math.cos(h) * roll, e, w, lift };
+    // Going another way than ahead, the path runs along it (sb, cb) in the hips' frame and the width stays across the
+    // body. Sideways the feet are set wider and a little apart fore and aft, and the swinging one is carried round in
+    // front, so it doesn't go through the one that's down.
+    const swing = q < D ? 0 : Math.sin(Math.PI * (q - D) / (1 - D));
+    // (sideways the ankles go out to SIDE_WIDTH, no further: a gait already that wide keeps its own)
+    const lx = side * (G.width + T.side * Math.max(0, SIDE_WIDTH - G.width) + circ + wob) + z * T.sb + Math.sin(h) * roll;
+    const lz = z * T.cb + side * T.split + T.cross * swing + Math.cos(h) * roll;
+    const ch = Math.cos(T.h), sh = Math.sin(T.h);
+    return { x: lx * ch + lz * sh, y: ay + lift, z: -lx * sh + lz * ch, e, w, lift };
   }
 
   // Two-bone IK in the hip's own frame (F, column-major, the thigh's joint before its rotation).
@@ -199,8 +242,8 @@ export function gaitClips(K) {
     return lo;
   }
 
-  function pose(G, p) {
-    const P = newPose();
+  function pose(G, p, dir = 0) {
+    const P = newPose(), T = gaitDir(dir);
     // the clock: a limp hurries the right stance, a drunk's steps come unevenly
     const k = 0.18 * G.limp + 0.05 * G.stagger;
     const pr = warp(p, k), pl = (warp(p, k) + 0.5) % 1;
@@ -210,12 +253,12 @@ export function gaitClips(K) {
     let list = -G.list * (bump(pr, 0.11, 0.075) - bump(pl, 0.11, 0.075)) - 0.45 * G.list * s;
     list += G.limp * 5 * bump(pr, 0.8, 0.12);
     list += G.stagger * 3 * Math.sin(TAU * p + 0.9);
-    setR(P, 'pelvis', (G.tilt + G.tiltSwing * Math.cos(2 * TAU * (p - 0.02))) * DEG, G.yaw * DEG * c, list * DEG);
+    setR(P, 'pelvis', (G.tilt + G.tiltSwing * Math.cos(2 * TAU * (p - 0.02))) * DEG, G.yaw * DEG * c + T.h, list * DEG);
     // the weight over the stance foot, late because the body lands before it moves across
     const swayX = -G.sway * Math.sin(TAU * (p - 0.04)) + G.stagger * 0.035 * Math.sin(TAU * p * 1 + 2.1);
-    P.root[0] = swayX;
+    P.root[0] = swayX * Math.cos(T.h); P.root[2] = -swayX * Math.sin(T.h);
     // the feet
-    const fR = foot(G, pr, -1, G.limp > 0), fL = foot(G, pl, 1, false);
+    const fR = foot(G, pr, -1, G.limp > 0, T), fL = foot(G, pl, 1, false, T);
     // the hips as high as the loaded legs reach (each one's reach given by `give`), soft-minned so double
     // support sinks without a kink, plus any spring a gait puts in
     const W0 = fk(P), reach = (A + Bn) * G.give;
@@ -226,16 +269,24 @@ export function gaitClips(K) {
     };
     const a = need(fR, 'R'), b = need(fL, 'L'), kk = 0.012;
     const lo = -kk * Math.log(Math.exp(-a / kk) + Math.exp(-b / kk));
-    const mid = G.bounce * (bump(pr, 0.3, 0.09) + bump(pl, 0.3, 0.09));
-    P.root[1] = Math.min(0.02, lo) - G.crouch + mid;
+    // (the bounce is at mid-stance, half the foot's time down: 0.3 of the cycle for a walk)
+    const mid = G.bounce * (bump(pr, 0.5 * G.duty, 0.15 * G.duty) + bump(pl, 0.5 * G.duty, 0.15 * G.duty));
+    // A run is off the ground between steps: with neither foot down the hips rise, most in the middle of the flight.
+    // (`down` is 1 while a foot's on the floor, eased off just after it leaves and on again just before it lands.)
+    let air = 0;
+    if (G.fly) {
+      const down = (q) => 1 - smooth(G.duty, G.duty + 0.03, q) * (1 - smooth(0.97, 1, q));
+      air = G.fly * (1 - down(pr)) * (1 - down(pl)) * Math.max(0, Math.cos(2 * TAU * (pr - (G.duty + 0.5) / 2)));
+    }
+    P.root[1] = Math.min(0.02, lo) - G.crouch + mid + air;
     // the trunk: leans in, the shoulders turn against the hips, bends back over the stance leg against the
     // pelvis's drop; a limp lurches it over the hurt leg while it's loaded
     const lurch = G.limp * 7 * bump(pr, 0.28, 0.14);
     // (the trunk gives a little as each foot takes the weight, and each part above the hips turns a moment after
     // the one under it: the chest after the hips, the head after the chest)
     const give = G.settle * (bump(pr, 0.075, 0.05) + bump(pl, 0.075, 0.05)), cT = Math.cos(TAU * (p - G.lag)), cH = Math.cos(TAU * (p - 2 * G.lag));
-    setR(P, 'spine', (G.lean * 0.6 + 0.6 * give) * DEG, -G.roll * 0.45 * DEG * cT, (-0.6 * list + G.bend * s - lurch) * DEG);
-    setR(P, 'chest', (G.lean * 0.4 + 0.4 * give) * DEG, -G.roll * 0.55 * DEG * cT, (-0.3 * list + G.bend * 0.4 * s - lurch * 0.4) * DEG);
+    setR(P, 'spine', (G.lean * 0.6 + 0.6 * give) * DEG, -G.roll * 0.45 * DEG * cT - 0.55 * T.h, (-0.6 * list + G.bend * s - lurch) * DEG);
+    setR(P, 'chest', (G.lean * 0.4 + 0.4 * give) * DEG, -G.roll * 0.55 * DEG * cT - 0.45 * T.h, (-0.3 * list + G.bend * 0.4 * s - lurch * 0.4) * DEG);
     // the head holds level against the lean and the roll, and pitches where the gait looks
     const nod = 1.4 * Math.cos(2 * TAU * p) + G.stagger * 4 * Math.sin(TAU * p + 0.4);
     setR(P, 'neck', (-G.lean * 0.5 + G.head * 0.4 - 0.5 * give) * DEG, 0.35 * G.roll * DEG * cH, 0.4 * list * DEG);
@@ -255,7 +306,7 @@ export function gaitClips(K) {
         // flat across (a wide step's abduction and the pelvis's drop would stand it on an edge) and pointing where
         // the walk goes, toed out: the hips turn with every step and a foot that turned with them would scrub
         // round on the floor (actor-plant.js aimFoot)
-        aimFoot(P, WL[B['shin' + sd]], sd, (sd === 'L' ? 1 : -1) * G.toeOut * DEG, f.e);
+        aimFoot(P, WL[B['shin' + sd]], sd, (sd === 'L' ? 1 : -1) * G.toeOut * DEG + T.h, f.e);
         // the toes lie flat on the ground while the heel is up, and let go after toe-off
         setR(P, 'toe' + sd, f.e > 0 && f.w > 0.25 ? -f.e * DEG : 0, 0, 0);
       }
@@ -270,9 +321,11 @@ export function gaitClips(K) {
     const q = p - 0.05 - G.phase, ce = Math.cos(TAU * (q - 0.07)), sh = G.wrist * Math.sin(TAU * (q - 0.05));
     const ca = Math.cos(TAU * q) + G.whip * Math.sin(2 * TAU * q);
     const fwdR = Math.max(0, -ca), fwdL = Math.max(0, ca), out = G.stagger * 0.12 * (1 + Math.sin(TAU * p + 0.3));
-    const sR = G.limp ? 0.6 : 1;
-    setR(P, 'uarmR', -(3 - G.arm * 1.1 * sR * ca) * DEG, (5 + G.across * fwdR) * DEG, -(G.abduct + out) + 0.05 * fwdR);
-    setR(P, 'uarmL', -(4 + G.arm * 0.9 * ca) * DEG, (-5 - G.across * fwdL) * DEG, G.abduct + out - 0.05 * fwdL);
+    // the arms hang close at the sides: each gait's abduct and across are kept for their character but halved
+    // here, so even a wide walk's hands pass the thighs rather than swinging out from the body
+    const sR = (G.limp ? 0.6 : 1) * T.arm, ab = G.abduct * 0.5, acr = G.across * 0.5;
+    setR(P, 'uarmR', -(3 - G.arm * 1.1 * sR * ca) * DEG, (3 + acr * fwdR) * DEG, -(ab + out) + 0.02 * fwdR);
+    setR(P, 'uarmL', -(4 + G.arm * 0.9 * T.arm * ca) * DEG, (-3 - acr * fwdL) * DEG, ab + out - 0.02 * fwdL);
     setR(P, 'farmR', -(G.elbow + G.elbowSwing * (0.5 - 0.5 * ce)) * DEG, 0, 0);
     setR(P, 'farmL', -(G.elbow + 4 + G.elbowSwing * (0.5 + 0.5 * ce)) * DEG, 0, 0);
     setR(P, 'handR', (-8 - 8 * sh) * DEG, 0, 0);
@@ -280,11 +333,15 @@ export function gaitClips(K) {
     return P;
   }
 
-  return GAIT_NAMES.map((n) => {
+  // Crouched and stood still (C on foot, with nobody walking): the sneak's build and carriage held still, nothing swinging.
+  // A pose of the gait's own, so the crouch and the creep are one height and one stance.
+  const CROUCH = { ...BASE, ...GAITS.Sneak, step: 0.0005, lift: 0, strike: 0, push: 0, yaw: 0, list: 0, sway: 0.004, roll: 0, bend: 0, arm: 0, elbowSwing: 0, settle: 0, tiltSwing: 0, bounce: 0, wrist: 0, whip: 0, width: 0.11, toeOut: 12 };
+  const crouch = { name: 'crouch', dur: 4, fn: (p) => pose(CROUCH, p) };
+  return [crouch, ...GAIT_NAMES.map((n) => {
     const G = { ...BASE, ...GAITS[n] };
     // a slower gait's nominal cycle is longer; in the game the phase follows the distance walked
-    return { name: 'walk' + n, dur: 1.1 * (G.step / BASE.step) * (G.duty / BASE.duty), fn: (p) => pose(G, p), walk: true };
-  });
+    return { name: 'walk' + n, dur: 1.1 * (G.step / BASE.step) * (G.duty / BASE.duty), fn: (p) => pose(G, p), dirFn: (p, a) => pose(G, p, a), walk: true, ...(G.fly ? { fly: true } : {}) };
+  })];
 }
 
 // The gait a body walks with when nobody's said. `gait` (the server's, or flags.figure.gait) wins; then

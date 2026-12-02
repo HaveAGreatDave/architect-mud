@@ -29,16 +29,19 @@
           "kind": "slot",
           "trim": "#4fb3c9"
         },
-        "rug": false
+        "rug": false,
+        "walls": {
+          "hex": "#2e2118",
+          "kind": "walnut",
+          "on": [
+            "back"
+          ]
+        }
       },
       "doors": {
         "down": [
-          0,
-          5.47
-        ],
-        "up": [
-          0,
-          8.63
+          1.2,
+          4.72
         ]
       },
       "face": 0,
@@ -64,6 +67,20 @@
             2.89
           ]
         ]
+      },
+      "stair": {
+        "at": [
+          0,
+          8.15
+        ],
+        "climb": "back",
+        "form": "ladder",
+        "hatch": {
+          "coaming": 0.3,
+          "lid": "hinged"
+        },
+        "pitch": 80,
+        "w": 0.55
       },
       "studio": false,
       "tone": {

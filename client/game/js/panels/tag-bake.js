@@ -8,7 +8,8 @@
 // MESH_SINK); the preview below never runs under a capture, so it calls the bake directly.
 
 import { TAG_GLYPHS } from '../../../shared/tag-glyphs.js';
-import { TAG_STROKES, TAG_FACES, TAG_FINISHES } from '../../../shared/tag-strokes.js';
+import { TAG_STROKES, TAG_FACES, TAG_FINISHES, TAG_BACKS } from '../../../shared/tag-strokes.js';
+import { tagBacking, tagBackFor, tagBackColour, tagBackPad, tagBlockDepth, tagSparkles, safeBack } from './tag-backing.js';
 
 // windshield.js's own one-liners, copied rather than imported, which is what keeps this a leaf.
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
@@ -72,6 +73,18 @@ const TAG_FACE_FILES = [
   ['Rubik Wet Paint', 'rubik-wet-paint.woff2'],
   ['Knewave', 'knewave.woff2'],
   ['Lacquer', 'lacquer.woff2'],
+  ['Rubik Bubbles', 'rubik-bubbles.woff2'],
+  ['Barrio', 'barrio.woff2'],
+  ['Splash', 'splash.woff2'],
+  ['Finger Paint', 'finger-paint.woff2'],
+  ['Drybrush', 'drybrush.ttf'],
+  ['Rubik Beastly', 'rubik-beastly.woff2'],
+  ['Rubik Glitch', 'rubik-glitch.woff2'],
+  ['Creepster', 'creepster.woff2'],
+  ['Shrikhand', 'shrikhand.woff2'],
+  ['Yellowtail', 'yellowtail.woff2'],
+  ['Black Ops One', 'black-ops-one.woff2'],
+  ['Ultra', 'ultra.woff2'],
 ];
 const _tagFacesIn = new Set();
 let _tagFacesLoad = null;
@@ -173,6 +186,7 @@ function tagPalette(colour, variant, dn) {
     bot: dim(tagMix(body, '#000000', 0.30)),
     line: dn ? '#0d0b12' : '#15111a',       // the outline and the block: near-black, never black
     halo: dim(halo),
+    base, scheme, dim,
   };
 }
 
@@ -800,7 +814,8 @@ function tagGlyph(ch, cell) {
 // player's choice against it.
 //
 // Weighted like the hands, toward the sheet: it is the house style, the others are the variety.
-const TAG_FACE_ROLL = ['bubble', 'bubble', 'bubble', 'bubble', 'round', 'round', 'block', 'block', 'sharp', 'sharp', 'sharp'];
+const TAG_FACE_ROLL = ['bubble', 'bubble', 'bubble', 'bubble', 'round', 'round', 'block', 'block', 'sharp', 'sharp', 'sharp',
+  'treat', 'degrassi', 'brush', 'bubbles', 'barrio', 'chunky', 'splash', 'fingers'];
 const tagFaceFor = (v) => TAG_FACE_ROLL[Math.floor(dRand(v | 0, 4417) * TAG_FACE_ROLL.length) % TAG_FACE_ROLL.length];
 // `sw` is the stroke as a share of the letter's ink height and `xs` stretches the letter wide.
 // `smooth` is how many rounds of corner cutting the path gets. `shear` leans it forward. `clip` is
@@ -825,6 +840,21 @@ const TAG_FACE_SPEC = {
   drip: { font: 'Rubik Wet Paint', size: 0.8, fat: 1.06, rot: 0.05, bob: 0.04 },
   brush: { font: 'Knewave', size: 0.82, fat: 1.08, rot: 0.07, bob: 0.06 },
   lacquer: { font: 'Lacquer', size: 0.86, fat: 1.1, rot: 0.08, bob: 0.07 },
+  // The second shelf (2026-11-28), all already in client/shared/fonts/. A face that draws its own
+  // fat letter (Rubik Bubbles, Shrikhand, Ultra) takes little puff, or its counters close; a thin
+  // one (Yellowtail, Splash) takes more so the keyline has paint to go round.
+  bubbles: { font: 'Rubik Bubbles', size: 0.8, fat: 1.04, puff: 0.05, rot: 0.07, bob: 0.06 },
+  barrio: { font: 'Barrio', size: 0.84, fat: 1.06, puff: 0.15, rot: 0.06, bob: 0.06 },
+  splash: { font: 'Splash', size: 0.92, fat: 1.08, puff: 0.35, rot: 0.08, bob: 0.06 },
+  fingers: { font: 'Finger Paint', size: 0.82, fat: 1.08, puff: 0.3, rot: 0.07, bob: 0.06 },
+  drybrush: { font: 'Drybrush', size: 0.9, fat: 1.06, puff: 0.25, rot: 0.06, bob: 0.05 },
+  beastly: { font: 'Rubik Beastly', size: 0.8, fat: 1.04, puff: 0.08, rot: 0.06, bob: 0.05 },
+  glitch: { font: 'Rubik Glitch', size: 0.8, fat: 1.06, puff: 0.1, rot: 0.03, bob: 0.03 },
+  horror: { font: 'Creepster', size: 0.96, fat: 1.0, puff: 0.2, rot: 0.05, bob: 0.04 },
+  chunky: { font: 'Shrikhand', size: 0.8, fat: 1.04, puff: 0.06, rot: 0.06, bob: 0.05 },
+  script: { font: 'Yellowtail', size: 1.0, fat: 1.0, puff: 0.45, rot: 0.04, bob: 0.03 },
+  ops: { font: 'Black Ops One', size: 0.8, fat: 1.04, puff: 0.12, rot: 0.03, bob: 0.02 },
+  slab: { font: 'Ultra', size: 0.74, fat: 1.0, puff: 0.06, rot: 0.04, bob: 0.03 },
 };
 // A font letterform's face, or the system stack the throw-up has always used.
 const faceFont = (spec, C) => (spec && spec.font
@@ -1343,7 +1373,7 @@ function tagFinish(g, W, H, glyphs, puffOf, CELL, finish, dn) {
   }
 }
 
-export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand = 'throw', face = null, cache = true, finish = null) {
+export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand = 'throw', face = null, cache = true, finish = null, back = null) {
   const body = String(text || '').trim();
   if (!body) return null;
   loadTagFaces();
@@ -1359,7 +1389,10 @@ export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand
   const HAND = (hasRuns || FACE || !TAG_HANDS.includes(hand)) ? 'throw' : hand;
   const FACE_USED = FACE || tagFaceFor(variant);
   const FINISH = HAND === 'throw' && TAG_FINISHES.includes(finish) ? finish : null;
-  const key = `${body}|${colour}|${dn}|${variant}|${nMarks}|${HAND}|${HAND === 'throw' ? FACE_USED : ''}|${runKey}|${FINISH || ''}`;
+  // The backing (TAG_BACKS): the player's, or rolled off the wall. Only a throw-up has one.
+  const BACK_K = safeBack(back && back.k) || tagBackFor((variant | 0) + body.length);
+  const BACK_C = back && /^#[0-9a-f]{6}$/i.test(String(back.c || '')) ? String(back.c) : null;
+  const key = `${body}|${colour}|${dn}|${variant}|${nMarks}|${HAND}|${HAND === 'throw' ? FACE_USED : ''}|${runKey}|${FINISH || ''}|${HAND === 'throw' ? BACK_K + (BACK_C || '') : ''}`;
   const hit = cache ? _tagTexCache.get(key) : null;
   if (hit) { _tagTexCache.delete(key); _tagTexCache.set(key, hit); return hit; }   // LRU touch
   // ⚠ CACHED HERE RATHER THAN IN THERE, so there is one table, one cap and one key for every piece
@@ -1408,9 +1441,13 @@ export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand
   const HALO = CELL * 0.55;       // …and the loose field of overspray outside that
   const BLK = CELL * 0.15;        // how far the block is offset
   const PUFF = CELL * TAG_PUFF;
-  const PAD_X = Math.round(HALO * 0.5 + PUFF + CELL * 0.18);
-  const PAD_T = Math.round(HALO * 0.5 + PUFF + CELL * 0.12);
-  const PAD_B = Math.round(HALO * 0.5 + CELL * 0.52);   // …and the drips hang below all of it
+  const PADK = tagBackPad(BACK_K);
+  const PAD_X = Math.round((HALO * 0.5 + PUFF + CELL * 0.18) * PADK[0]);
+  const PAD_T = Math.round((HALO * 0.5 + PUFF + CELL * 0.12) * PADK[1]);
+  const PAD_B = Math.round((HALO * 0.5) * PADK[1] + CELL * 0.52);   // …and the drips hang below all of it
+  // The backing's colour: the player's, else rolled among the rules in tag-backing.js. A silver or
+  // bone piece already moved its colour into the cloud, so it keeps that.
+  const BACK = BACK_C ? P.dim(BACK_C) : P.scheme === 'solid' ? P.dim(tagBackColour(P.base, variant)) : P.halo;
 
   const R = (salt) => dRand(variant + body.length, 900 + salt);
   const L = tagLayout(body, lines, FACE_USED, variant, CELL);
@@ -1437,41 +1474,33 @@ export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand
   // left by half its own stretch — which reads as the whole word drifting off its cloud.
   const at = (q, fn) => { g.save(); g.translate(q.x, q.y); g.rotate(q.rot); g.scale(q.fat, 1); fn(q.ox ?? -q.uw * 0.5); g.restore(); };
 
-  // 1. THE CLOUD. One pass, so the overlaps merge into a single field instead of stacking alpha
-  //    into a darker patch behind every letter. Loose and half-transparent: this is the paint that
-  //    MISSED, and a cloud as solid as the rim below it is a badge with a word on it.
-  g.save();
-  g.globalAlpha = 0.46;
-  g.strokeStyle = P.halo;
-  g.lineWidth = HALO + PUFF * 2;
-  g.shadowColor = P.halo;
-  g.shadowBlur = CELL * 0.30;
-  for (const q of glyphs) at(q, (ox) => tagGlyphOp(g, q, ox, 'stroke', 'line'));
-  // …and a few loose blobs off the edge of it, because a can held at arm's length does not stop
-  // where the letters do. Without them the cloud is an offset outline of the word, which is a
-  // shape no aerosol makes.
-  g.fillStyle = P.halo;
-  for (let i = 0; i < 4; i++) {
-    const q = glyphs[Math.floor(R(300 + i * 5) * glyphs.length) % glyphs.length];
-    const side = R(310 + i * 7) > 0.5 ? 1 : -1;
-    g.beginPath();
-    g.ellipse(q.x + side * (CELL * 0.30 + R(320 + i * 3) * CELL * 0.30),
-      q.y + (R(330 + i * 9) - 0.5) * CELL * 0.85,
-      CELL * (0.10 + R(340 + i) * 0.12), CELL * (0.08 + R(350 + i) * 0.10), 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
+  // 1. THE BACKING (tag-backing.js): the cloud of overspray it always was, or a shape somebody
+  //    painted first. Drawn round the box the letters fill.
+  tagBacking(g, {
+    kind: BACK_K, col: BACK, line: P.line, CELL, HALO, PUFF, R, W, H, glyphs, at, op: tagGlyphOp, dn,
+    box: { x0: PAD_X, y0: PAD_T, x1: W - PAD_X, y1: PAD_T + (maxY - minY) },
+  });
 
   // 2. THE BLOCK — the silhouette of the RIMMED letter, not of the bare one, because that is the
   //    outer edge the shadow is cast by.
-  g.save();
-  g.translate(BLK, BLK * 0.86);
-  g.globalAlpha = 0.9;
-  g.strokeStyle = P.line;
-  g.fillStyle = P.line;
-  g.lineWidth = RIM + PUFF * 2;
-  for (const q of glyphs) at(q, (ox) => { tagGlyphOp(g, q, ox, 'stroke', 'line'); tagGlyphOp(g, q, ox, 'fill', 'line'); });
-  g.restore();
+  //    ⚠ STEPPED, NOT ONE OFFSET: one copy pushed down-right reads as a drop shadow; a run of them
+  //    is a solid block, the 3-D every piece in the references has. Outlined at its far end in the
+  //    line colour, filled in a dark of the backing (or of the body, with no backing to take it from).
+  {
+    const depth = BLK * tagBlockDepth(BACK_K);
+    const steps = Math.max(2, Math.ceil(depth / Math.max(1.5, CELL * 0.025)));
+    const blockCol = BACK_K === 'none' || BACK_K === 'extrude' ? tagMix(P.mid, '#000000', 0.55) : tagMix(BACK, '#000000', 0.5);
+    const layer = (dx, dy, w, col) => {
+      g.save(); g.translate(dx, dy); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = w;
+      for (const q of glyphs) at(q, (ox) => { tagGlyphOp(g, q, ox, 'stroke', 'line'); tagGlyphOp(g, q, ox, 'fill', 'line'); });
+      g.restore();
+    };
+    layer(depth, depth * 0.86, RIM + PUFF * 2 + OUT * 2, P.line);
+    for (let i = steps; i >= 1; i--) {
+      const t = i / steps;
+      layer(depth * t, depth * 0.86 * t, RIM + PUFF * 2, tagMix(blockCol, P.line, 0.35 * t));
+    }
+  }
 
   // A traced or stroked letter was drawn fat and keeps its own counters; inflating it again fills
   // them in. Only a font fallback gets the full puff.
@@ -1479,7 +1508,10 @@ export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand
   const FSPEC = TAG_FACE_SPEC[FACE_USED];
   const puffOf = (q) => (q.glyph || q.sk ? PUFF * 0.15 : FSPEC && FSPEC.font ? PUFF * (FSPEC.puff ?? 0.2) : PUFF);
   // 3. The cloud's crisp rim goes round the whole word at once, so it never cuts a letter.
-  for (const q of glyphs) at(q, (ox) => { g.strokeStyle = P.halo; g.lineWidth = q.glyph || q.sk ? RIM - OUT : RIM + puffOf(q) * 2; tagGlyphOp(g, q, ox, 'stroke', 'line'); });
+  //    With no backing to take its colour from, the rim is a pale second outline, the way a piece
+  //    with no cloud is finished.
+  const RIMC = BACK_K === 'none' || BACK_K === 'extrude' ? P.dim(tagMix(P.mid, '#ffffff', 0.72)) : BACK;
+  for (const q of glyphs) at(q, (ox) => { g.strokeStyle = RIMC; g.lineWidth = q.glyph || q.sk ? RIM - OUT : RIM + puffOf(q) * 2; tagGlyphOp(g, q, ox, 'stroke', 'line'); });
 
   // 4. THE DRIPS. One or two on a piece, never one under every letter — that would read as a fringe
   //    somebody drew rather than as paint that got away.
@@ -1589,6 +1621,8 @@ export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand
   // 5b. THE FINISH, if the can had one (TAG_FINISHES): drawn into the letters' own shape and laid
   //     over the fill, so the keyline, the block and the cloud stay the piece's.
   if (FINISH) tagFinish(g, W, H, glyphs, puffOf, CELL, FINISH, dn);
+  // 5c. The shine: a couple of white sparkles on the top-left of letters, where the gloss is.
+  tagSparkles(g, glyphs, CELL, R, glyphs.length > 6 ? 3 : 2);
 
   // 6. THE SCRAWLS. Placed OUTSIDE the piece's own line boxes, at the four corners of the canvas in
   //    a fixed order — a scrawl over the middle of a throw-up is a thing that happens on a real wall
@@ -1597,7 +1631,7 @@ export function bakeTagText(text, runs, colour, dn, variant = 0, marks = 3, hand
     g.save();
     g.font = TAG_SCRAWL_FONT(CELL);
     g.globalAlpha = 0.72;
-    g.fillStyle = tagMix(P.line, P.halo, 0.35);
+    g.fillStyle = tagMix(P.line, BACK, 0.35);
     const spots = [
       [PAD_X * 0.25, PAD_T * 0.55], [W - PAD_X * 0.9, PAD_T * 0.55],
       [PAD_X * 0.25, H - PAD_B * 0.28], [W - PAD_X * 0.9, H - PAD_B * 0.28],
@@ -1652,6 +1686,7 @@ export const tagLayoutOf = (text, face, variant = 0) => {
 // ⚠ ONLY THE LETTERS ARE THE WALL'S. The colour scheme and the wobble are rolled off the street tile
 // the tag is keyed on, which the dialog does not know, so an unpainted tag can come out silver or
 // bone on the wall where this shows it in the can's own green.
-export const tagPreview = (text, runs, face = null, colour = '#b8f03a', finish = null, dn = 0) =>
-  bakeTagText(text, runs, colour, dn, 0, 0, 'throw', face || 'bubble', false, finish);
+export const tagPreview = (text, runs, face = null, colour = '#b8f03a', finish = null, dn = 0, back = null) =>
+  bakeTagText(text, runs, colour, dn, 0, 0, 'throw', face || 'bubble', false, finish, back);
 export const tagFinishList = () => TAG_FINISHES.slice();
+export const tagBackList = () => TAG_BACKS.slice();

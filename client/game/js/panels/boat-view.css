@@ -89,6 +89,6 @@
 /* ⚠ AN ALLOW-LIST, NOT A HIDE LIST — see the note at the mount. The picture stays and
    everything else on this glass goes, so the next readout somebody hangs here is outside the
    shot by default rather than by somebody remembering to add it. */
-body.bigscreen .boat-root > *:not(.boat-view){ display:none !important; }
+body.bigscreen .boat-root > *:not(.boat-view):not(.hud-keep){ display:none !important; }
 body.bigscreen .boat-root .ws-label,
 body.bigscreen .boat-root .ws-frame::after{ display:none; }

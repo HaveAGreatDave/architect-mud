@@ -5,8 +5,9 @@
   "description": "A landing wide enough for two doors and a window that looks out over the drying green. Somebody keeps a spider plant on the sill and somebody else keeps watering it, and the two of them have never met. A bicycle is chained to the banister in defiance of a notice about chaining bicycles to the banister.",
   "exits": {
     "down": "zone_filament_stair",
-    "east": "zone_filament_unit_4",
-    "north": "zone_filament_unit_3"
+    "east": "zone_filament_f1_h1",
+    "north": "zone_filament_unit_4",
+    "south": "zone_filament_unit_3"
   },
   "flags": {
     "building_name": "Filament Buildings",
@@ -14,6 +15,60 @@
     "floor": "boards",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 6.46,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              -0.34,
+              5.63
+            ],
+            "r": 0.58
+          }
+        ],
+        "runner": {
+          "hex": "#3a2a24"
+        },
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "down": [
+          0,
+          0.66
+        ],
+        "east": 0,
+        "north": 0.65,
+        "south": -0.64
+      },
+      "face": 90,
+      "floor_m": 5.07,
+      "h": 2.97,
+      "panes": [
+        {
+          "a": -0.55,
+          "b": 0.55,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 2.12
+    },
     "world_exit_zone": "zone_district_897_905"
   },
   "grid_x": 0,

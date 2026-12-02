@@ -54,14 +54,16 @@ const LIGHT_THEMES = [
   ['light','Parchment'],['inkwell','Inkwell'],['studio','Studio'],
   ['arctic','Arctic'],['solar','Solar'],['mint','Mint'],['lavender','Lavender'],['fog','Fog'],
   ['latte','Latte'],['rose','Rosewater'],['papertape','Papertape'],['bubblegum','Bubblegum'],
-  ['meadow','Meadow'],['clay','Clay'],['highbeam','Highbeam'],
+  ['meadow','Meadow'],['clay','Clay'],['highbeam','Highbeam'],['cyanotype','Cyanotype'],
+  ['lacquer','Lacquer'],['delft','Delft'],['matcha','Matcha'],
 ];
 const DARK_THEMES = [
   ['dark','Void'],['eclipse','Eclipse'],['iron','Iron'],
   ['contrast','Terminal'],['phosphor','Phosphor Green'],['synthwave','Synthwave'],['bloodmoon','Blood Moon'],['slate','Slate'],
   ['aurora','Aurora'],['neon','Neon'],['cathode','Cathode'],['grove','Grove'],
   ['tide','Tide'],['dusk','Dusk'],['solarflare','Solar Flare'],
-  ['abyss','Abyss'],['mulberry','Mulberry'],['umber','Umber'],
+  ['abyss','Abyss'],['mulberry','Mulberry'],['umber','Umber'],['cyanide','Cyanide'],
+  ['oxblood','Oxblood'],['racing','Racing Green'],['admiral','Admiral'],
 ];
 const BUILTIN_THEME_VALUES = [...LIGHT_THEMES, ...DARK_THEMES].map(([v]) => v);
 

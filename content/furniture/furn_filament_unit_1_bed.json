@@ -1,0 +1,35 @@
+{
+  "description": "A double bed that folds up into the cabinet against the wall. The cabinet door has come off its top hinge and leans beside it. Nobody has folded the bed away in a long time.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "fold-down bed",
+      "cabinet bed",
+      "cabinet"
+    ],
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "fabric": "#5a6a5a",
+      "form": "bed",
+      "wear": 0.3
+    },
+    "spot": {
+      "along": 4.5,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_filament_unit_1_bed",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "fold-down bed",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_filament_unit_1"
+}

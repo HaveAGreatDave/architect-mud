@@ -149,7 +149,11 @@ export function layerProgram(gl, vs, fs, label, bind = null) {
     if (bind) for (const [i, name] of bind) gl.bindAttribLocation(prog, i, name);
     gl.linkProgram(prog);
   }
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(label + ' link: ' + gl.getProgramInfoLog(prog));
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    // A lost context fails every link with a null log, so say which it was.
+    if (gl.isContextLost()) throw new Error(label + ' link: context lost (GPU reset, not a shader error)');
+    throw new Error(label + ' link: ' + gl.getProgramInfoLog(prog));
+  }
   return prog;
 }
 

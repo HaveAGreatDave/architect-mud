@@ -11,7 +11,8 @@
       "a padded vest",
       "a sweat-yellowed undershirt and boxers"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_bld_919_917_lobby",

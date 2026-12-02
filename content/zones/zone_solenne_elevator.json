@@ -124,7 +124,7 @@
         "metal_dark": "#0c0c0d",
         "trim": "#c9a14a",
         "mirror": "#2a2c30",
-        "glow": "#2fb8d8"
+        "glow": "#e8c27a"
       },
       "d": 2.2,
       "face": 180,
@@ -134,7 +134,8 @@
       "w": 2.2,
       "windowless": true
     },
-    "sanctuary": true
+    "sanctuary": true,
+    "lift_panel": "noir"
   },
   "grid_x": 0,
   "grid_y": -1,

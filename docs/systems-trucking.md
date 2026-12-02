@@ -1,6 +1,6 @@
 # THE LONG HAUL — driving the void
 
-**STATUS: Built — buy a truck, keep it running, take work, haul it. Four models, contracts, a commodity market, fuel, solid buildings, an eight-speed box with a diesel voice, and the rig — trailer articulation, reverse and brake fade. The depot is now a building you walk into, with a garage floor you can click a rig on, a walkaround, a dealer's line and a maintenance bench (condition, repair, four tuning dials, kits, paint). The scale house is now also a PLACE — the Glacis Weigh, a drive-in station just OUTSIDE the South Gate under the Outer Lock's roof, with an off-ramp, a raised weighbridge deck, a booth and an impound lot, and the gate itself is an airlock whose inner lock pulls drivers for a contraband search (the South Lock), plus an inspection plaza out on the void highway, with a deceleration lane, an apron, a weighbridge deck you stop on, a scanner arch and a lit gantry over your own lane; holding your lane past a lit one is a four-star crime. Trailers as world objects, hitchhikers and city driving are all built too — every phase of the design has shipped, and so are the four things the build itself turned up: breakdowns with a roadside `fix`, the fork as a junction you can take (`route`), wipers, and a CB that reports real wrecks. The junction is now a fork you can SEE — the corridor synthesises the limbs you did *not* take, so the highway branches toward each region instead of ending in open waste — and the road signs its own bends in MILES. The road is laid in REAL WORLD COORDINATES, so a driver, a pilot and a walker all describe the same place with the same numbers, the world outside the windscreen is the actual world, and you can turn round and drive home. Distances are consequently the real gaps between regions and are pending a tuning pass. See [proposals](proposals/the-long-haul.md).**
+**STATUS: Built — buy a truck, keep it running, take work, haul it. Four models, contracts, a commodity market, fuel, solid buildings, an eight-speed box with a diesel voice, and the rig — trailer articulation, reverse and brake fade. The depot is now a building you walk into, with a garage floor you can click a rig on, a walkaround, a dealer's line and a maintenance bench (condition, repair, four tuning dials, kits, paint). The scale house is now also a PLACE — the Glacis Weigh, a drive-in station just OUTSIDE the South Gate under the Outer Lock's roof, with an off-ramp, a raised weighbridge deck, a booth and an impound lot, and the gate itself is an airlock whose inner lock pulls drivers for a contraband search (the South Lock), plus an inspection plaza for the void highway (built, but switched off since 2026-11-30: the highways carry none), with a deceleration lane, an apron, a weighbridge deck you stop on, a scanner arch and a lit gantry over your own lane; holding your lane past a lit one is a four-star crime. Trailers as world objects, hitchhikers and city driving are all built too — every phase of the design has shipped, and so are the four things the build itself turned up: breakdowns with a roadside `fix`, the fork as a junction you can take (`route`), wipers, and a CB that reports real wrecks. The junction is now a fork you can SEE — the corridor synthesises the limbs you did *not* take, so the highway branches toward each region instead of ending in open waste — and the road signs its own bends in MILES. The road is laid in REAL WORLD COORDINATES, so a driver, a pilot and a walker all describe the same place with the same numbers, the world outside the windscreen is the actual world, and you can turn round and drive home. Distances are consequently the real gaps between regions and are pending a tuning pass. See [proposals](proposals/the-long-haul.md).**
 
 Freight hauling by road. You take a load at a depot in Coldwater, drive it through the city to the
 edge of the map, cross the waste on a highway that does not exist until you drive it, and back onto
@@ -822,6 +822,14 @@ somewhere else.
 **You learn the map by driving it.** Reading a board writes it to one `truck_markets` player flag,
 and every board you read afterwards shows the spread against the last one you saw, with its age in
 days. A market you have not visited is one you do not know. That is the whole telex.
+
+**The exchange has three views** *(2026-12-01)*, in the depot bay's business job: **Exchange** (this
+board, by category), **Atlas** (every region with a depot as a column, the last price you read there,
+and the best buy and sell you know of boxed) and **Routes** (the best runs from here on prices you have
+read, what to bring back, and leads for markets you have never read). Ten goods in six categories
+(`CATEGORIES` in `market.js`); fuel cells, circuit boards, bolt cloth and still liquor joined the
+original six on the same ~0.78/1.28 multipliers. A region's **character** (▼ makes it, ▲ wants it,
+`characterOf`) is public, like an economy type; its **prices** are still only what you read there.
 
 ---
 
@@ -2739,6 +2747,12 @@ driving. `setHeld(±1)` winds the same angle a hand drags and hands straight bac
 self-centring on release, so the wheel you are steering with is always the one on the screen.
 
 ---
+
+## The open road: no scale stops, a surface that holds and breaks (2026-11-30)
+
+- **The highways carry no inspection plaza.** `HIGHWAY_PLAZAS` in [plaza.js](../plugins/trucking/plaza.js) is `false`, so `attachPlazas` gives every route an empty list. The plaza, its apron, its gantry and its verdict are all kept and still tested (regress 4e-bis builds one with `plazasFor` directly); turning stops back on is that one switch. The Glacis Weigh at the South Gate is a place in town, not a stop on the highway, and is unchanged.
+- **An asphalt highway goes back to dirt where it has broken up.** `surfaceDirtAt(route, s, x, y)` in corridor.js is the road's own type, or a paved road whose `conditionAt` passes `BROKEN_TO_DIRT` (0.8), with the edge noised by the tile so the tarmac ends raggedly. About a fifth of a road, in runs of 5 to 60 tiles. The corridor's cell ships it as `road_dirt`, and the near ribbons (roadnet.js `nearRibbons`) ship it per point by adding 8 to the lane count; [highway-ribbons.js](../client/game/js/panels/glass/highway-ribbons.js) draws those stretches as dirt with ruts and gravel, and no paint. Look only: the terrain stays `road`, so grip doesn't change.
+- **The surface has detail.** The ground pass paints a highway's carriageway (`road` 2 on the quad) with `roadDetail` in [gl/ground.js](../client/game/js/panels/gl/ground.js): mottled binder, aggregate, two polished wheel tracks per lane, a net of fine cracks and sealed seams on tarmac; grit and pebbles on dirt. Tarmac and dirt are told apart by the vertex colour. City streets keep their own look. `RENDER_TUNE.roadDetail = 0` turns it off.
 
 ## The scale house — weight, not contraband
 

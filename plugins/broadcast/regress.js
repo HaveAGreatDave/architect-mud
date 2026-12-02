@@ -745,14 +745,15 @@ export default async function regress({ check, run, getPlayer }) {
     const says = Object.values(mag.nodes).filter((nd) => nd.type === 'say').map((nd) => nd.data);
     check('desk: the show reads each finished game\'s final with its score bug',
       says.some((nd) => nd.text.includes(`Away ${games[0]} 3, Home ${games[0]} 1`) && nd.scorebug?.status === 'FINAL'), says.map((nd) => nd.text).join(' | '));
-    check('desk: the show names the next game', !next || says.some((nd) => nd.text.startsWith('Next up')));
+    check('desk: the show names the next game', !next || says.some((nd) => /says, "Next up/.test(nd.text)));
+    check('desk: the slate announcers host it, a line each', says[0].speaker === 'Chip Vega' && says[1].speaker === hk.announcer && says.every((nd) => nd.text.startsWith(`${nd.speaker} says, "`)) && mag._deskHosts.length === 2, says.slice(0, 2).map((nd) => nd.speaker).join(', '));
     check('desk: the show is a loop of whole lines', mag._loopMs === says.length * 20000 && says.length >= 3, String(mag._loopMs));
     // big plays come from the facts, never a new sim
     const hat = { away: { name: 'A' }, home: { name: 'B' }, awayScore: 3, homeScore: 0, beats: [1, 2, 3].map((k) => ({ type: 'goal', section: '1st', shooter: 'Gus Hale', teamName: 'A', awayScore: k, homeScore: 0 })) };
     const hkSlot = games.find((s) => _test.slateHasGame(hk, s));
     if (hkSlot != null) {
       const m2 = _test.assembleSportsMagazine([hk], [hkSlot], null, () => hat);
-      check('desk: a hat trick makes the show', Object.values(m2.nodes).some((nd) => nd.data?.text === 'Gus Hale got a hat trick for A.'));
+      check('desk: a hat trick makes the show', Object.values(m2.nodes).some((nd) => /"Gus Hale got a hat trick for A."$/.test(nd.data?.text || '')));
     }
   }
 

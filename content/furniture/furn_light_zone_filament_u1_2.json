@@ -1,0 +1,11 @@
+{
+  "description": "A bare bulb on a twisted flex, with a pull cord.",
+  "flags": {},
+  "id": "furn_light_zone_filament_u1_2",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the bare bulb",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_filament_u1_2"
+}

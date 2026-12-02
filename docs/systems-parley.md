@@ -1,6 +1,6 @@
 # Parley: talking to NPCs in your own words
 
-Status: phases 1, 2 and 4 built (beats included, the parser, the dialogue panel's box, ORACLE voicing, generic answers for everybody by personality, and own lines for thirteen people: Lowry Cormack, Imogen Cardew and Orion Thale at the Embassy Lounge, Molly Darton, Father Jerome, Grady Okonkwo, Wilf Treharne, Claude Merrin, Tom Budge, Oracle-9, Delia Kell, and Ninian and Odile Sabbatini). Phase 3 is design.
+Status: phases 1, 2 and 4 built (beats included, the parser, the dialogue panel's box, ORACLE voicing, generic answers for everybody by personality, small talk on about a hundred everyday topics for everybody (with dancers and BLISS consorts in their own voice), and own lines for thirteen people: Lowry Cormack, Imogen Cardew and Orion Thale at the Embassy Lounge, Molly Darton, Father Jerome, Grady Okonkwo, Wilf Treharne, Claude Merrin, Tom Budge, Oracle-9, Delia Kell, and Ninian and Odile Sabbatini). Phase 3 is design.
 
 You type what you like to somebody, and they answer what you meant. It works the way Façade (2005) did: no language model, only hand-written patterns that read a line as one of a couple of dozen acts, and hand-written answers chosen by who you are to them. It costs nothing per line and every answer is in the house voice.
 
@@ -84,6 +84,65 @@ Three things anybody talks about, whatever their own lines cover. Each is a modu
 **Politics** ([politics.js](../plugins/parley/politics.js)). The Ascendants, the Long Watch, the Wildblood, the Null, the Exodus, the Architect, and "which side are you on". Order members speak for their order; `flags.politics: { side, strength, open }` sets anybody by hand; everybody else is a hash of their id: about half Ascendant, a fifth quietly Long Watch, the rest out of it, each at strength 1 to 3. Nobody admits the Long Watch below `familiar`, and not then with an open Ascendant in the room. About a third of Ascendants keep it private until `familiar`. The Wildblood and the Null come up as what they do to the city; most are against both, to different degrees. Admitting a side to you is warmth (more for the Watch). The friend network uses the same sides: a housemate or workmate across the Ascendant and Watch line counts 0.15 of a tie, so they rarely end up in each other's circles.
 
 **Sport** ([sports.js](../plugins/parley/sports.js)). A Cluster Puck or Deadball club by name or nickname, the league, the Cup or Curtain Call, or "did you see the game". `flags.sports_interest` (`none`, `casual`, `fan`) or a hash sets how much they care: about a third don't, a quarter are fans. Their club is sports-banter's, the one they cheer when the game's on. A fan hearing their own club is pleased (warmth, happy); their rival gets a face. If another fan in the room backs a different club, they join in for two or three turns, likeliest and loudest for the rival's fan; when both clubs are in this month's final (sportsleague's `cupFinalists`), it's five turns.
+
+## Small talk
+
+Anybody can chat about everyday things, whatever their own lines cover. [smalltalk.js](../plugins/parley/smalltalk.js) reads it and the lines live in `plugins/parley/talk/`:
+
+- `asks.js`: the shape of a question whatever it's about ("do you like X", "what do you think of X", "have you ever", "what's your favourite", "would you rather", "what if", "is it true"). These weigh least, and `{thing}` echoes what was asked with "my" and "your" swapped.
+- `everyday.js`: weather, temperature, time, day and season (read live from the clock and the tile's weather), sleep, food, drink, smoking, drugs, work, money, home, neighbours, the area, the city, leaving, safety, the police.
+- `life.js`: family (their real `flags.kin`), kids, a partner (their real `lover` in `knows`), love, friends, pets, music, the feeds, books, games, age, health, looks, augments.
+- `big.js`: the past, the future, god, death, fear, happiness, machines; "tell me a joke", "a story", "a secret", "what do you think of me" (by tier); and how the player says they feel ("I'm tired", "I'm broke", "I'm lost").
+- `prefs.js`: tastes. Favourite colour, number, place, smell and sound; morning or night, hot or cold, sweet or savoury, city or country, cash or bank; dream and worst job, superpower, desert island, last meal, ideal date, pet peeve, guilty pleasure, tidy or messy, early or late, art, the sky.
+- `beliefs.js`: what they believe. Ghosts, aliens, conspiracies, fate, time travel, living forever, clones, chrome, machine rights, privacy, the rich, charity, stealing, revenge, honesty, loyalty, marriage, money or happiness, the young, rules, war, science, school, whether people are good, fighting, meat, and whether the city will get better. The orders and the Architect stay in politics.js; a clear small-talk line (weight 0.95 and up) isn't handed to politics, so "do you believe in ghosts" is ghosts.
+- `more.js`: extra ways of asking each of the above. Add a phrasing there, not a new topic.
+- `roles.js`: dancers (`personality: stripper`) and BLISS consorts (`flags.consort`) have their own lines for most topics, and topics only they have: the club, the stage, tips, private dances, the rules, customers and their stage name; the arrangement, the agency and "did you miss me". A consort is warm at `familiar` and up (their keeper) and taken with anybody else. Nothing explicit.
+
+What somebody thinks of a topic is a stance picked by a hash of their id, so their view of the rain holds between visits; `flags.parley.stance: { rain: 'hates' }` sets it. Gruff, quiet and stoic people use the `terse` lines, guards and police `duty`, robots `robot`, and the chatty mix in `warm`. An NPC's own `react['small:<topic>']` beats the generic lines, and `react['small:<topic>:answer']` their reply to your answer.
+
+A line ending in a question asks you back. For the next minute a plain answer ("yes", "no", "I love it") gets that topic's `yes`, `no` or `answer` line and a point of warmth.
+
+Small talk never takes a line that's clearly an insult, a flirt, an apology, thanks, a goodbye, a drinks order, "and then?" or a name question, and never one that hits the NPC's own topics. A topic only some people have keeps what the line was before as `baseAct`, so "nice place" is praise to everybody but a dancer.
+
+## Joining their conversation
+
+Two NPCs talking to each other in the room is the engine's banter (`server/engine/npc-banter.js`). A library thread can name the small-talk topic it's about in its `topic` column (`rent`, `sleep`, `ghosts`), and then you can join in. While the scene runs, or for 30 seconds after it ends, a `say` that names nobody and isn't to your current partner goes to the pair when it's about the topic or takes a side:
+
+- **A remark on the topic.** Parley reads it as the topic or a near one (`RELATED` in [banter-join.js](../plugins/parley/banter-join.js): money for rent, the city for leaving), or it uses a word they've said. The one who didn't speak last answers with their own stance, through the ordinary `react()`.
+- **Agreeing or disagreeing.** "I agree", "you're right", "no way", "rubbish" (read by `sideOf`, so "rubbish" here is a disagreement, not an insult). Whoever spoke last answers whether you backed them up (`REPLY`, worded by what they already think of you), and the other one says how they took it (`SIDED`).
+
+What it does to you with each of them (`swayFor`) depends on their own stance on the topic (`stanceOf`, the same opinion they give if you ask them) and on how they already see you:
+
+| Their tier | You agreed with their view | You didn't |
+|---|---|---|
+| close, familiar | warmth +3 | -1 |
+| known, stranger | +2 | -2 |
+| wary | +1 | -3 |
+| hostile | +1 | -4 |
+
+A lukewarm stance (`meh`, `shrug`, `unsure` and the like) halves it, and a topic with no stances counts three quarters; a real reaction never rounds to nothing. The one who spoke last also gets a point of familiarity. The other one counts it by their own stance: if they think the same as the speaker, backing the speaker backs them too, at half; if they think differently, backing one is crossing the other.
+
+The scene's next line waits 8 seconds (`pauseBanter`), and the one who answered becomes your partner, so your next lines carry on with them. A greeting, an insult, thanks or a line about something else is left alone, so two players talking in a bar don't get the NPCs joining in. A thread with no `topic` can't be joined.
+
+## Names
+
+Nobody knows your name until you tell them ([names.js](../plugins/parley/names.js)). Until then a `{name}` in any line is how they'd address a stranger (friend, mate, pal; love for the warm, babe for a dancer, citizen for a guard, picked once per NPC), and a line that needs your name is left out of the pool while there's another.
+
+You tell them by:
+
+- typing it: "I'm Dave", "my name's Dave", "call me Ace", "the name's Bond", "it's Dave". "I'm X" counts only when X is your own name or written with a capital, so "I'm tired" stays a feeling (`introOf` in parse.js, with a list of words that are never names);
+- answering their question. A stranger asks after a hello about half the time ("And you are?", the `ask_your_name` lines), and after telling you theirs; a bare name in the next minute is the answer;
+- the Introduce option at the bottom of their dialogue root, worded a different way for each NPC ("Name's Dave.", "I don't think we've met. Dave."), gone once they know you.
+
+Whatever you said sticks, a false name included: the player flag `knows_name:<npcId>`, written once. Say a different one later and they notice (`introduce_other`). A friend (`familiar` and up) knows your real name anyway. "What's my name?" or "do you remember me?" is `ask_my_name`: they say it, or admit they don't know and ask. Lines: `introduce`, `introduce_again`, `introduce_other`, `ask_your_name`, `ask_my_name`, `ask_my_name_unknown`, in generic.js by personality or an NPC's own `react`. `{old}` is the name you gave before.
+
+Approach openers use the same name, so a friend comes over saying it and somebody who has only seen you around doesn't.
+
+Dialogue trees outside parley still print your handle where they use it.
+
+## When they start it
+
+[plugins/approach](../plugins/approach/README.md) has people come up to you: a friend out in public, or the resident of a home you walked into. It opens the panel on their line under the id `approach:<npcId>`, and calls `beginTalk(player, npc, topic)` from parley's index.js, which makes them the one your unnamed `say` lines go to and marks their question asked (`setAsked`), so your answer is read against `approach_public` or `approach_home` in `talk/approach.js`. `parley approach:<npcId> <text>` from the box is answered under the same id.
 
 ## Hints
 

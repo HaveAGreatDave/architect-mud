@@ -1,0 +1,72 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "start": {
+        "type": "start",
+        "next": "have_life"
+      },
+      "have_life": {
+        "type": "action",
+        "action_type": "HAVE_LIFE",
+        "next": "home_check"
+      },
+      "home_check": {
+        "type": "condition",
+        "condition_type": "AT_HOME",
+        "ifTrue": "home_idle",
+        "ifFalse": "have_life"
+      },
+      "home_idle": {
+        "type": "action",
+        "action_type": "AT_HOME_LIFE",
+        "next": "have_life"
+      }
+    }
+  },
+  "chitchat": [
+    "leans on the wall beside her pram, smoking.",
+    "\"I had a flat on Lever Lane. Two rooms and a window.\"",
+    "checks everything in the pram, then leans back against the wall.",
+    "\"Nothing to do round here but this. So I do this.\""
+  ],
+  "description": "A heavy woman in her fifties with a pram she keeps everything in. She lost the flat in Lever Lane when the rent went up. She spends her days on Rag Row against a wall, watching the carts.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a pink anorak gone grey",
+      "a cardigan with odd buttons",
+      "a vest and a long skirt"
+    ],
+    "haunt_zones": [
+      "zone_district_924_915",
+      "zone_district_922_922",
+      "zone_district_925_921"
+    ],
+    "loafs": true,
+    "mis_willing": false,
+    "personality": "unemployed"
+  },
+  "home_activities": [
+    "sorts the pram out into piles and puts it back again.",
+    "\"Sol, you're snoring.\""
+  ],
+  "home_zone": "zone_district_927_923",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_overspill_bryony_thrower",
+  "name": "Bryony Thrower",
+  "npc_type": "unemployed",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

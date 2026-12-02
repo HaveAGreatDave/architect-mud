@@ -41,7 +41,7 @@ a workspace together between hairlines; hover one for its full name and what it'
 
 | Workspace | Pages |
 |---|---|
-| Models | Editor (`/`), Cab (`/cabtrinkets.html`) |
+| Models | Editor (`/`), Trees (`/tree-lab.html`), Cab (`/cabtrinkets.html`) |
 | People | Figures (`/figure-lab.html`), Poses (`/pose-lab.html`), 1st Gen (`/first-gen-lab.html`) |
 | Creatures | Bestiary (`/bestiary.html`), Cattery (`/cattery.html`) |
 | Rooms | Room Lab (`/room-lab.html`) |
@@ -2313,5 +2313,7 @@ emergency state adds one cold vertical line per facade, which is the stair lit a
 the one thing a battery is there for.
 
 The Bestiary (`/bestiary.html`; `npm run bestiary` starts the Modelshop and opens it, and the Modelshop's Creatures workspace and the dev panel's **🐾 Bestiary** link both get you there) draws every enemy in `content/enemies` to ROOM's standard in the Room Stage's own renderer: the people as the close-up figure with a settled look, gear built on its bones and limbs drawn out where the description asks (`stretchRows`), and everything else from the beast kit (`client/game/js/panels/gl/beast-kit.js`: lofts, tubes, superquadrics, membranes and fur tufts, comic-lit and inked). The recipes are `client/game/js/panels/gl/bestiary.js`, which the Archideck trading cards also shoot every enemy from (`card-photo.js`); `/api/enemies` serves the names and descriptions. `?id=` opens one, `?mode=lineup` stands them all at true size in rows by kind, and `__best.draw()` renders a frame on demand. It's a concept: only the gutter hound ships, through `gl/beast-looks.js`, which the Room Stage reads.
+
+The Tree Lab (`/tree-lab.html`, in the Models workspace) draws the park trees (`client/game/js/panels/gl/tree-kit.js`) on a lawn with the layer GLASS draws them with (`gl/park-trees.js`), in a wind you set: its strength, where it comes from, how many trees, the near or the far level, the night and the comic line. `?wind=0.4&dir=270&n=5&lod=0&comic=1` opens on a setting, `__trees.at(t)` holds the clock at t seconds, and `__trees.shot(name)` writes a frame through `/api/shot`. `node scripts/shapes/park-trees.mjs` is its gate. See [park-trees.md](../../docs/proposals/park-trees.md).
 
 The Cattery (`/cattery.html`, in the Modelshop's Creatures workspace) draws the cat kit's cats (`client/game/js/panels/gl/cat-kit.js`) in the same renderer: each pose carved from the field and baked, the idle motion skinned over it, with the build, coat and eye sliders that make a customised cat. The cats are `cattery-recipes.js`, Scrappy first. `?cat=scrappy&pose=sit` opens one, `&idle=0` holds it still, and `__cat.shot(name)` writes a frame through `/api/shot`. The clip list plays any clip (gl/cat-clips.js) on the GPU path a room draws a pet with (gl/cat-gpu.js); `?clip=groom` opens on one and `__cat.clipAt(name, t)` holds a clip at a moment. `node scripts/cats/cat-smoke.mjs` is its gate. See [pets.md](../../docs/proposals/pets.md).

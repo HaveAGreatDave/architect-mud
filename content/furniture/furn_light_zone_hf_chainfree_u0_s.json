@@ -1,0 +1,11 @@
+{
+  "description": "Estate standard: a chrome cone on a short drop over the middle of the room.",
+  "flags": {},
+  "id": "furn_light_zone_hf_chainfree_u0_s",
+  "light_type": "overhead",
+  "lumen_output": 1500,
+  "name": "the ceiling light",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_hf_chainfree_u0_s"
+}

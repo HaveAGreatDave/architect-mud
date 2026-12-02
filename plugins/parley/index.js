@@ -21,11 +21,38 @@ import { escapeHtml } from '../../server/engine/html.js';
 import { npcMoodOf } from '../../server/engine/npc-mood.js';
 import { isAnimal } from '../../server/engine/commands/social.js';
 import { parse } from './parse.js';
-import { react, PARLEY_MS } from './react.js';
+import { react, PARLEY_MS, awaitingAnswer, setAsked } from './react.js';
 import { converse, named } from './company.js';
+import { joinAndSay } from './banter-join.js';
 import { isStaff } from '../admin/index.js';
 import { namingIn, renameNpcTo } from '../admin/rename.js';
 import { npcSay } from '../../server/engine/npc-speech.js';
+import { registerDialogueTopic } from '../../server/engine/dialogue.js';
+import { knownName, toldName, learnName } from './names.js';
+import { genericLines } from './generic.js';
+
+// "Introduce yourself" at the bottom of a dialogue root, for somebody who doesn't know
+// your name yet. Worded a different way for each person, and gone once they know it.
+const INTRO_LABELS = [
+  (h) => `"Hi, I'm ${h}."`, (h) => `"Name's ${h}."`, (h) => `"I'm ${h}, by the way."`,
+  (h) => `"I don't think we've met. ${h}."`, (h) => `"Call me ${h}."`, (h) => `"${h}. Nice to meet you."`,
+  (h) => `"Hello. ${h}."`, (h) => `"They call me ${h}."`,
+];
+const labelHash = (s) => { let x = 7; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
+registerDialogueTopic({
+  id: 'introduce',
+  label: (npc, player) => INTRO_LABELS[labelHash(npc.id) % INTRO_LABELS.length](player?.handle || 'nobody'),
+  when: (npc, player) => canTalk(npc) && !!player?.handle && !knownName(player, npc) && !toldName(player, npc),
+  render: ({ npc, player }) => {
+    const name = learnName(player, npc, player.handle);
+    const R = npc.flags?.parley?.react?.introduce;
+    const pool = (Array.isArray(R) && R.length ? R : null) || genericLines(npc, 'introduce');
+    const first = String(npc.name || '').split(/\s+/)[0] || 'Nobody';
+    const line = pool[Math.floor(Math.random() * pool.length)].replace(/\{name\}/g, name).replace(/\{first\}/g, first);
+    const m = /^\s*\*([^*]+)\*\s*(.*)$/.exec(line);
+    return m ? { text: escapeHtml(m[2]), stage: `${npc.name} ${m[1]}` } : escapeHtml(line);
+  },
+});
 
 const partners = new Map();   // playerId → { npcId, zone, at }
 
@@ -50,8 +77,8 @@ function remember(player, npc, ended) {
 // dialogue box: spoken to their face, they always answer something.
 export function answer(npc, player, text, { direct = false } = {}) {
   if (!canTalk(npc)) return null;
-  const parsed = parse(text, { topics: npc.flags?.parley?.topics, names: nameParts(npc) });
-  if (!direct && !authored(npc) && !parsed.confidence) return null;
+  const parsed = parse(text, { topics: npc.flags?.parley?.topics, names: nameParts(npc), me: player.handle });
+  if (!direct && !authored(npc) && !parsed.confidence && !awaitingAnswer(player.id, npc.id, text)) return null;
   const out = react(npc, player, parsed);
   if (out) remember(player, npc, out.ended);
   return out && { ...out, parsed };
@@ -109,7 +136,12 @@ function onSay({ player, text, zoneId, broadcast, parleyHandled }) {
   if (parleyHandled || !broadcast) return;
   if (getZoneNpcs(zoneId).some((n) => canTalk(n) && named(text, n))) return;   // npc.heard has it
   const npc = partnerOf(player);
-  if (!npc) return;
+  if (!npc) {
+    // Two of them talking about something in here: your line may be your opinion on it.
+    const j = joinAndSay(player, text, zoneId, broadcast, toRoom, { canTalk });
+    if (j) remember(player, j.npc, j.out.ended);
+    return;
+  }
   const res = talkInCompany(player, npc, text, broadcast);
   if (res) toRoom(npc, res.out.line, zoneId, broadcast, null);
 }
@@ -121,9 +153,21 @@ function onTalk({ player, npc }) {
   return undefined;
 }
 
-// `parley <npcId> <text>`: the dialogue panel's text box.
+// Somebody else started the conversation (plugins/approach): your next unnamed `say`
+// goes to them, and if they asked you something, `topic` is what it was about.
+export function beginTalk(player, npc, topic = null) {
+  if (!canTalk(npc)) return false;
+  remember(player, npc, false);
+  if (topic) setAsked(player.id, npc.id, topic);
+  return true;
+}
+
+// `parley <npcId> <text>`: the dialogue panel's text box. An id with a prefix
+// (`approach:<npcId>`) is a conversation another plugin opened; the answer goes back
+// under the same id so the panel that sent it shows it.
 async function cmdParley(args, _raw, player, broadcast) {
-  const [npcId, ...rest] = args || [];
+  const [sentId, ...rest] = args || [];
+  const npcId = String(sentId || '').replace(/^approach:/, '');
   const text = rest.join(' ').trim();
   if (!text) return { type: 'error', message: 'Say what?' };
   const npc = getZoneNpcs(player.current_zone).find((n) => n.id === npcId);
@@ -155,7 +199,7 @@ async function cmdParley(args, _raw, player, broadcast) {
   const { out } = talkInCompany(player, npc, text, broadcast, { direct: true });
   toRoom(npc, out.line, player.current_zone, broadcast, player.id);
   return {
-    type: 'parley_line', npcId: npc.id, npcName: npc.name, npcSex: npc.sex || null,
+    type: 'parley_line', npcId: sentId, npcName: npc.name, npcSex: npc.sex || null,
     say: out.line.say, stage: out.line.act ? `${npc.name} ${out.line.act}` : '',
     mood: npcMoodOf(npc)?.m || null, ended: out.ended,
   };

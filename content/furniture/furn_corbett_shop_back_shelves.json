@@ -1,0 +1,15 @@
+{
+  "description": "",
+  "flags": {
+    "aliases": [
+      "shelves",
+      "shelving",
+      "stock"
+    ],
+    "gen": true
+  },
+  "id": "furn_corbett_shop_back_shelves",
+  "name": "the shelves",
+  "object_type": "decoration",
+  "zone_id": "zone_corbett_shop_back"
+}

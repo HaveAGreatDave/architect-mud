@@ -19,6 +19,7 @@
     "is_building": true,
     "is_interior": true,
     "room": {
+      "exit_film": "first_out",
       "balcony": false,
       "d": 16,
       "decor": {

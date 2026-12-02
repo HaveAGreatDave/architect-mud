@@ -25,12 +25,13 @@
 import { query } from '../../server/models/db.js';
 import { getZoneFurniture } from '../../server/engine/world.js';
 import { randomAppearance } from '../../server/engine/appearance.js';
+import { swapDefaultUnderwear } from '../../server/engine/new-player.js';
 import { isMisActive, SEXUALITIES } from '../../server/engine/mis.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { registerAction } from '../../server/engine/actions.js';
 import { emit } from '../../server/engine/events.js';
 import { loggedPanelsSync } from '../../server/engine/presentation.js';
-import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS } from '../../client/shared/morphex-catalog.js';
+import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE } from '../../client/shared/morphex-catalog.js';
 
 const HAIR_COLORS  = ['black','dark brown','brown','auburn','dirty blonde','blonde','red','grey','white','silver','dyed blue','dyed green','dyed purple','dyed red'];
 const HAIR_LENGTHS = ['shaved','short','medium','long','very_long'];
@@ -128,6 +129,7 @@ function renderMorphexText(player, toast) {
   L.push(`  <b>morphex eye color</b> ${CHOICES(EYE_COLORS)}`);
   L.push(`  <b>morphex height</b> 150-210 · <b>morphex weight</b> 40-150`);
   for (const [k, F] of Object.entries(FACE)) L.push(`  <b>morphex face ${k}</b> ${CHOICES(F.values)}`);
+  L.push(`  <b>morphex shape</b> &lt;slider&gt; ${TUNE_MIN} to ${TUNE_MAX} · sliders: ${CHOICES(Object.keys(BODY_TUNE))}`);
   L.push(`  <b>morphex face</b> &lt;slider&gt; ${TUNE_MIN} to ${TUNE_MAX} · sliders: ${CHOICES(Object.keys(FACE_TUNE))}`);
   L.push(`  <b>morphex tattoo</b> &lt;place&gt; &lt;design&gt;|none · places: ${CHOICES(Object.keys(TATTOO_PLACES))}`);
   L.push(`  <b>morphex ink</b> ${CHOICES(Object.keys(TATTOO_INKS))}`);
@@ -140,6 +142,7 @@ function renderMorphexText(player, toast) {
       L.push(`  <b>morphex testicle</b> ${CHOICES(TESTICLE_SIZES)}`);
       L.push(`  <b>morphex ass</b> ${CHOICES(MALE_ASS_SIZES)}`);
     }
+    L.push(`  <b>morphex body</b> &lt;slider&gt; ${TUNE_MIN} to ${TUNE_MAX} · sliders: ${CHOICES(Object.entries(MIS_TUNE).filter(([, t]) => !t.sex || t.sex === (player.biological_sex || 'male')).map(([k]) => k))}`);
     L.push(`  <b>morphex sexuality</b> ${CHOICES(SEXUALITIES)}`);
   }
   L.push(`<span class="hint">Type <b>morphex</b> any time to read this back.</span>`);
@@ -228,6 +231,15 @@ async function cmdMorphex(args, raw, player) {
     emit('cosmetic.closed', { actor: player });
     return null;
   }
+  // The podium's print (client room-podium.js): `printing` before its orders, `printed` once the body's made and the
+  // terminal has said so, so whoever reacts to a change (the prologue's attendant) can wait for the picture. RAM only.
+  if (sub === 'printing') { player._morphPrinting = Date.now(); return null; }
+  if (sub === 'printed') {
+    if (!player._morphPrinting) return null;
+    player._morphPrinting = 0;
+    emit('cosmetic.printed', { actor: player });
+    return null;
+  }
 
   // sex reassignment
   if (sub === 'sex') {
@@ -242,6 +254,8 @@ async function cmdMorphex(args, raw, player) {
     if (!ok) return buildPanelData(player, `Insufficient funds: 10₵ required. You have ${player.credits || 0}₵.`);
 
     const newApp = randomAppearance(newSex);
+    const oldSex = player.biological_sex;
+    if (!isMisActive(player)) await swapDefaultUnderwear(player.id, oldSex, newSex);
     player.biological_sex = newSex;
     player.appearance_data = newApp.appearance_data;
     await applyCharge(player, cost);
@@ -375,6 +389,46 @@ async function cmdMorphex(args, raw, player) {
     await applyCharge(player, cost);
     await query('UPDATE players SET appearance_data=$1 WHERE id=$2', [JSON.stringify(appData), player.id]);
     return buildPanelData(player, `Adjusted. ${cost ? `(-${cost}₵)` : '(free)'}`);
+  }
+
+  // the mature layer's sliders (MIS_TUNE: nipples, areolae, labia), MIS only: a whole number from TUNE_MIN to
+  // TUNE_MAX in appearance_data, 0 putting it back to the figure's own. 10₵ like a face slider.
+  if (sub === 'body') {
+    if (!isMisActive(player)) return buildPanelData(player, `That option isn't available.`);
+    const key = rest[0]?.toLowerCase(), T = MIS_TUNE[key], sex = player.biological_sex || 'male';
+    const mine = Object.entries(MIS_TUNE).filter(([, t]) => !t.sex || t.sex === sex).map(([k]) => k);
+    if (!T || (T.sex && T.sex !== sex)) return buildPanelData(player, `Body sliders: ${mine.join(', ')}`);
+    const n = Number(rest[1]);
+    if (!Number.isInteger(n) || n < TUNE_MIN || n > TUNE_MAX) return buildPanelData(player, `${T.label}: a whole number from ${TUNE_MIN} (${T.lo}) to ${TUNE_MAX} (${T.hi}).`);
+    const app = { ...(player.appearance_data || {}) };
+    if ((Number(app[T.key]) || 0) === n) return buildPanelData(player, `Already ${n}.`);
+    const { ok, cost } = chargeCheck(player);
+    if (!ok) return buildPanelData(player, `Insufficient funds: 10₵ required.`);
+    if (n) app[T.key] = n; else delete app[T.key];
+    player.appearance_data = app;
+    await applyCharge(player, cost);
+    await query('UPDATE players SET appearance_data=$1 WHERE id=$2', [JSON.stringify(app), player.id]);
+    return buildPanelData(player, `${T.label} → ${n > 0 ? '+' + n : n}.${cost ? ` (-${cost}₵)` : ' (free)'}`);
+  }
+
+  // the body's sliders (BODY_TUNE: shoulders, bust, boobs, waist and the rest), for everybody: a whole number from
+  // TUNE_MIN to TUNE_MAX in appearance_data.shape, 0 putting it back to the build's own. 10₵ like a face slider.
+  if (sub === 'shape') {
+    const key = rest[0]?.toLowerCase(), T = BODY_TUNE[key];
+    if (!T) return buildPanelData(player, `Body sliders: ${Object.keys(BODY_TUNE).join(', ')}`);
+    const n = Number(rest[1]);
+    if (!Number.isInteger(n) || n < TUNE_MIN || n > TUNE_MAX) return buildPanelData(player, `${T.label}: a whole number from ${TUNE_MIN} (${T.lo}) to ${TUNE_MAX} (${T.hi}).`);
+    const app = { ...(player.appearance_data || {}) };
+    if ((Number(app.shape?.[key]) || 0) === n) return buildPanelData(player, `Already ${n}.`);
+    const { ok, cost } = chargeCheck(player);
+    if (!ok) return buildPanelData(player, `Insufficient funds: 10₵ required.`);
+    const shape = { ...(app.shape || {}) };
+    if (n) shape[key] = n; else delete shape[key];
+    app.shape = shape;
+    player.appearance_data = app;
+    await applyCharge(player, cost);
+    await query('UPDATE players SET appearance_data=$1 WHERE id=$2', [JSON.stringify(app), player.id]);
+    return buildPanelData(player, `${T.label} → ${n > 0 ? '+' + n : n}.${cost ? ` (-${cost}₵)` : ' (free)'}`);
   }
 
   // breast — MIS only

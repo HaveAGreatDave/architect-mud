@@ -227,6 +227,16 @@ The Solenne's five amenity floors are finished this way by `scripts/content/sole
 each room's `flags.room` and every row's `look` and `spot`: Bishop's Blend, Sweat Equity, The Aerie, the Sky
 Deck and the Sky Pad. Edit the script and run it again, not the JSON.
 
+### Whole walls and wings: built
+
+Two rooms can open onto each other along all the wall they share, floor to ceiling, with no doorway: `flags.room.door_w: { <dir>: 'whole' }` on either room (building-graph.js `wholeOf`). The opening is the overlap of the two rooms' walls, with no margin at its ends; it's drawn with no head or threshold, the room's floor laid on through the wall, and it takes its corner where the wall round it is open the same way (room-mesh.js `wholeSpan`). The Solenne's one-flat floors (20, 22, 24, 26) open each flat's hall this way onto its living room.
+
+A room opened whole can also be part of its neighbour: `flags.room.wing_of: <zone>` on it makes it a **wing**. It stays a zone in the content only so the graph can place its rectangle and the doors in its walls; nobody stands in it.
+
+- **Server** (world.js `applyWings`, at boot): the main room takes the wing's exits, and every exit into the wing leads to the main room. A door on a link authored on the wing's wall is still found (`getDoorForEdge` tries the wings).
+- **ROOM** (room-stage.js `withWings`): the wing's floor and the way through each of its doorways are walked as rectangles of the main room (`wingRects`, `wingStrips` in roomLayout). Crossing the whole wall sends nothing; crossing one of the wing's own doorways is checked in the wing's frame and sends the same `move <dir>`.
+- Not yet: arranging furniture into the wing, people standing in it, and arriving through a wing's doorway lands you by the whole wall rather than in the doorway.
+
 ### 3. Crossing a door: built
 
 **Server** ([plugins/roomstage/index.js](../../plugins/roomstage/index.js)). `buildingOfRoom` builds
@@ -315,6 +325,9 @@ which stands over the bar's west wall and the kitchen. The Embassy has three, lo
 building's back wall: each landing takes the flight from below at one end and sends the next up from the other, so its
 middle, where the flats open, stays clear (`scripts/content/embassy-rooms.mjs`). The gate's rules check a made-up flight's plan, both openings, and
 a flight off its room and a well off its floor; the roomstage regress walks a made-up building's stair with the real `up`.
+
+A ship's ladder is a flight with `form: 'ladder'` or `'companion'` and a `pitch`: steep, climbed at a climb's pace,
+through a hatch with a lid ([echelon-ladders.md](echelon-ladders.md)).
 
 Still to come: a flight with a half landing or a turn (a straight flight is all there is, so a tall room's is long), the
 same stair joining more than two floors in a stairwell, and residents drawn climbing it.

@@ -206,7 +206,8 @@
       "a collared shirt buttoned wrong at the top",
       "soft trousers and plain shorts"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_201",

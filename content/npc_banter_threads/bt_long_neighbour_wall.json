@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "id": "bt_long_neighbour_wall",
+  "lines": [
+    "\"Did you hear them going at it last night?\"",
+    "\"Through the wall? The whole floor heard.\"",
+    "\"What was it about, could you tell?\"",
+    "\"Money, I think. Then the dishes. Then his mother.\"",
+    "---",
+    "\"Should we say something?\"",
+    "\"To who? Them? They'd only start on us.\"",
+    "\"I mean if it gets worse. If it's more than shouting.\"",
+    "\"If it's more than shouting, I'll knock. I promise.\"",
+    "---",
+    "\"She was fine on the stairs this morning. Said hello like normal.\"",
+    "\"That's how it goes with some couples. Fight all night, fine by breakfast.\"",
+    "\"My parents were like that.\"",
+    "\"Mine never shouted. I think that was worse.\""
+  ],
+  "personality": null,
+  "sort_order": 729,
+  "topic": "neighbours"
+}
+

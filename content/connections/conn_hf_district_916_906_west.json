@@ -1,8 +1,8 @@
 {
-  "a": "zone_district_916_906",
-  "b": "zone_corbett_lobby",
+  "a": "zone_corbett_lobby",
+  "b": "zone_district_916_906",
   "blocked": false,
-  "dir": "west",
+  "dir": "east",
   "id": "conn_hf_district_916_906_west",
   "lockable": true,
   "one_way": false

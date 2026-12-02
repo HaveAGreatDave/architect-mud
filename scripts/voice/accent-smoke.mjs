@@ -27,7 +27,10 @@ const A = globalThis.AudioEngine;
 if (!A?._phonemesFor) { console.error('✗ audio-engine did not expose its debug hooks'); process.exit(1); }
 
 let fails = 0;
-const say = (t, opt = {}) => A._phonemesFor(t, { marks: true, ...opt }).join(' ');
+// '~' is a secondary stress, not an accent: the accent checks read past it, and the
+// stress checks at the end read it with `sayAll`
+const sayAll = (t, opt = {}) => A._phonemesFor(t, { marks: true, ...opt }).join(' ');
+const say = (t, opt = {}) => A._phonemesFor(t, { marks: true, ...opt }).filter(p => p !== '~').join(' ');
 const count = (s, tok) => s.split(' ').filter(p => p === tok).length;
 
 function check(label, cond, text, got) {
@@ -96,6 +99,58 @@ lacks('…and carries no stress', 'the end of the road', 'DH * AH');
 has('nothing reduces at a phrase edge', 'look at me', 'M * IY');
 // Without opt.marks the debug hook hides '+', so checks about sounds need not spell it.
 lacks('the light nucleus is hidden unless asked for', 'The goalie made a save.', '+', { marks: false });
+
+// ── stress inside the word (2026-11-28) ──────────────────────────────────────
+const hasAll = (label, text, want) => { const g = sayAll(text); check(`${label} (want ${want})`, g.includes(want), text, g); };
+hasAll('a secondary stress is kept', 'the afternoon', '~ AE F T ER N');
+hasAll('two primaries: the last is the stress', 'nineteen', 'N ~ AY N T + * IY N');
+hasAll('...and the rhythm rule moves it back before a stress', 'nineteen people came', 'N * AY N T ~ IY');
+hasAll('...as it does for outside', 'outside work is hard', '* AW T S ~ AY D');
+hasAll('...but not at the end', 'he went outside', '~ AW T S + * AY D');
+hasAll('a deaccented word keeps its stress as a secondary', 'a conversation, then another conversation', 'K ~ AA N V ER S ~ EY SH');
+hasAll('an initialism is stressed on its last letter', 'we watched TV', 'T ~ IY V + * IY');
+lacks('...and is never shouted', 'we watched TV', '!');
+has('a capital word is still emphatic', 'I said NO', 'N + ! OW');
+has('a pair word before an object is the verb', 'Record the show.', 'R AX K * AO R D');
+has('...after a noun subject too', 'The workers protest the cuts.', 'P R AX T * EH S');
+has('...but not after a determiner', 'The record the band made.', 'R * EH K ER D');
+has('a contrast takes the scoop (L+H*)', 'I asked for tea, not coffee.', 'K + % * AA');
+has('...before the nucleus too', 'Only Martha knew.', 'M % * AA R');
+lacks('...but an offer of two is not a contrast', 'Do you want tea or coffee?', '%');
+
+// ── clause breaks in a long line (2026-12-01) ────────────────────────────────
+// Before a conjunction or relative word a break comes after 7 syllables, in a stretch of 16 or more
+has('a long stretch breaks before "and" after 7 syllables', 'I remember getting caught out in the rain and thinking well that was a stupid thing to do', 'EY N _M AX N D');
+has('...and before a relative word', 'There was a man from the harbour who sold me a boat with a hole in the bottom of it', 'B ER _M HH');
+marks('...but not in a short stretch', 'He went to the shop and bought some bread', '_M', 0);
+
+// ── words said one way in every context, until 2026-12-01 ────────────────────
+const word = (text, w) => {   // the phones of the n-th word, marks dropped
+  // a glottal or flapped T (TQ, DT) is still the T the check means
+  const ph = A._phonemesFor(text, { seed: 'x' }).map(p => (p === 'TQ' || p === 'DT' ? 'T' : p)), out = []; let cur = [];
+  for (const c of ph) { if (/^_/.test(c)) { if (cur.length) out.push(cur.filter(p => !/^[*!+~%^=]$/.test(p)).join(' ')); cur = []; } else cur.push(c); }
+  if (cur.length) out.push(cur.filter(p => !/^[*!+~%^=]$/.test(p)).join(' '));
+  return out[text.replace(/[.,!?]/g, '').split(' ').findIndex(t => t.toLowerCase() === w)];
+};
+const says = (label, text, w, want) => { const g = word(text, w); check(`${label} (want ${want})`, g === want, text, g); };
+says('a teardrop', 'A tear ran down her face.', 'tear', 'T IH R');
+says('...and the verb', 'Do not tear the page.', 'tear', 'T EH R');
+says('a row is a quarrel before "about"', 'They had a row about money.', 'row', 'R AW');
+says('...and a line of seats otherwise', 'Sit in the front row.', 'row', 'R OW');
+says('content after "be" is the adjective', 'I am content.', 'content', 'K AX N T EH N T');
+says('"excuse me" voices its /z/', 'Excuse me.', 'excuse', 'IH K S K Y UW Z');
+says('...the noun does not', 'That is no excuse.', 'excuse', 'IH K S K Y UW S');
+says('"to house them" voices its /z/', 'We can house them here.', 'house', 'HH AW Z');
+says('"he wound the clock" is the past of wind', 'He wound the clock.', 'wound', 'W AW N');
+says('an -ate verb keeps a full vowel', 'Separate the eggs.', 'separate', 'S EH P ER EY T');
+says('...the adjective reduces it', 'Keep them separate.', 'separate', 'S EH P ER AX T');
+// -id and -it keep their /ɪ/ (the lexicon gave most of them a schwa: "stuhpd")
+says('"stupid" is stoo-pid', 'That was stupid.', 'stupid', 'S T UW P IH D');
+says('"limit" is LIM-it', 'Know your limit.', 'limit', 'L IH M IH T');
+// a function word at a phrase end takes its strong form
+says('a stranded "to" is "too"', 'If you need me to.', 'to', 'T UW');
+says('..."of" and "and" too', 'What is it made of?', 'of', 'AH V');
+says('...but not mid-phrase', 'I want to go.', 'to', 'T AX');
 
 if (fails) { console.error(`\n✗ accent:smoke: ${fails} failure(s)`); process.exit(1); }
 console.log('✓ accent:smoke clean.');

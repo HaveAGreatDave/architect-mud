@@ -554,7 +554,7 @@ const hexRgb = (hex, d) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '
 export function createVatLayer(gl, { phone = false } = {}) {
   const sim = !phone && !!gl.getExtension('EXT_color_buffer_float');
   const SLOTS = sim ? 6 : 0;
-  const P = (vs, fs, label) => { const p = layerProgram(gl, vs, fs, label), u = {}; return { p, u: (n) => (u[n] ??= gl.getUniformLocation(p, n)) }; };
+  const P = (vs, fs, label) => { const p = layerProgram(gl, vs, fs, label), u = {}; return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
   const VOL = P(VOL_VS, VOL_FS, 'vat fluid'), GEAR = P(GEAR_VS, GEAR_FS, 'vat mask and hose');
   const S = sim ? {
     mask: P(PASS_VS, MASK_FS, 'vat mask'), curl: P(PASS_VS, CURL_FS, 'vat curl'), advV: P(PASS_VS, ADV_V_FS, 'vat advect'),

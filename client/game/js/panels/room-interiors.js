@@ -4,14 +4,26 @@
 // the same frame the window view is placed by) and turns each into what glass/interiors-near.js picks from:
 // where it stands (room-view.js roomToGlass), the box it takes up, and how to build either level of it. Nothing is
 // built here: `parts(lod)` builds a room the first frame the layer wants it, and only then.
+import { capMap } from '../../../shared/cap-map.js';
+import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
 import { roomLayout, layRows } from '../../../shared/room-layout.js';
-import { buildRoom, paintRoomTexture, ROOM_RUG } from './gl/room-mesh.js';
-import { roomBox, meanColour, linearHex } from './gl/interiors.js';
+import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG } from './gl/room-mesh.js';
+import { roomBox, meanColour, linearHex, INTERIOR_LIGHT } from './gl/interiors.js';
 import { bakedStill } from './lobby-still.js';
 import { roomToGlass, roomOrigin } from './room-view.js';
 import { roomBounds, roomPanes } from './glass/interiors-near.js';
 import { createBatch, vtx } from './gl/ballpark-mesh.js';
 import { TILE_M } from '../../../shared/world-scale.js';
+import { messageSeenAt } from '../../../shared/self-look.js';
+// how open a void room's shut door is (spec.door_until): 0 till its message, then out to 1 over DOOR_OPEN_MS, stepped
+// so the walls aren't rebuilt every frame while it opens
+const DOOR_OPEN_MS = 1600;
+function doorOpen(spec) {
+  if (!spec?.door_until) return 1;
+  let t = messageSeenAt(spec.door_until);
+  if (t != null && spec.door_carve) t += spec.door_carve;   // held shut while it's cut out (gear-pod.js carve)
+  return t == null || Date.now() < t ? 0 : Math.min(1, Math.round((Date.now() - t) / DOOR_OPEN_MS * 20) / 20);
+}
 // A ROOM ON A VESSEL (plugins/roomstage buildingRoomsNear, `frame.vessel`), put on her hull as she sits now: `x`, `y`
 // her middle in tiles off the room's tile (her `sub` as she sails), `heading` her bow's compass bearing, `ride` her
 // heave in world-z tiles and her pitch and roll in degrees (windshield.js seaRideAt, the call her hull is drawn with).
@@ -46,7 +58,7 @@ export function openHoles(L) {
 }
 
 const hashOf = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
-const tints = new Map();
+const tints = capMap(new Map(), 256);
 const tintOf = (key, seed) => {
   const k = key === ROOM_RUG ? key + seed : key;
   if (!tints.has(k)) tints.set(k, meanColour(paintRoomTexture(document, key, key === ROOM_RUG ? seed : 1)));
@@ -59,7 +71,8 @@ const tintOf = (key, seed) => {
 // Until a room's mesh is back it's drawn as its lit box (`meshReady`, glass/interiors-near.js interiorsFrame). With no
 // worker (Node, the gates, a GLASS painted inside a worker) it's built on the spot, as before.
 // The meshes are kept here by room and lamp, not on the room: the room objects are made again from every push.
-const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens'];
+// and a lift's doors, a car's (`liftDoors`) and a landing's (`landDoors`), lifted out to slide (`liftDoors()` below)
+const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors'];
 // and a clone vat hall's (gl/room-decor.js `vat` and `gantry`): its glass, its vats and its gantries, for the vats' fluid,
 // machines and sleepers drawn in GLASS as on the Stage (gl/interiors.js, one-world phase F)
 const VAT_FIELDS = [...MESH_FIELDS, 'glass', 'vats', 'gantries'];
@@ -67,20 +80,9 @@ const VAT_FIELDS = [...MESH_FIELDS, 'glass', 'vats', 'gantries'];
 const VOID_FIELDS = [...MESH_FIELDS, 'voidRoom'];
 const built = new Map();      // zone|lamp|seed -> mesh, or null once the worker couldn't (built on the page then)
 const BUILT_KEEP = 32;
-let worker = null, asked = 0;
-const waits = new Map();
-function workerUp() {
-  if (worker === false) return false;
-  if (worker) return true;
-  try {
-    if (typeof Worker !== 'function' || typeof document === 'undefined') { worker = false; return false; }
-    worker = new Worker(new URL('./room-mesh-worker.js', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data: { id, mesh, bitmap, error } }) => { const w = waits.get(id); if (w) { waits.delete(id); if (error) console.warn('[interiors] off the thread:', error); w(error ? null : mesh || bitmap); } };
-    worker.onerror = (e) => { console.warn('[interiors] mesh worker off, building on the page:', e?.message); worker.terminate(); worker = false; for (const w of waits.values()) w(null); waits.clear(); };
-    return true;
-  } catch { worker = false; return false; }
-}
-const ask = (msg) => new Promise((done) => { const id = ++asked; waits.set(id, done); worker.postMessage({ id, ...msg }); });
+// the one mesh worker, shared with the Room Stage (room-mesh-pool.js)
+const workerUp = meshWorkerUp;
+const ask = (msg) => askMeshWorker(msg).then(({ mesh, bitmap, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return null; } return mesh || bitmap; });
 // a material's mean colour, its picture painted in the worker (a sign's lettering may be in a font only the page has)
 const tintKey = (key, seed) => (key === ROOM_RUG ? key + seed : key);
 async function tintAhead(key, seed) {
@@ -91,8 +93,66 @@ async function tintAhead(key, seed) {
   if (!tints.has(k)) tints.set(k, meanColour(bmp || paintRoomTexture(document, key, s)));
   bmp?.close?.();
 }
+// THE MATERIALS' PICTURES (docs/proposals/material-detail.md phase 1, INTERIOR_LIGHT.tex): the painted picture itself, for
+// gl/interiors.js to draw the material with, where it used to have only the mean colour above. Painted in the worker as the
+// tint is, and held least-recently-used up to PIC_MAX, closing what goes; the layer keeps its own textures of them, so
+// one dropped here is only painted again if the layer has dropped its texture too and a room wants it back.
+const pics = new Map(), picWaiting = new Set(), PIC_MAX = 48;
+function keepPic(k, src) {
+  pics.delete(k); pics.set(k, src);
+  for (const [old, s] of pics) {
+    if (pics.size <= PIC_MAX) break;
+    pics.delete(old); s?.close?.();
+  }
+}
+async function picAhead(key, seed) {
+  const k = tintKey(key, seed);
+  if (pics.has(k) || picWaiting.has(k)) return;
+  picWaiting.add(k);
+  try {
+    const s = key === ROOM_RUG ? seed : 1;
+    const bmp = key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' || !workerUp() ? null : await ask({ texture: key, seed: s });
+    const src = bmp || (typeof document !== 'undefined' ? paintRoomTexture(document, key, s) : null);
+    if (!src) return;
+    if (!tints.has(k)) tints.set(k, meanColour(src));
+    keepPic(k, src);
+  } catch (e) { console.warn('[interiors] a material would not paint:', key, e?.message); }
+  finally { picWaiting.delete(k); }
+}
+// What a textured part hands the layer: the picture's key, and the picture when it's here (null while it's painted)
+function picOf(key, seed) {
+  if (!INTERIOR_LIGHT.tex) return null;
+  const k = tintKey(key, seed);
+  return { key: k, src: () => { const p = pics.get(k); if (p) { keepPic(k, p); return p; } picAhead(key, seed); return null; } };
+}
+const ahead = (key, seed) => (INTERIOR_LIGHT.tex ? picAhead(key, seed) : tintAhead(key, seed));
 const waiting = new Set();
-const keep = (k, m) => { built.delete(k); built.set(k, m); if (built.size > BUILT_KEEP) built.delete(built.keys().next().value); };
+// ⚠ HELD BY BYTES AS WELL AS BY COUNT. 32 hallways are nothing and 32 furnished lobbies weren't: a room's mesh is
+// whatever its pieces make it. Past BUILT_BYTES of typed arrays the oldest go, but never the newest BUILT_MIN, so the
+// rooms round you always stand (2026-11-25).
+const BUILT_BYTES = 160 * 1024 * 1024, BUILT_MIN = 8;
+const sizes = new Map();
+let builtBytes = 0;
+function bytesOf(m) {
+  const seen = new Set();
+  let n = 0;
+  const walk = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 4) return;
+    if (ArrayBuffer.isView(o)) { if (!seen.has(o.buffer)) { seen.add(o.buffer); n += o.buffer.byteLength; } return; }
+    if (o instanceof ArrayBuffer) { if (!seen.has(o)) { seen.add(o); n += o.byteLength; } return; }
+    const vals = o instanceof Map ? o.values() : Array.isArray(o) ? o : Object.values(o);
+    for (const v of vals) walk(v, depth + 1);
+  };
+  walk(m, 0);
+  return n;
+}
+const drop = (k) => { builtBytes -= sizes.get(k) || 0; sizes.delete(k); built.delete(k); };
+const keep = (k, m) => {
+  drop(k);
+  const n = m ? bytesOf(m) : 0;
+  built.set(k, m); sizes.set(k, n); builtBytes += n;
+  while (built.size > BUILT_KEEP || (builtBytes > BUILT_BYTES && built.size > BUILT_MIN)) drop(built.keys().next().value);
+};
 
 // `data` is /api/building-rooms (or the plugin's equivalent): { tile: { x, y }, rooms: [{ zone, spec, rows or pieces, frame }] }.
 // `lampOn(zone)` says whether a room's lights are on, and `lampLevel(zone)` (0.1 to 1) how far up its dimmer is; the
@@ -103,7 +163,9 @@ const keep = (k, m) => { built.delete(k); built.set(k, m); if (built.size > BUIL
 const LAMP_RGB = [0.32, 0.24, 0.14];
 // `was` (key -> the entry it replaces) keeps a rebuilt room drawn with its old mesh till the new one is built, so a piece
 // moved doesn't drop the room to a box for a moment.
-export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1, itemOf, shift = null, was = null } = {}) {
+// `drawn(zone)` says a room's sash drapes are drawn across (plugins/envcontrol 'drapes'): geometry, so the mesh is built
+// with them hanging so (gl/room-mesh.js `drawn`, as room-stage.js builds it), under a key of its own.
+export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1, drawn = () => false, itemOf, shift = null, was = null } = {}) {
   if (!data?.rooms?.length || !data.tile) return [];
   const all = new Set(data.rooms.map((r) => r.zone)), out = [];
   for (const r of data.rooms) {
@@ -115,18 +177,19 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
     // the server lays a room out itself (plugins/roomstage buildingRoomsNear); the Modelshop sends the rows
     const pieces = r.pieces || layRows(r.rows || [], r.spec, { finish: r.spec.finish, ...(itemOf ? { itemOf } : {}) }).pieces;
     const L = roomLayout(r.spec, pieces), M = roomToGlass(L, origin, bearing, Number(r.frame.floor) || 0);
-    const seed = hashOf(r.zone), on = !!lampOn(r.zone), bk = (r.key || r.zone) + '|' + (on ? 1 : 0) + '|' + seed + (r.ver ? '|v' + r.ver : '');
+    const seed = hashOf(r.zone), on = !!lampOn(r.zone), dr = !!drawn(r.zone), bk = (r.key || r.zone) + '|' + (on ? 1 : 0) + '|' + seed + (r.ver ? '|v' + r.ver : '') + (dr ? '|d' : '');
     const old = was?.get(r.key || r.zone)?.baseKey?.() || null;
+    // (all but the street door's own, which glass/street-doors.js draws and swings: gl/room-mesh.js `shown`)
     // `doorsIn`: the street's glass doors stay in the room's batches, drawn shut. GLASS moves nothing in them, and
     // lifted out (as the Stage lifts them, to move them) nobody drew them: a doorway with no door in it
-    const opts = { seed, lampOn: on, joined: all, doorsIn: true }, vatRoom = (L.placed || []).some((p) => p.form === 'vat');
+    const opts = { seed, lampOn: on, joined: all, doorsIn: true, ...(dr ? { drawn: true } : {}) }, vatRoom = (L.placed || []).some((p) => p.form === 'vat');
     const fields = vatRoom ? VAT_FIELDS : r.spec?.void ? VOID_FIELDS : MESH_FIELDS;
     // a mesh asked of the worker once: `k` its key in the cache, `ps` the pieces it's built from
     const want = (k, ps, o = opts) => {
       if (built.has(k) || !workerUp() || waiting.has(k)) return;
       waiting.add(k);
       ask({ spec: r.spec, pieces: ps, opts: o, fields })
-        .then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => tintAhead(t, seed))); keep(k, m || null); })
+        .then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => ahead(t, seed))); keep(k, m || null); })
         .catch((e) => { console.warn('[interiors] a room would not build off the thread:', r.zone, e?.message); keep(k, null); })
         .finally(() => waiting.delete(k));
     };
@@ -146,17 +209,23 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       panes: roomPanes(r.spec, L, M),
       // a room's own dimmer (flags.room.dim: a cell lit by its high windows, a vat hall by its vats) as the Stage has it
       dayK: Number.isFinite(r.spec?.daylight) ? r.spec.daylight : 1,
+      // how far up its dimmer is (0.1 to 1), 0 with the lights off: the lamps' strength goes as its square, as on the Stage
+      lampLevel: on && !r.spec?.unlit ? Math.max(0.1, Math.min(1, Number(lampLevel(r.zone)) || 1)) : 0,
       lamp: on && !r.spec?.unlit ? LAMP_RGB.map((c) => c * Math.max(0.1, Math.min(1, Number(lampLevel(r.zone)) || 1)) * (Number(r.spec?.dim) || 1)) : null,
       // whether its whole mesh can be had this frame; if not, it's asked for and the room stays a box meanwhile
       meshReady() {
         if (over) return true;
         if (hid) want(hid.bk, hid.pieces, hid.opts);
+        // a mesh still drawn goes to the back of the line, so the cache lets go of the ones nobody's asked for (keep)
+        if (built.has(bk)) { const m = built.get(bk); built.delete(bk); built.set(bk, m); }
         if (built.has(bk) || (cur() !== bk && built.has(cur()))) { if (!built.has(bk)) want(bk, pieces); return true; }
         if (!workerUp()) return true;
         want(bk, pieces);
         return false;
       },
       seed,
+      // what its mesh is built with (a Cachet going round in GLASS builds it again with 'turning', freelook-view.js owCachetTick)
+      opts,
       // its openings onto a rink (openHoles), worked out the first time they're asked for
       holes() { if (this._holes === undefined) this._holes = openHoles(L); return this._holes; },
       // leave these pieces' ids out of the mesh (none: put them all back); `meshTag` keys the layer's copy by it
@@ -180,23 +249,49 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       // en-suite, which the layer doesn't light
       lampsNow: () => (on ? (built.get(cur())?.lamps || []).filter((l) => !l.annex) : []),
       // its sets' screens ({ id, quad } in the room's frame, gl/room-mesh.js), for a pointer on the picture
+      // its windows' panes ({ p, n, a, b, k } in the room's frame, gl/room-mesh.js windows), for the day through them as the Stage lights it
+      // its en-suite (flags.room.annex): the one lamp in it and its box on the ground in the room's frame, a little past
+      // its walls as the Stage has it (room-stage.js), or null. The layer lights the en-suite by it and nothing else does.
+      annexNow: () => {
+        const A = L.annex, lamp = on ? (built.get(cur())?.lamps || []).find((l) => l.annex) : null;
+        if (!A || !lamp) return null;
+        const p = L.world(A.u0 - 0.06, A.v0 - 0.06, 0), q = L.world(A.u1 + 0.06, A.v0 + (r.spec?.annex?.d || 0) + 0.2, 0);
+        return { lamp, box: [Math.min(p[0], q[0]), Math.max(p[0], q[0]), Math.min(p[2], q[2]), Math.max(p[2], q[2])] };
+      },
+      // A LIFT'S DOORS as a live part (`liftDoorExtra`, drawn by gl/interiors.js drawExtra): a car's leaves, or a
+      // landing's bronze pair, `shut` of the way closed (0 open, 1 shut, eased): a number for a car, or { [car zone]: k }
+      // for a landing, a car not named drawn shut. Made again only when it moves. False with no doors to draw.
+      liftDoors(shut) {
+        const m = built.get(cur()), car = m?.liftDoors, leaves = car || m?.landDoors;
+        if (!leaves?.length) { this.liftDoorExtra = null; return false; }
+        const ks = car ? null : [];
+        if (ks) for (const l of leaves) ks[l.way] = Math.max(0, Math.min(1, typeof shut === 'number' ? shut : shut?.[l.to] ?? 1));
+        const k = car ? Math.max(0, Math.min(1, typeof shut === 'number' ? shut : 1)) : ks;
+        const sig = (car ? [k] : ks).map((x) => Math.round(x * 400)).join(',') + '|' + cur();
+        if (sig !== this._liftSig || !this.liftDoorExtra) {
+          this._liftSig = sig;
+          this.liftDoorExtra = { batch: liftDoorBatch(leaves, k), ver: (this.liftDoorExtra?.ver || 0) + 1 };
+        }
+        return true;
+      },
+      winsNow: () => (built.get(cur())?.windows || []).filter((w) => w && w.p && w.n),
       screensNow: () => built.get(cur())?.screens || [],
       // a vat hall's vats and gantries in the room's frame, once its whole mesh is built (null in any other room)
       vatsNow: () => (vatRoom ? built.get(cur())?.vats || null : null),
       gantriesNow: () => (vatRoom ? built.get(cur())?.gantries || [] : []),
       // a room with no shell (spec.void): what gl/room-void.js draws round it, in the room's frame, once its mesh is built
-      voidNow: r.spec?.void ? () => built.get(cur())?.voidRoom || null : null,
+      voidNow: r.spec?.void ? () => { const v = built.get(cur())?.voidRoom || null, k = v ? doorOpen(r.spec) : 1; return !v || k >= 1 ? v : { ...v, door: k }; } : null,
       // the room as seen from its street door, if it has one and there's a picture of it (lobby-still.js)
       still: () => bakedStill(r.zone),
       parts(lod) {
         if (lod) return [{ batch: roomBox(L, linearHex(r.spec.tone?.wall) || undefined) }];
-        if (over) return [{ batch: over.solid }, { batch: over.screen, screen: true }, ...[...over.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed) }))];
+        if (over) return [{ batch: over.solid }, { batch: over.screen, screen: true }, ...[...over.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed) }))];
         const k = cur();
         let m = built.get(k);
         if (!m) keep(k, (m = buildRoom(k === bk ? L : hid && k === hid.bk ? roomLayout(r.spec, hid.pieces) : L, hid && k === hid.bk ? hid.opts : opts)));
         // a vat hall's glass is drawn after the fluid (`glass`), less each vat's own static fill while the fluid layer runs (`cut`)
         const glass = vatRoom && m.glass?.n ? [{ batch: m.glass, glass: true, cut: (m.vats || []).map((v) => v.glass).filter((g) => g && g[1] > 0) }] : [];
-        return [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed) })), ...glass];
+        return [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed) })), ...glass];
       },
     });
     if (V) placeOnVessel(out[out.length - 1]);

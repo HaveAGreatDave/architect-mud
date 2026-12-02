@@ -1,0 +1,29 @@
+{
+  "description": "Two enamel bowls on a folded sack by the sink, one with biscuits and one with water. COPPER is painted on the food bowl in the shop's green.",
+  "flags": {
+    "aliases": "bowls,cat bowls,bowl,dish,cat dish,food dish,food bowl,water bowl,water,biscuits,feeding station",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "small",
+      "form": "petbowl"
+    },
+    "pet_bowls": "pet_copper",
+    "spot": {
+      "along": 5.6,
+      "wall": "right"
+    },
+    "spot_staff": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_copper_cat_bowls",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "cat bowls",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 25,
+  "zone_id": "zone_otoole_flat"
+}

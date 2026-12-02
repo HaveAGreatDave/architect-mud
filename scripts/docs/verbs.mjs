@@ -45,7 +45,7 @@ const NOT_PLAYER_TYPED = new Set([
   // `kitchenstow` is its door rack putting a thing into a fridge or cupboard.
   'chopresolve', 'dressplate', 'dressresolve', 'kitchenstage', 'kitchenstow', 'kitchenstock', 'kitchenorder',
   // Client/session handshakes.
-  'introdone', 'tabletdone', 'flightsync', 'flocksync', 'flightevent', 'flightresume', 'flightgps', 'tabletnav', 'tabletaction',
+  'introdone', 'attendantgreet', 'attendantlinger', 'escortin', 'tabletdone', 'flightsync', 'flocksync', 'flightevent', 'flightresume', 'flightgps', 'tabletnav', 'tabletaction',
   // The cab's pump handle reports how long the trigger was held; the server re-derives the money.
   // Same shape as `trucksync` — a control, not a word. The typed way to buy diesel is `fuel`.
   'truckpump',

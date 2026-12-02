@@ -1,0 +1,9 @@
+{
+  "a": "zone_solenne_ph_landing",
+  "b": "zone_solenne_penthouse_hall",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_solenne_ph_landing_north_hall",
+  "lockable": true,
+  "one_way": false
+}

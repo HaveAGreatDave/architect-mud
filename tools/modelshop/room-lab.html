@@ -28,6 +28,7 @@
 // laid out by the same layRows the plugin calls, and the view out of the window is drawn from the
 // baked flight world. Every verb the Stage sends goes nowhere here, so an en-suite is walked into by
 // answering its door. scripts/shapes/room-stage.mjs is what gates the meshes; this is a picture.
+import '/roombench.js';
 import { roomSpecOf, withAnnex, annexFrame, layRows } from '/client/shared/room-layout.js';
 import { openRoomStage, closeRoomStage, roomOutlook, roomHere, roomSky, roomAhead, roomLocks, roomLockHack, roomGlass, roomPlumbing, roomSheets, _test, setArrangeHost, roomArranged, roomCatalog, roomPeople, roomVehicles } from '/client/game/js/panels/room-stage.js';
 

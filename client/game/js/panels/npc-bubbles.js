@@ -89,7 +89,7 @@ const say = (name, text, queue, effort = 0, mood = null) => {
   knowSex(name, ask.sex);
   const sex = SEX.get(name);
   const trace = [], res = window.AudioEngine?.speak?.(text, { channel: 'npc', seed: name, queue, trace, accent: hashOf(name) % 3 === 0 ? 'rp' : undefined, ...(sex ? { sex } : {}), ...(ask.place || {}), ...((dv) => dv ? { delivery: dv } : {})(voiceDelivery({ effort, mood: (mood || ask.mood)?.m, i: (mood || ask.mood)?.i ?? 0.8 })) });
-  window.dispatchEvent(new CustomEvent('npc:voice', { detail: { name, text, trace: res ? trace : null, effort, delay: res ? res.delay : 0, voice: res?.move ? res : null } }));
+  window.dispatchEvent(new CustomEvent('npc:voice', { detail: { name, text, trace: res ? trace : null, effort, delay: res ? res.delay : 0, duration: res ? res.duration : 0, voice: res?.move ? res : null } }));
   return res;
 };
 
@@ -107,7 +107,8 @@ export function heard(html, rung) {
   }
   // a yell carries from next door, and may be a player's
   if (line.matches('.yell, .distant')) return;
-  const said = /^(.+?) (\w+), "([\s\S]*)"$/.exec(line.textContent.trim());
+  // ("X says to you, ...": the ' to whoever' is skipped, or the name read as "X says to" and no named voice matched it)
+  const said = /^(.+?) (\w+)(?: to [^,"]+)?, "([\s\S]*)"$/.exec(line.textContent.trim());
   const m = said ? [said[0], said[1], said[3]] : /^([^:"]+): ([\s\S]+)$/.exec(line.textContent.trim());
   if (!m || /^you$/i.test(m[1])) return;
   const [, name, text] = m, verb = said ? said[2] : '';
@@ -122,9 +123,14 @@ export function heard(html, rung) {
   if (!detail.over) bubble(name, text, seconds);
 }
 
-// A line in a conversation: the panel already shows it, so only the voice, and the next line cuts it off.
+// A line in a conversation: the panel already shows it, so the voice, and over the speaker's head when the
+// Stage has them on screen (the attendant at a desk included); never along the bottom, where it would say it
+// twice. The next line cuts it off.
 export function voiceLine(name, text, rung, sex) {
   knowSex(name, sex);
   const t = String(text || '').trim();
-  if (rung !== 'log' && name && t) say(name, t, false);
+  if (rung === 'log' || !name || !t) return;
+  const res = say(name, t, false);
+  const seconds = Math.max(MIN_S, t.length * PER_CHAR_S, res ? res.delay + res.duration + 0.6 : 0);
+  window.dispatchEvent(new CustomEvent('npc:speaking', { detail: { name, text: t, ms: seconds * 1000, over: false } }));
 }

@@ -210,7 +210,8 @@
       "a scorched apron with a ladle hooked through the strap",
       "loose kitchen trousers and plain shorts"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "cook"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_102",

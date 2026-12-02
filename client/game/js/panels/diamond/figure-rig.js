@@ -20,7 +20,7 @@
 //
 // Pure: no DOM, no GL. The gate (scripts/shapes/figure-rig.mjs) runs every clip through it.
 
-import { FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, SCULPT_BUILDS } from '../figure.js';
+import { FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, SCULPT_BUILDS, handDown } from '../figure.js';
 import { BONE, BONES, FRAME_FLOATS, boneFrames } from './rig.js';
 import { FT_M } from '../../../../shared/world-scale.js';
 import { HANDS, BAT_HANDS, GLOVE_SHUT } from './hands.js';
@@ -107,12 +107,13 @@ export const FIG_ROW_FLOATS = FIGURE_BONE_COUNT * 12;
 // (gripWrist). Refitted 2026-11-23 with hands.js bat when the hand came down from 1.1 to 0.97 of its size
 // (figure.js handScaleOf): 3 mm toward the little finger. The tilt stays: steeper reached further round but
 // turned bat_strikeout's wrist past what the gate allows.
-export const GRIP_HOLE = Object.freeze({ in: 0.024, down: 0.043, z: -0.003, tilt: -0.3 });
+// Refitted 2026-11-28 with hands.js bat for the hand study: 3 mm further in and 4 mm toward the thumb.
+export const GRIP_HOLE = Object.freeze({ in: 0.027, down: 0.0438, z: 0.001, tilt: -0.3 });
 // The hole and the handle's line in the left hand's bind space, and the wrist off the line (its foot on the line
 // and how far out it is), for side S.
 function gripBind(S) {
   const side = S === 'L' ? 1 : -1, wr = FIG_JOINT['hand' + S];
-  const hole = [wr[0] - side * GRIP_HOLE.in, wr[1] - GRIP_HOLE.down, GRIP_HOLE.z], yf = [0, Math.sin(GRIP_HOLE.tilt), Math.cos(GRIP_HOLE.tilt)];
+  const hole = [wr[0] - side * GRIP_HOLE.in, wr[1] - handDown(GRIP_HOLE.down), GRIP_HOLE.z], yf = [0, Math.sin(GRIP_HOLE.tilt), Math.cos(GRIP_HOLE.tilt)];
   const v = sub(wr, hole), along = dot(v, yf), foot = hole.map((x, i) => x + yf[i] * along), off = sub(wr, foot);
   return { hole, yf, foot, zf: norm(off), out: len(off) };
 }
@@ -281,7 +282,10 @@ export const gripOf = (type) => PITCH_GRIPS[String(type || '').toLowerCase()] ||
 // had it as Deadball's old hand did, 4.6 cm out of the palm on the hand's line, which on the figure put its middle
 // 2 cm off the palm and the ring and little fingers 2 to 3 cm into it. Refitted 2026-11-23 when the hand came down
 // from 1.1 to 0.97 of its size (figure.js handScaleOf): a little nearer the palm and further down the fingers.
-export const BALL_HOLD = Object.freeze([0.111, 0.78, 0.04]);
+// Refitted 2026-11-28 for the hand study (docs/proposals/hd-figure.md): the fingers fold at their own joints, the
+// palm is longer and the fingers set out to its edges. Every pitch grip clear of the ball, the four-seamer's index
+// and thumb on it (scripts/shapes/figure-rig.mjs).
+export const BALL_HOLD = Object.freeze([0.109, 0.779, 0.039]);
 const HOLD_FRAMES = new Float32Array(BONES.length * FRAME_FLOATS);
 // That point in the park (feet) for a solved pose (rig.js solvePose's { J, s }), on hand S, as figureRows hangs a
 // free hand: for diamond/director.js pitcherBall, which puts the pitcher's ball in his fingers.

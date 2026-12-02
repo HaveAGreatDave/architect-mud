@@ -1,0 +1,29 @@
+{
+  "connection_id": "conn_solenne_apt_b_e_west_j53l",
+  "door_type": "basic",
+  "exit_dir": "east",
+  "flags": {},
+  "hololock_difficulty": 8,
+  "hp": 1000,
+  "hp_max": 1000,
+  "id": "door_solenne_apt_b_e",
+  "is_locked": 0,
+  "is_open": 0,
+  "lock_state": "unlocked",
+  "name": "Residence 24 bedroom hololock",
+  "tags": {
+    "lock:hololock": {
+      "canHack": true,
+      "difficulty": 8,
+      "messages": {
+        "denied": "The bedroom lock reads your signature and stays shut.",
+        "hackFail": "The bedroom lock shrugs off your intrusion with a chirp.",
+        "hackSuccess": "The bedroom lock's handshake gives and the door slides open.",
+        "lock": "The bedroom lock seats itself with a soft click.",
+        "unlock": "The bedroom lock lets go with a soft click."
+      }
+    }
+  },
+  "target_zone": "zone_solenne_apt_b_e",
+  "zone_id": "zone_solenne_apt_b_hall"
+}

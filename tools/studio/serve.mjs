@@ -47,7 +47,7 @@ import { contentEntries } from '../../server/models/content-registry.js';
 // No `projectEdges`: deriveWorld runs it and returns its results, so importing it
 // here is how a second, unmemoised copy of the edge projection gets called on a
 // request path. /api/lint did exactly that until it was reading `world()` instead.
-import { deriveWorld, deriveMapName, gridKey, featureProvenance, autoTileFamily } from '../../scripts/content/derive.mjs';
+import { deriveWorld, deriveMapName, gridKey, featureProvenance, autoTileFamily, terrainTileName } from '../../scripts/content/derive.mjs';
 import { applyAnchor, expectedAnchor } from '../../scripts/content/map-anchor.mjs';
 // The two structural operations, as pure planners. They live beside derive.mjs and
 // map-anchor.mjs for the same reason those do: regress drives them without a server,
@@ -167,6 +167,11 @@ function patchLintTree(table, id, obj) {
   bucket.files.push({ name, path: rowPath(table, id), data: obj });
   bucket.files.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+// What a tile is called. A pure-terrain file usually has no name: it goes by
+// "<place> X:<x> Y:<y>" (derive.mjs terrainTileName), derived here rather than
+// stored on the row, so moving a tile renames it and a save never writes it.
+const zoneName = (z) => (z?.name && String(z.name).trim()) || terrainTileName(z, palette) || null;
 
 function loadTree() {
   stamps.clear();
@@ -537,7 +542,7 @@ function farEnd(zoneId, mapNames) {
   if (!z) return null;
   return {
     zone: zoneId,
-    name: z.name ?? null,
+    name: zoneName(z),
     map: z.map_id ?? null,
     mapName: z.map_id ? (mapNames.get(z.map_id) || z.map_id) : null,
     x: z.grid_x ?? null, y: z.grid_y ?? null, z: z.grid_z ?? 0,
@@ -744,6 +749,10 @@ async function saveZone(row) {
   const conflict = await conflictOf('zones', row.id);
   if (conflict) return { ok: false, errors: [conflict] };
   const clean = cleanRow('zones', row);
+  // A blank name, or one that only restates the derived "<place> X:<x> Y:<y>",
+  // is no name: the tile goes by what it is and where it is.
+  const derivedName = terrainTileName(clean, palette);
+  if (derivedName && (!String(clean.name ?? '').trim() || clean.name === derivedName)) delete clean.name;
   await writeRow('zones', row.id, clean);
   tree.zones.set(row.id, clean);
   derived = null;
@@ -776,7 +785,7 @@ function mapView(m) {
     tiles: zones.length,
     // Offered as the entry-zone picker: an entry zone that isn't on the map is a
     // dive that lands nowhere, which plugins/zone-validator already reports.
-    zonesOnMap: zones.map(z => ({ id: z.id, name: z.name })).sort((a, b) =>
+    zonesOnMap: zones.map(z => ({ id: z.id, name: zoneName(z) })).sort((a, b) =>
       String(a.name || a.id).localeCompare(String(b.name || b.id))),
     // How many tiles a save would rewrite — shown before you commit to it.
     drifted: zones.filter(z => applyAnchor(z, m) !== z).length,
@@ -1015,7 +1024,7 @@ function threatView(mapId) {
     });
     if (!where.tile) {
       if (where.placed) elsewhere += rows.length;
-      else orphans.push({ zone: { id: zoneId, name: zone?.name || null }, spawns: rows });
+      else orphans.push({ zone: { id: zoneId, name: zoneName(zone) }, spawns: rows });
       continue;
     }
     const t = where.tile;
@@ -1331,7 +1340,7 @@ const server = createServer(async (req, res) => {
             // reads a marker here (regress asserts draw() doesn't). A second copy
             // of the glyph shipped to a non-consumer is how the next reader
             // concludes there are two ways to letter a tile.
-            id: z.id, name: z.name, grid_x: z.grid_x, grid_y: z.grid_y, grid_z: z.grid_z,
+            id: z.id, name: zoneName(z), grid_x: z.grid_x, grid_y: z.grid_y, grid_z: z.grid_z,
             spec: render.get(z.id)?.spec ?? {},
             prov: provOf(z),
             // Which district this tile reads as, and WHY — the district view tints
@@ -1454,7 +1463,7 @@ const server = createServer(async (req, res) => {
         let body; try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { errors: ['body is not JSON'] }); }
         if (body.id !== id) return json(res, 400, { errors: ['id in body does not match the URL'] });
         const was = tree.zones.get(id);
-        const r = await action(`Edit ${was?.name || id}`, () => saveZone(body));
+        const r = await action(`Edit ${zoneName(was) || id}`, () => saveZone(body));
         if (!r.ok) return json(res, 422, r);
         // spec AND prov: setting Map Icon changes which rung wins, so the inspector's
         // explanation and the canvas badge have to move with the save that caused it.
@@ -1576,7 +1585,7 @@ const server = createServer(async (req, res) => {
           const out = [];
           for (const id of orthoNeighbours(facadeId)) {
             const z = tree.zones.get(id);
-            if (z && !isBuildingish(z)) out.push({ id, name: z.name, terrain: z.flags?.terrain ?? null });
+            if (z && !isBuildingish(z)) out.push({ id, name: zoneName(z), terrain: z.flags?.terrain ?? null });
           }
           return out;
         })(),

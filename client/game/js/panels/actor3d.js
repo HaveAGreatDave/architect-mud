@@ -13,12 +13,15 @@
 // Units are metres, Y up, the figure facing +Z with its left hand on +X. gl/actors.js maps that onto
 // GLASS's ground-plane tiles; windshield.js decides how many tiles a metre is (see actorMetreTiles).
 
+import { capMap } from '../../../shared/cap-map.js';
 import { actorFace, faceHair, faceLip, FACE_LAYOUTS } from './actor-faces.js';
 import { buildFigure, figureCut, figureSole, FIGURE_BONES, FIGURE_BONE, FIGURE_CUTS, FIG_SLOT } from './figure.js';
 import { simplifyMesh } from './mesh-simplify.js';
-import { gaitClips } from './actor-gait.js';
+import { gaitClips, gaitDir } from './actor-gait.js';
+import { poleSolver, POLE } from './actor-pole.js';
 import { planter } from './actor-plant.js';
 import { moodClips, MOOD_ACTS, MOOD_IDLES } from './actor-moods.js';
+import { momentClips } from './actor-moments.js';
 
 // ── Matrices: column-major 4×4, element (row r, col c) at m[c * 4 + r] ─────────────────────────────
 function m4() { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }
@@ -53,9 +56,19 @@ function mulTo(o, a, b) {
   return o;
 }
 function transTo(m, x, y, z) { m.fill(0); m[0] = m[5] = m[10] = m[15] = 1; m[12] = x; m[13] = y; m[14] = z; return m; }
-function fk(P) {
+// (Every matrix here is affine: its bottom row is 0 0 0 1. So fk and skinMats leave out the terms that are a product
+// with one of those zeros, and keep the rest in mulTo's order: adding a zero is exact, so the matrices still come out
+// bit for bit as the full 4×4 products made them, at about a fifth of the multiplies.)
+// the 3×3 corner of a·b, in mulTo's order of terms
+function mul3To(o, a, b) {
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2];
+  return o;
+}
+// `only`, when given, marks the bones wanted (with all their parents): the rest are left out of W, undefined
+function fk(P, only = null) {
   const W = new Array(BONES.length);
   for (let i = 0; i < BONES.length; i++) {
+    if (only && !only[i]) continue;
     const [, p, o] = BONES[i];
     let c = Math.cos(P.r[i * 3]), s = Math.sin(P.r[i * 3]);
     _rx[5] = c; _rx[6] = s; _rx[9] = -s; _rx[10] = c;
@@ -63,16 +76,57 @@ function fk(P) {
     _ry[0] = c; _ry[2] = -s; _ry[8] = s; _ry[10] = c;
     c = Math.cos(P.r[i * 3 + 2]); s = Math.sin(P.r[i * 3 + 2]);
     _rz[0] = c; _rz[1] = s; _rz[4] = -s; _rz[5] = c;
-    const R = mulTo(_r, _rz, mulTo(_xy, _rx, _ry));
-    const T = p < 0 ? transTo(_pt, o[0] + P.root[0], o[1] + P.root[1], o[2] + P.root[2]) : mulTo(_pt, W[p], transTo(_t, o[0], o[1], o[2]));
-    W[i] = mulTo(new Float64Array(16), T, R);
+    // (a plain array: only the solvers and skinMats read these, and a typed array a bone was most of fk's time)
+    const R = mul3To(_r, _rz, mul3To(_xy, _rx, _ry)), w = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    if (p < 0) {
+      // T is a translation: T·R is R with T's offset
+      for (let k = 0; k < 3; k++) { w[k] = R[k]; w[4 + k] = R[4 + k]; w[8 + k] = R[8 + k]; }
+      w[12] = o[0] + P.root[0]; w[13] = o[1] + P.root[1]; w[14] = o[2] + P.root[2];
+    } else {
+      // T = W[p]·trans(o): W[p]'s turn, and its offset moved by o; then T·R
+      const A = W[p];
+      for (let r = 0; r < 3; r++) {
+        const tr = A[r] * o[0] + A[4 + r] * o[1] + A[8 + r] * o[2] + A[12 + r];
+        for (let k = 0; k < 3; k++) w[k * 4 + r] = A[r] * R[k * 4] + A[4 + r] * R[k * 4 + 1] + A[8 + r] * R[k * 4 + 2];
+        w[12 + r] = tr;
+      }
+    }
+    W[i] = w;
   }
   return W;
 }
-const skinMats = (W) => W.map((w, i) => mulTo(new Float64Array(16), w, transTo(_t, -REST[i][0], -REST[i][1], -REST[i][2])));
+// each world matrix with the bone's rest offset taken off: the same turn, its offset moved by -REST
+const skinMats = (W) => W.map((w, i) => {
+  const m = new Float64Array(16), q = REST[i];
+  for (let k = 0; k < 12; k++) if (k % 4 !== 3) m[k] = w[k];
+  for (let r = 0; r < 3; r++) m[12 + r] = w[r] * -q[0] + w[4 + r] * -q[1] + w[8 + r] * -q[2] + w[12 + r];
+  m[15] = 1;
+  return m;
+});
+// At a dancer's pole (actor-pole.js): the pose kept out of it and pressed to it where the clip means. Made on first use.
+let _poleSolver = null;
+const poleSolve = () => (_poleSolver ||= poleSolver({ fk, B, BONES, REST, skin: skinMats }));
+// What a clip means to have on the pole at phase p ({ part: 0..1 }, actor-pole.js POLE_PARTS), mixed for two clips
+const touchOf = (clip, ph) => (clip && clip.touch ? clip.touch(ph) : null);
+function touchMix(a, b, k) {
+  if (!a && !b) return null;
+  const o = {};
+  for (const [t, w] of [[a, 1 - k], [b, k]]) if (t) for (const [part, v] of Object.entries(t)) o[part] = (o[part] || 0) + v * w;
+  return o;
+}
+// `opt.pole`: { cloud (actor-pole.js cloudOf, her own figure's), at (the pole in her frame, POLE if left out) }
+function atPole(pose, opt, touch) {
+  const q = opt && opt.pole;
+  if (q && q.cloud) poleSolve().fit(pose, q.cloud, q.at || POLE, touch);
+  return pose;
+}
 // Feet on the floor (actor-plant.js): a standing clip says where the feet are and the legs are solved to them, so
 // the hips can sway, turn and dip over feet that stay put.
-const { plant, aimFoot, ankleAt } = planter({ fk, B, BONES, REST, setR, zeroR, DEG });
+// The feet's solvers (planting, a gait's legs) read only the legs off fk: they get the pelvis and the legs alone, the
+// same matrices for those bones at about half the work.
+const LEG_ONLY = Uint8Array.from(BONES, ([name]) => (name === 'pelvis' || /^(thigh|shin|foot|toe)[LR]$/.test(name) ? 1 : 0));
+const fkLegs = (P) => fk(P, LEG_ONLY);
+const { plant, aimFoot, ankleAt } = planter({ fk: fkLegs, B, BONES, REST, setR, zeroR, DEG });
 
 // ── The mesh ───────────────────────────────────────────────────────────────────────────────────────
 // Each vertex carries two bones and the weight of the first, plus a material slot the shader colours
@@ -191,7 +245,7 @@ export function actorSilhouette(cut) {
 const HD_DROP = new Set([FIG_SLOT.hair, FIG_SLOT.face, FIG_SLOT.ear, FIG_SLOT.neck, FIG_SLOT.card, FIG_SLOT.eye, FIG_SLOT.lid]);
 // Triangles for the crowd's body and the far one: what the coarse levels had.
 const HD_TRIS = [3600, 430];
-const _hdBodies = new Map();
+const _hdBodies = capMap(new Map(), 48);
 function hdBody(lod, sil, tris = HD_TRIS[lod ? 1 : 0]) {
   const key = `${lod}:${sil}:${tris}`;
   if (_hdBodies.has(key)) return _hdBodies.get(key);
@@ -1643,7 +1697,7 @@ function sunbathePose(p) {
   arm(P, 'R', -112, 68.8, 0.56, -118.8, -20);
   setR(P, 'thighR', -34 * DEG * (0.4 + 0.6 * k), 0, 0); setR(P, 'shinR', 64 * DEG * (0.4 + 0.6 * k), 0, 0);
   // the chin a little down onto the chest, as on a towel: with the neck straight the back of it shows over the collar
-  setR(P, 'head', 0, 8 * DEG, 0); setR(P, 'neck', 6 * DEG, 0, 0);
+  setR(P, 'head', 0, 8 * DEG, 0); setR(P, 'neck', 14 * DEG, 0, 0);
   setR(P, 'pelvis', -Math.PI / 2, 0, 0);   // on the back: a street clip lays itself down, nothing puts it on a bed
   return P;
 }
@@ -1862,13 +1916,143 @@ function pointPose(p) {
   return P;
 }
 // Both hands brought up in front of you, palms up, and held there to be looked at: the In Between's first look at
-// your own hands as you're printed (cine-cam.js ARRIVAL_SHOTS). Played once; it rises in the first second, then
-// holds, breathing.
+// your own hands as you're printed (cine-cam.js ARRIVAL_SHOTS). Played once; up in under a second, then holds,
+// breathing. The forearms are turned over about their own length (the hand's Y, supination: negative on the right),
+// so the palms face the sky and the thumbs point out; a turn about the hand's Z only tips it sideways.
 function handsOutPose(p) {
-  const P = stance(p), k = held(p, 0.05, 0.98), br = 1.2 * Math.sin(TAU * 2 * p) * k;
-  arm(P, 'R', -2 - 52 * k + br, -4 * k, -0.07 - 0.1 * k, -12 - 38 * k, -8 - 14 * k, -78 * k);
-  arm(P, 'L', -2 - 52 * k + br, 4 * k, 0.07 + 0.1 * k, -12 - 38 * k, -8 - 14 * k, 78 * k);
+  const P = stance(p), k = held(p, 0.01, 0.98), br = 1.2 * Math.sin(TAU * 2 * p) * k;
+  arm(P, 'R', -2 - 52 * k + br, -4 * k, -0.07 - 0.1 * k, -12 - 38 * k, -8 - 6 * k);
+  arm(P, 'L', -2 - 52 * k + br, 4 * k, 0.07 + 0.1 * k, -12 - 38 * k, -8 - 6 * k);
+  setR(P, 'handR', 0, -90 * DEG * k, 0); setR(P, 'handL', 0, 90 * DEG * k, 0);
   setR(P, 'chest', 4 * DEG * k, 0, 0); setR(P, 'head', 18 * DEG * k, 0, 0);
+  return P;
+}
+// Touching the holosign on the podium (lattice-surge.js SURGE_SHOTS): you've walked up square to its reader
+// (freelook-view.js owWalkStart). The right hand comes up and out, turning palm down as it goes, slows over the print,
+// and lays flat on it at p 0.6 (SURGE.palm), the shoulder giving a little push down into it and the head bowed to
+// watch; it's held there pressed when the surge hits (p 0.84). The left hand stays low. Played once over 2.2 s.
+function touchSignPose(p) {
+  const P = stance(p), k = held(p, 0.0, 2) * smooth(0, 0.5, p), over = smooth(0.32, 0.55, p), press = smooth(0.52, 0.62, p);
+  const push = 1.0 * bump(p, 0.62, 0.04);   // the weight going into the palm as it lands
+  arm(P, 'R', -4 - 50 * k + 6 * over - 7 * press - push * 6, -12 * k, -0.07 + 0.05 * k, -14 - 30 * k + 20 * over + 14 * press, -8 + 30 * k + 8 * press);
+  setR(P, 'handR', 0, 80 * DEG * k, 0);
+  arm(P, 'L', -4 - 6 * k, 4 * k, 0.09, -16 - 8 * k, -8);
+  setR(P, 'chest', (6 * k + 6 * press + push * 3) * DEG, 6 * DEG * k, 0); setR(P, 'spine', (3 * k + 4 * press) * DEG, 0, 0);
+  setR(P, 'head', (16 * k + 6 * press) * DEG, -4 * DEG * k, 0);
+  return P;
+}
+// The lattice going into you (lattice-surge.js, from SURGE.hit): every muscle at once. The back arches and the head
+// snaps back, the arms are thrown up and out stiff with the fingers spread, the knees give, and the whole body buzzes
+// hard and dies down over half a second. Then you come back over, hunched, the hands drawn in to the chest still
+// trembling, and look at them, and straighten. The step back is surgeStep's, not this. Played once over 2.6 s.
+const joltK = (p) => smooth(0, 0.025, p) * (1 - smooth(0.12, 0.34, p));
+function latticeJoltPose(p) {
+  const P = stance(p, false), j = joltK(p), buzz = Math.exp(-p * 7) * smooth(0, 0.02, p);
+  const hz = (f, ph = 0) => Math.sin(TAU * f * p + ph);
+  const tr = buzz * hz(46), tr2 = buzz * hz(39, 1.7), shake = 0.25 * smooth(0.2, 0.4, p) * (1 - smooth(0.75, 1, p)) * hz(22, 0.4);
+  const hunch = smooth(0.18, 0.4, p) * (1 - smooth(0.7, 0.98, p)), look = smooth(0.3, 0.45, p) * (1 - smooth(0.72, 0.95, p));
+  plant(P, IDLE_FEET, { weight: 0.5, sink: 0.07 * j + 0.04 * hunch, dz: -0.02 * j });
+  setR(P, 'spine', (-14 * j + 14 * hunch + 3 * tr) * DEG, 0, 2 * DEG * tr2);
+  setR(P, 'chest', (-12 * j + 10 * hunch) * DEG, 3 * DEG * tr, 0);
+  setR(P, 'neck', (-12 * j + 4 * hunch) * DEG, 0, 0);
+  setR(P, 'head', (-20 * j + 14 * look + 4 * tr2) * DEG, 4 * DEG * tr, 3 * DEG * tr);
+  // up and out and rigid at the hit; in to the chest after, held there trembling
+  for (const s of ['R', 'L']) {
+    const sg = s === 'L' ? 1 : -1, t = s === 'L' ? tr2 : tr;
+    arm(P, s, -2 - 110 * j - 50 * hunch + 8 * t + 3 * shake, sg * (-10 * j + 14 * hunch), sg * (0.07 + 0.55 * j + 0.05 * hunch),
+      -14 + 8 * j - 95 * hunch + 10 * t + 4 * shake, -8 - 30 * j + 8 * t, sg * 10 * hunch);
+  }
+  return P;
+}
+// Reaching out for the X-90 on the podium's cradle and taking it (freelook-view.js owHeldPodium 'take', cine-cam.js
+// TAKE_SHOTS): the right arm goes out nearly straight to the cradle at chest height, the body leaning after it, holds
+// a beat as the fingers close, draws it back in front of your face and turns it over at the wrist, then lowers it to
+// the hand it's carried in. Played once over 6 s; the phases are TAKE_GRAB and EXAMINE's in freelook-view.js.
+function reachTakePose(p) {
+  const P = stance(p);
+  const out = smooth(0, 0.14, p) * (1 - smooth(0.19, 0.32, p)), near = smooth(0.19, 0.32, p) * (1 - smooth(0.78, 0.93, p));
+  const low = smooth(0.78, 0.93, p), turn = near * Math.sin(p * 6 * 0.85);
+  const f = -2 - 74 * out - 54 * near - 30 * low, el = -12 + 6 * out - 70 * near - 44 * low;
+  // (arm() needs the elbow and wrist: left out, they're NaN, and setR adds to them, so the forearm and hand were lost)
+  arm(P, 'R', f, -10 * near - 4 * low, -0.07 - 0.06 * out - 0.03 * near, el, -6 + 14 * out);
+  setR(P, 'handR', 0, (-30 * out - 70 * (near + low) + 45 * turn) * DEG, 0);
+  setR(P, 'chest', 7 * DEG * out, 5 * DEG * out, 0);
+  return P;
+}
+// It held out to use (owHeldPodium 'carve'): `p` is how far it's raised, not time (the carve drives it: 0 carried low
+// in front of you, gripped thumb up like a remote, 1 the arm out at the sign with the wrist turned to point it).
+function holdOutPose(p) {
+  const P = stance(0), k = clamp01(p);
+  arm(P, 'R', -32 - 50 * k, -4 * (1 - k), -0.08 - 0.04 * k, -56 + 48 * k, -4 - 6 * k);
+  setR(P, 'handR', 0, (-20 + 10 * k) * DEG, 0);
+  setR(P, 'chest', 4 * DEG * k, 6 * DEG * k, 0);
+  return P;
+}
+// One hand brought up in front of you, back of it toward you, and turned over to show the palm: the podium's print
+// (room-podium.js), played on ONE arm through `opt.arms` (actorSkinAt) while the other does something else. Both sides
+// are posed here, mirrored, so either arm can take it. Up by 0.3, turned over between 0.35 and 0.7, then held, breathing.
+function handTurnPose(p) {
+  const P = stance(p), up = smooth(0, 0.3, p), turn = smooth(0.35, 0.7, p), br = 1.2 * Math.sin(TAU * 2 * p) * up;
+  for (const s of ['L', 'R']) {
+    const sg = s === 'L' ? 1 : -1;
+    arm(P, s, -2 - 58 * up + br, sg * (6 * up), sg * (0.07 + 0.06 * up), -12 - 58 * up, -10 * up, sg * 6 * up);
+    setR(P, 'hand' + s, 0, sg * (-10 * up + 110 * turn) * DEG, 0);
+  }
+  return P;
+}
+// The In Between's first look at your own hands (cine-cam.js ARRIVAL_SHOTS, which times its camera to these phases):
+// both come up slowly, a little uncertain, backs to you; a flinch as you take in what they're made of; then the left is
+// brought in close and turned over, palm to you, while the right sinks; then the right, the same, the left sinking;
+// then both go down to your sides, slowly, and hang there while you look at the rest of you. Played once. Nothing is
+// ever quite still: the hands drift and the breath moves the forearms.
+function handsWonderPose(p) {
+  const P = stance(p);
+  const up = smooth(0.0, 0.12, p) * (1 - smooth(0.70, 0.83, p));          // both hands raised at all
+  const L = smooth(0.19, 0.27, p) * (1 - smooth(0.42, 0.50, p));          // the left brought in to the face
+  const R = smooth(0.44, 0.52, p) * (1 - smooth(0.66, 0.74, p));          // then the right
+  const fl = bump(p, 0.155, 0.018);                                        // the flinch
+  const br = 1.4 * Math.sin(TAU * 3 * p), dr = (s) => 2.2 * Math.sin(TAU * (5 + s) * p + s);
+  const side = (s, near, other) => {
+    // up: forearms in front, the hands a little apart; near: in to about a forearm from the eyes; other: let sink
+    const f = -2 - up * (48 + 6 * near - 8 * other) + br + dr(s === 'L' ? 0 : 1) * up + 6 * fl * up;
+    const el = -12 - up * (42 + 32 * near - 8 * other) - 22 * fl * up;
+    // a bent arm turned inward about the upper arm carries the forearm across, in front of the face
+    const tw = (s === 'L' ? 1 : -1) * (6 * up - (s === 'L' ? 22 : 6) * near);
+    const ab = (s === 'L' ? 1 : -1) * (0.08 * up - 0.05 * near + 0.05 * other);
+    arm(P, s, f, tw, ab, el, -10 - 10 * near + 4 * fl, (s === 'L' ? -1 : 1) * 8 * near);
+    // turned over as it's looked at: back to you at first, the palm by the end of its look
+    const turn = near * (s === 'L' ? smooth(0.27, 0.37, p) : smooth(0.52, 0.62, p));
+    setR(P, 'hand' + s, 0, (s === 'L' ? 1 : -1) * (20 * up + 90 * turn) * DEG, 0);
+  };
+  side('L', L, R); side('R', R, L);
+  // the chest goes back on the flinch, the head follows whichever hand is up
+  setR(P, 'chest', (5 * up - 7 * fl) * DEG, (8 * L - 8 * R) * DEG, 0);
+  setR(P, 'neck', -4 * fl * DEG, 0, 0);
+  setR(P, 'head', (16 * up - 6 * fl + 22 * smooth(0.74, 0.86, p)) * DEG, (14 * L - 14 * R) * DEG, (4 * L - 4 * R) * DEG);
+  return P;
+}
+// ── A spray can (plugins/graffiti, the spray session: spray-session.js) ──
+// Shaking it, the writer's way: the can up by the right shoulder and shaken hard, the forearm pumping, the chest
+// rocking with it and a nod in the head on every other beat; the left hand loose at the side. Loops.
+function sprayShakePose(p) {
+  const P = stance(p), s = Math.sin(8 * TAU * p), bob = Math.abs(Math.sin(4 * TAU * p));
+  setR(P, 'spine', 4 * DEG, -6 * DEG, 0);
+  setR(P, 'chest', (2 + 2 * bob) * DEG, -10 * DEG, 2 * DEG * s);
+  arm(P, 'R', -60 + 14 * s, 24, -0.2, -100 + 26 * s, -10 + 16 * s);
+  arm(P, 'L', -8, -6, 0.1, -22, -6);
+  setR(P, 'head', (6 + 5 * bob) * DEG, -12 * DEG, 0);
+  return P;
+}
+// Spraying a wall: the right arm out at it at shoulder height, the nozzle sweeping in long arcs across and back
+// with a smaller figure-of-eight over it, the body leaning in and turning with the hand, the head following the
+// paint, and the left fist up by the chest for balance. Loops; never quite straight, never quite still.
+function sprayPose(p) {
+  const P = stance(p), a = Math.sin(2 * TAU * p), b = Math.sin(4 * TAU * p + 0.7), lean = 0.6 + 0.4 * Math.abs(a);
+  setR(P, 'spine', (5 + 4 * lean) * DEG, (-8 + 14 * a) * DEG, 0);
+  setR(P, 'chest', 3 * DEG, (-4 + 12 * a) * DEG, -3 * DEG * a);
+  arm(P, 'R', -82 - 16 * b, 6 + 24 * a, -0.1 - 0.16 * a, -14 - 10 * b, -16 + 10 * b);
+  arm(P, 'L', -26, -34, 0.16, -84, -10);
+  setR(P, 'head', (-3 + 6 * b) * DEG, (-6 + 18 * a) * DEG, 0);
   return P;
 }
 // The arms flung wide, a showman's welcome.
@@ -2293,7 +2477,8 @@ function hipCirclePose(p) {
   setR(P, 'pelvis', 9 * DEG * c, 0, 0);
   footwork(P, 0.5 + 0.38 * s, { x: 0.12, sink: 0.045, dx: 0.02 * s, dz: 0.045 * c, heel: 16, hike: 12 });
   setR(P, 'spine', -4 * DEG * c, 0, -8 * DEG * s); setR(P, 'chest', -4 * DEG * c, 0, -5 * DEG * s);
-  arm(P, 'L', -14, -34, 0.34, -84, -10);
+  // the left hand on the hip (ARM_AT hipL; gl/figure-reach.js puts the palm on her)
+  zeroR(P, 'uarmL'); zeroR(P, 'farmL'); zeroR(P, 'handL'); armTo(P, 'L', 'hipL');
   arm(P, 'R', -10 - 150 * up, 30 * up, -0.14 - 0.24 * up, -20 - 90 * up, -10);
   setR(P, 'head', (-6 * up + 3 * c) * DEG, 0, 6 * DEG * s);
   return P;
@@ -2321,7 +2506,8 @@ function backArchPose(p) {
   setR(P, 'pelvis', -6 * arch * DEG, 6 * DEG * pop, 6 * DEG * pop);
   footwork(P, 0.86 + 0.1 * pop, { x: 0.1, z: -0.04, dx: 0.035 * pop, sink: 0.015 + 0.02 * arch, heel: 34, hike: 9 });
   setR(P, 'spine', -12 * arch * DEG, 0, -5 * DEG * pop); setR(P, 'chest', -14 * arch * DEG, 0, -4 * DEG * pop);
-  arm(P, 'R', -150, 30, -0.35, -110, -10); arm(P, 'L', -14, -34, 0.34, -84, -10);
+  arm(P, 'R', -150, 30, -0.35, -110, -10);
+  zeroR(P, 'uarmL'); zeroR(P, 'farmL'); zeroR(P, 'handL'); armTo(P, 'L', 'hipL');
   setR(P, 'neck', -10 * arch * DEG, 0, 0); setR(P, 'head', -14 * arch * DEG, 10 * DEG, 4 * DEG * pop);
   return P;
 }
@@ -2335,7 +2521,8 @@ function lookBackPose(p) {
   const w = onFeet(p, 8);
   footwork(P, w, { x: 0.1, z: 0.05, sink: 0.02 + 0.025 * dip, dx: 0.02 * (2 * w - 1), heel: 26, hike: 9 });
   setR(P, 'spine', -4 * DEG, -10 * turn * DEG, -4 * DEG * s); setR(P, 'chest', -4 * DEG, -14 * turn * DEG, -4 * DEG * s);
-  arm(P, 'R', 22, 30, -0.3, -44, -10); arm(P, 'L', -14, -34, 0.3, -70, -10);
+  // the right hand flat on the hip behind (ARM_AT behindR), the left loose at the waist
+  zeroR(P, 'uarmR'); zeroR(P, 'farmR'); zeroR(P, 'handR'); armTo(P, 'R', 'behindR'); arm(P, 'L', -14, -34, 0.3, -70, -10);
   setR(P, 'neck', 0, -14 * turn * DEG, 0); setR(P, 'head', -4 * DEG, -30 * turn * DEG, 5 * DEG * s);
   return P;
 }
@@ -2348,6 +2535,46 @@ function shimmyPose(p) {
   setR(P, 'spine', 10 * DEG, 0, 0); setR(P, 'chest', 2 * DEG, 13 * DEG * sh, 0);
   arm(P, 'R', -36, 10, -0.62, -30, -10); arm(P, 'L', -36, -10, 0.62, -30, -10);
   setR(P, 'neck', -6 * DEG, -10 * DEG * sh, 0); setR(P, 'head', -6 * DEG, -3 * DEG * sh, 0);
+  return P;
+}
+// Jumping on the spot over eight beats, four hops: down into the knees, up off the floor with the arms thrown up,
+// and down again into the knees to soak it. The bust and the hair follow on their springs (gl/room-people.js).
+// (the hop's height, 0 to 1: the renderer stands a body's lowest sole on the floor, so the clip's face hands it
+// `air` in metres to leave her up there; gl/room-people.js)
+const jumpAir = (p) => { const q = beatOf(p, 4); return q > 0.3 && q < 0.78 ? Math.sin(Math.PI * (q - 0.3) / 0.48) : 0; };
+function jumpPose(p) {
+  const P = stance(p, false), q = beatOf(p, 4);
+  // the crouch before each hop and the landing after it, and the hop itself, half a beat in the air
+  const air = jumpAir(p), crouch = bump(q, 0.16, 0.07) + 0.8 * bump(q, 0.9, 0.06);
+  footwork(P, 0.5, { x: 0.11, sink: 0.02 + 0.13 * crouch, heel: 10 + 30 * air });
+  setR(P, 'spine', (10 * crouch - 4 * air) * DEG, 0, 0); setR(P, 'chest', (4 * crouch - 6 * air) * DEG, 0, 0);
+  const up = Math.min(1, air * 1.4);
+  arm(P, 'R', -30 - 120 * up + 20 * crouch, 24, -0.2 - 0.3 * up, -60 + 40 * up, -10); arm(P, 'L', -30 - 120 * up + 20 * crouch, -24, 0.2 + 0.3 * up, -60 + 40 * up, -10);
+  setR(P, 'head', (8 * crouch - 10 * air) * DEG, 0, 0);
+  return P;
+}
+// A wiggle over four beats: bent forward a little over wide soft knees with the hands on them, the hips shaken
+// side to side twice a beat and tipped back on the downbeat, the head turned back over the shoulder.
+function wigglePose(p) {
+  const P = stance(p, false), sh = Math.sin(8 * TAU * p), dip = onBeat(p, 4);
+  setR(P, 'pelvis', (-14 - 6 * dip) * DEG, 6 * DEG * sh, 12 * DEG * sh);
+  footwork(P, 0.5 + 0.08 * sh, { x: 0.17, z: 0.04, turn: 18, sink: 0.13 + 0.02 * dip, dz: -0.06, dx: 0.012 * sh, heel: 20 });
+  setR(P, 'spine', 24 * DEG, -4 * DEG * sh, -4 * DEG * sh); setR(P, 'chest', 8 * DEG, 0, 0);
+  arm(P, 'R', -38, 24, -0.25, -24, -10); arm(P, 'L', -38, -24, 0.25, -24, -10);
+  setR(P, 'neck', -14 * DEG, 0, 0); setR(P, 'head', -10 * DEG, 24 * DEG, 0);
+  return P;
+}
+// Squeezing the bust together over eight beats: the upper arms brought in against her sides and the forearms across
+// low in front, pressing in on every other beat and easing off between, the shoulders rolled forward with it and
+// the hips swaying. The press itself is the shader's (squeezeK, gl/figure-hd.js uSqueeze), off this clip's face.
+const squeezeK = (p) => smooth(0, 0.08, p) * (1 - smooth(0.92, 1, p)) * (0.55 + 0.45 * Math.sin(Math.PI * beatOf(p, 4)) ** 2);
+function squeezePose(p) {
+  const P = stance(p, false), k = squeezeK(p), s = Math.sin(4 * TAU * p), w = onFeet(p, 8);
+  setR(P, 'pelvis', 3 * DEG, 7 * DEG * s, 0);
+  footwork(P, w, { sink: 0.03, dx: 0.02 * (2 * w - 1), hike: 8 });
+  setR(P, 'spine', 4 * DEG, -3 * DEG * s, 0); setR(P, 'chest', (6 + 6 * k) * DEG, 0, 0);
+  arm(P, 'R', -20 - 10 * k, 30, 0.12 + 0.16 * k, -78 - 10 * k, -12); arm(P, 'L', -20 - 10 * k, -30, -0.12 - 0.16 * k, -78 - 10 * k, -12);
+  setR(P, 'neck', 6 * DEG, 0, 0); setR(P, 'head', 4 * DEG, 8 * DEG * s, 0);
   return P;
 }
 // Kneeling on the stage over sixteen beats: up on both knees, the body rolling up from the hips once every two
@@ -2492,6 +2719,221 @@ function redressPose(p) {
   setR(P, 'uarmR', 0, 0, -0.1 * held(p, 0.5, 0.66)); setR(P, 'uarmL', 0, 0, 0.1 * held(p, 0.5, 0.66));   // a shrug into it
   return P;
 }
+// ── Taking one garment off, by what it is (client/shared/undress.js picks the clip off the garment's name and says
+// where in it the garment leaves the body; the Room Stage draws it on until then). Each is keyed in beats: an arm's
+// keys are [from, to, forward, twist, out, elbow], eased in over from..to, the twist and the out mirrored for the
+// left; a body's are [from, to, value]. The last key of each brings it back to standing.
+const ARM_REST = [-10, 0, -0.1, -12];
+function armKeys(P, sd, p, keys, wr = -10) {
+  const s = sd === 'R' ? 1 : -1;
+  let [f, tw, ab, el] = ARM_REST;
+  for (const [a, b, kf, kt, ka, ke] of keys) {
+    const k = smooth(a, b, p);
+    if (!k) break;
+    f = mixN(f, kf, k); tw = mixN(tw, s * kt, k); ab = mixN(ab, s * ka, k); el = mixN(el, ke, k);
+  }
+  arm(P, sd, f, tw, ab, el, wr);
+}
+function keyed(p, keys, v = 0) {
+  for (const [a, b, x] of keys) { const k = smooth(a, b, p); if (!k) break; v = mixN(v, x, k); }
+  return v;
+}
+// back to standing from wherever a key left it
+const REST_KEY = (a, b) => [a, b, ...ARM_REST];
+// the trunk and head, in degrees, from keyed lists
+function trunk(P, p, { spine = [], chest = [], head = [], twist = [], tilt = [], hips = [] }) {
+  setR(P, 'spine', keyed(p, spine) * DEG, keyed(p, twist) * 0.5 * DEG, keyed(p, tilt) * DEG);
+  setR(P, 'chest', keyed(p, chest) * DEG, keyed(p, twist) * 0.5 * DEG, 0);
+  setR(P, 'head', keyed(p, head) * DEG, -keyed(p, twist) * 0.6 * DEG, 0);
+  if (hips.length) setR(P, 'pelvis', 0, keyed(p, hips) * DEG, 0);
+}
+
+// A coat or a jacket: both hands up to the lapels, the fronts opened and pushed back off the shoulders with the chest
+// thrown out, one arm drawn out of its sleeve behind and then the other, the coat caught in the right hand as it
+// falls, swung round and laid over to the side.
+function unCoatPose(p) {
+  const P = stance(p, false);
+  armKeys(P, 'R', p, [[0.03, 0.16, -44, 46, -0.05, -118], [0.18, 0.3, 18, 10, -0.34, -40], [0.3, 0.4, 36, 0, -0.22, -6],
+    [0.4, 0.48, -34, 60, 0.05, -74], [0.5, 0.64, -46, 26, -0.2, -40], [0.64, 0.78, -40, -8, -0.78, -14], REST_KEY(0.82, 0.96)]);
+  armKeys(P, 'L', p, [[0.03, 0.16, -44, 46, -0.05, -118], [0.18, 0.3, 18, 10, -0.34, -40], [0.3, 0.38, -26, 58, 0.04, -70],
+    [0.38, 0.47, 38, 0, -0.2, -4], [0.5, 0.6, -12, 20, -0.12, -20], REST_KEY(0.66, 0.84)]);
+  trunk(P, p, { spine: [[0.03, 0.16, 4], [0.18, 0.3, -6], [0.46, 0.6, 8], [0.62, 0.76, 22], [0.8, 0.95, 0]],
+    chest: [[0.18, 0.3, -12], [0.42, 0.5, 2], [0.62, 0.76, 6], [0.8, 0.95, 0]],
+    head: [[0.03, 0.16, 18], [0.18, 0.3, -6], [0.3, 0.4, 10], [0.62, 0.76, 20], [0.82, 0.96, 0]],
+    twist: [[0.3, 0.38, 8], [0.38, 0.46, -8], [0.5, 0.62, 0], [0.62, 0.76, -26], [0.8, 0.95, 0]] });
+  footwork(P, 0.5 + keyed(p, [[0.3, 0.38, 0.14], [0.38, 0.46, -0.14], [0.56, 0.7, 0.3], [0.8, 0.95, 0]]), { x: 0.12, sink: 0.08 * held(p, 0.62, 0.78), heel: 8 });
+  return P;
+}
+// A shirt or a blouse: the fingers working down the buttons from the collar to the belt, a little dip of the hands
+// on each, the tails pulled out of the waistband, then the shrug off the shoulders, each arm out behind, and the
+// shirt let drop off the fingers to the floor.
+function unButtonPose(p) {
+  const P = stance(p, false), pick = Math.sin(TAU * 18 * p) * held(p, 0.04, 0.38), down = smooth(0.04, 0.4, p);
+  for (const sd of ['R', 'L']) {
+    const out = sd === 'R' ? [0.56, 0.64] : [0.62, 0.7], pull = sd === 'R' ? [0.62, 0.7] : [0.56, 0.64];
+    armKeys(P, sd, p, [[0.02, 0.06, -50 + 26 * down + 3 * pick, 56, 0.02, -126 + 40 * down], [0.4, 0.46, 4, 30, -0.3, -50],
+      [0.48, 0.56, 22, 10, -0.3, -32], [out[0], out[1], 34, 0, -0.2, -6], [pull[0], pull[1], -26, 58, 0.02, -72],
+      [0.72, 0.8, -4, 10, -0.24, -10], REST_KEY(0.84, 0.96)], -10 - 14 * pick);
+  }
+  trunk(P, p, { spine: [[0.02, 0.1, 6], [0.4, 0.46, 10], [0.48, 0.56, -4], [0.72, 0.8, 4], [0.84, 0.96, 0]],
+    chest: [[0.48, 0.56, -10], [0.6, 0.7, 0]],
+    head: [[0.02, 0.1, 26 - 6 * (1 - down)], [0.4, 0.46, 22], [0.48, 0.56, -4], [0.56, 0.62, 12], [0.62, 0.7, -12], [0.72, 0.8, 16], [0.84, 0.96, 0]],
+    twist: [[0.56, 0.62, 10], [0.62, 0.7, -10], [0.72, 0.8, 0]] });
+  footwork(P, 0.5 + 0.12 * Math.sin(TAU * 1.5 * p) * (1 - held(p, 0.02, 0.4)), { x: 0.11, heel: 8 });
+  return P;
+}
+// A tee, a sweater or a vest: the arms cross down to the hem at the opposite hips, peel it up the body and over the
+// head with the back arching and the head ducking out of the neck, the arms going straight up out of the sleeves; it's
+// swung out at arm's length and dropped, and a hand goes back over the hair to put it right.
+function unOverheadPose(p) {
+  const P = stance(p, false);
+  for (const sd of ['R', 'L']) {
+    armKeys(P, sd, p, [[0.03, 0.18, -4, 84, 0.2, -40], [0.22, 0.34, -96, 60, 0.18, -120], [0.34, 0.46, -172, 8, 0.06, -34],
+      [0.48, 0.54, -168, 0, 0.02, -8], ...(sd === 'R' ? [[0.54, 0.66, -84, -10, -0.82, -6], [0.68, 0.74, -60, 0, -0.6, -10],
+        [0.78, 0.88, -150, 40, 0.1, -110], REST_KEY(0.9, 0.99)] : [[0.54, 0.66, -30, 10, -0.18, -20], REST_KEY(0.7, 0.86)])]);
+  }
+  trunk(P, p, { spine: [[0.03, 0.18, 10], [0.22, 0.34, 2], [0.34, 0.46, -10], [0.48, 0.56, -4], [0.58, 0.7, 0]],
+    chest: [[0.22, 0.34, -4], [0.34, 0.46, -10], [0.54, 0.66, 0]],
+    head: [[0.03, 0.18, 22], [0.26, 0.36, 34], [0.4, 0.48, 30], [0.48, 0.54, -12], [0.56, 0.66, 4], [0.78, 0.88, 10], [0.9, 0.99, 0]],
+    twist: [[0.54, 0.66, -18], [0.72, 0.84, 0]] });
+  footwork(P, 0.5 + keyed(p, [[0.34, 0.46, -0.1], [0.54, 0.66, 0.24], [0.76, 0.9, 0]]), { x: 0.12, heel: 10, sink: 0.03 * held(p, 0.03, 0.2) });
+  return P;
+}
+// A dress: a hand behind for the zip between the shoulder blades and down it to the waist, each strap slid off its
+// shoulder by the other hand, then the hands at the hips working it down with a shimmy and the knees bending, and a
+// foot lifted out of it, then the other, stepping clear.
+function unDressPose(p) {
+  const P = stance(p, false), shim = Math.sin(TAU * 6 * p) * held(p, 0.48, 0.64);
+  armKeys(P, 'R', p, [[0.03, 0.12, 44, 76, -0.1, -138], [0.14, 0.3, 30, 70, -0.18, -96], [0.32, 0.4, -56, 80, 0.24, -136],
+    [0.42, 0.48, -20, 30, -0.2, -40], [0.48, 0.56, -6, 22, -0.22, -18], [0.56, 0.66, -34, 22, -0.18, -12], REST_KEY(0.8, 0.94)]);
+  armKeys(P, 'L', p, [[0.06, 0.14, -16, 10, -0.12, -40], [0.38, 0.46, -56, 80, 0.24, -136], [0.46, 0.52, -6, 22, -0.22, -18],
+    [0.56, 0.66, -34, 22, -0.18, -12], REST_KEY(0.8, 0.94)]);
+  trunk(P, p, { spine: [[0.03, 0.12, -4], [0.32, 0.4, 2], [0.48, 0.66, 30], [0.76, 0.9, 0]],
+    chest: [[0.03, 0.12, -6], [0.32, 0.4, 4], [0.48, 0.66, 10], [0.76, 0.9, 0]],
+    head: [[0.03, 0.12, -6], [0.32, 0.4, 14], [0.38, 0.46, 14], [0.48, 0.66, 26], [0.76, 0.9, 0]],
+    twist: [[0.03, 0.12, 12], [0.3, 0.36, 0], [0.32, 0.4, -12], [0.38, 0.46, 12], [0.48, 0.52, 0]], tilt: [[0.32, 0.4, 8], [0.38, 0.46, -8], [0.48, 0.52, 0]] });
+  setR(P, 'pelvis', 0, 8 * DEG * shim, 6 * DEG * shim);
+  const stepL = held(p, 0.66, 0.72), stepR = held(p, 0.74, 0.8);
+  footwork(P, 0.5 + 0.1 * shim - 0.34 * stepL + 0.34 * stepR, { x: 0.11, sink: 0.12 * held(p, 0.5, 0.66), dz: -0.04 * held(p, 0.5, 0.66), heel: 8, liftL: 0.12 * stepL, liftR: 0.12 * stepR });
+  return P;
+}
+// Trousers: the belt and the fly undone at the belly, thumbs in the waistband, pushed down the thighs with a bend of
+// the knees and the back, then balanced on one foot to pull a leg out with both hands, the other, and up.
+function unTrousersPose(p) {
+  const P = stance(p, false), fiddle = Math.sin(TAU * 14 * p) * held(p, 0.03, 0.2);
+  const legL = held(p, 0.46, 0.58), legR = held(p, 0.64, 0.76);
+  for (const sd of ['R', 'L']) {
+    armKeys(P, sd, p, [[0.02, 0.08, -18 + 3 * fiddle, 62, 0.02, -88], [0.22, 0.28, -4, 26, -0.18, -36], [0.28, 0.44, -36, 22, -0.14, -14],
+      [0.46, 0.54, -56, 34, 0.02, -24], [0.58, 0.64, -40, 22, -0.12, -14], [0.64, 0.72, -56, 34, 0.02, -24], REST_KEY(0.8, 0.94)], -10 - 10 * fiddle);
+  }
+  trunk(P, p, { spine: [[0.02, 0.1, 10], [0.22, 0.44, 40], [0.46, 0.54, 34], [0.8, 0.94, 0]],
+    chest: [[0.22, 0.44, 10], [0.8, 0.94, 0]], head: [[0.02, 0.1, 28], [0.22, 0.44, 22], [0.8, 0.94, 0]],
+    twist: [[0.46, 0.54, 8], [0.62, 0.72, -8], [0.78, 0.9, 0]] });
+  footwork(P, 0.5 - 0.42 * legL + 0.42 * legR, { x: 0.11, sink: 0.16 * held(p, 0.24, 0.8), dz: -0.06 * held(p, 0.24, 0.8), heel: 6, liftL: 0.2 * legL, liftR: 0.2 * legR });
+  return P;
+}
+// A skirt: the right hand finds the zip at the hip and draws it down, both hands at the waist easing it over the
+// hips as they sway, let go so it drops, and a step forward out of it, one foot then the other.
+function unSkirtPose(p) {
+  const P = stance(p, false), sway = Math.sin(TAU * 4 * p) * held(p, 0.2, 0.42);
+  armKeys(P, 'R', p, [[0.03, 0.12, -6, 70, -0.24, -72], [0.12, 0.2, -2, 64, -0.26, -46], [0.2, 0.3, -4, 30, -0.2, -32],
+    [0.3, 0.44, -22, 26, -0.16, -12], [0.46, 0.52, -10, 0, -0.2, -10], REST_KEY(0.6, 0.76)]);
+  armKeys(P, 'L', p, [[0.03, 0.12, -10, 20, -0.14, -40], [0.2, 0.3, -4, 30, -0.2, -32], [0.3, 0.44, -22, 26, -0.16, -12],
+    [0.46, 0.52, -10, 0, -0.2, -10], REST_KEY(0.6, 0.76)]);
+  trunk(P, p, { spine: [[0.03, 0.12, 6], [0.2, 0.44, 20], [0.48, 0.56, 6], [0.7, 0.86, 0]], tilt: [[0.03, 0.12, -6], [0.18, 0.24, 0]],
+    head: [[0.03, 0.12, 24], [0.2, 0.44, 20], [0.48, 0.56, 14], [0.7, 0.86, 0]], twist: [[0.03, 0.12, -10], [0.18, 0.24, 0]] });
+  setR(P, 'pelvis', 0, 10 * DEG * sway, 8 * DEG * sway);
+  const stepL = held(p, 0.5, 0.58), stepR = held(p, 0.6, 0.68);
+  footwork(P, 0.5 + 0.16 * sway - 0.34 * stepL + 0.34 * stepR, { x: 0.11, sink: 0.05 * held(p, 0.2, 0.44), heel: 10, liftL: 0.1 * stepL, liftR: 0.1 * stepR });
+  return P;
+}
+// Shoes: the weight onto one foot, the other heel brought up behind and the hand reaching back and down for it to
+// work the shoe off, then the same the other side, and the bare feet set down flat.
+function unShoesPose(p) {
+  const P = stance(p, false), a = held(p, 0.06, 0.36), b = held(p, 0.46, 0.76), tugA = Math.sin(TAU * 10 * p) * held(p, 0.18, 0.32), tugB = Math.sin(TAU * 10 * p) * held(p, 0.58, 0.72);
+  // the left foot up behind and the right hand to it; then the right foot and the left hand
+  armKeys(P, 'R', p, [[0.06, 0.18, 18 + 6 * tugA, -30, -0.3, -8], [0.36, 0.44, -10, 0, -0.5, -10], [0.46, 0.56, -10, 0, -0.62, -6], REST_KEY(0.78, 0.9)]);
+  armKeys(P, 'L', p, [[0.06, 0.16, -10, 0, -0.62, -6], [0.36, 0.44, -10, 0, -0.1, -12], [0.46, 0.58, 18 + 6 * tugB, -30, -0.3, -8], REST_KEY(0.78, 0.9)]);
+  trunk(P, p, { spine: [[0.06, 0.18, 30], [0.36, 0.44, 8], [0.46, 0.58, 30], [0.78, 0.9, 0]], tilt: [[0.06, 0.18, -10], [0.36, 0.44, 0], [0.46, 0.58, 10], [0.78, 0.9, 0]],
+    head: [[0.06, 0.18, 22], [0.36, 0.44, 6], [0.46, 0.58, 22], [0.78, 0.9, 0]], twist: [[0.06, 0.18, -22], [0.36, 0.44, 0], [0.46, 0.58, 22], [0.78, 0.9, 0]] });
+  footwork(P, 0.5 - 0.44 * a + 0.44 * b, { x: 0.12, sink: 0.05 * (a + b), heel: 10, liftL: 0.22 * a, liftR: 0.22 * b });
+  return P;
+}
+// Stockings or socks: a foot lifted and the body folded down to it, both hands rolling the top down the leg to the
+// ankle and peeling it off the toe; then the other leg.
+function unHosePose(p) {
+  const P = stance(p, false), a = held(p, 0.04, 0.4), b = held(p, 0.5, 0.86), rollA = smooth(0.1, 0.36, p), rollB = smooth(0.56, 0.82, p), roll = rollA * (1 - smooth(0.4, 0.5, p)) + rollB;
+  for (const sd of ['R', 'L']) {
+    const f = -40 - 26 * roll, el = -40 + 30 * roll;
+    armKeys(P, sd, p, [[0.04, 0.12, f, 30, 0.02, el], [0.4, 0.48, -14, 10, -0.14, -16], [0.5, 0.58, f, 30, 0.02, el], REST_KEY(0.88, 0.97)]);
+  }
+  const fold = 24 + 30 * roll;
+  trunk(P, p, { spine: [[0.04, 0.12, fold], [0.4, 0.48, 6], [0.5, 0.58, fold], [0.88, 0.97, 0]], chest: [[0.04, 0.12, 12], [0.88, 0.97, 0]],
+    head: [[0.04, 0.12, 30], [0.4, 0.48, 6], [0.5, 0.58, 30], [0.88, 0.97, 0]], twist: [[0.04, 0.12, -10], [0.4, 0.48, 0], [0.5, 0.58, 10], [0.88, 0.97, 0]] });
+  footwork(P, 0.5 - 0.44 * a + 0.44 * b, { x: 0.12, sink: 0.1 * (a + b), dz: -0.05 * (a + b), heel: 6, liftL: (0.16 + 0.1 * rollA) * a, liftR: (0.16 + 0.1 * rollB) * b });
+  return P;
+}
+// A bra: both hands behind to the clasp, a small fumble at it, the hands brought round to hold the cups to the chest,
+// a strap slipped off each shoulder in turn, a beat held, and then the arm out to the side to let it drop.
+function unBraPose(p) {
+  const P = stance(p, false), fumble = Math.sin(TAU * 16 * p) * held(p, 0.16, 0.28);
+  for (const sd of ['R', 'L']) {
+    const strap = sd === 'R' ? [0.44, 0.52] : [0.52, 0.6];
+    armKeys(P, sd, p, [[0.03, 0.16, 38 + 3 * fumble, 76, -0.1, -132], [0.3, 0.42, -30, 66, 0.08, -118], [strap[0], strap[1], -34, 60, 0.02, -104],
+      ...(sd === 'R' ? [[0.64, 0.72, -60, -4, -0.7, -10], REST_KEY(0.78, 0.94)] : [[0.64, 0.72, -26, 54, 0.04, -110], REST_KEY(0.84, 0.98)])]);
+  }
+  trunk(P, p, { spine: [[0.03, 0.16, -6], [0.3, 0.42, 6], [0.64, 0.72, 0]], chest: [[0.03, 0.16, -12], [0.3, 0.42, 4], [0.64, 0.72, -2], [0.84, 0.98, 0]],
+    head: [[0.03, 0.16, 8], [0.3, 0.42, 16], [0.44, 0.52, 18], [0.64, 0.72, 4], [0.84, 0.98, 0]],
+    twist: [[0.44, 0.52, 10], [0.52, 0.6, -10], [0.64, 0.72, -14], [0.78, 0.9, 0]], tilt: [[0.44, 0.52, 8], [0.52, 0.6, -8], [0.62, 0.68, 0]] });
+  // the shoulders roll forward out of each strap
+  setR(P, 'uarmR', 0, 0, -0.12 * held(p, 0.42, 0.52)); setR(P, 'uarmL', 0, 0, 0.12 * held(p, 0.5, 0.6));
+  footwork(P, 0.5 + 0.1 * Math.sin(TAU * 2 * p), { x: 0.11, heel: 14 });
+  return P;
+}
+// Briefs: thumbs in at the hips, pushed down the thighs with a straight-legged fold, let go at the knee to fall, a foot
+// stepped out of them and then the other.
+function unPantsPose(p) {
+  const P = stance(p, false), down = smooth(0.12, 0.42, p), stepL = held(p, 0.5, 0.6), stepR = held(p, 0.6, 0.7);
+  for (const sd of ['R', 'L']) {
+    armKeys(P, sd, p, [[0.03, 0.12, -6, 26, -0.2, -34], [0.12, 0.42, -6 - 40 * down, 22, -0.14, -14], [0.44, 0.52, -24, 10, -0.16, -10], REST_KEY(0.72, 0.9)]);
+  }
+  trunk(P, p, { spine: [[0.12, 0.42, 52], [0.5, 0.66, 10], [0.74, 0.9, 0]], chest: [[0.12, 0.42, 10], [0.74, 0.9, 0]], head: [[0.03, 0.12, 20], [0.12, 0.42, 18], [0.74, 0.9, 0]] });
+  footwork(P, 0.5 - 0.34 * stepL + 0.34 * stepR, { x: 0.1, sink: 0.04 * held(p, 0.12, 0.46), dz: -0.04 * held(p, 0.12, 0.46), heel: 10, liftL: 0.1 * stepL, liftR: 0.1 * stepR });
+  return P;
+}
+// A hat: the right hand up to the brim, the hat lifted off and brought down to the side, the left smoothing the hair.
+function unHatPose(p) {
+  const P = stance(p);
+  armKeys(P, 'R', p, [[0.04, 0.24, -150, 22, 0.02, -104], [0.3, 0.42, -164, 18, 0.0, -70], [0.44, 0.62, -30, 30, -0.12, -40], REST_KEY(0.7, 0.92)]);
+  armKeys(P, 'L', p, [[0.44, 0.56, -150, 40, 0.1, -118], REST_KEY(0.7, 0.9)]);
+  trunk(P, p, { head: [[0.04, 0.24, 8], [0.3, 0.42, -4], [0.44, 0.56, 12], [0.7, 0.9, 0]] });
+  return P;
+}
+// A scarf, a tie or a necklace: a hand at the knot at the throat working it loose, the other drawing the end out and
+// round, and the whole of it pulled clear and let hang from one hand.
+function unScarfPose(p) {
+  const P = stance(p), work = Math.sin(TAU * 10 * p) * held(p, 0.08, 0.3), loop = held(p, 0.34, 0.6), spin = TAU * 2 * smooth(0.34, 0.6, p);
+  armKeys(P, 'L', p, [[0.04, 0.12, -56 + 3 * work, 56, 0.06, -132], [0.34, 0.42, -30, 30, -0.12, -60], REST_KEY(0.72, 0.9)]);
+  armKeys(P, 'R', p, [[0.04, 0.12, -60, 50, 0.04, -130], [0.34, 0.42, -110 + 20 * Math.sin(spin) * loop, 20, -0.2 - 0.1 * Math.cos(spin) * loop, -70], [0.62, 0.7, -40, 10, -0.4, -10], REST_KEY(0.8, 0.96)]);
+  trunk(P, p, { head: [[0.04, 0.12, 16], [0.34, 0.42, -6], [0.62, 0.7, 6], [0.8, 0.96, 0]] });
+  return P;
+}
+// Gloves: each finger of the left glove tugged loose by the right hand, the glove drawn off, and then the right.
+function unGlovesPose(p) {
+  const P = stance(p), tug = Math.sin(TAU * 18 * p) * (held(p, 0.06, 0.34) + held(p, 0.5, 0.8)), off1 = held(p, 0.36, 0.44), off2 = held(p, 0.8, 0.88);
+  armKeys(P, 'L', p, [[0.04, 0.12, -40, 40, 0.0, -96], [0.44, 0.5, -34, 46, 0.04, -100 - 6 * tug], REST_KEY(0.88, 0.98)], -10 + 8 * tug);
+  armKeys(P, 'R', p, [[0.04, 0.12, -36, 46, 0.04, -100 - 6 * tug - 30 * off1], [0.44, 0.5, -40, 40, 0.0, -96], [0.5, 0.8, -40, 40, 0.0, -96 + 30 * off2], REST_KEY(0.88, 0.98)], -10 + 8 * tug);
+  trunk(P, p, { head: [[0.04, 0.12, 24], [0.88, 0.98, 0]], spine: [[0.04, 0.12, 6], [0.88, 0.98, 0]] });
+  return P;
+}
+// A belt: the buckle worked open at the belly and the belt drawn out of its loops with one long pull to the side.
+function unBeltPose(p) {
+  const P = stance(p), work = Math.sin(TAU * 12 * p) * held(p, 0.04, 0.34), pull = smooth(0.4, 0.62, p);
+  armKeys(P, 'L', p, [[0.04, 0.12, -18 + 2 * work, 62, 0.02, -86], REST_KEY(0.44, 0.6)]);
+  armKeys(P, 'R', p, [[0.04, 0.12, -18 + 2 * work, 62, 0.02, -86], [0.4, 0.62, -50 + 20 * pull, -10, -0.9, -6], REST_KEY(0.76, 0.94)]);
+  trunk(P, p, { head: [[0.04, 0.12, 26], [0.4, 0.62, 10], [0.76, 0.94, 0]], twist: [[0.4, 0.62, -16], [0.76, 0.94, 0]], spine: [[0.04, 0.12, 8], [0.76, 0.94, 0]] });
+  return P;
+}
 // Leaning out from the pole on one straight arm, the right leg hooked round it and the head hung back,
 // swinging out and in.
 function poleLeanPose(p) {
@@ -2568,6 +3010,18 @@ function pickUpPose(p) {
   arm(P, 'R', -2 - 62 * k, 0, -0.07, -10 + 4 * k, -6);
   arm(P, 'L', -2 - 34 * k, -18 * k, 0.07 + 0.12 * k, -12 - 44 * k, -8);
   setR(P, 'neck', -8 * DEG * k, 0, 0); setR(P, 'head', 6 * DEG * k, 0, 0);
+  return P;
+}
+// Touching the toes: the legs straight, the hips high and back, folded at the hip with the back rounding over and
+// the hands at the ankles. Held, so a still frame of it shows the seat under a full stretch (the Figure Lab).
+function toeTouchPose(p) {
+  const P = stance(p, false), br = Math.sin(TAU * p);
+  // the fold is at the hip: the pelvis goes over and the thighs turn back by as much, so the legs stay plumb
+  setR(P, 'pelvis', 72 * DEG, 0, 0); setR(P, 'thighL', -72 * DEG, 0, 0.04); setR(P, 'thighR', -72 * DEG, 0, -0.04);
+  P.root[2] -= 0.14;
+  setR(P, 'spine', (16 + br) * DEG, 0, 0); setR(P, 'chest', 10 * DEG, 0, 0);
+  arm(P, 'R', -84, 0, -0.1, -6, -4); arm(P, 'L', -84, 0, 0.1, -6, -4);
+  setR(P, 'neck', -10 * DEG, 0, 0); setR(P, 'head', -8 * DEG, 0, 0);
   return P;
 }
 // Squats, two a cycle: down with the arms out in front for balance, and up.
@@ -2699,6 +3153,145 @@ function poleSlidePose(p) {
   return P;
 }
 
+// Pressed to the pole over sixteen beats: she steps in to it a foot at a time, both hands high on it, the hips and
+// then the chest brought against it, and a slow roll goes up her from the knees to the head every two beats with the
+// pole there to roll against; through the middle the left leg comes up and wraps it, the weight all on the right, and
+// down again; and she steps back out. What she has on it is POLE_TOUCH's: actor-pole.js brings those parts in until they
+// press it, and gl/figure-hd.js flattens her where they do.
+const stepTo = (p, t0, t1) => { const u = smooth(t0, t1, p); return { u, lift: 0.07 * Math.sin(Math.PI * clamp01((p - t0) / (t1 - t0))) }; };
+const hugIn = (p) => smooth(0.02, 0.12, p) * (1 - smooth(0.88, 0.98, p));
+const hugWrap = (p) => smooth(0.38, 0.5, p) * (1 - smooth(0.66, 0.78, p));
+// (the weight goes onto the right before the left comes up, and stays there till it's down)
+const hugReady = (p) => smooth(0.32, 0.38, p) * (1 - smooth(0.78, 0.84, p));
+function poleHugPose(p) {
+  const P = stance(p, false), inn = hugIn(p), wr = hugWrap(p), w = (ph) => Math.sin(8 * TAU * p - ph) * inn * (1 - 0.6 * wr);
+  // the steps in and out: the left in then the right, and out the other way about, each foot lifted as it goes
+  const inL = stepTo(p, 0.02, 0.07), inR = stepTo(p, 0.07, 0.12), outR = stepTo(p, 0.88, 0.93), outL = stepTo(p, 0.93, 0.98);
+  const zOf = (a, b) => 0.04 + 0.03 * (a.u - b.u), liftOf = (a, b) => a.lift + b.lift;
+  const zL = zOf(inL, outL), zR = zOf(inR, outR);
+  // the weight off whichever foot is stepping, and onto the right for the wrap
+  const stepping = inL.lift + outL.lift > 0.001 ? 0 : inR.lift + outR.lift > 0.001 ? 1 : 0.5;
+  const ready = hugReady(p), weight = mixN(stepping, 0.04, ready);
+  // the left foot straight up off its spot first, and only clear of the floor does the leg go up round the pole; down,
+  // the same backwards, so it lands where it left
+  const off = smooth(0, 0.4, wr), out = smooth(0.3, 1, wr);
+  setR(P, 'pelvis', (10 * w(0) - 4 * inn) * DEG, 6 * DEG * Math.sin(4 * TAU * p) * inn, 0);
+  plant(P, { L: { x: 0.1, z: zL, lift: liftOf(inL, outL) + 0.14 * off, heel: 18 * inn + 50 * off, turn: 12 }, R: { x: -0.1, z: zR, lift: liftOf(inR, outR), heel: 18 * inn, turn: 12 } },
+    { weight, sink: 0.03 + 0.05 * Math.max(0, w(0)), dz: 0.0 * inn });
+  // the left leg up round the pole, the knee high and in across it, the foot pointed behind
+  liftLeg(P, 'L', out, [-72, 0, -6], [86, 0, 0], [34, 0, 0]);
+  // the roll goes up her a little behind itself, the upper body leant back off the hips that are on the pole
+  setR(P, 'spine', (-6 * inn - 9 * w(0.8)) * DEG, 0, 0); setR(P, 'chest', (-4 * inn - 11 * w(1.6)) * DEG, 0, 0);
+  setR(P, 'neck', -7 * DEG * w(2.3), 0, 0);
+  // the cheek turned out to the room, the chin up through the wrap
+  setR(P, 'head', (-6 * w(3.0) - 10 * wr) * DEG, 26 * DEG * inn, 6 * DEG * inn);
+  // both hands high on the pole: the arms brought up and in to it; gl/figure-reach.js polePlan closes them round it
+  arm(P, 'R', mixN(-30, -150, inn), mixN(20, 6, inn), mixN(-0.16, -0.02, inn), mixN(-40, -38, inn), -10);
+  arm(P, 'L', mixN(-30, -138, inn), mixN(-20, -6, inn), mixN(0.16, 0.02, inn), mixN(-40, -52, inn), -10);
+  return P;
+}
+// What each pole clip means to have against the pole, by phase ({ part: 0..1 }, actor-pole.js POLE_PARTS): those are
+// brought in till they press it. Anything else is only kept off it.
+const POLE_TOUCH = {
+  poleHug: (p) => { const inn = hugIn(p), wr = hugWrap(p); return { hips: 0.9 * inn, waist: 0.5 * inn, chest: 0.7 * inn * (1 - 0.4 * wr), legL: 0.9 * wr }; },
+  // the hips going round the pole brush it as they come past
+  poleHold: (p) => ({ hips: 0.45 * Math.max(0, Math.sin(4 * TAU * p)) }),
+  // the right leg hooked round it the whole time, the back of the knee on it
+  poleLean: () => ({ legR: 1 }),
+  // the knees either side of it and the chest to it at the bottom of the slide
+  poleSlide: (p) => { const k = 0.5 - 0.5 * Math.cos(TAU * p); return { chest: 0.4 * k, legL: 0.35 * k, legR: 0.35 * k }; },
+  poleKick: (p) => ({ hips: 0.3 * (1 - smooth(0.2, 0.36, p) * (1 - smooth(0.48, 0.62, p))) }),
+};
+
+// A wide, dominant stance (the In Between's attendant as he prints himself in): feet planted well apart and turned
+// out, the knees a touch bent, the chest up and the head a little forward, the arms held off the body with the hands
+// open, and a slow breath through all of it.
+// A T-POSE (the podium's preview of you, room-podium.js): feet a little apart, the arms straight out level with the
+// palms down, so every part of the body shows. A slow breath so it isn't a statue.
+function tposePose(p) {
+  const P = stance(p), br = 0.02 * Math.sin(TAU * p);
+  setR(P, 'uarmL', 0, 0, 1.5 + br); setR(P, 'uarmR', 0, 0, -1.5 - br);
+  setR(P, 'thighL', 0, 0, 0.06); setR(P, 'thighR', 0, 0, -0.06);
+  return P;
+}
+function dominantPose(p) {
+  const P = stance(p, false), br = Math.sin(TAU * p);
+  plant(P, { L: { x: 0.25, z: 0.03, turn: 20 }, R: { x: -0.25, z: -0.01, turn: 18 } }, { weight: 0.5, sink: 0.05 + 0.006 * br });
+  arm(P, 'R', -8 + 2 * br, 12, -0.34, -24, -12); arm(P, 'L', -8 + 2 * br, -12, 0.34, -24, -12);
+  setR(P, 'chest', (-6 + 1.5 * br) * DEG, 0, 0); setR(P, 'neck', 8 * DEG, 0, 0); setR(P, 'head', 4 * DEG, 0, 0);
+  return P;
+}
+// Talking with his hands, the In Between's attendant (freelook-view.js arrivalClip): talk's arms, chest and head over
+// the dominant stance's planted wide legs, so he never closes his feet to speak. Not named '...Wide': room-people.js
+// widen() would hand that to every seated man.
+// Each arm is driven in overlapping layers (David, 2026-11-30: better articulated, more nuance): the shoulder carries
+// the beat, the elbow takes it a little later and further, the wrist later still and loose, so a gesture rolls out
+// down the arm and follows through instead of the whole arm moving as one. The forearm turns the palm up as a point
+// is offered and back down as it's let go, and the two hands answer each other off the beat.
+function talkPlantedPose(p) {
+  const P = dominantPose(p), T = talkPose(p);
+  for (const b of ['chest', 'neck', 'head']) { const i = B[b] * 3; for (let k = 0; k < 3; k++) P.r[i + k] = T.r[i + k]; }
+  // the beats he lands, and the same beats a little later down the arm
+  const beatAt = (q) => bump(q, 0.16, 0.055) + 0.8 * bump(q, 0.47, 0.05) + bump(q, 0.78, 0.065);
+  const sh = beatAt(p), el = beatAt(p - 0.035), wr = beatAt(p - 0.07), tail = beatAt(p - 0.11);
+  const g = Math.sin(TAU * p), g2 = Math.sin(2 * TAU * p + 0.7);
+  // right: the talking hand, opening out toward you on each beat
+  arm(P, 'R', -18 - 12 * sh + 3 * g, 16 + 6 * el, -0.3 - 0.1 * sh, -62 - 22 * el + 8 * g2, -10 + 22 * wr - 12 * tail, -6 - 16 * wr);
+  setR(P, 'farmR', 0, (-25 + 45 * el) * DEG, 0);   // the palm turned up as the point is offered
+  // left: lower and slower, answering half a beat behind
+  const two = bump(p, 0.58, 0.09), two2 = bump(p, 0.62, 0.1);
+  arm(P, 'L', -10 - 8 * two + 2 * g, -12 - 4 * two2, 0.3 + 0.06 * two, -34 - 30 * two2 - 4 * Math.sin(3 * TAU * p + 1.1), -8 + 14 * bump(p, 0.66, 0.08), 8 * two2);
+  setR(P, 'farmL', 0, (15 - 30 * two2) * DEG, 0);
+  return P;
+}
+// Showing you the podium (the In Between's attendant, freelook-view.js arrivalPoint): the dominant stance held wide
+// throughout, the right arm lifted slowly out to the side and swept round in a wide arc until it ends pointing at the
+// display, held there, then lowered back to his side. Played once over its whole length.
+function presentWidePose(p) {
+  // AN OPEN-HANDED "THIS WAY" (David, 2026-11-30: improve the gesture toward the display). A host's invitation, not
+  // a point: the hand comes up from his side palm-in, the elbow leading, opens and rolls palm-up as the forearm
+  // carries it out toward the display, offers it there with two small easy beckons of the wrist ("after you"), then
+  // the elbow folds first and the arm settles back to his side with a little overshoot. The left hand opens a touch
+  // in sympathy. The torso stays square, so the eyes on his chest and head don't swing.
+  const P = dominantPose(p);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const up = smooth(0.03, 0.26, p), out = smooth(0.2, 0.46, p), down = smooth(0.74, 0.95, p), on = 1 - down;
+  // the upper arm: lifted forward and a little out, then carried round toward the display
+  const pitch = lerp(lerp(lerp(-8, -38, up), -62, out), -8, down);
+  const yaw = lerp(lerp(12, 22, up), 4, out) + 8 * down;
+  const abd = lerp(lerp(lerp(-0.34, -0.55, up), -0.42, out), -0.34, down);
+  // the elbow leads: bent in as the hand rises, opening as it goes out, folding first on the way back
+  const fold = smooth(0.72, 0.84, p) * (1 - smooth(0.86, 0.98, p));
+  const elbow = lerp(lerp(lerp(-24, -78, up), -22, out), -24, down) - 40 * fold;
+  // the wrist trails, then the beckons while it's offered, then a small settle once home
+  const offer = smooth(0.44, 0.52, p) * on;
+  const beck = (bump(p, 0.58, 0.035) + 0.8 * bump(p, 0.66, 0.035)) * offer;
+  const home = Math.sin(Math.max(0, Math.min(1, (p - 0.93) / 0.07)) * Math.PI);
+  const wrist = lerp(lerp(-14 - 16 * up * (1 - out), 10, out), -10, down) - 22 * beck + 5 * home;
+  arm(P, 'R', pitch, yaw, abd, elbow, wrist, lerp(-4, -14, offer) + 6 * beck);
+  // the forearm rolls the palm from facing him to facing up and open toward the display
+  setR(P, 'farmR', 0, lerp(lerp(25 * up, -60, out), 0, down) * DEG, 0);
+  // the left hand opens out from his side a little, in sympathy, and back
+  const sym = smooth(0.3, 0.5, p) * on;
+  arm(P, 'L', -8 - 6 * sym, -12 - 6 * sym, 0.34 + 0.08 * sym, -24 - 10 * sym, -12 + 8 * sym, 6 * sym);
+  return P;
+}
+// A machine at rest (flags.figure.manner 'machine', the In Between's attendant): squared up, feet planted wide and
+// straight, the weight dead between them, the back straight and the arms hanging a little off the body with the claws
+// loose. Nothing a person does to pass the time; only a slow settle, and in `machineLook` the chest turns a little to
+// follow what the eyes are doing.
+function machinePose(p) {
+  const P = stance(p, false), br = Math.sin(TAU * p);
+  plant(P, { L: { x: 0.27, z: 0.01, turn: 9 }, R: { x: -0.27, z: 0.01, turn: 9 } }, { weight: 0.5, sink: 0.045 + 0.004 * br });
+  arm(P, 'R', -4, 6, -0.2, -14 - 2 * br, -6); arm(P, 'L', -4, -6, 0.2, -14 - 2 * br, -6);
+  setR(P, 'chest', 0, 0, 0); setR(P, 'neck', 6 * DEG, 0, 0);
+  return P;
+}
+function machineLookPose(p) {
+  const P = machinePose(p), k = Math.sin(TAU * p);
+  setR(P, 'chest', 0, 9 * DEG * k, 0); setR(P, 'neck', 6 * DEG, 6 * DEG * k, 0);
+  return P;
+}
 function guardPose(p) {
   const P = stance(p, false), look = Math.sin(TAU * p);
   plant(P, { L: { x: 0.16, z: 0.04, turn: 12 }, R: { x: -0.15, z: -0.02, turn: 10 } }, { weight: 0.5, sink: 0.015 });
@@ -2898,6 +3491,129 @@ export function actorFanSkin(name, p) {
   return c ? skinMats(fk(c.fn(c.k ? Math.min(1, Math.max(0, p)) : ((p % 1) + 1) % 1))) : actorSkinAt(name, p);
 }
 
+// ── Fighting: an enemy in the street (plugins/streetfoes, windshield.js drawStreetFoes). ──
+// The guard: a fighter's stance, left foot forward and turned in, the right back and out, knees bent and the weight a
+// little back, fists up, the left out in front and the right by the chin, the chin down and the shoulders turned. It
+// rocks, never still. Every attack and the flinch start and end on it, so they blend in and out of the loop.
+const GUARD_FEET = { L: { x: 0.11, z: 0.13, turn: 8 }, R: { x: -0.15, z: -0.12, turn: 34 } };
+const GUARD_ARM = { L: [-62, -38, 0.24, -104, -6], R: [-48, 44, -0.3, -128, -12] };
+function armAt(P, side, a) { arm(P, side, a[0], a[1], a[2], a[3], a[4] ?? -8); }
+function armMix(a, b, k) { return a.map((v, i) => v + ((b[i] ?? v) - v) * k); }
+function guard(p, { sink = 0.07, weight = 0.42, twist = 0, lean = 0, armL = null, armR = null } = {}) {
+  const P = newPose();
+  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.9);
+  setR(P, 'pelvis', 2 * DEG, -16 * DEG + twist * 0.4 * DEG, -2 * DEG + 1.2 * DEG * s1);
+  plant(P, GUARD_FEET, { weight: weight + 0.05 * s1, sink: sink + 0.01 * s2, dx: 0.006 * s1 });
+  setR(P, 'spine', (6 + lean) * DEG, (-6 + twist * 0.5) * DEG, 2 * DEG);
+  setR(P, 'chest', (5 + lean * 0.6 + 1.5 * s2) * DEG, (-8 + twist * 0.5) * DEG, 1.5 * DEG * s1);
+  setR(P, 'neck', 10 * DEG, 14 * DEG, 0);
+  setR(P, 'head', (8 + 1.5 * s2) * DEG, 6 * DEG + 4 * DEG * s1, -3 * DEG);
+  armAt(P, 'L', armL || armMix(GUARD_ARM.L, [-66, -36, 0.22, -98], 0.5 + 0.5 * s2));
+  armAt(P, 'R', armR || armMix(GUARD_ARM.R, [-52, 46, -0.28, -122], 0.5 + 0.5 * s1));
+  return P;
+}
+// a rise from a to b and a fall from b to c, 0..1..0
+const env = (p, a, b, c) => smooth(a, b, p) * (1 - smooth(b, c, p));
+// Squaring up, rocking on the balls of the feet: what one does stood waiting for you.
+function threatPose(p) { return guard(p); }
+// An overhand right: the arm drawn back and the shoulders turned away, then thrown over the top with the whole body
+// turning into it and the weight onto the front foot, and back to the guard.
+function atkSwingPose(p) {
+  const back = env(p, 0.0, 0.28, 0.42), hit = env(p, 0.3, 0.46, 0.85);
+  const R = armMix(armMix(GUARD_ARM.R, [-10, 20, -0.95, -96, -10], back), [-96, 64, -0.42, -18, -4], hit);
+  return guard(0.1, { twist: -22 * back + 38 * hit, lean: 10 * hit, weight: 0.42 + 0.3 * hit - 0.1 * back, armR: R,
+    armL: armMix(GUARD_ARM.L, [-40, -20, 0.36, -118], hit) });
+}
+// Two jabs off the front hand, the second a little longer, the chin tucked behind the right.
+function atkJabPose(p) {
+  const j1 = env(p, 0.08, 0.2, 0.36), j2 = env(p, 0.42, 0.56, 0.78);
+  const L = armMix(GUARD_ARM.L, [-90, -12, 0.06, -8], Math.max(j1 * 0.85, j2));
+  return guard(0.3, { twist: -10 * (j1 + j2), lean: 4 * (j1 + j2), weight: 0.48 + 0.1 * j2, armL: L });
+}
+// A lunge: down, then everything forward at once off the back foot, both hands grabbing, and back up into the guard.
+function atkLungePose(p) {
+  const load = env(p, 0.0, 0.25, 0.4), go = env(p, 0.3, 0.48, 0.9);
+  const grab = (g) => armMix(g, g === GUARD_ARM.L ? [-84, -20, 0.3, -30] : [-80, 24, -0.32, -36], go);
+  return guard(0.6, { sink: 0.07 + 0.08 * load + 0.04 * go, lean: 6 * load + 22 * go, twist: 8 * go,
+    weight: 0.42 - 0.15 * load + 0.4 * go, armL: grab(GUARD_ARM.L), armR: grab(GUARD_ARM.R) });
+}
+// Hit: the head snaps back and away, the shoulders follow, the guard flies open and comes back up.
+function hitPose(p) {
+  const k = env(p, 0.0, 0.14, 0.9);
+  const P = guard(0.45, { lean: -16 * k, twist: 14 * k, weight: 0.42 - 0.22 * k,
+    armL: armMix(GUARD_ARM.L, [-30, -10, 0.5, -60], k), armR: armMix(GUARD_ARM.R, [-24, 20, -0.6, -70], k) });
+  setR(P, 'neck', -14 * DEG * k, 10 * DEG * k, 0); setR(P, 'head', -18 * DEG * k, 14 * DEG * k, 10 * DEG * k);
+  return P;
+}
+// A baton, overhand: law (bestiary group 'law'). Up behind the head with the left hand out to keep you off, down hard
+// across, the weight onto the front foot, and back up into the guard.
+function atkBatonPose(p) {
+  const up = env(p, 0.0, 0.3, 0.42), down = env(p, 0.34, 0.5, 0.88);
+  const R = armMix(armMix(GUARD_ARM.R, [-168, 30, -0.35, -70, 18], up), [-70, 40, -0.2, -12, -30], down);
+  return guard(0.2, { twist: -14 * up + 26 * down, lean: -4 * up + 14 * down, weight: 0.4 + 0.3 * down, armR: R,
+    armL: armMix(GUARD_ARM.L, [-78, -20, 0.3, -24], up * (1 - down)) });
+}
+// A claw swipe: what used to be a person (group 'mutant'). Low and hunched, the right arm flung back and raked across
+// wide at the end of its reach, the body following it round.
+function atkClawPose(p) {
+  const back = env(p, 0.0, 0.3, 0.45), rake = env(p, 0.32, 0.5, 0.86);
+  const R = armMix(armMix(GUARD_ARM.R, [-30, -40, -1.2, -40, 20], back), [-82, 70, 0.1, -28, -40], rake);
+  return guard(0.7, { sink: 0.12, lean: 16 + 10 * rake, twist: -26 * back + 44 * rake, weight: 0.38 + 0.28 * rake, armR: R,
+    armL: armMix(GUARD_ARM.L, [-40, -30, 0.5, -60], back + rake * 0.5) });
+}
+// A maul: both arms up and over, a lunge down onto you, the head driving in, and a shake before it lets go.
+function atkMaulPose(p) {
+  const rear = env(p, 0.0, 0.28, 0.42), drop = env(p, 0.34, 0.52, 0.92), shake = Math.sin(p * 40) * env(p, 0.5, 0.62, 0.85);
+  const arm2 = (g, side) => armMix(armMix(g, [-150, side * 20, side * 0.5, -60], rear), [-96, side * 10, side * 0.12, -70], drop);
+  const P = guard(0.4, { sink: 0.1 + 0.08 * drop, lean: -10 * rear + 28 * drop, twist: 6 * shake, weight: 0.4 + 0.25 * drop,
+    armL: arm2(GUARD_ARM.L, 1), armR: arm2(GUARD_ARM.R, -1) });
+  setR(P, 'neck', 14 * DEG * drop, 8 * DEG * shake, 0); setR(P, 'head', 12 * DEG * drop, 10 * DEG * shake, 0);
+  return P;
+}
+// The guard by stance (plugins/weapon `fight`): berserk and aggressive lean in, weight forward, hands out and moving,
+// bouncing; cautious and pacifist sit back on the rear foot, chin buried, both fists up by the face.
+function threatAggPose(p) {
+  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p);
+  return guard(p, { lean: 9 + 2 * s2, weight: 0.56 + 0.05 * s1, sink: 0.08 + 0.015 * Math.abs(s2), twist: 4 * s1,
+    armL: armMix(GUARD_ARM.L, [-80, -30, 0.2, -80], 0.6 + 0.3 * s2), armR: armMix(GUARD_ARM.R, [-60, 40, -0.28, -110], 0.5 + 0.4 * s1) });
+}
+function threatCautPose(p) {
+  const s1 = Math.sin(TAU * p);
+  const P = guard(p, { lean: -2, weight: 0.28 + 0.03 * s1, sink: 0.09, twist: -6,
+    armL: [-74, -46, 0.16, -132, -4], armR: [-70, 50, -0.2, -136, -6] });
+  setR(P, 'neck', 6 * DEG, 0, 0); setR(P, 'head', 6 * DEG, -4 * DEG, 0);
+  return P;
+}
+// A slip: the head and shoulders drop off the line to one side and come back up, the feet staying where they are.
+function dodgePose(p) {
+  const k = env(p, 0.0, 0.32, 0.95);
+  const P = guard(0.2, { sink: 0.07 + 0.09 * k, weight: 0.42 - 0.18 * k, lean: 8 * k, twist: -16 * k });
+  setR(P, 'spine', 0, 0, 14 * DEG * k); setR(P, 'chest', 0, 0, 10 * DEG * k);
+  setR(P, 'head', 0, 0, 6 * DEG * k);
+  return P;
+}
+// Dying: it takes the blow, the knees go, it folds and goes over backwards onto the ground and lies there, one arm
+// out and a knee up. The bake lays the lowest point on the ground each frame, so the turn of the pelvis is the fall.
+function lerpPose(A, Bp, k) {
+  const P = newPose();
+  for (let i = 0; i < P.r.length; i++) P.r[i] = A.r[i] + (Bp.r[i] - A.r[i]) * k;
+  for (let i = 0; i < 3; i++) P.root[i] = A.root[i] + (Bp.root[i] - A.root[i]) * k;
+  return P;
+}
+function diePose(p) {
+  const buckle = smooth(0.0, 0.3, p), fall = smooth(0.28, 0.72, p);
+  const A = guard(0.45, { sink: 0.07 + 0.22 * buckle, lean: -10 * buckle + 26 * buckle, twist: 18 * buckle, weight: 0.42 - 0.2 * buckle,
+    armL: armMix(GUARD_ARM.L, [-8, -6, 0.5, -30], buckle), armR: armMix(GUARD_ARM.R, [-14, 10, -0.7, -40], buckle) });
+  setR(A, 'head', 4 * DEG * buckle, 12 * DEG * buckle, 8 * DEG * buckle);   // chin in: thrown back, the neck's foot shows over the collar
+  const L = lying(0, 0);
+  arm(L, 'R', -4, 0, -1.25, -18, 4); arm(L, 'L', -6, -20, 0.32, -64, -10);
+  setR(L, 'thighL', -38 * DEG, 0, 12 * DEG); setR(L, 'shinL', 70 * DEG, 0, 0);
+  // the head rolled over, as the sprawl's: further, and the back of the neck shows over the collar
+  setR(L, 'neck', 10 * DEG, 18 * DEG, 0); setR(L, 'head', 0, 26 * DEG, 12 * DEG);
+  setR(L, 'pelvis', -Math.PI / 2, 0, 0);   // on the back: a street clip lays itself down
+  return lerpPose(A, L, fall);
+}
+
 // Frames per clip and seconds per cycle. The walk's cycle time is only its nominal pace: in the game
 // its phase follows the distance walked (see actorStrideM), so it is never read as a clock.
 // The standing clips are slow, so they bake few frames; the shader blends between neighbours.
@@ -2924,6 +3640,22 @@ const CLIPS = [
   // At the beach (plugins/beach, windshield.js drawBeachProps): on a towel in the sun, and out in the water.
   { name: 'sunbathe', frames: 12, dur: 14, fn: sunbathePose },
   { name: 'swim', frames: 24, dur: 1.6, fn: swimPose },
+  // An enemy in the street (plugins/streetfoes): the guard it stands in, three attacks, a flinch and a fall. The
+  // attacks, the flinch and the fall play once from their start (windshield.js drawStreetFoes holds the phase).
+  { name: 'threat', frames: 24, dur: 2.4, fn: threatPose },
+  { name: 'atkSwing', frames: 20, dur: 0.95, fn: atkSwingPose },
+  { name: 'atkJab', frames: 20, dur: 0.9, fn: atkJabPose },
+  { name: 'atkLunge', frames: 20, dur: 1.1, fn: atkLungePose },
+  { name: 'hit', frames: 12, dur: 0.55, fn: hitPose },
+  { name: 'die', frames: 20, dur: 1.6, fn: diePose },
+  // what each kind of enemy swings with (windshield.js FOE_ATKS_OF): law's baton, a mutant's claw and its maul
+  { name: 'atkBaton', frames: 20, dur: 1.0, fn: atkBatonPose },
+  { name: 'atkClaw', frames: 20, dur: 0.9, fn: atkClawPose },
+  { name: 'atkMaul', frames: 24, dur: 1.3, fn: atkMaulPose },
+  // the guard by stance (berserk and aggressive, cautious and pacifist), and a slip off the line when a swing misses
+  { name: 'threatAgg', frames: 24, dur: 1.6, fn: threatAggPose },
+  { name: 'threatCaut', frames: 24, dur: 3.0, fn: threatCautPose },
+  { name: 'dodge', frames: 16, dur: 0.6, fn: dodgePose },
 ];
 export const ACTOR_CLIPS = CLIPS.map(({ name, frames, dur }) => ({ name, frames, dur }));
 // The clips that walk, whose phase is the distance walked over actorStrideM(name) rather than the clock.
@@ -2934,6 +3666,11 @@ export const ACTOR_SMOKES = new Set(['smoke', 'leanSmoke', 'walkSmoke']);
 // gives it a phase of its own (room-stage.js eased) rather than a looping one.
 const ROOM_CLIPS = [
   { name: 'prep', dur: 6.0, fn: prepPose },
+  { name: 'dominant', dur: 5.0, fn: dominantPose },
+  { name: 'presentWide', dur: 6.5, fn: presentWidePose },
+  { name: 'talkPlanted', frames: 32, dur: 4.4, fn: talkPlantedPose },
+  { name: 'tpose', dur: 4.0, fn: tposePose },
+  { name: 'machine', dur: 6.0, fn: machinePose }, { name: 'machineLook', dur: 9.0, fn: machineLookPose },
   { name: 'snort', dur: 6.5, fn: snortPose, once: true },
   { name: 'inject', dur: 7.5, fn: injectPose, once: true },
   { name: 'swallow', dur: 5.0, fn: swallowPose, once: true },
@@ -2987,10 +3724,11 @@ const ROOM_CLIPS = [
   { name: 'laugh', dur: 5, fn: laughPose, face: (p) => ({ open: 0.45 * laughK(p) * (0.7 + 0.3 * Math.sin(14 * TAU * p)) }) },
   { name: 'shrug', dur: 4, fn: shrugPose }, { name: 'cower', dur: 6, fn: cowerPose, face: () => ({ open: 0.2, round: 0.3 }) },
   // a dancer's, each a whole number of beats at the club's 124 bpm (DANCE_BEAT)
-  { name: 'dance', dur: 8 * DANCE_BEAT, fn: dancePose }, { name: 'poleHold', dur: 16 * DANCE_BEAT, fn: poleHoldPose }, { name: 'poleSlide', dur: 16 * DANCE_BEAT, fn: poleSlidePose }, { name: 'poleLean', dur: 16 * DANCE_BEAT, fn: poleLeanPose },
+  { name: 'dance', dur: 8 * DANCE_BEAT, fn: dancePose }, { name: 'poleHold', dur: 16 * DANCE_BEAT, fn: poleHoldPose }, { name: 'poleSlide', dur: 16 * DANCE_BEAT, fn: poleSlidePose }, { name: 'poleLean', dur: 16 * DANCE_BEAT, fn: poleLeanPose }, { name: 'poleHug', dur: 16 * DANCE_BEAT, fn: poleHugPose },
   { name: 'poleKick', dur: 16 * DANCE_BEAT, fn: poleKickPose }, { name: 'bodyRoll', dur: 8 * DANCE_BEAT, fn: bodyRollPose }, { name: 'hairWhip', dur: 8 * DANCE_BEAT, fn: hairWhipPose },
   { name: 'hipCircle', dur: 8 * DANCE_BEAT, fn: hipCirclePose }, { name: 'dropLow', dur: 8 * DANCE_BEAT, fn: dropLowPose }, { name: 'backArch', dur: 8 * DANCE_BEAT, fn: backArchPose },
-  { name: 'lookBack', dur: 8 * DANCE_BEAT, fn: lookBackPose }, { name: 'shimmy', dur: 4 * DANCE_BEAT, fn: shimmyPose }, { name: 'kneelRoll', dur: 16 * DANCE_BEAT, fn: kneelRollPose },
+  { name: 'lookBack', dur: 8 * DANCE_BEAT, fn: lookBackPose }, { name: 'shimmy', dur: 4 * DANCE_BEAT, fn: shimmyPose }, { name: 'jump', dur: 8 * DANCE_BEAT, fn: jumpPose, face: (p) => ({ air: 0.17 * jumpAir(p), open: 0.25 * jumpAir(p) }) }, { name: 'wiggle', dur: 4 * DANCE_BEAT, fn: wigglePose },
+  { name: 'squeeze', dur: 8 * DANCE_BEAT, fn: squeezePose, face: (p) => ({ squeeze: squeezeK(p), round: 0.3 * squeezeK(p) }) }, { name: 'kneelRoll', dur: 16 * DANCE_BEAT, fn: kneelRollPose },
   { name: 'tipTake', dur: 3.4, fn: tipTakePose, once: true, face: (p) => ({ round: 0.9 * kissK(p), open: 0.08 * kissK(p) }) },
   // and the punters': a note held out, and cheering her on
   // a street dealer at his spot: on a wall, and on open ground
@@ -2999,13 +3737,28 @@ const ROOM_CLIPS = [
   { name: 'tipOffer', dur: 2.6, fn: tipOfferPose, once: true }, { name: 'sitTipOffer', dur: 2.6, fn: sitOf(tipOfferPose, 18), once: true },
   { name: 'fistPump', dur: 4 * DANCE_BEAT, fn: fistPumpPose, face: (p) => ({ open: 0.3 * (bump(p, 0.02, 0.06) + bump(p, 0.52, 0.06)) }) }, { name: 'sitFistPump', dur: 4 * DANCE_BEAT, fn: sitOf(fistPumpPose, 4), face: (p) => ({ open: 0.3 * (bump(p, 0.02, 0.06) + bump(p, 0.52, 0.06)) }) },
   { name: 'billWave', dur: 4 * DANCE_BEAT, fn: billWavePose }, { name: 'sitBillWave', dur: 4 * DANCE_BEAT, fn: sitOf(billWavePose, 6) },
-  { name: 'undress', dur: 9, fn: undressPose, once: true }, { name: 'strip', dur: 6, fn: stripPose, once: true }, { name: 'redress', dur: 4.5, fn: redressPose, once: true }, { name: 'shiver', dur: 6, fn: shiverPose },
+  { name: 'undress', dur: 9, fn: undressPose, once: true }, { name: 'strip', dur: 6, fn: stripPose, once: true }, { name: 'redress', dur: 4.5, fn: redressPose, once: true },
+  // one garment off, by what it is (client/shared/undress.js)
+  { name: 'unCoat', dur: 6, fn: unCoatPose, once: true }, { name: 'unButton', dur: 8, fn: unButtonPose, once: true }, { name: 'unOverhead', dur: 5.5, fn: unOverheadPose, once: true },
+  { name: 'unDress', dur: 7.5, fn: unDressPose, once: true }, { name: 'unTrousers', dur: 7.5, fn: unTrousersPose, once: true }, { name: 'unSkirt', dur: 5.5, fn: unSkirtPose, once: true },
+  { name: 'unShoes', dur: 6, fn: unShoesPose, once: true }, { name: 'unHose', dur: 8, fn: unHosePose, once: true }, { name: 'unBra', dur: 5.5, fn: unBraPose, once: true },
+  { name: 'unPants', dur: 5, fn: unPantsPose, once: true }, { name: 'unHat', dur: 2.8, fn: unHatPose, once: true }, { name: 'unScarf', dur: 4, fn: unScarfPose, once: true },
+  { name: 'unGloves', dur: 5, fn: unGlovesPose, once: true }, { name: 'unBelt', dur: 4, fn: unBeltPose, once: true },
+  { name: 'shiver', dur: 6, fn: shiverPose },
   { name: 'vatFloat', dur: 11, fn: vatFloatPose, face: () => ({ shut: 1 }) },
   { name: 'cough', dur: 5, fn: coughPose, face: (p) => ({ open: 0.4 * coughK(p) }) }, { name: 'guard', dur: 12, fn: guardPose },
   { name: 'guardScan', dur: 14, fn: guardScanPose }, { name: 'guardEar', dur: 8, fn: guardEarPose }, { name: 'tidy', dur: 9, fn: tidyPose },
   // a show's stage directions, on their feet and in a chair
   { name: 'point', dur: 3, fn: pointPose }, { name: 'sitPoint', dur: 3, fn: sitOf(pointPose) },
   { name: 'handsOut', dur: 6, fn: handsOutPose, once: true },
+  // its timing is cine-cam.js ARRIVAL_SHOTS's: 10 s of the shot's own seconds, times ARRIVAL_PACE (1.5)
+  { name: 'handsWonder', dur: 15, fn: handsWonderPose, once: true },
+  { name: 'handTurn', dur: 3, fn: handTurnPose, once: true },
+  { name: 'touchSign', dur: 2.2, fn: touchSignPose, once: true },
+  { name: 'latticeJolt', dur: 2.6, fn: latticeJoltPose, once: true, face: (p) => ({ open: 0.7 * joltK(p) + 0.2 * held(p, 0.25, 0.6), shut: 0.8 * joltK(p) }) },
+  { name: 'reachTake', dur: 6, fn: reachTakePose, once: true }, { name: 'holdOut', dur: 1, fn: holdOutPose, once: true },
+  { name: 'sprayShake', dur: 1.6, fn: sprayShakePose },
+  { name: 'spray', dur: 2.4, fn: sprayPose },
   { name: 'spread', dur: 3.5, fn: spreadPose, face: (p) => ({ open: 0.25 * held(p, 0.12, 0.72) }) }, { name: 'sitSpread', dur: 3.5, fn: sitOf(spreadPose) },
   { name: 'slam', dur: 2.6, fn: slamPose, once: true }, { name: 'sitSlam', dur: 2.6, fn: sitOf(slamPose, 14), once: true },
   { name: 'holdup', dur: 4, fn: holdupPose }, { name: 'sitHoldup', dur: 4, fn: sitOf(holdupPose) },
@@ -3036,7 +3789,7 @@ const ROOM_CLIPS = [
   // more to idle at, on their feet and in a chair
   { name: 'idleRock', dur: 10, fn: rockPose }, { name: 'idleRub', dur: 10, fn: rubFacePose, face: (p) => ({ shut: rubK(p) }) },
   { name: 'idleKnuckles', dur: 10, fn: knucklesPose }, { name: 'idleRoll', dur: 10, fn: rollPose }, { name: 'idleTap', dur: 6, fn: tapPose },
-  { name: 'pickUp', dur: 5, fn: pickUpPose }, { name: 'squats', dur: 6, fn: squatsPose },
+  { name: 'pickUp', dur: 5, fn: pickUpPose }, { name: 'toeTouch', dur: 6, fn: toeTouchPose }, { name: 'squats', dur: 6, fn: squatsPose },
   { name: 'sitStretch', dur: 10, fn: sitOf(stretchPose, -4) }, { name: 'sitYawn', dur: 10, fn: sitOf(yawnPose, 2), face: (p) => ({ open: yawnK(p), shut: yawnK(p) }) },
   { name: 'sitScratch', dur: 10, fn: sitOf(scratchPose) }, { name: 'sitNeck', dur: 10, fn: sitOf(neckPose) }, { name: 'sitWatch', dur: 10, fn: sitOf(watchPose) },
   { name: 'sitRub', dur: 10, fn: sitOf(rubFacePose, 12), face: (p) => ({ shut: rubK(p) }) },
@@ -3082,14 +3835,16 @@ export const ACTOR_IDLES = {
   bar: [['wipe', 2.5], ['polish', 2.5], ['pour', 2], ['tapPull', 1.5], ['shakeTin', 1.2], ['checkBottle', 0.8], ['slideGlass', 0.8], ['counter', 2], ['idle', 1.5], ['wait', 1], ['idleLook', 1], ['count', 0.5]],
   shop: [['counter', 3], ['idle', 2], ['tidy', 2], ['count', 1.5], ['write', 1.5], ['wait', 1.5], ['idleWatch', 1], ['idleLook', 1], ['idleBehind', 1]],
   // a dancer on shift: at her pole, or working the floor where there isn't one
-  pole: [['poleHold', 3], ['poleLean', 2.5], ['poleSlide', 2.5], ['poleKick', 1.5], ['dance', 1], ['bodyRoll', 1], ['backArch', 1], ['hairWhip', 0.5]],
-  floorwork: [['dance', 3], ['hipCircle', 2], ['bodyRoll', 2], ['shimmy', 1.5], ['lookBack', 1.5], ['dropLow', 1.5], ['backArch', 1], ['hairWhip', 1], ['kneelRoll', 0.8]],
+  pole: [['poleHold', 3], ['poleLean', 2.5], ['poleSlide', 2.5], ['poleHug', 2], ['poleKick', 1.5], ['dance', 1], ['bodyRoll', 1], ['backArch', 1], ['hairWhip', 0.5], ['wiggle', 0.6], ['squeeze', 0.6]],
+  floorwork: [['jump', 1], ['wiggle', 1.5], ['squeeze', 1.2], ['dance', 3], ['hipCircle', 2], ['bodyRoll', 2], ['shimmy', 1.5], ['lookBack', 1.5], ['dropLow', 1.5], ['backArch', 1], ['hairWhip', 1], ['kneelRoll', 0.8]],
   // half undressed or more (plugins/roomstage `peel`): no standing about, more of the big moves
-  poleHot: [['poleLean', 3], ['poleSlide', 3], ['poleKick', 2], ['poleHold', 1.5], ['bodyRoll', 1.5], ['dropLow', 1], ['backArch', 1], ['hairWhip', 1]],
-  floorHot: [['bodyRoll', 3], ['dropLow', 2.5], ['hipCircle', 2], ['hairWhip', 2], ['kneelRoll', 2], ['dance', 2], ['lookBack', 1.5], ['backArch', 1.5]],
+  poleHot: [['poleLean', 3], ['poleSlide', 3], ['poleHug', 3], ['poleKick', 2], ['poleHold', 1.5], ['squeeze', 1.5], ['wiggle', 1.2], ['bodyRoll', 1.5], ['dropLow', 1], ['backArch', 1], ['hairWhip', 1]],
+  floorHot: [['wiggle', 2.5], ['squeeze', 2.5], ['jump', 1.5], ['bodyRoll', 3], ['dropLow', 2.5], ['hipCircle', 2], ['hairWhip', 2], ['kneelRoll', 2], ['dance', 2], ['lookBack', 1.5], ['backArch', 1.5]],
   // somebody in the room watching a dancer (plugins/roomstage `punter`): looking, clapping, a note in the air
   punter: [['stare', 3], ['clap', 1.5], ['fistPump', 1], ['billWave', 1], ['leanIn', 1], ['idleHip', 1], ['idle', 1], ['wink', 0.5]],
   sitPunter: [['sitStare', 3], ['sitBack', 2], ['sitClap', 1.5], ['sitFistPump', 1], ['sitBillWave', 1], ['sitLean', 1], ['sitDrink', 1], ['sitWink', 0.5]],
+  // a machine (flags.figure.manner): squared up and still, nothing a person does to pass the time
+  machine: [['machine', 4], ['machineLook', 2], ['dominant', 1]],
   guard: [['guard', 4], ['guardScan', 2.5], ['guardEar', 1], ['wait', 1.5], ['idleBehind', 2], ['idleLook', 1], ['idle', 1]],
   rough: [['idle', 3], ['shiver', 1.5], ['idleScratch', 1.5], ['cough', 1], ['idleNeck', 1], ['wait', 1], ['idleSigh', 1]],
 };
@@ -3138,12 +3893,16 @@ function wideKnees(P) {
   return P;
 }
 // ROOM's gaits (actor-gait.js): walks solved by IK from where the feet go, each with its own stride
-ROOM_CLIPS.push(...gaitClips({ newPose, setR, zeroR, fk, B, BONES, REST, bump, smooth, TAU, DEG, aimFoot }));
+ROOM_CLIPS.push(...gaitClips({ newPose, setR, zeroR, fk: fkLegs, B, BONES, REST, bump, smooth, TAU, DEG, aimFoot }));
 // panic, and more to idle at (actor-moods.js); its seated ones are already sitOf's, so they get their Wide below
 ROOM_CLIPS.push(...moodClips({ stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet: IDLE_FEET, poses: { pockets: pocketsPose, wait: waitPose } }));
+// moments through the day (actor-moments.js, client/shared/npc-day.js): gl/room-people.js plays one in an idle slot
+ROOM_CLIPS.push(...momentClips({ stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet: IDLE_FEET }));
 for (const c of ROOM_CLIPS.slice()) {
   if (c.name.startsWith('sit') && !WIDE_SKIP.test(c.name)) ROOM_CLIPS.push({ ...c, name: c.name + 'Wide', fn: (p) => wideKnees(c.fn(p)) });
 }
+// what each pole clip means to have on the pole (POLE_TOUCH), on the clip itself
+for (const c of ROOM_CLIPS) if (POLE_TOUCH[c.name]) c.touch = POLE_TOUCH[c.name];
 export const ACTOR_ROOM_CLIPS = ROOM_CLIPS.map(({ name, dur, once }) => ({ name, dur, once: !!once }));
 export const ACTOR_BONE = B;
 
@@ -3166,21 +3925,34 @@ function solveRoot(clip) {
   // what the foot is pivoting on, so it's the one that has to stay still: locking the ankle instead
   // lets the heel skate at strike and the toes skate at push-off. Past the ball of the foot a point
   // rides the toe bone, which stays flat while the heel comes up.
+  const R = rootOf(clip.fn, 0, 256, !!clip.fly);
+  clip.stride = R.stride; clip.surge = R.surge;
+}
+// The surge and the stride of a walk posed by `fn`, going `a` radians off ahead (positive toward the figure's
+// left, actor-gait.js gaitDir), solved at S points: how far the planted foot's lowest point moves along that way.
+// `fly`: the clip leaves the ground (a run), and its time in the air is coasted, below.
+function rootOf(fn, a, S, fly = false) {
   const SOLE = figureSole().map(([z, y]) => [0, y - REST[B.footL][1], z]);
   const BALL = BONES[B.toeL][2];
-  const S = 256, pts = [];
+  const ca = Math.cos(a), sa = Math.sin(a), pts = [];
   for (let i = 0; i <= S; i++) {
-    const W = fk(clip.fn((i / S) % 1));
+    const W = fk(fn((i / S) % 1));
     pts.push([[B.footL, B.toeL], [B.footR, B.toeR]].map(([f, t]) => {
       const m = W[f];
       return { ankle: m[13], sole: SOLE.map(([x, y, z]) => {
         const [M, px, py, pz] = z > BALL[2] ? [W[t], x - BALL[0], y - BALL[1], z - BALL[2]] : [m, x, y, z];
-        return [M[1] * px + M[5] * py + M[9] * pz + M[13], M[2] * px + M[6] * py + M[10] * pz + M[14]];
+        return [M[1] * px + M[5] * py + M[9] * pz + M[13], ca * (M[2] * px + M[6] * py + M[10] * pz + M[14]) + sa * (M[0] * px + M[4] * py + M[8] * pz + M[12])];
       }) };
     }));
   }
-  const v = new Float64Array(S);
-  let mean = 0;
+  // A run has both feet off the ground between steps (actor-gait.js `fly`, only a clip that says so): nothing is planted then, so the body
+  // coasts at the walk's average speed, and the steps it took on the ground are what that average is made of. A
+  // sample is in the air when its lowest sole point is more than AIR metres over the lowest any sample gets to.
+  const AIR = 0.012;
+  let floor = Infinity;
+  if (fly) for (const P of pts) for (const f of P) for (const q of f.sole) if (q[0] < floor) floor = q[0];
+  const v = new Float64Array(S), up = new Uint8Array(S);
+  let mean = 0, ground = 0, nUp = 0;
   for (let i = 0; i < S; i++) {
     // The lowest point of either sole is the foot that's down and its pivot. (The lower ankle used to
     // choose the foot, which in double support pinned the leading heel while the trailing toe was
@@ -3188,20 +3960,38 @@ function solveRoot(clip) {
     let foot = 0, k = 0;
     for (let f = 0; f < 2; f++) { const s = pts[i][f].sole; for (let j = 0; j < s.length; j++) if (s[j][0] < pts[i][foot].sole[k][0]) { foot = f; k = j; } }
     const sole = pts[i][foot].sole;
+    if (fly && sole[k][0] > floor + AIR) { up[i] = 1; nUp++; continue; }
     v[i] = -(pts[i + 1][foot].sole[k][1] - sole[k][1]);
-    mean += v[i] / S;
+    ground += v[i];
   }
+  mean = nUp < S ? ground / (S - nUp) : 0;
+  for (let i = 0; i < S; i++) if (up[i]) v[i] = mean;
   const surge = new Float64Array(S + 1);
   for (let i = 0; i < S; i++) surge[i + 1] = surge[i] + v[i] - mean;
   const avg = surge.reduce((x, y) => x + y, 0) / (S + 1);
-  clip.stride = mean * S;
-  clip.surge = (p) => { const x = p * S, i = Math.floor(x), t = x - i; return surge[i] + (surge[Math.min(S, i + 1)] - surge[i]) * t - avg; };
+  return { stride: mean * S, surge: (p) => { const x = p * S, i = Math.floor(x), t = x - i; return surge[i] + (surge[Math.min(S, i + 1)] - surge[i]) * t - avg; } };
 }
+// A gait walked another way than ahead (clip.dirFn, actor-gait.js): its root solved in eight headings, each the first
+// time it's asked for (a few milliseconds), and a heading between two mixed from them.
+const DIR_BINS = 8, DIR_STEP = (2 * Math.PI) / DIR_BINS;
+function dirRoot(clip, a) {
+  solveRoot(clip);
+  const x = ((a / DIR_STEP) % DIR_BINS + DIR_BINS) % DIR_BINS, i = Math.floor(x) % DIR_BINS, j = (i + 1) % DIR_BINS, t = x - Math.floor(x);
+  const bins = clip.dirs || (clip.dirs = []);
+  const bin = (k) => bins[k] || (bins[k] = k === 0 ? { stride: clip.stride, surge: clip.surge } : rootOf((p) => clip.dirFn(p, k * DIR_STEP), k * DIR_STEP, 128, !!clip.fly));
+  const A = bin(i), Bb = t > 1e-4 ? bin(j) : A;
+  return { stride: A.stride + (Bb.stride - A.stride) * t, surge: (p) => A.surge(p) + (Bb.surge(p) - A.surge(p)) * t };
+}
+const offAhead = (dir) => Number.isFinite(dir) && Math.abs(Math.atan2(Math.sin(dir), Math.cos(dir))) > 0.01;
 // Metres covered by one walk cycle (two steps). A walker's phase is distance / stride.
 // `name` is any walk clip: the street's `walk` or one of ROOM's gaits.
-export function actorStrideM(name = 'walk') {
+// `dir` is the way they're going against the way they face (actor-gait.js gaitDir); a walk with no way of its own
+// (the street's baked `walk`) takes the gaits' share of a step for it, as near as matters for its phase.
+export function actorStrideM(name = 'walk', dir = 0) {
   const c = CLIPS.find((x) => x.name === name && x.walk) || ROOM_CLIPS.find((x) => x.name === name && x.walk) || CLIPS[0];
-  solveRoot(c); return c.stride;
+  solveRoot(c);
+  if (!offAhead(dir)) return c.stride;
+  return c.dirFn ? dirRoot(c, dir).stride : c.stride * gaitDir(dir).k;
 }
 
 // ── Half floats: the pose textures cost 8 bytes a texel instead of 16. ─────────────────────────────
@@ -3415,11 +4205,37 @@ export function actorBake({ head = false } = {}) {
 const clipNamed = (name) => CLIPS.find((c) => c.name === name) || ROOM_CLIPS.find((c) => c.name === name) || FAN_CLIPS.find((c) => c.name === name) || CLIPS[1];
 // a clip's phase: a loop's wrapped, a fan clip played by a value (fanRise) held between 0 and 1
 const phaseIn = (clip, ph) => (clip.k ? Math.min(1, Math.max(0, ph)) : ((ph % 1) + 1) % 1);
-export function actorSkinAt(name, phase) {
+//
+// `opt` turns the body two ways that aren't the clip's own. `dir` (radians, positive toward the figure's left): a gait
+// walked that way off where they face, backwards, sideways or on a diagonal (actor-gait.js gaitDir); a clip that isn't
+// a gait ignores it. `twist` (radians, the same way round): the upper body turned off the legs, a share each on the
+// small of the back, the chest and the neck, so somebody looks round or keeps their shoulders on something while their
+// feet go another way. Any clip takes it.
+const TWIST = [['spine', 0.3], ['chest', 0.4], ['neck', 0.3]];
+// EACH ARM ON ITS OWN (`opt.arms`: { L, R }, each { clip, phase, k }): that arm's upper arm, forearm and hand taken from
+// its own clip at its own phase, mixed in by k (0 the body's clip, 1 all the arm's own), so one hand can come up while
+// the other hangs or does something else. Either side may be left out. Any clip but a walk may drive an arm.
+const ARM_OWN = { L: ['uarmL', 'farmL', 'handL'], R: ['uarmR', 'farmR', 'handR'] };
+function armsOver(pose, arms) {
+  if (!arms) return;
+  for (const side of ['L', 'R']) {
+    const a = arms[side], k = a ? Math.max(0, Math.min(1, a.k ?? 1)) : 0;
+    if (!a?.clip || k < 1e-3) continue;
+    const c = clipNamed(a.clip), A = c.fn(phaseIn(c, a.phase || 0));
+    for (const b of ARM_OWN[side]) { const i = B[b] * 3; for (let j = 0; j < 3; j++) pose.r[i + j] += (A.r[i + j] - pose.r[i + j]) * k; }
+  }
+}
+export function actorSkinAt(name, phase, opt = null) {
   const clip = clipNamed(name);
   if (clip.walk) solveRoot(clip);
-  const ph = phaseIn(clip, phase), pose = clip.fn(ph);
-  if (clip.surge) pose.root[2] += clip.surge(ph);
+  const ph = phaseIn(clip, phase), dir = opt && clip.dirFn && offAhead(opt.dir) ? opt.dir : 0;
+  const pose = dir ? clip.dirFn(ph, dir) : clip.fn(ph);
+  if (dir) { const sg = dirRoot(clip, dir).surge(ph); pose.root[0] += sg * Math.sin(dir); pose.root[2] += sg * Math.cos(dir); }
+  else if (clip.surge) pose.root[2] += clip.surge(ph);
+  const tw = opt && Number.isFinite(opt.twist) ? Math.max(-1.6, Math.min(1.6, opt.twist)) : 0;
+  if (Math.abs(tw) > 1e-4) for (const [b, k] of TWIST) setR(pose, b, 0, tw * k, 0);
+  atPole(pose, opt, touchOf(clip, ph));
+  armsOver(pose, opt?.arms);
   return skinMats(fk(pose));
 }
 
@@ -3444,11 +4260,24 @@ export function actorSkinBlend(list) {
 
 // Two clips part-way from one to the other, mixed on the pose, not the matrices, so an arm swings round
 // rather than cutting through the body. Neither may be the walk.
-export function actorSkinMix(a, pa, b, pb, k) {
+// For the checks (scripts/shapes/pole-fit.mjs): a clip at a phase, fitted to the pole as actorSkinAt fits it (`opt`, or
+// not at all without), then measured against `cloud` (actor-pole.js cloudOf): each part's signed distance off the
+// pole, and which hands are holding it.
+export function actorPoleMeasure(name, phase, opt, cloud, at = POLE) {
+  const clip = clipNamed(name);
+  if (clip.walk) solveRoot(clip);
+  const ph = phaseIn(clip, phase), pose = clip.fn(ph);
+  atPole(pose, opt, touchOf(clip, ph));
+  return { parts: poleSolve().measure(pose, cloud, at), hold: poleSolve().holding(pose, at), touch: touchOf(clip, ph) };
+}
+// `opt.pole` as actorSkinAt's: the mixed pose fitted to the pole, with what both clips mean to have on it.
+export function actorSkinMix(a, pa, b, pb, k, opt = null) {
   const pose = (name, ph) => { const clip = clipNamed(name); return clip.fn(phaseIn(clip, ph)); };
   const A = pose(a, pa), Bp = pose(b, pb), P = newPose();
   for (let i = 0; i < P.r.length; i++) P.r[i] = A.r[i] + (Bp.r[i] - A.r[i]) * k;
   P.root = A.root.map((v, i) => v + (Bp.root[i] - v) * k);
+  if (opt && opt.pole) { const ca = clipNamed(a), cb = clipNamed(b); atPole(P, opt, touchMix(touchOf(ca, phaseIn(ca, pa)), touchOf(cb, phaseIn(cb, pb)), k)); }
+  armsOver(P, opt?.arms);
   return skinMats(fk(P));
 }
 // What a clip does to the face at `phase`: { open, round, shut }, or null if nothing.

@@ -1,12 +1,11 @@
 {
   "ambient_theme": "indoors",
-  "description": "A landing at the pinch between two bulges, which is the narrowest part of the floor it serves, because that is where the lifts are in a building shaped like this. Four doors off it, a window slot at the collar you can see straight down the lane from, and a fire plan on the wall with the four flats numbered. Whoever laid the carpet ran it into all four doorways and it stops cleanly at the threshold of the only one that gets used.",
+  "description": "The third floor landing, at the back of the bottom block. The stair and the lift doors are behind you, and a window at the end looks down Kettle Lane. A fire plan on the wall numbers the four flats: 3A to the north, 3C to the south, and 3B and 3D down the hall.",
   "exits": {
     "down": "zone_hf_chainfree_lobby",
-    "east": "zone_hf_chainfree_u2",
     "north": "zone_hf_chainfree_u1",
     "south": "zone_hf_chainfree_u3",
-    "west": "zone_hf_chainfree_u4"
+    "west": "zone_hf_chainfree_f3_h1"
   },
   "flags": {
     "building_name": "8 Kettle Lane",
@@ -14,13 +13,40 @@
     "floor": "carpet",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 6.46,
+      "doors": {
+        "down": [
+          0,
+          0.66
+        ],
+        "north": -0.65,
+        "south": -0.65,
+        "west": 0
+      },
+      "face": 270,
+      "floor_m": 11.4,
+      "h": 3.4,
+      "panes": [
+        {
+          "a": -0.76,
+          "b": 0.76,
+          "kind": "curtain",
+          "wall": "back",
+          "y0": 0.1,
+          "y1": 3
+        }
+      ],
+      "studio": false,
+      "w": 2.12
+    },
     "world_exit_zone": "zone_district_900_914"
   },
   "grid_x": 0,
   "grid_y": 0,
-  "grid_z": 0,
+  "grid_z": 3,
   "id": "zone_hf_chainfree_landing",
   "map_id": "map_int_hf_chainfree",
-  "name": "8 Kettle Lane — The Third Collar",
+  "name": "8 Kettle Lane, Third Floor Landing",
   "parent_zone": "zone_district_900_914"
 }

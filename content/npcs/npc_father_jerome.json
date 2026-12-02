@@ -552,7 +552,8 @@
           ]
         }
       ]
-    }
+    },
+    "trade": "clergy"
   },
   "home_activities": [],
   "home_zone": "zone_stgarneau_vestry",

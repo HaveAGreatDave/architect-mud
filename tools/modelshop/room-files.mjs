@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { canonicalJson, rowToFileObject, schemaColumnsOf, fileNameForRow, CONTENT_DIR } from '../../scripts/content/lib.mjs';
 import { contentEntries } from '../../server/models/content-registry.js';
 import { parseLayout, rowDrawn, rowLook } from '../../client/shared/room-layout.js';
-import { authoredFurnitureRow, furnitureInteractions, furnitureObjectType } from '../../client/shared/furniture-row.js';
+import { authoredFurnitureRow, copiedFurnitureRows, furnitureInteractions, furnitureObjectType } from '../../client/shared/furniture-row.js';
 
 const FDIR = join(CONTENT_DIR, 'furniture'), IDIR = join(CONTENT_DIR, 'items'), ZDIR = join(CONTENT_DIR, 'zones');
 const entry = () => contentEntries().find((e) => e.table === 'furniture');
@@ -38,6 +38,16 @@ export function labCatalog() {
     const flags = { ...(item.flags || {}), item_id: item.id }, row = { id: item.id, name: item.name, object_type: furnitureObjectType(flags), flags, price: item.value };
     if (!rowDrawn(row)) continue;
     items.push({ id: item.id, name: item.name, value: item.value ?? null, ...rowLook(row, item), verbs: furnitureInteractions(item), container: row.object_type === 'container' });
+  }
+  // and every authored piece in content/furniture that isn't an item (the Vantage 900, a bar), one per name, as the game
+  const names = new Set(items.map((it) => it.name.toLowerCase()));
+  for (const f of readdirSync(FDIR)) {
+    const row = f.endsWith('.json') ? readJson(join(FDIR, f)) : null;
+    if (!row || row.origin === 'player' || row.flags?.item_id || row.flags?.concealed || row.flags?.sheet || !rowDrawn(row)) continue;
+    const key = String(row.name || '').toLowerCase();
+    if (!key || names.has(key)) continue;
+    names.add(key);
+    items.push({ id: 'row:' + row.id, name: row.name, value: row.price ?? null, ...rowLook(row, null), verbs: row.flags?.interactions || [], container: row.object_type === 'container' });
   }
   return items.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -60,6 +70,13 @@ export async function labArrange({ zone, command, stamps = {} } = {}) {
   // every check first: the rows are this room's and unchanged since they were read, the items exist
   const plan = [];
   for (const m of all) {
+    if (m.add && m.item.startsWith('row:')) {
+      const src = readJson(fileOf(m.item.slice(4)));
+      if (!src || src.flags?.concealed) return no(`There's no furniture piece "${m.item.slice(4)}" in content/furniture. Nothing written.`);
+      const hidden = src.flags?.conceal_hides ? readJson(fileOf(src.flags.conceal_hides)) : null;
+      plan.push({ copy: true, src, hidden, spot: m.spot });
+      continue;
+    }
     if (m.add) {
       const item = readJson(join(IDIR, `${m.item}.json`));
       if (item?.type !== 'furniture') return no(`There's no furniture item "${m.item}" in content/items. Nothing written.`);
@@ -75,6 +92,14 @@ export async function labArrange({ zone, command, stamps = {} } = {}) {
   const written = [];
   for (const p of plan) {
     if (p.remove) { await unlink(p.path); written.push(`-${p.row.id}`); continue; }
+    if (p.copy) {
+      for (const row of copiedFurnitureRows(p.src, p.hidden, zone, p.spot, randomUUID().slice(0, 4))) {
+        const full = { ...Object.fromEntries([...schemaColumnsOf('furniture')].map((c) => [c, null])), ...row };
+        await writeWhole(fileOf(row.id), canonicalJson(rowToFileObject(entry(), full)));
+        written.push(`+${row.id}`);
+      }
+      continue;
+    }
     if (p.add) {
       const row = authoredFurnitureRow(p.item, zone, p.spot, randomUUID().slice(0, 4));
       const full = { ...Object.fromEntries([...schemaColumnsOf('furniture')].map((c) => [c, null])), ...row };

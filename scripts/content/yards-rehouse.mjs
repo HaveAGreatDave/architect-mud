@@ -5,14 +5,16 @@
 //
 // 1. The Solenne is for the well-off and the well-known: the TV hosts, old money, John Akerson in the penthouse,
 //    and Cyd's cat (Cyd is a player, so his own flat isn't content). The four who work for a wage there move to
-//    empty units at Chrome Court, each pair kept together: Sister Ida Adler and Gus Hallory, Bettine Halm and Thea
-//    Wrenn. Neve Pace stays with Bijou Pace, her kin.
+//    empty rooms at Rest Assured, each pair kept together: Sister Ida Adler and Gus Hallory, Bettine Halm and Thea
+//    Wrenn. Neve Pace stays with Bijou Pace, her kin. (The first run sent them to Chrome Court, which had been
+//    stored two days before; a hand move took them and the rest of its tenants to reachable flats, 2026-11-28.)
 // 2. Everyone living in a Yards room the refit left over (plan-rooms.mjs --replace writes the list to left-over.txt)
 //    moves, household together, into a free flat in the new Yards, then a room at Rest Assured on Lever Lane.
 //    A flat with nobody takes a household of up to three; one with somebody takes nobody else.
 // 3. npc_residences, one row a room named for it, follows: a new home gets a row naming its first resident, a room
 //    whose residents all left loses its row, and a room still lived in keeps one naming somebody who's still there.
-// Nobody's work zone is in a room that goes (it checks).
+// Nobody's work zone is in a room that goes (it checks). Only a flat in a building on the map counts as free: its map
+// has a parent_zone_id that is a zone on the grid. A stored building keeps its rooms with no way in.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -23,18 +25,21 @@ const WRITE = process.argv.includes('--write');
 const rd = (dir) => fs.readdirSync(path.join(C, dir)).filter((f) => f.endsWith('.json')).map((f) => ({ f, d: JSON.parse(fs.readFileSync(path.join(C, dir, f), 'utf8')) }));
 const zones = rd('zones').map((x) => x.d), npcs = rd('npcs'), resRows = rd('npc_residences');
 const Z = new Map(zones.map((z) => [z.id, z]));
+const maps = new Map(rd('maps').map(({ d }) => [d.id, d]));
+const reachable = (z) => { const m = maps.get(z.map_id); return !!(m?.parent_zone_id && Z.get(m.parent_zone_id)?.map_id === 'map_world'); };
 const leftFile = path.join(os.tmpdir(), 'plan-out', 'yards_tenement', 'left-over.txt');
 const gone = new Set(fs.readFileSync(leftFile, 'utf8').split('\n').filter((l) => l.startsWith('zone')).map((l) => l.match(/zones\/(\S+)\.json/)[1]));
 
 const homeOf = new Map(npcs.map(({ d }) => [d.id, d.home_zone]));
 const residents = (zone) => [...homeOf].filter(([, h]) => h === zone).map(([id]) => id);
 const move = new Map();   // npc id -> new home
-const freeIn = (pred) => zones.filter((z) => z.flags?.is_apartment && z.map_id !== 'map_set_aside' && !gone.has(z.id) && pred(z) && residents(z.id).length === 0 && !resRows.some((r) => r.d.zone_id === z.id)).map((z) => z.id).sort();
+const freeIn = (pred) => zones.filter((z) => z.flags?.is_apartment && reachable(z) && !gone.has(z.id) && pred(z) && residents(z.id).length === 0 && !resRows.some((r) => r.d.zone_id === z.id)).map((z) => z.id).sort();
 
 // 1. the Solenne
 const OUT_OF_SOLENNE = [['npc_clinic_medic', 'npc_diner_cook'], ['npc_adequate_clerk', 'npc_salon_barista']];
-const chrome = freeIn((z) => z.map_id === 'map_int_mq_chrome');
-OUT_OF_SOLENNE.forEach((pair, i) => { if (!chrome[i]) throw new Error('Chrome Court has no empty unit left'); for (const id of pair) move.set(id, chrome[i]); });
+const stillThere = OUT_OF_SOLENNE.filter((pair) => pair.some((id) => Z.get(homeOf.get(id))?.map_id === 'map_int_solenne'));
+const cheap = freeIn((z) => z.map_id === 'map_int_restassured');
+stillThere.forEach((pair) => { const to = cheap.shift(); if (!to) throw new Error('Rest Assured has no empty room left'); for (const id of pair) move.set(id, to); });
 
 // 2. the Yards
 const households = new Map();

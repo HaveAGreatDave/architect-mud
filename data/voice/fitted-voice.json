@@ -1,14 +1,14 @@
 {
  "source": "tools/voice-fit, fitted to David's recording of data/voice/oracle-recording-script.txt (2026-11-23)",
  "voice": {
-  "f0": 84.4,
+  "f0": 81.4,
   "fshift": 1,
   "trach": 0,
   "vowels": {
    "IY": {
     "f": [
-     291,
-     2292,
+     298,
+     2144,
      3010
     ],
     "vs": [
@@ -20,7 +20,7 @@
    "IH": {
     "f": [
      419,
-     1684,
+     1573,
      2550
     ],
     "vs": [
@@ -31,8 +31,8 @@
    },
    "EH": {
     "f": [
-     468,
-     1529,
+     424,
+     1445,
      2480
     ],
     "vs": [
@@ -43,8 +43,8 @@
    },
    "AE": {
     "f": [
-     586,
-     1419,
+     513,
+     1424,
      2410
     ],
     "vs": [
@@ -55,8 +55,8 @@
    },
    "AA": {
     "f": [
-     543,
-     992,
+     524,
+     1011,
      2440
     ],
     "vs": [
@@ -91,8 +91,8 @@
    },
    "UW": {
     "f": [
-     301,
-     1118,
+     297,
+     1086,
      2240
     ],
     "vs": [
@@ -116,8 +116,8 @@
    "ER": {
     "f": [
      426,
-     1451,
-     1580
+     1335,
+     1555
     ],
     "vs": [
      0.918,
@@ -127,49 +127,49 @@
    },
    "EY": {
     "f": [
-     413,
-     1820,
+     409,
+     1612,
      2480
     ],
     "to": [
-     322,
-     2049,
+     319,
+     1814,
      2700
     ]
    },
    "AY": {
     "f": [
-     514,
-     1155,
+     436,
+     1120,
      2440
     ],
     "to": [
-     407,
-     1611,
+     345,
+     1562,
      2550
     ]
    },
    "OW": {
     "f": [
-     432,
-     966,
+     420,
+     864,
      2450
     ],
     "to": [
-     359,
-     941,
+     350,
+     842,
      2350
     ]
    },
    "AW": {
     "f": [
-     494,
-     1357,
+     417,
+     1431,
      2440
     ],
     "to": [
-     397,
-     1063,
+     335,
+     1121,
      2350
     ]
    },
@@ -202,37 +202,37 @@
   },
   "speed": 1.616,
   "lilt": 0.2439,
-  "decl": 0.1577,
+  "decl": 0.1262,
   "pause": 2.94,
   "durs": {
    "_C": 0.3,
-   "AA": 0.932,
-   "AE": 0.983,
-   "AH": 0.986,
-   "AO": 1,
-   "AW": 0.998,
-   "AX": 0.968,
-   "AY": 1.017,
+   "AA": 0.792,
+   "AE": 0.836,
+   "AH": 0.838,
+   "AO": 0.85,
+   "AW": 0.848,
+   "AX": 0.823,
+   "AY": 0.864,
    "B": 1.113,
    "CH": 1.061,
    "D": 1.008,
    "DH": 0.848,
    "DX": 1.051,
-   "EH": 0.994,
-   "ER": 0.888,
-   "EY": 0.843,
+   "EH": 0.845,
+   "ER": 0.755,
+   "EY": 0.717,
    "F": 1.046,
    "G": 0.991,
    "HH": 1.091,
-   "IH": 0.926,
-   "IY": 0.963,
+   "IH": 0.787,
+   "IY": 0.819,
    "JH": 0.983,
    "K": 1.229,
    "L": 0.967,
    "M": 0.999,
    "N": 0.981,
    "NG": 0.989,
-   "OW": 0.971,
+   "OW": 0.825,
    "P": 1.463,
    "R": 1.017,
    "S": 1.009,
@@ -240,13 +240,14 @@
    "T": 1.038,
    "TH": 1.066,
    "TQ": 1.136,
-   "UH": 0.822,
-   "UW": 0.969,
+   "UH": 0.699,
+   "UW": 0.824,
    "V": 0.947,
    "W": 0.972,
    "Y": 1.035,
    "Z": 0.991,
-   "ZH": 1.03
+   "ZH": 1.03,
+   "OY": 0.85
   },
   "final": 0.35,
   "cons": {
@@ -292,8 +293,8 @@
    },
    "AW|ER": {
     "f": [
-     605,
-     1848,
+     417,
+     1431,
      2440
     ],
     "to": [
@@ -343,8 +344,8 @@
    },
    "UH|R": {
     "f": [
-     365,
-     1778,
+     414,
+     1293,
      2240
     ],
     "to": [
@@ -429,7 +430,7 @@
    "UW|L": {
     "f": [
      341,
-     1231,
+     1086,
      2240
     ],
     "to": [
@@ -547,8 +548,8 @@
    },
    "OY|L": {
     "f": [
-     435,
-     1674,
+     444,
+     842,
      2410
     ],
     "to": [
@@ -566,7 +567,74 @@
   "loudFall": 9.43,
   "postNuc": 4.86,
   "unaccFall": 0.378,
-  "unaccDb": 3.4,
-  "oq": 0.4
+  "unaccDb": 4.6,
+  "oq": 0.55,
+  "f4K": 0.92,
+  "f5Hz": 4200,
+  "f5Bw": 300,
+  "bwF": [
+   0.75,
+   0.8,
+   1.2,
+   1
+  ],
+  "hpcDb": 16,
+  "b1A": 65,
+  "b1B": 0.1,
+  "jitter": 0.028,
+  "pitchFlow": 80,
+  "nucFallK": 0.5,
+  "downstepK": 1,
+  "peakK": 1.25,
+  "b2A": 85,
+  "b2B": 0.1,
+  "finalU": 1.5,
+  "termK": 1.22,
+  "creakDrop": 0.25,
+  "closeK": 1.6,
+  "stressLen": 0.7
+ },
+ "timbre": {
+  "date": "2026-11-28",
+  "by": "tools/voice-fit/fit-timbre.mjs (oq) and fit-piriform.mjs (f4K, f5Hz, f5Bw)",
+  "oq": {
+   "before": 0.4,
+   "after": 0.55
+  },
+  "ripple2to6k": {
+   "before": 3.17,
+   "after": 1.32
+  },
+  "bandwidths": {
+   "by": "tools/voice-fit/fit-bandwidths.mjs, per frame against Part 3",
+   "score": {
+    "before": 2.6,
+    "after": 1.77
+   },
+   "b1": "refit after the Part 3 vowels: b1A 65, per-frame score 1.28 to 1.16",
+   "b2": "B2 rising with F2, b2A 85 + 0.1 per Hz over 1000, hpcDb 16: per-frame score 1.32 to 1.14"
+  },
+  "vowelsP3": {
+   "by": "tools/voice-fit/fit-reduction.mjs, Part 3 running speech",
+   "score": {
+    "before": 25.89,
+    "after": 2.96
+   }
+  },
+  "melody": {
+   "by": "tools/voice-fit/fit-melody.mjs",
+   "rms": {
+    "before": 1.14,
+    "after": 1.02
+   },
+   "peakK": "1.25: range 5.7-6.2, middle half 2.4 to 2.9 st against his 2.95, movement 0.121 to 0.130 against 0.129",
+   "f0": "lowered to 81.4 so the line median stays his 85.6 Hz with the higher peaks",
+   "termK": "1.22 with creakDrop 0.25: a statement ends 2.4 semitones under his median, against his 2.2 (3.7 at 1.06 alone, where the creak's drop to 0.7 of f0 was the lower target and won)"
+  },
+  "liquids": "the starts the 20% point caught on the consonant before fell back to the vowel own target: AW|ER 1848 to 1431, UH|R 1778 to 1293, OY|L 1674 to 842, UW|L 1231 to 1086 (a back vowel before dark l is no fronter than itself). The plain AO target went back to Part 1 (the refit had measured the AO|R and AO|L pairs and moved a target they do not use).",
+  "rhythm": "finalU 1.5 on an unstressed last vowel: David 1.67x over his unstressed vowels, the voice had 1.27x",
+  "closeK": "1.6, with every vowel in durs at 0.85 of its old value: a /p t k/ closure ran 48 ms to David's 81 and the voice spent the time on its vowels (stressed 1.22 times his); now 78 ms, 38.7% of speaking time vowel to his 37.5, 5.75 vowels a second to his 6.02 (tools/voice-fit/out/closure.mjs, measure-rhythm.mjs)",
+  "unaccDb": "4.6 (was 3.4), with TUNING.wordUnst 3.5: the small words sit 4.6 dB under, an unstressed syllable of a stressed word 1.1. In-word stressed over unstressed 2.7 dB to David's 2.7 (it was 4.7), the line's accented over unaccented 4.5 to his 4.4 (tools/voice-fit/out/stresscues.mjs)",
+  "stressLen": "0.7 on TUNING.stressLen's 1.8: in-word length ratio about 1.55 to his 1.33 (it was 1.68). 0.45 reached 1.45 but evened the rhythm (VarcoV 45 to 41.7, his 65), so it was backed off"
  }
 }

@@ -1,0 +1,29 @@
+{
+  "description": "A dented mess tin of biscuits and a bowl of water on the floor, under a note in capitals that says the cat has been fed and nobody is to feed the cat.",
+  "flags": {
+    "aliases": "bowls,cat bowls,bowl,dish,cat dish,food dish,food bowl,water bowl,water,biscuits,feeding station",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "small",
+      "form": "petbowl"
+    },
+    "pet_bowls": "pet_bailiff",
+    "spot": {
+      "along": 3.4,
+      "wall": "front"
+    },
+    "spot_staff": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_bailiff_cat_bowls",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "cat bowls",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 25,
+  "zone_id": "zone_hostel_dorm"
+}

@@ -21,7 +21,7 @@ import { readerAlong, CARD_TOP } from './room-lock.js';
 import { fireDial } from './room-fittings.js';
 import { drawChessBoard } from './room-chess.js';
 import { legend, legendWidth } from '../../../../shared/legend-font.js';
-import { balconyDressOf, stairsOf, wellBoxes, cutRects, cellsOf, CELL_BAR } from '../../../../shared/room-layout.js';
+import { holoPodium, balconyDressOf, stairsOf, wellBoxes, cutRects, cellsOf, CELL_BAR, GEARPOD } from '../../../../shared/room-layout.js';
 import { glassLathe, liquidLathe } from './lab-mesh.js';
 import { drawCatStatue } from './cat-statue.js';
 import { drawSaloonDecor, dressCardTable, saloonCtx } from './room-saloon.js';
@@ -35,6 +35,8 @@ const GLOW = 40, LAMP = 42;
 const FIRE = 43;
 const BRONZE = '#8a6a44', BRONZE_DARK = '#3a2c1e', BRASS = '#c9a24a', GOLD = '#c9a14a';
 const WALNUT = { t: 'roomOak', c: '#5a3a26' };
+// the Collapse's pipe mouth: its bore and how far back it runs (room-layout.js makes the same length solid)
+const PIPE_R = 0.55, PIPE_LEN = 2.4;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -211,6 +213,14 @@ function floorInlay(K, L, c, { TEX }) {
       // a gold line inside it
       const g = 0.02, gi = w + 0.06;
       for (const [u0, u1, v0, v1] of [[a0 + gi, a1 - gi, b0 + gi, b0 + gi + g], [a0 + gi, a1 - gi, b1 - gi - g, b1 - gi], [a0 + gi, a0 + gi + g, b0 + gi, b1 - gi], [a1 - gi - g, a1 - gi, b0 + gi, b1 - gi]]) K.box(u0, u1, v0, v1, 0.0005, y + 0.0015, hex6(c.line, GOLD), 1.05, null, METAL);
+      // a finer line on the band's outer edge, and a gold lozenge with a stone heart set in each corner of the band
+      const go = 0.04, gg = 0.012;
+      for (const [u0, u1, v0, v1] of [[a0 + go, a1 - go, b0 + go, b0 + go + gg], [a0 + go, a1 - go, b1 - go - gg, b1 - go], [a0 + go, a0 + go + gg, b0 + go, b1 - go], [a1 - go - gg, a1 - go, b0 + go, b1 - go]]) K.box(u0, u1, v0, v1, 0.0005, y + 0.0015, hex6(c.line, GOLD), 0.95, null, METAL);
+      for (const [cu, cv] of [[a0 + w / 2, b0 + w / 2], [a1 - w / 2, b0 + w / 2], [a0 + w / 2, b1 - w / 2], [a1 - w / 2, b1 - w / 2]]) {
+        for (const [r, col, k, surf, yy] of [[w * 0.42, hex6(c.line, GOLD), 1.08, METAL, y + 0.0018], [w * 0.22, '#d8cdb8', 0.95, GLOSS, y + 0.0021]]) {
+          K.quad(K.solid, [[cu, cv + r, yy], [cu - r, cv, yy], [cu, cv - r, yy], [cu + r, cv, yy]], [0, 1, 0], K.C(col, k), surf);
+        }
+      }
     }
   }
   const m = c.medallion;
@@ -223,16 +233,55 @@ function floorInlay(K, L, c, { TEX }) {
       }
     };
     if (c.star === 'sunburst') { sunburst(K, cu, cv, R, c, y); return; }
-    ring(R - 0.06, R, hex6(c.line, GOLD), 1.05, METAL, y + 0.001);
-    ring(R * 0.62, R - 0.06, dark, 1, GLOSS, y + 0.0006);
-    ring(R * 0.58, R * 0.62, hex6(c.line, GOLD), 1.05, METAL, y + 0.001);
-    // the star: sixteen points, the long ones gold and the short ones black
-    for (let i = 0; i < 16; i++) {
-      const a = i / 16 * Math.PI * 2, long = i % 2 === 0, r = long ? R * 0.92 : R * 0.55, side = 0.11 * R, c0 = [cu, cv];
-      const tip = [cu + Math.cos(a) * r, cv + Math.sin(a) * r], l = [cu + Math.cos(a - Math.PI / 16) * side, cv + Math.sin(a - Math.PI / 16) * side], rr = [cu + Math.cos(a + Math.PI / 16) * side, cv + Math.sin(a + Math.PI / 16) * side];
-      const yy = y + (long ? 0.0016 : 0.0013);
-      K.quad(K.solid, [[...c0, yy], [...l, yy], [...tip, yy], [...rr, yy]], [0, 1, 0], K.C(long ? hex6(c.line, GOLD) : dark, long ? 1.05 : 1), long ? METAL : GLOSS);
+    const gold = hex6(c.line, GOLD), t = TEX.roomMarble;
+    // a marble ring, textured, so the black reads as polished stone and not paint
+    const stoneRing = (r0, r1, col, k, yy) => {
+      const n = 96;
+      for (let i = 0; i < n; i++) {
+        const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, P = (a, r) => [cu + Math.cos(a) * r, cv + Math.sin(a) * r, yy];
+        const ps = [P(a0, r1), P(a1, r1), P(a1, r0), P(a0, r0)];
+        K.quad(K.TB('roomMarble'), ps, [0, 1, 0], K.C(col, k), GLOSS, ps.map((q) => [q[1] / t, q[0] / t]));
+      }
+    };
+    // a triangle laid flat
+    const tri = (p, q, r, col, k, surf, yy) => K.quad(K.solid, [[...p, yy], [...q, yy], [...r, yy], [...p, yy]], [0, 1, 0], K.C(col, k), surf, null, true);
+    // the outer band: a gold rim, a pale stone ring with a degree scale cut into it, a gold line, the black field
+    ring(R - 0.05, R, gold, 1.08, METAL, y + 0.0012);
+    stoneRing(R * 0.84, R - 0.05, '#d8cdb8', 0.95, y + 0.0006);
+    for (let i = 0; i < 64; i++) {
+      // the scale: a tick every 5.625 degrees, longer every fourth and longest on the eight winds
+      const a = i / 64 * Math.PI * 2, len = i % 8 === 0 ? 0.11 : i % 4 === 0 ? 0.075 : 0.04, hw = i % 8 === 0 ? 0.006 : 0.0035, r1 = R - 0.055, r0 = r1 - len * R / 1.8;
+      const ca = Math.cos(a), sa = Math.sin(a), nx = -sa * hw, ny = ca * hw;
+      K.quad(K.solid, [[cu + ca * r1 - nx, cv + sa * r1 - ny, y + 0.0011], [cu + ca * r1 + nx, cv + sa * r1 + ny, y + 0.0011], [cu + ca * r0 + nx, cv + sa * r0 + ny, y + 0.0011], [cu + ca * r0 - nx, cv + sa * r0 - ny, y + 0.0011]], [0, 1, 0], K.C('#16130f', 1), GLOSS);
     }
+    ring(R * 0.815, R * 0.84, gold, 1.05, METAL, y + 0.0012);
+    stoneRing(R * 0.2, R * 0.815, dark, 1, y + 0.0004);
+    ring(R * 0.58, R * 0.6, gold, 0.95, METAL, y + 0.001);
+    // the rose: thirty-two winds in four ranks, each point split down its spine into a lit half and a shaded half,
+    // the cardinals gold over the black, the ordinals pale stone, the half-winds and the by-points dark bronze
+    const ranks = [[R * 0.95, 0.15, gold, gold], [R * 0.74, 0.12, '#e6dcc8', '#e6dcc8'], [R * 0.56, 0.08, '#8a6a44', '#8a6a44'], [R * 0.44, 0.05, '#5a4430', '#5a4430']];
+    for (let rank = 3; rank >= 0; rank--) {
+      const [r, side, col] = ranks[rank];
+      for (let i = 0; i < 32; i++) {
+        if ((i % 8 === 0 ? 0 : i % 4 === 0 ? 1 : i % 2 === 0 ? 2 : 3) !== rank) continue;
+        const a = i / 32 * Math.PI * 2 + Math.PI / 2, w = side * R, sp = Math.PI / 4;
+        const tip = [cu + Math.cos(a) * r, cv + Math.sin(a) * r], l = [cu + Math.cos(a - sp) * w, cv + Math.sin(a - sp) * w], rr = [cu + Math.cos(a + sp) * w, cv + Math.sin(a + sp) * w];
+        const yy = y + 0.0013 + (3 - rank) * 0.0003, metal = rank === 0 || rank >= 2;
+        tri([cu, cv], l, tip, col, rank === 1 ? 0.78 : 0.62, metal ? METAL : GLOSS, yy);
+        tri([cu, cv], tip, rr, col, rank === 1 ? 1.02 : 1.12, metal ? METAL : GLOSS, yy);
+      }
+    }
+    // the north point marked with a gold fleur: a lozenge past its tip
+    {
+      const a = Math.PI / 2, r = R * 0.95, ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca, yy = y + 0.0024;
+      const P = (d, s) => [cu + ca * d + px * s, cv + sa * d + py * s];
+      tri(P(r - 0.18 * R, 0), P(r - 0.02 * R, 0), P(r - 0.1 * R, 0.05 * R), gold, 1.15, METAL, yy);
+      tri(P(r - 0.18 * R, 0), P(r - 0.1 * R, -0.05 * R), P(r - 0.02 * R, 0), gold, 0.7, METAL, yy);
+    }
+    // the boss in the middle: a gold disc with a dark ring and a lit dot
+    ring(0, R * 0.065, gold, 1.1, METAL, y + 0.0026);
+    ring(R * 0.065, R * 0.08, '#16130f', 1, GLOSS, y + 0.0026);
+    ring(0, R * 0.025, gold, 1.4, METAL, y + 0.0028);
   }
 }
 
@@ -1806,26 +1855,227 @@ export function drawDecorForm(K, F, p) {
       rod(K, [u, v, h * 0.4], [...P(0, 0, -hd - 0.05)].slice(0, 2).concat(h * 0.4), 0.06, '#3a3d40', 1, METAL);
       return true;
     }
-    case 'holosign': {
-      // a floating slab of soft light on no stand, at eye height: a pale core, a brighter edge all round it, faint scan
-      // lines across both faces and rows of glyphs off the seed. `look.fluid` ('#rrggbb') tints it; blue otherwise
-      const col = p.fluid || '#6fc4ff', r = rng(p.seed || 11), sw = Math.min(w, 1.1) / 2, y0 = Math.max(1.2, h - 0.75), y1 = h - 0.1, t = 0.012;
-      pbox(-sw, sw, y0, y1, -t, t, col, 1.05, null, GLOW);
-      // the edge glow: a lit frame proud of the slab on every side
-      const e = 0.022;
-      pbox(-sw - e, sw + e, y1, y1 + e, -t - 0.004, t + 0.004, '#d8f0ff', 1.9, null, GLOW);
-      pbox(-sw - e, sw + e, y0 - e, y0, -t - 0.004, t + 0.004, '#d8f0ff', 1.9, null, GLOW);
-      for (const s of [-1, 1]) pbox(s < 0 ? -sw - e : sw, s < 0 ? -sw : sw + e, y0, y1, -t - 0.004, t + 0.004, '#d8f0ff', 1.9, null, GLOW);
-      // scan lines, thin and faint, on both faces
-      for (let y = y0 + 0.02; y < y1 - 0.01; y += 0.035) for (const z of [-1, 1]) pbox(-sw + 0.01, sw - 0.01, y, y + 0.004, z * t, z * (t + 0.002), '#a8dcff', 1.25, null, GLOW);
-      // glyphs: short bright bars in rows, as if a page were written on the light
-      for (let y = y1 - 0.08; y > y0 + 0.06; y -= 0.07) {
-        let x = -sw + 0.06;
-        while (x < sw - 0.08) { const g = 0.02 + r() * 0.07; if (r() < 0.8) for (const z of [-1, 1]) pbox(x, Math.min(x + g, sw - 0.06), y, y + 0.018, z * (t + 0.002), z * (t + 0.005), '#f0faff', 1.7, null, GLOW); x += g + 0.02 + r() * 0.03; }
+    case 'pipe_mouth': {
+      // The mouth of a black corrugated plastic pipe (twin-wall HDPE drainage pipe) hanging in the air: the way out of the
+      // Collapse and down into the vat (panels/pipe-slide.js plays the ride). The skin is a true corrugation, a rounded
+      // crest every 85 mm, drawn inside and out with its normals off the wave so the ribs catch the light, dented in two
+      // places. Inside is the smooth inner wall twin-wall pipe has. At the lip, a moulded bell coupling with a rubber
+      // gasket in its throat, its own ribs and a row of moulded lugs; down the skin, a printed spec line, two moulded
+      // couplers with their seal rings, cable-tie hangers, and a lit ID stripe. No rust: it's plastic. What runs along its
+      // floor and over the lip is liquid, simmed and drawn each frame by panels/pipe-goo.js. Past its far end it goes on
+      // as wire, out and then down forever. room-layout.js makes the moulded part solid.
+      const N = F.N, C = Math.max(1.2, h - 0.75), R = PIPE_R, Lz = PIPE_LEN, n = 40, PITCH = 0.085, AMP = 0.03, SKIN = 0.012;
+      const TAU = Math.PI * 2, S = K.solid;
+      const BLACK = '#17191b', BLACK_HI = '#22262a', RUBBER = '#0b0b0c', PRINT = '#c9ccc8';
+      const at = (a, r, z) => P(Math.cos(a) * r, C + Math.sin(a) * r, z);
+      // the crest is flat-topped and the valley narrow, as a moulded corrugation is
+      const wave = (z) => { const c = 0.5 + 0.5 * Math.cos(z / PITCH * TAU); return Math.pow(c, 0.6); };
+      const slope = (z) => (wave(z + 0.002) - wave(z - 0.002)) / 0.004 * AMP;
+      const dent = (a, z) => -0.022 * Math.exp(-(((a - 2.3) * 2.4) ** 2) - ((z + 0.95) * 4) ** 2) - 0.014 * Math.exp(-(((a - 0.5) * 3) ** 2) - ((z + 1.75) * 5) ** 2);
+      const nrm = (a, s, k) => { const l = Math.hypot(1, s); return N(k * Math.cos(a) / l, k * Math.sin(a) / l, -k * s / l); };
+      const rings = []; for (let z = 0; z > -Lz - 1e-6; z -= PITCH / 6) rings.push(z);
+      // the outer skin: corrugated, a satin black with the crests a touch lighter where they're worn by handling
+      for (let j = 0; j + 1 < rings.length; j++) {
+        const z0 = rings[j], z1 = rings[j + 1], crest = wave((z0 + z1) / 2);
+        for (let i = 0; i < n; i++) {
+          const a0 = i / n * TAU, a1 = (i + 1) / n * TAU;
+          const r = (a, z) => R + SKIN + AMP * wave(z) + dent(a, z);
+          K.quad(S, [at(a1, r(a1, z0), z0), at(a0, r(a0, z0), z0), at(a0, r(a0, z1), z1), at(a1, r(a1, z1), z1)],
+            [nrm(a1, slope(z0), 1), nrm(a0, slope(z0), 1), nrm(a0, slope(z1), 1), nrm(a1, slope(z1), 1)], K.C(crest > 0.85 ? BLACK_HI : BLACK, 1), SATIN);
+        }
       }
-      // a faint pool of the same light on the floor under it, where nothing holds it up
-      const [cu, cv] = P(0, 0, 0);
-      K.lathe(cu, cv, [[0, 0.006], [sw * 0.8, 0.006]], col, 0.55, 28, GLOW);
+      // the room has no light, so each crest carries a faint cold sheen along its top, or black plastic is lost on black
+      for (let z = -PITCH; z > -Lz + 0.02; z -= PITCH) {
+        const zc = Math.round(z / PITCH) * PITCH, k = 0.35 + 0.25 * Math.max(0, 1 + zc / Lz);
+        for (let i = 0; i < n; i++) {
+          const a0 = i / n * TAU, a1 = (i + 1) / n * TAU, up = Math.max(0, Math.sin((a0 + a1) / 2) + 0.3);
+          if (up <= 0) continue;
+          rod(K, at(a0, R + SKIN + AMP + dent(a0, zc) + 0.002, zc), at(a1, R + SKIN + AMP + dent(a1, zc) + 0.002, zc), 0.003, '#6f8a96', k * up, GLOW);
+        }
+      }
+      // the smooth inner wall, going dark the deeper you look; the floor under the fluid stained green
+      for (let j = 0; j + 1 < rings.length; j += 3) {
+        const z0 = rings[j], z1 = rings[Math.min(rings.length - 1, j + 3)], deep = -z0 / Lz, lvl = Math.max(0.03, (1 - deep) ** 1.7);
+        for (let i = 0; i < n; i++) {
+          const a0 = i / n * TAU, a1 = (i + 1) / n * TAU, am = (a0 + a1) / 2, wet = Math.sin(am) < -0.6;
+          K.quad(S, [at(a0, R, z0), at(a1, R, z0), at(a1, R, z1), at(a0, R, z1)], N(-Math.cos(am), -Math.sin(am), 0), K.C(wet ? '#1f5a30' : '#1c1f22', lvl), wet ? GLOSS : SATIN);
+        }
+      }
+      // the far end: the cut wall between the skins, and the dark beyond
+      for (let i = 0; i < n; i++) {
+        const a0 = i / n * TAU, a1 = (i + 1) / n * TAU;
+        K.quad(S, [at(a0, R + SKIN + AMP, -Lz), at(a1, R + SKIN + AMP, -Lz), at(a1, R, -Lz), at(a0, R, -Lz)], N(0, 0, -1), K.C('#101214', 1), SATIN);
+        K.quad(S, [at(a0, R, -Lz + 0.02), at(a1, R, -Lz + 0.02), P(0, C, -Lz + 0.02), P(0, C, -Lz + 0.02)], N(0, 0, 1), K.C('#000000', 1), MATTE);
+      }
+      // a ring of quads between two radii at two depths, its normal from `nf`
+      const band = (r0, z0, r1, z1, nf, col, mat = SATIN, lvl = 1) => {
+        for (let i = 0; i < n; i++) {
+          const a0 = i / n * TAU, a1 = (i + 1) / n * TAU, am = (a0 + a1) / 2;
+          K.quad(S, [at(a0, r0, z0), at(a1, r0, z0), at(a1, r1, z1), at(a0, r1, z1)], nf(am), K.C(col, lvl), mat);
+        }
+      };
+      const out = (a) => N(Math.cos(a), Math.sin(a), 0), inn = (a) => N(-Math.cos(a), -Math.sin(a), 0);
+      // THE BELL: a moulded coupling 300 mm long round the lip, swelling out over the skin, with three raised ribs
+      const BO = R + SKIN + AMP + 0.05, BI = R - 0.004, FZ = 0.07, BL = 0.3;
+      band(BI, FZ, BO, FZ, () => N(0, 0, 1), BLACK_HI);                                         // its face
+      band(BO, FZ, BO + 0.01, FZ - 0.015, (a) => N(Math.cos(a) * 0.7, Math.sin(a) * 0.7, 0.7), BLACK_HI);   // a rounded edge
+      band(BO + 0.01, FZ - 0.015, BO + 0.01, FZ - BL, out, BLACK);                              // its barrel
+      band(BO + 0.01, FZ - BL, R + SKIN + AMP, FZ - BL - 0.05, (a) => N(Math.cos(a) * 0.7, Math.sin(a) * 0.7, -0.7), BLACK);   // the taper back onto the skin
+      for (const zr of [FZ - 0.07, FZ - 0.15, FZ - 0.23]) {
+        band(BO + 0.01, zr + 0.012, BO + 0.03, zr + 0.006, (a) => N(Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0.8), BLACK_HI);
+        band(BO + 0.03, zr + 0.006, BO + 0.03, zr - 0.006, out, BLACK_HI);
+        band(BO + 0.03, zr - 0.006, BO + 0.01, zr - 0.012, (a) => N(Math.cos(a) * 0.6, Math.sin(a) * 0.6, -0.8), BLACK_HI);
+      }
+      band(BI, 0, BI, FZ, inn, BLACK);                                                          // the lip inside it
+      band(BI - 0.018, 0.012, BI, 0.012, () => N(0, 0, 1), RUBBER, MATTE);                       // the gasket in its throat
+      band(BI - 0.018, 0.012, BI - 0.018, -0.02, inn, RUBBER, MATTE);
+      band(BI - 0.018, -0.02, BI, -0.02, () => N(0, 0, -1), RUBBER, MATTE);
+      // twelve moulded lugs round the bell's face, and the gate scar where it was injected
+      for (let i = 0; i < 12; i++) {
+        const a = (i + 0.5) / 12 * TAU, r0 = BO - 0.02;
+        const p0 = at(a - 0.04, r0, FZ), p1 = at(a + 0.04, r0, FZ), p2 = at(a + 0.04, r0 + 0.035, FZ), p3 = at(a - 0.04, r0 + 0.035, FZ);
+        const lift = (p) => [p[0], p[1], p[2]];
+        K.quad(S, [lift(p0), lift(p1), lift(p2), lift(p3)], N(0, 0, 1), K.C(BLACK_HI, 1.1), SATIN);
+        rod(K, at(a, r0 + 0.017, FZ), at(a, r0 + 0.017, FZ + 0.012), 0.011, BLACK_HI, 1, SATIN);
+      }
+      { const q = at(Math.PI / 2, BO + 0.012, FZ - 0.1); K.ball(q[0], q[1], q[2], 0.012, BLACK_HI, 1, 8, SATIN); }
+      // the goo's dried trails down the bell's face from the bottom of the mouth: thick, glossy, a little clear
+      const R8 = rng(7331);
+      for (let i = 0; i < 9; i++) {
+        const x = (R8() - 0.5) * 0.5, y0 = C - BI - 0.005, len = 0.05 + R8() * 0.16, w = 0.012 + R8() * 0.02;
+        K.quad(S, [P(x - w, y0, FZ + 0.003), P(x + w, y0, FZ + 0.003), P(x + w * 0.5, y0 - len, FZ + 0.003), P(x - w * 0.5, y0 - len, FZ + 0.003)], N(0, 0, 1), K.C('#2bb355', 0.7 + R8() * 0.4), GLOW, null, true);
+        K.ball(x, y0 - len, FZ + 0.006, w * 0.6, '#3dff7a', 1.2, 8, GLOSS);
+      }
+      // two moulded couplers down the skin, each a plain sleeve with a seal ring showing at both ends
+      for (const zc of [-0.95, -1.9]) {
+        const rc = R + SKIN + AMP + 0.03, hw = 0.11;
+        band(rc, zc + hw, rc, zc - hw, out, BLACK);
+        band(rc - 0.03, zc + hw, rc, zc + hw, () => N(0, 0, 1), BLACK);
+        band(rc, zc - hw, rc - 0.03, zc - hw, () => N(0, 0, -1), BLACK);
+        for (const e of [hw + 0.008, -hw - 0.008]) band(rc - 0.022, zc + e + 0.006, rc - 0.022, zc + e - 0.006, out, RUBBER, MATTE);
+        // a lit ID stripe round the coupler: the only colour on it
+        band(rc + 0.001, zc + 0.02, rc + 0.001, zc - 0.02, out, '#2fc9ff', GLOW, 0.9);
+      }
+      // cable-tie hangers: two black ties round the skin, with their heads and cut tails
+      for (const zt of [-0.55, -1.45]) {
+        const rt = R + SKIN + AMP + 0.004;
+        band(rt, zt + 0.0045, rt, zt - 0.0045, out, '#0e0f10', SATIN);
+        const hd = at(Math.PI / 2 + 0.35, rt + 0.012, zt);
+        K.ball(hd[0], hd[1], hd[2], 0.014, '#0e0f10', 1, 6, SATIN);
+        rod(K, hd, at(Math.PI / 2 + 0.55, rt + 0.06, zt), 0.004, '#0e0f10', 1, SATIN);
+      }
+      // the printed spec line along the top, dashes of off-white on the crests (twin-wall pipe has one, every metre)
+      for (let z = -0.42; z > -Lz + 0.1; z -= PITCH) {
+        if (z > -1.06 && z < -0.84) continue;
+        if (z > -2.01 && z < -1.79) continue;
+        const a = Math.PI / 2 + 0.18, zc = Math.round(z / PITCH) * PITCH, r = R + SKIN + AMP + 0.002;
+        K.quad(S, [at(a - 0.04, r, zc + 0.012), at(a + 0.04, r, zc + 0.012), at(a + 0.04, r, zc - 0.012), at(a - 0.04, r, zc - 0.012)], N(Math.cos(a), Math.sin(a), 0), K.C(PRINT, (Math.abs(zc * 7) % 1) < 0.3 ? 0.4 : 0.85), MATTE);
+      }
+      // past its far end the pipe goes on as wire: cyan lines of light running on out into the dark, bending over and
+      // dropping straight down with no bottom. Its path: S1 m straight on, a quarter turn of radius RB, then down DROP m.
+      {
+        const S1 = 5, RB = 3, ARC = RB * Math.PI / 2, DROP = 600, WR = R + AMP + SKIN, WIRE = '#5fe0ff', NS = 12;
+        const z0 = -Lz;
+        const frame = (s) => {   // centre and the cross-section's up axis along the path, in the pipe's (x, y, z)
+          if (s <= S1) return { c: [0, C, z0 - s], up: [0, 1, 0] };
+          if (s <= S1 + ARC) { const th = (s - S1) / RB; return { c: [0, C - RB + RB * Math.cos(th), z0 - S1 - RB * Math.sin(th)], up: [0, Math.cos(th), -Math.sin(th)] }; }
+          return { c: [0, C - RB - (s - S1 - ARC), z0 - S1 - RB], up: [0, 0, -1] };
+        };
+        const ptAt = (s, a) => { const { c, up } = frame(s), x = Math.cos(a) * WR, y = Math.sin(a) * WR; return P(c[0] + x, c[1] + up[1] * y, c[2] + up[2] * y); };
+        const total = S1 + ARC + DROP, glow = (s) => 1.7 * Math.max(0.08, 1 - s / 120);
+        // rings: close together near, further apart as it falls away
+        const ringS = []; for (let s = 0; s <= total; s += s < S1 + ARC ? 0.5 : Math.min(8, 0.5 + (s - S1 - ARC) * 0.06)) ringS.push(s);
+        for (const s of ringS) for (let i = 0; i < 24; i++) rod(K, ptAt(s, i / 24 * TAU), ptAt(s, (i + 1) / 24 * TAU), 0.006, WIRE, glow(s), GLOW);
+        // the long lines down its length, in short pieces so they follow the bend
+        for (let i = 0; i < NS; i++) {
+          const a = i / NS * TAU;
+          for (let j = 0; j + 1 < ringS.length; j++) rod(K, ptAt(ringS[j], a), ptAt(ringS[j + 1], a), 0.006, WIRE, glow(ringS[j]), GLOW);
+        }
+      }
+      return true;
+    }
+    case 'holosign': {
+      // a hologram, not a screen: only what's solid is mesh. A short dark podium with a hand panel on its sloped front
+      // (panels/room-holosign.js lays the palm on it and lights it when you press it), its emitter on top with a lit
+      // ring, and three dark ribs holding up where the globe hangs. The globe itself is light (room-holosign.js).
+      // `look.fluid` ('#rrggbb') tints the light; blue otherwise.
+      const col = p.fluid || '#3aa8ff', pale = '#d8f0ff', [u, v] = P(0, 0, 0);
+      const { R, cy, ph: PH, pw, pd, rw, reach, rTop, rDrop } = holoPodium(p);
+      // the podium: a dark plinth, a lit seam round its foot, a flat-topped body with a lit strip up each front corner,
+      // and on its front (its -z: facing(turn + 180), where room-holosign.js hangs the panels) a reader jutting out with
+      // its top sloped down toward you, the panel's black glass set in it
+      pbox(-pw / 2 - 0.04, pw / 2 + 0.04, 0, 0.06, -pd / 2 - 0.04, pd / 2 + 0.04, '#14171d', 1, null, METAL);
+      pbox(-pw / 2 - 0.02, pw / 2 + 0.02, 0.06, 0.07, -pd / 2 - 0.02, pd / 2 + 0.02, col, 1.6, null, GLOW);
+      pbox(-pw / 2, pw / 2, 0.07, PH, -pd / 2, pd / 2, '#1c2129', 1, null, METAL);
+      pbox(-pw / 2 - 0.01, pw / 2 + 0.01, PH - 0.02, PH, -pd / 2 - 0.01, pd / 2 + 0.01, '#2a313c', 1, null, METAL);
+      for (const sx of [-1, 1]) pbox(sx * (pw / 2 - 0.045), sx * (pw / 2 - 0.03), 0.14, rTop - rDrop - 0.2, -pd / 2 - 0.004, -pd / 2, col, 1.5, null, GLOW);
+      {
+        const zf = -pd / 2 - reach, zb = -pd / 2, y1 = rTop, y0 = rTop - rDrop, foot = y0 - 0.1, n = F.N(0, zf - zb, rDrop);
+        // under it, a block from the podium's face; over it, the slope; its two cheeks, closing it at the sides
+        pbox(-rw / 2, rw / 2, foot, y0, zf, zb, '#1c2129', 1, null, METAL);
+        for (const [x0, x1] of [[rw / 2, -rw / 2], [-rw / 2, rw / 2]]) K.quad(K.solid, [P(x0, y1, zb), P(x1, y1, zb), P(x1, y0, zf), P(x0, y0, zf)], n, K.C('#1c2129', 1), METAL);
+        for (const sx of [-1, 1]) for (const tri of [[P(sx * rw / 2, y0, zf), P(sx * rw / 2, y1, zb), P(sx * rw / 2, y1, zb), P(sx * rw / 2, y0, zb)], [P(sx * rw / 2, y0, zb), P(sx * rw / 2, y1, zb), P(sx * rw / 2, y1, zb), P(sx * rw / 2, y0, zf)]]) K.quad(K.solid, tri, F.N(sx, 0, 0), K.C('#1c2129', 0.92), METAL);
+        pbox(-rw / 2, rw / 2, y0 - 0.012, y0, zf - 0.008, zf, col, 1.6, null, GLOW);
+        const m = 0.025, lift = 0.003, at = (x, t) => P(x, y1 + (y0 - y1) * t + lift, zb + (zf - zb) * t - lift * 0.5);
+        for (const [x0, x1] of [[rw / 2 - m, -rw / 2 + m], [-rw / 2 + m, rw / 2 - m]]) K.quad(K.solid, [at(x0, 0.08), at(x1, 0.08), at(x1, 0.92), at(x0, 0.92)], n, K.C('#070a10', 1), METAL);
+      }
+      // THE PROJECTOR (redesigned 2026-12-01): no globe. A squared spine up off the podium's top into a yoke, and in
+      // the yoke an upright aperture ring facing you, the lens the signs are thrown from and the hole the X-90's beam
+      // goes through to cut the wall (freelook-view.js owHeldPodium carve). Eight iris blades sit inside its rim; the
+      // light in the middle is room-holosign.js's, laid over this. `pt` is the local frame (x across, y up, z to the
+      // back) into the room.
+      const pt = (x, y, z) => P(x, y, z), DARK = '#181c24', EDGE = '#2b323e';
+      const ar = R * 0.74, tube = 0.032, yokeY = cy - ar - 0.12, spineW = 0.07;
+      // the spine: a tapered square post, its front a lit seam
+      pbox(-spineW, spineW, PH, PH + 0.05, -spineW - 0.02, spineW + 0.02, EDGE, 1, null, METAL);
+      pbox(-spineW * 0.7, spineW * 0.7, PH + 0.05, yokeY, -spineW * 0.7, spineW * 0.7, DARK, 1, null, METAL);
+      pbox(-0.008, 0.008, PH + 0.12, yokeY - 0.04, -spineW * 0.7 - 0.004, -spineW * 0.7, col, 1.7, null, GLOW);
+      // the yoke: a bar across under the ring and an arm up each side to its pivots
+      const yx = ar + tube + 0.03;
+      pbox(-yx - 0.025, yx + 0.025, yokeY - 0.03, yokeY + 0.03, -0.035, 0.035, DARK, 1, null, METAL);
+      for (const sx of [-1, 1]) {
+        pbox(sx * yx - 0.025, sx * yx + 0.025, yokeY, cy + 0.03, -0.035, 0.035, DARK, 1, null, METAL);
+        rod(K, pt(sx * (yx - 0.03), cy, 0), pt(sx * (yx + 0.04), cy, 0), 0.03, EDGE, 1, METAL);
+        rod(K, pt(sx * (yx + 0.04), cy, 0), pt(sx * (yx + 0.05), cy, 0), 0.018, col, 1.8, GLOW);
+      }
+      // the aperture: a heavy ring upright across the front, a lit line round its inner lip, and the iris blades
+      const N = 32, ringAt = (r, i, z = 0) => { const a = i / N * Math.PI * 2; return pt(Math.cos(a) * r, cy + Math.sin(a) * r, z); };
+      for (let i = 0; i < N; i++) {
+        rod(K, ringAt(ar, i), ringAt(ar, i + 1), tube, DARK, 1, METAL);
+        rod(K, ringAt(ar - tube * 0.9, i, -tube * 0.6), ringAt(ar - tube * 0.9, i + 1, -tube * 0.6), 0.006, col, 1.9, GLOW);
+        if (i % 4 === 0) rod(K, ringAt(ar + tube * 0.7, i), ringAt(ar + tube * 1.5, i), 0.012, EDGE, 1, METAL);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a0 = i / 8 * Math.PI * 2, a1 = a0 + 0.55, r0 = ar - tube * 0.8, r1 = ar * 0.62;
+        const q = (a, r) => pt(Math.cos(a) * r, cy + Math.sin(a) * r, 0.004);
+        K.quad(K.solid, [q(a0, r0), q(a1, r0), q(a1 + 0.25, r1), q(a0 + 0.25, r1)], F.N(0, 0, -1), K.C('#12151b', 1), METAL);
+      }
+      return true;
+    }
+    case 'gearpod': {
+      // the Broadcast's starter-gear pod (plugins/prologue gearbag), the old television's twin (room-mesh.js 'crt',
+      // `style: 'pearl'`): the same pool of light, chrome stem and pearl shell seamed in cyan, a wide shallow cradle on
+      // top. Its lid and the bag inside are panels/gear-pod.js's, lifted when the server opens it (`gear_cabinet`).
+      const S = GEARPOD.stand, CYAN = '#3fe2ff', PALE = '#bdf4ff', PEARL = '#e9eef2', IVORY = '#d6dbdf', CHROME = '#d3d9e0', SMOKE = '#12161b';
+      const [u, v] = P(0, 0, 0), bw = GEARPOD.w, bd = GEARPOD.d, y0 = S, y1 = S + GEARPOD.h;
+      K.lathe(u, v, [[0, 0], [0.26, 0], [0.26, 0.03], [0.24, 0.045], [0, 0.05]], '#2a2f36', 1, 40, GLOSS);
+      K.lathe(u, v, [[0.262, 0.004], [0.3, 0.004], [0.3, 0.012], [0.262, 0.012]], CYAN, 1.7, 40, GLOW);
+      K.lathe(u, v, [[0.16, 0.05], [0.19, 0.05], [0.19, 0.054], [0.16, 0.054]], PALE, 1.4, 32, GLOW);
+      K.lathe(u, v, [[0.11, 0.05], [0.08, 0.1], [0.04, 0.2], [0.03, S * 0.55], [0.03, S - 0.12], [0.05, S - 0.06], [0.1, S - 0.01], [0, S]], CHROME, 1.05, 28, METAL);
+      for (const y of [S * 0.38, S * 0.62]) K.lathe(u, v, [[0.06, y - 0.006], [0.075, y - 0.006], [0.075, y + 0.006], [0.06, y + 0.006]], PALE, 1.5, 28, GLOW);
+      // the cradle: a pearl tray, chamfered corners, a dark well inside for the bag to sit in
+      pbox(-bw / 2, bw / 2, y0, y0 + 0.03, -bd / 2, bd / 2, PEARL, 1, null, GLOSS);
+      pbox(-bw / 2, -bw / 2 + 0.025, y0, y1, -bd / 2 + 0.02, bd / 2 - 0.02, PEARL, 1, null, GLOSS);
+      pbox(bw / 2 - 0.025, bw / 2, y0, y1, -bd / 2 + 0.02, bd / 2 - 0.02, PEARL, 1, null, GLOSS);
+      pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, -bd / 2, -bd / 2 + 0.025, PEARL, 1, null, GLOSS);
+      pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, bd / 2 - 0.025, bd / 2, PEARL, 1, null, GLOSS);
+      pbox(-bw / 2 + 0.025, bw / 2 - 0.025, y0 + 0.03, y0 + 0.034, -bd / 2 + 0.025, bd / 2 - 0.025, SMOKE, 1, null, GLOSS);
+      // its face: an ivory plate, a chrome flash down each side, cyan seams top and foot, a lamp under a smoked strip
+      pbox(-bw / 2 + 0.03, bw / 2 - 0.03, y0 + 0.02, y1 - 0.02, bd / 2, bd / 2 + 0.006, IVORY, 1, null, SATIN);
+      for (const sx of [-1, 1]) pbox(sx * (bw / 2) - 0.004, sx * (bw / 2) + 0.004, y0 + 0.02, y1 - 0.02, -0.08, 0.08, CHROME, 1.05, null, METAL);
+      for (const yy of [y0 + 0.002, y1 - 0.006]) pbox(-bw / 2 + 0.02, bw / 2 - 0.02, yy, yy + 0.004, bd / 2 - 0.004, bd / 2 + 0.008, CYAN, 1.6, null, GLOW);
+      pbox(-0.12, 0.12, y0 + 0.06, y0 + 0.1, bd / 2 + 0.006, bd / 2 + 0.01, SMOKE, 1, null, GLOSS);
+      pbox(0.08, 0.1, y0 + 0.072, y0 + 0.088, bd / 2 + 0.01, bd / 2 + 0.013, CYAN, 1.8, null, GLOW);
       return true;
     }
     case 'morphex': {
@@ -1918,13 +2168,15 @@ export function drawDecorForm(K, F, p) {
       const k = p.decor?.key, c = p.decor?.entry;
       if (!k || c == null) return true;
       const L = K.L, wall = p.wall, along = wall === 'left' || wall === 'right' ? p.v : p.u;
-      const ALONG = new Set(['screens', 'signs', 'lamps']);
+      const ALONG = new Set(['screens', 'signs', 'lamps', 'drops', 'sconces']);
       let e = c;
       if (p.form === 'walldecor') { if (wall) e = { ...c, wall, [ALONG.has(k) ? 'along' : 'at']: along }; }
       else if (Array.isArray(c)) { e = c.slice(); e[0] = p.u; e[1] = p.v; }
       else e = { ...c, at: [p.u, p.v] };
       const H = L.h || 2.6;
-      drawDecor(K, { ...L, spec: { ...L.spec, decor: { [k]: [e] } } }, { H, D: L.d, hu: L.w / 2, T: 0.14, DH: 2.05, lampOn: K.lampOn !== false, lamps: K.lamps || [], runs: [], fine: !!K.fine, accent: null, TEX: {} });
+      // a wall light is one point of its set (decor.sconces.points), drawn as the set with that point alone
+      const one = k === 'sconces' ? { sconces: { y: e.y, hex: e.hex, kind: e.kind, points: [[e.wall, e.along]] } } : { [k]: [e] };
+      drawDecor(K, { ...L, spec: { ...L.spec, decor: one } }, { H, D: L.d, hu: L.w / 2, T: 0.14, DH: 2.05, lampOn: K.lampOn !== false, lamps: K.lamps || [], runs: [], fine: !!K.fine, accent: null, TEX: {} });
       return true;
     }
     case 'planter': {

@@ -35,7 +35,7 @@
           "y": 400
         },
         "message": "thumbs through a clipboard that has clearly been rained on.",
-        "next": "bsm_12",
+        "next": "stg_0",
         "type": "npc_action"
       },
       "bsm_12": {
@@ -104,7 +104,7 @@
           "x": 740,
           "y": 560
         },
-        "next": "bsm_19",
+        "next": "stg_1",
         "style": "narration",
         "text": "A young runner is up against a wall, hands flat, breathing hard. A vacuum-sealed brick of something green sits on the pavement between him and the officer.",
         "type": "say"
@@ -184,7 +184,7 @@
           "y": 880
         },
         "message": "waits. The answer takes a while.",
-        "next": "bsm_26",
+        "next": "stg_2",
         "type": "npc_action"
       },
       "bsm_26": {
@@ -253,7 +253,7 @@
           "y": 1040
         },
         "message": "enters the frame.",
-        "next": "bsm_32",
+        "next": "stg_3",
         "type": "npc_action"
       },
       "bsm_32": {
@@ -281,7 +281,7 @@
           "y": 1040
         },
         "message": "enters the frame.",
-        "next": "bsm_35",
+        "next": "stg_4",
         "type": "npc_action"
       },
       "bsm_35": {
@@ -317,7 +317,7 @@
           "x": 740,
           "y": 1200
         },
-        "next": "bsm_39",
+        "next": "stg_5",
         "style": "raw",
         "text": "That was nine months ago, Nadre.",
         "type": "say"
@@ -405,7 +405,7 @@
           "y": 1520
         },
         "message": "enters the frame.",
-        "next": "bsm_47",
+        "next": "stg_6",
         "type": "npc_action"
       },
       "bsm_47": {
@@ -452,7 +452,7 @@
           "x": 80,
           "y": 1680
         },
-        "next": "bsm_51",
+        "next": "stg_7",
         "style": "raw",
         "text": "Nothing comes out of the locker downstairs.",
         "type": "say"
@@ -502,7 +502,7 @@
           "x": 80,
           "y": 1840
         },
-        "next": "bsm_56",
+        "next": "stg_8",
         "style": "narration",
         "text": "Ordway's cruiser, parked. Engine ticking as it cools. He doesn't get out for a long moment.",
         "type": "say"
@@ -521,7 +521,7 @@
           "x": 520,
           "y": 1840
         },
-        "next": "bsm_58",
+        "next": "stg_9",
         "style": "raw",
         "text": "People ask if it gets to you.",
         "type": "say"
@@ -659,6 +659,106 @@
         "next": "bsm_10",
         "npc_id": "npc_pd_officer",
         "type": "npc_anchor"
+      },
+      "stg_0": {
+        "_vine": {
+          "x": 300,
+          "y": 440
+        },
+        "mood": "tired",
+        "next": "bsm_12",
+        "npc_id": "npc_pd_officer",
+        "type": "staging"
+      },
+      "stg_1": {
+        "_vine": {
+          "x": 740,
+          "y": 600
+        },
+        "mood": "stern",
+        "next": "bsm_19",
+        "npc_id": "npc_pd_officer",
+        "type": "staging"
+      },
+      "stg_2": {
+        "_vine": {
+          "x": 80,
+          "y": 920
+        },
+        "mood": "sad",
+        "next": "bsm_26",
+        "npc_id": "npc_pd_officer",
+        "type": "staging"
+      },
+      "stg_3": {
+        "_vine": {
+          "x": 300,
+          "y": 1080
+        },
+        "mood": "stern",
+        "next": "bsm_32",
+        "npc_id": "npc_gate_sergeant",
+        "type": "staging"
+      },
+      "stg_4": {
+        "_vine": {
+          "x": 960,
+          "y": 1080
+        },
+        "mood": "happy",
+        "next": "bsm_35",
+        "npc_id": "npc_gate_trooper",
+        "type": "staging"
+      },
+      "stg_5": {
+        "_vine": {
+          "x": 740,
+          "y": 1240
+        },
+        "anim": "sigh",
+        "next": "bsm_39",
+        "npc_id": "npc_gate_sergeant",
+        "type": "staging"
+      },
+      "stg_6": {
+        "_vine": {
+          "x": 300,
+          "y": 1560
+        },
+        "mood": "bored",
+        "next": "bsm_47",
+        "npc_id": "npc_precinct_guard",
+        "type": "staging"
+      },
+      "stg_7": {
+        "_vine": {
+          "x": 80,
+          "y": 1720
+        },
+        "mood": "smirking",
+        "next": "bsm_51",
+        "npc_id": "npc_precinct_guard",
+        "type": "staging"
+      },
+      "stg_8": {
+        "_vine": {
+          "x": 80,
+          "y": 1880
+        },
+        "mood": "tired",
+        "next": "bsm_56",
+        "npc_id": "npc_pd_officer",
+        "type": "staging"
+      },
+      "stg_9": {
+        "_vine": {
+          "x": 520,
+          "y": 1880
+        },
+        "anim": "sigh",
+        "next": "bsm_58",
+        "npc_id": "npc_pd_officer",
+        "type": "staging"
       }
     }
   },

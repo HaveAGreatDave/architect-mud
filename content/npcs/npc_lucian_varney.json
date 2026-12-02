@@ -243,7 +243,8 @@
     ],
     "personality": "vendor",
     "post": "furn_dealer_marrow_desk",
-    "post_gap": 0.5
+    "post_gap": 0.5,
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_kestrel_7b",

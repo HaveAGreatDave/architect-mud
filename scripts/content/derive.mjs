@@ -1028,6 +1028,37 @@ export function deriveMapName(map, zoneById) {
   return derived || null;
 }
 
+// ── A terrain tile's name ────────────────────────────────────────────────────
+/**
+ * A plain patch of ground has no name of its own. It's called by what it is and
+ * where it is: "Grasslands X:301 Y:90" (with " Z:-1" off ground level). Hundreds of tiles used to share one
+ * invented name ("Coldwater Basin" on 684 of them), which made a name useless for
+ * finding a tile and gave every stretch of dirt a title it hadn't earned.
+ *
+ * `zones.name` stays NOT NULL. A zone file that omits `name` gets this one at
+ * read time (readContentTree), and export drops a name that equals it, so the
+ * files carry only names somebody chose. An authored name always wins, which is
+ * how a camp, a landmark or a quest target on open ground keeps its own.
+ *
+ * Pure terrain means: a tile on map_world, not a building, painted a terrain whose
+ * palette entry has a `place` label. Streets, lots, docks and the sewer have no
+ * `place`, so they still need an authored name.
+ *
+ * @returns {string|null}  null when the tile isn't pure terrain
+ */
+export function terrainTileName(zone, palette) {
+  if (zone?.map_id !== 'map_world') return null;
+  const f = zone.flags || {};
+  if (f.is_building || f.building_type || f.building_name || Object.prototype.hasOwnProperty.call(f, 'facade')) return null;
+  const place = palette?.terrains?.[resolveTerrain(zone)]?.place;
+  if (typeof place !== 'string' || !place.trim()) return null;
+  if (!Number.isFinite(zone.grid_x) || !Number.isFinite(zone.grid_y)) return null;
+  // The floor only when it isn't ground level: the Basin has water at two depths
+  // under one X and Y, and those must not share a name.
+  const z = Number(zone.grid_z) || 0;
+  return `${place.trim()} X:${zone.grid_x} Y:${zone.grid_y}${z ? ` Z:${z}` : ''}`;
+}
+
 // The four directions a grid step can take. (x, y) only — see the vertical note.
 export const CARDINAL = Object.freeze({ north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] });
 

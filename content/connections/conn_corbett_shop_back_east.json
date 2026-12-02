@@ -1,0 +1,9 @@
+{
+  "a": "zone_corbett_shop_back",
+  "b": "zone_corbett_shop",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_corbett_shop_back_east",
+  "lockable": false,
+  "one_way": false
+}

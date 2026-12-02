@@ -220,7 +220,8 @@
       "a pressed uniform shirt and slacks",
       "a headset slung around the neck"
     ],
-    "personality": "charter_pilot"
+    "personality": "charter_pilot",
+    "trade": "pilot"
   },
   "home_activities": [],
   "home_zone": "zone_apt_4",

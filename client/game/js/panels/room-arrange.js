@@ -21,9 +21,9 @@
 
 import { STRIDE } from './gl/ballpark-mesh.js';
 import { buildRoom } from './gl/room-mesh.js';
-import { roomLayout, resolveSpot, spotFits, pieceHangs, cleanSpot, dimsOf, placeSpot, balconyDecks } from '../../../shared/room-layout.js';
+import { roomLayout, resolveSpot, spotFits, pieceHangs, cleanSpot, dimsOf, placeSpot, balconyDecks, stackSpotAt, stackPlace } from '../../../shared/room-layout.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
-import { sheetRuns, snapRun, gridAlong, laidIn, WALL_GRID_M } from './room-sheets.js';
+import { sheetRuns, sheetDecals, snapRun, gridAlong, laidIn, WALL_GRID_M } from './room-sheets.js';
 
 const CSS = await loadCss(new URL('./room-arrange.css', import.meta.url));
 function ensureStyles() {
@@ -45,18 +45,29 @@ const FOV = 30;
 const PITCH = [-1.38, -0.42];
 const ZOOM = [0.35, 1.7];
 const NONE = { data: new Float32Array(0), n: 0 };
+const NO_WALLS = new Set();
+const STAND_DOT = 0.35;   // a wall stands when the view looks this squarely at it from inside: the far walls
+// The walls on the far side of a view looking along `yaw`: they stand, with their pictures and posters on them, and the
+// near ones come down so you can see in. Each wall's outward normal in the room's frame against the view's heading.
+export function standWalls(L, yaw) {
+  const x = Math.sin(yaw), z = Math.cos(yaw), [rx, , rz] = L.r, [fx, , fz] = L.f;
+  const u = x * rx + z * rz, v = -(x * fx + z * fz);
+  const out = new Set();
+  for (const [w, nu, nv] of [['left', -1, 0], ['right', 1, 0], ['front', 0, -1], ['back', 0, 1]]) if (u * nu + v * nv > STAND_DOT) out.add(w);
+  return out;
+}
 const BACK_OF = { 0: 'back', 90: 'left', 180: 'front', 270: 'right' };
 const quarter = (t) => (((Math.round((Number(t) || 0) / 90) * 90) % 360) + 360) % 360;
 const clamp = (x, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, x)));
 const snap = (x) => Math.round(x / GRID) * GRID;
 const LAID_UP = 0.012, LAID_IN = 0.06; // a hung piece laid on the floor at its wall's foot (as room-sheets.js lays a run)
 const sameSpot = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
-const spotText = (s) => (s.wall ? `${s.wall}:${s.along}` : `${s.at[0]},${s.at[1]},${s.turn}`);
+const spotText = (s) => (s.on ? `on:${s.on}:${s.x}:${s.turn || 0}` : s.wall ? `${s.wall}:${s.along}` : `${s.at[0]},${s.at[1]},${s.turn}`);
 
 // ── the walls down ──────────────────────────────────────────────────────────────────────────────
 // A batch with what's past the walls dropped, the ceiling dropped, and the walls cut at CUT, the furniture's
 // runs ('kit') kept whole. Triangles are classed by their middle in the room's own frame.
-function cutBatch(b, L, inner, outer) {
+function cutBatch(b, L, inner, outer, stand = NO_WALLS) {
   if (!b?.n) return b;
   const src = b.data, n = b.n, H = L.h;
   const [ax, , az] = L.at, [rx, , rz] = L.r, [fx, , fz] = L.f, fl = L.floor || 0;
@@ -67,7 +78,9 @@ function cutBatch(b, L, inner, outer) {
   const copy = (o) => { out.set(src.subarray(o, o + STRIDE), on * STRIDE); on++; };
   const lerp = (o1, o2, t) => { const base = on * STRIDE; for (let k = 0; k < STRIDE; k++) out[base + k] = src[o1 + k] + (src[o2 + k] - src[o1 + k]) * t; out[base + 11] = src[o1 + 11]; on++; };
   const inBox = (u, v, B, pad) => B.some((q) => u > q[0] - pad && u < q[1] + pad && v > q[2] - pad && v < q[3] + pad);
-  const laid = layPlan(src, kit, L);
+  const laid = layPlan(src, kit, L).map((q) => (q && stand.has(q.wall) ? null : q));
+  const hu = L.w / 2, D = L.d;
+  const wallOf = (u, v) => { const g = [['left', u + hu], ['right', hu - u], ['front', v], ['back', D - v]]; return g.sort((p, q) => p[1] - q[1])[0][0]; };
   for (let t = 0; t + 2 < n; t += 3) {
     while (ki < kit.length && kit[ki][0] + kit[ki][1] <= t) ki++;
     const isKit = ki < kit.length && t >= kit[ki][0];
@@ -77,6 +90,9 @@ function cutBatch(b, L, inner, outer) {
     if (!inBox(u, v, outer, 0)) continue;
     grow(6);
     if (isKit) {
+      // furniture past the walls is next door's (a building's shells, room-stage.js withShells): it can't be picked
+      // here, so it isn't shown, even standing against the shared wall inside the wall's own band
+      if (!inBox(u, v, inner, 0.05)) continue;
       const last = kitOut[kitOut.length - 1];
       if (last && last[0] + last[1] === on) last[1] += 3; else kitOut.push([on, 3]);
       copy(o0); copy(o1); copy(o2);
@@ -90,6 +106,8 @@ function cutBatch(b, L, inner, outer) {
       copy(o0); copy(o1); copy(o2);
       continue;
     }
+    // a wall standing (the far side of the view, standWalls): whole, with what hangs on it
+    if (stand.size && stand.has(wallOf(u, v))) { copy(o0); copy(o1); copy(o2); continue; }
     // a wall, its glass or its trim: what's under the cut
     // and what's below the floor past the walls: the building's own face, down to the street
     if (Math.max(ys[0], ys[1], ys[2]) < -0.02) continue;
@@ -170,9 +188,11 @@ function floorsOf(L) {
   out.push(...balconyDecks(L.spec));
   return out;
 }
-export function cutaway(m, L) {
+// `stand`: the walls left standing, whole, with what hangs on them (the far side of the view, standWalls); the rest
+// are cut to a stub. Without it every wall comes down.
+export function cutaway(m, L, stand = NO_WALLS) {
   const inner = floorsOf(L), outer = inner.map((q) => [q[0] - PAST, q[1] + PAST, q[2] - PAST, q[3] + PAST]);
-  const cut = (b) => cutBatch(b, L, inner, outer);
+  const cut = (b) => cutBatch(b, L, inner, outer, stand);
   return { ...m, solid: cut(m.solid), glass: cut(m.glass), screen: pinch(m.screen, L, outer), view: NONE, textured: new Map([...m.textured].map(([key, b]) => [key, cut(b)])) };
 }
 // The screens past the walls (a sign in the lobby next door) folded to nothing where they are: the TV's picture is
@@ -193,8 +213,8 @@ function pinch(b, L, outer) {
 // room-stage.js gives it the Stage's own pieces: `S` (spec, pieces, L), the renderer `R`, `rebuild()` to lay the
 // room out again, `opts()` the room's build options ({ seed, lampOn }), `send(cmd)`, and `done(saved)` when it
 // closes: `saved` is the pieces as saved, or null for a cancel.
-// `admin` is the staff mode on a local server (plugins/roomstage adminHere): every piece moves (red refuses it as it
-// does a player: nothing overlaps or stands in a way through), the Furniture menu adds any furniture item, and Remove takes one out.
+// `admin` is the staff mode on a local server (plugins/roomstage adminHere): every piece moves (red is shown but staff can
+// still put it down, as in a hallway), the Furniture menu adds any furniture item, and Remove takes one out.
 // `sendSilent(cmd)` asks for the menu's catalog without a line in the log.
 // `ray` (optional): the host's own ray under a point of the picture ((sx, sy) as shares of its box, to { eye, dir } in the
 // room's frame), for a host whose lens isn't this one's FOV (a room walked in GLASS, freelook-view.js owArrangeStart)
@@ -208,6 +228,8 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   const saved = new Map(S.pieces.map((p) => [p.id, p.spot]));
   // the pieces picked together (Shift or Ctrl click): a drag moves them all, R turns each
   const picked = new Set();
+  // the walls standing (standWalls), from where the view is headed; a quarter turn of the view brings others up
+  let stand = NO_WALLS, standKey = '';
   let sel = null, hover = null, held = null, pend = null, bad = new Set(), saving = false, closed = false, escArmed = 0;
   const cuts = new WeakMap();
 
@@ -237,6 +259,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
         <button type="button" data-a="turnl" title="Turn it left (Shift+R)" aria-label="Turn it left" disabled>&#8634;</button>
         <button type="button" data-a="turnr" title="Turn it right (R)" aria-label="Turn it right" disabled>&#8635;</button>
         <button type="button" data-a="back" title="Put it back where it was (Backspace)" disabled>Put back</button>
+        <button type="button" data-a="peel" title="Take the poster down and carry it (Delete)" hidden>Take down</button>
         ${admin ? '<button type="button" data-a="remove" title="Take it out of the room (Delete)" disabled>Remove</button>' : ''}
       </span>
       ${admin ? '<span class="ra-group"><button type="button" class="ra-add" data-a="menu" title="Add a piece of furniture (F)">+ Furniture</button></span>' : ''}
@@ -259,7 +282,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   const spotOf = (id) => (draft.has(id) ? draft.get(id) : saved.get(id));
   // what Save sends: the moved pieces, the new ones and the ones taken out
   const moved = () => [...draft].filter(([id, s]) => !added.has(id) && !removed.has(id) && !sameSpot(s, saved.get(id)));
-  const changeCount = () => moved().length + added.size + removed.size + sheetMoves().length + sheetAdds.size;
+  const changeCount = () => moved().length + added.size + removed.size + sheetMoves().length + sheetAdds.size + sheetPeel.size;
   const pieceOf = (id) => S.pieces.find((p) => p.id === id) || added.get(id) || null;
   // the pieces as the room is drawn from them: the draft over the saved, the new ones in, the removed ones and the
   // one in your hand out
@@ -271,7 +294,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   const othersOf = (id, skip = null) => [...S.pieces, ...added.values()].filter((p) => p.id !== id && !p.annex && !removed.has(p.id) && !skip?.has(p.id)).map(withDraft);
   const fits = (p, spot) => spotFits(S.spec, othersOf(p.id), p, spot, { byHand: true });
   const dimsOfPiece = (p) => p.dims || dimsOf(p.arche);
-  const snapshot = () => ({ draft: new Map(draft), added: new Map(added), removed: new Set(removed), sheetDraft: new Map(sheetDraft), sheetAdds: new Map(sheetAdds) });
+  const snapshot = () => ({ draft: new Map(draft), added: new Map(added), removed: new Set(removed), sheetDraft: new Map(sheetDraft), sheetAdds: new Map(sheetAdds), sheetPeel: new Map(sheetPeel) });
   function remember() {
     undo.push(snapshot());
     if (undo.length > 100) undo.shift();
@@ -318,12 +341,14 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   // it to the new spot. The Posters menu adds a roll the player carries; it goes up on Save, with its set's run.
   const sheetDraft = new Map();     // set -> { wall, along }
   const sheetAdds = new Map();      // 'inv:<row>' -> the carried sheet
+  const sheetPeel = new Map();      // a hung sheet's id -> the sheet, coming down on Save (into the player's hands)
+  let selSheet = null;              // the hung sheet picked (a click on it, no drag)
   let stock = null, sheetHeld = null, paintAsked = false;
   const glassWalls = new Set(Array.isArray(S.spec?.glass) ? S.spec.glass : []);
   const savedSheetSpot = (set) => S.sheets.find((s) => s.set === set && s.spot?.wall)?.spot || null;
   const sheetSpotNow = (set) => (sheetHeld?.set === set ? sheetHeld.spot : sheetDraft.get(set)) || null;
   function sheetsNow(list = S.sheets) {
-    return [...list, ...sheetAdds.values()].map((s) => { const sp = sheetSpotNow(s.set); return sp ? { ...s, spot: sp } : s; });
+    return [...list.filter((s) => !sheetPeel.has(s.id)), ...sheetAdds.values()].map((s) => { const sp = sheetSpotNow(s.set); return sp ? { ...s, spot: sp } : s; });
   }
   const sheetMoves = () => [...sheetDraft].filter(([set, sp]) => !sameSpot(sp, savedSheetSpot(set)));
   const runsHere = () => (S.L ? sheetRuns(S.L, sheetsNow()) : []);
@@ -344,10 +369,34 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     const hit = floorAt(x, y);
     if (!hit) return null;
     for (const r of runsHere()) {
+      if (stand.has(r.run.wall)) { const w = wallAt(x, y, r.run.wall), pad = 0.04; if (w && Math.abs(w[0] - r.run.c) < r.width / 2 + pad && Math.abs(w[1] - r.run.y) < r.height / 2 + pad) return r; continue; }
       const q = laidRect(r.run, r.width / 2, r.height), us = q.map((p) => p[0]), vs = q.map((p) => p[1]), pad = 0.04;
       if (hit[0] > Math.min(...us) - pad && hit[0] < Math.max(...us) + pad && hit[1] > Math.min(...vs) - pad && hit[1] < Math.max(...vs) + pad) return r;
     }
     return null;
+  }
+  // the one sheet under a point on the screen: each sheet's decal (laid or standing, as the stage draws it) projected
+  function sheetAt(x, y) {
+    if (!S.L) return null;
+    const w = host.clientWidth || 1, h = host.clientHeight || 1, list = sheetsNow();
+    for (const d of sheetDecals(S.L, runsHere(), new Set(), { laid: (wall) => !stand.has(wall) })) {
+      const m = /^sheets:([^:]+):(\d+|joined)$/.exec(d.key || '');
+      if (!m) continue;
+      const q = d.quad.map((p) => R.project(p, w, h));
+      if (q.some((p) => !p)) continue;
+      let inside = false;
+      for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i].y > y) !== (q[j].y > y) && x < ((q[j].x - q[i].x) * (y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) inside = !inside;
+      if (inside) { const s = list.find((t) => t.set === m[1] && (m[2] === 'joined' || String(t.slot) === m[2])); if (s) return s; }
+    }
+    return null;
+  }
+  function peelSheet(s) {
+    if (!s) return;
+    remember();
+    if (sheetAdds.has(s.id)) sheetAdds.delete(s.id); else sheetPeel.set(s.id, s);
+    selSheet = null;
+    repaintSheets(); drawPosterMenu(); sync();
+    say(`${s.name || s.title || 'The poster'} comes down when you save.`, true);
   }
   // the wall nearest a point on the floor, and where along it the run's middle goes: right against the next run if
   // it's that close, else on the wall grid
@@ -393,6 +442,9 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
       return toPieces(p, cleanSpot({ wall, along: clamp(Math.round((side ? v : u) / WALL_GRID_M) * WALL_GRID_M, lo, hi) }));
     }
     if (free) return cleanSpot({ at: [u, v], turn });
+    // over a table, a desk or a dresser with room on its top: it stands on it (stackSpotAt)
+    const top = stackSpotAt(sp, othersOf(p.id), p, u, v, turn);
+    if (top) return top;
     const gaps = { back: D - (v + hd), left: u - hw + hu, front: v - hd, right: hu - (u + hw) }, back = BACK_OF[turn];
     if (gaps[back] < SNAP) return toPieces(p, onWall(back));
     // another wall near: the piece turns its back to it, the way furniture stands along a wall
@@ -422,7 +474,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     if (bu === null && bv === null) return spot;
     return cleanSpot({ at: [spot.at[0] + (bu || 0), spot.at[1] + (bv || 0)], turn: spot.turn });
   }
-  const placeOf = (p, spot) => resolveSpot(S.spec, spot, dimsOfPiece(p));
+  const placeOf = (p, spot) => (spot?.on && stackPlace(S.spec, othersOf(p.id), spot, dimsOfPiece(p))) || resolveSpot(S.spec, spot, dimsOfPiece(p));
 
   // ── the camera ──
   const box = () => { const fs = floorsOf(S.L); return [Math.min(...fs.map((q) => q[0])), Math.max(...fs.map((q) => q[1])), Math.min(...fs.map((q) => q[2])), Math.max(...fs.map((q) => q[3]))]; };
@@ -472,6 +524,16 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     const L = S.L, o = L.local(eye), dl = [d[0] * L.r[0] + d[2] * L.r[2], -(d[0] * L.f[0] + d[2] * L.f[2]), d[1]];
     return { o, d: dl };
   }
+  // where the ray under a point meets a wall's plane: [along, height], along as the wall runs (v on a side wall, u on
+  // the front or back), or null
+  function wallAt(x, y, wall) {
+    const { o, d } = rayAt(x, y), hu = S.L.w / 2, side = wall === 'left' || wall === 'right', i = side ? 0 : 1;
+    const at = wall === 'left' ? -hu : wall === 'right' ? hu : wall === 'front' ? 0 : S.L.d;
+    if (Math.abs(d[i]) < 1e-6) return null;
+    const s = (at - o[i]) / d[i];
+    if (s <= 0) return null;
+    return [o[side ? 1 : 0] + d[side ? 1 : 0] * s, o[2] + d[2] * s];
+  }
   function floorAt(x, y, at = 0) {
     const { o, d } = rayAt(x, y);
     if (d[2] > -1e-4) return null;
@@ -482,7 +544,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   function boxOf(p) {
     const q = Math.round(quarter(p.turn) / 90) % 2, hw = (q ? p.d : p.w) / 2, hd = (q ? p.w : p.d) / 2;
     const hung = pieceHangs(p);
-    if (hung && p.wall) {
+    if (hung && p.wall && !stand.has(p.wall)) {
       const hu = S.L.w / 2, D = S.L.d, a0 = LAID_IN, a1 = LAID_IN + Math.max(0.15, p.h);
       if (p.wall === 'left') return [-hu + a0, -hu + a1, p.v - p.w / 2, p.v + p.w / 2, 0, 0.1];
       if (p.wall === 'right') return [hu - a1, hu - a0, p.v - p.w / 2, p.v + p.w / 2, 0, 0.1];
@@ -496,7 +558,8 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     const { o, d } = rayAt(x, y);
     let best = null, bt = Infinity;
     for (const p of S.L.placed) {
-      if (p.annex || p.spot?.on) continue;
+      // a piece standing on another (a lamp on a desk) is staff's to pick too
+      if (p.annex || (p.spot?.on && !admin)) continue;
       const b = boxOf(p), lo = [b[0], b[2], b[4]], hi = [b[1], b[3], b[5]];
       let t0 = 0, t1 = Infinity;
       for (let i = 0; i < 3; i++) {
@@ -525,7 +588,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
       for (const b of parts) for (const [first, c] of b.kit || []) { rest.set(b.data.subarray(first * STRIDE, (first + c) * STRIDE), at); at += c * STRIDE; }
       const q = L1.placed.find((x) => x.id === leadId) || L1.placed[0];
       // a hung piece in hand lies on the floor as the room shows it (and is built again when it changes wall)
-      if (q?.wall && list.length === 1 && pieceHangs(list[0][0])) {
+      if (q?.wall && !stand.has(q.wall) && list.length === 1 && pieceHangs(list[0][0])) {
         const L2 = { ...L1, at: S.L.at, r: S.L.r, f: S.L.f, floor: S.L.floor, w: S.L.w, d: S.L.d };
         const lay = layPlan(rest, [[0, rest.length / STRIDE]], L2)[0] || { wall: q.wall, top: (q.mount ?? 1.5) + q.h / 2 };
         layVerts(rest, 0, rest.length / STRIDE, { ...lay, wall: q.wall }, L2);
@@ -546,7 +609,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     held = { id: p.id, ids, p, turn, off: [q.u - hit[0], q.v - hit[1]], spot, ok: true, from: spot, place: placeOf(p, spot), free: false,
       crew: crew.map((c) => { const s = spotOf(c.id), pl = placeOf(c, s); return { p: c, from: s, spot: s, at0: [pl.u, pl.v], turn: quarter(pl.turn), place: pl }; }) };
     held.start = [held.place.u, held.place.v];
-    held.mesh = heldBatch([[p, spot], ...held.crew.map((c) => [c.p, c.spot])], p.id); held.meshTurn = quarter(held.place.turn);
+    held.mesh = heldBatch([[p, spot], ...held.crew.map((c) => [c.p, c.spot])], p.id); held.meshTurn = quarter(held.place.turn); held.meshOn = spot?.on || null;
     sel = p.id;
     rebuild();
     sync();
@@ -568,7 +631,8 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
       held.ok = all.every(([p, s]) => spotFits(S.spec, othersOf(p.id, held.ids), p, s, { byHand: true }));
     }
     // a turn (a wall it snapped to, or R) is built again; a move is only the vertices moved
-    if (quarter(held.place.turn) !== held.meshTurn) { held.mesh = heldBatch([[held.p, held.spot]], held.p.id); held.meshTurn = quarter(held.place.turn); }
+    // onto a top or off it: built again at its new height
+    if (quarter(held.place.turn) !== held.meshTurn || (held.spot?.on || null) !== held.meshOn) { held.meshOn = held.spot?.on || null; held.mesh = heldBatch([[held.p, held.spot]], held.p.id); held.meshTurn = quarter(held.place.turn); }
     else if (held.spot.wall && pieceHangs(held.p)) {
       // a laid piece's vertices are its wall's: moved along it, it's only shifted; onto another, built again
       if (held.meshWall !== held.spot.wall) { held.mesh = heldBatch([[held.p, held.spot]], held.p.id); held.meshWall = held.spot.wall; }
@@ -588,10 +652,11 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     if (!h) return;
     held = null;
     R.setProps(NONE);
-    // red never goes down, staff included: what you see in this mode is what the room lays out, so nothing saved
-    // here overlaps another piece or stands in a way through
+    // red never goes down for a player: nothing they save overlaps another piece or stands in a way through. Staff
+    // put it down anyway (the server places freely for them, arrangeLayout), or a hallway, whose way through is most
+    // of its floor, could never be set up
     const many = h.crew.length > 0;
-    if (keep && h.ok && !sameSpot(h.spot, h.from)) {
+    if (keep && (h.ok || admin) && !sameSpot(h.spot, h.from)) {
       commitMany([[h.id, h.spot], ...h.crew.map((c) => [c.p.id, c.spot])]);
       return;
     }
@@ -605,9 +670,9 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     const to = S.L.world(h.place.u, h.place.v, 0), dx = to[0] - h.mesh.base[0], dz = to[2] - h.mesh.base[2];
     const { rest, out } = h.mesh;
     out.set(rest);
-    const laidShift = h.spot?.wall && pieceHangs(h.p);
+    const hangs = h.spot?.wall && pieceHangs(h.p), laidShift = hangs && !stand.has(h.spot.wall);
     // a laid piece: only its slide along the wall moves it (its mesh was laid at its own wall's foot)
-    for (let i = 0; i < out.length; i += STRIDE) { out[i] += dx; out[i + 1] += laidShift ? 0.01 : LIFT; out[i + 2] += dz; }
+    for (let i = 0; i < out.length; i += STRIDE) { out[i] += dx; out[i + 1] += laidShift ? 0.01 : hangs ? 0 : LIFT; out[i + 2] += dz; }
     R.setProps({ data: out, n: out.length / STRIDE });
   }
 
@@ -631,13 +696,14 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   // ── the bar ──
   function sync() {
     const p = sel ? pieceOf(sel) : null, n = changeCount();
-    nameEl.textContent = p ? (can(p) ? p.name : `${p.name} (fixed)`) : 'Pick a piece';
+    nameEl.textContent = selSheet ? (selSheet.name || selSheet.title || 'Poster') : p ? (can(p) ? p.name : `${p.name} (fixed)`) : 'Pick a piece';
+    btn('peel').hidden = !selSheet; btn('peel').disabled = !selSheet || saving;
     const movable = can(p) && !saving;
     btn('turnl').disabled = btn('turnr').disabled = !movable || pieceHangs(p);
     btn('back').disabled = !movable || !draft.has(sel) || added.has(sel);
     if (admin) btn('remove').disabled = !movable;
     btn('undo').disabled = saving || !undo.length;
-    btn('reset').disabled = saving || !(draft.size || added.size || removed.size || sheetDraft.size || sheetAdds.size);
+    btn('reset').disabled = saving || !(draft.size || added.size || removed.size || sheetDraft.size || sheetAdds.size || sheetPeel.size);
     const save = btn('save');
     save.disabled = saving || !n;
     save.textContent = saving ? 'Saving...' : n ? `Save layout (${n})` : 'Save layout';
@@ -665,13 +731,14 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   function sheetWords() {
     const word = (sp) => `${sp.wall}${Number.isFinite(sp.along) ? `:${sp.along.toFixed(2)}` : ''}`;
     const out = [];
-    for (const [set, sp] of sheetMoves()) for (const s of S.sheets) if (s.set === set) out.push(`sheet:${s.id}@${word(sp)}`);
+    for (const [set, sp] of sheetMoves()) for (const s of S.sheets) if (s.set === set && !sheetPeel.has(s.id)) out.push(`sheet:${s.id}@${word(sp)}`);
     const runs = sheetAdds.size ? runsHere() : [];
     for (const s of sheetAdds.values()) {
       const r = runs.find((x) => x.g.set === s.set)?.run;
       const sp = sheetDraft.get(s.set) || savedSheetSpot(s.set) || (r ? { wall: r.wall, along: r.c } : { wall: 'back' });
       out.push(`sheet+${s.inv}@${word(sp)}`);
     }
+    for (const id of sheetPeel.keys()) out.push(`sheet-${id}`);
     return out;
   }
   function close(saveIt) {
@@ -682,7 +749,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     document.removeEventListener('keydown', onKey, true); document.removeEventListener('keyup', onKeyUp, true); window.removeEventListener('blur', dropKeys); slideKeys.clear();
     el.remove();
     // the posters as saved, until the server's room_sheets says so; hung back on their walls
-    if (saveIt && (sheetDraft.size || sheetAdds.size)) S.sheets = sheetsNow();
+    if (saveIt && (sheetDraft.size || sheetAdds.size || sheetPeel.size)) S.sheets = sheetsNow();
     repaint();
     // saved: the room as it now stands, until the server's own room_piece replaces it (the new pieces with their real ids)
     done(saveIt ? apply(S.pieces) : null);
@@ -700,9 +767,10 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     else if (a === 'turnr' && sel) turnPiece(sel, 1);
     else if (a === 'back' && sel) putBack(sel);
     else if (a === 'remove' && sel) removePiece(sel);
+    else if (a === 'peel' && selSheet) peelSheet(selSheet);
     else if (a === 'menu') toggleMenu();
     else if (a === 'undo') doUndo();
-    else if (a === 'reset') { if (draft.size || added.size || removed.size || sheetDraft.size || sheetAdds.size) { remember(); draft.clear(); added.clear(); removed.clear(); sheetDraft.clear(); sheetAdds.clear(); bad.clear(); sel = null; rebuild(); repaintSheets(); drawPosterMenu(); sync(); } }
+    else if (a === 'reset') { if (draft.size || added.size || removed.size || sheetDraft.size || sheetAdds.size || sheetPeel.size) { remember(); draft.clear(); added.clear(); removed.clear(); sheetDraft.clear(); sheetAdds.clear(); sheetPeel.clear(); selSheet = null; bad.clear(); sel = null; rebuild(); repaintSheets(); drawPosterMenu(); sync(); } }
     else if (a === 'posters') togglePosterMenu();
     else if (a === 'cancel') cancel();
     else if (a === 'save') save();
@@ -717,6 +785,8 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     sheetDraft.clear(); sheetAdds.clear();
     for (const [k, v] of was.sheetDraft) sheetDraft.set(k, v);
     for (const [k, v] of was.sheetAdds) sheetAdds.set(k, v);
+    sheetPeel.clear(); for (const [k, v] of was.sheetPeel) sheetPeel.set(k, v);
+    if (selSheet && sheetPeel.has(selSheet.id)) selSheet = null;
     repaintSheets(); drawPosterMenu();
     if (sel && !pieceOf(sel)) sel = null;
     for (const id of [...picked]) if (!pieceOf(id) || removed.has(id)) picked.delete(id);
@@ -825,7 +895,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     if (sr) {
       // held where it was taken: the pointer's distance from the run's middle along the wall is kept
       const hit = floorAt(x, y), at = hit ? (sr.run.wall === 'left' || sr.run.wall === 'right' ? hit[1] : hit[0]) : sr.run.c;
-      pend = { kind: 'sheet', set: sr.g.set, off: sr.run.c - at, x0: x, y0: y, x, y };
+      pend = { kind: 'sheet', set: sr.g.set, off: sr.run.c - at, x0: x, y0: y, x, y, sheet: sheetAt(x, y) };
       return;
     }
     const p = pick(x, y);
@@ -844,7 +914,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
         if (picked.has(p.id)) { picked.delete(p.id); sel = picked.size ? [...picked].pop() : null; sync(); pend = { kind: 'orbit', x0: x, y0: y, x, y }; return; }
         if (can(p)) picked.add(p.id);
       } else if (!picked.has(p.id)) picked.clear();
-      sel = p.id; sync();
+      sel = p.id; selSheet = null; sync();
       pend = can(p) ? { kind: 'piece', p, x0: x, y0: y, x, y, multi } : { kind: 'orbit', x0: x, y0: y, x, y, fixed: p };
       if (!can(p)) say(`The ${p.name} is fixed in place.`);
       return;
@@ -856,7 +926,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   function boxPick(b) {
     const w = host.clientWidth, h = host.clientHeight, [x0, x1] = [Math.min(b.x0, b.x), Math.max(b.x0, b.x)], [y0, y1] = [Math.min(b.y0, b.y), Math.max(b.y0, b.y)];
     for (const q of S.L.placed) {
-      if (q.annex || q.spot?.on) continue;
+      if (q.annex || (q.spot?.on && !admin)) continue;
       const p = pieceOf(q.id), s = R.project(S.L.world(q.u, q.v, 0.1), w, h);
       if (can(p) && s && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1) { picked.add(q.id); sel = q.id; }
     }
@@ -889,7 +959,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
       return;
     }
     // hovering: what's under the pointer and what it'd do
-    if (sheetPick(x, y)) { hover = null; el.style.cursor = 'grab'; tipEl.hidden = false; tipEl.textContent = 'Poster: drag it along the walls (it snaps to the grid and to the poster beside it)'; tipEl.style.left = `${x + 16}px`; tipEl.style.top = `${y + 12}px`; return; }
+    if (sheetPick(x, y)) { hover = null; el.style.cursor = 'grab'; tipEl.hidden = false; tipEl.textContent = 'Poster: drag it along the walls (it snaps to the grid and to the poster beside it) · click to pick it, Delete takes it down'; tipEl.style.left = `${x + 16}px`; tipEl.style.top = `${y + 12}px`; return; }
     const p = pick(x, y);
     hover = p?.id || null;
     el.style.cursor = p ? (can(p) ? 'grab' : 'not-allowed') : '';
@@ -903,7 +973,9 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     if (held) { putDown(true); return; }
     if (pend?.kind === 'sheet') {
       const h2 = sheetHeld;
+      const tapped = pend.sheet;
       pend = null; sheetHeld = null;
+      if (!h2) { selSheet = tapped || null; if (selSheet) { sel = null; picked.clear(); } sync(); }
       if (h2) {
         remember();
         if (sameSpot(h2.spot, savedSheetSpot(h2.set))) sheetDraft.delete(h2.set); else sheetDraft.set(h2.set, h2.spot);
@@ -915,7 +987,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     pend = null;
     // a click on bare floor lets go of the piece you'd picked
     if (p?.kind === 'box') { if (p.moved) boxPick(p); }
-    else if (p?.empty && !p.moved) { sel = null; picked.clear(); sync(); }
+    else if (p?.empty && !p.moved) { sel = null; selSheet = null; picked.clear(); sync(); }
     // a plain click (no drag) on one of a group picks that one alone
     else if (p?.kind === 'piece' && !p.multi && picked.size > 1) { picked.clear(); sync(); }
   };
@@ -938,12 +1010,13 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     const k = String(e.key || ''), lk = k.toLowerCase();
     slideFast = e.shiftKey;
     let used = true;
-    if (k === 'Escape') { if (held) putDown(false); else if (sel || picked.size) { sel = null; picked.clear(); sync(); } else cancel(); }
+    if (k === 'Escape') { if (held) putDown(false); else if (selSheet) { selSheet = null; sync(); } else if (sel || picked.size) { sel = null; picked.clear(); sync(); } else cancel(); }
     else if ((e.ctrlKey || e.metaKey) && lk === 'z') doUndo();
     else if (k === 'Enter') save();
     else if (lk === 'r' || k === '.' || k === ',') { const dir = e.shiftKey || k === ',' ? -1 : 1; if (held) turnHeld(dir); else if (picked.size > 1) { for (const id of [...picked]) turnPiece(id, dir); } else if (sel) turnPiece(sel, dir); }
     else if (lk === 'q') goal.yaw += Math.PI / 2;
     else if (lk === 'e') goal.yaw -= Math.PI / 2;
+    else if ((k === 'Delete' || k === 'Backspace') && selSheet) peelSheet(selSheet);
     else if (k === 'Delete' && admin) { if (sel) removePiece(sel); }
     else if (k === 'Backspace' || k === 'Delete') { if (sel) putBack(sel); }
     else if (lk === 'f' && admin) toggleMenu();
@@ -1033,10 +1106,15 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     get on() { return !closed; },
     apply,
     // the room's mesh with the walls down, kept per mesh so a lamp switched or a door shut doesn't cut it again
-    cut(m) { const c = cuts.get(m); if (c && c.L === S.L) return c.m; const out = cutaway(m, S.L); cuts.set(m, { L: S.L, m: out }); return out; },
+    cut(m) { const c = cuts.get(m); if (c && c.L === S.L && c.key === standKey) return c.m; const out = cutaway(m, S.L, stand); cuts.set(m, { L: S.L, key: standKey, m: out }); return out; },
+    // whether a wall is standing (a poster on it hangs there rather than lying at its foot: room-sheets.js sheetDecals)
+    standing: (wall) => stand.has(wall),
     frame(now) {
       aspect = (host.clientWidth || 1) / (host.clientHeight || 1);
       const c = camNow(now);
+      // the walls the view now looks at stand; when that changes, the room is cut again (only on a change)
+      const st = standWalls(S.L, goal.yaw), key = [...st].sort().join();
+      if (key !== standKey) { stand = st; standKey = key; if (held) held.mesh = heldBatch([[held.p, held.spot], ...held.crew.map((c2) => [c2.p, c2.spot])], held.p.id); rebuild(); repaintSheets(); }
       drawHeld();
       return { cam: c, after: overlay };
     },

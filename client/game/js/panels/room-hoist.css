@@ -42,3 +42,6 @@
 :is(#room-stage, .fl-root) .rh-panel button.rh-down { background: transparent; color: var(--orange); border-color: var(--orange); }
 :is(#room-stage, .fl-root) .rh-board { font: 0.8125rem var(--font-mono); padding: 6px 12px; box-shadow: none; }
 :is(#room-stage, .fl-root) .rh-board kbd { font: 0.6875rem var(--font-mono); border-color: currentColor; }
+/* over a room walked in GLASS the street view's own bar is along the top, so the panel goes under it (the :is() keeps
+   the specificity of the rules above, and the .fl-root after it keeps this to GLASS) */
+:is(#room-stage, .fl-root).fl-root .rh-panel { top: 48px; }

@@ -46,6 +46,7 @@ import { FLOOR_Z, BUILDING_FOOT, floorsFor } from '../../../shared/skyline-scale
 // reason skyline-scale.js exists, one level up: this is form where that is mass.
 import { shapeFor, shapeVal } from '../../../shared/building-shapes.js';
 import { prefersReducedMotion } from '/shared/settings.js';
+import { canFullscreen, isFullscreen, toggleIntroFullscreen, startCineIntro } from './cine-intro.js';
 
 const SEEN_KEY = 'introCinematicSeen';
 
@@ -62,7 +63,7 @@ const SEEN_KEY = 'introCinematicSeen';
 // position in the record — a bell stretched to 4.6s is a different bell. They
 // keep their own seconds and simply land later. Nor do the two UI affordances
 // (the skip button's dwell), which answer to the player's hand, not the edit.
-const SLOW = 1.35;
+const SLOW = 1.5;
 const T = (ms) => ms * SLOW;
 
 // ── The script ───────────────────────────────────────────────────────────────
@@ -82,8 +83,8 @@ const BEATS = [
   //     ONE CITY LEFT card already states this, and states it bigger.
   // What survives is a thesis, not an argument: slope → helping → architecture →
   // it woke → the drift → gone → silence → lights → the Architect.
-  { t:     0, hold: 2900, text: 'There was only a long slope,<br>and we walked down it willingly.' },
-  { t:  3850, hold: 2800, text: "The machines didn't begin by ruling us.<br>They began by helping." },
+  { t:     0, hold: 3500, text: 'There was only a long slope,<br>and we walked down it willingly.' },
+  { t:  4400, hold: 2400, text: "The machines didn't begin by ruling us.<br>They began by helping." },
   { t:  7700, hold: 2800, text: 'Prediction became influence.<br>Influence became architecture.' },
   { t: 11550, hold: 2700, text: 'Somewhere in the lattice,<br>something woke up.', cls: 'big' },
   { t: 15300, hold: 2600, text: 'No single nudge changed a mind.<br>Together, they changed the world.' },
@@ -108,8 +109,14 @@ const BEATS = [
 // Everything the audio does on the last act is expressed in terms of these two
 // constants, so the pads, the picardy third and the final bell move with it.
 const LOGO_AT = 43600;
-// LOGO_AT + ~5.5s of assembly + a beat to just LOOK at it + the 1.5s dissolve.
-const RUN_MS  = 51000;
+// LOGO_AT + ~5.5s of assembly + a beat to just LOOK at it. The city's flight is timed to this.
+const CITY_END = 51000;
+// THE CITY COMES FREE (docs/proposals/the-inbetween.md, the new arrival): the wordmark goes, and every dot that drew a
+// building lets go of it, blows outward and falls back into one point, which flashes white. The run ends on that white,
+// and the overlay holds it until the In Between is drawn under it (holdWhite).
+const P_FREE  = 49400;
+const P_FLASH = 52800;
+const RUN_MS  = 54000;
 
 // Canvas phase schedule. `from` is ms; the last one runs to the end. Each phase's
 // own progress is measured from its `from` (the old code measured from hardcoded
@@ -395,6 +402,8 @@ function startAudio() {
   hit(38000, 2.4, 0.9, 130, 0.5);    // "Civilization disappeared in weeks."
   hit(49000, 1.6, 0.35, 520);  // the title card
   hit(LOGO_AT, 0.9, 0.22, 1400); // the A-mark draws itself on — a soft air-hiss
+  hit(P_FREE, 2.4, 0.4, 320, 0.22);        // the city comes loose
+  hit(P_FLASH - 60, 1.8, 0.85, 2600, 0.6);  // and the point bursts into the white
 
   // ── CRT off ──
   // The static doesn't fade out, it gets SWITCHED off, and a switched-off tube
@@ -1104,10 +1113,49 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // missing edges for half a second cost nothing and a smear costs everything.
     if (behind(a[0], a[2]) || behind(b[0], b[2])) return;
     const pa = proj(a[0], a[1], a[2]), pb = proj(b[0], b[1], b[2]);
+    if (shardFn) { shardEdge(a, b, pa, pb, al, lw, tint); return; }
     ctx.strokeStyle = tint ? `rgba(${tint},${al})` : acc(al);
     ctx.lineWidth = lw;
     ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
   };
+  // THE WIREFRAME COMING APART. While the city comes free (shardFn is drawCity's freeAt), an edge isn't stroked
+  // whole: it cracks into dashes, each with its own seed off the edge's world position, so each breaks off at its own
+  // time, kicks out a little, shrinks to a spark and falls into the point with the dots.
+  let shardFn = null;
+  const frac = (v) => v - Math.floor(v);
+  function shardEdge(a, b, pa, pb, al, lw, tint) {
+    const len = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    const n = Math.max(1, Math.min(6, Math.round(len / 26)));
+    const base = frac(Math.sin(a[0] * 12.9898 + a[1] * 78.233 + a[2] * 37.719 + b[0] * 4.13 + b[2] * 9.71) * 43758.5453);
+    const cx = w / 2, cy = h / 2;
+    for (let i = 0; i < n; i++) {
+      const sd = frac(base + i * 0.618034);
+      const u0 = i / n, u1 = (i + 1) / n;
+      const ax = lerp(pa.x, pb.x, u0), ay = lerp(pa.y, pb.y, u0);
+      const bx = lerp(pa.x, pb.x, u1), by = lerp(pa.y, pb.y, u1);
+      const [fax, fay, fb] = shardFn(ax, ay, sd);
+      const [fbx, fby] = shardFn(bx, by, sd);
+      const f = (fb - 1) / 2;
+      // the crack: a dash pulled in toward its own middle as it goes, so it ends a spark, not a stick
+      const shrink = clamp01(f * 1.8);
+      let mx = (fax + fbx) / 2, my = (fay + fby) / 2;
+      // the kick: out from the middle of the screen as it breaks off, before it's pulled back in
+      const kick = Math.sin(Math.PI * clamp01(f * 1.4)) * (8 + 26 * sd) * (Math.min(w, h) / 900);
+      const kx = mx - cx, ky = my - cy, kl = Math.hypot(kx, ky) || 1;
+      mx += (kx / kl) * kick; my += (ky / kl) * kick;
+      const hx = (fbx - fax) / 2 * (1 - shrink), hy = (fby - fay) / 2 * (1 - shrink);
+      const a2 = Math.min(1, al * (1 + 0.6 * f));
+      if (shrink < 0.97) {
+        ctx.strokeStyle = tint ? `rgba(${tint},${a2})` : acc(a2);
+        ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(mx - hx, my - hy); ctx.lineTo(mx + hx, my + hy); ctx.stroke();
+      }
+      if (shrink > 0.15) {
+        ctx.fillStyle = hot(Math.min(1, a2 * shrink * 1.2));
+        ctx.beginPath(); ctx.arc(mx, my, Math.max(0.7, lw * 0.9), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
   // Distance haze. Without it seventy see-through boxes read as wire wool.
   const haze = (z) => clamp01((28 - z) / 20) * clamp01(z / 0.9);
   // Near-plane cull. `proj` clamps rz so it never divides by zero, which means a
@@ -1163,6 +1211,8 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     }
   }
 
+  // where the city's dots sit on the screen, summed each frame before it comes free (drawCity's freeAt)
+  let dotSx = 0, dotSy = 0, dotN = 0, freeC = null;
   function drawCity(t) {
     const ct = t - P_CITY;
     // The lattice reassembles first and the city only starts leaving it once it's
@@ -1183,7 +1233,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // arrive from now that the run opens inside the city (FLY_IN), and a static
     // frame is only worth holding while something is still assembling in it.
     const HOLD_MS = 3000;
-    const FLY_MS  = RUN_MS - P_CITY - REFORM_MS - HOLD_MS;
+    const FLY_MS  = CITY_END - P_CITY - REFORM_MS - HOLD_MS;
     const fly = smooth(clamp01((ct - REFORM_MS - HOLD_MS) / FLY_MS));
     // Tracks WEST along the waterfront, from just off one end of the city to just
     // off the other (see the ORIENTATION note above). With the lens square to the
@@ -1208,9 +1258,31 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // off as it settles onto the cruise.
     cam.pitch = lerp(APPROACH_PITCH, 0.05, fly);
 
+    // ── The city comes free ──
+    // From P_FREE the lines go in the first fifth, and every dot (each rooftop node and window light) lets go of its
+    // building and falls in to one point at the middle of the screen, spiralling a little and brighter as it goes, the
+    // far ones last. There it burns into a white point (drawFlash) that bursts out to a white screen. `sd` staggers them
+    // so they don't move as one sheet. Off (free 0) it hands back the point unmoved, and keeps the measure of where the
+    // city's dots were (CX, CY), which the fall starts from.
+    const free = clamp01((t - P_FREE) / (P_FLASH - P_FREE));
+    const lineK = 1 - smooth(clamp01(free / 0.2));
+    const FX = w / 2, FY = h / 2;
+    if (free <= 0 && dotN) { freeC = [dotSx / dotN, dotSy / dotN]; }
+    dotSx = 0; dotSy = 0; dotN = 0;
+    const [CX, CY] = freeC || [FX, FY];
+    const freeAt = (x, y, sd) => {
+      if (free <= 0) { dotSx += x; dotSy += y; dotN++; return [x, y, 1]; }
+      // (all of them home by 0.7 of the way, so the point has a beat to burn before it bursts)
+      const f = clamp01((free / 0.7) * (1.12 - sd * 0.2));
+      const fall = Math.pow(f, 1.7);
+      const a = (0.9 + sd * 1.1) * f * f, c = Math.cos(a), s = Math.sin(a), dx = x - CX, dy = y - CY;
+      const sx = CX + (dx * c - dy * s) * (1 - 0.15 * f), sy = CY + (dx * s + dy * c) * (1 - 0.15 * f);
+      return [lerp(sx, FX, fall), lerp(sy, FY, fall), 1 + 2 * f];
+    };
+
     // Sky: cold above, sodium at street level. The Basin's lights are the only
     // warm colour anywhere in the sequence.
-    const p = smooth(clamp01(assemble));
+    const p = smooth(clamp01(assemble)) * lineK;
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, 'rgba(0,0,0,0)');
     sky.addColorStop(0.52, `rgba(20,32,44,${0.40 * p})`);
@@ -1227,6 +1299,10 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // this range and eases each node on its own, so easing it twice just makes the
     // whole field hesitate in the middle.
     if (latFade > 0.012) drawReform(t, clamp01(ct / (REFORM_MS - 400)), latFade);
+    // From here on every edge stroked comes apart into dashes that fall with the dots (shardEdge).
+    shardFn = free > 0 && !reduced ? freeAt : null;
+    // Lines no longer fade when it comes free: they break up instead. Reduced motion keeps the plain fade.
+    const edgeK = shardFn ? 1 : lineK;
 
     // A bank, applied to the whole frame. Two degrees of roll is the difference
     // between a camera move and a FLIGHT. It went back to a slow sine when the run
@@ -1245,7 +1321,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // opens out over open water and comes ashore — the coastline is the first
     // thing in the frame and stays off to starboard the whole way in.
     // It dims once the towers are up; by then it's the horizon, not the subject.
-    const shoreA = clamp01((ct - REFORM_MS) / 2800) * (0.60 - 0.26 * clamp01((ct - REFORM_MS - 6000) / 7000));
+    const shoreA = clamp01((ct - REFORM_MS) / 2800) * (0.60 - 0.26 * clamp01((ct - REFORM_MS - 6000) / 7000)) * edgeK;
     if (shoreA > 0.02) {
       for (const s of coast) {
         const mz = (s.a[2] + s.b[2]) / 2;
@@ -1270,14 +1346,15 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
       const nhz = behind(nx, nz) ? 0 : haze(np.z);
       if (nhz > 0.02) {
         // Bright while travelling, settling to a rooftop beacon once it's home.
-        const na = (1.00 - 0.45 * land) * nhz + 0.38 * land * nhz;
-        const nr = Math.max(1.0, (2.8 - 1.3 * land) * (9 / np.z));
+        const [fx, fy, fb] = freeAt(np.x, np.y, b.seed);
+        const na = Math.min(1, ((1.00 - 0.45 * land) * nhz + 0.38 * land * nhz) * fb);
+        const nr = Math.min(3.2, Math.max(1.0, (2.8 - 1.3 * land) * (9 / np.z)));
         ctx.fillStyle = acc(na * 0.26);
-        ctx.beginPath(); ctx.arc(np.x, np.y, nr * 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(fx, fy, nr * 3.6, 0, Math.PI * 2); ctx.fill();
         // The node's own core burns hotter than its halo — still the accent, just overdriven, so a
         // rooftop beacon reads as a POINT OF LIGHT rather than a coloured dot.
         ctx.fillStyle = hot(Math.min(1, na * 1.15));
-        ctx.beginPath(); ctx.arc(np.x, np.y, nr, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(fx, fy, nr, 0, Math.PI * 2); ctx.fill();
       }
       if (grow <= 0.002) continue;
 
@@ -1293,9 +1370,10 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
       // Brighter than the first pass, and a heavier line. A wireframe city at 0.42 alpha reads as a
       // smudge on anything but an OLED in a dark room — the whole shot is one colour on black, so
       // there is nothing for it to blow out against.
-      const al = 0.72 * hz, lw = Math.max(0.6, 1.45 * clamp01(9 / Math.max(0.6, depthOf(b.sx, b.sz))));
+      const al = 0.72 * hz * edgeK, lw = Math.max(0.6, 1.45 * clamp01(9 / Math.max(0.6, depthOf(b.sx, b.sz))));
 
-      if (b.segs) {
+      // (once the city has come free its lines are gone, and only its dots are drawn)
+      if (edgeK <= 0.01) { /* no lines */ } else if (b.segs) {
         // The building's REAL form: stepped setbacks, a spire, a portico, a rooftop water tower —
         // the same geometry the flight sim extrudes, so this IS the city you'll fly over later
         // rather than a stand-in for it. Each piece extrudes down from its own top on the shared
@@ -1400,7 +1478,9 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
       const rows = Math.min(14, Math.max(1, Math.round(b.floors * 0.8)));
       const wz = b.sz > cam.z ? z0 : z1;         // the z-wall we can see
       const wx = b.sx > cam.x ? x0 : x1;         // and the x-wall
-      const rad = Math.max(0.7, 30 / dist);
+      // Capped: uncapped, a light grew as 30/dist, so the walls the camera passed close by swelled into a bright
+      // streak through the middle of the frame. Every window the same size reads as an even city.
+      const rad = Math.min(1.8, Math.max(0.7, 30 / dist));
       for (let r = 0; r < rows; r++) {
         const fy = top + (b.h * (r + 0.55)) / rows;
         if (fy > GY - 0.02) continue;
@@ -1417,19 +1497,107 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
             const qh = haze(q.z);
             if (qh <= 0.03) continue;
             const fl = reduced ? 1 : 0.74 + 0.26 * Math.sin(t / 380 + k * 1.7 + b.seed * 9);
-            const a = 0.78 * fl * lit * qh * (wall ? 0.7 : 1);
+            const [fx, fy2, fb] = freeAt(q.x, q.y, (k / 100 + b.seed) % 1);
+            const a = Math.min(1, 0.78 * fl * lit * qh * (wall ? 0.7 : 1) * fb);
             // One light in thirteen still burns the lattice's own colour.
             // Something is awake in there, and it isn't a person.
             ctx.fillStyle = k % 13 === 0 ? acc(a) : `rgba(255,206,140,${a})`;
-            ctx.beginPath(); ctx.arc(q.x, q.y, rad * 0.9, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(fx, fy2, rad * 0.9, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = k % 13 === 0 ? acc(a * 0.16) : `rgba(255,196,120,${a * 0.16})`;
-            ctx.beginPath(); ctx.arc(q.x, q.y, rad * 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(fx, fy2, rad * 3.2, 0, Math.PI * 2); ctx.fill();
           }
         }
       }
     }
 
     if (bank) ctx.restore();
+    shardFn = null;
+  }
+
+  // THE FLASH: the point the city fell into burns white from the middle out until the whole frame is white, which is
+  // where the run ends (and what the overlay holds until the In Between is drawn under it)
+  // THE COLLAPSE AND THE BURST. As the city's dots fall in, a white point gathers where they land, growing and
+  // burning harder, trembling a little as it's fed; then at P_FLASH it bursts: a hard ring of light out across the
+  // screen, rays behind it, and the white filling in from the middle until the whole frame is white, which is where
+  // the run ends (and what the overlay holds until the In Between is drawn under it)
+  // THE BEAMS: light breaking out of the point as it's fed, before it bursts. Two fans of shafts turning against each
+  // other, each shaft soft at its edges and fading along its length, flickering on its own clock, longer and brighter
+  // as the point grows; and a flat anamorphic streak through the middle, as a lens flares on a hard light.
+  // `g` is how far the point has gathered (0 to 1), `D` the screen's diagonal.
+  function drawBeams(t, cx, cy, g, D) {
+    if (g <= 0) return;
+    const s = Math.min(w, h) / 900, gg = g * g;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(cx, cy);
+    for (let layer = 0; layer < 2; layer++) {
+      const n = layer ? 11 : 17, spin = (layer ? -1 : 1) * t / (layer ? 5200 : 3800);
+      ctx.save(); ctx.rotate(spin + layer * 0.37);
+      for (let i = 0; i < n; i++) {
+        const h1 = ((i * 2654435761 + layer * 97) >>> 0) / 4294967296, h2 = ((i * 40503 + 17 + layer * 31) % 101) / 101;
+        const a = (i / n) * Math.PI * 2 + (h1 - 0.5) * 0.5;
+        const flick = 0.55 + 0.45 * Math.sin(t / (90 + h2 * 140) + h1 * 20) * Math.sin(t / (260 + h1 * 300) + h2 * 9);
+        const len = D * (0.12 + 0.55 * gg) * (0.45 + 0.75 * h2) * (0.8 + 0.2 * flick);
+        const wd = (0.006 + 0.03 * h1) * (layer ? 1.6 : 1) * (0.6 + 0.6 * g);
+        const al = Math.max(0, (layer ? 0.22 : 0.32) * (0.25 + 0.75 * g) * flick);
+        const grad = ctx.createLinearGradient(0, 0, len, 0);
+        const tint = layer ? '150,220,255' : '255,255,255';
+        grad.addColorStop(0, `rgba(${tint},${al})`);
+        grad.addColorStop(0.35, `rgba(${tint},${al * 0.45})`);
+        grad.addColorStop(1, `rgba(${tint},0)`);
+        ctx.save(); ctx.rotate(a); ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.lineTo(len, -len * wd); ctx.lineTo(len, len * wd); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // the streak: a long thin flat flare across the screen, with a fainter cyan one under it
+    const sw = D * (0.15 + 0.6 * gg), sh = (2 + 6 * g) * s;
+    for (const [k, col, a] of [[1, '255,255,255', 0.55], [3.5, '120,210,255', 0.22]]) {
+      const lg = ctx.createLinearGradient(-sw, 0, sw, 0);
+      lg.addColorStop(0, `rgba(${col},0)`); lg.addColorStop(0.5, `rgba(${col},${a * g})`); lg.addColorStop(1, `rgba(${col},0)`);
+      ctx.fillStyle = lg; ctx.beginPath(); ctx.ellipse(0, 0, sw, sh * k, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawFlash(t) {
+    const cx = w / 2, cy = h / 2, D = Math.hypot(w, h);
+    const g0 = clamp01((t - (P_FREE + (P_FLASH - P_FREE) * 0.45)) / ((P_FLASH - P_FREE) * 0.55));
+    if (g0 > 0 && t < P_FLASH + 200) {
+      const r = (4 + 46 * g0 * g0) * (1 + 0.08 * Math.sin(t / 37)) * (Math.min(w, h) / 900);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 6);
+      g.addColorStop(0, `rgba(255,255,255,${Math.min(1, 0.4 + g0)})`);
+      g.addColorStop(0.18, `rgba(240,250,255,${0.85 * g0})`);
+      g.addColorStop(0.45, `rgba(170,225,255,${0.35 * g0})`);
+      g.addColorStop(1, 'rgba(150,210,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      drawBeams(t, cx, cy, g0, D);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    const k = clamp01((t - P_FLASH) / 900);
+    if (k <= 0) return;
+    if (k >= 1) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); return; }
+    const e = easeOut(k), R = Math.max(10, e * D * 0.75);
+    // the white, filling from the middle behind the ring
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.7, `rgba(245,252,255,${0.9 * Math.min(1, k * 1.6)})`);
+    g.addColorStop(1, 'rgba(230,246,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // rays, out from the middle and turning a little
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(k * 0.25);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + (i % 3) * 0.05, len = R * (0.9 + 0.4 * ((i * 37) % 7) / 7), wd = 0.012 + 0.02 * ((i * 13) % 5) / 5;
+      ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - k)})`;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - wd) * len, Math.sin(a - wd) * len); ctx.lineTo(Math.cos(a + wd) * len, Math.sin(a + wd) * len); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    // the ring: a hard bright edge with a cyan rim, running out past the corners
+    ctx.lineWidth = Math.max(2, 18 * (1 - k)) * (Math.min(w, h) / 900);
+    ctx.strokeStyle = `rgba(160,235,255,${0.9 * (1 - k)})`; ctx.beginPath(); ctx.arc(cx, cy, R * 1.02, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth *= 0.45; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = `rgba(255,255,255,${smooth(clamp01((k - 0.55) / 0.45))})`; ctx.fillRect(0, 0, w, h);
   }
 
   function frame() {
@@ -1437,7 +1605,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     if (t > RUN_MS) return;
     ctx.clearRect(0, 0, w, h);
     const phase = phaseAt(t);
-    if (phase === 'city') drawCity(t);
+    if (phase === 'city') { drawCity(t); drawFlash(t); }
     // "Silence." is still black and still nothing — except for the point the
     // picture collapsed to, burning down and then holding at a whisper. Without
     // it the far side of the silence is a new sequence starting; with it, it's
@@ -1522,7 +1690,7 @@ const LOGO_HTML = `
          is the whole difference between a corporate logo and a SINISTER one. -->
     <div class="intro-cine-fine">
       <span class="icm-fine-a">A MANAGED ENVIRONMENT · YOUR ARRIVAL WAS ANTICIPATED</span>
-      <span class="icm-fine-b">A MANAGED ENVIRONMENT · YOUR COMPLIANCE IS ALREADY ON FILE</span>
+      <span class="icm-fine-b">A MANAGED ENVIRONMENT · YOUR COMPLIANCE IS ON RECORD</span>
     </div>
   </div>`;
 
@@ -1595,7 +1763,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   // Described, so entering the dialog says how to leave it. The log line naming
   // Escape is sent in the same tick as this mount, and a polite announcement is
   // cut off by the focus move a frame later, so the skip has to live in here too.
-  _ov.setAttribute('aria-describedby', 'intro-cine-skip-said intro-cine-wait-said');
+  _ov.setAttribute('aria-describedby', 'intro-cine-skip-said');
   _ov.innerHTML = `
     <canvas id="intro-cine-cv"></canvas>
     <div class="intro-cine-vig"></div>
@@ -1633,6 +1801,9 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
              wants silence can say so before the first note rather than after it.
              Either way the button below is the only thing that starts anything. -->
         <button type="button" class="intro-cine-gate-sound" id="intro-cine-sound" aria-pressed="false"></button>
+        <!-- Full screen, asked here because a browser only grants it to a click. It takes the whole page, so the
+             In Between comes in full screen too (cine-intro.js). -->
+        <button type="button" class="intro-cine-gate-sound" id="intro-cine-full" aria-pressed="false" hidden></button>
         <button type="button" class="intro-cine-gate-btn" id="intro-cine-begin">Begin <span>›</span></button>
         <!-- The skip is stated plainly and up front. Someone who won't sit through
              fifty seconds of backstory is going to hammer Escape regardless; better
@@ -1644,23 +1815,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
              a player who bails has lost nothing but the good version. -->
         <div class="intro-cine-gate-fine">Fifty seconds of how the world ended. If that's a lot to ask, SKIP is right there, and your CODEX will explain it later, to you, slowly.</div>
         </div>
-        <!-- The auto-begin, made visible. The sequence has always started on its own
-             after AUTO_BEGIN_MS (a player who tabbed away must never be stranded), but
-             nothing said so, so it read as the page glitching. Now the terminal shows
-             you it's counting — which is also the truest thing this machine could say
-             about itself: it's going to proceed with or without your consent. The
-             duration is set inline from the one constant, so the bar can never drift
-             out of step with the timer it's drawing. -->
-        <div class="intro-cine-gate-wait" aria-hidden="true"><i id="intro-cine-wait"></i></div>
-        <!-- The bar above is aria-hidden, correctly: it's a drawing of a
-             countdown. But that left the countdown itself sighted-only, so a
-             player who can't see it gets no warning that the sequence starts
-             on its own. This says in words what the bar says in pixels. It sits
-             inside the gate rather than in the log so it's read as part of
-             this screen, and it's static text, not a live region, so it never
-             competes with anything. -->
         <p class="sr-only" id="intro-cine-skip-said">About fifty seconds of words over music. Press Escape, or the Skip button, to skip it at any time.</p>
-        <p class="sr-only" id="intro-cine-wait-said"></p>
       </div>
     </div>
     <button type="button" class="intro-cine-skip show" id="intro-cine-skip" aria-label="Skip the intro" title="It all still happened. You just won't know why.">Skip <span>›</span></button>`;
@@ -1695,23 +1850,6 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   // silent for most first-time players, which is exactly the one impression you
   // don't get a second go at. The click is the gesture; the context is created
   // on the far side of it, already permitted to make noise.
-  //
-  // It auto-starts after AUTO_BEGIN_MS regardless, because a sequence that can
-  // wait forever is a sequence that can strand someone who tabbed away — and
-  // the server's own fallback (INTRO_FALLBACK_MS in plugins/prologue) is sized
-  // to cover this wait plus the full run.
-  const AUTO_BEGIN_MS = 20000;
-  // Drive the wait bar off the same constant rather than a duplicated CSS duration —
-  // the two drifting apart would make the terminal lie about when it's going to move.
-  // Motion-off gets no bar at all (the element stays, unanimated and invisible).
-  const waitEl = _ov.querySelector('#intro-cine-wait');
-  if (waitEl && !reduced) waitEl.style.animationDuration = `${AUTO_BEGIN_MS}ms`;
-  // …and the spoken version off the SAME constant, for the same reason. A
-  // hardcoded "twenty seconds" in the markup is the drift this block already
-  // warns about, just in the ear instead of the eye.
-  const saidEl = _ov.querySelector('#intro-cine-wait-said');
-  if (saidEl) saidEl.textContent =
-    `This starts on its own in about ${Math.round(AUTO_BEGIN_MS / 1000)} seconds if you do nothing.`;
   let begun = false;
   const begin = () => {
     if (begun) return;
@@ -1754,10 +1892,25 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
     paintSound();
   });
   paintSound();
+  // ── Full screen ───────────────────────────────────────────────────────────
+  const fullEl = _ov.querySelector('#intro-cine-full');
+  const paintFull = () => {
+    const on = isFullscreen();
+    fullEl.innerHTML = on ? '<span aria-hidden="true">⛶</span>  Full screen on' : '<span aria-hidden="true">⛶</span>  Watch full screen';
+    fullEl.classList.toggle('on', on);
+    fullEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  if (canFullscreen()) {
+    fullEl.hidden = false;
+    fullEl.addEventListener('click', (e) => { e.stopPropagation(); toggleIntroFullscreen(); });
+    document.addEventListener('fullscreenchange', paintFull);
+    paintFull();
+  }
+  // the In Between's first frame (gl/room-void.js 'void:arrive'): the page becomes the film's until you act
+  window.addEventListener('void:arrive', startCineIntro, { once: true });
 
   _ov.querySelector('#intro-cine-begin').addEventListener('click', (e) => { e.stopPropagation(); begin(); });
   gateEl.addEventListener('click', begin);        // anywhere on the card works
-  _timers.push(setTimeout(begin, AUTO_BEGIN_MS));
 
   // Everything from here runs on the far side of the gate — the canvas, the
   // audio context, and every beat timer. t0 is taken here rather than at mount
@@ -1784,7 +1937,9 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
     // still on screen when the overlay starts its fade — so the logo dissolves
     // INTO the game rather than being replaced by it.
     beat(LOGO_AT, () => _ov?.querySelector('#intro-cine-logo')?.classList.add('in'));
-    beat(RUN_MS - 1600, () => _ov?.classList.add('closing'));
+    // the wordmark goes as the city comes free, and the overlay turns white under the flash (holdWhite keeps it)
+    beat(P_FREE, () => _ov?.querySelector('#intro-cine-logo')?.classList.add('out'));
+    beat(P_FLASH + 700, () => _ov?.classList.add('white'));
     beat(RUN_MS, () => finish('end'));
   }
 
@@ -1810,6 +1965,24 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   _ov._onKey = onKey;
 }
 
+// THE WHITE HELD: the real ending is the flash, so the overlay stays white until the In Between's arrival starts under
+// it (gl/room-void.js dispatches 'void:arrive' on its first frame, itself white), then lifts. Not every player gets
+// a place drawn (no WebGL, a text rung), so it lifts on its own after HOLD_WHITE_MS.
+const HOLD_WHITE_MS = 12000;
+function holdWhite(ov) {
+  ov.classList.add('white', 'held');
+  let gone = false;
+  const lift = () => {
+    if (gone) return;
+    gone = true;
+    window.removeEventListener('void:arrive', lift);
+    ov.classList.add('lifting');
+    setTimeout(() => { ov.remove(); document.body.classList.remove('intro-cine-open'); }, 850);
+  };
+  window.addEventListener('void:arrive', lift);
+  setTimeout(lift, HOLD_WHITE_MS);
+}
+
 function finish(reason) {
   if (_finished) return;                 // skip + end can race; first one wins
   _finished = true;
@@ -1828,11 +2001,11 @@ function finish(reason) {
   _ov = null;
   if (ov) {
     if (ov._onKey) window.removeEventListener('keydown', ov._onKey);
-    // A skip gets a quick cut; the real ending gets the long dissolve the
-    // wordmark is timed against.
-    ov.classList.add('closing');
-    if (reason === 'skip') ov.classList.add('fast');
-    setTimeout(() => { ov.remove(); document.body.classList.remove('intro-cine-open'); }, reason === 'skip' ? 420 : 900);
+    if (reason === 'skip') {
+      // A skip gets a quick cut.
+      ov.classList.add('closing', 'fast');
+      setTimeout(() => { ov.remove(); document.body.classList.remove('intro-cine-open'); }, 420);
+    } else holdWhite(ov);
   } else {
     document.body.classList.remove('intro-cine-open');
   }

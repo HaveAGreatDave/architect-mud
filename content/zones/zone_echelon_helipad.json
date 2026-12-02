@@ -9,6 +9,7 @@
   "color": "#cfd8e0",
   "description": "The aft deck, and most of it is helipad: a circle of non-slip deck nearly ten metres across, ringed in recessed landing lights and open to the sky. Rotor wash, rain and ash all reach you here. A refuelling bowser is lashed down at the edge. Past the rail it's a long drop to the Basin. The stern lounge is FORWARD (NORTH).",
   "exits": {
+    "down": "zone_echelon_engine",
     "north": "zone_echelon_stern"
   },
   "flags": {
@@ -36,6 +37,12 @@
           "r": 4.8
         },
         "rug": false
+      },
+      "doors": {
+        "down": [
+          3.9,
+          16.65
+        ]
       },
       "face": 180,
       "finish": "plain",

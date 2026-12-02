@@ -30,8 +30,15 @@ const HANDLE_R = BAT_HANDLE_R;
 // saw the bat across his hands. The grip's limit went from 2.5 to 3.2 on 2026-11-23, deliberately: the hand came down
 // from 1.1 to 0.97 of its size (figure.js handScaleOf, "1.1 read as mitts"), and refitted (hands.js bat, GRIP_HOLE)
 // the shorter fingers get to 3.1 round the same handle; it showed 6.4 before the refit.
-const PRESS_MAX = 0.0045, SEEN_MAX = { bat: 3.2, batLoose: 3.5 };
+// It went to 5.2 and 5.7 on 2026-11-28, deliberately, with the hand study (docs/proposals/hd-figure.md): the old fit
+// was against fingers that bent about joints up to 2.5 cm off their own, which smeared skin over the handle. Folding at
+// the real joints, and set out to the palm's edges with a waist between joints, the fingers leave a little of the
+// handle between them, as a real hand on a bat does; refitted (hands.js bat, GRIP_HOLE) to 5.1 and 5.6.
+const PRESS_MAX = 0.0045, SEEN_MAX = { bat: 5.2, batLoose: 5.7 };
 const PRESS = {}, SEEN = {};
+// the built figure's hand scale, which the shader folds its fingers at (gl/figure-hd.js uHandK); bent at any other
+// the fingers fold about joints the mesh hasn't got
+const HK = (await import('../../client/game/js/panels/figure.js')).handScaleOf({ build: 'average', weight: 0.5 }, 1);
 const GRIP_PTS = await (async () => {
   const { buildFigure } = await import('../../client/game/js/panels/figure.js');
   const F = buildFigure({ cut: 'jersey', style: 0, level: 'hd', sculpt: true, head: 1, build: 'average', weight: 0.5, gear: { belt: true }, beard: '', bottoms: '', hat: 'ballcap', scarf: '' });
@@ -48,7 +55,7 @@ const GRIP_PTS = await (async () => {
       const aa = F.A[v], q0 = [F.P[v * 3], F.P[v * 3 + 1], F.P[v * 3 + 2]];
       if (aa > -0.5 || q0[0] < 0.1) { if (inHand(v)) at.set(v, q0); continue; }
       const q = -aa - 1, f = Math.floor(q + 1e-4), t = Math.min(1, Math.max(0, (q - f) / 0.9));
-      const bent = bendPoint(q0, 1, Math.min(4, f), t, HANDS[name]);
+      const bent = bendPoint(q0, 1, Math.min(4, f), t, HANDS[name], HK);
       deep = Math.max(deep, HR - rad(bent).l);
       const pr = holdPush(bent, 1, GRIP_HOLD);
       out.L.push(pr); out.R.push([-pr[0], pr[1], pr[2]]);
@@ -97,7 +104,7 @@ const fail = (m) => { if (fails.length < 40) fails.push(m); };
       const a = F.A[v];
       if (a > -0.5 || F.P[v * 3] < 0.1) continue;
       const q = -a - 1, f = Math.min(4, Math.floor(q + 1e-4)), t = Math.min(1, Math.max(0, (q - Math.floor(q + 1e-4)) / 0.9));
-      const p = bendPoint([F.P[v * 3], F.P[v * 3 + 1], F.P[v * 3 + 2]], 1, f, t, g);
+      const p = bendPoint([F.P[v * 3], F.P[v * 3 + 1], F.P[v * 3 + 2]], 1, f, t, g, HK);
       near[f] = Math.min(near[f], Math.hypot(p[0] - BALL_HOLD[0], p[1] - BALL_HOLD[1], p[2] - BALL_HOLD[2]) - BR);
     }
     near.forEach((d, i) => { if (d < -0.001) fail(`ball: the ${type}'s ${names[i]} ${(-d * 1000).toFixed(1)} mm into the ball`); });
@@ -233,7 +240,7 @@ for (const [name, P] of Object.entries(POSES)) check(`pose ${name}`, { ...scaleP
 // The figures the park dresses (gl/ballpark-figures.js): the jersey, the umpire's shirt and the crew's, at both
 // levels, the heaviest builds and the longest hair, under the cap. Each within its level's budget (about 28 men are
 // on the field; `hd` is drawn only close up), and nothing of the hair standing above the cap's band.
-const BUDGET = { hd: 26000, lite: 11500 };
+const BUDGET = { hd: 28000, lite: 11500 }; // (hd 26000 until 2026-12-02, when the close-up torso went from 56 columns to 72 to carry the seat's cleft: about 1.5k more a jersey)
 const BAND = (a) => 1.684 - 0.03 * (1 - Math.cos(a)) / 2;
 const { buildFigure } = await import('../../client/game/js/panels/figure.js');
 const { ZC } = await import('../../client/game/js/panels/actor-head.js');

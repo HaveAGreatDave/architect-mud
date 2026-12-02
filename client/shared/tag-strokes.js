@@ -22,7 +22,14 @@
 // (an item's `paint_finish` tag) or a finish earned (plugins/graffiti) unlocks it. The graffiti
 // plugin checks a payload against this list; tag-bake.js draws each over the letters' fill.
 export const TAG_FINISHES = ['chrome', 'gold', 'holo', 'glow', 'neon'];
-export const TAG_FACES = ['bubble', 'round', 'block', 'sharp', 'treat', 'degrassi', 'spray', 'drip', 'brush', 'lacquer'];
+export const TAG_FACES = ['bubble', 'round', 'block', 'sharp', 'treat', 'degrassi', 'spray', 'drip', 'brush', 'lacquer',
+  'bubbles', 'barrio', 'splash', 'fingers', 'drybrush', 'beastly', 'glitch', 'horror', 'chunky', 'script', 'ops', 'slab'];
+// What a piece is painted on: the backing sprayed behind the letters before they go up (tag-bake.js
+// `tagBacking`). `cloud` is the loose overspray every piece had before there was a choice; `extrude`
+// is no backing and a deep 3-D block; `none` is the letters and their keyline only. A backing's
+// colour is the player's, or rolled off the wall (tag-bake.js `tagBackColour`). The graffiti plugin
+// checks a payload against this list.
+export const TAG_BACKS = ['cloud', 'bubbles', 'burst', 'splat', 'panel', 'stripes', 'halftone', 'stars', 'extrude', 'none'];
 
 export const TAG_STROKES = {
   // An arch with legs in the upright faces, because a pointed apex at this weight closes the

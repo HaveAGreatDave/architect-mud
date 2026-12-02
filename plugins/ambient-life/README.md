@@ -231,6 +231,13 @@ a third idle NPC may remark on it afterwards, and a player neither of them has m
 Every frame piece is two lines so the thread still opens on the initiator. `{me}` and `{you}` (first names)
 now work in library threads too.
 
+A library thread can be a long topic. A line that is exactly `---` cuts it into beats: the first always
+plays, and each later beat plays only if the pair keeps going (75% a beat, 85% for regulars), after a
+longer pause. So one topic is a quick exchange one time and a couple of minutes the next. Speakers keep
+alternating across a break, so write the beats as one continuous conversation, and make each beat a
+place the talk could reasonably stop. The `bt_long_*` threads are the long topics. `playBeats` and
+`splitBeats` in `server/engine/npc-banter.js` do the cutting. A thread with a `topic` (a parley small-talk id) can be joined by a player, which [systems-parley.md](../../docs/systems-parley.md#joining-their-conversation) covers.
+
 The solo half got eleven more kinds besides cooking, drinks and tidying: phone calls (one side of them),
 hobbies, getting ready, rehearsing something to say, fixing things, money, downtime, late-night and
 early-morning scenes, rare odd ones, and sulking. `soloScene` weights them by the time of day.

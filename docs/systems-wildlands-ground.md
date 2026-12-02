@@ -64,6 +64,47 @@ The one exception to render-only. A volcano with `peakTiers` in `wildlands.json`
 - ⚠ The peak is 16 bands, about 6.7 tiles. The eye tops out about seven tiles up, so a taller cone could never be flown over: the height is capped by the climb curve.
 - ⚠ Within `fade` tiles of any placed tile the cone comes down to nothing. A placed tile on the mountain would hole it, so rooms on the rim need an exemption first.
 
+## Real height and the new cliffs (2026-11-30, `RENDER_TUNE.groundZ`)
+
+Phase 5 of [wildlands-relief.md](proposals/wildlands-relief.md), started. The wildlands have real height in GLASS, and the cliffs are part of that height rather than boxes stood on a flat floor.
+
+- **One rule, written twice**, in [gl/ground-height.js](../client/game/js/panels/gl/ground-height.js): `GROUND_HEIGHT_GLSL` and its JS twin `groundHeightAt`. The planes are `groundHeightTex()` in windshield.js: the tier's rise (tier × `CLIFF_TIER`) and the gentle part. Height is the tier plane squeezed into a wall a third of a tile wide (`gzCliffStep`) × `groundCliff`, plus the gentle part × `groundZScale`, read at a warped position so cliff lines wander off the grid. Change one copy, change the other.
+- **The floor marches** its ray through that height (`gl/floor.js`, 40 geometric steps and a 7-step refine), so a hill can stand above the horizon. Steep ground is shaded as banded sandstone with a caprock lip and varnish streaks, lit from the height's own normal.
+- **The ground layer** (road, paint) rides the same height in its vertex shader (`gl/ground.js`).
+- **The eye** of a seat on the ground (truck, walker; not aloft, afloat or a free camera) is lifted by `groundLift(v)` in `makeCam`, the floor's own camera and the chase aim, and the own ship's model rides it in `ownShipBaseWz`.
+- **The old massifs aren't drawn in the wildlands** while it's on (`wildCliffOff`). A region's authored cliffs keep theirs; the height is 0 in every region.
+- **What stands on it:** the scatter cards are lifted at their anchor on the CPU in `gl/world.js` (they're made fresh each frame, and `_gz` marks one already lifted). The world's solids (other vehicles, hoodoo spires, the street kit) are lifted per vertex in `gl/solids.js`, so a rig on a slope pitches with it; the own ship and the cabin are left out, since `groundLift` already lifts the own ship by its centre.
+- **Mount Cinder keeps its own ground.** Under a landform with `peakTiers` the height fades to 0 from its `radius` in to its `solidRadius` (`groundHeightTex`), so `drawConeMesh`'s cone stands where it did and the country rises round its foot.
+- **Aircraft** floor on it: `reliefFloorFt` (windshield.js) is the relief's height as feet on the render curve, and the cockpit takes the higher of it, the deck and Mount Cinder for `groundFt`. A contact where the ground is steeper than 0.9 (world z per tile, `reliefSteepAt`), or ground that rose more than 25 ft in one frame (a face flown into), is a crash; a gentler hillside lands like a field.
+- **Trucks** feel the grade: `reliefGradeAt` along the heading, clamped to 12%, goes in as `input.grade` and `stepTruck` (flight-model.js) takes g along the road off the speed. It's the same for every rig, so a loaded one is the one that can't hold a climb and heats its brakes coming down.
+- **Walkers** are told: a void room with higher ground within seven tiles names the cliff and which way it lies, and one in drift names the dust and tumbleweeds (`landLine` in plugins/voidwalking/index.js, off the position, never the room's stream). The trail itself always has a passable line, so no exit is refused.
+- **Phones** march in 20 steps instead of 40 (`groundZSteps` in `PHONE_TIER`).
+- **People, animals, lights and decals** stand on it too: `gl/world.js` lifts each fauna record (`actor` and `inst`), light sprite and decal point by the ground under it, once a frame (`_gz`), before anything draws them. A bird keeps its height over the ground. The own ship's lights (within 0.15 tiles of her) are skipped, since `groundLift` already raised her.
+- ⚠ Buildings on the mass layer aren't lifted (there are none in the open wildlands). The cone wasn't checked in the browser: the harness has no server cone cells. Mount Cinder is still capped by the climb curve.
+- Tunables: `groundZ` (0 is the flat floor exactly), `groundZScale` 3, `groundCliff` 4. The march cost about 1 to 2 ms a frame at 960×540 in the Browser pane.
+
+## Mount Cinder up close (2026-11-30, `RENDER_TUNE.volcanoGL`)
+
+Within 360 tiles (`VOLCANO_NEAR`) GLASS draws Mount Cinder with its own layer, [gl/volcano.js](../client/game/js/panels/gl/volcano.js), in place of `drawConeMesh` and the far outline. The floor state carries its frame (`volcanoFrame` in windshield.js); the meshes are built once per landform in world tiles.
+
+- **The cone** is coneAt's shape on a finer polar mesh (64 rings by 224), basalt high up and ash low down, gullies, sulphur in the crater, and the rock beside a flow lit by it, more at night.
+- **Lava flows** are content: `flows` on the landform in `content/map/wildlands.json` (bearing in degrees from east toward +y, width, wander, reach). They're in the shared `coneShape` (`lavaFlowAt`), so their cells are `lava` for the map, the prose, the server's steam and lights, not only the picture. Re-bake after editing (`npm run wildlands:bake`).
+- **The lava** is a cracked crust drifting downhill, a slowly turning lake in the crater, pulsing heat in the seams, lit by itself and only lightly hazed, so it carries at night.
+- **The column** is 140 camera-facing puffs rising from the crater, leaning along the plume's bearing, orange underneath.
+- **The Null camp** is `camp` on the landform (owner, bearing, dist, r, cloak): three black huts, a mast and dish, and seven emitter pylons, standing on the ground's height. The cloak shows a crawl of hex cells and a rim of sky; it drops for about half a second every 11, and fails within a few tiles of the eye. The pylons' cyan lamps always show. Render only: nothing on the server knows it's there.
+- ⚠ The cone's height is still capped by the climb curve (see above), so it stays broad and low.
+
+## What the wind moves (2026-11-30, `RENDER_TUNE.drift`)
+
+Tumbleweeds, dust sheets and dust devils, from [gl/drift.js](../client/game/js/panels/gl/drift.js). Like the birds, it's all a pure function of the tile, the wall clock (`Date.now()`) and the wind (`windFromView`), so every client sees the same weed roll past the same post. No server state.
+
+- **How much** is content: `drift` on a halo in `content/map/wildlands.json`, read by `driftAt(x, y)`. The Reach is 1, the Scarletwastes 0.55, Terminus 0.4. Full inside the region, easing out over 80% of its reach. Re-bake after editing.
+- **Tumbleweeds** live on lanes in 0.7-tile cells within 7 tiles of the eye. They roll downwind at 3 to 6 m/s in a 20 kt wind, bouncing and spinning, and sit still below about 5 kt.
+- **Dust sheets** are low veils of grit dragged along downwind within 12 tiles, only when it blows.
+- **Dust devils** rise on a warm, dry afternoon (about 11:00 to 18:00, no rain) in a 3 to 20 kt wind, last four minutes, and wander downwind.
+- ⚠ **Sizes are true scale.** A tile is about 18 m (`client/shared/world-scale.js`), so a weed is about 0.05 tiles across and can only be seen within a few tiles of a low eye. That's why they're packed close; spreading them wider only puts them on the horizon line.
+- `DRIFT_TUNE` in drift.js holds the cell sizes and ranges.
+
 ## The relief
 
 **Built 2026-10-26 (phases 1, 2 and 4 of [wildlands-relief.md](proposals/wildlands-relief.md)).** One carved height field for the wildlands, baked into the field and read by `reliefAt(x, y)` and `groundZ(x, y)`. The World Map draws it, the anchored highways are routed along its valleys, and the void corridor raises its massifs from it; see [decision 1 in the void-travel doc](systems-overland-void-travel.md#the-four-decisions-settled-2026-08-21).

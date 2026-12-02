@@ -103,7 +103,7 @@ void main() {
 for (const fs of [BRIGHT_FS, BLUR_FS, COMP_FS]) declareProgram(FULL_VS, fs, null, { scenes: ['room'] });
 
 export function createRoomPost(gl, { see = false } = {}) {
-  const prog = (fs, label) => { const p = layerProgram(gl, FULL_VS, fs, label), u = {}; return { p, u: (n) => (u[n] ??= gl.getUniformLocation(p, n)) }; };
+  const prog = (fs, label) => { const p = layerProgram(gl, FULL_VS, fs, label), u = {}; return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
   let BRIGHT, BLUR, COMP;
   try { BRIGHT = prog(BRIGHT_FS, 'room bloom bright'); BLUR = prog(BLUR_FS, 'room bloom blur'); COMP = prog(COMP_FS, 'room post'); }
   catch (err) { console.warn('[room] no post pass:', err && err.message); return null; }

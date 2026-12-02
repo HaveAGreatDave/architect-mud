@@ -226,7 +226,8 @@
       "black work trousers and steel-toed clogs",
       "a paper hat folded flat in his back pocket, unworn"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "cook"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_201",

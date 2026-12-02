@@ -124,3 +124,42 @@
 @media (prefers-reduced-motion: reduce) {
   #spray-session, #spray-session *, #spray-session .ss-keys b { animation:none !important; }
 }
+
+/* ── The camera: third person (the view's shot of you at the wall) or first (your own eyes). ── */
+#spray-session .ss-cam { position:fixed; right:16px; bottom:calc(max(16px, env(safe-area-inset-bottom)) + 30px); z-index:4; display:flex; align-items:center; gap:8px;
+  padding:4px 2px; font-family:inherit; font-size:14px; letter-spacing:1px; cursor:pointer; color:var(--ss-dim);
+  background:none; border:0; text-shadow:0 1px 3px rgba(0,0,0,0.9); }
+#spray-session .ss-cam b { padding:2px 6px; border-radius:4px; font-size:10px; color:rgba(255,255,255,0.8); text-shadow:none;
+  background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.25); }
+#spray-session .ss-cam:hover { color:var(--ss-fg); }
+
+/* Third person: the body has the can, so the floating one goes, and the close-up shrinks to a ghost in the corner.
+   Round the picture, the comic frame: slanted bars top and bottom, halftone in the corners, a stamp on each section. */
+#spray-session .ss-frame { position:fixed; inset:0; z-index:1; pointer-events:none; display:none; overflow:hidden; }
+#spray-session.third .ss-frame { display:block; }
+#spray-session.third .ss-can3d.cursor, #spray-session.third .ss-can { display:none; }
+#spray-session.third .ss-wall { max-height:11vh; opacity:0.85; }
+#spray-session.third.shaking .ss-shake { transform:scale(0.62); transform-origin:50% 100%; }
+#spray-session .ss-bar { position:absolute; left:-5%; right:-5%; height:9vh; background:#0b0a0e;
+  box-shadow:0 0 0 3px var(--ss-ink); transition:transform .5s cubic-bezier(.2,1.4,.4,1); }
+#spray-session .ss-bar.top { top:-2vh; transform:rotate(-2.2deg) translateY(-12vh); }
+#spray-session .ss-bar.bot { bottom:-2vh; transform:rotate(-2.2deg) translateY(12vh); }
+#spray-session.third .ss-bar.top, #spray-session.third .ss-bar.bot { transform:rotate(-2.2deg) translateY(0); }
+#spray-session .ss-tone { position:absolute; top:0; bottom:0; width:22vw; opacity:0.38;
+  background-image:radial-gradient(circle, var(--ss-ink) 32%, transparent 34%); background-size:12px 12px; }
+#spray-session .ss-tone.l { left:0; -webkit-mask-image:linear-gradient(90deg, #000, transparent); mask-image:linear-gradient(90deg, #000, transparent); }
+#spray-session .ss-tone.r { right:0; -webkit-mask-image:linear-gradient(270deg, #000, transparent); mask-image:linear-gradient(270deg, #000, transparent); }
+#spray-session .ss-speed { position:absolute; inset:0; width:100%; height:100%; mix-blend-mode:screen; }
+#spray-session .ss-stamp { position:absolute; left:50%; top:16vh; transform:translate(-50%, 0) rotate(-6deg) scale(0); opacity:0;
+  font-family:'Sedgwick Ave Display','Bowlby One SC',Impact,sans-serif; font-size:clamp(34px, 7vw, 86px); color:#fff; letter-spacing:2px;
+  -webkit-text-stroke:3px #0b0a0e; paint-order:stroke fill; text-shadow:5px 5px 0 var(--ss-ink), 9px 9px 0 #0b0a0e; white-space:nowrap; }
+#spray-session .ss-stamp.big { font-size:clamp(48px, 10vw, 130px); top:22vh; }
+#spray-session .ss-stamp.in { animation:ss-stamp 0.95s cubic-bezier(.2,1.6,.4,1) forwards; }
+@keyframes ss-stamp {
+  0% { transform:translate(-50%, 0) rotate(-14deg) scale(2.4); opacity:0; }
+  18% { transform:translate(-50%, 0) rotate(-5deg) scale(0.92); opacity:1; }
+  30% { transform:translate(-50%, 0) rotate(-6deg) scale(1.04); opacity:1; }
+  78% { transform:translate(-50%, 0) rotate(-6deg) scale(1); opacity:1; }
+  100% { transform:translate(-50%, -14px) rotate(-6deg) scale(1); opacity:0; }
+}
+@media (max-width:720px) { #spray-session .ss-tone { display:none; } }

@@ -15,9 +15,10 @@
       "wear": 0.08
     },
     "spot": {
-      "along": 1.4,
-      "wall": "back"
-    }
+      "along": 0.15,
+      "wall": "front"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

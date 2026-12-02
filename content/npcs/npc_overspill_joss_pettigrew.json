@@ -1,0 +1,72 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "start": {
+        "type": "start",
+        "next": "have_life"
+      },
+      "have_life": {
+        "type": "action",
+        "action_type": "HAVE_LIFE",
+        "next": "home_check"
+      },
+      "home_check": {
+        "type": "condition",
+        "condition_type": "AT_HOME",
+        "ifTrue": "home_idle",
+        "ifFalse": "have_life"
+      },
+      "home_idle": {
+        "type": "action",
+        "action_type": "AT_HOME_LIFE",
+        "next": "have_life"
+      }
+    }
+  },
+  "chitchat": [
+    "leans in the mouth of the Snicket, smoking, one foot up on the wall.",
+    "drums on her knees with two fingers.",
+    "\"We had a van once. Then we had a smaller van. Then the bus.\"",
+    "\"Got a light? I've got the cigarette. That's half of it.\""
+  ],
+  "description": "A wiry woman of about thirty with a shaved head and a lot of rings. She says she used to tour as a drummer. She hangs about in the Snicket with a cigarette and talks to anybody who stops.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a cracked leather jacket covered in band patches",
+      "a cut-off tee",
+      "a sports bra and boxers"
+    ],
+    "haunt_zones": [
+      "zone_district_919_923",
+      "zone_district_925_921",
+      "zone_district_922_922"
+    ],
+    "loafs": true,
+    "mis_willing": false,
+    "personality": "unemployed"
+  },
+  "home_activities": [
+    "drums on the bottom of a bucket.",
+    "\"Clem, get your feet off my side.\""
+  ],
+  "home_zone": "zone_district_919_923",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_overspill_joss_pettigrew",
+  "name": "Joss Pettigrew",
+  "npc_type": "unemployed",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

@@ -1,0 +1,43 @@
+{
+  "description": "A brass-barred window bolted to the floor, the brass gone green where hands have rested on it. A slot at the foot for chips and credits, and a sign that says the house does not take markers. The house takes markers.",
+  "flags": {
+    "aliases": [
+      "cage",
+      "cashier",
+      "window",
+      "bars",
+      "cashier cage"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.6,
+        0.8,
+        2.6
+      ],
+      "form": "boxoffice",
+      "label": "Cashier",
+      "sub": "Chips · Markers"
+    },
+    "spot": {
+      "at": [
+        -1.5,
+        12.35
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_casino_cage",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the cashier's cage",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_casino_interior"
+}

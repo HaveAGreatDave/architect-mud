@@ -20,6 +20,11 @@ const REACH_PER_STOREY = 2.5;
 // The Curtain stands taller than anything in Coldwater and is meant to be seen from anywhere, so
 // every tile of it is kept to the furthest reach a tower gets.
 export const CURTAIN_FAR = SKYLINE_MAX_FAR;
+// From high up (a window on a high floor), every ordinary building is kept to this reach as mass only,
+// so the city doesn't dissolve in at the window's edge (plugins/flight/state.js farBlocksNear).
+export const BLOCKS_FAR = 64;
+// Eye height, in storeys, from which a view keeps the ordinary buildings to BLOCKS_FAR.
+export const BLOCKS_EYE_STOREYS = 5;
 
 const _memo = new Map();
 // Drawn height in storeys, from the building's baked shape when it has one.

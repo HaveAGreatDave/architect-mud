@@ -42,6 +42,7 @@ import { npcMoodOf } from '../npc-mood.js';
 import { moodTell } from '../../../client/shared/expressions.js';
 import { summerLayers } from '../../../client/shared/summer-wear.js';
 import { isAnimal } from './social.js';
+import { wornLayers } from '../../../client/shared/work-wear.js';
 
 // Naked body descriptions shown when every clothing layer is peeled. Split by sex
 // and gated by the viewer's MIS opt-in: MIS-off gets a plain "they're naked" line,
@@ -109,7 +110,8 @@ function nakedDescLine(npc, viewer) {
 const OUTERWEAR = /\b(?:coat|jacket|duster|parka|anorak|mac|raincoat|oilskin|trench|overcoat|greatcoat|blazer|bomber|body-?warmer|gilet|tabard|hi-?vis|apron|smock|poncho|cloak|cape|robes?|uniform|vest|waistcoat|overalls|coveralls?|scarf|gloves)\b/i;
 function npcClothingLine(npc, viewer) {
   // on a warm day the coats and sweaters come off (client/shared/summer-wear.js); never while peeled
-  const layers = summerLayers(npc, Array.isArray(npc.flags?.clothing_layers) ? npc.flags.clothing_layers : null);
+  // in work clothes on shift (client/shared/work-wear.js), then on a warm day the coats and sweaters come off
+  const layers = summerLayers(npc, wornLayers(npc));
   if (!layers || !layers.length) return '';
   const peeled = Math.max(0, Math.min(layers.length, npc._clothingPeeled || 0));
   const visible = layers.slice(peeled);

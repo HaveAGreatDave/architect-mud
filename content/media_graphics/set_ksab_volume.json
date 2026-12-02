@@ -1,0 +1,13 @@
+{
+  "content": "{\"kind\":\"set\",\"format\":1,\"id\":\"set_ksab_volume\",\"name\":\"KSAB-TV Volume Stage\",\"volume\":true,\"broadcasts\":[],\"description\":\"KSAB-TV's green screen stage: a curved chroma cyc fourteen metres across that can show nearly any place, and a floor the prop store dresses scene by scene.\",\"room\":{\"w\":14,\"d\":10,\"h\":6},\"focus\":[0,1.1,5.6],\"brand\":{\"name\":\"KSAB-TV\",\"colour\":\"#e8e2d0\"},\"palette\":{\"floor\":\"#36b04c\",\"wall\":\"#1a1c20\",\"ceiling\":\"#0c0d10\",\"trim\":\"#14161c\"},\"pieces\":[{\"part\":\"cyc\",\"type\":\"cyc\",\"at\":[0,9.6],\"yaw\":180,\"w\":13.6,\"h\":5.8,\"r\":1.4},{\"part\":\"grid\",\"type\":\"light_grid\",\"at\":[0,5],\"y\":5.7,\"w\":12,\"depth\":8}],\"marks\":{\"a\":{\"at\":[-1.1,5.4],\"yaw\":170,\"pose\":\"stand\",\"label\":\"Front left of centre\"},\"b\":{\"at\":[1.1,5.4],\"yaw\":-170,\"pose\":\"stand\",\"label\":\"Front right of centre\"},\"c\":{\"at\":[-2.8,6.4],\"yaw\":160,\"pose\":\"stand\",\"label\":\"Back left\"},\"d\":{\"at\":[2.8,6.4],\"yaw\":-160,\"pose\":\"stand\",\"label\":\"Back right\"}},\"cameras\":{\"cam1\":{\"label\":\"Centre\",\"at\":[0,0.6],\"h\":1.55},\"cam2\":{\"label\":\"Left\",\"at\":[-4.2,2.2],\"h\":1.5},\"cam3\":{\"label\":\"Right\",\"at\":[4.2,2.2],\"h\":1.5},\"cam4\":{\"label\":\"High wide\",\"at\":[0,-0.6],\"h\":3.2}},\"lamps\":[{\"p\":[0,5.2,4.6],\"k\":2.2},{\"p\":[-4,4.6,3],\"k\":1},{\"p\":[4,4.6,3],\"k\":1},{\"p\":[0,4.8,8.6],\"k\":1.4}],\"ambient\":0.55}",
+  "created_at": "1795665200",
+  "description": "KSAB-TV's green screen stage: a curved chroma cyc fourteen metres across that can show nearly any place, and a floor the prop store dresses scene by scene.",
+  "id": "set_ksab_volume",
+  "name": "KSAB-TV Volume Stage",
+  "tags": [
+    "ksab",
+    "volume"
+  ],
+  "type": "set",
+  "updated_at": "1795665200"
+}

@@ -163,6 +163,19 @@ Word gate (rules only, 200 lines, old against new): the man 47.3% to **44.6%**, 
 
 Not done: the VCTK pitch head (`pretrain.pt`) was not refitted for these two voices. The rules now sit closer to the readers, so a head fitted on top would have less to correct. Measure it again with `intonation.py` before training one.
 
+## Rolled voices (2026-12-01)
+
+The fitting above reached the fitted and `natural-*` voices, never the voices `voiceFromName` rolls for everyone else (broadcast hosts, callers, guests). Measured the same way on both sides over 250 sentences from 10 of VCTK's American speakers (vowel pitch in semitones against each line's median; phone lengths paired token by token with the same phone in the same sentence, each line's tempo taken out), the rolled voices moved their pitch half as far as the speakers (spread 1.1 st to 2.0), fell 2.3 st over a line to the men's 5.3, and spoke 20% slower. Their rolls were older than the fit: `lilt` 0.05 to 0.10 against the fitted 0.244, `speed` 1.24 to 1.48 against 1.616.
+
+What changed, for rolled voices only (an authored voice, named or with its own `f0`, keeps its own):
+
+- `speed` 1.45 to 1.75, `lilt` 0.17 to 0.30, `decl` 0.13 to 0.19, and a man's `decl` × 1.35 (`declK` in `VOICE_SPECTRUM`). The same draws, so no voice's other rolls moved. Spread now 1.95 st, men's fall 3.4, 12.4 phones a second.
+- `ROLL_DURS`, a `durs` table from the paired tokens: three quarters of each consonant's gap and half of each vowel's, held to 0.75 to 1.35. S, F and HH were 0.72 to 0.76 of the speakers' and are now 0.92 to 0.95. The vowels take half because the whole of it evened vowel lengths out (varco 40 to 36); at half it's 38 against VCTK's 46 to 49, which is still the biggest timing gap left.
+- The last word: its coda consonants were 0.63 of the speakers' and its unstressed vowel 0.75. `finalCoda` 1.3 (a new voice setting, 1 for every other voice) and `finalU` 2 took them to 0.92 and 0.91.
+- A grieving drawn vowel sags at least a `lilt` under its target, as a plain "No." now fell further than "Noooo." (`fm-smoke`).
+
+Two things came from the game's own lines read by Kokoro-82M, used only as a measure here, not as training data (its provenance is still unclear, above). ORACLE broke a long unpunctuated stretch at a fifth of Kokoro's rate and mostly in other places: a break now comes before a conjunction or relative word after 7 syllables in a stretch of 16 or more (`MINOR_MIN_CLAUSE`). And several homographs were said one way in every context: tear, tears, row, content, excuse, house, wound, and the -ate pairs (`ATE_PAIR`: the verb keeps a full "-ATE"). `speak()` also takes `opt.blend` to mix another voice in by a share, for kin or a mood; nothing passes it yet.
+
 ## The game's register: a teacher, later
 
 VCTK is people reading newspaper sentences. Questions, barks ("Hey.", "Out of my way."), shouts, lists and the house voice of [story.md](../story.md) and [house-voice.md](../reference/house-voice.md) are thin or missing. David's recordings carry some of that at fine-tune. If the listening test says the game's lines still sound read, generate a few thousand lines of game text with a TTS teacher and add them to pre-training, aligned the same way.

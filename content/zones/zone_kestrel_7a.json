@@ -1,9 +1,8 @@
 {
   "ambient_theme": "indoors",
-  "description": "A two-room flat with a galley kitchen, a bed and a woodblock floor lifting at the corners. A picture window opens onto a balcony just wide enough for a chair. From here the Basin fills the bottom half of the window. You can hear the stairs through the west wall. The bathroom is through a door at the back.",
+  "description": "A one-room flat with a galley kitchen along one wall, a bed and a woodblock floor lifting at the corners. A wide window looks south over Marrow Street. You can hear the stairs through the wall. The bathroom went with the back half when the flat was split.",
   "exits": {
-    "east": "zone_kestrel_f7",
-    "north": "zone_kestrel_7a_bath"
+    "north": "zone_kestrel_f7"
   },
   "flags": {
     "building_name": "The Flute",
@@ -13,17 +12,54 @@
     "is_building": true,
     "is_interior": true,
     "rent_cost": 200,
+    "room": {
+      "d": 2.86,
+      "doors": {
+        "north": 0.64
+      },
+      "face": 180,
+      "floor_m": 23.94,
+      "h": 3.25,
+      "panes": [
+        {
+          "a": 1.82,
+          "b": 2.93,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        },
+        {
+          "a": -0.38,
+          "b": 1.22,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        },
+        {
+          "a": -2.58,
+          "b": -0.98,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 6.46
+    },
     "window": {
-      "description": "A bronze-framed picture window onto the balcony. From up here the Basin is most of the view.",
+      "description": "A bronze-framed picture window that doesn't open, with Marrow Street below.",
       "light": 0.85,
-      "name": "the balcony window",
+      "name": "the picture window",
       "visibility": 0.9
     },
     "world_exit_zone": "zone_district_913_908"
   },
-  "grid_x": -1,
-  "grid_y": 0,
-  "grid_z": 2,
+  "grid_x": 0,
+  "grid_y": 2,
+  "grid_z": 7,
   "id": "zone_kestrel_7a",
   "map_id": "map_int_kestrel",
   "marker": "7A",

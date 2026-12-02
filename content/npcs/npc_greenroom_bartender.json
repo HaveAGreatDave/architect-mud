@@ -214,7 +214,8 @@
       "slim trousers, boots, and a lace bra and panties"
     ],
     "personality": "vendor",
-    "set_aside": true
+    "set_aside": true,
+    "trade": "bartender"
   },
   "home_activities": [],
   "home_zone": "zone_greenroom_lounge",

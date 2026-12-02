@@ -1,12 +1,12 @@
 // Sidebar minimap (9×9 BFS/grid) and the full-screen map popup.
-import { sendCmd, sendCmdSilent } from '../net.js';
+import { sendCmd, sendCmdSilent, sendRaw } from '../net.js';
 import { appendMsg } from '../render.js';
 import { state } from '../state.js';
 import { loadSettings } from '/shared/settings.js';
 // Cyclic by design: the canvas renderer draws from this module's layout/glyph
 // helpers. Safe because neither module reads the other's bindings during
 // evaluation — see the note at the top of minimap-canvas.js.
-import { renderMinimapCanvas, hideCanvas } from './minimap-canvas.js';
+import { renderMinimapCanvas, hideCanvas, setAerial, setAerialPeers as canvasPeers } from './minimap-canvas.js';
 import { gridOk } from './minimap-cache.js';
 import { escapeHtml } from '../../../shared/dom.js';
 
@@ -1045,24 +1045,43 @@ function renderMinimapDom(nodes, direction) {
 // rather than deleted so `mm_canvas=0` is a one-key escape from a driver bug.
 // Any throw out of the canvas renderer disables it for the rest of the session —
 // a minimap that renders the old way beats a minimap that doesn't render.
-// Settings → Layout → "Minimap" (smooth | classic) is the user-facing switch;
+// Settings → Layout → "Minimap" (smooth | classic | aerial) is the user-facing switch;
 // `mm_canvas=0` in localStorage is the hard override for a machine that can't get
 // as far as the tablet.
-let mmCanvas = true;
+// AERIAL IS THE CANVAS PATH WITH THE CITY SEEN FROM ABOVE: the same tiles, camera and clicks, with
+// every building's roofs drawn over the ground from assets/plan/plan.json (scripts/map/plan-bake.mjs)
+// and you and your party as dots where you really are (plugins/aerialmap's map_peers). The server
+// sends those only to a client that has said its map is the aerial one (map_watch), so the setting
+// tells it, and says so again on every new socket (aerialRewatch, from auth_success).
+const canvasAllowed = () => { try { return localStorage.getItem('mm_canvas') !== '0'; } catch { return true; } };
+let mmCanvas = true, mmAerial = false;
 try {
-  mmCanvas = localStorage.getItem('mm_canvas') !== '0'
-    && (loadSettings().minimapRender || 'smooth') === 'smooth';
+  const mode = loadSettings().minimapRender || 'smooth';
+  mmCanvas = canvasAllowed() && mode !== 'classic';
+  mmAerial = mmCanvas && mode === 'aerial';
 } catch {}
 
 /** Settings hook (window._applyMinimapRender, registered in main.js). Re-renders
- *  the cached payload so the pill takes effect without waiting for a move. */
-export function setMinimapRender(smooth) {
-  const next = !!smooth && (() => { try { return localStorage.getItem('mm_canvas') !== '0'; } catch { return true; } })();
-  if (next === mmCanvas) return;
-  mmCanvas = next;
+ *  the cached payload so the pill takes effect without waiting for a move. Takes the
+ *  mode ('smooth' | 'classic' | 'aerial'); a boolean is the old smooth-or-not. */
+export function setMinimapRender(mode) {
+  if (mode === true) mode = 'smooth'; else if (mode === false) mode = 'classic';
+  const next = canvasAllowed() && mode !== 'classic';
+  const aerial = next && mode === 'aerial';
+  if (next === mmCanvas && aerial === mmAerial) return;
+  const wasAerial = mmAerial;
+  mmCanvas = next; mmAerial = aerial;
+  setAerial(aerial);
+  if (aerial !== wasAerial) sendRaw({ type: 'map_watch', on: aerial });
   if (!mmCanvas) hideCanvas();
   if (_lastMinimapNodes) renderMinimap(_lastMinimapNodes);
 }
+
+/** A new socket (auth_success): the server's watcher list is per connection. */
+export function aerialRewatch() { if (mmAerial) sendRaw({ type: 'map_watch', on: true }); }
+
+/** map_peers: you and your party, absolute tiles, for the aerial camera and its dots. */
+export function setAerialPeers(peers) { if (mmAerial) canvasPeers(Array.isArray(peers) ? peers : []); }
 
 export function renderMinimap(nodes, direction) {
   // ⚠ THE ROAD WINDOW DECIDES, NOT THE NODE PAYLOAD, and getting that the wrong way round is why
@@ -1095,7 +1114,7 @@ export function renderMinimap(nodes, direction) {
 
   if (mmCanvas) {
     try {
-      if (renderMinimapCanvas(nodes, current, direction)) return;
+      if (renderMinimapCanvas(nodes, current, direction, mmAerial)) return;
     } catch (e) {
       mmCanvas = false;
       hideCanvas();

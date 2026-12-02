@@ -24,6 +24,7 @@ import { hallPieces } from './set-hall.js';
 import { filmPieces } from './set-film.js';
 import { churchPieces } from './set-church.js';
 import { controlPieces } from './set-control.js';
+import { volumePieces } from './set-volume.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, LEATHER } = MAT;
 
@@ -774,6 +775,8 @@ export const SET_PIECES = Object.freeze({
   ...controlPieces({ letterOn, brandText }),
   // ── Pieces for a church (a Sunday service's chapel first): set-church.js ──
   ...churchPieces({ letterOn, brandText }),
+  // ── The volume stage's green cyc (KSAB's sound stages): set-volume.js ──
+  ...volumePieces(),
 });
 
 // The batches for gl/room.js's setRoom, the lamps, and where the wall's picture is.

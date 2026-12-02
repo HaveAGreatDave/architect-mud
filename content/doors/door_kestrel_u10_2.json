@@ -1,0 +1,22 @@
+{
+  "connection_id": "conn_kestrel_u10_2_north",
+  "door_type": "basic",
+  "exit_dir": "north",
+  "flags": {},
+  "hololock_difficulty": 5,
+  "hp": 1000,
+  "hp_max": 1000,
+  "id": "door_kestrel_u10_2",
+  "is_locked": 0,
+  "is_open": 0,
+  "lock_state": "locked",
+  "name": "Unit 11C door",
+  "tags": {
+    "lock:hololock": {
+      "canHack": true,
+      "difficulty": 5
+    }
+  },
+  "target_zone": "zone_kestrel_f10_h1",
+  "zone_id": "zone_kestrel_u10_2"
+}

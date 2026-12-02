@@ -86,6 +86,8 @@ Each lands with a route-bench number.
 
 ## Phase 4: procedural textures (design)
 
+The plan for this phase is [material-detail.md](material-detail.md): one detail library shared by facades and interiors walked in GLASS, with the steps below as its phases 2, 3 and 5.
+
 1. Move the GLASS atlas into texture arrays by size class. Mipmaps then stop bleeding between surfaces (why the atlas has none today, `context.js` `textureLod(..., 0.0)`), REPEAT works, and the ceiling of about 872 surfaces goes. Magnification stays NEAREST so signs stay sharp.
 2. A higher texture resolution on desktops, painted in a worker.
 3. Tiling detail and normal maps per material family, painted in code, faded with distance.

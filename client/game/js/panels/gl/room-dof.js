@@ -16,14 +16,14 @@
 
 import { declareProgram, layerProgram } from './programs.js';
 
-const FULL_VS = `#version 300 es
+export const FULL_VS = `#version 300 es
 out vec2 vUV;
 void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUV = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
 
 // the focus range in metres the 16 bits span
 const SPAN = 40;
 
-const FOCUS_FS = `#version 300 es
+export const FOCUS_FS = `#version 300 es
 precision highp float;
 in vec2 vUV; out vec4 o;
 uniform sampler2D uDepth; uniform sampler2D uPrev;
@@ -51,7 +51,7 @@ void main() {
   o = enc(f);
 }`;
 
-const LENS_FS = `#version 300 es
+export const LENS_FS = `#version 300 es
 precision highp float;
 in vec2 vUV; out vec4 o;
 uniform sampler2D uScene; uniform sampler2D uDepth; uniform sampler2D uFocus;
@@ -102,7 +102,7 @@ declareProgram(FULL_VS, LENS_FS, null, { scenes: ['room'] });
 export const roomDofOn = () => globalThis.__roomDof !== 0;
 
 export function createRoomDof(gl, { phone = false } = {}) {
-  const prog = (fs, label) => { const p = layerProgram(gl, FULL_VS, fs, label), u = {}; return { p, u: (n) => (u[n] ??= gl.getUniformLocation(p, n)) }; };
+  const prog = (fs, label) => { const p = layerProgram(gl, FULL_VS, fs, label), u = {}; return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
   let FOCUS = null, LENS = null;
   try { FOCUS = prog(FOCUS_FS, 'room focus'); LENS = prog(LENS_FS, 'room lens'); } catch (err) { console.warn('[room] no depth of field:', err && err.message); return null; }
   const vao = gl.createVertexArray();

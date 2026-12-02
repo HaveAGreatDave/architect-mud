@@ -1,0 +1,35 @@
+{
+  "description": "A small square table with two unmatched chairs pushed under it. There's a teapot on it and a ring where the teapot usually goes.",
+  "flags": {
+    "aliases": [
+      "table",
+      "teapot"
+    ],
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        0.9,
+        0.9,
+        0.74
+      ],
+      "form": "dining"
+    },
+    "spot": {
+      "along": -0.5,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_filament_unit_1_table",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "kitchen table",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_filament_unit_1"
+}

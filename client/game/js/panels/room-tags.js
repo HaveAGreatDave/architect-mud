@@ -14,6 +14,7 @@
 // and the Stage both pull it in, and neither may drag the other along.
 
 import { bakeTagText } from './tag-bake.js';
+import { tagInkFor } from './tag-backing.js';
 import { FT_PER_M } from '../../../shared/room-layout.js';
 
 const REACH_M = 3.5;          // how far a can carries: past this you're spraying the air
@@ -77,8 +78,11 @@ export function tagQuad(L, spot, aspect, lenChars = 8) {
   hh = Math.min(hh, w / Math.max(0.4, aspect || 2.5));
   const c = Math.max(lo + w / 2 + 0.05 * k, Math.min(hi - w / 2 - 0.05 * k, at));
   const y = Math.max(hh / 2 + 0.15 * k, Math.min(h - hh / 2 - 0.08 * k, s.y * k));
-  // the wall's own plane, a hair proud of it so the paint wins the depth test against the plaster
-  const proud = 0.006 * k;
+  // the wall's own plane, proud of it so the paint wins the depth test against the plaster AND the
+  // trim on it: a panelled dado is clad 1.2 cm out (room-mesh.js finish `clad`), an architrave
+  // 1.8 cm, and at 6 mm a piece that reached down over the dado lost its bottom half to it.
+  // Paint goes over the trim on a real wall, so it does here; 2.5 cm doesn't show at any angle.
+  const proud = 0.025 * k;
   const wu = nu ? (nu > 0 ? u0 : u1) + nu * proud : null, wv = nv ? (nv > 0 ? v0 : v1) + nv * proud : null;
   const pt = (a, yy) => (nu ? L.world(wu, a, yy) : L.world(a, wv, yy));
   // which way is right for somebody facing the wall: the inward normal turned, in the world, so the
@@ -100,7 +104,7 @@ export function tagQuad(L, spot, aspect, lenChars = 8) {
 // the room, as the server rolls `v` off the room's id (tagVariant). Lit paint, so the night palette never
 // applies indoors, and none of the scrawls GLASS puts round a piece on a street wall.
 export function bakeRoomTag(t) {
-  return bakeTagText(t.t, t.r || null, '#b8f03a', 0, t.v | 0, 0, 'throw', t.f || null, true, t.x || null);
+  return bakeTagText(t.t, t.r || null, tagInkFor(t.v | 0), 0, t.v | 0, 0, 'throw', t.f || null, true, t.x || null, t.b || null);
 }
 
 // The variant the server gives a room's tag (plugins/graffiti roomTags): the same hash of the zone id.
@@ -114,7 +118,7 @@ export function tagDecals(L, tags) {
     const src = bakeRoomTag(t);
     if (!src) continue;
     const q = tagQuad(L, t.spot, src.width / Math.max(1, src.height), t.t.length);
-    out.push({ key: 'tag:' + (t.zone || '') + ':' + t.t + ':' + JSON.stringify(t.spot || null) + ':' + (t.f || ''), src, ...q });
+    out.push({ key: 'tag:' + (t.zone || '') + ':' + t.t + ':' + JSON.stringify(t.spot || null) + ':' + (t.f || '') + ':' + JSON.stringify(t.b || null), src, ...q });
   }
   return out;
 }

@@ -6,9 +6,10 @@
       "lean"
     ],
     "spot": {
-      "along": 3.6,
-      "wall": "right"
+      "along": 2.05,
+      "wall": "left"
     },
+    "spot_staff": true,
     "water_source": true
   },
   "hp": null,

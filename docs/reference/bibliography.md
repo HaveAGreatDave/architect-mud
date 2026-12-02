@@ -10,6 +10,7 @@ The rule that runs through the list is the one [house-voice.md](house-voice.md) 
 |---|---|---|
 | HellMOO | The whole lineage: text-driven, real-time, brutal and funny. Full-loot PvP, a world on a clock, the six grounded stat names, real-time cooldowns, corps, the gym that turns XP into stats, slapstick violence. Its `hellcore.db` LambdaMOO textdump was read as the basis for combat and stats. Hang all seven hero posters and they spell HELLMOO. | [design.md](../design.md), [goals.md](../goals.md), [story.md](../story.md), [hellmoo-combat-reference.md](hellmoo-combat-reference.md), [posters](../../plugins/posters/README.md) |
 | Fallout 1, 2 and New Vegas | The house voice: a plain literal default, rationed stings, documents that tell the story, warm radio hosts. Fallout 2's examine texts are the length benchmark, and the `docs:prose` irony lint is calibrated on them. | [house-voice.md](house-voice.md) |
+| Yakuza (Like a Dragon) | The street brawl: enemies standing about who see you and come over, and give up if you get away quickly; the encounter card naming the leader; a heat meter that fills as you fight and pays out a named finishing move; a combo count; and FIGHT OVER. The finisher's names are our own. | [streetfoes](../../plugins/streetfoes/README.md) |
 | GTA IV and V | City media, street barks and talk while the player is busy, with the volume turned down. The 0-5 star wanted level. | [house-voice.md](house-voice.md), [systems-surveillance.md](../systems-surveillance.md) |
 | Borderlands | The comic ink look over the whole game: a screen-space outline, ink painted into textures, sharpened shadows. | [comic-ink.md](../proposals/comic-ink.md) |
 | One Richmond Row, London, Ontario | The Solenne's shape: a straight tower whose floor slabs jog side to side in bands, so it reads as twisting without tapering. | [solenne-plates.md](../proposals/solenne-plates.md) |
@@ -145,6 +146,15 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 | t3ssel8r, "Giving Personality to Procedural Animations using Math" (2022) | Second-order dynamics set by frequency, damping and response: how a cat's head, heading, speed, ears and lean follow what they're after, with the numbers set from its nature. | [second-order.js](../../client/shared/second-order.js), [room-beasts.js](../../client/game/js/panels/gl/room-beasts.js) |
 | Miller and Allen, "GraspIt!" (IEEE Robotics & Automation Magazine, 2004) | The grasp closed on contact: every joint of a finger folds together, and as each link meets the object the joints behind it stop while the ones past it go on. How a figure's fingers close round a bottle, a phone or a deck. | [figure-grips.js](../../client/game/js/panels/gl/figure-grips.js), [hd-figure.md](../proposals/hd-figure.md#holding-things) |
 
+### Hands
+
+| Source | What it gives | Where |
+|---|---|---|
+| Andrew Loomis, *Figure Drawing for All It’s Worth* (1943) | The hand's proportions for drawing: the palm longer than the middle finger, the fingers stepping down from the middle, the knuckles on an arc. The longer palm and the fingers set out to the palm's edges. | [figure.js](../../client/game/js/panels/figure.js) `HAND_PALM`, `HAND_FINGER_Z`, [hd-figure.md](../proposals/hd-figure.md#the-hands-study-2026-11-28) |
+| Gottfried Bammes, *Die Gestalt des Menschen* (1964) | The hand as bone under skin: a knuckle head on each metacarpal with a hollow between, fingers full at their joints and narrower between. | [figure.js](../../client/game/js/panels/figure.js) `handSculpt` |
+| I. A. Kapandji, *The Physiology of the Joints*, volume 1, *The Upper Limb* | The thumb's opposition: its base joint is a saddle, so bringing it across the palm also turns it on its length until its pad faces the fingers'; the ranges of the finger and thumb joints. | [figure-hands.js](../../client/game/js/panels/gl/figure-hands.js) `THUMB_ROLL`, `THUMB_SPLIT` |
+| NASA-STD-3000, *Man-Systems Integration Standards*, anthropometry | Adult hand length and breadth, against which the comic-big hand (19.6 cm at an average build) is set a little over life. | [hands.mjs](../../scripts/shapes/hands.mjs) |
+
 ### Clouds
 
 | Source | What it gives | Where |
@@ -186,6 +196,7 @@ Code: [sea-swell.js](../../client/shared/sea-swell.js), [water.js](../../client/
 | Catster's cat paw anatomy (catster.com, "Cat Paw Facts") | A cat's paw: four toes in an arc with a bean under each, the big pad behind them, the carpal pad up the back of the wrist and the dewclaw on the inside, on the forepaws only. | [beast-legs.js](../../client/game/js/panels/gl/beast-legs.js) |
 | Chris Wilson, "How to Draw Cat Paws" and "How to Draw a Cat Face" (chriswilsonstudio.com) | The paw wider than the leg, its outline running on from it, the middle toes forward; the face's eyes one eye's width apart and the nose lower than you'd think. | [beast-legs.js](../../client/game/js/panels/gl/beast-legs.js), [bestiary-art-direction.md](../proposals/bestiary-art-direction.md) |
 | Shell fur (Lengyel et al., "Real-Time Fur over Arbitrary Surfaces", 2001) | Fur drawn as layers over the skin, each cut down to the strands that reach it. | [beast-light.js](../../client/game/js/panels/gl/beast-light.js) |
+| Epic's Pivot Painter (Unreal Engine); Sousa, "Vegetation Procedural Animation and Shading in Crysis" (GPU Gems 3, ch. 16) | A tree bent in the vertex shader about each branch's pivot, its own first and its parent's after, read from a texture; a leaf's flutter on top. | [park-trees.md](../proposals/park-trees.md) |
 
 ### Speech
 
@@ -215,6 +226,9 @@ All in [systems-library.md](../systems-library.md) unless noted.
 | McAuliffe et al. 2017, Montreal Forced Aligner; Kim et al. 2018, CREPE | Phone boundaries and F0 from teacher audio ([oracle-teacher.md](../proposals/oracle-teacher.md)). |
 | Kominek and Black 2004, CMU ARCTIC | Phonetically balanced prompts for the teacher's text ([oracle-teacher.md](../proposals/oracle-teacher.md)). |
 | Paul Kellett's filter | Pink noise ([audio-engine.js](../../client/shared/audio-engine.js)). |
+| McCree and Barnwell 1995, MELP; Hermes 1991; Hillenbrand, Cleveland and Erickson 1994 | Mixed excitation: the pulse's top partly swapped for noise pulsed with the glottal flow, more on lax periods (`aper`, [oracle-buzz-and-tune.md](../proposals/oracle-buzz-and-tune.md)). |
+| Boersma 1993 | The harmonics-to-noise ratio from autocorrelation, per band ([measure-bands.mjs](../../tools/voice-fit/measure-bands.mjs)). |
+| Esqueda, Välimäki and Bilbao 2016, polyBLAMP | The LF pulse's slope corners band-limited (`lfSample` in [oracle-worklet.js](../../client/shared/oracle-worklet.js)). |
 
 ### Sound and music
 
@@ -266,6 +280,14 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [Crashing Waves into Rocks 2](https://freesound.org/people/amholma/sounds/376801/) | amholma | `surf_rocks`, loop |
 | [Water_Lapping_Windy_Day_Gore_Creek_2.wav](https://freesound.org/people/DangerLaef/sounds/692542/) | DangerLaef | `harbour_lap`, loop |
 | [Ocean Waves.wav](https://freesound.org/people/Noted451/sounds/531015/) | Noted451 | `ocean`, loop |
+| [Waves on a sand bar](https://freesound.org/people/plantmonkey/sounds/459813/) | plantmonkey | `lap_soft`, loop |
+| [BGSaSc Water Beach Ocean Waves Constant Splashing Rocks Many Small Waves Greece 16](https://freesound.org/people/Profispiesser/sounds/550915/) | Profispiesser | `wavelets`, loop |
+| [Heavy surf underneath pier.wav](https://freesound.org/people/odilonmarcenaro/sounds/121100/) | odilonmarcenaro | `surf_heavy`, loop |
+| [Storm waves breaking on sandy beach in Bournemouth - clean recording](https://freesound.org/people/chris_dagorne/sounds/426076/) | chris_dagorne | `surf_storm`, loop |
+| [Hafenkante plätschern.wav](https://freesound.org/people/schneidi67/sounds/395802/) | schneidi67 | `quay_slap`, loop |
+| [Waves_Crashing_Rocks_IT.wav](https://freesound.org/people/uniuniversal/sounds/620213/) | uniuniversal | `crash_small`, cuts |
+| [Waves crashing on the rocks in Veracruz](https://freesound.org/people/felix.blume/sounds/411509/) | felix.blume | `crash_big`, cuts |
+| [Wind-sea 04-091007.wav](https://freesound.org/people/ra_gun/sounds/82271/) | ra_gun | `crash_storm`, cuts |
 | [Canada Geese Honks](https://freesound.org/people/Kinoton/sounds/423346/) | Kinoton | `goose`, calls |
 | [Canada Goose Chatter](https://freesound.org/people/qubodup/sounds/859152/) | qubodup | `goose_chatter`, calls |
 | [Seagull single call](https://freesound.org/people/steaq/sounds/263786/) | steaq | `gull_single`, calls |

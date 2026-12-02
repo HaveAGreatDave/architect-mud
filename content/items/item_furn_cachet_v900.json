@@ -1,0 +1,37 @@
+{
+  "description": null,
+  "flags": {
+    "conceal_brand": "Cachet Vantage 900",
+    "conceal_code": "1234",
+    "conceal_with": {
+      "name": "concealed chem lab",
+      "description": "Rolled out of the bar wall's false back on a motorised rail: a steel and borosilicate bench, a sealed glove box, a jacketed reactor, underlit reagent racks and a fume extractor quiet enough to pass for décor. It's better kit than most hospitals have.",
+      "object_type": "container",
+      "flags": {
+        "crafting_station": "chem_lab",
+        "station_quality": "pristine"
+      }
+    },
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "dims": [
+        3.5,
+        1.3,
+        2.65
+      ],
+      "open": 3
+    },
+    "power_draw_kw": 0.4,
+    "wealth": "rich"
+  },
+  "id": "item_furn_cachet_v900",
+  "name": "Cachet Vantage 900 bar wall",
+  "tags": {
+    "description": "A Cachet Vantage 900 in apartment trim: matte graphite, floor to ceiling, a mirrored bar wall where a lesser flat would put a bookshelf. Bottles sit backlit on motorised shelves behind smoked glass. Cachet calls it a discretion suite."
+  },
+  "type": "furniture",
+  "value": 18500,
+  "weight": 240000
+}

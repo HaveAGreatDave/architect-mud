@@ -205,7 +205,8 @@
       "boxer shorts"
     ],
     "post": "furn_hughson_counter",
-    "post_gap": 0.45
+    "post_gap": 0.45,
+    "trade": "cook"
   },
   "home_activities": [],
   "home_zone": "zone_hughson_stand",

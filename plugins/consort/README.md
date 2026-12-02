@@ -313,11 +313,31 @@ when read, never ticked down, and the beats are RAM.
   Neck, waist and thigh warm them (arousal). Asleep, a touch wakes them for 90
   minutes. Anybody but their keeper is refused.
 - **In ROOM**, the keeper presses and drags on them with the mouse, as on Scrappy: the
-  spot is how far down them the pointer is, and they laugh and wriggle as if tickled
-  (`room-stage.js` `tickleAt`, `room-people.js` `tickle`). It's sent as `caress <name>
+  spot is how far down them the pointer is. Their eyes half shut (the `tender` mood) and
+  they lean into your hand there: the head tips into a touch at the face, neck or
+  shoulder, they arch at the back, sway toward you at the waist and look down at a knee
+  or a hand, breathing slower (`room-stage.js` `caressAt`, `room-people.js`
+  `leanIntoTouch`). It's sent as `caress <name>
   <spot>` about once a second; a repeat within nine seconds is silent in the text.
   `room.npcTouch` names their keeper to the Stage and says `tickled` while a touch is
   fresh, so everybody in the room sees it.
+
+## Dancing for their keeper
+
+[dance.js](dance.js). A consort dances for their keeper in one of their own rooms (their
+home, or the suite and the boudoir) when they're awake, fed and on their feet, and either
+asked or warmed up past `AROUSED_AT`:
+
+- **Asked**: the keeper says so in the room ("dance for me", "give me a dance", "would you
+  dance?"), and every consort of theirs who's free to dances for four minutes.
+- **On their own**: past `AROUSED_AT` they get up and dance without being asked, and say so.
+- **What they dance** is the club's set from ROOM: the floor's (`floorwork`), or the pole's
+  where the room has a `stage` or `runway` piece, standing at its post as a stripper does
+  (`plugins/roomstage` `polePostsOf`). Half their layers off, it's the hot half of each
+  (`floorHot`, `poleHot`). At the pole they press against it and never go through it
+  (client/game/js/panels/actor-pole.js).
+- It's `room.npcStage`: dance.js only says where they stand and which set it is. Starting
+  or stopping is sent as `room.peopleChanged` from the consort tick.
 
 ## Why a consort is not an `npcs` row
 
@@ -420,7 +440,8 @@ keeper as well as a male one.
   `wren pour me a whiskey`. A narrow name-prefixed input matcher that never
   shadows the other multi-word verbs (`eat out …`, `jerk off on …`).
 - Hooks: `npc.talk` (opens a real dialogue tree for the keeper, deflects to
-  everyone else), `furniture.describe`, `player.say` (the "settle it" answer).
+  everyone else), `furniture.describe`, `player.say` (the "settle it" answer, and "dance
+  for me"), `room.npcTouch`, `room.npcStage` (dancing: dance.js).
 
 ## Files
 
@@ -436,6 +457,7 @@ keeper as well as a male one.
 | [questions-extra.js](questions-extra.js) | more of the same, pushed onto both question arrays at load |
 | [bliss-app.js](bliss-app.js) | the MIS-gated tablet app |
 | [life.js](life.js) | their day, needs, `takeout`, the door, `caress` |
+| [dance.js](dance.js) | dancing for their keeper: when, and which set, at the room's pole or on its floor |
 
 Client rendering for the app lives in `client/game/js/panels/tablet-os.js`
 (`renderBlissListings` / `renderBlissDetail` / `renderBlissArrangement`).

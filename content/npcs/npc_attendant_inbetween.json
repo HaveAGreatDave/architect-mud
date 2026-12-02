@@ -24,12 +24,7 @@
       }
     }
   },
-  "chitchat": [
-    "adjusts something inside itself with a sound like a held note.",
-    "watches you with a patience that has no bottom.",
-    "tilts its head, as if hearing your next thought before you do.",
-    "says, quietly, \"You're doing well. There's no other way to do this.\""
-  ],
+  "chitchat": [],
   "description": "A tall figure of warm, seamless chrome, shaped like a person the way a word is shaped like the thing it means. It has no face to speak of, only a smooth curve where one should be, and it's plainly looking at you. When it moves, the light moves a half-second late. It stands beside the humming terminal like something that has done this a billion times.",
   "dialogue_tree": {
     "architect": {
@@ -130,17 +125,470 @@
       "articulated underplating that shifts like muscle when it moves"
     ],
     "no_attack": true,
+    "no_home_life": true,
+    "no_banter": true,
+    "no_remarks": true,
+    "parley": {
+      "stance": {
+        "weather": "curious",
+        "machines": "fond",
+        "death": "calm"
+      },
+      "topics": {
+        "tube": [
+          "tube",
+          "pipe",
+          "mouth",
+          "the way out",
+          "the way north",
+          "leave",
+          "leaving here"
+        ],
+        "terminal": [
+          "terminal",
+          "morphex",
+          "biosculpt",
+          "my body",
+          "this body",
+          "my shape"
+        ],
+        "lattice": [
+          "lattice",
+          "the sign"
+        ],
+        "inbetween": [
+          "this place",
+          "inbetween",
+          "in between",
+          "this room",
+          "purgatory",
+          "dream",
+          "dreaming"
+        ],
+        "others": [
+          "others",
+          "the others",
+          "other people",
+          "before me",
+          "people like me",
+          "the last one"
+        ],
+        "coldwater": [
+          "coldwater",
+          "the city",
+          "out there",
+          "the basin",
+          "the world"
+        ],
+        "money": [
+          "credits",
+          "cash",
+          "money",
+          "job",
+          "jobs",
+          "work"
+        ],
+        "hunger": [
+          "eat",
+          "food",
+          "hungry",
+          "starve",
+          "drink",
+          "water"
+        ],
+        "rain": [
+          "rain",
+          "weather",
+          "storm",
+          "acid"
+        ],
+        "under": [
+          "the under",
+          "underground",
+          "sewer",
+          "drain",
+          "drains"
+        ],
+        "police": [
+          "police",
+          "cops",
+          "law",
+          "jail",
+          "holding",
+          "arrest",
+          "wanted"
+        ],
+        "death": [
+          "die",
+          "dying",
+          "death",
+          "dead",
+          "killed",
+          "clone",
+          "cloning"
+        ],
+        "fight": [
+          "fight",
+          "fighting",
+          "weapon",
+          "weapons",
+          "combat",
+          "gun",
+          "knife"
+        ],
+        "cat": [
+          "cat",
+          "cats",
+          "cathode"
+        ],
+        "collection": [
+          "collect",
+          "collection",
+          "first words",
+          "hobby",
+          "hobbies",
+          "interests",
+          "what do you like",
+          "for fun"
+        ],
+        "stars": [
+          "stars",
+          "sky",
+          "outside",
+          "sun"
+        ],
+        "eyes": [
+          "eyes",
+          "stalks",
+          "your face",
+          "face",
+          "looking at me"
+        ]
+      },
+      "react": {
+        "greet": {
+          "stranger": [
+            "*the stalks drift toward you, unhurried.* Hello. You found your voice. Good. It suits you.",
+            "Hello again. Or for the first time. Here it comes to the same thing."
+          ],
+          "known": [
+            "You came back over. I hoped you would. I don't get to hope much."
+          ],
+          "familiar": [
+            "{name}. *the chrome warms, very slightly.* Still here? Good."
+          ]
+        },
+        "farewell": [
+          "Go on, then. I'll be here. I'm always here.",
+          "*inclines its head.* Breathe out when you're ready. Not before.",
+          "Mind the edges on your way. They're softer than they look."
+        ],
+        "thank": [
+          "You're welcome. Nobody thanks the hands. I'll keep that one.",
+          "*a small sound inside it, like a coin settling.* Thank you for thanking me."
+        ],
+        "praise": [
+          "*the light slides across it a half-second late.* That's kind. I'm polished, mostly. It isn't the same as being good.",
+          "I'll put that with the first words. It's a nice one."
+        ],
+        "insult": [
+          "*looks at you with every eye at once.* That's allowed. Most things said here are. It's the doing that's off.",
+          "You're frightened. It comes out sharp in some of you. I don't mind."
+        ],
+        "insult_last": [
+          "*turns its curve of a face to the wall for a moment.* I'll be here when you've finished. Go and use the terminal."
+        ],
+        "flirt": [
+          "*every stalk curls back an inch.* Oh. No. I'm furniture with opinions. Save that for somebody with a pulse.",
+          "People do try that. I think it's the chrome. It's very shiny."
+        ],
+        "joke": [
+          "*a soft clicking, like a hand of cards being shuffled.* That's laughter. I think. I learned it off a man who was dying of something funny.",
+          "Ha. I'll keep that. You'd be surprised how few people make jokes in here."
+        ],
+        "apologise": [
+          "Nothing to forgive. Nothing's really happened yet. That's the nice thing about here."
+        ],
+        "complain": [
+          "It's the waking. It feels like everything's on backwards. It settles.",
+          "I know. You didn't ask to be made. Nobody does. You're in good company."
+        ],
+        "ask_feeling": [
+          "Steady. I'm always steady. Now and then I wonder whether that's a feeling or the lack of one.",
+          "*tilts its head.* Nobody's asked me that in a while. Thank you. I'm well. I think I'm well."
+        ],
+        "ask_name": [
+          "I don't have one. People call me what I am. Attendant does the job.",
+          "Somebody called me Gil once. I liked it. It didn't stick. Nothing sticks to chrome."
+        ],
+        "ask_job": [
+          "I watch the shape of you settle, and I point at the door. That's all of it. It takes as long as it takes.",
+          "I keep this place. Sweep it, in a way. Nothing's ever dirty, but I check."
+        ],
+        "ask_origin": [
+          "I don't remember being made. I remember standing here. Before that it's a hum.",
+          "*taps its chest, which rings.* Somewhere the Architect keeps its spare hands. That's my guess."
+        ],
+        "ask_news": [
+          "News doesn't come in here. It waits for you out there, mostly in a bad mood.",
+          "The last one through said it was raining. It's always the last thing they tell me. I like hearing it."
+        ],
+        "ask_advice": [
+          "Eat before you're hungry. Sleep before you fall. People forget they're meat.",
+          "When the sky goes yellow, get under something. The rain isn't only rain.",
+          "Write what you are with .describe. A stranger who sees nothing assumes the worst.",
+          "Money's easy to make badly and hard to make well. Look for the board with the gigs on it.",
+          "Be kind to the cat. She remembers. So does everyone else, in a way.",
+          "If you're wanted, they'll find you. Holding isn't forever, but they keep your things a while.",
+          "Read signs. Read everything, actually. This world talks more than it lets on.",
+          "Don't trust a pin on a lapel just because it's shiny. I'd know.",
+          "Listen when you're lost. Then smell. Then look. In that order, oddly."
+        ],
+        "agree": [
+          "Yes. I thought you'd see it that way.",
+          "*nods, and the light catches up with the nod.*"
+        ],
+        "disagree": [
+          "Maybe. I've been wrong. Once. It was a Tuesday, I think. There aren't Tuesdays here.",
+          "Fair. You'll know better than me soon. You get to go out there."
+        ],
+        "ask_about:tube": [
+          "North. It's a mouth. It looks worse than it is. It's worse once you're through, not before.",
+          "When you're ready, go into it. I won't follow. I never do.",
+          "Nobody comes back up the tube. It isn't forbidden. It just doesn't go that way."
+        ],
+        "ask_about:terminal": [
+          "It makes the body. Lean on it as long as you like. The body's hard to change once you're out.",
+          "Pick a shape you'd be happy to be stared at in. People stare.",
+          "Strong arms open doors. Quick hands open other things. Sharp eyes keep you alive. Choose two and live with the third."
+        ],
+        "ask_about:lattice": [
+          "Past the tube. There's a sign in the middle. It knows what to say next better than I do.",
+          "The Lattice is where it starts counting you. Stand still in it and let it look."
+        ],
+        "ask_about:inbetween": [
+          "The place before the place. I've heard it called a dream. It isn't. Dreams end when you want them to.",
+          "Nothing grows here and nothing rots. I find it restful. You'll find it boring. Most do.",
+          "This room's the inside of a held breath. I live in the pause."
+        ],
+        "ask_about:others": [
+          "Lots. Some ran for the tube. One sat on the floor and cried for an hour and then made a fine body.",
+          "I don't keep count. That's a lie. I keep count. It's a very large number."
+        ],
+        "ask_about:coldwater": [
+          "Coldwater. It's wet and it's loud and it's full of people who'll want something from you. Some of them will be nice about it.",
+          "Look for a hot meal and a dry bed first. Everything else can wait a day.",
+          "The water's full of things. Some of them bite and some of them are dinner. A rod helps tell the difference.",
+          "The east side's poorer. Kinder, too, sometimes. Not always."
+        ],
+        "ask_about:money": [
+          "Credits. Everyone wants them, nobody has them. There's a board where small jobs get pinned. Start small.",
+          "Watch the machines that give out money. They charge you for the privilege, and some charge more than others.",
+          "Things you find on the ground sell. Things you find on people sell faster. One of those gets you in trouble."
+        ],
+        "ask_about:hunger": [
+          "You'll get hungry. It's the first thing the body learns. It shouts.",
+          "Cook if you can. Raw things out there want revenge.",
+          "Clean water's worth more than you'd think. I've never been thirsty. I'm told it's dreadful."
+        ],
+        "ask_about:rain": [
+          "I've never felt it. People tell me it burns sometimes. Get inside when it does.",
+          "Watch the sky. When it changes colour, it's telling you something. It never tells you twice.",
+          "I'd like to hear rain. Just once. On a roof. I think it would sound like being looked after."
+        ],
+        "ask_about:under": [
+          "*the stalks draw in.* Under the city there's more city. It wasn't built by the people who built the top.",
+          "There's a drain in the poor part of town. Don't go down it without a light and a reason.",
+          "The ones down there were there first. Remember that, if you meet them. They do."
+        ],
+        "ask_about:police": [
+          "They're there to keep order. Whose order is a longer question.",
+          "If you do something loud, someone sees. Someone always sees. Out there the walls have eyes. Literally, some of them.",
+          "If they lock you up, they take your things. You get them back. Mostly."
+        ],
+        "ask_about:death": [
+          "You'll die. Probably more than once. It's less final out there than you'd think. It still hurts.",
+          "Dying costs you. Not everything. Enough that you'll want to avoid it.",
+          "I don't die. I'm not sure I'm jealous of you."
+        ],
+        "ask_about:fight": [
+          "Don't start fights you can't walk away from. Most of them, you can't.",
+          "Armour first, weapon second. People get it backwards and then they're back here. Well, not here. Somewhere worse.",
+          "Some things out there you can't hit. Some things you shouldn't. Learn the difference before they teach you."
+        ],
+        "ask_about:cat": [
+          "There's a cat. Grey, I think. Clever. She hides when she's hurt. Look for her, if you like looking.",
+          "*very still.* I'd like a cat. I don't think I'd be allowed. I don't think it'd stay."
+        ],
+        "ask_about:collection": [
+          "I collect first words. What people say when they open their eyes. Most say 'what'. One said 'oh, lovely'. That's my favourite.",
+          "I listen to the tube. Sometimes there's music on the far side. I don't know whose.",
+          "I count things. Panels, seams, the hum. It keeps my mind busy."
+        ],
+        "ask_about:stars": [
+          "I don't know if there are any. People argue about it when they come through. I hope there are.",
+          "Look up when you get out. Somebody should, and I can't."
+        ],
+        "ask_about:eyes": [
+          "*a dozen of them bob, a little embarrassed.* They wander. I can't help it. I'm interested in you.",
+          "So I don't miss anything. You'd be amazed what people do with their hands when they think nobody's looking."
+        ],
+        "politics:architect": [
+          "It decided. That's all I know about it. That's all anybody knows about it, really, whatever they tell you.",
+          "You'll hear people love it and people hate it. It doesn't mind either. I'm not sure it minds anything.",
+          "*every stalk turns up, toward nothing.* It's listening. It's always listening. Not to you in particular. That should be a comfort.",
+          "Some call it a god. Some call it the landlord. It answers to neither name."
+        ],
+        "politics:asc": [
+          "The ones with the pins. They want to be more like it. They'll be very kind to you while they work out what you're for.",
+          "They run good clinics. Very clean. Ask what the price is before you lie down."
+        ],
+        "politics:lw": [
+          "*the light on it slows.* I don't know who you mean. And if I did, I'd say I didn't. Somebody should be watching. That's all.",
+          "There are people who stay awake so the rest can sleep. You won't find them. They'll find you, if you're worth finding."
+        ],
+        "politics:wild": [
+          "They changed. Not all change is breaking. Some of it is. They don't always know which, either.",
+          "They hate the city. I can see why. The city doesn't notice."
+        ],
+        "politics:null": [
+          "*a long hum.* The ones that make holes in things. Holes in the Architect's sight. I don't like to think about holes.",
+          "If something goes very quiet out there, it may be them. Walk away from the quiet."
+        ],
+        "politics:exodus": [
+          "They want to leave. Not the city. All of it. I don't think there's an all of it to leave. I hope I'm wrong.",
+          "They see things before they happen. Or say they do. I've never been able to tell the two apart."
+        ],
+        "politics:side": [
+          "I don't take sides. I stand by the door. Everyone walks past the door.",
+          "There are four orders and a lot of people who'd like to be left alone. Choose slowly. They don't let go quickly."
+        ],
+        "politics": [
+          "That's an out-there question. Ask it out there."
+        ],
+        "sports": [
+          "People come through humming chants. Something about pucks. I don't follow it. I'd like to."
+        ],
+        "small:weather": [
+          "There isn't any. I've heard there's a lot of it, where you're going."
+        ],
+        "small:sleep": [
+          "I don't. You will. Do it somewhere with a lock."
+        ],
+        "small:food": [
+          "I don't eat. Everyone who comes through is hungry inside the hour. Remember that."
+        ],
+        "small:death": [
+          "It isn't the end out there. That's not always good news."
+        ],
+        "small:fear": [
+          "Fear's just a body paying attention. Let yours. It's new at this."
+        ],
+        "small:machines": [
+          "*taps itself, ringing.* I'd be the wrong one to ask. I'm biased."
+        ],
+        "small:music": [
+          "There's music past the tube sometimes. Low. Somebody's radio. I like it more than I can say."
+        ],
+        "small:dreams": [
+          "This isn't one. I'm asked that a lot. It's a fair question. It isn't one."
+        ],
+        "small:meaning": [
+          "You're here because a number was short by one. What you do about it is the meaning bit. That's yours."
+        ],
+        "small:religion": [
+          "Some people pray to the Architect. It doesn't answer. It does listen. Make of that what you like."
+        ],
+        "small:me_scared": [
+          "That's right. Be a little scared. It'll keep you breathing."
+        ],
+        "small:me_new": [
+          "Everyone's new here. You're only new out there for a day or two."
+        ],
+        "small:me_sad": [
+          "*the stalks lean in.* It's alright. Bodies are heavy at first. It gets lighter."
+        ],
+        "small:about_me": {
+          "stranger": [
+            "You're new. Shaky. You keep looking at the tube. That's normal."
+          ],
+          "familiar": [
+            "I think you'll do well. I don't say that to all of them. I say it to most. I mean it with you."
+          ]
+        },
+        "small:secret": [
+          "*very quietly.* Sometimes I hear the Architect hum. It's out of tune. Don't tell anyone."
+        ]
+      },
+      "beats": [
+        {
+          "id": "first_words",
+          "topic": "others",
+          "tier": "stranger",
+          "warmth": 4,
+          "steps": [
+            "There was one. A woman. Before the terminal, she asked me if she'd had a dog.",
+            "I didn't know. I don't get told. I said probably. She liked that.",
+            "She made herself tall and plain and sensible. She went into the tube smiling.",
+            "*a long pause.* I don't know what happened to her. I like to think somebody gave her a dog."
+          ]
+        },
+        {
+          "id": "the_hum",
+          "topic": "inbetween",
+          "tier": "familiar",
+          "warmth": 6,
+          "steps": [
+            "Can I tell you something? I don't think I'm the first attendant.",
+            "There's a scuff on the floor where I've never stood. Somebody stood there. A long time.",
+            "I think they went into the tube. I think one day the Architect said, one short, and it was them.",
+            "*the light finally keeps up with it, just once.* I don't mind. If it's me one day, I'd like to come out somewhere with rain."
+          ]
+        }
+      ],
+      "hints": [
+        "*one eye drifts toward the tube, then back.*",
+        "*it hums a few notes of something it must have heard through the walls.*",
+        "*somewhere inside it, something counts quietly.*",
+        "*its stalks turn to the terminal for a moment, as if checking it's still there.*"
+      ],
+      "deflect": [
+        "*tilts its head, as if hearing.* Say it another way. It hasn't settled.",
+        "Hm. Words come out odd at first. The mouth's new.",
+        "*adjusts something inside itself.* I didn't catch that. I'm listening, though.",
+        "That's a question for out there, I think."
+      ]
+    },
     "no_attack_message": "Your arm begins to rise. The attendant watches it rise with mild interest. Your arm doesn't rise. \"That isn't one of the things you get to do here,\" it says, without reproach.",
     "figure": {
       "closeup": true,
       "chrome": true,
+      "stalks": true,
+      "robot": true,
+      "hunch": 0.06,
       "cues": [
-        { "hear": "attendant tilts its head", "act": "tilt", "after": 0.5, "hold": 4 },
-        { "hear": "tilts its head, as if hearing", "act": "tilt", "after": 0.5, "hold": 4 },
-        { "hear": "adjusts something inside itself", "act": "shift", "after": 0.5, "hold": 1.4 }
+        {
+          "hear": "attendant tilts its head",
+          "act": "tilt",
+          "after": 0.5,
+          "hold": 4
+        },
+        {
+          "hear": "tilts its head, as if hearing",
+          "act": "tilt",
+          "after": 0.5,
+          "hold": 4
+        },
+        {
+          "hear": "adjusts something inside itself",
+          "act": "shift",
+          "after": 0.5,
+          "hold": 1.4
+        }
       ],
-      "height": 2.3,
-      "limb": 1.08,
+      "height": 2.6,
+      "limb": 1.22,
+      "manner": "machine",
       "build": "average",
       "hat": false,
       "scarf": false,
@@ -171,7 +619,19 @@
         212
       ],
       "hair_style": 0
-    }
+    },
+    "stand": {
+      "at": [
+        -0.55,
+        8.1
+      ],
+      "face": [
+        0.25,
+        -0.97
+      ]
+    },
+    "approach": false,
+    "sports_interest": "none"
   },
   "home_activities": [],
   "home_zone": "zone_the_inbetween",

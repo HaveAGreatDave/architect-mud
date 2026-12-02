@@ -317,6 +317,7 @@
     "mis_willing": false,
     "mule_counter": true,
     "personality": "bartender",
+    "trade": "bartender",
     "trust_flag": "bm_trust",
     "trust_max": 100,
     "trust_per_buy": 0

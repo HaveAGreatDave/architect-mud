@@ -221,7 +221,8 @@
       "a black pencil skirt and low-heeled shoes",
       "reading glasses on a chain"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_503",

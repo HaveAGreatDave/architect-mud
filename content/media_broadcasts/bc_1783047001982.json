@@ -111,7 +111,7 @@
           "x": 740,
           "y": 3440
         },
-        "next": "bsm_109",
+        "next": "stg_12",
         "style": "raw",
         "text": "WHAT THE FUCK WAS THAT MAN?! WAS THAT THE SUICIDE HOTLINE NUMBER?!",
         "type": "say"
@@ -150,7 +150,7 @@
           "x": 300,
           "y": 3600
         },
-        "next": "bsm_112",
+        "next": "stg_13",
         "style": "raw",
         "text": "The Hulkster was your idea.",
         "type": "say"
@@ -208,7 +208,7 @@
           "x": 520,
           "y": 3760
         },
-        "next": "bsm_118",
+        "next": "stg_14",
         "style": "raw",
         "text": "Since when did that mean get the Hulkster to tell my fans not to kill themselves after the divorce?! I was watching the Netflix documentary!",
         "type": "say"
@@ -304,7 +304,7 @@
           "x": 300,
           "y": 4080
         },
-        "next": "bsm_127",
+        "next": "stg_15",
         "style": "raw",
         "text": "These Hollywood jews hate to see a blonde haired blue eyed macho friend of Jesus win.",
         "type": "say"
@@ -487,7 +487,7 @@
           "x": 740,
           "y": 4560
         },
-        "next": "bsm_144",
+        "next": "stg_16",
         "style": "raw",
         "text": "You can't have a Jew button are you insane!",
         "type": "say"
@@ -685,7 +685,7 @@
           "x": 520,
           "y": 5200
         },
-        "next": "bsm_163",
+        "next": "stg_17",
         "style": "raw",
         "text": "THAT'S ENOUGH! I'VE HAD ENOUGH! I'M PULLING THE PLUG...",
         "type": "say"
@@ -705,7 +705,7 @@
           "x": 960,
           "y": 5200
         },
-        "next": "bsm_165",
+        "next": "stg_18",
         "style": "raw",
         "text": "You can't pull the plug, Nguyen. You're not on the paperwork.",
         "type": "say"
@@ -744,7 +744,7 @@
           "x": 740,
           "y": 5360
         },
-        "next": "bsm_169",
+        "next": "stg_19",
         "style": "raw",
         "text": "...man, this is my HOUSE.",
         "type": "say"
@@ -872,7 +872,7 @@
           "x": 740,
           "y": 560
         },
-        "next": "bsm_19",
+        "next": "stg_1",
         "style": "raw",
         "text": "They must think that I'm retarded. You'd have to be retarded not to put this together, and as sure as Barb took the kids the Jews will get me for this.",
         "type": "say"
@@ -882,7 +882,7 @@
           "x": 80,
           "y": 5840
         },
-        "next": "bsm_181",
+        "next": "stg_20",
         "style": "raw",
         "text": "He did. And you have been on that stool ever since, and one of those is a kindness and the other one is a job.",
         "type": "say"
@@ -997,7 +997,7 @@
           "x": 300,
           "y": 6160
         },
-        "next": "bsm_192",
+        "next": "stg_21",
         "style": "raw",
         "text": "...he's coming back down though.",
         "type": "say"
@@ -1103,7 +1103,7 @@
           "x": 80,
           "y": 720
         },
-        "next": "bsm_21",
+        "next": "stg_2",
         "style": "raw",
         "text": "Jesus christ Neil we talked about this shit man you're gonna get us kicked off public access we need this man.",
         "type": "say"
@@ -1191,7 +1191,7 @@
           "x": 740,
           "y": 6640
         },
-        "next": "bsm_209",
+        "next": "stg_22",
         "style": "raw",
         "text": "WTF IS THAT ME?!",
         "type": "say"
@@ -1259,7 +1259,7 @@
           "x": 960,
           "y": 6800
         },
-        "next": "bsm_215",
+        "next": "stg_23",
         "style": "raw",
         "text": "YOU LET THEM RUN AN AD FOR MY EX WIFE'S JEW LAWYER?!",
         "type": "say"
@@ -1278,7 +1278,7 @@
           "x": 300,
           "y": 6960
         },
-        "next": "bsm_217",
+        "next": "stg_24",
         "style": "raw",
         "text": "He pays good money...",
         "type": "say"
@@ -1316,7 +1316,7 @@
           "x": 520,
           "y": 720
         },
-        "next": "bsm_23",
+        "next": "stg_3",
         "style": "raw",
         "text": "That's the second time in four minutes. I'm writing them down.",
         "type": "say"
@@ -1461,7 +1461,7 @@
           "x": 740,
           "y": 7440
         },
-        "next": "bsm_234",
+        "next": "stg_25",
         "style": "raw",
         "text": "Who makes an ad like that? That's like three antisemitic self-burns in a row. He looks like Jude Süss up there. This is egregious! I'm too riled up to continue. Nguyen, roll the credits!",
         "type": "say"
@@ -1520,7 +1520,7 @@
           "x": 960,
           "y": 7600
         },
-        "next": "bsm_240",
+        "next": "stg_26",
         "style": "raw",
         "text": "DIVORCE WINNER?!",
         "type": "say"
@@ -1626,7 +1626,7 @@
           "x": 960,
           "y": 7920
         },
-        "next": "bsm_250",
+        "next": "stg_27",
         "style": "raw",
         "text": "Real mature. Real mature. She was right to leave you.",
         "type": "say"
@@ -1636,7 +1636,7 @@
           "x": 80,
           "y": 880
         },
-        "next": "bsm_26",
+        "next": "stg_5",
         "style": "raw",
         "text": "Im sorry, I'm sorry where was I. I'll tell you where I was, I was at the grocery store and they had a coupon, Tim Horton's iced coffee syrup, save 2 dollars. And you know how I feel about Singh Hortons...",
         "type": "say"
@@ -1806,7 +1806,7 @@
           "x": 520,
           "y": 1200
         },
-        "next": "bsm_38",
+        "next": "stg_6",
         "style": "raw",
         "text": "Anyways I went back into the place for some vittles a week later, no 2 dollar off coupons, but the same bottle of syrup was now 2 dollars cheaper now that there were no coupons. Those greedy pricks they must think that we're SAPS!",
         "type": "say"
@@ -1883,7 +1883,7 @@
           "x": 960,
           "y": 1360
         },
-        "next": "bsm_45",
+        "next": "stg_7",
         "style": "raw",
         "text": "Pause, no diddy, respectfully.",
         "type": "say"
@@ -1969,7 +1969,7 @@
           "x": 520,
           "y": 1680
         },
-        "next": "bsm_53",
+        "next": "stg_8",
         "style": "raw",
         "text": "Neil. Neil. That's ME. I've been sat here the whole goddamn show.",
         "type": "say"
@@ -1988,7 +1988,7 @@
           "x": 960,
           "y": 1680
         },
-        "next": "bsm_55",
+        "next": "stg_9",
         "style": "raw",
         "text": "Thats fuckin, nguyen, man, hey nguyen say hi.",
         "type": "say"
@@ -2365,7 +2365,7 @@
           "x": 960,
           "y": 2800
         },
-        "next": "bsm_90",
+        "next": "stg_10",
         "style": "raw",
         "text": "MAYBE YOU SHOULD MOVE ON!",
         "type": "say"
@@ -2375,7 +2375,7 @@
           "x": 960,
           "y": 240
         },
-        "next": "bsm_10",
+        "next": "stg_0",
         "style": "raw",
         "text": "you're not gonna believe this shit!",
         "type": "say"
@@ -2451,7 +2451,7 @@
           "x": 520,
           "y": 3120
         },
-        "next": "bsm_98",
+        "next": "stg_11",
         "style": "raw",
         "text": "She fuckin took everything man...",
         "type": "say"
@@ -2474,6 +2474,296 @@
         "style": "raw",
         "text": "Let's try and move on.",
         "type": "say"
+      },
+      "stg_0": {
+        "_vine": {
+          "x": 960,
+          "y": 280
+        },
+        "mood": "determined",
+        "next": "bsm_10",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_1": {
+        "_vine": {
+          "x": 740,
+          "y": 600
+        },
+        "mood": "skeptical",
+        "next": "bsm_19",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_10": {
+        "_vine": {
+          "x": 960,
+          "y": 2840
+        },
+        "mood": "angry",
+        "next": "bsm_90",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_11": {
+        "_vine": {
+          "x": 520,
+          "y": 3160
+        },
+        "mood": "sad",
+        "next": "bsm_98",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_12": {
+        "_vine": {
+          "x": 740,
+          "y": 3480
+        },
+        "mood": "shocked",
+        "next": "bsm_109",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_13": {
+        "_vine": {
+          "x": 300,
+          "y": 3640
+        },
+        "mood": "bored",
+        "next": "bsm_112",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_14": {
+        "_vine": {
+          "x": 520,
+          "y": 3800
+        },
+        "mood": "angry",
+        "next": "bsm_118",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_15": {
+        "_vine": {
+          "x": 300,
+          "y": 4120
+        },
+        "mood": "smug",
+        "next": "bsm_127",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_16": {
+        "_vine": {
+          "x": 740,
+          "y": 4600
+        },
+        "mood": "shocked",
+        "next": "bsm_144",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
+      },
+      "stg_17": {
+        "_vine": {
+          "x": 520,
+          "y": 5240
+        },
+        "mood": "angry",
+        "next": "bsm_163",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
+      },
+      "stg_18": {
+        "_vine": {
+          "x": 960,
+          "y": 5240
+        },
+        "mood": "stern",
+        "next": "bsm_165",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_19": {
+        "_vine": {
+          "x": 740,
+          "y": 5400
+        },
+        "mood": "sad",
+        "next": "bsm_169",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
+      },
+      "stg_2": {
+        "_vine": {
+          "x": 80,
+          "y": 760
+        },
+        "mood": "annoyed",
+        "next": "bsm_21",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
+      },
+      "stg_20": {
+        "_vine": {
+          "x": 80,
+          "y": 5880
+        },
+        "mood": "confused",
+        "next": "bsm_181",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_21": {
+        "_vine": {
+          "x": 300,
+          "y": 6200
+        },
+        "mood": "sad",
+        "next": "bsm_192",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_22": {
+        "_vine": {
+          "x": 740,
+          "y": 6680
+        },
+        "mood": "shocked",
+        "next": "bsm_209",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_23": {
+        "_vine": {
+          "x": 960,
+          "y": 6840
+        },
+        "mood": "angry",
+        "next": "bsm_215",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_24": {
+        "_vine": {
+          "x": 300,
+          "y": 7000
+        },
+        "mood": "smirking",
+        "next": "bsm_217",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
+      },
+      "stg_25": {
+        "_vine": {
+          "x": 740,
+          "y": 7480
+        },
+        "mood": "tired",
+        "next": "bsm_234",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_26": {
+        "_vine": {
+          "x": 960,
+          "y": 7640
+        },
+        "mood": "angry",
+        "next": "bsm_240",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_27": {
+        "_vine": {
+          "x": 960,
+          "y": 7960
+        },
+        "mood": "sad",
+        "next": "stg_28",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_28": {
+        "_vine": {
+          "x": 960,
+          "y": 8000
+        },
+        "anim": "sigh",
+        "next": "bsm_250",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_3": {
+        "_vine": {
+          "x": 520,
+          "y": 760
+        },
+        "mood": "bored",
+        "next": "stg_4",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_4": {
+        "_vine": {
+          "x": 520,
+          "y": 800
+        },
+        "anim": "write",
+        "next": "bsm_23",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_5": {
+        "_vine": {
+          "x": 80,
+          "y": 920
+        },
+        "mood": "angry",
+        "next": "bsm_26",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
+      },
+      "stg_6": {
+        "_vine": {
+          "x": 520,
+          "y": 1240
+        },
+        "mood": "angry",
+        "next": "bsm_38",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_7": {
+        "_vine": {
+          "x": 960,
+          "y": 1400
+        },
+        "anim": "holdup",
+        "next": "bsm_45",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_8": {
+        "_vine": {
+          "x": 520,
+          "y": 1720
+        },
+        "mood": "annoyed",
+        "next": "bsm_53",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
+      },
+      "stg_9": {
+        "_vine": {
+          "x": 960,
+          "y": 1720
+        },
+        "mood": "happy",
+        "next": "bsm_55",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       }
     }
   },

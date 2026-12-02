@@ -1,0 +1,30 @@
+{
+  "description": "Steel racking bolted to the brick, loaded with boot boxes, canteens, tarps and coils of wire, each shelf labelled in grease pencil.",
+  "flags": {
+    "aliases": "racking,shelves,stock",
+    "look": {
+      "arche": "store",
+      "dims": [
+        4,
+        0.8,
+        2.6
+      ],
+      "form": "racking",
+      "stock": "surplus"
+    },
+    "spot": {
+      "along": -0.9,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_stock_racking",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "stock racking",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_stockroom"
+}

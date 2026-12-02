@@ -5,6 +5,11 @@
     "interactions": [
       "lean"
     ],
+    "spot": {
+      "along": 5.35,
+      "wall": "left"
+    },
+    "spot_staff": true,
     "water_source": true
   },
   "hp": null,

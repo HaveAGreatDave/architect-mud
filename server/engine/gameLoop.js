@@ -1,4 +1,4 @@
-import { world, tickSpawns, getRandomAmbient, getWeatherAmbient, getLivePlayer, getInterruptLoudness, registerInterrupt, createCorpse, tryBattleCry, setApartmentCache, hasActivePlayers, resolveLanding, getZone, reconcileZoneMembership, reconcileNpcMembership, bodyZoneOf } from './world.js';
+import { foeBeat, world, tickSpawns, getRandomAmbient, getWeatherAmbient, getLivePlayer, getInterruptLoudness, registerInterrupt, createCorpse, tryBattleCry, setApartmentCache, hasActivePlayers, resolveLanding, getZone, reconcileZoneMembership, reconcileNpcMembership, bodyZoneOf } from './world.js';
 import { wakeFromDream } from './dreamscape.js';
 import { tickUnconscious, knockOut, isOut, KO_MS } from './unconscious.js';
 import { tickStealth } from './stealth.js';
@@ -6,7 +6,7 @@ import { tickPanic } from './panic.js';
 import { getZoneRadiation } from './zone-tags.js';
 import { randomUUID } from 'crypto';
 import { propagateSound } from './sounds.js';
-import { enemyAttackPlayer, enemyAttackNpc, npcAttackNpc, npcAttackPlayer, isOnCooldown, clearCooldown, pvpSwing, formatBattleCry, getPlayerCombat, flushDirtyResources, applyStrikeToEnemy } from './combat.js';
+import { zoneAggroAllowed, enemyAttackPlayer, enemyAttackNpc, npcAttackNpc, npcAttackPlayer, isOnCooldown, clearCooldown, pvpSwing, formatBattleCry, getPlayerCombat, flushDirtyResources, applyStrikeToEnemy } from './combat.js';
 import { setStance, DEFAULT_STANCE } from './stance.js';
 import { setFlag } from './flags.js';
 import { tickEntityAI, moveEntity, ensureBehaviourGraph } from './ai-behaviour.js';
@@ -198,6 +198,7 @@ async function tick() {
           if (canAggro && Math.random() < Math.min(enemy._threatLevel * 0.05, 0.95)) {
             let candidates = [...zone.players].map(id => getLivePlayer(id)).filter(Boolean);
             if (enemy.flags?.ignores_admins) candidates = candidates.filter(p => p.role !== 'admin');
+            candidates = candidates.filter(p => zoneAggroAllowed(enemy, p));
             if (candidates.length) {
               enemy.targetId = candidates[Math.floor(Math.random() * candidates.length)].id;
               enemy.aggroedAt = now;
@@ -226,8 +227,11 @@ async function tick() {
       const zone = world.zones.get(enemy.zoneId);
       if (!zone || zone.players.size === 0) continue;
       if (!enemy.targetId && (enemy.behavior === 'aggressive' || enemy.behavior === 'territorial')) {
-        enemy.targetId = [...zone.players][Math.floor(Math.random() * zone.players.size)];
-        enemy.aggroedAt = Date.now();
+        const pool = [...zone.players].filter(id => zoneAggroAllowed(enemy, getLivePlayer(id)));
+        if (pool.length) {
+          enemy.targetId = pool[Math.floor(Math.random() * pool.length)];
+          enemy.aggroedAt = Date.now();
+        }
       }
     }
     if (enemy.targetId) {
@@ -254,7 +258,7 @@ async function tick() {
         if (result.hit) {
           target.hp = Math.max(0, target.hp - result.damage);
           target._resDirty = true; // coalesced into the 1s flushDirtyResources write
-          broadcastFn?.(null, { type:'combat_incoming', message:result.message, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
+          broadcastFn?.(null, { type:'combat_incoming', message:result.message, crit: !!result.critical, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
           if (target.hp <= 0) {
             // TAKEN ALIVE. A police manhunt unit (`_takesAlive`, set by
             // surveillance at ≥4★) beats you unconscious instead of killing you.
@@ -697,7 +701,14 @@ export function equipStarterOutfit(victimId, sex) {
       [randomUUID(), victimId, slot, layer, itemId, STARTER_CONDITION]).catch(() => {});
   const pending = underwear.map(([itemId, slot]) => equip(itemId, slot, 1));
   for (const [itemId, slot] of [[suitNow(), 'torso'], ['item_basic_shoes', 'feet']]) pending.push(equip(itemId, slot, 2));
-  return Promise.all(pending);
+  // then the live player's worn cache (armour, insulation, and _wornLook, what the room draws them in), so the suit
+  // shows and warms at once rather than at the next equip
+  return Promise.all(pending).then(async () => {
+    const p = getLivePlayer(victimId);
+    if (!p) return;
+    const { recomputeEquipped } = await import('./commands/inventory.js');
+    await recomputeEquipped(p).catch(() => {});
+  });
 }
 
 // What the gantry SAYS it put on you. The suit is the part of the kit that moves
@@ -754,6 +765,7 @@ function scheduleVatEmergence(player) {
 }
 
 export async function handlePlayerDeath(player, killer, cause = null) {
+  if (!player._dying) foeBeat(player, 'die');   // the fall, for a 3D view of you (plugins/streetfoes)
   // Re-entrancy guard: several attacks can resolve in the same tick and each land a
   // "killing" blow on an already-dead player. Without this, each call inserts another
   // corpse and increments deaths again. The flag clears once respawn completes below.

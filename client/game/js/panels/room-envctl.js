@@ -81,7 +81,7 @@ export function createRoomEnvctl({ host, project }) {
   function hide() { if (!hidden) { el.style.display = 'none'; hidden = true; } }
 
   return {
-    load, draw,
+    load, draw, hide,
     get on() { return !!quad; },
     stop() { detachWall(view); layer.remove(); },
   };

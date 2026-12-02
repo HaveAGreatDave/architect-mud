@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_long_shift",
+  "lines": [
+    "\"How many tonight?\"",
+    "\"Eleven so far. Three stabbings, a fall, and the rest was drink.\"",
+    "\"Is the fall the one from the roof?\"",
+    "\"Second floor. He'll live. He'll walk funny.\"",
+    "---",
+    "\"Did you eat anything?\"",
+    "\"I had half a sandwich at nine.\"",
+    "\"It's two in the morning.\"",
+    "\"Then I had half a sandwich five hours ago.\"",
+    "---",
+    "\"Go and sit down for ten minutes. I'll cover.\"",
+    "\"If I sit down I won't get up.\"",
+    "\"Then lean on something.\"",
+    "\"That I can do.\"",
+    "---",
+    "\"Are you on tomorrow?\"",
+    "\"Days. Then nights again Thursday.\"",
+    "\"They can't keep doing that to you.\"",
+    "\"They can. There's nobody else.\""
+  ],
+  "personality": "doctor",
+  "sort_order": 737,
+  "topic": "work"
+}
+

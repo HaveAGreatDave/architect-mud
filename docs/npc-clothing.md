@@ -26,6 +26,19 @@ The close-up figure (Room Stage, street, TV) used to roll its clothes off the NP
 
 The examine line follows what the Room Stage dresses them for (the `npc.dressedFor` hook, roomstage `occasionOf`): at home off shift the outer coat, apron or tabard is off and the next layer is named; undressed for bed, in bed or in the shower they're "down to" the last layer. The bedtime undress is `_undressed` (RAM), set in `AT_HOME_LIFE` and cleared by `wakeNpc`.
 
+## Work clothes
+
+People change for work, so you can tell what somebody does by looking at them. A copper's in a stab vest and a peaked cap, a barman's in a waistcoat with a towel over his shoulder, a docker's in hi-vis and a watch cap; off shift they're in their own clothes. [client/shared/work-wear.js](../client/shared/work-wear.js) `wornLayers(npc)` is what they have on now, and examine, the figure (`npcFigure`), the Room Stage, the strip club's peel and MIS all read it.
+
+- **The trade** is `flags.trade`, a key of `WORK_WEAR`: `police`, `security`, `fire`, `medic`, `lab`, `bartender`, `server`, `barista`, `cook`, `shop` (an independent's apron), `retail` (a chain store's tabard), `mechanic`, `industrial`, `dock`, `driver`, `cleaner`, `office`, `pilot`, `clergy`, `hockey`, `deadball` and `dancer`. A dancer (`flags.stripper`) is a dancer without one.
+- **The work outfit** is `flags.work_layers` if it's written; otherwise their own layers, if those already read as the job (an apron, hi-vis, a uniform, a crest on the pocket: `WORK_PIECE`, or the trade's `looks`), because most people were written in their work clothes and those words beat the table's; otherwise one of the trade's outfits picked off the id (or `flags.work_variant`), over their own underwear. Each outfit carries `figure` keys for what the words can't say: a cap's colour, a cut asked for by name.
+- **Off shift**, somebody whose own layers were the work clothes takes the work pieces off. If that leaves nothing over the top or on the legs they put on something plain off the id (`OFF_TOPS`, `OFF_LEGS`). Somebody with no shift at all (a detention officer with no post) stays as written.
+- **When they change** is the server's call: `isNpcDressedForWork` in [server/engine/ai-behaviour.js](../server/engine/ai-behaviour.js), handed in through `setWorkWear`. A trade with `change: 'home'` puts the uniform on 45 game minutes before the shift, walks in wearing it and wears it home (`_inUniform`, RAM). `change: 'work'` (dancers, cooks, the lab, players) changes at the post: on the clock in the work zone. A studio host is dressed for the slot. With no clock (the gates, the Room Lab) everyone is as written.
+- **Dancers** arrive in a coat over street clothes and change at the club into one of twenty costumes (eight for men). Each starts with a cover-up and ends with underwear, so the first tip takes the robe and the last the thong, as before. Each costume's `figure` is a stage cut (`stagelace`, `bikini`, `corset`, `cutout`, `strapwrap`, ...) with nothing of the street look's coat, hat or scarf left on.
+- Weather goes on top: [summer-wear.js](../client/shared/summer-wear.js) leaves workwear alone and takes the rest off on a warm day.
+
+[scripts/content/work-trades.mjs](../scripts/content/work-trades.mjs) wrote the trades on 2026-11-28: 150 working NPCs in the city's districts by personality, then by their workplace's building type, and the twelve Cherry Pit dancers' costumes and street clothes. The Reach, the Thornwarren and the Under are left as written. To give a new NPC work clothes, set `flags.trade`; to write them their own, set `flags.work_layers` (and `flags.figure_work` for the look). [scripts/content/work-wear.mjs](../scripts/content/work-wear.mjs) is the gate.
+
 ## Summer clothes
 
 On a warm day most people leave the coat at home. [client/shared/summer-wear.js](../client/shared/summer-wear.js) `summerLayers(npc, layers)` is the outfit they wear today: from 20°C out of doors (off again below 17) the bulky layers (coats, jackets, sweaters, hoodies, thermals, anything knitted or quilted, scarves) come off, and if no top is left they put on a light fitted one from `SUMMER` (tees, tank tops, polos, linen shirts, sundresses), picked off the id. From 26°C (off below 23) half also swap heavy trousers for shorts, capris or a skirt, keeping the rest of that line (the boots, the underwear); a sundress drops the trousers. Workwear stays on (aprons, tabards, hi-vis, lab coats, uniforms, armour), and one in six keeps their coat whatever the weather.
@@ -134,3 +147,11 @@ stored male. Re-run the clothing pass afterward if any non-stripper's sex change
   name/description keyword inference (as `backfill-npc-schedules.js` does).
 - There's no dev-panel editor field for `clothing_layers` yet; edit via the flags
   JSON or a one-shot script. Adding an editor row is a clean future enhancement.
+
+## Taking layers off in the Room Stage
+
+`flags.clothing_layers` is ordered outermost first, and `_clothingPeeled` counts how many are off (plugins/strippers, plugins/consort, the MIS `strip` verb). plugins/roomstage sends both on `room_people` as `undress: { layers, off }`, and every writer of the count fires `room.peopleChanged`.
+
+[client/shared/undress.js](../client/shared/undress.js) reads each garment's kind off its name (coat, shirt, pullover, dress, trousers, skirt, shoes, stockings, bra, briefs, hat, scarf, gloves, belt) and gives it its own clip in actor3d.js (`unCoat`, `unButton`, `unOverhead`, `unDress`, `unTrousers`, `unSkirt`, `unShoes`, `unHose`, `unBra`, `unPants`, `unHat`, `unScarf`, `unGloves`, `unBelt`). `RELEASE` is where in the clip the garment leaves the body: the Room Stage (room-stage.js `undressing`) keeps drawing it on until then, one garment per clip, and plays `redress` the other way. Sitting, lying or walking, there's no clip and the garment just goes.
+
+`undressKey` turns the figure key into the same person with those garments gone: a coat off shows the shirt under it, every top off shows a bra (the `bra` cut) or a man's bare chest, the bottoms off show briefs or trunks (`pants`, `trunks` bottoms), shoes off show bare feet. Without the mature layer the floor is underwear, whatever the count says. A garment name the list doesn't know gets the small clip and changes nothing on the figure.

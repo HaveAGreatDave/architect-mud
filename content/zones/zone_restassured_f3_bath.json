@@ -90,7 +90,7 @@
     "world_exit_zone": "zone_district_900_905"
   },
   "grid_x": -2,
-  "grid_y": -2,
+  "grid_y": 0,
   "grid_z": 3,
   "id": "zone_restassured_f3_bath",
   "map_id": "map_int_restassured",

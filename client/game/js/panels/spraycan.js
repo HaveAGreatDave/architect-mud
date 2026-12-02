@@ -27,7 +27,7 @@ import { sendCmdSilent } from '../net.js';
 import { mountOverlay, sfx } from './minigame-common.js';
 import { openColorPicker, closeColorPicker } from './color-picker.js';
 import { tagPreview } from './tag-bake.js';   // a leaf: the preview without fetching GLASS
-import { TAG_FACES, TAG_FINISHES } from '../../../shared/tag-strokes.js';
+import { TAG_FACES, TAG_BACKS, TAG_FINISHES } from '../../../shared/tag-strokes.js';
 import { sprayStage } from './spray-aim.js';
 import { runSpraySession } from './spray-session.js';
 import { escapeHtml as esc, loadCss } from '../../../shared/dom.js';
@@ -49,7 +49,8 @@ let S = null;   // { text, colors[], flags[], sel:{a,b}|null, face, walls, wall,
 // How each letterform is offered. `null` leaves it to the wall, which is what a tag
 // typed with `tag` gets: the hand (throw-up, handstyle or stencil) and the letters are
 // both rolled off the street it is on.
-const FACE_LABEL = { bubble: 'bubble', round: 'round', block: 'block', sharp: 'sharp', treat: 'treat', degrassi: 'degrassi', spray: 'overspray', drip: 'drip', brush: 'brush', lacquer: 'lacquer' };
+const FACE_LABEL = { bubble: 'bubble', round: 'round', block: 'block', sharp: 'sharp', treat: 'treat', degrassi: 'degrassi', spray: 'overspray', drip: 'drip', brush: 'brush', lacquer: 'lacquer',
+  bubbles: 'puffy', barrio: 'barrio', splash: 'rag', fingers: 'finger', drybrush: 'dry brush', beastly: 'furry', glitch: 'glitch', horror: 'horror', chunky: 'chunky', script: 'script', ops: 'military', slab: 'slab' };
 const FACE_TIP = {
   bubble: 'Fat hand-drawn bubble letters',
   round: 'Puffy and even, every corner rounded off',
@@ -61,6 +62,33 @@ const FACE_TIP = {
   drip: 'Wet paint running off every letter',
   brush: 'A fat slanted brush letter, done fast',
   lacquer: 'Wobbly painted capitals with the odd run',
+  bubbles: 'Round puffed letters, already inflated',
+  barrio: 'Hand-painted shop capitals, a little uneven',
+  splash: 'A fast rough hand, done with a rag',
+  fingers: 'Daubed on with a fingertip',
+  drybrush: 'A dry brush dragged across, streaks showing',
+  beastly: 'Shaggy, furred letters',
+  glitch: 'Sliced and offset like a broken screen',
+  horror: 'Tall dripping capitals off a B-movie poster',
+  chunky: 'A fat curly italic',
+  script: 'A flowing script, joined up',
+  ops: 'Stencilled army capitals',
+  slab: 'Heavy slab serifs, a boxing bill',
+};
+
+// What the piece is painted on (TAG_BACKS). `null` leaves it to the wall, which rolls one.
+const BACK_LABEL = { cloud: 'cloud', bubbles: 'bubbles', burst: 'burst', splat: 'splat', panel: 'panel', stripes: 'speed', halftone: 'dots', stars: 'stars', extrude: '3-D', none: 'bare' };
+const BACK_TIP = {
+  cloud: 'A loose cloud of overspray round the letters',
+  bubbles: 'A ring of fat bubbles behind the word',
+  burst: 'A comic explosion',
+  splat: 'A dropped tin: a splash with drops off it',
+  panel: 'A rollered patch, buffed first',
+  stripes: 'A slanted band of stripes with speed lines',
+  halftone: 'Comic dots fading out',
+  stars: 'Stars and dots thrown round it',
+  extrude: 'No backing, a deep 3-D block',
+  none: 'Just the letters and their outline',
 };
 
 // The special finishes (TAG_FINISHES), and how to get one you haven't got. The server sends the
@@ -78,6 +106,25 @@ const FINISH_HOW = {
 // Held as two parallel per-character arrays because that is what the editing
 // gestures actually touch (select these three letters, make them red). Runs are a
 // STORAGE shape, so the compression happens once, at the moment of sending.
+
+// What the piece is painted on, as the wire carries it ({ k, c }, either optional), or null.
+function backOf() {
+  if (!S || (!S.back && !S.backCol)) return null;
+  const b = {};
+  if (S.back) b.k = S.back;
+  if (S.backCol) b.c = S.backCol;
+  return b;
+}
+
+// A thumbnail tile, fitted and centred.
+function drawThumb(cv, tex) {
+  const W = cv.clientWidth || 92, H = cv.clientHeight || 40, dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!tex) return;
+  const k = Math.min(W / tex.width, H / tex.height);
+  g.drawImage(tex, (W - tex.width * k) / 2, (H - tex.height * k) / 2, tex.width * k, tex.height * k);
+}
 
 function runsFromChars(colors, flags, len) {
   const out = [];
@@ -200,9 +247,10 @@ function paintPiece() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     let tex = null;
-    try { tex = S.text.trim() ? tagPreview(S.text, runsFromChars(S.colors, S.flags, S.text.length), S.face, '#b8f03a', S.finish || null) : null; } catch { tex = null; }
+    try { tex = S.text.trim() ? tagPreview(S.text, runsFromChars(S.colors, S.flags, S.text.length), S.face, '#b8f03a', S.finish || null, 0, backOf()) : null; } catch { tex = null; }
     S.$('sp-piece-note').textContent = !S.text.trim() ? ''
-      : (S.face ? `${FACE_LABEL[S.face]} letters` : 'any style: the wall picks the letters and the hand') + (S.finish ? ` · ${FINISH_LABEL[S.finish]}` : '');
+      : (S.face ? `${FACE_LABEL[S.face]} letters` : 'any style: the wall picks the letters and the hand') + (S.finish ? ` · ${FINISH_LABEL[S.finish]}` : '')
+        + (S.back ? ` · on ${BACK_LABEL[S.back]}` : '');
     if (!tex) return;
     const k = Math.min((W - 12) / tex.width, (H - 8) / tex.height);
     g.drawImage(tex, (W - tex.width * k) / 2, (H - tex.height * k) / 2, tex.width * k, tex.height * k);
@@ -214,7 +262,7 @@ function paintPiece() {
 function paintThumbs() {
   if (!S) return;
   const runs = runsFromChars(S.colors, S.flags, S.text.length);
-  const key = `${S.text}|${JSON.stringify(runs)}|${S.finish || ''}`;
+  const key = `${S.text}|${JSON.stringify(runs)}|${S.finish || ''}|${S.face || ''}|${S.back || ''}|${S.backCol || ''}`;
   if (key === S.thumbKey) return;
   clearTimeout(S.thumbT);
   S.thumbT = setTimeout(() => {
@@ -223,10 +271,16 @@ function paintThumbs() {
     // the words if they're short enough to read at tile size, in their own paint; else a stand-in
     const word = S.text.trim() && S.text.length <= 12 ? S.text : 'TAG';
     const r = word === S.text && runs.length ? runs : null;
+    // each backing on the letterform picked (or the bubble), in the colour picked for it
+    for (const cv of S.overlay.querySelectorAll('canvas[data-bthumb]')) {
+      let tex = null;
+      try { tex = tagPreview(word, r, S.face || 'bubble', '#b8f03a', S.finish || null, 0, { k: cv.getAttribute('data-bthumb'), c: S.backCol || undefined }); } catch { tex = null; }
+      drawThumb(cv, tex);
+    }
     for (const cv of S.overlay.querySelectorAll('canvas[data-thumb]')) {
       const f = cv.getAttribute('data-thumb');
       let tex = null;
-      try { tex = tagPreview(word, r, f, '#b8f03a', S.finish || null); } catch { tex = null; }
+      try { tex = tagPreview(word, r, f, '#b8f03a', S.finish || null, 0, backOf()); } catch { tex = null; }
       const W = cv.clientWidth || 92, H = cv.clientHeight || 40, dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -243,6 +297,11 @@ function paint() {
   for (const b of S.overlay.querySelectorAll('[data-face]')) {
     b.classList.toggle('sp-active', (b.getAttribute('data-face') || null) === (S.face || null));
   }
+  for (const b of S.overlay.querySelectorAll('[data-back]')) {
+    b.classList.toggle('sp-active', (b.getAttribute('data-back') || null) === (S.back || null));
+  }
+  const bsw = S.$('sp-bswatch');
+  if (bsw) { bsw.style.background = S.backCol || 'transparent'; bsw.classList.toggle('sp-auto', !S.backCol); }
   for (const b of S.overlay.querySelectorAll('[data-finish]')) {
     const x = b.getAttribute('data-finish') || null;
     b.classList.toggle('sp-active', x === (S.finish || null));
@@ -351,6 +410,8 @@ function payload(name, spot = null) {
   const obj = { t: S.text, r: runsFromChars(S.colors, S.flags, S.text.length) };
   if (S.face) obj.f = S.face;
   if (S.finish) obj.x = S.finish;
+  const b = backOf();
+  if (b) obj.b = b;
   if (name) obj.n = name;
   if (spot) obj.s = spot;
   return btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
@@ -370,7 +431,7 @@ function sprayIt() {
   try { spot = host.aim?.() || null; } catch { spot = null; }
   // `q`: the session plays the tag signature itself, so the reply mustn't play it again
   const line = `sprayapply ${S.wall} ${payload(null, spot)} q`;
-  const piece = { text: S.text, runs: runsFromChars(S.colors, S.flags, S.text.length), face: S.face, finish: S.finish || null };
+  const piece = { text: S.text, runs: runsFromChars(S.colors, S.flags, S.text.length), face: S.face, finish: S.finish || null, back: backOf() };
   const can = S.can;          // (closing the dialog lets go of S)
   S.close();
   runSpraySession({ ...piece, host, can, onDone: () => sendCmdSilent(line) });
@@ -431,6 +492,11 @@ export function openSprayCan(msg) {
             <button type="button" class="sp-face" data-face="" title="Leave it to the wall"><span class="sp-face-any">?</span><em>any</em></button>
             ${TAG_FACES.map(f => `<button type="button" class="sp-face" data-face="${f}" title="${esc(FACE_TIP[f] || '')}"><canvas data-thumb="${f}"></canvas><em>${esc(FACE_LABEL[f] || f)}</em></button>`).join('')}
           </div>
+          <div class="sp-lab">Backing <button type="button" class="sp-bswatch sp-auto" id="sp-bswatch" title="The backing's colour (leave it and the wall picks one)"></button><button type="button" class="sp-mini" id="sp-bauto" title="Let the wall pick the backing's colour">auto</button></div>
+          <div class="sp-faces sp-backs">
+            <button type="button" class="sp-face" data-back="" title="Leave it to the wall"><span class="sp-face-any">?</span><em>any</em></button>
+            ${TAG_BACKS.map(k => `<button type="button" class="sp-face" data-back="${k}" title="${esc(BACK_TIP[k] || '')}"><canvas data-bthumb="${k}"></canvas><em>${esc(BACK_LABEL[k] || k)}</em></button>`).join('')}
+          </div>
           <div class="sp-lab">Finish</div>
           <div class="sp-finishes" id="sp-finishes">
             <button type="button" class="sp-chip" data-finish="" title="Ordinary paint"><i class="sp-fx sp-fx-none"></i>paint</button>
@@ -486,7 +552,7 @@ export function openSprayCan(msg) {
 
   const $ = (id) => overlay.querySelector('#' + id);
   S = {
-    text: '', colors: [], flags: [], sel: null, ink: '#ff2d55', face: null, finish: null, pieceFrame: 0, thumbT: 0, thumbKey: '',
+    text: '', colors: [], flags: [], sel: null, ink: '#ff2d55', face: null, finish: null, back: null, backCol: null, pieceFrame: 0, thumbT: 0, thumbKey: '',
     finishes: Array.isArray(msg.finishes) ? msg.finishes.filter((x) => TAG_FINISHES.includes(x)) : [],
     fade: ['#ff2d55', '#ffb300', '#00e676', '#2196ff'],
     walls, wall, saved: Array.isArray(msg.saved) ? msg.saved : [],
@@ -534,6 +600,17 @@ export function openSprayCan(msg) {
   for (const b of overlay.querySelectorAll('[data-face]')) {
     b.addEventListener('click', () => { S.face = TAG_FACES.includes(b.getAttribute('data-face')) ? b.getAttribute('data-face') : null; paint(); });
   }
+  for (const b of overlay.querySelectorAll('[data-back]')) {
+    b.addEventListener('click', () => { S.back = TAG_BACKS.includes(b.getAttribute('data-back')) ? b.getAttribute('data-back') : null; paint(); });
+  }
+  $('sp-bswatch').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openColorPicker({
+      key: 'spray-back', anchor: e.currentTarget, value: S.backCol || '#2196ff', title: 'backing', quick: RACK,
+      themeFrom: 'sp-root', onChange: (hex) => { S.backCol = hex; paint(); },
+    });
+  });
+  $('sp-bauto').addEventListener('click', () => { S.backCol = null; paint(); });
   for (const b of overlay.querySelectorAll('[data-finish]')) {
     b.addEventListener('click', () => {
       const x = b.getAttribute('data-finish') || null;
@@ -584,6 +661,8 @@ export function openSprayCan(msg) {
         S.colors = cf.colors; S.flags = cf.flags; S.sel = null;
         S.face = TAG_FACES.includes(sv.face) ? sv.face : null;
         S.finish = sv.finish && S.finishes.includes(sv.finish) ? sv.finish : null;
+        S.back = TAG_BACKS.includes(sv.back?.k) ? sv.back.k : null;
+        S.backCol = /^#[0-9a-f]{6}$/i.test(sv.back?.c || '') ? sv.back.c : null;
         input.value = sv.text;
         $('sp-savename').value = sv.name;
         note(`Loaded "${sv.name}".`);

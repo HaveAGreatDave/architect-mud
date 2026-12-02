@@ -1,5 +1,5 @@
 {
-  "connection_id": "conn_hf_corbett_f12_east",
+  "connection_id": "conn_corbett_12b_west",
   "door_type": "basic",
   "exit_dir": "west",
   "flags": {},
@@ -10,13 +10,13 @@
   "is_locked": 0,
   "is_open": 0,
   "lock_state": "locked",
-  "name": "Unit 12B door",
+  "name": "Unit 8D door",
   "tags": {
     "lock:hololock": {
       "canHack": true,
       "difficulty": 5
     }
   },
-  "target_zone": "zone_corbett_f12",
+  "target_zone": "zone_corbett_f8_h1",
   "zone_id": "zone_corbett_12b"
 }

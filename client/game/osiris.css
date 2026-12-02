@@ -1,0 +1,552 @@
+/* THE COCKPIT SKIN. A skin over the live client: the same ids and the same code, restyled.
+   Loaded only when Settings → Interface is Cockpit (js/osiris.js), and every rule hangs off
+   :root[data-skin="osiris"], so the classic client never pays for or sees any of it.
+
+   Colours: every one is the theme's. The accent lights the workspace (the log and the room),
+   the theme's --cyan the sidebar and the readouts, --orange the warnings, and the steel is
+   --bg3 mixed with a fixed gunmetal so a light theme gets light steel. The chassis itself is
+   drawn by js/osiris-frame.js from the same variables. docs/reference/osiris.md. */
+
+@font-face { font-family: "Orbitron"; src: url("/shared/fonts/orbitron.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Oxanium"; src: url("/shared/fonts/oxanium.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Share Tech Mono"; src: url("/shared/fonts/share-tech-mono.woff2") format("woff2"); font-display: swap; }
+
+:root[data-skin="osiris"] {
+	--osx-ac: var(--accent);
+	--osx-ac2: var(--cyan);
+	--osx-warn: var(--orange);
+	--osx-steel: color-mix(in srgb, var(--bg3) 55%, #2a3038);
+	--osx-glass-hi: color-mix(in srgb, var(--accent) 5%, var(--bg));
+	--osx-glass-lo: color-mix(in srgb, var(--bg) 82%, #000);
+	--osx-ring: color-mix(in srgb, var(--accent) 24%, transparent);
+	--osx-ring2: color-mix(in srgb, var(--cyan) 22%, transparent);
+	--osx-cap-hi: color-mix(in srgb, var(--osx-steel) 88%, #fff 12%);
+	--osx-cap-lo: color-mix(in srgb, var(--osx-steel) 70%, #000 30%);
+	--osx-cap-edge: color-mix(in srgb, var(--osx-steel) 30%, #000);
+	--osx-label: color-mix(in srgb, var(--text) 70%, var(--osx-steel));
+	--osx-glow: 0.4;
+	--osx-mx: 0;
+	--osx-my: 0;
+	--osx-lx: 30vw;
+	--osx-ly: 12vh;
+	--osx-gap: 16px;
+	--osx-head: "Oxanium", var(--font-mono);
+	--osx-mark: "Orbitron", var(--font-mono);
+}
+:root[data-skin="osiris"][data-osx-tone="light"] {
+	--osx-glass-lo: color-mix(in srgb, var(--bg) 92%, #000);
+	--osx-glow: 0;
+	/* Pale keycaps on a light theme: a dark cap on parchment reads as a hole. */
+	--osx-cap-hi: color-mix(in srgb, var(--osx-steel) 35%, #fff);
+	--osx-cap-lo: color-mix(in srgb, var(--osx-steel) 72%, #fff);
+	--osx-cap-edge: color-mix(in srgb, var(--osx-steel) 75%, #000);
+}
+/* The monitors' typeface, but only for a player on the default Monospace. Sans and Readable
+   are accessibility choices and win. */
+:root[data-skin="osiris"][data-ui-font="mono"] { --font-mono: "Share Tech Mono", "Courier New", monospace; }
+
+/* ── The chassis layers (osiris.js puts them in <body>) ───────────────────────────────── */
+:root[data-skin="osiris"] body { background: color-mix(in srgb, var(--bg) 60%, var(--osx-steel)); }
+#osx-frame, #osx-light {
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+}
+#osx-frame { background-size: 100% 100%; background-repeat: no-repeat; }
+/* The light the mouse carries across the steel. Under the monitors, never over them. */
+#osx-light {
+	mix-blend-mode: soft-light;
+	background: radial-gradient(560px circle at var(--osx-lx) var(--osx-ly), rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.07) 45%, transparent 70%);
+}
+:root[data-osx-light="off"] #osx-light { display: none; }
+
+/* ── Layout: plates need room between the monitors ────────────────────────────────────── */
+:root[data-skin="osiris"] #header {
+	background: transparent;
+	border: 0;
+	margin: 12px 14px 0;
+	padding: 8px 14px;
+	gap: 12px;
+	min-height: 42px;
+}
+:root[data-skin="osiris"] #main {
+	grid-template-columns: 252px 1fr;
+	gap: calc(var(--osx-gap) + 4px);
+	padding: calc(var(--osx-gap) + 4px) 14px 14px;
+	background: transparent;
+}
+:root[data-skin="osiris"][data-sidebar="right"] #main { grid-template-columns: 1fr 252px; }
+/* Big screen hides the sidebar (body.nosidebar): one column, or the room sits in the sidebar's 252px */
+:root[data-skin="osiris"] body:is(.nosidebar, .cine-intro, .bigscreen) #main { grid-template-columns: minmax(0, 1fr); }
+/* The intro's film page (body.cine-intro) hides the sidebar and the log too: the monitor takes the window */
+:root[data-skin="osiris"] body.cine-intro #output-container { grid-column: 1; }
+:root[data-skin="osiris"] body.cine-intro #osx-seam { display: none; }
+:root[data-skin="osiris"] body.cine-intro #output-container:not(.log-rung) { grid-template-columns: minmax(0, 1fr) !important; }
+:root[data-skin="osiris"] body.cine-intro #output-container:not(.log-rung) > :not(#output) { grid-column: 1 !important; }
+:root[data-skin="osiris"] #sidebar {
+	background: transparent;
+	gap: var(--osx-gap);
+	overflow: hidden;
+}
+:root[data-skin="osiris"] #output-container {
+	border: 0 !important;
+	gap: var(--osx-gap);
+	overflow: visible;
+}
+:root[data-skin="osiris"] #look-resize-handle { display: none; }
+
+/* Room text: the log on top, the room under it, the deck at the bottom. */
+:root[data-skin="osiris"] #output { order: 1; flex: 0 0 var(--osx-log-h, 38%); min-height: 80px; }
+:root[data-skin="osiris"] #osx-seam { order: 2; }
+:root[data-skin="osiris"] #area-pane {
+	order: 3;
+	flex: 1 1 0 !important;
+	height: auto !important;
+	max-height: none !important;
+	min-height: 0;
+	position: relative;
+}
+:root[data-skin="osiris"] #bottom-input-wrap { order: 4; }
+/* A seat, a depot or big screen folds the log away; the room monitor takes the column. */
+:root[data-skin="osiris"] body:is(.seat-fullscreen, .seat-hidepanel, .ds-fullscreen, .ds-hidepanel, .fsim-external, .bigscreen) #osx-seam { display: none; }
+/* The log rung: one monitor, the log, and nothing else. */
+:root[data-skin="osiris"] #output-container.log-rung #output { flex: 1 1 auto; }
+:root[data-skin="osiris"] #output-container.log-rung #osx-seam { display: none; }
+
+/* A view in the pane: the log narrows to the left and the pane is the big monitor. */
+:root[data-skin="osiris"][data-osx-view="wide"] #output-container:not(.log-rung) {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr) auto;
+	column-gap: calc(var(--osx-gap) + 4px);
+	row-gap: var(--osx-gap);
+}
+:root[data-skin="osiris"][data-osx-view="wide"] #output-container:not(.log-rung) > #output {
+	grid-column: 1; grid-row: 1;
+	width: clamp(260px, var(--osx-log-w, 30vw), 560px);
+	min-height: 0;
+}
+:root[data-skin="osiris"][data-osx-view="wide"] #output-container:not(.log-rung) > #area-pane { grid-column: 2; grid-row: 1; }
+:root[data-skin="osiris"][data-osx-view="wide"] #output-container:not(.log-rung) > #bottom-input-wrap { grid-column: 1 / -1; grid-row: 2; }
+:root[data-skin="osiris"][data-osx-view="wide"] #osx-seam { display: none; }
+:root[data-skin="osiris"][data-osx-view="wide"] body:is(.seat-fullscreen, .seat-hidepanel, .ds-fullscreen, .ds-hidepanel, .fsim-external, .bigscreen) #output-container:not(.log-rung) > #area-pane { grid-column: 1 / -1; }
+
+/* The seam between the log and the room: drag it to share the column out. */
+#osx-seam {
+	flex: 0 0 8px;
+	margin: -6px 0;
+	cursor: ns-resize;
+	position: relative;
+	touch-action: none;
+}
+#osx-seam::before {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 54px;
+	height: 4px;
+	margin: -2px 0 0 -27px;
+	border-radius: 2px;
+	background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--osx-ac) 70%, transparent) 0 10px, transparent 10px 16px);
+	opacity: 0.55;
+}
+#osx-seam:hover::before, #osx-seam.dragging::before { opacity: 1; box-shadow: 0 0 8px color-mix(in srgb, var(--osx-ac) 50%, transparent); }
+
+/* ── Monitors: the recessed screens ───────────────────────────────────────────────────── */
+:root[data-skin="osiris"] :is(#output, #area-pane, .sidebar-section, #input-area, #header .logo, #handle-display, #credits-display, #header-weapon) {
+	border: 0;
+	border-radius: 4px;
+	background:
+		radial-gradient(80% 60% at calc(28% + var(--osx-mx) * 24%) calc(-10% + var(--osx-my) * 12%), rgba(255, 255, 255, 0.075), transparent 60%),
+		repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.15) 2px 3px),
+		radial-gradient(120% 100% at 50% 35%, var(--osx-glass-hi), var(--osx-glass-lo));
+	box-shadow:
+		inset 0 0 26px rgba(0, 0, 0, 0.85),
+		inset 0 1px 0 rgba(255, 255, 255, 0.08),
+		inset 0 0 0 1px var(--osx-ring);
+}
+:root[data-skin="osiris"] .sidebar-section { box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px var(--osx-ring2); margin-bottom: 0; }
+:root[data-skin="osiris"][data-osx-scan="off"] :is(#output, #area-pane, .sidebar-section, #input-area, #header .logo, #handle-display, #credits-display, #header-weapon) {
+	background:
+		radial-gradient(80% 60% at calc(28% + var(--osx-mx) * 24%) calc(-10% + var(--osx-my) * 12%), rgba(255, 255, 255, 0.075), transparent 60%),
+		radial-gradient(120% 100% at 50% 35%, var(--osx-glass-hi), var(--osx-glass-lo));
+}
+:root[data-skin="osiris"][data-osx-tone="light"] :is(#output, #area-pane, .sidebar-section, #input-area, #header .logo, #handle-display, #credits-display, #header-weapon) {
+	box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.22), inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--osx-ring);
+}
+/* Phosphor: a breath of the text's own colour round each letter, on dark themes only. */
+:root[data-skin="osiris"] :is(#output, #area-content) {
+	text-shadow: 0 0 3px color-mix(in srgb, var(--text) calc(var(--osx-glow) * 100%), transparent);
+}
+:root[data-skin="osiris"] #output { padding: 12px 16px; }
+:root[data-skin="osiris"] #area-pane { padding: 14px 18px; }
+/* A view drawn in the pane fills the glass edge to edge. */
+:root[data-skin="osiris"][data-osx-view="wide"] #area-pane { padding: 0; overflow: hidden; }
+
+/* The monitors' channel plates, written on the glass, top right. */
+:root[data-skin="osiris"] #output::before,
+:root[data-skin="osiris"] #area-pane::after {
+	position: sticky;
+	top: -12px;
+	align-self: flex-end;
+	z-index: 2;
+	font: 600 0.625rem/1 var(--osx-head);
+	letter-spacing: 3px;
+	color: color-mix(in srgb, var(--osx-ac) 70%, var(--text-dim));
+	pointer-events: none;
+}
+:root[data-skin="osiris"] #output::before { content: "CH-A // LOG"; order: -1; margin: -4px -4px 6px auto; }
+:root[data-skin="osiris"] #output > :first-child { margin-top: auto; }
+:root[data-skin="osiris"] #area-pane::after { content: "CH-B // LOCATION"; position: absolute; top: 8px; right: 12px; }
+:root[data-skin="osiris"][data-osx-view="wide"] #area-pane::after { content: "CH-B // OPTIC"; color: color-mix(in srgb, var(--osx-ac2) 80%, transparent); text-shadow: 0 1px 2px #000; }
+
+/* ── The room monitor's type ──────────────────────────────────────────────────────────── */
+:root[data-skin="osiris"] #area-content .zone-name {
+	font: 700 1.375rem/1.2 var(--osx-head);
+	letter-spacing: 3px;
+	text-transform: uppercase;
+	color: var(--text-bright);
+	padding-left: 11px;
+	border-left: 3px solid var(--osx-ac);
+	text-shadow: 0 0 10px color-mix(in srgb, var(--osx-ac) calc(var(--osx-glow) * 110%), transparent);
+}
+:root[data-skin="osiris"] #area-content .zone-district { letter-spacing: 3px; text-transform: uppercase; font-size: 0.6875rem; }
+:root[data-skin="osiris"] #area-content :is(.safe-warning, .rad-warning, .zone-danger) {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border: 1px solid currentColor;
+	background: color-mix(in srgb, currentColor 9%, transparent);
+	padding: 1px 7px;
+	letter-spacing: 2px;
+	font-size: 0.6875rem;
+	text-transform: uppercase;
+}
+:root[data-skin="osiris"] #area-content .action-link {
+	border-bottom: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+	text-decoration: none;
+}
+:root[data-skin="osiris"] #area-content .action-link:hover { border-bottom-color: currentColor; text-shadow: 0 0 8px currentColor; }
+:root[data-skin="osiris"] #area-content :is(.player-link, .npc-link, .enemy-link) {
+	display: inline-block;
+	padding: 1px 9px;
+	margin: 1px 0;
+	border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}
+:root[data-skin="osiris"] #area-content :is(.players-label, .npcs-label, .enemies-label, .exits-label, .items-label, .furniture-label, .vendors-label, .corpses-label) {
+	font-family: var(--osx-head);
+	letter-spacing: 2px;
+	text-transform: uppercase;
+	font-size: 0.75em;
+}
+:root[data-skin="osiris"] #area-content .room-desc { line-height: 1.6; }
+
+/* ── The log's type ───────────────────────────────────────────────────────────────────── */
+:root[data-skin="osiris"] #output .echo,
+:root[data-skin="osiris"] #output .cmd-echo { color: var(--osx-ac2); }
+
+/* ── Header ───────────────────────────────────────────────────────────────────────────── */
+:root[data-skin="osiris"] #header .logo {
+	font: 900 1.25rem/1 var(--osx-mark);
+	letter-spacing: 6px;
+	padding: 9px 18px 8px 20px;
+	color: var(--text-bright);
+	text-shadow:
+		0 0 2px color-mix(in srgb, #fff calc(var(--osx-glow) * 200%), transparent),
+		0 0 10px color-mix(in srgb, var(--osx-ac) calc(var(--osx-glow) * 220%), transparent),
+		0 0 24px color-mix(in srgb, var(--osx-ac) calc(var(--osx-glow) * 120%), transparent),
+		-0.6px 0 0 color-mix(in srgb, var(--osx-ac2) 55%, transparent),
+		0.6px 0 0 color-mix(in srgb, var(--osx-warn) 45%, transparent);
+}
+:root[data-skin="osiris"][data-osx-tone="light"] #header .logo { color: var(--osx-ac); }
+:root[data-skin="osiris"] #header :is(#handle-display, #credits-display, #header-weapon) {
+	padding: 7px 12px;
+	letter-spacing: 1px;
+	font-size: 0.8125rem;
+}
+:root[data-skin="osiris"] #header #handle-display { color: var(--text-bright); text-transform: uppercase; }
+:root[data-skin="osiris"] #header #credits-display { color: var(--osx-ac2); }
+:root[data-skin="osiris"] #header .conn-status { padding: 0 4px; }
+
+/* ── Keycaps: every small button on the deck ──────────────────────────────────────────── */
+:root[data-skin="osiris"] :is(#feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, #dev-panel-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .loc-dpad .dpad-room-btn, .loc-dpad .dpad-home-btn, .loc-dpad .dpad-freelook-btn, .loc-dpad .dpad-resize-btn, .mm-icon-btn, .qcmd, .smart-btn, #prompt + #cmd-input ~ button) {
+	position: relative;
+	background: linear-gradient(var(--osx-cap-hi), var(--osx-cap-lo)) !important;
+	border: 1px solid var(--osx-cap-edge) !important;
+	border-radius: 5px !important;
+	color: var(--text-bright) !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.16),
+		inset 0 -3px 0 rgba(0, 0, 0, 0.4),
+		0 3px 0 color-mix(in srgb, var(--osx-cap-edge) 80%, #000),
+		0 5px 9px rgba(0, 0, 0, 0.55) !important;
+	transition: none;
+}
+:root[data-skin="osiris"] :is(#feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .qcmd, .smart-btn):hover { color: var(--osx-ac) !important; }
+:root[data-skin="osiris"] :is(#feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, #dev-panel-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .loc-dpad .dpad-room-btn, .loc-dpad .dpad-home-btn, .mm-icon-btn, .qcmd, .smart-btn):active {
+	transform: translateY(2px);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 0 color-mix(in srgb, var(--osx-cap-edge) 80%, #000), 0 2px 3px rgba(0, 0, 0, 0.5) !important;
+}
+/* The four compass keys carry the second colour; the light strip under each legend is the
+   accent, as on a backlit keyboard. */
+:root[data-skin="osiris"] .loc-dpad .dpad-btn:not(.dpad-ud) { color: var(--osx-ac2) !important; text-shadow: 0 0 6px color-mix(in srgb, var(--osx-ac2) calc(var(--osx-glow) * 150%), transparent); }
+:root[data-skin="osiris"] :is(.qcmd, .smart-btn)::after {
+	content: "";
+	position: absolute;
+	left: 22%;
+	right: 22%;
+	bottom: 4px;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--osx-ac);
+	opacity: 0.55;
+	box-shadow: 0 0 6px var(--osx-ac);
+}
+:root[data-skin="osiris"] .smart-btn { font-family: var(--osx-head); letter-spacing: 1.5px; text-transform: uppercase; font-size: 0.75rem; }
+:root[data-skin="osiris"] .smart-btn-accent::after { opacity: 1; }
+:root[data-skin="osiris"] .loc-dpad .dpad-room-btn[data-room="open"] { color: var(--osx-ac) !important; box-shadow: 0 0 10px color-mix(in srgb, var(--osx-ac) 50%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important; }
+
+/* ── Sidebar modules ──────────────────────────────────────────────────────────────────── */
+:root[data-skin="osiris"] .sidebar-section { padding: 10px 12px 12px; }
+:root[data-skin="osiris"] .sidebar-label {
+	font: 600 0.6875rem/1.2 var(--osx-head);
+	letter-spacing: 3px;
+	color: var(--osx-ac2);
+	padding-bottom: 6px;
+	border-bottom: 1px solid color-mix(in srgb, var(--osx-ac2) 18%, transparent);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+/* A short hazard tab on every module head, in the theme's own warning colour. */
+:root[data-skin="osiris"] .sidebar-label::after {
+	content: "";
+	margin-left: auto;
+	flex: 0 0 34px;
+	height: 5px;
+	background: repeating-linear-gradient(-45deg, var(--osx-warn) 0 4px, transparent 4px 8px);
+	opacity: 0.75;
+	order: 99;
+}
+:root[data-skin="osiris"] .sidebar-header { background: transparent; border: 0; }
+:root[data-skin="osiris"] .vital-bar-bg {
+	height: 7px;
+	background: rgba(0, 0, 0, 0.35);
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+:root[data-skin="osiris"] .vital-bar {
+	-webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+	mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+	filter: drop-shadow(0 0 3px currentColor);
+}
+:root[data-skin="osiris"] .vital-label { letter-spacing: 1px; }
+:root[data-skin="osiris"] .vital-label > span:last-child { font-family: var(--osx-head); font-weight: 600; color: var(--text-bright); }
+:root[data-skin="osiris"] #env-clock { font-family: var(--osx-head); font-weight: 600; color: var(--text-bright); }
+
+/* ── The deck ─────────────────────────────────────────────────────────────────────────── */
+:root[data-skin="osiris"] #bottom-input-wrap {
+	flex-direction: row;
+	align-items: stretch;
+	gap: 18px;
+	padding: 10px 12px;
+	background: transparent;
+	border: 0;
+}
+:root[data-skin="osiris"] #bottom-stack { flex: 1 1 auto; gap: 8px; }
+:root[data-skin="osiris"] #bottom-bar,
+:root[data-skin="osiris"] #smart-bar,
+:root[data-skin="osiris"] #sleep-bar { background: transparent; border: 0; }
+:root[data-skin="osiris"] #input-area { padding: 4px 10px; border-top: 0; }
+:root[data-skin="osiris"] #cmd-input { background: transparent !important; border: 0 !important; caret-color: var(--osx-ac); font-size: 1rem; }
+:root[data-skin="osiris"] #prompt { color: var(--osx-ac); text-shadow: 0 0 8px color-mix(in srgb, var(--osx-ac) calc(var(--osx-glow) * 150%), transparent); }
+
+/* The rocker bank and the guarded switch (osiris.js builds them). */
+/* margin-right leaves the corner to the support button (#bmc-btn), which is fixed there. */
+#osx-aux { display: flex; align-items: flex-start; gap: 6px; flex: none; padding-top: 2px; margin-right: 46px; }
+.osx-sw {
+	width: 50px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	cursor: pointer;
+	background: none;
+	border: 0;
+	padding: 0;
+	font: inherit;
+}
+.osx-sw .osx-hs {
+	position: relative;
+	width: 36px;
+	height: 54px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--osx-steel) 15%, #000);
+	padding: 3px;
+	box-sizing: border-box;
+	box-shadow: inset 0 3px 6px #000, inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 0 0 2px color-mix(in srgb, var(--osx-steel) 92%, #fff 8%), 0 0 0 3px color-mix(in srgb, var(--osx-steel) 30%, #000), 0 1px 0 3px rgba(255, 255, 255, 0.08);
+}
+/* The paddle tips on its centre crease: the pressed half falls away into shadow, the raised
+   half catches the light and shows its lip. Two gradients, one per position. */
+.osx-sw .osx-pd {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 3px;
+	overflow: hidden;
+	--h: color-mix(in srgb, var(--osx-steel) 60%, #fff 40%);
+	--m: color-mix(in srgb, var(--osx-steel) 92%, #fff 8%);
+	--d: color-mix(in srgb, var(--osx-steel) 75%, #000 25%);
+	--k: color-mix(in srgb, var(--osx-steel) 25%, #000);
+	background: linear-gradient(180deg, var(--h) 0%, var(--m) 6%, var(--d) 40%, var(--m) 49%, var(--k) 51%, var(--k) 53%, var(--d) 55%, color-mix(in srgb, var(--d) 80%, #000) 96%, var(--k) 100%);
+	box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.08), inset -1px 0 0 rgba(0, 0, 0, 0.6);
+}
+.osx-sw[aria-pressed="true"] .osx-pd {
+	background: linear-gradient(180deg, var(--k) 0%, color-mix(in srgb, var(--d) 80%, #000) 4%, var(--d) 45%, var(--k) 47%, var(--k) 49%, var(--m) 51%, var(--d) 60%, var(--m) 94%, var(--h) 100%);
+}
+/* Light themes: a pale paddle in a mid-grey housing, the same shapes. */
+:root[data-osx-tone="light"] .osx-sw .osx-pd {
+	--h: color-mix(in srgb, var(--osx-steel) 15%, #fff);
+	--m: color-mix(in srgb, var(--osx-steel) 40%, #fff);
+	--d: color-mix(in srgb, var(--osx-steel) 70%, #fff);
+	--k: color-mix(in srgb, var(--osx-steel) 70%, #000);
+}
+:root[data-osx-tone="light"] .osx-sw .osx-hs { background: color-mix(in srgb, var(--osx-steel) 55%, #000); }
+:root[data-osx-tone="light"] .osx-sw .osx-lg { color: rgba(20, 24, 30, 0.55); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
+:root[data-osx-tone="light"] .osx-gb::before { background: color-mix(in srgb, var(--osx-steel) 45%, #000); }
+.osx-sw .osx-win {
+	position: absolute;
+	left: 50%;
+	top: 9px;
+	width: 20px;
+	height: 7px;
+	margin-left: -10px;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--osx-ac) 16%, #050608);
+	box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8);
+}
+.osx-sw[aria-pressed="true"] .osx-win {
+	top: 11px;
+	background: var(--osx-ac);
+	box-shadow: 0 0 6px var(--osx-ac), 0 0 16px color-mix(in srgb, var(--osx-ac) 60%, transparent), inset 0 0 2px #fff;
+}
+.osx-sw .osx-lg {
+	position: absolute;
+	left: 0;
+	right: 0;
+	text-align: center;
+	font: 600 11px/1 var(--osx-head);
+	color: rgba(225, 232, 240, 0.5);
+	text-shadow: 0 1px 0 #000;
+}
+.osx-sw .osx-lg.i { top: 18px; }
+.osx-sw .osx-lg.o { bottom: 7px; }
+.osx-sw[aria-pressed="true"] .osx-lg.i { top: 20px; color: rgba(225, 232, 240, 0.3); }
+.osx-sw[aria-pressed="false"] .osx-lg.o { bottom: 9px; color: rgba(225, 232, 240, 0.3); }
+:root[data-osx-tone="light"] .osx-sw[aria-pressed="true"] .osx-lg.i,
+:root[data-osx-tone="light"] .osx-sw[aria-pressed="false"] .osx-lg.o { color: rgba(20, 24, 30, 0.3); }
+.osx-np {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font: 600 10px/1 var(--osx-head);
+	letter-spacing: 2px;
+	color: var(--osx-label);
+	white-space: nowrap;
+}
+.osx-np i { width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--osx-steel) 30%, #000); box-shadow: inset 0 1px 1px #000; }
+.osx-sw[aria-pressed="true"] .osx-np i { background: var(--osx-ac2); box-shadow: 0 0 5px var(--osx-ac2); }
+
+.osx-guard { position: relative; width: 66px; height: 72px; cursor: pointer; background: none; border: 0; padding: 0; margin-left: 6px; font: inherit; perspective: 260px; }
+.osx-gb {
+	position: absolute;
+	left: 4px;
+	right: 4px;
+	top: 0;
+	height: 54px;
+	border-radius: 5px;
+	background: repeating-linear-gradient(45deg, var(--osx-ac) 0 6px, color-mix(in srgb, var(--osx-steel) 20%, #000) 6px 12px);
+	box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--osx-steel) 25%, #000), 0 0 0 1px color-mix(in srgb, var(--osx-steel) 92%, #fff 8%), inset 0 2px 6px #000;
+}
+.osx-gb::before { content: ""; position: absolute; inset: 10px; border-radius: 4px; background: color-mix(in srgb, var(--osx-steel) 12%, #000); box-shadow: inset 0 2px 5px #000; }
+.osx-gb::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 26px;
+	height: 26px;
+	margin: -13px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 38% 32%, color-mix(in srgb, var(--osx-ac) 45%, #fff), var(--osx-ac) 45%, color-mix(in srgb, var(--osx-ac) 45%, #000) 80%);
+	box-shadow: 0 3px 0 color-mix(in srgb, var(--osx-ac) 30%, #000), 0 4px 8px rgba(0, 0, 0, 0.7), 0 0 12px color-mix(in srgb, var(--osx-ac) 35%, transparent);
+}
+.osx-guard.press .osx-gb::after { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--osx-ac) 30%, #000), 0 0 18px color-mix(in srgb, var(--osx-ac) 70%, transparent); }
+.osx-cov {
+	position: absolute;
+	left: 1px;
+	right: 1px;
+	top: -2px;
+	height: 58px;
+	border-radius: 5px;
+	transform-origin: 50% 0;
+	transition: transform 0.26s cubic-bezier(0.3, 1.4, 0.5, 1);
+	background: linear-gradient(170deg, color-mix(in srgb, var(--osx-ac) 45%, transparent), color-mix(in srgb, var(--osx-ac) 55%, transparent) 60%, color-mix(in srgb, var(--osx-ac) 55%, rgba(0, 0, 0, 0.6)));
+	border: 1px solid color-mix(in srgb, var(--osx-ac) 60%, #fff 20%);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -8px 14px rgba(0, 0, 0, 0.35), 0 4px 8px rgba(0, 0, 0, 0.5);
+}
+.osx-cov::before { content: ""; position: absolute; left: 8px; right: 8px; top: 6px; height: 10px; border-radius: 3px; background: linear-gradient(rgba(255, 255, 255, 0.35), transparent); }
+.osx-guard.open .osx-cov { transform: rotateX(-118deg); }
+.osx-guard .osx-np { position: absolute; left: 0; right: 0; top: 61px; justify-content: center; color: color-mix(in srgb, var(--osx-ac) 70%, var(--osx-label)); }
+
+/* The gauge in the environment module. */
+#osx-gauge { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--text-dim); font-size: 0.6875rem; letter-spacing: 1px; }
+#osx-gauge svg { flex: none; }
+
+/* The optic's corner marks over a walking view. Corners and a caption only: the view draws
+   its own crosshair. */
+#osx-optic { position: absolute; inset: 0; pointer-events: none; z-index: 3; mix-blend-mode: screen; color: var(--osx-ac2); display: none; }
+:root[data-osx-optic="on"] #osx-optic { display: block; }
+
+/* ── Power-on and the swap: the only motion the skin makes on its own, once each ──────── */
+:root[data-skin="osiris"] :is(#output, #area-pane, .sidebar-section, #input-area, #header .logo, #handle-display, #credits-display, #header-weapon) {
+	transition: transform 0.36s cubic-bezier(0.2, 0.9, 0.3, 1) var(--osx-d, 0s), filter 0.7s ease var(--osx-d, 0s);
+}
+:root.osx-boot[data-skin="osiris"] :is(#output, #area-pane, .sidebar-section, #input-area, #header .logo, #handle-display, #credits-display, #header-weapon) { transform: scaleY(0.004); filter: brightness(3.5); }
+:root.osx-boot #osx-aux { opacity: 0.25; filter: grayscale(1); }
+#osx-aux { transition: opacity 0.4s ease 1s, filter 0.4s ease 1s; }
+:root.osx-swap[data-skin="osiris"] :is(#output, #area-pane) { transform: scaleY(0.004); filter: brightness(3); transition-duration: 0.14s; transition-delay: 0s; }
+:root[data-motion="off"][data-skin="osiris"] :is(#output, #area-pane, .sidebar-section, #input-area, #header .logo, #handle-display, #credits-display, #header-weapon, #osx-aux, .osx-cov) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+	:root[data-skin="osiris"] :is(#output, #area-pane, .sidebar-section, #input-area, #header .logo, #handle-display, #credits-display, #header-weapon, #osx-aux, .osx-cov) { transition: none; }
+}
+
+/* ── Full screen without the frame (the NO FRAME button, data-osx-bare) ──────────────── */
+#osx-bare-btn { display: none; }
+:root[data-skin="osiris"] body.bigscreen #osx-bare-btn {
+	display: block;
+	position: fixed;
+	top: 10px;
+	right: 14px;
+	z-index: 9400;
+	padding: 4px 10px;
+	font: 600 0.625rem/1.4 var(--osx-head);
+	letter-spacing: 2px;
+	color: var(--text-dim);
+	background: rgba(0, 0, 0, 0.45);
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	border-radius: 3px;
+	cursor: pointer;
+	opacity: 0.55;
+	transition: opacity 0.2s;
+}
+:root[data-skin="osiris"] body.bigscreen #osx-bare-btn:hover { opacity: 1; color: var(--osx-ac); }
+:root[data-skin="osiris"] body.bigscreen-idle #osx-bare-btn { opacity: 0; pointer-events: none; }
+:root[data-skin="osiris"][data-osx-bare] body.bigscreen #osx-frame { display: none; }
+:root[data-skin="osiris"][data-osx-bare] body.bigscreen #main { padding: 0; gap: 0; }
+:root[data-skin="osiris"][data-osx-bare] body.bigscreen #output-container { gap: 0; }
+:root[data-skin="osiris"][data-osx-bare] body.bigscreen #area-pane { border-radius: 0; box-shadow: none; }
+:root[data-skin="osiris"][data-osx-bare] body.bigscreen #area-pane::after { content: none; }

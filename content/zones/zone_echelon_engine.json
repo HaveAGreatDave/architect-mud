@@ -9,7 +9,8 @@
   "color": "#ffcf9a",
   "description": "The engine room, low in her stern, its walls following the curve of the hull. A seamless black cylinder ringed in cooling fins fills it floor to ceiling, driving the ship and powering every screen and lock aboard. It runs so quietly the silence is unnerving. The engineering corridor is FORWARD (NORTH).",
   "exits": {
-    "north": "zone_echelon_engineering"
+    "north": "zone_echelon_engineering",
+    "up": "zone_echelon_helipad"
   },
   "flags": {
     "always_lit": true,
@@ -52,6 +53,20 @@
             5.27
           ]
         ]
+      },
+      "stair": {
+        "at": [
+          3.9,
+          4.02
+        ],
+        "climb": "back",
+        "form": "ladder",
+        "hatch": {
+          "coaming": 0.1,
+          "lid": "flush"
+        },
+        "pitch": 88,
+        "w": 0.5
       },
       "studio": false,
       "tone": {

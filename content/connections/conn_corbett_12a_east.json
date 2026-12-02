@@ -1,0 +1,9 @@
+{
+  "a": "zone_corbett_12a",
+  "b": "zone_corbett_f8_h1",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_corbett_12a_east",
+  "lockable": true,
+  "one_way": false
+}

@@ -30,9 +30,9 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile, unlink, mkdir } from 'node:fs/promises';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { dirname, join, normalize, sep } from 'node:path';
 // The validator and the compile the BUILD uses, not a second opinion — see the write path below.
 import { validateModel } from '../../client/shared/building-model-schema.js';
@@ -59,6 +59,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 // Where tools/mesh-gen writes its references: one folder each, a mesh, its source image and meta.json.
 const MESH_REF_DIR = join(ROOT, 'tools', 'mesh-gen', 'out');
+// The one generate.py run the Reference page may have going (see /api/mesh-gen).
+let meshJob = null;
 const MODEL_DIR = join(ROOT, 'content', 'building_models');
 const VEHICLE_DIR = join(ROOT, 'content', 'vehicle_models');
 const VEHICLE_BAKE_OUT = join(ROOT, 'client', 'shared', 'vehicle-models.js');
@@ -350,6 +352,10 @@ const server = createServer(async (req, res) => {
     // Everybody drawn as a person, in either renderer: the close-up figure (figure.js) in the Room
     // Stage's own, and the street's crowd body and heads (crowd-lab.js, the shipping shader beside
     // a proposed one). scripts/shapes/figure.mjs and actors.mjs gate the meshes; this is a picture.
+    // The park trees (gl/tree-kit.js) in the layer GLASS draws them with, in a wind you set (docs/proposals/park-trees.md).
+    if (req.method === 'GET' && path === '/tree-lab.html') {
+      return send(res, 200, await readFile(join(HERE, 'tree-lab.html')), 'text/html; charset=utf-8');
+    }
     if (req.method === 'GET' && path === '/figure-lab.html') {
       return send(res, 200, await readFile(join(HERE, 'figure-lab.html')), 'text/html; charset=utf-8');
     }
@@ -362,6 +368,10 @@ const server = createServer(async (req, res) => {
       return send(res, 200, await readFile(join(HERE, 'bestiary.html')), 'text/html; charset=utf-8');
     }
     // The cat kit's cats (cattery-recipes.js, gl/cat-kit.js), carved and posed, with the sliders that customise one
+    // A login screen mock-up: the terminal over GLASS Lite's city at an hour and in weather. A concept; this is a picture.
+    if (req.method === 'GET' && path === '/login-mock.html') {
+      return send(res, 200, await readFile(join(HERE, 'login-mock.html')), 'text/html; charset=utf-8');
+    }
     if (req.method === 'GET' && path === '/cattery.html') {
       return send(res, 200, await readFile(join(HERE, 'cattery.html')), 'text/html; charset=utf-8');
     }
@@ -394,6 +404,53 @@ const server = createServer(async (req, res) => {
       const abs = normalize(join(MESH_REF_DIR, decodeURIComponent(path.slice('/mesh-refs/'.length))));
       if (!abs.startsWith(MESH_REF_DIR + sep)) return send(res, 403, 'outside the references', 'text/plain; charset=utf-8');
       try { return send(res, 200, await readFile(abs), mimeOf(abs)); } catch { return send(res, 404, 'no such file', 'text/plain; charset=utf-8'); }
+    }
+    // The Reference page's Generate button: the picture's bytes in, generate.py run on them in the
+    // background. One job at a time, since both engines want the whole GPU. GET reports the job.
+    if (req.method === 'GET' && path === '/api/mesh-gen') {
+      return json(res, 200, meshJob ? { ...meshJob, log: meshJob.log.slice(-4000) } : { state: 'idle' });
+    }
+    if (req.method === 'POST' && path === '/api/mesh-gen') {
+      if (meshJob?.state === 'running') return json(res, 409, { error: `still making ${meshJob.name}` });
+      const q = url.searchParams;
+      const name = String(q.get('name') || '');
+      const engine = q.get('engine') === 'lato' ? 'lato' : 'hunyuan';
+      const ext = String(q.get('ext') || 'png').toLowerCase();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return json(res, 400, { error: 'name takes 1-64 letters, digits, - and _' });
+      if (!/^(png|jpe?g|webp)$/.test(ext)) return json(res, 400, { error: 'the picture must be png, jpg or webp' });
+      if (engine === 'lato' && process.platform === 'win32') {
+        return json(res, 400, { error: 'LATO.2 runs only on Linux (WSL2); run generate.py there, or use Hunyuan' });
+      }
+      let buf;
+      try { buf = await readBody(req, MAX_SHOT); }
+      catch (e) { return json(res, 413, { error: String(e?.message || e) }); }
+      if (!buf.length) return json(res, 400, { error: 'no picture in the body' });
+      const dir = join(tmpdir(), 'architect-mesh-gen');
+      await mkdir(dir, { recursive: true });
+      const pic = join(dir, `${name}.${ext}`);
+      await writeFile(pic, buf);
+      const args = [join(ROOT, 'tools', 'mesh-gen', 'generate.py'), pic, '--name', name, '--engine', engine];
+      if (q.get('force') === '1') args.push('--force');
+      for (const k of ['steps', 'octree', 'seed', 'verts']) {
+        const v = q.get(k);
+        if (v && /^\d{1,6}$/.test(v)) args.push('--' + k, v);
+      }
+      // generate.py is standard library only, so any Python runs it. Windows' bare `python` is
+      // often the Microsoft Store stub, so Hunyuan's own venv comes first when it's there.
+      const venv = join(homedir(), 'Hunyuan3D-2', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+      const py = process.env.PYTHON || (existsSync(venv) ? venv : process.platform === 'win32' ? 'py' : 'python3');
+      const job = meshJob = { state: 'running', name, engine, started: Date.now(), log: '' };
+      const child = spawn(py, args, { cwd: ROOT, env: { ...process.env, PYTHONUTF8: '1', PYTHONUNBUFFERED: '1' } });
+      const take = (c) => { job.log = (job.log + c.toString('utf8')).slice(-20000); };
+      child.stdout.on('data', take);
+      child.stderr.on('data', take);
+      child.on('error', (e) => { job.state = 'failed'; job.log += `\ncould not start ${py}: ${e.message}`; unlink(pic).catch(() => {}); });
+      child.on('close', (code) => {
+        if (job.state === 'running') job.state = code === 0 ? 'done' : 'failed';
+        job.code = code; job.ended = Date.now();
+        unlink(pic).catch(() => {});
+      });
+      return json(res, 202, { ok: true, name });
     }
     if (req.method === 'GET' && path === '/api/enemies') {
       const dir = join(ROOT, 'content', 'enemies'), out = [];

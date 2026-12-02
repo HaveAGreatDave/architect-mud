@@ -2,8 +2,10 @@
 
 **Status: built (2026-11-22). The class, the Castellan Wraith, the Brakk Wolverine and the Vex Hornet
 each have a mesh, a type row, four liveries, flight and road rows, a voice, a maker and a cockpit,
-with HOVER, LOCK, BOOST and PIT working for any car in the class. The setup menu and the underglow
-are still the Merlin's alone. The dealership on Marrow Street that sells them is a separate build.**
+with HOVER, LOCK, BOOST and PIT working for any car in the class. Every hover car takes underglow
+(Shift+G in the seat, or `underglow <colour>`); the setup menu is still the Merlin's alone. On 2026-11-30
+all four got faceted cowls that stand the fans up off the body (`cowl` in hovercar-lib.mjs, `COWL` in merlin.mjs), and the
+Wolverine a V8 lope and a backfire-then-roar on a sharp lift-off or BOOST release (`backfire` in engine-audio.js). The dealership on Marrow Street that sells them is a separate build.**
 
 The Merlin is a class of one. This adds three more cars to the class, each from its own maker, so a
 new player has four to pick from at the dealership on Marrow Street. They are starting cars: a

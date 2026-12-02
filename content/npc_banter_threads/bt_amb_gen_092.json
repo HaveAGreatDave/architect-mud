@@ -5,9 +5,25 @@
     "\"My neighbour has stopped playing music.\"",
     "\"That's good, surely.\"",
     "\"It isn't good. He played it every night.\"",
-    "\"Ah.\""
+    "\"Ah.\"",
+    "---",
+    "\"Have you seen him about?\"",
+    "\"Not for a week or so. His blinds have been down.\"",
+    "\"That's not like him. He always had them open, even at night.\"",
+    "\"Maybe he's gone away.\"",
+    "---",
+    "\"He'd have said. He tells everyone everything. He told me about his teeth.\"",
+    "\"Should one of us knock?\"",
+    "\"I don't want to be the one who finds something.\"",
+    "\"Nor do I. But somebody should.\"",
+    "---",
+    "\"I'll go up after this.\"",
+    "\"I'll come with you.\"",
+    "\"Thanks. Get the spare key from downstairs, just in case.\"",
+    "\"If they've still got it.\""
   ],
   "personality": null,
-  "sort_order": 491
+  "sort_order": 491,
+  "topic": "neighbours"
 }
 

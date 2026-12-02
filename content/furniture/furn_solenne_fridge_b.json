@@ -12,9 +12,10 @@
     "paired_container": "furn_solenne_freezer_b",
     "preserves": "refrigerated",
     "spot": {
-      "along": 6.2,
+      "along": 4.8,
       "wall": "left"
-    }
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

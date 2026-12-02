@@ -1,0 +1,9 @@
+/* the GLASS / ROOM toggle (interior-view.js): two halves, the view in use lit */
+.iv-toggle { display: inline-flex; gap: 0; padding: 0 !important; overflow: hidden; }
+.iv-toggle > button { font: inherit; letter-spacing: inherit; color: inherit; background: transparent; border: 0; border-radius: 0; padding: 4px 7px; cursor: pointer; opacity: 0.6; }
+.iv-toggle > button + button { border-left: 1px solid rgba(255,255,255,0.22); }
+.iv-toggle > button:hover { opacity: 1; }
+.iv-toggle > button[aria-pressed="true"] { opacity: 1; background: rgba(255,255,255,0.16); font-weight: 600; }
+#room-stage .rs-bar .iv-toggle { border: 1px solid var(--border); border-radius: 4px; }
+#room-stage .rs-bar .iv-toggle > button { padding: 6px 9px; }
+#room-stage .rs-bar .iv-toggle > button[aria-pressed="true"] { color: var(--accent); }

@@ -501,7 +501,9 @@ export function sheetDecals(L, runs, joined = new Set(), { laid = false } = {}) 
   const out = [];
   for (const { g, run } of runs) {
     const one = isWhole(g) && joined.has(g.set);
-    out.push(...runDecals(L, run, g, one ? { joined: true, j: 1, laid, letters: Object.fromEntries(g.sheets.map((s) => [s.slot, 1])) } : { laid }));
+    // `laid` may be a function of the wall: the arrange mode leaves its far walls standing, and a poster on one hangs
+    const lay = typeof laid === 'function' ? !!laid(run.wall) : laid;
+    out.push(...runDecals(L, run, g, one ? { joined: true, j: 1, laid: lay, letters: Object.fromEntries(g.sheets.map((s) => [s.slot, 1])) } : { laid: lay }));
   }
   return out;
 }

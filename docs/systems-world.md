@@ -464,6 +464,37 @@ The canvas is appended **inside** the existing `#minimap-grid` divs rather than 
 `esp-active` filter, the delegated double-click, and the crossing/message renderers keep working on
 the container untouched. Click-to-enter and the hover tooltip are hit-tested from camera coords.
 
+### Aerial mode (as built)
+
+Settings → Layout → **Minimap** has a third choice, `aerial`. It's the canvas renderer above with the
+city's buildings drawn from straight overhead on top of the tiles, and with you and your party drawn
+where you really are, between tiles if that's where you are. It needs no WebGL, so a text player gets
+it too.
+
+- **The roofs are GLASS Lite's faces in plan.** `npm run plan:bake`
+  ([plan-bake.mjs](../scripts/map/plan-bake.mjs)) reads `client/game/assets/lite/*.bin` and keeps every
+  face of a building that points up, in its own day colour shaded for slope, with its height. It writes
+  `client/game/assets/plan/plan.json` (about 740 KB, 180 KB compressed), which the client fetches only
+  when aerial is on. `lite:bake` runs it after itself. The `plan-smoke` gate fails when the plan wasn't
+  baked from the Lite files in the tree.
+- **Drawing it is still a blit.** The faces go into the surface buffer, lowest first, over the tiles,
+  with one shadow layer under them falling south-east by height. A planned tile drops its rooftop icon,
+  label plate and door-edge bars, since the roof covers them; an enterable one gets an amber tick on its
+  entrance edge over the roof (red when a law holds it shut). Click and hover still hit-test by tile.
+- **The dots come from `map_peers`** ([plugins/aerialmap](../plugins/aerialmap/index.js)), once a
+  second, only to a client that sent `map_watch` (the setting, and again on every new socket from
+  `auth_success`). It holds you and the members of your party ([plugins/party](../plugins/party/index.js)),
+  nobody else. A position comes from, in order: the `map.position` hook (flight, trucking and powerboat
+  answer it from RAM), a walker's `foot_pos` (fresh within 5 s), the tile. Each dot eases between pushes.
+- **A walker reports where the eye is.** `foot_pos` is a plain WS message, not a command, so it doesn't
+  spend the command bucket `footstep` needs; [freelook-view.js](../client/game/js/panels/freelook-view.js)
+  `footPos` sends it at most once a second and only after a tenth of a tile or a 20° turn. The server
+  drops one more than 4 tiles from the player's tile and keeps the rest on the live player as
+  `_footPos`. Nothing is persisted.
+- **The camera follows your real position** when the server knows it better than your tile (on foot in
+  GLASS, in a vehicle): it eases to it over a push, and the buffer is laid out again once the camera has
+  drifted past its margin. A text player's camera stays on their tile, as in smooth.
+
 ### Tile rendering (the map is drawn, not ASCII)
 
 Each map/minimap node carries four additive rendering fields, all derived server-side in

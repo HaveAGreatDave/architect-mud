@@ -10,6 +10,7 @@ import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 import { placePeople } from './oneworld-people.js';
 import { token as personToken } from '../../../shared/person-token.js';
 import { m2t } from '../../../shared/world-scale.js';
+import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';   // the mouth moving to the voice, as the Stage's
 
 const CSS = await loadCss(new URL('./oneworld-speech.css', import.meta.url));
 const HEAD_Z = { stand: 1.6, sit: 1.15, lie: 0.45 }, VOICE_AT = { ref: 1.5, rolloff: 0.6 };
@@ -20,6 +21,7 @@ const OVER_M = 2.0, OVER_SIT_M = 1.55;   // where the line's tail points, above 
 export function createOneWorldSpeech({ get, project, eared }) {
   const talking = new Map();   // name -> { until, text }
   const voiced = new Map();    // a live line's handle -> its speaker's name
+  const lips = new Map();      // name -> { track, t0, effort }: the line being voiced, its mouth shapes and when it starts
   let inView = new Set(), layer = null, html = '';
 
   const roomOf = () => { const s = get(); return s?.inside?.room?.L ? s : null; };
@@ -50,7 +52,12 @@ export function createOneWorldSpeech({ get, project, eared }) {
     const at = headOf(s.inside, d.name);
     if (at) d.place = { position: at, ...VOICE_AT };
   };
-  const onVoice = (e) => { const d = e.detail; if (d?.voice?.move && roomOf() && personOf(roomOf().inside, d.name)) voiced.set(d.voice, d.name); };
+  const onVoice = (e) => {
+    const d = e.detail, s = roomOf();
+    if (!d || !s || !personOf(s.inside, d.name)) return;
+    if (d.voice?.move) voiced.set(d.voice, d.name);
+    lips.set(d.name, { track: d.trace?.length ? mouthTrack(d.trace) : textTrack(d.text || ''), t0: performance.now() + (+d.delay || 0) * 1000, effort: +d.effort || 0 });
+  };
   window.addEventListener('npc:speaking', onSpeaking);
   window.addEventListener('npc:place', onPlace);
   window.addEventListener('npc:voice', onVoice);
@@ -82,6 +89,17 @@ export function createOneWorldSpeech({ get, project, eared }) {
   }
 
   return {
+    // the mouth's shape this moment for somebody whose line is being voiced (lip-sync.js mouthAt), as room-stage.js
+    // mouthOf has it, its effort riding along for a yell; undefined between lines
+    mouthOf(name) {
+      const l = lips.get(name);
+      if (!l) return undefined;
+      const now = performance.now(), m = mouthAt(l.track, (now - l.t0) / 1000);
+      if (!m && now > l.t0) lips.delete(name);
+      return m ? (l.effort ? { ...m, effort: l.effort } : m) : undefined;
+    },
+    // whether somebody's line is still up (the talk clip, for the close-up figure)
+    talking(name, now) { return talking.get(name)?.until > now; },
     // the talk clip for somebody standing still while their line lasts (the Stage's `eased`)
     clipOf(recs, people, now) {
       if (!talking.size) return recs;
@@ -104,6 +122,6 @@ export function createOneWorldSpeech({ get, project, eared }) {
         if (at) v.move(at);
       }
     },
-    clear() { talking.clear(); voiced.clear(); inView = new Set(); if (layer) { layer.remove(); layer = null; html = ''; } },
+    clear() { talking.clear(); voiced.clear(); lips.clear(); inView = new Set(); if (layer) { layer.remove(); layer = null; html = ''; } },
   };
 }

@@ -1,0 +1,28 @@
+{
+  "description": "A litter tray in the corner of the stockroom, behind a crate so the customers can't see it from the stairs.",
+  "flags": {
+    "aliases": "tray,litter tray,litter box,litter,cat tray,box,scoop",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "small",
+      "form": "littertray"
+    },
+    "pet_tray": "pet_copper",
+    "spot": {
+      "along": 3.3,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_copper_litter_tray",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "litter tray",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 18,
+  "zone_id": "zone_otoole_stockroom"
+}

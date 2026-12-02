@@ -260,7 +260,8 @@
       "layered rags against the wind",
       "a rad-band on each wrist, both ticking"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u5_4",

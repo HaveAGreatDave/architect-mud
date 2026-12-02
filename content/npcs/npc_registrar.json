@@ -208,7 +208,8 @@
       "a high-collared blouse",
       "sensible, joyless underthings"
     ],
-    "personality": "clerk"
+    "personality": "clerk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u5_2",

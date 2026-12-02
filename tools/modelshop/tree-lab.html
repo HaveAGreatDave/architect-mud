@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tree Lab</title>
+<link rel="stylesheet" href="/nav.css">
+<script type="module" src="/nav.js"></script>
+<!--
+  The park trees (client/game/js/panels/gl/tree-kit.js) drawn by the layer GLASS draws them with
+  (gl/park-trees.js), on a lawn, in a wind you set. docs/proposals/park-trees.md is the plan.
+
+  ?wind=0.4&dir=270&lod=0&n=5 opens on a setting. Drag to orbit, wheel to zoom.
+  __trees.shot(name) writes the frame through /api/shot; __trees.at(t) holds the clock at t seconds.
+-->
+<style>
+  :root { --bg: #0b0d14; --panel: #10131c; --fg: #d8d4c8; --dim: #8a8678; --line: #23263a; --on: #e8c070; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  body { display: flex; flex-direction: column; }
+  header { border-bottom: 1px solid var(--line); padding: 6px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  header label { color: var(--dim); white-space: nowrap; }
+  header input[type=range] { width: 110px; vertical-align: middle; }
+  select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; font: inherit; }
+  #stage { flex: 1; min-height: 0; position: relative; }
+  #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #stats { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--dim); text-shadow: 0 0 4px #000; }
+</style>
+</head>
+<body>
+<header>
+  <label>wind <input type="range" id="wind" min="0" max="1" step="0.01" value="0.35"> <span id="windV"></span></label>
+  <label>from <input type="range" id="dir" min="0" max="359" step="1" value="250"> <span id="dirV"></span></label>
+  <label>trees <input type="range" id="n" min="1" max="9" step="1" value="5"></label>
+  <label>level <select id="lod"><option value="0">near (full)</option><option value="1">far (coarse)</option></select></label>
+  <label>night <input type="range" id="night" min="0" max="1" step="0.05" value="0"></label>
+  <label><input type="checkbox" id="comic" checked> comic</label>
+  <label><input type="checkbox" id="spin"> turntable</label>
+</header>
+<section id="stage"><canvas id="c"></canvas><div id="stats"></div></section>
+<script type="module">
+import { createParkTreeLayer } from '/client/game/js/panels/gl/park-trees.js';
+import { growTree, TREE_VARIANTS } from '/client/game/js/panels/gl/tree-kit.js';
+import { TILE_M } from '/client/shared/world-scale.js';
+import { layerProgram } from '/client/game/js/panels/gl/programs.js';
+import { perspective, lookAt, multiply, UP_Z } from '/client/game/js/panels/gl/core/mat4.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+for (const k of ['wind', 'dir', 'n', 'lod', 'night']) if (q.has(k)) $(k).value = q.get(k);
+if (q.has('comic')) $('comic').checked = q.get('comic') !== '0';
+const canvas = $('c');
+const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true });
+if (!gl) { $('stats').textContent = 'no WebGL2 here'; throw new Error('no webgl2'); }
+const layer = createParkTreeLayer(gl);
+
+// THE LAWN: one flat quad, its own tiny program
+const LAWN_VS = `#version 300 es
+in vec3 aP; uniform mat4 uVP; out vec3 vP;
+void main() { vP = aP; gl_Position = uVP * vec4(aP, 1.0); }`;
+const LAWN_FS = `#version 300 es
+precision highp float; in vec3 vP; uniform float uDim; out vec4 o;
+void main() { float c = 0.5 + 0.5 * sin(vP.x * 9.0) * sin(vP.y * 9.0); o = vec4(vec3(0.30, 0.46, 0.22) * (0.92 + 0.08 * c) * uDim, 1.0); }`;
+const lawn = layerProgram(gl, LAWN_VS, LAWN_FS, 'tree lab lawn');
+const lawnVao = gl.createVertexArray(); gl.bindVertexArray(lawnVao);
+const lb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lb);
+const G = 3;
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-G, -G, 0, G, -G, 0, G, G, 0, -G, -G, 0, G, G, 0, -G, G, 0]), gl.STATIC_DRAW);
+const aP = gl.getAttribLocation(lawn, 'aP'); gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 12, 0);
+gl.bindVertexArray(null);
+
+// THE CAMERA: an orbit round the stand, in tiles, z up, as GLASS's world is
+const cam = { yaw: 0.6, pitch: 0.16, dist: 1.25, tz: 0.14 };
+
+// The stand: trees in a loose ring, each its own variant, turn and leaf colour (the park's own greens)
+const LEAF = [[60, 112, 52], [72, 126, 58], [96, 132, 56], [54, 98, 60], [134, 70, 52], [66, 118, 66]];
+function stand(n, lod, night) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + 0.3, r = n === 1 ? 0 : 0.38 + (i % 2) * 0.12;
+    const L = LEAF[i % LEAF.length];
+    out.push({ tree: 1, x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0, s: (0.92 + (i * 0.37 % 1) * 0.24) / TILE_M, h: i * 2.1, ph: (i * 0.618) % 1,
+      v: i % TREE_VARIANTS, leaf: L.map((c) => c / 255), dim: 1 - 0.58 * night, a: 1, lod, d: 0 });
+  }
+  return out;
+}
+let hold = null;
+const t0 = performance.now();
+function frame() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  const night = +$('night').value;
+  const sky = [0.62 - 0.5 * night, 0.74 - 0.6 * night, 0.86 - 0.62 * night];
+  gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if ($('spin').checked) cam.yaw += 0.003;
+  const e = [Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist, Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, cam.tz + Math.sin(cam.pitch) * cam.dist];
+  const vp = Array.from(multiply(perspective(0.9, W / H, 0.01, 40), lookAt(e, [0, 0, cam.tz], UP_Z)));
+  gl.enable(gl.DEPTH_TEST);
+  gl.useProgram(lawn); gl.uniformMatrix4fv(gl.getUniformLocation(lawn, 'uVP'), false, vp); gl.uniform1f(gl.getUniformLocation(lawn, 'uDim'), 1 - 0.58 * night);
+  gl.bindVertexArray(lawnVao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
+  const s = +$('wind').value, from = +$('dir').value * Math.PI / 180;
+  $('windV').textContent = Math.round(s * 60) + ' kph'; $('dirV').textContent = $('dir').value + '°';
+  const t = hold != null ? hold : (performance.now() - t0) / 1000;
+  const recs = stand(+$('n').value, +$('lod').value, night);
+  layer.upload(recs, { dx: -Math.sin(from), dy: Math.cos(from), s, t, ox: 0, oy: 0 });
+  const tris = layer.draw(null, H, { vp, eye: e, fog: null, comic: $('comic').checked, res: [canvas.width, canvas.height] });
+  const g = layer.grown();
+  $('stats').textContent = `${recs.length} trees · ${Math.round(tris).toLocaleString()} triangles · grown near ${g[0]}/${TREE_VARIANTS}, far ${g[1]}/${TREE_VARIANTS}`;
+}
+function loop() { frame(); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+
+let drag = null;
+canvas.addEventListener('pointerdown', (ev) => { drag = { x: ev.clientX, y: ev.clientY }; canvas.setPointerCapture(ev.pointerId); });
+canvas.addEventListener('pointermove', (ev) => { if (!drag) return; cam.yaw -= (ev.clientX - drag.x) * 0.006; cam.pitch = Math.max(-0.05, Math.min(1.4, cam.pitch + (ev.clientY - drag.y) * 0.005)); drag = { x: ev.clientX, y: ev.clientY }; });
+canvas.addEventListener('pointerup', () => { drag = null; });
+canvas.addEventListener('wheel', (ev) => { ev.preventDefault(); cam.dist = Math.max(0.15, Math.min(6, cam.dist * Math.exp(ev.deltaY * 0.001))); }, { passive: false });
+
+async function shot(name = 'trees', c = {}) {
+  Object.assign(cam, c); frame();
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+  const r = await fetch('/api/shot?name=' + encodeURIComponent(name), { method: 'POST', body: blob });
+  return r.json();
+}
+window.__trees = { layer, cam, frame, shot, at: (t) => { hold = t; frame(); }, run: () => { hold = null; }, growTree, $ };
+</script>
+</body>
+</html>

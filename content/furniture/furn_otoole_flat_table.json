@@ -1,0 +1,35 @@
+{
+  "description": "A scrubbed table with a valve radio in pieces on newspaper, every screw in a saucer.",
+  "flags": {
+    "aliases": "table,radio,kitchen table",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        1.2,
+        0.8,
+        0.76
+      ],
+      "form": "dining"
+    },
+    "spot": {
+      "at": [
+        0.9,
+        4.1
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_flat_table",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "kitchen table",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_flat"
+}

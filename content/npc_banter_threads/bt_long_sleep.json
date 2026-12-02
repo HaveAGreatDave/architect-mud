@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "id": "bt_long_sleep",
+  "lines": [
+    "\"You look done in.\"",
+    "\"Didn't sleep. Again.\"",
+    "\"Still the drones?\"",
+    "\"Drones, the pipes, my own head. Take your pick.\"",
+    "---",
+    "\"Have you tried the tea? The one from the chemist.\"",
+    "\"It tastes like a hedge and does nothing.\"",
+    "\"It worked for me.\"",
+    "\"You fall asleep on the tram. You don't need help.\"",
+    "---",
+    "\"What time did you finally go off?\"",
+    "\"Four, maybe. Then the alarm went at six.\"",
+    "\"Two hours? That's a nap.\"",
+    "\"Tell my boss that.\"",
+    "---",
+    "\"Take tomorrow off.\"",
+    "\"Can't afford it.\"",
+    "\"You can't afford to walk into the road half asleep either.\"",
+    "\"I know. I'll go to bed early tonight.\"",
+    "\"You say that every night.\"",
+    "\"I mean it every night.\""
+  ],
+  "personality": null,
+  "sort_order": 722,
+  "topic": "sleep"
+}
+

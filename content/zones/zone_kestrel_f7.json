@@ -1,11 +1,12 @@
 {
   "ambient_theme": "indoors",
-  "description": "The seventh floor landing, four flights up and the same as the last, except for a pushchair folded against the wall and the smell of somebody's dinner. Doors A and B face each other across the lino. Through the stair glass you can see over the car showroom's roof to the green.",
+  "description": "The seventh floor landing, four flights up and the same as the last, except for a pushchair folded against the wall and the smell of somebody's dinner. Doors A and B face each other across the lino, and C and D are down the hall. Through the stair glass you can see over the car showroom's roof to the green.",
   "exits": {
     "down": "zone_kestrel_f3",
-    "east": "zone_kestrel_7b",
+    "north": "zone_kestrel_7b",
+    "south": "zone_kestrel_7a",
     "up": "zone_kestrel_f11",
-    "west": "zone_kestrel_7a"
+    "west": "zone_kestrel_f7_h1"
   },
   "flags": {
     "building_name": "The Flute",
@@ -13,11 +14,33 @@
     "floor": "linoleum",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 6.46,
+      "doors": {
+        "down": [
+          0,
+          0.66
+        ],
+        "north": 0,
+        "south": 0.64,
+        "up": [
+          0,
+          0.66
+        ],
+        "west": 0
+      },
+      "face": 270,
+      "floor_m": 23.94,
+      "h": 3.25,
+      "studio": false,
+      "w": 2.12,
+      "windowless": true
+    },
     "world_exit_zone": "zone_district_913_908"
   },
   "grid_x": 0,
   "grid_y": 0,
-  "grid_z": 2,
+  "grid_z": 7,
   "id": "zone_kestrel_f7",
   "map_id": "map_int_kestrel",
   "name": "The Flute, Seventh Floor Landing",

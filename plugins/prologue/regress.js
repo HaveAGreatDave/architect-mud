@@ -123,6 +123,19 @@ export default async function regress({ check }) {
   // ── Move gate is wired ─────────────────────────────────────────────────────
   check('prologue move gate registered', getRegisteredMoveGates().includes('prologue'));
 
+  // ── The pipe's shutter ─────────────────────────────────────────────────────
+  // Shut until the Architect has spoken (a flag); back south to the chair is never shut. Only the open cases are
+  // driven here: the shut one starts the speech's timers.
+  {
+    const { prologueMoveGate: gate, F_ARCH_SPOKE, ARCH_LINES, Z_COLLAPSE: ZC, Z_BROADCAST: ZB, Z_CLONEVAT: ZV } = _test;
+    check('the head says "anything you want"', ARCH_LINES.some((l) => /anything you want/i.test(l)));
+    const at = { ...p, current_zone: ZC };
+    check('back to the chair is never behind the shutter', (await gate({ player: at, to: { id: ZB } })) === undefined);
+    await setFlag('player', F_ARCH_SPOKE, 'true', p);
+    check('once it has spoken, the pipe is open', (await gate({ player: at, to: { id: ZV } })) === undefined);
+    await clearFlag('player', F_ARCH_SPOKE, p);
+  }
+
   // ── The clone-vat advert ───────────────────────────────────────────────────
   // `read` is a global verb (bulletins, job boards), so the two things that
   // matter are that this handler stays out of everyone else's way and that the
@@ -175,6 +188,8 @@ export default async function regress({ check }) {
     check('tablet refused in the prologue corridor', t1?.type === 'system' && /no tablet/i.test(t1.message || ''), JSON.stringify(t1)?.slice(0, 80));
     const t2 = await tabletCmds.tabletnav(['codex'], 'codex', inCorridor);
     check('tabletnav refused in the prologue corridor too', t2?.type === 'system' && /no tablet/i.test(t2.message || ''), JSON.stringify(t2)?.slice(0, 80));
+    const t2s = await tabletCmds.tabletnav(['settings'], 'tabletnav settings', inCorridor);
+    check('…except Settings, which the header cog opens during the intro', t2s?.type === 'tablet_panel' && t2s.appId === 'settings', JSON.stringify(t2s)?.slice(0, 80));
     const t3 = await tabletCmds.tablet([], 'tablet', { ...p, current_zone: Z_CLONEVAT });
     check("…and opens normally the moment you're out of it", t3?.type === 'tablet_panel', JSON.stringify(t3)?.slice(0, 60));
   }
@@ -398,7 +413,7 @@ export default async function regress({ check }) {
   for (const [beacon, step] of [
     [['talk', 'chrome attendant'], 'attendant'],
     [['examine', 'MORPHEX 9000 BioSculpt terminal'], 'terminal'],
-    [['examine', 'floating holosign'], 'holosign'],
+    [['use', 'uplift amplifier'], 'holosign'],
     [['examine', 'metal chair'], 'chair'],
     [['go', 'north'], 'north'],
     [['take', 'aluminium bat'], 'kit'],
@@ -427,6 +442,43 @@ export default async function regress({ check }) {
   armNudge(p, 'chair');   // re-arm past the end of the ladder
   check('the ladder retires itself at the end', !NUDGE_TIMERS.has(p.id));
   clearNudge(p.id);
+  // ── The Starter Gear bag ───────────────────────────────────────────────────
+  // The broadcast opens the cabinet (F_GEAR_READY); `gearbag` tears the bag and grants the kit once, and the
+  // reveal steps through it on the typed verbs. The client only shows it.
+  {
+    const { cmdGearBag, useGearCabinet, GEAR_SHOW, KIT, F_GEAR_READY, F_GEAR_TORN } = _test;
+    const { getZoneFurniture } = await import('../../server/engine/world.js');
+    const cab = (getZoneFurniture(Z_BROADCAST) || []).find((f) => f.id === 'furniture_broadcast_cabinet');
+    check('the Broadcast has the starter gear cabinet', !!cab && cab.flags?.prologue_gearbag === true);
+    const gp = { ...p, current_zone: Z_BROADCAST };
+    const shut = await cmdGearBag([], 'gearbag', gp, () => {});
+    check('the bag cannot be opened before the cabinet is', shut?.type === 'error');
+    check('use cabinet before it opens is refused', /shut/.test((await useGearCabinet(['cabinet'], '', gp))?.message || ''));
+    await setFlag('player', F_GEAR_READY, 'true', gp);
+    const away = await cmdGearBag([], 'gearbag', { ...p, current_zone: Z_LATTICE }, () => {});
+    check('the bag only opens in the Broadcast', away?.type === 'error');
+    const open = await useGearCabinet(['cabinet'], '', gp);
+    check('use cabinet tears the bag', open?.type === 'gearbag_open' && open.items.length === KIT.length && open.i === 0);
+    check('every piece names a 3D model', open.items.every((it) => typeof it.model === 'string' && it.name));
+    check('the bat and the helmet can be equipped', open.items.filter((it) => it.equip).map((it) => it.name).join() === 'aluminum bat,football helmet');
+    check('the tear raises its flag', await isSet(gp, F_GEAR_TORN));
+    const { rows } = await query('SELECT item_id, quantity FROM player_inventory WHERE player_id=$1', [p.id]);
+    check('the whole kit is in the pack', KIT.every((k) => rows.some((r) => r.item_id === k.id && Number(r.quantity) === k.qty)), rows.map((r) => r.item_id).join());
+    const again = await cmdGearBag(['open'], 'gearbag open', gp, () => {});
+    const { rows: rows2 } = await query('SELECT count(*)::int AS n FROM player_inventory WHERE player_id=$1', [p.id]);
+    check('opening it again shows the same reveal and grants nothing', again?.type === 'gearbag_open' && rows2[0].n === rows.length);
+    const step = await cmdGearBag(['equip'], 'gearbag equip', gp, () => {});
+    check('equip moves the reveal on', step?.type === 'gearbag_step' && step.i === 1 && !step.done);
+    const noEquip = await cmdGearBag(['next'], 'gearbag next', gp, () => {});
+    check('next moves the reveal on', noEquip?.i === 2);
+    check('equip refuses a piece that cannot be worn', (await cmdGearBag(['equip'], '', gp, () => {}))?.type === 'error');
+    const fin = await cmdGearBag(['finish'], 'gearbag finish', gp, () => {});
+    check('finish ends the reveal', fin?.done === true && !GEAR_SHOW.has(p.id));
+    check('an empty bag says so', /empty/.test((await cmdGearBag([], 'gearbag', gp, () => {}))?.message || ''));
+    check('the cabinet beacon nudges as the kit step', stepOfBeacon(['use', 'gear pod']) === 'kit');
+    for (const fl of [F_GEAR_READY, F_GEAR_TORN]) await clearFlag('player', fl, p).catch(() => {});
+  }
+
   // ── Cleanup ────────────────────────────────────────────────────────────────
   for (const f of flags) await clearFlag('player', f, p).catch(() => {});
   await cleanup();

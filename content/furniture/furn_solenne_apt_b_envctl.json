@@ -15,6 +15,12 @@
         "matte",
         "blinds"
       ],
+      "shutters": {
+        "colour": null,
+        "down": true,
+        "level": 50,
+        "scene": "storm"
+      },
       "target_c": 21
     },
     "look": {
@@ -28,9 +34,10 @@
       "form": "cupboard"
     },
     "spot": {
-      "along": -2.21,
+      "along": -2.25,
       "wall": "back"
-    }
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

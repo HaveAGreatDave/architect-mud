@@ -227,7 +227,8 @@
       "a rolled-sleeve work shirt",
       "a pair of boxers"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "barista"
   },
   "home_activities": [],
   "home_zone": "zone_filament_unit_4",

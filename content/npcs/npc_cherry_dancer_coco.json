@@ -137,8 +137,9 @@
   "flags": {
     "clothing_layers": [
       "a leopard-print coat",
-      "a black mesh body",
-      "a black thong"
+      "a cropped white sweatshirt",
+      "black leggings and trainers",
+      "a plain bra and briefs"
     ],
     "figure": {
       "bottoms": false,
@@ -167,25 +168,6 @@
         150,
         110,
         60
-      ]
-    },
-    "figure_work": {
-      "cut": "stagehex",
-      "fabric_shoes": "leather",
-      "shirt": [
-        30,
-        26,
-        24
-      ],
-      "shoes": [
-        20,
-        18,
-        18
-      ],
-      "top": [
-        30,
-        26,
-        24
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
@@ -271,7 +253,8 @@
         "npc_cherry_dancer_opal",
         "npc_cherry_dancer_peaches"
       ]
-    }
+    },
+    "work_variant": 3
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u2_4",

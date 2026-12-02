@@ -1,0 +1,134 @@
+# Material detail
+
+**Status: phases 1 and 2 built (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades); the rest design.**
+
+How GLASS gets surfaces that hold up close, on a facade from the pavement and on a wall inside a room walked in GLASS, from one library of materials both read. It expands [gl-core.md](gl-core.md) phase 4, follows [glass-materials.md](glass-materials.md) (whose stage 4 built the surface page this reads), and is written for the [one-world conversion](one-world-interiors.md#the-conversion): no step here touches the Room Stage's renderer (`gl/room.js`), since it's retired on a desktop.
+
+Everything is painted in code, so none of it costs egress.
+
+## Where it stands
+
+**Facades.** Each palette is baked once as a small canvas (`bakedSurfaces` in windshield.js) and that one tile is stretched over the whole face (`faceUVs` in gl/atlas.js). At the shipping `texRes: 1` a wall is **16×32 texels** and a roof 16×16, whatever the size of the building. A ten-storey face gets about three texels a storey.
+
+- Relief exists. The material block in gl/context.js tilts the normal from three taps of the atlas: brightness by default, and the painter's own height where the surface page (`glSurfPage`) speaks. Each `MAT_BRDF` family has its own bump strength. But it's a 16×32 height field, so it can't draw a joint narrower than a storey's fraction.
+- The atlas has **no mipmaps**, and every tap is `textureLod(..., 0.0)`. Its tiles share one page, so a lower level would mix neighbours. That's why raising `texRes` isn't the whole answer: a sharper page with no mips shimmers in the distance, and `texRes` 3 already fills 2048×2048 (`atlasfit`).
+- The material page (`glMatPage`) says per texel which of the 21 `MAT_BRDF` families it is (`b` is 1 + the family). That's the hook this plan hangs on: a detail layer can be chosen per texel with no new vertex data.
+
+**Interiors walked in GLASS.** room-interiors.js builds each room with the Stage's own `buildRoom`, then draws every textured material as **its mean colour** (`tintOf`, `meanColour` in gl/interiors.js). The 512 px pictures `paintRoomTexture` paints are reduced to one colour, so a tiled floor, a plank wall and a brick chimney breast in GLASS are flat paint. The Room Stage drew them textured; one-world drew them plainly to land the conversion first. `roomLight` (gl/room-light.js) lights them and has no relief term.
+
+**Phones** keep the material and surface pages off (`PHONE_TIER`) and walk interiors on the Stage until phase H of the conversion.
+
+## The answer
+
+Two layers on every surface, the way games have done since the mid-2000s:
+
+1. **The base**, which says what this wall is and where things are: a facade's palette tile (courses, windows, its colour) or a room's painted material. It stays coarse on a facade and is mipmapped.
+2. **The detail**, which says what it's like up close: a small tiling texture per *detail family*, repeated in world metres, carrying a colour modulation, a height and a roughness. It never draws layout (no joints, no windows, no planks). It's faded out with distance.
+
+The base decides the picture at 50 m; the detail decides it at 2 m. Their costs don't multiply: the detail set is the same 16 or so layers however big the city gets.
+
+One library serves both sides. A brick facade and the brick chimney breast in the flat behind it sample the same brick detail at the same scale, so the wall looks the same from the street and from the room.
+
+## The detail library (`gl/core/detail/`)
+
+- **Families.** Fewer than either side's list, since the job is surface grain, not appearance. A first cut: `brick`, `stone`, `concrete`, `render` (stucco, plaster, painted block), `tile` (glazed: ceramic, subway, terrazzo), `marble`, `wood` (boards, oak, laminate, butcher block), `timber` (weathered outdoor board), `metal` (brushed, powder coat, steel), `plate` (riveted, corrugated), `fabric` (weave, wool, canvas, ticking), `gravel`, `glass`, `none`. Each side keeps a table from its own keys to a family: `MAT_BRDF` rows on the facade, `ROOM_TEXTURES` keys in rooms (both lists live beside their painters, as they do now). A key with no row is `none`, which is today's picture.
+- **What a layer holds.** One RGBA8 `TEXTURE_2D_ARRAY`, a layer a family (phase 2 has the detail): r a luminance multiplier centred on 0.5, g and b the tangent-space normal off the height's wrapping slope, a the height. There's no roughness channel yet.
+  - The colour term is a multiplier around grey on purpose: the detail must not shift a palette's mean colour, or every facade changes tone when the setting goes on. The gate checks the mean.
+- **Size.** 256² a layer, full mip chain, 8× anisotropic, REPEAT: nine layers are about 3 MB with mips.
+- **Painted in a worker.** The painters are pure functions of family and seed (OffscreenCanvas, as `paintRoomTexture` already runs in room-mesh-worker.js). Painted once a session, after the first frame; until they arrive the uniform strength is 0.
+- **Scale.** Metres per repeat per family (brick about 1.2 m, wood about 1.0 m, fabric 0.4 m), taken from the base's own units where it has them, so a brick's grain is sized to a brick. GLASS's vertex frame is tiles: convert with `TILE_M` from client/shared/world-scale.js, never a literal.
+
+### The GLSL chunk (`gl/core/glsl/detail.js`)
+
+One function both programs call:
+
+```glsl
+// p: the point in tiles; T, B: the face's frame; gx, gy: p's screen derivatives, taken before any discard;
+// layer: 0-based; rep: repeats a tile; k: the strength, already faded (0 takes no tap).
+// Returns (albedo multiplier, normal along T, normal along B).
+vec3 detailAt(vec3 p, vec3 T, vec3 B, vec3 gx, vec3 gy, float layer, float rep, float k);
+```
+
+- **UVs in world metres**, projected onto the face's tangent frame. The facade already builds T and B (context.js, "the tangent frame is hoisted") and `faceEdges` in world.js measures in the same frame: the detail uses that frame, not a third copy of the convention.
+- **`textureGrad`, with derivatives taken outside any branch.** The material block runs inside uniform branches, and a plain `texture()` there picks its mip from undefined derivatives, the trap the relief taps already document. Compute `dFdx`/`dFdy` of the detail UV at the top of `main`.
+- **Faded on two terms**: distance (gone by about 40 m; the base's own relief takes over) and texel density (the mip level the hardware would pick; past the last useful level the detail is flat grey anyway, so stop sampling). A fragment with fade 0 takes no taps.
+- **Blended normal**, reoriented normal mapping (RNM) onto the normal the base's relief and the chamfer already bent, so the three agree instead of the last one winning.
+- **Off cleanly.** `uDetailStr` 0 skips the whole call on a uniform, and the frame is bit for bit the one that shipped. Snow, the cel look (`uToon`) and glass texels zero it per fragment, for the reasons the relief block gives.
+
+## Phases
+
+Each phase is behind its own `RENDER_TUNE` switch whose 0 is the picture before it, and lands only with a route bench (`__benchRoute`, `glassLite 1`, `lite: 'ready'`) showing it fits the weakest desktop in `scripts/perf/baselines/`. Phones stay off until phase 6.
+
+### 0. Measure
+
+- Fixed shots to judge every phase against, taken offscreen and POSTed (`/api/shot`), never by resizing the pane: a brick tenement and a stone bank on foot at 3 m and 20 m, the same from a cab at street level, a plaster flat and a tiled kitchen walked in GLASS.
+- A texel-density readout in the dev panel (texels per metre at the centre of the screen), so "too low def" becomes a number per surface. This also says which palettes are worst, which is the list for phase 3.
+
+### 1. Interiors get their pictures (`INTERIOR_LIGHT.tex`, built)
+
+The biggest single gain for the least work, and the one the conversion needs anyway: a room walked in GLASS should look at least as good as the Stage did.
+
+- room-interiors.js keeps each material's painted picture (`picAhead`, painted in the mesh worker where the tint used to be worked out and the picture thrown away), held least-recently-used up to 48 (`PIC_MAX`), and hands the layer `pic: { key, src }` on every textured part (`picOf`).
+- gl/interiors.js makes one texture per picture key the first frame a part wants it, at most `INTERIOR_LIGHT.texUp` (2) a frame, sRGB, mipmapped, REPEAT and 8× anisotropic (`pictureTexture` in gl/core/texture.js), and drops it once nothing's drawn with it for `KEEP_FRAMES`. `usePart` sets each part's material before it's drawn, in the room pass and the probe's.
+- The shader reads the picture with `textureGrad` off derivatives taken at the top of `main`, before any discard, and draws `vCol` times the picture in place of `vCol` times the tint. The UVs were already in the mesh: `buildRoom` writes them in repeats over `ROOM_TEXTURES`.
+- The picture shares `SCREEN_UNIT` (30) with a set's picture and the decals, since units 28 to 31 were all taken. That's safe because every screen and decal draw binds its own texture first, and `uMatTexOn` is put back to 0 after the parts.
+- With no picture yet, or `INTERIOR_LIGHT.tex` 0 (`__interiorLight.tex = 0` in the console), a part takes its mean colour as before, and `meanColour` is still the lit box's tone at the mid level.
+- A texture per key, not the array this plan first had: a room's parts are already split by material, so it's one bind a part, and the rug and posters at 1024² needed no special case.
+- Checked in the Modelshop (`__interiors` on the hostel dorm): about a quarter of the room's pixels change, the plaster shows its grain and the porch soffit its boards. `interiors:smoke` holds the shape of it.
+
+### 2. The detail library, on facades (`RENDER_TUNE.glDetail`, built)
+
+- **The families** are nine (brick, stone, concrete, render, metal, plate, timber, tile, gravel), painted by `gl/core/detail/families.js` as pure typed arrays, with no canvas, so a worker, the page and the gate get the same texels. `GLASS_DETAIL` maps each of the 21 `MAT_BRDF` rows to one, or to null (glass, frost, chrome, marble, lattice, bale). Each tiles every `DETAIL_METRES`, rounded to whole repeats a tile, because the window moves in whole tiles.
+- **One RGBA8 `TEXTURE_2D_ARRAY`**, 256² a layer, mipmapped, REPEAT, 8× anisotropic (`gl/core/detail/detail.js`), painted in `gl/core/detail/worker.js` in about 0.4 s, or a layer a slice on the page with no worker. r is the albedo multiplier halved, g and b the normal, a the height. One array, not two, because the facade shader is at WebGL2's guaranteed 16 samplers with it: a second array didn't link (`MAX_TEXTURE_IMAGE_UNITS(16)`). It's on unit 15; 14 is the cloud shadow.
+- **The shader** (`gl/core/glsl/detail.js` `detailAt`, one call site in gl/context.js) reads it in world tiles off the relief's own T and B, with `textureGrad` off `dFdx`/`dFdy` of `vWorld` taken at the top of `main`. The window's centre modulo 256 tiles (`uDetO`) puts the grain in the world. The normal leans onto `n` after the relief; the multiplier goes on `surf` beside the wet darkening. It fades out over `glDetailFade` (0.8 to 2.4 tiles, about 14 to 43 m) and is off on glass, snow, the cel look and flat adornments.
+- **The family's layer and repeats** ride in `uMatX` (sheen, spec, layer + 1, repeats), which replaced the `uSheen` and `uSpec` float arrays: a float array takes a vector slot an element, so the merge freed 24 of the 224 guaranteed, where two more arrays would have spent 48.
+- **On** at 1 by default, 0 on `PHONE_TIER`. It needs `glMat`, since it rides on the material table. GLASS Lite draws through the same pass, so it reaches players.
+- **Tuned** on foot at 1600 px: at the first amplitudes the grain only showed under a 3× crop, so the painters' colour and lean are pushed by `AMP` 1.8. The frame's mean brightness moves by 0.05 of 255 with it on, so no palette changes tone.
+- **Not done:** a route bench with it on (it's one tap a fragment inside the fade, none past it), and phase 0's texel-density readout. The brick tile's own joints are still the 16×32 bake's; that's phase 3.
+- `scripts/gl/detail-smoke.mjs` (in the gates) paints every family at 64² and fails a layer that doesn't wrap, a mean more than 1% off, a normal that leans against its height, a `MAT_BRDF` row with no entry, or a chunk that reads with `texture(`.
+
+### 3. Atlas mipmaps and a sharper base (gl-core phase 4 steps 1 and 2)
+
+- The atlas goes into texture arrays by cell size (the banded packer's groups are already the size classes), each array mipmapped. The `textureLod(..., 0.0)` taps become `textureGrad` with the hoisted derivatives.
+- Then a higher `texRes` on desktops, painted in a worker. With mips it no longer shimmers, and with arrays the 2048 page ceiling stops applying, since each size class is its own array.
+- Phase 0's density list says which palettes get a larger cell first. A default facade gains most, since its window grid is what eats its texels.
+
+### 4. Interiors take the detail (`glDetail` reaches gl/interiors.js)
+
+- `paintRoomTexture` also paints a height channel for the materials with relief (boards, tile, brick, stone, concrete, plaster), from the geometry it already draws: the same rule the surface page follows on facades, that height comes from the painter's geometry and never from brightness.
+- `roomLight` takes the bent normal. It's shared with gl/figure-hd.js and gl/beast-light.js, so the normal is bent before the call, in gl/interiors.js, and `roomLight` itself doesn't change: the figure's shader is over a minute to compile through D3D already (gl-core phase 3 step 6).
+- The same detail families as the facades, from the `ROOM_TEXTURES` table.
+
+### 5. Grime in world space (`glGrime`, gl-core phase 4 step 4)
+
+`gl/core/glsl/grime.js`: soot and staining sampled triplanar off world position, masked by occlusion, by height above the ground, under ledges and on up-facing surfaces. One chunk for facades, interiors and the venues. It breaks up the repetition of a tiling detail better than more layers would.
+
+### 6. Phones
+
+Decided on the weakest phone in the baselines once the desktop numbers are in. Likely: phase 1 at 256² materials, the detail at 128² with fade at 15 m, no grime. Nothing is turned on for phones by default without that bench.
+
+## The gate (`scripts/gl/detail-smoke.mjs`, in the `shapes:smoke` group)
+
+Paints every family under the DOM stub at a small size and fails if:
+
+- a layer doesn't tile (the left column against the right, the top row against the bottom, by more than a set amount);
+- a layer's colour multiplier has a mean more than 1% off neutral (it would shift a palette's tone);
+- a normal isn't unit length after decoding, or the height and normal disagree in sign;
+- a key in either family table names a family that doesn't exist, or a `MAT_BRDF` row or `ROOM_TEXTURES` key has no row (it must say `none` on purpose);
+- the chunk's source calls `texture(` rather than `textureGrad(` or `textureLod(`.
+
+It writes nothing and needs no database or port, so it can run beside other gates.
+
+## Traps
+
+- **The detail never draws layout.** A brick detail with its own courses would fight the courses in the palette tile, which are at a different scale on every building because the tile is stretched to the face. Grain, pitting and roughness only.
+- **Glass gets none.** A pane takes no detail and no relief from its neighbours, as `glassK` already enforces for the relief taps.
+- **Lite.** GLASS Lite draws buildings from a bake. Check whether the bake carries the material page's family; if it doesn't, Lite buildings get no detail until it does, and `scripts/lite/smoke.mjs` should say so rather than silently draw them flat. Re-bake after any change to what the bake stores.
+- **Texture units.** Interiors hold 28 to 31 (probe, occlusion, a set's picture and now the material's, the mirror), and GLASS binds 0 to 27. The detail's two arrays need units of their own that nothing rebinds between draws; pick them in one place and add them to the list in one-world-interiors.md.
+- **Shader size.** The chunk is called once per program. A large function called at several sites killed the GPU process through D3D before; keep one call site per program.
+
+## Out of scope
+
+- Parallax occlusion mapping. Worth a look later for the few surfaces seen at a grazing angle from close (cobbles, a brick wall you're leaning on), only after phase 4 and only with a bench.
+- Downloaded or photographed textures. Everything here is painted in code.
+- `gl/room.js`, the Room Stage's renderer. It keeps its own textures until it's retired.

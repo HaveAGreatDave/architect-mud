@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "id": "bt_long_landlord",
+  "lines": [
+    "\"Did you get the letter?\"",
+    "\"About the rent? Yeah. Forty more a month.\"",
+    "\"Forty. For what, though? Nothing's changed.\"",
+    "\"He says it's the water charge going up.\"",
+    "---",
+    "\"The water's been brown since spring.\"",
+    "\"I told him that. He said brown water's still water.\"",
+    "\"Did you put it in writing?\"",
+    "\"No. I never put anything in writing. I should.\"",
+    "---",
+    "\"Half the building's on the same lease, you know.\"",
+    "\"So?\"",
+    "\"So if we all said no at once, what's he going to do, empty the place?\"",
+    "\"He'd fill it again by Friday. There's a queue for anything with a roof.\"",
+    "---",
+    "\"I'm going to look around anyway.\"",
+    "\"Where, though? Everywhere's gone up.\"",
+    "\"Further out, maybe. Past the canal.\"",
+    "\"You'd hate it out there. It's an hour to anywhere.\"",
+    "\"I'd hate it for forty less a month.\"",
+    "\"Fair enough.\""
+  ],
+  "personality": null,
+  "sort_order": 720,
+  "topic": "rent"
+}
+

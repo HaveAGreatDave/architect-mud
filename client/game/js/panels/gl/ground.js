@@ -10,6 +10,7 @@ import { HEIGHT_FOG_GLSL, LIGHT_SHAFT_GLSL } from './fog.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { linearOut, applyLinOut, LIN, LIN_IN_GLSL } from './colour.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
+import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { LAMP_SHADOW_GLSL, LAMP_SHADOW_UNIFORMS, bindLampShadow } from './lampshadow.js';
 import { CLOUD_SHADOW_GLSL, CLOUD_SHADOW_UNIFORMS, bindCloudShadow } from './cloudshadow.js';
 import { LIGHTGRID_TUNE, LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, createLightGridTextures, bindNoLightGrid, makeGroundGrid, buildGroundGrid } from './lightgrid.js';
@@ -55,7 +56,7 @@ function blockFloats(B) {
     for (const { r, p, i } of parts[k]) {
       const c = r.rgb, cs = r.rgbs, as = r.as;
       const cr = c ? c[0] / 255 : 0, cg = c ? c[1] / 255 : 0, cb = c ? c[2] / 255 : 0;
-      const a = B.ratio[i], rdw = r.road ? 1 : 0, lats = r.edge ? null : r.lat, kb = r.edge || r.kerb == null ? 0 : r.kerb;
+      const a = B.ratio[i], rdw = r.road === 2 ? 2 : r.road ? 1 : 0, lats = r.edge ? null : r.lat, kb = r.edge || r.kerb == null ? 0 : r.kerb;
       let nx = 0, ny = 0;
       if (r.edge) { const E = r.edge, ex = E[2] - E[0], ey = E[3] - E[1], L = Math.hypot(ex, ey) || 1; nx = -ey / L; ny = ex / L; }
       const put = (j) => {
@@ -124,6 +125,11 @@ uniform float uFogFar;
 uniform float uFogAmt;
 uniform float uHazeNear;
 uniform float uHazeFar;
+// The relief's height (RENDER_TUNE.groundZ), the GL floor's own texture data and window centre, so
+// a road, its paint and a massif's foot stand on the same ground the floor's march meets.
+uniform vec2 uGzWc;     // the window centre in world tiles
+uniform float uGzOn;
+${GROUND_HEIGHT_GLSL}
 out vec3 vColor;
 out float vFog;
 out float vAlpha;
@@ -141,6 +147,8 @@ void main() {
     tileA = uGF.y * clamp((uGF.x - f) / 6.0, 0.0, 1.0);
     pos.xy += aKerbN * clamp(uGF.z * max(f, 0.2), 0.004, 0.05);
   }
+  // The ground's height (gl/ground-height.js): the road and its paint ride it by their own offset.
+  if (uGzOn > 0.5) pos.z += groundHeight(pos.xy + uGzWc);
   vec4 clip = uViewProj * vec4(pos, 1.0);
   gl_Position = clip;
   vColor = aColor;
@@ -169,6 +177,56 @@ in float vRoad;
 in float vLat;
 in float vKerb;
 in vec3 vWorld;
+// ── THE HIGHWAY'S OWN SURFACE (RENDER_TUNE.roadDetail) ──────────────────────────────────────────
+// Detail painted into a carriageway in WORLD tiles (vWorld + the window centre), so it holds still as
+// the window recentres. Tarmac takes a mottle of old and new binder, a speckle of aggregate, the two
+// wheel tracks polished darker down each lane, a net of fine cracks and the odd sealed seam; dirt
+// takes grit, pebbles and its ruts' shadow. Which is which comes from the vertex colour: a grey
+// surface is tarmac and a tan one dirt, so a stretch gone to dirt (corridor.js surfaceDirtAt) and a
+// paved one beside it each get their own. It dies away with distance, where it would only shimmer.
+uniform vec2 uRoadWc;
+uniform float uRoadDetail;
+float rdH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float rdN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rdH(i), rdH(i + vec2(1, 0)), u.x), mix(rdH(i + vec2(0, 1)), rdH(i + vec2(1, 1)), u.x), u.y); }
+float rdEdge(vec2 p) {   // 0 on a crack between cells, rising to 1 inside one
+  vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)); float d = length(g + vec2(rdH(i + g), rdH(i + g + 17.3)) - f);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return d2 - d1;
+}
+vec3 roadDetail(vec3 c, vec2 w, float lat, float kerb, float px) {
+  float fade = 1.0 - smoothstep(0.015, 0.09, px);   // px: tiles per pixel
+  if (fade <= 0.0) return c;
+  float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float tar = 1.0 - smoothstep(0.05, 0.14, sat);
+  float mott = rdN(w * 6.0) * 0.6 + rdN(w * 19.0) * 0.4;
+  float speck = rdH(floor(w * 140.0));
+  vec3 t = c * (0.86 + 0.26 * mott);
+  t *= 1.0 + (speck > 0.93 ? 0.22 : speck < 0.05 ? -0.18 : 0.0) * fade;
+  // The wheel tracks: two per lane, about a quarter and three quarters of the way across it.
+  if (kerb > 0.01) {
+    float u = (lat + kerb) / (2.0 * kerb);          // 0..1 across the carriageway
+    float lanes = max(1.0, floor(kerb * 2.0 / 0.11 + 0.5));   // about 2 m a lane (0.11 tiles)
+    float q = fract(u * lanes);
+    float track = smoothstep(0.1, 0.0, abs(q - 0.27)) + smoothstep(0.1, 0.0, abs(q - 0.73));
+    t *= 1.0 - 0.12 * track;
+  }
+  // Cracks: a net of thin lines, block cracking where the binder has aged, and a sealed seam now and then.
+  float e = rdEdge(w * 2.6 + rdN(w * 4.0) * 0.6);
+  float crack = (1.0 - smoothstep(0.0, 0.045, e)) * smoothstep(0.35, 0.65, rdN(w * 0.9 + 7.0));
+  t *= 1.0 - 0.45 * crack;
+  float seam = (1.0 - smoothstep(0.0, 0.08, e)) * step(0.82, rdN(w * 0.35 - 3.0));
+  t = mix(t, c * 0.55, seam * 0.7);
+  // Dirt: grit and pebbles, and a little darker where it's been churned.
+  vec3 d = c * (0.82 + 0.3 * mott);
+  float pebble = smoothstep(0.92, 0.97, rdH(floor(w * 90.0)));
+  d = mix(d, c * 1.25, pebble * 0.6);
+  d *= 0.92 + 0.16 * rdN(w * 45.0);
+  return mix(c, mix(d, t, tar), fade * uRoadDetail);
+}
 uniform vec3 uFog;
 // ── THE SKY THE WATER IS LOOKING AT, AT BOTH ENDS ──────────────────────────────────────────────
 //
@@ -584,6 +642,9 @@ uniform float uReflGain;
 uniform vec2  uReflVP;
 uniform float uTime;            // seconds, the frame's own clock — see the ripple below
 uniform float uRipple;          // how far the water bends what it reflects, in PIXELS of the canvas
+uniform float uRain;            // how hard it's raining here now, 0-1: the drops landing in the puddles (the rings below)
+const float RAIN_CELL = 0.0224; // tiles: about 40 cm of puddle to each drop's cell (a tile is 17.9 m)
+const float RAIN_PX = 3.0;      // how far a ring bends the reflection at a full downpour, in pixels like uRipple
 uniform float uGlint;           // how hard a light lands IN the water rather than on the tarmac beside it
 // ── HOW MUCH DARKER STANDING WATER IS THAN THE ROAD IT LIES ON ─────────────────────────────────
 //
@@ -818,6 +879,7 @@ void main() {
     surf *= 1.0 + lm.z * lm.x;
     surf = mix(surf, uLidSlot, lm.y);
   }
+  if (uSurface > 0.5 && vRoad > 1.5 && uRoadDetail > 0.0) surf = roadDetail(surf, vWorld.xy + uRoadWc, vLat, vKerb, max(fwidth(vWorld.x), fwidth(vWorld.y)));
   if (uSurface > 0.5) surf *= uNightDim;
   // Greyer as well as darker after dark, as the walls are (context.js); the pools add colour back.
   if (uSurface > 0.5) surf = mix(surf, vec3(dot(surf, vec3(0.299, 0.587, 0.114))), clamp((1.0 - uNightDim) * 1.1, 0.0, 0.85));
@@ -1217,6 +1279,11 @@ void main() {
   // How strongly the water is acting as a mirror at this pixel. Hoisted out of the block below
   // because the STREAK term at the bottom needs it: a surface cannot both mirror and scatter.
   float mirK = 0.0;
+  // the rain's grid of drops and how many pixels a cell of it covers (the rings in the reflection below), taken out
+  // here because the reflection's branch varies per pixel and a derivative is only defined where every pixel of
+  // the quad runs it
+  vec2 rainP = (vWorld.xy + uWc) / RAIN_CELL;
+  float rainNear = 1.0 - smoothstep(0.06, 0.2, length(fwidth(rainP)));
   if (uReflOn > 0.5 && refl > 0.01) {
     // ── ⚠ IT REPLACES WHAT IS UNDER IT. IT USED TO ADD TO IT. ───────────────────────────────────
     //
@@ -1269,6 +1336,32 @@ void main() {
       float w1 = sin(q.x * 1.9 + uTime * 1.7) * cos(q.y * 2.3 - uTime * 1.3);
       float w2 = sin(q.y * 3.1 - uTime * 2.1) * cos(q.x * 2.7 + uTime * 1.1);
       ruv += vec2(w1, w2) * (uRipple * pud / uReflVP.y);
+    }
+    // ── AND THE RAIN LANDING IN IT ──────────────────────────────────────────────────────────────
+    //
+    // While it's raining, drops land in the water: each cell of RAIN_CELL takes one at its own moment (a hash of the
+    // cell), at its own spot in the cell, and a ring runs out from it and fades, bending what the puddle reflects
+    // outward along the ring. Two layers, offset, so the rings overlap rather than tiling. How often a drop comes
+    // follows the rain. In world space like the ripple above, so the rings stay where they land as you go by.
+    //
+    // ⚠ THINNED OUT WITH DISTANCE ('rainNear'), and gone where a cell is under about five pixels: a ring smaller
+    // than a pixel is noise, and noise in a reflection reads as a dirty screen.
+    // ⚠ ONLY WHILE IT RAINS ('uRain', the rate falling now), not while the road is merely wet: the puddles go
+    // still the moment the shower stops, which is when you'd look for it.
+    if (uRain > 0.001 && pud > 0.01 && rainNear > 0.001) {
+      vec2 rd = vec2(0.0);
+      float rate = 0.55 + 1.1 * uRain;
+      for (int k = 0; k < 2; k++) {
+        vec2 q = rainP + float(k) * vec2(0.37, 0.61);
+        vec2 c = floor(q), f = fract(q) - 0.5;
+        float h = fract(sin(dot(c, vec2(127.1, 311.7)) + float(k) * 17.13) * 43758.5453);
+        vec2 at = (vec2(fract(h * 13.7), fract(h * 71.3)) - 0.5) * 0.5;
+        float age = fract(uTime * rate + h);
+        vec2 d = f - at;
+        float r = length(d), w = (r - age * 0.45) / 0.05;
+        rd += (r > 1e-4 ? d / r : vec2(0.0)) * (exp(-w * w) * (1.0 - age));
+      }
+      ruv += rd * (RAIN_PX * uRain * pud * rainNear / uReflVP.y);
     }
     vec4 im = texture(uRefl, ruv);
     // ── ⚠ AND WHERE THERE IS NO CITY OVERHEAD, THE WATER IS LOOKING AT THE SKY ──────────────────
@@ -1547,6 +1640,7 @@ export function createGroundLayer(gl) {
     tile: gl.getAttribLocation(prog, 'aTile'),
     kerbN: gl.getAttribLocation(prog, 'aKerbN'),
     gt: gl.getUniformLocation(prog, 'uGT'),
+    gzTex: gl.getUniformLocation(prog, 'uGZTex'), gzK: gl.getUniformLocation(prog, 'uGZK'), gzRect: gl.getUniformLocation(prog, 'uGZRect'), gzWc: gl.getUniformLocation(prog, 'uGzWc'), gzOn: gl.getUniformLocation(prog, 'uGzOn'), roadWc: gl.getUniformLocation(prog, 'uRoadWc'), roadDetail: gl.getUniformLocation(prog, 'uRoadDetail'),
     gf: gl.getUniformLocation(prog, 'uGF'),
     color: gl.getAttribLocation(prog, 'aColor'),
     alpha: gl.getAttribLocation(prog, 'aAlpha'),
@@ -1603,6 +1697,7 @@ export function createGroundLayer(gl) {
     skyOn: gl.getUniformLocation(prog, 'uSkyOn'),
     time: gl.getUniformLocation(prog, 'uTime'),
     ripple: gl.getUniformLocation(prog, 'uRipple'),
+    rain: gl.getUniformLocation(prog, 'uRain'),
     glint: gl.getUniformLocation(prog, 'uGlint'),
     wetDark: gl.getUniformLocation(prog, 'uWetDark'),
     linIn: gl.getUniformLocation(prog, 'uLinIn'),
@@ -1641,6 +1736,7 @@ export function createGroundLayer(gl) {
   const tris = (list) => list.reduce((n, q) => n + (q.gblk ? q._f.n[q._k] : (q.p.length - 2) * 3), 0);
   // The list's tile-fade numbers (windshield.js GROUND_MESH.gt), for draw().
   let gtU = null;
+  let gzTag = null, gzTexObj = null;   // the relief's texture for RENDER_TUNE.groundZ
 
   // ⚠ Filled straight into the typed array, no closure per quad: ~12,000 quads a frame.
   // ⚠ Four ranges in the 2-D pass's order: base (writes depth), paint, add (headlight pool), over
@@ -1697,7 +1793,7 @@ export function createGroundLayer(gl) {
       const cs = q.rgbs;
       const as = q.as;
       const r = c ? c[0] / 255 : 0, g = c ? c[1] / 255 : 0, b = c ? c[2] / 255 : 0;
-      const rdw = q.road ? 1 : 0;
+      const rdw = q.road === 2 ? 2 : q.road ? 1 : 0;   // 2: a worn highway (roadDetail)
       const lats = q.lat, kb = q.kerb == null ? 0 : q.kerb;
       // A fan: a shadow hull can have up to eight corners.
       for (let i = 1; i + 1 < p.length; i++) {
@@ -1733,6 +1829,14 @@ export function createGroundLayer(gl) {
     const U = gtU;
     gl.uniform4f(loc.gt, U ? U.ox : 0, U ? U.oy : 0, U ? U.sinh : 0, U ? U.cosh : 1);
     gl.uniform3f(loc.gf, U ? U.far : 0, U ? U.blend : 1, U ? U.kerbK : 0);
+    // The relief, on unit 12 (7..10 are the lamp maps), as its own texture (the floor's is the floor's): built once per field.
+    const gz = opts.gz, rd = gz && gz.height;
+    gl.uniform1f(loc.gzOn, rd ? 1 : 0);
+    if (rd && rd !== gzTag) { gzTag = rd; gzTexObj = uploadGroundHeight(gl, gzTexObj, rd, 12); }
+    bindGroundHeight(gl, loc, 12, gzTexObj, rd, gz && gz.gzK || { gentle: 1, cliff: 1, tier: 0.42 });
+    gl.uniform2f(loc.gzWc, gz ? gz.wcx || 0 : 0, gz ? gz.wcy || 0 : 0);
+    gl.uniform2f(loc.roadWc, opts.wcx || 0, opts.wcy || 0);
+    gl.uniform1f(loc.roadDetail, opts.roadDetail ?? 1);
     const f = opts.fog || {};
     const c = f.col || [0.5, 0.5, 0.55];
     gl.uniform3f(loc.fog, c[0], c[1], c[2]);
@@ -1835,6 +1939,7 @@ export function createGroundLayer(gl) {
     gl.uniform2f(loc.reflVP, opts.vpW || 1, opts.vpH || 1);
     gl.uniform1f(loc.time, opts.time || 0);
     gl.uniform1f(loc.ripple, on ? (opts.ripple > 0 ? opts.ripple : 0) : 0);
+    gl.uniform1f(loc.rain, on ? Math.min(1, opts.rain > 0 ? opts.rain : 0) : 0);
     // ⚠ Not gated on 'on': the glint needs no reflection buffer, so it survives glMirror 0.
     gl.uniform1f(loc.glint, opts.glint > 0 ? opts.glint : 0);
     // ⚠ Not '|| 0.45': 0 is a legal setting.

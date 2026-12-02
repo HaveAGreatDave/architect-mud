@@ -469,14 +469,14 @@ export const TYPES = {
     hump: 12, humpDrag: 0.8,
     turnLock: 30, turnFade: 1.6,
     driftTau: 0.8,
-    hullLen: 2.443 / SEA_TILE_M, hullBeam: 0.875 / SEA_TILE_M,   // true size, in metres: she's drawn 1:1 (TRUE_SIZE_CLS in windshield.js)
+    hullLen: 2.138 / SEA_TILE_M, hullBeam: 0.765 / SEA_TILE_M,   // true size, in metres: she's drawn 1:1 (TRUE_SIZE_CLS in windshield.js)
     nitroMul: 1, nitroBurn: 0, nitroCool: 1,
     launchVs: 0.2,
     burn: 0.12,
     hullKg: 160, tank: 40, tankL: 30, price: 3900,
     exclusive: true,
     seats: 2, hold_kg: 40, rodHolders: 2, rode_m: 30, lamp: true, sonar: 1, thrustSteer: 0.8,
-    blurb: "Built in the shed by the man who sells it. Sixteen feet of riveted aluminium, a tiller and a 15 hp motor. He'll fix it if it breaks. He says it won't.",
+    blurb: "Built in the shed by the man who sells it. Fourteen feet of riveted aluminium, a tiller and a 15 hp motor. He'll fix it if it breaks. He says it won't.",
   },
 };
 
@@ -948,10 +948,14 @@ function stepTruck(state, input, p, dt) {
   const aero = p.dragP * s.speed * s.speed;
   const retard = brake * p.brake * fade + engBrake + (s.stalled ? roll * (SETTLED_DRAG - 1) * mass : 0);
   const before = s.speed;
+  // The grade (input.grade, rise over run along the heading; RENDER_TUNE.groundZ): gravity along the
+  // road, the same for a light rig and a loaded one, so it's the loaded one whose engine can't hold
+  // it and whose brakes heat holding it back. g is 21.9 mph a second; a 6% grade costs 1.3.
+  const gradeAcc = 21.9 * clamp(input.grade || 0, -0.12, 0.12);
   s.speed += ((power * dir / mass - (roll + aero / mass) * moving) / INERTIA
-              - (retard / mass) * moving) * dt;
+              - (retard / mass) * moving - gradeAcc) * dt;
   // Resistance stops you; it never drags you back through zero.
-  if (before !== 0 && Math.sign(s.speed) !== Math.sign(before) && power === 0) s.speed = 0;
+  if (before !== 0 && Math.sign(s.speed) !== Math.sign(before) && power === 0 && !(Math.abs(input.grade || 0) > 0.02 && brake < 0.5)) s.speed = 0;
   // Snap a tiny residual to a stop, off the throttle only so it never eats a pull-away.
   // never eat a genuine pull-away.
   if (power === 0 && Math.abs(s.speed) < 0.05) s.speed = 0;

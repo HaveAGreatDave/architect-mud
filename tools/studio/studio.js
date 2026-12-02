@@ -2280,7 +2280,7 @@ function renderInspector(spec, prov) {
 
   $('#inspector').innerHTML = `
     <div class="row" style="justify-content:space-between">
-      <b>${esc(editing.name || editing.id)}</b>
+      <b>${esc(editing.name || state.byId.get(editing.id)?.name || editing.id)}</b>
       <span class="pill" title="x, y, floor">${esc(editing.grid_x)},${esc(editing.grid_y)},${esc(editing.grid_z ?? 0)}</span>
     </div>
     <div class="help">${esc(editing.id)}</div>
@@ -2338,7 +2338,8 @@ async function save() {
   });
   if (!ok) { $('#errs').textContent = (body.errors || [body.error]).join('\n'); return; }
   const z = state.byId.get(row.id);
-  if (z) { z.spec = body.spec; z.prov = body.prov; z.name = row.name; }
+  // A pure-terrain tile saved with no name keeps the derived one it was sent.
+  if (z) { z.spec = body.spec; z.prov = body.prov; if (row.name) z.name = row.name; }
   renderJournal(body.journal);
   draw();
   await select(row.id);

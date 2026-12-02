@@ -158,7 +158,8 @@
       "a shirt damp with the day",
       "braces holding up more than trousers"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u0_e",

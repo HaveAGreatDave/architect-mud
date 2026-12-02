@@ -1,0 +1,23 @@
+{
+  "description": "",
+  "flags": {
+    "aliases": [
+      "bed",
+      "double bed",
+      "bedstead"
+    ],
+    "gen": true,
+    "interactions": [
+      "lie",
+      "sit"
+    ],
+    "look": {
+      "arche": "bed",
+      "form": "bed"
+    }
+  },
+  "id": "furn_hf_chainfree_u0_n_bed",
+  "name": "the double bed",
+  "object_type": "furniture",
+  "zone_id": "zone_hf_chainfree_u0_n"
+}

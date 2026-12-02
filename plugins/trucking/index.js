@@ -24,7 +24,7 @@ import { randomUUID } from 'crypto';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { prefersTextMinigamesOrDefault, prefersLoggedPanelsOrDefault } from '../../server/engine/presentation.js';
 import { startTextDrive, stopTextDrive, setTextTarget, isTextDriving, textDriveCommand } from './textdrive.js';
-import { COMMODITIES, quotesFor, askPrice, bidPrice, capacityFor, marketDay, DEFAULT_TRAILER_KG } from './market.js';
+import { COMMODITIES, CATEGORIES, REGIONS, characterOf, quotesFor, askPrice, bidPrice, capacityFor, marketDay, DEFAULT_TRAILER_KG } from './market.js';
 import { TYPES, HITCH_MPH } from '../../client/game/js/panels/flight-model.js';
 import { fleetOf, trucksAt, getTruck, buyTruck, sellTruck, persistTruck, resaleValue, truckType, TRUCK_TYPES,
   setCondition, saveTruckData, setFuel, recoverTruckTo, trucksOnTile, trucksOnStreets, setTruckLocked } from './fleet.js';
@@ -125,7 +125,7 @@ import { rigs, rigOf, mountRig, dismountRig, reconcileTruck, crossToNode, driveT
   gatePair, destsFromGate, rigLocked, tryDoorBoard, doorBoardLine,
   _clearGateCache, networkRoute,
   ridingRigOf, seatsFree, boardPassenger, alightPassenger,
-  truckElecDead, crewedRigs } from './state.js';
+  truckElecDead, crewedRigs, truckPositionOf } from './state.js';
 import { corridorPos, corridorAt, TILES_PER_ROOM, sOfNode, wreckNear, trailFor, trailPos, roadKm } from './corridor.js';
 import { litresPerKm } from '../../client/shared/road-units.js';
 import { MPH_MS, fmtSpeed } from '../../client/shared/world-scale.js';
@@ -1050,6 +1050,15 @@ async function depotPanel(player, hereIn, depotIn, tab = 'fleet', forceText = fa
         canAfford: Math.floor((player.credits || 0) / q.ask), holds: capacityFor(q.key, deckKg) };
     }),
     thereName: other ? regionLabel(other.region) : null,
+    // The trade atlas: every region a truck can reach, what it is known for, and the last board you
+    // read there. Character is public (what a place makes and wants); prices are only what you saw.
+    categories: CATEGORIES,
+    atlas: [...new Set(allDepots().map(d => d.flags?.region_id).filter(r => r && REGIONS[r]))].map((r) => ({
+      region: r, name: regionLabel(r), here: r === region,
+      char: characterOf(r),
+      age: seen[r] ? day - (seen[r].day ?? day) : null,
+      q: seen[r]?.q || null,
+    })),
   };
   // `yard text` / `market text` forces the written depot at any rung.
   if (forceText) return say(textDepot(payload));
@@ -1735,14 +1744,9 @@ async function cmdTruckSync(args, raw, player) {
   passHitcher(player, rig);
 
   // ── You took the other road ──
-  // A destination change by steering must be said. Detection is in reconcileTruck.
-  if (r.tookFork) {
-    sendToPlayer(player.id, {
-      type: 'emote',
-      message: `<span class="text-amber">The wheels find the other road and stay on it. You're on the ${r.tookFork.name} limb now.</span>`
-        + ` <span class="text-dim">Steer back across if that wasn't what you meant.</span>`,
-    });
-  }
+  // Silent. Detection is in reconcileTruck; the cab push below carries the new destination to the
+  // HUD, and that is all a driver needs. A line in the log here pulled a 3D driver out of the seat to
+  // read it, every time a wheel crossed onto the other limb near a junction.
 
   // ── Two trucks in the same place ──
   // Detected here on the frame that moved the rig, so it costs a few subtractions. Damage lands in
@@ -2906,6 +2910,8 @@ export const hooks = {
     : null,
   // Flight asks who else is out there; a gather hook keeps the dependency one-way.
   'vehicle.contacts': (x, y, range) => truckContactsNear(x, y, range),
+  // Where a driver is between tiles, for the aerial minimap (plugins/aerialmap). Sync, RAM.
+  'map.position': (player) => truckPositionOf(player),
   // Every crewed rig and how to reach its electronics (the EMP pulse). Each entry carries its own
   // `knockOut`, so weather never learns what a truck is. See state.js crewedRigs.
   'vehicle.crewed': () => crewedRigs(),

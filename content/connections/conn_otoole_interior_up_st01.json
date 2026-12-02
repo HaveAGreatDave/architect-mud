@@ -1,0 +1,9 @@
+{
+  "a": "zone_otoole_interior",
+  "b": "zone_otoole_stockroom",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_otoole_interior_up_st01",
+  "lockable": false,
+  "one_way": false
+}

@@ -210,10 +210,11 @@
       "a plain blouse and a price gun on a belt clip",
       "sensible trousers and plain briefs"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "retail"
   },
   "home_activities": [],
-  "home_zone": "zone_mq_chrome_303",
+  "home_zone": "zone_restassured_u2_3",
   "hp": 40,
   "hp_max": 40,
   "id": "npc_adequate_clerk",

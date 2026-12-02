@@ -23,6 +23,7 @@
 // two floats a paint, nothing allocated. `glassSummary()` reads it at send time.
 
 import { setPaintTap } from './panels/glass-veil.js';
+import { interiorView } from './panels/interior-view.js';
 import { GL_TIER, isLoaded, lastViewState, glLastError } from './panels/windshield-lazy.js';
 
 const KEY = 'F3';
@@ -174,7 +175,9 @@ function renderer() {
     if (v && v.running) cloud = 'volume';
     else if (v && v.setting) cloud = 'cards (' + ((v.failed) || (!v.device?.ok && v.device?.reason) || 'volume off') + ')';
   } catch { /* the status call is diagnostic; never let it break the meter */ }
-  return `GLASS ${t.gl ? 2 : 1}${GL_TIER ? ' · ' + GL_TIER + ' tier' : ''} · clouds: ${cloud}`;
+  // the GLASS / ROOM toggle (interior-view.js): ROOM on sends every room to the Stage; (open) while it's up
+  const room = `ROOM ${interiorView() === 'room' ? 'on' : 'off'}${document.body.classList.contains('room-stage-on') ? ' (open)' : ''}`;
+  return `GLASS${t.gl ? '3' : ' (2-D)'} · ${room}${GL_TIER ? ' · ' + GL_TIER + ' tier' : ''} · clouds: ${cloud}`;
 }
 
 // The seat line: the paint's CPU time over its last 30 paints and the dials. Empty with no seat up.

@@ -72,7 +72,8 @@ const LOOK = FACES, LOOK_MARGIN = 14, LOOK_FACE_EVERY = 8, LOOK_W = 1280;   // a
 // Stage calls this as soon as `room_view` says the room has a view, so the seconds of loading run beside the room's
 // own build instead of after `room_outlook`. One at most; an unclaimed one is dropped after WARM_MS.
 let warmWorker = null, warmTimer = 0;
-const WARM_MS = 30000;
+// room_outlook follows room_view within a second or two; a spare unclaimed past that is a whole GLASS held for nothing
+const WARM_MS = 12000;
 export function warmOutlook() {
   if (warmWorker || typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return;
   try {

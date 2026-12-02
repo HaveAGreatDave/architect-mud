@@ -1,0 +1,19 @@
+{
+  "description": "",
+  "flags": {
+    "aliases": [
+      "sink",
+      "kitchen sink",
+      "tap"
+    ],
+    "gen": true,
+    "interactions": [
+      "lean"
+    ],
+    "water_source": true
+  },
+  "id": "furn_corbett_u3_2_sink",
+  "name": "the kitchen sink",
+  "object_type": "sink",
+  "zone_id": "zone_corbett_u3_2"
+}

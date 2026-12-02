@@ -1,0 +1,44 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "winds round your ankles and leaves ginger hair on your boots.",
+    "sits on the counter as though he is going to serve you.",
+    "watches the door with his tail curled round his feet.",
+    "yawns, showing every tooth.",
+    "blinks at you, slowly."
+  ],
+  "description": "A big long-haired ginger tom, striped darker down his back, with a white bib, a ruff like a lion and a tail like a bottle brush. He follows Rusty about the building and sleeps wherever Rusty is working.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "animal": true,
+    "follows": "npc_rusty_otoole",
+    "no_banter": true,
+    "pet": "pet_copper",
+    "posted": true,
+    "roams": [
+      "zone_otoole_interior",
+      "zone_otoole_stockroom",
+      "zone_otoole_flat",
+      "zone_otoole_bedroom"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_otoole_flat",
+  "hp": 10,
+  "hp_max": 10,
+  "id": "npc_pet_copper",
+  "name": "Copper",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

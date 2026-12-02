@@ -1,4 +1,4 @@
-body:not(.room-stage-on) #vitals-hud { display: none; }
+#vitals-hud:not(.vh-on) { display: none; }
 
 #vitals-hud {
   position: absolute;

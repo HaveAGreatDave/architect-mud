@@ -1,0 +1,9 @@
+{
+  "a": "zone_kestrel_u10_2",
+  "b": "zone_kestrel_f10_h1",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_kestrel_u10_2_north",
+  "lockable": true,
+  "one_way": false
+}

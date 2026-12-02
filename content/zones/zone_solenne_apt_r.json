@@ -3,9 +3,9 @@
   "ambient_theme": "indoors",
   "bg_color": "#2b3a34",
   "color": "#e8ddc7",
-  "description": "Residence 26, the whole twenty-sixth floor: the kitchen in grey stone, the table, and glass down the west side and along the south, with a stair going <b>up</b> to the floor above. The landing is <b>east</b>.",
+  "description": "Residence 26, the whole twenty-sixth floor: the kitchen in grey stone, the table, and glass down the west side and along the south, with a stair going <b>up</b> to the floor above. The hall is <b>east</b>.",
   "exits": {
-    "east": "zone_solenne_hall_40r",
+    "east": "zone_solenne_apt_r_hall",
     "in": "zone_solenne_apt_r_bath",
     "up": "zone_solenne_apt_r_up"
   },
@@ -31,7 +31,7 @@
         }
       },
       "doors": {
-        "east": 1.67
+        "east": 4.3
       },
       "ensuite": {
         "d": 2.6,

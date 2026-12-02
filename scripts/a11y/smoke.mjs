@@ -500,13 +500,19 @@ if (/id="cmd-input"[\s\S]{0,200}?aria-label=/.test(html) || /aria-label=[\s\S]{0
   else bad('the sound toggle glyph is not aria-hidden — a screen reader reads the emoji name before the label');
   // The wait bar is aria-hidden (correctly — it is a drawing). Without a spoken
   // counterpart the countdown is sighted-only and the sequence just starts.
+  // Only while the gate starts on its own. Since the full-screen button the gate
+  // waits for a click (a browser grants full screen only to one), and the server's
+  // INTRO_FALLBACK_MS still covers a player who tabbed away.
+  if (!/AUTO_BEGIN_MS/.test(cine)) ok('the cold open waits for Begin, so there is no countdown to say');
+  else {
   if (/intro-cine-wait-said/.test(cine)) ok('…and the auto-begin countdown is said in words, not only drawn');
   else bad('the auto-begin countdown has no spoken counterpart — the bar is aria-hidden, so it starts with no warning');
   // Both must come off AUTO_BEGIN_MS. The file already warns that a duplicated
   // duration makes the terminal lie about when it will move; that applies to
   // the sentence as much as to the bar.
   if (/AUTO_BEGIN_MS \/ 1000/.test(cine)) ok('…derived from AUTO_BEGIN_MS, so the words cannot drift from the timer');
-  else bad('the spoken countdown hardcodes a duration instead of deriving it from AUTO_BEGIN_MS');
+    else bad('the spoken countdown hardcodes a duration instead of deriving it from AUTO_BEGIN_MS');
+  }
 
   // Keyboard focus. A dozen rules in the sheet kill the browser's focus ring on
   // :focus; without a :focus-visible rule to put it back, a keyboard-only player

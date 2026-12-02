@@ -12,6 +12,42 @@
 import { adjustCredits } from '../../server/engine/economy.js';
 import { getZoneFurniture } from '../../server/engine/world.js';
 import { logRender } from '../../server/engine/minigame.js';
+import { emit } from '../../server/engine/events.js';
+
+// ── WHICH MACHINE ────────────────────────────────────────────────────────────
+// `spin [machine] [bet]`: the words that aren't the bet name the machine ("spin widow 50", "spin double or
+// nothing", or the Room Stage's card sending the machine's own name). With no words it's the one you last
+// played in this room, else the first. Filler words never decide it.
+const FILLER = new Set(['the', 'a', 'an', 'at', 'on', 'slot', 'slots', 'machine', 'reels', 'reel', 'bandit', 'for', 'credits', 'cr']);
+const lastMachine = new Map();   // player id → furniture id; RAM, a convenience only
+const words = (str) => String(str || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+function pickMachine(machines, args, player) {
+  const byId = machines.find((m) => args.includes(String(m.id)));
+  if (byId) return byId;
+  const want = args.filter((a) => !/^\d+$/.test(a)).flatMap(words).filter((w) => !FILLER.has(w));
+  if (!want.length) return machines.find((m) => m.id === lastMachine.get(player.id)) || machines[0];
+  let best = null, bestN = 0;
+  for (const m of machines) {
+    const have = new Set([...words(m.name), ...words([].concat(m.flags?.aliases || []).join(' '))]);
+    const n = want.filter((w) => have.has(w)).length;
+    if (n > bestN) { best = m; bestN = n; }
+  }
+  return best;
+}
+
+// ── WHAT THE ROOM SHOWS ──────────────────────────────────────────────────────
+// Each machine's last pull, by furniture id, for the Room Stage (plugins/roomstage `room.boards`): the reels it
+// landed on, a count so the client knows a pull is new, and when (server ms), so a room opened long after a pull
+// shows the reels stopped rather than spinning. RAM only; a restart shows blank reels, which is right.
+const lastPull = new Map();
+function roomBoards(zoneId) {
+  let out;
+  for (const f of getZoneFurniture(zoneId)) {
+    const st = f.flags?.slot_machine && lastPull.get(f.id);
+    if (st) (out ||= {})[f.id] = { slot: st };
+  }
+  return out;
+}
 
 // ── Reel model ───────────────────────────────────────────────────────────────
 // Six single-width glyphs so the reel window always aligns in a <pre>. `weight`
@@ -80,7 +116,7 @@ function marquee(machineName) {
   return String(machineName || 'SLOTS').replace(/\s*slot machine\s*$/i, '').toUpperCase();
 }
 
-function renderMachine(machineName, reels, result, bet, winnings, balance) {
+function renderMachine(machineName, reels, result, bet, winnings, balance, machineId) {
   const reelLine = `${reels[0]}     ${reels[1]}     ${reels[2]}`; // spaced trio
   const verdict = result.mult
     ? (result.jackpot ? '★ JACKPOT ★' : 'WINNER')
@@ -108,7 +144,7 @@ function renderMachine(machineName, reels, result, bet, winnings, balance) {
     : `${r('The reels settle wrong.')} The ${machineName} keeps your ₵ ${bet}.`;
 
   // The whole reel window is clickable — click to pull again for the same bet.
-  const lever = `<span class="action-link slot-pull" data-action="cmd" data-cmd="spin ${bet}" data-label="spin ${bet}" title="Pull the ${machineName} again for ₵ ${bet}"><pre>${box}</pre></span>`;
+  const lever = `<span class="action-link slot-pull" data-action="cmd" data-cmd="spin ${machineId} ${bet}" data-label="spin ${bet}" title="Pull the ${machineName} again for ₵ ${bet}"><pre>${box}</pre></span>`;
 
   // The verdict starts BELOW the cabinet, always. `lever` is an inline span
   // wrapping a block <pre>, so the tail used to try to share the pre's last line
@@ -121,7 +157,7 @@ function renderMachine(machineName, reels, result, bet, winnings, balance) {
 
 // The one-line record. Same facts as the cabinet, no frame: the reels as they
 // landed, what they paid, what it cost and what is left.
-function renderLine(machineName, reels, result, bet, winnings, balance) {
+function renderLine(machineName, reels, result, bet, winnings, balance, machineId) {
   const y = (s) => `<span style="color:var(--yellow)">${s}</span>`;
   const g = (s) => `<span style="color:var(--green,#6f6)">${s}</span>`;
   const r = (s) => `<span style="color:var(--red,#f66)">${s}</span>`;
@@ -129,15 +165,17 @@ function renderLine(machineName, reels, result, bet, winnings, balance) {
   const verdict = result.mult
     ? g(`${result.jackpot ? '★ JACKPOT ★ ' : ''}${result.label} ×${result.mult}: ₵ ${winnings.toLocaleString()}`)
     : r('no luck');
-  return `<span class="action-link slot-pull" data-action="cmd" data-cmd="spin ${bet}" data-label="spin ${bet}"`
+  return `<span class="action-link slot-pull" data-action="cmd" data-cmd="spin ${machineId} ${bet}" data-label="spin ${bet}"`
     + ` title="Pull the ${machineName} again for ₵ ${bet}">${face}</span> ${verdict}`
     + `<span class="text-dim">  ·  bet ₵ ${bet}  ·  balance ${y(`₵ ${balance.toLocaleString()}`)}</span>`;
 }
 
 // ── Command ──────────────────────────────────────────────────────────────────
 async function cmdSpin(args, raw, player, broadcast) {
-  const machine = getZoneFurniture(player.current_zone).find(f => f.flags?.slot_machine);
-  if (!machine) return { type: 'error', message: "There's no slot machine here to play." };
+  const machines = getZoneFurniture(player.current_zone).filter(f => f.flags?.slot_machine);
+  if (!machines.length) return { type: 'error', message: "There's no slot machine here to play." };
+  const machine = pickMachine(machines, args, player);
+  if (!machine) return { type: 'error', message: `Which one? ${machines.map((m) => marquee(m.name).toLowerCase()).join(', ')}.` };
 
   const min = Math.max(1, Number(machine.flags?.slot_min ?? 5));
   const max = Math.max(min, Number(machine.flags?.slot_max ?? 100));
@@ -158,6 +196,11 @@ async function cmdSpin(args, raw, player, broadcast) {
   const result = score(reels);
   const winnings = result.mult ? bet * result.mult : 0;
   if (winnings) await adjustCredits(player, winnings, undefined, 'slots:win');
+  lastMachine.set(player.id, machine.id);
+  // the reels in the room spin to this (gl/room-slots.js); the result is decided, the picture only shows it
+  const prev = lastPull.get(machine.id);
+  lastPull.set(machine.id, { reels, spin: (prev?.spin || 0) + 1, at: Date.now(), mult: result.mult, jackpot: result.jackpot, by: player.id });
+  emit('room.boardChanged', { zoneId: player.current_zone, furnitureId: machine.id });
 
   // Liveliness — a big win lights up the whole floor.
   if (result.jackpot) {
@@ -176,13 +219,14 @@ async function cmdSpin(args, raw, player, broadcast) {
   // moved before this returns. The panel spins to a result it was handed.
   return logRender(player, {
     type: 'slots_spin',
-    message: renderMachine(machine.name, reels, result, bet, winnings, player.credits),
+    message: renderMachine(machine.name, reels, result, bet, winnings, player.credits, machine.id),
     // …but the RECORD is not the SHOW. When the cabinet opens, the eleven-line
     // box underneath it is the same information twice, and a slot machine is
     // played in bursts — ten pulls buried the rest of the log. So the payload
     // carries a one-line record too, and the client prints whichever one it did
     // not just draw. Nothing is lost at any rung: reels, verdict, cost, balance.
-    logLine: renderLine(machine.name, reels, result, bet, winnings, player.credits),
+    logLine: renderLine(machine.name, reels, result, bet, winnings, player.credits, machine.id),
+    machineId: machine.id,
     machineName: machine.name,
     marquee: marquee(machine.name),
     reels,
@@ -196,3 +240,6 @@ async function cmdSpin(args, raw, player, broadcast) {
 }
 
 export const commands = { spin: cmdSpin, slots: cmdSpin };
+export const hooks = { 'room.boards': roomBoards };
+// for regress.js
+export const _test = { pickMachine, roomBoards, lastPull };

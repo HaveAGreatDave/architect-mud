@@ -7,17 +7,154 @@
     "west": "zone_filament_stair"
   },
   "flags": {
+    "building_name": "Filament Buildings",
+    "building_type": "apartment",
     "floor": "boards",
     "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
     "rent_cost": 45,
+    "room": {
+      "d": 6.86,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              7.59,
+              4.97
+            ],
+            "r": 0.77
+          },
+          {
+            "at": [
+              -4.55,
+              2.01
+            ],
+            "r": 0.35
+          }
+        ],
+        "torn": [
+          {
+            "along": 1.71,
+            "n": 3,
+            "seed": 1,
+            "wall": "right",
+            "y": 1.7
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "west": 1.89
+      },
+      "face": 90,
+      "h": 5.07,
+      "panes": [
+        {
+          "a": 5.45,
+          "b": 6.55,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 3.05,
+          "b": 4.15,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 0.65,
+          "b": 1.75,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -1.75,
+          "b": -0.65,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -4.15,
+          "b": -3.05,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -6.55,
+          "b": -5.45,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 4.05,
+          "b": 5.15,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 1.65,
+          "b": 2.75,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 4.05,
+          "b": 5.15,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 1.65,
+          "b": 2.75,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 16.4
+    },
     "window": {
       "description": "A small window into the lane, with a view of the opposite wall at a distance of about nine feet.",
       "light": 0.45,
       "name": "the back window",
       "visibility": 0.5
-    }
+    },
+    "world_exit_zone": "zone_district_897_905"
   },
-  "grid_x": 1,
+  "grid_x": 2,
   "grid_y": 0,
   "grid_z": 0,
   "id": "zone_filament_unit_2",

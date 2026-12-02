@@ -251,7 +251,8 @@
       "dark trousers and boots with brass swarf trodden into the soles"
     ],
     "personality": "vendor",
-    "set_aside": true
+    "set_aside": true,
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_skelcrew_back",

@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_vat_food",
+  "lines": [
+    "\"What did you have for lunch?\"",
+    "\"Vat chicken. The yellow one.\"",
+    "\"The yellow one's not chicken.\"",
+    "\"It says chicken on it.\"",
+    "---",
+    "\"Have you ever had real chicken?\"",
+    "\"Once, at a wedding. It was all bones.\"",
+    "\"My gran kept them. On a roof.\"",
+    "\"Real ones? In the city?\"",
+    "---",
+    "\"Four of them. They laid eggs and woke the whole street.\"",
+    "\"What happened to them?\"",
+    "\"Someone took them one night. We never found out who.\"",
+    "\"Somebody ate well that week.\"",
+    "---",
+    "\"I'd go back to real food if I could afford it.\"",
+    "\"You'd miss the yellow one.\"",
+    "\"I would not.\"",
+    "\"You've had it every day this week.\""
+  ],
+  "personality": null,
+  "sort_order": 725,
+  "topic": "food"
+}
+

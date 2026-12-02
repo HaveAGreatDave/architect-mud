@@ -301,7 +301,8 @@
     ],
     "mis_willing": false,
     "personality": "vendor",
-    "repairman": true
+    "repairman": true,
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u5_2",

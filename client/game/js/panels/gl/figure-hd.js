@@ -16,7 +16,7 @@
 //
 // ⚠ NO FACE CULLING, as in room.js: the cloth is one-sided and is seen from both sides.
 
-import { buildFigure, figureKey, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose } from '../figure.js';
+import { buildFigure, figureKey, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
 import { drawsFloat, texture2D } from './core/texture.js';
 import { FACE_GLSL, FACE_ATLAS } from '../actor-faces.js';
 import { FACE, HAIRLINE_GLSL, eyeAdjust } from '../actor-head.js';
@@ -27,7 +27,7 @@ import { declareProgram, layerProgramAsync } from './programs.js';
 import { ROOM_LIGHT_GLSL } from './room-light.js';
 import { occlusionOf } from '../figure-occlusion.js';
 import { HOUSE } from './house-style.js';
-import { handsOfGrip, FINGER_GLSL } from './figure-hands.js';
+import { handsOfGrip, FINGER_GLSL, HAND_WRIST, handKOf } from './figure-hands.js';
 
 export const FIG_BONE_ROWS = FIGURE_BONE_COUNT * 12;
 // how a cut's front is painted (FIGURE_CUTS front), as uCutF.x
@@ -35,6 +35,8 @@ const FRONT_KIND = { buttons: 1, zip: 2, pocket: 3, vest: 4, tunic: 5, suit: 6, 
 const NB = FIGURE_BONE_COUNT * 3;
 const TAT_C = new Float32Array([0.004, 0.004, 0.006]);
 const NO_FAB = new Float32Array(20), MUT_C = new Float32Array([0.05, 0.3, 0.32]), NO_HAT = new Float32Array([-1, -1, -1]);
+// uMut's bit for a clawed hand (past figure.js MUT_PAINT's, which stop at 32768): its claws are its nails
+const CLAWED = 65536;
 // A club's crest on a cap (room-people.js HAT_CLUB): the league's own drawing (club-crest.js paintCrest) painted once
 // per club and revision onto a canvas and kept as a texture, per GL context. Null while the club hasn't arrived;
 // the cap goes plain until it has (panels/room-stage.js asks for the league's clubs).
@@ -75,6 +77,23 @@ uniform vec4 uBone[${NB}];
 // the head's own pieces whatever their height (loose hair, a hat, glasses), so the eye inside the head sees the body
 // from the neck down. 0 draws the whole figure.
 uniform float uNoHead;
+// HER POLE (a record's 'pole', gl/room-people.js, a dancer at hers: actor-pole.js): its axis across the floor (x, z in
+// the room), its radius and 1 when there's one; uPoleY its foot and top. Her pose keeps her off it but for where she
+// presses it, PRESS deep; here a vertex inside it is put back on its surface, and the flesh just round it eased out
+// over POLE_GIVE, so where she presses the pole she flattens against it instead of the pole going into her.
+uniform vec4 uPole;
+uniform vec2 uPoleY;
+vec3 polePress(vec3 p) {
+  if (uPole.w < 0.5 || p.y < uPoleY.x || p.y > uPoleY.y) return p;
+  const float POLE_GIVE = 0.01;
+  vec2 d = p.xz - uPole.xy;
+  float l = length(d), r = uPole.z, out_ = r + POLE_GIVE;
+  if (l >= out_ || l < 1e-5) return p;
+  // [0, r + give] onto [r, r + give]: the surface is on the pole, and the give fades to nothing at its edge
+  float k = l / out_;
+  p.xz = uPole.xy + d / l * (r + POLE_GIVE * k * k);
+  return p;
+}
 bool headCut(vec3 rest, float slot) {
   if (uNoHead <= 0.0) return false;
   if (rest.y > uNoHead) return true;
@@ -167,12 +186,27 @@ vec3 mouthMorph(vec3 p, float slot, vec2 uv) {
 uniform vec4 uHandL[5];
 uniform vec4 uHandR[5];
 uniform vec4 uHandX;
-// Each finger's joints on the left hand (figure.js fingerJointsOf, at a typical hand's scale): fjK the knuckle,
+// The two hands' scales about the wrist (figure.js handScaleOf, as the mesh was built at) and how much longer than
+// modelled a spidery hand's finger and thumb bones are (gl/figure-hands.js handKOf): [left, right, fingers, thumb].
+uniform vec4 uHandK;
+// Each finger's joints on the left hand as modelled (figure.js fingerJointsOf, scale 1): fjK the knuckle,
 // fjP the middle joint, fjD the last, fjT how far along the finger the two finger joints fall; and the thumb's.
+// handJ moves one onto this hand: out along the finger from its root by the bones' length, then scaled about the wrist.
 ${FINGER_GLSL}
+vec3 handJ(vec3 j, vec3 root, float l, float k, vec3 sx) {
+  vec3 W = vec3(${HAND_WRIST.map((v) => v.toFixed(4)).join(', ')}) * sx, r = root * sx;
+  return W + (r + (j * sx - r) * l - W) * k;
+}
 mat3 turnZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
 mat3 turnX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
 mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+// about a unit line u (Rodrigues), as gl/figure-hands.js turnAbout
+mat3 turnU(vec3 u, float a) {
+  float c = cos(a), s = sin(a), k = 1.0 - c;
+  return mat3(c + u.x * u.x * k, u.y * u.x * k + u.z * s, u.z * u.x * k - u.y * s,
+              u.x * u.y * k - u.z * s, c + u.y * u.y * k, u.z * u.y * k + u.x * s,
+              u.x * u.z * k + u.y * s, u.y * u.z * k - u.x * s, c + u.z * u.z * k);
+}
 // another turn R about a pivot c, after the one there is
 void then(inout mat3 R, inout vec3 o, mat3 T, vec3 c) { R = T * R; o = T * (o - c) + c; }
 // a hand's four angles for finger fi (or the thumb, 4), picked by selects, never a variable index (FINGER_GLSL)
@@ -198,15 +232,21 @@ void handXf(vec3 p, float aux, out mat3 R, out vec3 o) {
   int fi = int(f + 0.5);
   vec4 a = poseOf(L, fi);
   vec3 sx = vec3(side, 1.0, 1.0);
+  float hk = L ? uHandK.x : uHandK.y;
   if (fi > 3) {
     // the thumb: its last joint, its knuckle and its root, then swung across the palm
-    then(R, o, turnZ(-side * a.w * smoothstep(THT.y - 0.06, THT.y + 0.04, t)), THI * sx);
-    then(R, o, turnZ(-side * a.z * smoothstep(THT.x - 0.07, THT.x + 0.05, t)), THM * sx);
-    then(R, o, turnZ(-side * a.x * smoothstep(0.0, 0.12, t)), THK * sx);
-    if (a.y != 0.0) then(R, o, turnY(-side * a.y), THS * sx);
+    then(R, o, turnZ(-side * a.w * smoothstep(THT.y - 0.06, THT.y + 0.04, t)), handJ(THI, THK, uHandK.w, hk, sx));
+    then(R, o, turnZ(-side * a.z * smoothstep(THT.x - 0.07, THT.x + 0.05, t)), handJ(THM, THK, uHandK.w, hk, sx));
+    then(R, o, turnZ(-side * a.x * smoothstep(0.0, 0.12, t)), handJ(THK, THK, 1.0, hk, sx));
+    // swung across the palm, and turned on its own length as it goes, so its pad comes round to the fingers'
+    if (a.y != 0.0) {
+      then(R, o, turnU(THA * sx, side * a.y * TROLL * smoothstep(0.0, 0.12, t)), handJ(THK, THK, 1.0, hk, sx));
+      then(R, o, turnY(-side * a.y), handJ(THS, THS, 1.0, hk, sx));
+    }
     return;
   }
-  vec3 K = fjK(fi) * sx, P = fjP(fi) * sx, D = fjD(fi) * sx;
+  vec3 K0 = fjK(fi);
+  vec3 K = handJ(K0, K0, 1.0, hk, sx), P = handJ(fjP(fi), K0, uHandK.z, hk, sx), D = handJ(fjD(fi), K0, uHandK.z, hk, sx);
   vec2 jt = fjT(fi);
   then(R, o, turnZ(-side * a.z * smoothstep(jt.y - 0.06, jt.y + 0.04, t)), D);
   then(R, o, turnZ(-side * a.y * smoothstep(jt.x - 0.07, jt.x + 0.05, t)), P);
@@ -283,6 +323,8 @@ uniform vec3 uSway;          // where the cloth thinks the hips are, less where 
 // the bust, skin or cloth, so a top moves with what's under it. uBust.w is the bust (0 to 1); a bigger one moves more.
 uniform vec4 uBust;          // xyz the spring's lag (room metres), w the bust
 uniform vec4 uSeat;          // the same for the seat off the pelvis, w the butt
+uniform float uSqueeze;      // a dancer pressing her bust together with her arms (actor3d.js squeeze), 0 to 1
+uniform vec4 uGroin;         // the same for a man's genitals off the pelvis (figure.js groin forms), w 1 when they swing
 vec3 jiggle(vec3 p, vec3 r) {
   // the seat: each cheek over the back of the hips, moved by the pelvis's spring and pulled down only a touch (more
   // and it reads as a sag)
@@ -290,11 +332,23 @@ vec3 jiggle(vec3 p, vec3 r) {
     float ax = abs(r.x), ws = exp(-pow((ax - 0.075) / (0.065 + 0.03 * uSeat.w), 2.0)) * exp(-pow((r.y - 0.9) / (0.065 + 0.03 * uSeat.w), 2.0)) * smoothstep(0.0, -0.04, r.z) * smoothstep(0.008, 0.04, ax);
     p += (uSeat.xyz * (0.6 + 1.2 * uSeat.w) + vec3(0.0, -0.004 * uSeat.w * uSeat.w * (0.6 + 0.4 * smoothstep(0.93, 0.86, r.y)), 0.0)) * ws;
   }
+  // a man's genitals: what stands off the front of the crotch, moved by the pelvis's spring, the tip most and the
+  // root not at all, so they swing from where they hang
+  if (uGroin.w > 0.0) {
+    float wg = exp(-pow(r.x / 0.034, 2.0)) * smoothstep(0.866, 0.8, r.y) * smoothstep(0.74, 0.78, r.y) * smoothstep(0.04, 0.065, r.z);
+    p += uGroin.xyz * (0.5 + 1.1 * smoothstep(0.84, 0.79, r.y)) * wg * uGroin.w;
+  }
   if (uBust.w <= 0.0) return p;
   float ax = abs(r.x), w = exp(-pow((ax - 0.094 - 0.02 * uBust.w) / (0.06 + 0.05 * uBust.w), 2.0)) * exp(-pow((r.y - 1.27 + 0.05 * uBust.w) / (0.06 + 0.04 * uBust.w), 2.0)) * smoothstep(-0.01, 0.04, r.z);
   // gravity: a steady pull toward the room's floor, whichever way the body lies, more for a bigger bust, so it
   // hangs standing and settles out to the sides lying back. Fuller below the middle, as the weight is.
   float lowK = 0.6 + 0.4 * smoothstep(1.3, 1.18, r.y);
+  // the squeeze: each side pushed in toward the middle from its outer side, so they meet and rise a little and come
+  // forward, the cleavage deepening between them
+  if (uSqueeze > 0.0) {
+    float sOut = smoothstep(0.02, 0.12, ax);
+    p += vec3(-sign(r.x) * (0.012 + 0.016 * uBust.w) * sOut, 0.006 + 0.006 * uBust.w, 0.006 + 0.008 * uBust.w) * uSqueeze * w;
+  }
   return p + (uBust.xyz * (0.6 + 0.9 * uBust.w) +vec3(0.0, -0.012 * uBust.w * uBust.w * lowK, 0.0)) * w;
 }
 // Muscles that answer the joints. The relief in figure.js is laid on the rest pose; here, in bind space before
@@ -370,16 +424,21 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
 // (the hair slot with aux past 0.5, uv.y how far along the lock from its root), and the shell under them stays on the
 // skull. A lock moves more toward its tip and more the further below the crown it hangs, so a ponytail or a long beard
 // swings and a fringe barely stirs. The ink takes the same, so the outline follows.
-// (Two springs, not one: uHair2 is a slower, looser one. A lock's root end follows the quick spring and its tip the
-// slow one, so the tip arrives late and overshoots, which is what makes hair read as hair and not as a hat that
-// wobbles. Each lock also takes its own share, by its seed, so a head of them doesn't move as one piece.)
+// (A chain of four, not one spring: uHair.xyz is the root's, and uHair2..4 are links each following the one before
+// (room-people.js linkOf), knotted at a quarter, half, three quarters and the tip of the lock. A throw runs down the
+// lock a link at a time, so the tip arrives late and overshoots and the lock curves, which is what makes hair read as
+// hair and not as a hat that wobbles. Each lock also takes its own share and a little delay along the chain, by its
+// seed, so a head of them doesn't move as one piece.)
 uniform vec4 uHair;
-uniform vec3 uHair2;
+uniform vec3 uHair2, uHair3, uHair4;
 vec3 hairSway(vec3 p, vec3 r, float slot, float aux, vec2 uv) {
   if (uHair.w <= 0.0 || abs(slot - ${FIG_SLOT.hair}.0) > 0.5 || aux < 0.5) return p;
-  float along = uv.y * uv.y, hang = 0.15 + 0.85 * smoothstep(1.64, 1.42, r.y);
+  float sd = fract(aux * 7.31), along = uv.y, hang = 0.15 + 0.85 * smoothstep(1.64, 1.42, r.y);
+  // where along the chain this point sits (0 the root's knot, 3 the tip's), a seed's worth later for some locks
+  float s = clamp(uv.y * 3.0 + 0.4 * (sd - 0.5), 0.0, 3.0);
+  vec3 c = s < 1.0 ? mix(uHair.xyz, uHair2, s) : s < 2.0 ? mix(uHair2, uHair3, s - 1.0) : mix(uHair3, uHair4, s - 2.0);
   // it hangs from its root: a swing to the side also lifts it a little, as a pendulum's bob rises
-  vec3 d = mix(uHair.xyz, uHair2, smoothstep(0.2, 1.0, uv.y)) * along * hang * uHair.w * (0.7 + 0.6 * fract(aux * 7.31));
+  vec3 d = c * along * hang * uHair.w * (0.7 + 0.6 * sd) * 0.6;
   d.y += 0.35 * length(d.xz);
   return p + d;
 }`;
@@ -427,7 +486,7 @@ ${FACELESS_GLSL}void main() {
   mat3 hR; vec3 hO;
   handXf(aPosC, aAux, hR, hO);
   vMouthP = mouthMorph(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aSlot, aUv);
-  vec3 p = hairSway(drape(skinAll(vec4(faceLift(vMouthP, aSlot), 1.0)), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv);
+  vec3 p = polePress(hairSway(drape(skinAll(vec4(faceLift(vMouthP, aSlot), 1.0)), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv));
   vPos = p; vNor = skinAll(vec4(hR * aNor, 0.0)); vNorF = skinAll(vec4(hR * aNorF, 0.0)); vRest = aPosC; vUv = aUv; vAux = aAux; vAo = aAo; vSlot = aSlot;
   gl_Position = uVP * vec4(p, 1.0);
 }`;
@@ -461,7 +520,7 @@ uniform vec3 uShade;         // the painted shadow (gl/house-style.js HOUSE.shad
 uniform vec3 uLine;          // the paint's ink (HOUSE.ink)
 uniform vec4 uCutY;          // the cut's hem and cuff heights, whether there are knee pads, whether gloves
 uniform vec3 uGlove;         // the gloves' colour
-uniform vec2 uNip;           // the nipple's place on the bust, [x out from the middle, y] in rest metres (figure.js bustApex)
+uniform vec4 uNip;           // the nipple's place on the bust, [x out from the middle, y] in rest metres (figure.js bustApex), then the nipple's and the areola's size scales (MORPHEX's mature sliders, 1 their own)
 uniform float uMature;       // the player has opted into the mature layer (docs/systems-mis.md): the bare chest is drawn whole
 uniform vec2 uBare;          // nothing worn on top (x) or on the legs (y): what censor() covers outside the mature layer
 uniform vec4 uSlit;          // a skirt's slit up one leg: top height, half-width at the hem, centre x, and 1 on (flags.figure.slit)
@@ -483,9 +542,82 @@ uniform float uOutline, uOutlineT;
 // how far the outline has formed (a record's 'outlineForm', the In Between's print, cine-cam.js): 0 none of it, 1 all.
 // It comes in point by point from the fingertips back, each grain flaring white as it lands.
 uniform float uOutlineForm;
+// where a laser printing it has reached, metres up its rest frame (a record's 'printAt', room-podium.js): solid above it,
+// the wireframe below; far above it (99) is wireframe all over
+uniform float uLaserY;
+// the podium's print from the feet up (uPrintUp 1: solid BELOW the line), and how far each arm has been made (uArmK x the
+// left, y the right, 0 to 1, from the shoulder down to the fingertips). Below 1 an arm is wireframe whatever the line says: the arms hang straight
+// in the rest frame, so an arm is what's out past the hips' width between hand and shoulder.
+uniform float uPrintUp;
+uniform vec2 uArmK;
 uniform vec4 uChromeYou, uChromeObj;
 uniform vec2 uChromeH;
 uniform vec3 uChromeYouC;
+// the room it stands in, as a wire box (a void room's own lines, gl/room-void.js wireLines): uChromeBox0 its corner at
+// u = 0, v = 0 (x, z), its floor and its height; uChromeBoxA its u and v directions (x, z each); uChromeBoxS its width
+// and depth, and 1 when there's a box. With one, the mirror shows the room's floor, walls and ceiling with their lines.
+uniform vec4 uChromeBox0, uChromeBoxA;
+uniform vec3 uChromeBoxS;
+// EYE STALKS' LENSES (figure.js stalkMesh; gl/room-people.js stalkBones): each of the six eyes' light (uLensG) and how
+// open its iris is (uLensP), both 0 to 1, and uWake how far the figure has come to life (1 awake; the arrival's)
+uniform float uLensG[12], uLensP[12], uWake;
+// A camera eye's glass, from the front: the domed glass over seven iris blades, the opening a heptagon that turns a
+// little as it closes, a warm amber light deep in the opening (its warmth is the attendant's, in a cold white room),
+// rings where the lens's elements sit behind each other, the coating's violet and green at a grazing angle, one hard
+// catchlight up and to the left, and a dark rim where the glass meets the bezel.
+vec3 lensGlass(vec2 uv, int eye, vec3 n, vec3 v, vec3 env, out vec3 glowOut) {
+  float g = uLensG[eye], ap = uLensP[eye];
+  float r = length(uv), th = atan(uv.y, uv.x);
+  const float SEG = 6.2831853 / 7.0;
+  float rot = (1.0 - ap) * 0.7 + float(eye) * 0.45;
+  float a = mod(th + rot, SEG) - SEG * 0.5;
+  float poly = r * cos(a) / cos(SEG * 0.5), open = mix(0.06, 0.8, ap), aw = max(fwidth(poly), 0.004);
+  float inside = 1.0 - smoothstep(open - aw, open + aw, poly);
+  // the blades: dark steel, each blade's edge a faint line curving in toward the middle, lit a little by the core
+  float bl = fract((th + rot) / SEG + r * 0.55), edge = 1.0 - smoothstep(0.0, 0.05, min(bl, 1.0 - bl));
+  vec3 warm = vec3(1.0, 0.52, 0.16);
+  vec3 blades = vec3(0.022, 0.023, 0.028) + vec3(0.07, 0.072, 0.085) * edge * (0.4 + 0.6 * r) + warm * g * 0.07 * (1.0 - r);
+  // the opening: deep glass, and the light at the bottom of it: amber, a small hot point at the middle, and a thin
+  // ring of light where it leaks round the blades' edge
+  float q = r / max(open, 0.05);
+  vec3 core = vec3(0.012, 0.014, 0.024) + warm * g * (1.25 - 0.95 * q) * (0.85 + 0.15 * sin(q * 18.0)) + vec3(1.0, 0.86, 0.6) * g * (1.0 - smoothstep(0.0, 0.16, q)) * 0.9;
+  // each blade's face: a fine machined grain across it, a pivot rivet near its outer end, and the overlap's shadow
+  float bf = fract((th + rot) / SEG + r * 0.55);
+  blades *= 0.85 + 0.15 * sin(r * 140.0 + bf * 9.0);
+  blades *= 1.0 - 0.45 * smoothstep(0.75, 1.0, bf);
+  vec2 rv = vec2(cos((floor((th + rot) / SEG) + 0.5) * SEG - rot), sin((floor((th + rot) / SEG) + 0.5) * SEG - rot)) * 0.78;
+  blades += vec3(0.12, 0.12, 0.14) * (1.0 - smoothstep(0.018, 0.03, length(uv - rv)));
+  vec3 c = mix(blades, core, inside);
+  // in the opening, the sensor's grid faintly behind the light
+  vec2 px = abs(fract(uv * 38.0) - 0.5);
+  c += vec3(0.05, 0.03, 0.07) * inside * (1.0 - smoothstep(0.0, 0.08, min(px.x, px.y))) * (0.3 + g);
+  c += warm * g * 0.8 * exp(-pow((poly - open) / max(0.012, aw * 1.5), 2.0));
+  // the elements behind the glass, as faint rings, each with its own small reflection, and the dark rim
+  float rr = abs(fract(r * 3.2 + 0.2) - 0.5), ring = (1.0 - smoothstep(0.0, 0.04, rr)) * 0.06;
+  c += vec3(0.7, 0.75, 0.9) * ring * (1.0 - inside * 0.7) * (0.6 + 0.8 * pow(max(0.0, cos(th - 2.3)), 6.0));
+  // the bezel: knurled ticks round the rim and a thin bright chamfer inside it
+  float tick = step(0.5, fract(th * 60.0 / 6.2831853)) * smoothstep(0.86, 0.88, r) * (1.0 - smoothstep(0.94, 0.96, r));
+  c += vec3(0.09) * tick + vec3(0.35, 0.37, 0.42) * exp(-pow((r - 0.855) / 0.006, 2.0)) * 0.5;
+  c *= 1.0 - 0.85 * smoothstep(0.9, 0.99, r);
+  // ghosts: the light bounced between the elements, small coloured discs along a line through the middle
+  for (int k = 1; k <= 3; k++) {
+    vec2 gp = vec2(-0.34, 0.38) * (-0.35 * float(k));
+    c += mix(vec3(0.3, 0.9, 0.5), vec3(0.7, 0.3, 1.0), float(k) / 3.0) * 0.05 * (1.0 - smoothstep(0.03, 0.06 + 0.02 * float(k), length(uv - gp)));
+  }
+  // dust on the glass: a few soft specks, fixed to the eye
+  vec2 dc = floor(uv * 22.0); float dh = fract(sin(dot(dc + float(eye) * 7.1, vec2(12.9898, 78.233))) * 43758.5453);
+  c += vec3(0.06) * step(0.96, dh) * (1.0 - smoothstep(0.05, 0.25, length(fract(uv * 22.0) - 0.5)));
+  // what the glass reflects: the room faintly, and at a grazing angle the coating's colours
+  float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 coat = mix(vec3(0.55, 0.25, 0.95), vec3(0.25, 0.9, 0.55), 0.5 + 0.5 * sin(r * 7.0 + th * 2.0));
+  c += env * (0.025 + 0.28 * fres) + coat * fres * 0.3;
+  // the catchlight: a hard soft-edged spot, the thing that makes a lens look back at you
+  vec2 cl = uv - vec2(-0.34, 0.38);
+  c += vec3(1.0) * (1.0 - smoothstep(0.08, 0.14, length(cl * vec2(1.0, 1.4)))) * 0.95;
+  c += vec3(1.0) * (1.0 - smoothstep(0.02, 0.05, length(uv - vec2(0.3, -0.28)))) * 0.4;
+  glowOut = warm * g * inside * 0.6;
+  return c;
+}
 uniform float uSculpt;       // the sculpted figure (docs/proposals/sculpted-figure.md): its paint, three tones and warm skin
 uniform vec4 uFaceV;         // its face: brow weight, mouth width, beard, soft
 uniform float uAge;          // how far its face has aged: 0 none, 1 old
@@ -511,6 +643,7 @@ uniform vec4 uEyeA;          // the eye's outline as a player set it (actor-head
 uniform vec2 uGaze;          // where it's looking, in its own radii
 uniform vec4 uBeardA;        // solid facial hair (figure.js FIGURE_FACIAL): cheeks, chin, moustache, sideburns
 uniform vec3 uBeardB;        // and soul patch, jaw strap, the bars joining moustache to chin
+uniform float uDef;          // muscle definition, 0 to 1: the torso's and arms' lines (figure.js partsFor 'def')
 uniform vec3 uSoma;          // what a body's weight shows on bare skin: muscle, ribs, fat (figure.js somaOf)
 out vec4 outColor;
 ${ROOM_LIGHT_GLSL}
@@ -544,6 +677,20 @@ vec3 napeShort(vec3 r, vec3 skin, vec3 hair, vec3 base) {
 // creases (docs/proposals/hd-figure.md, "The Borderlands pass"). A line is 'd' near 0, 'w' metres
 // half-wide, antialiased to a pixel.
 float inkL(float d, float w) { float aa = max(fwidth(d), 1e-5); return 1.0 - smoothstep(w, w + aa * 1.3, abs(d)); }
+// A point on a hand as the height it would have on the hand the paint below was drawn on: scale 1, the palm before it
+// was lengthened (figure.js HAND_PALM, handDown), so a glove's cuff, a tattoo's band and the warm knuckles stay
+// where they were drawn on the hand whatever its size.
+uniform vec4 uHandK;
+float handY(vec3 r) {
+  float k = r.x > 0.0 ? uHandK.x : uHandK.y, d = (0.868 - r.y) / max(k, 0.3);
+  d = d <= ${HAND_PALM.toFixed(4)} ? d * ${(HAND_PALM_WAS / HAND_PALM).toFixed(5)} : d - ${(HAND_PALM - HAND_PALM_WAS).toFixed(4)};
+  return 0.868 - d;
+}
+// how far along finger fi (4 the thumb) its two finger joints fall, as handSculpt tags it (figure.js fingerJointsOf),
+// picked by selects (gl/figure-hands.js FINGER_GLSL says why)
+vec2 handJT(int fi) {
+  return ${[...fingerJointsOf(1).map((j) => j.t), thumbJointsOf(1).t].map((t, i, a) => (i < a.length - 1 ? `fi == ${i} ? vec2(${t[0].toFixed(4)}, ${t[1].toFixed(4)}) : ` : `vec2(${t[0].toFixed(4)}, ${t[1].toFixed(4)})`)).join('')};
+}
 float inkBox(vec2 p, vec2 c, vec2 h, float w) { vec2 q = abs(p - c) - h; return inkL(max(q.x, q.y), w); }
 float within(float v, float a, float b) { return step(a, v) * step(v, b); }
 // the top of a boot's shaft (figure.js BOOT): the sculpted man's above the ankle, everybody else's to mid calf
@@ -930,6 +1077,9 @@ float paintCloth(int s, int piece, vec3 r, inout vec3 base, inout float mat) {
     } else {
       // the strap's stitching along both edges, a dashed line
       ink = max(ink, 0.55 * step(0.5, fract((r.x + r.z) * 90.0)) * max(inkL(r.y - (1.24 + 1.9 * r.x + 0.017), W * 0.6), inkL(r.y - (1.24 + 1.9 * r.x - 0.017), W * 0.6)));
+      // its outline: a solid line along each edge. A flat band has no silhouette of its own for the outline pass to
+      // catch, so without this it read as paint on the skin (David 2026-12-02)
+      ink = max(ink, max(inkL(r.y - (1.24 + 1.9 * r.x + 0.0215), W * 1.1), inkL(r.y - (1.24 + 1.9 * r.x - 0.0215), W * 1.1)));
     }
   } else if (s == ${FIG_SLOT.pad}) {
     ink = max(ink, inkL(r.y - 0.515, W * 1.3));
@@ -955,6 +1105,48 @@ void fold(vec2 p, vec2 a, vec2 b, float w, float k, inout vec3 base) {
   float d = segD(p, a, b), e = segD(p, a + vec2(w * 0.8, w), b + vec2(w * 0.8, w));
   base *= 1.0 - k * (1.0 - smoothstep(0.0, w, d));
   base *= 1.0 + 0.55 * k * (1.0 - smoothstep(0.0, w * 0.8, e));
+}
+// FOLDS THAT MOVE (docs/proposals/hd-figure.md): cloth bunches where a joint bends, so the folds inside an elbow and
+// behind a knee deepen with the bend (uFlex, the vertex shader's: elbow L, elbow R, knee L, knee R, 0 straight to 1
+// folded) and are gone when the limb is straight. A top also pulls from each armpit across the chest. Tone, not ink:
+// fold() lays a soft dark stroke with a lit edge, so they read in light and shadow and fade with distance.
+uniform vec4 uFlex;
+void clothFolds(int s, int piece, vec3 r, inout vec3 base) {
+  float ax = abs(r.x);
+  bool L = r.x > 0.0;
+  if (s != ${FIG_SLOT.legs} && ax > 0.15 && r.y > 0.98 && r.y < 1.24) {
+    // round the arm from the front of the elbow, in metres of its surface: the folds wrap from the crease onto both
+    // sides, where they show with the forearm raised
+    float eb = L ? uFlex.x : uFlex.y, a = atan(ax - 0.195, r.z + 0.01) * 0.045;
+    if (eb > 0.02) {
+      float k = 0.6 * eb;
+      fold(vec2(a, r.y), vec2(-0.06, 1.13), vec2(0.0, 1.104), 0.012, k, base);
+      fold(vec2(a, r.y), vec2(0.0, 1.104), vec2(0.06, 1.13), 0.012, k, base);
+      fold(vec2(a, r.y), vec2(-0.05, 1.082), vec2(0.05, 1.078), 0.0105, k * 0.8, base);
+      fold(vec2(a, r.y), vec2(-0.045, 1.155), vec2(0.04, 1.145), 0.009, k * 0.6, base);
+    }
+  } else if (s != ${FIG_SLOT.legs} && piece == ${FIG_PIECE.torso} && r.z > 0.0 && ax > 0.03 && r.y > 1.12 && r.y < 1.32) {
+    // pulled from the armpit toward the middle of the chest, two strokes each side
+    fold(vec2(ax, r.y), vec2(0.155, 1.275), vec2(0.085, 1.215), 0.012, 0.32, base);
+    fold(vec2(ax, r.y), vec2(0.16, 1.235), vec2(0.105, 1.18), 0.011, 0.25, base);
+  }
+  if (s == ${FIG_SLOT.legs} && ax > 0.02) {
+    float kn = L ? uFlex.z : uFlex.w;
+    if (kn > 0.02 && r.y > 0.38 && r.y < 0.68) {
+      // round the leg from the back of the knee, wrapping onto both sides
+      float a = atan(ax - 0.095, -r.z) * 0.06, k = 0.6 * kn;
+      fold(vec2(a, r.y), vec2(-0.08, 0.56), vec2(0.0, 0.528), 0.0135, k, base);
+      fold(vec2(a, r.y), vec2(0.0, 0.528), vec2(0.078, 0.558), 0.0135, k, base);
+      fold(vec2(a, r.y), vec2(-0.07, 0.502), vec2(0.07, 0.496), 0.012, k * 0.8, base);
+      fold(vec2(a, r.y), vec2(-0.06, 0.585), vec2(0.06, 0.575), 0.0105, k * 0.6, base);
+    }
+    if (kn > 0.02 && r.z > 0.0 && r.y > 0.76 && r.y < 0.95) {
+      // the lap: across the top of the thigh where it meets the hip, a seated man's trousers bunch
+      float a = atan(ax - 0.095, r.z) * 0.07, k = 0.5 * kn;
+      fold(vec2(a, r.y), vec2(-0.05, 0.885), vec2(0.05, 0.865), 0.0135, k, base);
+      fold(vec2(a, r.y), vec2(-0.045, 0.845), vec2(0.045, 0.832), 0.012, k * 0.75, base);
+    }
+  }
 }
 float triD(vec2 p, vec2 a, vec2 b, vec2 c) {
   vec2 e0 = b - a, e1 = c - b, e2 = a - c, v0 = p - a, v1 = p - b, v2 = p - c;
@@ -1034,15 +1226,15 @@ void faintAnatomy(vec3 r, int piece) {
   gPx = max(max(fwidth(q.x), fwidth(q.y)), 1e-5);
   // which stretch of the table this bit of skin reads, and how strongly (one loop, one place it's called from)
   int i0 = 0, i1 = 0;
-  if (piece == ${FIG_PIECE.sleeve}) { bool fr = r.z + 0.008 > 0.0; i0 = fr ? 32 : 38; i1 = fr ? 38 : 43; k = M * (1.0 - 0.75 * soft) * smoothstep(0.0, 0.016, abs(r.z + 0.008)); w = 0.001; }
-  else if (r.y > 0.93 && ax < 0.17) { bool fr = r.z > -0.02; i0 = fr ? 0 : 8; i1 = fr ? 8 : 16; k = mix(M, 0.75, soft); }
+  if (piece == ${FIG_PIECE.sleeve}) { bool fr = r.z + 0.008 > 0.0; i0 = fr ? 32 : 38; i1 = fr ? 38 : 43; k = uDef * M * (1.0 - 0.75 * soft) * smoothstep(0.0, 0.016, abs(r.z + 0.008)); w = 0.001; }
+  else if (r.y > 0.93 && ax < 0.17) { bool fr = r.z > -0.02; i0 = fr ? 0 : 8; i1 = fr ? 8 : 16; k = uDef * mix(M, 0.75, soft); }
   else if (r.y > 0.11 && r.y <= 0.93 && ax < 0.16) { bool fr = r.z > 0.0; i0 = fr ? 16 : 24; i1 = fr ? 24 : 32; k = mix(M, 0.65, soft); }
   if (i1 == i0) return;
   float f = k * anatLines(q, i0, i1, piece == ${FIG_PIECE.sleeve} ? 0.0 : soft, w);
   if (piece == ${FIG_PIECE.sleeve}) gMid = max(gMid, f); else gFaint = max(gFaint, f);
 }
 void paintBody(int piece, vec3 r, inout vec3 base) {
-  float M = uSoma.x, Rb = uSoma.y, Z = uSoma.z, ax = abs(r.x);
+  float M = uSoma.x * uDef, Rb = uSoma.y, Z = uSoma.z, ax = abs(r.x);
   vec2 q = vec2(ax, r.y), p = vec2(r.z, r.y);
   if (piece == ${FIG_PIECE.sleeve}) {
     // the deltoid's lower edge, a V down the outside of the arm to where it's tied in, its shadow on the arm under
@@ -1130,7 +1322,7 @@ void bodyDetail(vec3 r, inout vec3 base) {
   // it follows the size and the sag. A man's sits on the pectoral, smaller.
   if (uMature > 0.5 && r.z > 0.0) {
     float bk = uNeck.w * (0.4 + 0.6 * uNeck.w), x0 = uNip.x, y0 = uNip.y;
-    float ra = (soft > 0.5 ? 0.011 : 0.0085) + 0.009 * bk, rn = 0.0035 + 0.0018 * bk;
+    float ra = ((soft > 0.5 ? 0.016 : 0.0085) + 0.013 * bk) * uNip.w, rn = (0.007 + 0.0035 * bk) * uNip.z;
     float dd = length(vec2(ax - x0, r.y - y0)), aa = max(fwidth(dd), 1e-4);
     // the areola: a stronger flat tone, a little domed (darker toward its lower edge, as the light's from above),
     // its rim a soft band, with the small raised bumps round it as dots
@@ -1155,6 +1347,13 @@ void bodyDetail(vec3 r, inout vec3 base) {
     base = mix(base, uLine, 0.75 * ln * smoothstep(0.3, -0.6, side));
     float la = 1.0 - smoothstep(0.0, 0.0005 + aa, abs(dd - ra));
     base = mix(base, uLine, 0.35 * la * step(0.35, fract(ang * 2.5)));
+    // faint comic hatching (David 2026-12-02): a few short diagonal strokes across the areola's lower half, thinning out
+    // toward its middle, and a short arc under the nipple where it turns away
+    float hz = fract(((ax - x0) + (r.y - y0) * 0.6) / max(ra * 0.28, 1e-4));
+    float hatch = (1.0 - smoothstep(0.0, 0.18, abs(hz - 0.5) - 0.32)) * step(0.0, ra - dd) * smoothstep(0.2, -0.7, (r.y - y0) / ra) * smoothstep(rn * 1.3, ra * 0.7, dd);
+    base = mix(base, uLine, 0.22 * hatch);
+    float arc = 1.0 - smoothstep(0.0, 0.0005 + aa, abs(dn - rn * 1.7));
+    base = mix(base, uLine, 0.3 * arc * smoothstep(-0.2, -0.75, (r.y - y0) / (rn * 1.7)));
   }
   // below the waist, for the mature layer only: the pubic hair as a patch in the hair's colour with a broken edge
   // and a fine strand grain; a woman's cleft as a short soft line under it; a man's forms (figure.js groinForm)
@@ -1176,6 +1375,16 @@ void bodyDetail(vec3 r, inout vec3 base) {
       base = mix(base, sh * 0.8, under * step(ax, 0.03) * 0.5);
       base = mix(base, sh, (1.0 - smoothstep(0.0, 0.003, ax)) * within(r.y, 0.8, 0.818) * 0.5);
     }
+  }
+  // the anus, for the mature layer only: low in the seat's cleft, a small darker puckered ring with fine creases
+  // running out of it in ink and a darker point in its middle. Painted like the areola, at rest and static.
+  if (uMature > 0.5 && r.z < 0.0) {
+    float ya = 0.84, ra = 0.0065, da = length(vec2(r.x, (r.y - ya) * 1.15)), aa = max(fwidth(da), 1e-4);
+    vec3 tone = base * vec3(0.68, 0.5, 0.48);
+    base = mix(base, tone, 0.85 * (1.0 - smoothstep(ra - aa, ra * 1.4 + aa, da)));
+    float ang = atan(r.y - ya, r.x), crease = 1.0 - smoothstep(0.0, 0.18, abs(fract(ang * 1.6) - 0.5) - 0.3);
+    base = mix(base, uLine, 0.4 * crease * smoothstep(ra * 0.25, ra * 0.5, da) * (1.0 - smoothstep(ra * 0.8, ra * 1.3, da)));
+    base = mix(base, tone * 0.45, 1.0 - smoothstep(ra * 0.18 - aa, ra * 0.3 + aa, da));
   }
   // the cleavage between a full pair: a narrow shadow up the middle, down to where the two meet
   if (r.z > 0.0 && uNeck.w > 0.3) {
@@ -1397,6 +1606,21 @@ float propPaint(int s, int piece, vec2 uv, inout vec3 base, inout float mat, ino
   } else if (piece == ${FIG_PIECE.ice}) {
     base = vec3(0.86, 0.94, 0.98);
     mat = 4.0;   // MAT.GLOSS
+  } else if (piece == ${FIG_PIECE.slungMetal}) {
+    // a strapped-on weapon's bare metal (figure.js slungMesh): brushed aluminium, a hard streak of light down it
+    base = vec3(0.7, 0.72, 0.74) * (0.88 + 0.12 * hh(floor(v * 90.0)));
+    base = mix(base, vec3(0.97), 0.75 * (1.0 - smoothstep(0.02, 0.05, abs(fract(uv.x + 0.12) - 0.5) - 0.2)));
+    mat = 4.0;   // MAT.GLOSS
+  } else if (piece == ${FIG_PIECE.slungGrip}) {
+    // the grip's wrap of dark tape, its turns inked
+    base = vec3(0.07, 0.065, 0.06);
+    ink = 0.6 * inkL(fract(v * 40.0 + uv.x) - 0.5, 0.04);
+    mat = 1.0;   // MAT.CLOTH
+  } else if (piece == ${FIG_PIECE.slungDark}) {
+    // blued steel, or a scabbard's dark leather
+    base = vec3(0.16, 0.17, 0.19);
+    base = mix(base, vec3(0.55, 0.58, 0.62), 0.5 * (1.0 - smoothstep(0.02, 0.05, abs(fract(uv.x + 0.12) - 0.5) - 0.2)));
+    mat = 4.0;   // MAT.GLOSS
   }
   return ink;
 }
@@ -1436,10 +1660,10 @@ float tatPaint(int s, vec3 r, inout vec3 base, inout vec3 glow) {
     else if (a == 2.0) m = max(m, max(step(abs(r.y - 1.0), 0.008), step(abs(r.y - 1.035), 0.004)));
     else if (a == 3.0) { vec2 c = fract(vec2(aa * 3.0, r.y * 60.0)); float on = step(0.4, hh(floor(aa * 3.0) * 13.0 + floor(r.y * 60.0))); m = max(m, on * max(step(c.x, 0.06), step(c.y, 0.06)) * step(0.96, r.y) * step(r.y, 1.3)); }
   }
-  if (skin && abs(r.x) > 0.15 && r.y > 0.79 && r.y < 0.84 && tatOf(5) > 0.0) {
-    float h = tatOf(5);
-    if (h == 1.0) { vec2 q = fract(vec2(r.z * 70.0, r.y * 70.0)) - 0.5; m = max(m, step(length(q), 0.22)); }
-    else m = max(m, step(abs(r.y - 0.815), 0.004));
+  if (skin && abs(r.x) > 0.15 && handY(r) > 0.79 && handY(r) < 0.84 && tatOf(5) > 0.0) {
+    float h = tatOf(5), hy = handY(r);
+    if (h == 1.0) { vec2 q = fract(vec2(r.z * 70.0, hy * 70.0)) - 0.5; m = max(m, step(length(q), 0.22)); }
+    else m = max(m, step(abs(hy - 0.815), 0.004));
   }
   if (skin && abs(r.x) < 0.15 && r.y > 1.2 && r.y < 1.42 && r.z > 0.0) {
     float c = tatOf(6);
@@ -2036,10 +2260,10 @@ void main() {
         // under the lip, and the sliver under the nose
         // the socket in two depths: all of it, and darker still under the brow and in beside the nose
         float sock = (eyeM > 0.5 ? 0.0 : 1.0) * pk;
-        deep(sqE((q0 - vec2(eX + 0.0033, 1.6476)) / vec2(0.0258, 0.0094), 3.4) - 1.0, sock * mix(0.6, 0.14, soft), base);
-        deep(sqE((q0 - vec2(eX + 0.0056, 1.651)) / vec2(0.0235, 0.0042), 3.4) - 1.0, sock * 0.45 * hard, base);
+        deep(sqE((q0 - vec2(eX + 0.0033, 1.6476)) / vec2(0.0258, 0.0094), 3.4) - 1.0, sock * mix(0.42, 0.14, soft), base);
+        deep(sqE((q0 - vec2(eX + 0.0056, 1.651)) / vec2(0.0235, 0.0042), 3.4) - 1.0, sock * 0.25 * hard, base);
         // the wedge from the brow's inner end down beside the nose
-        deep(triD(q0, vec2(eX - 0.0205, 1.6515), vec2(eX - 0.0065, 1.651), vec2(eX - 0.0165, 1.6368)) - 0.0012, sock * 0.62 * hard, base);
+        deep(triD(q0, vec2(eX - 0.0205, 1.6515), vec2(eX - 0.0065, 1.651), vec2(eX - 0.0165, 1.6368)) - 0.0012, sock * 0.35 * hard, base);
         // the wedge under the cheekbone, pointing at the mouth, its corners rounded; the temple, and the light on the bone
         float fz = smoothstep(0.0, 0.04, r.z);
         shape(boxD(q0, vec2(0.0675, 1.5835), vec2(0.0118, 0.0205), -0.2, 0.0022), 0.2 * hard * fz * (1.0 - 0.9 * uSoma.z) * pk, base);
@@ -2089,10 +2313,10 @@ void main() {
       // up the cheek, and patchy all over, each hair a short stroke)
       float thin = fineF * (0.1 * smoothstep(1.556, 1.6, r.y) + 0.09 * (vn3(r * 75.0) - 0.5));
       float fleck = smoothstep(0.68 - 0.09 * fineF + thin, 0.72 - 0.09 * fineF + thin, vn3(vec3(r.x * 2200.0, r.y * mix(620.0, 1500.0, fineF), r.z * 2200.0)));
-      base = mix(base, beardC * mix(1.6, 1.0, fineF), mix(0.4, 0.75, fineF) * step(0.01, uFaceV.z + 0.45 * uGrit * hard) * fleck * fadeZ * max(max(smoothstep(edge + 0.006, edge, r.y) * smoothstep(edge - 0.016, edge - 0.004, r.y), smoothstep(0.95, 1.3, uFaceV.z) * beard), 0.85 * fineF * beard) * (1.0 - mouth));
+      base = mix(base, beardC * mix(1.6, 1.15, fineF), mix(0.4, 0.45, fineF) * step(0.01, uFaceV.z + 0.45 * uGrit * hard) * fleck * fadeZ * max(max(smoothstep(edge + 0.006, edge, r.y) * smoothstep(edge - 0.016, edge - 0.004, r.y), smoothstep(0.95, 1.3, uFaceV.z) * beard), 0.85 * fineF * beard * smoothstep(1.6, 1.545, r.y)) * (1.0 - mouth));
       // on the fine head the shadow is hatched down the sides of the jaw, as an inker lays in a day's growth
       { float hb = (r.y + ax * 0.9) / 0.0021, hbl = (1.0 - smoothstep(0.16, 0.26, abs(fract(hb) - 0.5))) * (1.0 - smoothstep(0.25, 0.5, fwidth(hb))) * step(-0.25, sin(r.y * 910.0 + ax * 300.0) * sin(ax * 770.0 - r.y * 120.0));
-        base = mix(base, beardC * 1.2, 0.55 * fineF * hard * step(0.01, uFaceV.z + 0.45 * uGrit) * hbl * beard * fadeZ * smoothstep(0.03, 0.048, ax)); }
+        base = mix(base, beardC * 1.2, 0.2 * fineF * hard * step(0.01, uFaceV.z + 0.45 * uGrit) * hbl * beard * fadeZ * smoothstep(0.03, 0.048, ax)); }
       // heavy brows drawn as one tapering mass, the lid's line, the crease under the eye, a furrow
       if (r.z > 0.0) {
         // a soft face's fine lines stay darker than its skin, whatever the skin
@@ -2104,7 +2328,7 @@ void main() {
         float bIn = 1.0 - smoothstep(0.012, 0.052, q.x);
         float bSide = r.x > 0.0 ? uExpr2.x : uExpr2.y;
         vec2 qb = vec2(q.x + 0.0022 * uExpr.x * bIn, q.y + uExpr.x * (0.0078 * bIn - 0.0016) - uExpr.y * (0.0072 * bIn + 0.0022) - bSide * (0.0062 - 0.0026 * bIn));
-        base *= 1.0 - 0.2 * hard * fineF * exp(-pow((ax - 0.03) / 0.02, 2.0) - pow((r.y - 1.6495) / 0.0055, 2.0));
+        base *= 1.0 - 0.07 * hard * fineF * exp(-pow((ax - 0.03) / 0.02, 2.0) - pow((r.y - 1.6495) / 0.0055, 2.0));
         float bx = qb.x - 0.044, bd = min(segD(qb, vec2(0.0108, 1.6506), vec2(0.0395, 1.6566)), segD(qb, vec2(0.0395, 1.6566), vec2(0.0572, 1.6512)));
         bd = mix(bd, length(vec2(max(max(0.0145 - qb.x, qb.x - 0.0655), 0.0), qb.y - 1.6695 + (bx < 0.0 ? 9.0 : 20.0) * bx * bx)), soft);
         float bw = mix(mix(0.0044, 0.0041, soft), mix(0.0014, 0.0025, soft), smoothstep(0.012, 0.064, ax)) * mix(uFaceV.x, max(uFaceV.x, 0.55), soft * fineF), ab = max(fwidth(bd), 1e-4);
@@ -2207,7 +2431,7 @@ void main() {
         // a man's face in ink: nose to mouth, the two lines between the brows, the forehead, the cheek and the chin.
         // A mood deepens them: the lines between the brows when they knit, nose to mouth in a sneer
         form(q0, vec2(0.0205, 1.592), vec2(0.0305, 1.5745), 0.0016, 0.0007, 0.003, min(1.0, hard * (1.0 - uSmile) * 0.48 + 0.6 * uSneer), base);
-        form(q0, vec2(0.0082, 1.669), vec2(0.0064, 1.657), -0.0008, 0.00062, 0.0018, min(1.0, hard * 0.9 + 0.7 * uExpr.x), base);
+        form(q0, vec2(0.0082, 1.669), vec2(0.0064, 1.657), -0.0008, 0.00062, 0.0018, min(1.0, hard * 0.25 + 0.7 * uExpr.x), base);
         // lifted inner brows wrinkle the middle of the forehead, in short curved lines
         if (uExpr.y > 0.05) for (int i = 0; i < 3; i++) { float fy = 1.6745 + float(i) * 0.0072 - 1.2 * ax * ax; base = mix(base, skin * 0.55, 0.6 * uExpr.y * inkL(r.y - fy, 0.00045) * (1.0 - smoothstep(0.012, 0.03 - float(i) * 0.004, ax))); }
         // a sneer wrinkles the bridge of the nose across
@@ -2217,7 +2441,7 @@ void main() {
         // (the chin's dimple is on the faint layer below, where it goes with the light, not an inked stroke)
         // a hard face's weather on the fine head: three short strokes on one cheek
         if (fineF > 0.5) {
-          for (int i = 0; i < 3; i++) { float o = float(i) * 0.0042; base = mix(base, lineS, 0.8 * hard * (0.3 + uGrit) * step(r.x, 0.0) * (1.0 - smoothstep(0.00035, 0.0007, segD(q0, vec2(0.0405 + o, 1.6135 - 0.3 * o), vec2(0.0452 + o, 1.6055 - 0.3 * o))))); }
+          for (int i = 0; i < 3; i++) { float o = float(i) * 0.0042; base = mix(base, lineS, 0.8 * hard * uGrit * step(r.x, 0.0) * (1.0 - smoothstep(0.00035, 0.0007, segD(q0, vec2(0.0405 + o, 1.6135 - 0.3 * o), vec2(0.0452 + o, 1.6055 - 0.3 * o))))); }
           // the hairlines (gFaint): under the cheekbone, the front of the jaw muscle, the socket's lower rim, the brow
           // ridge, the lit side of the nose's bridge, and crow's feet, written out (never read off the body's table
           // from here: a second place calling that loop took the GPU process down)
@@ -2242,7 +2466,7 @@ void main() {
           fa = max(fa, hard * faintL(segD(q0, vec2(0.0338, 1.5725), vec2(0.0362, 1.5605)), fw));
           // the chin's dimple: short, and faint enough to go in the light
           fa = max(fa, 0.8 * hard * (1.0 - uSoma.z) * faintL(segD(q0, vec2(0.0, 1.5475), vec2(0.0, 1.5405)), fw));
-          gFaint = max(gFaint, fk * fa);
+          gFaint = max(gFaint, 0.65 * fk * fa);
         }
         // a full face: the fold under the chin, the jowl off the mouth's corner, puffed under the eye
         form(q0, vec2(0.0, 1.5335), vec2(0.056, 1.5475), -0.008, 0.0007, 0.0055, uSoma.z * 0.6, base);
@@ -2296,7 +2520,7 @@ void main() {
         // the upper lid: one heavy tapering shape cutting the top of the iris, with a flick at the outer corner
         float lid = mix(eyeT + eT * eyeK, 1.6352 + 9.0 * ex * ex, blinkS), lw = (1.0 + 0.45 * hard) * mix(mix(0.0023, 0.0009, smoothstep(0.0, 0.0152, abs(ex + 0.002))), mix(0.001, 0.0021, smoothstep(-0.012, 0.014, ex)), soft) * smoothstep(0.0, 0.3, eyeK);
         // a man's lid is a shape of its own over the eye, a heavy fold
-        deep(max(r.y - (lid + 0.0034 * eyeK + 0.0006), lid - r.y), 0.45 * hard * step(abs(ex), eW), base);
+        deep(max(r.y - (lid + 0.0034 * eyeK + 0.0006), lid - r.y), 0.22 * hard * step(abs(ex), eW), base);
         base = mix(base, lineS, (1.0 - uRealEye) * inkL(r.y - lid + lw * 0.7, lw) * step(abs(ex), eW - 0.0002));
         // over a real eye the line sits on the skin along the top of the opening, thick at the middle and tapering
         // to both corners, and the lower lid is a thin line that stops short of the inner corner
@@ -2427,12 +2651,14 @@ void main() {
   }
 #endif
   float ink = 0.0;
-  int piece = int(vAux + 0.5);
+  // (a claw carries its finger's tag, so it folds with the finger: figure.js clawMesh)
+  int piece = s == ${FIG_SLOT.horn} && vAux < -0.5 ? ${FIG_PIECE.claw} : int(vAux + 0.5);
 #if FIG_HEAD == 0
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.legs} || s == ${FIG_SLOT.shoes} || s == ${FIG_SLOT.collar} || s == ${FIG_SLOT.gear} || s == ${FIG_SLOT.pad} || s == ${FIG_SLOT.cloak} || s == ${FIG_SLOT.shirt})
     ink = paintCloth(s == ${FIG_SLOT.shirt} ? ${FIG_SLOT.top} : s, piece, vRest, base, mat);
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.collar} || s == ${FIG_SLOT.legs} || s == ${FIG_SLOT.shoes} || s == ${FIG_SLOT.cloak} || s == ${FIG_SLOT.hat})
     ink = max(ink, fabricPaint(s, vRest, base, mat));
+  if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.shirt} || s == ${FIG_SLOT.legs}) clothFolds(s, piece, vRest, base);
   // a cap: its two front panels in their own colour with a seam down the middle and round their edge, the underside
   // of the brim in its own, a button on top, and the badge on the front
   if (s == ${FIG_SLOT.hat}) {
@@ -2501,7 +2727,7 @@ void main() {
   if (uSculpt > 0.5) {
     ink = max(ink, paintSculpt(s, piece, vRest, base));
     // the hand: warm at the knuckles and fingertips
-    if (s == ${FIG_SLOT.skin} && vRest.y < 0.885) base *= mix(vec3(1.0), vec3(1.02, 0.84, 0.78), smoothstep(0.8, 0.77, vRest.y) * 0.75);
+    if (s == ${FIG_SLOT.skin} && abs(vRest.x) > 0.15 && vRest.y < 0.885) base *= mix(vec3(1.0), vec3(1.02, 0.84, 0.78), smoothstep(0.8, 0.77, handY(vRest)) * 0.75);
     // creases the light doesn't reach: the sides of the body behind the arms, under the jacket's hem
     if (s == ${FIG_SLOT.legs} && vRest.y > uCutY.x - 0.05 && vRest.y < uCutY.x) base *= mix(0.55, 1.0, smoothstep(uCutY.x, uCutY.x - 0.05, vRest.y));
     if (s == ${FIG_SLOT.top} && int(vAux + 0.5) == ${FIG_PIECE.torso}) base *= 1.0 - 0.32 * smoothstep(0.13, 0.19, abs(vRest.x)) * smoothstep(1.32, 1.24, vRest.y);
@@ -2547,25 +2773,80 @@ void main() {
         base = uWrap * (0.88 + 0.2 * vn3(r * 90.0)); mat = 1.0;
         ink = max(ink, 0.6 * inkL((fract(r.y / 0.019 + atan(r.z, abs(r.x) - 0.195) * 0.16) - 0.5) * 0.019, 0.0008));
       }
-      if (!thorn && r.y > 0.8 && r.y < 0.845) base = mix(base, uMark, 0.7 * within(r.y, 0.81, 0.835));
+      if (!thorn && handY(r) > 0.8 && handY(r) < 0.845) base = mix(base, uMark, 0.7 * within(handY(r), 0.81, 0.835));
     }
     if (s == ${FIG_SLOT.legs} && r.y > 0.09 && r.y < 0.42) {
       base = uWrap * (0.88 + 0.2 * vn3(r * 90.0));
       ink = max(ink, 0.6 * inkL((fract(r.y / 0.021 + atan(r.z, abs(r.x) - 0.095) * 0.16) - 0.5) * 0.021, 0.0009));
     }
   }
-  // fingerless gloves: the palm and the fingers' roots, a cuff at the wrist
-  if (s == ${FIG_SLOT.skin} && uCutY.w > 0.5 && abs(vRest.x) > 0.15 && vRest.y < 0.885 && vRest.y > 0.756) {
+  // Gloves: fingerless (uCutY.w 1), the palm and the fingers' roots with a cuff at the wrist; or full (2), the same
+  // over the whole hand, a seam across the back of each finger joint. Drawn on the hand as it was before its palm was
+  // lengthened (handY), so at every size the strap is round the wrist and the pad over the knuckles.
+  bool handSkin = s == ${FIG_SLOT.skin} && abs(vRest.x) > 0.15 && vRest.y < 0.885;
+  bool fingerV = handSkin && vAux < -0.5 && vUv.y > 1.5 && vUv.y < 2.5;
+  float hy = handSkin ? handY(vRest) : 0.0, hk = vRest.x > 0.0 ? uHandK.x : uHandK.y, hx = 0.195 + (abs(vRest.x) - 0.195) / max(hk, 0.3), hz = (vRest.z + 0.004) / max(hk, 0.3) - 0.004;
+  bool fullGlove = uCutY.w > 1.5;
+  if (handSkin && uCutY.w > 0.5 && (hy > 0.756 || (fullGlove && (fingerV || hy > 0.7)))) {
     base = (uGlove * 1.5 + 0.006) * (0.93 + 0.14 * vn3(vRest * 60.0)); mat = 3.0;
-    ink = max(inkL(vRest.y - 0.87, 0.001), inkL(vRest.y - 0.758, 0.0008) * 0.7);
+    ink = max(inkL(hy - 0.87, 0.001), fullGlove ? 0.0 : inkL(hy - 0.758, 0.0008) * 0.7);
     // (it was one flat near-black from the cuff to the fingers. Now a strap round the wrist a shade paler with a
     // line each side, a pad over the knuckles on the back of the hand, and a seam from the strap down to the pad)
-    float strap = within(vRest.y, 0.848, 0.866), back = step(0.203, abs(vRest.x));
+    float strap = within(hy, 0.848, 0.866), back = step(0.203, hx);
     base = mix(base, uGlove * 2.6 + 0.02, 0.8 * strap);
-    ink = max(ink, 0.8 * max(inkL(vRest.y - 0.848, 0.0007), inkL(vRest.y - 0.866, 0.0007)));
-    float pd = boxD(vec2(vRest.z, vRest.y), vec2(-0.003, 0.8035), vec2(0.036, 0.0125), 0.0, 0.005), ap = max(fwidth(pd), 1e-4);
+    ink = max(ink, 0.8 * max(inkL(hy - 0.848, 0.0007), inkL(hy - 0.866, 0.0007)));
+    float pd = boxD(vec2(hz, hy), vec2(-0.003, 0.8035), vec2(0.036, 0.0125), 0.0, 0.005), ap = max(fwidth(pd), 1e-4);
     base = mix(base, uGlove * 3.2 + 0.03, 0.85 * back * (1.0 - smoothstep(-ap, ap, pd)));
-    ink = max(ink, back * max(0.85 * inkL(pd, 0.0008), 0.5 * inkL(vRest.z + 0.003, 0.0006) * within(vRest.y, 0.818, 0.848)));
+    ink = max(ink, back * max(0.85 * inkL(pd, 0.0008), 0.5 * inkL(hz + 0.003, 0.0006) * within(hy, 0.818, 0.848)));
+    // a full glove's fingers: a stitched seam across the back of each finger joint, the leather creased there
+    if (fullGlove && fingerV) {
+      float q = -vAux - 1.0, fq = floor(q + 0.0001), t = clamp((q - fq) / 0.9, 0.0, 1.0);
+      vec2 jt = handJT(int(fq + 0.5));
+      ink = max(ink, 0.55 * max(inkL(t - jt.x, 0.006), inkL(t - jt.y, 0.006)) * smoothstep(0.35, 0.7, vUv.x));
+      base *= 1.0 - 0.12 * smoothstep(-0.3, -0.8, vUv.x);
+    }
+  } else if (handSkin && !fingerV && hx > 0.2 && vAux > -0.5) {
+    // The back of a bare hand: each knuckle a head of bone, lit on top with a line under its rim, and a faint tendon
+    // from the wrist to each. In the comic's flat tones the knuckles' own bumps don't show, and the back of a fist
+    // read as one roll.
+    float bump = 0.0, rim = 0.0, ten = 0.0;
+    for (int n = 0; n < 4; n++) {
+      float fz = n == 0 ? ${HAND_FINGER_Z[0].toFixed(4)} : n == 1 ? ${HAND_FINGER_Z[1].toFixed(4)} : n == 2 ? ${HAND_FINGER_Z[2].toFixed(4)} : ${HAND_FINGER_Z[3].toFixed(4)};
+      float ky = 0.786 + 0.1 * max(0.0, -fz) - 0.05 * max(0.0, fz);
+      vec2 dq = (vec2(hz, hy) - vec2(fz, ky + 0.0035)) / vec2(0.0058, 0.0072);
+      float d = length(dq);
+      bump = max(bump, smoothstep(1.0, 0.3, d));
+      rim = max(rim, inkL(d - 1.0, 0.08) * step(dq.y, 0.15));
+      float tz = mix(fz * 0.45, fz, smoothstep(0.86, ky + 0.012, hy));
+      ten = max(ten, inkL(hz - tz, 0.00045) * within(hy, ky + 0.013, 0.845));
+    }
+    base = mix(base, base * 1.16 + vec3(0.012, 0.008, 0.006), 0.85 * bump);
+    ink = max(ink, max(0.55 * rim, 0.16 * ten));
+  } else if (fingerV) {
+    // A bare finger or thumb (handSculpt marks them: vAux how far along, vUv.x how far round to the back): its nail
+    // on the back of the last bone, a pale plate with a line round it and a paler crescent at the free edge; and the
+    // creases, short strokes across the back of each joint and a line across the pad's side of each.
+    float q = -vAux - 1.0, fq = floor(q + 0.0001), t = clamp((q - fq) / 0.9, 0.0, 1.0), bk = vUv.x;
+    int fi = int(fq + 0.5);
+    vec2 jt = handJT(fi);
+    // (a clawed hand's nails are its claws, figure.js clawMesh: none painted under them)
+    float n0 = jt.y + (fi > 3 ? 0.08 : 0.1) * (1.0 - jt.y) / 0.25, nail = (uMut & ${CLAWED}) != 0 ? 0.0 : smoothstep(n0, n0 + 0.015, t) * smoothstep(0.32, 0.42, bk) * (1.0 - smoothstep(0.975, 0.995, t));
+    base = mix(base, base * vec3(1.08, 0.98, 0.98) + vec3(0.07, 0.05, 0.05), nail * 0.9);
+    base = mix(base, base + vec3(0.06), nail * smoothstep(0.95, 0.975, t));
+    if ((uMut & ${CLAWED}) == 0) ink = max(ink, 0.6 * max(inkL(bk - 0.37, 0.03) * step(n0, t) * (1.0 - smoothstep(0.985, 0.995, t)), inkL(t - n0, 0.004) * step(0.37, bk)));
+    float kc = max(inkL(t - jt.x, 0.0045), inkL(t - jt.y, 0.004)) * smoothstep(0.5, 0.85, bk);
+    // the back of the knuckle where the finger leaves the hand: two short strokes either side of its top
+    float kr = fi < 4 ? inkL(t - 0.02, 0.004) * smoothstep(0.75, 0.95, bk) : 0.0;
+    float pc = max(inkL(t - jt.x, 0.0035), inkL(t - jt.y, 0.0035)) * smoothstep(-0.45, -0.75, bk);
+    ink = max(ink, max(0.4 * kc, max(0.3 * kr, 0.35 * pc)));
+  }
+  // Every finger and the thumb outlined where it turns away from you, gloved or bare: the ink shell draws only the
+  // figure's outer edge, so a finger lying over the palm or the next finger had no line and a fist read as one lump.
+  if (fingerV) {
+    float ndv = abs(dot(normalize(vNor), normalize(uEye - vPos)));
+    // (not where it goes into the palm: a ring round every finger's root drew the join it's meant to hide)
+    float q0 = -vAux - 1.0, along = clamp((q0 - floor(q0 + 0.0001)) / 0.9, 0.0, 1.0);
+    ink = max(ink, 0.85 * (1.0 - smoothstep(0.17, 0.32, ndv)) * smoothstep(0.05, 0.16, along));
   }
   vec3 glow = vec3(0.0);
   ink = max(ink, mutPaint(s, piece, vRest, vUv, base, mat, glow));
@@ -2595,7 +2876,11 @@ void main() {
   bool flesh = (s == 0 || s == ${FIG_SLOT.face} || s == ${FIG_SLOT.ear} || s == ${FIG_SLOT.neck} || s == ${FIG_SLOT.lid} || (bald && s == ${FIG_SLOT.hair} && vAux < 0.5)) && !scalp;
   float dkS = uSculpt > 0.5 ? darkSkin() : 0.0;
   vec3 shadeC = uSculpt > 0.5 && flesh ? mix(vec3(0.76, 0.58, 0.53), vec3(0.72, 0.62, 0.74), dkS) : uShade;
-  vec3 c = comicTone(base, nf, n, v, key, dFull, uAmb, shadeC, lit);
+  // designed shadow shapes on the body: the form normal alone is a limb's cylinder, so its shadow edge was a soft even
+  // curve. On bare body skin the edge takes a share of the sculpt's own normal, so it breaks along the big masses (under
+  // the pecs, down the ribs, round the deltoid) as an inker places it. Not the face: its own carving is below.
+  vec3 nfC = s == 0 && uSculpt > 0.5 ? normalize(mix(nf, n, 0.4)) : nf;
+  vec3 c = comicTone(base, nfC, n, v, key, dFull, uAmb, shadeC, lit);
   // a deep crease (an armpit, under the chin, between the fingers) falls into the flat shadow tone, edge and
   // all, as an inker blacks in a contact shadow, rather than greying off
   // not on the fine face (aux 0.25): the hollow under its nose, over a full upper lip, would fill in as a moustache
@@ -2629,6 +2914,13 @@ void main() {
     if (flesh) c += base * dFull * mix(0.55, 0.3, uFaceV.w) * dkS * lit * smoothstep(0.5, mix(0.56, 0.72, uFaceV.w), dot(normalize(n + nf), key));
     if (s != ${FIG_SLOT.hair} && !scalp) c += base * dFull * (0.24 + 0.5 * (flesh ? dkS : 0.0)) * lit * smoothstep(0.58, 0.82, 1.0 - max(dot(n, v), 0.0));
   }
+  // ink hatching across the deep shadow on cloth and gear, strokes 3 cm apart so they hold
+  // at room distance: thin strokes, gone before they'd turn to grey. Not hair, eyes, lids or chrome.
+  if (!flesh && s != ${FIG_SLOT.hair} && s != ${FIG_SLOT.eye} && s != ${FIG_SLOT.lid} && uChrome < 0.5) {
+    float kc = dot(nfC, key), hc = (vRest.y + vRest.x * 0.8) / 0.032, fw = fwidth(hc);
+    float hatch = (1.0 - smoothstep(0.34, 0.42, abs(fract(hc) - 0.5))) * (1.0 - smoothstep(0.3, 0.55, fw));
+    c = mix(c, c * 0.62, 0.5 * hatch * (1.0 - lit) * smoothstep(-0.05, -0.3, kc));
+  }
   // growths are drawn harder than the body: cross-hatching through their shadow side
   if ((s == ${FIG_SLOT.skin} && piece >= ${FIG_PIECE.eye3}) || (s == ${FIG_SLOT.horn} && piece < ${FIG_PIECE.cig})) {
     float kf2 = dot(nf, key), h1 = (vRest.y + vRest.x * 0.8) / 0.004, h2 = (vRest.y - vRest.z * 0.8) / 0.004;
@@ -2640,16 +2932,64 @@ void main() {
   // the line always darker than the cloth it is drawn on: the house ink, or a third of a dark cloth
   // mirror chrome: what the body reflects, in place of its paint and its comic light
   if (uChrome > 0.5) {
-    vec3 rd = reflect(-v, normalize(n + nf * 0.15));
-    // the void: drifting warm and cool whites, a band of light at eye height, and under the horizon the pale floor
-    // only near the feet, white further out
+    // liquid: the surface's normal stirred a little, slow ripples up the body, so the reflections creep even while
+    // it stands still (small: much more and the room swims on it)
+    vec3 nw = n + 0.035 * vec3(sin(vPos.y * 9.0 + vPos.x * 4.0 + uChromeT * 0.7), 0.0, sin(vPos.y * 7.3 + vPos.z * 5.0 - uChromeT * 0.55))
+                + 0.02 * vec3(0.0, sin(vPos.x * 6.0 + vPos.z * 6.0 + uChromeT * 0.4), 0.0);
+    vec3 rd = reflect(-v, normalize(normalize(nw) + nf * 0.15));
+    // the void lit like a studio, since mercury is only what it reflects: a bright softbox overhead, three tall light
+    // strips round the horizon, a dimmer sky between them and the floor dark under the horizon. An all-white room
+    // reflected gives one flat grey; these give the hard light and dark bands that read as liquid metal.
     float dr = 0.5 + 0.5 * sin(rd.x * 3.1 + uChromeT * 0.05) * sin(rd.z * 2.7 - uChromeT * 0.04 + rd.y * 2.0);
-    vec3 env = mix(vec3(0.93, 0.955, 1.0), vec3(1.0, 0.985, 0.955), dr) * (0.9 + 0.1 * exp(-rd.y * rd.y * 9.0));
+    float yaw = atan(rd.z, rd.x);
+    float strip = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float a = abs(mod(yaw - float(k) * 2.094 - 0.4 + 3.14159, 6.28318) - 3.14159);
+      strip = max(strip, (1.0 - smoothstep(0.07, 0.13, a)) * smoothstep(-0.12, 0.0, rd.y) * (1.0 - smoothstep(0.55, 0.7, rd.y)));
+    }
+    float soft = smoothstep(0.72, 0.86, rd.y);
+    float sky = mix(0.42, 0.62, smoothstep(0.0, 0.7, rd.y));
+    float ground = mix(0.3, 0.1, smoothstep(-0.02, -0.5, rd.y));
+    float studio = rd.y < -0.02 ? ground : max(max(sky, strip * 1.3), soft * 1.35);
+    // the bright line where the floor meets the sky
+    studio += 0.35 * exp(-rd.y * rd.y * 900.0);
+    vec3 env = mix(vec3(0.93, 0.955, 1.0), vec3(1.0, 0.985, 0.955), dr) * studio;
     if (rd.y < -0.02) {
       float tf = -(vPos.y - uChromeYou.y) / rd.y;
       vec2 hit = vPos.xz + rd.xz * tf;
       float near = 1.0 - smoothstep(0.5, 1.4, length(hit - vPos.xz));
-      env = mix(env, vec3(0.8, 0.82, 0.85), near * 0.8);
+      env = mix(env, vec3(0.8, 0.82, 0.85) * ground * 2.0, near * 0.8);
+    }
+    // the room round it, when it's a wire box: where the reflected ray leaves the box, and the line there. The floor's
+    // grid a metre square, posts every two metres and a line every metre up the walls, the ceiling's struts at 1.5 m,
+    // all as gl/room-void.js wireLines lays them; the floor a pale grey-blue, the walls and ceiling the void's white.
+    if (uChromeBoxS.z > 0.5) {
+      vec2 U = uChromeBoxA.xy, V = uChromeBoxA.zw, o = vPos.xz - uChromeBox0.xy;
+      vec3 lp = vec3(dot(o, U), vPos.y - uChromeBox0.z, dot(o, V)), ld = vec3(dot(rd.xz, U), rd.y, dot(rd.xz, V));
+      vec3 hiB = vec3(uChromeBoxS.x, uChromeBox0.w, uChromeBoxS.y);
+      vec3 inv = 1.0 / max(abs(ld), vec3(1e-5)) * sign(ld + 1e-7);
+      vec3 tx = max((vec3(0.0) - lp) * inv, (hiB - lp) * inv);
+      float te = min(min(tx.x, tx.y), tx.z);
+      vec3 hp = lp + ld * te;
+      float face = tx.y <= min(tx.x, tx.z) ? (ld.y < 0.0 ? 0.0 : 2.0) : 1.0;
+      vec2 g; vec2 stepG;
+      if (face < 0.5) { g = hp.xz; stepG = vec2(uChromeBoxS.x / max(1.0, floor(uChromeBoxS.x + 0.5)), uChromeBoxS.y / max(1.0, floor(uChromeBoxS.y + 0.5))); }
+      else if (face > 1.5) { g = hp.xz; stepG = vec2(uChromeBoxS.x / max(1.0, floor(uChromeBoxS.x / 1.5 + 0.5)), uChromeBoxS.y / max(1.0, floor(uChromeBoxS.y / 1.5 + 0.5))); }
+      else { bool side = tx.x < tx.z; float along = side ? hp.z : hp.x, len = side ? uChromeBoxS.y : uChromeBoxS.x; g = vec2(along, hp.y); stepG = vec2(len / max(1.0, floor(len / 2.0 + 0.5)), 1.0); }
+      // a line 3 cm wide, as the room draws them; where a curve packs the lines tighter than a pixel apart, the grid's
+      // average instead (a few percent of cyan), or the whole body goes blue
+      vec2 gq = g / stepG, gd = abs(fract(gq + 0.5) - 0.5) * stepG;
+      vec2 px2 = max(fwidth(g), vec2(1e-4));
+      const float wide = 0.015;
+      vec2 l2 = 1.0 - smoothstep(vec2(wide) - px2 * 0.5, vec2(wide) + px2 * 0.5, gd);
+      vec2 dense = smoothstep(vec2(0.12), vec2(0.45), px2 / stepG);
+      l2 = mix(l2, 2.0 * wide / stepG, dense);
+      float ln = max(l2.x, l2.y);
+      // (the wall's top edge, which the line every metre misses when the room's height isn't whole)
+      if (face > 0.5 && face < 1.5) ln = max(ln, (1.0 - smoothstep(wide - px2.y * 0.5, wide + px2.y * 0.5, abs(hp.y - uChromeBox0.w))) * (1.0 - dense.y));
+      vec3 surf = face < 0.5 ? vec3(0.84, 0.87, 0.91) : vec3(0.95, 0.965, 1.0);
+      surf *= (0.9 + 0.1 * dr) * (face < 0.5 ? ground * 2.2 : studio * 1.1);
+      env = mix(surf, vec3(0.1, 0.6, 1.0), 0.9 * ln * (1.0 - smoothstep(9.0, 22.0, te)));
     }
     // what stands in it: the nearer hit of two upright capsules
     float best = 1e9; vec3 hitC = env;
@@ -2670,26 +3010,156 @@ void main() {
       }
     }
     if (best < 1e8) env = mix(env, hitC, 0.92);
-    // a mirror goes dark at its grazing edge in a white room, or there's no silhouette at all
-    float graze = 1.0 - max(dot(n, v), 0.0);
-    env = mix(env, vec3(0.06, 0.065, 0.08), smoothstep(0.45, 0.92, graze) * 0.9);
-    // the lamp's highlight, hard, as the house draws metal
-    env += step(0.5, dot(spec, vec3(0.333))) * vec3(0.9);
-    // and the black void's light taken out with the rest of it
-    c = mix(env * vec3(1.0, 0.985, 0.96), env * 0.05, uChromeDark);
+    // metal's Fresnel: mercury reflects about three quarters of the light head-on, a touch cool, and all of it at the
+    // grazing edge, so the rim brightens toward what it reflects. Only the last sliver of the silhouette is inked.
+    float ndv = max(dot(n, v), 0.0), graze = 1.0 - ndv;
+    env *= mix(vec3(0.72, 0.74, 0.78), vec3(1.0), pow(graze, 5.0));
+    // mercury tone: a smooth S from a dark blue-grey to silver, so the mids keep their gradient and the strips and the
+    // softbox burn bright (the old curve, a pow of 11, crushed the white room to one grey)
+    vec3 x = clamp((env - 0.12) / 0.95, 0.0, 1.0);
+    vec3 merc = mix(vec3(0.05, 0.06, 0.075), vec3(0.95, 0.965, 1.0), x * x * (3.0 - 2.0 * x));
+    merc += max(env - 1.07, 0.0) * 0.8;
+    merc = mix(merc, vec3(0.03, 0.035, 0.045), smoothstep(0.9, 0.985, graze) * 0.85);
+    // the lamp: a tight hot core with a soft halo round it (two GGX lobes), as wet metal catches a light
+    vec3 hv = normalize(key + v);
+    float ndh = max(dot(normalize(nw), hv), 0.0), ndh2 = ndh * ndh;
+    float a1 = 0.0036, d1 = ndh2 * (a1 - 1.0) + 1.0;
+    float a2 = 0.09, d2s = ndh2 * (a2 - 1.0) + 1.0;
+    float sl = max(dot(n, key), 0.0);
+    merc += vec3(1.0, 0.98, 0.95) * sl * (min(a1 / (3.14159 * d1 * d1), 60.0) * 0.03 + a2 / (3.14159 * d2s * d2s) * 0.05);
+    env = merc;
+    c = mix(env, env * 0.05, uChromeDark);
     glow = vec3(0.0);
+    // an eye stalk's knurled focus ring, its dark bands and its coiled cable: gunmetal, ridged round, the room
+    // only a glint on each ridge
+    if (piece == ${FIG_PIECE.camring}) {
+      float kn = step(0.5, fract(vUv.x * 96.0)), dia = step(0.5, fract(vUv.x * 48.0 + vUv.y * 160.0));
+      c = env * vec3(0.62, 0.63, 0.66) * (0.55 + 0.45 * kn * (0.6 + 0.4 * dia)) + step(0.5, dot(spec, vec3(0.333))) * vec3(0.5) * kn;
+    }
+    // a built body (figure.js robotMesh), all of it chrome: its dark parts a darker mirror, its cables ribbed mirror
+    // conduit; its plates the mirror with their seams cut in, a groove every 11 cm
+    // up and a few across, dark at the bottom; its visor dark glass with a thin slit of the eyes' warm light
+    if (piece == ${FIG_PIECE.robodark}) c = env * vec3(0.42, 0.43, 0.47) + step(0.5, dot(spec, vec3(0.333))) * vec3(0.4);
+    // carbon fibre: a 2x2 twill of 8 mm tows round the waist, each tow a little rounded and catching the light along
+    // its own run (the warp and the weft lit differently as the surface turns), under a clear coat that gives back a
+    // faint mirror of the room and a hard highlight. Far off, where a tow is under a pixel, the weave's average.
+    if (piece == ${FIG_PIECE.carbon}) {
+      vec2 wv = vec2(atan(vRest.x, vRest.z + 0.005) * 0.07, vRest.y) / 0.008;
+      vec2 cell = floor(wv), f = fract(wv);
+      bool warp = mod(cell.x + cell.y, 4.0) < 2.0;
+      float across = warp ? f.x : f.y, bulge = sqrt(max(0.0, 1.0 - pow(across * 2.0 - 1.0, 2.0)));
+      float sheenW = 0.5 + 0.5 * n.y, sheenF = 0.5 + 0.5 * abs(dot(n, normalize(vec3(-v.z, 0.0, v.x) + 1e-4)));
+      float tow = (warp ? sheenW : sheenF) * (0.35 + 0.65 * bulge);
+      float fine = 1.0 - smoothstep(0.6, 1.2, max(fwidth(wv.x), fwidth(wv.y)));
+      tow = mix(0.45, tow, fine);
+      float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+      c = vec3(0.012, 0.013, 0.016) + vec3(0.16, 0.165, 0.18) * tow * tow + env * (0.03 + 0.45 * fr) * (1.0 - uChromeDark);
+      c += step(0.55, dot(spec, vec3(0.333))) * vec3(0.75);
+    }
+    if (piece == ${FIG_PIECE.cable}) c = env * vec3(0.5, 0.51, 0.55) * (0.6 + 0.4 * step(0.5, fract(vUv.y * 140.0))) + step(0.5, dot(spec, vec3(0.333))) * vec3(0.3);
+    if (piece == ${FIG_PIECE.roboplate}) {
+      vec2 gq = vec2(vRest.y / 0.11 + 0.37, abs(vRest.x) / 0.15 + 0.12);
+      vec2 gd = abs(fract(gq + 0.5) - 0.5) / max(fwidth(gq), vec2(1e-4));
+      float seam = 1.0 - smoothstep(0.35, 1.2, min(gd.x, gd.y));
+      c = mix(c, c * 0.16, seam * 0.85);
+    }
+    if (piece == ${FIG_PIECE.visor}) {
+      float gAll = (uLensG[0] + uLensG[1] + uLensG[2] + uLensG[3] + uLensG[4] + uLensG[5]) / 6.0, fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+      c = vec3(0.018, 0.02, 0.028) + env * (0.04 + 0.3 * fr);
+      float slit = exp(-pow((vRest.y - 1.611) / 0.0045, 2.0)) * (1.0 - smoothstep(0.026, 0.036, abs(vRest.x)));
+      glow += vec3(1.0, 0.52, 0.16) * gAll * slit * 1.6;
+      c += vec3(1.0, 0.62, 0.3) * gAll * slit * 0.8;
+    }
+    // coming into being (gl/room-people.js stalkBones): a wireframe of it builds from its toes to the top of its head,
+    // cyan lines on the white, and the chrome fills in behind it from the feet; nothing above the wire's front. Then,
+    // until its eyes are on, its mirror is duller
+    if (uWake < 1.0) {
+      // (the print's clock: 0 to 1 over the first 0.15 of the wake; the wire front eases in and out, the fill trails it)
+      float pk = clamp(uWake / 0.15, 0.0, 1.0);
+      float pw = clamp(pk / 0.7, 0.0, 1.0), ps = clamp((pk - 0.3) / 0.7, 0.0, 1.0);
+      float hw = -0.05 + pw * pw * (3.0 - 2.0 * pw) * 2.75, hs = -0.05 + ps * ps * (3.0 - 2.0 * ps) * 2.75;
+      // sparks spat off the front as it climbs: a few cells near it lit for a moment, above it as well as below
+      vec3 sc = floor(vRest * vec3(38.0, 46.0, 38.0));
+      float sh = fract(sin(dot(sc, vec3(12.9898, 78.233, 37.719)) + floor(uWake * 900.0) * 0.618) * 43758.5453);
+      float nearF = exp(-pow((vRest.y - hw) / 0.09, 2.0)) * step(hw, 2.6);
+      bool spark = sh > 0.93 - 0.05 * nearF && nearF > 0.25;
+      if (vRest.y > hw && !(spark && vRest.y < hw + 0.07)) discard;
+      if (vRest.y > hs) {
+        // the wire: a finer cage than the shell's, a band of it ahead of the fill, the rim always drawn
+        vec3 wq = vRest / vec3(0.032, 0.04, 0.032);
+        vec3 wd = abs(fract(wq - 0.5) - 0.5) / max(fwidth(wq), vec3(1e-4));
+        float wl = 1.0 - smoothstep(0.8, 1.8, min(min(wd.x, wd.y), wd.z)), rimW = smoothstep(0.7, 0.9, 1.0 - max(dot(n, v), 0.0));
+        // scan slices flickering on behind the front, as if it's being read line by line
+        float slice = step(0.6, fract(sin(floor(vRest.y * 70.0) * 91.7 + floor(uWake * 600.0)) * 4375.85)) * exp(-(hw - vRest.y) / 0.25);
+        if (max(max(wl, rimW), slice) < 0.3 && !spark) discard;
+        c = mix(vec3(0.05, 0.62, 1.0), vec3(0.55, 0.95, 1.0), max(rimW, slice));
+        glow += vec3(0.1, 0.7, 1.0) * (0.5 + 0.9 * slice);
+      }
+      if (spark) { c = vec3(0.85, 1.0, 1.0); glow += vec3(0.7, 1.0, 1.0) * 2.5; }
+      // the front white-hot, rings of afterglow falling back from it, and the fill's own seam
+      float rings = 0.0;
+      for (int k = 1; k <= 3; k++) { float ry = hw - float(k) * 0.16 * (1.0 + 0.4 * float(k)); rings += exp(-pow((vRest.y - ry) / 0.012, 2.0)) * (0.9 - 0.25 * float(k)); }
+      glow += vec3(0.4, 0.92, 1.0) * (exp(-pow((vRest.y - hw) / 0.03, 2.0)) * 3.2 + rings * step(vRest.y, hw)) * step(hw, 2.6) * (0.85 + 0.15 * sin(uWake * 2400.0));
+      glow += vec3(0.4, 0.92, 1.0) * exp(-pow((vRest.y - hs) / 0.05, 2.0)) * step(hs, 2.6) * 2.0;
+      c = mix(c * vec3(0.66, 0.68, 0.72), c, smoothstep(0.15, 0.28, uWake) * step(vRest.y, hs) + step(hs, vRest.y));
+    }
   }
-  if (uOutline > 0.5) {
+  // an eye stalk's glass (figure.js stalkMesh: which eye in its aux, the point on the glass in its uv)
+  if (piece == ${FIG_PIECE.camlens}) {
+    int eye = int(clamp(floor((vAux - ${FIG_PIECE.camlens}.0) / 0.035 + 0.5), 0.0, 11.0));
+    vec3 rd = reflect(-v, n);
+    vec3 envL = mix(vec3(0.93, 0.955, 1.0), vec3(1.0, 0.985, 0.955), 0.5 + 0.5 * rd.x) * (1.0 - uChromeDark * 0.95);
+    vec3 gl2;
+    c = lensGlass(vUv, eye, n, v, envL, gl2);
+    glow = gl2;
+    ink = 0.0;
+  }
+  // where the made body ends: the laser's line, or on an arm still being made, its own line from the shoulder down
+  float lineY = uLaserY, side = uPrintUp > 0.5 ? -1.0 : 1.0;
+  // (the arm is the wireframe's own arm and hand, wArm/wHand below: past 0.205 beside the chest, 0.15 below it. At 0.205
+  // all the way down, the forearm's inner half and the hand printed with the body, and the outer half later)
+  bool onArm = uPrintUp > 0.5 && abs(vRest.x) > (vRest.y > 1.19 ? 0.205 : 0.15) && vRest.y > 0.55 && vRest.y < 1.5;
+  if (onArm) { float k = vRest.x > 0.0 ? uArmK.x : uArmK.y; if (k < 1.0) { lineY = 1.52 - k * 0.9; side = 1.0; } }
+  bool made = side > 0.0 ? vRest.y >= lineY : vRest.y < lineY;
+  if (uOutline > 0.5 && made) {
+    // printed: the body as it is, the line hot where the laser is, a cyan afterglow fading back from it
+    float dp = (vRest.y - lineY) * side;
+    c += vec3(0.6, 1.0, 1.0) * exp(-dp * dp / 0.0005) * 2.6 + vec3(0.15, 0.75, 1.0) * exp(-dp / 0.09) * 0.7;
+  }
+  if (uOutline > 0.5 && !made) {
     float rim = pow(1.0 - max(dot(n, v), 0.0), 1.6);
     float scan = 1.0 - smoothstep(0.0, 0.16, abs(fract(vRest.y * 11.0 - uOutlineT * 0.35) - 0.5) * 2.0);
     vec3 cell = floor(vRest * 70.0);
     float tw = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     float glit = step(0.975, fract(tw + uOutlineT * 0.4 * (0.5 + tw)));
-    vec3 core = vec3(0.5, 0.78, 1.0);
-    c = mix(core * 0.45, vec3(0.86, 0.97, 1.0) * 1.7, rim) + core * scan * 0.3 + vec3(1.0) * glit * 0.8;
+    // A WIREFRAME (the In Between's new arrival): only the lines of a grid on the rest frame are drawn, rings round
+    // every limb and lines along it, about a pixel wide off the derivatives, and the silhouette. Between them, nothing.
+    // The hands are what you look at longest, a forearm's length from your eyes, and at the body's 4.5 cm a palm got
+    // two lines: there the cage is four times as fine (as handSkin finds the hand: out past the hips, below the wrist's
+    // strap), and each finger and the thumb gets rings along it off its own length (vAux) and lines along its sides.
+    bool wHand = abs(vRest.x) > 0.15 && vRest.y < 0.885 && vRest.y > 0.55;
+    // (the arms between them as fine as the hands, so the forearm you see past your wrist carries the same cage. The
+    // forearm hangs at x 0.195, so its inner face is at about 0.155: below the elbow, where the waist is narrower than
+    // that, the cut is the hand's 0.15, or the inner half kept the body's coarse grid; beside the chest it's 0.205)
+    bool wArm = !wHand && abs(vRest.x) > (vRest.y > 1.19 ? 0.205 : 0.15) && vRest.y < 1.5 && vRest.y > 0.55;
+    vec3 gq = vRest / (wHand ? vec3(0.011, 0.013, 0.011) : wArm ? vec3(0.012, 0.014, 0.012) : vec3(0.045, 0.06, 0.045));
+    vec3 gd = abs(fract(gq - 0.5) - 0.5) / max(fwidth(gq), vec3(1e-4));
+    float wire = 1.0 - smoothstep(1.0, 2.1, min(min(gd.x, gd.y), gd.z));
+    if (wHand && vAux < -0.5 && vUv.y > 1.5 && vUv.y < 2.5) {
+      vec2 fq = vec2((-vAux - 1.0) * 6.0, vUv.x * 4.0);
+      vec2 fd = abs(fract(fq - 0.5) - 0.5) / max(fwidth(fq), vec2(1e-4));
+      wire = max(wire, 1.0 - smoothstep(1.0, 2.1, min(fd.x, fd.y)));
+    }
+    float edge = smoothstep(0.74, 0.92, rim);
+    if (max(wire, edge) < 0.3) discard;
+    // (a deep cyan-blue, so it reads on the In Between's white; the silhouette brighter)
+    vec3 core = vec3(0.06, 0.5, 0.92);
+    c = mix(core * 0.8, vec3(0.35, 0.85, 1.0), edge) + core * scan * 0.3 + vec3(0.6, 0.95, 1.0) * glit * 0.6;
     if (uOutlineForm < 1.0) {
-      // each grain's turn: its own hash, and later the further it is from the hands (rest x out along the arms)
-      float turn = tw * 0.55 + (1.0 - smoothstep(0.1, 0.75, abs(vRest.x))) * 0.45;
+      // each grain's turn: its own hash, and later the further it is from the hands (rest x out along the arms) and
+      // from the feet, so it builds in from both and meets at the chest
+      float fromHands = 1.0 - smoothstep(0.1, 0.75, abs(vRest.x)), fromFeet = clamp(vRest.y / 1.75, 0.0, 1.0);
+      float turn = tw * 0.3 + min(fromHands, fromFeet) * 0.7;
       float lead = uOutlineForm * 1.15 - turn;
       if (lead < 0.0) discard;
       c += vec3(1.0) * (1.0 - smoothstep(0.0, 0.08, lead)) * 2.2;
@@ -2720,6 +3190,10 @@ layout(location = 2) in vec2 aUv;
 layout(location = 5) in float aSlot;
 uniform vec3 uEyeI; uniform float uBack; uniform float uInkK;
 layout(location = 6) in float aAux;
+// the eye arms' welded normals (figure.js out.NI), so the shell stays closed over their hard edges; zero elsewhere
+layout(location = 9) in vec3 aNorI;
+// how high up its rest frame the line is drawn, for a figure being printed (INK_FS uInkCut)
+out float vInkY;
 // a growth (figure.js MUTATION_LOOK) is inked heavier than the body, as a comic draws the thing it wants you to see
 float growInk(float slot, float aux) { return abs(slot - ${FIG_SLOT.horn}.0) < 0.5 || (abs(slot) < 0.5 && aux > 16.5) || aBones.x > ${FIGURE_BONES.length}.0 - 0.5 ? 1.35 : 1.0; }
 // A bare arm has no line where it joins the shoulder. The shoulder is one form with the chest and the trapezius,
@@ -2752,14 +3226,15 @@ float trunkWidth(float slot, float aux, vec3 r, vec3 nr) {
   return 1.0 - smoothstep(1.27, 1.33, r.y) * max(smoothstep(0.11, 0.14, abs(r.x)) * max(side, notTop), smoothstep(0.15, 0.17, abs(r.x)));
 }
 ${FACELESS_GLSL}void main() {
-  vec3 aPos = aPos0, aNor = aNor0, aNorF = aNor0;
+  vec3 aPos = aPos0, aNor = dot(aNorI, aNorI) > 0.25 ? aNorI : aNor0, aNorF = aNor;
   faceless(aPos, aNor, aNorF, aSlot);
   // a cut vertex is gathered to the middle of the neck, so a triangle across the cut closes the neck over (a
   // vertex thrown off screen stretched those triangles across the frame)
   vec3 aPosC = headCut(aPos, aSlot) ? vec3(0.0, uNoHead, 0.0) : aPos;
+  vInkY = aPosC.y;
   mat3 hR; vec3 hO;
   handXf(aPosC, aAux, hR, hO);
-  vec3 p = hairSway(drape(skinAll(vec4(faceLift(mouthMorph(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aSlot, aUv), aSlot), 1.0)), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv), sn = skinAll(vec4(hR * aNor, 0.0));
+  vec3 p = polePress(hairSway(drape(skinAll(vec4(faceLift(mouthMorph(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aSlot, aUv), aSlot), 1.0)), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv)), sn = skinAll(vec4(hR * aNor, 0.0));
   float grow = growInk(aSlot, aAux) * trunkWidth(aSlot, aAux, aPosC, aNor);
   // an eye and its lids take no outline: the lids' dark undersides are its line
   if (aSlot > ${FIG_SLOT.eye}.0 - 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -2832,8 +3307,11 @@ const FIG_HEAD_SLOTS = new Set([FIG_SLOT.eye, FIG_SLOT.lid, FIG_SLOT.face, FIG_S
 const INK_FS = `#version 300 es
 precision highp float;
 uniform vec3 uCol;
+uniform float uInkCut;
+in float vInkY;
 out vec4 outColor;
-void main() { outColor = vec4(uCol, 1.0); }`;
+// (uInkCut is the cut plus 100, so its default 0 cuts nothing for anybody else drawn with this program)
+void main() { if (uInkCut > 0.5 && vInkY > uInkCut - 100.0) discard; outColor = vec4(uCol, 1.0); }`;
 // THE STAND-IN: the same body on the same bones, each slot its flat colour in the room's comic light, with no
 // paint, face or hair cards. The lit shader takes over a minute to compile the first time after it changes
 // (an empty driver cache) and a couple of seconds after that, and until it has, this is who's in the room:
@@ -2907,10 +3385,18 @@ export function warmFigure() {
 const NO_HOLD = new Float32Array(8);   // nothing held: the fingers bend free
 const NO_FLEX = new Float32Array(4);   // every joint straight: no muscle moves
 const NO_HAIR = [0, 0, 0];             // the hair at rest
+// each mesh key's hand scales (uHandK): what its hands were built at, so the fingers fold at their own joints
+const HAND_K = new WeakMap();
+function handKFor(key) {
+  if (!key || typeof key !== 'object') return handKOf(1);
+  let v = HAND_K.get(key);
+  if (!v) { v = handKOf(handScaleOf(key, 1), handScaleOf(key, -1), !!key.body?.spindly); HAND_K.set(key, v); }
+  return v;
+}
 export function createFigureLayer(gl, { half = false, panels = false } = {}) {
   // ⚠ NEVER WAITED ON. The lit shader is ~114k characters; until it has linked in the background the
   // people are drawn by the stand-in, and until that has, not at all (programs.js layerProgramAsync)
-  const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (u[n] ??= gl.getUniformLocation(P.p, n)) }; };
+  const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
   const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITB = prog(VS, FS_BODY, 'figure lit body'), LITH = prog(VS, FS_HEAD, 'figure lit head'), INK = prog(INK_VS, INK_FS, 'figure ink');
   // the body's first, then the head's with the hair cards last, which blend over what's behind them
   LITH.head = true;
@@ -2955,15 +3441,21 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
     const D = FIGURE_CUTS[r.key.cut] || FIGURE_CUTS.coat, sw = r.sway || [0, 0, 0], jg = r.jiggle || [0, 0, 0], sj = r.seatJ || [0, 0, 0], H = r.hands || handsOfGrip(r.grip);
     gl.uniform4fv(P.u('uBone'), r.rows);
     gl.uniform1f(P.u('uNoHead'), r.noHead || 0);
+    // her pole, in the room ([x, z, r, foot, top]), or none
+    { const q = r.pole; gl.uniform4f(P.u('uPole'), q ? q[0] : 0, q ? q[1] : 0, q ? q[2] : 0, q ? 1 : 0); gl.uniform2f(P.u('uPoleY'), q ? q[3] : 0, q ? q[4] : 0); }
     // a chrome figure's head is the faceless egg in every program that shares this vertex shader (stand-in, depth/shadow, lit, ink), so its shadow and depth match
     gl.uniform1f(P.u('uChrome'), r.chrome ? 1 : 0);
     gl.uniform4f(P.u('uDrape'), D.top.hem < 0.81 ? 1 : 0, D.front === 'open' ? 1 : 0, D.top.hem, r.floor ?? -10);
     gl.uniform3f(P.u('uSway'), sw[0], sw[1], sw[2]);
     gl.uniform4f(P.u('uBust'), jg[0], jg[1], jg[2], r.jiggle ? r.key.bust || 0 : 0);
     gl.uniform4f(P.u('uSeat'), sj[0], sj[1], sj[2], r.seatJ ? r.key.butt || 0 : 0);
+    gl.uniform1f(P.u('uSqueeze'), r.squeeze || 0);
+    const gj = r.groinJ || [0, 0, 0];
+    gl.uniform4f(P.u('uGroin'), gj[0], gj[1], gj[2], r.groinJ ? 1 : 0);
     const hj = r.hairJ || NO_HAIR; gl.uniform4f(P.u('uHair'), hj[0], hj[1], hj[2], r.hairJ ? hairLoose(r.key.style, r.key.beard) : 0);
-    { const h2 = r.hairJ2 || hj; gl.uniform3f(P.u('uHair2'), h2[0], h2[1], h2[2]); }
+    { const h2 = r.hairJ2 || hj, h3 = r.hairJ3 || h2, h4 = r.hairJ4 || h3; gl.uniform3f(P.u('uHair2'), h2[0], h2[1], h2[2]); gl.uniform3f(P.u('uHair3'), h3[0], h3[1], h3[2]); gl.uniform3f(P.u('uHair4'), h4[0], h4[1], h4[2]); }
     gl.uniform4fv(P.u('uHandL'), H.L); gl.uniform4fv(P.u('uHandR'), H.R); gl.uniform4fv(P.u('uHandX'), H.handX);
+    gl.uniform4fv(P.u('uHandK'), handKFor(r.key));
     gl.uniform4fv(P.u('uHoldL'), H.holdL || NO_HOLD); gl.uniform4fv(P.u('uHoldR'), H.holdR || NO_HOLD);
     gl.uniform1f(P.u('uOpenW'), D.openW || 1);
     gl.uniform4fv(P.u('uFlex'), r.flex || NO_FLEX);
@@ -2995,7 +3487,7 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
       gl.vertexAttribPointer(loc, size, type, normalized, 0, 0);
       return b;
     };
-    const bufs = [buf(F.P, 0, 3), buf(F.N, 1, 3), buf(F.UV, 2, 2), buf(F.B, 3, 4, gl.UNSIGNED_BYTE), buf(F.W, 4, 4), buf(new Float32Array(F.S), 5, 1), buf(F.A, 6, 1), buf(F.NF || F.N, 7, 3), buf(occlusion(F), 8, 1)];
+    const bufs = [buf(F.P, 0, 3), buf(F.N, 1, 3), buf(F.UV, 2, 2), buf(F.B, 3, 4, gl.UNSIGNED_BYTE), buf(F.W, 4, 4), buf(new Float32Array(F.S), 5, 1), buf(F.A, 6, 1), buf(F.NF || F.N, 7, 3), buf(occlusion(F), 8, 1), buf(F.NI || new Float32Array(F.P.length), 9, 3)];
     const ib = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     const cards = F.cards || { start: F.I.length, count: 0 }, opaque = cards.count ? cards.start : F.I.length;
@@ -3008,7 +3500,9 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
     for (let t = opaque; t < F.I.length; t++) I[at++] = F.I[t];
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    m = { vao, bufs, ib, n: F.I.length, cards, opaque, headN, nt: F.nt };
+    // (16-bit indices, or 32 for a figure past 65,535 vertices)
+    const wide = I instanceof Uint32Array;
+    m = { vao, bufs, ib, n: F.I.length, cards, opaque, headN, nt: F.nt, it: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, isz: wide ? 4 : 2 };
     meshes.set(k, m);
     return m;
   }
@@ -3145,10 +3639,11 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
       gl.useProgram(DEPTH.p);
       gl.uniformMatrix4fv(DEPTH.u('uVP'), false, vp);
       for (const r of recs) {
+        if ((r.wake ?? 1) < 0.15) continue;   // (a figure still printing in casts nothing yet)
         const m = meshOf(keyOf(r));
         pose(DEPTH, r);
         gl.bindVertexArray(m.vao);
-        gl.drawElements(gl.TRIANGLES, m.opaque, gl.UNSIGNED_SHORT, 0);
+        gl.drawElements(gl.TRIANGLES, m.opaque, m.it, 0);
       }
       gl.bindVertexArray(null);
       return true;
@@ -3164,10 +3659,14 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
         // a chrome figure's line follows its faceless head (FACELESS_GLSL); an outline of light has none
         gl.uniform1f(INK.u('uChrome'), r.chrome ? 1 : 0);
         if (r.outline) continue;
+        // a figure still printing in is inked as far as it's filled in, the line climbing with the chrome (the lit
+        // shader's own fill front, uWake: hs)
+        const wk = r.wake ?? 1, ps = Math.max(0, Math.min(1, (Math.min(1, wk / 0.15) - 0.3) / 0.7));
+        gl.uniform1f(INK.u('uInkCut'), wk < 0.15 ? 100 - 0.05 + ps * ps * (3 - 2 * ps) * 2.75 : 0);
         // the sculpted figure's forms and paint carry the drawing, so its outline is lighter
         gl.uniform1f(INK.u('uInkK'), r.key.sculpt ? 0.72 : 1);
         gl.bindVertexArray(m.vao);
-        gl.drawElements(gl.TRIANGLES, m.opaque, gl.UNSIGNED_SHORT, 0);
+        gl.drawElements(gl.TRIANGLES, m.opaque, m.it, 0);
       }
       gl.bindVertexArray(null);
     },
@@ -3181,13 +3680,16 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
         light(QUICK);
         gl.uniform3fv(QUICK.u('uShade'), HOUSE.shade);
         for (const r of recs) {
+          // the stand-in has no print front (uWake), so a figure still printing in isn't drawn by it at all: drawn
+          // whole, he blinked into view before the print began (the In Between's attendant, David 2026-12-01)
+          if ((r.wake ?? 1) < 0.15) continue;
           const m = meshOf(keyOf(r));
           pose(QUICK, r);
           gl.uniform3fv(QUICK.u('uCol'), r.col);
           gl.uniform1fv(QUICK.u('uSurf'), r.surf);
           gl.bindVertexArray(m.vao);
           // the hair cards come last, and the stand-in has none
-          gl.drawElements(gl.TRIANGLES, m.opaque, gl.UNSIGNED_SHORT, 0);
+          gl.drawElements(gl.TRIANGLES, m.opaque, m.it, 0);
           tris += m.nt;
         }
         gl.bindVertexArray(null);
@@ -3225,7 +3727,8 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
         gl.uniform3fv(LIT.u('uCol'), r.col);
         gl.uniform1fv(LIT.u('uSurf'), r.surf);
         gl.uniform1fv(LIT.u('uFab'), r.fab || NO_FAB);
-        gl.uniform1i(LIT.u('uMut'), r.mut || 0);
+        // (and CLAWED: claws grown from the nails, so the nails aren't painted under them)
+        gl.uniform1i(LIT.u('uMut'), (r.mut || 0) | (r.key?.body?.claws ? CLAWED : 0));
         gl.uniform3fv(LIT.u('uMutC'), r.mutCol || MUT_C);
         gl.uniform1i(LIT.u('uTat'), r.tat || 0);
         gl.uniform3fv(LIT.u('uTatC'), r.tatCol || TAT_C);
@@ -3235,11 +3738,11 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
         gl.uniform3fv(LIT.u('uIris'), r.iris);
         gl.uniform1i(LIT.u('uCut'), Math.max(0, FIGURE_CUT_NAMES.indexOf(r.key.cut)));
         const C = FIGURE_CUTS[r.key.cut] || FIGURE_CUTS.coat;
-        gl.uniform4f(LIT.u('uCutY'), C.top.hem, C.sleeve ? C.sleeve.cuff : 1.5, r.key.gear?.pads ? 1 : 0, r.gloves ? 1 : 0);
+        gl.uniform4f(LIT.u('uCutY'), C.top.hem, C.sleeve ? C.sleeve.cuff : 1.5, r.key.gear?.pads ? 1 : 0, r.gloves === 'full' ? 2 : r.gloves ? 1 : 0);
         // (whole for the mature layer, and whole under the censor's boxes, which are then all that hides it)
         gl.uniform1f(LIT.u('uMature'), globalThis.__figureMature || panelsOn() ? 1 : 0);
         { const own = !panelsOn(); gl.uniform2f(LIT.u('uBare'), own && r.key.wear?.top === false ? 1 : 0, own && r.key.wear?.legs === false ? 1 : 0); }
-        gl.uniform2f(LIT.u('uNip'), r.nip ? r.nip[0] : 0.09, r.nip ? r.nip[1] : 1.28);
+        gl.uniform4f(LIT.u('uNip'), r.nip ? r.nip[0] : 0.09, r.nip ? r.nip[1] : 1.28, r.nip?.[2] ?? 1, r.nip?.[3] ?? 1);
         { const N = r.neck || C.neckline; gl.uniform4f(LIT.u('uNeck'), N ? N[0] : 0, N ? N[1] : 0, N ? N[2] : 0, r.key.bust ?? (r.key.build === 'woman' ? 0.35 : 0)); }
         { const S = r.slit; gl.uniform4f(LIT.u('uSlit'), S ? S[0] : 0, S ? S[1] : 0, S ? S[2] : 0, S ? 1 : 0); }
         gl.uniform4f(LIT.u('uCutF'), FRONT_KIND[C.front] || 0, C.rib || 0, C.quilt ? 1 : 0, C.vent ? 1 : 0);
@@ -3253,8 +3756,16 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
         gl.uniform1f(LIT.u('uOutline'), r.outline ? 1 : 0);
         if (r.outline) gl.uniform1f(LIT.u('uOutlineT'), (performance.now() / 1000) % 1000);
         gl.uniform1f(LIT.u('uOutlineForm'), r.outline ? r.outlineForm ?? 1 : 1);
+        gl.uniform1f(LIT.u('uLaserY'), r.outline ? r.printAt ?? 99 : 99);
+        gl.uniform1f(LIT.u('uPrintUp'), r.outline && r.printUp ? 1 : 0);
+        gl.uniform2f(LIT.u('uArmK'), r.outline && r.armK ? r.armK[0] : 1, r.outline && r.armK ? r.armK[1] : 1);
         { const M = r.chrome; gl.uniform1f(LIT.u('uChrome'), M ? 1 : 0);
-          if (M) { gl.uniform4fv(LIT.u('uChromeYou'), M.you || NO_CAP); gl.uniform4fv(LIT.u('uChromeObj'), M.obj || NO_CAP); gl.uniform2f(LIT.u('uChromeH'), M.youH || 1.75, M.objH || 2); gl.uniform3fv(LIT.u('uChromeYouC'), M.youC || [0.12, 0.14, 0.18]); gl.uniform1f(LIT.u('uChromeDark'), M.dark || 0); gl.uniform1f(LIT.u('uChromeT'), M.t || 0); } }
+          if (M) { gl.uniform4fv(LIT.u('uChromeYou'), M.you || NO_CAP); gl.uniform4fv(LIT.u('uChromeObj'), M.obj || NO_CAP); gl.uniform2f(LIT.u('uChromeH'), M.youH || 1.75, M.objH || 2); gl.uniform3fv(LIT.u('uChromeYouC'), M.youC || [0.12, 0.14, 0.18]); gl.uniform1f(LIT.u('uChromeDark'), M.dark || 0); gl.uniform1f(LIT.u('uChromeT'), M.t || 0);
+            const X = M.box; gl.uniform3f(LIT.u('uChromeBoxS'), X ? X.w : 0, X ? X.d : 0, X ? 1 : 0);
+            if (X) { gl.uniform4f(LIT.u('uChromeBox0'), X.o[0], X.o[1], X.floor, X.h); gl.uniform4f(LIT.u('uChromeBoxA'), X.u[0], X.u[1], X.v[0], X.v[1]); } } }
+        // an eye stalk's lenses and how far the figure has come to life (gl/room-people.js stalkBones)
+        gl.uniform1f(LIT.u('uWake'), r.wake ?? 1);
+        if (r.lens?.g) { gl.uniform1fv(LIT.u('uLensG'), r.lens.g); gl.uniform1fv(LIT.u('uLensP'), r.lens.p); }
         gl.uniform4fv(LIT.u('uFaceV'), r.faceV || [1, 1, 0.8, 0]);
         gl.uniform1f(LIT.u('uAge'), r.age || 0);
         gl.uniform1f(LIT.u('uGrit'), r.grit || 0);
@@ -3269,16 +3780,17 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
         gl.uniform4fv(LIT.u('uBeardA'), r.beardA || [0, 0, 0, 0]);
         gl.uniform3fv(LIT.u('uBeardB'), r.beardB || [0, 0, 0]);
         const So = r.key.sculpt && r.key.weight !== null && r.key.weight !== undefined ? somaOf(r.key.weight) : null;
+        gl.uniform1f(LIT.u('uDef'), r.key.sculpt && r.key.def != null ? r.key.def : 1);
         gl.uniform3f(LIT.u('uSoma'), So ? Math.max(0, Math.min(1, (So.muscle - 0.55) / 1.15)) : 0, So ? So.ribs : 0, So ? So.fat : 0);
         gl.uniform3fv(LIT.u('uTrim'), r.trim || [0.02, 0.02, 0.02]);
         gl.uniform3fv(LIT.u('uTie'), r.tie || [-1, -1, -1]);
         gl.uniform1f(LIT.u('uShoe'), r.key.boots === 'dress' ? 2 : r.key.boots === 'trainer' ? 3 : 0);
         gl.bindVertexArray(m.vao);
         if (LIT.head) {
-          gl.drawElements(gl.TRIANGLES, m.headN, gl.UNSIGNED_SHORT, 0);
-          if (m.n > m.opaque) gl.drawElements(gl.TRIANGLES, m.n - m.opaque, gl.UNSIGNED_SHORT, m.opaque * 2);
+          gl.drawElements(gl.TRIANGLES, m.headN, m.it, 0);
+          if (m.n > m.opaque) gl.drawElements(gl.TRIANGLES, m.n - m.opaque, m.it, m.opaque * m.isz);
           tris += m.nt;
-        } else if (m.opaque > m.headN) gl.drawElements(gl.TRIANGLES, m.opaque - m.headN, gl.UNSIGNED_SHORT, m.headN * 2);
+        } else if (m.opaque > m.headN) gl.drawElements(gl.TRIANGLES, m.opaque - m.headN, m.it, m.headN * m.isz);
       }
       }
       gl.bindVertexArray(null);

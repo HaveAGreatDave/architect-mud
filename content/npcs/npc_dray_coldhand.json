@@ -158,7 +158,8 @@
       "two thermal shirts, one of them inside out",
       "long johns and boxers"
     ],
-    "personality": "labourer"
+    "personality": "labourer",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u6_4",

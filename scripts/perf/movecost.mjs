@@ -71,13 +71,46 @@ if (args.includes('--why')) scene.ws.armKeepWhy.on = true;
 let hook = null;
 const GLW = args.includes('--gl');
 let glWritten = 0;
+// `--tally`: each buffer write charged to the first caller outside stream.js and retain.js, as file:function
+const byCaller = (n) => {
+  const T = globalThis.__solidsTally; if (!T || !T.sig) return;
+  const st = (new Error().stack || '').split('\n').slice(2);
+  const f = st.find((l) => /panels\//.test(l) && !/stream\.js|retain\.js/.test(l)) || st[0] || '?';
+  const m = f.match(/at (\S+) .*?([\w-]+\.js)/) || f.match(/([\w-]+\.js)/);
+  const k = m ? (m[2] ? m[2] + ':' + m[1] : m[1]) : f.trim();
+  (T.bufs || (T.bufs = {}))[k] = (T.bufs[k] || 0) + n;
+};
+// `--who`: samples where bare { p, rgb, a } solids are pushed (one in 20), by the file:line that made them
+if (args.includes('--who')) {
+  const push0 = Array.prototype.push; let k = 0; globalThis.__whoTally = {};
+  Array.prototype.push = function (...xs) {
+    const q = xs[0];
+    // `--who strokes`: stroke records ({ a, b, w }) instead, the streamed ones only (no world width `wr`)
+    const want = args[args.indexOf('--who') + 1] === 'strokes'
+      ? q && q.a && q.b && q.w !== undefined && !q.wr && Array.isArray(q.a)
+      : q && q.p && q.rgb && q.a !== undefined && !q.n;
+    // strokes: where each record was first pushed, then counted when context.js streams it (`rest`, not a group)
+    if (want && xs.length === 1 && args[args.indexOf('--who') + 1] === 'strokes') {
+      const O = globalThis.__whoOrigin || (globalThis.__whoOrigin = new WeakMap());
+      const st = (new Error().stack || '').split('\n').slice(2, 5).map((l) => (l.match(/[\w-]+\.js:\d+/) || [])[0]);
+      if (!O.has(q)) O.set(q, st.join(' < '));
+      else if (/^context\.js/.test(st[0] || '')) { const o = 'streamed from ' + O.get(q); globalThis.__whoTally[o] = (globalThis.__whoTally[o] || 0) + 1; }
+      return push0.apply(this, xs);
+    }
+    if (want && xs.length === 1 && (++k % 20) === 0) {
+      const st = (new Error().stack || '').split('\n').slice(2, 5).map((l) => (l.match(/[\w-]+\.js:\d+/) || [])[0]).join(' < ');
+      globalThis.__whoTally[st] = (globalThis.__whoTally[st] || 0) + 20;
+    }
+    return push0.apply(this, xs);
+  };
+}
 if (GLW) {
   // The pass makes its own canvases through document.createElement, so they get the fake context too.
   const fns = {
     createBuffer: () => ({}), createVertexArray: () => ({}), createTexture: () => ({}), createFramebuffer: () => ({}), createRenderbuffer: () => ({}),
     createShader: () => ({}), createProgram: () => ({}),
-    bufferData: (t, size) => { if (typeof size !== 'number' && size && size.length) glWritten += size.length; },
-    bufferSubData: (t, off, data, src = 0, len) => { glWritten += len ?? (data.length - src); },
+    bufferData: (t, size) => { if (typeof size !== 'number' && size && size.length) { glWritten += size.length; byCaller(size.length); } },
+    bufferSubData: (t, off, data, src = 0, len) => { const n = len ?? (data.length - src); glWritten += n; byCaller(n); },
     getProgramParameter: () => true, getShaderParameter: () => true, getExtension: () => null, isContextLost: () => false,
     getUniformLocation: () => ({}), getAttribLocation: () => 1,
     // ⚠ THE NAME, NOT THE NUMBER: the proxy hands constants back as their names, so gl.FRAMEBUFFER_COMPLETE
@@ -125,8 +158,21 @@ const footView = () => {
   return { external: true, hideOwnShip: true, deckOverhead: true, airport: 'default', tune: { ...FOOT_TUNE }, nearMax: FOOT_NEAR,
     freeCam: { x: 0.3, y: 0, z: FPS_EYE, yaw: H0, pitch: 0, roll: 0, fov: 1 } };
 };
-const v0 = scene.view(at, seat, { hour: Number(opt('--hour', 13)), heading: H0, ...roomView(), ...footView() });
+// `--people N`: N pedestrians as the server sends them, stood on open ground within 8 tiles, seeded from the
+// place (the Modelshop's routePeople, so the same crowd the marrow-foot route draws). The game had 107 on Marrow.
+// ⚠ UNDER THE FAKE WEBGL THEY AREN'T DRAWN: the figure bake never finishes here, so `actors` reads 0 and the
+// paint only pays for placing them. Their real cost is the Modelshop's marrow-foot-game route, on a GPU.
+const PEOPLE = Number(opt('--people', 0));
+const peopleView = async () => {
+  if (!PEOPLE) return {};
+  const { routePeople } = await import(new URL('../../tools/modelshop/routes.js', import.meta.url).href);
+  const W = JSON.parse(readFileSync(new URL('../../client/game/flightsim-world.json', import.meta.url), 'utf8'));
+  const [px, py] = Array.isArray(at) ? at : PLACES[at];
+  return { actors: routePeople({ from: [px, py], people: PEOPLE }, [[px, py]], W.cells) };
+};
+const v0 = scene.view(at, seat, { hour: Number(opt('--hour', 13)), heading: H0, ...roomView(), ...footView(), ...(await peopleView()) });
 // `--tally`: the loose solids records each frame streams, by their keys (gl/context.js uploadSolids). Needs --gl.
+globalThis.__frameLate = {};
 if (args.includes('--tally')) globalThis.__solidsTally = { sig: {}, dist: {} };
 const TUNE_V = (opt('--tune', '') || '').split(',').filter(Boolean);
 if (ROOM != null) for (const kv of TUNE_V) { const [k, v] = kv.split('='); v0.tune[k] = Number(v); }
@@ -150,7 +196,7 @@ let tNow = t0;
 const PROF = args.includes('--prof'), ROWS = args.includes('--rows');
 if (PROF) { globalThis.performance = clock; scene.ws.setWindshieldProfiler(true); }
 else globalThis.performance = { ...clock, now: () => tNow };
-const PHASES = ['world:build', 'world:sweep', 'world:occlude', 'world:shadow', 'world:arms', 'world:street', 'world:fauna', 'world:gl', 'surfaces', 'ground'];
+const PHASES = ['world:build', 'world:sweep', 'world:occlude', 'world:shadow', 'world:arms', 'world:street', 'world:fauna', 'world:gl', 'surfaces', 'ground', 'street:kit', 'street:lamps', 'street:signals', 'street:actors', 'street:rooms'];
 const st = scene.ws.armKeepStats, snap = () => ({ ...st });
 const rows = [];
 // Straight north at about the seat's speed in tiles a frame. Between resends the window stays put and
@@ -214,5 +260,9 @@ if (globalThis.__solidsTally) {
   const T = globalThis.__solidsTally, n = T.frames || 1, per = (x) => Math.round((x || 0) / n);
   console.log(`  solids/frame: loose ${per(T.loose)}, groups ${per(T.groups)} (${per(T.groupRecs)} records), inst ${per(T.inst)}, actors ${per(T.actors)}`);
   for (const [k, v] of Object.entries(T.sig).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`    ${String(per(v)).padStart(6)}  ${k}`);
+  if (T.dist) { console.log('  loose records by kind and distance (tiles):'); for (const [k, v] of Object.entries(T.dist).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`    ${String(per(v)).padStart(6)}  ${k}`); }
+  if (T.bufs) { console.log('  floats written/frame by buffer size class:'); for (const [k, v] of Object.entries(T.bufs).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`    ${String(per(v)).padStart(8)}  ${k}`); }
 }
+if (globalThis.__frameLate) console.log('  late frames (frameBudget):', JSON.stringify(globalThis.__frameLate));
+if (globalThis.__whoTally) { console.log(`  bare { p, rgb, a } pushes over ${FRAMES} frames, sampled:`); for (const [k, v] of Object.entries(globalThis.__whoTally).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`    ${String(Math.round(v / FRAMES)).padStart(6)}/frame  ${k}`); }
 if (args.includes('--rows')) for (const r of rows) console.log(JSON.stringify(r));

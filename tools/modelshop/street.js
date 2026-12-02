@@ -163,7 +163,7 @@ export async function street(opts = {}) {
   const wasGl = RENDER_TUNE.gl, wasFloor = RENDER_TUNE.glFloor;
   RENDER_TUNE.gl = gl; RENDER_TUNE.glFloor = gl;
   try {
-    paintWindshield('__street', {
+    const V = {
       cls: S.cls, phase: 'cruise', worldBlend: 1,
       // ⚠ EYE HEIGHT IS THE KNOB THAT DECIDES WHAT YOU ARE JUDGING. A cab sits at 0.12 and sees a
       // shopfront; lift it to 0.4 and you are judging rooflines from a place no player stands. It
@@ -193,7 +193,10 @@ export async function street(opts = {}) {
       // ⚠ THE CENTRE IS A TILE AND THE OFFSET IS WHERE YOU STAND INSIDE IT. A fractional `y` would
       // miss every cell (the snapshot is keyed on integers) and paint an empty world, so standing
       // half a tile back from a shopfront is `off: { y: -0.5 }`, never `y: 909.5`.
-      mapCenter: { x, y }, mapOffset: opts.off || { x: 0, y: 0 },
+      // ⚠ BUT NOT FOR THE FREE CAMERA, which already stands at `off` (freeCam.x/y above): the street view on foot
+      // gives the renderer a zero mapOffset and the eye in freeCam alone (freelook-view.js), and with both the world
+      // moved under the eye, so __interiors stood you outside the building you asked to be in (2026-11-28).
+      mapCenter: { x, y }, mapOffset: S.free ? { x: 0, y: 0 } : opts.off || { x: 0, y: 0 },
       // ⚠ BOTH, OR NEITHER COUNTS. The deck needs the field AND the ship's world position; with
       // either missing it returns on its first line and the sky is empty with nothing to say so.
       wxField: opts.wxField === null ? null : (opts.wxField || skyField(weather, x, y)), acX: x, acY: y,
@@ -206,7 +209,10 @@ export async function street(opts = {}) {
       // then unreproducible here, which reads as the reporter being wrong rather than as the harness
       // being blind. Spread last, so a caller can override anything above it.
       ...(opts.view || {}),
-    });
+    };
+    // `capture`: hand back the view instead of painting it (roombench.js times it)
+    if (opts.capture) return { id: '__street', view: V };
+    paintWindshield('__street', V);
   } finally { RENDER_TUNE.gl = wasGl; RENDER_TUNE.glFloor = wasFloor; }
 
   const L = glLastFrame() || {};

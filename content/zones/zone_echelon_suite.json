@@ -32,6 +32,13 @@
           "hex": "#120f12",
           "kind": "cove",
           "trim": "#b8913e"
+        },
+        "walls": {
+          "hex": "#3b2a1e",
+          "kind": "walnut",
+          "on": [
+            "back"
+          ]
         }
       },
       "doors": {
@@ -72,6 +79,16 @@
         "trim": "#0a080a",
         "wall": "#1e1a1f"
       },
+      "twoway": [
+        {
+          "wall": "back",
+          "a": 1.15,
+          "b": 3.69,
+          "y0": 0.07,
+          "y1": 2.4,
+          "mirror": true
+        }
+      ],
       "w": 8.74
     },
     "window": {

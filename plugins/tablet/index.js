@@ -246,9 +246,11 @@ function noTablet(player) {
 // Re-invokes the relevant app's buildScreen and pushes the updated payload.
 async function cmdTabletNav(args, raw, player) {
   if (!player) return { type: 'noop' };
-  const none = noTablet(player);
-  if (none) return none;
   const [first, screenId, ...rest] = args || [];
+  // Settings are the player's, not the device's: the header cog lands here, and in the
+  // prologue (the intro film hides the log) a refusal made the cog look dead.
+  const none = first === 'settings' ? null : noTablet(player);
+  if (none) return none;
   if (!first || first === 'home') return buildHomePayload(player);
 
   const app = findTabletApp(first);

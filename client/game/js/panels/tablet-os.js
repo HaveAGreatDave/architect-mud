@@ -7,7 +7,7 @@ import { sendCmdSilent } from '../net.js';
 import { toggleAutoWalk, isAutoWalking, isRunning, onRunStateChange, setGpsRoute, routeBetween, getTracePath, setMapOpener, FUNC_LEGEND, POI_LEGEND, poiInk, isWorldWaterVoid, districtCoord, WATER_VOID_FILL, spanSvg, crossingInnerHtml, isOnCrossing } from './minimap.js';
 import { state } from '../state.js';
 import { maybeTabletTour } from './tour.js';
-import { loadSettings, saveSettings, applySettings, openThemeEditor, probeBuiltinThemeColors, DARK_THEMES, LIGHT_THEMES, DEFAULT_AUDIO_SETTINGS, A11Y_OPTIONS, effectiveOptionValue } from '/shared/settings.js';
+import { loadSettings, saveSettings, applySettings, openThemeEditor, probeBuiltinThemeColors, DARK_THEMES, LIGHT_THEMES, DEFAULT_AUDIO_SETTINGS, A11Y_OPTIONS, effectiveOptionValue, formatGrams } from '/shared/settings.js';
 import { getChatTabs, getChatMessages, sendChatMessage, markChatRead, onChatUpdate, getOnlinePlayers, refreshOnlinePlayers, ensureChatConversation, leaveChatConversation, removeCorpChannels, getClosedChatTabs, reopenChatTab, getMotdHtml } from './whisper.js';
 import { showPromptDialog, showConfirmDialog, showSelectDialog } from './confirm.js';
 import { parseMarkup } from '../markup.js';
@@ -2346,6 +2346,10 @@ function renderDetailRows(rows) {
 // Pill groups mapping 1:1 to a settings key. dpadSize is mobile-only.
 const TOS_OPT_GROUPS = [
   // Access settings live in A11Y_OPTIONS (Accessibility page); this list is taste only.
+  // The cockpit skin over the whole client (js/osiris.js). Desktop only: a phone keeps the classic layout.
+  { key: 'skin', label: 'Interface', desktopOnly: true, opts: [
+    { v: 'classic', t: 'Classic: the flat client', g: '▭' },
+    { v: 'osiris', t: 'Cockpit: monitors, steel and switches, in your theme', g: '▣' } ] },
   { key: 'sidebarPosition', label: 'Sidebar', opts: [
     { v: 'left', t: 'Sidebar Left', g: '⬅️' }, { v: 'right', t: 'Sidebar Right', g: '➡️' } ] },
   { key: 'weatherFx', page: 'Graphics', label: 'Weather FX', opts: [
@@ -2367,13 +2371,19 @@ const TOS_OPT_GROUPS = [
   // Which renderer draws the 3-D views (main.js _applyGlass, windshield.js setGlassMode). Automatic
   // is GLASS Lite on every device (people and birds left out on a phone). A stored '2' reads as auto and '1' as Lite.
   { key: 'glass', page: 'Graphics', label: 'Renderer', opts: [
-    { v: 'auto', t: 'Automatic: GLASS Lite, the baked city', g: 'A', s: 'font-size:0.6875rem;letter-spacing:1px' },
-    { v: 'full', t: 'GLASS 2: the full GPU renderer, lit and shadowed', g: 'G2', s: 'font-size:0.6875rem;letter-spacing:1px' },
+    { v: 'auto', t: 'Automatic: picks GL, GLASS Lite', g: 'A', s: 'font-size:0.6875rem;letter-spacing:1px' },
+    { v: 'full', t: 'GLASS Full: buildings near you drawn live in full detail, far ones baked', g: 'GF', s: 'font-size:0.6875rem;letter-spacing:1px' },
     { v: 'lite', t: 'GLASS Lite: the same city from a baked copy, easy on the CPU', g: 'GL', s: 'font-size:0.6875rem;letter-spacing:1px' } ] },
+  // On foot in the 3-D view (freelook-view.js bindFootPointer): a click takes the mouse and it turns your head as an FPS
+  // does, the left button is F, and Escape gives the cursor back. Off, a drag looks and the cursor stays.
+  { key: 'mouselook', label: 'Mouse Look', desktopOnly: true, opts: [
+    { v: 'on', t: 'On: the mouse turns your head, left click is F, Escape frees the cursor', g: '⌖' },
+    { v: 'off', t: 'Off: drag to look, the cursor stays', g: '↔' } ] },
   { key: 'dpadSize', label: 'D-Pad Size', mobileOnly: true, opts: [
     { v: 'small', t: 'Small', g: 'S' }, { v: 'medium', t: 'Medium', g: 'M' }, { v: 'large', t: 'Large', g: 'L' } ] },
-  { key: 'tempUnit', label: 'Temp Units', opts: [
-    { v: 'C', t: 'Celsius', g: 'C°' }, { v: 'F', t: 'Fahrenheit', g: 'F°' } ] },
+  // stored as tempUnit 'C'/'F' (its old name), but it's every unit: °C, cm, kg against °F, feet, lb
+  { key: 'tempUnit', label: 'Scale', opts: [
+    { v: 'C', t: 'Metric', g: 'm' }, { v: 'F', t: 'Imperial', g: 'ft' } ] },
   // Minimap overlay: minimap.js reads it via window._applyMapOverlay.
   { key: 'mapOverlay', label: 'Map Labels', opts: [
     { v: 'labels', t: 'Lettering: the building’s 2-letter code', g: 'AB', s: 'font-size:0.6875rem;letter-spacing:1px' },
@@ -2386,7 +2396,8 @@ const TOS_OPT_GROUPS = [
   // so it must be reachable without devtools.
   { key: 'minimapRender', label: 'Minimap', opts: [
     { v: 'smooth', t: 'Smooth: the map glides as you walk', g: '🌊' },
-    { v: 'classic', t: 'Classic: tiles snap into place', g: '▦' } ] },
+    { v: 'classic', t: 'Classic: tiles snap into place', g: '▦' },
+    { v: 'aerial', t: 'Aerial: the city from above, with you and your party where you really are', g: '🛰' } ] },
 ];
 // Settings → Graphics. 'frameCap' goes to shared/frame-pace.js for every view; the rest are GLASS's
 // options (windshield.js setGfx), each 'auto' for what this device gets without asking.
@@ -2593,7 +2604,7 @@ function renderTabletSettings(d) {
   ).join('');
 
   const layoutRows = TOS_OPT_GROUPS
-    .filter(gp => !gp.page && !A11Y_OPTIONS.some(a => a.key === gp.key) && (!gp.mobileOnly || tosIsMobile()))
+    .filter(gp => !gp.page && !A11Y_OPTIONS.some(a => a.key === gp.key) && (!gp.mobileOnly || tosIsMobile()) && (!gp.desktopOnly || !tosIsMobile()))
     .map(gp => tosPillRow(gp.label, gp.key, s[gp.key], gp.opts)).join('');
   // Graphics: the look first (the renderer at the top, then cel shading, shadows, depth of field, weather),
   // then the frame rate and GLASS's performance options.
@@ -4561,7 +4572,7 @@ const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 
 function gearWeight(g) {
   g = Number(g) || 0;
-  return g < 1000 ? `${Math.round(g)}g` : `${(Math.round(g / 100) / 10)}kg`;
+  return formatGrams(g);
 }
 
 // Layer name → stored integer (mirrors the engine's LAYERS). A body-slot drop only

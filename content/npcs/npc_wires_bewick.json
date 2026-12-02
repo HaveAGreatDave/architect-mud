@@ -226,7 +226,8 @@
       "a soft shirt and no tie, because there is no one to wear one for",
       "plain trousers and soft shoes that make no noise on linoleum",
       "a vest and plain underthings"
-    ]
+    ],
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_wires_frame",

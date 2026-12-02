@@ -1,9 +1,8 @@
 {
   "ambient_theme": "indoors",
-  "description": "A high-ceilinged flat with a picture rail and a boarded-up fireplace. A kitchenette fills the old scullery. The sash window looks over the Strand to the boats. In the afternoon the light off the water goes gold on the picture rail. The bathroom is through a panelled door at the back.",
+  "description": "A high-ceilinged flat with a picture rail and a boarded-up fireplace. A kitchenette fills the old scullery. The sash window looks over the Strand to the boats. In the afternoon the light off the water goes gold on the picture rail. The bathroom went with the back half when the flat was split.",
   "exits": {
-    "east": "zone_corbett_f8",
-    "north": "zone_corbett_8a_bath"
+    "east": "zone_corbett_f8"
   },
   "flags": {
     "building_name": "Corbett Mansions",
@@ -13,6 +12,43 @@
     "is_building": true,
     "is_interior": true,
     "rent_cost": 260,
+    "room": {
+      "d": 3.04,
+      "doors": {
+        "east": 0.65
+      },
+      "face": 270,
+      "floor_m": 25.48,
+      "h": 3.64,
+      "panes": [
+        {
+          "a": -1.95,
+          "b": -0.95,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": -0.15,
+          "b": 0.85,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": 1.65,
+          "b": 2.65,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 6.46
+    },
     "window": {
       "description": "A tall sash window over the rooftops. It rattles in a north wind.",
       "light": 0.8,
@@ -21,9 +57,9 @@
     },
     "world_exit_zone": "zone_district_916_906"
   },
-  "grid_x": -1,
+  "grid_x": -2,
   "grid_y": 0,
-  "grid_z": 2,
+  "grid_z": 7,
   "id": "zone_corbett_8a",
   "map_id": "map_int_corbett",
   "marker": "8A",

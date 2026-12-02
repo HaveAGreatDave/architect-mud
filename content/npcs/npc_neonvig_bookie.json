@@ -73,6 +73,8 @@
   "flags": {
     "bookie": true,
     "personality": "clerk",
+    "post": "furn_casino_book",
+    "post_gap": 0.5,
     "posted": true
   },
   "home_activities": [],

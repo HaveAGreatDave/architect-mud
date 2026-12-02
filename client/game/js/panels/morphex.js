@@ -1,5 +1,6 @@
 import { sendCmdSilent } from '../net.js';
-import { HAIR_STYLE_NAMES } from '../../../shared/morphex-catalog.js';
+import { HAIR_STYLE_NAMES, MIS_TUNE, BODY_TUNE, TUNE_MIN, TUNE_MAX } from '../../../shared/morphex-catalog.js';
+import { playerFigure, lookOfPlayer } from '../../../shared/player-figure.js';
 
 const HAIR_COLORS  = ['black','dark brown','brown','auburn','dirty blonde','blonde','red','grey','white','silver','dyed blue','dyed green','dyed purple','dyed red'];
 const HAIR_LENGTHS = ['shaved','short','medium','long','very_long'];
@@ -190,6 +191,13 @@ function _render(d) {
     _modRow('Weight (lbs)',_numInput('mx-lbs', lbs, 88, 330)),
   ].join('');
 
+  // the body's sliders (BODY_TUNE), for everybody, 10₵ each moved
+  mods += _sectionHeader('Body: 10₵ per slider');
+  for (const [k, T] of Object.entries(BODY_TUNE)) {
+    const v = Number(app.shape?.[k]) || 0;
+    mods += _modRow(T.label, `<input type="range" id="mx-shape-${k}" min="${TUNE_MIN}" max="${TUNE_MAX}" step="1" value="${v}" title="${T.lo} to ${T.hi}" aria-label="${T.label}, ${T.lo} to ${T.hi}" oninput="this.nextElementSibling.textContent = this.value > 0 ? '+' + this.value : this.value"><output style="font-size:11px;color:var(--text-dim);min-width:2em;display:inline-block;text-align:right">${v > 0 ? '+' + v : v}</output>`);
+  }
+
   if (isMis) {
     mods += _sectionHeader('Biological');
     mods += _modRow('Sexuality', _sel('mx-sexuality', SEXUALITIES, sexuality));
@@ -203,13 +211,20 @@ function _render(d) {
       mods += _modRow('Breast Size', _sel('mx-breast', BREAST_SIZES, app.breast_size || 'medium'));
       mods += _modRow('Ass Size',    _sel('mx-ass', FEMALE_ASS_SIZES, app.ass_size || 'average'));
     }
+    // the body sliders (MIS_TUNE), 10₵ each moved
+    mods += _sectionHeader('Body: 10₵ per slider');
+    for (const [k, T] of Object.entries(MIS_TUNE)) {
+      if (T.sex && T.sex !== sex) continue;
+      const v = Number(app[T.key]) || 0;
+      mods += _modRow(T.label, `<input type="range" id="mx-body-${k}" min="${TUNE_MIN}" max="${TUNE_MAX}" step="1" value="${v}" title="${T.lo} to ${T.hi}" aria-label="${T.label}, ${T.lo} to ${T.hi}" oninput="this.nextElementSibling.textContent = this.value > 0 ? '+' + this.value : this.value"><output style="font-size:11px;color:var(--text-dim);min-width:2em;display:inline-block;text-align:right">${v > 0 ? '+' + v : v}</output>`);
+    }
   }
 
   const applyBtnStyle = 'background:var(--accent);border:none;color:var(--bg);font-family:var(--font-mono);font-size:12px;font-weight:bold;padding:8px 24px;cursor:pointer;border-radius:2px;letter-spacing:1px';
 
   // ── Full modal HTML ───────────────────────────────────────────
   _modal.innerHTML = `
-  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;width:700px;max-width:100%;max-height:90vh;overflow-y:auto;font-family:var(--font-mono)">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;width:900px;max-width:100%;max-height:90vh;overflow-y:auto;font-family:var(--font-mono)">
 
     <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start">
       <div>
@@ -219,7 +234,14 @@ function _render(d) {
       <button id="mx-close" style="background:none;border:none;color:var(--text-dim);font-size:18px;cursor:pointer;padding:0 4px;line-height:1;flex-shrink:0">✕</button>
     </div>
 
-    <div style="display:grid;grid-template-columns:${chargen ? '1fr' : '1fr 1fr'};min-height:200px">
+    <div style="display:grid;grid-template-columns:${chargen ? '200px 1fr' : '200px 1fr 1fr'};min-height:200px">
+
+      <div style="padding:14px 10px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:6px">
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-dim);align-self:flex-start">Preview</div>
+        <div id="mx-preview" style="width:180px;aspect-ratio:5/7;background:var(--bg3);border-radius:2px;display:flex;align-items:center;justify-content:center;overflow:hidden">
+          <span style="font-size:10px;color:var(--text-dim)">Rendering…</span>
+        </div>
+      </div>
 
       ${chargen ? '' : `<div style="padding:14px 16px;border-right:1px solid var(--border)">
         <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-dim);margin-bottom:8px">Current Appearance</div>
@@ -246,6 +268,13 @@ function _render(d) {
 
   // ── Events ────────────────────────────────────────────────────
   document.getElementById('mx-close').addEventListener('click', _dismiss);
+
+  // the preview follows the form: any change re-shoots the draft
+  _modal.querySelectorAll('select, input').forEach(el => {
+    el.addEventListener('change', _queuePreview);
+    if (el.type === 'number') el.addEventListener('input', _queuePreview);
+  });
+  _queuePreview();
 
   document.getElementById('mx-apply').addEventListener('click', () => {
     const d = _currentData;
@@ -296,6 +325,15 @@ function _render(d) {
       }
       const newAss = document.getElementById('mx-ass')?.value;
       if (newAss && newAss !== (app.ass_size || 'average')) cmds.push(`morphex ass ${newAss}`);
+      for (const [k, T] of Object.entries(MIS_TUNE)) {
+        const el = document.getElementById(`mx-body-${k}`);
+        if (el && Number(el.value) !== (Number(app[T.key]) || 0)) cmds.push(`morphex body ${k} ${Number(el.value)}`);
+      }
+    }
+
+    for (const k of Object.keys(BODY_TUNE)) {
+      const el = document.getElementById(`mx-shape-${k}`);
+      if (el && Number(el.value) !== (Number(app.shape?.[k]) || 0)) cmds.push(`morphex shape ${k} ${Number(el.value)}`);
     }
 
     if (!cmds.length) {
@@ -306,4 +344,65 @@ function _render(d) {
     document.getElementById('mx-toast').textContent = 'Applying…';
     for (const cmd of cmds) sendCmdSilent(cmd);
   });
+}
+
+// ── Preview ────────────────────────────────────────────────────
+// The body the form describes, shot by the Archideck's studio camera (card-photo.js archiPhoto) from the same
+// playerFigure() the Room Stage draws a player with, so what's shown is what you'll look like. It decides
+// nothing; buying is still the morphex verbs. No WebGL2 leaves the box saying so.
+let _previewTimer = 0, _previewSeq = 0, _photoMod = null;
+
+function _draft() {
+  const d = _currentData || {};
+  const look = lookOfPlayer(d);
+  const v = (id) => document.getElementById(id)?.value;
+  const sex = _modal.querySelector('input[name="mx-sex"]:checked')?.value || d.biological_sex || 'male';
+  if (v('mx-hc')) look.hair_color = v('mx-hc');
+  if (v('mx-hl')) look.hair_length = v('mx-hl');
+  if (v('mx-hs')) look.hair_style = v('mx-hs');
+  if (v('mx-ec')) look.eye_color = v('mx-ec');
+  const feet = v('mx-feet'), inches = v('mx-inches'), lbs = parseInt(v('mx-lbs'));
+  if (feet !== undefined && inches !== undefined) { const cm = imperialToCm(feet, inches); if (cm > 0) look.height_cm = cm; }
+  if (lbs > 0) look.weight_kg = lbsToKg(lbs);
+  look.sex = sex;
+  look.shape = {};
+  for (const k of Object.keys(BODY_TUNE)) { const n = Number(v(`mx-shape-${k}`)); if (n) look.shape[k] = n; }
+  // the mature layer's body: the form's sizes, so the preview carries them (player-figure.js misBody)
+  if (d.mis_active) {
+    const app = d.appearance_data || {}, body = { sex };
+    for (const k of ['nipple_size', 'areola_size', 'labia_size', 'testicle_size']) if (app[k] != null) body[k] = app[k];
+    body.penis_length_cm = parseFloat(v('mx-penis')) || app.penis_length_cm || 13;
+    if (v('mx-testicle')) body.testicle_size = v('mx-testicle');
+    for (const [k, T] of Object.entries(MIS_TUNE)) if (v(`mx-body-${k}`) !== undefined) body[T.key] = Number(v(`mx-body-${k}`));
+    look.body = body;
+  }
+  return { sex, look };
+}
+
+function _queuePreview() {
+  clearTimeout(_previewTimer);
+  _previewTimer = setTimeout(_shootPreview, 250);
+}
+
+async function _shootPreview() {
+  const box = document.getElementById('mx-preview');
+  if (!box) return;
+  const seq = ++_previewSeq;
+  const { sex, look } = _draft();
+  const msg = (t) => { box.innerHTML = `<span style="font-size:10px;color:var(--text-dim);padding:8px;text-align:center">${t}</span>`; };
+  if (typeof WebGL2RenderingContext === 'undefined') { msg('No preview on this device.'); return; }
+  box.style.opacity = '0.6';
+  try {
+    _photoMod ??= import('./card-photo.js');
+    const { archiPhoto } = await _photoMod;
+    const shot = await archiPhoto({ subject: { kind: 'figure', id: 'morphex-preview', sex, figure: playerFigure(look) },
+      // the pose the podium prints you in (room-podium.js): arms out, no idle, so no phone and nothing folded away
+      pose: { clip: 'tpose', phase: 0.25, mood: 'neutral', moodI: 0.5 }, cam: { az: 0.35 } });
+    if (seq !== _previewSeq || !document.getElementById('mx-preview')) return;
+    box.style.opacity = '1';
+    if (!shot?.plate) { msg('Preview unavailable.'); return; }
+    box.innerHTML = `<img src="${shot.plate}" alt="Preview of your chosen appearance" style="width:100%;height:100%;object-fit:cover;display:block">`;
+  } catch (e) {
+    if (seq === _previewSeq) { box.style.opacity = '1'; msg('Preview unavailable.'); }
+  }
 }

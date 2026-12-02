@@ -4,12 +4,13 @@
 // debit, and the win/loss net. Isolated from the shared harness player.
 import { query } from '../../server/models/db.js';
 import { insertFurniture, deleteFurniture, world } from '../../server/engine/world.js';
-import { commands } from './index.js';
+import { commands, _test } from './index.js';
 
 export default async function regress({ check }) {
   const Z = 'zone_slots_regress';
   const EMPTY = 'zone_slots_regress_empty';
   const FURN = 'furn_slots_regress';
+  const FURN2 = 'furn_slots_regress_2';
   const PID = `slots_regress_${process.pid}`;
   const noop = () => {};
   const spin = (input, p) => commands.spin(input.split(/\s+/).filter(Boolean).slice(1), input, p, noop);
@@ -67,6 +68,26 @@ export default async function regress({ check }) {
     r = await spin('spin', player);
     check('bare spin uses the default bet', r?.type === 'slots_spin', JSON.stringify(r)?.slice(0, 120));
 
+    // Two machines: the words name one, an id names one, and the room shows the reels the player was told.
+    await insertFurniture({
+      id: FURN2, name: 'Widow Maker slot machine', description: 'a second test slot machine', object_type: 'furniture',
+      zone_id: Z, flags: JSON.stringify({ slot_machine: true, slot_min: 5, slot_max: 100, slot_default: 10, interactions: ['spin'] }),
+    }, 'ON CONFLICT (id) DO UPDATE SET flags=EXCLUDED.flags, zone_id=EXCLUDED.zone_id');
+    r = await spin('spin widow 5', player);
+    check('spin <words> picks the machine they name', r?.machineId === FURN2, String(r?.machineId));
+    r = await spin(`spin ${FURN} 5`, player);
+    check('spin <id> picks that machine', r?.machineId === FURN, String(r?.machineId));
+    r = await spin('spin', player);
+    check('bare spin plays the machine you last played', r?.machineId === FURN, String(r?.machineId));
+    r = await spin('spin jukebox 5', player);
+    check('words that name no machine ask which', r?.type === 'error' && /which one/i.test(r.message), JSON.stringify(r)?.slice(0, 120));
+    r = await spin('spin widow 5', player);
+    const board = _test.roomBoards(Z)?.[FURN2]?.slot;
+    check('the room board carries the reels the player was told', board && JSON.stringify(board.reels) === JSON.stringify(r?.reels), JSON.stringify(board));
+    const n0 = board?.spin;
+    await spin('spin widow 5', player);
+    check('each pull counts up, so the room knows it is new', _test.roomBoards(Z)?.[FURN2]?.slot?.spin === n0 + 1, String(_test.roomBoards(Z)?.[FURN2]?.slot?.spin));
+
     // Broke → the guarded debit rejects the pull.
     await query('UPDATE players SET credits=0 WHERE id=$1', [PID]);
     r = await spin('spin 5', player);
@@ -74,6 +95,7 @@ export default async function regress({ check }) {
     check('failed pull leaves the balance at zero', (await dbCredits()) === 0, 'credits moved on a failed pull');
   } finally {
     await deleteFurniture(FURN).catch(() => {});
+    await deleteFurniture(FURN2).catch(() => {});
     await query('DELETE FROM players WHERE id=$1', [PID]).catch(() => {});
     world.players.delete(PID);
   }

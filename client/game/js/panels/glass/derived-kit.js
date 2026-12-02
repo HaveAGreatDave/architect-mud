@@ -354,7 +354,8 @@ const KIT_DECLINE = { meridian: ['signRoof', 'wall', 'pier'],   // 'wall' and 'p
   institute: ['ground', 'wall'], fishmonger: ['ground', 'wall'],
   // Both draw their own openings, roofs and light.
   incinerator: ['signRoof', 'wall', 'ground', 'neon', 'roof', 'stair', 'cope'],
-  otoole: ['signRoof', 'wall', 'ground', 'neon', 'roof', 'stair', 'cope', 'riser'],
+  // O'Toole's says its name once, on the roundel: no gable ad panel carrying it again on the flank.
+  otoole: ['signRoof', 'wall', 'ground', 'neon', 'roof', 'stair', 'cope', 'riser', 'ad'],
   // ⚠ Every Solenne plate is yawed, so the kit's highest deck is plate 0, a ledge near the podium.
   // The roof is a helideck and nothing may stand on it.
   solenne: ['ground', 'stair', 'roof', 'signRoof'],
@@ -1271,8 +1272,9 @@ function derivedKit(list, cand, deck, m, seed, A, have, rich, spars = [], mod = 
     }
     // ── A GABLE-END AD PANEL ──
     // A nearly flush backlit panel on a blank flank. ⚠ It takes the flank the service kit didn't
-    // (`svcSide`), and declines on a lopsided mass as 1d does.
-    if (style !== 'works' && !NO_AD_TRADE.has(tradeOf(m)) && fxPos > 0.02 && fxNeg < -0.02 && wallH > 0.34 && main.fd > 0.1 && R(313) > gateFor(0.52)) {
+    // (`svcSide`), and declines on a lopsided mass as 1d does. Its section is `ad`, so a building whose
+    // name is said once elsewhere can decline it in KIT_DECLINE.
+    if (wants('ad') && style !== 'works' && !NO_AD_TRADE.has(tradeOf(m)) && fxPos > 0.02 && fxNeg < -0.02 && wallH > 0.34 && main.fd > 0.1 && R(313) > gateFor(0.52)) {
       const adX = svcSide > 0 ? fxNeg : fxPos;
       const ph = clamp(wallH * 0.16, 0.04, 0.11);
       // ⚠ `$name` is safe here (a wide board, `horiz`), unlike on the blade; the mark sits beside it.

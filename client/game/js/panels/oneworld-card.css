@@ -25,3 +25,6 @@ body:has(#dialogue-panel.active) .ow-card { display: none; }
 .fl-root:has(.ow-card:not([hidden])) .fl-hint { display: none; }
 /* the compact layout's walking ring (freecam.js .fc-ring) takes the bottom left: the card stands above it */
 html[data-density="compact"] .fl-root:has(.fc-ring) .ow-card { bottom: 160px; }
+
+/* a locked shot (freelook-view.js owCineTick, the root marked .ow-cine): no card while the camera is the shot's */
+.ow-cine .ow-card { display: none !important; }

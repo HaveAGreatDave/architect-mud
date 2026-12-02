@@ -8,7 +8,11 @@ same way. What it keeps and what it drops:
              te, tp, ta, eps and alpha solved per 5 ms frame instead of per period. The
              bisection for alpha runs without gradient and three Newton steps after it
              carry the gradient (the implicit-function trick). No jitter, shimmer, creak
-             or growl: they're random per cycle, and a spectral loss can't see them.
+             or growl: they're random per cycle, and a spectral loss can't see them. No
+             mixed excitation (`aper`) either: it swaps the pulse's power above `aperHz`
+             for noise of the same power, so the 40-band mel loss sees the same envelope.
+             The worklet's polyBLAMP corners are left out too: the STFT reads the pulse
+             sampled as it is.
   aspiration noise into the tract, pulsed by the glottal phase as the worklet pulses it.
   tract      the cascade (nasal pair, tracheal pairs, F1 to F5), pre-emphasis, the closure
              crossfade to F1 alone, as their analytic frequency responses, applied frame

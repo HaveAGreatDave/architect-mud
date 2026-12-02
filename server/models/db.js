@@ -29,6 +29,8 @@ const { Pool } = pg;
 // 'development' and silently disabled the TLS Supabase demands. Host-based detection
 // makes any script Just Work against prod via --env-file, and the reusable prod
 // one-shot pattern needs no NODE_ENV juggling.
+// Whether this server's database is on this machine (no TLS host): a developer's local DB, never prod.
+export function dbIsLocal() { return !needsSsl(process.env.DATABASE_URL); }
 function needsSsl(url) {
   if (!url) return false; // no URL → pg defaults to localhost (no TLS)
   try {

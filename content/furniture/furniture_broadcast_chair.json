@@ -1,5 +1,5 @@
 {
-  "description": "Cold and institutional, bolted down. It faces the dark where a wall should be.",
+  "description": "Cold and institutional, bolted down. It faces an old television standing on nothing.",
   "flags": {
     "interactions": [
       "sit"
@@ -13,7 +13,7 @@
     "spot": {
       "at": [
         0,
-        6
+        5.4
       ],
       "turn": 180
     }

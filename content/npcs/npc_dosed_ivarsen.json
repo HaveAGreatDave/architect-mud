@@ -234,7 +234,8 @@
       "a high-collared blouse",
       "a plain skirt and flat shoes"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_dosed_counter",

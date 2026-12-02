@@ -1,0 +1,23 @@
+{
+  "description": "",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bedstead",
+      "mattress"
+    ],
+    "gen": true,
+    "interactions": [
+      "lie",
+      "sit"
+    ],
+    "look": {
+      "arche": "bed",
+      "form": "bed"
+    }
+  },
+  "id": "furn_filament_u1_4_bed",
+  "name": "the bed",
+  "object_type": "furniture",
+  "zone_id": "zone_filament_u1_4"
+}

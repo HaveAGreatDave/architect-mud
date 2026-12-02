@@ -2,7 +2,7 @@
   "a": "zone_filament_unit_4",
   "b": "zone_filament_landing",
   "blocked": false,
-  "dir": "west",
+  "dir": "south",
   "id": "conn_filament_unit_4_west",
   "lockable": true,
   "one_way": false

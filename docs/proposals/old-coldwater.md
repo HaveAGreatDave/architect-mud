@@ -516,6 +516,12 @@ five have a short dialogue.
 - **About**: Merle Moberly runs messages, Tariq Darrow arrived this morning and wants a pitch, and
   Eamon Craddock strips the old houses on Tenter Lane and sells what he pulls out.
 
+- **Out of work**: six more, `npc_type` `unemployed` on the default graph, hanging about the Snicket,
+  the Sink, Under the Wall, Wallside, Rag Row and the Drum (`flags.haunt_zones`): Fergal and Noreen
+  Coppard in a tent on Wallside, Clem Varley and Joss Pettigrew under the wall, and Sol Haddow and
+  Bryony Thrower in the Far Corner. On the street they lean on walls smoking and lie about on the
+  ground (`flags.loafs`, glass/street-life.js).
+
 Every new tile carries three ambient lines from its kind (lane, camp, market, drum, wall).
 
 **Still deliberately absent:** no verb, no interior and no quest. The Old School is the obvious

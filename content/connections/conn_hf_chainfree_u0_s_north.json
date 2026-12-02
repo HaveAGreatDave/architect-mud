@@ -1,0 +1,9 @@
+{
+  "a": "zone_hf_chainfree_u0_s",
+  "b": "zone_hf_chainfree_lobby",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_hf_chainfree_u0_s_north",
+  "lockable": true,
+  "one_way": false
+}

@@ -14,11 +14,12 @@
     },
     "spot": {
       "at": [
-        -2.21,
-        8.7
+        0.12,
+        2.4
       ],
-      "turn": -180
-    }
+      "turn": 180
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

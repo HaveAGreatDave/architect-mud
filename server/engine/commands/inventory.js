@@ -220,12 +220,27 @@ export async function recomputeEquipped(player) {
   // combat can wear the struck piece from memory instead of looking it up per
   // hit (server/engine/durability.js — wear is on the hot path and cannot query).
   const { rows } = await query(
-    `SELECT i.tags, i.value, i.name, pi.id AS inv_id, pi.slot, pi.condition, pi.item_id
+    `SELECT i.tags, i.value, i.name, pi.id AS inv_id, pi.slot, pi.condition, pi.item_id, pi.layer
        FROM player_inventory pi JOIN items i ON i.id=pi.item_id
       WHERE pi.player_id=$1 AND pi.is_equipped=1`, [player.id]);
   // Slot -> the worn row occupying it. Rebuilt on every equip/unequip, which is
   // the only way the set can change, so it can never go stale behind our back.
   player._wornRows = new Map(rows.filter(r => r.slot).map(r => [r.slot, r]));
+  // What other people see you in (plugins/roomstage sends it; paper-doll.js figureWorn draws it): every worn
+  // garment, layers and all, in the Pack's row shape. Without it a player is drawn in clothes rolled off their id.
+  const LAYER_N = { underwear: 1, outerwear: 2, armor: 3 };
+  player._wornLook = rows.filter((r) => r.slot && r.tags?.slot).map((r) => {
+    const t = r.tags, o = { name: r.name || '', slot: r.slot, worn: true, layer: Number(r.layer) || LAYER_N[t.layer] || 2 };
+    if (Array.isArray(t.covers)) o.covers = t.covers.filter((x) => typeof x === 'string');
+    if (t.wear_look && typeof t.wear_look === 'object') o.look = t.wear_look;
+    // a weapon's skill says what it's drawn as, strapped on (paper-doll.js garmentOf)
+    if (typeof t.weapon_skill === 'string') o.skill = t.weapon_skill;
+    return o;
+  });
+  // what you have on changed: the room redraws you now, not at its next 5 s wear sweep (plugins/roomstage)
+  const wornSig = player._wornLook.map((w) => w.slot + ':' + w.name).join('|');
+  if (player._wornSig !== wornSig) emit('worn.changed', { actor: player });
+  player._wornSig = wornSig;
   await recomputeArmor(player, rows);
   await recomputeInsulation(player, rows);
   recomputeSenseDamp(player, rows);

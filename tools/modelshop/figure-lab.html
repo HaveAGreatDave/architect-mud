@@ -111,8 +111,9 @@
       <label>build <select id="build"><option value="">by person</option><option>average</option><option>older</option><option>hunched</option><option>woman</option></select></label>
       <label title="ectomorph, mesomorph, endomorph"><span><input type="checkbox" id="useW"> weight</span> <input type="range" id="weight" min="0" max="1" step="0.1" value="0.5"></label>
       <label><span><input type="checkbox" id="useB"> bust</span> <input type="range" id="bust" min="0" max="1" step="0.1" value="0.5"></label>
+      <label><span><input type="checkbox" id="useM"> muscle</span> <input type="range" id="muscle" min="0" max="1" step="0.1" value="1"></label>
       <label><span><input type="checkbox" id="useT"> butt</span> <input type="range" id="butt" min="0" max="1" step="0.1" value="0.5"></label>
-      <label>changes <select id="muts"><option value="">by person</option><option value="all">all of them</option><option value="none">none</option></select></label>
+      <label>changes <select id="muts"><option value="">by person</option><option value="all">all of them</option><option value="claws">claws</option><option value="spindly">spindly hands</option><option value="none">none</option></select></label>
     </fieldset>
     <fieldset><legend>Head</legend>
       <label>hair <select id="hair"><option value="">by person</option><option value="0">cropped</option><option value="1">neat</option><option value="2">tousled</option><option value="3">long</option><option value="4">quiff</option></select></label>
@@ -316,6 +317,9 @@ $('say').addEventListener('keydown', (e) => {
 });
 const mouthNow = () => ($('shape').value ? MOUTHS[$('shape').value] : line ? mouthAt(line.track, (performance.now() - line.t0) / 1000) || undefined : undefined);
 const WEAR = { all: null, body: { top: false, legs: false, shoes: false }, legs: { top: false } };
+// claws and spidery fingers asked for, as a look names them (flags.figure.mutations, .spindly), so they're there when the
+// person is posed: a clawed hand closes differently (gl/figure-hands.js clawedHand)
+const handsOf = (settled) => { const mu = $('muts').value; if (mu !== 'claws' && mu !== 'spindly') return {}; const fg = settled?.figure || {}; return { figure: { text: !Object.keys(fg).length || !!fg.text, ...fg, mutations: [...(fg.mutations || []), 'mut_keratin_nails'], ...(mu === 'spindly' ? { spindly: true } : {}) } }; };
 function bodies() {
   const n = Math.max(1, Math.min(8, +$('n').value || 1)), seed = +$('seed').value || 0, out = [], who = $('who').value.trim(), mode = figMode();
   // one person, the current figure and the sculpted one side by side under the same light
@@ -323,7 +327,10 @@ function bodies() {
   // lying, a row of them on the floor, heads to the right
   const lie = $('pose').value === 'lie', doing = $('doing').value, once = onceOf(doing), m = who ? 1 : n;
   const act = { ...(doing ? { clip: doing } : {}), ...(doing && once ? { phase: Math.min(0.999, ((performance.now() / 1000) % (once + 1.5)) / once) } : {}), ...($('rest').value ? { rest: $('rest').value } : {}), ...($('manner').value ? { manner: $('manner').value } : {}) };
-  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode === 'sculpt', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
+  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode === 'sculpt', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
+  // ?slung=club (a figure.js FIGURE_SLUNG kind): the weapon they've got out, strapped on, as paper-doll.js figureWorn gives it
+  const slung = new URLSearchParams(globalThis.__labQ || location.search).get('slung');
+  if (slung) for (const b of out) b.figure = { text: true, ...(b.figure || {}), slung, gear: { ...(b.figure?.gear || {}), strap: !['knife', 'pistol'].includes(slung) } };
   return out;
 }
 let crowdReady = false;
@@ -336,7 +343,7 @@ function draw(now) {
   const EACH = FIGURE_CUT_NAMES;
   recs = recs.map((r, i) => {
     const g = $('gear').value, gear = g === 'none' ? { belt: false } : g === 'all' ? { belt: true, strap: true, pouch: true, pads: true, gloves: true } : r.key.gear;
-    const mu = $('muts').value, body = mu === 'all' ? { mighty: 'R', thorn: true, horns: true, claws: true, teeth: true, goggles: true } : mu === 'none' ? null : r.key.body;
+    const mu = $('muts').value, body = mu === 'all' ? { mighty: 'R', thorn: true, horns: true, claws: true, teeth: true, goggles: true } : mu === 'claws' ? { claws: true } : mu === 'spindly' ? { spindly: true, claws: true } : mu === 'none' ? null : r.key.body;
     const key = { ...r.key, gear, body, faceHd: $('faceHd').checked && r.key.level === 'hd', ...(cut ? { cut: cut === 'each' ? EACH[(i + (+$('seed').value || 0)) % EACH.length] : cut } : {}), ...(hair !== '' ? { style: +hair } : {}), ...(wear ? { wear } : {}) };
     if (g) r = { ...r, gloves: g === 'all' };
     const face = r.face.slice(); face[2] = key.style;

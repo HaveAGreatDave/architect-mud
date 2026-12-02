@@ -1,9 +1,0 @@
-{
-  "a": "zone_kestrel_11a",
-  "b": "zone_kestrel_11a_bath",
-  "blocked": false,
-  "dir": "north",
-  "id": "conn_hf_kestrel_11a_north",
-  "lockable": false,
-  "one_way": false
-}

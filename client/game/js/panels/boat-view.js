@@ -468,9 +468,10 @@ export function openBoat(ctx = {}) {
     // The skiff's open-boat controls (interior-skiff.js): the battery lamp, the fish box lid, the
     // choke and the primer bulb's last squeeze.
     lamp: false, boxOpen: false, choke: false, primeAt: -1e9,
-    // Rod mode, and what you look like on the thwart (angler.js anglerBody): the helm's push may
+    // Rod mode, and what you look like on the thwart: `self` (the helm's push, plugins/powerboat/helm.js) dresses
+    // your own figure (angler.js anglerFigure); `angLook` is the ballplayer stand-in's (anglerBody), and the helm's push may
     // carry `look: { id, skin, hair, hairStyle }`; without it the boat's name keeps you the same man.
-    sonar: newSonar(), rod: newRod(), rodView: null, angLook: ctx.look || { id: ctx.player || ctx.name || 'angler' },
+    sonar: newSonar(), rod: newRod(), rodView: null, angLook: ctx.look || { id: ctx.player || ctx.name || 'angler' }, self: ctx.self || null,
     lastSync: 0, last: performance.now(), alive: true, raf: 0,
     onSend: ctx.onSend || null,
     onExit: ctx.onExit || (() => send('disembark')),
@@ -1083,7 +1084,7 @@ function pilotView(now) {
   if (!st.external || !BOAT_ROWS[st.typeId]?.open) return {};
   if (!ANG) { loadAngler(); return {}; }
   if (!st.pilotAnim) st.pilotAnim = ANG.newAnim(now);
-  return { rod: { typeId: st.typeId, bearing: 0, anim: st.pilotAnim, look: st.angLook, pilot: true } };
+  return { rod: { typeId: st.typeId, bearing: 0, anim: st.pilotAnim, look: st.angLook, self: st.self, pilot: true } };
 }
 function leaveRod() {
   const R = st.rod;
@@ -1394,7 +1395,7 @@ function stepRod(dt, now) {
   // Where the net goes in: alongside her, on the line's bearing.
   const netting = (ph === 'net' || R.fish) && R.lure;
   st.rodView = {
-    typeId: st.typeId, bearing: R.bearing, anim: A, look: st.angLook,
+    typeId: st.typeId, bearing: R.bearing, anim: A, look: st.angLook, self: st.self,
     ring,
     fly: R.fly ? R.flyView : null,
     lure: !R.fly && R.lure && !R.fish && ph !== 'fight' && ph !== 'net' ? { x: R.lure.x, y: R.lure.y, z: seaAt(R.lure.x, R.lure.y) + 0.002, dip: dip / SEA_TILE_M, tilt } : null,

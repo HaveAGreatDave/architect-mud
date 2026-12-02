@@ -27,8 +27,9 @@ changes were needed for either.
 
 - **Verbs:** `spin`, `slots` (both → `cmdSpin`). Declared in
   [plugin.json](../plugins/slots/plugin.json); no hooks.
-- **`spin [bet]`** — targets the **first** furniture in the room with
-  `flags.slot_machine` (no per-machine targeting). Bet = first numeric token in
+- **`spin [machine] [bet]`**: the words that aren't the bet name the machine (`spin widow 50`), or its
+  furniture id; bare, the one you last played in the room, else the first `flags.slot_machine` piece. The Room
+  Stage spins that machine's reels to the result ([lucky-bastard.md](proposals/lucky-bastard.md)). Bet = first numeric token in
   args; bare `spin` uses the machine's `slot_default`. Reads `slot_min` (def 5),
   `slot_max` (def 100), `slot_default` (def = `slot_min`) off the furniture.
 - **Money:** debits the bet first via `adjustCredits(player, -bet, …, 'slots:bet')`

@@ -209,7 +209,8 @@
       "a cardigan over it in the waiting room and never in the back",
       "trousers and clogs that get hosed at the end of the day"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "medic"
   },
   "description": "A tall woman in her fifties in a faded green tunic, with a cardigan she puts on to come through to the front and takes off to go back. She talks to the animal first and the owner second, every time, and the order is not an affectation. She is kind in a way that never once shades into soft, and the small number of people who have heard her say no have not asked twice.",
   "chitchat": [

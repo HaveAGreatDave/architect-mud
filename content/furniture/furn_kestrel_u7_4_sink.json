@@ -1,0 +1,19 @@
+{
+  "description": "",
+  "flags": {
+    "aliases": [
+      "sink",
+      "kitchen sink",
+      "tap"
+    ],
+    "gen": true,
+    "interactions": [
+      "lean"
+    ],
+    "water_source": true
+  },
+  "id": "furn_kestrel_u7_4_sink",
+  "name": "the kitchen sink",
+  "object_type": "sink",
+  "zone_id": "zone_kestrel_u7_4"
+}

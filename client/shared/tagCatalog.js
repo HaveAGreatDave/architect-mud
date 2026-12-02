@@ -661,6 +661,8 @@
       help: 'OPT-IN pass-through building tile: stepping onto it auto-forwards into the building\'s interior entry zone (needs an interior map parented on this zone); OUT from inside lands on world_exit_zone. Without this tag a building tile is a normal standable zone — do NOT put it on street tiles that host a building.' },
     building_name: { label: 'Building Name', shape: 'text', scope: 'zone', group: 'Zone: Structure',
       help: 'Display name of the enclosing building.' },
+    lift_panel: { label: 'Lift Panel Skin', shape: 'text', scope: 'zone', group: 'Zone: Structure',
+      help: 'On a lift car: the look of its panel in ROOM (noir). Blank for the default hologram.' },
     sign_trade: { label: 'Sign: Trade Word', shape: 'text', scope: 'zone', group: 'Zone: Structure',
       help: 'The trade a pun-named building carries under its name on its sign, e.g. TAXIDERMIST under STUFF IT. Set it on every map_world tile of a building whose name doesn\'t say what it\'s for; skip it when the name already does (Nico\'s Noodle Bar). Unset falls back to the model\'s trade word, which is too coarse for some (the florist is filed as a boutique). Owner: flight (state.js, cell trd) + GLASS (tradeSub in windshield.js).' },
     rent_cost: { label: 'Rent Cost (₵/cycle)', shape: 'number', requires: 'is_apartment', scope: 'zone', group: 'Zone: Structure',

@@ -9,7 +9,12 @@
       "arche": "surface",
       "form": "pcdesk",
       "screen": "claude"
-    }
+    },
+    "spot": {
+      "along": -1.61,
+      "wall": "front"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

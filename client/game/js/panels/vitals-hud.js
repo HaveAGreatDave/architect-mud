@@ -1,12 +1,13 @@
 // The vitals HUD: HP, stamina, hunger, thirst and credits as thin segmented bars in a
-// corner of the ROOM view (the Room Stage). It doesn't show outside ROOM. Three modes, kept per browser:
+// corner of the view on foot: a room (the Room Stage) or the street in GLASS, above the foot dock (Pack, tablet),
+// never over it. It doesn't show anywhere else.
 //   always  the HUD is always up
 //   auto    it shows itself only when something needs you: HP below full or just hit,
 //           stamina falling fast or low, hunger or thirst low (a brief flash that comes
 //           round more often the worse it gets)
 //   off     no HUD; the sidebar bars are unchanged either way
-// The button beside the sidebar's Vitals label cycles the mode. Holding V in ROOM
-// shows every row in any mode.
+// The button beside the sidebar's Vitals label cycles the mode. H on foot puts every row up
+// in any mode, and H again takes it back (V is the view from behind you).
 //
 // It reads the same player push as the sidebar (updateVitals in render.js) and decides nothing.
 import { loadCss } from '../../../shared/dom.js';
@@ -31,27 +32,32 @@ const last = {};                 // key -> { pct, t }
 const showUntil = {};            // key -> ms timestamp it stays up until
 const nextFlash = {};            // hunger/thirst: when the next reminder is due
 let hideTimer = 0;
-let peek = false;                // V held in ROOM: show every row, whatever the mode
+let peek = false;                // H on foot: show every row, whatever the mode
 
-// Hold V in ROOM to see the whole HUD. Ignored while typing or with a modifier.
-function peekKey(e, down) {
-  if (e.key !== 'v' && e.key !== 'V') return;
-  if (down && (e.ctrlKey || e.metaKey || e.altKey)) return;
-  if (!document.body.classList.contains('room-stage-on')) return;
-  if (down && e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-  if (peek === down) return;
-  peek = down;
-  apply(performance.now());
+// the view on foot the HUD goes in: whichever has a foot dock showing (room-stage.js, freelook-view.js on foot)
+function footHost() {
+  for (const d of document.querySelectorAll('.foot-dock')) if (!d.hidden && d.offsetParent) return d.parentElement;
+  return null;
 }
-window.addEventListener('keydown', (e) => peekKey(e, true));
-window.addEventListener('keyup', (e) => peekKey(e, false));
-window.addEventListener('blur', () => { if (peek) { peek = false; apply(performance.now()); } });
+// H toggles the whole HUD on foot. Ignored while typing, with a modifier, or with the tablet up.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'h' && e.key !== 'H') return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (document.getElementById('tablet-os-overlay')) return;
+  if (!footHost()) return;
+  peek = !peek;
+  if (mount()) place();
+  apply(performance.now());
+});
 
-// ROOM only: the HUD lives inside #room-stage and goes with it. CSS hides it whenever
-// body lacks room-stage-on; a body-class observer moves it into each new stage.
+// On foot only: the HUD lives inside the view with the foot dock, above the dock, and goes with it. It's placed
+// again on each body-class change and each vitals push, so it follows you from a room out to the street.
 function place() {
-  const stage = document.getElementById('room-stage');
-  if (root && stage && root.parentElement !== stage) stage.appendChild(root);
+  if (!root) return;
+  const host = footHost();
+  if (host && root.parentElement !== host) host.appendChild(root);
+  root.classList.toggle('vh-on', !!host);
 }
 function mount() {
   if (root) { place(); return true; }
@@ -83,6 +89,7 @@ function mount() {
         <path class="vh-drop" d="M5 .8C3.3 3.6 1 6 1 8.6a4 4 0 0 0 8 0C9 6 6.7 3.6 5 .8Z"/></svg>
     </div>`;
   host.appendChild(root);
+  place();
   mountButton();
   return true;
 }

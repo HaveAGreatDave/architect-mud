@@ -158,7 +158,8 @@
       "a scorch-spotted tank top",
       "a sports bra and cotton briefs"
     ],
-    "personality": "labourer"
+    "personality": "labourer",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u6_3",

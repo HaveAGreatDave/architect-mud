@@ -1,0 +1,27 @@
+{
+  "description": null,
+  "flags": {
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "module",
+      "dims": [
+        0.9,
+        0.6,
+        0.92
+      ],
+      "top": "stone",
+      "front": "#4a5a5a"
+    }
+  },
+  "id": "item_furn_kitchen_unit_90",
+  "name": "wide kitchen unit",
+  "tags": {
+    "description": "A 90 cm base cupboard with two doors and a stone worktop. Takes a sink or a hob, eventually."
+  },
+  "type": "furniture",
+  "value": 220,
+  "weight": 32000
+}

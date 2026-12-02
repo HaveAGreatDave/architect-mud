@@ -207,7 +207,8 @@
       "a black shirt buttoned to the throat, collar gone soft",
       "heavy trousers and boots with the toes scuffed pale"
     ],
-    "personality": "guard"
+    "personality": "guard",
+    "trade": "security"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_203",

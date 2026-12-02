@@ -55,7 +55,7 @@ import { gameDayIndex } from '../../server/engine/zone-filth.js';
 import { gameToday } from '../../server/engine/apartments.js';
 import { emit } from '../../server/engine/events.js';
 import { query } from '../../server/models/db.js';
-import { normalizeRuns, coalesceRuns, renderStyled, decodePayload, safeFace, safeFinish, safeSpot } from './paint.js';
+import { normalizeRuns, coalesceRuns, renderStyled, decodePayload, safeFace, safeFinish, safeSpot, safeBack } from './paint.js';
 import { escapeHtml as esc } from '../../server/engine/html.js';
 import { resolve as siftResolve } from '../../server/engine/sift.js';
 
@@ -111,11 +111,11 @@ async function hydrate() {
     hydrated = (async () => {
       try {
         const { rows } = await query(
-          'SELECT zone_id, target_zone_id, target_name, author_id, author_handle, text, style, face, finish, spot, day_index FROM zone_graffiti'
+          'SELECT zone_id, target_zone_id, target_name, author_id, author_handle, text, style, face, finish, spot, back, day_index FROM zone_graffiti'
         );
         for (const r of rows) {
           putTag(r.zone_id, {
-            text: r.text, style: Array.isArray(r.style) ? r.style : null, face: safeFace(r.face), finish: safeFinish(r.finish), spot: safeSpot(r.spot),
+            text: r.text, style: Array.isArray(r.style) ? r.style : null, face: safeFace(r.face), finish: safeFinish(r.finish), spot: safeSpot(r.spot), back: safeBack(r.back),
             authorId: r.author_id, authorHandle: r.author_handle,
             targetZoneId: r.target_zone_id || r.zone_id, targetName: r.target_name, dayIndex: r.day_index,
           });
@@ -262,6 +262,8 @@ function wallTags(zone, gx, gy) {
       // The letterform the player picked, if they picked one. Absent, the renderer rolls one.
       f: t.face || undefined,
       x: t.finish || undefined,
+      // What it's painted on ({ k, c }, paint.js safeBack). Absent, the renderer rolls both.
+      b: t.back || undefined,
       n: [dx / len, dy / len],
       // The variant only has to differ between two tags on one building, so that two walls of the
       // same word do not get the identical wobble. The street tile is already that.
@@ -429,16 +431,17 @@ async function persistTag(zoneId, entry) {
   entry.targetZoneId ||= zoneId;       // it's half the key, so it's never null in the table
   putTag(zoneId, entry);
   await query(
-    `INSERT INTO zone_graffiti (zone_id, target_zone_id, target_name, author_id, author_handle, text, style, face, spot, day_index, finish)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    `INSERT INTO zone_graffiti (zone_id, target_zone_id, target_name, author_id, author_handle, text, style, face, spot, day_index, finish, back)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      ON CONFLICT (zone_id, target_zone_id) DO UPDATE SET
        target_name=EXCLUDED.target_name,
        author_id=EXCLUDED.author_id, author_handle=EXCLUDED.author_handle,
-       text=EXCLUDED.text, style=EXCLUDED.style, face=EXCLUDED.face, spot=EXCLUDED.spot, day_index=EXCLUDED.day_index, finish=EXCLUDED.finish,
+       text=EXCLUDED.text, style=EXCLUDED.style, face=EXCLUDED.face, spot=EXCLUDED.spot, day_index=EXCLUDED.day_index, finish=EXCLUDED.finish, back=EXCLUDED.back,
        created_at=EXTRACT(EPOCH FROM NOW())`,
     [zoneId, entry.targetZoneId, entry.targetName, entry.authorId, entry.authorHandle,
      entry.text, entry.style ? JSON.stringify(entry.style) : null, entry.face || null,
-     entry.spot ? JSON.stringify(entry.spot) : null, entry.dayIndex, entry.finish || null]
+     entry.spot ? JSON.stringify(entry.spot) : null, entry.dayIndex, entry.finish || null,
+     entry.back ? JSON.stringify(entry.back) : null]
   ).catch(() => {});
 }
 
@@ -490,7 +493,7 @@ export async function tagFromWorld(zoneId, text, authorHandle = 'someone') {
  * wall ROOM aimed it (paint.js safeSpot), kept only for a room's own wall: where paint goes on a
  * street facade is GLASS's to solve.
  */
-async function applyTag(player, wall, text, runs, can, face = null, spot = null, finish = null) {
+async function applyTag(player, wall, text, runs, can, face = null, spot = null, finish = null, back = null) {
   const over = tagOn(player.current_zone, wall.id);
   const style = coalesceRuns(normalizeRuns(runs, text.length));
   const entry = {
@@ -498,6 +501,7 @@ async function applyTag(player, wall, text, runs, can, face = null, spot = null,
     style: style.length ? style : null,
     face: safeFace(face),
     finish: safeFinish(finish),
+    back: safeBack(back),
     spot: wall.id === player.current_zone ? safeSpot(spot) : null,
     authorId: player.id,
     authorHandle: player.handle,
@@ -731,7 +735,7 @@ async function doSprayApply(args, raw, player) {
   }
   if (payload.text.length > can.paint) return { type: 'output', message: thinCan(can, payload.text.length) };
 
-  const out = await applyTag(player, wall, payload.text, payload.runs, can, payload.face, payload.spot, payload.finish);
+  const out = await applyTag(player, wall, payload.text, payload.runs, can, payload.face, payload.spot, payload.finish, payload.back);
   return parts[3] === 'q' ? out : withSignature(out);
 }
 
@@ -739,14 +743,14 @@ async function doSprayApply(args, raw, player) {
 
 async function savedSprays(playerId) {
   const { rows } = await query(
-    'SELECT id, name, text, style, face, finish FROM player_sprays WHERE player_id=$1 ORDER BY id',
+    'SELECT id, name, text, style, face, finish, back FROM player_sprays WHERE player_id=$1 ORDER BY id',
     [playerId]
   ).catch(() => ({ rows: [] }));
   // Sent back to the dialog, which is the thing that ESCAPES it for display. The
   // wall stores escaped text; the shelf stores what you typed, because it goes
   // back into a text field. Nothing here is ever inserted into a room description
   // without going through applyTag's esc first.
-  return rows.map(r => ({ id: r.id, name: r.name, text: r.text, style: Array.isArray(r.style) ? r.style : [], face: safeFace(r.face), finish: safeFinish(r.finish) }));
+  return rows.map(r => ({ id: r.id, name: r.name, text: r.text, style: Array.isArray(r.style) ? r.style : [], face: safeFace(r.face), finish: safeFinish(r.finish), back: safeBack(r.back) }));
 }
 
 /** The dialog's SAVE. Client transport only. Answers with the whole fresh shelf. */
@@ -763,8 +767,9 @@ async function doSpraySave(args, raw, player) {
   const text = payload.text.slice(0, TAG_MAX_LEN);
   const style = coalesceRuns(normalizeRuns(payload.runs, text.length));
   await query(
-    'INSERT INTO player_sprays (player_id, name, text, style, face, finish) VALUES ($1,$2,$3,$4,$5,$6)',
-    [player.id, payload.name || text.slice(0, 24), text, style.length ? JSON.stringify(style) : null, payload.face, payload.finish]
+    'INSERT INTO player_sprays (player_id, name, text, style, face, finish, back) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+    [player.id, payload.name || text.slice(0, 24), text, style.length ? JSON.stringify(style) : null, payload.face, payload.finish,
+     payload.back ? JSON.stringify(payload.back) : null]
   ).catch(() => {});
   return { type: 'spray_shelf', saved: await savedSprays(player.id), note: 'Saved.' };
 }
@@ -888,6 +893,7 @@ function roomTags(zoneId) {
     r: Array.isArray(t.style) && t.style.length ? t.style : undefined,
     f: t.face || undefined,
     x: t.finish || undefined,
+    b: t.back || undefined,
     spot: t.spot || undefined,
     v: (String(zoneId).split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7) & 0xffff),
   }];

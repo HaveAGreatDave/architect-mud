@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_quiet_night",
+  "lines": [
+    "\"Quiet night so far.\"",
+    "\"Don't say that.\"",
+    "\"Why not?\"",
+    "\"Every time somebody says that, something kicks off.\"",
+    "---",
+    "\"You don't believe that.\"",
+    "\"I believe it enough not to say it.\"",
+    "\"Last week you said it and nothing happened.\"",
+    "\"Last week you said it, and an hour later a man bled all over my boots.\"",
+    "---",
+    "\"How are your boots?\"",
+    "\"Scrubbed. They'll never be the same colour.\"",
+    "\"Put in for new ones.\"",
+    "\"I did. They sent a form asking how the old ones got damaged.\"",
+    "---",
+    "\"What did you put?\"",
+    "\"I put that a man bled on them.\"",
+    "\"And?\"",
+    "\"They want a statement from the man.\""
+  ],
+  "personality": "guard",
+  "sort_order": 735,
+  "topic": "safety"
+}
+

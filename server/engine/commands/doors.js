@@ -137,7 +137,9 @@ function controlsEitherSide(player, door) {
   if (!player || !door) return false;
   const sides = [door.zone_id, ...doorFarIds(door)].filter(Boolean);
   for (const zid of new Set(sides)) {
-    const apt = getApartment(zid);
+    // A whole-floor flat's own landing is `flags.private_to` its flat, and the
+    // front door hangs between that landing and the public hall.
+    const apt = getApartment(zid) || getApartment(getZone(zid)?.flags?.private_to);
     if (apt && playerControlsApt(player, apt)) return true;
   }
   return false;

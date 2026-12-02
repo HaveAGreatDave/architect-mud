@@ -18,7 +18,7 @@ export const gearRetracts = (type) => ['gunship', 'heavy', 'drake'].includes(typ
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { biomeOf, districtBiome } from './biomes.js';
 import { thermalLiftMax, heatOfCell } from '../../client/shared/thermals.js';
-import { skylineFar, CURTAIN_FAR } from '../../client/shared/skyline-tall.js';
+import { skylineFar, CURTAIN_FAR, BLOCKS_FAR } from '../../client/shared/skyline-tall.js';
 import { lotSides } from '../../scripts/content/derive.mjs';
 import { normalizeLivery } from './livery.js';
 import { aircraftLiveryModel } from '../../client/shared/livery-sets.js';
@@ -319,7 +319,7 @@ export function bounds() { if (!_bounds) buildCoordIndex(); return _bounds; }
 // ⚠ `_bounds` GOES WITH IT. It is derived in the same pass and cached in its own variable, so
 // leaving it behind would give the next caller a fresh index inside a stale rectangle — which is
 // worse than either being stale on its own, because the two would disagree.
-export function invalidateCoordIndex() { _coordIndex = null; _bounds = null; _skyline = null; _curtainIn.clear(); }
+export function invalidateCoordIndex() { _coordIndex = null; _bounds = null; _skyline = null; _blocks = null; _curtainIn.clear(); }
 
 // ── THE RENDER OVERLAY — GROUND THAT IS THERE WITHOUT BEING PLACED ───────────
 //
@@ -1634,7 +1634,7 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   let vr;
   if (cell.flags?.venue_roof) vr = !live || gatherHookSync('venue.roof', { x, y, id: cell.id }).some((r) => r && r.shut) ? 1 : 0;
   // A yacht that's recently sailed streams a decaying wake to every pilot in view.
-  let wake, sub, heading;
+  let wake, sub, heading, gw;
   if (mark === 'yacht') {
     const now = Date.now();
     // Underway: glide the hull sub-tile from her departure cell toward the destination by the
@@ -1650,6 +1650,9 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
       // Moored (or just arrived): hold the last course she steamed (persisted on flags.heading),
       // so she never snaps back to bow-north for pilots overflying her.
       heading = Number(cell.flags?.heading) || 0;
+      // her gangway, lowered to the pier on this side: plugins/yacht dockTo sets flags.entrance while it's down
+      const ent = String(cell.flags?.entrance || '');
+      if (/^(n|s|e|w|north|south|east|west)$/.test(ent)) gw = ent[0];
       if (live && _yachtWakeUntil > now) wake = { spd: (_yachtWakeUntil - now) / YACHT_WAKE_MS };   // 1 → 0 over YACHT_WAKE_MS
     }
   }
@@ -1899,7 +1902,7 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // `wv`: a void corridor cell out in the country (corridor.js wild_verge). The windshield colours its floor
   // exactly as the off-map floor beside it, so the corridor's band never shows as a stripe.
   const wv = cell.flags?.wild_verge ? 1 : undefined;
-  return { wv, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, wake, sub, heading, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
+  return { wv, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, wake, sub, heading, gw, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
 }
 
 // Which buildings carry a hologram advert, from the region's plan:
@@ -1984,6 +1987,36 @@ export function skylineNear(x, y, radius = FLIGHT_RADIUS) {
     if (Math.abs(dx) <= radius && Math.abs(dy) <= radius) continue;
     if (dx * dx + dy * dy > t.reach * t.reach) continue;
     out.push(t.row);
+  }
+  return out;
+}
+
+// ── THE CITY PAST THE WINDOW, FROM HIGH UP ───────────────────────────────────────
+// From a high floor you see past the window's edge, and every ordinary building there dissolved in
+// at 34 tiles. A view looking out from high up adds these: every building tile outside the window
+// and within `far` that isn't already a skyline tower, as a skyline row with 1 in the eighth slot.
+// The client draws them as mass only, no signs or lights (windshield.js noteSkyline).
+let _blocks = null;
+function blockList() {
+  if (_blocks) return _blocks;
+  if (!_coordIndex) buildCoordIndex();
+  const out = [];
+  for (const [key, cell] of _coordIndex) {
+    const f = cell.flags, bt = f.building_type;
+    if (!bt || f.curtain || skylineFar(bt, f.building_name, f.floors)) continue;
+    const [x, y] = key.split(',').map(Number);
+    const z = getZone(cell.id);
+    out.push([x, y, bt, f.building_name || null, f.floors || null, (z && buildingEntranceDir(z)) || f.entrance || null, null, 1]);
+  }
+  return (_blocks = out);
+}
+export function farBlocksNear(x, y, radius = FLIGHT_RADIUS, far = BLOCKS_FAR) {
+  const out = [];
+  for (const r of blockList()) {
+    const dx = r[0] - x, dy = r[1] - y;
+    if (Math.abs(dx) <= radius && Math.abs(dy) <= radius) continue;
+    if (dx * dx + dy * dy > far * far) continue;
+    out.push(r);
   }
   return out;
 }

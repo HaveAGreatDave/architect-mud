@@ -141,7 +141,8 @@
       "a faded company tee knotted at the waist",
       "a worn bra and briefs"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [
     "polishes a second-hand lamp until it gleams",

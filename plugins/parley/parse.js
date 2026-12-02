@@ -31,6 +31,12 @@ export function normalise(text) {
   return t.trim();
 }
 
+import { smallTalkOf } from './smalltalk.js';
+
+// Acts small talk never takes a line from, and acts it always does.
+const SMALL_STRONG = new Set(['introduce', 'ask_my_name', 'insult', 'flirt', 'apologise', 'thank', 'farewell', 'order_drink', 'continue', 'ask_name']);
+const SMALL_WEAK = new Set(['greet', 'agree', 'disagree', 'joke', 'praise']);
+
 const W = (words) => new RegExp(`\\b(?:${words})\\b`);
 
 // Each act: [pattern, weight]. Weights near 1 are a clear read; lower ones are hints
@@ -63,6 +69,8 @@ export const ACTS = {
     [W('hello|hi there|hey there|good evening|good morning|nice to meet you|pleased to meet you'), 0.8],
   ],
   farewell: [[W('bye|goodbye|good night|goodnight|see you|see ya|later|so long|farewell|take care|i am off|i should go|got to go|gotta go'), 0.9]],
+  // "Do you remember me?": whether they know your name (names.js).
+  ask_my_name: [[/\bwhat is my name\b|\bdo you (?:know|remember) (?:my name|me|who i am)\b|\bwho am i\b|\bremember me\b|\byou know my name\b|\bdo you know who i am\b/, 0.97]],
   ask_name: [[/\bwhat is your name\b|\bwho are you\b|\byour name\b|\bwhat do (?:they|people) call you\b|\bhave we met\b/, 0.95]],
   ask_job: [[/\bwhat do you do\b|\bwhat is your (?:job|work|line)\b|\bwhere do you work\b|\bwhat are you doing here\b|\bwhat is this job\b/, 0.9]],
   ask_origin: [[/\bwhere (?:are you|do you come|you) from\b|\bwhere did you grow up\b|\bare you (?:from|local)\b|\bhow long have you (?:been here|lived here)\b/, 0.9]],
@@ -102,8 +110,26 @@ function topicOf(t, topics) {
   return best;
 }
 
-export function parse(text, { topics = null, names = [] } = {}) {
+// Telling them your name. "my name is", "call me" and the like always are; "I'm X",
+// "it's X" and "this is X" only when X is your own name or written with a capital,
+// so "I'm tired" stays a feeling. A few words that follow "I'm" are never names.
+const INTRO_SURE = /\b(?:my name is|my names|my name's|my name s|the name's|name's|the name is|name is|names|call me|you can call me|they call me|people call me|everyone calls me|i go by|i am called|i am known as)\s+([a-z][a-z'-]{1,20}(?: [a-z][a-z'-]{1,20})?)/;
+const INTRO_MAYBE = /(?:^|\b(?:hi|hello|hey|evening|morning|oh|well|yeah|yes)\s+)(?:i am|it is|this is|me i am|i am just)\s+([a-z][a-z'-]{1,20})\b/;
+const NOT_NAMES = new Set(['so', 'just', 'a', 'an', 'the', 'not', 'fine', 'good', 'okay', 'new', 'here', 'back', 'sorry', 'lost', 'tired', 'hungry', 'from', 'looking', 'going', 'leaving', 'off', 'done', 'sure', 'very', 'really', 'only', 'still', 'also', 'me', 'you', 'him', 'her', 'them', 'it', 'that', 'this', 'what', 'who', 'all', 'great', 'well', 'busy', 'in', 'on', 'at', 'with', 'out', 'up', 'down', 'over', 'kidding', 'joking', 'serious', 'happy', 'sad', 'bored', 'drunk', 'cold', 'hot', 'broke', 'single', 'married', 'alone', 'late', 'early', 'ready', 'right', 'wrong', 'about', 'like', 'trying', 'waiting', 'nobody', 'somebody', 'someone', 'no', 'yes']);
+export function introOf(t, raw, me = null) {
+  let m = INTRO_SURE.exec(t);
+  if (m && !NOT_NAMES.has(m[1].split(' ')[0])) return m[1];
+  m = INTRO_MAYBE.exec(t);
+  if (!m || NOT_NAMES.has(m[1])) return null;
+  const w = m[1];
+  if (me && w === String(me).toLowerCase().split(/\s+/)[0]) return w;
+  return new RegExp(`\\b${w.charAt(0).toUpperCase()}${w.slice(1)}\\b`).test(String(raw || '')) ? w : null;
+}
+
+export function parse(text, { topics = null, names = [], me = null } = {}) {
   let t = normalise(text);
+  // Your name first, before the NPC's own name is taken out: "hi Dave, I'm Dave".
+  const intro = introOf(t, text, me);
   // The NPC's own name is an address, not content: "hey lowry" is a greeting.
   for (const n of names) {
     const k = normalise(n);
@@ -120,6 +146,12 @@ export function parse(text, { topics = null, names = [] } = {}) {
   // "not bad" and "not great" read the opposite way round to their words.
   if (act === 'praise' && /\bnot (?:so |very |that )?(?:great|good|nice|brilliant|amazing|lovely)\b/.test(t)) { act = 'complain'; confidence = 0.6; }
   if (act === 'insult' && /\bnot (?:that |so )?bad\b/.test(t)) { act = 'praise'; confidence = 0.6; }
+  if (intro) { act = 'introduce'; confidence = 0.97; }
+  // Small talk (smalltalk.js): the weather, food, "do you like X". Never over one of
+  // their own topics, and never over something clearer.
+  let baseAct = null;
+  const small = topic ? null : smallTalkOf(t);
+  if (small && !SMALL_STRONG.has(act) && (!act || SMALL_WEAK.has(act) || small.w >= confidence)) { baseAct = act; act = 'small_talk'; confidence = Math.max(small.w, 0.4); }
   // A question about one of their topics is asking about it, unless something
   // clearer (an insult, a flirt) is in the same line.
   if (topic && (!act || confidence < 0.9) && (question || !act)) { act = 'ask_about'; confidence = Math.max(confidence, 0.75); }
@@ -129,5 +161,5 @@ export function parse(text, { topics = null, names = [] } = {}) {
     act = !letters || vowels / letters.length < 0.2 || /(.)\1{3,}/.test(letters) ? 'gibberish' : 'unknown';
     confidence = 0;
   }
-  return { act, topic, confidence, question, text: t, raw: String(text || '') };
+  return { act, topic, confidence, question, small, baseAct, intro: intro || null, text: t, raw: String(text || '') };
 }

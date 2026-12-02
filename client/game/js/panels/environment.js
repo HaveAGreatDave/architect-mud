@@ -1,9 +1,9 @@
 import { state } from '../state.js';
-import { formatTemp } from '/shared/settings.js';
+import { formatTemp } from '../../../shared/settings.js';
 import { setWeatherFx, setDrugFieldFx as aimDrugSlot, setWeatherFxLight } from './weather-fx.js';
 import { lightAt } from '../../../shared/sky-keys.js';
-import { doyOf } from '/shared/moon.js';
-import { moonPhaseOf } from '/shared/moon.js';
+import { doyOf } from '../../../shared/moon.js';
+import { moonPhaseOf } from '../../../shared/moon.js';
 
 // ── THE RENDERER HAS TO BE TOLD WHAT MONTH IT IS ──────────────────────────────
 //
@@ -232,6 +232,9 @@ export function setEnvUnreal(on) {
   const next = !!on;
   if (next === envUnreal) return;
   envUnreal = next;
+  // the intro's screen is bare but for the way out: no pack, arrange, tablet or camera chips till the Clone Facility
+  // (freelook-view.js reads it)
+  if (next) document.documentElement.dataset.intro = '1'; else delete document.documentElement.dataset.intro;
   // The weather rows and the temperature come off outright; the clock stays,
   // scrambled, because a missing clock reads as a broken HUD where a wrong one
   // reads as a wrong world.

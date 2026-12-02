@@ -49,3 +49,6 @@ tools/mesh-gen/out/
 # Local logs (dev server, regress, push output)
 logs/*
 !logs/.gitkeep
+
+# Ctrl+R screen recordings (server/dev-record.js)
+recordings/

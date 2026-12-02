@@ -1,0 +1,22 @@
+{
+  "id": "pet_duchess",
+  "look": {
+    "breed": "british_shorthair",
+    "build": {
+      "belly": 1.3
+    },
+    "coat": {
+      "colour": "tortie",
+      "seed": 5
+    }
+  },
+  "npc_id": "npc_pet_duchess",
+  "personality": {
+    "dominant": 0.55,
+    "friendly": 0.6,
+    "impulsive": 0.1,
+    "outgoing": 0.3,
+    "skittish": 0.35
+  },
+  "species": "cat"
+}

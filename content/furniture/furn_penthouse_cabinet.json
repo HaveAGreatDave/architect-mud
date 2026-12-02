@@ -7,7 +7,12 @@
     "look": {
       "arche": "cabinet",
       "form": "vitrine"
-    }
+    },
+    "spot": {
+      "along": 2.25,
+      "wall": "right"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

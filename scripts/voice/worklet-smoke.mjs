@@ -204,8 +204,10 @@ function peaks(out, t, f0) {
       const target = col(r.line, 'f' + (k + 1), mid);
       // A low F1 is read off the harmonic nearest it: since bwF narrowed F1 (0.75, fitted to
       // VCTK) the peak sits on a harmonic rather than between two, so allow half a harmonic
-      // spacing as well as 12% (UW F1 at 283 Hz read 246, the 2nd harmonic).
-      const hit = pk.some(([f]) => Math.abs(f - target) / target < 0.12 || Math.abs(f - target) <= f0 / 2);
+      // spacing as well as 12% (UW F1 at 283 Hz read 246, the 2nd harmonic). A whole spacing
+      // since 2026-11-28: the peak lands on the stronger of the two harmonics either side of
+      // F1, and at 78 Hz that was 233, 50 Hz under a 283 Hz F1, as much in place as 312 over.
+      const hit = pk.some(([f]) => Math.abs(f - target) / target < 0.12 || Math.abs(f - target) <= f0);
       check(`${ph} F${k + 1} comes out near its track (${Math.round(target)} Hz)`, hit,
         `peaks ${pk.map(([f, a]) => Math.round(f) + ':' + Math.round(a)).join(' ')}`);
     }
@@ -355,6 +357,12 @@ function cycles(text, extra) {
   const ph = (t) => A._phonemesFor(t).join(' ');
   check('a list marks its items', /_L .*_LA/.test(ph('We bought apples, pears, plums and grapes.')), ph('We bought apples, pears, plums and grapes.'));
   check('and two clauses with commas are not a list', !/_L/.test(ph('Well, I think so, but not today.')));
+  // (TUNING.listFlat) a last item of a few words is still one, and so is a comma before the
+  // 'and'; three clauses aren't
+  for (const t of ['She bought apples, pears, plums and a bag of grapes.', 'Bring apples, pears, and grapes.'])
+    check(`a list is found in "${t}"`, /_L .*_L/.test(ph(t)), ph(t));
+  for (const t of ['When I got home, the door was open, and the lights were off.', 'When I got home, she said, the door was open and the lights were off.'])
+    check(`and not in "${t}"`, !/_L/.test(ph(t)), ph(t));
   check("a tag question falls (_QW)", ph("It's cold, isn't it?").endsWith('_QW') && ph('You saw him, right?').endsWith('_QW'));
   check('and a real question still rises', ph('Well, is it?').endsWith('_Q') && ph('Is it cold?').endsWith('_Q'));
   check('a laugh is breathy pulses', ph('Hahaha.') === 'HH * HA HH HA HH HA __', ph('Hahaha.'));

@@ -213,7 +213,8 @@
       "a wool jersey under it with the cuffs pulled over her hands",
       "work trousers and boots with good tread, replaced on a schedule",
       "a vest and plain underthings"
-    ]
+    ],
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_hwm_gallery",

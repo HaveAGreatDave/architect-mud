@@ -180,17 +180,48 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
     }
     return faces;
   }
+  // ── The cowl: a faceted collar that stands each duct up off the body ───────────
+  // An eight-sided (or `sides`) armoured collar round the ring, chamfered top and bottom, rising
+  // `rise` above the duct's own lip, with the throat carried up inside it. It's what gives the fans
+  // height and the car its chunk: flat faces and hard edges where the ring alone was a thin round
+  // disc. Flats face fore, aft and out (rotated half a side). `th` is how far it stands off the ring.
+  function cowlFaces(cf, cg, { rise = 0.05, sides = 8, th = 0.018, bev = 0.012, paint = 'hull', lid = 'trim', under = 'carbon' } = {}) {
+    const faces = [], k = 1 / Math.cos(Math.PI / sides);
+    const hB = D.h0 - 0.004, hT = D.h1 + rise, rO = (D.rOut + th) * k, rTop = (D.rOut + 0.003) * k;
+    const P = (r, a, h) => [cf + Math.cos(a) * r, cg + Math.sin(a) * r, h];
+    const ang = (i) => (i + 0.5) / sides * Math.PI * 2;
+    for (let i = 0; i < sides; i++) {
+      const a0 = ang(i), a1 = ang(i + 1), am = (a0 + a1) / 2, c = Math.cos(am), s = Math.sin(am);
+      const lit = 0.6 + 0.32 * Math.max(0, c * 0.5 + s * 0.3);
+      faces.push(faceOut([P(rO, a0, hB + bev), P(rO, a1, hB + bev), P(rO, a1, hT - bev), P(rO, a0, hT - bev)], [c, s, 0], { paint, sh: lit }));
+      faces.push(faceOut([P(rO, a0, hT - bev), P(rO, a1, hT - bev), P(rTop, a1, hT), P(rTop, a0, hT)], [c * 0.7, s * 0.7, 0.7], { paint, sh: Math.min(1, lit + 0.14) }));
+      faces.push(faceOut([P(rO, a0, hB + bev), P(rO, a1, hB + bev), P(rTop, a1, hB), P(rTop, a0, hB)], [c * 0.7, s * 0.7, -0.7], { paint: under, sh: 0.32 }));
+      // The lid: a flat ring from the chamfer's edge in to the throat, and the throat carried up.
+      faces.push(faceOut([P(rTop, a0, hT), P(rTop, a1, hT), P(D.rIn, a1, hT), P(D.rIn, a0, hT)], [0, 0, 1], { paint: lid, sh: 0.9 }));
+      faces.push(faceOut([P(D.rIn, a0, D.h1), P(D.rIn, a1, D.h1), P(D.rIn, a1, hT), P(D.rIn, a0, hT)], [-c, -s, 0], { paint: 'duct', sh: 0.3 }));
+      faces.push(faceOut([P(rTop, a0, hB), P(rTop, a1, hB), P(D.rIn, a1, hB), P(D.rIn, a0, hB)], [0, 0, -1], { paint: under, sh: 0.28 }));
+    }
+    // Four bolt heads on the lid, at the flats fore, aft and either side.
+    for (let q = 0; q < 4; q++) {
+      const a = q * Math.PI / 2, rb = (D.rIn + rTop) / 2, b = P(rb, a, hT + 0.0015), e = 0.0055;
+      faces.push(faceOut([[b[0] - e, b[1] - e, b[2]], [b[0] + e, b[1] - e, b[2]], [b[0] + e, b[1] + e, b[2]], [b[0] - e, b[1] + e, b[2]]], [0, 0, 1], { paint: 'metal', sh: 0.95 }));
+    }
+    return faces;
+  }
   // `archLight`: the LED round each arch's outer edge. `arms`: the faired arm that carries each duct
   // off the body, from `armG` on the flank.
-  function ducts({ wall = 'hull', lip = 'trim', archLight = true, arms = true, armG = 0.17, armChord = 0.17 } = {}) {
+  // `cowl`: options for cowlFaces, or false for the bare ring.
+  function ducts({ wall = 'hull', lip = 'trim', archLight = true, arms = true, armG = 0.17, armChord = 0.17, cowl = {} } = {}) {
+    const lift = cowl ? (cowl.rise ?? 0.05) : 0, lr = cowl ? (D.rOut + (cowl.th ?? 0.018)) * 1.085 : D.rOut + 0.002;
     return mirror('ducts', D.at.flatMap(([f, g], i) => {
       const nm = i ? 'rear' : 'front';
       const out = [
         poly(nm + ' duct', ductRing(f, g, 24, wall, lip), FINE),
+        ...(cowl ? [poly(nm + ' cowl', cowlFaces(f, g, { paint: wall, lid: lip, ...cowl }), FINE)] : []),
         { kind: 'drum', name: nm + ' fan motor', f, g, r: 0.03, n: 14, z: [R(D.fanH - 0.03), R(D.fanH - 0.004)], role: 'nacelle', paint: 'metal', sh: { base: 0.6, alt: 0.12 }, bottom: { sh: 0.35 }, ...FINE },
         { kind: 'drum', name: nm + ' spinner', f, g, r: 0.018, n: 12, z: [R(D.fanH - 0.004), R(D.fanH + 0.008)], role: 'nacelle', paint: lip, sh: { base: 0.85 }, top: { sh: 1 }, ...FINE },
       ];
-      if (archLight) out.push(tube(nm + ' arch light', range(-70, 70, 10).map((d) => [f + Math.cos((d + (i ? 180 : 0)) * DEG) * (D.rOut + 0.002), g + Math.sin((d + (i ? 180 : 0)) * DEG) * (D.rOut + 0.002), D.h1 - 0.012]), 0.004, { role: 'nacelle', paint: 'led', sh: 1, sides: 5, ...FINE }));
+      if (archLight) out.push(tube(nm + ' arch light', range(-70, 70, 10).map((d) => [f + Math.cos((d + (i ? 180 : 0)) * DEG) * lr, g + Math.sin((d + (i ? 180 : 0)) * DEG) * lr, D.h1 + lift - 0.022]), 0.004, { role: 'nacelle', paint: 'led', sh: 1, sides: 5, ...FINE }));
       if (arms) out.push({ kind: 'faired', name: nm + ' arch arm', pts: P3s([[f, armG, -0.07], [f, g - D.rIn + 0.004, -0.072]]), chord: armChord, th: 0.05, role: 'strut', sh: 0.72, paint: wall, ...FINE });
       return out;
     }));
@@ -276,7 +307,7 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
       { kind: 'loft', name: 'body (far)', role: 'body', section: 'super', sides: 14, paint: 'hull', ...COARSE,
         stations: idx.map((i) => ST[i]).map((s) => ({ f: s.f, rg: s.rg, rvT: s.rvT, rvB: s.rvB, cz: s.cz, boxy: s.boxy })),
         capFore, capAft, regions: glassAt.length ? [{ at: glassAt, k: glassK, role: 'glass', tint: glassTint }] : [] },
-      mirror('ducts (far)', D.at.map(([f, g], i) => ({ kind: 'drum', name: (i ? 'rear' : 'front') + ' duct (far)', f, g, r: D.rOut, n: 10, z: [D.h0, D.h1], role: 'nacelle', paint: 'hull', sh: { base: 0.62, alt: 0.12 }, top: { sh: 0.3 }, ...COARSE }))),
+      mirror('ducts (far)', D.at.map(([f, g], i) => ({ kind: 'drum', name: (i ? 'rear' : 'front') + ' duct (far)', f, g, r: D.rOut + 0.018, n: 8, z: [D.h0, R(D.h1 + 0.05)], role: 'nacelle', paint: 'hull', sh: { base: 0.62, alt: 0.12 }, top: { sh: 0.3 }, ...COARSE }))),
     ];
   }
 

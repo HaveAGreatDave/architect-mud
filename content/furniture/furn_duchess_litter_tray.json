@@ -1,0 +1,28 @@
+{
+  "description": "A litter tray behind a chair, with a crocheted cover over it that does not help.",
+  "flags": {
+    "aliases": "tray,litter tray,litter box,litter,cat tray,box,scoop",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "small",
+      "form": "littertray"
+    },
+    "pet_tray": "pet_duchess",
+    "spot": {
+      "along": 1,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_duchess_litter_tray",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "litter tray",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 18,
+  "zone_id": "zone_filament_unit_1"
+}

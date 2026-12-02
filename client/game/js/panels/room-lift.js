@@ -52,10 +52,28 @@ export function createRoomLift({ host, project, press }) {
   layer.appendChild(el);
   el.style.display = 'none';
   el.addEventListener('click', (e) => { const b = e.target.closest('.rlh-fl'); if (b) press(Number(b.dataset.n)); });
-  let bs = [], brand = '', quad = null, size = [PAGE_W, 400], at = 1, comic = null, shown = null, hidden = true, card = null;
+  let bs = [], brand = '', skin = '', quad = null, size = [PAGE_W, 400], at = 1, comic = null, shown = null, hidden = true, card = null;
+
+  // A SKINNED PANEL ('flags.lift_panel' on the car, room-lift.css .rlh-skin-<name>): the building's mark over the
+  // read-out and a grid of round keys carrying the floor's tag only. The floor's name is on the read-out alone.
+  function paintSkin() {
+    const n = bs.length, cols = n <= 3 ? Math.max(1, n) : n <= 12 ? 3 : 4, rows = Math.ceil(n / cols);
+    // padding 22 + head 44 + screen 104 + two gaps of 16 + rows of 44 with 12 between + 30 for the foot
+    size = [PAGE_W, 220 + rows * 56];
+    const words = brand.split(/\s+/).filter(Boolean), mark = (words[0] || 'Lift').toUpperCase(), sub = words.slice(1).join(' ').toUpperCase();
+    const ticks = bs.map((_, i) => `<i style="top:${n > 1 ? (100 - (i / (n - 1)) * 100).toFixed(1) : 50}%"></i>`).join('');
+    const key = (b) => `<button type="button" class="rl-act rlh-fl${b.n === at ? ' rl-here' : ''}" data-n="${b.n}" aria-label="${esc(b.tag + (b.label ? ', ' + b.label : ''))}"><b>${esc(b.tag)}</b></button>`;
+    el.className = 'rl-holo rl-lift rlh rlh-skin-' + skin;
+    el.style.width = size[0] + 'px'; el.style.height = size[1] + 'px';
+    el.innerHTML = `<div class="rlh-head"><span class="rlh-logo"><i>${esc(mark[0])}</i></span><span class="rlh-word"><b>${esc(mark)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>
+      <div class="rlh-screen"><div class="rlh-rail">${ticks}<span class="rlh-bead"></span></div><div class="rlh-read"><strong class="rlh-num"></strong><span class="rlh-name"></span></div><div class="rlh-dir"><i class="rlh-up">&#9650;</i><i class="rlh-dn">&#9660;</i></div></div>
+      <div class="rlh-floors" style="--rl-cols:${cols}">${bs.slice().reverse().map(key).join('')}</div>`;
+    shown = null;
+  }
 
   function paint() {
     comic = comicOn();
+    if (skin) { paintSkin(); return; }
     // every floor is a key with its name beside it, top floor first: one column for a short building, two, or
     // three for a tower; the page grows to fit and never cuts a row off
     const n = bs.length, cols = n <= 7 ? 1 : n <= 20 ? 2 : 3, rows = Math.ceil(n / cols);
@@ -81,6 +99,7 @@ export function createRoomLift({ host, project, press }) {
     const p = S?.lift ? liftPanelAt(S) : null;
     bs = p ? liftButtons(S) : [];
     brand = String(S?.lift?.brand || '');
+    skin = /^[a-z]+$/.test(S?.lift?.skin || '') ? S.lift.skin : '';
     card = null; away = remote;
     if (!p) { quad = null; el.style.display = 'none'; hidden = true; return; }
     at = S.lift.at;

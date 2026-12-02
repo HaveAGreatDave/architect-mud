@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "id": "bt_long_ghost_cups",
+  "lines": [
+    "\"Do you believe in ghosts?\"",
+    "\"No. Why?\"",
+    "\"Something keeps moving things in my kitchen.\"",
+    "\"That's called a flatmate.\"",
+    "---",
+    "\"I live on my own.\"",
+    "\"Oh. Well. What sort of things?\"",
+    "\"Cups. I leave one by the sink and in the morning it's on the table.\"",
+    "\"You're doing it in your sleep. My brother used to.\"",
+    "---",
+    "\"He moved cups?\"",
+    "\"He made toast once. Whole loaf. Never woke up.\"",
+    "\"That's worse than a ghost.\"",
+    "\"Much worse. He set fire to a tea towel.\"",
+    "---",
+    "\"I'll put a camera up.\"",
+    "\"And if it's you?\"",
+    "\"Then I'll be glad it's me, I think.\"",
+    "\"And if it isn't?\"",
+    "\"Then I'm sleeping on your sofa.\"",
+    "\"Fine. Bring your own pillow.\""
+  ],
+  "personality": null,
+  "sort_order": 731,
+  "topic": "ghosts"
+}
+

@@ -110,12 +110,14 @@ export default async function regress({ run, check, getPlayer }) {
     check('away from a panel, `shutters` is a shop\'s shutter (storefront)', r?.type !== 'envctl' && /shop/i.test(r?.message || ''), r?.message);
     p.current_zone = FLAT;
     const sent = [];
-    on('room.glassChanged', (e) => sent.push(e));
+    // the flat's other panels follow (8-B's upstairs); count 8-B's own here
+    const shared = [];
+    on('room.glassChanged', (e) => (e.zoneId === FLAT ? sent : shared).push(e));
     const fp = _test.panelFor(FLAT);
-    if (fp && !_test.owned(fp)) check('glass nobody has set starts covered', _test.shutOf(fp).down === true, JSON.stringify(_test.shutOf(fp)));
-    if (emb && !_test.owned(emb)) check('a curtained window starts with its curtains drawn', _test.shutOf(emb).down === true && _test.shutOf(emb).scene === 'drapes', JSON.stringify(_test.shutOf(emb)));
+    if (fp && !_test.owned(fp)) check('glass nobody has set starts clear', _test.shutOf(fp).down === false, JSON.stringify(_test.shutOf(fp)));
+    if (emb && !_test.owned(emb)) check('a curtained window starts with its curtains open', _test.shutOf(emb).down === false && _test.shutOf(emb).scene === 'drapes', JSON.stringify(_test.shutOf(emb)));
     r = await run('shutters up');
-    // coverings start closed, and a motorised one won't open with the flat's power off (regress boots no environment)
+    // coverings start open, and a motorised one won't open with the flat's power off (regress boots no environment)
     if (/greyed out/.test(r?.message || '')) check('`shutters up` with no power leaves the blinds where they are', r?.type === 'envctl' && r.shutters?.down === true, JSON.stringify(r?.shutters));
     else check('`shutters up` leaves the glass clear', r?.type === 'envctl' && r.shutters && r.shutters.down === false, JSON.stringify(r?.shutters));
     check('the panel lists its scenes with swatches', r.shutters.scenes.length > 1 && r.shutters.scenes.every((x) => x.name && Array.isArray(x.swatch)), JSON.stringify(r.shutters.scenes?.[0]));
@@ -130,6 +132,8 @@ export default async function regress({ run, check, getPlayer }) {
       r = await run('shutters space');
       check('`shutters space` brings them down showing it', r?.shutters?.down === true && r.shutters.scene === 'space', JSON.stringify(r?.shutters));
       check('the change goes to the Room Stage', sent.length === n0 + 1 && sent.at(-1).zoneId === FLAT && sent.at(-1).glass?.paint?.kind === 'stars', JSON.stringify(sent.at(-1)));
+      const up = _test.panelFor('zone_solenne_apt_b_up');
+      if (up && _test.hasGlass(up) && _test.offeredOf(up).includes('space')) check('the whole flat\'s shutters come down together', _test.shutOf(up).down === true && _test.shutOf(up).scene === 'space' && shared.some((e) => e.zoneId === 'zone_solenne_apt_b_up'), JSON.stringify(_test.shutOf(up)));
       const glass = gatherHookSync('room.glass', FLAT)[0];
       check('`room_view` sees the same glass (room.glass)', glass?.down === true && glass.scene === 'space' && glass.lit === true, JSON.stringify(glass));
       check('a room with no panel has nothing over its glass', gatherHookSync('room.glass', '__envctl_nowhere__').length === 0);

@@ -1,0 +1,11 @@
+{
+  "description": "A fluorescent tube that takes three goes to come on.",
+  "flags": {},
+  "id": "furn_light_zone_corbett_shop_back",
+  "light_type": "overhead",
+  "lumen_output": 1500,
+  "name": "the strip light",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_corbett_shop_back"
+}

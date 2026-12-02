@@ -8,7 +8,12 @@
     "look": {
       "arche": "bench",
       "form": "slab"
-    }
+    },
+    "spot": {
+      "along": 0.8,
+      "wall": "right"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

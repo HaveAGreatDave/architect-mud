@@ -1,0 +1,46 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A short hall off the landing, carpeted right up to the doors. 3B is to the north and 3D to the south.",
+  "exits": {
+    "east": "zone_hf_chainfree_landing",
+    "north": "zone_hf_chainfree_u2",
+    "south": "zone_hf_chainfree_u4"
+  },
+  "flags": {
+    "building_name": "8 Kettle Lane",
+    "building_type": "bead_tower",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "d": 5.86,
+      "doors": {
+        "east": 0,
+        "north": -0.57,
+        "south": -0.57
+      },
+      "face": 270,
+      "floor_m": 11.4,
+      "h": 3.4,
+      "panes": [
+        {
+          "a": -0.76,
+          "b": 0.76,
+          "kind": "curtain",
+          "wall": "front",
+          "y0": 0.1,
+          "y1": 3
+        }
+      ],
+      "studio": false,
+      "w": 2.12
+    },
+    "world_exit_zone": "zone_district_900_914"
+  },
+  "grid_x": -2,
+  "grid_y": 0,
+  "grid_z": 3,
+  "id": "zone_hf_chainfree_f3_h1",
+  "map_id": "map_int_hf_chainfree",
+  "name": "8 Kettle Lane, Third Floor Hall",
+  "parent_zone": "zone_district_900_914"
+}

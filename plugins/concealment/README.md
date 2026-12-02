@@ -31,6 +31,15 @@ it was silently eaten.
 drops out of the room prose, out of the `Furniture:` links and out of the mobile smart bar with no
 new seam, and the plugin's whole job is flipping that one flag.
 
+## A bought one (as built)
+
+`item_furn_cachet_v900` is the Vantage 900 bar wall as a furniture item: 3.5 m in a false wall with a 3.0 m
+opening, so it unfolds rather than turns. Its `flags.conceal_with` is the hidden row (name, description,
+`object_type`, flags). When it's delivered or placed (`placeFurnitureFromItem`), or put in by staff with
+arrange (`authoredFurnitureRows`), that row is made behind it, concealed, and the two point at each other.
+`take` lifts both and refuses while either holds anything. Nobody stocks it yet: it's meant for somebody high
+up the black market chain.
+
 State is written through `world.js`'s `updateFurniture` funnel, so the cache and the DB agree and a
 lab you left open is still open after a restart. It is **not** open after a content deploy: git is
 the source of truth for `content/furniture/*.json`, and the import upserts, so a push re-asserts the

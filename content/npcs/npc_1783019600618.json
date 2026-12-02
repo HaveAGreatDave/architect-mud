@@ -137,8 +137,9 @@
   "flags": {
     "clothing_layers": [
       "a vinyl trench coat",
-      "a chrome-studded bra",
-      "a red lace thong"
+      "a black roll-neck sweater",
+      "grey joggers and white trainers",
+      "a plain bra and briefs"
     ],
     "figure": {
       "bottoms": false,
@@ -170,29 +171,11 @@
         32
       ]
     },
-    "figure_work": {
-      "cut": "stagelace",
-      "fabric_shoes": "rubber",
-      "shirt": [
-        255,
-        190,
-        200
-      ],
-      "shoes": [
-        150,
-        14,
-        28
-      ],
-      "top": [
-        176,
-        18,
-        34
-      ]
-    },
     "mis_requires_zone_flag": "mis_ok",
     "mis_willing": true,
     "personality": "stripper",
-    "stripper": true
+    "stripper": true,
+    "work_variant": 1
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u1_2",

@@ -16,6 +16,9 @@
 //   - A smoker smokes in sittings: for a few minutes at a time they have one going (litNow), and while
 //     they do they smoke whatever else they're doing, leaning on the wall, waiting at the kerb, in a
 //     ring, and walking (the walkSmoke clip). gl/actor-smoke.js draws the cigarette and its smoke.
+//   - Somebody with no job (the server's `l`, server/engine/street-actors.js loafs) hangs about: they
+//     smoke more, keep to the wall for minutes at a time, join fewer rings, and where the ground is
+//     rough (open ground, an unpaved road, a slum pavement) lie about on it.
 //   - Somebody who has just stopped walking stands still for a few seconds first, so nobody snaps
 //     into a ring the moment they arrive. Somebody first seen standing (they came into view, or the
 //     map window recentred onto them) is already doing whatever they're doing.
@@ -52,6 +55,13 @@ export const LIFE = {
   smokers: 0.55,      // the share who smoke
   lit: 0.6,           // the share of a smoker's time they have one going
   sitting: 240,       // seconds in a sitting: lit or not, decided afresh each one
+  // somebody with no job (the server's `l`, npc_type unemployed): hanging about is the whole day
+  loafSmokers: 0.85,  // the share of them who smoke
+  loafLit: 0.75,      // and of a smoker's time with one going
+  loafSocial: 0.45,   // the share who join a ring: more of them keep to their own bit of wall
+  loafLean: 3,        // how much likelier the wall is
+  loafLie: 3,         // the weight of lying about, where the ground's rough (`roughLie`)
+  roughLie: 3,        // a pavement this run down (the cell's `sc`, 0 chrome to 4 the slum's dirt) is somewhere to lie
 };
 
 // What somebody on their own may do, by the kind of ground they're on, with a weight each. `wall`
@@ -76,9 +86,9 @@ function mixN(a, b) {
 // Whether somebody has a cigarette going now: a smoker, in a sitting they've lit. Off the wall clock in
 // whole sittings, each staggered by their seed, so it's the same on every client and never flickers.
 function litNow(geo, L, t, now) {
-  if (!(geo.hash(t, 61) < LIFE.smokers)) return false;
+  if (!(geo.hash(t, 61) < (L.loaf ? LIFE.loafSmokers : LIFE.smokers))) return false;
   const k = (now / 1000 + mixN(L.seed, 3) * LIFE.sitting) / LIFE.sitting;
-  return mixN(L.seed, 1000 + Math.floor(k)) < LIFE.lit;
+  return mixN(L.seed, 1000 + Math.floor(k)) < (L.loaf ? LIFE.loafLit : LIFE.lit);
 }
 
 // The pavement a figure stands on, in its tile's own frame (x east, y south, tile centre at 0, 0):
@@ -156,6 +166,9 @@ function frameFor(geo, win, h, t, L, cell, rx, ry) {
   if (L.cell !== cell) {
     const k = kerbOf(geo, win, cell, rx, ry, h.side, t);
     k.inn = geo.inward(win, cell, rx, ry);
+    // rough enough to lie about on: open ground (a yard, a gap between buildings), a road with no pavement, or a
+    // pavement as run down as the slum's
+    k.rough = k.kind === 'open' || k.kind === 'fixed' || (typeof cell.sc === 'number' && cell.sc >= LIFE.roughLie);
     if (k.inn) k.base = curtainSide(geo, k.inn, k.base[0], k.base[1]);
     L.k = k; L.cell = cell;
   }
@@ -205,7 +218,9 @@ export function streetLifeGroups(geo, win, actors, now) {
     }
     // somebody minding a spot doesn't wander off to chat
     if (h.b && h.b.k === 'post') continue;
-    if (!k.code || now - L.arr < settleMs(L) || geo.hash(t, 60) >= LIFE.social) continue;
+    if (!k.code || now - L.arr < settleMs(L) || geo.hash(t, 60) >= (h.l ? LIFE.loafSocial : LIFE.social)) continue;
+    // nobody gets up off the ground to chat
+    if (L.plan && L.plan.kind === 'lie' && now < L.plan.until) continue;
     const key = ((Math.round(h.bx) & 4095) * 4096 + (Math.round(h.by) & 4095)) * 8 + k.code;
     let b = _buckets.get(key);
     if (!b) _buckets.set(key, b = []);
@@ -259,8 +274,10 @@ function nextPlan(geo, L, k, t, now) {
   const n = L.n++, R = (i) => mixN(L.seed, n * 16 + i);
   const lit = litNow(geo, L, t, now);
   const list = PLANS[k.kind].filter(([kind, , need]) => kind !== L.last && (!need || k[need]) && (kind !== 'smoke' || lit));
-  // with one going, the wall's twice as inviting
-  const weight = (kind, wt) => (lit && kind === 'lean' ? wt * 2 : wt);
+  // somebody with nowhere to be may lie about where the ground's rough enough
+  if (L.loaf && k.rough && L.last !== 'lie') list.push(['lie', LIFE.loafLie]);
+  // with one going, the wall's twice as inviting, and to somebody with nowhere to be, more again
+  const weight = (kind, wt) => (kind === 'lean' ? wt * (lit ? 2 : 1) * (L.loaf ? LIFE.loafLean : 1) : wt);
   let w = 0;
   for (const [kd, wt] of list) w += weight(kd, wt);
   let x = R(0) * w, kind = list[0][0];
@@ -306,7 +323,12 @@ function nextPlan(geo, L, k, t, now) {
       // back on the wall (actor3d.js LEAN stands the clip that far in front of it), facing the road, at a place along
       // it that's their own, so two people on one stretch don't lean on the same bit of wall
       put((mixN(L.seed, 77) * 2 - 1) * LIFE.along * 0.9 + (R(2) - 0.5) * 0.06, outer);
-      plan.face = toRoad; plan.clip = lit ? 'leanSmoke' : 'leanWall'; plan.until = now + dur(lit ? 20 : 14, lit ? 45 : 30);
+      plan.face = toRoad; plan.clip = lit ? 'leanSmoke' : 'leanWall';
+      plan.until = now + (L.loaf ? dur(40, 150) : dur(lit ? 20 : 14, lit ? 45 : 30));
+    } else if (kind === 'lie') {
+      // along the foot of the wall if there is one, out of the way, else at the back of the pavement
+      put(a0 + (R(2) - 0.5) * 0.1, outer - 0.01);
+      plan.face = along(R(3) < 0.5 ? -1 : 1);
     } else if (kind === 'smoke') { put(a0 + (R(2) - 0.5) * 0.1, q0); plan.face = R(3) < 0.5 ? toRoad : along(R(4) < 0.5 ? -1 : 1); }
     else if (kind === 'kerb') { put(a0 + (R(2) - 0.5) * 0.12, 0.005 - inner); plan.face = toRoad; plan.until = now + dur(5, 10); }
     else put(a0, q0);   // phone, below: wherever they are, pulled back inside the band
@@ -322,6 +344,12 @@ function nextPlan(geo, L, k, t, now) {
   // A stroll on a camp on the wall ends on the camp's side of it. The walk there is a straight line
   // between two spots inside, so it never crosses.
   if (k.inn) [plan.tx, plan.ty] = curtainSide(geo, k.inn, plan.tx, plan.ty);
+  // Lying about: on their back on the ground (the beach's clip), for a good while. Off a pavement they lie where they
+  // stood, any way round.
+  if (kind === 'lie') {
+    if (plan.face == null) plan.face = R(3) * TAU;
+    plan.clip = 'sunbathe'; plan.until = now + dur(60, 240);
+  }
   if (kind === 'phone') { plan.clip = 'phone'; plan.until = now + dur(8, 20); }
   else if (kind === 'wait') { plan.clip = 'wait'; plan.until = now + dur(10, 20); }
   else if (kind === 'smoke' && plan.clip !== 'leanSmoke') { plan.clip = 'smoke'; plan.until = now + dur(12, 24); }
@@ -358,6 +386,9 @@ export function streetLifeStep(geo, win, h, t, cell, rx, ry, walking, legT, now)
   const post = h.b && h.b.k === 'post' ? h.b : null;
   if (!!post !== !!L.post) L.plan = null;
   L.post = post;
+  // somebody with no job (the server's `l`); taking one or losing one starts them afresh
+  if (!!h.l !== !!L.loaf) L.plan = null;
+  L.loaf = !!h.l;
   const k = frameFor(geo, win, h, t, L, cell, rx, ry);
   const dt = L.t ? clamp((now - L.t) / 1000, 0, 0.25) : 0;
   L.t = now; L.seen = true;

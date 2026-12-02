@@ -8,3 +8,28 @@
 }
 .st-tag.npc { color: #f2d98a; }
 .st-tag:hover, .st-tag.on { background: rgba(30, 34, 42, 0.88); border-color: rgba(242, 217, 138, 0.7); }
+/* An enemy's tag (plugins/streetfoes): its name, a health bar, and a '!' that pops when it sees you. */
+.st-tag.st-foe { pointer-events: none; color: #f0c8c0; border-color: rgba(216, 50, 31, 0.45); text-align: center; padding-bottom: 3px; }
+.st-tag.st-foe.fighting { color: #fff; background: rgba(90, 14, 10, 0.78); border-color: rgba(255, 90, 60, 0.85); }
+.st-foe .st-hp { display: block; height: 3px; margin-top: 2px; background: rgba(255, 255, 255, 0.15); }
+.st-foe .st-hp > i { display: block; height: 100%; width: 100%; background: #d8321f; transition: width 0.25s; }
+.st-foe .st-alert { display: none; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
+  font: 900 22px/1 Bungee, "Arial Black", Impact, sans-serif; color: #ffd23a; -webkit-text-stroke: 2px #120f0c; paint-order: stroke; }
+.st-foe.coming .st-alert { display: block; animation: st-alert-pop 0.35s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes st-alert-pop { from { transform: translateX(-50%) scale(0.2); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .st-foe.coming .st-alert { animation: none; } }
+/* A blow landing on an enemy: a comic star over its body (street-tags.js, `.go` restarted per blow). */
+.st-foe .st-pow { position: absolute; left: 50%; top: 260%; opacity: 0; pointer-events: none; padding: 10px 12px;
+  font: 900 18px/1 Bungee, "Arial Black", Impact, sans-serif; color: #ffd23a; -webkit-text-stroke: 1.5px #120f0c; paint-order: stroke;
+  background: #d8321f; clip-path: polygon(50% 0, 61% 30%, 96% 16%, 74% 46%, 100% 62%, 66% 68%, 72% 100%, 50% 78%, 26% 100%, 32% 70%, 0 64%, 26% 46%, 6% 16%, 40% 30%); }
+.st-foe .st-pow.go { animation: st-pow 0.5s ease-out both; }
+@keyframes st-pow { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3) rotate(-12deg); } 30% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(-6deg); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1) rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .st-foe .st-pow.go { animation-duration: 0.01s; } }
+/* What an enemy shouted as it saw you (street-tags.js, plugins/streetfoes CRY_MS): a comic speech balloon over it. */
+.st-foe .st-say { display: none; position: absolute; left: 50%; bottom: calc(100% + 30px); transform: translateX(-50%);
+  width: max-content; max-width: 240px; white-space: normal; padding: 6px 10px; border-radius: 14px; background: #fffaf0; color: #120f0c;
+  border: 2px solid #120f0c; font: 400 13px/1.2 "Permanent Marker", "Comic Sans MS", cursive; text-shadow: none; text-align: left; }
+.st-foe .st-say::after { content: ''; position: absolute; left: 22px; bottom: -11px; border: 6px solid transparent; border-top: 9px solid #120f0c; }
+.st-foe .st-say.on { display: block; animation: st-say 0.25s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes st-say { from { transform: translateX(-50%) scale(0.3); } to { transform: translateX(-50%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .st-foe .st-say.on { animation: none; } }

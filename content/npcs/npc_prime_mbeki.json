@@ -228,7 +228,8 @@
       "a white coat, laundered, with the sleeves short",
       "black trousers and white clogs"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_primesuspect_shop",

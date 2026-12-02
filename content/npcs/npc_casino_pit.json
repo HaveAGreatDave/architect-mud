@@ -199,7 +199,9 @@
       "a pressed collar blouse",
       "a satin bra and panties"
     ],
-    "personality": "dealer"
+    "personality": "dealer",
+    "post": "furn_casino_cage",
+    "post_gap": 0.5
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_102",

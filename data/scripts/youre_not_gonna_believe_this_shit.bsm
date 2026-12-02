@@ -113,6 +113,8 @@ SHOT_END
 Neil Mcmanistan:
 you're not gonna believe this shit!
 
+MOOD Neil Mcmanistan determined
+
 CAM 2 SIDE_PROFILE on Neil McManistan
 
 ACTION npc_neil_mcmanistan pulls out a Zippo lighter and ignites a cigarette with the ease of a man who has been doing this since before it was legal.
@@ -138,11 +140,18 @@ CAM 1 CLOSEUP on Neil McManistan
 Neil Mcmanistan:
 They must think that I'm retarded. You'd have to be retarded not to put this together, and as sure as Barb took the kids the Jews will get me for this.
 
+MOOD Neil Mcmanistan skeptical
+
 Captain Nguyen:
 Jesus christ Neil we talked about this shit man you're gonna get us kicked off public access we need this man.
 
+MOOD Captain Nguyen annoyed
+
 PRODUCER:
 That is the second time in four minutes. I am writing them down.
+
+MOOD PRODUCER bored
+ANIM PRODUCER write
 
 SHOT
 The voice comes from behind Camera 2, flat and unhurried, from a man who has not looked up. There is a clipboard. There has always been a clipboard.
@@ -150,6 +159,8 @@ SHOT_END
 
 Neil Mcmanistan:
 Im sorry, I'm sorry where was I. I'll tell you where I was, I was at the grocery store and they had a coupon, Tim Horton's iced coffee syrup, save 2 dollars. And you know how I feel about Singh Hortons...
+
+MOOD Captain Nguyen angry
 
 Captain Nguyen:
 CUT!
@@ -175,6 +186,8 @@ SHOT_END
 Neil Mcmanistan:
 Anyways I went back into the place for some vittles a week later, no 2 dollar off coupons, but the same bottle of syrup was now 2 dollars cheaper now that there were no coupons. Those greedy pricks they must think that we are SAPS!
 
+MOOD Neil Mcmanistan angry
+
 ACTION npc_neil_mcmanistan slams his fist on the table. The ashtray goes airborne. The camera jerks up and snaps directly into Neil's face.
 
 CAM 1 SNAP_TIGHT on Neil McManistan
@@ -187,6 +200,8 @@ Jesus christ man you can't keep saying that shit.
 
 Neil Mcmanistan:
 Pause, no diddy, respectfully.
+
+ANIM Neil Mcmanistan holdup
 
 Captain Nguyen:
 THATS NOT HELPING!
@@ -203,8 +218,12 @@ SHOT_END
 Captain Nguyen:
 Neil. Neil. That's ME. I've been sat here the whole goddamn show.
 
+MOOD Captain Nguyen annoyed
+
 Neil Mcmanistan:
 Thats fuckin, nguyen, man, hey nguyen say hi.
+
+MOOD Neil Mcmanistan happy
 
 NGUYEN:
 [Extended Vietnamese at considerable volume, followed by a long and deliberate nod.]
@@ -301,6 +320,8 @@ Maybe we should move on.
 Neil Mcmanistan:
 MAYBE YOU SHOULD MOVE ON!
 
+MOOD Neil Mcmanistan angry
+
 Captain Nguyen:
 You know that's not what I meant. Let's get to the top 10.
 
@@ -312,6 +333,8 @@ No one calls this show. This phone isn't even that type of phone. It's a payphon
 
 Neil Mcmanistan:
 She fuckin took everything man...
+
+MOOD Neil Mcmanistan sad
 
 Captain Nguyen:
 Let's try and move on.
@@ -336,11 +359,15 @@ SHOT_END
 Neil Mcmanistan:
 WHAT THE FUCK WAS THAT MAN?! WAS THAT THE SUICIDE HOTLINE NUMBER?!
 
+MOOD Neil Mcmanistan shocked
+
 Neil Mcmanistan:
 And why was Hulk Hogan involved?
 
 PRODUCER:
 The Hulkster was your idea.
+
+MOOD PRODUCER bored
 
 Neil Mcmanistan:
 Why the hell was it my idea when was that ever my idea to have Hulk Hogan telling my audience not to kill themselves?!
@@ -350,6 +377,8 @@ I got a voicemail at 3 am. It sounded like you were drunk but you were quite ins
 
 Neil Mcmanistan:
 Since when did that mean get the Hulkster to tell my fans not to kill themselves after the divorce?! I was watching the Netflix documentary!
+
+MOOD Neil Mcmanistan angry
 
 PRODUCER:
 That's on me. I thought you'd appreciate the levity.
@@ -366,6 +395,8 @@ What are you talking about man?
 
 Neil Mcmanistan:
 These Hollywood jews hate to see a blonde haired blue eyed macho friend of Jesus win.
+
+MOOD Neil Mcmanistan smug
 
 Captain Nguyen:
 You can't keep saying jews!
@@ -401,6 +432,8 @@ CAM 1 BACK to Neil McManistan
 Captain Nguyen:
 You can't have a Jew button are you insane!
 
+MOOD Captain Nguyen shocked
+
 Neil Mcmanistan:
 THEN WHY DO THESE JEWS KEEP PUSHING MY BUTTONS?!
 
@@ -431,8 +464,12 @@ ACTION npc_captain_nguyen reaches into his trousers and produces a strange, gnar
 Captain Nguyen:
 THAT'S ENOUGH! I'VE HAD ENOUGH! I'M PULLING THE PLUG...
 
+MOOD Captain Nguyen angry
+
 PRODUCER:
 You can't pull the plug, Nguyen. You're not on the paperwork.
+
+MOOD PRODUCER stern
 
 SHOT
 The basement gets noticeably quieter. Somewhere upstairs a dryer finishes its cycle and buzzes.
@@ -443,6 +480,8 @@ You're not crew. You're not staff. You're not insured, you're not on a contract,
 
 Captain Nguyen:
 ...man, this is my HOUSE.
+
+MOOD Captain Nguyen sad
 
 SHOT
 He says it the way you would say it in your own house, which is to say without emphasis, and gestures around the room with the paper bag.
@@ -467,6 +506,8 @@ Captain Nguyen:
 PRODUCER:
 He did. And you have been on that stool ever since, and one of those is a kindness and the other one is a job.
 
+MOOD Neil Mcmanistan confused
+
 SHOT
 It is said without cruelty, which is somehow worse, and at the volume of somebody reading a time.
 SHOT_END
@@ -488,6 +529,8 @@ SHOT_END
 
 Neil Mcmanistan:
 ...he's coming back down though.
+
+MOOD Neil Mcmanistan sad
 
 PRODUCER:
 And now a word from our sponsor.
@@ -536,6 +579,8 @@ SHOT_END
 Neil Mcmanistan:
 WTF IS THAT ME?!
 
+MOOD Neil Mcmanistan shocked
+
 SHOT
 The ad continues, undeterred.
 SHOT_END
@@ -550,8 +595,12 @@ Let's bris this schmuck. Now cheaper, with our ten percent off circumcision disc
 Neil Mcmanistan:
 YOU LET THEM RUN AN AD FOR MY EX WIFE'S JEW LAWYER?!
 
+MOOD Neil Mcmanistan angry
+
 Captain Nguyen:
 He pays good money...
+
+MOOD Captain Nguyen smirking
 
 Neil Mcmanistan:
 THAT'S MY MONEY!
@@ -588,6 +637,8 @@ SHOT_END
 
 Neil Mcmanistan:
 Who makes an ad like that? That's like three antisemitic self-burns in a row. He looks like Jude Süss up there. This is egregious! I'm too riled up to continue. Nguyen, roll the credits!
+
+MOOD Neil Mcmanistan tired
 
 SHOT
 The camera holds on the barstool, on which there is a paper bag and no Nguyen.
@@ -634,6 +685,8 @@ END_CREDITS
 PRODUCER:
 DIVORCE WINNER?!
 
+MOOD PRODUCER angry
+
 Neil Mcmanistan:
 Oh fuck off!
 
@@ -650,6 +703,9 @@ ACTION npc_phil_mccracken flips to the next page of the flip chart.
 
 PRODUCER:
 Real mature. Real mature. She was right to leave you.
+
+MOOD Neil Mcmanistan sad
+ANIM Neil Mcmanistan sigh
 
 Neil Mcmanistan:
 ... fair observation...

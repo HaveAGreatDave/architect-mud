@@ -4,6 +4,7 @@
   "exits": {
     "down": "zone_util_zone_corbett_lobby",
     "east": "zone_district_916_906",
+    "north": "zone_corbett_u0_n",
     "south": "zone_corbett_shop",
     "up": "zone_corbett_f4"
   },
@@ -13,6 +14,44 @@
     "floor": "tile",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 12.56,
+      "doors": {
+        "east": 0.86,
+        "north": -1.41,
+        "south": 3.58,
+        "up": [
+          0.86,
+          7.48
+        ]
+      },
+      "face": 90,
+      "h": 3.64,
+      "panes": [
+        {
+          "a": 1.04,
+          "b": 1.62,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": -0.76,
+          "b": 0.24,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.9,
+          "y1": 2.4
+        }
+      ],
+      "street_door": {
+        "kind": "single",
+        "w": 1
+      },
+      "studio": false,
+      "w": 3.84
+    },
     "window": {
       "description": "A half-moon of coloured glass over the street door, the lead between the panes black with age. The light comes through it red and green on the tiles.",
       "light": 0.6,

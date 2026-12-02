@@ -46,6 +46,30 @@ export const YACHT_BOW = -1.24, YACHT_LEN = 2.08;
 // It sits clear of the deckhouse's aft lip at 0.178. Across the beam the radius is YACHT_PAD_RX, because ox is
 // stretched by SB on the way to the world and a ring drawn with one radius came out an ellipse.
 export const YACHT_PAD_OY = 0.37, YACHT_PAD_R = 4.8 / M_OY, YACHT_PAD_RX = 4.8 / M_OX;
+// Her boarding door, in the middle of the foyer's side, fore and aft (fz 2.77 m, the foyer's middle in
+// scripts/content/echelon-fit.mjs, which fails --check if they part), and how wide the door and its ladder are.
+// Docked, her accommodation ladder comes down from it to the pier (windshield.js drawYacht, `gw`).
+export const YACHT_GANGWAY_FZ = 2.77, YACHT_GANGWAY_OY = -YACHT_GANGWAY_FZ / M_OY, YACHT_GANGWAY_W = 1.3 / M_OY;
+// The way to a pier, as a world tile step (north is -y), and the quay's deck over the water in world z (tiles).
+export const GW_DIR = Object.freeze({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] });
+export const QUAY_Z = 0.01;
+// HER ACCOMMODATION LADDER, lowered on the side `gw` (n, s, e or w) with her bow at `heading` degrees: the one sum
+// GLASS draws it from (windshield.js drawYacht) and the walker climbs (freelook-view.js ladderAt). `s` is her side
+// (+1 starboard), `abeam` whether the pier is off a beam (off the bow or stern there's no ladder), `topOx`/`footOx`
+// and `oy` its ends in her local frame, `topZ` the rail it leaves in local z. `top` and `foot` are its ends in world
+// tiles from her middle, `half` its half-width in tiles, `zTop` the rail and QUAY_Z its foot, in world z (still
+// water: the walk doesn't ride her swell).
+export function yachtGangway(heading, gw) {
+  const d = GW_DIR[gw];
+  if (!d) return null;
+  const hr = (heading || 0) * Math.PI / 180, chr = Math.cos(hr), shr = Math.sin(hr), dot = d[0] * chr + d[1] * shr;
+  const s = dot >= 0 ? 1 : -1, abeam = Math.abs(dot) > 0.6, toPier = 0.5 / Math.max(0.6, Math.abs(dot)) / (YACHT_SCALE * YACHT_SB);
+  const oy = YACHT_GANGWAY_OY, [hb, topZ] = yachtHullAt(oy), topOx = s * hb, footOx = s * (toPier + 0.07);
+  const W = (ox, y) => { const sx = ox * YACHT_SCALE, sy = y * YACHT_SCALE; return [-sy * shr + sx * YACHT_SB * chr, sy * chr + sx * YACHT_SB * shr]; };
+  return { s, abeam, toPier, oy, topOx, footOx, topZ, top: W(topOx, oy), foot: W(footOx, oy), half: YACHT_GANGWAY_W / 2 * YACHT_SCALE, zTop: topZ * YACHT_H * YACHT_SCALE, W };
+}
+// Her heading lying starboard-to a pier on side `gw`, so her boarding door (the foyer's starboard front) faces it
+export const STARBOARD_TO = Object.freeze({ e: 0, s: 90, w: 180, n: 270 });
 
 // [half-beam, sheer] at fore-aft `oy`.
 export function yachtHullAt(oy) {

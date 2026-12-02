@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_stray_dog",
+  "lines": [
+    "\"Have you seen that dog by the bins?\"",
+    "\"The brown one? He's been there days.\"",
+    "\"I gave him some of my sandwich.\"",
+    "\"Now he'll never leave.\"",
+    "---",
+    "\"He's got a collar, you know. No tag, though.\"",
+    "\"So somebody had him once.\"",
+    "\"Somebody let him go, more like.\"",
+    "\"People do that when the rent goes up.\"",
+    "---",
+    "\"I can't take him. My place is too small.\"",
+    "\"Mine doesn't allow pets.\"",
+    "\"Does anywhere, round here?\"",
+    "\"Not anywhere you'd want to live.\"",
+    "---",
+    "\"There's a woman on the next street who takes them in.\"",
+    "\"Is she any good?\"",
+    "\"She's got about nine. They all look fed.\"",
+    "\"Go and ask her, then. I'll keep an eye on him till you're back.\""
+  ],
+  "personality": null,
+  "sort_order": 728,
+  "topic": "pets"
+}
+

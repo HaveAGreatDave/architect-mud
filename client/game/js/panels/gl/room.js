@@ -32,6 +32,7 @@ import { multiply } from './core/mat4.js';
 import { createRoomPost, ROOM_POST } from './room-post.js';
 import { createVatLayer } from './room-vat.js';
 import { createVoidLayer } from './room-void.js';
+import { showGain } from './club-show.js';
 // the city's faces round a room (room-outlook.js): how many, and the down and up faces' pitch
 const PANO_FACES = 6, PANO_TILT = 1.45, PANO_POLE = 1.4,   // room-outlook.js TILT and POLE
   PANO_FADE_MS = 180;
@@ -261,6 +262,8 @@ void main() {
   // light off a wall (setDecals 'glow'): the canvas added over the picture, as strong as its vertex colour, lit by
   // nothing in the room, so it shows in the dark
   if (uMode == 7) {
+    // a decal set 'oneSided' (gloss, code 4) shows only from in front: a panel hung in the air, painted on both sides
+    if (vMat == 4.0 && dot(vNor, uEye - vPos) < 0.0) discard;
     vec4 t = texture(uTex, vUv);
     outColor = vec4(t.rgb * t.a * vCol, 0.0);
     return;
@@ -287,6 +290,7 @@ void main() {
   // a tag on the plaster (setDecals): the bake's own alpha is the paint's edge, lit like the wall it's on
   float paintA = 1.0;
   if (uMode == 6) {
+    if (vMat == 4.0 && dot(vNor, uEye - vPos) < 0.0) discard;
     vec4 t = texture(uTex, vUv);
     if (t.a < 0.02) discard;
     base *= t.rgb;
@@ -343,6 +347,16 @@ void main() {
     vec4 sh = shutterAt(diff, spec, fresnelOf(n, v));
     if (uShutOnly == 1) { if (sh.a <= 0.0) discard; outColor = vec4(0.0); return; }
     if (sh.a > 0.0) { outColor = sh; return; }
+    // a one-way pane (uv from 400, gl/room-mesh.js ONE_WAY_UV): a two-way mirror, silvered from the side its normal
+    // faces and from behind no more than smoked glass, so the dark side sees into the lit one
+    if (vUv.x > 350.0) {
+      if (dot(normalize(vNor), v) > 0.0) {
+        vec3 rf = reflect(-v, n);
+        vec3 env = mix(vec3(0.14, 0.11, 0.1), vec3(0.6, 0.6, 0.63), smoothstep(-0.15, 0.45, rf.y));
+        outColor = vec4(finish(env * base * 0.7 + spec * 0.9), 0.97);
+      } else outColor = vec4(finish(base * 0.05), 0.22);
+      return;
+    }
     // a doorway's shutter line (uv from 300) is nothing with the shutters up
     if (vUv.x > 250.0) discard;
     vec4 g = roomGlass(spec, fresnelOf(n, v));
@@ -602,7 +616,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
 
   function build() {
     prewarmPrograms(gl, 'room');
-    const prog = (vs, fs, label) => { const p = layerProgram(gl, vs, fs, label), u = {}; return { p, u: (n) => (u[n] ??= gl.getUniformLocation(p, n)) }; };
+    const prog = (vs, fs, label) => { const p = layerProgram(gl, vs, fs, label), u = {}; return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
     const LIT = prog(VS, FS, 'room lit'), INK = prog(INK_VS, INK_FS, 'room ink'), DEPTH = prog(DEPTH_VS, DEPTH_FS, 'room depth');
     // the beasts' own light and the halos round what glows on them (gl/beast-light.js)
     const BEAST = prog(BEAST_VS, BEAST_FS, 'room beasts'), HALO = prog(HALO_VS, HALO_FS, 'room halos');
@@ -614,7 +628,24 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
     const onLost = (e) => { e.preventDefault(); lost = true; };
     canvas.addEventListener('webglcontextlost', onLost);
 
-    const tex = new Map();
+    // ⚠ THE MATERIALS ARE HELD LEAST-RECENTLY-USED, UP TO TEX_MAX. Every key ever painted (a wall finish, a sign's
+    // face, a poster) stayed on the GPU with its mipmaps for the whole session, so a long evening's walk kept them all
+    // (2026-11-25). Using one (a room uploaded, a texture prepared) makes it the newest; past the cap the oldest goes,
+    // never one the room on screen or one baked ahead wears. A dropped key is painted again if a room wants it back.
+    const tex = new Map(), TEX_MAX = phone ? 64 : 160;
+    const useTex = (key, paint) => {
+      const t = tex.get(key);
+      if (t) { tex.delete(key); tex.set(key, t); return; }
+      tex.set(key, texture(paint(key)));
+      if (tex.size <= TEX_MAX) return;
+      const wearing = new Set();
+      for (const r of [room, ...ready.values()]) for (const m of r?.mats || []) wearing.add(m.key);
+      for (const k of tex.keys()) {
+        if (tex.size <= TEX_MAX) break;
+        if (wearing.has(k) || k === key) continue;
+        gl.deleteTexture(tex.get(k)); tex.delete(k);
+      }
+    };
     const texture = (src, { repeat = true, mips = true, format = gl.SRGB8_ALPHA8 } = {}) => {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -724,7 +755,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
     const dropLayers = (r) => { for (const L of [r.solid, r.screen, r.glass, r.view, ...r.mats]) drop(L); };
     const uploadRoom = (m, paint) => {
       const one = (b) => { const L = layer(); upload(L, b); L.kit = b.kit || []; return L; };
-      for (const key of m.textured.keys()) if (!tex.has(key)) tex.set(key, texture(paint(key)));
+      for (const key of m.textured.keys()) useTex(key, paint);
       return { solid: one(m.solid), screen: one(m.screen), glass: one(m.glass), view: one(m.view), mats: [...m.textured].map(([key, b]) => ({ key, ...one(b) })), probeAt: measureProbe([m.solid, ...m.textured.values()]), mirrors: measureMirrors(m.solid), vats: m.vats || [], gantries: m.gantries || [], voidRoom: m.voidRoom || null };
     };
     // a clone vat's fluid (gl/room-vat.js), made the first time a room has one: simulated near you, and the static
@@ -856,7 +887,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
       return [...groups.values()].slice(0, 12).map((g) => ({ n: g.n, d: g.sum / g.cnt, lo: g.lo, hi: g.hi }));
     }
     // how far off you can be for a mirror to be drawn, and the part of the picture's size it's drawn at
-    const MIRROR_REACH = 9, MIRROR_RES = phone ? 0.5 : 0.75;
+    const MIRROR_REACH = 9, MIRROR_RES = 1;
     let mirror = null, mirrorFigs = [], mirrorSeen = false;
     gl.useProgram(LIT.p); gl.uniform1i(LIT.u('uMirror'), 2); gl.uniform1i(LIT.u('uMirrorOn'), 0);
     function mirrorTarget(w, h) {
@@ -1106,12 +1137,12 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
       const data = new Float32Array(ls.length * 6 * STRIDE);
       decalRuns = [];
       let o = 0;
-      decalLast = ls.map((d) => [d.key, ...d.quad.flat(), ...(d.n || [0, 0, 1]), d.glow ?? 'x', d.foil ?? 'x']);
+      decalLast = ls.map((d) => [d.key, ...d.quad.flat(), ...(d.n || [0, 0, 1]), d.glow ?? 'x', d.foil ?? 'x', d.oneSided ? 1 : 0]);
       ls.forEach((d, i) => {
         const n = d.n || [0, 0, 1], uv = [[0, 0], [1, 0], [1, 1], [0, 1]], k = d.glow != null ? Math.max(0, +d.glow || 0) : d.foil != null ? Math.max(0, Math.min(1, +d.foil || 0)) : 1;
         for (const c of [0, 1, 2, 0, 2, 3]) {
           const p = d.quad[c];
-          data.set([p[0], p[1], p[2], n[0], n[1], n[2], uv[c][0], uv[c][1], k, k, k, 13], o);
+          data.set([p[0], p[1], p[2], n[0], n[1], n[2], uv[c][0], uv[c][1], k, k, k, d.oneSided ? 4 : 13], o);
           o += STRIDE;
         }
         decalRuns.push({ key: d.key, first: i * 6, glow: d.glow != null, foil: d.glow == null && d.foil != null });
@@ -1179,7 +1210,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
       prepareFigure: (key) => fig.prepare(key),
       // a material painted and uploaded before a room that wears it is set (room-stage.js bakes the rooms past the
       // next doorway): a new one is 5 to 35 ms of painting, and a room could bring half a dozen to its first frame
-      prepareTexture(key, paint) { if (!tex.has(key)) tex.set(key, texture(paint(key))); },
+      prepareTexture(key, paint) { useTex(key, paint); },
       // a material painted again in place (a Cup's engraving once its face has loaded), the same size as before
       retexture(key, src) { const t = tex.get(key); if (t) { refill(t, src); gl.generateMipmap(gl.TEXTURE_2D); } },
       project(p, w, h) { return vp ? projectWith(vp, p, w, h) : null; },
@@ -1224,6 +1255,8 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
             if (q.tint) lampTint.set(q.tint, i * 3);
             const fx = q.fx;
             if (!fx) return;
+            if (fx.show) lampKs[i] *= showGain(fx.show, t, fx.bpm);
+            if (fx.show && fx.kind !== 'sweep') return;
             if (fx.kind === 'strobe') {
               // bursts of flashes on the drop, then dark: on for `on` seconds of every `every`
               const ph = (t + (fx.off || 0)) % (fx.every || 14);
@@ -1261,7 +1294,8 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
           // the shutters down: the slats keep the day out, and a scene on them glows (gl/room-shutters.js)
           gl.uniform3fv(P.u('uWinC'), shutterWinC([sky[0] * wk, sky[1] * wk, sky[2] * wk], light.shut));
           // what bounces round the room off the walls: some of the lamp and some of the day
-          const amb = 0.035 + 0.16 * day * (light.shut ? 1 - 0.8 * Math.max(light.shut.drop, light.shut.vane * 0.8) : 1) + 0.1 * level;
+          // (the black void has no bounce: near black, its pieces lit only by their own glow)
+          const amb = room?.voidRoom?.kind === 'black' ? 0.012 : 0.035 + 0.16 * day * (light.shut ? 1 - 0.8 * Math.max(light.shut.drop, light.shut.vane * 0.8) : 1) + 0.1 * level;
           gl.uniform3f(P.u('uAmb'), amb * (0.9 + 0.1 * sky[0]), amb * (0.92 + 0.08 * sky[1]), amb);
           gl.uniform1f(P.u('uExpo'), 1.15);
           gl.uniform1f(P.u('uComic'), comic ? 1 : 0);

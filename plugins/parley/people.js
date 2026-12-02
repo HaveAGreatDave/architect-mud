@@ -56,7 +56,9 @@ export function namedPerson(parsed, self) {
   const hit = (k) => new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(t);
   for (const [k, id] of idx.full) if (id !== self.id && hit(k)) return world.npcs.get(id) || null;
   const raw = String(parsed.raw || '');
-  const asking = ASKING.test(t) || parsed.question;
+  // A line about your own name ("do you remember me") only names somebody else with a capital:
+  // otherwise Remember Sett answers it.
+  const asking = (ASKING.test(t) || parsed.question) && parsed.act !== 'ask_my_name' && !parsed.intro;
   for (const [k, id] of idx.first) {
     if (id === self.id || !hit(k)) continue;
     const capped = new RegExp(`\\b${k.charAt(0).toUpperCase()}${k.slice(1)}\\b`).test(raw);

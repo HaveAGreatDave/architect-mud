@@ -1,0 +1,92 @@
+{
+  "ambient_events": [
+    "The soldering iron ticks in its stand.",
+    "Rain finds the skylight and taps on it."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#2a2620",
+  "color": "#d8c8a0",
+  "description": "The top floor, one long room under a low ceiling. An iron bed made up with army blankets, a wardrobe, and a workbench under the front windows with a soldering iron in its stand and three valves laid out on a cloth. The stair comes up through the floor by the left wall.",
+  "exits": {
+    "down": "zone_otoole_flat"
+  },
+  "flags": {
+    "building_name": "O'Toole's Surplus",
+    "floor": "boards",
+    "is_building": true,
+    "is_dwelling": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 11.6,
+      "decor": {
+        "rug": true,
+        "walls": [
+          {
+            "hex": "#8a4a34",
+            "kind": "brick",
+            "on": [
+              "left",
+              "right",
+              "back"
+            ]
+          }
+        ]
+      },
+      "doors": {
+        "down": [
+          -6.4,
+          2.22
+        ]
+      },
+      "face": 270,
+      "finish": "plain",
+      "h": 2.7,
+      "panes": [
+        {
+          "a": -5.5,
+          "b": -3.5,
+          "wall": "front",
+          "y0": 0.74,
+          "y1": 2.12
+        },
+        {
+          "a": -1,
+          "b": 1,
+          "wall": "front",
+          "y0": 0.74,
+          "y1": 2.12
+        },
+        {
+          "a": 3.5,
+          "b": 5.5,
+          "wall": "front",
+          "y0": 0.74,
+          "y1": 2.12
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "ceiling": "#e4dac2",
+        "floor": "#9a7a54",
+        "trim": "#24473a",
+        "wall": "#d8ccb0"
+      },
+      "w": 14
+    },
+    "window": {
+      "description": "Three sashes over the street, high enough to see across the roofs to the water.",
+      "light": 0.7,
+      "name": "the front windows",
+      "visibility": 0.9
+    },
+    "world_exit_zone": "zone_district_920_903"
+  },
+  "grid_x": -1,
+  "grid_y": 0,
+  "grid_z": 2,
+  "id": "zone_otoole_bedroom",
+  "map_id": "map_interior_zone_otoole_interior",
+  "name": "Rusty's Bedroom",
+  "parent_zone": "zone_district_920_903"
+}

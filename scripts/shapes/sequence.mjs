@@ -8,9 +8,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { buildSet, SET_PIECES } from '../../client/game/js/panels/gl/set-mesh.js';
-import { autoShot, roleMark as markOfRole, GFX, FRAMES, MOVES, checkSequence, checkShow, shotCamera, timeline, parseCamLabel, sequenceFromBsm, fill, passes, slotFor, tableRows, profileOf, castToken, resolveSet, checkSkin } from '../../client/shared/sequence.js';
+import { autoShot, roleMark as markOfRole, GFX, FRAMES, MOVES, checkSequence, checkShow, shotCamera, timeline, parseCamLabel, sequenceFromBsm, fill, passes, slotFor, tableRows, profileOf, castToken, resolveSet, checkSkin, actNamed } from '../../client/shared/sequence.js';
 import { sampleGame } from '../../plugins/broadcast/sports/sample-game.js';
 import { momentFacts, boothCuts } from '../../plugins/broadcast/sports/facts.js';
+import { ENVIRONMENTS, applyDress, dressSet, dressAt, propPoint } from '../../client/shared/stage-dress.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -140,6 +141,46 @@ const fromBsm = sequenceFromBsm({
   } },
 }, { id: 'seq_t', set: 's' });
 if (fromBsm.beats.length !== 2 || fromBsm.beats[0].say?.role !== 'a' || fromBsm.beats[0].shot.frame !== 'wide' || fromBsm.beats[1].hold !== 2) bad.push(`sequenceFromBsm: ${JSON.stringify(fromBsm.beats)}`);
+// MARK / MOOD / ANIM (bsm-format.md): the compiler's staging nodes, and what the Studio import makes of them
+const compileBsm = new Function(`${readFileSync(new URL('../../client/devpanel/js/bsm-compiler.js', import.meta.url), 'utf8')}\n;return compileBsm;`)();
+const staged = compileBsm('::actors\n@actor npc_neil_m\n@alias npc_neil_m NEIL\n@actor npc_captain_nguyen\n::endactors\nMARK NEIL desk\nMOOD Captain Nguyen ANGRY\nNEIL:\nHello.\nANIM sitBack\nMOOD NEIL smug\nNGUYEN:\nNo.\nMOOD NGUYEN neutral\nNEIL:\nRight.\nEND');
+const stg = Object.values(staged.broadcastGraph.nodes).filter((n) => n.type === 'staging').map(({ _vine, next, ...n }) => n);
+const wantStg = [{ npc_id: 'npc_neil_m', mark: 'desk' }, { npc_id: 'npc_captain_nguyen', mood: 'angry' }, { npc_id: 'npc_neil_m', anim: 'sitBack' }, { npc_id: 'npc_neil_m', mood: 'smug' }, { npc_id: 'npc_captain_nguyen', mood: 'neutral' }];
+if (staged._debug.unknownDirectives.length || JSON.stringify(stg) !== JSON.stringify(wantStg.map((n) => ({ type: 'staging', ...n })))) bad.push(`compileBsm staging: ${JSON.stringify(stg)} ${staged._debug.unknownDirectives}`);
+const stSeq = sequenceFromBsm(staged, { id: 'seq_s', set: 's' });
+const [s1, s2, s3, s4] = stSeq.beats;
+if (stSeq.roles.a?.mark !== 'desk' || s1?.face?.b !== 'angry' || s2?.act?.a !== 'sitBack' || s3?.face?.a !== 'smug' || s4?.face?.b || s4?.face?.a !== 'smug') bad.push(`sequenceFromBsm staging: ${JSON.stringify({ roles: stSeq.roles, beats: stSeq.beats.map((b) => ({ say: b.say?.role, act: b.act, face: b.face })) })}`);
+// The volume stage (docs/proposals/ksab-volume-stage.md): every environment builds on the volume set with a
+// prop on it, every piece it lays is a real one, and the dressing lines and camera words come through
+const volRow = of('set').find((d) => d.volume);
+if (!volRow) bad.push('no set with volume: true');
+else {
+  for (const id of Object.keys(ENVIRONMENTS)) {
+    const dressed = dressSet(volRow, applyDress(applyDress({}, { scene: id }), { prop: { id: 'p1', kind: 'table', at: 'mc' } }), (k) => SET_PIECES[k]?.make);
+    for (const p of dressed.pieces) if (!SET_PIECES[p.type]) bad.push(`environment ${id}: no piece ${p.type}`);
+    try { buildSet(dressed); } catch (e) { bad.push(`environment ${id}: ${e.message}`); }
+    if (!propPoint(dressed, 'p1')) bad.push(`environment ${id}: the prop isn't on the stage`);
+  }
+  const dc = compileBsm('::actors\n@actor npc_frank\n@alias npc_frank FRANK\n@actor npc_donna\n@alias npc_donna DONNA\n::endactors\nSCENE beach dusk\nPROP t1 table at mc\nPROP u1 beach_umbrella at bl KEEP\nFRANK:\nHi.\nCAM 4 INSERT t1\nDONNA:\nNo.\nCAM 3 OVER_SHOULDER Donna on Frank slow\nFRANK:\nRight.\nSCENE office\nSTRIKE u1\nEND');
+  const dseq = sequenceFromBsm(dc, { id: 'seq_d', set: volRow.id });
+  const d1 = dressAt(dseq.beats, 0), dEnd = dressAt(dseq.beats);
+  if (d1.scene !== 'beach' || !d1.props.t1 || !d1.props.u1?.keep || dEnd.scene !== 'office' || dEnd.props.t1 || dEnd.props.u1) bad.push(`dressing: ${JSON.stringify({ d1, dEnd })}`);
+  if (dseq.beats[1]?.shot?.frame !== 'insert' || dseq.beats[1]?.shot?.on !== 't1') bad.push(`INSERT on a prop: ${JSON.stringify(dseq.beats[1]?.shot)}`);
+  const ots = dseq.beats[2]?.shot;
+  if (ots?.frame !== 'ots' || JSON.stringify(ots.on) !== '["b","a"]' || ots.speed !== 'slow') bad.push(`OVER_SHOULDER: ${JSON.stringify(ots)}`);
+  const vset = dressSet({ ...volRow, marks: { ...volRow.marks } }, d1, (k) => SET_PIECES[k]?.make), vseq = { roles: dseq.roles };
+  for (const s of [dseq.beats[1].shot, ots]) { const cam = shotCamera(vset, vseq, s, 0.5, 1); if (![...cam.eye, cam.yaw, cam.pitch, cam.fov].every(Number.isFinite)) bad.push(`shotCamera ${s.frame}: ${JSON.stringify(cam)}`); }
+  const sq = checkSequence(dseq, vset).filter((e) => !/stands on|camera cam/.test(e));
+  if (sq.length) bad.push(`checkSequence on a dressed volume: ${sq.join(' | ')}`);
+  if (!checkSequence({ ...dseq, beats: [{ id: 'x', dress: [{ scene: 'moon' }], hold: 1 }] }, vset).some((e) => /no environment called moon/.test(e))) bad.push('checkSequence lets an unknown environment through');
+}
+// a cast's looks (::cast's sex and looks columns, @look): staging nodes with a `look` at the head of the chain
+const looked = compileBsm('@type film\n::cast\nJULES | Jules Vane | a scavenger | female | tall, red hair, green coveralls\nCARL | Carl\n::endcast\nJULES:\nHi.\nEND');
+const lk = Object.values(looked.broadcastGraph.nodes).filter((n) => n.look);
+if (lk.length !== 1 || lk[0].name !== 'Jules Vane' || lk[0].look.sex !== 'female' || !/coveralls/.test(lk[0].look.text) || looked.broadcastGraph.nodes[looked.broadcastGraph._start].next !== 'bsm_look_0') bad.push(`::cast looks: ${JSON.stringify(lk)}`);
+const looked2 = compileBsm('::actors\n@actor npc_frank\n@alias npc_frank FRANK\n@look FRANK male bald, a black leather jacket\n::endactors\nFRANK:\nHi.\nEND');
+if (!Object.values(looked2.broadcastGraph.nodes).some((n) => n.look && n.npc_id === 'npc_frank' && n.look.sex === 'male')) bad.push('@look in ::actors');
+if (actNamed('LENS') !== 'lens' || actNamed('sitback') !== 'sitBack' || actNamed('auto') || actNamed('nonsense')) bad.push('actNamed');
 
 if (bad.length) { for (const b of bad) console.error(`sequence: ${b}`); process.exit(1); }
 console.log(`sequence ok: ${of('set').length} sets, ${of('sequence').length} sequences, ${of('show').length} shows, ${Object.keys(SET_PIECES).length} pieces`);

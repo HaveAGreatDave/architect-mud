@@ -10,7 +10,12 @@
       "lean"
     ],
     "paired_container": "furn_solenne_fridge_penthouse",
-    "preserves": "frozen"
+    "preserves": "frozen",
+    "spot": {
+      "along": 7.24,
+      "wall": "left"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

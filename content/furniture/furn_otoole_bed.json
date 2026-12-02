@@ -1,0 +1,32 @@
+{
+  "description": "An iron bedstead painted cream, made up tight with two army blankets and a pillow in a flannel case.",
+  "flags": {
+    "aliases": [
+      "bed"
+    ],
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "fabric": "#6a6a4a",
+      "form": "bed",
+      "wear": 0.3
+    },
+    "spot": {
+      "along": 0.6,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_bed",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "iron bed",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_bedroom"
+}

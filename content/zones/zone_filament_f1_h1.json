@@ -1,0 +1,82 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A short hall off the landing, the lino lifting at the seams. Unit 5 is to the south and Unit 6 to the north.",
+  "exits": {
+    "north": "zone_filament_u1_4",
+    "south": "zone_filament_u1_2",
+    "west": "zone_filament_landing"
+  },
+  "flags": {
+    "building_name": "Filament Buildings",
+    "building_type": "apartment",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "d": 7.54,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              -0.46,
+              5.08
+            ],
+            "r": 0.52
+          }
+        ],
+        "runner": {
+          "hex": "#3a2a24"
+        },
+        "torn": [
+          {
+            "along": 5.13,
+            "n": 4,
+            "seed": 71,
+            "wall": "left",
+            "y": 1.7
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "north": -0.78,
+        "south": 0.78,
+        "west": 0
+      },
+      "face": 90,
+      "floor_m": 5.07,
+      "h": 2.97,
+      "panes": [
+        {
+          "a": -0.55,
+          "b": 0.55,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 2.12
+    },
+    "world_exit_zone": "zone_district_897_905"
+  },
+  "grid_x": 2,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_filament_f1_h1",
+  "map_id": "map_int_filament",
+  "name": "Filament Buildings, Second Floor Hall",
+  "parent_zone": "zone_district_897_905"
+}

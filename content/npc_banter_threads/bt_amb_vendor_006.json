@@ -5,9 +5,15 @@
     "\"You ever think about packing it in?\"",
     "\"Every day at about four.\"",
     "\"And at five?\"",
-    "\"At five somebody buys something and I forget I asked.\""
+    "\"At five somebody buys something and I forget I asked.\"",
+    "---",
+    "\"What would you do instead, though?\"",
+    "\"Drive. Deliveries, maybe. At least you are moving.\"",
+    "\"You'd hate being told where to go all day.\"",
+    "\"True. And I'd miss the regulars. Some of them.\""
   ],
   "personality": "vendor",
-  "sort_order": 405
+  "sort_order": 405,
+  "topic": "work"
 }
 

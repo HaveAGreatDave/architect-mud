@@ -124,7 +124,7 @@ const doc = {
     },
     parts: [
       body, ...K.glassFrame({ r: 0.006 }), ...K.mirrors(0.47, 14, 'hull'), ...K.doors({ sign: 1 }), ...face, ...flanks, ...hatch,
-      ...K.jets(0.60, -0.60), K.ducts({ wall: 'carbon', lip: 'trim', armG: 0.19, armChord: 0.14 }), arches, ...K.feet(), ...K.cabinInside({ dashF: 0.3, dashH: 0.1, wheelR: 0.05 }),
+      ...K.jets(0.60, -0.60), K.ducts({ wall: 'carbon', lip: 'trim', armG: 0.19, armChord: 0.14, cowl: { rise: 0.042, th: 0.014 } }), arches, ...K.feet(), ...K.cabinInside({ dashF: 0.3, dashH: 0.1, wheelR: 0.05 }),
       ...coarse,
     ],
   },

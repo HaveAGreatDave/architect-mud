@@ -209,7 +209,8 @@
       "a crisp collarless shirt",
       "tailored, invisible foundations"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_restassured_u0_s",

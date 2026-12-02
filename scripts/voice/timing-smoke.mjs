@@ -178,5 +178,30 @@ for (const text of [
   check('natural 0: the voicing cue stays', d > t * 1.25, `bead ${ms(d)}, beat ${ms(t)}`);
 }
 
+// ── rolled voices against VCTK's readers (2026-12-01) ──────────────────────────
+{
+  // the rolls centre on the fitted voices; a man falls further over a line (declK)
+  const men = [], women = [];
+  for (let i = 0; i < 200; i++) { men.push(A._voiceFor(`Roll Test ${i}`, 'male')); women.push(A._voiceFor(`Roll Test ${i}`, 'female')); }
+  const all = [...men, ...women], mean = (a, k) => a.reduce((s, v) => s + v[k], 0) / a.length;
+  check('a rolled voice moves its pitch as the readers do (lilt 0.17 to 0.30)', all.every(v => v.lilt >= 0.17 && v.lilt <= 0.30), `lilt ${Math.min(...all.map(v => v.lilt)).toFixed(3)} to ${Math.max(...all.map(v => v.lilt)).toFixed(3)}`);
+  check('...and speaks at their pace (speed 1.45 to 1.75)', all.every(v => v.speed >= 1.45 && v.speed <= 1.75), `speed ${Math.min(...all.map(v => v.speed)).toFixed(2)} to ${Math.max(...all.map(v => v.speed)).toFixed(2)}`);
+  check('...and a man falls further over a line', mean(men, 'decl') > mean(women, 'decl') * 1.25, `decl men ${mean(men, 'decl').toFixed(3)}, women ${mean(women, 'decl').toFixed(3)}`);
+}
+{
+  // every voice without its own timing takes ROLL_DURS: /s/ held about 1.28 times
+  const own = { durs: { AA: 1 }, finalCoda: 1, finalU: 1.5 };
+  const sLen = (r) => r.segs.find(x => x.p === 'S').len;
+  const roll = sLen(speak('I said yes again.')), plain = sLen(speak('I said yes again.', own));
+  check('a voice without its own durs holds /s/ longer (ROLL_DURS)', roll > plain * 1.15, `roll ${ms(roll)}, own durs ${ms(plain)}`);
+  // ...and stretches the consonants after its last vowel (finalCoda)
+  const coda = (r) => r.segs.filter(x => x.p === 'N').pop().len;
+  const c1 = coda(speak('We went to the bend.')), c0 = coda(speak('We went to the bend.', { finalCoda: 1 }));
+  check('the last word\'s coda is stretched (finalCoda)', c1 > c0 * 1.15, `coda ${ms(c1)}, without ${ms(c0)}`);
+  // a fitted voice (its own durs) keeps all of its timing: no finalCoda unless it says so
+  const f1 = coda(speak('We went to the bend.', own)), f0 = coda(speak('We went to the bend.', { ...own, finalCoda: undefined }));
+  check('a voice with its own durs takes no finalCoda', Math.abs(f1 - f0) < 0.002, `with 1 ${ms(f1)}, unset ${ms(f0)}`);
+}
+
 if (fails) { console.error(`x timing smoke: ${fails} failed`); process.exit(1); }
 console.log('timing smoke passed');

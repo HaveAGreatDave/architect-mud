@@ -9,6 +9,7 @@ import { fileURLToPath } from "url";
 import { WebSocketServer } from "ws";
 import { randomUUID, createHash } from "crypto";
 import { verifyAndUpgrade } from "./engine/passwords.js";
+import { normalizeUsername } from "../client/shared/username-check.js";
 import { loadAuthSecret, onRevoke, signToken, signRememberToken, consumeRememberToken, revokeRememberTokens, signReconnectToken, consumeReconnectToken } from "./engine/auth-tokens.js";
 
 import {
@@ -71,6 +72,7 @@ import { takePendingSelection } from "./engine/sift.js";
 import { startGameLoop } from "./engine/gameLoop.js";
 import { zoneAudience } from "./engine/delivery.js";
 import { modulePreloadTags, staticModuleGraph } from "./modulegraph.js";
+import { handleDevRecord } from "./dev-record.js";
 import { loadPlugins, fireHook, getRegisteredCommands, getPluginDevPanels } from "./engine/plugins.js";
 import { emit } from "./engine/events.js";
 import { getNetXp, maxHpForEndurance, maxStaminaForEndurance, flushSkillIp, flushAllSkillIp } from "./engine/ip.js";
@@ -110,7 +112,7 @@ import pool, { query, logActivity } from "./models/db.js";
 import { loadMisSettings, isMisServerEnabled } from "./engine/mis.js";
 import { loadEmailVerificationSetting, isEmailVerificationEnabled } from "./engine/emailVerification.js";
 import { loadRegistrationSettings, areRegistrationsOpen, registrationsClosedMessage } from "./engine/registrations.js";
-import { handleProblem, handleTaken, insertNewPlayer } from "./engine/new-player.js";
+import { handleProblem, handleTaken, insertNewPlayer, localRole } from "./engine/new-player.js";
 import { GUEST_ROLE, isGuest, guestHomeZoneId } from "./engine/guest.js";
 import { mailerConfigProblem, mailerSender } from "./mailer.js";
 
@@ -637,6 +639,8 @@ const httpServer = createServer(async (req, res) => {
 		return;
 	}
 
+	if (await handleDevRecord(req, res)) return;
+
 	if (url.startsWith("/api/")) {
 		let body = {};
 		if (req.method !== "GET") {
@@ -1066,6 +1070,16 @@ wss.on("connection", (ws, req) => {
 			if (session.playerId) emit("room.act", { playerId: session.playerId, act: typeof msg.act === "string" ? msg.act : null, hold: typeof msg.hold === "string" ? msg.hold : null });
 			return;
 		}
+		// Where a walker in GLASS is between tiles, and whether this client's minimap is the aerial one
+		// (plugins/aerialmap). Same shape as room_pos: the route only emits, and the plugin validates.
+		if (msg.type === "foot_pos") {
+			if (session.playerId) emit("foot.pos", { playerId: session.playerId, x: msg.x, y: msg.y, hdg: msg.hdg });
+			return;
+		}
+		if (msg.type === "map_watch") {
+			if (session.playerId) emit("map.watch", { playerId: session.playerId, on: msg.on === true });
+			return;
+		}
 		if (msg.type === "panel_watch" || msg.type === "panel_unwatch") {
 			if (session.playerId)
 				emit("panel.watch", { playerId: session.playerId, feeds: msg.type === "panel_watch" ? (msg.feeds || []) : [] });
@@ -1326,10 +1340,17 @@ function warmDbCompute(ws) {
 // Logs a live player out: checkpoint, flush, then drop them from world.players.
 // The socket close handler calls it, and so does the orphan sweep below for a
 // live player whose socket is gone.
-const loggingOut = new Set();
-async function logoutLiveSession(playerId, handle) {
-	if (loggingOut.has(playerId)) return;
-	loggingOut.add(playerId);
+// playerId -> the logout's promise. finishAuth waits on it: a sign-out followed by a
+// quick sign-in used to let this teardown's finally run after the new session was
+// set up, and removeLivePlayer/playerSockets.delete took the NEW session down.
+const loggingOut = new Map();
+function logoutLiveSession(playerId, handle) {
+	if (loggingOut.has(playerId)) return loggingOut.get(playerId);
+	const p = _logoutLiveSession(playerId, handle).finally(() => loggingOut.delete(playerId));
+	loggingOut.set(playerId, p);
+	return p;
+}
+async function _logoutLiveSession(playerId, handle) {
 	const player = getLivePlayer(playerId);
 	// ⚠ ANY STEP IN THE try CAN THROW (a pool timeout, a Neon blip), AND THE BOOKKEEPING
 	// IN THE finally MUST RUN ANYWAY. It used to sit after an unguarded await, so a
@@ -1408,7 +1429,6 @@ async function logoutLiveSession(playerId, handle) {
 		broadcast(null, { type: 'online_change', players: publicOnlineRoster().filter((p) => p.id !== playerId) });
 		playerSockets.delete(playerId);
 		removeLivePlayer(playerId);
-		loggingOut.delete(playerId);
 		// The count sampler is idle-gated, so nothing else would write its last
 		// samples before the next session. The logout just used the database, so
 		// this wakes nothing.
@@ -1587,12 +1607,15 @@ async function handleAuth(ws, session, msg) {
 		ws.send(JSON.stringify({ type: "auth_fail", message: "Too many attempts. Wait a few minutes and try again." }));
 		return;
 	}
+	// the name cleaned as registration saved it (normalizeUsername), or a trailing space from a phone's keyboard or an
+	// autofill found no account and the right password read as wrong
+	msg.username = normalizeUsername(msg.username);
 	if (accountLocked(msg.username)) {
 		ws.send(JSON.stringify({ type: "auth_fail", message: "Too many failed attempts on this account. Wait a few minutes and try again." }));
 		return;
 	}
 	const { rows } = await query("SELECT * FROM players WHERE username=$1", [
-		msg.username?.toLowerCase(),
+		msg.username.toLowerCase(),
 	]);
 	// The second of the game's two password gates (apiLogin is the other), and it
 	// has to migrate hashes as well — most players arrive through this one, so a
@@ -1676,7 +1699,7 @@ async function handleAuthGuest(ws, session, msg) {
 		id = await insertNewPlayer({
 			username: `guest_${randomUUID().slice(0, 12)}`,
 			handle,
-			role: GUEST_ROLE,
+			role: localRole(GUEST_ROLE),
 			displayRung: msg.displayRung,
 		});
 		// No email to verify. Set here so the verification gate on auth_remember
@@ -1811,6 +1834,10 @@ function loginBodyTempMessage(tempC) {
 // ONLY to a player who has never chosen one (seedDisplayRungIfUnset), so a
 // remembered radio can never override a rung set from another device.
 async function finishAuth(ws, session, player, seedDisplayRung, explicitDisplayRung = false) {
+	// A logout of this player still writing its checkpoint finishes first, or its
+	// teardown would remove the session being built here.
+	const pending = loggingOut.get(player.id);
+	if (pending) await pending.catch(() => {});
 	const existingWs = playerSockets.get(player.id);
 	if (existingWs && existingWs !== ws) {
 		existingWs.send(

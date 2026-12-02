@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_robot_counter",
+  "lines": [
+    "\"They've put a robot on the counter at the post office.\"",
+    "\"Is it any good?\"",
+    "\"It's polite. It's slower than the woman who was there before.\"",
+    "\"What happened to her?\"",
+    "---",
+    "\"Retired, they said. She didn't look like she wanted to.\"",
+    "\"They never do.\"",
+    "\"It said 'have a lovely day' to me. It didn't sound like it meant it.\"",
+    "\"Do they mean anything? Can they?\"",
+    "---",
+    "\"Some people say the newer ones do.\"",
+    "\"I don't know what I'd do if one told me it was sad.\"",
+    "\"Say sorry, I suppose. Same as with a person.\"",
+    "\"Would you, though?\"",
+    "---",
+    "\"I don't know. I'd want to.\"",
+    "\"I'd be frightened, honestly.\"",
+    "\"Of a robot being sad?\"",
+    "\"Of what it means if it is.\""
+  ],
+  "personality": null,
+  "sort_order": 730,
+  "topic": "machines_rights"
+}
+

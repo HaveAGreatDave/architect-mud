@@ -210,7 +210,8 @@
       "a knitted waistcoat done up wrong by one button",
       "flannel trousers and shoes polished on the toes only"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "description": "A small, delighted man of about seventy who has been waiting all morning for somebody to come in, and who will not let that show for the first ninety seconds. He has assembled, catalogued, mounted and labelled every object in the building himself, to a standard that would embarrass a real museum, and he is confidently and comprehensively wrong about what most of them were for. The two facts are not in tension in him at all.",
   "chitchat": [

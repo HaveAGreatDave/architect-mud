@@ -21,6 +21,12 @@ function docOf(row) {
 // A set as it's drawn: a skin laid over its template (resolveSet).
 const setOf = (graphics, id) => resolveSet(docOf(graphics.get(id)), (b) => docOf(graphics.get(b)));
 export const setOfId = setOf;
+// The volume stage (a set with `volume: true`, KSAB's green screen): where a script that dresses its own
+// stage with SCENE lines plays when no set is made for it. Null if there's none.
+export function volumeSet(graphics) {
+  for (const row of graphics.values()) if (row.type === 'set') { const d = docOf(row); if (d?.volume && !d.template) return setOf(graphics, d.id); }
+  return null;
+}
 
 export function liveShows(graphics) {
   const out = [];

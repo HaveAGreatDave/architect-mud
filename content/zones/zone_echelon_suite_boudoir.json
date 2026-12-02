@@ -23,19 +23,61 @@
     "is_interior": true,
     "mis_ok": true,
     "room": {
-      "balcony": false,
-      "d": 2.8,
+      "behind": {
+        "at": 2.42,
+        "room": "zone_echelon_suite"
+      },
+      "d": 2.06,
+      "decor": {
+        "ceiling": {
+          "band": 0.35,
+          "drop": 0.12,
+          "hex": "#2a1520",
+          "kind": "cove",
+          "trim": "#d4708f"
+        },
+        "downlights": false,
+        "rug": true,
+        "sconces": {
+          "points": [
+            [
+              "left",
+              1
+            ],
+            [
+              "right",
+              1
+            ]
+          ],
+          "y": 1.1
+        },
+        "walls": {
+          "hex": "#4a2a22",
+          "kind": "walnut",
+          "on": [
+            "back"
+          ]
+        }
+      },
       "face": 0,
       "finish": "fine",
-      "h": 2.6,
-      "studio": false,
+      "h": 3,
       "tone": {
         "accent": "#d4708f",
         "ceiling": "#2a1520",
         "trim": "#1a0d14",
         "wall": "#4a2232"
       },
-      "w": 3.2,
+      "twoway": [
+        {
+          "wall": "front",
+          "a": -1.27,
+          "b": 1.27,
+          "y0": 0.07,
+          "y1": 2.4
+        }
+      ],
+      "w": 3.7,
       "windowless": true
     },
     "world_exit_zone": "zone_echelon_exterior",

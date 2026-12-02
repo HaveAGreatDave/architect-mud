@@ -200,7 +200,8 @@
       "a shirt with the sleeves shoved up and a loosened tie gone grey",
       "braces, worn slacks, and boxers"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_401",

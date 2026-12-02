@@ -1,0 +1,36 @@
+{
+  "description": "A mirrored wardrobe built flush into the suite's panelling, five tall panels of smoked glass. With the lamps on it shows the whole suite back at you. It looks entirely ordinary.",
+  "flags": {
+    "concealed": true,
+    "interactions": [
+      "use"
+    ],
+    "look": {
+      "arche": "wardrobe",
+      "dims": [
+        2.6,
+        0.5,
+        2.5
+      ],
+      "drawn": true,
+      "form": "mirrorwall"
+    },
+    "opens_dark": true,
+    "spot": {
+      "along": 2.42,
+      "wall": "back"
+    },
+    "teleport_target": "zone_echelon_suite_boudoir",
+    "teleporter": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_suite_wardrobe",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "mirrored wardrobe",
+  "object_type": "furniture",
+  "power_draw_kw": 0,
+  "price": 0,
+  "zone_id": "zone_echelon_suite"
+}

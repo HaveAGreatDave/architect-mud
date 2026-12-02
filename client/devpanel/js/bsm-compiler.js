@@ -16,6 +16,8 @@ function compileBsm(text) {
   const aliases  = {};  // ALIAS_LABEL (uppercase) → entity id
   const displays = {};  // entity id → on-air billing (the first alias declared for it)
   const actorIds = [];  // entity ids in declaration order
+  const looksByActor = [];  // @look rows: { who, sex, look }
+  const sexOf = (s) => { const k = String(s || '').trim().toLowerCase(); return k === 'male' || k === 'man' || k === 'm' ? 'male' : k === 'female' || k === 'woman' || k === 'f' ? 'female' : ''; };
   let _inActors = false;
   for (const ln of lines) {
     const t = ln.trim();
@@ -40,6 +42,10 @@ function compileBsm(text) {
     // always going to be written as `PRODUCER:` in the script:
     //
     //   @billing npc_phil_mccracken PRODUCER
+    // @look <npc id or LABEL> <male|female> <what they look like>: how the 3-D stage dresses them on this show,
+    // over the NPC's own look. The sex can be left out; the words go through figureFromText.
+    const mLook = t.match(/^@look\s+(\S+)(?:\s+(male|female|man|woman|m|f)\b)?\s*(.*)$/i);
+    if (mLook) { looksByActor.push({ who: mLook[1], sex: sexOf(mLook[2]), look: mLook[3].trim() }); continue; }
     const mBilling = t.match(/^@?billing\s+(\S+)\s+(.+)$/);
     if (mBilling) {
       const name = mBilling[2].trim();
@@ -68,10 +74,13 @@ function compileBsm(text) {
       if (t.startsWith('::') && t !== '::cast') { inCast = false; continue; }
       if (inCast) {
         if (!t || t.startsWith('#')) continue;
-        const [label, name, role] = t.split('|').map(p => p.trim().replace(/^(["'])([\s\S]*)\1$/, '$2'));
+        // LABEL | Display Name | role | sex | looks: the last two are what the 3-D stage dresses them as
+        const [label, name, role, sexRaw, look] = t.split('|').map(p => p.trim().replace(/^(["'])([\s\S]*)\1$/, '$2'));
         if (!label) continue;
         const display = name || label.replace(/\b\w/g, c => c.toUpperCase());
-        cast.push({ label: label.toUpperCase(), name: display, role: role || '' });
+        const sex = sexOf(sexRaw);
+        if (sexRaw && !sex) _debug.unknownDirectives.push(`::cast ${label}: "${sexRaw}" isn't male or female`);
+        cast.push({ label: label.toUpperCase(), name: display, role: role || '', ...(sex ? { sex } : {}), ...(look ? { look } : {}) });
         castByLabel[label.toUpperCase()] = display;
         continue;
       }
@@ -160,7 +169,20 @@ function compileBsm(text) {
     'SHOT', 'SHOT_END', 'TICKER_END', 'OVERLAY_END', 'LOWER_THIRD_END', 'MUSIC_END', 'END', 'CAM ', 'ROOM ', 'LOWER_THIRD',
     'MUSIC', 'ENTER ', 'ACTION', 'END_ACTION', '♪', 'TECH_DIFFICULTIES ', 'CREDITS',
     'ACT ', 'SLUG ', 'INTERMISSION', 'LETTERBOX ', 'FADE ',
+    'MARK ', 'MOOD ', 'ANIM ', 'SCENE ', 'PROP ', 'STRIKE ',
   ];
+
+  // MARK / MOOD / ANIM name somebody by a speaker label, an alias or an npc id, then one word:
+  // "MOOD Captain Nguyen angry". The person is everything before the last word.
+  function stagedNpc(who) {
+    const label = who.trim().toUpperCase();
+    if (!label) return activeNpc;
+    if (aliases[label]) return aliases[label];
+    const implicit = implicitActor(label);
+    if (implicit) return implicit;
+    const raw = who.trim().replace(/\s+/g, '_').toLowerCase();
+    return raw.startsWith('npc_') ? raw : `npc_${raw}`;
+  }
 
   const BARE_DURATION_RE = /^(\d+(?:\.\d+)?)s?$/;  // "8s", "2s", "1.5s", "8"
 
@@ -703,6 +725,46 @@ function compileBsm(text) {
       continue;
     }
 
+    // ── SCENE / PROP / STRIKE → dressing the stage (client/shared/stage-dress.js) ──
+    // SCENE <environment> [time] [weather]   what the volume's cyc shows; strikes the props not kept
+    // PROP <id> <kind> [at <spot|mark>] [KEEP]  a set piece on the floor ('mc' if no spot)
+    // STRIKE <id> | STRIKE all                 takes props off
+    const mScene = /^SCENE\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?$/.exec(ln);
+    if (mScene) {
+      makeNode({ type: 'staging', scene: mScene[1].toLowerCase(), ...(mScene[2] ? { time: mScene[2].toLowerCase() } : {}), ...(mScene[3] ? { weather: mScene[3].toLowerCase() } : {}) });
+      i++; continue;
+    }
+    const mProp = /^PROP\s+(\S+)\s+(\S+)((?:\s+\S+)*)$/.exec(ln);
+    if (mProp) {
+      const rest = mProp[3].trim().split(/\s+/).filter(Boolean), keep = rest.some((w) => w.toUpperCase() === 'KEEP');
+      const atIdx = rest.findIndex((w) => w.toLowerCase() === 'at'), at = atIdx >= 0 ? rest[atIdx + 1] : '';
+      makeNode({ type: 'staging', prop: { id: mProp[1], kind: mProp[2], ...(at ? { at } : {}), ...(keep ? { keep: true } : {}) } });
+      i++; continue;
+    }
+    const mStrike = /^STRIKE\s+(\S+)$/.exec(ln);
+    if (mStrike) {
+      makeNode({ type: 'staging', strike: mStrike[1].toLowerCase() === 'all' ? 'all' : mStrike[1] });
+      i++; continue;
+    }
+
+    // ── MARK / MOOD / ANIM → a staging node for the 3-D stage ──────────────────
+    // MARK <who> <mark>  stands them on a set mark ('standup' and 'seat' are the show's own two)
+    // MOOD <who> <mood>  the face they keep until the next MOOD ('neutral' clears it)
+    // ANIM <who> <act>   one act played once, by name, with no words to guess from
+    // The text picture airs none of them; they don't change the active speaker.
+    const mStage = /^(MARK|MOOD|ANIM)\s+(.+?)\s+(\S+)$/.exec(ln) || /^(MARK|MOOD|ANIM)\s+(\S+)$/.exec(ln);
+    if (mStage) {
+      const [, kind, a, b] = mStage;
+      const raw = b === undefined ? a : b, value = kind === 'MOOD' ? raw.toLowerCase() : raw;
+      // a film's people are its cast by name, with no NPC behind them: the label's display name, as its lines air
+      const filmWho = isFilm && b !== undefined ? (castByLabel[a.trim().toUpperCase()] || a.trim().toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())) : '';
+      const npc = filmWho ? null : b === undefined ? activeNpc : stagedNpc(a);
+      if (filmWho) makeNode({ type: 'staging', name: filmWho, [kind.toLowerCase()]: value });
+      else if (npc) makeNode({ type: 'staging', npc_id: npc, [kind.toLowerCase()]: value });
+      else _debug.unknownDirectives.push(ln);
+      i++; continue;
+    }
+
     // ── ENTER stage direction → npc_anchor + npc_action "enters" ─────────────
     if (ln.startsWith('ENTER ')) {
       const raw = ln.slice(6).trim();
@@ -875,6 +937,26 @@ function compileBsm(text) {
     airSlots: (meta.airSlots && meta.airSlots.length) ? meta.airSlots : null,
     airDays: meta.airDays.length ? meta.airDays : null,
   };
+
+  // The cast's looks (::cast's sex and looks columns, @look in ::actors) ride at the head of the chain as
+  // staging nodes with a `look`: they take no airtime, and the server reads them to dress the people on
+  // the 3-D stage (plugins/broadcast stageFor, figureFromText).
+  if (startId) {
+    const lookOf = (sex, text) => ({ ...(sex ? { sex } : {}), ...(text ? { text } : {}) });
+    const lookNodes = [
+      ...cast.filter((c) => c.sex || c.look).map((c) => ({ type: 'staging', name: c.name, look: lookOf(c.sex, c.look) })),
+      ...looksByActor.filter((l) => l.sex || l.look).map((l) => ({ type: 'staging', npc_id: aliases[l.who.toUpperCase()] || implicitActor(l.who.toUpperCase()) || (l.who.startsWith('npc_') ? l.who : `npc_${l.who.toLowerCase()}`), look: lookOf(l.sex, l.look) })),
+    ];
+    let link = startId;
+    const after = nodes[startId].next || null;
+    lookNodes.forEach((n, k) => {
+      const id = `bsm_look_${k}`;
+      nodes[id] = { ...n, _vine: { x: 80 + k * 220, y: -280 } };
+      nodes[link].next = id;
+      link = id;
+    });
+    if (lookNodes.length) { if (after) nodes[link].next = after; else delete nodes[link].next; }
+  }
 
   return { meta, broadcastGraph: { _start: startId, nodes }, filmScript, sermonScript, weatherScript, sportsScript, newsScript, talkshowScript, morningScript, gameshowScript, messages, assets, rooms, cameras: cameraNumbers, npcIds: [...npcIds], actorIds, _debug };
 }

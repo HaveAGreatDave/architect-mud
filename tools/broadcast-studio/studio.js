@@ -324,12 +324,19 @@ function newSkin(base) {
 }
 async function fromScript(file) {
   const text = await fetch(`/api/script?name=${encodeURIComponent(file)}`).then((r) => r.text());
-  const compiled = window.compileBsm(text), set = docsOf('set')[0];
+  const compiled = window.compileBsm(text), sets = docsOf('set');
+  // a script that dresses its own stage (SCENE lines) goes on the volume stage; otherwise the set made for
+  // its broadcast's name, else the first
+  const dresses = Object.values(compiled.broadcastGraph?.nodes || {}).some((n) => n.scene);
+  const set = (dresses && sets.find((s) => s.volume)) || sets[0];
   const seq = sequenceFromBsm(compiled, { id: freshId('seq', file.replace(/\.bsm$/, '')), set: set?.id || '' });
   if (!seq.beats.length) { status(`${file} isn't a linear script, so it has no shots to read`, 'bad'); return; }
-  // each speaker takes the set's next mark, and a shot of a camera the set hasn't got takes its first
+  // a speaker the script put on a mark (MARK) keeps it; the rest take the set's free marks in turn, and a
+  // shot of a camera the set hasn't got takes its first
   const marks = Object.keys(set?.marks || {}), cams = Object.keys(set?.cameras || {});
-  Object.values(seq.roles).forEach((r, i) => { r.mark = marks[i % marks.length]; });
+  const taken = new Set(Object.values(seq.roles).map((r) => r.mark).filter((m) => set?.marks?.[m] && !/^[a-h]$|^p\d+$/.test(m)));
+  const free = marks.filter((m) => !taken.has(m));
+  Object.values(seq.roles).forEach((r) => { if (!taken.has(r.mark)) r.mark = free.shift() || marks[0]; });
   for (const b of seq.beats) if (!set?.cameras?.[b.shot.cam]) b.shot.cam = cams[0];
   addDoc(seq);
   openSequence(seq.id);
@@ -439,7 +446,9 @@ function renderInspector() {
   if (b) {
     b.shot = b.shot || {};
     const on = Array.isArray(b.shot.on) ? b.shot.on : b.shot.on ? [b.shot.on] : [];
-    const subjects = [...Object.keys(seq.roles || {}).map((r) => [r, seq.roles[r].label || r]), ...Object.keys(set?.marks || {}).filter((m) => !(seq.roles || {})[m] && !Object.values(seq.roles || {}).some((r) => r.mark === m)).map((m) => [m, `Mark: ${set.marks[m].label || m}`])];
+    const subjects = [...Object.keys(seq.roles || {}).map((r) => [r, seq.roles[r].label || r]), ...Object.keys(set?.marks || {}).filter((m) => !(seq.roles || {})[m] && !Object.values(seq.roles || {}).some((r) => r.mark === m)).map((m) => [m, `Mark: ${set.marks[m].label || m}`]),
+      // the props the script puts on the stage (PROP lines, a beat's `dress`) can be aimed at too
+      ...[...new Map(seq.beats.flatMap((x) => (x.dress || []).filter((c) => c.prop?.id).map((c) => [c.prop.id, c.prop.kind]))).entries()].map(([id, kind]) => [id, `Prop: ${id} (${kind})`])];
     box.append(h('div', { class: 'group' }, h('h4', {}, `Beat ${S.beat + 1}`, h('span', { class: 'row-actions' },
       h('button', { title: 'Move earlier', onclick: () => moveBeat(-1) }, '◀'), h('button', { title: 'Move later', onclick: () => moveBeat(1) }, '▶'),
       h('button', { title: 'Duplicate', onclick: () => { const c = structuredClone(b); c.id = uid(seq); seq.beats.splice(S.beat + 1, 0, c); S.beat++; touch(seq); renderBoard(); renderInspector(); refresh(); } }, '⧉'),

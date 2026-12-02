@@ -216,7 +216,8 @@
       "thermal boots"
     ],
     "post": "furn_slush_counter",
-    "post_gap": 0.3
+    "post_gap": 0.3,
+    "trade": "cook"
   },
   "home_activities": [],
   "home_zone": "zone_slush_concourse",

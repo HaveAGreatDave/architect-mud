@@ -1,0 +1,64 @@
+{
+  "ambient_events": [
+    "A coil of wire slides off its broom handle and lands with a soft thump.",
+    "The stair creaks as the building settles."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#2a2620",
+  "color": "#d8c8a0",
+  "description": "The back half of the first floor, stacked to the ceiling with what the shop hasn't got room for: crates of boots by size, rolled tarps, coils of copper wire on broom handles. The stairs from the shop come up through the floor, and a door at the front goes through to Rusty's flat.",
+  "exits": {
+    "down": "zone_otoole_interior",
+    "west": "zone_otoole_flat"
+  },
+  "flags": {
+    "building_name": "O'Toole's Surplus",
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 4.6,
+      "decor": {
+        "rug": false,
+        "walls": [
+          {
+            "hex": "#8a4a34",
+            "kind": "brick",
+            "on": [
+              "left",
+              "right",
+              "back"
+            ]
+          }
+        ]
+      },
+      "doors": {
+        "down": [
+          6.35,
+          3.26
+        ],
+        "west": 0
+      },
+      "face": 270,
+      "finish": "plain",
+      "h": 2.8,
+      "studio": false,
+      "tone": {
+        "ceiling": "#e4dac2",
+        "floor": "#9a7a54",
+        "trim": "#24473a",
+        "wall": "#d8ccb0"
+      },
+      "w": 14
+    },
+    "world_exit_zone": "zone_district_920_903"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_otoole_stockroom",
+  "map_id": "map_interior_zone_otoole_interior",
+  "name": "O'Toole's Stockroom",
+  "parent_zone": "zone_district_920_903"
+}

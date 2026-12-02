@@ -208,7 +208,8 @@
       "a starched wing-collar shirt",
       "dignified, defeated underthings"
     ],
-    "personality": "official"
+    "personality": "official",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u1_3",

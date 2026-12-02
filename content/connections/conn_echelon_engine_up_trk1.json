@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engine",
+  "b": "zone_echelon_helipad",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_echelon_engine_up_trk1",
+  "lockable": false,
+  "one_way": false
+}

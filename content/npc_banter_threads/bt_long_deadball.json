@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_deadball",
+  "lines": [
+    "\"Did you see {deadball_winner} last night?\"",
+    "\"I did. {deadball_score} over {deadball_loser}.\"",
+    "\"I didn't think they had it in them.\"",
+    "\"Nobody did. I had money on the other lot.\"",
+    "---",
+    "\"How much?\"",
+    "\"Enough that I'm not saying.\"",
+    "\"You always do this. You bet against the ones you like.\"",
+    "\"I don't even like {deadball_loser}. I just thought they'd win.\"",
+    "---",
+    "\"Who've they got pitching next?\"",
+    "\"No idea. I only watch when it's on in here.\"",
+    "\"You know more than you let on.\"",
+    "\"I know the scores. I couldn't name you a player.\"",
+    "---",
+    "\"Are you going to a game this season?\"",
+    "\"If someone else is paying.\"",
+    "\"I'll get the tickets if you get the food.\"",
+    "\"Deal. Nothing from the stands, though. Last time I was ill for two days.\""
+  ],
+  "personality": null,
+  "sort_order": 724,
+  "topic": "broadcast"
+}
+

@@ -1,5 +1,5 @@
 {
-  "description": "A slab of soft light turning on nothing, dense with glyphs that rearrange the moment you understand them. The world answers two ways: TYPE what you want, or CLICK the glowing links. Six STATS are the clay of you, and XP buys more with RAISE. SKILLS come from practice. USE the holosign to reach in.",
+  "description": "An amplifier on a black podium: a ring of a projector on a post, selling itself in floating letters round it. UPLIFT, +1 to Brawn, Reflexes, Endurance, Brains, Senses and Cool. A hand print glows on its reader. USE the amplifier to put your hand on it.",
   "flags": {
     "interactions": [
       "use"
@@ -12,6 +12,35 @@
         0.9,
         0.3,
         1.85
+      ],
+      "holo": [
+        {
+          "text": "UPLIFT"
+        },
+        {
+          "text": "BRAWN +1",
+          "sub": "hit harder, carry more"
+        },
+        {
+          "text": "REFLEXES +1",
+          "sub": "aim, dodge, move first"
+        },
+        {
+          "text": "ENDURANCE +1",
+          "sub": "more health, longer on your feet"
+        },
+        {
+          "text": "BRAINS +1",
+          "sub": "hack, build, learn faster"
+        },
+        {
+          "text": "SENSES +1",
+          "sub": "spot, search, hear trouble"
+        },
+        {
+          "text": "COOL +1",
+          "sub": "talk, bluff, keep your nerve"
+        }
       ]
     },
     "spot": {
@@ -20,14 +49,20 @@
         6
       ],
       "turn": 180
-    }
+    },
+    "holo_after": [
+      {
+        "text": "UPLIFTED",
+        "sub": "take the X-90. cut your way north."
+      }
+    ]
   },
   "hp": null,
   "hp_max": null,
   "id": "furniture_holosign_lattice",
   "light_type": "lamp",
   "lumen_output": null,
-  "name": "floating holosign",
+  "name": "uplift amplifier",
   "object_type": "furniture",
   "power_draw_kw": null,
   "price": 0,

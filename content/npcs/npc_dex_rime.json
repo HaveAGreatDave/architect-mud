@@ -39,7 +39,71 @@
   "faction": null,
   "flags": {
     "mis_willing": false,
-    "studio_npc": true
+    "studio_npc": true,
+    "clothing_layers": [
+      "a bright blue suit",
+      "a white shirt",
+      "brown leather shoes"
+    ],
+    "figure": {
+      "age": 0.3,
+      "brow": 1,
+      "build": "average",
+      "cut": "suit",
+      "fabric_legs": "canvas",
+      "fabric_shoes": "leather",
+      "fabric_top": "canvas",
+      "facial": "clean",
+      "gear": false,
+      "hair": [
+        38,
+        26,
+        18
+      ],
+      "hair_style": 14,
+      "head": 2,
+      "height": 1.8,
+      "iris": [
+        60,
+        90,
+        140
+      ],
+      "legs": [
+        30,
+        70,
+        170
+      ],
+      "mouth": 1,
+      "shirt": [
+        240,
+        240,
+        236
+      ],
+      "shoes": [
+        90,
+        56,
+        32
+      ],
+      "skin": [
+        214,
+        160,
+        120
+      ],
+      "smile": 1,
+      "top": [
+        30,
+        70,
+        170
+      ],
+      "trim": [
+        20,
+        48,
+        120
+      ],
+      "weight": 0.4,
+      "hat": false,
+      "scarf": false
+    }
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u3_2",

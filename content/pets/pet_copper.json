@@ -1,0 +1,52 @@
+{
+  "id": "pet_copper",
+  "look": {
+    "breed": "maine_coon",
+    "build": {
+      "belly": 1.15,
+      "bodyFluff": 0.6,
+      "cheeks": 1.05,
+      "jowls": 1.1,
+      "legFluff": 0.9,
+      "ruff": 1,
+      "tailFluff": 1
+    },
+    "coat": {
+      "base": "#cc7434",
+      "earInner": "#e0a898",
+      "nose": "#d0806a",
+      "pads": "#c88070",
+      "seed": 3,
+      "tabby": {
+        "col": "#8a3c14",
+        "freq": 1.2,
+        "kind": "classic"
+      },
+      "white": 0.12,
+      "whiteCol": "#f2e6d0"
+    },
+    "eyes": {
+      "iris": "#d8a030",
+      "open": 1.05,
+      "size": 1.06
+    },
+    "fur": {
+      "belly": 0.02,
+      "body": 0.016,
+      "face": 0.0032,
+      "legs": 0.011,
+      "ruff": 0.02,
+      "tail": 0.018
+    },
+    "scale": 0.76
+  },
+  "npc_id": "npc_pet_copper",
+  "personality": {
+    "dominant": 0.5,
+    "friendly": 0.8,
+    "impulsive": 0.3,
+    "outgoing": 0.75,
+    "skittish": 0.1
+  },
+  "species": "cat"
+}

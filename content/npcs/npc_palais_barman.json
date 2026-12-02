@@ -189,7 +189,8 @@
       "black trousers with a satin stripe",
       "polished black shoes"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "bartender"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_503",

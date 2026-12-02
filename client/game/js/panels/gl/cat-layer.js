@@ -18,7 +18,7 @@ import { setRoomLight } from './room-light-uniforms.js';
 const CAT_BEAST_VS = skinVariant(BEAST_VS), CAT_INK_VS = skinVariant(INK_VS);
 
 export function createCatLayer(gl) {
-  const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (u[n] ??= gl.getUniformLocation(P.p, n)) }; };
+  const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
   const LIT = prog(CAT_BEAST_VS, BEAST_FS, 'glass cat'), INK = prog(CAT_INK_VS, INK_FS, 'glass cat ink');
   // each carve and each part of the eyes uploaded once, as gl/room.js catMesh: { body: { vao, n, indexed }, fur, bufs }
   const meshes = new Set();
@@ -63,8 +63,11 @@ export function createCatLayer(gl) {
         if (h.body.indexed) gl.drawElements(gl.TRIANGLES, h.body.n, gl.UNSIGNED_INT, 0); else gl.drawArrays(gl.TRIANGLES, 0, h.body.n);
       }
       if (!fur) continue;
-      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, false);
-      gl.uniform1f(P.u('uFurSoft'), 1);
+      // soft strands by alpha-to-coverage need a multisampled target; on a single-sampled one (GLASS's own, MSAA off)
+      // the coverage dithers into static over a pale coat, so there the strands are cut hard instead
+      const soft = gl.getParameter(gl.SAMPLES) > 1;
+      if (soft) { gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, false); }
+      gl.uniform1f(P.u('uFurSoft'), soft ? 1 : 0);
       for (const h of c.meshes) {
         if (!meshes.has(h)) continue;
         for (const f of h.fur) {

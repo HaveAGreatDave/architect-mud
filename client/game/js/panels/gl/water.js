@@ -454,6 +454,7 @@ uniform float uUnder;
 uniform float uUnderD;    // how deep, in tiles, for the extinction
 uniform float uUnderExt;  // extinction strength; 0 is water you can see across for ever
 uniform vec3  uEye;       // camera position in the same frame, z in tiles
+uniform float uRain;      // how hard it's raining here now, 0-1: the drops pocking the surface near the eye
 uniform float uHz;
 uniform float uHazeMax;
 uniform float uFarR;     // the far band, as in the vertex shader
@@ -545,6 +546,29 @@ void main() {
   if (vJ < 0.999) {
     vec2 kd = normalize(seaUnturn(vec2(0.8529, 0.5224), uSeaRot));
     dd += kd * dot(dd, kd) * (1.0 / max(vJ, 0.12) - 1.0);
+  }
+  // ── THE RAIN LANDING ON IT (uRain, the rain falling now) ──
+  // Drops pock the surface: each cell of about 40 cm takes a drop at its own moment and a ring runs out from it, the
+  // same rings as in the puddles (gl/ground.js), here as slope, so the reflection, the highlight and the glitter all
+  // show them. Near the eye only: a ring under a pixel is noise, and from far off a rained-on sea just looks rougher,
+  // which the chop already is.
+  if (uRain > 0.001) {
+    float near = 1.0 - smoothstep(0.6, 1.6, length(uEye.xy - vWorld));
+    if (near > 0.001) {
+      vec2 rp = vWorld / 0.0224, rs = vec2(0.0);
+      float rate = 0.55 + 1.1 * uRain;
+      for (int k = 0; k < 2; k++) {
+        vec2 q = rp + float(k) * vec2(0.37, 0.61);
+        vec2 cc = floor(q), fq = fract(q) - 0.5;
+        float h = fract(sin(dot(cc, vec2(127.1, 311.7)) + float(k) * 17.13) * 43758.5453);
+        float age = fract(uT * rate + h);
+        vec2 d = fq - (vec2(fract(h * 13.7), fract(h * 71.3)) - 0.5) * 0.5;
+        float r = length(d), w = (r - age * 0.45) / 0.05;
+        // the slope of a ring is its profile's derivative across it, pointing outward
+        rs += (r > 1e-4 ? d / r : vec2(0.0)) * (-2.0 * w * exp(-w * w) * (1.0 - age));
+      }
+      dd += rs * (0.06 * uRain * near);
+    }
   }
   vec3 N = normalize(vec3(-dd.x, -dd.y, 1.0));
 
@@ -1048,7 +1072,7 @@ export function createWaterLayer(gl) {
     neonN: U('uNeonN'), neonP: U('uNeonP'), neonC: U('uNeonC'), neonGain: U('uNeonGain'), sig2: U('uSig2'),
     under: U('uUnder'), underD: U('uUnderD'), underExt: U('uUnderExt'),
     wind: U('uWind'), state: U('uState'), foam: U('uFoam'), tear: U('uTear'), wakeAmp: U('uWakeAmp'), windDir: U('uWindDir'),
-    refl: U('uRefl'), sky: U('uSky'), reflOn: U('uReflOn'), reflGain: U('uReflGain'),
+    refl: U('uRefl'), sky: U('uSky'), rain: U('uRain'), reflOn: U('uReflOn'), reflGain: U('uReflGain'),
     reflBend: U('uReflBend'), skyOn: U('uSkyOn'), reflVP: U('uReflVP'), skyTop: U('uSkyTop'), skyHor: U('uSkyHor'),
     nWake: U('uNWake'), wakeP: U('uWakeP'), wakeS: U('uWakeS'), hullP: U('uHullP'), hullS: U('uHullS'),
     nWash: U('uNWash'), washP: U('uWashP'), washAmp: U('uWashAmp'),
@@ -1270,6 +1294,7 @@ export function createWaterLayer(gl) {
     gl.uniform1i(loc.sky, 4);
     bindSeaDetail(gl, loc.seaDetail, loc.seaDetailAmt, s.seaDetail == null ? SEA_DETAIL_AMT : s.seaDetail);
     gl.uniform1f(loc.reflOn, on);
+    gl.uniform1f(loc.rain, Math.min(1, s.rain > 0 ? s.rain : 0));
     gl.uniform1f(loc.skyOn, R.sky ? 1 : 0);
     gl.uniform1f(loc.reflGain, s.seaRefl || 0);
     gl.uniform1f(loc.reflBend, s.seaReflBend == null ? 26 : s.seaReflBend);

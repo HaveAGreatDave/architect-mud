@@ -1,0 +1,30 @@
+{
+  "description": "A long couch gone flat in the middle. Nobody admits to sleeping on it.",
+  "flags": {
+    "interactions": [
+      "lie"
+    ],
+    "look": {
+      "arche": "sofa",
+      "form": "sofa"
+    },
+    "spot": {
+      "at": [
+        0.1,
+        4.1
+      ],
+      "turn": 90
+    },
+    "spot_staff": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_solenne_apt_b_e_solenne_apt_b_coyote_gal_62ec",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a couch",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_solenne_apt_b_e"
+}

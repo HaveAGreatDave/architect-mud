@@ -213,7 +213,8 @@
       "uniform trousers with a crease and a hard belt",
       "boots she can step into the leggings from, kept by the cab",
       "a vest and plain underthings"
-    ]
+    ],
+    "trade": "fire"
   },
   "home_activities": [],
   "home_zone": "zone_engine_watch",

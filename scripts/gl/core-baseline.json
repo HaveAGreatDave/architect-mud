@@ -66,7 +66,7 @@
     "minFilter": 3
   },
   "client/game/js/panels/gl/interiors.js": {
-    "minFilter": 2
+    "minFilter": 3
   },
   "client/game/js/panels/gl/lampshadow.js": {
     "minFilter": 1

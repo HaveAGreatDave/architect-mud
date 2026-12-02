@@ -283,7 +283,8 @@
       "a waistcoat with a pencil and a second pair of glasses in the top pocket",
       "grey trousers with a crease kept in them by hand"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_fineprint_stack",

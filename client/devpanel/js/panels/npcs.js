@@ -230,6 +230,7 @@ async function blOpen() {
     id: r.id,
     personality: r.personality || '',
     enabled: r.enabled !== false,
+    topic: r.topic || '',
     lines: Array.isArray(r.lines) ? r.lines : JSON.parse(r.lines || '[]'),
   }));
   blRender();
@@ -244,6 +245,7 @@ function _blSyncFromDom() {
   const rows = document.querySelectorAll('#bl-modal-body .bl-row');
   _bl.threads = Array.from(rows).map(row => ({
     id: row.getAttribute('data-id') || '',
+    topic: row.getAttribute('data-topic') || '',
     personality: row.querySelector('.bl-pers')?.value || '',
     enabled: row.querySelector('.bl-en')?.checked !== false,
     lines: (row.querySelector('.bl-ta')?.value || '').split('\n').map(s => s.trim()).filter(Boolean),
@@ -253,13 +255,13 @@ function blRender() {
   const body = document.getElementById('bl-modal-body');
   if (!body) return;
   body.innerHTML = _bl.threads.length ? _bl.threads.map((t, i) => `
-    <div class="bl-row" data-id="${t.id || ''}" style="border:1px solid var(--border);border-radius:4px;padding:10px;margin-bottom:10px">
+    <div class="bl-row" data-id="${t.id || ''}" data-topic="${_escAttr(t.topic)}" style="border:1px solid var(--border);border-radius:4px;padding:10px;margin-bottom:10px">
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
         <select class="bl-pers" style="max-width:220px">${_blOpts(t.personality)}</select>
         <label style="font-size:11px;color:var(--text-dim)"><input type="checkbox" class="bl-en" ${t.enabled ? 'checked' : ''}> enabled</label>
         <button type="button" class="action-btn danger" style="margin-left:auto" onclick="blRemove(${i})">Remove</button>
       </div>
-      <textarea class="bl-ta" rows="4" placeholder="One line per turn; speakers alternate.">${_escTa((t.lines || []).join('\n'))}</textarea>
+      <textarea class="bl-ta" rows="4" placeholder="One line per turn; speakers alternate. A line of --- starts a new beat, played only if they keep talking.">${_escTa((t.lines || []).join('\n'))}</textarea>
     </div>`).join('') : '<div style="color:var(--text-dim);padding:12px">Library is empty. Use ＋ Add Thread, or run the seed script.</div>';
 }
 function blAdd() { _blSyncFromDom(); _bl.threads.push({ id: '', personality: '', enabled: true, lines: [] }); blRender(); }

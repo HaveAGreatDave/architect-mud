@@ -1,0 +1,36 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "looks at you as if you are late.",
+    "turns round three times on the cushion and settles.",
+    "purrs like a small engine.",
+    "blinks at you, slowly."
+  ],
+  "description": "A fat tortoiseshell with orange and black patches and very small feet. She belongs to Berenice Gowdy and goes out to sit on the front step with her in good weather.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "animal": true,
+    "no_banter": true,
+    "pet": "pet_duchess",
+    "posted": true
+  },
+  "home_activities": [],
+  "home_zone": "zone_filament_unit_1",
+  "hp": 10,
+  "hp_max": 10,
+  "id": "npc_pet_duchess",
+  "name": "Duchess",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

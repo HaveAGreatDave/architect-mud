@@ -4,7 +4,10 @@
     "interactions": [
       "lie",
       "sit"
-    ]
+    ],
+    "look": {
+      "form": "chesterfield"
+    }
   },
   "hp": null,
   "hp_max": null,

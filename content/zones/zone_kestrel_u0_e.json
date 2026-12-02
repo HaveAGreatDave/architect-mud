@@ -1,0 +1,66 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A ground floor flat off the lobby, against Solenne's wall. It gets no sun at all, and the rent says so.",
+  "exits": {
+    "west": "zone_kestrel_lobby"
+  },
+  "flags": {
+    "building_name": "The Flute",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 60,
+    "room": {
+      "d": 4.99,
+      "doors": {
+        "west": 1.13
+      },
+      "face": 90,
+      "h": 4.44,
+      "panes": [
+        {
+          "a": 2.38,
+          "b": 4.69,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.6,
+          "y1": 3.4
+        },
+        {
+          "a": 3.38,
+          "b": 4.69,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.6,
+          "y1": 2.4
+        },
+        {
+          "a": 1.18,
+          "b": 2.78,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.6,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 10.3
+    },
+    "window": {
+      "description": "A bronze-framed picture window that doesn't open, with Marrow Street below.",
+      "light": 0.85,
+      "name": "the picture window",
+      "visibility": 0.9
+    },
+    "world_exit_zone": "zone_district_913_908"
+  },
+  "grid_x": 2,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_kestrel_u0_e",
+  "map_id": "map_int_kestrel",
+  "marker": "G2",
+  "name": "The Flute, Unit G2",
+  "parent_zone": "zone_district_913_908"
+}

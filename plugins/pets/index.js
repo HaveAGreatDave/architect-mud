@@ -52,6 +52,7 @@ import { sendToZone, sendToPlayer } from '../../server/engine/messaging.js';
 import { getBirdClock } from '../../server/engine/environment.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { schedule } from '../../server/engine/scheduler.js';
+import { moveEntity } from '../../server/engine/ai-behaviour.js';
 import { catLife, catPerchOf, catPerches, catSettle, perchWord, catAtChores, catNeeds, catMarkOf, bowlLevel, missedSince, catMeets, trayState, TRAY_FUSSY, DAY_MS } from '../../client/shared/cat-life.js';
 import { roomLayout } from '../../client/shared/room-layout.js';
 import { specOf, roomPieces, mainOf } from '../roomstage/index.js';
@@ -182,7 +183,7 @@ function onEntered({ actor, zone, from }) {
     const up = cachedLayout(zone) ? catPerchOf(cachedLayout(zone), life, p.look) : null;
     const where = { from: up ? ` from the ${perchWord(up)}` : ' from across the room' };
     // eating, drinking or at his tray he's busy; sat at an empty bowl, whoever comes in is the answer to it
-    const chore = catAtChores(npc.id, now, bowlsOf(p), trayOf(p));
+    const chore = catAtChores(npc.id, now, choreHere(stationOf(p), npc) && bowlsOf(p), choreHere(traysOfPet(p)[0], npc) && trayOf(p));
     if (chore && chore.act !== 'beg') continue;
     // hungry (or thirsty) with nothing in the bowl, everybody who comes in is the one who's going to fill it: he's up
     // and at them whatever he was doing
@@ -304,12 +305,13 @@ function petSpot(player, live, zone, spot) {
 function npcBeast(npc) {
   const p = petOfNpc(npc);
   if (!p || p.species !== 'cat') return null;
-  const beat = beatOf(npc.id), b = stationOf(p);
+  const beat = beatOf(npc.id), b = choreHere(stationOf(p), npc);
   // his bowls go with him: where they stand (the piece's id) and when each was filled, so the client works out how full
-  // they are and when he goes to them from the same numbers this side does
+  // they are and when he goes to them from the same numbers this side does. Out of the room he's in (a cat who follows
+  // somebody about), they stay behind, and he goes back to them when he's due (`follow`).
   const bowls = b ? { id: b.id, food: { ...b.food }, water: { ...b.water } } : null;
   // and his tray: where it is and when it was scooped
-  const t = traysOfPet(p)[0], tray = t ? { id: t.id, at: t.at } : null;
+  const t = choreHere(traysOfPet(p)[0], npc), tray = t ? { id: t.id, at: t.at } : null;
   return { id: npc.id, name: npc.name, cat: p.look, pet: p.id, nature: p.personality, ...(beat ? { beat } : {}), ...(bowls ? { bowls } : {}), ...(tray ? { tray } : {}) };
 }
 
@@ -517,7 +519,8 @@ async function layoutOf(zoneId) {
 function nowOf(p, npc, L, now, hour) {
   const life = catLife(npc.id, now, hour, p.personality), perch = L ? catPerchOf(L, life, p.look) : null;
   const st = L ? catSettle(L, life, perch) : { act: life.act, rug: null };
-  const bowl = catAtChores(npc.id, now, bowlsOf(p), trayOf(p));
+  // a cat in another part of the building from his bowls or his tray isn't at them, whatever the clock says
+  const bowl = catAtChores(npc.id, now, choreHere(stationOf(p), npc) && bowlsOf(p), choreHere(traysOfPet(p)[0], npc) && trayOf(p));
   if (bowl?.kind === 'tray') {
     // (a tray in the en-suite: he goes off into it)
     const t = traysOfPet(p)[0];
@@ -700,6 +703,95 @@ async function narrate() {
   } finally { narrating = false; }
 }
 
+// ── following somebody about ─────────────────────────────────────────────────────────────────────
+// A pet with `flags.follows` (an NPC id) and `flags.roams` (the rooms it may be in) goes where that person goes, inside
+// those rooms: a shop cat up and down between the shop and the flat over it. When they leave a room it's in, it mostly
+// goes after them a few seconds later (less often if it's asleep); left behind, it goes to find them now and then; with
+// them, it now and then wanders off to another of its rooms on its own; and when it's due at its bowls or its tray, it
+// goes to the room they're in. It walks one room at a time by the ordinary exits (moveEntity), so the Stage walks it
+// through the doorway and up the stairs as it does anybody.
+//
+// Whether it's in the same part of the building as a piece: the same room, or a room and its en-suite.
+function choreHere(piece, npc) {
+  if (!piece) return null;
+  const z = npc?.zone_id;
+  return !z || piece.zone === z || mainOf(piece.zone) === mainOf(z) ? piece : null;
+}
+const FOLLOW_P = 0.75, FOLLOW_ASLEEP_P = 0.25;   // goes after them when they leave
+const FIND_P = 0.2;                              // per tick apart from them: goes to find them
+const WANDER_P = 0.03;                           // per tick with them: wanders off to another of its rooms
+const roamsOf = (npc) => (Array.isArray(npc?.flags?.roams) ? npc.flags.roams : null);
+const followers = (personId) => [...PETS.values()].map((p) => world.npcs.get(p.npcId)).filter((n) => n && !n._dead && n.flags?.follows === personId && roamsOf(n));
+// the next room on the way from `from` to `to` through the rooms it roams, or null
+function stepToward(from, to, roams) {
+  if (from === to || !roams.includes(to)) return null;
+  const ok = new Set(roams), back = new Map([[from, null]]), queue = [from];
+  while (queue.length) {
+    const z = queue.shift();
+    if (z === to) break;
+    for (const e of allExits(getZone(z))) if (ok.has(e.target) && !back.has(e.target)) { back.set(e.target, z); queue.push(e.target); }
+  }
+  if (!back.has(to)) return null;
+  let z = to;
+  while (back.get(z) !== from) z = back.get(z);
+  return z;
+}
+const STAIR_WORD = { up: 'up the stairs', down: 'down the stairs' };
+// how a cat's comings and goings are said: its own lines for moveEntity's plain ones
+function catGoes(npc, from, to, who) {
+  const dir = allExits(getZone(from)).find((e) => e.target === to)?.dir || null;
+  const way = STAIR_WORD[dir] || 'off through the door', came = dir === 'up' ? 'up the stairs' : dir === 'down' ? 'down the stairs' : 'in';
+  const leave = who ? `${npc.name} trots ${way} after ${who}.` : `${npc.name} wanders ${way}.`;
+  const arrive = who ? `${npc.name} comes ${came} behind ${who}.` : `${npc.name} comes ${came} and looks round the room.`;
+  return (zoneId, msg, ...rest) => {
+    if (msg?._movement) msg = { ...msg, message: zoneId === from ? leave : arrive };
+    sendToZone(zoneId, msg, ...rest);
+  };
+}
+function stepPet(npc, to, who = null) {
+  const from = npc.zone_id;
+  if (!to || to === from || !getZone(to) || (roamsOf(npc) && !roamsOf(npc).includes(to))) return false;
+  const moved = moveEntity(npc, to, catGoes(npc, from, to, who), query);
+  if (!moved) return false;
+  if (BEATS.has(npc.id)) setBeat(npc, null, from);
+  const p = petOfNpc(npc);
+  if (p) SAID.delete(p.id);
+  return true;
+}
+// somebody a pet follows walked out: it goes after them in a few seconds, if it's going
+function onNpcMoved({ npc: person, from, to }) {
+  if (!person?.id || !from || !to) return;
+  for (const pet of followers(person.id)) {
+    if (pet.zone_id !== from || !roamsOf(pet).includes(to)) continue;
+    const p = petOfNpc(pet), now = Date.now();
+    const asleep = catLife(pet.id, now, getBirdClock().hour, p?.personality || {}).asleep;
+    if (Math.random() > (asleep ? FOLLOW_ASLEEP_P : FOLLOW_P)) continue;
+    setTimeout(() => {
+      if (pet.zone_id === from && person.zone_id === to) stepPet(pet, to, person.name.split(' ')[0]);
+    }, 2500 + Math.random() * 5000).unref?.();
+  }
+}
+// every half minute: a cat that's due at its bowls or tray goes to them; one left behind goes to find its person; one
+// with them now and then goes off on its own
+function follow(now = Date.now(), r = Math.random) {
+  for (const p of PETS.values()) {
+    const npc = world.npcs.get(p.npcId), roams = roamsOf(npc);
+    if (!npc || npc._dead || !roams || !npc.zone_id) continue;
+    const person = world.npcs.get(npc.flags.follows), here = npc.zone_id;
+    const b = stationOf(p), t = traysOfPet(p)[0];
+    const chore = catAtChores(npc.id, now, bowlsOf(p), trayOf(p));
+    const at = chore ? (chore.kind === 'tray' ? t?.zone : b?.zone) : null;
+    if (at && !choreHere(chore.kind === 'tray' ? t : b, npc)) { stepPet(npc, stepToward(here, at, roams)); continue; }
+    if (chore) continue;
+    const there = person?.zone_id;
+    if (there && there !== here && roams.includes(there)) { if (r() < FIND_P) stepPet(npc, stepToward(here, there, roams)); continue; }
+    if (r() < WANDER_P) {
+      const next = allExits(getZone(here)).map((e) => e.target).filter((z) => roams.includes(z));
+      if (next.length) stepPet(npc, next[Math.floor(r() * next.length)]);
+    }
+  }
+}
+
 await loadPets().catch((e) => console.error(`[pets] failed to load: ${e.message}`));
 await loadBowls().catch((e) => console.error(`[pets] bowls failed to load: ${e.message}`));
 await loadTrays().catch((e) => console.error(`[pets] trays failed to load: ${e.message}`));
@@ -709,6 +801,8 @@ await loadStrays().catch((e) => console.error(`[pets] strays failed to load: ${e
 on('zone.entered', (e) => { try { onEntered(e); } catch (err) { console.error(`[pets] greet: ${err.message}`); } });
 // keep the layout fresh when the furniture moves
 on('furniture.changed', ({ zoneId }) => { if (zoneId) LAYOUTS.delete(mainOf(zoneId) || zoneId); });
+on('npc.moved', (e) => { try { onNpcMoved(e); } catch (err) { console.error(`[pets] follow: ${err.message}`); } });
+schedule('30s', () => { try { follow(); } catch (e) { console.error(`[pets] follow: ${e.message}`); } });
 schedule('5s', () => narrate().catch((e) => console.error(`[pets] narrate: ${e.message}`)));
 
 export const hooks = {
@@ -725,6 +819,6 @@ export const routeHandler = straysRoutes;
 // `refill` and `scoop` stay this plugin's verbs; the rows put them on a feeding station's and a tray's examine
 export const specializedActions = [{ verb: 'refill', requiredFlag: 'pet_bowls', handler: null }, { verb: 'scoop', requiredFlag: 'pet_tray', handler: null }];
 
-export const _test = { strays: _strays, PETS, BY_NPC, BEATS, STROKES, STROKE_SAID, BOWLS, TRAYS, petSpot, strokeBy, SAID, loadPets, loadBowls, loadTrays, petOfNpc, npcBeast, onEntered, onPetAttempt, beatOf, setBeat, cmdRefill, cmdScoop, levelsOf, stationOf, pieceState, describeBowls, describeTray, describeAnimal, hungerOf, traySmells, stateOf, trayLine, lineFor, nowOf, layoutOf, narrate, meetLine, MEET_LINE, MEET_SAID, ACT_LINE };
+export const _test = { strays: _strays, PETS, BY_NPC, BEATS, STROKES, STROKE_SAID, BOWLS, TRAYS, petSpot, strokeBy, SAID, loadPets, loadBowls, loadTrays, petOfNpc, npcBeast, onEntered, onPetAttempt, beatOf, setBeat, cmdRefill, cmdScoop, levelsOf, stationOf, pieceState, describeBowls, describeTray, describeAnimal, hungerOf, traySmells, stateOf, trayLine, lineFor, nowOf, layoutOf, narrate, meetLine, MEET_LINE, MEET_SAID, ACT_LINE, follow, onNpcMoved, stepToward, stepPet, choreHere, bowlsOf, trayOf };
 
 console.log(`[pets] Plugin loaded (${PETS.size} pet${PETS.size === 1 ? '' : 's'}, ${TRAYS.size} tray${TRAYS.size === 1 ? '' : 's'}).`);

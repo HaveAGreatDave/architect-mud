@@ -1,0 +1,123 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A back room on the second floor over the drying green. The ceiling has a brown stain the shape of somewhere, and nobody agrees where.",
+  "exits": {
+    "south": "zone_filament_f1_h1"
+  },
+  "flags": {
+    "building_name": "Filament Buildings",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 170,
+    "room": {
+      "d": 5.8,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              -2.93,
+              3.64
+            ],
+            "r": 0.64
+          },
+          {
+            "at": [
+              1.76,
+              1.19
+            ],
+            "r": 0.35
+          }
+        ],
+        "torn": [
+          {
+            "along": 1.18,
+            "n": 3,
+            "seed": 56,
+            "wall": "right",
+            "y": 1.7
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "south": -0.78
+      },
+      "face": 0,
+      "floor_m": 5.07,
+      "h": 2.97,
+      "panes": [
+        {
+          "a": 4.19,
+          "b": 5.29,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 1.79,
+          "b": 2.89,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -3.47,
+          "b": -2.82,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -1.52,
+          "b": -0.42,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": 0.88,
+          "b": 1.98,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 7.54
+    },
+    "window": {
+      "description": "A sash window onto the drying green, painted shut at some point and then freed with a chisel by somebody impatient.",
+      "light": 0.7,
+      "name": "the green window",
+      "visibility": 0.75
+    },
+    "world_exit_zone": "zone_district_897_905"
+  },
+  "grid_x": 2,
+  "grid_y": -2,
+  "grid_z": 1,
+  "id": "zone_filament_u1_4",
+  "map_id": "map_int_filament",
+  "marker": "6",
+  "name": "Unit 6",
+  "parent_zone": "zone_district_897_905"
+}

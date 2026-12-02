@@ -1,0 +1,11 @@
+{
+  "description": "A bare bulb on a flex. Somebody took the shade and nobody brought it back.",
+  "flags": {},
+  "id": "furn_light_zone_corbett_f8_h1",
+  "light_type": "overhead",
+  "lumen_output": 800,
+  "name": "the bare bulb",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_corbett_f8_h1"
+}

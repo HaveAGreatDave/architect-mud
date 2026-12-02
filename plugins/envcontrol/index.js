@@ -15,7 +15,7 @@
 //   shutters [up|down|<scene>]   the digital shutters over a glass wall, and the scene they show
 import { emit } from '../../server/engine/events.js';
 import { SCENES, BLINDS_KIND, DRAPES_KIND, scenesOf, findScene, paintOf, hexOf, colourName } from './scenes.js';
-import { getZone, getZoneFurniture, getFurnitureById, updateFurniture } from '../../server/engine/world.js';
+import { world, getZone, getZoneFurniture, getFurnitureById, updateFurniture } from '../../server/engine/world.js';
 import { zoneOwnerId } from '../../server/engine/zone-filth.js';
 import { getZonePowerStatus, getZoneTemperature, registerHeatSource, recalcZoneLoad, recomputePower, syncZoneLighting } from '../../server/engine/environment.js';
 import { camPatchFrame } from '../surveillance/index.js';
@@ -125,14 +125,14 @@ const offeredOf = (panel) => {
   return [...blinds, ...(sashDrapes(panel) ? Object.keys(SCENES).filter(isDrapes) : [])];
 };
 const levelOf = (n) => Math.max(0, Math.min(100, Math.round(Number(n) / 5) * 5));
-// Coverings start closed, so the view out of the window loads behind them and a player opens it when they
-// choose. Only a flat with an owner keeps its setting on the panel row; anywhere else (a hotel room, a show
-// flat) the setting lives in RAM (`loose`) and goes back to closed on a restart.
+// Coverings start open; a player draws them when they choose. Only a flat with an owner keeps its setting
+// on the panel row; anywhere else (a hotel room, a show flat) the setting lives in RAM (`loose`) and goes
+// back to open on a restart.
 const loose = new Map();   // panel id -> { down, scene, level, colour }
 const owned = (panel) => zoneOwnerId(panel.zone_id) != null;
 function closedOf(offered) {
   const scene = offered.find(isDrapes) || offered.find(isBlinds) || (offered.includes('matte') ? 'matte' : offered[0]);
-  return { down: true, scene, level: isBlinds(scene) ? 0 : DEFAULT_LEVEL };
+  return { down: false, scene, level: DEFAULT_LEVEL };
 }
 function shutOf(panel) {
   const offered = offeredOf(panel);
@@ -332,10 +332,11 @@ async function cmdShutters(args, raw, player, broadcast) {
   // drapes are pulled by hand, so they open and close with the power off
   const byHand = drapes || (!down && was.down && isDrapes(was.scene));
   if (!byHand && !powered(panel.zone_id)) return reply(panel, 'The shutter controls are greyed out. No power reaches the flat.');
-  if (owned(panel)) await updateFurniture(panel.id, { flags: JSON.stringify({ ...panel.flags, envctl: { ...cfg(panel), shutters: { down, scene, level, colour } } }) });
-  else loose.set(panel.id, { down, scene, level, colour });
+  await storeShut(panel, { down, scene, level, colour });
   panel = panelFor(player.current_zone) || panel;
   emit('room.glassChanged', { zoneId: panel.zone_id, glass: glassOf(panel) });
+  // the digital coverings are one setting for the whole flat; curtains are pulled room by room
+  if (!byHand) await shareShut(panel, { down, scene, level, colour }, broadcast, player);
   const wasBlinds = was.down && isBlinds(was.scene), wasDrapes = was.down && isDrapes(was.scene);
   let mine, seen;
   if (!down && wasDrapes) { mine = 'You open the curtains and tie them back.'; seen = 'The curtains are opened.'; }
@@ -349,6 +350,45 @@ async function cmdShutters(args, raw, player, broadcast) {
   else { mine = `You change the shutters to ${name}. ${SCENES[scene].shows}`; seen = `The shutters change to ${name}.`; }
   if (broadcast) broadcast(panel.zone_id, { type: 'zone_event', message: seen }, player.id);
   return reply(panel, mine);
+}
+
+async function storeShut(panel, s) {
+  if (owned(panel)) await updateFurniture(panel.id, { flags: JSON.stringify({ ...panel.flags, envctl: { ...cfg(panel), shutters: s } }) });
+  else loose.set(panel.id, s);
+}
+// A flat is its apartment zone and every room `flags.private_to` it (a whole-floor flat's landing, its
+// upstairs). Indexed once, lazily: the zone list doesn't change under a running server.
+let flatIndex = null;
+function flatPanels(zoneId) {
+  if (!flatIndex) {
+    flatIndex = new Map();
+    for (const z of world.zones.values()) {
+      const root = z.flags?.private_to;
+      if (root) { if (!flatIndex.has(root)) flatIndex.set(root, []); flatIndex.get(root).push(z.id); }
+    }
+  }
+  const root = getZone(zoneId)?.flags?.private_to || zoneId;
+  return [root, ...(flatIndex.get(root) || [])].map(panelIn).filter(Boolean);
+}
+// Copy a digital setting (shutters or blinds, never curtains) to every other panel in the flat. A room
+// whose curtains are drawn keeps them; a room that can't show the scene is left as it is.
+async function shareShut(from, s, broadcast, player) {
+  const blinds = isBlinds(s.scene);
+  for (const p of flatPanels(from.zone_id)) {
+    if (p.id === from.id || !hasGlass(p) || !powered(p.zone_id)) continue;
+    const was = shutOf(p), offered = offeredOf(p);
+    if (was.down && isDrapes(was.scene)) continue;
+    let scene = s.scene;
+    if (!offered.includes(scene)) scene = blinds ? offered.find(isBlinds) : null;
+    if (s.down && !scene) continue;
+    if (!s.down && !was.down) continue;
+    const next = { down: s.down, scene: scene || was.scene, level: s.level, colour: s.colour };
+    if (next.down === was.down && next.scene === was.scene && next.level === was.level && next.colour === was.colour) continue;
+    await storeShut(p, next);
+    const fresh = getFurnitureById(p.id) || p;
+    emit('room.glassChanged', { zoneId: p.zone_id, glass: glassOf(fresh) });
+    if (broadcast) broadcast(p.zone_id, { type: 'zone_event', message: s.down ? 'The window coverings change.' : 'The window coverings draw back.' }, player.id);
+  }
 }
 
 // `blinds` is `shutters` said the way you'd say it at a window: bare toggles them, `up` draws them back, `down`

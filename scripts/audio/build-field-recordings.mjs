@@ -71,6 +71,18 @@ export const SOURCES = [
   { key: 'surf_rocks',   user: 'amholma', id: 376801, title: 'Crashing Waves into Rocks 2', kind: 'bed', len: 28, rms: -20, steady: false },
   { key: 'harbour_lap',  user: 'DangerLaef', id: 692542, title: 'Water_Lapping_Windy_Day_Gore_Creek_2.wav', kind: 'bed', len: 18, rms: -23 },
   { key: 'ocean',        user: 'Noted451', id: 531015, title: 'Ocean Waves.wav', kind: 'bed', len: 28, rms: -21, steady: false },
+  // the rest of the surf ladder (field-audio.js SURF_LADDER): a glassy sea to a storm, and the quay's slap
+  { key: 'lap_soft',     user: 'plantmonkey', id: 459813, title: 'Waves on a sand bar', kind: 'bed', len: 20, rms: -28 },
+  { key: 'wavelets',     user: 'Profispiesser', id: 550915, title: 'BGSaSc Water Beach Ocean Waves Constant Splashing Rocks Many Small Waves Greece 16', kind: 'bed', len: 22, rms: -24 },
+  { key: 'surf_heavy',   user: 'odilonmarcenaro', id: 121100, title: 'Heavy surf underneath pier.wav', kind: 'bed', len: 28, rms: -19, steady: false },
+  { key: 'surf_storm',   user: 'chris_dagorne', id: 426076, title: 'Storm waves breaking on sandy beach in Bournemouth - clean recording', kind: 'bed', len: 30, rms: -18, steady: false },
+  { key: 'quay_slap',    user: 'schneidi67', id: 395802, title: 'Hafenkante plätschern.wav', kind: 'bed', len: 20, rms: -23 },
+  // single breaks (field-audio.js SURF_CRASH): a medium wave, a big one, a storm's. Continuous surf has no gaps for
+  // `calls` to find, so each is a hand cut from the onset of a sharp rise in the smoothed level (12-17 dB for the
+  // first two, 4.5-7 dB in the storm's steady roar), the strongest at least 4 s apart
+  { key: 'crash_small',  user: 'uniuniversal', id: 620213, title: 'Waves_Crashing_Rocks_IT.wav', kind: 'calls', cuts: [[2.3, 3.5], [49.05, 3.5], [78.1, 3.5], [96.45, 3.5], [167.4, 3.5], [189.05, 3.5]] },
+  { key: 'crash_big',    user: 'felix.blume', id: 411509, title: 'Waves crashing on the rocks in Veracruz', kind: 'calls', cuts: [[48.7, 4.5], [271.45, 4.5], [374.95, 4.5], [381.55, 4.5], [428.5, 4.5], [445.4, 4.5]] },
+  { key: 'crash_storm',  user: 'ra_gun', id: 82271, title: 'Wind-sea 04-091007.wav', kind: 'calls', cuts: [[2.85, 5.5], [19.3, 5.5], [32.25, 5.5], [51.15, 5.5], [61.55, 5.5]] },
   // birds
   { key: 'goose',        user: 'Kinoton', id: 423346, title: 'Canada Geese Honks', kind: 'calls', n: 10, max: 1.6 },
   { key: 'goose_chatter', user: 'qubodup', id: 859152, title: 'Canada Goose Chatter', kind: 'calls', n: 6, max: 2.4 },

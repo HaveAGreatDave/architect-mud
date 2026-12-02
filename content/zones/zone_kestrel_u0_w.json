@@ -1,0 +1,50 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A ground floor flat off the lobby, built in what was the porter's office. The window has bars on it and the street is a metre away.",
+  "exits": {
+    "east": "zone_kestrel_lobby"
+  },
+  "flags": {
+    "building_name": "The Flute",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 60,
+    "room": {
+      "d": 3.28,
+      "doors": {
+        "east": 1.13
+      },
+      "face": 270,
+      "h": 4.44,
+      "panes": [
+        {
+          "a": 1.18,
+          "b": 2.78,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.6,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 10.3
+    },
+    "window": {
+      "description": "A bronze-framed picture window that doesn't open, with Marrow Street below.",
+      "light": 0.85,
+      "name": "the picture window",
+      "visibility": 0.9
+    },
+    "world_exit_zone": "zone_district_913_908"
+  },
+  "grid_x": -2,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_kestrel_u0_w",
+  "map_id": "map_int_kestrel",
+  "marker": "G1",
+  "name": "The Flute, Unit G1",
+  "parent_zone": "zone_district_913_908"
+}

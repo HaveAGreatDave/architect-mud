@@ -48,6 +48,7 @@
         "left",
         "right"
       ],
+      "ground": "teak",
       "h": 3,
       "hull": {
         "sides": [

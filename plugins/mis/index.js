@@ -8,6 +8,7 @@
  * Players opt in via the hidden Maturity Slider in client settings.
  */
 import { query } from '../../server/models/db.js';
+import { wornLayers } from '../../client/shared/work-wear.js';
 import { adjustSanity } from '../../server/engine/condition.js';
 import { isMisActive, isAttractedTo, isMisServerEnabled } from '../../server/engine/mis.js';
 import {
@@ -27,7 +28,7 @@ import { world, getZone, getZonePlayers, getZoneNpcs, getLivePlayer, getAllLiveP
 import { stainZone, stainClothing } from '../../server/engine/bodily.js';
 import { resolve as siftResolve, createSelectionState, formatSelectionPage } from '../../server/engine/sift.js';
 import { isNpcMisWilling, getNpcMisLine, npcMisAttacks } from '../../server/engine/npc-personality.js';
-import { registerInputMatcher } from '../../server/engine/plugins.js';
+import { registerInputMatcher, gatherHookSync } from '../../server/engine/plugins.js';
 import { registerAction } from '../../server/engine/actions.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { on, emit } from '../../server/engine/events.js';
@@ -256,7 +257,7 @@ async function handleNpcMis(player, npc, verb, broadcast, opts = {}) {
   // Fire-and-forget notice that a player put hands on an NPC. Decoupled listeners
   // (e.g. the strip club bouncer) react to it — they filter on npc.flags/zone
   // themselves; the MIS system stays ignorant of who's watching.
-  emit('mis.npc_act', { player, npc, verb, zoneId: player.current_zone });
+  emit('mis.npc_act', { player, npc, verb, part: opts.part, zoneId: player.current_zone });
   reportPublicAct(player);
 
   // Zone-gated consent: an NPC with flags.mis_requires_zone_flag only accepts
@@ -311,6 +312,9 @@ async function handleNpcMis(player, npc, verb, broadcast, opts = {}) {
       'jerk off on': `You jerk off in front of ${npc.name}. They watch.`,
       'eat out':     `You go down on ${npc.name}. They don't object.`,
     };
+    // a plugin may answer for its own NPC with a line for the spot (`mis.npcTouch`, sync: plugins/strippers, a dancer)
+    const own = opts.part ? gatherHookSync('mis.npcTouch', { player, npc, verb, part: opts.part })[0] : null;
+    if (own?.message) return { type: 'output', message: own.message };
     return { type: 'output', message: actorLines[verb] || `You do that to ${npc.name}.` };
   } else {
     if (npcMisAttacks(npc)) {
@@ -431,7 +435,7 @@ async function actHandler({ player, broadcast, rawArgs, defaultPart, selfMessage
 
   // NPC target — bypass player MIS gate; NPC reacts based on their personality
   const npcTarget = resolveNpcForMis(targetStr, player.current_zone);
-  if (npcTarget) return handleNpcMis(player, npcTarget, verb, broadcast);
+  if (npcTarget) return handleNpcMis(player, npcTarget, verb, broadcast, { part });
 
   const { res, error, ambiguous } = resolveTargetMis(targetStr, player, verb);
   if (ambiguous) return ambiguous;
@@ -2048,9 +2052,10 @@ async function cmdExaminePart(args, raw, player, broadcast) {
 //             tick honours _forcedNude and leaves them bare).
 //   • player — every worn garment (not the weapon) is unequipped into their pack.
 function stripNpc(player, npc, broadcast) {
-  const layers = Array.isArray(npc.flags?.clothing_layers) ? npc.flags.clothing_layers : [];
+  const layers = wornLayers(npc) || [];
   npc._clothingPeeled = layers.length;
   npc._forcedNude = true;
+  emit('room.peopleChanged', { zoneId: npc.zone_id });
   emit('mis.npc_act', { player, npc, verb: 'strip', zoneId: player.current_zone });
   broadcastMis(player.current_zone, { type: 'zone_event', message: `${player.handle} strips ${npc.name} bare.` }, broadcast, player.id);
   return { type: 'output', message: `You strip ${npc.name} bare. Nothing left on them but the light.` };

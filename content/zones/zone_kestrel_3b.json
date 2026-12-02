@@ -1,9 +1,8 @@
 {
   "ambient_theme": "indoors",
-  "description": "A two-room flat with a galley kitchen, a bed and a woodblock floor lifting at the corners. A picture window opens onto a balcony just wide enough for a chair. Below it the grass and the Strand run down to the Basin. Solenne, next door, blocks the morning sun. The bathroom is through a door at the back.",
+  "description": "A one-room flat with a galley kitchen along one wall, a bed and a woodblock floor lifting at the corners. A wide window looks north. Below it the grass and the Strand run down to the Basin. Solenne, next door, blocks the morning sun. The bathroom went with the back half when the flat was split.",
   "exits": {
-    "north": "zone_kestrel_3b_bath",
-    "west": "zone_kestrel_f3"
+    "south": "zone_kestrel_f3"
   },
   "flags": {
     "building_name": "The Flute",
@@ -13,17 +12,54 @@
     "is_building": true,
     "is_interior": true,
     "rent_cost": 180,
+    "room": {
+      "d": 3.7,
+      "doors": {
+        "south": 0.64
+      },
+      "face": 0,
+      "floor_m": 10.94,
+      "h": 3.25,
+      "panes": [
+        {
+          "a": -2.93,
+          "b": -1.82,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        },
+        {
+          "a": -1.22,
+          "b": 0.38,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        },
+        {
+          "a": 0.98,
+          "b": 2.58,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.6,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 6.46
+    },
     "window": {
-      "description": "A bronze-framed picture window onto a narrow balcony with a glass rail, the Strand below and the Basin beyond.",
+      "description": "A bronze-framed picture window that doesn't open, with the Strand below and the Basin beyond.",
       "light": 0.85,
-      "name": "the balcony window",
+      "name": "the picture window",
       "visibility": 0.9
     },
     "world_exit_zone": "zone_district_913_908"
   },
-  "grid_x": 1,
-  "grid_y": 0,
-  "grid_z": 1,
+  "grid_x": 0,
+  "grid_y": -2,
+  "grid_z": 3,
   "id": "zone_kestrel_3b",
   "map_id": "map_int_kestrel",
   "marker": "3B",

@@ -1,0 +1,36 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "checks your bag as if you owe him rent.",
+    "sits in the middle of the floor where everybody has to step round him.",
+    "eats something off the floor before you can see what.",
+    "blinks at you, slowly."
+  ],
+  "description": "A big scruffy black tom with a torn ear and a white spot on his chest. Mina Pennock says he came with the building and nobody's managed to evict him.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "animal": true,
+    "no_banter": true,
+    "pet": "pet_bailiff",
+    "posted": true
+  },
+  "home_activities": [],
+  "home_zone": "zone_hostel_dorm",
+  "hp": 10,
+  "hp_max": 10,
+  "id": "npc_pet_bailiff",
+  "name": "Bailiff",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

@@ -30,6 +30,7 @@
 // `neon`, no plate and unlit `paint`.
 //
 // ⚠ NOTHING HERE NAMES A PLACE. The words, colours and emblems are the room's content; this only paints them.
+import { capMap } from '../../../shared/cap-map.js';
 import { MARK_FONTS, loadFont } from './room-marks.js';
 import { facing } from '../../../shared/room-layout.js';
 import { HOVER_EMBLEMS } from '../../../shared/hover-car-emblems.js';
@@ -125,7 +126,7 @@ function outline(g, shape, x, y, w, h) {
 // how much wider and taller a shape's box is than the words in it, as [x, y] in capitals
 const SHAPE_PAD = { rect: [0.7, 0.5], round: [0.8, 0.5], pill: [1.1, 0.5], oval: [1.6, 0.9], chamfer: [0.9, 0.5], hex: [1.1, 0.5], shield: [0.8, 1.5], banner: [1.3, 0.5], arch: [0.8, 1.1] };
 
-const cache = new Map();
+const cache = capMap(new Map(), 128);
 /**
  * A sign's canvas and its size on the wall in metres: { src, w, h }. `part` splits a lit sign in two: 'panel' what
  * it's made of (painted over the wall), 'light' its light alone (added to the room). Null `part` for an unlit one.

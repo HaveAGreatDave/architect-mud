@@ -1,7 +1,7 @@
 {
   "connection_id": "conn_hf_kestrel_f11_west",
   "door_type": "basic",
-  "exit_dir": "east",
+  "exit_dir": "north",
   "flags": {},
   "hololock_difficulty": 5,
   "hp": 1000,

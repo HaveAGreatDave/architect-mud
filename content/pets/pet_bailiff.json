@@ -1,0 +1,32 @@
+{
+  "id": "pet_bailiff",
+  "look": {
+    "breed": "domestic",
+    "build": {
+      "belly": 1.1,
+      "head": 1.06,
+      "jowls": 1.15,
+      "length": 1.04
+    },
+    "coat": {
+      "base": "#1c1a1f",
+      "nose": "#2e2628",
+      "pads": "#2e2628",
+      "pattern": "locket",
+      "seed": 11
+    },
+    "eyes": {
+      "iris": "#c8a838"
+    },
+    "scale": 0.64
+  },
+  "npc_id": "npc_pet_bailiff",
+  "personality": {
+    "dominant": 0.75,
+    "friendly": 0.45,
+    "impulsive": 0.55,
+    "outgoing": 0.65,
+    "skittish": 0.2
+  },
+  "species": "cat"
+}

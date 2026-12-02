@@ -98,7 +98,7 @@
     "world_exit_zone": "zone_district_900_905"
   },
   "grid_x": -2,
-  "grid_y": 2,
+  "grid_y": 4,
   "grid_z": 2,
   "id": "zone_restassured_u2_2",
   "map_id": "map_int_restassured",

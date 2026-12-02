@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_leaving",
+  "lines": [
+    "\"Do you ever think about leaving?\"",
+    "\"The city? Where would I go?\"",
+    "\"Out past the Curtain. Somewhere with a bit of space.\"",
+    "\"There's nothing out there but wind and people who'd shoot you.\"",
+    "---",
+    "\"My cousin went. Two years ago.\"",
+    "\"And?\"",
+    "\"She writes sometimes. Says it's hard but it's quiet.\"",
+    "\"Quiet I could use. Hard I've got already.\"",
+    "---",
+    "\"Would you go, though? Honestly?\"",
+    "\"If I had someone to go with, maybe.\"",
+    "\"I'd go with you.\"",
+    "\"You say that now.\"",
+    "---",
+    "\"I mean it. Not this year. But sometime.\"",
+    "\"Sometime, then.\"",
+    "\"Don't laugh.\"",
+    "\"I'm not laughing. I've thought about it too.\""
+  ],
+  "personality": null,
+  "sort_order": 726,
+  "topic": "leaving"
+}
+

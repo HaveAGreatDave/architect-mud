@@ -215,7 +215,8 @@
       "a collarless shirt with the cuffs turned back",
       "boots with a steel cap showing through one toe"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_sentinel_press",

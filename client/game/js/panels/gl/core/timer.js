@@ -41,9 +41,35 @@ export async function passTimes(t) {
 
 // A `timed(name, fn)` for one context: runs fn, inside a timer query when a collector is open.
 // The extension is looked up the first time a timed frame needs it.
+// ── AND THE CPU'S SIDE OF THE SAME PASSES (sixty-fps.md, the GL pass split) ──
+// `globalThis.__passCpu = {}` sums, per pass name, the main thread's own time inside it: the JavaScript that
+// packs and binds and the calls that hand it to the driver, less any pass timed inside it (self time). The
+// GPU timers above say what the card spends; on Marrow on foot the frame is the CPU's, and this says where.
+// It reads the clock twice a pass only while the object is there; off, it's one property read.
+const CPU_STACK = [];
+function cpuTimed(C, name, fn) {
+  const t0 = performance.now();
+  CPU_STACK.push(0);
+  try { return fn(); } finally {
+    const dt = performance.now() - t0, inner = CPU_STACK.pop();
+    const r = C[name] || (C[name] = { ms: 0, n: 0 });
+    r.ms += dt - inner; r.n++;
+    if (CPU_STACK.length) CPU_STACK[CPU_STACK.length - 1] += dt;
+  }
+}
+// A CPU-only mark inside a pass (its stages), under `__passCpu` like the passes; no GPU query.
+export function cpuMark(name, fn) {
+  const C = globalThis.__passCpu;
+  return C ? cpuTimed(C, name, fn) : fn();
+}
 export function timerFor(gl) {
   let ext;
   return function timed(name, fn) {
+    const C = globalThis.__passCpu;
+    if (C) return cpuTimed(C, name, () => gpuTimed(name, fn));
+    return gpuTimed(name, fn);
+  };
+  function gpuTimed(name, fn) {
     const T = PASS_T;
     if (!T) return fn();
     if (ext === undefined) ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -53,7 +79,7 @@ export function timerFor(gl) {
     if (outer) gl.endQuery(ext.TIME_ELAPSED_EXT);
     T.stack.push([name, gl]); open(name);
     try { return fn(); } finally { gl.endQuery(ext.TIME_ELAPSED_EXT); T.stack.pop(); if (outer) open(outer); }
-  };
+  }
 }
 
 // Wraps a renderer's methods so each is timed under its name: `pairs` is [[method, name], ...].
@@ -64,7 +90,7 @@ export function timeMethods(gl, api, pairs) {
   for (const [k, name] of pairs) {
     const f = api[k];
     if (typeof f !== 'function') continue;
-    api[k] = (a, b, c, d, e, g) => (PASS_T ? timed(name, () => f.call(api, a, b, c, d, e, g)) : f.call(api, a, b, c, d, e, g));
+    api[k] = (a, b, c, d, e, g) => (PASS_T || globalThis.__passCpu ? timed(name, () => f.call(api, a, b, c, d, e, g)) : f.call(api, a, b, c, d, e, g));
   }
   return api;
 }

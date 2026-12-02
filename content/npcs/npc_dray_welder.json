@@ -158,7 +158,8 @@
       "a boiler suit knotted at the waist by the arms",
       "a sweat-grey vest and boxers"
     ],
-    "personality": "gruff"
+    "personality": "gruff",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u6_3",

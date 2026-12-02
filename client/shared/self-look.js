@@ -34,5 +34,15 @@ export function selfSkin(name) { return (name && SKINS.get(String(name))) || nul
 //   selfLookEnded(name)        whether it's over
 const ENDS = new Map(), ENDED = new Set();
 export function endSelfLookOn(name, type) { if (name && type) ENDS.set(String(name), String(type)); }
-export function selfLookMessage(type) { for (const [n, t] of ENDS) if (t === type) ENDED.add(n); }
+export function selfLookMessage(type) { for (const [n, t] of ENDS) if (t === type) ENDED.add(n); if (type && !SEEN.has(String(type))) SEEN.set(String(type), Date.now()); }
+// and when a message of `type` first came on this page (Date.now() ms), or null: what a room's shut door waits for
+// (`flags.room.door_until`, the In Between's way north, room-interiors.js)
+const SEEN = new Map();
+export function messageSeenAt(type) { return (type && SEEN.get(String(type))) ?? null; }
 export function selfLookEnded(name) { return !!name && ENDED.has(String(name)); }
+
+// A ROOM SEALED BEHIND YOU (the In Between and the rooms after it, gl/interiors.js voidPrep): once the doorway you came
+// through has shut behind you, the room on the far side of it isn't drawn again on this page (glass/interiors-near.js)
+const SEALED = new Set();
+export function sealRoom(key) { if (key) SEALED.add(String(key)); }
+export function roomSealed(key) { return !!key && SEALED.has(String(key)); }

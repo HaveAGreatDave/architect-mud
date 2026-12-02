@@ -1,0 +1,72 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "start": {
+        "type": "start",
+        "next": "have_life"
+      },
+      "have_life": {
+        "type": "action",
+        "action_type": "HAVE_LIFE",
+        "next": "home_check"
+      },
+      "home_check": {
+        "type": "condition",
+        "condition_type": "AT_HOME",
+        "ifTrue": "home_idle",
+        "ifFalse": "have_life"
+      },
+      "home_idle": {
+        "type": "action",
+        "action_type": "AT_HOME_LIFE",
+        "next": "have_life"
+      }
+    }
+  },
+  "chitchat": [
+    "leans on the wall beside the tents with her arms folded.",
+    "\"Nights cleaning, twelve years. Then a machine. It doesn't even do the corners.\"",
+    "shares a cigarette with somebody, passing it back and forth.",
+    "\"If you're looking for work, you've come the wrong way.\""
+  ],
+  "description": "A short woman in her forties with her hair under a knitted hat. She cleaned offices on the night shift until the offices got robots too. Now she sits out on Wallside most of the day with whoever else is there.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a quilted coat patched at both elbows",
+      "a knitted hat and a long scarf",
+      "a vest and leggings"
+    ],
+    "haunt_zones": [
+      "zone_district_921_922",
+      "zone_district_922_922",
+      "zone_district_924_915"
+    ],
+    "loafs": true,
+    "mis_willing": false,
+    "personality": "unemployed"
+  },
+  "home_activities": [
+    "shakes out the blankets and pegs the tent flap back.",
+    "\"Fergal, you've had the matches.\""
+  ],
+  "home_zone": "zone_district_920_922",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_overspill_noreen_coppard",
+  "name": "Noreen Coppard",
+  "npc_type": "unemployed",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

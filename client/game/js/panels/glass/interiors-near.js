@@ -1,3 +1,4 @@
+import { messageSeenAt, roomSealed } from '../../../../shared/self-look.js';
 // WHICH ROOMS ARE IN THE WORLD THIS FRAME, AND HOW MUCH OF EACH (docs/proposals/one-world-interiors.md).
 //
 // gl/interiors.js draws rooms in GLASS's own scene. This picks them: a room near the eye gets its whole mesh (lod 0),
@@ -58,9 +59,13 @@ export const sameStorey = (a, b) => !!a?.M && !!b?.M && Math.abs(a.M[14] - b.M[1
 // GLASS, on any storey (phase E), since then there's somewhere in GLASS to stand you (freelook-view.js owArrive).
 // A phone always opens the Stage. `fromLift` is the lift car the Stage has just ridden you in: a landing whose doors
 // lead to it is taken too, and you're stood outside them.
-export function oneWorldTakes(room, inside, inBuilding, phone = false, { fromLift = null } = {}) {
+// `arrive` is a room asked for in the world (`room world`: a login, or the room button), not walked to: any room of a
+// building on a ready walk is taken then, and owArrive stands you just inside its way in. Before this a login in an
+// upstairs flat opened the Stage, since you hadn't walked there in GLASS.
+export function oneWorldTakes(room, inside, inBuilding, phone = false, { fromLift = null, arrive = false } = {}) {
   if (!room || phone) return false;
   const why = oneWorldBlocker(room.L, inBuilding);
+  if (why === 'not-entry' && arrive) return true;
   if (why === 'not-entry' && fromLift && (room.L.spec?.openings || []).some((o) => o.lift && o.to === fromLift)) return true;
   // A roof deck open to the sky (spec.open, the Solenne's Sky Pad) is taken however you got there: on the Stage its
   // sky was the six painted faces, a picture of the world, and in GLASS it's the world, as a balcony's is (2026-11-22).
@@ -69,6 +74,9 @@ export function oneWorldTakes(room, inside, inBuilding, phone = false, { fromLif
   // street to walk in from, so you're in her by the gangway, a helicopter or the room button, and every room of her is
   // drawn on her hull (docs/proposals/echelon-decks.md)
   if (why === 'not-entry' && room.vessel) return true;
+  // A room with no shell (spec.void: the intro's In Between, Lattice, Broadcast and Collapse) is taken however you got
+  // there too: it has no street, only the next cube the attendant opens, and gl/room-void.js draws it in GLASS
+  if (why === 'not-entry' && room.L.spec?.void) return true;
   // any other room of the building you're walking in GLASS, on any storey: a doorway or a flight took you there, or a
   // typed `up` or `down` where the plan has no stair (the Meridian's, the Echelon's), and the view stands you in it
   if (why === 'not-entry') return !!inside && inside.gx === room.gx && inside.gy === room.gy;
@@ -81,16 +89,19 @@ export function oneWorldTakes(room, inside, inBuilding, phone = false, { fromLif
 // building (`home`, its "gx,gy") nothing else is drawn whole at all.
 const INTERIOR_LOW = { mid: 1.5, max: 6, maxNear: 2 };
 const HOME_NEAR = 8;   // whole rooms of the building you're inside, at the least (interiorTuneFor)
-export function interiorTuneFor(q = 1, phone = false, home = null) {
+// `here`: the room you're in and the rooms a doorway or a flight joins to it (freelook-view.js interiorHere). They're
+// always whole and come before the cap, so the floor up the stairs is built while you're still below it: past the cap
+// it was left out (interiorsFrame) and the city showed through the stairwell and under your feet as you went up.
+export function interiorTuneFor(q = 1, phone = false, home = null, here = null) {
   const t = phone ? 0 : Math.max(0, Math.min(1, q));
   const at = (k) => INTERIOR_LOW[k] + (INTERIOR_TUNE[k] - INTERIOR_LOW[k]) * t;
-  if (t >= 1 && !home) return INTERIOR_TUNE;
+  if (t >= 1 && !home && !here?.size) return INTERIOR_TUNE;
   // inside, your own building's rooms stay whole however the frame is doing (HOME_NEAR): they're the doorways and the
   // stairwell you look through, and a box in their place is a lid over the stairs (interiorsFrame). Other buildings'
   // rooms are what a weak frame gives up (homeOnly).
   return { ...INTERIOR_TUNE, mid: at('mid'), max: Math.round(at('max')), maxNear: home ? Math.max(HOME_NEAR, Math.round(at('maxNear'))) : Math.round(at('maxNear')), home,
     // inside, a weak machine draws only your building's rooms
-    homeOnly: !!home && t < 1 };
+    homeOnly: !!home && t < 1, here: here?.size ? here : null };
 }
 
 // `rooms`: [{ key, gx, gy, M, box: [x0, y0, x1, y1, z0, z1] (its bounds in absolute tiles), parts(lod) }].
@@ -103,16 +114,16 @@ export function pickInteriors(rooms, eye, tune = INTERIOR_TUNE) {
     const dx = Math.max(b[0] - eye[0], 0, eye[0] - b[2]), dy = Math.max(b[1] - eye[1], 0, eye[1] - b[3]);
     const dz = Math.max(b[4] - eye[2], 0, eye[2] - b[5]);
     const dist = Math.hypot(dx, dy, dz);
-    const mine = !tune.home || room.gx + ',' + room.gy === tune.home;
-    if (!mine && tune.homeOnly) continue;
+    const mine = !tune.home || room.gx + ',' + room.gy === tune.home, pri = !!tune.here?.has(room.key);
+    if (!mine && tune.homeOnly && !pri) continue;
     // your own building's rooms are always in reach (you can see down its hall); another's, only near
     if (dist > tune.mid && !(tune.home && mine)) continue;
-    out.push({ room, dist, lod: dist <= tune.near && mine ? 0 : 1, mine });
+    out.push({ room, dist, lod: pri || (dist <= tune.near && mine) ? 0 : 1, mine, pri });
   }
-  // yours first, then nearest, so the caps fall on the neighbours
-  out.sort((a, b) => (b.mine - a.mine) || a.dist - b.dist);
+  // the rooms joined to yours, then yours, then nearest, so the caps fall on the neighbours
+  out.sort((a, b) => (b.pri - a.pri) || (b.mine - a.mine) || a.dist - b.dist);
   let whole = 0;
-  for (const p of out) if (p.lod === 0 && ++whole > tune.maxNear) p.lod = 1;
+  for (const p of out) if (p.lod === 0 && !p.pri && ++whole > tune.maxNear) p.lod = 1;
   return out.slice(0, tune.max);
 }
 
@@ -139,31 +150,41 @@ export function roomBounds(L, M, gx, gy) {
 // `floorZ` (GLASS tiles, the floor of the room you're in): a room wholly below it has its ceiling cut off too (`top` under it), since
 // it's only ever seen from above, through a stairwell. Its ceiling sits a hair under the floor over it, and from a few
 // metres off the depth buffer can't tell them apart: Rinkside's came up through the Stands' floor in patches.
+// a room kept out of sight altogether till a message lets you on to it (spec.hidden_until, its type): the In Between's
+// next cube isn't there at all till the attendant sends you on (plugins/prologue onward)
+// and one sealed behind you once you've gone on through its doorway (self-look.js sealRoom)
+const roomShown = (room) => { const u = room.L?.spec?.hidden_until; return (!u || messageSeenAt(u) != null) && !roomSealed(room.key); };
 export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } = {}) {
-  return picks.filter(({ room, lod: want, mine }) => !(inside && mine && (want !== 0 || (room.meshReady && !room.meshReady())))).map(({ room, lod: want }) => {
+  return picks.filter(({ room, lod: want, mine }) => roomShown(room) && !(inside && mine && (want !== 0 || (room.meshReady && !room.meshReady())))).map(({ room, lod: want }) => {
     const lod = want === 0 && room.meshReady && !room.meshReady() ? 1 : want;
     const M = room.M.slice(); M[12] += room.gx - ox; M[13] += room.gy - oy;
     // `tile` ties a room to its building's street door (gl/interiors.js drawPortals); `still` is the picture its
     // walls are painted with seen through that door (lobby-still.js), once there is one
-    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), M, lod, lamp: room.lamp || null, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
+    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), M, lod, lamp: room.lamp || null, lampLevel: room.lampLevel ?? 1, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
       tile: room.gx + ',' + room.gy, still: room.still ? room.still() : null,
       // its bounds about the window's centre, so the layer can skip a room wholly out of view (gl/interiors.js boxOut)
       box: room.box ? [room.box[0] - ox, room.box[1] - oy, room.box[2] - ox, room.box[3] - oy, room.box[4], room.box[5]] : null,
       // its ceiling in its own frame (metres, 5 cm over), where gl/interiors.js cuts its mesh off (uTop): a rink
       // room's arena seating is built past it and came up through the floor of the room above
-      top: !lod && Number.isFinite(room.L?.h) ? (room.L.floor || 0) + room.L.h + (inside && Number.isFinite(floorZ) && room.box && room.box[5] <= floorZ + BELOW_FLOOR ? -0.1 : 0.05) : null,
+      top: !lod && Number.isFinite(room.L?.h) ? (room.L.floor || 0) + room.L.h + (room.ceilOff ? -0.04 : inside && Number.isFinite(floorZ) && room.box && room.box[5] <= floorZ + BELOW_FLOOR ? -0.1 : 0.05) : null,   // (ceilOff: the Architect over the room, architect-head.js)
       // the picture on its set while one's on (freelook-view.js owTvTick: { canvas, ver }), whole rooms only
       screen: !lod && room.screen ? room.screen : null,
       // its lamps, where they hang, for the layer's per-lamp light (whole rooms only; a box keeps the all-round tint)
       lamps: !lod && room.lampsNow ? room.lampsNow() : null,
+      // and its windows, the day through each lighting the room as the Stage's panes do (whole rooms only)
+      wins: !lod && room.winsNow ? room.winsNow() : null,
+      // and its en-suite's lamp and box, lit apart from the room (whole rooms only)
+      annex: !lod && room.annexNow ? room.annexNow() : null,
+      // and its shutters or blinds as they stand this frame (freelook-view.js owShutTick), whole rooms only
+      shutLive: !lod && room.shutLive ? room.shutLive : null,
       // and the paint on its walls (freelook-view.js owDecals: posters, tags), whole rooms only
       decals: !lod && room.decals && room.decals.length ? room.decals : null,
       // and a live part of it, a depot's vehicle on its stand (freelook-view.js owHoistTick), whole rooms only
       // (and a locked doorway's leaves, freelook-view.js owLockTick, and a vending machine, owVendTick)
-      extra: !lod && (room.extra || room.lockExtra || room.vendExtra || room.cookExtra || room.beastExtra || room.morphExtra || room.arrangeExtra || room.underExtra || room.machineExtra || room.heldExtra || room.chessExtra) ? [room.extra, room.lockExtra, room.vendExtra, room.cookExtra, room.beastExtra, room.morphExtra, room.morphGlass, room.arrangeExtra, room.underExtra, room.machineExtra, room.heldExtra, room.chessExtra].filter(Boolean) : null,
+      extra: !lod && (room.extra || room.lockExtra || room.vendExtra || room.cookExtra || room.beastExtra || room.morphExtra || room.morphScreen || room.arrangeExtra || room.underExtra || room.machineExtra || room.heldExtra || room.chessExtra || room.pokerExtra || room.chemExtra || room.chemGlass || room.slotExtra || room.cachetExtra || room.liftDoorExtra || room.gooExtra || room.gooGlass || room.headExtra || room.shutterExtra || room.podExtra || room.smokeExtra) ? [room.extra, room.lockExtra, room.vendExtra, room.cookExtra, room.beastExtra, room.morphExtra, room.morphScreen, room.morphGlass, room.arrangeExtra, room.underExtra, room.machineExtra, room.heldExtra, room.chessExtra, room.pokerExtra, room.chemExtra, room.chemGlass, room.slotExtra, room.cachetExtra, room.cachetGlass, room.liftDoorExtra, room.gooExtra, room.gooGlass, room.headExtra, room.shutterExtra, room.podExtra, room.smokeExtra].filter(Boolean) : null,
       // and a vat hall's vats, live (freelook-view.js owVatTick, gl/interiors.js vatPrep), whole rooms only
       // a room with no shell, whole: the field and the floor gl/room-void.js draws for it
-      voidNow: !lod && room.voidNow ? room.voidNow : null,
+      voidNow: !lod && room.voidNow ? room.voidNow : null, vkey: room.voidNow ? room.key : null, voidPrints: !lod && room.voidPrints ? room.voidPrints : null,
       vatLive: !lod && room.vatLive ? room.vatLive : null, figLive: !lod && room.figLive ? room.figLive : null, catLive: !lod && room.catLive ? room.catLive : null, glowLive: !lod && room.glowLive ? room.glowLive : null, haloLive: !lod && room.haloLive ? room.haloLive : null, vatsNow: room.vatsNow || null, gantriesNow: room.gantriesNow || null,
       // its panes about the window's centre, for windshield.js panePortals
       // a room drawn as its box (lod 1, or its mesh not built yet) shows its panes fogged, not the box (panePortals)

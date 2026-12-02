@@ -35,7 +35,7 @@ import { SCHEMA_SQL } from '../../server/models/schema.js';
 import { contentEntries } from '../../server/models/content-registry.js';
 import {
   connectTarget, readContentTree, columnTypes, paramFor,
-  rowToFileObject, canonicalJson, schemaColumnsOf, CONTENT_DIR, REPO_ROOT, MARKER_KEY,
+  rowToFileObject, stripDerivedName, canonicalJson, schemaColumnsOf, CONTENT_DIR, REPO_ROOT, MARKER_KEY,
   isRuntimeResidueId, readPalette,
 } from './lib.mjs';
 import { writeDerived } from './derive-write.mjs';
@@ -230,7 +230,9 @@ try {
         const written = new Set([...Object.keys(incoming.data), ...Object.keys(markerData || {}), ...(entry.omitWhenNull || [])]);
         const dbObj = Object.fromEntries(Object.entries(rowToFileObject(entry, rows[0])).filter(([k]) => written.has(k)));
         const dbJson = canonicalJson(dbObj);
-        if (dbJson === canonicalJson(incoming.data)) continue; // already matches incoming
+        // In file form: rowToFileObject drops a derived terrain name, so the
+        // incoming row (which readContentTree filled one into) drops it too.
+        if (dbJson === canonicalJson(stripDerivedName(entry.table, { ...incoming.data }))) continue; // already matches incoming
         const markerJson = markerData === null ? null : canonicalJson(markerData);
         if (markerJson !== null && dbJson === markerJson) continue; // untouched since last import
         conflicts.push(`${entry.table}/${incoming.name}`);

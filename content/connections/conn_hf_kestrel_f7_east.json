@@ -1,9 +1,9 @@
 {
-  "a": "zone_kestrel_f7",
-  "b": "zone_kestrel_7b",
+  "a": "zone_kestrel_7b",
+  "b": "zone_kestrel_f7",
   "blocked": false,
-  "dir": "east",
+  "dir": "south",
   "id": "conn_hf_kestrel_f7_east",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

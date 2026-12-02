@@ -210,7 +210,8 @@
       "a fleece under it, older than the coat",
       "work trousers with a rule pocket",
       "steel-capped boots, resoled"
-    ]
+    ],
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_hf_line_shell",

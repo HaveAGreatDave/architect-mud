@@ -24,7 +24,12 @@
       "tone": "black"
     },
     "media_deck": true,
-    "mini_deck": true
+    "mini_deck": true,
+    "spot": {
+      "along": -5.85,
+      "wall": "front"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

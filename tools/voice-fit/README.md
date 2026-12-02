@@ -43,6 +43,25 @@ node tools/voice-fit/render-ab.mjs tools/voice-fit/out/voice.json tools/voice-fi
 | `fit.mjs` | Pools each vowel's readings, drops outliers, and writes the targets, drift and locus equations. A locus equation is used only where it fits (r² 0.3 or better). |
 | `render-lines.mjs` | Says Part 1 in a voice as a recording would be, with clip times, so `analyze.py` can measure the synth the way it measured the speaker. |
 | `fit-source.mjs` | Fits `bright` and `oq` to the speaker's long-term spectrum (see below). |
+| `measure-bands.mjs` | Periodicity in five bands on a recording or a render, for mixed excitation (see "Periodicity by band"). Node, so it runs without the Python venv. |
+| `vowel-envelope.mjs` | Each vowel's average spectrum, voice minus speaker, in sixth octaves; `--nets` loads the controllers as the game does. |
+| `glottal.mjs` | The glottal pulse by inverse filtering (IAIF), speaker against voice: Rd, closed share, the mean pulse. Read it, don't fit to it: Part 3's bass cut reshapes the pulse. |
+| `fit-timbre.mjs` | `oq` and the shelf scored on pulse, spectrum and band periodicity together. |
+| `formants.mjs` | F1 to F4, their bandwidths and the levels of F2 to F4 against F1, per vowel, by LPC per frame, speaker against voice. |
+| `fit-bandwidths.mjs` | `bwF`, the shelf and F1's width against F1 (`b1A`, `b1B`) fitted per frame. Not on averaged spectra: an average hides bandwidth (see the script's header). |
+| `measure-joins.mjs` | The level dip at word joins between voiced sounds, speaker against voice. |
+| `measure-flow.mjs` | Pitch turns, loudness bumps and voiced-stretch length over whole lines. Also exports the pitch tracker the others use. |
+| `measure-stress.mjs` | Which syllable of each word comes out strongest (length, pitch, loudness) against the dictionary's stress, speaker and voice. |
+| `measure-melody.mjs` | A line's pitch range, middle half, held-still share and movement, speaker against voice. |
+| `fit-melody.mjs` | `lilt`, `decl`, the nuclear fall and downstep fitted to the speaker's pitch percentiles. |
+| `fit-reduction.mjs` | The vowel targets refitted to Part 3's running speech (`--write`). |
+| `measure-crest.mjs` | The vowels' crest factor (peak over RMS), which shows a spiky pulse a spectrum can't. |
+| `measure-boundary.mjs` | The last vowel before each kind of break at 10 to 90%, speaker against voice: comma, question, full stop. |
+| `measure-consonants.mjs` | Each fricative and stop release: where its noise sits and how loud it is against the vowel beside it, speaker and voice. |
+| `measure-micro.mjs` | Pitch round a syllable's start: how far a vowel starts off its middle by the sound before it (microprosody), and the pitch on a sonorant before a vowel, speaker and voice. |
+| `measure-peaks.mjs` | Where a prenuclear accent's pitch peak lands against its vowel, speaker and voice. |
+| `measure-rhythm.mjs` | %V, ΔC, VarcoV, nPVI-V and rate, speaker (alignment) against voice (trace). |
+| `fit-piriform.mjs` | F4's scale and F5 (`f4K`, `f5Hz`, `f5Bw`), then a zero, fitted to the ripple above 2.2 kHz. The zero didn't help and isn't in the worklet. |
 | `synth.mjs` | The real worklet run in Node, shared by the renders. |
 | `render-ab.mjs` | Says the same lines in a stock voice and in the fitted one, through the real worklet, to `a-stock.wav` and `b-fitted.wav`. |
 
@@ -146,6 +165,26 @@ cd tools/voice-fit && node render-trace.mjs out/voice.json out/p3seg.json out/q-
 ```
 
 H1-H2 (breathiness), H1-A3 (tilt), CPP (periodicity) and period-to-period jitter over the vowels' middles. The speaker read -6.7, 14.5, 21.0 and 1.4%; the voice read +5.7, 29.8, 23.4 and 1.2 until `oq` went to 0.4, its floor, which gave -4.7, 16.0, 23.5 and 1.1. That was the only knob worth moving: `bright` barely moves the tilt, `jitter` barely moves period jitter, more `breath` lowers CPP but makes the other two worse, and `trach` moves none of them. There's no fitting script; one knob was set by a sweep.
+
+### Periodicity by band
+
+```bash
+node tools/voice-fit/measure-bands.mjs <dir>/part3.wav tools/voice-fit/out/p3align.json
+```
+
+```bash
+node tools/voice-fit/measure-bands.mjs --voice data/voice/fitted-voice.json tools/voice-fit/out/p3seg.json aper=0.22 aperHz=600
+```
+
+The harmonics-to-noise ratio in five bands, each period against the next, over the vowels' middles (the second form renders through the worklet, with any `k=v` laid over its line constants). It's what CPP was missing: where the voice is too periodic. Measured 2026-11-28, in dB from 0-1, 1-2, 2-4, 4-6 and 6-8 kHz:
+
+| | 0-1 | 1-2 | 2-4 | 4-6 | 6-8 |
+|---|---|---|---|---|---|
+| speaker | 15.4 | 6.3 | 4.1 | -1.1 | -1.7 |
+| plain pulse | 18.3 | 11.4 | 12.7 | -2.8 | -3.5 |
+| `aper` 0.22 at 600 Hz | 16.2 | 6.7 | 3.3 | -3.3 | -3.5 |
+
+The plain pulse was 5 to 9 dB too periodic from 1 to 4 kHz, which is the buzz; above 4 kHz the breath noise already covers it. Mixed excitation (`aper`, `aperHz` in the engine's `WK`) was set by a sweep over both on all 65 lines, and moves the long-term spectrum less than 0.6 dB in any third octave. A 40 ms window's autocorrelation, the first try, read every voice at about -7 dB above 4 kHz however periodic it was: F0 moving across the frame decorrelates the top bands, so the measure compares one period with the next.
 
 ## The gate
 

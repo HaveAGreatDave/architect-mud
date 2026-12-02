@@ -9,7 +9,7 @@
 // is in docs/reference/world-rendering.md.
 import {
   DETAIL_LIFT, FACE_EPS, MESH_SINK, SHAPE_SINK, awning, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum, drawRing,
-  drawSmoke, emitFlat, emitSurfaceText, emitWire, faceYaw, frac, glowPool, marqueeBand, motionOn,
+  drawSmoke, emitFlat, emitSurfaceText, emitSurfaceTextAt, emitWire, faceYaw, frac, glowPool, markDoorway, marqueeBand, motionOn,
   TILE_REACH, nearOrMesh, reserveSignBand, rgb, roofCross, windWheel,
 } from '../../windshield.js';
 import { drawEntrance } from '../entrance.js';
@@ -51,89 +51,6 @@ function tcGlow(ctx, cam, W3, pts, out, day, lit, dn, alpha) {
   emitFlat(ctx, cam, tcFacing(pts.map((p) => W3(p[0], p[1], p[2])), [ox, oy, oz]), rgb(c), alpha,
     { lift: DETAIL_LIFT, cullN: Math.abs(oz / ol) < 0.8 ? [ox, oy] : undefined });
 }
-// O'Toole's Surplus's badge: a brass-ringed green roundel with O'Toole's above a pair of stars and
-// Surplus below them, both in one script on one rising slant, and a stitched red ribbon across the
-// foot carrying EST. 1924. Baked per day/night; by night the decal is lit ('_lit'), as its lamp is.
-// ⚠ BAKED ONLY ONCE THE FACES HAVE ARRIVED. Before Yellowtail and Playfair Display SC load, the
-// fallbacks set different widths, and a cached bake would keep them. Until then it bakes fresh, at
-// most every two seconds, and nothing is cached.
-const _otBadge = new Map();
-let _otTry = 0, _otPending = null;
-function otooleBadgeTex(lit) {
-  const k = lit ? 1 : 0;
-  if (_otBadge.has(k)) return _otBadge.get(k);
-  if (typeof document === 'undefined') return null;
-  const ready = !!document.fonts?.check?.('40px Yellowtail') && !!document.fonts?.check?.('700 20px "Playfair Display SC"');
-  const t = Date.now();
-  if (!ready && _otPending && t - _otTry < 2000) return _otPending;
-  // ⚠ BAKED WIDE ON PURPOSE. The sign fit makes the quad the texture's shape in WORLD units, and a
-  // world height draws about 1.65 times a world width on this face, so a 320 by 256 roundel came out
-  // a tall oval. The art is laid out at 320 by 256 and stretched across by OT_STRETCH to come out round.
-  const OT_STRETCH = 1.65, W = 320, H = 256, c = document.createElement('canvas'); c.width = Math.round(W * OT_STRETCH); c.height = H;
-  const g = c.getContext('2d');
-  if (g) {
-    g.scale(OT_STRETCH, 1);
-    const cx = W / 2, cy = 118, R = 112;
-    const GREEN = lit ? '#24543f' : '#1f4a38', BRASS = lit ? '#f0c66a' : '#c89a46', CREAM = lit ? '#fff1cf' : '#efe2c2';
-    const RED = lit ? '#b8322a' : '#9c2a22', RED_DK = lit ? '#7a1e18' : '#661812';
-    // The roundel: a brass ring, the green field, a thin cream line inside the ring.
-    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = BRASS; g.fill();
-    g.beginPath(); g.arc(cx, cy, R - 9, 0, Math.PI * 2); g.fillStyle = GREEN; g.fill();
-    g.beginPath(); g.arc(cx, cy, R - 15, 0, Math.PI * 2); g.lineWidth = 2.5; g.strokeStyle = CREAM; g.stroke();
-    // Two small stars on the ring's horizontal, which is all the ornament it gets.
-    for (const sx of [-1, 1]) {
-      const x = cx + sx * (R - 30), y = cy - 4;
-      g.beginPath();
-      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 8; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
-      g.closePath(); g.fillStyle = BRASS; g.fill();
-    }
-    // O'Toole's above the stars and Surplus under them, both in the script and on one rising slant.
-    const ang = -0.22, FACE = 'Yellowtail,"Brush Script MT","Segoe Script",cursive';
-    const line = (word, px, x, y, maxW) => {
-      g.save(); g.translate(x, y); g.rotate(ang);
-      g.font = px + 'px ' + FACE; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      const sc = Math.min(1, maxW / g.measureText(word).width); g.scale(sc, sc);
-      g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = GREEN; g.strokeText(word, 0, 0);
-      g.fillStyle = CREAM; g.fillText(word, 0, 0);
-      g.restore();
-    };
-    line("O'Toole's", 76, cx - 4, cy - 26, 2 * R - 60);
-    line('Surplus', 62, cx + 4, cy + 34, 2 * R - 84);
-    // The ribbon along the foot: a red band wider than the roundel with a cream stitch along each edge,
-    // a shaded fold where it turns back, notched tails behind, and the year on it.
-    const ry = cy + 66, rh = 34, rx0 = 18, rx1 = W - 18;
-    for (const side of [-1, 1]) {   // the tails, darker, behind
-      const xa = side < 0 ? rx0 : rx1, xb = xa - side * 30, xo = xa + side * 16;
-      g.beginPath(); g.moveTo(xb, ry + 9); g.lineTo(xo, ry + 9); g.lineTo(xo - side * 9, ry + 9 + rh / 2); g.lineTo(xo, ry + 9 + rh); g.lineTo(xb, ry + 9 + rh); g.closePath();
-      g.fillStyle = RED_DK; g.fill(); g.lineWidth = 1.5; g.strokeStyle = BRASS; g.stroke();
-      // the fold: a dark wedge where the band turns under into its tail
-      const xf = side < 0 ? rx0 + 14 : rx1 - 14;
-      g.beginPath(); g.moveTo(xf, ry + rh); g.lineTo(xf, ry + rh + 9); g.lineTo(xf - side * 14, ry + rh + 9); g.closePath();
-      g.fillStyle = '#3e0e0a'; g.fill();
-    }
-    const band = (dy) => { g.beginPath(); g.moveTo(rx0 + 14, ry + dy); g.quadraticCurveTo(cx, ry - 10 + dy, rx1 - 14, ry + dy); };
-    band(0); g.lineTo(rx1 - 14, ry + rh); g.quadraticCurveTo(cx, ry + rh - 10, rx0 + 14, ry + rh); g.closePath();
-    g.fillStyle = RED; g.fill(); g.lineWidth = 3; g.strokeStyle = BRASS; g.stroke();
-    // a lighter sheen along the upper third, as silk catches the light
-    g.save(); g.clip(); g.globalAlpha = 0.18; g.fillStyle = '#ffffff'; g.fillRect(rx0, ry - 12, rx1 - rx0, rh * 0.42); g.restore();
-    // the stitches, a dashed cream line just inside each edge
-    g.save(); g.setLineDash([5, 4]); g.lineWidth = 1.4; g.strokeStyle = CREAM; g.globalAlpha = 0.85;
-    for (const dy of [5, rh - 5]) { g.beginPath(); g.moveTo(rx0 + 20, ry + dy); g.quadraticCurveTo(cx, ry - 10 + dy, rx1 - 20, ry + dy); g.stroke(); }
-    g.restore();
-    // EST. 1924, in serif capitals, sat on the band's curve, with a small diamond either side
-    g.save(); g.translate(cx, ry + rh / 2 - 4);
-    g.font = '700 21px "Playfair Display SC",Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (g.letterSpacing !== undefined) g.letterSpacing = '3px';
-    g.fillStyle = CREAM; g.fillText('EST. 1924', 0, 0);
-    const tw = g.measureText('EST. 1924').width / 2 + 16;
-    for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(sx * tw, -5); g.lineTo(sx * tw + 5, 0); g.lineTo(sx * tw, 5); g.lineTo(sx * tw - 5, 0); g.closePath(); g.fillStyle = BRASS; g.fill(); }
-    g.restore();
-  }
-  c._lit = lit ? 1 : 0;
-  if (ready) _otBadge.set(k, c); else { _otPending = c; _otTry = t; }
-  return c;
-}
-
 // Watts the Damage's mark: a light bulb over two crossed wrenches, laid out like a skull and
 // crossbones, in red and black paint on the cream board. Baked once; it's paint, so never lit.
 let _wattsLogo;
@@ -401,18 +318,24 @@ export const TWIN_PASS_ARMS = {
       const [tx, ty] = F(0, TY); glowPool(ctx, cam, tx, ty, S * 0.02, '255,206,140', 16, alpha * 0.30);
     }
   },
-  otoole(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // O'TOOLE'S SURPLUS: a narrow two-storey brick shop from 1924,
+  otoole(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // O'TOOLE'S SURPLUS: a narrow three-storey brick shop from 1924,
     // the year the Meridian went up, in the plain end of the same style: fluted stone piers, a stepped
-    // parapet, the name in brass on a green band, two plate windows and a door under a sunburst.
-    // ⚠ RESTRAINT IS THE BRIEF. A family surplus shop, not a picture house: one band of chevrons on
-    // the parapet, one fanlight, and the name once. The plaque says EST. 1924 and nothing else.
+    // parapet, the name on a brass roundel, two plate windows and a door under a sunburst. The shop is
+    // the ground floor; Rusty's flat and the shop's store are the first, and the rest of his flat the second.
+    // ⚠ RESTRAINT IS THE BRIEF. A family surplus shop, not a picture house: one string course, one
+    // fanlight, and the name once. The band says FAMILY RUN SINCE 1924 and nothing else.
+    // ⚠ THE FLOOR LINES ARE THE ROOMS'. At this tile's h (9.87 m) they're 3.6 m and 6.4 m and the roof
+    // 9.1 m, the heights zone_otoole_interior and the two floors above it are built to. They stay
+    // fractions of h, as every arm's do, so the cold open's taller storeys stretch them with the rest.
     // Local frame: +y is the street.
     const yaw = faceYaw(E), dn = night ? clamp(night, 0, 1) : 0, near = nearOrMesh();
-    const BRASS = [196, 158, 82], GREEN = [34, 70, 56], STONE = [204, 190, 158], DARK = [40, 34, 30];
+    const BRASS = [196, 158, 82], GREEN = [34, 70, 56], STONE = [204, 190, 158];
     const WARM_D = [70, 62, 52], WARM_N = [255, 206, 140];
-    const sx = fh * 0.90, yB = -fh * 0.88, yF = fh * 0.62, top = h * 0.62;
+    const sx = fh * 0.90, yB = -fh * 0.88, yF = fh * 0.62;
+    const Z1 = h * 0.3648, Z2 = h * 0.6486, top = h * 0.9222;   // the first floor, the second, the roof
+    const up = top - h * 0.62;                                      // the parapet's rise over the old two-storey roof
     const yf = yF + 0.003;   // the face plane
-    // 1) THE MASS: one brick box, two storeys, flat roof behind the parapet.
+    // 1) THE MASS: one brick box, three storeys, flat roof behind the parapet.
     { const [cx, cy] = F(0, (yB + yF) / 2); draw3DBoxAt(ctx, cam, cx, cy, sx, 0, top, 'ty_otoole_brick', seed, night, alpha, true, yaw, (yF - yB) / 2); }
     // 1b) A HUNDRED AND FIFTY YEARS ON IT, KEPT WELL: the brick is pointed and the brass polished, but the weather
     //    has left what washing doesn't take off. A dark band of splash and soot along the foot, a darker run under
@@ -421,22 +344,24 @@ export const TWIN_PASS_ARMS = {
     { const ys = yF + 0.0008, SOOT = [100, 52, 40], RUN = [114, 58, 44];
       tcFlat(ctx, cam, W3, [[-sx, ys, h * 0.05], [sx, ys, h * 0.05], [sx, ys, 0.002], [-sx, ys, 0.002]], [0, 1, 0], SOOT, 'plain', alpha, dn);
       tcFlat(ctx, cam, W3, [[-sx, ys, top], [sx, ys, top], [sx, ys, top - h * 0.025], [-sx, ys, top - h * 0.025]], [0, 1, 0], RUN, 'plain', alpha, dn);
-      for (const u of [-0.58, 0, 0.58]) {
-        const z1 = h * 0.418, z0 = h * 0.36;
+      for (const zs of [0, Z2 - Z1]) for (const u of [-0.58, 0, 0.58]) {
+        const z1 = h * 0.418 + zs, z0 = h * 0.36 + zs;
         tcFlat(ctx, cam, W3, [[fh * (u - 0.12), ys, z1], [fh * (u + 0.12), ys, z1], [fh * (u + 0.07), ys, z0], [fh * (u - 0.07), ys, z0]], [0, 1, 0], RUN, 'plain', alpha, dn);
       }
       const [stx, sty] = F(0, yF + fh * 0.045);
       draw3DBoxAt(ctx, cam, stx, sty, fh * 0.22, 0, h * 0.012, 'ty_otoole_stone', seed + 60, night, alpha, true, yaw, fh * 0.045);
       tcFlat(ctx, cam, W3, [[-fh * 0.1, yF + fh * 0.015, h * 0.0122], [fh * 0.1, yF + fh * 0.015, h * 0.0122], [fh * 0.1, yF + fh * 0.075, h * 0.0122], [-fh * 0.1, yF + fh * 0.075, h * 0.0122]], [0, 0, 1], [224, 214, 188], 'stone', alpha, dn); }
     // 2) THE PARAPET, stepped three times up to the middle, brick with a stone coping on each step.
-    const steps = [[0.90, h * 0.66], [0.60, h * 0.71], [0.30, h * 0.86]];
+    const steps = [[0.90, top + h * 0.04], [0.60, top + h * 0.09], [0.30, top + h * 0.24]];
     for (const [i, [w, z1]] of steps.entries()) {
       const [cx, cy] = F(0, yF - fh * 0.05);
       draw3DBoxAt(ctx, cam, cx, cy, fh * w, top - h * 0.002, z1, 'ty_otoole_brick', seed + 1 + i, night, alpha, true, yaw, fh * 0.05);
       draw3DBoxAt(ctx, cam, cx, cy, fh * (w + 0.015), z1, z1 + h * 0.012, 'ty_otoole_stone', seed + 4 + i, night, alpha, true, yaw, fh * 0.06);
     }
+    // 2b) A STONE STRING COURSE at the second floor, the one line across the brick above the shop.
+    { const [cx, cy] = F(0, yF + fh * 0.008); draw3DBoxAt(ctx, cam, cx, cy, sx + fh * 0.01, Z2 - h * 0.012, Z2, 'ty_otoole_stone', seed + 70, night, alpha, true, yaw, fh * 0.012); }
     // 3) THE PIERS: four stone pilasters, three reeds cut in each, rising to the step above them.
-    for (const [u, z1] of [[-0.86, h * 0.66], [-0.32, h * 0.86], [0.32, h * 0.86], [0.86, h * 0.66]]) {
+    for (const [u, z1] of [[-0.86, top + h * 0.04], [-0.32, top + h * 0.24], [0.32, top + h * 0.24], [0.86, top + h * 0.04]]) {
       const [px, py] = F(fh * u, yF + fh * 0.015);
       draw3DBoxAt(ctx, cam, px, py, fh * 0.045, 0, z1, 'ty_otoole_stone', seed + 8, night, alpha, true, yaw, fh * 0.018);
       if (near) for (const k of [-1, 0, 1]) {
@@ -444,32 +369,101 @@ export const TWIN_PASS_ARMS = {
         tcFlat(ctx, cam, W3, [[x - fh * 0.004, y, z1 - h * 0.03], [x + fh * 0.004, y, z1 - h * 0.03], [x + fh * 0.004, y, h * 0.36], [x - fh * 0.004, y, h * 0.36]], [0, 1, 0], [150, 138, 112], 'plain', alpha, dn);
       }
     }
-    // 4) THE BADGE on the raised middle of the parapet, where the street sees it first: the roundel,
-    //    the script, the ribbon (otooleBadgeTex). Lit by night, with a lamp under it washing it up.
-    // It is mounted proud of the piers, so it can overhang them like a sign hung on the face.
-    { const zc = h * 0.77, y = yF + fh * 0.05, hb = h * 0.11, wb = fh * 0.6;   // the fit trims the width to the bake
-      if (frontVis) {
-        const P = (u, z) => { const [wx, wy] = F(u, y + FACE_EPS); return cam.proj(wx, wy, z); };
-        const q = [P(-wb, zc + hb), P(wb, zc + hb), P(wb, zc - hb), P(-wb, zc - hb)];
-        const tex = otooleBadgeTex(dn > 0.5);
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+    // 4) THE BADGE on the raised middle of the parapet, where the street sees it first: a brass roundel
+    //    bolted on proud of the piers, the green field sunk inside its rim, a cream line round the field,
+    //    two brass stars, O'Toole's above them and Surplus below in script on one rising slant, and a red
+    //    ribbon across the foot carrying EST. 1924. Lit by night, with a lamp under it washing it up.
+    // ⚠ IT'S A SOLID, NOT A PICTURE OF ONE. The roundel, the stars and the ribbon are faces in the
+    // building's mesh, so the GLASS Lite bake carries them; it used to be one canvas (no Lite recipe, so
+    // dropped from every baked tile), on a board twice its width whose screen-point gate dropped it
+    // whenever the board's far corner neared the eye. Only the words are decals, from world corners
+    // (emitSurfaceTextAt), as bakeSignText so the bake records them.
+    // ⚠ ROUND IN THE WORLD. The old canvas was stretched 1.65 times across to come out round on its
+    // board's fit, and read as a wide oval from the street; a solid is just round. `U` maps the old
+    // 320 by 256 layout onto the wall at one scale both ways (layout x right, y down).
+    { const k = h * 0.105 / 112, zc = top + h * 0.14, hb = 128 * k;   // tiles per layout unit; the roundel's centre
+      const yR = yF + 0.001, yD = yF + fh * 0.065, yG = yD - fh * 0.006;   // the roundel's back, its rim's face, the field
+      const U = (x, y) => [(x - 160) * k, zc - (y - 118) * k];
+      const cxL = 160, cyL = 118, R = 112, N = 28;
+      const ring = (ra, rb, yy, out, col, fam) => { for (let i = 0; i < N; i++) {
+        const a0 = 2 * Math.PI * i / N, a1 = 2 * Math.PI * (i + 1) / N;
+        const P = (r, a) => { const [u, z] = U(cxL + Math.cos(a) * r, cyL - Math.sin(a) * r); return [u, yy, z]; };
+        tcFlat(ctx, cam, W3, [P(rb, a1), P(rb, a0), P(ra, a0), P(ra, a1)], out, col, fam, alpha, dn);
+      } };
+      const GREEN_D = [31, 74, 56], GREEN_N = [36, 84, 63], CREAM = [239, 226, 194];
+      // the rim: its face, its outer edge back to the wall, and the inner edge down to the field
+      ring(R - 9, R, yD, [0, 1, 0], BRASS, 'metal');
+      for (let i = 0; i < N; i++) {
+        const a0 = 2 * Math.PI * i / N, a1 = 2 * Math.PI * (i + 1) / N, am = (a0 + a1) / 2;
+        const P = (r, a, yy) => { const [u, z] = U(cxL + Math.cos(a) * r, cyL - Math.sin(a) * r); return [u, yy, z]; };
+        tcFlat(ctx, cam, W3, [P(R, a0, yD), P(R, a1, yD), P(R, a1, yR), P(R, a0, yR)], [Math.cos(am), 0, Math.sin(am)], BRASS, 'metal', alpha, dn);
+        tcFlat(ctx, cam, W3, [P(R - 9, a1, yD), P(R - 9, a0, yD), P(R - 9, a0, yG), P(R - 9, a1, yG)], [-Math.cos(am), 0, -Math.sin(am)], [150, 118, 58], 'metal', alpha, dn);
       }
-      if (dn > 0) { const [gx, gy] = F(0, y + fh * 0.05); glowPool(ctx, cam, gx, gy, zc - hb, '255,214,150', 10, alpha * 0.55 * dn, { air: true }); } }
-    // 5) THE UPPER FLOOR: three sash windows of the flat over the shop, six lights each, a stone sill,
-    //    curtains drawn back to the sides, and the sky caught in the glass by day. Lit some nights.
+      // the field, sunk in the rim, and the cream line round it
+      for (let i = 0; i < N; i++) {
+        const a0 = 2 * Math.PI * i / N, a1 = 2 * Math.PI * (i + 1) / N;
+        const P = (r, a) => { const [u, z] = U(cxL + Math.cos(a) * r, cyL - Math.sin(a) * r); return [u, yG, z]; };
+        tcGlow(ctx, cam, W3, [P(R - 9, a1), P(R - 9, a0), P(R * 0.08, a0), P(R * 0.08, a1)], [0, 1, 0], GREEN_D, GREEN_N, dn, alpha);
+      }
+      { const [u0, z0] = U(cxL - R * 0.08, cyL - R * 0.08), [u1, z1] = U(cxL + R * 0.08, cyL + R * 0.08);
+        tcGlow(ctx, cam, W3, [[u0, yG, z0], [u1, yG, z0], [u1, yG, z1], [u0, yG, z1]], [0, 1, 0], GREEN_D, GREEN_N, dn, alpha); }
+      ring(R - 16.5, R - 13.5, yG + 0.001, [0, 1, 0], CREAM, 'plain');
+      // the two stars on the field's horizontal, brass, as two crossed diamonds each
+      for (const sxs of [-1, 1]) {
+        const x = cxL + sxs * (R - 30), y = cyL - 4, yy = yG + 0.0015;
+        const P = (ddx, ddy) => { const [u, z] = U(x + ddx, y + ddy); return [u, yy, z]; };
+        tcFlat(ctx, cam, W3, [P(0, -8), P(3.2, 0), P(0, 8), P(-3.2, 0)], [0, 1, 0], BRASS, 'metal', alpha, dn);
+        tcFlat(ctx, cam, W3, [P(-8, 0), P(0, -3.2), P(8, 0), P(0, 3.2)], [0, 1, 0], BRASS, 'metal', alpha, dn);
+      }
+      // the ribbon across the foot, standing proud of the rim, its tails folded back behind it
+      const RED = [156, 42, 34], RED_DK = [102, 24, 18], ry = cyL + 66, rh = 34, rx0 = 18, rx1 = 302, yb = yD + fh * 0.008;
+      for (const side of [-1, 1]) {
+        const xa = side < 0 ? rx0 : rx1, xb = xa - side * 30, xo = xa + side * 16, yt = yD + fh * 0.004;
+        const P = (x, y) => { const [u, z] = U(x, y); return [u, yt, z]; };
+        const [l, r] = side < 0 ? [xo, xb] : [xb, xo];
+        tcFlat(ctx, cam, W3, [P(l, ry + 9), P(r, ry + 9), P(r, ry + 9 + rh), P(l, ry + 9 + rh)], [0, 1, 0], RED_DK, 'plain', alpha, dn);
+      }
+      const B = 8;   // the band, in strips, bowed up in the middle as the canvas drew it
+      for (let i = 0; i < B; i++) {
+        const xa = rx0 + 14 + (rx1 - rx0 - 28) * i / B, xc = rx0 + 14 + (rx1 - rx0 - 28) * (i + 1) / B;
+        const bow = (x) => { const t = (x - (rx0 + 14)) / (rx1 - rx0 - 28); return -10 * 4 * t * (1 - t) * 0.5; };
+        const P = (x, y, yy) => { const [u, z] = U(x, y + bow(x)); return [u, yy, z]; };
+        tcFlat(ctx, cam, W3, [P(xa, ry, yb), P(xc, ry, yb), P(xc, ry + rh, yb), P(xa, ry + rh, yb)], [0, 1, 0], RED, 'plain', alpha, dn);
+        tcFlat(ctx, cam, W3, [P(xa, ry - 1.5, yb + 0.0004), P(xc, ry - 1.5, yb + 0.0004), P(xc, ry + 1.5, yb + 0.0004), P(xa, ry + 1.5, yb + 0.0004)], [0, 1, 0], BRASS, 'metal', alpha, dn);
+        tcFlat(ctx, cam, W3, [P(xa, ry + rh - 1.5, yb + 0.0004), P(xc, ry + rh - 1.5, yb + 0.0004), P(xc, ry + rh + 1.5, yb + 0.0004), P(xa, ry + rh + 1.5, yb + 0.0004)], [0, 1, 0], BRASS, 'metal', alpha, dn);
+        tcFlat(ctx, cam, W3, [P(xa, ry + rh, yb), P(xc, ry + rh, yb), P(xc, ry + rh, yD), P(xa, ry + rh, yD)], [0, 0, -1], RED_DK, 'plain', alpha, dn);
+        tcFlat(ctx, cam, W3, [P(xa, ry, yD), P(xc, ry, yD), P(xc, ry, yb), P(xa, ry, yb)], [0, 0, 1], RED, 'plain', alpha, dn);
+      }
+      // the words, as paint on the field and the ribbon, rotated with the slant
+      const word = (label, font, cx, cy, w, hh, ang, yy) => {
+        const tex = bakeSignText(label, '#efe2c2', 0, false, true, true, { font });
+        if (!tex) return;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const P = (a, b) => { const [u, z] = U(cx + a * c - b * s, cy + a * s + b * c); return W3(u, yy, z); };
+        emitSurfaceTextAt(ctx, cam, [P(-w / 2, -hh / 2), P(w / 2, -hh / 2), P(w / 2, hh / 2), P(-w / 2, hh / 2)], tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
+      };
+      if (frontVis) {
+        word("O'Toole's", 'script', cxL - 4, cyL - 46, 2 * R - 60, 62, -0.22, yG + 0.002);
+        word('Surplus', 'script', cxL + 4, cyL + 18, 2 * R - 84, 50, -0.22, yG + 0.002);
+        word('EST. 1924', 'deco', cxL, ry + rh / 2 - 9, 110, 22, 0, yb + 0.0008);
+      }
+      if (dn > 0) { const [gx, gy] = F(0, yD + fh * 0.05); glowPool(ctx, cam, gx, gy, zc - hb, '255,214,150', 10, alpha * 0.55 * dn, { air: true }); } }
+    // 5) THE UPPER FLOORS: three sash windows on each, six lights each, a stone sill, curtains drawn
+    //    back to the sides, and the sky caught in the glass by day. Lit some nights. The first floor's
+    //    are the flat's front room (the store is behind it, on the back wall); the second floor's are his bedroom.
     // ⚠ THE GLAZING BARS ARE FACES, NOT WIRES: a wire is near-tier only, and the windows read as blank
     // panels down the street without them.
     const CURTAIN = [[226, 212, 178], [150, 52, 44], [70, 112, 84]];
-    for (const [i, u] of [-0.58, 0, 0.58].entries()) {
-      const x0 = fh * (u - 0.13), x1 = fh * (u + 0.13), z0 = h * 0.44, z1 = h * 0.58, yg = yf + 0.001;
+    for (const [row, zs] of [0, Z2 - Z1].entries()) for (const [i, u] of [-0.58, 0, 0.58].entries()) {
+      const x0 = fh * (u - 0.13), x1 = fh * (u + 0.13), z0 = h * 0.44 + zs, z1 = h * 0.58 + zs, yg = yf + 0.001;
       tcFlat(ctx, cam, W3, [[x0 - fh * 0.015, yf, z1 + h * 0.01], [x1 + fh * 0.015, yf, z1 + h * 0.01], [x1 + fh * 0.015, yf, z0 - h * 0.012], [x0 - fh * 0.015, yf, z0 - h * 0.012]], [0, 1, 0], STONE, 'stone', alpha, dn);
-      const on = frac(seed * 0.37 + i * 0.29) < 0.6 ? dn : dn * 0.15;
+      const on = frac(seed * 0.37 + i * 0.29 + row * 0.53) < 0.6 ? dn : dn * 0.15;
       tcGlow(ctx, cam, W3, [[x0, yg, z1], [x1, yg, z1], [x1, yg, z0], [x0, yg, z0]], [0, 1, 0], [56, 66, 74], [236, 190, 128], on, alpha);
       // the sky in the glass: a pale diagonal sheen across the upper sash, gone after dark
       { const k = Math.max(0, 1 - dn / 0.6);   // drawn by night too, gone to the dark glass, so day and night pair by index
         tcGlow(ctx, cam, W3, [[x0 + fh * 0.03, yg + 0.0005, z1], [x0 + fh * 0.11, yg + 0.0005, z1], [x0 + fh * 0.04, yg + 0.0005, z0 + (z1 - z0) * 0.45], [x0, yg + 0.0005, z0 + (z1 - z0) * 0.45]], [0, 1, 0], [110 + 40 * k, 128 + 40 * k, 142 + 40 * k], [56, 66, 74], dn, alpha); }
-      // curtains, gathered to each side and tied back, one colour per flat
-      const cc = CURTAIN[(i + Math.floor(seed)) % 3];
+      // curtains, gathered to each side and tied back, one colour per room
+      const cc = CURTAIN[(i + row + Math.floor(seed)) % 3];
       for (const sd of [-1, 1]) {
         const xo = sd < 0 ? x0 : x1, xi = xo - sd * fh * 0.065, xt = xo - sd * fh * 0.03;
         tcFlat(ctx, cam, W3, [[xo, yg + 0.001, z1], [xi, yg + 0.001, z1], [xt, yg + 0.001, z0], [xo, yg + 0.001, z0]], [0, 1, 0], cc, 'plain', alpha, dn);
@@ -481,7 +475,7 @@ export const TWIN_PASS_ARMS = {
       bar(x0, zm + h * 0.004, x1, zm - h * 0.004);
       for (const zz of [z0 + (z1 - z0) * 0.25, z0 + (z1 - z0) * 0.75]) bar(x0, zz + h * 0.002, x1, zz - h * 0.002);
       // the sill, stone, standing proud
-      { const [bx, by] = F((x0 + x1) / 2, yF + fh * 0.015); draw3DBoxAt(ctx, cam, bx, by, fh * 0.15, z0 - h * 0.016, z0 - h * 0.006, 'ty_otoole_stone', seed + 40 + i, night, alpha, true, yaw, fh * 0.03); }
+      { const [bx, by] = F((x0 + x1) / 2, yF + fh * 0.015); draw3DBoxAt(ctx, cam, bx, by, fh * 0.15, z0 - h * 0.016, z0 - h * 0.006, 'ty_otoole_stone', seed + 40 + i + row * 3, night, alpha, true, yaw, fh * 0.03); }
     }
     // 6) THE BAND: green enamel between the floors, carried across the face of the piers, with the
     //    year on it in brass. The name is the badge's; it is said once.
@@ -489,10 +483,9 @@ export const TWIN_PASS_ARMS = {
       tcFlat(ctx, cam, W3, [[x0 - fh * 0.02, yf, z1 + h * 0.008], [x1 + fh * 0.02, yf, z1 + h * 0.008], [x1 + fh * 0.02, yf, z0 - h * 0.008], [x0 - fh * 0.02, yf, z0 - h * 0.008]], [0, 1, 0], BRASS, 'metal', alpha, dn);
       tcFlat(ctx, cam, W3, [[x0, yf + 0.001, z1], [x1, yf + 0.001, z1], [x1, yf + 0.001, z0], [x0, yf + 0.001, z0]], [0, 1, 0], GREEN, 'plain', alpha, dn);
       if (frontVis) {
-        const P = (u, z) => { const [wx, wy] = F(u, yf + 0.002 + FACE_EPS); return cam.proj(wx, wy, z); };
-        const q = [P(x0 + fh * 0.04, z1 - h * 0.008), P(x1 - fh * 0.04, z1 - h * 0.008), P(x1 - fh * 0.04, z0 + h * 0.008), P(x0 + fh * 0.04, z0 + h * 0.008)];
+        const yy = yf + 0.002 + FACE_EPS, xa = x0 + fh * 0.04, xb = x1 - fh * 0.04, za = z1 - h * 0.008, zb = z0 + h * 0.008;
         const tex = bakeSignText('FAMILY RUN SINCE 1924', '#e2bc62', 0, false, true, true, { font: 'deco', fit: (x1 - x0 - fh * 0.08) / (z1 - z0 - h * 0.016) });
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        emitSurfaceTextAt(ctx, cam, [W3(xa, yy, za), W3(xb, yy, za), W3(xb, yy, zb), W3(xa, yy, zb)], tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
       // Two brass lamps on short arms over the band, so the name reads after dark.
       for (const u of [-0.50, 0.50]) {
@@ -513,11 +506,9 @@ export const TWIN_PASS_ARMS = {
       // the back of the bay: the shop seen through it, warm after dark, with the trade in gilt
       tcGlow(ctx, cam, W3, [[x0, yf + 0.001, zt], [x1, yf + 0.001, zt], [x1, yf + 0.001, z0], [x0, yf + 0.001, z0]], [0, 1, 0], [74, 58, 42], WARM_N, 0.2 + 0.8 * dn, alpha);
       if (frontVis) {
-        const P = (u, z) => { const [wx, wy] = F(u, yf + 0.003 + FACE_EPS); return cam.proj(wx, wy, z); };
-        const za = zt - h * 0.012, zb = zt - h * 0.042;
-        const q = [P(x0 + fh * 0.03, za), P(x1 - fh * 0.03, za), P(x1 - fh * 0.03, zb), P(x0 + fh * 0.03, zb)];
+        const yy = yf + 0.003 + FACE_EPS, za = zt - h * 0.012, zb = zt - h * 0.042, xa = x0 + fh * 0.03, xb = x1 - fh * 0.03;
         const tex = bakeSignText(wi ? 'LAMPS & CELLS' : 'BOOTS & COATS', '#e8c46a', 0, false, true, true, { font: 'deco' });
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        emitSurfaceTextAt(ctx, cam, [W3(xa, yy, za), W3(xb, yy, za), W3(xb, yy, zb), W3(xa, yy, zb)], tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
       // the riser and its display floor, the four brass posts and the head over them
       box(xm, ym, W / 2 + fh * 0.01, 0, z0, 'ty_otoole_stone', (yb - yF) / 2, 1);
@@ -569,6 +560,7 @@ export const TWIN_PASS_ARMS = {
     }
     // 8) THE DOOR, set back in a stone surround, oak with a glass panel, under a sunburst fanlight.
     { const x0 = -fh * 0.17, x1 = fh * 0.17, zt = h * 0.27, y = yf;
+      markDoorway(F, 0, y, x1, 0, zt, y + 0.002);   // the street door fills this leaf, not a doorway of its own
       tcFlat(ctx, cam, W3, [[x0 - fh * 0.04, y, zt + h * 0.065], [x1 + fh * 0.04, y, zt + h * 0.065], [x1 + fh * 0.04, y, 0.002], [x0 - fh * 0.04, y, 0.002]], [0, 1, 0], STONE, 'stone', alpha, dn);
       tcFlat(ctx, cam, W3, [[x0, y + 0.001, zt], [x1, y + 0.001, zt], [x1, y + 0.001, 0.002], [x0, y + 0.001, 0.002]], [0, 1, 0], [98, 66, 40], 'timber', alpha, dn);
       tcGlow(ctx, cam, W3, [[x0 + fh * 0.05, y + 0.002, zt - h * 0.02], [x1 - fh * 0.05, y + 0.002, zt - h * 0.02], [x1 - fh * 0.05, y + 0.002, h * 0.13], [x0 + fh * 0.05, y + 0.002, h * 0.13]], [0, 1, 0], WARM_D, WARM_N, 0.3 + 0.7 * dn, alpha);
@@ -615,10 +607,9 @@ export const TWIN_PASS_ARMS = {
     { const ya = yF + fh * 0.26, yb = yF + fh * 0.33, xa = fh * 0.42, xb = fh * 0.62, zt = h * 0.11;
       tcFlat(ctx, cam, W3, [[xa, ya, zt], [xb, ya, zt], [xb, yb, 0.002], [xa, yb, 0.002]], [0, 0.6, 0.3], [34, 40, 36], 'timber', alpha, dn);
       if (frontVis) {
-        const P = (u, t) => { const [wx, wy] = F(u, ya + (yb - ya) * t + FACE_EPS); return cam.proj(wx, wy, zt * (1 - t)); };
-        const q = [P(xa + fh * 0.015, 0.12), P(xb - fh * 0.015, 0.12), P(xb - fh * 0.015, 0.88), P(xa + fh * 0.015, 0.88)];
+        const P = (u, t) => W3(u, ya + (yb - ya) * t + FACE_EPS, zt * (1 - t));
         const tex = bakeSignText('FIRST CUP FREE', '#efe8d6', 0, false, true, true, { font: 'marker', sub: 'HOT CHICORY. COME IN.' });
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        emitSurfaceTextAt(ctx, cam, [P(xa + fh * 0.015, 0.12), P(xb - fh * 0.015, 0.12), P(xb - fh * 0.015, 0.88), P(xa + fh * 0.015, 0.88)], tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       } }
   },
   fallow(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // FALLOW PROVISIONS — a roadside stand on ground that has gone back to

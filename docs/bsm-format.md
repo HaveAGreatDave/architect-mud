@@ -68,6 +68,7 @@ Pre-scanned before the main pass, so actors/aliases can be referenced anywhere i
 - `@actor <entity_id>` — registers an exact NPC entity ID, added to `actorIds` (declaration order) and `npcIds`.
 - `@alias <entity_id> <LABEL>` (or `alias` without the `@`) — maps `LABEL` (case-insensitive, stored uppercase) to `entity_id`. `LABEL` may be multiple words (e.g. `Captain Nguyen`, `NARRATOR`) — everything after the entity id is the label. Used to resolve bare `SPEAKER:` lines later; an actor can have several aliases (e.g. a formal name plus `NARRATOR`), all resolving to the same entity id so only one NPC is ever created.
 - `@billing <entity_id> <NAME>` — an **on-air stage name**. The aired line reads `NAME says, "…"` instead of using the NPC row's own name, and it also registers `NAME` as a speaker label so `NAME:` lines resolve (a man billed as `PRODUCER` is written `PRODUCER:` anyway). Rides on the `npc_anchor` node as `display`. ⚠ **Not the same as `@alias`, and never derived from it**: an alias is typing shorthand (`@alias npc_neil_mcmanistan NEIL` exists so the author can write `NEIL:`), so treating aliases as stage names would put "NEIL says" and "LAWYER says" on air for two men with perfectly good names. A billing is a deliberate refusal to use the name — Phil McCracken produces *You're Not Gonna Believe This Shit* and is credited only as `PRODUCER`, and before this existed the only way to get that was to *name the NPC* "PRODUCER", which then follows him into room descriptions, examine, SIFT and his own front door.
+- `@look <entity_id or LABEL> [male|female] <description>`: how the person looks on this show, over the NPC's own look. The compiler puts it at the head of the chain as a `staging` node with a `look` (`{ sex, text }`) that takes no airtime; the server's `stageFor` reads it, turns the words into figure keys with `figureFromText` ([figure-text.js](../client/shared/figure-text.js)), each comma-separated part also read as a worn layer, and sends the person to the 3-D stage dressed that way. The words it knows are listed in [bsm-writer-brief.md](reference/bsm-writer-brief.md#writing-the-looks).
 - **Implicit aliases** — a `SPEAKER:` label with no explicit `@alias` still resolves to a declared `@actor` when it matches that actor's derived name: the humanized id (`npc_lucky_chen` → `LUCKY CHEN`), its first word (`LUCKY`), or its last word (`CHEN`). Only applied when exactly one declared actor owns the label; an ambiguous first name falls through to the `npc_<label>` fallback. This is what stops the importer minting a duplicate placeholder NPC for an already-declared actor.
 - Any other `::xxx` line ends the actors block.
 
@@ -103,6 +104,12 @@ Processed top to bottom, building a linked chain of VINE nodes (`node.next` poin
 | `ENTER <npc>` | `npc_anchor` (if changed) + `{ type: 'npc_action', message: 'enters the frame.' }` | `npc` auto-prefixed with `npc_` if missing |
 | `ACTION` ... `END_ACTION` | `npc_anchor` (if first word is/becomes a new npc id) + `{ type: 'npc_action', message }` | first whitespace-separated token of the block is treated as the NPC id (defaults to current `activeNpc` if not npc-prefixed-looking); remainder is the action message |
 | `ACTION <npc> <message...>` (single line) | same as block form | inline variant |
+| `MARK <who> <mark>` | `{ type: 'staging', npc_id, mark }` | Stands them on that mark of the set. On the TV's 3-D stage they walk there (along the mark's `via` route from where they are, if it has one). `standup` and `seat` are the show's own two places, the same blocking the talk show uses, and a late viewer is seated to match. In the Broadcast Studio import, a `MARK` before a role's first beat is the mark that role stands on. A mark the set doesn't have is nothing |
+| `MOOD <who> <mood>` | `{ type: 'staging', npc_id, mood }` | The face they keep from now on, until their next `MOOD`. `neutral` clears it. Moods are the list in [expressions.js](../client/shared/expressions.js): `happy` `amused` `sad` `angry` `afraid` `disgusted` `surprised` `tired` `drunk` `confused` `annoyed` `skeptical` `smug` `flirty` `stern` `laughing` `crying` `shocked` `thinking` `determined` `bored` `pouting` `grimacing` `kissing` `smirking` `sarcastic` |
+| `ANIM <who> <act>` | `{ type: 'staging', npc_id, anim }` | Plays one act by name, as its own beat, with no words to guess it from (`actNamed` in [sequence.js](../client/shared/sequence.js), any case). Any act in [npc-acts.js](../client/shared/npc-acts.js) (`slam` `point` `lens` `grab` `brace` `shrug` `nod` `wave` `laugh` `sigh` `yawn` `stretch` `phone` `read` `dance` …) or one of the Studio's (`sitRest` `sitClasp` `sitLean` `sitBack` `sitSprawl` `idle` `talk` `listen` `cheer`) |
+| `SCENE <environment> [time] [weather]` | `{ type: 'staging', scene, time?, weather? }` | Dresses the stage as that place (`ENVIRONMENTS` in [stage-dress.js](../client/shared/stage-dress.js)): `green` (the bare green screen), `beach`, `desert`, `forest`, `park`, `city_street`, `coldwater`, `office`, `space`. It strikes the props not set with `KEEP`. A script with a `SCENE` line and no set made for it plays on the volume stage (`set_ksab_volume`, KSAB's green screen). `time` and `weather` are kept but no environment reads them yet |
+| `PROP <id> <kind> [at <spot|mark>] [KEEP]` | `{ type: 'staging', prop: { id, kind, at?, keep? } }` | Puts a set piece on the floor: any piece the Studio's set editor offers (`table`, `sofa`, `office_desk`, `beach_umbrella`, `crates`, `jukebox`…). `at` is a spot (`fl` `fc` `fr` `ml` `mc` `mr` `bl` `bc` `br`: front, middle and back by left, centre and right; `mc` if none) or a mark, which puts it just behind that mark. The `id` is what a `CAM` line aims at. A second `PROP` with the same id moves it |
+| `STRIKE <id>` / `STRIKE all` | `{ type: 'staging', strike }` | Takes a prop off, or all of them |
 | `♪ <cue text> ♪` | `{ type: 'say', text: line, style: 'ambient' }` | only if the inner text contains whitespace (multi-word); a single bare word like `♪ tonight_theme ♪` is treated as a compiler-only cue ID and skipped (no node) |
 | any other non-empty line while `activeNpc` is set | `{ type: 'npc_action', message: line }` | implicit stage direction for the current speaker |
 | any other non-empty line with no `activeNpc` | no node; recorded in `_debug.unknownDirectives` | |
@@ -114,7 +121,21 @@ A text show on the TV's 3D button, and a script imported into the Broadcast Stud
 
 - **Stage directions** (`ACTION`, or a bare line under a speaker) go through `actOfLine` in [npc-acts.js](../client/shared/npc-acts.js), and the person plays that act's clip, sitting or standing ([actor3d.js](../client/game/js/panels/actor3d.js) `ACTOR_ACTS`). Show acts: `slam`, `toss`, `holdup`, `spread`, `flex`, `point`, `clap`, `reach`, `grab`, `stare`, `lens` (a look at the camera), `wink`, `leanin`, `stumble`, `adjust`, `brace`, `enter`, plus everything the Room Stage already had (smoke, drink, shrug, nod…). Write the verb plainly: "slams his fist on the table", not "brings the hammer down".
 - **The camera follows the words** (`directionOf` in [sequence.js](../client/shared/sequence.js)): "grabs Camera 1 … toward Nguyen" whips to Nguyen, "the camera jerks up" jolts it, "lets go of Camera 1 and it drops" lays it on the floor until the next `CAM` line, and a slam, a look into the lens or a held-up prop gets its own push-in.
-- **`CAM` lines** with no room go to the TV as a `direction` overlay; the text picture ignores it. The first word of the label that's a camera word wins: `WIDE` `MEDIUM` `CLOSEUP` `TIGHT` `SNAP_TIGHT` `SNAPS_BACK` `ZOOM` `PUSH_IN` `PULL_BACK` `PAN` `SWING` `WHIP` `TRACK` `FOLLOW` `HANDHELD` `SIDE_PROFILE` `OVERHEAD` `STATIC`. `on <name>` / `to <name>` frames that person. A set with fewer cameras than the script counts takes them round again.
+- **`CAM` lines** with no room go to the TV as a `direction` overlay; the text picture ignores it. The first word of the label that's a camera word wins: `WIDE` `MEDIUM` `CLOSEUP` `TIGHT` `SNAP_TIGHT` `SNAPS_BACK` `ZOOM` `PUSH_IN` `PULL_BACK` `PAN` `SWING` `WHIP` `TRACK` `FOLLOW` `HANDHELD` `SIDE_PROFILE` `OVERHEAD` `STATIC`. `on <name>` / `to <name>` frames that person, or a prop by its `PROP` id. Five more framings: `INSERT <prop>` (the prop fills the picture), `EXTREME_CLOSE` (or `ECU`), `TWO_SHOT <a> <b>`, `OVER_SHOULDER <a> on <b>` (from behind a's shoulder onto b) and `CRASH_ZOOM`. `ZOOM in` pushes the lens in and `ZOOM out` pulls it back. `slow` or `fast` anywhere in the line sets how quickly the move runs (`SPEEDS`): a slow one is still going at the cut. A set with fewer cameras than the script counts takes them round again.
+
+- **`MARK`, `MOOD` and `ANIM`** say it outright where a stage direction leaves it to the words. `<who>` is a speaker label, an alias or an npc id (`MOOD Captain Nguyen angry`: the person is everything before the last word); with no `<who>` (`ANIM shrug`) it's whoever is speaking. They don't change the speaker, and the text picture shows none of them. Each takes a server tick, as a `CAM` line does, so put them between lines rather than in long runs. A late viewer gets the `standup`/`seat` blocking but not the other marks or moods.
+
+- **`SCENE`, `PROP` and `STRIKE`** dress the stage the same way (a `staging` overlay as it airs, `dress` on the beat in a sequence). Unlike marks and moods, the server keeps the dress for the broadcast on air, so a late viewer sees the stage as it's dressed now.
+
+```
+NEIL:
+I'm telling you, it was the boat.
+MOOD NGUYEN skeptical
+ANIM NGUYEN fold
+NGUYEN:
+It's always the boat with you.
+MARK NEIL standup
+```
 
 ### Directive-line detection (`isDirectiveLine`)
 
@@ -123,7 +144,7 @@ Several block collectors (e.g. `OVERLAY <id>`, `SPEAKER:` text) stop early if th
 ```
 @  ::  EVENT   TITLE   TICKER  WAIT  NPC   OVERLAY
 SHOT  SHOT_END  TICKER_END  OVERLAY_END  LOWER_THIRD_END  MUSIC_END  END  CAM   ROOM  LOWER_THIRD
-MUSIC  ENTER   ACTION  END_ACTION  ♪  TECH_DIFFICULTIES  CREDITS
+MUSIC  ENTER   ACTION  END_ACTION  ♪  TECH_DIFFICULTIES  CREDITS  MARK  MOOD  ANIM  SCENE  PROP  STRIKE
 ```
 
 ...or matches the speaker pattern `^([A-Za-z][A-Za-z0-9_]*(?:\s[A-Z][A-Za-z0-9_]*)*):\s*$`, or is a bare duration (`^\d+(\.\d+)?s?$`).
@@ -1457,11 +1478,13 @@ AUGGIE | Auggie Prine | the director
 ::endcast
 ```
 
-`LABEL | Display Name | role` — the role blurb is optional and is carried in `filmScript.cast`
+`LABEL | Display Name | role | sex | looks` — only the label is required. The role blurb is carried in `filmScript.cast`
 for the record, not spoken. `LABEL` is what `SPEAKER:` lines use, matched case-insensitively.
 A speaker with no `::cast` row still works: the ALL-CAPS screenplay label is lowercased and
 Title-Cased for the display name, so a one-line walk-on needs no declaration. **These are names, never `npc_` ids** — putting an
 `npc_…` id here would just produce a character called "Npc Something".
+
+The fourth and fifth columns are what the 3-D stage dresses the character as: `male` or `female`, and a description in the words `figureFromText` reads (`tall and wiry, short red hair, green coveralls, work boots`). They compile to the same `look` staging nodes as `@look`, named by the display name, so a film's cast, who have no NPCs, stand on the stage looking as written. A sex that isn't male or female is reported in `_debug.unknownDirectives`.
 
 ## Structural directives
 

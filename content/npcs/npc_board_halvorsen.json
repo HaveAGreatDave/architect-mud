@@ -229,7 +229,8 @@
       "sleeve garters that are not an affectation",
       "trousers with a shine at the seat from the desk stool"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_boardstiff_desk",

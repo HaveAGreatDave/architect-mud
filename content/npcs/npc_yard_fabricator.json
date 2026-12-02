@@ -158,7 +158,8 @@
       "a sleeveless work shirt",
       "a plain bra and boyshorts"
     ],
-    "personality": "labourer"
+    "personality": "labourer",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_restassured_u1_2",

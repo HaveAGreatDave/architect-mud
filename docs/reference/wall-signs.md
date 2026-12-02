@@ -75,3 +75,12 @@ its ringed V inside a tube, and STAFF ONLY on a red plate.
   `client/shared/fonts/` and a row in [fonts.md](fonts.md).
 - A new emblem set goes in the `EMBLEMS` table at the top of room-signs.js, from a shared data file
   that GLASS and the cars read too, so one drawing serves all of them.
+
+## A holosign's panels
+
+A `holosign` piece (gl/room-decor.js draws its emitter and wireframe globe) can carry `look.holo`: up to six
+rows of `{ text, sub, font, subFont, hex }`. [room-holosign.js](../../client/game/js/panels/room-holosign.js)
+paints each in the library's faces and hangs it in the air: the first as a title over the globe, the rest in an
+arc at its waist, one dead ahead dropped under it. Each panel is a dark glass field with its lettering added as
+light, painted on both faces and set `oneSided` (gl/room.js), so it reads the right way round from either side.
+The words are content, on the furniture's file.

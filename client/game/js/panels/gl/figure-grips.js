@@ -13,7 +13,7 @@
 // The hand's frame, as gl/figure-reach.js has it: `a` across toward the palm's side, `d` down the fingers, `f`
 // forward toward the thumb, from the wrist, in metres of a hand of scale 1.
 
-import { fingerTipsOf, fingerJointsOf, thumbJointsOf } from '../figure.js';
+import { fingerTipsOf, fingerJointsOf, thumbJointsOf, handDown } from '../figure.js';
 import { bendPoint, POSE_FINGER, POSE_THUMB, POSE_LEN } from './figure-hands.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -26,8 +26,9 @@ const unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / 
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 const WRIST = (s) => [s * 0.195, 0.868, -0.004];
-// a point in the hand's frame as bind space, for side s and a hand scaled by k about the wrist
-export const handAt = (s, [a, d, f], k = 1) => { const W = WRIST(s); return [W[0] - s * k * a, W[1] - k * d, W[2] + k * f]; };
+// a point in the hand's frame as bind space, for side s and a hand scaled by k about the wrist. `d` is as it was
+// fitted on the hand before its palm was lengthened (figure.js handDown), so every place below keeps its spot on it.
+export const handAt = (s, [a, d, f], k = 1) => { const W = WRIST(s); return [W[0] - s * k * a, W[1] - k * handDown(d), W[2] + k * f]; };
 // a way in the hand's frame as bind space
 export const handDir = (s, [a, d, f]) => unit([-s * a, -d, f]);
 // A frame from its origin and two ways, squared up, its third way X × Y, so the thing it carries isn't mirrored
@@ -88,7 +89,7 @@ function samplesOf(s, k) {
 // how far each bone of finger fi is from the thing (its skin's nearest point; under 0 is in it)
 function bonesClear(pose, s, k, fi, dist) {
   const segs = samplesOf(s, k)[fi];
-  return segs.map((seg) => { let m = Infinity; for (const q of seg) m = Math.min(m, dist(bendPoint(q.p, s, fi, q.t, pose)) - q.r); return m; });
+  return segs.map((seg) => { let m = Infinity; for (const q of seg) m = Math.min(m, dist(bendPoint(q.p, s, fi, q.t, pose, k)) - q.r); return m; });
 }
 // the joints a finger or the thumb folds at, in the pose: three hinges each (the thumb's swing is set, never closed)
 const HINGES = (fi) => (fi === 4 ? [POSE_THUMB, POSE_THUMB + 2, POSE_THUMB + 3] : [fi * POSE_FINGER, fi * POSE_FINGER + 1, fi * POSE_FINGER + 2]);
@@ -113,6 +114,13 @@ export function closeOn(pose, s, k, fi, dist, { open = [-0.3, -0.1, 0], rate = [
   return pose;
 }
 
+// Open finger fi until none of its bones is more than `slack` into the thing: its hinges eased back together, the
+// first the most, a little at a time.
+function clearOf(pose, s, k, fi, dist, slack = 0.0008) {
+  const H = HINGES(fi), share = [1, 0.6, 0.4];
+  for (let n = 0; n < 80 && Math.min(...bonesClear(pose, s, k, fi, dist)) < -slack; n++) H.forEach((ix, j) => { pose[ix] -= 0.02 * share[j]; });
+  return pose;
+}
 // The way out of the thing's surface at p (its distance field's slope)
 function normalAt(dist, p, e = 0.0005) {
   return unit([0, 1, 2].map((i) => { const a = p.slice(), b = p.slice(); a[i] += e; b[i] -= e; return dist(a) - dist(b); }));
@@ -121,7 +129,7 @@ function normalAt(dist, p, e = 0.0005) {
 function touches(pose, s, k, fingers, dist, near = 0.0025) {
   const out = [], S = samplesOf(s, k);
   for (const fi of fingers) for (const seg of S[fi]) for (const q of seg) {
-    const p = bendPoint(q.p, s, fi, q.t, pose);
+    const p = bendPoint(q.p, s, fi, q.t, pose, k);
     if (dist(p) - q.r < near) out.push({ p, n: normalAt(dist, p) });
   }
   return out;
@@ -142,7 +150,7 @@ function thumbStart(key, pose, s, k, dist) {
     closeOn(P, s, k, 4, dist, { open: [root, -0.3, -0.15], rate: [0.3, 1, 0.8], max: [root + 0.5, 1.2, 1.25], step: 0.03 });
     const c = bonesClear(P, s, k, 4, dist), tipC = c[2];
     if (tipC > 0.003 || Math.min(...c) < -0.003) continue;
-    const segs = samplesOf(s, k)[4], q = segs[2][1], tp = bendPoint(q.p, s, 4, q.t, P), nt = normalAt(dist, tp);
+    const segs = samplesOf(s, k)[4], q = segs[2][1], tp = bendPoint(q.p, s, 4, q.t, P, k), nt = normalAt(dist, tp);
     const score = (nf ? -dot(nt, nf) : 0) + 0.15 * c.filter((v) => v < 0.003).length - 0.08 * Math.abs(root) - 0.04 * Math.abs(sw - 0.9);
     if (!best || score > best.score) best = { score, root, sw };
   }
@@ -163,11 +171,11 @@ function chainOnto(rest, s, k, fi, goal, dist) {
   const pose = Float32Array.from(rest), tip = fingerTipsOf(s, k)[fi];
   const J = fi === 4 ? [POSE_THUMB, POSE_THUMB + 1, POSE_THUMB + 2, POSE_THUMB + 3] : HINGES(fi);
   const cost = () => {
-    const p = bendPoint(tip, s, fi, 0.999, pose), e = len(sub(p, goal));
+    const p = bendPoint(tip, s, fi, 0.999, pose, k), e = len(sub(p, goal));
     let r = 0;
     for (const ix of J) r += (pose[ix] - rest[ix]) ** 2;
     let inside = 0;
-    if (dist) { const c = bonesClear(pose, s, k, fi, dist); inside = Math.min(0, c[0] - 0.001) ** 2 + Math.min(0, c[1] - 0.001) ** 2; }
+    if (dist) { const c = bonesClear(pose, s, k, fi, dist); inside = Math.min(0, c[0] - 0.001) ** 2 + Math.min(0, c[1] - 0.001) ** 2 + 0.5 * Math.min(0, c[2] + 0.0005) ** 2; }
     return e * e + 0.00002 * r + 4 * inside;
   };
   let best = cost();
@@ -189,8 +197,8 @@ export const thumbPad = THUMB_PAD;
 const posed = (index, middle, ring, little, thumb) => Float32Array.from([...index, ...middle, ...ring, ...little, ...thumb]);
 // where a finger's pad is, bent, and which way it faces (its skin's outward way on the palm's side)
 function padOf(s, k, fi, pose, at = 0.88) {
-  const segs = samplesOf(s, k)[fi], q = segs[2][1], p = bendPoint(q.p, s, fi, at, pose);
-  const p2 = bendPoint(segs[2][0].p, s, fi, segs[2][0].t, pose), along = unit(sub(p, p2));
+  const segs = samplesOf(s, k)[fi], q = segs[2][1], p = bendPoint(q.p, s, fi, at, pose, k);
+  const p2 = bendPoint(segs[2][0].p, s, fi, segs[2][0].t, pose, k), along = unit(sub(p, p2));
   // the pad faces where the palm's side faces, bent as the finger is: across the finger, toward the palm
   const palm = handDir(s, [1, 0, 0]), n = unit(sub(palm, mul(along, dot(palm, along))));
   return { p, along, n, r: q.r };
@@ -228,9 +236,13 @@ export const GRIPS = {
   bottle: round(0.031, 0.062, -0.105, 0.115, { tilt: 0.18 }),
   liquor: round(0.036, 0.062, -0.1, 0.19, { tilt: 0.18 }),
   shaker: round(0.045, 0.06, -0.06, 0.13, { tilt: 0.05 }),
+  spraycan: round(0.033, 0.06, -0.085, 0.115, { tilt: 0.04 }),
   pint: round(0.039, 0.06, -0.065, 0.085, { tilt: 0.04 }),
   can: round(0.033, 0.06, -0.05, 0.07, { tilt: 0.06 }),
   glass: round(0.038, 0.06, -0.04, 0.05, { tilt: 0.04 }),
+  // a dancer's pole (gl/room-fittings.js stage and runway, 24 mm round; actor-pole.js POLE): a full power grip round it,
+  // the bar straight across the palm, long both ways. gl/figure-reach.js polePlan turns the hand so this lies on the pole.
+  pole: round(0.024, 0.062, -0.2, 0.2, { tilt: 0.04 }),
   pipe: round(0.006, 0.062, -0.06, 0.07, { tilt: 0.3, open: [-0.1, 0.1, 0.1] }),
   lighter: { ...round(0.011, 0.06, -0.03, 0.03, { tilt: 0.1 }), parts: [{ box: [0.03, 0.006, 0.011] }] },
   food: { ...round(0.026, 0.06, -0.045, 0.05, { tilt: 0.25 }), parts: [{ ell: [0.05, 0.026, 0.028], at: [0.003, 0, 0] }] },
@@ -262,6 +274,36 @@ export const GRIPS = {
   book: flatIn([0.09, 0.008, 0.11], 0.09, { thumb: 'close', open: [-0.5, -0.3, -0.1] }),
   remote: flatIn([0.085, 0.009, 0.022], 0.07, { thumb: 'close' }),
   controller: flatIn([0.06, 0.014, 0.06], 0.075, { thumb: 'close' }),
+  // The X-90 (gl/room-held.js X90) held as a TV remote is pointed: its back in the palm, lying from the heel of the
+  // hand on the little finger's side up across to the index's knuckle, the nose (its -x) out forward past the index
+  // and thumb, the fingers wrapped round under it and the thumb along its top.
+  x90: {
+    ...flatIn([0.095, 0.0098, 0.026], 0.06, { thumb: 'close', open: [-0.05, 0, 0] }),
+    place: (s, k) => {
+      const N = handDir(s, [1, 0, 0]), nose = unit(handDir(s, [0, 1, 0.6]));
+      const grip = handAt(s, [PALM_A + 0.004 / k, 0.055, 0.004], k);
+      return frameOf(add(add(grip, mul(N, 0.0098)), mul(nose, 0.05)), mul(nose, -1), N);
+    },
+  },
+  // the X-90 lying on the open palm, its length down the hand and the nose past the fingertips: taken off the cradle
+  // with the fingers starting round it and the thumb's pad pressed down on its top, so it's held from the moment it
+  // lands, before the fingers close the rest of the way (freelook-view.js owHeldPodium 'take')
+  x90Open: {
+    ...flatIn([0.095, 0.0098, 0.026], 0.08, { open: [-0.15, -0.05, 0], pose: posed([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 1.0, 0.3, 0.2]) }),
+    place: (s, k) => {
+      const N = handDir(s, [1, 0, 0]), back = handAt(s, [PALM_A + 0.002 / k, 0.08, 0.004], k);
+      return frameOf(add(back, mul(N, 0.0098)), handDir(s, [0, -1, 0]), N);
+    },
+    // the thumb's pad pressed on the top face near its edge on the thumb's side, toward the wrist end, where the
+    // thumb lies along it without its root going into the edge (scripts/shapes/hands.mjs searched the spot)
+    thumbAt: (F, s, k, pose) => {
+      const tip = bendPoint(fingerTipsOf(s, k)[4], s, 4, 0.999, pose, k), y = 0.0098 + THUMB_PAD + 0.004;
+      const z = len(sub(fromLocal(F, [0, 0, 0.022]), tip)) < len(sub(fromLocal(F, [0, 0, -0.022]), tip)) ? 0.022 : -0.022;
+      const out = [];
+      for (const x of [0.02, 0.03, 0.04, 0.05]) for (const f of [1, 0.75]) for (const dy of [0.002, 0.004]) out.push(fromLocal(F, [x, y - 0.004 + dy, z * f]));
+      return out;
+    },
+  },
   // A wad of notes, folded, pinched up to count from.
   wad: null,
   // A mug by its handle: the index and middle through it, the thumb pressed on top, the mug's body out past the
@@ -274,7 +316,7 @@ export const GRIPS = {
     place: (s, k, pose) => {
       // the ring's middle between the index's and middle finger's first bones, both through it, the body beyond
       const S = samplesOf(s, k), qi = S[0][0][2], qm = S[1][0][2];
-      const p = lerp(bendPoint(qi.p, s, 0, qi.t, pose), bendPoint(qm.p, s, 1, qm.t, pose), 0.5), up = handDir(s, [0, 0, 1]);
+      const p = lerp(bendPoint(qi.p, s, 0, qi.t, pose, k), bendPoint(qm.p, s, 1, qm.t, pose, k), 0.5), up = handDir(s, [0, 0, 1]);
       const toPalm = handDir(s, [1, 0, 0]), ring = add(p, mul(toPalm, 0.004));
       return frameOf(add(ring, mul(toPalm, 0.058)), up, mul(toPalm, -1));
     },
@@ -334,7 +376,7 @@ function precision(kind) {
     },
     // the thumb's pad on the handle's side toward it, a little back from the index
     thumbAt: (F, s, k, pose) => {
-      const w = (pen ? 0.0045 : FORK.w / 2) + THUMB_PAD, tip = bendPoint(fingerTipsOf(s, k)[4], s, 4, 0.999, pose);
+      const w = (pen ? 0.0045 : FORK.w / 2) + THUMB_PAD, tip = bendPoint(fingerTipsOf(s, k)[4], s, 4, 0.999, pose, k);
       const a = fromLocal(F, [-0.006, 0, w]), b = fromLocal(F, [-0.006, 0, -w]);
       return len(sub(a, tip)) < len(sub(b, tip)) ? a : b;
     },
@@ -362,7 +404,7 @@ function overhand(kind) {
 // dist (its distance field), hold (the uHold cylinder, in the left hand's space, or null) }. Null for a kind with no
 // grip. Kept per kind, side and the hand's scale to the nearest hundredth.
 const MADE = new Map();
-export function gripOf(kind, side, k = 1.15) {
+export function gripOf(kind, side, k = 1) {
   const G = GRIPS[kind];
   if (!G) return null;
   const s = side > 0 ? 1 : -1, kk = Math.round(k * 100) / 100, key = kind + s + kk;
@@ -374,21 +416,31 @@ export function gripOf(kind, side, k = 1.15) {
   if (G.fingers) G.fingers(s, kk, pose, F);
   if (G.thumbAt) {
     // a pinch: the thumb's pad put on the point the grip names, then pressed home
-    const goal = G.thumbAt(F, s, kk, pose);
-    pose.set(thumbOnto(pose, s, kk, goal, dist));
+    // (a grip may name several spots: the one the thumb reaches with its bones least in the thing is kept)
+    const goals = G.thumbAt(F, s, kk, pose);
+    let best = null, bc = -Infinity;
+    for (const goal of Array.isArray(goals[0]) ? goals : [goals]) {
+      const P = thumbOnto(pose, s, kk, goal, dist), c = Math.min(...bonesClear(P, s, kk, 4, dist));
+      if (c > bc) { bc = c; best = P; }
+    }
+    pose.set(best);
   } else if (G.thumb === 'close') {
     // where it starts is searched once, at a middling hand, then the thumb closed from there on this one
-    const st = thumbStart(kind + s, pose, s, kk, dist) || [pose[POSE_THUMB], pose[POSE_THUMB + 1]];
+    const st = thumbStart(kind + s + kk, pose, s, kk, dist) || [pose[POSE_THUMB], pose[POSE_THUMB + 1]];
     pose[POSE_THUMB + 1] = st[1];
     closeOn(pose, s, kk, 4, dist, { open: [st[0], -0.3, -0.15], rate: [0.3, 1, 0.8], max: [st[0] + 0.5, 1.2, 1.25], step: 0.03 });
   }
+  // last, any finger still in the thing opened out of it, a knuckle's worth at a time from the root: a pinch's
+  // fingers behind the index were set by hand and went into a note or a card by up to a centimetre
+  // (the X-90's thumb pressed on its top may graze its edge a little more, or it's opened back off the top)
+  for (let fi = 0; fi < 5; fi++) clearOf(pose, s, kk, fi, dist, fi === 4 && kind === 'x90Open' ? 0.0019 : 0.0008);
   const hold = G.hold ? { at: [s * F.o[0], F.o[1], F.o[2]], dir: [s * F.X[0], F.X[1], F.X[2]], r: G.hold.r } : null;
   const out = { kind, side: s, k: kk, pose, frame: F, dist, hold, parts: G.parts };
   MADE.set(key, out);
   return out;
 }
 // How a grip sits, for the checks: each finger's bones' clearance (under 0 is in it) and the palm's.
-export function gripReport(kind, side, k = 1.15) {
+export function gripReport(kind, side, k = 1) {
   const g = gripOf(kind, side, k);
   if (!g) return null;
   const fingers = [0, 1, 2, 3, 4].map((fi) => bonesClear(g.pose, g.side, g.k, fi, g.dist).map((v) => +v.toFixed(4)));

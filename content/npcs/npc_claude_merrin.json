@@ -826,7 +826,8 @@
         ]
       }
     },
-    "personality": "clerk"
+    "personality": "clerk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_corbett_12b",

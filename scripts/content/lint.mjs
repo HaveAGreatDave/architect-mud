@@ -285,6 +285,12 @@ export function lintContentTree(baseDir, { tree: preRead = null } = {}) {
     };
     for (const f of entries.find(e => e.entry.table === 'zones')?.files || []) {
       const label = `zones/${f.name}`;
+      // zones.name is NOT NULL. readContentTree has already named every pure-terrain
+      // tile that omits it (derive.mjs terrainTileName), so a blank one here is a
+      // street, building or interior with nothing to derive from.
+      if (!(typeof f.data.name === 'string' && f.data.name.trim())) {
+        errors.push(`${label}: no "name", and it isn't pure terrain (map_world, not a building, terrain with a palette "place"), so none can be derived. Author a name.`);
+      }
       const check = (field, def, value) => {
         if (value === null || value === undefined || value === '') return;
         if (!resolves(def.refTable, value)) {
@@ -991,7 +997,7 @@ export function lintContentTree(baseDir, { tree: preRead = null } = {}) {
         for (const v of Object.values(z.exits || {})) {
           for (const t of (Array.isArray(v) ? v : [v])) {
             const far = zoneById.get(t);
-            if (!far || far.flags?.is_apartment || far.id.startsWith(z.id + '_')) continue;
+            if (!far || far.flags?.is_apartment || far.id.startsWith(z.id + '_') || far.flags?.private_to === z.id) continue;
             const door = doorOnPair.get([z.id, far.id].sort().join('~'));
             if (!door || !door.tags?.['lock:hololock']) bare.push(`${z.id} → ${far.id}${door ? ` (${door.id} has no hololock)` : ''}`);
           }

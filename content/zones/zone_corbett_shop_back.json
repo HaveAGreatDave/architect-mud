@@ -1,0 +1,49 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The stockroom behind Mixed Bag. Boxes are stacked to the ceiling, and the labels on them say what they held three deliveries ago.",
+  "exits": {
+    "east": "zone_corbett_shop"
+  },
+  "flags": {
+    "building_name": "Corbett Mansions",
+    "building_type": "apartment",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "d": 5.51,
+      "doors": {
+        "east": 0
+      },
+      "face": 90,
+      "h": 3.64,
+      "panes": [
+        {
+          "a": 0.08,
+          "b": 1.08,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": -1.72,
+          "b": -0.72,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.9,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 4.72
+    },
+    "world_exit_zone": "zone_district_916_906"
+  },
+  "grid_x": -2,
+  "grid_y": 2,
+  "grid_z": 0,
+  "id": "zone_corbett_shop_back",
+  "map_id": "map_int_corbett",
+  "name": "Corbett Mansions, Mixed Bag Stockroom",
+  "parent_zone": "zone_district_916_906"
+}

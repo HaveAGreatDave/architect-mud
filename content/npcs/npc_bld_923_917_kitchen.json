@@ -11,7 +11,8 @@
       "a snug tank top",
       "a lace-trimmed bra and panties"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "cook"
   },
   "home_activities": [],
   "home_zone": "zone_bld_923_917_kitchen",

@@ -2,11 +2,10 @@
   "ambient_theme": "indoors",
   "bg_color": "#1b2733",
   "color": "#e8ddc6",
-  "description": "The eighteenth floor, which is one flat: a short landing in walnut and stone, the lift behind you. Residence 18 is <b>west</b>, its east room <b>east</b>. The elevator is <b>in</b>.",
+  "description": "The eighteenth floor, which is one flat: a short landing in walnut and stone, the lift behind you. Residence 18 is <b>north</b>. The elevator is <b>in</b>.",
   "exits": {
-    "east": "zone_solenne_apt_h_e",
     "in": "zone_solenne_elevator",
-    "west": "zone_solenne_apt_h"
+    "north": "zone_solenne_apt_h_hall"
   },
   "flags": {
     "building_name": "Solenne Residences",
@@ -33,7 +32,7 @@
           ]
         ],
         "plaques": {
-          "zone_solenne_apt_h": "18"
+          "zone_solenne_apt_h_hall": "18"
         },
         "rug": false,
         "sconces": {
@@ -64,9 +63,8 @@
         }
       },
       "doors": {
-        "east": 0,
         "in": 0.05,
-        "west": 0
+        "north": 0
       },
       "face": 0,
       "finish": "fine",

@@ -372,6 +372,7 @@
       "cut": "suit",
       "facial": "stubble",
       "gear": false,
+      "grit": 0,
       "hair": [
         50,
         27,
@@ -408,8 +409,8 @@
         146,
         82
       ],
-      "smile": 0.35,
-      "spikes": 0.8,
+      "smile": 0.75,
+      "spikes": 0.3,
       "top": [
         18,
         18,

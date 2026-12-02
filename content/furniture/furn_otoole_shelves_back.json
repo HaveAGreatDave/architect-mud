@@ -15,7 +15,7 @@
     },
     "spot": {
       "wall": "back",
-      "along": -0.4
+      "along": -0.9
     }
   },
   "hp": null,

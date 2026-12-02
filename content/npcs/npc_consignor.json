@@ -158,7 +158,8 @@
       "a shell-silk blouse",
       "the quiet luxury of the truly insulated"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u2_4",

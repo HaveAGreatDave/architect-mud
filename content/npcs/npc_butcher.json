@@ -158,7 +158,8 @@
       "a blood-stiff undershirt",
       "waders and nothing to discuss"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u2_1",

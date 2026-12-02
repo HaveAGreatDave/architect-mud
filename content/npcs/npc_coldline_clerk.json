@@ -158,7 +158,8 @@
       "a fleece zipped to the chin",
       "a thermal vest and knickers"
     ],
-    "personality": "clerk"
+    "personality": "clerk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_restassured_u1_5",

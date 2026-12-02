@@ -4,10 +4,11 @@ import { lockTypePassesWhileLocked } from './locks.js';
 import { zoneDanger, DANGER_RANK } from './danger.js';
 import { allExits, neighborZoneIds, exitTargets } from './exits.js';
 import { findPath as findPathRaw, getZonesInRadius } from './pathfinding.js';
-import { enemyAttackPlayer, enemyAttackNpc, enemyAttackEnemy, pressingAttacker, mobFleeRoll } from './combat.js';
+import { enemyAttackPlayer, enemyAttackNpc, enemyAttackEnemy, pressingAttacker, mobFleeRoll, zoneAggroAllowed } from './combat.js';
 import { getEnvironmentState } from './environment.js';
 // Block arithmetic shared with the dev panel; a block may cross midnight (see the header there).
 import { DAY_KEYS as WS_DAY_KEYS, hourInBlock, workingAt } from '../../client/shared/work-schedule.js';
+import { setWorkWear, wornLayers } from '../../client/shared/work-wear.js';
 import { gameMsToReal } from './gametime.js';
 import { dispatchAction } from './actions.js';
 import { isNpcScheduledNow, getNpcStudioZone, isZoneWatched, npcNextShiftInMins } from './broadcast-bridge.js';
@@ -575,6 +576,26 @@ export function isNpcAtWork(entity) {
   return false;
 }
 
+// In their work clothes (client/shared/work-wear.js, docs/npc-clothing.md "Work clothes")? A trade that changes
+// at work wears them only on the clock at the post. One that changes at home puts them on from a little before
+// the shift, so they walk in wearing them, and keeps them on until they're home again (`_inUniform`, RAM). A
+// studio host is dressed for the slot. Sync and query-free: examine and the figure ask it.
+const DRESS_LEAD_H = 0.75;
+export function isNpcDressedForWork(entity, change = 'home') {
+  if (!entity || isEnemy(entity) || isNpcAsleep(entity)) return false;
+  if (entity.studio_zone_id || getNpcStudioZone(entity.id) || change === 'work') return isNpcAtWork(entity);
+  if (!npcHasShift(entity)) return false;
+  const env = getEnvironmentState(), hour = env.hour ?? 0;
+  const due = isVendorWorkTime(entity, env).working
+    || (hour + DRESS_LEAD_H < 24 && workingAt(entity.vendor_schedule, env.dayOfWeek % 7, hour + DRESS_LEAD_H));
+  if (due) { entity._inUniform = true; return true; }
+  if (entity._inUniform && isInOwnDwelling(entity, entityZone(entity))) entity._inUniform = false;
+  return !!entity._inUniform;
+}
+// Has a shift to go to at all: a work zone and a schedule
+export const npcHasShift = (entity) => !!(entity?.work_zone_id && entity.vendor_schedule && Object.keys(entity.vendor_schedule).length);
+setWorkWear({ onDuty: isNpcDressedForWork, hasJob: (n) => npcHasShift(n) || !!(n?.studio_zone_id || getNpcStudioZone(n?.id)) });
+
 function pickChitchatLine(entity, mode) {
   // Work or life pool by on-shift state unless forced. NPC override, else archetype; enemies use their own or null.
   const m = mode || (isNpcAtWork(entity) ? 'work' : 'life');
@@ -1113,6 +1134,7 @@ function evalCondition(node, entity) {
       if (!zone) return false;
       let players = [...zone.players].map(id => getLivePlayer(id)).filter(Boolean);
       if (entity.flags?.ignores_admins) players = players.filter(p => p.role !== 'admin');
+      players = players.filter(p => zoneAggroAllowed(entity, p));
       if (players.length) return true;
       if (entity.flags?.attacks_npcs && [...zone.npcs].some(id => { const n = world.npcs.get(id); return n && !n._dead; })) return true;
       if (entity.flags?.attacks_enemies && [...zone.enemies].some(id => { const e = world.enemies.get(id); return e && !e._dead && e.instanceId !== entity.instanceId; })) return true;
@@ -1252,7 +1274,7 @@ async function execAction(node, entity, ctx) {
           target.hp = Math.max(0, target.hp - result.damage);
           // Coalesced into the 1s flushDirtyResources batch; a per-hit UPDATE could land a stale hp.
           target._resDirty = true;
-          broadcast(null, { type: 'combat_incoming', message: result.message, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
+          broadcast(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
           if (target.hp <= 0) {
             const { handlePlayerDeath } = await import('./gameLoop.js');
             await handlePlayerDeath(target, entity);
@@ -1270,6 +1292,7 @@ async function execAction(node, entity, ctx) {
       if (!zone) break;
       let players = [...zone.players].map(id => getLivePlayer(id)).filter(Boolean);
       if (entity.flags?.ignores_admins) players = players.filter(p => p.role !== 'admin');
+      players = players.filter(p => zoneAggroAllowed(entity, p));
       const npcs = entity.flags?.attacks_npcs
         ? [...zone.npcs].map(id => world.npcs.get(id)).filter(n => n && !n._dead)
         : [];
@@ -1904,7 +1927,7 @@ async function execAction(node, entity, ctx) {
       if (!crashing && !ai.bedtimeAt && Math.random() < 0.15) {
         ai.bedtimeAt = now + 45_000 + Math.floor(Math.random() * 30_000);
         entity._undressed = true;
-        const layers = Array.isArray(entity.flags?.clothing_layers) ? entity.flags.clothing_layers : [];
+        const layers = wornLayers(entity) || [];
         const outer = layers.length > 1 ? layers[Math.min(layers.length - 2, entity._clothingPeeled || 0)] : null;
         broadcast(zoneId, { type: 'zone_event', message: outer
           ? `${entity.name} gets undressed for bed and leaves ${outer.replace(/^(?:a|an|the|his|her|their)\s+/i, 'the ')} over the back of a chair.`

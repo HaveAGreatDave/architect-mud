@@ -169,7 +169,11 @@ const flatLayouts = [];
       // in its piece may say it's a cache
       const covered = coverOf(r), pc = pieces.find((p) => p.id === r.id);
       if (covered && pc && (pc.name !== covered || pc.container || pc.verbs.length || pc.keypad)) fail(`${z.id}: ${r.id} is a covered dead drop, and its piece gives it away`);
-      if (!covered && (r.flags?.concealed || r.flags?.compartment_of) && pc) fail(`${z.id}: ${r.id} is concealed or a shelf, and it's in the payload`);
+      // a concealed piece drawn on purpose (`look.drawn: true`, the Echelon's mirrored wardrobe) stands as what it looks
+      // like: nothing in its piece may name where it goes or what it hides
+      const shown = r.flags?.concealed && r.flags?.look?.drawn === true && !r.flags?.compartment_of;
+      if (shown && pc && (pc.container || JSON.stringify(pc).match(/teleport|boudoir|hidden|secret/i))) fail(`${z.id}: ${r.id} is drawn in plain sight, and its piece gives it away`);
+      if (!covered && !shown && (r.flags?.concealed || r.flags?.compartment_of) && pc) fail(`${z.id}: ${r.id} is concealed or a shelf, and it's in the payload`);
     }
     const L = roomLayout(spec, pieces), A = L.annex, floor = L.placed.filter((p) => !p.on && !(p.arche === 'screen' && !p.crt) && !(p.arche === 'cabinet' && p.form !== 'vitrine' && p.form !== 'humidor')), box = floor.map(fp);
     if (spec.plan) flatLayouts.push({ id: z.id, L });

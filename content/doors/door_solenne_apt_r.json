@@ -1,5 +1,5 @@
 {
-  "connection_id": "conn_solenne_apt_r_south_ex4z",
+  "connection_id": "conn_solenne_hall_40r_north_hall",
   "door_type": "basic",
   "exit_dir": "south",
   "flags": {},
@@ -25,5 +25,5 @@
     }
   },
   "target_zone": "zone_solenne_hall_40r",
-  "zone_id": "zone_solenne_apt_r"
+  "zone_id": "zone_solenne_apt_r_hall"
 }

@@ -8,7 +8,7 @@
 // This module is that call, and it is the only place that knows both halves: it hands the GL pass
 // the renderer's own mesh capture, its own baked textures and its own palette, so nothing here has
 // an opinion about what a building is made of.
-import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLCloth, installGLClouds, installGLCloudVol, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, RENDER_TUNE } from '../windshield.js';
+import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLParkTrees, installGLCloth, installGLClouds, installGLCloudVol, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, RENDER_TUNE } from '../windshield.js';
 import { glWorldPass, glCloudPass, glCloudVolPass, glInteriorPass, glDisposeScene, glSkyPass } from './world.js';
 import { liteView, liteFacesFor } from './lite.js';
 import { NEAR, FAR } from './camera.js';
@@ -107,6 +107,29 @@ export function glCapabilities() {
 }
 
 let palette = null;
+// ── THE FRAME'S DEADLINE (sixty-fps.md, the frame budget) ───────────────────
+// A paint that misses a refresh by a millisecond waits a whole one, so a frame that will end at 18 ms costs
+// what one at 33 does. `frameAt` is when paintWindshield began this frame and `frameBudget` the ms it should
+// be done in (RENDER_TUNE.frameBudget; 0 is off). The GL pass's own cost is a running average per view; if
+// the time already spent plus that average would cross the budget, the frame is late, and gl/world.js lets
+// the passes that can stand in for themselves (the mirror, the prop map) take their kept copies this frame.
+// It decides only what is reused, never what is drawn, so a late frame looks like an earlier frame's, never
+// like a hole. `globalThis.__frameLate = {}` counts late frames and frames, per view.
+const GL_COST = new Map();
+function frameLate(opts, now) {
+  const B = opts.frameBudget, at = opts.frameAt;
+  if (!(B > 0) || !(at > 0)) return false;
+  const id = opts.id || 'ws', c = GL_COST.get(id) || 0;
+  const late = now - at + c > B;
+  const T = globalThis.__frameLate;
+  if (T) { const r = T[id] || (T[id] = { late: 0, frames: 0 }); r.frames++; if (late) r.late++; }
+  return late;
+}
+function glDone(opts, t0) {
+  const id = opts.id || 'ws', dt = performance.now() - t0, c = GL_COST.get(id);
+  // An average over about ten frames; a first frame or a stall of half a second isn't a cost to plan on.
+  if (dt < 500) GL_COST.set(id, c == null ? dt : c * 0.9 + dt * 0.1);
+}
 function paletteMap() {
   if (!palette) palette = new Map(wallPaletteInfo().map((p) => [p.key, p.rgb]));
   return palette;
@@ -137,6 +160,7 @@ function volumeAutoVerdict() {
 
 export function installGL(hostFor) {
   installGLFaunaInstancing(true);   // the real pass draws birds as instances — see gl/fauna.js
+  installGLParkTrees(true);         // and the park trees near the eye grown and in the wind: see gl/park-trees.js
   installGLActorMesh(true);         // …and close pavement figures as meshes — see gl/actors.js
   installGLCloth(true);             // …and socks, flags and tents as baked cloth — see gl/cloth.js
   installGLLite(liteView);          // …and GLASS Lite's baked city, asked only with glassLite on — see gl/lite.js
@@ -151,7 +175,8 @@ export function installGL(hostFor) {
     const L = opts.light || glLightState(opts.night || 0);
     const dir = L.dir || [L.sx, L.sy];
     const u = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
-    return (lastStats = glWorldPass(opts.id || host.id || 'ws', host, cells, cam, {
+    const t0 = performance.now(), late = frameLate(opts, t0);
+    lastStats = glWorldPass(opts.id || host.id || 'ws', host, cells, cam, {
       captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, palette: paletteMap(),
       // What the grid is doing to a tile's building, ANSWERED BY WINDSHIELD.JS. The mapping from
       // the wire's `pw`/`em` to a wall bake is declared there and read there by the 2-D painter;
@@ -226,6 +251,9 @@ export function installGL(hostFor) {
       glPuddle: opts.glPuddle,
       glGroundBias: opts.glGroundBias,
       glRipple: opts.glRipple,
+      glRain: opts.glRain,
+      glRain3d: opts.glRain3d,
+      glVolFog: opts.glVolFog,
       // ⚠ AND THIS ONE, which is the same paragraph again. The glint is the one term that makes a
       // wet road at night BRIGHTER anywhere; dropped here it reports 0.00% brighter at every
       // strength, which is indistinguishable from the road it was written to fix.
@@ -240,12 +268,12 @@ export function installGL(hostFor) {
       // the smear it has always used. So there is no missing picture to notice, only a feature that
       // appears to have been a no-op. `glLastFrame().mirror` reading 0 with the tune at 1 is the
       // tell, and it is reported for exactly this reason.
-      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorSlack: opts.glMirrorSlack,
+      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorSlack: opts.glMirrorSlack, glMirrorSplit: opts.glMirrorSplit,
       glMetalRefl: opts.glMetalRefl,
       // ⚠ AND SO DO THESE TWO, for the same reason and with the same failure. A material response
       // wired at the windshield end and dropped here reports 0.0% of wall pixels moved at every
       // strength — which is the third time that sentence has had to be written in this file.
-      glMat: opts.glMat, glSpec: opts.glSpec, glBump: opts.glBump,
+      glMat: opts.glMat, glSpec: opts.glSpec, glBump: opts.glBump, glDetail: opts.glDetail, glDetailFade: opts.glDetailFade, glCurtain: opts.glCurtain,
       // The city in the glass — see gl/skyline.js and RENDER_TUNE.glEnvCity.
       glEnvCity: opts.glEnvCity, glEnvDim: opts.glEnvDim,
       // ⚠ AND SO DOES THIS ONE. Fourth entry in the list this paragraph keeps having to be written
@@ -290,7 +318,7 @@ export function installGL(hostFor) {
       // the shadow on the pavement come from one source rather than two.
       glShadow: opts.glShadow, glShadowNear: opts.glShadowNear, sun: opts.sun,
       // What stands in the street, on its own near map (gl/propshadow.js). Dropped here it is off.
-      glPropShadow: opts.glPropShadow,
+      glPropShadow: opts.glPropShadow, glPropEvery: opts.glPropEvery, glLampEvery: opts.glLampEvery,
       glCloudShadow: opts.glCloudShadow,
       glSunShafts: opts.glSunShafts,
       // ...and under the street lamps (gl/lampshadow.js). Dropped here it is off.
@@ -298,6 +326,8 @@ export function installGL(hostFor) {
       curtain: opts.curtain, decals: opts.decals, strokes: opts.strokes, scatter: opts.scatter, ground: opts.ground,
       // the rooms inside the buildings near the eye (gl/interiors.js). Dropped here, no room is ever in the world.
       interiors: opts.interiors,
+      // the city from the worker's faces (gl/pano.js): the view's v.pano, { room, ground, over }
+      pano: opts.pano,
       // a balcony room's spot in its own building (room-view.js roomCut). Dropped here, the facade fills the balcony.
       cut: opts.cut,
       // ⚠ AND THE SHED BESIDE IT. Dropped here it is the gl:opts failure exactly: the sink fills,
@@ -366,7 +396,10 @@ export function installGL(hostFor) {
         envDn: u(L.shadow),
         hazeFar: opts.far, hazeNear: opts.far == null ? null : opts.far - (opts.haze || 0),
       },
-    }));
+      frameLate: late,
+    });
+    glDone(opts, t0);
+    return lastStats;
   });
   // The deck, on the same scene and the same depth buffer, from where the 2-D queue has always
   // drawn it. Its own installation because it is called at a different MOMENT — after the world
@@ -395,7 +428,7 @@ export function installGL(hostFor) {
   installGLSky((s) => { try { return glSkyPass(s.id || (hostFor && hostFor() || {}).id || 'ws', s); } catch (e) { console.warn('[glSky]', e); RENDER_TUNE.glSky = 0; return null; } });
   // The cabin, at the third moment: after the world and the deck are blitted and the bank undone.
   installGLInterior((cam, opts) => glInteriorPass(opts.id || (hostFor && hostFor() || {}).id || 'ws', cam, opts));
-  return () => { installGLWorld(null); installGLFaunaInstancing(false); installGLActorMesh(false); installGLCloth(false); installGLClouds(null); installGLCloudVol(null);installGLInterior(null); installGLDispose(null); installGLSky(null); };
+  return () => { installGLWorld(null); installGLFaunaInstancing(false); installGLParkTrees(false); installGLActorMesh(false); installGLCloth(false); installGLClouds(null); installGLCloudVol(null);installGLInterior(null); installGLDispose(null); installGLSky(null); };
 }
 
 export { RENDER_TUNE };

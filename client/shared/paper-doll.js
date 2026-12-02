@@ -305,7 +305,11 @@ export function figureWorn(items, { sex = 'male', skin = null } = {}) {
   // the gear a stranger rolls off their id (figure.js figureGear) is what you wear: knee pads only with a pair on,
   // a pouch with a bum bag, gloves with something on your hands, and no strap. The belt stays as rolled.
   const acc = top('accessory');
-  out.gear = { pads: acc.some((x) => x.g.kind === 'kneepads'), pouch: acc.some((x) => x.g.kind === 'fanny'), strap: false, gloves: top('hands').length > 0 };
+  // The weapon in your hand is strapped on while there's no fight (figure.js slungMesh): a long one across the back on
+  // a strap that comes with it and is never an item, a knife or a pistol on the belt at the right hip.
+  const wp = top('weapon_hand')[0];
+  out.slung = wp ? wp.g.kind : '';
+  out.gear = { pads: acc.some((x) => x.g.kind === 'kneepads'), pouch: acc.some((x) => x.g.kind === 'fanny'), strap: !!wp && !['knife', 'pistol'].includes(wp.g.kind), gloves: top('hands').length > 0 };
   return out;
 }
 

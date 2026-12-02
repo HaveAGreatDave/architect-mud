@@ -68,6 +68,8 @@ ENTER npc_pd_officer
 
 ACTION npc_pd_officer thumbs through a clipboard that has clearly been rained on.
 
+MOOD VALE tired
+
 VALE:
 Most nights it's not violence. Most nights it's somebody cold, or somebody owed.
 
@@ -94,6 +96,8 @@ SHOT
 A young runner is up against a wall, hands flat, breathing hard. A vacuum-sealed brick of something green sits on the pavement between him and the officer.
 SHOT_END
 
+MOOD VALE stern
+
 VALE:
 That yours?
 
@@ -113,6 +117,8 @@ Hey. Look at me. When did you last back up?
 
 ACTION npc_pd_officer waits. The answer takes a while.
 
+MOOD VALE sad
+
 VALE:
 Yeah. Well. Try not to die before Thursday, then.
 
@@ -131,10 +137,14 @@ LOWER_THIRD_END
 
 ENTER npc_gate_sergeant
 
+MOOD KESSLER stern
+
 KESSLER:
 Everybody coming into this city gets searched. Everybody. I've searched the man who signs my cheques.
 
 ENTER npc_gate_trooper
+
+MOOD QUILL happy
 
 QUILL:
 I found a knife once. In a boot. It was a really good find.
@@ -143,6 +153,8 @@ ACTION npc_gate_trooper looks at Kessler for confirmation. He does not get it.
 
 KESSLER:
 That was nine months ago, Quill.
+
+ANIM KESSLER sigh
 
 QUILL:
 It was a really good find.
@@ -164,6 +176,8 @@ TITLE finest_booking_card
 
 ENTER npc_precinct_guard
 
+MOOD KOHL bored
+
 KOHL:
 Belt. Laces. Anything sharp, anything that talks to anything else.
 
@@ -174,6 +188,8 @@ Legal property comes back when you walk. Contraband goes in the locker downstair
 
 KOHL:
 Nothing comes out of the locker downstairs.
+
+MOOD KOHL smirking
 
 SHOT
 A folded orange jumpsuit is pushed across the counter. It has been washed so many times it has gone the colour of weak tea.
@@ -195,8 +211,12 @@ SHOT
 Vale's cruiser, parked. Engine ticking as it cools. He does not get out for a long moment.
 SHOT_END
 
+MOOD VALE tired
+
 VALE:
 People ask if it gets to you.
+
+ANIM VALE sigh
 
 VALE:
 It's a job. You do the job. Then you go home and you sit in your kitchen with the light off for a bit, and then you're fine.

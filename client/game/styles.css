@@ -874,6 +874,37 @@ body.nosidebar #sidebar { display: none; }
 body.nosidebar #main { grid-template-columns: 1fr; }
 body.nosidebar #output-container { grid-column: 1; border-left: none; border-right: none; }
 
+/* ─── THE CINEMATIC INTRO (js/panels/cine-intro.js) ─────────────────────────────
+   From the cold open until you first act in the In Between the page is a film: no header, no sidebar, no log,
+   only the 3-D view and the command box; in full screen (chosen on the cold open's gate) not even the box.
+   The same grid trap as above: the track list and the column's placement are both restated. */
+body.cine-intro:not(.cine-intro-bar) #header,
+body.cine-intro #sidebar,
+body.cine-intro #mobile-hud,
+body.cine-intro #esp-banner,
+body.cine-intro #output,
+body.cine-intro #look-resize-handle,
+body.cine-intro-full #bottom-input-wrap { display: none !important; }
+body.cine-intro #main { grid-template-columns: 1fr; }
+/* the view's own corner: only its ✕, the way out of the film; the readouts and the size ladder wait for the game */
+body.cine-intro .fl-chips > :not(.fl-x) { display: none !important; }
+/* the intro's rooms (flags.room.bare, the In Between to the Collapse): the picture alone, no corner, no hint line,
+   no pack and tablet dock, no card, not even the ✕ (David, 2026-11-30) */
+.fl-bare .fl-chips,
+.fl-bare .fl-hint,
+.fl-bare .foot-dock,
+.fl-bare .ow-card { display: none !important; }
+body.cine-intro #output-container { grid-column: 1; border-left: none; border-right: none; }
+body.cine-intro #area-pane {
+	max-height: none !important;
+	height: auto !important;
+	flex: 1 1 auto;
+	padding: 0;
+	overflow: hidden;
+}
+body.cine-intro #area-content { flex: 1 1 auto; display: flex; min-height: 0; }
+#intro-cine-full { margin-top: 10px; }
+
 /* ─── THE SEAT LADDER (js/panels/seat-ladder.js): every seat in #area-pane ──────
    Free look shipped without them, on the reasoning that "the pane was already all picture" — which
    is true of the pane's CONTENTS (there is no cockpit out here to make room for) and says nothing
@@ -1749,6 +1780,15 @@ body.rainbow-sky.rainbow-triple .weather-event {
 	color: var(--green);
 	font-family: var(--font-mono, monospace);
 	text-shadow: 0 0 6px rgba(80, 255, 140, 0.35);
+}
+/* the Broadcast room's television: one word at a time, big and white (plugins/prologue playBroadcast) */
+.broadcast-line.tv-word {
+	display: inline-block;
+	color: #f4f7f2;
+	font-size: 1.6em;
+	font-weight: bold;
+	letter-spacing: 0.12em;
+	text-shadow: 0 0 10px rgba(220, 255, 235, 0.55);
 }
 /* Inline combat markup (see server/engine/combat.js) */
 .hit-part {
@@ -3013,8 +3053,10 @@ html[data-dictation="off"] #dictate-btn { display: none; }
 	color: var(--accent);
 }
 
-/* Feedback button: the settings button's box, without the spin */
-#feedback-btn {
+/* Feedback button: the settings button's box, without the spin. The cockpit's full-screen
+   button (osiris.js) takes the same box. */
+#feedback-btn, #cine-side-btn,
+#osx-big-btn {
 	background: transparent;
 	border: 1px solid var(--border);
 	color: var(--text-dim);
@@ -3026,7 +3068,8 @@ html[data-dictation="off"] #dictate-btn { display: none; }
 	transition: all 0.15s;
 	line-height: 1;
 }
-#feedback-btn:hover {
+#feedback-btn:hover, #cine-side-btn:hover,
+#osx-big-btn:hover {
 	border-color: var(--accent);
 	color: var(--accent);
 }
@@ -17558,6 +17601,12 @@ body.intro-cine-open { overflow: hidden; }
    SKIP is the opposite: the player asked for this to stop, so it stops. */
 #intro-cinematic.closing { animation: intro-cine-fadeout 1500ms ease both; }
 #intro-cinematic.closing.fast { animation-duration: 380ms; }
+/* The real ending is white: the city's dots fall into one point and it flashes (the-inbetween.md). The overlay holds
+   the white until the In Between is drawn under it, then lifts. */
+#intro-cinematic.white { background: #fff; }
+#intro-cinematic.white .intro-cine-vig, #intro-cinematic.white .intro-cine-skip { opacity: 0; transition: opacity 300ms ease; }
+#intro-cinematic.lifting { animation: intro-cine-fadeout 800ms ease both; pointer-events: none; }
+.intro-cine-logo.in.out { opacity: 0; transition: opacity 900ms ease; }
 @keyframes intro-cine-fadein  { from { opacity: 0; } to { opacity: 1; } }
 @keyframes intro-cine-fadeout { from { opacity: 1; } to { opacity: 0; } }
 #intro-cine-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -17925,6 +17974,20 @@ body.intro-cine-open { overflow: hidden; }
 	transition: opacity 1400ms ease;
 }
 .intro-cine-logo.in { opacity: 1; }
+/* Scanlines over the scrim, the login screen's CRT, faint enough that the city
+   still shows through. Static: painted once, never animated. */
+.intro-cine-logo::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background:
+		repeating-linear-gradient(180deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 3px),
+		radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.35) 100%);
+}
+/* The scanlines sit under the logo, not over it. */
+.intro-cine-logo { isolation: isolate; }
+.intro-cine-logo > * { position: relative; z-index: 1; }
 .intro-cine-markwrap {
 	position: relative;
 	width: clamp(84px, 11vw, 132px);
@@ -18036,6 +18099,27 @@ body.intro-cine-open { overflow: hidden; }
 	opacity: 0;
 	text-shadow: 0 0 40px rgba(0,0,0,0.9);
 	line-height: 1.1;
+	position: relative;
+	overflow: hidden;
+}
+/* One pass of light across the set word, after the tracking has closed. */
+.intro-cine-word::after {
+	content: '';
+	position: absolute;
+	top: 0; bottom: 0;
+	left: -40%;
+	width: 40%;
+	pointer-events: none;
+	mix-blend-mode: screen;
+	opacity: 0;
+	background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--accent, #35e0c8) 40%, rgba(255,255,255,0.5)), transparent);
+}
+.intro-cine-logo.in .intro-cine-word::after { animation: icm-sweep 1100ms cubic-bezier(.4,0,.3,1) 3650ms both; }
+@keyframes icm-sweep {
+	0%   { transform: translateX(0);    opacity: 0; }
+	15%  { opacity: 1; }
+	85%  { opacity: 1; }
+	100% { transform: translateX(350%); opacity: 0; }
 }
 /* Two movements at once: the tracking closes from wide to set (the word being
    COMPOSED), and a hard-edged wipe uncovers it left to right (the word being
@@ -18066,7 +18150,29 @@ body.intro-cine-open { overflow: hidden; }
 	height: 1px;
 	margin: clamp(14px, 2vw, 22px) 0 clamp(12px, 1.8vw, 18px);
 	background: rgba(200, 214, 212, 0.14);
-	overflow: hidden;
+	overflow: visible;
+}
+/* A bright head riding the fill, so the bar reads as a meter moving. */
+.intro-cine-rule::after {
+	content: '';
+	position: absolute;
+	top: -1px;
+	left: 0;
+	width: 6px;
+	height: 3px;
+	margin-left: -3px;
+	border-radius: 2px;
+	pointer-events: none;
+	opacity: 0;
+	background: color-mix(in srgb, var(--accent, #35e0c8) 60%, #fff);
+	box-shadow: 0 0 8px var(--accent, #35e0c8), 0 0 16px var(--accent, #35e0c8);
+}
+.intro-cine-logo.in .intro-cine-rule::after { animation: icm-rule-dot 1200ms cubic-bezier(.3,.8,.3,1) 2900ms both; }
+@keyframes icm-rule-dot {
+	0%   { left: 0;    opacity: 0; }
+	10%  { opacity: 1; }
+	80%  { opacity: 1; }
+	100% { left: 100%; opacity: 0; }
 }
 .intro-cine-rule i {
 	position: absolute;
@@ -18096,29 +18202,40 @@ body.intro-cine-open { overflow: hidden; }
 .intro-cine-fine {
 	position: relative;
 	font-family: var(--font-mono, 'Courier New', monospace);
-	font-size: clamp(8.5px, 1vw, 10.5px);
+	/* one line always, both versions: the longer B line used to wrap to two and A to one, so the swap jumped.
+	   Shrinks with a narrow screen instead of wrapping (each line is about 46em wide) */
+	font-size: min(10.5px, max(8.5px, 1vw), 1.9vw);
 	letter-spacing: 0.22em;
+	white-space: nowrap;
 	margin-top: clamp(12px, 1.8vw, 18px);
-	color: rgba(200,214,212,0.30);
+	color: rgba(222,234,232,0.78);
+	text-shadow: 0 0 6px rgba(0,0,0,0.8);
 	opacity: 0;
 	text-align: center;
-	padding: 0 6vw;
+	padding: 0;
 }
 /* The two small-print lines are stacked exactly on top of each other, so the
    swap is a swap and not a reflow. B is on screen for about a fifth of a second
-   and reads slightly hotter, which is the only tell that it happened at all. */
+   in the same colour as A: only the words change, so it reads as a misread,
+   not a flash. A hotter colour here read as a rendering glitch. */
 .intro-cine-fine .icm-fine-b {
 	position: absolute;
-	left: 0; right: 0; top: 0;
-	padding: 0 6vw;
-	color: color-mix(in srgb, var(--accent, #35e0c8) 62%, #fff);
+	left: 50%; top: 0;
+	transform: translateX(-50%);
 	opacity: 0;
 }
 .intro-cine-logo.in .icm-fine-a { animation: icm-fine-a 2600ms steps(1, end) 4300ms both; }
 .intro-cine-logo.in .icm-fine-b { animation: icm-fine-b 2600ms steps(1, end) 4300ms both; }
 @keyframes icm-fine-a { 0%, 43% { opacity: 1; } 44%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
 @keyframes icm-fine-b { 0%, 43% { opacity: 0; } 44%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-.intro-cine-logo.in .intro-cine-welcome { animation: icm-rise 1200ms ease 3200ms both; }
+/* The welcome brightens once as it arrives, then settles. One short line, so
+   animating its text-shadow costs nothing worth measuring. */
+.intro-cine-logo.in .intro-cine-welcome { animation: icm-rise 1200ms ease 3200ms both, icm-welcome-glow 1800ms ease 3500ms both; }
+@keyframes icm-welcome-glow {
+	0%   { text-shadow: 0 0 0 transparent; }
+	40%  { text-shadow: 0 0 14px color-mix(in srgb, var(--accent, #35e0c8) 70%, transparent); }
+	100% { text-shadow: 0 0 4px color-mix(in srgb, var(--accent, #35e0c8) 20%, transparent); }
+}
 .intro-cine-logo.in .intro-cine-fine    { animation: icm-rise 1400ms ease 4100ms both; }
 @keyframes icm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -18151,6 +18268,8 @@ body.intro-cine-open { overflow: hidden; }
 	.intro-cine-logo.in .intro-cine-fine { animation: none; opacity: 1; transform: none; }
 	.intro-cine-logo.in .icm-fine-a { animation: none; opacity: 1; }
 	.intro-cine-logo.in .icm-fine-b { animation: none; opacity: 0; }
+	.intro-cine-logo.in .intro-cine-word::after,
+	.intro-cine-logo.in .intro-cine-rule::after { animation: none; opacity: 0; }
 }
 
 /* ── Container item action menu ──────────────────────────────────────────────
@@ -20651,3 +20770,58 @@ input[aria-invalid="true"]::placeholder { color: var(--red); opacity: 0.8; }
 .door-sign-hack { border-color: #3a8fa8 !important; color: #1f6a80 !important; }
 .door-sign-hack:hover { background: #1f6a80 !important; color: #efe6cf !important; }
 @keyframes door-sign-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Login-screen settings: a cog in the corner and a small panel under it. */
+#auth-settings-btn {
+	position: fixed; top: 12px; right: 12px; z-index: 2;
+	background: var(--bg2); color: var(--text-dim); border: 1px solid var(--border);
+	border-radius: 6px; width: 36px; height: 36px; font-size: 1.125rem; cursor: pointer;
+}
+#auth-settings-btn:hover, #auth-settings-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+#auth-settings {
+	position: fixed; top: 56px; right: 12px; z-index: 2;
+	width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 72px); overflow-y: auto;
+	background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+	padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+#auth-settings[hidden] { display: none; }
+.auth-set-head { font-size: 0.625rem; letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); margin: 10px 0 6px; }
+.auth-set-head:first-child { margin-top: 0; }
+.auth-set-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.auth-set-row .settings-opt {
+	flex: 1; background: transparent; color: var(--text); border: 1px solid var(--border);
+	border-radius: 4px; padding: 5px 6px; cursor: pointer; font: inherit; font-size: 0.75rem;
+}
+.auth-set-row .settings-opt.selected { border-color: var(--accent); color: var(--accent); }
+
+/* ── The Architect's captions (js/panels/architect-head.js) ─────────────────
+   Over everything, floating windows included: nothing may cover what it says. Words in {braces} in a line are the
+   ones it doesn't say aloud; they're shown breaking up, mostly noise, the real word showing through now and then. */
+.architect-caption {
+  position: fixed; left: 50%; bottom: 8vh; transform: translateX(-50%);
+  max-width: min(84vw, 980px); padding: 0.55em 1.1em 0.6em;
+  background: linear-gradient(180deg, rgba(2, 14, 18, 0.86), rgba(0, 6, 9, 0.92));
+  border: 1px solid rgba(56, 242, 255, 0.35); border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 6px 28px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(56, 242, 255, 0.07);
+  color: #dffcff; font: 600 clamp(16px, 2.2vw, 27px)/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.015em; text-align: center; text-wrap: balance;
+  text-shadow: 0 0 1px #38f2ff, 0 0 9px rgba(56, 242, 255, 0.45), 0 1px 2px #000;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  pointer-events: none; z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.architect-caption.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+.architect-caption .w { opacity: 0.18; transition: opacity 0.18s ease; }
+.architect-caption .w.said { opacity: 1; }
+.architect-caption .hid {
+  display: inline-block; position: relative; color: #ff3d6e; font-family: Consolas, "Cascadia Mono", monospace;
+  text-shadow: -2px 0 rgba(56, 242, 255, 0.85), 2px 0 rgba(255, 40, 120, 0.85);
+  animation: arch-glitch 0.19s steps(2) infinite;
+}
+.architect-caption .hid.real { color: #dffcff; font-family: inherit; }
+@keyframes arch-glitch {
+  0% { transform: translate(0, 0) skewX(0); clip-path: inset(0 0 0 0); }
+  25% { transform: translate(-2px, 1px) skewX(-8deg); clip-path: inset(10% 0 45% 0); }
+  50% { transform: translate(2px, -1px) skewX(6deg); clip-path: inset(50% 0 5% 0); }
+  75% { transform: translate(-1px, 0) skewX(0); clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) { .architect-caption .hid { animation: none; } }

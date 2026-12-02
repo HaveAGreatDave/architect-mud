@@ -1,6 +1,8 @@
 // ONE WORLD · A ROOM'S PEOPLE (docs/proposals/one-world-interiors.md, phase C). Walking a building's rooms in GLASS, the
-// people in the room you're in are stood where the Room Stage would stand them and handed to the street's figure
-// (windshield.js drawRoomPeople), dressed by the same token as on the street (client/shared/person-token.js).
+// people in the room you're in are stood where the Room Stage would stand them and drawn as it draws them, the close-up
+// figure (roomBodies, freelook-view.js owFigTick); roomPeopleRecords is the street's crowd body for the same spots
+// (windshield.js drawRoomPeople, dressed by client/shared/person-token.js), which stands in for anybody whose figure
+// isn't built yet and places their speech.
 //
 // Where somebody is, from what the server sent on `room_view` and `room_people` (plugins/roomstage peopleIn): on a
 // seat of the piece they sit or lie on, at the post the server gave them (`at`, `face`, `lift`), or on clear floor
@@ -8,7 +10,7 @@
 // Pure but for the spots it keeps, so nobody shuffles when somebody comes in.
 // Walking in and out (`came` and `gone` on `room_people`) is noteMoves: from the doorway to their spot, or their spot
 // to the doorway, at the Stage's pace (room-stage.js noteMoves, MOVE_SPEED) on the street body's walk.
-// ⚠ LYING ISN'T DRAWN YET: the street's body has no lying clip, and somebody stood up in a bed is worse than nobody.
+// Lying down is lyingBodies': the street's body has no lying clip, so roomPeopleRecords leaves them out.
 import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, pathAt, pathLength, openingInside } from '../../../shared/room-layout.js';
 import { token } from '../../../shared/person-token.js';
 import { playerFigure } from '../../../shared/player-figure.js';
@@ -148,8 +150,12 @@ export function roomPeopleRecords(room, people, you = null, walks = null, now = 
   for (const q of [...placed, ...moving.values()]) {
     if (q.pose === 'lie') continue;
     // somebody drawn close up even standing (flags.figure.closeup: the In Between's attendant) is closeupBodies'
-    if ((q.p.figure?.closeup || closeupAlso.has(q.p.id)) && !q.walk) continue;
-    const g0 = L.groundAt ? L.groundAt(q.at[0], q.at[1]) || 0 : 0;
+    // (an escort never, walking or not: he's printed into each room, and drawn whole on his way in he flashed first)
+    if (((q.p.figure?.closeup || closeupAlso.has(q.p.id)) && !q.walk) || q.p.escort) continue;
+    // where their feet go (`baseAt`: the floor, a stair's tread, a pit), as the Room Stage's placeOf has it; never
+    // groundAt, which is a walker's floor and takes the top of a piece's climb, so somebody sat on a sofa or a chair (their
+    // seat spot is inside it) was raised by the whole seat and sat at standing height. A stool's raise is `lift`
+    const g0 = (L.baseAt || L.groundAt) ? (L.baseAt || L.groundAt)(q.at[0], q.at[1]) || 0 : 0;
     const W = L.world(q.at[0], q.at[1], g0 + (q.lift || 0)), P = roomPt(room.M, W);
     const Q = roomPt(room.M, [W[0] + Math.sin(q.yaw), W[1], W[2] + Math.cos(q.yaw)]);
     const p = q.p, g = p.figure || (p.look ? playerFigure(p.look) : null);
@@ -185,6 +191,52 @@ export function closeupBodies(L, people, you = null) {
     return { id: p.id, at: q.at, yaw: q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', sculpt: true, sex: p.sex, figure: p.figure, wear: p.wear, feel: p.feel,
       manner: p.manner, mood: p.mood, ...(q.seat ? { seat: q.seat } : {}), ...(p.clip ? { clip: p.clip } : {}) };
   });
+}
+
+// EVERYBODY IN THE ROOM CLOSE UP (feedback: no low-detail people in a room). The street's crowd body has no face to
+// speak with and stood in every room walked in GLASS; now whoever's standing, sitting or walking is a close-up body for
+// figurePeople, as the Stage's bodiesNow makes them, and the crowd keeps only whoever's figure isn't built yet
+// (freelook-view.js owFigTick, `figTok`). `ROOM_FIGURES.on` false (`__roomFigures(false)`) puts the crowd back.
+// Lying down and flags.figure.closeup stay with lyingBodies and closeupBodies, so nobody is drawn twice.
+export const ROOM_FIGURES = { on: true };
+if (typeof window !== 'undefined') window.__roomFigures = (on = !ROOM_FIGURES.on) => (ROOM_FIGURES.on = !!on);
+// a player's settled look from their MORPHEX columns, one object per look, so the figure's key stays put between frames
+const figs = new Map();
+function figOf(p) {
+  if (p.figure || !p.look) return p.figure;
+  const k = JSON.stringify(p.look);
+  let f = figs.get(k);
+  if (!f) { if (figs.size > 64) figs.clear(); f = playerFigure(p.look); figs.set(k, f); }
+  return f;
+}
+// `walks` and `routes` as roomPeopleRecords takes them; a walker's `walked` is how far they've come, for their step.
+// `face` ({ name, at: [u, v] }): who you're talking to turns to face you where you stand, stood still, as the Stage's
+// room-talk.js faceYou has them
+export function roomBodies(L, people, you = null, walks = null, now = 0, routes = null, face = null) {
+  if (!L) return [];
+  const moving = new Map();
+  if (walks) for (const [id, w] of walks) {
+    const k = Math.min(1, (now - w.t0) / w.ms);
+    if (k >= 1) continue;
+    const at = pathAt(w.path, k * w.len);
+    moving.set(id, { p: w.p, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', walk: true, gone: k * w.len });
+  }
+  if (routes) for (const [id, r] of routes) {
+    const who = (people || []).find((x) => x.id === id);
+    if (!who || moving.has(id) || id === you || who.annex) continue;
+    const k = Math.min(1, (now - r.t0) / r.ms), at = pathAt(r.path, k * r.len);
+    moving.set(id, { p: who, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', walk: k < 1, gone: k * r.len });
+  }
+  const out = [];
+  for (const q of [...placePeople(L, people, you).filter((x) => !moving.has(x.p.id)), ...moving.values()]) {
+    const p = q.p;
+    if (!p || q.pose === 'lie' || p.escort || ((p.figure?.closeup || closeupAlso.has(p.id)) && !q.walk)) continue;
+    const turn = face?.at && !q.walk && q.pose !== 'sit' && String(p.name || '').toLowerCase() === String(face.name || '').toLowerCase();
+    out.push({ id: p.id, name: p.name, at: q.at, yaw: turn ? roomYaw(L, face.at[0] - q.at[0], face.at[1] - q.at[1]) : q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', ...(q.seat ? { seat: q.seat } : {}), ...(q.lift ? { lift: q.lift } : {}),
+      ...(q.walk ? { clip: 'walk', walked: q.gone } : p.clip ? { clip: p.clip } : {}), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel,
+      ...(p.gait ? { gait: p.gait } : {}), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood, meal: p.meal, order: p.order, ...(p.bar ? { bar: p.bar } : {}) });
+  }
+  return out;
 }
 
 // The person you're facing and near enough to talk to, as the Room Stage's personAimed has it (room-walk.js `sight`:

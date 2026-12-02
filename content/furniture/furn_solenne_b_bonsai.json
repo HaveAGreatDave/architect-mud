@@ -7,7 +7,12 @@
     "look": {
       "arche": "prop",
       "form": "bonsai"
-    }
+    },
+    "spot": {
+      "along": 0.6,
+      "wall": "front"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

@@ -406,6 +406,14 @@ export function preVeil(id, rect, { place = null, ttl = 9000, delay = 0, z = 900
   wrap._ttl = setTimeout(() => dropPreVeil(id), ttl);
   return wrap;
 }
+// A pre-veil somebody has said they'll drop themselves (dispatch.js roomVeilOff): its ttl starts again at `ttl`, so it
+// can't lapse while the view under it is still building and show that view's own veil, a second loading screen.
+export function holdPreVeil(id, ttl) {
+  const wrap = preOf(el(id));
+  if (!wrap || wrap._adopted) return;
+  clearTimeout(wrap._ttl);
+  wrap._ttl = setTimeout(() => dropPreVeil(id), ttl);
+}
 // A pre-veil nobody took, faded off (or gone at once).
 export function dropPreVeil(id, now = false) {
   const wrap = preOf(el(id));

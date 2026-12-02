@@ -3,9 +3,9 @@
   "ambient_theme": "indoors",
   "bg_color": "#2b3a34",
   "color": "#e8ddc7",
-  "description": "Residence 24, the whole twenty-fourth floor and the room upstairs: glass down the west side and the city turning slowly past it as the light shifts. A card table by the bar, the kitchen in grey stone, the heating underfoot. The silence is total. This is what money buys when it stops needing to prove anything. The landing is <b>east</b>; the stair goes <b>up</b>.",
+  "description": "Residence 24, the whole twenty-fourth floor and the room upstairs: glass down the west side and the city turning slowly past it as the light shifts. A card table by the bar, the kitchen in grey stone, the heating underfoot. The silence is total. This is what money buys when it stops needing to prove anything. The hall and the landing are both <b>east</b>; the stair goes <b>up</b>.",
   "exits": {
-    "east": "zone_solenne_hall_38",
+    "east": "zone_solenne_apt_b_hall",
     "in": "zone_solenne_apt_b_bath",
     "up": "zone_solenne_apt_b_up"
   },
@@ -31,7 +31,7 @@
         }
       },
       "doors": {
-        "east": 1.67
+        "east": 4.29
       },
       "ensuite": {
         "d": 2.6,

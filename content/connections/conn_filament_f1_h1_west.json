@@ -1,0 +1,9 @@
+{
+  "a": "zone_filament_f1_h1",
+  "b": "zone_filament_landing",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_filament_f1_h1_west",
+  "lockable": false,
+  "one_way": false
+}

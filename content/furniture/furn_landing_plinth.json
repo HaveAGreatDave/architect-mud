@@ -11,7 +11,12 @@
       ],
       "dress": "orchid",
       "form": "plinth"
-    }
+    },
+    "spot": {
+      "along": 1.8,
+      "wall": "left"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

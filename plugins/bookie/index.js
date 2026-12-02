@@ -18,10 +18,10 @@ import { randomUUID } from 'crypto';
 import { createWorkGate } from '../../server/engine/worklist.js';
 import { query } from '../../server/models/db.js';
 import { adjustCredits } from '../../server/engine/economy.js';
-import { getZoneNpcs, getLivePlayer } from '../../server/engine/world.js';
+import { getZoneNpcs, getLivePlayer, getZoneFurniture } from '../../server/engine/world.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { dispatchAction } from '../../server/engine/actions.js';
-import { on } from '../../server/engine/events.js';
+import { on, emit } from '../../server/engine/events.js';
 import { schedule } from '../../server/engine/scheduler.js';
 
 const BOOK_OPEN_MS = 4 * 60 * 1000;   // the book shuts four minutes into an airing
@@ -77,8 +77,35 @@ on('sports.game', (g) => {
   // Price it off the table now, once per game. Until this lands the book is shut.
   dispatchAction({ type: 'sportsleague.getStandings', params: { sport: g.sport || 'baseball' } })
     .catch(() => null)
-    .then(res => { entry.line = lineFor(g.away, g.home, res?.rows); });
+    .then(res => { entry.line = lineFor(g.away, g.home, res?.rows); boardChanged(); });
+  // and again when the book shuts and when the game's over, so the board in the room says so
+  if (entry.openUntil > now) setTimeout(boardChanged, entry.openUntil - now + 500).unref?.();
+  if (g.endsAtMs > now) setTimeout(boardChanged, g.endsAtMs - now + 500).unref?.();
 });
+
+// ── THE BOARD IN THE ROOM ────────────────────────────────────────────────────
+// The window a bookie works (furniture `flags.book_window`) carries the board for the Room Stage
+// (plugins/roomstage `room.boards`): each game on the air, both prices and whether the book's still taking money.
+// gl/room-book.js chalks it up over the window, and the window's card offers a slip on each open side, each the
+// ordinary `punt`. It decides nothing: the price on a slip is the one punt reads when it's written. RAM only.
+const bookZones = new Set();   // rooms that have asked for a board, so a change goes to them
+function boardOf(now = Date.now()) {
+  return liveGames().map((g) => ({
+    sport: g.sport || 'baseball', away: g.away, home: g.home,
+    ...(g.line ? { awayOdds: g.line.away, homeOdds: g.line.home, awayRec: recordOf(g.line.awayRow), homeRec: recordOf(g.line.homeRow) } : {}),
+    open: !!g.line && now < g.openUntil,
+  }));
+}
+function roomBoards(zoneId) {
+  const win = getZoneFurniture(zoneId).find((f) => f.flags?.book_window);
+  if (!win) return undefined;
+  bookZones.add(zoneId);
+  const bookie = getZoneNpcs(zoneId).find((n) => n?.flags?.bookie);
+  return { [win.id]: { book: { by: bookie?.name || null, games: bookie ? boardOf() : [], min: MIN_PUNT, max: MAX_PUNT } } };
+}
+function boardChanged() {
+  for (const zoneId of bookZones) emit('room.boardChanged', { zoneId });
+}
 
 // Games still on the air, soonest-ending first.
 function liveGames() {
@@ -207,7 +234,8 @@ schedule('1m', settleDue);
 setTimeout(() => settleDue().catch(e => console.error('[bookie] boot settle error:', e.message)), 10000);
 
 export const commands = { odds: cmdOdds, punt: cmdPunt, slips: cmdSlips };
+export const hooks = { 'room.boards': roomBoards };
 
-export const _test = { strength, homeWinProb, priceOf, lineFor, parsePunt, pickTeam, games, VIG };
+export const _test = { strength, homeWinProb, priceOf, lineFor, parsePunt, pickTeam, games, VIG, boardOf, roomBoards };
 
 console.log('[bookie] Plugin loaded.');

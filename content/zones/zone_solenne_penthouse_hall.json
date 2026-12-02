@@ -1,0 +1,80 @@
+{
+  "ambient_theme": "indoors",
+  "bg_color": "#242a33",
+  "color": "#efe4cd",
+  "description": "The penthouse's own hall, walnut and stone, glass at the north end. The flat is <b>west</b>, the east room <b>east</b>, and the front door to the landing <b>south</b>.",
+  "exits": {
+    "south": "zone_solenne_ph_landing",
+    "west": "zone_solenne_penthouse",
+    "east": "zone_solenne_penthouse_e"
+  },
+  "flags": {
+    "building_name": "Solenne Residences",
+    "floor": "stone",
+    "is_interior": true,
+    "private_to": "zone_solenne_penthouse",
+    "room": {
+      "balcony": false,
+      "d": 5.42,
+      "decor": {
+        "ceiling": {
+          "band": 0.42,
+          "drop": 0.16,
+          "hex": "#efeae0",
+          "kind": "cove",
+          "trim": "#b8913e"
+        },
+        "downlights": false,
+        "rug": false,
+        "walls": [
+          {
+            "hex": "#ece6da",
+            "kind": "limestone",
+            "on": [
+              "back",
+              "left",
+              "right"
+            ]
+          },
+          {
+            "hex": "#8a6a44",
+            "kind": "bronze",
+            "on": [
+              "front"
+            ],
+            "pitch": 1.3
+          }
+        ]
+      },
+      "doors": {
+        "south": 0,
+        "west": -1.36,
+        "east": -0.36
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "stone",
+      "h": 3.2,
+      "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#efeae0",
+        "trim": "#17130f",
+        "wall": "#d8d2c6"
+      },
+      "w": 2.3,
+      "windowless": false,
+      "glass": [
+        "front"
+      ]
+    }
+  },
+  "grid_x": 0,
+  "grid_y": -2,
+  "grid_z": 28,
+  "id": "zone_solenne_penthouse_hall",
+  "map_id": "map_int_solenne",
+  "marker": "28",
+  "name": "The Penthouse, the hall",
+  "parent_zone": "zone_district_914_908"
+}

@@ -311,3 +311,9 @@ then. The verb reads `kitPlace`, so it matches what's drawn. Walking is unchange
   their own models. The cables stay out under the "infrastructure, not clutter" decision.
 - Nothing about movement has changed for players: trucks still drive the full road width, and walking
   costs nothing (phase 4).
+
+## In the rain
+
+Wet, the kit's lane holds puddles in a world-fixed field (`kitWet`, gl/solids.js, the marks' wet branch). Since 2026-11-30 they mirror the street's reflection buffer, the one the ground's puddles read, so the signs and windows over the lane show in them at night; before that they held only the sky's gradient, which at night is next to black. The buffer goes to the solids layer on the main pass only (`kitRefl` in gl/world.js), because the mirror pass draws the solids into it. While it rains, drops land in the puddles and rings bend what they show, on the kit and on the ground alike (`glRain`, following the rain falling now rather than the wetness; `rainForce` pins it for a bench).
+
+The rain itself falls in the world too (gl/rain.js, `glRain3d`): one instanced draw of drops in the air from 2 m to 28 m ahead of the eye, added as light, depth-tested so a building in front hides the rain behind it, and none under a roof. The 2-D rain over the view stays for the streaks on the glass and the far curtain. A drop adds light and never alpha, or it would make the sky behind the GL buffer solid.

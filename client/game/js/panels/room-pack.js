@@ -1,3 +1,4 @@
+import { formatGrams } from '/shared/settings.js';
 // THE PACK: the Room Stage's own inventory. What you carry, on a grid; what you wear, on you. Opened from the Pack
 // button, I, P (on what you can eat and drink) or a wardrobe's Change clothes, over the room. It never opens the tablet.
 //
@@ -40,7 +41,7 @@ const VERB_LABEL = { eat: 'Eat', drink: 'Drink', use: 'Use', read: 'Read', open:
 const LEAVES = new Set(['read', 'open', 'play']);
 const SLOT_LABEL = { head: 'Head', torso: 'Body', hands: 'Hands', legs: 'Legs', feet: 'Feet', accessory: 'Accessory', weapon_hand: 'In hand' };
 const LAYER_LABEL = { 1: 'underwear', 2: 'clothes', 3: 'armour' };
-const fmtW = (g) => { g = Number(g) || 0; return g < 1000 ? `${Math.round(g)} g` : `${Math.round(g / 100) / 10} kg`; };
+const fmtW = (g) => formatGrams(g, ' ');
 
 // What a row is for, for the tabs.
 const isWear = (it) => !!it.slot;

@@ -1,0 +1,66 @@
+// detail-smoke: the material detail's layers tile, keep their base's colour, and every GLASS family has a row
+// (docs/proposals/material-detail.md). Paints each family small, in Node, with no DOM, database or port; writes nothing.
+//
+//   node scripts/gl/detail-smoke.mjs
+//
+// Fails if:
+//   - a layer doesn't wrap: the step across its edge is well over the steps inside it, in either direction
+//   - a layer's albedo multiplier has a mean more than 1% off neutral (it would shift a palette's tone)
+//   - a decoded normal leans the wrong way against its height, or is flat everywhere (the bump did nothing)
+//   - a MAT_BRDF row in windshield.js has no entry in GLASS_DETAIL (null is an entry), or an entry names no family
+//   - the GLSL chunk reads its arrays with texture( rather than textureGrad(
+import { readFileSync } from 'node:fs';
+import { DETAIL_FAMILIES, DETAIL_METRES, GLASS_DETAIL, paintFamily } from '../../client/game/js/panels/gl/core/detail/families.js';
+import { DETAIL_GLSL } from '../../client/game/js/panels/gl/core/glsl/detail.js';
+
+let fails = 0;
+const fail = (m) => { fails++; console.log('  ✗ ' + m); };
+const N = 64;
+
+for (const f of DETAIL_FAMILIES) {
+  if (!(DETAIL_METRES[f] > 0)) fail(f + ': no DETAIL_METRES');
+  const { a } = paintFamily(f, N);
+  let mean = 0;
+  for (let i = 0; i < N * N; i++) mean += a[i * 4];
+  mean /= N * N;
+  if (Math.abs(mean - 128) > 1.28) fail(f + ': albedo multiplier mean ' + mean.toFixed(1) + ', not 128');
+  // the wrap: the mean step across the seam against the mean step between neighbours inside, on the height
+  const h = (x, y) => a[(((y + N) % N) * N + ((x + N) % N)) * 4 + 3];
+  for (const [name, step] of [['u', (x, y) => [x + 1, y]], ['v', (x, y) => [x, y + 1]]]) {
+    let seam = 0, inner = 0;
+    for (let k = 0; k < N; k++) {
+      const [sx, sy] = name === 'u' ? [N - 1, k] : [k, N - 1];
+      const [s2x, s2y] = step(sx, sy);
+      seam += Math.abs(h(sx, sy) - h(s2x, s2y));
+      for (let j = 0; j < N - 1; j++) {
+        const [ix, iy] = name === 'u' ? [j, k] : [k, j], [i2x, i2y] = step(ix, iy);
+        inner += Math.abs(h(ix, iy) - h(i2x, i2y));
+      }
+    }
+    seam /= N; inner /= N * (N - 1);
+    if (seam > inner * 2.5 + 2) fail(f + ': does not wrap along ' + name + ' (seam ' + seam.toFixed(1) + ', inner ' + inner.toFixed(1) + ')');
+  }
+  // the normal against the height: x should fall as height rises along u
+  let agree = 0, lean = 0;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dh = h(x + 1, y) - h(x - 1, y), nx = a[(y * N + x) * 4 + 1] - 128;
+    if (dh && nx) agree += Math.sign(-dh) === Math.sign(nx) ? 1 : -1;
+    lean += Math.abs(nx) + Math.abs(a[(y * N + x) * 4 + 2] - 128);
+  }
+  if (agree < 0) fail(f + ': its normal leans against its height');
+  if (lean / (N * N) < 0.5) fail(f + ': its normal is flat everywhere');
+}
+
+// every MAT_BRDF row has a detail entry
+const ws = readFileSync(new URL('../../client/game/js/panels/windshield.js', import.meta.url), 'utf8');
+const block = ws.slice(ws.indexOf('const MAT_BRDF = {'), ws.indexOf('\n};', ws.indexOf('const MAT_BRDF = {')));
+const rows = [...block.matchAll(/^\s+'?([a-z][a-z ]*?)'?:\s*\[/gm)].map((m) => m[1]);
+if (rows.length < 10) fail('found only ' + rows.length + ' MAT_BRDF rows: the parse is stale');
+for (const r of rows) {
+  if (!(r in GLASS_DETAIL)) fail('MAT_BRDF row "' + r + '" has no GLASS_DETAIL entry (null for none)');
+  else if (GLASS_DETAIL[r] && !DETAIL_FAMILIES.includes(GLASS_DETAIL[r])) fail('GLASS_DETAIL "' + r + '" names no family: ' + GLASS_DETAIL[r]);
+}
+if (/texture\(uDet/.test(DETAIL_GLSL)) fail('the detail chunk reads its arrays with texture(, not textureGrad(');
+
+if (fails) { console.log('detail-smoke: ' + fails + ' failed'); process.exit(1); }
+console.log('✓ detail-smoke: ' + DETAIL_FAMILIES.length + ' families tile and keep their mean; ' + rows.length + ' GLASS families mapped.');

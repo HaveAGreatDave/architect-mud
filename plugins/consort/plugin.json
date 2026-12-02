@@ -6,7 +6,8 @@
     "npc.talk",
     "furniture.describe",
     "player.say",
-    "room.npcTouch"
+    "room.npcTouch",
+    "room.npcStage"
   ],
   "commands": [
     "beckon",

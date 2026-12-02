@@ -26,6 +26,11 @@
       "item_cigarettes",
       "item_platinum_cigar"
     ],
+    "spot": {
+      "along": 2.26,
+      "wall": "left"
+    },
+    "spot_staff": true,
     "vend_cooldown_s": 0,
     "vend_line": "You lift one out of the box.",
     "vend_menu": [

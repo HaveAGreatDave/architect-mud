@@ -247,6 +247,7 @@ export function kitWalk(h, X, Y, zRaw, now, win, frugal) {
 // press for the car if it's gone down and wait; step in and send it down; ride it; step out of the door and
 // round the tower. Nobody steps into a moving car or out of one between floors, or walks through a tower wall.
 const TW = M(KIT_M.TOWER_W / 2), TL = M(KIT_M.TOWER_L / 2), HU = M(KIT_M.DECK_W / 2);
+const PRESS_BACK = M(0.25), PRESS_SIDE = M(0.28);   // a short arm back from the post, and a shoulder to its left
 const DOOR_OUT = M(0.45), ROUND = M(0.55), CAR_REST = KERB_H + M(0.12), EPS = 1e-4;
 export const KIT_LIFT = {
   linger: 0.3,        // the share who stop at the rail up on the deck
@@ -288,18 +289,28 @@ function bridgeStep(s, b, left, now, next) {
   const toward = (u, v) => { const [lu, lv] = toL(b, s.x, s.y), p = toW(b, u, v, 0), q = toW(b, lu, lv, 0); return [p[0] - q[0], p[1] - q[1]]; };
   const nearDoor = doorV(b.here, b.s), farDoor = doorV(b.there, -b.s);
   const at = (u, v, z) => { const p = toW(b, u, v, z); s.x = p[0]; s.y = p[1]; s.z = z; };
+  // Where to stand at a call post (street-kit.js kitLiftButtons): facing the tower, the post at the right hand,
+  // as most people press. World y grows south, so right of facing (fx, fy) is (-fy, fx).
+  const pressSpot = (pu, pv, sv, z) => {
+    const P = toW(b, pu, pv, z), F = toW(b, pu, pv + sv, z), fx = F[0] - P[0], fy = F[1] - P[1];
+    return [P[0] - fx * PRESS_BACK + fy * PRESS_SIDE, P[1] - fy * PRESS_BACK - fx * PRESS_SIDE, z];
+  };
+  const footPress = () => pressSpot(BRIDGE_U + TL + M(0.35), b.here - b.s * (TW + M(0.25)), b.s, KERB_H);
+  const topPress = () => pressSpot(BRIDGE_U + TL - M(0.05), b.there + b.s * (TW + M(0.35)), -b.s, DECK_Z1);
+  const faceTower = (sv) => { const p = toW(b, 0, 0, 0), q = toW(b, 0, sv, 0); return [q[0] - p[0], q[1] - p[1]]; };
   for (let guard = 0; guard < 12; guard++) {
     switch (B.stage) {
       case 0:   // round to the near door
         left = walkQ(s, B.q, left);
         if (B.q.length) return { left: 0 };
+        if (!B.atPost) { B.atPost = true; B.q = [footPress()]; continue; }
         B.stage = 1; B.t = now;
         continue;
       case 1: { // at the foot: the car down with its doors open, or press for it
-        if (carZ() <= CAR_REST + EPS && kitLiftShow(b.key, now) === 'idle') { B.stage = 2; B.q = [toW(b, BRIDGE_U, b.here, CAR_REST)]; continue; }
+        if (carZ() <= CAR_REST + EPS && kitLiftShow(b.key, now) === 'idle') { B.stage = 2; B.q = [toW(b, BRIDGE_U, nearDoor, KERB_H), toW(b, BRIDGE_U, b.here, CAR_REST)]; continue; }
         if (now - B.called > 4000) { kitLiftCall(b.key, 'call-bottom', now); B.called = now; }
         if (now - B.t > KIT_LIFT.giveUp * 1000) { s.br = null; s.path = null; return { left: 0 }; }
-        return { left: 0, face: toward(BRIDGE_U, b.here) };
+        return { left: 0, face: faceTower(b.s) };
       }
       case 2:   // stepping in; if somebody else sends it first, back out and wait
         if (carZ() > CAR_REST + EPS) { at(BRIDGE_U, nearDoor, KERB_H); B.stage = 1; B.t = now; return { left: 0 }; }
@@ -337,15 +348,16 @@ function bridgeStep(s, b, left, now, next) {
         if (now < B.rail.until) return { left: 0, face: toward(BRIDGE_U + B.rail.side, B.rail.v) };
         B.stage = 6; B.q = [toW(b, BRIDGE_U, B.rail.v, DECK_Z1), toW(b, BRIDGE_U, farDoor, DECK_Z1)];
         continue;
-      case 6:   // over to the far door
+      case 6:   // over to the far door, then to its call post
         left = walkQ(s, B.q, left);
         if (B.q.length) return { left: 0 };
+        if (!B.atTop) { B.atTop = true; B.q = [topPress()]; continue; }
         B.stage = 7; B.called = -1e9;
         continue;
       case 7:   // at the top: hold the car up here or fetch it
         if (now - B.called > 2000) { kitLiftCall(b.key, 'call-top', now); B.called = now; }
-        if (carZ() >= DECK_Z1 - EPS && kitLiftShow(b.key, now) === 'up') { B.stage = 8; B.q = [toW(b, BRIDGE_U, b.there, DECK_Z1)]; continue; }
-        return { left: 0, face: toward(BRIDGE_U, b.there) };
+        if (carZ() >= DECK_Z1 - EPS && kitLiftShow(b.key, now) === 'up') { B.stage = 8; B.q = [toW(b, BRIDGE_U, farDoor, DECK_Z1), toW(b, BRIDGE_U, b.there, DECK_Z1)]; continue; }
+        return { left: 0, face: faceTower(-b.s) };
       case 8:   // stepping in up top, holding the doors; if it goes first, back to the door
         if (carZ() < DECK_Z1 - EPS) { at(BRIDGE_U, farDoor, DECK_Z1); B.stage = 7; return { left: 0 }; }
         kitLiftCall(b.key, 'call-top', now);

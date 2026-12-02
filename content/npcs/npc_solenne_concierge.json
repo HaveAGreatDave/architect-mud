@@ -146,7 +146,8 @@
       "a Solenne lapel pin in brushed brass"
     ],
     "personality": "official",
-    "post": "furn_solenne_concierge_desk"
+    "post": "furn_solenne_concierge_desk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_403",

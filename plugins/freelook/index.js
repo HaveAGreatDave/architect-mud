@@ -47,7 +47,7 @@ import { schedule } from '../../server/engine/scheduler.js';
 import { on } from '../../server/engine/events.js';
 import { mapWindow, skyState, FLIGHT_RADIUS, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear } from '../flight/state.js';
 import { streetActors, token } from '../../server/engine/street-actors.js';
-import { streetDoorsNear, buildingRoomsNear, placeRooms, PLACE_AT } from '../roomstage/index.js';
+import { streetDoorsNear, buildingRoomsNear, placeRooms, PLACE_AT, buildingOfRoom, streetDoorOf } from '../roomstage/index.js';
 
 // The same roster the fireworks command takes, and deliberately not the narrower `role === 'admin'`
 // the helm console uses: the helm steers a boat and this looks at a wall, so the people who build
@@ -148,11 +148,28 @@ export function hereFor(player) {
 }
 // On foot: the rooms of each building with a Stage within INTERIOR_R tiles, not sent to this player yet, for the client to
 // draw inside the city (docs/proposals/one-world-interiors.md). From the roomstage plugin's cache, never a query.
+// The room whose floor picks a tall building's band: yours, or in a lift car the landing it's riding to or parked at
+// (plugins/elevator `_elevator` / `_elevatorAt`), since the car is one zone on every floor.
+function bandZone(p) {
+  if (!p) return null;
+  const z = p.current_zone, ride = p._elevator, at = p._elevatorAt;
+  if (ride?.carZone === z && ride.floor?.zone) return ride.floor.zone;
+  if (at?.car === z && at.zone) return at.zone;
+  return z || null;
+}
 function interiorsFor(gx, gy, pid) {
   if (pid == null) return {};
-  const sent = roomsSent.get(pid) || new Set(), fresh = buildingRoomsNear(gx, gy, INTERIOR_R).filter((b) => !sent.has(b.tile.x + ',' + b.tile.y));
+  // a tall building comes a few floors at a time (roomstage floorBand), so its key carries the floor: a new floor sends
+  // it again, and the client replaces the building's rooms with the new set
+  const keyOf = (b) => b.tile.x + ',' + b.tile.y + (b.band != null ? '@' + b.band : '');
+  const sent = roomsSent.get(pid) || new Set(), fresh = buildingRoomsNear(gx, gy, INTERIOR_R, bandZone(getLivePlayer(pid))).filter((b) => !sent.has(keyOf(b)));
   if (!fresh.length) return {};
-  for (const b of fresh) sent.add(b.tile.x + ',' + b.tile.y);
+  for (const b of fresh) {
+    // only one floor's set of a building stands as sent, so walking back down sends that one again
+    const tile = b.tile.x + ',' + b.tile.y;
+    for (const k of sent) if (k === tile || k.startsWith(tile + '@')) sent.delete(k);
+    sent.add(keyOf(b));
+  }
   roomsSent.set(pid, sent);
   return { interiors: fresh };
 }
@@ -472,6 +489,22 @@ on('roomstage.indoors', ({ player }) => {
 // ⚠ A MOVE THE VIEW DIDN'T MAKE IS `moved`. A typed `north`, a click on the minimap, a GPS walk, a step the pacing
 // queue held, being dragged: the server moved you and the view has to follow, or the text map and the 3-D eye are on
 // different tiles. Only a footstep's own answer (opts.footTo) leaves the eye where it is.
+// ⚠ A LIFT RIDE CHANGES YOUR FLOOR AND NOT YOUR ROOM. A tall building's rooms come a floor band at a time (roomstage
+// floorBand), and indoors nothing re-centres, so a ride past the band landed in a copy of the car the page didn't have:
+// the car never moved and its doors opened on nothing you could step onto (2026-11-25). As the doors shut, the band at
+// the floor it's going to goes to the rider (client freelookInteriors), built during the ride. Once a ride, never a tick.
+on('elevator.boarded', ({ player }) => {
+  const p = player?.id ? getLivePlayer(player.id) : null, bld = p && buildingOfRoom(p.current_zone);
+  const f = bld && getZone(streetDoorOf(bld.b.entry));
+  if (!f || !Number.isFinite(f.grid_x) || !Number.isFinite(f.grid_y)) return;
+  const tile = f.grid_x + ',' + f.grid_y;
+  const mine = buildingRoomsNear(f.grid_x, f.grid_y, 0, bandZone(p)).filter((b) => b.tile.x === f.grid_x && b.tile.y === f.grid_y && b.band != null);
+  if (!mine.length) return;
+  const sent = roomsSent.get(p.id) || new Set();
+  for (const k of sent) if (k === tile || k.startsWith(tile + '@')) sent.delete(k);
+  sent.add(tile + '@' + mine[0].band); roomsSent.set(p.id, sent);
+  sendToPlayer(p.id, { type: 'freelook_interiors', interiors: mine });
+});
 on('zone.entered', ({ actor, zone, opts }) => {
   const v = actor?.id ? viewers.get(actor.id) : null;
   if (!v?.foot) return;
@@ -545,7 +578,14 @@ async function cmdFootstep(args, raw, player) {
   if (!to) { back(); return null; }
   const dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
   const r = await cmdMove(dir, player, getBroadcast(), { footTo: to.id, targetZoneId: to.id });
-  if (!r || r.type === 'error' || player.current_zone === here.id) back(r?.type === 'error' ? r.message : null);
+  if (!r || r.type === 'error' || player.current_zone === here.id) { back(r?.type === 'error' ? r.message : null); return r; }
+  // ⚠ UP A SHIP'S LADDER, ON IN THROUGH HER DOOR. On foot the only way onto a vessel's tile is her accommodation ladder
+  // (freelook-view.js ladderAt), which comes up at her boarding door, so the step aboard goes on into the room her `in`
+  // reaches (the Echelon's foyer) and the view stands you inside it. Her weather deck stays a typed place.
+  if (to.flags?.vessel && player.current_zone === to.id && to.exits?.in) {
+    const r2 = await cmdMove('in', player, getBroadcast());
+    if (r2 && r2.type !== 'error') return r2;
+  }
   return r;
 }
 

@@ -1,0 +1,107 @@
+{
+  "bays": [
+    {
+      "kind": "sash",
+      "pitch": 2.4,
+      "side": "south",
+      "storeys": [
+        0,
+        8
+      ],
+      "w": 1.1,
+      "y0": 0.9,
+      "y1": 2.3
+    },
+    {
+      "kind": "sash",
+      "pitch": 2.4,
+      "side": "north",
+      "storeys": [
+        0,
+        8
+      ],
+      "w": 1.1,
+      "y0": 0.9,
+      "y1": 2.3
+    },
+    {
+      "kind": "sash",
+      "pitch": 2.4,
+      "side": "east",
+      "storeys": [
+        0,
+        8
+      ],
+      "w": 1.1,
+      "y0": 0.9,
+      "y1": 2.3
+    },
+    {
+      "kind": "sash",
+      "pitch": 2.4,
+      "side": "west",
+      "storeys": [
+        0,
+        8
+      ],
+      "w": 1.1,
+      "y0": 0.9,
+      "y1": 2.3
+    }
+  ],
+  "building_type": "apartment",
+  "door": {
+    "at": 0,
+    "side": "south"
+  },
+  "facade": "zone_district_897_905",
+  "finish": "worn",
+  "floors": [
+    1
+  ],
+  "ground_h": 5.07,
+  "ids": {
+    "f1": "landing",
+    "lobby": "stair",
+    "u0_e": "unit_2",
+    "u0_w": "unit_1",
+    "u1_1": "unit_3",
+    "u1_3": "unit_4"
+  },
+  "layout": "tenement",
+  "masses": [
+    {
+      "rect": [
+        -8.5,
+        8.5,
+        -8.5,
+        8.5
+      ],
+      "storeys": [
+        0,
+        1
+      ]
+    },
+    {
+      "rect": [
+        -7.44,
+        7.44,
+        -7.44,
+        7.44
+      ],
+      "storeys": [
+        1,
+        8
+      ]
+    }
+  ],
+  "note": "Measured from the apartment arm GLASS draws it with (type:apartment in building-shapes.js, eight floors by TYPE_FLOORS) at 897,905 through skyline-scale.js buildingScale, at 17.9 m a tile unit (the Yards fit calibrates it): a 5.07 m ground floor 17 m square, storeys of 2.97 m in a 14.9 m shaft above it to 25.9 m, and a 9.7 m roof block that is no storey. The door is in the middle of the south front on Filament Street. The rooms are on the ground floor and the first, as they were: the floors over them are empty.",
+  "roof": {},
+  "shared": [],
+  "slug": "filament",
+  "storey_h": 2.97,
+  "tile": [
+    897,
+    905
+  ]
+}

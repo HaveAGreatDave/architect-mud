@@ -15,9 +15,10 @@
       "wood": "#8a6a4a"
     },
     "spot": {
-      "along": 2.5,
+      "along": -2.96,
       "wall": "front"
-    }
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

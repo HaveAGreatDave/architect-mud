@@ -232,7 +232,8 @@
       "a shirt with a pen in the breast pocket that has leaked",
       "corduroy trousers and soft shoes"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_treblemaker_shop",

@@ -1,0 +1,50 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A long, low flat in the podium behind the letting office. The chrome fins outside cut the window into strips, and it was let furnished, so the furniture is the estate's.",
+  "exits": {
+    "north": "zone_hf_chainfree_lobby"
+  },
+  "flags": {
+    "building_name": "8 Kettle Lane",
+    "building_type": "bead_tower",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 300,
+    "room": {
+      "d": 5.96,
+      "doors": {
+        "north": 1.66
+      },
+      "face": 180,
+      "h": 4.6,
+      "panes": [
+        {
+          "a": 0.9,
+          "b": 4.5,
+          "kind": "curtain",
+          "wall": "right",
+          "y0": 0.3,
+          "y1": 3.2
+        }
+      ],
+      "studio": false,
+      "w": 14.6
+    },
+    "window": {
+      "description": "A floor-to-ceiling pane looking north up Kettle Lane. It's triple-glazed, so the lane is silent.",
+      "light": 0.7,
+      "name": "the window",
+      "visibility": 0.85
+    },
+    "world_exit_zone": "zone_district_900_914"
+  },
+  "grid_x": 0,
+  "grid_y": 2,
+  "grid_z": 0,
+  "id": "zone_hf_chainfree_u0_s",
+  "map_id": "map_int_hf_chainfree",
+  "marker": "G1",
+  "name": "8 Kettle Lane, Ground Floor Flat South",
+  "parent_zone": "zone_district_900_914"
+}

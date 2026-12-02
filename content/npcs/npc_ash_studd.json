@@ -226,7 +226,8 @@
       "a flannel shirt and a scarf he does not take off",
       "stiff trousers and boots with the laces replaced by wire at the top",
       "a vest and long underthings"
-    ]
+    ],
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_ash_furnace",

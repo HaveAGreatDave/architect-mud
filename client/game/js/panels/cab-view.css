@@ -1043,7 +1043,7 @@ body.freecam-idle .cab-wrap.cab-freecam .cab-freecam-hint{opacity:0;pointer-even
 body.bigscreen .cab-wrap .cab-controls > *:not(.cab-sr){display:none !important}
 body.bigscreen .cab-wrap .cab-controls{padding:0;border-top:0;background:none}
 body.bigscreen .cab-wrap .cab-controls::before{display:none}
-body.bigscreen .cab-wrap > *:not(.ws-wrap):not(.cab-controls){display:none !important}
+body.bigscreen .cab-wrap > *:not(.ws-wrap):not(.cab-controls):not(.hud-keep){display:none !important}
 /* '.ws-label' is the truck's name in the corner, which is a caption, so it goes.
    ⚠ THE A-PILLARS STAY, WHICH IS WHERE THIS PARTS COMPANY WITH THE FREECAM RULE ABOVE. That one
    drops '.ws-frame''s ::after because the camera is no longer behind the windscreen, so the

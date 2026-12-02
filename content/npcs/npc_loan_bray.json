@@ -211,7 +211,8 @@
       "a shirt laundered somewhere that charges for it",
       "polished shoes that have been resoled rather than replaced"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_loanwolf_office",

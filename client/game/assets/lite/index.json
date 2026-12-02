@@ -14,31 +14,31 @@
    "cy": 30,
    "tiles": 10,
    "bytes": 62560,
-   "hash": "9099ccbb21a28933"
+   "hash": "853f3c8d64e78273"
   },
   {
    "file": "c_24_30.bin",
    "cx": 24,
    "cy": 30,
    "tiles": 17,
-   "bytes": 188316,
-   "hash": "b57c6bad615e7a15"
+   "bytes": 188320,
+   "hash": "51334d39563b96d4"
   },
   {
    "file": "c_27_28.bin",
    "cx": 27,
    "cy": 28,
    "tiles": 77,
-   "bytes": 2318532,
-   "hash": "1c9525e99f58b48f"
+   "bytes": 2318512,
+   "hash": "18ede3abf78e366c"
   },
   {
    "file": "c_28_28.bin",
    "cx": 28,
    "cy": 28,
    "tiles": 200,
-   "bytes": 5681312,
-   "hash": "e094812558c37dd1"
+   "bytes": 5658912,
+   "hash": "9ec3a32ae1d58740"
   },
   {
    "file": "c_28_32.bin",
@@ -61,8 +61,8 @@
    "cx": 37,
    "cy": 29,
    "tiles": 29,
-   "bytes": 124748,
-   "hash": "5e5e3cb04c522962"
+   "bytes": 124760,
+   "hash": "48d7fef478b8380b"
   },
   {
    "file": "c_38_29.bin",
@@ -70,7 +70,7 @@
    "cy": 29,
    "tiles": 62,
    "bytes": 389700,
-   "hash": "3adacd9830e2045e"
+   "hash": "92665f4520bcf0c0"
   }
  ]
 }

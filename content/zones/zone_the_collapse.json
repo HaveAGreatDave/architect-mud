@@ -19,13 +19,27 @@
       "w": 12,
       "d": 12,
       "h": 4,
+      "hidden_until": "broadcast_onward",
       "void": "collapse",
       "studio": false,
       "balcony": false,
+      "bare": true,
       "windowless": true,
       "decor": {
         "rug": false
-      }
+      },
+      "escort": {
+        "npc": "npc_attendant_inbetween",
+        "at": [
+          1.7,
+          4.8
+        ],
+        "face": [
+          0,
+          1
+        ]
+      },
+      "dim": 0.1
     }
   },
   "grid_x": 0,

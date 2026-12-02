@@ -14,6 +14,9 @@
     "fill              map/minimap background for the tile",
     "text              glyph colour, when the terrain dictates one (road markings).",
     "                  null lets the renderer pick by luminance, as it does today.",
+    "place             the name a pure-terrain tile goes by when its file has no",
+    "                  name: \"<place> X:<x> Y:<y>\" (terrainTileName in derive.mjs).",
+    "                  Absent on streets, lots, docks and the sewer, which are named.",
     "glyph             marker fallback. null = blank tile, which is what painted",
     "                  ground looks like now: a seamless expanse, marker dropped.",
     "minimap_class     CSS class suffix the game client applies (terr-<class>)",
@@ -129,6 +132,7 @@
     },
     "grass": {
       "label": "Grass",
+      "place": "Grasslands",
       "fill": "#2f3a26",
       "text": null,
       "glyph": null,
@@ -145,6 +149,7 @@
     },
     "forest": {
       "label": "Forest",
+      "place": "Woodland",
       "fill": "#1e3a22",
       "text": null,
       "glyph": null,
@@ -161,6 +166,7 @@
     },
     "sand": {
       "label": "Sand",
+      "place": "Sand Flats",
       "fill": "#c2b280",
       "text": null,
       "glyph": null,
@@ -169,6 +175,7 @@
     },
     "gravel": {
       "label": "Gravel",
+      "place": "Gravel Beds",
       "fill": "#7d7a73",
       "text": null,
       "glyph": null,
@@ -185,6 +192,7 @@
     },
     "water": {
       "label": "Water",
+      "place": "Open Water",
       "fill": "#1d3b52",
       "text": null,
       "glyph": null,
@@ -199,6 +207,7 @@
     },
     "scrub": {
       "label": "Scrubland",
+      "place": "Scrubland",
       "fill": "#6f7248",
       "text": null,
       "glyph": null,
@@ -207,6 +216,7 @@
     },
     "redrock": {
       "label": "Red Rock",
+      "place": "Red Rock",
       "fill": "#6f3524",
       "text": null,
       "glyph": null,
@@ -215,6 +225,7 @@
     },
     "hardpan": {
       "label": "Hardpan",
+      "place": "Hardpan",
       "fill": "#b8ab90",
       "text": null,
       "glyph": null,
@@ -223,6 +234,7 @@
     },
     "alkali": {
       "label": "Alkali Flat",
+      "place": "Alkali Flat",
       "fill": "#d9d5c8",
       "text": null,
       "glyph": null,
@@ -231,6 +243,7 @@
     },
     "plateau": {
       "label": "Plateau",
+      "place": "Plateau",
       "fill": "#7a4029",
       "text": null,
       "glyph": null,
@@ -240,6 +253,7 @@
     },
     "basalt": {
       "label": "Basalt",
+      "place": "Basalt Field",
       "fill": "#33323a",
       "text": null,
       "glyph": null,
@@ -248,6 +262,7 @@
     },
     "deadwood": {
       "label": "Dead Stand",
+      "place": "Dead Stand",
       "fill": "#4a4034",
       "text": null,
       "glyph": null,
@@ -256,6 +271,7 @@
     },
     "sinter": {
       "label": "Sinter Crust",
+      "place": "Sinter Crust",
       "fill": "#c9b878",
       "text": null,
       "glyph": null,
@@ -267,6 +283,7 @@
     },
     "hotspring": {
       "label": "Hot Spring",
+      "place": "Hot Spring",
       "fill": "#3f8b84",
       "text": null,
       "glyph": null,
@@ -282,6 +299,7 @@
     },
     "ramp": {
       "label": "Ramp",
+      "place": "Rock Ramp",
       "fill": "#9a6238",
       "text": null,
       "glyph": null,
@@ -291,6 +309,7 @@
     },
     "cliff": {
       "label": "Cliff Face",
+      "place": "Cliff Face",
       "fill": "#5c3224",
       "text": "#c8836a",
       "glyph": null,
@@ -305,6 +324,7 @@
     },
     "scree": {
       "label": "Scree Slope",
+      "place": "Scree Slope",
       "fill": "#8a5a3e",
       "text": "#e2b18f",
       "glyph": null,
@@ -320,6 +340,7 @@
     },
     "ash": {
       "label": "Ash",
+      "place": "Ash Flats",
       "fill": "#4f4b47",
       "text": null,
       "glyph": null,
@@ -328,6 +349,7 @@
     },
     "marsh": {
       "label": "Marsh",
+      "place": "Marsh",
       "fill": "#4d5a30",
       "text": null,
       "glyph": null,
@@ -347,6 +369,7 @@
     },
     "underwater": {
       "label": "Underwater",
+      "place": "Underwater",
       "fill": "#14283a",
       "text": null,
       "glyph": null,

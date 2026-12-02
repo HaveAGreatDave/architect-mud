@@ -18,7 +18,7 @@
   "ambient_theme": "indoors",
   "bg_color": "#2a2620",
   "color": "#d8c8a0",
-  "description": "A low, windowless room in dying neon and old smoke, over a paisley carpet that hides blood and ash. Felt tables ring a cashier's cage bolted to the floor. It smells of spilled liquor and ozone. Behind the machines, a door with no handle. Under a green-shaded lamp by the cage, an old woman deals a hand-shuffled game and calls every card aloud.",
+  "description": "A low, windowless room in dying neon and old smoke, over a paisley carpet that hides blood and ash. Slot machines line one wall. The cashier's cage and the bookie's window are barred into the back, with the odds chalked up beside it. It smells of spilled liquor and ozone. Behind the machines, a door with no handle. Under a green-shaded lamp by the cage, an old woman deals a hand-shuffled game and calls every card aloud.",
   "exits": {
     "north": "zone_district_921_910"
   },
@@ -28,11 +28,220 @@
     "floor": "boards",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 13,
+      "decor": {
+        "doors": [
+          {
+            "at": -5.5,
+            "finish": "steel",
+            "w": 1,
+            "wall": "back"
+          }
+        ],
+        "fans": [
+          [
+            0,
+            4.5,
+            0.7
+          ],
+          [
+            0,
+            9,
+            0.7
+          ]
+        ],
+        "litter": [
+          {
+            "at": [
+              -4.6,
+              4.6
+            ],
+            "n": 22,
+            "r": [
+              0.8,
+              1.8
+            ],
+            "seed": 3
+          },
+          {
+            "at": [
+              2.4,
+              6.5
+            ],
+            "n": 14,
+            "r": [
+              1.8,
+              1.4
+            ],
+            "seed": 9
+          }
+        ],
+        "neon": [
+          {
+            "at": 1.5,
+            "h": 0.36,
+            "hex": "#ff3e8a",
+            "lamp": 0.25,
+            "text": "THE LUCKY BASTARD",
+            "wall": "back",
+            "y": 3.7
+          },
+          {
+            "at": 4.6,
+            "h": 0.3,
+            "hex": "#ffc24a",
+            "lamp": 0.15,
+            "text": "SLOTS",
+            "wall": "left",
+            "y": 3.2
+          }
+        ],
+        "payphone": [
+          {
+            "at": 2.2,
+            "note": "OUT OF ORDER",
+            "wall": "right",
+            "y": 1.5
+          }
+        ],
+        "pendants": [
+          {
+            "at": [
+              2.4,
+              6.5
+            ],
+            "k": 0.8,
+            "kind": "card",
+            "len": 1.6,
+            "tint": [
+              0.95,
+              1.12,
+              0.85
+            ],
+            "y": 1.75
+          },
+          {
+            "at": [
+              -3,
+              3
+            ],
+            "k": 0.4,
+            "kind": "school",
+            "tint": [
+              1.15,
+              0.85,
+              0.75
+            ],
+            "y": 3.2
+          },
+          {
+            "at": [
+              -3,
+              9
+            ],
+            "k": 0.4,
+            "kind": "school",
+            "tint": [
+              1.15,
+              0.85,
+              0.75
+            ],
+            "y": 3.2
+          },
+          {
+            "at": [
+              4.5,
+              11
+            ],
+            "k": 0.4,
+            "kind": "school",
+            "tint": [
+              1.15,
+              0.92,
+              0.7
+            ],
+            "y": 3.2
+          }
+        ],
+        "salon": [
+          {
+            "at": 6,
+            "h": 1,
+            "seed": 13,
+            "w": 1.6,
+            "wall": "right",
+            "y": 2.5
+          }
+        ],
+        "signs": [
+          {
+            "along": -5.5,
+            "h": 0.12,
+            "hex": "#f2efe4",
+            "plate": true,
+            "plateHex": "#5a1414",
+            "text": "STAFF ONLY",
+            "wall": "back",
+            "y": 2.5
+          },
+          {
+            "along": -1.5,
+            "h": 0.14,
+            "hex": "#161206",
+            "plate": true,
+            "plateHex": "#c8a050",
+            "text": "NO MARKERS",
+            "wall": "back",
+            "y": 3.05
+          },
+          {
+            "along": 9.5,
+            "h": 0.12,
+            "hex": "#161206",
+            "plate": true,
+            "plateHex": "#c8a050",
+            "text": "HOUSE KEEPS 7%",
+            "wall": "right",
+            "y": 2.6
+          }
+        ],
+        "walls": {
+          "hex": "#5a2e3c",
+          "kind": "walnut",
+          "rail": 1.1,
+          "trim": "#8a7a4a",
+          "y1": 1.1
+        }
+      },
+      "doors": {
+        "north": 0
+      },
+      "face": 0,
+      "h": 4.5,
+      "street_door": {
+        "fanlight": true,
+        "glass": "#7a4a5a",
+        "kind": "swing",
+        "trim": "#8a7a4a",
+        "w": 2
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#2a2024",
+        "floor": "#3a2a22",
+        "trim": "#8a7a4a",
+        "wall": "#4a2a36"
+      },
+      "w": 14,
+      "windowless": true
+    },
     "window": {
-      "description": "A full-height pane onto the street, kept just clean enough to trade through. Whatever the weather is doing out there, it's doing it in plain view.",
-      "light": 0.85,
-      "name": "the shopfront window",
-      "visibility": 0.9
+      "description": "Two brass-framed glass doors under the marquee, the street pink in the neon past them.",
+      "light": 0.35,
+      "name": "the glass doors",
+      "visibility": 0.5
     },
     "world_exit_zone": "zone_district_921_910"
   },

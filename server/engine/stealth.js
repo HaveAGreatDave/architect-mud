@@ -35,6 +35,7 @@ import { impairmentOf } from './impairment.js';
 import { mutationNumber } from './mutations.js';
 import { getPosture } from './posture.js';
 import { emit } from './events.js';
+import { getZone } from './world.js';
 
 const r8 = () => 1 + Math.floor(Math.random() * 8);
 
@@ -63,7 +64,14 @@ export function clearNotices(sneakerId) { noticedBy.delete(sneakerId); }
  */
 export function isHiddenFrom(person, viewerId) {
   if (!person || !viewerId || person.id === viewerId) return false;
+  // a room where everybody is alone (`flags.room.alone`, the In Between): another player is never seen in it
+  if (person.handle && aloneIn(person.current_zone)) return true;
   return isSneaking(person) && !hasNoticed(person.id, viewerId);
+}
+
+/** A room each player is in on their own: other players in it are neither listed nor drawn. NPCs still are. */
+export function aloneIn(zoneId) {
+  return !!(zoneId && getZone(zoneId)?.flags?.room?.alone);
 }
 
 export function hasNoticed(sneakerId, observerId) {

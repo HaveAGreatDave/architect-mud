@@ -2,12 +2,13 @@
   "ambient_events": [],
   "ambient_theme": "indoors",
   "bg_color": "#2b2620",
-  "description": "A stone stair going up into the dark, worn into a shallow trough at the middle of every tread. The tiles on the wall are the municipal green of somewhere you would rather not be treated, cracked and scrubbed to a shine at hand height. Post for eleven flats sits on the sill in four leaning piles, sorted by somebody with a system.",
+  "description": "A stone stair going up into the dark, worn into a shallow trough at the middle of every tread. The tiles on the wall are the municipal green of somewhere you would rather not be treated, cracked and scrubbed to a shine at hand height. Post for six flats sits on the sill in four leaning piles, sorted by somebody with a system.",
   "exits": {
+    "down": "zone_util_zone_filament_stair",
     "east": "zone_filament_unit_2",
-    "north": "zone_filament_unit_1",
     "south": "zone_district_897_905",
-    "up": "zone_filament_landing"
+    "up": "zone_filament_landing",
+    "west": "zone_filament_unit_1"
   },
   "flags": {
     "building_name": "Filament Buildings",
@@ -15,6 +16,105 @@
     "floor": "tile",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 16.4,
+      "decor": {
+        "chalk": [
+          {
+            "at": 1.5,
+            "h": 0.8,
+            "title": "Rent Due",
+            "w": 0.7,
+            "wall": "right",
+            "y": 1.7
+          }
+        ],
+        "damp": [
+          {
+            "at": [
+              0.9,
+              15.61
+            ],
+            "r": 0.46
+          },
+          {
+            "at": [
+              -0.54,
+              2.14
+            ],
+            "r": 0.35
+          }
+        ],
+        "payphone": [
+          {
+            "at": 1.2,
+            "note": true,
+            "wall": "left",
+            "y": 1.45
+          }
+        ],
+        "runner": {
+          "hex": "#3a2a24"
+        },
+        "torn": [
+          {
+            "along": 8.95,
+            "n": 3,
+            "seed": 18,
+            "wall": "left",
+            "y": 1.7
+          }
+        ],
+        "walls": {
+          "hex": "#4a3a2a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2a2018",
+          "y1": 1
+        }
+      },
+      "doors": {
+        "east": 1.89,
+        "south": 0.67,
+        "up": [
+          0.67,
+          8.2
+        ],
+        "west": -1.89
+      },
+      "face": 180,
+      "h": 5.07,
+      "panes": [
+        {
+          "a": -0.02,
+          "b": 1.08,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.3
+        },
+        {
+          "a": -0.02,
+          "b": 1.08,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.9,
+          "y1": 2.3
+        }
+      ],
+      "street_door": {
+        "kind": "single",
+        "w": 1
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#5a4a3a",
+        "ceiling": "#9a907e",
+        "trim": "#3a2e24",
+        "wall": "#8a7c66"
+      },
+      "w": 3.46
+    },
     "world_exit_zone": "zone_district_897_905"
   },
   "grid_x": 0,

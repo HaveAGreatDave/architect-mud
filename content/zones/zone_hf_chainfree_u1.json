@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "A single room and a bathroom off it, curved on the outside wall because the whole building is, with a kitchen run along the flat side and a bed space at the window end. Everything in it is new and nothing in it has been chosen: the units are the estate standard, the floor is the estate standard, and the tap makes a noise on first opening that the brochure did not mention. It is a good flat. Nobody has ever slept in it.",
+  "description": "A single room with a kitchen along one wall and the bed at the window end. Everything is the estate standard, and the tap bangs when you first turn it on. The window looks north up Kettle Lane to the boulevard.",
   "exits": {
     "south": "zone_hf_chainfree_landing"
   },
@@ -12,17 +12,54 @@
     "is_building": true,
     "is_interior": true,
     "rent_cost": 200,
+    "room": {
+      "d": 3.76,
+      "doors": {
+        "south": -0.65
+      },
+      "face": 0,
+      "floor_m": 11.4,
+      "h": 3.4,
+      "panes": [
+        {
+          "a": 0.5,
+          "b": 3.1,
+          "kind": "curtain",
+          "wall": "right",
+          "y0": 0.1,
+          "y1": 3
+        },
+        {
+          "a": -2.87,
+          "b": -0.27,
+          "kind": "curtain",
+          "wall": "front",
+          "y0": 0.1,
+          "y1": 3
+        },
+        {
+          "a": 0.13,
+          "b": 2.73,
+          "kind": "curtain",
+          "wall": "front",
+          "y0": 0.1,
+          "y1": 3
+        }
+      ],
+      "studio": false,
+      "w": 6.46
+    },
     "window": {
-      "description": "The outside of the bead, north-facing, looking up Kettle Lane toward the boulevard and over the top of the low buildings on Sorrel Way. Cold light, even light, and the glass is triple-glazed so the lane is silent.",
+      "description": "A floor-to-ceiling pane looking north up Kettle Lane. It's triple-glazed, so the lane is silent.",
       "light": 0.7,
-      "name": "the curved window",
+      "name": "the window",
       "visibility": 0.85
     },
     "world_exit_zone": "zone_district_900_914"
   },
   "grid_x": 0,
-  "grid_y": 0,
-  "grid_z": 0,
+  "grid_y": -2,
+  "grid_z": 3,
   "id": "zone_hf_chainfree_u1",
   "map_id": "map_int_hf_chainfree",
   "name": "8 Kettle Lane — Flat 3A",

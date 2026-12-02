@@ -106,7 +106,9 @@ export default async function regress({ run, check, getPlayer }) {
   const root = await renderDialogueNode(talker, 'root', p, { npc: talker });
   const nexts = root.options.map((o) => o.next);
   check('every dialogue root offers the question, after the authored options',
-    nexts.length === 3 && nexts[2] === TOPIC, nexts.join(','));
+    // Other plugins add root topics too (parley's introduce): the authored two first, the question after them.
+    nexts[0] === 'more' && nexts[1] === 'bye' && nexts.indexOf(TOPIC) >= 2, nexts.join(','));
+  const TOPIC_AT = nexts.indexOf(TOPIC);
   const answer = await renderDialogueNode(talker, TOPIC, p, { npc: talker });
   check('asking renders an answer with one way back to root',
     !!answer?.text && answer.options.length === 1 && answer.options[0].next === 'root', JSON.stringify(answer));
@@ -127,7 +129,7 @@ export default async function regress({ run, check, getPlayer }) {
   const at = (node) => noteDialogueFrame(p.id, { type: 'dialogue', npcId: talker.id, node }, p.current_zone);
   const click = (choice, optionIndex) => checkDialogueChoice({ npc: talker, player: p, choice, optionIndex, context: { npc: talker } });
   at('root');
-  check('the question can be clicked at root', (await click(TOPIC, 2)).ok);
+  check('the question can be clicked at root', (await click(TOPIC, TOPIC_AT)).ok);
   check('…but not at an index that shows something else', !(await click(TOPIC, 0)).ok);
   at('more');
   check('…and not from a node that never showed it', !(await click(TOPIC, 0)).ok);

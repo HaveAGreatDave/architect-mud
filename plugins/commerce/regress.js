@@ -271,6 +271,25 @@ export default async function regress({ run, check, getPlayer }) {
   check('unpaid is an instance key (JS)', rowIsInstanced({ custom_data: { unpaid: 'npc_x' } }));
   check('unpaid is an instance key (SQL)', NOT_INSTANCED_SQL.includes("'unpaid'"), NOT_INSTANCED_SQL);
 
+  // ── Fences: the stolen mark and who buys it ───────────────────────────────
+  {
+    const { isStolenRow, fenceRate, fenceUnitPrice, fenceRefusal } = await import('../../server/engine/vendor.js');
+    check('stolen is an instance key', rowIsInstanced({ custom_data: { stolen: 'npc_x' } }) && NOT_INSTANCED_SQL.includes("'stolen'"));
+    check('a stolen row is recognised', isStolenRow({ stolen: 'npc_x' }) && !isStolenRow({}) && !isStolenRow({ stolen: '' }));
+    const fence = { max_value: 200, rate: 0.2, rate_max: 0.32, trust_max: 60 };
+    check('fence rate climbs from rate to rate_max with trust',
+      Math.abs(fenceRate(fence, 0) - 0.2) < 1e-9 && Math.abs(fenceRate(fence, 60) - 0.32) < 1e-9 && Math.abs(fenceRate(fence, 999) - 0.32) < 1e-9);
+    check('a fence pays under a clean sale', fenceUnitPrice(100, 0, fence, 60) < Math.floor(100 * 0.4), String(fenceUnitPrice(100, 0, fence, 60)));
+    const kade = { id: 'npc_k', name: 'Kade', flags: { fence } };
+    const grocer = { id: 'npc_g', name: 'Grocer', flags: {} };
+    check('an ordinary vendor refuses stolen goods', !!fenceRefusal(grocer, 'npc_z', 10));
+    check('the robbed shop refuses its own stock', !!fenceRefusal({ ...kade, id: 'npc_z' }, 'npc_z', 10));
+    check('a fence takes small stolen goods', fenceRefusal(kade, 'npc_z', 150) === null);
+    check('a fence refuses over max_value', !!fenceRefusal(kade, 'npc_z', 201));
+    const live = world.npcs.get('npc_fence_kade');
+    if (live) check('Kade is flagged a fence', !!live.flags?.fence?.trust_flag, JSON.stringify(live.flags?.fence || null));
+  }
+
   check('shoplifting is a chargeable crime', getCrimeStars('shoplifting') > 0, String(getCrimeStars('shoplifting')));
   // Deliberate, because the door asks you first and you answered it — well clear
   // of the 1-star slip it was when walking out was silent.

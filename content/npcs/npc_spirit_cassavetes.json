@@ -214,7 +214,8 @@
       "a flannel shirt buttoned to the throat",
       "heavy trousers and boots he does not take off in the shop"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "description": "A broad, watchful man of about fifty framed in a lit rectangle cut into a steel shutter, with the dark of his own shop behind him. He is friendly through the hatch and will not open the door for anybody. He knows every bottle on his racking by where it sits rather than by its label, which is how he can serve you without turning the light on.",
   "chitchat": [

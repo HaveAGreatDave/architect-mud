@@ -22,10 +22,13 @@ export const HANDS = Object.freeze({
   // Refitted 2026-11-23 for the smaller hand (figure.js handScaleOf 0.97, was 1.1): the index folded further, the
   // little finger's tip and the thumb brought round, and just over three cells a row show, which is as close as the
   // shorter fingers get round the same handle
-  bat: P([1.6, 1.05, 1.05, 0.1, 1.4, 1.05, 0.75, -0.08, 1.35, 0.7, 0.19, 0, 1.1, 0.9, 1.25, 0, 0.71, 1.41, 0.37, -0.41]),
+  // Refitted 2026-11-28 for the hand study (docs/proposals/hd-figure.md): with the fingers folding at their own joints
+  // they closed 10 mm into the wood, so the middle joints are eased and the little finger's last joint opened; the
+  // fingers now set out to the palm's edges leave about five cells a row of the handle between them
+  bat: P([1.56, 0.83, 1.05, 0.02, 1.64, 0.89, 0.75, -0.08, 1.39, 0.78, 0.23, -0.02, 1.1, 0.66, 1.09, 0, 0.87, 1.39, 0.37, -0.41]),
   // the waggle's grip in the stance, eased 1° at every joint (3.2 cells a row show); any looser and the seam opens
   // down the hand; the grip closes for the load
-  batLoose: P([1.58, 1.03, 1.03, 0.1, 1.38, 1.03, 0.73, -0.08, 1.33, 0.68, 0.17, 0, 1.08, 0.88, 1.23, 0, 0.71, 1.41, 0.37, -0.41]),
+  batLoose: P([1.54, 0.81, 1.03, 0.02, 1.62, 0.87, 0.73, -0.08, 1.37, 0.76, 0.21, -0.02, 1.08, 0.64, 1.07, 0, 0.87, 1.39, 0.37, -0.41]),
   // ── in the glove and free ──
   // a light curl, so nothing comes out through the leather
   glove: S([0.25, 0.25, 0.25, 0.25], 0.2, 0.15),
@@ -68,7 +71,7 @@ export const BAT_HANDS = Object.freeze(['bat', 'batLoose']);
 // X, Y down the hand, Z), in feet a unit of scale: figure-rig.js BALL_HOLD, the spot on the figure's fingers where
 // the four-seamer's fingertips and thumb meet it, carried onto Deadball's hand, so the director needn't load the
 // figure to put the ball there. figure-rig.mjs holds the two together.
-export const BALL_IN_FINGERS = Object.freeze({ L: Object.freeze([-0.16404, 0.22966, 0.27559]), R: Object.freeze([0.16404, 0.22966, 0.27559]) });
+export const BALL_IN_FINGERS = Object.freeze({ L: Object.freeze([-0.16076, 0.23294, 0.28215]), R: Object.freeze([0.16076, 0.23294, 0.28215]) });
 
 // THE CATCHER'S SIGNS. The pitch he calls, by diamond/flight.js's pitch types, as the fingers he puts down: one the
 // fastball (and the sinker, its two-seam cousin), two the curve, three the slider (and the cutter), four the change

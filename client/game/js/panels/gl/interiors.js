@@ -17,13 +17,30 @@
 // and a lamp term, enough for a room seen through glass or a door. The Stage's own renderer still draws a room
 // you stand in until the one-world walk replaces it.
 import { viewProjMatrix, mat4f, projectThrough } from './camera.js';
+import { cpuMark } from './core/timer.js';
 import { makeVertexStream } from './stream.js';
 import { layerProgram, declareProgram } from './programs.js';
 import { linearOut, applyLinOut, LIN, linRgb } from './colour.js';
 import { multiply, invert } from './core/mat4.js';
-import { texture2D } from './core/texture.js';
+import { texture2D, pictureTexture } from './core/texture.js';
 import { STRIDE, createBatch } from './ballpark-mesh.js';
-import { HALO_VS, HALO_FS } from './beast-light.js';   // the soft shells round what glows, as gl/room.js adds them
+import { HALO_VS, HALO_FS } from './beast-light.js';
+import { ROOM_LIGHT_GLSL } from './room-light.js';
+import { ROOM_SKY_GLSL } from './room-sky.js';
+import { SHUTTER_GLSL, setShutterUniforms, shutterWinC } from './room-shutters.js';
+// ROOM's fire (gl/room-sky.js fireAt: a fireplace's flame sheets, coals, glass and dial, material 43), cut out of the sky's
+// chunk without its weather, whose uTint is this shader's own part tint. ⚠ Fails loudly if the chunk's order changes.
+const FIRE_GLSL = (() => {
+  const a = ROOM_SKY_GLSL.indexOf('float h21('), b = ROOM_SKY_GLSL.indexOf('vec3 fallOver(');
+  if (a < 0 || b < a || ROOM_SKY_GLSL.indexOf('vec4 fireAt(') > b) throw new Error('interiors: room-sky.js no longer has its fire where it was');
+  return 'uniform float uT;\n' + ROOM_SKY_GLSL.slice(a, b);
+})();
+import { setRoomLight } from './room-light-uniforms.js';
+import { sealRoom } from '../../../../shared/self-look.js';
+import { comicOn, inkOf } from './house-style.js';
+import { INK_VS, INK_FS } from './ink.js';
+import { measureProbe, measureMirrors, faceVP, reflectM, mirrorInView } from './interiors-probe.js';   // the soft shells round what glows, as gl/room.js adds them
+import { showGain } from './club-show.js';
 
 const ATTRS = [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32], [4, 1, 44]];
 const KEEP_FRAMES = 240;
@@ -67,8 +84,9 @@ uniform mat4 uModel;
 uniform mat4 uStillVP;   // the still's own camera, in the room's frame (lobby-still.js)
 out vec3 vCol; out vec3 vNor; flat out float vMat; out vec3 vW; out vec4 vStill; out vec2 vUv;
 out float vLy;   // height in the room's own frame, for uTop
+out vec3 vRP; out vec3 vRN;   // the point and its normal in the room's own frame (metres, y up), for ROOM's light
 void main() {
-  vCol = aCol; vMat = aMat; vUv = aUv; vLy = aPos.y;
+  vCol = aCol; vMat = aMat; vUv = aUv; vLy = aPos.y; vRP = aPos; vRN = aNor;
   vNor = normalize(mat3(uModel) * aNor);
   vec4 w = uModel * vec4(aPos, 1.0);
   vW = w.xyz;
@@ -79,17 +97,42 @@ void main() {
 const FS = linearOut(`#version 300 es
 precision highp float;
 in vec3 vCol; in vec3 vNor; flat in float vMat; in vec3 vW; in vec4 vStill; in vec2 vUv;
-in float vLy;
+in float vLy; in vec3 vRP; in vec3 vRN;
 // a room is cut off at its own ceiling (uTop, its frame's height): what its mesh builds above it (a rink room's arena
 // seating) would come up through the floor of the room over it, as Rinkside's did through the Stands' (2026-11-23)
 uniform float uTopOn; uniform float uTop;
 uniform vec3 uTint;      // a textured batch's mean colour, or white
-uniform vec3 uAmb;       // the day through the windows
+// a textured batch's painted picture (INTERIOR_LIGHT.tex), sRGB so the sample is linear, in place of uTint when on. Its
+// UV is the mesh's own, in repeats (gl/room-mesh.js ROOM_TEXTURES). On SCREEN_UNIT: every screen and decal binds its own.
+uniform sampler2D uMatTex;
+uniform float uMatTexOn;
+uniform vec3 uDayAmb;    // the day through the windows
 uniform vec3 uSun;       // the frame's sun direction (GLASS world, z up), and its strength in its length
 uniform vec3 uLamp;      // the room's lamps, warm, all round (or, with uLampN, their colour)
 uniform float uDayK;     // how much of the day gets into this room (flags.room.daylight), 1 for most
-uniform int uLampN;      // the room's own lamps, where they hang (GLASS tiles about the window, w their strength), up to 6
-uniform vec4 uLampP[6];
+uniform int uGLampN;     // the room's own lamps, where they hang (GLASS tiles about the window, w their strength), up to 6
+uniform vec4 uGLampP[6];
+uniform highp sampler2D uAoTex;   // GLASS's occlusion this frame, the rooms' depth in it (context.js occRooms)
+uniform float uAoK;      // its strength, 0 for none
+uniform float uLift;     // ROOM's bloom threshold (gl/room-post.js, 0.78 display) carried over: what's past it goes past white, for GLASS's bloom
+uniform samplerCube uProbe;   // the room seen from its chrome (interiors-probe.js), display values, box-projected on uProbeMin..Max
+uniform float uProbeOn; uniform vec3 uProbeP; uniform vec3 uProbeMin; uniform vec3 uProbeMax;
+uniform float uProbeBake;     // 1 while the probe's drawn: polish left out, since the probe stands inside the trophy
+uniform sampler2D uMirror;    // the room again, reflected in the mirror most in view (uMirrorPl, room frame), at the picture's size
+uniform float uMirrorOn; uniform vec4 uMirrorPl;
+uniform vec4 uMirClip; uniform float uMirClipOn;   // the mirror pass: what's behind the glass (n.p < d, room frame) is left out
+${FIRE_GLSL}
+uniform float uLampDim;  // how far down the dimmer has a lamp's own face (gl/room.js: 0.28 + 0.72 x the lamps' level)
+uniform float uRoomLit;  // 1: the room is lit by ROOM's own light (gl/room-light.js), its lamps set by setRoomLight
+${ROOM_LIGHT_GLSL}
+// ROOM's shutters and blinds (gl/room-shutters.js shutterAt), on the room's own panes: its point and normal are the
+// room's frame here, as they are on the Stage, and front and right are the room's own axes
+uniform vec3 uFront; uniform vec3 uRight; uniform float uShutOn;
+#define vPos vRP
+#define vNor vRN
+${SHUTTER_GLSL}
+#undef vPos
+#undef vNor
 uniform float uLampM;    // GLASS tiles a metre, for the lamps' fall-off
 uniform vec4 uClip;      // through a street door: only what's past the doorway (xy . n > w), when uClipOn
 uniform float uClipOn;
@@ -111,6 +154,39 @@ uniform vec3 uEyeW;      // the eye in the frame's tiles, for the glass
 out vec4 outColor;
 // a vat's caustics where a point is (gl/room.js vatCaustic, z up here and 'p' in metres): two layers of bent light, sharp
 // where they cross. ONE CALL SITE, in the vats' loop.
+// past ROOM's bloom threshold, pushed past white by how far over it is, so GLASS's bloom (threshold 1) takes what the Stage's would
+// the probe by a reflected ray from a point, box-projected so a reflection stays on the wall it's of (gl/room.js)
+vec3 probeEnv(vec3 p, vec3 rf, float lod, float hi) {
+  vec3 sr = sign(rf) * max(abs(rf), vec3(1e-4));
+  vec3 fa = max((uProbeMax - p) / sr, (uProbeMin - p) / sr);
+  vec3 dir = p + rf * max(0.0, min(min(fa.x, fa.y), fa.z)) - uProbeP;
+  return pow(clamp(textureLod(uProbe, dir, lod).rgb, 0.0, hi), vec3(2.2));
+}
+vec3 lifted(vec3 c) {
+  float m = max(c.r, max(c.g, c.b)), over = smoothstep(0.78, 1.0, m);
+  return c * (1.0 + uLift * over * over);
+}
+// the occlusion where this pixel is, 1 open; sanitised with a comparison (context.js's rule: a NaN is a black room)
+float aoHere() {
+  if (uAoK <= 0.0) return 1.0;
+  float a = texture(uAoTex, gl_FragCoord.xy / max(uViewPx, vec2(1.0))).r;
+  return a >= 0.0 && a <= 1.0 ? 1.0 - uAoK * (1.0 - a) : 1.0;
+}
+// SURFACE GRAIN (materials 50 and 51, the In Between's computer, room-podium.js): value noise tilting the normal.
+// 50 textured plastic, a stipple of about a millimetre and a half from the room's own metres; 51 brushed metal, fine
+// streaks along the face's u (its uv in metres). Faded out where a pixel covers more grain than it can show.
+float grainHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float grainNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(grainHash(i), grainHash(i + vec3(1, 0, 0)), f.x), mix(grainHash(i + vec3(0, 1, 0)), grainHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(grainHash(i + vec3(0, 0, 1)), grainHash(i + vec3(1, 0, 1)), f.x), mix(grainHash(i + vec3(0, 1, 1)), grainHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+vec3 grainNormal(vec3 n, vec3 q, float k) {
+  float e = 0.35, g0 = grainNoise(q);
+  vec3 gr = vec3(grainNoise(q + vec3(e, 0, 0)) - g0, grainNoise(q + vec3(0, e, 0)) - g0, grainNoise(q + vec3(0, 0, e)) - g0) / e;
+  k *= 1.0 - smoothstep(0.5, 1.4, length(fwidth(q)));
+  return normalize(n - (gr - dot(gr, n) * n) * k);
+}
 float vatCaustic(vec3 p, vec3 n, float t) {
   vec2 q = (abs(n.z) > 0.6 ? p.xy : (abs(n.x) > abs(n.y) ? p.yz : p.xz)) * 8.5;
   vec2 a = q + vec2(sin(q.y * 1.3 + t * 0.9), cos(q.x * 1.1 - t * 0.7));
@@ -119,7 +195,12 @@ float vatCaustic(vec3 p, vec3 n, float t) {
   return pow(c, 14.0) + pow(d, 18.0) * 0.6;
 }
 void main() {
+  // ⚠ THE PICTURE'S DERIVATIVES ARE TAKEN HERE, before any discard or return, and the picture is read with textureGrad
+  // further down: a plain texture() after a fragment of the quad has left picks its mip from undefined derivatives.
+  vec2 uvDx = dFdx(vUv), uvDy = dFdy(vUv);
   if (uTopOn > 0.5 && vLy > uTop) discard;
+  if (uMirClipOn > 0.5 && dot(uMirClip.xyz, vRP) < uMirClip.w - 0.003) discard;
+  if (uProbeBake > 0.5 && vMat == 49.0) discard;
   if (uClipOn > 0.5 && dot(vW.xy, uClip.xy) < uClip.w) discard;
   if (uStillOn > 0.5 && vStill.w > 1e-4) {
     vec2 s = vStill.xy / vStill.w;
@@ -130,7 +211,7 @@ void main() {
   }
   if (uScreenOn > 1.5) { vec2 q = gl_FragCoord.xy / max(uViewPx, vec2(1.0)); outColor = vec4(texture(uScreen, vec2(q.x, 1.0 - q.y)).rgb, 1.0); return; }
   if (uScreenOn > 0.5) { outColor = vec4(texture(uScreen, vUv).rgb, 1.0); return; }
-  vec3 base = vCol * uTint;
+  vec3 base = vCol * (uMatTexOn > 0.5 ? textureGrad(uMatTex, vUv, uvDx, uvDy).rgb : uTint);
   // light off a wall: the canvas added over the picture, as strong as it's asked, lit by nothing in the room (gl/room.js mode 7)
   if (uDecalOn > 1.5 && uDecalOn < 2.5) { vec4 t = texture(uScreen, vUv); outColor = vec4(t.rgb * t.a * uDecalK, 0.0); return; }
   // foil: lettering over a picture, lit by nothing, a bright band running across it as you move and as time goes, and
@@ -149,23 +230,36 @@ void main() {
     return;
   }
   if (uDecalOn > 0.5) { vec4 t = texture(uScreen, vUv); if (t.a < 0.06) discard; base = pow(t.rgb, vec3(2.2)); }
-  if (vMat == 40.0 || vMat == 42.0 || vMat == 43.0) { outColor = vec4(pow(base, vec3(1.0 / 2.2)), 1.0); return; }
+  // the fire: its see-through edges stippled by a pixel's own threshold (the solid pass doesn't blend), so a flame thins
+  // out at its rim as the Stage's does instead of stopping at a hard cut-out; GLASS's MSAA and TAA soften the grain
+  if (uRoomLit > 0.5 && vMat == 43.0) {
+    vec4 fc = fireAt(vUv);
+    float th = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (fc.a < 0.04 || fc.a < th * 0.85) discard;
+    outColor = vec4(lifted(fc.rgb), 1.0);
+    return;
+  }
+  if (uRoomLit > 0.5 && vMat == 42.0) { outColor = vec4(lifted(finish(base * uLampDim)), 1.0); return; }
+  // frosted glass: the day through it and nothing else (gl/room.js material 41)
+  if (uRoomLit > 0.5 && vMat == 41.0) { outColor = vec4(finish(base * (uDayAmb * uDayK * 0.3 + vec3(0.03))), 1.0); return; }
+  if (vMat == 40.0 || vMat == 42.0 || vMat == 43.0) { outColor = vec4(uRoomLit > 0.5 ? lifted(finish(base)) : pow(base, vec3(1.0 / 2.2)), 1.0); return; }
   vec3 n = normalize(vNor);
   float sun = max(dot(n, normalize(uSun + vec3(0.0, 0.0, 1e-4))), 0.0) * length(uSun) * 0.35 * uDayK;
   float up = 0.65 + 0.35 * n.z;
   // ONE LAMP AT A TIME, from where it hangs: a little of it all round still, so a corner isn't black, and the rest
   // falling off with the distance in metres and turned by the surface's facing, as a room's own lamps light it on the
   // Stage. With no lamps given (a box, a room still building), the old all-round tint.
-  vec3 lamps = uLampN > 0 ? uLamp * 0.3 : uLamp;
+  vec3 lamps = uRoomLit > 0.5 ? vec3(0.0) : uGLampN > 0 ? uLamp * 0.3 : uLamp;
   for (int i = 0; i < 6; i++) {
-    if (i >= uLampN) break;
-    vec3 dl = uLampP[i].xyz - vW;
+    if (uRoomLit > 0.5 || i >= uGLampN) break;
+    vec3 dl = uGLampP[i].xyz - vW;
     float dm = length(dl) / max(uLampM, 1e-5);
     float face = 0.35 + 0.65 * max(dot(n, normalize(dl)), 0.0);
-    lamps += uLamp * uLampP[i].w * face / (1.0 + dm * dm * 0.22);
+    lamps += uLamp * uGLampP[i].w * face / (1.0 + dm * dm * 0.22);
   }
   // the vats' own light, from the nearest point of each column's axis, falling off over a few metres (gl/room.js)
   float perM = 1.0 / max(uLampM, 1e-5);
+  vec3 gspec = vec3(0.0), gE = normalize(uEyeW - vW);
   for (int k = 0; k < 6; k++) {
     if (k >= uVatN) break;
     vec4 P = uVatP[k], C = uVatC[k];
@@ -175,11 +269,118 @@ void main() {
     // a glow (glowLight: a MORPHEX pod's ring, a stage's flame) is a plain point, its w below 0, with no caustic in it
     float cs = P.w < 0.0 ? 0.625 : vatCaustic(vW * perM, n, uVatT + float(k) * 3.7);
     lamps += C.rgb * C.rgb * fall * max(0.0, dot(n, normalize(L)) * 0.7 + 0.3) * (0.5 + 0.8 * cs);
+    // and its highlight, as gl/room.js gives a stage glow one
+    gspec += C.rgb * C.rgb * fall * pow(max(dot(n, normalize(normalize(L) + gE)), 0.0), 40.0) * 0.5;
   }
-  vec3 lit = base * (uAmb * uDayK * up + vec3(sun) + lamps);
+  // ROOM'S LIGHT (gl/room-light.js, one call site): the room's own lamps, tinted, with a highlight by material, the
+  // comic bands and ACES, as the Stage lights it. The day comes in only as far as the room lets it (uDayK), and the
+  // vats' and glows' light above rides on the diffuse.
+  if (uRoomLit > 0.5) {
+    vec3 rn = normalize(vRN), rv = normalize(uEye - vRP), diff, spec;
+    gCurve = smoothstep(0.004, 0.03, length(fwidth(rn)));
+    float mL = vMat;
+    if (vMat == 50.0) { rn = grainNormal(rn, vRP * 650.0, 0.22); mL = 5.0; }
+    else if (vMat == 51.0) { vec3 q = vec3(vUv.x * 14.0, vUv.y * 2600.0, 0.0); rn = grainNormal(rn, q, 0.12); base *= 0.9 + 0.16 * grainNoise(q * vec3(1.0, 0.6, 1.0)); mL = 6.0; }
+    roomLight(vRP, rn, rv, mL, diff, spec);
+    // the vats' and glows' light; the day comes in only through the panes and the bounce (roomDay), as on the Stage. The
+    // street's day and sun here as well washed a sealed vat hall grey at noon (seen 2026-11-28).
+    diff += lamps;
+    spec += gspec;
+    // the occlusion takes the bounce and half the lamps, as gl/room-post.js darkens the lit picture
+    float ao = aoHere();
+    diff *= mix(1.0, ao, 0.5); vec3 aAmb = uAmb * ao;
+    // chrome (45) and a mirror (48) out of a probe: the room painted by the reflected ray, as gl/room.js draws it with none
+    // a mirror this frame's pass was drawn for: that picture, tinted by the silvering
+    if (vMat == 48.0 && uMirrorOn > 0.5 && abs(dot(uMirrorPl.xyz, vRP) - uMirrorPl.w) < 0.02 && dot(rn, uMirrorPl.xyz) > 0.95) {
+      outColor = vec4(texture(uMirror, gl_FragCoord.xy / max(uViewPx, vec2(1.0))).rgb * base, 1.0);
+      return;
+    }
+    // polish (49): the room off the probe's sharpest mips, a dark face an engraving dulled and blurred (gl/room.js)
+    if (vMat == 49.0 && uProbeOn > 0.5) {
+      vec3 rf = reflect(-rv, rn);
+      float lum = dot(base, vec3(0.3, 0.55, 0.15)), cut = 1.0 - smoothstep(0.05, 0.22, lum), fr = fresnelOf(rn, rv);
+      vec3 env = probeEnv(vRP, rf, mix(0.7, 2.6, cut), 1.6) * 1.35;
+      outColor = vec4(lifted(finish(env * base * mix(0.85, 1.0, fr) + env * fr * 0.2 + (aAmb + diff) * base * mix(0.3, 0.12, cut) + spec * mix(2.2, 0.3, cut))), 1.0);
+      return;
+    }
+    // chrome off the probe: steel, the room off the blurred mips, half its colour taken out by the metal's grey
+    if (vMat == 45.0 && uProbeOn > 0.5) {
+      vec3 rf = reflect(-rv, rn);
+      vec3 envL = probeEnv(vRP, rf, 1.7, 1.4);
+      envL = mix(vec3(dot(envL, vec3(0.333))), envL, 0.5);
+      float fr = fresnelOf(rn, rv), grain = 0.94 + 0.06 * sin(dot(vRP, vec3(173.0, 61.0, 191.0)));
+      outColor = vec4(lifted(finish(envL * base * mix(0.48, 0.85, fr) * grain + envL * fr * 0.12 + (aAmb + diff) * base * 0.3 + spec * 1.1)), 1.0);
+      return;
+    }
+    if (vMat == 48.0 && uProbeOn > 0.5) { outColor = vec4(lifted(finish(probeEnv(vRP, reflect(-rv, rn), 0.6, 1.4) * base + spec * 0.6)), 1.0); return; }
+    // carbon fibre (46): a 2x2 twill of 9 mm tows under lacquer on the face's own metres (vUv), the two sets of tows
+    // catching the light out of step (gl/room.js)
+    if (vMat == 46.0) {
+      vec2 q = vUv * 110.0, c = fract(q);
+      bool warp = mod(floor(q.x) + floor(q.y), 4.0) < 2.0;
+      float tow = sin((warp ? c.y : c.x) * 3.14159), k = 1.0 - smoothstep(0.35, 1.0, length(fwidth(q)));
+      float s = 0.5 + 0.5 * sin(dot(rv, vec3(3.1, 1.7, 2.3)) * 2.2 + (warp ? 1.7 : 0.0));
+      float hh = mix(0.8, (0.45 + 0.55 * tow) * mix(0.55, 1.4, s), k), fr = fresnelOf(rn, rv);
+      outColor = vec4(lifted(finish(base * hh * (aAmb + diff) + spec * 1.4 + (aAmb + diff) * fr * 0.18)), 1.0);
+      return;
+    }
+    if (vMat == 45.0 || vMat == 48.0) {
+      vec3 rf = reflect(-rv, rn);
+      float ru = rf.y, fr = fresnelOf(rn, rv);
+      vec3 env = mix(vec3(0.16, 0.12, 0.08), vec3(0.05, 0.05, 0.055), smoothstep(-0.25, -0.03, ru));
+      env = mix(env, vec3(1.05, 1.08, 1.12), smoothstep(-0.03, 0.0, ru) * (1.0 - smoothstep(0.1, 0.2, ru)));
+      env = mix(env, vec3(0.42, 0.43, 0.45), smoothstep(0.12, 0.22, ru));
+      env += vec3(1.3, 1.32, 1.35) * smoothstep(0.7, 0.85, ru) * (1.0 - smoothstep(0.95, 1.0, ru));
+      env *= 0.8 + 0.35 * smoothstep(0.2, 0.9, sin(dot(rf.xz, vec2(9.0, 7.0)) + vRP.y * 0.7));
+      env += (aAmb + diff) * 0.12;
+      if (vMat == 48.0) { outColor = vec4(lifted(finish(env * base + spec * 0.6)), 1.0); return; }
+      env = mix(vec3(0.36), env, 0.5);
+      outColor = vec4(lifted(finish(env * base * mix(0.6, 0.95, fr) + (aAmb + diff) * base * 0.25 + spec * 1.1)), 1.0);
+      return;
+    }
+    // a pane under its shutters or blinds: the covering, or nothing where the glass is clear (the view through it stands)
+    if (uShutOn > 0.5) { vec4 sh = shutterAt(diff, spec, fresnelOf(rn, rv)); if (sh.a <= 0.0) discard; outColor = vec4(sh.rgb, 1.0); return; }
+    if (uGlassOn > 0.5) {
+      // a one-way pane (uv from 400, gl/room.js): silvered from the side its normal faces, smoked glass from behind
+      if (vUv.x > 350.0) {
+        float a = dot(normalize(vNor), normalize(uEyeW - vW)) > 0.0 ? 0.97 : 0.22;
+        vec3 rf = reflect(-rv, rn), env = mix(vec3(0.14, 0.11, 0.1), vec3(0.6, 0.6, 0.63), smoothstep(-0.15, 0.45, rf.y));
+        vec3 c = a > 0.5 ? finish(env * base * 0.7 + spec * 0.9) : finish(base * 0.05);
+        outColor = vec4(c * a, a);
+        return;
+      }
+      // a liquid (44): light through a drink, its colour deepening with depth, a clear one mostly seen through (gl/room.js)
+      if (vMat == 44.0) {
+        float fr = fresnelOf(rn, rv), lum = dot(base, vec3(0.299, 0.587, 0.114));
+        vec3 tr = pow(base, vec3(1.7));
+        float a = clamp(mix(0.82, 0.14, smoothstep(0.55, 0.92, lum)) + 0.2 * fr, 0.0, 0.95);
+        outColor = vec4(finish(tr * (uAmb * 1.6 + diff * 0.55) + tr * 0.22 + spec * 1.5) * a, a);
+        return;
+      }
+      // steam (47, gl/room-plumbing.js): a soft puff, how thick in vUv.x, thinning to nothing at its rim (vUv.y)
+      if (vMat == 47.0) {
+        float rim = clamp(vUv.y, 0.0, 1.0), a = clamp(vUv.x, 0.0, 1.0) * (1.0 - rim) * (1.0 - rim);
+        outColor = vec4(finish(base * (0.5 + uAmb * 0.9 + diff * 0.5)) * a, a);
+        return;
+      }
+      if (vMat == 52.0) {
+        vec3 rf = reflect(-rv, rn);
+        float fr = fresnelOf(rn, rv), ru = rf.y;
+        float soft = smoothstep(0.05, 0.4, ru) * (1.0 - smoothstep(0.7, 0.98, ru)), sharp = smoothstep(0.42, 0.52, ru) * (1.0 - smoothstep(0.6, 0.7, ru));
+        float a = clamp(0.05 + 0.6 * fr + 0.16 * soft + 0.22 * sharp + min(0.4, dot(spec, vec3(0.333))), 0.0, 0.94);
+        vec3 c = vec3(0.92, 0.97, 1.0) * (0.35 * soft + 0.6 * sharp + 0.25 * fr) + spec * 1.6 + uAmb * 0.15;
+        outColor = vec4(finish(c) * a, a);
+        return;
+      }
+      outColor = roomGlass(spec + lamps * 0.3, fresnelOf(rn, rv)); outColor.rgb *= outColor.a; return;
+    }
+    outColor = vec4(lifted(finish(base * (aAmb + diff) + spec * (mL == 6.0 ? base * 1.6 + 0.2 : vec3(1.0)))), 1.0);
+    return;
+  }
+  vec3 lit = base * (uDayAmb * uDayK * up + vec3(sun) + lamps);
   if (uGlassOn > 0.5) {
     float fr = pow(1.0 - abs(dot(n, normalize(uEyeW - vW))), 4.0), a = clamp(0.1 + 0.6 * fr, 0.0, 0.85);
-    outColor = vec4(pow(lit * 0.5 + (uAmb + lamps) * fr * 0.6, vec3(1.0 / 2.2)) * a, a);
+    outColor = vec4(pow(lit * 0.5 + (uDayAmb + lamps) * fr * 0.6, vec3(1.0 / 2.2)) * a, a);
     return;
   }
   outColor = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0);
@@ -253,8 +454,8 @@ void main() {
 // the colour the target is cleared to: a room's dark, behind anything a room doesn't cover
 const PORTAL_CLEAR = [0.07, 0.055, 0.05];
 
-// The mean colour of a painted texture, so a textured batch reads as its material at a glance (lod 0 draws no
-// textures yet: interiors-near.js passes this as the batch's tint).
+// The mean colour of a painted texture, so a textured batch reads as its material at a glance: the lit box's tone,
+// and a part's colour until its picture is up (INTERIOR_LIGHT.tex) or with the pictures off.
 export function meanColour(canvas) {
   try {
     const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(4, 4) : Object.assign(document.createElement('canvas'), { width: 4, height: 4 });
@@ -268,10 +469,99 @@ export function meanColour(canvas) {
 // Declared for GLASS's prewarm (programs.js), so a street with rooms drawn in it doesn't compile this cold at its first draw.
 declareProgram(VS, FS);
 
+// ROOM's light in GLASS (docs/proposals/one-world-interiors.md): 'room' 0 puts back the old all-round light for an A/B
+// (globalThis.__interiorLight = INTERIOR_LIGHT); 'lampK' is the room's lamps' strength as the figures in it take them
+// (freelook-view.js owFigTick, 0.6), 'amb' the bounce round a lit room, as the Stage's at night.
+// 'ink' the comic look's outline round a lit room's walls and furniture, as gl/room.js draws it first.
+// 'ao' the occlusion's share in a room (ROOM_POST.ao), 'aoR' its reach in metres (ROOM_POST.aoRadius), 'lift' how far past
+// white the brightest of a lit room goes for GLASS's bloom.
+// 'probe' bakes a lit room's chrome a cube of it (at 'probeSize'); 'mirror' draws the mirror most in view in a room you're inside.
+// 'tex' draws a textured material with its painted picture rather than its mean colour (docs/proposals/material-detail.md
+// phase 1); 'texUp' is how many new pictures go up to the GPU a frame, about a millisecond each with their mips.
+export const INTERIOR_LIGHT = { tex: 1, texUp: 2, room: 1, lampK: 0.6, amb: [0.05, 0.05, 0.055], ink: 1, ao: 1, aoR: 0.4, lift: 1.2, probe: 1, probeSize: 128, mirror: 1, dof: 0.6, probeEvery: 1500, wins: 1, people: 1, annex: 1, flame: 0.7, shutters: 1, mirrorRes: 0.5 };
+// 'mirrorRes' the mirror's picture as a share of the frame's size (0.25 to 1)
+// 'shutters' a room's shutters and blinds over its own panes (gl/room-shutters.js), as the Stage draws them
+// 'flame' how a fireplace burns, 0 the pilot to 1 full, as the Stage's dial starts it (room-stage.js flame)
+// 'annex' an en-suite lit by its own lamp inside its own box, as the Stage lights it
+// 'people' you and whoever's in the room drawn into the mirror and the probe's sweep, as the Stage has them
+// 'wins' the day through a lit room's panes, each an area light (gl/room-light.js), as the Stage lights it
+// 'dof' the lens's strength over the frame while you're inside (gl/glass-dof.js; Settings -> Depth of Field turns it off),
+// 'probeEvery' ms between sweeps of the probe, one face a frame, so the lamps and the day keep up (0: baked once)
+globalThis.__interiorLight = INTERIOR_LIGHT;
+// the fire's dial: the Stage's own setting (room-stage.js keeps it as 'roomFlame'), read once and again when it changes
+{
+  const readFlame = () => { try { const v = localStorage.getItem('roomFlame'); if (v != null) INTERIOR_LIGHT.flame = Math.max(0, Math.min(1, Number(v) || 0)); } catch { /* private window */ } };
+  readFlame();
+  if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === 'roomFlame') readFlame(); });
+}
 export function createInteriorLayer(gl) {
   const prog = layerProgram(gl, VS, FS, 'interiors');
   const loc = {};
   const u = (n) => (n in loc ? loc[n] : (loc[n] = gl.getUniformLocation(prog, n)));
+  const P = { u };
+  gl.useProgram(prog); gl.uniform1i(u('uProbe'), PROBE_UNIT); gl.uniform1i(u('uMirror'), MIRROR_UNIT); gl.uniform1f(u('uMirClipOn'), 0);
+  const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), faceM = new Float32Array(16), mirVP = new Float32Array(16);
+  const probes = new Map();   // room key -> { t, fb, rb, size, p, min, max, baked }
+  let mir = null;             // the mirror pass's target { t, fb, rb, w, h }, and this frame's mirror { key, n, d } or null
+  let mirNow = null;
+  let inkP;   // the ink's program, made the first time a comic room is drawn (undefined: not yet; null: it failed)
+  const inkVP = new Float32Array(16), inkCol = [0.05, 0.045, 0.06];
+  let lastVpIn = null, aoK = 0, dayNow = 1;
+  const sky = [1, 1, 1], winP = new Float32Array(9), winN = new Float32Array(9), winA = new Float32Array(9), winB = new Float32Array(9), winK = new Float32Array(3);
+  const eyeW = new Float32Array(3), viewPx = [1, 1], roomEnv = { eye: null, lamps: null, amb: INTERIOR_LIGHT.amb };
+  // A LIT ROOM'S LAMPS as the Stage gives them (gl/room.js setLight): each lamp's own tint, a club rig's strobes, sweeps
+  // and beats played on the clock, and the en-suite's lamp last, which lights only inside its box (uLampHome, uAnnex).
+  // Call setAnnex after setRoomLight, which leaves the en-suite out.
+  function roomLamps(r) {
+    const t = performance.now() / 1000, K = INTERIOR_LIGHT.lampK, out = [], lv = Math.max(0, Math.min(1, r.lampLevel ?? 1));
+    for (const l of r.lamps) {
+      // a lamp by the square of how far up the dimmer is, a fire by how it's burning (gl/room.js setLight)
+      let p = l.p, k = (l.k ?? 1) * K * (l.fire ? INTERIOR_LIGHT.flame : lv * lv);
+      const fx = l.fx;
+      if (fx && fx.show) k *= showGain(fx.show, t, fx.bpm);
+      if (fx && fx.show && fx.kind !== 'sweep') { /* the show's gain is the whole effect */ }
+      else if (fx && fx.kind === 'strobe') { const ph = (t + (fx.off || 0)) % (fx.every || 14); k *= ph < (fx.on || 3.5) && (t * (fx.rate || 9)) % 1 < 0.22 ? 1 : 0; }
+      else if (fx && fx.kind === 'sweep' && fx.c) { const a = t * (fx.speed || 0.5) + (fx.off || 0), [rx, rz] = fx.r || [2, 2]; p = [fx.c[0] + Math.cos(a) * rx, fx.c[1], fx.c[2] + Math.sin(a * 1.37) * rz]; }
+      else if (fx && fx.kind === 'beat') k *= 0.45 + 0.55 * Math.exp(-((t * (fx.bpm || 124) / 60) % 1) * 5);
+      out.push({ p, k, c: l.tint || l.c });
+    }
+    const A = INTERIOR_LIGHT.annex && r.annex && r.annex.lamp && r.annex.box ? r.annex : null;
+    if (A && out.length < 14) out.push({ p: A.lamp.p, k: (A.lamp.k ?? 1) * K * lv * lv, c: A.lamp.tint || A.lamp.c });
+    return { lamps: out, annex: A };
+  }
+  function setAnnex(L) {
+    if (!L.annex) return;
+    gl.uniform1i(u('uLampHome'), L.lamps.length);
+    const b = L.annex.box;
+    gl.uniform4f(u('uAnnex'), b[0], b[1], b[2], b[3]);
+  }
+  // ROOM's day in a lit room (gl/room.js setLight): the bounce off its walls from the day and its lamps, and its panes
+  // (gl/room-mesh.js windows, the room's frame) each an area light of the sky's colour, as strong as the day lets in.
+  // Call after setRoomLight, which leaves the panes off.
+  function roomDay(r, lv) {
+    // the day bounces round only a room it gets into: one with no panes (a vat hall, a cell) is its lamps' alone, or
+    // the noon bounce lifted a sealed hall's floor to grey (seen 2026-11-28)
+    const dk = Array.isArray(r.wins) && r.wins.length ? (r.dayK ?? 1) * dayNow : 0;
+    // the black void (the Broadcast) has no bounce: near black, its pieces lit only by their own glow
+    const amb = r.voidNow?.()?.kind === 'black' ? 0.012 : 0.035 + 0.16 * dk + 0.1 * lv;
+    gl.uniform3f(u('uAmb'), amb * (0.9 + 0.1 * sky[0]), amb * (0.92 + 0.08 * sky[1]), amb);
+    const ws = INTERIOR_LIGHT.wins && Array.isArray(r.wins) ? r.wins.slice(0, 3) : [];
+    winP.fill(0); winN.fill(0); winA.fill(0); winB.fill(0); winK.fill(0);
+    ws.forEach((w, i) => { winP.set(w.p, i * 3); winN.set(w.n, i * 3); winA.set(w.a, i * 3); winB.set(w.b, i * 3); winK[i] = w.k ?? 1; });
+    const wk = (0.25 + 3.4 * dayNow) * (r.dayK ?? 1);
+    gl.uniform3fv(u('uWinP'), winP); gl.uniform3fv(u('uWinN'), winN); gl.uniform3fv(u('uWinA'), winA); gl.uniform3fv(u('uWinB'), winB);
+    gl.uniform1fv(u('uWinK'), winK); gl.uniform1i(u('uWinCount'), ws.length);
+    const wc = [sky[0] * wk, sky[1] * wk, sky[2] * wk], sh = r.shutLive && Array.isArray(r.shutLive.glow) ? r.shutLive : null;
+    const wc2 = sh ? shutterWinC(wc, sh) : wc;
+    gl.uniform3f(u('uWinC'), wc2[0], wc2[1], wc2[2]);
+  }
+  // the frame's eye (GLASS tiles) in a room's own frame, through the inverse of its matrix; null if it won't invert
+  function roomEye(M) {
+    const Mi = invert(new Float32Array(M), new Float32Array(16));
+    if (!Mi) return null;
+    const [x, y, z] = eyeW;
+    return [Mi[0] * x + Mi[4] * y + Mi[8] * z + Mi[12], Mi[1] * x + Mi[5] * y + Mi[9] * z + Mi[13], Mi[2] * x + Mi[6] * y + Mi[10] * z + Mi[14]];
+  }
   // key -> { parts: [{ vao, st, n, tint }], seen: frame }
   const held = new Map();
   let frame = 0;
@@ -279,15 +569,41 @@ export function createInteriorLayer(gl) {
   const stills = new Map();
   let tgt = null, pprog = null, pinfo = null, pbuf = null;
 
-  const part = (batch, tint, screenPart = false, glass = false, cut = null) => {
+  const part = (batch, tint, screenPart = false, glass = false, cut = null, pic = null) => {
     const vao = gl.createVertexArray(), st = makeVertexStream(gl, vao, STRIDE, ATTRS);
     st.write(batch.data, batch.n * STRIDE);
-    return { vao, st, n: batch.n, tint: tint || [1, 1, 1], screen: !!screenPart, glass: !!glass, cut: cut && cut.length ? cut : null };
+    return { vao, st, n: batch.n, tint: tint || [1, 1, 1], screen: !!screenPart, glass: !!glass, cut: cut && cut.length ? cut : null, pic: pic && pic.key ? pic : null };
   };
+  // THE MATERIALS' PICTURES ON THE GPU (INTERIOR_LIGHT.tex): a texture each by the picture's key (room-interiors.js
+  // picOf), shared by every room that wears it, made the first frame a part wants it and the picture's there, at most
+  // INTERIOR_LIGHT.texUp a frame, and dropped once nothing's drawn with it for KEEP_FRAMES. Until then the part takes
+  // its mean colour, as before.
+  const matTex = new Map();   // picture key -> { tex, seen }
+  let texUpNow = 0;
+  function matTexture(pic) {
+    let t = matTex.get(pic.key);
+    if (t) { t.seen = frame; return t; }
+    if (texUpNow >= INTERIOR_LIGHT.texUp) return null;
+    const src = pic.src();
+    if (!src || !(src.width > 1)) return null;
+    texUpNow++;
+    gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT);
+    const tex = pictureTexture(gl, src);
+    gl.activeTexture(gl.TEXTURE0);
+    if (!tex) { console.warn('[interiors] a material would not upload:', pic.key); return null; }
+    matTex.set(pic.key, (t = { tex, seen: frame }));
+    return t;
+  }
+  // a part's material: its tint, and its picture on SCREEN_UNIT when it has one up. Call before drawing the part.
+  function usePart(p) {
+    gl.uniform3fv(u('uTint'), p.tint);
+    const t = INTERIOR_LIGHT.tex && p.pic && !p.screen ? matTexture(p.pic) : null;
+    if (t) { gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.activeTexture(gl.TEXTURE0); }
+    gl.uniform1f(u('uMatTexOn'), t ? 1 : 0);
+  }
   // PAINT ON THE WALLS (one-world phase B): a room's decals as gl/room.js setDecals takes them ({ key, src, quad, n,
   // fresh?, glow?, foil? }, the quad's corners in the room's frame), a texture each, kept by key and uploaded again when
   // the canvas changes or says it's `fresh`, and the room's quads in one buffer, made again only when they move.
-  // ⚠ PAINT ONLY: a decal with `glow` or `foil` (the poster join's seams and lettering) isn't drawn here yet.
   const decalTex = new Map();   // key -> { tex, src, w, h, seen }
   const decalGeo = new Map();   // room key -> { vao, st, sig, runs: [{ key, first }], seen }
   function decalTexture(d) {
@@ -327,12 +643,29 @@ export function createInteriorLayer(gl) {
   const extras = new Map();   // room key # index -> { vao, st, ver, n, seen }
   // `glass`: only the parts marked glass (a MORPHEX pod's visor), drawn last in the room as the vat hall's glass is;
   // without it, only the rest
-  function drawExtra(r, glass = false) {
+  // `inkAt` { h, M, eye }: the comic look is on in a lit room, so an extra carrying an `ink` batch gets its outline
+  function drawExtra(r, glass = false, inkAt = null) {
     const xs = Array.isArray(r.extra) ? r.extra : [r.extra];
     let tris = 0;
     gl.uniform3fv(u('uTint'), [1, 1, 1]);
     xs.forEach((x, i) => {
       if (!x || !x.batch || !x.batch.n || !!x.glass !== glass) return;
+      // its outline first, from its own batch (only what should carry a line, not its motes and light)
+      if (inkAt && x.ink?.n) {
+        const ik = r.key + '#' + i + '#ink';
+        let gi = extras.get(ik);
+        if (!gi || gi.ver !== x.ver || gi.src !== x.ink) {
+          if (gi) { gl.deleteVertexArray(gi.vao); gl.deleteBuffer(gi.st.buf); }
+          const vao = gl.createVertexArray(), st = makeVertexStream(gl, vao, STRIDE, ATTRS);
+          st.write(x.ink.data, x.ink.n * STRIDE);
+          extras.set(ik, (gi = { vao, st, ver: x.ver, src: x.ink, n: x.ink.n }));
+        }
+        gi.seen = frame;
+        tris += drawInk(inkAt.h, inkAt.M, inkAt.eye, [gi]);
+        gl.uniform3fv(u('uTint'), [1, 1, 1]);
+      }
+      // `over`: hung above the room's ceiling (the Architect's head), so drawn past its cut (uTop)
+      if (x.over) gl.uniform1f(u('uTopOn'), 0);
       const key = r.key + '#' + i;
       let g = extras.get(key);
       if (!g || g.ver !== x.ver || g.src !== x.batch) {
@@ -344,6 +677,8 @@ export function createInteriorLayer(gl) {
       g.seen = frame;
       // the ice under a rink's openings (freelook-view.js owRinkTick): its picture, laid where it lands on the screen
       const under = x.under ? screenTexture(key + '#under', { canvas: x.under, ver: x.uver }) : null;
+      const pic = !under && x.pic ? screenTexture(r.key + '#pic', { canvas: x.pic, ver: x.pver }) : null;
+      if (pic) { gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, pic.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform1f(u('uScreenOn'), 1); }
       if (under) {
         const vw = gl.getParameter(gl.VIEWPORT);
         gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, under.tex); gl.activeTexture(gl.TEXTURE0);
@@ -351,8 +686,9 @@ export function createInteriorLayer(gl) {
       }
       gl.bindVertexArray(g.vao);
       gl.drawArrays(gl.TRIANGLES, 0, g.n);
-      if (under) gl.uniform1f(u('uScreenOn'), 0);
+      if (under || pic) gl.uniform1f(u('uScreenOn'), 0);
       tris += g.n / 3;
+      if (x.over) gl.uniform1f(u('uTopOn'), Number.isFinite(r.top) ? 1 : 0);
     });
     return tris;
   }
@@ -388,9 +724,10 @@ export function createInteriorLayer(gl) {
   const lampP = new Float32Array(24);
   function screenTexture(key, sc) {
     let t = screens.get(key);
+    if (t) t.seen = frame;
     if (t && t.ver === sc.ver) return t;
     gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT);
-    if (!t) screens.set(key, (t = { tex: texture2D(gl, { w: 1, h: 1 }), ver: -1 }));
+    if (!t) screens.set(key, (t = { tex: texture2D(gl, { w: 1, h: 1 }), ver: -1, seen: frame }));
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sc.canvas); }
@@ -403,6 +740,7 @@ export function createInteriorLayer(gl) {
     const h = held.get(key);
     if (!h) return;
     for (const p of h.parts) { gl.deleteVertexArray(p.vao); gl.deleteBuffer(p.st.buf); }
+    dropProbe(key);
     held.delete(key);
   };
 
@@ -412,13 +750,24 @@ export function createInteriorLayer(gl) {
   // a place's void (gl/room-void.js): the field behind its rooms and the floor where something stands, made the first
   // time a room with no shell is drawn whole
   let voidMod = null, voidLayer, voidSeen = -Infinity, voidHeld = null;
-  const VOID_AWAY_MS = 5000;   // a place not drawn for this long arrives again when it's next drawn
+  // (voidDoors' state: up here, above the return, or it's never initialised)
+  const VOID_CLOSE_MS = 1400, VOID_PAST_M = 1.0, voidDoorWas = new Map(), voidAt = new Map();
+  const VOID_AWAY_MS = 5000;
+  let pageAwayAt = 0;
+  if (typeof document !== 'undefined') {
+    const away = () => { pageAwayAt = performance.now(); };
+    document.addEventListener('visibilitychange', away); window.addEventListener('blur', away); window.addEventListener('focus', away);
+  }   // a place not drawn for this long arrives again when it's next drawn
   const vatP = new Float32Array(24), vatC = new Float32Array(24);
   const glowP = new Float32Array(24), glowC = new Float32Array(24);
   let haloProg = null, haloBuf = null;
   let depthProg = null, dLoc = null;
   return {
     get held() { return held.size; },
+    // the occlusion's reach in the rooms you're inside, in GLASS tiles (context.js ssaoPass): ROOM's 0.4 m through the room's scale
+    // GLASS tiles a metre in the rooms you're inside (context.js: the lens's planes in metres)
+    get tilesPerMetre() { const r = this.ready[0] && this.ready[0].r; return r && r.M ? Math.hypot(r.M[4], r.M[5], r.M[6]) : 0; },
+    get aoRadius() { const r = this.ready[0] && this.ready[0].r; return r && r.M ? INTERIOR_LIGHT.aoR * Math.hypot(r.M[4], r.M[5], r.M[6]) : 0; },
     inside: false,   // set each frame by context.js drawInteriors: you're walking inside one of these buildings
     // THE ROOMS INTO THE OCCLUSION DEPTH (context.js occRooms): every ready room's solid parts, depth only, into whatever
     // target is bound. Glass parts are left out, so a window doesn't hide the street through it.
@@ -445,13 +794,17 @@ export function createInteriorLayer(gl) {
     // `list`: [{ key, M (16, room frame -> GLASS tiles about the map window's centre), parts: () => [{ batch, tint }] }]
     // Uploads up to `budget` rooms it hasn't got; returns the ones ready to draw.
     sync(list, budget = 1) {
-      frame++;
+      frame++; texUpNow = 0;
       const ready = [];
       for (const r of list || []) {
         let h = held.get(r.key);
         if (!h && budget > 0) {
           budget--;
-          try { h = { parts: r.parts().filter((p) => p.batch && p.batch.n > 0).map((p) => part(p.batch, p.tint, p.screen, p.glass, p.cut)), seen: frame }; held.set(r.key, h); }
+          try {
+            const bs = r.parts().filter((p) => p.batch && p.batch.n > 0), solid = bs.filter((p) => !p.screen && !p.glass).map((p) => p.batch);
+            h = { parts: bs.map((p) => part(p.batch, p.tint, p.screen, p.glass, p.cut, p.pic)), seen: frame, probeAt: measureProbe(solid), mirrors: measureMirrors(solid) };
+            held.set(r.key, h);
+          }
           catch (e) { console.warn('[interiors] a room would not build:', r.key, e?.message); held.set(r.key, h = { parts: [], seen: frame }); }
         }
         if (h) { h.seen = frame; ready.push({ r, h }); }
@@ -460,6 +813,10 @@ export function createInteriorLayer(gl) {
       for (const [key, g] of decalGeo) if (frame - g.seen > KEEP_FRAMES) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.st.buf); decalGeo.delete(key); }
       for (const [key, g] of extras) if (frame - (g.seen || 0) > KEEP_FRAMES) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.st.buf); extras.delete(key); }
       for (const [key, t] of decalTex) if (frame - (t.seen || 0) > KEEP_FRAMES) { gl.deleteTexture(t.tex); decalTex.delete(key); }
+      for (const [key, t] of matTex) if (frame - (t.seen || 0) > KEEP_FRAMES) { gl.deleteTexture(t.tex); matTex.delete(key); }
+      // a set's picture and a lobby's still go as their room does: both stayed till the view shut (2026-11-25)
+      for (const [key, t] of screens) if (frame - (t.seen || 0) > KEEP_FRAMES) { gl.deleteTexture(t.tex); screens.delete(key); }
+      for (const [key, t] of stills) if (frame - (t.seen || 0) > KEEP_FRAMES) { gl.deleteTexture(t.tex); stills.delete(key); }
       this.ready = ready;
       return ready.length;
     },
@@ -490,10 +847,31 @@ export function createInteriorLayer(gl) {
       // a place's void: its field first, behind every room, and nothing of the city was drawn under it (gl/world.js PLACE)
       const PV = voidPrep(ready.filter((e) => e.r.voidNow && open(e)), vp, ox, oy);
       // (its people held back while it arrives: liveDraw skips these rooms)
-      voidHeld = PV && PV.hideFigs ? PV.rooms : null;
-      if (PV) voidLayer.field(PV.vp, PV.eye, PV.now, PV.o);
+      // (and while the void itself is still loading, or its layer isn't up yet: before this, the place's first frames
+      // drew its people, then the arrival started and hid them, then printed them in: a flash of him before he appeared)
+      voidHeld = PV ? (PV.hideFigs ? PV.rooms : null) : (voidLayer === undefined && voidMod !== false ? new Set(ready.filter((e) => e.r.voidNow && open(e) && e.r.voidNow())) : null);
+      if (voidHeld && !voidHeld.size) voidHeld = null;
+      // (and its walls, as depth only: you see the next room through a doorway, not through a wall)
+      if (PV) { voidLayer.field(PV.vp, PV.eye, PV.now, PV.o); voidLayer.veil(PV.vp, PV.o); voidLayer.occlude(PV.vp, PV.o, ready.some((e) => e.r.headExtra)); }   // (no ceiling under the Architect's head: architect-head.js)
       begin(vp, light, LIN_ON);
       let tris = 0;
+      // one probe baked a frame at most, for a lit room with chrome that hasn't one; and the mirror in view, inside
+      if (INTERIOR_LIGHT.probe) {
+        const pb = ready.find((e) => e.h.probeAt && Array.isArray(e.r.lamps) && e.r.lamp && !probes.has(e.r.key));
+        if (pb) { cpuMark('rooms:probe', () => bakeProbe(pb, light)); begin(vp, light, LIN_ON); }
+        else if (this.inside && INTERIOR_LIGHT.probeEvery > 0) {
+          const now = performance.now();
+          const sw = ready.find((e) => { const p = probes.get(e.r.key); return p && p.baked && (p.next > 0 || now - p.at > INTERIOR_LIGHT.probeEvery); });
+          if (sw) {
+            const p = probes.get(sw.r.key), f = p.next;
+            cpuMark('rooms:probe', () => bakeProbe(sw, light, [f]));
+            p.next = (f + 1) % 6; if (!p.next) p.at = now;
+            begin(vp, light, LIN_ON);
+          }
+        }
+      }
+      if (this.inside) { const mt = cpuMark('rooms:mirror', () => mirrorPass(ready.filter(open), vp, ox, oy, light, (e) => (V && V.e === e ? V.light : glowLight(e.r, ox, oy)))); if (mt) { tris += mt; begin(vp, light, LIN_ON); } }
+      else mirNow = null;
       // a room whose box is wholly out of the view isn't drawn: inside a building every room of it is kept whole
       // (interiors-near.js HOME_NEAR), and the ones behind you or on other floors out of sight cost the full mesh
       const cull = INTERIOR_CULL.on && globalThis.__interiorCull !== false;
@@ -508,20 +886,26 @@ export function createInteriorLayer(gl) {
       if (V && FV !== V) tris += liveDraw(V, light);
       if (through) tris += drawPortals(vp, ox, oy, light, portals, ready);
       // and its floor, only where something stands, over the rooms' pieces' feet
-      if (PV) { voidLayer.floor(PV.vp, PV.eye, PV.now, PV.o); voidLayer.points(PV.vp, PV.eye, PV.now); gl.useProgram(prog); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
+      if (PV) { voidLayer.floor(PV.vp, PV.eye, PV.now, PV.o); voidLayer.points(PV.vp, PV.eye, PV.now, PV.o); gl.useProgram(prog); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
       gl.bindVertexArray(null);
       // `globalThis.__interiorStats = {}` in the console fills it each frame: what was drawn and how
       if (globalThis.__interiorStats) Object.assign(globalThis.__interiorStats, { rooms: ready.length, culled, portals: portals ? portals.length : 0,
-        behind: through ? ready.filter((e) => through.has(e.r.tile)).map((e) => e.r.key + (e.r.still ? ' (still)' : '')) : [], tris });
+        behind: through ? ready.filter((e) => through.has(e.r.tile)).map((e) => e.r.key + (e.r.still ? ' (still)' : '')) : [], tris,
+        // how each room is lit: by ROOM's light (its lamps known) or the old tint, and what feeds it
+        lit: ready.map((e) => ({ key: e.r.key, lamp: !!e.r.lamp, lamps: Array.isArray(e.r.lamps) ? e.r.lamps.length : null, level: e.r.lampLevel, wins: e.r.wins ? e.r.wins.length : null, dayK: e.r.dayK, probe: probes.has(e.r.key), mirrors: e.h.mirrors ? e.h.mirrors.length : 0, vat: !!e.r.vatLive })), day: dayNow });
       return tris;
     },
     dispose() {
+      for (const k of [...probes.keys()]) dropProbe(k);
+      if (mir) { gl.deleteTexture(mir.t); gl.deleteFramebuffer(mir.fb); gl.deleteRenderbuffer(mir.rb); mir = null; }
       for (const key of [...held.keys()]) drop(key);
       if (haloBuf) { gl.deleteVertexArray(haloBuf.vao); gl.deleteBuffer(haloBuf.st.buf); haloBuf = null; }
       for (const s of stills.values()) gl.deleteTexture(s.tex);
       for (const t of screens.values()) gl.deleteTexture(t.tex);
       screens.clear();
       for (const t of decalTex.values()) gl.deleteTexture(t.tex);
+      for (const t of matTex.values()) gl.deleteTexture(t.tex);
+      matTex.clear();
       for (const g of decalGeo.values()) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.st.buf); }
       decalTex.clear(); decalGeo.clear();
       for (const g of extras.values()) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.st.buf); }
@@ -538,14 +922,24 @@ export function createInteriorLayer(gl) {
 
   function begin(vp, light, lin) {
     gl.useProgram(prog); gl.uniform1f(u('uTopOn'), 0); applyLinOut(gl, prog, lin === LIN_ON ? undefined : lin);
-    gl.uniformMatrix4fv(u('uVP'), false, vp);
+    gl.uniformMatrix4fv(u('uVP'), false, vp); lastVpIn = vp;
     // the eye, for the foil and the glass: the point the view-projection sends to w = 0
     const Vi = invert(vp, new Float32Array(16));
-    if (Vi) { const ew = Vi[11] || 1e-9; gl.uniform3f(u('uEyeW'), Vi[8] / ew, Vi[9] / ew, Vi[10] / ew); }
-    gl.uniform3fv(u('uAmb'), light.amb || [0.5, 0.5, 0.5]);
+    if (Vi) { const ew = Vi[11] || 1e-9; eyeW[0] = Vi[8] / ew; eyeW[1] = Vi[9] / ew; eyeW[2] = Vi[10] / ew; gl.uniform3fv(u('uEyeW'), eyeW); }
+    viewPx[0] = gl.drawingBufferWidth; viewPx[1] = gl.drawingBufferHeight;
+    gl.uniform3fv(u('uDayAmb'), light.amb || [0.5, 0.5, 0.5]); gl.uniform1f(u('uRoomLit'), 0);
+    { const a = light.amb || [0.5, 0.5, 0.5]; dayNow = Math.max(0, Math.min(1, (a[0] - 0.08) / 0.5)); const m = Math.max(a[0], a[1], a[2], 1e-3); sky[0] = a[0] / m; sky[1] = a[1] / m; sky[2] = a[2] / m; }
+    // the frame's occlusion (context.js roomAo), on a unit clear of GLASS's, and the lift for its bloom
+    const ao = INTERIOR_LIGHT.ao > 0 && light.ao && light.ao.tex;
+    if (ao) { gl.activeTexture(gl.TEXTURE0 + AO_UNIT); gl.bindTexture(gl.TEXTURE_2D, light.ao.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u('uAoTex'), AO_UNIT); }
+    else gl.uniform1i(u('uAoTex'), SCREEN_UNIT);
+    aoK = ao ? Math.min(1, light.ao.k * 2) * INTERIOR_LIGHT.ao * 0.6 : 0; gl.uniform1f(u('uAoK'), aoK);
+    gl.uniform1f(u('uLift'), LIN.out > 0 ? INTERIOR_LIGHT.lift : 0);
+    const T = light.target; gl.uniform2f(u('uViewPx'), T ? T.w : gl.drawingBufferWidth, T ? T.h : gl.drawingBufferHeight);
     gl.uniform3fv(u('uSun'), light.sun || [0, 0, 0]); gl.uniform1f(u('uDayK'), 1);
     gl.uniform1i(u('uStill'), STILL_UNIT); gl.uniform1i(u('uScreen'), SCREEN_UNIT); gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uDecalOn'), 0);
-    gl.uniform1f(u('uClipOn'), 0); gl.uniform1f(u('uStillOn'), 0); gl.uniform1f(u('uGlassOn'), 0); gl.uniform1i(u('uVatN'), 0);
+    gl.uniform1i(u('uMatTex'), SCREEN_UNIT); gl.uniform1f(u('uMatTexOn'), 0);
+    gl.uniform1f(u('uClipOn'), 0); gl.uniform1f(u('uStillOn'), 0); gl.uniform1f(u('uGlassOn'), 0); gl.uniform1i(u('uVatN'), 0); gl.uniform1f(u('uShutOn'), 0); gl.uniform1f(u('uProbeOn'), 0); gl.uniform1f(u('uProbeBake'), 0); gl.uniform1f(u('uMirrorOn'), 0); gl.uniform1f(u('uMirClipOn'), 0);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
     gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
   }
@@ -608,6 +1002,45 @@ export function createInteriorLayer(gl) {
   // A PLACE'S VOID (docs/proposals/the-inbetween.md): drawn in the frame of the first of its rooms (by key, so it's the same
   // room every frame), with every room's pieces brought into that frame, and its look blended between the rooms' kinds by
   // how near you are to each, so walking north the white goes to the Lattice's blue, the Broadcast's black, the Collapse.
+  // THE DOORS ONWARD AND BEHIND (docs/proposals/the-inbetween.md): the rooms stand in a line north. A room's way north
+  // stays shut till its task is done (spec.door_until, room-interiors.js doorOpen) and the room beyond isn't drawn till
+  // then (spec.hidden_until); as it opens, a ring of sparks runs up the doorway. Once you're a metre into the next room,
+  // the doorway you came through shuts behind you with the same sparks, and the room behind is sealed (self-look.js
+  // sealRoom: not drawn again on this page). Coming back to the place after a while shuts what's behind you at once.
+  // Returns how open each closing door is (0 to 1) by entry, and pushes the sparks onto `prints`.
+  function voidDoors(vs, into, eye, now, prints) {
+    const out = new Map(), n0 = vs[0].v.north, nl = n0 ? Math.hypot(n0[0], n0[1]) : 0;
+    if (!nl) return out;
+    const n = [n0[0] / nl, n0[1] / nl], fresh = now - voidSeen > VOID_AWAY_MS;
+    const rows = vs.map(({ e, v }) => {
+      const c = into(e, v.centre[0], v.floor || 0, v.centre[2]), s = c[0] * n[0] + c[2] * n[1];
+      const half = v.corners ? Math.max(...v.corners.map(([x, z]) => { const q = into(e, x, v.floor || 0, z); return q[0] * n[0] + q[2] * n[1] - s; })) : 6;
+      const door = v.north ? into(e, v.centre[0] + v.north[0], v.floor || 0, v.centre[2] + v.north[1]) : null;
+      return { e, v, s, half, door, key: e.r.vkey || e.r.key };
+    }).sort((a, b) => a.s - b.s);
+    const se = eye[0] * n[0] + eye[2] * n[1];
+    const ci = rows.findIndex((r) => Math.abs(se - r.s) <= r.half);
+    const spark = (door, t0, dur) => prints.push({ c: door, t0, dur, h: 2.4, r: 1.05 });
+    rows.forEach((r, i) => {
+      // opening: the first frame its door is open at all, after a frame it was shut
+      const k = r.v.door ?? 1, was = voidDoorWas.get(r.key);
+      if (was === 0 && k > 0) voidAt.set(r.key + '#open', now);
+      voidDoorWas.set(r.key, k > 0 ? 1 : 0);
+      const ot = voidAt.get(r.key + '#open');
+      if (ot != null && r.door && now - ot < 4500) spark(r.door, ot, 1.6);
+      // closing: a room behind the one you're in, once you're a metre past its doorway
+      if (ci <= 0 || i >= ci || !r.door) return;
+      if (!voidAt.has(r.key)) {
+        if (i === ci - 1 && !fresh && se - (rows[ci].s - rows[ci].half) < VOID_PAST_M) return;
+        voidAt.set(r.key, fresh || i < ci - 1 ? now - VOID_CLOSE_MS : now);
+      }
+      const age = now - voidAt.get(r.key);
+      if (age >= VOID_CLOSE_MS) { sealRoom(r.key); out.set(r.e, 0); return; }
+      out.set(r.e, 1 - age / VOID_CLOSE_MS);
+      spark(r.door, voidAt.get(r.key), VOID_CLOSE_MS / 1000);
+    });
+    return out;
+  }
   function voidPrep(list, vp, ox, oy) {
     const VOID_REACH = 9;   // metres: how far a room's look carries
     const vs = list.map((e) => ({ e, v: e.r.voidNow() })).filter((x) => x.v).sort((a, b) => (a.e.r.key < b.e.r.key ? -1 : 1));
@@ -625,12 +1058,52 @@ export function createInteriorLayer(gl) {
       const M = e.r.M, X = M[0] * x + M[4] * y + M[8] * z + M[12] - ox, Y = M[1] * x + M[5] * y + M[9] * z + M[13] - oy, Z = M[2] * x + M[6] * y + M[10] * z + M[14];
       return [Fi[0] * X + Fi[4] * Y + Fi[8] * Z + Fi[12], Fi[1] * X + Fi[5] * Y + Fi[9] * Z + Fi[13], Fi[2] * X + Fi[6] * Y + Fi[10] * Z + Fi[14]];
     };
-    const now = performance.now(), eye = F.eye, pieces = [], K = voidMod.KIND_LOOK, look = { dark: 0, blue: 0, rush: 0 };
+    const now = performance.now(), eye = F.eye, pieces = [], prints = [], boxes = [], gaps = [], K = voidMod.KIND_LOOK, look = { dark: 0, blue: 0, rush: 0, wire: 0 };
+    const shut = voidDoors(vs, into, eye, now, prints);
     let wsum = 0;
     for (const { e, v } of vs) {
       for (const [x, z, r] of v.pieces || []) { const p = into(e, x, v.floor || 0, z); pieces.push([p[0], p[2], r]); }
-      const c = into(e, v.centre[0], v.centre[1], v.centre[2]), d = Math.hypot(eye[0] - c[0], eye[2] - c[2]), w = Math.exp(-((d / VOID_REACH) ** 2)) + 1e-6, k = K[v.kind] || K.white;
-      look.dark += k.dark * w; look.blue += k.blue * w; look.rush += k.rush * w; wsum += w;
+      // somebody printed into being here (freelook-view.js voidPrint: room-local, on the room), for the sparks and the light
+      for (const p of e.r.voidPrints || []) prints.push({ ...p, c: into(e, p.at[0], p.at[1], p.at[2]) });
+      // its outline for the wireframe (room-void.js points), and its way north, which the walls' lines leave open
+      if (v.corners) { const cs = v.corners.map(([x, z]) => into(e, x, v.floor || 0, z)); boxes.push({ corners: cs.map((q) => [q[0], q[2]]), floor: cs[0][1], height: v.height }); }
+      // (a shut door, v.door 0, is no way through yet; one opening is a smaller hole with its frame, room-void.js)
+      // (and one shutting behind you, voidDoors)
+      const dk = shut.has(e) ? shut.get(e) : v.door ?? 1;
+      if (v.north && dk > 0) {
+        const g = into(e, v.centre[0] + v.north[0], v.floor || 0, v.centre[2] + v.north[1]);
+        // the room the way leads into, and how dark it is, so its dark shows in the doorway from the moment it opens
+        // (room-void.js veil): the room whose floor holds a point a metre and a half past the wall
+        const nl = Math.hypot(v.north[0], v.north[1]) || 1, ux = v.north[0] / nl, uz = v.north[1] / nl;
+        const b = into(e, v.centre[0] + v.north[0] + ux * 1.5, v.floor || 0, v.centre[2] + v.north[1] + uz * 1.5);
+        let past = -1;
+        for (const o of vs) {
+          if (o.e === e || !o.v.corners) continue;
+          const cs = o.v.corners.map(([x, z]) => into(o.e, x, o.v.floor || 0, z));
+          let inside = false;
+          for (let i = 0, j = cs.length - 1; i < cs.length; j = i++) {
+            const [xi, , zi] = cs[i], [xj, , zj] = cs[j];
+            if ((zi > b[2]) !== (zj > b[2]) && b[0] < (xj - xi) * (b[2] - zi) / (zj - zi) + xi) inside = !inside;
+          }
+          // a 'wire' room (the Broadcast) is pure black, a whole step past 'dark', so the Lattice's near-black door
+          // veils fully onto it rather than missing the veil's threshold by a hair
+          if (inside) { const kl = K[o.v.kind] || K.white; past = (kl.dark || 0) + (kl.wire || 0); break; }
+        }
+        gaps.push([...g, dk, past, b[0] - g[0], b[2] - g[2]]);
+      }
+      // the room you're standing in has its look outright: the blend by distance alone left you in a grey half-white a
+      // few steps into the Lattice, with the In Between's white still carrying (David, 2026-12-01: "make the room dark
+      // when you enter it"). The others only carry a little, for the doorway.
+      let inHere = false;
+      if (v.corners) {
+        const cs = v.corners.map(([x, z]) => into(e, x, v.floor || 0, z));
+        for (let i = 0, j = cs.length - 1; i < cs.length; j = i++) {
+          const [xi, , zi] = cs[i], [xj, , zj] = cs[j];
+          if ((zi > eye[2]) !== (zj > eye[2]) && eye[0] < (xj - xi) * (eye[2] - zi) / (zj - zi) + xi) inHere = !inHere;
+        }
+      }
+      const c = into(e, v.centre[0], v.centre[1], v.centre[2]), d = Math.hypot(eye[0] - c[0], eye[2] - c[2]), w = (inHere ? 400 : Math.exp(-((d / VOID_REACH) ** 2))) + 1e-6, k = K[v.kind] || K.white;
+      look.dark += k.dark * w; look.blue += k.blue * w; look.rush += k.rush * w; if (inHere && k.wire) look.noLight = 1; wsum += w;
     }
     look.dark /= wsum; look.blue /= wsum; look.rush /= wsum;
     voidLayer.step(now, eye);
@@ -638,7 +1111,10 @@ export function createInteriorLayer(gl) {
     // THE ARRIVAL (gl/room-void.js): the first frame a place is drawn after it's been away a while starts it, and while it
     // runs, every room of the place is printed in from the floor up (its mesh cut at the sweep, interiors.js uTop) and its
     // people are held back
-    if (now - voidSeen > VOID_AWAY_MS) voidLayer.arrive(now, eye, F.vp, v0.floor || 0);
+    // (a gap from the page being hidden or the window losing focus, an alt-tab, is not having been away: the room
+    // carries on as it was, David 2026-11-30)
+    // (the first draw always arrives: with voidSeen at -Infinity any focus or blur since load would count as away)
+    if (now - voidSeen > VOID_AWAY_MS && !(voidSeen > -Infinity && pageAwayAt > voidSeen)) voidLayer.arrive(now, eye, F.vp, v0.floor || 0);
     voidSeen = now;
     const A = voidLayer.arrival(now);
     // (the frame's own cut kept aside, so a room object drawn again next frame gets it back when the print's done)
@@ -647,7 +1123,7 @@ export function createInteriorLayer(gl) {
       const base = Number.isFinite(e.r.topBase) ? e.r.topBase : Infinity;
       e.r.top = A && A.print < 1 ? Math.min(base, (v.floor || 0) + A.print * voidLayer.PRINT_H - 0.01) : e.r.topBase;
     }
-    return { vp: F.vp, eye, now, hideFigs: !!(A && !A.people), rooms: new Set(vs.map((x) => x.e)), o: { kind: v0.kind, north: v0.north, floor: v0.floor || 0, pieces, look } };
+    return { vp: F.vp, eye, now, hideFigs: !!(A && !A.people), rooms: new Set(vs.map((x) => x.e)), o: { kind: v0.kind, north: v0.north, floor: v0.floor || 0, pieces, prints, boxes, gaps, look } };
   }
   function vatPrep(e, vp, ox, oy) {
     const r = e.r, live = r.vatLive, list = live && r.vatsNow ? r.vatsNow() : null;
@@ -677,6 +1153,28 @@ export function createInteriorLayer(gl) {
   // lying down, a vat's sleeper), then a vat hall's fluid and machines (it reads the picture drawn so far through the bent
   // ray) and its glass over them, then the censor's panels over the picture as it then stands. `V` is the vat hall's
   // frame (vatPrep), or the figures' room's own (roomFrame).
+  // A ROOM'S PEOPLE AND CATS INTO ONE OF OUR OWN PASSES (the mirror, the probe), through 'vp' (the room's frame to clip)
+  // from 'eye' (the room's frame). Those targets hold display values, so the figures' light goes out unencoded for the
+  // draw; 'flip' when vp mirrors the picture, so a figure's front faces are still its front. Their censor's panels too.
+  function figsInto(e, vp, eye, light, flip = false) {
+    if (!INTERIOR_LIGHT.people || (voidHeld && voidHeld.has(e))) return;
+    const fig = e.r.figLive, F = light.figures, recs = fig && fig.recs, cats = e.r.catLive;
+    if (!F || !((recs && recs.length) || (cats && cats.cats && cats.cats.length))) return;
+    const lin = LIN.out, dim = (light.amb || [0.3, 0.3, 0.3]).map((c) => c * 0.4);
+    LIN.out = 0;
+    if (flip) gl.frontFace(gl.CW);
+    try {
+      if (recs && recs.length) F.draw(vp, recs, { eye, lamps: fig.lamps, amb: fig.amb || dim });
+      if (F.cats && cats && cats.cats.length) F.cats(vp, cats.cats, { eye, lamps: cats.lamps, amb: cats.amb || dim });
+      if (recs && recs.length && F.censor) F.censor(vp, recs, eye);
+    } catch (err) { console.warn('[interiors] the people would not draw in the pass:', err && err.message); }
+    finally {
+      LIN.out = lin;
+      if (flip) gl.frontFace(gl.CCW);
+      gl.useProgram(prog); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+      gl.bindVertexArray(null);
+    }
+  }
   function liveDraw(V, light) {
     if (voidHeld && voidHeld.has(V.e)) return 0;
     const fig = V.e.r.figLive, F = light.figures, recs = fig && fig.recs;
@@ -704,7 +1202,7 @@ export function createInteriorLayer(gl) {
     if (glass.length) {
       gl.useProgram(prog); gl.uniform1f(u('uTopOn'), 0); applyLinOut(gl, prog);
       gl.uniformMatrix4fv(u('uModel'), false, new Float32Array(V.M));
-      gl.uniform3fv(u('uLamp'), V.e.r.lamp || [0, 0, 0]); gl.uniform1i(u('uLampN'), 0);
+      gl.uniform3fv(u('uLamp'), V.e.r.lamp || [0, 0, 0]); gl.uniform1i(u('uGLampN'), 0); gl.uniform1f(u('uRoomLit'), 0);
       gl.uniform1i(u('uVatN'), V.light.n);
       if (V.light.n) { gl.uniform4fv(u('uVatP'), V.light.P); gl.uniform4fv(u('uVatC'), V.light.C); gl.uniform1f(u('uVatT'), V.light.t); }
       gl.uniform1f(u('uGlassOn'), 1); gl.uniform3fv(u('uEyeW'), V.eyeW); gl.uniform1f(u('uClipOn'), 0); gl.uniform1f(u('uStillOn'), 0); gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uDecalOn'), 0);
@@ -726,8 +1224,162 @@ export function createInteriorLayer(gl) {
     return tris;
   }
   // one room's parts; `clip` is the portal's plane (about the same origin as M, after ox, oy come off)
-  function drawRoom({ r, h }, ox, oy, clip, vat = null) {
-    const M = r.M.slice(); M[12] -= ox; M[13] -= oy;
+  // THE PROBE (gl/room.js bakeProbe): a lit room with chrome or polish, seen six ways from where its chrome is, once
+  // when it's ready, into a mipped cube its chrome reads back box-projected. Display values, as the Stage's.
+  function dropProbe(key) {
+    const p = probes.get(key);
+    if (!p) return;
+    gl.deleteTexture(p.t); gl.deleteFramebuffer(p.fb); gl.deleteRenderbuffer(p.rb); probes.delete(key);
+  }
+  function bakeProbe({ r, h }, light, faces = [0, 1, 2, 3, 4, 5]) {
+    const old = probes.get(r.key);
+    if (old && old.baked) return refreshProbe(old, { r, h }, light, faces);
+    const at = h.probeAt, S = INTERIOR_LIGHT.probeSize;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
+    gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.floor(Math.log2(S)) + 1, gl.RGBA8, S, S);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const a of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_CUBE_MAP, a, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+    const fb = gl.createFramebuffer(), rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, S, S);
+    const pr = { t, fb, rb, size: S, p: at.p, min: at.min, max: at.max, baked: false, at: performance.now(), next: 0 };
+    probes.set(r.key, pr);
+    refreshProbe(pr, { r, h }, light, faces);
+  }
+  // draws 'faces' of the probe's cube again from where it stands, and its mips once the last face is in
+  function refreshProbe(pr, { r, h }, light, faces) {
+    const at = h.probeAt, S = pr.size, t = pr.t, fb = pr.fb, rb = pr.rb;
+    // nothing of ours bound where the bake reads while it writes: the cube off its unit, the mirror's off its own
+    gl.activeTexture(gl.TEXTURE0 + PROBE_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+    gl.activeTexture(gl.TEXTURE0 + MIRROR_UNIT); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    gl.viewport(0, 0, S, S);
+    gl.useProgram(prog); applyLinOut(gl, prog, 0);
+    gl.uniformMatrix4fv(u('uModel'), false, IDENT);
+    gl.uniform1f(u('uLampM'), 1); gl.uniform1i(u('uVatN'), 0); gl.uniform1i(u('uGLampN'), 0);
+    gl.uniform3f(u('uSun'), 0, 0, 0); gl.uniform1f(u('uDayK'), r.dayK ?? 1);
+    gl.uniform1f(u('uTopOn'), Number.isFinite(r.top) ? 1 : 0); if (Number.isFinite(r.top)) gl.uniform1f(u('uTop'), r.top);
+    gl.uniform1f(u('uClipOn'), 0); gl.uniform1f(u('uStillOn'), 0); gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uDecalOn'), 0); gl.uniform1f(u('uGlassOn'), 0);
+    gl.uniform1f(u('uAoK'), 0); gl.uniform1f(u('uLift'), 0); gl.uniform1f(u('uProbeOn'), 0); gl.uniform1f(u('uProbeBake'), 1); gl.uniform1f(u('uMirrorOn'), 0);
+    gl.uniform1f(u('uRoomLit'), 1); gl.uniform3fv(u('uEyeW'), at.p); gl.uniform2f(u('uViewPx'), S, S);
+    const RL = roomLamps(r);
+    roomEnv.eye = at.p; roomEnv.lamps = RL.lamps;
+    setRoomLight(gl, P, roomEnv, 1e9, 1e9); setAnnex(RL);
+    roomDay(r, Math.max(0, Math.min(1, r.lampLevel ?? 1)));
+    gl.uniform1f(u('uComic'), comicOn() ? 1 : 0); gl.uniform1f(u('uStreet'), 1);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND);
+    gl.clearColor(0.03, 0.03, 0.035, 1);
+    for (const i of faces) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, t, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(u('uVP'), false, faceVP(at.p, i, faceM));
+      for (const p of h.parts) { if (p.glass || p.screen) continue; usePart(p); gl.bindVertexArray(p.vao); gl.drawArrays(gl.TRIANGLES, 0, p.n); }
+      gl.uniform1f(u('uMatTexOn'), 0);
+      // whoever's in the room, as the Stage's probe has them, from where the chrome is
+      { figsInto({ r, h }, faceM, at.p, light); gl.uniformMatrix4fv(u('uModel'), false, IDENT); gl.uniform1f(u('uProbeBake'), 1); }
+    }
+    gl.clearColor(0, 0, 0, 0);
+    if (faces.includes(5)) { gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.generateMipmap(gl.TEXTURE_CUBE_MAP); gl.bindTexture(gl.TEXTURE_CUBE_MAP, null); }
+    gl.uniform1f(u('uProbeBake'), 0);
+    restoreTarget(light);
+    pr.baked = true;
+  }
+  // the frame's own target and viewport back, after a pass into one of ours
+  function restoreTarget(light) {
+    const T = light.target;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T ? T.fb : null);
+    gl.viewport(0, 0, T ? T.w : gl.drawingBufferWidth, T ? T.h : gl.drawingBufferHeight);
+  }
+  // THE MIRROR (gl/room.js mirrorInView): in a room you're inside, the flat of mirror most in view, its room drawn again
+  // through its reflection into a target at the picture's size, which the glass reads back where it is on the screen
+  function mirrorTarget(w, h) {
+    if (!mir) mir = { t: null, fb: gl.createFramebuffer(), rb: gl.createRenderbuffer(), w: 0, h: 0 };
+    if (mir.w !== w || mir.h !== h) {
+      if (mir.t) gl.deleteTexture(mir.t);
+      mir.t = texture2D(gl, { w, h }); gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, mir.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mir.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, mir.t, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, mir.rb);
+      mir.w = w; mir.h = h;
+    }
+    return mir;
+  }
+  // a room's vats' and glows' lights (GLASS tiles) as they stand in the mirror: through the room's frame, reflected, and
+  // back out (M·R·M⁻¹), so the glass shows the vats lighting what's round them as the room does
+  function reflectLights(L, M, R) {
+    if (!L || !L.n) return null;
+    const Mi = invert(new Float32Array(M), new Float32Array(16));
+    if (!Mi) return null;
+    const W = multiply(multiply(new Float32Array(M), R, new Float32Array(16)), Mi, new Float32Array(16)), P = new Float32Array(L.P);
+    for (let i = 0; i < L.n; i++) {
+      const x = L.P[i * 4], y = L.P[i * 4 + 1], z = L.P[i * 4 + 2];
+      P[i * 4] = W[0] * x + W[4] * y + W[8] * z + W[12];
+      P[i * 4 + 1] = W[1] * x + W[5] * y + W[9] * z + W[13];
+      P[i * 4 + 2] = W[2] * x + W[6] * y + W[10] * z + W[14];
+    }
+    return { ...L, P };
+  }
+  function mirrorPass(ready, vp, ox, oy, light, lightsOf = () => null) {
+    mirNow = null;
+    if (!INTERIOR_LIGHT.mirror) return 0;
+    for (const e of ready) {
+      const { r, h } = e;
+      if (!h.mirrors || !h.mirrors.length || !Array.isArray(r.lamps) || !r.lamp) continue;
+      const M = r.M.slice(); M[12] -= ox; M[13] -= oy;
+      const eye = roomEye(M);
+      if (!eye) continue;
+      const m = mirrorInView(h.mirrors, eye, multiply(vp, new Float32Array(M), mirVP));
+      if (!m) continue;
+      // at a share of the picture's size ('mirrorRes'): the glass reads it back by where it is on the screen, so any size
+      // lines up, and the room drawn again a second time is the dearest thing in a frame with a mirror in it
+      const T = light.target, k = Math.max(0.25, Math.min(1, INTERIOR_LIGHT.mirrorRes || 1));
+      const W = Math.max(1, Math.round((T ? T.w : gl.drawingBufferWidth) * k)), H = Math.max(1, Math.round((T ? T.h : gl.drawingBufferHeight) * k));
+      const tg = mirrorTarget(W, H);
+      gl.activeTexture(gl.TEXTURE0 + MIRROR_UNIT); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, tg.fb); gl.viewport(0, 0, W, H);
+      gl.clearColor(0.03, 0.03, 0.035, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.clearColor(0, 0, 0, 0);
+      gl.useProgram(prog); applyLinOut(gl, prog, 0);
+      gl.uniform4f(u('uMirClip'), m.n[0], m.n[1], m.n[2], m.d); gl.uniform1f(u('uMirClipOn'), 1); gl.uniform1f(u('uLift'), 0);
+      const R = reflectM(m.n, m.d);
+      const tris = drawRoom(e, ox, oy, null, reflectLights(lightsOf(e), M, R), R);
+      gl.uniform1f(u('uMirClipOn'), 0);
+      // and you and whoever's in the room, through the glass: their matrix the room's reflected, lit from the reflected eye
+      { const re = [R[0] * eye[0] + R[4] * eye[1] + R[8] * eye[2] + R[12], R[1] * eye[0] + R[5] * eye[1] + R[9] * eye[2] + R[13], R[2] * eye[0] + R[6] * eye[1] + R[10] * eye[2] + R[14]];
+        figsInto(e, multiply(mirVP, R, new Float32Array(16)), re, light, true); }
+      restoreTarget(light);
+      mirNow = { key: r.key, n: m.n, d: m.d };
+      return tris;
+    }
+    return 0;
+  }
+  // `parts` defaults to the room's own; an extra's `ink` batch (the X-90's shell, freelook-view.js) passes its own
+  function drawInk(h, M, eye, parts = h.parts) {
+    if (inkP === undefined) { try { inkP = layerProgram(gl, INK_VS, INK_FS, 'interiors ink'); } catch (err) { inkP = null; console.warn('[interiors] no ink:', err && err.message); } }
+    if (!inkP || !lastVpIn) return 0;
+    const iu = (n) => gl.getUniformLocation(inkP, n);
+    gl.useProgram(inkP);
+    multiply(lastVpIn, new Float32Array(M), inkVP);
+    const k = viewPx[1] / 900, ink = inkOf({ ft: 0.006, px: [1.1, 3.0], col: inkCol });
+    gl.uniformMatrix4fv(iu('uVP'), false, inkVP);
+    gl.uniform2f(iu('uShake'), 0, 0); gl.uniform2f(iu('uRes'), viewPx[0], viewPx[1]);
+    gl.uniform4f(iu('uInk'), ink.ft, ink.px[0] * k, ink.px[1] * k, 0.0004);
+    gl.uniform2f(iu('uBack'), 0, 0);
+    gl.uniform4f(iu('uInkEye'), eye[0], eye[1], eye[2], 1);
+    gl.uniform3fv(iu('uCol'), ink.col); gl.uniform3f(iu('uKey'), 0, -1, 0);
+    let n = 0;
+    for (const p of parts) { if (p.glass || p.screen) continue; gl.bindVertexArray(p.vao); gl.drawArrays(gl.TRIANGLES, 0, p.n); n += p.n / 3; }
+    gl.useProgram(prog);
+    return n;
+  }
+  // 'mirR': the room drawn into the mirror pass, through its reflection (interiors-probe.js reflectM) in the room's frame,
+  // so the eye roomEye finds is the reflected one and the room is lit from where you'd see it in the glass
+  function drawRoom({ r, h }, ox, oy, clip, vat = null, mirR = null) {
+    let tris = 0;
+    const M0 = r.M.slice(); M0[12] -= ox; M0[13] -= oy;
+    const M = mirR ? Array.from(multiply(M0, mirR, new Float32Array(16))) : M0;
     gl.uniform1f(u('uLampM'), Math.hypot(M[4], M[5], M[6]) || 1);
     gl.uniform1i(u('uVatN'), vat ? vat.n : 0);
     if (vat && vat.n) { gl.uniform4fv(u('uVatP'), vat.P); gl.uniform4fv(u('uVatC'), vat.C); gl.uniform1f(u('uVatT'), vat.t); }
@@ -739,18 +1391,47 @@ export function createInteriorLayer(gl) {
     const ls = r.lamp && r.lamps ? r.lamps.slice(0, 6) : [];
     lampP.fill(0);
     ls.forEach((l, i) => { const p = l.p; lampP.set([M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14], (l.k ?? 1) * 0.55], i * 4); });
-    gl.uniform1i(u('uLampN'), ls.length);
-    if (ls.length) { gl.uniform4fv(u('uLampP'), lampP); gl.uniform1f(u('uLampM'), Math.hypot(M[4], M[5], M[6]) || 1); }
+    gl.uniform1i(u('uGLampN'), ls.length);
+    if (ls.length) { gl.uniform4fv(u('uGLampP'), lampP); gl.uniform1f(u('uLampM'), Math.hypot(M[4], M[5], M[6]) || 1); }
+    // ROOM's light on a whole room that knows its lamps (interiors-near.js 'lamps'): the eye taken into the room's frame
+    const lit = INTERIOR_LIGHT.room && Array.isArray(r.lamps) && !!r.lamp && roomEye(M);
+    gl.uniform1f(u('uRoomLit'), lit ? 1 : 0);
+    let lv = 0;
+    if (lit) { gl.uniform1f(u('uT'), (performance.now() / 1000) % 600); gl.uniform1f(u('uFlame'), INTERIOR_LIGHT.flame); }
+    if (lit) { lv = Math.max(0, Math.min(1, r.lampLevel ?? 1)); gl.uniform1f(u('uLampDim'), 0.28 + 0.72 * lv); }
+    // through a portal the room is drawn in a patch of its own target, where the frame's occlusion doesn't line up
+    gl.uniform1f(u('uAoK'), clip || mirR ? 0 : aoK);
+    // its chrome's probe, and the mirror this frame's pass was drawn for (not in the pass itself)
+    const pr = lit && probes.get(r.key), mOn = !mirR && mirNow && mirNow.key === r.key;
+    gl.uniform1f(u('uProbeOn'), pr && pr.baked ? 1 : 0);
+    if (pr && pr.baked) {
+      gl.activeTexture(gl.TEXTURE0 + PROBE_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, pr.t); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform3fv(u('uProbeP'), pr.p); gl.uniform3fv(u('uProbeMin'), pr.min); gl.uniform3fv(u('uProbeMax'), pr.max);
+    }
+    gl.uniform1f(u('uMirrorOn'), mOn ? 1 : 0);
+    if (mOn) {
+      gl.activeTexture(gl.TEXTURE0 + MIRROR_UNIT); gl.bindTexture(gl.TEXTURE_2D, mir.t); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform4f(u('uMirrorPl'), mirNow.n[0], mirNow.n[1], mirNow.n[2], mirNow.d);
+    }
+    if (lit) {
+      const RL = roomLamps(r);
+      roomEnv.eye = lit; roomEnv.lamps = RL.lamps;
+      setRoomLight(gl, P, roomEnv, viewPx[0], viewPx[1]); setAnnex(RL); roomDay(r, lv);
+      gl.uniform1f(u('uComic'), comicOn() ? 1 : 0); gl.uniform1f(u('uStreet'), 1);
+      // the ink first, every part pushed out along its normal and set behind itself, so the lit room covers all of it
+      // but the line round its edges. Not through a portal: the cut wall's line would stand in the doorway.
+      // (in the mirror too: M has the reflection in it and 'lit' is the reflected eye, so the faces turned away are the right ones)
+      if (INTERIOR_LIGHT.ink && comicOn() && !clip) tris += drawInk(h, M, lit);
+    }
     if (clip) { gl.uniform4f(u('uClip'), clip[0], clip[1], 0, clip[2]); gl.uniform1f(u('uClipOn'), 1); }
-    const s = clip && r.still ? stillTexture(r.key, r.still) : null;
+    const s = clip && r.still ? cpuMark('room:still', () => stillTexture(r.key, r.still)) : null;
     if (s) { gl.activeTexture(gl.TEXTURE0 + STILL_UNIT); gl.bindTexture(gl.TEXTURE_2D, s.tex); gl.activeTexture(gl.TEXTURE0);
       gl.uniformMatrix4fv(u('uStillVP'), false, r.still.vp); }
     gl.uniform1f(u('uStillOn'), s ? 1 : 0);
-    let tris = 0;
     const sc = r.screen && r.screen.canvas ? screenTexture(r.key, r.screen) : null;
     for (const p of h.parts) {
       if (p.glass) continue;
-      gl.uniform3fv(u('uTint'), p.tint);
+      usePart(p);
       const lit = !!(p.screen && sc);
       if (lit) { gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, sc.tex); gl.activeTexture(gl.TEXTURE0); }
       gl.uniform1f(u('uScreenOn'), lit ? 1 : 0);
@@ -758,8 +1439,10 @@ export function createInteriorLayer(gl) {
       gl.drawArrays(gl.TRIANGLES, 0, p.n);
       tris += p.n / 3;
     }
-    gl.uniform1f(u('uScreenOn'), 0);
-    if (r.extra) tris += drawExtra(r);
+    gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uMatTexOn'), 0);
+    // (the outline on what's hung on it goes on in an unlit room too: the In Between has no lamps, and the X-90 in your
+    // hand carries its line there as everywhere)
+    if (r.extra) { const inkEye = INTERIOR_LIGHT.ink && comicOn() && !clip ? (lit || roomEye(M)) : null; tris += drawExtra(r, false, inkEye ? { h, M, eye: inkEye } : null); }
     if (r.decals) tris += drawDecals(r);
     // glass hung on the room, see-through over everything in it, writing no depth
     if (Array.isArray(r.extra) && r.extra.some((x) => x?.glass && x.batch?.n)) {
@@ -767,6 +1450,15 @@ export function createInteriorLayer(gl) {
       gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       tris += drawExtra(r, true);
       gl.uniform1f(u('uGlassOn'), 0); gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    // the shutters or blinds over its own panes, as the Stage draws them; through a street door too, where the portal's
+    // clip (still on here) takes only what's on the street's side of the doorway, so the far walls' panes keep theirs
+    if (lit && INTERIOR_LIGHT.shutters && r.shutLive) {
+      setShutterUniforms(gl, P, r.shutLive);
+      gl.uniform1i(u('uShutOnly'), 0); gl.uniform3fv(u('uFront'), r.shutLive.front || [0, 0, 1]); gl.uniform3fv(u('uRight'), r.shutLive.right || [-1, 0, 0]);
+      gl.uniform1f(u('uShutOn'), 1); gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uDecalOn'), 0);
+      for (const p of h.parts) { if (!p.glass) continue; gl.uniform3fv(u('uTint'), p.tint); gl.bindVertexArray(p.vao); gl.drawArrays(gl.TRIANGLES, 0, p.n); tris += p.n / 3; }
+      gl.uniform1f(u('uShutOn'), 0);
     }
     gl.uniform1f(u('uClipOn'), 0); gl.uniform1f(u('uStillOn'), 0);
     return tris;
@@ -777,11 +1469,28 @@ export function createInteriorLayer(gl) {
   // so a room drawn for a pane in its side wall keeps its front wall, and in a shared target that wall stood over the
   // lobby seen through the door. Each one is drawn scissored to its quad's box on the screen and filled at once.
   function drawPortals(vp, ox, oy, light, portals, ready) {
-    const view = gl.getParameter(gl.VIEWPORT), w = view[2], h = view[3];
+    // ⚠ TOLD, NOT ASKED (sixty-fps.md, the portals). Each getParameter here is a synchronous round trip to the GPU
+    // process, and the three of them were 10.8 ms of a paint on Marrow on foot with one street door in view, the
+    // dearest thing in the frame. The caller passes the frame's target (context.js frameTarget): the viewport is the
+    // whole of it, the scissor is off, and the clear colour is left at 0, which every pass that clears sets first.
+    // Only a caller that passes no target is asked about, as before.
+    const T0 = globalThis.__portalAsk ? null : light.target;   // `__portalAsk = true`: ask the GL, as before (an A/B)
+    const view = T0 ? [0, 0, T0.w, T0.h] : cpuMark('portal:query', () => gl.getParameter(gl.VIEWPORT)), w = view[2], h = view[3];
     if (!(w > 0 && h > 0)) return 0;
-    const prevFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), scissor = gl.isEnabled(gl.SCISSOR_TEST), clear = gl.getParameter(gl.COLOR_CLEAR_VALUE);
+    const prevFb = T0 ? T0.fb : cpuMark('portal:query', () => gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING));
+    const scissor = T0 ? false : gl.isEnabled(gl.SCISSOR_TEST);
+    const clear = T0 ? [0, 0, 0, 0] : cpuMark('portal:query', () => gl.getParameter(gl.COLOR_CLEAR_VALUE));
     const prevBox = scissor ? gl.getParameter(gl.SCISSOR_BOX) : null;
-    const T = target(w, h), P = portalProg(), B = portalBuf(Math.max(1, ...portals.map((p) => (p.quads ? p.quads.length : 1)))), eye = portals.eye || [0, 0, 0];
+    // `globalThis.__portalCheck = {}` asks anyway and counts where what it was told differs from the GL (a bench's check)
+    const PC = globalThis.__portalCheck;
+    if (PC && T0) {
+      const v = gl.getParameter(gl.VIEWPORT), fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), sc = gl.isEnabled(gl.SCISSOR_TEST);
+      PC.n = (PC.n || 0) + 1;
+      if (v[0] !== 0 || v[1] !== 0 || v[2] !== T0.w || v[3] !== T0.h) PC.view = (PC.view || 0) + 1;
+      if (fb !== (T0.fb || null)) { PC.fb = (PC.fb || 0) + 1; (PC.fbAt || (PC.fbAt = [])).push({ at: PC.n, gl: fb ? 'fbo' : 'default', told: T0.fb ? 'fbo' : 'default' }); }
+      if (sc) PC.scissor = (PC.scissor || 0) + 1;
+    }
+    const T = cpuMark('portal:target', () => target(w, h)), P = portalProg(), B = portalBuf(Math.max(1, ...portals.map((p) => (p.quads ? p.quads.length : 1)))), eye = portals.eye || [0, 0, 0];
     let tris = 0;
     for (const p of portals) {
       const quads = p.quads || [p.quad];
@@ -793,13 +1502,13 @@ export function createInteriorLayer(gl) {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.fb); gl.viewport(0, 0, w, h);
       gl.enable(gl.SCISSOR_TEST); gl.scissor(box[0], box[1], box[2], box[3]);
       gl.clearColor(PORTAL_CLEAR[0], PORTAL_CLEAR[1], PORTAL_CLEAR[2], 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      cpuMark('portal:clear', () => gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT));
       // ⚠ GAMMA IN THE TARGET: the room's shader writes display colour when uGlassLinOut is off, and the quad that reads
       // the target back converts it as the scene wants, so a linear frame and a plain one both get the room right
       begin(vp, light, 0);
       // the plane moves with the origin: n . (x - o) > w  is  n . x > w + n . o
       const clip = [p.clip[0], p.clip[1], p.clip[2] - (p.clip[0] * ox + p.clip[1] * oy)];
-      for (const e of ready) if (e.r.tile === p.tile && (!p.room || e.r.key === p.room)) tris += drawRoom(e, ox, oy, clip);
+      cpuMark('portal:rooms', () => { for (const e of ready) if (e.r.tile === p.tile && (!p.room || e.r.key === p.room)) tris += drawRoom(e, ox, oy, clip); });
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevFb); gl.viewport(view[0], view[1], w, h);
       if (scissor) gl.scissor(prevBox[0], prevBox[1], prevBox[2], prevBox[3]); else gl.disable(gl.SCISSOR_TEST);
       }
@@ -816,7 +1525,7 @@ export function createInteriorLayer(gl) {
       gl.activeTexture(gl.TEXTURE0 + STILL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.tex); gl.activeTexture(gl.TEXTURE0);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       gl.bindVertexArray(B.vao);
-      gl.drawArrays(gl.TRIANGLES, 0, n);
+      cpuMark('portal:fill', () => gl.drawArrays(gl.TRIANGLES, 0, n));
       // ⚠ the target off its unit before the next portal draws into it, or the room shader samples what it writes
       gl.activeTexture(gl.TEXTURE0 + STILL_UNIT); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
       tris += n / 3;
@@ -882,6 +1591,7 @@ export function createInteriorLayer(gl) {
     const img = still.img;
     if (!img) return null;
     let s = stills.get(key);
+    if (s) s.seen = frame;
     if (s && s.img === img) return s;
     const tex = s ? s.tex : gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + STILL_UNIT);
@@ -891,13 +1601,16 @@ export function createInteriorLayer(gl) {
     catch (e) { console.warn('[interiors] a still would not upload:', key, e?.message); gl.activeTexture(gl.TEXTURE0); return null; }
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.activeTexture(gl.TEXTURE0);
-    s = { tex, img };
+    s = { tex, img, seen: frame };
     stills.set(key, s);
     return s;
   }
 }
 // the unit the still and the portal's target are bound on, clear of unit 0 that the other layers bind as they go
 const STILL_UNIT = 7;
+const PROBE_UNIT = 28;   // a lit room's probe (uProbe), a cube: no 2-D sampler may share it
+const MIRROR_UNIT = 31;  // the mirror pass's picture (uMirror)
+const AO_UNIT = 29;      // GLASS's occlusion, read by a lit room (uAoTex)
 const SCREEN_UNIT = 30;   // a set's picture (screenTexture): clear of every unit GLASS binds (0 to 27), under WebGL2's 32
 const LIN_ON = 'scene';
 

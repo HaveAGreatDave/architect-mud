@@ -46,7 +46,8 @@
     "vehicle.crewed",
     "hijack.target",
     "fuel.prices",
-    "room.vehicles"
+    "room.vehicles",
+    "map.position"
   ],
   "events": {
     "emits": ["room.vehiclesChanged"]

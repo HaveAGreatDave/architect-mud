@@ -210,7 +210,8 @@
       "a heavy flannel shirt buttoned to the throat",
       "canvas trousers and plain briefs"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_401",

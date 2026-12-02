@@ -30,12 +30,12 @@
         "downlights": false,
         "plants": [
           [
-            3.9,
+            3,
             7.4,
             0.9
           ],
           [
-            -3.9,
+            -3,
             7.4,
             0.9
           ]
@@ -50,6 +50,7 @@
       },
       "face": 0,
       "finish": "fine",
+      "ground": "teak",
       "h": 3,
       "hull": {
         "deck": true,

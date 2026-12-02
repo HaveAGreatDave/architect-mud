@@ -42,6 +42,11 @@ function isMovablePlayerPiece(f) {
 function placedPieces(zoneId) {
   return getZoneFurniture(zoneId).filter(isMovablePlayerPiece);
 }
+// what a piece hides and came with (a bought Cachet's lab, furniture-shop.js placeFurnitureFromItem): it goes with it
+function hiddenWith(piece, zoneId) {
+  const id = piece.flags?.conceal_hides;
+  return id ? getZoneFurniture(zoneId).find((f) => f.id === id && f.origin === 'player' && f.flags?.conceal_hidden_by === piece.id) || null : null;
+}
 
 function cleanTarget(args) {
   return args.join(' ').replace(/^(the|a|an|my)\s+/i, '').trim().toLowerCase();
@@ -128,8 +133,10 @@ async function takePiece(args, raw, player, broadcast) {
   const item = itemForPlacedPiece(piece);
   if (!item) return { type: 'error', message: `The ${piece.name} is in here for good. It won't come apart.` };
   if (inUse(piece, zoneId)) return { type: 'error', message: `Someone's using the ${piece.name}.` };
-  if (piece.object_type === 'container') {
-    const { rows } = await query('SELECT 1 FROM player_inventory WHERE container_id = $1 LIMIT 1', [piece.id]);
+  const inner = hiddenWith(piece, zoneId);
+  const boxes = [piece, inner].filter((f) => f && f.object_type === 'container').map((f) => f.id);
+  if (boxes.length) {
+    const { rows } = await query('SELECT 1 FROM player_inventory WHERE container_id = ANY($1) LIMIT 1', [boxes]);
     if (rows.length) return { type: 'error', message: `Empty the ${piece.name} first.` };
   }
   if (!await canCarryExtra(player, item.weight)) {
@@ -142,6 +149,7 @@ async function takePiece(args, raw, player, broadcast) {
   const gone = await deleteFurnitureWhere(
     `DELETE FROM furniture WHERE id = $1 AND owner_id = $2 AND origin = 'player'`, [piece.id, player.id]);
   if (!gone.length) return { type: 'error', message: `The ${piece.name} isn't there any more.` };
+  if (inner) await deleteFurnitureWhere(`DELETE FROM furniture WHERE id = $1 AND origin = 'player'`, [inner.id]);
   await giveItemById(player.id, item.id, 1);
   emit('inventory.changed', { actor: player });
   emit('furniture.changed', { zoneId, id: piece.id, gone: true });

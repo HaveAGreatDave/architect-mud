@@ -85,7 +85,9 @@ check('the worklet module loads', await A.loadVoiceWorklet() === true);
 function speak(text, voice = {}) {
   made.length = 0;
   const trace = [];
-  A.speak(text, { seed: 'Dex Rime', backend: 'worklet', trace, voice, fresh: true });
+  // sell 0: Dex Rime sells every line since DOOMCAST, and a sold line holds its nucleus ('^')
+  // instead of marking it; this gate reads the plain contour
+  A.speak(text, { seed: 'Dex Rime', backend: 'worklet', trace, voice: { sell: 0, ...voice }, fresh: true });
   A.cancelSpeech();
   const line = made.filter(m => m.name === 'oracle-voice').pop()?.posted.find(m => m.type === 'line');
   if (!line) return null;
@@ -103,7 +105,12 @@ function speak(text, voice = {}) {
   const shape = (v) => {
     let hi = -Infinity, at = v.at;
     for (let t = v.at; t < v.end; t += line.frame) { const f = f0(t); if (f > hi) { hi = f; at = t; } }
-    return { hi, at, last: f0(v.end - line.frame), first: f0(v.at + line.frame) };
+    // the valley it climbs out of: the lowest F0 from the vowel before to the peak, since an
+    // accent's rise starts on its onset consonant (TUNING.onsetLead) and a vowel's first 40 ms
+    // carry the bump after a consonant (TUNING.microPost)
+    const pv = vowels.filter(w => w.end <= v.at + 1e-6).pop();
+    let lo = Infinity; for (let t = pv ? pv.end : v.at; t <= at; t += line.frame) lo = Math.min(lo, f0(t));
+    return { hi, at, last: f0(v.end - line.frame), first: Number.isFinite(lo) ? lo : f0(v.at + line.frame) };
   };
   return { line, f0, vowels, shape, trace };
 }
@@ -132,27 +139,41 @@ const hz = (x) => x.toFixed(1);
 // ── Downstep: each prenuclear accent a step below the last ──────────────────────
 {
   // declination off, so only the accents can lower anything; one vowel and voiced onsets
-  // throughout, so intrinsic F0 and microprosody are the same on every accent
-  const r = speak('Big dim bins nip lids', { decl: 0 });
+  // throughout, so intrinsic F0 and microprosody are the same on every accent. Unstressed
+  // syllables between the accents: five accents in a row ("Big dim bins nip lids") are too
+  // short for the pitch to reach any target, in a voice or a person, so their peaks were
+  // equal and the old reading at each vowel's end only caught the lag.
+  const r = speak('Billy will dig in the bins with Lily', { decl: 0 });
   const pre = r ? r.vowels.filter(v => v.acc === 1 && !v.nuc) : [];
   check('the downstep line has three prenuclear accents', pre.length >= 3, JSON.stringify(r?.vowels.map(v => [v.p, v.nuc, v.acc])));
+  // An accent's height is its peak from its vowel's start to the next vowel's: with pitch
+  // momentum (flowPitch, on since 2026-11-28) a peak lands after its vowel, as David's do,
+  // so the end of the vowel caught the first accent still rising.
+  const peak = (v) => {
+    const nx = r.vowels.find(w => w.at > v.at); const to = nx ? nx.at : v.end;
+    // read past the onset bump (40 ms after a consonant, TUNING.microPost): on a voiced onset
+    // it rides on the last accent's pitch, so it measures the lag, not this accent
+    let hi = -Infinity; for (let t = Math.min(v.at + 0.05, v.end - r.line.frame); t < to; t += r.line.frame) hi = Math.max(hi, r.f0(t)); return hi;
+  };
   for (let i = 1; i < Math.min(3, pre.length); i++) {
-    const a = r.shape(pre[i - 1]).last, b = r.shape(pre[i]).last;
+    const a = peak(pre[i - 1]), b = peak(pre[i]);
     check(`prenuclear accent ${i + 1} is below accent ${i} (downstep)`, b < a * 0.995, `${hz(a)} then ${hz(b)} Hz`);
   }
 }
 
 // ── A comma half falls; a full stop falls all the way ───────────────────────────
 {
-  const drop = (text) => {
+  // Where the nucleus ends, the same words before the break: a comma's stays up, a stop's
+  // comes down. (End over the vowel's own peak divided the comma's boundary tone out of
+  // both, and compared only the shapes of the two falls: 0.914 against 0.915, a margin
+  // the flap before it flipped on 2026-11-28.)
+  const end = (text) => {
     const r = speak(text, { decl: 0 });
     const nv = r?.vowels.find(v => v.nuc);
-    if (!nv) return NaN;
-    const s = r.shape(nv);
-    return s.last / s.hi;
+    return nv ? r.shape(nv).last : NaN;
   };
-  const stop = drop('The goalie made a save. It was.'), comma = drop('The goalie made a save, it was.');
-  check('a comma nucleus falls less than a full stop nucleus', comma > stop, `end/peak ${comma.toFixed(3)} at a comma, ${stop.toFixed(3)} at a stop`);
+  const stop = end('The goalie made a save. It was.'), comma = end('The goalie made a save, it was.');
+  check('a comma nucleus falls less than a full stop nucleus', comma > stop * 1.03, `ends at ${hz(comma)} Hz at a comma, ${hz(stop)} Hz at a stop`);
 }
 
 // ── A yes/no question rises; a wh-question falls ───────────────────────────────

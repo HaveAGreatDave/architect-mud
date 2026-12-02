@@ -4,7 +4,14 @@
     "interactions": [
       "sit",
       "lie"
-    ]
+    ],
+    "spot": {
+      "at": [
+        3.55,
+        5.4
+      ],
+      "turn": 180
+    }
   },
   "hp": null,
   "hp_max": null,

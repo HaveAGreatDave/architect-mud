@@ -44,6 +44,9 @@ NPC npc_lo_ida
 
 ACTION npc_lo_dez polishes a glass.
 
+MOOD Dez Orme bored
+MOOD Moss happy
+
 Moss:
 Usual, Dez.
 
@@ -58,6 +61,8 @@ And it's never let me down.
 EVENT LAUGHTER
 
 ACTION npc_lo_rook bangs on the jukebox.
+
+MOOD Rook annoyed
 
 Rook:
 Dez, it's playing the same song again.
@@ -76,6 +81,8 @@ ACTION npc_lo_dez reads the ledger.
 Dez Orme:
 Four hundred and twelve credits.
 
+MOOD Dez Orme stern
+
 Moss:
 Round it down.
 
@@ -91,6 +98,8 @@ CAM 2 MEDIUM on Ida
 
 ACTION npc_lo_ida sips her gin.
 
+MOOD Ida smug
+
 Ida:
 I'll pay it.
 
@@ -99,6 +108,8 @@ Ida, you're an angel.
 
 Ida:
 If he sings.
+
+MOOD Moss afraid
 
 EVENT LAUGHTER
 
@@ -115,6 +126,8 @@ Whatever that thing's playing. It's been the same song since nineteen days ago.
 Rook:
 Nobody knows the words, Ida.
 
+ANIM Rook shrug
+
 Ida:
 He's had four hundred and twelve credits to learn them.
 
@@ -129,6 +142,8 @@ ACTION npc_lo_rook bangs on the jukebox.
 Rook:
 It's starting again. Go on, Moss.
 
+MOOD Moss determined
+
 ACTION npc_lo_moss dances.
 
 Moss:
@@ -138,6 +153,8 @@ ACTION npc_lo_ida laughs.
 
 Ida:
 That's not the words.
+
+MOOD Ida laughing
 
 Moss:
 It's the tune, though.
@@ -156,6 +173,8 @@ And the other two hundred?
 
 Dez Orme:
 That's the words.
+
+MOOD Moss sad
 
 EVENT LAUGHTER
 
@@ -180,11 +199,15 @@ ACTION npc_lo_ida dozes off.
 Rook:
 Ida's asleep.
 
+ANIM Dez Orme sigh
+
 Dez Orme:
 Last orders, then.
 
 Moss:
 It's eleven in the morning.
+
+MOOD Dez Orme smirking
 
 CAM 1 WIDE
 

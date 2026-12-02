@@ -7,7 +7,7 @@ import { _test as stage } from '../roomstage/index.js';
 import { world, getZone } from '../../server/engine/world.js';
 import { catLook, EAR_MOODS } from '../../client/game/js/panels/gl/cat-kit.js';
 import { CLIP_NAMES } from '../../client/game/js/panels/gl/cat-clips.js';
-import { catLife, catPerchOf, catSettle, perchSoft, bowlTimes, bowlLevel, catMeets, catNeeds, catAtBowls, trayTimes, trayState, catAtTray, TRAY_FULL, MEET_KINDS, DAY_MS } from '../../client/shared/cat-life.js';
+import { catLife, catPerchOf, catSettle, perchSoft, bowlTimes, bowlLevel, catMeets, catNeeds, catAtBowls, catAtChores, trayTimes, trayState, catAtTray, TRAY_FULL, MEET_KINDS, DAY_MS } from '../../client/shared/cat-life.js';
 import { LITTER } from '../../client/game/js/panels/gl/cat-clips.js';
 import { query } from '../../server/models/db.js';
 import { mainOf } from '../roomstage/index.js';
@@ -195,7 +195,8 @@ export default async function regress({ check }) {
     t.at = keep;
     await query('UPDATE pet_trays SET scooped_at = to_timestamp($2::float8 / 1000) WHERE furniture_id = $1', [t.id, keep]);
     const p = PETS.get(t.pet), npc = p && world.npcs.get(p.npcId);
-    if (npc) check(`pets: the beast carries ${t.id}`, npcBeast(npc)?.tray?.id === t.id && Number.isFinite(npcBeast(npc)?.tray?.at));
+    // (only in the room with it: a cat that follows somebody can be away from its tray, and then the tray stays behind)
+    if (npc && pets.choreHere(t, npc)) check(`pets: the beast carries ${t.id}`, npcBeast(npc)?.tray?.id === t.id && Number.isFinite(npcBeast(npc)?.tray?.at));
   }
   check('pets: scoop where there is no tray says so', /no litter tray/.test((await cmdScoop([], 'scoop', { id: 'x', handle: 'X', current_zone: 'zone_regress_nowhere' })).message));
 
@@ -217,15 +218,18 @@ export default async function regress({ check }) {
     check(`pets: ${p.id} is up on the same piece for everybody`, same);
     check(`pets: ${p.id} gets up on the furniture`, ups > 4, `${ups} of 96`);
     check(`pets: ${p.id} only kneads on something soft`, hardKnead === 0, `${hardKnead}`);
-    // his day in words: an hour of it says something, and no line leaves a $ in it
-    let was = null, lines = 0, bad = 0;
-    const mem = {}, t0 = Date.UTC(2026, 10, 14, 17, 0);
-    for (let t = t0; t < t0 + 3600e3; t += 5000) {
-      const st = nowOf(p, npc, L, t, 17 + (t - t0) / 3.6e6);
-      if (was) { const line = lineFor(was, st, npc, L, mem, t); if (line) { lines++; if (/\$\w/.test(line)) bad++; } }
-      was = st;
+    // his day in words: three hours of it say something (he may sleep through any one), and no line leaves a $ in it
+    let lines = 0, bad = 0;
+    for (const hr of [9, 13, 17]) {
+      let was = null;
+      const mem = {}, t0 = Date.UTC(2026, 10, 14, hr, 0);
+      for (let t = t0; t < t0 + 3600e3; t += 5000) {
+        const st = nowOf(p, npc, L, t, hr + (t - t0) / 3.6e6);
+        if (was) { const line = lineFor(was, st, npc, L, mem, t); if (line) { lines++; if (/\$\w/.test(line)) bad++; } }
+        was = st;
+      }
     }
-    check(`pets: ${p.id}'s day is said in words`, lines >= 4, `${lines} lines in an hour`);
+    check(`pets: ${p.id}'s day is said in words`, lines >= 4, `${lines} lines in three hours`);
     check(`pets: ${p.id}'s lines are all filled in`, bad === 0);
   }
   check('pets: bowl times are the same twice', JSON.stringify(bowlTimes('c', 'food', 0, 3 * DAY_MS)) === JSON.stringify(bowlTimes('c', 'food', 0, 3 * DAY_MS)) && bowlTimes('c', 'food', 0, 3 * DAY_MS).length === 6);
@@ -315,5 +319,38 @@ export default async function regress({ check }) {
       for (const m of made) await S.removeStray(m.id);
     }
     check('pets: removed strays leave the world', made.every((m) => !world.npcs.has(S.npcIdOf(m.id))));
+  }
+  // following somebody about: every follower's person exists, its rooms exist and join up from its home, and it goes
+  // after them, finds them when left behind, and never steps out of its rooms
+  {
+    const { follow, stepToward, stepPet } = pets;
+    const fol = [...PETS.values()].map((p) => world.npcs.get(p.npcId)).filter((n) => n?.flags?.follows);
+    for (const npc of fol) {
+      const roams = npc.flags.roams || [], person = world.npcs.get(npc.flags.follows);
+      check(`pets: ${npc.id} follows somebody who exists`, !!person, npc.flags.follows);
+      check(`pets: ${npc.id}'s rooms all exist and include its home`, roams.includes(npc.home_zone) && roams.every((z) => getZone(z)), JSON.stringify(roams));
+      check(`pets: ${npc.id} can walk from its home to every room it roams`, roams.every((z) => z === npc.home_zone || stepToward(npc.home_zone, z, roams)));
+      check(`pets: ${npc.id} never walks out of its rooms`, stepToward(npc.home_zone, 'zone_nowhere', roams) === null);
+      if (!person) continue;
+      const depth = (z) => { let n = 0, at = npc.home_zone; while (at && at !== z && n < 20) { at = stepToward(at, z, roams); n++; } return n; };
+      const was = npc.zone_id, wasP = person.zone_id;
+      try {
+        // a time it isn't due at its bowls or tray, so finding its person is all it does
+        const p = petOfNpc(npc);
+        let now = Date.UTC(2026, 10, 14, 15, 0);
+        for (let k = 0; k < 600 && catAtChores(npc.id, now, pets.bowlsOf(p), pets.trayOf(p)); k++) now += 60000;
+        // the room of its furthest from home
+        const far = [...roams].sort((x, y) => depth(y) - depth(x))[0];
+        world.zones.get(npc.zone_id)?.npcs.delete(npc.id); npc.zone_id = npc.home_zone; world.zones.get(npc.home_zone)?.npcs.add(npc.id);
+        world.zones.get(person.zone_id)?.npcs.delete(person.id); person.zone_id = far; world.zones.get(far)?.npcs.add(person.id);
+        const seen = [npc.zone_id];
+        for (let i = 0; i < roams.length + 2 && npc.zone_id !== far; i++) { follow(now, () => 0); seen.push(npc.zone_id); }
+        check(`pets: ${npc.id} goes to find its person, a room at a time`, npc.zone_id === far, seen.join(' > '));
+        check(`pets: ${npc.id} stays in its rooms looking`, seen.every((z) => roams.includes(z)), seen.join(' > '));
+        check(`pets: ${npc.id} won't be walked out of its rooms`, stepPet(npc, 'zone_nowhere') === false && npc.zone_id === far);
+      } finally {
+        for (const [n, z] of [[npc, was], [person, wasP]]) { world.zones.get(n.zone_id)?.npcs.delete(n.id); n.zone_id = z; if (z) world.zones.get(z)?.npcs.add(n.id); }
+      }
+    }
   }
 }

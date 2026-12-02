@@ -28,30 +28,62 @@ const TABLET_ICO = '<svg class="fd-ico" viewBox="0 0 24 32" aria-hidden="true"><
 export function footDockHTML() {
   return '<div class="foot-dock">'
     + '<button type="button" class="fd-pack" title="Your pack: what you carry and what you\'re wearing, to dress, undress, eat and drink (I, or P for food and drink)" aria-label="Your pack" aria-expanded="false">Pack<kbd>I</kbd></button>'
+    + '<button type="button" class="fd-arrange" title="Arrange the room: move the furniture round (B)" aria-label="Arrange the room" hidden>Arrange<kbd>B</kbd></button>'
     + `<button type="button" class="fd-tablet" title="Open your tablet (T)" aria-label="Open your tablet">${TABLET_ICO}<kbd>T</kbd></button>`
     + '</div>';
 }
 
+// THE PACK ARRIVES: in the intro the dock is hidden (html[data-intro]) until the gear pod's bag is torn; then the Pack
+// button alone comes in (html[data-intro-pack]; the tablet waits for the vat) with a drop, a burst and a ring, and keeps
+// a soft pulse until it's first opened. `setIntroPack` is the state (environment.js, off the server's env_unreal),
+// `announcePack` the show.
+let packNew = false;
+export function setIntroPack(on) {
+  if (on) document.documentElement.dataset.introPack = '1'; else delete document.documentElement.dataset.introPack;
+}
+export function announcePack() {
+  ensureStyles();
+  setIntroPack(true);
+  packNew = true;
+  for (const b of document.querySelectorAll('.foot-dock .fd-pack')) {
+    b.classList.remove('fd-arrive'); void b.offsetWidth;
+    b.classList.add('fd-arrive', 'fd-new');
+    const ring = document.createElement('span'); ring.className = 'fd-ring'; b.appendChild(ring);
+    setTimeout(() => ring.remove(), 1600);
+  }
+}
+function packSeen() {
+  packNew = false;
+  for (const b of document.querySelectorAll('.foot-dock .fd-pack')) b.classList.remove('fd-new', 'fd-arrive');
+}
+
 const plain = (e) => !e.ctrlKey && !e.metaKey && !e.altKey;
 
-export function bindFootDock(root, { pack, tablet }) {
+export function bindFootDock(root, { pack, tablet, arrange = null }) {
   ensureStyles();
   const dock = root.querySelector('.foot-dock');
-  const packBtn = dock.querySelector('.fd-pack'), tabBtn = dock.querySelector('.fd-tablet');
+  const packBtn = dock.querySelector('.fd-pack'), tabBtn = dock.querySelector('.fd-tablet'), arrBtn = dock.querySelector('.fd-arrange');
+  if (arrBtn) {
+    arrBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    arrBtn.addEventListener('click', (e) => { e.currentTarget.blur(); arrange?.(); });
+  }
   // a press on the dock is the dock's: the view under it doesn't start a drag-to-look
   for (const b of [packBtn, tabBtn]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
-  packBtn.addEventListener('click', (e) => { e.currentTarget.blur(); pack(); });
+  if (packNew) packBtn.classList.add('fd-new');   // a view opened after the announcement still pulses
+  packBtn.addEventListener('click', (e) => { e.currentTarget.blur(); packSeen(); pack(); });
   tabBtn.addEventListener('click', (e) => { e.currentTarget.blur(); tablet(); });
   return {
     key(e) {
       const k = e.key;
       if (!plain(e)) return false;
       if (k === 't' || k === 'T') { if (!e.repeat) tablet(); return true; }
-      if (k === 'p' || k === 'P') { if (!e.repeat) pack('eat'); return true; }
-      if (k === 'i' || k === 'I') { if (!e.repeat) pack(); return true; }
+      if (k === 'p' || k === 'P') { if (!e.repeat) { packSeen(); pack('eat'); } return true; }
+      if (k === 'i' || k === 'I') { if (!e.repeat) { packSeen(); pack(); } return true; }
       return false;
     },
     setPack(open) { packBtn.setAttribute('aria-expanded', String(!!open)); },
     hidden(on) { dock.hidden = !!on; },
+    // the Arrange button (B), shown only where the view has an arrange mode for this room: yours, or staff's
+    setArrange(on) { if (arrBtn && arrBtn.hidden === !!on) arrBtn.hidden = !on; },
   };
 }

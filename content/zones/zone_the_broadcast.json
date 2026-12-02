@@ -19,12 +19,27 @@
       "w": 12,
       "d": 12,
       "h": 4,
+      "hidden_until": "lattice_onward",
+      "door_carve": 4200,
+      "door_until": "broadcast_onward",
       "void": "black",
       "studio": false,
       "balcony": false,
+      "bare": true,
       "windowless": true,
       "decor": {
         "rug": false
+      },
+      "escort": {
+        "npc": "npc_attendant_inbetween",
+        "at": [
+          -2.6,
+          9.6
+        ],
+        "face": [
+          0.59,
+          -0.81
+        ]
       }
     }
   },

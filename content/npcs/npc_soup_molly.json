@@ -1076,7 +1076,8 @@
       "smile": 0.6,
       "build": "hourglass",
       "butt": 0.85
-    }
+    },
+    "trade": "bartender"
   },
   "home_activities": [],
   "home_zone": "zone_jolenes_loft",

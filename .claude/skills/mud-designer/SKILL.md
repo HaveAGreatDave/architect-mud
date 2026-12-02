@@ -82,6 +82,8 @@ Set the NPC's `sex` in the payload too (`'male'`/`'female'`) so the underwear an
 "flags": { "personality": "bartender",
   "clothing_layers": ["a whiskey-stained corset vest", "a sheer black blouse", "a lace bra and panties"] }
 ```
+**Anyone with a job** also gets `flags.trade` (a key of `WORK_WEAR` in `client/shared/work-wear.js`: `police`, `bartender`, `shop`, `office`, `industrial`, and so on) so they change into work clothes on shift. Write `clothing_layers` as either their own clothes (the trade's uniform goes on at work) or their work clothes (the work pieces come off at home); for a bespoke uniform, put it in `flags.work_layers` and keep `clothing_layers` for their own time. See "Work clothes" in the doc below.
+
 Full model + the fallback table: [docs/npc-clothing.md](../../../docs/npc-clothing.md).
 
 **Enemy:**

@@ -108,6 +108,7 @@ export const GROUPS = [
       'scripts/content/build-tonight-band.mjs --check',   // and the house band's bits match their score
       'scripts/content/build-holo-ads.mjs --check',   // the hologram adverts baked for the client match their media_graphics rows
       'scripts/content/building-stage.mjs',   // every building whose entry has a Room Stage spec can be walked from its front door (docs/proposals/building-stage.md)
+      'scripts/content/work-wear.mjs',   // the work clothes table is sound, people change on shift and back, every flags.trade is known (docs/npc-clothing.md)
     ],
   },
   {
@@ -169,6 +170,8 @@ export const GROUPS = [
       { run: 'scripts/shapes/figure.mjs', budget: 90, why: 'The close-up figure: every cut and hair style sound, the crowd\'s coat its coat. 57 s wall locally and 60.9 s of CPU alone on CI (2026-11-25), over by a hair since the figure gained cuts and hair styles. Make it cheaper by building each body once and sharing it across the hair and cut checks' },
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-feet.mjs', // every standing clip, dancers too: a foot on the floor doesn't slide, and none hovers unless it's meant to
+      'scripts/shapes/actor-moments.mjs', // every moment a person's day asks for is a clip, the day is pure, and nobody is stuck in one humour
+      'scripts/shapes/pole-fit.mjs',   // a dancer at her pole: no part of her through it, pressed to it where the clip means, her hands round it
       'scripts/cats/cat-smoke.mjs',  // the cat kit: every Cattery cat carved in every pose, on the floor, skinned without tearing
       'scripts/shapes/actor-faces.mjs',   // without --write it only reads files
       'scripts/shapes/cloth.mjs',
@@ -224,6 +227,7 @@ export const GROUPS = [
       'scripts/shapes/core-mat4.mjs',    // gl/core's matrix sums, bit for bit against the copies they replace
       'scripts/perf/baseline-schema.mjs', // each device baseline parses and names only routes that exist, as they are now
       'scripts/gl/core-lint.mjs',        // no new copy of what gl/core holds (ACES, matrices, shader compile), ratcheted per file
+      'scripts/gl/detail-smoke.mjs',     // the material detail's layers tile and keep their mean; every GLASS family has a row
       'scripts/shapes/gllampshadow.mjs', // which lamps get a shadow map, and where each looks
       'scripts/shapes/anchored.mjs',
       'scripts/shapes/buried.mjs',       // no window, balcony or fire escape left inside the building's own mass
@@ -310,6 +314,7 @@ export const GROUPS = [
       'scripts/shapes/dockscene.mjs',
       'scripts/shapes/statue.mjs',
       'scripts/shapes/park.mjs',
+      'scripts/shapes/park-trees.mjs',       // the park trees grown leaf by leaf: the same tree everywhere, bent from its pivots, swapped in near the eye
       'scripts/shapes/groundcontact.mjs',
       'scripts/shapes/yacht.mjs',
       'scripts/shapes/chess3d-smoke.mjs',
@@ -327,10 +332,13 @@ export const GROUPS = [
       'scripts/shapes/ballpark-smoke.mjs',   // Deadball's 3-D park: the park from venue data, the shots' matrices against the pinhole, the board, the 2-D fallback
       'scripts/shapes/cityscape-smoke.mjs',  // the city round it: the set composed from the content tree's skyline, every building placed and shaped, the streets from their arms
       'scripts/lite/smoke.mjs',              // GLASS Lite: the baked city (client/game/assets/lite/) is what the arms draw now; re-run npm run lite:bake after editing an arm
+      'scripts/map/plan-smoke.mjs',          // the aerial minimap's plan (client/game/assets/plan/) was baked from the Lite files in the tree; npm run plan:bake
       'scripts/perf/lite-retain.mjs',        // GLASS Lite's signs, lights and masts kept on the GPU draw what the same records draw sent plain, and keep emitTile's two promises
       'scripts/perf/retain-world-check.mjs', // a recentre leaves the solids' retained groups and the kept casters where their records are (retainWorld)
       'scripts/shapes/anim-smoke.mjs',       // Deadball's players skinned: the rig's frames, four weights a vertex, every pose on the posed build's surface, the hands on the bat
       'scripts/shapes/figure-rig.mjs',       // Deadball's players as the close-up figure: every clip's joints and head land where the rig put them, no row mirrored, the budget, hair under the cap
+      'scripts/shapes/stalk-cables.mjs',     // the eye arms' cables: each along the top of its own arm and in its own lane to the neck port, touching nothing
+      'scripts/shapes/hands.mjs',            // the close-up figure's hands: fingers fold at the mesh's joints at every scale, no shape tears the skin, the pinch meets, no grip inside what it holds, the hand's length
       'scripts/shapes/glove-flex.mjs',       // a fielder's glove opens before a catch and shuts on it (diamond/glove-flex.js): at rest exactly as built, the heel on the hand
       // Deadball staged in 3-D: each pitch at its spot, every clip on the ball, every ball in play's gloves, throws and call at first, the line held to the landing (one game each, side by side)
       { run: 'scripts/shapes/diamond-smoke.mjs 16', budget: 90, why: '33 s of main-thread CPU alone (2026-11-05), past the 30 s that survives the slowest runner seen. The time is the animation solver (diamond/anim.js, rig.js) posing every body at each of 476,000 checks, which is what the gate tests, and the poses read world state that moves between checks, so they cannot be shared' },

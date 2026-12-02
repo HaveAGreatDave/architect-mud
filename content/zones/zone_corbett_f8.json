@@ -1,10 +1,11 @@
 {
   "ambient_theme": "indoors",
-  "description": "The eighth floor landing, four long flights higher. The runner here is a different colour, as if somebody ran out and bought the nearest thing. Doors 8A and 8B face each other across it. The window looks down into Watts's yard next door, and the blue flash of the welder comes up the wall when he works late.",
+  "description": "The eighth floor landing. The runner here is a different colour, as if somebody ran out and bought the nearest thing. Doors 8A and 8B face each other across it. The window looks down into Watts's yard next door, and the blue flash of the welder comes up the wall. 8C and 8D are down the hall.",
   "exits": {
     "down": "zone_corbett_f4",
     "east": "zone_corbett_8b",
-    "up": "zone_corbett_f12",
+    "south": "zone_corbett_f8_h1",
+    "up": "zone_corbett_roof",
     "west": "zone_corbett_8a"
   },
   "flags": {
@@ -13,11 +14,33 @@
     "floor": "boards",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "d": 6.46,
+      "doors": {
+        "down": [
+          0,
+          0.66
+        ],
+        "east": 0.65,
+        "south": 0.1,
+        "up": [
+          0,
+          0.66
+        ],
+        "west": 0.65
+      },
+      "face": 180,
+      "floor_m": 25.48,
+      "h": 3.64,
+      "studio": false,
+      "w": 2.12,
+      "windowless": true
+    },
     "world_exit_zone": "zone_district_916_906"
   },
   "grid_x": 0,
   "grid_y": 0,
-  "grid_z": 2,
+  "grid_z": 7,
   "id": "zone_corbett_f8",
   "map_id": "map_int_corbett",
   "name": "Corbett Mansions, Eighth Floor Landing",

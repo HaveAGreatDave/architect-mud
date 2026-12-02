@@ -101,3 +101,80 @@ export function tattooCode(tats = {}) {
   });
   return code;
 }
+
+// The mature layer's body sliders (docs/systems-mis.md), whole numbers from TUNE_MIN to TUNE_MAX kept in
+// appearance_data under `key`, 0 or missing the figure's own. Only a player with MIS on sees or sets them;
+// `sex` limits one to a body. The figure reads them through misTune.
+export const MIS_TUNE = {
+  nipple: { key: 'nipple_size', label: 'Nipples', lo: 'small', hi: 'large' },
+  areola: { key: 'areola_size', label: 'Areolae', lo: 'small', hi: 'large' },
+  labia: { key: 'labia_size', label: 'Labia', lo: 'small', hi: 'full', sex: 'female' },
+};
+// testicle_size as a scale on the figure's
+export const TESTICLE_K = { small: 0.82, average: 1, large: 1.2, 'very large': 1.42 };
+// the figure's compact form of the mature layer's body: 'n:2,a:-1,l:0,p:13,t:1.2', or '' with MIS off
+export function misTune(app = {}, sex = 'male') {
+  const out = [];
+  for (const [k, T] of Object.entries(MIS_TUNE)) {
+    if (T.sex && T.sex !== sex) continue;
+    const v = Math.round(Number(app[T.key]) || 0);
+    if (v >= TUNE_MIN && v <= TUNE_MAX && v) out.push(k[0] + ':' + v);
+  }
+  if (sex !== 'female') {
+    const p = Number(app.penis_length_cm) || 13;
+    if (p !== 13) out.push('p:' + Math.round(p * 10) / 10);
+    const t = TESTICLE_K[app.testicle_size] || 1;
+    if (t !== 1) out.push('t:' + t);
+  }
+  return out.join(',');
+}
+// misTune's string back into numbers: nipple and areola as size scales, labia too, penis length in cm, testicles a scale
+export function misScales(s = '') {
+  const o = { n: 0, a: 0, l: 0, p: 13, t: 1 };
+  for (const kv of String(s || '').split(',')) { const [k, v] = kv.split(':'); if (k in o && Number.isFinite(+v)) o[k] = +v; }
+  const k = (v) => 1 + 0.09 * v;
+  // how far the nipple stands out, in metres, apart from its width: about 1 cm at the middle of the slider, 3 in
+  // (7.5 cm) at its top and 3 mm at its bottom, on a log scale so each step looks like the same change (David 2026-12-02)
+  const nippleLen = o.n >= 0 ? 0.01 * Math.pow(7.5, o.n / 5) : 0.01 * Math.pow(0.3, -o.n / 5);
+  return { nipple: k(o.n), nippleLen, areola: k(o.a), labia: k(o.l), penis: Math.max(0.6, Math.min(38.1, o.p)) / 13, testicle: o.t };
+}
+
+// The body's sliders, for everybody (not the mature layer): whole numbers from TUNE_MIN to TUNE_MAX kept in
+// appearance_data.shape, 0 or missing the build's own. `bust` is the ribcage, how big round the chest is; `boobs`
+// is the breasts on it. The figure reads them through bodyShape: `boobs`, `butt` and `muscle` move its own
+// bust, butt and def keys, and the rest go to it as the compact `shape` string (figure.js shapedBuild).
+export const BODY_TUNE = {
+  shoulders: { label: 'Shoulders', lo: 'narrow', hi: 'broad' },
+  bust: { label: 'Bust', lo: 'slight', hi: 'full' },
+  boobs: { label: 'Boobs', lo: 'flat', hi: 'big' },
+  waist: { label: 'Waist', lo: 'pinched', hi: 'thick' },
+  belly: { label: 'Belly', lo: 'flat', hi: 'gut' },
+  hips: { label: 'Hips', lo: 'narrow', hi: 'wide' },
+  butt: { label: 'Butt', lo: 'flat', hi: 'big' },
+  arms: { label: 'Arms', lo: 'thin', hi: 'thick' },
+  thighs: { label: 'Thighs', lo: 'thin', hi: 'thick' },
+  muscle: { label: 'Muscle tone', lo: 'soft', hi: 'cut' },
+};
+// the shape string's letter for each slider that goes in it
+export const BODY_SHAPE_CODE = { shoulders: 's', bust: 'c', waist: 'w', belly: 'b', hips: 'h', arms: 'a', thighs: 'l' };
+const tuneOf = (v) => { const n = Math.round(Number(v) || 0); return n >= TUNE_MIN && n <= TUNE_MAX ? n : 0; };
+// appearance_data.shape as the figure's keys: { shape: 's:2,w:-1' } plus bust, butt and muscle (0 to 1) when set
+export function bodyShape(shape = {}, sex = 'male') {
+  const out = {}, code = [];
+  for (const [k, c] of Object.entries(BODY_SHAPE_CODE)) { const v = tuneOf(shape[k]); if (v) code.push(c + ':' + v); }
+  if (code.length) out.shape = code.join(',');
+  const r = (x) => Math.round(Math.max(0, Math.min(1, x)) * 10) / 10;
+  const boobs = tuneOf(shape.boobs), butt = tuneOf(shape.butt), muscle = tuneOf(shape.muscle);
+  // a woman's 0 is a middling bust; a man's is none, and only his + side gives him any
+  if (boobs) out.bust = sex === 'female' ? r(0.5 + 0.1 * boobs) : boobs > 0 ? r(0.08 * boobs) : null;
+  if (butt) out.butt = r((sex === 'female' ? 0.5 : 0.35) + 0.1 * butt);
+  if (muscle) out.muscle = r(0.5 + 0.1 * muscle);
+  if (out.bust === null) delete out.bust;
+  return out;
+}
+// the shape string back into numbers, -5 to 5 a key
+export function shapeScales(s = '') {
+  const o = { s: 0, c: 0, w: 0, b: 0, h: 0, a: 0, l: 0 };
+  for (const kv of String(s || '').split(',')) { const [k, v] = kv.split(':'); if (k in o && Number.isFinite(+v)) o[k] = +v; }
+  return o;
+}

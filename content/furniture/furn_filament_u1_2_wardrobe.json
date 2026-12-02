@@ -1,0 +1,19 @@
+{
+  "description": "",
+  "flags": {
+    "aliases": [
+      "wardrobe",
+      "closet"
+    ],
+    "container": 70000,
+    "gen": true,
+    "interactions": [
+      "lean"
+    ],
+    "wardrobe": true
+  },
+  "id": "furn_filament_u1_2_wardrobe",
+  "name": "the wardrobe",
+  "object_type": "container",
+  "zone_id": "zone_filament_u1_2"
+}

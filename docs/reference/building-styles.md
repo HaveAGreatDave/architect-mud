@@ -146,6 +146,9 @@ pass skips them. And `derivedTrim`'s candidate loop is `if (sg.kind !== 'box' ||
 so **a drum-mass building is invisible to the entire derived kit** — which is why `chrome_tower`,
 `glass_prism`, `atrium_court`, `lens_hall` and `bead_tower` are five of the only ten models in the
 whole 267-model registry with no trim at all.
+Since 2026-11-29 a glazed drum (`hfGlass`) does get a pane grid, spandrels and lit offices on the GPU:
+[curtain glass](glass-notes.md#curtain-glass-render_tuneglcurtain-2026-11-29) draws every upright face
+of the `glass` family per pixel, drums and boxes alike. The chrome drums are unchanged.
 
 ⚠ **THE VARIETY WAS ALREADY THERE AND IT WAS THE WRONG AXIS.** Those ramps are not copy-pasted:
 **133 calls over 69 distinct lo→hi pairs**, every one hand-picked. The quarter still read as one

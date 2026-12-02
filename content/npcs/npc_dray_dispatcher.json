@@ -158,7 +158,8 @@
       "a shirt with the headset cable threaded up the inside",
       "sensible trousers and honest, unglamorous underwear"
     ],
-    "personality": "clerk"
+    "personality": "clerk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u7_1",

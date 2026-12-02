@@ -1,0 +1,12 @@
+/* THE LATTICE'S SURGE (lattice-surge.js): the gain, announced along the bottom of the view while it goes through you */
+.ls-banner { position: absolute; left: 0; right: 0; bottom: 9%; display: flex; flex-direction: column; align-items: center; gap: 0.45em; pointer-events: none; z-index: 40; font-family: 'Audiowide', 'Share Tech Mono', monospace; text-transform: uppercase; }
+.ls-head { font-size: clamp(22px, 3.4vw, 46px); letter-spacing: 0.22em; color: #fff6d8; text-shadow: 0 0 10px #ffcf5a, 0 0 28px #ff9d1e, 0 0 60px rgba(127, 216, 255, 0.7); opacity: 0; transform: scale(1.6); filter: blur(6px); transition: opacity 0.35s ease-out, transform 0.5s cubic-bezier(0.2, 1.6, 0.4, 1), filter 0.4s ease-out; }
+.ls-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4em 1.4em; font-size: clamp(13px, 1.6vw, 22px); letter-spacing: 0.16em; }
+.ls-stat { color: #bff0ff; text-shadow: 0 0 8px #7fd8ff, 0 0 20px rgba(127, 216, 255, 0.6); opacity: 0; transform: translateY(14px); transition: opacity 0.3s ease-out, transform 0.45s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.ls-stat b { color: #ffe9a8; text-shadow: 0 0 8px #ffcf5a; font-weight: normal; }
+.ls-ip { font-size: clamp(11px, 1.2vw, 16px); letter-spacing: 0.2em; color: #9fe8c8; text-shadow: 0 0 8px #3fe0a0; opacity: 0; transition: opacity 0.6s ease-out; }
+.ls-banner.ls-on .ls-head, .ls-banner.ls-on .ls-stat, .ls-banner.ls-on .ls-ip { opacity: 1; transform: none; filter: none; }
+.ls-banner.ls-out { opacity: 0; transition: opacity 1.2s ease-in; }
+/* the jolt: a white-cyan flash over the whole view, gone in half a second */
+.ls-flash { position: absolute; inset: 0; pointer-events: none; z-index: 39; background: radial-gradient(ellipse at 50% 70%, rgba(255, 255, 255, 0.95), rgba(127, 216, 255, 0.55) 45%, rgba(20, 60, 120, 0) 80%); opacity: 0; animation: ls-flash 0.7s ease-out forwards; }
+@keyframes ls-flash { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0; } }

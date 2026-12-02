@@ -12,6 +12,7 @@
 // object and the same person is dressed alike in the room, on the street and on the TV.
 
 import { summerLayers } from './summer-wear.js';
+import { wornLayers, dressedForWork, workFigure } from './work-wear.js';
 
 const COLOURS = [
   [/\bhi-?vis\b|\bfluorescent\b|\bsafety[- ]yellow\b/, [222, 232, 40]],
@@ -179,15 +180,18 @@ const seen = new WeakMap();
 export function npcFigure(npc) {
   if (!npc) return null;
   const fl = npc.flags || {}, own = fl.figure || null;
+  // on shift in the trade's clothes (work-wear.js): the table's look for them goes over everything, an authored one too
+  const work = dressedForWork(npc) ? workFigure(npc) : null;
   // an authored look stands alone unless it asks for the words under it
-  if (own && !own.text) return own;
-  // what they've got on today: on a warm day the coats and sweaters come off (summer-wear.js)
-  const layers = summerLayers(npc, fl.clothing_layers);
-  const sig = (npc.description || '') + '|' + JSON.stringify(layers || null) + '|' + (npc.sex || '') + '|' + (own ? JSON.stringify(own) : '');
+  if (own && !own.text && !work) return own;
+  // what they've got on today: work clothes on shift, and on a warm day the coats and sweaters come off (summer-wear.js)
+  const layers = summerLayers(npc, wornLayers(npc));
+  const sig = (npc.description || '') + '|' + JSON.stringify(layers || null) + '|' + (npc.sex || '') + '|' + (own ? JSON.stringify(own) : '') + '|' + (work ? JSON.stringify(work) : '');
   const hit = seen.get(npc);
   if (hit && hit.sig === sig) return hit.fig;
-  const words = figureFromText(npc.description, layers, npc.sex);
-  const fig = words && own ? { ...words, ...own } : words || own;
+  const words = own && !own.text ? null : figureFromText(npc.description, layers, npc.sex);
+  const base = words && own ? { ...words, ...own } : words || own;
+  const fig = work ? { ...(base || { text: 1 }), ...work } : base;
   seen.set(npc, { sig, fig });
   return fig;
 }

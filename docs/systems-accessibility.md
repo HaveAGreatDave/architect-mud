@@ -340,6 +340,11 @@ echoes `introdone` cannot stall the prologue. Three things were wrong at the edg
   "would make the terminal lie about when it's going to move"; that applies to the sentence exactly as
   much as to the bar.
 
+Since the full-screen button went in, the gate no longer starts on its own: a browser grants full screen
+only to a click, so the gate waits for Begin. The countdown, its bar and its sentence went with it, and
+`INTRO_FALLBACK_MS` is what keeps a player who tabbed away from being stranded. The smoke checks the
+spoken countdown only if `AUTO_BEGIN_MS` comes back.
+
 All four properties are asserted in `scripts/a11y/smoke.mjs`.
 
 ### The skip, said inside the dialog *(fixed 2026-10-18)*

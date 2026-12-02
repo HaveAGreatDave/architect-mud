@@ -126,11 +126,31 @@ function lfSolve(te, tp, ta) {
     if (open(m) + ret > 0) lo = m; else hi = m;
   }
   const alpha = (lo + hi) / 2;
-  return { te, tp, ta, eps, eD, alpha, wg, E0: -1 / (Math.exp(alpha * te) * swe) };
+  const E0 = -1 / (Math.exp(alpha * te) * swe);
+  // The pulse is continuous, but its slope jumps at two corners: at closure (te), from the
+  // open phase's fall to the return phase's rise, and at the period's start, from the end of
+  // the return phase to the start of the next opening. Sampled as is, those corners alias
+  // (13-18 dB over a band-limited pulse at 4-8 kHz, worst pressed). The jumps, per unit of
+  // phase, for lfSample's correction.
+  const dTe = 1 / ta + alpha + wg * cwe / swe;
+  const d0 = E0 * wg - eD / ta;
+  return { te, tp, ta, eps, eD, alpha, wg, E0, dTe, d0 };
 }
 function lfAt(p, x) {
   if (x < p.te) return p.E0 * Math.exp(p.alpha * x) * Math.sin(p.wg * x);
   return -(1 / (p.eps * p.ta)) * (Math.exp(-p.eps * (x - p.te)) - p.eD);
+}
+// The pulse at phase x with its two slope corners band-limited (polyBLAMP, Esqueda,
+// Välimäki & Bilbao 2016): within a sample of a corner, the difference between a rounded
+// and a sharp corner, (1 - |t|)^3 / 6 per unit of slope jump per sample, t the distance in
+// samples. `dp` is the phase one sample moves.
+function lfSample(p, x, dp) {
+  let v = lfAt(p, x);
+  const a = (x - p.te) / dp;
+  if (a > -1 && a < 1) { const u = 1 - Math.abs(a); v += p.dTe * dp * u * u * u / 6; }
+  const b = Math.min(x, 1 - x) / dp;
+  if (b < 1) { const u = 1 - b; v += p.d0 * dp * u * u * u / 6; }
+  return v;
 }
 
 // Fant (1995): the LF timing from Rd, one voice-quality number (0.3 pressed, 1 modal,
@@ -227,6 +247,19 @@ class OracleVoice extends AudioWorkletProcessor {
     // The breath on the voice: above ~5 kHz a person's vowel is mostly air, pulsed with the
     // folds. The cascade has nothing there, so noise over `hbHz` rides on voicing at `hbK`.
     this.hb1 = new HighPass(); this.hb2 = new HighPass();
+    // MIXED EXCITATION (MELP: McCree & Barnwell 1995): above `aperHz` a share `aper` of the
+    // pulse's power is swapped for noise of the same level, pulsed with the glottal flow, so
+    // the voice is as bright as before but no longer a clean comb from 1 to 4 kHz, where a
+    // person's vowel holds 6 to 9 dB less periodicity than the pulse alone gives.
+    this.ahp = new HighPass(); this.nhp = new HighPass();
+    this.anoise = new Pink(((o.seed || 12345) ^ 0x5bd1e995) >>> 0);
+    this.eg = 0; this.en = 0; this.rmsA = 1 - Math.exp(-1 / (0.02 * sampleRate));
+    // PULSE DISPERSION (MELP's second fix for buzz, McCree and Barnwell 1995): `disp`
+    // first-order allpass sections at `dispA` on the pulse, which delay its upper harmonics
+    // against its lower ones and so spread each pulse through the period. The spectrum stays
+    // as it was; the spike doesn't. David's vowels measured 1.3 dB less peaky than the voice's
+    // (tools/voice-fit/measure-crest.mjs).
+    this.apx = new Float64Array(8); this.apy = new Float64Array(8);
     this.port.onmessage = (e) => {
       const d = e.data || {};
       if (d.type === 'line') {
@@ -248,6 +281,9 @@ class OracleVoice extends AudioWorkletProcessor {
         this.hpc.set(+this.k.hpcHz || 3200, +this.k.hpcDb || 0, true, sampleRate);
         this.low.set(+this.k.lowHz || 200, +this.k.lowDb || 0, false, sampleRate);
         this.hb1.set(+this.k.hbHz || 4500, 0.7, this.T); this.hb2.set(+this.k.hbHz || 4500, 0.7, this.T);
+        this.ahp.set(+this.k.aperHz || 1000, 0.7, this.T); this.nhp.set(+this.k.aperHz || 1000, 0.7, this.T);
+        // coefficients every `coefEvery` samples, a power of two (16 unless a test asks)
+        this.coefMask = Math.max(1, 2 ** Math.round(Math.log2(+this.k.coefEvery || 16))) - 1;
       } else if (d.type === 'stop') this.stopped = true;
     };
   }
@@ -307,6 +343,8 @@ class OracleVoice extends AudioWorkletProcessor {
     // to the voice's base: pressed is a sharper closure and brighter, lax a softer one.
     const tilt = this.at(IX.tilt, lt);
     const ta0 = Math.max(this.T, 1 / (TAU * Math.max(300, tilt))) * f0;
+    // (Fant's own Ra, about 15 times longer at Rd 1, was tried on 2026-11-28 and measured
+    // worse on the spectrum and on periodicity by band: tools/voice-fit/fit-timbre.mjs.)
     const ta = Math.min(0.2, ta0 * L.ra / k.ra0);
     const te = Math.max(0.3, Math.min(L.te, 0.97 - ta));
     this.lf = lfSolve(te, te * L.tp / L.te, Math.max(ta, 1e-4));
@@ -352,7 +390,7 @@ class OracleVoice extends AudioWorkletProcessor {
       if (lt < 0) { out[i] = 0; continue; }
       // Coefficients every 16 samples (a third of a millisecond): far finer than the
       // 5 ms tracks, and an eighth of the trig.
-      if ((i & 15) === 0) {
+      if ((i & this.coefMask) === 0) {
         const fs = k.fshift;
         // SOURCE-TRACT INTERACTION. With the glottis open the tract is coupled to the lungs
         // below it: it loses energy there, so F1 damps wider, and F1 rises a little. Both
@@ -361,11 +399,28 @@ class OracleVoice extends AudioWorkletProcessor {
         // a voice has.)
         const gl = this.openness();
         for (let n = 0; n < 4; n++) {
-          const f = Math.max(60, Math.min(sampleRate * 0.45, this.at(IX.f1 + n, lt)));
+          // F4 is scaled by the voice's `f4K`: the phone tables put it near 3.55 kHz, and a
+          // speaker's F4 is his own, fixed by the larynx tube more than the vowel.
+          const f = Math.max(60, Math.min(sampleRate * 0.45, this.at(IX.f1 + n, lt) * (n === 3 ? +k.f4K || 1 : 1)));
           const q = Math.max(0.5, this.at(IX.q1 + n, lt));
-          R[n].set(n === 0 ? f * (1 + k.f1Rise * gl) : f, Math.max(30, f / q) * k.bwK * (k.bwF ? k.bwF[n] ?? 1 : 1) * (n === 0 ? 1 + k.f1Open * gl : 1), T);
+          // B1 from F1 (`b1A`, `b1B`): a speaker's F1 widens as it rises, about 50 Hz at an
+          // F1 of 325 to 110 at 575 for David, where f / q keeps it near 80 for every vowel.
+          // ... and B2 from F2 (`b2A`, `b2B`): David's rises from about 95 Hz in the back
+          // vowels (F2 near 1000) to 165 in /i/, where the tables gave every vowel 120-145.
+          // Too narrow in a front vowel, F2 stands too high and lifts F3 with it; too wide in
+          // a back one, its F2 sinks.
+          // Both are set at David's tract and scale with a voice's own (`fshift`), so a
+          // shorter tract's bands sit at the same width for where its formants are.
+          const b0 = n === 0 && k.b1A > 0 ? (k.b1A * fs + (k.b1B || 0) * Math.max(0, f - 325 * fs))
+            : n === 1 && k.b2A > 0 ? (k.b2A * fs + (k.b2B || 0) * Math.max(0, f - 1000 * fs))
+            : Math.max(30, f / q) * (k.bwF ? k.bwF[n] ?? 1 : 1);
+          R[n].set(n === 0 ? f * (1 + k.f1Rise * gl) : f, b0 * k.bwK * (n === 0 ? 1 + k.f1Open * gl : 1), T);
         }
-        R[4].set(4800 * fs, 400, T);
+        // F5 is the voice's own too (`f5Hz`, `f5Bw`). Fitted to David it's 4.2 kHz, and with
+        // F4 at 0.92 it took the ripple from 2.2 to 6.4 kHz against him from 3.2 to 1.3 dB
+        // (tools/voice-fit/fit-piriform.mjs). A piriform zero (Dang & Honda 1997) at 4-5 kHz
+        // was tried too and added nothing once these sat right.
+        R[4].set((+k.f5Hz || 4800) * fs, +k.f5Bw || 400, T);
         const nzf = Math.max(200, this.at(IX.nzf, lt));
         const depth = Math.pow(10, Math.min(0, this.at(IX.nzdb, lt)) / 20);
         // A pole and a zero at one frequency: the notch depth is their bandwidth ratio,
@@ -392,11 +447,33 @@ class OracleVoice extends AudioWorkletProcessor {
         if (this.ph >= 1) this.ph -= 1;
         this.cycle(lt);
       }
-      let g = lfAt(this.lf, this.ph);
+      let g = lfSample(this.lf, this.ph, T / this.period);
       // (the two sources are nearly uncorrelated, so a plain crossfade sags 3 dB in the
       // middle: divided by the mix's own RMS, it holds the level all the way across)
       if (k.buzz > 0) g = ((1 - k.buzz) * g + k.buzz * blit(this.ph, this.bM) * this.bK) / Math.hypot(1 - k.buzz, k.buzz);
       g *= this.amp;
+      const nd = Math.min(8, k.disp | 0);
+      if (nd > 0) {
+        const a = +k.dispA || 0.5;
+        for (let s = 0; s < nd; s++) { const y = -a * g + this.apx[s] + a * this.apy[s]; this.apx[s] = g; this.apy[s] = y; g = y; }
+      }
+      // The aperiodic share: the pulse's top (g is its low part plus its high part exactly,
+      // so `aper` 0 is the plain pulse) turned down by c and noise brought up by s, with
+      // c^2 + s^2 = 1 and the noise matched to the top's level over 20 ms. The noise is
+      // gated by the flow, strong as the folds part and a quarter while they're shut, or
+      // it's heard as a hiss beside the voice rather than in it (Hermes 1991). It follows the
+      // period's Rd against the line's own: pressed (an accent, a shout) is clearer, lax (a
+      // phrase end, breath) airier, as breathy voices measure (Hillenbrand, Cleveland and
+      // Erickson 1994). `natural` 0 and a buzz voice keep the clean comb.
+      const rq = Math.max(0.5, Math.min(2, this.rd / Math.max(0.3, +k.rd0 || 1)));
+      const ap = Math.min(0.9, (+k.aper || 0) * rq * (k.natural ?? 1) * (1 - (k.buzz || 0)));
+      if (ap > 0) {
+        const gh = this.ahp.run(g), L = this.lf, ph = this.ph;
+        const fl = ph < L.tp ? Math.sin(Math.PI / 2 * ph / L.tp) ** 2 : ph < L.te ? Math.cos(Math.PI / 2 * (ph - L.tp) / (L.te - L.tp)) ** 2 : 0;
+        const nh = this.nhp.run(this.anoise.next()) * (0.25 + 0.75 * fl);
+        this.eg += (gh * gh - this.eg) * this.rmsA; this.en += (nh * nh - this.en) * this.rmsA;
+        g += (Math.sqrt(1 - ap) - 1) * gh + Math.sqrt(ap) * nh * Math.sqrt(this.eg / (this.en + 1e-12));
+      }
       this.ph += T / this.period;
       const av = this.at(IX.av, lt), ah = this.at(IX.ah, lt), af = this.at(IX.af, lt);
       const nse = this.noise.next();

@@ -14,6 +14,8 @@ import { namedPerson, relationBetween, _resetNames } from './people.js';
 import { sideOf, politicsLine, politicsMention, opposed } from './politics.js';
 import { _test as banter } from '../sports-banter/index.js';
 import { makeLeague } from '../sports-banter/fans.js';
+import { joinBanter, SIDED, REPLY } from './banter-join.js';
+import { _banterTest } from '../../server/engine/npc-banter.js';
 
 // [line, expected act]
 const TABLE = [
@@ -72,8 +74,11 @@ export default async function regress({ check }) {
   let right = 0;
   const wrong = [];
   for (const [line, want] of TABLE) {
-    const got = parse(line, { topics: TOPICS, names: ['Lowry', 'Regress'] }).act;
-    if (got === want) right++; else wrong.push(`${line} → ${got} (want ${want})`);
+    // A small-talk topic only some people have ("nice place" to a dancer) keeps the
+    // act it was before as baseAct, which everybody else answers.
+    const pr = parse(line, { topics: TOPICS, names: ['Lowry', 'Regress'] });
+    const got = pr.act;
+    if (got === want || pr.baseAct === want) right++; else wrong.push(`${line} → ${got} (want ${want})`);
   }
   check(`the parser reads the table (${right}/${TABLE.length})`, wrong.length === 0, wrong.join('; '));
   check('a topic comes back with ask_about', parse('tell me about the hotel', { topics: TOPICS }).topic === 'embassy');
@@ -253,5 +258,102 @@ export default async function regress({ check }) {
   check('a hint rides on an answer now and then', hs.some((x) => x.line.act === 'glances at the old photo behind the bar.' && x.line.say === 'Evening.'), JSON.stringify(hs));
   check('…no more than twice a conversation', hs.filter((x) => x.hinted).length <= 2);
   check('two actions never stack', withHint({ act: 'nods.', say: 'Hi.' }, '*waves.*', splitLine).act === 'nods.');
+  // ── Small talk ────────────────────────────────────────────────────────────
+  _setHintChance(0);
+  _resetTalks();
+  const SMALL = {
+    "what's the weather like?": 'weather', 'should i bring an umbrella': 'weather', 'what time is it': 'time',
+    'do you like music': 'music', 'what do you get up to after work': 'hobbies', 'how old are you': 'age',
+    'tell me a joke': 'joke_request', "i'm so tired": 'me_tired', 'got any pets?': 'pets', 'how is work': 'work',
+    'are you seeing anyone': 'partner', 'do you like spaghetti': 'do_you_like', 'have you ever been to the north': 'have_you_ever',
+    'where do you live': 'rent', 'do you believe in god': 'religion', 'what scares you': 'fear', 'is it safe round here': 'safety',
+  };
+  const badSmall = Object.entries(SMALL).filter(([l, id]) => parse(l).small?.id !== id || parse(l).act !== 'small_talk').map(([l, id]) => `${l} → ${parse(l).act}/${parse(l).small?.id} (want ${id})`);
+  check('small talk topics are read', !badSmall.length, badSmall.join('; '));
+  check('the catch-all echoes what was asked, pronouns swapped', parse('do you like my hat').small?.thing === 'your hat', JSON.stringify(parse('do you like my hat').small));
+  const chat = { id: 'npc_regress_parley_chat', name: 'Chat Plain', zone_id: 'zone_regress_parley', flags: {} };
+  const cp = player();
+  const w = answer(chat, cp, 'what is the weather like?');
+  check('anybody makes small talk', w?.key === 'small:weather' && w.line.say, JSON.stringify(w));
+  check('an opinion holds from one asking to the next',
+    (() => { const a = answer(chat, cp, 'do you like music').key; _resetTalks(); return a === answer(chat, cp, 'do you like music').key; })());
+  const dancer = { ...chat, id: 'npc_regress_parley_dancer', flags: { personality: 'stripper' } };
+  check('a dancer has the club topics', answer(dancer, player(), 'is that your real name?')?.key === 'small:stage_name');
+  check('…and somebody else answers the same words as what they were', answer(chat, player(), 'nice place')?.key === 'praise');
+  const consort = { ...chat, id: 'npc_regress_parley_consort', flags: { consort: true } };
+  check('a consort has the arrangement topics', answer(consort, player(), 'did you miss me?')?.key === 'small:missed_me');
+
+  // ── Names ─────────────────────────────────────────────────────────────────
+  _resetTalks();
+  const INTROS = { "hi, i'm Dave": 'dave', 'my name is ace': 'ace', 'call me Ishmael': 'ishmael', "the name's bond": 'bond', "it's Dave": 'dave' };
+  const badIntro = Object.entries(INTROS).filter(([l, n]) => parse(l, { me: 'Dave' }).intro !== n).map(([l, n]) => `${l} → ${parse(l, { me: 'Dave' }).intro} (want ${n})`);
+  check('introductions are read', !badIntro.length, badIntro.join('; '));
+  check("…and a feeling isn't a name", !parse("i'm tired", { me: 'Dave' }).intro && !parse('i am new here').intro && !parse('i am so lost').intro);
+  const nameNpc = { id: 'npc_regress_parley_names', name: 'Nora Regress', zone_id: 'zone_regress_parley', flags: {} };
+  const np = { ...player(), id: 'regress_parley_names', handle: 'Dave' };
+  check("a stranger doesn't know your name", answer(nameNpc, np, 'what is my name?')?.key === 'ask_my_name_unknown');
+  const gaveName = answer(nameNpc, np, 'Ace');
+  check('…so you can answer with just a name', gaveName?.key === 'introduce' && gaveName.name === 'Ace', JSON.stringify(gaveName));
+  const remembered = answer(nameNpc, np, 'do you remember me');
+  check('…and they use it from then on', /Ace/.test(remembered?.line.say || ''), JSON.stringify(remembered));
+  check('telling them a different one is noticed', answer(nameNpc, np, 'call me Dave')?.key === 'introduce_other');
+  const { fillName } = await import('./names.js');
+  check('somebody who never heard your name addresses you without it',
+    !/Tester/.test(fillName('{name}, again.', player(), { id: 'npc_regress_parley_nobody', flags: {} })));
+
+  // Joining in: two of them on the rent, and you say what you think.
+  {
+    _resetTalks();
+    const zid = 'zone_regress_parley_banter';
+    const a = { id: 'npc_regress_bj_a', name: 'Ada Pell', zone_id: zid, flags: {} };
+    const b = { id: 'npc_regress_bj_b', name: 'Bo Grint', zone_id: zid, flags: {} };
+    world.npcs.set(a.id, a); world.npcs.set(b.id, b);
+    world.zones.set(zid, { id: zid, npcs: new Set([a.id, b.id]), enemies: new Set(), players: new Set() });
+    const said = ['"Did you get the letter?"', '"About the rent? Yeah. Forty more a month."', '"Something in the tunnel. Nobody is saying what."'];
+    _banterTest.recent.set(zid, { participants: [a.id, b.id], topic: 'rent', lastSpeaker: b.id, said, at: Date.now() });
+    const p = { ...player(), current_zone: zid };
+    const on = joinBanter(p, 'the rent round here is a joke', zid);
+    check('banter join: a line on their topic gets an answer from the one listening', on?.npc.id === a.id && !!on.out.line.say && !on.side, JSON.stringify(on?.out?.key));
+    const yes = joinBanter(p, 'i agree with that', zid, { rand: () => 0 });
+    check('banter join: agreeing goes to whoever spoke last, and the other one minds', yes?.npc.id === b.id && yes.side === 'with' && !!yes.sideLine, JSON.stringify(yes?.out?.key));
+    const no = joinBanter(p, 'that is rubbish', zid);
+    check('banter join: "rubbish" is a disagreement, not an insult', no?.side === 'against' && !/insult/.test(no.out.key), no?.out?.key);
+    check('banter join: a word they used counts as on the topic', joinBanter(p, 'what tunnel?', zid)?.out?.small?.topic === 'rent');
+    check('banter join: a near topic counts', joinBanter(p, 'money is tight for everyone', zid)?.npc.id === a.id);
+    check('banter join: an unrelated line is left alone', joinBanter(p, 'do you like ghosts', zid) === null);
+    check('banter join: a greeting is not an opinion', joinBanter(p, 'hello', zid) === null);
+
+    // Sway: warmth by what they think of the rent and what they already think of you.
+    // Bo (who spoke last) and Ada think differently about it, so backing one is crossing the other.
+    a.flags.parley = { stance: { rent: 'flat' } };
+    b.flags.parley = { stance: { rent: 'landlord' } };
+    const inPool = (pool, line) => !!line && pool.some((l) => { const x = splitLine(l); return x.say === line.say && x.act === line.act; });
+    const fresh = (relB, relA) => {
+      const q = { ...player(), id: `regress_parley_sway_${Math.random()}`, current_zone: zid, _relations: new Map() };
+      if (relB) q._relations.set(b.id, { familiarity: relB[0], warmth: relB[1], met_at: 1, last_seen_at: 1 });
+      if (relA) q._relations.set(a.id, { familiarity: relA[0], warmth: relA[1], met_at: 1, last_seen_at: 1 });
+      return q;
+    };
+    const s1 = joinBanter(fresh(), 'i agree', zid, { rand: () => 0 });
+    check('sway: a stranger backing Bo warms Bo and cools Ada', s1.sway[b.id] === 2 && s1.sway[a.id] === -2, JSON.stringify(s1.sway));
+    check('sway: and Ada says so', inPool(SIDED.annoyed, s1.sideLine), JSON.stringify(s1.sideLine));
+    const s2 = joinBanter(fresh([25, 80]), 'no way', zid, { rand: () => 0 });
+    check('sway: a close friend shrugs off a disagreement', s2.sway[b.id] === -1 && inPool(REPLY.against.warm, s2.out.line), JSON.stringify([s2.sway, s2.out.line]));
+    const s3 = joinBanter(fresh([5, -70]), 'no way', zid, { rand: () => 0 });
+    check('sway: somebody hostile takes it hard, and says so coldly', s3.sway[b.id] === -4 && inPool(REPLY.against.cold, s3.out.line), JSON.stringify([s3.sway, s3.out.line]));
+    const s4 = joinBanter(fresh([5, -70]), 'you are right', zid, { rand: () => 0 });
+    check('sway: agreeing barely thaws somebody hostile', s4.sway[b.id] === 1, JSON.stringify(s4.sway));
+    a.flags.parley = { stance: { rent: 'landlord' } };
+    const s5 = joinBanter(fresh(), 'i agree', zid, { rand: () => 0 });
+    check('sway: when they think the same, both are pleased, the other at half', s5.sway[b.id] === 2 && s5.sway[a.id] === 1 && inPool(SIDED.pleased, s5.sideLine), JSON.stringify(s5.sway));
+    const q6 = fresh(); joinBanter(q6, 'no way', zid);
+    check('sway: it lands on the relationship', getRelation(q6, b.id).warmth === -2 && getRelation(q6, a.id).warmth === -1, JSON.stringify([getRelation(q6, b.id), getRelation(q6, a.id)]));
+    delete a.flags.parley; delete b.flags.parley;
+    _banterTest.recent.delete(zid);
+    check('banter join: nothing to join once they have stopped', joinBanter(p, 'the rent round here is a joke', zid) === null);
+    check('banter join: the side-taking lines have no em dash', [...Object.values(SIDED), ...Object.values(REPLY).flatMap(Object.values)].flat().every((l) => !/[—–]/.test(l)));
+    world.npcs.delete(a.id); world.npcs.delete(b.id); world.zones.delete(zid);
+    _resetTalks();
+  }
   _setHintChance(hintChance);
 }

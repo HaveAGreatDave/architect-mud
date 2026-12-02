@@ -10,7 +10,8 @@ import { m2t as m2tf } from '../../../shared/world-scale.js';
 
 const CSS = await loadCss(new URL('./street-tags.css', import.meta.url));
 
-export const STREET_TAGS = { reachM: 14, aboveEyeM: 0.5, max: 8 };
+const POW_WORDS = ['POW!', 'WHAM!', 'THUD!', 'BAM!', 'SMACK!'];
+export const STREET_TAGS = { reachM: 14, aboveEyeM: 0.5, max: 8, foeReachM: 24, foeAboveM: 0.3 };
 
 // `root` the view's root, `pick(t)` called with a street token when its tag is clicked.
 export function createStreetTags(root, pick) {
@@ -30,9 +31,54 @@ export function createStreetTags(root, pick) {
   const drop = (t) => { tags.get(t)?.remove(); tags.delete(t); };
   return {
     // `here` Map token -> { n, npc }, `spots` [{ t, x, y }] absolute tiles, `eye` { x, y, z, yaw, pitch } absolute
-    // tiles, `focal` px, `active` the token the card is on (or null)
-    tick(here, spots, eye, focal, active) {
+    // tiles, `focal` px, `active` the token the card is on (or null). `foes` (plugins/streetfoes, windshield.js
+    // streetFoeSpots): [{ t, x, y, top, n, hp, hm, st, tg }], each an enemy's name, its health and a '!' while it's
+    // coming at you, over its head, seen further off than a person's name.
+    tick(here, spots, eye, focal, active, foes = null) {
       const W = root.clientWidth, H = root.clientHeight, keep = new Set();
+      if (foes?.length && eye && W && H && focal > 0) {
+        const yaw = eye.yaw * Math.PI / 180, fx = Math.sin(yaw), fy = -Math.cos(yaw), reach = m2tf(STREET_TAGS.foeReachM);
+        for (const q of foes) {
+          if (q.st === 'dead') continue;
+          const dx = q.x - eye.x, dy = q.y - eye.y, d = Math.hypot(dx, dy);
+          if (d > reach || d < 1e-4) continue;
+          const ahead = dx * fx + dy * fy;
+          if (ahead <= d * 0.2) continue;
+          const side = dx * -fy + dy * fx, sx = W / 2 + focal * (side / ahead);
+          const up = m2tf(q.top + STREET_TAGS.foeAboveM) - (eye.z || 0);
+          const el = Math.atan2(up, d) - (eye.pitch || 0);
+          if (Math.abs(el) > 1.3) continue;
+          const sy = H / 2 - focal * Math.tan(el);
+          if (sx < -60 || sx > W + 60 || sy < -30 || sy > H + 30) continue;
+          const key = 'foe:' + q.t;
+          let tag = tags.get(key);
+          if (!tag) {
+            tag = document.createElement('div');
+            tag.className = 'st-tag st-foe';
+            tag.innerHTML = '<b class="st-say"></b><b class="st-alert">!</b><b class="st-pow"></b><span class="st-n"></span><i class="st-hp"><i></i></i>';
+            layer.appendChild(tag); tags.set(key, tag);
+          }
+          if (tag.dataset.n !== q.n) { tag.dataset.n = q.n; tag.querySelector('.st-n').textContent = String(q.n || ''); }
+          const coming = q.st === 'spotted', fighting = !!q.tg || q.st === 'engaged';
+          // the '!' pops when it sees you (CSS animation, restarted by the class going on)
+          tag.classList.toggle('coming', coming);
+          tag.classList.toggle('fighting', fighting);
+          // what it shouted as it saw you, in a speech balloon over it while it's fresh (plugins/streetfoes CRY_MS)
+          const say = tag.querySelector('.st-say');
+          if ((q.cy || '') !== (say.dataset.t || '')) { say.dataset.t = q.cy || ''; say.textContent = q.cy || ''; say.classList.toggle('on', !!q.cy); }
+          // a blow landing on it: a comic star bursts over its body, restarted for each blow
+          if (q.hitAt && q.hitAt !== +tag.dataset.hit) {
+            tag.dataset.hit = String(q.hitAt);
+            const pow = tag.querySelector('.st-pow');
+            pow.textContent = POW_WORDS[Math.floor(Math.abs(Math.sin(q.hitAt)) * POW_WORDS.length) % POW_WORDS.length];
+            pow.classList.remove('go'); void pow.offsetWidth; pow.classList.add('go');
+          }
+          tag.querySelector('.st-hp > i').style.width = `${(100 * Math.max(0, Math.min(1, (q.hp ?? 1) / (q.hm || 1)))).toFixed(0)}%`;
+          tag.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+          tag.style.opacity = String(Math.max(0.45, Math.min(1, 1.3 - d / reach)));
+          keep.add(key);
+        }
+      }
       if (here?.size && eye && W && H && focal > 0) {
         const yaw = eye.yaw * Math.PI / 180, fx = Math.sin(yaw), fy = -Math.cos(yaw), reach = m2tf(STREET_TAGS.reachM), up = m2tf(STREET_TAGS.aboveEyeM);
         const near = [];

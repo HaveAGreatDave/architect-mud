@@ -16,14 +16,15 @@
 // first and copies it, then draws the programme over it, all in one task, since neither is kept.
 
 import { createRoomRenderer } from './gl/room.js';
-import { buildSet, SET_FRAME } from './gl/set-mesh.js';
+import { buildSet, SET_FRAME, SET_PIECES } from './gl/set-mesh.js';
 import { figurePeople, actClip, clipDur, clipOnce } from './gl/room-people.js';
 import { NPC_ACTS, speakerOf } from '../../../shared/npc-acts.js';
 import { createGfxLayer, paintSlate, paintBoard } from './sequence-gfx.js';
 import { paintBank } from './gl/screen-bank.js';
-import { timeline, timelineLength, beatAt, gfxAt, shotCamera, roleMark, fill, tableRows, autoShot, lineSeconds, CUTS, sourceKind, camerasFacing, directionOf, parseCamLabel, cameraOf } from '../../../shared/sequence.js';
+import { timeline, timelineLength, beatAt, gfxAt, shotCamera, roleMark, fill, tableRows, autoShot, lineSeconds, CUTS, actNamed, sourceKind, camerasFacing, directionOf, parseCamLabel, cameraOf } from '../../../shared/sequence.js';
 import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';
 import { isMood } from '../../../shared/expressions.js';
+import { applyDress, dressSet, dressAt } from '../../../shared/stage-dress.js';
 
 const PIP_MS = 80;       // a second camera, twelve times a second
 const WALL_MS = 66;      // the live feed on the wall
@@ -63,7 +64,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
   function liveStart({ set, people = [], data = {}, supers = false }) {
     load({ seq: { id: 'live', roles: {}, beats: [] }, set, cast: {}, data, seed: 'live' });
     // `billed` is the name a line airs under ("THE CONTROL VOICE says"), and it's the same person as `name`
-    S.live = { looks: new Map(people.map((p) => [p.name, p])), billed: new Map(people.filter((p) => p.billed).map((p) => [String(p.billed).toLowerCase(), p.name])), said: new Map(), prev: null, prevRole: '', n: 0, k: 0, home: new Map(), supers };
+    S.live = { looks: new Map(people.map((p) => [p.name, p])), billed: new Map(people.filter((p) => p.billed).map((p) => [String(p.billed).toLowerCase(), p.name])), said: new Map(), prev: null, prevRole: '', n: 0, k: 0, home: new Map(), moods: new Map(), supers };
     for (const p of people) seat(p.name);
     // a mark kept `for` somebody is filled before they speak, so the desk is never empty at the open
     for (const m of Object.values(S.set.marks || {})) for (const name of [].concat(m.for || [])) seat(name);
@@ -242,6 +243,50 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     else pushLive({ id: `l${++L.k}`, shot, gfx: [] }, { dur: 1.6 });
     L.prev = shot;
   }
+  // A script's MARK, MOOD or ANIM line (the server's `staging` overlay, bsm-format.md):
+  //   mark  walks them to that mark of the set, or puts them there when there's no camera on it yet
+  //   mood  the face they keep from now on, until another; 'neutral' clears it
+  //   anim  one act or clip by name, played as its own beat, with no words to read it from
+  // A mark the set doesn't have, a mood that isn't one or a name nobody's cast under is nothing.
+  // The stage's dressing changed (a SCENE, PROP or STRIKE line, or a beat's `dress`): the set is drawn
+  // again with it, its own pieces and marks as they are and the environment's and props' laid on.
+  let dressKey = '';
+  function redress(dress) {
+    const key = JSON.stringify(dress || {});
+    if (!S || key === dressKey) return;
+    dressKey = key;
+    S.set = dressSet(S.set, dress || {}, (k) => SET_PIECES[k]?.make);
+    const m = buildSet(S.set);
+    R.setRoom(m.room, () => blank);
+    S.lamps = m.lamps; S.wall = m.wall; wallKey = '';
+  }
+  function liveStaging({ name, mark, mood, anim, dress } = {}) {
+    if (S?.live && dress) { S.live.dress = applyDress(S.live.dress || {}, dress); redress(S.live.dress); return; }
+    if (!S?.live || !name) return;
+    const L = S.live, role = seat(name), r = role ? S.seq.roles[role] : null;
+    if (!r) return;
+    if (mood && isMood(mood)) { if (mood === 'neutral') L.moods.delete(role); else L.moods.set(role, mood); }
+    // a mark somebody else is on (or walking to) is theirs: two bodies on one spot is worse than nobody moving
+    const taken = (m) => Object.entries(S.seq.roles).some(([k, v]) => k !== role && (v.mark === m || S.set.marks[v.mark]?.walk?.to === m));
+    if (mark && S.set.marks?.[mark] && !S.set.marks[mark].walk && !taken(mark)) {
+      const walking = S.set.marks[r.mark]?.walk, now = walking ? walking.to : r.mark;
+      if (now !== mark) {
+        if (!L.home.has(role)) L.home.set(role, now);
+        const from = S.set.marks[now], via = S.set.marks[mark].via?.[now];
+        if (!walking && from) startWalk(role, [from.at, ...(via || []), S.set.marks[mark].at], mark, S.set.marks[mark]);
+        else { if (walking) delete S.set.marks[r.mark]; r.mark = mark; turned.delete(role); }
+      }
+    }
+    // an act by its own name (npc-acts.js) or one of the Studio's (sequence.js ACTS), in any case
+    const act = actNamed(anim);
+    if (act) {
+      const clip = actClipFor(act, roleMark(S.set, S.seq, role)?.pose);
+      if (!clip) return;
+      const shot = L.dir || L.prev || shotOn(role, 'medium', 'none');
+      pushLive({ id: `l${++L.k}`, shot, act: { [role]: act }, gfx: [] }, { role, dur: Math.min(6, Math.max(2.5, clipOnce(clip) || clipDur(clip))), name });
+      L.prevRole = role;
+    }
+  }
   // A walk along `path` ([x, z] or [x, z, lift] points, from where he is to the mark `to`) on a mark of its own
   // that moves (stepWalk), so a shot on him follows him; cut to a wide one from the camera that faces `face`
   // best (the walk-on's mark), or the middle of the route.
@@ -332,8 +377,11 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     const cams = Object.keys(S.set.cameras || {});
     if (!cams.length) return;
     const n = parseInt(c.cam.slice(3), 10) || 1, cam = S.set.cameras[c.cam] ? c.cam : cams[(n - 1) % cams.length];
-    const who = roleNamed(c.on), frame = c.frame === 'wide' && !who ? 'full' : c.frame;
-    S.live.dir = { cam, frame, move: c.move, on: who ? [who] : [], cut: 'cut' };
+    // what it's on: people by name, or a prop on the stage by its id (PROP lines); two for a two-shot or a shoulder
+    const propNamed = (w) => (S.set.pieces || []).find((p) => p.pid && String(p.pid).toLowerCase() === String(w || '').toLowerCase())?.pid || '';
+    const on = (c.ons || (c.on ? [c.on] : [])).map((w) => roleNamed(w) || propNamed(w)).filter(Boolean);
+    const who = on[0] || '', frame = c.frame === 'wide' && !who ? 'full' : c.frame;
+    S.live.dir = { cam, frame, move: c.move, on, cut: 'cut', ...(c.speed ? { speed: c.speed } : {}) };
     S.live.floor = null;
     // a move the audience should see happen goes up now, before anybody speaks
     // and the line after it holds the shot still rather than doing the move again
@@ -356,7 +404,11 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     canvas.style.filter = veil.style.filter = onAir && set?.picture === 'mono' ? MONO : '';
     R.setRoom(m.room, () => blank);
     R.setScreen(blank);
+    // somebody the broadcast names but the world doesn't hold (the booth's callers, a news anchor) comes with
+    // no id, and the face and clothes are rolled off the id: give them their name's, or two of them are twins
+    cast = Object.fromEntries(Object.entries(cast).map(([r, c]) => [r, c && !c.id && c.name ? { ...c, id: `viewer:${c.name}` } : c]));
     S = { seq, set, cast, data, seed, lamps: m.lamps, wall: m.wall, tl: timeline(seq, data, { cast, seed }) };
+    dressKey = JSON.stringify(set?.dress || {});
     turned.clear(); lips.clear(); gfx.clear();
     t = 0; beatNow = -1; wallKey = ''; cueLimit = mode === 'cued' ? 0 : Infinity;
     for (const r of bodiesAt(null)) R.prepareFigure?.(figurePeople(SET_FRAME, [r], 0, { level: phone ? 'lite' : 'hd' })[0].key);
@@ -401,7 +453,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
       // an act starts its clip at the head of the beat, so a slam lands once rather than wherever the clock was
       const clip = actClipFor(it?.beat.act?.[r] || mark.act, mark.pose || 'sit'), into = Math.max(0, t - (it?.t0 || 0));
       const phase = clip ? (clipOnce(clip) ? Math.min(0.999, into / clipOnce(clip)) : into / clipDur(clip)) : undefined;
-      out.push({ id: who.id, at: mark.at, yaw: next, pose: mark.pose || 'sit', lift: +mark.lift || 0, table: mark.table || null, surfaces: mark.surfaces || null, sculpt: true, sex: who.sex, figure: who.figure, dress: who.dress || '', mouth: mouthOf(r), ...((w) => w ? { watch: w, watchHold: true } : { gaze: [0, 0.06] })(watchFor(r, it, eye)), ...(clip ? { clip, phase } : {}), ...(isMood(it?.beat.face?.[r]) ? { mood: { m: it.beat.face[r], i: 1 } } : {}) });
+      out.push({ id: who.id, at: mark.at, yaw: next, pose: mark.pose || 'sit', lift: +mark.lift || 0, table: mark.table || null, surfaces: mark.surfaces || null, sculpt: true, sex: who.sex, figure: who.figure, dress: who.dress || '', mouth: mouthOf(r), ...((w) => w ? { watch: w, watchHold: true } : { gaze: [0, 0.06] })(watchFor(r, it, eye)), ...(clip ? { clip, phase } : {}), ...((m) => isMood(m) && m !== 'neutral' ? { mood: { m, i: 1 } } : {})(it?.beat.face?.[r] || S.live?.moods.get(r)) });
     }
     return out;
   }
@@ -437,6 +489,8 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
       }
     }
     beatNow = i;
+    // a sequence's beats carry the dressing changes (sequenceFromBsm): the stage as it's dressed by this beat
+    if (!S.live && S.seq.beats.some((b) => b.dress)) redress(dressAt(S.seq.beats, it.i));
     if (mode === 'clock' && playing) voiceLine(it);
     onBeat?.(it, i);
     // a beat that rolls a clip (sequence.js `roll`): the feed runs it, and a box on `feed` shows it
@@ -514,7 +568,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     if (!S || !S.tl.length) return;
     const i = beatAt(S.tl, t), it = S.tl[i];
     if (i !== beatNow) enterBeat(i);
-    const k = Math.min(1, (t - it.t0) / it.dur), cam = shotCamera(S.set, S.seq, it.beat.shot, k, t - it.t0);
+    const k = Math.min(1, (t - it.t0) / it.dur), cam = shotCamera(S.set, S.seq, it.beat.shot, k, t - it.t0, canvas.width / Math.max(1, canvas.height));
     R.setFigures(figurePeople(SET_FRAME, bodiesAt(it, cam.eye), now / 1000, { level: phone ? 'lite' : 'hd', eye: cam.eye }));
     paintWall(it, now);
     gfx.sync(gfxAt(S.tl, t));
@@ -543,7 +597,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     get length() { return S ? timelineLength(S.tl) : 0; },
     get playing() { return playing; },
     get beat() { return beatNow; },
-    load, setData, start, liveStart, liveLine, liveAct, liveCamera, liveDirection, liveBlock, liveKnows, liveData, liveCard,
+    load, setData, start, liveStart, liveLine, liveAct, liveCamera, liveDirection, liveBlock, liveStaging, liveKnows, liveData, liveCard,
     play() { if (S && t >= timelineLength(S.tl) - 0.01) { t = 0; beatNow = -1; } playing = true; if (beatNow >= 0) voiceLine(S.tl[beatNow]); start(); },
     pause() { playing = false; },
     seek(s) { t = Math.max(0, s); },
@@ -570,11 +624,15 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     thumb(i, out) {
       const it = S?.tl.find((x) => x.i === i);
       if (!it) return false;
-      const cam = shotCamera(S.set, S.seq, it.beat.shot, 0.5, 0);
+      // a dressed sequence: the stage as it is at that beat, then back to how it is at the one on screen
+      const dressed = !S.live && S.seq.beats.some((b) => b.dress);
+      if (dressed) redress(dressAt(S.seq.beats, it.i));
+      const cam = shotCamera(S.set, S.seq, it.beat.shot, 0.5, 0, canvas.width / Math.max(1, canvas.height));
       R.setFigures(figurePeople(SET_FRAME, bodiesAt(it, cam.eye), 0, { level: 'lite', eye: cam.eye }));
       paintWall(it, 0);
       R.render(cam, light());
       out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
+      if (dressed) redress(dressAt(S.seq.beats, beatNow >= 0 ? S.tl[beatNow]?.i ?? 0 : 0));
       return true;
     },
     stop() { cancelAnimationFrame(raf); raf = 0; playing = false; },

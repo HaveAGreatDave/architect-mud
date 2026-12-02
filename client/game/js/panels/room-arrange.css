@@ -20,8 +20,11 @@
   position: absolute; top: 10px; left: 12px; right: 12px; display: flex; gap: 12px; align-items: baseline; pointer-events: none;
   color: #e6eef6; font-size: 13px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
-.ra-top b { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #7fe0ff; }
+.ra-top b { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #7fe0ff; white-space: nowrap; }
 .ra-hint { opacity: 0.8; }
+/* over a room walked in GLASS (freelook-view.js owArrangeStart) the street view's own bar is along the top, so the
+   title and hint go under it rather than through it */
+.fl-root .ra-top { top: 48px; }
 
 .ra-tip {
   position: absolute; pointer-events: none; padding: 4px 8px; border-radius: 6px; white-space: nowrap;

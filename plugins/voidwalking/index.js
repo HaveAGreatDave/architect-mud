@@ -39,7 +39,7 @@
 //     instance after a server restart. crossing_room is flushed on player.logout, not
 //     per step. A same-session reconnect needs nothing (rooms still in RAM).
 
-import { wildGroundAt } from '../../client/shared/wildlands.js';
+import { wildGroundAt, groundTierAt, driftAt } from '../../client/shared/wildlands.js';
 import { floraLine } from '../../client/shared/flora.js';
 import { WILDLANDS_FIELD } from '../../client/shared/wildlands-field.js';
 import { getLivePlayer, getAllLivePlayers, getAllZones, getZone, getZoneEnemies, getMinimapData, addPlayerToZone, removePlayerFromZone,
@@ -383,6 +383,25 @@ function walkTerrain(pt, rolled) {
   return GROUND[t] ? t : rolled;
 }
 const BARE_GROUND = new Set(['ash', 'alkali']);
+// What stands over a room and what blows through it, off its position: the relief's high ground
+// within a few tiles (groundTierAt, the cliffs the driver and the pilot see) and the drift (driftAt,
+// gl/drift.js's tumbleweeds and dust). Position only, never the room's stream, so no name moves.
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+function landLine(x, y) {
+  const here = groundTierAt(x, y);
+  let best = 0, dir = null;
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2, t = Math.max(groundTierAt(x + Math.sin(a) * 4, y - Math.cos(a) * 4), groundTierAt(x + Math.sin(a) * 7, y - Math.cos(a) * 7));
+    if (t - here > best) { best = t - here; dir = COMPASS[i]; }
+  }
+  const out = [];
+  if (best >= 2) out.push(`A cliff of banded red rock stands to the ${dir}, two shelves high. There's no way up it here.`);
+  else if (best === 1) out.push(`A rock wall runs along the ${dir}, too steep to climb.`);
+  const d = driftAt(x, y);
+  if (d > 0.6) out.push('The wind drags grit along the ground, and tumbleweeds roll through.');
+  else if (d > 0.3) out.push('Dust lifts in the wind now and then.');
+  return out.join(' ');
+}
 function mkRoom(id, voidKey, window, salt, exits, extraFlags = {}, pt = null, wayside = false) {
   const rng = mulberry32(hashSeed(`${voidKey}|${window}|${salt}`));
   // ⚠ THE ROLL IS STILL DRAWN FIRST, so the stream under the name and the description doesn't move;
@@ -403,7 +422,8 @@ function mkRoom(id, voidKey, window, salt, exits, extraFlags = {}, pt = null, wa
   // room's stream, so adding it moved no name or description. Not on ground the prose calls ash or
   // salt, where a line about bunchgrass would argue with the sentence before it.
   const grows = pt && !BARE_GROUND.has(terrain) ? floraLine(pt.x, pt.y) : null;
-  const tail = grows ? ` ${grows}` : '';
+  const land = pt ? landLine(pt.x, pt.y) : '';
+  const tail = (grows ? ` ${grows}` : '') + (land ? ` ${land}` : '');
   return {
     id,
     // The country, then the thing standing on it. A highlight takes the room's NAME because that is

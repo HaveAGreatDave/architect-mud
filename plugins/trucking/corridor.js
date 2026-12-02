@@ -131,6 +131,16 @@ export function lanesAt(route, s) {
 }
 // Whether the road is unsurfaced here, by its type.
 export const dirtAt = (route, s) => typeAt(route, s).dirt !== false;
+// Whether the surface UNDER THIS TILE is dirt: a dirt road everywhere, and a paved one where it has
+// broken up past mending (conditionAt over BROKEN_TO_DIRT), so the highway runs from sound tarmac
+// through patched and cracked into stretches gone back to dirt and out again. The edge is noised by
+// the tile, so the tarmac ends raggedly across a few tiles instead of on one line. Look only: the
+// terrain stays 'road' (see the ⚠ where the flag is written).
+export const BROKEN_TO_DIRT = 0.8;
+export function surfaceDirtAt(route, s, x, y) {
+  if (dirtAt(route, s)) return true;
+  return conditionAt(route, s) + (hnoise2(x * 0.71 + 3.1, y * 0.71 - 8.4) - 0.5) * 0.14 > BROKEN_TO_DIRT;
+}
 
 // HOW FAR GONE THE ROAD IS HERE, 0 (still good) to 1 (broken up). A slow drift along the road's own
 // length, seeded on the road, so a stretch is good or bad for tens of tiles at a time the way a real
@@ -1316,7 +1326,7 @@ function corridorCell(route, x, y) {
       // takes it from there. `road_wear` stays orthogonal and means what it always meant — nobody
       // has maintained this — which on dirt reads as scouring and drift rather than as dead paint.
       flags: { terrain: 'road', icon: roadIcon(hit), road_deg: deg, road_t: +t.toFixed(3),
-        road_w: +PAVED.toFixed(3), road_lanes: lanesAt(route, s), road_dirt: dirtAt(route, s) ? 1 : 0,
+        road_w: +PAVED.toFixed(3), road_lanes: lanesAt(route, s), road_dirt: surfaceDirtAt(route, s, x, y) ? 1 : 0,
         road_type: typeNameAt(route, s), road_cond: +conditionAt(route, s).toFixed(2),
         road_wear: 1, road_ground: terrain, corridor_s: s, corridor_node: node,
         // The gantry over the highway at each end of a plaza's footprint. It rides the carriageway
@@ -1423,7 +1433,11 @@ function corridorCell(route, x, y) {
   // sprouts five buildings in a line across the desert (it did: 61 structures over 720 tiles,
   // five of them stacked at s=0). One marker, one building.
   const mile = Math.round(s);
-  if (at >= 3.4 && mile % ROADSIDE_EVERY === 0) {
+  // ⚠ NEVER AT EITHER END. Mile 0 is the region's rim, and a shed rolled there stood on the seam
+  // between the map and the road, where a rig leaving town drove into it (819,984, a junkyard).
+  // The rim is a line on the map, not a thing; nothing seeded may stand on it.
+  const ends = mile < ROADSIDE_EVERY / 2 || mile > (route.L || Infinity) - ROADSIDE_EVERY / 2;
+  if (at >= 3.4 && !ends && mile % ROADSIDE_EVERY === 0) {
     const mrng = mulberry32(hashSeed(`${segSeed(route, s)}|${route.window}|mile${mile}`));
     if (mrng() < 0.55) {
       const side = mrng() < 0.5 ? -1 : 1;

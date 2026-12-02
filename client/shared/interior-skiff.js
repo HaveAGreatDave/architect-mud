@@ -194,7 +194,7 @@ export function skiffLayout(F) {
       return { s, a: [f0, s * (F.wallAt(f0, z0) - 0.008), z0], b: [f1, s * (F.wallAt(f1, z1) - 0.0075), z1 + 0.0012] };
     }),
     rod: { holderA, holderB: along(0.038), butt: along(-0.030), grip: along(0.040), tip, clip: along(0.21) },
-    sonar: { c: at(-0.36, 0.50, -0.46), clamp: [E.f + 0.50 / m, port * G.atF(E.f + 0.50 / m).sw * 0.955, G.atF(E.f + 0.50 / m).sz + 0.002], hw: 0.135 / m, hh: 0.098 / m, hd: 0.030 / m },
+    sonar: { c: at(-0.32, 0.50, -0.46), clamp: [E.f + 0.50 / m, port * G.atF(E.f + 0.50 / m).sw * 0.955, G.atF(E.f + 0.50 / m).sz + 0.002], hw: 0.135 / m, hh: 0.098 / m, hd: 0.030 / m },
     transducer: { f: TS.f - 0.002, g: -0.066, z: TS.k + 0.006 },
     cable: [[TS.f - 0.002, -0.066, TS.k + 0.016], [TS.f - 0.0015, -0.066, TS.sz + 0.002], [TS.f + 0.004, -0.066, TS.sz + 0.0035], [cpF0, -0.086, TS.sz + 0.002],
       wallPt(cpF0 + 0.006, port, 0.86), wallPt(E.f + 0.42 / m, port, 0.92), [E.f + 0.50 / m, port * G.atF(E.f + 0.50 / m).sw * 0.94, G.atF(E.f + 0.50 / m).sz + 0.001]],

@@ -188,7 +188,8 @@
       "a cream blouse with the sleeves pushed up",
       "brown wool trousers",
       "sturdy boots"
-    ]
+    ],
+    "trade": "cook"
   },
   "home_activities": [],
   "home_zone": "zone_pruitt_roastery",

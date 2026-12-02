@@ -8,7 +8,7 @@ import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
 import { getItem, getItemCache } from '../../server/engine/items-cache.js';
 import { giveItemById } from '../../server/engine/inventory.js';
 import { query } from '../../server/models/db.js';
-import { layRows, seatsClash, archetypeOf, roomLayout, resolveSpot, dimsOf, roomFree, onFoot, roomNearFree, roomPath, seatApproach, rowDrawn, coverOf, formOf, roomSpecOf, FLAT_ROOM, openingCrossed, openingInside, placeSpot, spotFits, cleanSpot, pieceHangs } from '../../client/shared/room-layout.js';
+import { layRows, seatsClash, archetypeOf, roomLayout, resolveSpot, dimsOf, roomFree, onFoot, roomNearFree, roomPath, seatApproach, rowDrawn, coverOf, formOf, roomSpecOf, FLAT_ROOM, openingCrossed, openingInside, placeSpot, spotFits, cleanSpot, pieceHangs, stairSpecOf, flightOf, flightAt, climbPace } from '../../client/shared/room-layout.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { _test } from './index.js';
 import { pieceActs } from '../../client/shared/room-acts.js';
@@ -225,6 +225,11 @@ async function residents(check) {
     check('a resident taking something stands and plays its clip', taking?.clip === 'snort' && !taking.posture, JSON.stringify(taking));
     _test.life.ritual({ npc, clip: null });
     check('and stops when the ritual ends', _test.life.stageOf(npc, Z)?.clip !== 'snort');
+    // a moment on cue (npc.moment) rides on what the Stage sends, and an unknown move is refused
+    check('a moment on cue is refused for a move the client has no clip for', !_test.life.moment({ npc, move: 'backflip' }));
+    _test.life.moment({ npc, move: 'yawn', side: 'L', size: 9 });
+    const mom = _test.life.stageOf(npc, Z)?.moment;
+    check('a moment on cue is sent with them, its size held to 1..3', mom?.m === 'yawn.L3' && mom.t0 <= Date.now(), JSON.stringify(mom));
     life.next = 0;
     await _test.life.tick();
     const going = _test.life.stageOf(npc, Z);
@@ -443,7 +448,7 @@ export default async function regress({ run, check, getPlayer }) {
     const first = await _test.roomPieces('zone_solenne_penthouse', crown), floor1 = roomLayout(crown, first);
     const den = _test.specOf('zone_solenne_penthouse_2');
     const lounge = await _test.roomPieces('zone_solenne_penthouse_2', den), down = roomLayout(den, lounge);
-    check('its lounge is down in the pit and its bar and fire are on the floor', down.placed.find((x) => x.id === 'furn_penthouse_lounge')?.y0 === -den.pit?.depth && floor1.placed.some((x) => x.id === 'furn_penthouse_bar') && !floor1.placed.find((x) => x.id === 'furn_penthouse_bar')?.y0 && down.placed.find((x) => x.id === 'furn_penthouse_fireplace')?.form === 'hearth', JSON.stringify(down.placed.map((x) => [x.id, x.y0])).slice(0, 300));
+    check('its lounge is down in the pit and its bar and fire are on the floor', down.placed.find((x) => x.id === 'furn_penthouse_lounge')?.y0 === -den.pit?.depth && floor1.placed.some((x) => x.form === 'bar') && !floor1.placed.find((x) => x.form === 'bar')?.y0 && down.placed.find((x) => x.id === 'furn_penthouse_fireplace')?.form === 'hearth', JSON.stringify(down.placed.map((x) => [x.id, x.y0])).slice(0, 300));
 
     p.current_zone = APT;
     world.zones.get(APT).players.add(p.id);
@@ -752,6 +757,20 @@ export default async function regress({ run, check, getPlayer }) {
         world.zones.delete(T); world.maps.delete(MAP); _test.clearBuildings();
         p.current_zone = saved; world.zones.get(saved)?.players.add(p.id);
       }
+    }
+
+    // a ship's ladder (docs/proposals/echelon-ladders.md): walked up at a climb's pace, crossed part way up, and stepped
+    // off at the top in the room above, whose hatch behind the ladder you can't walk into
+    {
+      const F = flightOf(stairSpecOf({ at: [0, 3], climb: 'front', form: 'ladder', pitch: 80 }), 3), { head, ...rest } = F;
+      const lo = roomLayout({ w: 4, d: 5, h: 3, openings: [{ kind: 'stair', wall: 'ceiling', dir: 'up', to: 'b', ...rest, y0: 0 }] });
+      const hi = roomLayout({ w: 4, d: 5, h: 3, openings: [{ kind: 'stair', wall: 'floor', dir: 'down', to: 'a', ...rest, y0: -3 }] });
+      const at = (s) => flightAt(F, s, 0), mid = at(F.len / 2), past = at(F.cross + 0.02);
+      check('a ladder rises its deck in under half a metre of floor', F.n === 10 && F.len < 0.5 && F.well0 < -0.5, JSON.stringify(F));
+      check('on it you climb at about 0.6 m a second, off it you walk', Math.abs(climbPace(lo, ...mid, 1.68) * 1.68 * F.rise / F.len - 0.6) < 0.01 && climbPace(lo, 0, 1, 1.68) === 1);
+      check('part way up it you have gone up, and not before', openingCrossed(lo, past, lo.groundAt(...past))?.dir === 'up' && !openingCrossed(lo, at(0.05), lo.groundAt(...at(0.05))));
+      check('above, you stand on its rungs where you came up and on the deck past its head', roomFree(hi, ...past, hi.groundAt(...past)) && roomFree(hi, ...at(F.len + 0.3), 0));
+      check('and the open hatch behind it is no floor to walk on', !roomFree(hi, ...at(-0.45), 0));
     }
 
     // a tower's lift (Solenne Residences, from content): every floor is on the walk, the car is one room

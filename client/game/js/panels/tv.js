@@ -918,6 +918,8 @@ export function createTvView(root, opts = {}) {
     if (overlay && overlay.overlayType === 'direction') { _stage?.direction(overlay.label); return; }
     // The show moving somebody on the set (the host to the star for his monologue): the 3-D stage's alone too.
     if (overlay && overlay.overlayType === 'blocking') { _stage?.block(overlay.name, overlay.to); return; }
+    // A script's MARK, MOOD or ANIM line: where somebody stands, their face, an act by name. The 3-D stage's alone.
+    if (overlay && overlay.overlayType === 'staging') { _stage?.staging(overlay); return; }
     // The show cut to an advert on its own set, or back from one: the 3-D stage changes set.
     if (overlay && overlay.overlayType === 'stage') { if (_stage?.open) applyStage({ ...overlay, channel: _tvActiveChannelId }); return; }
     // a film's SLUG that moves the scene to another set carries it, and the lower third still goes up

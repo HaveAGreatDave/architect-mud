@@ -16,9 +16,27 @@ const labelOf = (v) => LABELS[v] || v[0].toUpperCase() + v.slice(1);
 const ON = new Set(['sit', 'lie', 'lean', 'watch']);
 
 // `seats` is the layout's seats on this piece: a seat you can see is always a seat you can try.
+const SLOT_BETS = [25, 100], BOOK_SLIP = 50;
 export function pieceActs(piece, seats = []) {
   const acts = new Map();
   const add = (verb, cmd) => { if (verb && !acts.has(verb)) acts.set(verb, { verb, cmd: cmd ?? `${verb} ${ON.has(verb) ? 'on ' : ''}${piece.name}`, label: labelOf(verb) }); };
+  // a slot machine (plugins/slots): Spin at the machine's own default, then the bigger bets, each naming this machine
+  if (piece.form === 'slots') {
+    add('spin', `spin ${piece.id}`);
+    for (const n of SLOT_BETS) acts.set('spin:' + n, { verb: 'spin', cmd: `spin ${piece.id} ${n}`, label: `Spin ₵${n}` });
+  }
+  // a bookie's window (plugins/bookie): odds, then a ₵50 slip on each side of each game the book's still open on
+  const book = piece.board?.book;
+  if (book?.by) {
+    add('odds', 'odds');
+    for (const g of book.games || []) {
+      if (!g.open) continue;
+      for (const [team, o] of [[g.away, g.awayOdds], [g.home, g.homeOdds]]) {
+        if (team && Number.isFinite(o)) acts.set('punt:' + team, { verb: 'punt', cmd: `punt ${BOOK_SLIP} ${team}`, label: `₵${BOOK_SLIP} on ${team} at ${o.toFixed(2)}` });
+      }
+    }
+    add('slips', 'slips');
+  }
   for (const a of piece.acts || []) add(a.verb, a.cmd);
   if (!piece.acts) { for (const v of piece.verbs || []) add(v); if (piece.container) add('open'); }
   for (const s of seats) add(s.lie ? 'lie' : 'sit');

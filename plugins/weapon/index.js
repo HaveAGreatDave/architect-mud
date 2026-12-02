@@ -244,6 +244,7 @@ export async function resolveAttack(player, target, broadcast) {
 		type: "combat",
 		message: result.message,
 		killed: result.killed || false,
+		crit: !!result.critical,   // a critical, for a 3D view's freeze frame (panels/street-comic.js)
 		corpseLink: result.corpseLink || null,
 	};
 }

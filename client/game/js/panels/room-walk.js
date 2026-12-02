@@ -13,9 +13,12 @@
 // The keyboard is claimed through seat-keys.js, like every other seat, so the room shows which of
 // it and the command bar has the keys and a click on the picture gives them back.
 
-import { roomStep, roomSeatNear, roomFree, roomAim } from '../../../shared/room-layout.js';
+import { roomStep, roomSeatNear, roomFree, roomAim, climbPace } from '../../../shared/room-layout.js';
 import { getDrugFx } from './flight-drugfx.js';
 import { claimSeatKeyboard, endSeatKeyboard } from './seat-keys.js';
+import { createFootsteps } from '../../../shared/footstep-sfx.js';
+import { loadSettings, sfxDetail } from '../../../shared/settings.js';
+import { FT_M } from '../../../shared/world-scale.js';
 
 const WALK = 5.5;          // feet a second
 const STAND = 5.4;         // eye height on your feet
@@ -52,12 +55,18 @@ export function createRoomWalk(opts) {
   const setMode = (m) => opts.setMode?.(m);
   let at = null, sat = null, raf = 0, last = 0, walked = false;
   const held = new Set();
+  // your steps while a walk key is held, one a stride, so the pace follows the gait (client/shared/footstep-sfx.js).
+  // The stepper comes over with `carry`, so a doorway isn't an extra step. `opts.surface` names the floor ('pave' by default).
+  const steps = opts.carry?.steps || createFootsteps({ seed: 977, play: (d, g) => globalThis.AudioEngine?.playSfx?.(d, g) });
+  let stepDetail = null, stepDetailAt = 0;
   // Q and E held. Apart from `held`, because turning in a seat doesn't get you up.
   const spin = new Set();
   // Shift sprints while it's held. Ctrl (or C) is a toggle, not a hold: Ctrl+W closes the browser
   // tab and no page can stop it, so crouch-walking forward with Ctrl held would shut the game.
   let sprint = false, crouched = false, eyeH = STAND * ft;
-  const place = () => { seat.eye = L.world(at[0], at[1], L.groundAt(at[0], at[1]) + eyeH); redraw(); };
+  // `ground`: the height you stand at, so under a spiral's high side you stay on the floor (room-layout.js overhead)
+  let ground;
+  const place = () => { ground = L.groundAt(at[0], at[1], ground); seat.eye = L.world(at[0], at[1], ground + eyeH); redraw(); };
   const sit = (s) => {
     if (opts.canSit && !opts.canSit(s)) return false;
     sat = s; at = [s.u, s.v]; crouched = false; eyeH = STAND * ft;
@@ -115,18 +124,22 @@ export function createRoomWalk(opts) {
     const l = Math.hypot(side, ahead);
     if (l || settling) {
       // ahead is where you're looking, flat; right is a quarter turn clockwise from it, seen from above
-      const pace = WALK * ft * (crouched ? CROUCH_PACE : sprint ? SPRINT : 1) * dt;
+      // on a ship's ladder the climb sets the pace, not the walk (room-layout.js climbPace)
+      const gait = WALK * (crouched ? CROUCH_PACE : sprint ? SPRINT : 1), pace = gait * ft * climbPace(L, at[0], at[1], gait * FT_M) * dt;
       const y = seat.yaw || 0, fx = Math.sin(y), fz = Math.cos(y), rx = -fz, rz = fx;
       if (l) {
         // drunk on your feet you drift off line, and the room turns a little with you
         const dfx = getDrugFx(), drunk = dfx?.profile === 'drunk' ? dfx.intensity : 0;
         if (drunk > 0.3) seat.yaw = y + Math.sin(now * 0.0011) * Math.sin(now * 0.00037 + 1) * (drunk - 0.3) * 1.4 * dt;
         const wx = (fx * ahead + rx * side) / l * pace, wz = (fz * ahead + rz * side) / l * pace;
-        const to = roomStep(L, at, wx * L.r[0] + wz * L.r[2], -(wx * L.f[0] + wz * L.f[2]));
+        const to = roomStep(L, at, wx * L.r[0] + wz * L.r[2], -(wx * L.f[0] + wz * L.f[2]), ground);
         // something across the way the room's own plan doesn't know about (a shut door): stopped, or slid along it
         // on whichever of the two ways the step went that it lets you
+        const from = at;
         if (!opts.fence?.(at, to)) at = to;
-        else for (const q of [[to[0], at[1]], [at[0], to[1]]]) if ((q[0] !== at[0] || q[1] !== at[1]) && roomFree(L, q[0], q[1]) && !opts.fence(at, q)) { at = q; break; }
+        else for (const q of [[to[0], at[1]], [at[0], to[1]]]) if ((q[0] !== at[0] || q[1] !== at[1]) && roomFree(L, q[0], q[1], ground) && !opts.fence(at, q)) { at = q; break; }
+        if (!stepDetail || stepDetailAt + 5000 < now) { stepDetail = sfxDetail(loadSettings()); stepDetailAt = now; }
+        steps.tick(dt, Math.hypot(at[0] - from[0], at[1] - from[1]) / ft * FT_M, { surface: opts.surface?.() || 'pave', crouched, detail: stepDetail });
         walked = true;
       }
       place();
@@ -158,6 +171,7 @@ export function createRoomWalk(opts) {
   window.addEventListener('blur', letGo);
 
   return {
+    get ground() { return ground; },
     key(e, down) {
       const k = String(e.key || '').toLowerCase();
       sprint = !!e.shiftKey && !(down === false && k === 'shift');
@@ -240,12 +254,12 @@ export function createRoomWalk(opts) {
       return best ? sit(best) : false;
     },
     // put the walker somewhere: the host's, when the server says you're not where you'd walked to
-    moveTo(p) { if (sat) return; at = p.slice(); place(); opts.onSettle?.(at, seat.yaw || 0); },
+    moveTo(p) { if (sat) return; at = p.slice(); ground = undefined; place(); opts.onSettle?.(at, seat.yaw || 0); },
     get sat() { return sat; },
     get at() { return at; },
     walking: () => !sat && held.size > 0,
     // what's held now, for the walker that takes over from this one (`carry`)
-    keys: () => ({ held: [...held], spin: [...spin], sprint, crouched }),
+    keys: () => ({ held: [...held], spin: [...spin], sprint, crouched, steps }),
     stop() {
       if (raf) cancelAnimationFrame(raf);
       raf = 0; held.clear(); spin.clear();

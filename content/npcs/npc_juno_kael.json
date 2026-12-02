@@ -233,7 +233,8 @@
       "a faded company tee knotted at the waist",
       "a worn bra and briefs"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "shop"
   },
   "home_activities": [],
   "home_zone": "zone_hf_chainfree_u1",

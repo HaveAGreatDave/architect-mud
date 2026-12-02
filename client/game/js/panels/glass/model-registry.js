@@ -264,7 +264,7 @@ export const NAMED_MODELS = {
   yardsfreightoffice:         { type: 'oldoffice',  pal: 'ty_meltoffice', neon: '#ffb43a' },
   bondedbothered:            { type: 'bonded',     pal: 'ty_wh_metal',   neon: '#6affa8' },
   // Promoted off the generic `casino` type model so a future casino still has one.
-  theluckybastard:                { type: 'neonvig',    pal: 'ty_vig',        neon: '#ff3e8a' },
+  theluckybastard:                { type: 'neonvig',    pal: 'ty_vig',        neon: '#ff3e8a', noKit: true },   // ⚠ `noKit`: the arm draws its own signs (lucky-bastard.md); the kit's billboard stood behind the pylon
   buzzardfield:                   { type: 'buzzard',   pal: 'ty_reach_hangar', neon: '#ffb14a' },
   thecoyotesrest:                 { type: 'saloon',    pal: 'ty_reach_saloon', neon: '#ff6a3a', noKit: true },   // ⚠ `noKit`: the arm draws every window, rail and light itself (reach-rebuild.md), and the kit's trim landed across its bays
   thedynamo:                      { type: 'dynamo',    pal: 'ty_reach_dynamo', neon: '#6cf0ff' },

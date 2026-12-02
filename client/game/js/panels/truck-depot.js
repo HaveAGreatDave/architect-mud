@@ -1013,7 +1013,7 @@ function paintSchemes(t) {
     const chips = ['base', 'trim', 'deck', 'hw', 'bright', 'glow']
       .map(k => `<span class="td-pchip" style="background:${esc(p[k] || '#000')}"></span>`).join('');
     return `<button class="td-scheme${on ? ' on' : ''}" data-preset="${esc(p.id)}">
-        <span class="td-chips">${chips}</span>
+        <span class="td-tbar">${chips}</span>
         <b>${esc(p.label)}</b>
         <span class="td-dim">${esc(nameOf('flashes', p.flash))} · ${esc(nameOf('finishes', p.finish))}${p.chrome ? ' · chrome' : ''}</span>
       </button>`;
@@ -1272,35 +1272,143 @@ function freightScreen() {
   }).join('')}</div></div>`;
 }
 
-function marketScreen() {
+// The exchange has three views, like a commodities screen: the board here (Exchange), every region's
+// prices side by side (Atlas), and the trades worth making from here (Routes). Character arrows are
+// what a place is known for, sent by the server; a price is only ever one you read on a board there.
+const CHAR_MARK = { cheap: '<span class="td-cheap" title="Known to make it: cheap there">▼</span>',
+  dear: '<span class="td-dear" title="Known to want it: dear there">▲</span>', fair: '<span class="td-dim">·</span>' };
+
+function tradeTabs() {
+  const cur = B.trade || 'exchange';
+  const tab = (id, label) => `<button class="td-tb${cur === id ? ' on' : ''}" data-trade="${id}">${label}</button>`;
+  return `<div class="td-tbar">${tab('exchange', 'Exchange')}${tab('atlas', 'Atlas')}${tab('routes', 'Routes')}</div>`;
+}
+
+// Category chips, shared by the exchange and the atlas. 'all' shows every good grouped by category.
+function catChips() {
+  const cats = B.data.categories || [];
+  const cur = B.tcat || 'all';
+  return `<div class="td-tbar td-cats">${[{ id: 'all', name: 'All' }, ...cats].map(c =>
+    `<button class="td-tb sm${cur === c.id ? ' on' : ''}" data-tcat="${c.id}">${esc(c.name)}</button>`).join('')}</div>`;
+}
+
+// The quotes in category order, each group with its heading row, filtered to the chosen chip.
+function byCategory(list, cols, rowFn) {
+  const cats = B.data.categories || [];
+  const cur = B.tcat || 'all';
+  return cats.filter(c => cur === 'all' || c.id === cur).map(c => {
+    const rows = list.filter(q => q.cat === c.id);
+    if (!rows.length) return '';
+    return `<div class="td-row td-cathead" style="grid-column:1/-1"><span class="td-lab">${esc(c.name)}</span></div>` + rows.map(rowFn).join('');
+  }).join('') || `<div class="td-none">Nothing in that category.</div>`;
+}
+
+function exchangeView() {
   const d = B.data;
-  const rows = (d.quotes || []).map(q => {
+  const here = (d.atlas || []).find(a => a.here);
+  const rows = byCategory(d.quotes || [], 5, (q) => {
     const gain = q.thereBid == null ? null : q.thereBid - q.ask;
     const there = q.thereBid == null ? '<span class="td-dim">—</span>'
       : `<span class="${gain > 0 ? 'td-good' : 'td-dim'}">${money(q.thereBid)}${gain > 0 ? ` (+${gain}/u)` : ''}</span>`
         + (q.thereAge ? ` <span class="td-dim">${q.thereAge}d</span>` : '');
     const fits = Math.min(q.canAfford, q.holds);
-    // Same block as the freight board, plus the one reason that is this screen's own. It used to
-    // ask only `canLoad`, so a full deck left every Buy live and the refusal in the log.
+    // Same block as the freight board, plus the one reason that is this screen's own.
     const block = loadBlock() || (fits > 0 ? null : 'Not enough credits');
     return `<div class="td-row">
-      <div class="td-main"><b>${esc(q.name)}</b><span class="td-dim"> · ${q.kg} kg</span></div>
+      <div class="td-main">${CHAR_MARK[here?.char?.[q.key]] || ''} <b>${esc(q.name)}</b><span class="td-dim"> · ${q.kg} kg</span></div>
       <div class="td-num">${money(q.ask)}</div>
       <div class="td-num td-dim">${money(q.bid)}</div>
       <div class="td-num">${there}</div>
       <button class="td-act" data-cmd="market buy ${q.key} full" ${block ? 'disabled' : ''}
         title="${esc(block || `Fills the deck: ${fits}`)}">Buy ${fits > 0 ? fits : ''}</button>
     </div>`;
-  }).join('');
-  const sell = d.cargo?.kind === 'goods'
-    ? `<div class="td-acts"><button class="td-act primary" data-cmd="market sell">Sell ${esc(d.cargo.qty)} × ${esc(d.cargo.name)} here</button></div>` : '';
-  // The deck line was a footnote under this table ("Your deck holds N kg"); it is the strip now, at
-  // the top, saying what is ON the deck as well as what it holds — which is the fact every dim Buy
-  // below it is explained by.
-  return `<div class="td-col">${deckStrip()}<div class="td-rows wide">
+  });
+  return `${catChips()}<div class="td-rows wide">
       <div class="td-row head"><div class="td-main">good</div><div class="td-num">buy</div><div class="td-num">sell</div>
         <div class="td-num">${d.thereName ? esc(d.thereName) : 'there'}</div><div></div></div>
-      ${rows}</div>${sell}</div>`;
+      ${rows}</div>`;
+}
+
+// Every region as a column: the price you last read there (what they PAY you, the number a trip is
+// planned on), green where it makes the good and red where it wants it. A region you have never read
+// shows only its arrow and a question mark.
+function atlasView() {
+  const d = B.data;
+  const atlas = (d.atlas || []).slice().sort((a, b) => (b.here - a.here) || a.name.localeCompare(b.name));
+  const cols = atlas.length;
+  const headCells = atlas.map(a => `<div class="td-num td-atl-h${a.here ? ' here' : ''}">${esc(a.name)}
+    <div class="td-dim">${a.here ? 'you are here' : a.q ? (a.age ? `${a.age}d old` : 'today') : 'never read'}</div></div>`).join('');
+  const rows = byCategory(d.quotes || [], cols + 1, (q) => {
+    const vals = atlas.map(a => a.q?.[q.key]).filter(Boolean);
+    const lo = vals.length > 1 ? Math.min(...vals.map(v => v.ask)) : null;
+    const hi = vals.length > 1 ? Math.max(...vals.map(v => v.bid)) : null;
+    return `<div class="td-row td-atl"><div class="td-main"><b>${esc(q.name)}</b><span class="td-dim"> · ${q.kg} kg</span></div>${atlas.map(a => {
+      const v = a.q?.[q.key]; const c = a.char?.[q.key];
+      const tone = c === 'cheap' ? 'td-cheap' : c === 'dear' ? 'td-dear' : '';
+      if (!v) return `<div class="td-num td-dim" title="Never read here">${CHAR_MARK[c] || ''} ?</div>`;
+      const best = (v.ask === lo ? ' td-best-buy' : '') + (v.bid === hi ? ' td-best-sell' : '');
+      return `<div class="td-num ${tone}${best}" title="Buy ${v.ask}₵ · sell ${v.bid}₵">${CHAR_MARK[c] || ''} ${v.ask}<span class="td-dim">/${v.bid}</span></div>`;
+    }).join('')}</div>`;
+  });
+  return `${catChips()}<div class="td-rows wide td-atlas" style="--atl-cols:${cols}">
+    <div class="td-row head td-atl"><div class="td-main">good <span class="td-dim">buy/sell ₵</span></div>${headCells}</div>
+    ${rows}</div>
+    <div class="td-foot td-dim">▼ known to make it, cheap to buy · ▲ known to want it, pays well · boxed: the best buy and sell you know of. Prices are the last board you read; drive somewhere to learn it.</div>`;
+}
+
+// The trades worth making, best first. Outbound: buy here, sell there, on prices you have read.
+// Backhaul: what to bring home from each place. A region you have never read is listed as a lead
+// from its character, with no number, because you have no number.
+function routesView() {
+  const d = B.data;
+  const quotes = d.quotes || [];
+  const here = (d.atlas || []).find(a => a.here);
+  const out = [], back = [], leads = [];
+  for (const a of d.atlas || []) {
+    if (a.here) continue;
+    if (!a.q) {
+      const wants = quotes.filter(q => a.char?.[q.key] === 'dear' && here?.char?.[q.key] === 'cheap').map(q => q.name);
+      leads.push(`<div class="td-row"><div class="td-main"><b>${esc(a.name)}</b> <span class="td-dim">never read</span>
+        <div class="td-dim">${wants.length ? `Known to want what's cheap here: ${esc(wants.join(', '))}` : 'Nothing cheap here that they are known to want.'}</div></div></div>`);
+      continue;
+    }
+    for (const q of quotes) {
+      const there = a.q[q.key]; if (!there) continue;
+      const units = Math.min(q.holds, q.canAfford);
+      const per = there.bid - q.ask;
+      if (per > 0) out.push({ a, q, per, units, load: per * units, full: per * q.holds });
+      const ret = q.bid - there.ask;
+      if (ret > 0) back.push({ a, q, per: ret, load: ret * q.holds });
+    }
+  }
+  out.sort((x, y) => y.load - x.load || y.full - x.full);
+  back.sort((x, y) => y.load - x.load);
+  const block = loadBlock();
+  const outRows = out.slice(0, 8).map(r => `<div class="td-row">
+      <div class="td-main"><b>${esc(r.q.name)}</b> → ${esc(r.a.name)}
+        <div class="td-dim">buy ${money(r.q.ask)} here, sells ${money(r.a.q[r.q.key].bid)} there${r.a.age ? ` (${r.a.age}d old)` : ''} · +${r.per}/u</div></div>
+      <div class="td-pay">${r.units > 0 ? `+${money(r.load)}` : `<span class="td-dim">+${money(r.full)} full</span>`}</div>
+      <button class="td-act" data-cmd="market buy ${r.q.key} full" ${block || r.units <= 0 ? 'disabled' : ''}
+        title="${esc(block || (r.units > 0 ? `Load ${r.units} for ${money(r.units * r.q.ask)}` : 'Not enough credits'))}">Load ${r.units > 0 ? r.units : ''}</button>
+    </div>`).join('') || '<div class="td-none">Nothing you know of pays from here. Read another board first.</div>';
+  const backRows = back.slice(0, 5).map(r => `<div class="td-row">
+      <div class="td-main"><b>${esc(r.q.name)}</b> from ${esc(r.a.name)}
+        <div class="td-dim">buy ${money(r.a.q[r.q.key].ask)} there, sells ${money(r.q.bid)} here · +${r.per}/u</div></div>
+      <div class="td-pay"><span class="td-dim">+${money(r.load)} full</span></div></div>`).join('')
+    || '<div class="td-none">No backhaul you know of. Don\'t drive home empty.</div>';
+  return `<div class="td-rows wide">
+    <div class="td-row head"><div class="td-main">best runs from here</div><div class="td-pay">this load</div><div></div></div>${outRows}
+    <div class="td-row head"><div class="td-main">bring back</div><div class="td-pay">a full deck</div></div>${backRows}
+    ${leads.length ? `<div class="td-row head"><div class="td-main">markets you haven't read</div></div>${leads.join('')}` : ''}
+  </div>`;
+}
+
+function marketScreen() {
+  const d = B.data;
+  const view = B.trade === 'atlas' ? atlasView() : B.trade === 'routes' ? routesView() : exchangeView();
+  const sell = d.cargo?.kind === 'goods'
+    ? `<div class="td-acts"><button class="td-act primary" data-cmd="market sell">Sell ${esc(d.cargo.qty)} × ${esc(d.cargo.name)} here</button></div>` : '';
+  return `<div class="td-col">${deckStrip()}${tradeTabs()}${view}${sell}</div>`;
 }
 
 
@@ -1332,9 +1440,12 @@ function onClick(e) {
     if (pk.dataset.hpick) { B.bench.horn = pk.dataset.hpick; airHorn(selected()?.typeId, 1.2, pk.dataset.hpick === 'stock' ? null : pk.dataset.hpick); }
     return void redraw();
   }
-  const t = e.target.closest('[data-cmd],[data-screen],[data-bench],[data-lot],[data-box],[data-paintpick],[data-trimpick],[data-psec],[data-fslot],[data-cslot],[data-preset],[data-tune-reset],[data-paint-reset],[data-trim-reset],[data-hear],[data-plate]');
+  const t = e.target.closest('[data-cmd],[data-screen],[data-bench],[data-lot],[data-box],[data-paintpick],[data-trimpick],[data-psec],[data-fslot],[data-cslot],[data-preset],[data-tune-reset],[data-paint-reset],[data-trim-reset],[data-hear],[data-plate],[data-trade],[data-tcat]');
   if (!t || t.disabled) return;
   if (t.dataset.screen) { B.screen = t.dataset.screen; return void render(); }
+  // The exchange's own three views and the atlas's category chips: view state, nothing sent.
+  if (t.dataset.trade) { B.trade = t.dataset.trade; return void redraw(); }
+  if (t.dataset.tcat) { B.tcat = t.dataset.tcat; return void redraw(); }
   if (t.dataset.bench) { B.bench.tab = t.dataset.bench; if (B.bay) B.bay.job = t.dataset.bench; return void redraw(); }
   if (t.dataset.lot) { B.lotSel = t.dataset.lot; return void render(); }
   if (t.dataset.box) { B.boxSel = t.dataset.box; return void render(); }

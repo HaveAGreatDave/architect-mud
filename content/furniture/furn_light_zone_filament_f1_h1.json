@@ -1,0 +1,11 @@
+{
+  "description": "A bulb in a dusty glass shade, on a time switch that gives you just long enough.",
+  "flags": {},
+  "id": "furn_light_zone_filament_f1_h1",
+  "light_type": "overhead",
+  "lumen_output": 800,
+  "name": "the hall bulb",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_filament_f1_h1"
+}

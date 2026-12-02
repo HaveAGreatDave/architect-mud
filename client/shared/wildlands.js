@@ -108,6 +108,18 @@ export function createWildlands(F) {
     return out;
   });
   const landforms = () => LANDFORMS;
+  // How much loose stuff the wind moves here (a halo's `drift`): tumbleweeds, dust sheets, dust
+  // devils. Full inside the region, easing out over its reach. Render only.
+  function driftAt(x, y) {
+    let w = 0;
+    for (const id of REGIONS) {
+      const h = F.halo[id];
+      if (!h.drift) continue;
+      const d = distTo(id, x, y), k = 1 - sstep(0, h.reach * 0.8, d);
+      if (k * h.drift > w) w = k * h.drift;
+    }
+    return w;
+  }
 
   // A volcano: cone height 0..1 (0 at the foot), which part of it this is, and how much lava.
   function volcanoAt(l, x, y) {
@@ -153,7 +165,24 @@ export function createWildlands(F) {
     const r = Math.hypot(x - l.x, y - l.y) + (hnoise2(x * 0.11, y * 0.11) - 0.5) * 3, CR = l.crater, SR = l.solidRadius || l.radius;
     if (r >= SR) return null;
     if (r < CR) { const u = r / CR; return { h: 0.70 + 0.30 * u * u, part: u < 0.55 ? 'lava' : 'crater' }; }
-    return { h: Math.pow(1 - (r - CR) / (SR - CR), 1.5), part: 'flank' };
+    const h = Math.pow(1 - (r - CR) / (SR - CR), 1.5);
+    return lavaFlowAt(l, x, y, r, CR, SR) ? { h: h * 0.985, part: 'lava' } : { h, part: 'flank' };
+  }
+  // A live flow down the flank (`flows` on the landform): a channel leaving the crater on a bearing
+  // (degrees from east, clockwise toward +y), wandering as it goes, narrowing to nothing at its
+  // reach (a fraction of the flank). Its cells are lava like the crater's, so the map, the prose,
+  // the steam and the light all agree with the picture.
+  function lavaFlowAt(l, x, y, r, CR, SR) {
+    if (!l.flows) return false;
+    const a = Math.atan2(y - l.y, x - l.x), u = (r - CR) / (SR - CR);
+    for (const f of l.flows) {
+      if (u > (f.reach ?? 1)) continue;
+      const c = f.bearing * Math.PI / 180 + (f.wander || 0) * Math.sin(r * 0.19 + f.bearing) * 0.6;
+      let d = a - c; d -= Math.round(d / 6.2832) * 6.2832;
+      const w = (f.width || 1.5) * (1 - 0.6 * u / (f.reach ?? 1)) + 0.4 * Math.sin(r * 0.7 + f.bearing * 3);
+      if (Math.abs(d * r) < w) return true;
+    }
+    return false;
   }
   for (const l of LANDFORMS) if (l.ledge) { const v = coneShape(l, l.ledge.x, l.ledge.y); l.ledgeH = v ? v.h : 0; }
   // The cone at a point, in bands (unrounded), or null. The renderer draws the smooth surface off
@@ -398,7 +427,7 @@ export function createWildlands(F) {
   // Tiles from the bay's own water (the baked `bay` plane, on its 4-tile grid). Render only: the far
   // floor asks it where wildlandsAt can't answer, on a region's placed tiles.
   function bayDist(x, y) { return inField(x, y) ? plane('bay', x, y) : 1e9; }
-  return { wildlandsAt, bayDist, wildlandsColour, landformHeight, landformTile, landformTier, landformBands, coneAt, landforms, routeNumber, routeType, wildlandsRect, inField, reliefAt, groundZ, highGroundAt, groundTierAt, reliefGrid, reliefShadePlanes, wildGroundAt, groundColour, reliefView: V };
+  return { driftAt, wildlandsAt, bayDist, wildlandsColour, landformHeight, landformTile, landformTier, landformBands, coneAt, landforms, routeNumber, routeType, wildlandsRect, inField, reliefAt, groundZ, highGroundAt, groundTierAt, reliefGrid, reliefShadePlanes, wildGroundAt, groundColour, reliefView: V };
 }
 
 // The relief's reading of a tile (relief-rules.js RELIEF_BIOMES) → [ground-palette key, the passable
@@ -449,6 +478,7 @@ export const reliefAt = W.reliefAt;
 export const groundZ = W.groundZ;
 export const highGroundAt = W.highGroundAt;
 export const groundTierAt = W.groundTierAt;
+export const driftAt = W.driftAt;
 export const reliefGrid = W.reliefGrid;
 export const reliefShadePlanes = W.reliefShadePlanes;
 export const wildGroundAt = W.wildGroundAt;

@@ -20,7 +20,8 @@
 // Pure: no DOM, no GL. The client, the server (plugins/broadcast/sequences.js), the Studio and the
 // gate (scripts/shapes/sequence.mjs) all run it.
 
-import { actOfLine } from './npc-acts.js';
+import { actOfLine, NPC_ACTS } from './npc-acts.js';
+import { propPoint, checkDress } from './stage-dress.js';
 import { MOODS } from './expressions.js';
 
 export const SEQ_FORMAT = 1;
@@ -33,7 +34,14 @@ export const FRAMES = Object.freeze({
   medium: { label: 'Medium', cover: 0.95 },
   close: { label: 'Close-up', cover: 0.54 },
   tight: { label: 'Tight', cover: 0.34 },
+  extreme: { label: 'Extreme close-up', cover: 0.2 },
+  // a prop filling the picture (a CAM line's INSERT), framed on its middle rather than a head
+  insert: { label: 'Insert (a prop)', cover: 0.4, prop: true },
+  // over the first person's shoulder onto the second (OVER_SHOULDER Donna on Frank)
+  ots: { label: 'Over the shoulder', cover: 1.0 },
 });
+// How fast a move runs through its beat: a slow one doesn't finish, a fast one is over early and holds.
+export const SPEEDS = Object.freeze({ slow: 0.55, normal: 1, fast: 2.6 });
 
 // A move runs across the beat, eased. `amt` scales it.
 export const MOVES = Object.freeze({
@@ -71,6 +79,12 @@ export const ACTS = Object.freeze({
   stare: 'Stare', wink: 'Wink', leanin: 'Lean in', toss: 'Toss', adjust: 'Straighten up', stumble: 'Stumble', flex: 'Flex',
   smoke: 'Smoke', drink: 'Drink', laugh: 'Laugh', shrug: 'Shrug', nod: 'Nod',
 });
+// An act a script names (a .bsm ANIM line), in any case: one of these, or any act in npc-acts.js. '' if neither.
+export function actNamed(name) {
+  const l = String(name || '').toLowerCase();
+  if (!l || l === 'auto') return '';
+  return NPC_ACTS.find((a) => a === l) || Object.keys(ACTS).find((a) => a.toLowerCase() === l) || '';
+}
 
 // The face a person wears through a beat (`beat.face[role]`): a mood off client/shared/expressions.js, at full
 // strength. Nothing is their face as it is.
@@ -289,9 +303,10 @@ export function roleMark(set, seq, role) {
   return set?.marks?.[name] || null;
 }
 // A place a shot can aim at: a role, or a mark by name. A mark on a deck or a stool (`lift`) has its eyes that much higher.
+// A prop on the stage (stage-dress.js, its `pid`) is one too, aimed at its middle.
 function subjectPoint(set, seq, on) {
   const m = roleMark(set, seq, on) || set?.marks?.[on];
-  return m ? [m.at[0], eyeHeight(m.pose) + (+m.lift || 0), m.at[1]] : null;
+  return m ? [m.at[0], eyeHeight(m.pose) + (+m.lift || 0), m.at[1]] : propPoint(set, on);
 }
 
 const ease = (k) => k * k * (3 - 2 * k);
@@ -299,8 +314,10 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const FOV_MIN = 4, FOV_MAX = 62;
 
 // The camera for a shot at `k` (0 to 1 through the beat): { eye, yaw, pitch, fov }, as gl/room.js
-// takes it. `seconds` is the beat's own clock, which the handheld wobble runs on.
-export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0) {
+// takes it. `seconds` is the beat's own clock, which the handheld wobble runs on. `aspect` is the
+// picture's width over its height: a two-shot fits both people across the picture it's drawn into,
+// and the TV's screen is nearer square than 16:9, which cropped the callers off a booth's wide shot.
+export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6) {
   let c = set?.cameras?.[shot.cam] || Object.values(set?.cameras || {})[0] || { at: [0, 1], h: 1.5 };
   // a shot on one person from a camera that sees them side-on or from behind (often past somebody else
   // and through the desk) takes the camera that faces them best instead
@@ -317,14 +334,23 @@ export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0) {
   let target = whole ? [focus[0], focus[1], focus[2]] : ons.reduce((s, p) => [s[0] + p[0] / ons.length, s[1] + p[1] / ons.length, s[2] + p[2] / ons.length], [0, 0, 0]);
   let eye = [c.at[0], c.h ?? 1.5, c.at[1]];
   const dist0 = Math.max(0.5, Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]));
-  // two people have to fit across a 16:9 picture
+  // two people have to fit across the picture
   let spread = 0;
   for (const p of ons) spread = Math.max(spread, Math.hypot(p[0] - target[0], p[2] - target[2]) * 2);
-  let cover = whole ? (set?.room?.h || 3.5) * 1.05 : Math.max(frame.cover, (spread + 0.9) / 1.6);
-  // a head goes in the top third of the picture
-  if (!whole) target = [target[0], target[1] - cover * 0.17, target[2]];
+  let cover = whole ? (set?.room?.h || 3.5) * 1.05 : Math.max(frame.cover, (spread + 0.9) / Math.max(0.5, +aspect || 1.6));
+  // a head goes in the top third of the picture; an insert is a prop, framed on its middle
+  if (!whole && !frame.prop) target = [target[0], target[1] - cover * 0.17, target[2]];
+  // over the shoulder: from just behind the first person, a little to one side, onto the second
+  if (shot.frame === 'ots' && ons.length >= 2) {
+    const [sh, to] = ons, dx = sh[0] - to[0], dz = sh[2] - to[2], l = Math.hypot(dx, dz) || 1, side = Math.sign(c.at[0] - sh[0] || 1);
+    eye = [sh[0] + (dx / l) * 0.75 + (dz / l) * 0.36 * side, sh[1] + 0.06, sh[2] + (dz / l) * 0.75 - (dx / l) * 0.36 * side];
+    target = [to[0], to[1] - 0.12, to[2]];
+    cover = frame.cover;
+  }
 
-  const e = ease(Math.max(0, Math.min(1, k))), amt = shot.amt ?? 1, move = shot.move || 'none';
+  // `speed` (SPEEDS): a slow move is still going at the cut, a fast one is done early and holds
+  const kk = Math.max(0, Math.min(1, k * (SPEEDS[shot.speed] || 1)));
+  const e = ease(kk), amt = shot.amt ?? 1, move = shot.move || 'none';
   let dyaw = 0;
   if (move === 'push') cover *= lerp(1.14, 1 - 0.08 * amt, e);
   else if (move === 'pull') cover *= lerp(1 - 0.08 * amt, 1.14, e);
@@ -405,13 +431,30 @@ const CAM_WORDS = {
   FOLLOW: ['medium', 'truck'], TRACK: ['medium', 'truck'], TRACKING: ['medium', 'truck'], DOLLY: ['medium', 'truck'], ORBIT: ['medium', 'orbit'],
   HANDHELD: ['medium', 'handheld'], SIDE_PROFILE: ['medium', 'side'], PROFILE: ['medium', 'side'], OVERHEAD: ['wide', 'crane'], CRANE: ['wide', 'crane'],
   STATIC: ['medium', 'none'], LOCKED: ['medium', 'none'],
+  // the KSAB volume's words (docs/proposals/ksab-volume-stage.md): a prop, two people, a shoulder
+  INSERT: ['insert', 'push'], EXTREME_CLOSE: ['extreme', 'none'], ECU: ['extreme', 'none'], EXTREME: ['extreme', 'none'],
+  TWO_SHOT: ['two', 'none'], OVER_SHOULDER: ['ots', 'none'], OTS: ['ots', 'none'], CRASH_ZOOM: ['tight', 'snap'],
+  ZOOM_IN: ['close', 'push'], ZOOM_OUT: ['wide', 'pull'],
 };
+const SPEED_WORDS = { SLOW: 'slow', SLOWLY: 'slow', GENTLY: 'slow', FAST: 'fast', QUICK: 'fast', QUICKLY: 'fast' };
+const NOT_A_NAME = new Set(['on', 'to', 'the', 'and', 'with', 'at', 'in', 'out', 'onto', 'into', 'of', 'a', '&']);
 export function parseCamLabel(label) {
   const m = /^CAM\s*[—-]\s*(\d+)\s*(?:[—-]\s*(.*))?$/.exec(String(label || '').trim());
   if (!m) return null;
-  const words = (m[2] || '').trim().split(/\s+/), [frame, move] = words.map((w) => CAM_WORDS[w.toUpperCase()]).find(Boolean) || ['medium', 'none'];
-  const on = /\b(?:on|to)\s+(?:the\s+)?(.+)$/i.exec(m[2] || '');
-  return { cam: `cam${m[1]}`, frame, move, on: on ? on[1].trim() : '' };
+  const words = (m[2] || '').trim().split(/\s+/).filter(Boolean);
+  const at = words.findIndex((w) => CAM_WORDS[w.toUpperCase()]);
+  let [frame, move] = at >= 0 ? CAM_WORDS[words[at].toUpperCase()] : ['medium', 'none'];
+  // ZOOM in / ZOOM out: the lens pushing in on them or pulling back
+  const next = String(words[at + 1] || '').toUpperCase();
+  if (at >= 0 && words[at].toUpperCase() === 'ZOOM' && (next === 'IN' || next === 'OUT')) [frame, move] = next === 'IN' ? ['close', 'push'] : ['wide', 'pull'];
+  const speed = words.map((w) => SPEED_WORDS[w.toUpperCase()]).find(Boolean) || '';
+  const text = words.filter((w) => !SPEED_WORDS[w.toUpperCase()]).join(' ');
+  const on = /\b(?:on|to)\s+(?:the\s+)?(.+)$/i.exec(text);
+  // the names after the camera word: TWO_SHOT Frank Donna, OVER_SHOULDER Donna on Frank, INSERT phone1
+  const after = at < 0 ? [] : words.slice(at + 1).filter((w) => !SPEED_WORDS[w.toUpperCase()] && !NOT_A_NAME.has(w.toLowerCase()) && !CAM_WORDS[w.toUpperCase()]);
+  const ons = frame === 'two' || frame === 'ots' ? after.slice(0, 2) : [];
+  const one = on ? on[1].trim() : frame === 'insert' && after.length ? after[0] : '';
+  return { cam: `cam${m[1]}`, frame, move, on: ons.length ? ons[ons.length - 1] : one, ...(ons.length > 1 ? { ons } : {}), ...(speed ? { speed } : {}) };
 }
 
 // A stage direction ("slams his fist on the table. The camera jerks up and snaps into Neil's face.") as what the
@@ -462,7 +505,9 @@ export function cameraOf(text) {
 }
 
 // A compiled .bsm (compileBsm) as a sequence: each spoken line a beat, on the last CAM line's shot.
-// Speakers become roles in the order they appear, so a script drops onto any set with marks.
+// Speakers become roles in the order they appear, so a script drops onto any set with marks. A MARK line
+// before somebody's first beat is the mark their role stands on; MOOD is the face they keep on every beat
+// after it ('neutral' clears it); ANIM is a beat of that act.
 export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
   const nodes = compiled?.broadcastGraph?.nodes || {}, roles = {}, names = {}, beats = [];
   const roleOf = (npc) => {
@@ -471,17 +516,37 @@ export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
     return names[npc];
   };
   let shot = { cam: 'cam1', frame: 'wide', move: 'none' }, speaker = '', pending = [], n = 0, cut = 'cut';
+  const moods = {}, acted = new Set(), props = new Set();
+  let dress = [];
   // a snap or a whip happens once, on the beat after its CAM line; the lines after it hold the shot still
   const SETTLE = { snap: 'none', whip: 'none', jolt: 'none', drop: 'floor' };
-  const push = (b) => { beats.push({ id: `b${++n}`, shot: { ...shot, cut }, gfx: pending, ...b }); pending = []; cut = 'cut'; if (SETTLE[shot.move]) shot = { ...shot, move: SETTLE[shot.move] }; };
+  const push = (b) => { for (const r of Object.keys(b.act || {})) acted.add(r); if (b.say?.role) acted.add(b.say.role); beats.push({ id: `b${++n}`, shot: { ...shot, cut }, gfx: pending, ...(Object.keys(moods).length ? { face: { ...moods } } : {}), ...(dress.length ? { dress } : {}), ...b }); pending = []; dress = []; cut = 'cut'; if (SETTLE[shot.move]) shot = { ...shot, move: SETTLE[shot.move] }; };
   for (let id = compiled?.broadcastGraph?._start, seen = new Set(); id && !seen.has(id); id = nodes[id]?.next) {
     seen.add(id);
     const nd = nodes[id];
     if (!nd) break;
     if (nd.type === 'camera_cut') {
       const c = parseCamLabel(nd.label);
-      if (c) { const r = Object.entries(names).find(([npc]) => npc.includes(c.on.toLowerCase().split(' ')[0])); shot = { cam: c.cam, frame: c.frame, move: c.move, on: r ? r[1] : '' }; }
+      if (c) {
+        // a name is a role; anything else named is a prop the script put on the stage
+        const target = (w) => { const k = String(w || '').toLowerCase(), r = k && Object.entries(names).find(([npc]) => npc.includes(k.split(' ')[0])); return r ? r[1] : props.has(w) ? w : ''; };
+        const on = (c.ons || [c.on]).map(target).filter(Boolean);
+        shot = { cam: c.cam, frame: c.frame, move: c.move, on: on.length > 1 ? on : on[0] || '', ...(c.speed ? { speed: c.speed } : {}) };
+      }
     } else if (nd.type === 'npc_anchor') speaker = roleOf(nd.npc_id);
+    // SCENE / PROP / STRIKE: the change rides on the next beat (`dress`), and the player dresses the set as it plays
+    else if (nd.type === 'staging' && (nd.scene || nd.prop || nd.strike)) {
+      dress.push({ ...(nd.scene ? { scene: nd.scene, time: nd.time || '', weather: nd.weather || '' } : {}), ...(nd.prop ? { prop: nd.prop } : {}), ...(nd.strike ? { strike: nd.strike } : {}) });
+      if (nd.prop?.id) props.add(nd.prop.id);
+    }
+    else if (nd.type === 'staging' && nd.npc_id) {
+      const role = roleOf(nd.npc_id);
+      if (nd.mood) { if (nd.mood === 'neutral') delete moods[role]; else if (FACES[nd.mood]) moods[role] = nd.mood; }
+      // a mark only places a role before its first beat; the show's own 'standup'/'seat' are the live stage's
+      if (nd.mark && !acted.has(role) && !/^(standup|seat)$/i.test(nd.mark)) roles[role].mark = nd.mark;
+      const act = actNamed(nd.anim);
+      if (act) push({ hold: 3, act: { [role]: act }, shot: { ...shot, on: shot.on || role, cut } });
+    }
     else if (nd.type === 'npc_action' && nd.message) {
       // a stage direction: the body does it for a few seconds, and the camera does what the words say
       const { act, shot: dir } = directionOf(nd.message);
@@ -500,7 +565,7 @@ export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
       push({ say: { role, lines: [nd.text] }, shot: { ...shot, on: shot.on || role, cut } });
     }
   }
-  if (pending.length) push({ hold: 3 });
+  if (pending.length || dress.length) push({ hold: 3 });
   return { kind: 'sequence', format: SEQ_FORMAT, id, name: compiled?.meta?.name || id, set, roles, beats };
 }
 
@@ -512,15 +577,18 @@ export function checkSequence(seq, set) {
   if (!Array.isArray(seq?.beats) || !seq.beats.length) { out.push(`${seq?.id}: no beats`); return out; }
   if (!set) { out.push(`${seq.id}: no set`); return out; }
   const ids = new Set();
+  // a prop a beat puts on the stage (`dress`) is something a shot can be on
+  const propIds = new Set(seq.beats.flatMap((b) => (b.dress || []).map((c) => c.prop?.id).filter(Boolean)));
   seq.beats.forEach((b, i) => {
     const at = `${seq.id} beat ${i + 1}`;
     if (!b.id || ids.has(b.id)) out.push(`${at}: its id is missing or repeated`);
     ids.add(b.id);
+    for (const c of b.dress || []) for (const e of checkDress(set, c)) out.push(`${at}: ${e}`);
     if (b.shot?.cam && !set.cameras?.[b.shot.cam]) out.push(`${at}: there's no camera ${b.shot.cam} on ${set.id}`);
     if (b.shot?.frame && !FRAMES[b.shot.frame]) out.push(`${at}: no framing called ${b.shot.frame}`);
     if (b.shot?.move && !MOVES[b.shot.move]) out.push(`${at}: no move called ${b.shot.move}`);
     if (b.shot?.cut && !CUTS[b.shot.cut]) out.push(`${at}: no cut called ${b.shot.cut}`);
-    for (const on of [].concat(b.shot?.on || [])) if (!roleMark(set, seq, on) && !set.marks?.[on]) out.push(`${at}: the shot is on ${on}, who has no mark`);
+    for (const on of [].concat(b.shot?.on || [])) if (!roleMark(set, seq, on) && !set.marks?.[on] && !propIds.has(on)) out.push(`${at}: the shot is on ${on}, who has no mark`);
     if (b.say?.role && !seq.roles?.[b.say.role]) out.push(`${at}: ${b.say.role} speaks and isn't a role`);
     if (b.say && !(b.say.lines || []).length && !b.hold) out.push(`${at}: a spoken beat with no lines`);
     for (const g of b.gfx || []) if (!GFX[g.kind]) out.push(`${at}: no graphic called ${g.kind}`);

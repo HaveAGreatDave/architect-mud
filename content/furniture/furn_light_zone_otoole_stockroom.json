@@ -1,0 +1,18 @@
+{
+  "description": "One bare bulb on a flex, hung from a nail so it reaches the back shelves.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_otoole_stockroom",
+  "light_type": "lamp",
+  "lumen_output": 1600,
+  "name": "a bare bulb on a flex",
+  "object_type": "light",
+  "power_draw_kw": 0.01,
+  "price": 40,
+  "zone_id": "zone_otoole_stockroom"
+}

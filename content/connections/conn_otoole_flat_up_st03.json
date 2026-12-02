@@ -1,0 +1,9 @@
+{
+  "a": "zone_otoole_flat",
+  "b": "zone_otoole_bedroom",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_otoole_flat_up_st03",
+  "lockable": false,
+  "one_way": false
+}

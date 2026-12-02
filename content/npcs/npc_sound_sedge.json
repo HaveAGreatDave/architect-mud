@@ -239,7 +239,8 @@
       "flat black shoes kept for indoors and changed at the door",
       "a cardigan carried over one arm for the auditorium, which is warm, and the foyer, which is not",
       "a slip and plain underthings"
-    ]
+    ],
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_sound_platform",

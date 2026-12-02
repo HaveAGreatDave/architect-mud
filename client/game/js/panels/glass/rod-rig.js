@@ -4,7 +4,9 @@
 // whichever view is up. Nothing here decides anything: which clip plays, where the lure is and how
 // taut the line is all come from the seat, which reads them off the reel (boatfish.js).
 //
-//   · THE ANGLER is Deadball's ballplayer (angler.js), skinned on the CPU into the clip's pose and
+//   · THE ANGLER is you: your close-up figure (angler.js anglerFigure), queued for the street's
+//     close-up layer (gl/figure-queue.js) through one matrix off the hull's map. Until it's built,
+//     Deadball's ballplayer (angler.js anglerBody) stands in, skinned on the CPU into the clip's pose and
 //     handed to the depth buffer as solids. In the chase view he sits on the aft thwart of the hull
 //     the frame draws, through the hull's own model-to-world map (windshield.js `ownHullFrame`, the
 //     map drawAircraftModel's `Wp` builds), so he heaves and rolls with her, cel-shaded and inked to
@@ -31,6 +33,7 @@ import { SEA_TILE_M } from '../../../../shared/sea-swell.js';
 import { CEL, CEL_TUNE, celLightJS, celToneJS, celRimJS } from '../gl/cel-figure.js';
 import { inkOf, figureLightOf } from '../gl/house-style.js';
 import { fishMesh } from '../../../../shared/fish-look.js';
+import { figureQueue } from '../gl/figure-queue.js';
 
 let AN = null, anP = null;
 const loadAngler = () => anP || (anP = import('../angler.js').then((m) => { AN = m; return m; }).catch(() => null));
@@ -67,7 +70,7 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
   const H = env.hull;
 
   // ── rig feet → this view's world ──────────────────────────────────────────────────────────────
-  let toWorld, toLocal = null;
+  let toWorld, toLocal = null, figM = null;
   if (chase) {
     const hr = (H.hdg || 0) * Math.PI / 180, roll = (H.bank || 0) * Math.PI / 180, pitch = (H.pitch || 0) * Math.PI / 180;
     const cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -84,6 +87,16 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
       const f1 = f * cp - h * sp, h1 = f * sp + h * cp;
       const g2 = g * cr + h1 * sr, h2 = -g * sr + h1 * cr;
       return [(H.ox || 0) + S * (f1 * fwdX + g2 * rgtX), (H.oy || 0) + S * (f1 * fwdY + g2 * rgtY), H.baseWz + S * VS * h2];
+    };
+    // The same map as one matrix from the rig's METRES, for your own figure (angler.js anglerFigure): a matrix can't
+    // stretch below the seat and not above it, so the whole of you takes the above-the-seat map (unstretched).
+    figM = () => {
+      const A = (x, y, z) => toWorld([x, y, z]);
+      // sampled at the seat and above, where toWorld is that map, and carried down to the rig's origin
+      const Q = A(0, SEAT, 0), X = A(1, SEAT, 0), Y = A(0, SEAT + 1, 0), Z = A(0, SEAT, 1), k = 1 / FT;
+      const y = [Y[0] - Q[0], Y[1] - Q[1], Y[2] - Q[2]], O = [Q[0] - y[0] * SEAT, Q[1] - y[1] * SEAT, Q[2] - y[2] * SEAT];
+      return [(X[0] - Q[0]) * k, (X[1] - Q[1]) * k, (X[2] - Q[2]) * k, 0, y[0] * k, y[1] * k, y[2] * k, 0,
+        (Z[0] - Q[0]) * k, (Z[1] - Q[1]) * k, (Z[2] - Q[2]) * k, 0, O[0], O[1], O[2], 1];
     };
   } else {
     // From the seat: eye-relative metres (x right, y forward, z up), the cabin's own frame, with your
@@ -110,8 +123,26 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
     let sol = null, B = null;
     // From the seat you see the rod and line and no body: David found the arms on their own weird
     // (2026-10-27). The pose still drives the rod, so it casts and bends as the chase view's man does.
-    if (env.sink && chase) { B = AN.anglerBody(R.look || {}, 2); sol = AN.skinAngler(B, P, false); }
-    else sol = AN.solveAngler(P);
+    // In the chase view it's you, your own figure (angler.js anglerFigure), once it's built and the street's
+    // close-up layer has linked; the ballplayer body stands in until then.
+    let me = null;
+    if (env.sink && chase && R.self && figM) {
+      sol = AN.solveAngler(P);
+      figureQueue.want = true;
+      me = AN.anglerFigure(R.self, sol, now);
+      if (me && figureQueue.ready) {
+        // figM is camera-relative, as toWorld is; the people pass draws in map-window tiles, which are
+        // that plus the window's sub-tile offset (the hull's ship matrix and pushBody add it too).
+        // Without it he stayed where the window was while the boat sailed on, and jumped at each recentre.
+        // The light is worked in the camera-relative frame, where cam.ex/ey are.
+        const M = figM(), light = figLight(M, cam, v);
+        M[12] += cam.ox || 0; M[13] += cam.oy || 0;
+        figureQueue.list.push({ M, recs: [me], light });
+      }
+      else me = null;
+    }
+    if (!me && env.sink && chase) { B = AN.anglerBody(R.look || {}, 2); sol = AN.skinAngler(B, P, false); }
+    else if (!sol) sol = AN.solveAngler(P);
     // The line pulls the rod toward the water out in front of him, and to the side the fish runs.
     const pull = [-(R.pull || 0) * 0.7, -0.45, 1];
     // The skiff's pilot (boat-view.js pilotView) is the man without the rod.
@@ -184,6 +215,24 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
 
   // ── the splash where it went in ─────────────────────────────────────────────────────────────
   if (R.splash) drawSplash(ctx, cam, W(R.splash.x, R.splash.y, R.splash.z || 0), R.splash.age || 0);
+}
+
+// The light on your figure, in its own frame (metres, the rig's axes): the key light as a far lamp, the sky as the
+// ambient, dimmed at night as pushBody dims the ballplayer (gl/room-light-uniforms.js).
+function figLight(M, cam, v) {
+  const a = [M[0], M[1], M[2]], b = [M[4], M[5], M[6]], c = [M[8], M[9], M[10]];
+  // the inverse of the linear part (columns a, b, c), by cofactors
+  const cr = (u, w) => [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+  const bc = cr(b, c), ca = cr(c, a), ab = cr(a, b), det = a[0] * bc[0] + a[1] * bc[1] + a[2] * bc[2] || 1;
+  const inv = (p) => [(bc[0] * p[0] + bc[1] * p[1] + bc[2] * p[2]) / det, (ca[0] * p[0] + ca[1] * p[1] + ca[2] * p[2]) / det, (ab[0] * p[0] + ab[1] * p[1] + ab[2] * p[2]) / det];
+  const eye = inv([(cam.ex || 0) - M[12], (cam.ey || 0) - M[13], (cam.EH || 0) - M[14]]);
+  const k0 = inv(KEY), kl = Math.hypot(k0[0], k0[1], k0[2]) || 1, key = k0.map((q) => q / kl);
+  const hr = v.hour == null ? 12 : v.hour;
+  const night = clamp(hr < 5.5 || hr > 20 ? 1 : hr < 7 ? (7 - hr) / 1.5 : hr > 18.5 ? (hr - 18.5) / 1.5 : 0, 0, 1);
+  const sunK = (1 - night) * 0.95 + night * 0.22, D = 200;
+  const amb = 0.34 * (1 - night) + 0.12 * night;
+  return { eye, amb: [amb * 0.92, amb * 0.95, amb * (1 + 0.15 * night)],
+    lamps: [{ p: [eye[0] + key[0] * D, eye[1] + key[1] * D, eye[2] + key[2] * D], k: sunK * (1 + 1.1 * D * D) / (1 + 1.1 * 2.5 * 2.5), c: night > 0.5 ? [0.62, 0.7, 0.92] : [1, 0.95, 0.86] }] };
 }
 
 function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }

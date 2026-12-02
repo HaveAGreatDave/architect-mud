@@ -42,6 +42,7 @@ import {
 } from "./net.js";
 import { handleServerMsg } from "./dispatch.js";
 import { state } from "./state.js";
+import { initLoginTerminal } from "./login-terminal.js";
 import { initInput, handleClientCommand } from "./input.js";
 import { initA11yFocus } from "./a11y-focus.js";
 import { initDictation, setDictationMode } from "./dictation.js";
@@ -79,9 +80,13 @@ import { isHangarBayWalkActive } from "./panels/lazy-views.js";
 import { seatHoldsKeyboard } from "./panels/seat-keys.js";
 import { runBootScreen } from "./panels/bootscreen.js";
 import { installFpsMeter } from "./fps-meter.js";
+import { installThemedCursor } from "./themed-cursor.js";
 import { rememberedUser, hasAutoLogin, forgetRememberToken } from "./remember.js";
 import { sessionSet, sessionRemove, localGet, localSet } from "./session-store.js";
 installFpsMeter();   // F3: debug FPS counter + frame-time graph (fps-meter.js)
+installThemedCursor(); // the mouse cursor drawn in the theme (themed-cursor.js)
+import { installRecorder } from "./recorder.js";
+installRecorder();   // Ctrl+R: record the tab to recordings/*.mp4 via ffmpeg, dev only (recorder.js)
 
 // Started before anything else is wired, and deliberately NOT awaited: the POST
 // screen is an overlay over a client that is booting underneath it, so holding
@@ -212,6 +217,16 @@ window.addEventListener("glass:lite", () => {
 });
 // Interface Sounds (Settings → Accessibility): the click a button makes. On by default.
 window._applyUiSound = setUiSoundMode;
+// Interface → Cockpit: the skin over this client (osiris.js). Loaded the first time it's asked
+// for, so a player on the classic client never fetches it. `settings` is kept in step because
+// the skin's own CLASSIC switch saves through a fresh copy, and a later save from this one
+// would otherwise put the skin back.
+let _skinMod = null;
+window._applySkin = (v) => {
+	settings.skin = v;
+	if (v !== "osiris" && !_skinMod) return;
+	(_skinMod ||= import("./osiris.js")).then((m) => m.setSkin(v)).catch((e) => console.warn("cockpit skin failed to load", e));
+};
 initUiSound();
 initNativeControls();
 
@@ -460,6 +475,57 @@ initSettingsUI(
 	},
 );
 
+// The login screen's own settings panel (the header cog needs a session).
+{
+	const btn = document.getElementById("auth-settings-btn");
+	const panel = document.getElementById("auth-settings");
+	if (btn && panel) {
+		const show = (open) => {
+			panel.hidden = !open;
+			btn.setAttribute("aria-expanded", String(open));
+		};
+		btn.addEventListener("click", () => show(panel.hidden));
+		document.addEventListener("keydown", (e) => {
+			if (e.key === "Escape" && !panel.hidden) { show(false); btn.focus(); }
+		});
+		document.addEventListener("click", (e) => {
+			if (!panel.hidden && !panel.contains(e.target) && e.target !== btn) show(false);
+		});
+		for (const [id, key] of [["opt-fontsize", "fontSize"], ["opt-motion", "motion"]]) {
+			document.getElementById(id)?.addEventListener("click", (e) => {
+				const opt = e.target.closest(".settings-opt");
+				if (!opt) return;
+				settings[key] = opt.dataset.value;
+				saveSettings(settings);
+				applySettings(settings);
+				applyMobileScale();
+			});
+		}
+		// Interface: the classic form or the Cockpit skin with its login terminal. A phone keeps
+		// the classic layout whatever this says. A reload brings up the right login screen.
+		const skinRow = document.getElementById("opt-skin");
+		if (skinRow) {
+			const mark = () => {
+				const cur = settings.skin === "osiris" ? "osiris" : "classic";
+				for (const b of skinRow.querySelectorAll(".settings-opt")) b.classList.toggle("selected",b.dataset.value === cur);
+			};
+			mark();
+			skinRow.addEventListener("click", (e) => {
+				const opt = e.target.closest(".settings-opt");
+				if (!opt) return;
+				const v = opt.dataset.value === "osiris" ? "osiris" : "classic";
+				if ((settings.skin === "osiris" ? "osiris" : "classic") === v) return;
+				settings.skin = v;
+				saveSettings(settings);
+				mark();
+				const u = new URL(location.href);
+				u.searchParams.delete("classic");
+				location.replace(u.href);
+			});
+		}
+	}
+}
+
 // Bridge for the hidden sound toggle in index.html (lives in the same
 // secret-reveal panel as the MIS toggle) — it's plain inline markup, not a
 // module, so it can't import settings.js directly.
@@ -510,6 +576,8 @@ if (hasAutoLogin()) {
 // disclosure if there was one. Runs before any auto-login hides the screen,
 // which is fine — nothing here sends anything.
 restoreDisplayRungPref();
+// With the Cockpit skin on a desktop, the login is a terminal over the live city (login-terminal.js).
+initLoginTerminal();
 // ...and watch for the player actually pressing one, which is a different thing
 // from the radio being checked: a restored choice only seeds an account that has
 // none, a pressed one overrides whatever the account already had.
@@ -779,6 +847,15 @@ initWantedHud();
 // The wardrobe, ATM, wall TV, media deck and music player init when they first load
 // (lazy-views.js), not here.
 
+// No world sound behind the login: SIREN's sfx and ambient buses stay shut while it shows.
+{
+	const auth = document.getElementById('auth-screen');
+	const sync = () => window.AudioEngine?.holdWorld?.(!!auth && auth.style.display !== 'none' && getComputedStyle(auth).display !== 'none');
+	if (auth) new MutationObserver(sync).observe(auth, { attributes: true, attributeFilter: ['style', 'class'] });
+	sync();
+	window.addEventListener('load', sync);
+}
+
 window.addEventListener('game-disconnect', () => {
 	stopMusicPlayer();
 	stopEngineAudio();
@@ -826,6 +903,17 @@ function doSignout() {
 	sessionRemove("reconnect-token");
 	sessionRemove("game-switch-token");
 	closeConnection();
+	// ⚠ LET GO OF THE GPU BEFORE THE RELOAD. Reloading a page with GLASS's context live
+	// sometimes hung: the old page stopped responding and the new one wasn't even
+	// requested for up to a minute. Losing the contexts first made the reload instant in
+	// the one test where it was tried (David, 2026-12-01).
+	for (const c of document.querySelectorAll("canvas")) {
+		try {
+			const gl = c.getContext("webgl2") || c.getContext("webgl");
+			gl?.getExtension("WEBGL_lose_context")?.loseContext();
+		} catch { /* a 2-D canvas, or already gone */ }
+	}
+	try { window.AudioEngine?.ctx?.close?.(); } catch { /* no audio yet */ }
 	location.reload();
 }
 installErrorRing();
@@ -969,7 +1057,7 @@ const roomBtnPhone = () => { try { return matchMedia("(pointer: coarse)").matche
 for (const b of document.querySelectorAll(".dpad-room-btn"))
 	b.addEventListener("click", () => {
 		// walking a building in GLASS: the view goes, and the server lets the room go
-		if (freelookInside()) { closeFreelook(); setRoomButton({ open: false }); sendCmd("room close"); return; }
+		if (freelookInside()) { closeFreelook({ byPlayer: true }); setRoomButton({ open: false }); sendCmd("room close"); return; }
 		sendCmd(b.dataset.room === "open" ? "room close" : roomBtnPhone() ? "room" : "room world");
 	});
 

@@ -1,0 +1,30 @@
+{
+  "description": "A sagging armchair in brown corduroy, turned to the window. The cushion has a cat-shaped dent in it.",
+  "flags": {
+    "aliases": [
+      "armchair",
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "armchair"
+    },
+    "spot": {
+      "along": -4,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_filament_unit_1_armchair",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "corduroy armchair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_filament_unit_1"
+}

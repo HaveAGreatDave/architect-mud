@@ -22,6 +22,10 @@
 // the reason freecam.js gives: the stylesheets spell the word out, so grepping for it finds the
 // rules rather than one line of prose about them.
 //
+// ⚠ EXCEPT A HUD WINDOW THE PLAYER SWITCHED ON. An element with the class `hud-keep` (the skiff's
+// sounder, sonar-panel.js) stays in big screen: every seat's allow-list lets `.hud-keep` through.
+// Give a new readout window that class when the player opens it on purpose; leave fixed chrome without it.
+//
 // ⚠ THE DOM GOES AND THE RENDER STAYS. A cab's dashboard, a cockpit's coaming and the A-pillars
 // down each edge are painted INTO the world canvas by the renderer — they are the vehicle you are
 // sitting in rather than chrome laid over it — so they are still there. What goes is everything the

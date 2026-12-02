@@ -19,8 +19,10 @@ import { layTrailPoint, uploadTrail } from '../../../shared/trail-store.js';
 import { parkTiles } from '../../../shared/coliseum-plan.js';
 import { selfSkin } from '../../../shared/self-look.js';   // a zone's own look for your body (drawSelfFigure)
 import { HOVER_CARS, isHoverCar } from '../../../shared/hover-cars.js';
-import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX } from '../../../shared/yacht-hull.js';
+import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX, YACHT_GANGWAY_OY, YACHT_GANGWAY_W, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
 import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';
+import { mobility } from '../../../shared/foe-support.js';
+import { SecondOrder } from '../../../shared/second-order.js';
 import { seaShelter, SURF_DEPTH_Q, surfHullGain, surfGain, seaHeadingFor, setSeaHeading, seaRotPair, SEA_K } from '../../../shared/sea-swell.js';
 import { windGust, windVeer, stormOf } from '../../../shared/wind-gust.js';
 import { skyAt, nightAt } from '../../../shared/sky-keys.js';
@@ -30,7 +32,8 @@ import {
   bakeTagText as bakeTagTextLeaf, _tagTexCache, tagLines, tagMix, TAG_WORDS, tagWordFor, TAG_HANDS, tagHandFor,
   TAG_HANDS_PLAYER, tagHandForPlayer, tagBandFor, TAG_GAP, TAG_WORD, tagLayout,
 } from './tag-bake.js';
-export { tagHandList, tagFaceList, tagFaceFontOf, tagWordList, tagLayoutOf, tagPreview } from './tag-bake.js';
+export { tagHandList, tagFaceList, tagFaceFontOf, tagWordList, tagLayoutOf, tagPreview, tagBackList } from './tag-bake.js';
+import { tagInkFor } from './tag-backing.js';
 // A mesh file's moving parts — wings that swing out, anything on a hinge — posed per aircraft here.
 import { animFacePoints, meshTexKind, ridesGear } from '../../../shared/vehicle-mesh.js';
 import { PODRACER_TYPES, PODRACER_UNIT, PODRACER_RING_H, podracerModelPose, podracerRest, podracerEngH, podracerScale } from './podracer-model.js';
@@ -53,10 +56,14 @@ import { drawMediaLot, lotSolidAt, lotAirTopAt, lotArmSense, lotLive, lotTickerL
 import { state } from '../state.js';
 import { drawStreetKit, kitCell, kitDeck, kitFoot, kitMoves, kitPaved, kitPlace, kitLiftButtons, kitLiftCall, kitLiftKey, kitLiftShow, kitCarRise, KIT } from './glass/street-kit.js';   // Coldwater's lane, walkways and street furniture (drawStreetKitPass)
 import { kitWalk, KIT_WALK } from './glass/street-kit-walk.js';   // the people on it go round by the bridge or the crossing (drawStreetActors)
-import { skylineFar, SKYLINE_BASE_FAR, CURTAIN_FAR } from '../../../shared/skyline-tall.js';
+import { skylineFar, SKYLINE_BASE_FAR, CURTAIN_FAR, BLOCKS_FAR, BLOCKS_EYE_STOREYS } from '../../../shared/skyline-tall.js';
 import { hnoise2, hn2h, fbm2 } from '../../../shared/landform.js';
 import { BIOME_GROUND } from '../../../shared/ground-palette.js';
-import { wildlandsAt, bayDist, wildlandsColour, landformHeight, landformBands, coneAt, landforms, wildlandsRect, reliefShadePlanes, groundTierAt, groundColour } from '../../../shared/wildlands.js';   // the ground between regions — one answer for this floor, the GL floor, the highway and the map   // the ONE JS copy of the relief's lattice noise — gl/floor.js carries the GLSL twin, and nothing else may
+import { wildlandsAt, bayDist, wildlandsColour, landformHeight, landformBands, coneAt, landforms, wildlandsRect, reliefShadePlanes, reliefGrid, driftAt, groundTierAt, groundColour } from '../../../shared/wildlands.js';
+import { cellSampler } from '../../../shared/relief-rules.js';
+import { buildCone, buildCamp } from './gl/volcano.js';
+import { driftInstances } from './gl/drift.js';   // tumbleweeds and dust, laid out round the eye   // Mount Cinder's meshes, for its own layer
+import { groundHeightAt } from './gl/ground-height.js';   // the ground's height as the eye sees it, the JS twin of the GLSL   // the relief's bilinear cell read, for groundHeightTex's planes   // the ground between regions — one answer for this floor, the GL floor, the highway and the map   // the ONE JS copy of the relief's lattice noise — gl/floor.js carries the GLSL twin, and nothing else may
 import { floraAt, floraPlaced, floraGround, FLORA_PLACED_BIOMES } from '../../../shared/flora.js';   // what grows on a wild tile: the ecology, shared with the walked void's prose
 import { paintPlant, FLORA_FORM_H, FLORA_FORM_W, FLORA_FORM_SNOW, FLORA_FORM_SWAY } from './glass/flora-draw.js';   // and how each growth form is drawn
 import { DETAIL_SCHEMA } from '../../../shared/building-model-schema.js';   // the ONE declaration of a detail kind — the screen floors below are read off it rather than restated
@@ -81,6 +88,7 @@ import { thermalsNear, thermalSun, heatOfCell, THERMAL_CELL } from '../../../sha
 import { flocksNear, flockState, birdDaylight, crittersAt, critterGround, groundStrike, critterTaken, MANTLE_S, flockClearance, gooseHabitat, speciesAt, habitatState, callsIn, spOf, placeOf, gullsAshore, falconStoop, lostTo, alarmAt, flockEdgeHeading, skeinSlot, perchedNow, perchesHigh, isGrandRoost, flockSize, flockDrawRange, flockSpreadScale, flockPeriod, flockCentreAt, birdEvade, BIRD_M_PER_TILE, groundSpot, groundSpotParts, groundPatchR, groundMill, GOOSE_FLAP_HZ, U_GROUND, GOOSE_SETTLE_MS } from '../../../shared/birds.js';
 import { FLIGHT_EYE_H, FLIGHT_CLIMB_LIFT, FLIGHT_HEIGHT_FT, altitudeTiles } from '../../../shared/flight-height.js';
 import { struckFrom, livePuffs, takeSplats, PUFF_S, BIRD_SPLAT } from './bird-strikes.js';
+import { rainGlass } from './glass-rain.js';
 import { CAB_VIEW_TUNE } from '../../../shared/cab-render-tune.js';   // the ground camera's load-shedding numbers — shared with the trucking regress, which asserts they fit inside CAB_RADIUS
 // The cab's SURFACE vocabulary — materials and colourways — shared with the maintenance bench that
 // sells them. See the note at the top of that file for why it is not in this one.
@@ -127,12 +135,22 @@ function portalTiles(v, cam) {
   const doors = list && list.portals ? list.portals.filter((p) => !p.room) : [];
   return doors.length ? new Set(doors.map((p) => p.tile)) : null;
 }
+// The view's pano (gl/pano.js) for the GL pass: { room, ground, over }, its room (an interiorRoomsOf entry: M about its
+// building's tile, L with front and right) placed in the map window as interiorsFrame places the rooms drawn with it.
+function panoUpload(v) {
+  const P = v.pano, r = P && P.room;
+  if (!r || !r.M || !v.mapCenter) return null;
+  const ox = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0), oy = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
+  const M = r.M.slice(); M[12] += r.gx - ox; M[13] += r.gy - oy;
+  // `faces`: [i] = { seq, pic, lens, eye } as room-outlook.js hands them over (onPano), uploaded by the GL pass when `seq` is new
+  return { room: { M, front: r.L?.f || P.front, right: r.L?.r || P.right }, ground: P.ground || 0, over: !!P.over, faces: P.faces || null };
+}
 function interiorUploadNow(v, cam) {
   const rooms = v.interiorRooms;
   if (!rooms || !rooms.length || !v.mapCenter) return null;
   const ox = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0), oy = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
   const back = cam.back || 0, eye = [ox + (cam.fx || 0) - back * cam.sinh, oy + (cam.fy || 0) + back * cam.cosh, cam.EH];
-  const list = interiorsFrame(pickInteriors(rooms, eye, interiorTuneFor(GOV_Q, GL_TIER === 'phone', v.interiorHome || null)), ox, oy, { inside: !!v.interiorInside, floorZ: Number.isFinite(v.interiorFloorZ) ? v.interiorFloorZ : null });
+  const list = interiorsFrame(pickInteriors(rooms, eye, interiorTuneFor(GOV_Q, GL_TIER === 'phone', v.interiorHome || null, v.interiorHere || null)), ox, oy, { inside: !!v.interiorInside, floorZ: Number.isFinite(v.interiorFloorZ) ? v.interiorFloorZ : null });
   // the street doors of these buildings, as windows onto their rooms (gl/interiors.js drawPortals): the opening
   // glass/street-doors.js stands its leaves in, at the back of its reveal, about the same centre as the rooms
   if (!v.interiorInside && v.streetDoors) list.portals = streetPortals(v.streetDoors, list, ox, oy);
@@ -140,7 +158,7 @@ function interiorUploadNow(v, cam) {
   // building's mass (roomCut), so without them the readback sees the whole street through the room you're in
   if (v.interiorInside) list.inside = true;
   // a place (docs/proposals/the-inbetween.md): no city round its rooms, so gl/world.js draws none (and no ground or sky)
-  if (rooms.some((r) => r.place)) list.place = true;
+  if (rooms.some((r) => r.place) || v.panoOnly) list.place = true;
   // and the rooms' own windows (step 2): the shell is solid, so each pane facing you is filled from its room
   const rel = [eye[0] - ox, eye[1] - oy, eye[2]];
   // `__interiorPanes = false` in the console turns them off to compare
@@ -340,6 +358,10 @@ export const RENDER_TUNE = {
   pace30: 0,          // 0 = never halve (default since 2026-09-25: an uneven 40-55 beats a locked 30). 1 = once the governor is at its floor and frames still miss vsync, paint every second refresh for an even 30 fps instead of an uneven 30-60 (see paintWindshield). 0 = never halve.
   glassLite: 0,       // 1 = GLASS Lite: under GLASS 2, a building the bake holds (client/game/assets/lite/, gl/lite.js) draws its mesh, signs, lights and masts from the bake instead of running its arm, and the occluder, the people and the birds are skipped. On in PHONE_TIER. See glass-notes.md, GLASS Lite
   liteNear: 6,        // on GLASS 2 Full (glassLite 0): a building further than this many tiles from the window's centre (the larger of the x and y distance) is drawn from the GLASS Lite bake, as Lite draws every one; nearer, its arm runs. Far off, the bake looks the same and costs a fraction. 0 = arms everywhere, as Full was. Only buildings: the people, birds and occluder stay Full's.
+  // THE PARK TREES (docs/proposals/park-trees.md): 1 draws a park tile's trees grown leaf by leaf and bent by the
+  // wind (gl/park-trees.js) within heroTreeFar tiles of the eye, the full tree within heroTreeNear and a coarser
+  // one past it; past heroTreeFar, and at 0, they are parkGeom's clump trees as before. 0 on PHONE_TIER.
+  heroTrees: 1, heroTreeNear: 3, heroTreeFar: 6,
   liteLife: 1,        // 1 = under GLASS Lite, still draw the street people, the npc doors, the geese and the hounds (they are not building arms, so the bake does not replace them). 0 on PHONE_TIER, where they cost too much CPU.
   resCpu: 1,          // 1 = the resolution dial holds native resolution while the paint's own CPU time is most of the frame interval (fewer pixels buy nothing then); 0 = it drops on the interval alone
   govern: 1,          // 1 = the scene governor pulls the draw distance and the LOD/deco/glow/shadow rings in under load to hold 60 fps instead of dropping to 30 (see governScene). 0 = fixed distances, the renderer as it shipped.
@@ -560,6 +582,7 @@ export const RENDER_TUNE = {
   glSeaGain: 1.5,
   // How tall a hull's own bow wave and wake trough stand, in tiles.
   glWakeAmp: 0.075,
+  glassRain: 1,       // rain on the glass: mist, refracting beads, runners (glass-rain.js); 0 = the old beads
   glRotorWash: 1,     // VTOL downwash on the sea: rings in the mesh, froth, droplets and mist (0 = off)
   glWashAmp: 0.014,   // the wash rings' height in tiles at full strength (about 25 cm)
   // ── THE CITY IN THE WATER ────────────────────────────────────────────────────────────────────
@@ -810,6 +833,7 @@ export const RENDER_TUNE = {
   govWindowAir: 1,    // 1 = in the air the governor shrinks the map window on GL as well, down to 70% (GOV_AIR_FLOOR). 0 = flight keeps it, as on the ground.
   glHold: 3,         // seconds a frame the GL pass couldn't draw (a lost context rebuilding) shows the last one it could (glHoldKeep); 0 shows the city missing, as before
   aperture: 1,       // inside a building under its roof, a tile none of the rooms' windows or street doors look onto skips its street lamps, signals, kit, people and Lite signs (apertureFrame); 0 = off
+  apertureArms: 1,   // and, with `aperture` on, a building such a tile holds runs no arm (apertureArmHidden); its GL mass still stands. 0 = off
   gpuOcc: 2,         // on since 2026-11-24. 0 = off, as before. 1 = the mass's depth is reduced and read back a frame or two late (gl/occ-readback.js, foot-occlusion.md phase 1), and the profiler counts what it would hide. 2 also skips what it hides: a Lite tile's signs, lights and masts (gpuHidden, phase 2), and street lamps, signals, the street kit and people (phase 3). gpuOccKit 0 leaves the kit out; it's culled only on foot anyway (GPU_KIT_EH) Needs glSsao or glInk on, whose depth prepass it reads
   govWindowGL: 0,    // 1 = the frame governor shrinks the map window on the GL path too, as shipped. 0 keeps it: past the shrunken window the city was the flat skyline.     // 1 = hoodoo spire faces go to the solids layer (world polygons, vertex colour). 0 = one flat-colour DECAL per face, as shipped: a texture keyed on a distance-fogged colour, so every face minted one per frame (~12 ms of CPU over Halcyon).
   // How hard a massif's height noise is stretched about its own midpoint. 1 is the flat rim that
@@ -857,6 +881,30 @@ export const RENDER_TUNE = {
   // relief's ground (grass, a dry wash, scree, a lakebed) over the halo blend, one function for both
   // (groundColour in client/shared/wildlands.js). 0 is the halo blend alone.
   reliefGround: 1,
+  // groundZ 1: the wildlands stand at their real height (wildlands-relief.md phase 5). The GL floor
+  // marches its ray through the relief instead of meeting the plane z = 0, the ground layer's
+  // vertices rise onto it, and a seat on the ground (a truck, a walker) has its eye lifted by the
+  // ground under it, so the camera rides the hills. 0 is the flat floor exactly. Regions are 0.
+  groundZ: 1,
+  // How much the relief's height is stood up by for the eye (groundZ only): the bake's slopes are
+  // a few per cent, which a driver can't see. The hillshade keeps the bake's own height.
+  groundZScale: 3,
+  // How tall a tier's cliff stands, in CLIFF_TIERs (groundZ only). The cliffs are the ground's own
+  // height now (gl/ground-height.js), so the massifs aren't drawn in the wildlands while it's on.
+  groundCliff: 4,
+  // How many steps the floor marches the ground's height in (at most 40; phones take 20, PHONE_TIER).
+  groundZSteps: 40,
+  // volcanoGL 1: Mount Cinder is drawn by its own GL layer (gl/volcano.js) within VOLCANO_NEAR tiles:
+  // a finer cone, moving lava, the eruption column and the Null's cloaked camp at its foot. It
+  // replaces the ground-mesh cone (drawConeMesh) and the far outline (drawFarLandforms) inside that
+  // range. 0 is the old cone exactly.
+  volcanoGL: 1,
+  // drift 1: tumbleweeds, dust sheets and dust devils where a halo's `drift` says so (gl/drift.js);
+  // 0 draws none.
+  drift: 1,
+  // roadDetail 1: a carriageway's surface carries painted detail in the GL ground pass (gl/ground.js
+  // roadDetail): aggregate, wheel tracks, cracks and seams on tarmac, grit and pebbles on dirt. 0 is flat.
+  roadDetail: 1,
   // reliefMassif 1: the carved relief's high ground stands up everywhere it is in the window, not
   // only inside the road corridor's band. The corridor ships its massifs from the server; past its
   // band a window cell is 'air', and this raises it from the same shared field (groundTierAt), so the
@@ -1254,6 +1302,26 @@ export const RENDER_TUNE = {
   // the road as the camera turns, which reads as a dirty lens; driven from the world, as the puddle
   // field already is, a pool ripples in place while you drive past it.
   glRipple: 2.2,
+  // ── AND THE RAIN LANDING IN THE WATER ─────────────────────────────────────────────────────────
+  //
+  // While it rains, drops land in the puddles and rings run out from them, bending the reflection (gl/ground.js,
+  // the rings after the ripple). It follows how hard it's raining NOW, not how wet the road is, so the puddles go
+  // still when the shower stops. 0 is the puddles as they were.
+  glRain: 1,
+  // pins the rain rate, 0-1, for a bench with no weather in it (see `wetForce`); null follows the weather
+  rainForce: null,
+  // The drops in the air between you and the street, drawn in the world after it (gl/rain.js), so a building in front
+  // hides the rain behind it; none under a roof. The 2-D rain over the view stays for the glass and the far curtain.
+  // 0 is the rain as it was.
+  glRain3d: 1,
+  // ── FOG IN THE AIR, LIT BY THE STREET ──────────────────────────────────────────────────────────────
+  //
+  // The haze as a volume (gl/fog-vol.js): every pixel's ray marched to the first building it meets, picking up the light
+  // the air scatters toward you there (the sky, and the lamps and neon near that step), so a lamp on a foggy night has a
+  // glow in the air round it and a sign throws a haze of its own colour into the street. Thick as the street haze and the
+  // rain make it. Needs the SSAO prepass (glSsao), whose depth it stops at. ⚠ OFF UNTIL SEEN: a full-screen march at 20
+  // steps and 16 lights a step, on the GPU. 1 is on, as thick as the weather says; above 1 thickens it.
+  glVolFog: 0,
   // ── THE LIGHT THAT LANDS IN THE WATER RATHER THAN BESIDE IT ───────────────
   //
   // Without this a wet road at night only gets darker: `__glWet()` at 23:00, headlights off, moved
@@ -1350,7 +1418,7 @@ export const RENDER_TUNE = {
   // glClouds, and falls back to the cards whenever the pass fails.
   glCloudVol: -1,
   cloudVolRes: 0.25,   // fraction of the frame's resolution the march runs at
-  cloudVolSteps: 48,   // march steps a ray
+  cloudVolSteps: 64,   // march steps a ray
   cloudVolTemporal: 0.85,   // how much of last frame each pixel keeps (gl/cloudvol.js); 0 is the raw jittered march
   cloudVolPhase: 0.6,  // forward-scatter eccentricity: how hard a cloud brightens toward the sun (the silver lining); 0 is the old view-blind light
   cloudVolMs: 3,       // scattering octaves: 1 is single scattering (dark cores), 3 keeps a thick body bright inside
@@ -1485,6 +1553,11 @@ export const RENDER_TUNE = {
   // the brightness gave it. On by default since 2026-10-18; 0 is the relief it replaced.
   glSurfPage: 1,
   glHeightGain: 0.33,
+  // The material detail (docs/proposals/material-detail.md phase 2): the grain a stretched tile can't hold, a tiling
+  // layer per family (gl/core/detail/) laid in world tiles, faded out over `glDetailFade` tiles ahead. Its strength;
+  // 0 is the city without it. Off on the phone tier. It needs `glMat`, since it rides on the material table.
+  glDetail: 1,
+  glDetailFade: [0.8, 2.4],
   // ── BIRDS ON THE BUILDINGS ──────────────────────────────────────────────────
   //
   // 0 puts every flock back on the deck. The rule for WHICH cycles are perched is shared with the
@@ -1776,6 +1849,12 @@ export const RENDER_TUNE = {
   // CPU about 0.3-0.5 ms to build ~5,000 caster triangles. Full write-up in
   // docs/reference/glass-notes.md, "Prop shadows".
   glPropShadow: 1,
+  // Redraw that map one frame in N and reuse it in between (gl/world.js propReuse). 1 = every frame.
+  glPropEvery: 2,
+  // The frame's deadline in ms (gl/install.js frameLate): a frame that would end past it reuses the kept
+  // mirror and prop map rather than draw them again. 0 is off. Under a 60 Hz refresh, with room to spare.
+  frameBudget: 15,
+  panoCity: 1,      // inside with the worker's six faces in (v.pano), the frame builds no city and the faces stand for it (panoOnly). 0 = the city drawn as before
   // The weather's shadow on the walls and the road, baked by the cloud volume (gl/cloudshadow.js).
   // Only while the volume draws the deck: the cards bake nothing. 0 is off.
   glCloudShadow: 1,
@@ -1788,6 +1867,8 @@ export const RENDER_TUNE = {
   // Night only, as the pools are. 0 off, 1 full. Off on phones (PHONE_TIER). Measurements in
   // docs/reference/glass-notes.md, "Lamp shadows".
   glLampShadow: 1,
+  // Redraw the lamps' maps one frame in N and reuse them in between (gl/world.js lampReuse). 1 = every frame.
+  glLampEvery: 2,
   // ⚠ THE MOON CASTS ONE TOO — AND IT IS OFF, BECAUSE A SHADOW IS THE ABSENCE OF LIGHT AND THERE
   // IS NO LIGHT ON THE GROUND AT NIGHT TO TAKE AWAY. `sunShadowFor` gated the shadow pass hard on
   // the sun being up, and the world half of that is wrong: a full moon high in a clear sky throws
@@ -1998,6 +2079,13 @@ export const RENDER_TUNE = {
   // deliberate divergence the whole material pass already is.
   // ⚠ Needs a page reload, like any flag a mesh is built from.
   glDrumMat: 1,
+  // ── CURTAIN GLASS, DRAWN PER PIXEL (gl/core/glsl/curtain.js) ────────────────────────────────
+  // Every upright solid face of the glass family (a box in a GLASS_WALL palette, a glazed drum) is
+  // drawn by the city shader instead of from its atlas tile: mullions, transoms, slab covers and a
+  // spandrel band from the face's own edges and the ruler's storey, each pane its own tilt, bow, tint
+  // and reflectance, and a lit or dark office behind each vision pane by interior mapping. 0 is the
+  // atlas tile as before. It needs glMat, and it's off on the phone tier.
+  glCurtain: 1,
   // 1 gives the hull a natural roll period (rollRao): a beam sea near it rolls her past the wave
   // slope. 0 is the tap-filtered roll, which can only ever roll her less than the water.
   glSeaRao: 1,
@@ -2408,7 +2496,7 @@ export const RENDER_TUNE = {
 // linear light and the tone curve) were only ever measured on one discrete GPU, so a phone keeps the
 // picture from before them too: two of them are whole extra atlas pages, and the last two need glHdr.
 export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 0, glPropShadow: 0, glLampShadow: 0,glMsaa: 0, glHdr: 0, glCluster: 0,
-  glMatPage: 0, glSurfPage: 0, glEnvCube: 0, glGGX: 0, glLinear: 0, glTonemap: 0,
+  glMatPage: 0, glSurfPage: 0, glEnvCube: 0, glGGX: 0, glLinear: 0, glTonemap: 0, glDetail: 0, glCurtain: 0,
   // And the CPU's share, which the GPU switches above don't touch: a phone runs JavaScript three to
   // five times slower than the desktop these numbers were made on. The card deck instead of the cloud
   // volume, no moon shadow pass, a smaller window under load, the near-detail ring pulled in, fewer
@@ -2425,10 +2513,15 @@ export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 
   fpsTarget: 30, fpsFallback: 0,
   // GLASS Lite: the city's buildings from the bake rather than from their arms (see glassLite).
   glassLite: 1, liteLife: 0,
+  // The park trees grown and in the wind: a few thousand leaves a tree.
+  heroTrees: 0,
   // The surf's curling lip: a few thousand instanced pieces each working out the sea twice.
   glSeaLip: 0,
   // The relief's far tablelands as flat quads at every distance; their rims keep their faces.
-  reliefCapNear: 0 });
+  reliefCapNear: 0,
+  // The ground's height marched in half the steps (gl/floor.js GZ_STEPS): a coarser silhouette on a
+  // far ridge, the same cliffs near.
+  groundZSteps: 20 });
 export const GL_TIER = (() => {
   try {
     const mm = globalThis.matchMedia, sc = globalThis.screen;
@@ -4114,9 +4207,35 @@ export function freeCamState() { return { ...FREE }; }
 const PACE = new Map();
 const PACE_ENTER_MS = 1000, PACE_EXIT_MS = 3000, PACE_MAX_STEP = 4;
 let GOV_LAST = null;   // the governor state of the view painted last — set by governScene
+// ── INSIDE, THE CITY FROM THE WORKER'S FACES (sixty-fps.md, "The cached outlook", step 2) ──────────────────────────
+// Once a view inside carries all six of the worker's faces (v.pano, gl/pano.js), the frame builds no city: its map
+// window is empty land of the same size, nobody's on the pavement, and its rooms are a place (list.place), so
+// gl/world.js runs none of the floor, ground, sea, mass, mirror or fade passes. The rooms are drawn as ever and the
+// faces fill everything they leave, the panes included. RENDER_TUNE.panoCity 0 draws the city as before.
+// ⚠ GOING BACK OUT REBUILDS THE CITY'S WINDOW ONCE, as a recentre does: the GL pass keys its mass on the window.
+const PANO_BARE = { kind: 'land', biome: 'badlands', flr: 0 };
+const panoMaps = new Map();
+function panoOnly(v) {
+  if (!v || !v.pano || !v.interiorInside || RENDER_TUNE.panoCity === 0) return v;
+  const f = v.pano.faces;
+  if (!f || f.length < 6) return v;
+  for (let i = 0; i < 6; i++) if (!f[i]) return v;
+  const n = (v.map && v.map.length) || 1;
+  let map = panoMaps.get(n);
+  if (!map) panoMaps.set(n, map = Array.from({ length: n }, () => Array.from({ length: n }, () => PANO_BARE)));
+  // ⚠ ONLY YOUR OWN BUILDING'S DOORS, AND NO TRAFFIC. Another building's street door (and a passing vehicle) is drawn in the world,
+  // and with no city mass in the depth buffer nothing stood in front of it: the leaves floated over the faces, through
+  // the buildings painted on them (Hostel Takeover's mess, the Clone Facility's doors over its own wall, 2026-11-26).
+  const home = v.interiorHome, mine = (d) => home && d.x + ',' + d.y === home;
+  const streetDoors = v.streetDoors ? v.streetDoors.filter(mine) : null;
+  return { ...v, map, actors: null, skyline: null, roads: null, contacts: null,
+    streetDoors: streetDoors && streetDoors.length ? streetDoors : null, panoOnly: true };
+}
 export function paintWindshield(id, view) {
   // The loading veil (glass-veil.js) holds the first paints so it is on screen before the builds.
   if (veilHold(id)) return;
+  // When this frame began, for the GL pass's deadline (gl/install.js frameLate, RENDER_TUNE.frameBudget).
+  FRAME_AT = performance.now();
   let p = PACE.get(id);
   if (!p) { p = { step: 1, tick: 0, work: 0, slowSince: 0, fitSince: 0, lastCall: 0, period: 1000 / 60 }; PACE.set(id, p); }
   // The refresh period: the shortest gap between two calls, let drift back up slowly so a monitor
@@ -4127,7 +4246,7 @@ export function paintWindshield(id, view) {
   if (p.step > 1 && !(view && view.freeCam) && (++p.tick % p.step)) return;
   const t0 = performance.now();
   GOV_LAST = null;
-  paintWindshieldFrame(id, view);
+  paintWindshieldFrame(id, panoOnly(view));
   // For the F3 meter (fps-meter.js): one tick per real paint of a seat's main view. The mirror
   // (`bare`) is left out, or its four paints a second would read as frames.
   if (typeof window !== 'undefined' && !(view && view.bare)) { window.__wsPaints = (window.__wsPaints || 0) + 1; window.__wsPaintAt = performance.now(); }
@@ -4335,7 +4454,10 @@ function paintWindshieldFrame(id, view) {
   // that reads as the road blinking between light levels. See deadbandStep for why the band is
   // three quarters of a step and why the quantiser goes in as a function.
   st.resStep = deadbandStep(st.resStep, st.resScale, TENTHS, 0.075);
-  const dpr = baseDpr * st.resStep;
+  // ⚠ CAPPED AT 4096 PX A SIDE. Past the browser's drawing-buffer limit Chrome quietly shrinks the
+  // buffer while canvas.width keeps the asked size, and every gl.viewport(canvas.width) then draws a
+  // magnified corner. Supersampling a full-screen window on a high-DPR display got there.
+  const dpr = Math.min(baseDpr * st.resStep, 4096 / Math.max(1, cw, ch));
   if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
   // The frame being drawn is the hand-over's canvas, and it's the page canvas's size exactly, so the
   // bitmap lands pixel for pixel. A resize resets its state, as it does the page canvas's.
@@ -5057,7 +5179,7 @@ function paintWindshieldFrame(id, view) {
       // she holds that screen spot no matter the dolly/orbit and — crucially — always frames ABOVE the
       // helm console. (The old resting-pin let her float low, so she read as blocked behind the dash.)
       // frameY defaults to chaseFrameY; the helm console lowers it to seat her in the clear water band.
-      const EH = Math.max(eyeFloor(v), EHbaseC + chase.up);
+      const EH = groundLift(v) + Math.max(eyeFloor(v), EHbaseC + chase.up);
       const midWz = RENDER_TUNE.yachtMidWz;
       const fy = v.frameY != null ? v.frameY : RENDER_TUNE.chaseFrameY;
       chaseAim(fy, EH, midWz);
@@ -5067,7 +5189,7 @@ function paintWindshieldFrame(id, view) {
       // invert that for the horizon that lands it on chaseFrameY. This is zoom- AND altitude-stable (the
       // altitude term cancels: baseWz climbs with EHbaseC), so the craft never slides behind the stick HUD
       // as you zoom in on the ground — the failure mode the old resting-pin had (its back scaled with zoom).
-      const EH = Math.max(eyeFloor(v), EHbaseC + chase.up);            // matches makeCam's summed, floored eye-height
+      const EH = groundLift(v) + Math.max(eyeFloor(v), EHbaseC + chase.up);            // matches makeCam's summed, floored eye-height
       const midWz = baseWz + modelMidH(v.cls, !!v.armed);
       chaseAim(RENDER_TUNE.chaseFrameY, EH, midWz);
     }
@@ -5443,6 +5565,9 @@ function paintWindshieldFrame(id, view) {
     // no field still has only the word to go on.
     const rates = fallRates(wxSample ? null : wx, wxSample ? wxSample.ptype : null, wxSample ? wxSample.precip : 0);
     stepGround(GROUND, dt, rates);
+    // and how hard it's raining this moment, for the rings in the puddles (gl/ground.js uRain): the rate, not the
+    // wetness, so the water goes still the moment a shower stops though the road stays wet
+    RAIN_NOW = rates.wet || 0;
     // ── AND HOW THICK THE AIR IS DOWN HERE ──────────────────────────────────────────────────
     //
     // ⚠ NOT INTEGRATED, AND THAT IS THE DIFFERENCE FROM THE THREE ABOVE. Water on a road is a
@@ -5547,7 +5672,9 @@ function paintWindshieldFrame(id, view) {
     }
   }
   const drawList = [];
-  if ((st.cells || st.floorCells) && v.acX != null) {
+  // ⚠ NOT WITH THE VOLUME LIVE. These flat sprites read as cardboard on the horizon; the volume
+  // reaches the horizon itself now (RANGE and gl/cloudvol.js COVER_RANGE), so it draws every cloud.
+  if (!volOn && (st.cells || st.floorCells) && v.acX != null) {
     const ax = v.acX, ay = v.acY;
     // The floor's clouds (stepFloorCells) ride the same loop, two sprites each: there are many of them.
     for (const c of (st.floorCells && st.floorCells.length ? (st.cells || []).concat(st.floorCells) : (st.cells || []))) {
@@ -5892,8 +6019,13 @@ function paintWindshieldFrame(id, view) {
     // frame's focal length is `focal * fovMul`. Without it, cropping in on a street would triple
     // the buildings and leave the trees and the people on the pavement the size they already were
     // — which is the "the pedestrians look tiny from the cab" failure, reappearing on the wheel.
-    // (The seat's own `fovMul` is deliberately not in here either — see `skyFL`.)
-    _propK = (focal / PROP_FOCAL_REF) * (v.propMul || 1) * fcamFov;
+    // ⚠ AND A SEAT'S ZOOM, `v.lensZoom`: the part of the seat's `fovMul` that is a zoom rather than
+    // its field of view. A mesh figure's world height is `ACTOR_S·_trueK / cam.depth`, and
+    // `cam.depth` carries all of `fovMul`, so a cockpit's wheel zoom (cockpit.js sends it as both)
+    // left out of here shrank every person by the zoom: half height at 2x in a hover car. The
+    // seat's own field of view (the cab's 1.22) stays out, as it does in `skyFL`: the cab's
+    // `propMul` was tuned with it, and `groundVisibilitySmoke` is measured against it.
+    _propK = (focal / PROP_FOCAL_REF) * (v.propMul || 1) * fcamFov * (v.lensZoom || 1);
     _trueK = _propK / (v.propMul || 1);
   // ── ⚠ A LEAN IS A TRANSLATION, AND A TURN IS NOT ───────────────────────────
   //
@@ -8444,6 +8576,19 @@ const SUB_FX = { wl: 0, under: false, plungeT: -1e9, breachT: -1e9, horY: null,
 // The floor under every eye-height solve: the terrain, normally, and nothing at all while the Drake is
 // down — a chase camera orbiting her under the sea has to be allowed to go under with her.
 const SEA_EYE_FLOOR_M = 0.35;
+// THE GROUND UNDER A SEAT ON IT (RENDER_TUNE.groundZ). The relief's height (world z) at the
+// craft's own world point, for a seat that rides the ground: a truck, a walker, a taxiing aircraft
+// with no height. Read off the same planes, on the same grid, the GL floor and the ground layer
+// sample, so the eye and the road under it agree. 0 in every region, at sea, under water, aloft
+// (an aircraft's altitude is absolute) and with the switch off.
+export function groundLift(v) {
+  if (!v || RENDER_TUNE.groundZ === 0 || RENDER_TUNE.relief === 0 || !v.mapCenter) return 0;
+  if ((v.height || 0) > 0 || v.metreTiles > 0 || v.subHull > 0 || v.freeCam) return 0;
+  const T = groundHeightTex();
+  if (!T) return 0;
+  const o = v.mapOffset || { x: 0, y: 0 }, x = v.mapCenter.x + o.x, y = v.mapCenter.y + o.y;
+  return groundHeightAt(T, x, y, RENDER_TUNE.groundZScale ?? 1, RENDER_TUNE.groundCliff ?? 1, CLIFF_TIER);
+}
 function eyeFloor(v) {
   if (!v) return 0.05;
   // A seat on the water sits on the sea's metre, not on the ground's: 0.05 tiles is 0.9 m on the
@@ -9018,7 +9163,16 @@ function drawGlassInner(ctx, W, H, wx, st, dt, speed, framed = false, wipers = 0
   // ⚠ NOT WHILE SUBMERGED ON PURPOSE (plugins/submersible): beads RUN because there is air on the
   // outside of the pane, and under the sea there is none. The glass is marked wet all the same, so
   // it drains the moment she surfaces.
-  if (!roofed && !SEA_DUNK.sub && (wx === 'rain' || wx === 'storm' || st.dunkWet > 0)) {
+  // The rain itself (glass-rain.js): mist, refracting beads and runners, every seat alike. It runs
+  // with `wet` 0 when the rain stops so the glass dries rather than blinking clean. The bead loop
+  // below is left for a dunk, and for `RENDER_TUNE.glassRain` 0, which is the rain as it was.
+  const newRain = RENDER_TUNE.glassRain !== 0;
+  if (newRain) {
+    const raining = !roofed && !SEA_DUNK.sub && (wx === 'rain' || wx === 'storm');
+    rainGlass(ctx, W, H, st, { wet: raining ? 1 : 0, storm: wx === 'storm', speed, dt,
+      wipe: { pivots: wipePivots, len: wipeLen, ang: wipeAng, active: wipers > 0 || st.wipeU > 0 } });
+  }
+  if (!roofed && !SEA_DUNK.sub && (((wx === 'rain' || wx === 'storm') && !newRain) || st.dunkWet > 0)) {
     // At rest a released drop runs straight DOWN the canopy under gravity. With airspeed
     // the slipstream drags it back and sideways (away from centre), so the streak flattens
     // toward HORIZONTAL and the beads race off to the edges. `flat` = 0 vertical → 1 flat.
@@ -9794,13 +9948,46 @@ export function wildTexture() {
 // float texture on the relief's own cells (r = ground height in world z, g = wildness). Null with
 // no relief baked, and the shader then shades the far field as it always did.
 let _reliefTex;
+// THE GROUND'S HEIGHT, AS THE EYE SEES IT (RENDER_TUNE.groundZ). Two planes on the relief's cells:
+// r is the tier's own rise (tier × CLIFF_TIER, the height the massifs stand at) and g the gentle
+// part, the relief's height less that. The floor and the road stand at r + groundZScale·g, and a
+// massif's vertices (already at their tier) at their own z + groundZScale·g, so the hills between
+// the cliffs can be stood up for the eye without burying the cliffs. At scale 1 it is the bake's
+// height to within the tier rounding.
+let _gzTex;
+const wildCliffOff = (x, y) => { const P = reliefShadePlanes(); return !!P && P.wAt(x, y) > 0.5; };
+export function groundHeightTex() {
+  if (_gzTex !== undefined) return _gzTex;
+  const P = reliefShadePlanes(), G = reliefGrid();
+  if (!P || !G || G.cw !== P.cw || G.ch !== P.ch) return (_gzTex = null);
+  const n = P.cw * P.ch, data = new Float32Array(n * 2), r = new Float32Array(n), g = new Float32Array(n);
+  let rMax = 0, gMax = 0;
+  // ⚠ A VOLCANO IS ITS OWN GROUND. Mount Cinder's cone is drawn by drawConeMesh at its own heights, and the
+  // relief there already carries its bump, so under a landform the height fades to 0 from its rim in to
+  // its solid cone: the cone stands where it always stood, and the country rises round its foot.
+  const LF = landforms().filter((l) => l.peakTiers);
+  for (let i = 0; i < n; i++) {
+    const cx = P.x0 + (i % P.cw) * P.cell, cy = P.y0 + ((i / P.cw) | 0) * P.cell;
+    let keep = 1;
+    for (const l of LF) { const d = Math.hypot(cx - l.x, cy - l.y), r0 = l.solidRadius || l.radius * 0.4; if (d < l.radius) keep = Math.min(keep, Math.min(1, Math.max(0, (d - r0) / (l.radius - r0)))); }
+    const z = P.z[i] * keep;
+    const t = z > 0 ? Math.max(0, G.tier[i]) * CLIFF_TIER * keep : 0;
+    r[i] = t; g[i] = z - t;
+    data[i * 2] = r[i]; data[i * 2 + 1] = g[i];
+    if (r[i] > rMax) rMax = r[i];
+    if (g[i] > gMax) gMax = g[i];
+  }
+  const S = (pl) => cellSampler(pl, P.x0, P.y0, P.cell, P.cw, P.ch);
+  return (_gzTex = { data, w: P.cw, h: P.ch, x0: P.x0, y0: P.y0, step: P.cell, rMax, gMax, rAt: S(r), gAt: S(g) });
+}
 export function reliefTexture() {
   if (_reliefTex !== undefined) return _reliefTex;
   const P = reliefShadePlanes();
   if (!P) return (_reliefTex = null);
   const data = new Float32Array(P.cw * P.ch * 2);
-  for (let i = 0; i < P.cw * P.ch; i++) { data[i * 2] = P.z[i]; data[i * 2 + 1] = P.w[i]; }
-  return (_reliefTex = { data, w: P.cw, h: P.ch, x0: P.x0, y0: P.y0, step: P.cell });
+  let zMax = 0;
+  for (let i = 0; i < P.cw * P.ch; i++) { data[i * 2] = P.z[i]; data[i * 2 + 1] = P.w[i]; if (P.z[i] > zMax) zMax = P.z[i]; }
+  return (_reliefTex = { data, w: P.cw, h: P.ch, x0: P.x0, y0: P.y0, step: P.cell, zMax });
 }
 
 
@@ -10101,10 +10288,19 @@ const FOOT_GREEN_R = 6;   // tiles each way the green vote reaches
 // `base` is what footfall already gave the tile; the answer replaces it on an alley by a kit street
 // (whose rubbish is its own, and follows the street), and only adds to it elsewhere.
 // A non-building tile with a building on any of its four sides: the ground between buildings.
+// Open ground within RENDER_TUNE.cityPave tiles (default 2, diagonals included) of a building is
+// paved: from the air a city reads as concrete with green only where a park was laid, not as turf
+// with towers stood in it. 1 is the old rule's reach plus the diagonals.
 function cityGap(map, rx, ry) {
-  for (let d = 0; d < 4; d++) {
-    const r = map[ry + FOOT_DY[d]], nb = r && r[rx + FOOT_DX[d]];
-    if (nb && nb.bt && !nb.cur) return true;
+  const R = RENDER_TUNE.cityPave ?? 2;
+  for (let dy = -R; dy <= R; dy++) {
+    const r = map[ry + dy];
+    if (!r) continue;
+    for (let dx = -R; dx <= R; dx++) {
+      if (!dx && !dy) continue;
+      const nb = r[rx + dx];
+      if (nb && nb.bt && !nb.cur) return true;
+    }
   }
   return false;
 }
@@ -10451,7 +10647,7 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // So does the open ground between buildings: a tile that isn't road, a mark or a park, with a
       // building on any side, is an alley or a yard, and the city paves those whatever the tile is
       // filed as (rows of in-town "Grasslands" drew turf behind Marrow Street).
-      const between = !cell.bt && !cell.road && !cell.mark && !cell.wv && bi !== 'park' && bi !== 'parkland'
+      const between = !cell.bt && !cell.road && !cell.mark && !cell.wv && bi !== 'park' && bi !== 'parkland' && bi !== 'forest'
         && cityGap(map, rx, ry);
       const slab = (!!cell.bt || between) && bi !== 'water' && bi !== 'hotspring' && !PAVED_BIOMES.has(bi) && RENDER_TUNE.buildingSlab !== 0;
       let grassy = !slab && GRASS_BIOMES.has(bi);
@@ -10608,9 +10804,9 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
   // disagree about where the eye is by construction rather than by two expressions being kept in
   // step by hand. An absent `ez` reduces to the expression this has always been, which is what makes
   // it safe under every chase, cockpit, helm, deck-cam and cold-open caller that never passes one.
-  const EH = chase && chase.ez != null
+  const EH = groundLift(v) + (chase && chase.ez != null
     ? Math.max(eyeFloor(v), chase.ez)
-    : Math.max(eyeFloor(v), (v.eyeH != null ? v.eyeH : RENDER_TUNE.eh) + (v.height || 0) * RENDER_TUNE.climbLift + (chase ? chase.up : 0));   // additive + floor: altitude adds real eye-height so you climb above buildings; chase.up lifts the external camera above the craft; the floor wraps the sum so a low vertical orbit can't sink the camera below the terrain
+    : Math.max(eyeFloor(v), (v.eyeH != null ? v.eyeH : RENDER_TUNE.eh) + (v.height || 0) * RENDER_TUNE.climbLift + (chase ? chase.up : 0)));   // additive + floor: altitude adds real eye-height so you climb above buildings; chase.up lifts the external camera above the craft; the floor wraps the sum so a low vertical orbit can't sink the camera below the terrain
   const hd = (v.heading || 0) * Math.PI / 180, sinh = Math.sin(hd), cosh = Math.cos(hd);
   const off = v.mapOffset, back = chase ? chase.back : 0;
   // ⚠ AND `fx`/`fy` FOR THE SAME REASON THE HEIGHT NEEDED `ez`. `back` is a scalar down the craft's own
@@ -10902,7 +11098,7 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
       hor: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hz, hazeMax, nm,
       freq: FREQ, cwarp: cwarpOn ? cwarp : 0, wcx, wcy, seamEB: M7_SEAM_EB,
       holes: _bayHoles.length ? _bayHoles.slice() : null,   // a lift well, open (BAY_LIFT)
-      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(),
+      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 40, gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
       wear: TUNE.glWear ?? 1, grain: TUNE.glGrain ?? 1,
       roadSegs: nRoadSeg ? _roadSegBuf.subarray(0, nRoadSeg * 4) : null, roadW: roadHalfW, roadCol: roadRGB,
       // The N64 fog band is the BUILDING pass's own, shared here so the ground and the skyline
@@ -11015,7 +11211,10 @@ export let SKY_DECK_Z = 0;
 // Changed 2026-11-22: the deck sits clear of the Solenne's helipad (~50 storeys) on almost every day,
 // at 54 storeys. About one day in ten (by the UTC day, so every client agrees) it dips to 48, just
 // under the pad, and hides the crown.
-const SKYLINE_Z = 64 * STOREY_M / TILE_M, LOW_DECK_Z = 48 * STOREY_M / TILE_M;
+// Changed 2026-11-28: 64 storeys became 80, half again the Solenne's crown. From the street a base
+// at 64 still showed at the third storey of the block opposite: that is the deck's far edge seen
+// at a grazing angle, which the volume now also thins into the haze (graze in gl/cloudvol.js).
+const SKYLINE_Z = 80 * STOREY_M / TILE_M, LOW_DECK_Z = 48 * STOREY_M / TILE_M;
 const lowDeckDay = () => { let d = Math.floor(Date.now() / 86400000) >>> 0; d = Math.imul(d ^ (d >>> 16), 0x85ebca6b); d = Math.imul(d ^ (d >>> 13), 0xc2b2ae35); return ((d ^ (d >>> 16)) >>> 0) % 10 === 0; };
 // Changed 2026-11-25: for now the deck never comes below SKYLINE_Z, fog and the low day included;
 // a fog deck at street level read as a ceiling over the street on foot.
@@ -11235,7 +11434,7 @@ function drawVolumetricClouds(ctx, cam, st, v, base, lit, alpha, storm, night, d
   // a couple of lobes), so the total card budget stays sane despite the 10× puff count.
   const nCards = W < 720 ? 3 : 5;                    // shorter stacks — the density comes from puff COUNT now
   const puffMul = W < 720 ? 7 : 15, puffCap = W < 720 ? 50 : 140, puffMin = W < 720 ? 18 : 36;
-  const RANGE = 48, baseZ = cloudBaseZ(wx), thick = RENDER_TUNE.cloudThick;   // base sits at a realistic altitude for the weather (see CLOUD_BASE_FT)
+  const RANGE = 76, baseZ = cloudBaseZ(wx), thick = RENDER_TUNE.cloudThick;   // base sits at a realistic altitude for the weather (see CLOUD_BASE_FT)
   // Cumuliform vs stratiform shaping: cumulus billow tall and heaped (vScale up, hScale tight); a
   // stratus sheet is flat and spread wide (vScale down, hScale up). `litComp` also flattens the
   // top/bottom light contrast toward a uniform grey for stratus so it reads as an overcast sheet.
@@ -11584,6 +11783,7 @@ function drawFarLandforms(ctx, cam, v, sky, now) {
   for (const l of landforms()) {
     if (l.kind !== 'volcano') continue;
     const ox = l.x - v.acX, oy = l.y - v.acY, d = Math.hypot(ox, oy), R = l.radius;
+    if (volcanoGLOn() && l.peakTiers && d < VOLCANO_NEAR) continue;   // gl/volcano.js draws it
     // Gone in the haze far out, and gone once you are well up the cone, where a section through
     // the centre stops being an outline.
     const k = clamp(1 - (d - LANDFORM_FULL) / (LANDFORM_GONE - LANDFORM_FULL), 0, 1);
@@ -11678,8 +11878,46 @@ function coneGeo(l) {
   return g;
 }
 const CONE_ASH = [96, 90, 84], CONE_ROCK = [52, 50, 56], CONE_CRATER = [38, 30, 28], CONE_LAVA = [255, 112, 40], CONE_LEDGE = [118, 110, 98];
+// ── MOUNT CINDER'S OWN LAYER (gl/volcano.js) ────────────────────────────────────────────────────
+// On when the GL world is up and RENDER_TUNE.volcanoGL isn't 0. Inside VOLCANO_NEAR tiles of a
+// volcano with a solid cone the floor state carries `volcano`, the layer's frame: the landform, its
+// meshes (built once), the light, the eye. The far camera clips at FAR (gl/camera.js), so the old
+// outline still paints it past that.
+// ── WHAT THE WIND MOVES (gl/drift.js) ─────────────────────────────────────────────────────────────
+// Off the wall clock, so every client sees the same weed in the same place; the time is taken modulo
+// a day so it stays exact as a float in the shader.
+function driftFrame(v, sky) {
+  if (RENDER_TUNE.drift === 0 || !(TUNE.gl && GL_HOOK) || !v.mapCenter || (v.height || 0) > 0.6) return null;
+  const o = v.mapOffset || { x: 0, y: 0 }, ex = v.mapCenter.x + o.x, ey = v.mapCenter.y + o.y;
+  if (driftAt(ex, ey) <= 0 && driftAt(ex + 40, ey) <= 0 && driftAt(ex - 40, ey) <= 0 && driftAt(ex, ey + 40) <= 0 && driftAt(ex, ey - 40) <= 0) return null;
+  const w = windFromView(v), t = (Date.now() / 1000) % 86400;
+  const wet = /rain|storm|snow|sleet|drizzle|fog/i.test(v.weather || '') ? 1 : 0;
+  const hr = v.hour ?? 12, warm = wet ? 0 : clamp(1 - Math.abs(hr - 14.5) / 3.5, 0, 1);
+  const D = driftInstances(ex, ey, w, t, driftAt, warm);
+  if (!D.n) return null;
+  const night = clamp(sky && sky.night || 0, 0, 1);
+  return { data: D.data, n: D.n, wcx: v.mapCenter.x, wcy: v.mapCenter.y, t, day: 1 - 0.75 * night, dust: [0.86, 0.76, 0.62], wind: [w.dx, w.dy] };
+}
+const VOLCANO_NEAR = 360;
+const volcanoGLOn = () => RENDER_TUNE.volcanoGL !== 0 && !!(TUNE.gl && GL_HOOK);
+const VOLCANO_MESH = new Map();
+function volcanoFrame(v, sun, sky, now, EH) {
+  if (!volcanoGLOn() || !v.mapCenter) return null;
+  const o = v.mapOffset || { x: 0, y: 0 }, ex = v.mapCenter.x + o.x, ey = v.mapCenter.y + o.y;
+  const l = landforms().find((q) => q.kind === 'volcano' && q.peakTiers && Math.hypot(q.x - ex, q.y - ey) < VOLCANO_NEAR);
+  if (!l) return null;
+  let m = VOLCANO_MESH.get(l.id);
+  if (!m) VOLCANO_MESH.set(l.id, (m = { cone: buildCone(l, coneAt, CLIFF_TIER), camp: buildCamp(l) }));
+  const [klx, kly] = keyDir(sun, [-0.62, -0.62]);
+  const klz = Math.max(0.3, sun && sun.elev > 0.05 ? sun.elev : (sun && sun.moonElev > 0.05 ? sun.moonElev : 0.55));
+  const kl = Math.hypot(klx, kly, klz) || 1, night = clamp(sky && sky.night || 0, 0, 1);
+  const hor = sky && sky.hor ? [sky.hor[0] / 255, sky.hor[1] / 255, sky.hor[2] / 255] : null;
+  return { l, cone: m.cone, camp: m.camp, top: l.peakTiers * CLIFF_TIER, plumeH: l.peakTiers * CLIFF_TIER * 3.2,
+    wcx: v.mapCenter.x, wcy: v.mapCenter.y, sun: [klx / kl, kly / kl, klz / kl], day: 1 - 0.72 * night, night,
+    sky: hor, eye: [ex, ey, EH], now: (now || 0) / 1000 };
+}
 function drawConeMesh(l, off, sun, night, alpha) {
-  if (!GROUND_MESH || SHAPE_SINK) return;
+  if (!GROUND_MESH || SHAPE_SINK || volcanoGLOn()) return;
   const g = coneGeo(l), top = (l.peakTiers || 1) * CLIFF_TIER;
   const [klx, kly] = keyDir(sun, [-0.62, -0.62]);
   const klz = Math.max(0.3, sun && sun.elev > 0.05 ? sun.elev : (sun && sun.moonElev > 0.05 ? sun.moonElev : 0.55));
@@ -12234,6 +12472,9 @@ const WALL_COL = { uptown: [46, 64, 92], civic: [72, 68, 60], citycore: [52, 56,
   ty_bond_fence: [70, 74, 78], ty_guard: [98, 94, 86],               // Customs Bonded: lit compound + guard box
   // The Lucky Bastard — the city's casino: dark plum stucco under an obscene amount of magenta neon.
   ty_vig: [58, 34, 48], ty_vig_trim: [112, 62, 92],
+  // Its 1930s front (docs/proposals/lucky-bastard.md): cream faience gone yellow, black faience at the
+  // foot, and brass that went green years ago.
+  ty_vig_faience: [188, 172, 140], ty_vig_faience_dk: [34, 30, 36], ty_vig_brass: [96, 98, 72],
   // The Grand Ole Apron — a roadhouse: sun-bleached board under a painted false front, with the
   // porch roof reading as the one deep shadow on the plot. All three join PLAIN_WALL: it is a
   // single-storey shed and the default branch would hang a grid of apartment windows on it.
@@ -12698,6 +12939,27 @@ export function altForRoofZ(z) {
 export function landformFloorFt(x, y) {
   const b = landformBands(x, y);
   return b > 0 ? altRestingOnZ(b * CLIFF_TIER) : 0;
+}
+// THE WILDLANDS' OWN HEIGHT UNDER AN AIRCRAFT (RENDER_TUNE.groundZ): the floor the relief puts
+// under her at (x, y) in feet, at the height the floor draws it (gl/ground-height.js), and how
+// steep it is there (world z per tile). 0 and 0 in every region, with the switch off, and with no
+// relief baked. The cockpit floors her on it and calls a steep contact a crash.
+function reliefHeightAt(x, y) {
+  if (RENDER_TUNE.groundZ === 0 || RENDER_TUNE.relief === 0) return 0;
+  const T = groundHeightTex();
+  return T ? groundHeightAt(T, x, y, RENDER_TUNE.groundZScale ?? 1, RENDER_TUNE.groundCliff ?? 1, CLIFF_TIER) : 0;
+}
+export function reliefFloorFt(x, y) { const z = reliefHeightAt(x, y); return z > 0.002 ? altRestingOnZ(z) : 0; }
+// The grade along a heading (degrees, 0 north), rise over run, for a truck on the relief: what
+// it climbs or runs down. Clamped to 12%, the steepest a made road is laid at.
+export function reliefGradeAt(x, y, hdg) {
+  const r = (hdg || 0) * Math.PI / 180, ux = Math.sin(r), uy = -Math.cos(r), e = 0.35;
+  const g = (reliefHeightAt(x + ux * e, y + uy * e) - reliefHeightAt(x - ux * e, y - uy * e)) / (2 * e);
+  return clamp(g, -0.12, 0.12);
+}
+export function reliefSteepAt(x, y) {
+  const e = 0.3;
+  return Math.hypot(reliefHeightAt(x + e, y) - reliefHeightAt(x - e, y), reliefHeightAt(x, y + e) - reliefHeightAt(x, y - e)) / (2 * e);
 }
 export function altRestingOnZ(z) {
   const s = z / Math.max(1e-6, RENDER_TUNE.climbLift);
@@ -13325,7 +13587,7 @@ const PLAIN_WALL = new Set([ 'ty_solenne_slab_w', 'ty_solenne_slab_d', 'ty_solen
 // tone because no two came out of the quarry the same week. The chipped arris on one block in five
 // is the detail that separates cut stone from tile, and the rain streaks off the ledges are what
 // stop a civic frontage reading as a flat grey card.
-const STONE_WALL = new Set(['__statue_stone', 'ty_otoole_stone', 'ty_marble', 'ty_marble_col', 'ty_archive_col', 'ty_corbett_stone',
+const STONE_WALL = new Set(['__statue_stone', 'ty_vig_faience', 'ty_vig_faience_dk', 'ty_otoole_stone', 'ty_marble', 'ty_marble_col', 'ty_archive_col', 'ty_corbett_stone',
   'ty_archive_dome', 'ty_asc_shrine', 'ty_church', 'ty_church_trim',
   'ty_dw_stone', 'ty_dw_slate',
   'ty_adequate_stone',
@@ -13490,7 +13752,7 @@ const BALE_WALL = new Set(['ty_sr_bale_r', 'ty_sr_bale_b', 'ty_junk_bale', 'ty_j
 // PATINATED BRONZE. Tall panels with a warm vertical sheen and verdigris running out of every
 // joint. The one material in this batch that is a deliberate luxury: it is on the trim of the
 // buildings that are trying to tell you something about themselves.
-const BRASS_WALL = new Set(['ty_hf_gold', 'ty_ot_brass', 'ty_meridian_bronze', 'ty_marble_bronze', 'ty_vig_trim',
+const BRASS_WALL = new Set(['ty_vig_brass', 'ty_hf_gold', 'ty_ot_brass', 'ty_meridian_bronze', 'ty_marble_bronze', 'ty_vig_trim',
   'ty_fw_gold', 'ty_fw_gold_dk',
   'ty_thumb_brass', 'ty_dw_brass',
   // Terminus copper (2026-09-27): "a copper wall is not flat paint", §3.0.
@@ -16522,9 +16784,12 @@ export function makeCam(W, horizonY, depth0, v, chase) {
   const leanH = ((v.ownHdg != null ? v.ownHdg : v.heading) || 0) * Math.PI / 180;
   const fx = (chase && chase.fx || 0) + leanR * Math.cos(leanH);
   const fy = (chase && chase.fy || 0) + leanR * Math.sin(leanH);
-  const EH = chase && chase.ez != null
+  // The ground under a seat on it (groundLift): the whole eye rides up with the hill, so the
+  // floor, the road and the massifs, all lifted by the same field, sit where they did beneath it.
+  const gLift = groundLift(v);
+  const EH = gLift + (chase && chase.ez != null
     ? Math.max(eyeFloor(v), chase.ez)
-    : Math.max(eyeFloor(v), EHbase + (chase ? chase.up : 0));   // floor the summed eye-height so a low vertical orbit never drops the camera below the terrain
+    : Math.max(eyeFloor(v), EHbase + (chase ? chase.up : 0)));   // floor the summed eye-height so a low vertical orbit never drops the camera below the terrain
   const hd = (v.heading || 0) * Math.PI / 180, sinh = Math.sin(hd), cosh = Math.cos(hd);
   const off = v.mapOffset, ox = off ? off.x : 0, oy = off ? off.y : 0;
   const cx = W / 2, FL = viewLatFocal(W, v);   // fov<1 compresses the world laterally into a tighter tunnel; fovMul is the per-seat override. ⚠ THE FLOOR READS THE SAME FUNCTION — see viewLatFocal
@@ -16690,6 +16955,7 @@ let GROUND_FULL = false;
 // Open only while a GL frame is collecting. drawAircraftModel fills it with finished world-space
 // polygons for the vehicle you are IN — never for a contact, which keeps it one object a frame.
 // See gl/solids.js for what it is for and why it had to exist at all.
+let FRAME_AT = 0;   // paintWindshield's start, this frame (frameBudget)
 let OWNSHIP_SINK = null;
 // ── THE DEPOT SHED, AS GEOMETRY ─────────────────────────────────────────────
 // The shed's other sink. It is filled by drawVehicleBay with world-space polygons and drawn by
@@ -16724,6 +16990,33 @@ export function emitPane(cam, pts, rgb, a) {
 function bayGroup(recs, ka = 1, xf = null) {
   if (TUNE.glRetain !== 0) (BAY_SINK.groups || (BAY_SINK.groups = [])).push(ka === 1 && !xf ? { recs, at: BAY_SINK.length } : { recs, at: BAY_SINK.length, ka, xf });
   for (let i = 0; i < recs.length; i++) BAY_SINK.push(recs[i]);
+}
+// bayGroup's twin for OWNSHIP_SINK: a hull kept on the GPU (drawFreighter's SHIP_KEEP). gl/world.js keeps
+// these groups when it splits the sink round the own ship, and context.js's uploadSolids reads them as it
+// reads the bay's. The same ⚠ holds: placed by `xf`, its records are where it was built, not where it is.
+function ownGroup(recs, ka = 1, xf = null) {
+  if (TUNE.glRetain !== 0) (OWNSHIP_SINK.groups || (OWNSHIP_SINK.groups = [])).push({ recs, at: OWNSHIP_SINK.length, ka, xf });
+  for (let i = 0; i < recs.length; i++) OWNSHIP_SINK.push(recs[i]);
+}
+// A berthed ship's kept build, by its berth cell: { key, recs, x, y, xf }. A cell dropped by a map resend takes its build with it.
+const SHIP_KEEP = new WeakMap();
+// A working hull's light: the direction to the sun when it's up, the night dimming and how far the lit windows have come up.
+function shipLight(sun, night) {
+  let toSun = null;
+  if (sun && sun.elev > 0.02 && night < 0.35) {
+    const e = clamp(sun.elev, 0, 1), hz = Math.sqrt(Math.max(0, 1 - e * e));
+    const m = Math.hypot(sun.dir[0] * hz, sun.dir[1] * hz, e) || 1;
+    toSun = [sun.dir[0] * hz / m, sun.dir[1] * hz / m, e / m];
+  }
+  return { toSun, dim: 1 - clamp(night, 0, 1) * 0.55, glow: clamp((night - 0.3) / 0.25, 0, 1) };
+}
+// The same light in steps, for a kept hull: 1/512 on each number moves a face's shade by under half a level
+// of 255, and the key changes only when a step is crossed.
+const SHIP_KEEP_STEP = 512;
+function shipKeepLight(sun, night) {
+  const L = shipLight(sun, night), q = (v) => Math.round(v * SHIP_KEEP_STEP) / SHIP_KEEP_STEP;
+  const toSun = L.toSun ? [q(L.toSun[0]), q(L.toSun[1]), q(L.toSun[2])] : null, dim = q(L.dim), glow = q(L.glow);
+  return { toSun, dim, glow, key: (toSun ? toSun.join(',') : '-') + '|' + dim + '|' + glow };
 }// ── AND THE ANIMALS, AS GEOMETRY ────────────────────────────────────────────
 // The third client of gl/solids.js, and the one that arrived as a bug report. A goose was a baked
 // CARD — a fixed viewpoint painted into a texture, hung off the depth of its own feet — so every
@@ -17270,6 +17563,19 @@ export function hullSeaGains(wx, wy, cx, cy, roll, wind) {
     gate += (grow - gate) * amt;
   }
   return { swell: gate * shel, chop: gate };
+}
+// What the shore audio hears (field-audio.js shoreAudioFrame): the sea state the picture draws, and
+// the shelter the mesh puts on the swell at a point in the window about (cx, cy). The shelter is
+// gl/water.js's, so a lee shore sounds as flat as it looks; 1 with no GL floor to read it off.
+export function shoreSea(cx, cy) {
+  const on = RENDER_TUNE.glSwell > 0;
+  return { hs: SEA_NOW.hs || 0, roll: on ? SEA_NOW.roll : 0, wind: on ? SEA_NOW.wind : 0,
+    shelterAt(wx, wy) {
+      const c = _floorTexCache;
+      if (!c || !c.lut1 || c.cx == null) return 1;
+      const n = c.n, v = lutPlaneAt(c.lut1, n, 3, wx + cx - c.cx, wy + cy - c.cy);
+      return 1 + (v - 1) * clamp(RENDER_TUNE.glSeaShelter || 0, 0, 1);
+    } };
 }
 // ⚠ AND WHERE THE MESH SAMPLES THE SWELL, which inshore is not where the water is. gl/water.js warps
 // the swell's sample point along the shore (seaShoal, then seaRefract: up to 1.5 tiles in water under
@@ -18632,6 +18938,10 @@ let FOG_H_NOW = 0.12;
 // a correctly wired feature and a harness with no way to switch it on look identical. null means
 // follow the weather, which is what the game always does.
 const wetGround = () => (RENDER_TUNE.glWet || 0) * (RENDER_TUNE.wetForce == null ? GROUND.wet : RENDER_TUNE.wetForce);
+// How hard it's raining here now, 0-1 (the step above sets it), for the drops landing in the puddles. `rainForce`
+// pins it the way `wetForce` pins the water, so a bench can rain on a scene with no weather.
+let RAIN_NOW = 0;
+const rainGround = () => (RENDER_TUNE.glRain || 0) * (RENDER_TUNE.rainForce == null ? RAIN_NOW : RENDER_TUNE.rainForce);
 // The street-level fog density, per tile. `fogHForce` pins the haze the way `wetForce` pins the
 // water — a bench seam, and the only way to stand in fog without waiting for the weather to bring
 // some. The tune folds in here so 0 is an exact off switch rather than a small number.
@@ -18984,6 +19294,13 @@ function scatterBillboard(cam, dx, dy, alpha, key, paint, lift = 0, flip = false
 // (a calm still stirs a little), which way it pushes across the screen, a clock, and the window's
 // world origin, so each plant's phase is its own and holds through a recentre. The weather's wind
 // blows FROM 'dir'. RENDER_TUNE.sway scales it; 0 is the still scatter that always shipped.
+// The wind the park trees bend in (gl/park-trees.js): the way it blows in the map's frame (y south), how hard as
+// 0..1 (a gale at 60 kph), the wall clock in seconds so every client sees one gust, and the window's centre so a
+// gust runs over the world rather than the window. windFromView gusts it.
+function treeWind(v) {
+  const w = windFromView(v), r = w.dir * Math.PI / 180, c = v.mapCenter || { x: 0, y: 0 };
+  return { dx: -Math.sin(r), dy: Math.cos(r), s: clamp(w.kt / 0.54 / 60, 0, 1) * (RENDER_TUNE.sway ?? 1), t: (Date.now() / 1000) % 3600, ox: c.x, oy: c.y };
+}
 function windBillboards(v, cam, now) {
   const tune = RENDER_TUNE.sway ?? 1;
   if (!(tune > 0)) return null;
@@ -21006,11 +21323,22 @@ export function noteSkyline(rows) {
     // A Curtain tile (seventh slot, the run axis): drawn as the wall only, never as a building.
     if (r[6]) { CURTAIN_SKY.set(k, { x: r[0], y: r[1], c: { kind: 'land', cur: r[6], sky: 1 } }); continue; }
     const c = { kind: 'land', bt: r[2], bn: r[3] || undefined, flr: r[4] || undefined, ent: r[5] || undefined, sky: 1 };
+    // An ordinary building sent for a high view (eighth slot 1): mass only, to BLOCKS_FAR, and only
+    // while the eye is high (see BLOCKS_ON in drawWorldObjects).
+    if (r[7] === 1) { SKYLINE.set(k, { x: r[0], y: r[1], c, reach: BLOCKS_FAR, lo: 1 }); SKYLINE_GEN++; continue; }
     const reach = skylineFar(c.bt, c.bn, c.flr);
     if (!reach) continue;
     SKYLINE.set(k, { x: r[0], y: r[1], c, reach });
     SKYLINE_GEN++;
   }
+}
+// Whether a view's skyline list carries the far blocks (eighth slot 1), once per list.
+const _farBlocks = new WeakMap();
+function hasFarBlocks(rows) {
+  if (!Array.isArray(rows)) return false;
+  let b = _farBlocks.get(rows);
+  if (b === undefined) { b = rows.some((r) => Array.isArray(r) && r[7] === 1); _farBlocks.set(rows, b); }
+  return b;
 }
 export function installGLWorld(fn) { GL_HOOK = fn || null; }
 // ── GLASS LITE ──────────────────────────────────────────────────────────────────────────────────
@@ -21039,6 +21367,11 @@ export function installGLFaunaInstancing(on) { GL_FAUNA_INST = !!on; }
 // Whether the installed pass can draw pavement people as meshes (gl/actors.js). Off in every headless
 // gate for the fauna switch's reason: those hooks read the fauna list as faces, and an actor record
 // has none. gl/install.js turns it on; scripts/shapes/actors.mjs turns it on to test it.
+// Whether the installed pass draws the park trees grown and in the wind (gl/park-trees.js). Off in every
+// headless gate, which reads the bay list as faces; gl/install.js turns it on, and the park-trees gate
+// turns it on to test the records.
+let GL_PARK_TREES = false;
+export function installGLParkTrees(on) { GL_PARK_TREES = !!on; }
 let GL_ACTOR_MESH = false;
 export function installGLActorMesh(on) { GL_ACTOR_MESH = !!on; }
 // ⚠ WHERE A MURMURATION IS SIMULATED, OR WHETHER AT ALL. Decided 2026-09-23: the GPU or nothing.
@@ -24874,11 +25207,14 @@ function pondLayout(seed) {
 // the far version (fewer sides, no blossom), `nq` the night band 0..10.
 // `jets` (a clock in ms) builds only the fountain's moving water, uncached; without it the water is
 // left out and the rest is cached. `teams` dresses the forecourt's banners in two clubs' colours.
-function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null) {
-  const key = seed + '|' + variant + '|' + lod + '|' + nq + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '');
+// `hero` leaves the trees out and lists where each stands on `out.trees` instead ({ x, y, sc, k, leaf }), for
+// gl/park-trees.js to draw them grown and in the wind (parkSolidsGL). Everything else is the same faces.
+function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = false) {
+  const key = seed + '|' + variant + '|' + lod + '|' + nq + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '') + (hero ? '|h' : '');
   const hit = jets == null ? PARK_GEOM.get(key) : null;
   if (hit) return hit;
   const out = [], night = nq / 10, dim = 1 - 0.58 * night;
+  if (hero) out.trees = [];
   const SIDES = lod ? 5 : 8;
   let jn = 0;
   // One facet. `c` is a point inside the solid it belongs to, so the normal can be turned outward
@@ -24895,15 +25231,18 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null) {
     nx /= nl; ny /= nl; nz /= nl;
     cx /= pts.length; cy /= pts.length; cz /= pts.length;
     if (nx * (cx - c[0]) + ny * (cy - c[1]) + nz * (cz - c[2]) < 0) { nx = -nx; ny = -ny; nz = -nz; }
-    let rgb2;
+    // `rgb` is shaded here for the canvas path; `base` is the colour unshaded (its facet jitter kept),
+    // which GL lights per pixel off the real sun (parkRec, the solids shader's marks branch).
+    let rgb2, base = null;
     if (o.emis) rgb2 = rgb;
     else {
       const d = Math.max(0, nx * PARK_LIGHT[0] + ny * PARK_LIGHT[1] + nz * PARK_LIGHT[2]);
-      let k = (nz < -0.3 ? 0.42 : 0.50 + 0.62 * d) * dim;
-      if (o.jit) k *= 1 + (frac(seed * 0.37 + (jn++) * 1.618) - 0.5) * o.jit;
+      const j = o.jit ? 1 + (frac(seed * 0.37 + (jn++) * 1.618) - 0.5) * o.jit : 1;
+      const k = (nz < -0.3 ? 0.42 : 0.50 + 0.62 * d) * dim * j;
       rgb2 = [clamp(rgb[0] * k, 0, 255), clamp(rgb[1] * k, 0, 255), clamp(rgb[2] * k, 0, 255)];
+      base = [clamp(rgb[0] * j, 0, 255), clamp(rgb[1] * j, 0, 255), clamp(rgb[2] * j, 0, 255)];
     }
-    out.push({ p: pts, rgb: rgb2, n: [nx, ny, nz] });
+    out.push({ p: pts, rgb: rgb2, n: [nx, ny, nz], base });
   };
   // A box: centre (x, y), half-extents, z0 to z1, yawed by `rot`. No underside.
   const box = (x, y, hx, hy, z0, z1, rot, rgb, o) => {
@@ -24975,6 +25314,7 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null) {
   // into boughs, and a crown of clumps of different sizes hung off the bough ends round a high
   // middle one, so no two read alike and the crown has gaps and an uneven edge.
   const tree = (x, y, sc, k) => {
+    if (hero) { out.trees.push({ x, y, sc, k, leaf: LEAF[Math.floor(q(k + 1) * LEAF.length)] }); return; }
     const th = (0.10 + q(k) * 0.05) * sc;
     const lean = q(k + 20) * Math.PI * 2, lk = (0.008 + q(k + 21) * 0.012) * sc;
     const tx = x + Math.cos(lean) * lk, ty = y + Math.sin(lean) * lk;
@@ -25245,14 +25585,25 @@ function parkSolidsGL(cam, dx, dy, seed, feature, night, alpha, fo, now = 0) {
   if (!(a > 0)) return;
   const tx = dx + (cam.ox || 0), ty = dy + (cam.oy || 0);
   const teams = variant === 8 ? plazaTeams() : null;
-  const key = seed + '|' + variant + '|' + lod + '|' + nq + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000) + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '');
+  // THE TREES NEAR THE EYE are gl/park-trees.js's (docs/proposals/park-trees.md): the faces leave them out and a
+  // record a tree goes to the bay list instead. `cam.ex, ey` is the eye's ground point off the rig.
+  const ex = cam.ex || 0, ey = cam.ey || 0;
+  const hero = GL_PARK_TREES && TUNE.heroTrees > 0 && Math.hypot(dx - ex, dy - ey) < (TUNE.heroTreeFar || 6) + 0.5;
+  const key = seed + '|' + variant + '|' + lod + '|' + nq + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000) + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '') + (hero ? '|h' : '');
   let recs = PARK_RECS.get(key);
   if (!recs) {
     if (PARK_RECS.size > 1024) PARK_RECS.clear();
-    recs = parkGeom(seed, variant, lod, nq, fo, null, teams).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a }));
+    const geom = parkGeom(seed, variant, lod, nq, fo, null, teams, hero);
+    recs = geom.map((f) => parkRec(f, tx, ty, a));
+    if (hero) recs.trees = geom.trees.map((t) => heroTreeRec(t, seed, tx, ty, nq, a));
     PARK_RECS.set(key, recs);
   }
   bayGroup(recs);
+  if (recs.trees) for (const r of recs.trees) {
+    r.d = Math.hypot(r.x - tx + dx - ex, r.y - ty + dy - ey);
+    r.lod = r.d < (TUNE.heroTreeNear || 3) ? 0 : 1;
+    BAY_SINK.push(r);
+  }
   // The fountain's water moves, so it is built fresh every frame and never kept.
   // Kept per tile for the one clock it was built at, so a frame that hasn't moved sends the same array.
   if (variant === 5 || variant === 8) {   // the fountain's water and the forecourt's banners
@@ -25260,13 +25611,34 @@ function parkSolidsGL(cam, dx, dy, seed, feature, night, alpha, fo, now = 0) {
     let w = PARK_WATER.get(wk);
     if (!w || w.t !== t) {
       if (PARK_WATER.size > 64) PARK_WATER.clear();
-      w = { t, recs: parkGeom(seed, variant, lod, nq, fo, t, teams).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a })) };
+      w = { t, recs: parkGeom(seed, variant, lod, nq, fo, t, teams).map((f) => parkRec(f, tx, ty, a)) };
       PARK_WATER.set(wk, w);
     }
     bayGroup(w.recs);
   }
 }
 const PARK_WATER = new Map();
+// One park face for the GPU: a lit face goes unshaded with its normal and the plain material, as the street
+// kit's do; a light source (`base` null) keeps its colour and takes no light.
+function parkRec(f, tx, ty, a) {
+  const p = f.p.map(([x, y, z]) => [x + tx, y + ty, z]);
+  return f.base ? { p, rgb: f.base, a, n: f.n, amb: true, tex: -2 } : { p, rgb: f.rgb, a };
+}
+// One park tree for gl/park-trees.js: where it stands (map window, tiles), its size in tiles a metre (the old
+// tree at scale 1 stood about 5 m, and so does the grown one), its turn, its phase in the wind, which of the
+// grown trees it is, its leaf colour, the night and the fade. `p` is a disc at the crown for the street
+// furniture's shadow map (gl/propshadow.js), which reads faces; the tree layer ignores it.
+function heroTreeRec(t, seed, tx, ty, nq, a) {
+  const x = t.x + tx, y = t.y + ty, s = t.sc / TILE_M;
+  const zc = 3.7 * s, rc = 2.1 * s, p = [];
+  for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; p.push([x + Math.cos(an) * rc, y + Math.sin(an) * rc, zc]); }
+  return {
+    tree: 1, x, y, z: 0, s, a, lod: 1, d: 0, p, rgb: t.leaf,
+    h: frac(seed * 1.7 + t.k * 3.1) * Math.PI * 2, ph: frac(seed * 0.37 + t.k * 0.71),
+    v: Math.floor(frac(seed * 0.913 + t.k * 0.37) * 4),
+    leaf: [t.leaf[0] / 255, t.leaf[1] / 255, t.leaf[2] / 255], dim: 1 - 0.58 * nq / 10,
+  };
+}
 
 // ── ALLEY PROPS (RENDER_TUNE.alleyProps) ─────────────────────────────────────────────────────────
 // What stands in the gap between two buildings: a dumpster, bin bags, crates, a pallet against the
@@ -25281,7 +25653,7 @@ function alleyGeom(seed, amt, sides, nq) {
   const hit = ALLEY_GEOM.get(key);
   if (hit) return hit;
   if (ALLEY_GEOM.size > 512) ALLEY_GEOM.clear();
-  const out = [], dim = 1 - 0.58 * (nq / 10);
+  const out = [];
   const q = (k) => frac(seed * 0.618 + k * 7.31);
   const face = (pts, rgb, c) => {
     let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0;
@@ -25293,9 +25665,11 @@ function alleyGeom(seed, amt, sides, nq) {
     const nl = Math.hypot(nx, ny, nz); if (!(nl > 1e-12)) return;
     nx /= nl; ny /= nl; nz /= nl; cx /= pts.length; cy /= pts.length; cz /= pts.length;
     if (nx * (cx - c[0]) + ny * (cy - c[1]) + nz * (cz - c[2]) < 0) { nx = -nx; ny = -ny; nz = -nz; }
-    const k = (nz < -0.3 ? 0.42 : 0.50 + 0.62 * Math.max(0, nx * PARK_LIGHT[0] + ny * PARK_LIGHT[1] + nz * PARK_LIGHT[2])) * dim;
-    out.push({ p: pts, rgb: [clamp(rgb[0] * k, 0, 255), clamp(rgb[1] * k, 0, 255), clamp(rgb[2] * k, 0, 255)], n: [nx, ny, nz] });
+    // The base colour, unshaded: the GPU lights it per pixel off the real sun and sky (solids.js, the
+    // marks branch), as it does the street kit. `tex` is the material: -3 steel, -2 everything else.
+    out.push({ p: pts, rgb: [clamp(rgb[0], 0, 255), clamp(rgb[1], 0, 255), clamp(rgb[2], 0, 255)], n: [nx, ny, nz], tex: mat });
   };
+  let mat = -2;
   const box = (x, y, hx, hy, z0, z1, rot, rgb, topRgb) => {
     const c = Math.cos(rot), s = Math.sin(rot);
     const P = (sx, sy, z) => [x + sx * hx * c - sy * hy * s, y + sx * hx * s + sy * hy * c, z];
@@ -25305,12 +25679,93 @@ function alleyGeom(seed, amt, sides, nq) {
     face([E, F, G, H], topRgb || rgb, m);
     face([A, B, F, E], rgb, m); face([B, C, G, F], rgb, m); face([C, D, H, G], rgb, m); face([D, A, E, H], rgb, m);
   };
-  // A bin bag: a lumpy squat block with a tied neck, black or a faded colour.
+  const shade = (rgb, t) => [rgb[0] * t, rgb[1] * t, rgb[2] * t];
+  // A turned solid round (x, y): a profile of [r, z] rings, `n` sides, `sq` squashing it along `rot`
+  // (a bag sags wider than deep), `jit` roughing each ring's radius so it isn't machined. The last ring
+  // is capped flat unless its radius is 0.
+  const lathe = (x, y, prof, n, rgb, o = {}) => {
+    const rot = o.rot || 0, sq = o.sq || 1, jit = o.jit || 0, ph = o.ph || 0, c = Math.cos(rot), s = Math.sin(rot);
+    const rings = prof.map(([r, z], j) => {
+      const ring = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i + 0.5) / n * Math.PI * 2 + ph, rr = r * (1 + (jit ? (frac(seed * 0.37 + j * 3.1 + i * 1.7 + ph) - 0.5) * jit : 0));
+        const u = Math.cos(a) * rr, v = Math.sin(a) * rr * sq;
+        ring.push([x + u * c - v * s, y + u * s + v * c, z]);
+      }
+      return ring;
+    });
+    const zm = (prof[0][1] + prof[prof.length - 1][1]) / 2;
+    for (let j = 0; j + 1 < rings.length; j++) {
+      const col = o.bands && o.bands[j] ? o.bands[j] : rgb;
+      for (let i = 0; i < n; i++) { const i2 = (i + 1) % n; face([rings[j][i], rings[j][i2], rings[j + 1][i2], rings[j + 1][i]], col, [x, y, zm]); }
+    }
+    const last = prof[prof.length - 1];
+    if (last[0] > 0 && !o.open) face(rings[rings.length - 1], o.capRgb || rgb, [x, y, last[1] - 1]);
+  };
+  // A slab tilted about its back edge: a lid thrown open, a board on the wall. Corners in local u
+  // (along), v (out from the hinge), lifted by `tilt` radians.
+  const slab = (x, y, rot, hu, v0, v1, z, tilt, th, rgb) => {
+    const c = Math.cos(rot), s = Math.sin(rot), ct = Math.cos(tilt), st = Math.sin(tilt);
+    const P = (u, v, dz) => { const vv = v0 + (v - v0) * ct, zz = z + (v - v0) * st + dz; return [x + u * c - vv * s, y + u * s + vv * c, zz]; };
+    const m = P(0, (v0 + v1) / 2, 0); m[2] -= 0.001;
+    face([P(-hu, v0, th), P(hu, v0, th), P(hu, v1, th), P(-hu, v1, th)], rgb, [m[0], m[1], m[2] - 1]);
+    face([P(-hu, v1, 0), P(hu, v1, 0), P(hu, v1, th), P(-hu, v1, th)], shade(rgb, 0.8), [m[0], m[1], m[2]]);
+  };
+  // A bin bag: a lumpy sack sagging wider than it stands, with a tied neck and the ties' ears. Mostly
+  // black; some the grey-blue of a council sack, some a pale grocery bag.
   const bag = (x, y, r, k) => {
-    const rgb = q(k) < 0.7 ? [30, 31, 34] : q(k + 1) < 0.5 ? [56, 74, 96] : [92, 86, 60];
-    const rot = q(k + 2) * 3.1416, h = r * (1.3 + q(k + 3) * 0.5);
-    box(x, y, r, r * (0.8 + q(k + 4) * 0.3), 0, h, rot, rgb);
-    box(x, y, r * 0.35, r * 0.35, h, h + r * 0.4, rot + 0.6, rgb);
+    const rgb = q(k) < 0.66 ? [26, 27, 30] : q(k + 1) < 0.5 ? [58, 70, 88] : [168, 164, 150];
+    const rot = q(k + 2) * 3.1416, h = r * (1.25 + q(k + 3) * 0.45), sq = 0.7 + q(k + 4) * 0.25;
+    lathe(x, y, [[r * 0.78, 0], [r * 1.05, h * 0.3], [r * 0.85, h * 0.72], [r * 0.18, h]], 6, rgb,
+      { rot, sq, jit: 0.32, ph: q(k + 5) * 2 });
+    lathe(x, y, [[r * 0.16, h], [r * 0.1, h + r * 0.22], [r * 0.24, h + r * 0.42], [0, h + r * 0.46]], 4, shade(rgb, 1.15), { rot: rot + 0.4 });
+  };
+  // A wheelie bin: a tapered body, an overhanging lid with its hinge at the back, two wheels and the
+  // handle bar, in a council colour. Left with the lid propped on a bag sticking out when it's full.
+  const WHEELIE = [[38, 82, 52], [30, 32, 34], [44, 70, 120], [96, 64, 40], [128, 128, 122]];
+  const wheelie = (x, y, rot, k, full) => {
+    const col = WHEELIE[Math.floor(q(k) * WHEELIE.length)], c = Math.cos(rot), s = Math.sin(rot);
+    const L = (u, v) => [x + u * c - v * s, y + u * s + v * c];
+    const H = 0.098, hx = 0.028, hy = 0.034;
+    // the body: narrower at the foot
+    const P = (sx, sy, z, w) => { const [px, py] = L(sx * hx * w, sy * hy * w); return [px, py, z]; };
+    const m = [x, y, H / 2];
+    const lo = 0.86;
+    face([P(-1, -1, 0.006, lo), P(1, -1, 0.006, lo), P(1, -1, H, 1), P(-1, -1, H, 1)], col, m);
+    face([P(1, -1, 0.006, lo), P(1, 1, 0.006, lo), P(1, 1, H, 1), P(1, -1, H, 1)], shade(col, 0.95), m);
+    face([P(1, 1, 0.006, lo), P(-1, 1, 0.006, lo), P(-1, 1, H, 1), P(1, 1, H, 1)], col, m);
+    face([P(-1, 1, 0.006, lo), P(-1, -1, 0.006, lo), P(-1, -1, H, 1), P(-1, 1, H, 1)], shade(col, 0.95), m);
+    // a moulded rim band under the lid
+    box(x, y, hx * 1.04, hy * 1.04, H - 0.008, H, rot, shade(col, 0.88));
+    // the lid: shut, or propped open by what's in it
+    const lidCol = shade(col, 0.82);
+    if (full) {
+      lathe(x, y, [[hx * 0.8, H], [hx * 0.85, H + 0.008], [hx * 0.4, H + 0.016]], 5, [26, 27, 30], { rot, sq: 1.2, jit: 0.3 });
+      slab(x, y, rot, hx * 1.1, -hy * 1.1, hy * 1.12, H + 0.002, -0.5, 0.004, lidCol);
+    } else box(x, y, hx * 1.1, hy * 1.12, H, H + 0.004, rot, lidCol);
+    // two wheels on the back (the -v side) and the handle bar over them
+    for (const su of [-1, 1]) {
+      const [wx, wy] = L(su * hx * 0.9, -hy * 0.95);
+      lathe(wx, wy, [[0.01, 0], [0.011, 0.002], [0.011, 0.016], [0.01, 0.018]], 6, [22, 22, 24], { rot: rot + Math.PI / 2, sq: 0.45 });
+    }
+    const [bx, by] = L(0, -hy * 1.18);
+    box(bx, by, hx * 0.9, 0.0025, H - 0.006, H - 0.001, rot, shade(col, 0.7));
+    if (q(k + 1) < 0.5) {   // a white address number stencilled on the front
+      const [nx, ny] = L(q(k + 2) * 0.01 - 0.005, hy * 1.0 + 0.0015);
+      box(nx, ny, 0.007, 0.0008, H * 0.55, H * 0.72, rot, [214, 214, 206]);
+    }
+  };
+  // Loose rubbish on the ground: crushed cans, paper, a takeaway box, a bottle, all lying flat.
+  const LOOSE = [[188, 40, 40], [200, 200, 196], [212, 186, 70], [60, 120, 70], [226, 224, 214], [160, 132, 92]];
+  const loose = (x, y, k) => {
+    const pick = q(k), col = LOOSE[Math.floor(q(k + 1) * LOOSE.length)], rot = q(k + 2) * 6.283;
+    if (pick < 0.35) lathe(x, y, [[0.0032, 0], [0.0032, 0.0034]], 5, col, { rot: rot, sq: 0.6 });            // a can on its side, crushed
+    else if (pick < 0.7) {                                                                                 // a sheet of paper, curling
+      const c = Math.cos(rot), s = Math.sin(rot), a = 0.008, b = 0.006;
+      face([[x - a * c + b * s, y - a * s - b * c, 0.0006], [x + a * c + b * s, y + a * s - b * c, 0.0006],
+        [x + a * c - b * s, y + a * s + b * c, 0.003], [x - a * c - b * s, y - a * s + b * c, 0.0006]], [222, 218, 204], [x, y, -1]);
+    } else if (pick < 0.85) box(x, y, 0.008, 0.006, 0, 0.005, rot, [236, 232, 220], [210, 80, 60]);         // a takeaway box
+    else lathe(x, y, [[0.0026, 0], [0.0026, 0.012], [0.001, 0.016]], 5, [70, 110, 74], { rot });             // a bottle stood up
   };
   // The walls: `sides` is the building bits, N 1 / E 2 / S 4 / W 8. Each prop picks one and stands
   // against it, slid along it by a hash.
@@ -25321,6 +25776,8 @@ function alleyGeom(seed, amt, sides, nq) {
     const w = 0.36 - off, u = t * 0.32;
     return b === 0 ? [u, -w, 0] : b === 1 ? [w, u, Math.PI / 2] : b === 2 ? [u, w, 0] : [-w, u, Math.PI / 2];
   };
+  // Which way is out from wall b, as a turn for things whose front should face the alley.
+  const facing = (b) => (b === 0 ? 0 : b === 1 ? Math.PI / 2 : b === 2 ? Math.PI : -Math.PI / 2);
   const n = Math.min(12, Math.round(amt * 14));
   // Spray paint: a tag is a few bright strokes on whatever flat face it's put on (dumpster side,
   // plywood board). Flat faces are one colour each, so a stroke is a thin slab proud of the face.
@@ -25337,48 +25794,135 @@ function alleyGeom(seed, amt, sides, nq) {
   };
   const rust = amt > 0.45;
   let used = 0;
-  // A dumpster on most alleys: a steel bin with a darker lid, a lid left up on the dirty ones.
+  // A dumpster on most alleys: a steel skip, deeper at the back than the front so its lid slopes, two
+  // lids on a hinge bar (one thrown back on the dirty ones, the bags showing), lifting pockets on the
+  // ends, castors, and rust streaks down a tired one.
   if (q(1) < 0.35 + amt) {
-    const b = walls[Math.floor(q(2) * walls.length)], [x, y, rot] = along(b, q(3) * 1.4 - 0.7, 0.055);
+    const b = walls[Math.floor(q(2) * walls.length)], [x, y] = along(b, q(3) * 1.4 - 0.7, 0.058), rot = facing(b);
+    mat = -3;
     const col = ALLEY_STEEL[rust && q(4) < 0.5 ? 2 : Math.floor(q(5) * ALLEY_STEEL.length)];
-    box(x, y, 0.09, 0.05, 0.008, 0.115, rot, col, [col[0] * 0.7, col[1] * 0.7, col[2] * 0.7]);
-    box(x, y, 0.094, 0.054, 0.115, 0.122, rot, [36, 38, 36]);
-    if (q(30) < 0.35 + amt * 0.6) tag(x, y, rot, q(31) < 0.5 ? 1 : -1, 0.02, 0.11, 0.09, 32);   // tagged on its long side
-    for (const s of [-1, 1]) { const c = Math.cos(rot), sn = Math.sin(rot); box(x + s * 0.07 * c, y + s * 0.07 * sn, 0.008, 0.04, 0, 0.008, rot, [30, 30, 30]); }   // the castor rails
-    if (rust && q(6) < 0.6) for (let i = 0; i < 2 + Math.floor(q(7) * 3); i++) {   // bags it didn't take
-      const t = q(8 + i) * 2 - 1, c = Math.cos(rot), sn = Math.sin(rot);
-      bag(x + c * (0.11 + t * 0.03) - sn * t * 0.03, y + sn * (0.11 + t * 0.03) + c * t * 0.03, 0.022 + q(12 + i) * 0.01, 20 + i * 5);
+    const c = Math.cos(rot), s = Math.sin(rot), L = (u, v, z) => [x + u * c - v * s, y + u * s + v * c, z];
+    const hu = 0.09, hv = 0.048, z0 = 0.012, zB = 0.118, zF = 0.096;   // back (wall side, -v) taller than front
+    const m = [x, y, 0.06];
+    const lo = 0.92;   // the foot tucked in
+    face([L(-hu * lo, hv * lo, z0), L(hu * lo, hv * lo, z0), L(hu, hv, zF), L(-hu, hv, zF)], col, m);                        // front
+    face([L(hu * lo, -hv * lo, z0), L(-hu * lo, -hv * lo, z0), L(-hu, -hv, zB), L(hu, -hv, zB)], shade(col, 0.9), m);        // back
+    for (const su of [-1, 1]) face([L(su * hu * lo, -hv * lo, z0), L(su * hu * lo, hv * lo, z0), L(su * hu, hv, zF), L(su * hu, -hv, zB)], shade(col, 0.94), m);
+    face([L(-hu * lo, -hv * lo, z0), L(hu * lo, -hv * lo, z0), L(hu * lo, hv * lo, z0), L(-hu * lo, hv * lo, z0)], shade(col, 0.5), [x, y, 1]);
+    // a top rim and a stiffening rib along the front
+    box(...L(0, hv + 0.002, 0).slice(0, 2), hu, 0.003, zF - 0.008, zF, rot, shade(col, 0.8));
+    box(...L(0, hv * 0.96 + 0.002, 0).slice(0, 2), hu * 0.98, 0.002, 0.05, 0.056, rot, shade(col, 0.8));
+    // lifting pockets on each end
+    for (const su of [-1, 1]) box(...L(su * (hu + 0.006), 0, 0).slice(0, 2), 0.006, 0.02, 0.06, 0.078, rot, shade(col, 0.6));
+    // the lids: two halves, the hinge at the back
+    const LID = [34, 36, 34], open = q(40) < 0.15 + amt * 0.6;
+    for (const su of [-1, 1]) {
+      const [lx, ly] = L(su * hu * 0.5, 0, 0);
+      if (open && su === (q(41) < 0.5 ? -1 : 1)) {
+        slab(lx, ly, rot, hu * 0.49, -hv - 0.002, -hv - 0.002 + hv * 1.5, zB, Math.PI * 0.55, 0.004, LID);   // thrown back against the wall
+      } else {
+        const a = L(su * hu * 0.5 - hu * 0.49, hv * 1.04, zF + 0.002), b2 = L(su * hu * 0.5 + hu * 0.49, hv * 1.04, zF + 0.002);
+        const c2 = L(su * hu * 0.5 + hu * 0.49, -hv - 0.002, zB + 0.002), d = L(su * hu * 0.5 - hu * 0.49, -hv - 0.002, zB + 0.002);
+        face([a, b2, c2, d], LID, [lx, ly, 0]);
+        face([a, b2, [b2[0], b2[1], zF - 0.004], [a[0], a[1], zF - 0.004]], shade(LID, 0.8), [lx, ly, zF]);
+      }
+    }
+    mat = -2;
+    if (open) for (let i = 0; i < 3; i++) {   // bags heaped to the brim
+      const [bx, by] = L((q(42 + i) - 0.5) * hu * 1.2, (q(45 + i) - 0.5) * hv, 0);
+      lathe(bx, by, [[0.022, zF - 0.01], [0.024, zF + 0.004], [0.012, zF + 0.016], [0, zF + 0.02]], 6, i === 1 ? [58, 70, 88] : [26, 27, 30], { jit: 0.35, ph: i });
+    }
+    mat = -3;
+    // castors under each corner
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+      const [cx, cy] = L(su * hu * 0.8, sv * hv * 0.75, 0);
+      lathe(cx, cy, [[0.006, 0], [0.006, z0]], 5, [24, 24, 24], { rot: rot + Math.PI / 2, sq: 0.5 });
+    }
+    // rust: dark streaks running down from the rim
+    if (rust) for (let i = 0; i < 2 + Math.floor(q(50) * 3); i++) {
+      const u = (q(51 + i) * 2 - 1) * hu * 0.85, [rx, ry] = L(u, hv + 0.0015, 0);
+      box(rx, ry, 0.004 + q(56 + i) * 0.004, 0.0008, 0.02 + q(60 + i) * 0.03, zF - 0.008, rot, [104, 58, 34]);
+    }
+    mat = -2;
+    if (q(30) < 0.35 + amt * 0.6) tag(...L(0, hv, 0).slice(0, 2), rot, 1, 0.02, zF - 0.01, hu, 32);   // tagged on its front
+    if (rust && q(6) < 0.6) for (let i = 0; i < 2 + Math.floor(q(7) * 3); i++) {   // bags it didn't take, heaped at its end
+      const t = q(8 + i) * 2 - 1, se = q(9) < 0.5 ? -1 : 1;
+      const [bx, by] = L(se * (hu + 0.03 + Math.abs(t) * 0.02), t * 0.025, 0);
+      bag(bx, by, 0.022 + q(12 + i) * 0.01, 20 + i * 5);
     }
     used += 3;
   }
   for (let i = 0; used < n; i++, used++) {
     const k = 40 + i * 9, b = walls[Math.floor(q(k) * walls.length)], [x, y, rot] = along(b, q(k + 1) * 2 - 1, 0.03);
     const pick = q(k + 2);
+    mat = -2;
     const wx = b === 1 ? 1 : b === 3 ? -1 : 0, wy = b === 0 ? -1 : b === 2 ? 1 : 0, out = b < 2 ? 1 : -1;
-    if (pick < 0.36) bag(x, y, 0.02 + q(k + 3) * 0.012, k);
-    else if (pick < 0.52) {   // crates, stacked when there's more than one
-      const col = q(k + 4) < 0.5 ? [120, 92, 58] : [140, 118, 80], h = 0.04;
-      box(x, y, 0.025, 0.025, 0, h, rot + q(k + 5) * 0.4, col);
-      if (q(k + 6) < 0.5) box(x + 0.004, y - 0.003, 0.023, 0.023, h, h * 2, rot + q(k + 7) * 0.6, col);
-    } else if (pick < 0.62) {   // a pallet leaning on the wall
-      const lean = 0.012;
-      for (let j = 0; j < 3; j++) box(x + wx * lean * (1 - j / 2), y + wy * lean * (1 - j / 2), 0.05, 0.004, 0.004 + j * 0.03, 0.016 + j * 0.03, rot, [126, 104, 72]);
-    } else if (pick < 0.72) {   // cardboard boxes, flattened or not
+    if (pick < 0.26) {   // bags, two or three slumped together
+      const r0 = 0.02 + q(k + 3) * 0.012;
+      bag(x, y, r0, k);
+      if (q(k + 4) < 0.6) { const t = rot === 0 ? [1, 0] : [0, 1]; bag(x + t[0] * r0 * 1.7, y + t[1] * r0 * 1.7, r0 * 0.85, k + 101); }
+      if (q(k + 5) < 0.3) bag(x + (rot === 0 ? -1 : 0) * r0 * 1.6, y + (rot === 0 ? 0 : -1) * r0 * 1.6, r0 * 0.8, k + 203);
+    } else if (pick < 0.40) {   // a wheelie bin, or a pair, back to the wall
+      const [ix, iy] = along(b, q(k + 1) * 2 - 1, 0.04);
+      wheelie(ix, iy, facing(b), k + 3, q(k + 4) < 0.25 + amt * 0.4);
+      if (q(k + 5) < 0.4) { const t = rot === 0 ? [0.065, 0] : [0, 0.065]; wheelie(ix + t[0], iy + t[1], facing(b) + (q(k + 6) - 0.5) * 0.3, k + 11, false); }
+    } else if (pick < 0.52) {   // crates, slatted, stacked when there's more than one
+      const col = q(k + 4) < 0.5 ? [120, 92, 58] : [140, 118, 80], h = 0.04, r1 = rot + q(k + 5) * 0.4;
+      const crate = (cx, cy, z, r) => {
+        box(cx, cy, 0.025, 0.025, z, z + h, r, shade(col, 0.6));   // the dark inside, seen between the slats
+        for (let j = 0; j < 3; j++) {
+          const zz = z + 0.003 + j * 0.013;
+          box(cx, cy, 0.0262, 0.0262, zz, zz + 0.009, r, shade(col, 1 - j * 0.04));
+        }
+      };
+      crate(x, y, 0, r1);
+      if (q(k + 6) < 0.5) crate(x + 0.004, y - 0.003, h, rot + q(k + 7) * 0.6);
+    } else if (pick < 0.60) {   // a pallet leaning on the wall: slats on three bearers
+      const lean = 0.012, PAL = [126, 104, 72];
+      for (let j = 0; j < 4; j++) box(x + wx * lean * (1 - j / 3), y + wy * lean * (1 - j / 3), 0.05, 0.004, 0.004 + j * 0.025, 0.014 + j * 0.025, rot, shade(PAL, 0.95 + q(k + 20 + j) * 0.1));
+      for (const su of [-1, 0, 1]) {
+        const c = Math.cos(rot), s = Math.sin(rot);
+        box(x + c * su * 0.042 + wx * (lean + 0.006), y + s * su * 0.042 + wy * (lean + 0.006), 0.005, 0.005, 0, 0.09, rot, shade(PAL, 0.78));
+      }
+    } else if (pick < 0.68) {   // cardboard boxes, flattened or not, one gone soft in the rain
       const col = [150, 120, 82];
-      if (q(k + 8) < 0.5) box(x, y, 0.04, 0.03, 0, 0.004, rot + q(k + 9), col);
-      else box(x, y, 0.022, 0.018, 0, 0.03, rot + q(k + 9), col);
-    } else if (pick < 0.80) {   // an oil drum, or two
-      const col = q(k + 10) < 0.5 ? [60, 74, 92] : [110, 58, 34];
-      box(x, y, 0.022, 0.022, 0, 0.07, rot + 0.785, col, [28, 26, 24]);
-      if (q(k + 11) < 0.4) box(x + 0.03, y + 0.012, 0.022, 0.022, 0, 0.07, rot + 0.3, col, [28, 26, 24]);
-    } else if (pick < 0.86) {   // a stack of old tyres
-      for (let j = 0; j < 1 + Math.floor(q(k + 12) * 3); j++) box(x, y, 0.026, 0.026, j * 0.016, j * 0.016 + 0.014, rot + j * 0.4, [24, 24, 26]);
-    } else if (pick < 0.90) {   // a dumped mattress stood against the wall
-      box(x + wx * 0.01, y + wy * 0.01, 0.06, 0.008, 0, 0.11, rot, [168, 152, 120]);
+      if (q(k + 8) < 0.45) box(x, y, 0.04, 0.03, 0, 0.003, rot + q(k + 9), col);
+      else {
+        const r1 = rot + q(k + 9);
+        box(x, y, 0.022, 0.018, 0, 0.03, r1, col, shade(col, 1.08));
+        slab(x, y, r1, 0.022, 0.018, 0.034, 0.03, 0.9 + q(k + 10) * 0.6, 0.0015, shade(col, 0.92));   // a flap up
+        if (q(k + 11) < 0.5) box(x + 0.006, y - 0.004, 0.016, 0.013, 0.03, 0.05, r1 + 0.3, shade(col, 0.95));
+      }
+    } else if (pick < 0.76) {   // an oil drum, or two: ribbed, a darker lid, rust on the old ones
+      const col = q(k + 10) < 0.5 ? [60, 74, 92] : q(k + 13) < 0.5 ? [110, 58, 34] : [150, 128, 40];
+      const drum = (dx, dy, ph) => lathe(dx, dy, [[0.021, 0], [0.022, 0.024], [0.0235, 0.024], [0.0235, 0.048], [0.022, 0.048], [0.022, 0.072]], 7,
+        col, { capRgb: [34, 32, 30], ph, bands: rust ? [null, null, [104, 58, 34], null, null] : null });
+      mat = -3;
+      drum(x, y, 0);
+      if (q(k + 11) < 0.4) drum(x + 0.032 * (rot ? 0 : 1), y + 0.032 * (rot ? 1 : 0), 0.3);
+    } else if (pick < 0.82) {   // a stack of old tyres: rings with their holes
+      for (let j = 0; j < 1 + Math.floor(q(k + 12) * 3); j++) {
+        const z = j * 0.018, tx = x + (q(k + 30 + j) - 0.5) * 0.006, ty = y + (q(k + 34 + j) - 0.5) * 0.006;
+        lathe(tx, ty, [[0.015, z + 0.017], [0.026, z + 0.013], [0.026, z + 0.004], [0.015, z]], 7, [24, 24, 26], { open: 1, ph: j });
+        lathe(tx, ty, [[0.015, z], [0.015, z + 0.017]], 7, [14, 14, 16], { open: 1, ph: j });
+      }
+    } else if (pick < 0.87) {   // a dumped mattress stood against the wall, stained
+      box(x + wx * 0.012, y + wy * 0.012, 0.06, 0.009, 0, 0.11, rot, [168, 152, 120], [150, 136, 108]);
+      box(x + wx * 0.002 + (q(k + 14) - 0.5) * 0.04 * (rot ? 0 : 1), y + wy * 0.002 + (q(k + 14) - 0.5) * 0.04 * (rot ? 1 : 0), 0.018, 0.0006, 0.03, 0.06, rot, [128, 108, 70]);
+    } else if (pick < 0.91) {   // a broken chair on its side
+      const CH = [92, 70, 48], r1 = rot + q(k + 15) * 1.5;
+      box(x, y, 0.02, 0.02, 0.0, 0.004, r1, CH);
+      for (const su of [-1, 1]) box(x + Math.cos(r1) * su * 0.017, y + Math.sin(r1) * su * 0.017, 0.002, 0.02, 0.004, 0.022, r1, shade(CH, 0.8));
+      slab(x, y, r1, 0.02, 0.02, 0.06, 0.0, 0.25, 0.003, CH);
     } else {   // a plywood board leaning on the wall, tagged
       box(x + wx * 0.012, y + wy * 0.012, 0.055, 0.004, 0, 0.12, rot, [150, 122, 84]);
       tag(x + wx * 0.012, y + wy * 0.012, rot, out, 0.01, 0.11, 0.055, k + 30);
     }
+  }
+  // Loose rubbish blown into the foot of the walls, more of it on a dirtier alley.
+  for (let i = 0, nl = Math.round(amt * 10); i < nl; i++) {
+    const k = 400 + i * 7, b = walls[Math.floor(q(k) * walls.length)], [x, y] = along(b, q(k + 1) * 2 - 1, 0.012 + q(k + 2) * 0.05);
+    loose(x, y, k + 3);
   }
   ALLEY_GEOM.set(key, out);
   return out;
@@ -25410,13 +25954,13 @@ function alleySolidsGL(cam, map, it, night, alpha) {
   const amt = alleyLitter(at, it.rx, it.ry, it.wx, it.wy, 0);
   const a = Math.round(alpha * 50) / 50;
   if (!(amt > 0.03) || !(a > 0)) return true;   // an alley, swept clean: still no trees in it
-  const nq = Math.round(clamp(+night || 0, 0, 1) * 10);
+  const nq = 0;   // night is the shader's now (the faces are lit on the GPU), so one build serves day and night
   const tx = it.dx + (cam.ox || 0), ty = it.dy + (cam.oy || 0);
   const key = it.seed + '|' + Math.round(amt * 20) + '|' + sides + '|' + nq + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
   let recs = ALLEY_RECS.get(key);
   if (!recs) {
     if (ALLEY_RECS.size > 1024) ALLEY_RECS.clear();
-    recs = alleyGeom(it.seed, amt, sides, nq).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a }));
+    recs = alleyGeom(it.seed, amt, sides, nq).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a, n: f.n, amb: true, tex: f.tex }));
     ALLEY_RECS.set(key, recs);
   }
   bayGroup(recs);
@@ -25425,6 +25969,26 @@ function alleySolidsGL(cam, map, it, night, alpha) {
 // How high somebody on foot stands at (px, py) on a park tile: the highest upward-facing facet of its
 // furniture under the point that isn't above `maxZ` (a hedge, a fountain's coping, a bench), else 0.
 // So you climb onto what a park has rather than walking through it, and still walk under a tree's crown.
+// The height of a park's own water under (x, y) in world tiles, or null: the ornamental pond and the
+// fountain's basin. A bird standing there floats on it rather than standing on the lawn under it.
+// ⚠ THE WATER IS UP UNDER THE COPING (POND_WZ), so a goose drawn at the lawn's height is under the
+// surface and its bob put it through the water and back every step: the flicker on park ponds.
+// The fountain's pedestal (r < 0.09) is stone, not water, and a bird there is pushed out to the ring.
+const PARK_WATER_R = 0.29, PARK_PEDESTAL_R = 0.1;
+function parkWaterAt(map, R, wcx, wcy, x, y) {
+  const tx = Math.round(x), ty = Math.round(y);
+  const c = map[ty - wcy + R]?.[tx - wcx + R];
+  if (!c || c.biome !== 'park' || c.bt) return null;
+  const v = parkVariant(tileSeed(tx, ty), c.pf);
+  if (v !== PARK_FEATURE.pond && v !== PARK_FEATURE.fountain) return null;
+  const lx = x - tx, ly = y - ty, r = Math.hypot(lx, ly);
+  if (r > PARK_WATER_R) return null;
+  if (v === PARK_FEATURE.fountain && r < PARK_PEDESTAL_R) {
+    const k = r > 1e-4 ? PARK_PEDESTAL_R / r : 0;
+    return { z: POND_WZ, x: tx + (k ? lx * k : PARK_PEDESTAL_R), y: ty + (k ? ly * k : 0) };
+  }
+  return { z: POND_WZ, x, y };
+}
 // Per tile, the facets that face up are kept as tile-local polygons with their plane.
 const PARK_TOPS = new Map();
 export function parkTopAt(wx, wy, cell, px, py, maxZ) {
@@ -25754,7 +26318,7 @@ function syncStreetActors(list, now, emergeOk = false) {
       // whole window just recentred onto them. Fade in where they stand rather than sliding them
       // from an origin we would have to invent.
       const h = { ax: a.x, ay: a.y, bx: a.x, by: a.y, t0: now - WALK_MS, side: actorHash(a.t, 1) < 0.5 ? -1 : 1, born: now, gone: 0, ms: WALK_MS, s: a.s, g: a.g || null };
-      beachSync(h, a.b, now); h.rg = a.r || null;
+      beachSync(h, a.b, now); h.rg = a.r || null; h.l = a.l ? 1 : 0;
       ACTORS.set(a.t, h);
       fresh.push(h);
       continue;
@@ -25764,7 +26328,7 @@ function syncStreetActors(list, now, emergeOk = false) {
     if (held.s !== a.s || ((held.g || a.g) && JSON.stringify(held.g || null) !== JSON.stringify(a.g || null))) { held.s = a.s; held.g = a.g || null; held.relook = true; }
     held.gone = 0;                                   // reappeared before their fade-out finished
     held.exit = undefined;
-    beachSync(held, a.b, now); held.rg = a.r || null;
+    beachSync(held, a.b, now); held.rg = a.r || null; held.l = a.l ? 1 : 0;
     if (held.bx === a.x && held.by === a.y) continue;  // same tile: standing about
     // A step. Start the new leg from where they are RIGHT NOW, not from the tile they were last
     // reported on — mid-walk those differ, and using the reported tile would snap them backward
@@ -25987,7 +26551,8 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
   if (far && (!bk.far || !(RENDER_TUNE.actorFarPx > 0) || px < RENDER_TUNE.actorFarPx)) return false;
   const s = ACTOR_TOP * ACTOR_S * _trueK / cam.depth / bk.top * pose.k;
   // A walk's phase is distance over stride, both in tiles, so the feet cover the ground the figure does.
-  const phOf = (clip, gd, ph) => (ACTOR_WALKS.has(clip) ? gd / (actorStrideM(clip) * s) : ph) % 1;
+  // (`pose.dir`: walked backwards or sideways, the steps are shorter, actor-gait.js gaitDir)
+  const phOf = (clip, gd, ph) => (ACTOR_WALKS.has(clip) ? gd / (actorStrideM(clip, pose.dir || 0) * s) : ph) % 1;
   const L = LIGHT_STATE;
   const from = pose.mix > 0 ? pose.from : null;
   // Knocked flying limb by limb (street-ragdoll.js): placed at the pelvis's spot on the ground off the hit point,
@@ -26010,11 +26575,16 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
     // `hl`: the close-up body's head level (actor-head.js), off how tall they are on screen.
     // `px` and `s0` (tiles a metre before their own height) are for the close-up level (gl/street-hd.js)
     actor: 1, self: pose.self ? 1 : 0, lod: far && !pose.self ? 1 : 0, hl: far ? 0 : headLevelFor(px), px, s0: s / pose.k, x: dx + (cam.ox || 0), y: dy + (cam.oy || 0), z, s, hd: pose.hd, o: pose.o,
-    clip: pose.clip, ph: phOf(pose.clip, pose.gd, pose.ph),
+    clip: pose.clip, ph: phOf(pose.clip, pose.gd, pose.ph), ...(pose.dir ? { dir: pose.dir } : {}), ...(pose.twist ? { twist: pose.twist } : {}), ...(pose.snap ? { snap: true } : {}),
     clip2: from ? from.clip : null, ph2: from ? phOf(from.clip, from.gd, from.ph) : 0, mix: from ? pose.mix : 0,
     // `shade`: lying under a beach parasol. `nl` is the night's own, which the close-up level reads its night from.
     lum: (night ? 0.62 : 1) * (pose.shade || 1), nl: night ? 0.62 : 1, a: alpha, lx: L ? L.sx : -0.707, ly: L ? L.sy : -0.707,
-    tumble: pose.tumble || null, rag: pose.tumble ? 1 : 0,
+    tumble: pose.tumble || pose.lean || null, rag: pose.tumble ? 1 : 0,
+    // an enemy's bestiary id, for its gear on the close-up figure (gl/street-hd.js), and its death (the X-ray)
+    ...(pose.gear ? { gear: pose.gear } : {}), ...(pose.death ? { death: pose.death } : {}),
+    // short of a limb: which and when (the close-up figure cuts them), and the lean over the gap (`lean`, as `tumble`
+    // but not knocked flying, so the close-up figure still takes them)
+    ...(pose.lost ? { lost: pose.lost } : {}), ...(pose.lean ? { lean: pose.lean } : {}),
     // the close-up level's (gl/street-hd.js): a clip of its own, and a regard of the viewer
     hdClip: pose.hdClip || null, hdPh: pose.hdPh || 0, rg: pose.rg || null,
   });
@@ -26184,6 +26754,7 @@ function streetRagStep(h, now, homeX, homeY) {
 }
 // Seconds per cycle of each standing clip, for its phase.
 const ACTOR_CLIP_DUR = Object.fromEntries(ACTOR_CLIPS.map((c) => [c.name, c.dur]));
+const ROOM_CLIP_DUR = Object.fromEntries(ACTOR_ROOM_CLIPS.map((c) => [c.name, c.dur]));
 // and of the close-up figure's own clips, which a street dealer plays up close (gl/street-hd.js)
 const ACTOR_HD_DUR = Object.fromEntries(ACTOR_ROOM_CLIPS.map((c) => [c.name, c.dur]));
 
@@ -26268,7 +26839,7 @@ function streetActorPose(h, t, cell, px, py, walking, dirX, dirY, now, life = nu
   // Dressed as the Room Stage and the TV dress the same person (gl/room-people.js streetLook): the token is the
   // hash their look rolls off (server/engine/street-actors.js).
   // at the beach they're in swimwear (plugins/beach; the text side is client/shared/summer-wear.js)
-  const wear = h.b && h.b.k !== 'post' ? BEACH_WEAR : null;
+  const wear = h.b && h.b.k !== 'post' && h.b.k !== 'foe' ? BEACH_WEAR : null;
   if (h.o && h.relook) { h.o = streetLook(t, !!h.s, h.g || null, wear); h.relook = false; }
   if (!h.o) {
     h.o = streetLook(t, !!h.s, h.g || null, wear);
@@ -26298,8 +26869,11 @@ function streetActorPose(h, t, cell, px, py, walking, dirX, dirY, now, life = nu
   if (walking && (dirX || dirY)) turn(Math.atan2(dirY, dirX), 4);
   else if (!walking && life && life.face != null) turn(life.face, 2.5);
   // walking, street life says which walk (with a cigarette going, walkSmoke)
-  const clip = walking ? (life && ACTOR_WALKS.has(life.clip) ? life.clip : 'walk') : life ? life.clip : 'idle';
-  const ph = life ? (life.ph0 + (now - life.cp) / (1000 * (ACTOR_CLIP_DUR[clip] || 4))) % 1 : (now / 4000 + actorHash(t, 29)) % 1;
+  let clip = walking ? (life && ACTOR_WALKS.has(life.clip) ? life.clip : 'walk') : life ? life.clip : 'idle';
+  let ph = life ? (life.ph0 + (now - life.cp) / (1000 * (ACTOR_CLIP_DUR[clip] || 4))) % 1 : (now / 4000 + actorHash(t, 29)) % 1;
+  // another walker in a fight (plugins/streetfoes): their swing, a blow landing, their fall, and their guard between
+  const fc = FIGHTERS && FIGHTERS.get(t) ? fighterClip(FIGHTERS.get(t), walking) : null;
+  if (fc) { clip = fc.clip; ph = fc.ph; }
   // Any change of clip (starting, stopping, a turn to talk) blends from the pose they were in, held
   // where it was, over ACTOR_SETTLE_MS.
   if (clip !== h.cl) { h.from = ACTOR_WALKS.has(h.cl) ? { clip: h.cl, gd: h.gd } : { clip: h.cl, ph: h.ph }; h.cl = clip; h.mvT = now; }
@@ -26360,6 +26934,236 @@ function drawRoadside(ctx, cam, v, wcx, wcy, night, now, FAR) {
   });
 }
 
+// ── ENEMIES IN THE STREET ─────────────────────────────────────────────────────────────────────
+// Placed enemies on foot (plugins/streetfoes): `v.foes` is the server's list, each a street-actor record whose `b`
+// says where it stands (px, py, absolute tiles), its encounter state (idle, spotted, engaged, return, dead), its last
+// beat (c: atk, hit, die, spot; at: when) and its hp. Kept apart from ACTORS so street life, the kit walk and the doors
+// never take hold of them: an enemy stands where the server says, faces the walker, and plays what it did.
+// The clip: 'threat' standing, the walk while it moves, one of the attacks for a swing, 'hit' for a wound, 'die' held.
+// A beat plays from when it reached us, never the server's clock.
+const FOES = new Map();
+// A figure recipe's look as the street takes it: its figure with the recipe's height in it, kept one object per kind
+// so the look isn't rebuilt every frame (gl/bestiary.js figureBody is the bestiary page's version)
+const FOE_FIG = new Map();
+function foeFigure(tp, look) {
+  let f = FOE_FIG.get(tp);
+  if (!f) FOE_FIG.set(tp, f = look.height ? { ...look.figure, height: look.height } : look.figure);
+  return f;
+}
+const FOE_ATKS = ['atkSwing', 'atkJab', 'atkLunge'];
+// What each kind of enemy swings with, by its bestiary group (gl/bestiary.js GROUPS); people fight with their fists
+const FOE_ATKS_OF = {
+  people: FOE_ATKS,
+  law: ['atkBaton', 'atkJab', 'atkBaton'],
+  mutant: ['atkClaw', 'atkMaul', 'atkClaw', 'atkLunge'],
+  thorn: ['atkClaw', 'atkSwing', 'atkLunge'],
+};
+// Other walkers in a fight near you, by street token (`v.fighters`, set each frame by drawStreetActors): { e, c, at, t0 },
+// `t0` when the beat reached us on performance.now()'s clock.
+let FIGHTERS = null;
+function fighterClip(F, walking) {
+  const e = (performance.now() - F.t0) / 1000;
+  if (F.c === 'die') return { clip: 'die', ph: Math.min(0.999, e / (ACTOR_CLIP_DUR.die || 1.6)) };
+  const c = F.c === 'hit' || F.c === 'dodge' ? F.c : F.c === 'atk' ? FOE_ATKS[Math.floor(actorHash(String(F.at), 3) * FOE_ATKS.length)] : null;
+  if (c && e < (ACTOR_CLIP_DUR[c] || 1)) return { clip: c, ph: Math.min(0.999, e / ACTOR_CLIP_DUR[c]) };
+  if (F.e && !walking) { const g = guardOf(F.s); return { clip: g, ph: (performance.now() / 1000 / (ACTOR_CLIP_DUR[g] || 2.4)) % 1 }; }
+  return null;
+}
+// The guard a fight stance stands in (plugins/weapon `fight`)
+export function guardOf(stance) { return stance === 'berserk' || stance === 'aggressive' ? 'threatAgg' : stance === 'cautious' || stance === 'pacifist' ? 'threatCaut' : 'threat'; }
+// How each enemy looks (gl/bestiary.js): a person, or anything that was one, is a street figure in its settled look.
+// A beast or a machine has no street body yet and isn't drawn (it still fights; the HUD shows it). Loaded the first
+// time an enemy is in view.
+let FOE_BOOK = null, _foeBookP = null;
+const FOE_DIE_FADE = [4500, 1500];   // how long the body lies, then fades
+function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
+  const seen = new Set();
+  for (const a of v.foes) {
+    const b = a && a.b;
+    if (!b || b.k !== 'foe') continue;
+    seen.add(a.t);
+    let h = FOES.get(a.t);
+    if (!h) { h = { born: now, b, gone: 0 }; FOES.set(a.t, h); }
+    if (b.at && b.at !== h.lastAt) { h.lastAt = b.at; h.beat = b.c; h.beatT = h.b === b && !h.seenOnce ? now - 1e6 : now; }
+    h.seenOnce = true; h.b = b; h.gone = 0;
+  }
+  for (const [t, h] of FOES) {
+    if (seen.has(t)) continue;
+    if (!h.gone) h.gone = now; else if (now - h.gone > FADE_MS) FOES.delete(t);
+  }
+  if (!FOES.size) return;
+  if (!FOE_BOOK) { _foeBookP ||= import('./gl/bestiary.js').then((m) => { FOE_BOOK = m.BESTIARY; }).catch(() => { FOE_BOOK = {}; }); return; }
+  const mesh = actorMeshOn() && !!(actorBakeReady() || actorBakeStep(2));
+  const nearF = mesh ? -ACTOR_BODY_R : VISIBLE_NEAR_F;
+  for (const [t, h] of FOES) {
+    const b = h.b, look = FOE_BOOK[b.tp];
+    if (!look) continue;
+    // a beast or a machine is gl/street-beasts.js's, posed by where it's put (foeBeastRecord); GL only
+    const beast = !look.figure && !!look.build;
+    if (!look.figure && !beast) continue;
+    if (beast && !FAUNA_SINK) continue;
+    if (!beast) {
+      const fig = foeFigure(b.tp, look), fem = look.sex === 'female';
+      if (h.g !== fig || !!h.s !== fem) { h.g = fig; h.s = fem; h.relook = true; }
+    }
+    const g = streetGaitFollow(h, b.px, b.py, now, false);
+    const dx = (g.x - wcx) - cam.ox, dy = (g.y - wcy) - cam.oy;
+    const f = dx * cam.sinh - dy * cam.cosh;
+    if (f + (cam.fwdOff || 0) <= nearF || f > FAR) continue;
+    const dead = b.st === 'dead';
+    let fade = h.gone ? 1 - clamp((now - h.gone) / FADE_MS, 0, 1) : clamp((now - h.born) / FADE_MS, 0, 1);
+    // a body with a corpse lies there until it's looted away or butchered (plugins/streetfoes bodies); one with none fades
+    if (dead && !b.body) fade *= 1 - clamp((now - (h.beatT || now) - FOE_DIE_FADE[0]) / FOE_DIE_FADE[1], 0, 1);
+    const a = fade * smoothstep((FAR - f) / 5) * (v.worldBlend ?? 1);
+    if (a <= 0.03) continue;
+    if (beast) { FAUNA_SINK.push(foeBeastRecord(h, b, look, g, dx, dy, cam, a, night, now)); continue; }
+    // which clip, and how far through: a beat runs once from when it reached us, then back to the guard
+    let clip = 'threat', once = -1;
+    const since = now - (h.beatT || -1e9);
+    const set = FOE_ATKS_OF[look.group] || FOE_ATKS;
+    // the swing it's winding up (its next, `nxL` on our clock: freelook-view.js freelookSetFoes), chosen once a swing
+    const wind = foeWind(h, b, now);
+    if (wind > 0 && h.windFor !== b.nxL) { h.windFor = b.nxL; h.windClip = set[Math.floor(actorHash(t + String(b.nx), 3) * set.length)]; }
+    if (dead) { clip = 'die'; once = since; }
+    else if (h.beat === 'atk' && h.windClip && since < (ACTOR_CLIP_DUR[h.windClip] || 1) * 700) {
+      // the swing lands from where the wind-up held it (FOE_WIND_PH of the way in)
+      clip = h.windClip; once = FOE_WIND_PH * (ACTOR_CLIP_DUR[clip] || 1) * 1000 + since;
+    } else if (h.beat === 'hit' || h.beat === 'dodge' || h.beat === 'atk') {
+      const c = h.beat === 'atk' ? set[Math.floor(actorHash(t + h.lastAt, 3) * set.length)] : h.beat;
+      if (since < (ACTOR_CLIP_DUR[c] || 1) * 1000) { clip = c; once = since; }
+    }
+    // winding up: into the swing's load and held there, a beat before it comes
+    if (once < 0 && !dead && wind > 0 && h.windClip) { clip = h.windClip; once = wind * FOE_WIND_PH * (ACTOR_CLIP_DUR[clip] || 1) * 1000; }
+    // stood still it faces the walker; on the move, the way it goes
+    const face = Math.atan2((cam.ey || 0) - dy, (cam.ex || 0) - dx);
+    const walking = g.walking && once < 0;
+    let pose = mesh ? streetActorPose(h, t, null, g.x, g.y, walking, g.dx, g.dy, now, { clip, ph0: actorHash(t, 29), cp: 0, face }) : null;
+    if (pose && once >= 0) pose = { ...pose, ph: Math.min(0.999, once / (1000 * (ACTOR_CLIP_DUR[clip] || 1))) };
+    // its recipe id, for what the close-up figure takes from it: its stretch, mood, face, hat and gear (gl/street-hd.js)
+    if (pose) pose = { ...pose, gear: b.tp };
+    // stood at home, close up, it keeps the recipe's own idle (a stare, a shift of weight: a Room clip the crowd's body
+    // doesn't have, so the far body stays in its guard); roused, it's on guard
+    if (pose && look.clip && b.st === 'idle' && once < 0 && !walking && !(wind > 0)) pose = { ...pose, hdClip: look.clip, hdPh: (now / 1000 / (ROOM_CLIP_DUR[look.clip] || 10) + actorHash(t, 29)) % 1 };
+    // short of a limb: the limbs cut and thrown (gl/street-hd.js), and leant over the gap, or down and dragging itself
+    const limp = !dead ? foeLimp(h, b, g.walking, now) : null;
+    if (pose && b.msL) pose = { ...pose, lost: b.msL };
+    if (pose && limp) {
+      if (limp.down) pose = { ...pose, clip: 'sprawl', ph: 0, from: null, mix: 0 };
+      else {
+        // about the way it faces: a roll is a turn about its forward line, at its feet
+        const hd = pose.hd || 0, fx = Math.cos(hd), fy = Math.sin(hd);
+        const ang = Math.hypot(limp.roll, limp.pitch);
+        if (ang > 1e-3) {
+          // axis: forward for a roll, its left for a pitch, mixed by how much of each
+          const lx = -fy, ly = fx, ax = (fx * limp.roll - lx * limp.pitch) / ang, ay = (fy * limp.roll - ly * limp.pitch) / ang;
+          pose = { ...pose, lean: [ax, ay, ang, 0] };
+        }
+      }
+    }
+    // its death, for the close-up figure's X-ray and a limb off (gl/street-hd.js, gl/street-xray.js)
+    if (pose && dead) pose = { ...pose, death: { at: h.beatT || now, part: b.pt || 'torso', crit: !!b.cr, seed: 1 + Math.floor(actorHash(t, 41) * 9999) } };
+    emitScatterFace(f + (cam.fwdOff || 0), () => drawActorFigure(ctx, cam, dx, dy, a, t, now * 0.011, walking, night, { pose, z: 0 }));
+  }
+}
+// A beast's or a machine's record for gl/street-beasts.js. It has no skeleton, so what it does is where it's put: it
+// faces you stood, the way it goes walking, bobs as it walks, crouches and lunges at you to attack, rears up at the
+// height of it, is knocked back and twisted by a blow, and rolls over onto its side to die. Fliers and drones are built
+// at their height already, and bob there.
+const BEAST_ATK_S = 0.85, BEAST_HIT_S = 0.5, BEAST_DIE_S = 0.7, BEAST_DODGE_S = 0.45;
+// A swing's wind-up: FOE_WIND_MS before the server's next swing is due the attacker draws back into its load, and holds
+// it, so you can see it coming and step out of reach (plugins/streetfoes REACH_M). FOE_WIND_PH is how far into an attack
+// clip its load is. 0 to 1 through the wind-up, or 0.
+const FOE_WIND_MS = 700, FOE_WIND_PH = 0.3;
+function foeWind(h, b, now) {
+  if (!b.nxL || b.st === 'dead' || !b.tg) return 0;
+  const left = b.nxL - now;
+  return left > 0 && left < FOE_WIND_MS ? 1 - left / FOE_WIND_MS : 0;
+}
+function foeBeastRecord(h, b, look, g, dx, dy, cam, a, night, now) {
+  const since = (now - (h.beatT || -1e9)) / 1000, dead = b.st === 'dead';
+  // which way: at you, or the way it's walking, turned at an animal's rate
+  const want = g.walking ? Math.atan2(g.dy, g.dx) : Math.atan2((cam.ey || 0) - dy, (cam.ex || 0) - dx);
+  const dt = h.bT ? Math.min(0.1, (now - h.bT) / 1000) : 0; h.bT = now;
+  if (h.bhd == null) h.bhd = want;
+  if (!dead) { let d = want - h.bhd; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; h.bhd += clamp(d, -5 * dt, 5 * dt); }
+  h.bgd = (h.bgd || 0) + (g.walking ? dt * 9 : 0);
+  const p = { lunge: 0, rear: 0, roll: 0, sink: 0, jolt: 0, side: 0 };
+  const wind = foeWind(h, b, now);
+  // short of a limb: leant and rocking over the gap, or down on its belly (foeLimp)
+  const limp = !dead ? foeLimp(h, b, g.walking, now) : null;
+  const breathe = Math.sin(now / 520 + actorHash(b.id || '', 2) * 6);
+  if (dead) {
+    const k = clamp(since / BEAST_DIE_S, 0, 1), e = k * k * (3 - 2 * k);
+    p.roll = (actorHash(b.id || '', 4) < 0.5 ? 1 : -1) * Math.PI / 2 * e; p.sink = 0.04 * e;
+  } else if (h.beat === 'atk' && since < BEAST_ATK_S) {
+    const q = since / BEAST_ATK_S;
+    const load = Math.sin(Math.PI * clamp(q / 0.35, 0, 1)) * (q < 0.35 ? 1 : 0);
+    const go = q >= 0.3 ? Math.sin(Math.PI * clamp((q - 0.3) / 0.7, 0, 1)) : 0;
+    p.sink = 0.08 * load; p.rear = -0.12 * load + 0.3 * go; p.lunge = -0.1 * load + 0.7 * go;
+  } else if (h.beat === 'dodge' && since < BEAST_DODGE_S) {
+    // a hop off the line, sideways, and back
+    const q = Math.sin(Math.PI * clamp(since / BEAST_DODGE_S, 0, 1));
+    p.side = 0.45 * q * (actorHash(String(h.lastAt), 6) < 0.5 ? 1 : -1); p.roll = -0.2 * Math.sign(p.side) * q; p.sink = 0.05 * q;
+  } else if (wind > 0) {
+    // drawing back to spring: down at the front, weight back
+    p.sink = 0.09 * wind; p.rear = -0.14 * wind; p.lunge = -0.12 * wind;
+  } else if (h.beat === 'hit' && since < BEAST_HIT_S) {
+    const q = Math.sin(Math.PI * clamp(since / BEAST_HIT_S, 0, 1));
+    p.jolt = 0.3 * q; p.roll = 0.18 * q * (actorHash(String(h.lastAt), 5) < 0.5 ? 1 : -1); p.rear = 0.12 * q;
+  } else if (g.walking) {
+    p.sink = 0.025 * Math.abs(Math.sin(h.bgd)); p.roll = 0.03 * Math.sin(h.bgd);
+  } else {
+    // stood its ground, threatening: low, swaying, its front coming up now and then
+    p.sink = 0.04 + 0.01 * breathe; p.rear = 0.04 * breathe; p.roll = 0.02 * Math.sin(now / 900);
+  }
+  if (limp) {
+    p.roll += limp.roll; p.rear += limp.pitch;
+    if (limp.down) { p.sink += 0.12; p.roll += 0.25 * Math.sign(limp.M.lean[0] || 1); }
+  }
+  const fly = (look.group === 'air' || /drone/.test(b.tp || '')) && !(limp && limp.down);
+  const z = fly && !dead ? (0.12 * Math.sin(now / 700)) / TILE_M : 0;
+  const L = LIGHT_STATE;
+  return { beast: 1, tp: b.tp, id: b.id, lost: b.msL || null, wx: g.x - dx - (cam.ox || 0), wy: g.y - dy - (cam.oy || 0), death: dead ? { at: h.beatT || now, part: b.pt || 'torso', crit: !!b.cr } : null,
+    x: dx + (cam.ox || 0), y: dy + (cam.oy || 0), z, hd: h.bhd, k: 1, a,
+    lum: night ? 0.62 : 1, lx: L ? L.sx : -0.707, ly: L ? L.sy : -0.707, p };
+}
+// AN ENEMY SHORT OF A LIMB (plugins/streetfoes LIMB, client/shared/foe-support.js mobility). Its weight now falls off
+// its support toward the gap, so it leans that way, and every step it takes on what's left throws it further over and
+// it catches itself: a lean on a damped spring (SecondOrder: LIMP.f Hz, LIMP.z damping, so it overshoots and rocks),
+// its target the gap's side times LIMP.lean, kicked by LIMP.kick on each step. Both legs gone and it's down, dragging
+// itself. `foeLimp` returns { roll, pitch } radians (roll positive toward its left) and `down`.
+const LIMP = { f: 1.6, z: 0.28, lean: 0.2, pitch: 0.12, kick: 0.9, stepHz: 2.2 };
+function foeLimp(h, b, walking, now) {
+  if (!b.msL || !b.msL.length) return null;
+  const miss = Object.fromEntries(b.msL.map(([p]) => [p, true]));
+  const M = mobility(b.tp, Object.keys(miss), miss);
+  if (!h.limp) h.limp = { r: new SecondOrder(LIMP.f, LIMP.z, 0), p: new SecondOrder(LIMP.f, LIMP.z, 0), t: now, step: 0 };
+  const L = h.limp, dt = clamp((now - L.t) / 1000, 0, 0.1); L.t = now;
+  // each step lands on the good side and the body swings over the gap
+  if (walking && !M.down) {
+    const was = Math.floor(L.step);
+    L.step += dt * LIMP.stepHz;
+    if (Math.floor(L.step) !== was) { L.r.kick(M.lean[0] * LIMP.kick); L.p.kick(M.lean[1] * LIMP.kick * 0.6); }
+  }
+  const roll = L.r.update(dt || 1e-3, M.lean[0] * LIMP.lean), pitch = L.p.update(dt || 1e-3, -M.lean[1] * LIMP.pitch);
+  return { roll, pitch, down: M.down, M };
+}
+
+// Where each enemy is drawn this frame, for its tag (street-tags.js): [{ t, x, y, top, n, hp, hm, st, tg }], absolute
+// tiles, `top` metres over the ground for the tag to sit over (a person's head, or the top of a beast's back).
+export function streetFoeSpots() {
+  const out = [];
+  for (const [t, h] of FOES) {
+    const b = h.b, F = h.fol, look = FOE_BOOK && FOE_BOOK[b.tp];
+    if (!F || h.gone || !look || (!look.figure && !look.build)) continue;
+    const top = look.figure ? 1.95 * (look.height || 1) : look.group === 'air' || /drone/.test(b.tp || '') ? 2.1 : 1.1;
+    out.push({ t, x: F.x, y: F.y, top, n: b.n, hp: b.hp, hm: b.hm, st: b.st, tg: b.tg, hitAt: h.beat === 'hit' ? h.beatT : 0, cy: b.cy || null });
+  }
+  return out;
+}
+// What the HUD reads: the enemies the view holds, by instance id (client/game/js/panels/foot-combat.js).
+export function streetFoesNow() { return [...FOES.values()].map((h) => h.b); }
+
 // A street figure's half-width in tiles, about 0.3 m: a mesh whose centre is this far behind the eye can't reach the frame.
 const ACTOR_BODY_R = 0.017;
 const FP_PROJ = { f: 0.02 };   // drawSelfFigure's stand-in projection for your own body in first person
@@ -26381,7 +27185,8 @@ function drawSelfFigure(ctx, cam, v, wcx, wcy, night, now, FAR) {
   const f = dx * cam.sinh - dy * cam.cosh;
   if (f + (cam.fwdOff || 0) <= -ACTOR_BODY_R || f > FAR) return;
   // `clip` and `gd` from the view from behind you (freelook-view.js extSelf): walking, the gait runs on distance walked
-  const pose = { o: me.o, k: me.k || 1, hd: me.hd || 0, clip: me.clip || 'idle', gd: me.gd || 0, ph: me.ph ?? (now / 4000) % 1, from: null, mix: 0, self: 1 };
+  const pose = { o: me.o, k: me.k || 1, hd: me.hd || 0, clip: me.clip || 'idle', gd: me.gd || 0, ph: me.ph ?? (now / 4000) % 1, from: null, mix: 0, self: 1, dir: me.dir || 0, twist: me.twist || 0, snap: !!me.snap,
+    ...(me.hdClip ? { hdClip: me.hdClip, hdPh: me.hdPh || 0 } : {}) };
   // In first person your feet are just behind the eye, where cam.proj has no answer: you're as close as anybody gets,
   // so the close-up figure always takes you (gl/street-hd.js), and its own depth test does the rest
   // (never thinned by the governor, as a far crowd is: it's you)
@@ -26568,6 +27373,7 @@ function drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
   BEACH_DRAWN.clear();
   const winKey = map ? `${wcx},${wcy}` : null;
   syncStreetActors(v.actors, now, winKey != null && winKey === _actorWinKey);
+  FIGHTERS = v.fighters && v.fighters.size ? v.fighters : null;
   _actorWinKey = winKey;
   const craft = streetRagCraft(cam, v, wcx, wcy, now);
   if (!ACTORS.size || !map) return;
@@ -30304,7 +31110,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
       // thrown away, 0.58 ms a frame at 1,013 birds" -- sitting three lines above it. Ablating the
       // per-bird loop is what found it: murmur() and the flock gather cost 6.5 ms a frame, the whole
       // draw path 1.1, and the loop body between them 14.8.
-      let bx, by, heading, settle = 0, lift = 0, beatOff = 0, birdRoll = null, perchZ = 0;
+      let bx, by, heading, settle = 0, lift = 0, beatOff = 0, birdRoll = null, perchZ = 0, swim = false;
       let s = 0;                    // the ground branch fills this; see the note above
       if (st.airborne) {
         // ⚠ EVERY BIRD GETS ITS OWN COURSE, ALTITUDE AND PLACE IN THE WINGBEAT, and handing all
@@ -30378,6 +31184,8 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         // on a building's tile the ground is its floor: walked in GLASS (one-world), the Cherry Pit had pigeons on its
         // pit. A bird whose station is there isn't drawn while the flock is down.
         if (map[Math.round(by) - wcy + R]?.[Math.round(bx) - wcx + R]?.bt) continue;
+        // ⚠ IN A PARK'S POND OR FOUNTAIN IT SWIMS: sat on the water line, no walking bob (parkWaterAt).
+        if (!st.airborne) { const W = parkWaterAt(map, R, wcx, wcy, bx, by); if (W) { bx = W.x; by = W.y; perchZ = W.z; swim = true; } }
         }
         // ⚠ AND THE TOUCHDOWN IS EASED OUT OF THE SKEIN RATHER THAN CUT TO THE MILL. The flock
         // itself lands perfectly — its centre reaches the anchor tile at exactly zero altitude, so
@@ -30417,7 +31225,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
           // ⚠ UNLESS THE FLIGHT ALREADY ENDED ON THE LEDGE (legAim): then the skein arrives at the
           // ledge's height and the bird's own spot on it is the only thing left to ease towards.
           if (legAim) perchZ = legAim[2] + (perchZ - legAim[2]) * (1 - settle);
-          else perchZ *= 1 - settle;
+          else if (!swim) perchZ *= 1 - settle;   // a bird landing on park water comes down onto its surface, never under it
           // ⚠ AND THE HEIGHT EASES WITH IT. The flock's own altitude is exactly 0 at both ends of
           // the cycle, so a bird's height at the instant of touchdown is its station-keeping offset
           // and nothing else — carry it across and the last inch of a landing is continuous; drop
@@ -30425,6 +31233,9 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
           lift = sl.lift * settle;
         }
       }
+      // ⚠ A BIRD RAFTING ON OPEN WATER RIDES THE SWELL THE MESH DRAWS (seaPoseAt, the sea's frame is the
+      // window's), or every crest buries it and every trough leaves it hanging: the flicker on the bay.
+      if (!st.airborne && !swim && groundState === 'raft') { const sp = seaPoseAt(bx - wcx, by - wcy, now); if (sp) perchZ += sp.h; }
       // ⚠ AND IT GETS OUT OF OUR WAY, by the same arithmetic the server's contact test applied
       // (birdEvade), so a bird that dived clear in the picture dived clear on the server.
       let evZ = 0;
@@ -30511,13 +31322,14 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         // ⚠ IN MODEL UNITS, not in pixels. It used to be a lift on the card in the texture's own
         // pixels, which the mesh has no use for: a bird standing on real ground rises by a real
         // height. The number is the same fraction of the animal either way.
-        const bob = Math.abs(Math.sin(now * 0.004 + s * 6.28)) * (0.05 + alarm * 0.05) * (1 - settle);
+        const bob = swim || groundState === 'raft' ? 0 : Math.abs(Math.sin(now * 0.004 + s * 6.28)) * (0.05 + alarm * 0.05) * (1 - settle);
+        const gState = swim ? 'raft' : groundState;
         // ⚠ THE SETTLE LIFT IS FOLDED INTO THE BOB, in MODEL units, because that is the one
         // currency both renderers read it in — the mesh multiplies it back into tiles and the
         // canvas multiplies it into pixels, and a height in tiles handed to the canvas path would
         // have to be projected there to mean anything.
-        if (SCATTER_SINK) drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, groundState, heading, bob + lift / FAUNA_TILE);
-        else emitScatterFace(f + (cam.fwdOff || 0), () => drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, groundState, heading, bob + lift / FAUNA_TILE));
+        if (SCATTER_SINK) drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, gState, heading, bob + lift / FAUNA_TILE);
+        else emitScatterFace(f + (cam.fwdOff || 0), () => drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, gState, heading, bob + lift / FAUNA_TILE));
       }
     }
     pEnd();                  // ── end fauna:birds ──
@@ -32165,8 +32977,11 @@ function drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, 
   // The haze band in the solids shader, by each vertex's own distance: a tile's faces stay as the GPU
   // has them. Streaming the band was 1.1M floats a Halcyon cab frame. Its ink and lettering still fade by tile.
   if (keep && RENDER_TUNE.kitFadeGPU > 0 && TUNE.glRetain !== 0) BAY_SINK.kitFade = [cam.sinh, -cam.cosh, FAR + cam.ox * cam.sinh - cam.oy * cam.cosh, v.worldBlend ?? 1];
-  for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
-    const c = map[ry][rx];
+  // The kit's cells, once per map, as the signals' junctions (kitCells): `RENDER_TUNE.kitCells` 0 walks every cell.
+  const KC = kitCells(map), W0 = map[0] ? map[0].length : 0, NK = KC ? KC.length >> 1 : map.length * W0;
+  for (let j = 0; j < NK; j++) {
+    const ry = KC ? KC[2 * j + 1] : (j / W0) | 0, rx = KC ? KC[2 * j] : j % W0;
+    const c = map[ry] && map[ry][rx];
     if (!kitCell(c)) continue;
     const dx = (rx - R) - cam.ox, dy = (ry - R) - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
     // Camera-relative near clip with a tile of slack, as the lamps have: the walkway runs the
@@ -32198,6 +33013,33 @@ function drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, 
   if (KIT_POOL.nf) { KIT_POOL.fade.length = KIT_POOL.nf; BAY_SINK.fades = KIT_POOL.fade; }
 }
 
+// The street kit's cells of a map window, as [rx, ry, ...], made once per map array (drawStreetKitPass). Walking
+// every cell for them was a sixth of the kit's cost on Marrow on foot (sixty-fps.md). Each is still tested.
+const KIT_CELLS = new WeakMap();
+function kitCells(map) {
+  if (RENDER_TUNE.kitCells === 0 || !map || !map.length) return null;
+  let K = KIT_CELLS.get(map);
+  if (K) return K;
+  K = [];
+  for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) if (kitCell(map[ry][rx])) K.push(rx, ry);
+  KIT_CELLS.set(map, K);
+  return K;
+}
+// The junction cells of a map window, as [rx, ry, rx, ry, ...], made once per map array (drawTrafficSignals).
+const SIG_JUNCTIONS = new WeakMap();
+function sigJunctions(map) {
+  if (RENDER_TUNE.sigJunctions === 0 || !map || !map.length) return null;
+  let J = SIG_JUNCTIONS.get(map);
+  if (J) return J;
+  J = [];
+  for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
+    const c = map[ry][rx];
+    if (!c || !c.road || c.bt || c.lk || c.mark === 'gate' || c.ft === 'dust' || c.rdeg != null) continue;
+    if (isJunction(c.rd || '')) J.push(rx, ry);
+  }
+  SIG_JUNCTIONS.set(map, J);
+  return J;
+}
 // The signal pass: one head per arm of every junction in view. Queued into the shared face sink
 // like everything else in the world pass, so a building in front of a junction hides its lights
 // instead of them glowing through it.
@@ -32205,8 +33047,15 @@ function drawTrafficSignals(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
   SIG_POOL.n = 0;
   SIG_WC = [wcx, wcy];
   const DIRV = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
-  for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
-    const c = map[ry][rx];
+  // ⚠ THE JUNCTIONS, ONCE PER MAP (sixty-fps.md, the signals). This walked every cell of the window to find the few
+  // that are junctions, a third of the signals' cost on Marrow on foot. Which cells qualify is a fact about the
+  // cells, so the list is made once per map array (a resend is a new array) and the frame walks only those; each
+  // is still tested below. `RENDER_TUNE.sigJunctions` 0 walks every cell, as before.
+  const J = sigJunctions(map);
+  const W0 = map[0] ? map[0].length : 0, NJ = J ? J.length >> 1 : map.length * W0;
+  for (let j = 0; j < NJ; j++) {
+    const ry = J ? J[2 * j + 1] : (j / W0) | 0, rx = J ? J[2 * j] : j % W0;
+    const c = map[ry] && map[ry][rx];
     // Junctions only, and never on a curve or a dirt track — the same two exclusions the crossings
     // take, for the same reasons (a bend has no arms to govern; a graded track has no signals).
     // ⚠ AND NEVER IN THE SOUTH LOCK: its own gantries are the only signals a driver answers to
@@ -32674,7 +33523,7 @@ const CONTACT_VS = 1.6;          // vertical exaggeration so the projected model
 const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith']);
 // ── HULLS DRAWN AT TRUE SIZE ──────────────────────────────────────────────────
 // The Keel is drawn in the chase view at the scale the helm seats you in her: her own `mPerUnit`
-// over the sea's tile, which is the ruler, at true height: 4.9 m is 0.27 tiles, beside a one-tile
+// over the sea's tile, which is the ruler, at true height: 4.3 m is 0.24 tiles, beside a one-tile
 // shop. At the hydro's framing she was a fifth of her length with a third of her freeboard on a
 // true-size sea, so every crest stood over her deck while the helm, on the same water, was dry. The
 // powerboats keep the framing multiplier below.
@@ -33276,6 +34125,9 @@ const offTileMark = (c) => OFF_TILE_MARKS.has(c.mark);
 // faces reach 3.1 tiles from the tile centre (the hall runs further than the roof slice), so 3 on
 // top of the 0.62 half-width. The near cull grows the lock's footprint by this instead of exempting it.
 const LOCK_REACH = 3;
+// The top of the box the occluder is asked about for a lock tile, in tiles: over its roof (LCK_ROOF_Z 1.02),
+// its barrel and its masts. Too tall only makes a tile harder to call hidden, never wrongly hidden.
+const LOCK_HIDE_Z = 1.4;
 // ── THE HOVER ────────────────────────────────────────────────────────────────
 //
 // The fleet has been hover hardware since it was modelled — lifter pods with shrouds, a cyan
@@ -33340,7 +34192,7 @@ function ownShipBaseWz(cam, v) {
   // `rideZ` is a hull riding the sea (heave plus any air under her), in tiles, handed over by the
   // seat that integrates it — the boat's own sim, so the picture sits on the water the physics used.
   const sunk = v.drakeFloat ? S * DRAKE_DRAFT * v.drakeFloat : 0;
-  const wz = Math.max(natural, floor) + deckLift(cam, v) + hoverLift(v._id || 'own', v, performance.now()) + (v.rideZ || 0) + ownLiftZ()
+  const wz = Math.max(natural, floor) + deckLift(cam, v) + groundLift(v) + hoverLift(v._id || 'own', v, performance.now()) + (v.rideZ || 0) + ownLiftZ()
     // A Drake afloat sits down in the water: DRAKE_DRAFT of her own model height, eased in by the cockpit.
     - sunk;
   // Where the water is on her, for the waterline in gl/solids.js: her keel's resting height before she
@@ -37193,7 +38045,8 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
       // producer is the only place that knows.
       if (sq) GROUND_MESH.push({ p: [WQ(-1, -1, SURF_EPS), WQ(1, -1, SURF_EPS), WQ(1, 1, SURF_EPS), WQ(-1, 1, SURF_EPS)],
         lat: [cl([-1, -1]), cl([1, -1]), cl([1, 1]), cl([-1, 1])], kerb: XKERB,
-        rgb: sq.rgb, a: sq.a * (ctx.globalAlpha == null ? 1 : ctx.globalAlpha), road: surf === 'road' ? 1 : 0 });
+        // road 2: a worn highway, whose surface the ground pass paints in detail (gl/ground.js roadDetail).
+        rgb: sq.rgb, a: sq.a * (ctx.globalAlpha == null ? 1 : ctx.globalAlpha), road: surf === 'road' ? (worn ? 2 : 1) : 0 });
     } else {
       ctx.beginPath(); ctx.moveTo(P0.sx, P0.sy); ctx.lineTo(P1.sx, P1.sy); ctx.lineTo(P2.sx, P2.sy); ctx.lineTo(P3.sx, P3.sy); ctx.closePath(); ctx.fill();
     }
@@ -37240,7 +38093,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
           // pavement band it edges by its own width, and two depth-writing quads on one plane
           // stipple against each other.
           paint: 1,
-          rgb: sk.rgb, a: sk.a * (ctx.globalAlpha == null ? 1 : ctx.globalAlpha), road: surf === "road" ? 1 : 0,
+          rgb: sk.rgb, a: sk.a * (ctx.globalAlpha == null ? 1 : ctx.globalAlpha), road: surf === "road" ? (worn ? 2 : 1) : 0,
           // The ground-tile cache rebuilds this line on replay (its width follows the distance), so
           // the record carries its ends; see gtFinish.
           _e: [a.wx, a.wy, b.wx, b.wy] });
@@ -43766,6 +44619,29 @@ function emitSurfaceText(ctx, cam, pts, tex, vertical, alpha, lift = DECO_LIFT, 
     }
   }
 }
+// ── WORLD TEXT FROM WORLD CORNERS ───────────────────────────────────────────────────────────────
+// `emitSurfaceText` with the quad given in world space (W3's frame, TL,TR,BR,BL as the sign is read)
+// rather than as projected points. The screen-point form has to drop the whole sign once any corner
+// gets within `f` 0.12 of the eye, because `proj` clamps `f` and the round trip through `unproj` is
+// wrong past it. Its callers test the UNFITTED board, so a sign whose board runs wide of its artwork
+// vanished while the lettering was still well inside the frame: O'Toole's roundel went from the
+// pavement whenever its board's far corner swung toward the screen edge. With world corners there is
+// no round trip, the decal layer clips at the near plane per pixel, and the sign stays until it's
+// actually off the screen. The canvas fallback still needs screen points, and keeps the gate.
+// `deep` is spent as emitSurfaceText spends it under signSquare: a depth bias about the eye, done in
+// the decal shader (d.pl), which moves no pixel.
+function emitSurfaceTextAt(ctx, cam, wq, tex, alpha, lift = DECO_LIFT, deep = FACE_EPS) {
+  if (!wq || wq.length < 4 || !tex) return;
+  const wf = fitSignPts(wq, tex);
+  if (!DECAL_SINK || SHAPE_SINK || signShed() || !TUNE.glSign || RENDER_TUNE.glSizeGPU === 0) {
+    const q = wf.map((v) => cam.proj(v[0], v[1], v[2]));
+    if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, lift, false, deep);
+    return;
+  }
+  if (SIGN_TALLY) SIGN_TALLY.gpu++;
+  DECAL_SINK.push({ key: signTexKey(tex), img: tex, alpha, p: wf, cull: true, smooth: true, emit: tex._lit || 0, solid: TUNE.glSignDepth !== 0,
+    rp: wf, rc: wq, rn: 4, pl: deep > 0 ? deep : 0 });
+}
 // ── WHAT EVERY WORLD SIGN DID, AND WHY IT IS COUNTED AT ALL ─────────────────
 //
 // Null on every real frame, and an object only while something is asking. Same shape and the same
@@ -44146,7 +45022,7 @@ function tagFitIn(runs, z0, z1, out, brick, prefer) {
     full: hw >= TAG_HALF_W - 1e-6 && hh >= TAG_HALF_H - 1e-6,
   };
 }
-function tagPatch(segs, V, kx, ky, flank, parts, prefer) {
+function tagPatch(segs, V, kx, ky, flank, parts, prefer, zTop = TAG_Z_MAX, soft = false) {
   const boxes = [];
   for (const sg of segs) {
     if (sg.kind !== 'box' || (sg.yaw || 0)) continue;
@@ -44164,8 +45040,8 @@ function tagPatch(segs, V, kx, ky, flank, parts, prefer) {
     });
   }
   if (!boxes.some((b) => !b.thin)) return null;
-  const cuts = new Set([TAG_Z_MIN, TAG_Z_MAX]);
-  for (const b of boxes) for (const z of [b.z0, b.z1]) if (z > TAG_Z_MIN && z < TAG_Z_MAX) cuts.add(z);
+  const cuts = new Set([TAG_Z_MIN, zTop]);
+  for (const b of boxes) for (const z of [b.z0, b.z1]) if (z > TAG_Z_MIN && z < zTop) cuts.add(z);
   const zs = [...cuts].sort((p, q) => p - q);
   // ⚠ TRIED FRONTMOST FIRST, WHICH IS WHAT MAKES A RECESSED WALL THE FALLBACK RATHER THAN THE
   // ANSWER. A shopfront set back under its own podium is a real wall and a perfectly good place for
@@ -44190,11 +45066,15 @@ function tagPatch(segs, V, kx, ky, flank, parts, prefer) {
       if (hi - lo < 1e-4 || !on.length) { slabs.push(null); continue; }
       // …and nothing of the building's own may stand in front of it, which is a refusal and not a
       // preference for the same reason the kerb props are.
-      const block = here(boxes).filter((b) => b.front > out + 1e-6).map((b) => b.run)
+      // ⚠ `soft` IS A LATER RUNG (see tagPatchAny): a porch post or a pier a tenth of a tile wide
+      // stops refusing the wall and only costs the piece the strip behind it, as a fitting does.
+      const front = here(boxes).filter((b) => b.front > out + 1e-6);
+      const block = front.filter((b) => !(soft && b.thin)).map((b) => b.run)
         .concat(here(hid).map((p) => [p.x0, p.x1]));
       const wall = spansLess(mergeSpans(on.map((b) => b.run)), block);
       if (!wall.length) { slabs.push(null); continue; }
-      slabs.push({ lo, hi, wall, brick: spansLess(wall, here(fit).map((p) => [p.x0, p.x1])) });
+      const soften = soft ? front.filter((b) => b.thin).map((b) => b.run) : [];
+      slabs.push({ lo, hi, wall, brick: spansLess(wall, here(fit).map((p) => [p.x0, p.x1]).concat(soften)) });
     }
     for (let i = 0; i < slabs.length; i++) {
       if (!slabs[i]) continue;
@@ -44209,6 +45089,113 @@ function tagPatch(segs, V, kx, ky, flank, parts, prefer) {
       }
     }
     if (best && best.full) break;
+  }
+  return best;
+}
+
+// ── EVERY WALL TAKES PAINT, ON A LADDER ─────────────────────────────────────────────────────
+//
+// `tagPatch` at arm's reach refused a quarter of the registry's walls outright (418 of 1,656 in
+// walltag), and a refused wall is a tag the player paid for and can't see. Writers don't stop at
+// arm's reach: they stand on the bin, go up the drainpipe, paint round the post. So the solve is
+// asked again, each rung only if the one before found nothing:
+//   1. arm's reach, every blocker a blocker (the old solve, unchanged);
+//   2. the whole height of the wall: a "heaven spot", over an open ground floor or an awning;
+//   3. the same with thin posts and piers soft, so a porch costs the strip behind its post;
+//   4. a round building (`drum`), on the plane tangent to it.
+// Every rung keeps the one rule that matters: the piece is ON something. Nothing here floats paint.
+const TAG_HEAVEN_MAX = 0.9;
+function tagPatchAny(segs, V, kx, ky, flank, parts, prefer) {
+  const P = (zTop, soft) => tagPatch(segs, V, kx, ky, flank, parts, prefer, zTop, soft);
+  let top = TAG_Z_MAX;
+  for (const sg of segs) if (sg.kind === 'box' && !(sg.yaw || 0)) top = Math.max(top, V(sg.z1));
+  top = Math.min(top, TAG_HEAVEN_MAX);
+  return P(TAG_Z_MAX, false) || (top > TAG_Z_MAX + 0.02 ? P(top, false) : null)
+    || P(top, true) || tagClear(segs, V, kx, ky, tagDrum(segs, V, kx, ky))
+    || tagClear(segs, V, kx, ky, tagYawed(segs, V, kx, ky));
+}
+// The drum and turned-face rungs place a piece without slicing the elevation, so they ask this
+// afterwards: does any square box stand in front of the piece across its span and band? If one
+// does the depth buffer hides it, so the candidate is refused rather than buried.
+function tagClear(segs, V, kx, ky, W) {
+  if (!W) return null;
+  const flank = Math.abs(kx) > Math.abs(ky);
+  const ext = W.dir ? Math.abs(W.dir[0]) * W.hw : W.hw;
+  const a0 = W.cx - ext, a1 = W.cx + ext, zb = W.z - W.hh, zt = W.z + W.hh;
+  const reach = W.out + (W.dir ? Math.abs(W.dir[1]) * W.hw : 0) + 1e-4;
+  for (const sg of segs) {
+    if (sg.kind !== 'box' || (sg.yaw || 0)) continue;
+    if (zt <= V(sg.z0) + 1e-6 || zb >= V(sg.z1) - 1e-6) continue;
+    const { cx, cy, hw, fd } = segFit(sg, V);
+    const a = flank ? -cy : cx, r = flank ? fd : hw;
+    if (a + r <= a0 || a - r >= a1) continue;
+    if (cx * kx + cy * ky + hw * Math.abs(kx) + fd * Math.abs(ky) > reach) return null;
+  }
+  return W;
+}
+// "Is there something solid at this model-frame point?" for the tests: the same box, turned box and
+// drum sums `segContains` uses, so a gate can ask whether a piece has a wall right behind it.
+export function tagMassAt(m, seed, fh, h, lx, ly, z) {
+  const V = (p) => (p ? p[0] * fh + p[1] * h + p[2] : 0);
+  for (const sg of shapeForModel(m, seed) || []) {
+    if (sg.kind !== 'box' && sg.kind !== 'drum') continue;
+    if (z < V(sg.z0) - 1e-6 || z > V(sg.z1) + 1e-6) continue;
+    if (segContains(sg, lx, ly, V)) return true;
+  }
+  return false;
+}
+// 5. A turned box (a bowl's segments, a terminal's wings, a tower's twisted floors) is a flat wall
+// at an angle. The piece goes flat on the face that looks most this way (within 55°), turned to
+// lie along it: `dir` is that face's run in the wall's (along, out) coordinates, which
+// drawWallTags lays the quad on. The frontmost such face wins, since anything behind it is hidden.
+function tagYawed(segs, V, kx, ky) {
+  const flank = Math.abs(kx) > Math.abs(ky);
+  const toRun = (x, y) => [flank ? -y : x, x * kx + y * ky];
+  let best = null;
+  for (const sg of segs) {
+    if (sg.kind !== 'box' || !(sg.yaw || 0)) continue;
+    const z0 = Math.max(TAG_Z_MIN, V(sg.z0)), z1 = Math.min(TAG_HEAVEN_MAX, V(sg.z1));
+    if (!(z1 - z0 >= TAG_MIN_HALF_H * 2)) continue;
+    const f = segFit(sg, V), c = Math.cos(sg.yaw), sn = Math.sin(sg.yaw);
+    // the four faces: normal, half-depth to it, and the tangent with its half-length
+    for (const [nx, ny, d, tx, ty, L] of [
+      [c, sn, f.hw, -sn, c, f.fd], [-c, -sn, f.hw, sn, -c, f.fd],
+      [-sn, c, f.fd, c, sn, f.hw], [sn, -c, f.fd, -c, -sn, f.hw]]) {
+      if (nx * kx + ny * ky < 0.57) continue;
+      const hw = Math.min(TAG_HALF_W, L - TAG_WALL_MARGIN);
+      if (!(hw >= TAG_MIN_HALF_W)) continue;
+      const [a, out] = toRun(f.cx + nx * d, f.cy + ny * d);
+      const [da, dout] = toRun(tx, ty);
+      const hh = Math.min(TAG_HALF_H, (z1 - z0) * 0.5);
+      const cand = { out, hw, hh, z: clamp(TAG_MID_Z, z0 + hh, z1 - hh), cx: a, dir: [da, dout], score: hw * hh, full: false };
+      if (!best || cand.out > best.out + 0.02 || (cand.out > best.out - 0.02 && cand.score > best.score)) best = cand;
+    }
+  }
+  return best;
+}
+// A drum (a lathed tower, a tank) has no flat wall, so the piece goes on the plane tangent to it on
+// this wall's side, at the widest radius the band crosses. A flat quad tangent to a convex body is
+// outside it everywhere but the line it touches, so this can't bury paint, and at a piece's width
+// against a tower's radius the gap at its ends is a couple of centimetres. The drum's `n` sides are
+// a polygon inside its radius, so the tangent at the radius clears them too.
+function tagDrum(segs, V, kx, ky) {
+  let best = null;
+  const flank = Math.abs(kx) > Math.abs(ky);
+  for (const sg of segs) {
+    if (sg.kind !== 'drum') continue;
+    const d0 = V(sg.z0 || sg.wz0), d1 = V(sg.z1 || sg.wz1);
+    const z0 = Math.max(TAG_Z_MIN, d0), z1 = Math.min(TAG_HEAVEN_MAX, d1);
+    if (!(z1 - z0 > TAG_MIN_HALF_H * 2)) continue;
+    const zb = z0, zt = Math.min(z1, zb + TAG_HALF_H * 2);
+    const rAt = (z) => { const t = clamp((z - d0) / Math.max(1e-6, d1 - d0), 0, 1); return V(sg.rb) + (V(sg.rt) - V(sg.rb)) * t; };
+    const r = Math.max(rAt(zb), rAt(zt));
+    const hw = Math.min(TAG_HALF_W, r * 0.6);
+    if (!(hw >= TAG_MIN_HALF_W)) continue;
+    const cx = V(sg.cx || sg.dx), cy = V(sg.cy || sg.dy);
+    const c = { out: cx * kx + cy * ky + r, hw, hh: (zt - zb) * 0.5, z: (zb + zt) * 0.5, cx: flank ? -cy : cx, score: 0, full: false };
+    // the biggest piece first, and lower beats higher: a water tower's tank is a famous spot, its leg isn't
+    c.score = c.hw * c.hh * (1 - 0.5 * Math.min(1, c.z / TAG_HEAVEN_MAX));
+    if (!best || c.score > best.score) best = c;
   }
   return best;
 }
@@ -44303,7 +45290,7 @@ function drawWallTags(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, ent, gft) 
     // biome's own box at the footprint — so the footprint IS the wall, and refusing here would take
     // the paint off every unnamed building in the city to fix the named ones.
     const W = segs && segs.length
-      ? tagPatch(segs, V, kx, ky, flank, tagWallParts(m, fh, h, seed, flank), side)
+      ? tagPatchAny(segs, V, kx, ky, flank, tagWallParts(m, fh, h, seed, flank), side)
       : tagFitIn([[-fh, fh]], zLo, zHi, fh, 1, side);
     // ⚠ AND A WALL WITH NOWHERE CLEAN GETS NOTHING. The derived kit's own scribble has followed this
     // rule since it learned to search; the player's words follow it for the same reason and one
@@ -44314,9 +45301,14 @@ function drawWallTags(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, ent, gft) 
     // ⚠ THE SIGN IS APPLIED HERE AND NOWHERE ELSE — see the ⚠ on `s`. Everything above answers in
     // the model's own run coordinates and the quad is built in the tag's.
     const cx = s > 0 ? W.cx : -W.cx;
+    // A piece on a turned face (`tagYawed`) runs along that face, not along the wall's axis:
+    // `dir` is the face's own run in (along, out), stood off along the face's own normal.
+    const ta = W.dir ? (s > 0 ? W.dir[0] : -W.dir[0]) : 1, to = W.dir ? W.dir[1] : 0;
+    const na = W.dir ? -to * Math.sign(ta || 1) : 0, no = W.dir ? Math.abs(ta) : 1;
+    const corner = (u, z) => [cx + ta * u + na * FACE_EPS, (W.dir ? W.out : out) + to * u + no * (W.dir ? FACE_EPS : 0), z];
     const pts = [
-      [cx - hw, out, W.z + W.hh], [cx + hw, out, W.z + W.hh],
-      [cx + hw, out, W.z - W.hh], [cx - hw, out, W.z - W.hh],
+      corner(-hw, W.z + W.hh), corner(hw, W.z + W.hh),
+      corner(hw, W.z - W.hh), corner(-hw, W.z - W.hh),
     ].map(([lx, ly, lz]) => { const [wx, wy] = facePt(dx, dy, lx, ly, E); return cam.proj(wx, wy, lz); });
     if (!pts.every((q) => q && q.f > 0.12)) continue;
     if (Math.abs(pts[1].sx - pts[0].sx) + Math.abs(pts[1].sy - pts[0].sy) < TAG_MIN_PX) continue;
@@ -44332,7 +45324,9 @@ function drawWallTags(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, ent, gft) 
     const face = TAG_FACES.includes(String(t && t.f)) ? String(t.f) : null;
     const hand = face ? 'throw' : TAG_HANDS_PLAYER.includes(String(t && t.h)) ? String(t.h) : tagHandForPlayer(t.v | 0);
     // `t.x` is the special finish (TAG_FINISHES), drawn only on a throw-up; the bake checks it
-    const tex = bakeTagText(t.t, t.r, /^#[0-9a-f]{6}$/i.test(String(t.c || '')) ? t.c : '#b8f03a', night > 0.5 ? 1 : 0, (t.v | 0), 3, hand, face, true, t.x || null);
+    // `t.b` is what it's painted on ({ k, c }, TAG_BACKS); absent, the bake rolls it off the wall,
+    // and a tag with no colour of its own rolls its body colour the same way (tagInkFor).
+    const tex = bakeTagText(t.t, t.r, /^#[0-9a-f]{6}$/i.test(String(t.c || '')) ? t.c : tagInkFor(t.v | 0), night > 0.5 ? 1 : 0, (t.v | 0), 3, hand, face, true, t.x || null, t.b || null);
     if (!tex) continue;
     // ⚠ `onCanvas` IS FALSE AND `pull` IS THE DEFAULT HAIR. There is no board under a tag — the paint
     // is on the wall, and the wall is in the mesh — so this is the case `emitSurfaceText` calls its
@@ -47269,7 +48263,7 @@ export {
   clamp, clipToAperture, cssRgb, dRand, decoHidden, derivedStyle, detailQuad, dish, doorReveal,
   draw3DBoxAt, drawBarrelRoof, drawBrandBand, drawFacetDrum, drawGargoyle, drawPriceBoard, drawRing,
   drawSmoke, dripStain, dutyPhase, easeIO, emitDecoFill, emitFace, emitFlat, emitLightRunner,
-  emitRecessBay, emitSurfaceText, emitWire, facePals, facePt, faceY, faceYaw, frac, glowPool,
+  emitRecessBay, emitSurfaceText, emitSurfaceTextAt, emitWire, facePals, facePt, faceY, faceYaw, frac, glowPool,
   groundPaint, hanziFor, helideck, helixRunner, hexRgb, hfChrome, hfGlass, hoistLine, keptOnCanvas,
   latticeBoom, latticeTower, lightBeam, litStyle, markHidden, marqueeBand, mast, mix, motionOn, motionPhase,
   moveSeg, movingBox, mullions, nearOrMesh, neonBlade, perchBird, placeModern, powerNight,
@@ -48059,6 +49053,15 @@ function apertureHidden(wx, wy, half) {
     if (Math.abs(d) <= t[1] + w[1]) return false;
   }
   return true;
+}
+// the last frame's aperture, for the Modelshop (roombench.js): the eye and each way out's wedge, or null
+export function apertureLast() { return APER; }
+// The same test for a building's arm, counted apart (aperArm/aperArmSkip) so the profiler says what it saved.
+// `half` at least the tile: a building's model can lean over its tile's edge.
+function apertureArmHidden(wx, wy, half) {
+  const hid = apertureHidden(wx, wy, Math.max(0.5, half || 0) + 0.15);
+  if (PERF.on) { PERF.n.aperArm = (PERF.n.aperArm || 0) + 1; if (hid) PERF.n.aperArmSkip = (PERF.n.aperArmSkip || 0) + 1; }
+  return hid;
 }
 // A slab at our own depth hides nothing. One number, shared by every reader of the field, so the
 // contact that vanishes and the own ship that gets clipped can never disagree about the margin.
@@ -52193,10 +53196,16 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // Keyed on the map ARRAY's identity (a recentre or a governor slice is a new array) plus the two
   // tunables the cell reads. ⚠ Nothing may push to or mutate the cached list.
   if (v.skyline) noteSkyline(v.skyline);
-  const glKey = glOn ? { map, wcx, wcy, foot: RENDER_TUNE.bldgFoot, legacy: RENDER_TUNE.legacyArms, sky: SKYLINE_GEN } : null;
+  // ── FROM HIGH UP, THE CITY PAST THE WINDOW AS MASS ──
+  // A view the server sent the far blocks (a window on a high floor), with the eye high: every
+  // building's mass is kept to BLOCKS_FAR instead of dissolving at FAR, and the blocks past the
+  // window are drawn as mass only. Signs, lights and arms still stop at FAR, which is the low detail.
+  // A view that wasn't sent them (a cockpit) keeps FAR, or its window's edge would be a hard line.
+  const BLOCKS_ON = RENDER_TUNE.farBlocks !== 0 && glOn && hasFarBlocks(v.skyline) && cam.EH >= BLOCKS_EYE_STOREYS * FLOOR_Z;
+  const glKey = glOn ? { map, wcx, wcy, foot: RENDER_TUNE.bldgFoot, legacy: RENDER_TUNE.legacyArms, sky: SKYLINE_GEN, blocks: BLOCKS_ON } : null;
   const glPrev = glOn ? GL_CELL_CACHE.get(GL_ID) : null;
   const glHit = !!glPrev && glPrev.map === map && glPrev.wcx === wcx && glPrev.wcy === wcy
-    && glPrev.foot === glKey.foot && glPrev.legacy === glKey.legacy && glPrev.sky === glKey.sky;
+    && glPrev.foot === glKey.foot && glPrev.legacy === glKey.legacy && glPrev.sky === glKey.sky && glPrev.blocks === glKey.blocks;
   GL_CELLS = glOn ? (glHit ? glPrev.cells : []) : null;
   GL_TAKEN = glOn ? (glHit ? glPrev.taken : new Set()) : null;
   SPRITE_SINK = glOn ? [] : null;
@@ -52271,7 +53280,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
         GL_TAKEN.add(c);
         // A skyline tower fades at its own reach: the shader dissolves over FAR − jit, so a negative
         // jit pushes the band out. See noteSkyline.
-        if (skyReach(c)) cell.jit = SKYLINE_BASE_FAR - skyReach(c);
+        if (skyReach(c)) cell.jit = SKYLINE_BASE_FAR - Math.max(skyReach(c), BLOCKS_ON ? BLOCKS_FAR : 0);
+        else if (BLOCKS_ON) cell.jit = SKYLINE_BASE_FAR - BLOCKS_FAR;
         cell.gx = rx - R; cell.gy = ry - R;
         GL_CELLS.push(cell);
       }
@@ -52407,7 +53417,13 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // which tile baked it first, skipping one changes the far scatter on screen.
     const sideHW = TUNE.frustum && TUNE.sideCull && TUNE.bakeTileFree ? sideCullHW(c, wild) : 0;
     const off = !!(TUNE.frustum && ((c.bt && !c.mark && offCanvasLaterally(cam, dx, dy, _frameW, groupReach(c)))
-      || (sideHW > 0 && offCanvasLaterally(cam, dx, dy, _frameW, sideHW, FRUSTUM_PAD_PX + _frameBankPad))));
+      || (sideHW > 0 && offCanvasLaterally(cam, dx, dy, _frameW, sideHW, FRUSTUM_PAD_PX + _frameBankPad))))
+      // Inside under a roof: a building no pane or street door looks onto runs no arm, as one off the side of the canvas
+      // doesn't (apertureFrame), and nor does a mark or a dressed ground tile (the Media Lot's wall, a park, a battery:
+      // most of what the arms cost indoors). Its mass is the GL pass's and still stands. A lock is asked with its reach;
+      // the Echelon moves and a berth's reach isn't measured, so both are left alone.
+      || !!(APER && TUNE.apertureArms !== 0 && c.mark !== 'yacht' && c.mark !== 'berth'
+        && apertureArmHidden(wx, wy, c.mark === 'lock' ? LOCK_REACH + 0.62 : groupReach(c)));
     if (off && PERF.on) PERF.n.offscreen++;
     // GLASS Lite: a building the bake holds runs no arm. Its mesh comes from the bake through the GL
     // pass (deps.bakedFaces), and its signs, lights and masts are pushed here, faded as the arm's
@@ -52448,14 +53464,19 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   if (SKYLINE.size) for (const t of SKYLINE.values()) {
     const gx = t.x - wcx, gy = t.y - wcy;
     if (Math.abs(gx) <= R && Math.abs(gy) <= R) continue;
+    if (t.lo && !BLOCKS_ON) continue;
     if (gx * gx + gy * gy > (t.reach + 2) * (t.reach + 2)) continue;
     const c = t.c, seed = tileSeed(t.x, t.y);
     if (GL_CELLS && !glHit) {
       const m = modelFor(c);
-      GL_TAKEN.add(c);
-      GL_CELLS.push({ gx, gy, c, m, seed, wx: t.x, wy: t.y, jit: SKYLINE_BASE_FAR - t.reach,
-        h: floorHeight(c, seed), fh: (BUILDING_FOOT + frac(seed + 2) * 0.06) * RENDER_TUNE.bldgFoot, E: faceVec(c.ent) });
+      if (m) {
+        GL_TAKEN.add(c);
+        GL_CELLS.push({ gx, gy, c, m, seed, wx: t.x, wy: t.y, jit: SKYLINE_BASE_FAR - Math.max(t.reach, BLOCKS_ON ? BLOCKS_FAR : 0),
+          h: floorHeight(c, seed), fh: (BUILDING_FOOT + frac(seed + 2) * 0.06) * RENDER_TUNE.bldgFoot, E: faceVec(c.ent) });
+      }
     }
+    // A far block is its mass alone: no arm, no signs, no lights.
+    if (t.lo) continue;
     const dx = gx - cam.ox, dy = gy - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
     if (f <= VISIBLE_NEAR_F || f > t.reach) continue;
     const alpha = smoothstep((t.reach - f) / HAZE_BAND) * (v.worldBlend ?? 1);
@@ -52917,6 +53938,13 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // reason. Painted on the canvas it had no depth and showed through every building and through
     // the aircraft in the chase view. The 2-D painter keeps the old sorted-canvas drawer.
     if (it.c.mark === 'lock') {
+      // ⚠ HIDDEN, IT'S SKIPPED (sixty-fps.md, the marks). A lock tile is on OFF_TILE_MARKS, so FAR doesn't cut it,
+      // and from the street on foot at Marrow its eleven tiles, 13 to 17 tiles off behind rows of buildings, were
+      // about 2.4 ms of a frame's arms. So a tile well clear of the eye asks the occluder as the gate does, with a
+      // box as wide as everything the tile can draw (its half-width and LOCK_REACH) and as tall as its masts
+      // (LOCK_HIDE_Z): covered, nothing of it can show. Inside that reach it always draws, for the roof over your rig.
+      if (GL_CELLS && RENDER_TUNE.lockHide !== 0 && eyeRange(cam, it.dx, it.dy) > LOCK_REACH + 2
+        && markHidden(cam, it.dx, it.dy, LOCK_HIDE_Z, 0.62 + LOCK_REACH)) continue;
       // With marksGPU its faces go over for the shader to turn to the eye, and its halls are kept (markKept).
       if (BAY_SINK && TUNE.glBay !== 0 && RENDER_TUNE.marksGPU > 0) {
         markEnvFrame(night, sun, sky);
@@ -53044,7 +54072,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // through is a worse picture than either half, so that branch keeps the arrangement that
       // always shipped: one closure, hull first, fittings painted over it.
       if (toSolid) {
-        drawYacht(ctx, cam, yx, yy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.seed, night, alpha, now, it.c.wake, it.c.heading, sun, { fittings: true });
+        drawYacht(ctx, cam, yx, yy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.seed, night, alpha, now, it.c.wake, it.c.heading, sun, { fittings: true, gw: it.c.gw });
         if (v.padDome) drawYachtPadDome(ctx, cam, yx, yy, hr, now, alpha, v.padDome.armed);
       } else {
         // ⚠ THE REASON IS DECLARED TWICE BECAUSE THE TALLY IS TAKEN TWICE — once when this closure is
@@ -53052,7 +54080,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
         // `emitFace` has no sink left and runs its callback straight through. Name only the outer one
         // and the hundred-odd strokes and lamps inside it are counted as anonymous residue.
         const paint = () => keptOnCanvas('yacht', () => {
-          drawYacht(ctx, cam, yx, yy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.seed, night, alpha, now, it.c.wake, it.c.heading, sun, {});
+          drawYacht(ctx, cam, yx, yy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.seed, night, alpha, now, it.c.wake, it.c.heading, sun, { gw: it.c.gw });
           if (v.padDome) drawYachtPadDome(ctx, cam, yx, yy, hr, now, alpha, v.padDome.armed);
         });
         keptOnCanvas('yacht', () => emitFace(od, paint));
@@ -53073,7 +54101,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       let toSolid = !!(OWNSHIP_SINK && TUNE.glShip !== 0);
       if (toSolid) {
         const mark = OWNSHIP_SINK.length;   // ⚠ this ship's own mark, never zero — the rig is in here too
-        try { drawFreighter(ctx, cam, it.dx, it.dy, fwd, quay, B, night, alpha, now, sun, { collect: true }); }
+        try { drawFreighter(ctx, cam, it.dx, it.dy, fwd, quay, B, night, alpha, now, sun, { collect: true, keep: it.c }); }
         catch { OWNSHIP_SINK.length = mark; toSolid = false; }
       }
       if (toSolid) drawFreighter(ctx, cam, it.dx, it.dy, fwd, quay, B, night, alpha, now, sun, { fittings: true });
@@ -53170,6 +54198,10 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       }
       if (l) continue;
     }
+    // Out in the wildlands the cliffs are the ground's own height (gl/ground-height.js): the floor
+    // draws them as rock faces, so the old massif box isn't drawn over them. A region's authored
+    // cliffs keep their massif (the height is 0 there).
+    if (it.c.hi && !it.c.bt && GROUND_MESH && RENDER_TUNE.groundZ !== 0 && wildCliffOff(it.wx, it.wy)) continue;
     if (it.c.hi && !it.c.bt) {
       // The relief's own far interior tiles take one quad (drawFlatCap); every rim, and anything near,
       // the full massif.
@@ -53454,7 +54486,10 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // The street kit first: it is the ground the lamps and the people stand on. ⚠ NOT UNDER THE PEOPLE'S
   // HEIGHT GATE BELOW. The ground pass leaves its pavement off wherever the kit is on, at any height,
   // so gated it left bare black roads from about 67 m up, and took 24 m bridges with it.
+  // The street's parts are marked apart (street:kit, :lamps, :signals, :actors, :rooms) so a profile says which costs.
+  pBegin('street:kit');
   if ((v.worldBlend ?? 1) > 0.02) drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, sky);
+  pEnd();
   // THE PEOPLE. Queued into the same face sink for the same reason the AA sites are: a figure on
   // the far pavement must be hidden by the building between you and them, not painted over it.
   // Height-gated — a person is sub-pixel from anything but a low pass, and at cruise this is a few
@@ -53465,10 +54500,15 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // under it. Both are height-gated for the same reason — three lamps on a 9px head resolve to a
     // single ambiguous dot from anything but a low pass, and a dot that changes colour reads as a
     // rendering fault rather than as a traffic light.
-    drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR);
-    drawTrafficSignals(ctx, cam, v, map, R, wcx, wcy, night, now, FAR);
+    pBegin('street:lamps'); drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR); pEnd();
+    pBegin('street:signals'); drawTrafficSignals(ctx, cam, v, map, R, wcx, wcy, night, now, FAR); pEnd();
     // GLASS Lite leaves the people out: each is a mesh posed on the CPU every frame.
+    pBegin('street:actors');
     if (!LITE || TUNE.liteLife) drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR);
+    // enemies are drawn on Lite too: something that can start a fight is never left out
+    if (v.foes) drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR);
+    pEnd();
+    pBegin('street:rooms');
     // The corridor's own figure. Outside the ACTORS map entirely, so an empty city population never
     // suppresses them — 'drawStreetActors' returns early on an empty set and this must not ride it.
     drawRoadside(ctx, cam, v, wcx, wcy, night, now, FAR);
@@ -53476,6 +54516,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     drawSelfFigure(ctx, cam, v, wcx, wcy, night, now, FAR);
     // and the people of a room you're walking in GLASS (freelook-view.js, one-world phase C)
     drawRoomPeople(ctx, cam, v, wcx, wcy, night, now, FAR);
+    pEnd();
   }
   pEnd();                      // ── end world:street ──
   // THE GEESE. Its own sub-phase rather than a line inside world:street, because that block is
@@ -53483,7 +54524,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // visible from a cockpit. The gate is a property of the STATE, so drawGeese owns both.
   pBegin('world:fauna');
   // the recorded sea at the nearest shore, placed on the water (field-audio.js)
-  try { shoreAudioFrame(map, R, wcx, wcy, wcx + cam.ox, wcy + cam.oy, v.wind || 0); } catch { /* audio is never load-bearing */ }
+  try { shoreAudioFrame(map, R, wcx, wcy, wcx + cam.ox, wcy + cam.oy, shoreSea(wcx, wcy)); } catch { /* audio is never load-bearing */ }
   // the frogs on the nearest marsh, louder after dark (field-audio.js)
   try { marshAudioFrame(map, R, wcx, wcy, wcx + cam.ox, wcy + cam.oy, v.hour ?? 12); } catch { /* audio is never load-bearing */ }
   // GLASS Lite leaves the birds and hounds out: the flock search alone was a quarter of a frame.
@@ -53526,8 +54567,10 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       applyCabinStreetLight();
       if (STROKE_SINK) STROKE_SINK.deep = true;
       if (DECAL_SINK) DECAL_SINK.atlas = TUNE.glDecalAtlas;
+      // The wind in the park trees rides on the bay list, as the marks' frame does (context.js uploadSolids).
+      if (BAY_SINK && GL_PARK_TREES) BAY_SINK.treeWind = treeWind(v);
       pBegin('gl:hook');
-      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorSplit: TUNE.glMirrorSplit, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.
@@ -53557,6 +54600,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
         // The rooms inside the buildings near the eye, picked here (glass/interiors-near.js) and drawn in this
         // scene by gl/interiors.js. Null when the view has none, which is every view but one on foot.
         interiors: interiorUpload(v, cam),
+        // inside, the city past the glass as the worker painted it (gl/pano.js); null on every other view
+        pano: v.pano ? panoUpload(v) : null,
         // A balcony room's spot in its own building (room-view.js roomCut): the view out of that room keeps the
         // building and leaves this box out of it. Null for every other view.
         cut: v.roomCut || null });
@@ -58356,6 +59401,73 @@ function drawYacht(ctx, cam, dx, dy, fh, seed, night, alpha, now, wake, heading,
     }
   }
 
+  // ── Alongside: her boarding door, the accommodation ladder down to the pier, fenders and lines ──
+  // `opts.gw` is the way to the pier the gangway is lowered to (plugins/yacht dockTo, flags.entrance, sent on her cell
+  // as `gw`). Only alongside a beam: a pier off her bow or stern gets the lines and no ladder. The ladder's foot and the
+  // lines' far ends are on the pier, so they're placed in the world and don't ride the swell with her; their tops do.
+  // ⚠ STROKES AND FLAT QUADS ONLY, as every fitting here is: nothing a collision should meet, and no face in YACHT_FACES,
+  //   which is built once and would keep a gangway after she sailed.
+  const GW = opts.gw ? yachtGangway(heading, opts.gw) : null;   // yacht-hull.js: the one sum the walker climbs too
+  if (GW) {
+    const { s, abeam, toPier } = GW;
+    const QZ = QUAY_Z;   // the quay deck over the water, world z (waterfront.js lays its nosing there)
+    const onPier = (ox, oy, z = QZ) => { const w = W(ox, oy); return [w[0], w[1], z]; };
+    const rope = 'rgba(222,212,186,0.95)', white = 'rgba(244,246,248,0.98)', teak = 'rgba(150,104,62,1)', chrome = 'rgba(214,222,230,0.98)';
+    const pull = { lift: FACE_EPS, pull: FACE_EPS };
+    // the lines: bow and stern lines out ahead and astern, and two springs crossing to the door, each sagging a little
+    const line = (a, b) => {
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.min(a[2], b[2]) + (Math.abs(a[2] - b[2]) * 0.2)];
+      emitWire(ctx, cam, a, m, 1.6, rope, alpha, pull); emitWire(ctx, cam, m, b, 1.6, rope, alpha, pull);
+    };
+    const bit = (oy) => { const [hb, sz] = hbsz(oy); return wv(s * hb * 0.78, oy, sz + 0.006); };
+    line(bit(-0.98), onPier(s * (toPier + 0.06), -1.32));
+    line(bit(0.74), onPier(s * (toPier + 0.06), 1.06));
+    line(bit(-0.62), onPier(s * (toPier + 0.04), YACHT_GANGWAY_OY + 0.12));
+    line(bit(0.36), onPier(s * (toPier + 0.04), YACHT_GANGWAY_OY - 0.12));
+    // the fenders: fat white cylinders hung over her side on short lines, where she lies against the pier
+    for (const oy of [-0.7, -0.35, 0.05, 0.4, 0.7]) {
+      const [hb, sz] = hbsz(oy), x = s * (hb + 0.006);
+      yWire([s * hb * 0.95, oy, sz], [x, oy, 0.045], 0.8, rope, alpha);
+      yWire([x, oy, 0.045], [x, oy, 0.014], 7, white, alpha);
+    }
+    if (abeam) {
+      const oy0 = YACHT_GANGWAY_OY, hw = YACHT_GANGWAY_W / 2, t0 = YACHT_TIERS[0], [hbD, szD] = hbsz(oy0);
+      // the door: a lit opening in the deckhouse's side, framed in chrome
+      const dz0 = t0.z0, dz1 = t0.z0 + 2.2 / M_Z, dx0 = s * (t0.hw + 0.001);
+      const door = [wv(dx0, oy0 - hw, dz0), wv(dx0, oy0 + hw, dz0), wv(dx0, oy0 + hw, dz1), wv(dx0, oy0 - hw, dz1)];
+      emitDecoFill(ctx, cam, door, isNight ? 'rgba(255,214,160,0.95)' : 'rgba(40,46,54,0.9)', alpha, FACE_EPS, 'yacht');
+      yLine([[dx0, oy0 - hw, dz0], [dx0, oy0 - hw, dz1], [dx0, oy0 + hw, dz1], [dx0, oy0 + hw, dz0]], 1.6, chrome, alpha);
+      // the ladder: from her rail at the door down to a landing on the pier, a tread every 22 cm of its slope
+      const top = [GW.topOx, GW.topZ], foot = [GW.footOx, QZ];
+      const T = (k, side) => {   // a point on the ladder, k 0 at the top to 1 at the foot, on one stringer
+        const ox = top[0] + (foot[0] - top[0]) * k, oy = oy0 + side * hw;
+        const w = W(ox, oy), zTop = lift(top[0], oy, top[1]), z = zTop + (foot[1] - zTop) * k;
+        return [w[0], w[1], z];
+      };
+      const n = 18;
+      for (let i = 0; i <= n; i++) {
+        const k0 = i / n, k1 = Math.min(1, k0 + 0.35 / n);
+        emitDecoFill(ctx, cam, [T(k0, -0.9), T(k0, 0.9), T(k1, 0.9), T(k1, -0.9)], teak, alpha, FACE_EPS, 'yacht');
+      }
+      for (const side of [-1, 1]) {
+        emitWire(ctx, cam, T(0, side), T(1, side), 2.4, 'rgba(60,64,70,1)', alpha, pull);   // the stringer
+        // the handrail on stanchions, a hand's height over the treads, lit along its foot at night
+        const up = (p) => [p[0], p[1], p[2] + 0.95 / M_Z * SZ];
+        emitWire(ctx, cam, up(T(0, side)), up(T(1, side)), 1.6, chrome, alpha, pull);
+        for (let k = 0; k <= 1.0001; k += 0.25) emitWire(ctx, cam, T(k, side), up(T(k, side)), 1.1, chrome, alpha, pull);
+      }
+      // a lamp over the door, and its light on the treads, so the way aboard is lit after dark
+      if (isNight) {
+        yLamp(dx0 + s * 0.002, oy0, dz1 + 0.004, '255,226,180', alpha, (f) => clamp(1.4 / f, 0.5, 2.4));
+        const mid = T(0.5, 0);
+        glowPool(ctx, cam, mid[0], mid[1], mid[2], '255,214,160', 8, alpha * 0.45);
+      }
+      // the landing at its foot, on the pier, and the gap in her rail where it comes aboard
+      const L0 = s * (toPier + 0.07), L1 = s * (toPier + 0.11);
+      emitDecoFill(ctx, cam, [onPier(L0, oy0 - hw, QZ + 0.002), onPier(L1, oy0 - hw, QZ + 0.002), onPier(L1, oy0 + hw, QZ + 0.002), onPier(L0, oy0 + hw, QZ + 0.002)], teak, alpha, FACE_EPS, 'yacht');
+    }
+  }
+
   // ── Night dressing — cabin glow through the glass, helipad wash, running lights, sidelights ──
   if (isNight) {
     const gp = (ox, oy, z, col, r, a) => { const w = W(ox, oy); glowPool(ctx, cam, w[0], w[1], z * SZ, col, r, a); };
@@ -58702,6 +59814,28 @@ function drawFreighter(ctx, cam, dx, dy, fwd, quay, B, night, alpha, now, sun, o
   const heelZ = (B.heel || 0) * ((fwd[1] * quay[0] - fwd[0] * quay[1]) >= 0 ? 1 : -1);
   const W = (ox, oy) => [cx - oy * hdg[0] + ox * side[0], cy - oy * hdg[1] + ox * side[1]];
   const wv = (ox, oy, z) => { const w = W(ox, oy); return [w[0], w[1], z + ox * heelZ]; };
+  // ⚠ KEPT ON THE GPU, MOVED BY A MATRIX (sixty-fps.md, the hulls). Collected, she was about 300 faces
+  // lit on the CPU and streamed every frame, and on Marrow on foot the biggest share of the loose solids.
+  // Her faces change only with her hull, her boxes, her heading and heel, the light and the window's
+  // centre, so they're built once per `key` and kept as a group (ownGroup); along her track the group is
+  // moved by a translation (`xf`) and faded by its alpha (`ka`). A TRANSLATION ONLY: the solids shader adds
+  // the recentre shift before uGroupM, so a turn in the matrix would turn the shift too. The light is
+  // stepped (SHIP_KEEP_STEP) so a moving sun rebuilds her every few seconds, not every frame.
+  // `RENDER_TUNE.shipKeep` 0 streams her as before.
+  const gox = cam.ox || 0, goy = cam.oy || 0;
+  const keepCell = opts.collect && opts.keep && OWNSHIP_SINK && BAY_SINK && BAY_SINK.wc && TUNE.glRetain !== 0 && RENDER_TUNE.shipKeep !== 0 ? opts.keep : null;
+  let keepKey = null;
+  if (keepCell) {
+    const lt = shipKeepLight(sun, night), wc = BAY_SINK.wc;
+    keepKey = (B.ship | 0) + '|' + B.aboard + '|' + hdg[0] + ',' + hdg[1] + '|' + heelZ + '|' + lt.key + '|' + wc[0] + ',' + wc[1];
+    const K = SHIP_KEEP.get(keepCell);
+    if (K && K.key === keepKey) {
+      const tx = cx + gox - K.x, ty = cy + goy - K.y;
+      if (K.xf[12] !== tx || K.xf[13] !== ty) { K.xf = K.xf.slice(); K.xf[12] = tx; K.xf[13] = ty; }
+      ownGroup(K.recs, A, K.xf);
+      return;
+    }
+  }
 
   const LOA = 4.6, BOW = -LOA * 0.5, DK = BERTH_DECK, WL = 0;
   const OY = (t) => BOW + t * LOA;
@@ -58851,15 +59985,8 @@ function drawFreighter(ctx, cam, dx, dy, fwd, quay, B, night, alpha, now, sun, o
   // ⚠ COLLECTED BEFORE THE CULL AND BEFORE THE NEAR CLIP: both are answers about where the eye is,
   // so culling first makes the surviving SHAPE a function of the camera, and a depth buffer clips
   // in three dimensions against the real frustum for nothing.
-  let toSun = null;
-  if (sun && sun.elev > 0.02 && night < 0.35) {
-    const e = clamp(sun.elev, 0, 1), hz = Math.sqrt(Math.max(0, 1 - e * e));
-    const m = Math.hypot(sun.dir[0] * hz, sun.dir[1] * hz, e) || 1;
-    toSun = [sun.dir[0] * hz / m, sun.dir[1] * hz / m, e / m];
-  }
+  const { toSun, dim, glow } = keepCell ? shipKeepLight(sun, night) : shipLight(sun, night);
   const camPos = [cam.ex || 0, cam.ey || 0, cam.EH];
-  const dim = 1 - clamp(night, 0, 1) * 0.55;
-  const glow = clamp((night - 0.3) / 0.25, 0, 1);   // how far the lit windows have come up
   const NEARF = 0.12;
   const camFwd = (w) => (w[0] - (cam.ex || 0)) * cam.sinh - (w[1] - (cam.ey || 0)) * cam.cosh;
   const clipNear = (wp) => {
@@ -58871,8 +59998,8 @@ function drawFreighter(ctx, cam, dx, dy, fwd, quay, B, night, alpha, now, sun, o
     }
     return out;
   };
-  const gox = cam.ox || 0, goy = cam.oy || 0;
   const draw = [];
+  const kept = keepCell ? [] : null;
   for (let fi = 0, FN = opts.fittings ? 0 : faces.length; fi < FN; fi++) {
     const fc = faces[fi];
     // ⚠ SCALARS, NOT VECTORS: this runs for every face of every ship in view each frame, and the
@@ -58898,12 +60025,21 @@ function drawFreighter(ctx, cam, dx, dy, fwd, quay, B, night, alpha, now, sun, o
     let r = fc.col[0] * lm, g = fc.col[1] * lm, b = fc.col[2] * lm;
     if (fc.em && glow > 0) { r += (fc.em[0] - r) * glow; g += (fc.em[1] - g) * glow; b += (fc.em[2] - b) * glow; }
     const rgb = [clamp(r, 0, 255) | 0, clamp(g, 0, 255) | 0, clamp(b, 0, 255) | 0];
-    if (opts.collect) { for (const w of wp) { w[0] += gox; w[1] += goy; } OWNSHIP_SINK.push({ p: wp, rgb, a: A }); continue; }
+    if (opts.collect) {
+      for (const w of wp) { w[0] += gox; w[1] += goy; }
+      if (kept) kept.push({ p: wp, rgb, a: 1 }); else OWNSHIP_SINK.push({ p: wp, rgb, a: A });
+      continue;
+    }
     if (nx * (camPos[0] - cenx) + ny * (camPos[1] - ceny) + nz * (camPos[2] - cenz) <= 0) continue;
     const cw = clipNear(wp); if (cw.length < 3) continue;
     const sp = cw.map((w) => cam.proj(w[0], w[1], w[2]));
     let af = 0; for (const q of sp) af += q.f; af /= sp.length;
     draw.push({ sp, rgb, af });
+  }
+  if (kept) {
+    const K = { key: keepKey, recs: kept, x: cx + gox, y: cy + goy, xf: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
+    SHIP_KEEP.set(keepCell, K);
+    ownGroup(K.recs, A, K.xf);
   }
   if (opts.collect) return;
   draw.sort((a, b) => b.af - a.af);

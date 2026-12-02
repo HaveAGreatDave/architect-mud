@@ -12,9 +12,10 @@
     "paired_container": "furn_solenne_fridge_b",
     "preserves": "frozen",
     "spot": {
-      "along": 8.4,
+      "along": 5.52,
       "wall": "left"
-    }
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

@@ -1,9 +1,9 @@
 {
-  "a": "zone_corbett_lobby",
-  "b": "zone_corbett_shop",
+  "a": "zone_corbett_shop",
+  "b": "zone_corbett_lobby",
   "blocked": false,
-  "dir": "south",
+  "dir": "north",
   "id": "conn_hf_corbett_lobby_south",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

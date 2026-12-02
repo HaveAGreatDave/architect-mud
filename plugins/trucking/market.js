@@ -24,13 +24,27 @@ const DAY_MS = 86400000;
 // dear (you can carry a fortune in it); water is heavy and cheap (a full trailer of it is a lot of
 // diesel for a modest margin). Those two ends are deliberate — they are the whole reason `kg`
 // exists as a number the player has to think about.
+// `cat` groups the goods on the depot's trade atlas, the way a commodity screen does; it changes
+// no price.
+export const CATEGORIES = [
+  { id: 'salvage',    name: 'Salvage' },
+  { id: 'staples',    name: 'Staples' },
+  { id: 'industrial', name: 'Industrial' },
+  { id: 'tech',       name: 'Tech & energy' },
+  { id: 'consumer',   name: 'Consumer' },
+  { id: 'medical',    name: 'Medical' },
+];
 export const COMMODITIES = {
-  scrap:   { name: 'baled alloy',      kg: 90,  base: 34 },
-  water:   { name: 'potable water',    kg: 100, base: 28 },
-  protein: { name: 'protein slurry',   kg: 60,  base: 52 },
-  chems:   { name: 'industrial chems', kg: 55,  base: 96 },
-  parts:   { name: 'machine parts',    kg: 50,  base: 118 },
-  medical: { name: 'medical stock',    kg: 35,  base: 210 },
+  scrap:    { name: 'baled alloy',      kg: 90,  base: 34,  cat: 'salvage' },
+  water:    { name: 'potable water',    kg: 100, base: 28,  cat: 'staples' },
+  protein:  { name: 'protein slurry',   kg: 60,  base: 52,  cat: 'staples' },
+  chems:    { name: 'industrial chems', kg: 55,  base: 96,  cat: 'industrial' },
+  parts:    { name: 'machine parts',    kg: 50,  base: 118, cat: 'industrial' },
+  cells:    { name: 'fuel cells',       kg: 45,  base: 88,  cat: 'tech' },
+  circuits: { name: 'circuit boards',   kg: 30,  base: 176, cat: 'tech' },
+  textiles: { name: 'bolt cloth',       kg: 40,  base: 72,  cat: 'consumer' },
+  liquor:   { name: 'still liquor',     kg: 70,  base: 62,  cat: 'consumer' },
+  medical:  { name: 'medical stock',    kg: 35,  base: 210, cat: 'medical' },
 };
 
 // What a region IS, expressed as what it charges. Below 1 means the place produces it (buy here);
@@ -69,9 +83,9 @@ export const COMMODITIES = {
 // plausible and the trades clear. The only symptom is a place with no character to learn, which is
 // invisible unless you go looking for it.
 export const REGIONS = {
-  region_coldwater: { scrap: 1.28, water: 0.80, protein: 0.82, chems: 1.24, parts: 0.76, medical: 0.84 },
-  region_the_reach: { scrap: 0.76, water: 1.30, protein: 1.26, chems: 0.78, parts: 1.30, medical: 1.28 },
-  region_deadwater:  { scrap: 0.74, water: 0.82, protein: 1.24, chems: 1.32, parts: 0.70, medical: 1.30 },
+  region_coldwater: { scrap: 1.28, water: 0.80, protein: 0.82, chems: 1.24, parts: 0.76, medical: 0.84, cells: 1.28, circuits: 0.78, textiles: 0.80, liquor: 1.26 },
+  region_the_reach: { scrap: 0.76, water: 1.30, protein: 1.26, chems: 0.78, parts: 1.30, medical: 1.28, cells: 0.78, circuits: 1.30, textiles: 1.28, liquor: 0.78 },
+  region_deadwater:  { scrap: 0.74, water: 0.82, protein: 1.24, chems: 1.32, parts: 0.70, medical: 1.30, cells: 1.26, circuits: 1.24, textiles: 1.26, liquor: 1.28 },
   // TERMINUS IS BUILDING SOMETHING, and every number here is read off that one fact. The Exodus
   // compound exists to leave, so it eats the two goods a fabrication effort eats — machine parts
   // and feedstock alloy — and it is provisioning a population that intends to depart, which is what
@@ -86,7 +100,7 @@ export const REGIONS = {
   // Note the pairing it completes without being designed for it: Coldwater already sells parts at
   // 0.76 and already wants chems at 1.24. Parts out, drums back — the east limb is a live two-way
   // route the day this row lands, using only numbers that were already on the board.
-  region_terminus:   { scrap: 1.26, water: 1.30, protein: 0.80, chems: 0.76, parts: 1.28, medical: 1.24 },
+  region_terminus:   { scrap: 1.26, water: 1.30, protein: 0.80, chems: 0.76, parts: 1.28, medical: 1.24, cells: 0.82, circuits: 1.30, textiles: 1.24, liquor: 1.30 },
   // THE THORNWARREN GROWS THINGS AND MACHINES NOTHING. The wall is grown rather than built, which is
   // the whole region in one detail: there is no shop, no refinery and no line, so parts and chems
   // are the dearest goods here and there is nothing they can do about it locally. The water is
@@ -102,10 +116,10 @@ export const REGIONS = {
   // ⚠ NOTHING IN THIS ROW PRICES THE HORROR. The approach is a performance and the inside is
   // domestic, and a market that charged outsiders a fear premium would be the region remarking on
   // its own tell. They trade like a town, because they are one.
-  region_scarletwastes: { scrap: 0.78, water: 1.28, protein: 1.22, chems: 1.30, parts: 1.32, medical: 0.74 },
+  region_scarletwastes: { scrap: 0.78, water: 1.28, protein: 1.22, chems: 1.30, parts: 1.32, medical: 0.74, cells: 1.30, circuits: 1.32, textiles: 1.30, liquor: 0.80 },
 };
 // An unknown region trades at par rather than crashing — new content should never break the market.
-const PAR = { scrap: 1, water: 1, protein: 1, chems: 1, parts: 1, medical: 1 };
+const PAR = Object.fromEntries(Object.keys(COMMODITIES).map(k => [k, 1]));
 
 // The spread between buying and selling: a depot buys off you for less than it sells to you, which
 // is what stops you from making money by driving in a circle without ever leaving town.
@@ -132,7 +146,7 @@ export function bidPrice(commodity, regionId, day) { return Math.max(1, Math.rou
 export function quotesFor(regionId, day = marketDay()) {
   return Object.keys(COMMODITIES)
     .map((k) => ({
-      key: k, name: COMMODITIES[k].name, kg: COMMODITIES[k].kg,
+      key: k, name: COMMODITIES[k].name, kg: COMMODITIES[k].kg, cat: COMMODITIES[k].cat,
       ask: askPrice(k, regionId, day), bid: bidPrice(k, regionId, day),
     }))
     .sort((a, b) => b.bid - a.bid);
@@ -144,3 +158,11 @@ export function quotesFor(regionId, day = marketDay()) {
 export const DEFAULT_TRAILER_KG = 3500;
 export const capacityFor = (commodity, trailerKg = DEFAULT_TRAILER_KG) =>
   Math.floor(trailerKg / (COMMODITIES[commodity]?.kg || 1));
+
+// What a region is KNOWN for, before you have read its board: the drivers' word on what it makes
+// (cheap there) and what it wants (dear there). This is the character, not today's price, which you
+// still only learn by driving in.
+export function characterOf(regionId) {
+  const row = REGIONS[regionId] || PAR;
+  return Object.fromEntries(Object.keys(COMMODITIES).map(k => [k, row[k] < 0.9 ? 'cheap' : row[k] > 1.1 ? 'dear' : 'fair']));
+}

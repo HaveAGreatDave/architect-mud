@@ -1,0 +1,129 @@
+/* THE STARTER GEAR BAG (gearbag.js): a card-pack style reveal of the prologue's kit, the pack and cards in CSS 3D. */
+#gearbag-overlay { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, rgba(30, 34, 40, 0.9), rgba(0, 0, 0, 0.96)); color: #e8e4da;
+  font-family: var(--font-mono, monospace); --gx: 50%; --gy: 50%; animation: gb-in 0.35s ease-out; }
+@keyframes gb-in { from { opacity: 0; } }
+#gearbag-overlay.gb-out { transition: opacity 0.4s, transform 0.4s; opacity: 0; transform: scale(1.06); }
+#gearbag-overlay .gb-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+#gearbag-overlay .gb-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 4; mix-blend-mode: screen; }
+/* god rays turning slowly behind the stage once the bag is open */
+#gearbag-overlay .gb-rays { position: absolute; left: 50%; top: 45%; width: 1600px; height: 1600px; margin: -800px 0 0 -800px; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(127, 216, 255, 0.11) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 0, transparent 55%); mask: radial-gradient(circle, #000 0, transparent 55%);
+  opacity: 0; transform: scale(0.4); transition: opacity 0.8s, transform 1.2s cubic-bezier(.2,.9,.3,1); animation: gb-spin 40s linear infinite; }
+#gearbag-overlay.gb-rays-on .gb-rays { opacity: 1; transform: scale(1); }
+@keyframes gb-spin { to { rotate: 360deg; } }
+
+#gearbag-overlay .gb-stage { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+#gearbag-overlay .gb-scene { perspective: 1100px; position: relative; display: flex; flex-direction: column; align-items: center; }
+#gearbag-overlay .gb-tilt { transform-style: preserve-3d; transition: transform 0.25s ease-out; }
+#gearbag-overlay .gb-shadow { width: 200px; height: 26px; margin-top: 22px; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.7), transparent 70%); animation: gb-shadow 3.2s ease-in-out infinite; }
+@keyframes gb-shadow { 50% { transform: scale(0.82); opacity: 0.7; } }
+
+/* the pack: a 220 × 300 × 50 box, bobbing and slowly turning */
+#gearbag-overlay .gb-pack { --w: 220px; --h: 300px; --d: 50px; position: relative; width: var(--w); height: var(--h); cursor: pointer;
+  transform-style: preserve-3d; animation: gb-bob 3.2s ease-in-out infinite, gb-drop 0.7s cubic-bezier(.2,1.4,.4,1); }
+@keyframes gb-bob { 0%, 100% { transform: translateY(0) rotateY(-14deg) rotateX(6deg); } 50% { transform: translateY(-12px) rotateY(14deg) rotateX(2deg); } }
+@keyframes gb-drop { from { transform: translateY(-300px) rotateY(-200deg) rotateX(30deg); opacity: 0; } }
+#gearbag-overlay .gb-pack:hover { filter: brightness(1.12); }
+#gearbag-overlay .gb-face { position: absolute; backface-visibility: hidden; border: 2px solid #3e3d2a;
+  background: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.07) 0 2px, transparent 2px 5px), #6b6a4a; box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.45); }
+#gearbag-overlay .gb-front, #gearbag-overlay .gb-back { width: var(--w); height: var(--h); border-radius: 6px 6px 14px 14px; }
+#gearbag-overlay .gb-front { transform: translateZ(calc(var(--d) / 2)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; overflow: hidden; }
+#gearbag-overlay .gb-back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); display: flex; align-items: flex-end; justify-content: center; }
+#gearbag-overlay .gb-left, #gearbag-overlay .gb-right { width: var(--d); height: var(--h); left: calc(50% - var(--d) / 2); filter: brightness(0.72); }
+#gearbag-overlay .gb-left { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2)); }
+#gearbag-overlay .gb-right { transform: rotateY(90deg) translateZ(calc(var(--w) / 2)); }
+#gearbag-overlay .gb-top, #gearbag-overlay .gb-bottom { width: var(--w); height: var(--d); top: calc(50% - var(--d) / 2); filter: brightness(0.6); }
+#gearbag-overlay .gb-top { transform: rotateX(90deg) translateZ(calc(var(--h) / 2)); filter: brightness(1.1); }
+#gearbag-overlay .gb-bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)); }
+#gearbag-overlay .gb-stencil { font: 700 34px/1.05 'Stardos Stencil', 'Black Ops One', Impact, sans-serif; letter-spacing: 3px;
+  color: rgba(20, 20, 14, 0.82); text-align: center; transform: rotate(-3deg); }
+#gearbag-overlay .gb-stencil.small { font-size: 26px; color: rgba(63, 226, 255, 0.55); }
+#gearbag-overlay .gb-serial { font-size: 10px; letter-spacing: 2px; color: rgba(20, 20, 14, 0.7); }
+#gearbag-overlay .gb-barcode { width: 120px; height: 34px; margin-bottom: 26px; background: repeating-linear-gradient(90deg, #1c1a16 0 2px, transparent 2px 4px, #1c1a16 4px 7px, transparent 7px 9px); opacity: 0.75; }
+#gearbag-overlay .gb-sheen { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: overlay;
+  background: radial-gradient(circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.45), transparent 45%); }
+/* the tear strip across the top front, with a dashed perforation */
+#gearbag-overlay .gb-strip { position: absolute; left: 0; right: 0; top: 0; height: 44px; transform-style: preserve-3d;
+  transform: translateZ(calc(var(--d) / 2 + 1px)); transform-origin: 0% 100%; }
+#gearbag-overlay .gb-strip-f, #gearbag-overlay .gb-strip-b { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 6px 6px 0 0;
+  background: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.07) 0 2px, transparent 2px 5px), #7a7856; border-bottom: 3px dashed #2e2d1e; }
+#gearbag-overlay .gb-strip-b { transform: rotateY(180deg); background: #4a4934; }
+#gearbag-overlay .gb-pack.torn { animation: gb-rip 0.9s cubic-bezier(.5,0,.6,1) forwards; cursor: default; }
+#gearbag-overlay .gb-pack.torn .gb-strip { animation: gb-strip 0.75s cubic-bezier(.3,.6,.5,1) forwards; }
+#gearbag-overlay .gb-pack.torn .gb-top { background: radial-gradient(ellipse, #bdf4ff, #3fe2ff 40%, #1a5866); box-shadow: 0 0 40px 12px rgba(63, 226, 255, 0.7); filter: none; }
+@keyframes gb-strip {
+  0% { transform: translateZ(calc(var(--d) / 2 + 1px)); }
+  30% { transform: translateZ(calc(var(--d) / 2 + 1px)) rotateZ(-8deg) rotateY(-30deg); }
+  100% { transform: translate3d(240px, -260px, 200px) rotateZ(-70deg) rotateY(-420deg) rotateX(60deg); opacity: 0; } }
+@keyframes gb-rip {
+  0% { transform: rotateY(0) rotateX(6deg); }
+  12% { transform: translateX(-8px) rotateY(-6deg) rotateZ(-3deg); }
+  24% { transform: translateX(8px) rotateY(6deg) rotateZ(3deg); }
+  36% { transform: translateY(-20px) rotateX(10deg) scale(1.06); }
+  100% { transform: translateY(260px) rotateX(55deg) scale(0.7); opacity: 0; } }
+
+/* the card: dealt out of the pack face down, flipping face up */
+#gearbag-overlay .gb-card { position: relative; width: 300px; height: 420px; transform-style: preserve-3d; }
+#gearbag-overlay .gb-card.from-pack { animation: gb-deal-pack 1s cubic-bezier(.2,.9,.3,1.15) both; }
+#gearbag-overlay .gb-card.dealt { animation: gb-deal 0.95s cubic-bezier(.2,.9,.3,1.15) both; }
+@keyframes gb-deal-pack {
+  0% { transform: translateY(240px) translateZ(-260px) rotateX(-70deg) rotateY(180deg) scale(0.5); opacity: 0; }
+  35% { transform: translateY(-80px) translateZ(60px) rotateX(10deg) rotateY(180deg) scale(1.05); opacity: 1; }
+  100% { transform: none; } }
+@keyframes gb-deal {
+  0% { transform: translateX(-520px) translateZ(-200px) rotateZ(-30deg) rotateY(180deg); opacity: 0; }
+  40% { transform: translateX(30px) translateZ(80px) rotateZ(4deg) rotateY(180deg); opacity: 1; }
+  100% { transform: none; } }
+#gearbag-overlay .gb-card.leaving { animation: gb-leave 0.55s cubic-bezier(.5,0,.8,.4) forwards; }
+@keyframes gb-leave { to { transform: translateX(560px) translateZ(-120px) rotateY(-70deg) rotateZ(18deg); opacity: 0; } }
+#gearbag-overlay .gb-cface { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; overflow: hidden; }
+#gearbag-overlay .gb-cback { transform: rotateY(180deg); display: flex; align-items: center; justify-content: center; border: 3px solid #3fe2ff;
+  background: repeating-linear-gradient(45deg, rgba(63, 226, 255, 0.08) 0 3px, transparent 3px 9px), radial-gradient(circle, #16323a, #070d10);
+  box-shadow: 0 0 30px rgba(63, 226, 255, 0.35); }
+#gearbag-overlay .gb-cfront { border: 3px solid #c9d6de; background: radial-gradient(circle at 50% 38%, rgba(127, 216, 255, 0.3), transparent 62%), linear-gradient(#1a2229, #0b0f13);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 34px rgba(63, 226, 255, 0.25); display: flex; flex-direction: column; }
+#gearbag-overlay .gb-item { flex: 1; display: flex; align-items: center; justify-content: center; transform: translateZ(30px); }
+#gearbag-overlay .gb-item img { max-width: 100%; max-height: 330px; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.7)); animation: gb-hover 3s ease-in-out infinite; }
+@keyframes gb-hover { 50% { transform: translateY(-8px) scale(1.03); } }
+/* the foil: a rainbow band that slides with the mouse, and a glint that sweeps once as the card turns */
+#gearbag-overlay .gb-foil { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color-dodge; opacity: 0.22;
+  background: linear-gradient(115deg, transparent 20%, rgba(255, 0, 140, 0.4) 35%, rgba(0, 255, 230, 0.45) 45%, rgba(255, 230, 0, 0.4) 55%, transparent 70%);
+  background-size: 250% 250%; background-position: var(--gx) var(--gy); }
+#gearbag-overlay .gb-foil::after { content: ''; position: absolute; inset: -50%; background: linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.8) 50%, transparent 60%);
+  animation: gb-glint 1.4s 0.6s ease-out both; }
+@keyframes gb-glint { from { transform: translateX(-60%); } to { transform: translateX(60%); } }
+#gearbag-overlay .gb-plate { padding: 10px 14px 12px; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.75)); text-align: center; }
+#gearbag-overlay .gb-wait { opacity: 0.5; font-size: 12px; animation: gb-blink 1s infinite; }
+@keyframes gb-blink { 50% { opacity: 0.2; } }
+#gearbag-overlay .gb-name { font-size: 19px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; text-shadow: 0 0 12px rgba(63, 226, 255, 0.6); }
+#gearbag-overlay .gb-count { opacity: 0.6; font-size: 11px; margin-top: 3px; }
+#gearbag-overlay .gb-pips { display: flex; gap: 6px; }
+#gearbag-overlay .gb-pips i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #3fe2ff; opacity: 0.4; transition: all 0.3s; }
+#gearbag-overlay .gb-pips i.done { background: #3fe2ff; opacity: 0.7; }
+#gearbag-overlay .gb-pips i.now { background: #bdf4ff; opacity: 1; box-shadow: 0 0 10px #3fe2ff; transform: scale(1.3); }
+#gearbag-overlay .gb-hint { opacity: 0.7; font-size: 12px; animation: gb-pulse 2s ease-in-out infinite; }
+@keyframes gb-pulse { 50% { opacity: 0.35; } }
+#gearbag-overlay kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid rgba(232, 228, 218, 0.5); border-radius: 3px; margin: 0 2px; }
+#gearbag-overlay .gb-btns { display: flex; gap: 12px; animation: gb-in 0.4s 0.7s both; }
+#gearbag-overlay button { font: inherit; font-size: 14px; padding: 8px 22px; border: 1px solid #7fd8ff; background: rgba(127, 216, 255, 0.08);
+  color: #e8f6ff; cursor: pointer; border-radius: 3px; transition: transform 0.15s, box-shadow 0.15s, background 0.15s; }
+#gearbag-overlay button.gb-lit { background: rgba(127, 216, 255, 0.25); box-shadow: 0 0 16px rgba(63, 226, 255, 0.6); transform: translateY(-2px) scale(1.05); }
+#gearbag-overlay button.gb-equip { border-color: #ffc23d; color: #ffe8b0; background: rgba(255, 194, 61, 0.1); }
+#gearbag-overlay button.gb-equip.gb-lit { background: rgba(255, 194, 61, 0.28); box-shadow: 0 0 16px rgba(255, 194, 61, 0.6); }
+#gearbag-overlay button.gb-pressed { transform: scale(0.94); }
+#gearbag-overlay button:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  #gearbag-overlay *, #gearbag-overlay { animation: none !important; transition: none !important; }
+}
+/* the piece flying into your pack, and the tag where it lands (gearbag.js flyToPack); on body, over the overlay */
+.gb-fly { position: fixed; z-index: 9100; pointer-events: none; object-fit: contain;
+  filter: drop-shadow(0 0 12px rgba(63, 226, 255, 0.8)); will-change: transform, opacity; }
+.gb-landed { position: fixed; z-index: 9100; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap;
+  font: 700 13px/1 var(--font-mono, monospace); letter-spacing: 1px; text-transform: uppercase; color: #bdf4ff;
+  padding: 6px 10px; border: 1px solid #3fe2ff; border-radius: 3px; background: rgba(8, 20, 26, 0.85);
+  box-shadow: 0 0 0 0 rgba(63, 226, 255, 0.7); animation: gb-land 1.3s ease-out forwards; }
+@keyframes gb-land { 0% { box-shadow: 0 0 0 0 rgba(63, 226, 255, 0.8); opacity: 1; }
+  40% { box-shadow: 0 0 0 18px rgba(63, 226, 255, 0); } 100% { transform: translate(-50%, -140%); opacity: 0; } }

@@ -45,11 +45,14 @@ A beat change emits `pet.beat`, and plugins/roomstage sends the room's beasts ag
 
 The Room Stage asks `roomstage.npcBeast` of every NPC with `flags.animal`. This plugin answers for a pet with `{ id, name, cat, pet, nature, beat?, bowls?, tray? }`, and the stage puts it in `beasts` instead of `people`. The client (`gl/room-beasts.js` `catsFrame`) carves the four poses in a worker, skins the clips on the GPU (`gl/cat-gpu.js`, `gl/cat-clips.js`), walks the cat round the furniture between spots and voices it with CC0 recordings (`panels/room-cat-sound.js`).
 
+**Following somebody**: a pet with `flags.follows` (an NPC id) and `flags.roams` (the rooms it may be in, its home among them) goes where that NPC goes inside those rooms. It goes after them when they leave on `npc.moved`, and on a 30 s tick it goes back to its bowls or tray when it's due, finds them when it's been left behind, or now and then wanders off. It walks one room at a time through `moveEntity`, with its own lines for leaving and arriving. Copper, Rusty O'Toole's cat, is the first.
+
 ## Adding a pet
 
 1. An NPC file like `npc_pet_scrappy.json`: `flags.animal`, `flags.pet`, `home_zone`, `sex` (for he, she or it) and `wanders: 0`.
 2. A pet file like `pet_scrappy.json` with the cat's numbers. Try them in the Cattery first (`/cattery.html` on the Modelshop).
-3. `npm run content:import`.
+3. To have it follow its owner about, add `follows` and `roams` to the NPC's flags.
+4. `npm run content:import`.
 
 ## Future work
 

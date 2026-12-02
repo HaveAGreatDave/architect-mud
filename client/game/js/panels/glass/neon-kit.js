@@ -101,7 +101,7 @@ function makePen(g, W, H, lit, dead, mk) {
   // style and width already set, so lines and lettering share one recipe.
   const glass = (o, trace, box, T) => {
     const ctx = L || g;
-    const off = !lit || (dead && o.id && o.id === dead);
+    const off = !lit || (dead && o.id && (o.id === dead || dead.split(',').includes(o.id)));   // `dead` may list several, comma-separated
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (off) {

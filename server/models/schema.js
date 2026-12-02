@@ -417,6 +417,9 @@ export const SCHEMA_SQL = `
     enabled BOOLEAN DEFAULT TRUE,
     sort_order INTEGER DEFAULT 0
   );
+  -- topic = the parley small-talk id the thread is about (rent, sleep, ghosts), so
+  -- a player who speaks up mid-scene gets an answer on it. NULL = no opinion asked.
+  ALTER TABLE npc_banter_threads ADD COLUMN IF NOT EXISTS topic TEXT;
 
   -- Ambient "routine" library (ambient-life plugin): scenery vignettes that make
   -- opted-in street zones (flags.street_life) feel lived-in — kids playing,
@@ -3390,6 +3393,10 @@ export const SCHEMA_SQL = `
   -- safeSpot in plugins/graffiti/paint.js. NULL for a street wall (GLASS solves where on a
   -- facade the paint goes) and for a room tag sprayed from the log, which ROOM places itself.
   ALTER TABLE zone_graffiti ADD COLUMN IF NOT EXISTS spot JSONB;
+  -- What the piece is painted on: { k, c }, k a backing off TAG_BACKS (client/shared/tag-strokes.js:
+  -- cloud, bubbles, burst, splat, panel, stripes, halftone, stars, extrude, none) and c an optional
+  -- #rrggbb. Validated by safeBack in plugins/graffiti/paint.js. NULL lets the wall roll both.
+  ALTER TABLE zone_graffiti ADD COLUMN IF NOT EXISTS back JSONB;
 
   -- Saved sprays (graffiti plugin): a player's own designs, kept off the wall. The
   -- spray-can dialog is a design tool, and a design you can't put away is one you
@@ -3407,6 +3414,7 @@ export const SCHEMA_SQL = `
   -- A saved design keeps its letterform too, same as the wall.
   ALTER TABLE player_sprays ADD COLUMN IF NOT EXISTS face TEXT;
   ALTER TABLE player_sprays ADD COLUMN IF NOT EXISTS finish TEXT;
+  ALTER TABLE player_sprays ADD COLUMN IF NOT EXISTS back JSONB;
   CREATE INDEX IF NOT EXISTS idx_player_sprays_player ON player_sprays(player_id);
 
   -- Economy ledger (economy-ledger plugin): append-only record of every credit

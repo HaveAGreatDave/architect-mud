@@ -12,9 +12,10 @@
       "wear": 0.08
     },
     "spot": {
-      "along": 5.2,
+      "along": 7.3,
       "wall": "left"
-    }
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

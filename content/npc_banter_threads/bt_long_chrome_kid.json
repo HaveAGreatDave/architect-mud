@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "id": "bt_long_chrome_kid",
+  "lines": [
+    "\"How's your boy getting on?\"",
+    "\"Driving me mad. He wants chrome in his arm.\"",
+    "\"How old is he now?\"",
+    "\"Fourteen. All his friends are getting it done.\"",
+    "---",
+    "\"Is it safe, at that age?\"",
+    "\"The clinic says yes. The clinic would say yes to anything that pays.\"",
+    "\"What does his mum think?\"",
+    "\"She says it's his body. I say it's my money.\"",
+    "---",
+    "\"I had my eye done at twenty and I don't regret it.\"",
+    "\"You don't?\"",
+    "\"Only in the cold. It aches.\"",
+    "\"See, he's not thinking about the cold. He's thinking about how it looks.\"",
+    "---",
+    "\"Make him wait a year. If he still wants it then, you'll talk about it.\"",
+    "\"He'll still want it.\"",
+    "\"Then at least he'll be fifteen.\"",
+    "\"That's something, I suppose.\""
+  ],
+  "personality": null,
+  "sort_order": 727,
+  "topic": "augments"
+}
+

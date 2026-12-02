@@ -176,6 +176,8 @@ installMarinaShopfront();
 
 export const hooks = {
   'vehicle.contacts': (x, y, range) => boatContactsNear(x, y, range),
+  // Where a helmsman is on the water, for the aerial minimap (plugins/aerialmap). Sync, RAM.
+  'map.position': (player) => { const r = rigs.get(player?.id); return r && r.x != null && r.y != null ? { x: r.x, y: r.y, hdg: r.heading ?? null, kind: 'boat' } : null; },
   // One of yours brought into a covered slip, for the Room Stage (server/engine/vehicle-stand.js). Sync, RAM.
   'room.vehicles': (zoneId, player) => standVehicles(zoneId, player, 'boat'),
   // A hull somebody left floating in this square of water. ⚠ GATHERED, so this line sits beside

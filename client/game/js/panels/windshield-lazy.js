@@ -107,6 +107,7 @@ export function accentOf(...a) { return (_m || _cold('accentOf')).accentOf(...a)
 export function alleyPropsFor(...a) { return (_m || _cold('alleyPropsFor')).alleyPropsFor(...a); }
 export function altForRoofZ(...a) { return (_m || _cold('altForRoofZ')).altForRoofZ(...a); }
 export function altRestingOnZ(...a) { return (_m || _cold('altRestingOnZ')).altRestingOnZ(...a); }
+export function apertureLast(...a) { return (_m || _cold('apertureLast')).apertureLast(...a); }
 export function armLivePart(...a) { return (_m || _cold('armLivePart')).armLivePart(...a); }
 export function armSignsItself(...a) { return (_m || _cold('armSignsItself')).armSignsItself(...a); }
 export function authoredAdornSmoke(...a) { return (_m || _cold('authoredAdornSmoke')).authoredAdornSmoke(...a); }
@@ -187,8 +188,11 @@ export function glLightState(...a) { return (_m || _cold('glLightState')).glLigh
 export function glPowerForCell(...a) { return (_m || _cold('glPowerForCell')).glPowerForCell(...a); }
 export function glWorldInstalled(...a) { return (_m || _cold('glWorldInstalled')).glWorldInstalled(...a); }
 export function groundCollisionSmoke(...a) { return (_m || _cold('groundCollisionSmoke')).groundCollisionSmoke(...a); }
+export function groundHeightTex(...a) { return (_m || _cold('groundHeightTex')).groundHeightTex(...a); }
+export function groundLift(...a) { return (_m || _cold('groundLift')).groundLift(...a); }
 export function groundObstructionAt(...a) { return (_m || _cold('groundObstructionAt')).groundObstructionAt(...a); }
 export function groundVisibilitySmoke(...a) { return (_m || _cold('groundVisibilitySmoke')).groundVisibilitySmoke(...a); }
+export function guardOf(...a) { return (_m || _cold('guardOf')).guardOf(...a); }
 export function hangarFit(...a) { return (_m || _cold('hangarFit')).hangarFit(...a); }
 export function hullSeaGains(...a) { return (_m || _cold('hullSeaGains')).hullSeaGains(...a); }
 export function hullSeaWarp(...a) { return (_m || _cold('hullSeaWarp')).hullSeaWarp(...a); }
@@ -202,6 +206,7 @@ export function installGLDispose(...a) { return (_m || _cold('installGLDispose')
 export function installGLFaunaInstancing(...a) { return (_m || _cold('installGLFaunaInstancing')).installGLFaunaInstancing(...a); }
 export function installGLInterior(...a) { return (_m || _cold('installGLInterior')).installGLInterior(...a); }
 export function installGLLite(...a) { return (_m || _cold('installGLLite')).installGLLite(...a); }
+export function installGLParkTrees(...a) { return (_m || _cold('installGLParkTrees')).installGLParkTrees(...a); }
 export function installGLSky(...a) { return (_m || _cold('installGLSky')).installGLSky(...a); }
 export function installGLWorld(...a) { return (_m || _cold('installGLWorld')).installGLWorld(...a); }
 export function interiorHotspots(...a) { return (_m || _cold('interiorHotspots')).interiorHotspots(...a); }
@@ -273,6 +278,9 @@ export function perfTick(...a) { return (_m || _cold('perfTick')).perfTick(...a)
 export function previewFit(...a) { return (_m || _cold('previewFit')).previewFit(...a); }
 export function pushLightningStrike(...a) { return (_m || _cold('pushLightningStrike')).pushLightningStrike(...a); }
 export function raptorsNow(...a) { return (_m || _cold('raptorsNow')).raptorsNow(...a); }
+export function reliefFloorFt(...a) { return (_m || _cold('reliefFloorFt')).reliefFloorFt(...a); }
+export function reliefGradeAt(...a) { return (_m || _cold('reliefGradeAt')).reliefGradeAt(...a); }
+export function reliefSteepAt(...a) { return (_m || _cold('reliefSteepAt')).reliefSteepAt(...a); }
 export function reliefTexture(...a) { return (_m || _cold('reliefTexture')).reliefTexture(...a); }
 export function renderModelPreview(...a) { return (_m || _cold('renderModelPreview')).renderModelPreview(...a); }
 export function renderVehiclePreview(...a) { return (_m || _cold('renderVehiclePreview')).renderVehiclePreview(...a); }
@@ -309,6 +317,7 @@ export function shapeTurns(...a) { return (_m || _cold('shapeTurns')).shapeTurns
 export function shapeVal(...a) { return (_m || _cold('shapeVal')).shapeVal(...a); }
 export function shapeWireList(...a) { return (_m || _cold('shapeWireList')).shapeWireList(...a); }
 export function shelterFill(...a) { return (_m || _cold('shelterFill')).shelterFill(...a); }
+export function shoreSea(...a) { return (_m || _cold('shoreSea')).shoreSea(...a); }
 export function signArgsTap(...a) { return (_m || _cold('signArgsTap')).signArgsTap(...a); }
 export function signFontForTrade(...a) { return (_m || _cold('signFontForTrade')).signFontForTrade(...a); }
 export function signFontOf(...a) { return (_m || _cold('signFontOf')).signFontOf(...a); }
@@ -325,6 +334,8 @@ export function sortOrderSmoke(...a) { return (_m || _cold('sortOrderSmoke')).so
 export function sortTruckFaces(...a) { return (_m || _cold('sortTruckFaces')).sortTruckFaces(...a); }
 export function sprayTally(...a) { return (_m || _cold('sprayTally')).sprayTally(...a); }
 export function streetActorSpots(...a) { return (_m || _cold('streetActorSpots')).streetActorSpots(...a); }
+export function streetFoeSpots(...a) { return (_m || _cold('streetFoeSpots')).streetFoeSpots(...a); }
+export function streetFoesNow(...a) { return (_m || _cold('streetFoesNow')).streetFoesNow(...a); }
 export function streetKitDeckAt(...a) { return (_m || _cold('streetKitDeckAt')).streetKitDeckAt(...a); }
 export function streetKitFootAt(...a) { return (_m || _cold('streetKitFootAt')).streetKitFootAt(...a); }
 export function streetKitLiftBoard(...a) { return (_m || _cold('streetKitLiftBoard')).streetKitLiftBoard(...a); }
@@ -333,10 +344,12 @@ export function streetRagDebug(...a) { return (_m || _cold('streetRagDebug')).st
 export function subCrossing(...a) { return (_m || _cold('subCrossing')).subCrossing(...a); }
 export function surfaceBreakup(...a) { return (_m || _cold('surfaceBreakup')).surfaceBreakup(...a); }
 export function tagArtwork(...a) { return (_m || _cold('tagArtwork')).tagArtwork(...a); }
+export function tagBackList(...a) { return (_m || _cold('tagBackList')).tagBackList(...a); }
 export function tagFaceFontOf(...a) { return (_m || _cold('tagFaceFontOf')).tagFaceFontOf(...a); }
 export function tagFaceList(...a) { return (_m || _cold('tagFaceList')).tagFaceList(...a); }
 export function tagHandList(...a) { return (_m || _cold('tagHandList')).tagHandList(...a); }
 export function tagLayoutOf(...a) { return (_m || _cold('tagLayoutOf')).tagLayoutOf(...a); }
+export function tagMassAt(...a) { return (_m || _cold('tagMassAt')).tagMassAt(...a); }
 export function tagPreview(...a) { return (_m || _cold('tagPreview')).tagPreview(...a); }
 export function tagTexFrom(...a) { return (_m || _cold('tagTexFrom')).tagTexFrom(...a); }
 export function tagWordList(...a) { return (_m || _cold('tagWordList')).tagWordList(...a); }

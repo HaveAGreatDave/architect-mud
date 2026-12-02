@@ -1,0 +1,97 @@
+{
+  "ambient_events": [
+    "The radiator knocks twice and goes quiet.",
+    "Somebody laughs on the street below.",
+    "The kettle ticks as it cools."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#2a2620",
+  "color": "#d8c8a0",
+  "description": "A front room over the shop, three sash windows onto the street. A cooker and a deep sink, a sagging armchair by the radiator, and a table with a valve radio in pieces on newspaper. Everything in here has been mended at least once. Stairs climb the left wall to the bedroom; the stockroom is at the back.",
+  "exits": {
+    "east": "zone_otoole_stockroom",
+    "up": "zone_otoole_bedroom"
+  },
+  "flags": {
+    "building_name": "O'Toole's Surplus",
+    "floor": "boards",
+    "is_building": true,
+    "is_dwelling": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 6.72,
+      "decor": {
+        "rug": true,
+        "walls": [
+          {
+            "hex": "#8a4a34",
+            "kind": "brick",
+            "on": [
+              "back"
+            ]
+          }
+        ]
+      },
+      "doors": {
+        "east": 0
+      },
+      "face": 270,
+      "finish": "plain",
+      "h": 2.8,
+      "panes": [
+        {
+          "a": -5.5,
+          "b": -3.5,
+          "wall": "front",
+          "y0": 0.74,
+          "y1": 2.12
+        },
+        {
+          "a": -1,
+          "b": 1,
+          "wall": "front",
+          "y0": 0.74,
+          "y1": 2.12
+        },
+        {
+          "a": 3.5,
+          "b": 5.5,
+          "wall": "front",
+          "y0": 0.74,
+          "y1": 2.12
+        }
+      ],
+      "stair": {
+        "at": [
+          -6.4,
+          6
+        ],
+        "climb": "front",
+        "w": 0.9
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#e4dac2",
+        "floor": "#9a7a54",
+        "trim": "#24473a",
+        "wall": "#d8ccb0"
+      },
+      "w": 14
+    },
+    "window": {
+      "description": "Three tall sashes onto the street, the paint on the frames thick enough to hold them shut.",
+      "light": 0.7,
+      "name": "the sash windows",
+      "visibility": 0.8
+    },
+    "world_exit_zone": "zone_district_920_903"
+  },
+  "grid_x": -1,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_otoole_flat",
+  "map_id": "map_interior_zone_otoole_interior",
+  "name": "Rusty's Flat",
+  "parent_zone": "zone_district_920_903"
+}

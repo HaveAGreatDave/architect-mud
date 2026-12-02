@@ -1,0 +1,59 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A narrow flat at the end of the hall, with a kitchenette along one wall and a sash window onto Lever Lane. The bathroom went with the next flat when the floor was split.",
+  "exits": {
+    "west": "zone_corbett_f3_h1"
+  },
+  "flags": {
+    "building_name": "Corbett Mansions",
+    "building_type": "apartment",
+    "is_apartment": true,
+    "is_building": true,
+    "is_interior": true,
+    "rent_cost": 70,
+    "room": {
+      "d": 5.44,
+      "doors": {
+        "west": -0.39
+      },
+      "face": 90,
+      "floor_m": 10.92,
+      "h": 3.64,
+      "panes": [
+        {
+          "a": 0.63,
+          "b": 1.63,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.4
+        },
+        {
+          "a": -1.17,
+          "b": -0.17,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.9,
+          "y1": 2.4
+        }
+      ],
+      "studio": false,
+      "w": 4.42
+    },
+    "window": {
+      "description": "A tall sash window with the city spread out under it.",
+      "light": 0.8,
+      "name": "the sash window",
+      "visibility": 0.85
+    },
+    "world_exit_zone": "zone_district_916_906"
+  },
+  "grid_x": 2,
+  "grid_y": 2,
+  "grid_z": 3,
+  "id": "zone_corbett_u3_4",
+  "map_id": "map_int_corbett",
+  "marker": "4D",
+  "name": "Corbett Mansions, Unit 4D",
+  "parent_zone": "zone_district_916_906"
+}

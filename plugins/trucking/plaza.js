@@ -169,8 +169,12 @@ export function plazasFor(route, joins = []) {
   return [plaza];
 }
 
+// ⚠ THE HIGHWAYS HAVE NO SCALE STOPS (2026-11-30). David wants the open road unbroken, so no route
+// carries a plaza. The plaza, its apron and its verdict are kept and still tested (regress 4e-bis builds
+// one with plazasFor directly), so turning this back on is this one switch.
+export const HIGHWAY_PLAZAS = false;
 export function attachPlazas(route, dests, joins = []) {
-  if (route) route.plazas = dests?.length ? plazasFor(route, joins) : [];
+  if (route) route.plazas = HIGHWAY_PLAZAS && dests?.length ? plazasFor(route, joins) : [];
   return route;
 }
 

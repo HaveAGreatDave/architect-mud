@@ -217,10 +217,28 @@ for (const ent of FACINGS) {
       const xs = p.map((v) => v[0]), zs = p.map((v) => v[2]);
       const y = Math.max(...p.map((v) => v[1]));
       const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      // ⚠ A ROUND OR TURNED WALL HAS NO "FRONT ALONG +y" TO COMPARE WITH, so a sample that fails the
+      // square-box test above asks the renderer's own point-in-mass sums (`tagMassAt`) whether there
+      // is something solid just behind that point of the quad, along the quad's own normal. That is
+      // the same question ("is the piece ON something?") for every shape the ladder paints.
+      const nrm = (() => {
+        const u = p[1].map((v, k) => v - p[0][k]), w = p[3].map((v, k) => v - p[0][k]);
+        const c = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        const L = Math.hypot(...c) || 1, s = c[1] >= 0 ? 1 : -1;
+        return c.map((v) => (v / L) * s);
+      })();
+      const px = ent[1], py = -ent[0];
+      const behind = (q) => [0.004, 0.02, GAP].some((d) => {
+        const wx = q[0] - nrm[0] * d - DX, wy = q[1] - nrm[1] * d - DY, z = q[2] - nrm[2] * d;
+        return ws.tagMassAt(m, SEED, FH, H, wx * px + wy * py, wx * ent[0] + wy * ent[1], z);
+      });
+      const lerp = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
       let off = 0, n = 0;
       for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) {
         n++;
-        if (!(frontAt(m, ent, x0 + (x1 - x0) * ((i + 0.5) / 7), z0 + (z1 - z0) * ((j + 0.5) / 4)) >= y - GAP)) off++;
+        const u = (i + 0.5) / 7, v = (j + 0.5) / 4;
+        const q = lerp(lerp(p[0], p[1], u), lerp(p[3], p[2], u), v);
+        if (!(frontAt(m, ent, x0 + (x1 - x0) * u, z1 - (z1 - z0) * v) >= y - GAP) && !behind(q)) off++;
       }
       if (off) { part++; if (off === n) whole++; if (named.length < 6) named.push(`${key} (ent ${ent}): ${off}/${n} of the piece over thin air`); }
     }

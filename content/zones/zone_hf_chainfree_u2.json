@@ -1,8 +1,8 @@
 {
   "ambient_theme": "indoors",
-  "description": "The same room as 3A turned a quarter of the way round the bulge, so the curve of the wall runs the other way and the bed space is at the narrow end rather than the wide one. The protective film is still on the kitchen fronts. There is a folded card on the worktop with a phone number on it and a line reading ANY QUESTIONS AT ALL, and it has been there long enough to have curled.",
+  "description": "The same room as 3A, a little narrower, at the end of the hall. The protective film is still on some of the kitchen fronts. A folded card on the worktop says ANY QUESTIONS AT ALL over a phone number, and it's been there long enough to curl.",
   "exits": {
-    "west": "zone_hf_chainfree_landing"
+    "south": "zone_hf_chainfree_f3_h1"
   },
   "flags": {
     "building_name": "8 Kettle Lane",
@@ -12,17 +12,54 @@
     "is_building": true,
     "is_interior": true,
     "rent_cost": 200,
+    "room": {
+      "d": 3.76,
+      "doors": {
+        "south": -0.57
+      },
+      "face": 0,
+      "floor_m": 11.4,
+      "h": 3.4,
+      "panes": [
+        {
+          "a": 0.5,
+          "b": 3.1,
+          "kind": "curtain",
+          "wall": "left",
+          "y0": 0.1,
+          "y1": 3
+        },
+        {
+          "a": -2.43,
+          "b": 0.17,
+          "kind": "curtain",
+          "wall": "front",
+          "y0": 0.1,
+          "y1": 3
+        },
+        {
+          "a": 0.57,
+          "b": 2.63,
+          "kind": "curtain",
+          "wall": "front",
+          "y0": 0.1,
+          "y1": 3
+        }
+      ],
+      "studio": false,
+      "w": 5.86
+    },
     "window": {
-      "description": "East over Sorrel Way and the backs of the Cinder Lane towers, with a slice of the Coliseum's dome between two of them. In the afternoon this room is the warmest in the building and there is nobody in it.",
+      "description": "A floor-to-ceiling pane looking north up Kettle Lane. It's triple-glazed, so the lane is silent.",
       "light": 0.75,
-      "name": "the curved window",
+      "name": "the window",
       "visibility": 0.8
     },
     "world_exit_zone": "zone_district_900_914"
   },
-  "grid_x": 0,
-  "grid_y": 0,
-  "grid_z": 0,
+  "grid_x": -2,
+  "grid_y": -2,
+  "grid_z": 3,
   "id": "zone_hf_chainfree_u2",
   "map_id": "map_int_hf_chainfree",
   "name": "8 Kettle Lane — Flat 3B",

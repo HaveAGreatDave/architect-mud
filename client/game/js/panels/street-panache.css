@@ -1,0 +1,47 @@
+/* Street fight panache (street-panache.js): the encounter card, the combo, FIGHT OVER. The heat bar is in the HUD. */
+.sp-root { position: fixed; inset: 0; pointer-events: none; z-index: 58; overflow: hidden; }
+.sp-card { position: absolute; left: 6%; top: 22%; opacity: 0; transform: translateX(-120%) skewX(-12deg);
+  padding: 10px 26px 12px 18px; background: #120f0c; border-left: 8px solid #d8321f; box-shadow: 6px 6px 0 rgba(216, 50, 31, 0.55);
+  display: flex; flex-direction: column; gap: 2px; }
+.sp-card-n { font: 900 clamp(26px, 5vw, 54px)/1 Bungee, "Arial Black", Impact, sans-serif; color: #fff; letter-spacing: 0.02em; }
+.sp-card-t { font: 400 clamp(13px, 1.8vw, 20px)/1.1 "Permanent Marker", "Comic Sans MS", cursive; color: #ffd23a; font-style: normal; }
+.sp-card-x { font: 700 12px/1 system-ui, sans-serif; color: #f0c8c0; letter-spacing: 0.2em; }
+.sp-card.go { animation: sp-card 2.2s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes sp-card {
+  0% { opacity: 0; transform: translateX(-120%) skewX(-12deg); }
+  12% { opacity: 1; transform: translateX(6%) skewX(-12deg); }
+  18% { transform: translateX(0) skewX(-12deg); }
+  82% { opacity: 1; transform: translateX(0) skewX(-12deg); }
+  100% { opacity: 0; transform: translateX(140%) skewX(-12deg); }
+}
+.sp-combo { position: absolute; right: 7%; top: 30%; opacity: 0; display: flex; align-items: baseline; gap: 6px; transform: rotate(-6deg); }
+.sp-combo.on { opacity: 1; }
+.sp-combo b { font: 900 clamp(34px, 6vw, 64px)/1 Bungee, "Arial Black", Impact, sans-serif; color: #ffd23a; -webkit-text-stroke: 3px #120f0c; paint-order: stroke; }
+.sp-combo i { font: 900 18px/1 Bungee, "Arial Black", Impact, sans-serif; font-style: normal; color: #fff; -webkit-text-stroke: 2px #120f0c; paint-order: stroke; }
+.sp-combo.on.go b { animation: sp-pop 0.25s cubic-bezier(.2, 1.8, .4, 1) both; display: inline-block; }
+@keyframes sp-pop { from { transform: scale(1.7); } to { transform: scale(1); } }
+.sp-over { position: absolute; left: 50%; top: 38%; opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(2.4);
+  text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.sp-over b { font: 900 clamp(40px, 8vw, 96px)/1 Bungee, "Arial Black", Impact, sans-serif; color: #fff; padding: 6px 22px;
+  background: #d8321f; border: 5px solid #120f0c; box-shadow: 8px 8px 0 #120f0c; }
+.sp-over span { font: 700 14px/1 system-ui, sans-serif; color: #fff; letter-spacing: 0.15em; text-shadow: 0 2px 0 #000; }
+.sp-over.go { animation: sp-over 2.6s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes sp-over {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(2.4); }
+  10% { opacity: 1; transform: translate(-50%, -50%) rotate(-4deg) scale(0.94); }
+  16% { transform: translate(-50%, -50%) rotate(-4deg) scale(1); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(1); }
+}
+/* The heat bar, in the fight HUD (foot-combat.js) */
+#foot-combat .fc-heat { position: relative; height: 8px; background: rgba(255, 255, 255, 0.1); border: 1px solid #120f0c; }
+#foot-combat .fc-heat::before { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--heat, 0));
+  background: linear-gradient(90deg, #ff8a1c, #ffd23a); }
+#foot-combat .fc-heat.full::before { animation: sp-heat 0.6s ease-in-out infinite alternate; }
+@keyframes sp-heat { from { filter: brightness(1); } to { filter: brightness(1.6); } }
+#foot-combat .fc-heat-go { display: none; }
+#foot-combat .fc-heat.full + .fc-heat-go { display: block; background: #ffd23a; color: #120f0c; font-weight: 900; letter-spacing: 0.12em; border-color: #120f0c; }
+@media (prefers-reduced-motion: reduce) {
+  .sp-card.go, .sp-over.go, .sp-combo.on.go b, #foot-combat .fc-heat.full::before { animation-duration: 0.01s; }
+  .sp-card.go { animation: none; opacity: 1; transform: none; }
+}

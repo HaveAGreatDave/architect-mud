@@ -210,7 +210,8 @@
       "a soft hat set square",
       "a jacket and a knitted tie under it",
       "trousers with a crease, and polished shoes"
-    ]
+    ],
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_hf_standing_waiting",

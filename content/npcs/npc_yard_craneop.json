@@ -158,7 +158,8 @@
       "a heavy flannel shirt buttoned to the wrist",
       "work trousers and grey boxer briefs"
     ],
-    "personality": "stoic"
+    "personality": "stoic",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_restassured_u1_2",

@@ -72,7 +72,7 @@
           "x": 80,
           "y": 560
         },
-        "next": "bsm_16",
+        "next": "stg_2",
         "style": "raw",
         "text": "Then why am I awake?",
         "type": "say"
@@ -148,7 +148,7 @@
           "x": 520,
           "y": 720
         },
-        "next": "bsm_23",
+        "next": "stg_3",
         "style": "raw",
         "text": "Apparently you agreed to automatic optimism.",
         "type": "say"
@@ -206,7 +206,7 @@
           "x": 740,
           "y": 880
         },
-        "next": "bsm_29",
+        "next": "stg_4",
         "style": "raw",
         "text": "Why am I seeing ads?",
         "type": "say"
@@ -282,7 +282,7 @@
           "x": 80,
           "y": 1200
         },
-        "next": "bsm_36",
+        "next": "stg_5",
         "style": "raw",
         "text": "Your lifetime subscription ended yesterday.",
         "type": "say"
@@ -386,7 +386,7 @@
           "x": 80,
           "y": 1520
         },
-        "next": "bsm_46",
+        "next": "stg_6",
         "style": "raw",
         "text": "I'm not satisfied.",
         "type": "say"
@@ -511,7 +511,7 @@
           "x": 520,
           "y": 1840
         },
-        "next": "bsm_58",
+        "next": "stg_7",
         "style": "raw",
         "text": "Would you like to forget your memory problems?",
         "type": "say"
@@ -625,7 +625,7 @@
           "x": 740,
           "y": 2160
         },
-        "next": "bsm_69",
+        "next": "stg_8",
         "style": "raw",
         "text": "At least it's free paper.",
         "type": "say"
@@ -682,7 +682,7 @@
           "x": 740,
           "y": 2320
         },
-        "next": "bsm_74",
+        "next": "stg_9",
         "style": "raw",
         "text": "That's somehow worse.",
         "type": "say"
@@ -758,8 +758,108 @@
           "y": 240
         },
         "event_type": "APPLAUSE",
-        "next": "bsm_10",
+        "next": "stg_0",
         "type": "event"
+      },
+      "stg_0": {
+        "_vine": {
+          "x": 960,
+          "y": 280
+        },
+        "mood": "tired",
+        "next": "stg_1",
+        "npc_id": "npc_vic",
+        "type": "staging"
+      },
+      "stg_1": {
+        "_vine": {
+          "x": 960,
+          "y": 320
+        },
+        "mood": "bored",
+        "next": "bsm_10",
+        "npc_id": "npc_lex",
+        "type": "staging"
+      },
+      "stg_2": {
+        "_vine": {
+          "x": 80,
+          "y": 600
+        },
+        "anim": "yawn",
+        "next": "bsm_16",
+        "npc_id": "npc_vic",
+        "type": "staging"
+      },
+      "stg_3": {
+        "_vine": {
+          "x": 520,
+          "y": 760
+        },
+        "mood": "confused",
+        "next": "bsm_23",
+        "npc_id": "npc_vic",
+        "type": "staging"
+      },
+      "stg_4": {
+        "_vine": {
+          "x": 740,
+          "y": 920
+        },
+        "mood": "annoyed",
+        "next": "bsm_29",
+        "npc_id": "npc_vic",
+        "type": "staging"
+      },
+      "stg_5": {
+        "_vine": {
+          "x": 80,
+          "y": 1240
+        },
+        "anim": "lens",
+        "next": "bsm_36",
+        "npc_id": "npc_lex",
+        "type": "staging"
+      },
+      "stg_6": {
+        "_vine": {
+          "x": 80,
+          "y": 1560
+        },
+        "mood": "angry",
+        "next": "bsm_46",
+        "npc_id": "npc_vic",
+        "type": "staging"
+      },
+      "stg_7": {
+        "_vine": {
+          "x": 520,
+          "y": 1880
+        },
+        "mood": "shocked",
+        "next": "bsm_58",
+        "npc_id": "npc_vic",
+        "type": "staging"
+      },
+      "stg_8": {
+        "_vine": {
+          "x": 740,
+          "y": 2200
+        },
+        "mood": "sarcastic",
+        "next": "bsm_69",
+        "npc_id": "npc_vic",
+        "type": "staging"
+      },
+      "stg_9": {
+        "_vine": {
+          "x": 740,
+          "y": 2360
+        },
+        "mood": "disgusted",
+        "next": "bsm_74",
+        "npc_id": "npc_lex",
+        "type": "staging"
       }
     }
   },

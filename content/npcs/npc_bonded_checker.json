@@ -158,7 +158,8 @@
       "a thermal shirt gone bobbled at the elbows",
       "a plain bra and thermal leggings"
     ],
-    "personality": "gruff"
+    "personality": "gruff",
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u6_2",

@@ -213,7 +213,8 @@
       "a flannel shirt buttoned to the collar, no tie",
       "heavy trousers and boots polished on the toe only",
       "a vest and long underthings, because the gauge house is cold"
-    ]
+    ],
+    "trade": "industrial"
   },
   "home_activities": [],
   "home_zone": "zone_holder_gauge",

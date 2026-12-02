@@ -35,7 +35,7 @@ const FSIM_CSS = await loadCss(new URL('./cockpit-fsim.css', import.meta.url));
 const HUD_CSS = await loadCss(new URL('./cockpit-hud.css', import.meta.url));
 // Mirrors MIN_WATER in plugins/submersible/sub.js; only lights the SUB gate.
 const SUB_MIN_WATER_M = 3;
-import { subCrossing, interiorHotspots, glWorldInstalled, glDecision, glLastError, lastViewState, lastFloorState, lastOwnShipMask, yachtPadZ, ensureWindshieldStyles, windshieldHTML, paintWindshield, disposeWindshield, panelControlRects, RENDER_TUNE, navMarks, buildingRoofFtAt, curtainRoofFtAt, lotRoofFtAt, modelTopZAt, altForRoofZ, altRestingOnZ, seaAmpsNow, hullSeaGains, ROOF_CATCH_R, ROOF_CATCH_CEIL_Z, MODEL_MAX_EXTENT, BUILDING_FOOT, VISIBLE_NEAR_F, VISIBLE_FAR_F, surfaceBreakup, perfBegin, perfEnd, perfTick, landformFloorFt } from './windshield.js';
+import { subCrossing, interiorHotspots, glWorldInstalled, glDecision, glLastError, lastViewState, lastFloorState, lastOwnShipMask, yachtPadZ, ensureWindshieldStyles, windshieldHTML, paintWindshield, disposeWindshield, panelControlRects, RENDER_TUNE, navMarks, buildingRoofFtAt, curtainRoofFtAt, lotRoofFtAt, modelTopZAt, altForRoofZ, altRestingOnZ, seaAmpsNow, hullSeaGains, ROOF_CATCH_R, ROOF_CATCH_CEIL_Z, MODEL_MAX_EXTENT, BUILDING_FOOT, VISIBLE_NEAR_F, VISIBLE_FAR_F, surfaceBreakup, perfBegin, perfEnd, perfTick, landformFloorFt, reliefFloorFt, reliefSteepAt } from './windshield.js';
 import { padCatchStep } from './pad-catch.js';
 import { paintMiniYoke } from './mini-yoke.js';
 // ── GLASS 2 ────────────────────────────────────────────────────────────────
@@ -2135,7 +2135,8 @@ export function openFlightSim(opts = {}) {
       case 'z': F.zoomKey = true; break;
       case 'y': if (!e.repeat) stepFlap(1); break;
       case 'h': if (!e.repeat) stepFlap(-1); break;
-      case 'g': if (!e.repeat) toggleGear(); break;
+      // Shift+G on a hover car steps its underglow: off, then each colour in UNDERGLOW_STEPS.
+      case 'g': if (e.repeat) break; if (e.shiftKey && F.mr) { F.stepUnderglow?.(); break; } toggleGear(); break;
       // ⚠ I is the ignition on every aircraft: the 2-D rows (and ⏻) open folded.
       case 'i': if (!e.repeat) F.ckMaster?.(); break;
       // The Drake's own keys.
@@ -2515,6 +2516,14 @@ export function openFlightSim(opts = {}) {
       if (F.mrMenu) F.mrMenu.t = performance.now();
       sendCmdSilent('underglow ' + (hex || 'off') + ' quiet');
     }
+    // Shift+G: every hover car has the fitting; the Merlin also sets it from its LIGHTS page.
+    const UNDERGLOW_STEPS = [null, '#2f7bff', '#30e6ff', '#a060ff', '#ff3ccf', '#ff7a1a', '#e8f0ff', '#3cff7a'];
+    function stepUnderglow() {
+      const i = UNDERGLOW_STEPS.indexOf(glowNow()), hex = UNDERGLOW_STEPS[(i + 1) % UNDERGLOW_STEPS.length];
+      setUnderglow(hex);
+      fsimToast(hex ? 'UNDERGLOW ' + hex.toUpperCase() : 'UNDERGLOW OFF');
+    }
+    F.stepUnderglow = stepUnderglow;   // the key handler sits outside this block
     // A tap on the wheel: the HUD's colour on the HUD page, the underglow's on LIGHTS (the middle is off).
     const wheelPick = (hex) => (F.mrMenu?.page === 'lights' ? setUnderglow(hex === 'green' ? null : hex) : setHudTint(hex));
     const mrMenuCtx = () => ({ hudName: hudTint(F.hudTint).name, glowName: glowNow() ? hudTint(glowNow()).name : 'OFF' });
@@ -3552,7 +3561,9 @@ function fsimFrameBody(now) {
   // A solid landform under her (Mount Cinder) is ground like any other: she can't sink into it,
   // and touching it off its landing bench is a crash (see the CFIT block).
   F.coneFt = landformFloorFt(F.pos.x, F.pos.y);
-  s.groundFt = Math.max(deckFloorFt(F, s), F.coneFt);
+  // …and so is the wildlands' own height (RENDER_TUNE.groundZ): hills she can land on, cliffs she can't.
+  F.reliefFt = reliefFloorFt(F.pos.x, F.pos.y);
+  s.groundFt = Math.max(deckFloorFt(F, s), F.coneFt, F.reliefFt);
   F.acc = Math.min((F.acc || 0) + dt, 0.5);
   let nSteps = 0;
   perfBegin('sim:physics');
@@ -3714,6 +3725,20 @@ function fsimFrameBody(now) {
     beginCrashBreakup(F, 'cfit');
     if (F.toast) F.toast('CRASH: you flew into the mountain');
   }
+  // THE RELIEF. Ground that rose faster than she could clear it (a cliff face flown into), or a
+  // contact on a slope too steep for gear, is a crash; a hillside gentle enough lands like a field.
+  if (F.reliefFt > 0 && !F.crashCine && !(F.cfitCd >= 9999) && s.altitude <= F.reliefFt + 2
+      && (s.onGround || s.vs < 0 || (F.reliefPrevFt != null && F.reliefFt - F.reliefPrevFt > 25))) {
+    const steep = reliefSteepAt(F.pos.x, F.pos.y);
+    if (steep > 0.9 || (F.reliefPrevFt != null && F.reliefFt - F.reliefPrevFt > 25)) {
+      F.cfitCd = 9999; F.reportedAirborne = false; F.rolling = false;
+      groundFx('touchdownHard'); csfx('flight-crash', 'hololock-lose');
+      F.shake = 20;
+      beginCrashBreakup(F, 'cfit');
+      if (F.toast) F.toast('CRASH: you flew into the rock');
+    }
+  }
+  F.reliefPrevFt = F.reliefFt;
   if (F.cfitCd > 0 && F.cfitCd < 9999) F.cfitCd = Math.max(0, F.cfitCd - dt);
   F.cfitPrev = { x: F.pos.x, y: F.pos.y };
   perfEnd();   // sim:cfit
@@ -4239,7 +4264,8 @@ function fsimFrameBody(now) {
   }
   paintWindshield('fsim-ws', {
     // The seat's zoom (Z, the wheel): a focal multiplier, so the cabin and the world zoom together.
-    ...(F.zoom > 1.001 && !F.external ? { fovMul: F.zoom } : {}),
+    // `lensZoom` tells the renderer that this fovMul is a zoom, so the people and trees grow with it.
+    ...(F.zoom > 1.001 && !F.external ? { fovMul: F.zoom, lensZoom: F.zoom } : {}),
     gates: gateView,
     bursts: burstView,
     drops: dropView,

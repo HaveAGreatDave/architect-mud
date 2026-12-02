@@ -1,4 +1,4 @@
-import { HAIR_STYLES, SKIN_RGB, TATTOO_INKS, tattooCode, FACE_SHAPE_HEAD, faceTune } from './morphex-catalog.js';
+import { HAIR_STYLES, SKIN_RGB, TATTOO_INKS, tattooCode, FACE_SHAPE_HEAD, faceTune, misTune, bodyShape } from './morphex-catalog.js';
 
 // A player's close-up figure from their appearance: the MORPHEX columns (hair colour, length and style, eye
 // colour, height and weight) turned into the `figure` keys gl/room-people.js reads off an NPC's `flags.figure`.
@@ -54,6 +54,10 @@ export function playerFigure(a) {
   // tattoos (appearance_data.tattoos and .ink): one mask and one ink (gl/figure-hd.js tatPaint)
   const tat = tattooCode(a.tattoos || {});
   if (tat) { out.tat = tat; out.tat_ink = TATTOO_INKS[a.ink] || TATTOO_INKS.black; }
+  // the body's sliders (appearance_data.shape): the build moved, and the bust, butt and muscle tone
+  Object.assign(out, bodyShape(a.shape || {}, a.sex || a.body?.sex || 'male'));
+  // the mature layer's body (a.body, only there with MIS on): sizes for the 3D nipples and genitals (figure.js)
+  if (a.body) { const m = misTune(a.body, a.body.sex); if (m) out.mis = m; }
   return out;
 }
 
@@ -61,5 +65,12 @@ export function playerFigure(a) {
 export function lookOfPlayer(pl) {
   return { hair_color: pl.hair_color || 'brown', hair_length: pl.hair_length || 'short', hair_style: pl.hair_style || 'messy',
     eye_color: pl.eye_color || 'brown', height_cm: Number(pl.height_cm) || 170, weight_kg: Number(pl.weight_kg) || 70,
-    face: { ...(pl.appearance_data?.face || {}) }, tattoos: { ...(pl.appearance_data?.tattoos || {}) }, ink: pl.appearance_data?.ink || 'black' };
+    face: { ...(pl.appearance_data?.face || {}) }, tattoos: { ...(pl.appearance_data?.tattoos || {}) }, ink: pl.appearance_data?.ink || 'black', shape: { ...(pl.appearance_data?.shape || {}) }, sex: pl.biological_sex || 'male', ...(misBody(pl) ? { body: misBody(pl) } : {}) };
+}
+// the MIS body settings, only for a player with the mature layer on: nobody else's look carries them
+function misBody(pl) {
+  if (!(pl.mis_enabled === 1 || pl.mis_enabled === true)) return null;
+  const a = pl.appearance_data || {}, o = { sex: pl.biological_sex || 'male' };
+  for (const k of ['nipple_size', 'areola_size', 'labia_size', 'penis_length_cm', 'testicle_size']) if (a[k] != null) o[k] = a[k];
+  return o;
 }

@@ -701,6 +701,17 @@ enemy behaviour:
 > **Known issue** (see the QA report): `handlePlayerDeath` has no re-entrancy guard, so two same-tick
 > lethal hits can run respawn twice. (`combatTargetId` tracking and retaliation focus-lock are now fixed.)
 
+### On foot in GLASS: range, not the zone roll
+
+A player walking in GLASS (`_onFoot`) is never picked by the zone's threat roll, the hardcoded fallback or a graph's `ACQUIRE_TARGET`. `registerAggroGate` in `combat.js` takes them out, and `zoneAggroAllowed(enemy, player)` is the test every one of those pools runs. The gate belongs to plugins/streetfoes, and that plugin decides when a fight starts on foot:
+1. An enemy sees you inside a short range.
+2. It walks at you.
+3. It gives up if you get away inside a grace time; otherwise it reaches you and sets `targetId`.
+
+From there it's this tick, unchanged. The numbers are `STREETFOE_TUNE`, and the states are in [the plugin's README](../plugins/streetfoes/README.md).
+
+The swing and the damage stamp a beat on the enemy (`foeBeat`: `atk` in `enemyAttackPlayer`, `hit` where an enemy's hp drops, `die` in `removeEnemyInstance`), and a 3D view plays it as a clip. An enemy removed with hp 0 is kept in `fallenEnemies` for 8 s, so its fall can play. Both are RAM only and decide nothing.
+
 ## On kill
 
 `playerAttackEnemy` resolves loot via `resolveEnemyLoot` (per-entry `weight` is a 0–100 percent roll;

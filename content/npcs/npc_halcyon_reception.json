@@ -148,7 +148,8 @@
       "a silk company scarf",
       "a discreet earpiece"
     ],
-    "personality": "professional"
+    "personality": "professional",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u4_3",

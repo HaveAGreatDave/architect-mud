@@ -142,12 +142,26 @@ export async function placeFurnitureFromItem(item, zoneId, ownerId, { price } = 
   const draw = Number(flags.power_draw_kw);
   delete flags.power_draw_kw;
   const id = `furn_${randomUUID().slice(0, 8)}`;
+  // A piece that hides another (plugins/concealment: a Cachet and its lab) comes with it: `conceal_with` on the item is
+  // the hidden row, made here behind it, concealed, and lifted with it (furnishing `take`). The pair points both ways.
+  const hidden = flags.conceal_with && typeof flags.conceal_with === 'object' ? flags.conceal_with : null;
+  delete flags.conceal_with;
+  const hiddenId = hidden ? `furn_${randomUUID().slice(0, 8)}` : null;
+  if (hidden) flags.conceal_hides = hiddenId;
   await insertFurniture({
     id, zone_id: zoneId, name: item.name, description: item.tags?.description ?? item.description,
     flags: JSON.stringify(flags), object_type: furnitureObjectType(flags), price: price ?? item.value ?? null,
     origin: 'player', owner_id: ownerId ?? null,
     ...(Number.isFinite(draw) ? { power_draw_kw: draw } : {}),
   });
+  if (hidden) {
+    const hf = { ...(hidden.flags || {}), concealed: true, conceal_hidden_by: id };
+    await insertFurniture({
+      id: hiddenId, zone_id: zoneId, name: hidden.name || 'hidden compartment', description: hidden.description ?? hidden.name ?? null,
+      flags: JSON.stringify(hf), object_type: hidden.object_type || furnitureObjectType(hf), price: null,
+      origin: 'player', owner_id: ownerId ?? null,
+    });
+  }
   return id;
 }
 

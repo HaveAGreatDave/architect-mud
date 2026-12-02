@@ -30,6 +30,15 @@
       "autoPort": false
     },
     {
+      "name": "modelshop-robotlegs",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5293"
+      ],
+      "port": 5293
+    },
+    {
       "name": "broadcast-studio",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -441,13 +450,76 @@
       "port": 5654
     },
     {
-      "name": "trees-harness",
+      "name": "modelshop-trees",
       "runtimeExecutable": "node",
       "runtimeArgs": [
-        "C:/Users/david/AppData/Local/Temp/claude/c2d01c6c9c9b9fd8/efd583b6-a967-4170-93a0-b1ef74bd96bd/scratchpad/trees/serve.mjs",
-        "5291"
+        "tools/modelshop/serve.mjs",
+        "5302"
       ],
-      "port": 5291
+      "port": 5302
+    },
+    {
+      "name": "tag-sheet",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/david/AppData/Local/Temp/claude/416e3c1bb348781b/eeaf47d1-9b5b-4dbe-9add-a10538988dd3/scratchpad/tagsheet/serve.mjs",
+        "5297"
+      ],
+      "port": 5297
+    },
+    {
+      "name": "modelshop-sit",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5317"
+      ],
+      "port": 5317
+    },
+    {
+      "name": "modelshop-attendant",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5321"
+      ],
+      "port": 5321
+    },
+    {
+      "name": "modelshop-liftdoors",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5307"
+      ],
+      "port": 5307
+    },
+    {
+      "name": "modelshop-wonder",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5331"
+      ],
+      "port": 5331
+    },
+    {
+      "name": "game-direct",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server/index.js"
+      ],
+      "port": 3000,
+      "autoPort": false
+    },
+    {
+      "name": "modelshop-undress",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5297"
+      ],
+      "port": 5297
     }
   ]
 }

@@ -158,7 +158,8 @@
       "a blouse under a zipped fleece",
       "a plain bra and briefs, chosen for a nine-hour shift"
     ],
-    "personality": "clerk"
+    "personality": "clerk",
+    "trade": "office"
   },
   "home_activities": [],
   "home_zone": "zone_yards_tenement_u7_2",

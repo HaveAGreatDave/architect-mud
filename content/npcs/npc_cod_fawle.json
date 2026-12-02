@@ -263,7 +263,8 @@
       "dark trousers and rubber boots turned down at the top"
     ],
     "fish_buyer": true,
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "dock"
   },
   "home_activities": [],
   "home_zone": "zone_codfather_ice",

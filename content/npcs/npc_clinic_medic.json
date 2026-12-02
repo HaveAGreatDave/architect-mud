@@ -247,10 +247,11 @@
       "a lanyard of nitrile gloves and bandage scissors",
       "drawstring scrub trousers, clogs, and a sports bra and briefs"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "medic"
   },
   "home_activities": [],
-  "home_zone": "zone_mq_chrome_302",
+  "home_zone": "zone_restassured_u2_2",
   "hp": 40,
   "hp_max": 40,
   "id": "npc_clinic_medic",

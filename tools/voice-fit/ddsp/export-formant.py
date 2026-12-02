@@ -24,7 +24,7 @@ sys.path.insert(0, str(HERE))
 import syllable, formant_head, source_head, consonant_head
 from consonant import FRIC, STOP
 
-ALIAS = {'ERR': 'ER', 'OWR': 'OW', 'AWC': 'AW', 'AYC': 'AY', 'OWC': 'OW', 'EYC': 'EY', 'HA': 'HH', 'HE': 'HH'}
+ALIAS = {'ERR': 'ER', 'OWR': 'OW', 'AWC': 'AW', 'AYC': 'AY', 'OWC': 'OW', 'EYC': 'EY', 'HA': 'HH', 'HE': 'HH', 'DT': 'DX'}
 
 ck = torch.load(sys.argv[1], weights_only=False)
 PH = ck['PH']

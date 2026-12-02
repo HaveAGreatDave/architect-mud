@@ -195,10 +195,11 @@
       "a paper hat gone soft and grey with steam",
       "checked trousers, clogs, and boxers"
     ],
-    "personality": "vendor"
+    "personality": "vendor",
+    "trade": "cook"
   },
   "home_activities": [],
-  "home_zone": "zone_mq_chrome_302",
+  "home_zone": "zone_restassured_u2_2",
   "hp": 40,
   "hp_max": 40,
   "id": "npc_diner_cook",

@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { contentEntries } from '../../server/models/content-registry.js';
 import { SCHEMA_SQL } from '../../server/models/schema.js';
+import { terrainTileName } from './derive.mjs';
 
 // Columns SCHEMA_SQL declares for a table (CREATE TABLE body + ADD COLUMN retrofits).
 // This is the AUTHORITATIVE column set for content files: prod is built from
@@ -217,7 +218,19 @@ export function rowToFileObject(entry, row) {
     if (schemaCols.size && !schemaCols.has(col)) continue;
     out[col] = v instanceof Date ? v.toISOString() : v;
   }
-  return out;
+  return stripDerivedName(entry.table, out);
+}
+
+// A pure-terrain tile's name is derived from its terrain and grid (derive.mjs
+// terrainTileName), so a file carries only a name somebody chose. This drops a
+// name that equals the derived one; readContentTree (fillTerrainNames) puts it
+// back on the way in. Mutates and returns `obj`.
+let _palette;
+const paletteNow = () => (_palette === undefined ? (_palette = readPalette()) : _palette);
+export function stripDerivedName(table, obj, palette = paletteNow()) {
+  if (table !== 'zones' || !palette || obj?.name == null) return obj;
+  if (obj.name === terrainTileName(obj, palette)) delete obj.name;
+  return obj;
 }
 
 // Filename from pk values: parts joined with '__', each sanitized for the
@@ -414,7 +427,23 @@ export function readContentTree(baseDir = CONTENT_DIR) {
     }
     entries.push({ entry, files });
   }
+  fillTerrainNames(entries, readPalette(baseDir));
   return { entries, unknownDirs };
+}
+
+// A zone file with no `name` on pure terrain is named "<place> X:<x> Y:<y>"
+// (derive.mjs terrainTileName). Filled here, in the one reader import, lint and
+// regress share, so the drift report, the upsert and every check see the name
+// the database will hold. A file with no name that isn't pure terrain is left
+// without one, and content:lint reports it.
+export function fillTerrainNames(entries, palette) {
+  if (!palette) return;
+  const zones = entries.find(e => e.entry.table === 'zones')?.files || [];
+  for (const f of zones) {
+    if (typeof f.data.name === 'string' && f.data.name.trim()) continue;
+    const derived = terrainTileName(f.data, palette);
+    if (derived) f.data.name = derived;
+  }
 }
 
 // ── Column metadata for a live target ────────────────────────────────────────

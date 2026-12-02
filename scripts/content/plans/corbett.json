@@ -1,5 +1,5 @@
 {
-  "note": "Written by hand. Its sizes are ESTIMATES, not read from the arm: a 14 m plinth block stepped back twice, storeys of 3.5 m over a 4.2 m stone ground floor, the shop on the south half of the Lever Lane front. Shared walls north (Ring Fenced) and south (Watts The Damage) are assumed from the neighbours being buildings. Phase 2 will record the real numbers.",
+  "note": "Measured from its named GLASS model (corbettmansions in building-shapes.js) at 917,906 through skyline-scale.js buildingScale, twelve floors, at 17.9 m a tile unit (the Yards fit calibrates it): storeys of 3.64 m, a 13.2 m plinth two storeys high, an 11.8 m shaft to storey 8, 9.7 m to storey 11, and a 6.9 m stair-head on the roof that is no storey. The shop is on the south half of the Lever Lane front. Shared walls north (Ring Fenced) and south (Watts The Damage) are assumed from the neighbours being buildings. The block over storey 8 is 9.7 m square, too small for a landing and a row, so the walked floors are 3 and 7 (floors), both in the shaft.",
   "slug": "corbett",
   "facade": "zone_district_916_906",
   "tile": [
@@ -8,43 +8,43 @@
   ],
   "building_type": "apartment",
   "layout": "mansion",
-  "storey_h": 3.5,
-  "ground_h": 4.2,
+  "storey_h": 3.64,
+  "ground_h": 3.64,
   "masses": [
     {
       "rect": [
-        -7,
-        7,
-        -7,
-        7
+        -6.58,
+        6.58,
+        -6.58,
+        6.58
       ],
       "storeys": [
         0,
+        2
+      ]
+    },
+    {
+      "rect": [
+        -5.88,
+        5.88,
+        -5.88,
+        5.88
+      ],
+      "storeys": [
+        2,
         8
       ]
     },
     {
       "rect": [
-        -6,
-        6,
-        -7,
-        7
+        -4.85,
+        4.85,
+        -4.85,
+        4.85
       ],
       "storeys": [
         8,
-        10
-      ]
-    },
-    {
-      "rect": [
-        -5,
-        5,
-        -7,
-        7
-      ],
-      "storeys": [
-        10,
-        12
+        11
       ]
     }
   ],
@@ -85,7 +85,7 @@
       "side": "east",
       "storeys": [
         1,
-        12
+        11
       ],
       "kind": "sash",
       "pitch": 1.8,
@@ -97,7 +97,7 @@
       "side": "west",
       "storeys": [
         0,
-        12
+        11
       ],
       "kind": "sash",
       "pitch": 1.8,
@@ -112,5 +112,20 @@
   ],
   "roof": {
     "tank": true
-  }
+  },
+  "ids": {
+    "f3": "f4",
+    "f7": "f8",
+    "f7_h1": "f8_h1",
+    "u3_1": "4a",
+    "u3_3": "4b",
+    "u7_1": "8a",
+    "u7_3": "8b",
+    "u7_2": "12a",
+    "u7_4": "12b"
+  },
+  "floors": [
+    3,
+    7
+  ]
 }

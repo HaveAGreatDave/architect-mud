@@ -33,6 +33,15 @@
 // The host is the 3-D view that's up (spray-aim.js): its `preview(canvas)` puts the paint on the
 // real wall as it goes (ROOM does; the street shows it here, in the close-up), and `label` names
 // the wall.
+//
+// THE SHOT. A host with `shot(ev)` is told every beat (shake, spray, each section, done, end) and
+// whether the player wants it in THIRD person or FIRST (C, or the camera button; kept in
+// localStorage `sprayCam`). In third the view's camera leaves your eyes for a low wide angle off
+// your shoulder, the way Jet Set Radio frames a writer at a wall, swinging to the other side at each
+// section and pulling back for the reveal, while your body plays the shake and spray clips with the
+// can in hand; the overlay drops the floating can and puts a comic frame round the picture. In first
+// it's your own arm under your eyes and the can at the pointer, as before. The host decides how; the
+// session only says what's happening.
 
 import { bakeTagText } from './tag-bake.js';
 import { sfx } from './minigame-common.js';
@@ -69,6 +78,10 @@ const climb = (n) => 12 * Math.floor(n / 7) + MAJOR[n % 7];
 const ARP = [0, 4, 7, 12, 16];
 
 let live = null;
+
+// Third person or first, kept between sessions. Third is the default: it's the one that looks like the game.
+const camPref = () => { try { return localStorage.getItem('sprayCam') === '1st' ? '1st' : '3rd'; } catch { return '3rd'; } };
+const setCamPref = (v) => { try { localStorage.setItem('sprayCam', v); } catch { /* this session only */ } };
 
 // How many sections a piece of this many letters takes: spaces are free.
 export const sectionsFor = (text) => Math.max(1, Math.min(MAX_SECTIONS, Math.ceil(String(text || '').replace(/\s+/g, '').length / LETTERS_PER)));
@@ -118,14 +131,14 @@ function rng(seed) {
  * (spray-aim.js); `can` is the dialog's (`can.label` dresses the 3-D can); `onDone` sends the tag,
  * `onCancel` is told when the lid goes back on.
  */
-export function runSpraySession({ text, runs = null, face = null, finish = null, host = null, can = null, onDone, onCancel }) {
+export function runSpraySession({ text, runs = null, face = null, finish = null, back = null, host = null, can = null, onDone, onCancel }) {
   endSpraySession();
   ensureStyles();
   // as the host's wall will have it if it says (ROOM rolls the letterform off the room, as the server's variant
   // does); else as the can's preview has it
   let piece = null;
-  try { piece = host?.bake?.(text, runs, face, finish) || null; } catch { piece = null; }
-  piece ||= bakeTagText(text, runs, '#b8f03a', 0, 0, 0, 'throw', face || 'bubble', false, finish);
+  try { piece = host?.bake?.(text, runs, face, finish, back) || null; } catch { piece = null; }
+  piece ||= bakeTagText(text, runs, '#b8f03a', 0, 0, 0, 'throw', face || 'bubble', false, finish, back);
   if (!piece) { onDone?.(); return; }
   const N = sectionsFor(text);
   const patterns = Array.from({ length: N }, (_, i) => patternFor(i, N));
@@ -157,7 +170,9 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
         <span class="ss-spin">round once</span>
       </div>
     </div>
-    <button type="button" class="ss-lid"><b>Esc</b>lid on</button>`;
+    <button type="button" class="ss-lid"><b>Esc</b>lid on</button>
+    <button type="button" class="ss-cam" aria-pressed="false" hidden><b>C</b>3rd person</button>
+    <div class="ss-frame" aria-hidden="true"><i class="ss-bar top"></i><i class="ss-bar bot"></i><i class="ss-tone l"></i><i class="ss-tone r"></i><canvas class="ss-speed"></canvas><div class="ss-stamp"></div></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
   $('.ss-where').textContent = host?.label ? host.label : '';
@@ -190,6 +205,17 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
   // where the drag took hold (`grab`) so the can moves with the hand; `lvl` is good shakes, for the notes
   const K = { n: 0, dir: 0, ext: 0, lastKey: null, lastAt: 0, kick: 0, grab: null, pull: 0, lvl: 0, shown: 0 };
   root.classList.add('shaking');
+  // the shot: only a host that can move its camera offers the choice
+  const canShoot = typeof host?.shot === 'function';
+  let third = canShoot && camPref() === '3rd';
+  const shot = (phase, extra = {}) => { if (!canShoot) return; try { host.shot({ phase, third, sec: S.sec, of: N, misses: S.misses, ...extra }); } catch { /* the picture's, never the piece's */ } };
+  function setThird(v) {
+    third = canShoot && !!v;
+    root.classList.toggle('third', third);
+    const b = $('.ss-cam');
+    if (b) { b.innerHTML = third ? '<b>C</b>3rd person' : '<b>C</b>1st person'; b.setAttribute('aria-pressed', String(third)); }
+    shot(S.done ? 'done' : S.phase === 'shake' ? 'shake' : S.filling ? 'fill' : 'spray');
+  }
   live = { root, close: (sent) => finish(sent) };
 
   // ── the close-up ──
@@ -303,6 +329,9 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
     const x0 = bounds[S.sec], x1 = bounds[S.sec + 1];
     S.filling = { x0, x1, t0: performance.now() };
     flair('sweep');
+    shot('fill');
+    stamp(N > 1 ? `${S.sec + 1}/${N}` : 'UP!');
+    speed(1);
     sfx('spray-fill');
     cue('spray-section', { semis: climb(Math.max(0, S.note - 1)), gain: 0.7 + 0.15 * Math.min(1, S.note / strokes) });
     steps();
@@ -323,8 +352,9 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
       mg.fillStyle = '#000'; mg.fillRect(F.x0, 0, F.x1 - F.x0, H);
       S.filling = null;
       S.sec++; S.step = 0; S.spin = null; S.prog = 0; S.q = 0;
-      host?.preview?.(shownFor(), true, text.length);
+      host?.preview?.(shownFor(), true, text.length, S.sec / N);
       if (S.sec >= N) { done(); return; }
+      shot('spray');
       newCells();
       pips(); steps();
     }
@@ -335,13 +365,16 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
   function done() {
     S.done = true; S.doneAt = performance.now();
     flair('flourish');
+    shot('done');
+    stamp(S.misses === 0 ? 'CLEAN!' : 'FRESH!', 'big');
+    speed(1.6);
     compose(); pips(); steps();
     sfx('spray-done');
     say(S.misses === 0 ? 'Clean. Not a drip on it.' : S.misses <= 2 ? 'A bit of drip. It reads.' : "It'll do. Nobody's grading.", 'good');
     root.classList.add('finished');
     const r = wallC.getBoundingClientRect();
     for (let i = 0; i < 5; i++) burst(r.left + r.width * (0.15 + 0.7 * Math.random()), r.top + r.height * (0.3 + 0.4 * Math.random()), 14);
-    setTimeout(() => finish(true), 1100);
+    setTimeout(() => finish(true), third ? 2100 : 1100);
   }
 
   function finish(sent) {
@@ -354,6 +387,7 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
     window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('resize', sizeMist);
     view.dispose();
+    shot('end', { sent: !!sent });
     root.remove();
     if (sent) { host?.done?.(); onDone?.(); } else { host?.preview?.(null); onCancel?.(); }
   }
@@ -390,6 +424,7 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
   // shaken enough: a squirt to clear the nozzle, and the can goes in your hand
   function shaken() {
     S.phase = 'spray';
+    shot('spray');
     // the hand still shaking isn't a stroke: the drag under way ends here, and the next third of a second is ignored
     S.pointer = null; K.grab = null; S.calm = performance.now() + 350;
     const rr = $('.ss-shake').getBoundingClientRect();
@@ -409,6 +444,7 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
     const k = String(e.key || '').toLowerCase();
     // (once it's finished it's going up: the lid can't go back on a piece that's on the wall)
     if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); if (!S.done) finish(false); return; }
+    if (k === 'c' && canShoot && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); setThird(!third); setCamPref(third ? '3rd' : '1st'); return; }
     const d = KEY_DIR[k];
     // the arrows and WASD are this panel's while it's up, and so is everything else: the room behind
     // mustn't walk while you're at the wall
@@ -431,6 +467,34 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('resize', sizeMist);
   $('.ss-lid').addEventListener('click', () => finish(false));
+  $('.ss-cam').addEventListener('click', () => { setThird(!third); setCamPref(third ? '3rd' : '1st'); });
+  $('.ss-cam').hidden = !canShoot;
+
+  // ── the comic frame round a third-person shot: a stamp on each section, and speed lines out of the middle ──
+  function stamp(t, cls = '') {
+    const el = $('.ss-stamp'); el.textContent = t; el.className = 'ss-stamp ' + cls;
+    void el.offsetWidth; el.classList.add('in');
+  }
+  const speedC = $('.ss-speed'), spg = speedC.getContext('2d');
+  let speedK = 0, speedSeed = 1;
+  function speed(k) { if (!still) { speedK = Math.max(speedK, k); speedSeed = (speedSeed * 16807) % 2147483647; } }
+  function drawSpeed(dt) {
+    if (!third || speedK <= 0.01) { if (speedC.width) { speedC.width = 0; } speedK = 0; return; }
+    const w = innerWidth, h = innerHeight;
+    if (speedC.width !== w || speedC.height !== h) { speedC.width = w; speedC.height = h; }
+    spg.clearRect(0, 0, w, h);
+    const roll = rng(speedSeed), cx = w / 2, cy = h * 0.45, R0 = Math.min(w, h) * 0.34, R1 = Math.hypot(w, h) * 0.6;
+    spg.fillStyle = 'rgba(255,255,255,' + (0.5 * Math.min(1, speedK)) + ')';
+    for (let i = 0; i < 70; i++) {
+      const a = roll() * Math.PI * 2, wd = 0.004 + roll() * 0.012, r0 = R0 + roll() * R0 * 0.4;
+      spg.beginPath();
+      spg.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      spg.lineTo(cx + Math.cos(a - wd) * R1, cy + Math.sin(a - wd) * R1);
+      spg.lineTo(cx + Math.cos(a + wd) * R1, cy + Math.sin(a + wd) * R1);
+      spg.fill();
+    }
+    speedK *= Math.exp(-dt * 3.2);
+  }
 
   root.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button')) return;
@@ -744,6 +808,7 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
       K.n = Math.max(0, K.n - SHAKE_DECAY * dt); K.lvl = Math.floor(K.n / 2); meter();
     }
     drawCan(now, dt);
+    drawSpeed(dt);
     if (S.phase === 'shake') drawRing(now, dt); else drawGuide(now, dt);
     compose(now);
     mctx.clearRect(0, 0, mist.width, mist.height);
@@ -759,7 +824,8 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
 
   say('Shake it first.', 'go');
   meter(); pips(); steps(); compose();
-  host?.preview?.(shown, true, text.length);
+  host?.preview?.(shown, true, text.length, 0);
+  setThird(third);
   S.raf = requestAnimationFrame(frame);
 }
 

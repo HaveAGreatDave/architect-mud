@@ -1,0 +1,11 @@
+{
+  "description": "A milk-glass pendant on a brass chain. It lights the hall yellow.",
+  "flags": {},
+  "id": "furn_light_zone_corbett_f3_h1",
+  "light_type": "overhead",
+  "lumen_output": 800,
+  "name": "the hall pendant",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_corbett_f3_h1"
+}

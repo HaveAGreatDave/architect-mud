@@ -130,7 +130,10 @@ export function setRoomOpener(fn) { _roomOpener = typeof fn === 'function' ? fn 
 
 export function sendCmd(cmd, displayText) {
   if (!_connection?.isOpen()) { noticeDropped(); return; }
-  if (_roomOpener && cmd.trim().toLowerCase() === 'room') { try { _roomOpener(); } catch { /* the veil is a nicety */ } }
+  // ⚠ AND 'room world', THE DESKTOP'S ROOM BUTTON. Only a bare 'room' raised it, so the button's press had no veil: the
+  // street view went up at the building's door under its own veil, lifted with you stood outside, and the room loaded
+  // in after it, two loads for one press. The veil now stays up from the press until the room is taken (roomVeilOff).
+  if (_roomOpener && /^room( world)?$/.test(cmd.trim().toLowerCase())) { try { _roomOpener(); } catch { /* the veil is a nicety */ } }
   if (cmd.trim().toLowerCase() === 'who' && _whoModalHandler) { _whoModalHandler(); return; }
   // An open client-side minigame gets first refusal on its own words.
   if (_minigameCmdHandler && _minigameCmdHandler(cmd.trim().toLowerCase())) { appendMsg(`> ${displayText || cmd}`, 'echo'); return; }

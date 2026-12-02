@@ -6,9 +6,9 @@
   "ambient_theme": "indoors",
   "bg_color": "#2f3a47",
   "color": "#efe4cd",
-  "description": "The penthouse's first floor: the kitchen in black stone, the long table, the bar. Glass down the west side and along the south, and a stair in the corner going <b>up</b> three more floors. The landing is <b>east</b>.",
+  "description": "The penthouse's first floor: the kitchen in black stone, the long table, the bar. Glass down the west side and along the south, and a stair in the corner going <b>up</b> three more floors. The hall is <b>east</b>.",
   "exits": {
-    "east": "zone_solenne_ph_landing",
+    "east": "zone_solenne_penthouse_hall",
     "in": "zone_solenne_penthouse_bath",
     "up": "zone_solenne_penthouse_2"
   },
@@ -22,7 +22,7 @@
       "balcony": false,
       "d": 10.86,
       "doors": {
-        "east": 1.87
+        "east": 4.5
       },
       "ensuite": {
         "d": 3,

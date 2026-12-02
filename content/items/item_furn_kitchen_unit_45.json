@@ -1,0 +1,27 @@
+{
+  "description": null,
+  "flags": {
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "module",
+      "dims": [
+        0.45,
+        0.6,
+        0.92
+      ],
+      "top": "laminate",
+      "front": "#e8e4dc"
+    }
+  },
+  "id": "item_furn_kitchen_unit_45",
+  "name": "kitchen unit, 45",
+  "tags": {
+    "description": "A 45 cm base cupboard: one door, one shelf, a stone-effect top. Snaps flush to the next one."
+  },
+  "type": "furniture",
+  "value": 120,
+  "weight": 18000
+}

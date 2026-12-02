@@ -22,7 +22,7 @@
  * the same trick the chat rainbow uses in client/game/js/markup.js.
  */
 
-import { TAG_FACES, TAG_FINISHES } from '../../client/shared/tag-strokes.js';
+import { TAG_FACES, TAG_FINISHES, TAG_BACKS } from '../../client/shared/tag-strokes.js';
 
 export const F_BOLD = 1;
 export const F_ITALIC = 2;
@@ -56,6 +56,21 @@ export function safeFinish(raw) {
 export function safeFace(raw) {
   const f = String(raw ?? '').trim().toLowerCase();
   return TAG_FACES.includes(f) ? f : null;
+}
+
+/**
+ * What the piece is painted on: `{ k, c }`, k a backing off TAG_BACKS and c a colour, either
+ * optional; null when neither survives. Like the face, it only ever names something the renderer
+ * draws, and the colour goes through the same gate as a letter's.
+ */
+export function safeBack(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const k = String(raw.k ?? '').trim().toLowerCase();
+  const out = {};
+  if (TAG_BACKS.includes(k)) out.k = k;
+  const c = safeColor(raw.c);
+  if (c) out.c = c;
+  return out.k || out.c ? out : null;
 }
 
 /**
@@ -154,7 +169,7 @@ export function decodePayload(b64) {
     const text = String(obj.t ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
     if (!text) return null;
     const name = String(obj.n ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 24);
-    return { text, runs: Array.isArray(obj.r) ? obj.r : [], name, face: safeFace(obj.f), spot: safeSpot(obj.s), finish: safeFinish(obj.x) };
+    return { text, runs: Array.isArray(obj.r) ? obj.r : [], name, face: safeFace(obj.f), spot: safeSpot(obj.s), finish: safeFinish(obj.x), back: safeBack(obj.b) };
   } catch { return null; }
 }
 

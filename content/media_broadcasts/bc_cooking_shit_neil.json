@@ -64,7 +64,7 @@
           "x": 740,
           "y": 3280
         },
-        "next": "bsm_104",
+        "next": "stg_14",
         "style": "raw",
         "text": "I think I smell something burning",
         "type": "say"
@@ -141,7 +141,7 @@
           "x": 80,
           "y": 3600
         },
-        "next": "bsm_111",
+        "next": "stg_15",
         "style": "raw",
         "text": "I'm glad you were all here to witness it happen, the bitter reality of this cruel world we're living in...",
         "type": "say"
@@ -179,7 +179,7 @@
           "x": 960,
           "y": 3600
         },
-        "next": "bsm_115",
+        "next": "stg_17",
         "style": "raw",
         "text": "BAN FATHER JEROME FROM THE STREAM",
         "type": "say"
@@ -237,7 +237,7 @@
           "x": 520,
           "y": 400
         },
-        "next": "bsm_13",
+        "next": "stg_2",
         "style": "raw",
         "text": "Father Jerome gave me the WiFi password; We had to move to YouTube. They didnt want us on tv after the unregulated drugs and the anti semitism allegations",
         "type": "say"
@@ -315,7 +315,7 @@
           "x": 520,
           "y": 4080
         },
-        "next": "bsm_128",
+        "next": "stg_18",
         "style": "raw",
         "text": "You wanna talk about a path father ive been sliding down so fast im gonna find my ass in China! I've been thrown out of more basements than one of your altar boys when youre finished you don't scare me",
         "type": "say"
@@ -364,7 +364,7 @@
           "x": 300,
           "y": 4240
         },
-        "next": "bsm_132",
+        "next": "stg_19",
         "style": "raw",
         "text": "I won't allow you to broadcast this blasphemy on our wifi any longer Neil you need to open this door at once!",
         "type": "say"
@@ -489,7 +489,7 @@
           "x": 740,
           "y": 4560
         },
-        "next": "bsm_144",
+        "next": "stg_20",
         "style": "raw",
         "text": "Please don't use my name on this program",
         "type": "say"
@@ -537,7 +537,7 @@
           "y": 4720
         },
         "message": "takes a long swig standing up, with the drawer still open.",
-        "next": "bsm_149",
+        "next": "stg_21",
         "type": "npc_action"
       },
       "bsm_149": {
@@ -671,7 +671,7 @@
           "x": 740,
           "y": 720
         },
-        "next": "bsm_24",
+        "next": "stg_3",
         "style": "raw",
         "text": "Its Uncle Tom",
         "type": "say"
@@ -798,7 +798,7 @@
           "x": 80,
           "y": 1200
         },
-        "next": "bsm_36",
+        "next": "stg_4",
         "style": "raw",
         "text": "They can't keep their fingers out of the dykes over there",
         "type": "say"
@@ -818,7 +818,7 @@
           "x": 520,
           "y": 1200
         },
-        "next": "bsm_38",
+        "next": "stg_5",
         "style": "raw",
         "text": "I'm genuinely sorry that I asked.",
         "type": "say"
@@ -904,7 +904,7 @@
           "x": 80,
           "y": 1520
         },
-        "next": "bsm_46",
+        "next": "stg_6",
         "style": "raw",
         "text": "What the hell was that?! You're a fuckin snitch man, where did you get that footage?",
         "type": "say"
@@ -981,7 +981,7 @@
           "x": 520,
           "y": 1680
         },
-        "next": "bsm_53",
+        "next": "stg_7",
         "style": "raw",
         "text": "I should have known better but the lord demands forgiveness, you must forget a better path and become an upright man",
         "type": "say"
@@ -1058,7 +1058,7 @@
           "x": 300,
           "y": 240
         },
-        "next": "bsm_7",
+        "next": "stg_0",
         "style": "raw",
         "text": "I look like fuckin Dorothy in this stupid thing man you couldnt find anything better?",
         "type": "say"
@@ -1087,7 +1087,7 @@
           "x": 520,
           "y": 2000
         },
-        "next": "bsm_63",
+        "next": "stg_8",
         "style": "raw",
         "text": "Was that an encino man reference earlier too?",
         "type": "say"
@@ -1271,7 +1271,7 @@
           "x": 740,
           "y": 240
         },
-        "next": "bsm_9",
+        "next": "stg_1",
         "style": "raw",
         "text": "Like the Wizard of Oz? You're making a Wizard of Oz reference in the big '26? We're live dude...",
         "type": "say"
@@ -1291,7 +1291,7 @@
           "x": 300,
           "y": 2640
         },
-        "next": "bsm_82",
+        "next": "stg_9",
         "style": "raw",
         "text": "This is your big cooking show? Making hamburger helper? If you want to do a cooking show you're going to need original recipes. This is just instructions with Neil",
         "type": "say"
@@ -1368,7 +1368,7 @@
           "x": 960,
           "y": 2800
         },
-        "next": "bsm_90",
+        "next": "stg_11",
         "style": "raw",
         "text": "You gotta chill out man Father Jerome is in the livestream right now freaking out in the chat. Also, who the hell is Colonel sanders?",
         "type": "say"
@@ -1434,7 +1434,7 @@
           "x": 80,
           "y": 3120
         },
-        "next": "bsm_96",
+        "next": "stg_12",
         "style": "raw",
         "text": "I HEARD THAT! THE LORD HEARS THAT AND HE ISN'T HAPPY",
         "type": "say"
@@ -1453,7 +1453,7 @@
           "x": 520,
           "y": 3120
         },
-        "next": "bsm_98",
+        "next": "stg_13",
         "style": "raw",
         "text": "WELL I MUST TRULY BE MADE IN THE LORDS IMAGE FATHER, BECAUSE IM NOT TOO HAPPY HERE EITHER! IM MAKING FUCKIN HAMBURGER HELPER IN SOME FUCKIN KITCHENETTE IN SOME LEAKY ALCOVE OF THIS FUCKIN HOUSE OF THE LORD AND YOU KNOW WHAT?!?! THE LORD SHOULD BE PISSED! WE SHOULD ALL BE PISSED! THEY NAILED HIS BOY TO SOME FUCKIN 6X6'S! YOU KNOW THEY DID FATHER",
         "type": "say"
@@ -1476,6 +1476,226 @@
         "style": "raw",
         "text": "We've talked about this Neil, you have to stop all this talk about the Jews, you know christ was a jew?",
         "type": "say"
+      },
+      "stg_0": {
+        "_vine": {
+          "x": 300,
+          "y": 280
+        },
+        "mood": "annoyed",
+        "next": "bsm_7",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_1": {
+        "_vine": {
+          "x": 740,
+          "y": 280
+        },
+        "mood": "bored",
+        "next": "bsm_9",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_10": {
+        "_vine": {
+          "x": 300,
+          "y": 2720
+        },
+        "anim": "point",
+        "next": "bsm_82",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_11": {
+        "_vine": {
+          "x": 960,
+          "y": 2840
+        },
+        "anim": "phone",
+        "next": "bsm_90",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_12": {
+        "_vine": {
+          "x": 80,
+          "y": 3160
+        },
+        "mood": "angry",
+        "next": "bsm_96",
+        "npc_id": "npc_father_jerome",
+        "type": "staging"
+      },
+      "stg_13": {
+        "_vine": {
+          "x": 520,
+          "y": 3160
+        },
+        "anim": "slam",
+        "next": "bsm_98",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_14": {
+        "_vine": {
+          "x": 740,
+          "y": 3320
+        },
+        "mood": "afraid",
+        "next": "bsm_104",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_15": {
+        "_vine": {
+          "x": 80,
+          "y": 3640
+        },
+        "mood": "sad",
+        "next": "stg_16",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_16": {
+        "_vine": {
+          "x": 80,
+          "y": 3680
+        },
+        "anim": "lens",
+        "next": "bsm_111",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_17": {
+        "_vine": {
+          "x": 960,
+          "y": 3640
+        },
+        "mood": "angry",
+        "next": "bsm_115",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_18": {
+        "_vine": {
+          "x": 520,
+          "y": 4120
+        },
+        "mood": "shocked",
+        "next": "bsm_128",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_19": {
+        "_vine": {
+          "x": 300,
+          "y": 4280
+        },
+        "mood": "crying",
+        "next": "bsm_132",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_2": {
+        "_vine": {
+          "x": 520,
+          "y": 440
+        },
+        "mood": "angry",
+        "next": "bsm_13",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_20": {
+        "_vine": {
+          "x": 740,
+          "y": 4600
+        },
+        "mood": "sad",
+        "next": "bsm_144",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_21": {
+        "_vine": {
+          "x": 740,
+          "y": 4760
+        },
+        "mood": "drunk",
+        "next": "bsm_149",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_3": {
+        "_vine": {
+          "x": 740,
+          "y": 760
+        },
+        "anim": "point",
+        "next": "bsm_24",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_4": {
+        "_vine": {
+          "x": 80,
+          "y": 1240
+        },
+        "mood": "smug",
+        "next": "bsm_36",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_5": {
+        "_vine": {
+          "x": 520,
+          "y": 1240
+        },
+        "mood": "disgusted",
+        "next": "bsm_38",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "stg_6": {
+        "_vine": {
+          "x": 80,
+          "y": 1560
+        },
+        "mood": "angry",
+        "next": "bsm_46",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_7": {
+        "_vine": {
+          "x": 520,
+          "y": 1720
+        },
+        "mood": "stern",
+        "next": "bsm_53",
+        "npc_id": "npc_father_jerome",
+        "type": "staging"
+      },
+      "stg_8": {
+        "_vine": {
+          "x": 520,
+          "y": 2040
+        },
+        "mood": "sad",
+        "next": "bsm_63",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "stg_9": {
+        "_vine": {
+          "x": 300,
+          "y": 2680
+        },
+        "mood": "angry",
+        "next": "stg_10",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       }
     }
   },

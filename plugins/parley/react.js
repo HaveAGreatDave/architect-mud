@@ -12,6 +12,8 @@ import { getZoneNpcs } from '../../server/engine/world.js';
 import { sportsMention, sportsLine } from './sports.js';
 import { namedPerson, aboutPerson } from './people.js';
 import { politicsMention, politicsLine } from './politics.js';
+import { smallTalkLine, answersAsked } from './smalltalk.js';
+import { knownName, toldName, learnName, fillName, namedPool } from './names.js';
 import { hintFor, withHint, HINT_CHANCE, HINTS_PER_TALK } from './hints.js';
 
 export const PARLEY_MS = 90_000;
@@ -94,6 +96,21 @@ function talkOf(playerId, npcId) {
   t.at = now;
   return t;
 }
+// Another plugin opened the talk with a question (plugins/approach): your next line
+// may be the answer to it, read against that small-talk topic's answer pools.
+export function setAsked(playerId, npcId, topic) {
+  const t = talkOf(playerId, npcId);
+  t.asked = topic; t.askedAt = Date.now();
+}
+
+// The small-talk topic they asked you about, if they're still waiting on your answer.
+// With `text`, only when that line could be the answer: "and you are?" takes a name.
+export function awaitingAnswer(playerId, npcId, text = null) {
+  const t = talks.get(`${playerId}|${npcId}`);
+  const asked = t && t.asked && Date.now() - t.askedAt < 60_000 ? t.asked : null;
+  if (asked === 'intro' && text != null && !/^\s*[A-Za-z'-]{2,20}(?: [A-Za-z'-]{2,20})?[.!?]*\s*$/.test(text)) return null;
+  return asked;
+}
 export function endTalk(playerId, npcId) { talks.delete(`${playerId}|${npcId}`); }
 export function _resetTalks() { talks.clear(); }
 
@@ -120,9 +137,31 @@ export function react(npc, player, parsed, { room = null, rand = Math.random } =
   const rel = getRelation(player, npc.id);
   const tier = relationTier(rel);
   const R = data.react || {};
-  const { act, topic } = parsed;
+  let { act } = parsed;
+  const { topic } = parsed;
 
   if (act === 'insult') talk.insults++;
+
+  // Telling them your name (names.js), or a bare name after they asked for it.
+  let intro = parsed.intro;
+  if (!intro && talk.asked === 'intro' && Date.now() - talk.askedAt < 60_000 && act === 'unknown') {
+    const w = String(parsed.raw || '').trim().replace(/[.!?]+$/, '').replace(/^(?:it is|its|i am|im|me|just)\s+/i, '');
+    if (/^[A-Za-z'-]{2,20}(?: [A-Za-z'-]{2,20})?$/.test(w)) intro = w;
+  }
+  if (intro) {
+    const before = toldName(player, npc);
+    const name = learnName(player, npc, intro);
+    if (name) {
+      talk.asked = null; talk.introAsked = true;
+      const k = !before ? 'introduce' : before.toLowerCase() === name.toLowerCase() ? 'introduce_again' : 'introduce_other';
+      const pool = poolFor(R[k], tier) || genericLines(npc, k) || genericLines(npc, 'introduce');
+      const first = String(npc.name || '').split(/\s+/)[0] || 'Nobody';
+      const raw = pickFresh(pool, talk.used).replace(/\{name\}/g, name).replace(/\{old\}/g, before || name).replace(/\{first\}/g, first);
+      adjustRelation(player, npc.id, { familiarity: before ? 0 : 2, warmth: before ? 0 : 1, reason: 'parley:introduce' });
+      if (!before) setNpcMood(npc, 'happy', { i: 0.3, secs: 60 });
+      return finish(npc, player, rel, talk, { line: splitLine(raw), key: k, generic: !R[k], name }, tier, rand);
+    }
+  }
 
   // A story they've been telling you comes before anything else they'd say about it.
   const beat = act === 'insult' || act === 'farewell' ? null : beatFor(npc, player, rel, parsed, talk);
@@ -134,7 +173,7 @@ export function react(npc, player, parsed, { room = null, rand = Math.random } =
     adjustRelation(player, npc.id, { familiarity: 1, warmth: last ? (b.warmth ?? 5) : 1, reason: `parley:beat:${b.id}` });
     if (b.mood) setNpcMood(npc, b.mood, { i: 0.5, secs: 90 });
     const first = String(npc.name || '').split(/\s+/)[0] || 'Nobody';
-    const raw = String(b.steps[step]).replace(/\{name\}/g, player.handle || 'friend').replace(/\{first\}/g, first);
+    const raw = fillName(String(b.steps[step]), player, npc).replace(/\{first\}/g, first);
     talk.used.add(raw);
     return { line: splitLine(raw), key: `beat:${b.id}:${step + 1}`, tier, ended: false, generic: false, beat: { id: b.id, step: step + 1, of: b.steps.length } };
   }
@@ -144,6 +183,33 @@ export function react(npc, player, parsed, { room = null, rand = Math.random } =
   const topical = !topic && !['insult', 'farewell', 'flirt', 'apologise', 'thank', 'order_drink', 'gibberish', 'continue'].includes(act)
     ? topicalReply(npc, player, parsed, rel, talk, room, rand) : null;
   if (topical) return finish(npc, player, rel, talk, topical, tier, rand);
+
+  // Small talk: your answer to what they asked you back, or a topic anybody talks about.
+  // Their own `react['small:<topic>']` wins over the generic lines.
+  const asked = talk.asked && Date.now() - talk.askedAt < 60_000 ? talk.asked : null;
+  const answering = asked && act !== 'small_talk' ? answersAsked(parsed, asked) : (asked && parsed.small?.id === asked && !parsed.question);
+  if (answering || (act === 'small_talk' && parsed.small)) {
+    const id = answering ? asked : parsed.small.id;
+    const ownKey = answering ? `small:${id}:answer` : `small:${id}`;
+    const ownPool = poolFor(R[ownKey], tier);
+    const st = ownPool?.length
+      ? { raw: pickFresh(ownPool, talk.used), key: ownKey, asked: false, mood: null, generic: false }
+      : smallTalkLine(npc, player, { id, thing: parsed.small?.thing || '', answering, parsed }, { tier, used: talk.used, rand });
+    if (st) {
+      talk.asked = st.asked ? id : null; talk.askedAt = Date.now();
+      adjustRelation(player, npc.id, { familiarity: 1, warmth: answering ? 1 : 0, reason: `parley:${ownKey}` });
+      if (st.mood) setNpcMood(npc, st.mood, { i: 0.4, secs: 60 });
+      const first0 = String(npc.name || '').split(/\s+/)[0] || 'Nobody';
+      const said = fillName(String(st.raw), player, npc).replace(/\{first\}/g, first0);
+      return finish(npc, player, rel, talk, { line: splitLine(said), key: st.key, generic: st.generic !== false, small: { topic: id, answering: !!answering } }, tier, rand);
+    }
+  }
+  if (talk.asked !== 'intro') talk.asked = null;   // "and you are?" waits for a name
+  // A topic this person has nothing for (a dancer's "the stage" to a clerk): what the line was before.
+  if (act === 'small_talk') act = parsed.baseAct || 'unknown';
+
+  // "What's my name?": they know it, or they don't (and ask).
+  if (act === 'ask_my_name') act = knownName(player, npc) ? 'ask_my_name' : 'ask_my_name_unknown';
 
   const keys = [];
   if (act === 'insult' && talk.insults >= 3) keys.push('insult_last');
@@ -166,7 +232,16 @@ export function react(npc, player, parsed, { room = null, rand = Math.random } =
   }
 
   const first = String(npc.name || '').split(/\s+/)[0] || 'Nobody';
-  const raw = pickFresh(pool, talk.used).replace(/\{name\}/g, player.handle || 'friend').replace(/\{first\}/g, first);
+  let raw = fillName(pickFresh(namedPool(pool, player, npc), talk.used), player, npc).replace(/\{first\}/g, first);
+  // A stranger who doesn't know your name asks it: after a hello, or after telling you theirs.
+  if (!knownName(player, npc) && !talk.introAsked && tier !== 'hostile' && tier !== 'wary') {
+    // "You never said" always waits for a name, whether or not the line ends on a question mark ("Remind me.").
+    const theirs = key === 'ask_my_name_unknown' || (key === 'ask_name' && /\?\s*$/.test(raw));
+    if (theirs || (act === 'greet' && rand() < 0.5)) {
+      if (!theirs) raw = `${raw} ${pickFresh(genericLines(npc, 'ask_your_name') || ['And you are?'], talk.used).replace(/\{first\}/g, first)}`;
+      talk.asked = 'intro'; talk.askedAt = Date.now(); talk.introAsked = true;
+    }
+  }
 
   // Effects: the authored override, then the default. A deflect does nothing to them.
   const fx = key === 'deflect' ? null : { ...(EFFECTS[act] || {}), ...(data.effects?.[act] || {}) };
@@ -185,8 +260,8 @@ export function react(npc, player, parsed, { room = null, rand = Math.random } =
 function topicalReply(npc, player, parsed, rel, talk, room, rand) {
   const R = npc.flags?.parley?.react || {};
   const here = room || getZoneNpcs(player.current_zone) || [];
-  const first = String(npc.name || '').split(/s+/)[0] || 'Nobody';
-  const own = (k) => { const pool = poolFor(R[k], relationTier(rel)); return pool?.length ? pickFresh(pool, talk.used).replace(/{name}/g, player.handle || 'friend').replace(/{first}/g, first) : null; };
+  const first = String(npc.name || '').split(/\s+/)[0] || 'Nobody';
+  const own = (k) => { const pool = poolFor(R[k], relationTier(rel)); return pool?.length ? fillName(pickFresh(namedPool(pool, player, npc), talk.used), player, npc).replace(/\{first\}/g, first) : null; };
 
   const other = namedPerson(parsed, npc);
   if (other) {
@@ -200,7 +275,8 @@ function topicalReply(npc, player, parsed, rel, talk, room, rand) {
     }
   }
 
-  const pt = politicsMention(parsed.text);
+  // "do you believe in ghosts" is ghosts: a clear small-talk topic beats politics' "believe in".
+  const pt = parsed.small?.w >= 0.95 ? null : politicsMention(parsed.text);
   if (pt) {
     const authored = own(`politics:${pt}`) || own('politics');
     const said = authored ? { line: authored, sit: 'authored' } : politicsLine(npc, pt, { rel, room: here, rand });
@@ -235,7 +311,7 @@ function finish(npc, player, rel, talk, out, tier, rand) {
   if (!out.quiet && talk.hints < HINTS_PER_TALK && rand() < HINT_CHANCE) {
     const h = hintFor(npc, player, rel, rand);
     if (h) {
-      const merged = withHint(line, String(h).replace(/{name}/g, player.handle || 'friend'), splitLine);
+      const merged = withHint(line, fillName(String(h), player, npc), splitLine);
       if (merged !== line) { line = merged; talk.hints++; out = { ...out, hinted: h }; }
     }
   }

@@ -1,0 +1,37 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A narrow hall off the landing, the runner worn through to the boards. 4C is to the west and 4D to the east.",
+  "exits": {
+    "east": "zone_corbett_u3_4",
+    "north": "zone_corbett_f4",
+    "west": "zone_corbett_u3_2"
+  },
+  "flags": {
+    "building_name": "Corbett Mansions",
+    "building_type": "apartment",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "d": 4.42,
+      "doors": {
+        "east": -0.39,
+        "north": -0.1,
+        "west": 0
+      },
+      "face": 180,
+      "floor_m": 10.92,
+      "h": 3.64,
+      "studio": false,
+      "w": 2.12,
+      "windowless": true
+    },
+    "world_exit_zone": "zone_district_916_906"
+  },
+  "grid_x": 0,
+  "grid_y": 2,
+  "grid_z": 3,
+  "id": "zone_corbett_f3_h1",
+  "map_id": "map_int_corbett",
+  "name": "Corbett Mansions, Fourth Floor Hall",
+  "parent_zone": "zone_district_916_906"
+}

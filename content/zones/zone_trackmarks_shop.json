@@ -105,6 +105,9 @@
           }
         ]
       },
+      "doors": {
+        "south": -1.45
+      },
       "face": 180,
       "ground": "tile",
       "h": 3,

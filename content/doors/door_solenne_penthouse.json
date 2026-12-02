@@ -1,7 +1,7 @@
 {
-  "connection_id": "conn_solenne_ph_landing_north_z1jj",
+  "connection_id": "conn_solenne_ph_landing_north_hall",
   "door_type": "basic",
-  "exit_dir": "north",
+  "exit_dir": "south",
   "flags": {},
   "hololock_difficulty": 10,
   "hp": 1000,
@@ -24,6 +24,6 @@
       }
     }
   },
-  "target_zone": "zone_solenne_penthouse",
-  "zone_id": "zone_solenne_ph_landing"
+  "target_zone": "zone_solenne_ph_landing",
+  "zone_id": "zone_solenne_penthouse_hall"
 }

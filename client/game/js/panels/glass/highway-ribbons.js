@@ -66,10 +66,12 @@ const paintGone = (c) => (c < 0.35 ? 0.03 : c < 0.78 ? 0.12 + (c - 0.35) * 0.4 :
 function prep(raw) {
   const p = raw.p, n = Math.floor(p.length / 5);
   const r = { id: raw.id | 0, pri: raw.pri | 0, dirt: !!raw.dirt, n,
-    X: new Float64Array(n), Y: new Float64Array(n), W: new Float64Array(n), C: new Float64Array(n), L: new Int8Array(n),
+    X: new Float64Array(n), Y: new Float64Array(n), W: new Float64Array(n), C: new Float64Array(n), L: new Int8Array(n), D: new Uint8Array(n),
     A: new Float64Array(n), NX: new Float64Array(n), NY: new Float64Array(n), x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (let i = 0; i < n; i++) {
-    r.X[i] = p[i * 5]; r.Y[i] = p[i * 5 + 1]; r.W[i] = p[i * 5 + 2]; r.C[i] = p[i * 5 + 3]; r.L[i] = p[i * 5 + 4];
+    r.X[i] = p[i * 5]; r.Y[i] = p[i * 5 + 1]; r.W[i] = p[i * 5 + 2]; r.C[i] = p[i * 5 + 3];
+    // Lanes, with 8 added where the tarmac has gone back to dirt (plugins/trucking/corridor.js surfaceDirtAt).
+    const ln = p[i * 5 + 4] | 0; r.L[i] = ln & 7; r.D[i] = raw.dirt || ln >= 8 ? 1 : 0;
     r.A[i] = i ? r.A[i - 1] + Math.hypot(r.X[i] - r.X[i - 1], r.Y[i] - r.Y[i - 1]) : (raw.a0 || 0);
     r.x0 = Math.min(r.x0, r.X[i]); r.y0 = Math.min(r.y0, r.Y[i]); r.x1 = Math.max(r.x1, r.X[i]); r.y1 = Math.max(r.y1, r.Y[i]);
   }
@@ -94,7 +96,7 @@ function frameAt(r, a) {
   let nx = lerp(r.NX[i], r.NX[j], t), ny = lerp(r.NY[i], r.NY[j], t);
   const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
   return { x: lerp(r.X[i], r.X[j], t), y: lerp(r.Y[i], r.Y[j], t), nx, ny,
-    w: lerp(r.W[i], r.W[j], t), c: lerp(r.C[i], r.C[j], t), lanes: Math.min(r.L[i], r.L[j]) };
+    w: lerp(r.W[i], r.W[j], t), c: lerp(r.C[i], r.C[j], t), lanes: Math.min(r.L[i], r.L[j]), d: (t < 0.5 ? r.D[i] : r.D[j]) === 1 };
 }
 
 // The first vertex strictly past distance a along the ribbon.
@@ -228,9 +230,10 @@ export function buildRibbons(near) {
   for (const r of rs) {
     const colAt = (i) => {
       const m = 0.93 + 0.14 * vnoise(r.X[i] * 0.3 + 17, r.Y[i] * 0.3);
-      return (r.dirt ? mix3(DIRT, DIRT_PALE, 0.3) : tarOf(r.C[i])).map((v) => v * m);
+      return (r.D[i] ? mix3(DIRT, DIRT_PALE, 0.3) : tarOf(r.C[i])).map((v) => v * m);
     };
-    band(r, (i) => -r.W[i], (i) => r.W[i], colAt, (i) => r.vis[i], (i) => r.vis[i], 1);
+    // road 2: a highway, whose surface the ground pass paints in detail (gl/ground.js roadDetail).
+    band(r, (i) => -r.W[i], (i) => r.W[i], colAt, (i) => r.vis[i], (i) => r.vis[i], 2);
   }
   // ── 3. WEAR IN THE SURFACE ── patches and cracks; on a broken road, gravel and potholes.
   for (const r of rs) {
@@ -246,6 +249,16 @@ export function buildRibbons(near) {
       continue;
     }
     tiles(r, (k, h, f) => {
+      // A stretch gone back to dirt wears ruts like a dirt road, and its tar edge breaks into gravel.
+      if (f.d) {
+        const lanes = Math.max(1, f.lanes);
+        for (let i = 0; i < lanes; i++) {
+          const cl = -0.5 + (i + 0.5) / lanes;
+          for (const s of [-1, 1]) stripe(r, k, k + 1, cl + s * 0.11 / lanes, 0.012, CRACK, 0.32, 0, true);
+        }
+        if (h(70) < 0.4) { const a0 = k + h(71) * 0.6; stripe(r, a0, a0 + 0.2 + h(72) * 0.4, (h(73) - 0.5) * 0.8, 0.04 + h(74) * 0.08, GRAVEL, 0.5, 1, true); }
+        return;
+      }
       const c = f.c, worn = c >= 0.35, broken = c > 0.78;
       if (h(1) < (broken ? 0.35 : worn ? 0.3 : 0.07)) {
         const a0 = k + h(2) * 0.6;
@@ -287,6 +300,7 @@ export function buildRibbons(near) {
   for (const r of rs) {
     if (r.dirt) continue;
     tiles(r, (k, h, f) => {
+      if (f.d) return;   // no paint left where the tarmac has gone
       const al = paintAlpha(f.c), gone = paintGone(f.c);
       // Edge lines, one each side, each left off where it lies on another road's tarmac.
       for (const s of [-1, 1]) {

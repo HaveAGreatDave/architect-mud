@@ -36,6 +36,8 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 
 // the page each hologram is laid out at, px: the reader's card, and the board the bypass is played on
 const CARD = [300, 400], BOARD = [640, 384], PAD = [150, 360];
+// ⚠ NO will-change ON THE CARD (room-lock.css): with it Chrome kept the 300 px bitmap and stretched it, and a card
+// filling half the screen went soft. Without it the card is rastered again at the size it's drawn.
 // how near the reader you have to be to work it, and to see it at all, metres
 const REACH = 2.3, SEEN = 11;
 // the door: how long it takes to slide each way, how long one you pushed through stays back, and how long the one

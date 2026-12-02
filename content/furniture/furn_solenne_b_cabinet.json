@@ -7,9 +7,10 @@
     "container": 24000,
     "dish_cabinet": true,
     "spot": {
-      "along": 8.8,
-      "wall": "right"
-    }
+      "along": 3.25,
+      "wall": "left"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,
