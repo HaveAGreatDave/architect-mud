@@ -3,6 +3,12 @@
 // MP4 under recordings/ (server/dev-record.js). Dev only: on any host but this
 // machine Ctrl+R still reloads.
 
+import { loadSettings } from '../../shared/settings.js';
+
+// Settings -> Graphics -> Recording: the MP4's height (16:9).
+const RES = { '720': [1280, 720], '1080': [1920, 1080], '2160': [3840, 2160] };
+function recordHeight() { const v = String(loadSettings().recordRes || '1080'); return RES[v] ? v : '1080'; }
+
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 let rec = null;      // { mr, stream, chunks }
@@ -32,12 +38,13 @@ function pickType() {
 }
 
 async function start() {
+  const h = recordHeight(), [w] = RES[h];
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
       // The picker opens on the whole screen, not this tab: while a tab is
       // captured Chrome keeps the page's fullscreen inside the window.
-      video: { frameRate: 60, displaySurface: 'monitor' },
+      video: { frameRate: 60, displaySurface: 'monitor', width: { ideal: w }, height: { ideal: +h } },
       audio: true,
       systemAudio: 'include',
       monitorTypeSurfaces: 'include',
@@ -47,14 +54,14 @@ async function start() {
     return;   // the user cancelled the picker
   }
   const chunks = [];
-  const mr = new MediaRecorder(stream, { mimeType: pickType(), videoBitsPerSecond: 12e6 });
+  const mr = new MediaRecorder(stream, { mimeType: pickType(), videoBitsPerSecond: { '720': 6e6, '1080': 12e6, '2160': 40e6 }[h] });
   mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  mr.onstop = () => upload(chunks);
+  mr.onstop = () => upload(chunks, h);
   // Stopping the share from Chrome's own bar ends the take too.
   stream.getVideoTracks()[0].addEventListener('ended', stop);
   mr.start(1000);
   rec = { mr, stream };
-  showBadge('● REC  Ctrl+R to stop', true);
+  showBadge('● REC ' + (h === '2160' ? '4K' : h + 'p') + '  Ctrl+R to stop', true);
 }
 
 function stop() {
@@ -66,9 +73,9 @@ function stop() {
   showBadge('Saving…', false);
 }
 
-async function upload(chunks) {
+async function upload(chunks, h) {
   try {
-    const r = await fetch('/dev/record', { method: 'POST', body: new Blob(chunks, { type: 'video/webm' }) });
+    const r = await fetch('/dev/record?h=' + h, { method: 'POST', body: new Blob(chunks, { type: 'video/webm' }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.status);
     showBadge('Saved ' + j.file.split(/[\\/]/).pop(), false);

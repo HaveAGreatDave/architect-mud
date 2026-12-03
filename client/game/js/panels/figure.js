@@ -732,6 +732,9 @@ export const FIGURE_HATS = {
   // a catcher's hockey-style helmet, the same: the hair cut back under a shell that covers the forehead to the brow
   // and comes down over the ears, so no fringe hangs out over the face inside the cage
   skullhelm: { under: true, cut: (a) => (Math.abs(a) < 1.2 ? 1.655 : 1.6) },
+  // a football helmet: a shell over the whole head down past the ears to the jaw, open over the face, with a
+  // face mask of bars in front of it (footballHelmet). Not a hard hat with a brim, David 2026-12-02
+  football: { under: true, football: { c: [0, 1.668, -0.012], r: [0.122, 0.14, 0.138] }, cut: () => 1.56 },
 };
 // The ballpark's cap band round the head (gl/ballplayer-mesh.js capBand: `a` 0 in front, pi behind), in the head's
 // rest space, and the locks cut back under it: a triangle with any corner over the band goes, or that corner comes
@@ -2844,21 +2847,24 @@ const norm2 = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, 
 function strapMesh(layers, Lv) {
   const cols = Lv.cols.torso, M = newPart('strap', FIG_SLOT.gear);
   const dirs = phisFor('torso', cols).map((phi) => norm2([0.17 * Math.cos(phi), 0.105 * Math.sin(phi)]));
-  const onLayer = (y, d) => {
+  const onLayer = (y, d, off = 0.007) => {
     const pts = ringOf(layers, 'torso', y), o = [0, torsoSection(Math.max(T_TORSO.lo, Math.min(T_TORSO.hi, y))).cz];
     // (the body's own outline, sorted round its centre, not its hull: on the hull the strap bridged the gap between
     // the breasts and lay over both like a flat sash. On the outline it goes down between them and under the far
     // one's curve, David 2026-12-02. The arms are left out, or it would hug them.)
     const ring = pts && pts.filter((q) => Math.abs(q[0]) < 0.19).map((q) => [q[0], q[2]]).sort((a, b) => Math.atan2(a[1] - o[1], a[0] - o[0]) - Math.atan2(b[1] - o[1], b[0] - o[0]));
     const r = ring && ring.length > 5 ? rayOut(ring, o, d) || rayOut(hull2(pts), o, d) : pts ? rayOut(hull2(pts), o, d) : 0.12;
-    return [o[0] + d[0] * (r + 0.007), y, o[1] + d[1] * (r + 0.007)];
+    return [o[0] + d[0] * (r + off), y, o[1] + d[1] * (r + off)];
   };
-  const R = [0.023, -0.023].map((e) => dirs.map((d) => {
-    let p = onLayer(1.2, d);
-    for (let it = 0; it < 2; it++) p = onLayer(Math.min(1.425 + e * 0.3, 1.24 + 1.9 * p[0] + e), d);
+  // a real webbing strap with depth: a closed box section, its inner face on the clothes and its outer face 13 mm
+  // proud, 64 mm wide (it was a flat 46 mm ribbon with no thickness, David 2026-12-02)
+  const ringAt = (e, off) => dirs.map((d) => {
+    let p = onLayer(1.2, d, off);
+    for (let it = 0; it < 2; it++) p = onLayer(Math.min(1.425 + e * 0.3, 1.24 + 1.9 * p[0] + e), d, off);
     return addV(M, p, torsoW(p[0], p[1]), FIG_PIECE.strap);
-  }));
-  stitchRings(M, R);
+  });
+  const W = 0.032, oT = ringAt(W, 0.018), oB = ringAt(-W, 0.018), iB = ringAt(-W, 0.005), iT = ringAt(W, 0.005);
+  stitchRings(M, [oT, oB, iB, iT, oT]);
   return M;
 }
 
@@ -2893,14 +2899,28 @@ function slungMesh(kind, layers, Lv) {
   } else {
     // from over the left shoulder to past the right hip, the strap's line on the back, clear of the deepest point
     const hi = [0.17, 1.56], lo = [-0.22, 1.56 - 0.92 * S.len];
-    let zb = 0;
-    for (let i = 0; i <= 8; i++) {
-      const { o, r } = surf(hi[1] + (lo[1] - hi[1]) * (i / 8), [0, -1]);
-      zb = Math.min(zb, o[1] - r);
+    // (the line tilts in depth to follow the back: each sample's back surface sets how far out the line must be
+    // there, and the line is the steepest one that clears them all while touching the shoulder blade and the seat.
+    // A line held at the deepest point's depth floated a hand's width off the shoulders, David 2026-12-02)
+    const rad = Math.max(...S.prof.map((p) => p[0])), N = 12, smp = [];
+    for (let i = 0; i <= N; i++) {
+      const y = hi[1] + (lo[1] - hi[1]) * (i / N), { o, r } = surf(y, [0, -1]);
+      smp.push([i / N, o[1] - r - 0.006 - rad]);
     }
-    zb -= 0.008 + Math.max(...S.prof.map((p) => p[0]));
-    A = norm3([lo[0] - hi[0], lo[1] - hi[1], 0]);
-    top = [hi[0] - A[0] * S.len * 0.08, hi[1] - A[1] * S.len * 0.08, zb];
+    // z(s) = z0 + k s, under (more negative than) every sample: pick k through the two most constraining points
+    let best = null;
+    for (const a of smp) for (const b of smp) {
+      if (b[0] <= a[0]) continue;
+      const k = (b[1] - a[1]) / (b[0] - a[0]), z0 = a[1] - k * a[0];
+      if (smp.every(([s, z]) => z0 + k * s <= z + 1e-6)) {
+        const gap = smp.reduce((g, [s, z]) => g + (z - (z0 + k * s)), 0);
+        if (!best || gap < best.gap) best = { z0, k, gap };
+      }
+    }
+    if (!best) best = { z0: Math.min(...smp.map((p) => p[1])), k: 0 };
+    const z0 = best.z0, z1 = best.z0 + best.k;
+    A = norm3([lo[0] - hi[0], lo[1] - hi[1], z1 - z0]);
+    top = [hi[0] - A[0] * S.len * 0.08, hi[1] - A[1] * S.len * 0.08, z0 - A[2] * S.len * 0.08];
     wt = [[B.chest, 1]];
   }
   const U = norm3(cross(A, Math.abs(A[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), V = cross(A, U), rings = [];
@@ -3756,6 +3776,44 @@ function specsMesh(Lv, fs) {
 // the middle and nothing at the ends, so its outline is a crescent; the sides curved down (`bend`), the whole tipped
 // down a little (`tilt`). Each ring across it is a closed loop, top surface then underside (FIG_PIECE.billUnder,
 // which takes the cap's `hat_under` colour), and the front edge is capped.
+// The football helmet: an ellipsoid shell from the crown down to the jaw (`th` up to 0.8 pi), with the face cut out
+// of its front below the brow, and a face mask of three curved bars and a centre post on two side posts at the
+// ears. Rigid on the head bone, in the hat's slot.
+function footballHelmet(F, Lv) {
+  const M = newPart('hat', FIG_SLOT.hat), hd = Lv.name === 'hd', nu = hd ? 28 : 14, nv = hd ? 14 : 8, wt = [[B.head, 1]];
+  const [cx, cy, cz] = F.c, [rx, ry, rz] = F.r, TH = Math.PI * 0.8;
+  const at = (th, ph) => [cx + Math.sin(th) * Math.sin(ph) * rx, cy + Math.cos(th) * ry, cz + Math.sin(th) * Math.cos(ph) * rz];
+  const top = addV(M, at(0, 0), wt, FIG_PIECE.hat), rings = [];
+  for (let j = 1; j <= nv; j++) { const ring = []; for (let k = 0; k < nu; k++) ring.push(addV(M, at((j / nv) * TH, (k / nu) * TAU), wt, FIG_PIECE.hat)); rings.push(ring); }
+  capFan(M, rings[0], top, true);
+  // the face opening: in front (ph within 0.62 rad of straight ahead) and below the brow
+  const BROW = 1.652, open = (p) => p[1] < BROW && p[2] > cz && Math.abs(Math.atan2(p[0], p[2] - cz)) < 0.62;
+  const P = (i) => [M.P[i * 3], M.P[i * 3 + 1], M.P[i * 3 + 2]];
+  for (let j = 0; j < rings.length - 1; j++) {
+    const u = rings[j], l = rings[j + 1];
+    for (let k = 0; k < nu; k++) {
+      const k1 = (k + 1) % nu, q = [u[k], u[k1], l[k], l[k1]].map(P), m = [0, 1, 2].map((a) => (q[0][a] + q[1][a] + q[2][a] + q[3][a]) / 4);
+      if (open(m)) continue;
+      M.I.push(u[k], u[k1], l[k], u[k1], l[k1], l[k]);
+    }
+  }
+  // the mask: bars as thin blobs along arcs in front of the face
+  const bar = 0.0055, seg = hd ? 7 : 4, bu = hd ? 8 : 5, bv = hd ? 4 : 3;
+  const tube = (a, b) => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) / 2 || 1e-4, ay = d.map((v) => v / (2 * L));
+    const ax = norm3(cross(ay, Math.abs(ay[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), az = cross(ax, ay);
+    blobInto(M, a.map((v, i) => (v + b[i]) / 2), ax, ay, az, [bar, L + bar * 0.6, bar], bu, bv, 2, wt, FIG_PIECE.hat);
+  };
+  const face = (y, ph) => [cx + Math.sin(ph) * (rx + 0.022), y, cz + Math.cos(ph) * (rz + 0.03)];
+  for (const y of [1.625, 1.585, 1.548]) {
+    let prev = face(y, -0.95);
+    for (let s = 1; s <= seg; s++) { const p = face(y, -0.95 + (1.9 * s) / seg); tube(prev, p); prev = p; }
+  }
+  tube(face(1.642, 0), face(1.54, 0));
+  for (const s of [-1, 1]) tube(face(1.64, s * 0.95), face(1.54, s * 0.95));
+  orient(M);
+  return M;
+}
 function hatBill(HT, Lv) {
   const BL = HT.bill, [, cyc, czc] = HT.crown[0], [rx, ry, rz] = HT.crown[1], hd = Lv.name === 'hd';
   const ns = hd ? 16 : 8, nt = hd ? 5 : 3, k = Math.sqrt(Math.max(0, 1 - ((BL.y - cyc) / ry) ** 2)), wt = [[B.head, 1]];
@@ -4227,7 +4285,9 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
     // a hood down, bunched behind the neck, and its drawstrings down the front
     // a hat: its crown and brim on the head bone, in its own slot (the shoes' colour unless the look names one)
     const HT = Lv.skin && FIGURE_HATS[hat];
-    if (HT && HT.fit) {
+    if (HT && HT.football) {
+      parts.push(footballHelmet(HT.football, Lv));
+    } else if (HT && HT.fit) {
       parts.push(hatShell(HT, Lv));
       if (HT.bill) parts.push(hatBill(HT, Lv));
     } else if (HT && (HT.crown || HT.band || HT.brim)) {

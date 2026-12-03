@@ -705,6 +705,8 @@
       help: 'On a vessel\'s facade: { fz, deck_m }, her building plan\'s middle in metres forward of her own and her main deck in metres over the water, so one-world can put her rooms on her hull (plugins/roomstage). Written by scripts/content/echelon-fit.mjs; never edit it by hand.' },
     always_lit: { label: 'Always Lit', shape: 'flag', scope: 'zone', group: 'Zone: Structure',
       help: 'Never dark regardless of power/time.' },
+    instance: { label: 'Instance Group', shape: 'text', scope: 'zone', group: 'Zone: Structure',
+      help: 'Every player gets their own RAM-only copy of all the rooms sharing this group name, with their furniture and NPCs (server/engine/instances.js). The intro uses "intro". Make such a room always_lit: power, door and edge rows keyed by the authored id do not follow the copy.' },
     rest_multiplier: { label: 'Rest Multiplier', shape: 'number', scope: 'zone', group: 'Zone: Structure',
       help: 'Scales both stamina regen and HP knit-back for anyone resting in this zone (restRegenTick in gameLoop.js). Default 1. Comfort zones raise it — Solenne units 1.5, penthouse 2.0.' },
     // ⚠ THIS LIST AND content/map/terrain.json MUST AGREE, and content:lint now

@@ -350,6 +350,16 @@ void main() {
         return;
       }
       // a liquid (44): light through a drink, its colour deepening with depth, a clear one mostly seen through (gl/room.js)
+      if (vMat == 44.0 && vUv.y > 50.0) {
+        // the pipe's gel (panels/pipe-goo.js, uv.y 99): the vat fluid's look on a surface. It's thicker the more square
+        // on you look through it (a blob's middle), lit from inside in its own colour, clear and pale at its rims;
+        // vUv.x is how dense the layer is, so a core inside a skin stacks up into a jelly's depth
+        float fr = fresnelOf(rn, rv), nv = abs(dot(rn, rv)), thick = mix(0.3, 1.0, nv * nv) * clamp(vUv.x, 0.0, 1.0);
+        vec3 g = base * (0.3 + uAmb * 1.3 + diff * 0.45) * (0.55 + 0.9 * thick) + mix(base, vec3(1.0), 0.55) * fr * 0.45;
+        float a = clamp(0.12 + 0.55 * thick + 0.32 * fr, 0.0, 0.88);
+        outColor = vec4(finish(g + spec * 1.8) * a, a);
+        return;
+      }
       if (vMat == 44.0) {
         float fr = fresnelOf(rn, rv), lum = dot(base, vec3(0.299, 0.587, 0.114));
         vec3 tr = pow(base, vec3(1.7));
@@ -661,7 +671,7 @@ export function createInteriorLayer(gl) {
           extras.set(ik, (gi = { vao, st, ver: x.ver, src: x.ink, n: x.ink.n }));
         }
         gi.seen = frame;
-        tris += drawInk(inkAt.h, inkAt.M, inkAt.eye, [gi]);
+        tris += drawInk(inkAt.h, inkAt.M, inkAt.eye, [gi], x.inkW || 1);   // (`inkW`: a held hero prop's bolder line)
         gl.uniform3fv(u('uTint'), [1, 1, 1]);
       }
       // `over`: hung above the room's ceiling (the Architect's head), so drawn past its cut (uTop)
@@ -1356,13 +1366,13 @@ export function createInteriorLayer(gl) {
     return 0;
   }
   // `parts` defaults to the room's own; an extra's `ink` batch (the X-90's shell, freelook-view.js) passes its own
-  function drawInk(h, M, eye, parts = h.parts) {
+  function drawInk(h, M, eye, parts = h.parts, w = 1) {
     if (inkP === undefined) { try { inkP = layerProgram(gl, INK_VS, INK_FS, 'interiors ink'); } catch (err) { inkP = null; console.warn('[interiors] no ink:', err && err.message); } }
     if (!inkP || !lastVpIn) return 0;
     const iu = (n) => gl.getUniformLocation(inkP, n);
     gl.useProgram(inkP);
     multiply(lastVpIn, new Float32Array(M), inkVP);
-    const k = viewPx[1] / 900, ink = inkOf({ ft: 0.006, px: [1.1, 3.0], col: inkCol });
+    const k = viewPx[1] / 900, ink = inkOf({ ft: 0.006 * w, px: [1.1 * w, 3.0 * w], col: inkCol });
     gl.uniformMatrix4fv(iu('uVP'), false, inkVP);
     gl.uniform2f(iu('uShake'), 0, 0); gl.uniform2f(iu('uRes'), viewPx[0], viewPx[1]);
     gl.uniform4f(iu('uInk'), ink.ft, ink.px[0] * k, ink.px[1] * k, 0.0004);

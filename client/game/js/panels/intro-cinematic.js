@@ -1299,10 +1299,10 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // this range and eases each node on its own, so easing it twice just makes the
     // whole field hesitate in the middle.
     if (latFade > 0.012) drawReform(t, clamp01(ct / (REFORM_MS - 400)), latFade);
-    // From here on every edge stroked comes apart into dashes that fall with the dots (shardEdge).
-    shardFn = free > 0 && !reduced ? freeAt : null;
-    // Lines no longer fade when it comes free: they break up instead. Reduced motion keeps the plain fade.
-    const edgeK = shardFn ? 1 : lineK;
+    // The lines fade out as it comes free; only the dots fall. Breaking every edge into falling dashes (shardEdge)
+    // cost up to six strokes an edge for a frame you can barely read, and dropped the frame rate, so it's off.
+    shardFn = null;
+    const edgeK = lineK;
 
     // A bank, applied to the whole frame. Two degrees of roll is the difference
     // between a camera move and a FLIGHT. It went back to a slow sine when the run
@@ -1788,32 +1788,21 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
       <div class="intro-cine-gate-card">
         <div class="intro-cine-gate-bar">
           <span class="intro-cine-gate-lamp" aria-hidden="true"></span>
-          <span class="intro-cine-gate-dev">MORPHEX//CWB · RESIDENT REINSTATEMENT</span>
+          <span class="intro-cine-gate-dev">ARCHITECT · RESIDENT REINSTATEMENT</span>
           <span class="intro-cine-gate-ver" aria-hidden="true">v9.0.1</span>
         </div>
         <div class="intro-cine-gate-screen">
-          <div class="intro-cine-gate-eyebrow">Architect</div>
+          <div class="intro-cine-gate-eyebrow">**** Architect 64 basic v2 ****</div>
           <div class="intro-cine-gate-title">Before we begin</div>
-          <div class="intro-cine-gate-sub">This opens with sound. Turn it up, or don't. It plays either way.</div>
-        <!-- The sound toggle is deliberately NOT a gate. It reflects the player's
-             saved audio setting and writes it back, so someone who wants sound can
-             have it in one tap without hunting through Settings, and someone who
-             wants silence can say so before the first note rather than after it.
-             Either way the button below is the only thing that starts anything. -->
-        <button type="button" class="intro-cine-gate-sound" id="intro-cine-sound" aria-pressed="false"></button>
-        <!-- Full screen, asked here because a browser only grants it to a click. It takes the whole page, so the
-             In Between comes in full screen too (cine-intro.js). -->
-        <button type="button" class="intro-cine-gate-sound" id="intro-cine-full" aria-pressed="false" hidden></button>
-        <button type="button" class="intro-cine-gate-btn" id="intro-cine-begin">Begin <span>›</span></button>
-        <!-- The skip is stated plainly and up front. Someone who won't sit through
-             fifty seconds of backstory is going to hammer Escape regardless; better
-             they're told where the door is than left clawing at the frame. The line
-             is a shrug, not a scolding — the CODEX app holds all of this anyway. -->
-        <!-- Device-agnostic on purpose: SKIP is the one instruction that's true
-             everywhere, and Escape is a bonus nobody needs to be told about. The
-             tone is a shrug with a raised eyebrow — the CODEX holds all of it, so
-             a player who bails has lost nothing but the good version. -->
-        <div class="intro-cine-gate-fine">Fifty seconds of how the world ended. If that's a lot to ask, SKIP is right there, and your CODEX will explain it later, to you, slowly.</div>
+        <!-- The sound toggle is deliberately NOT a gate: it writes the player's saved audio setting. Full screen is
+             asked here because a browser only grants it to a click; the In Between comes in full screen too
+             (cine-intro.js). Both are reverse-video keys, as a C64 program's menu drew them. -->
+        <div class="intro-cine-gate-keys">
+          <button type="button" class="intro-cine-gate-sound" id="intro-cine-full" aria-pressed="false" hidden></button>
+          <button type="button" class="intro-cine-gate-sound" id="intro-cine-sound" aria-pressed="false"></button>
+        </div>
+        <div class="intro-cine-gate-ready"><span aria-hidden="true">READY.<br><i></i></span>
+          <button type="button" class="intro-cine-gate-btn" id="intro-cine-begin">Press Enter to continue</button></div>
         </div>
         <p class="sr-only" id="intro-cine-skip-said">About fifty seconds of words over music. Press Escape, or the Skip button, to skip it at any time.</p>
       </div>
@@ -1896,7 +1885,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   const fullEl = _ov.querySelector('#intro-cine-full');
   const paintFull = () => {
     const on = isFullscreen();
-    fullEl.innerHTML = on ? '<span aria-hidden="true">⛶</span>  Full screen on' : '<span aria-hidden="true">⛶</span>  Watch full screen';
+    fullEl.textContent = on ? 'Full screen on' : 'Full screen';
     fullEl.classList.toggle('on', on);
     fullEl.setAttribute('aria-pressed', on ? 'true' : 'false');
   };

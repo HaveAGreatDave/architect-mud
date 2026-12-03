@@ -4,7 +4,7 @@
 //
 // One GL canvas, one GL scene ('loginCity'), disposed when the login closes, so the game's own
 // views never share a context with it. The GL canvas isn't shown: each frame is copied off it into
-// a 320 by 240 picture and post-processed there (post() below), and that picture is what the tube
+// a 480 by 360 picture (320 by 240 of detail unless the signal is full at 9600) and post-processed there (post() below), and that picture is what the tube
 // shows, scaled up with its pixels left square.
 //
 // The camera look, in the order post() applies it:
@@ -29,7 +29,10 @@ const CAMS = [
 ];
 const CAM_HOLD = 22000;          // ms on each camera before the cut
 const PAN_RATE = 0.05;           // radians of the sweep a second
-const PIC_W = 320, PIC_H = 240;  // a 4:3 tube, cheap, its pixels shown
+// A 4:3 tube, its pixels shown. The buffers are 480 by 360, but the feed is 320 by 240 (a block of 1.5)
+// except at 9600 baud with the signal locked, when it carries the full 480 by 360.
+const PIC_W = 480, PIC_H = 360;
+const PX = PIC_W / 320;           // buffer pixels per feed pixel, for sizes given in feed pixels
 const FRAME_MS = 66;             // about 15 frames a second, as a CCTV feed ran
 const BULGE = 0.2;               // how far the middle swells: 0 is flat glass
 
@@ -59,21 +62,31 @@ function zoomLens(t) {
 // Turn the knob to within TUNE_LOCK of it and the tube holds clean for QUIET_MS. Zooms are the camera,
 // not a fault, and tuning doesn't touch them.
 export const TUNE_RANGE = [40, 90];
-const TUNE_LOCK = 0.3, TUNE_NEAR = 4, QUIET_MS = 30000;
+const TUNE_LOCK = 0.5, TUNE_NEAR = 10, QUIET_MS = 60000;
+// Within TUNE_PULL of what's on the air, letting go of the dial slides it the rest of the way (the set's AFC).
+export const TUNE_PULL = 1.5;
 let airFreq = null, quietUntil = 0, dropFault = false;
 // `f` is where the knob is. Returns how near it is to what's on the air (0..1), and whether it's locked.
 export function tuneLoginCity(f) {
   const now = performance.now();
   if (airFreq != null && Math.abs(f - airFreq) <= TUNE_LOCK) { quietUntil = now + QUIET_MS; airFreq = null; dropFault = true; }
   const quiet = now < quietUntil;
-  return { near: quiet || airFreq == null ? 0 : Math.max(0, 1 - Math.abs(f - airFreq) / TUNE_NEAR), quiet };
+  // dir: which way the knob has to go to reach what's on the air, 1 up, -1 down, 0 nothing to find.
+  const dir = quiet || airFreq == null ? 0 : Math.sign(airFreq - f);
+  // air: the frequency to find, for the dial's blip; null when there's nothing to find.
+  return { near: quiet || airFreq == null ? 0 : Math.max(0, 1 - Math.abs(f - airFreq) / TUNE_NEAR), quiet, dir, air: quiet ? null : airFreq };
 }
 
 let stop = null;
 let paused = false;   // the desk's PWR switch: nothing is drawn while the tube is off
 let crt = true;       // the desk's CRT switch: off, no bulge, bleed, hum or tears (the camera's grade stays)
 let link = 3;         // the desk's baud knob, 0 (300) to 3 (9600): a slower line carries a worse picture
-// Per baud step: block size in pixels, frame interval multiplier, extra grain, grey levels (0 = all),
+// The line comes up slow: the first picture is at 300 baud and it climbs a step every LINK_UP_MS
+// to the knob, so the city shows as soon as it can be drawn instead of waiting to look its best.
+const LINK_UP_MS = 1500;
+let linkFrom = 0;     // when the feed first drew
+const linkNow = (now) => Math.min(link, Math.floor((now - linkFrom) / LINK_UP_MS));
+// Per baud step: block size in feed pixels, frame interval multiplier, extra grain, grey levels (0 = all),
 // and the chance a frame drops whole lines to snow.
 const LINK = [
   { block: 6, slow: 4, grain: 70, levels: 6, drop: 0.5 },
@@ -81,32 +94,92 @@ const LINK = [
   { block: 2, slow: 1.4, grain: 12, levels: 32, drop: 0.04 },
   { block: 1, slow: 1, grain: 0, levels: 0, drop: 0 },
 ];
+// 9600 baud and the FINE knob locked (full signal): the whole buffer, a block of one buffer pixel.
+const LINK_FULL = { ...LINK[3], block: 1 / PX };
 
-export async function startLoginCity(host, sky) {
-  if (stop || !document.createElement('canvas').getContext('webgl2')) return false;
-  const [ws, gl, lite, world] = await Promise.all([
+// For a harness: how the feed is doing (`loginCityStats()`). `range` is the spread of the green channel over a
+// coarse grid of the last picture, so near 0 is a blank one.
+const stats = { painted: 0, range: 0 };
+export function loginCityStats() { return { ...stats }; }
+
+// Started the moment the terminal opens, before the weather has answered: the renderer, the world snapshot and
+// the Lite chunks round the cameras all load while the welcome types.
+// ⚠ NOT IN A WORKER. GLASS painted on an OffscreenCanvas in a worker went to flat grey after about a hundred
+// paints (2026-12-02, cause not found), so the camera paints here on the page.
+let loads = null;
+export function preloadLoginCity() {
+  if (!loads && !document.createElement('canvas').getContext('webgl2')) return false;
+  pageLoads();
+  return true;
+}
+
+function pageLoads() {
+  if (loads) return loads;
+  const lite = import('./panels/gl/lite.js');
+  loads = Promise.all([
     import('./panels/windshield.js'),
     import('./panels/gl/install.js'),
-    import('./panels/gl/lite.js'),
+    lite,
     fetch('/flightsim-world.json').then((r) => (r.ok ? r.json() : null)),
+    lite.then((m) => m.liteReady([[AT.x, AT.y]])),
+    // GLASS's shaders, compiled on the driver's threads in a throwaway context so the first paint finds them in
+    // the browser's cache. Without it the first paint compiled them one by one: 25 s frozen on a cold cache.
+    import('./panels/windshield.js').then(() => import('./panels/gl/programs.js')).then((p) => {
+      const w = p.warmScenes(['glass']);
+      return new Promise((r) => { const poll = () => (w.ready() ? r() : setTimeout(poll, 100)); poll(); });
+    }),
   ]);
-  if (!world?.cells) return false;
+  loads.catch(() => { loads = null; });
+  return loads;
+}
+
+// `paint(cam)` returns the canvas it painted; `dispose()` lets it go.
+async function pagePainter(host, sky) {
+  const [ws, gl, , world] = await pageLoads();
+  if (!world?.cells) return null;
   const { paintWindshield, RENDER_TUNE } = ws;
   gl.installGL();
-
-  // The GL canvas: a CSS size equal to its backing size (the renderer reads one as the other),
-  // kept in the page but not seen.
+  // The GL canvas: a CSS size equal to its backing size (the renderer reads one as the other), in the page but not seen.
   const el = document.createElement('canvas');
   el.id = ID;
   el.width = PIC_W; el.height = PIC_H;
   el.style.cssText = `position:absolute;left:0;top:0;width:${PIC_W}px;height:${PIC_H}px;opacity:0;pointer-events:none`;
   el.setAttribute('aria-hidden', 'true');
+  host.prepend(el);
+  const [hh, mm] = String(sky?.time || '22:00').split(':').map(Number);
+  const R = 36, N = R * 2 + 1, bare = { kind: 'land', biome: 'badlands', flr: 0 };
+  const view = {
+    cls: 'prop', height: 0, speed: 0, external: true, noWxBadge: true, hideOwnShip: true, deckOverhead: true,
+    phase: 'cruise', worldBlend: 1, hour: (hh || 0) + (mm || 0) / 60, weather: DRAWN[sky?.weather] || sky?.weather || 'clear',
+    map: Array.from({ length: N }, (_, j) => Array.from({ length: N }, (_, i) => world.cells[(AT.x + i - R) + ',' + (AT.y + j - R)] || bare)),
+    mapCenter: { x: AT.x, y: AT.y }, mapOffset: { x: 0, y: 0 }, acX: AT.x, acY: AT.y, wxField: null,
+  };
+  // A 320 by 240 security camera needs the least the renderer can draw: the phone tier (GLASS Lite, no shadows,
+  // SSAO, MSAA or material pages), no volcano and no sea detail. Every key is put back when the login closes.
+  const lowest = { ...ws.PHONE_TIER, volcanoGL: 0, glSeaDetail: 0 };
+  const was = Object.fromEntries(Object.keys(lowest).map((k) => [k, RENDER_TUNE[k]]));
+  Object.assign(RENDER_TUNE, lowest);
+  return {
+    paint: (cam) => { paintWindshield(ID, { ...view, heading: cam.yaw, freeCam: { ...cam, roll: 0, fov: 1 } }); return el; },
+    dispose: () => {
+      Object.assign(RENDER_TUNE, was);
+      import('./panels/gl/world.js').then((w) => w.glDisposeScene(ID)).catch(() => {});
+      el.remove();
+    },
+  };
+}
+
+export async function startLoginCity(host, sky) {
+  if (stop || !preloadLoginCity()) return false;
+  const painter = await pagePainter(host, sky).catch(() => null);
+  if (!painter) return false;
+
   // The picture the tube shows, scaled to fill it.
   const outEl = document.createElement('canvas');
   outEl.className = 'lt-post';
   outEl.width = PIC_W; outEl.height = PIC_H;
   outEl.setAttribute('aria-hidden', 'true');
-  host.prepend(el, outEl);
+  host.prepend(outEl);
   const octx = outEl.getContext('2d');
   const work = document.createElement('canvas');
   work.width = PIC_W; work.height = PIC_H;
@@ -135,30 +208,44 @@ export async function startLoginCity(host, sky) {
   tickClock();
   const clock = setInterval(tickClock, 1000);
 
-  const hour = (hh || 0) + (mm || 0) / 60;
-  const weather = DRAWN[sky?.weather] || sky?.weather || 'clear';
-  const R = 36, N = R * 2 + 1, bare = { kind: 'land', biome: 'badlands', flr: 0 };
-  const map = Array.from({ length: N }, (_, j) => Array.from({ length: N }, (_, i) => world.cells[(AT.x + i - R) + ',' + (AT.y + j - R)] || bare));
-  await lite.liteReady([[AT.x, AT.y]]);
-  const view = {
-    cls: 'prop', height: 0, speed: 0, external: true, noWxBadge: true, hideOwnShip: true, deckOverhead: true,
-    phase: 'cruise', worldBlend: 1, hour, weather, map, mapCenter: { x: AT.x, y: AT.y }, mapOffset: { x: 0, y: 0 },
-    acX: AT.x, acY: AT.y, wxField: null,
-  };
-
   const post = makePost(host);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const wasLite = RENDER_TUNE.glassLite;
-  RENDER_TUNE.glassLite = 1;
   const t0 = performance.now();
-  let raf = 0, live = true, last = 0, cam = 0, camSince = t0;
+  linkFrom = t0;
+  let raf = 0, live = true, last = 0, cam = 0, camSince = t0, have = false;
+  let firstPicture;
+  const shown = new Promise((r) => { firstPicture = r; });
   const pickZoom = () => (Math.random() < ZOOM_CHANCE ? ZOOM_AT[0] + Math.random() * (ZOOM_AT[1] - ZOOM_AT[0]) : null);
   let zoomAt = pickZoom();
   camLabel.textContent = `CAM 0${cam + 1}  ${CAMS[cam].name}`;
+  let ended = false;
+  const quit = (why) => {
+    if (ended) return;
+    ended = true; stop = null;
+    if (why) console.warn('[login-city] paint failed:', why);
+    live = false; cancelAnimationFrame(raf); clearInterval(clock);
+    painter.dispose(); outEl.remove(); osd.remove();
+    firstPicture(false);
+  };
+  // Scaled to fit: the renderer sizes its canvas by the screen's pixel ratio and its own load (windshield.js resStep),
+  // so it's seldom 320 by 240, and copied at its own size it showed a magnified corner over the rest of the last frame.
+  const take = (src) => {
+    if (!live) return;
+    if (!src) { quit('no picture'); return; }
+    stats.painted++;
+    wctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, PIC_W, PIC_H);
+    if (stats.painted % 8 === 1) {   // the spread of the green channel over a coarse grid: near 0 is a blank picture
+      const d = wctx.getImageData(0, 0, PIC_W, PIC_H).data;
+      let lo = 255, hi = 0;
+      for (let i = 1; i < d.length; i += 4 * 37) { if (d[i] < lo) lo = d[i]; if (d[i] > hi) hi = d[i]; }
+      stats.range = hi - lo;
+    }
+    if (!have) { have = true; firstPicture(true); }
+  };
   const frame = (now) => {
     if (!live) return;
     raf = requestAnimationFrame(frame);
-    if (paused || now - last < FRAME_MS * LINK[link].slow) return;
+    if (paused || now - last < FRAME_MS * LINK[linkNow(now)].slow) return;
     last = now;
     fit();
     if (!still && now - camSince > CAM_HOLD) {
@@ -176,28 +263,17 @@ export async function startLoginCity(host, sky) {
     let pitch = C.pitch;
     if (lens) { yaw += 2.2 * lens.follow * (cam % 2 ? -1 : 1); pitch -= 0.03 * Math.sin(Math.PI * lens.follow); }
     try {
-      paintWindshield(ID, { ...view, heading: yaw, freeCam: { x: C.x, y: C.y, z: C.z, yaw, pitch, roll: 0, fov: 1 } });
-      // Copied in the same task as the paint, before the browser can clear the GL buffer. Scaled to fit: the renderer
-      // sizes its canvas by the screen's pixel ratio and its own load (windshield.js resStep), so it's seldom 320 by
-      // 240, and copied at its own size it showed a magnified corner over the stale rest of the last frame.
-      wctx.drawImage(el, 0, 0, el.width, el.height, 0, 0, PIC_W, PIC_H);
-      post.run(wctx.getImageData(0, 0, PIC_W, PIC_H).data, img.data, now, still, lens ? lens.fov : 1);
-      octx.putImageData(img, 0, 0);
-    } catch (e) { console.warn('[login-city] paint failed:', e?.message); live = false; el.remove(); outEl.remove(); osd.remove(); return; }
+      // Copied in the same task as the paint, before the browser can clear the GL buffer.
+      take(painter.paint({ x: C.x, y: C.y, z: C.z, yaw, pitch }));
+      if (have && live) {
+        post.run(wctx.getImageData(0, 0, PIC_W, PIC_H).data, img.data, now, still, lens ? lens.fov : 1);
+        octx.putImageData(img, 0, 0);
+      }
+    } catch (e) { quit(e?.message); }
   };
+  stop = () => quit();
   frame(performance.now() + FRAME_MS);
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  if (!live) return false;
-  stop = () => {
-    live = false;
-    cancelAnimationFrame(raf);
-    clearInterval(clock);
-    RENDER_TUNE.glassLite = wasLite;
-    import('./panels/gl/world.js').then((w) => w.glDisposeScene(ID)).catch(() => {});
-    el.remove(); outEl.remove(); osd.remove();
-    stop = null;
-  };
-  return true;
+  return await shown;
 }
 
 // The camera and the tube, as one pass over the picture. The bulge is a table made once: for each
@@ -227,7 +303,7 @@ function makePost(host) {
   // The tube's faults come one at a time with quiet between them: a fault from FAULTS, then a gap of
   // FAULT_GAP seconds (random in the range) before the next, never the same one twice running.
   // Each gets an envelope `e` (0..1..0 over its length) and does its own thing to the rows.
-  const FAULT_GAP = [3, 11];
+  const FAULT_GAP = [10, 24];
   const FAULTS = {
     tear:    { len: [0.6, 1.6] },   // a few lines torn sideways, several times over
     roll:    { len: [0.5, 0.9] },   // the vertical hold lets go: the picture rolls once round, stacked
@@ -259,17 +335,18 @@ function makePost(host) {
         let kind; do kind = KINDS[rnd() * KINDS.length | 0]; while (kind === this.lastFault && KINDS.length > 1);
         this.lastFault = kind;
         fault = { kind, t0: t, len: span(FAULTS[kind].len) };
-        airFreq = Math.round((TUNE_RANGE[0] + rnd() * (TUNE_RANGE[1] - TUNE_RANGE[0])) * 10) / 10;
+        // The frequency holds until it's tuned in: a new fault never moves it out from under the dial.
+        if (airFreq == null) airFreq = Math.round((TUNE_RANGE[0] + rnd() * (TUNE_RANGE[1] - TUNE_RANGE[0])) * 10) / 10;
       }
       if (fault && t - fault.t0 >= fault.len) { fault = null; nextFault = t + span(FAULT_GAP); }
       const fk = fault ? (t - fault.t0) / fault.len : 0, fe = fault ? Math.sin(Math.PI * fk) : 0, kind = fault?.kind;
       if (kind === 'freeze') return;   // dst still holds the last frame
-      if (kind === 'tear' && tearY < 0 && rnd() < 0.35) { tearY = rnd() * H | 0; tearLen = 2 + (rnd() * 9 | 0); tearShift = (rnd() < 0.5 ? -1 : 1) * (3 + (rnd() * 8 | 0)); }
+      if (kind === 'tear' && tearY < 0 && rnd() < 0.35) { tearY = rnd() * H | 0; tearLen = Math.round((2 + (rnd() * 9 | 0)) * PX); tearShift = (rnd() < 0.5 ? -1 : 1) * Math.round((3 + (rnd() * 8 | 0)) * PX); }
       const cut = cutLeft > 0 ? cutLeft / 9 : 0;
       let roll = cut ? Math.round(cut * H * 0.6) : 0;
       if (kind === 'roll') roll = Math.round(fk * H) % H;
       if (cutLeft > 0) cutLeft--;
-      const q = LINK[link], B = q.block, lv = q.levels ? 255 / (q.levels - 1) : 0;
+      const ln = linkNow(now), q = ln === 3 && now < quietUntil ? LINK_FULL : LINK[ln], B = q.block * PX, lv = q.levels ? 255 / (q.levels - 1) : 0;
       const grain = 26 + q.grain + cut * 200 + (kind === 'snow' ? 260 : 0);
       const bright = kind === 'flicker' ? 0.55 + rnd() * 0.8 : 1;
       const squash = kind === 'squash' ? 1 - 0.18 * fe : 1;
@@ -279,7 +356,7 @@ function makePost(host) {
       for (let y = 0; y < H; y++) {
         const torn = tearY >= 0 && y >= tearY && y < tearY + tearLen;
         let shift = torn ? tearShift : 0;
-        if (kind === 'wobble') shift += Math.round(fe * 4 * Math.sin(y * 0.09 + t * 14));
+        if (kind === 'wobble') shift += Math.round(fe * 4 * PX * Math.sin(y * 0.09 / PX + t * 14));
         const dy = y - humY, hum = 1 - 0.22 * Math.exp(-(dy * dy) / (humW * humW));
         const db = y - bandY, band = Math.exp(-(db * db) / (bandW * bandW));
         let ry = (y + roll) % H;
@@ -288,7 +365,7 @@ function makePost(host) {
           if (ry < 0 || ry >= H) { for (let x = 0; x < W; x++) { const o = (y * W + x) * 4; dst[o] = dst[o + 1] = dst[o + 2] = 0; dst[o + 3] = 255; } continue; }
         }
         const zy = zoom === 1 ? ry : Math.round(H / 2 + (ry - H / 2) / zoom);
-        const by = zy - zy % B;
+        const by = Math.floor(Math.floor(zy / B) * B);
         if (dropY >= 0 && y >= dropY && y < dropY + dropLen) {
           for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, v = rnd() * 200 | 0; dst[o] = dst[o + 1] = dst[o + 2] = v; dst[o + 3] = 255; }
           continue;
@@ -297,11 +374,11 @@ function makePost(host) {
         for (let x = 0; x < W; x++) {
           const o = (y * W + x) * 4;
           const zx = zoom === 1 ? x : Math.round(W / 2 + (x - W / 2) / zoom);
-          let si = lut[by * W + (zx - zx % B)];
+          let si = lut[by * W + Math.floor(Math.floor(zx / B) * B)];
           if (si < 0) { dst[o] = dst[o + 1] = dst[o + 2] = 0; dst[o + 3] = 255; continue; }
           if (shift) si = Math.min(n - 2, Math.max(1, si + shift));
           const s4 = si * 4;
-          // Bleed: red from a pixel to the right, blue from a pixel to the left.
+          // Bleed: red from a pixel to the right, blue from a pixel to the left (of the buffer: finer when full).
           const r = crt ? src[s4 + 4] : src[s4], g = src[s4 + 1], b = crt ? src[s4 - 2] : src[s4 + 2];
           const luma = 0.3 * r + 0.59 * g + 0.11 * b;
           const noise = (rnd() - 0.5) * rowGrain + lift;
@@ -319,7 +396,9 @@ function makePost(host) {
   };
 }
 
-export function stopLoginCity() { if (stop) stop(); }
+export function stopLoginCity() {
+  if (stop) stop();
+}
 export function pauseLoginCity(p) { paused = !!p; }
 export function crtLoginCity(on) { crt = !!on; }
 export function baudLoginCity(k) { link = Math.max(0, Math.min(3, k | 0)); }

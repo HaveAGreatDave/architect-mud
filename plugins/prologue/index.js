@@ -34,7 +34,8 @@ import { sendToPlayer, teachVerb, pointAt, beaconOn, beaconOff, beaconClear } fr
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { maxHpForEndurance, invalidateSkillCache } from '../../server/engine/ip.js';
 import { registerAction } from '../../server/engine/actions.js';
-import { getZone, getMinimapData, getLivePlayer, getAllZones, getNpc, getZoneFurniture } from '../../server/engine/world.js';
+import { copyId } from '../../server/engine/instances.js';
+import { getZone, getMinimapData, getLivePlayer, getAllZones, getNpc, getZoneFurniture, templateOf } from '../../server/engine/world.js';
 import { skylineEntry } from '../../server/engine/skyline.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { cmdExamine } from '../../server/engine/commands/world.js';
@@ -48,6 +49,8 @@ const Z_LATTICE   = 'zone_the_lattice';
 const Z_BROADCAST = 'zone_the_broadcast';
 const Z_COLLAPSE  = 'zone_the_collapse';
 const Z_CLONEVAT  = 'zone_start';
+// this player's own copy of an intro room (they're instanced, server/engine/instances.js), or the room itself
+const mine = (player, z) => (player?.id && getZone(copyId(z, player.id)) ? copyId(z, player.id) : z);
 const PROLOGUE_ZONES = new Set([Z_INBETWEEN, Z_LATTICE, Z_BROADCAST, Z_COLLAPSE]);
 
 const ITEM_HOLOCASTER = 'item_x90_holocaster';
@@ -535,7 +538,7 @@ function scheduleNudge(player) {
     // Still here, still stuck? The live player object is the check: a dead session,
     // or a player the corridor no longer owns, gets nothing.
     const live = getLivePlayer(player.id);
-    if (!live || !PROLOGUE_ZONES.has(live.current_zone)) { clearNudge(player.id); return; }
+    if (!live || !PROLOGUE_ZONES.has(templateOf(live.current_zone))) { clearNudge(player.id); return; }
     out(live, `<span class="ambient">${NUDGES[cur.step][cur.line]}</span>`);
     cur.line += 1;
     scheduleNudge(live);
@@ -646,10 +649,10 @@ function scheduleRemark(player) {
     const cur = REMARK_TIMERS.get(player.id);
     if (!cur || cur.step !== step) return;
     const live = getLivePlayer(player.id);
-    if (!live || !PROLOGUE_ZONES.has(live.current_zone)) { clearRemark(player.id); return; }
+    if (!live || !PROLOGUE_ZONES.has(templateOf(live.current_zone))) { clearRemark(player.id); return; }
     // on the visual rung he's still printing himself in until his greeting (attendantGreet, about 56 s): say nothing
     // till then, and try again a delay later
-    if (live.current_zone === Z_INBETWEEN && !live._prologueGreeted && !textMinigamesSync(live)) { scheduleRemark(live); return; }
+    if (templateOf(live.current_zone) === Z_INBETWEEN && !live._prologueGreeted && !textMinigamesSync(live)) { scheduleRemark(live); return; }
     // nor in a room he hasn't appeared in yet (escortTalk)
     if (!escortAppears(live, live.current_zone)) { scheduleRemark(live); return; }
     const [line, fx] = lines[cur.line];
@@ -685,7 +688,7 @@ const LINGER_LINES = {
 };
 async function cmdAttendantLinger(args, _raw, player) {
   const live = getLivePlayer(player.id) || player;
-  if (!PROLOGUE_ZONES.has(live.current_zone)) return null;
+  if (!PROLOGUE_ZONES.has(templateOf(live.current_zone))) return null;
   // doing what the room asks is no cue for a remark on where you are: sat down (he says well done once, from
   // posture.changed, then nothing), the Broadcast's set on, the Architect talking, or stood at the very thing he's
   // been nudging you towards
@@ -694,11 +697,11 @@ async function cmdAttendantLinger(args, _raw, player) {
   // stopped reads as nagging on top of his own nudges about that step
   if (REMARK_TIMERS.get(live.id)?.step) return null;
   // in the Inbetween he says nothing about where you're standing until he's finished greeting you
-  if (live.current_zone === Z_INBETWEEN && (!live._prologueGreeted || Date.now() - live._prologueGreeted < GREET_DONE_MS)) return null;
+  if (templateOf(live.current_zone) === Z_INBETWEEN && (!live._prologueGreeted || Date.now() - live._prologueGreeted < GREET_DONE_MS)) return null;
   const part = String(args?.[0] || 'spot').toLowerCase().replace(/[^a-z_]/g, '');
   const known = LINGER_LINES[part] ? part : 'thing';
   const said = LINGER_SAID.get(live.id) || { keys: new Set(), at: 0 };
-  const key = `${live.current_zone}|${part}`;
+  const key = `${templateOf(live.current_zone)}|${part}`;
   if (said.keys.has(key) || Date.now() - said.at < 20000) return null;
   said.keys.add(key); said.at = Date.now(); LINGER_SAID.set(live.id, said);
   const [line, fx] = LINGER_LINES[known];
@@ -732,26 +735,26 @@ registerAction({
 // Pure checks; a blocked move returns its in-fiction refusal. Non-prologue moves
 // short-circuit before any DB read.
 async function prologueMoveGate({ player, to }) {
-  if (!to || (!PROLOGUE_ZONES.has(to.id) && player.current_zone !== Z_COLLAPSE)) return undefined;
+  if (!to || (!PROLOGUE_ZONES.has(templateOf(to.id)) && templateOf(player.current_zone) !== Z_COLLAPSE)) return undefined;
 
   // Each refusal re-lights the beacon for the thing that would unblock it — a
   // player who walked into the wall gets the answer pointed at, not just denied.
-  if (to.id === Z_LATTICE && !(await isSet(player, F_ALIGNED))) {
+  if (templateOf(to.id) === Z_LATTICE && !(await isSet(player, F_ALIGNED))) {
     setBeacons(player, [B_TERMINAL]);
     attendantSays(player, `"First, be certain of your shape. Use the terminal and tell it what you are."`);
     return { block: true, message: `The way north won't open. The attendant doesn't move. <span class="hint">(try: ${teachVerb('use', 'use', 'MORPHEX 9000 BioSculpt terminal')}, or click the shimmering terminal)</span>` };
   }
   // From the Collapse you came through that door, so the way back to the chair is always there.
-  if (to.id === Z_BROADCAST && player.current_zone !== Z_COLLAPSE && !(await isSet(player, F_BROADCAST))) {
+  if (templateOf(to.id) === Z_BROADCAST && templateOf(player.current_zone) !== Z_COLLAPSE && !(await isSet(player, F_BROADCAST))) {
     return { block: true, message: `There's no door here yet. Only lattice, waiting for you to make one. <span class="hint">(the X-90 is in your pack: ${teachVerb('use', 'use', 'X-90 Sequence Holocaster')}, or type <b>i</b> to see what you're holding)</span>` };
   }
   // THE PIPE'S SHUTTER: shut until the Architect has said its piece (architectSpeaks). Walking at it starts the
   // speech if nothing has, so a reconnect mid-speech can't leave the way shut for good.
-  if (player.current_zone === Z_COLLAPSE && to.id !== Z_BROADCAST && !(await isSet(player, F_ARCH_SPOKE))) {
+  if (templateOf(player.current_zone) === Z_COLLAPSE && templateOf(to.id) !== Z_BROADCAST && !(await isSet(player, F_ARCH_SPOKE))) {
     architectSpeaks(player);
     return { block: true, message: `The shutter over the pipe is down. Something above you hasn't finished.` };
   }
-  if (to.id === Z_COLLAPSE && !(await isSet(player, F_COLLAPSE))) {
+  if (templateOf(to.id) === Z_COLLAPSE && !(await isSet(player, F_COLLAPSE))) {
     if (!(await isSet(player, F_PLAYED))) setBeacons(player, [B_CHAIR]);
     if (await isSet(player, F_GEAR_READY)) {
       setBeacons(player, [['use', GEAR_CABINET]]);
@@ -793,9 +796,9 @@ function namesHolosign(t) {
 async function readHolosign(args, raw, player, broadcast) {
   const target = args.join(' ').toLowerCase();
   if (!namesHolosign(target)) return undefined;
-  if (player.current_zone !== Z_LATTICE) return undefined;
+  if (templateOf(player.current_zone) !== Z_LATTICE) return undefined;
   // By the thing's own name: it is the uplift amplifier now, and "holosign" no longer resolves on its own.
-  const sign = getZoneFurniture(Z_LATTICE).find((f) => f.flags?.prologue_holosign);
+  const sign = getZoneFurniture(mine(player, Z_LATTICE)).find((f) => f.flags?.prologue_holosign);
   return cmdExamine(sign?.name || target, player, broadcast);
 }
 
@@ -804,7 +807,7 @@ async function readHolosign(args, raw, player, broadcast) {
 async function usePipe(args, raw, player, broadcast) {
   const target = args.join(' ').toLowerCase();
   if (!/pipe|tube|mouth/.test(target)) return undefined;
-  if (player.current_zone !== Z_COLLAPSE) return undefined;
+  if (templateOf(player.current_zone) !== Z_COLLAPSE) return undefined;
   if (!(await isSet(player, F_ARCH_SPOKE))) { architectSpeaks(player); return { type: 'emote', message: `The shutter is down over the pipe. You can't get in.` }; }
   out(player, `<span class="ambient">You climb into the mouth of the pipe. The steel is wet and the fluid is warm, and then it has you.</span>`);
   const { handleCommand } = await import('../../server/engine/commands/index.js');
@@ -815,7 +818,7 @@ async function usePipe(args, raw, player, broadcast) {
 // panels turn to tell you to go on (the furniture's `flags.holo_after` rows; client room-holosign.js). Yours alone.
 const SIGN_TURNS_MS = 4400;
 function holoAfter(player, { delay = 0, press = false } = {}) {
-  const sign = getZoneFurniture(Z_LATTICE).find((f) => f.flags?.prologue_holosign);
+  const sign = getZoneFurniture(mine(player, Z_LATTICE)).find((f) => f.flags?.prologue_holosign);
   if (!sign) return;
   if (press) sendToPlayer(player.id, { type: 'holo_set', id: sign.id, press: true });
   const rows = Array.isArray(sign.flags.holo_after) ? sign.flags.holo_after : null;
@@ -825,7 +828,7 @@ function holoAfter(player, { delay = 0, press = false } = {}) {
 async function useHolosign(args, raw, player) {
   const target = args.join(' ').toLowerCase();
   if (!namesHolosign(target)) return undefined;
-  if (player.current_zone !== Z_LATTICE) return undefined;
+  if (templateOf(player.current_zone) !== Z_LATTICE) return undefined;
 
   if (await isSet(player, F_INTERFACED)) {
     return { type: 'emote', message: `You put your hand on the print again. The amplifier has already given you everything it had. The sign thanks you anyway.` };
@@ -840,7 +843,7 @@ async function useHolosign(args, raw, player) {
   // the panel lights under your hand, and the sign turns to send you on once the surge lets go
   holoAfter(player, { press: true, delay: SIGN_TURNS_MS });
   // the attendant saw all that (the client has his eyes pop at the hit and his arm sweep on, freelook-view.js latticeReact)
-  setTimeout(() => { const p = getLivePlayer(player.id); if (p && p.current_zone === Z_LATTICE) attendantSays(p, `"There you go. It knows you now. Pick up the X-90 off the stand there, you'll want it."`); }, SIGN_TURNS_MS + 400);
+  setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_LATTICE) attendantSays(p, `"There you go. It knows you now. Pick up the X-90 off the stand there, you'll want it."`); }, SIGN_TURNS_MS + 400);
 
   // The holosign has nothing more to point at; the next object is in your hands.
   setBeacons(player, [], 'holocaster');
@@ -862,6 +865,15 @@ async function useHolosign(args, raw, player) {
   }, 13500);
 
   return { type: 'emote', message: `You put your hand on the print and the amplifier reaches back. For a second you're touching the mind of the thing that made you. When it lets go, every part of you sits a fraction sharper than before: stronger, quicker, harder to kill, cleverer, sharper-eyed and calmer. Plus one, each, as advertised.` };
+}
+
+// The X-90 stays in your hand until it's used: after a reconnect, or coming back into the lattice, the client is told
+// it's already held (freelook-view.js freelookHeldLook `held`), straight to "Press F to use", no offer again.
+const X90_HELD = { type: 'held_look', kind: 'wedge', col: '#2e2b3c', glow: '#7fd8ff', from: 'podium', held: true, keep: true, use: 'use X-90 Sequence Holocaster', hint: 'Press F to use X-90' };
+async function restoreHolocaster(player) {
+  if (!player || templateOf(player.current_zone) !== Z_LATTICE) return;
+  const [i, b] = await Promise.all([isSet(player, F_INTERFACED), isSet(player, F_BROADCAST)]);
+  if (i && !b) sendToPlayer(player.id, X90_HELD);
 }
 
 async function useHolocaster(args, raw, player) {
@@ -891,11 +903,22 @@ async function useHolocaster(args, raw, player) {
     { at: 700,  def: SFX.casterSplit, gain: 0.95 },
     { at: 3600, def: SFX.doorway },
     { at: 4400, def: SFX.doorway, gain: 0.4 },
-    { at: 6000, def: SFX.grant,   gain: 0.55 },
+    { at: 2400, def: SFX.casterSplit, gain: 0.6 },
+    { at: 4300, def: SFX.latticeTouch, gain: 0.9 },
+    { at: 6000, def: SFX.grant,   gain: 0.85 },
+    { at: 6900, def: SFX.grant,   gain: 0.5 },
   ]);
+  // the storm comes up as it fires, flares again as the doorway fills, then lets go
   sendToPlayer(player.id, { type: 'weather_event', eventType: 'ion_storm', phase: 'peak' });
   setTimeout(() => onward(player, 'lattice_onward'), 4300);   // the carve's outline has filled (client gl/room-held.js CARVE), and the room beyond it is there
-  setTimeout(() => sendToPlayer(player.id, { type: 'weather_event', eventType: null, phase: null }), 7000);
+  setTimeout(() => sendToPlayer(player.id, { type: 'weather_event', eventType: null, phase: null }), 3900);
+  setTimeout(() => sendToPlayer(player.id, { type: 'weather_event', eventType: 'ion_storm', phase: 'peak' }), 4300);
+  setTimeout(() => sendToPlayer(player.id, { type: 'weather_event', eventType: null, phase: null }), 7600);
+  // the attendant reacts as it fires and once the door's cut (his eyes and claps: freelook-view.js carveReact)
+  const said = (ms, line) => setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_LATTICE) attendantSays(p, line); }, ms);
+  said(900, `"Oh! Oh, there it goes. Hold it steady!"`);
+  said(4900, `"Ha! Look at that! Clean through the wall!"`);
+  said(7400, `"That never gets old. Go on, it's your door."`);
 
   setTimeout(() => out(player, `<span class="ambient">The petals at its nose open and it gets hot in your hand. The words on the sign fold up and drop into the globe.</span>`), 700);
   setTimeout(() => out(player, `<span class="ambient">A needle of light goes from the X-90 into the globe. The globe swells round it like a lens, and a beam ten times as thick comes out the back and hits the north wall. It cuts. Sparks come off it and fall. Up, across, down, and along the floor.</span>`), 1600);
@@ -911,7 +934,7 @@ async function useHolocaster(args, raw, player) {
 // ── The Starter Gear bag ─────────────────────────────────────────────────────
 // Once the broadcast is over the attendant points at the pod by the set, and THEN its lid lifts (furniture_broadcast_cabinet, drawn
 // as the set's twin: gl/room-decor.js 'gearpod', its lid panels/gear-pod.js), on a
-// canvas bag stencilled STARTER GEAR. `gearbag` (or `use gear pod`) tears it: the kit is granted on the spot, and the
+// hazard-orange kit bag stencilled STARTER GEAR, seen through the lid before it opens. `gearbag` (or `use gear pod`) tears it: the kit is granted on the spot, and the
 // client plays it like a card pack (panels/gearbag.js): the bag torn, then each piece shot in 3D, one at a time, with
 // Equip and Next. The server decides everything; the reveal's buttons are `gearbag equip` and `gearbag next`, and
 // where it stands (GEAR_SHOW) is RAM only: a reconnect mid-reveal just loses the show, never the gear.
@@ -923,11 +946,11 @@ function openGearCabinet(player) {
   attendantSays(player, `"That's yours, in the pod by the set. Everyone gets the same bag. It isn't personal."`);
   setTimeout(async () => {
     const p = getLivePlayer(player.id) || player;
-    if (p.current_zone !== Z_BROADCAST) return;
+    if (templateOf(p.current_zone) !== Z_BROADCAST) return;
     try { await raise(p, F_GEAR_READY); } catch (e) { console.error('[prologue] gear cabinet flag failed:', e.message); return; }
     sendToPlayer(p.id, { type: 'gear_cabinet', open: true });
     playSoundscript(p, [{ at: 0, def: SFX.grant, gain: 0.7 }]);
-    out(p, `<span class="ambient">Beside the television the pearl pod hums, and its lid lifts on a ring of cyan light. In the cradle sits a canvas bag stencilled STARTER GEAR.</span> <span class="hint">(${teachVerb('use', 'use', GEAR_CABINET)} to tear it open, then go ${teachVerb('north', 'go', 'north')})</span>`);
+    out(p, `<span class="ambient">Beside the television the pearl pod hums, and its lid lifts on a ring of cyan light. In the cradle sits a fat hazard-orange kit bag, strapped and buckled, STARTER GEAR lit up across its front.</span> <span class="hint">(${teachVerb('use', 'use', GEAR_CABINET)} to tear it open, then go ${teachVerb('north', 'go', 'north')})</span>`);
     setBeacons(p, [['use', GEAR_CABINET]]);
   }, 2600);
 }
@@ -943,7 +966,7 @@ async function openPipeDoor(player) {
   playSoundscript(player, [{ at: 0, def: SFX.laserCut, gain: 0.8 }, { at: 4400, def: SFX.screenDeath, gain: 0.8 }]);
   const said = (ms, text) => setTimeout(() => {
     const p = getLivePlayer(player.id) || player;
-    if (p.current_zone === Z_BROADCAST) out(p, `<span class="ambient">${text}</span>`);
+    if (templateOf(p.current_zone) === Z_BROADCAST) out(p, `<span class="ambient">${text}</span>`);
   }, ms);
   said(400, `A thin line of light jumps from the empty pod to the north wall and starts to cut. Sparks spit off it.`);
   said(4600, `The cut meets itself and the piece of wall drops away. Behind it is the open mouth of a pipe. Green goo gathers on its lip, starts to drip, and makes a puddle on the floor.`);
@@ -960,7 +983,7 @@ async function finishGearBag(player) {
 }
 
 async function tearGearBag(player) {
-  if (player.current_zone !== Z_BROADCAST || !(await isSet(player, F_GEAR_READY))) {
+  if (templateOf(player.current_zone) !== Z_BROADCAST || !(await isSet(player, F_GEAR_READY))) {
     return { type: 'error', message: `There's no bag here to open.` };
   }
   if (await isSet(player, F_GEAR_TORN)) {
@@ -1012,7 +1035,7 @@ async function cmdGearBag(args, raw, player, broadcast) {
 async function useGearCabinet(args, raw, player) {
   const target = args.join(' ').toLowerCase();
   if (!/pod|cabinet|bag|gear/.test(target)) return undefined;
-  if (player.current_zone !== Z_BROADCAST) return undefined;
+  if (templateOf(player.current_zone) !== Z_BROADCAST) return undefined;
   if (!(await isSet(player, F_GEAR_READY))) return { type: 'emote', message: `The pod's lid is shut, and there's no catch on it.` };
   return tearGearBag(player);
 }
@@ -1040,7 +1063,7 @@ export const specializedActions = [
 // no modal: the sheet printed in the log is the whole visit, so the open is the
 // cue there too.
 async function onTerminalOpened({ actor }) {
-  if (!actor || actor.current_zone !== Z_INBETWEEN) return;
+  if (!actor || templateOf(actor.current_zone) !== Z_INBETWEEN) return;
   if (!(await isSet(actor, F_ALIGNED))) await raise(actor, F_ALIGNED);
   if (loggedPanelsSync(actor)) alignWith(actor, 'looked', 1500);
 }
@@ -1049,12 +1072,12 @@ on('cosmetic.opened', onTerminalOpened);
 // Only after an open: `morphex closed` is a typeable verb, and typing it must not
 // stand in for ever bringing the terminal up.
 on('cosmetic.closed', async ({ actor }) => {
-  if (!actor || actor.current_zone !== Z_INBETWEEN) return;
+  if (!actor || templateOf(actor.current_zone) !== Z_INBETWEEN) return;
   if (await isSet(actor, F_ALIGNED)) alignAfterPrint(actor, 'looked');
 });
 
 on('appearance.changed', ({ actor }) => {
-  if (!actor || actor.current_zone !== Z_INBETWEEN) return;
+  if (!actor || templateOf(actor.current_zone) !== Z_INBETWEEN) return;
   alignAfterPrint(actor, 'changed');
 });
 
@@ -1075,7 +1098,7 @@ function releasePrint(actor, lead) {
   if (how) alignWith(actor, how, lead);
 }
 on('cosmetic.printed', ({ actor }) => {
-  if (!actor || actor.current_zone !== Z_INBETWEEN) return;
+  if (!actor || templateOf(actor.current_zone) !== Z_INBETWEEN) return;
   releasePrint(actor, 1);
 });
 
@@ -1130,9 +1153,9 @@ async function alignWith(actor, how, lead = 0) {
 // since re-sitting was blocked and the door never opened. Now: once the door is
 // open we're done for good (F_COLLAPSE); otherwise a re-sit after the cooldown
 // (which the disconnect clears) replays the welcome and can finish it properly.
-const BROADCAST_COOLDOWN_MS = 60000; // longer than one full playback (~45s)
+const BROADCAST_COOLDOWN_MS = 120000; // longer than one full playback
 on('posture.changed', async ({ player, to }) => {
-  if (!player || to !== 'sitting' || player.current_zone !== Z_BROADCAST) return;
+  if (!player || to !== 'sitting' || templateOf(player.current_zone) !== Z_BROADCAST) return;
   // You've sat: stop the "sit in the chair" nags, which run on their own timer.
   if (REMARK_TIMERS.get(player.id)?.step === 'chair') clearRemark(player.id);
   if (await isSet(player, F_GEAR_READY)) return; // already finished it: the pod is open
@@ -1154,7 +1177,7 @@ on('posture.changed', async ({ player, to }) => {
 const F_ARRIVED = 'prologue_arrival_seen';
 on('player.login', async ({ id }) => {
   const player = getLivePlayer(id);
-  if (!player || player.current_zone !== Z_INBETWEEN) return;
+  if (!player || templateOf(player.current_zone) !== Z_INBETWEEN) return;
   if (await isSet(player, F_ARRIVED)) return;
   await raise(player, F_ARRIVED);
 
@@ -1302,13 +1325,13 @@ const GREET_LINES = [
 ];
 const GREET_DONE_MS = 26500;
 function attendantGreet(player) {
-  if (!player || player.current_zone !== Z_INBETWEEN || player._prologueGreeted) return;
+  if (!player || templateOf(player.current_zone) !== Z_INBETWEEN || player._prologueGreeted) return;
   player._prologueGreeted = Date.now();
   const npc = getNpc('npc_attendant_inbetween');
-  for (const [at, line] of GREET_LINES) setTimeout(() => { const p = getLivePlayer(player.id); if (p && p.current_zone === Z_INBETWEEN) sendToPlayer(p.id, npcSay(npc || 'chrome attendant', line, { to: 'you' })); }, at);
+  for (const [at, line] of GREET_LINES) setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_INBETWEEN) sendToPlayer(p.id, npcSay(npc || 'chrome attendant', line, { to: 'you' })); }, at);
   setTimeout(() => {
     const p = getLivePlayer(player.id);
-    if (!p || p.current_zone !== Z_INBETWEEN) return;
+    if (!p || templateOf(p.current_zone) !== Z_INBETWEEN) return;
     sendToPlayer(p.id, { type: 'inbetween_greeted' });
     out(p, `<span class="ambient">He means the computer.</span> <span class="hint">(try: ${teachVerb('use', 'use', 'MORPHEX 9000 BioSculpt terminal')} terminal)</span>`);   // (the word that finds it: 'computer' isn't in its name)
     setBeacons(p, [B_TERMINAL]);
@@ -1333,7 +1356,7 @@ function speakArrival(player) {
   // and the "no tour" fallback can reach this). Neither case has any prose left to
   // wait for, so the tablet handoff (see `tutorial done` below) is cleared to fire
   // immediately rather than sitting on a timer for prose that's never coming.
-  if (player.current_zone !== Z_INBETWEEN || player._prologueArrivalSpoken) {
+  if (templateOf(player.current_zone) !== Z_INBETWEEN || player._prologueArrivalSpoken) {
     sendToPlayer(player.id, { type: 'tutorial_prose_done' });
     return;
   }
@@ -1408,12 +1431,12 @@ const ROOM_TALK = {
 // steps in, so on the visual rung his lines wait for the client to say he's printing (`escortin`, freelook-view.js
 // owReprintGo). Before that he isn't there, so nothing is said in his voice. RAM only.
 const ESCORT_WAIT = new Map();   // player id -> { zone, key }
-const escortAppears = (live, zone) => !getZone(zone)?.flags?.room?.escort?.near || textMinigamesSync(live) || live._escortIn === zone;
+const escortAppears = (live, zone) => !getZone(zone)?.flags?.room?.escort?.near || textMinigamesSync(live) || templateOf(live._escortIn) === templateOf(zone);
 function escortTalk(actor, zone, key) {
   if (!escortAppears(actor, zone)) { ESCORT_WAIT.set(actor.id, { zone, key }); return; }
   ROOM_TALK[key].forEach((line, i) => setTimeout(() => {
     const live = getLivePlayer(actor.id);
-    if (live && live.current_zone === zone) attendantSays(live, line);
+    if (live && templateOf(live.current_zone) === zone) attendantSays(live, line);
   }, ESCORT_TALK_MS + i * ESCORT_GAP_MS));
 }
 
@@ -1422,7 +1445,7 @@ async function cmdEscortIn(_args, _raw, player) {
   live._escortIn = live.current_zone;
   const w = ESCORT_WAIT.get(live.id);
   ESCORT_WAIT.delete(live.id);
-  if (w && w.zone === live.current_zone) escortTalk(live, w.zone, w.key);
+  if (w && w.zone === templateOf(live.current_zone)) escortTalk(live, w.zone, w.key);
   return null;
 }
 
@@ -1447,7 +1470,8 @@ const ARCH_LINES = [
   `"Behave exactly as you would."`,
 ];
 // How each sentence is read: one entry per line, an array with one reading per sentence (client/shared/delivery.js:
-// mood, i, effort; `slow` stretches it, `stress` the word it leans on). Warm, amused, then cold: charm over a threat.
+// mood, i, effort; `slow` stretches it, `stress` the word it leans on; `worst` is the line its head comes most
+// apart on, architect-head.js). Warm, amused, then cold: charm over a threat.
 const ARCH_READS = [
   [{ mood: 'amused', i: 0.4, effort: -0.3, slow: 1.15 }, { mood: 'happy', i: 0.35, stress: ['welcome'] }],
   [{ mood: 'amused', i: 0.3, stress: ['great'] }, { mood: 'sarcastic', i: 0.5, stress: ['told'] }, { effort: -0.4, slow: 1.1 }, { mood: 'sarcastic', i: 0.4, stress: ['large'] }],
@@ -1455,7 +1479,7 @@ const ARCH_READS = [
   [{ stress: ['combatant'] }, { mood: 'amused', i: 0.3, stress: ['criminal'] }, { stress: ['crafter'] }, { mood: 'sarcastic', i: 0.5, stress: ['businessman'] }],
   [{ mood: 'amused', i: 0.7, stress: ['lunch'] }, { mood: 'happy', i: 0.3, effort: 0.2, stress: ['anything'] }],
   [{ mood: 'happy', i: 0.3 }, { mood: 'sad', i: 0.4, effort: -0.3 }, { mood: 'happy', i: 0.4 }, { mood: 'angry', i: 0.4, effort: 0.3 }, { mood: 'sarcastic', i: 0.8, stress: ['afford'] }, { effort: -0.2, slow: 1.1 }],
-  [{ effort: -0.3, slow: 1.1 }, { mood: 'angry', i: 0.3, effort: 0.6, stress: ['everything'] }],
+  [{ effort: -0.3, slow: 1.1 }, { mood: 'angry', i: 0.3, effort: 0.6, stress: ['everything'], worst: true }],
   [{ mood: 'amused', i: 0.3 }, { mood: 'sarcastic', i: 0.5, effort: -0.3 }],
   [{ effort: -0.7, slow: 1.25, stress: ['exactly'] }],
 ];
@@ -1463,7 +1487,7 @@ const archSpeaking = new Set();   // player ids the head is talking to now: one 
 function architectSpeaks(actor) {
   if (archSpeaking.has(actor.id)) return;
   archSpeaking.add(actor.id);
-  const here = () => { const p = getLivePlayer(actor.id); return p && p.current_zone === Z_COLLAPSE ? p : null; };
+  const here = () => { const p = getLivePlayer(actor.id); return p && templateOf(p.current_zone) === Z_COLLAPSE ? p : null; };
   sendToPlayer(actor.id, { type: 'pipe_shutter', open: false, now: true });
   sendToPlayer(actor.id, { type: 'architect_head', lines: ARCH_LINES.map((l) => l.replace(/^"|"$/g, '')), reads: ARCH_READS, descend: ARCH_DESCEND_MS, step: ARCH_STEP });
   setTimeout(() => { const p = here(); if (p) out(p, `<span class="broadcast-line">The ceiling opens like an eye. Down through it comes a head, a face as wide as the room, made of nothing but cyan lines, hollow, the dark showing through it. It stops above you and looks down.</span>`); }, 600);
@@ -1492,12 +1516,12 @@ on('zone.entered', async ({ actor, zone, from }) => {
   // Weather/clock on or off, every move, in both directions — including the step
   // out of the collapse into the vat, which is where the real world starts.
   envUnreal(actor, !!getZone(zone)?.flags?.prologue);
-  if (zone === Z_LATTICE) {
+  if (templateOf(zone) === Z_LATTICE) {
     out(actor, `<span class="ambient">The amplifier's sign turns to face you. It wants your hand.</span> <span class="hint">(try: ${teachVerb('use', 'use', 'uplift amplifier')}, or click it, to put your hand on the print)</span>`);
     if (!(await isSet(actor, F_INTERFACED))) { setBeacons(actor, [B_HOLOSIGN]); escortTalk(actor, zone, 'holosign'); }
     else if (!(await isSet(actor, F_BROADCAST))) { holoAfter(actor); setBeacons(actor, [], 'holocaster'); escortTalk(actor, zone, 'holocaster'); }
     else { holoAfter(actor); setBeacons(actor, [B_NORTH]); }
-  } else if (zone === Z_BROADCAST) {
+  } else if (templateOf(zone) === Z_BROADCAST) {
     out(actor, `<span class="ambient">The chair is the only thing here.</span> <span class="hint">(try: ${teachVerb('sit', 'sit', 'metal chair')})</span>`);
     if (!(await isSet(actor, F_GEAR_READY))) { sendToPlayer(actor.id, { type: 'gear_cabinet', open: false, now: true }); setBeacons(actor, [B_CHAIR]); escortTalk(actor, zone, 'chair'); }
     else {
@@ -1505,7 +1529,7 @@ on('zone.entered', async ({ actor, zone, from }) => {
       sendToPlayer(actor.id, { type: 'gear_cabinet', open: ready, empty: torn, now: true });
       if (ready && !torn) setBeacons(actor, [['use', GEAR_CABINET]]);
     }
-  } else if (zone === Z_COLLAPSE) {
+  } else if (templateOf(zone) === Z_COLLAPSE) {
     if (await isSet(actor, F_ARCH_SPOKE)) {
       sendToPlayer(actor.id, { type: 'pipe_shutter', open: true, now: true });
       out(actor, `<span class="ambient">On the north side a pipe hangs in the air, its mouth toward you, green fluid running over the lip.</span> <span class="hint">(try: ${teachVerb('use', 'use', 'pipe mouth')}, or keep going north)</span>`);
@@ -1516,7 +1540,7 @@ on('zone.entered', async ({ actor, zone, from }) => {
       setBeacons(actor, []);
       architectSpeaks(actor);
     }
-  } else if (zone === Z_CLONEVAT && from === Z_COLLAPSE) {
+  } else if (zone === Z_CLONEVAT && templateOf(from) === Z_COLLAPSE) {
     // Out the other side: the prologue stops steering. Everything it lit goes dark.
     setBeacons(actor, [], null);
     beaconClear(actor.id);
@@ -1672,13 +1696,15 @@ on('player.login', async ({ id }) => {
     if (a) onward(player, 'inbetween_onward');
     if (b) onward(player, 'lattice_onward');
     if (c) onward(player, 'broadcast_onward');
+    // after the room's drawn again, the X-90 back in your hand if you hadn't used it
+    setTimeout(() => restoreHolocaster(getLivePlayer(id)).catch(() => {}), 3000);
   }
   // Recovery: the chip, its 25s timer and the advert backstop are all timers, and
   // timers die with the connection. A player who closed the tab in the ten seconds
   // between the tablet arriving and answering the chip would otherwise come back to
   // a vat with nothing pointing anywhere. They have had their tablet; give them the
   // signpost. Flag-guarded, so it cannot double up on someone who already got it.
-  if (player.current_zone === Z_CLONEVAT && await isSet(player, F_TABLET)) {
+  if (templateOf(player.current_zone) === Z_CLONEVAT && await isSet(player, F_TABLET)) {
     setTimeout(() => pointAtAdvert(getLivePlayer(id) || player), 4000);
   }
 });
@@ -1705,7 +1731,7 @@ const F_ADVERT_READ = 'prologue_advert_read';
 const ADVERT_FALLBACK_MS = 210000;   // ~3.5 min: a first-timer can read every tour card
 const ADVERT_AUTOREAD_MS = 40000;    // if the nudge goes unanswered, read it FOR them
 async function pointAtAdvert(actor) {
-  if (!actor || actor.current_zone !== Z_CLONEVAT) return;
+  if (!actor || templateOf(actor.current_zone) !== Z_CLONEVAT) return;
   if (await isSet(actor, F_ADVERT)) return;
   await raise(actor, F_ADVERT);
   out(actor, `<span class="ambient">The credits in your pocket are the only credits there are. Nobody is sending more. In a day or two you'll be hungry, and in a week somebody will want rent, and neither of those things cares that you were decanted this morning.</span>`);
@@ -1724,7 +1750,7 @@ async function pointAtAdvert(actor) {
 // then the offer), phrased as the character's eye drifting back to it rather than
 // as a command they didn't type.
 async function autoReadAdvert(actor) {
-  if (!actor || actor.current_zone !== Z_CLONEVAT) return;
+  if (!actor || templateOf(actor.current_zone) !== Z_CLONEVAT) return;
   if (await isSet(actor, F_ADVERT_READ)) return;
   await raise(actor, F_ADVERT_READ);
   const seen = await cmdExamine('advert', actor, () => {});
@@ -1760,7 +1786,7 @@ const namesAdvert = (t) => /\b(advert|advertisement|poster|two.?cell|supply|grad
 async function readTwocellAdvert(args, raw, player, broadcast) {
   const target = args.join(' ').toLowerCase();
   if (!namesAdvert(target)) return undefined;
-  if (player.current_zone !== Z_CLONEVAT) return undefined;
+  if (templateOf(player.current_zone) !== Z_CLONEVAT) return undefined;
 
   const seen = await cmdExamine(target, player, broadcast);
   // Only offer directions if that actually resolved to something readable —
@@ -1785,7 +1811,8 @@ function playBroadcast(player) {
   if (sirenIds.length) sendToPlayer(player.id, { type: 'audio_preload', ids: sirenIds });
   const W = (w) => `<span class="broadcast-line tv-word">${w}</span>`;
   const WORDS = ['EAT', 'DRINK', 'MAKE MONEY', 'PAY RENT', 'KILL', 'DIE', 'REPEAT'];
-  const WORD_MS = 1300;
+  const TV_PACE = 2 / 3;   // the set's beat timing; 2 was three times too slow (2026-12-02)
+  const WORD_MS = 1300 * TV_PACE;
   // He's had his line (the posture handler) and steps out from in front of the set; then it comes on.
   const LEAD = 4200, W0 = LEAD + 2400;
   const beats = [
@@ -1793,31 +1820,38 @@ function playBroadcast(player) {
   ];
   // REPEAT means it: the run goes round three times, quicker each time, thump and all. The third time it sticks on
   // REPEAT, says it three times, and blurts DON'T PANIC
-  const RUNS_MS = [WORD_MS, 900, 600];
+  // Each run is louder and shakes harder (`run` rides to the client); the closing three REPEATs drag out slow.
+  const RUNS_MS = [WORD_MS, 1050 * TV_PACE, 850 * TV_PACE], REPEAT_SLOW_MS = 1900;
   let t = W0;
   RUNS_MS.forEach((ms, run) => {
-    const words = run === RUNS_MS.length - 1 ? [...WORDS, 'REPEAT', 'REPEAT'] : WORDS;
-    words.forEach((w, i) => beats.push({ at: t + i * ms, kind: 'word', text: w, html: W(w), cue: SFX.voiceLine, gain: w === 'DIE' ? 1.15 : 0.8 }));
-    t += words.length * ms;
+    const last = run === RUNS_MS.length - 1;
+    const words = last ? [...WORDS, 'REPEAT', 'REPEAT'] : WORDS;
+    words.forEach((w, i) => {
+      const slow = last && i >= words.length - 3;
+      beats.push({ at: t, kind: 'word', run, big: slow || undefined, text: w, html: W(w), cue: SFX.voiceLine, gain: (w === 'DIE' ? 1.15 : 0.8) * (1 + run * 0.25) * (slow ? 1.1 : 1) });
+      t += slow ? REPEAT_SLOW_MS : ms;
+    });
   });
-  t -= 2000;   // DON'T PANIC lands one quick beat after the last REPEAT; the glitch times below hang off t
-  beats.push({ at: t + 2600, kind: 'panic', text: "DON'T PANIC", html: W('DON&#39;T PANIC'), cue: SFX.voiceLine, gain: 1.2 });
+  // DON'T PANIC lands a beat after the last slow REPEAT; then it glitches without let-up (DIE, DON'T PANIC, colour
+  // bars, round and round) until it dies, and the footfalls follow close behind
+  const PANIC_AT = t - 1100, GLITCH_AT = PANIC_AT + 1300, DIE_AT = GLITCH_AT + 4200;
+  beats.push({ at: PANIC_AT, kind: 'panic', text: "DON'T PANIC", html: W('DON&#39;T PANIC'), cue: SFX.voiceLine, gain: 1.2 });
   // then it loses its mind for a long while, and only then dies
-  beats.push({ at: t + 5200, kind: 'glitch', html: `<span class="broadcast-line">The picture breaks up. Colour bars, half a face, the words again backwards, snow, all of it at once and none of it holding still.</span>`, cue: SFX.screenDeath, gain: 0.8 });
-  beats.push({ at: t + 10400, kind: 'die', html: `<span class="broadcast-line">The set screams, a high whine that goes up and up, and the picture collapses to a white dot. The dot goes out.</span>`, cue: SFX.screenDeath, gain: 1.1 });
+  beats.push({ at: GLITCH_AT, kind: 'glitch', html: `<span class="broadcast-line">The picture breaks up. Colour bars, half a face, the words again backwards, snow, all of it at once and none of it holding still.</span>`, cue: SFX.screenDeath, gain: 0.8 });
+  beats.push({ at: DIE_AT, kind: 'die', html: `<span class="broadcast-line">The set screams, a high whine that goes up and up, and it won't stop: DIE, DON'T PANIC, colour bars, round and round.</span>`, cue: SFX.screenDeath, gain: 1.1 });
   // something enormous walks in: five footfalls, each nearer, each shaking the room, and only then the head
-  const STEP0 = t + 15000, STEPS = [0, 1500, 2900, 4200, 5400];
+  const STEP0 = DIE_AT + 1700, STEPS = [0, 1300, 2500, 3600, 4600];
   STEPS.forEach((d, i) => beats.push({ at: STEP0 + d, kind: 'step', html: i === 0 ? `<span class="broadcast-line">BOOM. The floor jumps under the chair.</span>` : i === STEPS.length - 1 ? `<span class="broadcast-line">BOOM. Right on top of you. Then nothing.</span>` : `<span class="broadcast-line">BOOM.</span>`, cue: SFX.giantStep, gain: 0.65 + i * 0.12 }));
   // the head comes down through the ceiling, looks down at you and says its piece (client architect-head.js); you look up
   const HEAD_AT = STEP0 + STEPS[STEPS.length - 1] + 1600;   // a beat of quiet after the last footfall
   beats.push({ at: HEAD_AT, kind: 'head', html: `<span class="broadcast-line">You look up. The ceiling opens like an eye, and down through it comes a head, a face as wide as the room, made of nothing but cyan lines. It stops above you and looks down.</span>`, cue: SFX.screenWake, gain: 1.1 });
   const lines = ARCH_LINES.map((l) => l.replace(/^"|"$/g, ''));
   ARCH_LINES.forEach((line, i) => beats.push({ at: HEAD_AT + ARCH_DESCEND_MS + i * ARCH_STEP, kind: 'line', html: `<span class="broadcast-line">The head speaks, and the floor shakes with it: ${archPlain(line)}</span>`, cue: SFX.voiceLine, gain: i === ARCH_LINES.length - 1 ? 1.2 : 0.8 }));
-  setTimeout(() => { const p = getLivePlayer(player.id); if (p && p.current_zone === Z_BROADCAST) sendToPlayer(p.id, { type: 'architect_head', lines, reads: ARCH_READS, descend: ARCH_DESCEND_MS, step: ARCH_STEP }); }, HEAD_AT);
-  const tvEnd = t + 10400 + 4000;   // the set's own picture ends with the dot
+  setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_BROADCAST) sendToPlayer(p.id, { type: 'architect_head', lines, reads: ARCH_READS, descend: ARCH_DESCEND_MS, step: ARCH_STEP }); }, HEAD_AT);
+  const tvEnd = DIE_AT + 2200;   // the set's own picture ends with the dot
   t = HEAD_AT + ARCH_DESCEND_MS + ARCH_LINES.length * ARCH_STEP + ARCH_LINGER_MS + 1500;
   // the picture on the set itself (client panels/tv-words.js), the camera's moves, and where he steps to: off to the side
-  sendToPlayer(player.id, { type: 'tv_words', beats: beats.map(({ at, kind, text }) => ({ at, kind, text })), headEnd: t - 1500, tvEnd });
+  sendToPlayer(player.id, { type: 'tv_words', beats: beats.map(({ at, kind, text, run, big }) => ({ at, kind, text, run, big })), headEnd: t - 1500, tvEnd });
   // it has said its piece here; the door and the pipe's shutter go up when the gear is out of the pod (tearGearBag)
   // SOUND. The bed starts BEFORE the first word, so the room already feels wrong by the time the screen admits it's
   // there, and climbs word by word.
@@ -1825,14 +1859,19 @@ function playBroadcast(player) {
   for (const b of beats) setTimeout(() => out(player, b.html), b.at);
   playSoundscript(player, beats.map((b) => ({ at: b.at - (b.cue === SFX.voiceLine ? 200 : 0), def: b.cue, gain: b.gain ?? 1 })));
   // each word lands with a thump, the giant steps in small, heavier down the list
-  playSoundscript(player, beats.filter((b) => b.kind === 'word' || b.kind === 'panic').map((b, i) => ({ at: b.at, def: SFX.wordThump, gain: b.kind === 'panic' ? 0.9 : Math.min(0.85, 0.45 + i * 0.03) })));
+  playSoundscript(player, beats.filter((b) => b.kind === 'word' || b.kind === 'panic').map((b, i) => ({ at: b.at, def: SFX.wordThump, gain: b.kind === 'panic' || b.big ? 1.25 : Math.min(1.1, (0.45 + i * 0.02) * (1 + (b.run || 0) * 0.35)) })));
+  // the glitch keeps cracking: a screen-death hit every so often from the glitch to the die, louder as it goes
+  const crackles = [];
+  for (let at = GLITCH_AT + 700, k = 0; at < DIE_AT - 300; at += 650 + (k * 137) % 300, k++) crackles.push({ at, def: SFX.screenDeath, gain: 0.5 + k * 0.08 });
+  playSoundscript(player, crackles);
   // DON'T PANIC sets off an air raid siren, which wails on under everything the head says and fades as it finishes
   const panicAt = beats.find((b) => b.kind === 'panic').at, speechEnd = HEAD_AT + ARCH_DESCEND_MS + ARCH_LINES.length * ARCH_STEP;
   setTimeout(() => { startLoop(player, SFX.raidSiren); rideLoop(player, SFX.raidSiren.id, 0.7, 1.2); }, panicAt);
   setTimeout(() => rideLoop(player, SFX.raidSiren.id, 0.35, 2.0), HEAD_AT + ARCH_DESCEND_MS - 2000);
   setTimeout(() => rideLoop(player, SFX.raidSiren.id, 0, 2.5), speechEnd);
   setTimeout(() => stopLoop(player, SFX.raidSiren.id), speechEnd + 3000);
-  WORDS.forEach((_, i) => setTimeout(() => rideLoop(player, SFX.voiceBed.id, Math.min(1, 0.4 + i * 0.1), 0.6), W0 + i * WORD_MS - 300));
+  // the bed climbs word by word and run by run
+  beats.filter((b) => b.kind === 'word').forEach((b, i) => setTimeout(() => rideLoop(player, SFX.voiceBed.id, Math.min(1, 0.4 + i * 0.03 + b.run * 0.15), 0.6), b.at - 300));
   setTimeout(() => rideLoop(player, SFX.voiceBed.id, 0, 2.0), tvEnd - 2400);
   setTimeout(() => stopLoop(player, SFX.voiceBed.id), tvEnd + 1200);
   // After the last line: the kit hits the floor and the way opens.
@@ -1855,7 +1894,7 @@ function playBroadcast(player) {
       } catch (e) {
         console.error('[prologue] codex grant failed:', e.message);
       }
-      const zone = getZone(Z_BROADCAST);
+      const zone = getZone(getLivePlayer(player.id)?.current_zone || player.current_zone);
       if (zone) sendToPlayer(player.id, { type: 'look', message: await describeZone(zone, player), zone: zone.id, minimap: getMinimapData(zone.id, 8, player) });
     } catch (e) {
       console.error('[prologue] broadcast kit drop failed:', e.message);
@@ -2034,7 +2073,7 @@ async function cmdTutorial(args, _raw, player) {
 // harmless if they do). `intro` replays the sequence on demand — the same reason
 // `tutorial` exists: a first impression you can't get back is a bad deal.
 async function cmdIntroDone(args, _raw, player) {
-  if (player?.current_zone === Z_INBETWEEN) await beginArrival(player);
+  if (templateOf(player?.current_zone) === Z_INBETWEEN) await beginArrival(player);
   return null;
 }
 
@@ -2050,7 +2089,7 @@ async function cmdIntro(args, _raw, player) {
 // only thing it does is release the poster beat, which is flag- and zone-guarded.
 // Everything about the walkthrough itself is client-side; this is the one wire back.
 async function cmdTabletDone(args, _raw, player) {
-  if (player?.current_zone === Z_CLONEVAT) await pointAtAdvert(player);
+  if (templateOf(player?.current_zone) === Z_CLONEVAT) await pointAtAdvert(player);
   return null;
 }
 

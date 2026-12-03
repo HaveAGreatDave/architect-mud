@@ -19,6 +19,7 @@ import * as sound from './login-sound.js';
 const HISTORY_KEY = 'architect_login_history';
 const HISTORY_MAX = 6;
 const COMMANDS = ['guest', 'register', 'forgot', 'classic'];
+const SIG_SEGS = 32;   // the SIG meter's segments
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -112,7 +113,7 @@ async function start() {
     <div class="lt-mon lt-mon-city" aria-hidden="true">
       <i class="lt-bolt"></i><i class="lt-bolt"></i><i class="lt-bolt"></i><i class="lt-bolt"></i>
       <div class="lt-plate"><span>CH-1 // COLDWATER</span><span class="lt-live"><b>●</b> LIVE</span></div>
-      <div class="lt-glass lt-city"><div class="lt-screen lt-cityscr"><canvas class="lt-static" width="160" height="120"></canvas><div class="lt-tag">SEARCHING…</div></div></div>
+      <div class="lt-glass lt-city"><div class="lt-screen lt-cityscr"><canvas class="lt-static" width="160" height="120"></canvas><div class="lt-tag">SEARCHING…</div><div class="lt-camboot" aria-hidden="true" hidden><div class="lt-cb-bars"></div><pre class="lt-cb-txt"></pre></div></div></div>
       <div class="lt-badge"><span>BASIN·VU <em>14</em></span><i class="lt-pled"></i></div>
     </div>
     <div class="lt-mon lt-mon-term">
@@ -127,6 +128,7 @@ CHECK THE LINK SWITCH.
 
 READY.
 <span class="lt-cur"></span></div>
+      <div class="lt-seq" aria-live="polite" hidden></div>
       <div class="lt-out" aria-hidden="true"></div>
       <p class="sr-only lt-said"></p>
       <form class="lt-form" autocomplete="on" onsubmit="return false">
@@ -158,27 +160,29 @@ READY.
       <div class="lt-badge"><span>BASIN·VU <em>14</em></span><i class="lt-pled"></i></div>
     </div>
     <div class="lt-deck" role="group" aria-label="Desk controls">
-      <div class="lt-meter lt-tune"><span class="lt-lbl" aria-hidden="true">SIG</span><div class="lt-leds lt-sigleds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="lt-fine"><button type="button" class="lt-knob lt-fknob" aria-label="Fine tune"><i></i></button><span class="lt-lbl">FINE</span></span><span class="lt-readout lt-freq" aria-hidden="true">65.0</span></div>
+      <div class="lt-meter lt-tune"><div class="lt-tune-top">      <span class="lt-lbl" aria-hidden="true">SIG</span><div class="lt-leds lt-sigleds" aria-hidden="true">${'<i></i>'.repeat(SIG_SEGS)}</div><span class="lt-acq" aria-hidden="true">ACQ</span><span class="lt-dir" aria-hidden="true"><i class="lt-dir-up">▲</i><i class="lt-dir-dn">▼</i></span><span class="lt-fine"><button type="button" class="lt-knob lt-fknob" aria-label="Fine tune"><i></i></button><span class="lt-lbl">FINE</span></span><span class="lt-readout lt-freq" aria-hidden="true">65.0</span></div><div class="lt-tune-dial" aria-hidden="true"><div class="lt-scale"><div class="lt-sheen"></div>${[40, 50, 60, 70, 80, 90].map((n) => `<em style="--at:${(n - 40) / 50}">${n}</em>`).join('')}<b class="lt-blip"></b><b class="lt-needle"><i></i></b></div><span class="lt-tubes"><i></i><i></i><i></i></span></div></div>
       <div class="lt-bank">
-        <button type="button" class="lt-sw" data-sw="pwr" role="switch" aria-checked="true" aria-label="Power"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">PWR</span></button>
-        <button type="button" class="lt-sw" data-sw="link" role="switch" aria-checked="true" aria-label="Link"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">LINK</span></button>
+        <button type="button" class="lt-sw" data-sw="pwr" role="switch" aria-checked="false" aria-label="Power"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">PWR</span></button>
+        <button type="button" class="lt-sw" data-sw="link" role="switch" aria-checked="false" aria-label="Link"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">LINK</span></button>
         <button type="button" class="lt-sw" data-sw="aux" role="switch" aria-checked="true" aria-label="Sound"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">AUX</span></button>
-        <button type="button" class="lt-sw" data-sw="crt" role="switch" aria-checked="true" aria-label="Screen effects"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">CRT</span></button>
+        <button type="button" class="lt-sw" data-sw="full" role="switch" aria-checked="false" aria-label="Full screen"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">FULL</span></button>
       </div>
       <div class="lt-meter lt-baud"><span class="lt-lbl">BAUD</span><span class="lt-dial"><em style="--a:-78deg">300</em><em style="--a:-28deg">1200</em><em style="--a:28deg">2400</em><em style="--a:78deg">9600</em><button type="button" class="lt-knob" aria-label="Baud rate: typing speed"><i></i></button></span><span class="lt-readout">2400</span><div class="lt-leds lt-baudleds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     </div>
     </div>`;
+  ui.prepend(buildRoom());
   screen.classList.add('lt-on');
   screen.append(ui);
   unpend();
   bulge(ui);
   const out = ui.querySelector('.lt-out'), said = ui.querySelector('.lt-said'), hint = ui.querySelector('.lt-hint');
   const c64 = ui.querySelector('.lt-c64');
-  new MutationObserver(() => { c64.scrollTop = desk.link ? c64.scrollHeight : 0; }).observe(c64, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { c64.scrollTop = desk.link && !seqing ? c64.scrollHeight : 0; }).observe(c64, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
 
   // The desk's state (its switches and knob are wired below), and the prompt's, declared up
   // here because a switch can be thrown while the welcome is still typing.
-  const desk = { pwr: true, link: true, aux: true, crt: true, baud: 2 };
+  // It starts cold: PWR and LINK off, AUX on and FULL off (lamps dark until the power), 1200 baud.
+  const desk = { pwr: false, link: false, aux: true, full: !!document.fullscreenElement, baud: 1 };
   const BAUDS = [300, 1200, 2400, 9600];
   const SPEED = [0.3, 0.65, 1, 2.6];   // how much faster than the scripted speed each rate types
   const baudRate = () => SPEED[desk.baud];
@@ -215,6 +219,7 @@ READY.
 
   // The conditions and the city, asked at once; the welcome types while they arrive.
   let feedLine = '';
+  import('./login-city.js').then((m) => m.preloadLoginCity()).catch(() => {});
   const skyP = fetch('/api/login/sky').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   skyP.then((sky) => {
     // The conditions go on the feed only once the picture is in (acquire); until then it's searching.
@@ -230,14 +235,40 @@ READY.
   const sctx = staticEl.getContext('2d');
   const noise = sctx.createImageData(staticEl.width, staticEl.height);
   let staticOn = false, strength = 0, cityUp = false, tuning = 0;
-  const meter = (k) => { const n = Math.round(k * sigLeds.length); sigLeds.forEach((el, i) => el.classList.toggle('on', i < n)); };
+  // The picture comes in only once the BIOS has run and the modem has connected (end of reconnect).
+  let online = false;
+  // Until the city's first picture is in, the SIG LEDs sweep end to end like a scanner hunting the carrier.
+  let acquiring = true, sweepAt = 0;
+  const tuneMeter = ui.querySelector('.lt-tune');
+  const setAcquiring = (on) => { acquiring = on; tuneMeter.classList.toggle('lt-acquiring', on); };
+  setAcquiring(true);
+  const sweep = () => {
+    const n = sigLeds.length, k = sweepAt++ % (2 * n - 2), at = k < n ? k : 2 * n - 2 - k;
+    sigLeds.forEach((el, i) => { el.classList.toggle('on', Math.abs(i - at) <= 2); el.classList.remove('pk'); el.style.setProperty('--lv', 1); });
+  };
+  // Green, then amber from 58% and red from 83%, as the old 12-segment strip was.
+  sigLeds.forEach((el, i) => { const f = i / sigLeds.length; el.classList.toggle('y', f >= 0.58 && f < 0.83); el.classList.toggle('r', f >= 0.83); });
+  // The leading segment lights in part (--lv), so the bar moves smoothly; a peak tick holds the
+  // highest reading and falls back a segment at a time.
+  let peak = 0, peakAt = 0;
+  const meter = (k) => {
+    const n = sigLeds.length, v = Math.max(0, Math.min(1, k)) * n, whole = Math.floor(v), now = performance.now();
+    if (v >= peak) { peak = v; peakAt = now; } else if (now - peakAt > 700) { peak = Math.max(v, peak - 0.5); peakAt = now - 640; }
+    const pk = k > 0 ? Math.min(n - 1, Math.ceil(peak) - 1) : -1;
+    sigLeds.forEach((el, i) => {
+      const part = i === whole && v - whole > 0.05;
+      el.classList.toggle('on', i < whole || part);
+      el.style.setProperty('--lv', part ? (v - whole).toFixed(2) : 1);
+      el.classList.toggle('pk', i === pk && i >= whole);
+    });
+  };
   const snow = () => {
     if (!staticOn || !ui.isConnected) return;
     if (desk.pwr) {
       const d = noise.data;
       for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
       sctx.putImageData(noise, 0, 0);
-      meter(Math.min(1, strength + Math.random() * 0.12));
+      if (acquiring && desk.link) sweep(); else meter(Math.min(1, strength + Math.random() * 0.12));
     }
     setTimeout(() => requestAnimationFrame(snow), 50);
   };
@@ -251,7 +282,7 @@ READY.
   // The picture fades up the way a tuned-in signal does: a few false starts, then it holds.
   // Pulling the link mid-way stops it where it is.
   async function acquire() {
-    if (!cityUp || !desk.link) return;
+    if (!cityUp || !desk.link || !desk.pwr || !online) return;
     const me = ++tuning;
     city.classList.add('lt-tuning');
     tag.textContent = 'SEARCHING\u2026';
@@ -278,8 +309,8 @@ READY.
     tag.textContent = text;
     setStatic(true);
   }
-  function noSignal() { cityUp = false; dropSignal('NO SIGNAL'); }
-  const cityReady = (ok) => { if (!ok) { noSignal(); return; } cityUp = true; acquire(); };
+  function noSignal() { cityUp = false; setAcquiring(false); dropSignal('NO SIGNAL'); }
+  const cityReady = (ok) => { if (!ok) { noSignal(); return; } cityUp = true; setAcquiring(false); acquire(); };
 
   // ── The desk: four switches and the baud knob, each doing what its label says ──────────
   const baudLeds = [...ui.querySelectorAll('.lt-baudleds i')];
@@ -293,7 +324,22 @@ READY.
     import('./login-city.js').then((m) => m.baudLoginCity(desk.baud)).catch(() => {});
   };
   applyBaud();
-  knob.addEventListener('click', (e) => { desk.baud = (desk.baud + (e.shiftKey ? 3 : 1)) % BAUDS.length; applyBaud(); sound.clunk(true); });
+  knob.addEventListener('click', (e) => { if (baudDrag) { baudDrag = false; return; } desk.baud = (desk.baud + (e.shiftKey ? 3 : 1)) % BAUDS.length; applyBaud(); sound.clunk(true); });
+  // Dragged too: 30 px up or down a detent.
+  let baudDrag = false;
+  knob.addEventListener('pointerdown', (e) => {
+    knob.setPointerCapture(e.pointerId);
+    let y0 = e.clientY; baudDrag = false;
+    const move = (m) => {
+      const steps = Math.trunc((y0 - m.clientY) / 30);
+      if (!steps) return;
+      y0 -= steps * 30; baudDrag = true;
+      const b = Math.max(0, Math.min(3, desk.baud + steps));
+      if (b !== desk.baud) { desk.baud = b; applyBaud(); sound.tick(); }
+    };
+    const up = () => { knob.removeEventListener('pointermove', move); knob.removeEventListener('pointerup', up); knob.removeEventListener('pointercancel', up); };
+    knob.addEventListener('pointermove', move); knob.addEventListener('pointerup', up); knob.addEventListener('pointercancel', up);
+  });
   let baudAcc = 0;   // summed like the fine knob's wheel, so a trackpad swipe isn't four detents
   knob.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -307,32 +353,62 @@ READY.
 
   // ── FINE TUNE: every fault on the tube goes out on its own frequency (login-city.js tuneLoginCity).
   // Find it and the picture holds clean for thirty seconds. The readout warms as you get near, and
-  // shows LOCK while it holds. Wheel or arrows move it a tenth (shift: a whole one); drag it up and down, 12 px a tenth.
+  // shows LOCK while it holds. Wheel, arrows and an up-down drag move it a tenth (Shift, a whole unit).
   const fknob = ui.querySelector('.lt-fknob'), freqEl = ui.querySelector('.lt-freq');
-  let fine = 65, fineWas = '';
+  const dirUp = ui.querySelector('.lt-dir-up'), dirDn = ui.querySelector('.lt-dir-dn');
+  // The TUNE strip under the desk: a needle for the knob and a blip where the fault is on the air,
+  // soft and wide far off and sharp close in. Drag the needle (or click the strip) to tune directly.
+  const band = ui.querySelector('.lt-tune'), scale = band.querySelector('.lt-scale');
+  const needle = band.querySelector('.lt-needle'), blip = band.querySelector('.lt-blip');
+  let fine = 65, fineWas = '', airNow = null, locked = 0;
   const applyFine = () => {
     import('./login-city.js').then((m) => {
       const [lo, hi] = m.TUNE_RANGE;
       fine = Math.round(Math.max(lo, Math.min(hi, fine)) * 10) / 10;
       fknob.style.setProperty('--lt-turn', (-135 + 270 * (fine - lo) / (hi - lo)) + 'deg');
-      const { near, quiet } = m.tuneLoginCity(fine);
+      const { near, quiet, dir, air } = m.tuneLoginCity(fine);
+      airNow = air;
+      if (quiet && fineWas !== 'LOCK') locked++;
+      const at = (v) => ((v - lo) / (hi - lo)).toFixed(4);
+      needle.style.setProperty('--at', at(fine));
+      const live = desk.pwr && desk.link && air != null;
+      blip.classList.toggle('on', live);
+      if (live) { blip.style.setProperty('--at', at(air)); blip.style.setProperty('--near', near.toFixed(2)); }
+      band.classList.toggle('lt-tuned', quiet && desk.pwr && desk.link);
+      // The hint shows while there's a signal to find, until the first time it's found.
+      band.classList.toggle('lt-hinting', live && !locked);
+      // The tubes warm one after another as the needle closes on the fault, all three at the lock.
+      band.style.setProperty('--glow', live && desk.pwr ? (quiet ? 1 : near).toFixed(2) : 0);
+      // A whisper of hiss while a fault is on the air, quieter as the needle closes in.
+      if (!staticOn) sound.hiss(live && desk.pwr ? 0.3 * (1 - near) : 0);
       const text = quiet ? 'LOCK' : fine.toFixed(1);
       if (quiet && fineWas !== 'LOCK' && desk.pwr) sound.clunk(true);
       freqEl.textContent = fineWas = text;
       freqEl.style.setProperty('--lt-near', near.toFixed(2));
       freqEl.classList.toggle('lt-lock', quiet);
+      // The arrow lamps: which way to turn FINE for the fault on the air. Dark when locked or there's nothing to find.
+      const show = desk.pwr && desk.link;
+      dirUp.classList.toggle('on', show && dir > 0);
+      dirDn.classList.toggle('on', show && dir < 0);
+      // Once the picture is in, the SIG bars read how close the knob is to the fault's frequency:
+      // a bar or two far off, full at the lock. Never fewer than one lit, so it still reads unaligned.
+      if (desk.pwr && desk.link && !staticOn) meter(quiet ? 1 : Math.max(1 / sigLeds.length, 0.1 + 0.8 * near));
       fknob.setAttribute('aria-label', `Fine tune: ${fine.toFixed(1)}${quiet ? ', locked' : ''}`);
     }).catch(() => {});
   };
   const nudge = (d) => { fine += d; applyFine(); if (desk.pwr) sound.tick(); };
   // A trackpad sends dozens of small wheel events per swipe, so the wheel is summed and steps
   // once per notch's worth (about 50 px) instead of once per event.
+  // A notch is a tenth, always; Shift makes it a whole unit.
   let wheelAcc = 0;
   fknob.addEventListener('wheel', (e) => {
     e.preventDefault();
     wheelAcc -= e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
     const steps = Math.trunc(wheelAcc / 50);
-    if (steps) { wheelAcc -= steps * 50; nudge(steps * (e.shiftKey ? 1 : 0.1)); }
+    if (!steps) return;
+    wheelAcc -= steps * 50;
+    const step = e.shiftKey ? 1 : 0.1;
+    nudge(steps * step);
   }, { passive: false });
   fknob.addEventListener('keydown', (e) => {
     const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
@@ -341,11 +417,43 @@ READY.
   fknob.addEventListener('pointerdown', (e) => {
     e.preventDefault(); fknob.setPointerCapture(e.pointerId);
     let y0 = e.clientY;
-    // 12 px a tenth; shift is coarse (a whole one per step).
-    const move = (m) => { const steps = Math.trunc((y0 - m.clientY) / 12); if (steps) { y0 -= steps * 12; nudge(steps * (m.shiftKey ? 1 : 0.1)); } };
+    // 4 px a tenth, at any speed; Shift makes it a whole unit. The TUNE strip is for crossing the dial.
+    const move = (m) => {
+      const dy = y0 - m.clientY, steps = Math.trunc(dy / 4);
+      if (!steps) return;
+      y0 -= steps * 4;
+      nudge(steps * (m.shiftKey ? 1 : 0.1));
+    };
     const up = () => { fknob.removeEventListener('pointermove', move); fknob.removeEventListener('pointerup', up); fknob.removeEventListener('pointercancel', up); };
     fknob.addEventListener('pointermove', move); fknob.addEventListener('pointerup', up); fknob.addEventListener('pointercancel', up);
   });
+  // The strip: the needle goes where the pointer is, one pixel always the same distance. Letting go
+  // within TUNE_PULL of the signal slides it the rest of the way, as a set's AFC pulls a station in.
+  scale.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); scale.setPointerCapture(e.pointerId);
+    import('./login-city.js').then((m) => {
+      const [lo, hi] = m.TUNE_RANGE;
+      const put = (x) => { const r = scale.getBoundingClientRect(); fine = lo + (hi - lo) * Math.max(0, Math.min(1, (x - r.left) / r.width)); applyFine(); };
+      let last = fine;
+      const move = (ev) => { put(ev.clientX); if (desk.pwr && Math.abs(fine - last) >= 1) { sound.tick(); last = fine; } };
+      const up = () => {
+        scale.removeEventListener('pointermove', move); scale.removeEventListener('pointerup', up); scale.removeEventListener('pointercancel', up);
+        if (airNow != null && Math.abs(fine - airNow) <= m.TUNE_PULL) pull(airNow);
+      };
+      put(e.clientX);
+      scale.addEventListener('pointermove', move); scale.addEventListener('pointerup', up); scale.addEventListener('pointercancel', up);
+    }).catch(() => {});
+  });
+  // The pull-in: a few frames' slide onto the frequency, not a jump.
+  const pull = (to) => {
+    const from = fine, t0 = performance.now();
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / 220);
+      fine = from + (to - from) * (1 - (1 - k) ** 3); applyFine();
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
   // What's on the air changes on its own, so the readout is re-read a few times a second.
   const fineTimer = setInterval(() => { if (!ui.isConnected) { clearInterval(fineTimer); return; } applyFine(); }, 250);
   applyFine();
@@ -371,8 +479,190 @@ READY.
   setTimeout(crackle, 1500);
 
   const err404 = ui.querySelector('.lt-404');
+
+  // ── Reconnect and reboot: throwing LINK back on redials the line, throwing PWR back on cold-boots
+  // the machine through its BIOS. Both play on their own sheet over the screen; any switch thrown
+  // meanwhile cancels the one running, and Esc hurries it.
+  const seqEl = ui.querySelector('.lt-seq');
+  let seqGen = 0, seqHurry = false, seqing = false, seqKind = '';
+  const seqKey = (e) => { if (seqing && e.key === 'Escape') seqHurry = true; };
+  addEventListener('keydown', seqKey);
+  function seq(bios) {
+    const me = ++seqGen;
+    seqHurry = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    seqing = true;
+    seqEl.textContent = '';
+    seqEl.classList.toggle('lt-bios', bios);
+    seqEl.hidden = false;
+    c64.classList.add('lt-seqing');
+    c64.scrollTop = 0;
+    const live = () => me === seqGen && ui.isConnected;
+    const pause = async (ms) => { if (!seqHurry) await new Promise((r) => setTimeout(r, ms)); return live(); };
+    const line = (text = '', cls = '') => {
+      const s = Object.assign(document.createElement('span'), { textContent: text + '\n' });
+      if (cls) s.className = cls;
+      seqEl.append(s);
+      if (desk.pwr && text) sound.tick();
+      return s;
+    };
+    const done = () => { if (me !== seqGen) return; unhidePrompt(); seqing = false; seqEl.hidden = true; c64.classList.remove('lt-seqing'); c64.scrollTop = desk.link ? c64.scrollHeight : 0; seqEl.textContent = ''; if (step) inputs[step]?.focus(); };
+    return { live, pause, line, done };
+  }
+  // The link error covers the terminal only once the machine is up and LINK is off.
+  const show404 = () => { err404.hidden = desk.link || !desk.pwr || (seqing && seqKind === 'boot'); };
+  const unhidePrompt = () => { ui.querySelector('.lt-form').hidden = false; hint.hidden = step !== 'user'; };
+  const stopSeq = () => { seqGen++; unhidePrompt(); termGlass.classList.remove('lt-loading'); out.querySelector('.lt-splash')?.remove(); seqing = false; seqEl.hidden = true; c64.classList.remove('lt-seqing'); seqEl.textContent = ''; };
+
+  async function reconnect() {
+    const s = seq(false);
+    s.line('ATZ', 'lt-d');
+    if (!await s.pause(260)) return;
+    s.line('OK');
+    if (!await s.pause(220)) return;
+    s.line('ATDT 555-0164', 'lt-d');
+    // Off hook: the dial tone, then the number in touch tones (login-sound.js), a dot per key.
+    const tones = desk.pwr && !seqHurry ? sound.dial('5550164') : 0;
+    const dialing = s.line('DIALING');
+    if (tones) {
+      if (!await s.pause(1150)) return;
+      for (let i = 0; i < 7; i++) { dialing.textContent = 'DIALING' + '.'.repeat(i + 1) + '\n'; if (!await s.pause(160)) return; }
+      if (!await s.pause(Math.max(0, tones * 1000 - 1150 - 7 * 160))) return;
+    } else {
+      for (let i = 0; i < 5; i++) { if (!await s.pause(160)) return; dialing.textContent = 'DIALING' + '.'.repeat(i + 1) + '\n'; }
+    }
+    // The handshake: the modems agreeing a speed (login-sound.js), with the hiss held down under it.
+    sound.hiss(0);
+    const shake = desk.pwr ? sound.handshake() : 0;
+    if (!await s.pause(Math.max(950, shake * 1000))) return;
+    sound.hiss(staticOn && desk.pwr ? 1 - strength : 0);
+    s.line('CONNECT ' + BAUDS[desk.baud]);
+    if (!await s.pause(300)) return;
+    s.line('CARRIER DETECTED ON TTY1.');
+    s.line('NEGOTIATING BASIN NET SESSION...', 'lt-d');
+    if (!await s.pause(500)) return;
+    s.line('SESSION RESTORED.', 'lt-a');
+    s.line('');
+    s.line('READY.');
+    if (!await s.pause(600)) return;
+    // Connected: the machine's own screen loads, rainbow border and all.
+    if (!await loadScreen(s)) return;
+    s.done();
+    online = true;
+    if (cityUp) acquire(); else dropSignal('NO SIGNAL');
+  }
+
+  async function reboot() {
+    const s = seq(true);
+    if (!await s.pause(700)) return;   // the tube warms before the BIOS speaks
+    s.line('BASIN SYSTEMS MODULAR BIOS v2.07, An Energy Star Ally', 'lt-hi');
+    s.line('Copyright (C) 2071-76, Basin Systems Ltd.');
+    s.line('');
+    s.line('BN-64 CPU at 1.02 MHz');
+    const mem = s.line('Memory Test :      0K');
+    for (let k = 0; k <= 65536; k += 4096) {
+      mem.textContent = 'Memory Test : ' + String(k).padStart(6) + 'K\n';
+      if (!await s.pause(45)) return;
+    }
+    mem.textContent = 'Memory Test :  65536K OK\n';
+    mem.className = 'lt-ok';
+    sound.beep(true);
+    if (!await s.pause(300)) return;
+    s.line('');
+    s.line('Detecting Primary Master  ... BN-1541 DISK UNIT');
+    if (!await s.pause(400)) return;
+    s.line('Detecting Primary Slave   ... None');
+    if (!await s.pause(300)) return;
+    s.line('Detecting Modem on COM1   ... ' + (desk.link ? 'HAYES-COMPATIBLE ' + BAUDS[desk.baud] : 'NO CARRIER'));
+    if (!await s.pause(300)) return;
+    s.line('Detecting Video           ... CH-1 BASIN·VU 14, CH-2 TTY1');
+    if (!await s.pause(500)) return;
+    s.line('');
+    s.line('Press DEL to enter SETUP', 'lt-hi');
+    if (!await s.pause(900)) return;
+    seqEl.textContent = '';
+    s.line('Verifying DMI Pool Data ........ ');
+    if (!await s.pause(400)) return;
+    s.line('Boot from Primary Master...');
+    if (!await s.pause(300)) return;
+    const load = s.line('Loading KERNAL ');
+    for (let i = 1; i <= 16; i++) { if (!await s.pause(60)) return; load.textContent = 'Loading KERNAL [' + '#'.repeat(i).padEnd(16, '.') + ']\n'; }
+    if (!await s.pause(250)) return;
+    s.done();
+    // The BIOS is done. With LINK on it dials (and the machine's screen loads once connected);
+    // with it off, the link error comes up.
+    show404();
+    if (desk.link && desk.pwr) { seqKind = 'dial'; reconnect(); }
+  }
+
+  // The machine's own screen on its own sheet, title bar, rainbow and font, with a splash first and
+  // the welcome typed again as at first load. Run once the link is up. False if it was cut short.
+  async function loadScreen(s) {
+    seqEl.hidden = true;
+    seqEl.classList.remove('lt-bios');
+    c64.classList.remove('lt-seqing');
+    out.textContent = ''; said.textContent = '';
+    ui.querySelector('.lt-form').hidden = true; hint.hidden = true;
+    termGlass.classList.add('lt-loading');
+    const splash = Object.assign(document.createElement('div'), { className: 'lt-splash' });
+    splash.innerHTML = '<b>BASIN NET 64</b><i></i><span>BASIN SYSTEMS LTD.</span><small>(C) 2076  ALL RIGHTS RESERVED</small>';
+    out.append(splash);
+    sound.beep(true);
+    if (!await s.pause(1800)) { splash.remove(); termGlass.classList.remove('lt-loading'); return false; }
+    splash.remove();
+    skip = seqHurry;
+    await type('V4.11  38911 BYTES FREE', 'lt-d', 120);
+    await type('');
+    await type('READY.', '', 60);
+    if (!s.live()) return false;
+    await type('WELCOME TO COLDWATER.', 'lt-p', 24);
+    for (const l of playerLines(await skyP)) { if (!s.live()) return false; await type(l.toUpperCase(), 'lt-a', 40); }
+    await type('');
+    skip = false;
+    termGlass.classList.remove('lt-loading');
+    return s.live();
+  }
+
+  // ── The camera's own start-up and shut-down on the city monitor, as an 80s CCD camera ran them:
+  // on, its name on black, colour bars under SELF TEST, then a blue field with the checks ticking
+  // off before the picture comes in; off, a blue STANDBY for a moment before the tube collapses.
+  const camEl = ui.querySelector('.lt-camboot'), camBars = camEl.querySelector('.lt-cb-bars'), camTxt = camEl.querySelector('.lt-cb-txt');
+  const cityScr = ui.querySelector('.lt-cityscr');
+  let camGen = 0;
+  const camShow = (mode, text) => { camEl.hidden = false; camEl.dataset.mode = mode; camBars.hidden = mode !== 'bars'; camTxt.textContent = text; };
+  const camHide = () => { camEl.hidden = true; camEl.classList.remove('lt-cb-out'); };
+  async function camBoot(on) {
+    const me = ++camGen;
+    const hold = (ms) => new Promise((r) => setTimeout(r, ms)).then(() => me === camGen && desk.pwr === on);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { camHide(); return; }
+    if (!on) {
+      cityScr.classList.add('lt-cb-hold');   // keeps the tube up until STANDBY has shown
+      camShow('blue', '\n\n      STANDBY\n\n   CAM 01  OFF');
+      const ok = await hold(650);
+      cityScr.classList.remove('lt-cb-hold');
+      if (ok) setTimeout(() => { if (me === camGen) camHide(); }, 450);
+      return;
+    }
+    cityScr.classList.remove('lt-cb-hold');
+    camShow('black', 'BASIN·VU  CCD-14\nVER 1.02  (C)2061');
+    if (!await hold(650)) return;
+    camShow('bars', 'SELF TEST');
+    if (!await hold(800)) return;
+    const checks = ['IRIS .......... OK', 'WHITE BAL ..... OK', 'AGC ........... ON', 'SYNC .......... INT', 'TBC ........... OK'];
+    let txt = 'CAM 01  INITIALIZE\n\n';
+    camShow('blue', txt);
+    for (const c of checks) { if (!await hold(190)) return; txt += c + '\n'; camTxt.textContent = txt; if (desk.aux) sound.tick(); }
+    if (!await hold(450)) return;
+    camEl.classList.add('lt-cb-out');
+    if (!await hold(300)) return;
+    camHide();
+  }
+
   const flip = {
     pwr(on) {
+      online = false;
+      if (on) dropSignal(desk.link ? 'SEARCHING…' : 'NO CARRIER');
+      ui.classList.remove('lt-cold');
+      camBoot(on);
       for (const el of ui.querySelectorAll('.lt-screen')) {
         el.classList.toggle('lt-was-off', on);
         if (on) el.addEventListener('animationend', () => el.classList.remove('lt-was-off'), { once: true });
@@ -382,20 +672,32 @@ READY.
       sound.power(on);
       sound.hiss(on && staticOn ? 1 - strength : 0);
       if (!on) meter(0); else if (!staticOn) meter(1);
-      if (on && step) setTimeout(() => inputs[step]?.focus(), 600);
+      if (on) { seqKind = 'boot'; reboot(); } else stopSeq();
+      show404();
     },
     link(on) {
+      online = false;
+      if (on) dropSignal('SEARCHING…');
       ui.classList.toggle('lt-link-off', !on);
-      err404.hidden = on;
+      show404();
       if (!on) c64.scrollTop = 0;   // the error fills the screen from the top
-      if (!on) { dropSignal('NO CARRIER'); sound.beep(false); }
-      else if (cityUp) acquire();
-      else dropSignal('NO SIGNAL');
-      if (on && step) inputs[step]?.focus();
+      // With the power off, or while it boots, the switch only moves: the boot's end dials if it's on.
+      if (!desk.pwr || (seqing && seqKind === 'boot')) { if (!on) dropSignal('NO CARRIER'); return; }
+      if (!on) { dropSignal('NO CARRIER'); sound.beep(false); if (seqKind === 'dial') stopSeq(); }
+      else { seqKind = 'dial'; reconnect(); }
     },
     aux(on) { sound.setMuted(!on); },
-    crt(on) { ui.classList.toggle('lt-crt-off', !on); import('./login-city.js').then((m) => m.crtLoginCity(on)).catch(() => {}); },
+    // FULL works with the power off too; only its lamp waits for PWR.
+    full(on) {
+      const p = on ? document.documentElement.requestFullscreen?.() : (document.fullscreenElement ? document.exitFullscreen?.() : null);
+      p?.catch?.(() => syncFull());
+    },
   };
+  // Esc or the browser can leave full screen behind the switch's back, so it follows the document.
+  const fullBtn = ui.querySelector('.lt-sw[data-sw="full"]');
+  function syncFull() { desk.full = !!document.fullscreenElement; fullBtn?.setAttribute('aria-checked', String(desk.full)); }
+  document.addEventListener('fullscreenchange', syncFull);
+  syncFull();
   for (const b of ui.querySelectorAll('.lt-sw')) {
     b.addEventListener('click', () => {
       const k = b.dataset.sw;
@@ -406,6 +708,15 @@ READY.
       flip[k](desk[k]);
     });
   }
+  // The cold start: dark tube, no carrier, the city held. The first welcome isn't typed, since
+  // PWR's boot types it again.
+  ui.classList.add('lt-cold', 'lt-pwr-off', 'lt-link-off');
+  show404();
+  dropSignal('NO CARRIER');
+  meter(0);
+  import('./login-city.js').then((m) => m.pauseLoginCity(true)).catch(() => {});
+  if (!desk.pwr) skip = true;
+
   // Sound starts on the first key or click (a browser won't play before one).
   const unlock = () => { sound.unlockSound(); sound.hiss(staticOn && desk.pwr ? 1 - strength : 0); };
   addEventListener('pointerdown', unlock, { once: true });
@@ -505,7 +816,7 @@ READY.
   };
   addEventListener('keydown', fkey);
 
-  const deskDead = () => !desk.pwr || !desk.link;
+  const deskDead = () => !desk.pwr || !desk.link || seqing;
   function onUser(u) {
     if (!u || deskDead()) return;
     echo('login: ', u);
@@ -629,3 +940,17 @@ function bulge(ui) {
   ui.append(svg);
 }
 
+
+// The room behind the desk: steel wall panels, a couple of cables slung across the top, a
+// cool light falling on the wall above the desk, and now and then a car's headlights
+// crossing slowly through the blinds.
+function buildRoom() {
+  const room = document.createElement('div');
+  room.className = 'lt-room';
+  room.setAttribute('aria-hidden', 'true');
+  room.innerHTML = '<i class="lt-wash"></i><i class="lt-blinds"></i>'
+    + '<svg class="lt-cables" viewBox="0 0 1000 120" preserveAspectRatio="none">'
+    + '<path d="M-10 4 C 220 96, 420 90, 560 10"/><path class="t" d="M380 -4 C 560 70, 820 70, 1010 6"/></svg>'
+    + '<i class="lt-floor"></i>';
+  return room;
+}

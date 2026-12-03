@@ -17,6 +17,8 @@
 	--lt-etch: color-mix(in srgb, var(--text) 72%, var(--lt-steel));
 	--lt-head: "Oxanium", var(--font-mono, monospace);
 	--lt-on: var(--green, #5f5);
+	/* The tube's dark corners and inner shadow: black on a dark theme, the page colour darkened on a light one. */
+	--lt-shade: #000;
 	/* flex-start with the desk's margin:auto, never align-items:center: a centred child taller
 	   than the screen is clipped at the top and can't be scrolled back to (styles.css #auth-screen). */
 	align-items: flex-start; justify-content: center; overflow: auto; padding: 24px;
@@ -25,6 +27,7 @@
 		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px),
 		color-mix(in srgb, var(--bg) 60%, var(--lt-steel));
 }
+:root:is([data-theme="light"], [data-theme="arctic"], [data-theme="solar"], [data-theme="mint"], [data-theme="lavender"], [data-theme="fog"], [data-theme="inkwell"], [data-theme="studio"], [data-theme="latte"], [data-theme="rose"], [data-theme="papertape"], [data-theme="bubblegum"], [data-theme="meadow"], [data-theme="clay"], [data-theme="highbeam"], [data-theme="cyanotype"], [data-theme="lacquer"], [data-theme="delft"], [data-theme="matcha"]) #auth-screen.lt-on { --lt-shade: color-mix(in srgb, var(--bg) 55%, #000); }
 #auth-screen.lt-on #auth-box { display: none; }
 
 /* ── The desk ──────────────────────────────────────────────────────────────────────────── */
@@ -88,7 +91,7 @@
 		0 0 0 3px color-mix(in srgb, var(--lt-steel) 50%, #000),
 		0 0 0 5px color-mix(in srgb, var(--lt-steel) 85%, #fff),
 		0 0 0 9px color-mix(in srgb, var(--lt-steel) 60%, #000),
-		inset 0 0 26px rgba(0, 0, 0, 0.85);
+		inset 0 0 26px color-mix(in srgb, var(--lt-shade) 85%, transparent);
 	transition: background 0.4s;
 }
 /* Bubble glass: a curved highlight and dark corners over the picture. */
@@ -96,8 +99,8 @@
 	content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
 	background:
 		radial-gradient(60% 34% at 32% 14%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 55%, transparent 70%),
-		radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(0, 0, 0, 0.55) 100%);
-	box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(0, 0, 0, 0.7);
+		radial-gradient(ellipse at 50% 50%, transparent 58%, color-mix(in srgb, var(--lt-shade) 55%, transparent) 100%);
+	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--lt-shade) 60%, transparent), inset 0 0 40px color-mix(in srgb, var(--lt-shade) 70%, transparent);
 }
 /* Scanlines over the picture. */
 .lt-glass::after {
@@ -122,8 +125,10 @@
 	100% { transform: scale(1, 1); filter: brightness(1); }
 }
 .lt-pwr-off .lt-glass { background: #020203; }
+/* Opened with the power off: the tube is already dark, so it doesn't play the collapse. */
+.lt-cold .lt-screen { animation: none; }
 
-/* ── The city: a 320 by 240 picture scaled up with its pixels showing ─────────────────── */
+/* ── The city: a 480 by 360 picture scaled up with its pixels showing ─────────────────── */
 .lt-post { position: absolute; left: 50%; top: 50%; display: block; transform-origin: 50% 50%; image-rendering: pixelated; z-index: 0;
 	opacity: var(--lt-sig, 0); filter: contrast(calc(0.6 + var(--lt-sig, 0) * 0.4)) brightness(calc(0.7 + var(--lt-sig, 0) * 0.3)); }
 .lt-static { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; image-rendering: pixelated;
@@ -148,6 +153,8 @@
 .lt-link-off .lt-tag { color: var(--red); background: color-mix(in srgb, var(--bg) 92%, #000); }
 
 /* ── The terminal: a Commodore screen in the theme's colours ───────────────────────────── */
+/* Colour bleed: the tube's red and blue guns land a hair either side of the letter. CRT off drops it with the glow. */
+#auth-screen.lt-on { --lt-bleed: -1px 0 1px rgba(255, 40, 60, 0.4), 1px 0 1px rgba(40, 140, 255, 0.4); }
 .lt-term {
 	--lt-c64-border: var(--bg3, var(--bg2));
 	--lt-c64-field: var(--bg);
@@ -162,14 +169,14 @@
 	font: clamp(15px, 1.3vw, 20px)/1.7 "Sixtyfour", var(--font-mono, monospace); text-transform: uppercase; letter-spacing: 0.02em;
 }
 .lt-c64::-webkit-scrollbar { display: none; }
-.lt-out { white-space: pre-wrap; text-shadow: 0 0 4px currentColor; }
+.lt-out { white-space: pre-wrap; text-shadow: 0 0 4px currentColor, var(--lt-bleed); }
 .lt-p { color: var(--accent); }
 .lt-c { color: var(--cyan, var(--accent)); }
 .lt-a { color: var(--yellow, var(--text)); }
 .lt-g { color: var(--green, var(--accent)); }
 .lt-r { color: var(--red); }
 .lt-d { color: color-mix(in srgb, var(--lt-c64-ink, var(--text)) 65%, transparent); }
-.lt-line { display: flex; align-items: center; position: relative; text-shadow: 0 0 4px currentColor; }
+.lt-line { display: flex; align-items: center; position: relative; text-shadow: 0 0 4px currentColor, var(--lt-bleed); }
 .lt-line[hidden] { display: none; }
 .lt-pr { color: inherit; white-space: pre; }
 .lt-line input { all: unset; flex: 1; min-width: 0; font: inherit; text-transform: inherit; color: inherit; caret-color: transparent; }
@@ -194,9 +201,26 @@
 .lt-keys button:hover kbd, .lt-keys button:focus-visible kbd { background: var(--lt-c64-field); color: var(--accent); }
 .lt-form { position: relative; z-index: 3; }
 /* LINK off: the whole field is the BASIC error, over whatever was there. */
-.lt-link-off .lt-c64 { overflow: hidden; }
-.lt-404 { position: absolute; inset: 0; z-index: 5; padding: 22px 18px; white-space: pre-wrap; background: var(--lt-c64-field); text-shadow: 0 0 4px currentColor; }
+.lt-link-off .lt-c64, .lt-c64.lt-seqing { overflow: hidden; }
+.lt-404 { position: absolute; inset: 0; z-index: 5; padding: 22px 18px; white-space: pre-wrap; background: var(--lt-c64-field); text-shadow: 0 0 4px currentColor, var(--lt-bleed); }
 .lt-404[hidden] { display: none; }
+/* The reconnect and the reboot play over the screen on their own sheet (flip.link, flip.pwr). */
+.lt-seq { position: absolute; inset: 0; z-index: 6; padding: 22px 18px; white-space: pre-wrap; overflow: hidden;
+	background: var(--lt-c64-field); color: var(--lt-c64-ink); text-shadow: 0 0 4px currentColor, var(--lt-bleed); }
+.lt-seq[hidden] { display: none; }
+.lt-seq.lt-bios { background: #000; color: #b8b8b8; padding: 14px 16px; text-transform: uppercase;
+	font: clamp(8px, 0.68vw, 11px)/1.75 "Sixtyfour", var(--font-mono, monospace); letter-spacing: 0; }
+.lt-seq.lt-bios .lt-hi { color: #fff; }
+.lt-seq.lt-bios .lt-ok { color: #6c6; }
+.lt-seq .lt-bar { display: inline-block; }
+.lt-crt-off .lt-seq { text-shadow: none; }
+/* The splash a cold boot shows before the welcome (reboot in login-terminal.js). */
+.lt-splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 12em; text-align: center; animation: lt-splash 1.8s steps(6) both; }
+.lt-splash b { font-size: 2em; letter-spacing: 0.12em; color: var(--accent); text-shadow: 0 0 8px currentColor; }
+.lt-splash i { display: block; width: 60%; height: 8px; background: linear-gradient(90deg, var(--red), var(--yellow, var(--accent)), var(--accent), var(--cyan, var(--accent))); }
+.lt-splash small { opacity: 0.6; }
+@keyframes lt-splash { 0% { opacity: 0; } 15%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lt-splash { animation: none; } }
 
 /* ── The name plate ────────────────────────────────────────────────────────────────────── */
 .lt-head { --lt-cut: 12px; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 14px 28px; }
@@ -224,8 +248,8 @@
 }
 .lt-leds i { border-radius: 1px; background: color-mix(in srgb, var(--lt-on) 12%, #000); transition: background 0.08s, box-shadow 0.08s; }
 .lt-leds i.on { background: var(--lt-on); box-shadow: 0 0 6px var(--lt-on); }
-.lt-leds i:nth-child(n + 8).on { background: var(--yellow, #fc3); box-shadow: 0 0 6px var(--yellow, #fc3); }
-.lt-leds i:nth-child(n + 11).on { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.lt-leds:not(.lt-sigleds) i:nth-child(n + 8).on { background: var(--yellow, #fc3); box-shadow: 0 0 6px var(--yellow, #fc3); }
+.lt-leds:not(.lt-sigleds) i:nth-child(n + 11).on { background: var(--red); box-shadow: 0 0 6px var(--red); }
 .lt-link-off .lt-sigleds i.on { background: var(--red); box-shadow: 0 0 6px var(--red); }
 .lt-baudleds { flex: 0 0 120px; }
 .lt-readout { min-width: 4.2ch; padding: 4px 8px; border-radius: 3px; background: #050607; color: var(--cyan, var(--accent)); letter-spacing: 2px;
@@ -242,7 +266,26 @@
 	color: color-mix(in srgb, var(--yellow, #fc3) calc(var(--lt-near) * 100%), var(--cyan, var(--accent)));
 	text-shadow: 0 0 calc(6px + var(--lt-near) * 10px) currentColor; }
 .lt-freq.lt-lock { color: var(--lt-on); }
-.lt-tune .lt-sigleds { min-width: 60px; }
+.lt-tune .lt-sigleds { min-width: 60px; gap: 1px; padding: 4px 5px; }
+/* The SIG strip: 32 thin segments, amber and red zones set by class, the leading one lit in part. */
+.lt-sigleds i { border-radius: 0.5px; background: color-mix(in srgb, var(--lt-on) 10%, #000); }
+.lt-sigleds i.y { background: color-mix(in srgb, var(--yellow, #fc3) 10%, #000); }
+.lt-sigleds i.r { background: color-mix(in srgb, var(--red) 10%, #000); }
+.lt-sigleds i.on { --c: var(--lt-on); background: color-mix(in srgb, var(--c) calc(25% + var(--lv, 1) * 75%), #000);
+	box-shadow: 0 0 calc(var(--lv, 1) * 5px) var(--c), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.lt-sigleds i.y.on { --c: var(--yellow, #fc3); }
+.lt-sigleds i.r.on { --c: var(--red); }
+.lt-sigleds i.pk { background: var(--lt-on); box-shadow: 0 0 4px var(--lt-on); }
+.lt-sigleds i.y.pk { background: var(--yellow, #fc3); box-shadow: 0 0 4px var(--yellow, #fc3); }
+.lt-sigleds i.r.pk { background: var(--red); box-shadow: 0 0 4px var(--red); }
+.lt-link-off .lt-sigleds i.on { --c: var(--red); }
+.lt-pwr-off .lt-sigleds i.on, .lt-pwr-off .lt-sigleds i.pk { background: color-mix(in srgb, var(--lt-on) 10%, #000); box-shadow: none; }
+/* While the city loads (login-terminal.js `acquiring`): the SIG LEDs sweep and ACQ blinks beside them. */
+.lt-acq { font-size: 0.6rem; letter-spacing: 0.08em; color: #ffb347; text-shadow: 0 0 6px #ffb347; visibility: hidden; flex: none; }
+.lt-acquiring .lt-acq { visibility: visible; animation: lt-acq-blink 0.9s steps(2, jump-none) infinite; }
+.lt-pwr-off .lt-acq, .lt-link-off .lt-acq { visibility: hidden; animation: none; }
+@keyframes lt-acq-blink { 50% { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) { .lt-acquiring .lt-acq { animation: none; } }
 
 /* The baud knob: knurled metal with a pointer, turned by clicking (shift goes back) or the wheel. */
 .lt-knob {
@@ -395,6 +438,28 @@
 .lt-city:not(.lt-in) .lt-osd, .lt-pwr-off .lt-osd { display: none; }
 .lt-crt-off .lt-osd { text-shadow: 2px 2px 0 #000; }
 
+/* The camera's start-up and shut-down screens (login-terminal.js camBoot), over the picture and under the scanlines. */
+.lt-camboot { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: flex; align-items: center; justify-content: center;
+	background: #000; transition: opacity 0.3s; }
+.lt-camboot[hidden] { display: none; }
+.lt-camboot[data-mode="blue"] { background: #1430b8; }
+.lt-camboot.lt-cb-out { opacity: 0; }
+.lt-cb-bars { position: absolute; inset: 0;
+	background:
+		linear-gradient(90deg, #131313 0 14.3%, #fff 14.3% 21.4%, #131313 21.4% 28.6%, #1d1d1d 28.6% 71.4%, #000 71.4%) 0 100% / 100% 25% no-repeat,
+		linear-gradient(90deg, #c0c0c0 0 14.3%, #c0c000 14.3% 28.6%, #00c0c0 28.6% 42.9%, #00c000 42.9% 57.1%, #c000c0 57.1% 71.4%, #c00000 71.4% 85.7%, #0000c0 85.7%) 0 0 / 100% 75% no-repeat; }
+.lt-cb-bars[hidden] { display: none; }
+.lt-cb-txt { position: relative; margin: 0; white-space: pre;
+	font: clamp(13px, 1.15vw, 18px)/1.5 "Sixtyfour", var(--font-mono, monospace); color: #f4f4f4;
+	/* Chunky like the C64 screen beside it: a stroke fills the face's scan-line gaps into solid pixels. */
+	-webkit-text-stroke: 0.09em currentColor; paint-order: stroke fill; letter-spacing: 0.04em;
+	text-shadow: 2px 2px 0 #000, 0 0 4px rgba(255, 255, 255, 0.4); }
+.lt-camboot[data-mode="bars"] .lt-cb-txt { padding: 0.3em 0.8em; background: #000; }
+.lt-camboot[data-mode="blue"] .lt-cb-txt { text-shadow: 2px 2px 0 #0a1a66; }
+.lt-crt-off .lt-cb-txt { text-shadow: 2px 2px 0 #000; }
+/* Powering off, the city's tube stays up through STANDBY, then collapses. */
+.lt-pwr-off .lt-cityscr.lt-cb-hold { animation: none; transform: none; filter: none; opacity: 1; }
+
 /* ── The login screen's dressing ────────────────────────────────────────────────────────── */
 /* The title band: reverse video across the field, and four slanted stripes after it in the
    theme's colours, as 80s home computers dressed their logos. */
@@ -527,3 +592,88 @@
 	100% { translate: -2px 1px; filter: brightness(1.2); }
 }
 @media (prefers-reduced-motion: reduce) { .lt-crackle .lt-c64 { animation: none; } }
+
+/* FINE's arrow lamps beside the SIG meter: lit toward the frequency on the air (login-terminal.js applyFine). */
+.lt-dir { display: flex; flex-direction: column; gap: 2px; flex: none; font-size: 0.62rem; line-height: 1; }
+.lt-dir i { font-style: normal; color: color-mix(in srgb, var(--yellow, #fc3) 14%, #000); transition: color 0.08s, text-shadow 0.08s; }
+.lt-dir i.on { color: var(--yellow, #fc3); text-shadow: 0 0 6px var(--yellow, #fc3); }
+.lt-pwr-off .lt-dir i.on { color: color-mix(in srgb, var(--yellow, #fc3) 14%, #000); text-shadow: none; }
+
+/* SIG, FINE and the TUNE dial are one panel: the meter and the knob on top, the dial glass under them.
+   The needle is where FINE is; the glow on the glass is the fault on the air, wide and dim far off,
+   tight and bright close in (--near). Drag along the glass for the big moves, FINE for the tenths. */
+.lt-tune { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; padding-bottom: 10px; }
+.lt-tune-top { display: flex; align-items: center; gap: 14px; }
+.lt-tune-dial { display: flex; align-items: center; gap: 10px; }
+.lt-scale { --near: 0; position: relative; flex: 1; min-width: 0; height: 40px; border-radius: 4px; cursor: ew-resize; touch-action: none; overflow: hidden;
+	/* a backlit amber dial card: warm in the middle, falling off to the ends */
+	background:
+		repeating-linear-gradient(90deg, rgba(20, 10, 0, 0.75) 0 1px, transparent 1px calc(100% / 50)) 0 100% / 100% 8px no-repeat,
+		repeating-linear-gradient(90deg, rgba(20, 10, 0, 0.85) 0 1px, transparent 1px calc(100% / 10)) calc(100% / 20) 100% / 100% 11px no-repeat,
+		repeating-linear-gradient(90deg, rgba(20, 10, 0, 0.95) 0 2px, transparent 2px calc(100% / 5)) -1px 100% / 100% 15px no-repeat,
+		radial-gradient(120% 140% at 50% 120%, #ffcf7a, #d8892c 45%, #6b3a10 85%, #2a1606);
+	box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8), inset 0 -1px 0 rgba(255, 220, 150, 0.25), 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0 0 3px #0b0c0e; }
+.lt-pwr-off .lt-scale { filter: brightness(0.18) saturate(0.4); }
+/* The glass over the card: a sheen across the top and a dark vignette at the ends. */
+.lt-sheen { position: absolute; inset: 0; z-index: 3; pointer-events: none;
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04) 38%, transparent 40%),
+		linear-gradient(90deg, rgba(0, 0, 0, 0.55), transparent 9%, transparent 91%, rgba(0, 0, 0, 0.55)); }
+.lt-scale em { position: absolute; top: 4px; left: calc(var(--at) * 100%); transform: translateX(-50%); z-index: 1; pointer-events: none;
+	font: 700 0.62rem/1 var(--lt-head); font-style: normal; letter-spacing: 0.5px; color: #2a1404; text-shadow: 0 1px 0 rgba(255, 230, 170, 0.45); }
+.lt-scale em:first-of-type { transform: translateX(3px); }
+.lt-scale em:last-of-type { transform: translateX(calc(-100% - 3px)); }
+.lt-blip { position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 100%); width: calc(60px - var(--near) * 50px); transform: translateX(-50%); z-index: 1;
+	pointer-events: none; opacity: 0; transition: opacity 0.3s, width 0.25s, left 0.25s;
+	background: radial-gradient(closest-side, #fff8d8, rgba(255, 240, 160, 0.7) 40%, transparent);
+	mix-blend-mode: screen; filter: blur(calc(8px - var(--near) * 7px)); }
+.lt-blip.on { opacity: calc(0.45 + var(--near) * 0.55); animation: lt-blip 1.1s ease-in-out infinite; }
+@keyframes lt-blip { 50% { opacity: calc(0.25 + var(--near) * 0.6); } }
+/* The needle: a red hairline with a shadow on the card and a pointer cap at the top. */
+.lt-needle { position: absolute; top: 0; bottom: 0; left: calc(var(--at, 0.5) * 100%); width: 2px; margin-left: -1px; z-index: 2; pointer-events: none;
+	background: linear-gradient(180deg, #ff5a3a, #c81e0a); box-shadow: 2px 0 2px rgba(40, 10, 0, 0.55), 0 0 4px rgba(255, 60, 20, 0.6); }
+.lt-needle i { position: absolute; top: -1px; left: 50%; width: 8px; height: 6px; margin-left: -4px; background: #ff5a3a; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.lt-tuned .lt-needle, .lt-tuned .lt-needle i { background: var(--lt-on); box-shadow: 0 0 8px var(--lt-on); }
+.lt-pwr-off .lt-needle, .lt-pwr-off .lt-blip { visibility: hidden; }
+/* Three valves beside the dial: dark glass at rest, each filament warming in turn as the needle closes on the fault. */
+.lt-tubes { flex: none; display: flex; gap: 4px; align-items: flex-end; padding: 0 4px; }
+.lt-tubes i { --t: clamp(0, calc(var(--glow, 0) * 3 - var(--n)), 1); position: relative; width: 9px; height: 26px; border-radius: 5px 5px 2px 2px; border: 1px solid rgba(255, 255, 255, 0.18); border-bottom: 3px solid #333; background: radial-gradient(ellipse 45% 40% at 50% 60%, rgba(255, 150, 40, calc(0.15 + 0.85 * var(--t))), rgba(255, 90, 20, calc(0.5 * var(--t))) 60%, rgba(30, 25, 20, 0.6)); box-shadow: 0 0 calc(10px * var(--t)) rgba(255, 130, 30, calc(0.8 * var(--t))), inset 1px 0 1px rgba(255, 255, 255, 0.15); transition: box-shadow 0.25s, background 0.25s; }
+.lt-tubes i:nth-child(1) { --n: 0; } .lt-tubes i:nth-child(2) { --n: 1; } .lt-tubes i:nth-child(3) { --n: 2; }
+.lt-pwr-off .lt-tubes i { --t: 0; }
+@media (prefers-reduced-motion: reduce) { .lt-blip.on { animation: none; } }
+/* The tune panel gets the deck's wide column. */
+@media (min-width: 1001px) { .lt-deck { grid-template-columns: 2fr auto 1fr; } }
+/* One screen: the tubes are 4:3, so the desk's height follows its width. Everything but the two tubes
+   comes to about 360 px, and each tube is 0.375 of the desk's width less 40, so the desk is held to the
+   width whose height fits the window (never under 760 px, where it scrolls instead). */
+@media (min-width: 1001px) { .lt-desk { width: min(1400px, 100%, max(760px, calc(266.7dvh - 980px))); } }
+
+/* ── The room behind the desk (buildRoom in login-terminal.js) ─────────────────────────── */
+.lt-desk { position: relative; z-index: 1; }
+/* Wall panels 240 by 160 with a lit top edge and a shadowed seam, fine perforation, dark corners. */
+.lt-room { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+	background:
+		radial-gradient(75% 65% at 50% 40%, transparent 35%, color-mix(in srgb, var(--lt-shade) 65%, transparent)),
+		radial-gradient(circle, rgba(0, 0, 0, 0.22) 0 1px, transparent 1.5px) 0 0 / 8px 8px,
+		linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 158px, rgba(0, 0, 0, 0.28) 158px) 0 0 / 100% 160px,
+		linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 2px, rgba(255, 255, 255, 0.03) 2px 3px, transparent 3px) 0 0 / 240px 100%;
+}
+/* A cool light from somewhere above, falling on the wall behind the monitors. */
+.lt-wash { position: absolute; left: 15%; right: 15%; top: -20vh; height: 80vh;
+	background: radial-gradient(50% 50% at 50% 30%, color-mix(in srgb, var(--cyan, var(--accent)) 6%, transparent), transparent 70%); }
+/* Headlights through the blinds: rare, faint and slow. */
+.lt-blinds { position: absolute; inset: 0;
+	background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, transparent) 0 12px, transparent 12px 22px);
+	mask-image: linear-gradient(100deg, transparent 30%, #000 46%, #000 54%, transparent 70%);
+	mask-size: 300% 100%; mask-repeat: no-repeat;
+	transform: skewY(-6deg) scale(1.3); opacity: 0;
+	animation: lt-headlights 45s ease-in-out 12s infinite; }
+@keyframes lt-headlights {
+	0% { mask-position: 100% 0; opacity: 0; } 3% { opacity: 1; }
+	16% { mask-position: 0% 0; opacity: 1; } 19%, 100% { mask-position: 0% 0; opacity: 0; } }
+.lt-cables { position: absolute; left: 0; top: 0; width: 100%; height: 12vh; opacity: 0.7; }
+.lt-cables path { fill: none; stroke: color-mix(in srgb, var(--lt-steel) 35%, #000); stroke-width: 4; vector-effect: non-scaling-stroke; }
+.lt-cables path.t { stroke-width: 2; }
+/* The monitors' light on the floor under the desk. */
+.lt-floor { position: absolute; left: 15%; right: 15%; bottom: -12vh; height: 28vh;
+	background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%); }
+@media (prefers-reduced-motion: reduce) { .lt-blinds { display: none; } }

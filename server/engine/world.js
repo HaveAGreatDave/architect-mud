@@ -1301,6 +1301,16 @@ async function loadFurniture() {
   for (const row of rows) _cacheFurnitureRow(row);
 }
 
+// RAM-ONLY FURNITURE: an instance's copies of its rooms' furniture (server/engine/instances.js). Never written to the
+// furniture table; a write through the funnel to one of these ids touches no row.
+export function cacheTransientFurniture(row) { _cacheFurnitureRow(row); }
+export function dropTransientFurniture(id) {
+  const f = world.furniture.get(id);
+  if (!f) return;
+  if (f.zone_id) furnitureByZone.get(f.zone_id)?.delete(id);
+  world.furniture.delete(id);
+}
+
 export function getFurnitureById(id) { return world.furniture.get(id) || null; }
 export function getZoneFurniture(zoneId) {
   const ids = furnitureByZone.get(zoneId);
@@ -1571,6 +1581,10 @@ export function removeTransientZone(id) {
 
 export function isTransientZone(id) { return world.transientZones.has(id); }
 
+// The authored room a zone is a copy of (an instance, server/engine/instances.js), or the zone itself. Ask this, never
+// compare `current_zone` to an authored id, in any room that can be instanced.
+export function templateOf(zoneId) { return (zoneId && world.zones.get(zoneId)?.instance_of) || zoneId; }
+
 /**
  * The zone id it is SAFE to write to `players.current_zone`.
  *
@@ -1606,6 +1620,10 @@ export function bodyZoneOf(player) {
 export function persistableZone(player) {
   const zid = player?.current_zone;
   if (zid && !isTransientZone(zid)) return zid;
+  // A player's own copy of an instanced room (server/engine/instances.js) saves as the authored room it copies, and
+  // the next login builds them a fresh copy of it
+  const of = zid && world.zones.get(zid)?.instance_of;
+  if (of) return of;
   // Where the body really is while the mind is elsewhere. `sleeping.bodyZone` is
   // the sleep path; `_bodyZone` is the same idea for a drug trip, which has no
   // `sleeping` object. Both are set on entry and cleared on exit.

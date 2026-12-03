@@ -814,11 +814,28 @@ export function createVoidLayer(gl, { phone = false } = {}) {
   // `arrive(now, eye)` starts it. Escape skips it. Its first frame tells the
   // page ('void:arrive'), so the cold open's white can lift over a place that's already the same white.
   let arr = null;
-  const onKey = (e) => { if (arr && e.key === 'Escape') { arr.t0 = performance.now() - (ARRIVAL_S * ARRIVAL_PACE + ARRIVAL_WHITE_S) * 1000 - 1; arr.hush = true; } };
+  // (not while it's waiting behind the cold open: that Escape skips the intro, and the build and its glints still play)
+  const onKey = (e) => { if (arr && !arr.waiting && !introPlaying() && e.key === 'Escape') { arr.t0 = performance.now() - (ARRIVAL_S * ARRIVAL_PACE + ARRIVAL_WHITE_S) * 1000 - 1; arr.hush = true; } };
   if (typeof window !== 'undefined') window.addEventListener('keydown', onKey);
   // While the cold open is still playing over it (#intro-cinematic, not yet .held: its own white comes up after the flash, before it hands over), the arrival waits at its
   // start: its strikes and their glints are the room being built, so they begin when the player can see it.
-  const introPlaying = () => typeof document !== 'undefined' && !!document.querySelector('#intro-cinematic:not(.held)');
+  // It also waits through the logon before it (#auth-screen up, or the terminal's sequence still on it), and for a
+  // moment after the logon goes, since the room can reach the page before the server's intro_cinematic does.
+  const INTRO_GRACE_MS = 3000;
+  let loginGoneAt = 0;
+  const loginUp = () => {
+    const a = document.getElementById('auth-screen');
+    // (shown is what counts: a sign-in that skips the terminal's own finish, Google's, leaves `lt-on` on a hidden screen)
+    return !!a && getComputedStyle(a).display !== 'none';
+  };
+  const introPlaying = () => {
+    if (typeof document === 'undefined') return false;
+    if (document.querySelector('#intro-cinematic:not(.held)')) return true;
+    if (document.querySelector('#intro-cinematic.held')) return false;
+    if (loginUp()) { loginGoneAt = 0; return true; }
+    if (!loginGoneAt) loginGoneAt = performance.now();
+    return performance.now() - loginGoneAt < INTRO_GRACE_MS;
+  };
   const told = () => { if (typeof window !== 'undefined') { try { window.dispatchEvent(new CustomEvent('void:arrive')); } catch { /* no events here */ } } };
   // ALT-TAB NEVER RESETS IT (David, 2026-11-30): an arrival under way is kept if it's asked to start again (a
   // refocus re-runs the room's setup), and its clock stands still while the page is hidden, so it carries on from

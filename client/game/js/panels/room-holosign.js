@@ -251,16 +251,16 @@ function veil(src, col, fade, feather) {
 // outline of the panel's words, painted and not lit: the letters alone grown a few pixels and filled near
 // black, so they read against anything behind them without a dark shape of their own round the sign
 const PLATES = new Map();
-function plate(src) {
-  if (PLATES.has(src)) return PLATES.get(src);
+function plate(src, fill = 'rgba(2,7,16,0.85)') {
+  const k = PLATES.get(src)?.[fill]; if (k) return k;
   const W = 512, H = Math.round(512 * src.height / src.width), cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d'), r = 5;
   // grow the strokes: the panel stamped round a ring, then everything it covered filled dark
   for (let i = 0; i < 16; i++) { const t = i / 16 * Math.PI * 2; g.drawImage(src, Math.cos(t) * r, Math.sin(t) * r, W, H); }
   g.drawImage(src, 0, 0, W, H);
-  g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(2,7,16,0.85)'; g.fillRect(0, 0, W, H);
-  PLATES.set(src, cv);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = fill; g.fillRect(0, 0, W, H);
+  PLATES.set(src, { ...PLATES.get(src), [fill]: cv });
   return cv;
 }
 
@@ -530,7 +530,7 @@ export async function holoSigns(L) {
       // behind it and the words read against it
       out.push({ key: `holo:${p.id}:${key}:plate`, src: plate(mask), oneSided: true, n, quad: [at(w / 2, y + h / 2, lift * 0.5), at(-w / 2, y + h / 2, lift * 0.5), at(-w / 2, y - h / 2, lift * 0.5), at(w / 2, y - h / 2, lift * 0.5)], orb: { ...orb, panel: true, plate: true, still } });
       out.push({ key: `holo:${p.id}:${key}`, src, glow: 1.35, oneSided: true, n, quad, orb: { ...orb, panel: true, still } });
-      // a still message is two-sided: the black plate sandwiched between two blue faces, so from behind it reads in
+      // a still message is two-sided: the plates sandwiched between two blue faces, so from behind it reads in
       // blue too, not as a black card (David, 2026-12-01); each face is its quad mirrored, so the words aren't backwards
       if (still) {
         const back = (q) => [q[1], q[0], q[3], q[2]], nb = n.map((x) => -x), bq = [at(w / 2, y + h / 2, -lift), at(-w / 2, y + h / 2, -lift), at(-w / 2, y - h / 2, -lift), at(w / 2, y - h / 2, -lift)];

@@ -336,6 +336,11 @@ export function doAuth() {
   if (state.authPending) return;
 
   if (state.isGuest) { doGuestAuth(handle, errEl, submitBtn); return; }
+  // A Google sign-in that found no character: the handle is all that's missing.
+  if (state.isRegister && state.googleCredential) {
+    if (!handle) { errEl.textContent = 'Handle required.'; errEl.style.color = ''; return; }
+    sendGoogleAuth(); return;
+  }
 
   const email = document.getElementById('auth-email').value.trim();
   if (!username || !password) { errEl.textContent = 'Username and password required.'; errEl.style.color = ''; return; }
@@ -425,6 +430,34 @@ export function doAuth() {
   } else {
     _connection.send({ type: 'auth', username, password, remember, displayRung, displayRungExplicit });
   }
+}
+
+// Sign in with Google (google-signin.js keeps the credential on state). In
+// register mode the handle rides along so an unknown Google account becomes a
+// new character; in login mode the server answers googleNeedsHandle if it has to.
+export function sendGoogleAuth() {
+  const errEl = document.getElementById('auth-error');
+  if (!state.googleCredential || state.authPending) return;
+  if (!_connection?.isOpen()) {
+    errEl.textContent = 'Not connected yet. Try again in a moment.';
+    errEl.style.color = 'var(--red)';
+    return;
+  }
+  const handle = state.isRegister ? document.getElementById('auth-handle').value.trim() : '';
+  const displayRung = pickedDisplayRung();
+  if (displayRung) rememberDisplayRung(displayRung);
+  errEl.textContent = '';
+  state.authPending = true;
+  state.authTimeout = setTimeout(() => {
+    state.authPending = false;
+    errEl.textContent = 'No response from server. Check your connection and try again.';
+    errEl.style.color = 'var(--red)';
+  }, 10000);
+  _connection.send({
+    type: 'auth_google', credential: state.googleCredential, handle,
+    remember: document.getElementById('auth-remember').checked,
+    displayRung, displayRungExplicit: displayRungTouched && !!displayRung,
+  });
 }
 
 // The address is the one field a player can't fix after registering if

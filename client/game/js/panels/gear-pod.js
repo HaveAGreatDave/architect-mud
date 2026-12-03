@@ -1,6 +1,7 @@
 // THE STARTER-GEAR POD'S LID (the Broadcast; plugins/prologue openGearCabinet): the pearl pod beside the old television
 // (gl/room-decor.js 'gearpod') keeps its lid shut until the attendant points at it, then lifts it on its back hinge on
-// a cyan glow, a canvas bag stencilled STARTER GEAR sitting in the cradle. Once the bag's been torn the cradle is empty.
+// a cyan glow, a hazard-orange kit bag stencilled STARTER GEAR in the cradle,
+// seen through the lid's window before it opens. Once the bag's been torn the cradle is empty.
 //
 // freelook-view.js calls `gearPodTick(r, now)` every frame a room is walked in GLASS; it hangs the lid and the bag on
 // the room as 'podExtra' (glass/interiors-near.js draws it with the room's other extras). Picture only: the server
@@ -30,10 +31,26 @@ export function gearPodTick(r, now) {
   if (!cut && r.podExtra && r.podExtra.key === key) return;
   const [fu, fv] = facing(p.turn || 0), su = -fv, sv = fu;
   const W = (x, y, z) => r.L.world(p.u + su * x + fu * z, p.v + sv * x + fv * z, y);
+  podLamp(r, W, ang);
   const b = mesh.createBatch(cut ? 4096 : 1024);
-  drawPod(b, W, ang, pod.open && !pod.empty);
+  drawPod(b, W, ang, !pod.empty);
   if (cut) drawCarve(b, r, W, cut, now);
   r.podExtra = { batch: b, ver: (r.podExtra?.ver || 0) + 1, key: cut ? null : key };
+}
+
+// the pod's own light on what it presents: a cyan-white lamp over the cradle, in front of the lifted lid, coming up
+// as the lid opens (a glimmer through the window while it's shut). It rides on the room's lamps (lampsNow), so the
+// bag, the cradle and the floor round it take it as they take any lamp in the room.
+function podLamp(r, W, ang) {
+  const room = r.room || r;
+  if (!room.lampsNow) return;
+  if (!room.lampsNow.__pod) {
+    const base = room.lampsNow;
+    room.lampsNow = Object.assign(() => { const l = base(); return room.podLamp ? [...l, room.podLamp] : l; }, { __pod: true });
+  }
+  const { stand: S, h } = GEARPOD, y1 = S + h;
+  const k = pod.empty ? 0.35 : 0.5 + 2.2 * Math.min(1, ang / OPEN_DEG);
+  room.podLamp = { p: W(0, y1 + 0.32, 0.18), annex: false, k, tint: [0.75, 1.15, 1.45] };
 }
 
 function drawPod(b, W, ang, bag) {
@@ -49,17 +66,45 @@ function drawPod(b, W, ang, bag) {
       [[x0, yb, z1], [x1, yb, z1], [x1, yb, z0], [x0, yb, z0]], [[x0, ya, z0], [x1, ya, z0], [x1, ya, z1], [x0, ya, z1]]];
     for (const f of fs) { const q = f.map((k) => c(...k)); quad(b, q[0], q[1], q[2], q[3], cross(q[1], q[3], q[0]), col, mat); }
   };
-  // the bag: a stuffed canvas sack in the cradle, a dark stencil band across its front, and the glow under it
+  // the underlight: a cyan strip round the underside of the pod's body, and a pool of it on the floor under the
+  // stand, brightest in the middle and fading out in three rings
+  if (S > 0.02) {
+    const ys = S - 0.012;
+    for (const [p, q, r2, t2] of [[-hw + 0.02, hw - 0.02, -hd + 0.02, -hd + 0.03], [-hw + 0.02, hw - 0.02, hd - 0.03, hd - 0.02], [-hw + 0.02, -hw + 0.03, -hd + 0.03, hd - 0.03], [hw - 0.03, hw - 0.02, -hd + 0.03, hd - 0.03]])
+      boxT(p, q, ys, ys + 0.008, r2, t2, cyan, MAT.EMISSIVE);
+    const rings = [[1.25, '#0a3a44'], [1.0, '#13697a'], [0.7, '#22a9c4']];
+    rings.forEach(([k, c], i) => { const y = 0.004 + i * 0.002; boxT(-hw * k, hw * k, y, y + 0.001, -hd * k, hd * k, lin(c), MAT.EMISSIVE); });
+  }
+  // the pack: a stuffed hazard-orange kit bag in the cradle, seen through the lid's window before it opens. Black
+  // end caps and a black strap round its middle with chrome buckles, a carry handle, a chevron band down its front,
+  // a lit cyan stencil plate (STARTER GEAR) and the cradle's glow under it
   if (bag) {
-    boxT(-hw + 0.06, hw - 0.06, S + 0.035, y1 + 0.05, -hd + 0.06, hd - 0.06, canvas, MAT.CLOTH);
-    boxT(-hw + 0.1, hw - 0.1, S + 0.08, S + 0.13, hd - 0.06, hd - 0.055, ink, MAT.MATTE);
+    const orange = lin('#ff7a1a'), black = lin('#15161a'), yellow = lin('#ffd21f');
+    const x0 = -hw + 0.05, x1 = hw - 0.05, z0 = -hd + 0.06, z1 = hd - 0.06, ya = S + 0.035, yb = y1 + 0.04;
+    boxT(x0 + 0.03, x1 - 0.03, ya, yb, z0, z1, orange, MAT.GLOSS);
+    for (const [p, q] of [[x0, x0 + 0.03], [x1 - 0.03, x1]]) boxT(p, q, ya + 0.005, yb - 0.008, z0 + 0.008, z1 - 0.008, black, MAT.LEATHER);
+    boxT(-0.025, 0.025, ya, yb + 0.004, z0 - 0.004, z1 + 0.004, black, MAT.LEATHER);
+    for (const sz of [z1 + 0.004, z0 - 0.012]) boxT(-0.035, 0.035, ya + 0.05, ya + 0.09, sz, sz + 0.008, chrome, MAT.METAL);
+    boxT(-0.09, -0.07, yb, yb + 0.03, -0.02, 0.02, black, MAT.LEATHER);
+    boxT(0.07, 0.09, yb, yb + 0.03, -0.02, 0.02, black, MAT.LEATHER);
+    boxT(-0.09, 0.09, yb + 0.03, yb + 0.045, -0.02, 0.02, black, MAT.LEATHER);
+    for (let i = 0; i < 4; i++) { const cx = x0 + 0.05 + i * 0.03; boxT(cx, cx + 0.015, ya + 0.02, yb - 0.02, z1, z1 + 0.003, i % 2 ? black : yellow, MAT.MATTE); }
+    boxT(0.04, x1 - 0.05, ya + 0.04, ya + 0.1, z1, z1 + 0.004, ink, MAT.MATTE);
+    boxT(0.05, x1 - 0.06, ya + 0.06, ya + 0.08, z1 + 0.004, z1 + 0.006, cyan, MAT.EMISSIVE);
+    boxT(0.05, x1 - 0.06, yb - 0.002, yb + 0.002, -0.06, 0.06, cyan, MAT.EMISSIVE);
     boxT(-hw + 0.04, hw - 0.04, S + 0.034, S + 0.04, -hd + 0.04, hd - 0.04, cyan, MAT.EMISSIVE);
   }
-  // the lid: a pearl shell hinged along the back of the cradle's top, a cyan seam round its rim and a chrome grip
+  // the lid: a pearl frame hinged along the back of the cradle's top round an open window (so the pack shows while
+  // it's shut), a cyan seam round its rim and round the window, and a chrome grip
   const a = -ang * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), hy = y1, hz = -hd;
   const T = ([x, y, z]) => { const dy = y - hy, dz = z - hz; return [x, hy + dy * cs - dz * sn, hz + dy * sn + dz * cs]; };
-  boxT(-hw, hw, y1, y1 + 0.05, -hd, hd, pearl, MAT.GLOSS, T);
-  boxT(-hw + 0.04, hw - 0.04, y1 + 0.05, y1 + 0.075, -hd + 0.04, hd - 0.04, pearl, MAT.GLOSS, T);
+  const fw = 0.07, yl = y1 + 0.05;
+  boxT(-hw, hw, y1, yl, -hd, -hd + fw, pearl, MAT.GLOSS, T);
+  boxT(-hw, hw, y1, yl, hd - fw, hd, pearl, MAT.GLOSS, T);
+  boxT(-hw, -hw + fw, y1, yl, -hd + fw, hd - fw, pearl, MAT.GLOSS, T);
+  boxT(hw - fw, hw, y1, yl, -hd + fw, hd - fw, pearl, MAT.GLOSS, T);
+  for (const [p, q, r2, t2] of [[-hw + fw, hw - fw, -hd + fw - 0.006, -hd + fw], [-hw + fw, hw - fw, hd - fw, hd - fw + 0.006], [-hw + fw - 0.006, -hw + fw, -hd + fw, hd - fw], [hw - fw, hw - fw + 0.006, -hd + fw, hd - fw]])
+    boxT(p, q, yl - 0.004, yl + 0.002, r2, t2, cyan, MAT.EMISSIVE, T);
   boxT(-hw - 0.002, hw + 0.002, y1 + 0.002, y1 + 0.008, -hd - 0.002, hd + 0.002, cyan, MAT.EMISSIVE, T);
   boxT(-0.08, 0.08, y1 + 0.01, y1 + 0.03, hd, hd + 0.018, chrome, MAT.METAL, T);
 }

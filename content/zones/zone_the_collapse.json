@@ -13,9 +13,11 @@
   "flags": {
     "always_lit": true,
     "building_name": "The Collapse",
+    "instance": "intro",
     "is_interior": true,
     "prologue": true,
     "room": {
+      "alone": true,
       "w": 12,
       "d": 12,
       "h": 4,
@@ -32,7 +34,7 @@
         "npc": "npc_attendant_inbetween",
         "at": [
           1.7,
-          4.8
+          6.2
         ],
         "face": [
           0,

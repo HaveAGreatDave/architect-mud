@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { noteLine } from './heard-lines.js';   // lines a view may act out (a close-up figure's flags.figure.cues)
-import { selfLookMessage } from '../../shared/self-look.js';   // a room's look for you that a message ends (MORPHEX's)
+import { selfLookMessage, resetSelfLooks } from '../../shared/self-look.js';   // a room's look for you that a message ends (MORPHEX's)
 import { saveRememberToken, forgetRememberToken } from './remember.js';
 import { sessionGet, sessionSet, sessionRemove } from './session-store.js';
 import { floatCredits } from './credits-float.js';
@@ -564,6 +564,7 @@ const handlers = {
     sessionRemove('signed-out');
     setWhisperOwner(msg.player?.id);   // this player's saved whispers, and only theirs
     const wasReconnect = !!state.player;
+    if (state.player && state.player.id !== msg.player?.id) resetSelfLooks();   // another character: forget the last one's rooms
     clearTimeout(state.authTimeout);
     state.authPending = false;
     state.player = msg.player;
@@ -669,6 +670,12 @@ const handlers = {
     if (msg.needsVerification) {
       showVerifyScreen(msg.email || '', msg.message);
       return;
+    }
+    if (msg.googleFailed) state.googleCredential = null;
+    // A Google account with no character yet: open the register form for its handle.
+    if (msg.googleNeedsHandle && !state.isRegister) {
+      document.getElementById('auth-toggle-link')?.click();
+      document.getElementById('auth-handle')?.focus();
     }
     const submitBtn = document.getElementById('auth-submit');
     submitBtn.disabled = false;

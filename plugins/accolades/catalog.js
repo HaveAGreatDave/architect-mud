@@ -22,6 +22,7 @@
  * Every entry is worth exactly 1 XP, forever, including the hardest one. The
  * flatness is the joke — the system does not care what you did.
  */
+import { templateOf } from '../../server/engine/world.js';   // the intro's rooms are instanced copies
 
 // The prologue's own zone constants. Hardcoded here the same way plugins/prologue
 // hardcodes them: the vat sequence is a fixed scripted path, not authored content.
@@ -38,7 +39,7 @@ export const ENTRIES = [
     // scheduleVatEmergence, which never comes from The Collapse — so the `from`
     // check is what stops this re-firing on every death. (The unique-unlock PK
     // would catch it anyway; this keeps it honest at the source.)
-    test: (p) => (p?.zone === Z_CLONEVAT && p?.from === Z_COLLAPSE ? p.actor?.id : null),
+    test: (p) => (p?.zone === Z_CLONEVAT && templateOf(p?.from) === Z_COLLAPSE ? p.actor?.id : null),
   },
   {
     key: 'ambulatory',

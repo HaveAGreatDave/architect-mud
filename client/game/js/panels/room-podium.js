@@ -427,8 +427,13 @@ function rowsOf(tab) {
 // printed in underwear, so the screen shows the body you chose and not somebody's clothes (figure.js FIGURE_UNDER_CUTS)
 // (and nothing else: `wear` and `gear` as paper-doll.js figureWorn sets them for a body in its briefs, or the figure
 // draws the top, shoes and gloves it rolls off your id until the server's worn list replaces them)
-const BARE = { wear: { top: false, legs: true, shoes: false }, gear: { pads: false, pouch: false, strap: false, gloves: false }, hat: '', scarf: '', bottoms: '' };
-const UNDIES = [{ ...BARE, cut: 'boxers', top: [44, 48, 56], shirt: [90, 200, 230] }, { ...BARE, wear: { ...BARE.wear, top: true }, cut: 'briefs', top: [44, 48, 56], shirt: [90, 200, 230] }];   // (the briefs cut's top is its sports bra: off, she printed topless)
+// It's the starter set the server puts on a new body (server/engine/new-player.js), drawn through the same
+// figureWorn the room uses once you're let go, so the print and the body after it wear the same thing.
+const STARTER = {
+  male: [{ name: 'boxers', slot: 'legs', layer: 1, worn: true }],
+  female: [{ name: 'bra', slot: 'torso', layer: 1, worn: true }, { name: 'panties', slot: 'legs', layer: 1, worn: true }],
+};
+const UNDIES = [figureWorn(STARTER.male, { sex: 'male' }), figureWorn(STARTER.female, { sex: 'female' })];
 // the page, px, laid over the glass
 const PAGE = [600, 446];
 
@@ -455,7 +460,8 @@ export function createPodium({ L, model, mount, project, me, from, outline = tru
 
   // ── the page ───────────────────────────────────────────────────────────────────────────────────────
   const page = document.createElement('div');
-  page.className = 'pdm-page'; page.style.display = 'none';
+  // hud-keep: the page is the tube's picture, so big screen's allow-list (bigscreen.js) must let it through
+  page.className = 'pdm-page hud-keep'; page.style.display = 'none';
   page.setAttribute('role', 'dialog'); page.setAttribute('aria-label', 'How other people will see you');
   mount.appendChild(page);
   const valueOf = (r) => { const v = draftGet(draft, r.key); return r.range ? Number(v) || (r.tune ? 0 : r.range[0]) : v; };

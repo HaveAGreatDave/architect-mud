@@ -145,8 +145,9 @@ export function misScales(s = '') {
 // bust, butt and def keys, and the rest go to it as the compact `shape` string (figure.js shapedBuild).
 export const BODY_TUNE = {
   shoulders: { label: 'Shoulders', lo: 'narrow', hi: 'broad' },
-  bust: { label: 'Bust', lo: 'slight', hi: 'full' },
-  boobs: { label: 'Boobs', lo: 'flat', hi: 'big' },
+  // one Bust slider, the breasts (the `boobs` key). The ribcage `bust` key isn't offered any more (David
+  // 2026-12-02: two chest sliders read as a repeat); a stored value still reaches the figure through bodyShape.
+  boobs: { label: 'Bust', lo: 'flat', hi: 'full' },
   waist: { label: 'Waist', lo: 'pinched', hi: 'thick' },
   belly: { label: 'Belly', lo: 'flat', hi: 'gut' },
   hips: { label: 'Hips', lo: 'narrow', hi: 'wide' },

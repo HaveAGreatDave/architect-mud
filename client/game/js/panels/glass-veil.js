@@ -92,6 +92,12 @@ function placeHTML(place) {
     + `</div>`;
 }
 
+// The home computer's load command, for where you're going: the place's name as the file, or the city.
+function loadLine(place) {
+  const f = String(place?.title || (place?.room ? 'ROOM' : 'CITY')).toUpperCase().replace(/"/g, '').slice(0, 24);
+  return `LOAD "${esc(f)}",8,1`;
+}
+
 export function veilHTML(id, place = null) {
   const name = esc(wordmark());
   return `<div class="ws-veil${place?.room ? ' ws-veil-room' : ''}" id="${esc(id)}-veil" aria-hidden="true">`
@@ -100,17 +106,22 @@ export function veilHTML(id, place = null) {
     + `<pre class="ws-veil-rail ws-veil-rail-l"><span>${RAIL}</span></pre>`
     + `<pre class="ws-veil-rail ws-veil-rail-r"><span>${RAIL}</span></pre>`
     + `<div class="ws-veil-core">`
-    + `<div class="ws-veil-tag"><span>// NEURAL LINK</span><span>FEED ${feedTag(id)}<i class="ws-veil-blink"></i></span></div>`
-    + `<div class="ws-veil-mark" data-text="${name}">${name}</div>`
+    + `<div class="ws-veil-tag">**** ${name} NEURAL LINK ****</div>`
+    + `<div class="ws-veil-ready">READY.</div>`
+    + `<div class="ws-veil-load">${loadLine(place)}</div>`
     + placeHTML(place)
     + `<div class="ws-veil-bar"><div class="ws-veil-fill"></div><div class="ws-veil-shine"></div></div>`
     + `<div class="ws-veil-foot"><span class="ws-veil-msg">${stageOf(0, place?.room)}</span><span class="ws-veil-pct">00%</span></div>`
+    + `<div class="ws-veil-cur"><i class="ws-veil-blink"></i></div>`
     + `</div>`
     + `<div class="ws-veil-scan"></div><div class="ws-veil-lines"></div></div>`;
 }
 
 // No backticks inside this string: it's a template literal (CLAUDE.md, client:smoke).
 export const VEIL_CSS = `
+    @font-face { font-family:"Sixtyfour"; src:url("/shared/fonts/sixtyfour.woff2") format("woff2"); font-display:swap; }
+
+
     .ws-veil { --vc:var(--cyan, #00f0ff); --vm:var(--accent, #ff2bd6); --vy:#f5e663;
       position:absolute; inset:0; z-index:5; overflow:hidden; display:flex; align-items:center; justify-content:center;
       container-type:size; pointer-events:none; transition:opacity .35s ease;
@@ -238,7 +249,28 @@ export const VEIL_CSS = `
     [data-motion="off"] .ws-veil-floor, [data-motion="off"] .ws-veil-rail span, [data-motion="off"] .ws-veil-blink,
     [data-motion="off"] .ws-veil-mark::before, [data-motion="off"] .ws-veil-mark::after { animation:none; }
     [data-motion="off"] .ws-veil-shine, [data-motion="off"] .ws-veil-scan { display:none; }
-    [data-motion="off"] .ws-veil-fill { transition:none; }`;
+    [data-motion="off"] .ws-veil-fill { transition:none; }
+
+    /* ── The home computer: the panel is a Commodore screen like the login screen's, one ink on one field, both
+       from the theme's accent: a dark accent field, a light accent ink. Only the readout lines, no place card. */
+    .ws-veil-core { --c64f:color-mix(in srgb, var(--accent, #6c5eb5) 55%, #000); --c64i:color-mix(in srgb, var(--accent, #6c5eb5) 35%, #fff);
+      width:min(480px, 80cqw); padding:14px 18px; gap:2px; border-radius:4% / 6%;
+      background:var(--c64f); color:var(--c64i); box-shadow:0 0 0 2px var(--c64i), 0 0 40px rgba(0,0,0,.7);
+      font-family:"Sixtyfour", ui-monospace, monospace; font-size:clamp(8px, 2.2cqw, 12px); line-height:1.8;
+      text-transform:uppercase; letter-spacing:.02em; text-shadow:0 0 4px currentColor, -1px 0 1px rgba(255,40,60,.4), 1px 0 1px rgba(40,140,255,.4); }
+    .ws-veil-core::before, .ws-veil-core::after { display:none; }
+    .ws-veil-core *, .ws-veil-core *::before { color:inherit !important; font:inherit !important; letter-spacing:inherit !important; }
+    .ws-veil-tag { display:block; text-align:center; margin-bottom:.8em; }
+    .ws-veil-place { display:none !important; }
+    .ws-veil-bar { height:1em; margin:.5em 0 .2em; background:color-mix(in srgb, var(--c64i) 15%, transparent); box-shadow:none; }
+    .ws-veil-fill { background:var(--c64i); box-shadow:none; }
+    .ws-veil-bar::after { background:repeating-linear-gradient(90deg, transparent 0 calc(1em - 2px), var(--c64f) calc(1em - 2px) 1em); }
+    .ws-veil-shine { display:none; }
+    .ws-veil-msg::before { content:''; }
+    .ws-veil-pct { text-shadow:inherit; }
+    .ws-veil-cur { height:1.8em; display:flex; align-items:center; }
+    .ws-veil-cur .ws-veil-blink { width:.9em; height:1em; margin:0; background:var(--c64i); }
+    @container (max-height: 230px) { .ws-veil-tag, .ws-veil-ready, .ws-veil-cur { display:none; } }`;
 
 function setProgress(node, p) {
   const fill = node.querySelector('.ws-veil-fill');
@@ -429,6 +461,7 @@ export function placeVeil(id, place) {
   if (!old || !place) return;
   const was = old.querySelector('.ws-veil-title')?.textContent || '';
   old.outerHTML = placeHTML(place);
+  const ld = node.querySelector('.ws-veil-load'); if (ld) ld.innerHTML = loadLine(place);
   // the same name again isn't a new arrival: no second fade in
   if (was && was === (place.title || '')) { const n = node.querySelector('.ws-veil-place'); if (n) n.style.animation = 'none'; }
   node.classList.toggle('ws-veil-room', !!place.room);

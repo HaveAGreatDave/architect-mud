@@ -46,3 +46,10 @@ export function selfLookEnded(name) { return !!name && ENDED.has(String(name)); 
 const SEALED = new Set();
 export function sealRoom(key) { if (key) SEALED.add(String(key)); }
 export function roomSealed(key) { return !!key && SEALED.has(String(key)); }
+
+// A DIFFERENT CHARACTER ON THIS PAGE (log out, then in as a new guest in the same tab): everything above is the last
+// character's progress, so it's forgotten, or a fresh guest is shown rooms it hasn't been let into (dispatch.js auth_success)
+export function resetSelfLooks() {
+  ENDED.clear(); SEEN.clear(); SEALED.clear();
+  if (typeof window !== 'undefined') { try { window.dispatchEvent(new Event('self:reset')); } catch { /* no events here */ } }
+}

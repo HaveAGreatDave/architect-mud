@@ -62,6 +62,9 @@ export function zoneAudience(zoneId, { exclude = [], excludeSet = null } = {}) {
   const zone = getZone(zoneId);
   if (!zone) return [];
   const skip = new Set(exclude.filter(Boolean));
+  // A room where everybody is alone (`flags.room.alone`, the intro's rooms): each player has it to themselves, so a
+  // line one player set off (it excludes them) reaches nobody else. Room-wide lines with no actor still go to all.
+  if (zone.flags?.room?.alone && [...skip].some((id) => getLivePlayer(id))) return [];
   const out = [];
   for (const pid of zone.players) {
     if (skip.has(pid)) continue;

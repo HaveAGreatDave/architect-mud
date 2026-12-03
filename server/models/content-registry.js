@@ -409,6 +409,7 @@ export const REGISTRY = [
   { table: 'yacht_invites', class: 'player' },       // The Echelon invite list — approved players
   { table: 'password_reset_tokens', class: 'player' },
   { table: 'email_verification_tokens', class: 'player' },
+  { table: 'player_google_logins', class: 'player' },      // Sign in with Google: Google sub → character
 
   // ── runtime: world state regenerated / accumulated at play time ──
   // EVERYTHING THE BUILD RESOLVED (spec + props). Runtime by classification, not by

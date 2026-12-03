@@ -40,8 +40,9 @@ import { setSprayStage, clearSprayStage } from './spray-aim.js';
 import { footDockHTML, bindFootDock } from './foot-dock.js';
 import { interiorView, interiorToggleHTML, bindInteriorToggle } from './interior-view.js';   // GLASS or ROOM for rooms
 import { floorZAt } from './seabed-scene.js';
-import { interiorRoomsOf, placeOnVessel } from './room-interiors.js';
-import { setVesselCut } from './gl/solids.js';   // her storey cut out of her hull while you stand in it (owVesselTick)
+import { interiorRoomsOf, placeOnVessel, doorOpen } from './room-interiors.js';
+import { setVesselCut } from './gl/solids.js';
+import { setGlassFocus } from './gl/glass-dof.js';   // the lens held on the X-90 while it's the subject (owHeldPodium)   // her storey cut out of her hull while you stand in it (owVesselTick)
 import { YACHT_SCALE, YACHT_SB, YACHT_BOW, YACHT_LEN, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
 import { noteDoor, noteCarry } from './lobby-still.js';
 import { preVeil, veilReady } from './glass-veil.js';
@@ -726,6 +727,7 @@ export function openFreelook(ctx = {}) {
   // is advertising three controls that now refuse, which is the first minute of somebody deciding
   // the camera is broken.
   function paintHint() {
+    hintEl.style.display = '';
     if (follow) {
       hintEl.textContent = `FOLLOWING ${(RAPTOR_NAME[follow.sp] || 'raptor').toUpperCase()} ${follow.n}/${follow.of} · ← → or H next · ↑ ↓ nearer/further · mouse orbits · wheel zoom · WASD lets go · O close`;
       return;
@@ -733,6 +735,8 @@ export function openFreelook(ctx = {}) {
     // A phone gets the touch line, which has no keys in it to replace.
     if (freeCamTouchUI()) { hintEl.textContent = freeCamHint(freeCam.standing); return; }
     // on foot out of a building, the room's own line (room-stage.js), less what the street doesn't have
+    // the controls line is off for now (too much text), as the room's is; drop the early return to bring it back
+    if (stand?.foot) { hintEl.textContent = ''; hintEl.style.display = 'none'; return; }
     if (stand?.foot) { hintEl.textContent = 'WASD to walk, Shift to run, C to crouch · drag to look, Q and E to turn · wheel zooms · F at a door goes in · G tags the wall you face · I for your pack, P for what you can eat and drink · V looks from behind you · H shows your health and stamina · T for your tablet · O or ✕ steps back'; return; }
     hintEl.textContent = (freeCam.standing
       ? freeCamHint(true).replace('O steps back', stand ? (stand.stars ? 'hold C for the constellations · O or ✕ steps back' : 'O or ✕ steps back') : 'O or ✕ closes')
@@ -1143,7 +1147,7 @@ export function openFreelook(ctx = {}) {
     freeIdle.wake();
     // on foot with a mouse it's the room's drag, not the camera's held pointer; a phone keeps the camera's touch layer
     const glass = root.querySelector('.ws-wrap') || root;
-    unbindPointer = self.foot && !freeCamTouchUI() ? bindFootPointer(glass, freeCam, (e) => owClick(self, e, glass), (e) => owTvHover(self, e, glass), (e) => owTvWheel(self, e, glass), (e) => owChessPress(self, e, glass) || owCatPress(self, e, glass) || owDancerPress(self, e, glass), () => (self.extView && (!self.inside || extInside(self)) ? self.extView : null), (ev) => footUse(self, ev)) : bindFreeCamPointer(glass, freeCam);
+    unbindPointer = self.foot && !freeCamTouchUI() ? bindFootPointer(glass, freeCam, (e) => owClick(self, e, glass), (e) => owTvHover(self, e, glass), (e) => owTvWheel(self, e, glass), (e) => owChessPress(self, e, glass) || owCatPress(self, e, glass) || owDancerPress(self, e, glass), () => (self.extView && (!self.inside || extInside(self)) ? self.extView : null), (ev) => footUse(self, ev), (e) => !!self.owMorph || !!(self.owTv && owTvPoint(self, e, glass))) : bindFreeCamPointer(glass, freeCam);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
     window.addEventListener('blur', onLetGo);
@@ -1995,7 +1999,8 @@ function mouselookOn() {
   if (now - mlookAt > 1000) { mlookAt = now; try { mlookV = loadSettings().mouselook !== 'off'; } catch { mlookV = true; } }
   return mlookV;
 }
-function bindFootPointer(el, cam, onClick = null, onHover = null, onWheel = null, onPress = null, ext = null, onUse = null) {
+// `keepCursor(e)` true leaves the mouse free: at the podium setting your body, or a press on a TV screen, the cursor is wanted.
+function bindFootPointer(el, cam, onClick = null, onHover = null, onWheel = null, onPress = null, ext = null, onUse = null, keepCursor = null) {
   let drag = null, grab = null;
   const locked = () => document.pointerLockElement === el;
   const down = (e) => {
@@ -2006,7 +2011,7 @@ function bindFootPointer(el, cam, onClick = null, onHover = null, onWheel = null
       else if (e.button === 1) drag = { x: e.clientX, y: e.clientY, id: e.pointerId, x0: e.clientX, y0: e.clientY, button: 1, locked: true };
       return;
     }
-    if (e.button === 0 && mouselookOn() && !e.target.closest?.('input, textarea, select, [contenteditable], a')) {
+    if (e.button === 0 && mouselookOn() && !keepCursor?.(e) && !e.target.closest?.('input, textarea, select, [contenteditable], a')) {
       const f = document.activeElement; if (f?.matches?.('input, textarea, [contenteditable]')) f.blur();
       try { el.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not lockable: the drag below still looks */ }
     }
@@ -2888,6 +2893,11 @@ function insideBlock(s, x0, y0, x1, y1) {
     // (owStairTick). It used to wait for the next room's own floor under you, and where two rooms don't quite meet in
     // GLASS (the hostel's desk and kitchen) the doorway's reveal ended short of it and held you there.
     const ps = roomUV(s, I.room, x, y), os = ps && openingCrossed(I.room.L, ps, I.ground);
+    // ⚠ THE PROLOGUE'S CUBES ARE ONE WAY. The way back (an opening with no `dir`) and the way on while it's still shut
+    // (spec.door_until, room-interiors.js doorOpen) are wall: you walked back into the In Between, and on into the
+    // next cube before its door was cut (David, 2026-12-02)
+    if (I.room?.L?.spec?.void && os && (!os.dir || doorOpen(I.room.L.spec) < 1)) return false;
+    if (I.room?.L?.spec?.void && !ps) return false;
     // (into a lift car, the copy of it open onto this landing: the server says whether the car's here)
     // ⚠ THE PROLOGUE'S CUBES (spec.void) ARE EACH ON THEIR OWN TILE, so a doorway between two of them never matched the
     // same-tile test and walked you into its frame like a wall until the tile edge sent the move; void to void, the
@@ -2972,9 +2982,14 @@ function owArrive(s, room, fromZone) {
   // (a one-way way in counts: the In Between's rooms are shut behind you, an opening with no `dir`, and the middle
   // stood you inside the Lattice's holosign)
   const ops = L.spec.openings || [], back = ops.find((q) => q.to === fromZone && q.dir) || ops.find((q) => q.to === fromZone) || ops.find((q) => q.kind === 'front' && q.dir);
-  const at = back ? openingInside(L, back).at : roomNearFree(L, 0, (L.spec.d || 4) / 2, 3) || [0, (L.spec.d || 4) / 2];
+  // ⚠ A PROLOGUE CUBE (spec.void): stood back by the wall you came in at, facing its middle, where the Lattice's X-90
+  // stands on its podium, so you see it as you arrive instead of standing on top of it (David, 2026-12-02)
+  const mid = [0, (L.spec.d || 4) / 2];
+  const at = L.spec.void ? roomNearFree(L, 0, 1.2, 2) || [0, 1.2]
+    : back ? openingInside(L, back).at : roomNearFree(L, mid[0], mid[1], 3) || mid;
   const P = roomPt(room.M, L.world(at[0], at[1], 0));
   s.freeCam.rebase(room.gx + P[0] - (s.gx + v.x), room.gy + P[1] - (s.gy + v.y));
+  if (L.spec.void) { const Q = roomPt(room.M, L.world(mid[0], mid[1], 0)); s.freeCam.aimAt(Math.atan2(Q[0] - P[0], -(Q[1] - P[1])) * 180 / Math.PI, 0); }
 }
 // THE OUTSIDE THROUGH THE WINDOWS (phase D, oneworld-sound.js): a fresh set each time you're inside a building, stopped
 // on the way out, since room-sound.js can't start again once stopped.
@@ -3044,6 +3059,7 @@ function owTalkTick(s, now) {
 // back from you when the shot says so (cineViewNow), your walking held (footBlock) and your body drawn in the shot's
 // clip (fpSelf). Escape ends it, as it skips the void's arrival (gl/room-void.js). `s.cineNow` is the pose this frame.
 const cineSeen = new Set();
+if (typeof window !== 'undefined') window.addEventListener('self:reset', () => cineSeen.clear());
 // (the arrival's shot starts on the void's own first frame, gl/room-void.js 'void:arrive', so the two clocks agree: the
 // room can be handed over seconds before it's built and drawn)
 let voidArriveAt = 0;
@@ -3179,7 +3195,7 @@ function owCineTick(s, now) {
 const SURGED_SHOTS = Object.freeze([...SURGE_SHOTS, ...OFFER_SHOTS.map((k) => ({ ...k, t: k.t + SURGE.len }))]);
 // what's kept in your hand lets go (`held_look` with `drop`, F pressed, or you've left the room)
 let heldPending = null;   // a `held_look` waiting for the camera (freelookHeldLook)
-function owHeldDrop(s) { s.owHeld = null; s.owHeldHint?.remove(); s.owHeldHint = null; }
+function owHeldDrop(s) { setGlassFocus(0); s.owHeld = null; s.owHeldHint?.remove(); s.owHeldHint = null; }
 let holoMod = null;   // room-holosign.js, loaded when a sign hands something over (its panels' corners, its state)
 const sfx = (make) => import('../../../shared/spark-sfx.js').then((m) => { globalThis.AudioEngine?.playSfx?.(make(m), 1); }).catch(() => {});
 // the hint along the bottom changed (the offer's "take" to the held "use")
@@ -3197,9 +3213,11 @@ function owHeldKey(s) {
     return;
   }
   if (H.phase === 'take' || H.phase === 'carve') return;
+  if (H.keep && H.room !== s.inside?.room?.key) return;   // kept, but its lock is back in its own room
   const u = H.use;
   if (H.sign && H.phase === 'keep') {
     H.phase = 'carve'; H.tc = now; owHeldHintSet(s, H, null);
+    s.carveWatch = { t0: now, room: H.room };   // the attendant watches the whole show (latticeReact)
     holoMod?.setHoloState(H.sign.id, { retract: true });
     sfx((m) => m.sparkShimmer({ dur: 1.0, rise: 1, gain: 0.7, seed: 3232 }));
     setTimeout(() => sfx((m) => m.laserSweep({ dur: 2.9, rise: 0.4, gain: 1, seed: 3333 })), 950);
@@ -3301,6 +3319,13 @@ export function freelookHeldLook(msg) {
     else holoMod.holdHolo(sign.id);
     if (owWalkStart(s, r, sign, v, now, { ...msg, walked: true })) return true;
   }
+  // `held`: it's already yours (a reconnect, or back in the room): straight into your hand, no offer
+  if (msg.held && sign) {
+    if (s.owHeld?.phase === 'keep' || s.owHeld?.phase === 'carve') return true;
+    s.owHeld = { kind: msg.kind || 'wedge', col: msg.col, glow: msg.glow, plinth: false, surge: false, keep: true, use: msg.use || null, hint: msg.hint || null, useHint: msg.hint || null, gain: null, off: 0, t0: now - 60000, until: Infinity, room: r.key, sign, phase: 'keep' };
+    if (!holoMod) import('./room-holosign.js').then((m) => { holoMod = m; }).catch(() => {});
+    return true;
+  }
   s.owHeld = { kind: msg.kind || 'wedge', col: msg.col, glow: msg.glow, plinth: !!msg.plinth, surge: !!msg.surge, keep: !!msg.keep, use: msg.use || null, hint: sign ? null : msg.hint || null, useHint: msg.hint || null, takeHint: msg.takeHint || 'Press F to take the X-90', gain: msg.gain || null, off, t0: now, until: sign ? Infinity : now + (off + (msg.plinth ? OFFER_UNTIL : HELD_UNTIL)) * 1000, room: r.key, sign, phase: sign ? 'offer' : null };
   if (sign) import('./room-holosign.js').then((m) => { holoMod = m; }).catch(() => {});
   if (msg.surge) sfx((m) => m.laserSweep({ dur: SURGE.up[1] - SURGE.up[0], rise: 1, gain: 0.9, seed: 2121 }));
@@ -3340,7 +3365,8 @@ function owHeldSelfRec(s, r, now, rp) {
 }
 function owHeldDraw(s, r, now, b, rh, me) {
   const H = s.owHeld;
-  if (H && H.room !== r.key && H.keep) { owHeldDrop(s); return; }
+  // kept until it's used: out of its room it's still yours, just not drawn (and its hint goes with it)
+  if (H && H.room !== r.key && H.keep) { s.owHeldHint?.remove(); s.owHeldHint = null; return; }
   if (!H || H.room !== r.key || (now > H.until && !H.keep)) { if (H && now > H.until) owHeldDrop(s); return; }
   if (H.keep && now > H.until) owHeldHintShow(s, H);
   const fv = s.freeCam.view(), eye = owEyeInRoom(s, r);
@@ -3425,13 +3451,16 @@ function owHeldPodium(s, r, now, b, rh, H, T, { eye, X, Z, hand, sm, palm }) {
     return { o, X: Xf, Y: Yf.map((y, i) => y * c + Zf[i] * sn), Z: Zf.map((z, i) => z * c - Yf[i] * sn) };
   };
   const yawed = (a) => { const c = Math.cos(a), sn = Math.sin(a); return [X[0] * c + Z[0] * sn, 0, X[2] * c + Z[2] * sn]; };
+  // the lens holds on the X-90 while it's the subject (gl/glass-dof.js): its depth along your view, not the middle of
+  // the picture, which in the take and the keep is the room behind it, so it went soft
+  const focusOn = (o) => { const d = (o[0] - eye[0]) * X[0] + (o[2] - eye[2]) * X[2], h = o[1] - eye[1]; setGlassFocus(Math.max(0.36, Math.hypot(d, h))); };
   if (H.phase === 'offer') {
     const arm = T >= 0 ? rh.heldPodiumArm(b, geo.arm, T, H) : null;
     if (arm) {
       const up = sm((T - 1.9) / 0.7), cr = arm.float, rest = [cr[0], cr[1] - 0.12, cr[2]];
       const o = rest.map((v, i) => v + (cr[i] - v) * up + (i === 1 ? 0.01 * Math.sin(T * 2.3) : 0));
       H.lastFloat = o;
-      if (up > 0) rh.heldGadget(b, frameAt(o, yawed(T * 0.9)), H);
+      if (up > 0) { rh.heldGadget(b, frameAt(o, yawed(T * 0.9)), H); focusOn(o); }
       glows.push({ p: arm.light, c: lit(1.4 * (0.3 + 0.7 * arm.claw)), r: 1.4 });
     }
     if (T > 2.6 && !H.hint) H.hint = H.takeHint;
@@ -3451,7 +3480,7 @@ function owHeldPodium(s, r, now, b, rh, H, T, { eye, X, Z, hand, sm, palm }) {
       const mix = (a, c) => unitv(a.map((v, i) => v + (c[i] - v) * g));
       const Xm = mix(Fs.X, P.X), Ym = mix(Fs.Y, P.Y);
       const F = { o: wait.map((v, i) => v + (P.o[i] - v) * g), X: Xm, Y: Ym, Z: unitv([Xm[1] * Ym[2] - Xm[2] * Ym[1], Xm[2] * Ym[0] - Xm[0] * Ym[2], Xm[0] * Ym[1] - Xm[1] * Ym[0]]) };
-      rh.heldGadget(b, F, H);
+      rh.heldGadget(b, F, H); if (Tk < EXAMINE[1]) focusOn(F.o); else setGlassFocus(0);
       glows.push({ p: F.o, c: lit(0.9), r: 0.8 });
       if (Tk > HELD_UNTIL) { H.phase = 'keep'; H.hint = H.useHint; }
       r.heldGlows = glows.slice(0, 3);
@@ -3469,11 +3498,14 @@ function owHeldPodium(s, r, now, b, rh, H, T, { eye, X, Z, hand, sm, palm }) {
     // turned over in front of your eyes: round, and rolled to show its belly and the emitter, its petals parting once
     const live = 1 - out, th = Math.sin(Tk * 0.85) * 1.1 * live + (1 - inn) * Tk * 3, roll = Math.sin(Tk * 1.25) * 0.75 * live * inn;
     rh.heldGadget(b, frameAt(o, yawed(th), roll), { ...H, open: 0.5 * live * sm((Tk - 2.2) / 0.6) * (1 - sm((Tk - 3.6) / 0.6)) });
+    if (Tk < EXAMINE[1]) focusOn(o); else setGlassFocus(0);
     glows.push({ p: o, c: lit(0.9), r: 0.8 });
     if (Tk > HELD_UNTIL) { H.phase = 'keep'; H.hint = H.useHint; }
   } else if (H.phase === 'keep') {
     const o = palm?.F ? palm.F.o : palm ? palm.o : gripOf(hand, X);
-    rh.heldGadget(b, palm?.F || frameAt(o, X), H);
+    // (once it's yours the lens lets it go and autofocuses on the room again: held on the palm, everything past it
+    // stayed soft for as long as you carried it)
+    rh.heldGadget(b, palm?.F || frameAt(o, X), H); setGlassFocus(0);
     glows.push({ p: o, c: lit(0.7), r: 0.7 });
     if (H.hint) owHeldHintShow(s, H);
   } else if (H.phase === 'carve') {
@@ -3487,6 +3519,7 @@ function owHeldPodium(s, r, now, b, rh, H, T, { eye, X, Z, hand, sm, palm }) {
     const F = frameAt(o, fx), fade = sm((Tc - CV.off - 0.2) / 1.6);
     const open = sm((Tc - 0.3) / 0.4), charge = sm((Tc - 0.4) / 0.6) * (1 - sm((Tc - CV.off) / 0.6));
     rh.heldGadget(b, F, { ...H, open, charge, fade });
+    if (Tc < 0.9) focusOn(o); else setGlassFocus(0);   // (then the doorway's cut, at the middle of the picture)
     // the sign's panels fold into the globe
     const qs = holoMod?.holoPanelQuads(H.sign.id) || [], fk = sm((Tc - 0.15) / 0.75);
     for (const q of qs) rh.heldPanelGhost(b, q, geo.globe, fk, H.glow);
@@ -3673,7 +3706,28 @@ function arrivalPoint(s, r, now) {
 // SIGN_TURNS_MS) his arm sweeps out the way you're going. His head stays on you throughout. { joy, lean, clip, phase }
 // or nothing.
 const SIGN_TURNS_S = 4.4;
+// THE CARVE (s.carveWatch, from F on the kept X-90): as it fires his eyes pop and he rocks back off it, he leans in to
+// watch the beam cut, the eyes pop again as the doorway fills (4.3 s, plugins/prologue useHolocaster), then he claps
+// and sweeps his arm at the new door.
+const CARVE_FILL_S = 4.3;
+function carveReact(s, r, now) {
+  const C = s.carveWatch;
+  if (!C || C.room !== r.key) return null;
+  const c = (now - C.t0) / 1000, sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  if (c > CARVE_FILL_S + 2.6 + POINT_S) { s.carveWatch = null; return null; }
+  if (c < 0.5) return {};
+  if (c < CARVE_FILL_S) {
+    const e = c - 0.5, back = -0.24 * sm(e / 0.25) * (1 - sm((e - 1.0) / 0.7)), lean = back + 0.18 * sm((e - 1.6) / 0.9);
+    return { joy: e, lean };
+  }
+  const f = c - CARVE_FILL_S;
+  if (f < 0.9) return { joy: f, lean: -0.2 * sm(f / 0.2) };
+  if (f < 2.6) return { joy: f, clip: 'clap' };
+  return { clip: 'presentWide', phase: Math.min(1, (f - 2.6) / POINT_S) };
+}
 function latticeReact(s, r, now) {
+  const cv = carveReact(s, r, now);
+  if (cv) return cv;
   const H = s.owHeld;
   if (!H?.surge || H.room !== r.key) return {};
   const t = (now - H.t0) / 1000, e = t - SURGE.hit;
@@ -4380,7 +4434,7 @@ function owFigTick(s, now) {
   // while somebody holds it, hung on the room ('heldExtra') as the Stage puts it in its props
   // and what you are holding up to look at (freelookHeldLook), which no figure holds, in the same batch
   if (!s.owHeld?.sign) r.heldGlows = null;
-  if (recs.some((q) => q?.hold?.L || q?.hold?.R) || s.owHeld) { const b = bm.createBatch(2048); rh.heldProps(b, shown, recs); b.ink = s.owHeld ? bm.createBatch(1024) : null; owHeldDraw(s, r, now, b, rh, owHeldSelfRec(s, r, now, rp)); r.heldExtra = b.n ? { batch: b, ink: b.ink?.n ? b.ink : null, ver: (r.heldExtra?.ver || 0) + 1 } : null; } else r.heldExtra = null;
+  if (recs.some((q) => q?.hold?.L || q?.hold?.R) || s.owHeld) { const b = bm.createBatch(2048); rh.heldProps(b, shown, recs); b.ink = s.owHeld ? bm.createBatch(1024) : null; owHeldDraw(s, r, now, b, rh, owHeldSelfRec(s, r, now, rp)); r.heldExtra = b.n ? { batch: b, ink: b.ink?.n ? b.ink : null, inkW: s.owHeld ? 2.2 : 1, ver: (r.heldExtra?.ver || 0) + 1 } : null; } else r.heldExtra = null;
 }
 // A LINE ACTED OUT (flags.figure.cues: [{ hear, act: 'tilt'|'shift', after, hold }], docs/proposals/the-inbetween.md):
 // when the text of a line shown lately (heard-lines.js) has `hear` in it, the figure does `act`, starting `after`
@@ -4528,6 +4582,7 @@ function owPodiumStart(s, r) {
   const v = s.freeCam.view(), from = v ? roomUV(s, r, v.x, v.y) : null;
   s.extView = null;   // the print is seen from your own eyes
   s.owMorph = { room: r, ui: null, ver: 0 };
+  if (document.pointerLockElement) { try { document.exitPointerLock(); } catch { /* nothing held */ } }   // the computer is used with the cursor
   Promise.all([import('../../../shared/player-figure.js'), import('./gl/world.js')]).then(([pf, W]) => {
     const M = s.owMorph;
     if (!M || M.room !== s.inside?.room) { s.owMorph = null; return; }
@@ -5152,6 +5207,7 @@ function owStairTick(s) {
   if (!go) return;
   I.stairTo = null;
   const r = go.room, L = r.L, back = (L.spec.openings || []).find((q) => q.to === go.from), v = s.freeCam.view();
+  if (L.spec.void && v) { owArrive(s, r, go.from); return; }   // a prologue cube: stood back, facing its middle
   const there = back && openingInside(L, back);
   if (!there || !v) return;
   // openingInside's yaw is in the layout's own x and z (L.world), so the step that says which way is taken there

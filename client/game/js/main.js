@@ -1,3 +1,4 @@
+import { initGoogleSignIn } from './google-signin.js';
 import { textRungCommand } from './panels/lazy-views.js';
 import { cityTuneFor } from './panels/gl/house-style.js';
 import { setFrameCap } from '/shared/frame-pace.js';
@@ -604,6 +605,8 @@ document.getElementById("auth-username").addEventListener("keydown", (e) => {
 document.getElementById("auth-handle").addEventListener("keydown", (e) => {
 	if (e.key === "Enter") doAuth();
 });
+
+initGoogleSignIn();
 
 // A locked door is said on the page, not discovered after typing a whole form
 // in. Login is untouched — this only removes the way IN to registration.

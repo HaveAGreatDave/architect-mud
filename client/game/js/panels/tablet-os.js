@@ -2379,6 +2379,11 @@ const TOS_OPT_GROUPS = [
   { key: 'mouselook', label: 'Mouse Look', desktopOnly: true, opts: [
     { v: 'on', t: 'On: the mouse turns your head, left click is F, Escape frees the cursor', g: '⌖' },
     { v: 'off', t: 'Off: drag to look, the cursor stays', g: '↔' } ] },
+  // Ctrl+R screen recording (recorder.js, dev on this machine only): the MP4's height.
+  { key: 'recordRes', page: 'Graphics', label: 'Recording', desktopOnly: true, opts: [
+    { v: '720', t: '720p: small files', g: '720p', s: 'font-size:0.6875rem' },
+    { v: '1080', t: '1080p: the default', g: '1080p', s: 'font-size:0.6875rem' },
+    { v: '2160', t: '4K: full detail, big files', g: '4K', s: 'font-size:0.6875rem' } ] },
   { key: 'dpadSize', label: 'D-Pad Size', mobileOnly: true, opts: [
     { v: 'small', t: 'Small', g: 'S' }, { v: 'medium', t: 'Medium', g: 'M' }, { v: 'large', t: 'Large', g: 'L' } ] },
   // stored as tempUnit 'C'/'F' (its old name), but it's every unit: °C, cm, kg against °F, feet, lb

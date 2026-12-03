@@ -2291,6 +2291,15 @@ export const SCHEMA_SQL = `
 
   -- ── Email verification ───────────────────────────────────────────────────────
   ALTER TABLE players ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT false;
+  -- Sign in with Google: one row per Google account (its stable "sub"), pointing
+  -- at the character it signs in as. Engine: server/engine/google-auth.js.
+  CREATE TABLE IF NOT EXISTS player_google_logins (
+    google_sub TEXT PRIMARY KEY,
+    player_id  TEXT NOT NULL UNIQUE REFERENCES players(id) ON DELETE CASCADE,
+    email      TEXT,
+    created_at BIGINT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS email_verification_tokens (
     id         TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
     player_id  TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,

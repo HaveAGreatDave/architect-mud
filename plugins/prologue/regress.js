@@ -9,6 +9,9 @@ import { getAllZones, registerTransientZone, removeTransientZone } from '../../s
 import { isClimateExempt, getZoneApparentTemperature } from '../../server/engine/environment.js';
 import { driftBodyTemperature } from '../../server/engine/gameLoop.js';
 import { _test } from './index.js';
+import { enterInstance, instanceOf, dropInstances, copyId, _liveInstances } from '../../server/engine/instances.js';
+import { getZone, getZoneFurniture, getZoneNpcs, templateOf, persistableZone } from '../../server/engine/world.js';
+import { exitTargets } from '../../server/engine/exits.js';
 
 export default async function regress({ check }) {
   const {
@@ -23,6 +26,23 @@ export default async function regress({ check }) {
     NUDGES, NUDGE_DELAYS, NUDGE_TIMERS, armNudge, clearNudge, stepOfBeacon,
     onTerminalOpened,
   } = _test;
+
+  // ── The intro is instanced: each player walks their own copy of its four rooms ──
+  {
+    const pa = { id: 'regress_inst_a' }, pb = { id: 'regress_inst_b' };
+    const za = enterInstance(pa, Z_INBETWEEN), zb = enterInstance(pb, Z_INBETWEEN);
+    check('instance: two players get two different copies of the In Between', za !== zb && za === copyId(Z_INBETWEEN, pa.id) && !!getZone(za) && !!getZone(zb), `${za} ${zb}`);
+    check('instance: a copy knows its template', templateOf(za) === Z_INBETWEEN && instanceOf(za)?.owner === pa.id && instanceOf(za)?.group === 'intro');
+    check('instance: exits inside the group point at the copies', exitTargets(getZone(za), 'north')[0] === copyId(Z_LATTICE, pa.id));
+    check('instance: the exit out of the group goes to the real world', exitTargets(getZone(copyId('zone_the_collapse', pa.id)), 'north')[0] === Z_CLONEVAT);
+    check('instance: furniture is copied', getZoneFurniture(copyId(Z_LATTICE, pa.id)).length === getZoneFurniture(Z_LATTICE).length && getZoneFurniture(Z_LATTICE).length > 0);
+    check('instance: NPCs are copied', getZoneNpcs(za).length === getZoneNpcs(Z_INBETWEEN).length && getZoneNpcs(za).every((n) => n.id.endsWith('~' + pa.id)));
+    check('instance: a copy saves as its template', persistableZone({ current_zone: za, anchor_zone: 'zone_start' }) === Z_INBETWEEN);
+    check('instance: entering again reuses the same copy', enterInstance(pa, Z_LATTICE) === copyId(Z_LATTICE, pa.id) && _liveInstances() >= 2);
+    check('instance: a room outside any group is left alone', enterInstance(pa, Z_CLONEVAT) === Z_CLONEVAT);
+    dropInstances(pa.id); dropInstances(pb.id);
+    check('instance: dropping removes the copies', !getZone(za) && !getZone(zb) && !getZoneFurniture(copyId(Z_LATTICE, pa.id)).length);
+  }
 
   // ── The cold open's skyline manifest ───────────────────────────────────────
   // The closing flythrough renders the REAL city, so this is the one thing in

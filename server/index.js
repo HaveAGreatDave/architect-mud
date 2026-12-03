@@ -26,6 +26,7 @@ import {
 	isTransientZone,
 	world,
 } from "./engine/world.js";
+import { enterInstance } from "./engine/instances.js";
 import {
 	handleCommand,
 	describeZone,
@@ -114,6 +115,7 @@ import { loadEmailVerificationSetting, isEmailVerificationEnabled } from "./engi
 import { loadRegistrationSettings, areRegistrationsOpen, registrationsClosedMessage } from "./engine/registrations.js";
 import { handleProblem, handleTaken, insertNewPlayer, localRole } from "./engine/new-player.js";
 import { GUEST_ROLE, isGuest, guestHomeZoneId } from "./engine/guest.js";
+import { verifyGoogleCredential, playerIdForGoogle, linkGoogle, googleUsername } from "./engine/google-auth.js";
 import { mailerConfigProblem, mailerSender } from "./mailer.js";
 
 import { initEnvironment, getHUDPayload, getZoneTemperature } from "./engine/environment.js";
@@ -597,14 +599,14 @@ const STATIC_SECURITY_HEADERS = {
 };
 const HTML_CSP_REPORT_ONLY = [
 	"default-src 'self'",
-	"script-src 'self' https://cloud.umami.is",
-	"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+	"script-src 'self' https://cloud.umami.is https://accounts.google.com/gsi/client",
+	"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
 	"font-src 'self' data: https://fonts.gstatic.com",
 	"img-src 'self' data: blob:",
 	"media-src 'self' data: blob:",
-	"connect-src 'self' ws: wss: https://cloud.umami.is https://api-gateway.umami.dev",
+	"connect-src 'self' ws: wss: https://cloud.umami.is https://api-gateway.umami.dev https://accounts.google.com/gsi/",
 	"worker-src 'self' blob:",
-	"frame-src https://discord.com",
+	"frame-src https://discord.com https://accounts.google.com/gsi/",
 	"object-src 'none'",
 	"base-uri 'self'",
 ].join("; ");
@@ -1015,6 +1017,7 @@ wss.on("connection", (ws, req) => {
 		if (msg.type === "auth_token") return handleAuthToken(ws, session, msg);
 		if (msg.type === "auth_remember") return handleAuthRemember(ws, session, msg);
 		if (msg.type === "auth_guest") return handleAuthGuest(ws, session, msg);
+		if (msg.type === "auth_google") return handleAuthGoogle(ws, session, msg);
 		if (msg.type === "claim_account") return handleClaimAccount(ws, session, msg);
 		// Signing out: the client sends this just before it closes, and every saved
 		// login of this player stops working (a copied token included).
@@ -1717,6 +1720,45 @@ async function handleAuthGuest(ws, session, msg) {
 	ws.send(JSON.stringify({ type: "remember_token", token: signRememberToken(id) }));
 }
 
+// Sign in with Google (engine/google-auth.js). A known Google account signs in
+// as its character. An unknown one needs a handle: without one the client is
+// told so (googleNeedsHandle) and sends the same credential again with it.
+// Google has verified the address, so the new account starts verified.
+async function handleAuthGoogle(ws, session, msg) {
+	const fail = (message, extra = {}) => ws.send(JSON.stringify({ type: "auth_fail", message, ...extra }));
+	if (session.playerId) return;
+	const gate = checkRateLimit("/auth/login", session.addrKey || "unknown", AUTH_LIMITS["/auth/login"]);
+	if (!gate.ok) return fail("Too many attempts. Wait a few minutes and try again.");
+	const g = await verifyGoogleCredential(msg.credential);
+	if (!g) return fail("Google sign-in didn't go through. Try again.", { googleFailed: true });
+	let id = await playerIdForGoogle(g.sub);
+	if (!id) {
+		const handle = typeof msg.handle === "string" ? msg.handle.trim() : "";
+		if (!handle) return fail("No character on that Google account yet. Pick a handle, then press Register.", { googleNeedsHandle: true });
+		if (!areRegistrationsOpen()) return fail(registrationsClosedMessage());
+		const regGate = checkRateLimit("/auth/register", session.addrKey || "unknown", AUTH_LIMITS["/auth/register"]);
+		if (!regGate.ok) return fail("Too many new characters from here. Wait a while and try again.");
+		const bad = handleProblem(handle);
+		if (bad) return fail(bad, { googleNeedsHandle: true });
+		try {
+			if (await handleTaken(handle)) return fail("That name is taken.", { googleNeedsHandle: true });
+			id = await insertNewPlayer({ username: googleUsername(), handle, email: g.email, role: localRole("player"), displayRung: msg.displayRung });
+			await query("UPDATE players SET email_verified=TRUE WHERE id=$1", [id]);
+			await linkGoogle(g.sub, id, g.email);
+		} catch (e) {
+			if (e.code === "23505") return fail("That name is taken.", { googleNeedsHandle: true });
+			console.error("[google] create failed:", e.message);
+			return fail("Couldn't make that character. Try again.");
+		}
+		logActivity("char_created", handle);
+		fireHook("player.create", { id, handle, role: "player" }).catch(() => {});
+	}
+	const { rows } = await query("SELECT * FROM players WHERE id=$1", [id]);
+	if (!rows.length) return fail("Player not found.");
+	await finishAuth(ws, session, rows[0], msg.displayRung, !!msg.displayRungExplicit);
+	if (msg.remember) ws.send(JSON.stringify({ type: "remember_token", token: signRememberToken(id) }));
+}
+
 // Guest → account, from inside the session (routes.js claimGuestAccount).
 async function handleClaimAccount(ws, session, msg) {
 	if (!session.playerId) return;
@@ -2042,6 +2084,8 @@ async function finishAuth(ws, session, player, seedDisplayRung, explicitDisplayR
 			[player.id],
 		),
 	]);
+	// a player saved in an instanced room (the intro) comes back into their own fresh copy of it (engine/instances.js)
+	livePlayer.current_zone = enterInstance(livePlayer, livePlayer.current_zone);
 	addPlayerToZone(player.id, livePlayer.current_zone);
 	// ...and mirror that onto the live object. livePlayer was built from the
 	// PRE-update row, and fatigueOf() reads the live object — without this the
@@ -2146,7 +2190,7 @@ async function finishAuth(ws, session, player, seedDisplayRung, explicitDisplayR
 	// just stopped being somewhere that wasn't real.
 	const zoneWasDeleted = !zone;
 	const zoneIsUninhabitable =
-		!zone || zone.flags?.is_dreamzone || isTransientZone(livePlayer.current_zone);
+		!zone || zone.flags?.is_dreamzone || (isTransientZone(livePlayer.current_zone) && !zone.instance_of);
 	if (zoneIsUninhabitable) {
 		const anchor = livePlayer.anchor_zone || "zone_start";
 		const rescued = getZone(anchor) ? anchor : "zone_start";

@@ -50,13 +50,55 @@ function tear(k) {
   }
 }
 
+// The cycle winds down before the head: each card holds longer than the last, and as it slows DIE and DON'T PANIC
+// come up more often and hold longer than the rest, DON'T PANIC more broken the slower it goes. `span` is how long
+// the cycle runs (die beat to head beat); the cards are laid out from the start each frame, so the order is fixed.
+const CYCLE_CARDS = ['DIE', 'PANIC', 'BARS', 'DIE', 'REPEAT', 'BARS'];
+function cycleCard(e, span) {
+  let t = 0;
+  for (let slot = 0; slot < 400; slot++) {
+    const p = Math.min(1, t / span);
+    // the late cards: a hash of the slot picks DIE or DON'T PANIC with odds that climb as it slows
+    const h = ((slot * 2654435761) >>> 0) / 4294967296;
+    let card = CYCLE_CARDS[slot % 6];
+    if (p > 0.3 && h < (p - 0.3) * 1.3) card = (slot & 1) ? 'PANIC' : 'DIE';
+    const long = card === 'DIE' || card === 'PANIC' ? 1 + 1.5 * p : 1;
+    const d = (230 + 900 * p * p) * long;
+    if (e < t + d) return { card, p, k: (e - t) / d };
+    t += d;
+  }
+  return { card: 'DIE', p: 1, k: 0 };
+}
+function cycle(e, span) {
+  const { card, p, k } = cycleCard(e, span);
+  if (card === 'BARS') { const C = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0']; C.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * W / 7, 0, W / 7 + 1, H); }); }
+  else if (card === 'PANIC' && p > 0.25) {
+    // DON'T PANIC breaking up: the DON'T jumps and doubles, blocks drop out, the whole line slips on a hold
+    const g = (p - 0.25) / 0.75;
+    word('DON\'T PANIC', 70, 4 + 14 * g);
+    if (Math.random() < 0.5 * g) { ctx.globalAlpha = 0.6; word('DON\'T', 70, 30 * g); ctx.globalAlpha = 1; }
+    if (Math.random() < 0.35 * g) { ctx.fillStyle = '#05070a'; ctx.fillRect(rnd(0, W), rnd(0, H), rnd(20, 90), rnd(6, 30)); }
+    if (Math.random() < 0.15 * g) ctx.drawImage(canvas, rnd(-30, 30) * g, rnd(-H, H) * 0.25);
+    tear(0.6 + g * 0.9 + (k < 0.15 ? 0.8 : 0));
+    snow(0.12 + 0.2 * g * Math.random());
+    return;
+  }
+  else word(card === 'PANIC' ? 'DON\'T PANIC' : card, card === 'PANIC' ? 70 : 92, 8 * (1 - 0.5 * p));
+  tear((0.8 + Math.random() * 0.6) * (1 - 0.4 * p));
+  snow(0.12);
+}
+
 // the picture for this frame, or null when the show isn't on (the set's own picture, or dark, takes over)
 export function tvWordsScreen(now) {
   if (!show) return null;
   const t = now - show.t0;
   if (t > show.end + 60000) { show = null; return null; }
   if (!canvas) { canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; ctx = canvas.getContext('2d', { willReadFrequently: true }); }
-  const b = beatAt(t);
+  let b = beatAt(t);
+  const head = show.beats.find((x) => x.kind === 'head'), die = show.beats.find((x) => x.kind === 'die');
+  // from the die beat until the head shows, the set keeps cycling its cards; it goes out as the head comes down
+  if (b && die && t >= die.at && (!head || t < head.at)) b = { kind: 'cycle', at: die.at };
+  else if (b && head && t >= head.at) b = { kind: 'die', at: head.at };
   ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
   if (!b) return null;
   const e = t - b.at;
@@ -94,6 +136,15 @@ export function tvWordsScreen(now) {
     }
     case 'glitch': {
       // the long glitch: colour bars, the words backwards, rolling, blocks torn out, snow, never the same frame twice
+      // underneath the noise it cycles on a clock: DIE, DON'T PANIC, colour bars, REPEAT, round and round, so the words read
+      const slot = (e / 230) | 0, card = ['DIE', 'PANIC', 'BARS', 'DIE', 'REPEAT', 'BARS'][slot % 6];
+      if (Math.random() < 0.7) {
+        if (card === 'BARS') { const C = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0']; C.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * W / 7, 0, W / 7 + 1, H); }); }
+        else word(card === 'PANIC' ? 'DON\'T PANIC' : card, card === 'PANIC' ? 70 : 92, 8);
+        tear(0.8 + Math.random() * 0.6);
+        snow(0.12);
+        break;
+      }
       const r = Math.random();
       if (r < 0.18) { const C = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0']; C.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * W / 7, 0, W / 7 + 1, H); }); }
       else if (r < 0.4) { ctx.save(); ctx.scale(-1, 1); ctx.translate(-W, 0); word(['EAT', 'DIE', 'REPEAT', 'PAY RENT', 'KILL'][Math.random() * 5 | 0], 92, 20); ctx.restore(); }
@@ -108,10 +159,11 @@ export function tvWordsScreen(now) {
       snow(0.15);
       break;
     }
+    case 'cycle': cycle(e, head ? Math.max(1000, head.at - die.at) : 8000); if (Math.random() < 0.08) snow(0.9); break;
     case 'die': {
       // smear, then the picture collapses to a line, the line to a white dot, and the dot goes out
-      const c = e / 1000;
-      if (c < 0.9) { word('DON\'T PANIC', 70, 18); tear(1.4); snow(0.5); }
+      const c = e / 650;   // quicker, so the footfalls come close behind
+      if (c < 0.9) { word(Math.random() < 0.5 ? 'DIE' : 'DON\'T PANIC', 70, 18); tear(1.4); snow(0.5); }
       else if (c < 1.3) { const h = Math.max(2, H * (1 - (c - 0.9) / 0.4)); ctx.fillStyle = '#f4fff8'; ctx.fillRect(0, H / 2 - h / 2, W, h); }
       else if (c < 1.8) { const w = Math.max(4, W * (1 - (c - 1.3) / 0.5)); ctx.fillStyle = '#ffffff'; ctx.fillRect(W / 2 - w / 2, H / 2 - 2, w, 4); }
       else if (c < 3.2) { const r = 6 * (1 - (c - 1.8) / 1.4); if (r > 0.3) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2); ctx.fill(); } }
@@ -144,9 +196,11 @@ export function tvCamView(v, now) {
   let fov = (v.fov || 1) * (1 + 2.0 * zin), yaw = v.yaw, pitch = v.pitch || 0, roll = v.roll || 0;
   // shakes: amplitude (degrees) by beat, decaying from its start
   let amp = 0, e = (t - b.at) / 1000, ts = t / 1000;
-  if (b.kind === 'word') amp = 1.1 * Math.exp(-e * 9);
-  else if (b.kind === 'tear' || b.kind === 'panic') amp = 0.25 + 0.4 * Math.exp(-e * 6);
-  else if (b.kind === 'glitch') amp = 0.35 + (Math.random() < 0.04 ? 0.8 : 0);
+  if (b.kind === 'word' && b.big) amp = 4.2 * Math.exp(-e * 2.6);   // the three slow REPEATs: a real jolt each
+  else if (b.kind === 'word') amp = 1.1 * (1 + (b.run || 0) * 0.7) * Math.exp(-e * 9);   // harder each run through
+  else if (b.kind === 'tear' || b.kind === 'panic') amp = 0.6 + 1.6 * Math.exp(-e * 5);
+  else if (b.kind === 'glitch') amp = 0.7 + Math.min(0.8, e * 0.2) + (Math.random() < 0.06 ? 1.4 : 0);
+  else if (b.kind === 'die') amp = 1.2 * Math.exp(-e * 1.5);
   else if (b.kind === 'step') { const i = show.beats.filter((x) => x.kind === 'step' && x.at <= b.at).length; amp = (1.6 + i * 0.9) * Math.exp(-e * 3.2); }
   else if (b.kind === 'line') amp = 0.5 * Math.exp(-e * 4);
   if (amp > 0.001) {

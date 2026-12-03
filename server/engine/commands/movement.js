@@ -6,6 +6,7 @@ import { getZone, getMinimapData, getAllZones, getMap, addPlayerToZone, removePl
 import { getZoneVisibility, getWindowsForZone, getEnvironmentState, getZoneTemperature, getZoneSeverity, getZoneWeatherType } from '../environment.js';
 import { describeZone, resolveNamedDestination, isInteriorZone } from './describe.js';
 import { exitTargets, allExits, primaryExits } from '../exits.js';
+import { enterInstance } from '../instances.js';
 import { checkLockAuth, getLockTagPublic, syncApartmentLock } from './doors.js';
 import { lockTypePassesWhileLocked } from '../locks.js';
 import { impairmentOf } from '../impairment.js';
@@ -563,6 +564,8 @@ export async function cmdMove(direction, player, broadcast, opts = {}) {
       };
     }
   }
+  // an instanced room (server/engine/instances.js) is entered as the player's own copy of it
+  targetId = enterInstance(player, targetId);
   let targetZone = getZone(targetId);
   if (!targetZone) return { type:'error', message:'That exit leads nowhere yet.' };
 

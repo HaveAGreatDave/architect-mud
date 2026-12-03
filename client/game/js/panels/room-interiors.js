@@ -18,7 +18,7 @@ import { messageSeenAt } from '../../../shared/self-look.js';
 // how open a void room's shut door is (spec.door_until): 0 till its message, then out to 1 over DOOR_OPEN_MS, stepped
 // so the walls aren't rebuilt every frame while it opens
 const DOOR_OPEN_MS = 1600;
-function doorOpen(spec) {
+export function doorOpen(spec) {
   if (!spec?.door_until) return 1;
   let t = messageSeenAt(spec.door_until);
   if (t != null && spec.door_carve) t += spec.door_carve;   // held shut while it's cut out (gear-pod.js carve)

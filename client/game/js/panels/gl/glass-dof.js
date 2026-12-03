@@ -7,6 +7,10 @@ import { FULL_VS, FOCUS_FS, LENS_FS } from './room-dof.js';
 import { layerProgram } from './programs.js';
 import { texture2D } from './core/texture.js';
 
+// a distance in metres the lens holds instead of autofocusing on the middle of the picture (0: autofocus). Set by
+// whatever is the subject of the shot, the X-90 in your hand (freelook-view.js owHeldPodium), and cleared when it's gone.
+let fixM = 0;
+export function setGlassFocus(m) { fixM = m > 0 ? m : 0; }
 export function createGlassDof(gl, { phone = false } = {}) {
   let FOCUS, LENS;
   try {
@@ -50,7 +54,7 @@ export function createGlassDof(gl, { phone = false } = {}) {
       gl.uniform1i(FOCUS.u('uDepth'), 0); gl.uniform1i(FOCUS.u('uPrev'), 1);
       gl.uniform1f(FOCUS.u('uNear'), near); gl.uniform1f(FOCUS.u('uFar'), far);
       gl.uniform1f(FOCUS.u('uRate'), 1 - Math.exp(-dt * 5));
-      gl.uniform1f(FOCUS.u('uFix'), 0); gl.uniform2f(FOCUS.u('uAt'), 0.5, 0.5);
+      gl.uniform1f(FOCUS.u('uFix'), fixM); gl.uniform2f(FOCUS.u('uAt'), 0.5, 0.5);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       ft.reverse(); ff.reverse();
       gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.viewport(0, 0, W, H);

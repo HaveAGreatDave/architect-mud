@@ -904,6 +904,10 @@ body.cine-intro #area-pane {
 }
 body.cine-intro #area-content { flex: 1 1 auto; display: flex; min-height: 0; }
 #intro-cine-full { margin-top: 10px; }
+/* No loading screen in the film: the veil (glass-veil.js) still covers the view while it builds, but as plain
+   black, so the world loads behind the cold open's sound and picture instead of a link-up screen. */
+body.cine-intro .ws-veil { background: #000 !important; }
+body.cine-intro .ws-veil > * { display: none !important; }
 
 /* ─── THE SEAT LADDER (js/panels/seat-ladder.js): every seat in #area-pane ──────
    Free look shipped without them, on the reasoning that "the pane was already all picture" — which
@@ -17912,6 +17916,97 @@ body.intro-cine-open { overflow: hidden; }
 	.intro-cine-gate-bar { font-size: 0.5rem; letter-spacing: 0.14em; }
 	.intro-cine-gate-ver { display: none; }
 }
+
+/* ── The gate as one of the login desk's monitors (login-terminal.css) ───────
+   Brushed steel with chamfered corners, a neon edge set in from the steel, hex
+   bolts, an etched plate, and the copy on a bulged C64 field behind bubble glass
+   with scanlines, so the first screen after the login desk is the same hardware. */
+@font-face { font-family: "Oxanium"; src: url("/shared/fonts/oxanium.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Sixtyfour"; src: url("/shared/fonts/sixtyfour.woff2") format("woff2"); font-display: swap; }
+.intro-cine-gate {
+	--lt-steel: color-mix(in srgb, var(--bg3, #1a1f24) 55%, #2a3038);
+	background:
+		radial-gradient(900px circle at 30% 10%, color-mix(in srgb, var(--accent, #35e0c8) 8%, transparent), transparent 60%),
+		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px),
+		color-mix(in srgb, var(--bg, #000) 60%, var(--lt-steel));
+}
+.intro-cine-gate-card {
+	--lt-cut: 16px;
+	width: min(620px, calc(100vw - 32px)); max-width: 620px;
+	padding: 18px 20px 22px; border: 0; border-radius: 0; overflow: visible;
+	background:
+		radial-gradient(circle at 30px 15px, #0008 2px, color-mix(in srgb, var(--lt-steel) 70%, #fff) 2.5px 5px, transparent 5.5px),
+		radial-gradient(circle at calc(100% - 30px) 15px, #0008 2px, color-mix(in srgb, var(--lt-steel) 70%, #fff) 2.5px 5px, transparent 5.5px),
+		radial-gradient(circle at 30px calc(100% - 15px), #0008 2px, color-mix(in srgb, var(--lt-steel) 70%, #fff) 2.5px 5px, transparent 5.5px),
+		radial-gradient(circle at calc(100% - 30px) calc(100% - 15px), #0008 2px, color-mix(in srgb, var(--lt-steel) 70%, #fff) 2.5px 5px, transparent 5.5px),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.09), transparent 18%, transparent 78%, rgba(0, 0, 0, 0.3)),
+		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px, rgba(0, 0, 0, 0.03) 3px 4px),
+		var(--lt-steel);
+	clip-path: polygon(var(--lt-cut) 0, calc(100% - var(--lt-cut)) 0, 100% var(--lt-cut), 100% calc(100% - var(--lt-cut)), calc(100% - var(--lt-cut)) 100%, var(--lt-cut) 100%, 0 calc(100% - var(--lt-cut)), 0 var(--lt-cut));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.45), inset 1px 0 0 rgba(255, 255, 255, 0.05), inset -1px 0 0 rgba(0, 0, 0, 0.3);
+}
+.intro-cine-gate-card::before {
+	inset: 5px; border-radius: 0; opacity: 1; background: none; clip-path: inherit; z-index: 2;
+	border: 1px solid color-mix(in srgb, var(--accent, #35e0c8) 55%, transparent);
+	box-shadow: 0 0 12px color-mix(in srgb, var(--accent, #35e0c8) 35%, transparent), inset 0 0 10px color-mix(in srgb, var(--accent, #35e0c8) 12%, transparent);
+}
+.intro-cine-gate-bar {
+	padding: 0 16px 12px; border: 0; background: none;
+	font: 600 0.625rem/1 "Oxanium", var(--font-mono, monospace); letter-spacing: 0.22em;
+	color: color-mix(in srgb, var(--accent, #35e0c8) 70%, var(--text-dim, #889));
+}
+.intro-cine-gate-lamp { border-radius: 50%; background: var(--red, #e44); box-shadow: 0 0 8px var(--red, #e44); }
+.intro-cine-gate-screen {
+	padding: 6% 7%; border-radius: 9% / 12%; overflow: hidden; isolation: isolate;
+	background: var(--bg3, #1c2228);
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--lt-steel) 50%, #000),
+		0 0 0 5px color-mix(in srgb, var(--lt-steel) 85%, #fff),
+		0 0 0 9px color-mix(in srgb, var(--lt-steel) 60%, #000),
+		inset 0 0 26px rgba(0, 0, 0, 0.85);
+	margin: 9px;
+}
+/* Bubble glass over the C64 field, then scanlines. */
+.intro-cine-gate-screen::before {
+	content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
+	background:
+		radial-gradient(60% 34% at 32% 14%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 55%, transparent 70%),
+		radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(0, 0, 0, 0.55) 100%);
+	box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(0, 0, 0, 0.7);
+}
+.intro-cine-gate-screen::after { z-index: 3; border-radius: inherit; background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.18) 2px 3px); }
+.intro-cine-gate-screen > * { position: relative; z-index: 1; }
+.intro-cine-gate-screen > .intro-cine-gate-eyebrow { margin: 0; }
+.intro-cine-gate-screen {
+	font: clamp(11px, 1vw, 14px)/1.7 "Sixtyfour", var(--font-mono, monospace); text-transform: uppercase; letter-spacing: 0.02em;
+	color: var(--text, #dde); text-shadow: 0 0 4px currentColor;
+}
+/* A Commodore 64 screen in its own colours, whatever the theme: light blue border and ink on the blue
+   field. Lines run top to bottom as BASIC prints them; the two keys sit side by side in reverse video. */
+.intro-cine-gate-screen { --c64-ink: #a59cf0; --c64-field: #352879; --c64-border: #6c5eb5;
+	background: var(--c64-border); padding: 5.5% 6.5%; text-align: left; color: var(--c64-ink);
+	text-shadow: 0 0 3px color-mix(in srgb, var(--c64-ink) 50%, transparent), -1px 0 1px rgba(255, 40, 60, 0.35), 1px 0 1px rgba(40, 140, 255, 0.35);
+	display: block; }
+.intro-cine-gate-screen > * { margin-left: 0; margin-right: 0; }
+.intro-cine-gate-screen::after { background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.18) 2px 3px); }
+.intro-cine-gate-screen { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lt-steel) 50%, #000), 0 0 0 5px color-mix(in srgb, var(--lt-steel) 85%, #fff), 0 0 0 9px color-mix(in srgb, var(--lt-steel) 60%, #000), inset 0 0 26px rgba(0, 0, 0, 0.5), inset 0 0 0 clamp(18px, 3vw, 30px) var(--c64-border), inset 0 0 0 999px var(--c64-field); }
+.intro-cine-gate-eyebrow, .intro-cine-gate-title { color: var(--c64-ink); opacity: 1; letter-spacing: 0; text-indent: 0; font-size: 1em; }
+.intro-cine-gate-eyebrow { text-align: center; padding-top: 6px; }
+.intro-cine-gate-title { margin-top: 1.7em; }
+.intro-cine-gate-keys { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 1.7em; }
+.intro-cine-gate-keys #intro-cine-full { margin-top: 0; }
+.intro-cine-gate-sound, .intro-cine-gate-btn {
+	font: inherit; text-transform: uppercase; border: 0; border-radius: 0; animation: none; margin: 0; letter-spacing: 0.02em; text-indent: 0; cursor: pointer; }
+.intro-cine-gate-sound { display: inline-block; padding: 0.35em 0.7em; white-space: nowrap; background: var(--c64-ink); color: var(--c64-field); text-shadow: none; box-shadow: none; }
+.intro-cine-gate-sound[hidden] { display: none; }
+.intro-cine-gate-sound.on { background: var(--c64-ink); color: var(--c64-field); }
+.intro-cine-gate-sound:hover, .intro-cine-gate-sound:focus-visible { background: #fff; color: var(--c64-field); outline: none; }
+.intro-cine-gate-ready { margin-top: 1.7em; padding-bottom: 6px; color: var(--c64-ink); }
+.intro-cine-gate-ready i { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; background: currentColor; animation: lt-blink 0.66s steps(1) infinite; }
+.intro-cine-gate-btn { display: block; padding: 0; background: none; box-shadow: none; color: var(--c64-ink); text-shadow: inherit; text-align: left; }
+.intro-cine-gate-btn:hover, .intro-cine-gate-btn:focus-visible { background: var(--c64-ink); color: var(--c64-field); text-shadow: none; outline: none; }
+@keyframes lt-blink { 50% { opacity: 0; } }
+[data-motion="off"] .intro-cine-gate-ready i { animation: none; }
 
 .intro-cine-skip {
 	position: absolute;

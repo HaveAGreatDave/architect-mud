@@ -8,7 +8,7 @@
 // extras). Picture and voice only: the server decides when the shutter opens and moves you.
 import { facing } from '../../../shared/room-layout.js';
 import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';   // its mouth moves to its own voice
-import { headMesh, FACE, EYE } from './actor-head.js';                                   // the close-up NPC head, drawn as wire
+import { headMesh, FACE, EYE, FACE_STYLES } from './actor-head.js';                                  // the close-up NPC head, drawn as wire
 import { voiceDelivery } from '../../../shared/delivery.js';                             // each sentence's own reading
 
 const HEAD = { rx: 3.4, ry: 4.4, rz: 3.7, hang: 5.0, from: 22 };   // metres: half-sizes (nearly 9 m tall), where its middle hangs, where it starts
@@ -29,7 +29,8 @@ export function architectHead(msg) {
   // A voice like the floor talking: low but not a rumble, slow, in a lot of stone reverb, a long tract, a little ring and grit, a little sub-harmonic.
   // It performs: a wide range, held stresses and long pauses, so it isn't a drone. Each sentence's own reading
   // (mood, effort, pace, the word it leans on) comes from the server as `reads`, one per sentence.
-  const voice = { f0: 88, fshift: 0.88, speed: 0.9, ring: 0.3, oq: 0.5, jitter: 0.004, breath: 0, lilt: 0.34, decl: 0.4, drive: 0.12, growl: 0.05, growl2: 0, natural: 1, stressLen: 1.35, pause: 1.4 };
+  // Diction pass (2026-12-02): formants less lowered, a closed-quotient glottis, less ring, grit and reverb, a touch slower, so the late lines stop muffling.
+  const voice = { f0: 88, fshift: 0.94, speed: 0.86, ring: 0.18, oq: 0.44, jitter: 0.004, breath: 0, lilt: 0.34, decl: 0.4, drive: 0.06, growl: 0.02, growl2: 0, natural: 1, stressLen: 1.35, pause: 1.4 };
   const reads = Array.isArray(msg.reads) ? msg.reads : [];
   // One sentence at a time, queued with a pause between them, so it doesn't run its sentences together;
   // each is captioned at the foot of the screen while it's said.
@@ -46,7 +47,7 @@ export function architectHead(msg) {
       if (read?.slow) delivery.mul.rate = (delivery.mul.rate ?? 1) / Math.max(0.5, Math.min(2, +read.slow));
       let res = null;
       const trace = [];
-      try { res = window.AudioEngine?.speak?.(text, { channel: 'scene', seed: 'architect', voice, queue: true, gapMs: SENTENCE_GAP_MS, vary: 1, excite: +(read?.excite ?? -0.05), delivery, reverb: 0.9, space: 'stone', trace }); } catch { /* no audio */ }
+      try { res = window.AudioEngine?.speak?.(text, { channel: 'scene', seed: 'architect', voice, queue: true, gapMs: SENTENCE_GAP_MS, vary: 1, excite: +(read?.excite ?? -0.05), delivery, reverb: 0.6, space: 'stone', trace }); } catch { /* no audio */ }
       const now = performance.now();
       const at = res ? now + (+res.delay || 0) * 1000 : Math.max(now, freeAt ? freeAt + SENTENCE_GAP_MS : now);
       const dur = res ? (+res.duration || 0) * 1000 : text.length * 85;
@@ -54,12 +55,93 @@ export function architectHead(msg) {
       // the mouth follows the voice's own phonemes; with the sound off, the letters at a slow pace
       const track = res && trace.length ? mouthTrack(trace) : textTrack(text, 0.085);
       setTimeout(() => { lips = { track, t0: performance.now() }; caption(shown, dur); }, at - now);
+      // every other sentence it wears somebody else's face for a moment, partway through
+      if ((i + k) % 2 === 1) { const a = at + dur * (0.4 + 0.2 * ((i * 3 + k) % 3) / 2); masks.push({ a, b: a + 650 + 250 * (k % 2), i: i * 5 + k * 3 + 1 }); }
+      // its worst line (a read marked `worst`, or one read hard) is where it holds together least
+      if (read?.worst || +(read?.excite ?? 0) >= 0.4) worst.push({ a: at, b: at + dur, s: read?.worst ? 1 : 0.6 });
+      // it glitches where its words do: over each {unsaid} and [glitched] word, at about where it falls in the sentence,
+      // the unsaid ones hardest; and a small slip somewhere in most sentences besides
+      for (const g of shown.matchAll(/\{[^}]*\}|\[[^\]]*\]/g)) {
+        const f0 = g.index / shown.length, f1 = (g.index + g[0].length) / shown.length;
+        glitches.push({ a: at + dur * f0 - 150, b: at + dur * f1 + 350, s: g[0][0] === '{' ? 1 : 0.75 });
+      }
+      if ((i * 3 + k) % 4 !== 3) { const a = at + dur * (0.2 + 0.6 * (((i * 7 + k * 5) % 9) / 9)); glitches.push({ a, b: a + 220, s: 0.4 }); }
       setTimeout(() => { if (capText === shown) caption(''); }, at - now + dur + CAPTION_HOLD_MS);   // held until the next replaces it
+      // it finds itself funny: a chuckle in the face partway through most sentences, and after some a laugh out loud
+      if ((i + k) % 2 === 0) laughs.push({ a: at + dur * (0.35 + 0.3 * ((i * 5 + k * 3) % 4) / 4), b: 0, s: 0.55, jaw: false }), laughs[laughs.length - 1].b = laughs[laughs.length - 1].a + 900;
+      if (read?.laugh || (!read || read.laugh !== false) && (i * 7 + k * 3) % 3 === 1) {
+        let lr = null;
+        const ltext = (i + k) % 2 ? 'Ha. Ha ha ha.' : 'Heh heh heh. Ha ha.';
+        try { lr = window.AudioEngine?.speak?.(ltext, { channel: 'scene', seed: 'architect', voice: { ...voice, lilt: 0.6, speed: 1.05 }, queue: true, gapMs: 200, vary: 1, excite: 0.5, reverb: 0.6, space: 'stone' }); } catch { /* no audio */ }
+        const la = lr ? performance.now() + (+lr.delay || 0) * 1000 : freeAt + 200, ld = lr ? (+lr.duration || 0) * 1000 : 1600;
+        laughs.push({ a: la, b: la + ld, s: 1, jaw: true });
+        freeAt = la + ld;
+      }
     });
   }, descend + i * step));
 }
 
 const SENTENCE_GAP_MS = 650, CAPTION_HOLD_MS = 4000;
+
+// ── the face it pulls ────────────────────────────────────────────────────────
+// Laughs are windows of performance.now(); everything else follows the voice and a slow drift of its own, so the
+// face is never still while it talks: brows up on the stresses, knitted between, one cocked, the cheeks and the
+// corners of the mouth pulled up into a grin, the eyes screwed up when it laughs.
+let laughs = [];
+let glitches = [];                                  // { a, b, s }: windows of performance.now() it glitches in
+function glitchAt(now) {
+  glitches = glitches.filter((w) => now < w.b + 300);
+  let k = 0;
+  for (const w of glitches) k = Math.max(k, Math.min(sm((now - w.a) / 80), 1 - sm((now - w.b) / 250)) * w.s);
+  return k;
+}
+let worst = [];                                   // { a, b, s }: windows of performance.now() it comes apart in
+function worstAt(now) {
+  worst = worst.filter((w) => now < w.b + 2500);
+  let k = 0;
+  for (const w of worst) k = Math.max(k, Math.min(sm((now - w.a) / 900), 1 - sm((now - w.b) / 2000)) * w.s);
+  return k;
+}
+const sm =(x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+function exprAt(now, M) {
+  let laugh = 0, jaw = 0;
+  laughs = laughs.filter((w) => now < w.b + 1000);
+  for (const w of laughs) {
+    const e = Math.min(sm((now - w.a) / 180), 1 - sm((now - w.b) / 500)) * w.s;
+    if (e > laugh) laugh = e;
+    if (w.jaw && e > jaw) jaw = e;
+  }
+  const talk = M.open || 0, live = speech ? 1 : 0;
+  const shake = Math.abs(Math.sin(now / 1000 * Math.PI * 4.6));
+  return {
+    laugh,
+    laughJaw: jaw * (0.35 + 0.55 * shake),
+    smile: Math.min(1, 0.75 + 0.12 * Math.sin(now / 2300) + 0.5 * laugh),   // the mask: a fixed wide grin, wider when it laughs
+    brow: live * (0.9 * talk + 0.7 * laugh + 0.25 * Math.max(0, Math.sin(now / 1700))),
+    furrow: live * (1 - laugh) * sm((Math.sin(now / 3100) - 0.2) / 0.6),
+    cock: live * (0.5 + 0.5 * Math.sin(now / 4300)),
+    squint: Math.min(1, 0.95 * laugh + 0.2 * live),
+    sneer: live * (1 - laugh) * 0.5 * (1 + Math.sin(now / 5300)),
+  };
+}
+// moves a point of the face (head metres, before age()) by the expression; lid: 1 upper lid, -1 lower lid
+function rig(x, y, z, X, lid) {
+  if (!X) return [x, y, z];
+  const ax = Math.abs(x), sx = x < 0 ? -1 : 1, g = (cx, cy, wx, wy) => Math.exp(-(((ax - cx) / wx) ** 2) - (((y - cy) / wy) ** 2));
+  // the brows: up, the inner ends knitted down and in, the right one cocked higher
+  const gb = g(0.035, FACE.browY, 0.035, 0.009), inner = Math.exp(-((ax / 0.02) ** 2));
+  y += gb * (0.0055 * X.brow + (sx > 0 ? 0.003 * X.cock : 0)) - gb * inner * 0.004 * X.furrow;
+  x -= sx * gb * inner * 0.0025 * X.furrow;
+  // the lids screwed up
+  if (lid === 1) y -= 0.0035 * X.squint;
+  if (lid === -1) y += 0.0028 * X.squint;
+  // the cheeks pushed up and out by the grin, the corners of the mouth drawn up and back, one side further (the sneer)
+  const gc = g(0.042, FACE.eyeY - 0.03, 0.018, 0.014);
+  y += gc * 0.005 * X.smile; z += gc * 0.003 * X.smile;
+  const gm = g(0.03, FACE.mouthY, 0.014, 0.012), side = 1 + (sx > 0 ? 0.6 * X.sneer : -0.3 * X.sneer);
+  y += gm * 0.006 * X.smile * side; x += sx * gm * 0.004 * X.smile;
+  return [x, y, z];
+}
 function sentences(line) {
   return (String(line).match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || [line]).map((s) => s.trim()).filter(Boolean);
 }
@@ -70,7 +152,7 @@ function sentences(line) {
 // voice, and shown breaking up, mostly noise, the real word showing through now and then. A word in [brackets] is
 // said aloud but glitches the same way in the caption, showing through more often.
 const GLYPHS = '#%&@$*/\<>[]{}=+?!01▓▒░█▀▄';
-let capEl = null, capText = '', capTimer = 0;
+let capEl = null, capText = '', capTimer = 0, capGlitch = 0;   // capGlitch: how hard the head is glitching now (collapseTick)
 const spoken = (text) => text.replace(/\[([^\]]*)\]/g, '$1').replace(/\{[^}]*\}/g, ' ').replace(/\s+([,.!?;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
 function caption(text, dur = 0) {
   capText = text;
@@ -101,9 +183,22 @@ function caption(text, dur = 0) {
   }
   capEl.classList.add('on');
   const t0 = performance.now(), span = Math.max(400, dur * 0.92);
+  let n = 0;
   const tick = () => {
     const f = (performance.now() - t0) / span;
     words.forEach((w, i) => w.classList.toggle('said', f >= i / Math.max(1, words.length)));
+    // while the head glitches its plain words break up too, a few at a time, and the line slips sideways
+    if (n % 3 === 0) {
+      const g = capGlitch;
+      for (const w of words) {
+        w.dataset.real ??= w.textContent;
+        const hit = g > 0.05 && Math.random() < 0.28 * g;
+        w.textContent = hit ? Array.from(w.dataset.real, (c) => (Math.random() < 0.6 ? GLYPHS[(Math.random() * GLYPHS.length) | 0] : c)).join('') : w.dataset.real;
+      }
+      capEl.style.transform = g > 0.05 ? 'translateX(' + ((Math.random() - 0.5) * 14 * g).toFixed(1) + 'px)' : '';
+    }
+    // the hidden words change slowly (every ~0.6 s), never a fast flicker
+    if (n++ % 10) return;
     for (const el of hid) {
       const real = el.dataset.real, show = Math.random() < (el.dataset.said ? 0.35 : 0.12);
       el.classList.toggle('real', show);
@@ -128,7 +223,7 @@ export function pipeShutter(msg) {
 // The close-up NPC head (actor-head.js headMesh at HEAD_HD, the sculpted face: brow, sockets, nose, lips, modelled
 // ears), scaled up to nearly nine metres and drawn as its own wire, one colour, cut off under the jaw: no neck, it
 // floats. Each triangle's longest edge is the diagonal of a quad and is left out, so the lines read as the mesh's rows
-// and columns. Over the wire, brighter and thicker: two bare eyeballs (no iris), the nose's ridge and wings, and the
+// and columns. Over the wire, brighter and thicker: two eyes sunk under their lids (no iris), the nose's ridge and wings, and the
 // lips, which open and shape to the voice (drawFeatures).
 let wire = null;                                    // { P, E, lipY, chinY }: the mesh's points and the edges drawn
 function wireOf() {
@@ -153,13 +248,71 @@ function wireOf() {
   const ridge = [];
   for (let y = FACE.browY - 0.006; y >= FACE.noseBaseY + 0.001; y -= 0.003) ridge.push([0, y, surf(0, y) + 0.001]);
   // the nose's sides: from beside the bridge, widening down to the wings
-  const sides = [-1, 1].map((sx) => { const o = []; for (let y = FACE.eyeY - 0.012; y >= FACE.noseBaseY + 0.004; y -= 0.003) { const f = (FACE.eyeY - 0.012 - y) / (FACE.eyeY - 0.016 - FACE.noseBaseY); const x = sx * (0.007 + 0.01 * f * f); o.push([x, y, surf(x, y) + 0.001]); } return o; });
+  const sides = [-1, 1].map((sx) => { const o = []; for (let y = FACE.eyeY - 0.012; y >= FACE.noseBaseY + 0.004; y -= 0.003) { const f = (FACE.eyeY - 0.012 - y) / (FACE.eyeY - 0.016 - FACE.noseBaseY); const x = sx * (0.005 + 0.006 * f * f); o.push([x, y, surf(x, y) + 0.001]); } return o; });
   const wings = [];
-  for (let x = -0.017; x <= 0.0171; x += 0.0034) wings.push([x, FACE.noseBaseY + 0.002 + 0.004 * (x / 0.017) ** 2, surf(x, FACE.noseBaseY + 0.002) + 0.001]);
+  for (let x = -0.011; x <= 0.0111; x += 0.0022) wings.push([x, FACE.noseBaseY + 0.002 + 0.003 * (x / 0.011) ** 2, surf(x, FACE.noseBaseY + 0.002) + 0.001]);
   const lipZ = [];
   for (let i = 0; i <= LIP_N; i++) { const x = -0.03 + 0.06 * i / LIP_N; lipZ.push(surf(x, FACE.mouthY) + 0.002); }
-  const eyes = [-1, 1].map((sx) => [sx * EYE.man.x, EYE.y, surf(sx * EYE.man.x, EYE.y) - 0.002]);
-  wire = { P, E: new Uint32Array(E), mid: (y0 + y1) / 2, scale: (HEAD.ry * 2) / (y1 - y0), ridge, wings, lipZ, eyes, sides };
+  // the eyes: each globe sunk in its socket and seen only through an almond between two lids. The lids sit on the
+  // globe (or the skin, whichever is in front), the upper one higher and fuller, with a fold above it.
+  const eyes = [-1, 1].map((sx) => {
+    const cx = sx * EYE.man.x, cy = EYE.y, cz = surf(cx, cy) - 0.0055;
+    const ballZ = (x, y) => cz + Math.sqrt(Math.max(0, EYE_R * EYE_R - (x - cx) ** 2 - (y - cy) ** 2));
+    const A = EYE_R * 1.7, UP = 0.0062, LO = 0.0048, N = 16, TILT = 0.0035;   // the mask's eyes: long almonds, the outer corners raised
+    const up = (u) => cy + 0.0006 + TILT * u * sx + UP * (1 - u * u) * (1 - 0.15 * u * sx);  // the upper lid peaks a little toward the nose
+    const lo = (u) => cy - 0.0004 + TILT * u * sx - LO * (1 - u * u) ** 0.8;
+    const lidPt = (u, y, lift) => { const x = cx + u * A; return [x, y, Math.max(ballZ(x, y), surf(x, y)) + lift]; };
+    const span = (f, lift) => Array.from({ length: N + 1 }, (_, i) => { const u = -1 + 2 * i / N; return lidPt(u, f(u), lift); });
+    const upper = span(up, 0.0012), lower = span(lo, 0.0012);
+    const fold = span((u) => up(u) + 0.0032 * (1 - 0.4 * u * u), 0.0008).slice(2, N - 1);
+    for (const p of upper) p.lid = 1; for (const p of fold) p.lid = 1; for (const p of lower) p.lid = -1;
+    // the visible globe: a few rows across the opening, each clipped to the lids and laid on the sphere
+    const rows = [];
+    for (const t of [0.3, 0.5, 0.7]) {
+      const o = [];
+      for (let i = 0; i <= N; i++) { const u = -0.92 + 1.84 * i / N, y = lo(u) + t * (up(u) - lo(u)), x = cx + u * A; o.push([x, y, ballZ(x, y)]); }
+      rows.push(o);
+    }
+    for (const u of [-0.45, 0, 0.45]) {
+      const o = [], x = cx + u * A;
+      for (let k = 0; k <= 6; k++) { const y = lo(u) + (up(u) - lo(u)) * (0.08 + 0.84 * k / 6); o.push([x, y, ballZ(x, y)]); }
+      rows.push(o);
+    }
+    // the fill: rows from the lower lid to the upper laid on the globe, filled solid black between them
+    const fill = [];
+    for (let k = 0; k <= 5; k++) {
+      const t = k / 5, o = [];
+      for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N, y = lo(u) + t * (up(u) - lo(u)), x = cx + u * A; o.push([x, y, Math.max(ballZ(x, y), surf(x, y)) + 0.0009]); }
+      fill.push(o);
+    }
+    return { upper, lower, fold, rows, fill };
+  });
+  // the brows: straight and heavy, low over the eyes, the inner ends pulled down into a scowl; three strokes each for weight
+  const brows = [];
+  for (const sx of [-1, 1]) for (const dy of [-0.0014, 0, 0.0014]) {
+    const o = [];
+    for (let i = 0; i <= 12; i++) {
+      const f = i / 12, x = sx * (0.011 + 0.042 * f), y = FACE.browY - 0.0025 + 0.004 * Math.sin(f * 2.4) - 0.003 * (1 - f) ** 2 + dy * (1 - 0.5 * f);
+      o.push([x, y, surf(x, y) + 0.0015]);
+    }
+    brows.push(o);
+  }
+  // the moustache over the upper lip and the goatee down the chin, as hatching: short strokes, thick in the middle
+  const hair = [];
+  for (let i = -6; i <= 6; i++) {
+    const x = i * 0.0042, ya = FACE.mouthY + 0.0062, yb = FACE.mouthY + 0.0115 - 0.0025 * (i / 6) ** 2;
+    hair.push([[x * 1.05, ya, surf(x, ya) + 0.002], [x, yb, surf(x, yb) + 0.0015]]);
+  }
+  for (let i = -4; i <= 4; i++) {
+    const x = i * 0.0045, ya = FACE.mouthY - 0.0085, yb = FACE.chinY - 0.009 + 0.004 * (i / 4) ** 2;
+    hair.push([[x, ya, surf(x, ya) + 0.002], [x * 1.12, yb, surf(x * 1.12, yb) + 0.002]]);
+  }
+  for (const sx of [-1, 1]) {                          // the corners of the moustache running down beside the mouth into the goatee
+    const o = [];
+    for (let k = 0; k <= 6; k++) { const f = k / 6, x = sx * (0.029 - 0.006 * f), y = FACE.mouthY + 0.006 - 0.018 * f; o.push([x, y, surf(x, y) + 0.002]); }
+    hair.push(o);
+  }
+  wire = { P, E: new Uint32Array(E), mid: (y0 + y1) / 2, scale: (HEAD.ry * 2) / (y1 - y0), ridge, wings, lipZ, eyes, sides, brows, hair };
   return wire;
 }
 // the mouth's line on the sculpted head (FACE: the face runs y 1.515..1.765), and the chin under it
@@ -171,48 +324,172 @@ const LIP_N = 16, EYE_R = 0.0095;                   // segments across the lips;
 // widens the jaw toward the chin and pushes the brow ridge out, in head metres, for the wire and the features alike.
 function age(x, y, z) {
   const d = FACE.eyeY - y;
-  if (d > 0) { const f = Math.min(1, d / 0.08); y = FACE.eyeY - d * 1.14; x *= 1 + 0.1 * f; z += 0.004 * f * Math.max(0, z / 0.08); }
+  // David's face: long and lean, a long straight nose standing well out, narrow cheeks, a squarer jaw at the chin
+  const n = (FACE.eyeY - y) / (FACE.eyeY - FACE.noseBaseY);
+  if (z > 0 && n > 0 && n < 1.15) z += 0.0015 * Math.sin(Math.min(1, n) * Math.PI * 0.85) * Math.max(0, 1 - Math.abs(x) / 0.016);
+  if (d > 0) { const f = Math.min(1, d / 0.08); y = FACE.eyeY - d * 1.22; x *= 1 + 0.06 * f * f - 0.07 * Math.sin(Math.min(1, d / 0.05) * Math.PI) * Math.min(1, Math.abs(x) / 0.04); z += 0.004 * f * Math.max(0, z / 0.08); }
+  x *= 0.95;
+  // the mask: under the mouth the face runs on down into a long, pointed chin, the jaw drawing in to it
+  const dm = FACE.mouthY + 0.01 - y;
+  if (dm > 0) { const f = Math.min(1, dm / 0.07); y -= dm * 0.16; x *= 1 - 0.22 * f * f; }
+  // a smaller nose: the sculpt's own nose pressed back into the face and narrowed
+  { const gn = Math.exp(-((x / 0.014) ** 2) - (((y - (FACE.eyeY + FACE.noseBaseY) / 2) / 0.026) ** 2)); if (z > 0) { z -= 0.005 * gn; x *= 1 - 0.25 * gn; } }
+  // wide through the cheeks and mouth, so the grin sits inside the face, then drawing in to the chin
+  { const gm = Math.exp(-(((y - FACE.mouthY - 0.008) / 0.035) ** 2)); x *= 1.04 + 0.1 * gm; }
+  // gaunt: hollow cheeks under a high, hard cheekbone, sunk temples, deep sockets, a thin face over the skull
+  if (z > 0) {
+    const ax = Math.abs(x), g = (c, s) => Math.exp(-(((ax - c[0]) / s[0]) ** 2) - (((y - c[1]) / s[1]) ** 2));
+    z -= 0.011 * g([0.046, FACE.mouthY + 0.012], [0.017, 0.017]);           // the hollow of the cheek
+    z += 0.004 * g([0.05, FACE.eyeY - 0.02], [0.016, 0.006]);               // the cheekbone
+    z -= 0.006 * g([EYE.man.x, FACE.eyeY], [0.017, 0.011]);                 // the sockets
+    x -= Math.sign(x) * 0.005 * g([0.068, FACE.eyeY + 0.03], [0.02, 0.03]); // the temples
+    x -= Math.sign(x) * 0.004 * g([0.06, FACE.mouthY], [0.02, 0.02]);       // a narrower lower face
+  }
   const b = Math.max(0, 1 - Math.abs(y - FACE.browY) / 0.012);
-  if (z > 0) z += 0.005 * b * Math.min(1, z / 0.06);
+  if (z > 0) z += 0.006 * b * Math.min(1, z / 0.06);
   return [x, y, z];
 }
 const INK = '#050506';                              // the whole head, wire and features, one black
 
-function drawHead(b, W, now, M, flick, eye) {
+// ── faces under the face ────────────────────────────────────────────────────
+// The other sculpted heads share this mesh's topology, so the wire can blend into one and back: it wears people.
+// Only heads with the same vertex count are used (a soft head's neck can differ).
+const MASKS = Object.keys(FACE_STYLES).filter((k) => k.startsWith('sculpt') && k !== 'sculpt');
+const maskP = new Map();
+function maskOf(i) {
+  const style = MASKS[((i % MASKS.length) + MASKS.length) % MASKS.length];
+  if (!maskP.has(style)) { let Q = null; try { Q = headMesh('hd', style).P; } catch { /* none */ } maskP.set(style, Q && Q.length === wireOf().P.length ? Q : null); }
+  return maskP.get(style);
+}
+let masks = [];                                     // { a, b, i }: windows of performance.now() it wears head i
+function maskAt(now) {
+  masks = masks.filter((w) => now < w.b + 400);
+  for (const w of masks) {
+    const m = Math.min(sm((now - w.a) / 260), 1 - sm((now - w.b) / 320));
+    if (m > 0.001) { const Q = maskOf(w.i); if (Q) return { Q, m }; }
+  }
+  return null;
+}
+
+// small hashes for the crackle and the coming apart: the same edge or group always gets the same numbers
+const hash = (n) => { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+const GROUP = 24;                                   // edges that come away together, as one shard
+
+function drawHead(b, W, now, M, flick, eye, XP, FX) {
   const { quad, lin, MAT } = mesh, E = MAT.EMISSIVE;
   const line = lin(INK);
   const { P, E: ED, mid, scale } = wireOf(), n = P.length / 3;
   const r = 0.016;                                 // metres: half a line's width
+  const mask = maskAt(now), gl = FX?.glitch || 0, gen = Math.floor(now / 110);
   // every point into the world once, the jaw dropped to open the mouth: below the lips, at the front, most at the chin
-  const X = new Float32Array(n * 3);
+  const X = new Float32Array(n * 3), hole = new Uint8Array(n);
+  const sm0 = XP?.smile || 0, mw = 0.028 * (1 + 0.18 * sm0);
   for (let i = 0; i < n; i++) {
     let x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
-    if (M.open && y < LIP_Y && z > 0) {
+    // the grin is a gap in the wire: points between the lips, curving up at the corners as the lips do, are cut out
+    { const u = x / mw, yc = FACE.mouthY - 0.002 + 0.006 * sm0 * u ** 4; if (z > 0.03 && Math.abs(u) < 1 && Math.abs(y - yc) < 0.0045 * (1 - u * u) ** 0.5) hole[i] = 1; }
+    if (mask) { const Q = mask.Q, m = mask.m; x += (Q[i * 3] - x) * m; y += (Q[i * 3 + 1] - y) * m; z += (Q[i * 3 + 2] - z) * m; }
+    if (z > 0) [x, y, z] = rig(x, y, z, XP);
+    const open = Math.max(0.4, M.open || 0);   // the grin never shuts, so the jaw always hangs a little
+    if (y < LIP_Y && z > 0) {
       const dn = Math.min(1, (LIP_Y - y) / 0.012) * Math.min(1, Math.max(0, (y - CHIN_Y + 0.03) / 0.03)) * Math.min(1, z / 0.06);
-      y -= 0.011 * M.open * dn;
+      y -= 0.011 * open * dn;
     }
     [x, y, z] = age(x, y, z);
-    const w = W(x * scale, (y - mid) * scale, z * scale);
+    // the glitch: the head cut into horizontal bands and some bands thrown sideways, re-cut every ~110 ms
+    let sx = 0;
+    if (gl > 0.02) { const band = Math.floor((y - mid) * scale / 0.45), h = hash(band * 131 + gen * 7); if (h < 0.18 + 0.3 * gl) sx = gl * 1.6 * (hash(band * 17 + gen) - 0.5); }
+    const w = W(x * scale + sx, (y - mid) * scale, z * scale);
     X[i * 3] = w[0]; X[i * 3 + 1] = w[1]; X[i * 3 + 2] = w[2];
   }
   // each edge a flat strip turned to the eye: a quarter of a round rod's cost, and the head has ~13k of them
   const ex = eye ? eye[0] : X[0], ey = eye ? eye[1] : X[1] + 10, ez = eye ? eye[2] : X[2];
+  // coming apart: shards of the wire drift off along their own line and come back, more of them and further the
+  // less it holds itself together (FX.dis, 0..1, highest on its worst line). Slow, so nothing flickers.
+  const dis = FX?.dis || 0, ox = [0, 0, 0];
+  const shard = (e) => {
+    const g = (e / 2 / GROUP) | 0, h0 = hash(g * 3 + 1);
+    if (h0 > dis * 0.6) return null;
+    const s = Math.sin(now / (900 + 700 * hash(g * 3 + 2)) + 6.28 * hash(g * 3 + 3)), k = dis * Math.max(0, s) ** 2 * (0.6 + 1.6 * hash(g));
+    const u = hash(g * 7 + 5) * 6.283, v = Math.acos(2 * hash(g * 7 + 6) - 1);
+    ox[0] = k * Math.sin(v) * Math.cos(u); ox[1] = k * Math.cos(v); ox[2] = k * Math.sin(v) * Math.sin(u);
+    return ox;
+  };
   for (let e = 0; e < ED.length; e += 2) {
+    if (hole[ED[e]] || hole[ED[e + 1]]) continue;
     const a = ED[e] * 3, c = ED[e + 1] * 3;
-    const Ax = X[a], Ay = X[a + 1], Az = X[a + 2], Bx = X[c], By = X[c + 1], Bz = X[c + 2];
+    let Ax = X[a], Ay = X[a + 1], Az = X[a + 2], Bx = X[c], By = X[c + 1], Bz = X[c + 2];
+    const o = dis > 0.01 ? shard(e) : null;
+    if (o) { Ax += o[0]; Ay += o[1]; Az += o[2]; Bx += o[0]; By += o[1]; Bz += o[2]; }
     const dx = Bx - Ax, dy = By - Ay, dz = Bz - Az, vx = Ax - ex, vy = Ay - ey, vz = Az - ez;
     let wx = dy * vz - dz * vy, wy = dz * vx - dx * vz, wz = dx * vy - dy * vx;
     const l = Math.hypot(wx, wy, wz) || 1; wx *= r / l; wy *= r / l; wz *= r / l;
     const vl = Math.hypot(vx, vy, vz) || 1;
     quad(b, [Ax + wx, Ay + wy, Az + wz], [Ax - wx, Ay - wy, Az - wz], [Bx - wx, By - wy, Bz - wz], [Bx + wx, By + wy, Bz + wz], [-vx / vl, -vy / vl, -vz / vl], line, E);
   }
-  drawFeatures(b, W, M, mid, scale, line, E, ex, ey, ez);
+  drawFeatures(b, W, M, mid, scale, line, E, ex, ey, ez, XP);
+  crackle(b, X, ED, now, ex, ey, ez, FX);
+}
+
+// ── the crackle ─────────────────────────────────────────────────────────────
+// Energy running over the black wire: bolts that walk the mesh from point to joined point, now and then forking, each
+// a bright core over a wider coloured glow, living a fifth of a second or so on its own clock (never all at once,
+// never a flash). More and longer while it talks, and a storm of them while it glitches (FX.glitch).
+let adj = null;                                     // each point's neighbours along the drawn edges
+function adjOf(ED, n) {
+  if (adj && adj.n === n) return adj;
+  const L = Array.from({ length: n }, () => []);
+  for (let e = 0; e < ED.length; e += 2) { L[ED[e]].push(ED[e + 1]); L[ED[e + 1]].push(ED[e]); }
+  const used = []; for (let i = 0; i < n; i++) if (L[i].length) used.push(i);
+  adj = { L, used, n };
+  return adj;
+}
+function crackle(b, X, ED, now, ex, ey, ez, FX) {
+  const { quad, lin, MAT } = mesh, E = MAT.EMISSIVE;
+  const talk = FX?.talk || 0, dis = FX?.dis || 0, gl = FX?.glitch || 0;
+  const { L, used } = adjOf(ED, X.length / 3);
+  const N = Math.round(34 + 60 * talk + 30 * dis + 110 * gl);
+  const core = [lin('#f2fbff'), lin('#bfeaff'), lin('#e6dcff')], glow = [lin('#1f8fff'), lin('#2bd2ff'), lin('#7a3cff')];
+  const strip = (A, B, r, col, lift) => {
+    const vx = A[0] - ex, vy = A[1] - ey, vz = A[2] - ez, vl = Math.hypot(vx, vy, vz) || 1;
+    const lx = -vx / vl * lift, ly = -vy / vl * lift, lz = -vz / vl * lift;   // lifted toward the eye, off the wire
+    const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2];
+    let wx = dy * vz - dz * vy, wy = dz * vx - dx * vz, wz = dx * vy - dy * vx;
+    const l = Math.hypot(wx, wy, wz) || 1; wx *= r / l; wy *= r / l; wz *= r / l;
+    quad(b, [A[0] + wx + lx, A[1] + wy + ly, A[2] + wz + lz], [A[0] - wx + lx, A[1] - wy + ly, A[2] - wz + lz], [B[0] - wx + lx, B[1] - wy + ly, B[2] - wz + lz], [B[0] + wx + lx, B[1] + wy + ly, B[2] + wz + lz], [-vx / vl, -vy / vl, -vz / vl], col, E);
+  };
+  const P = (i) => [X[i * 3], X[i * 3 + 1], X[i * 3 + 2]];
+  for (let k = 0; k < N; k++) {
+    const life = 140 + 260 * hash(k * 13 + 1), off = life * hash(k * 13 + 2);
+    const gen = Math.floor((now + off) / life), f = ((now + off) % life) / life;
+    const seed = k * 7919 + gen * 104729;
+    const fade = Math.sin(Math.PI * f);              // grows and dies smoothly over its life
+    if (fade < 0.12) continue;
+    const c = (hash(seed + 2) * 3) | 0, len = 6 + ((hash(seed + 1) * (10 + 14 * talk + 16 * gl)) | 0);
+    // a bolt grows along its walk over the first half of its life, then burns out
+    const shown = Math.max(2, Math.round(len * Math.min(1, f * 2.2)));
+    const walk = (start, steps, sd, w) => {
+      let i = start, prev = -1, A = P(i);
+      for (let j = 0; j < steps; j++) {
+        const nb = L[i]; if (!nb.length) break;
+        let nxt = nb[(hash(sd + j * 17) * nb.length) | 0];
+        if (nxt === prev && nb.length > 1) nxt = nb[(nb.indexOf(nxt) + 1) % nb.length];
+        const B = P(nxt), jit = 0.06 + 0.12 * gl;
+        const M = [0, 1, 2].map((d) => (A[d] + B[d]) / 2 + jit * (hash(sd + j * 31 + d) - 0.5));   // a kink midway
+        for (const [p, q] of [[A, M], [M, B]]) { strip(p, q, (0.05 + 0.03 * gl) * w * fade, glow[c], 0.03); strip(p, q, 0.016 * w * fade, core[c], 0.05); }
+        if (w > 0.6 && hash(sd + j * 53) < 0.07 + 0.1 * gl) walk(nxt, 3 + ((hash(sd + j) * 5) | 0), sd + 999 + j, w * 0.6);   // a fork
+        prev = i; i = nxt; A = B;
+      }
+    };
+    walk(used[(hash(seed) * used.length) | 0], shown, seed, 1);
+  }
 }
 
 // The features over the wire, in head metres: polylines laid as strips turned to the eye, twice the wire's width.
-function drawFeatures(b, W, M, mid, scale, col, E, ex, ey, ez) {
-  const { quad } = mesh, { ridge, wings, lipZ, eyes, sides } = wire, r = 0.032;
-  const to = (q) => { const p = age(q[0], q[1], q[2]); return W(p[0] * scale, (p[1] - mid) * scale, p[2] * scale); };
+function drawFeatures(b, W, M, mid, scale, col, E, ex, ey, ez, X) {
+  const { quad } = mesh, { ridge, wings, lipZ, eyes, sides, brows, hair } = wire;
+  let r = 0.032;
+  const to = (q) => { const p = age(...rig(q[0], q[1], q[2], X, q.lid)); return W(p[0] * scale, (p[1] - mid) * scale, p[2] * scale); };
   const poly = (pts, closed) => {
     const X = pts.map(to);
     for (let i = 0; i < X.length - (closed ? 0 : 1); i++) {
@@ -224,25 +501,46 @@ function drawFeatures(b, W, M, mid, scale, col, E, ex, ey, ez) {
       quad(b, [A[0] + wx, A[1] + wy, A[2] + wz], [A[0] - wx, A[1] - wy, A[2] - wz], [B[0] - wx, B[1] - wy, B[2] - wz], [B[0] + wx, B[1] + wy, B[2] + wz], [-vx / vl, -vy / vl, -vz / vl], col, E);
     }
   };
-  // the eyeballs: bare globes, three latitude rings and four meridians, no iris
-  const S = 20;
-  for (const [cx, cy, cz] of eyes) {
-    for (const la of [-0.6, 0, 0.6]) poly(Array.from({ length: S }, (_, i) => { const a = i / S * 2 * Math.PI; return [cx + EYE_R * Math.cos(la) * Math.cos(a), cy + EYE_R * Math.sin(la), cz + EYE_R * Math.cos(la) * Math.sin(a)]; }), true);
-    for (let m = 0; m < 4; m++) { const th = m / 4 * Math.PI; poly(Array.from({ length: S }, (_, i) => { const a = i / S * 2 * Math.PI; return [cx + EYE_R * Math.cos(a) * Math.cos(th), cy + EYE_R * Math.sin(a), cz + EYE_R * Math.cos(a) * Math.sin(th)]; }), true); }
+  // the eyes: lids, the fold above, and only the part of each globe the lids leave open
+  for (const e of eyes) { poly(e.upper, false); poly(e.lower, false); poly(e.fold, false); }
+  // the eyes solid black from lid to lid: no white, no iris, no light in them
+  const pitch = mesh.lin('#000000');
+  for (const e of eyes) {
+    const R = e.fill.map((row) => row.map(to));
+    for (let k = 0; k + 1 < R.length; k++) for (let i = 0; i + 1 < R[k].length; i++) {
+      const A = R[k][i], B = R[k][i + 1], C = R[k + 1][i + 1], D = R[k + 1][i];
+      const vx = A[0] - ex, vy = A[1] - ey, vz = A[2] - ez, vl = Math.hypot(vx, vy, vz) || 1;
+      quad(b, A, B, C, D, [-vx / vl, -vy / vl, -vz / vl], pitch, E);
+    }
   }
+  // the brows, heavier than the wire; the moustache and goatee finer
+  r = 0.018; for (const br of brows.filter((_, i) => i % 3 === 1)) poly(br, false);   // the mask has no hair and only a fine brow line
+
+  r = 0.032;
   // the nose: its ridge down from the brow and the wings across its base
   poly(ridge, false); poly(wings, false); for (const sd of sides) poly(sd, false);
   // the lips: outer and inner edges of each, the lower dropping with the jaw, the corners pulled in to round, out to spread
-  const w = 0.024 * (1 + 0.3 * (M.wide || 0) - 0.35 * (M.round || 0));
-  const gap = 0.011 * (M.open || 0) * (1 - 0.8 * (M.press || 0));
+  const w = 0.028 * (1 + 0.2 * (M.wide || 0) + 0.18 * (X?.smile || 0) - 0.35 * (M.round || 0));
+  const gap = Math.max(0.0055, 0.011 * (M.open || 0) * (1 - 0.8 * (M.press || 0)));   // the grin never quite shuts
   const lipRow = (f) => Array.from({ length: LIP_N + 1 }, (_, i) => {
     const u = -1 + 2 * i / LIP_N, x = u * w, bow = Math.max(0, 1 - u * u);
     const zi = Math.max(0, Math.min(LIP_N, Math.round((x + 0.03) / 0.06 * LIP_N)));
-    return [x, FACE.mouthY + f(bow, u), lipZ[zi]];
+    return [x, FACE.mouthY + f(bow, u) + 0.006 * (X?.smile || 0) * u * u * u * u - 0.0015 * (X?.sneer || 0) * u, lipZ[zi]];
   });
   poly(lipRow((bw, u) => 0.0045 * bw * (1 - 0.35 * Math.exp(-u * u * 40)) + 0.0015 * gap / 0.011 * bw), false);   // upper, its cupid's bow
   poly(lipRow((bw) => 0.0006 * bw), false);                                                                            // upper's inner edge
   if (gap > 0.0008) poly(lipRow((bw) => -gap * Math.sqrt(bw)), false);                                                // lower's inner edge
+  // the grin's inside: a pale cold light between the lips, so the mouth reads as a gap cut through the black
+  {
+    const U = lipRow((bw) => 0.0006 * bw).map(to), Lo = lipRow((bw) => -gap * Math.sqrt(bw)).map(to);
+    const lit = Math.min(1, 0.55 + 0.25 * (M.open || 0) + 0.06 * Math.sin(performance.now() / 600));
+    const pale = mesh.lin('#' + [0xb8, 0xd4, 0xe6].map((v) => Math.round(v * lit).toString(16).padStart(2, '0')).join(''));
+    for (let i = 0; i < LIP_N; i++) {
+      const A = U[i], B = U[i + 1], C = Lo[i + 1], D = Lo[i];
+      const vx = A[0] - ex, vy = A[1] - ey, vz = A[2] - ez, vl = Math.hypot(vx, vy, vz) || 1;
+      quad(b, A, B, C, D, [-vx / vl, -vy / vl, -vz / vl], pale, E);
+    }
+  }
   poly(lipRow((bw) => -gap * Math.sqrt(bw) - 0.0048 * bw), false);                                                    // lower
 }
 
@@ -288,6 +586,87 @@ function rushFx(k) {
   rushEl.style.transform = `scale(${1 + 0.04 * k})`;
 }
 
+// ── the dread while it hangs ────────────────────────────────────────────────
+// A DOM layer over the view: the edges closing in dark red and breathing with its voice, the whole picture sagging
+// toward red and contrast, a slow roll bar and scanlines.
+let omenEl = null, gradeEl = null;
+function omenFx(k, talk, now) {
+  k = Math.max(0, Math.min(1, k));
+  if (!gradeEl) { gradeEl = document.createElement('div'); gradeEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:38;'; document.body.appendChild(gradeEl); }
+  const view = gradeEl;
+  if (k < 0.01) { if (omenEl) omenEl.style.display = 'none'; view.style.display = 'none'; return; }
+  if (!omenEl) {
+    omenEl = document.createElement('div');
+    omenEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:39;mix-blend-mode:multiply;';
+    const lines = document.createElement('div');
+    lines.style.cssText = 'position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.22) 0 1px,transparent 1px 3px);mix-blend-mode:normal;';
+    const roll = document.createElement('div');
+    roll.style.cssText = 'position:absolute;left:0;right:0;height:22%;background:linear-gradient(transparent,rgba(255,255,255,0.05),transparent);mix-blend-mode:screen;';
+    omenEl.append(lines, roll); omenEl._roll = roll;
+    document.body.appendChild(omenEl);
+  }
+  const beat = 0.5 + 0.5 * Math.sin(now / 380), v = 0.55 + 0.25 * beat + 0.2 * talk;
+  omenEl.style.display = 'block';
+  omenEl.style.opacity = String(k);
+  omenEl.style.background = `radial-gradient(ellipse at 50% 42%, transparent ${48 - 18 * v}%, rgba(25,4,4,0.7) ${80 - 10 * v}%, #000 100%)`;
+  omenEl._roll.style.top = `${((now / 40) % 130) - 25}%`;
+  // no flicker, no colour jolts: a flash is a seizure risk (2026-12-02); only slow changes here
+  view.style.display = 'block';
+  view.style.backdropFilter = view.style.webkitBackdropFilter = `contrast(${1 + 0.25 * k}) saturate(${1 - 0.3 * k})`;
+}
+
+// ── it follows you ──────────────────────────────────────────────────────────
+// The head turns to where you were half a second ago, and gets there on a slow spring: a beat late to notice, then
+// coming round, so stepping aside leaves it looking where you stood for a moment.
+let gaze = null;                                    // { yaw, pitch, vy, vp, t, hist: [[t, yaw, pitch]] }
+function follow(now, yaw, pitch, snap) {
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  if (!gaze || snap) { gaze = { yaw, pitch, vy: 0, vp: 0, t: now, hist: [[now, yaw, pitch]] }; return { yaw, pitch }; }
+  gaze.hist.push([now, yaw, pitch]);
+  while (gaze.hist.length > 2 && gaze.hist[1][0] < now - 500) gaze.hist.shift();
+  const [, ty, tp] = gaze.hist[0];
+  const dt = Math.min(0.1, (now - gaze.t) / 1000); gaze.t = now;
+  const w = 3.2, z = 0.9;                            // a slow, nearly critically damped spring
+  gaze.vy += (w * w * wrap(ty - gaze.yaw) - 2 * z * w * gaze.vy) * dt; gaze.yaw = wrap(gaze.yaw + gaze.vy * dt);
+  gaze.vp += (w * w * (tp - gaze.pitch) - 2 * z * w * gaze.vp) * dt; gaze.pitch += gaze.vp * dt;
+  return { yaw: gaze.yaw, pitch: gaze.pitch };
+}
+
+// ── the room answers it ─────────────────────────────────────────────────────
+// The room's lamps sag while it hangs and dip further with its loud syllables (smoothed, so they ebb, never strobe),
+// and each hard syllable shakes a little dust down off the ceiling.
+let env = 0, envT = 0, lastThump = 0, armed = true, dust = [];
+function roomAnswers(r, now, talk, hold) {
+  const room = r.room || r;
+  const dt = Math.min(0.1, (now - (envT || now)) / 1000); envT = now;
+  env += (talk - env) * (1 - Math.exp(-dt / 0.14));
+  room.archGain = hold > 0.01 ? 1 - hold * (0.3 + 0.35 * env) : 1;
+  if (room.lampsNow && !room.lampsNow.__arch) {
+    const base = room.lampsNow;
+    room.lampsNow = Object.assign(() => { const l = base(), g = room.archGain ?? 1; return g >= 0.999 ? l : l.map((p) => ({ ...p, k: (p.k ?? 1) * g })); }, { __arch: true, __pod: base.__pod });
+  }
+  // a thump: the mouth flung open after being near shut
+  if (talk < 0.3) armed = true;
+  if (armed && talk > 0.65 && hold > 0.5 && now - lastThump > 450) {
+    armed = false; lastThump = now;
+    const W = r.L.w || 8, D = r.L.d || 12, H = r.L.h || 3;
+    for (let i = 0; i < 14; i++) dust.push({ t0: now, u: (Math.random() - 0.5) * W * 0.9, v: Math.random() * D, y: H - 0.02, s: 0.012 + 0.02 * Math.random(), dr: (Math.random() - 0.5) * 0.2 });
+  }
+  dust = dust.filter((d) => now - d.t0 < 2600);
+}
+function drawDust(b, r, now, eye) {
+  if (!dust.length) return;
+  const { quad, lin, MAT } = mesh, col = lin('#8a8478');
+  for (const d of dust) {
+    const s = (now - d.t0) / 1000, y = d.y - 0.5 * 1.1 * s * s;
+    if (y < 0.05) continue;
+    const p = r.L.world(d.u + d.dr * s, d.v, y), h = d.s;
+    const vx = eye ? p[0] - eye[0] : 0, vz = eye ? p[2] - eye[2] : 1, l = Math.hypot(vx, vz) || 1;
+    const sx = -vz / l * h, sz = vx / l * h;          // a speck turned to you
+    quad(b, [p[0] - sx, p[1] - h, p[2] - sz], [p[0] + sx, p[1] - h, p[2] + sz], [p[0] + sx, p[1] + h, p[2] + sz], [p[0] - sx, p[1] + h, p[2] - sz], [-vx / l, 0, -vz / l], col, MAT.EMISSIVE);
+  }
+}
+
 // `r` is the room being walked; `eye` the player's eye in world space (or null)
 export function collapseTick(r, now, eye) {
   const pm = r?.L?.placed?.find((p) => p.form === 'pipe_mouth');
@@ -307,16 +686,18 @@ export function collapseTick(r, now, eye) {
   else { const sb = mesh.createBatch(2048); drawShutter(sb, PW, C, up); r.shutterExtra = { batch: sb, ver: (r.shutterExtra?.ver || 0) + 1 }; }
   }
   // the head: down through the ceiling, hanging in the middle of the room facing you, back up when it's done
-  if (!speech) { rushFx(0); r.headExtra = null; r.ceilOff = false; r.headAt = null; return; }
+  if (!speech) { rushFx(0); omenFx(0, 0, now); (r.room || r).archGain = 1; gaze = null; r.headExtra = null; r.ceilOff = false; r.headAt = null; return; }
   const t = now - speech.t0;
-  if (t > speech.end + 3500) { rushFx(0); speech = null; r.headExtra = null; r.ceilOff = false; r.headAt = null; return; }
+  if (t > speech.end + 3500) { rushFx(0); omenFx(0, 0, now); speech = null; (r.room || r).archGain = 1; gaze = null; r.headExtra = null; r.ceilOff = false; r.headAt = null; return; }
   const down = Math.min(1, t / speech.descend), up2 = Math.max(0, (t - speech.end) / 3500);
   const ez = (x) => 1 - (1 - x) ** 3;
   // its speed as a share of its fastest (the ease's slope), coming down and going back up, drives the blur
+  omenFx(Math.min(1, t / 1500) * (1 - Math.min(1, up2 * 1.5)), (lips && mouthAt(lips.track, (now - lips.t0) / 1000)?.open) || 0, now);
   rushFx(down < 1 ? (1 - down) ** 1.2 : up2 > 0 ? Math.min(1, up2 * 2) : 0);
   // it stays over the room, its chin a metre above the ceiling, seen through the wireframe ceiling's lines (r.ceilOff, which cuts the ceiling away, stays off:
   // interiors-near.js cuts the room below its ceiling, and the head's batch is drawn uncut, `over`)
-  const hang = (r.L.h || 3) + HEAD.ry + 1, from = hang + 18;
+  // pitched face-down its lowest point drops by up to its whole half-diagonal (ry and rz), not just ry
+  const hang = (r.L.h || 3) + Math.hypot(HEAD.ry, HEAD.rz) + 1, from = hang + 18;
   const cy = from + (hang - from) * ez(down) + (from - hang) * up2 * up2 + 0.08 * Math.sin(now / 900);
   let cu = 0, cv = (r.L.d || 12) / 2;
   if (set) {
@@ -328,24 +709,38 @@ export function collapseTick(r, now, eye) {
   let yaw = 0;
   const loc = eye && r.L.local ? r.L.local(eye) : null;
   if (loc) yaw = Math.atan2(loc[0] - cu, loc[1] - cv);
-  const cs = Math.cos(yaw), sn = Math.sin(yaw);
   // it bows its face down at you, so from below you see eyes at the top, the nose, the mouth at the bottom, not its chin
   const ey = loc && Number.isFinite(loc[2]) ? loc[2] : 1.2;
   const flat = loc ? Math.hypot(loc[0] - cu, loc[1] - cv) : 0;
-  const pitch = Math.min(1.45, Math.atan2(Math.max(0, cy - ey), flat));
-  const pc = Math.cos(pitch), ps = Math.sin(pitch);
+  let pitch0 = Math.min(1.45, Math.atan2(Math.max(0, cy - ey), flat));
+  // it follows you, but like something that size: it notices a beat late (the target it turns to is where you were
+  // ~0.5 s ago), then comes round slowly and settles. Snapped to you while it's still coming down.
+  ({ yaw, pitch: pitch0 } = follow(now, yaw, pitch0, down < 1));
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
   // the mouth: the shape of the line being voiced this moment (lip-sync.js), at rest between lines
   const REST = { open: 0, wide: 0, round: 0, press: 0 };
-  const M = (lips && mouthAt(lips.track, (now - lips.t0) / 1000)) || REST;
-  const flick = t < 600 ? (Math.random() < 0.5 ? 0.3 : 1) : 1;
+  let M = (lips && mouthAt(lips.track, (now - lips.t0) / 1000)) || REST;
+  const flick = 1;
+  const X = exprAt(now, M);
+  if (X.laugh > 0) M = { ...M, open: Math.max(M.open || 0, X.laughJaw), wide: Math.max(M.wide || 0, 0.8 * X.laugh) };
+  // it throws its head back a little when it laughs, and shakes with it
+  const pitch = pitch0 - 0.14 * X.laugh - 0.03 * X.laugh * Math.sin(now / 95);
+  const pc = Math.cos(pitch), ps = Math.sin(pitch);
   const HW = (x, y0, z0) => {
     const y = y0 * pc - z0 * ps, z = z0 * pc + y0 * ps;   // pitched about its own ear-to-ear axis, face down
     return r.L.world(cu + x * cs + z * sn, cv - x * sn + z * cs, cy + y);
   };
   // ~13k lines take ~7 ms to lay, so the wire is laid at 30 Hz while it hangs and every frame while it moves fast
+  const talk = M.open || 0;
+  const hold = Math.min(1, t / 1500) * (1 - Math.min(1, up2 * 1.5));
+  const glitch = hold * glitchAt(now);
+  const FX = { talk, glitch, dis: hold * Math.min(1, Math.max(0.18 + 0.82 * worstAt(now), 0.75 * glitch)) };
+  capGlitch = glitch;
+  roomAnswers(r, now, talk, hold, (x, y, z) => r.L.world(x, y, z));
   if (!r.headExtra || now - (r.headBuilt || 0) > (down < 1 || up2 > 0 ? 0 : 33)) {
     const b = mesh.createBatch(1 << 17);
-    drawHead(b, HW, now, M, flick, eye);
+    drawHead(b, HW, now, M, flick, eye, X, FX);
+    drawDust(b, r, now, eye);
     r.headExtra = b.n ? { batch: b, ver: (r.headExtra?.ver || 0) + 1, over: true } : null;
     r.headBuilt = now;
   }

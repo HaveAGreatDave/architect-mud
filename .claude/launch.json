@@ -520,6 +520,15 @@
         "5297"
       ],
       "port": 5297
+    },
+    {
+      "name": "headview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/david/AppData/Local/Temp/claude/s/241741417753/scratchpad/headview/serve.mjs",
+        "5244"
+      ],
+      "port": 5244
     }
   ]
 }

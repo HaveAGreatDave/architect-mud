@@ -310,6 +310,10 @@ async function dispatchApiRequest(url, method, body, headers) {
 
   // Public: the auth screen asks BEFORE offering the register form, so a closed
   // door is a sentence on the page rather than a rejection after typing it all in.
+  // Public: the Google client id, or '' when Sign in with Google is off.
+  if (path==='/auth/google-config' && method==='GET') {
+    return { status:200, body:{ clientId: process.env.GOOGLE_CLIENT_ID || '' } };
+  }
   if (path==='/registrations/status' && method==='GET') {
     return { status:200, body:{ open: areRegistrationsOpen(), message: registrationsClosedMessage() } };
   }
