@@ -17,27 +17,50 @@ const PIPE = { R: 0.55, FO: 0.72, FZ: 0.07 };
 const SLAT = 0.075, SH_OPEN_MS = 3200;
 
 let mesh = null;
+// when the head started back up (performance.now), for the shot looking up at it (tv-words.js); null while it's down
+export let archHeadUpAt = null;
 let speech = null;                                  // { t0, descend, step, n, end }
 let shutter = { open: false, t: 0, now: true };     // shut by default: the server opens it
 let lips = null;                                    // { track, t0 }: the line being voiced
 
 // ── messages ─────────────────────────────────────────────────────────────────
 export function architectHead(msg) {
+  archHeadUpAt = null;
   const lines = Array.isArray(msg.lines) ? msg.lines : [];
   const descend = +msg.descend || 4000, step = +msg.step || 5000, t0 = performance.now();
-  speech = { t0, descend, step, n: lines.length, end: descend + lines.length * step + 2600 };
-  // A voice like the floor talking: low but not a rumble, slow, in a lot of stone reverb, a long tract, a little ring and grit, a little sub-harmonic.
-  // It performs: a wide range, held stresses and long pauses, so it isn't a drone. Each sentence's own reading
-  // (mood, effort, pace, the word it leans on) comes from the server as `reads`, one per sentence.
-  // Diction pass (2026-12-02): formants less lowered, a closed-quotient glottis, less ring, grit and reverb, a touch slower, so the late lines stop muffling.
-  const voice = { f0: 88, fshift: 0.94, speed: 0.86, ring: 0.18, oq: 0.44, jitter: 0.004, breath: 0, lilt: 0.34, decl: 0.4, drive: 0.06, growl: 0.02, growl2: 0, natural: 1, stressLen: 1.35, pause: 1.4 };
+  // each line's start after the head is down: the server's `at` (timed to the line's length), else every `step`
+  const at = (i) => (Array.isArray(msg.at) && Number.isFinite(+msg.at[i]) ? +msg.at[i] : i * step);
+  const laughMs = +msg.laugh || 0;
+  // `end`: when it starts back up; `up`: how long the going up takes. The last line's laugh moves both to itself.
+  // ⚠ Not at(lines.length): `at` has one entry per line, so that fell back to n × step (35 s for seven lines) and the
+  // head went back up some 20 s before its last line (2026-12-03). The server sends the whole speech's length; failing
+  // that, the last line's start and a generous 9 s for it. The last laugh (cackle) then sets the real end from the voice.
+  const speechMs = +msg.speech > 0 ? +msg.speech : at(Math.max(0, lines.length - 1)) + 9000;
+  speech = { t0, descend, step, n: lines.length, end: descend + speechMs + 2600, up: 3500 };
+  bellsIn();
+  // The voice (David, 2026-12-03): the In Between attendant's clarity (audio-engine.js 'chrome attendant': oq 0.65,
+  // the 20 dB top shelf, bright 1, no ring or grit on the words) with a bass shelf under it and a slightly longer
+  // tract, at a brisk pace so it has energy. Not under about 60 Hz, or its falls clip flat on ORACLE's floor.
+  // It ends its sentences as hard as it starts them: the loudness fall is 1+0.5 dB (loudFall, postNuc), not 3+2, and
+  // the final pitch fall is halved (nucFallK). Each sentence's reading comes from the server as `reads`.
+  const voice = { f0: 76, fshift: 0.9, speed: 1.15, ring: 0, oq: 0.65, jitter: 0.003, breath: 0, lilt: 0.26, decl: 0.08,
+    drive: 0, growl: 0, growl2: 0, natural: 1, mic: 0.6, bright: 1, hpcDb: 20, lowHz: 160, lowDb: 7, verb: 0.3,
+    stressLen: 1.4, pause: 1.6, loudFall: 1, postNuc: 0.5, nucFallK: 0.5 };
   const reads = Array.isArray(msg.reads) ? msg.reads : [];
+  const glosses = Array.isArray(msg.gloss) ? msg.gloss : [];
+  // Two layers (David's pick by ear, 2026-12-03): the voice made vast, its tract held 300 cents down, in a big stone
+  // room, and over it the same words in a clear, dry voice with no ring or grit, so it's imposing and still legible.
+  // ORACLE's 'layers' renders both from one timing, so they never drift apart.
+  // The vast layer is the enigma: the tract 300 cents down with a little ring, grit and a sub-harmonic, in the stone
+  // room, sitting under the clear one so it's felt rather than followed.
+  const vast = { voice: { ...voice, ring: 0.2, drive: 0.1, growl: 0.05, growl2: 0.04 }, reverb: 0.8, gain: 0.55, mods: [{ id: 'big', type: 'seq', steps: [-1], rate: 1, to: [{ param: 'formant', amount: 300 }] }] };
+  const clear = (v) => [{ voice: { ...v, ring: 0, drive: 0, growl: 0, growl2: 0 }, reverb: 0.08, gain: 1, mods: [] }];
   // One sentence at a time, queued with a pause between them, so it doesn't run its sentences together;
   // each is captioned at the foot of the screen while it's said.
   let freeAt = 0;                                   // performance.now() the queued voice runs out (no audio: our own estimate)
   lines.forEach((line, i) => setTimeout(() => {
     const lineReads = Array.isArray(reads[i]) ? reads[i] : [reads[i]];
-    sentences(line).forEach((shown, k) => {
+    sentences(line).forEach((shown, k, all) => {
       const read = lineReads[k] || lineReads[0] || null;
       let text = spoken(shown);                     // the hidden words aren't voiced
       // the word it leans on, said in capitals (ORACLE reads an all-caps word as emphasis); the caption keeps its case
@@ -47,14 +70,17 @@ export function architectHead(msg) {
       if (read?.slow) delivery.mul.rate = (delivery.mul.rate ?? 1) / Math.max(0.5, Math.min(2, +read.slow));
       let res = null;
       const trace = [];
-      try { res = window.AudioEngine?.speak?.(text, { channel: 'scene', seed: 'architect', voice, queue: true, gapMs: SENTENCE_GAP_MS, vary: 1, excite: +(read?.excite ?? -0.05), delivery, reverb: 0.6, space: 'stone', trace }); } catch { /* no audio */ }
+      try { res = window.AudioEngine?.speak?.(text, { channel: 'scene', seed: 'architect', voice, queue: true, gapMs: SENTENCE_GAP_MS, vary: 1, excite: +(read?.excite ?? 0.3), delivery, space: 'stone', trace, ...vast, layers: clear(voice) }); } catch { /* no audio */ }
       const now = performance.now();
       const at = res ? now + (+res.delay || 0) * 1000 : Math.max(now, freeAt ? freeAt + SENTENCE_GAP_MS : now);
       const dur = res ? (+res.duration || 0) * 1000 : text.length * 85;
       freeAt = at + dur;
       // the mouth follows the voice's own phonemes; with the sound off, the letters at a slow pace
       const track = res && trace.length ? mouthTrack(trace) : textTrack(text, 0.085);
-      setTimeout(() => { lips = { track, t0: performance.now() }; caption(shown, dur); }, at - now);
+      const gloss = (Array.isArray(glosses[i]) ? glosses[i] : []).filter((g) => new RegExp('\\b' + g[0] + '\\b').test(shown));
+      setTimeout(() => { lips = { track, t0: performance.now() }; caption(shown, dur, gloss); }, at - now);
+      // each double meaning shows through once, about where its word is said, with the head glitching over it
+      for (const [w] of gloss) { const f = shown.indexOf(w) / shown.length; glitches.push({ a: at + dur * f + 250, b: at + dur * f + 1100, s: 0.85 }); }
       // every other sentence it wears somebody else's face for a moment, partway through
       if ((i + k) % 2 === 1) { const a = at + dur * (0.4 + 0.2 * ((i * 3 + k) % 3) / 2); masks.push({ a, b: a + 650 + 250 * (k % 2), i: i * 5 + k * 3 + 1 }); }
       // its worst line (a read marked `worst`, or one read hard) is where it holds together least
@@ -67,18 +93,68 @@ export function architectHead(msg) {
       }
       if ((i * 3 + k) % 4 !== 3) { const a = at + dur * (0.2 + 0.6 * (((i * 7 + k * 5) % 9) / 9)); glitches.push({ a, b: a + 220, s: 0.4 }); }
       setTimeout(() => { if (capText === shown) caption(''); }, at - now + dur + CAPTION_HOLD_MS);   // held until the next replaces it
-      // it finds itself funny: a chuckle in the face partway through most sentences, and after some a laugh out loud
-      if ((i + k) % 2 === 0) laughs.push({ a: at + dur * (0.35 + 0.3 * ((i * 5 + k * 3) % 4) / 4), b: 0, s: 0.55, jaw: false }), laughs[laughs.length - 1].b = laughs[laughs.length - 1].a + 900;
-      if (read?.laugh || (!read || read.laugh !== false) && (i * 7 + k * 3) % 3 === 1) {
+      // it finds itself a little funny, and only at the ends: a snicker after its first sentence and after its last,
+      // a smirk in the face and a short, quiet "heh" through the nose. A read can still ask for one (`laugh: true`).
+      const first = i === 0 && k === 0, last = i === lines.length - 1 && k === all.length - 1;
+      // A serious reading (2026-12-03): no snicker after the first sentence; only the last laugh, as it goes.
+      if ((last || read?.laugh) && read?.laugh !== false) {
         let lr = null;
-        const ltext = (i + k) % 2 ? 'Ha. Ha ha ha.' : 'Heh heh heh. Ha ha.';
-        try { lr = window.AudioEngine?.speak?.(ltext, { channel: 'scene', seed: 'architect', voice: { ...voice, lilt: 0.6, speed: 1.05 }, queue: true, gapMs: 200, vary: 1, excite: 0.5, reverb: 0.6, space: 'stone' }); } catch { /* no audio */ }
-        const la = lr ? performance.now() + (+lr.delay || 0) * 1000 : freeAt + 200, ld = lr ? (+lr.duration || 0) * 1000 : 1600;
-        laughs.push({ a: la, b: la + ld, s: 1, jaw: true });
+        if (last && laughMs) { freeAt = cackle(voice, freeAt, laughMs); return; }
+        const ltext = 'Heh heh.';
+        try { lr = window.AudioEngine?.speak?.(ltext, { channel: 'scene', seed: 'architect', voice: { ...voice, lilt: 0.3, speed: 1.15 }, queue: true, gapMs: 150, vary: 1, excite: 0.1, delivery: { gain: 0.6, whisper: 0.35, fshift: 1, mul: {}, add: {} }, reverb: 0.6, space: 'stone' }); } catch { /* no audio */ }
+        const la = lr ? performance.now() + (+lr.delay || 0) * 1000 : freeAt + 150, ld = lr ? (+lr.duration || 0) * 1000 : 900;
+        laughs.push({ a: la, b: la + ld, s: 0.55, jaw: false });
         freeAt = la + ld;
       }
     });
-  }, descend + i * step));
+  }, descend + at(i)));
+}
+
+// THE BELLS (David, 2026-12-03): "The Architect's Floor (30s Bell Loop)", looped in the music slot. They fade in as
+// the head starts down and out over its rise (collapseTick), and only stop the music if it's still the bells.
+const BELLS = Object.freeze({ id: 'architect_head_bells', recording: '/assets/music/the-architects-floor-bells.opus', gain: 2 });
+function bellsIn() { try { window.AudioEngine?.fadeTo?.(BELLS, 3); } catch { /* no audio */ } }
+function bellsOut(sec) { try { window.AudioEngine?.fadeOutMusic?.(Math.max(1, sec), BELLS.id); } catch { /* no audio */ } }
+
+// THE LAST LAUGH: after its last line it laughs, slow and heavy, and it goes back up laughing, each burst slower,
+// deeper, quieter and more echo than the last, sinking below hearing as the ceiling has it. The head starts up as the
+// laugh starts and takes the whole laugh to go (speech.end, speech.up). Returns when the voice runs out.
+// A laugh as a person does one (2026-12-04): a low chuckle through the nose, a run that builds to the open
+// cackle, a breath in, a second run, then it trails off in ever shorter, lower, slower runs. Run-on words
+// ("hahaha") so the pulses come at a laugh's own rate, not a sentence's. `p` is pitch, `g` loudness, `s` speed
+// against the voice; the sinking (darker, more echo) still comes from f, the burst's place in the whole.
+const CACKLE = [
+  { t: 'Heh heh heh.', p: 0.95, g: 0.55, s: 1.25, w: 0.3 },
+  { t: 'Hahahaha!', p: 1.12, g: 1, s: 1.45, w: 0.05 },
+  { t: 'Hahahahaha!', p: 1.2, g: 1, s: 1.5, w: 0.05 },
+  { t: 'Ahh.', p: 0.9, g: 0.35, s: 0.9, w: 0.7 },
+  { t: 'Hahahaha...', p: 1.0, g: 0.8, s: 1.35, w: 0.1 },
+  { t: 'Hahaha...', p: 0.85, g: 0.55, s: 1.15, w: 0.15 },
+  { t: 'Haha...', p: 0.72, g: 0.35, s: 0.95, w: 0.2 },
+  { t: 'Ha.', p: 0.6, g: 0.2, s: 0.8, w: 0.25 },
+];
+function cackle(voice, freeAt, laughMs) {
+  const cur = speech;
+  if (!cur) return freeAt;
+  let start = 0, endAt = freeAt;
+  CACKLE.forEach((b, k) => {
+    const f = k / (CACKLE.length - 1);            // 0 at the first burst, 1 at the last
+    let lr = null;
+    try {
+      lr = window.AudioEngine?.speak?.(b.t, { channel: 'scene', seed: 'architect', queue: true, gapMs: k === 3 ? 120 : 160 + 180 * f, vary: 0.8,
+        voice: { ...voice, f0: voice.f0 * b.p, fshift: voice.fshift * (1 - 0.1 * f), lilt: 0.35, decl: 0.4, speed: voice.speed * b.s * 0.8, growl: 0.03 + 0.07 * f, breath: b.w, jitter: 0.01 },
+        excite: k === 1 || k === 2 ? 0.45 : 0.25 - 0.2 * f,
+        delivery: { gain: Math.max(0.03, b.g * (1 - 0.6 * f)), whisper: b.w, fshift: 1, mul: {}, add: {} },
+        reverb: 0.55 + 0.4 * f, space: 'stone' });
+    } catch { /* no audio */ }
+    const now = performance.now();
+    const la = lr ? now + (+lr.delay || 0) * 1000 : Math.max(now, endAt + 120), ld = lr ? (+lr.duration || 0) * 1000 : laughMs / CACKLE.length;
+    if (!k) start = la;
+    laughs.push({ a: la, b: la + ld, s: Math.max(0.35, b.g), jaw: b.g > 0.4 });   // the mouth thrown wide on the big runs
+    endAt = la + ld;
+  });
+  if (speech === cur) { cur.end = Math.max(0, start - cur.t0); cur.up = 2200; }   // a quick rise: the cackle trails after it, not the head after the cackle
+  return endAt;
 }
 
 const SENTENCE_GAP_MS = 650, CAPTION_HOLD_MS = 4000;
@@ -154,7 +230,7 @@ function sentences(line) {
 const GLYPHS = '#%&@$*/\<>[]{}=+?!01▓▒░█▀▄';
 let capEl = null, capText = '', capTimer = 0, capGlitch = 0;   // capGlitch: how hard the head is glitching now (collapseTick)
 const spoken = (text) => text.replace(/\[([^\]]*)\]/g, '$1').replace(/\{[^}]*\}/g, ' ').replace(/\s+([,.!?;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
-function caption(text, dur = 0) {
+function caption(text, dur = 0, gloss = []) {
   capText = text;
   clearInterval(capTimer);
   if (!capEl) {
@@ -178,6 +254,8 @@ function caption(text, dur = 0) {
       if (!tok) continue;
       if (/^\s+$/.test(tok)) { capEl.append(tok); continue; }
       const el = document.createElement('span'); el.className = 'w'; el.textContent = tok;
+      const gl = gloss.find((g) => tok.replace(/[^\w']/g, '') === g[0]);
+      if (gl) { el.dataset.alt = tok.replace(gl[0], gl[1]); el.dataset.altAt = String(words.length); }
       capEl.append(el); words.push(el);
     }
   }
@@ -192,6 +270,13 @@ function caption(text, dur = 0) {
       const g = capGlitch;
       for (const w of words) {
         w.dataset.real ??= w.textContent;
+        // a double meaning: just after the word is said its other sense shows through for most of a second
+        if (w.dataset.alt) {
+          const lit = f - (+w.dataset.altAt) / Math.max(1, words.length);
+          const on = lit > 0.02 && lit < 0.02 + 900 / span;
+          w.classList.toggle('alt', on);
+          if (on) { w.textContent = Math.random() < 0.85 ? w.dataset.alt : w.dataset.real; continue; }
+        }
         const hit = g > 0.05 && Math.random() < 0.28 * g;
         w.textContent = hit ? Array.from(w.dataset.real, (c) => (Math.random() < 0.6 ? GLYPHS[(Math.random() * GLYPHS.length) | 0] : c)).join('') : w.dataset.real;
       }
@@ -349,7 +434,10 @@ function age(x, y, z) {
   if (z > 0) z += 0.006 * b * Math.min(1, z / 0.06);
   return [x, y, z];
 }
-const INK = '#050506';                              // the whole head, wire and features, one black
+const INK = '#050506';                              // the eyes' black
+// It hangs in a fog: the wire is only a little darker than the void's haze, the near side a touch darker than the far,
+// so the eyes, the lit grin and the sparks are most of what you see of it.
+const FOG = ['#222c30', '#2a3539', '#323e43', '#39464b', '#404e53', '#47555a', '#4d5c61', '#536368'];
 
 // ── faces under the face ────────────────────────────────────────────────────
 // The other sculpted heads share this mesh's topology, so the wire can blend into one and back: it wears people.
@@ -377,9 +465,9 @@ const GROUP = 24;                                   // edges that come away toge
 
 function drawHead(b, W, now, M, flick, eye, XP, FX) {
   const { quad, lin, MAT } = mesh, E = MAT.EMISSIVE;
-  const line = lin(INK);
+  const line = lin(FOG[1]), fogs = FOG.map(lin);
   const { P, E: ED, mid, scale } = wireOf(), n = P.length / 3;
-  const r = 0.016;                                 // metres: half a line's width
+  const r = 0.012;                                 // metres: half a line's width
   const mask = maskAt(now), gl = FX?.glitch || 0, gen = Math.floor(now / 110);
   // every point into the world once, the jaw dropped to open the mouth: below the lips, at the front, most at the chin
   const X = new Float32Array(n * 3), hole = new Uint8Array(n);
@@ -415,7 +503,15 @@ function drawHead(b, W, now, M, flick, eye, XP, FX) {
     ox[0] = k * Math.sin(v) * Math.cos(u); ox[1] = k * Math.cos(v); ox[2] = k * Math.sin(v) * Math.sin(u);
     return ox;
   };
-  for (let e = 0; e < ED.length; e += 2) {
+  let d0 = Infinity, d1 = 0;
+  for (let i = 0; i < n; i += 7) { const d = Math.hypot(X[i * 3] - ex, X[i * 3 + 1] - ey, X[i * 3 + 2] - ez); if (d < d0) d0 = d; if (d > d1) d1 = d; }
+  const dk = (FOG.length - 1) / Math.max(0.1, d1 - d0);
+  // far to near: it's drawn over the room with no depth test (gl/interiors.js `over`), so its back must go down first
+  const ne = ED.length / 2, ord = new Uint32Array(ne), dist = new Float32Array(ne);
+  for (let k = 0; k < ne; k++) { const a = ED[k * 2] * 3; ord[k] = k; dist[k] = (X[a] - ex) ** 2 + (X[a + 1] - ey) ** 2 + (X[a + 2] - ez) ** 2; }
+  ord.sort((p, q) => dist[q] - dist[p]);
+  for (let k = 0; k < ne; k++) {
+    const e = ord[k] * 2;
     if (hole[ED[e]] || hole[ED[e + 1]]) continue;
     const a = ED[e] * 3, c = ED[e + 1] * 3;
     let Ax = X[a], Ay = X[a + 1], Az = X[a + 2], Bx = X[c], By = X[c + 1], Bz = X[c + 2];
@@ -425,7 +521,7 @@ function drawHead(b, W, now, M, flick, eye, XP, FX) {
     let wx = dy * vz - dz * vy, wy = dz * vx - dx * vz, wz = dx * vy - dy * vx;
     const l = Math.hypot(wx, wy, wz) || 1; wx *= r / l; wy *= r / l; wz *= r / l;
     const vl = Math.hypot(vx, vy, vz) || 1;
-    quad(b, [Ax + wx, Ay + wy, Az + wz], [Ax - wx, Ay - wy, Az - wz], [Bx - wx, By - wy, Bz - wz], [Bx + wx, By + wy, Bz + wz], [-vx / vl, -vy / vl, -vz / vl], line, E);
+    quad(b, [Ax + wx, Ay + wy, Az + wz], [Ax - wx, Ay - wy, Az - wz], [Bx - wx, By - wy, Bz - wz], [Bx + wx, By + wy, Bz + wz], [-vx / vl, -vy / vl, -vz / vl], fogs[Math.max(0, Math.min(FOG.length - 1, Math.round((vl - d0) * dk)))], E);
   }
   drawFeatures(b, W, M, mid, scale, line, E, ex, ey, ez, XP);
   crackle(b, X, ED, now, ex, ey, ez, FX);
@@ -448,8 +544,10 @@ function crackle(b, X, ED, now, ex, ey, ez, FX) {
   const { quad, lin, MAT } = mesh, E = MAT.EMISSIVE;
   const talk = FX?.talk || 0, dis = FX?.dis || 0, gl = FX?.glitch || 0;
   const { L, used } = adjOf(ED, X.length / 3);
-  const N = Math.round(34 + 60 * talk + 30 * dis + 110 * gl);
-  const core = [lin('#f2fbff'), lin('#bfeaff'), lin('#e6dcff')], glow = [lin('#1f8fff'), lin('#2bd2ff'), lin('#7a3cff')];
+  // enough of them, all the time, that the sparks draw its shape out of the fog; in the room grid's own light
+  const N = Math.round(90 + 60 * talk + 30 * dis + 110 * gl);
+  const hot = (h, k) => lin(h).map((v) => v * k);   // over 1, as a lamp's is, so the sparks burn in the grid's colour and never read dark
+  const core = [hot('#f4ffff', 2.5), hot('#dcfbff', 2.5), hot('#c8f4fa', 2.5)], glow = [hot('#6fd8e6', 2.2), hot('#4fc4d6', 2.2), hot('#8fe6ef', 2.2)];
   const strip = (A, B, r, col, lift) => {
     const vx = A[0] - ex, vy = A[1] - ey, vz = A[2] - ez, vl = Math.hypot(vx, vy, vz) || 1;
     const lx = -vx / vl * lift, ly = -vy / vl * lift, lz = -vz / vl * lift;   // lifted toward the eye, off the wire
@@ -688,8 +786,11 @@ export function collapseTick(r, now, eye) {
   // the head: down through the ceiling, hanging in the middle of the room facing you, back up when it's done
   if (!speech) { rushFx(0); omenFx(0, 0, now); (r.room || r).archGain = 1; gaze = null; r.headExtra = null; r.ceilOff = false; r.headAt = null; return; }
   const t = now - speech.t0;
-  if (t > speech.end + 3500) { rushFx(0); omenFx(0, 0, now); speech = null; (r.room || r).archGain = 1; gaze = null; r.headExtra = null; r.ceilOff = false; r.headAt = null; return; }
-  const down = Math.min(1, t / speech.descend), up2 = Math.max(0, (t - speech.end) / 3500);
+  if (t > speech.end + speech.up) { if (!speech.bellsOut) bellsOut(1); rushFx(0); omenFx(0, 0, now); speech = null; (r.room || r).archGain = 1; gaze = null; r.headExtra = null; r.ceilOff = false; r.headAt = null; return; }
+  const down = Math.min(1, t / speech.descend), up2 = Math.max(0, (t - speech.end) / speech.up);
+  // the bells go with it: faded out over the whole rise, from the moment it starts up
+  if (up2 > 0 && archHeadUpAt == null) archHeadUpAt = now;
+  if (up2 > 0 && !speech.bellsOut) { speech.bellsOut = true; bellsOut(speech.up / 1000); }
   const ez = (x) => 1 - (1 - x) ** 3;
   // its speed as a share of its fastest (the ease's slope), coming down and going back up, drives the blur
   omenFx(Math.min(1, t / 1500) * (1 - Math.min(1, up2 * 1.5)), (lips && mouthAt(lips.track, (now - lips.t0) / 1000)?.open) || 0, now);
@@ -698,8 +799,15 @@ export function collapseTick(r, now, eye) {
   // interiors-near.js cuts the room below its ceiling, and the head's batch is drawn uncut, `over`)
   // pitched face-down its lowest point drops by up to its whole half-diagonal (ry and rz), not just ry
   const hang = (r.L.h || 3) + Math.hypot(HEAD.ry, HEAD.rz) + 1, from = hang + 18;
-  const cy = from + (hang - from) * ez(down) + (from - hang) * up2 * up2 + 0.08 * Math.sin(now / 900);
+  const cy = from + (hang - from) * ez(down) + (from - hang) * up2 ** 1.5 + 0.08 * Math.sin(now / 900);
   let cu = 0, cv = (r.L.d || 12) / 2;
+  // drawn toward you over the room (two-fifths of the way, up to 4 m), so its chin hangs in front of you, not off
+  // the top of the view behind the ceiling's lines; fixed once it's down, so it doesn't chase you
+  if (pm) {
+    const l0 = eye && r.L.local ? r.L.local(eye) : null;
+    if (l0 && !speech.at) { const dx = l0[0] - cu, dz = l0[1] - cv, l = Math.hypot(dx, dz) || 1, k = Math.min(7, l * 0.65) / l; speech.at = [cu + dx * k, cv + dz * k]; }
+    if (speech.at) [cu, cv] = speech.at;
+  }
   if (set) {
     // two metres behind the set, on the far side from where you sit
     const loc0 = eye && r.L.local ? r.L.local(eye) : null;

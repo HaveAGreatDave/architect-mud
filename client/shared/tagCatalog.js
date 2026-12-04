@@ -649,6 +649,8 @@
 
     is_interior: { label: 'Interior', shape: 'flag', scope: 'zone', group: 'Zone: Structure',
       help: 'Indoors — weather/temperature/lighting use the interior model.' },
+    relog_to: { label: 'Relog To', shape: 'ref', refTable: 'zones', scope: 'zone', group: 'Zone: Structure',
+      help: "Not a room to wake up in: a player who logs in while saved here (or in an instance of it) is put in this zone instead. The intro's Lattice, Broadcast and Collapse send you back to the Inbetween, so a reconnect replays the prologue." },
     is_dreamzone: { label: 'Dreamzone', shape: 'flag', scope: 'zone', group: 'Zone: Structure', runtime: true,
       help: "RETIRED — don't use. Marked the old SHARED authored dreamzones, where two people on the same drug met each other inside the hallucination. Every dream and trip is instanced now (private, RAM-only rooms). Kept only so the login rescue still recognises a legacy row." },
     is_apartment: { label: 'Apartment', shape: 'flag', scope: 'zone', group: 'Zone: Structure',
@@ -934,7 +936,7 @@
     truck_fuel: { label: 'Truck Fuel', shape: 'flag', scope: 'zone', group: 'Zone: Flight',
       help: 'A diesel pump a truck can `fuel` at. Redundant on a tile whose building_type is already fuel_yard — this is for a depot that keeps a pump without being one.' },
     dealer_stock: { label: 'Dealer Stock', shape: 'text', scope: 'zone', group: 'Zone: Flight',
-      help: 'On a field\'s tile: the one segment its dealer and hire desk offer. Only aircraft_types rows whose data.segment is this word are listed (plugins/flight state.js acquirableTypes), on top of the fuel rule. The hover car dealership\'s is hover_car. Absent, the field offers everything it can fuel.' },
+      help: 'On a field\'s tile: the segments its dealer and hire desk offer, one word or several split by commas (hover_car, hover_bike). Only aircraft_types rows whose data.segment is one of them are listed (plugins/flight state.js acquirableTypes), on top of the fuel rule. The hover car dealership\'s is hover_car. Absent, the field offers everything it can fuel.' },
     dealer_desk: { label: 'Dealer Desk', shape: 'flag', scope: 'furniture', group: 'Zone: Flight',
       help: 'A dealership\'s sales desk: it offers Showroom on examine and on the Room Stage\'s card, which deals the field\'s counter (the showroom verb, plugins/flight). The room must name its field with hangar_ramp.' },
     hangar_interior: { label: 'Hangar Interior', shape: 'flag', scope: 'zone', group: 'Zone: Flight',

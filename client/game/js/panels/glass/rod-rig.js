@@ -63,7 +63,8 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
   const cx = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0);
   const cy = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
   const W = (x, y, z) => [x - cx, y - cy, z];
-  const G = boatGeom(BOAT_ROWS[R.typeId] || BOAT_ROWS[v.cls] || BOAT_ROWS.skiff || BOAT_ROWS.hydro);
+  // `R.geom` seats him on something that isn't a boat: a hover bike's saddle (hover-bikes.js `rider`).
+  const G = R.geom || boatGeom(BOAT_ROWS[R.typeId] || BOAT_ROWS[v.cls] || BOAT_ROWS.skiff || BOAT_ROWS.hydro);
   const mpu = G.helm.mPerUnit;
   const b = (R.bearing || 0) * Math.PI / 180, cb = Math.cos(b), sb = Math.sin(b);
   const chase = !!(v.external && env.hull);
@@ -577,7 +578,7 @@ export function drawBoatCrews(ctx, cam, v, now, sink, hulls) {
     }
     C.seen = now;
     const vv = { external: true, mapCenter: v.mapCenter || { x: 0, y: 0 }, mapOffset: v.mapOffset, cls: h.cls, hour: v.hour,
-      rod: { typeId: h.cls, bearing: 0, anim: C.anim, look: C.look, pilot: true } };
+      rod: { typeId: h.cls, bearing: 0, anim: C.anim, look: C.look, pilot: true, geom: h.geom || null } };
     drawRodRig(ctx, cam, vv, now, { sink, hull: h, pool: C.pool });
   }
   // A boat that's gone keeps nothing.

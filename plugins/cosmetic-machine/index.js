@@ -25,7 +25,7 @@
 import { query } from '../../server/models/db.js';
 import { getZoneFurniture } from '../../server/engine/world.js';
 import { randomAppearance } from '../../server/engine/appearance.js';
-import { swapDefaultUnderwear } from '../../server/engine/new-player.js';
+import { swapDefaultUnderwear, ensureUnderwear } from '../../server/engine/new-player.js';
 import { isMisActive, SEXUALITIES } from '../../server/engine/mis.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { registerAction } from '../../server/engine/actions.js';
@@ -233,7 +233,15 @@ async function cmdMorphex(args, raw, player) {
   }
   // The podium's print (client room-podium.js): `printing` before its orders, `printed` once the body's made and the
   // terminal has said so, so whoever reacts to a change (the prologue's attendant) can wait for the picture. RAM only.
-  if (sub === 'printing') { player._morphPrinting = Date.now(); return null; }
+  if (sub === 'printing') {
+    player._morphPrinting = Date.now();
+    // whatever was chosen, kept body or new, it comes off the podium in underwear (the print draws it so)
+    if (await ensureUnderwear(player.id, player.biological_sex)) {
+      const { recomputeEquipped } = await import('../../server/engine/commands/inventory.js');
+      await recomputeEquipped(player).catch(() => {});
+    }
+    return null;
+  }
   if (sub === 'printed') {
     if (!player._morphPrinting) return null;
     player._morphPrinting = 0;
@@ -255,7 +263,8 @@ async function cmdMorphex(args, raw, player) {
 
     const newApp = randomAppearance(newSex);
     const oldSex = player.biological_sex;
-    if (!isMisActive(player)) await swapDefaultUnderwear(player.id, oldSex, newSex);
+    // MIS or not: everyone leaves the terminal in the default set for their sex (only the default set is swapped)
+    await swapDefaultUnderwear(player.id, oldSex, newSex);
     player.biological_sex = newSex;
     player.appearance_data = newApp.appearance_data;
     await applyCharge(player, cost);

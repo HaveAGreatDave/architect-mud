@@ -1118,13 +1118,16 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
     // unlit, shimmering and gone at a steep enough angle (uMode 8), that much of it. Cheap to call every frame.
     function setDecals(list) {
       const ls = (list || []).filter((d) => d && d.key && d.src && Array.isArray(d.quad) && d.quad.length === 4);
-      const keep = new Set(ls.map((d) => d.key));
+      // a decal may share its texture with others by `tex` (a holosign's word drawn as a stack of slices: one upload
+      // for the lot, not one per slice); without it, its key is its texture's
+      const tk = (d) => d.tex || d.key;
+      const keep = new Set(ls.map(tk));
       for (const [k, v] of decalTex) if (!keep.has(k)) { gl.deleteTexture(v.t); decalTex.delete(k); }
       ls.forEach((d) => {
-        const had = decalTex.get(d.key);
+        const had = decalTex.get(tk(d));
         if (!had || had.src !== d.src || had.w !== d.src.width || had.h !== d.src.height) {
           if (had) gl.deleteTexture(had.t);
-          decalTex.set(d.key, { t: texture(d.src, { repeat: false }), src: d.src, w: d.src.width, h: d.src.height });
+          decalTex.set(tk(d), { t: texture(d.src, { repeat: false }), src: d.src, w: d.src.width, h: d.src.height });
         } else if (d.fresh) {
           // a live screen (a vitals monitor, the scoreboard) repaints often: it drops its mips once and is read at
           // full size from then on, rather than rebuilding the whole chain on every repaint
@@ -1145,7 +1148,10 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
           data.set([p[0], p[1], p[2], n[0], n[1], n[2], uv[c][0], uv[c][1], k, k, k, d.oneSided ? 4 : 13], o);
           o += STRIDE;
         }
-        decalRuns.push({ key: d.key, first: i * 6, glow: d.glow != null, foil: d.glow == null && d.foil != null });
+        // neighbours on one texture and in one pass are one draw
+        const run = { key: tk(d), first: i * 6, n: 6, glow: d.glow != null, foil: d.glow == null && d.foil != null }, last = decalRuns[decalRuns.length - 1];
+        if (last && last.key === run.key && last.glow === run.glow && last.foil === run.foil && last.first + last.n === run.first) last.n += 6;
+        else decalRuns.push(run);
       });
       upload(decals, { data, n: ls.length * 6 });
     }
@@ -1497,19 +1503,19 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
             gl.uniform1i(LIT.u('uMode'), 6);
             gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.depthFunc(gl.LEQUAL);
             gl.bindVertexArray(decals.vao);
-            for (const r of decalRuns) { const d = !r.glow && !r.foil && decalTex.get(r.key); if (!d) continue; gl.bindTexture(gl.TEXTURE_2D, d.t); gl.drawArrays(gl.TRIANGLES, r.first, 6); }
+            for (const r of decalRuns) { const d = !r.glow && !r.foil && decalTex.get(r.key); if (!d) continue; gl.bindTexture(gl.TEXTURE_2D, d.t); gl.drawArrays(gl.TRIANGLES, r.first, r.n); }
             // foil over the paint, blended the same way (the frame's alpha left alone)
             if (decalRuns.some((r) => r.foil)) {
               gl.uniform1i(LIT.u('uMode'), 8);
               gl.uniform1f(LIT.u('uFoilT'), ((light.now ?? performance.now()) / 1000) % 1000);
               gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-              for (const r of decalRuns) { const d = r.foil && decalTex.get(r.key); if (!d) continue; gl.bindTexture(gl.TEXTURE_2D, d.t); gl.drawArrays(gl.TRIANGLES, r.first, 6); }
+              for (const r of decalRuns) { const d = r.foil && decalTex.get(r.key); if (!d) continue; gl.bindTexture(gl.TEXTURE_2D, d.t); gl.drawArrays(gl.TRIANGLES, r.first, r.n); }
             }
             // then the light off them, added (and the frame's alpha left as it is, or a glow would open a hole to the street)
             if (decalRuns.some((r) => r.glow)) {
               gl.uniform1i(LIT.u('uMode'), 7);
               gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-              for (const r of decalRuns) { const d = r.glow && decalTex.get(r.key); if (!d) continue; gl.bindTexture(gl.TEXTURE_2D, d.t); gl.drawArrays(gl.TRIANGLES, r.first, 6); }
+              for (const r of decalRuns) { const d = r.glow && decalTex.get(r.key); if (!d) continue; gl.bindTexture(gl.TEXTURE_2D, d.t); gl.drawArrays(gl.TRIANGLES, r.first, r.n); }
             }
             gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
           }

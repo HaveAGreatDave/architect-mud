@@ -28,6 +28,7 @@
 import { neckFlare, headMesh, hairMesh, skullPoint, facePoint, hairlineAt, spline, weightedFace, hdFace, EYE, NECK, NECK_SCULPT, SCULPT_HEADS, HAIRLINE_SCULPT, FACE, ZC, HAIR_STYLES, skulletHair, softFace, tunedFace, FACE_STYLES } from './actor-head.js';
 import { misScales, shapeScales } from '../../../shared/morphex-catalog.js';
 import { formNormals, faceDesigned } from './form-normals.js';
+import { footballRing, footballRed } from '../../../shared/football-helmet.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -1075,7 +1076,7 @@ function armRelief(y, c, s) {
   d -= 0.004 * smooth(0.3, 0.8, s) * gx(y - 1.108, 0.012);                                // the elbow's crease
   d += 0.004 * smooth(0.4, 0.9, -s) * gx(y - 1.1, 0.014);                                 // and its point
   d += 0.0025 * smooth(-0.2, 0.6, (c + s) * 0.7) * gx(y - 1.045, 0.04);                   // the forearm's swell (6 mm read as Popeye's; the biceps keeps its 8)
-  d += 0.002 * smooth(0.1, 0.9, -(c + s) * 0.7) * gx(y - 0.886, 0.018);                   // the wrist bone (3 mm over 1 cm read as a sharp nub)
+  d += 0.0015 * smooth(-0.3, 0.9, -(c + s) * 0.7) * gx(y - 0.886, 0.03);                  // the wrist bone (2 mm over 1.8 cm still read as a spike, David 2026-12-02: lower, longer, wider round)
   return d;
 }
 function legRelief(y, c, s) {
@@ -1899,16 +1900,28 @@ function handSculpt(side, level) {
   // (its first ring is the forearm's last: as thick, and centred where the forearm is, so the wrist is one line. It
   // started 8 mm inboard of the forearm and 9 mm thinner, a step all the way round the inside of the wrist. From there
   // it thins to a palm and its back rounds over: a hand's back is a low arch from the index knuckle to the little one)
-  for (const t of fine ? [0, 0.1, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92, 1] : [0, 0.25, 0.5, 0.75, 0.92, 1]) {
-    // (wb: the wrist, as broad as the forearm's end it meets, narrowing to the palm by a quarter of the way down; the
+  // (two more rings at the heel, and the wrist's narrowing spread over half the palm: it went from the forearm's
+  // round to the palm's flat in one 2 cm step, and the heel's edge came to a point, David 2026-12-03)
+  for (const t of fine ? [0, 0.05, 0.1, 0.16, 0.22, 0.29, 0.36, 0.5, 0.64, 0.78, 0.92, 1] : [0, 0.12, 0.25, 0.5, 0.75, 0.92, 1]) {
+    // (wb: the wrist, as broad as the forearm's end it meets, narrowing to the palm by a third of the way down; the
     // forearm stood 3 to 4 mm proud of it, a step round the back and front of every bare wrist)
-    const wb = 1 - smooth(0, 0.3, t);
-    const wr = 1 - smooth(0, 0.4, t), y0 = 0.868 - HAND_PALM * t + (t === 0 ? 0.0085 : 0), rz = (0.0265 - 0.0015 * wr + 0.0115 * smooth(0, 0.65, t)) * (1 - 0.07 * smooth(0.82, 1, t)) + 0.0048 * wb, rx = 0.0155 - 0.003 * t + 0.0033 * wr + 0.003 * wb, cz = -0.004 + 0.005 * t, ring = [];
+    const wb = 1 - smooth(0, 0.4, t);
+    const wr = 1 - smooth(0, 0.5, t), y0 = 0.868 - HAND_PALM * t + (t === 0 ? 0.0085 : 0), rz = (0.0265 - 0.0015 * wr + 0.0115 * smooth(0, 0.65, t)) * (1 - 0.07 * smooth(0.82, 1, t)) + 0.0048 * wb, rx = 0.0155 - 0.003 * t + 0.0033 * wr + 0.003 * wb, cz = -0.004 + 0.005 * t, ring = [];
     for (let j = 0; j < pc; j++) {
       const a = (j / pc) * TAU, c = Math.cos(a), s = Math.sin(a), z = cz + rz * se(s, 2.5 - 0.4 * wr - 0.5 * smooth(0.8, 1, t));
       let px = rx * se(c, 2.5 - 0.4 * wr) - 0.0028 * wr;
       if (c > 0) px += 0.0022 * smooth(0.15, 0.6, t) * (1 - ((z - cz) / rz) ** 2) * c;             // the back's arch
       if (c < 0) px += 0.002 * gx(t - 0.5, 0.22) * (1 - ((z - cz) / rz) ** 2) * c * -1;              // and the palm's hollow
+      if (c < 0) {
+        // the palm's own pads: the heel's outer pad down the little finger's side, a pad under each knuckle with a
+        // dip between, and the crease across under them (the palm was one smooth dish)
+        const zn = (z - cz) / rz, pc2 = -c;
+        let pad = 0.0026 * gx(zn + 0.55, 0.3) * gx(t - 0.4, 0.2);
+        for (const f of F) pad += 0.0014 * gx(z - f.z, 0.0055) * gx(t - 0.9, 0.06);
+        pad -= 0.0011 * gx(t - 0.8, 0.025) * smooth(-0.9, -0.3, zn);
+        pad -= 0.0008 * gx(zn - 0.1, 0.12) * gx(t - 0.45, 0.25);
+        px -= pad * pc2;
+      }
       // the knuckles: each its own bump, a dip between each two. They were 2.6 mm high and 6.5 mm wide on knuckles
       // 17 mm apart, so they ran together into one roll across the back of a fist.
       if (c > 0) {
@@ -3772,48 +3785,58 @@ function specsMesh(Lv, fs) {
   tubeAlong(M, [[ix, y + 0.003, zAt(ex) - 0.001], [ix * 0.4, y + 0.0055, bz], [-ix * 0.4, y + 0.0055, bz], [-ix, y + 0.003, zAt(-ex) - 0.001]], [R, R, R, R], n, wt, [0, 1, 0], 1, FIG_PIECE.goggles);
   return M;
 }
+// The football helmet, as on its item card (gl/item-models.js helmet): a green ellipsoid shell from the crown down
+// to the jaw (`th` up to 0.8 pi) with one red stripe over the crown front to back (client/shared/football-helmet.js),
+// the face cut out of its front below the brow. Each ring is laid so the stripe's edges fall on its points, so the
+// colours part on a clean line. The red is a part of its own in the salvage slot, which nothing else on a head
+// under a helmet uses (room-people.js puts it). Rigid on the head bone.
+// The face mask is anchored to the shell: two side posts on the shell's surface at the edge of the face opening,
+// three bars from post to post that swing forward clear of the nose and chin, and three uprights across them.
+function footballHelmet(F, Lv) {
+  const hd = Lv.name === 'hd', sm = hd ? 4 : 2, sn = hd ? 14 : 7, nu = 2 * sm + 2 * sn, nv = hd ? 14 : 8, wt = [[B.head, 1]];
+  const [cx, cy, cz] = F.c, [rx, ry, rz] = F.r, TH = Math.PI * 0.8;
+  const at = (th, ph) => [cx + Math.sin(th) * Math.sin(ph) * rx, cy + Math.cos(th) * ry, cz + Math.sin(th) * Math.cos(ph) * rz];
+  const red = newPart('hatStripe', FIG_SLOT.salvage), S = newPart('hat', FIG_SLOT.hat);
+  const BROW = 1.652, open = (p) => p[1] < BROW && p[2] > cz && Math.abs(Math.atan2(p[0], p[2] - cz)) < 0.62;
+  // every ring in both parts, and each quad (and each crown fan triangle) to the part its column is
+  const rings = [red, S].map((M) => { const R = []; for (let j = 1; j <= nv; j++) { const th = (j / nv) * TH; R.push(footballRing(th, sm, sn).map((ph) => addV(M, at(th, ph), wt, FIG_PIECE.hat))); } return { M, R, top: addV(M, at(0, 0), wt, FIG_PIECE.hat) }; });
+  const PT = (i) => [S.P[i * 3], S.P[i * 3 + 1], S.P[i * 3 + 2]], GR = rings[1].R;
+  for (let k = 0; k < nu; k++) {
+    const { M, R, top } = rings[footballRed(k, sm, sn) ? 0 : 1], k1 = (k + 1) % nu;
+    M.I.push(top, R[0][k1], R[0][k]);
+    for (let j = 0; j < nv - 1; j++) {
+      const q = [GR[j][k], GR[j][k1], GR[j + 1][k], GR[j + 1][k1]].map(PT), m = [0, 1, 2].map((c) => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4);
+      if (open(m)) continue;
+      const u = R[j], l = R[j + 1];
+      M.I.push(u[k], u[k1], l[k], u[k1], l[k1], l[k]);
+    }
+  }
+  orient(red); orient(S);
+  // the mask, in the frames' slot so it's the card's white metal, not the shell's colour
+  const Mk = newPart('mask', FIG_SLOT.specs), bar = 0.0055, bu = hd ? 8 : 5, bv = hd ? 4 : 3;
+  const tube = (a, b) => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) / 2 || 1e-4, ay = d.map((v) => v / (2 * L));
+    const ax = norm3(cross(ay, Math.abs(ay[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), az = cross(ax, ay);
+    blobInto(Mk, a.map((v, i) => (v + b[i]) / 2), ax, ay, az, [bar, L + bar * 0.6, bar], bu, bv, 2, wt, FIG_PIECE.hat);
+  };
+  const line = (pts) => { for (let i = 1; i < pts.length; i++) tube(pts[i - 1], pts[i]); };
+  // a point of the cage at height y, ph round from straight ahead: on the shell (a bar's width proud of it) at the
+  // posts, PH; swung out to FRONT x the head's radius at the middle, which clears the nose and the chin
+  const PH = 0.68, FRONT = 1.22, Y0 = cy + Math.cos(TH) * ry + 0.008;
+  const kOf = (y) => Math.sqrt(Math.max(0, 1 - ((y - cy) / ry) ** 2));
+  const cage = (y, ph) => { const w = Math.cos((Math.min(1, Math.abs(ph) / PH) * Math.PI) / 2) ** 0.7, m = kOf(y) * (1 + bar / rz * 1.6) * (1 - w) + FRONT * w; return [cx + Math.sin(ph) * rx * m, y, cz + Math.cos(ph) * rz * m]; };
+  const seg = hd ? 10 : 6, BARS = [1.636, 1.598, Y0];
+  for (const y of BARS) { const p = []; for (let i = 0; i <= seg; i++) p.push(cage(y, -PH + (2 * PH * i) / seg)); line(p); }
+  // the posts down the shell from the brow to the jaw, and the uprights across the bars
+  for (const sd of [-1, 1]) { const p = []; for (let i = 0; i <= 4; i++) p.push(cage(BROW - 0.004 + ((Y0 - BROW + 0.004) * i) / 4, sd * PH)); line(p); }
+  for (const ph of [-0.26, 0, 0.26]) line(BARS.map((y) => cage(y, ph)));
+  orient(Mk);
+  return [S, red, Mk];
+}
 // A cap's peak (FIGURE_HATS `bill`): rooted round the crown's front at the bill's height, reaching `out` past it at
 // the middle and nothing at the ends, so its outline is a crescent; the sides curved down (`bend`), the whole tipped
 // down a little (`tilt`). Each ring across it is a closed loop, top surface then underside (FIG_PIECE.billUnder,
 // which takes the cap's `hat_under` colour), and the front edge is capped.
-// The football helmet: an ellipsoid shell from the crown down to the jaw (`th` up to 0.8 pi), with the face cut out
-// of its front below the brow, and a face mask of three curved bars and a centre post on two side posts at the
-// ears. Rigid on the head bone, in the hat's slot.
-function footballHelmet(F, Lv) {
-  const M = newPart('hat', FIG_SLOT.hat), hd = Lv.name === 'hd', nu = hd ? 28 : 14, nv = hd ? 14 : 8, wt = [[B.head, 1]];
-  const [cx, cy, cz] = F.c, [rx, ry, rz] = F.r, TH = Math.PI * 0.8;
-  const at = (th, ph) => [cx + Math.sin(th) * Math.sin(ph) * rx, cy + Math.cos(th) * ry, cz + Math.sin(th) * Math.cos(ph) * rz];
-  const top = addV(M, at(0, 0), wt, FIG_PIECE.hat), rings = [];
-  for (let j = 1; j <= nv; j++) { const ring = []; for (let k = 0; k < nu; k++) ring.push(addV(M, at((j / nv) * TH, (k / nu) * TAU), wt, FIG_PIECE.hat)); rings.push(ring); }
-  capFan(M, rings[0], top, true);
-  // the face opening: in front (ph within 0.62 rad of straight ahead) and below the brow
-  const BROW = 1.652, open = (p) => p[1] < BROW && p[2] > cz && Math.abs(Math.atan2(p[0], p[2] - cz)) < 0.62;
-  const P = (i) => [M.P[i * 3], M.P[i * 3 + 1], M.P[i * 3 + 2]];
-  for (let j = 0; j < rings.length - 1; j++) {
-    const u = rings[j], l = rings[j + 1];
-    for (let k = 0; k < nu; k++) {
-      const k1 = (k + 1) % nu, q = [u[k], u[k1], l[k], l[k1]].map(P), m = [0, 1, 2].map((a) => (q[0][a] + q[1][a] + q[2][a] + q[3][a]) / 4);
-      if (open(m)) continue;
-      M.I.push(u[k], u[k1], l[k], u[k1], l[k1], l[k]);
-    }
-  }
-  // the mask: bars as thin blobs along arcs in front of the face
-  const bar = 0.0055, seg = hd ? 7 : 4, bu = hd ? 8 : 5, bv = hd ? 4 : 3;
-  const tube = (a, b) => {
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) / 2 || 1e-4, ay = d.map((v) => v / (2 * L));
-    const ax = norm3(cross(ay, Math.abs(ay[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), az = cross(ax, ay);
-    blobInto(M, a.map((v, i) => (v + b[i]) / 2), ax, ay, az, [bar, L + bar * 0.6, bar], bu, bv, 2, wt, FIG_PIECE.hat);
-  };
-  const face = (y, ph) => [cx + Math.sin(ph) * (rx + 0.022), y, cz + Math.cos(ph) * (rz + 0.03)];
-  for (const y of [1.625, 1.585, 1.548]) {
-    let prev = face(y, -0.95);
-    for (let s = 1; s <= seg; s++) { const p = face(y, -0.95 + (1.9 * s) / seg); tube(prev, p); prev = p; }
-  }
-  tube(face(1.642, 0), face(1.54, 0));
-  for (const s of [-1, 1]) tube(face(1.64, s * 0.95), face(1.54, s * 0.95));
-  orient(M);
-  return M;
-}
 function hatBill(HT, Lv) {
   const BL = HT.bill, [, cyc, czc] = HT.crown[0], [rx, ry, rz] = HT.crown[1], hd = Lv.name === 'hd';
   const ns = hd ? 16 : 8, nt = hd ? 5 : 3, k = Math.sqrt(Math.max(0, 1 - ((BL.y - cyc) / ry) ** 2)), wt = [[B.head, 1]];
@@ -4283,52 +4306,6 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
       layers.torso.push(clothLayer(mr));
     }
     // a hood down, bunched behind the neck, and its drawstrings down the front
-    // a hat: its crown and brim on the head bone, in its own slot (the shoes' colour unless the look names one)
-    const HT = Lv.skin && FIGURE_HATS[hat];
-    if (HT && HT.football) {
-      parts.push(footballHelmet(HT.football, Lv));
-    } else if (HT && HT.fit) {
-      parts.push(hatShell(HT, Lv));
-      if (HT.bill) parts.push(hatBill(HT, Lv));
-    } else if (HT && (HT.crown || HT.band || HT.brim)) {
-      const M = newPart('hat', FIG_SLOT.hat), nu = Lv.name === 'hd' ? 24 : 12, nv = Lv.name === 'hd' ? 12 : 6;
-      for (const k of ['crown', 'band', 'brim']) if (HT[k]) blobInto(M, HT[k][0], [1, 0, 0], [0, 1, 0], [0, 0, 1], HT[k][1], nu, nv, HT[k][2], [[B.head, 1]], FIG_PIECE.hat);
-      if (HT.bill && HT.crown) parts.push(hatBill(HT, Lv));
-      parts.push(M);
-    }
-    // a scarf: a loop (or two) round the neck over the collar, and a tail down the front, in the shirt's colour
-    const SC = Lv.skin && FIGURE_SCARVES[scarf];
-    if (SC) {
-      const M = newPart('scarf', FIG_SLOT.shirt), n = Lv.name === 'hd' ? 10 : 6;
-      for (let w = 0; w < SC.wrap; w++) {
-        const y = 1.462 - w * 0.03, N = neckAt(y, NK), path = [];
-        for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI * 2; path.push([Math.sin(a) * (N.rx + SC.r * 0.9), y + 0.006 * Math.cos(a * 2), N.cz + Math.cos(a) * (N.rz + SC.r * 0.9)]); }
-        tubeAlong(M, path, path.map(() => SC.r), n, TORSO_CHAIN(1.45), [0, 1, 0], 0.6, FIG_PIECE.scarf);
-      }
-      if (SC.tail) {
-        // one end down the front off to the side, or two either side of the middle, the right one longer
-        const ends = SC.ends === 2 ? [[0.8, 1], [-0.8, 0.86]] : [[0.35, 1]], er = SC.endR || SC.r;
-        for (const [dx, len] of ends) {
-          const path = [0, 0.25, 0.5, 0.75, 1].map((t) => { const y = 1.45 - t * SC.tail * len, pts = ringOf(layers, 'torso', Math.max(T_TORSO.lo + 0.01, y)), o = [0, torsoSection(Math.max(T_TORSO.lo, y)).cz], d = norm2([dx, 1]), r = pts ? rayOut(hull2(pts), o, d) : 0.1; return [o[0] + d[0] * (r + SC.r), y, o[1] + d[1] * (r + SC.r)]; });
-          tubeAlong(M, path, path.map((_, i) => er * (1 - 0.15 * i / 4)), n, TORSO_CHAIN(1.3), [1, 0, 0], 0.45, FIG_PIECE.scarf);
-        }
-      }
-      parts.push(M);
-    }
-    // a chain: round the base of the neck at the back, lying on the chest and dipping to the breastbone in front,
-    // in the glasses' frame slot (gl/room-people.js gives it the chain's colour)
-    if (chain && Lv.skin) {
-      const M = newPart('chain', FIG_SLOT.specs), cr = 0.0032, path = [];
-      for (let i = 0; i <= 32; i++) {
-        const a = (i / 32) * Math.PI * 2, f = ((1 + Math.cos(a)) / 2) ** 2, y = 1.448 - 0.1 * f, d = [Math.sin(a), Math.cos(a)];
-        const N = neckAt(y, NK), rn = 1 / Math.hypot(d[0] / (N.rx + 0.006), d[1] / (N.rz + 0.006));
-        const pts = y < 1.44 ? ringOf(layers, 'torso', Math.max(T_TORSO.lo + 0.01, y)) : null, o = [0, pts ? torsoSection(y).cz : N.cz];
-        const rr = (pts ? rayOut(hull2(pts), o, d) : rn) + cr + 0.002;
-        path.push([o[0] + d[0] * rr, y, o[1] + d[1] * rr]);
-      }
-      tubeAlong(M, path, path.map(() => cr), Lv.name === 'hd' ? 6 : 4, TORSO_CHAIN(1.42), [0, 1, 0], 0.5, FIG_PIECE.chain);
-      parts.push(M);
-    }
     if (C.hood && Lv.skin) {
       const M = newPart('hood', FIG_SLOT.top);
       blobInto(M, [0, 1.425, -0.112], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.1, 0.07, 0.05], Lv.name === 'hd' ? 18 : 10, Lv.name === 'hd' ? 10 : 6, 2.4, TORSO_CHAIN(1.43), FIG_PIECE.hood);
@@ -4343,6 +4320,52 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
       }
       parts.push(S);
     }
+  }
+  // (worn with a shirt or without) a hat: its crown and brim on the head bone, in its own slot (the shoes' colour unless the look names one)
+  const HT = Lv.skin && FIGURE_HATS[hat];
+  if (HT && HT.football) {
+    parts.push(...footballHelmet(HT.football, Lv));
+  } else if (HT && HT.fit) {
+    parts.push(hatShell(HT, Lv));
+    if (HT.bill) parts.push(hatBill(HT, Lv));
+  } else if (HT && (HT.crown || HT.band || HT.brim)) {
+    const M = newPart('hat', FIG_SLOT.hat), nu = Lv.name === 'hd' ? 24 : 12, nv = Lv.name === 'hd' ? 12 : 6;
+    for (const k of ['crown', 'band', 'brim']) if (HT[k]) blobInto(M, HT[k][0], [1, 0, 0], [0, 1, 0], [0, 0, 1], HT[k][1], nu, nv, HT[k][2], [[B.head, 1]], FIG_PIECE.hat);
+    if (HT.bill && HT.crown) parts.push(hatBill(HT, Lv));
+    parts.push(M);
+  }
+  // a scarf: a loop (or two) round the neck over the collar, and a tail down the front, in the shirt's colour
+  const SC = Lv.skin && FIGURE_SCARVES[scarf];
+  if (SC) {
+    const M = newPart('scarf', FIG_SLOT.shirt), n = Lv.name === 'hd' ? 10 : 6;
+    for (let w = 0; w < SC.wrap; w++) {
+      const y = 1.462 - w * 0.03, N = neckAt(y, NK), path = [];
+      for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI * 2; path.push([Math.sin(a) * (N.rx + SC.r * 0.9), y + 0.006 * Math.cos(a * 2), N.cz + Math.cos(a) * (N.rz + SC.r * 0.9)]); }
+      tubeAlong(M, path, path.map(() => SC.r), n, TORSO_CHAIN(1.45), [0, 1, 0], 0.6, FIG_PIECE.scarf);
+    }
+    if (SC.tail) {
+      // one end down the front off to the side, or two either side of the middle, the right one longer
+      const ends = SC.ends === 2 ? [[0.8, 1], [-0.8, 0.86]] : [[0.35, 1]], er = SC.endR || SC.r;
+      for (const [dx, len] of ends) {
+        const path = [0, 0.25, 0.5, 0.75, 1].map((t) => { const y = 1.45 - t * SC.tail * len, pts = ringOf(layers, 'torso', Math.max(T_TORSO.lo + 0.01, y)), o = [0, torsoSection(Math.max(T_TORSO.lo, y)).cz], d = norm2([dx, 1]), r = pts ? rayOut(hull2(pts), o, d) : 0.1; return [o[0] + d[0] * (r + SC.r), y, o[1] + d[1] * (r + SC.r)]; });
+        tubeAlong(M, path, path.map((_, i) => er * (1 - 0.15 * i / 4)), n, TORSO_CHAIN(1.3), [1, 0, 0], 0.45, FIG_PIECE.scarf);
+      }
+    }
+    parts.push(M);
+  }
+  // a chain: round the base of the neck at the back, lying on the chest and dipping to the breastbone in front,
+  // in the glasses' frame slot (gl/room-people.js gives it the chain's colour)
+  if (chain && Lv.skin) {
+    const M = newPart('chain', FIG_SLOT.specs), cr = 0.0032, path = [];
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI * 2, f = ((1 + Math.cos(a)) / 2) ** 2, y = 1.448 - 0.1 * f, d = [Math.sin(a), Math.cos(a)];
+      const N = neckAt(y, NK), rn = 1 / Math.hypot(d[0] / (N.rx + 0.006), d[1] / (N.rz + 0.006));
+      const pts = y < 1.44 ? ringOf(layers, 'torso', Math.max(T_TORSO.lo + 0.01, y)) : null, o = [0, pts ? torsoSection(y).cz : N.cz];
+      const rr = (pts ? rayOut(hull2(pts), o, d) : rn) + cr + 0.002;
+      path.push([o[0] + d[0] * rr, y, o[1] + d[1] * rr]);
+    }
+    tubeAlong(M, path, path.map(() => cr), Lv.name === 'hd' ? 6 : 4, TORSO_CHAIN(1.42), [0, 1, 0], 0.5, FIG_PIECE.chain);
+    parts.push(M);
   }
   // the gear, over the outermost layer at its height
   if (G.belt && on.legs) {
@@ -4410,7 +4433,7 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
     // the nipples as form, for the mature layer only (`groin` set) and a bare chest: a low dome for the areola and
     // a small rounded nipple standing off it, each a blob half sunk in the torso at the bust's apex (bustApex, where
     // the shader paints the areola's tone), so the paint lands on the relief. A man's are smaller and flatter.
-    if (sculpt && groin && Lv.name === 'hd') {
+    if (sculpt && groin && (Lv.name === 'hd' || Lv.name === 'lite')) {   // (players' and NPCs' alike, at both close levels, so nobody a few steps off goes flat)
       const [x0, y0] = bustApex(bust, weight), soft = groin === 'f', bk = soft ? Math.min(1, Math.max(0, bust ?? 0.5)) : 0;
       // the player's own sizes from the MORPHEX's mature sliders (`mis`, morphex-catalog.js misTune); 1 is the figure's own
       const MK = misScales(mis);
@@ -4460,9 +4483,23 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
           const z = surfZ(s * x0, y0);
           if (z === null) continue;
           const M = newPart('nipple' + (s > 0 ? 'L' : 'R'), FIG_SLOT.skin), wt = [[B.chest, 1]];
-          // (no disc for the areola: one set facing straight ahead stood off a sloped breast like a plate. It lies flat
-          // on the breast as the shader's paint, David 2026-12-02; `ra` is kept for that paint's size to match)
-          void ra;
+          // the areola, slightly raised along the breast's own shape (David 2026-12-03): a patch whose every point is
+          // the skin's surface under it plus a low dome, its rim sunk a hair under the skin so it runs into it. (A disc
+          // set facing straight ahead stood off a sloped breast like a plate, 2026-12-02.) Closed with a back a couple
+          // of millimetres under the skin, so it's a solid orient() can face. The shader's paint colours it, at `ra`.
+          {
+            const h = soft ? 0.0016 : 0.0008, nr = 5, nu = 20, rings = [], back = [];
+            const pt = (r, a, d) => { const x = s * x0 + r * Math.cos(a), y = y0 + r * Math.sin(a), zs = surfZ(x, y) ?? z; return [x, y, zs + d]; };
+            for (let j = 1; j <= nr; j++) {
+              const r = (ra * j) / nr, q = r / ra, ring = [], bk = [];
+              for (let k = 0; k < nu; k++) { const a = (k / nu) * TAU; ring.push(addV(M, pt(r, a, h * (1 - q * q) - 0.0003), wt, FIG_PIECE.torso)); bk.push(addV(M, pt(r, a, -0.002), wt, FIG_PIECE.torso)); }
+              rings.push(ring); back.unshift(bk);
+            }
+            const top = addV(M, pt(0, 0, h - 0.0003), wt, FIG_PIECE.torso), bot = addV(M, pt(0, 0, -0.002), wt, FIG_PIECE.torso);
+            capFan(M, rings[0], top, true);
+            stitchRings(M, [...rings, ...back]);
+            capFan(M, back[back.length - 1], bot, false);
+          }
           // standing out by MK.nippleLen (misScales: 1 cm on average, up to 3 in), its base sunk 1 mm in the skin; a
           // man's is shorter
           const hl = (soft ? MK.nippleLen : 0.4 * MK.nippleLen) / 2;

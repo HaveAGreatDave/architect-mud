@@ -197,6 +197,13 @@ and the day of the year, their lines and their names. GLASS's own stars are a pr
 chart brings its own catalogue and places it through the last frame's sky camera
 (`skyProjectNow` in windshield.js). A constellation shows only when two-thirds of its stars are 3° or
 more over the horizon, and in front of you; by day the chart says to come back after dark.
+The chart isn't the telescope's alone: C held in the free camera, or K on foot (where C crouches), lays
+it over any outdoor view. Indoors it stays off (the server's indoor/outdoor reckoning, so the sky deck is out).
+
+**A telescope proper** (`scope` on the wire: `stars`, `scope: true` in the flag, or "telescope"/"refractor"
+in its label or name) looks through a round eyepiece (`.fl-scope` in styles.css), has a long lens
+(`freeCam.setLens`: opens at about 2.6x and the wheel goes to about 45x, the look slowing with it), and draws
+the moon close up from a 2048 px face (`moon-detail.js`). Binoculars and balconies stay the plain camera.
 
 ## The Under (`freelook under`)
 

@@ -26,7 +26,11 @@ const CLASS_AUDIO = {
   divebomber: { idle: [34, 62],  power: [86, 148],  wave: 'sawtooth', nm: 0.7, wind: 1.2, whine: 1, chug: 5 },   // one big turbine on a big slow prop: low blade whomp under a turbine edge
   wreck:      { idle: [47, 73],  power: [100, 150], wave: 'sawtooth', nm: 0.6, wind: 1.0, detune: 1 },
 };
-const prof = (cls) => CLASS_AUDIO[cls] || CLASS_AUDIO.prop;
+// A class with no voice of its own yet borrows one: the Hedgehog runs the Wolverine's Brakk freight
+// motors until its own (docs/proposals/hover-bikes.md, phase 4).
+const VOICE_BORROW = { hedgehog: 'wolverine' };
+const voiceCls = (cls) => VOICE_BORROW[cls] || cls;
+const prof = (cls) => CLASS_AUDIO[voiceCls(cls)] || CLASS_AUDIO.prop;
 
 // ── FlightEngine: a LIVE parameter-driven prop-engine synth (Mayfly) ──────────
 // One persistent Web-Audio node graph whose AudioParams are ramped every update from the
@@ -112,7 +116,7 @@ const ROLL_SURFACE = {
   shoulder: { lvl: 0.62, lp: 520, rattle: 0.55, rr: 74 },   // gravel: coarse, loud, and it rattles
   offroad:  { lvl: 0.80, lp: 380, rattle: 0.85, rr: 33 },   // the verge: slower, heavier, wrong
 };
-const voiceOf = (cls) => FE_VOICE[cls] || FE_VOICE.prop;
+const voiceOf = (cls) => FE_VOICE[voiceCls(cls)] || FE_VOICE.prop;
 
 // ── Somebody else's aircraft, heard from the ground or another seat ──────────
 // The same per-class numbers the pilot hears, held at a cruise RPM and written as a SIREN cue, so
@@ -126,7 +130,7 @@ const voiceOf = (cls) => FE_VOICE[cls] || FE_VOICE.prop;
 // FLYBY_LOUD is how loud each class is, as the distance in tiles at which it's at full level
 // (`ref`) and the distance past which it isn't worth a voice (`hear`). A heavy is heard right
 // across a district; an ultralight barely over the next roof.
-const FLYBY_CLASS = { grasshopper: 'ultralight', drake: 'prop', jet: 'heavy' };
+const FLYBY_CLASS = { grasshopper: 'ultralight', drake: 'prop', jet: 'heavy', hedgehog: 'wolverine' };
 export const FLYBY_LOUD = {
   ultralight: { ref: 1.0, hear: 22 }, wreck: { ref: 1.8, hear: 30 }, prop: { ref: 2.2, hear: 36 },
   locust: { ref: 2.6, hear: 40 }, divebomber: { ref: 3.2, hear: 48 }, heli: { ref: 5.0, hear: 70 },
@@ -761,7 +765,7 @@ const SPOOL_UP = {
     { waveform: 'sawtooth', freq: 24, delay: 1.0, pitchBend: { to: 118, time: 1.0 }, tremolo: { rate: 6, depth: 0.4 }, filter: { type: 'lowpass', freq: 600, q: 1 }, adsr: { a: 0.06, d: 0.9, s: 0.4, r: 0.3 }, gain: 0.11 },  // rough catch
     { waveform: 'noise', noiseMix: 1, delay: 1.0, filter: { type: 'bandpass', freq: 240, q: 1 }, adsr: { a: 0.05, d: 0.9, s: 0.2, r: 0.2 }, gain: 0.05 } ] },
 };
-export function spoolUp(cls) { const ae = AE(); const d = SPOOL_UP[cls] || SPOOL_UP.prop; try { ae?.init?.(); ae?.playSfx?.({ config: d }); } catch {} }
+export function spoolUp(cls) { const ae = AE(); const d = SPOOL_UP[voiceCls(cls)] || SPOOL_UP.prop; try { ae?.init?.(); ae?.playSfx?.({ config: d }); } catch {} }
 
 // ── LIGHTING THE LIFTERS ──────────────────────────────────────────────────────
 // A truck asking for `spoolUp` got the piston single's row, because there was no truck row and

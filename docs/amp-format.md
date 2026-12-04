@@ -361,6 +361,18 @@ The rules:
 - A target whose stage the layer doesn't have is skipped: `filter.cutoff` with `formants` and no `filter`, or `echo.time` with no echo.
 - A patch that would close a loop between mods is dropped, the first patch in authored order winning. Web Audio mutes a cycle with no delay in it. The Rack refuses one outright.
 - On a held cue (an ambient bed, a held `playSfx`) the `rand` and `seq` steps run as long as it's held: they're scheduled 30 s ahead and topped up while the cue plays, and stop when it's released or its voice is stolen. A one-shot schedules its own length.
+
+#### Mods on a voice
+
+ORACLE takes the same `mods` list, on a named voice (`NAMED_VOICES`) or in `speak()`'s options, where the caller's list wins. A voice has three targets (`VOICE_MOD_TARGETS`), plus `mod.<id>.rate` and `mod.<id>.amount`:
+
+| `param` | what it moves | units |
+|---|---|---|
+| `pitch` | the glottal pitch, on top of the line's own intonation | cents |
+| `formant` | F1 to F5 together: the size of the tract | cents |
+| `amp` | the voice's level | gain |
+
+The mods run from the start of the line to its end, and an `env` releases there. On the worklet, `pitch` and `formant` are the `detune` and `formant` AudioParams of `oracle-worklet.js`; on the graph they're the glottal oscillator's and the formant filters' `detune`.
 - A layer without `mods` builds exactly the graph it built before. `scripts/audio/mods-smoke.mjs` guards that and the targets; `AudioEngine.MOD_TARGETS` lists them.
 - A doubled stage (a 24 dB filter, a second echo head, the sub) takes the cable on each of its params.
 - ORACLE doesn't use `buildLayer`, so mods don't reach the voice.

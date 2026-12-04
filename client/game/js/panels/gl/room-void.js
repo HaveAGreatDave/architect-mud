@@ -257,10 +257,10 @@ void main() {
         vec2 bid = floor(uv + 0.5);
         float flut = 0.9 + 0.1 * sin(uT * 15.0 + hash(vec3(bid, float(ax) + k0 + st * float(i))) * 60.0);
         float spark = smoothstep(0.6, 0.95, noise(p * 3.0 + vec3(uT * 4.7, -uT * 3.9, uT * 4.3))) * 0.6 * uSpark;
-        glow += (exp(-r * r / (w * w)) * 1.4 * fog * (flut + spark) + exp(-r * r * 2.5) * 0.07 * dens) * fog * slant;   // (the core fogs twice: far beams go to haze)
+        glow += (exp(-r * r / (w * w)) * 1.4 * fog * (flut + spark) + exp(-r * r * 2.5) * 0.07 * (1.0 - 0.85 * max(uWire, uDark * 0.85)) * dens) * fog * slant;   // (the core fogs twice: far beams go to haze)
       }
     }
-    vec3 haze = uAcc * 0.035 * (0.5 + 0.5 * noise(d * 3.0 + uT * 0.05));
+    vec3 haze = uAcc * 0.035 * (1.0 - 0.85 * max(uWire, uDark * 0.85)) * (0.5 + 0.5 * noise(d * 3.0 + uT * 0.05));
     c += uLaser * (uAcc * glow + haze);
   }
   // the arrival's flash (uFlash 1 to 0): the cold open's white, overexposed, settling into the room's own
@@ -323,6 +323,26 @@ void main() {
 // reached it (uHit: where each landed and when): each strike's reach grows out from where it hit, the lines it reaches
 // splash white-hot cyan and settle to a vivid cyan. Past the strikes, uAll brings in the rest (the other rooms of the place).
 const HITS = 150;
+// the X-90's strikes bending the wireframe (WIRE_VS warpOf): fed by setVoidWarp from the view, which knows where the
+// beam lands; each strike lives WARP_S after its last feed
+const WARPS = 4, WARP_S = 2.2;
+const warps = [];
+export function setVoidWarp(p, k = 1) {
+  if (!p) return;
+  const now = performance.now() / 1000;
+  // (one strike per spot: a beam held on a wall refreshes its strength, and a new ring starts every 0.6 s)
+  const w = warps.find((x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1], x.p[2] - p[2]) < 0.35 && now - x.t0 < 0.6);
+  if (w) { w.k = Math.max(w.k, k); w.seen = now; w.p = p.slice(); return; }
+  warps.push({ p: p.slice(), t0: now, seen: now, k });
+  if (warps.length > WARPS) warps.shift();
+}
+const warpU = new Float32Array(WARPS * 4), warpK = new Float32Array(WARPS);
+function warpUniforms() {
+  const now = performance.now() / 1000;
+  for (let i = warps.length - 1; i >= 0; i--) if (now - warps[i].seen > WARP_S) warps.splice(i, 1);
+  warps.forEach((w, i) => { warpU.set([w.p[0], w.p[1], w.p[2], now - w.t0], i * 4); warpK[i] = w.k * (1 - Math.max(0, Math.min(1, (now - w.seen - 0.4) / (WARP_S - 0.4)))); });
+  return { n: warps.length, t: now };
+}
 const WIRE_VS = `#version 300 es
 in vec3 aA;
 in vec3 aB;
@@ -330,12 +350,44 @@ in vec2 aS;   // x: which side of the line, -1 or 1; y: which end, 0 or 1
 uniform mat4 uVP;
 uniform vec2 uRes;
 uniform float uW, uWm, uHalo;
+// THE X-90'S RIPPLE (setVoidWarp): up to WARPS strikes, xyz where it landed, w seconds since; uWarpK each one's strength.
+// Rings run out from the strike through the lines, pushing them off the wall and sideways as they pass, and the lines
+// near it judder, so the room bends and shifts like a struck sheet and settles
+uniform vec4 uWarp[${WARPS}];
+uniform float uWarpK[${WARPS}];
+uniform int uWarpN;
+uniform float uWarpT;
 out vec3 vW;
 out float vSide;
+out float vWarp;
+vec3 warpOf(vec3 p, out float glow) {
+  vec3 off = vec3(0.0); glow = 0.0;
+  for (int i = 0; i < ${WARPS}; i++) {
+    if (i >= uWarpN) break;
+    vec3 c = uWarp[i].xyz; float age = uWarp[i].w, k = uWarpK[i];
+    vec3 r = p - c; float d = length(r);
+    vec3 dir = d > 1e-4 ? r / d : vec3(0.0, 1.0, 0.0);
+    float env = k * exp(-d * 0.35);
+    // the travelling rings, 2.6 m a second, and a standing wobble round the strike
+    float front = age * 2.6;
+    float ring = exp(-pow((d - front) / 0.55, 2.0)) * exp(-age * 0.8) + 0.6 * exp(-pow((d - front * 0.6) / 0.4, 2.0)) * exp(-age * 1.1);
+    float wob = sin(d * 5.0 - uWarpT * 11.0) * exp(-d * 0.9);
+    float a = env * (0.32 * ring + 0.1 * wob);
+    off += dir * a + vec3(0.0, 1.0, 0.0) * env * 0.12 * ring * sin(d * 3.0 - uWarpT * 7.0);
+    // the shift: a sideways judder in steps, the picture slipping
+    float st = floor(uWarpT * 18.0 + float(i) * 3.0);
+    off += vec3(fract(sin(st * 12.9898) * 43758.55) - 0.5, 0.0, fract(sin(st * 78.233) * 43758.55) - 0.5) * env * 0.09 * exp(-d * 0.5);
+    glow = max(glow, min(1.0, env * (ring * 1.4 + 0.25)));
+  }
+  return off;
+}
 void main() {
-  vec4 pa = uVP * vec4(aA, 1.0), pb = uVP * vec4(aB, 1.0);
+  float ga, gb;
+  vec3 A = aA + warpOf(aA, ga), B = aB + warpOf(aB, gb);
+  vWarp = aS.y > 0.5 ? gb : ga;
+  vec4 pa = uVP * vec4(A, 1.0), pb = uVP * vec4(B, 1.0);
   const float NW = 0.02;
-  if (pa.w < NW && pb.w < NW) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vW = aA; vSide = 0.0; return; }
+  if (pa.w < NW && pb.w < NW) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vW = aA; vSide = 0.0; vWarp = 0.0; return; }
   // an end behind the eye brought forward along the line to just in front of it
   if (pa.w < NW) pa = mix(pa, pb, (NW - pa.w) / (pb.w - pa.w));
   if (pb.w < NW) pb = mix(pb, pa, (NW - pb.w) / (pa.w - pb.w));
@@ -344,7 +396,7 @@ void main() {
   d = l > 1e-5 ? d / l : vec2(1.0, 0.0);
   vec4 p = aS.y > 0.5 ? pb : pa;
   // its width: uWm metres where that's wider than uW pixels (pixels a metre here, off the line's own length on screen)
-  float pxm = l / max(length(aB - aA), 1e-4), wpx = clamp(uWm * pxm, uW, uW * 2.0) * uHalo;   // (no fatter than twice that up close; uHalo widens it for the laser's glow)
+  float pxm = l / max(length(B - A), 1e-4), wpx = clamp(uWm * pxm, uW, uW * 2.0) * uHalo;   // (no fatter than twice that up close; uHalo widens it for the laser's glow)
   p.xy += vec2(-d.y, d.x) * aS.x * (wpx / uRes) * p.w;
   vW = mix(aA, aB, aS.y); vSide = aS.x;
   gl_Position = p;
@@ -353,10 +405,11 @@ const WIRE_FS = `#version 300 es
 precision highp float;
 in vec3 vW;
 in float vSide;
+in float vWarp;
 out vec4 o;
 uniform vec4 uHit[${HITS}];
 uniform int uHitN;
-uniform float uT, uAll, uA, uDark, uMir, uFloorY, uHalo, uLaser, uFogK, uSpark;
+uniform float uT, uAll, uA, uDark, uMir, uFloorY, uHalo, uLaser, uFogK, uSpark, uDim;
 uniform vec3 uAcc, uEye;
 float lhash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float lnoise(vec3 x) {
@@ -383,6 +436,7 @@ void main() {
     if (rk > rip) { rip = rk; ripH = d * 1.7 - age * 1.3 + h.x * 0.37; }
   }
   rev = max(rev, min(1.0, rip));
+  rev = max(rev, vWarp);
   if (rev < 0.01) discard;
   // (for now the lines take the player's theme accent, --accent: uAcc)
   vec3 rest = mix(uAcc * 0.9, mix(uAcc, vec3(1.0), 0.2), uDark);
@@ -392,6 +446,8 @@ void main() {
   vec3 iri = 0.5 + 0.5 * cos(6.2832 * (ripH + vec3(0.0, 0.33, 0.67)));
   c = mix(c, mix(uAcc, iri, 0.65) * 1.25, min(1.0, rip) * 0.85);
   cy = max(cy, rip * 0.6);
+  // the X-90's ripple running through: the same pearly shimmer, brighter
+  if (vWarp > 0.01) { vec3 wi = 0.5 + 0.5 * cos(6.2832 * (length(vW) * 0.9 - uT * 1.7 + vec3(0.0, 0.33, 0.67))); c = mix(c, mix(uAcc, wi, 0.6) * 1.6, min(1.0, vWarp)); cy = max(cy, vWarp * 0.8); }
   float edge = 1.0 - smoothstep(0.5, 1.0, abs(vSide));
   // LASER IN FOG (uLaser, the dark kinds): the ribbon is uHalo times wider; a thin core past white for the bloom to
   // catch, and a faint Gaussian skirt round it for the haze it lights. Far lines sink into the fog, and slow noise in
@@ -400,6 +456,9 @@ void main() {
     float x = abs(vSide) * uHalo;                     // in the old ribbon's half-widths
     float core = 1.0 - smoothstep(0.35, 0.8, x);
     float halo = exp(-x * x * 0.55) * 0.32;
+    // the Lattice ('dim' on its kind): its lines' haze summed into a grey wash over the whole room; most of it goes
+    // and the lines dim, so the room reads dark and the sign's light carries (David 2026-12-03: "noticeably darker")
+    halo *= 1.0 - 0.88 * uDim;
     float dist = length(vW - uEye);
     float fog = exp(-dist * uFogK);
     float roll = lnoise(vW * 0.35 + vec3(uT * 0.11, uT * 0.04, -uT * 0.08)) * 0.65
@@ -416,7 +475,7 @@ void main() {
   }
   // drawn again upside down under the floor (uMir, the reflection), fading the higher the line stands over it
   float mir = uMir > 0.0 ? uMir * exp(-max(0.0, vW.y - uFloorY) * 0.55) : 1.0;
-  o = vec4(c, rev * edge * min(1.0, uA + cy * 1.2) * mir);
+  o = vec4(c * (1.0 - 0.5 * uDim), rev * edge * min(1.0, uA + cy * 1.2) * mir);
 }`;
 // THE STRIKES' PARTICLES: each strike is a spark streaming in from far off in the white with a short trail behind it,
 // twinkling, and on landing a burst of sparks thrown off the surface it hit. One vertex each: where it starts (aP0; a
@@ -634,10 +693,75 @@ const PRINT_H = 3.2;   // metres the print sweeps up through
 export const KIND_LOOK = Object.freeze({
   // the Lattice a near-black grey (0.99, darker again later on 2026-12-01), not pure black, so the signs' lasers read on it and the Broadcast's black shows
   // through its cut door; the Broadcast pure black with the blue grid lit on it ('wire')
-  white: { dark: 0, blue: 0, rush: 0 }, lattice: { dark: 0.99, blue: 0, rush: 0 },
+  white: { dark: 0, blue: 0, rush: 0 }, lattice: { dark: 0.99, blue: 0, rush: 0, dim: 1 },
   black: { dark: 1, blue: 0, rush: 0, wire: 1 }, collapse: { dark: 1, blue: 0, rush: 0, wire: 1, abyss: 1, noLight: 1 },
 });
 export const VOID_KINDS = Object.freeze(Object.keys(KIND_LOOK));
+
+// THE ATTENDANT'S DOME (setVoidDome): invisible till the X-90 strikes it. Then the whole shell shows faintly blue and
+// semi-clear, a flare where the beam hit, and DOME_WAVES rings of strong blue run from the strike over the dome to the
+// far side, one after another, before it fades away again. It's what throws the beam off onto the wall (freelook-view.js
+// owX90Keep). Drawn additive, no depth written, so the attendant shows through it.
+const DOME_WAVES = 4, DOME_S = 3.4;
+let dome = null;
+export function setVoidDome(c, R, hit, SY = 1.25) {
+  if (!c || !hit) return;
+  const now = performance.now() / 1000;
+  if (!dome || now - dome.seen > 0.6) dome = { t0: now };
+  Object.assign(dome, { c: c.slice(), R, SY, hit: hit.slice(), seen: now });
+}
+const DOME_VS = `#version 300 es
+in vec3 aP;
+uniform mat4 uVP;
+uniform vec3 uC, uAx;
+uniform float uR, uSY, uAge;
+out vec3 vN;
+out vec3 vW;
+out float vAng;
+void main() {
+  vAng = acos(clamp(dot(aP, uAx), -1.0, 1.0));
+  // the shell swells a little as each ring passes
+  float bulge = 0.0;
+  for (int i = 0; i < ${DOME_WAVES}; i++) { float f = (uAge - float(i) * 0.55) * 2.6; if (f > 0.0 && f < 3.3) bulge += exp(-pow((vAng - f) / 0.22, 2.0)) * (1.0 - float(i) * 0.2); }
+  vec3 p = aP * uR * (1.0 + 0.05 * bulge);
+  vW = uC + vec3(p.x, p.y * uSY, p.z);
+  vN = normalize(vec3(aP.x, aP.y / uSY, aP.z));
+  gl_Position = uVP * vec4(vW, 1.0);
+}`;
+const DOME_FS = `#version 300 es
+precision highp float;
+in vec3 vN;
+in vec3 vW;
+in float vAng;
+uniform vec3 uEye;
+uniform float uAge, uLife;
+out vec4 o;
+void main() {
+  vec3 v = normalize(uEye - vW);
+  float rim = pow(1.0 - abs(dot(normalize(vN), v)), 2.5);
+  // the rings out from the strike, each weaker than the last, the leading edge hot
+  float band = 0.0;
+  for (int i = 0; i < ${DOME_WAVES}; i++) {
+    float f = (uAge - float(i) * 0.55) * 2.6;
+    if (f < 0.0 || f > 3.4) continue;
+    float a = (1.0 - float(i) * 0.2) * (1.0 - smoothstep(2.6, 3.4, f));
+    band += a * (exp(-pow((vAng - f) / 0.16, 2.0)) + 0.4 * exp(-pow((vAng - f + 0.3) / 0.12, 2.0)));
+  }
+  // a fine hex-ish lattice on the shell, lit up where a ring is
+  vec3 q = vN * 14.0;
+  float cell = abs(sin(q.x) * sin(q.y) * sin(q.z));
+  float net = smoothstep(0.75, 0.95, 1.0 - cell);
+  float flare = exp(-vAng * 5.0) * exp(-uAge * 1.6);
+  float a = uLife * (0.07 + 0.35 * rim + band * (0.55 + 0.6 * net) + 1.4 * flare);
+  vec3 col = mix(vec3(0.15, 0.55, 1.6), vec3(1.4, 2.2, 2.6), clamp(band * 0.6 + flare, 0.0, 1.0));
+  o = vec4(col * a, 1.0);
+}`;
+function domeMesh() {
+  const out = [], LA = 28, LO = 44;
+  const pt = (i, j) => { const th = i / LA * Math.PI, ph = j / LO * Math.PI * 2; return [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]; };
+  for (let i = 0; i < LA; i++) for (let j = 0; j < LO; j++) out.push(...pt(i, j), ...pt(i + 1, j), ...pt(i + 1, j + 1), ...pt(i, j), ...pt(i + 1, j + 1), ...pt(i, j + 1));
+  return new Float32Array(out);
+}
 
 export function createVoidLayer(gl, { phone = false } = {}) {
   const P = (vs, fs, label) => { const p = layerProgram(gl, vs, fs, label), u = {}; return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
@@ -668,8 +792,28 @@ export function createVoidLayer(gl, { phone = false } = {}) {
   const vvao = gl.createVertexArray(), vbuf = gl.createBuffer();
   gl.bindVertexArray(vvao); gl.bindBuffer(gl.ARRAY_BUFFER, vbuf); attribs(VEIL.p, [['aP', 3]], 12);
   gl.bindVertexArray(ovao); gl.bindBuffer(gl.ARRAY_BUFFER, obuf); attribs(OCC.p, [['aP', 3]], 12);
+  const DOME = P(DOME_VS, DOME_FS, 'void dome'), dvao = gl.createVertexArray(), dbuf = gl.createBuffer(), domeData = domeMesh();
+  gl.bindVertexArray(dvao); gl.bindBuffer(gl.ARRAY_BUFFER, dbuf); gl.bufferData(gl.ARRAY_BUFFER, domeData, gl.STATIC_DRAW); attribs(DOME.p, [['aP', 3]], 12);
   gl.bindVertexArray(null);
   const empty = gl.createVertexArray();
+  function drawDome(vp, eye) {
+    if (!dome) return;
+    const now = performance.now() / 1000, age = now - dome.t0;
+    if (age > DOME_S) { if (now - dome.seen > 0.6) dome = null; return; }
+    const life = Math.min(1, age / 0.06) * (1 - Math.max(0, Math.min(1, (age - (DOME_S - 0.9)) / 0.9)));
+    const { c, R, SY, hit } = dome;
+    let ax = [hit[0] - c[0], (hit[1] - c[1]) / SY, hit[2] - c[2]]; const l = Math.hypot(...ax) || 1; ax = ax.map((x) => x / l);
+    gl.useProgram(DOME.p);
+    gl.uniformMatrix4fv(DOME.u('uVP'), false, vp);
+    gl.uniform3fv(DOME.u('uC'), c); gl.uniform3fv(DOME.u('uAx'), ax); gl.uniform3fv(DOME.u('uEye'), eye);
+    gl.uniform1f(DOME.u('uR'), R); gl.uniform1f(DOME.u('uSY'), SY); gl.uniform1f(DOME.u('uAge'), age); gl.uniform1f(DOME.u('uLife'), life);
+    const cull = gl.isEnabled(gl.CULL_FACE);
+    gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    gl.depthMask(false); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.bindVertexArray(dvao); gl.drawArrays(gl.TRIANGLES, 0, domeData.length / 3);
+    if (cull) gl.enable(gl.CULL_FACE);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+  }
   // the floor: a fan of a disc 40 m across round the room's middle, which the discs cut down to what's there
   const fan = [], N = 48;
   for (let i = 0; i < N; i++) { const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2; fan.push(0, 0, Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1)); }
@@ -836,6 +980,9 @@ export function createVoidLayer(gl, { phone = false } = {}) {
     if (!loginGoneAt) loginGoneAt = performance.now();
     return performance.now() - loginGoneAt < INTRO_GRACE_MS;
   };
+  // your own body isn't ready to draw yet (freelook-view.js sets it while the modules that dress you are loading)
+  const SELF_WAIT_MS = 6000;
+  const selfPending = () => { try { return typeof window !== 'undefined' && typeof window.__selfBodyPending === 'function' && !!window.__selfBodyPending(); } catch { return false; } };
   const told = () => { if (typeof window !== 'undefined') { try { window.dispatchEvent(new CustomEvent('void:arrive')); } catch { /* no events here */ } } };
   // ALT-TAB NEVER RESETS IT (David, 2026-11-30): an arrival under way is kept if it's asked to start again (a
   // refocus re-runs the room's setup), and its clock stands still while the page is hidden, so it carries on from
@@ -847,17 +994,37 @@ export function createVoidLayer(gl, { phone = false } = {}) {
     else if (hiddenAt) { arr.t0 += performance.now() - hiddenAt; hiddenAt = 0; }
   };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
+  let arrived = false;
   function arrive(now, eye, vp, floorY = 0) {
     if (arr) return;
-    arr = { t0: now, waiting: introPlaying() };
+    arrived = true;
+    arr = { t0: now, waiting: introPlaying() || selfPending() };
     if (!arr.waiting) told();
   }
   // where the arrival is now, or null once it's over: `t` its seconds, `flash` how much of the cold open's white is left,
   // `disc` the floor and `print` the print's sweep (each 0 to 1), and `people`
   // whether the room's people are shown yet
   function arrival(now) {
+    // (and one that already ran out before the cold open came up, as a restart mid-intro can do when the server's
+    // intro_cinematic is slow, is started again behind it: otherwise you come out of the white into a finished room,
+    // the attendant stood there with no build and no glints)
+    if (!arr && arrived && typeof document !== 'undefined' && document.querySelector('#intro-cinematic:not(.held)')) {
+      arr = { t0: now, waiting: true };
+    }
     if (!arr) return null;
-    if (arr.waiting) { if (introPlaying()) arr.t0 = now; else { arr.waiting = false; arr.t0 = now; told(); } }
+    // (a cold open that comes up after the arrival started, as it does when a reload resumes the intro and the server's
+    // intro_cinematic lands after the logon's grace, sends the arrival back to its start to wait behind it: otherwise
+    // the strikes, the glints and the attendant all play out unseen under the cold open)
+    if (!arr.waiting && typeof document !== 'undefined' && document.querySelector('#intro-cinematic:not(.held)')) {
+      arr.waiting = true; arr.hitsFor = null; arr.ear = null; arr.hush = false;
+    }
+    // (and behind your own body: the white holds until the figure of light you look down at can be drawn, since the
+    // modules that dress it load on demand and on a slow fetch the build ran with no body under you; SELF_WAIT_MS caps it)
+    if (arr.waiting) {
+      if (introPlaying()) { arr.t0 = now; arr.selfAt = 0; }
+      else if (selfPending() && now - (arr.selfAt ||= now) < SELF_WAIT_MS) arr.t0 = now;
+      else { arr.waiting = false; arr.t0 = now; told(); }
+    }
     // `t` is the build's clock (ARRIVAL_PACE slower than the wall's); the white the cold open hands over lifts on the wall's
     // (the white is held ARRIVAL_WHITE_S first, wall seconds, so the screen's whole before anything strikes into it)
     const real = Math.max(0, (now - arr.t0) / 1000 - ARRIVAL_WHITE_S), t = real / ARRIVAL_PACE;
@@ -941,7 +1108,10 @@ export function createVoidLayer(gl, { phone = false } = {}) {
     }
     if (!wireN) return;
     const A = arrival(now), look = R.look || KIND_LOOK[R.kind] || KIND_LOOK.white;
-    if (A && arr.hitsFor !== key) makeHits(boxes, eye, key);
+    // (the strikes go on the box the eye stands in, so until the first lands they're placed again if the eye moves to
+    // another: the first frame's eye can be the camera before it's put in the room, and strikes on a box you're not in
+    // leave yours blank until the wireframe comes up whole)
+    if (A && (arr.hitsFor !== key || (A.t < 0.5 && arr.hitBox !== boxes.indexOf(hitBoxOf(boxes, eye))))) makeHits(boxes, eye, key);
     const t = A ? A.t : 1e3;
     gl.useProgram(WIRE.p);
     gl.uniformMatrix4fv(WIRE.u('uVP'), false, vp);
@@ -950,9 +1120,11 @@ export function createVoidLayer(gl, { phone = false } = {}) {
     gl.uniform1f(WIRE.u('uWm'), 0.03);
     gl.uniform4fv(WIRE.u('uHit'), hitU); gl.uniform1i(WIRE.u('uHitN'), A ? hitN : 0);
     gl.uniform1f(WIRE.u('uT'), t);
+    { const W = warpUniforms(); gl.uniform1i(WIRE.u('uWarpN'), W.n); if (W.n) { gl.uniform4fv(WIRE.u('uWarp'), warpU); gl.uniform1fv(WIRE.u('uWarpK'), warpK); gl.uniform1f(WIRE.u('uWarpT'), W.t % 1000); } }
     gl.uniform1f(WIRE.u('uAll'), A ? Math.max(0, Math.min(1, (t - 9.5) / 1.6)) : 1);
     gl.uniform1f(WIRE.u('uA'), A ? 0.85 - 0.15 * Math.max(0, Math.min(1, (t - 9) / 4)) : 0.7);
     gl.uniform1f(WIRE.u('uDark'), look.dark || 0);
+    gl.uniform1f(WIRE.u('uDim'), look.dim || 0);
     gl.uniform3fv(WIRE.u('uAcc'), accentRgb());
     // the laser look on the dark kinds only; the white Inbetween keeps its plain ribbons
     const laser = (look.dark || 0) > 0.5 ? 1 : 0;
@@ -991,6 +1163,7 @@ export function createVoidLayer(gl, { phone = false } = {}) {
       gl.drawArrays(gl.POINTS, 0, sparkN);
     }
     if (A) heard(t, vp, eye);
+    drawDome(vp, eye);
     prints(vp, now, R);
     air(vp, eye);
     gl.bindVertexArray(null);
@@ -1094,14 +1267,20 @@ export function createVoidLayer(gl, { phone = false } = {}) {
       }
     }
   }
+  const boxMid = (b) => [(b.corners[0][0] + b.corners[2][0]) / 2, (b.corners[0][1] + b.corners[2][1]) / 2];
+  // the box the eye stands in, or the nearest
+  function hitBoxOf(boxes, eye) {
+    const inside = (b) => { const [c0, c1, c2, c3] = b.corners; let w = 0; for (const [p, q] of [[c0, c1], [c1, c2], [c2, c3], [c3, c0]]) w += Math.sign((q[0] - p[0]) * (eye[2] - p[1]) - (q[1] - p[1]) * (eye[0] - p[0])); return Math.abs(w) === 4; };
+    const dist = (b) => { const m = boxMid(b); return Math.hypot(m[0] - eye[0], m[1] - eye[2]); };
+    return boxes.find(inside) || boxes.slice().sort((a, b) => dist(a) - dist(b))[0];
+  }
   function makeHits(boxes, eye, key) {
     arr.hitsFor = key;
     flights.length = 0; arr.ear = null;
     let s = 0x5eed1;
     const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const inside = (b) => { const [c0, c1, c2, c3] = b.corners; let w = 0; for (const [p, q] of [[c0, c1], [c1, c2], [c2, c3], [c3, c0]]) w += Math.sign((q[0] - p[0]) * (eye[2] - p[1]) - (q[1] - p[1]) * (eye[0] - p[0])); return Math.abs(w) === 4; };
-    const mid = (b) => [(b.corners[0][0] + b.corners[2][0]) / 2, (b.corners[0][1] + b.corners[2][1]) / 2];
-    const B = boxes.find(inside) || boxes.slice().sort((a, b) => Math.hypot(mid(a)[0] - eye[0], mid(a)[1] - eye[2]) - Math.hypot(mid(b)[0] - eye[0], mid(b)[1] - eye[2]))[0];
+    const mid = boxMid;
+    const B = hitBoxOf(boxes, eye); arr.hitBox = boxes.indexOf(B);
     const [c0, c1, c2, c3] = B.corners, y0 = B.floor || 0, H = B.height || 3;
     const at = (u, v, y) => [(c0[0] * (1 - u) + c1[0] * u) * (1 - v) + (c3[0] * (1 - u) + c2[0] * u) * v, y, (c0[1] * (1 - u) + c1[1] * u) * (1 - v) + (c3[1] * (1 - u) + c2[1] * u) * v];
     const W = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]), D = Math.hypot(c3[0] - c0[0], c3[1] - c0[1]), m = mid(B), ctr = [m[0], y0 + H / 2, m[1]];

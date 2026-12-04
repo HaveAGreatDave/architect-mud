@@ -466,8 +466,20 @@ vec3 lidMark(vec2 gp, float fp) {
     vec4 o = uLid[i];
     vec2 d = gp - o.xy;
     float r = o.z;
-    if (dot(d, d) > (r * 2.0) * (r * 2.0)) continue;
-    if (o.w < 0.5) {
+    // A WAY DOWN INTO THE UNDER (w 3 to 4): a round lid over an open shaft, slid off sideways as
+    // somebody on foot pushes it aside. w - 3 is how far open, 0 shut and 1 off the hole; the lid is
+    // the ordinary casting drawn at its slid centre, and the shaft is dark wherever the lid isn't.
+    float hole = 0.0;
+    if (o.w > 2.5) {
+      float op = clamp(o.w - 3.0, 0.0, 1.0);
+      if (dot(d, d) > (r * 4.4) * (r * 4.4)) continue;
+      hole = (1.0 - smoothstep(r * 0.94 - fp, r * 0.94 + fp, length(d))) * step(0.001, op);
+      d -= vec2(op * 2.15 * r, op * 0.35 * r);
+      float under = 1.0 - smoothstep(r - fp, r + fp, length(d));
+      slot = max(slot, hole * (1.0 - under));
+      face = max(face, hole * (1.0 - under));
+    } else if (dot(d, d) > (r * 2.0) * (r * 2.0)) continue;
+    if (o.w < 0.5 || o.w > 2.5) {
       // A ROUND LID. The collar of made-good surfacing around it is most of what says the road
       // was opened here rather than that something was painted on it, so it is drawn first and
       // wider, and the casting sits inside it.

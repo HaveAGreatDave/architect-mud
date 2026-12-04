@@ -1370,10 +1370,11 @@ void bodyDetail(vec3 r, inout vec3 base) {
       base = mix(base, sh * 0.8, (1.0 - smoothstep(0.0, 0.006, ax)) * within(r.y, 0.79, 0.826) * 0.6);
       base = mix(base, uLine, 0.6 * cl);
     } else {
-      float sep = abs(r.y - 0.826 + 0.6 * ax * ax / 0.02 * 0.02), under = smoothstep(0.81, 0.8, r.y);
-      base = mix(base, sh * 0.82, (1.0 - smoothstep(0.0, 0.004, sep)) * step(ax, 0.026) * 0.7);
-      base = mix(base, sh * 0.8, under * step(ax, 0.03) * 0.5);
-      base = mix(base, sh, (1.0 - smoothstep(0.0, 0.003, ax)) * within(r.y, 0.8, 0.818) * 0.5);
+      // (on the skin behind them only: the forms are meshes now, shaded by the light, and this paint on them flattened them)
+      // (no painted line where they meet the body: that read as a seam cutting them off it. The forms themselves take a
+      // deeper, rosier tone than the thighs beside them, so they don't read as part of a leg, David 2026-12-03)
+      float gm = exp(-pow(r.x / 0.034, 2.0)) * smoothstep(0.87, 0.85, r.y) * smoothstep(0.74, 0.77, r.y) * smoothstep(0.035, 0.055, r.z);
+      base = mix(base, base * vec3(0.84, 0.68, 0.66), 0.8 * gm);
     }
   }
   // the anus, for the mature layer only: low in the seat's cleft, a small darker puckered ring with fine creases
@@ -3239,7 +3240,12 @@ ${FACELESS_GLSL}void main() {
   // an eye and its lids take no outline: the lids' dark undersides are its line
   if (aSlot > ${FIG_SLOT.eye}.0 - 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float join = joinInk(aSlot, aAux, aPosC);
-  p += normalize(p - uEyeI) * uBack * (1.0 + 5.0 * join);
+  // a man's genitals (figure.js groin forms, the same region the jiggle moves) stand only a couple of centimetres off
+  // the body, so a line set back by uBack fell behind the torso and they had none: theirs isn't set back, and it's
+  // drawn heavy, a thick comic line round each form (David 2026-12-03)
+  float gk = abs(aSlot - ${FIG_SLOT.skin}.0) < 0.5 && abs(aAux - ${FIG_PIECE.torso}.0) < 0.5 ? exp(-pow(aPosC.x / 0.034, 2.0)) * smoothstep(0.87, 0.85, aPosC.y) * smoothstep(0.74, 0.77, aPosC.y) * smoothstep(0.045, 0.06, aPosC.z) : 0.0;
+  grow *= 1.0 + 1.2 * gk;
+  p += normalize(p - uEyeI) * uBack * (1.0 + 5.0 * join) * (1.0 - gk);
   float nl = dot(sn, sn);
   vec4 c = uVP * vec4(p, 1.0);
   if (nl < 0.01 || c.w <= 0.0) { c.z += uInk.w * max(c.w, 0.0); gl_Position = c; return; }
@@ -3252,8 +3258,11 @@ ${FACELESS_GLSL}void main() {
   float L = length(d);
   vec2 dir = L > 1e-4 ? d / L : vec2(0.0);
   float wk = mix(max(uWeigh, 1.0), 1.0, smoothstep(-0.5, 0.7, dot(n, uKey)));
-  c.xy += dir * clamp(L, uInk.y, uInk.z) * wk * uInkK * grow * joinWidth(join, aPosC, aNor) / (uRes * 0.5) * c.w;
-  c.z += uInk.w * c.w;
+  // (their line is never thinned on the lit side, and sits only a little behind them, so a thigh just behind still
+  // shows it: deeper, and it sank under the leg and they read as part of it)
+  wk = mix(wk, max(wk, max(uWeigh, 1.0)), gk);
+  c.xy += dir * clamp(L, uInk.y * (1.0 + gk), uInk.z) * wk * uInkK * grow * joinWidth(join, aPosC, aNor) / (uRes * 0.5) * c.w;
+  c.z += uInk.w * c.w * (1.0 - 0.75 * gk);
   gl_Position = c;
 }`;
 // THE CENSOR BOX. Outside the mature layer a bare body's private parts used to be painted over on the skin itself

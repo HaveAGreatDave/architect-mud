@@ -2216,6 +2216,8 @@ export function rowLook(f, item = null, { annex = false, finish = 'plain' } = {}
   // `look.inscription`: up to two lines cut round the Cup's bowl, front then back (gl/room-cup.js)
   // `look.holo`: a holosign's floating panels, up to eight { text, sub, font, hex } (panels/room-holosign.js)
   if (Array.isArray(flags.look?.holo)) dress.holo = flags.look.holo.filter((x) => x && typeof x.text === 'string').slice(0, 8).map((x) => ({ text: x.text.slice(0, 24), sub: typeof x.sub === 'string' ? x.sub.slice(0, 48) : '', font: typeof x.font === 'string' ? x.font : null, subFont: typeof x.subFont === 'string' ? x.subFont : null, hex: /^#[0-9a-f]{6}$/i.test(x.hex || '') ? x.hex : null }));
+  // `look.holo3d`: { depth, slices, glitch, spin }, the holosign's words as volumes of light (holoVolume clamps it)
+  if (flags.look?.holo3d && typeof flags.look.holo3d === 'object') dress.holo3d = { ...flags.look.holo3d };
   if (Array.isArray(flags.look?.inscription)) dress.inscription = flags.look.inscription.filter((s) => typeof s === 'string').slice(0, 2).map((s) => s.slice(0, 32));
   // a venue's set (`flags.tv_public`): on whenever its room is open, every one of them showing the same picture
   if (flags.tv_public === true) dress.public = true;

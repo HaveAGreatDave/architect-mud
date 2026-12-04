@@ -393,25 +393,25 @@ lacks('rooke does not rhyme with kook', 'rooke', 'R * UW K');
     check(`rp: ${label}`, !rp(text).includes(no), `"${text}" should NOT contain ${no}, got ${rp(text)}`);
 
   // Non-rhotic: /r/ goes unless a vowel follows it.
-  rpLacks('a final /r/ is dropped', 'far gone', 'AA R');
+  rpLacks('a final /r/ is dropped', 'far gone', 'AAR R');
   rpHas('…but a prevocalic one survives', 'very good', 'EH R');
 
   // LINKING-R. The /r/ of "far" comes back before a vowel-initial word, and the
   // bridge is broken by any real juncture — a full stop or a comma, not merely a
   // word gap. That distinction is the whole reason this cannot use `isGap`, which
   // matches every pause there is.
-  rpHas('linking-r bridges a word gap', 'far away', 'AA R _');
-  rpHas('…and mid-phrase', 'the car is here', 'AA R _');
-  rpLacks('…but not across a full stop', 'far. Away', 'AA R');
-  rpLacks('…nor across a comma', 'far, away', 'AA R');
+  rpHas('linking-r bridges a word gap', 'far away', 'AAR R _');
+  rpHas('…and mid-phrase', 'the car is here', 'AAR R _');
+  rpLacks('…but not across a full stop', 'far. Away', 'AAR R');
+  rpLacks('…nor across a comma', 'far, away', 'AAR R');
   // ⚠ THESE TWO ARE THE ONES THAT MEAN ANYTHING. Spaced punctuation emits its
   // pause AND a word gap ("AA R __ _ AX"), so a buggy `isGap(phon[n])` would look
   // at the second gap, not a vowel, and refuse the link by luck. Unspaced
   // punctuation emits the pause alone — "far—away" is "AA R _D AX" — so the vowel
   // sits directly after it and a rule that skipped any pause would link straight
   // across a dash. Without these, the isGap mutation passes clean.
-  rpLacks('…nor across an unspaced dash', 'far—away', 'AA R');
-  rpLacks('…nor across an unspaced ellipsis', 'far...away', 'AA R');
+  rpLacks('…nor across an unspaced dash', 'far—away', 'AAR R');
+  rpLacks('…nor across an unspaced ellipsis', 'far...away', 'AAR R');
   // ⚠ INTRUSIVE-R MUST NEVER APPEAR. "law and order" has no orthographic r, and
   // this design cannot produce one — it only ever KEEPS an /r/ the dictionary
   // supplied. Asserted anyway, because the day somebody "improves" linking-r by
@@ -420,6 +420,9 @@ lacks('rooke does not rhyme with kook', 'rooke', 'R * UW K');
 
   // GOAT: RP starts the diphthong central, GA back and rounded.
   rpHas('GOAT is the RP diphthong', 'go home', 'OWR');
+  // START: the r-less 'arms' keeps a long vowel, or before its nasal it was a mumbled 'umz'
+  rpHas('START is the long RP vowel', 'arms out', 'AAR');
+  check('ga: START is unchanged', !ga('arms out').includes('AAR'), ga('arms out'));
 
   // The default accent must be untouched by every one of the above.
   check('ga: GOAT is unchanged', ga('go home').includes('OW') && !ga('go home').includes('OWR'), ga('go home'));

@@ -55,7 +55,7 @@
 :is(#room-stage, .fl-root) .pdm-glare { position: absolute; inset: 0; pointer-events: none; z-index: 6; border-radius: inherit;
 	background: radial-gradient(ellipse 48% 30% at 30% 16%, rgba(255, 255, 255, 0.13), transparent 70%), radial-gradient(ellipse 30% 14% at 76% 88%, rgba(255, 255, 255, 0.05), transparent 70%); }
 
-:is(#room-stage, .fl-root) .pdm-tube { position: absolute; inset: 26px 34px 22px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+:is(#room-stage, .fl-root) .pdm-tube { position: absolute; inset: 34px 46px 30px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
 :is(#room-stage, .fl-root) .pdm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--dim); padding-bottom: 6px; }
 :is(#room-stage, .fl-root) .pdm-title { font-family: 'PDM Sixtyfour', Sixtyfour, monospace; font-size: 17px; letter-spacing: 0.04em; white-space: nowrap; color: var(--p2); }
 :is(#room-stage, .fl-root) .pdm-sub { font-size: 20px; opacity: 0.75; }

@@ -144,5 +144,9 @@
   },
   "tools/sandbox/cloud-shadow.html": {
     "createShader": 1
+  },
+  "tools/sandbox/holo-words-3d.html": {
+    "createShader": 1,
+    "minFilter": 1
   }
 }

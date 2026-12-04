@@ -53,7 +53,7 @@ import './hvac.js';   // registers a running cockpit as a climate-controlled cab
 import { boardCompanions } from './companions.js';
 import { describeExterior, rampColorWord, conspicuousnessMult, normalizeLivery } from './livery.js';
 import { aircraftLiveryModel } from '../../client/shared/livery-sets.js';
-import { isHoverCar } from '../../client/shared/hover-cars.js';
+import { isHoverCraft } from '../../client/shared/hover-bikes.js';
 import { districtBiome } from './biomes.js';
 import { rollHazards, commands as hazardCommands } from './hazards.js';
 import { commands as drakeStoreCommands } from './drake-stores.js';
@@ -499,7 +499,7 @@ const UNDERGLOW_NAMED = { blue: '#2f7bff', cyan: '#30e6ff', violet: '#a060ff', m
 async function cmdUnderglow(args, raw, player) {
   const live = player.aircraftId ? liveAircraft.get(player.aircraftId) : null;
   if (!live) return { type: 'emote', message: "You're not aboard anything." };
-  if (!isHoverCar(live.type?.class)) return { type: 'emote', message: 'This craft has no underglow.' };
+  if (!isHoverCraft(live.type?.class)) return { type: 'emote', message: 'This craft has no underglow.' };
   const w = String(args[0] || '').toLowerCase();
   const hex = /^#[0-9a-f]{6}$/.test(w) ? w : (w === 'off' || w === 'none') ? null : UNDERGLOW_NAMED[w];
   if (hex === undefined) return { type: 'emote', message: 'Usage: underglow #rrggbb, a colour (' + Object.keys(UNDERGLOW_NAMED).join(', ') + '), or underglow off.' };
@@ -553,7 +553,7 @@ async function cmdDisembark(args, raw, player, broadcast) {
   // Out of a Merlin: you step out under the open gull wing onto the street on foot in GLASS (plugins/freelook
   // answers `roomstage.onfoot`). Sent once the client has shown the doors swing and shut the cockpit
   // (cockpit.js holdForDoors, 950 ms), or the cockpit's close lands on top of the street view.
-  if (isHoverCar(live.type?.class) && !inHangarBay && getZone(player.current_zone)?.map_id === 'map_world' && !loggedPanelsSync(player)) {
+  if (isHoverCraft(live.type?.class) && !inHangarBay && getZone(player.current_zone)?.map_id === 'map_world' && !loggedPanelsSync(player)) {
     const pid = player.id, zone = player.current_zone;
     setTimeout(() => { const p = getLivePlayer(pid); if (p && p.current_zone === zone && !p.aircraftId) emit('roomstage.onfoot', { player: p, zone }); }, 1200);
   }
@@ -1396,7 +1396,7 @@ async function cmdFlightEvent(args, raw, player, broadcast) {
   // The Merlin on the road glancing off a wall (client merlin-modes.js merlinGlance): `scrape <pct>`,
   // 0 to 15, nothing under 30 kt. A road scrape is a car's, not a roof clip's fifth of the hull.
   // Rate-limited as the wave is, so a client can't grind the hull down by repeating it.
-  if (ev === 'scrape' && isHoverCar(live.type?.class)) {
+  if (ev === 'scrape' && isHoverCraft(live.type?.class)) {
     if (!live.row.airborne) return { type: 'noop' };
     const now = Date.now();
     if (now - (live._lastScrape || 0) < 700) return { type: 'noop' };

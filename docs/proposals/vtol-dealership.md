@@ -144,9 +144,10 @@ and a hover car is an aircraft row. So the dealership is a field:
   rooms do. So `buy`, `rent`, `sell`, `hangaract`, `repair`, `refuel`, `tune` and `paintset` all
   work inside, the hangar counter is dealt when you walk in and closed when you leave, and the log
   rung prints the same list as text.
-- **The stock is the hover cars and nothing else.** The field's tile carries
-  `flags.dealer_stock: "hover_car"`, and `acquirableTypes` (flight/state.js) then offers only the
-  `aircraft_types` rows whose `data.segment` is `hover_car`. That's content on both sides: a fifth
+- **The stock is the hover cars and the hover bikes.** The field's tile carries
+  `flags.dealer_stock: "hover_car, hover_bike"` (one segment or several, split by commas), and
+  `acquirableTypes` (flight/state.js) then offers only the `aircraft_types` rows whose
+  `data.segment` is one of them. That's content on both sides: a fifth
   car appears in every dealership when its row is marked, and a dealership in another town is a
   tile with the flag. A field without the flag sells what it sold before.
 - **To the depot standard** ([depot-shell.md](../reference/depot-shell.md)) by inheritance: the

@@ -213,7 +213,9 @@ export function createFreeCam() {
     stand: false, eye: STAND_EYE, leash: 0, ax: 0, ay: 0,
     // The subject being followed ({ x, y, z, ox, oy, oz, d, want, cur, yawWant, pitchWant }, see
     // `track`), the lens the camera is easing toward, and the panel's answer to "how far is clear".
-    trk: null, fovWant: null, reach: null };
+    trk: null, fovWant: null, reach: null,
+    // the long end of the lens: FOV_MAX, or a telescope's (setLens)
+    fovMax: FOV_MAX };
   const held = (k) => st.keys.has(k);
 
   // ── ONE PLACE WHERE THE EYE IS PUT SOMEWHERE ────────────────────────────────
@@ -443,7 +445,7 @@ export function createFreeCam() {
         // the camera is on, levelled off so it does not arrive straight up or straight down.
         const aimTo = clearAim([x, y, z], st.yaw, clamp(st.pitch, -0.5, 0.3));
         st.trk.yawWant = aimTo.yaw; st.trk.pitchWant = aimTo.pitch;
-        st.fovWant = clamp(Math.max(st.fov, TRACK_FOV), FOV_MIN, FOV_MAX);
+        st.fovWant = clamp(Math.max(st.fov, TRACK_FOV), FOV_MIN, st.fovMax);
         return true;
       }
       if (fresh) {
@@ -477,10 +479,16 @@ export function createFreeCam() {
       return true;
     },
     // The pinch: a continuous lens, where the wheel is a notch at a time. Same clamp as `zoom`.
+    // A telescope's lens: its long end `max` (a power of FOV_STEP keeps the wheel its own inverse) and where it
+    // starts. Bare, the camera's own lens back.
+    setLens(max = FOV_MAX, start = 1) {
+      st.fovMax = Math.max(FOV_MAX, max); st.fovWant = null;
+      st.fov = clamp(start, FOV_MIN, st.fovMax);
+    },
     zoomBy(f) {
       if (!st.on || !(f > 0)) return false;
       st.fovWant = null;
-      st.fov = clamp(st.fov * f, FOV_MIN, FOV_MAX);
+      st.fov = clamp(st.fov * f, FOV_MIN, st.fovMax);
       return true;
     },
     // One listener, told when the feet go down or come up, so the touch layer can hide its height
@@ -504,7 +512,9 @@ export function createFreeCam() {
     // to say about the gesture.
     look(dx, dy) {
       if (!st.on) return false;
-      aim(dx, dy);
+      // past the camera's own long end (a telescope's lens), a drag turns less, or 45x would swing a degree a pixel
+      const k = Math.max(1, st.fov / FOV_MAX);
+      aim(dx / k, dy / k);
       return true;
     },
 
@@ -619,7 +629,7 @@ export function createFreeCam() {
     zoom(dir) {
       if (!st.on) return false;
       st.fovWant = null;   // the hand has the lens; a fly-in still easing it would fight the wheel
-      st.fov = clamp(st.fov * (dir < 0 ? FOV_STEP : 1 / FOV_STEP), FOV_MIN, FOV_MAX);
+      st.fov = clamp(st.fov * (dir < 0 ? FOV_STEP : 1 / FOV_STEP), FOV_MIN, st.fovMax);
       return true;
     },
 
@@ -646,10 +656,11 @@ export function createFreeCam() {
       // keyboard alone, not TURNED. The arrows always could, but a hand on WASD does not want to
       // leave it to aim, and "arrows look" read as pitch rather than as yaw. Q/E cost nothing to
       // reassign: they were a second way to go up and down, and R/F already does that.
-      if (held('arrowleft') || held('q')) st.yaw -= LOOK * d;
-      if (held('arrowright') || held('e')) st.yaw += LOOK * d;
-      if (held('arrowup')) st.pitch = Math.min(PITCH_LIM, st.pitch + LOOK * DEG * d);
-      if (held('arrowdown')) st.pitch = Math.max(-PITCH_LIM, st.pitch - LOOK * DEG * d);
+      const lk = LOOK / Math.max(1, st.fov / FOV_MAX);   // slower through a telescope's long lens, as look()
+      if (held('arrowleft') || held('q')) st.yaw -= lk * d;
+      if (held('arrowright') || held('e')) st.yaw += lk * d;
+      if (held('arrowup')) st.pitch = Math.min(PITCH_LIM, st.pitch + lk * DEG * d);
+      if (held('arrowdown')) st.pitch = Math.max(-PITCH_LIM, st.pitch - lk * DEG * d);
       // ROLL, on Z and X. The third rotation, and the only one a chase camera never had — it holds
       // a level horizon by definition, which is exactly the constraint you want removed when the
       // thing you are composing is a photograph. Unbounded both ways: a dutch angle has no natural
@@ -675,7 +686,7 @@ export function createFreeCam() {
       // half a tile take the same time.
       const ease = 1 - Math.exp(-TRACK_EASE * d);
       if (st.fovWant != null) {
-        st.fov = clamp(st.fov * Math.pow(st.fovWant / st.fov, ease), FOV_MIN, FOV_MAX);
+        st.fov = clamp(st.fov * Math.pow(st.fovWant / st.fov, ease), FOV_MIN, st.fovMax);
         if (Math.abs(st.fov / st.fovWant - 1) < 1e-3) { st.fov = st.fovWant; st.fovWant = null; }
       }
       // Following, the eye is the subject's to place and nothing below moves it: W/A/S/D/R/F have

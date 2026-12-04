@@ -85,6 +85,14 @@ for (const [key, P] of Object.entries(SHELL_PROFILES)) {
   const faces = shellFaces(P);
   const B = shellBounds(P);
   ok(faces.length > 0, key + ': builds no geometry at all');
+  // A SEAT ON THE MODEL HAS NO ROOM. A hover bike's rider sits on the bike's own mesh, drawn whole from
+  // the seat (seatModel 'body'), so the floor, the bulkhead, the door cards and the cushion below are the
+  // mesh's and not the shell's. What the shell may not do is block the road ahead or close over you.
+  if (P.onModel) {
+    ok(!cast(faces, [0, 1, 0]), key + ': something is across the view ahead');
+    ok(!cast(faces, [0, 0, 1]), key + ': something is over the rider\'s head');
+    continue;
+  }
 
   // 1. THE EYE IS IN A ROOM. Strictly inside, with a real margin rather than a tolerance: a shell
   //    whose wall grazes the origin is one edit away from closing over it.

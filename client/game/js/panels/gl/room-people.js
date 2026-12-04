@@ -188,6 +188,9 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   else { put(FIG_SLOT.hat, shoes, surf[FIG_SLOT.shoes]); fab[FIG_SLOT.hat] = fab[FIG_SLOT.shoes]; }
   // a chain round the neck (`chain`, its colour) shares the frames' slot: a pair of glasses keeps theirs
   put(FIG_SLOT.specs, c(Array.isArray(fg?.glasses) ? fg.glasses : Array.isArray(fg?.chain) ? fg.chain : [30, 32, 38]), MAT.GLOSS);
+  // a football helmet's face mask is in the frames' slot too: the card's white metal (gl/item-models.js helmet)
+  // and its red crown is in the salvage slot (figure.js footballHelmet), the card's red
+  if (fg?.hat === 'football') { put(FIG_SLOT.specs, c([232, 232, 234]), MAT.METAL ?? MAT.GLOSS); put(FIG_SLOT.salvage, c([196, 52, 36]), MAT.SATIN); }
   // a rolled style, and on a close-up half the time one of the cuts that stands in for it (figure.js CUTS_OF_BASE), so
   // the street, which draws the cut as its base, still dresses them alike
   const base0 = soft ? pickOf([3, 3, 1, 4], 55) : f.face?.hairStyle ?? 0, alt = CUTS_OF_BASE[base0] || [base0];
@@ -1181,20 +1184,20 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const ph = body.phase ?? (clip.startsWith('walk') && body.walked !== undefined ? body.walked / actorStrideM(clip, turn ? turn.dir : 0) : t / dur + rand(body.id)(3));
     // a change of clip (a new act at the head of a beat, or back to idling) eases over from the last pose
     // `blend` is a host's own mix of several ([[clip, phase, weight], …], actor3d.js actorSkinBlend): a fan in the stands
-    const now = mx || body.blend ? null : plan ? (plan.k > 0.5 ? { c: plan.b, p: plan.pb } : { c: plan.a, p: plan.pa }) : { c: clip, p: ph };
-    let xf = now ? fades.get(body.id) : null;
-    if (now) {
-      if (!xf) xf = { c: now.c, p: now.p, from: null, t0: t };
+    const cur = mx || body.blend ? null : plan ? (plan.k > 0.5 ? { c: plan.b, p: plan.pb } : { c: plan.a, p: plan.pa }) : { c: clip, p: ph };
+    let xf = cur ? fades.get(body.id) : null;
+    if (cur) {
+      if (!xf) xf = { c: cur.c, p: cur.p, from: null, t0: t };
       // `snap`: no ease (you, sat down: the eye is at the seat at once, and a body still stood there has it inside your chest)
-      else if (xf.c !== now.c) xf = { c: now.c, p: now.p, from: body.snap ? null : { c: xf.c, p: xf.p }, t0: t };
-      else xf.p = now.p;
+      else if (xf.c !== cur.c) xf = { c: cur.c, p: cur.p, from: body.snap ? null : { c: xf.c, p: xf.p }, t0: t };
+      else xf.p = cur.p;
       fades.set(body.id, xf);
     }
     const fk = xf?.from ? Math.max(0, Math.min(1, (t - xf.t0) / fadeOf(xf.from.c, xf.c))) : 1, fe = fk * fk * (3 - 2 * fk);
     // `skin`: a body that brings its own bones (street-ragdoll.js, somebody knocked flying), in the frame placeOf
     // puts them in. Nothing plants their feet, turns their head or stands them in their build.
     const ragged = Array.isArray(body.skin);
-    let S0 = ragged ? body.skin : stance(mx ? actorSkinMix(mx.a, mx.pa, mx.b, mx.pb, mx.k) : body.blend ? actorSkinBlend(body.blend) : fk < 1 ? actorSkinMix(xf.from.c, xf.from.p, now.c, now.p, fe, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : plan ? actorSkinMix(plan.a, plan.pa, plan.b, plan.pb, plan.k, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : actorSkinAt(clip, ph, turn), o.key, seated ? 0.3 : 1);
+    let S0 = ragged ? body.skin : stance(mx ? actorSkinMix(mx.a, mx.pa, mx.b, mx.pb, mx.k) : body.blend ? actorSkinBlend(body.blend) : fk < 1 ? actorSkinMix(xf.from.c, xf.from.p, cur.c, cur.p, fe, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : plan ? actorSkinMix(plan.a, plan.pa, plan.b, plan.pb, plan.k, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : actorSkinAt(clip, ph, turn), o.key, seated ? 0.3 : 1);
     // a figure that stands hunched (flags.figure.hunch, radians: the In Between's attendant): leant from the small of the
     // back, its arms put back to hang as they did; `body.lean` more on top while it leans in over you (freelook-view.js
     // arrivalLean)
@@ -1226,7 +1229,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const lens = o.key.body?.stalks ? {} : null;
     const S2 = lens ? stalkBones(S2g, body, t, R0(67), O, AX, AY, AZ, o.key.sculpt && +(body.height || body.figure?.height || 0) > 1 ? +(body.height || body.figure?.height) / FIGURE_CROWN : 1, lens) : S2g;
     // the hands, and the arms finished so what's in a hand arrives at the mouth, the nose or the arm (gl/figure-reach.js)
-    const playing = mx ? (mx.k > 0.5 ? mx.b : mx.a) : now ? now.c : clip;
+    const playing = mx ? (mx.k > 0.5 ? mx.b : mx.a) : cur ? cur.c : clip;
     const arms = finishArms(S2, { clip: playing, key: o.key, grip: holding(body.fingers ? flexGrip(body.fingers, t, R0(68)) : GRIP_LIVE[playing] ? GRIP_LIVE[playing](t, +body.phase || 0) : gripOf(playing), o.key.prop), props: propsOf(o.key.prop || ''), holds: body.holds || {}, meal: body.meal || false, t, id: body.id, lift: body.lift || 0, table: Array.isArray(body.meal?.at) && L.world ? L.world(0, 0, body.meal.at[2])[1] - L.world(0, 0, 0)[1] : null, reach: reachOf(body, O, AX, AY, AZ), mood: body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out ? null : body.mood || null, pole: poleAt });
     const S = arms.S;
     { const lk = +(body.limb || body.figure?.limb || 1); if (lk > 1.001 && lk < 1.3) longLimbs(S, lk); }
@@ -1258,7 +1261,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const held = propsOf(o.key.prop || ''), anchors = {}, land = {};
     for (const [L, sd] of [['L', 1], ['R', -1]]) if (held[L] && propUpright(held[L])) anchors[L] = propBind(held[L], sd, handScaleOf(o.key, sd));
     // a slam's hit, from the hand down to the table to the hold
-    if (now && /^(sit)?[sS]lam$/.test(now.c)) { const q = ((now.p % 1) + 1) % 1; if (q > 0.42 && q < 0.7) land.R = true; }
+    if (cur && /^(sit)?[sS]lam$/.test(cur.c)) { const q = ((cur.p % 1) + 1) % 1; if (q > 0.42 && q < 0.7) land.R = true; }
     const SP = tests.length ? onSurfaces(S, tests, { L: held.L ? 0.06 : 0.05, R: held.R ? 0.06 : 0.05 }, anchors, land) : Array.from(S);
     // and out of the walls and the tall pieces beside them (offWalls)
     const toWorld = (q) => { const sc = piv.map((v, j) => v + hk * (q[j] - v)); return [0, 1, 2].map((r) => O[r] + AX[r] * sc[0] + AY[r] * (sc[1] - drop) + AZ[r] * sc[2]); };
@@ -1318,7 +1321,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // breasts hang and sway unless in a bra); a bra or a fitted top lifts it back to the figure's own shape
     const hang = jiggle0 && o.key.wear?.top === false ? 0.014 * Math.min(1, o.key.bust) : 0;
     const jiggle = jiggle0 && hang ? [0, 1, 2].map((r) => jiggle0[r] - AY[r] * hang) : jiggle0;
-    const groinJ = o.key.sculpt && o.key.groin === 'm' && o.key.wear?.legs === false && o.key.level === 'hd' ? bounceOf(body.id + '|g', at(S0[FIGURE_BONE.pelvis], GROIN_AT), drop, O, AX, AY, AZ, t, GROIN_JIGGLE, 1, here) : null;
+    const groinJ = o.key.sculpt && o.key.groin === 'm' && o.key.wear?.legs === false && (o.key.level === 'hd' || o.key.level === 'lite') ? bounceOf(body.id + '|g', at(S0[FIGURE_BONE.pelvis], GROIN_AT), drop, O, AX, AY, AZ, t, GROIN_JIGGLE, 1, here) : null;
     const seatJ = o.key.sculpt && (o.key.butt ?? 0) > 0 ? bounceOf(body.id + '|p', at(S0[FIGURE_BONE.pelvis], SEAT_AT), drop, O, AX, AY, AZ, t, SEAT_JIGGLE, seatHold(o.key), here) : null;
     // the hair's swing: the same spring on the back of the crown, slow and loose, so a step or a turn of the head
     // throws long hair and it settles over a second (gl/figure-hd.js hairSway). Nothing for a crop. Only a run stirs it (HAIR_SWING.run).

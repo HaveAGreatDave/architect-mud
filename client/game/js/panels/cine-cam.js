@@ -55,8 +55,8 @@ export function cinePose(keys, t, from = { pitch: 0 }) {
 // done (the server's `inbetween_greeted`), or till its last key if that never comes.
 // HOW SLOW THE ARRIVAL IS BUILT: every time in it (these shots, the attendant's wake and greeting, gl/room-void.js's
 // strikes and print, the server's hold, plugins/prologue ARRIVAL_HOLD_MS) is its own number times this. 1 is the pace it
-// was first cut at; 1.5 since 2026-11-28, so the sparks can be watched (and heard) going by and striking.
-export const ARRIVAL_PACE = 1.5;
+// was first cut at; 1.5 from 2026-11-28 so the sparks could be watched, 1.15 since 2026-12-03 (David: you and the attendant took too long).
+export const ARRIVAL_PACE = 1.15;
 const paced = (keys) => keys.map((k) => ({ ...k, t: k.t * ARRIVAL_PACE }));
 // THE WHITE HELD (wall seconds): the cold open's white is whole on screen this long before the first spark strikes
 // (gl/room-void.js arrival), so the room never starts building under a screen that's still going white
@@ -97,7 +97,7 @@ export const ARRIVAL_SHOTS = Object.freeze(paced([
 ]));
 // THE PRINT (wall seconds): how long the scan takes to build him from his toes to his head, the first 0.15 of his wake
 // (gl/figure-hd.js uWake, freelook-view.js cineWakeOf). Slow on purpose: it's the show.
-export const ARRIVAL_PRINT_S = 9;
+export const ARRIVAL_PRINT_S = 6;
 // when the arrival's attendant starts to come into being (seconds from the shot's start), how long his eyes and
 // examination take after the print (over), and the print itself
 export const ARRIVAL_WAKE = Object.freeze({ at: (AFTER + 13.0) * ARRIVAL_PACE, print: ARRIVAL_PRINT_S, over: 14.0 * ARRIVAL_PACE * 0.85 });

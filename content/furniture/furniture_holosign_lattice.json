@@ -8,6 +8,13 @@
     "look": {
       "arche": "prop",
       "form": "holosign",
+      "holo3d": {
+        "depth": 0.2,
+        "slices": 48,
+        "layers": 8,
+        "glitch": 0.86,
+        "spin": 0.15
+      },
       "dims": [
         0.9,
         0.3,

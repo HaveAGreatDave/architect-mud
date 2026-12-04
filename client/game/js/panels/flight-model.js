@@ -261,6 +261,35 @@ export const TYPES = {
     engineLag: 0.42, boostK: 0.85, pitKt: 16,
     vne: 150, cruise: 120, vs0: 12,
   },
+  // Hedgehog: Brakk's hover bike (docs/proposals/hover-bikes.md). One rider on three discs: light,
+  // so it rolls and yaws quicker than any car and climbs well, but the open saddle tops out early.
+  hedgehog: {
+    name: 'Hedgehog', heli: true, mass: 0.7,
+    vne: 196, cruise: 150, vs0: 12,
+    vr: 0, aoaCrit: 90, liftScale: 1,
+    pitchRate: 38, pitchTau: 0.24, rollRate: 72, rollTau: 0.22,
+    pitchStable: 0.9, rollStable: 1.0,
+    yawRate: 96,
+    engineLag: 0.36,
+    cyclicThrust: 6.2,
+    dragP: 0.0011,
+    liftMax: 2.7, hoverThrust: 1.0,
+    vsGain: 1100, vsGainUp: 2500, vsMax: 3200, vsTau: 0.65,
+    vrsVs: 900,
+    rollFric: 10,
+    ceiling: 18000,
+    boostK: 0.85, boostVne: 0.2,
+  },
+  // The Hedgehog on the road: quick off the line and quick to steer, with a lower top speed.
+  hedgehog_road: {
+    name: 'Hedgehog (road)', road: true, mass: 0.7,
+    accel: 21, topSpeed: 112, dragP: 0.0015, rollFric: 1.2, brake: 36,
+    reverse: 5, reverseMax: 10,
+    steerRate: 108,
+    rideFt: 1.3,
+    engineLag: 0.36, boostK: 0.8, pitKt: 16,
+    vne: 140, cruise: 112, vs0: 12,
+  },
   // Hornet: Vex's city car (docs/proposals/hover-cars.md). Light, short and upright: the quickest yaw
   // and the best climb in the class, a quick lever, and a tall blunt body that tops out early.
   hornet: {

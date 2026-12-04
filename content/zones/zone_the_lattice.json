@@ -12,6 +12,7 @@
     "north": "zone_the_broadcast"
   },
   "flags": {
+    "relog_to": "zone_the_inbetween",
     "always_lit": true,
     "building_name": "The Lattice",
     "instance": "intro",

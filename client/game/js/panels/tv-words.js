@@ -1,3 +1,4 @@
+import { archHeadUpAt } from './architect-head.js';
 // THE BROADCAST ROOM'S TELEVISION (plugins/prologue playBroadcast, the server's `tv_words`): you sit, the attendant
 // says his line and steps out of the way, and the old set in front of the chair comes on by itself and gives you its
 // orders a word at a time: EAT, DRINK, MAKE MONEY, PAY RENT, KILL, DIE, REPEAT, and round again quicker. Then it tears, says DON'T PANIC,
@@ -50,19 +51,16 @@ function tear(k) {
   }
 }
 
-// The cycle winds down before the head: each card holds longer than the last, and as it slows DIE and DON'T PANIC
-// come up more often and hold longer than the rest, DON'T PANIC more broken the slower it goes. `span` is how long
-// the cycle runs (die beat to head beat); the cards are laid out from the start each frame, so the order is fixed.
-const CYCLE_CARDS = ['DIE', 'PANIC', 'BARS', 'DIE', 'REPEAT', 'BARS'];
+// The cycle winds down before the head: colour bars and DIE, turn about, each card holding longer than the last,
+// DIE longest as it slows. `span` is how long the cycle runs (die beat to head beat); the cards are laid out from
+// the start each frame, so the order is fixed.
+const CYCLE_CARDS = ['BARS', 'DIE'];
 function cycleCard(e, span) {
   let t = 0;
   for (let slot = 0; slot < 400; slot++) {
     const p = Math.min(1, t / span);
-    // the late cards: a hash of the slot picks DIE or DON'T PANIC with odds that climb as it slows
-    const h = ((slot * 2654435761) >>> 0) / 4294967296;
-    let card = CYCLE_CARDS[slot % 6];
-    if (p > 0.3 && h < (p - 0.3) * 1.3) card = (slot & 1) ? 'PANIC' : 'DIE';
-    const long = card === 'DIE' || card === 'PANIC' ? 1 + 1.5 * p : 1;
+    const card = CYCLE_CARDS[slot % CYCLE_CARDS.length];
+    const long = card === 'DIE' ? 1 + 1.5 * p : 1;
     const d = (230 + 900 * p * p) * long;
     if (e < t + d) return { card, p, k: (e - t) / d };
     t += d;
@@ -163,7 +161,7 @@ export function tvWordsScreen(now) {
     case 'die': {
       // smear, then the picture collapses to a line, the line to a white dot, and the dot goes out
       const c = e / 650;   // quicker, so the footfalls come close behind
-      if (c < 0.9) { word(Math.random() < 0.5 ? 'DIE' : 'DON\'T PANIC', 70, 18); tear(1.4); snow(0.5); }
+      if (c < 0.9) { if (Math.random() < 0.5) word('DIE', 92, 18); else { const C = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0']; C.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * W / 7, 0, W / 7 + 1, H); }); } tear(1.4); snow(0.5); }
       else if (c < 1.3) { const h = Math.max(2, H * (1 - (c - 0.9) / 0.4)); ctx.fillStyle = '#f4fff8'; ctx.fillRect(0, H / 2 - h / 2, W, h); }
       else if (c < 1.8) { const w = Math.max(4, W * (1 - (c - 1.3) / 0.5)); ctx.fillStyle = '#ffffff'; ctx.fillRect(W / 2 - w / 2, H / 2 - 2, w, 4); }
       else if (c < 3.2) { const r = 6 * (1 - (c - 1.8) / 1.4); if (r > 0.3) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2); ctx.fill(); } }
@@ -190,13 +188,20 @@ export function tvCamView(v, now) {
   const t = now - show.t0, b = beatAt(t);
   if (!b) return v;
   const on = show.beats.find((x) => x.kind === 'on'), head = show.beats.find((x) => x.kind === 'head');
-  const tvEnd = show.tvEnd || show.end, headEnd = show.headEnd || show.end;
+  const tvEnd = show.tvEnd || show.end;
+  // look back down as the head goes up, whichever comes first: the server's estimate or the head itself
+  const upAt = archHeadUpAt != null && archHeadUpAt > show.t0 ? archHeadUpAt - show.t0 + 600 : Infinity;
+  const headEnd = Math.min(show.headEnd || show.end, upAt);
   // the zoom in on the set (fov is a focal multiplier: above 1 is closer), held through the words and the glitch, let go as the dot goes out
   const zin = on ? sm((t - on.at) / 2500) * (1 - sm((t - tvEnd + 1500) / 2000)) : 0;
   let fov = (v.fov || 1) * (1 + 2.0 * zin), yaw = v.yaw, pitch = v.pitch || 0, roll = v.roll || 0;
   // shakes: amplitude (degrees) by beat, decaying from its start
   let amp = 0, e = (t - b.at) / 1000, ts = t / 1000;
-  if (b.kind === 'word' && b.big) amp = 4.2 * Math.exp(-e * 2.6);   // the three slow REPEATs: a real jolt each
+  if (b.kind === 'word' && b.big) {
+    // the slow REPEATs as it winds down: a big jolt on the first, and bigger on each one after
+    const j = show.beats.filter((x) => x.kind === 'word' && x.big && x.at < b.at).length;
+    amp = (4.2 + 2.6 * j) * Math.exp(-e * (2.6 - 0.5 * Math.min(2, j)));
+  }
   else if (b.kind === 'word') amp = 1.1 * (1 + (b.run || 0) * 0.7) * Math.exp(-e * 9);   // harder each run through
   else if (b.kind === 'tear' || b.kind === 'panic') amp = 0.6 + 1.6 * Math.exp(-e * 5);
   else if (b.kind === 'glitch') amp = 0.7 + Math.min(0.8, e * 0.2) + (Math.random() < 0.06 ? 1.4 : 0);

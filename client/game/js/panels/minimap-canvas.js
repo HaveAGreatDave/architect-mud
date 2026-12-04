@@ -99,10 +99,31 @@ export function setAerial(on) {
 	scene.dirty = true;
 }
 
+/** The tablet Map app's aerial layer: the same roofs and shadows as the minimap, drawn into
+ *  `canvas` laid over a grid of `cols` by `rows` tiles of `tilePx` CSS pixels, whose cell (c, r)
+ *  is the world tile absAt(c, r). Loads the plan first if it has to. */
+export function paintAerialRoofs(canvas, absAt, cols, rows, tilePx) {
+	if (!canvas || !absAt) return;
+	if (!aerial.plan) {
+		if (aerial.failed) return;
+		loadPlan().then(() => { if (aerial.plan && canvas.isConnected) paintAerialRoofs(canvas, absAt, cols, rows, tilePx); });
+		return;
+	}
+	const dpr = Math.min(2, window.devicePixelRatio || 1);
+	const t = tilePx * dpr, span = Math.max(cols, rows);
+	canvas.width = Math.round(cols * t); canvas.height = Math.round(rows * t);
+	const [ox, oy] = absAt(0, 0);
+	const ctx = canvas.getContext('2d');
+	ctx.clearRect(0, 0, canvas.width, canvas.height);
+	const buf = { ctx, tileDev: t, ox, oy, span, cv: canvas, shade: canvas._shade };
+	drawPlan(buf);
+	canvas._shade = buf.shade;
+}
+
 function loadPlan() {
-	if (aerial.plan || aerial.loading || aerial.failed) return;
-	aerial.loading = true;
-	fetch(PLAN_URL).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((p) => {
+	if (aerial.plan || aerial.failed) return Promise.resolve();
+	if (aerial.loading) return aerial.loading;
+	aerial.loading = fetch(PLAN_URL).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((p) => {
 		aerial.q = p.q || 128;
 		for (const t of p.tiles || []) aerial.byTile.set(`${t[0]}:${t[1]}`, t);
 		aerial.plan = p;
@@ -110,6 +131,7 @@ function loadPlan() {
 		start();
 	}).catch((e) => { aerial.failed = true; console.warn('[minimap] no aerial plan', e); })
 		.finally(() => { aerial.loading = false; });
+	return aerial.loading;
 }
 
 const planned = (node) => aerial.on && !!aerial.plan && scene.worldMap && !scene.space?.virtual
@@ -183,9 +205,9 @@ function drawPlan(buf) {
 		for (let i = 4; i < f.length; i += 2) g.lineTo(bx + (f[i] / q + off) * t, by + (f[i + 1] / q + off) * t);
 		g.closePath();
 	};
-	if (!buf.shade || buf.shade.width !== buf.cv.width) {
+	if (!buf.shade || buf.shade.width !== buf.cv.width || buf.shade.height !== buf.cv.height) {
 		buf.shade = document.createElement('canvas');
-		buf.shade.width = buf.shade.height = buf.cv.width;
+		buf.shade.width = buf.cv.width; buf.shade.height = buf.cv.height;
 	}
 	const sg = buf.shade.getContext('2d');
 	sg.setTransform(1, 0, 0, 1, 0, 0);
@@ -451,8 +473,9 @@ function drawSurface(buf) {
 	// Doors last, as their own pass: an edge sits ON the boundary between two tiles,
 	// so drawing it inline would let the next tile's fill paint over half of it.
 	const roofs = aerial.on && !!aerial.plan && scene.worldMap && !scene.space.virtual;
-	for (const [node, px, py] of cells) if (!roofs || !planned(node)) drawEdges(ctx, node, px, py, t);
-	if (roofs) { drawPlan(buf); drawPlanDoors(ctx, cells, t); }
+	// Aerial is just the view from above: no door edges over it.
+	if (!roofs) for (const [node, px, py] of cells) drawEdges(ctx, node, px, py, t);
+	if (roofs) drawPlan(buf);
 	drawRoute(ctx, buf);
 }
 
@@ -492,7 +515,8 @@ function drawTile(ctx, node, px, py, t, remembered) {
 
 	// 2. Glyph layer — the same three-way decision symFor() makes for the DOM. Under an aerial roof
 	//    the roof is the drawing, so the rooftop icon and its label plate would only be painted over.
-	const roofed = planned(node);
+	// Aerial shows no icons or labels at all, roofed or not.
+	const roofed = planned(node) || (aerial.on && !!aerial.plan && scene.worldMap && !scene.space?.virtual);
 	if (!roofed) drawGlyph(ctx, node, px, py, t, ink, landmarkInk);
 
 	// 3. Perimeter wall — one band per outward face, ON the tile's own edge, so a run

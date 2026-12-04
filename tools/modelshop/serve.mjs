@@ -54,6 +54,8 @@ import { walkPlans, buildingView, zoneSpecOf, placeFrom, streetDoorAt } from '..
 import { roomSpecOf } from '../../client/shared/room-layout.js';
 import { npcFigure } from '../../client/shared/figure-text.js';
 import { labCatalog, labArrange, stampsOf } from './room-files.mjs';
+// The Item Forge: a local model reads a description and drafts an item recipe and its item file (item-forge.mjs).
+import { forgeRoute } from './item-forge.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -353,6 +355,11 @@ const server = createServer(async (req, res) => {
     // Stage's own, and the street's crowd body and heads (crowd-lab.js, the shipping shader beside
     // a proposed one). scripts/shapes/figure.mjs and actors.mjs gate the meshes; this is a picture.
     // The park trees (gl/tree-kit.js) in the layer GLASS draws them with, in a wind you set (docs/proposals/park-trees.md).
+    // The Item Forge: a carried thing from a dev's description, drawn by the card studio (item-forge.mjs says how).
+    if (req.method === 'GET' && path === '/item-forge.html') {
+      return send(res, 200, await readFile(join(HERE, 'item-forge.html')), 'text/html; charset=utf-8');
+    }
+    if (path.startsWith('/api/forge/') && await forgeRoute(req, res, path, { root: ROOT, readBody, json })) return;
     if (req.method === 'GET' && path === '/tree-lab.html') {
       return send(res, 200, await readFile(join(HERE, 'tree-lab.html')), 'text/html; charset=utf-8');
     }
@@ -404,6 +411,48 @@ const server = createServer(async (req, res) => {
       const abs = normalize(join(MESH_REF_DIR, decodeURIComponent(path.slice('/mesh-refs/'.length))));
       if (!abs.startsWith(MESH_REF_DIR + sep)) return send(res, 403, 'outside the references', 'text/plain; charset=utf-8');
       try { return send(res, 200, await readFile(abs), mimeOf(abs)); } catch { return send(res, 404, 'no such file', 'text/plain; charset=utf-8'); }
+    }
+    // Keeping a reference that was opened, dropped or pasted rather than generated: its mesh or its
+    // picture written into tools/mesh-gen/out/<name>/, so it's in the list next time. `file` is the
+    // name it's kept under (the mesh's own name, or source.<ext> for the picture).
+    if (req.method === 'POST' && path === '/api/mesh-refs/save') {
+      const q = url.searchParams;
+      const name = String(q.get('name') || ''), file = String(q.get('file') || '');
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return json(res, 400, { error: 'name takes 1-64 letters, digits, - and _' });
+      if (!/^[A-Za-z0-9_.-]{1,80}\.(glb|obj|png|jpe?g|webp)$/i.test(file)) return json(res, 400, { error: 'the file must be a .glb, .obj or picture' });
+      const dir = join(MESH_REF_DIR, name);
+      const isMesh = /\.(glb|obj)$/i.test(file);
+      let had = [];
+      try { had = readdirSync(dir); } catch { /* a new one */ }
+      if (isMesh && had.some((f) => /\.(glb|obj)$/i.test(f)) && q.get('force') !== '1') {
+        return json(res, 409, { error: `${name} already has a mesh; tick replace to overwrite it` });
+      }
+      let buf;
+      try { buf = await readBody(req, MAX_SHOT); } catch (e) { return json(res, 413, { error: String(e?.message || e) }); }
+      if (!buf.length) return json(res, 400, { error: 'nothing in the body' });
+      await mkdir(dir, { recursive: true });
+      if (isMesh) for (const f of had) if (/\.(glb|obj)$/i.test(f)) await unlink(join(dir, f)).catch(() => {});
+      await writeFile(join(dir, file), buf);
+      if (!had.includes('meta.json')) {
+        await writeFile(join(dir, 'meta.json'), JSON.stringify({ model: 'opened by hand', made: new Date().toISOString() }, null, 1) + '\n');
+      }
+      return json(res, 200, { ok: true, name, file });
+    }
+    // A reference's own working files, beside it in its folder: fit.json (where it sits over the
+    // model) and draft.json (a block-out mesh made from it). Neither is content; the real model is
+    // a concept script under scripts/shapes/concepts/.
+    if (path === '/api/mesh-refs/file' && (req.method === 'GET' || req.method === 'PUT')) {
+      const q = url.searchParams;
+      const name = String(q.get('name') || ''), which = String(q.get('which') || '');
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(name) || !['fit', 'draft'].includes(which)) return json(res, 400, { error: 'bad name or file' });
+      const dir = join(MESH_REF_DIR, name), abs = join(dir, which + '.json');
+      if (req.method === 'GET') {
+        try { return json(res, 200, JSON.parse(await readFile(abs, 'utf8'))); } catch { return json(res, 200, null); } // none yet
+      }
+      if (!existsSync(dir)) return json(res, 404, { error: 'no such reference' });
+      const body = await readJson(req);
+      await writeFile(abs, JSON.stringify(body, null, 1) + '\n', 'utf8');
+      return json(res, 200, { ok: true });
     }
     // The Reference page's Generate button: the picture's bytes in, generate.py run on them in the
     // background. One job at a time, since both engines want the whole GPU. GET reports the job.

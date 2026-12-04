@@ -19,7 +19,7 @@ import { loadSettings, saveSettings, applySettings, prefersReducedMotion } from 
 import { sendCmd } from './net.js';
 import { playUi } from './ui-sound.js';
 import { measure, themeColours, frameSvg } from './osiris-frame.js';
-import { bindBigScreenButton, BIGSCREEN_GLYPH } from './panels/bigscreen.js';
+import { bindBigScreenButton, exitBigScreen, BIGSCREEN_GLYPH } from './panels/bigscreen.js';
 
 const root = document.documentElement;
 const $ = (s) => document.querySelector(s);
@@ -135,7 +135,7 @@ function build() {
   if (deck) {
     els.aux = document.createElement('div');
     els.aux.id = 'osx-aux';
-    els.aux.innerHTML = ['pack:PACK:Your inventory', 'room:3D:The 3-D view where you stand', 'tablet:TABLET:The tablet', 'mute:MUTE:All sound off']
+    els.aux.innerHTML = ['pack:PACK:Your inventory', 'room:3D:The 3-D view where you stand', 'tablet:TABLET:The tablet', 'mute:MUTE:All sound off', 'full:FULL:Full screen (Esc leaves)']
       .map((d) => { const [k, t, l] = d.split(':'); return `<button type="button" class="osx-sw" data-osx-sw="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="osx-hs"><span class="osx-pd"><span class="osx-win"></span><span class="osx-lg i">I</span><span class="osx-lg o">O</span></span></span><span class="osx-np"><i></i>${t}</span></button>`; })
       .join('')
       + `<button type="button" class="osx-guard" aria-label="Back to the classic interface (press twice: the first lifts the cover)" title="Back to the classic interface. The first press lifts the cover."><span class="osx-gb"></span><span class="osx-cov"></span><span class="osx-np">CLASSIC</span></button>`;
@@ -184,18 +184,23 @@ function wireAux(aux) {
   const sw = (k) => aux.querySelector(`[data-osx-sw="${k}"]`);
   const roomBtn = () => $('#loc-dpad .dpad-room-btn') || $('.dpad-room-btn');
   const tablet = () => document.getElementById('tablet-os-overlay');
+  const packBtn = () => [...document.querySelectorAll('.foot-dock .fd-pack')].find((x) => x.offsetParent && !x.closest('[hidden]')) || null;
 
   aux.addEventListener('click', (e) => {
     const b = e.target.closest('[data-osx-sw]');
     if (b) {
       const k = b.dataset.osxSw;
       if (k === 'pack') {
-        sendCmd('inventory');
+        // over a walking view the Pack is its dock's button (foot-dock.js), which opens and shuts it; elsewhere the verb
+        const pb = packBtn();
+        if (pb) pb.click(); else sendCmd('inventory');
       } else if (k === 'room') {
         const rb = roomBtn();
         if (rb && !rb.disabled) rb.click();
       } else if (k === 'tablet') {
         if (tablet()) tablet().querySelector('.mg-close')?.click(); else sendCmd('tablet');
+      } else if (k === 'full') {
+        els.big?.click();
       } else if (k === 'mute') {
         const s = loadSettings();
         const on = s.audio?.enabled === false;
@@ -232,10 +237,13 @@ function wireAux(aux) {
     const set = (k, v, dis) => { const b = sw(k); if (!b) return; b.setAttribute('aria-pressed', v ? 'true' : 'false'); b.toggleAttribute('aria-disabled', !!dis); };
     set('room', rb?.dataset.room === 'open' || root.getAttribute('data-osx-optic') === 'on', !rb || rb.disabled);
     set('tablet', !!tablet());
+    set('pack', packBtn()?.getAttribute('aria-expanded') === 'true');
     set('mute', loadSettings().audio?.enabled === false);
+    set('full', els.big?.getAttribute('aria-pressed') === 'true', !els.big);
   };
   aux._sync = sync;
   const rb = roomBtn();
+  if (els.big) { const mo = new MutationObserver(sync); mo.observe(els.big, { attributes: true, attributeFilter: ['aria-pressed'] }); undo.push(() => mo.disconnect()); }
   if (rb) { const mo = new MutationObserver(sync); mo.observe(rb, { attributes: true, attributeFilter: ['data-room', 'disabled', 'aria-pressed'] }); undo.push(() => mo.disconnect()); }
   // The tablet mounts on <body>; its Settings app is a screen inside it.
   let inner = null;
@@ -247,7 +255,10 @@ function wireAux(aux) {
   };
   const mo = new MutationObserver(watchTablet);
   mo.observe(document.body, { childList: true });
-  undo.push(() => { mo.disconnect(); inner?.disconnect(); });
+  // the Pack opens and shuts from its own keys too (I, P): its dock button says which (foot-dock.js setPack)
+  const po = new MutationObserver((rs) => { if (rs.some((r) => r.target.classList?.contains('fd-pack'))) sync(); });
+  po.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-expanded'] });
+  undo.push(() => { mo.disconnect(); inner?.disconnect(); po.disconnect(); });
   watchTablet();
 }
 
@@ -360,6 +371,10 @@ function detectView(first = false) {
   if (wide === now && !first) { els.aux?._sync?.(); return; }
   const apply = () => {
     if (wide) root.setAttribute('data-osx-view', 'wide'); else root.removeAttribute('data-osx-view');
+    // With the 3-D view shut there's nothing to fill the screen with: leave full screen and grey
+    // the button out until a view comes back.
+    if (els.big) { els.big.disabled = !wide; els.big.title = wide ? 'Full screen (Esc leaves)' : 'Full screen (open the 3-D view first)'; }
+    if (!wide) exitBigScreen();
     els.aux?._sync?.();
     queueFrame(0);
   };

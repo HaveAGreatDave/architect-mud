@@ -346,6 +346,8 @@ async function vatArrivals(check, getPlayer) {
     emit('vat.emerging', { actor: p, zone: Z, t0: 1234 });
     const a = await cue();
     check('a respawn in the Vat Hall cues its room with a release vat and the clock it started on', a?.zone === Z && a.who === p.id && bays.includes(a.piece) && a.t0 === 1234, JSON.stringify(a));
+    const rv = sent.find((m) => m.type === 'room_view');
+    check('and opens the room for the clone with `world`, so a desktop wakes in GLASS, not the Stage', rv?.world === true, JSON.stringify({ view: !!rv, world: rv?.world }));
     const w = _test.where.get(p.id);
     check('and stands the body in the room, just out of that vat', w?.zone === Z && Array.isArray(w.at) && w.at.every(Number.isFinite), JSON.stringify(w));
     sent.length = 0;

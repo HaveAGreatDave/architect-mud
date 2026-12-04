@@ -10,6 +10,9 @@ import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 import { placePeople } from './oneworld-people.js';
 import { token as personToken } from '../../../shared/person-token.js';
 import { m2t } from '../../../shared/world-scale.js';
+import { placeBubble, bubbleStyle } from '../../../shared/speech-place.js';
+import { speechBubblesOn } from '../../../shared/settings.js';
+import { subtitleLine } from './npc-bubbles.js';
 import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';   // the mouth moving to the voice, as the Stage's
 
 const CSS = await loadCss(new URL('./oneworld-speech.css', import.meta.url));
@@ -23,6 +26,7 @@ export function createOneWorldSpeech({ get, project, eared }) {
   const voiced = new Map();    // a live line's handle -> its speaker's name
   const lips = new Map();      // name -> { track, t0, effort }: the line being voiced, its mouth shapes and when it starts
   let inView = new Set(), layer = null, html = '';
+  const memo = new Map();
 
   const roomOf = () => { const s = get(); return s?.inside?.room?.L ? s : null; };
   const personOf = (I, name) => (I.people || []).find((p) => p.id !== I.you && p.name === name);
@@ -38,8 +42,10 @@ export function createOneWorldSpeech({ get, project, eared }) {
   const onSpeaking = (e) => {
     const d = e.detail, s = roomOf();
     if (!d || !s || !personOf(s.inside, d.name)) return;
-    talking.set(d.name, { until: performance.now() + d.ms, text: d.text });
-    if (inView.has(d.name)) d.over = true;
+    talking.set(d.name, { until: performance.now() + d.ms, text: d.text, panel: !!d.panel });
+    if (inView.has(d.name) && speechBubblesOn()) d.over = true;
+    // subtitled, the line goes along the bottom only (npc-bubbles.js), and the talk clip still plays
+    talking.get(d.name).sub = !d.over;
   };
   const onPlace = (e) => {
     const d = e.detail, s = roomOf();
@@ -65,6 +71,12 @@ export function createOneWorldSpeech({ get, project, eared }) {
   function draw(s, recs, now) {
     const I = s.inside;
     if (!layer || layer.parentNode !== s.root) {
+      // the sheet goes on the page once: read and never added, a line was an unstyled strip at the top left
+      if (!document.getElementById('ow-speech-css')) {
+        const st = document.createElement('style');
+        st.id = 'ow-speech-css'; st.textContent = CSS;
+        document.head.appendChild(st);
+      }
       layer?.remove();
       layer = document.createElement('div'); layer.className = 'ow-says'; layer.setAttribute('aria-hidden', 'true');
       s.root.appendChild(layer); html = '';
@@ -78,12 +90,18 @@ export function createOneWorldSpeech({ get, project, eared }) {
       if (!at || at.x < 0 || at.x > w || at.y < 0 || at.y > h) continue;
       seen.add(p.name);
       const line = talking.get(p.name);
-      if (!(line?.until > now)) continue;
-      // kept on screen, as the Stage keeps it
-      const sx = Math.max(170, Math.min(w - 170, at.x)), sy = Math.max(110, at.y);
-      out.push(`<span class="ow-say" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px">${esc(line.text)}</span>`);
+      if (line?.sub || !(line?.until > now)) continue;
+      // in the empty space beside them, never over them (speech-place.js)
+      const { cls, style } = bubbleStyle(placeBubble({ head: at, feet: project(r.x, r.y, r.z), w, h, text: line.text, name: p.name, memo }));
+      out.push(`<span class="ow-say ${cls}" style="${style}">${esc(line.text)}</span>`);
     }
     inView = seen;
+    // ⚠ `over` was decided off the last frame: a speaker who's left the screen since (the camera turning, his figure
+    // not placed yet) had his line shown nowhere. It goes along the bottom instead.
+    for (const [name, line] of talking) {
+      if (line.sub || line.panel || seen.has(name) || !(line.until > now)) continue;
+      line.sub = true; subtitleLine(name, line.text, (line.until - now) / 1000);
+    }
     const next = out.join('');
     if (next !== html) { html = next; layer.innerHTML = next; }
   }

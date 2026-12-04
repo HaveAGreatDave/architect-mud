@@ -140,6 +140,22 @@ export default async function regress({ check }) {
     [p.id, p.id, p.handle, 'x']
   );
 
+  // ── A login in the Inbetween shuts every door again ───────────────────────
+  {
+    const { resetIntroDoors, DOOR_FLAGS } = _test;
+    for (const f of [...DOOR_FLAGS, F_INTERFACED]) await setFlag('player', f, 'true', p);
+    await resetIntroDoors(p);
+    const open = [];
+    for (const f of DOOR_FLAGS) if (await isSet(p, f)) open.push(f);
+    check('reset: every intro door is shut again', !open.length, open.join(','));
+    check('reset: the lattice can be touched again', !(await isSet(p, F_INTERFACED)));
+    check('reset: the lattice gift is remembered as paid', await isSet(p, 'prologue_lattice_given'));
+    const { rows } = await query('SELECT 1 FROM player_inventory WHERE player_id=$1 AND item_id=$2', [p.id, ITEM_HOLOCASTER]);
+    check('reset: the X-90 waits on the sign, not in the pack', rows.length === 0, `n=${rows.length}`);
+    await query('DELETE FROM player_inventory WHERE player_id=$1', [p.id]);
+    for (const f of [...DOOR_FLAGS, F_INTERFACED, 'prologue_lattice_given']) await clearFlag('player', f, p);
+  }
+
   // ── Move gate is wired ─────────────────────────────────────────────────────
   check('prologue move gate registered', getRegisteredMoveGates().includes('prologue'));
 
@@ -497,6 +513,21 @@ export default async function regress({ check }) {
     check('an empty bag says so', /empty/.test((await cmdGearBag([], 'gearbag', gp, () => {}))?.message || ''));
     check('the cabinet beacon nudges as the kit step', stepOfBeacon(['use', 'gear pod']) === 'kit');
     for (const fl of [F_GEAR_READY, F_GEAR_TORN]) await clearFlag('player', fl, p).catch(() => {});
+  }
+
+  // ── The attendant waits ─────────────────────────────────────────────────────
+  {
+    const { attendantQuiet, armRemark, REMARK_TIMERS, PATIENT_STEPS, Z_COLLAPSE, F_ARCH_SPOKE, raise } = _test;
+    const att = { id: 'npc_attendant_inbetween' };
+    await clearFlag('player', F_ARCH_SPOKE, p).catch(() => {});
+    check('he takes questions in the In Between', (await attendantQuiet({ player: { ...p, current_zone: Z_INBETWEEN }, npc: att })) === undefined);
+    check('he waves them off in the Lattice', (await attendantQuiet({ player: { ...p, current_zone: Z_LATTICE }, npc: att }))?.type === 'emote');
+    check('nobody else is waved off', (await attendantQuiet({ player: { ...p, current_zone: Z_LATTICE }, npc: { id: 'npc_someone' } })) === undefined);
+    await raise(p, F_ARCH_SPOKE);
+    check('after the head has spoken he talks again', (await attendantQuiet({ player: { ...p, current_zone: Z_COLLAPSE }, npc: att })) === undefined);
+    await clearFlag('player', F_ARCH_SPOKE, p).catch(() => {});
+    for (const st of PATIENT_STEPS) { armRemark(p, st); check(`no nagging on the ${st} step`, !REMARK_TIMERS.has(p.id)); }
+    armRemark(p, 'terminal'); check('the terminal step still nudges', REMARK_TIMERS.has(p.id)); armRemark(p, null);
   }
 
   // ── Cleanup ────────────────────────────────────────────────────────────────

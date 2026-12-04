@@ -529,6 +529,24 @@
         "5244"
       ],
       "port": 5244
+    },
+    {
+      "name": "modelshop-forge",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5297"
+      ],
+      "port": 5297
+    },
+    {
+      "name": "modelshop-meshref",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5341"
+      ],
+      "port": 5341
     }
   ]
 }

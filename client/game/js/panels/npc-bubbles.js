@@ -65,6 +65,13 @@ export function tvLine(name, text) {
   if (t) bubble(name, t, Math.max(MIN_S, t.length * PER_CHAR_S));
 }
 
+// A line a view took to show over the speaker's head (`over`), whose speaker then left the screen before it
+// was drawn: it goes along the bottom for the time it has left, or it was never shown at all.
+export function subtitleLine(name, text, seconds) {
+  const t = String(text || '').trim();
+  if (t && seconds > 0.3) bubble(name, t, Math.max(1.2, seconds));
+}
+
 // A third of the city talks RP, off the same name, so the accent is theirs too.
 // The voice's own timing goes out with the line, so a figure on the Stage can move its mouth to it.
 // ⚠ WHERE THEY ARE. `npc:place` asks whoever draws the room where the speaker's mouth is; the Stage fills
@@ -76,6 +83,21 @@ export function tvLine(name, text) {
 // says it (`npcSex` on the dialogue message), the Stage answers `npc:place` with it, and
 // either is remembered by name for the lines heard later in the log. Unknown, the name decides.
 const SEX = new Map();
+// who's still saying something, by name: when their line ends (ms). Talk waits on it (speakingNow).
+const SPEAKING = new Map();
+const speakingTill = (name, ms) => { if (name) SPEAKING.set(name, Math.max(SPEAKING.get(name) || 0, performance.now() + ms)); };
+// Whether somebody is still saying a line to you. F's Talk doesn't open a conversation over them: you wait.
+// `name` may be the whole name or its first word, as the Stage's card has it.
+export function speakingNow(name) {
+  const now = performance.now(), want = String(name || '').toLowerCase();
+  if (!want) return false;
+  for (const [who, t] of SPEAKING) {
+    if (t <= now) { SPEAKING.delete(who); continue; }
+    const w = who.toLowerCase();
+    if (w === want || w.split(/\s+/)[0] === want) return true;
+  }
+  return false;
+}
 const knowSex = (name, sex) => {
   if (!name || !sex) return;
   SEX.delete(name); SEX.set(name, sex);
@@ -118,10 +140,18 @@ export function heard(html, rung) {
   const res = say(name, text, true, de != null && !kind ? +de : effortFromLine(text, kind), dm ? { m: dm[1], i: +dm[2] } : null);
   const seconds = Math.max(MIN_S, text.length * PER_CHAR_S, res ? res.delay + res.duration + 0.6 : 0);
   // the Stage sets `over` when it's showing the line over the speaker's head
-  const detail = { name, text, ms: Math.max(seconds - 0.6, res ? res.delay + res.duration : 0) * 1000, over: false };
-  window.dispatchEvent(new CustomEvent('npc:speaking', { detail }));
-  if (!detail.over) bubble(name, text, seconds);
+  const wait = res ? res.delay : 0;
+  const detail = { name, text, ms: Math.max(seconds - 0.6 - wait, res ? res.duration : 0) * 1000, over: false };
+  speakingTill(name, wait * 1000 + detail.ms);
+  // the words go up when the voice is heard, not when it's queued
+  whenVoiced(wait, () => {
+    window.dispatchEvent(new CustomEvent('npc:speaking', { detail }));
+    if (!detail.over) bubble(name, text, seconds - wait);
+  });
 }
+
+// Runs `fn` once a line queued `wait` seconds ahead is actually sounding.
+const whenVoiced = (wait, fn) => (wait > 0.03 ? setTimeout(fn, wait * 1000) : fn());
 
 // A line in a conversation: the panel already shows it, so the voice, and over the speaker's head when the
 // Stage has them on screen (the attendant at a desk included); never along the bottom, where it would say it
@@ -132,5 +162,8 @@ export function voiceLine(name, text, rung, sex) {
   if (rung === 'log' || !name || !t) return;
   const res = say(name, t, false);
   const seconds = Math.max(MIN_S, t.length * PER_CHAR_S, res ? res.delay + res.duration + 0.6 : 0);
-  window.dispatchEvent(new CustomEvent('npc:speaking', { detail: { name, text: t, ms: seconds * 1000, over: false } }));
+  speakingTill(name, (res ? res.delay + res.duration : t.length * PER_CHAR_S) * 1000);
+  const wait = res ? res.delay : 0;
+  whenVoiced(wait, () => window.dispatchEvent(new CustomEvent('npc:speaking', { detail: { name, text: t, ms: (seconds - wait) * 1000, over: false, panel: true } })));
+  return res ? res.delay + res.duration : t.length * PER_CHAR_S;
 }

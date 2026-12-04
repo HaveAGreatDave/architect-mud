@@ -77,7 +77,7 @@ export async function createPipeBody({ look, sex, you, width, height }) {
   const L = { world: (u, v, y) => [u, y, v], r: [1, 0, 0], f: [0, 0, 1] };
   // on your back, head toward -z and feet toward +z; the head itself left off, since the camera is in it
   const body = { id: (you || 'you') + ':pipe', at: [0, 0], pose: 'lie', clip: 'lieBack', head: [0, -1], top: 0, sculpt: true, sex: female ? 'female' : 'male', figure, noHead: 1.3 };
-  let t = 1000;
+  let t = 8000;   // well past the lying clip's blend in, so the first frame is already lying, not climbing into it
 
   return {
     canvas,
@@ -100,10 +100,10 @@ export async function createPipeBody({ look, sex, you, width, height }) {
       for (const k of ['L', 'R']) {
         const hp = jointOf(Rw, BONE['thigh' + k]), kn = jointOf(Rw, BONE['shin' + k]), an = jointOf(Rw, BONE['foot' + k]);
         const dt_ = norm(sub(kn, hp)), ds = norm(sub(an, kn)), ax = cross(ds, dt_), sn = Math.hypot(...ax);
-        if (sn > 1e-3) turn(Rw, CHAIN['shin' + k], kn, mul(ax, 1 / sn), Math.atan2(sn, dot(ds, dt_)) * 0.9);
+        if (sn > 1e-3) turn(Rw, CHAIN['shin' + k], kn, mul(ax, 1 / sn), Math.atan2(sn, dot(ds, dt_)) * 0.98);
         // and the thigh laid back along the body, so the legs run out ahead of you in the stream
         const hp2 = jointOf(Rw, BONE['thigh' + k]), dl = norm(sub(jointOf(Rw, BONE['shin' + k]), hp2)), ax2 = cross(dl, along), sn2 = Math.hypot(...ax2);
-        if (sn2 > 1e-3) turn(Rw, CHAIN['leg' + k], hp2, mul(ax2, 1 / sn2), Math.atan2(sn2, dot(dl, along)) * 0.8);
+        if (sn2 > 1e-3) turn(Rw, CHAIN['leg' + k], hp2, mul(ax2, 1 / sn2), Math.atan2(sn2, dot(dl, along)) * 0.97);   // flat on the pipe's floor, not propped on the knees
       }
       const way = mul(side, o.sway >= 0 ? 1 : -1);
       for (const k of ['L', 'R']) {
@@ -134,7 +134,7 @@ export async function createPipeBody({ look, sex, you, width, height }) {
       }
       R.setFigures([rec]);
       // the eye: just above where the head would be, tipped down the body toward the feet
-      const eye = add(add(neck, mul(upW, 0.38)), mul(along, 0.04));
+      const eye = add(add(neck, mul(upW, 0.34 + (o.lift || 0))), mul(along, 0.1 - (o.lift || 0)));   // `lift`: the head raised off the chest; at 0 the eye's where a lifted head's would be, low over the chest, so you fill the bottom of the view
       const fwd = norm(sub(mul(along, Math.cos(o.tilt)), mul(upW, Math.sin(o.tilt))));
       const yaw = Math.atan2(fwd[0], fwd[2]), pitch = Math.asin(Math.max(-1, Math.min(1, fwd[1])));
       const g = o.green, wv = o.window;

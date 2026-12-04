@@ -5,6 +5,7 @@
 import { sfx, esc, mountOverlay, ensureChassisStyles, deviceHeader, bezelScrews, crtOverlays } from './minigame-common.js';
 import { sendCmdSilent } from '../net.js';
 import { toggleAutoWalk, isAutoWalking, isRunning, onRunStateChange, setGpsRoute, routeBetween, getTracePath, setMapOpener, FUNC_LEGEND, POI_LEGEND, poiInk, isWorldWaterVoid, districtCoord, WATER_VOID_FILL, spanSvg, crossingInnerHtml, isOnCrossing } from './minimap.js';
+import { paintAerialRoofs } from './minimap-canvas.js';
 import { state } from '../state.js';
 import { maybeTabletTour } from './tour.js';
 import { loadSettings, saveSettings, applySettings, openThemeEditor, probeBuiltinThemeColors, DARK_THEMES, LIGHT_THEMES, DEFAULT_AUDIO_SETTINGS, A11Y_OPTIONS, effectiveOptionValue, formatGrams } from '/shared/settings.js';
@@ -4251,6 +4252,7 @@ function renderMap(d) {
   _tosMapAbs.clear();
   if (absAt) for (const t of tiles) _tosMapAbs.set(t.id, absAt(colOf(t), rowOf(t)));
 
+  const aerialView = mapAerialOn() && absAt && mode !== 'regional';
   let grid = `<div class="tos-map-grid" style="--tos-tile:${tosZoomPx(d)}px;grid-template-columns:repeat(${gCols},var(--tos-tile));grid-template-rows:repeat(${gRows},var(--tos-tile))">`;
   // Colours arrive resolved in t.spec (derive.mjs, content/map/terrain.json).
   for (let r = 0; r < gRows; r++) for (let c = 0; c < gCols; c++) {
@@ -4325,7 +4327,9 @@ function renderMap(d) {
     const body = _lb?.kind === 'mark'
       ? sym + `<span class="mt-code mt-mark">${esc(_lb.text)}</span>`
       : (mapLabelsOn() && _lb ? `<span class="mt-code">${esc(_lb.text)}</span>` : sym);
-    grid += `<div class="${cls.join(' ')}" style="${style}" data-map-zone="${esc(t.id)}" title="${esc(t.name)}">${badges}${body}${ent}${exits}</div>`;
+    // Aerial is just the view from above: no icons, labels or door edges over it.
+    const bare = aerialView && !t.isCurrent;
+    grid += `<div class="${cls.join(' ')}" style="${style}" data-map-zone="${esc(t.id)}" title="${esc(t.name)}">${badges}${bare ? '' : body + ent + exits}</div>`;
   }
   // GPS route: an accent polyline in tile units over the grid, as on the minimap.
   const gpsPts = [];
@@ -4336,6 +4340,10 @@ function renderMap(d) {
   }
   if (gpsPts.length > 1)
     grid += `<svg class="tos-gps-svg" viewBox="0 0 ${gCols} ${gRows}" preserveAspectRatio="none"><polyline class="tos-gps-line" points="${gpsPts.join(' ')}"/></svg>`;
+  // Aerial: the minimap's roofs over the tiles, painted by wireMap once the grid is in the page.
+  // Regional mode squeezes out empty columns, so roofs wouldn't line up; it stays plain.
+  _tosMapAerial = mapAerialOn() && absAt && mode !== 'regional' ? { absAt, gCols, gRows, px: tosZoomPx(d) } : null;
+  if (_tosMapAerial) grid += '<canvas class="tos-map-aerial"></canvas>';
   grid += '</div>';
 
   // The map pans inside .tos-map-wrap and the rail scrolls under a pinned legend, so
@@ -4374,6 +4382,7 @@ function renderMapCtl(d) {
     <span class="tos-map-mini" data-map-recenter title="Recenter on you">◎ Center</span>
     <span class="tos-map-mini${noRoute}" data-map-clear title="Clear the plotted GPS route">🧭 Clear</span>
     <span class="tos-map-mini${mapLabelsOn() ? ' active' : ''}" data-map-labels title="Toggle two-letter building labels, also switches the sidebar minimap">🏷 Labels</span>
+    <span class="tos-map-mini${mapAerialOn() ? ' active' : ''}" data-map-aerial title="The city from above, also switches the sidebar minimap">🛰 Aerial</span>
     <span class="tos-map-mini${mapColorOn() ? ' active' : ''}" data-map-color title="Colour buildings by what they are, also switches the sidebar minimap">🎨 Colour</span>
     <span class="tos-map-zoom">
       <button class="tos-mz" data-map-zoom="out" title="Zoom out"${zoutOff}>−</button>
@@ -6812,6 +6821,8 @@ function wireBody() {
   wireGear();
 }
 
+let _tosMapAerial = null;
+const mapAerialOn = () => loadSettings().minimapRender === 'aerial';
 // Map app wiring: zoom, tap-to-select, GPS route / auto-walk. No-op off the map screen.
 function rebuildMap() {
   const root = _overlay.querySelector('#tos-map-root');
@@ -6885,6 +6896,19 @@ function wireMap() {
     applySettings(s);
     rebuildMap();
   });
+  _overlay.querySelector('[data-map-aerial]')?.addEventListener('click', () => {
+    const s = loadSettings();
+    s.minimapRender = mapAerialOn() ? 'smooth' : 'aerial';
+    saveSettings(s);
+    applySettings(s);
+    rebuildMap();
+  });
+  const aerialCv = _overlay.querySelector('.tos-map-aerial');
+  if (aerialCv && _tosMapAerial) {
+    const a = _tosMapAerial;
+    aerialCv.style.width = `${a.gCols * a.px}px`; aerialCv.style.height = `${a.gRows * a.px}px`;
+    paintAerialRoofs(aerialCv, a.absAt, a.gCols, a.gRows, a.px);
+  }
   _overlay.querySelector('[data-map-color]')?.addEventListener('click', () => {
     const s = loadSettings();
     s.mapColor = mapColorOn() ? 'off' : 'on';

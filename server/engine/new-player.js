@@ -60,9 +60,9 @@ export function localRole(role) {
   return dbIsLocal() && process.env.NODE_ENV !== 'production' ? 'admin' : role;
 }
 export async function insertNewPlayer({ username, password, handle, email = null, role = 'player', displayRung = null }) {
-  // Starting appearance is fully randomized (sex included) so the chargen
-  // terminal opens on a random look the player then reshapes.
-  const biologicalSex = Math.random() < 0.5 ? 'male' : 'female';
+  // A new character starts male until the player changes it at chargen; the
+  // rest of the look is randomized so the terminal opens on a face to reshape.
+  const biologicalSex = 'male';
   const id = randomUUID();
   await ensureTunables();
   const app = randomAppearance(biologicalSex);
@@ -109,7 +109,19 @@ export async function equipDefaultUnderwear(playerId, sex) {
       WHERE NOT EXISTS (SELECT 1 FROM player_inventory p WHERE p.player_id=$1 AND p.item_id=i.id AND p.is_equipped=1)`,
     [playerId, set.map((x) => x[0]), set.map((x) => x[1])]).catch((e) => console.warn('[new-player] underwear:', e.message));
 }
-// MORPHEX changed the sex: if the default set is what's worn (and MIS is off), it's swapped for the other sex's.
+// A body is never printed bare: each default piece goes on only where its slot has nothing worn on layer 1,
+// so underwear the player chose stays and nothing doubles up. One round trip.
+export async function ensureUnderwear(playerId, sex) {
+  const set = DEFAULT_UNDERWEAR[sex === 'male' ? 'male' : 'female'];
+  const { rowCount } = await query(
+    `INSERT INTO player_inventory (id,player_id,item_id,quantity,condition,is_equipped,slot,layer)
+     SELECT gen_random_uuid()::text, $1, i.id, 1, 1, 1, s.slot, 1
+       FROM unnest($2::text[], $3::text[]) AS s(item, slot) JOIN items i ON i.id = s.item
+      WHERE NOT EXISTS (SELECT 1 FROM player_inventory p WHERE p.player_id=$1 AND p.is_equipped=1 AND p.slot=s.slot AND COALESCE(p.layer,1)=1)`,
+    [playerId, set.map((x) => x[0]), set.map((x) => x[1])]).catch((e) => { console.warn('[new-player] underwear:', e.message); return { rowCount: 0 }; });
+  return rowCount > 0;
+}
+// MORPHEX changed the sex: if the default set is what's worn (and MIS is off), it's swapped for the other sex's, MIS on or off.
 // Anything else the player chose to wear is theirs and stays.
 export async function swapDefaultUnderwear(playerId, fromSex, toSex) {
   const from = DEFAULT_UNDERWEAR[fromSex === 'male' ? 'male' : 'female'].map((x) => x[0]);

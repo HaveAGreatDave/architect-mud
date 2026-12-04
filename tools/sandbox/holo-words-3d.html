@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uplifter: 3D hologram words (sandbox)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #04070c; overflow: hidden; font: 13px system-ui, sans-serif; color: #9fd8ff; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  #ui { position: fixed; left: 12px; top: 10px; background: rgba(4, 12, 22, 0.75); padding: 8px 10px; border: 1px solid #1d4a66; border-radius: 4px; }
+  #ui label { display: block; margin: 3px 0; }
+  #ui input[type=range] { width: 120px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <b>Uplifter: 3D words</b> (drag to orbit, wheel to zoom)
+  <label>Depth <input id="depth" type="range" min="0.02" max="0.4" step="0.01" value="0.08"></label>
+  <label>Slices <input id="slices" type="range" min="4" max="48" step="1" value="28"></label>
+  <label>Glitch <input id="glitch" type="range" min="0" max="1" step="0.01" value="0.35"></label>
+  <label>Layers <input id="layers" type="range" min="1" max="8" step="1" value="4"> <span id="layersN">4</span></label>
+  <label>Spin <input id="spin" type="range" min="0" max="0.6" step="0.01" value="0.15"></label>
+  <label><input id="beams" type="checkbox" checked> Beams</label>
+  <button id="copy" type="button">Copy holo3d</button> <span id="copied"></span>
+</div>
+<script type="module">
+// A demo for the Uplifter's sign as holograms with depth: each word is a volume, a stack of thin lit slices through
+// its thickness, added over the dark, so from the side it reads as a solid of light rather than a card. The bright
+// front and back skins carry the letters; the slices between them are dimmer and only show the letters' insides.
+// Standalone: WebGL2, no imports, opens off disk.
+
+const ROWS = [
+  { text: 'UPLIFT', title: true },
+  { text: 'BRAWN +1', sub: 'hit harder, carry more' },
+  { text: 'REFLEXES +1', sub: 'aim, dodge, move first' },
+  { text: 'ENDURANCE +1', sub: 'more health, longer on your feet' },
+  { text: 'BRAINS +1', sub: 'hack, build, learn faster' },
+  { text: 'SENSES +1', sub: 'spot, search, hear trouble' },
+  { text: 'COOL +1', sub: 'talk, bluff, keep your nerve' },
+];
+const COL = [0.35, 0.82, 1.0];
+
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', { antialias: true, premultipliedAlpha: false });
+if (!gl) document.body.textContent = 'This demo needs WebGL2.';
+
+// ---- the words, painted once each: white letters on clear, the alpha is the shape
+function wordTexture(row) {
+  const W = 1024, H = row.title ? 220 : row.sub ? 300 : 200;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  const fit = (txt, px, weight, maxW) => { let p = px; do { g.font = `${weight} ${p}px "Arial Black", Impact, sans-serif`; p -= 4; } while (g.measureText(txt).width > maxW && p > 20); };
+  fit(row.text, row.title ? 170 : 140, 900, W * 0.92);
+  g.fillText(row.text, W / 2, row.sub ? H * 0.36 : H / 2);
+  if (row.sub) { fit(row.sub.toUpperCase(), 58, 700, W * 0.9); g.fillText(row.sub.toUpperCase(), W / 2, H * 0.8); }
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return { tex: t, aspect: H / W };
+}
+
+function compile(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+// a slice: a unit quad placed by a model matrix; z in [-1,1] says where through the word's depth it sits
+const sliceProg = compile(`#version 300 es
+in vec2 a_p;
+uniform mat4 u_vp, u_m;
+uniform float u_z, u_depth, u_aspect, u_glitch, u_t, u_seed, u_flip;
+out vec2 v_uv; out vec3 v_w;
+void main() {
+  v_uv = vec2(a_p.x * u_flip * 0.5 + 0.5, 0.5 - a_p.y * 0.5);
+  vec3 p = vec3(a_p.x, a_p.y * u_aspect, u_z * u_depth);
+  // a glitch tear: now and then a band of the word slides sideways
+  float band = floor((a_p.y * 0.5 + 0.5) * 6.0);
+  float tick = floor(u_t * 7.0 + u_seed * 13.0);
+  float h = fract(sin(band * 91.7 + tick * 13.1 + u_seed) * 4375.5);
+  p.x += step(1.0 - u_glitch * 0.08, h) * (h - 0.5) * 0.12;
+  vec4 w = u_m * vec4(p, 1.0);
+  v_w = w.xyz;
+  gl_Position = u_vp * w;
+}`, `#version 300 es
+precision highp float;
+in vec2 v_uv; in vec3 v_w;
+uniform sampler2D u_tex;
+uniform vec3 u_col;
+uniform float u_skin, u_t, u_flick, u_z;
+out vec4 o;
+void main() {
+  float a = texture(u_tex, v_uv).a;
+  // a skin (front or back face) is the bright letter with a white core; an inner slice is the faint body
+  float core = smoothstep(0.6, 1.0, a);
+  vec3 c = mix(u_col, vec3(1.0), core * u_skin * 0.7);
+  // scan lines in world height, drifting up
+  float scan = 0.72 + 0.28 * sin(v_w.y * 260.0 - u_t * 6.0);
+  float k = a * mix(0.05, 0.9, u_skin) * scan * u_flick;
+  // the edges of each letter glow a little brighter on the skins (where alpha is mid), the way a rim catches light
+  k += u_skin * smoothstep(0.05, 0.4, a) * (1.0 - smoothstep(0.4, 0.9, a)) * 0.35;
+  o = vec4(c * k, 1.0);
+}`);
+
+// a beam from the lens to a panel: a thin cone of light, brighter at the lens
+const beamProg = compile(`#version 300 es
+in vec3 a_p; in float a_k;
+uniform mat4 u_vp;
+out float v_k;
+void main() { v_k = a_k; gl_Position = u_vp * vec4(a_p, 1.0); }`, `#version 300 es
+precision highp float;
+in float v_k; uniform vec3 u_col; uniform float u_a;
+out vec4 o;
+void main() { o = vec4(u_col * v_k * u_a, 1.0); }`);
+
+// the podium and ring: plain lines for scale
+const lineProg = beamProg;
+
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+const quadVao = gl.createVertexArray();
+gl.bindVertexArray(quadVao);
+gl.enableVertexAttribArray(0); gl.bindAttribLocation(sliceProg, 0, 'a_p');
+gl.vertexAttribPointer(gl.getAttribLocation(sliceProg, 'a_p'), 2, gl.FLOAT, false, 0, 0);
+
+const beamBuf = gl.createBuffer(), beamVao = gl.createVertexArray();
+gl.bindVertexArray(beamVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, beamBuf);
+const bp = gl.getAttribLocation(beamProg, 'a_p'), bk = gl.getAttribLocation(beamProg, 'a_k');
+gl.enableVertexAttribArray(bp); gl.vertexAttribPointer(bp, 3, gl.FLOAT, false, 16, 0);
+gl.enableVertexAttribArray(bk); gl.vertexAttribPointer(bk, 1, gl.FLOAT, false, 16, 12);
+
+const words = ROWS.map((r, i) => ({ ...r, ...wordTexture(r), seed: i * 1.37 }));
+
+// ---- tiny matrix kit
+const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };
+const mul = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+const lookAt = (e, t, u) => {
+  const sub = (a, b) => a.map((x, i) => x - b[i]), nrm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const z = nrm(sub(e, t)), x = nrm(cr(u, z)), y = cr(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1];
+};
+// a panel's frame: centred at (cx, cy, cz), its face turned to yaw, scaled to half-width s
+const panelM = (cx, cy, cz, yaw, s, tilt = 0) => {
+  const c = Math.cos(yaw), sn = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt);
+  // x axis across, y up (tilted back), z out of the face
+  const X = [c * s, 0, -sn * s], Y = [sn * st * s, ct * s, c * st * s], Z = [sn * ct * s, -st * s, c * ct * s];
+  return [...X, 0, ...Y, 0, ...Z, 0, cx, cy, cz, 1];
+};
+
+// ---- camera
+let yaw = 0.4, pitch = 0.18, dist = 4.2, drag = null;
+cv.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
+cv.addEventListener('pointerup', () => { drag = null; cv.style.cursor = 'grab'; });
+cv.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  yaw -= (e.clientX - drag[0]) * 0.006; pitch = Math.max(-0.5, Math.min(1.2, pitch + (e.clientY - drag[1]) * 0.005));
+  drag = [e.clientX, e.clientY];
+});
+cv.addEventListener('wheel', (e) => { dist = Math.max(1.6, Math.min(9, dist * Math.exp(e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
+
+const $ = (id) => document.getElementById(id);
+$('layers').addEventListener('input', () => { $('layersN').textContent = $('layers').value; });
+// the numbers as a holosign's `look.holo3d` (room-holosign.js holoVolume reads them the same way): paste it into
+// the furniture file's "look"
+$('copy').addEventListener('click', async () => {
+  const v = { depth: +$('depth').value, slices: +$('slices').value, layers: +$('layers').value, glitch: +$('glitch').value, spin: +$('spin').value };
+  const text = '"holo3d": ' + JSON.stringify(v);
+  try { await navigator.clipboard.writeText(text); $('copied').textContent = 'copied'; } catch { $('copied').textContent = text; }
+  setTimeout(() => { $('copied').textContent = ''; }, 4000);
+});
+
+function frame(ms) {
+  const t = ms / 1000;
+  const W = cv.clientWidth * devicePixelRatio | 0, H = cv.clientHeight * devicePixelRatio | 0;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0.015, 0.03, 0.05, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  const lens = [0, 0.9, 0];
+  const eye = [Math.sin(yaw) * Math.cos(pitch) * dist, 1.5 + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
+  const vp = mul(persp(0.9, W / H, 0.05, 50), lookAt(eye, [0, 1.55, 0], [0, 1, 0]));
+
+  // everything is light, added over the dark: no depth writes, so a word behind another shows through it as a
+  // hologram should
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+
+  const depth = +$('depth').value, N = +$('slices').value, glitch = +$('glitch').value, spin = +$('spin').value;
+  const ring = t * spin, R = 1.15;
+  const panels = words.map((w, i) => {
+    if (w.title) return { w, m: panelM(0, 2.55 + Math.sin(t * 0.8) * 0.03, 0, yaw, 0.55, -0.12), s: 0.55 };
+    const k = i - 1, n = words.length - 1, a = ring + k / n * Math.PI * 2, s = 0.42;
+    const y = 1.55 + Math.sin(t * 0.9 + k) * 0.04;
+    return { w, m: panelM(Math.sin(a) * R, y, Math.cos(a) * R, a, s, -0.08), s, a, y };
+  });
+  // the title turns to face you; the ring's words face outward and turn with the ring
+
+  // beams first, under the words
+  if ($('beams').checked) {
+    const v = [];
+    for (const p of panels) {
+      if (p.w.title) continue;
+      const m = p.m, asp = p.w.aspect;
+      const corner = (x, y) => [m[0] * x + m[4] * y * asp + m[12], m[1] * x + m[5] * y * asp + m[13], m[2] * x + m[6] * y * asp + m[14]];
+      const cs = [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)];
+      for (let e = 0; e < 4; e++) { const a = cs[e], b = cs[(e + 1) % 4]; v.push(...lens, 0.5, ...a, 0.05, ...b, 0.05); }
+    }
+    gl.useProgram(beamProg); gl.bindVertexArray(beamVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, beamBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+    gl.uniformMatrix4fv(gl.getUniformLocation(beamProg, 'u_vp'), false, vp);
+    gl.uniform3fv(gl.getUniformLocation(beamProg, 'u_col'), COL); gl.uniform1f(gl.getUniformLocation(beamProg, 'u_a'), 0.18);
+    gl.drawArrays(gl.TRIANGLES, 0, v.length / 4);
+  }
+
+  // the projector: a ring of light on the podium top, and a column for the podium
+  {
+    const v = [];
+    for (let i = 0; i < 64; i++) {
+      const a0 = i / 64 * Math.PI * 2, a1 = (i + 1) / 64 * Math.PI * 2, r0 = 0.16, r1 = 0.2;
+      const P = (r, a) => [Math.sin(a) * r, lens[1], Math.cos(a) * r];
+      v.push(...P(r0, a0), 1, ...P(r1, a0), 1, ...P(r1, a1), 1, ...P(r0, a0), 1, ...P(r1, a1), 1, ...P(r0, a1), 1);
+      // the lens glow, a faint disc
+      v.push(0, lens[1] + 0.001, 0, 0.6, ...P(r0, a0), 0.1, ...P(r0, a1), 0.1);
+    }
+    gl.useProgram(lineProg); gl.bindVertexArray(beamVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, beamBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+    gl.uniform1f(gl.getUniformLocation(beamProg, 'u_a'), 0.9);
+    gl.drawArrays(gl.TRIANGLES, 0, v.length / 4);
+  }
+
+  // the words: back to front by distance, each a stack of N slices through its depth
+  gl.useProgram(sliceProg); gl.bindVertexArray(quadVao);
+  const U = (n) => gl.getUniformLocation(sliceProg, n);
+  gl.uniformMatrix4fv(U('u_vp'), false, vp);
+  gl.uniform3fv(U('u_col'), COL); gl.uniform1f(U('u_t'), t); gl.uniform1f(U('u_glitch'), glitch);
+  gl.uniform1i(U('u_tex'), 0); gl.activeTexture(gl.TEXTURE0);
+  for (const p of panels) {
+    gl.bindTexture(gl.TEXTURE_2D, p.w.tex);
+    gl.uniformMatrix4fv(U('u_m'), false, p.m);
+    gl.uniform1f(U('u_aspect'), p.w.aspect); gl.uniform1f(U('u_seed'), p.w.seed);
+    gl.uniform1f(U('u_depth'), depth / p.s);
+    // a flicker: mostly steady, with a short dip now and then
+    const f = 1 - glitch * 0.5 * Math.max(0, Math.sin(t * 23 + p.w.seed * 7) - 0.93) * 14;
+    gl.uniform1f(U('u_flick'), Math.max(0.3, f));
+    // which face is toward you: that one is the bright skin, the far one a dim ghost, so the word doesn't read twice
+    const m = p.m, toEye = [eye[0] - m[12], eye[1] - m[13], eye[2] - m[14]];
+    const front = toEye[0] * m[8] + toEye[1] * m[9] + toEye[2] * m[10] > 0, near = front ? N - 1 : 0;
+    // seen from behind, the letters are painted the other way round across the slab, so they read from both sides
+    gl.uniform1f(U('u_flip'), front ? 1 : -1);
+    // the faint body between the faces
+    for (let i = 1; i < N - 1; i++) {
+      gl.uniform1f(U('u_z'), i / (N - 1) * 2 - 1); gl.uniform1f(U('u_skin'), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    // the layers, as the game lays them (room-holosign.js): the near face bright, then whole copies spaced back to
+    // the far face, each dimmer (1 down to 0.32)
+    const LY = +$('layers').value, sgn = front ? 1 : -1;
+    for (let k = 0; k < LY; k++) {
+      const fk = LY === 1 ? 0 : k / (LY - 1);
+      gl.uniform1f(U('u_z'), sgn * (1 - 2 * fk)); gl.uniform1f(U('u_skin'), 1 - 0.68 * fk);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

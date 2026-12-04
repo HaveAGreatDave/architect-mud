@@ -88,6 +88,8 @@ function live() {
 // for input.js to hang its auto-focus on. Focus sitting on the body (somebody clicked the log)
 // still counts as the seat's: the seats listen on the window, and so it is.
 export function seatHoldsKeyboard() { return !!live() && !typingFocus(); }
+/** True while any 3-D seat or walk view is mounted, whoever has the caret. */
+export function seatUp() { return !!live(); }
 
 // ── A PANEL OVER THE GLASS THAT HAS KEYS OF ITS OWN ─────────────────────────
 //

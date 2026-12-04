@@ -23,18 +23,21 @@ const SIG_SEGS = 32;   // the SIG meter's segments
 
 const $ = (id) => document.getElementById(id);
 const store = {
-  get() { try { const v = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } },
+  get() { try { const v = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); if (!Array.isArray(v)) return [];
+    // Logins are case-blind (the server lowercases them), so Cyd and cyd are one entry.
+    const seen = new Set();
+    return v.filter((x) => typeof x === 'string' && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())); } catch { return []; } },
   set(list) { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX))); } catch { /* private mode */ } },
 };
 // The name remember.js filled in at load, read before this terminal writes to that field.
 let remembered = '';
 function savedLogins() {
   const list = store.get();
-  if (remembered && !list.includes(remembered)) list.unshift(remembered);
+  if (remembered && !list.some((x) => x.toLowerCase() === remembered.toLowerCase())) list.unshift(remembered);
   return list;
 }
-const keepLogin = (u) => store.set([u, ...store.get().filter((x) => x !== u)]);
-const forgetLogin = (u) => store.set(store.get().filter((x) => x !== u));
+const keepLogin = (u) => store.set([u, ...store.get().filter((x) => x.toLowerCase() !== u.toLowerCase())]);
+const forgetLogin = (u) => store.set(store.get().filter((x) => x.toLowerCase() !== u.toLowerCase()));
 
 // The terminal belongs to the Cockpit skin (Settings → Interface → Cockpit, osiris.js); the
 // classic interface keeps the classic form. Read from the saved setting, since the skin itself
@@ -154,7 +157,7 @@ READY.
         <div class="lt-keys">
           <button type="button" data-cmd="guest" data-key="F1"><kbd>F1</kbd>GUEST</button><button type="button" data-cmd="register" data-key="F3"><kbd>F3</kbd>REGISTER</button><button type="button" data-cmd="forgot" data-key="F5"><kbd>F5</kbd>FORGOT PW</button><button type="button" data-cmd="classic" data-key="F7"><kbd>F7</kbd>CLASSIC</button>
         </div>
-        <kbd>↓</kbd> SAVED LOGINS
+        <button type="button" class="lt-savedkey"><kbd>↓</kbd> SAVED LOGINS</button>
       </div>
       </div></div>
       <div class="lt-badge"><span>BASIN·VU <em>14</em></span><i class="lt-pled"></i></div>
@@ -162,8 +165,8 @@ READY.
     <div class="lt-deck" role="group" aria-label="Desk controls">
       <div class="lt-meter lt-tune"><div class="lt-tune-top">      <span class="lt-lbl" aria-hidden="true">SIG</span><div class="lt-leds lt-sigleds" aria-hidden="true">${'<i></i>'.repeat(SIG_SEGS)}</div><span class="lt-acq" aria-hidden="true">ACQ</span><span class="lt-dir" aria-hidden="true"><i class="lt-dir-up">▲</i><i class="lt-dir-dn">▼</i></span><span class="lt-fine"><button type="button" class="lt-knob lt-fknob" aria-label="Fine tune"><i></i></button><span class="lt-lbl">FINE</span></span><span class="lt-readout lt-freq" aria-hidden="true">65.0</span></div><div class="lt-tune-dial" aria-hidden="true"><div class="lt-scale"><div class="lt-sheen"></div>${[40, 50, 60, 70, 80, 90].map((n) => `<em style="--at:${(n - 40) / 50}">${n}</em>`).join('')}<b class="lt-blip"></b><b class="lt-needle"><i></i></b></div><span class="lt-tubes"><i></i><i></i><i></i></span></div></div>
       <div class="lt-bank">
-        <button type="button" class="lt-sw" data-sw="pwr" role="switch" aria-checked="false" aria-label="Power"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">PWR</span></button>
-        <button type="button" class="lt-sw" data-sw="link" role="switch" aria-checked="false" aria-label="Link"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">LINK</span></button>
+        <button type="button" class="lt-sw" data-sw="pwr" role="switch" aria-checked="true" aria-label="Power"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">PWR</span></button>
+        <button type="button" class="lt-sw" data-sw="link" role="switch" aria-checked="true" aria-label="Link"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">LINK</span></button>
         <button type="button" class="lt-sw" data-sw="aux" role="switch" aria-checked="true" aria-label="Sound"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">AUX</span></button>
         <button type="button" class="lt-sw" data-sw="full" role="switch" aria-checked="false" aria-label="Full screen"><span class="lt-led"></span><span class="lt-tog"><i></i></span><span class="lt-lbl">FULL</span></button>
       </div>
@@ -181,8 +184,8 @@ READY.
 
   // The desk's state (its switches and knob are wired below), and the prompt's, declared up
   // here because a switch can be thrown while the welcome is still typing.
-  // It starts cold: PWR and LINK off, AUX on and FULL off (lamps dark until the power), 1200 baud.
-  const desk = { pwr: false, link: false, aux: true, full: !!document.fullscreenElement, baud: 1 };
+  // It starts warm: PWR and LINK on, AUX on and FULL off, 1200 baud. Throw PWR off and on for the cold boot.
+  const desk = { pwr: true, link: true, aux: true, full: !!document.fullscreenElement, baud: 1 };
   const BAUDS = [300, 1200, 2400, 9600];
   const SPEED = [0.3, 0.65, 1, 2.6];   // how much faster than the scripted speed each rate types
   const baudRate = () => SPEED[desk.baud];
@@ -235,8 +238,8 @@ READY.
   const sctx = staticEl.getContext('2d');
   const noise = sctx.createImageData(staticEl.width, staticEl.height);
   let staticOn = false, strength = 0, cityUp = false, tuning = 0;
-  // The picture comes in only once the BIOS has run and the modem has connected (end of reconnect).
-  let online = false;
+  // The picture comes in once the modem is connected; at login it already is, so the city tunes in when it loads.
+  let online = true;
   // Until the city's first picture is in, the SIG LEDs sweep end to end like a scanner hunting the carrier.
   let acquiring = true, sweepAt = 0;
   const tuneMeter = ui.querySelector('.lt-tune');
@@ -554,8 +557,8 @@ READY.
   async function reboot() {
     const s = seq(true);
     if (!await s.pause(700)) return;   // the tube warms before the BIOS speaks
-    s.line('BASIN SYSTEMS MODULAR BIOS v2.07, An Energy Star Ally', 'lt-hi');
-    s.line('Copyright (C) 2071-76, Basin Systems Ltd.');
+    s.line('ARCNET MODULAR BIOS v2.07, An Energy Star Ally', 'lt-hi');
+    s.line('Copyright (C) 2071-76, ARCNET Systems Ltd.');
     s.line('');
     s.line('BN-64 CPU at 1.02 MHz');
     const mem = s.line('Memory Test :      0K');
@@ -604,7 +607,7 @@ READY.
     ui.querySelector('.lt-form').hidden = true; hint.hidden = true;
     termGlass.classList.add('lt-loading');
     const splash = Object.assign(document.createElement('div'), { className: 'lt-splash' });
-    splash.innerHTML = '<b>BASIN NET 64</b><i></i><span>BASIN SYSTEMS LTD.</span><small>(C) 2076  ALL RIGHTS RESERVED</small>';
+    splash.innerHTML = '<b>ARCNET 64</b><i></i><span>ARCNET SYSTEMS LTD.</span><small>(C) 2076  ALL RIGHTS RESERVED</small>';
     out.append(splash);
     sound.beep(true);
     if (!await s.pause(1800)) { splash.remove(); termGlass.classList.remove('lt-loading'); return false; }
@@ -708,14 +711,11 @@ READY.
       flip[k](desk[k]);
     });
   }
-  // The cold start: dark tube, no carrier, the city held. The first welcome isn't typed, since
-  // PWR's boot types it again.
-  ui.classList.add('lt-cold', 'lt-pwr-off', 'lt-link-off');
+  // The warm start: the machine's on and the line's up, so the welcome types and the city camera
+  // tunes in by itself once its picture is ready (cityReady → acquire). The cold boot is still
+  // there: throw PWR off and on again.
   show404();
-  dropSignal('NO CARRIER');
-  meter(0);
-  import('./login-city.js').then((m) => m.pauseLoginCity(true)).catch(() => {});
-  if (!desk.pwr) skip = true;
+  if (!cityUp) dropSignal('SEARCHING…');
 
   // Sound starts on the first key or click (a browser won't play before one).
   const unlock = () => { sound.unlockSound(); sound.hiss(staticOn && desk.pwr ? 1 - strength : 0); };
@@ -740,6 +740,7 @@ READY.
   const lines = Object.fromEntries([...ui.querySelectorAll('.lt-line')].map((l) => [l.dataset.step, l]));
   inputs = { user: $('lt-user'), pass: $('lt-pass'), guest: $('lt-guest') };
   const drop = $('lt-drop');
+  const forgotKey = ui.querySelector('.lt-keys [data-cmd="forgot"]');
 
   const cursor = (s) => {
     const inp = inputs[s], ghost = lines[s].querySelector('.lt-ghost');
@@ -761,7 +762,11 @@ READY.
 
   const matches = () => { const v = inputs.user.value; return savedLogins().filter((h) => h.startsWith(v)); };
   const drawDrop = (open) => {
-    const list = open ? matches() : [];
+    const typed = inputs.user.value;
+    let list = open ? matches() : [];
+    // A name typed in full needs no list over the keys; light FORGOT PW instead.
+    if (list.length === 1 && list[0] === typed) list = [];
+    forgotKey.classList.toggle('lt-hot', !!typed && savedLogins().includes(typed));
     drop.hidden = !list.length;
     inputs.user.setAttribute('aria-expanded', String(!drop.hidden));
     drop.textContent = '';
@@ -775,7 +780,9 @@ READY.
       d.addEventListener('mousedown', (e) => {
         e.preventDefault();
         if (e.target.tagName === 'SMALL') { forgetLogin(h); drawDrop(true); return; }
-        inputs.user.value = h; drawDrop(false); cursor('user');
+        // A click on a saved login logs in as it, as Enter on it does.
+        inputs.user.value = h; drawDrop(false); sel = -1; cursor('user');
+        onUser(h);
       });
       drop.append(d);
     });
@@ -803,6 +810,15 @@ READY.
   inputs.pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onPass(inputs.pass.value); } });
   inputs.guest.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onGuest(inputs.guest.value.trim()); } });
   ui.querySelector('.lt-term').addEventListener('click', (e) => { if (step && !e.target.closest('button, .lt-drop')) inputs[step].focus(); });
+  // The mouse gets the same list as the down arrow: click to show every saved login, again to hide it.
+  const savedKey = ui.querySelector('.lt-savedkey');
+  savedKey.hidden = !savedLogins().length;
+  savedKey.addEventListener('mousedown', (e) => e.preventDefault());
+  savedKey.addEventListener('click', () => {
+    if (busy || step !== 'user') return;
+    if (drop.hidden) { inputs.user.value = ''; sel = -1; drawDrop(true); } else drawDrop(false);
+    cursor('user'); inputs.user.focus();
+  });
 
   // The keys under the prompt run the same words as typing them at login:.
   // F1, F3, F5 and F7 press them, as a C64 menu took its options; only at the login prompt, so F5

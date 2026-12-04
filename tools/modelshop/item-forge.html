@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Item Forge</title>
+<link rel="stylesheet" href="/nav.css">
+<script type="module" src="/nav.js"></script>
+<!--
+  The Item Forge: write an item's name and description, and a local model (Ollama) drafts how to build it from our
+  primitives (client/shared/item-recipe.js) and what it is. The numbers come from tables in item-forge.mjs, never
+  from the model, and the description is the item's text word for word. The preview is the card studio itself
+  (card-photo.js archiPhoto), the renderer the gear bag shows items with. Save writes content/item_models/<id>.json
+  and content/items/item_<id>.json and re-bakes; run `npm run content:import` to put the item in the local DB.
+-->
+<style>
+  :root { --bg: #0b0d14; --panel: #10131c; --fg: #d8d4c8; --dim: #8a8678; --line: #23263a; --on: #e8c070; --bad: #e07060; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  body { display: flex; flex-direction: column; }
+  header { border-bottom: 1px solid var(--line); padding: 6px 12px; display: flex; gap: 12px; align-items: center; }
+  header b { color: var(--on); letter-spacing: 0.2em; }
+  #status { color: var(--dim); }
+  main { flex: 1; min-height: 0; display: flex; }
+  aside { width: 420px; flex: none; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 10px 12px; box-sizing: border-box; }
+  aside h3 { margin: 14px 0 4px; font-size: 12px; color: var(--dim); font-weight: normal; letter-spacing: 0.15em; text-transform: uppercase; }
+  input, textarea, select, button { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: inherit; box-sizing: border-box; }
+  input, textarea { width: 100%; }
+  textarea { resize: vertical; }
+  #description { height: 110px; }
+  #recipe { height: 260px; font-size: 11px; }
+  #item { height: 220px; font-size: 11px; }
+  button { cursor: pointer; padding: 4px 12px; }
+  button.go { border-color: var(--on); color: var(--on); }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  .row label { color: var(--dim); }
+  .count { color: var(--dim); text-align: right; font-size: 11px; }
+  .count.over { color: var(--bad); }
+  #notes { white-space: pre-wrap; font-size: 11px; color: var(--dim); margin-top: 8px; }
+  #notes .bad { color: var(--bad); }
+  .right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .refine { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 12px; }
+  .refine .row { margin: 0; }
+  #history { margin: 0 0 6px; padding-left: 22px; max-height: 96px; overflow-y: auto; color: var(--dim); font-size: 11px; }
+  #history li.now { color: var(--on); }
+  .stage { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; align-content: start; }
+  .shot { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; text-align: center; color: var(--dim); }
+  .shot img { width: 100%; display: block; border-radius: 4px; }
+  .empty { grid-column: 1 / -1; color: var(--dim); padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<header><b>ITEM FORGE</b><span id="status">looking for Ollama…</span></header>
+<main>
+  <aside>
+    <h3>The item</h3>
+    <input id="name" placeholder="name, prose-case: grandad's pipe wrench" autocomplete="off">
+    <textarea id="description" placeholder="The description players read. It's the item's text word for word, and what the model builds from."></textarea>
+    <div class="count" id="count">0 / 300</div>
+    <input id="hint" placeholder="optional note to the model, not saved: 'make the jaw open'">
+    <div class="row">
+      <label for="model">model</label><select id="model"></select>
+      <button id="generate" class="go">Generate</button>
+    </div>
+
+    <h3>What it is</h3>
+    <div class="row">
+      <select id="f-class"></select><select id="f-size"></select><select id="f-condition"></select>
+    </div>
+    <input id="f-use" placeholder="use message, food and drink only" style="margin-top:6px">
+
+    <h3>Model recipe</h3>
+    <textarea id="recipe" spellcheck="false"></textarea>
+    <div class="row"><button id="redraw">Redraw</button><span class="count" id="parts"></span></div>
+
+    <h3>Item file</h3>
+    <textarea id="item" spellcheck="false"></textarea>
+
+    <div class="row">
+      <button id="save" class="go">Save</button>
+      <label><input type="checkbox" id="overwrite" style="width:auto"> Replace</label>
+    </div>
+    <div id="notes"></div>
+  </aside>
+  <div class="right">
+    <section class="stage" id="stage"><div class="empty">Write a name and a description, then Generate.</div></section>
+    <footer class="refine">
+      <ol id="history"></ol>
+      <div class="row">
+        <input id="instruction" placeholder="Tell it what to change: make the jaw open, more rust on the handle, shorter by a third" autocomplete="off">
+        <button id="refine" class="go">Refine</button>
+        <button id="undo" title="Back one step (Ctrl+Z outside a text box)">Undo</button>
+      </div>
+    </footer>
+  </div>
+</main>
+<script type="module" src="/item-forge.js"></script>
+</body>
+</html>

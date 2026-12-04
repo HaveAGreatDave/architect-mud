@@ -7,7 +7,9 @@
 // reads as our moon: Imbrium upper left, Serenitatis and Tranquillitatis to the right of middle, Crisium on the right
 // limb, Procellarum down the left, Nubium and Humorum below, Tycho bright in the southern highlands.
 
-const SIZE = 1024;
+// 2048, so it still holds when a telescope's long lens fills the eyepiece with it; S scales the pixel sizes below,
+// which were written for 1024
+const SIZE = 2048, S = SIZE / 1024;
 let face = null;
 
 // a seeded random, so the same moon every time
@@ -39,8 +41,8 @@ function paintFace() {
   base.addColorStop(0, '#e8e5dc'); base.addColorStop(0.7, '#d3cfc5'); base.addColorStop(1, '#a8a49b');
   g.fillStyle = base; g.fillRect(0, 0, SIZE, SIZE);
   // a fine mottle over all of it
-  for (let i = 0; i < 9000; i++) {
-    const x = rnd() * SIZE, y = rnd() * SIZE, r = 0.6 + rnd() * 2.6, v = rnd();
+  for (let i = 0; i < 9000 * S * S; i++) {
+    const x = rnd() * SIZE, y = rnd() * SIZE, r = (0.6 + rnd() * 2.6) * S * (rnd() < 0.5 ? 0.5 : 1), v = rnd();
     g.fillStyle = v < 0.5 ? `rgba(90,86,78,${0.05 + rnd() * 0.07})` : `rgba(255,252,244,${0.04 + rnd() * 0.06})`;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
@@ -59,7 +61,7 @@ function paintFace() {
       const a = (i / n) * Math.PI * 2 + rnd() * 0.3, L = R * len * (0.5 + rnd() * 0.8);
       const x0 = X(x), y0 = X(y), gr = g.createLinearGradient(x0, y0, x0 + Math.cos(a) * L, y0 + Math.sin(a) * L);
       gr.addColorStop(0, `rgba(255,253,246,${a0})`); gr.addColorStop(1, 'rgba(255,253,246,0)');
-      g.strokeStyle = gr; g.lineWidth = 1.5 + rnd() * 3; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + Math.cos(a) * L, y0 + Math.sin(a) * L); g.stroke();
+      g.strokeStyle = gr; g.lineWidth = (1.5 + rnd() * 3) * S; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + Math.cos(a) * L, y0 + Math.sin(a) * L); g.stroke();
     }
   };
   rays(TYCHO, 26, 0.9, 0.32); rays(COPERNICUS, 18, 0.45, 0.24); rays(KEPLER, 10, 0.25, 0.2);
@@ -73,15 +75,20 @@ function paintFace() {
     g.lineWidth = Math.max(0.8, r * 0.18);
     g.strokeStyle = 'rgba(48,46,42,0.45)'; g.beginPath(); g.arc(x, y, r * 0.92, Math.PI * 0.85, Math.PI * 1.85); g.stroke();
     g.strokeStyle = 'rgba(255,252,242,0.55)'; g.beginPath(); g.arc(x, y, r * 0.95, Math.PI * 1.9, Math.PI * 2.8); g.stroke();
-    if (r > 14) { g.fillStyle = 'rgba(255,252,242,0.5)'; g.beginPath(); g.arc(x + r * 0.08, y + r * 0.06, r * 0.12, 0, Math.PI * 2); g.fill(); }
+    if (r > 14 * S) { g.fillStyle = 'rgba(255,252,242,0.5)'; g.beginPath(); g.arc(x + r * 0.08, y + r * 0.06, r * 0.12, 0, Math.PI * 2); g.fill(); }
   };
-  for (let i = 0; i < 700; i++) {
-    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.97, x = X(Math.cos(a) * d), y = X(Math.sin(a) * d);
-    // small ones everywhere, the bigger ones mostly in the highlands; foreshortened toward the limb
-    const big = rnd() < 0.08, r = big ? 10 + rnd() * 26 : 1.5 + rnd() * rnd() * 9;
-    g.save(); g.translate(x, y); g.rotate(a); g.scale(Math.sqrt(1 - Math.min(0.95, d * d)) * 0.7 + 0.3, 1); crater(0, 0, r); g.restore();
-  }
-  for (const [p, r] of [[TYCHO, 30], [COPERNICUS, 34], [KEPLER, 16]]) crater(X(p[0]), X(p[1]), r);
+  // small ones everywhere, the bigger ones mostly in the highlands, and then a field of tiny pits that only show up
+  // close; all foreshortened toward the limb
+  const field = (n, size) => {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.97, x = X(Math.cos(a) * d), y = X(Math.sin(a) * d);
+      const r = size() * S;
+      g.save(); g.translate(x, y); g.rotate(a); g.scale(Math.sqrt(1 - Math.min(0.95, d * d)) * 0.7 + 0.3, 1); crater(0, 0, r); g.restore();
+    }
+  };
+  field(700, () => (rnd() < 0.08 ? 10 + rnd() * 26 : 1.5 + rnd() * rnd() * 9));
+  field(2600, () => 0.6 + rnd() * rnd() * 2.4);
+  for (const [p, r] of [[TYCHO, 30], [COPERNICUS, 34], [KEPLER, 16]]) crater(X(p[0]), X(p[1]), r * S);
   g.restore();
   return c;
 }
@@ -99,6 +106,7 @@ export function drawMoonDetail(g, x, y, R, phase, tilt) {
   halo.addColorStop(0, `rgba(220,226,240,${0.18 * lit})`); halo.addColorStop(1, 'rgba(220,226,240,0)');
   g.fillStyle = halo; g.beginPath(); g.arc(0, 0, R * (1.6 + lit), 0, Math.PI * 2); g.fill();
   g.rotate(tilt);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(face, -R, -R, 2 * R, 2 * R);
   // the night side: +x is the bright limb; the shadow is the far half, less (gibbous) or more (crescent) the
   // terminator's ellipse, faintly lit by the earth

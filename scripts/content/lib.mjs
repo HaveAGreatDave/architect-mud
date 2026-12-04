@@ -354,13 +354,17 @@ export function isRuntimeResidueId(table, id) {
 // shape: hand-authored, versioned in git, baked into a module, never a row. Add the word in the
 // same commit as the directory.
 //
+// `item_models` is the carried things' recipes (client/shared/item-recipe.js), written by the Modelshop's Item
+// Forge, baked by scripts/shapes/bake-item-models.mjs into client/shared/item-recipes.js and gated by
+// shapes/itembake.mjs.
+//
 // `liveries` is the same shape without the suffix: whole paint sets per vehicle model, baked by
 // scripts/shapes/bake-liveries.mjs into client/shared/liveries.js and gated by shapes/liveries.mjs.
 //
 // `animation_clips` is Deadball's clip library, one keyed motion a file, baked by
 // scripts/shapes/bake-clips.mjs into client/game/js/panels/diamond/clips.js and gated by
 // shapes/anim-smoke.mjs.
-export const NON_TABLE_DIRS = new Set(['map', 'building_models', 'vehicle_models', 'fauna_models', 'liveries', 'animation_clips']);
+export const NON_TABLE_DIRS = new Set(['map', 'building_models', 'vehicle_models', 'fauna_models', 'item_models', 'liveries', 'animation_clips']);
 
 // ── Asset refs ──────────────────────────────────────────────────────────────
 //

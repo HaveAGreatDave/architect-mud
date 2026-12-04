@@ -35,6 +35,11 @@ import { clubOf } from './club-crest.js';
 import { createHands } from './stands-hands.js';
 import { closeDialogue } from './dialogue.js';
 import { loadCss } from '../../../shared/dom.js';
+import { placeBubble, bubbleStyle } from '../../../shared/speech-place.js';
+import { speechBubblesOn } from '../../../shared/settings.js';
+import { subtitleLine } from './npc-bubbles.js';
+let bubbleMod = null;
+import('./npc-bubbles.js').then((m) => { bubbleMod = m; }).catch(() => {});
 import { LIFT_STOREY } from '../../../shared/building-graph.js';
 import { cachetInner, WASH_FORMS, doorwaysOf, openingStrip } from '../../../shared/room-layout.js';
 import { roomPath, roomNearFree, crowdSpot, crowdSeed, lineSpots, linePoints } from '../../../shared/room-layout.js';
@@ -119,6 +124,7 @@ import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';
 import { actOfLine, speakerOf } from '../../../shared/npc-acts.js';
 import { undressClip, RELEASE } from '../../../shared/undress.js';
 import { createRoomStadium } from './room-stadium.js';
+import { createHoloSigns } from './room-holosign.js';
 import { createVatCycle } from './room-vatcycle.js';
 import { vatSleepers, sleeperCapsules } from './room-vat-sleepers.js';
 import { cookFrame, cookersIn, coldIn } from './room-cook.js';   // where the kitchen stands in a room (shared with GLASS)   // the bodies in the clone vats (shared with GLASS)
@@ -606,6 +612,8 @@ function openStage(msg) {
   // a stadium's rooms: the last champion's board, the ice under a room at the rink, the resurfacer in its bay (room-stadium.js)
   const stadium = createRoomStadium({ R, host });
   stadium.setMsg(msg);
+  // a holosign's floating panels, beams and light, in any room that has one (room-holosign.js)
+  const holoUi = createHoloSigns({ R });
   // your tickets, for a seat door's card (plugins/stands `tickets` on room_view, then room_tickets)
   S.tickets = msg.tickets || [];
   // the car's doors: { from, to, t0 } between 0 (open) and 1 (shut). Arriving off a ride, they start
@@ -634,6 +642,17 @@ function openStage(msg) {
   // shed has no street-door opening, so it's just inside its roller door, clear of the lift. The old default stood
   // you at the back wall, which in a depot was a corner boxed in by its benches. Moved to the nearest free spot.
   function entryStand(L) {
+    // a room with a compass on its floor (spec.compass, room-podium.js) puts you on it facing north: north is the way
+    // the zone's north exit opens, or the back wall without one, as the rose and gl/room-mesh.js voidRoom.north have it
+    const CP = L.spec?.compass;
+    if (CP) {
+      const hu = (L.w || 0) / 2, D = L.d || 0;
+      const nx = (L.spec.openings || []).find((q) => q.dir === 'north' && q.wall && Number.isFinite(q.a) && Number.isFinite(q.b));
+      const m = nx ? (nx.a + nx.b) / 2 : 0;
+      const [nu, nv] = !nx ? [0, D] : nx.wall === 'front' ? [m, 0] : nx.wall === 'left' ? [-hu, m] : nx.wall === 'right' ? [hu, m] : [m, D];
+      const p = L.world(CP[0], CP[1], 0), q = L.world(nu, nv, 0);
+      return { at: [CP[0], CP[1]], yaw: Math.atan2(q[0] - p[0], q[2] - p[2]) };
+    }
     // just inside the room's way in: its street door, else its main doorway (one that isn't a bathroom's; with
     // several, the first). ⚠ Not the spec's own `door` first: on a building's walk that's a flat's default back corner,
     // where there's often no door at all, and you stood in an empty corner (Solenne B)
@@ -664,6 +683,7 @@ function openStage(msg) {
     hoistUi.load(L);
     vendorUi.load(L);
     stadium.load(L);
+    holoUi.load(L);
     envUi.load(L);
     S.mesh =roomMesh(L, { seed, lampOn, doorShut: S.doorShut, turning: S.spin?.turning, swinging: S.fridge?.id });
     R.setRoom(S.mesh, paint);
@@ -1642,6 +1662,8 @@ function openStage(msg) {
     if (a.verb === 'vend') { if (S.card?.piece?.form === 'lacquer') S.lidFor = S.card.piece.id; sendCmdSilent(`${a.cmd} menu`); return; }
     const piece = S.card?.piece, w = S.walk;
     if (!S.card || !w) return;
+    // not while they're still saying something to you: wait for them (npc-bubbles.js speakingNow)
+    if (a.verb === 'talk' && piece?.name && bubbleMod?.speakingNow(piece.name)) return;
     if (piece?.lock) { lockUi.run(piece.lock, a); return; }
     if (piece?.lift) { pressFloor(a.n); return; }
     if (piece?.curtain) { sendCmd(a.verb); return; }
@@ -1926,6 +1948,11 @@ function openStage(msg) {
     const up = EXT_UP * Math.max(0, Math.min(1, -pitch / 0.45));
     const c = L.world(at[0], at[1], (s ? 0.9 : EXT_AIM) * m);
     const eye = [c[0] - Math.sin(E.yaw) * cp * d, c[1] - Math.sin(pitch) * d + up * m, c[2] - Math.cos(E.yaw) * cp * d];
+    // indoors the eye stays under the ceiling: up in the roof, the ceiling's slab sat between it and you
+    if (!S.spec.open && L.h > 0) {
+      const roof = L.world(at[0], at[1], L.h)[1] - 0.25 * m;
+      if (eye[1] > roof) eye[1] = Math.max(c[1], roof);
+    }
     return { eye, yaw: E.yaw, pitch, fov: EXT_FOV, mode: 'free', subject: Math.hypot(eye[0] - c[0], eye[1] - c[1], eye[2] - c[2]) };
   }
   function packTurn(dYaw = 0, dPitch = 0, zoom = 1) {
@@ -1971,8 +1998,10 @@ function openStage(msg) {
     const w = S.walk;
     if (!w?.at || !S.L) return null;
     const mine = S.people.find((p) => p.id === S.you), base = (mine && figOf(mine)) || figOf({ look: lookOfPlayer({}) }) || {};
-    const items = S.pack?.worn() || mine?.worn || [], sex = mine?.sex || 'male';
-    const sig = items ? items.filter((x) => x.worn && x.slot).map((x) => x.id).join(',') : '';
+    // the Pack's rows only while it's open (it can try a garment on); shut, its rows are stale (an equip typed elsewhere,
+    // the starter bag's) and the server's list of what you have on is the truth
+    const items = (S.pack?.isOpen() && S.pack.worn()) || mine?.worn || S.pack?.worn() || [], sex = mine?.sex || 'male';
+    const sig = items ? items.filter((x) => x.worn && x.slot).map((x) => x.slot + ':' + (x.id ?? x.name)).join(',') : '';
     if (packFig.sig !== sig || packFig.base !== base) packFig = { sig, base, fig: items ? { ...base, ...figureWorn(items, { sex, skin: base.skin || null }) } : base };
     const s = w.sat;
     const pl = s ? { seat: s, at: [s.u, s.v], yaw: s.yaw, pose: s.lie ? 'lie' : 'sit', head: s.head, top: s.top, ...(s.back != null && !s.lie ? { back: s.back } : {}), ...(s.lift && !s.lie ? { lift: s.lift } : {}) }
@@ -2001,7 +2030,7 @@ function openStage(msg) {
   }
   S.paintTags = paintTags;
   function pushDecals(scene = null) {
-    try { R.setDecals([...(S.tagList || []), ...restingSheets(), ...stadium.decals(), ...vendorUi.decals(), ...(S.vitals?.decals() || []), ...(scene || [])]); } catch (err) { console.warn('[room] paint:', err?.message); }
+    try { R.setDecals([...(S.tagList || []), ...restingSheets(), ...stadium.decals(), ...holoUi.decals(), ...vendorUi.decals(), ...(S.vitals?.decals() || []), ...(scene || [])]); } catch (err) { console.warn('[room] paint:', err?.message); }
   }
 
   // ── SHEETS HUNG AS A RUN, AND THE JOIN (room-sheets.js, plugins/posters `room.sheets`) ──
@@ -2652,9 +2681,12 @@ function openStage(msg) {
   const inView = new Set();
   const onSpeaking = (e) => {
     const d = e.detail;
-    talking.set(d.name, { until: performance.now() + d.ms, text: d.text });
-    if (inView.has(d.name)) d.over = true;
+    talking.set(d.name, { until: performance.now() + d.ms, text: d.text, panel: !!d.panel });
+    if (inView.has(d.name) && speechBubblesOn()) d.over = true;
+    // subtitled, the line goes along the bottom only (npc-bubbles.js), and the talk clip still plays
+    talking.get(d.name).sub = !d.over;
   };
+  const sayMemo = new Map();
   window.addEventListener('npc:speaking', onSpeaking);
   // the line being voiced, by speaker: its mouth shapes and when it starts
   const onVoice = (e) => {
@@ -2708,7 +2740,7 @@ function openStage(msg) {
   // TALKING TO SOMEBODY (room-talk.js): the camera on their face while a conversation is open (dialogue.js says who,
   // 'npc:talk'); their head is where their voice comes from, raised for a room laid out in feet
   const unitM = () => S.spec?.unit === 'ft' ? FT_PER_M : 1;
-  S.talk = createTalkShot({ unit: unitM, head: (name) => { const at = S.L && speakerSpot(name); return at ? S.L.world(at[0], at[1], at[2] * unitM()) : null; } });
+  S.talk = createTalkShot({ unit: unitM, head: (name) => { const at = S.L && speakerSpot(name); return at ? S.L.world(at[0], at[1], at[2] * unitM()) : null; }, feet: (name) => { const at = S.L && speakerSpot(name); return at ? S.L.world(at[0], at[1], 0) : null; } });
   const onTalk = (e) => S.talk.set(e.detail?.name || null);
   window.addEventListener('npc:talk', onTalk);
   { const panel = document.getElementById('dialogue-panel'); if (panel?.classList.contains('active') && !panel.classList.contains('shop-mode')) S.talk.set(document.getElementById('dialogue-npc-name')?.textContent || null); }
@@ -3338,12 +3370,18 @@ function openStage(msg) {
       if (!p || bd.next || !!p.annex !== mineAnnex || q.x < 0 || q.x > b.width) return tag;
       inView.add(p.name);
       const line = talking.get(p.name);
-      if (!(line?.until > nowMs)) return tag;
-      // kept on screen, above the name
-      const sx = Math.max(170, Math.min(b.width - 170, q.x)), sy = Math.max(110, q.y - 30);
-      return tag + `<span class="rs-say" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px">${esc(line.text)}</span>`;
+      if (line?.sub || !(line?.until > nowMs)) return tag;
+      // in the empty space beside them, never over them (speech-place.js)
+      const fq = R.project(S.L.world(bd.at[0], bd.at[1], bd.pose === 'lie' ? 0 : S.L.baseAt(bd.at[0], bd.at[1])), b.width, b.height);
+      const { cls, style } = bubbleStyle(placeBubble({ head: { x: q.x, y: q.y - (noTags ? 0 : 22) }, feet: fq, w: b.width, h: b.height, text: line.text, name: p.name, memo: sayMemo }));
+      return tag + `<span class="rs-say ${cls}" style="${style}">${esc(line.text)}</span>`;
     }).join('');
     if (html !== tagsHtml) { tagsHtml = html; tagsEl.innerHTML = html; }
+    // a line put over a head off the last frame whose speaker has left the screen since goes along the bottom
+    for (const [name, line] of talking) {
+      if (line.sub || line.panel || inView.has(name) || !(line.until > nowMs)) continue;
+      line.sub = true; subtitleLine(name, line.text, (line.until - nowMs) / 1000);
+    }
     padCue(b, eye);
   }
   let tagsHtml = '';
@@ -3505,6 +3543,7 @@ function openStage(msg) {
     hoistUi.frame(now);
     if (vendorUi.frame(now)) { pushLocks(); pushDecals(); }
     if (stadium.frame(now, seat.eye, seat.yaw)) { pushDecals(); stadium.settled(); }
+    if (holoUi.frame(now, seat.eye)) pushDecals();
     watchDoor(now);
     rushDoorway(now);
     watchDoorways(now);
@@ -3999,6 +4038,7 @@ function openStage(msg) {
   ui.lockUi = lockUi;
   ui.hoistUi = hoistUi;
   ui.stadium = stadium;
+  ui.holo = holoUi;
   ui.R = R; ui.draw = draw; ui.rebuild = rebuild; ui.followSelf = followSelf; ui.annexStand = annexStand; ui.roomStand = roomStand;
   rebuild(false);
   S.syncTv(msg.tv);
@@ -4337,6 +4377,7 @@ export function closeRoomStage(quiet = false, handover = null, { fade = false } 
   else if (!handover) dropParked();
   clearSprayStage(u.S?.sprayHost);
   u.stadium?.dispose();
+  u.holo?.dispose();
   u.stop();
   u.root.remove();
   document.body.classList.remove('room-stage-on');

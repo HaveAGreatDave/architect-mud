@@ -2685,22 +2685,19 @@ function drawPiece(K, p) {
         const S = p.stand || 1.15, CYAN = '#3fe2ff', PALE = '#bdf4ff', PEARL = '#e9eef2', IVORY = '#d6dbdf', CHROME = '#d3d9e0', SMOKE = '#12161b', GRAPH = '#3a3d42';
         const bw = 0.46, bh = 0.36, z0 = -0.13, z1 = 0.13, y0 = S, y1 = S + bh, cyS = (y0 + y1) / 2;
         // the pool of light it stands in: a dark polished disc, a cyan ring round its edge and a pale one inside
-        lat(0, 0, [[0, 0], [0.26, 0], [0.26, 0.03], [0.24, 0.045], [0, 0.05]], '#2a2f36', 1, 40, GLOSS);
-        lat(0, 0, [[0.262, 0.004], [0.3, 0.004], [0.3, 0.012], [0.262, 0.012]], CYAN, 1.7, 40, GLOW);
-        lat(0, 0, [[0.16, 0.05], [0.19, 0.05], [0.19, 0.054], [0.16, 0.054]], PALE, 1.4, 32, GLOW);
+        // (2026-12-04) no pool of light any more: a plain dark foot, and the shell reads as moulded plastic
+        lat(0, 0, [[0, 0], [0.26, 0], [0.26, 0.03], [0.24, 0.045], [0, 0.05]], '#2a2f36', 1, 40, SATIN);
         // the stem: flared at the foot, a waist, a cup under the set
         lat(0, 0, [[0.11, 0.05], [0.08, 0.1], [0.04, 0.2], [0.03, S * 0.55], [0.03, S - 0.12], [0.05, S - 0.06], [0.09, S - 0.01], [0, S]], CHROME, 1.05, 28, METAL);
-        // two rings of light round the stem, as the podium's
-        for (const y of [S * 0.38, S * 0.62]) lat(0, 0, [[0.06, y - 0.006], [0.075, y - 0.006], [0.075, y + 0.006], [0.06, y + 0.006]], PALE, 1.5, 28, GLOW);
         // the set: a pearl shell, chamfered at its front corners, the tube's hood behind it in graphite
-        pbox(-bw / 2, bw / 2, y0 + 0.02, y1 - 0.02, z0, z1, PEARL, 1, null, GLOSS);
-        pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, z0, z1, PEARL, 1, null, GLOSS);
+        pbox(-bw / 2, bw / 2, y0 + 0.02, y1 - 0.02, z0, z1, '#ffffff', 0.92, { t: 'roomPowder', c: PEARL }, SATIN);
+        pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, z0, z1, '#ffffff', 0.92, { t: 'roomPowder', c: PEARL }, SATIN);
         pbox(-bw / 2 + 0.05, bw / 2 - 0.05, y0 + 0.04, y1 - 0.04, z0 - 0.14, z0, GRAPH, 1, null, SATIN);
         pbox(-bw / 2 + 0.1, bw / 2 - 0.1, y0 + 0.08, y1 - 0.08, z0 - 0.22, z0 - 0.14, GRAPH, 0.9, null, SATIN);
         // the face: ivory plate, a chrome flash down each side, a cyan seam round the shell
-        pbox(-bw / 2 + 0.015, bw / 2 - 0.015, y0 + 0.015, y1 - 0.015, z1, z1 + 0.006, IVORY, 1, null, SATIN);
+        pbox(-bw / 2 + 0.015, bw / 2 - 0.015, y0 + 0.015, y1 - 0.015, z1, z1 + 0.006, '#ffffff', 0.9, { t: 'roomPowder', c: IVORY }, SATIN);
         for (const sx of [-1, 1]) pbox(sx * (bw / 2) - 0.004, sx * (bw / 2) + 0.004, cyS - 0.11, cyS + 0.11, -0.06, 0.08, CHROME, 1.05, null, METAL);
-        for (const yy of [y0 + 0.002, y1 - 0.006]) pbox(-bw / 2 + 0.02, bw / 2 - 0.02, yy, yy + 0.004, z1 - 0.004, z1 + 0.002, CYAN, 1.6, null, GLOW);
+        for (const yy of [y0 + 0.002, y1 - 0.006]) pbox(-bw / 2 + 0.02, bw / 2 - 0.02, yy, yy + 0.004, z1 - 0.004, z1 + 0.002, '#5f8f99', 1, null, SATIN);
         // the bezel: smoked glass round the tube, the tube itself bulging out, and a strip under it
         const sw = 0.36, sh = 0.25, sx0 = -sw / 2, sx1 = sw / 2, sy0 = y1 - 0.035 - sh, sy1 = y1 - 0.035, zf = z1 + 0.006;
         pbox(sx0 - 0.02, sx1 + 0.02, sy0 - 0.02, sy1 + 0.02, zf, zf + 0.006, SMOKE, 1, null, GLOSS);
@@ -2715,10 +2712,10 @@ function drawPiece(K, p) {
         }
         // under the glass: a brushed strip and a cyan power lamp
         pbox(-0.16, 0.16, y0 + 0.012, y0 + 0.03, zf, zf + 0.004, '#b9bec4', 1, null, METAL);
-        pbox(0.1, 0.118, y0 + 0.016, y0 + 0.026, zf + 0.004, zf + 0.008, CYAN, 1.8, null, GLOW);
+        pbox(0.1, 0.118, y0 + 0.016, y0 + 0.026, zf + 0.004, zf + 0.008, CYAN, 1.2, null, GLOW);
         // on top: a short chrome post and a ring of light standing on it, its antenna
         lat(0, -0.02, [[0.025, y1], [0.018, y1 + 0.05], [0, y1 + 0.05]], CHROME, 1.05, 16, METAL);
-        lat(0, -0.02, [[0.05, y1 + 0.06], [0.06, y1 + 0.06], [0.06, y1 + 0.068], [0.05, y1 + 0.068]], CYAN, 1.7, 28, GLOW);
+        lat(0, -0.02, [[0.05, y1 + 0.06], [0.06, y1 + 0.06], [0.06, y1 + 0.068], [0.05, y1 + 0.068]], '#5f8f99', 1, 28, SATIN);
         break;
       }
       // a cathode set on a low cabinet: a deep tapered body, a bezel, a bulging face, two knobs and

@@ -122,7 +122,28 @@ function viewPayload(gx, gy, stand, pid = null) {
     roads: farRoadsNear(gx, gy, FAR_ROAD_R), regions: nearbyRegions(gx, gy), contacts: worldContactsNear(gx, gy, RADIUS),
     // on foot: the street door of each building you can walk into (plugins/roomstage), which the client makes
     // solid everywhere else
-    ...(stand?.foot ? { doors: doorsWithLocks(streetDoorsNear(gx, gy, RADIUS), getLivePlayer(pid)), here: hereFor(getLivePlayer(pid)), ...interiorsFor(gx, gy, pid) } : {}) };
+    ...(stand?.foot ? { drains: drainsNear(gx, gy, RADIUS), doors: doorsWithLocks(streetDoorsNear(gx, gy, RADIUS), getLivePlayer(pid)), here: hereFor(getLivePlayer(pid)), ...interiorsFor(gx, gy, pid) } : {}) };
+}
+// THE WAYS DOWN INTO THE UNDER: every surface tile on map_world whose `down` exit leads to a sewer tile (terrain
+// `sewer`, grid_z below 0), so the view on foot draws its manhole and F opens it (freelook-view.js footDrain). The
+// move itself is the ordinary `down`. One scan of the zone map, kept a minute: RAM only, and a tile's exits change
+// only by a content deploy or the Studio.
+let drainCache = null, drainAt = 0;
+const DRAIN_TTL_MS = 60000;
+export function drainTiles(all = getAllZones()) {
+  const byId = new Map(all.map((z) => [z.id, z]));
+  const out = [];
+  for (const z of all) {
+    const to = z.exits?.down && byId.get(z.exits.down);
+    if (z.map_id !== 'map_world' || !(z.grid_z >= 0) || !to || !(to.grid_z < 0) || to.flags?.terrain !== 'sewer') continue;
+    out.push({ x: z.grid_x, y: z.grid_y });
+  }
+  return out;
+}
+function drainsNear(gx, gy, r) {
+  const now = Date.now();
+  if (!drainCache || now - drainAt > DRAIN_TTL_MS) { drainCache = drainTiles(); drainAt = now; }
+  return drainCache.filter((q) => Math.abs(q.x - gx) <= r && Math.abs(q.y - gy) <= r);
 }
 // HOW EACH STREET DOOR STANDS for this player: `locked` when the building's front door is locked (frontDoorOf), so the
 // view on foot keeps it shut instead of opening it as you come up, and `mine` when the lock is on a home the player
@@ -214,6 +235,9 @@ function standBlock(furn) {
     label: String(raw.label || furn.name || VANTAGE_DEFAULTS.label),
     // a telescope that knows the sky: C held draws the constellations over it (client star-chart.js)
     ...(raw.stars ? { stars: true } : {}),
+    // a telescope proper (the client's round eyepiece and long lens): one that knows the sky, says `scope`, or is
+    // named for one; a balcony or a pair of binoculars stays the plain camera
+    ...(raw.stars || raw.scope || /telescope|refractor/i.test(`${raw.label || ''} ${furn.name || ''}`) ? { scope: true } : {}),
   };
 }
 
@@ -604,4 +628,4 @@ export const specializedActions = [
 
 // The viewer set is the only state this plugin owns — handed to the regress suite so it can assert
 // that opening registers and closing does not leave a row behind.
-export const _test = { viewers, RADIUS, ROLES, openOnFoot, footStep, standBlock, vantageIn, VANTAGE_DEFAULTS, viewPayload, underTiles, underAnnexes };
+export const _test = { viewers, RADIUS, ROLES, openOnFoot, footStep, standBlock, vantageIn, VANTAGE_DEFAULTS, viewPayload, underTiles, underAnnexes, drainTiles };

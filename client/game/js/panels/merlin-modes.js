@@ -22,11 +22,13 @@
 
 import { TYPES } from './flight-model.js';
 import { HOVER_CARS } from '../../../shared/hover-cars.js';
+import { hoverCraft } from '../../../shared/hover-bikes.js';
 
 // Every hover car (client/shared/hover-cars.js) has the Merlin's four buttons on its own pair of
 // rows: the one it flies on and the one it drives on. Its state carries which car it is as `M.cls`;
 // the times, the limits and the pad rules below are the class's.
-const carOf = (F) => HOVER_CARS[F.mr && F.mr.cls] || HOVER_CARS.merlin;
+// A hover bike runs the same four buttons on its own rows (hover-bikes.js).
+const carOf = (F) => hoverCraft(F.mr && F.mr.cls) || HOVER_CARS.merlin;
 export const airRow = (F) => TYPES[carOf(F).air];
 export const roadRow = (F) => TYPES[carOf(F).road];
 
@@ -54,7 +56,7 @@ const faceVec = (ent) => (ent === 'north' ? [0, -1] : ent === 'south' ? [0, 1] :
 // windshield.js `facePt`: model-local onto the world, turned to the entrance.
 const facePt = (dx, dy, lx, ly, E) => [dx + lx * E[1] + ly * E[0], dy - lx * E[0] + ly * E[1]];
 
-export const newMerlinState = (cls = 'merlin') => ({ cls: HOVER_CARS[cls] ? cls : 'merlin', mode: 'air', t: 0, heat: 0, over: 0, key: false, tap: 0, pit: false, lock: null, near: null, lit: 0, flame: 0 });
+export const newMerlinState = (cls = 'merlin') => ({ cls: hoverCraft(cls) ? cls : 'merlin', mode: 'air', t: 0, heat: 0, over: 0, key: false, tap: 0, pit: false, lock: null, near: null, lit: 0, flame: 0 });
 export const merlinRoad = (F) => !!F.mr && (F.mr.mode === 'road' || F.mr.mode === 'down');
 export const merlinBoostOn = (F) => !!F.mr && !(F.mr.over > 0) && (F.mr.key || F.mr.tap > 0) && F.engineOn;
 

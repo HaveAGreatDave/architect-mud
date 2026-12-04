@@ -13,6 +13,7 @@ import { FIGURE_BONE } from '../figure.js';
 import { heldFrame, handPoint } from './figure-reach.js';
 import { handScaleOf } from '../figure.js';
 import { PHONE_SIZE } from './figure-grips.js';
+import { setVoidWarp, setVoidDome } from './room-void.js';   // the X-90's strikes bend the void's wireframe
 
 const UNLIT = 40;
 const C = (h) => lin(h);
@@ -607,8 +608,11 @@ export function heldCarve(b, S, T) {
   const now = performance.now() / 1000, lit = C(S.glow || '#7fd8ff'), glows = [];
   const at = (x, y, out = 0.012) => [0, 1, 2].map((k) => S.wall[k] + S.side[k] * x + S.up[k] * y + S.n[k] * out);
   const WHITE = [4, 3.9, 3.7], fl = 0.85 + 0.15 * Math.sin(now * 61) * Math.sin(now * 23);
-  const on = sm01((T - CARVE.fire) / 0.12) * (1 - sm01((T - CARVE.off) / 0.3));
-  const mag = sm01((T - CARVE.fire) / 0.5) * (1 - sm01((T - 4.0) / 0.7));
+  // (S.beamOff: you've let go, so only the outline's left, glitching by S.glitch 0..1; S.from: the beam was thrown off
+  // somewhere else, the attendant's shield, and goes from there to the wall without the globe)
+  const on = S.beamOff ? 0 : sm01((T - CARVE.fire) / 0.12) * (1 - sm01((T - CARVE.off) / 0.3));
+  const mag = S.from || S.beamOff ? 0 : sm01((T - CARVE.fire) / 0.5) * (1 - sm01((T - 4.0) / 0.7));
+  const src = S.from || S.globe, gl = S.glitch || 0;
   const cutS = Math.max(0, Math.min(1, (T - CARVE.cut[0]) / (CARVE.cut[1] - CARVE.cut[0])));
   const tip = at(...doorPath(cutS), 0.02);
   const beam = (A, B, r, hue) => {
@@ -619,13 +623,13 @@ export function heldCarve(b, S, T) {
   };
   if (on > 0.01) {
     // the needle into the globe, and a flare where it leaves the nose
-    beam(S.nose, S.globe, 0.0045 * on, lit);
+    beam(S.nose, src, 0.0045 * on, lit);
     ball(b, S.nose, 0.012 * on * fl, WHITE);
     glows.push({ p: S.nose, c: lit.map((x) => x * 2.2 * on), r: 1.1 });
   }
   // the hit: a shell of light thrown off the globe as the needle lands
   const e = (T - CARVE.fire) / 0.7;
-  if (e > 0 && e < 1) for (let i = 0; i < 60; i++) {
+  if (e > 0 && e < 1 && !S.from && !S.beamOff) for (let i = 0; i < 60; i++) {
     const h1 = hash(i * 17 + 9), th = ((h1 % 1000) / 1000) * Math.PI * 2, z = (((h1 >>> 10) % 1000) / 1000) * 2 - 1, rr = S.R * (1 + 2.6 * e), q = Math.sqrt(1 - z * z);
     ball(b, [S.globe[0] + Math.cos(th) * q * rr, S.globe[1] + z * rr, S.globe[2] + Math.sin(th) * q * rr], 0.012 * (1 - e) + 0.003, irid(lit, i).map((x) => x * 2.5 * (1 - e)));
   }
@@ -646,9 +650,10 @@ export function heldCarve(b, S, T) {
   }
   // the fat beam out of the globe's back to the cut
   if (on > 0.01 && T > CARVE.cut[0] - 0.1) {
-    beam(S.globe, tip, 0.026 * on, irid(lit, now * 0.7));
+    beam(src, tip, 0.026 * on, irid(lit, now * 0.7));
     // the cut: white hot, a disc of glare on the wall, and sparks off it falling
     ellipsoid(b, tip, [S.side, S.n, S.up], [0.09 * fl, 0.02, 0.09 * fl], 4, 12, WHITE, MAT.EMISSIVE);
+    wallRipple(b, tip, S.n, lit, on * 0.8);
     for (let i = 0; i < 22; i++) {
       const h1 = hash(i * 13 + 5), r1 = (h1 % 1000) / 1000, r2 = ((h1 >>> 10) % 1000) / 1000, r3 = ((h1 >>> 20) % 1000) / 1000;
       const ph = (now * (1.6 + r3) + r1) % 1, vx = (r2 - 0.5) * 1.4, vn = 0.4 + r1 * 0.8, vy = 0.2 + r3 * 0.9, t = ph * 0.7, hot = 1 - ph;
@@ -664,6 +669,14 @@ export function heldCarve(b, S, T) {
     for (let i = 0; i < upto; i++) {
       const s0 = i / N, s1 = Math.min(cutS, (i + 1) / N), age = (cutS - s1) * (CARVE.cut[1] - CARVE.cut[0]) + Math.max(0, T - CARVE.cut[1]);
       const hot = Math.exp(-age * 2.2), cool = irid(lit, now * 1.5 + i * 0.15), cc = [0, 1, 2].map((k) => (WHITE[k] * hot + cool[k] * 3.2 * (1 - hot) * (0.8 + 0.2 * Math.sin(now * 5 + i))) * gone);
+      // glitching: segments drop out and jump off the wall in flickers, more of them the longer you've let go
+      if (gl > 0) {
+        const fk = hash(i * 31 + Math.floor(now * 24) * 7) % 1000 / 1000;
+        if (fk < gl * 0.85) continue;
+        const j = (hash(i * 7 + Math.floor(now * 30)) % 1000 / 1000 - 0.5) * 0.12 * gl, tint = fk < gl ? [3.5, 0.4, 1.2] : null;
+        lathe(b, at(...doorPath(s0), 0.012 + j), at(...doorPath(s1), 0.012 - j), [[0, 0.028], [1, 0.028]], tint || cc.map((x) => x * (1 - 0.5 * gl)), MAT.EMISSIVE, 6);
+        continue;
+      }
       lathe(b, at(...doorPath(s0)), at(...doorPath(s1)), [[0, 0.028], [1, 0.028]], cc, MAT.EMISSIVE, 6);
     }
   }
@@ -678,6 +691,80 @@ export function heldCarve(b, S, T) {
     glows.push({ p: at(0, 1.2, 0.6), c: lit.map((x) => x * 2.6 * k), r: 3.5 });
   }
   return glows;
+}
+// THE AIM (the kept X-90, owHeldPodium): a faint guide line from its nose to where you're looking and a ring on what it
+// lands on, so you can see what you'd hit; firing (`fire` 0..1), a real beam that cuts and throws sparks off whatever
+// it hits. `n` the surface's normal there (or null on a body or the globe). Returns glows.
+export function heldAim(b, nose, hit, n, { glow = '#7fd8ff', fire = 0, good = false } = {}) {
+  const now = performance.now() / 1000, lit = C(glow), glows = [], WHITE = [4, 3.9, 3.7], fl = 0.85 + 0.15 * Math.sin(now * 61) * Math.sin(now * 23);
+  const tint = good ? lit : [lit[0] * 1.6 + 0.3, lit[1] * 0.7, lit[2] * 0.6];
+  if (fire < 0.05) {
+    // dotted guide, drifting toward the target
+    const N = 26;
+    for (let i = 0; i < N; i++) { const t = ((i + now * 3) % N) / N; ball(b, lerp3(nose, hit, t), 0.0022 + 0.002 * t, tint.map((x) => x * 0.9)); }
+    const u = n ? unit(cross(n, Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])) : null, v = n ? cross(n, u) : null, rr = 0.05 + 0.01 * Math.sin(now * 6);
+    if (u) for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2 + now; ball(b, [0, 1, 2].map((k) => hit[k] + n[k] * 0.01 + (u[k] * Math.cos(a) + v[k] * Math.sin(a)) * rr), 0.006, tint.map((x) => x * 1.6)); }
+    else ball(b, hit, 0.02, tint.map((x) => x * 1.4));
+    return glows;
+  }
+  const r = 0.006 * fire;
+  lathe(b, nose, hit, [[0, r * 0.4], [1, r * 0.4]], WHITE.map((x) => x * fl), MAT.EMISSIVE, 8);
+  lathe(b, nose, hit, [[0, r], [1, r * 1.4]], tint.map((x) => x * 1.6 * fl), MAT.EMISSIVE, 10);
+  for (let i = 0; i < 6; i++) ball(b, lerp3(nose, hit, (now * 3 + i / 6) % 1), r * 2.2, irid(lit, now * 3 + i).map((x) => x * 2.4));
+  ball(b, nose, 0.011 * fire * fl, WHITE);
+  ball(b, hit, 0.05 * fire * fl, WHITE);
+  wallRipple(b, hit, n, tint, fire);
+  if (n) for (let i = 0; i < 16; i++) {
+    const h1 = hash(i * 13 + 5), r1 = (h1 % 1000) / 1000, r2 = ((h1 >>> 10) % 1000) / 1000, r3 = ((h1 >>> 20) % 1000) / 1000;
+    const ph = (now * (1.6 + r3) + r1) % 1, t = ph * 0.6, hot = 1 - ph;
+    const q = [0, 1, 2].map((k) => hit[k] + n[k] * (0.3 + r1) * t + (k === 1 ? (0.3 + r3) * t - 4.9 * t * t : (r2 - 0.5) * 1.2 * t));
+    ball(b, q, 0.01 * hot + 0.003, [3.4 * hot + tint[0] * ph, 2.4 * hot + tint[1] * ph, 1.2 * hot + tint[2] * ph * 2]);
+  }
+  glows.push({ p: nose, c: lit.map((x) => x * 2 * fire), r: 1 }, { p: hit, c: tint.map((x) => x * 2.6 * fire), r: 2 });
+  return glows;
+}
+// ripples on a wall where a beam lands: rings of light running out from `p` across the plane of normal `n`, wobbling
+// as they go and fading with distance, a new one every 0.3 s while the beam is on (k 0..1)
+export function wallRipple(b, p, n, tint, k) {
+  if (!n || k <= 0.01) return;
+  if (!wallRipple.told) { wallRipple.told = true; console.debug('[x90] wall ripple'); }
+  setVoidWarp(p, Math.min(1, k * 1.2));
+  const now = performance.now() / 1000, u = unit(cross(n, Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(n, u);
+  const WAVES = 4, MAXR = 1.3;
+  for (let w = 0; w < WAVES; w++) {
+    const ph = (now / 1.2 + w / WAVES) % 1, rr = 0.06 + ph * MAXR, fade = (1 - ph) ** 1.5 * k, M = Math.round(24 + 56 * ph);
+    for (let i = 0; i < M; i++) {
+      const a = i / M * Math.PI * 2, wob = 1 + 0.06 * Math.sin(a * 5 + now * 7 + w);
+      const q = [0, 1, 2].map((j) => p[j] + n[j] * (0.012 + 0.03 * fade) + (u[j] * Math.cos(a) + v[j] * Math.sin(a)) * rr * wob);
+      ball(b, q, 0.014 + 0.022 * fade, irid(tint, a + now * 2 + w).map((x) => x * 5 * fade));
+    }
+  }
+}
+// the attendant's forcefield: a sphere round `c` radius R (a little taller than wide), drawn as rings about the axis
+// through where the beam strikes `hit`. Ripples run out from the strike over the sphere and meet on the far side,
+// bulging the shell as they pass; the strike itself a white-hot flare with sparks thrown back off it. k 0..1
+export function heldShield(b, c, R, hit, k, glow = '#7fd8ff') {
+  if (k <= 0.01) return [];
+  if (!heldShield.told) { heldShield.told = true; console.debug('[x90] shield dome'); }
+  const now = performance.now() / 1000, lit = C(glow), WHITE = [4, 3.9, 3.7], SY = 1.35;
+  // the strike moved out onto the dome's surface (the shell itself, translucent and rippling, is gl/room-void.js's)
+  const d0 = hit ? [hit[0] - c[0], (hit[1] - c[1]) / SY, hit[2] - c[2]] : [1, 0, 0], l0 = Math.hypot(...d0) || 1;
+  const ax = d0.map((x) => x / l0), h = [c[0] + ax[0] * R, c[1] + ax[1] * R * SY, c[2] + ax[2] * R];
+  setVoidDome(c, R, h, SY);
+  setVoidWarp(h, k * 0.6);
+  const u = unit(cross(ax, Math.abs(ax[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(ax, u);
+  // the strike: a flare, and sparks thrown back off the shell
+  const fl = 0.85 + 0.15 * Math.sin(now * 61) * Math.sin(now * 23);
+  ball(b, h, 0.06 * k * fl, WHITE);
+  ball(b, h, 0.12 * k * fl, [0.6, 1.6, 3.2].map((x) => x * k));
+  const out = unit([ax[0], ax[1] * SY, ax[2]]);
+  for (let i = 0; i < 18; i++) {
+    const h1 = hash(i * 29 + 3), r1 = (h1 % 1000) / 1000, r2 = ((h1 >>> 10) % 1000) / 1000, r3 = ((h1 >>> 20) % 1000) / 1000;
+    const ph = (now * (1.8 + r3) + r1) % 1, t = ph * 0.5, hot = 1 - ph, sa = (r2 - 0.5) * 2, sb = (r3 - 0.5) * 2;
+    const q = [0, 1, 2].map((j) => h[j] + (out[j] * (0.6 + r1) + u[j] * sa + v[j] * sb) * t + (j === 1 ? -4.9 * t * t : 0));
+    ball(b, q, 0.009 * hot + 0.003, [3.4 * hot + lit[0] * ph, 2.6 * hot + lit[1] * ph, 1.6 * hot + lit[2] * ph * 2].map((x) => x * k));
+  }
+  return [{ p: h, c: [0.5, 1.4, 3.2].map((x) => x * k), r: 2.6 }, { p: c, c: [0.3, 0.8, 2].map((x) => x * k), r: 2.2 }];
 }
 // a holosign's panel folding away into its globe (the carve's first beat): `q` its four corners, shrinking and drawn
 // in toward `to` by `k` 0..1, drawn as a lit frame with a cross of light through it

@@ -176,19 +176,24 @@
 .lt-g { color: var(--green, var(--accent)); }
 .lt-r { color: var(--red); }
 .lt-d { color: color-mix(in srgb, var(--lt-c64-ink, var(--text)) 65%, transparent); }
-.lt-line { display: flex; align-items: center; position: relative; text-shadow: 0 0 4px currentColor, var(--lt-bleed); }
+.lt-line { display: flex; flex-wrap: wrap; align-items: center; position: relative; text-shadow: 0 0 4px currentColor, var(--lt-bleed); }
 .lt-line[hidden] { display: none; }
 .lt-pr { color: inherit; white-space: pre; }
 .lt-line input { all: unset; flex: 1; min-width: 0; font: inherit; text-transform: inherit; color: inherit; caret-color: transparent; }
 .lt-ghost { position: absolute; pointer-events: none; color: inherit; white-space: pre; }
 .lt-cur { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; background: currentColor; animation: lt-blink 0.66s steps(1) infinite; }
 @keyframes lt-blink { 50% { opacity: 0; } }
-.lt-drop { position: absolute; left: 0; top: 100%; margin-top: 4px; min-width: 300px; z-index: 4;
-	background: var(--lt-c64-field); border: 2px solid var(--lt-c64-ink); box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.6); }
+/* Saved logins print as lines of the listing under the prompt, the way a C64 printed a directory,
+   so they push the menu down instead of floating over it. */
+.lt-drop { position: static; flex: 0 0 100%; margin: 6px 0 2px; max-width: 26em; background: var(--lt-c64-field); }
 .lt-drop[hidden] { display: none; }
-.lt-drop div { padding: 6px 12px; color: var(--lt-c64-ink); cursor: pointer; display: flex; justify-content: space-between; gap: 20px; }
+.lt-drop div { padding: 2px 0.5em; color: var(--lt-c64-ink); cursor: pointer; display: flex; justify-content: space-between; gap: 20px; }
+.lt-drop div span::before { content: '\25B8  '; opacity: 0.6; }
 .lt-drop div.on, .lt-drop div:hover { background: var(--lt-c64-ink); color: var(--lt-c64-field); }
-.lt-drop small { font-size: 0.85em; opacity: 0.7; }
+.lt-savedkey { font: inherit; color: inherit; background: none; border: 0; padding: 2px 4px; cursor: pointer; }
+.lt-savedkey:hover, .lt-savedkey:focus-visible { background: var(--lt-c64-ink); color: var(--lt-c64-field); outline: none; }
+.lt-savedkey[hidden] { display: none; }
+.lt-drop small {font-size: 0.85em; opacity: 0.7; }
 .lt-drop small:hover { color: var(--red); opacity: 1; }
 .lt-hint { position: relative; z-index: 3; margin-top: 16px; font-size: 0.85em; line-height: 1.9; }
 .lt-hint kbd { font: inherit; color: var(--yellow, var(--accent)); }
@@ -197,8 +202,8 @@
    Pointed at, the whole line goes reverse, as a highlighted menu row did. */
 .lt-keys button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 0.7em; font: inherit; color: var(--lt-c64-ink); padding: 2px 6px 2px 0; }
 .lt-keys kbd { font: inherit; padding: 2px 6px; background: var(--accent); color: var(--lt-c64-field); }
-.lt-keys button:hover, .lt-keys button:focus-visible { background: var(--lt-c64-ink); color: var(--lt-c64-field); outline: none; }
-.lt-keys button:hover kbd, .lt-keys button:focus-visible kbd { background: var(--lt-c64-field); color: var(--accent); }
+.lt-keys button:hover, .lt-keys button:focus-visible, .lt-keys button.lt-hot { background: var(--lt-c64-ink); color: var(--lt-c64-field); outline: none; }
+.lt-keys button:hover kbd, .lt-keys button:focus-visible kbd, .lt-keys button.lt-hot kbd { background: var(--lt-c64-field); color: var(--accent); }
 .lt-form { position: relative; z-index: 3; }
 /* LINK off: the whole field is the BASIC error, over whatever was there. */
 .lt-link-off .lt-c64, .lt-c64.lt-seqing { overflow: hidden; }

@@ -419,3 +419,9 @@ body:has(#dialogue-panel.active) #room-stage :is(.rs-card, .rs-tip) { display: n
 
 /* the intro (html[data-intro], environment.js setEnvUnreal, the In Between to the Collapse): no bar, no Close, no chips till the Clone Facility */
 html[data-intro] #room-stage .rs-bar { display: none !important; }
+
+/* where a line sits beside its speaker (client/shared/speech-place.js): the anchor is the side it grows from */
+#room-stage .rs-say.say-left { transform: translate(0, -50%); }
+#room-stage .rs-say.say-right { transform: translate(-100%, -50%); }
+#room-stage .rs-say.say-cornerL { transform: none; }
+#room-stage .rs-say.say-cornerR { transform: translate(-100%, 0); }

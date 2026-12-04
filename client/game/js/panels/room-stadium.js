@@ -16,7 +16,6 @@ import { createRoomRink } from './room-rink.js';
 import { styleOf, facesOf, loadFace, paintSign } from './stadium-signs.js';
 import { roomMarks } from './room-marks.js';
 import { roomSigns } from './room-signs.js';
-import { holoSigns, holoTick, holoLights } from './room-holosign.js';
 import { trophyCup, bannerCloth } from './gl/room-stadium.js';
 import { CUP_FACE } from './gl/room-cup.js';
 
@@ -88,7 +87,7 @@ function inkOn(bg, cols) {
 /** The stadium's things for one open Stage. `R` is the room's renderer and `host` the element its canvas is in. */
 export function createRoomStadium({ R, host }) {
   const machine = createRoomMachine();
-  let L = null, msg = null, decals = [], champGlows = [], dirty = false, holoLit = false;
+  let L = null, msg = null, decals = [], champGlows = [], dirty = false;
   const champCache = new Map();
   // the ice under the room: one view, kept while the rooms you walk through stand at the rink
   const rink = createRoomRink(host);
@@ -141,15 +140,14 @@ export function createRoomStadium({ R, host }) {
       put(`wsign:${i}`, { u, v, turn, y0: 0 }, -w / 2, w / 2, y - hh / 2, y + hh / 2, 0.02, { kind: s0.kind || 'gilt', text: s0.text, sub: s0.sub || '', tint: s0.tint || null });
     }
     // and the room's own marks (room-marks.js: labels, stencils, placards, tags, readouts, stains, flat on the floor too)
-    const [marks, wallSigns, holo] = await Promise.all([
+    // (a holosign's floating panels are room-holosign.js's own createHoloSigns, held by the room beside this)
+    const [marks, wallSigns] = await Promise.all([
       roomMarks(L).catch((e) => { console.warn('[room] marks:', e?.message); return []; }),
       // and its wall signs (room-signs.js: lettering in the library's faces, on plates, in neon, as badges)
       roomSigns(L).catch((e) => { console.warn('[room] wall signs:', e?.message); return []; }),
-      // and a holosign's floating panels (room-holosign.js)
-      holoSigns(L).catch((e) => { console.warn('[room] holosign:', e?.message); return []; }),
     ]);
     if (gen !== signGen || !L) return;
-    decals = [...decals.filter((d) => !d.key.startsWith('sign:') && !d.key.startsWith('wsign:') && !d.key.startsWith('mark:') && !d.key.startsWith('rsign:') && !d.key.startsWith('holo:')), ...out, ...marks, ...wallSigns, ...holo];
+    decals = [...decals.filter((d) => !d.key.startsWith('sign:') && !d.key.startsWith('wsign:') && !d.key.startsWith('mark:') && !d.key.startsWith('rsign:')), ...out, ...marks, ...wallSigns];
     dirty = true;
   }
 
@@ -197,16 +195,9 @@ export function createRoomStadium({ R, host }) {
     rink.load(L, msg?.building?.neighbours, msg?.rink || null);
     try { R.setUnder(rink.on ? (cam, w, h) => rink.tick(performance.now(), cam, L, w, h) : null); } catch { /* an old renderer */ }
   }
-  // a holosign changed for this player (room-holosign.js setHoloState): its panels laid again
-  const onHolo = () => { if ((L?.placed || []).some((p) => p.form === 'holosign')) signs().catch((e) => console.warn('[room] signs:', e?.message)); };
-  if (typeof window !== 'undefined') window.addEventListener('holo:changed', onHolo);
   /** Each frame. True when the decals changed. */
-  // `eye`, where you are in the room's frame, when the caller knows: a holosign wakes as you come up to it
-  function frame(now, eye) {
-    // a holosign turns round its globe every frame (room-holosign.js holoTick), and lights the room (holoLights)
-    const was = holoTick(decals, typeof performance !== 'undefined' ? performance.now() : Date.now(), eye) || dirty;
-    const hl = holoLights();
-    if (hl.length || holoLit) { holoLit = hl.length > 0; try { R.setGlows([...champGlows, ...hl].slice(0, 8)); } catch { /* an old renderer */ } }
+  function frame() {
+    const was = dirty;
     dirty = false;
     return was;
   }
@@ -216,6 +207,6 @@ export function createRoomStadium({ R, host }) {
     decals: () => decals,
     // a fresh texture is uploaded once
     settled() { for (const d of decals) d.fresh = false; },
-    dispose() { if (typeof window !== 'undefined') window.removeEventListener('holo:changed', onHolo); rink.dispose(); try { R.setGlows([]); R.setUnder(null); } catch { /* gone */ } },
+    dispose() { rink.dispose(); try { R.setGlows([]); R.setUnder(null); } catch { /* gone */ } },
   };
 }

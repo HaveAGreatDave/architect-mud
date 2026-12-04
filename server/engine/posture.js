@@ -29,6 +29,19 @@ export function setPosture(player, posture, { sittingOn = null } = {}) {
   return from;
 }
 
+// A hold keeps a player in their posture until a time: the posture verbs refuse with
+// its message while it lasts. RAM only (a reconnect drops it). forceStand ignores it,
+// so a hit or a wake still stands you up.
+export function holdPosture(player, ms, message) {
+  player._postureHold = { until: Date.now() + ms, message };
+}
+export function postureHold(player) {
+  const h = player?._postureHold;
+  if (!h) return null;
+  if (Date.now() >= h.until) { player._postureHold = null; return null; }
+  return h.message;
+}
+
 // Clears any non-standing posture. Returns the interrupted posture, or null
 // if the player was already standing (i.e. nothing was interrupted).
 export function forceStand(player, reason = null) {

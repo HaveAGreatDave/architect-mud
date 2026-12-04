@@ -242,6 +242,7 @@ export const GROUPS = [
       'scripts/shapes/fauna.mjs',
       'scripts/shapes/faunabudget.mjs',
       'scripts/shapes/faunabake.mjs',
+      'scripts/shapes/itembake.mjs',     // every item recipe is valid, baked and draws
       'scripts/shapes/murmurgpu.mjs',
       'scripts/shapes/birdseason.mjs',
       'scripts/fish/smoke.mjs',          // fish.js is pure, every catch is raw_fish, schools swim true and every marina has fish

@@ -251,11 +251,12 @@ function veil(src, col, fade, feather) {
 // outline of the panel's words, painted and not lit: the letters alone grown a few pixels and filled near
 // black, so they read against anything behind them without a dark shape of their own round the sign
 const PLATES = new Map();
-function plate(src, fill = 'rgba(2,7,16,0.85)') {
+function plate(src, fill = 'rgba(2,7,16,0.5)') {
   const k = PLATES.get(src)?.[fill]; if (k) return k;
   const W = 512, H = Math.round(512 * src.height / src.width), cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
-  const g = cv.getContext('2d'), r = 5;
+  const g = cv.getContext('2d'), r = 3;
+  g.filter = 'blur(4px)';   // a soft feathered shadow, not a hard black rim
   // grow the strokes: the panel stamped round a ring, then everything it covered filled dark
   for (let i = 0; i < 16; i++) { const t = i / 16 * Math.PI * 2; g.drawImage(src, Math.cos(t) * r, Math.sin(t) * r, W, H); }
   g.drawImage(src, 0, 0, W, H);
@@ -268,6 +269,25 @@ function plate(src, fill = 'rgba(2,7,16,0.85)') {
 // along it bright out of the lens, thinning through the air, flaring again at the hit, with a few motes of dust
 // catching it
 const LASERS = new Map();
+const mixHex = (a, b, k, alpha) => { const A = hexRgb(a), B = hexRgb(b); return `rgba(${A.map((x, i) => Math.round((x + (B[i] - x) * k) * 255)).join(',')},${alpha})`; };
+// the spread's face, v 0 at the lens and 1 at the panel's edge: soft across, faint near the lens and fuller at the sign
+const FANS = new Map();
+function fanTex(col) {
+  if (FANS.has(col)) return FANS.get(col);
+  const W = 64, H = 128, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const across = g.createLinearGradient(0, 0, W, 0);
+  for (let i = 0; i <= 8; i++) { const x = i / 8, d = (x - 0.5) * 2; across.addColorStop(x, rgba(col, 0.55 * (1 - d * d * 0.6))); }
+  g.fillStyle = across; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'destination-in';
+  const along = g.createLinearGradient(0, 0, 0, H);
+  along.addColorStop(0, 'rgba(0,0,0,0.25)'); along.addColorStop(0.5, 'rgba(0,0,0,0.12)'); along.addColorStop(0.92, 'rgba(0,0,0,0.4)'); along.addColorStop(1, 'rgba(0,0,0,0.15)');
+  g.fillStyle = along; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'source-over';
+  FANS.set(col, cv);
+  return cv;
+}
 function laserTex(col) {
   if (LASERS.has(col)) return LASERS.get(col);
   const W = 32, H = 256, cv = document.createElement('canvas');
@@ -276,19 +296,21 @@ function laserTex(col) {
   // across: a gaussian, a thin white-hot core inside the colour and a long faint skirt of scatter
   const across = g.createLinearGradient(0, 0, W, 0);
   for (let i = 0; i <= 16; i++) {
-    const x = i / 16, d = (x - 0.5) * 2, core = Math.exp(-d * d * 60), skirt = Math.exp(-d * d * 7);
-    across.addColorStop(x, core > 0.25 ? rgba('#ffffff', Math.min(1, core + 0.1)) : rgba(col, Math.min(1, core * 1.4 + skirt * 0.32)));
+    // (David 2026-12-03: hard white lines read as wires; light is a soft coloured shaft with a faint core)
+    const x = i / 16, d = (x - 0.5) * 2, core = Math.exp(-d * d * 40), skirt = Math.exp(-d * d * 3.5);
+    across.addColorStop(x, mixHex(col, '#ffffff', core * 0.45, Math.min(1, core * 0.8 + skirt * 0.4)));
   }
   g.fillStyle = across; g.fillRect(0, 0, W, H);
   g.globalCompositeOperation = 'destination-in';
   const along = g.createLinearGradient(0, 0, 0, H);
-  along.addColorStop(0, 'rgba(0,0,0,1)'); along.addColorStop(0.15, 'rgba(0,0,0,0.75)'); along.addColorStop(0.6, 'rgba(0,0,0,0.45)'); along.addColorStop(0.94, 'rgba(0,0,0,0.6)'); along.addColorStop(1, 'rgba(0,0,0,1)');
+  // bright at the lens, spreading thin on its way out, a little brighter again where it lands on the panel
+  along.addColorStop(0, 'rgba(0,0,0,1)'); along.addColorStop(0.12, 'rgba(0,0,0,0.6)'); along.addColorStop(0.55, 'rgba(0,0,0,0.25)'); along.addColorStop(0.93, 'rgba(0,0,0,0.3)'); along.addColorStop(1, 'rgba(0,0,0,0.7)');
   g.fillStyle = along; g.fillRect(0, 0, W, H);
   g.globalCompositeOperation = 'lighter';
   // scintillation: haze crossing the beam makes it sparkle in fine grains along its core, never blobs
   let sd = 11;
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let y = 0; y < H; y += 2) { const k = rnd(); if (k > 0.72) { g.fillStyle = rgba('#ffffff', (k - 0.72) * 0.9); g.fillRect(W / 2 - 1.5, y, 3, 1 + (rnd() * 2 | 0)); } }
+  for (let y = 0; y < H; y += 2) { const k = rnd(); if (k > 0.8) { g.fillStyle = rgba(col, (k - 0.8) * 1.2); g.fillRect(W / 2 - 3 + rnd() * 6, y, 1 + (rnd() * 2 | 0), 1); } }
   g.globalCompositeOperation = 'source-over';
   LASERS.set(col, cv);
   return cv;
@@ -396,6 +418,60 @@ function holoLight(out, p, L, G, c, col, st, orb) {
 
 // once round in ORBIT_S seconds; the haze turns the other way at a third of that
 const ORBIT_S = 12;
+const OW_GAIN = 1.4;   // (David 2026-12-03: the dimmer moments were the right brightness; that's the default now)
+const frac = (x) => x - Math.floor(x);
+const hashKey = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 1000) / 100; };
+// a volume's slice: the words alone (paint's mask) filled with the colour, nothing else on it
+const BODIES = new Map();
+function wordBody(mask, hex) {
+  const k = BODIES.get(mask)?.[hex]; if (k) return k;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * mask.height / mask.width);
+  const g = cv.getContext('2d');
+  // blurred, so seen from the side the slices read as a soft glow joining the layers, not a stack of hard copies
+  // (David 2026-12-03: "a light blur between layers when viewed from side")
+  g.filter = 'blur(6px)';
+  g.drawImage(mask, 0, 0, cv.width, cv.height);
+  g.filter = 'none';
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = hex; g.fillRect(0, 0, cv.width, cv.height);
+  BODIES.set(mask, { ...BODIES.get(mask), [hex]: cv });
+  return cv;
+}
+// a volume's layer: the words alone, a hot pale core in the colour, edges sharp (no shadowBlur), like the sandbox's
+const CRISP = new Map();
+/** A painted panel cut into HOLO_BANDS horizontal strips, top first, each its own canvas (cached per panel). */
+const HOLO_BANDS = 7, BANDS = new WeakMap();
+function bandsOf(src) {
+  let b = BANDS.get(src); if (b) return b;
+  b = [];
+  for (let i = 0; i < HOLO_BANDS; i++) {
+    const y0 = Math.round((src.height * i) / HOLO_BANDS), y1 = Math.round((src.height * (i + 1)) / HOLO_BANDS);
+    const cv = document.createElement('canvas'); cv.width = src.width; cv.height = Math.max(1, y1 - y0);
+    cv.getContext('2d').drawImage(src, 0, y0, src.width, y1 - y0, 0, 0, src.width, y1 - y0);
+    b.push(cv);
+  }
+  BANDS.set(src, b);
+  return b;
+}
+function wordCrisp(mask, hex) {
+  const k = CRISP.get(mask)?.[hex]; if (k) return k;
+  const cv = document.createElement('canvas'); cv.width = mask.width; cv.height = mask.height;
+  const g = cv.getContext('2d');
+  g.drawImage(mask, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  const [r, gg, b] = hexRgb(hex).map((x) => Math.round((x + (1 - x) * 0.45) * 255));
+  g.fillStyle = `rgb(${r},${gg},${b})`; g.fillRect(0, 0, cv.width, cv.height);
+  CRISP.set(mask, { ...CRISP.get(mask), [hex]: cv });
+  return cv;
+}
+/** `look.holo3d` read and clamped: { depth (m, front face to back), slices (through it), layers (whole copies of the panel, front to back), glitch (0..1), spin (rad/s
+ *  round the globe) } -> { depth, slices, glitch, orbitS }, or null when the sign is flat. Any holosign may carry it:
+ *  it's how a city advert gets the same words in volume (tools/sandbox/holo-words-3d.html is where to tune it). */
+export function holoVolume(v) {
+  if (!v || typeof v !== 'object') return null;
+  const num = (x, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+x) ? +x : d));
+  const spin = num(v.spin, 2 * Math.PI / ORBIT_S, 0.01, 2);
+  return { depth: num(v.depth, 0.05, 0.005, 0.4), slices: Math.round(num(v.slices, 24, 3, 48)), layers: Math.round(num(v.layers, 2, 1, 8)), glitch: num(v.glitch, 0.35, 0, 1), orbitS: 2 * Math.PI / spin };
+}
 // how far off you have to be for a sign to sit dim, and how close for it to be at its brightest, metres
 const WAKE_FAR = 5, WAKE_NEAR = 1.3, WAVE_S = 1.6, SCAN_S = 1.8;
 // each sign's light this frame (holoLights), from holoTick: its middle, colour and how bright
@@ -422,7 +498,7 @@ export function holoTick(decals, now, eye) {
   const turnOf = (o, wake) => {
     if (turned.has(o.id)) return turned.get(o.id);
     const ph = PHASE.get(o.id) || { a: 0, at: t };
-    ph.a += Math.min(0.1, Math.max(0, t - ph.at)) * (1 - 0.25 * wake) * (2 * Math.PI / ORBIT_S); ph.at = t;
+    ph.a += Math.min(0.1, Math.max(0, t - ph.at)) * (1 - 0.25 * wake) * (2 * Math.PI / (o.orbitS || ORBIT_S)); ph.at = t;
     PHASE.set(o.id, ph); turned.set(o.id, ph.a);
     return ph.a;
   };
@@ -434,7 +510,9 @@ export function holoTick(decals, now, eye) {
     const c = o.c, wake = wakeOf(c), pt = PRESSED.get(o.id), since = pt != null ? (now - pt) / 1000 : 1e9;
     const flare = since < 2.5 ? Math.exp(-since * 1.8) : 0;
     // a projector's flicker: a steady hum, and now and then a dip
-    const flick = 0.94 + 0.06 * Math.sin(t * 23 + c[0]) * Math.sin(t * 7.3) - (Math.sin(t * 1.7 + c[2]) > 0.985 ? 0.3 : 0);
+    // (no longer: steady light, never a brightness flicker, which reads as strobing and can trigger photosensitive
+    // epilepsy, David 2026-12-03; the glitch is a sideways shift only)
+    const flick = 1;
     if (!LIGHTS.has(o.id) && o.light != null) LIGHTS.set(o.id, { c, col: d.col0 || o.col, wake, flare, flick });
     if (o.scan) {
       // the bar: a strip an eighth of the print deep, from its foot to its fingertips every SCAN_S, lifted off the glass
@@ -462,7 +540,24 @@ export function holoTick(decals, now, eye) {
     const bob = o.haze || o.still ? 0 : Math.sin(t * 0.9) * 0.03;
     d.quad = d.q0.map((p) => { const dx = p[0] - c[0], dz = p[2] - c[2]; return [c[0] + dx * ca - dz * sa, p[1] + bob, c[2] + dx * sa + dz * ca]; });
     d.n = [d.n0[0] * ca - d.n0[2] * sa, d.n0[1], d.n0[0] * sa + d.n0[2] * ca];
-    if (d.g0 != null) d.glow = d.g0 * (o.haze ? 1 : flick) * (o.light != null ? 0.55 + 0.65 * wake + 1.5 * flare : 1);
+    // a volume's glitch: now and then, for a frame or two, some of the word's bands shear off sideways and back,
+    // each its own way; the slices and layers behind (no `band`) hold still
+    const vk = 1;
+    if (o.vol && o.band) {
+      const fr = Math.floor(t * 7 + o.vseed * 13), h = frac(Math.sin(fr * 13.1 + o.vseed) * 4375.5);
+      const hb = frac(Math.sin(fr * 7.7 + o.band * 31.3 + o.vseed) * 9173.1);
+      if (h > 1 - o.vol * 0.08 && hb > 0.4) {
+        // along the ring's tangent at the panel, the same way for every slice and both faces of one word
+        const Q = d.quad, mx = (Q[0][0] + Q[2][0]) / 2 - c[0], mz = (Q[0][2] + Q[2][2]) / 2 - c[2], ml = Math.hypot(mx, mz) || 1;
+        const k = (hb - 0.7) * 0.25 * Math.hypot(Q[0][0] - Q[1][0], Q[0][2] - Q[1][2]), tx = -mz / ml * k, tz = mx / ml * k;
+        d.quad = Q.map((p) => [p[0] + tx, p[1], p[2] + tz]);
+      }
+    }
+    // a beam's own flicker: it wavers as the haze it lights drifts, and now and then drops out for a blink
+    // (David 2026-12-03: "a little shimmer here and there", not a flicker): mostly steady, a slow small waver, and
+    // now and then a brief soft swell on one beam
+    const sw = Math.sin(t * 0.9 + o.beam * 7.7), bf = o.beam == null ? 1 : 0.9 + 0.05 * Math.sin(t * 2.1 + o.beam * 5) + 0.03 * Math.sin(t * 7.3 + o.beam * 13) + (sw > 0.96 ? (sw - 0.96) * 6 : 0);
+    if (d.g0 != null) d.glow = d.g0 * bf * vk * (o.haze ? 1 : flick) * (o.light != null ? 0.55 + 0.65 * wake + 1.5 * flare : 1);
     if (o.panel && !o.plate) { if (!q.has(o.id)) q.set(o.id, []); q.get(o.id).push(d.quad); }
   }
   for (const [id, list] of q) QUADS.set(id, list);
@@ -515,9 +610,11 @@ export async function holoSigns(L) {
       if (mode === 'idle') out.push({ key: `holo:${p.id}:palm:scan`, src: scanTex(), glow: 1.2, oneSided: true, n, quad: pq.map((x) => x.map((y) => y + n[0] * 0 + 0)), orb: { ...porb, scan: true }, col0: col });
     }
     // the globe's middle in the room: the projector every beam comes out of, and what the sign turns round (holoTick)
-    const c = L.world(p.u, p.v, cy), orb = { id: String(p.id), c, col };
+    // `look.holo3d` (holoVolume): the words as volumes of light, not cards, and the ring's own speed
+    const V = holoVolume(p.holo3d);
+    const c = L.world(p.u, p.v, cy), orb = { id: String(p.id), c, col, ...(V ? { orbitS: V.orbitS } : {}) };
     const hang = (key0, row, isTitle, turn, dist, y, w, still = false) => {
-      const { src, aspect, mask } = paint(row, col, isTitle), h = w * aspect, key = key0 + ':light', lift = 0.012;
+      const { src, aspect, mask } = paint(row, col, isTitle), h = w * aspect, key = key0 + ':light', lift = V ? V.depth / 2 : 0.012;
       // turned half round so the panels hang on the side the piece faces (checked in the Room Lab on the Lattice)
       const [fu, fv] = facing(turn + 180), su = -fv, sv = fu, cu = p.u + fu * dist, cv = p.v + fv * dist;
       const at = (x, yy, z) => L.world(cu + su * x + fu * z, cv + sv * x + fv * z, yy);
@@ -528,16 +625,57 @@ export async function holoSigns(L) {
       quads.push(quad);
       // a dark, see-through plate behind the words, painted rather than added light, so it stands in front of what's
       // behind it and the words read against it
-      out.push({ key: `holo:${p.id}:${key}:plate`, src: plate(mask), oneSided: true, n, quad: [at(w / 2, y + h / 2, lift * 0.5), at(-w / 2, y + h / 2, lift * 0.5), at(-w / 2, y - h / 2, lift * 0.5), at(w / 2, y - h / 2, lift * 0.5)], orb: { ...orb, panel: true, plate: true, still } });
-      out.push({ key: `holo:${p.id}:${key}`, src, glow: 1.35, oneSided: true, n, quad, orb: { ...orb, panel: true, still } });
-      // a still message is two-sided: the plates sandwiched between two blue faces, so from behind it reads in
-      // blue too, not as a black card (David, 2026-12-01); each face is its quad mirrored, so the words aren't backwards
-      if (still) {
-        const back = (q) => [q[1], q[0], q[3], q[2]], nb = n.map((x) => -x), bq = [at(w / 2, y + h / 2, -lift), at(-w / 2, y + h / 2, -lift), at(-w / 2, y - h / 2, -lift), at(w / 2, y - h / 2, -lift)];
-        out.push({ key: `holo:${p.id}:${key}:plate:r`, src: plate(mask), oneSided: true, n: nb, quad: back([at(w / 2, y + h / 2, -lift * 0.5), at(-w / 2, y + h / 2, -lift * 0.5), at(-w / 2, y - h / 2, -lift * 0.5), at(w / 2, y - h / 2, -lift * 0.5)]), orb: { ...orb, panel: true, plate: true, still } });
-        out.push({ key: `holo:${p.id}:${key}:r`, src, glow: 1.35, oneSided: true, n: nb, quad: back(bq), orb: { ...orb, panel: true, still } });
+      // (a sign in volume has none: its words are light on the dark room, David 2026-12-03)
+      if (!V) out.push({ key: `holo:${p.id}:${key}:plate`, src: plate(mask), oneSided: true, n, quad: [at(w / 2, y + h / 2, lift * 0.9), at(-w / 2, y + h / 2, lift * 0.9), at(-w / 2, y - h / 2, lift * 0.9), at(w / 2, y - h / 2, lift * 0.9)], orb: { ...orb, panel: true, plate: true, still, ...(V ? { vol: V.glitch, vseed: hashKey(key) } : {}) } });
+      // a volume's bright faces go up as horizontal bands, so its glitch shears slices of the word off sideways and
+      // back rather than jumping the whole word (David 2026-12-03)
+      const bandQ = (i, z) => { const t0 = y + h / 2 - (h * i) / HOLO_BANDS, t1 = y + h / 2 - (h * (i + 1)) / HOLO_BANDS; return [at(w / 2, t0, z), at(-w / 2, t0, z), at(-w / 2, t1, z), at(w / 2, t1, z)]; };
+      if (V) {
+        const bs = bandsOf(src), back = (q) => [q[1], q[0], q[3], q[2]], nb = n.map((x) => -x);
+        for (let i = 0; i < HOLO_BANDS; i++) {
+          const bo = { ...orb, panel: true, still, vol: V.glitch, vseed: hashKey(key), band: i + 1 };
+          out.push({ key: `holo:${p.id}:${key}:b${i}`, tex: `holo:${p.id}:${key}:word:b${i}`, src: bs[i], glow: 1.35, oneSided: true, n, quad: bandQ(i, lift), orb: bo });
+          out.push({ key: `holo:${p.id}:${key}:b${i}:r`, tex: `holo:${p.id}:${key}:word:b${i}`, src: bs[i], glow: 1.35, oneSided: true, n: nb, quad: back(bandQ(i, -lift)), orb: bo });
+        }
+      } else out.push({ key: `holo:${p.id}:${key}`, src, glow: 1.35, oneSided: true, n, quad, orb: { ...orb, panel: true, still } });
+      // a volume: between the two bright faces, slices of the same words, faint, so side on the word has thickness
+      // and from any angle the letters' insides glow through. Each slice is one-sided twice over, the front's way and
+      // mirrored the back's, so whichever way you look the words read and the far face doesn't. All share one texture.
+      if (V) {
+        // the slices carry the letters alone in the sign's colour (not the frame or the raster, which smeared into a slab)
+        const back = (q) => [q[1], q[0], q[3], q[2]], nb = n.map((x) => -x), dim = 1.35 * 0.05, body = wordBody(mask, row.hex || col);
+        const Q = (z) => [at(w / 2, y + h / 2, z), at(-w / 2, y + h / 2, z), at(-w / 2, y - h / 2, z), at(w / 2, y - h / 2, z)];
+        const vo = { ...orb, still, vol: V.glitch, vseed: hashKey(key) };
+        for (let i = 1; i < V.slices - 1; i++) {
+          const z = -lift + (2 * lift * i) / (V.slices - 1);
+          out.push({ key: `holo:${p.id}:${key}:v${i}`, tex: `holo:${p.id}:${key}:body`, src: body, glow: dim, oneSided: true, n, quad: Q(z), orb: vo });
+        }
+        for (let i = 1; i < V.slices - 1; i++) {
+          const z = -lift + (2 * lift * i) / (V.slices - 1);
+          out.push({ key: `holo:${p.id}:${key}:v${i}:r`, tex: `holo:${p.id}:${key}:body`, src: body, glow: dim, oneSided: true, n: nb, quad: back(Q(z)), orb: vo });
+        }
+        // THE LAYERS: the whole panel again, `layers` - 1 times, spaced back through the depth to the far face and
+        // dimmer each step, so the words read stacked with depth behind them (David's reference shot, 2026-12-03);
+        // each with its twin for the other side
+        // (the copies are the letters alone, crisp, with no bloom: the panel's painted halo stacked eight times was a
+        // white smear in the game, David 2026-12-03; and dimmer the more there are, so eight add up to what two did)
+        // (spaced a fixed step apart behind the front face, not squeezed into the depth: seven in 9 cm read as one
+        // word, David 2026-12-03 "not seeing any of the extra layers")
+        const crisp = wordCrisp(mask, row.hex || col), per = 0.7 / Math.sqrt(Math.max(1, V.layers - 1)), step = Math.max(0.05, 2 * lift / Math.max(1, V.layers - 1));
+        for (let k = 1; k < V.layers; k++) {
+          const f = k / (V.layers - 1), z = lift - step * k, g = 1.35 * per * (1 - 0.6 * f);
+          out.push({ key: `holo:${p.id}:${key}:L${k}`, tex: `holo:${p.id}:${key}:crisp`, src: crisp, glow: g, oneSided: true, n, quad: Q(z), orb: vo });
+          out.push({ key: `holo:${p.id}:${key}:L${k}:r`, tex: `holo:${p.id}:${key}:crisp`, src: crisp, glow: g, oneSided: true, n: nb, quad: back(Q(-z)), orb: vo });
+        }
       }
-      // (no back face: the two printed over each other from most angles; the front reads from outside the ring)
+      // every panel is two-sided: the plates sandwiched between two blue faces, so from behind it reads in blue
+      // too, not as a black card (David, 2026-12-01, and for the turning ring 2026-12-03); each back face is its
+      // quad mirrored, so the words aren't backwards
+      {
+        const back = (q) => [q[1], q[0], q[3], q[2]], nb = n.map((x) => -x), bq = [at(w / 2, y + h / 2, -lift), at(-w / 2, y + h / 2, -lift), at(-w / 2, y - h / 2, -lift), at(w / 2, y - h / 2, -lift)];
+        if (!V) out.push({ key: `holo:${p.id}:${key}:plate:r`, src: plate(mask), oneSided: true, n: nb, quad: back([at(w / 2, y + h / 2, -lift * 0.9), at(-w / 2, y + h / 2, -lift * 0.9), at(-w / 2, y - h / 2, -lift * 0.9), at(w / 2, y - h / 2, -lift * 0.9)]), orb: { ...orb, panel: true, plate: true, still, ...(V ? { vol: V.glitch, vseed: hashKey(key) } : {}) } });
+        if (!V) out.push({ key: `holo:${p.id}:${key}:r`, src, glow: 1.35, oneSided: true, n: nb, quad: back(bq), orb: { ...orb, panel: true, still } });
+      }
       // the beam that throws it: four faces from the globe to the panel's edges, light only (no painted tint under it,
       // which read as a pane of glass). It
       // leaves the globe on the side toward the panel, so a panel behind the globe isn't lit through the podium
@@ -553,6 +691,14 @@ export async function holoSigns(L) {
       const ins = INSET / 1024;
       // the title hangs almost straight over the lens, so its rays stood up out of the ring into the middle of the
       // room like a stray beam (David, 2026-12-01): it carries none
+      // THE SPREAD: a faint pyramid of light from the lens to the panel's edges, four faces, widening and gathering
+      // brightness toward the sign, so the beams read as the bright lines in a broader throw of light
+      if (!isTitle) for (let e = 0; e < 4; e++) {
+        const a = quad[e], b = quad[(e + 1) % 4], ab = [(b[0] - a[0]) * 0.02, (b[1] - a[1]) * 0.02, (b[2] - a[2]) * 0.02];
+        const fq = [[s0[0] - ab[0], s0[1] - ab[1], s0[2] - ab[2]], [s0[0] + ab[0], s0[1] + ab[1], s0[2] + ab[2]], b, a];
+        const fn = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [s0[0] - a[0], s0[1] - a[1], s0[2] - a[2]]);
+        out.push({ key: `holo:${p.id}:${key}:fan${e}`, src: fanTex(col), glow: 0.32, n: unit(fn), quad: fq, orb: { ...orb, ...(still ? { still } : {}), beam: 20 + e * 2.3 + (key.length % 7) * 0.31 } });
+      }
       if (!isTitle) LAND.forEach(([fx, fy], e) => {
         // the landing spot on the quad: across from its first corner's side to its second's, down from its top
         const x = w / 2 - (ins * w + fx * w * (1 - 2 * ins)), yy = y + h / 2 - (ins * w + fy * (h - 2 * ins * w));
@@ -562,9 +708,9 @@ export async function holoSigns(L) {
         s1 = unit(s1);
         const s2 = unit(cross(d, s1)), corner = e < 4;
         [s1, s2].forEach((s, j) => {
-          const w0 = 0.004, w1 = corner ? 0.016 : 0.012;   // wider than the core: the texture's skirt is the scatter round it
+          const w0 = 0.007, w1 = corner ? 0.045 : 0.035;   // wider than the core: the texture's skirt is the scatter round it
           const bq = [[s0[0] - s[0] * w0, s0[1] - s[1] * w0, s0[2] - s[2] * w0], [s0[0] + s[0] * w0, s0[1] + s[1] * w0, s0[2] + s[2] * w0], [a[0] + s[0] * w1, a[1] + s[1] * w1, a[2] + s[2] * w1], [a[0] - s[0] * w1, a[1] - s[1] * w1, a[2] - s[2] * w1]];
-          out.push({ key: `holo:${p.id}:${key}:laser${e}${j}`, src: laserTex(col), glow: corner ? 1.5 : 1.05, n: cross(d, s), quad: bq, orb: still ? { ...orb, still } : orb });
+          out.push({ key: `holo:${p.id}:${key}:laser${e}${j}`, src: laserTex(col), glow: corner ? 0.75 : 0.55, n: cross(d, s), quad: bq, orb: { ...orb, ...(still ? { still } : {}), beam: e * 1.7 + (key.length % 7) * 0.31 } });
         });
       });
     };
@@ -599,5 +745,53 @@ export async function holoSigns(L) {
   }
   // the renderer culls a quad's back, so a veil, a beam or the haze, seen from either side, needs its other face too
   const twins = out.filter((d) => d.orb && !d.oneSided).map((d) => ({ ...d, key: d.key + ':r', n: d.n.map((x) => -x), quad: [d.quad[1], d.quad[0], d.quad[3], d.quad[2]] }));
-  return [...out, ...twins];
+  // one-world draws added light a good deal weaker than the Stage (GLASS's tone and the void's haze come after it),
+  // so the sign's light carries a gain that only gl/interiors.js reads (David 2026-12-03: flat in the game, 3D in the Lab)
+  const all = [...out, ...twins];
+  for (const d of all) if (d.glow != null) d.owGain = OW_GAIN;
+  return all;
+}
+
+/**
+ * A room's holosigns, whole: its panels laid (holoSigns), turned and lit every frame (holoTick), laid again when the
+ * server changes a sign for you (`holo:changed`), and its light handed to the room (R.setGlows). The Room Stage and a
+ * room walked in GLASS (one-world) each hold one; it knows nothing of the room round it, so a city advert in any
+ * room is the same piece of furniture and needs nothing more. `R.setGlows` takes the light; a room that has other
+ * lights of its own merges them itself.
+ *   const holo = createHoloSigns({ R }); holo.load(L); each frame: if (holo.frame(now, eye)) draw(holo.decals());
+ */
+export function createHoloSigns({ R } = {}) {
+  let L = null, decals = [], dirty = false, lit = false, gen = 0;
+  const has = () => (L?.placed || []).some((p) => p.form === 'holosign');
+  async function lay() {
+    const g = ++gen;
+    const d = has() ? await holoSigns(L).catch((e) => { console.warn('[room] holosign:', e?.message); return []; }) : [];
+    if (g !== gen) return;
+    decals = d; dirty = true;
+  }
+  const onHolo = () => { if (has()) lay(); };
+  if (typeof window !== 'undefined') window.addEventListener('holo:changed', onHolo);
+  return {
+    /** A layout (the room built or rebuilt). */
+    load(Lnew) { L = Lnew; lay(); },
+    /** Whether this room has any holosign at all. */
+    any: has,
+    /** Each frame, `eye` where you are in the room's frame when the caller knows it (a sign wakes as you come up).
+     *  True when the decals changed. */
+    frame(now, eye) {
+      if (!decals.length && !dirty) return false;
+      const was = holoTick(decals, now ?? (typeof performance !== 'undefined' ? performance.now() : Date.now()), eye) || dirty;
+      dirty = false;
+      const hl = holoLights();
+      if (hl.length || lit) { lit = hl.length > 0; try { R?.setGlows?.(hl.slice(0, 8)); } catch { /* an old renderer */ } }
+      return was;
+    },
+    decals: () => decals,
+    dispose() {
+      gen++;
+      if (typeof window !== 'undefined') window.removeEventListener('holo:changed', onHolo);
+      if (lit) try { R?.setGlows?.([]); } catch { /* gone */ }
+      decals = []; L = null;
+    },
+  };
 }

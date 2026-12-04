@@ -7,7 +7,7 @@ body.room-talking #dialogue-panel:not(.shop-mode) {
 }
 body.room-talking #dialogue-panel:not(.shop-mode) #dialogue-box {
 	width: min(880px, calc(100vw - 32px)); max-width: none; height: auto; max-height: 44vh; padding: 12px 18px 12px;
-	background: var(--rs-panel, rgba(10, 12, 18, 0.82)); border: 1px solid var(--border); border-radius: 8px;
+	background: rgba(10, 12, 18, 0.55); border: 1px solid var(--border); border-radius: 8px;
 	backdrop-filter: blur(6px); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
 body.room-talking #dialogue-panel:not(.shop-mode) #dialogue-header { margin-bottom: 4px; }
@@ -28,3 +28,23 @@ body.room-talking #room-stage :is(.rs-say, .rs-tags, .rs-bar) { visibility: hidd
 	body.room-talking #dialogue-panel:not(.shop-mode) #dialogue-box { max-height: 52vh; padding: 10px 12px; }
 	body.room-talking #dialogue-panel:not(.shop-mode) #dialogue-options { grid-template-columns: 1fr; }
 }
+body.room-talking #dialogue-panel:not(.shop-mode) .dialogue-opt { background: rgba(20, 26, 36, 0.5); }
+/* a wide window: the panel docks down the right like a script beside the shot, and the camera (room-talk.js goalFor)
+   stands them whole in the space to its left, bubble room above. The answers stack and scroll in their own column. */
+body.room-talking.room-talk-side #dialogue-panel:not(.shop-mode) {
+	justify-content: flex-end; align-items: stretch; padding: 64px 20px clamp(48px, 13vh, 120px) 0;
+	background: linear-gradient(to left, rgba(0, 0, 0, 0.55), transparent 42%);
+}
+body.room-talking.room-talk-side #dialogue-panel:not(.shop-mode) #dialogue-box {
+	width: clamp(340px, 34vw, 520px); height: auto; max-height: none; display: flex; flex-direction: column;
+}
+body.room-talking.room-talk-side #dialogue-panel:not(.shop-mode) #dialogue-text { max-height: 40%; }
+body.room-talking.room-talk-side #dialogue-panel:not(.shop-mode) #dialogue-options {
+	grid-template-columns: 1fr; flex: 1 1 auto; max-height: none; min-height: 0; align-content: start;
+}
+/* their speech bubble shows again: the shot leaves room over their head for it */
+body.room-talking #room-stage .rs-say { visibility: visible; }
+/* a narrow window keeps the flat band, kept low so they stand clear above it */
+body.room-talking:not(.room-talk-side) #dialogue-panel:not(.shop-mode) #dialogue-box { max-height: 40vh; }
+body.room-talking:not(.room-talk-side) #dialogue-panel:not(.shop-mode) #dialogue-text { max-height: 5em; }
+body.room-talking:not(.room-talk-side) #dialogue-panel:not(.shop-mode) #dialogue-options { max-height: 16vh; }

@@ -8,8 +8,10 @@
  * ⚠ Grepping "SIREN" misleads: the word also means the emergency/dive siren
  * elsewhere. Search buildLayer, layer.fm, voices, busFor.
  * ⚠ ORACLE (the voice, further down) never calls buildLayer. It shares
- * driveCurve, the noise buffer, the resonators and the buses only, so an FM
- * feature added here doesn't reach the voice, and the reverse.
+ * driveCurve, the noise buffer, the resonators, the buses and the mod sources
+ * (buildMods, on VOICE_MOD_TARGETS) only, so an FM feature added here doesn't
+ * reach the voice, and the reverse. Keep what they share free of either one's
+ * internals: ORACLE may one day ship on its own.
  *
  * Attaches to globalThis so it works as a classic <script> (devpanel) and in
  * the ESM game client. The server decides when things play (plugins/audio/).
@@ -819,6 +821,9 @@
   const MOD_TARGETS = ['pitch', 'fm.index', 'fm.ratio', 'op2.index', 'op2.ratio', 'filter.cutoff', 'filter.q',
     'amp', 'pan', 'echo.time', 'echo.feedback', 'noise.rate',
     'sub.level', 'fold.amount', 'ring.freq', 'eq.freq', 'phaser.rate', 'phaser.freq', 'chorus.rate', 'chorus.depth'];
+  // The same sources reach an ORACLE voice (`mods` on a named voice or speak()'s options), on
+  // its own targets: pitch and formant in cents (formant moves F1 to F5 together), amp 0..1.
+  const VOICE_MOD_TARGETS = ['pitch', 'formant', 'amp'];
   // A doubled stage registers each of its params under one name; a cable reaches all.
   function modTarget(P, name, param, scale = 1) {
     if (P) (P[name] ||= []).push([param, scale]);
@@ -859,19 +864,19 @@
   }
   // P maps a target name to a list of [AudioParam, scale]; each cable's gain is amount * scale.
   // `span` is how long the note can last, for the random and sequenced steps. Returns release hooks.
-  function buildMods(mods, P, time, span, nodes, layer, held = false) {
+  function buildMods(mods, P, time, span, nodes, layer, held = false, ac = ctx) {
     const { byId, patches } = modPatches(mods);
     const out = new Map();      // id -> the source's depth gain, which every cable leaves from
     const releases = [];
     for (const m of byId.values()) {
       let src = null;
       if (m.type === 'lfo') {
-        src = ctx.createOscillator();
+        src = ac.createOscillator();
         src.type = OSC_WAVES.includes(m.wave) ? m.wave : 'sine';
         src.frequency.setValueAtTime(Math.max(0, Number.isFinite(m.rate) ? m.rate : 2), time);
         modTarget(P, `mod.${m.id}.rate`, src.frequency, 1);
-      } else if (ctx.createConstantSource) {
-        src = ctx.createConstantSource();
+      } else if (ac.createConstantSource) {
+        src = ac.createConstantSource();
         const o = src.offset;
         if (m.type === 'env') {
           const a = Math.max(0.001, m.a ?? 0.01), d = Math.max(0.001, m.d ?? 0.2), s = Math.max(0, Math.min(1, m.s ?? 0));
@@ -908,7 +913,7 @@
           schedule(time + span);
           // (never offline: a render is as long as it is, and a timer would hold Node open)
           if (held && !_rendering && typeof setInterval === 'function') {
-            const c = ctx;
+            const c = ac;
             const timer = setInterval(() => schedule(c.currentTime + span), (span / 3) * 1000);
             timer.unref?.();
             const stop = () => clearInterval(timer);
@@ -918,7 +923,7 @@
         }
       }
       if (!src) continue;   // no ConstantSource on this browser: the env and rand mods sit out
-      const depth = ctx.createGain();
+      const depth = ac.createGain();
       if (m.fade > 0) { depth.gain.setValueAtTime(0, time); depth.gain.linearRampToValueAtTime(1, time + m.fade); }
       else depth.gain.value = 1;
       src.connect(depth);
@@ -932,7 +937,7 @@
       const from = out.get(p.mod.id), targets = P[p.param];
       if (!from || !targets) continue;          // the layer has no such stage
       for (const [param, scale] of targets) {
-        const cable = ctx.createGain();
+        const cable = ac.createGain();
         cable.gain.value = p.amount * scale;
         from.connect(cable).connect(param);
       }
@@ -2823,9 +2828,23 @@
       setTimeout(() => prev.stop(), durationSec * 1000 + 50);
     }
     activePlayer = next;
+    activeSongId = def.id ?? def.name ?? null;   // so stopMusicOwnedBy, fadeOutMusic and restartIfSame see what's playing
+    activeOwner = null;
   }
 
   function crossFade(def, durationSec) { fadeTo(def, durationSec); }
+
+  // Fades out what's in the music slot and stops it, only if it's still `songId` (when given), so a scene can let go of
+  // its own track without cutting one that has replaced it.
+  function fadeOutMusic(durationSec = 2, songId = null) {
+    const c = ctx, p = activePlayer;
+    if (!c || !p || (songId != null && activeSongId !== songId)) return false;
+    activePlayer = null; activeSongId = null; activeOwner = null;
+    p.gainNode.gain.setValueAtTime(p.gainNode.gain.value, c.currentTime);
+    p.gainNode.gain.linearRampToValueAtTime(0, c.currentTime + durationSec);
+    setTimeout(() => p.stop(), durationSec * 1000 + 50);
+    return true;
+  }
 
   function setLayerWeight(channelIndex, weight) {
     activePlayer?.setChannelWeight(channelIndex, weight);
@@ -2942,6 +2961,9 @@
       ERR:{f:[490,1350,2350],t:'V',d:165},
       // RP GOAT /əʊ/: GA's OW offglide from a central start
       OWR:{f:[500,1400,2350], to:[440,950,2350], t:'V',d:180},
+      // RP START and BATH, /ɑː/ ('arms', 'father', 'bath'): AA's back vowel, long. Without it a dropped R left GA's
+      // short AA, and 'arms' before its nasal came out as a mumbled 'umz'.
+      AAR:{f:[700,980,2500],t:'V',d:200},
       // Rural Canadian ('can'), pushed for comedy. AWC/AYC: Canadian raising before a
       // voiceless consonant, the nucleus lifted to mid and backed, so "about" lands near
       // "aboot" and "ice" near "uh-ees". OWC/EYC: the Prairie and Valley near-monophthong
@@ -3187,7 +3209,7 @@
     // initialism → lexicon → hand dict → CMU → suffix → compound → letter rules.
     // ⚠ Degemination belongs on the OUTPUT: doubles are made where sequences
     // join (table+land), which g2p never sees. Consonants only.
-    const DEGEM_VOWEL = /^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW|AX|ERR|OWR|AWC|AYC|OWC|EYC)$/;
+    const DEGEM_VOWEL = /^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW|AX|ERR|OWR|AAR|AWC|AYC|OWC|EYC)$/;
     function pronounceWord(w){
       const ph = pronounceWordRaw(w);
       if (!Array.isArray(ph) || ph.length < 2) return ph;
@@ -3596,7 +3618,7 @@ return out;
     // ER to ERR, OW to OWR, and TRAP-BATH backing.
     // see docs/systems-procedural-audio.md#rp-grew-a-linking-r-and-a-goat
     const RP_BATH_FOLLOW = new Set(['F','TH','S','N','M','NG']);
-    const VOWELS = new Set(['HA','HE','IY','IH','EH','AE','AA','AO','UH','UW','ER','ERR','AH','AX','EY','AY','OW','OY','AW','AWC','AYC','OWC','EYC']);
+    const VOWELS = new Set(['HA','HE','IY','IH','EH','AE','AA','AAR','AO','UH','UW','ER','ERR','AH','AX','EY','AY','OW','OY','AW','AWC','AYC','OWC','EYC']);
 
     // The next sound, skipping stress markers.
     const nextSound = (phon, k) => { while (isMark(phon[k])) k++; return phon[k]; };
@@ -3694,9 +3716,11 @@ return out;
         }
         if (p === 'ER'){ out.push('ERR'); continue; }
         if (p === 'OW'){ out.push('OWR'); continue; }
+        // START ('arms', 'car'): AA before an R is RP's long /ɑː/, whether the R goes or links
+        if (p === 'AA' && next === 'R'){ out.push('AAR'); continue; }
         if (p === 'AE'){
           let j = i+1; while (isGap(phon[j]) || isMark(phon[j])) j++;
-          if (RP_BATH_FOLLOW.has(phon[j])) { out.push('AA'); continue; }
+          if (RP_BATH_FOLLOW.has(phon[j])) { out.push('AAR'); continue; }
         }
         out.push(p);
       }
@@ -4941,6 +4965,10 @@ return out;
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         mic: 0.9, sell: 0, f1: 1, bright: 1.02, vs: false,
       },
+      // The Clone Facility's dressing gantry (plugins/prologue gantrySays): British, ahead of a fit to a British
+      // speaker's recordings. Only the accent is set; the rest is still rolled from the name. (A warble was tried
+      // and dropped: it smeared the words. David, 2026-12-03.)
+      'the dressing gantry': { accent: 'rp' },
       // The In Between's chrome attendant (docs/proposals/the-inbetween.md): a low man's voice at an ordinary pace,
       // close, with a hall round it. Near ORACLE's fitted natural voice (natural 1, no ring, no growl).
       // ⚠ Not under about 60 Hz: at 40, ORACLE's floor, every fall in a line was clipped flat on the floor and he
@@ -4972,6 +5000,13 @@ return out;
         // well over the station's other voices and the room's effects: he must be clearly heard (David, 2026-11-30).
         // 3 is the most the voice chain takes (audio-engine's `level` clamp); the hall is drier so it doesn't wash him out
         level: 3,
+        // Machine treatment (David chose it by ear, 2026-12-03): the tract held 250 cents down for a bigger
+        // body, a slow pitch drift, and a 6 Hz formant wobble.
+        mods: [
+          { id: 'big', type: 'seq', steps: [-1], rate: 1, to: [{ param: 'formant', amount: 250 }] },
+          { id: 'drift', type: 'lfo', rate: 0.4, to: [{ param: 'pitch', amount: 25 }] },
+          { id: 'wobble', type: 'lfo', rate: 6, to: [{ param: 'formant', amount: 150 }] },
+        ],
       },
     };
     // On air he's billed by his role, so a caption may name him either way.
@@ -5548,8 +5583,9 @@ return out;
         if (_perf.size > 64) _perf.delete(_perf.keys().next().value);
       }
       const chan = CHANNELS[chName];
-      let h = (hashName(who + '|' + text + '|' + s.lines) >>> 0) || 1;
-      const r = () => { h = (h + 0x6D2B79F5) | 0; let x = Math.imul(h ^ (h >>> 15), 1 | h); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+      const dice = (h) => () => { h = (h + 0x6D2B79F5) | 0; let x = Math.imul(h ^ (h >>> 15), 1 | h); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+      const h0 = (hashName(who + '|' + text + '|' + s.lines) >>> 0) || 1;
+      const r = dice(h0);
       const gauss = () => Math.max(-2.5, Math.min(2.5, Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r())));
       const a = PERF.pull, k = Math.sqrt(1 - a * a);
       s.key   = s.key   * a + PERF.keySd   * k * gauss();
@@ -5560,8 +5596,12 @@ return out;
       s.n = topic ? 0 : s.n + 1;
       const para = Math.max(PERF.paraFloor, PERF.paraUp - PERF.paraStep * s.n);
       s.lines++; s.e = e; chan.lastWho = who;
-      return { on: true, amt, r, s, topic, n: s.n,
+      const out = { on: true, amt, r, s, topic, n: s.n,
         key: 2 ** ((s.key + para) * amt / 12), range: Math.exp(s.range * amt), rate: Math.exp(s.rate * amt) };
+      // A layer of this line (speak's `layers`) rolls the same dice from where the line's own start: six
+      // draws are spent above, so a fork skips them, and the line and its layers shape every accent alike.
+      out.fork = () => { const f = dice(h0); for (let i = 0; i < 6; i++) f(); return { ...out, r: f }; };
+      return out;
     }
     const READER_DUCK_DB = -12;
     const NPC_DUCK_DB = -10;     // the TV under a person in the room
@@ -5763,6 +5803,10 @@ return out;
       const cols = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(o => headOut(doc, xs, o));
       return codes.map((_, i) => cols.map(c => c[i] * doc.flim));   // 9 per phone: point-major, F1..F3
     }
+    // Vowels the formant controller never learned as themselves: it reads RP's long 'ah' (AAR) as GA's
+    // AA, through its alias, and pulled 'arms' back to the American vowel (David, 2026-12-03). The rules'
+    // own targets stand for these; the controller still shapes everything round them.
+    const NET_OWN_VOWEL = new Set(['AAR']);
     function applyFormantNet(doc, plist, tracks, frames, frame, NP) {
       const at = plist.map(q => q.at).concat(frames * frame);
       const codes = plist.map(q => doc.alias[q.p] || q.p);
@@ -5773,7 +5817,7 @@ return out;
       // sounds it keeps F1 and F2 and leaves F3 to the rules.
       const RH = TUNING.rhoticF3 > 0 ? new Set(['ER', 'R']) : null;
       codes.forEach((c, i) => {
-        if (son.has(c)) doc.points.forEach((u, j) => { ts.push(at[i] + u * (at[i + 1] - at[i])); const o = out[i].slice(3 * j, 3 * j + 3); if (RH && RH.has(c)) o[2] = 0; if (plist[i].own && TUNING.rhoticF3 > 0) o[0] = o[1] = o[2] = 0; vs.push(o); });
+        if (son.has(c)) doc.points.forEach((u, j) => { ts.push(at[i] + u * (at[i + 1] - at[i])); const o = out[i].slice(3 * j, 3 * j + 3); if (RH && RH.has(c)) o[2] = 0; if (NET_OWN_VOWEL.has(plist[i].p)) o[0] = o[1] = o[2] = 0; if (plist[i].own && TUNING.rhoticF3 > 0) o[0] = o[1] = o[2] = 0; vs.push(o); });
         else if (c[0] !== '_') { ts.push((at[i] + at[i + 1]) / 2); vs.push([0, 0, 0]); }
       });
       if (!ts.length) return;
@@ -5894,6 +5938,7 @@ return out;
     // the result then has `move(pos)` and `state()`. Never doppler, never on 'ui'.
     // see docs/systems-procedural-audio.md#oracle-in-3d
     function speak(text, opt = {}){
+      const text0 = text;   // as given, for `layers` (each layer reworks the text itself)
       // 'ui' is the log reader: it bypasses the TV toggle and slider, but the
       // master Sound switch still silences it.
       const ui = opt.channel === 'ui';
@@ -5905,11 +5950,14 @@ return out;
       if (c.state === 'suspended') c.resume();
       const chName = ui ? 'ui' : opt.channel === 'scene' || opt.channel === 'npc' ? opt.channel : 'tv';
       if (_tvMute && (chName === 'tv' || chName === 'scene')) return;
+      // `_layer` (internal: see `layers` below): this render rides another line, so it takes that
+      // line's start and performance, and leaves the channel alone.
+      const LAYER = opt._layer || null;
       const chan = CHANNELS[chName];
       chan.lines = chan.lines.filter(l => l.end > c.currentTime);
-      const queued = !!opt.queue && chan.lines.length > 0;
+      const queued = !LAYER && !!opt.queue && chan.lines.length > 0;
       if (queued && chan.lines.length > QUEUE_MAX) return null;
-      if (!queued) cancel(chName);
+      if (!queued && !LAYER) cancel(chName);
       // `opt.voice` overrides the rolled parameters (the Voice Lab auditions with it).
       const V = blendVoice(Object.assign(voiceFromName(opt.seed || text, opt.sex), opt.voice || null), opt.blend);
       // Every voice's timing unless it has its own (ROLL_DURS), and its last word's coda and
@@ -5969,7 +6017,7 @@ return out;
       // A performing voice (opt.vary): this line's step of the speaker's state. Never on
       // Read Aloud or a stepped (robot) voice.
       const varyAmt = ui || V.steps ? 0 : Math.max(0, Math.min(1, opt.vary === true ? 1 : +opt.vary || 0)) * TUNING.vary * Math.max(0, Math.min(1, V.natural ?? 1));
-      const P = varyAmt > 0 ? performLine(chName, String(opt.seed || 'voice'), String(text), opt, c.currentTime, D.e - D.g, varyAmt) : NO_PERF;
+      const P = LAYER ? LAYER.P : varyAmt > 0 ? performLine(chName, String(opt.seed || 'voice'), String(text), opt, c.currentTime, D.e - D.g, varyAmt) : NO_PERF;
       if (P.on) {
         D.rate *= P.rate;
         // the run at the nucleus: harder when sold
@@ -6264,7 +6312,7 @@ return out;
 
       // A queued line starts after the last one on its channel, one line gap on (`gapMs` sets this line's own).
       const after = queued ? chan.lines[chan.lines.length - 1].end + (opt.gapMs != null ? +opt.gapMs : (TUNING.lineGapMs || 0)) / 1000 : 0;
-      const t0 = Math.max(c.currentTime + 0.05, after); let t = t0;
+      const t0 = LAYER ? LAYER.t0 : Math.max(c.currentTime + 0.05, after); let t = t0;
       // F4's starting frequency; setF moves it with F3.
       forms[3].frequency.setValueAtTime(3600 * fshift, t0);
       // Formants glide (22 ms default, per-phoneme `tc`: slow transitions ARE
@@ -6638,7 +6686,11 @@ return out;
           // A vowel touching a nasal is partly nasalised (and its F1 rises).
           const nasalNext = nxt && nxt.t === 'N';
           const nasal = p.t === 'N', nasalised = nasal || prevNasal || nasalNext;
-          if (nasalised && p.t === 'V') f = [f[0]*1.07, f[1], f[2]];
+          // Ahead of a nasal only the vowel's end is (the velum drops late), so its own colour comes first;
+          // after one the nasality carries over from the start. Nasalised whole, RP's long 'arms' (no R
+          // between the vowel and the M) honked all through.
+          const lateNasal = p.t === 'V' && nasalNext && !prevNasal;
+          if (nasalised && p.t === 'V' && !lateNasal) f = [f[0]*1.07, f[1], f[2]];
           // (A pull of every vowel toward /ə/ for running speech, after Lindblom 1990, was
           // fitted on 2026-11-28 and gained almost nothing: Part 3's vowels differ from the
           // citation targets vowel by vowel, not by shrinking, so the fitted voice's own
@@ -6694,8 +6746,10 @@ return out;
             // ⚠ Set the zero's frequency too, aimed at the touching nasal, or the
             // notch sits wherever the last nasal left it.
             const az = (nasalNext && nxt.az) || (prevNasal && prevP && prevP.az) || 1000;
-            if (nasalised) nzero.frequency.setTargetAtTime(az, t, 0.020);
-            nzero.gain.setTargetAtTime(nasalised ? -7 : 0, t, 0.020);
+            const nt = lateNasal ? t + dur * 0.6 : t;
+            if (nasalised) nzero.frequency.setTargetAtTime(az, nt, 0.020);
+            if (lateNasal) nzero.gain.setTargetAtTime(0, t, 0.020);
+            nzero.gain.setTargetAtTime(nasalised ? -7 : 0, nt, 0.020);
           }
           let vg = p.t==='V' ? (stressed === 2 ? (shoutLine ? 1.4 : 1.25) : stressed ? 0.95 : sec ? 0.72 + 0.12 * TUNING.secondary : 0.72) : rhotic ? 0.85 : code === 'L' ? 0.5 : 0.6;
           vg *= p.t === 'V' && stressed ? D.loud : 1 + (D.loud - 1) * 0.5;
@@ -7021,6 +7075,7 @@ return out;
       src.forEach(n => n.start(t0, n._off || 0));
       src.forEach(n => n.stop(end+0.1));
       // Worklet handoff: sample the recorders into tracks.
+      let wkNode = null;
       if (wk) {
         const frames = Math.ceil((end + 0.1 - t0) / WK.frame) + 1, NP = WK_TRACK.length;
         const tracks = new Float32Array(frames * NP);
@@ -7071,11 +7126,48 @@ return out;
           lpA: 1 - Math.exp(-2 * Math.PI * 9000 / c.sampleRate), flatHz: FRIC_FLAT_HZ, flatQ: FRIC_FLAT_Q,
         } }, [tracks.buffer]);
         node.connect(master);
+        wkNode = node;
         // cancel() stops a line by calling stop() with no time; the line ends itself.
         src.length = 0;
         src.push(lfo, ...(rmodOsc ? [rmodOsc] : []), { stop: (when) => { if (when !== undefined) return; node.port.postMessage({ type: 'stop' }); try { node.disconnect(); } catch { /* gone */ } } });
       }
+      // `mods`: the same patchable sources as a SIREN layer (buildMods), on the voice's own
+      // targets (VOICE_MOD_TARGETS). The caller's list wins over the named voice's.
+      const vmods = Array.isArray(opt.mods) ? opt.mods : Array.isArray(V.mods) ? V.mods : null;
+      if (vmods && vmods.length) {
+        const MP = Object.create(null);
+        if (wkNode) {
+          modTarget(MP, 'pitch', wkNode.parameters.get('detune'), 1);
+          modTarget(MP, 'formant', wkNode.parameters.get('formant'), 1);
+        } else {
+          modTarget(MP, 'pitch', glot.detune, 1);
+          for (const f of forms) modTarget(MP, 'formant', f.detune, 1);
+        }
+        modTarget(MP, 'amp', master.gain, 1);
+        const mnodes = [];
+        const rel = buildMods(vmods, MP, t0, end + 0.1 - t0, mnodes, null, false, c);
+        for (const n of mnodes) n.stop(end + 0.4);
+        for (const r of rel) r(end);
+        // cancel() calls stop() with no time
+        src.push({ stop: (when) => { if (when !== undefined) return; for (const n of mnodes) { try { n.stop(); } catch { /* gone */ } } } });
+      }
       if (opt.tap && typeof opt.tap.connect === 'function') master.connect(opt.tap);
+      // A layer hands its sources back to the line it rides, which owns the channel, the ducks and the cancel.
+      if (LAYER) {
+        if (sp) { src.push({ stop: (when) => { if (when === undefined) spatialClose(sp); } }); setTimeout(() => spatialClose(sp), Math.max(0, end + 0.6 - c.currentTime) * 1000); }
+        return { src };
+      }
+      // `layers`: more renders of this same line, starting with it and keeping its timing, each with its own
+      // `voice` (over this line's), `gain`, `reverb`, `space` and `mods`: a clear voice over a dark one. Leave a
+      // layer's pace alone (speed, stressLen, pause, durs) or it runs ahead of the line.
+      if (Array.isArray(opt.layers)) {
+        for (const ly of opt.layers.slice(0, 4)) {
+          if (!ly) continue;
+          const { layers: _l, queue: _q, trace: _t, stats: _s, tap: _p, duck: _d, ...base } = opt;
+          const lr = speak(text0, { ...base, ...ly, voice: { ...(opt.voice || {}), ...(ly.voice || {}) }, _layer: { t0, P: P.on ? P.fork() : P } });
+          if (lr?.src) src.push(...lr.src);
+        }
+      }
       // Ducks for the line: TV under Read Aloud, plus `duck` ({ buses, dB } or a list at -9 dB).
       const hold = Math.max(0, end - t0);
       const ducks = [];
@@ -7095,7 +7187,7 @@ return out;
       }
       chan.lines.push({ src, end: end + 0.1, duck: ducks.length ? { release: () => ducks.forEach(h => h.release()) } : null });
       // The real scheduled length; `delay` is a queued line's wait.
-      const res = { duration: end - t0, delay: t0 - c.currentTime, channel: chName, backend: wk ? 'worklet' : 'graph', inhales };
+      const res = { duration: end - t0, delay: t0 - c.currentTime + (c.outputLatency || c.baseLatency || 0), channel: chName, backend: wk ? 'worklet' : 'graph', inhales };
       // a performing line: its register against the voice's (semitones), and whether it began a topic
       if (P.on) res.perf = { key: Math.round(1200 * Math.log2(P.key)) / 100, topic: P.topic, n: P.n };
       if (sp) { res.move = (pos, vel) => spatialMove(sp, pos, vel); res.state = () => spatialState(sp); }
@@ -7130,6 +7222,7 @@ return out;
     playSfx, lastSfxAt, playSample, clearSampleCache, preloadSamples, sampleEnvelope, sampleReady: (id) => !!fieldBuffer(id),
     renderSfx, renderSong, wavBytes, varyConfig,
     MOD_TARGETS,
+    VOICE_MOD_TARGETS,
     // the drive/fold curves, for the Rack's displays
     shaperCurve: (kind, amount, type) => (kind === 'fold' ? foldCurve(amount) : driveCurveOf(amount, type)),
     retroReady: () => (ctx ? _retroState.get(ctx) === true : false),
@@ -7138,8 +7231,17 @@ return out;
     retroInsert: (c, retro, dest) => retroStage(c, retro || {}, {}, dest),
     loadRetro,
     loopSound, stopLoop, setLoopGain, duckLoop, setEcho, isLooping: (id) => activeLoops.has(id),
-    playMusic, stopMusic, stopMusicOwnedBy, pauseMusic, resumeMusic, queueMusic, fadeTo, crossFade, setLayerWeight,
+    playMusic, stopMusic, stopMusicOwnedBy, pauseMusic, resumeMusic, queueMusic, fadeTo, crossFade, fadeOutMusic, setLayerWeight,
     stop,
+    // Sign-out: cut everything at once (music, loops, sfx tails, speech) and shut the context,
+    // so nothing plays on into the next login or the next game.
+    silence() {
+      try { stopMusic(); } catch { /* none */ }
+      try { for (const k of [...activeLoops.keys()]) stopLoop(k); } catch { /* none */ }
+      if (!ctx) return;
+      try { masterGain?.gain.cancelScheduledValues(0); masterGain?.gain.setValueAtTime(0, ctx.currentTime); } catch { /* gone */ }
+      try { ctx.close(); } catch { /* already closed */ }
+    },
     noteToFreq,
     // Named spaces: plugins/audio owns the world's vocabulary, never this file.
     setSpace,

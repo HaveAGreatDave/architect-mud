@@ -21,18 +21,20 @@ const FEED = 0.32;          // how fast a blob fills from the pipe (mass a secon
 const M0 = 0.9;             // a fresh blob's mass
 const S0 = 0.015;           // a fresh thread's length, m
 // the clone vats' fluid (gl/room-decor.js print vat), so what comes out of the pipe is what the vats hold
-const GREEN = '#46e0a8', DEEP = '#1d7a5a', HOT = '#c8ffe8', DARK = '#0c3a2a', MOTE = '#e4fff4';
+// Nickelodeon slime: a hot lime, glossy, just see-through enough to read as jelly
+const GREEN = '#8ee82c', DEEP = '#4a9a12', HOT = '#eaffb8', DARK = '#1f4a08', MOTE = '#f4ffd8';
 const GEL = 99;             // uv.y that tells gl/interiors.js's liquid this is the gel; uv.x is the layer's density
 // the mouth's own sizes (gl/room-decor.js pipe_mouth): its centre is h - 0.75 up, its bore R, the flange's face FZ out
 const LIP = { R: 0.55, h: 2.3, len: 2.4, FZ: 0.07 };
 const DEPTH = 0.1;          // the stream's depth down the middle of the tube
 const SPOTS = [-0.15, -0.05, 0.06, 0.16];
 const DRIP_Z = 0.12;        // how far out of the mouth the threads hang, clear of the flange
-const GEL_T = 0.032;        // how high a pile of the gel stands at its middle, m
+const GEL_T = 0.055;        // how high a pile of the gel stands at its middle, m
 const LIQUID = 44;          // gl/interiors.js: light through a liquid, drawn in the glass pass
 const PUSH = 0.16;          // how fast the lumps come along the pipe, m/s
 
 let mesh = null;   // gl/ballpark-mesh.js, loaded once
+let INK = null;    // this frame's outline batch: the skin's shapes again, opaque, for the comic ink (gl/interiors.js drawExtra)
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 function freshSource(x) {
@@ -143,7 +145,7 @@ function sheet(core, skin, W, NI, NJ, P, ref, inset, colCore, colSkin, wrapI = f
     nor.push(row);
   }
   // each point's core position and colours, worked out once, not once per triangle corner
-  const UVC = [1, GEL], UVS = [0.45, GEL], cp = [], cc = [], sc = [];
+  const UVC = [1, GEL], UVS = [0.6, GEL], cp = [], cc = [], sc = [];
   for (let i = 0; i <= NI; i++) {
     const r1 = [], r2 = [], r3 = [];
     for (let j = 0; j <= NJ; j++) {
@@ -164,6 +166,9 @@ function sheet(core, skin, W, NI, NJ, P, ref, inset, colCore, colSkin, wrapI = f
   for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) {
     for (const [a, c] of Q) vtx(skin, pts[i + a][j + c], nor[i + a][j + c], UVS, sc[i + a][j + c], LIQUID);
   }
+  if (INK) for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) {
+    for (const [a, c] of Q) vtx(INK, pts[i + a][j + c], nor[i + a][j + c], [0, 0], sc[i + a][j + c], mesh.MAT.GLOSS);
+  }
 }
 
 // mark what was added to `b` since vertex `n0` as the gel, at density `dens` (see GEL)
@@ -179,13 +184,14 @@ function mote(b, c, r, col) { mesh.ellipsoid(b, c, [[1, 0, 0], [0, 1, 0], [0, 0,
 function blob(core, skin, c, r, colCore, colSkin, rows = 10, cols = 14) {
   const { ellipsoid } = mesh, I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   let n0 = skin.n;
-  ellipsoid(skin, c, I, r.map((x) => x * 0.62), rows, cols, colCore, LIQUID); gel(skin, n0, 1);
+  ellipsoid(skin, c, I, r.map((x) => x * 0.8), rows, cols, colCore, LIQUID); gel(skin, n0, 1);
   n0 = skin.n;
-  ellipsoid(skin, c, I, r, rows, cols, colSkin, LIQUID); gel(skin, n0, 0.45);
+  ellipsoid(skin, c, I, r, rows, cols, colSkin, LIQUID); gel(skin, n0, 0.6);
+  if (INK) ellipsoid(INK, c, I, r, rows, cols, colSkin, mesh.MAT.GLOSS);
 }
 
 function draw(S, core, skin, W, lipY, C, now, open) {
-  const { rod, lin } = mesh;
+  const { lin } = mesh;
   const tone = (hex, k) => lin(hex).map((c) => c * k), mixc = (a, c, f) => a.map((x, i) => x + (c[i] - x) * f);
   const glow = (k) => tone(GREEN, k), deepc = lin(DEEP), hot = lin(HOT), speck = tone(MOTE, 1.3);
   const jelly = tone(GREEN, 0.9);
@@ -213,15 +219,17 @@ function draw(S, core, skin, W, lipY, C, now, open) {
   }
   // THE CURL over the lip: the stream rolls out over the bead and hangs down the face of the flange, gathering into a
   // fat tongue over each drip spot that the thread is pulled out of, so the threads grow from the curl, not beside it
-  const NS = 20, CX = 40, cw = hw * 0.95, ROLL = 0.85;
+  const NS = 32, CX = 56, cw = hw * 0.95, ROLL = 0.85;
+  // a soft corner where the roll over the bead turns into the hang, so the gel bends over it instead of kinking
+  const sp = (v) => Math.log1p(Math.exp(6 * v)) / 6, HALF = Math.PI / 2;
   const sag = (x) => SPOTS.reduce((m, q) => Math.max(m, Math.exp(-(((x - q) / 0.04) ** 2))), 0);
   const curl = (x, s) => {
     const th = (s / NS) * Math.PI * ROLL, e = Math.min(1, Math.abs(x) / cw);
     const y0 = streamY(x, 0, t, C), arrive = lumpAt(x, 0, t), g = sag(x);
-    const fat = (0.02 + 0.03 * arrive) * (1 - e * e) + 0.026 * g;
-    const hang = Math.max(0, th - Math.PI / 2);
-    const z = (DRIP_Z * (0.75 + 0.25 * g) + 0.02 * arrive) * Math.sin(Math.min(th, Math.PI / 2)) + fat * Math.sin(th) * (1 - 0.6 * g * hang);
-    const y = y0 - (y0 - (lipY - 0.012)) * (1 - Math.cos(Math.min(th, Math.PI / 2))) + fat * Math.cos(th) * 0.6
+    const fat = (0.024 + 0.03 * arrive) * (1 - e * e) + 0.045 * g;
+    const hang = sp(th - HALF) - sp(-HALF), over = HALF - sp(HALF - th) + sp(-HALF);
+    const z = (DRIP_Z * (0.75 + 0.25 * g) + 0.02 * arrive) * Math.sin(over) + fat * Math.sin(th) * (1 - 0.6 * g * hang);
+    const y = y0 - (y0 - (lipY - 0.012)) * (1 - Math.cos(over)) + fat * Math.cos(th) * 0.6
       - hang * (0.04 + 0.14 * g + 0.03 * arrive) * (1 - e * e) - 0.012 * e * e;
     return [x, y, z];
   };
@@ -230,31 +238,24 @@ function draw(S, core, skin, W, lipY, C, now, open) {
     (i) => 0.014 * (1 - (2 * i / CX - 1) ** 2), (i) => lit(0.8 + 0.4 * sag(-cw + 2 * cw * i / CX)), () => jelly);
   // the threads: out of the bottom of the curl's tongue, thick where they leave it, thinning and swaying further down
   for (const q of S.src) {
-    const N = 16, rb = 0.024 * Math.cbrt(q.m);
+    const rb = 0.04 * Math.cbrt(q.m);
     const root = curl(q.x, NS), top = root[1] - 0.004, len = Math.max(0.01, top - (lipY - q.s));
     // the joint: a swell of gel where the tongue narrows into the thread
-    blob(core, skin, W(q.x, root[1] - 0.008, root[2]), [0.03, 0.026, 0.024], lit(1), jelly, 8, 12);
-    let prev = W(q.x, top, root[2]);
-    const n0 = skin.n;
-    for (let i = 1; i <= N; i++) {
-      const f = i / N, sway = Math.sin(t * 0.6 + q.x * 40 + f * 2) * 0.008 * f * f * (q.s / 0.6);
-      const p = W(q.x + sway, top - len * f, root[2] + (q.z - root[2]) * f + sway * 0.5);
-      const neck = 1 + 1.4 * Math.exp(-f * 6), bead = 1 + 0.22 * Math.sin(f * 14 - t * 1.3 + q.x * 50);
-      const base = Math.max(0.007, 0.03 * (1 - f * 0.5) / Math.sqrt(Math.max(0.25, q.s / 0.12))) * neck * bead;
-      rod(skin, prev, p, base * 0.6, lit(1.05 - f * 0.3), LIQUID);
-      prev = p;
-    }
-    gel(skin, n0, 1);
-    const n1 = skin.n; prev = W(q.x, top, root[2]);
-    for (let i = 1; i <= N; i++) {
-      const f = i / N, sway = Math.sin(t * 0.6 + q.x * 40 + f * 2) * 0.008 * f * f * (q.s / 0.6);
-      const p = W(q.x + sway, top - len * f, root[2] + (q.z - root[2]) * f + sway * 0.5);
-      const neck = 1 + 1.4 * Math.exp(-f * 6), bead = 1 + 0.22 * Math.sin(f * 14 - t * 1.3 + q.x * 50);
-      const base = Math.max(0.007, 0.03 * (1 - f * 0.5) / Math.sqrt(Math.max(0.25, q.s / 0.12))) * neck * bead;
-      rod(skin, prev, p, base * 1.3, jelly, LIQUID);
-      prev = p;
-    }
-    gel(skin, n1, 0.45);
+    blob(core, skin, W(q.x, root[1] - 0.008, root[2]), [0.05, 0.042, 0.04], lit(1), jelly, 8, 12);
+    // the thread: one smooth rope of slime out of the tongue, thick at the top, necking in as it stretches, and
+    // swelling into the blob at its foot (a lathe round its own sway, so it reads as one poured piece)
+    const st0 = 1 + Math.min(0.6, q.s * 0.5 + q.v * 0.8);
+    const rMin = Math.max(0.016, 0.034 / Math.sqrt(Math.max(0.25, q.s / 0.12)));
+    const axis = (f) => { const sw = Math.sin(t * 0.6 + q.x * 40 + f * 2) * 0.008 * f * f * (q.s / 0.6);
+      return [q.x + sw, top - (len + rb * 0.7) * f, root[2] + (q.z - root[2]) * f + sw * 0.5]; };
+    const rad = (f) => { const k = Math.max(0, (f - 0.55) / 0.45);
+      return rMin + (0.048 - rMin) * Math.exp(-f * 3.5) + (rb / Math.sqrt(st0) - rMin) * k * k * (3 - 2 * k); };
+    const NA = 14, NF = 22;
+    sheet(core, skin, W, NA, NF, (i, j) => {
+      const f = j / NF, a = i / NA * Math.PI * 2, c = axis(f), r0 = rad(f);
+      return [c[0] + Math.cos(a) * r0, c[1], c[2] + Math.sin(a) * r0];
+    }, (i, j) => { const a = i / NA * Math.PI * 2; return [Math.cos(a), 0, Math.sin(a)]; },
+    (i, j) => rad(j / NF) * 0.3, (i, j) => lit(1.05 - (j / NF) * 0.2), () => jelly, true);
     // the blob, sagging as it stretches and quivering slowly on the end of its thread, a speck or two caught in it
     const st = 1 + Math.min(0.6, q.s * 0.5 + q.v * 0.8), wob = 1 + 0.06 * Math.sin(t * 4.5 + q.x * 30);
     const cy = lipY - q.s - rb * 0.7;
@@ -263,7 +264,7 @@ function draw(S, core, skin, W, lipY, C, now, open) {
   }
   // falling blobs: let go long, then wobbling between tall and squat all the way down, the wobble dying away
   for (const d of S.drops) {
-    const r = 0.022 * Math.cbrt(d.m), w = 0.4 * Math.exp(-d.age * 1.2) * Math.sin(d.age * 13 + d.ph);
+    const r = 0.036 * Math.cbrt(d.m), w = 0.4 * Math.exp(-d.age * 1.2) * Math.sin(d.age * 13 + d.ph);
     const st = (1 + w) * (1 + Math.min(0.25, -d.vy * 0.03));
     blob(core, skin, W(d.x, d.y, d.z), [r / Math.sqrt(st), r * st, r / Math.sqrt(st)], lit(1.05), jelly, 9, 12);
   }
@@ -271,7 +272,7 @@ function draw(S, core, skin, W, lipY, C, now, open) {
   // piles: domed mounds standing up off the floor, a lump where each blob came down sinking slowly back in, the whole
   // pile jiggling on its spring (squashed down and wide, then up and narrow); deepest and brightest at the middle
   for (const p of S.puddles) {
-    const n = 40, RN = 8, top = Math.min(GEL_T, p.vol / (Math.PI * p.r * p.r * 0.5 + 1e-6)) * (1 + p.jy), spread = 1 - p.jy * 0.35;
+    const n = 40, RN = 8, top = Math.max(0.018, Math.min(GEL_T, p.vol / (Math.PI * p.r * p.r * 0.5 + 1e-6))) * (1 + p.jy + 0.06 * Math.sin(t * 2.3 + p.seed)), spread = 1 - p.jy * 0.35;
     const lump = (x, z) => p.hits.reduce((m, h) => {
       const k = Math.max(0, 1 - h.t / 4.5), d2 = ((x - h.x) ** 2 + (z - h.z) ** 2) / 0.0012;
       return m + 0.016 * h.k * k * k * Math.exp(-d2) * (1 + 0.3 * Math.sin(h.t * 7) * k);
@@ -279,7 +280,8 @@ function draw(S, core, skin, W, lipY, C, now, open) {
     const P = (i, j) => {
       const a = i / n * Math.PI * 2, f = j / RN, wob = 1 + 0.1 * Math.sin(a * 3 + p.seed) + 0.05 * Math.sin(a * 5 + p.seed * 2 + t * 0.15) + 0.03 * Math.sin(a * 9 + p.seed * 3);
       const x = Math.cos(a) * p.r * wob * f * spread, z = Math.sin(a) * p.r * wob * f * spread;
-      return [p.x + x, 0.002 + top * Math.sqrt(Math.max(0, 1 - f ** 2.6)) + lump(x, z), p.z + z];
+      const quiv = 0.004 * f * (1 - f) * 4 * Math.sin(a * 4 + t * 3.1 + p.seed) * Math.sin(f * 5 - t * 2.2);
+      return [p.x + x, 0.002 + top * Math.sqrt(Math.max(0, 1 - f ** 2.6)) + lump(x, z) + quiv, p.z + z];
     };
     sheet(core, skin, W, n, RN, P, () => [0, 1, 0], (i, j) => top * 0.5 * (1 - (j / RN) ** 2),
       (i, j) => mixc(lit(1), deepc, (j / RN) ** 2), () => jelly, true);
@@ -314,8 +316,10 @@ export function pipeGooTick(r, now) {
   const [fu, fv] = facing(pm.turn), su = -fv, sv = fu;
   const W = (x, y, z) => r.L.world(pm.u + su * x + fu * z, pm.v + sv * x + fv * z, y);
   const core = mesh.createBatch(4096), skin = mesh.createBatch(32768);
+  INK = mesh.createBatch(16384);
   draw(S, core, skin, W, lipY, C, now, open);
+  const ink = INK; INK = null;
   const ver = (r.gooExtra?.ver || 0) + 1;
-  r.gooExtra = core.n ? { batch: core, ver } : null;
+  r.gooExtra = core.n ? { batch: core, ver, ink, inkW: 1.6 } : null;
   r.gooGlass = skin.n ? { batch: skin, ver, glass: true } : null;
 }

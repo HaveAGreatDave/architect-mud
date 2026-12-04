@@ -46,7 +46,7 @@
 import { furnitureActs } from '../../server/engine/furnitureActions.js';
 import { gatherHook, gatherHookSync } from '../../server/engine/plugins.js';
 import { aloneIn } from '../../server/engine/stealth.js';
-import { world, planExitsOf, wingOf, wingsOf, getZone, getRegion, facadeStreetTile, getZoneFurniture, getFurnitureById, getZonePlayers, getZoneNpcs, getZoneEnemies, getApartment, updateFurniture, updateFurnitureWhere, insertFurniture, deleteFurnitureWhere, getLivePlayer, doorOnLink, frontDoorOf, getMap, moveNpcToZone, getNpc } from '../../server/engine/world.js';
+import { world, planExitsOf, wingOf, wingsOf, getZone, getRegion, facadeStreetTile, getZoneFurniture, getFurnitureById, getZonePlayers, getZoneNpcs, getZoneEnemies, getApartment, updateFurniture, updateFurnitureWhere, insertFurniture, deleteFurnitureWhere, getLivePlayer, doorOnLink, frontDoorOf, getMap, moveNpcToZone, getNpc, templateOf } from '../../server/engine/world.js';
 import { walkPlans, buildingView, placeFrom, streetDoorAt } from '../../client/shared/building-graph.js';
 import { streetDoorKind, streetDoorLook } from '../../client/shared/street-door.js';
 import { npcFigure } from '../../client/shared/figure-text.js';
@@ -73,6 +73,7 @@ import { ownsZone } from '../../server/engine/zone-filth.js';
 import { lookOfPlayer } from '../../client/shared/player-figure.js';
 import { placeSpot, roomSpecOf, resolveSpot, withAnnex, annexFrame, rowDrawn, coverOf, layRows, facing, pitFloorAt, doorwaysOf, spotFits, rowLook, parseLayout } from '../../client/shared/room-layout.js';
 import { randomUUID } from 'crypto';
+import { instanceOf, copyId } from '../../server/engine/instances.js';
 import { isStaff } from '../admin/index.js';
 import { isLocalUrl } from '../../scripts/content/lib.mjs';
 import { syncEntityFile } from '../../server/api/content-sync.js';
@@ -321,40 +322,56 @@ export function buildingRoomsNear(gx, gy, r, atZone = null) {
 // (`flags.room.place`). Its rooms go as a vessel's do, where each stands in its plan's frame, so the rooms of the walk
 // stand on one line through their doorways; the client places them once and never moves them (room-interiors.js).
 export const PLACE_AT = Object.freeze({ gx: 200, gy: 200 });
+// (a player's own copy of an instanced room, the prologue's, is looked up by the authored room it copies: the plan is the
+// template's, and buildingOfRoom doesn't know the copies)
 export function isPlace(zoneId) {
-  const z = getZone(mainOf(zoneId)), bld = z ? buildingOfRoom(z.id) : null;
+  const z = getZone(mainOf(templateOf(zoneId))), bld = z ? buildingOfRoom(z.id) : null;
   return !!(bld && getZone(bld.b.entry)?.flags?.room?.place);
 }
 export function placeRooms(zoneId) {
-  const bld = isPlace(zoneId) ? buildingOfRoom(mainOf(zoneId)) : null;
+  const bld = isPlace(zoneId) ? buildingOfRoom(mainOf(templateOf(zoneId))) : null;
   if (!bld) return null;
-  let kept = roomsKept.get(bld);
+  // in a copy, each room is this player's copy of it (its id is what their room_view names, its furniture the copy's),
+  // kept apart from the authored rooms' and every other player's
+  const inst = instanceOf(zoneId), key = inst ? bld.b.entry + '|' + inst.owner : bld;
+  let kept = roomsKept.get(key);
   if (!kept || Date.now() - kept.at > ROOMS_KEEP_MS) {
     const rooms = [];
-    for (const id of Object.keys(bld.plan.rooms)) {
-      const spec = stageSpec(id), R = bld.plan.rooms[id];
+    for (const tid of Object.keys(bld.plan.rooms)) {
+      const cid = inst ? copyId(tid, inst.owner) : tid, id = getZone(cid) ? cid : tid;
+      const spec = stageSpec(id), R = bld.plan.rooms[tid];
       if (!spec || !R) continue;
       const pieces = layRows(getZoneFurniture(id), spec, { finish: spec.finish, itemOf: (x) => (x.flags?.item_id ? getItem(x.flags.item_id) : null) }).pieces;
       rooms.push({ zone: id, spec, pieces, frame: { vessel: { sx: R.at[0], fz: R.at[1], face: R.face, floor: R.floor, deck: 0 } } });
     }
     kept = { at: Date.now(), rooms };
-    roomsKept.set(bld, kept);
+    roomsKept.set(key, kept);
   }
   return { tile: { x: PLACE_AT.gx, y: PLACE_AT.gy }, vessel: true, place: true, rooms: kept.rooms };
 }
 
 // Both rooms on one building's walk: going between them is walking across the Stage.
-const sameWalk = (a, b) => { const x = buildingOfRoom(a); return !!x && x === buildingOfRoom(b); };
+// (a player's copies of an instanced building's rooms are on its walk too: asked by the authored rooms they copy)
+const sameWalk = (a, b) => { const x = buildingOfRoom(templateOf(a)); return !!x && x === buildingOfRoom(templateOf(b)); };
 // A room's spec as its Stage draws it: with its building's doorways when it's on a walk, so a piece
 // laid out by the rules (placeSpot's keepClear) keeps out of them. Every layout of a room's pieces
 // reads this, so the server stamps, the client draws and a resident walks round the same furniture.
 function stageSpec(zoneId) {
-  const spec = specOf(zoneId), bld = spec && buildingOfRoom(zoneId);
-  return bld ? buildingView(bld, zoneId, spec, { specOf }).spec : spec;
+  // (a copy of an instanced room is on its template's walk: the plan, and so its doorways, are the authored room's)
+  const tid = templateOf(zoneId), spec = specOf(zoneId), bld = spec && buildingOfRoom(tid);
+  const out = bld ? buildingView(bld, tid, spec, { specOf }).spec : spec;
+  // ...and its doorways lead into this player's copies of the rooms past them, which are the rooms their page holds
+  const inst = tid !== zoneId ? instanceOf(zoneId) : null;
+  if (!inst || !out?.openings) return out;
+  const mine = (z) => { const c = z ? copyId(z, inst.owner) : null; return c && getZone(c) ? c : z; };
+  return { ...out, openings: out.openings.map((o) => (o.to ? { ...o, to: mine(o.to) } : o)) };
 }
 // The rooms one doorway (or one flight of stairs) away on a building's walk. Somebody with one of them open sees into this
 // room, so they're sent its people and pieces as they change.
 function nextDoor(zoneId) {
+  // (a copy's neighbours are the same player's copies of the authored room's neighbours)
+  const tid = templateOf(zoneId), inst = tid !== zoneId ? instanceOf(zoneId) : null;
+  if (inst) return nextDoor(tid).map((z) => { const c = copyId(z, inst.owner); return getZone(c) ? c : z; });
   const bld = buildingOfRoom(zoneId), out = new Set();
   // (and a floor up or down a flight: you see up and down the well)
   if (bld) for (const d of bld.plan.doors) if ((d.kind === 'door' || (d.kind === 'stairs' && d.flight)) && d.to) { if (d.from === zoneId) out.add(d.to); else if (d.to === zoneId) out.add(d.from); }
@@ -1684,7 +1701,7 @@ on('vehicle.calledUp', ({ player, zoneId }) => {
 // A body goes to the first vat that's free, in the room's order; with all of them taken it waits for the first to free.
 const VAT_BUSY_MS = 19600;
 const bayFree = new Map();   // main zone -> Map(piece id -> when it's free, ms)
-on('vat.emerging', async ({ actor, zone, t0, npc = false }) => {
+on('vat.emerging', async ({ actor, zone, t0, npc = false, hold = 0 }) => {
   try {
     const main = zone && mainOf(zone), spec = main && stageSpec(main);
     if (!actor?.id || !spec) return;
@@ -1695,13 +1712,14 @@ on('vat.emerging', async ({ actor, zone, t0, npc = false }) => {
     bayFree.set(main, free);
     const p = bays.find((b) => (free.get(b.id) || 0) <= now) || bays.reduce((a, b) => ((free.get(b.id) || 0) < (free.get(a.id) || 0) ? b : a));
     const start = Math.max(now, free.get(p.id) || 0);
-    free.set(p.id, start + VAT_BUSY_MS);
+    free.set(p.id, start + VAT_BUSY_MS + (hold || 0));
     const [fu, fv] = facing(p.turn), o = L.world(p.u, p.v, 0), f = L.world(p.u + fu, p.v + fv, 0);
     where.set(actor.id, { zone: main, at: [+(p.u + fu).toFixed(2), +(p.v + fv).toFixed(2)], yaw: +Math.atan2(f[0] - o[0], f[2] - o[2]).toFixed(3), seat: null });
-    const cue = { type: 'room_vat', zone: main, who: actor.id, piece: p.id, t0: start };
+    const cue = { type: 'room_vat', zone: main, who: actor.id, piece: p.id, t0: start, ...(hold > 0 ? { hold } : {}) };   // hold: the gantry's hello (room-vatcycle.js atOf)
     // the room opens round somebody who plays with the panels, so they wake in the vat; the log and text rungs keep
-    // the words alone
-    if (!npc && !viewersOf(main).has(actor.id) && !loggedPanelsSync(actor)) await cmdRoom([], 'room', actor).catch(() => {});
+    // the words alone. `world`, as the prologue's vat does: a desktop wakes in GLASS (one-world), a phone takes it as the
+    // Stage. Plain `room` opened the Stage on a desktop too, with its painted outlook in the windows.
+    if (!npc && !viewersOf(main).has(actor.id) && !loggedPanelsSync(actor)) await cmdRoom(['world'], 'room world', actor).catch(() => {});
     const send = () => {
       for (const id of new Set([...watchersOf(main), ...(npc ? [] : [actor.id])])) sendToPlayer(id, cue);
       sendPeople(main).catch(() => {});

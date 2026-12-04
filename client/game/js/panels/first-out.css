@@ -1,23 +1,104 @@
 /* THE FIRST WAY OUT's title (first-out.js, freelook-view.js owFilmTick): ARCHITECT over the city's last wide shot.
-   Its opacity and --film-k (0..1) are set each frame from the film's clock. */
+   Its opacity and --film-k (0..1) are set each frame from the film's clock; `.on` is added on its first frame and
+   starts the one-shot effects (the flare, the split closing, the sweep, the motes). */
 @font-face { font-family: 'Film Orbitron'; src: url('../../../shared/fonts/orbitron.woff2') format('woff2'); font-weight: 400 900; font-display: block; }
 .film-logo {
-  position: absolute; inset: 0; z-index: 40; pointer-events: none; opacity: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4vh;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 60%);
+  position: absolute; inset: 0; z-index: 40; pointer-events: none; opacity: 0; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh;
+  background: radial-gradient(ellipse at center, rgba(0, 8, 20, 0.55) 0%, rgba(0, 0, 0, 0) 62%);
+  --film-k: 0;
 }
+/* letterbox bars closing in */
+.film-logo-bars { position: absolute; inset: 0; }
+.film-logo-bars::before, .film-logo-bars::after {
+  content: ''; position: absolute; left: 0; right: 0; height: calc(var(--film-k) * 11vh); background: #000;
+}
+.film-logo-bars::before { top: 0; }
+.film-logo-bars::after { bottom: 0; }
+
+/* the word: three copies stacked, red and cyan split wide and closing onto the white */
 .film-logo-word {
-  font-family: 'Film Orbitron', 'Michroma', sans-serif; font-weight: 900;
-  font-size: clamp(48px, 11vw, 190px); line-height: 1; color: #f4fbff;
-  /* the letters close up from wide as it comes in */
-  letter-spacing: calc((1 - var(--film-k, 0)) * 0.6em + 0.14em);
-  padding-left: calc((1 - var(--film-k, 0)) * 0.6em + 0.14em);
-  text-shadow: 0 0 18px rgba(120, 220, 255, 0.85), 0 0 60px rgba(60, 160, 255, 0.55), 0 4px 0 rgba(0, 0, 0, 0.5);
-  transform: scale(calc(1.08 - var(--film-k, 0) * 0.08));
+  position: relative; display: grid; font-family: 'Film Orbitron', 'Michroma', sans-serif; font-weight: 900;
+  font-size: clamp(48px, 11vw, 190px); line-height: 1;
+  letter-spacing: calc((1 - var(--film-k)) * 0.5em + 0.14em);
+  padding-left: calc((1 - var(--film-k)) * 0.5em + 0.14em);
+  transform: scale(calc(1.12 - var(--film-k) * 0.12));
+  filter: blur(calc((1 - var(--film-k)) * 6px));
 }
+.film-logo-word > span { grid-area: 1 / 1; }
+.fl-w {
+  color: transparent;
+  background: linear-gradient(180deg, #ffffff 0%, #dff4ff 46%, #7fb8d8 52%, #e9f8ff 100%);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0 14px rgba(120, 220, 255, 0.8)) drop-shadow(0 0 50px rgba(50, 150, 255, 0.55));
+}
+.fl-r, .fl-c { mix-blend-mode: screen; opacity: 0.85; }
+.fl-r { color: #ff2a4a; transform: translateX(calc((1 - var(--film-k)) * -0.35em - 0.025em)); }
+.fl-c { color: #18e6ff; transform: translateX(calc((1 - var(--film-k)) * 0.35em + 0.025em)); }
+.film-logo.on .fl-r, .film-logo.on .fl-c { animation: fl-jitter 3.2s steps(1) 2.4s infinite; }
+@keyframes fl-jitter {
+  0%, 92%, 100% { translate: 0 0; }
+  93% { translate: 6px -2px; }
+  95% { translate: -4px 1px; }
+  97% { translate: 2px 0; }
+}
+/* a band of light run through the letters */
+.fl-sweep {
+  color: transparent;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.95) 50%, transparent 60%) no-repeat;
+  background-size: 250% 100%; background-position: 150% 0;
+  -webkit-background-clip: text; background-clip: text;
+}
+.film-logo.on .fl-sweep { animation: fl-sweep 2.6s cubic-bezier(.6, 0, .3, 1) 1.6s 2 both; }
+@keyframes fl-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+
+/* the anamorphic flare: a thin blue streak across the frame that flashes as the letters land */
+.film-logo-flare {
+  position: absolute; left: -10%; right: -10%; top: 50%; height: 2px; margin-top: -1px;
+  background: linear-gradient(90deg, transparent, rgba(90, 190, 255, 0.0) 10%, rgba(140, 220, 255, 0.9) 50%, rgba(90, 190, 255, 0) 90%, transparent);
+  box-shadow: 0 0 24px 6px rgba(80, 180, 255, 0.55), 0 0 90px 20px rgba(40, 120, 255, 0.25);
+  opacity: 0; transform: scaleX(0.2);
+}
+.film-logo.on .film-logo-flare { animation: fl-flare 3.4s ease-out 0.9s both; }
+@keyframes fl-flare {
+  0% { opacity: 0; transform: scaleX(0.1); }
+  18% { opacity: 1; transform: scaleX(1.05); }
+  100% { opacity: 0.18; transform: scaleX(1); }
+}
+
+/* the rule under it, drawn out from the middle */
 .film-logo-rule {
-  height: 3px; width: calc(var(--film-k, 0) * 46vw);
-  background: linear-gradient(90deg, rgba(120, 220, 255, 0), #9fe8ff 50%, rgba(120, 220, 255, 0));
+  height: 2px; width: calc(var(--film-k) * 46vw);
+  background: linear-gradient(90deg, rgba(120, 220, 255, 0), #bff0ff 50%, rgba(120, 220, 255, 0));
   box-shadow: 0 0 14px rgba(120, 220, 255, 0.9);
 }
+
+/* motes of light rising past the word */
+.film-logo-motes { position: absolute; inset: 0; }
+.film-logo-motes i {
+  position: absolute; bottom: 30%; left: calc(var(--x) * 1%); width: 3px; height: 3px; border-radius: 50%;
+  background: #cfefff; box-shadow: 0 0 8px 2px rgba(120, 210, 255, 0.8); opacity: 0;
+}
+.film-logo.on .film-logo-motes i { animation: fl-mote 5s ease-out calc(1s + var(--d) * 1s) both; }
+@keyframes fl-mote {
+  0% { opacity: 0; transform: translateY(0) scale(0.6); }
+  20% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-38vh) scale(1.2); }
+}
+
+/* faint scanlines over the whole title */
+.film-logo::after {
+  content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+  opacity: calc(0.6 * var(--film-k)); mix-blend-mode: multiply;
+}
+@media (prefers-reduced-motion: reduce) {
+  .film-logo.on * { animation: none !important; }
+}
 .ow-film .fl-card, .ow-film .fl-prompt, .ow-film .street-tags { display: none !important; }
+/* no HUD at all while it plays: the view fills the window over everything else in the client (header, sidebar,
+   smartbar, chat, toasts), and inside it only the picture and the title are drawn */
+body.ow-film-open .ow-film { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483000 !important; margin: 0 !important; background: #000; }
+.ow-film > :not(canvas):not(.film-logo):not(:has(canvas)) { display: none !important; }
+body.ow-film-open { cursor: none; }
+.ow-film :has(> canvas) > :not(canvas):not(:has(canvas)):not(.film-logo) { display: none !important; }

@@ -19,6 +19,7 @@ import { layTrailPoint, uploadTrail } from '../../../shared/trail-store.js';
 import { parkTiles } from '../../../shared/coliseum-plan.js';
 import { selfSkin } from '../../../shared/self-look.js';   // a zone's own look for your body (drawSelfFigure)
 import { HOVER_CARS, isHoverCar } from '../../../shared/hover-cars.js';
+import { isHoverCraft, hoverCraft, bikeRiderGeom } from '../../../shared/hover-bikes.js';
 import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX, YACHT_GANGWAY_OY, YACHT_GANGWAY_W, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
 import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';
 import { mobility } from '../../../shared/foe-support.js';
@@ -4228,7 +4229,10 @@ function panoOnly(v) {
   // the buildings painted on them (Hostel Takeover's mess, the Clone Facility's doors over its own wall, 2026-11-26).
   const home = v.interiorHome, mine = (d) => home && d.x + ',' + d.y === home;
   const streetDoors = v.streetDoors ? v.streetDoors.filter(mine) : null;
-  return { ...v, map, actors: null, skyline: null, roads: null, contacts: null,
+  // ⚠ AND NOBODY ELSE ON THE STREET: the placed enemies and the fighters (plugins/streetfoes) are people too, and with
+  // no mass in the depth they stood in front of the buildings painted behind them, seen out of the Clone Facility's
+  // door (2026-12-03)
+  return { ...v, map, actors: null, foes: null, fighters: null, skyline: null, roads: null, contacts: null,
     streetDoors: streetDoors && streetDoors.length ? streetDoors : null, panoOnly: true };
 }
 export function paintWindshield(id, view) {
@@ -17292,7 +17296,7 @@ let WAKE_SHIPS = { seq: -1, map: null, R: 0, list: null };
 // `disc` is the rotor (or the fans' footprint) in metres. The wash is full below about half a
 // disc's height and gone by three and a half; on the water it runs out about three discs.
 const WASH_DISC_M = { heli: 7.5, drake: 12, merlin: 5 };
-const washDiscM = (cls, armed) => (cls === 'heli' && armed ? 14 : WASH_DISC_M[cls] || (isHoverCar(cls) ? HOVER_CARS[cls].washM : 0));
+const washDiscM = (cls, armed) => (cls === 'heli' && armed ? 14 : WASH_DISC_M[cls] || (isHoverCraft(cls) ? hoverCraft(cls).washM : 0));
 let ROTOR_WASH = [];
 const WASH_OUT = [];   // reused every frame: the alloc gate counts a fresh array a paint
 function rotorWashes(v, off, LUT, mh, onDeck) {
@@ -26576,6 +26580,9 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
     // `px` and `s0` (tiles a metre before their own height) are for the close-up level (gl/street-hd.js)
     actor: 1, self: pose.self ? 1 : 0, lod: far && !pose.self ? 1 : 0, hl: far ? 0 : headLevelFor(px), px, s0: s / pose.k, x: dx + (cam.ox || 0), y: dy + (cam.oy || 0), z, s, hd: pose.hd, o: pose.o,
     clip: pose.clip, ph: phOf(pose.clip, pose.gd, pose.ph), ...(pose.dir ? { dir: pose.dir } : {}), ...(pose.twist ? { twist: pose.twist } : {}), ...(pose.snap ? { snap: true } : {}),
+    // your hands (drawSelfFigure): an arm's own clip over the legs, what's gripped and how far the fingers are closed,
+    // for the close-up figure (gl/street-hd.js); without them the X-90 had no hand round it
+    ...(pose.arms ? { arms: pose.arms } : {}), ...(pose.holds ? { holds: pose.holds } : {}), ...(pose.fingers ? { fingers: pose.fingers } : {}),
     clip2: from ? from.clip : null, ph2: from ? phOf(from.clip, from.gd, from.ph) : 0, mix: from ? pose.mix : 0,
     // `shade`: lying under a beach parasol. `nl` is the night's own, which the close-up level reads its night from.
     lum: (night ? 0.62 : 1) * (pose.shade || 1), nl: night ? 0.62 : 1, a: alpha, lx: L ? L.sx : -0.707, ly: L ? L.sy : -0.707,
@@ -27186,7 +27193,8 @@ function drawSelfFigure(ctx, cam, v, wcx, wcy, night, now, FAR) {
   if (f + (cam.fwdOff || 0) <= -ACTOR_BODY_R || f > FAR) return;
   // `clip` and `gd` from the view from behind you (freelook-view.js extSelf): walking, the gait runs on distance walked
   const pose = { o: me.o, k: me.k || 1, hd: me.hd || 0, clip: me.clip || 'idle', gd: me.gd || 0, ph: me.ph ?? (now / 4000) % 1, from: null, mix: 0, self: 1, dir: me.dir || 0, twist: me.twist || 0, snap: !!me.snap,
-    ...(me.hdClip ? { hdClip: me.hdClip, hdPh: me.hdPh || 0 } : {}) };
+    ...(me.hdClip ? { hdClip: me.hdClip, hdPh: me.hdPh || 0 } : {}),
+    ...(me.arms ? { arms: me.arms } : {}), ...(me.holds ? { holds: me.holds } : {}), ...(me.fingers ? { fingers: me.fingers } : {}) };
   // In first person your feet are just behind the eye, where cam.proj has no answer: you're as close as anybody gets,
   // so the close-up figure always takes you (gl/street-hd.js), and its own depth test does the rest
   // (never thinned by the governor, as a far crowd is: it's you)
@@ -33520,7 +33528,7 @@ const CONTACT_VS = 1.6;          // vertical exaggeration so the projected model
 // hulls, the rig and the racer keep 1.6: the sea, the road and the boat-ride gate
 // (scripts/shapes/boatride.mjs) are tuned to it. Every height that has to agree with the drawn model
 // (ground drop, mid-height, bounds, the guns, the GL ship matrix) asks vsOf, never CONTACT_VS.
-const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith']);
+const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog']);
 // ── HULLS DRAWN AT TRUE SIZE ──────────────────────────────────────────────────
 // The Keel is drawn in the chase view at the scale the helm seats you in her: her own `mPerUnit`
 // over the sea's tile, which is the ruler, at true height: 4.3 m is 0.24 tiles, beside a one-tile
@@ -33639,15 +33647,19 @@ let _rodErr = false;
 const _crewHulls = [];
 function openHullCrews(cam, v) {
   _crewHulls.length = 0;
-  const cs = v.contacts;
-  if (!cs || !cs.length) return _crewHulls;
+  const cs = v.contacts || [];
   for (const c of cs) {
-    if (!c || !c.marine || c.id == null || !BOAT_ROWS[c.cls]?.open) continue;
+    // A hover bike has its rider on the saddle the same way (hover-bikes.js `rider`).
+    const geom = c && bikeRiderGeom(c.cls);
+    if (!c || c.id == null || (!geom && (!c.marine || !BOAT_ROWS[c.cls]?.open))) continue;
     if (c.rng != null && c.rng > LOD_HI_TILES) continue;
     const baseWz = contactBaseWz(cam, c);   // first: it poses her on the sea, pitch and bank included
     _crewHulls.push({ id: c.id, cls: c.cls, SIZE: (CONTACT_SIZE[c.cls] || 0.11) * (c.sizeMul || 1), VS: vsOf(c.cls),
-      hdg: c.hdg || 0, pitch: c.pitch || 0, bank: c.bank || 0, baseWz, ox: c.dx, oy: c.dy, rng: c.rng || 0 });
+      hdg: c.hdg || 0, pitch: c.pitch || 0, bank: c.bank || 0, baseWz, ox: c.dx, oy: c.dy, rng: c.rng || 0, geom });
   }
+  // Your own bike from the chase view: you, on the saddle.
+  const own = v.external && !v.hideOwnShip && bikeRiderGeom(v.cls);
+  if (own) _crewHulls.push({ id: 'own', cls: v.cls, ...ownHullFrame(cam, v), ox: 0, oy: 0, rng: 0, geom: own });
   if (_crewHulls.length > 4) _crewHulls.sort((a, b) => a.rng - b.rng).length = 4;
   return _crewHulls;
 }
@@ -34174,14 +34186,16 @@ function ownShipBaseWz(cam, v) {
   // a hair proud of the ground instead.
   // The Merlin is the same case: three thin mag-lock pucks, its fan ducts close above them. It stands
   // clear by a little more, so the ducts never read as sunk into a pad.
-  const sink = v.cls === 'drake' ? -0.004 : isHoverCar(v.cls) ? -0.012 : RENDER_TUNE.chaseSink;
+  const sink = v.cls === 'drake' ? -0.004 : isHoverCraft(v.cls) ? -0.012 : RENDER_TUNE.chaseSink;
   // ⚠ A WRECK RESTS ON WHAT IS LEFT OF HER. `natural` is "gear level on the deck", and in a crash the
   // gear, the wings and the engines have all gone their own way — so she is placed by the lowest
   // vertex of the faces she still owns, plus the fall the camera is carrying.
   const wreck = v.breakup && v.breakup.parts && v.breakup.parts.some(pt => pt.ballistic && pt.drop != null) ? v.breakup : null;
   if (wreck) return S * (-modelLowestH(v.cls, v.pitch, v.bank, v.gearAnim ?? 1, !!v.armed, wreck)) + (cam.EHbase - RENDER_TUNE.eh) + deckLift(cam, v);
   // From a seat the camera is the driver's eye, not a chase rig over the craft, so there is no climb.
-  const climb = v.seatModel && !v.external ? 0 : cam.EHbase - RENDER_TUNE.eh;
+  // A rider ON the model (seatModel 'body') carries it: the bike stays `seatEye` under the eye however high
+  // the eye has gone, or at altitude you would look down from the sky at your bike on the road.
+  const climb = v.seatModel && !v.external ? (v.seatModel === 'body' && v.seatEye > 0 ? Math.max(0, cam.EHbase - v.seatEye) : 0) : cam.EHbase - RENDER_TUNE.eh;
   // A true-size hull floats as the helm seats you in her: her design waterline (model z 0) on the
   // water, not her keel. Standing her keel on it put her a keel's depth higher than the helm.
   if (TRUE_SIZE_CLS.has(v.cls) && WATER_CLASSES().has(v.cls)) return climb + deckLift(cam, v) + (v.rideZ || 0);
@@ -35642,7 +35656,11 @@ function ownShipModelOpts(v) {
   })();
   // `own: true` marks this as the camera's SUBJECT rather than one more thing in the world — the
   // truck path reads it to keep the depth buffer on however small the window is.
-  return { own: true, dx: 0, dy: 0, cls: v.cls, variant: v.variant, artic, armed: !!v.armed, hdg: H,
+  // A rider ON the model (seatModel "body", a hover bike) sits over the saddle, not the model origin:
+  // `seatSlide` (model units, fore +) slides the model under the eye so the saddle is beneath it.
+  const slide = !v.external && v.seatSlide ? v.seatSlide * (CONTACT_SIZE[v.cls] || 0.11) * ownExtMul(v.cls) : 0;
+  const hrS = H * Math.PI / 180;
+  return { own: true, dx: slide * Math.sin(hrS), dy: -slide * Math.cos(hrS), cls: v.cls, variant: v.variant, artic, armed: !!v.armed, hdg: H,
     steer: v.steer, drive: v.drive, bank: v.bank, pitch: v.pitch, livery: v.livery, sizeMul: ownExtMul(v.cls),
     gearAnim: v.gearAnim ?? 1, anim: v.anim || null, power: v.enginePct != null ? v.enginePct : v.speed, ctrl: v.ctrl,
     propPhase: v.propPhase, propSpin: v.propSpin, propDisc: v.propDisc, lights: v.engineOn !== false,
@@ -35665,7 +35683,9 @@ function ownShipModelOpts(v) {
     podracer: v.podracer || null,
     // From the seat only the separately posed bodies draw (a podracer's turbines and cables): the
     // body you are sitting in is the interior shell.
-    seatOnly: !v.external && !!v.seatModel };
+    // ...unless the seat IS on the model ('body': a hover bike's rider sees the whole bike under them).
+    seatOnly: !v.external && !!v.seatModel && v.seatModel !== 'body',
+    seatBody: !v.external && v.seatModel === 'body' };
 }
 // ── WHAT COMES OUT OF THE PIPES ──────────────────────────────────────────────
 //
@@ -36163,7 +36183,8 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
   // The landing gear is a CHANNEL as well, so a part in a mesh file can ride it (`anim.ch: 'gear'`):
   // bay doors that close as the legs come up. A contact's gear is stowed, so its doors are shut.
   // `noseVisor` too: the Leviathan's mesh file swings its cargo nose on that channel.
-  const animCh = { ...(c.anim || null), gear: showGear ? gearDown : 0, noseVisor: c.noseVisor || 0 };
+  // `rider`: faces drawn only from a seat ON the model (seatModel 'body'): a hover bike rider's own arms.
+  const animCh = { ...(c.anim || null), gear: showGear ? gearDown : 0, noseVisor: c.noseVisor || 0, rider: c.seatBody ? 1 : 0 };
   // A racer's latch blades (mesh 'latch:fin') are out while the turbines are docked and stowed once
   // they launch; the seat eases its own, anybody else's follows the pose.
   if (PRP && animCh.podStow == null) animCh.podStow = PRP.docked ? 0 : 1;
@@ -51539,7 +51560,7 @@ export { setVehicleParams, clearVehicleParams, vehicleParamBase, vehicleParamIds
 // file lands rather than the day somebody remembers this list.
 export const VEHICLE_PARAM_TABLE = { prop: 'fw', heavy: 'fw', gunship: 'fw', divebomber: 'fw', locust: 'fw', hydro: 'boat',
   ...Object.fromEntries(vehicleParamIds('boat').map((id) => [id, 'boat'])) };
-export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'podracer', 'column',
+export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog', 'podracer', 'column',
   ...vehicleParamIds('boat').filter((id) => id !== 'hydro')];
 // Framing derived from the subject, exactly as a building's is derived from its roof. These
 // craft differ in size by seven times — CONTACT_SIZE runs 0.030 for a rig to 0.21 for the
@@ -53148,6 +53169,15 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // one polygon per building, and the arms are the model code itself.
   pBegin('world:sweep');
   LID_ALL = [];   // the sewer openings, refilled by steamManhole during this sweep
+  // The ways down into the Under on foot (freelook-view.js `drains`): a lid at the tile's middle, kind 3 plus how far
+  // it's been pushed off the shaft (gl/ground.js lidMark). Stamped like any lid, in the map-window frame.
+  if (v.drains && v.drains.length && v.mapCenter) {
+    const mx = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0), my = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
+    for (const q of v.drains) {
+      const dx = q.x - mx, dy = q.y - my;
+      LID_ALL.push({ x: dx + cam.ox, y: dy + cam.oy, r: RENDER_TUNE.lidRadius || 0.10, k: 3 + clamp(q.open || 0, 0, 0.999), d2: Math.max(1e-6, dx * dx + dy * dy) });
+    }
+  }
   const items = [], wildF = v._wildFill;
   const itemPooled = !ITEMS_BUSY && RENDER_TUNE.itemPool !== 0; if (itemPooled) ITEMS_BUSY = true; let itemN = 0;
   // ── GLASS 2: THE MASS GOES TO THE GPU ────────────────────────────────────
@@ -53841,6 +53871,10 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // of the canvas (see offCanvasLaterally). Skipped before anything is built or queued — the point
     // is to not pay for it at all, not to pay and then not show it.
     if (it.off || (occluded && occluded.has(it))) continue;
+    // ⚠ INSIDE ON THE PAINTED FACES (panoOnly) THE MAP IS BLANK BADLANDS, and badlands grows cacti, rocks and scrub on
+    // every tile. With no mass in the depth they stood over the buildings painted behind them (2026-12-03). Nothing
+    // on that map is real, so none of it is drawn.
+    if (v.panoOnly) continue;
     SCATTER_SEED = -1;
     if (RENDER_TUNE.allocPool & 16) { MARK_WX = it.wx; MARK_WY = it.wy; }
     else MARK_TILE = it.wx + "," + it.wy;   // see the ⚠ on MARK_TILE: a bake is named by its tile
@@ -54528,9 +54562,12 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // the frogs on the nearest marsh, louder after dark (field-audio.js)
   try { marshAudioFrame(map, R, wcx, wcy, wcx + cam.ox, wcy + cam.oy, v.hour ?? 12); } catch { /* audio is never load-bearing */ }
   // GLASS Lite leaves the birds and hounds out: the flock search alone was a quarter of a frame.
-  if ((!LITE || TUNE.liteLife) && (v.worldBlend ?? 1) > 0.02) drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, now, FAR);
-  if ((!LITE || TUNE.liteLife) && (v.worldBlend ?? 1) > 0.02) drawHounds(ctx, cam, v, wcx, wcy, sky, FAR);
-  if ((v.worldBlend ?? 1) > 0.02) drawThermalMarks(ctx, cam, v, wcx, wcy, sky.night || 0);
+  // (none on the painted faces either: the birds and dogs roll on the blank map's badlands, panoOnly above)
+  if (!v.panoOnly) {
+    if ((!LITE || TUNE.liteLife) && (v.worldBlend ?? 1) > 0.02) drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, now, FAR);
+    if ((!LITE || TUNE.liteLife) && (v.worldBlend ?? 1) > 0.02) drawHounds(ctx, cam, v, wcx, wcy, sky, FAR);
+    if ((v.worldBlend ?? 1) > 0.02) drawThermalMarks(ctx, cam, v, wcx, wcy, sky.night || 0);
+  }
   pEnd();                      // ── end world:fauna ──
   pEnd();                      // ── end world:build (queueing) ──
   // ── GLASS 2: THE MASS, COMPOSITED WHERE THE MASS WAS ──────────────────────

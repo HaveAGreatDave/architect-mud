@@ -71,8 +71,11 @@ const LP = new Float32Array(LAMPS * 3), LK = new Float32Array(LAMPS), TINT = new
 // ⚠ LOADED THE FIRST TIME SOMEBODY IS CLOSE ENOUGH, NOT WITH GLASS. figure-hd.js declares its programs for every
 // new context's prewarm (programs.js), and its lit shader is ~114k characters: imported here statically, every
 // GLASS context (the room's window worker included) would compile it at birth whether a person ever came near.
-let figMod = null, figLoading = null;
-const loadFigure = () => (figLoading ??= import('./figure-hd.js').then((m) => { figMod = m; }, (e) => { console.warn('street close-up off:', e && e.message); }));
+let figMod = null, figLoading = null, figFailed = false;
+const loadFigure = () => (figLoading ??= import('./figure-hd.js').then((m) => { figMod = m; }, (e) => { figFailed = true; console.warn('street close-up off:', e && e.message); }));
+// for a view that opens on your own body (the In Between, freelook-view.js loadPackMods): start the load now, and
+// say whether it's settled (true once it failed too, so nothing waits on a close-up that's off)
+export function closeUpWarm() { loadFigure(); return !!figMod || figFailed; }
 
 const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 // A posed body's rows turned about its feet by `lean` [axis x, axis y (tiles, horizontal), angle, pivot height]: the
@@ -224,6 +227,8 @@ export function createStreetHD(gl) {
         // which way their walk goes off the way they face, and their shoulders off their hips (you, walking backwards
         // or sideways: freelook-view.js extSelf)
         ...(r.dir ? { dir: r.dir } : {}), ...(r.twist ? { twist: r.twist } : {}), ...(r.snap ? { snap: true } : {}),
+        // what the hands are doing over whatever the legs are (actor3d.js armsOver): walking while you hold something
+        ...(r.arms ? { arms: r.arms } : {}),
         ...regard(r, L.id, now),
         // their free hands are their own at rest (gl/figure-hands.js idleHand, off the id); somebody who stares you
         // down holds them ready, half closed

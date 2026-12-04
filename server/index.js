@@ -21,6 +21,7 @@ import {
 	removeLivePlayer,
 	getAllLivePlayers,
 	getZone,
+	templateOf,
 	getMinimapData,
 	persistableZone,
 	isTransientZone,
@@ -2084,6 +2085,10 @@ async function finishAuth(ws, session, player, seedDisplayRung, explicitDisplayR
 			[player.id],
 		),
 	]);
+	// a room with flags.relog_to isn't somewhere to wake up in: logging in there starts you over at that room
+	// (the intro's later rooms send you back to the Inbetween, so a reconnect replays it from the black)
+	const relogTo = getZone(templateOf(livePlayer.current_zone))?.flags?.relog_to;
+	if (relogTo && getZone(relogTo)) livePlayer.current_zone = relogTo;
 	// a player saved in an instanced room (the intro) comes back into their own fresh copy of it (engine/instances.js)
 	livePlayer.current_zone = enterInstance(livePlayer, livePlayer.current_zone);
 	addPlayerToZone(player.id, livePlayer.current_zone);

@@ -12,7 +12,10 @@
     "description": "A battered Coldwater football helmet. Ugly, and between your brain and the world.",
     "insulation": 1,
     "layer": "armor",
-    "slot": "head"
+    "slot": "head",
+    "wear_look": {
+      "col": "#1f4a34"
+    }
   },
   "type": "clothing",
   "value": 60,

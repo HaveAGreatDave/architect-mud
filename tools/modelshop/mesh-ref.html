@@ -51,6 +51,12 @@
     <button data-mode="game" title="The model alone">Model</button>
   </span>
   <label class="tick"><input type="checkbox" id="wire"> wire</label>
+  <span>
+    <button data-view="persp" class="on" title="Orbit (1)">3D</button>
+    <button data-view="side" title="From the side, flat (2)">Side</button>
+    <button data-view="top" title="From above, flat (3)">Top</button>
+    <button data-view="front" title="From the front, flat (4)">Front</button>
+  </span>
   <button id="reframe" title="F">Frame</button>
   <span id="status"></span>
 </header>
@@ -59,13 +65,36 @@
     <h3>Source picture</h3>
     <img id="image" alt="The image the mesh was made from" hidden>
     <pre id="meta"></pre>
+    <div id="keepBox" hidden>
+      <h3>Keep this reference</h3>
+      <p style="color:var(--dim)">It was opened by hand, so it isn't in the list yet. Keeping it copies the mesh, and the picture if one is open, into <code>tools/mesh-gen/out/&lt;name&gt;/</code>.</p>
+      <label>name <input id="keepName" style="grid-column:span 2;background:var(--bg);color:var(--fg);border:1px solid var(--line);font:inherit"></label>
+      <label class="tick"><input type="checkbox" id="keepForce"> replace one of the same name</label>
+      <button id="keep">Keep</button>
+    </div>
     <h3>Placement</h3>
-    <label class="tick"><input type="checkbox" id="fit" checked> fit to the model's height</label>
+    <label class="tick"><input type="checkbox" id="fit" checked> fit to the model (a building's height, a vehicle's length)</label>
+    <label title="With no model, the reference is scaled to this length in mesh units (the Merlin is 1.64)">length <input type="range" id="len" min="0.2" max="4" step="0.01" value="1"><span id="lenOut"></span></label>
     <label>scale <input type="range" id="scale" min="0.25" max="3" step="0.01" value="1"><span id="scaleOut"></span></label>
     <label>turn <input type="range" id="yaw" min="-180" max="180" step="1" value="0"><span id="yawOut"></span></label>
     <label>x <input type="range" id="ox" min="-2" max="2" step="0.01" value="0"><span id="oxOut"></span></label>
     <label>y <input type="range" id="oy" min="-2" max="2" step="0.01" value="0"><span id="oyOut"></span></label>
     <label>z <input type="range" id="oz" min="-1" max="1" step="0.01" value="0"><span id="ozOut"></span></label>
+    <button id="turn90" title="Turn the reference a quarter, to get its length along the model's">Turn 90°</button>
+    <span id="fitSaved" style="color:var(--dim)"></span>
+    <h3>Section</h3>
+    <label class="tick"><input type="checkbox" id="sec"> cut a section</label>
+    <label>at <input type="range" id="secAt" min="-0.5" max="0.5" step="0.005" value="0"><span id="secAtOut"></span></label>
+    <pre id="secOut" style="white-space:pre-wrap;color:var(--dim);font-size:11px;margin:4px 0"></pre>
+    <h3>Build from it</h3>
+    <p style="color:var(--dim)">Slices the placed reference into a loft, the hull primitive the vehicles use, in the model's units. It's a block-out to trace from; the real model is a concept script under <code>scripts/shapes/concepts/</code>.</p>
+    <label>stations <input type="range" id="dStations" min="4" max="40" step="1" value="14"><span id="dStationsOut"></span></label>
+    <label>sides <input type="range" id="dSides" min="8" max="48" step="2" value="24"><span id="dSidesOut"></span></label>
+    <button id="draft" title="Make the loft and ghost the reference over it">Make loft</button>
+    <button id="draftSave" disabled title="Write draft.json beside the reference">Save draft</button>
+    <button id="draftCopy" disabled title="Copy the loft part, to paste into a concept script">Copy loft</button>
+    <button id="profCopy" title="Copy the reference's profile against the model, station by station">Copy profile</button>
+    <pre id="draftOut" style="white-space:pre-wrap;color:var(--dim);font-size:11px;margin:4px 0"></pre>
     <h3>Making one</h3>
     <p style="color:var(--dim)">Open, drop or paste (Ctrl+V) a picture: one object, plain background. Then name it and Generate. It runs <code>tools/mesh-gen/generate.py</code> here, and a .glb or .obj opens as it is.</p>
     <label>name <input id="genName" placeholder="my-ref" style="grid-column:span 2;background:var(--bg);color:var(--fg);border:1px solid var(--line);font:inherit"></label>

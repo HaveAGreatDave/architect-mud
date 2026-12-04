@@ -72,8 +72,9 @@ export function createStarChart(host) {
     // `on` whether C is held, `hour` the game's, `ref` the view's own canvas (the chart is laid on in its pixels)
     // The moon is drawn close up whenever it's up at night, C or not: through a telescope you zoom in on it, and
     // GLASS's own is a sprite for a small disc (moon-detail.js). It goes on last, over the chart's dimming.
-    draw(on, hour, ref) {
-      const moon = skyMoonNow();
+    // `scope` whether this is a telescope: only one zooms in on the moon
+    draw(on, hour, scope, ref) {
+      const moon = scope ? skyMoonNow() : null;
       if (!on && !moon) { if (cv) cv.style.display = 'none'; return; }
       const c = ensure(ref), g = c.getContext('2d');
       c.style.display = '';

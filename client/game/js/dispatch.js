@@ -564,7 +564,10 @@ const handlers = {
     sessionRemove('signed-out');
     setWhisperOwner(msg.player?.id);   // this player's saved whispers, and only theirs
     const wasReconnect = !!state.player;
-    if (state.player && state.player.id !== msg.player?.id) resetSelfLooks();   // another character: forget the last one's rooms
+    // any login on this page forgets the last session's rooms: another character hasn't been let into them, and the same
+    // character back in the intro gets fresh copies under the same ids (engine/instances.js) with every door shut
+    // again (prologue resetIntroDoors), so the arrival, the attendant's waking and the sealed doors must all start over
+    if (state.player) resetSelfLooks();
     clearTimeout(state.authTimeout);
     state.authPending = false;
     state.player = msg.player;
@@ -988,7 +991,12 @@ const handlers = {
     if (msg.butcherMs) { closeLootPanel(); attachInlineProgress(el, msg.butcherMs); }
     else if (msg.progressMs && el) attachInlineProgress(el, msg.progressMs);
   },
-  say: (msg) => { appendMsg(msg.message, 'say'); },
+  say: (msg) => {
+    appendMsg(msg.message, 'say');
+    // another player's line gets a voice and a bubble (or a subtitle), as an NPC's does; your own echo is skipped
+    const t = String(msg.message || '');
+    if (!/^You /.test(t)) heard(`<span class="speech-line">${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`);
+  },
   // A player-authored /me. Its own type (not `emote`) purely so it can be tinted
   // apart — the server sends nothing else different about it. Rendered as TEXT,
   // never HTML: this is the one emote line whose words come from a player.
@@ -1207,6 +1215,7 @@ const handlers = {
     // refresh it so the change shows on the paperdoll; otherwise print the feedback.
     if (!refreshTabletGearIfOpen()) appendHtml(msg.message, 'help');
     refreshWeaponChip();
+    freelookPackDirty();   // your own body in 3D wears it now (the starter bag's Equip comes this way)
   },
 
   // The server's canonical "your inventory changed" ping (emitted on
@@ -1973,7 +1982,7 @@ const handlers = {
     // means nobody's about to walk out, so it's dropped.
     if (msg.prewarm) {
       if (isFlightSimActive() || isCabActive() || isHelmActive() || isBoatActive() || isPodracerActive() || !document.getElementById('room-stage')) return;
-      openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand || null, roads: msg.roads, regions: msg.regions, contacts: msg.contacts, doors: msg.doors, interiors: msg.interiors, prewarm: true,
+      openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand || null, roads: msg.roads, regions: msg.regions, contacts: msg.contacts, doors: msg.doors, drains: msg.drains, interiors: msg.interiors, prewarm: true,
         onMove: (dir) => sendCmdSilent(dir), onRecenter: (x, y) => sendCmdSilent('freelook ' + x + ' ' + y + ' follow'), onExit: () => sendCmdSilent('freelook close') });
       return;
     }
@@ -2006,7 +2015,7 @@ const handlers = {
     closeTruckDepot();
     const open = () => openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand || null, recentre: !!msg.recentre,
       onMove: (dir) => sendCmdSilent(dir),
-      roads: msg.roads, regions: msg.regions, contacts: msg.contacts, doors: msg.doors, interiors: msg.interiors,
+      roads: msg.roads, regions: msg.regions, contacts: msg.contacts, doors: msg.doors, drains: msg.drains, interiors: msg.interiors,
       onRecenter: (x, y) => sendCmdSilent('freelook ' + x + ' ' + y + ' follow'),
       onExit: () => sendCmdSilent('freelook close') });
     // on foot out of a street door: the room's last frame fades over the street as it takes the pane (and the street
@@ -2021,7 +2030,7 @@ const handlers = {
         const go = () => { m.closeRoomStage(true, null, { fade: true }); open(); };
         const up = () => !!document.getElementById('room-stage');
         if (warmFreelookReady() || !up() || isFreelookActive() || matchMedia('(pointer: coarse)').matches) { go(); return; }
-        openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand, roads: msg.roads, regions: msg.regions, contacts: msg.contacts, doors: msg.doors, prewarm: true });
+        openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand, roads: msg.roads, regions: msg.regions, contacts: msg.contacts, doors: msg.doors, drains: msg.drains, prewarm: true });
         const t0 = performance.now();
         const wait = () => { if (warmFreelookReady() || !up() || performance.now() - t0 > 8000) go(); else setTimeout(wait, 60); };
         setTimeout(wait, 60);

@@ -99,14 +99,13 @@ function loadLine(place) {
 }
 
 export function veilHTML(id, place = null) {
-  const name = esc(wordmark());
   return `<div class="ws-veil${place?.room ? ' ws-veil-room' : ''}" id="${esc(id)}-veil" aria-hidden="true">`
     + `<div class="ws-veil-horizon"></div>`
     + `<div class="ws-veil-grid"><div class="ws-veil-plane"><div class="ws-veil-floor"></div></div></div>`
     + `<pre class="ws-veil-rail ws-veil-rail-l"><span>${RAIL}</span></pre>`
     + `<pre class="ws-veil-rail ws-veil-rail-r"><span>${RAIL}</span></pre>`
     + `<div class="ws-veil-core">`
-    + `<div class="ws-veil-tag">**** ${name} NEURAL LINK ****</div>`
+    + `<div class="ws-veil-tag">**** ARCNET NEURAL LINK ****</div>`
     + `<div class="ws-veil-ready">READY.</div>`
     + `<div class="ws-veil-load">${loadLine(place)}</div>`
     + placeHTML(place)

@@ -1,0 +1,75 @@
+/* Quick say (quick-say.js): the line you talk to the room from, on the glass of any 3-D view. Every colour is
+   the theme's: the accent frames it and marks the verb, --cyan is the buttons and the caret, --text the words. */
+#quick-say {
+	position: fixed; left: 50%; bottom: 22%; z-index: 9000; transform: translate(-50%, 8px);
+	display: flex; align-items: center; gap: 8px; box-sizing: border-box;
+	width: min(560px, 88vw); padding: 7px 8px 7px 8px;
+	background: color-mix(in srgb, var(--bg, #05050a) 78%, transparent);
+	backdrop-filter: blur(4px);
+	box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4),
+		inset 0 0 18px color-mix(in srgb, var(--accent, #ff2ec4) 16%, transparent),
+		0 0 18px color-mix(in srgb, var(--accent, #ff2ec4) 22%, transparent);
+	clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+	opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s;
+}
+#quick-say.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+#quick-say .qs-tag {
+	flex: none; padding: 3px 6px; font: 700 0.66rem/1 ui-monospace, monospace; letter-spacing: .14em;
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4);
+}
+#quick-say .qs-field { position: relative; flex: 1; min-width: 0; display: flex; }
+#quick-say input, #quick-say .qs-mirror {
+	font: 600 1.05rem/1.3 'Segoe UI', system-ui, sans-serif; letter-spacing: normal; padding: 0; margin: 0;
+}
+#quick-say input {
+	position: relative; flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+	color: transparent; caret-color: var(--cyan, #28e5ff);
+}
+#quick-say input::selection { color: transparent; background: color-mix(in srgb, var(--cyan, #28e5ff) 35%, transparent); }
+#quick-say .qs-mirror {
+	position: absolute; inset: 0; overflow: hidden; white-space: pre; pointer-events: none;
+	color: var(--text, #e8e8f5);
+}
+#quick-say .qs-verb { color: var(--accent, #ff2ec4); font-weight: 800; text-shadow: 0 0 6px color-mix(in srgb, var(--accent, #ff2ec4) 50%, transparent); }
+#quick-say .qs-btn {
+	flex: none; cursor: pointer; width: 22px; height: 22px; padding: 0; border: 0;
+	display: grid; place-items: center; font: 700 0.75rem/1 ui-monospace, monospace;
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent);
+}
+#quick-say .qs-btn:hover, #quick-say .qs-btn:focus-visible { color: var(--bg, #05050a); background: var(--cyan, #28e5ff); outline: 0; }
+
+/* The cockpit: an instrument strip in the OSIRIS faces, bracketed corners, a scanline and a live lamp. */
+html[data-skin="osiris"] #quick-say {
+	padding: 8px 10px; gap: 10px;
+	background:
+		repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan, #28e5ff) 6%, transparent) 0 1px, transparent 1px 3px),
+		linear-gradient(180deg, color-mix(in srgb, var(--bg2, #0d0d16) 90%, transparent), color-mix(in srgb, var(--bg, #05050a) 92%, transparent));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent),
+		inset 0 0 0 3px var(--bg, #05050a),
+		inset 0 0 0 4px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent),
+		0 0 24px color-mix(in srgb, var(--accent, #ff2ec4) 22%, transparent);
+	clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+}
+html[data-skin="osiris"] #quick-say .qs-tag {
+	font-family: "Orbitron", ui-monospace, monospace; font-size: .62rem; padding: 3px 8px 3px 18px; position: relative;
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent);
+}
+html[data-skin="osiris"] #quick-say .qs-tag::before {
+	content: ""; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%;
+	background: var(--accent, #ff2ec4); box-shadow: 0 0 6px var(--accent, #ff2ec4); animation: qs-lamp 1s steps(2) infinite;
+}
+html[data-skin="osiris"] #quick-say input, html[data-skin="osiris"] #quick-say .qs-mirror {
+	font-family: "Share Tech Mono", ui-monospace, monospace; font-size: 1.1rem; font-weight: 400; letter-spacing: .03em;
+}
+html[data-skin="osiris"] #quick-say .qs-mirror { color: var(--cyan, #28e5ff); }
+html[data-skin="osiris"] #quick-say .qs-verb { font-weight: 400; }
+html[data-skin="osiris"] #quick-say .qs-btn {
+	color: var(--accent, #ff2ec4); background: color-mix(in srgb, var(--accent, #ff2ec4) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+	clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+html[data-skin="osiris"] #quick-say .qs-btn:hover, html[data-skin="osiris"] #quick-say .qs-btn:focus-visible { color: var(--bg, #05050a); background: var(--accent, #ff2ec4); }
+@keyframes qs-lamp { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { html[data-skin="osiris"] #quick-say .qs-tag::before { animation: none; } }

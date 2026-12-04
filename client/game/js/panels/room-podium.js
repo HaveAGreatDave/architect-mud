@@ -179,7 +179,7 @@ export function podiumModel(L, spec) {
     const [nu, nv] = !nx ? [0, D] : nx.wall === 'front' ? [m, 0] : nx.wall === 'left' ? [-hu, m] : nx.wall === 'right' ? [hu, m] : [m, D];
     const nN = norm2([nu - CP[0], nv - CP[1]]), nE = [-nN[1], nN[0]], R = CP[2];
     // a point on the floor at `n` metres north and `e` east of the rose's middle, `y` up
-    const at = (n, e, y = 0.004) => L.world(CP[0] + nN[0] * n + nE[0] * e, CP[1] + nN[1] * n + nE[1] * e, y);
+    const at = (n, e, y = 0.015) => L.world(CP[0] + nN[0] * n + nE[0] * e, CP[1] + nN[1] * n + nE[1] * e, y);
     const below = at(0, 0, -1);
     // a painted stroke from a to b ([n, e]), `w` wide
     const stroke = (b, a, c, w, col) => {
@@ -188,12 +188,12 @@ export function podiumModel(L, spec) {
       grid(b, 2, 2, (i, j) => at(...q[i * 2 + j]), { wrap: false, col, mat: M_LIT, centre: below });
     };
     // a filled triangle, as a strip folded to a point
-    const tri = (b, p0, p1, p2, col) => grid(b, 2, 2, (i, j) => at(...[p0, p1, p2, p2][i * 2 + j]), { wrap: false, col, mat: M_LIT, centre: below });
+    const tri = (b, p0, p1, p2, col, y) => grid(b, 2, 2, (i, j) => at(...[p0, p1, p2, p2][i * 2 + j], y), { wrap: false, col, mat: M_LIT, centre: below });
     // a flat ring on the floor
-    const band = (b, r, w, col) => grid(b, 2, 72, (i, j) => { const a = j / 72 * Math.PI * 2, rr = r + (i ? w / 2 : -w / 2); return at(Math.cos(a) * rr, Math.sin(a) * rr); }, { col, mat: M_LIT, centre: below });
+    const band = (b, r, w, col, y) => grid(b, 2, 72, (i, j) => { const a = j / 72 * Math.PI * 2, rr = r + (i ? w / 2 : -w / 2); return at(Math.cos(a) * rr, Math.sin(a) * rr, y); }, { col, mat: M_LIT, centre: below });
     compassRose = (b, halos, glows, T) => {
       const k = 0.85 + 0.15 * Math.sin(T * 0.8), dim = GLOW(0.35 * k), mid = GLOW(0.6 * k), hot = GLOW(1.1 * k);
-      band(b, R, 0.018, mid); band(b, R * 0.78, 0.008, dim); band(b, R * 0.18, 0.01, mid);
+      band(b, R, 0.018, mid); band(b, R * 0.78, 0.008, dim); band(b, R * 0.18, 0.01, mid, 0.045);   // on top of the star's points, which all meet under it
       // the ticks round the rim, every 10 degrees, longer on the eight winds
       for (let i = 0; i < 36; i++) {
         const a = i / 36 * Math.PI * 2, long = i % 9 === 0 ? 0.13 : 0.05, c = Math.cos(a), s = Math.sin(a);
@@ -203,8 +203,9 @@ export function podiumModel(L, spec) {
       for (let i = 0; i < 8; i++) {
         const a = i / 8 * Math.PI * 2, l = (i % 2 ? 0.48 : i === 0 ? 0.95 : 0.74) * R, wd = (i % 2 ? 0.06 : 0.1) * R;
         const tip = [Math.cos(a) * l, Math.sin(a) * l], sl = [Math.cos(a + Math.PI / 2) * wd, Math.sin(a + Math.PI / 2) * wd], sr = [-sl[0], -sl[1]];
-        tri(b, [0, 0], sl, tip, i === 0 ? hot : i % 2 ? dim : mid);
-        tri(b, [0, 0], sr, tip, i === 0 ? GLOW(0.8 * k) : dim);
+        // each half at its own height: sixteen triangles meet at the middle, and on one plane they fought there
+        tri(b, [0, 0], sl, tip, i === 0 ? hot : i % 2 ? dim : mid, 0.018 + i * 0.003);
+        tri(b, [0, 0], sr, tip, i === 0 ? GLOW(0.8 * k) : dim, 0.0195 + i * 0.003);
       }
       // the N past the north point, upright to someone stood south of the rose looking north
       const nh = 0.16 * R, nw = 0.11 * R, n0 = R * 1.1;
@@ -462,6 +463,15 @@ export function createPodium({ L, model, mount, project, me, from, outline = tru
   const page = document.createElement('div');
   // hud-keep: the page is the tube's picture, so big screen's allow-list (bigscreen.js) must let it through
   page.className = 'pdm-page hud-keep'; page.style.display = 'none';
+  // cut to the tube's own squircle (screenAt's, exponent 4.5), so the corners and the warm-up's flash never reach the
+  // bezel. A mask, not clip-path: pdm-on animates clip-path, and a mask applies after the filter's glow
+  {
+    const N = 96, d = Array.from({ length: N }, (_, i) => { const [x, y] = sq((i / N) * Math.PI * 2, 50, 50, 4.5); return `${i ? 'L' : 'M'}${(50 + x).toFixed(2)} ${(50 - y).toFixed(2)}`; }).join('') + 'Z';
+    const url = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='${d}'/></svg>`)}")`;
+    page.style.maskImage = page.style.webkitMaskImage = url;
+    page.style.maskSize = page.style.webkitMaskSize = '100% 100%';
+    page.style.maskRepeat = page.style.webkitMaskRepeat = 'no-repeat';
+  }
   page.setAttribute('role', 'dialog'); page.setAttribute('aria-label', 'How other people will see you');
   mount.appendChild(page);
   const valueOf = (r) => { const v = draftGet(draft, r.key); return r.range ? Number(v) || (r.tune ? 0 : r.range[0]) : v; };
@@ -656,7 +666,16 @@ export function createPodium({ L, model, mount, project, me, from, outline = tru
   // so looking down shows your chest, hands and feet rather than the inside of your head)
   const BACK_M = 0.25, EYE_K = 0.93;
   const facing = (now) => {
-    if (S.phase === 'step') { const d = [Pd[0] - start[0], Pd[1] - start[1]]; if (Math.hypot(d[0], d[1]) > 0.15 && at(now) < 0.95) return norm2(d); }
+    // stepping on, your eyes turn as your body does (self: from the way you walk to the screen over the last of the
+    // step), so the eye stays BACK_M in front of your shoulders and never swings out to where it sees your cut neck
+    if (S.phase === 'step') {
+      const d = [Pd[0] - start[0], Pd[1] - start[1]];
+      if (Math.hypot(d[0], d[1]) > 0.15) {
+        const n = norm2(d), f = norm2(F), w = ease((ease(Math.min(1, at(now) / 1.1)) - 0.55) / 0.45);
+        const a0 = Math.atan2(n[1], n[0]), da = ((Math.atan2(f[1], f[0]) - a0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+        return [Math.cos(a0 + da * w), Math.sin(a0 + da * w)];
+      }
+    }
     return norm2(F);
   };
   function cam(now) {
@@ -710,7 +729,10 @@ export function createPodium({ L, model, mount, project, me, from, outline = tru
     // the preview's set only if the server hasn't sent your worn list. Never clothes rolled off your id)
     const w = me.worn?.(), hasWorn = Array.isArray(w) && w.some((x) => x.worn && x.slot);
     // (a new character is always shown in the beginner underwear; only one kept from before wears what it has on)
-    const under = !hasWorn || !S.kept, worn = hasWorn ? w : null, sexNow = S.kept ? was.sex : draft.sex;
+    const under = !hasWorn || !S.kept, sexNow = S.kept ? was.sex : draft.sex;
+    // (a kept body is never printed bare: any slot the starter set covers that has nothing on layer 1 gets the
+    // starter piece, as the server's equipDefaultUnderwear puts it on)
+    const worn = hasWorn ? [...w, ...STARTER[sexNow === 'female' ? 'female' : 'male'].filter((s) => !w.some((x) => x.worn && x.slot === s.slot && (x.layer ?? 1) === 1))] : null;
     const key = JSON.stringify([lookNow, under, sexNow, worn ? worn.filter((x) => x.worn && x.slot).map((x) => x.slot + x.name) : null]);
     if (figDraft?.key !== key) {
       const f = playerFigure(lookNow) || {};

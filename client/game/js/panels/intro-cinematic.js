@@ -220,7 +220,16 @@ function startAudio() {
   padFilter.type = 'lowpass';
   padFilter.frequency.value = 420;
   padFilter.Q.value = 0.5;
-  padBus.connect(padFilter).connect(master);
+  // The gate: every pad cuts dead on "Silence." and comes back on "Then the
+  // lights came back on." Its own node, since the LFO below rides padBus.gain.
+  const padGate = ctx.createGain();
+  padGate.gain.setValueAtTime(1, now);
+  const SILENCE_AT = BEATS.find((b) => b.cls === 'silence')?.t ?? P_VOID;
+  padGate.gain.setValueAtTime(1, now + T(SILENCE_AT) / 1000);
+  padGate.gain.linearRampToValueAtTime(0, now + T(SILENCE_AT) / 1000 + 0.012);
+  padGate.gain.setValueAtTime(0, now + T(P_CITY + 350) / 1000);
+  padGate.gain.linearRampToValueAtTime(1, now + T(P_CITY + 350) / 1000 + 0.02);
+  padBus.connect(padGate).connect(padFilter).connect(master);
 
   // A slow tremolo across the whole pad bus — the "breathing" that keeps a
   // sustained chord from sounding like a held key.
@@ -1792,7 +1801,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
           <span class="intro-cine-gate-ver" aria-hidden="true">v9.0.1</span>
         </div>
         <div class="intro-cine-gate-screen">
-          <div class="intro-cine-gate-eyebrow">**** Architect 64 basic v2 ****</div>
+          <div class="intro-cine-gate-eyebrow">**** ARCNET 64 BASIC V2 ****</div>
           <div class="intro-cine-gate-title">Before we begin</div>
         <!-- The sound toggle is deliberately NOT a gate: it writes the player's saved audio setting. Full screen is
              asked here because a browser only grants it to a click; the In Between comes in full screen too
@@ -1800,6 +1809,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
         <div class="intro-cine-gate-keys">
           <button type="button" class="intro-cine-gate-sound" id="intro-cine-full" aria-pressed="false" hidden></button>
           <button type="button" class="intro-cine-gate-sound" id="intro-cine-sound" aria-pressed="false"></button>
+          <button type="button" class="intro-cine-gate-sound" id="intro-cine-logoff">Log off</button>
         </div>
         <div class="intro-cine-gate-ready"><span aria-hidden="true">READY.<br><i></i></span>
           <button type="button" class="intro-cine-gate-btn" id="intro-cine-begin">Press Enter to continue</button></div>
@@ -1807,7 +1817,8 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
         <p class="sr-only" id="intro-cine-skip-said">About fifty seconds of words over music. Press Escape, or the Skip button, to skip it at any time.</p>
       </div>
     </div>
-    <button type="button" class="intro-cine-skip show" id="intro-cine-skip" aria-label="Skip the intro" title="It all still happened. You just won't know why.">Skip <span>›</span></button>`;
+    <button type="button" class="intro-cine-skip show" id="intro-cine-skip" aria-label="Skip the intro" title="It all still happened. You just won't know why.">Skip <span>›</span></button>
+    <button type="button" class="intro-cine-skip intro-cine-fs show" id="intro-cine-fs" aria-label="Full screen" title="Full screen" hidden>⛶</button>`;
   document.body.appendChild(_ov);
   document.body.classList.add('intro-cine-open');
 
@@ -1853,6 +1864,15 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   // handler stops propagation, because a click anywhere else on the card begins
   // the sequence — turning the sound ON and having the film start under your
   // finger is exactly the accident this button exists to avoid.
+  // Log off, stopped short of the card's begin-on-click like the sound toggle.
+  const logoffEl = _ov.querySelector('#intro-cine-logoff');
+  const logoff = (e) => {
+    e.stopPropagation(); e.preventDefault();
+    if (window.__doSignout) window.__doSignout(); else document.getElementById('signout-btn')?.click();
+  };
+  logoffEl.addEventListener('click', logoff);
+  logoffEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  logoffEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') logoff(e); });
   const soundEl = _ov.querySelector('#intro-cine-sound');
   const soundOn = () => { try { return loadSettings().audio?.enabled !== false; } catch { return true; } };
   const paintSound = () => {
@@ -1888,9 +1908,13 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
     fullEl.textContent = on ? 'Full screen on' : 'Full screen';
     fullEl.classList.toggle('on', on);
     fullEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fsEl.setAttribute('aria-pressed', on ? 'true' : 'false');
   };
+  const fsEl = _ov.querySelector('#intro-cine-fs');
   if (canFullscreen()) {
     fullEl.hidden = false;
+    fsEl.hidden = false;
+    fsEl.addEventListener('click', (e) => { e.stopPropagation(); toggleIntroFullscreen(); });
     fullEl.addEventListener('click', (e) => { e.stopPropagation(); toggleIntroFullscreen(); });
     document.addEventListener('fullscreenchange', paintFull);
     paintFull();
@@ -1921,7 +1945,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
 
     // The skip affordance is loud for six seconds, then recedes to a dim corner —
     // still there, still clickable, no longer competing with the first line.
-    later(6000, () => skipEl.classList.remove('show'));
+    later(6000, () => { skipEl.classList.remove('show'); fsEl.classList.remove('show'); });
     // The mark arrives after the last line has finished leaving, holds, and is
     // still on screen when the overlay starts its fade — so the logo dissolves
     // INTO the game rather than being replaced by it.
@@ -1947,8 +1971,8 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   // the skip button back to full strength instead, which is what someone
   // reaching for the mouse actually wants.
   _ov.addEventListener('click', () => {
-    skipEl.classList.add('show');
-    later(2600, () => skipEl.classList.remove('show'));
+    skipEl.classList.add('show'); fsEl.classList.add('show');
+    later(2600, () => { skipEl.classList.remove('show'); fsEl.classList.remove('show'); });
   });
   window.addEventListener('keydown', onKey);
   _ov._onKey = onKey;
@@ -1961,9 +1985,17 @@ const HOLD_WHITE_MS = 12000;
 function holdWhite(ov) {
   ov.classList.add('white', 'held');
   let gone = false;
+  // the room isn't there yet after a short beat (its modules and your body still loading): say so, as any loading screen does
+  const slow = setTimeout(() => {
+    if (gone) return;
+    const l = document.createElement('div');
+    l.className = 'intro-cine-loading'; l.setAttribute('role', 'status'); l.textContent = 'Loading';
+    ov.appendChild(l);
+  }, 600);
   const lift = () => {
     if (gone) return;
     gone = true;
+    clearTimeout(slow);
     window.removeEventListener('void:arrive', lift);
     ov.classList.add('lifting');
     setTimeout(() => { ov.remove(); document.body.classList.remove('intro-cine-open'); }, 850);
@@ -1990,11 +2022,10 @@ function finish(reason) {
   _ov = null;
   if (ov) {
     if (ov._onKey) window.removeEventListener('keydown', ov._onKey);
-    if (reason === 'skip') {
-      // A skip gets a quick cut.
-      ov.classList.add('closing', 'fast');
-      setTimeout(() => { ov.remove(); document.body.classList.remove('intro-cine-open'); }, 420);
-    } else holdWhite(ov);
+    // A skip cuts straight to the film's own last frame, the white, and waits there for the room as a watched one does:
+    // taking the overlay away at once left a black page with nothing drawn until the In Between was ready.
+    if (reason === 'skip') ov.classList.add('skipped');
+    holdWhite(ov);
   } else {
     document.body.classList.remove('intro-cine-open');
   }

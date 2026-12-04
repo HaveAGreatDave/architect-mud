@@ -41,7 +41,7 @@ import {
 	formatSelectionPage,
 } from "../../server/engine/sift.js";
 import { registerAction, dispatchAction } from "../../server/engine/actions.js";
-import { setPosture } from "../../server/engine/posture.js";
+import { setPosture, postureHold } from "../../server/engine/posture.js";
 import { setNpcMood } from "../../server/engine/npc-mood.js";
 import { findTransformByName, isTransformed } from "../../server/engine/phantoms.js";
 import { query } from "../../server/models/db.js";
@@ -170,6 +170,8 @@ async function maybeSitAtPoker(target, player, broadcast) {
 }
 
 async function cmdSit(args, raw, player, broadcast) {
+	const held = postureHold(player);
+	if (held) return { type: "emote", message: held };
 	const { env, vis, zone } = getCtx(player);
 	const mod = envMod(env, vis, zone);
 
@@ -238,6 +240,8 @@ async function cmdSit(args, raw, player, broadcast) {
 }
 
 async function cmdLie(args, raw, player, broadcast) {
+	const held = postureHold(player);
+	if (held) return { type: "emote", message: held };
 	const { env, vis, zone } = getCtx(player);
 	const mod = envMod(env, vis, zone);
 
@@ -293,6 +297,8 @@ async function cmdLie(args, raw, player, broadcast) {
 }
 
 function cmdStand(args, raw, player, broadcast) {
+	const held = postureHold(player);
+	if (held) return { type: "emote", message: held };
 	if (posture(player) === "standing")
 		return { type: "emote", message: "You're already standing." };
 	setPosture(player, "standing");
@@ -305,6 +311,8 @@ function cmdStand(args, raw, player, broadcast) {
 }
 
 function cmdKneel(args, raw, player, broadcast) {
+	const held = postureHold(player);
+	if (held) return { type: "emote", message: held };
 	const { env, vis, zone } = getCtx(player);
 	const mod = envMod(env, vis, zone);
 	if (posture(player) === "kneeling")
@@ -513,6 +521,8 @@ const PACE_VARIANTS = [
 ];
 
 function cmdPace(args, raw, player, broadcast) {
+	const held = postureHold(player);
+	if (held) return { type: "emote", message: held };
 	const [self, zone] =
 		PACE_VARIANTS[Math.floor(Math.random() * PACE_VARIANTS.length)];
 	if (posture(player) !== "standing")

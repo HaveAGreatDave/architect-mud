@@ -1,6 +1,6 @@
 // THE FIRST WAY OUT: a film played the first time you walk out of a room that names one (`flags.room.exit_film`,
 // 'first_out' on the clone facility). The camera's taken off you and stood in the street facing the door; a song starts;
-// you walk out and down the street looking round you while the camera backs away ahead of you; at 15 s it takes off
+// you walk out onto the pavement, turn south and on down the street looking round you while the camera backs away ahead of you; at 15 s it takes off
 // over the city, low past the buildings and up again, and finishes on one high wide shot with the ARCHITECT title over
 // it before it drops back to your eyes at the door. Escape ends it at once.
 //
@@ -51,10 +51,10 @@ function flightKeys(A) {
   const rot = (deg) => { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return [ux * c - uy * s, ux * s + uy * c]; };
   const at = (deg, rad) => { const [x, y] = rot(deg); return [cx + x * rad * FLY_R, cy + y * rad * FLY_R]; };
   const C = (z) => [cx, cy, M(z)];
-  const [bx, by] = [A.dx + fx * M(filmWalked(99)), A.dy + fy * M(filmWalked(99))];
+  const { x: bx, y: by, hx: fx2, hy: fy2 } = filmPath(A, 99);
   const k = [];
   // straight up off you, looking down at you shrinking, then over toward the middle
-  k.push({ t: 19.5, p: [bx - fx * M(6), by - fy * M(6), M(70)], a: [bx, by, 0] });
+  k.push({ t: 19.5, p: [bx - fx2 * M(6), by - fy2 * M(6), M(70)], a: [bx, by, 0] });
   k.push({ t: 24, p: [...at(10, 0.9), M(150)], a: C(0) });
   // down into the streets, flat out along them toward the middle
   k.push({ t: 29.2, p: [...at(-5, 0.75), M(28)], a: C(20) });
@@ -91,13 +91,29 @@ function spline(keys, t, field) {
   return out;
 }
 
-// the camera on the street, ahead of you and backing away: from 4.5 m to 13 m off, 1.6 m to 5 m up, looking at your head
+// YOUR PATH: a few steps out of the door onto the pavement, then a turn south (toward the Meridian) and on down it.
+// A.sx, A.sy is the way down the street (south unless the anchor says otherwise); A.walkMax (metres) stops you short of
+// anything in the way. Returns the body's place and the way it faces.
+const OUT_M = 2.4;                     // metres out of the door before you turn
+export function filmPath(A, t, metres) {
+  const M = m2t, w = metres ?? Math.min(filmWalked(t), A.walkMax ?? 99);
+  const out = Math.min(w, OUT_M), on = Math.max(0, w - OUT_M);
+  const sx = A.sx ?? 0, sy = A.sy ?? 1;
+  const x = A.dx + A.fx * M(out) + sx * M(on), y = A.dy + A.fy * M(out) + sy * M(on);
+  // the turn's eased over the last metre out and the first along
+  const k = ss(OUT_M - 0.8, OUT_M + 0.8, w), hx = lerp(A.fx, sx, k), hy = lerp(A.fy, sy, k), hl = Math.hypot(hx, hy) || 1;
+  return { x, y, hx: hx / hl, hy: hy / hl };
+}
+
+// the camera on the street, ahead of you: held close (2.2 m off, head and shoulders) while you look round, then backing
+// away to 13 m off and 5 m up before it takes off. Always looking at your head.
+const HOLD_TO = 5.5;                   // seconds held tight before the camera starts backing out
 function streetCam(A, t) {
-  const M = m2t, w = M(filmWalked(t)), bx = A.dx + A.fx * w, by = A.dy + A.fy * w;
-  const k = ss(0, FILM_FLY_AT, t), back = M(lerp(4.5, 13, k)), up = M(lerp(1.5, 5, k * k));
+  const M = m2t, P = filmPath(A, t), bx = P.x, by = P.y, fx = P.hx, fy = P.hy;
+  const k = ss(HOLD_TO, FILM_FLY_AT, t), back = M(lerp(2.2, 13, k)), up = M(lerp(1.55, 5, k * k));
   // a little off to one side, swinging slowly across, so the door and the street behind you both get seen
-  const side = M(lerp(1.2, -2.5, k)), rx = -A.fy, ry = A.fx;
-  return { p: [bx + A.fx * back + rx * side, by + A.fy * back + ry * side, up], a: [bx, by, M(1.45 + 0.2 * k)], body: [bx, by] };
+  const side = M(lerp(0.7, -2.5, k)), rx = -fy, ry = fx;
+  return { p: [bx + fx * back + rx * side, by + fy * back + ry * side, up], a: [bx, by, M(1.45 + 0.2 * k)], body: [bx, by, Math.atan2(fy, fx)] };
 }
 
 // THE POSE AT t. A is { dx, dy (the door, tiles), fx, fy (the way out, a unit vector), cx, cy (the region's middle),

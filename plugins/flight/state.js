@@ -147,7 +147,7 @@ export const PILOT_IP = {
 // Craft flown on the continuous cockpit sim. The whole fleet is here now — the fixed-wing
 // set plus the Dragonfly (VTOL), which flies the client's dedicated hover model (collective
 // + cyclic + pedals) instead of the old modal VTOL-lift deck.
-export const CONTINUOUS_TYPES = new Set(['ac_mayfly', 'ac_mule', 'ac_leviathan', 'ac_reaper', 'ac_carcass', 'ac_dragonfly', 'ac_grasshopper', 'ac_locust', 'ac_viper', 'ac_shrike', 'ac_drake', 'ac_merlin', 'ac_hornet', 'ac_wolverine', 'ac_wraith']);
+export const CONTINUOUS_TYPES = new Set(['ac_mayfly', 'ac_mule', 'ac_leviathan', 'ac_reaper', 'ac_carcass', 'ac_dragonfly', 'ac_grasshopper', 'ac_locust', 'ac_viper', 'ac_shrike', 'ac_drake', 'ac_merlin', 'ac_hornet', 'ac_wolverine', 'ac_wraith', 'ac_hedgehog']);
 export function isContinuous(live) { return !!live && CONTINUOUS_TYPES.has(live.type?.id); }
 
 // Continuous altitude (ft) → the legacy band the consequence systems still read
@@ -814,7 +814,7 @@ export async function acquirableTypes(field) {
   const { rows } = await query(
     `SELECT id, name, class, seats, cargo_capacity, fuel_type, price_buy, price_rent_hourly, takeoff_mode, hardpoints, data
        FROM aircraft_types WHERE class <> 'wreck'${vtolOnlyField(field) ? " AND takeoff_mode = 'vtol'" : ''} ORDER BY price_buy, name`);
-  const stock = segment ? rows.filter(r => segmentOf(r) === segment) : rows;
+  const stock = segment ? rows.filter(r => segment.includes(segmentOf(r))) : rows;
   if (!Array.isArray(fuels) || !fuels.length) return stock;
   return stock.filter(r => fuels.includes(r.fuel_type));
 }
@@ -823,10 +823,12 @@ export async function acquirableTypes(field) {
 export function segmentOf(type) {
   return type?.data?.segment || (isHoverCar(type?.class) ? 'hover_car' : null);
 }
-// The one segment a field's dealer sells, or null for a field that sells whatever it can fuel.
+// The segments a field's dealer sells, or null for a field that sells whatever it can fuel. The flag is
+// one word or several split by commas: Higher Purchase's is 'hover_car, hover_bike'.
 export function dealerStockOf(field) {
   const s = field?.flags?.dealer_stock;
-  return typeof s === 'string' && s.trim() ? s.trim() : null;
+  const list = typeof s === 'string' ? s.split(',').map((w) => w.trim()).filter(Boolean) : [];
+  return list.length ? list : null;
 }
 
 // ── Live aircraft registry (in-memory; the aircraft owns its occupant set) ────

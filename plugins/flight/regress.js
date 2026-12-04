@@ -39,7 +39,7 @@ import { startTextPilot, stopTextPilot, textPilotTick, landingGrade, statusLines
 import { query } from '../../server/models/db.js';
 import { world } from '../../server/engine/world.js';
 import { isOpenTile, parkedIn } from '../../server/engine/vehicle-access.js';
-import { parkAt, underglowOf } from './state.js';
+import { parkAt, underglowOf, dealerStockOf } from './state.js';
 import { unindexAircraft, indexAircraft } from './access.js';
 import { scuttleDamage } from './scuttle.js';
 import { TYPES as FM_TYPES, SURFACES as FM_SURFACES, createState as fmCreate, step as fmStep } from '../../client/game/js/panels/flight-model.js';
@@ -386,7 +386,7 @@ async function regressBody({ run, check, getPlayer }) {
       const dealers = fields.map(f => getZone(f.id)).filter(z => z?.flags?.dealer_stock);
       for (const z of dealers) {
         const here = await acquirableTypes(z);
-        check(`${z.name} has cars to sell`, here.length > 0 && here.every(t => t.data?.segment === z.flags.dealer_stock),
+        check(`${z.name} has cars to sell`, here.length > 0 && here.every(t => dealerStockOf(z).includes(segmentOf(t))),
           here.map(t => t.id).join(',') || 'EMPTY: no aircraft_types row carries data.segment ' + z.flags.dealer_stock);
         const room = getZone(z.flags.hangar_interior_zone);
         check(`${z.name} is a room you walk into, and it names its field`,

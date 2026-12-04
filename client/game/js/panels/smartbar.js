@@ -471,10 +471,16 @@ function wireDragReorder(bar) {
 // ── Bar render ─────────────────────────────────────────────────────────────────
 // Rebuild the smart bar from the live room. Called from parseZoneInfo on every
 // look/move, so it always tracks the current room.
-export function renderSmartBar() {
+// `room`: the last look's text, parsed (parseZoneInfo). The pane is scanned when it shows the room; when something else
+// holds it (the 3D view, a cockpit), the look was never put in it, and the bar is built from the look itself. Without
+// that, a reconnect into a room already drawn in 3D left the bar with Search alone.
+let lastRoom = null;
+export function renderSmartBar(room = null) {
+  if (room) lastRoom = room;
   const bar = document.getElementById('smart-bar');
   if (!bar) return;
-  const m = scanRoom(document.getElementById('area-content'));
+  const pane = document.getElementById('area-content');
+  const m = scanRoom(pane?.querySelector('.zone-name') || !lastRoom ? pane : lastRoom);
 
   // Curated buttons first, then an auto-generated one per unrecognized affordance.
   const nodes = [];

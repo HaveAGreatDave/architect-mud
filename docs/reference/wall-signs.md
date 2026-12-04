@@ -84,3 +84,17 @@ paints each in the library's faces and hangs it in the air: the first as a title
 arc at its waist, one dead ahead dropped under it. Each panel is a dark glass field with its lettering added as
 light, painted on both faces and set `oneSided` (gl/room.js), so it reads the right way round from either side.
 The words are content, on the furniture's file.
+
+### Words in volume: `look.holo3d`
+
+Any holosign can also carry `look.holo3d: { depth, slices, layers, glitch, spin }`, and its words hang as volumes of
+light instead of flat cards: the panel's two faces `depth` metres apart, and between them `slices` faint copies
+of the letters alone (not the frame or the raster), each laid twice, the front's way and mirrored, so the words
+read from both sides and the far face is culled. `layers` is how many whole copies of the panel stand in that depth, the front one bright and each one behind it dimmer, so the words read stacked; a sign in volume has no dark plates, only light on the dark room. `glitch` (0 to 1) is how often a word jumps sideways for a frame,
+and `spin` (radians a second) is how fast the ring turns. `holoVolume` in room-holosign.js clamps them. The
+Uplifter in the Lattice is the first: `{ "depth": 0.05, "slices": 48, "layers": 4, "glitch": 0.42, "spin": 0.13 }`.
+
+Tune a new sign in [tools/sandbox/holo-words-3d.html](../../tools/sandbox/holo-words-3d.html), whose sliders are
+the same four numbers, then copy them onto the file. A city advert takes it the same way; it needs no code. The
+slices all share one texture per word (a decal's `tex`, gl/room.js) and neighbouring slices draw as one call, so
+48 slices cost two draws a word, not 96.

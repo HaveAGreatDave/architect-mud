@@ -13,6 +13,7 @@
 import { compileShader } from '/client/game/js/panels/gl/programs.js';
 import { perspective as perspective4, lookAt as lookAt4, UP_Z } from '/client/game/js/panels/gl/core/mat4.js';
 import { shapeModelRegistry, captureModelMesh } from '/client/game/js/panels/windshield.js';
+import { compileMesh, validateMesh } from '/client/shared/vehicle-mesh.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -122,6 +123,13 @@ const S = {
   mode: 'ghost',                // ghost | ref | game | side
   wire: false,
   cam: { yaw: -0.7, pitch: 0.45, dist: 3 },
+  len: 1,                       // with no model, the reference's length in mesh units
+  view: 'persp',                // persp | side | top | front (the last three flat)
+  sec: false, secAt: 0,         // the section cut, as a fraction of the reference's length from its middle
+  vehicles: null,               // mesh rows from /api/vehicles, read once a vehicle is picked
+  vehStamp: 0,                  // that mesh file's mtime, so an edit in the mesh editor shows here
+  draft: null,                  // the loft made from the reference (params of a mesh)
+  opened: { mesh: null, pic: null }, // what was opened by hand, for Keep
 };
 window.__meshRef = S;
 
@@ -132,29 +140,50 @@ function bbox(tris) {
 }
 
 // The reference placed in the game model's frame. Fit stands it on the model's footprint centre and
-// scales it to the model's height; with no model it is scaled to a unit height.
+// scales it to a building's height or a vehicle's length (a vehicle's height is mostly what hangs
+// under it); with no model it's scaled to the length slider, in mesh units, on the origin.
+// The turn is applied before the fit, so a reference lying across the model fits its length once turned.
+const isVehicleKey = (key) => key.startsWith('vehicle:') || key === 'draft';
 function placedRef() {
   if (!S.refTris || !S.refTris.length) return [];
-  const rb = bbox(S.refTris);
-  let k = 1 / Math.max(1e-6, rb.size[2]), cx = 0, cy = 0, z0 = 0;
+  const c = Math.cos(S.yaw), s = Math.sin(S.yaw);
+  const turned = S.refTris.map(([x, y, z]) => [c * x - s * y, s * x + c * y, z]);
+  const rb = bbox(turned);
+  let k = S.len / Math.max(1e-6, rb.size[0]), cx = 0, cy = 0, z0 = -rb.size[2] * k / 2;
   if (S.gameTris && S.gameTris.length && S.fit) {
     const gb = bbox(S.gameTris);
-    k = gb.size[2] / Math.max(1e-6, rb.size[2]);
+    k = isVehicleKey(S.gameKey) ? gb.size[0] / Math.max(1e-6, rb.size[0]) : gb.size[2] / Math.max(1e-6, rb.size[2]);
     [cx, cy, z0] = [gb.mid[0], gb.mid[1], gb.lo[2]];
   }
   k *= S.scale;
-  const c = Math.cos(S.yaw), s = Math.sin(S.yaw);
   const side = S.mode === 'side' && S.gameTris ? bbox(S.gameTris).size[0] * 1.15 : 0;
-  return S.refTris.map(([x, y, z]) => {
-    const X = (x - rb.mid[0]) * k, Y = (y - rb.mid[1]) * k;
-    return [c * X - s * Y + cx + S.ox + side, s * X + c * Y + cy + S.oy, (z - rb.lo[2]) * k + z0 + S.oz];
-  });
+  return turned.map(([x, y, z]) => [(x - rb.mid[0]) * k + cx + S.ox + side, (y - rb.mid[1]) * k + cy + S.oy, (z - rb.lo[2]) * k + z0 + S.oz]);
+}
+// A vehicle mesh's faces as triangles in this page's frame. The mesh frame is f fore, g right, h up;
+// here x is fore and y is left, so g is negated to keep the handedness.
+function meshTris(params) {
+  const { faces } = compileMesh(params);
+  const tris = [], P = (q) => [q[0], -q[1], q[2]];
+  for (const f of faces) for (let i = 1; i + 1 < f.p.length; i++) tris.push(P(f.p[0]), P(f.p[i]), P(f.p[i + 1]));
+  return tris;
 }
 
-function loadGame(key) {
+async function loadVehicles() {
+  const j = await (await fetch('/api/vehicles')).json();
+  S.vehicles = new Map((j.rows || []).filter((r) => r.doc?.kind === 'mesh').map((r) => [r.doc.id, r]));
+  return S.vehicles;
+}
+
+async function loadGame(key) {
   S.gameKey = key;
   S.gameTris = null;
   if (!key) return;
+  if (key === 'draft') { if (S.draft) S.gameTris = meshTris(S.draft); return; }
+  if (key.startsWith('vehicle:')) {
+    const row = (S.vehicles || await loadVehicles()).get(key.slice(8));
+    if (row) S.gameTris = meshTris(row.doc.params);
+    return;
+  }
   const row = shapeModelRegistry().find((r) => r.key === key);
   if (!row) return;
   const faces = captureModelMesh(row.m, { fh: 0.4, h: 1, seed: 3 });
@@ -169,6 +198,178 @@ async function loadRef(r) {
   setRefFrom(r.mesh, res);
   showImage(r.image ? `/mesh-refs/${encodeURIComponent(r.name)}/${encodeURIComponent(r.image)}` : null);
   $('meta').textContent = Object.keys(r.meta || {}).length ? JSON.stringify(r.meta, null, 1) : '';
+  S.opened = { mesh: null, pic: null };
+  $('keepBox').hidden = true;
+  await restoreFit(r.name);
+}
+
+// ---------------------------------------------------------------- a reference's own files
+
+// Where the reference sits over its model is kept beside it (fit.json), so opening it again, here
+// or from a link, puts it back where it was left.
+const FIT_KEYS = ['fit', 'len', 'scale', 'yaw', 'ox', 'oy', 'oz'];
+const SLIDER = { len: 'len', scale: 'scale', yaw: 'yaw', ox: 'ox', oy: 'oy', oz: 'oz' };
+async function restoreFit(name) {
+  S.restoring = true;
+  try {
+    const [fit, draft] = await Promise.all(['fit', 'draft'].map((w) => fetch(`/api/mesh-refs/file?name=${encodeURIComponent(name)}&which=${w}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+    if (fit) {
+      for (const k of FIT_KEYS) if (fit[k] != null) S[k] = fit[k];
+      $('fit').checked = S.fit;
+      for (const [k, id] of Object.entries(SLIDER)) { $(id).value = k === 'yaw' ? S.yaw * 180 / Math.PI : S[k]; $(id + 'Out').textContent = (+$(id).value).toFixed(2); }
+    }
+    S.draft = draft && draft.parts ? draft : null;
+    $('draftSave').disabled = $('draftCopy').disabled = !S.draft;
+    // A saved placement brings its model back; with none, whatever is picked (or linked) stays.
+    const want = fit ? fit.model ?? '' : S.gameKey;
+    if (want !== S.gameKey && (want === '' || [...$('model').options].some((o) => o.value === want))) {
+      $('model').value = want; await loadGame(want);
+    } else if (S.gameKey === 'draft') await loadGame('draft');
+    $('fitSaved').textContent = fit ? 'placement restored' : '';
+  } finally { S.restoring = false; }
+  frame();
+}
+let fitTimer = 0;
+function saveFit() {
+  if (S.restoring || !S.ref) return;
+  clearTimeout(fitTimer);
+  const name = S.ref.name;
+  fitTimer = setTimeout(async () => {
+    const body = { model: S.gameKey };
+    for (const k of FIT_KEYS) body[k] = S[k];
+    const r = await fetch(`/api/mesh-refs/file?name=${encodeURIComponent(name)}&which=fit`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    $('fitSaved').textContent = r?.ok ? 'placement saved' : 'placement not saved';
+  }, 500);
+}
+
+// Keep: a reference opened by hand, copied into tools/mesh-gen/out/<name>/ so it's in the list.
+async function keep() {
+  const name = $('keepName').value.trim(), force = $('keepForce').checked ? '1' : '0';
+  const { mesh, pic } = S.opened;
+  if (!mesh) return;
+  const put = (f, file) => fetch(`/api/mesh-refs/save?name=${encodeURIComponent(name)}&file=${encodeURIComponent(file)}&force=${force}`, { method: 'POST', body: f })
+    .then(async (r) => (r.ok ? null : (await r.json().catch(() => ({}))).error || r.statusText));
+  const meshFile = (mesh.name || 'mesh.obj').replace(/[^A-Za-z0-9_.-]+/g, '-');
+  let err = await put(mesh, meshFile);
+  if (!err && pic) err = await put(pic, 'source.' + (EXT[pic.type] || 'png'));
+  if (err) { $('status').textContent = 'Keep: ' + err; return; }
+  await refreshRefs();
+  const r = S.refs.find((x) => x.name === name);
+  if (r) { $('ref').value = name; await loadRef(r); saveFit(); }
+  $('status').textContent = `kept as tools/mesh-gen/out/${name}/`;
+}
+
+// ---------------------------------------------------------------- sections and the loft
+
+// Where a plane x = at cuts a triangle list: one segment per triangle that crosses it.
+function slice(tris, at) {
+  const segs = [];
+  for (let i = 0; i + 2 < tris.length; i += 3) {
+    const pts = [];
+    for (const [a, b] of [[tris[i], tris[i + 1]], [tris[i + 1], tris[i + 2]], [tris[i + 2], tris[i]]]) {
+      const da = a[0] - at, db = b[0] - at;
+      if ((da < 0) === (db < 0) || da === db) continue;
+      const t = da / (da - db);
+      pts.push([at, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+    }
+    if (pts.length >= 2) segs.push(pts[0], pts[1]);
+  }
+  return segs;
+}
+
+// A section's size in the loft's terms: half-width rg about the centreline, the top and bottom
+// about cz, and how boxy it is, read from its width near the top (an ellipse is 0.6 of its widest
+// there, a box all of it).
+function sectionStats(segs) {
+  if (segs.length < 2) return null;
+  let rg = 0, top = -Infinity, bot = Infinity;
+  for (const p of segs) { rg = Math.max(rg, Math.abs(p[1])); top = Math.max(top, p[2]); bot = Math.min(bot, p[2]); }
+  const cz = (top + bot) / 2, rvT = top - cz, rvB = cz - bot;
+  const zq = cz + 0.8 * rvT;
+  let w = 0;
+  for (let i = 0; i + 1 < segs.length; i += 2) {
+    const a = segs[i], b = segs[i + 1];
+    if ((a[2] - zq) * (b[2] - zq) > 0 || a[2] === b[2]) continue;
+    const t = (zq - a[2]) / (b[2] - a[2]);
+    w = Math.max(w, Math.abs(a[1] + (b[1] - a[1]) * t));
+  }
+  const boxy = rg > 0 ? Math.max(0, Math.min(1, (w / rg - 0.6) / 0.4)) : 0.5;
+  return { rg, top, bot, cz, rvT, rvB, boxy };
+}
+
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+// The cut's position as an x, from the placed reference's own length.
+function secX() {
+  const P = placedRef();
+  if (!P.length) return 0;
+  const b = bbox(P);
+  return b.mid[0] + S.secAt * b.size[0];
+}
+
+function showSection() {
+  const out = $('secOut');
+  if (!S.sec) { out.textContent = ''; return; }
+  const x = secX();
+  const fmt = (st) => (st ? `rg ${st.rg.toFixed(3)}  top ${st.top.toFixed(3)}  bot ${st.bot.toFixed(3)}  boxy ${st.boxy.toFixed(2)}` : 'nothing here');
+  const ref = sectionStats(slice(placedRef(), x));
+  const game = S.gameTris ? sectionStats(slice(S.gameTris, x)) : null;
+  out.textContent = `f ${x.toFixed(3)}\nref   ${fmt(ref)}` + (S.gameTris ? `\nmodel ${fmt(game)}` : '');
+}
+
+// The reference's profile at evenly spaced stations, nose (+f) to tail, with the model's beside it.
+function profile(n) {
+  const P = placedRef();
+  if (!P.length) return [];
+  const b = bbox(P), rows = [];
+  const lo = b.lo[0] + b.size[0] * 0.02, hi = b.hi[0] - b.size[0] * 0.02;
+  for (let i = 0; i < n; i++) {
+    const f = hi - (hi - lo) * i / Math.max(1, n - 1);
+    rows.push({ f, ref: sectionStats(slice(P, f)), model: S.gameTris ? sectionStats(slice(S.gameTris, f)) : null });
+  }
+  return rows;
+}
+
+// A loft through the reference's sections: one super-ellipse station per slice, in the model's units.
+function makeDraft() {
+  const n = +$('dStations').value, sides = +$('dSides').value;
+  const stations = profile(n).filter((r) => r.ref).map(({ f, ref }) => ({
+    f: r3(f), rg: r3(ref.rg), rvT: r3(ref.rvT), rvB: r3(ref.rvB), cz: r3(ref.cz), boxy: r3(ref.boxy),
+  }));
+  const out = $('draftOut');
+  if (stations.length < 2) { out.textContent = 'The reference needs placing first: nothing to slice.'; return; }
+  const name = S.ref?.name || 'reference';
+  const draft = {
+    name: 'Draft from ' + name,
+    note: 'A block-out lofted through the reference ' + name + ' by the Modelshop\'s Reference page. Not a game model.',
+    parts: [{ kind: 'loft', name: 'body', sides, section: 'super', role: 'body', shade: { base: 0.6, amp: 0.36 }, stations,
+      capFore: { kind: 'flat', sh: 0.7 }, capAft: { kind: 'flat', sh: 0.45 } }],
+  };
+  const v = validateMesh(draft, 'draft');
+  if (v.errors?.length) { out.textContent = v.errors.join('\n'); return; }
+  S.draft = draft;
+  $('draftSave').disabled = $('draftCopy').disabled = false;
+  out.textContent = `${stations.length} stations, ${meshTris(draft).length / 3 | 0} triangles. Ghosting the reference over it.`;
+  const model = $('model');
+  model.value = 'draft';
+  S.gameKey = 'draft'; S.gameTris = meshTris(draft);
+  // The draft is in the reference's own placement, so fitting to it again would only rescale it to itself.
+  S.fit = false; $('fit').checked = false;
+  S.mode = 'ghost';
+  for (const o of document.querySelectorAll('[data-mode]')) o.classList.toggle('on', o.dataset.mode === 'ghost');
+  frame();
+}
+
+async function saveDraft() {
+  if (!S.draft) return;
+  if (!S.ref) { $('draftOut').textContent = 'Keep the reference first: the draft is saved beside it.'; return; }
+  const r = await fetch(`/api/mesh-refs/file?name=${encodeURIComponent(S.ref.name)}&which=draft`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(S.draft) }).catch(() => null);
+  $('draftOut').textContent = r?.ok ? `saved tools/mesh-gen/out/${S.ref.name}/draft.json` : 'the draft was not saved';
+}
+
+async function copyText(text, what) {
+  try { await navigator.clipboard.writeText(text); $('draftOut').textContent = what + ' copied.'; }
+  catch { $('draftOut').textContent = text; }
 }
 
 async function setRefFrom(name, resOrFile) {
@@ -261,8 +462,20 @@ function draw() {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(prog);
   const { yaw, pitch, dist } = S.cam;
-  const eye = [target[0] + dist * Math.cos(pitch) * Math.cos(yaw), target[1] + dist * Math.cos(pitch) * Math.sin(yaw), target[2] + dist * Math.sin(pitch)];
-  const M = mul(perspective(0.8, w / Math.max(1, h), dist * 0.01, dist * 20), lookAt(eye, target));
+  let M;
+  if (S.view === 'persp') {
+    const eye = [target[0] + dist * Math.cos(pitch) * Math.cos(yaw), target[1] + dist * Math.cos(pitch) * Math.sin(yaw), target[2] + dist * Math.sin(pitch)];
+    M = mul(perspective(0.8, w / Math.max(1, h), dist * 0.01, dist * 20), lookAt(eye, target));
+  } else {
+    // Flat views, for reading proportions: side looks along -y (nose to the right), top down z
+    // (nose up the screen), front along -x at the nose.
+    const D = { side: [[0, -dist, 0], UP_Z], top: [[0, 0, dist], [1, 0, 0]], front: [[dist, 0, 0], UP_Z] }[S.view];
+    const eye = [target[0] + D[0][0], target[1] + D[0][1], target[2] + D[0][2]];
+    const V = [...lookAt4(eye, target, D[1])];
+    const hh = dist * 0.33, hw = hh * w / Math.max(1, h), n = dist * 0.01, f = dist * 20;
+    const O = [1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1];
+    M = mul(O, V);
+  }
   gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'uM'), false, M);
   const uC = gl.getUniformLocation(prog, 'uC'), uFlat = gl.getUniformLocation(prog, 'uFlat');
   const aP = gl.getAttribLocation(prog, 'aP'), aN = gl.getAttribLocation(prog, 'aN');
@@ -291,6 +504,20 @@ function draw() {
     if (S.wire) pass(rb, [1, 0.8, 0.5, 0.35], true, true);
     gl.depthMask(true);
   }
+  // The section cut: the reference's outline in orange, the model's in blue, over everything.
+  if (S.sec) {
+    const x = secX();
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    const asLines = (name, segs) => {
+      // upload() wants triangles; a segment as a degenerate triangle draws its one real edge twice.
+      const tris = [];
+      for (let i = 0; i + 1 < segs.length; i += 2) tris.push(segs[i], segs[i + 1], segs[i]);
+      return upload(name, tris);
+    };
+    if (S.refTris) pass(asLines('secRef', slice(placedRef(), x)), [1, 0.62, 0.2, 1], true, true);
+    if (S.gameTris && S.mode !== 'ref') pass(asLines('secGame', slice(S.gameTris, x)), [0.45, 0.8, 1, 1], true, true);
+    gl.enable(gl.DEPTH_TEST);
+  }
 }
 
 // ---------------------------------------------------------------- controls
@@ -312,8 +539,12 @@ addEventListener('resize', draw);
 function loadFiles(files) {
   let n = 0;
   for (const f of files) {
-    if (/\.(glb|obj)$/i.test(f.name)) { S.ref = null; $('ref').value = ''; $('meta').textContent = ''; setRefFrom(f.name, f); n++; }
-    else if (/^image\//.test(f.type)) { showImage(URL.createObjectURL(f)); setPicture(f); n++; }
+    if (/\.(glb|obj)$/i.test(f.name)) { S.ref = null; $('ref').value = ''; $('meta').textContent = ''; S.opened.mesh = f; setRefFrom(f.name, f); n++; }
+    else if (/^image\//.test(f.type)) { showImage(URL.createObjectURL(f)); setPicture(f); S.opened.pic = f; n++; }
+  }
+  if (S.opened.mesh && !S.ref) {
+    $('keepBox').hidden = false;
+    if (!$('keepName').value) $('keepName').value = S.opened.mesh.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 64) || 'ref';
   }
   return n;
 }
@@ -379,6 +610,9 @@ async function refreshRefs() {
 function loadText(text) {
   if (!/^\s*v\s/m.test(text) || !/^\s*f\s/m.test(text)) return false;
   S.ref = null; $('ref').value = ''; $('meta').textContent = '';
+  S.opened.mesh = new File([text], 'pasted.obj', { type: 'text/plain' });
+  $('keepBox').hidden = false;
+  if (!$('keepName').value) $('keepName').value = 'pasted';
   setRefFrom('pasted.obj', { text: async () => text });
   return true;
 }
@@ -416,9 +650,33 @@ async function pasteButton() {
 
 function bindRange(id, key, k = 1) {
   const el = $(id), out = $(id + 'Out');
-  const set = () => { S[key] = +el.value * k; if (out) out.textContent = (+el.value).toFixed(2); draw(); };
-  el.addEventListener('input', set);
+  const set = () => { S[key] = +el.value * k; if (out) out.textContent = (+el.value).toFixed(2); showSection(); draw(); };
+  el.addEventListener('input', () => { set(); saveFit(); });
   set();
+}
+
+function setView(v) {
+  S.view = v;
+  for (const o of document.querySelectorAll('[data-view]')) o.classList.toggle('on', o.dataset.view === v);
+  draw();
+}
+
+// A vehicle mesh edited in the mesh editor (or by hand) is drawn again here when its file changes.
+async function pollVehicle() {
+  setTimeout(pollVehicle, 1500);
+  if (document.hidden || !S.gameKey.startsWith('vehicle:')) return;
+  const file = 'mesh_' + S.gameKey.slice(8) + '.json';
+  try {
+    const st = (await (await fetch('/api/vehicles/stamp')).json()).stamps || {};
+    if (!st[file] || st[file] === S.vehStamp) return;
+    const first = !S.vehStamp;
+    S.vehStamp = st[file];
+    if (first) return;
+    await loadVehicles();
+    await loadGame(S.gameKey);
+    showSection(); draw();
+    $('status').textContent = 'reloaded ' + file;
+  } catch { /* the server is gone */ }
 }
 
 async function init() {
@@ -433,15 +691,44 @@ async function init() {
   watchJob(); // a run started before a reload is still going
   sel.addEventListener('change', () => { const r = S.refs.find((x) => x.name === sel.value); if (r) loadRef(r); });
   model.append(new Option('(no game model)', ''));
-  for (const r of shapeModelRegistry()) model.append(new Option(r.key, r.key));
-  model.addEventListener('change', () => { loadGame(model.value); frame(); });
+  model.append(new Option('draft (the loft made here)', 'draft'));
+  const veh = document.createElement('optgroup'); veh.label = 'Vehicles';
+  try { for (const id of [...(await loadVehicles()).keys()].sort()) veh.append(new Option(id, 'vehicle:' + id)); } catch { /* no server list */ }
+  const bld = document.createElement('optgroup'); bld.label = 'Buildings';
+  for (const r of shapeModelRegistry()) bld.append(new Option(r.key, r.key));
+  model.append(veh, bld);
+  model.addEventListener('change', async () => { S.vehStamp = 0; await loadGame(model.value); frame(); showSection(); saveFit(); });
+  for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
+  canvas.addEventListener('pointerdown', () => { if (S.view !== 'persp') setView('persp'); });
+  bindRange('len', 'len');
+  $('turn90').addEventListener('click', () => {
+    let d = Math.round(S.yaw * 180 / Math.PI) + 90; if (d > 180) d -= 360;
+    $('yaw').value = d; $('yaw').dispatchEvent(new Event('input')); frame();
+  });
+  $('sec').addEventListener('change', (e) => { S.sec = e.target.checked; showSection(); draw(); });
+  bindRange('secAt', 'secAt');
+  $('dStations').addEventListener('input', (e) => { $('dStationsOut').textContent = e.target.value; });
+  $('dSides').addEventListener('input', (e) => { $('dSidesOut').textContent = e.target.value; });
+  $('dStationsOut').textContent = $('dStations').value; $('dSidesOut').textContent = $('dSides').value;
+  $('draft').addEventListener('click', makeDraft);
+  $('draftSave').addEventListener('click', saveDraft);
+  $('draftCopy').addEventListener('click', () => S.draft && copyText(JSON.stringify(S.draft.parts[0], null, 1), 'The loft part'));
+  $('profCopy').addEventListener('click', () => {
+    const rows = profile(+$('dStations').value).map(({ f, ref, model: m }) => ({
+      f: r3(f), ref: ref && { rg: r3(ref.rg), top: r3(ref.top), bot: r3(ref.bot), boxy: r3(ref.boxy) },
+      ...(S.gameTris ? { model: m && { rg: r3(m.rg), top: r3(m.top), bot: r3(m.bot), boxy: r3(m.boxy) } } : {}),
+    }));
+    copyText(JSON.stringify({ reference: S.ref?.name || null, model: S.gameKey || null, stations: rows }, null, 1), 'The profile');
+  });
+  $('keep').addEventListener('click', keep);
+  pollVehicle();
   for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => {
     S.mode = b.dataset.mode;
     for (const o of document.querySelectorAll('[data-mode]')) o.classList.toggle('on', o === b);
     frame();
   });
   $('wire').addEventListener('change', (e) => { S.wire = e.target.checked; draw(); });
-  $('fit').addEventListener('change', (e) => { S.fit = e.target.checked; frame(); });
+  $('fit').addEventListener('change', (e) => { S.fit = e.target.checked; frame(); showSection(); saveFit(); });
   bindRange('scale', 'scale');
   bindRange('yaw', 'yaw', Math.PI / 180);
   bindRange('ox', 'ox'); bindRange('oy', 'oy'); bindRange('oz', 'oz');
@@ -450,13 +737,18 @@ async function init() {
   $('file').addEventListener('change', (e) => { loadFiles(e.target.files); e.target.value = ''; });
   $('paste').addEventListener('click', pasteButton);
   const q = new URLSearchParams(location.search);
-  if (q.get('model')) { model.value = q.get('model'); loadGame(model.value); }
+  if (q.get('model')) { model.value = q.get('model'); await loadGame(model.value); }
   const pick = q.get('ref') && S.refs.find((r) => r.name === q.get('ref'));
   if (pick) { sel.value = pick.name; await loadRef(pick); } else frame();
   if (window.msNav) {
-    msNav.shortcuts([{ keys: ['F'], does: 're-frame' }]);
+    msNav.shortcuts([{ keys: ['F'], does: 're-frame' }, { keys: ['1', '2', '3', '4'], does: '3D, side, top, front' }]);
   }
-  addEventListener('keydown', (e) => { if (e.key === 'f' && !e.ctrlKey && e.target === document.body) frame(); });
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.target !== document.body) return;
+    if (e.key === 'f') frame();
+    const v = { 1: 'persp', 2: 'side', 3: 'top', 4: 'front' }[e.key];
+    if (v) setView(v);
+  });
 }
 
 S.shot = async (name = 'mesh-ref') => {

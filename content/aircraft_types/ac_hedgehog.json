@@ -1,0 +1,26 @@
+{
+  "altitude_ceiling": 2,
+  "cargo_capacity": 8,
+  "class": "hedgehog",
+  "cruise_speed": 3,
+  "data": {
+    "feel": "Three freight discs under a body of plate, and one seat. Quick to turn and quick to tire you, and you feel the weather on your face.",
+    "maker": "Brakk Motor Works",
+    "segment": "hover_bike"
+  },
+  "engines": 1,
+  "fuel_burn_base": 1.1,
+  "fuel_capacity": 500,
+  "fuel_type": "charge",
+  "handling": 3,
+  "hardpoints": 0,
+  "hull_hp": 9,
+  "id": "ac_hedgehog",
+  "max_takeoff_weight": 60,
+  "name": "Hedgehog",
+  "noise": 3,
+  "price_buy": 9500,
+  "price_rent_hourly": 130,
+  "seats": 1,
+  "takeoff_mode": "vtol"
+}

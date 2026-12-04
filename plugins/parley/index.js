@@ -139,7 +139,12 @@ function onSay({ player, text, zoneId, broadcast, parleyHandled }) {
   if (!npc) {
     // Two of them talking about something in here: your line may be your opinion on it.
     const j = joinAndSay(player, text, zoneId, broadcast, toRoom, { canTalk });
-    if (j) remember(player, j.npc, j.out.ended);
+    if (j) { remember(player, j.npc, j.out.ended); return; }
+    // Alone in here with one person who talks: a line to the room is a line to them.
+    const here = getZoneNpcs(zoneId).filter(canTalk);
+    if (here.length !== 1) return;
+    const res = talkInCompany(player, here[0], text, broadcast);
+    if (res) toRoom(here[0], res.out.line, zoneId, broadcast, null);
     return;
   }
   const res = talkInCompany(player, npc, text, broadcast);

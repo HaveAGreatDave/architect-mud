@@ -9,8 +9,10 @@ import { texture2D } from './core/texture.js';
 
 // a distance in metres the lens holds instead of autofocusing on the middle of the picture (0: autofocus). Set by
 // whatever is the subject of the shot, the X-90 in your hand (freelook-view.js owHeldPodium), and cleared when it's gone.
-let fixM = 0;
-export function setGlassFocus(m) { fixM = m > 0 ? m : 0; }
+let fixM = 0, fixW = 1;
+// `look` 0..1: how squarely you're looking at the subject. The lens is strong on it only while you look at it, and lets
+// go as you look away, so the rest of the room never goes soft just because the subject is in the corner of your eye.
+export function setGlassFocus(m, look = 1) { fixM = m > 0 ? m : 0; fixW = fixM ? Math.max(0, Math.min(1, look)) : 1; }
 export function createGlassDof(gl, { phone = false } = {}) {
   let FOCUS, LENS;
   try {
@@ -65,7 +67,9 @@ export function createGlassDof(gl, { phone = false } = {}) {
       gl.uniform1i(LENS.u('uScene'), 0); gl.uniform1i(LENS.u('uDepth'), 1); gl.uniform1i(LENS.u('uFocus'), 2);
       gl.uniform1f(LENS.u('uNear'), near); gl.uniform1f(LENS.u('uFar'), far);
       const k = H / 900;
-      gl.uniform1f(LENS.u('uK'), 20 * k * strength); gl.uniform1f(LENS.u('uMax'), Math.min(phone ? 10 : 18, 16 * k));
+      // held on a subject the blur is capped low: the background eases off, it doesn't smear
+      const cap = fixM ? 5 * fixW : 18;
+      gl.uniform1f(LENS.u('uK'), 20 * k * strength * fixW); gl.uniform1f(LENS.u('uMax'), Math.min(phone ? 10 : cap, 16 * k, cap));
       gl.uniform1i(LENS.u('uTaps'), phone ? 20 : 40);
       gl.uniform2f(LENS.u('uTx'), 1 / W, 1 / H);
       gl.uniform2f(LENS.u('uBand'), 0, 0); gl.uniform1f(LENS.u('uSharp'), 0);

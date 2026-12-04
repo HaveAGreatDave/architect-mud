@@ -11,6 +11,7 @@
     "north": "zone_the_collapse"
   },
   "flags": {
+    "relog_to": "zone_the_inbetween",
     "always_lit": true,
     "building_name": "The Broadcast",
     "instance": "intro",

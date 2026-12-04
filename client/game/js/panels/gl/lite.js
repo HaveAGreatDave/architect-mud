@@ -31,13 +31,32 @@ const chunks = new Map();   // 'cx,cy' → { state, tiles: Map('x,y' → tile), 
 const tiles = new Map();    // 'x,y' → tile, for every loaded chunk
 const stats = { chunks: 0, tiles: 0, decodeMs: 0, failed: 0, faceHits: 0, faceMisses: 0, missKeys: [] };
 
+// A failed fetch is tried again after 1 s, 2 s, 4 s ... up to 30 s, with some jitter, for as long
+// as the window wants it. Without this one network blip left an area drawn wrong (or the whole bake
+// off) until a reload. While it waits the frame is plain GLASS 2, so nothing is ever missing.
+const backoff = (n) => Math.min(30000, 1000 * 2 ** Math.min(n, 5)) * (0.75 + Math.random() * 0.5);
+// At most this many chunk fetches at once, nearest first, so the chunk under the window isn't queued
+// behind the outer ring.
+const MAX_INFLIGHT = 4;
+let inflight = 0;
+let indexTries = 0, indexRetryAt = 0;
+
 function loadIndex() {
-  if (indexState !== 'idle') return;
+  if (indexState !== 'idle' || performance.now() < indexRetryAt) return;
   indexState = 'loading';
-  fetch(new URL('index.json', BASE)).then((r) => (r.ok ? r.json() : null)).then((j) => {
+  fetch(new URL('index.json', BASE)).then((r) => {
+    // A 404 is a deploy with no bake: nothing to retry, every tile draws from its arm.
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then((j) => {
     index = j && Array.isArray(j.chunks) ? new Set(j.chunks.map((c) => c.cx + ',' + c.cy)) : new Set();
     indexState = 'ready';
-  }).catch(() => { index = new Set(); indexState = 'ready'; });
+  }).catch((e) => {
+    indexState = 'idle';
+    indexRetryAt = performance.now() + backoff(indexTries++);
+    console.warn('[glass lite] index did not load, retrying:', e && e.message || e);
+  });
 }
 
 // Faces in tileMesh's shape: the UVs and bevel distances it adds, and the strip's two summaries.
@@ -55,9 +74,12 @@ function finishFaces(faces) {
 
 function loadChunk(cx, cy) {
   const ck = cx + ',' + cy;
-  if (chunks.has(ck) || !index || !index.has(ck)) return;
-  const ch = { state: 'loading', tiles: new Map(), arts: [], tex: [] };
-  chunks.set(ck, ch);
+  if (!index || !index.has(ck) || inflight >= MAX_INFLIGHT) return;
+  let ch = chunks.get(ck);
+  if (ch && (ch.state !== 'failed' || performance.now() < ch.retryAt)) return;
+  if (!ch) { ch = { state: 'loading', tiles: new Map(), arts: [], tex: [], tries: 0, retryAt: 0 }; chunks.set(ck, ch); }
+  ch.state = 'loading';
+  inflight++;
   fetch(new URL(chunkName(cx, cy), BASE)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).then((buf) => {
     const t0 = performance.now();
     const dc = decodeChunk(buf, finishFaces);
@@ -69,7 +91,10 @@ function loadChunk(cx, cy) {
     }
     ch.state = 'ready';
     stats.chunks++; stats.tiles += dc.tiles.length; stats.decodeMs += performance.now() - t0;
-  }).catch((e) => { ch.state = 'failed'; stats.failed++; console.warn('[glass lite] chunk ' + ck + ' did not load:', e && e.message || e); });
+  }).catch((e) => {
+    ch.state = 'failed'; ch.retryAt = performance.now() + backoff(ch.tries++); stats.failed++;
+    console.warn('[glass lite] chunk ' + ck + ' did not load (try ' + ch.tries + '), retrying:', e && e.message || e);
+  }).finally(() => { inflight--; });
 }
 
 // A chunk's artwork, baked on first use. Null where the recipe bakes nothing on this device.
@@ -269,8 +294,18 @@ export async function liteReady(centres, timeoutMs = 20000) {
 export function liteView(wcx, wcy) {
   if (indexState !== 'ready') { loadIndex(); return null; }
   const [a0, b0] = chunkOf(wcx - REACH, wcy - REACH), [a1, b1] = chunkOf(wcx + REACH, wcy + REACH);
-  for (let cy = b0; cy <= b1; cy++) for (let cx = a0; cx <= a1; cx++) loadChunk(cx, cy);
   const [cx, cy] = chunkOf(Math.round(wcx), Math.round(wcy));
+  // Nearest first, in rings out from the centre chunk, so the fetch cap serves the ground underfoot.
+  if (inflight < MAX_INFLIGHT) {
+    const rmax = Math.max(cx - a0, a1 - cx, cy - b0, b1 - cy);
+    for (let r = 0; r <= rmax && inflight < MAX_INFLIGHT; r++) {
+      for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+        if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== r) continue;
+        if (x < a0 || x > a1 || y < b0 || y > b1) continue;
+        loadChunk(x, y);
+      }
+    }
+  }
   const here = chunks.get(cx + ',' + cy);
   // A window over a chunk the bake doesn't have (open country, the void) has nothing to wait for.
   if (here && here.state === 'loading') return null;

@@ -49,14 +49,14 @@ function podLamp(r, W, ang) {
     room.lampsNow = Object.assign(() => { const l = base(); return room.podLamp ? [...l, room.podLamp] : l; }, { __pod: true });
   }
   const { stand: S, h } = GEARPOD, y1 = S + h;
-  const k = pod.empty ? 0.35 : 0.5 + 2.2 * Math.min(1, ang / OPEN_DEG);
+  const k = pod.empty ? 0.15 : 0.25 + 0.9 * Math.min(1, ang / OPEN_DEG);
   room.podLamp = { p: W(0, y1 + 0.32, 0.18), annex: false, k, tint: [0.75, 1.15, 1.45] };
 }
 
 function drawPod(b, W, ang, bag) {
   const { quad, lin, MAT } = mesh;
   const { stand: S, w, d, h } = GEARPOD, y1 = S + h, hw = w / 2, hd = d / 2;
-  const pearl = lin('#e9eef2'), chrome = lin('#d3d9e0'), cyan = lin('#3fe2ff'), canvas = lin('#8a7a56'), ink = lin('#1c1a16');
+  const seam = lin('#5f8f99'), pearl = lin('#e9eef2'), chrome = lin('#d3d9e0'), cyan = lin('#3fe2ff'), canvas = lin('#8a7a56'), ink = lin('#1c1a16');
   // a box from local corners, its points run through `T` first (the lid's hinge); normals from the face itself
   const cross = (a, c, o) => { const u = [a[0] - o[0], a[1] - o[1], a[2] - o[2]], v = [c[0] - o[0], c[1] - o[1], c[2] - o[2]]; const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; return n.map((k) => k / l); };
   const boxT = (x0, x1, ya, yb, z0, z1, col, mat, T = (q) => q) => {
@@ -68,7 +68,7 @@ function drawPod(b, W, ang, bag) {
   };
   // the underlight: a cyan strip round the underside of the pod's body, and a pool of it on the floor under the
   // stand, brightest in the middle and fading out in three rings
-  if (S > 0.02) {
+  if (false && S > 0.02) {   // off (2026-12-04): too bright; the pod is moulded plastic now
     const ys = S - 0.012;
     for (const [p, q, r2, t2] of [[-hw + 0.02, hw - 0.02, -hd + 0.02, -hd + 0.03], [-hw + 0.02, hw - 0.02, hd - 0.03, hd - 0.02], [-hw + 0.02, -hw + 0.03, -hd + 0.03, hd - 0.03], [hw - 0.03, hw - 0.02, -hd + 0.03, hd - 0.03]])
       boxT(p, q, ys, ys + 0.008, r2, t2, cyan, MAT.EMISSIVE);
@@ -99,13 +99,13 @@ function drawPod(b, W, ang, bag) {
   const a = -ang * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), hy = y1, hz = -hd;
   const T = ([x, y, z]) => { const dy = y - hy, dz = z - hz; return [x, hy + dy * cs - dz * sn, hz + dy * sn + dz * cs]; };
   const fw = 0.07, yl = y1 + 0.05;
-  boxT(-hw, hw, y1, yl, -hd, -hd + fw, pearl, MAT.GLOSS, T);
-  boxT(-hw, hw, y1, yl, hd - fw, hd, pearl, MAT.GLOSS, T);
-  boxT(-hw, -hw + fw, y1, yl, -hd + fw, hd - fw, pearl, MAT.GLOSS, T);
-  boxT(hw - fw, hw, y1, yl, -hd + fw, hd - fw, pearl, MAT.GLOSS, T);
+  boxT(-hw, hw, y1, yl, -hd, -hd + fw, pearl, MAT.MATTE, T);
+  boxT(-hw, hw, y1, yl, hd - fw, hd, pearl, MAT.MATTE, T);
+  boxT(-hw, -hw + fw, y1, yl, -hd + fw, hd - fw, pearl, MAT.MATTE, T);
+  boxT(hw - fw, hw, y1, yl, -hd + fw, hd - fw, pearl, MAT.MATTE, T);
   for (const [p, q, r2, t2] of [[-hw + fw, hw - fw, -hd + fw - 0.006, -hd + fw], [-hw + fw, hw - fw, hd - fw, hd - fw + 0.006], [-hw + fw - 0.006, -hw + fw, -hd + fw, hd - fw], [hw - fw, hw - fw + 0.006, -hd + fw, hd - fw]])
-    boxT(p, q, yl - 0.004, yl + 0.002, r2, t2, cyan, MAT.EMISSIVE, T);
-  boxT(-hw - 0.002, hw + 0.002, y1 + 0.002, y1 + 0.008, -hd - 0.002, hd + 0.002, cyan, MAT.EMISSIVE, T);
+    boxT(p, q, yl - 0.004, yl + 0.002, r2, t2, seam, MAT.MATTE, T);
+  boxT(-hw - 0.002, hw + 0.002, y1 + 0.002, y1 + 0.008, -hd - 0.002, hd + 0.002, seam, MAT.MATTE, T);
   boxT(-0.08, 0.08, y1 + 0.01, y1 + 0.03, hd, hd + 0.018, chrome, MAT.METAL, T);
 }
 

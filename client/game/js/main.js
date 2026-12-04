@@ -916,9 +916,13 @@ function doSignout() {
 			gl?.getExtension("WEBGL_lose_context")?.loseContext();
 		} catch { /* a 2-D canvas, or already gone */ }
 	}
-	try { window.AudioEngine?.ctx?.close?.(); } catch { /* no audio yet */ }
+	// The engine has no `ctx` property; this used to read one and silence nothing.
+	try { window.AudioEngine?.silence?.(); } catch { /* no audio yet */ }
+	try { speechSynthesis?.cancel(); } catch { /* no Web Speech */ }
 	location.reload();
 }
+// The intro's start gate offers Log off before the header exists (intro-cinematic.js).
+window.__doSignout = doSignout;
 installErrorRing();
 // No browser right-click menu over any 3D view (GLASS, ROOM, the stages,
 // the broadcasts): right button belongs to the camera and the scene. Text,
@@ -1535,3 +1539,5 @@ for (const id of ["minimap-grid", "minimap-grid-mob", "minimap-grid-hud"]) {
 // Architect trading cards (panels/archicard.js): one observer shoots every card's photo and lights its foil,
 // wherever a card reaches the page (the log, the pack reveal, the Binder, a catalogue).
 import('./panels/archicard.js').then((m) => m.ensureArchiCards()).catch((err) => console.warn('[cards] archicard:', err?.message || err));
+// ` in any 3-D view opens a "say " line on the glass (panels/quick-say.js).
+import('./panels/quick-say.js').then((m) => m.installQuickSay()).catch((err) => console.warn('[quick-say]', err?.message || err));

@@ -12,11 +12,14 @@ import { flightHeight, altitudeTiles } from '../../../shared/flight-height.js';
 // its sqrt curve adds 0.2 more by 3 ft, about 8 m: over the street lights at ride height. Under
 // 30 ft over the ground the eye eases from the seat's own 1.5 m to that curve.
 const MERLIN_SEAT_EYE = 0.083, MERLIN_EYE_BLEND_FT = 30;
-function merlinEye(s) {
+// A hover bike's rider sits higher over the road than a car's driver: the bike floats on its discs
+// and the eye is a seated rider's over the saddle, which puts the bars about half a metre under it.
+const BIKE_SEAT_EYE = 0.11;
+function merlinEye(s, seat = MERLIN_SEAT_EYE) {
   const agl = Math.max(0, s.altitude - (s.groundFt || 0));
   if (agl >= MERLIN_EYE_BLEND_FT) return {};
   const u = agl / MERLIN_EYE_BLEND_FT, k = u * u * (3 - 2 * u);
-  return { height: 0, eyeH: MERLIN_SEAT_EYE + (altitudeTiles(s.altitude) - MERLIN_SEAT_EYE) * k };
+  return { height: 0, eyeH: seat + (altitudeTiles(s.altitude) - seat) * k };
 }
 import { landformTile } from '../../../shared/wildlands.js';
 import { SEA_TILE_M } from '../../../shared/sea-swell.js';
@@ -70,6 +73,7 @@ import { DRAKE_WHEEL } from '../../../shared/interior-drake.js';
 import { HUD_TINTS, HUD_TINT_ORDER, HUD_WHEEL, hudTint, isHudHex } from '../../../shared/interior-cockpit-kit.js';
 import { newMenu, menuTurn, menuPick, menuTick, menuOpen, MENU_HOLD_MS } from '../../../shared/merlin-menu.js';
 import { isHoverCar, hoverCar } from '../../../shared/hover-cars.js';
+import { isHoverCraft, hoverCraft, isHoverBike } from '../../../shared/hover-bikes.js';
 import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, stepMerlin, merlinRoad, merlinGlance, MR } from './merlin-modes.js';
 // The HUD's colour, the pilot's choice per aircraft type, kept in this browser (a convenience, not state).
 const HUD_TINT_KEY = (craft) => 'fsim.hudTint.' + (craft || 'any');
@@ -118,7 +122,7 @@ const CLASS_THEME = {
   wreck:      { acc: '#9bd06a', chrome: 'degraded',    radar: 'sm' },
 };
 // A hover car without its own row wears the Merlin's chrome in its maker's line colour (hover-cars.js).
-const themeFor = (cls) => CLASS_THEME[cls] || (isHoverCar(cls) ? { ...CLASS_THEME.merlin, acc: hoverCar(cls).acc } : CLASS_THEME.prop);
+const themeFor = (cls) => CLASS_THEME[cls] || (isHoverCraft(cls) ? { ...CLASS_THEME.merlin, acc: hoverCraft(cls).acc } : CLASS_THEME.prop);
 
 // Accent blended from the livery (base, trim, cabin), else the class accent.
 function liveryAccent(livery, fallbackHex) {
@@ -642,7 +646,7 @@ const FLAP_BY_CRAFT = { mayfly: 'johnson', mule: 'johnson', leviathan: 'quadrant
   // The Shrike's flap lever also drives her dive brakes, so it gets the quadrant.
   shrike: 'quadrant' };
 function flapStyleFor(craftType) {
-  const key = craftType in FLAP_BY_CRAFT ? FLAP_BY_CRAFT[craftType] : isHoverCar(craftType) ? null : 'switch';
+  const key = craftType in FLAP_BY_CRAFT ? FLAP_BY_CRAFT[craftType] : isHoverCraft(craftType) ? null : 'switch';
   return key ? { key, ...FLAP_STYLES[key] } : null;
 }
 function buildFlapHtml(st) {
@@ -1298,7 +1302,7 @@ const YOKE_MERLIN = `<svg class="fsim-yoke-svg" id="fsim-yoke-svg" viewBox="0 0 
 // Control art per craft type; anything unlisted gets the default wheel.
 function yokeSvgFor(t) {
   // Every hover car's 2-D yoke is the class's, with its own name on the hub.
-  if (isHoverCar(t) && t !== 'merlin') return YOKE_MERLIN.replace('>MERLIN<', '>' + hoverCar(t).name.toUpperCase() + '<');
+  if (isHoverCraft(t) && t !== 'merlin') return YOKE_MERLIN.replace('>MERLIN<', '>' + hoverCraft(t).name.toUpperCase() + '<');
   return { merlin: YOKE_MERLIN, mayfly: YOKE_MAYFLY, grasshopper: STICK_GRASSHOPPER, locust: STICK_LOCUST, leviathan: YOKE_LEVIATHAN, reaper: STICK_REAPER, shrike: STICK_REAPER, dragonfly: CYCLIC_DRAGONFLY, viper: CYCLIC_VIPER }[t] || YOKE_SVG;
 }
 
@@ -1371,7 +1375,7 @@ export function openFlightSim(opts = {}) {
   window.dispatchEvent(new Event('flightsim:open'));   // WASD walk mode disarms; those keys fly now
   suppressWeatherFx(true, 'cockpit');   // now, so rain never flashes over the cockpit on embark
   ensureWindshieldStyles(); ensureFlightSimStyles(); refreshAccent();
-  const hc = hoverCar(opts.craftType);
+  const hc = hoverCraft(opts.craftType);
   const skin = FSIM_SKIN[opts.craftType] || (hc ? { id: hc.id, acc: hc.acc, rgb: hc.rgb } : null);
   if (skin) { ACCENT = skin.acc; ACCENT_RGB = skin.rgb; }
   const P = TYPES[opts.craftType] || TYPES.mayfly;
@@ -1430,12 +1434,12 @@ export function openFlightSim(opts = {}) {
     nightLight: false, landingLight: false,          // PANEL and LIGHTS; both need engine power
     hudTint: savedHudTint(opts.craftType),           // the HUD key's colour (interior-cockpit-kit HUD_TINTS)
     mrMenu: opts.craftType === 'merlin' ? newMenu() : null,   // the HUD knob's setup menu (merlin-menu.js)
-    mr: isHoverCar(opts.craftType) ? newMerlinState(opts.craftType) : null,   // a hover car's HOVER, LOCK, BOOST and PIT (merlin-modes.js)
+    mr: isHoverCraft(opts.craftType) ? newMerlinState(opts.craftType) : null,   // a hover car's HOVER, LOCK, BOOST and PIT (merlin-modes.js)
     raf: 0, last: 0, syncAcc: 0, hornBeat: 0, audioAcc: 0,
     temp: 40, battery: 100,          // cosmetic
     engines: Math.max(1, opts.engines || 1), seats: Math.max(1, opts.seats || 1), occupants: opts.occupants || [],
     // Powerplant class picks the engine gauges' labels and scales.
-    engStyle: { mule: 'turboprop', reaper: 'turbofan', leviathan: 'turbofan', shrike: 'turboprop', dragonfly: 'heli', viper: 'heli', drake: 'heli', merlin: 'heli' }[opts.craftType] || (isHoverCar(opts.craftType) ? 'heli' : 'piston'),
+    engStyle: { mule: 'turboprop', reaper: 'turbofan', leviathan: 'turbofan', shrike: 'turboprop', dragonfly: 'heli', viper: 'heli', drake: 'heli', merlin: 'heli' }[opts.craftType] || (isHoverCraft(opts.craftType) ? 'heli' : 'piston'),
     temps: [], rpms: [], engWander: 0,
 
     disp: { ias: 0, alt: 0, vs: 0, hdg: s.heading, rpm: 0, pitch: 0, bank: 0 },
@@ -3936,6 +3940,12 @@ function fsimFrameBody(now) {
   // Turn rate for the HUD's trend line: off the raw heading, smoothed over about a quarter second.
   const dHdg = ((s.heading - (F.lastHdgRaw ?? s.heading) + 540) % 360) - 180; F.lastHdgRaw = s.heading;
   if (dt > 0) F.turnRate = lerpN(F.turnRate || 0, dHdg / dt, Math.min(1, dt * 4));
+  // A hover bike leans into a turn the way a motorbike does, as far as the turn needs (tan lean = speed
+  // x turn rate / g, capped at 40 degrees). It's the look and the rider's view only: the sim never sees it.
+  if (isHoverBike(F.cls) && dt > 0) {
+    const want = Math.atan((r.airspeed || 0) * 0.5144 * (F.turnRate || 0) * Math.PI / 180 / 9.81) * 180 / Math.PI;
+    F.lean = lerpN(F.lean || 0, clampNum(want, -40, 40), Math.min(1, dt * 5));
+  }
 
   paintPFD(document.getElementById('fsim-pfd'), {
     // A Drake on the water rocks with the sea.
@@ -4270,7 +4280,7 @@ function fsimFrameBody(now) {
     bursts: burstView,
     drops: dropView,
     bombsight,
-    pitch: d.pitch + (F.dk?.onWater && F.dk.ride ? F.dk.ride.pitch : 0) + (F.dk?.flarePitch || 0), bank: d.bank + (F.dk?.onWater && F.dk.ride ? F.dk.ride.roll : 0),
+    pitch: d.pitch + (F.dk?.onWater && F.dk.ride ? F.dk.ride.pitch : 0) + (F.dk?.flarePitch || 0), bank: d.bank + (F.dk?.onWater && F.dk.ride ? F.dk.ride.roll : 0) + (F.lean || 0),
     // ⚠ The flight deck is anchored to the airframe heading, never the eye's, or it turns with your head.
     ownHdg: s.heading,
     stick: { x: clampNum(F.input.aileron || 0, -1, 1), y: clampNum(F.input.elevator || 0, -1, 1) },
@@ -4287,7 +4297,12 @@ function fsimFrameBody(now) {
     // The Merlin low down sees from its own seat: half a metre of cushion and a metre of seat is
     // about 1.5 m (0.083 tiles; a 1.75 m pedestrian is 0.097), under the street lights, not the
     // aircraft's 4 m ground eye. It eases back to the aircraft eye by 30 ft over the ground.
-    ...(F.mr ? merlinEye(s) : {}),
+    ...(F.mr ? merlinEye(s, isHoverBike(F.cls) ? BIKE_SEAT_EYE : MERLIN_SEAT_EYE) : {}),
+    // A hover bike has no cabin: the rider sees the whole bike under them (its arms are in its mesh,
+    // drawn only from here), the saddle slid under the eye (hedgehog.mjs: 0.12 model units aft of the
+    // origin), the bike carried at the seat's eye whatever the height, and a near plane close enough
+    // for the bars. interior-hedgehog.js adds the HUD pod.
+    ...(isHoverBike(F.cls) ? { seatModel: 'body', seatSlide: 0.12, seatEye: BIKE_SEAT_EYE, nearMax: 0.01 } : {}),
     ias: Math.round(r.airspeed), alt: Math.round(r.altitude), vsi: Math.round(s.vs), vne: P.vne, vs0: P.vs0,
     // The HUD's flight symbols (drawHud): the roll scale and the bank hold's bug, the turn trend on
     // the heading tape, load factor and slip. `hudBank` is the smoothed bank WITHOUT the sea's roll:

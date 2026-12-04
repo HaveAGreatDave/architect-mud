@@ -222,7 +222,7 @@ function renderDialogue(msg) {
 
   const textEl = document.getElementById('dialogue-text');
   textEl.innerHTML = msg.text;
-  import('./npc-bubbles.js').then((m) => m.voiceLine(msg.npcName, textEl.textContent, state.player?.displayRung, msg.npcSex)).catch(() => {});
+  voiceQuoted(msg.npcName, textEl.textContent, msg.npcSex);
   const opts = document.getElementById('dialogue-options');
   opts.innerHTML = '';
   // Back to the top for the new set. Clearing innerHTML does not reliably reset a
@@ -444,7 +444,37 @@ function talkTo(name) {
   window.dispatchEvent(new CustomEvent('npc:talk', { detail: { name: name || null } }));
 }
 
+// Only the words in quotes are spoken; the narration around them is left to read, at about
+// 16 characters a second, before the next quoted part starts. A new node or closing cuts it off.
+const READ_S = 0.06, READ_MIN_S = 0.5;
+let voiceRun = 0;
+function voiceQuoted(name, text, sex) {
+  const run = ++voiceRun;
+  const parts = [];
+  const re = /["“]([^"“”]+)["”]/g;
+  let at = 0, m;
+  while ((m = re.exec(text))) {
+    const lead = text.slice(at, m.index).trim();
+    if (lead) parts.push({ read: lead });
+    if (m[1].trim()) parts.push({ say: m[1].trim() });
+    at = re.lastIndex;
+  }
+  if (!parts.some((p) => p.say)) return;
+  import('./npc-bubbles.js').then((mod) => {
+    const step = (i) => {
+      if (run !== voiceRun || i >= parts.length) return;
+      const p = parts[i];
+      const s = p.say
+        ? (mod.voiceLine(name, p.say, state.player?.displayRung, sex) || 0) + 0.25
+        : Math.max(READ_MIN_S, p.read.length * READ_S);
+      setTimeout(() => step(i + 1), s * 1000);
+    };
+    step(0);
+  }).catch(() => {});
+}
+
 export function closeDialogue() {
+  voiceRun++;
   talkTo(null);
   parleyNpcId = null;
   parleyBox(false);

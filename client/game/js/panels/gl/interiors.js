@@ -213,6 +213,9 @@ void main() {
   if (uScreenOn > 0.5) { outColor = vec4(texture(uScreen, vUv).rgb, 1.0); return; }
   vec3 base = vCol * (uMatTexOn > 0.5 ? textureGrad(uMatTex, vUv, uvDx, uvDy).rgb : uTint);
   // light off a wall: the canvas added over the picture, as strong as it's asked, lit by nothing in the room (gl/room.js mode 7)
+  // a decal set 'oneSided' (code 4, as in gl/room.js) shows only from in front: a holosign's panel is laid twice,
+  // once mirrored for its back, and without this the two printed over each other
+  if (uDecalOn > 0.5 && vMat == 4.0 && dot(vNor, uEyeW - vW) < 0.0) discard;
   if (uDecalOn > 1.5 && uDecalOn < 2.5) { vec4 t = texture(uScreen, vUv); outColor = vec4(t.rgb * t.a * uDecalK, 0.0); return; }
   // foil: lettering over a picture, lit by nothing, a bright band running across it as you move and as time goes, and
   // gone from far enough round to the side (gl/room.js mode 8, z up here and in metres)
@@ -355,8 +358,11 @@ void main() {
         // on you look through it (a blob's middle), lit from inside in its own colour, clear and pale at its rims;
         // vUv.x is how dense the layer is, so a core inside a skin stacks up into a jelly's depth
         float fr = fresnelOf(rn, rv), nv = abs(dot(rn, rv)), thick = mix(0.3, 1.0, nv * nv) * clamp(vUv.x, 0.0, 1.0);
-        vec3 g = base * (0.3 + uAmb * 1.3 + diff * 0.45) * (0.55 + 0.9 * thick) + mix(base, vec3(1.0), 0.55) * fr * 0.45;
-        float a = clamp(0.12 + 0.55 * thick + 0.32 * fr, 0.0, 0.88);
+        // light shining through it: the lamps behind a strand glow out of its thin rims, the jelly's own colour, brighter
+        // than it is lit from the front, so a thread reads as lit through and a pile as a lump of lit jello
+        vec3 thru = mix(base, vec3(1.0), 0.25) * (0.35 + 1.4 * dot(lamps, vec3(0.333))) * pow(1.0 - nv, 1.5);
+        vec3 g = base * (0.4 + uAmb * 1.5 + diff * 0.55) * (0.6 + 0.9 * thick) + thru * 0.9 + mix(base, vec3(1.0), 0.55) * fr * 0.5;
+        float a = clamp(0.38 + 0.5 * thick + 0.3 * fr, 0.0, 0.94);
         outColor = vec4(finish(g + spec * 1.8) * a, a);
         return;
       }
@@ -617,12 +623,14 @@ export function createInteriorLayer(gl) {
   const decalTex = new Map();   // key -> { tex, src, w, h, seen }
   const decalGeo = new Map();   // room key -> { vao, st, sig, runs: [{ key, first }], seen }
   function decalTexture(d) {
-    let t = decalTex.get(d.key);
+    // decals that share a `tex` (a holosign word's slices) share one texture
+    const tk = d.tex || d.key;
+    let t = decalTex.get(tk);
     const same = t && t.src === d.src && t.w === d.src.width && t.h === d.src.height;
     if (same && !d.fresh) { t.seen = frame; return t; }
     gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT);
     // (made linear and clamped once, by gl/core; each upload after keeps that)
-    if (!t) decalTex.set(d.key, (t = { tex: texture2D(gl, { w: 1, h: 1 }) }));
+    if (!t) decalTex.set(tk, (t = { tex: texture2D(gl, { w: 1, h: 1 }) }));
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, d.src); }
@@ -632,15 +640,15 @@ export function createInteriorLayer(gl) {
     return t;
   }
   function decalBatch(key, list) {
-    const sig = list.map((d) => d.key + ':' + d.quad.flat().join(',')).join('|');
+    const sig = list.map((d) => d.key + (d.oneSided ? '!' : '') + ':' + d.quad.flat().join(',')).join('|');
     let g = decalGeo.get(key);
     if (g && g.sig === sig) { g.seen = frame; return g; }
     if (g) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.st.buf); }
     const b = createBatch(list.length * 6 + 6), uv = [[0, 0], [1, 0], [1, 1], [0, 1]], runs = [];
     list.forEach((d, i) => {
       const n = d.n || [0, 0, 1];
-      for (const c of [0, 1, 2, 0, 2, 3]) { const q = d.quad[c]; b.data.set([q[0], q[1], q[2], n[0], n[1], n[2], uv[c][0], uv[c][1], 1, 1, 1, 13], b.n * STRIDE); b.n++; }
-      runs.push({ key: d.key, first: i * 6 });
+      for (const c of [0, 1, 2, 0, 2, 3]) { const q = d.quad[c]; b.data.set([q[0], q[1], q[2], n[0], n[1], n[2], uv[c][0], uv[c][1], 1, 1, 1, d.oneSided ? 4 : 13], b.n * STRIDE); b.n++; }
+      runs.push({ key: d.tex || d.key, first: i * 6 });
     });
     const vao = gl.createVertexArray(), st = makeVertexStream(gl, vao, STRIDE, ATTRS);
     st.write(b.data, b.n * STRIDE);
@@ -675,7 +683,10 @@ export function createInteriorLayer(gl) {
         gl.uniform3fv(u('uTint'), [1, 1, 1]);
       }
       // `over`: hung above the room's ceiling (the Architect's head), so drawn past its cut (uTop)
-      if (x.over) gl.uniform1f(u('uTopOn'), 0);
+      // and over the room whatever its depth: it hangs over the room, so nothing in the room may cut it off (the walls
+      // once took its chin). It writes its true depth, so the lens focuses on it; its batch is laid far to near
+      // (architect-head.js), so its own wire still covers itself
+      if (x.over) { gl.uniform1f(u('uTopOn'), 0); gl.depthFunc(gl.ALWAYS); }
       const key = r.key + '#' + i;
       let g = extras.get(key);
       if (!g || g.ver !== x.ver || g.src !== x.batch) {
@@ -698,7 +709,7 @@ export function createInteriorLayer(gl) {
       gl.drawArrays(gl.TRIANGLES, 0, g.n);
       if (under || pic) gl.uniform1f(u('uScreenOn'), 0);
       tris += g.n / 3;
-      if (x.over) gl.uniform1f(u('uTopOn'), Number.isFinite(r.top) ? 1 : 0);
+      if (x.over) { gl.uniform1f(u('uTopOn'), Number.isFinite(r.top) ? 1 : 0); gl.depthFunc(gl.LEQUAL); }
     });
     return tris;
   }
@@ -715,14 +726,21 @@ export function createInteriorLayer(gl) {
       if (pass === 3) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); }
       if (pass === 2) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); }
       gl.uniform1f(u('uDecalOn'), pass);
+      // neighbours on one texture at one strength go as one draw (a holosign word's slices)
+      let at = -1, cnt = 0, was = null;
+      const flush = () => { if (cnt) gl.drawArrays(gl.TRIANGLES, at, cnt); cnt = 0; };
       list.forEach((d, i) => {
-        if (kind(d) !== pass) return;
+        if (kind(d) !== pass) { flush(); was = null; return; }
+        const k = pass !== 1 ? Math.max(0, +(pass === 2 ? d.glow * (d.owGain || 1) : d.foil) || 0) : 0, sig = g.runs[i].key + '#' + k;
+        if (sig === was && at + cnt === g.runs[i].first) { decalTexture(d); cnt += 6; return; }
+        flush();
         const t = decalTexture(d);
-        if (!t) return;
+        if (!t) { was = null; return; }
         gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, t.tex);
-        if (pass !== 1) gl.uniform1f(u('uDecalK'), Math.max(0, +(pass === 2 ? d.glow : d.foil) || 0));
-        gl.drawArrays(gl.TRIANGLES, g.runs[i].first, 6);
+        if (pass !== 1) gl.uniform1f(u('uDecalK'), k);
+        at = g.runs[i].first; cnt = 6; was = sig;
       });
+      flush();
     }
     gl.disable(gl.BLEND); gl.depthMask(true);
     gl.activeTexture(gl.TEXTURE0);
@@ -1068,7 +1086,7 @@ export function createInteriorLayer(gl) {
       const M = e.r.M, X = M[0] * x + M[4] * y + M[8] * z + M[12] - ox, Y = M[1] * x + M[5] * y + M[9] * z + M[13] - oy, Z = M[2] * x + M[6] * y + M[10] * z + M[14];
       return [Fi[0] * X + Fi[4] * Y + Fi[8] * Z + Fi[12], Fi[1] * X + Fi[5] * Y + Fi[9] * Z + Fi[13], Fi[2] * X + Fi[6] * Y + Fi[10] * Z + Fi[14]];
     };
-    const now = performance.now(), eye = F.eye, pieces = [], prints = [], boxes = [], gaps = [], K = voidMod.KIND_LOOK, look = { dark: 0, blue: 0, rush: 0, wire: 0 };
+    const now = performance.now(), eye = F.eye, pieces = [], prints = [], boxes = [], gaps = [], K = voidMod.KIND_LOOK, look = { dark: 0, blue: 0, rush: 0, wire: 0, dim: 0 };
     const shut = voidDoors(vs, into, eye, now, prints);
     let wsum = 0;
     for (const { e, v } of vs) {
@@ -1113,9 +1131,9 @@ export function createInteriorLayer(gl) {
         }
       }
       const c = into(e, v.centre[0], v.centre[1], v.centre[2]), d = Math.hypot(eye[0] - c[0], eye[2] - c[2]), w = (inHere ? 400 : Math.exp(-((d / VOID_REACH) ** 2))) + 1e-6, k = K[v.kind] || K.white;
-      look.dark += k.dark * w; look.blue += k.blue * w; look.rush += k.rush * w; if (inHere && k.wire) look.noLight = 1; wsum += w;
+      look.dark += k.dark * w; look.blue += k.blue * w; look.rush += k.rush * w; look.dim += (k.dim || 0) * w; if (inHere && k.wire) look.noLight = 1; wsum += w;
     }
-    look.dark /= wsum; look.blue /= wsum; look.rush /= wsum;
+    look.dark /= wsum; look.blue /= wsum; look.rush /= wsum; look.dim /= wsum;
     voidLayer.step(now, eye);
     const v0 = vs[0].v;
     // THE ARRIVAL (gl/room-void.js): the first frame a place is drawn after it's been away a while starts it, and while it

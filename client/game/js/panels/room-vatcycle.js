@@ -106,11 +106,16 @@ export function createVatCycle() {
   const arrivals = [];
   /** A `room_vat` cue: `who` comes down to release vat `piece`, started `msg.t0` (the server's clock). */
   function arrive(msg, you) {
-    const late = Math.max(0, Math.min(VAT_CYCLE.done, Date.now() - (msg.t0 || Date.now())));
+    const hold = Math.max(0, Math.min(20000, Number(msg.hold) || 0));
+    const late = Math.max(0, Math.min(VAT_CYCLE.done + hold, Date.now() - (msg.t0 || Date.now())));
     for (let i = arrivals.length - 1; i >= 0; i--) if (arrivals[i].who === msg.who) arrivals.splice(i, 1);
-    arrivals.push({ who: msg.who, piece: msg.piece, t0: performance.now() - late, self: msg.who === you, stood: false });
+    arrivals.push({ who: msg.who, piece: msg.piece, t0: performance.now() - late, hold, self: msg.who === you, stood: false });
   }
-  const live = (now) => { for (let i = arrivals.length - 1; i >= 0; i--) if (now - arrivals[i].t0 > VAT_CYCLE.keep) arrivals.splice(i, 1); return arrivals; };
+  // where an arrival is on the cycle's clock. A first clone's cue carries `hold` (plugins/prologue wakeInVat): the clock
+  // stops at HOLD_AT, the gantry swung out in front of you and its arms breathing, while it says hello, then runs on
+  const HOLD_AT = VAT_CYCLE.drained + 300;   // the gantry out in front of the glass (dressStart), the third-person view all the way out (THIRD)
+  const atOf = (a, now) => { const r = now - a.t0; return !a.hold || r < HOLD_AT ? r : r < HOLD_AT + a.hold ? HOLD_AT : r - a.hold; };
+  const live = (now) => { for (let i = arrivals.length - 1; i >= 0; i--) if (atOf(arrivals[i], now) > VAT_CYCLE.keep) arrivals.splice(i, 1); return arrivals; };
 
   // a release vat as the cycle needs it: its piece, its vat record (base, front, tube), where a body stands in it
   function bayOf(S, piece) {
@@ -141,7 +146,7 @@ export function createVatCycle() {
     const scene = { arms: {}, rigs: {}, pulses: [], release: {}, churn: {}, pour: {} }, levels = [];
     const list = live(now), t = now / 1000;
     for (const a of list) {
-      const b = bayOf(S, a.piece), at = now - a.t0;
+      const b = bayOf(S, a.piece), at = atOf(a, now);
       if (!b) continue;
       // the fluid's gush down the tube first, reaching the vat as it starts to fill; then the body
       const [g0, g1] = VAT_CYCLE.gush;
@@ -169,8 +174,8 @@ export function createVatCycle() {
     }
     const hub = S.mesh?.vats?.find((v) => v.trunk)?.trunk?.hub || null;
     for (const g of S.mesh?.gantries || []) {
-      const job = list.find((a) => now - a.t0 >= VAT_CYCLE.dressStart - 900 && now - a.t0 < VAT_CYCLE.done + 900 && bayOf(S, a.piece));
-      const r = armsOf(g, job ? { a: job, b: bayOf(S, job.piece), at: now - job.t0 } : null, t, hub);
+      const job = list.find((a) => atOf(a, now) >= VAT_CYCLE.dressStart - 900 && atOf(a, now) < VAT_CYCLE.done + 900 && bayOf(S, a.piece));
+      const r = armsOf(g, job ? { a: job, b: bayOf(S, job.piece), at: atOf(job, now) } : null, t, hub);
       scene.arms[g.id] = r.arms;
       if (r.rig) { r.rig.cam = eyeOf(g, r, S, now); scene.rigs[g.id] = r.rig; }
     }
@@ -381,7 +386,7 @@ export function createVatCycle() {
     if (!arrivals.length) return list;
     const out = [];
     for (const body of list) {
-      const a = arrivals.find((x) => x.who === body.id), b = a && bayOf(S, a.piece), at = a ? now - a.t0 : 0;
+      const a = arrivals.find((x) => x.who === body.id), b = a && bayOf(S, a.piece), at = a ? atOf(a, now) : 0;
       if (!a || !b || at >= VAT_CYCLE.done) { out.push(body); continue; }
       const bare = at < VAT_CYCLE.dressed ? { sculpt: true, figure: { ...(body.figure || {}), wear: { top: false, legs: false, shoes: false }, gear: false } } : {};
       const yaw = Math.atan2(-b.front[0], -b.front[2]) + Math.PI;
@@ -403,23 +408,40 @@ export function createVatCycle() {
   }
 
   /** Your own arrival, from inside the vat: the camera at your eyes in it, looking out at the gantry. */
-  function cam(now, S, seat) {
-    const a = arrivals.find((x) => x.self && now - x.t0 < VAT_CYCLE.done);
+  // `opts.third`: the view that draws your own body (GLASS one-world) steps the camera out of the vat while the gantry
+  // dresses you, to watch it from in front and a little to one side, and back to your eyes as you're set down
+  const THIRD = [VAT_CYCLE.drained - 600, VAT_CYCLE.drained + 300, VAT_CYCLE.done - 1600, VAT_CYCLE.done - 500];
+  function cam(now, S, seat, opts = {}) {
+    const a = arrivals.find((x) => x.self && atOf(x, now) < VAT_CYCLE.done);
     if (!a) return null;
     const b = bayOf(S, a.piece);
     if (!b) return null;
-    const at = now - a.t0, B = b.base, f = b.front;
+    const at = atOf(a, now), B = b.base, f = b.front;
     // down the tube it's dark and close; then the fluid, you floating, the drain, you on your feet, the arms
     const eyeY = at < VAT_CYCLE.tube ? 1.7 + 1.2 * (1 - Math.max(0, at - VAT_CYCLE.body) / (VAT_CYCLE.tube - VAT_CYCLE.body)) : at < VAT_CYCLE.float ? 1.1 : at < VAT_CYCLE.drained ? 1.1 + 0.5 * smooth(VAT_CYCLE.float, VAT_CYCLE.drained, at) : 1.6;
     const wob = at < VAT_CYCLE.drained ? 0.06 * Math.sin(at * 0.01) : 0;
-    const eye = [B[0] + f[0] * 0.05, B[1] + eyeY + wob * 0.3, B[2] + f[2] * 0.05];
+    // dressed, the gantry sets you down out of the vat's front: the eye goes with it, to just where stepOut stands you,
+    // so the camera's handed back from the very spot you were dressed on and nothing jumps
+    const out = smooth(VAT_CYCLE.dressed, VAT_CYCLE.done - 400, at), O = S.L?.world ? S.L.world(b.p.u + b.fu, b.p.v + b.fv, 0) : null;
+    const ox = O ? (O[0] - B[0] - f[0] * 0.05) * out : 0, oz = O ? (O[2] - B[2] - f[2] * 0.05) * out : 0;
+    const eye = [B[0] + f[0] * 0.05 + ox, B[1] + eyeY + wob * 0.3, B[2] + f[2] * 0.05 + oz];
     const yaw = Math.atan2(f[0], f[2]) + wob, pitch = at < VAT_CYCLE.drained ? -0.35 + 0.35 * smooth(VAT_CYCLE.tube, VAT_CYCLE.drained, at) : 0.05;
-    return { ...seat, eye, yaw, pitch };
+    const k = opts.third ? smooth(THIRD[0], THIRD[1], at) * (1 - smooth(THIRD[2], THIRD[3], at)) : 0;
+    if (k <= 0) return { ...seat, eye, yaw, pitch };
+    // out in front of the glass, off to one side and up a little, looking back at you in the vat and the arms at you
+    const sd = [f[2], 0, -f[0]], look = [B[0], B[1] + 1.15, B[2]];
+    const drift = 0.25 * Math.sin(at * 0.0007);
+    const ow = [B[0] + f[0] * 2.7 + sd[0] * (0.9 + drift), B[1] + 1.85, B[2] + f[2] * 2.7 + sd[2] * (0.9 + drift)];
+    const e2 = eye.map((x, i) => x + (ow[i] - x) * k);
+    const dx = look[0] - e2[0], dy = look[1] - e2[1], dz = look[2] - e2[2];
+    const yaw2 = Math.atan2(dx, dz), pitch2 = Math.atan2(dy, Math.hypot(dx, dz));
+    let dyaw = yaw2 - yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    return { ...seat, eye: e2, yaw: yaw + dyaw * k, pitch: pitch + (pitch2 - pitch) * k, third: k > 0.02 };
   }
 
   /** Your arrival done: where to stand when the camera's handed back, just out of the vat's front. Once. */
   function stepOut(S, now) {
-    const a = arrivals.find((x) => x.self && !x.stood && now - x.t0 >= VAT_CYCLE.done);
+    const a = arrivals.find((x) => x.self && !x.stood && atOf(x, now) >= VAT_CYCLE.done);
     if (!a) return null;
     a.stood = true;
     const b = bayOf(S, a.piece);

@@ -818,7 +818,7 @@ export function parseZoneInfo(html) {
   }
 
   // Rebuild the mobile smart action bar from the same room refresh.
-  renderSmartBar();
+  renderSmartBar(tmp);
 }
 
 // The d-pad's room button: dim with no Stage here, lit when there is one, solid while it's open.

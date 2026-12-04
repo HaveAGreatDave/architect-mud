@@ -365,7 +365,7 @@
 
 /* The rocker bank and the guarded switch (osiris.js builds them). */
 /* margin-right leaves the corner to the support button (#bmc-btn), which is fixed there. */
-#osx-aux { display: flex; align-items: flex-start; gap: 6px; flex: none; padding-top: 2px; margin-right: 46px; }
+#osx-aux { display: flex; align-items: flex-start; gap: 6px; flex: none; padding-top: 2px; margin-right: 0; }
 .osx-sw {
 	width: 50px;
 	display: flex;
@@ -460,7 +460,7 @@
 .osx-np i { width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--osx-steel) 30%, #000); box-shadow: inset 0 1px 1px #000; }
 .osx-sw[aria-pressed="true"] .osx-np i { background: var(--osx-ac2); box-shadow: 0 0 5px var(--osx-ac2); }
 
-.osx-guard { position: relative; width: 66px; height: 72px; cursor: pointer; background: none; border: 0; padding: 0; margin-left: 6px; font: inherit; perspective: 260px; }
+.osx-guard { position: relative; width: 66px; height: 72px; cursor: pointer; background: none; border: 0; padding: 0; margin-left: auto; font: inherit; perspective: 260px; }
 .osx-gb {
 	position: absolute;
 	left: 4px;
@@ -550,3 +550,6 @@
 :root[data-skin="osiris"][data-osx-bare] body.bigscreen #output-container { gap: 0; }
 :root[data-skin="osiris"][data-osx-bare] body.bigscreen #area-pane { border-radius: 0; box-shadow: none; }
 :root[data-skin="osiris"][data-osx-bare] body.bigscreen #area-pane::after { content: none; }
+
+/* No 3-D view in the pane: full screen has nothing to show (osiris.js detectView). */
+:root[data-skin="osiris"] #osx-big-btn:disabled { opacity: .35; cursor: not-allowed; pointer-events: none; }

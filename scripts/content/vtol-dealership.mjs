@@ -342,7 +342,7 @@ if (WHOLE) {
       'A hover car settles onto the roof pad and its fans wind down.',
       'Somebody stops on the corner to look up at the car on the pylon.',
     ],
-    flags: { ...f.flags, sign_trade: TRADE, airfield_id: FIELD, hangar_interior_zone: SHOWROOM, dealer_stock: 'hover_car' },
+    flags: { ...f.flags, sign_trade: TRADE, airfield_id: FIELD, hangar_interior_zone: SHOWROOM, dealer_stock: 'hover_car, hover_bike' },
   });
   // The garage next door named its old neighbour.
   const g = real.get('zones', GARAGE);

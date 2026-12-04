@@ -6,7 +6,7 @@ export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, t
 // default look of the product; keep it in step with the inline boot script in
 // client/game/index.html, which sets the same value before any module loads so the
 // first paint isn't a different colour from the second.
-const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'F', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', recordRes: '1080', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, imperialDefault: 1, roomDof: 'on', mouselook: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', skin: 'classic', audio: DEFAULT_AUDIO_SETTINGS };
+const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'F', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', recordRes: '1080', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, imperialDefault: 1, roomDof: 'on', mouselook: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', speech: 'bubbles', skin: 'classic', audio: DEFAULT_AUDIO_SETTINGS };
 
 // ── The accessibility surface, declared once ─────────────────────────────────
 //
@@ -73,6 +73,11 @@ export const A11Y_OPTIONS = [
     opts: [{ v: 'off', t: 'Off' }, { v: 'review', t: 'Review' }, { v: 'send', t: 'Auto-send' }],
   },
 
+  {
+    key: 'speech', label: 'Speech', verb: 'speech',
+    why: "How people's lines show when you can see them in a room. Bubbles puts what somebody says beside them, in the empty space next to them. Subtitles puts every line along the bottom of the screen with the speaker's name, wherever they are. A few voices are always subtitled, whichever you pick.",
+    opts: [{ v: 'bubbles', t: 'Bubbles' }, { v: 'subtitles', t: 'Subtitles' }],
+  },
   {
     key: 'playByPlay', label: 'Play by Play', verb: 'plays',
     why: "While you watch Deadball on a TV, each pitch is written out for your screen reader as it's thrown, with the commentator's line as each play lands and the words and cards that go up over the picture. Off leaves the commentator's line and the score where you can read them, and stops them being announced. Nothing on screen changes either way.",
@@ -207,6 +212,12 @@ export function prefersReducedMotion() {
 // off. Like prefersReducedMotion, read when asked and never cached.
 export function playByPlayOn() {
   try { return document.documentElement.getAttribute('data-play-by-play') !== 'off'; } catch { return true; }
+}
+
+// Speech: whether a line said in a room goes in a bubble beside its speaker (on) or along the bottom
+// (subtitles). Read per line, never cached.
+export function speechBubblesOn() {
+  try { return document.documentElement.getAttribute('data-speech') !== 'subtitles'; } catch { return true; }
 }
 
 // Booth in the Stands: whether a seat at a game reads the booth's calls aloud. Off unless switched
@@ -530,6 +541,7 @@ export function applySettings(settings) {
   // Desktop only; a phone keeps the classic layout whatever this says.
   window._applySkin?.(settings.skin || 'classic');
   // Play by Play: whether a sports broadcast's live picture announces each pitch (playByPlayOn).
+  document.documentElement.setAttribute('data-speech', settings.speech || 'bubbles');
   document.documentElement.setAttribute('data-play-by-play', settings.playByPlay || 'on');
   // Booth in the Stands: the seat reads the booth's calls aloud (standsBoothOn).
   document.documentElement.setAttribute('data-stands-booth', settings.standsBooth || 'off');

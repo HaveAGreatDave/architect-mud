@@ -29,6 +29,7 @@ export const TABLE = {
   AX: 'AH',            // schwa: CMUdict writes it AH0
   ERR: 'ER',           // RP r-less NURSE/lettER
   OWR: 'OW',           // RP GOAT
+  AAR: 'AA',           // RP START and BATH
   AWC: 'AW', AYC: 'AY', OWC: 'OW', EYC: 'EY',   // Canadian raising
   EY: 'EY', AY: 'AY', OY: 'OY', OW: 'OW', AW: 'AW',
   M: 'M', N: 'N', NG: 'NG', L: 'L', R: 'R', W: 'W', Y: 'Y',
@@ -38,7 +39,7 @@ export const TABLE = {
   TQ: 'T',             // glottal T
   DX: 'T',             // flap; MFA's ARPA model has no flap
 };
-const VOWELS = new Set(['IY','IH','EH','AE','AA','AO','UH','UW','ER','AH','AX','ERR','OWR','AWC','AYC','OWC','EYC','EY','AY','OY','OW','AW']);
+const VOWELS = new Set(['IY','IH','EH','AE','AA','AO','UH','UW','ER','AH','AX','ERR','OWR','AAR','AWC','AYC','OWC','EYC','EY','AY','OY','OW','AW']);
 
 await setup();
 const A = globalThis.AudioEngine;

@@ -16,7 +16,7 @@
     "airfield_id": "af_dealer_marrow",
     "building_name": "Higher Purchase",
     "building_type": "vtol_dealer",
-    "dealer_stock": "hover_car",
+    "dealer_stock": "hover_car, hover_bike",
     "district": "marrow",
     "entrance": "south",
     "facade": true,

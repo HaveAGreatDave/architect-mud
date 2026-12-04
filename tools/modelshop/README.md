@@ -1740,6 +1740,35 @@ rooms carry the building's name and type with no `floors`, and left in they outv
 one facade (2 against its authored 9). A type drawn only on named tiles counts those. A model with
 no tile in the world falls back to `floorsFor(type)`.
 
+## The Item Forge: a carried thing from a description
+
+`/item-forge.html` (Items, in the Models group). Write an item's name and the description players will read, and a
+local model drafts two things: a **model recipe**, the thing built from the same primitives the hand-written item
+models use (a lathe profile, a box, a cylinder, an ellipsoid, a rod; `client/shared/item-recipe.js`), and **what it
+is**: its class, size and condition. The description is the item's text word for word, so it is what the model
+builds from: the tape, the rust and the stain in it should show up as colour or a small part.
+
+- **The model never writes a number the game balances on.** Weight, value, damage and what food or drink restores
+  come from the tables in `tools/modelshop/item-forge.mjs`, by class, size and condition. Change the dropdowns and
+  the item file is worked out again.
+- **The preview is the card studio** (`card-photo.js archiPhoto`), the renderer the gear bag shows items in, from
+  four looks. It can't shoot from behind.
+- **Refine** under the preview: type a change ("make the jaw open", "more rust on the handle") and the model gets
+  the draft as it stands, hand edits included, and sends the whole thing back with that change. Each draft, refine
+  and hand edit is a step in the list above the box, and Undo (or Ctrl+Z outside a text box) goes back one.
+- **Everything is editable.** Fix a part in the recipe and press Redraw; edit the item file by hand. Redraw also
+  sets the thing on the floor and centres it, so the model never has to.
+- **Save** writes `content/item_models/<id>.json` and `content/items/item_<id>.json` and re-bakes
+  `client/shared/item-recipes.js`. It refuses to replace either file unless Replace is ticked. Then run
+  `npm run content:import` to put the item in your local database. An item file `item_<id>` draws
+  `content/item_models/<id>.json`: `buildItemModel(b, '<id>')` finds the recipe after the hand-written shapes.
+- **Setup:** install Ollama (ollama.com) and `ollama pull qwen2.5-coder:7b`, which fits an 8 GB card. Another model
+  works: pick it in the page, or set `FORGE_MODEL`. `OLLAMA_URL` points it elsewhere.
+- `npm run items:bake` re-bakes by hand after editing a recipe file; `scripts/shapes/itembake.mjs` (a
+  `shapes:smoke` gate) fails a stale bake, an invalid recipe or one that draws nothing.
+
+Only the card studio draws item models so far. ROOM's held items and the dropped-item props don't read them yet.
+
 ## The Pose Lab: Deadball's clips
 
 `/pose-lab.html` keys the clips the 3-D ballpark's players move by

@@ -2056,26 +2056,24 @@ export function drawDecorForm(K, F, p) {
       // the Broadcast's starter-gear pod (plugins/prologue gearbag), the old television's twin (room-mesh.js 'crt',
       // `style: 'pearl'`): the same pool of light, chrome stem and pearl shell seamed in cyan, a wide shallow cradle on
       // top. Its lid and the bag inside are panels/gear-pod.js's, lifted when the server opens it (`gear_cabinet`).
-      const S = GEARPOD.stand, CYAN = '#3fe2ff', PALE = '#bdf4ff', PEARL = '#e9eef2', IVORY = '#d6dbdf', CHROME = '#d3d9e0', SMOKE = '#12161b';
+      const S = GEARPOD.stand, CYAN = '#3fe2ff', PALE = '#bdf4ff', PEARL = '#e9eef2', IVORY = '#d6dbdf', CHROME = '#d3d9e0', SMOKE = '#12161b', PLAS = { t: 'roomPowder', c: PEARL };
       const [u, v] = P(0, 0, 0), bw = GEARPOD.w, bd = GEARPOD.d, y0 = S, y1 = S + GEARPOD.h;
-      K.lathe(u, v, [[0, 0], [0.26, 0], [0.26, 0.03], [0.24, 0.045], [0, 0.05]], '#2a2f36', 1, 40, GLOSS);
-      K.lathe(u, v, [[0.262, 0.004], [0.3, 0.004], [0.3, 0.012], [0.262, 0.012]], CYAN, 1.7, 40, GLOW);
-      K.lathe(u, v, [[0.16, 0.05], [0.19, 0.05], [0.19, 0.054], [0.16, 0.054]], PALE, 1.4, 32, GLOW);
+      // a plain dark foot, no pool of light (2026-12-04: the glow was too much; it reads as moulded plastic now)
+      K.lathe(u, v, [[0, 0], [0.26, 0], [0.26, 0.03], [0.24, 0.045], [0, 0.05]], '#2a2f36', 1, 40, SATIN);
       K.lathe(u, v, [[0.11, 0.05], [0.08, 0.1], [0.04, 0.2], [0.03, S * 0.55], [0.03, S - 0.12], [0.05, S - 0.06], [0.1, S - 0.01], [0, S]], CHROME, 1.05, 28, METAL);
-      for (const y of [S * 0.38, S * 0.62]) K.lathe(u, v, [[0.06, y - 0.006], [0.075, y - 0.006], [0.075, y + 0.006], [0.06, y + 0.006]], PALE, 1.5, 28, GLOW);
       // the cradle: a pearl tray, chamfered corners, a dark well inside for the bag to sit in
-      pbox(-bw / 2, bw / 2, y0, y0 + 0.03, -bd / 2, bd / 2, PEARL, 1, null, GLOSS);
-      pbox(-bw / 2, -bw / 2 + 0.025, y0, y1, -bd / 2 + 0.02, bd / 2 - 0.02, PEARL, 1, null, GLOSS);
-      pbox(bw / 2 - 0.025, bw / 2, y0, y1, -bd / 2 + 0.02, bd / 2 - 0.02, PEARL, 1, null, GLOSS);
-      pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, -bd / 2, -bd / 2 + 0.025, PEARL, 1, null, GLOSS);
-      pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, bd / 2 - 0.025, bd / 2, PEARL, 1, null, GLOSS);
+      pbox(-bw / 2, bw / 2, y0, y0 + 0.03, -bd / 2, bd / 2, '#ffffff', 0.92, PLAS, SATIN);
+      pbox(-bw / 2, -bw / 2 + 0.025, y0, y1, -bd / 2 + 0.02, bd / 2 - 0.02, '#ffffff', 0.92, PLAS, SATIN);
+      pbox(bw / 2 - 0.025, bw / 2, y0, y1, -bd / 2 + 0.02, bd / 2 - 0.02, '#ffffff', 0.92, PLAS, SATIN);
+      pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, -bd / 2, -bd / 2 + 0.025, '#ffffff', 0.92, PLAS, SATIN);
+      pbox(-bw / 2 + 0.02, bw / 2 - 0.02, y0, y1, bd / 2 - 0.025, bd / 2, '#ffffff', 0.92, PLAS, SATIN);
       pbox(-bw / 2 + 0.025, bw / 2 - 0.025, y0 + 0.03, y0 + 0.034, -bd / 2 + 0.025, bd / 2 - 0.025, SMOKE, 1, null, GLOSS);
       // its face: an ivory plate, a chrome flash down each side, cyan seams top and foot, a lamp under a smoked strip
-      pbox(-bw / 2 + 0.03, bw / 2 - 0.03, y0 + 0.02, y1 - 0.02, bd / 2, bd / 2 + 0.006, IVORY, 1, null, SATIN);
+      pbox(-bw / 2 + 0.03, bw / 2 - 0.03, y0 + 0.02, y1 - 0.02, bd / 2, bd / 2 + 0.006, '#ffffff', 0.9, { t: 'roomPowder', c: IVORY }, SATIN);
       for (const sx of [-1, 1]) pbox(sx * (bw / 2) - 0.004, sx * (bw / 2) + 0.004, y0 + 0.02, y1 - 0.02, -0.08, 0.08, CHROME, 1.05, null, METAL);
-      for (const yy of [y0 + 0.002, y1 - 0.006]) pbox(-bw / 2 + 0.02, bw / 2 - 0.02, yy, yy + 0.004, bd / 2 - 0.004, bd / 2 + 0.008, CYAN, 1.6, null, GLOW);
+      for (const yy of [y0 + 0.002, y1 - 0.006]) pbox(-bw / 2 + 0.02, bw / 2 - 0.02, yy, yy + 0.004, bd / 2 - 0.004, bd / 2 + 0.008, '#5f8f99', 1, null, SATIN);
       pbox(-0.12, 0.12, y0 + 0.06, y0 + 0.1, bd / 2 + 0.006, bd / 2 + 0.01, SMOKE, 1, null, GLOSS);
-      pbox(0.08, 0.1, y0 + 0.072, y0 + 0.088, bd / 2 + 0.01, bd / 2 + 0.013, CYAN, 1.8, null, GLOW);
+      pbox(0.08, 0.1, y0 + 0.072, y0 + 0.088, bd / 2 + 0.01, bd / 2 + 0.013, CYAN, 1.2, null, GLOW);
       return true;
     }
     case 'morphex': {

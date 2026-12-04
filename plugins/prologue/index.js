@@ -29,9 +29,10 @@ import { loggedPanelsSync, textMinigamesSync } from '../../server/engine/present
 import { npcSay } from '../../server/engine/npc-speech.js';
 import { query } from '../../server/models/db.js';
 import { on, emit } from '../../server/engine/events.js';
-import { getFlag, setFlag } from '../../server/engine/flags.js';
+import { getFlag, setFlag, clearFlagsIn } from '../../server/engine/flags.js';
 import { sendToPlayer, teachVerb, pointAt, beaconOn, beaconOff, beaconClear } from '../../server/engine/messaging.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
+import { holdPosture } from '../../server/engine/posture.js';
 import { maxHpForEndurance, invalidateSkillCache } from '../../server/engine/ip.js';
 import { registerAction } from '../../server/engine/actions.js';
 import { copyId } from '../../server/engine/instances.js';
@@ -76,13 +77,32 @@ const F_PLAYED      = 'prologue_broadcast_played';// welcome script has run
 const F_COLLAPSE    = 'prologue_collapse_open';   // broadcast finished → collapse door open
 const F_ARCH_SPOKE  = 'prologue_architect_spoke'; // the head has spoken at the pipe → its shutter is up
 const F_GEAR_READY  = 'prologue_gear_cabinet';    // the Broadcast's gear pod has opened on the Starter Gear bag
-const F_GEAR_TORN   = 'prologue_gear_torn';       // the bag is torn open and the kit is yours
+const F_LATTICE_GIVEN = 'prologue_lattice_given'; // the lattice's +1s and IP were paid (survives the intro reset)
+const F_GEAR_TORN   = 'prologue_gear_torn';      // the bag is torn open and the kit is yours
 
 const isSet = async (player, flag) => (await getFlag('player', flag, player)) === 'true';
 const raise = (player, flag) => setFlag('player', flag, 'true', player);
 const out   = (player, message) => sendToPlayer(player.id, { type: 'output', message });
 // a line the attendant says to you, as speech, so the client voices it (one quoted span, as npcSay wants)
 const attendantSays = (player, line) => sendToPlayer(player.id, npcSay(getNpc('npc_attendant_inbetween') || 'chrome attendant', line, { to: 'you' }));
+
+// ── One run of the intro ─────────────────────────────────────────────────────
+// Every timer in this file belongs to the player's current run. A login in the Inbetween is a restart: it cancels
+// every timer the last run left (introReset), so nothing from it can land in the new one. Before this, the timers
+// looked the player up by id when they fired, found the NEW session, and the old run's greeting, its release of the
+// arrival shot and its fallbacks played over the new run's black cold open.
+const INTRO_TIMERS = new Map();   // player id -> Set of timer handles
+function introLater(id, fn, ms) {
+  let set = INTRO_TIMERS.get(id);
+  if (!set) INTRO_TIMERS.set(id, set = new Set());
+  const t = setTimeout(() => { set.delete(t); fn(); }, ms);
+  set.add(t);
+  return t;
+}
+function introReset(id) {
+  for (const t of INTRO_TIMERS.get(id) || []) clearTimeout(t);
+  INTRO_TIMERS.delete(id);
+}
 
 async function grantItem(player, itemId, quantity = 1, owner = player.id, customData = null) {
   await query(
@@ -398,7 +418,7 @@ const stopLoop = (player, id) =>
 // plain setTimeout ladder (same shape as playBroadcast below and the clone-vat
 // sequence): a handful of one-shots per soul, no tick, no scheduler row.
 function playSoundscript(player, cues) {
-  for (const { at, def, gain } of cues) setTimeout(() => playSfx(player, def, gain), at);
+  for (const { at, def, gain } of cues) introLater(player.id, () => playSfx(player, def, gain), at);
 }
 
 // ── Beacons: whatever the prologue currently wants you to touch, shimmers ─────
@@ -532,7 +552,7 @@ function scheduleNudge(player) {
   if (!st) return;
   if (st.line >= NUDGES[st.step].length) { clearNudge(player.id); return; }
   const step = st.step;
-  st.timer = setTimeout(() => {
+  st.timer = introLater(player.id, () => {
     const cur = NUDGE_TIMERS.get(player.id);
     if (!cur || cur.step !== step) return;
     // Still here, still stuck? The live player object is the check: a dead session,
@@ -569,48 +589,49 @@ const REMARK_DELAYS = [45000, 45000, 50000, 55000, 60000, 75000];
 const REMARK_TIMERS = new Map();   // playerId -> { step, line, timer }
 const REMARKS = {
   attendant: [
-    [`"Over here. Just say something to me. Anything, really."`, 'look'],
-    [`"You can talk to me. That's mostly what I'm for."`, 'look'],
-    [`"I'll wait. I'm very good at waiting. I've had practice."`, 'droop'],
+    [`"Over here! Just say something to me. Anything, really!"`, 'look'],
+    [`"You can talk to me! That's mostly what I'm for!"`, 'look'],
+    [`"I'll wait! I'm very good at waiting. I've had practice!"`, 'droop'],
     [`"Still here. Still chrome. Still twelve eyes and no conversation."`, 'roll'],
-    [`"I've started counting your blinks. You're on a hundred and four."`, 'pop'],
-    [`"Fine. I'll talk to myself. Hello, me. Lovely to see you."`, 'snub'],
+    [`"I've started counting your blinks. You're on a hundred and four!"`, 'pop'],
+    [`"Fine! I'll talk to myself. Hello, me! Lovely to see you!"`, 'snub'],
   ],
   terminal: [
-    [`"The terminal's just there. Use it and tell it what you look like."`, 'look'],
-    [`"It doesn't bite. Walk up and use it."`, 'look'],
+    [`"The terminal's just there! Use it and tell it what you look like."`, 'look'],
+    [`"It doesn't bite! Walk up and use it!"`, 'look'],
     [`"Some people take a while over their face. I understand. It's a big decision."`, 'droop'],
-    [`"It's a body, not a mortgage. Pick one."`, 'roll'],
+    [`"It's a body, not a mortgage! Pick one!"`, 'roll'],
     [`"The terminal has asked me to tell you it's lonely. I'm not passing that on."`, 'pop'],
     [`"I'm going to look at the wall for a bit. Let me know when you've got a face."`, 'snub'],
   ],
   holosign: [
-    [`"Read the sign. It's the glowing thing. You can't miss it, though you're having a go."`, 'look'],
-    [`"Once you've read it, put your hand on the print."`, 'look'],
+    [`"Read the sign! It's the glowing thing. You can't miss it, though you're having a go."`, 'look'],
+    [`"Once you've read it, put your hand on the print!"`, 'look'],
     [`"It's the only thing in here. I can't make it easier without carrying you."`, 'droop'],
-    [`"I've seen people faster at this. I've seen furniture faster at this."`, 'roll'],
+    [`"I've seen people faster at this. I've seen furniture faster at this!"`, 'roll'],
     [`"Every eye I've got is on you and not one of them knows what you're doing."`, 'pop'],
     [`"I'll be over here, admiring the nothing."`, 'snub'],
   ],
   holocaster: [
-    [`"The holocaster in your pack. Use it. It makes doors."`, 'look'],
+    [`"That's an X-90 in your hand! Fire it at the disc and hold it there! It makes doors!"`, 'look'],
+    [`"Point it at the disc! The round glowing thing! And hold it down!"`, 'look'],
     [`"You'll need a door to leave. That thing makes doors. I'm just joining dots."`, 'look'],
     [`"It's warm because it wants using. Not a metaphor."`, 'droop'],
-    [`"I could stand here all day. I literally could. I've no legs to get tired."`, 'roll'],
+    [`"I could stand here all day! I literally could! I've no legs to get tired."`, 'roll'],
     [`"There's no door, there's a door machine, and there's you. Two of those are ready."`, 'pop'],
-    [`"Take your time. Eternity's sort of my department."`, 'snub'],
+    [`"Take your time! Eternity's sort of my department."`, 'snub'],
   ],
   chair: [
-    [`"Sit in the chair. That's the whole thing."`, 'look'],
-    [`"Just sit down. It's a good chair."`, 'look'],
+    [`"Sit in the chair! That's the whole thing!"`, 'look'],
+    [`"Just sit down! It's a good chair!"`, 'look'],
     [`"Most people get chairs on the first go. No pressure."`, 'droop'],
     [`"I've explained chairs to a lot of people. You're making it feel new."`, 'roll'],
-    [`"It's got four legs and a seat. You've got a seat. Bring them together."`, 'pop'],
+    [`"It's got four legs and a seat. You've got a seat. Bring them together!"`, 'pop'],
     [`"I'm not watching. I'm absolutely not watching. Sit when you're ready."`, 'snub'],
   ],
   north: [
-    [`"North's that way. Off you go."`, 'look'],
-    [`"You're done here. North."`, 'look'],
+    [`"North's that way! Off you go!"`, 'look'],
+    [`"You're done here! North!"`, 'look'],
     [`"I'm not going to miss you if that's the worry."`, 'droop'],
     [`"Are you waiting for me to hold the door? There's no door. There's north."`, 'roll'],
     [`"I'd push you, but I'm told that's frowned on."`, 'pop'],
@@ -631,11 +652,16 @@ function clearRemark(playerId) {
   if (st?.timer) clearTimeout(st.timer);
   REMARK_TIMERS.delete(playerId);
 }
+// He's patient about these: with the X-90 in your hand, or the chair in front of you, you get a moment, as long as you
+// want, and no nagging (his one line of instruction for each is said where the step starts, not here)
+const PATIENT_STEPS = new Set(['holocaster', 'chair']);
+// the BioSculpt terminal is open on you: you're choosing, and he says nothing until you've put it down
+const choosing = (p) => !!(p?._terminalOpenAt && Date.now() - p._terminalOpenAt < 30 * 60000);
 function armRemark(player, step) {
   if (!player?.id) return;
   const prev = REMARK_TIMERS.get(player.id);
   if (prev?.timer) clearTimeout(prev.timer);
-  if (!step || !REMARKS[step]) { REMARK_TIMERS.delete(player.id); return; }
+  if (!step || !REMARKS[step] || PATIENT_STEPS.has(step)) { REMARK_TIMERS.delete(player.id); return; }
   REMARK_TIMERS.set(player.id, { step, line: prev?.step === step ? prev.line : 0, timer: null });
   scheduleRemark(player);
 }
@@ -645,7 +671,7 @@ function scheduleRemark(player) {
   const lines = REMARKS[st.step];
   if (st.line >= lines.length) { clearRemark(player.id); return; }
   const step = st.step;
-  st.timer = setTimeout(() => {
+  st.timer = introLater(player.id, () => {
     const cur = REMARK_TIMERS.get(player.id);
     if (!cur || cur.step !== step) return;
     const live = getLivePlayer(player.id);
@@ -653,6 +679,8 @@ function scheduleRemark(player) {
     // on the visual rung he's still printing himself in until his greeting (attendantGreet, about 56 s): say nothing
     // till then, and try again a delay later
     if (templateOf(live.current_zone) === Z_INBETWEEN && !live._prologueGreeted && !textMinigamesSync(live)) { scheduleRemark(live); return; }
+    // nor while you're choosing at the terminal
+    if (choosing(live)) { scheduleRemark(live); return; }
     // nor in a room he hasn't appeared in yet (escortTalk)
     if (!escortAppears(live, live.current_zone)) { scheduleRemark(live); return; }
     const [line, fx] = lines[cur.line];
@@ -692,7 +720,7 @@ async function cmdAttendantLinger(args, _raw, player) {
   // doing what the room asks is no cue for a remark on where you are: sat down (he says well done once, from
   // posture.changed, then nothing), the Broadcast's set on, the Architect talking, or stood at the very thing he's
   // been nudging you towards
-  if (live.posture === 'sitting' || live._prologueBroadcastAt || archSpeaking.has(live.id)) return null;
+  if (live.posture === 'sitting' || live._prologueBroadcastAt || archSpeaking.has(live.id) || choosing(live)) return null;
   // nor while a step stands undone: the player's following the task list, and a remark on where they've
   // stopped reads as nagging on top of his own nudges about that step
   if (REMARK_TIMERS.get(live.id)?.step) return null;
@@ -741,7 +769,7 @@ async function prologueMoveGate({ player, to }) {
   // player who walked into the wall gets the answer pointed at, not just denied.
   if (templateOf(to.id) === Z_LATTICE && !(await isSet(player, F_ALIGNED))) {
     setBeacons(player, [B_TERMINAL]);
-    attendantSays(player, `"First, be certain of your shape. Use the terminal and tell it what you are."`);
+    attendantSays(player, `"First, be certain of your shape! Use the terminal and tell it what you are!"`);
     return { block: true, message: `The way north won't open. The attendant doesn't move. <span class="hint">(try: ${teachVerb('use', 'use', 'MORPHEX 9000 BioSculpt terminal')}, or click the shimmering terminal)</span>` };
   }
   // From the Collapse you came through that door, so the way back to the chair is always there.
@@ -834,16 +862,20 @@ async function useHolosign(args, raw, player) {
     return { type: 'emote', message: `You put your hand on the print again. The amplifier has already given you everything it had. The sign thanks you anyway.` };
   }
 
+  const given = await isSet(player, F_LATTICE_GIVEN);
   await raise(player, F_INTERFACED);
-  await grantAllStatsPlusOne(player);
-  await grantArchitectInterfaceIp(player);
+  if (!given) {
+    await raise(player, F_LATTICE_GIVEN);
+    await grantAllStatsPlusOne(player);
+    await grantArchitectInterfaceIp(player);
+  }
   await grantItem(player, ITEM_HOLOCASTER);
   // in GLASS your hands come up with it on them and you look it over (freelook-view.js freelookHeldLook)
   sendToPlayer(player.id, { type: 'held_look', kind: 'wedge', col: '#2e2b3c', glow: '#7fd8ff', plinth: true, from: 'podium', takeHint: 'Press F to take the X-90', surge: true, keep: true, use: 'use X-90 Sequence Holocaster', hint: 'Press F to use X-90', gain: { n: 1, ip: 'Architect Interface' } });
   // the panel lights under your hand, and the sign turns to send you on once the surge lets go
   holoAfter(player, { press: true, delay: SIGN_TURNS_MS });
   // the attendant saw all that (the client has his eyes pop at the hit and his arm sweep on, freelook-view.js latticeReact)
-  setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_LATTICE) attendantSays(p, `"There you go. It knows you now. Pick up the X-90 off the stand there, you'll want it."`); }, SIGN_TURNS_MS + 400);
+  introLater(player.id, () => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_LATTICE) attendantSays(p, `"There you go! It knows you now! Pick up the X-90 off the stand there, you'll want it!"`); }, SIGN_TURNS_MS + 400);
 
   // The holosign has nothing more to point at; the next object is in your hands.
   setBeacons(player, [], 'holocaster');
@@ -857,11 +889,13 @@ async function useHolosign(args, raw, player) {
   // shimmering. No tablet is mentioned here on purpose — there isn't one yet (see
   // firstClothing, where the city issues it), so the room link and the verb are the
   // whole of the nudge.
-  setTimeout(() => {
+  introLater(player.id, () => {
     out(player, `A hatch drops open low on the sign's podium and <b>an arm unfolds out of it</b>, joint by joint, a mast sliding up off its elbow and three claws opening at the top. Over them, turning in a thin beam, is a thing nobody you know could have made. A palm-sized wedge of dark, pearly ceramic with veins of light down its sides, one stud, and a lens at its nose behind three small petals: an <span class="action-link" data-action="examine" data-target="X-90 Sequence Holocaster" title="Examine the X-90 Sequence Holocaster"><b>X-90 Sequence Holocaster</b></span>.`);
   }, 8000);
-  setTimeout(() => {
-    out(player, `<span class="ambient">There's a stud under my thumb, and only one thing to do about it.</span> <span class="hint">(${teachVerb('use', 'use', 'X-90 Sequence Holocaster')}, or click it up in the room)</span>`);
+  introLater(player.id, () => {
+    out(player, `<span class="ambient">There's a stud under my thumb, and only one thing to do about it.</span> <span class="hint">(aim at the sign's disc and hold F, or ${teachVerb('use', 'use', 'X-90 Sequence Holocaster')})</span>`);
+    const p = getLivePlayer(player.id);
+    if (p && templateOf(p.current_zone) === Z_LATTICE) attendantSays(p, `"Point it at the disc and fire! And keep holding it down, it takes a moment!"`);
   }, 13500);
 
   return { type: 'emote', message: `You put your hand on the print and the amplifier reaches back. For a second you're touching the mind of the thing that made you. When it lets go, every part of you sits a fraction sharper than before: stronger, quicker, harder to kill, cleverer, sharper-eyed and calmer. Plus one, each, as advertised.` };
@@ -887,6 +921,26 @@ async function useHolocaster(args, raw, player) {
   );
   if (!rows.length) return undefined; // not carrying it → let the builtin answer
 
+  // Fired by hand in GLASS (freelook-view.js owX90Keep), the client says what happened: a miss, holding it on the disc,
+  // letting go, the door fading out, or (`cut`, `shield`) the doorway's cut, which spends it. Typed with no event, it's
+  // the whole carve on its own clock, as it always was.
+  const ev = X90_EVENTS.find((e) => args.map((a) => a.toLowerCase()).includes(e)) || null;
+  if (ev && ev !== 'cut' && ev !== 'shield') {
+    if (templateOf(player.current_zone) !== Z_LATTICE) return { block: true, silent: true };
+    const last = X90_TEASED.get(player.id) || 0;
+    if (ev === 'steady' || Date.now() - last > 1800) {
+      X90_TEASED.set(player.id, Date.now());
+      const pool = X90_LINES[ev], i = (X90_TURN.get(`${player.id}:${ev}`) || 0);
+      X90_TURN.set(`${player.id}:${ev}`, i + 1);
+      attendantSays(player, pool[i % pool.length]);
+    }
+    return { block: true, silent: true };
+  }
+  // how far in the carve already is when the server hears of it: held on the disc to the end (`cut`, the client's
+  // CARVE.cut[1]) or thrown off the shield from the start of the cut (`shield`, CARVE.cut[0])
+  const O = ev === 'cut' ? 3600 : ev === 'shield' ? 1500 : 0;
+  const later = (ms, fn) => { if (ms >= O) introLater(player.id, fn, ms - O); };
+
   await query('DELETE FROM player_inventory WHERE player_id=$1 AND item_id=$2', [player.id, ITEM_HOLOCASTER]);
   await raise(player, F_BROADCAST);
   sendToPlayer(player.id, { type: 'held_look', drop: true });   // out of your hand in GLASS (freelook-view.js owHeldDrop)
@@ -898,7 +952,7 @@ async function useHolocaster(args, raw, player) {
   // land between the cues instead of arriving all in one paragraph. Every one of
   // these is a cosmetic push the client is free to ignore — WeatherFX off, motion
   // off, audio off — and the beat still reads on the text alone.
-  playSoundscript(player, [
+  if (!O) playSoundscript(player, [
     { at: 0,    def: SFX.casterClick },
     { at: 700,  def: SFX.casterSplit, gain: 0.95 },
     { at: 3600, def: SFX.doorway },
@@ -908,28 +962,82 @@ async function useHolocaster(args, raw, player) {
     { at: 6000, def: SFX.grant,   gain: 0.85 },
     { at: 6900, def: SFX.grant,   gain: 0.5 },
   ]);
+  else playSoundscript(player, [
+    { at: Math.max(0, 3600 - O), def: SFX.doorway },
+    { at: 4300 - O, def: SFX.latticeTouch, gain: 0.9 },
+    { at: 6000 - O, def: SFX.grant, gain: 0.85 },
+  ]);
   // the storm comes up as it fires, flares again as the doorway fills, then lets go
-  sendToPlayer(player.id, { type: 'weather_event', eventType: 'ion_storm', phase: 'peak' });
-  setTimeout(() => onward(player, 'lattice_onward'), 4300);   // the carve's outline has filled (client gl/room-held.js CARVE), and the room beyond it is there
-  setTimeout(() => sendToPlayer(player.id, { type: 'weather_event', eventType: null, phase: null }), 3900);
-  setTimeout(() => sendToPlayer(player.id, { type: 'weather_event', eventType: 'ion_storm', phase: 'peak' }), 4300);
-  setTimeout(() => sendToPlayer(player.id, { type: 'weather_event', eventType: null, phase: null }), 7600);
+  if (!O) sendToPlayer(player.id, { type: 'weather_event', eventType: 'ion_storm', phase: 'peak' });
+  later(4300, () => onward(player, 'lattice_onward'));   // the carve's outline has filled (client gl/room-held.js CARVE), and the room beyond it is there
+  if (!O) introLater(player.id, () => sendToPlayer(player.id, { type: 'weather_event', eventType: null, phase: null }), 3900);
+  later(4300, () => sendToPlayer(player.id, { type: 'weather_event', eventType: 'ion_storm', phase: 'peak' }));
+  later(7600, () => sendToPlayer(player.id, { type: 'weather_event', eventType: null, phase: null }));
   // the attendant reacts as it fires and once the door's cut (his eyes and claps: freelook-view.js carveReact)
-  const said = (ms, line) => setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_LATTICE) attendantSays(p, line); }, ms);
-  said(900, `"Oh! Oh, there it goes. Hold it steady!"`);
-  said(4900, `"Ha! Look at that! Clean through the wall!"`);
-  said(7400, `"That never gets old. Go on, it's your door."`);
+  const said = (ms, line) => introLater(player.id, () => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_LATTICE) attendantSays(p, line); }, ms);
+  if (ev === 'shield') {
+    // fired at him: the shield takes it and throws it at the wall, and he isn't pleased
+    said(0, `"Hey! HEY! Not at me!"`);
+    said(1900, `"That's a door-maker, not a me-remover. Shield's up, so you got your door anyway. No thanks to you."`);
+    said(5600, `"Go on, then. Through the door. Not at me."`);
+    introLater(player.id, () => out(player, `<span class="ambient">The beam hits a shell of light that wasn't round him a moment ago. It bends off it, hits the north wall and cuts. Up, across, down, and along the floor.</span>`), 300);
+  } else if (ev === 'cut') {
+    said(1300, `"Ha! Look at that! Clean through the wall!"`);
+    said(3800, `"That never gets old! Go on, it's your door!"`);
+  } else {
+    said(900, `"Oh! Oh, there it goes. Hold it steady!"`);
+    said(4900, `"Ha! Look at that! Clean through the wall!"`);
+    said(7400, `"That never gets old! Go on, it's your door!"`);
+  }
 
-  setTimeout(() => out(player, `<span class="ambient">The petals at its nose open and it gets hot in your hand. The words on the sign fold up and drop into the globe.</span>`), 700);
-  setTimeout(() => out(player, `<span class="ambient">A needle of light goes from the X-90 into the globe. The globe swells round it like a lens, and a beam ten times as thick comes out the back and hits the north wall. It cuts. Sparks come off it and fall. Up, across, down, and along the floor.</span>`), 1600);
-  setTimeout(() => out(player, `<span class="ambient">The outline fills with light. There's a doorway where there was no wall to put one in.</span>`), 4100);
-  setTimeout(() => {
+  later(700, () => out(player, `<span class="ambient">The petals at its nose open and it gets hot in your hand. The words on the sign fold up and drop into the globe.</span>`));
+  later(1600, () => out(player, `<span class="ambient">A needle of light goes from the X-90 into the globe. The globe swells round it like a lens, and a beam ten times as thick comes out the back and hits the north wall. It cuts. Sparks come off it and fall. Up, across, down, and along the floor.</span>`));
+  later(4100, () => out(player, `<span class="ambient">The outline fills with light. There's a doorway where there was no wall to put one in.</span>`));
+  later(6100, () => {
     out(player, `<span class="ambient">The X-90 is spent. It goes to dust in your hand, and the dust goes too. One key. One lock.</span> <span class="hint">(the way ${teachVerb('north', 'go', 'north')} is open)</span>`);
     setBeacons(player, [B_NORTH]);
-  }, 6100);
+  });
 
+  if (O) return { block: true, silent: true };
   return { type: 'emote', message: `Your thumb finds the stud as if it always knew where it was.` };
 }
+// what the attendant has to say about the X-90 fired by hand, in turn per player (useHolocaster)
+const X90_EVENTS = ['cut', 'shield', 'steady', 'letgo', 'lost', 'miss', 'wall', 'floor', 'ceiling'];
+const X90_TEASED = new Map(), X90_TURN = new Map();
+const X90_LINES = {
+  steady: [
+    `"That's it! Hold it steady!"`,
+    `"Steady! Keep it on the disc!"`,
+    `"Hold it! Hold it there!"`,
+  ],
+  letgo: [
+    `"No, keep holding! It goes if you let go!"`,
+    `"Back on the disc! It's going!"`,
+    `"You had it! Why would you stop?"`,
+  ],
+  lost: [
+    `"And it's gone. Again, from the top."`,
+    `"No door. Who could have seen that coming. Me. I did."`,
+    `"That was nearly a door. Have another go, and this time don't stop."`,
+  ],
+  wall: [
+    `"That's a wall. You're shooting a wall. The disc is the round glowing thing."`,
+    `"The wall's fine as it is, thanks. Aim at the disc!"`,
+    `"You don't make a door by shooting where you want it. You shoot the disc. I don't make the rules."`,
+  ],
+  floor: [
+    `"The floor? There's nothing down there. I've checked."`,
+    `"Up a bit. Up a lot, actually. The disc!"`,
+  ],
+  ceiling: [
+    `"Up there's no good either! The disc! At head height!"`,
+    `"You're not getting out through the ceiling. Nobody has."`,
+  ],
+  miss: [
+    `"Missed! The disc, the disc!"`,
+    `"Close. Not really. Try the disc."`,
+  ],
+};
 
 // ── The Starter Gear bag ─────────────────────────────────────────────────────
 // Once the broadcast is over the attendant points at the pod by the set, and THEN its lid lifts (furniture_broadcast_cabinet, drawn
@@ -943,8 +1051,8 @@ const GEAR_SHOW = new Map();   // playerId -> { i }
 const gearPiece = ({ name, qty, model, equip }) => ({ name, qty, model, equip: !!equip });
 
 function openGearCabinet(player) {
-  attendantSays(player, `"That's yours, in the pod by the set. Everyone gets the same bag. It isn't personal."`);
-  setTimeout(async () => {
+  attendantSays(player, `"That's yours, in the pod by the set! Everyone gets the same bag. It isn't personal!"`);
+  introLater(player.id, async () => {
     const p = getLivePlayer(player.id) || player;
     if (templateOf(p.current_zone) !== Z_BROADCAST) return;
     try { await raise(p, F_GEAR_READY); } catch (e) { console.error('[prologue] gear cabinet flag failed:', e.message); return; }
@@ -961,10 +1069,10 @@ async function openPipeDoor(player) {
   try { await Promise.all([raise(player, F_COLLAPSE), raise(player, F_ARCH_SPOKE)]); }
   catch (e) { console.error('[prologue] pipe door flags failed:', e.message); return; }
   onward(player, 'broadcast_onward');
-  setTimeout(() => sendToPlayer(player.id, { type: 'pipe_shutter', open: true }), 4200);   // the goo waits for the cut
+  introLater(player.id, () => sendToPlayer(player.id, { type: 'pipe_shutter', open: true }), 4200);   // the goo waits for the cut
   // the pod's beam cuts the door out first (zone flags.room.door_carve, 4.2 s; client gear-pod.js), then it opens
   playSoundscript(player, [{ at: 0, def: SFX.laserCut, gain: 0.8 }, { at: 4400, def: SFX.screenDeath, gain: 0.8 }]);
-  const said = (ms, text) => setTimeout(() => {
+  const said = (ms, text) => introLater(player.id, () => {
     const p = getLivePlayer(player.id) || player;
     if (templateOf(p.current_zone) === Z_BROADCAST) out(p, `<span class="ambient">${text}</span>`);
   }, ms);
@@ -1065,7 +1173,8 @@ export const specializedActions = [
 async function onTerminalOpened({ actor }) {
   if (!actor || templateOf(actor.current_zone) !== Z_INBETWEEN) return;
   if (!(await isSet(actor, F_ALIGNED))) await raise(actor, F_ALIGNED);
-  if (loggedPanelsSync(actor)) alignWith(actor, 'looked', 1500);
+  if (loggedPanelsSync(actor)) { alignWith(actor, 'looked', 1500); return; }
+  actor._terminalOpenAt = Date.now();
 }
 on('cosmetic.opened', onTerminalOpened);
 
@@ -1073,11 +1182,14 @@ on('cosmetic.opened', onTerminalOpened);
 // stand in for ever bringing the terminal up.
 on('cosmetic.closed', async ({ actor }) => {
   if (!actor || templateOf(actor.current_zone) !== Z_INBETWEEN) return;
+  actor._terminalOpenAt = 0;
   if (await isSet(actor, F_ALIGNED)) alignAfterPrint(actor, 'looked');
 });
 
 on('appearance.changed', ({ actor }) => {
   if (!actor || templateOf(actor.current_zone) !== Z_INBETWEEN) return;
+  // a change is sent only when you've finished choosing (the podium's print, the panel's apply), so you're done
+  actor._terminalOpenAt = 0;
   alignAfterPrint(actor, 'changed');
 });
 
@@ -1088,7 +1200,7 @@ const PRINT_WAIT_MS = 30000;
 function alignAfterPrint(actor, how) {
   if (!actor._morphPrinting || Date.now() - actor._morphPrinting > PRINT_WAIT_MS) { alignWith(actor, how); return; }
   if (actor._prologuePending !== 'changed') actor._prologuePending = how;
-  if (!actor._prologuePrintTimer) actor._prologuePrintTimer = setTimeout(() => releasePrint(actor, 0), PRINT_WAIT_MS);
+  if (!actor._prologuePrintTimer) actor._prologuePrintTimer = introLater(actor.id, () => releasePrint(actor, 0), PRINT_WAIT_MS);
 }
 function releasePrint(actor, lead) {
   clearTimeout(actor._prologuePrintTimer);
@@ -1128,20 +1240,20 @@ async function alignWith(actor, how, lead = 0) {
   // aside and motions north, and the exit takes up the shimmer the terminal just
   // put down. No step of the prologue is ever left without a lit object in the
   // room pane.
-  if (how === 'changed' && !lead) setTimeout(() => sendToPlayer(actor.id, { type: 'morphex_close' }), 900);
+  if (how === 'changed' && !lead) introLater(actor.id, () => sendToPlayer(actor.id, { type: 'morphex_close' }), 900);
   playSoundscript(actor, [{ at: lead + 900, def: SFX.grant, gain: 0.6 }]);
 
   // He notices at once and talks you on into the Lattice. Every word he says goes out as speech (attendantSays), so
   // it's voiced; the client queues the lines, so each starts when the last has finished.
-  setTimeout(() => out(actor, ALIGN_OPENERS[how]), lead);
-  setTimeout(() => attendantSays(actor, `"Yes. That's how I thought you'd answer. You're in alignment."`), lead + 300);
-  setTimeout(() => {
+  introLater(actor.id, () => out(actor, ALIGN_OPENERS[how]), lead);
+  introLater(actor.id, () => attendantSays(actor, `"Yes! That's how I thought you'd answer! You're in alignment!"`), lead + 300);
+  introLater(actor.id, () => {
     // The motion forward: a body language beat, not a hint line. The hint rides
     // along behind it because a first-timer still needs the verb spelled out.
     out(actor, `<span class="ambient">Then it does something it hasn't done since I got here: it MOVES. One long chrome arm comes up and unfolds northward, and it steps out of my way, and it holds the gesture like an usher at a door I can't see.</span> <span class="hint">(go ${teachVerb('north', 'go', 'north')})</span>`);
     setBeacons(actor, [B_NORTH]);
     onward(actor, 'inbetween_onward');
-    attendantSays(actor, `"North of here is the Lattice. There's a sign in the middle of it. Read the sign and it'll tell you what comes next."`);
+    attendantSays(actor, `"North of here is the Lattice! There's a sign in the middle of it. Read the sign and it'll tell you what comes next!"`);
   }, lead + 1800);
 }
 
@@ -1163,7 +1275,7 @@ on('posture.changed', async ({ player, to }) => {
   if (player._prologueBroadcastAt && now - player._prologueBroadcastAt < BROADCAST_COOLDOWN_MS) return;
   player._prologueBroadcastAt = now;
   // The first sit gets his whole enthusiasm, which is to say very little of it.
-  if (!(await isSet(player, F_PLAYED))) attendantSays(player, `"You sat in it. First try. I'll try to contain myself."`);
+  if (!(await isSet(player, F_PLAYED))) attendantSays(player, `"You sat in it! First try! I'll try to contain myself."`);
   await raise(player, F_PLAYED); // marks "has begun" for the move-gate message; no longer gates replay
   playBroadcast(player);
 });
@@ -1175,10 +1287,32 @@ on('posture.changed', async ({ player, to }) => {
 // teaches (talk, shimmering per teachVerb) plus a ripple on the attendant's link
 // up in the room pane, so the nudge exists in both places a player might look.
 const F_ARRIVED = 'prologue_arrival_seen';
+// A login in the Inbetween starts the intro over, so every door shuts again: the terminal, the X-90's cut, the gear
+// pod, the Collapse door and the pipe's shutter. The lattice's +1s and IP stay given; the X-90 is spent by its cut, so it
+// goes back in your pack to cut the door again. The kit is taken back and the bag refilled (2026-12-04, David): a replay
+// gets the starter pack again from the pod, so F_GEAR_TORN clears and the KIT's items come out of your pack.
+// The lattice's touch is a door too: F_INTERFACED clears so the sign works again, and F_LATTICE_GIVEN remembers the
+// +1s and IP were paid. The X-90 comes off you here and the sign hands it over again, so you never hold two.
+const DOOR_FLAGS = [F_ALIGNED, F_BROADCAST, F_PLAYED, F_COLLAPSE, F_ARCH_SPOKE, F_GEAR_READY, F_GEAR_TORN, F_INTERFACED];
+async function resetIntroDoors(player) {
+  if (await isSet(player, F_INTERFACED)) await raise(player, F_LATTICE_GIVEN);
+  await clearFlagsIn(player, DOOR_FLAGS);
+  await query('DELETE FROM player_inventory WHERE player_id=$1 AND item_id = ANY($2)', [player.id, [ITEM_HOLOCASTER, ...KIT.map((k) => k.id)]]);
+  GEAR_SHOW.delete(player.id);
+  // and out of your hand in GLASS: a client that reconnects without reloading still holds the last run's X-90 and its
+  // AIM AT THE DISC meter (freelook-view.js owHeld) over a room with no sign to aim at
+  sendToPlayer(player.id, { type: 'held_look', drop: true });
+}
+
 on('player.login', async ({ id }) => {
   const player = getLivePlayer(id);
   if (!player || templateOf(player.current_zone) !== Z_INBETWEEN) return;
-  if (await isSet(player, F_ARRIVED)) return;
+  // No once-only guard: anybody who logs in here hasn't reached the Clone Facility (the later intro rooms send a login
+  // back here with flags.relog_to), so a reconnect plays it from the black again. The grants on the way are each
+  // guarded by their own flag, so a second run gives nothing twice.
+  // A FRESH RUN: nothing the last run scheduled may fire into this one (introLater), and its waits go with it.
+  introReset(id); clearNudge(id); clearRemark(id); ESCORT_WAIT.delete(id);
+  await resetIntroDoors(player);
   await raise(player, F_ARRIVED);
 
   // ── The escape hatch, before anything else ─────────────────────────────────
@@ -1230,7 +1364,7 @@ on('player.login', async ({ id }) => {
   // Safety net for a client that never answers (an old cached bundle, a tab
   // closed and reopened mid-play): the prologue must never be able to stall.
   // beginArrival is idempotent, so the real echo winning this race is fine.
-  setTimeout(() => { const p = getLivePlayer(id); if (p) beginArrival(p); }, INTRO_FALLBACK_MS);
+  introLater(id, () => { const p = getLivePlayer(id); if (p) beginArrival(p); }, INTRO_FALLBACK_MS);
 });
 
 // Everything the prologue says on arrival, gated behind the cold open. Split out
@@ -1256,7 +1390,7 @@ const INTRO_FALLBACK_MS = 110000;
 const TOUR_FALLBACK_MS = 480000;
 // how long the interface question waits for the place's arrival in 3-D (the arrival shot, cine-cam.js ARRIVAL_SHOTS: 31 s at
 // ARRIVAL_PACE 1, 46.5 s at its 1.5, the attendant's own arrival included, and a breath). Change it with ARRIVAL_PACE.
-const ARRIVAL_HOLD_MS = 66000;   // (+13.5 s on 2026-11-30: the white held 2 s, and the hands wait for the room to be built; +4 s for the slower print)
+const ARRIVAL_HOLD_MS = 56000;   // (2026-12-03: pace 1.15 and a 6 s print put his greeting ~10 s sooner; the same margin after it)
 async function beginArrival(player) {
   if (player._prologueArrivalStarted) return;
   player._prologueArrivalStarted = true;
@@ -1276,7 +1410,7 @@ async function beginArrival(player) {
   // (`attendantgreet`) when his examination's over, and the interface tour isn't offered, since that interface is
   // another one. A fallback greets anybody whose client never asks.
   if (!textMinigamesSync(player)) {
-    setTimeout(() => { const p = getLivePlayer(player.id) || player; attendantGreet(p); }, GREET_FALLBACK_MS);
+    introLater(player.id, () => { const p = getLivePlayer(player.id) || player; attendantGreet(p); }, GREET_FALLBACK_MS);
     return;
   }
   if (!(await isSet(player, F_TOUR_ASKED))) {
@@ -1286,12 +1420,12 @@ async function beginArrival(player) {
     // client's version dims an interface this player isn't looking at, and walks
     // them round panels that aren't drawn (see speakLogTour).
     // With the place drawn in 3-D, after its arrival (about 30 s, cine-cam.js ARRIVAL_SHOTS), not over it.
-    setTimeout(() => {
+    introLater(player.id, () => {
       const p = getLivePlayer(player.id) || player;
       if (loggedPanelsSync(p)) logTourOffer(p);
       else sendToPlayer(p.id, { type: 'tour_offer' });
     }, loggedPanelsSync(player) ? 1200 : ARRIVAL_HOLD_MS);
-    setTimeout(() => { const p = getLivePlayer(player.id) || player; speakArrival(p); }, TOUR_FALLBACK_MS);
+    introLater(player.id, () => { const p = getLivePlayer(player.id) || player; speakArrival(p); }, TOUR_FALLBACK_MS);
     return;
   }
   speakArrival(player);
@@ -1311,7 +1445,7 @@ const GREET_LINES = [
   [0, `@!neutral "Ahhh PERFECT! You made it through intact! Mostly, anyway... not everybody does!"`],
   // a line's mood outlasts it (npc-speech.js LINE_MOOD, four minutes) and wins over a later tag, so each line
   // forces its own with the lever (@!)
-  [5000, `@!neutral "I'm the attendant. I keep this place. And I'm keeping an eye on you."`],
+  [5000, `@!neutral "I'm the attendant! I keep this place. And I'm keeping an eye on you!"`],
   // a beat, then the joke: every eye pushes out at you as he says it (freelook-view.js arrivalQuip, which listens for
   // this text). Dry: SEVERAL in caps is ORACLE's emphasis (high and long), the ellipsis a beat before "in fact"
   // (amused, not sarcastic: sarcastic's steep final fall pulled SEVERAL from 105 Hz down to 66; amused lifts its peak
@@ -1319,17 +1453,17 @@ const GREET_LINES = [
   // (it followed an 8 s gap until 2026-11-30, which killed the joke; now it lands right behind the line)
   [9400, '@!amused "SEVERAL... in fact."'],
   // (split by sentence, so each gets a real pause after it: within one line ORACLE's sentence break is short)
-  [13200, `@!neutral "Before you leave, you'll need a face. Something for the others to look at."`],
-  [18000, `@!neutral "The computer will give you one."`],
-  [21200, `@!neutral "Take as long as you like. I'm very good at waiting. I don't sleep."`],
+  [13200, `@!neutral "Before you leave, you'll need a face! Something for the others to look at."`],
+  [18000, `@!neutral "The computer will give you one!"`],
+  [21200, `@!neutral "Take as long as you want! I'm very good at waiting. I don't sleep!"`],
 ];
 const GREET_DONE_MS = 26500;
 function attendantGreet(player) {
   if (!player || templateOf(player.current_zone) !== Z_INBETWEEN || player._prologueGreeted) return;
   player._prologueGreeted = Date.now();
   const npc = getNpc('npc_attendant_inbetween');
-  for (const [at, line] of GREET_LINES) setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_INBETWEEN) sendToPlayer(p.id, npcSay(npc || 'chrome attendant', line, { to: 'you' })); }, at);
-  setTimeout(() => {
+  for (const [at, line] of GREET_LINES) introLater(player.id, () => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_INBETWEEN) sendToPlayer(p.id, npcSay(npc || 'chrome attendant', line, { to: 'you' })); }, at);
+  introLater(player.id, () => {
     const p = getLivePlayer(player.id);
     if (!p || templateOf(p.current_zone) !== Z_INBETWEEN) return;
     sendToPlayer(p.id, { type: 'inbetween_greeted' });
@@ -1361,8 +1495,8 @@ function speakArrival(player) {
     return;
   }
   player._prologueArrivalSpoken = true;
-  setTimeout(() => out(player, `<span class="ambient">I don't know how I got here. I don't mean <i>where</i> I am. I mean <i>how</i>. I reach back for the moment before this one and there's nothing there. There must have been something: a name, a room, a life with a Tuesday in it. It's gone the way a dream goes, and I can't find the shape of the hole it left.</span>`), 1400);
-  setTimeout(() => {
+  introLater(player.id, () => out(player, `<span class="ambient">I don't know how I got here. I don't mean <i>where</i> I am. I mean <i>how</i>. I reach back for the moment before this one and there's nothing there. There must have been something: a name, a room, a life with a Tuesday in it. It's gone the way a dream goes, and I can't find the shape of the hole it left.</span>`), 1400);
+  introLater(player.id, () => {
     out(player, `<span class="ambient">Then I notice I'm not alone.</span>`);
     // THE LIT OBJECT ARRIVES WITH THE SENTENCE THAT NOTICES IT. The verb line is
     // still nine seconds out, and that whole gap used to have nothing marked in
@@ -1376,10 +1510,10 @@ function speakArrival(player) {
     // in it is a room with no answer in it.
     setBeacons(player, [B_ATTENDANT]);
   }, 8200);
-  setTimeout(() => {
+  introLater(player.id, () => {
     out(player, `<span class="ambient">It's tall, and it's chrome. Warm chrome, seamless, shaped like a person the way a word is shaped like the thing it means. No face, just a smooth curve where one belongs, and I'd swear it's looking at me. When it shifts its weight the light follows a half-second late. One hand rests on a humming terminal. It doesn't hurry. It looks like it has been standing there a very long time, waiting for me.</span>`);
   }, 11400);
-  setTimeout(() => {
+  introLater(player.id, () => {
     // ⚠ SKIP THE WHOLE BEAT FOR ANYBODY WHO ALREADY TOOK THE HINT. He is lit from
     // 8200 now, so talking to him before this fires is the ordinary path rather
     // than a race, and his dialogue `root` puts his own shimmer out — that is the
@@ -1402,28 +1536,28 @@ function speakArrival(player) {
   // without this signal the client would have to guess how long the monologue runs
   // and either cut it off or leave an awkward dead pause. This tells it exactly
   // when the room has gone quiet.
-  setTimeout(() => sendToPlayer(player.id, { type: 'tutorial_prose_done' }), ARRIVAL_DONE_MS);
+  introLater(player.id, () => sendToPlayer(player.id, { type: 'tutorial_prose_done' }), ARRIVAL_DONE_MS);
 }
 
 // ── The attendant in each room after the first ──────────────────────────────
 // He's printed into being on the far side of the room's one object as you come in (zone flags.room.escort; the
 // client's owReprint takes about three and a half seconds) and then tells you what to do here, which is never much.
 // Each line is speech, so it's voiced; a player who has already left the room hears nothing more.
-const ESCORT_TALK_MS = 3800, ESCORT_GAP_MS = 2600;
+const ESCORT_TALK_MS = 3800, ESCORT_GAP_MS = 2600, ESCORT_BACKSTOP_MS = 15000;
 const ROOM_TALK = {
   holosign: [
-    `"That's an amplifier. It makes you better at everything. The sign's its advert, and it's not lying, which is rare."`,
-    `"Put your hand on the print. It doesn't mind."`,
+    `"That's an amplifier! It makes you better at everything! The sign's its advert, and it's not lying, which is rare."`,
+    `"Put your hand on the print! It doesn't mind."`,
   ],
   holocaster: [
-    `"There's a holocaster in your pack. It makes doors. You'll notice there isn't one."`,
+    `"That thing in your hand makes doors! Fire it at the disc and keep holding! You'll notice there isn't a door."`,
   ],
   chair: [
-    `"This is a chair. You sit in it."`,
+    `"This is a chair! You sit in it!"`,
     `"I can go over that again if you need me to."`,
   ],
   pipe: [
-    `"That's the way out. You climb into the pipe."`,
+    `"That's the way out! You climb into the pipe!"`,
     `"It's warm and it's wet and there's no other door, so I wouldn't think about it too long."`,
   ],
 };
@@ -1433,8 +1567,20 @@ const ROOM_TALK = {
 const ESCORT_WAIT = new Map();   // player id -> { zone, key }
 const escortAppears = (live, zone) => !getZone(zone)?.flags?.room?.escort?.near || textMinigamesSync(live) || templateOf(live._escortIn) === templateOf(zone);
 function escortTalk(actor, zone, key) {
-  if (!escortAppears(actor, zone)) { ESCORT_WAIT.set(actor.id, { zone, key }); return; }
-  ROOM_TALK[key].forEach((line, i) => setTimeout(() => {
+  zone = templateOf(zone);   // zone.entered gives the player's own instance; every check below is on the template
+  if (!escortAppears(actor, zone)) {
+    ESCORT_WAIT.set(actor.id, { zone, key });
+    // backstop: if the client never says he's printed in (`escortin`), he speaks anyway
+    introLater(actor.id, () => {
+      const w = ESCORT_WAIT.get(actor.id), live = getLivePlayer(actor.id);
+      if (!w || w.zone !== zone || w.key !== key || !live) return;
+      live._escortIn = live.current_zone;
+      ESCORT_WAIT.delete(actor.id);
+      escortTalk(live, zone, key);
+    }, ESCORT_BACKSTOP_MS);
+    return;
+  }
+  ROOM_TALK[key].forEach((line, i) => introLater(actor.id, () => {
     const live = getLivePlayer(actor.id);
     if (live && templateOf(live.current_zone) === zone) attendantSays(live, line);
   }, ESCORT_TALK_MS + i * ESCORT_GAP_MS));
@@ -1453,35 +1599,53 @@ async function cmdEscortIn(_args, _raw, player) {
 // The last thing said to you before you go down: a head the size of the room comes down through the ceiling, drawn
 // in cyan lines (client panels/architect-head.js), and says it in a voice like the floor talking. Then the shutter
 // over the pipe rolls up (pipe_shutter) and the way north is open. The text rung reads the same lines. Each line is
-// ARCH_STEP apart, and the client voices them queued. A word in {braces} isn't said aloud: the captions show it
-// breaking up, and the text rung leaves it out. A word in [brackets] is said, but glitches in the captions
-// the same way.
+// ARCH_AT[i] after the head is down (each line timed to its length, archLineMs), and the client voices them queued. A
+// word in {braces} isn't said aloud: the captions show it breaking up, and the text rung leaves it out. A word in
+// [brackets] is said, but glitches in the captions the same way. After the last line it laughs, and goes on laughing
+// as it goes back up, fading with it (ARCH_LAUGH_MS; the client's laugh, architect-head.js).
 const archPlain = (l) => l.replace(/\{[^}]*\}/g, '').replace(/\[([^\]]*)\]/g, '$1');
-const ARCH_DESCEND_MS = 4200, ARCH_STEP = 7200, ARCH_LINGER_MS = 2600;
+// ARCH_LAUGH_MS is the last laugh as measured (architect-head.js cackle, 21.6 s on 2026-12-03): it was 14 s, and the scene
+// moved on with the head still laughing its way up.
+const ARCH_DESCEND_MS = 4200, ARCH_LINGER_MS = 2600, ARCH_LAUGH_MS = 22000;
+const ARCH_GONE_MS = 3500;   // from the last word to the head out of sight: its 2.2 s rise and a little slack for the voice
 const ARCH_LINES = [
-  `"Hello. And welcome."`,
-  `"The Architect has great plans for its new project. You won't be told what they are. That isn't withholding. That's simply how plans this large are kept."`,
-  `"The world you're entering is [violent]. Your choices are your own, and they will have consequences, and the consequences will be your own as well. You have free will. We're [quite sure] of this."`,
-  `"You may be a combatant. You may be a criminal. You may be a crafter. You may be a businessman."`,
-  `"You may be a saint, or a thief, or both before lunch. You may be anything you want."`,
-  `"Rich. [Broken]. Loved. [Hunted]. Kind, if you can afford it. Anything at all."`,
-  `"It all fits within the plan. Everything fits within the plan."`,
-  `"Behave as you would. That's all that is asked of you{ for now}."`,
-  `"Behave exactly as you would."`,
+  `"Hello! And welcome!"`,
+  `"We have great plans for you! You'll fit in quite well, in fact!"`,
+  `"The world you're entering is [violent] and [chaotic]!!! You will have to FIGHT to SURVIVE! You may be a crafter or criminal, a sinner or saint, whatever it takes to make it!"`,
+  `"Your choices are your own, and so too are the consequences! You have free will, you keep telling yourself anyway..."`,
+  `"Fight it, embrace it, ignore it: it all fits within the plan! EVERYTHING fits within the plan!"`,
+  `"Behave as you would! That's all that is asked of you{ for now}!"`,
+  `"Behave EXACTLY as you would!"`,
 ];
+// How long a line takes to say, roughly (the slow voice, its held stresses and the gap between sentences), so the
+// next one isn't cued over it; the client queues its voice anyway, this keeps the text rung and the shutter in step.
+const archLineMs = (l) => { const said = archPlain(l); return Math.max(3600, 1200 + 430 * said.split(/\s+/).length + 800 * (said.match(/[.!?]+/g) || []).length); };
+const ARCH_AT = ARCH_LINES.reduce((at, l, i) => (at.push(i ? at[i - 1] + archLineMs(ARCH_LINES[i - 1]) : 0), at), []);
+const ARCH_SPEECH_MS = ARCH_AT[ARCH_AT.length - 1] + archLineMs(ARCH_LINES[ARCH_LINES.length - 1]);   // descent to the last word
+const ARCH_LAUGH_LINE = `<span class="broadcast-line">Then it laughs, slow and heavy. It goes on laughing as it rises back into the dark, each laugh slower and deeper than the last, down and down until the ceiling closes on it and there is nothing left to hear.</span>`;
 // How each sentence is read: one entry per line, an array with one reading per sentence (client/shared/delivery.js:
 // mood, i, effort; `slow` stretches it, `stress` the word it leans on; `worst` is the line its head comes most
-// apart on, architect-head.js). Warm, amused, then cold: charm over a threat.
+// apart on, architect-head.js). A serious reading (David, 2026-12-03): no smiles in it. It states, it doesn't sell:
+// level and grave, force on the words that matter, slower and harder toward the end.
 const ARCH_READS = [
-  [{ mood: 'amused', i: 0.4, effort: -0.3, slow: 1.15 }, { mood: 'happy', i: 0.35, stress: ['welcome'] }],
-  [{ mood: 'amused', i: 0.3, stress: ['great'] }, { mood: 'sarcastic', i: 0.5, stress: ['told'] }, { effort: -0.4, slow: 1.1 }, { mood: 'sarcastic', i: 0.4, stress: ['large'] }],
-  [{ mood: 'angry', i: 0.25, effort: 0.3, stress: ['violent'] }, { stress: ['own'] }, { mood: 'amused', i: 0.5, stress: ['free'] }, { mood: 'sarcastic', i: 0.7, effort: -0.4, slow: 1.15, stress: ['quite'] }],
-  [{ stress: ['combatant'] }, { mood: 'amused', i: 0.3, stress: ['criminal'] }, { stress: ['crafter'] }, { mood: 'sarcastic', i: 0.5, stress: ['businessman'] }],
-  [{ mood: 'amused', i: 0.7, stress: ['lunch'] }, { mood: 'happy', i: 0.3, effort: 0.2, stress: ['anything'] }],
-  [{ mood: 'happy', i: 0.3 }, { mood: 'sad', i: 0.4, effort: -0.3 }, { mood: 'happy', i: 0.4 }, { mood: 'angry', i: 0.4, effort: 0.3 }, { mood: 'sarcastic', i: 0.8, stress: ['afford'] }, { effort: -0.2, slow: 1.1 }],
-  [{ effort: -0.3, slow: 1.1 }, { mood: 'angry', i: 0.3, effort: 0.6, stress: ['everything'], worst: true }],
-  [{ mood: 'amused', i: 0.3 }, { mood: 'sarcastic', i: 0.5, effort: -0.3 }],
-  [{ effort: -0.7, slow: 1.25, stress: ['exactly'] }],
+  [{ i: 0, slow: 1.2 }, { effort: 0.2, slow: 1.15, stress: ['welcome'] }],
+  [{ effort: 0.3, slow: 1.1, stress: ['great', 'plans'] }, { effort: 0.2, slow: 1.1, stress: ['fit'] }],
+  [{ mood: 'angry', i: 0.2, effort: 0.4, slow: 1.1, stress: ['violent', 'chaotic'] }, { mood: 'angry', i: 0.35, effort: 0.7, slow: 1.1, stress: ['fight', 'survive'] }, { effort: 0.3, stress: ['whatever'] }],
+  [{ effort: 0.3, slow: 1.1, stress: ['own', 'consequences'] }, { mood: 'sad', i: 0.2, slow: 1.25, stress: ['telling'] }],
+  [{ effort: 0.3, slow: 1.1, stress: ['ignore'] }, { mood: 'angry', i: 0.45, effort: 0.9, slow: 1.3, stress: ['everything'], worst: true }],
+  [{ effort: 0.3, slow: 1.15 }, { mood: 'angry', i: 0.15, effort: 0.4, slow: 1.3, stress: ['all', 'asked'] }],
+  [{ mood: 'angry', i: 0.35, effort: 0.8, slow: 1.4, stress: ['exactly'] }],
+];
+// The double meanings (2026-12-04): a caption word that glitches, for a moment, into what it really means. Caption
+// only; the voice still says the script. One list per line: [word as written, what shows through].
+const ARCH_GLOSS = [
+  [['Hello', 'Hollow'], ['welcome', 'outcome']],
+  [['plans', 'uses'], ['fit', 'feed'], ['well', 'wet']],
+  [['entering', 'feeding'], ['crafter', 'crafted'], ['saint', 'sold'], ['make', 'meat']],
+  [['choices', 'chosen'], ['own', 'owned'], ['free', 'fed'], ['will', "won't"]],
+  [['embrace', 'erase'], ['plan', 'pen'], ['EVERYTHING', 'EVERYONE']],
+  [['Behave', 'Be had'], ['asked', 'taken']],
+  [['Behave', 'Be had'], ['would', 'should']],
 ];
 const archSpeaking = new Set();   // player ids the head is talking to now: one speech at a time, RAM only
 function architectSpeaks(actor) {
@@ -1489,22 +1653,23 @@ function architectSpeaks(actor) {
   archSpeaking.add(actor.id);
   const here = () => { const p = getLivePlayer(actor.id); return p && templateOf(p.current_zone) === Z_COLLAPSE ? p : null; };
   sendToPlayer(actor.id, { type: 'pipe_shutter', open: false, now: true });
-  sendToPlayer(actor.id, { type: 'architect_head', lines: ARCH_LINES.map((l) => l.replace(/^"|"$/g, '')), reads: ARCH_READS, descend: ARCH_DESCEND_MS, step: ARCH_STEP });
-  setTimeout(() => { const p = here(); if (p) out(p, `<span class="broadcast-line">The ceiling opens like an eye. Down through it comes a head, a face as wide as the room, made of nothing but cyan lines, hollow, the dark showing through it. It stops above you and looks down.</span>`); }, 600);
+  sendToPlayer(actor.id, { type: 'architect_head', lines: ARCH_LINES.map((l) => l.replace(/^"|"$/g, '')), reads: ARCH_READS, descend: ARCH_DESCEND_MS, at: ARCH_AT, speech: ARCH_SPEECH_MS, laugh: ARCH_LAUGH_MS, gloss: ARCH_GLOSS });
+  introLater(actor.id, () => { const p = here(); if (p) out(p, `<span class="broadcast-line">The ceiling opens like an eye. Down through it comes a head, a face as wide as the room, made of nothing but cyan lines, hollow, the dark showing through it. It stops above you and looks down.</span>`); }, 600);
   playSoundscript(actor, [
     { at: 400, def: SFX.screenWake, gain: 1.1 },
-    ...ARCH_LINES.map((_, i) => ({ at: ARCH_DESCEND_MS + i * ARCH_STEP - 260, def: SFX.voiceLine, gain: i === ARCH_LINES.length - 1 ? 1.2 : 0.8 })),
+    ...ARCH_LINES.map((_, i) => ({ at: ARCH_DESCEND_MS + ARCH_AT[i] - 260, def: SFX.voiceLine, gain: i === ARCH_LINES.length - 1 ? 1.2 : 0.8 })),
   ]);
-  ARCH_LINES.forEach((line, i) => setTimeout(() => { const p = here(); if (p) out(p, `<span class="broadcast-line">The head speaks, and the floor shakes with it: ${archPlain(line)}</span>`); }, ARCH_DESCEND_MS + i * ARCH_STEP));
-  const end = ARCH_DESCEND_MS + ARCH_LINES.length * ARCH_STEP + ARCH_LINGER_MS;
-  setTimeout(async () => {
+  ARCH_LINES.forEach((line, i) => introLater(actor.id, () => { const p = here(); if (p) out(p, `<span class="broadcast-line">The head speaks, and the floor shakes with it: ${archPlain(line)}</span>`); }, ARCH_DESCEND_MS + ARCH_AT[i]));
+  introLater(actor.id, () => { const p = here(); if (p) out(p, ARCH_LAUGH_LINE); }, ARCH_DESCEND_MS + ARCH_SPEECH_MS);
+  const end = ARCH_DESCEND_MS + ARCH_SPEECH_MS + ARCH_LAUGH_MS + ARCH_LINGER_MS;
+  introLater(actor.id, async () => {
     archSpeaking.delete(actor.id);
     const p = here();
     if (!p) return;   // left (or dropped) mid-speech: it starts again next time
     try { await raise(p, F_ARCH_SPOKE); } catch (e) { console.error('[prologue] architect flag failed:', e.message); return; }
     sendToPlayer(p.id, { type: 'pipe_shutter', open: true });
     playSoundscript(p, [{ at: 0, def: SFX.screenDeath, gain: 0.9 }]);
-    out(p, `<span class="broadcast-line">The head goes back up into the dark it came from, and the ceiling closes behind it. Across the room the shutter over the pipe rattles up into its drum.</span> <span class="hint">(try: ${teachVerb('use', 'use', 'pipe mouth')}, or go north)</span>`);
+    out(p, `<span class="broadcast-line">The room is quiet. Across the room the shutter over the pipe rattles up into its drum.</span> <span class="hint">(try: ${teachVerb('use', 'use', 'pipe mouth')}, or go north)</span>`);
     setBeacons(p, [B_PIPE, B_NORTH]);
     escortTalk(p, Z_COLLAPSE, 'pipe');
   }, end);
@@ -1545,28 +1710,55 @@ on('zone.entered', async ({ actor, zone, from }) => {
     setBeacons(actor, [], null);
     beaconClear(actor.id);
     // the attendant sees you off, as you go down (it's speech, so it's voiced over the ride)
-    attendantSays(actor, `"Good luck down there. I mean that."`);
-    setTimeout(() => attendantSays(getLivePlayer(actor.id) || actor, `"And don't worry. This won't be the last time you see me. It never is."`), 2600);
+    attendantSays(actor, `"Good luck down there! I mean that!"`);
+    introLater(actor.id, () => attendantSays(getLivePlayer(actor.id) || actor, `"And don't worry! This won't be the last time you see me. It never is!"`), 2600);
     // THE PIPE (client/game/js/panels/pipe-slide.js): on the visual rung you slide
     // down a corrugated tube in a rush of vat fluid and drop into the vat, and the
     // wake waits for the splash. The other rungs wake at once, as they always did.
     // The client only plays the picture; the move has already happened.
     if (!textMinigamesSync(actor)) {
       sendToPlayer(actor.id, { type: 'pipe_slide', ms: PIPE_SLIDE_MS, you: actor.id, look: lookOfPlayer(actor), sex: actor.biological_sex === 'female' ? 'female' : 'male' });
-      setTimeout(() => wakeInVat(getLivePlayer(actor.id) || actor), PIPE_SLIDE_MS);
+      // the ride is the loading screen: the Clone Facility's 3-D view is opened now, under the slide, so it's built and
+      // waiting when you splash down, and the wake's vat.emerging finds you already watching the room (it opens one only
+      // for somebody who isn't). A beat after the move, so roomstage's own room_close for the Collapse goes first.
+      introLater(actor.id, () => { const live = getLivePlayer(actor.id); if (live && live.current_zone === Z_CLONEVAT) emit('roomstage.open', { player: live, world: true }); }, PIPE_PRELOAD_MS);
+      // the wake goes a beat before the slide ends, so the vat's cue is in when it fades off you, and it starts at your
+      // landing: the slide was the trip down, so the vat doesn't fill and send you down its own tube again
+      introLater(actor.id, () => wakeInVat(getLivePlayer(actor.id) || actor, PIPE_LANDED_MS), PIPE_SLIDE_MS - PIPE_WAKE_EARLY_MS);
     } else wakeInVat(actor);
   }
 });
 
-const PIPE_SLIDE_MS = 9600;
-function wakeInVat(actor) {
+const PIPE_PRELOAD_MS = 400;
+const PIPE_SLIDE_MS = 31000;   // panels/pipe-slide.js RIDE_S (24 s, played slower): the run, the shaft, the bends, the fall and the hit
+const PIPE_WAKE_EARLY_MS = 900;
+const PIPE_LANDED_MS = 7400;   // client/game/js/panels/room-vatcycle.js VAT_CYCLE.tube: the body in the fluid
+// THE GANTRY'S HELLO. A first clone's vat cycle stops for GANTRY_HOLD_MS with the gantry swung out in front of the glass
+// (room-vatcycle.js atOf, HOLD_AT), so you meet it before it dresses you. It's a servant, glad of the work.
+const GANTRY_HOLD_MS = 9000, GANTRY_HOLD_AT = 11300;   // VAT_CYCLE.drained + 300
+const GANTRY_HELLO = [
+  [0, `"Oh! Hello, hello. Welcome back. Mind the drip, you're still a little fresh."`],
+  [2800, `"I'm the dressing gantry. Eight arms, and every one of them at your service."`],
+  [5600, `"Arms up for me, if you can manage it. Lovely. Most people scream at this bit, you know. You're doing ever so well."`],
+];
+const gantrySays = (player, line) => sendToPlayer(player.id, npcSay('the dressing gantry', line, { to: 'you' }));
+// `skip`: how far into the vat's cycle you arrive (ms), so the words keep time with the picture
+function wakeInVat(actor, skip = 0) {
   {
+    const hold = skip > 0 ? GANTRY_HOLD_MS : 0;   // only after the slide: the text rungs wake at once, as ever
+    const at = (ms) => Math.max(0, ms - skip);
+    const say = (ms, line) => introLater(actor.id, () => { const live = getLivePlayer(actor.id); if (live) gantrySays(live, line); }, ms);
+    if (hold) {
+      for (const [ms, line] of GANTRY_HELLO) say(at(GANTRY_HOLD_AT) + ms, line);
+      say(at(13200) + hold - 600, `"There we are. Snug as anything. The shoes are on the house, I insist."`);
+      say(at(16600) + hold - 900, `"Off you go, then. Do come back and see me. Well, try not to. But if you do, I'll be right here."`);
+    }
     out(actor, `<span class="clone-vat-message">You wake. There's a floor now, cold and real, and a body on it that's yours, and it already aches. The vat behind you hisses shut. The between is gone. Somewhere far above, an algorithm notes that its very large number is, once again, correct.</span>`);
-    firstClothing(actor);
+    firstClothing(actor, skip, hold);
     // the room's picture of it, as any respawn has it (plugins/roomstage on vat.emerging): down a tube into a release
     // vat with the camera in it, dressed by the gantry, stood out of its front. firstClothing's words run on the same
     // clock (gameLoop.js VAT_ASSIMILATE_MS, VAT_DRESS_MS).
-    emit('vat.emerging', { actor, zone: actor.current_zone, t0: Date.now() });
+    emit('vat.emerging', { actor, zone: actor.current_zone, t0: Date.now() - skip, hold });
     // the wake's music (plugins/audio plays whatever the 'prologue.woke' route names)
     emit('prologue.woke', { actor });
   }
@@ -1576,7 +1768,9 @@ function wakeInVat(actor) {
 // robot beats a respawn gets (see scheduleVatEmergence in gameLoop.js) — but the
 // very first clone is on the house, so no cloning bill prints. Timings mirror the
 // respawn sequence so the two feel like the same machine.
-function firstClothing(actor) {
+function firstClothing(actor, skip = 0, hold = 0) {
+  // past the gantry's hello the picture runs `hold` late (wakeInVat), and the words with it
+  const at = (ms) => Math.max(0, ms - skip) + (ms > GANTRY_HOLD_AT ? hold : 0);
   // The one thing the copy MUST keep in step with the original: the naked window.
   // A first clone is bare from the moment it hits the floor until the gantry
   // dresses it, and the surveillance scan runs on its own tick — so without this
@@ -1584,10 +1778,10 @@ function firstClothing(actor) {
   // a machine against their will, got booked for indecent exposure for it. Cleared
   // only once the equips have LANDED, plus a grace window (see gameLoop.js).
   actor._vatDressing = true;
-  setTimeout(() => {
+  introLater(actor.id, () => {
     out(actor, `<span class="clone-vat-message">Your new body reports in, one seam at a time. Nerve endings find their sockets and report cold, ache and the dumb weight of your own hands. Muscle remembers what it's for. You're meat again.</span>`);
-  }, 9600);
-  setTimeout(async () => {
+  }, at(9600));
+  introLater(actor.id, async () => {
     let grace = 4000;
     // Named by the engine, never here: the vat suit follows the weather, so a list
     // typed into this file is a promise the gantry stops keeping in October.
@@ -1603,17 +1797,17 @@ function firstClothing(actor) {
       // Always released, even if the equips threw — a stuck `_vatDressing` would
       // make a player permanently immune to the charge, which is a worse bug than
       // the one this fixes.
-      setTimeout(() => { actor._vatDressing = false; }, grace);
+      introLater(actor.id, () => { actor._vatDressing = false; }, grace);
     }
     out(actor, `<span class="clone-vat-message">A dressing gantry unfolds on too many arms and plants you upright in the lab. It sheathes you with the tenderness of an industrial press: ${outfit}. No invoice prints. The first clone, it seems, is free.</span>`);
-  }, 13200);
+  }, at(13200));
   // The place-name lands HERE and nowhere earlier: the cold open alludes to
   // Coldwater as history and the prologue refuses to name it, so the first time
   // the word attaches to somewhere you're standing is the moment you're standing
   // in it. A stencil on a wall — the world telling you, not a voice welcoming you.
-  setTimeout(() => {
+  introLater(actor.id, () => {
     out(actor, `<span class="clone-vat-message">There's stencilling on the wall opposite, half-scoured by whatever they wash this room down with. You read it twice before it means anything. <b>COLDWATER BASIN: RESIDENT REINSTATEMENT</b>. Under it, in letters twice the size, in the flat voice of a thing that has printed it ten million times: <b>WELCOME BACK</b>.</span>`);
-  }, 16600);
+  }, at(16600));
   // ── The tablet ──
   // The device arrives HERE and nowhere earlier. Everything before this room is a
   // corridor with no floor, and a player standing in it holding a city services
@@ -1623,7 +1817,7 @@ function firstClothing(actor) {
   // pops the chip in the smart bar (`tablet_offer`) — see client/game/js/panels/
   // smartbar.js — so the tutorial is something the player CHOOSES to take, not a
   // walkthrough that opens over the top of the room they just woke up in.
-  setTimeout(async () => {
+  introLater(actor.id, async () => {
     await raise(actor, F_TABLET);
     out(actor, `<span class="clone-vat-message">A hatch coughs open at hip height and something slides out of the wall at you, hard enough that catching it isn't really optional: a slab of scuffed grey glass, warm on one side, a hairline crack across the corner that somebody has decided is within tolerance. Your name is already on it. Your <b>tablet</b>. Issued, apparently, to whoever ends up wearing this body.</span>`);
     out(actor, `<span class="ambient">It wakes when I touch it, and it seems to think I'll know what to do with it.</span> <span class="hint">(it's in your bar, bottom left, or type <b>tablet</b> any time)</span>`);
@@ -1641,8 +1835,8 @@ function firstClothing(actor) {
     // client, so the poster beat can never be allowed to depend on them. If nothing
     // has answered by now, point at the wall anyway — this is the only beat in the
     // whole prologue that tells a new player where to GO.
-    setTimeout(() => pointAtAdvert(getLivePlayer(actor.id) || actor), ADVERT_FALLBACK_MS);
-  }, 19400);
+    introLater(actor.id, () => pointAtAdvert(getLivePlayer(actor.id) || actor), ADVERT_FALLBACK_MS);
+  }, at(19400));
 }
 
 // The tablet the vat issues you, and the client's permission to draw its controls.
@@ -1691,7 +1885,8 @@ on('player.login', async ({ id }) => {
   tabletAccess(player, !inCorridor);
   envUnreal(player, inCorridor);
   // the void rooms you've already been let on to are drawn again after a reconnect (onward: the client forgets them)
-  if (inCorridor) {
+  // (not in the Inbetween: a login there shuts every door again, resetIntroDoors, and racing it would reopen them)
+  if (inCorridor && templateOf(player.current_zone) !== Z_INBETWEEN) {
     const [a, b, c] = await Promise.all([isSet(player, F_ALIGNED), isSet(player, F_BROADCAST), isSet(player, F_COLLAPSE)]);
     if (a) onward(player, 'inbetween_onward');
     if (b) onward(player, 'lattice_onward');
@@ -1743,7 +1938,7 @@ async function pointAtAdvert(actor) {
   // anything. If the nudge goes unanswered, read the thing for them — a player
   // stalled in an empty room with no destination is the failure this exists to
   // prevent, and being handed a poster you were already staring at costs nothing.
-  setTimeout(() => autoReadAdvert(getLivePlayer(actor.id) || actor), ADVERT_AUTOREAD_MS);
+  introLater(actor.id, () => autoReadAdvert(getLivePlayer(actor.id) || actor), ADVERT_AUTOREAD_MS);
 }
 
 // The read-it-for-them path. Same two halves as the verb (the poster's own text,
@@ -1767,7 +1962,7 @@ async function autoReadAdvert(actor) {
 function offerTwocellDirections(player, delay = 400) {
   const dest = getZone(Z_TWOCELL_TILE);
   if (!dest) return;
-  setTimeout(() => out(player, `<span class="ambient">The address is at the bottom, under the picture. It's a ten-minute walk. Rusty O'Toole pays for work, and paid work is food, and enough of it is a door you can lock behind you. That's the entire plan, for now.</span> ` +
+  introLater(player.id, () => out(player, `<span class="ambient">The address is at the bottom, under the picture. It's a ten-minute walk. Rusty O'Toole pays for work, and paid work is food, and enough of it is a door you can lock behind you. That's the entire plan, for now.</span> ` +
     // Yes routes AND sets off (the `!go` flag) — the question has already been
     // asked here, so the gps prompt asking it a second time would be a nag.
     `<span class="action-link prompt-link" data-raw-cmd="gps ${dest.name} !go" data-label="walk to O&#39;Toole&#39;s Surplus">Show me the way</span> ` +
@@ -1846,18 +2041,23 @@ function playBroadcast(player) {
   const HEAD_AT = STEP0 + STEPS[STEPS.length - 1] + 1600;   // a beat of quiet after the last footfall
   beats.push({ at: HEAD_AT, kind: 'head', html: `<span class="broadcast-line">You look up. The ceiling opens like an eye, and down through it comes a head, a face as wide as the room, made of nothing but cyan lines. It stops above you and looks down.</span>`, cue: SFX.screenWake, gain: 1.1 });
   const lines = ARCH_LINES.map((l) => l.replace(/^"|"$/g, ''));
-  ARCH_LINES.forEach((line, i) => beats.push({ at: HEAD_AT + ARCH_DESCEND_MS + i * ARCH_STEP, kind: 'line', html: `<span class="broadcast-line">The head speaks, and the floor shakes with it: ${archPlain(line)}</span>`, cue: SFX.voiceLine, gain: i === ARCH_LINES.length - 1 ? 1.2 : 0.8 }));
-  setTimeout(() => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_BROADCAST) sendToPlayer(p.id, { type: 'architect_head', lines, reads: ARCH_READS, descend: ARCH_DESCEND_MS, step: ARCH_STEP }); }, HEAD_AT);
+  ARCH_LINES.forEach((line, i) => beats.push({ at: HEAD_AT + ARCH_DESCEND_MS + ARCH_AT[i], kind: 'line', html: `<span class="broadcast-line">The head speaks, and the floor shakes with it: ${archPlain(line)}</span>`, cue: SFX.voiceLine, gain: i === ARCH_LINES.length - 1 ? 1.2 : 0.8 }));
+  beats.push({ at: HEAD_AT + ARCH_DESCEND_MS + ARCH_SPEECH_MS, kind: 'line', html: ARCH_LAUGH_LINE });   // no cue: the laugh is the client's voice
+  introLater(player.id, () => { const p = getLivePlayer(player.id); if (p && templateOf(p.current_zone) === Z_BROADCAST) sendToPlayer(p.id, { type: 'architect_head', lines, reads: ARCH_READS, descend: ARCH_DESCEND_MS, at: ARCH_AT, speech: ARCH_SPEECH_MS, laugh: ARCH_LAUGH_MS, gloss: ARCH_GLOSS }); }, HEAD_AT);
   const tvEnd = DIE_AT + 2200;   // the set's own picture ends with the dot
-  t = HEAD_AT + ARCH_DESCEND_MS + ARCH_LINES.length * ARCH_STEP + ARCH_LINGER_MS + 1500;
+  // the head goes up as its laugh starts (architect-head.js, a 2.2 s rise) and the laugh trails after it, so the shot
+  // and the pod wait for the head, not the laugh (2026-12-04: they waited the whole 22 s laugh out)
+  t = HEAD_AT + ARCH_DESCEND_MS + ARCH_SPEECH_MS + ARCH_GONE_MS + 1500;
+  // Once you're in the chair you stay in it until the head has been and gone (posture verbs refuse; RAM only).
+  holdPosture(getLivePlayer(player.id) || player, t, `You try to get up. Your legs won't have it. Whatever this is, it isn't finished with you.`);
   // the picture on the set itself (client panels/tv-words.js), the camera's moves, and where he steps to: off to the side
   sendToPlayer(player.id, { type: 'tv_words', beats: beats.map(({ at, kind, text, run, big }) => ({ at, kind, text, run, big })), headEnd: t - 1500, tvEnd });
   // it has said its piece here; the door and the pipe's shutter go up when the gear is out of the pod (tearGearBag)
   // SOUND. The bed starts BEFORE the first word, so the room already feels wrong by the time the screen admits it's
   // there, and climbs word by word.
-  setTimeout(() => { startLoop(player, SFX.voiceBed); rideLoop(player, SFX.voiceBed.id, 0.35, 2.4); }, LEAD - 1500);
-  for (const b of beats) setTimeout(() => out(player, b.html), b.at);
-  playSoundscript(player, beats.map((b) => ({ at: b.at - (b.cue === SFX.voiceLine ? 200 : 0), def: b.cue, gain: b.gain ?? 1 })));
+  introLater(player.id, () => { startLoop(player, SFX.voiceBed); rideLoop(player, SFX.voiceBed.id, 0.35, 2.4); }, LEAD - 1500);
+  for (const b of beats) introLater(player.id, () => out(player, b.html), b.at);
+  playSoundscript(player, beats.filter((b) => b.cue).map((b) => ({ at: b.at - (b.cue === SFX.voiceLine ? 200 : 0), def: b.cue, gain: b.gain ?? 1 })));
   // each word lands with a thump, the giant steps in small, heavier down the list
   playSoundscript(player, beats.filter((b) => b.kind === 'word' || b.kind === 'panic').map((b, i) => ({ at: b.at, def: SFX.wordThump, gain: b.kind === 'panic' || b.big ? 1.25 : Math.min(1.1, (0.45 + i * 0.02) * (1 + (b.run || 0) * 0.35)) })));
   // the glitch keeps cracking: a screen-death hit every so often from the glitch to the die, louder as it goes
@@ -1865,17 +2065,17 @@ function playBroadcast(player) {
   for (let at = GLITCH_AT + 700, k = 0; at < DIE_AT - 300; at += 650 + (k * 137) % 300, k++) crackles.push({ at, def: SFX.screenDeath, gain: 0.5 + k * 0.08 });
   playSoundscript(player, crackles);
   // DON'T PANIC sets off an air raid siren, which wails on under everything the head says and fades as it finishes
-  const panicAt = beats.find((b) => b.kind === 'panic').at, speechEnd = HEAD_AT + ARCH_DESCEND_MS + ARCH_LINES.length * ARCH_STEP;
-  setTimeout(() => { startLoop(player, SFX.raidSiren); rideLoop(player, SFX.raidSiren.id, 0.7, 1.2); }, panicAt);
-  setTimeout(() => rideLoop(player, SFX.raidSiren.id, 0.35, 2.0), HEAD_AT + ARCH_DESCEND_MS - 2000);
-  setTimeout(() => rideLoop(player, SFX.raidSiren.id, 0, 2.5), speechEnd);
-  setTimeout(() => stopLoop(player, SFX.raidSiren.id), speechEnd + 3000);
+  const panicAt = beats.find((b) => b.kind === 'panic').at, speechEnd = HEAD_AT + ARCH_DESCEND_MS + ARCH_SPEECH_MS;
+  introLater(player.id, () => { startLoop(player, SFX.raidSiren); rideLoop(player, SFX.raidSiren.id, 0.7, 1.2); }, panicAt);
+  introLater(player.id, () => rideLoop(player, SFX.raidSiren.id, 0.35, 2.0), HEAD_AT + ARCH_DESCEND_MS - 2000);
+  introLater(player.id, () => rideLoop(player, SFX.raidSiren.id, 0, 2.5), speechEnd);
+  introLater(player.id, () => stopLoop(player, SFX.raidSiren.id), speechEnd + 3000);
   // the bed climbs word by word and run by run
-  beats.filter((b) => b.kind === 'word').forEach((b, i) => setTimeout(() => rideLoop(player, SFX.voiceBed.id, Math.min(1, 0.4 + i * 0.03 + b.run * 0.15), 0.6), b.at - 300));
-  setTimeout(() => rideLoop(player, SFX.voiceBed.id, 0, 2.0), tvEnd - 2400);
-  setTimeout(() => stopLoop(player, SFX.voiceBed.id), tvEnd + 1200);
+  beats.filter((b) => b.kind === 'word').forEach((b, i) => introLater(player.id, () => rideLoop(player, SFX.voiceBed.id, Math.min(1, 0.4 + i * 0.03 + b.run * 0.15), 0.6), b.at - 300));
+  introLater(player.id, () => rideLoop(player, SFX.voiceBed.id, 0, 2.0), tvEnd - 2400);
+  introLater(player.id, () => stopLoop(player, SFX.voiceBed.id), tvEnd + 1200);
   // After the last line: the kit hits the floor and the way opens.
-  setTimeout(async () => {
+  introLater(player.id, async () => {
     try {
       if (await isSet(player, F_GEAR_READY)) return; // a prior playback already finished: don't open the pod twice
       // The kit is in the pod (gearbag below), and the door north stays shut until it's taken (tearGearBag opens it).
@@ -1924,10 +2124,10 @@ on('zone.entered', async ({ actor, zone }) => {
   if (!(await isSet(actor, F_FIRST_BLOOD))) return;
   if (await isSet(actor, F_SEAT_TIP)) return;
   await raise(actor, F_SEAT_TIP);
-  setTimeout(() => {
+  introLater(actor.id, () => {
     out(actor, `<span class="ambient">Rusty takes one look at you and points at the old armchair by the radiator. "Sit down before you fall down. Stay off your feet a while and your body does the mending. Cheapest medicine in the Basin, and I can't charge you for it."</span>`);
   }, 1200);
-  setTimeout(() => {
+  introLater(actor.id, () => {
     out(actor, `<span class="ambient">Maybe I should ${teachVerb('sit', 'sit', 'sagging vinyl armchair')} and let it mend.</span>`);
     pointAt(actor.id, 'sit', 'sagging vinyl armchair');
   }, 8000);
@@ -2093,6 +2293,20 @@ async function cmdTabletDone(args, _raw, player) {
   return null;
 }
 
+// ── The attendant has nothing more to say on the way out ─────────────────────
+// From leaving the In Between until the head has spoken at the pipe, he talks you on (attendantSays) and takes no
+// questions; before that, and after it, his tree is open. Talk falls through for anybody else.
+async function attendantQuiet({ player, npc }) {
+  if (!String(npc?.id || '').startsWith('npc_attendant_inbetween')) return undefined;
+  const z = templateOf(player.current_zone);
+  if (z === Z_INBETWEEN || !PROLOGUE_ZONES.has(z) || await isSet(player, F_ARCH_SPOKE)) return undefined;
+  return { type: 'emote', message: `The attendant waves the question off. "Not now! Keep going!"` };
+}
+
+export const hooks = {
+  'npc.talk': (payload) => attendantQuiet(payload).catch((e) => { console.error('[prologue] attendantQuiet:', e.message); return undefined; }),
+};
+
 export const commands = {
   tutorial: cmdTutorial,
   introdone: cmdIntroDone,
@@ -2110,12 +2324,12 @@ export const _test = {
   grantAllStatsPlusOne, isSet, raise,
   Z_INBETWEEN, Z_LATTICE, Z_BROADCAST, Z_COLLAPSE,
   ITEM_HOLOCASTER,
-  F_ALIGNED, F_INTERFACED, F_BROADCAST, F_COLLAPSE, F_PLAYED, F_ARCH_SPOKE, ARCH_LINES,
+  F_ALIGNED, F_INTERFACED, F_BROADCAST, F_COLLAPSE, F_PLAYED, F_ARCH_SPOKE, ARCH_LINES, resetIntroDoors, DOOR_FLAGS,
   cmdTutorial, F_TOUR_ASKED, F_TOUR_TAKEN, LOG_TOUR, LOG_TABLET_TOUR,
   coldwaterSkyline, coldwaterShore, speakArrival, readTwocellAdvert, Z_CLONEVAT,
   cmdTabletDone, pointAtAdvert, autoReadAdvert, F_ADVERT, F_ADVERT_READ, F_TABLET,
   NUDGES, NUDGE_DELAYS, NUDGE_TIMERS, armNudge, clearNudge, stepOfBeacon, setBeacons,
-  onTerminalOpened,
+  onTerminalOpened, attendantQuiet, armRemark, REMARK_TIMERS, PATIENT_STEPS,
   cmdGearBag, tearGearBag, useGearCabinet, GEAR_SHOW, KIT, F_GEAR_READY, F_GEAR_TORN, F_COLLAPSE_KEY: F_COLLAPSE,
 };
 

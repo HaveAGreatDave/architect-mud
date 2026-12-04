@@ -296,6 +296,8 @@ export function figureWorn(items, { sex = 'male', skin = null } = {}) {
   const hd = top('head').find((x) => HAT[x.g.kind]);
   // (a football helmet is its own shape, the full shell with a face cage, not a hard hat)
   if (hd) out.hat = hd.g.kind === 'helmet' && /\bfootball\b/i.test(String(hd.it.name || '')) ? 'football' : HAT[hd.g.kind];
+  // a hat that says its colour (wear_look.col), and a football helmet always, is its own colour, not the shoes'
+  if (hd && (hd.it.look?.col || out.hat === 'football')) out.hat_col = hd.g.col;
   // a scarf wrapped round the neck with both ends down the front, in its own colour (the figure's shirt slot,
   // which nothing shows on a closed top; under an open front the shirt keeps it); a chain in its own (the
   // glasses' frame slot)

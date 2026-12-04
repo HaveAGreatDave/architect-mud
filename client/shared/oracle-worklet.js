@@ -222,6 +222,15 @@ class Pink {
 }
 
 class OracleVoice extends AudioWorkletProcessor {
+  // Patch points for mod sources (buildMods in audio-engine.js), both in cents. `detune`
+  // moves the pitch, read once a period; `formant` moves F1 to F5 together, read with the
+  // coefficients. At 0 they change nothing.
+  static get parameterDescriptors() {
+    return [
+      { name: 'detune', defaultValue: 0, minValue: -4800, maxValue: 4800, automationRate: 'a-rate' },
+      { name: 'formant', defaultValue: 0, minValue: -2400, maxValue: 2400, automationRate: 'a-rate' },
+    ];
+  }
   constructor(options) {
     super();
     const o = (options && options.processorOptions) || {};
@@ -321,6 +330,7 @@ class OracleVoice extends AudioWorkletProcessor {
     const cr = Math.max(0, Math.min(1, this.at(IX.creak, lt))) * low;
     const odd = (this.cyc & 1) === 1;
     if (cr > 0) f0 *= (1 + this.rand.white() * k.creakJit * cr) * (odd ? 1 - k.creakAlt * cr : 1 + k.creakAlt * cr);
+    if (this.det) f0 *= Math.pow(2, this.det / 1200);
     f0 = Math.max(40, Math.min(900, f0));
     this.period = 1 / f0;
     // PER-CYCLE SHIMMER: amplitude drawn per period, larger as jitter grows. The engine
@@ -375,7 +385,8 @@ class OracleVoice extends AudioWorkletProcessor {
     return Math.max(s, leak) * Math.min(1.6, 0.6 + 0.4 * this.rd) * (this.k.natural ?? 1);
   }
 
-  process(inputs, outputs) {
+  process(inputs, outputs, parameters) {
+    const detP = parameters && parameters.detune, fmtP = parameters && parameters.formant;
     const out = outputs[0][0];
     if (this.stopped) return false;
     if (!this.tracks) { out.fill(0); return true; }
@@ -390,8 +401,10 @@ class OracleVoice extends AudioWorkletProcessor {
       if (lt < 0) { out[i] = 0; continue; }
       // Coefficients every 16 samples (a third of a millisecond): far finer than the
       // 5 ms tracks, and an eighth of the trig.
+      if (detP) this.det = detP.length > 1 ? detP[i] : detP[0];
       if ((i & this.coefMask) === 0) {
         const fs = k.fshift;
+        const fv = fmtP ? (fmtP.length > 1 ? fmtP[i] : fmtP[0]) : 0, fm = fv ? Math.pow(2, fv / 1200) : 1;
         // SOURCE-TRACT INTERACTION. With the glottis open the tract is coupled to the lungs
         // below it: it loses energy there, so F1 damps wider, and F1 rises a little. Both
         // follow the opening through each period, and F1 rings narrow and low in the closed
@@ -401,7 +414,7 @@ class OracleVoice extends AudioWorkletProcessor {
         for (let n = 0; n < 4; n++) {
           // F4 is scaled by the voice's `f4K`: the phone tables put it near 3.55 kHz, and a
           // speaker's F4 is his own, fixed by the larynx tube more than the vowel.
-          const f = Math.max(60, Math.min(sampleRate * 0.45, this.at(IX.f1 + n, lt) * (n === 3 ? +k.f4K || 1 : 1)));
+          const f = Math.max(60, Math.min(sampleRate * 0.45, this.at(IX.f1 + n, lt) * (n === 3 ? +k.f4K || 1 : 1) * fm));
           const q = Math.max(0.5, this.at(IX.q1 + n, lt));
           // B1 from F1 (`b1A`, `b1B`): a speaker's F1 widens as it rises, about 50 Hz at an
           // F1 of 325 to 110 at 575 for David, where f / q keeps it near 80 for every vowel.
@@ -420,7 +433,7 @@ class OracleVoice extends AudioWorkletProcessor {
         // F4 at 0.92 it took the ripple from 2.2 to 6.4 kHz against him from 3.2 to 1.3 dB
         // (tools/voice-fit/fit-piriform.mjs). A piriform zero (Dang & Honda 1997) at 4-5 kHz
         // was tried too and added nothing once these sat right.
-        R[4].set((+k.f5Hz || 4800) * fs, +k.f5Bw || 400, T);
+        R[4].set(Math.min(sampleRate * 0.45, (+k.f5Hz || 4800) * fs * fm), +k.f5Bw || 400, T);
         const nzf = Math.max(200, this.at(IX.nzf, lt));
         const depth = Math.pow(10, Math.min(0, this.at(IX.nzdb, lt)) / 20);
         // A pole and a zero at one frequency: the notch depth is their bandwidth ratio,

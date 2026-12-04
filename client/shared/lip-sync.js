@@ -27,7 +27,7 @@ export const MOUTHS = {
 };
 // ORACLE's phonemes (audio-engine.js PH) to shapes. A diphthong is two, split at 55%.
 const PHONE = {
-  IY: 'ee', IH: 'ih', EH: 'ih', AE: 'ah', AA: 'aa', AO: 'oh', UH: 'er', UW: 'oo', ER: 'er', ERR: 'er', AH: 'ah', AX: 'ah',
+  IY: 'ee', IH: 'ih', EH: 'ih', AE: 'ah', AA: 'aa', AAR: 'aa', AO: 'oh', UH: 'er', UW: 'oo', ER: 'er', ERR: 'er', AH: 'ah', AX: 'ah',
   EY: ['ih', 'ee'], AY: ['aa', 'ee'], OY: ['oh', 'ee'], OW: ['oh', 'oo'], OWR: ['oh', 'oo'], AW: ['aa', 'oo'],
   AWC: ['oh', 'oo'], AYC: ['ah', 'ee'], OWC: 'oh', EYC: 'ih',
   M: 'mbp', B: 'mbp', P: 'mbp', F: 'fv', V: 'fv', TH: 'th', DH: 'th',
