@@ -164,7 +164,7 @@ export default async function regress({ check }) {
   // driven here: the shut one starts the speech's timers.
   {
     const { prologueMoveGate: gate, F_ARCH_SPOKE, ARCH_LINES, Z_COLLAPSE: ZC, Z_BROADCAST: ZB, Z_CLONEVAT: ZV } = _test;
-    check('the head says "anything you want"', ARCH_LINES.some((l) => /anything you want/i.test(l)));
+    check('the head says "everything fits within the plan"', ARCH_LINES.some((l) => /everything fits within the plan/i.test(l)));
     const at = { ...p, current_zone: ZC };
     check('back to the chair is never behind the shutter', (await gate({ player: at, to: { id: ZB } })) === undefined);
     await setFlag('player', F_ARCH_SPOKE, 'true', p);
