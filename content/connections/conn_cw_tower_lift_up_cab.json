@@ -1,0 +1,9 @@
+{
+  "a": "zone_cw_tower_lift",
+  "b": "zone_cw_tower_cab",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_cw_tower_lift_up_cab",
+  "lockable": false,
+  "one_way": true
+}

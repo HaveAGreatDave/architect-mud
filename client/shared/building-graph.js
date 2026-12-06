@@ -136,7 +136,8 @@ function doorKind(z, dir, t, fanout) {
   if (back && exitTargets(t.exits, back).includes(z.id)) return 'straight';
   for (const d of Object.keys(t.exits || {})) {
     const ts = exitTargets(t.exits, d);
-    if (ts.includes(z.id)) return ts.length > 1 ? 'lift' : 'bent';
+    // (a car with one stop, the Coldwater Regional Tower's, is still a lift)
+    if (ts.includes(z.id)) return ts.length > 1 || z.flags?.elevator || t.flags?.elevator ? 'lift' : 'bent';
   }
   return 'one_way';
 }

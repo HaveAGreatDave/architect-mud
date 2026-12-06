@@ -2095,20 +2095,51 @@ export const DOWNTOWN_ARMS = {
       }
       return g;
     };
-    const podH = h * 0.06, latTop = h * 0.66, deckTop = h * 0.675, cabBot = h * 0.69, cabTop = h * 0.82, roofTop = h * 0.845;
-    // The podium: a glass drum between white rings, the lobby inside.
-    drawFacetDrum(ctx, cam, dx, dy, 0, podH * 0.2, fh * 0.5, fh * 0.5, NF, alpha, white, undefined, WP);
-    drawFacetDrum(ctx, cam, dx, dy, podH * 0.2, podH * 0.9, fh * 0.46, fh * 0.46, NF, alpha, glassOf(0.4), undefined, GP);
-    drawFacetDrum(ctx, cam, dx, dy, podH * 0.9, podH, fh * 0.5, fh * 0.5, NF, alpha, white, whiteCap, WP);
-    // The core: lift and stair in a white shaft, the mass the lattice wraps.
-    drawFacetDrum(ctx, cam, dx, dy, podH, latTop, fh * 0.12, fh * 0.1, NF, alpha, white, undefined, WP);
+    // ⚠ THE ROOMS ARE FITTED TO THESE NUMBERS (scripts/content/tower-fit.mjs). At 925,901 fh is 7.53 m and
+    // h 36.6 m, so: a square glass podium 12.4 m across and 4.6 m tall holding the lobby, a core 3.6 m across
+    // holding the lift car, and the cab's floor at 25.2 m, the lift's eighth stop (LIFT_STOREY 3.6), its glass
+    // 12 m across at the floor. Change one and re-run the fit, or the lobby and the cab stand outside the glass.
+    // ⚠ No depth pull on a wire near a room: the pull (DECO_PULL) that lets a wire show on its own surface also lets
+    // it show through the lobby's ceiling and the cab's floor from inside.
+    const yaw = faceYaw(E), NO_PULL = { pull: 0 };
+    const ringNP = (z, r, css, lw) => { for (let i = 0; i < NF; i++) { const a0 = i / NF * 6.2832, a1 = (i + 1) / NF * 6.2832;
+      emitWire(ctx, cam, [dx + Math.cos(a0) * r, dy + Math.sin(a0) * r, z], [dx + Math.cos(a1) * r, dy + Math.sin(a1) * r, z], lw, css, alpha, NO_PULL); } };
+    const podW = fh * 0.824, podTop = h * 0.1257, latTop = h * 0.6557, deckTop = h * 0.6721, cabBot = h * 0.6885, cabTop = h * 0.81, roofTop = h * 0.845;
+    // The podium: a square glass box on a white plinth under a white roof slab, the lobby inside and the street
+    // door in its front.
+    draw3DBoxAt(ctx, cam, dx, dy, podW + fh * 0.027, 0, h * 0.0082, WP, seed + 1, night, alpha, true, yaw, podW + fh * 0.027);
+    draw3DBoxAt(ctx, cam, dx, dy, podW, h * 0.0082, h * 0.1147, GP, seed + 2, night, alpha, false, yaw, podW);
+    draw3DBoxAt(ctx, cam, dx, dy, podW + fh * 0.027, h * 0.1147, podTop, WP, seed + 3, night, alpha, true, yaw, podW + fh * 0.027);
+    { const mull = `rgba(${236 * dusk | 0},${238 * dusk | 0},${236 * dusk | 0},0.9)`, z0 = h * 0.0082, z1 = h * 0.1147, o = podW + 0.004;
+      for (const [u0, v0, u1, v1] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]) for (let k = 0; k <= 8; k++) {
+        const t = k / 8, u = (u0 + (u1 - u0) * t) * o, v = (v0 + (v1 - v0) * t) * o;
+        if (v0 === 1 && v1 === 1 && Math.abs(u) < fh * 0.2) continue;   // the door bay
+        const [x, y] = F(u, v);
+        emitWire(ctx, cam, [x, y, z0], [x, y, z1], 1.2, mull, alpha, NO_PULL);
+      }
+      if (night) glowPool(ctx, cam, dx, dy, z1 * 0.5, '200,236,230', 18, alpha * 0.3, AIR); }
+    drawEntrance(ctx, cam, F, W3, E, seed + 20, night, alpha, {
+      x: 0, y: podW, w: fh * 0.1595, top: h * 0.0738, leaves: 2, frameW: fh * 0.012, depth: fh * 0.012,
+      frame: [210, 210, 206], lobby: { day: [70, 110, 112], night: [200, 236, 230] },
+      canopy: { out: fh * 0.16, half: fh * 0.26, hh: h * 0.004, pal: WP, strip: NEON_B }, lamp: '235,245,255', frontVis });
+    // (the strip at the glass's head, not on the roof slab: from inside the lobby a wire over its ceiling showed
+    // through the side glass, the storey's mass being cut away round the room)
+    { const z = h * 0.1147, c = `rgba(${NEON_B},0.95)`, o = podW + fh * 0.006;
+      for (const [a, b] of [[[-o, o], [o, o]], [[o, o], [o, -o]], [[o, -o], [-o, -o]], [[-o, -o], [-o, o]]]) {
+        const [ax, ay] = F(a[0], a[1]), [bx, by] = F(b[0], b[1]);
+        emitWire(ctx, cam, [ax, ay, z], [bx, by, z], 2, c, alpha, NO_PULL);
+      }
+      if (night) glowPool(ctx, cam, dx, dy, z, NEON_B, 12, alpha * 0.3, AIR); }
+    // The core: the lift in a white shaft, the mass the lattice wraps.
+    drawFacetDrum(ctx, cam, dx, dy, podTop, latTop, fh * 0.239, fh * 0.226, NF, alpha, white, undefined, WP);
     // The lattice: straight members twisted both ways between two rings make the waist. ⚠ Straight
     // wires, never a curve: a hyperboloid is ruled, which is the whole look.
-    const NL = 18, TW = 0.95, Rb = fh * 0.36, Rt = fh * 0.2, E3 = _bladeBasis.E, yaw0 = Math.atan2(E3[1], E3[0]);
+    const podH = podTop;
+    const NL = 18, TW = 0.95, Rb = fh * 0.585, Rt = fh * 0.32, E3 = _bladeBasis.E, yaw0 = Math.atan2(E3[1], E3[0]);
     const ink = `rgba(${236 * dusk | 0},${238 * dusk | 0},${236 * dusk | 0},0.95)`;
     for (const dir of [1, -1]) for (let i = 0; i < NL; i++) {
       const a0 = yaw0 + i * Math.PI * 2 / NL, a1 = a0 + dir * TW;
-      emitWire(ctx, cam, [dx + Math.cos(a0) * Rb, dy + Math.sin(a0) * Rb, podH], [dx + Math.cos(a1) * Rt, dy + Math.sin(a1) * Rt, latTop], 1.4, ink, alpha, { pull: DECO_PULL });
+      emitWire(ctx, cam, [dx + Math.cos(a0) * Rb, dy + Math.sin(a0) * Rb, podH], [dx + Math.cos(a1) * Rt, dy + Math.sin(a1) * Rt, latTop], 1.4, ink, alpha, NO_PULL);
     }
     // The rings that brace it, their radius on the hyperboloid at that height.
     const ringR = (k) => Math.sqrt(((1 - k) * Rb) ** 2 + (k * Rt) ** 2 + 2 * (1 - k) * k * Rb * Rt * Math.cos(TW));
@@ -2118,17 +2149,17 @@ export const DOWNTOWN_ARMS = {
       glowPool(ctx, cam, dx, dy, podH + (latTop - podH) * k, k < 0.5 ? NEON_A : NEON_B, 14, alpha * 0.3, AIR);
     }
     // The deck the lattice carries, and the cab: glass flaring outward to a wide steel brim.
-    drawFacetDrum(ctx, cam, dx, dy, latTop, deckTop, fh * 0.24, fh * 0.4, NF, alpha, white, whiteCap, WP);
-    drawFacetDrum(ctx, cam, dx, dy, deckTop, cabBot, fh * 0.3, fh * 0.3, NF, alpha, white, undefined, WP);
-    drawFacetDrum(ctx, cam, dx, dy, cabBot, cabTop, fh * 0.3, fh * 0.5, NF, alpha, glassOf(1), undefined, GP);
+    drawFacetDrum(ctx, cam, dx, dy, latTop, deckTop, fh * 0.32, fh * 0.784, NF, alpha, white, whiteCap, WP);
+    drawFacetDrum(ctx, cam, dx, dy, deckTop, cabBot, fh * 0.784, fh * 0.784, NF, alpha, white, undefined, WP);
+    drawFacetDrum(ctx, cam, dx, dy, cabBot, cabTop, fh * 0.797, fh * 0.93, NF, alpha, glassOf(1), undefined, GP);
     for (let i = 0; i < NF; i += 2) {
       const a = (i / NF) * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a);
-      emitWire(ctx, cam, [dx + c * fh * 0.305, dy + s2 * fh * 0.305, cabBot], [dx + c * fh * 0.505, dy + s2 * fh * 0.505, cabTop], 1, 'rgba(10,20,22,0.7)', alpha, { pull: DECO_PULL });
+      emitWire(ctx, cam, [dx + c * fh * 0.802, dy + s2 * fh * 0.802, cabBot], [dx + c * fh * 0.935, dy + s2 * fh * 0.935, cabTop], 1, 'rgba(10,20,22,0.7)', alpha, { pull: DECO_PULL });
     }
-    drawFacetDrum(ctx, cam, dx, dy, cabTop, cabTop + h * 0.008, fh * 0.56, fh * 0.56, NF, alpha, steel(54, 60, 66), steelCap(66, 72, 78), SP);
-    drawFacetDrum(ctx, cam, dx, dy, cabTop + h * 0.008, roofTop, fh * 0.5, fh * 0.2, NF, alpha, steel(60, 66, 72), steelCap(70, 76, 82), SP);
-    for (const [z, r, c] of [[podH, fh * 0.505, NEON_B], [deckTop, fh * 0.405, NEON_A], [cabTop + h * 0.008, fh * 0.565, NEON_B]]) {
-      drawRing(ctx, cam, dx, dy, z, r, NF, `rgba(${c},0.95)`, 2, alpha);
+    drawFacetDrum(ctx, cam, dx, dy, cabTop, cabTop + h * 0.008, fh * 0.997, fh * 0.997, NF, alpha, steel(54, 60, 66), steelCap(66, 72, 78), SP);
+    drawFacetDrum(ctx, cam, dx, dy, cabTop + h * 0.008, roofTop, fh * 0.93, fh * 0.32, NF, alpha, steel(60, 66, 72), steelCap(70, 76, 82), SP);
+    for (const [z, r, c] of [[deckTop, fh * 0.79, NEON_A], [cabTop + h * 0.008, fh * 1.002, NEON_B]]) {
+      if (!SHAPE_SINK) ringNP(z, r, `rgba(${c},0.95)`, 2);
       if (night) glowPool(ctx, cam, dx, dy, z, c, 10, alpha * 0.3, AIR);
     }
     // The radome and the spire.

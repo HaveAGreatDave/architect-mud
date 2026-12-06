@@ -2,9 +2,10 @@
   "ambient_events": [],
   "ambient_theme": "indoors",
   "bg_color": "#5f6f7a",
-  "description": "The tower lobby: a round glass room at the foot of the shaft, one lift, one stair and a desk nobody sits at. The lift only goes up, which is all it needs to do. A speaker on the wall reads out wind and pressure to an empty room.",
+  "description": "The tower lobby: a square glass room at the foot of the shaft, one lift and a desk nobody sits at. The lift goes up to the cab and nowhere else. A speaker on the wall reads out wind and pressure to an empty room.",
   "exits": {
-    "east": "zone_district_924_901"
+    "east": "zone_district_924_901",
+    "in": "zone_cw_tower_lift"
   },
   "flags": {
     "floor": "concrete",
@@ -12,27 +13,8 @@
     "is_interior": true,
     "room": {
       "balcony": false,
-      "d": 9,
+      "d": 4.82,
       "decor": {
-        "doors": [
-          {
-            "at": -1.6,
-            "dial": 30,
-            "finish": "steel",
-            "label": "Lift",
-            "pair": true,
-            "trim": "#c8ccd0",
-            "w": 1.2,
-            "wall": "back"
-          },
-          {
-            "at": 2.3,
-            "finish": "steel",
-            "label": "Stairs",
-            "w": 0.95,
-            "wall": "back"
-          }
-        ],
         "lamps": [
           {
             "along": -3.6,
@@ -54,7 +36,7 @@
         ],
         "signs": [
           {
-            "along": 0.4,
+            "along": 3.2,
             "h": 0.07,
             "hex": "#101010",
             "plateHex": "#e8b818",
@@ -62,41 +44,11 @@
             "wall": "back",
             "y": 2.5
           }
-        ],
-        "strips": [
-          {
-            "along": "u",
-            "at": [
-              -2.2,
-              2.6
-            ],
-            "len": 0.5
-          },
-          {
-            "along": "u",
-            "at": [
-              -2.2,
-              6.4
-            ],
-            "len": 0.5
-          },
-          {
-            "along": "u",
-            "at": [
-              2.2,
-              2.6
-            ],
-            "len": 0.5
-          },
-          {
-            "along": "u",
-            "at": [
-              2.2,
-              6.4
-            ],
-            "len": 0.5
-          }
         ]
+      },
+      "doors": {
+        "east": 0,
+        "in": 0
       },
       "face": 90,
       "finish": "plain",
@@ -106,7 +58,11 @@
         "right"
       ],
       "ground": "concrete",
-      "h": 3.6,
+      "h": 4.2,
+      "street_door": {
+        "kind": "sliding",
+        "w": 2.4
+      },
       "studio": false,
       "tone": {
         "accent": "#c8ccd0",
@@ -114,7 +70,7 @@
         "trim": "#23272b",
         "wall": "#9aa0a4"
       },
-      "w": 9
+      "w": 11.6
     }
   },
   "grid_x": 0,

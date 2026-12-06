@@ -1,0 +1,55 @@
+{
+  "ambient_events": [
+    "The lift hums to itself.",
+    "A voice on the speaker reads out the wind, then stops halfway through a number."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#2a3036",
+  "color": "#e8ecef",
+  "description": "A plain steel car with two buttons, one for the ground and one for the cab. Somebody has scratched a small plane into the panel. Step <b>out</b> to go back to the lobby.",
+  "exits": {
+    "out": "zone_cw_tower",
+    "up": [
+      "zone_cw_tower_cab"
+    ]
+  },
+  "flags": {
+    "building_name": "Coldwater Regional Tower",
+    "elevator": true,
+    "elevator_floors": [
+      {
+        "label": "Tower Cab",
+        "n": 8,
+        "zone": "zone_cw_tower_cab"
+      }
+    ],
+    "floor": "metal",
+    "hide_exits": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "car": {
+        "glow": "#e8f0f4",
+        "metal": "#a8aeb4",
+        "metal_dark": "#262a2e",
+        "mirror": "#3a3e44",
+        "panel": "#1c2024",
+        "trim": "#d0d4d8"
+      },
+      "d": 2.2,
+      "face": 90,
+      "finish": "plain",
+      "h": 2.7,
+      "studio": false,
+      "w": 2.2,
+      "windowless": true
+    }
+  },
+  "grid_x": 2,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_cw_tower_lift",
+  "map_id": "map_int_cw_tower",
+  "name": "Tower Lift",
+  "parent_zone": "zone_district_924_901"
+}

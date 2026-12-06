@@ -1,0 +1,49 @@
+{
+  "ambient_events": [
+    "The radio squelches, says half a call sign and gives up.",
+    "The radar sweeps round and finds nothing worth showing.",
+    "Wind leans on the glass."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#5f6f7a",
+  "color": "#e8ecef",
+  "description": "The cab at the top of the tower: glass on three sides, consoles along the front and the airfield laid out below like a diagram. The radios still squelch now and then. Nobody up here answers them.",
+  "exits": {
+    "in": "zone_cw_tower_lift"
+  },
+  "flags": {
+    "floor": "concrete",
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 3.52,
+      "doors": {
+        "in": 0
+      },
+      "face": 90,
+      "finish": "plain",
+      "glass": [
+        "front",
+        "left",
+        "right"
+      ],
+      "ground": "concrete",
+      "h": 3.6,
+      "studio": false,
+      "tone": {
+        "accent": "#c8ccd0",
+        "ceiling": "#c6cacc",
+        "trim": "#23272b",
+        "wall": "#9aa0a4"
+      },
+      "w": 6.2
+    }
+  },
+  "grid_x": 2,
+  "grid_y": 0,
+  "grid_z": 7,
+  "id": "zone_cw_tower_cab",
+  "map_id": "map_int_cw_tower",
+  "name": "Tower Cab",
+  "parent_zone": "zone_district_924_901"
+}

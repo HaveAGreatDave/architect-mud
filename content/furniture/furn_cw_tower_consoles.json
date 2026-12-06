@@ -1,0 +1,29 @@
+{
+  "description": "A long run of consoles under the front glass: radar, radios and a strip board with nothing on it. One screen still sweeps. It never finds anything.",
+  "flags": {
+    "aliases": "consoles,console,radar,radio,radios,strip board",
+    "look": {
+      "arche": "surface",
+      "dims": [
+        4.4,
+        0.8,
+        0.9
+      ],
+      "form": "desk"
+    },
+    "spot": {
+      "along": 0,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cw_tower_consoles",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the consoles",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_cw_tower_cab"
+}
