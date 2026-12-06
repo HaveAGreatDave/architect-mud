@@ -12,7 +12,24 @@
     "building_name": "Halcyon Towers",
     "floor": "boards",
     "insurance_desk": true,
-    "is_interior": true
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 7.42,
+      "doors": {
+        "in": 0
+      },
+      "face": 270,
+      "finish": "fine",
+      "glass": [
+        "front",
+        "left",
+        "right"
+      ],
+      "h": 3,
+      "studio": false,
+      "w": 9.9
+    }
   },
   "grid_x": 0,
   "grid_y": 0,

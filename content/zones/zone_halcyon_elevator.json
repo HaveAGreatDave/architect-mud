@@ -15,7 +15,8 @@
       "zone_halcyon_underwriting",
       "zone_halcyon_claims",
       "zone_halcyon_residences",
-      "zone_halcyon_exec"
+      "zone_halcyon_exec",
+      "zone_halcyon_residences_upper"
     ]
   },
   "flags": {
@@ -43,14 +44,37 @@
         "zone": "zone_halcyon_residences"
       },
       {
-        "label": "Executive Suite",
+        "label": "Sky Hall Residences, upper",
         "n": 54,
+        "zone": "zone_halcyon_residences_upper"
+      },
+      {
+        "label": "Executive Suite",
+        "n": 55,
         "zone": "zone_halcyon_exec"
       }
     ],
     "floor": "metal",
     "hide_exits": true,
-    "is_interior": true
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "car": {
+        "glow": "#e6eef8",
+        "metal": "#b8bcc2",
+        "metal_dark": "#2a2d32",
+        "mirror": "#3a3e44",
+        "panel": "#1a1d22",
+        "trim": "#d8dde4"
+      },
+      "d": 2.2,
+      "face": 270,
+      "finish": "fine",
+      "h": 2.7,
+      "studio": false,
+      "w": 2.2,
+      "windowless": true
+    }
   },
   "grid_x": 0,
   "grid_y": -1,

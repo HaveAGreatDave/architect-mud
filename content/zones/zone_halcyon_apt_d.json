@@ -13,7 +13,20 @@
     "is_apartment": true,
     "is_interior": true,
     "room": {
-      "tier": 3
+      "balcony": false,
+      "d": 5.14,
+      "doors": {
+        "east": 0
+      },
+      "face": 270,
+      "finish": "fine",
+      "glass": [
+        "front",
+        "left",
+        "right"
+      ],
+      "h": 3,
+      "w": 9.9
     },
     "window": {
       "description": "A wide, clean pane with the district laid out below it, close enough to read the signage.",

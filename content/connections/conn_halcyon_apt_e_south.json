@@ -1,0 +1,9 @@
+{
+  "a": "zone_halcyon_apt_e",
+  "b": "zone_halcyon_residences_upper",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_halcyon_apt_e_south",
+  "lockable": true,
+  "one_way": false
+}

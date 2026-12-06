@@ -3,13 +3,11 @@
   "ambient_theme": "indoors",
   "bg_color": "#2c2340",
   "color": "#eae6f0",
-  "description": "A hushed residential floor above the offices: a curved hall of numbered doors, a concierge desk long automated, and windows framing the grey bay far below. The rent up here is quiet, and enormous.",
+  "description": "A hushed landing high in the tower, steel lift doors on one side and three numbered doors on the others. The concierge desk was automated years ago and its screen still says good evening at any hour. It's quiet up here, and the rent is enormous.",
   "exits": {
-    "east": "zone_halcyon_apt_b",
     "in": "zone_halcyon_elevator",
     "north": "zone_halcyon_apt_a",
     "south": "zone_halcyon_apt_c",
-    "up": "zone_halcyon_apt_e",
     "west": "zone_halcyon_apt_d"
   },
   "flags": {
@@ -17,6 +15,22 @@
     "building_type": "residential",
     "floor": "boards",
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 2,
+      "doors": {
+        "in": 0,
+        "north": 0,
+        "south": 0,
+        "west": 0
+      },
+      "face": 270,
+      "finish": "fine",
+      "h": 3,
+      "studio": false,
+      "w": 2.4,
+      "windowless": true
+    },
     "window": {
       "description": "A window with a bad seal, letting in a draught and a slice of whatever the weather is doing.",
       "light": 0.75,

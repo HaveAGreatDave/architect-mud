@@ -3,9 +3,9 @@
   "ambient_theme": "indoors",
   "bg_color": "#2c2340",
   "color": "#eae6f0",
-  "description": "The twin of 41-A across the hall: the same engineered calm, the same billed air, the same long drop past the glass. Empty, and expensive.",
+  "description": "A sky-apartment a floor above the Sky Hall, the whole west face to itself: a fold-away bed, a narrow galley, and a wall of glass over the bay. It shares its landing with one neighbour, which in this building counts as privacy.",
   "exits": {
-    "west": "zone_halcyon_residences"
+    "east": "zone_halcyon_residences_upper"
   },
   "flags": {
     "building_type": "residential",
@@ -13,6 +13,22 @@
     "is_apartment": true,
     "is_interior": true,
     "rent_cost": 900,
+    "room": {
+      "balcony": false,
+      "d": 5.14,
+      "doors": {
+        "east": 0
+      },
+      "face": 270,
+      "finish": "fine",
+      "glass": [
+        "front",
+        "left",
+        "right"
+      ],
+      "h": 3,
+      "w": 9.9
+    },
     "window": {
       "description": "A wide, clean pane with the district laid out below it, close enough to read the signage.",
       "light": 0.85,
@@ -20,9 +36,9 @@
       "visibility": 0.85
     }
   },
-  "grid_x": 1,
+  "grid_x": -1,
   "grid_y": 0,
-  "grid_z": 4,
+  "grid_z": 5,
   "id": "zone_halcyon_apt_b",
   "map_id": "map_int_halcyon",
   "marker": "41",

@@ -256,4 +256,73 @@ export async function panoTest(opts = {}) {
   return { faces: got, stats, ms: Math.round(performance.now() - t0), shots, bench };
 }
 
-if (typeof window !== 'undefined') { window.__panoTest = panoTest; window.__benchStage = benchStage; window.__benchRoomGlass = benchRoomGlass; window.__benchFaces = benchFaces; }
+// __benchWalkIn(): THROUGH A STREET DOOR, TIMED ON BOTH SIDES (one-world-interiors.md, "The mission", step 1).
+//
+//   await __benchWalkIn({ zone: 'zone_chemsupply_interior' })  Screw It: the pavement, the door, the room, a turn round inside
+//
+// The eye starts `out` tiles out from the door's plane, facing it, walks through the doorway at `step` tiles a frame
+// into the room to where __interiors({ keep }) stands you, then turns a full circle there. Each frame is the view the
+// street view on foot hands the renderer on that side: outside, the rooms only through the door (`streetDoors`, the
+// leaves apart); past the door's plane, inside (`interiorInside`, the storey cut, `roofed`, the room and its joined
+// rooms kept whole). The result splits the frames into `outside`, `inside` (walking) and `turn`, each with `cpu`
+// (the paint) and `sync` (the paint and a 1-pixel read, so the GPU's share too), and `seam`: the worst sync in the
+// `seamN` frames either side of the crossing against the median outside, which is what a walker feels at the door.
+// ⚠ NOT THE GAME'S FRAME. No people, no card, no sound, no HUD, and the eye is moved by the bench, not the walk;
+// the street view's own per-frame work (freelook-view.js) isn't on this clock. It times the renderer either side
+// of a door, which is the question step 1 asks first.
+// ⚠ ONE-TILE BUILDINGS: the cut is the room's own tile (reach 0.52), as freelook-view.js cutFootprint gives for one.
+export async function benchWalkIn(opts = {}) {
+  const { zone = 'zone_chemsupply_interior', W = 1100, H = 620, lite = RENDER_TUNE.glassLite, out = 0.35, step = 0.004, turn = 90, seamN = 6 } = opts;
+  const { interiors } = await import('./street.js');
+  const cap = await interiors({ zone, keep: true, capture: true, W, H, at: opts.at, heading: opts.heading, view: { roofed: true, mapOffset: { x: 0, y: 0 } } });
+  const base = cap?.view, d = base?.streetDoors?.[0];
+  if (!base || !d) { console.warn('__benchWalkIn: ' + zone + ' has no street door on its walk'); return null; }
+  const gx = base.mapCenter.x, gy = base.mapCenter.y, E = d.E, cx = d.cx || 0;
+  // tile-centre offsets: along the front (cx) and out through the door (E); the door's plane is d.plane out
+  const P = (ly) => [cx * E[1] + ly * E[0], -cx * E[0] + ly * E[1]];
+  const [ox, oy] = P(d.plane + out), inX = base.freeCam.x, inY = base.freeCam.y, z = base.freeCam.z;
+  const yaw = ((Math.atan2(-E[0], E[1]) * 180 / Math.PI) + 360) % 360;   // facing in: forward is (sin, -cos) = -E
+  const outsideOf = (x, y) => (x * E[0] + y * E[1]) > d.plane;
+  // the rooms joined to each, two steps out (freelook-view.js interiorHere)
+  const rooms = base.interiorRooms || [], byKey = new Map(rooms.map((r) => [r.key, r]));
+  const joins = (r) => (r?.L?.spec?.openings || []).filter((o) => o.to && (o.kind === 'stair' || o.kind === 'door')).map((o) => o.to);
+  const room = rooms.find((r) => r.zone === zone) || rooms[0], one = new Set([room.key, ...joins(room)]), here = new Set(one);
+  for (const k of one) for (const t of joins(byKey.get(k))) here.add(t);
+  const outsideView = { ...base, interiorInside: false, roomCut: null, roofed: false, interiorFloorZ: null, interiorHome: null, interiorHere: null, streetDoors: [{ ...d, open: 1 }] };
+  const insideView = { ...base, interiorInside: true, roofed: true, interiorFloorZ: room.M[14], interiorHome: gx + ',' + gy, interiorHere: here, streetDoors: [{ ...d, open: 1 }] };
+  const len = Math.hypot(inX - ox, inY - oy), n = Math.max(2, Math.ceil(len / step));
+  const frames = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, x = ox + (inX - ox) * f, y = oy + (inY - oy) * f, side = outsideOf(x, y) ? 'outside' : 'inside';
+    frames.push({ side, v: { ...(side === 'outside' ? outsideView : insideView), freeCam: { ...base.freeCam, x, y, z, yaw } } });
+  }
+  const cross = frames.findIndex((q) => q.side === 'inside');
+  for (let i = 1; i <= turn; i++) frames.push({ side: 'turn', v: { ...insideView, freeCam: { ...base.freeCam, x: inX, y: inY, z, yaw: (yaw + i * 360 / turn) % 360 } } });
+  const was = { gl: RENDER_TUNE.gl, fl: RENDER_TUNE.glFloor, lite: RENDER_TUNE.glassLite, res: RENDER_TUNE.resFloor, ds: RENDER_TUNE.perfDS };
+  RENDER_TUNE.gl = 1; RENDER_TUNE.glFloor = 1; RENDER_TUNE.glassLite = lite; RENDER_TUNE.resFloor = 1; RENDER_TUNE.perfDS = 0;
+  try {
+    const liteOk = lite > 0 ? await liteReady([[gx, gy]]) : false;
+    // warm: paint the walk until every room it asks for whole has its mesh, or `wait` ms
+    const t0w = performance.now();
+    for (;;) {
+      for (const q of frames) paintWindshield(cap.id, q.v);
+      if (!rooms.some((r) => r.meshReady && !r.meshReady()) || performance.now() - t0w > (opts.wait ?? 8000)) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const gl = (glLastFrame() || {}).canvas?.getContext('webgl2');
+    const cpu = [], sync = [];
+    for (const q of frames) { const a = performance.now(); paintWindshield(cap.id, q.v); const b = performance.now(); settle(gl); cpu.push(b - a); sync.push(performance.now() - a); }
+    const part = (side) => { const ix = frames.map((q, i) => (q.side === side ? i : -1)).filter((i) => i >= 0); return { frames: ix.length, cpu: spread(ix.map((i) => cpu[i])), sync: spread(ix.map((i) => sync[i])) }; };
+    const res = { outside: part('outside'), inside: part('inside'), turn: part('turn') };
+    const near = cross > 0 ? sync.slice(Math.max(0, cross - seamN), cross + seamN) : [];
+    const seam = near.length ? { worst: +Math.max(...near).toFixed(2), outsideP50: res.outside.sync?.p50 ?? null, frame: cross } : null;
+    const outR = { zone, W, H, lite: lite > 0 ? (liteOk ? 'ready' : 'timed out') : 'off', rooms: rooms.length, boxes: rooms.filter((r) => r.meshReady && !r.meshReady()).length, door: { kind: d.kind, plane: d.plane, cx }, ...res, seam };
+    console.table(['outside', 'inside', 'turn'].map((k) => ({ part: k, frames: res[k].frames, cpu50: res[k].cpu?.p50, cpu95: res[k].cpu?.p95, sync50: res[k].sync?.p50, sync95: res[k].sync?.p95, syncMax: res[k].sync?.max })));
+    if (seam) console.log('__benchWalkIn seam: worst ' + seam.worst + ' ms within ' + seamN + ' frames of the door, outside median ' + seam.outsideP50);
+    return outR;
+  } finally {
+    RENDER_TUNE.gl = was.gl; RENDER_TUNE.glFloor = was.fl; RENDER_TUNE.glassLite = was.lite; RENDER_TUNE.resFloor = was.res; RENDER_TUNE.perfDS = was.ds;
+  }
+}
+
+if (typeof window !== 'undefined') { window.__panoTest = panoTest; window.__benchStage = benchStage; window.__benchRoomGlass = benchRoomGlass; window.__benchFaces = benchFaces; window.__benchWalkIn = benchWalkIn; }

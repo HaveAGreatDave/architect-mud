@@ -29,7 +29,7 @@ for (const r of read('furniture')) if (r.zone_id) (rows.get(r.zone_id) || rows.s
 const items = new Map(read('items').map((i) => [i.id, i]));
 const itemOf = (x) => (x.flags?.item_id ? items.get(x.flags.item_id) || null : null);
 
-const by = new Map(), buildings = new Set();
+const by = new Map(), buildings = new Set(), inPlan = new Set();
 const note = (reason, id) => (by.get(reason) || by.set(reason, []).get(reason)).push(id);
 for (const bld of new Set(plans.values())) {
   buildings.add(bld);
@@ -66,7 +66,13 @@ for (const bld of new Set(plans.values())) {
     // a typed `up` or `down` where the plan draws no stair (the Meridian's): the zone's own exits, to rooms of this building
     for (const t of Object.values(zones.get(from)?.exits || {}).flat()) if (Ls.has(t)) take(t);
   }
-  for (const [id, w] of why) note(w === null ? 'taken' : walked.has(id) ? 'walked-to' : w, id);
+  // oneWorldTakes also takes a room however you got there when it's a vessel's (no street: the gangway, a helicopter, the
+  // Echelon's wardrobe into the boudoir), a room with no shell (the prologue's cubes) or a deck open to the sky. Before
+  // 2026-12-05 those were counted as Stage rooms here though GLASS took them.
+  const vessel = !!zones.get(bld.b.facade)?.flags?.vessel_plan;
+  const anyway = (id) => why.get(id) === 'not-entry' && (vessel || Ls.get(id)?.spec?.void || Ls.get(id)?.spec?.open);
+  for (const [id, w] of why) note(w === null ? 'taken' : walked.has(id) ? 'walked-to' : anyway(id) ? 'arrived' : w, id);
+  for (const id of ids) inPlan.add(id);
 }
 let off = 0;
 const offList = [];
@@ -84,13 +90,13 @@ const annexed = new Set();
 for (const id of plans.keys()) { const a = specOf(id)?.annex?.zone; if (a) annexed.add(a); }
 const storedList = [], annexList = [];
 for (const z of zones.values()) {
-  if (plans.has(z.id) || !specOf(z.id)) continue;
+  if (plans.has(z.id) || inPlan.has(z.id) || !specOf(z.id)) continue;
   if (stored.has(z.id)) storedList.push(z.id); else if (annexed.has(z.id)) annexList.push(z.id); else { off++; offList.push(z.id); }
 }
 
 const on = [...by.values()].reduce((a, l) => a + l.length, 0);
 console.log(`one-world coverage: ${buildings.size} buildings on a ready walk, ${on} rooms on them; ${off} Stage rooms not on a ready walk`);
-const order = ['taken', 'walked-to', 'not-entry', 'cooking', 'vending', 'lift', 'open', 'balcony', 'rink', 'layout-error'];
+const order = ['taken', 'walked-to', 'arrived', 'not-entry', 'cooking', 'vending', 'lift', 'open', 'balcony', 'rink', 'layout-error'];
 for (const k of [...order, ...[...by.keys()].filter((k) => !order.includes(k))]) {
   const l = by.get(k);
   if (!l) continue;

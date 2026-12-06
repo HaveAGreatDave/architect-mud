@@ -64,7 +64,7 @@ A part that only turns or slides was redrawn and streamed every frame. Now a ret
 
 ## Indoors: the Stage against one world (measured 2026-11-26)
 
-`__benchStage()` in the Room Lab and `__benchRoomGlass({ zone })` on the Modelshop (tools/modelshop/roombench.js) time one room both ways, the camera turning a full circle where the room stands you. `sync` is the paint plus a 1-pixel read, so it's CPU and GPU together. Solenne flat B, Lite, a hidden Browser pane, RTX 2070 SUPER, the working tree as it stood:
+`__benchWalkIn({ zone })` on the Modelshop walks through the building's street door and times each side of it ([one-world-interiors.md](one-world-interiors.md#the-mission-2026-12-05), step 1). `__benchStage()` in the Room Lab and `__benchRoomGlass({ zone })` on the Modelshop (tools/modelshop/roombench.js) time one room both ways, the camera turning a full circle where the room stands you. `sync` is the paint plus a 1-pixel read, so it's CPU and GPU together. Solenne flat B, Lite, a hidden Browser pane, RTX 2070 SUPER, the working tree as it stood:
 
 | | backing size | sync p50 / p95 (ms) | CPU p50 (ms) | GPU p50 (ms) |
 |---|---|---|---|---|

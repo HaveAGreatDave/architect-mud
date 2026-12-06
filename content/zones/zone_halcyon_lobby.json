@@ -15,6 +15,26 @@
     "floor": "carpet",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 10.4,
+      "doors": {
+        "in": 0,
+        "west": 0
+      },
+      "face": 270,
+      "finish": "fine",
+      "glass": [
+        "front"
+      ],
+      "h": 4.2,
+      "street_door": {
+        "kind": "sliding",
+        "w": 2.4
+      },
+      "studio": false,
+      "w": 14
+    },
     "window": {
       "description": "A full-height pane onto the street, kept just clean enough to trade through. Whatever the weather is doing out there, it's doing it in plain view.",
       "light": 0.85,

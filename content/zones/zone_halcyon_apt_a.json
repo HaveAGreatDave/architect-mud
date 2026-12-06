@@ -13,6 +13,21 @@
     "is_apartment": true,
     "is_interior": true,
     "rent_cost": 900,
+    "room": {
+      "balcony": false,
+      "d": 3.47,
+      "doors": {
+        "south": -1.24
+      },
+      "face": 0,
+      "finish": "fine",
+      "glass": [
+        "front",
+        "right"
+      ],
+      "h": 3,
+      "w": 4.48
+    },
     "window": {
       "description": "A wide, clean pane with the district laid out below it, close enough to read the signage.",
       "light": 0.85,

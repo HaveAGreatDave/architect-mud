@@ -733,6 +733,10 @@
       help: 'On a road tile in a region with a street gradient: the street kit\'s condition here, 0 core to 3 unmaintained, whatever its column says. 0 and 1 are lit with the strips running; 2 and 3 are dim and stopped. Street Dirt still wins.' },
     no_footbridge: { label: 'No Footbridge', shape: 'flag', scope: 'zone', group: 'Zone: Structure',
       help: 'On a street kit road tile: the footbridge won\'t stand here, and its block goes without one. Set it on the road in front of a building whose frontage should stay in view.' },
+    alley_gap: { label: 'Alley Gap', shape: 'object', scope: 'zone', group: 'Zone: Structure',
+      help: 'On a building tile: an alley down its side, { x0, x1, y0, y1, amt } in tiles from the tile\'s centre, cluttered with the alley props to amt (0 to 1, default 0.85). Rides the flight cell as ag (plugins/flight, windshield.js alleyGapGL).' },
+    foe_lurk: { label: 'Foe Lurk', shape: 'object', scope: 'zone', group: 'Zone: Structure',
+      help: 'On a street tile: its enemies of a kind stand at authored spots, leaning on the wall behind them, instead of a hashed one. { <enemy id>: { notice_m, spots: [{ x, y, face }] } }, x and y absolute tiles, face degrees (plugins/streetfoes).' },
 
     ascendant_campus: { label: 'Ascendant Campus', shape: 'flag', scope: 'zone', group: 'Zone: Ascendant',
       help: 'Marks a world tile as part of the Ascendant stronghold campus (western frontier) — used for ambience and faction framing.' },

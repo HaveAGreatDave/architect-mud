@@ -1,0 +1,46 @@
+{
+  "ambient_events": [],
+  "ambient_theme": "indoors",
+  "bg_color": "#2c2340",
+  "color": "#eae6f0",
+  "description": "A small landing one floor above the Sky Hall: the lift doors, two numbered doors, and the same carpet that soaks up every footstep. Nobody waits for the lift up here. It's always already there.",
+  "exits": {
+    "in": "zone_halcyon_elevator",
+    "north": "zone_halcyon_apt_e",
+    "west": "zone_halcyon_apt_b"
+  },
+  "flags": {
+    "building_name": "Halcyon Towers",
+    "building_type": "residential",
+    "floor": "boards",
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 2,
+      "doors": {
+        "in": 0,
+        "north": 0,
+        "west": 0
+      },
+      "face": 270,
+      "finish": "fine",
+      "h": 3,
+      "studio": false,
+      "w": 2.4,
+      "windowless": true
+    },
+    "window": {
+      "description": "A window with a bad seal, letting in a draught and a slice of whatever the weather is doing.",
+      "light": 0.75,
+      "name": "the window",
+      "visibility": 0.8
+    }
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 5,
+  "id": "zone_halcyon_residences_upper",
+  "map_id": "map_int_halcyon",
+  "name": "Halcyon Residences — Sky Hall Upper",
+  "parent_zone": "zone_district_895_906"
+}
