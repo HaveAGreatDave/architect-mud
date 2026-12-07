@@ -24,6 +24,7 @@
       }
     ],
     "floor": "metal",
+    "hangar_ramp": "zone_district_925_903",
     "hide_exits": true,
     "is_interior": true,
     "room": {

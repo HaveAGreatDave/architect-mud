@@ -25,6 +25,8 @@ const WRITE = process.argv.includes('--write');
 const file = (dir, id) => path.join(C, dir, `${id}.json`);
 const read = (dir, id) => JSON.parse(fs.readFileSync(file(dir, id), 'utf8'));
 const LOBBY = 'zone_cw_tower', CAR_Z = 'zone_cw_tower_lift', CAB = 'zone_cw_tower_cab', STREET = 'zone_district_924_901';
+// the airfield's ramp, which every room of an airport building names (plugins/flight fieldFor); the lobby's own
+const RAMP = read('zones', LOBBY).flags.hangar_ramp;
 
 const writes = new Map();
 const put = (dir, obj) => writes.set(`${dir}/${obj.id}`, obj);
@@ -69,7 +71,7 @@ put('zones', { ...base, ...(zone(CAR_Z) || {}), id: CAR_Z, name: 'Tower Lift',
   description: "A plain steel car with two buttons, one for the ground and one for the cab. Somebody has scratched a small plane into the panel. Step <b>out</b> to go back to the lobby.",
   exits: { out: LOBBY, up: [CAB] },
   flags: { building_name: 'Coldwater Regional Tower', elevator: true, elevator_floors: [{ label: 'Tower Cab', n: 8, zone: CAB }],
-    floor: 'metal', hide_exits: true, is_interior: true,
+    floor: 'metal', hangar_ramp: RAMP, hide_exits: true, is_interior: true,
     room: { w: CAR, d: CAR, h: 2.7, face: 90, finish: 'plain', studio: false, balcony: false, windowless: true,
       car: { panel: '#1c2024', metal: '#a8aeb4', metal_dark: '#262a2e', trim: '#d0d4d8', mirror: '#3a3e44', glow: '#e8f0f4' } } },
   grid_x: 2, grid_y: 0, grid_z: 0 });
@@ -80,7 +82,7 @@ put('zones', { ...base, ...(zone(CAB) || {}), id: CAB, name: 'Tower Cab',
   bg_color: '#5f6f7a', color: '#e8ecef',
   description: "The cab at the top of the tower: glass on three sides, consoles along the front and the airfield laid out below like a diagram. The radios still squelch now and then. Nobody up here answers them.",
   exits: { in: CAR_Z },
-  flags: { floor: 'concrete', is_interior: true, room: {
+  flags: { floor: 'concrete', hangar_ramp: RAMP, is_interior: true, room: {
     w: CAB_W, d: +(CAB_FRONT - BACK).toFixed(2), h: 3.6, face: 90, glass: ['front', 'left', 'right'], finish: 'plain', ground: 'concrete',
     studio: false, balcony: false, doors: { in: 0 }, tone: TONE } },
   grid_x: 2, grid_y: 0, grid_z: 7 });
