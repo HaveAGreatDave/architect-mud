@@ -61,6 +61,7 @@ export function makeContext() {
     createConstantSource() { const n = mkNode('constant'); n.offset = mkParam(n, 'offset', 1); n.start = (t) => { n.started = t ?? 0; }; return n; }
     createWaveShaper() { const n = mkNode('shaper'); n.curve = null; n.oversample = 'none'; return n; }
     createConvolver() { const n = mkNode('convolver'); n.buffer = null; return n; }
+    createAnalyser() { const n = mkNode('analyser'); n.fftSize = 2048; n.frequencyBinCount = 1024; n.smoothingTimeConstant = 0.8; n.minDecibels = -100; n.maxDecibels = -30; n.getByteFrequencyData = (arr) => arr.fill(0); n.getFloatFrequencyData = (arr) => arr.fill(-100); n.getByteTimeDomainData = (arr) => arr.fill(128); n.getFloatTimeDomainData = (arr) => arr.fill(0); return n; }
     createPeriodicWave() { return { kind: 'wave' }; }
     createBuffer(ch, len, sr = 48000) {
       const data = Array.from({ length: ch }, () => new Float32Array(len));

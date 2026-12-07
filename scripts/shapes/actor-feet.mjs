@@ -49,7 +49,8 @@ const LIFTS = {
 };
 // Not standing on the soles: seated, lying (sunbathing too), swimming, the walks, which have their own gates (actors.mjs,
 // gaits.mjs), and an enemy's fall (plugins/streetfoes), which goes from its feet to its back and slides them doing it.
-const SKIP = /^(sit|lie|sleep|walk|sunbathe|swim|die$)|Wide$/;
+// climbDown is on a ladder (freelook-view.js drainShot): the feet are on rungs, one under the other, never a floor.
+const SKIP = /^(sit|lie|sleep|walk|sunbathe|swim|die$|climbDown$)|Wide$/;
 
 const B = {};
 FIGURE_BONES.forEach((b, i) => { B[b[0]] = i; });

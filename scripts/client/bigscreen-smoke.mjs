@@ -40,7 +40,8 @@ const read = (p) => readFileSync(p, 'utf8');
 const OWNER = {
   'cab-view.js':      { chrome: 'cab-view.js',  root: '.cab-wrap',  why: 'the truck cab paints and wears its own chrome' },
   'cockpit.js':       { chrome: 'cockpit.js',   root: '.fsim',      why: 'the flight sim and the charter cabin, one file, two mounts' },
-  'freelook-view.js': { chrome: 'freelook-view.js', root: '.fl-root', why: 'the camera with no vehicle under it' },
+  // David, 2026-12-04: big screen keeps the free camera's HUD and chat bubbles; only the hint goes.
+  'freelook-view.js': { chrome: 'freelook-view.js', root: '.fl-root', why: 'the camera with no vehicle under it', keepsHud: '.fl-hint' },
   'helm-view.js':     { chrome: 'helm-mode.js', root: '.helm-root', why: 'helm-view paints the chase; helm-mode owns the console, the chips and closeHelm' },
   'podracer-view.js': { chrome: 'podracer-view.js', root: '.pod-root', why: 'the podracer paints and wears its own chrome, the boat arrangement' },
   'boat-view.js':     { chrome: 'boat-view.js', root: '.boat-root', why: 'the race boat paints and wears its own chrome — the cab arrangement rather than the wheelhouse split' },
@@ -90,7 +91,9 @@ for (const f of seats) {
   const sheets = readdirSync(PANELS).filter((s) => s.startsWith(stem) && s.endsWith('.css'))
     .map((s) => read(join(PANELS, s))).join('\n');
   const rule = new RegExp(String.raw`body\.bigscreen ${o.root.replace('.', '\\.')} > \*:not\([^\n]*display\s*:\s*none`);
-  if (!rule.test(raw + '\n' + sheets)) {
+  // A seat that keeps its HUD in big screen (keepsHud) must still hide the named overlay.
+  const kept = o.keepsHud && new RegExp(String.raw`body\.bigscreen ${o.root.replace('.', '\\.')} > ${o.keepsHud.replace('.', '\\.')}[^\n]*display\s*:\s*none`);
+  if (!(kept || rule).test(raw + '\n' + sheets)) {
     fail(`${o.chrome}: no allow-list rule 'body.bigscreen ${o.root} > *:not(…){display:none}' — ${f}'s glass keeps its readouts in big screen`);
   }
   // seat-ladder.js is the shared way in and out: bindSeatLadder binds ⤢ and ◧, clearSeatRungs leaves
@@ -148,7 +151,8 @@ notes.push(`chrome owners: ${[...chromeFiles].join(', ')}`);
 const css = read('client/game/styles.css').replace(/\/\*[\s\S]*?\*\//g, ' ');
 const bigBlock = css.split(/(?=body\.bigscreen)/).filter((s) => s.startsWith('body.bigscreen')).join('\n');
 if (!bigBlock) fail('styles.css: no body.bigscreen rules at all');
-for (const sel of ['#header', '#sidebar', '#mobile-hud', '#output', '#look-resize-handle', '#bottom-input-wrap']) {
+// #mobile-hud is left out: David, 2026-12-04, big screen keeps the HUD.
+for (const sel of ['#header', '#sidebar', '#output', '#look-resize-handle', '#bottom-input-wrap']) {
   if (!bigBlock.includes(`body.bigscreen ${sel}`)) fail(`styles.css: big screen does not name ${sel} — it stays on screen over the world`);
 }
 // ── THE SIDEBAR SWITCH ──────────────────────────────────────────────────────

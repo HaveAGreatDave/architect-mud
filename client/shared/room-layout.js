@@ -34,6 +34,7 @@
 import { RESURFACER } from './stadium.js';
 import { DEPOT_SHED } from './depot-shed.js';
 import { CLUB_STAGES, RAIL_STOOL, railStools, stageBoxes, stepTreads, stageReach, podSeats, podBoxes, podOf, POD } from './club-stage.js';
+import { FT_M } from './world-scale.js';
 
 export const FT_PER_M = 3.2808;
 // forms that stand at the room's floor level wherever they are, a pit under them or not
@@ -426,10 +427,10 @@ function contribute(spec, p) {
     // its top is somewhere to stand, but it's solid to anyone below its steps' top tread (stageReach), so the
     // way up is the steps: from the floor or a rail stool it's a wall, from the top tread you walk on
     // (the top is felt a little past each box, inside the margin its solid keeps a body off by)
-    const rr = 0.25 * 0.3048 * k;
+    const rr = 0.25 * FT_M * k;
     // and, to someone already up there, a body's width past it, so the walk from the knot onto a stem or a cherry
     // doesn't drop to the floor in the seam between their boxes (`from`: groundAt counts it only from that height)
-    const wide = 0.9 * 0.3048 * k;
+    const wide = 0.9 * FT_M * k;
     for (const q of stageBoxes(m)) {
       const b = local(q); b.y = [0, stageReach(m.h) * k]; out.solid.push(b); out.climb.push([b[0] - rr, b[1] + rr, b[2] - rr, b[3] + rr, p.h]);
       const w = [b[0] - wide, b[1] + wide, b[2] - wide, b[3] + wide, p.h]; w.from = b.y[1]; out.climb.push(w);
