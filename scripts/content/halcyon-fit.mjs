@@ -9,7 +9,7 @@
 // square plinth to 4.4 m, a shaft stepping in from 14 m to 12.8 m up to 59.7 m, then a 10.3 m square shaft to 226 m
 // under a drum and a mast. The lift stops at floors 50 to 54, 176 to 191 m up (LIFT_STOREY 3.6), so every upper room
 // is inside the 10.3 m shaft. Measured from the tile's centre, east and north positive:
-//   - the lobby runs from the street door (x -7.93, recessed into the plinth's west face at -8.35) to the car, 14 m wide;
+//   - the lobby runs from the street door (x -8.71, the back of the door bay proud of the plinth's west face at -8.35) to the car, 14 m wide;
 //   - the car stands against the shaft's east wall (centre x 3.85), so on every floor above, the room off its doors
 //     takes the whole plate west of it: 9.9 m by 7.4 m. The Arcade, Underwriting, Claims and the Executive Suite are
 //     each one such room.
@@ -45,9 +45,11 @@ const deletes = [];
 
 // ── the plate ───────────────────────────────────────────────────────────────────────────────────────
 const PLINTH = 8.35, SHAFT = 4.95;   // half-widths in metres, a wall's thickness inside the model's faces
-// The street door's back plane as the street view measures it off the model (glass/doorway-measure.js): the doorway
-// is recessed into the plinth, and the street view stands the lobby's front wall there (freelook-view.js doorShift).
-const DOOR = 7.93;
+// The street door's back plane as the street view measures it off the model (glass/doorway-measure.js): the door bay
+// on the plinth's front (content/building_models/halcyontowers.json, the windowBay with `door`) stands 0.36 m proud of
+// the plinth, and the street view stands the lobby's front wall at the back of it (freelook-view.js doorShift).
+// ⚠ Move that bay and this moves: measure it again (doorway-measure.js `back`) and rerun this.
+const DOOR = 8.71;
 const GAP = 0.28;                    // building-graph.js ROOM_GAP
 const CAR = 2.2, CAR_X = SHAFT - CAR / 2;   // the car against the shaft's east wall
 const BACK = CAR_X - CAR / 2 - GAP;         // the face of every room the car opens onto
@@ -164,7 +166,7 @@ const bad = [];
 for (const p of bld.plan.problems || []) bad.push(`plan: ${JSON.stringify(p)}`);
 for (const [id, Q] of Object.entries(R)) {
   const got = [Q.box[0] + dx, Q.box[1] + dx, Q.box[4] + dz, Q.box[5] + dz].map((v) => +v.toFixed(2));
-  const w = WANT[id], top = Q.box[2] > 50, lim = top ? SHAFT + 0.06 : PLINTH + 0.06;
+  const w = WANT[id], top = Q.box[2] > 50, lim = top ? SHAFT + 0.06 : Math.max(PLINTH, DOOR) + 0.06;   // the lobby's front wall is the door bay's back
   const line = `${id.replace('zone_halcyon_', '').padEnd(18)} x ${got[0]}..${got[1]}  s ${got[2]}..${got[3]}  floor ${Q.floor} m`;
   console.log(line + (w ? '' : '  (no target)'));
   if (w && got.some((v, i) => Math.abs(v - w[i]) > 0.05)) bad.push(`${id} is at ${got.join(', ')}, wants ${w.map((v) => +v.toFixed(2)).join(', ')}`);

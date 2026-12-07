@@ -142,6 +142,18 @@
     },
     {
       "cx": 0,
+      "cy": 0.44,
+      "depth": 0.016,
+      "door": 2,
+      "glow": "#bff4ff",
+      "half": 0.063,
+      "hh": 0.019,
+      "kind": "windowBay",
+      "pal": "ty_cold",
+      "z": 0.019
+    },
+    {
+      "cx": 0,
       "cy": 0.37,
       "half": 0.27,
       "hh": 0.009,
