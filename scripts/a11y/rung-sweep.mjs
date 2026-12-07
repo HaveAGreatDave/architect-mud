@@ -27,6 +27,8 @@ const ALLOW = {
   'server/engine/commands/housing.js': 'lightview is staff-only (STAFF_ROLES)',
   'plugins/audio/index.js': 'sound_picker is .createsound, admin roles only',
   'plugins/freelook/index.js': 'free look is staff-only',
+  'plugins/admin/index.js': 'the Tablet Admin app is staff-only (it re-checks the role)',
+  'plugins/citynet/index.js': 'GAP: net_screen has no log-rung branch; every line is a typed net command, but its output only shows on the CRT',
   'plugins/yacht/index.js': 'the Echelon helm is admin-only',
   'server/engine/vendor.js': 'list_dialog is only sent at the log rung, by commerce, with its own record line',
   'plugins/graffiti/index.js': 'the spray editor has a typed equivalent, tag <dir> <text>',

@@ -145,7 +145,7 @@ let tellNote = '';
   const desc = fs.readFileSync(new URL('../../server/engine/commands/describe.js', import.meta.url), 'utf8');
   if (!/wx: \[weather, getForecast\(\)/.test(desc)) fail.push('the room description no longer hands the weather pair to flockState, so it and the window disagree about the hawks');
   const wsrc = fs.readFileSync(new URL('../../client/game/js/panels/windshield.js', import.meta.url), 'utf8');
-  if (!/wx: RENDER_TUNE\.wxForce \? \[RENDER_TUNE\.wxForce, null\] : BIRD_WX/.test(wsrc)) fail.push('the windscreen no longer hands the weather pair to the bird clock');
+  if (!/wx: (RENDER_TUNE\.wxForce|wf) \? \[(RENDER_TUNE\.wxForce|wf), null\] : BIRD_WX/.test(wsrc)) fail.push('the windscreen no longer hands the weather pair to the bird clock');
   tellNote = ` Weather tell: a red-tail is up ${(fair * 100).toFixed(0)}% in fair weather, ${(eve * 100).toFixed(0)}% the afternoon before a storm, ${(storm * 100).toFixed(0)}% in one.`;
 }
 
