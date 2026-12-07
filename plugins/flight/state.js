@@ -1293,13 +1293,21 @@ function curtainInward(cell, cur, x, y, at) {
   const own = curtainSides(cell, cur);
   const v = CURTAIN_AXES.filter((A) => A.run.test(cur)).map((A, i) => {
     if (own[i]) return own[i];
+    // Walk the run up to eight tiles each way: a sealed building behind the wall (the Press on row
+    // 922) walls both sides of several tiles in a row, and only a tile past it can tell.
     for (const [dx, dy, d] of A.along) {
       if (!cur.includes(d)) continue;
-      const n = at(x + dx, y + dy);
-      if (!n?.flags?.curtain) continue;
-      const nc = curtainRun(x + dx, y + dy, at), j = CURTAIN_AXES.filter((B) => B.run.test(nc)).indexOf(A);
-      const got = j >= 0 ? curtainSides(n, nc)[j] : null;
-      if (got) return got;
+      let px = x, py = y, pc = cur;
+      for (let k = 0; k < 8 && pc.includes(d); k++) {
+        px += dx; py += dy;
+        const n = at(px, py);
+        if (!n?.flags?.curtain) break;
+        const nc = curtainRun(px, py, at), j = CURTAIN_AXES.filter((B) => B.run.test(nc)).indexOf(A);
+        if (j < 0) break;
+        const got = curtainSides(n, nc)[j];
+        if (got) return got;
+        pc = nc;
+      }
     }
     return null;
   });

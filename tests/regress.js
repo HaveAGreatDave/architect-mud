@@ -5425,6 +5425,8 @@ check('move succeeds when gates pass', r?.type === 'move' && getPlayer().current
     'map_int_mq_chrome',        // Chrome Court, stored with it (docs/proposals/shingle-beach.md)
     'map_int_yard_container',   // Stack Overflow, stored for the airport landside (docs/proposals/airport-landside.md)
     'map_int_sf_marrow4',       // Unit 4 on Marrow Street, stored when the bank took 916,910 (docs/proposals/compound-interest.md)
+    'map_int_fineprint',        // Fine Print, closed: its door at 903,908 came off (docs/proposals/stored-buildings.md)
+    'map_int_slag',             // Slag & Wares, closed: its door at 900,903 came off (docs/proposals/stored-buildings.md)
   ]);
   const withSeam = new Set();
   for (const z of world.zones.values()) {

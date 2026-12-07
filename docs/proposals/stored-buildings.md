@@ -21,6 +21,8 @@ row whenever one comes off the map, and take it out when one goes back.
 | Just My Type | jobbing printer | 913,911 Foundry Way | 2026-10-18 | holding map 1,9 | the Media Lot's gate court |
 | Wrap Party | pub | 915,911 Foundry Way | 2026-10-18 | holding map 3,9 | the Media Lot's car park |
 | The Deadline | press bar | 912,910 Marrow Street | 2026-10-19 | holding map 5,9 | the Media Lot closed its block; the tile is the backlot |
+| Fine Print | bookshop | 903,908 | 2026-12-06 | rooms only, no door | closed by David |
+| Slag & Wares | junk shop | 900,903 | 2026-12-06 | rooms only, no door | closed by David |
 | Grind House | bladesmith | 912,913 Foundry Way | 2026-10-18 | holding map 7,7 | taken out for now; its film shows at Midway Parks |
 | 3, 5 and 7 Sorrel Way, and 19 Hughson Way | Halcyon glass and a sealed tower | 892, 893, 895 and 891,920 | 2026-11-09 | holding map 3, 5, 7 and 1,23 | Hughson Gardens ([hughson-gardens.md](hughson-gardens.md)) |
 | Unit 4, Marrow Street | empty shop, once a storefront to buy | 917,910 Marrow Street | 2026-11-22 | rooms only, no tile | Compound Interest took its tile ([compound-interest.md](compound-interest.md)) |
