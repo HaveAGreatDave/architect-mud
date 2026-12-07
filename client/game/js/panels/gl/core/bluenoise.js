@@ -86,6 +86,7 @@ export function blueNoiseTexture(ctx) {
   // ⚠ No gl.isTexture() here: it's a round trip to the GPU process, and this runs in every pass that binds the noise,
   // which cost 2 ms of CPU a frame. The texture lives on the real context, so only a lost context loses it.
   if (t && !gl.isContextLost()) return t;
+  if (typeof gl.createTexture !== 'function') return null; // a gate's fake GL: nothing to sample
   t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -109,7 +110,7 @@ export function applyBlueNoise(gl, locs, blue) {
   gl.uniform1i(locs.tex, BLUE_UNIT);
   gl.uniform1f(locs.on, blue ? 1 : 0);
   gl.uniform1f(locs.off, blue ? (blue.off || 0) : 0);
-  if (!blue) return;
+  if (!blue || typeof (gl.__raw || gl).createTexture !== 'function') return;
   const prev = gl.getParameter(gl.ACTIVE_TEXTURE);
   gl.activeTexture(gl.TEXTURE0 + BLUE_UNIT);
   gl.bindTexture(gl.TEXTURE_2D, blueNoiseTexture(gl));

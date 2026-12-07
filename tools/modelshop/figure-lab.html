@@ -182,6 +182,8 @@
   </section>
 </main>
 <script src="/client/shared/audio-engine.js"></script>
+<!-- ?noisetex=0 builds the figure's old lit programs (RENDER_TUNE.glNoiseTex 0), for comparing frames -->
+<script>if (/[?&]noisetex=0(&|$)/.test(location.search)) globalThis.__glNoiseTex = 0;</script>
 <script type="module">
 // The page's shell: which renderer is showing, and the URL that says so. The street's module is
 // loaded the first time it's picked (it bakes the crowd and opens two WebGL contexts). Each

@@ -37,6 +37,7 @@ export function valueNoiseTexture(ctx) {
   const gl = ctx.__raw || ctx;
   let t = TEX.get(gl);
   if (t && !gl.isContextLost()) return t;
+  if (typeof gl.createTexture !== 'function') return null; // a gate's fake GL: nothing to sample
   if (!DATA) DATA = valueNoiseData();
   t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
@@ -51,7 +52,7 @@ export function valueNoiseTexture(ctx) {
 // Bind it on VNOISE_UNIT and point the program's sampler at it. `loc` is the program's uVNoise location (null in
 // the maths build, which has no sampler: then nothing is bound).
 export function bindValueNoise(gl, loc) {
-  if (loc == null) return;
+  if (loc == null || typeof (gl.__raw || gl).createTexture !== 'function') return;
   gl.activeTexture(gl.TEXTURE0 + VNOISE_UNIT);
   gl.bindTexture(gl.TEXTURE_2D, valueNoiseTexture(gl));
   gl.uniform1i(loc, VNOISE_UNIT);
@@ -70,3 +71,48 @@ float vnoiseT(float x, float y) {
 }
 #endif
 `;
+
+// ── AND IN 3-D, FOR THE CLOSE-UP FIGURE ─────────────────────────────────────────────────────────
+// figure-hd.js's `vn3` is eight sine hashes a call, and it's called 59 times: inlined, that was a fifth of the figure's
+// link (85 s against 66 s, 2026-12-06). This is the same smooth value noise from a 128-cell cube, one trilinear fetch
+// with the smoothstep folded into the coordinate. The sine hash never matched from one GPU to another anyway (it's
+// fract of a large float), so this is its own pattern with the same look; it repeats every 128 cells, 6 cm at the
+// finest grain the figure asks for (2,200 cells a metre).
+export const VNOISE3_N = 128;
+export const VNOISE3_UNIT = 10;
+
+function vn3h(a, b, c) {
+  let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 2147483647)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return (h & 0xffff) / 65535;
+}
+
+let DATA3 = null;
+const TEX3 = new WeakMap();
+export function valueNoise3Texture(ctx) {
+  const gl = ctx.__raw || ctx;
+  let t = TEX3.get(gl);
+  if (t && !gl.isContextLost()) return t;
+  if (typeof gl.createTexture !== 'function') return null; // a gate's fake GL: nothing to sample
+  if (!DATA3) {
+    const N = VNOISE3_N;
+    DATA3 = new Float32Array(N * N * N);
+    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) DATA3[(z * N + y) * N + x] = vn3h(x, y, z);
+  }
+  t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_3D, t);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.R16F, VNOISE3_N, VNOISE3_N, VNOISE3_N, 0, gl.RED, gl.FLOAT, DATA3);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+  gl.bindTexture(gl.TEXTURE_3D, null);
+  TEX3.set(gl, t);
+  return t;
+}
+export function bindValueNoise3(gl, loc) {
+  if (loc == null || typeof (gl.__raw || gl).createTexture !== 'function') return;
+  gl.activeTexture(gl.TEXTURE0 + VNOISE3_UNIT);
+  gl.bindTexture(gl.TEXTURE_3D, valueNoise3Texture(gl));
+  gl.uniform1i(loc, VNOISE3_UNIT);
+  gl.activeTexture(gl.TEXTURE0);
+}

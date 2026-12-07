@@ -127,6 +127,8 @@ for (const f of files) {
     const bare = body.replace(/\$\{[^}]*\}/g, ' ');
     const capsOk = new Set(substituted);
     for (const d of bare.matchAll(/#define\s+([A-Z_][A-Z0-9_]*)/g)) capsOk.add(d[1]);
+    // a name only tested by #ifdef/#ifndef/defined() is a switch the JS may set, not a value
+    for (const d of bare.matchAll(/(?:#ifn?def\s+|defined\s*\(\s*)([A-Z_][A-Z0-9_]*)/g)) capsOk.add(d[1]);
     // ⚠ EVERY DECLARATOR, NOT JUST THE FIRST. `const float GE_WARP = 80.0, GE_WARP_F = 0.0055;`
     // declares two names and a regex that stops at the first one invents a finding about the
     // second — the same multi-declarator trap `imports:smoke` records against its own scanner.

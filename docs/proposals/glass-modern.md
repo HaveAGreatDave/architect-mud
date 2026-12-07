@@ -24,7 +24,7 @@ Its two gaps: the frame is CPU-bound (JavaScript packing records into buffers; t
 | 8 | Packed mass vertex (100 to 72 bytes), `WEBGL_multi_draw` | performance | gl-core 2.3 | both built. Packed vertex off (`glPackVert`): it still loses some colours with the atlas array on. Multi-draw on (`glMultiDraw`), every mass pass; no measurable saving on ANGLE |
 | 9 | meshoptimizer in the Lite bake: cache order, quantise, chunk LODs | performance | gl-core 2.5 | measured: meshoptimizer doesn't pay; a coarse face set built instead, on at 8 tiles since 2026-12-06 (`liteLod`) |
 | 10 | Hi-Z occlusion read back late | performance | foot-occlusion.md | built (foot-occlusion.md phases 0 to 4): on for the street and the cab (`gpuOcc` 2), off in the air; phase 5, retiring the CPU occluder, is design |
-| 11 | Parallel shader compile everywhere, smaller shaders | performance | gl-core 1 (`core/program.js`), 3.6 | built: one compile in `gl/core/program.js`, `gl:shader-size` ratchet; comments stripped before sending (`compactGlsl`); the floor's grain noise from a texture and its relief at one call site (`glNoiseTex`), link 6.5-7.3 s to 3.6 s; the figure is in progress |
+| 11 | Parallel shader compile everywhere, smaller shaders | performance | gl-core 1 (`core/program.js`), 3.6 | built: one compile in `gl/core/program.js`, `gl:shader-size` ratchet; comments stripped before sending (`compactGlsl`); the floor's grain noise from a texture and its relief at one call site (`glNoiseTex`), link 6.5-7.3 s to 3.6 s; the figure's lit body from 75-76 s to 54-62 s (its 3-D noise from a texture, `inkL` without a `fwidth` per call) |
 | 12 | WebGPU (compute culling, indirect draws) | performance | after gl-core 6 | later |
 
 ## Reading
@@ -95,6 +95,12 @@ So the freeze goes; the wait doesn't, and only smaller shaders shorten that. `sc
 - **`farShade` calls `aridElev` from one site**, in a loop whose bound reads `uLoopZero` (a uniform never set, so 0), so the compiler can't unroll it. Same sums in the same order.
 
 Two links each way, interleaved: maths 6.5 and 7.3 s, texture and loop 3.6 s. The frame is unchanged (marrow-cab, three pairs: CPU p50 14.4, 14.7, 13.8 on against 16.8, 14.2, 14.7 off; GPU 7.0 against 7.1). The picture, texture against maths, in pixels changed by more than 12 of 765: marrow-cab 1.9 and 2.0% against 2.2% between two maths frames; glasshouse-cab-rain 8.4% against 14.5%; halcyon-air 0.78% against 0.70%. All inside the noise.
+
+**2026-12-06: the figure's link cut by a fifth.** The lit body program (`figure-hd.js`) links in 75 to 85 s on the same machine. Stubbing showed `vn3` (3-D value noise for the cloth and skin grain) and `inkL` (215 calls, each with its own `fwidth`) were the most of it. Two changes, behind the same `glNoiseTex` switch (the `FIG_FAST` define; windshield.js mirrors the switch to `globalThis.__glNoiseTex`, which `createFigureLayer` reads, and the Figure Lab takes `?noisetex=0`):
+- **`vn3` reads a 128-cube R16F texture** (`valueNoise3Texture` in `gl/core/valuenoise.js`), linear and repeating, the smoothstep folded into the coordinate as on the floor.
+- **`inkL` takes its pixel width from `gInkPx`**, worked out once in `main` from `fwidth(vRest)`. An ink line's distance is always in bind-space metres, so one width serves every call; the anatomy lines already did this (`gPx`).
+
+Two links each way, interleaved, salted: old 76.2 and 74.9 s, new 62.2 and 53.7 s. The picture in the Figure Lab (two figures, sculpted): two frames of one build differ in 3.8 to 7.3% of pixels by more than 12 of 765, because the figures sway between draws; new against old, 9.3 to 12.8%. The extra is the jacket's grain, which is a different pattern of the same size and strength, and nothing else shows by eye: the line widths match. The head program wasn't timed separately; it takes the same two changes.
 
 ### 1. Baked AO
 

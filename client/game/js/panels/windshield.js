@@ -21213,6 +21213,8 @@ if (typeof window !== 'undefined') {
   function applyBench() {
     for (const k of Object.keys(benchBase)) if (!(k in benchOver)) { RENDER_TUNE[k] = benchBase[k]; delete benchBase[k]; }
     for (const [k, v] of Object.entries(benchOver)) { if (!(k in benchBase)) benchBase[k] = RENDER_TUNE[k]; RENDER_TUNE[k] = v; }
+    // the close-up figure reads its build from here (gl/figure-hd.js), since gl/ doesn't import this file
+    globalThis.__glNoiseTex = RENDER_TUNE.glNoiseTex;
   }
   window.__setBench = (o) => { benchOver = { ...(o || {}) }; applyBench(); };
   applyBench();
@@ -49550,7 +49552,7 @@ let APER = null;
 const APER_NEAR = 1.5, APER_PAD = 0.02;   // tiles; radians of slack on each wedge
 function apertureFrame(v, cam) {
   const list = interiorUpload(v, cam);
-  if (!list || !list.length || !v.mapCenter) return null;
+  if (!list || !list.length || !v.mapCenter) { APER_WHY = 'no rooms'; return null; }
   const ox = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0), oy = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
   const back = cam.back || 0, ex = ox + (cam.fx || 0) - back * (cam.sinh || 0), ey = oy + (cam.fy || 0) + back * (cam.cosh || 0);
   const quads = [];
@@ -49561,9 +49563,10 @@ function apertureFrame(v, cam) {
   const ws = [];
   for (const quad of quads) {
     const w = wedgeOf(ex, ey, quad.map((p) => [p[0] + ox, p[1] + oy]));
-    if (!w) return null;   // the eye is in the opening's own plane or over it: don't guess
+    if (!w) { APER_WHY = 'wide opening'; return null; }   // the eye is in the opening's own plane or over it: don't guess
     ws.push(w);
   }
+  APER_WHY = null;
   return { ex, ey, ws };
 }
 // the bearings a set of points covers from (ex, ey), as [centre, half-width], or null when they straddle the eye
@@ -49596,7 +49599,8 @@ function apertureHidden(wx, wy, half) {
   return true;
 }
 // the last frame's aperture, for the Modelshop (roombench.js): the eye and each way out's wedge, or null
-export function apertureLast() { return APER; }
+export function apertureLast() { return APER || { why: APER_WHY }; }
+let APER_WHY = null;
 // The same test for a building's arm, counted apart (aperArm/aperArmSkip) so the profiler says what it saved.
 // `half` at least the tile: a building's model can lean over its tile's edge.
 function apertureArmHidden(wx, wy, half) {

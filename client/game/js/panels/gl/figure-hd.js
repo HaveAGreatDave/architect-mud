@@ -25,6 +25,7 @@ const NO_EYE = [0, 1, 1, 0];
 import { createFaceAtlasFeed } from './face-atlas.js';
 import { clubOf, clubsRev, paintCrest } from '../club-crest.js';
 import { declareProgram, layerProgramAsync } from './programs.js';
+import { VNOISE3_N, bindValueNoise3 } from './core/valuenoise.js';
 import { ROOM_LIGHT_GLSL } from './room-light.js';
 import { occlusionOf } from '../figure-occlusion.js';
 import { HOUSE } from './house-style.js';
@@ -543,6 +544,9 @@ precision highp float;
 // which half of this source a program is built as: both 0 here, and one of them 1 in each of FS_HEAD and FS_BODY
 #define FIG_HEAD 0
 #define FIG_BODY 0
+// RENDER_TUNE.glNoiseTex (glass-modern.md item 11): 1 reads vn3 from a texture and gives inkL one pixel width worked
+// out once in main, for a link about a fifth shorter; FIG_FAST 0 is the old program (FIG_MATH below)
+#define FIG_FAST 1
 in vec3 vPos; in vec3 vNor; in vec3 vNorF; in vec3 vRest; in vec3 vMouthP; in vec2 vUv; in float vAux; in float vAo; flat in float vSlot;
 uniform vec3 uCol[20];
 uniform float uSurf[20];
@@ -701,11 +705,21 @@ ${FACE_GLSL}
 ${HAIRLINE_GLSL}
 float hh(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
 float h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+#if FIG_FAST
+// one trilinear fetch of the noise cube (gl/core/valuenoise.js), the smoothstep folded into the coordinate: the
+// eight hashes below, inlined at 59 calls, were a fifth of this shader's link
+uniform highp sampler3D uVN3;
+float vn3(vec3 p) {
+  vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+  return texture(uVN3, (i + f + 0.5) * (1.0 / ${VNOISE3_N}.0)).r;
+}
+#else
 float vn3(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
+#endif
 // THE CLIPPERED LAYER under a cut. Round the back and behind the ears hair doesn't stop at a line with bare skin
 // under it: below the cut's edge it's clippered short and fades out down the neck, a fleck at a time, and its lower
 // edge wanders. napeShort is the same graduation above the line, on the hair itself: the bottom two centimetres of a
@@ -726,7 +740,15 @@ vec3 napeShort(vec3 r, vec3 skin, vec3 hair, vec3 base) {
 // THE PAINT: line work drawn on the cloth in bind space, as a comic's inker draws seams, pockets and
 // creases (docs/proposals/hd-figure.md, "The Borderlands pass"). A line is 'd' near 0, 'w' metres
 // half-wide, antialiased to a pixel.
+#if FIG_FAST
+// ⚠ NO DERIVATIVE IN HERE. Its fwidth, inlined at 215 calls, was a quarter of the link (and the faint lines' note
+// below says what fifty of them once did to D3D). Every d is metres in bind space, so the pixel's width in bind
+// space, worked out once at the top of main (gInkPx), stands in for it, as gPx does for the faint lines.
+float gInkPx = 0.0005;
+float inkL(float d, float w) { return 1.0 - smoothstep(w, w + gInkPx * 1.3, abs(d)); }
+#else
 float inkL(float d, float w) { float aa = max(fwidth(d), 1e-5); return 1.0 - smoothstep(w, w + aa * 1.3, abs(d)); }
+#endif
 // A point on a hand as the height it would have on the hand the paint below was drawn on: scale 1, the palm before it
 // was lengthened (figure.js HAND_PALM, handDown), so a glove's cuff, a tattoo's band and the warm knuckles stay
 // where they were drawn on the hand whatever its size.
@@ -2227,6 +2249,9 @@ float birdBadge(vec2 u, float px, inout vec3 base) {
 }
 void main() {
   int s = int(vSlot + 0.5);
+#if FIG_FAST
+  gInkPx = max(max(max(fwidth(vRest.x), fwidth(vRest.y)), fwidth(vRest.z)), 1e-5);
+#endif
   vec3 n = normalize(vNor), v = normalize(uEye - vPos);
   // the form normal (figure.js formNormals), turned with the surface when it's cloth seen from inside
   vec3 nf = normalize(vNorF) * (s != ${FIG_SLOT.card} && dot(n, v) < 0.0 ? -1.0 : 1.0);
@@ -3427,6 +3452,8 @@ void main() {
 // What's common (the light, the tone, tattoos, mutations) is in both. meshOf puts a mesh's head triangles first,
 // so each program draws its own run of the index buffer. A slot added to one half has to be in FIG_HEAD_SLOTS or not.
 const FS_HEAD = FS.replace('#define FIG_HEAD 0', '#define FIG_HEAD 1'), FS_BODY = FS.replace('#define FIG_BODY 0', '#define FIG_BODY 1');
+// RENDER_TUNE.glNoiseTex 0 (windshield.js sets globalThis.__glNoiseTex): the old lit programs, built cold when a figure layer is made
+const FIG_MATH = (src) => src.replace('#define FIG_FAST 1', '#define FIG_FAST 0');
 const FIG_HEAD_SLOTS = new Set([FIG_SLOT.eye, FIG_SLOT.lid, FIG_SLOT.face, FIG_SLOT.ear, FIG_SLOT.neck, FIG_SLOT.hair]);
 const INK_FS = `#version 300 es
 precision highp float;
@@ -3518,13 +3545,14 @@ function handKFor(key) {
   return v;
 }
 export function createFigureLayer(gl, { half = false, panels = false, quick = false } = {}) {
+  const fast = globalThis.__glNoiseTex !== 0;
   // ⚠ NEVER WAITED ON. The lit shader is ~114k characters; until it has linked in the background the
   // people are drawn by the stand-in, and until that has, not at all (programs.js layerProgramAsync)
   const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
   // `quick`: never link the lit programs at all, for a short-lived context (pipe-body.js) where linking them in the
   // background stalls the GPU process, and every other canvas with it, for most of a minute
   const NEVER = { p: null, ready: () => false, u: () => null };
-  const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITB = quick ? NEVER : prog(VS, FS_BODY, 'figure lit body'), LITH = quick ? NEVER : prog(VS, FS_HEAD, 'figure lit head'), INK = prog(INK_VS, INK_FS, 'figure ink');
+  const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITB = quick ? NEVER : prog(VS, fast ? FS_BODY : FIG_MATH(FS_BODY), 'figure lit body'), LITH = quick ? NEVER : prog(VS, fast ? FS_HEAD : FIG_MATH(FS_HEAD), 'figure lit head'), INK = prog(INK_VS, INK_FS, 'figure ink');
   // the body's first, then the head's with the hair cards last, which blend over what's behind them
   LITH.head = true;
   const LITS = [LITB, LITH], LIT = { ready: () => LITB.ready() && LITH.ready() };
@@ -3837,6 +3865,7 @@ export function createFigureLayer(gl, { half = false, panels = false, quick = fa
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, atlas);
       gl.uniform1i(LIT.u('uAtlas'), 1);
+      bindValueNoise3(gl, fast ? LIT.u('uVN3') : null);
       gl.uniform3fv(LIT.u('uShade'), HOUSE.shade);
       gl.uniform3fv(LIT.u('uLine'), HOUSE.ink);
       // a ballplayer's kit atlas, on unit 2 when the caller has bound one (gl/ballpark-figures.js)
