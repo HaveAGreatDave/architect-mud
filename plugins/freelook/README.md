@@ -20,7 +20,7 @@ is bound to it.
 - `freelook close` — put it away. (The view's own <kbd>O</kbd> and ✕ fire this.)
 - `telescope` — put your eye to the vantage in this room. Not staff-gated; see below.
 - `telescope close` — step back. (Also fired by the view's <kbd>O</kbd> and ✕.)
-- `telescope release` — the client's own: it took the telescope inside the room you're walking in GLASS, so the viewer row goes and nothing is sent.
+- `telescope release`: the client's own: it took the telescope inside the room you're walking in GLASS, so the viewer row goes and nothing is sent.
 
 Staff only: `admin`, `dev`, `builder`, `designer` — the same roster `fireworks` takes, and
 deliberately wider than the helm console's `admin`, because the helm steers a boat and this looks at
