@@ -1,0 +1,97 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A row of piston compressors the size of buses, thudding in turn. Frosted pipes run off them in every direction, and the air is cold enough to hurt. A gauge board covers the north wall. The filling dock is west.",
+  "exits": {
+    "north": "zone_frosthouse_office",
+    "west": "zone_frosthouse_dock"
+  },
+  "flags": {
+    "building_name": "The Frosthouse",
+    "building_type": "frosthouse",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 24,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -9,
+              6
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              -9,
+              16
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              6
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              16
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              9,
+              6
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              9,
+              16
+            ],
+            "cage": true,
+            "len": 1.8
+          }
+        ]
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 8,
+      "studio": false,
+      "tone": {
+        "accent": "#cfe6f0",
+        "ceiling": "#7c8487",
+        "trim": "#5b6e78",
+        "wall": "#9aa3a6"
+      },
+      "w": 28
+    },
+    "world_exit_zone": "zone_seam_914_919"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_frosthouse_hall",
+  "map_id": "map_int_frosthouse",
+  "name": "Frosthouse — Compressor Hall",
+  "parent_zone": "zone_seam_914_919"
+}

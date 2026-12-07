@@ -1,0 +1,112 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A long shed where battered steel cylinders are filled on a rickety rack of manifolds, then wheeled out onto the dock. Fog pours out under the dock doors. Every surface is slippery with frost.",
+  "exits": {
+    "east": "zone_frosthouse_hall"
+  },
+  "flags": {
+    "building_name": "The Frosthouse",
+    "building_type": "frosthouse",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 24,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              0,
+              6
+            ],
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              16
+            ],
+            "len": 1.8
+          }
+        ]
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 6,
+      "studio": false,
+      "tone": {
+        "accent": "#cfe6f0",
+        "ceiling": "#7c8487",
+        "trim": "#5b6e78",
+        "wall": "#9aa3a6"
+      },
+      "w": 14
+    },
+    "work_venue": {
+      "boss": "Fenn",
+      "clock_in_line": "$HANDLE pulls on a second pair of gloves and goes to the filling rack.",
+      "employer_npc": "npc_frost_fenn",
+      "events": [
+        {
+          "botched": "You fumble the chains with frozen hands. The driver loads the last two himself and tells Fenn.",
+          "difficulty": 5,
+          "id": "load",
+          "nailed": "You chain the last one on and slap the tailgate. The truck pulls off on time.",
+          "prompt": "A truck is backed up to the dock and the driver's leaning on the horn. <b>serve</b> it: get the full cylinders loaded.",
+          "stat": "brawn",
+          "verb": "serve"
+        },
+        {
+          "botched": "Freon goes out on a nitrogen docket. Somebody across town is going to have a bad afternoon.",
+          "difficulty": 5,
+          "id": "tags",
+          "nailed": "Every number matches its docket. Fenn ticks the sheet and doesn't check it.",
+          "prompt": "Fenn wants the cylinder numbers matched to the dockets. <b>bill</b> them before the truck leaves.",
+          "stat": "brains",
+          "verb": "bill"
+        },
+        {
+          "botched": "You go for the wrong valve first. The whole rack frosts over and filling stops for twenty minutes.",
+          "difficulty": 6,
+          "id": "leak",
+          "nailed": "You get to the isolation valve and wind it shut. Your glove is stuck to it for a minute.",
+          "prompt": "<span class=\"text-red\">A valve on the manifold has burst and it's spraying a white jet across the dock.</span> <b>douse</b> it: shut it off.",
+          "stat": "reflexes",
+          "verb": "douse"
+        },
+        {
+          "botched": "You tell him to man up. He goes home, and you load his rack as well as yours.",
+          "difficulty": 4,
+          "id": "cold",
+          "nailed": "You walk him to the heater and keep him talking. His fingers come back, sore and red.",
+          "prompt": "The lad next to you can't feel his fingers and he's scared. <b>soothe</b> him and get him to the office heater.",
+          "stat": "cool",
+          "verb": "soothe"
+        },
+        {
+          "botched": "They get away with two. Fenn writes it in the book next to your name.",
+          "difficulty": 6,
+          "id": "racks",
+          "nailed": "You shout and they drop it and run. The canister rolls back against the rack.",
+          "prompt": "Somebody from the slums is lifting canisters off the rear racks on the Sidings. <b>bounce</b> them.",
+          "stat": "brawn|cool",
+          "verb": "bounce"
+        }
+      ],
+      "role": "cylinder loader",
+      "wage": 70
+    },
+    "world_exit_zone": "zone_seam_914_919"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_frosthouse_dock",
+  "map_id": "map_int_frosthouse",
+  "name": "Frosthouse — Filling Dock",
+  "parent_zone": "zone_seam_914_919"
+}

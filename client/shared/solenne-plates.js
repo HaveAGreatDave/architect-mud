@@ -62,8 +62,24 @@ export function plateProblems() {
       if (n < -SIDE_ROOM) out.push(`band ${i}: the slab reaches ${(-n).toFixed(2)} m south`);
     }
   });
+  for (const b of BALCONIES) {
+    if (Math.max(-b.x0, b.x1) > SIDE_ROOM) out.push(`floor ${b.floor}: a balcony reaches past the tile east or west`);
+    if (b.n0 < -SIDE_ROOM) out.push(`floor ${b.floor}: a balcony reaches ${(-b.n0).toFixed(2)} m south`);
+  }
   return out;
 }
+
+// THE BALCONIES of the premium floors, as decks on lift floor `floor`, GLASS's alone: the rooms keep
+// `balcony: false`, so nobody walks out on one. 2.4 m deep, past the glass box and its 0.14 m wall. A flat's lounge
+// (Residence 16 to 26 and the Penthouse) gets one south over Marrow Street; a duplex's room upstairs and the
+// Penthouse's top three floors get one north over the gardens.
+const DECK_D = 2.4, WALL = 0.14;
+const SOUTH = { x0: -6.4, x1: -1.58, n0: BOX.n0 - WALL - DECK_D, n1: BOX.n0 - WALL };
+const NORTH = { x0: -6.4, x1: 6.4, n0: BOX.n1 + WALL, n1: BOX.n1 + WALL + DECK_D };
+export const BALCONIES = [
+  ...[16, 18, 20, 22, 24, 26, 28].map((floor) => ({ floor, ...SOUTH })),
+  ...[21, 23, 25, 27, 29, 30, 31].map((floor) => ({ floor, ...NORTH })),
+];
 
 // THE CYAN CORNER, as One Richmond Row has its red one near the top: two fins framing the glass box's south-west corner
 // (the one Marrow Street sees) from floor `from` to over the roof deck. `w` is how far along each face the frame reaches. It stands off the glass, so it hides no window.

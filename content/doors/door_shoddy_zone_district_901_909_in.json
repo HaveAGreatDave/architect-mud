@@ -1,7 +1,7 @@
 {
   "connection_id": "conn_district_901_909_west_3dko",
   "door_type": "shoddy",
-  "exit_dir": "west",
+  "exit_dir": "north",
   "flags": {},
   "hololock_difficulty": 0,
   "hp": 300,
@@ -13,5 +13,5 @@
   "name": null,
   "tags": {},
   "target_zone": "zone_furniture_store",
-  "zone_id": "zone_district_901_909"
+  "zone_id": "zone_district_901_905"
 }

@@ -1089,6 +1089,11 @@ export const SCHEMA_SQL = `
   ALTER TABLE player_backups ADD COLUMN IF NOT EXISTS pattern_at BIGINT;
 
   CREATE INDEX IF NOT EXISTS idx_players_username ON players(username);
+  -- Players are found by name as LOWER(handle) = x or LIKE 'x%' (combat, sleepers,
+  -- give, shove...); the UNIQUE index on raw handle serves neither.
+  -- text_pattern_ops serves both the equality and the prefix match.
+  CREATE INDEX IF NOT EXISTS idx_players_handle_lower ON players (LOWER(handle) text_pattern_ops);
+  CREATE INDEX IF NOT EXISTS idx_players_current_zone ON players(current_zone);
   CREATE INDEX IF NOT EXISTS idx_player_inventory_player ON player_inventory(player_id);
   CREATE INDEX IF NOT EXISTS idx_zone_spawns_zone ON zone_spawns(zone_id);
   CREATE INDEX IF NOT EXISTS idx_world_events_zone ON world_events(zone_id);
@@ -1321,6 +1326,9 @@ export const SCHEMA_SQL = `
     updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW()),
     PRIMARY KEY (player_id, flag_key)
   );
+  -- The primary key leads with player_id, so a lookup by key alone (the wanted
+  -- list, calendar reminders, auth tokens at boot) scanned the whole table.
+  CREATE INDEX IF NOT EXISTS idx_player_flags_key ON player_flags(flag_key);
   CREATE TABLE IF NOT EXISTS world_flags (
     flag_key TEXT PRIMARY KEY,
     flag_value TEXT NOT NULL DEFAULT 'true',
@@ -1747,6 +1755,55 @@ export const SCHEMA_SQL = `
   -- zone as legal early-money work. The board row holds only config (which quests
   -- are eligible, how many rotate, how often). The live rotation snapshot lives in
   -- a world_flag (jobboard_rot_<id>) so it re-rolls on a cadence without a boot tick.
+  -- The city net (plugins/citynet): a bulletin board you dial, or a computer's own drive.
+  -- kind is 'board' or 'drive'; number is the board's phone number; data holds its
+  -- welcome, boards, posts and files (a drive's password and hint too). Read off
+  -- content/net_nodes at boot, never queried in play.
+  CREATE TABLE IF NOT EXISTS net_nodes (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL DEFAULT 'board',
+    number TEXT,
+    name TEXT NOT NULL DEFAULT '',
+    data JSONB NOT NULL DEFAULT '{}'
+  );
+
+  -- The city net's players (plugins/citynet, phase 2). A handle is a player's one name
+  -- on the net, lower-cased in the key so two can't differ only by case. Posts and mail
+  -- are per node. Posts are cached per node at its first dial and written through; a
+  -- player's mail on a node is read once when they connect.
+  CREATE TABLE IF NOT EXISTS net_handles (
+    handle TEXT PRIMARY KEY,
+    shown TEXT NOT NULL,
+    player_id TEXT NOT NULL UNIQUE REFERENCES players(id) ON DELETE CASCADE,
+    pass_hash TEXT,
+    created_at BIGINT NOT NULL DEFAULT EXTRACT(EPOCH FROM NOW())
+  );
+  -- the password the board asks for at logon (scrypt, salted; plugins/citynet)
+  ALTER TABLE net_handles ADD COLUMN IF NOT EXISTS pass_hash TEXT;
+  CREATE TABLE IF NOT EXISTS net_posts (
+    id BIGSERIAL PRIMARY KEY,
+    node_id TEXT NOT NULL,
+    board TEXT NOT NULL,
+    player_id TEXT REFERENCES players(id) ON DELETE SET NULL,
+    handle TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at BIGINT NOT NULL DEFAULT EXTRACT(EPOCH FROM NOW())
+  );
+  CREATE INDEX IF NOT EXISTS idx_net_posts_node ON net_posts(node_id, created_at);
+  CREATE TABLE IF NOT EXISTS net_mail (
+    id BIGSERIAL PRIMARY KEY,
+    node_id TEXT NOT NULL,
+    to_player TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    to_handle TEXT NOT NULL,
+    from_handle TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at BIGINT NOT NULL DEFAULT EXTRACT(EPOCH FROM NOW())
+  );
+  CREATE INDEX IF NOT EXISTS idx_net_mail_to ON net_mail(to_player, node_id, created_at);
+
   CREATE TABLE IF NOT EXISTS job_boards (
     id TEXT PRIMARY KEY,
     zone_id TEXT NOT NULL,

@@ -547,9 +547,13 @@ async function hockeyOnScreen(ui, channelId) {
     if (st.strength && st.strength !== 'even' && st.type !== 'intermission') { chip(cx, y, 38, h, st.strength === 'pp' ? '#c8a020' : '#a02030', st.strength.toUpperCase(), { size: 12 }); }
     if (pen && st.type !== 'intermission') bar(x, y + h + 2, 328, 22, `PENALTY · ${pen.desc}`, { size: 12, bold: true, accent: '#c8a020' });
   };
+  // ⚠ ON THE BOX'S OWN CONTEXT (gl-core.md phase 6): the rink drew into a target the box's park blits onto its
+  // screen (frame, below), so this canvas carries only what goes over it, on a clear ground
+  const onGpu = () => !!rink?.parkTexture?.();
   const copy = () => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 640, 360);
-    for (const c of box.querySelectorAll('canvas')) if (c.width > 1 && c.height > 1) { try { g.drawImage(c, 0, 0, 640, 360); } catch { /* not drawable yet */ } }
+    const gpu = onGpu();
+    if (gpu) g.clearRect(0, 0, 640, 360); else { g.fillStyle = '#000'; g.fillRect(0, 0, 640, 360); }
+    for (const c of box.querySelectorAll('canvas')) if ((!gpu || !c.classList.contains('gdr-canvas')) && c.width > 1 && c.height > 1) { try { g.drawImage(c, 0, 0, 640, 360); } catch { /* not drawable yet */ } }
     const now = performance.now();
     if (!gfx || now - gfxAt > 250) {
       gfxAt = now;
@@ -562,7 +566,7 @@ async function hockeyOnScreen(ui, channelId) {
     if (gfx.l3) bar(10, 290, 520, 30, gfx.l3, { bold: true, accent: '#e3a72f' });
     bar(10, 328, 620, 22, gfx.strip, { size: 12 });
   };
-  try { rink = (await import('./gameday-rink.js')).createRinkView(box, { fly: false, onFrame: copy }); } catch (err) { console.warn('[stands] the hockey for the screen would not load:', err); box.remove(); return null; }
+  try { rink = (await import('./gameday-rink.js')).createRinkView(box, { fly: false, onFrame: copy, gl: () => ui.view?.parkGl?.() || null }); } catch (err) { console.warn('[stands] the hockey for the screen would not load:', err); box.remove(); return null; }
   rink.showIdle?.();
   const unview = addTvView({
     isOpen: () => true,
@@ -586,8 +590,11 @@ async function hockeyOnScreen(ui, channelId) {
   });
   sendRaw({ type: 'tv_catchup' });
   return {
-    // the last picture the rink drew (copy, above)
-    frame() { return out; },
+    // the last picture the rink drew (copy, above); on the box's context, its texture with the graphics to lay over it
+    frame() {
+      const tex = rink?.parkTexture?.(), sz = tex && rink.parkSize?.();
+      return tex && sz ? { tex, w: sz[0], h: sz[1], overlay: out } : out;
+    },
     stop() { unview?.(); try { rink.clear(); } catch { /* gone */ } box.remove(); },
   };
 }
@@ -603,7 +610,7 @@ async function rerunOnScreen(ui, channelId) {
   box.setAttribute('aria-hidden', 'true');
   document.body.appendChild(box);
   let park = null;
-  try { park = (await import('./gameday-grandstand.js')).createGrandstandView(box, { force: true, mute: true, preserve: true }); } catch (err) { console.warn('[stands] the rerun for the screen would not load:', err); box.remove(); return null; }
+  try { park = (await import('./gameday-grandstand.js')).createGrandstandView(box, { force: true, mute: true, preserve: true, gl: () => ui.view?.parkGl?.() || null }); } catch (err) { console.warn('[stands] the rerun for the screen would not load:', err); box.remove(); return null; }
   park.showIdle?.();
   const out = document.createElement('canvas');
   out.width = 640; out.height = 360;
@@ -629,6 +636,14 @@ async function rerunOnScreen(ui, channelId) {
   sendRaw({ type: 'tv_catchup' });
   return {
     frame() {
+      // ⚠ ON THE BOX'S OWN CONTEXT (gl-core.md phase 6): the rerun's park drew into a target the box's park can blit
+      // onto its screen, so only the 2-D layers over it (the comic panels) are copied, onto a clear canvas
+      const tex = park.parkTexture?.(), sz = tex && park.parkSize?.();
+      if (tex && sz) {
+        g.clearRect(0, 0, 640, 360);
+        for (const c of box.querySelectorAll('canvas')) if (!c.classList.contains('gds-canvas') && c.width > 1 && c.height > 1) { try { g.drawImage(c, 0, 0, 640, 360); } catch { /* not drawable yet */ } }
+        return { tex, w: sz[0], h: sz[1], overlay: out };
+      }
       g.fillStyle = '#000'; g.fillRect(0, 0, 640, 360);
       for (const c of box.querySelectorAll('canvas')) if (c.width > 1 && c.height > 1) { try { g.drawImage(c, 0, 0, 640, 360); } catch { /* not drawable yet */ } }
       return out;

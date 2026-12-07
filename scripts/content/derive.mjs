@@ -682,6 +682,10 @@ export const BUILDING_TYPE_ICON = Object.freeze({
   // The Codfather as a works: a fish over a stack of boxes. (`fish_quay` and `staff_lot` need no
   // row: neither is a facade, and the icon lookup is gated on one.)
   fish_works: 'bldg_fishworks',
+  // The three works behind Golden Goose Gardens (docs/proposals/the-works.md): an anvil throwing sparks
+  // for the Slagworks (the Hephaestus Forge), a snowflake over a coolant tank for the Frosthouse, a stamping press for
+  // the Press. Each is one door and five sealed tiles, so the glyph is spanned over the 3x2.
+  slagworks: 'bldg_slagworks', frosthouse: 'bldg_frosthouse', press: 'bldg_press',
   photographer: 'bldg_photographer', locksmith: 'bldg_locksmith', tattooist: 'bldg_tattooist',
   vet: 'bldg_vet', off_licence: 'bldg_off_licence', museum: 'bldg_museum',
   // Fairweather Marina, on the west shore. A vault with a hull under it and the sling coming down off

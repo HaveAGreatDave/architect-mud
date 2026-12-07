@@ -102,6 +102,11 @@
       "$enemy flings a bottle at $player, then a shoe.",
       "$enemy wants whatever $player has got. He says so."
     ],
+    "engage_lines": [
+      "Hold still, there's two of you.",
+      "Don't take it personal. I don't take anything personal.",
+      "Got any? No? Then you got something else."
+    ],
     "first_strike_delay_ms": 6000
   },
   "hit": 3,

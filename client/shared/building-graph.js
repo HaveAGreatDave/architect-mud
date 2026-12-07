@@ -178,6 +178,7 @@ export function buildingDefects(b) {
 // pair doesn't meet) and `overlap` (two rooms share floor space).
 
 export const DOOR_W = 0.9;
+const VOID_DOOR_W = 2.0;   // a void room's way through, the inside of the frame gl/room-void.js draws round it
 export const LIFT_STOREY = 3.6;   // metres a lift stop rises per floor number
 export const ROOM_GAP = 0.28;   // two room walls back to back (room-layout.js WALL_T each)
 const MARGIN = 0.15, EPS = 0.01;
@@ -375,7 +376,10 @@ export function buildingLayout(b, { zones, specOf }) {
   // 'whole' there: no doorway at all, the two rooms open into each other along all the wall they share, floor to
   // ceiling, so they read as one space (a flat open to its own hall). Either room saying so is enough
   const wholeOf = (id, dir) => Z.get(id)?.flags?.room?.door_w?.[dir] === 'whole';
-  const doorWOf = (id, dir) => { const v = Number(Z.get(id)?.flags?.room?.door_w?.[dir]); return Number.isFinite(v) ? Math.max(DOOR_W, Math.min(4, v)) : DOOR_W; };
+  // ⚠ A VOID ROOM'S DOORWAY IS DRAWN 2.4 M WIDE (gl/room-void.js DOOR_HW), its frame 2 m inside, so its walk is that
+  // wide too: at the default 0.9 m the strip you could walk through was half a metre, and going on from the In
+  // Between you caught on a jamb you couldn't see (David, 2026-12-05)
+  const doorWOf = (id, dir) => { const f = Z.get(id)?.flags?.room, v = Number(f?.door_w?.[dir]); return Number.isFinite(v) ? Math.max(DOOR_W, Math.min(4, v)) : f?.void ? VOID_DOOR_W : DOOR_W; };
   const offOf = (id, dir) => { const v = Number(Z.get(id)?.flags?.room?.doors?.[dir]); return Number.isFinite(v) ? v : 0; };
   const ext = (R) => (R.face % 180 === 0 ? [R.w, R.d] : [R.d, R.w]);
   const mid = (R) => [(R.box[0] + R.box[1]) / 2, (R.box[4] + R.box[5]) / 2];

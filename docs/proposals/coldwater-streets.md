@@ -97,7 +97,7 @@ the way the ladder asks.
 **Where a block's parts stand** is `kitPlace`, worked out once per cell and read by both the paint and
 the people: a toll gate at each end, the crossing on the middle tile, the footbridge on the last
 tile of a block of two or more (6.5 m short of the junction), unless that tile is `nfb`
-(`flags.no_footbridge`). A block is paved or dirt, never both, so a run stops at the
+(`flags.no_footbridge`). A tile flagged `footbridge` takes the bridge in place of the last tile. A block is paved or dirt, never both, so a run stops at the
 line between them, and the dirt has no crossing or footbridge. **What repeats** (bollards every 2.5 m, planters every 15 m,
 vents every 17 m, guide dashes every 4.7 m, service pips every 5 m) is spaced from the tile's world
 coordinate along the street, so a run carries on across tiles and doesn't move when the window
@@ -179,7 +179,7 @@ variant of the same parts and no part has a second model.
 |---|---|---|---|---|---|
 | Walkway | Mirror chrome, metal sheen bands | Dulled chrome, 20% of panels mismatched patches | Steel plate, scratched, slightly lifted, 8% missing, the odd door laid in the gap | Dull grey steel, lifted, 30% missing, weeds in the holes | None: a track with ruts, puddles and worn patches |
 | Lane | Lit guide | Lit guide | Dim guide | Unlit, cracked | Ruts |
-| Strip | Runs 1.4 m/s | Runs 0.45 m/s | Stopped, dim | Stopped, gate posts leaning or gone | None |
+| Strip | Runs 2.6 m/s | Runs 1.5 m/s | Runs 0.9 m/s, dim (David, 2026-12-06: the middle of the city's belts all carry you) | Stopped, gate posts leaning or gone | None |
 | Bollards | Lit | Lit | 12% gone, dim | 30% gone, 25% knocked flat, the rest leaning, unlit | None |
 | Crossing | Blinking amber | Blinking amber | Steady dim amber | Dead, poles leaning, fee faded | None |
 | Trees | Lit rim, teal crown | Lit rim | Wilted brown, smaller | Stump | None |

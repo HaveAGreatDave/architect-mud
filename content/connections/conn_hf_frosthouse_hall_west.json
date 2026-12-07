@@ -1,0 +1,9 @@
+{
+  "a": "zone_frosthouse_hall",
+  "b": "zone_frosthouse_dock",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_hf_frosthouse_hall_west",
+  "lockable": false,
+  "one_way": false
+}

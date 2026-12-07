@@ -5,6 +5,8 @@
 //   `npc:place`     their sex, and where their head is on the room's plan, the frame oneworld-sound.js poses the ear in
 //   `npc:voice`     the line's handle, kept on them while they walk (`tick`)
 // Nothing here decides anything; who's where is oneworld-people.js placePeople, as the Stage's placeOf.
+// It also puts each person's name over their head, as the Stage's .rs-tag does (hidden by the same `rs-no-tags`, the
+// Stage's N), and not through a wall: a name is HTML over the picture, so the room's depth can't hide it (roomSees).
 
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 import { placePeople } from './oneworld-people.js';
@@ -14,14 +16,24 @@ import { placeBubble, bubbleStyle } from '../../../shared/speech-place.js';
 import { speechBubblesOn } from '../../../shared/settings.js';
 import { subtitleLine } from './npc-bubbles.js';
 import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';   // the mouth moving to the voice, as the Stage's
+import { roomSees } from '../../../shared/room-layout.js';
 
 const CSS = await loadCss(new URL('./oneworld-speech.css', import.meta.url));
 const HEAD_Z = { stand: 1.6, sit: 1.15, lie: 0.45 }, VOICE_AT = { ref: 1.5, rolloff: 0.6 };
 const OVER_M = 2.0, OVER_SIT_M = 1.55;   // where the line's tail points, above the head
+const TAG_M = 1.95, TAG_SIT_M = 1.45, TAG_PX = 22;   // where a name sits over the head, and how far a line goes up past it
+// the Stage's switch for names, read again a second at most after it changes
+let tagsAt = -1e9, tagsOff = false;
+const noTags = (now) => {
+  if (now - tagsAt > 1000) { tagsAt = now; try { tagsOff = localStorage.getItem('rs-no-tags') === '1'; } catch { tagsOff = false; } }
+  return tagsOff;
+};
 
 // `get()` is the view's state for the room you're walking ({ inside, root, ... }) or null; `project(x, y, z)` puts an
 // absolute GLASS point on the root's box in px, or null behind the eye; `eared()` whether the room's ear is posed.
-export function createOneWorldSpeech({ get, project, eared }) {
+// `eyePlan()` is where your eye is on the room's plan ([u, v]) or null, for whether there's a wall in the way of a name.
+export function createOneWorldSpeech({ get, project, eared, selfAt = () => null, eyePlan = () => null }) {
+  let mine = null;   // your own line, over your head while the camera shows you from outside ({ until, text })
   const talking = new Map();   // name -> { until, text }
   const voiced = new Map();    // a live line's handle -> its speaker's name
   const lips = new Map();      // name -> { track, t0, effort }: the line being voiced, its mouth shapes and when it starts
@@ -64,6 +76,14 @@ export function createOneWorldSpeech({ get, project, eared }) {
     if (d.voice?.move) voiced.set(d.voice, d.name);
     lips.set(d.name, { track: d.trace?.length ? mouthTrack(d.trace) : textTrack(d.text || ''), t0: performance.now() + (+d.delay || 0) * 1000, effort: +d.effort || 0 });
   };
+  // your own line (npc-bubbles.js selfSaid): over your head when you're drawn from outside, else it stays a subtitle
+  const onSelf = (e) => {
+    const d = e.detail;
+    if (!d || !roomOf() || !selfAt() || !speechBubblesOn()) return;
+    mine = { until: performance.now() + d.ms, text: d.text };
+    d.over = true;
+  };
+  window.addEventListener('self:speaking', onSelf);
   window.addEventListener('npc:speaking', onSpeaking);
   window.addEventListener('npc:place', onPlace);
   window.addEventListener('npc:voice', onVoice);
@@ -82,18 +102,35 @@ export function createOneWorldSpeech({ get, project, eared }) {
       s.root.appendChild(layer); html = '';
     }
     const w = s.root.clientWidth, h = s.root.clientHeight, seen = new Set(), out = [];
+    const tags = !noTags(now), eye = tags ? eyePlan() : null;
+    const plan = tags && eye ? new Map(placePeople(I.room.L, I.people, I.you).map((q) => [q.p.id, q.at])) : null;
     for (const p of I.people || []) {
       if (p.id === I.you) continue;
       const r = recs.find((q) => q.t === personToken(p.id));
       if (!r) continue;
       const at = project(r.x, r.y, r.z + m2t(r.clip === 'sit' ? OVER_SIT_M : OVER_M));
       if (!at || at.x < 0 || at.x > w || at.y < 0 || at.y > h) continue;
+      const pa = plan?.get(p.id), tagged = tags && p.name && (!pa || roomSees(I.room.L, eye, pa));
+      if (tagged) {
+        const tq = project(r.x, r.y, r.z + m2t(r.clip === 'sit' ? TAG_SIT_M : TAG_M));
+        if (tq) out.push(`<span class="ow-tag${p.npc ? ' npc' : ''}" style="left:${tq.x.toFixed(0)}px;top:${tq.y.toFixed(0)}px">${esc(p.name)}</span>`);
+      }
       seen.add(p.name);
       const line = talking.get(p.name);
       if (line?.sub || !(line?.until > now)) continue;
-      // in the empty space beside them, never over them (speech-place.js)
-      const { cls, style } = bubbleStyle(placeBubble({ head: at, feet: project(r.x, r.y, r.z), w, h, text: line.text, name: p.name, memo }));
+      // in the empty space beside them, never over them (speech-place.js), and over the name if there is one
+      const head = tagged ? { x: at.x, y: at.y - TAG_PX } : at;
+      const { cls, style } = bubbleStyle(placeBubble({ head, feet: project(r.x, r.y, r.z), w, h, text: line.text, name: p.name, memo }));
       out.push(`<span class="ow-say ${cls}" style="${style}">${esc(line.text)}</span>`);
+    }
+    const me = mine?.until > now ? selfAt() : null;
+    if (!(mine?.until > now)) mine = null;
+    if (me) {
+      const at = project(me.x, me.y, me.z + m2t(me.clip === 'sit' ? OVER_SIT_M : OVER_M));
+      if (at && at.x >= 0 && at.x <= w && at.y >= 0 && at.y <= h) {
+        const { cls, style } = bubbleStyle(placeBubble({ head: at, feet: project(me.x, me.y, me.z), w, h, text: mine.text, name: 'you', memo }));
+        out.push(`<span class="ow-say ${cls}" style="${style}">${esc(mine.text)}</span>`);
+      }
     }
     inView = seen;
     // ⚠ `over` was decided off the last frame: a speaker who's left the screen since (the camera turning, his figure
@@ -140,6 +177,6 @@ export function createOneWorldSpeech({ get, project, eared }) {
         if (at) v.move(at);
       }
     },
-    clear() { talking.clear(); voiced.clear(); lips.clear(); inView = new Set(); if (layer) { layer.remove(); layer = null; html = ''; } },
+    clear() { mine = null; talking.clear(); voiced.clear(); lips.clear(); inView = new Set(); if (layer) { layer.remove(); layer = null; html = ''; } },
   };
 }

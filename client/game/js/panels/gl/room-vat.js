@@ -1068,8 +1068,8 @@ export function createVatLayer(gl, { phone = false } = {}) {
       }
       for (const A of scene.arms?.[g.id] || []) {
         drawArm(A);
-        // a rag of the suits' white patchwork slung over the upper arm, its spare cloth, hanging short and swinging with it
-        if (A.s && A.e) sheet(lerp3(A.s, A.e, 0.28), lerp3(A.s, A.e, 0.62), [0, 0.04, 0], [0.03 * Math.sin(t * 1.3), 0, 0.03 * Math.cos(t * 1.1)], 0.22, [0.72, 0.7, 0.64], t * 0.25);
+        // no cloth rides on the arms: every garment comes out of NIGEL's central nozzle and an arm carries it from there
+        // (room-vatcycle.js `cloth`)
         const c = A.cloth;
         if (c) sheet(c.a, c.b, c.bulge || [0, 0, 0], c.sway || [0, 0, 0], c.len, c.col, t);
       }

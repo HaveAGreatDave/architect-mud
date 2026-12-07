@@ -188,13 +188,13 @@ export function makeBody(kind, side, slot, seed) {
     x0: undefined, y0: undefined, idle: undefined, avoidAt: undefined, avoid: undefined, carve: undefined,
     accel: undefined, ampRate: undefined, hRate: undefined, turnRate: undefined, _va: undefined,
     bladeE: undefined, bladeM: undefined, bladeT: undefined, handE: undefined, handM: undefined, handT: undefined, lookE: undefined, lookT: undefined, feet: undefined, charging: undefined,
-    protect: undefined, defend: undefined, look: undefined, stopH: undefined, reachTo: undefined,
+    protect: undefined, keep: undefined, defend: undefined, look: undefined, stopH: undefined, reachTo: undefined,
     touchT: undefined, puckAt: undefined, puckV: undefined, turnSfxAt: undefined, inReachAt: undefined,
     simFace: undefined, through: undefined, ring: undefined, fetchPrev: undefined, outAt: undefined,
     meetPass: undefined, chkAt: undefined, chkN: undefined, tussle: null, hold: undefined, down: undefined,
     fountain: undefined, shatterNext: undefined, holdOff: undefined, plant: undefined, track: undefined,
     gloveHold: undefined, actHold: undefined, bfE: undefined, bfT: undefined, backing: false, bumpAt: undefined,
-    rt: ratingsFor(seed), ctl: null, shaky: 0, lost: false, bobbleAt: undefined, tryAt: undefined, beaten: undefined, stam: 1,
+    rt: ratingsFor(seed), ctl: null, shaky: 0, lost: false, bobbleAt: undefined, tryAt: undefined, beaten: undefined, escAt: undefined, stam: 1,
   };
 }
 
@@ -1219,10 +1219,18 @@ export function createWorld(ice, seedKey) {
         if (!P || P.c !== carrier) pinchFor[side] = { c: carrier, go: rand() < S.pinch * (0.6 + 0.8 * (m.rt || RT0).check) };
         if (pinchFor[side].go) return { tx: px - dir * 1.5, ty: py, mv: 23, face: Math.atan2(py - m.y, px - m.x) };
       }
-      // GAP: off the puck by the system's gap, more against a man coming at speed, and never
-      // so deep he gives up our blue line for nothing
-      const vIn = carrier ? clamp(-((carrier.vx || 0) * dir), 0, 24) : 0, gap = S.gap + vIn * 0.5;
-      return { tx: (inOffZone ? bOff - dir * (S.trap ? 34 : 22) : clamp(px - dir * gap, Math.min(bOwn, bOff) - 30, Math.max(bOwn, bOff) + 30)), ty: MID_Y + ls * 11, mv: 19, face: dir > 0 ? Math.PI : 0 };
+      // GAP, AS COACHES TEACH IT: three sticks off him at their blue line, two at the red, one
+      // at ours (about 15 ft closing to 5), so the D meets him at our line rather than backing
+      // in. The system scales it (a 2-1-2 tighter, a trap looser), and a man coming at speed
+      // gets a few feet more. The strong-side D takes him inside-out, between him and the
+      // middle; the other holds his lane, drawn in a little.
+      // (docs/reference/bibliography.md: Hockey Canada's defence overview, gap control)
+      const vIn = carrier ? clamp(-((carrier.vx || 0) * dir), 0, 24) : 0;
+      const prog = clamp((px - bOff) / ((bOwn - bOff) || 1), 0, 1);
+      // (not through a play the booth is staging: a D that close gets into the passes it called)
+      const gap = W.puckScripted || (carrier && carrier.scripted) ? S.gap + vIn * 0.5 : lerp(15, 5, prog) * (S.gap / 26) + vIn * 0.3;
+      const ty = role === 'strongD' && carrier ? lerp(py, MID_Y, 0.3) : MID_Y + ls * 11 + (py - MID_Y) * 0.2;
+      return { tx: (inOffZone ? bOff - dir * (S.trap ? 34 : 22) : clamp(px - dir * gap, Math.min(bOwn, bOff) - 30, Math.max(bOwn, bOff) + 30)), ty, mv: 19, face: dir > 0 ? Math.PI : 0 };
     }
     // THE SECOND FORECHECKER (a 2-1-2, in their end): on their other D, shading the pass
     // across to him
@@ -1337,7 +1345,7 @@ export function createWorld(ice, seedKey) {
     W.sfx('stick', { x: m.x });
     if (rand() >= p) { c.shaky = Math.max(c.shaky || 0, 0.08); return false; }
     // knocked off his stick: the checker has it if it's on his blade, otherwise it squirts away
-    if (toPuck < 1.6) { W.loose(0, 0); W.give(m, true); }
+    if (toPuck < 1.6 && W.armUp !== m.side) { W.loose(0, 0); W.give(m, true); }
     // (his stick was last on it, so it's his side's puck for offside: poked into his own end,
     // nobody of theirs in there is offside)
     else { const a = Math.atan2(pk.y - m.y, pk.x - m.x) + (rand() - 0.5) * 1.2; W.loose(Math.cos(a) * 12 + (c.vx || 0) * 0.3, Math.sin(a) * 12 + (c.vy || 0) * 0.3, 0); pk.owner = m.side; }
@@ -1508,12 +1516,13 @@ export function createWorld(ice, seedKey) {
         m.maxV = mv * (0.93 + 0.14 * rt.skate) * (0.88 + 0.12 * st) * (m === carrier ? 0.97 - 0.05 * (1 - rt.hands) : 1); m.acc = 26 * (0.88 + 0.24 * rt.skate) * (0.9 + 0.1 * st);
         if (m === carrier && free) m.ctl = control(m, opp, held);
         // what he does with his stick and his eyes
-        m.protect = 0; m.defend = null; m.look = null;
+        m.protect = 0; m.keep = 0; m.defend = null; m.look = null;
         if (m === carrier) {
-          const th = nearestOf(opp, m.x, m.y);
-          if (th && hyp(th.x - m.x, th.y - m.y) < 5.5) {
+          // (shielding it with a man on him; with one coming, carrying it on the side away from him)
+          const th = nearestOf(opp, m.x, m.y), dth = th ? hyp(th.x - m.x, th.y - m.y) : 99;
+          if (dth < 11) {
             const lv = -(th.x - m.x) * Math.sin(m.h) + (th.y - m.y) * Math.cos(m.h);
-            m.protect = lv >= 0 ? 1 : -1;
+            if (dth < 5.5) m.protect = lv >= 0 ? 1 : -1; else if (!m.scripted && free) m.keep = lv >= 0 ? 1 : -1;
           }
         } else if (carrier && carrier.side !== side && hyp(m.x - pk.x, m.y - pk.y) < 13) {
           m.defend = [pk.x, pk.y];
@@ -1525,7 +1534,9 @@ export function createWorld(ice, seedKey) {
       // possession: pick up a loose puck once it's within reach of his stick and his blade
       // has had a moment to get to it (rig.js reaches it out to `reachTo`)
       // (not by a side under a delayed offside: touched before they've tagged up, it's called)
-      if (loose && pk.z < 1 && !pk.inNet && !(W.calls.delayed && W.calls.delayed.side === side)) {
+      // (nor by the side a delayed penalty is on: their touch is the whistle, and the play the
+      // booth calls decides when that comes, so here they go after it and never quite have it)
+      if (loose && pk.z < 1 && !pk.inNet && !(W.calls.delayed && W.calls.delayed.side === side) && W.armUp !== side) {
         for (const m of team) {
           if (m.scripted || m.rag || m.blend || !m.stick || pk.home === m) continue;
           // (in front of his stick, or at his skates, as the man sent for it has it: see `pursue`)
@@ -1571,12 +1582,16 @@ export function createWorld(ice, seedKey) {
       G.passer.run = null;
     }
     // (held a second with a man of theirs on him, he moves it now rather than at his next look)
-    const pressed = held > 1 && W.t - (A.passTry ?? -9) > 0.6 && W.mates(side === 'a' ? 'h' : 'a').some((o) => !o.rag && hyp(o.x - carrier.x, o.y - carrier.y) < 6);
+    // (and in a battle, a man on him and sticks going, sooner: a quick bump to a man close by
+    // beats waiting to have it taken)
+    const pressed = held > (carrier.tussle ? 0.5 : 1) && W.t - (A.passTry ?? -9) > 0.6 && W.mates(side === 'a' ? 'h' : 'a').some((o) => !o.rag && hyp(o.x - carrier.x, o.y - carrier.y) < 6);
     if (W.t > A.nextPass || pressed) {
       A.passTry = W.t;
       // in the zone it moves quicker, man to man; through the neutral zone a carrier skates more
       const zone = (carrier.x - offBlue(side)) * dir > 0;
-      A.nextPass = W.t + (zone ? 0.9 + rand() * 1.5 : 1.3 + rand() * 2.2);
+      // (an NHL touch is a second or two: tracking has forwards on it ~27 s a game in the zone,
+      // spread over dozens of touches)
+      A.nextPass = W.t + (zone ? 0.8 + rand() * 1.2 : 1.1 + rand() * 1.8);
       const team = W.mates(side).filter((m) => m !== carrier && !m.scripted && !m.rag && !m.blend && m.stick);
       const opp = W.mates(side === 'a' ? 'h' : 'a');
       const neutral = Math.abs(carrier.x - RL / 2) < 18;
@@ -1584,7 +1599,11 @@ export function createWorld(ice, seedKey) {
       // (put in from his own side of the red line, it's icing: he gets over it first)
       const overRed = (carrier.x - RL / 2) * dir > 1.5;
       const cy = carrier.y > MID_Y ? RW - 6 : 6;
-      if (neutral && press && overRed && rand() < 0.35) {
+      // CARRY IT IN IF HE CAN. A carried entry makes two to five times the shots a dump does
+      // (zone-entry tracking), so with room in front he keeps it; stood up at their line, he
+      // dumps it more often than not.
+      const upFront = opp.some((o) => !o.rag && hyp(o.x - carrier.x, o.y - carrier.y) < 10 && (o.x - carrier.x) * dir > 1);
+      if (neutral && press && overRed && rand() < (upFront ? 0.55 : 0.12)) {
         // dump it in and go get it
         // released at contact, as every shot is, so it leaves the blade
         W.act(carrier, 'dump', SHOTS.dump.dur);
@@ -1628,7 +1647,7 @@ export function createWorld(ice, seedKey) {
           : zone && !isDef(m) && hyp(m.x - offGoal(side), m.y - MID_Y) < 30 && (offGoal(side) - m.x) * dir > 3 ? 'slot' : null;
         const lm = laneMargin(carrier, m, call === 'stretch' ? 86 : 70, opp).margin;
         let sc = open * 1.2 + rand() * 4 - (lm < 0 ? 22 : lm < 0.3 ? (0.3 - lm) * 45 : 0) * (1.2 - 0.4 * prt);
-        if (zone) sc += (isDef(m) && !isDef(carrier) ? 9 : 0) + (isDef(m) && isDef(carrier) ? 11 : 0) + (!isDef(m) && isDef(carrier) && Math.abs(m.x - offGoal(side)) < 30 ? 6 : 0)
+        if (zone) sc += (isDef(m) && !isDef(carrier) ? 9 : 0) + (isDef(m) && isDef(carrier) ? 4 : 0) + (!isDef(m) && isDef(carrier) && Math.abs(m.x - offGoal(side)) < 30 ? 6 : 0)
           + (call === 'slot' && lm > 0.3 && open > 8 ? 12 : 0);
         else sc += clamp(fwd, -20, 25) * 0.4 + (m.slot === 0 || m.slot === 2 ? 4 : 0)
           // (a stretch springs a man, and a good passer looks for it first)
@@ -1720,7 +1739,7 @@ export function createWorld(ice, seedKey) {
       if (pk2.target === to) {
         const { margin, o } = pathMargin(pk2, to, opp);
         const need = play.lift ? -0.3 : -0.06;
-        if (o && (margin < need || (!play.lift && margin < 0.06 && rand() < 0.5 * (0.6 + 0.8 * (o.rt || RT0).hands) * (0.06 - margin) / 0.12))) pk2.target = o;
+        if (o && o.side !== W.armUp && (margin < need || (!play.lift && margin < 0.06 && rand() < 0.5 * (0.6 + 0.8 * (o.rt || RT0).hands) * (0.06 - margin) / 0.12))) pk2.target = o;
       }
     });
   }
@@ -1791,8 +1810,35 @@ export function createWorld(ice, seedKey) {
       // puck sometimes jars it loose, more off a shaky man and less off one shielding it from
       // him, and it's anybody's: the loose-puck race decides who comes out with it. (A play
       // the director is staging keeps its result; it's the booth's.)
-      if (foe === pk.carrier && !m.scripted && !foe.scripted && !W.puckScripted && !W.frozen && W.t - W.amb.lastTurn > 0.8) {
+      const freePlay = !m.scripted && !foe.scripted && !W.puckScripted && !W.frozen;
+      // STICK ON PUCK AT A LOOSE ONE. Two blades in on it knock it about between them: each
+      // stab moves it, mostly back toward the man who made it, so it squirts and skitters
+      // rather than sitting still while two men lean on each other over it.
+      if (freePlay && !pk.carrier && !pk.held && !pk.inNet && pk.z < 1 && k !== 'shove') {
+        const bw = bladeWorld(m, W.t, true);
+        if (hyp(bw[0] - pk.x, bw[1] - pk.y) < 2.6) {
+          const a0 = Math.atan2(m.y - pk.y, m.x - pk.x) + (rand() - 0.5) * 2.2, v = 3 + rand() * 5;
+          pk.vx += Math.cos(a0) * v; pk.vy += Math.sin(a0) * v;
+          foe.holdOff = Math.max(foe.holdOff || 0, W.t + 0.15);
+        }
+      }
+      if (foe === pk.carrier && freePlay && W.t - W.amb.lastTurn > 0.8) {
         const sh = foe.protect && Math.sign(-(m.x - foe.x) * Math.sin(foe.h) + (m.y - foe.y) * Math.cos(foe.h)) === foe.protect;
+        // THE STICK LIFT. His blade under the carrier's shaft with the puck at it: lifted, the
+        // puck's left on the ice at his own blade and he has it clean (not the side a delayed
+        // call is on: theirs only knocks it off him).
+        if (k === 'lift') {
+          const bw = bladeWorld(m, W.t, true);
+          if (hyp(bw[0] - pk.x, bw[1] - pk.y) < 2.4) {
+            const pl = 0.2 * (1.25 - (foe.ctl ?? 0.7)) * (sh ? 0.4 : 1) * (0.6 + 0.8 * (m.rt || RT0).hands);
+            if (rand() < pl) {
+              foe.shaky = Math.max(foe.shaky || 0, 0.3); foe.react = Math.max(foe.react || 0, 0.3); W.amb.lastTurn = W.t;
+              W.loose((m.vx || 0) * 0.6, (m.vy || 0) * 0.6, 0);
+              if (W.armUp !== m.side) W.take(m);
+              return;
+            }
+          }
+        }
         const p = (k === 'shove' ? 0.1 : 0.16) * (1.25 - (foe.ctl ?? 0.7)) * (sh ? 0.5 : 1) * (0.7 + 0.6 * (m.rt || RT0).check);
         if (rand() < p) {
           const a0 = Math.atan2(pk.y - m.y, pk.x - m.x) + (rand() - 0.5) * 1.6;
@@ -1802,6 +1848,23 @@ export function createWorld(ice, seedKey) {
       }
     };
     after(a, b);
+    // THE CARRIER WORKS HIS WAY OUT. Every second or so with a man on him he does something
+    // with it besides stand there: pulls it across to his other side and cuts back away from
+    // the man (the puck moves forehand to backhand with him), or curls off. The quick pass out
+    // of trouble is the ambient game's (`pressed`).
+    if (b === pk.carrier && !b.scripted && !W.puckScripted && !W.frozen && !b.act && W.t >= (b.escAt ?? 0)) {
+      b.escAt = W.t + 0.9 + rand() * 0.6;
+      if (rand() < 0.55) {
+        const dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy) || 1;
+        const s = rand() < 0.5 ? 1 : -1, ux = dx / d, uy = dy / d;
+        // (away from him and round: a cutback or a curl, never straight back into him)
+        let tx = b.x + ux * 9 - uy * 7 * s, ty = b.y + uy * 9 + ux * 7 * s;
+        const c = insideRink(tx, ty, 6); if (c) { tx = c.x; ty = c.y; }
+        b.tx = tx; b.ty = ty; b.beaten = W.t + 0.6;   // (held: see `beaten` in ambient)
+        W.act(b, rand() < 0.5 ? 'drag' : 'toedrag', 0.6);
+        b.protect = -(b.protect || 1);
+      }
+    }
     if (b === pk.carrier) {
       // (shielding it: his body between the man and the puck, the side the man is on)
       if (!b.protect) { const lv = -(a.x - b.x) * Math.sin(b.h) + (a.y - b.y) * Math.cos(b.h); bat.shield = b.protect = lv >= 0 ? 1 : -1; }
@@ -1848,6 +1911,10 @@ export function createWorld(ice, seedKey) {
   //   picks (their centre's forehand).
   // The director stages the stoppage (`W.onCall`, which may decline: a beat is on). With no
   // director nothing is called, and the men still play to stay onside and off icing.
+  // A DELAYED PENALTY'S ARM: the side it's on (set by the director while the arm is up, null
+  // otherwise). Their touch would be the whistle, so in the between-plays game they never get
+  // possession: they chase, poke and lean, and it comes loose, but it's never theirs.
+  W.armUp = null;
   W.calls = { zone: { a: false, h: false }, delayed: null, n: { offside: 0, icing: 0, delayed: 0, tagged: 0, waved: 0, short: 0 } };
   // (the puck is in once it's wholly past the line, a man once both skates are)
   const PUCK_IN = 0.65, SKATES_IN = 1.2, TAGGED = 0.5;

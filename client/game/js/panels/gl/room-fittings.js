@@ -18,7 +18,9 @@ import { HUNG_AT, LACQUER_BODY } from '../../../../shared/room-layout.js';
 import { drawLab, glassLathe, liquidLathe, fillOf } from './lab-mesh.js';
 import { OFFICE_FORMS } from './room-office.js';
 import { SHOP_FORMS, shopGoods } from './room-shop.js';
+import { TATTOO_FORMS } from './room-tattoo.js';
 import { saloonBar, saloonBackBar, SALOON_FORMS } from './room-saloon.js';
+import { CLUB_FORMS, cherryBar } from './room-club.js';
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE } = MAT;
 // A sheet of flame: gl/room.js burns it and it's on no switch. No MAT code is 43.
@@ -607,7 +609,9 @@ const FORMS = {
   // an old bar's run of stools and its jukebox (gl/room-saloon.js)
   ...SALOON_FORMS,
   // a shop's trade counter, pallet racking and drawer wall (gl/room-shop.js)
-  ...SHOP_FORMS,
+  ...SHOP_FORMS, ...TATTOO_FORMS,
+  // a club's round stages, catwalks, leaf and knot, and its pod booths (gl/room-club.js)
+  ...CLUB_FORMS,
   // ── sitting and lying ─────────────────────────────────────────────────────────────────────────
   armchair(c) {
     // a deep chair: a rounded body on short legs, a cushion, wings; a throw on a worn one
@@ -1112,6 +1116,8 @@ const FORMS = {
   bar(c) {
     // a saloon's (`look.dress: 'saloon'`) is panelled mahogany under a padded rail (gl/room-saloon.js)
     if (c.p.dress === 'saloon') return saloonBar(c);
+    // the Cherry Pit's: leather, bronze and black terrazzo, with cherry lamps (gl/room-club.js)
+    if (c.p.dress === 'cherry') return cherryBar(c);
     // a bar you stand at: a reeded oak front under a slab that comes down both ends to the floor, a
     // brass rail for your foot, a line of light under the lip. Its front faces whoever's drinking
     // In a club (spec.club) it's chipped black laminate with red light under the lip and a chrome rail

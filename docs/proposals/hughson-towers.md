@@ -6,7 +6,9 @@ tiles were 41 sealed buildings and three new streets. When the park moved two ti
 Lane came down, and when it moved two tiles north ([coliseum-five-tiles.md](coliseum-five-tiles.md#two-tiles-north))
 19 Hughson Way went to 891,920 and 17 Hughson Way and 9 Hughson Court came down for the gates' streets. There
 are 38 now, and none of them has a door yet. 19 Hughson Way went to the holding map on 2026-11-09 for Hughson
-Gardens ([hughson-gardens.md](hughson-gardens.md)), which leaves 37 on the map.
+Gardens ([hughson-gardens.md](hughson-gardens.md)), which leaves 37 on the map. On 2026-12-05 eight more
+came down for [the glasshouses](glasshouses.md), two blocks of 2 by 2 on the River Road and Yarrow Lane,
+which leaves 29 towers.
 [scripts/content/hughson-towers.mjs](../../scripts/content/hughson-towers.mjs) wrote the content and
 refuses to run twice.
 
@@ -25,23 +27,23 @@ make the ground part of the skyline.
  y 910  10  30   Y  36  18   R  6HB 8HB INS LND  r
  y 911  42  24   Y  28  12   R   7   6   8  9HW  r
  y 912   B   B   +   B   B   R  2HW  6   8   7   r
- y 913  38  26   Y  30   a   R  SS   6   6 11HW  r
- y 914  34  22   Y  24  the park          R   r
+ y 913  TP  TP   Y  30   a   R  SS   6   6 11HW  r
+ y 914  TP  TP   Y  24  the park          R   r
  y 915   R   R   +   R                    R   r
- y 916  46  28   Y  26                    R   K
- y 917  36  20   Y   E                    R  12
+ y 916  FR  FR   Y  26                    R   K
+ y 917  FR  FR   Y   E                    R  12
  y 918   E   E   +   E                    R  10
  y 919  44  30   Y  22   R   R   R   R   R   R  14
  y 920  32  20   Y  14  10  3SW 5SW  w  7SW  R   8
  y 921  ===== Sorrel Way =========================
 ```
 
-A number is the building's storeys. `Y` is Yarrow Lane, `B` Burnet Walk, `E` Teasel Walk, `K` Kerbstone Row
+A number is the building's storeys; `TP` and `FR` are the Tropical House and the Fern House. `Y` is Yarrow Lane, `B` Burnet Walk, `E` Teasel Walk, `K` Kerbstone Row
 and `w` Grandstand Walk. `R` and `r` are Hughson Way, and `a` its short cut to the bleacher gate.
 
 ## The heights
 
-- **The ridge is the River Road**, x 887, from 32 to 46 storeys. It joins the towers already on x 887
+- **The ridge is the River Road**, x 887, from 32 to 44 storeys, broken by the two glasshouses. It joins the towers already on x 887
   and x 888 north of the boulevard, and 1 Halcyon Boulevard at 56 stays the tallest in the group.
 - **1 River Road is ten storeys.** It was the ridge's fifty-storey head, two glass shafts over the
   left-field corner, until David moved them up the ridge (2026-11-09, below).
@@ -56,9 +58,10 @@ and `w` Grandstand Walk. `R` and `r` are Hughson Way, and `a` its short cut to t
 - **Every id stays.** A tile keeps `zone_ballpark_<x>_<y>` and takes a new role, as in
   [coliseum-five-tiles.md](coliseum-five-tiles.md). Each is an address, so x 887 is the River Road, x 888
   and x 890 Yarrow Lane, x 891 and x 897 the odd side of Hughson Way and the courtyard Hughson Court.
-- **24 of the 38 count as skyline** (14 storeys or more, [skyline-tall.js](../../client/shared/skyline-tall.js)).
-- **Ten are bound to an estate silhouette by name** in `NAMED_MODELS`, at new heights. The other 28
-  draw by type. A second copy of a silhouette reads as the same architect, and the quarter's palette is
+- **24 of the 38 counted as skyline** (14 storeys or more, [skyline-tall.js](../../client/shared/skyline-tall.js))
+  before the glasshouses took eight of them.
+- **Ten were bound to an estate silhouette by name** in `NAMED_MODELS`, at new heights, and the rest
+  drew by type. Four of the ten (5, 9 and 11 River Road, 7 Yarrow Lane) went with the glasshouses. A second copy of a silhouette reads as the same architect, and the quarter's palette is
   narrow on purpose ([building-styles.md](../reference/building-styles.md)).
 - ⚠ **`is_building` doesn't stop the grid.** Only `facade` does, so the script wrote 109 blocked
   connections round the sealed tiles. Without them the lanes open straight into the towers.
@@ -114,7 +117,7 @@ did it and refuses to run twice.
 
 ## What isn't done
 
-- **Doors.** None of the 38 has one, and there are no interiors, keepers or flats.
-- **New silhouettes.** The ridge reuses the estate's. A landmark of its own would go on 1 or 9 River Road.
+- **Doors.** None of the 29 has one, and there are no interiors, keepers or flats.
+- **New silhouettes.** The ridge reuses the estate's. A landmark of its own would go on 1 River Road.
 - **Sorrel Gardens and Windrow Corner.** The ten single garden tiles on y 922, y 920 and 898,919 stay.
   They sit between shops and are behind home plate or east of the park.

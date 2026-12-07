@@ -322,7 +322,7 @@ const corbett = block({
   flat: (n, side, i) => {
     const view = side === 'a'
       ? ['The sash window looks over the grass to the Basin.', 'The sash window looks over the Strand to the boats.', 'From up here you watch the lights come on round the Basin.'][i]
-      : ['The sash window looks across Lever Lane at Salvage Rites.', 'The sash window looks over the roofs across Lever Lane.', 'The sash window looks down Lever Lane to the Meridian.'][i];
+      : ['The sash window looks across Lever Lane at a vacant plot.', 'The sash window looks over the roofs across Lever Lane.', 'The sash window looks down Lever Lane to the Meridian.'][i];
     const wall = side === 'a'
       ? 'In the afternoon the light off the water goes gold on the picture rail.'
       : 'The lane is loud until two and busy again by six.';

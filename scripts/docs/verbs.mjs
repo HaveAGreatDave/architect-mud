@@ -25,6 +25,8 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 // exists, plugins.md still names the family ("panel-fired, not typed"), so the
 // mechanism is documented even though each member isn't.
 const NOT_PLAYER_TYPED = new Set([
+  // A cutscene's end (plugins/scenes): the client says it's over, skipped or couldn't be drawn.
+  'scenedone',
   // Minigame result handshakes — the server hands out {skill, difficulty}, the
   // client plays it and reports back through these. See systems-display-mode.md.
   'jackresolve', 'hackresolve', 'safecrackresolve', 'pirateresolve', 'fishresolve',

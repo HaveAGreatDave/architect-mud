@@ -70,6 +70,29 @@ function finishFaces(faces) {
   }
   if (n) faces.avgRgb = [r / n, g / n, b / n];
   if (top > -1e8) faces.topZ = top;
+  // The coarse set for RENDER_TUNE.liteLod: the same faces less the small ones. See LITE_LOD_AREA.
+  const lod = faces.filter((f) => faceArea(f.p) >= LITE_LOD_AREA);
+  lod.avgRgb = faces.avgRgb; lod.topZ = faces.topZ;
+  faces.lod = lod.length < faces.length ? lod : faces;
+}
+
+// ⚠ A FACE UNDER THIS MANY SQUARE TILES IS LEFT OUT PAST THE LOD RING. Measured over the whole bake
+// (2026-12-06): faces under 1e-3 are 41% of the triangles and 0.9% of the surface, the window frames,
+// sills, ledges and railings. They lie on a wall or roof that's still drawn, so what goes is relief,
+// not a hole. meshoptimizer's simplifier was tried first and doesn't pay here: with LockBorder on and
+// faces grouped by colour, surface and normal it removed 0.6% of the triangles (every face is its own
+// flat quad, and a quad's edges are all border), and with it off it opened cracks between groups.
+// Worked out here at decode, so the chunk files didn't change.
+export const LITE_LOD_AREA = 1e-3;
+function faceArea(p) {
+  let x = 0, y = 0, z = 0;
+  const a = p[0];
+  for (let k = 1; k + 1 < p.length; k++) {
+    const b = p[k], c = p[k + 1];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    x += uy * vz - uz * vy; y += uz * vx - ux * vz; z += ux * vy - uy * vx;
+  }
+  return Math.hypot(x, y, z) / 2;
 }
 
 function loadChunk(cx, cy) {
@@ -317,9 +340,10 @@ export function liteView(wcx, wcy) {
 // whose Math functions agree to about 1e-12 and not bit for bit, so a tile's footprint came back
 // 0.8365636871758151 from one and 0.8365636871763854 from the other, and an exact match missed it.
 const keyNorm = (k) => String(k).replace(/-?\d+\.\d+/g, (m) => (+m).toFixed(6));
-export function liteFacesFor(it, key) {
+// `coarse` (gl/world.js, past RENDER_TUNE.liteLod) asks for the faces less the small ones.
+export function liteFacesFor(it, key, coarse = false) {
   const t = tiles.get(it.wx + ',' + it.wy);
-  if (t && same(t, it.c) && (t.keyN || (t.keyN = keyNorm(t.key))) === keyNorm(key)) { stats.faceHits++; return t.faces; }
+  if (t && same(t, it.c) && (t.keyN || (t.keyN = keyNorm(t.key))) === keyNorm(key)) { stats.faceHits++; return coarse && t.faces.lod ? t.faces.lod : t.faces; }
   // A miss is captured live, which is right (a venue in another state, a building moved since the
   // bake) and slow, so it's counted: a bake that misses everywhere is a stale bake.
   stats.faceMisses++;

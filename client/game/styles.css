@@ -829,7 +829,6 @@ body.fsim-external #look-resize-handle { display: none; }
    be restated. */
 body.bigscreen #header,
 body.bigscreen #sidebar,
-body.bigscreen #mobile-hud,
 body.bigscreen #esp-banner,
 body.bigscreen #output,
 body.bigscreen #look-resize-handle,
@@ -3579,6 +3578,14 @@ html[data-dictation="off"] #dictate-btn { display: none; }
 .mm-room.mm-avenue-cell {
 	overflow: visible;
 }
+.mm-floor { grid-column: 1 / -1; grid-row: 1 / -1; width: 100%; height: 100%; display: block; }
+.mm-floor .mmf-room { fill: color-mix(in srgb, var(--border) 55%, transparent); stroke: var(--text-dim); }
+.mm-floor .mmf-here { fill: color-mix(in srgb, var(--accent) 28%, transparent); stroke: var(--accent); }
+.mm-floor .mmf-door { fill: var(--text-dim); }
+.mm-floor .mmf-front { fill: var(--accent); }
+.mm-floor .mmf-lift, .mm-floor .mmf-stair { fill: none; stroke: var(--text-dim); stroke-width: 0.12; }
+.mm-floor .mmf-you { fill: var(--accent); stroke: var(--accent-ink); }
+.mm-floor .mmf-label { fill: var(--text-dim); font-family: inherit; font-weight: 700; }
 .mm-msg {
 	grid-column: 1 / -1;
 	color: var(--text-dim);
@@ -8292,9 +8299,7 @@ html[data-density="compact"] #bottom-bar { display: none; }
 body.fsim-active #mob-dpad,
 body.fsim-active #mob-hud-env,
 body.seat-fullscreen #mob-dpad,
-body.ds-fullscreen #mob-dpad,
-body.seat-fullscreen #mob-hud-env,
-body.ds-fullscreen #mob-hud-env {
+body.ds-fullscreen #mob-dpad {
 	display: none !important;
 }
 

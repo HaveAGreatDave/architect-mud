@@ -1,0 +1,8 @@
+{
+  "name": "citynet",
+  "version": "0.1.0",
+  "description": "The city net (working name PRISM), phase 1: use a computer flagged `flags.terminal`, alt-tab to its desktop, open the 8-bit Terminal, read the drive (LOGIN for its locked files), and DIAL a bulletin board from `net_nodes` to read its boards and files. Sessions are RAM only; nodes are read off content/net_nodes at boot. Every line the CRT panel sends is `net <line>`. See docs/proposals/city-net.md.",
+  "hooks": [],
+  "commands": ["net", "dial", "hangup"],
+  "specializedActions": ["use"]
+}

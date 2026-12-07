@@ -17,7 +17,8 @@
     "floor": "boards",
     "is_building": true,
     "is_interior": true,
-    "scavenging_table_id": "scav_west_wastes"
+    "scavenging_table_id": "scav_west_wastes",
+    "world_exit_zone": "zone_district_914_922"
   },
   "grid_x": -1,
   "grid_y": 0,
@@ -25,5 +26,5 @@
   "id": "zone_junkyard_yard",
   "map_id": "map_int_junkyard",
   "name": "The Rows",
-  "parent_zone": "zone_district_918_906"
+  "parent_zone": "zone_district_914_922"
 }

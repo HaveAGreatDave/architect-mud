@@ -8,7 +8,81 @@
   "flags": {
     "floor": "concrete",
     "is_interior": true,
-    "world_exit_zone": "zone_district_901_905"
+    "world_exit_zone": "zone_district_901_908",
+    "room": {
+      "w": 3.8,
+      "d": 5.2,
+      "h": 2.3,
+      "face": 90,
+      "studio": false,
+      "balcony": false,
+      "windowless": true,
+      "ground": "concrete",
+      "tone": {
+        "wall": "#5a5450",
+        "trim": "#2a2624",
+        "ceiling": "#4a4440"
+      },
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "at": [
+              0,
+              2.6
+            ],
+            "len": 0.4,
+            "along": "u",
+            "cage": true
+          }
+        ],
+        "leaks": [
+          {
+            "at": [
+              1.2,
+              3.6
+            ],
+            "catch": "bucket",
+            "r": 0.25
+          }
+        ],
+        "damp": [
+          {
+            "at": [
+              -1,
+              1.5
+            ],
+            "r": 0.6
+          }
+        ],
+        "pipes": [
+          {
+            "from": [
+              -1.85,
+              0.3,
+              2.1
+            ],
+            "to": [
+              -1.85,
+              5,
+              2.1
+            ],
+            "r": 0.05,
+            "hex": "#6a5a4a"
+          }
+        ],
+        "bags": [
+          {
+            "at": [
+              1.4,
+              0.6
+            ],
+            "n": 3,
+            "seed": 2
+          }
+        ]
+      }
+    }
   },
   "grid_x": 0,
   "grid_y": 0,
@@ -16,5 +90,5 @@
   "id": "zone_util_zone_regerts_stair",
   "map_id": "map_int_regerts",
   "name": "No Regerts — The Stair — Utility Room",
-  "parent_zone": "zone_district_901_905"
+  "parent_zone": "zone_district_901_908"
 }

@@ -1,3 +1,4 @@
+import { TAT_ART, TAT_ART_NAMES, tatArtCell } from './tattoo-art.js';
 // What the MORPHEX sells: one list for the server (plugins/cosmetic-machine checks every value against it), the
 // pod's menu (panels/room-morphex.js) and the figure (client/shared/player-figure.js). Pure data.
 
@@ -80,24 +81,40 @@ export const SKIN_RGB = {
 };
 
 // Tattoos, kept in appearance_data.tattoos as { place: design }, and one ink for all of them. A place's
-// designs are what the shader can draw there (gl/figure-hd.js tatPaint); `bit` is its bit in the figure's mask.
-export const TATTOO_PLACES = {
-  cheek: { label: 'Cheek', designs: ['teardrop', 'tribal', 'barcode'] },
-  brow: { label: 'Forehead', designs: ['cross', 'third eye', 'barcode'] },
-  neck: { label: 'Neck', designs: ['barcode', 'band', 'web'] },
-  leftarm: { label: 'Left arm', designs: ['tribal', 'bands', 'circuit'] },
-  rightarm: { label: 'Right arm', designs: ['tribal', 'bands', 'circuit'] },
-  hands: { label: 'Knuckles', designs: ['dots', 'bars'] },
-  chest: { label: 'Chest', designs: ['eagle', 'circuit', 'script'] },
+// designs are the shader's own small marks (gl/figure-hd.js tatPaint), then the painted flash that fits there
+// (client/shared/tattoo-art.js TAT_ART). `proc` is how many of the first are the shader's.
+const PROC = {
+  cheek: ['teardrop', 'tribal', 'barcode'], brow: ['cross', 'third eye', 'barcode'], neck: ['barcode', 'band', 'web'],
+  leftarm: ['tribal', 'bands', 'circuit'], rightarm: ['tribal', 'bands', 'circuit'], hands: ['dots', 'bars'], chest: ['eagle', 'circuit', 'script'], back: [],
 };
+const LABEL = { cheek: 'Cheek', brow: 'Forehead', neck: 'Neck', leftarm: 'Left arm', rightarm: 'Right arm', hands: 'Knuckles', chest: 'Chest', back: 'Back' };
+const ART_SPOT = { leftarm: 'arm', rightarm: 'arm', chest: 'chest', back: 'back', neck: 'neck' };
+// a flash design shares a name with an old mark at chest ('eagle') and the arms ('tribal'): the flash is "<name> piece"
+const artName = (place, n) => (PROC[place].includes(n) ? n + ' piece' : n);
+export const TATTOO_PLACES = Object.fromEntries(Object.keys(PROC).map((p) => {
+  const art = ART_SPOT[p] ? TAT_ART_NAMES.filter((n) => TAT_ART[n].includes(ART_SPOT[p])).map((n) => artName(p, n)) : [];
+  return [p, { label: LABEL[p], designs: [...PROC[p], ...art], proc: PROC[p].length }];
+}));
 export const TATTOO_INKS = { black: [12, 12, 16], 'faded blue': [36, 52, 84], red: [150, 24, 30], 'neon uv': [180, 60, 255], 'neon green': [60, 255, 140] };
 // The shader's design numbers: a place's design index plus one, three bits a place
-export const TATTOO_ORDER = ['cheek', 'brow', 'neck', 'leftarm', 'rightarm', 'hands', 'chest'];
+export const TATTOO_ORDER = ['cheek', 'brow', 'neck', 'leftarm', 'rightarm', 'hands', 'chest', 'back'];
 export function tattooCode(tats = {}) {
   let code = 0;
   TATTOO_ORDER.forEach((place, i) => {
-    const d = TATTOO_PLACES[place].designs.indexOf(tats[place]);
+    const d = PROC[place].indexOf(tats[place]);
     if (d >= 0) code |= (d + 1) << (i * 3);
+  });
+  return code;
+}
+// The flash: five bits a place, each the design's atlas cell from 1 (tattoo-art.js tatArtCell), in this order
+export const TATTOO_ART_ORDER = ['leftarm', 'rightarm', 'chest', 'back', 'neck'];
+export function tattooArt(tats = {}) {
+  let code = 0;
+  TATTOO_ART_ORDER.forEach((place, i) => {
+    const v = tats[place];
+    if (!v || PROC[place].includes(v)) return;
+    const cell = tatArtCell(v.endsWith(' piece') && PROC[place].includes(v.slice(0, -6)) ? v.slice(0, -6) : v);
+    if (cell > 0 && TATTOO_PLACES[place].designs.includes(v)) code |= cell << (i * 5);
   });
   return code;
 }

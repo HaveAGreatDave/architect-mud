@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Broadcast Studio</title>
 <link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/scene.css">
 <script type="importmap">{ "imports": { "/shared/": "/client/shared/" } }</script>
 <script src="/client/shared/audio-engine.js"></script>
 <script src="/bsm-compiler.js"></script>
@@ -15,7 +16,7 @@
   <nav id="tabs">
     <button data-tab="show">Show</button>
     <button data-tab="sequence">Sequence</button>
-    <button data-tab="set">Set</button>
+    <button data-tab="set" title="The set in 3-D: pieces, marks, cameras, lamps and how a beat dresses it">Scene</button>
     <button data-tab="script">Script</button>
   </nav>
   <span id="status" role="status"></span>
@@ -29,7 +30,10 @@
   <aside id="rail"></aside>
   <main id="main">
     <section id="stage-pane">
+      <div id="stage-row">
+      <aside id="scene-side" hidden></aside>
       <div id="monitor-wrap">
+        <div id="scene-bar" hidden></div>
         <div id="monitor"></div>
         <div id="transport">
           <button id="play" title="Play from here (space)">▶</button>
@@ -41,6 +45,7 @@
           <label>data <select id="sample"></select></label>
           <button id="reroll" title="Play a different simulated game">🎲</button>
         </div>
+      </div>
       </div>
       <div id="board"></div>
       <div id="plan-wrap"><canvas id="plan" width="900" height="360"></canvas></div>

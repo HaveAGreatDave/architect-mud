@@ -118,7 +118,11 @@ function bladeRaw(s, T, carrying) {
 function carryRaw(s, T) {
   {
     const sp = hyp(s.vx || 0, s.vy || 0);
-    if (s.protect) return [1.5, -s.protect * mirrorOf(s) * 1.35];   // on the far side from the man
+    // on the far side from the man, and still working it there: little taps in and out
+    if (s.protect) return [1.5 + 0.18 * Math.cos(T * 9 + s.seed), -s.protect * mirrorOf(s) * (1.3 + 0.12 * Math.sin(T * 11 + s.seed))];
+    // a man of theirs coming but not on him yet: carried out ahead on the side away from him,
+    // forehand or backhand as that falls, rather than dangled across into his stick
+    if (s.keep) return [2.9 + 0.2 * Math.cos(T * 6 + s.seed), -s.keep * mirrorOf(s) * (0.95 + 0.25 * Math.sin(T * 7 + s.seed))];
     if (sp > 21) return [3.7, 0.45 + 0.15 * Math.sin(T * 4 + s.seed)];  // pushed ahead, one hand
     // the dangle: forehand to backhand and back, a little ahead and behind, never the same twice
     const f = 1.55 + (s.seed % 7) * 0.06;

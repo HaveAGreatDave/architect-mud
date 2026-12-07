@@ -1,0 +1,9 @@
+{
+  "a": "zone_district_913_924",
+  "b": "zone_district_913_925",
+  "blocked": true,
+  "dir": "south",
+  "id": "conn_district_913_924_south_f18j",
+  "lockable": false,
+  "one_way": false
+}

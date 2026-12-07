@@ -108,7 +108,13 @@
   "description": "A slab of ambulatory armor with a chaingun arm and a servo whine you feel in your teeth.",
   "dodge": 2,
   "faction": "police",
-  "flags": {},
+  "flags": {
+    "engage_lines": [
+      "Please remain where you are.",
+      "Target acquired. Sorry about this.",
+      "Citizen, step back. Not you. You stay."
+    ]
+  },
   "hit": 7,
   "hp_max": 150,
   "id": "enemy_wanted_heavy_enforcer",

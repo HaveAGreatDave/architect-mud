@@ -171,8 +171,8 @@ export const DEALERSHIP_ARMS = {
     flat([[XW, YC, FLOOR + 0.0006], [XI, YC, FLOOR + 0.0006], [XI, YF, FLOOR + 0.0006], [XW, YF, FLOOR + 0.0006]], [0, 0, 1], STONE_RGB, [236, 232, 222]);
     pane('f', YC + FACE_EPS, XW, XI, FLOOR, CEIL, [46, 50, 58], [84, 90, 100]);
     pane('w', XI - FACE_EPS, YC, YF, FLOOR, CEIL, [46, 50, 58], [84, 90, 100]);
-    // Light battens in the ceiling, one run over each row of cars.
-    if (!SHAPE_SINK) for (const y of [TABLES.a.at[1], TABLES.d.at[1]]) {
+    // Light battens in the ceiling, one run over the row of cars and one over the open floor behind.
+    if (!SHAPE_SINK) for (const y of [TABLES.a.at[1], -0.06]) {
       emitWire(ctx, cam, W3(XW + 0.03, y, CEIL - 0.003), W3(XI - 0.03, y, CEIL - 0.003), 2,
         night ? 'rgba(255,252,240,0.95)' : 'rgba(236,238,240,0.8)', alpha, { pull: 0.02, glow: night ? 5 : 0, glowCss: 'rgb(255,250,236)' });
     }

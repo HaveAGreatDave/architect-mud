@@ -72,18 +72,22 @@ import { figurePeople } from '/client/game/js/panels/gl/room-people.js';
 import { createBatch, vtx, MAT } from '/client/game/js/panels/gl/ballpark-mesh.js';
 import { beastMesh, toBatch, placeAt, boneXf, triCount, extentOf } from '/client/game/js/panels/gl/beast-kit.js';
 import { BESTIARY, GROUPS, stretchRows, figureBody } from '/client/game/js/panels/gl/bestiary.js';
+import { ACTOR_ROOM_CLIPS } from '/client/game/js/panels/actor3d.js';
+const CLIP_DUR = Object.fromEntries(ACTOR_ROOM_CLIPS.map((c) => [c.name, c.dur]));
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const enemies = await fetch('/api/enemies').then((r) => (r.ok ? r.json() : [])).catch(() => []);
 const byId = new Map(enemies.map((e) => [e.id, e]));
+// a recipe's other looks (`<id>#2`) are named for their enemy, with their number
+const nameOf = (id) => { const [b, n] = id.split('#'); return (byId.get(b)?.name || b) + (n ? ' (' + n + ')' : ''); };
 // every enemy in the recipe book's order, grouped; anything in content without a recipe is listed last
 const order = [];
 for (const g of GROUPS) for (const [id, rcp] of Object.entries(BESTIARY)) if (rcp.group === g.key) order.push(id);
 for (const e of enemies) if (!BESTIARY[e.id]) order.push(e.id);
 for (const g of GROUPS) {
   const og = document.createElement('optgroup'); og.label = g.label;
-  for (const id of order) if (BESTIARY[id]?.group === g.key) og.append(new Option(byId.get(id)?.name || id, id));
+  for (const id of order) if (BESTIARY[id]?.group === g.key) og.append(new Option(nameOf(id), id));
   if (og.children.length) $('who').append(og);
 }
 const missing = order.filter((id) => !BESTIARY[id]);
@@ -139,6 +143,8 @@ function sizeOf(id) {
 // one figure: its record, its stretched bones, and its gear on them
 function figureOf(id, at, yaw, t, batch) {
   const rcp = BESTIARY[id], body = figureBody(id, rcp, at, yaw, t);
+  // the clip's phase set here, so the gear sees the same moment the body's in (a Clonejacker's sparks at the touch)
+  if (body.clip && CLIP_DUR[body.clip]) body.phase = (t / CLIP_DUR[body.clip]) % 1;
   const [rec] = figurePeople(L, [body], t, { level: 'hd' });
   if (!rec) return null;
   // a recipe's own mesh keys (body only, for a thing with no clothes left on it)
@@ -146,7 +152,7 @@ function figureOf(id, at, yaw, t, batch) {
   if (rcp.stretch) stretchRows(rec.rows, rcp.stretch);
   if (rcp.gear) {
     const M = beastMesh();
-    try { rcp.gear(M, t); } catch (e) { console.error(id, e); }
+    try { rcp.gear(M, t, { clip: body.clip, phase: body.phase }); } catch (e) { console.error(id, e); }
     toBatch(batch, M, boneXf(rec.rows));
     rec.gearTris = triCount(M);
   }
@@ -173,10 +179,10 @@ function layLineup() {
 }
 
 function info(id) {
-  const e = byId.get(id), rcp = BESTIARY[id];
+  const e = byId.get(id.split('#')[0]), rcp = BESTIARY[id];
   const g = GROUPS.find((x) => x.key === rcp?.group);
   $('info').innerHTML = '';
-  const h = document.createElement('h2'); h.textContent = e?.name || id; $('info').append(h);
+  const h = document.createElement('h2'); h.textContent = nameOf(id); $('info').append(h);
   const sub = document.createElement('div'); sub.className = 'id'; sub.textContent = id + (g ? ' · ' + g.label : ''); $('info').append(sub);
   for (const para of String(e?.description || '').split(/\n+/)) { const p = document.createElement('p'); p.textContent = para; $('info').append(p); }
   const how = document.createElement('div'); how.className = 'how';

@@ -126,6 +126,12 @@ function drawLines(g, fit, face, cx, cy, fill, glow) {
   setFont(g, face, fit.px);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const lh = fit.px * 1.12, y0 = cy - (fit.rows.length - 1) * lh / 2;
+  // A chromatic split behind the words, magenta left and cyan right, so they read as projected light.
+  const split = Math.max(1.5, fit.px * 0.04);
+  g.globalAlpha = 0.35;
+  g.fillStyle = '#ff3cc8'; fit.rows.forEach((r, i) => g.fillText(r, cx - split, y0 + i * lh));
+  g.fillStyle = '#3cf6ff'; fit.rows.forEach((r, i) => g.fillText(r, cx + split, y0 + i * lh));
+  g.globalAlpha = 1;
   g.shadowColor = glow; g.shadowBlur = Math.max(4, fit.px * 0.35);
   g.fillStyle = fill;
   fit.rows.forEach((r, i) => g.fillText(r, cx, y0 + i * lh));
@@ -155,15 +161,29 @@ function motif(g, kind, col, seed) {
 function paintCard(g, spot, card) {
   const col = HOLO_CYAN, acc = spot.accent || '#ffffff', face = spot.face || 'block';
   g.clearRect(0, 0, CARD_W, CARD_H);
-  // The pane's own light: a wash, brighter in the middle, so the card reads without a wall behind it.
-  const bg = g.createLinearGradient(0, 0, 0, CARD_H);
-  bg.addColorStop(0, col + '30'); bg.addColorStop(0.5, col + '5a'); bg.addColorStop(1, col + '30');
+  // ⚠ NO TRANSPARENT BLACK. A pixel at alpha 0 keeps no colour, so the texture's filtering and mips
+  // blend black into the edge and the pane wore a dark frame. The whole card is the pane's colour at
+  // least 1/255 alpha, so every edge fades to cyan, never to black.
+  g.fillStyle = col + '02'; g.fillRect(0, 0, CARD_W, CARD_H);
+  // The pane's own light: brightest in the middle, feathered out to nothing at every edge, so it reads
+  // as a projection hanging in the air rather than a board with a border.
+  const bg = g.createRadialGradient(CARD_W / 2, CARD_H / 2, CARD_H * 0.15, CARD_W / 2, CARD_H / 2, CARD_W * 0.56);
+  bg.addColorStop(0, col + '66'); bg.addColorStop(0.6, col + '30'); bg.addColorStop(1, col + '02');
   g.fillStyle = bg; g.fillRect(0, 0, CARD_W, CARD_H);
   motif(g, spot.motif, col, strHash(spot.id || spot.brand));
+  // Light rails along the top and bottom, bright in the middle and fading at the ends: the projector's
+  // beam edges, in place of a frame.
+  for (const y of [5, CARD_H - 7]) {
+    const rail = g.createLinearGradient(0, 0, CARD_W, 0);
+    rail.addColorStop(0, col + '02'); rail.addColorStop(0.5, '#e8ffff'); rail.addColorStop(1, col + '02');
+    g.shadowColor = col; g.shadowBlur = 10;
+    g.fillStyle = rail; g.fillRect(0, y, CARD_W, 2);
+  }
+  g.shadowBlur = 0;
   // Corner ticks, so the edge of the image is drawn and not just where the light stops.
-  g.strokeStyle = acc; g.globalAlpha = 0.7; g.lineWidth = 2;
-  for (const [x, y, sx, sy] of [[6, 6, 1, 1], [CARD_W - 6, 6, -1, 1], [6, CARD_H - 6, 1, -1], [CARD_W - 6, CARD_H - 6, -1, -1]]) {
-    g.beginPath(); g.moveTo(x + sx * 18, y); g.lineTo(x, y); g.lineTo(x, y + sy * 18); g.stroke();
+  g.strokeStyle = acc; g.globalAlpha = 0.55; g.lineWidth = 2;
+  for (const [x, y, sx, sy] of [[10, 12, 1, 1], [CARD_W - 10, 12, -1, 1], [10, CARD_H - 14, 1, -1], [CARD_W - 10, CARD_H - 14, -1, -1]]) {
+    g.beginPath(); g.moveTo(x + sx * 14, y); g.lineTo(x, y); g.lineTo(x, y + sy * 14); g.stroke();
   }
   g.globalAlpha = 1;
   const boxW = CARD_W - 40;

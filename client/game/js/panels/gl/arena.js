@@ -47,12 +47,14 @@ import { RINK_CROWD_VS, RINK_CROWD_FS, INST as CROWD_INST, buildBowl, crowdInsta
 import { paintCrest, paintLayers, settCanvas } from '../club-crest.js';
 import { makeVertexStream } from './stream.js';
 import { INK_VS, INK_FS } from './ink.js';
-import { declareProgram, prewarmPrograms, prewarmDone, takeWarm } from './programs.js';
+import { declareProgram, prewarmPrograms, buildProgram, warmThrowaway } from './core/program.js';
 import { createMirrorLayer, MIRROR_SCALE } from './mirror.js';
 import { createRinkHeads, HEAD_VS, HEAD_FS, KEY } from './arena-heads.js';
 import { buildXray } from './arena-xray.js';
 import { createArenaKen, kenRig } from './arena-ken.js';
 import { createCrowdHD, CROWD_HD, crowdHdLine, rinkDress, rinkLook, rinkHeard } from './crowd-hd.js';
+import { watchLoss } from './core/lost.js';
+import { target, msaaTarget } from './core/target.js';
 
 const FACE = '"Saira Condensed", "Arial Narrow", "Roboto Condensed", sans-serif';
 
@@ -313,49 +315,33 @@ const ARENA_WARM_POLL_MS = 250, ARENA_WARM_GIVE_UP_MS = 5 * 60 * 1000;
 let arenaWarming = null, arenaWarmed = false;
 export const arenaWarm = () => arenaWarmed;
 export function warmArena(doc = globalThis.document) {
-  return (arenaWarming ??= new Promise((done) => {
-    const end = (ok) => { arenaWarmed = true; done(ok); };
+  return (arenaWarming ??= warmThrowaway(() => {
     const canvas = doc?.createElement?.('canvas');
-    if (!canvas) { end(false); return; }
+    if (!canvas) return null;
     canvas.width = canvas.height = 1;
-    let gl = null;
-    try { gl = canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: true, depth: true, powerPreference: 'high-performance' }); } catch { gl = null; }
-    if (!gl || !prewarmPrograms(gl, 'rink')) { end(false); return; }
-    const t0 = performance.now();
-    const finish = (ok) => { gl.getExtension('WEBGL_lose_context')?.loseContext(); end(ok); };
-    const poll = () => {
-      if (gl.isContextLost()) { end(false); return; }
-      if (prewarmDone(gl)) { finish(true); return; }
-      if (performance.now() - t0 > ARENA_WARM_GIVE_UP_MS) { finish(false); return; }
-      setTimeout(poll, ARENA_WARM_POLL_MS);
-    };
-    setTimeout(poll, ARENA_WARM_POLL_MS);
-  }));
+    return canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: true, depth: true, powerPreference: 'high-performance' });
+  }, 'rink', { pollMs: ARENA_WARM_POLL_MS, giveUpMs: ARENA_WARM_GIVE_UP_MS }).then((ok) => { arenaWarmed = true; return ok; }));
 }
 
-export function createArenaRenderer(canvas, overlay, W0, ice) {
+// ⚠ ON A CONTEXT IT'S HANDED (`opts.gl`, gl-core.md phase 6, the TV feed): the rink builds on that context (GLASS's,
+// or a box's park's) and draws into a multisampled target resolved into `api.out`, a core/target.js texture target,
+// in place of the canvas's own antialiased buffer. `canvas` still gives the frame its size and stays blank.
+export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
   // the world it draws: the live one, or the replay's stand-in while a replay runs
   let W = W0, rcam = null;
   const doc = canvas.ownerDocument;
-  let gl = null;
-  try { gl = canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: true, depth: true, powerPreference: 'high-performance' }); } catch { gl = null; }
+  let gl = opts.gl || null;
+  if (!gl) try { gl = canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: true, depth: true, powerPreference: 'high-performance' }); } catch { gl = null; }
+  const handed = !!opts.gl;   // (not `shared`: build() has a `shared` of its own, the textures)
+  let ms = null, out = null, readCv = null;
+  const drawFb = () => (ms ? ms.fbo : null);
   if (!gl) return null;
   try { return build(); } catch (err) { console.warn('[rink] GLASS 2 arena unavailable, drawing in 2-D:', err && err.message); return null; }
 
   function build() {
     prewarmPrograms(gl, 'rink');
     const prog = (vs, fs) => {
-      let p = takeWarm(gl, vs, fs);
-      if (!p) {
-        p = gl.createProgram();
-        for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-          const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
-          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error('arena shader: ' + gl.getShaderInfoLog(sh));
-          gl.attachShader(p, sh); gl.deleteShader(sh);
-        }
-        gl.linkProgram(p);
-      }
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('arena link: ' + gl.getProgramInfoLog(p));
+      const p = buildProgram(gl, vs, fs, { shader: (t, log) => 'arena shader: ' + log, link: (log) => 'arena link: ' + log });
       const u = {};
       return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) };
     };
@@ -473,7 +459,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
     const mirror = createMirrorLayer(gl);
 
     let lost = false;
-    canvas.addEventListener?.('webglcontextlost', (e) => { e.preventDefault(); lost = true; api.lost = true; });
+    const loss = watchLoss(handed ? (gl.canvas || canvas) : canvas, { name: 'rink', onLost: () => { lost = true; api.lost = true; } });   // core/lost.js
 
     const camera = createRinkCamera(W);
     // (GL draws a camera at any heading, so the Ken Raven comic's shots are taken from the ice)
@@ -960,6 +946,10 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
       const dpr = Math.min(api.quality.dpr, (doc.defaultView && doc.defaultView.devicePixelRatio) || 1);
       const w = Math.max(2, Math.round((r.width || canvas.width || 640) * dpr)), h = Math.max(2, Math.round((r.height || canvas.height || 360) * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      if (handed) {
+        if (!ms) { ms = msaaTarget(gl, { w, h, samples: 4 }); out = target(gl, { w, h }); }
+        ms?.resize(w, h); out?.resize(w, h);
+      }
       if (overlay && (overlay.width !== w || overlay.height !== h)) { overlay.width = w; overlay.height = h; hudShown = true; }
       return { w, h, u: w / 900 };
     }
@@ -1256,7 +1246,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
         if (api.quality.reflBodies) drawFigures(); else { draw(L.dyn, null, 0, doorsN); celFor(true); draw(L.dyn, null, doorsN, propsN - doorsN); }
         celFor(true); draw(L.label, texLabel); celFor(false);
         if (heads && api.quality.reflBodies) heads.draw(headList, vpR, eyeR, shake, -0.05, W.mourning, st);
-        mirror.release();
+        mirror.release(drawFb());
       }
 
       // the picture
@@ -1267,7 +1257,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
       // the comic look's outlines, off a depth of their own, laid over the picture after the ice
       const rInk = api.quality.lines !== false ? rinkInkOf(w) : null;
       const inkTex = rInk ? lines(rInk, M0.proj, vp, eye, shake, shown, w, h) : null;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, drawFb());
       gl.viewport(0, 0, w, h);
       gl.clearColor(0.025, 0.033, 0.045, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1363,6 +1353,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
       gl.bindVertexArray(postVao); gl.drawArrays(gl.TRIANGLES, 0, 3); st.draws++;
       gl.bindVertexArray(null);
       gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+      if (ms && out) ms.resolve(out);
 
       // the HUD, in 2-D over the top, and only while there's any
       if (overlay) {
@@ -1371,7 +1362,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
           const o = overlay.getContext('2d');
           o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, w, h);
           // (a comic replay takes its panels off the GL canvas here, in the frame's own task)
-          if (on) drawHud(o, W, w, h, u, W0, { P, picture: canvas });
+          if (on) drawHud(o, W, w, h, u, W0, { P, picture: handed ? (W0.replay?.active ? picture() : null) : canvas });
           hudShown = on;
         }
       }
@@ -1379,8 +1370,21 @@ export function createArenaRenderer(canvas, overlay, W0, ice) {
 
     // A view that's done gives its context back: a browser keeps about sixteen, and past that it
     // kills the oldest, which may be the room's or the windshield's.
-    const dispose = () => { lost = true; api.lost = true; gl.getExtension('WEBGL_lose_context')?.loseContext(); };
-    const api = { render, dispose, stats: st, cam: camera.cam, view: 'broadcast', glow: false, ink: true, xrayGore: 'full', kind: 'gl', lost: false, rungs: ARENA_RUNGS, quality: { ...ARENA_RUNGS[0] }, cut: null,
+    // On a context it was handed: its own targets freed, and the context never lost, or the host goes with it.
+    const dispose = () => { lost = true; api.lost = true; loss.dispose(); ms?.dispose(); out?.dispose(); ms = out = null; if (!handed) gl.getExtension('WEBGL_lose_context')?.loseContext(); };
+    // the picture as a canvas, for a comic replay's panels: read back only then
+    function picture() {
+      if (!out) return canvas;
+      const w = out.w, h = out.h, px = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      readCv ??= doc.createElement('canvas');
+      if (readCv.width !== w || readCv.height !== h) { readCv.width = w; readCv.height = h; }
+      const img = new ImageData(w, h), row = w * 4;
+      for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+      readCv.getContext('2d').putImageData(img, 0, 0);
+      return readCv;
+    }
+    const api = { render, dispose, gl, get out() { return out; }, stats: st, cam: camera.cam, view: 'broadcast', glow: false, ink: true, xrayGore: 'full', kind: 'gl', lost: false, rungs: ARENA_RUNGS, quality: { ...ARENA_RUNGS[0] }, cut: null,
       // the reflection buffer, for a bench that wants to know it isn't empty
       mirrorPeak: () => mirror.peak() };
     // a bench's GPU time per pass (gl/core/timer.js): the whole rink frame, as 'rink'

@@ -1,23 +1,26 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "Freezing fog rolls out from under the Frosthouse dock doors and settles knee-deep in the street.",
+    "A sheet of ice slides off a pipe on the Frosthouse wall and smashes in the road."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Open meadow at the edge of the estate, the grass long and silver-green. Survey stakes stand in it in rows, each one tied with a strip of orange tape.",
+  "description": "The south end of the cylinder dock. A forklift with no forks is parked against the wall. The concrete is cracked from the cold, and black ice fills the cracks. Empty cylinders lie on their sides on a rack, waiting to go back in.",
   "exits": {
-    "east": "zone_district_913_924",
     "north": "zone_district_912_919",
     "south": "zone_district_912_925",
     "west": "zone_district_911_926"
   },
   "flags": {
-    "district": "halcyon_fields",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 912,
   "grid_y": 920,
   "grid_z": 0,
   "id": "zone_district_912_924",
   "map_id": "map_world",
+  "name": "The Cylinder Dock",
   "parent_zone": null
 }

@@ -1,23 +1,26 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "A drop hammer lands inside the Press. The ground jumps, and every tin roof along the fence rattles.",
+    "The furnace windows flare brighter for a minute as a melt is tapped."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Open meadow, the grass long and silver-green. Survey stakes stand in it in rows, each one tied with a strip of orange tape.",
+  "description": "Ladle Lane, between the works. The arched furnace windows down the Slagworks wing glow orange through grimy glass. A grit bin by the kerb has been empty for years.",
   "exits": {
-    "east": "zone_district_916_920",
     "north": "zone_district_915_919",
-    "south": "zone_district_915_921",
-    "west": "zone_district_914_920"
+    "south": "zone_district_915_921"
   },
   "flags": {
-    "district": "residential",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "street_life": true,
+    "terrain": "road"
   },
   "grid_x": 916,
   "grid_y": 920,
   "grid_z": 0,
   "id": "zone_district_915_920",
   "map_id": "map_world",
+  "name": "Ladle Lane",
   "parent_zone": null
 }

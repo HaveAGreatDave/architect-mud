@@ -1,0 +1,35 @@
+{
+  "description": "A curved booth, a shell of black gloss round a small round table, buttoned oxblood leather inside and a line of pink light round its top. You can see both cherries from it and nobody can see much of you.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        2.7,
+        2.1,
+        1.25
+      ],
+      "form": "podbooth",
+      "glow": "#ffa63a"
+    },
+    "spot": {
+      "at": [
+        5.4,
+        9.6
+      ],
+      "turn": -56.31
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_booth_3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "booth",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

@@ -1,0 +1,8 @@
+{
+  "difficulty": 3,
+  "id": "scav_punched_blank_scav_press_hoppers",
+  "item_id": "item_punched_blank",
+  "max_qty": 2,
+  "table_id": "scav_press_hoppers",
+  "weight": 18
+}

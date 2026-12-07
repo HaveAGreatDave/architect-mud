@@ -7,8 +7,7 @@
   "description": "Tenter Lane starts at the edge of the meadow as two cart ruts, filled with gravel for ten yards by somebody who then stopped. It runs east between the tents and the old houses. Everything on its south side was outside the wall until this month.",
   "exits": {
     "east": "zone_district_920_920",
-    "north": "zone_district_919_919",
-    "west": "zone_district_918_920"
+    "north": "zone_district_919_919"
   },
   "flags": {
     "artery": [

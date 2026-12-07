@@ -1,0 +1,36 @@
+{
+  "description": "A bench of red vinyl along the wall, for whoever came with you and whoever's next. There's a binder of flash on it with the corners worn soft.",
+  "flags": {
+    "aliases": "bench,waiting bench,binder",
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.2,
+        0.5,
+        0.46
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        0.6,
+        4.3
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_regerts_bench",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the waiting bench",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_regerts_stair"
+}

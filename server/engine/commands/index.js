@@ -7,7 +7,7 @@ import { handlers as housingHandlers } from './housing.js';
 import { handlers as worldHandlers } from './world.js';
 import { fireCommand, fireInputMatchers } from '../plugins.js';
 import { deactivateForcefield } from '../apartments.js';
-import { guestVerbGate } from '../guest.js';
+import { guestVerbGate, newAccountVerbGate } from '../guest.js';
 import { fireSpecializedAction } from '../specializedActions.js';
 import { getSelectionState, advanceSelectionState, formatSelectionPage } from '../sift.js';
 import { getLivePlayer } from '../world.js';
@@ -214,6 +214,8 @@ export async function handleCommand(input, player, broadcast, opts = {}) {
   // without the plugin knowing.
   const _guestNo = guestVerbGate(player, cmd);
   if (_guestNo) return _guestNo;
+  const _heldNo = newAccountVerbGate(player, cmd);
+  if (_heldNo) return _heldNo;
 
   // Let plugins react to the player taking any action — fired BEFORE the command
   // runs, so a move/act that lands on a tile doesn't cancel the very task it's about

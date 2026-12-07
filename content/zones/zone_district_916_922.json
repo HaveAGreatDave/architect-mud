@@ -1,23 +1,22 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_theme": "urban",
   "color": "#8ba36a",
-  "description": "A row of pegs crosses the meadow. The string between them has gone, and the pegs lean.",
-  "exits": {
-    "east": "zone_district_917_922",
-    "north": "zone_district_916_921",
-    "south": "zone_district_916_923",
-    "west": "zone_district_915_922"
-  },
+  "description": "The Press's west end on Ladle Lane: dark brick patched with scrap plate, and a faded safety mural peeling off it.",
+  "exits": {},
   "flags": {
-    "district": "residential",
-    "region_id": "region_coldwater",
-    "terrain": "grass"
+    "building_name": "The Press",
+    "building_type": "press_0_1",
+    "district": "industrial",
+    "entrance": "north",
+    "floors": 3,
+    "region_id": "region_coldwater"
   },
   "grid_x": 917,
   "grid_y": 922,
   "grid_z": 0,
   "id": "zone_district_916_922",
   "map_id": "map_world",
+  "name": "The Press",
   "parent_zone": null
 }

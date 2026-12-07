@@ -40,7 +40,7 @@ import { sealRoom } from '../../../../shared/self-look.js';
 import { comicOn, inkOf } from './house-style.js';
 import { INK_VS, INK_FS } from './ink.js';
 import { measureProbe, measureMirrors, faceVP, reflectM, mirrorInView } from './interiors-probe.js';   // the soft shells round what glows, as gl/room.js adds them
-import { showGain } from './club-show.js';
+import { showGain, clubHouseLevel } from './club-show.js';
 
 const ATTRS = [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32], [4, 1, 44]];
 const KEEP_FRAMES = 240;
@@ -559,7 +559,7 @@ export function createInteriorLayer(gl) {
     // the noon bounce lifted a sealed hall's floor to grey (seen 2026-11-28)
     const dk = Array.isArray(r.wins) && r.wins.length ? (r.dayK ?? 1) * dayNow : 0;
     // the black void (the Broadcast) has no bounce: near black, its pieces lit only by their own glow
-    const amb = r.voidNow?.()?.kind === 'black' ? 0.012 : 0.035 + 0.16 * dk + 0.1 * lv;
+    const amb = r.voidNow?.()?.kind === 'black' ? 0.012 : 0.035 + 0.16 * dk + 0.1 * lv + (r.lamps?.some((l) => l.fx?.show) ? 0.16 * clubHouseLevel() : 0);   // a club's house lights up (gl/club-show.js)
     gl.uniform3f(u('uAmb'), amb * (0.9 + 0.1 * sky[0]), amb * (0.92 + 0.08 * sky[1]), amb);
     const ws = INTERIOR_LIGHT.wins && Array.isArray(r.wins) ? r.wins.slice(0, 3) : [];
     winP.fill(0); winN.fill(0); winA.fill(0); winB.fill(0); winK.fill(0);
@@ -751,6 +751,8 @@ export function createInteriorLayer(gl) {
   const screens = new Map();   // key -> { tex, ver }
   const lampP = new Float32Array(24);
   function screenTexture(key, sc) {
+    // a feed drawn on this context (world.js glAddFeed): its texture as it is, top row first, nothing to upload
+    if (sc.tex) return { tex: sc.tex };
     let t = screens.get(key);
     if (t) t.seen = frame;
     if (t && t.ver === sc.ver) return t;
@@ -1456,7 +1458,7 @@ export function createInteriorLayer(gl) {
     if (s) { gl.activeTexture(gl.TEXTURE0 + STILL_UNIT); gl.bindTexture(gl.TEXTURE_2D, s.tex); gl.activeTexture(gl.TEXTURE0);
       gl.uniformMatrix4fv(u('uStillVP'), false, r.still.vp); }
     gl.uniform1f(u('uStillOn'), s ? 1 : 0);
-    const sc = r.screen && r.screen.canvas ? screenTexture(r.key, r.screen) : null;
+    const sc = r.screen && (r.screen.canvas || r.screen.tex) ? screenTexture(r.key, r.screen) : null;
     for (const p of h.parts) {
       if (p.glass) continue;
       usePart(p);

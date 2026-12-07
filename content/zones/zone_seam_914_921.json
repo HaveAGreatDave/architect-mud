@@ -1,23 +1,26 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "A sheet of ice slides off a pipe on the Frosthouse wall and smashes in the road.",
+    "A tank on the Frosthouse wall pings as it cools."
+  ],
+  "ambient_theme": "city",
   "color": "#b5744a",
-  "description": "Thin grass on red dirt, with a dry ditch along one side. Nobody has decided what goes here yet.",
+  "description": "The sidings behind the Frosthouse's south wall. A rank of rusted spherical tanks stands on legs along the wall, each one weeping brown streaks down its side. The gravel under them is white with frost.",
   "exits": {
     "east": "zone_district_914_921",
-    "north": "zone_seam_914_920",
     "south": "zone_seam_914_922",
     "west": "zone_district_913_925"
   },
   "flags": {
-    "district": "halcyon_fields",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 914,
   "grid_y": 921,
   "grid_z": 0,
   "id": "zone_seam_914_921",
   "map_id": "map_world",
+  "name": "The Sidings",
   "parent_zone": null
 }

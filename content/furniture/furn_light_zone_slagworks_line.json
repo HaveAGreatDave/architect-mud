@@ -1,0 +1,11 @@
+{
+  "description": "Strip lights along the conveyor, the tubes yellow with age.",
+  "flags": {},
+  "id": "furn_light_zone_slagworks_line",
+  "light_type": "overhead",
+  "lumen_output": 4000,
+  "name": "the line lights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_slagworks_line"
+}

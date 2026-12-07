@@ -384,6 +384,84 @@ lexical word list — which would have to be invented rather than derived. CLOTH
 already `AO` in both accents. Accent support is therefore three rules deep: rhoticity
 (with linking), flapping, BATH, plus GOAT.
 
+### North West English (`nw`)
+
+A fourth accent, fitted to James's reading of [the British script](../data/voice/rp-recording-script.md)
+(2026-12-05): Manchester and Lancashire, not RP. `match.mjs` only knows ORACLE's own script, so the
+clips from `cut.py` were labelled by hand: Part 1's 60 clips are its 20 words three times in order,
+and Part 2's were aligned to its 69 words by spelling, which puts a misheard "Saint Graf" back on
+"grass". `analyze.py` measured the second voiced run of each. `tools/voice-fit/render-nw.mjs`
+says the same kind of words in any accent for the same measure.
+
+`applyNW` keeps RP's rhoticity and linking-r and leaves out the flap and the base-vowel mix
+(`isBritish`). Then STRUT is FOOT's `UH`, TRAP and BATH are one open `AEN`, `AA` is a short
+rounded `LOTN` (START, before R, is `AAN`), `AO` is `LOTN` before F, TH, S, G and NG
+(CLOTH) and a close `AON` elsewhere, and GOOSE, GOAT, FACE, NURSE, PRICE and MOUTH swap for
+`UWN`, `OWN`, `EYN`, `ERN`, `AYN` and `AWN`. SQUARE, `EH` before a dropped R, is a long
+`EHN`. The new vowels are on `NET_OWN_VOWEL`, so the controllers' GA habits don't pull them
+back; each controller file's `alias` names its nearest GA vowel for the context it reads.
+
+Against James on 37 words, mean F1/F2 distance (relative) was 0.26 in `nw` and 0.33 in `rp`.
+The vowels' starts and ends were then fitted to his at 20, 50 and 80% of each vowel: render
+the script's words in `nw`, measure them with `analyze.py` as he was measured, and move each
+vowel's `f` and `to` toward his, four damped rounds. That took the mean gap from 9% to 6%.
+Three numbers ran past what a mouth does to make up for the measure (LOT's F2, SQUARE's F2,
+GOOSE's F1) and are capped.
+
+Three consonant rules came from Part 2's "T between vowels" and "Yoo" lines. He releases a
+t between vowels with a short hiss ("water", "butter"), so there's no flap, but "little" and
+"bottle" had no release at all: `T` before a word-final `AX L` is `TQ`. He keeps the yod in
+"tune", "new", "duke" and "Tuesday", so `yodWord` adds `Y` after T, D or N before `UW`, on
+the word lookup, where the spelling is there: u, ew or eu, never "too" or "do". And an
+unstressed `ER` is a schwa ("water"); only a stressed one is NURSE. RP takes both of these
+too: before, it said "toon" and ended "water" on `ERR`.
+
+The tune is fitted too: speaking `nw` scales a voice's `lilt` by 1.5, its `decl` by 0.7 and the
+nuclear fall by 0.3 (`NW_TUNE`), since James rises higher and falls less at a line's end than
+the stock voice. On Parts 3 and 5 that took the RMS gap of the pitch percentiles from 1.59
+to 1.00 semitones. Its pace is his too: `speed` ×1.04 and `pause` ×1.45 (also `NW_TUNE`) make the
+script's passage take 58.0 s with 12.9 s of pauses, as his reading does. NIGEL, the dressing gantry, speaks it. Measured by Whisper's word error on his lines and 13
+everyday sentences, he was 45% in `nw` against 31% in RP and 25% in GA. Three changes took
+`nw` to 33%, level with RP at the same pace: GOAT glides back (his letter O in Part 4) where the
+words' forward glide was heard as GOOSE; `NW_TUNE`'s swing is halved (lilt 1.25, decl 0.85,
+nucFall 0.5); and NIGEL speaks at 1.35, not his rolled 1.73. The errors left are the same in
+every accent.
+
+### Nasals rang like an /l/
+
+A phone recogniser (wav2vec2, espeak phones) on "Say ___ now." heard "now" as "lau" in 37 of 39
+clips: /m n ŋ/ had a zero and wider bands but F2 and up rang at a vowel's level, which is what an
+/l/ is. A real nasal is a murmur, F1 and little above it. `TUNING.nasalMurmur` (0.85) turns the
+worklet's `closure` (the F1-only path a voiced stop's bar uses) most of the way on through a nasal.
+The n came back in 33 of 39, and Whisper's word error over 18 lines fell from 32% to 20% for
+NIGEL and from 55% to 41% for a rolled GA voice. The node-graph fallback has no `closure` and is
+unchanged.
+
+Word-final /p b k g/ were heard as /t/. Two changes help a little (NIGEL's word error 20.2% to
+18.7%): `TUNING.vcTrans` (0.6) glides a vowel toward the next stop's locus over its last 50 ms
+while still voiced, where before the formants moved only after the voice was cut, and
+`TUNING.finalAsp` (0.4) shortens a stop's breath when no vowel follows. A final velar's burst
+now follows the vowel before it, not a fixed 2400 Hz. The recogniser still hears most final
+/p k b g/, and /k g/ before a vowel too, as /t/, so the bursts themselves were the next lead.
+
+They were bright. The burst's noise band was set at the release, and over the 5 ms tracks it
+glided there from the sound before, often an /s/ at 5 kHz: a /k/ meant at 1.4 kHz peaked near
+2.7, which is a /t/. The band is now set in the closure's silence, so a velar burst is compact
+round the vowel's F2. It also sat 26 dB under its vowel, so `TUNING.burstVel` (2.5) and
+`velBd` (1.4) make the velar burst louder and longer and `burstLab` (1.5) lifts the labial one.
+NIGEL's word error, with the three controllers loaded as the game loads them, went from 18.7%
+to 15.5%; a rolled GA voice's held at about 15%. The recogniser on 33 single words is too noisy
+to show it.
+
+The fricatives were each too faint for their kind. /ʃ/ sat level with /s/ when it is the loudest
+fricative; onset /z/ had almost no voice under it; /h/ was quiet; and a run-on /ð/ had no hiss,
+only voice 4 dB under the vowel. `TUNING.shLevel` (1.8), `zVoice` (2), `hLevel` (1.8) and
+`dhHiss` (2) lift each. The 18 lines hardly use them, so `nigel-wer.mjs` has a set of ten
+fricative lines (`FRIC=1`): Whisper's word error there went from 47% to 38% for NIGEL and from 59%
+to 50% for a rolled GA voice, and the 18 lines didn't get worse. Going past those values didn't
+help. The rest of the errors on those lines are stops and nasals again ("chips" as "chicks",
+"vicar" as "maker").
+
 ### Creak was erasing the terminal contour
 
 A line ending in an ellipsis is supposed to sag rather than land, and the terminal target
@@ -935,6 +1013,13 @@ instead of it (the swing still landed on the same body), and the incoming side i
 `enemy`/`npc`/`pvp` — `strike` is excluded because it's the shared `applyStrikeToPlayer` path that
 demolition, psionics and mutation organs all route through, and each of those already makes its own
 noise.
+
+**A live weapon** is heard on top of the blow. An enemy whose `flags.attack_sfx` is `electric` (the
+Clonejackers' welding irons) puts `sfx` on the hit it lands, and the incoming observer sends `shockCue`
+from [electric-sfx.js](../client/shared/electric-sfx.js) after the material sound: a CC0 zap recording
+over a synth stand-in, the bigger recordings on a crit. The same file's `sparkCue` is the crackle GLASS
+plays from a Clonejacker's hands as its `wireSpark` idle touches the leads (`wireSparkSound` in
+windshield.js), once per touch and only within 22 m.
 
 Deliberately **not** separate generators: `fry_crackle` is `sizzle` at high heat; `whisk` is `stir`
 with high-frequency movement; metal/ceramic/wood resonance are `impact` with a surface. Reuse over

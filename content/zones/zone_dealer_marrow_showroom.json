@@ -7,7 +7,7 @@
   "ambient_theme": "indoors",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "A white floor under a high ceiling, with glass on two sides. Four hover cars stand on low turntables, one from each maker, each ringed in its maker's colour. The sales desk is at the back, beside the glass lift, <b>in</b>, which goes up to the roof of Marrow Street Parking next door, where the cars wait. Marrow Street is <b>south</b> through the glass doors.",
+  "description": "A white floor under a high ceiling, with glass on two sides. Two turntables stand by the glass, a hover car on one and a hover bike on the other, each ringed in its maker's colour, with plenty of floor left between them. The sales desk is at the back, beside the glass lift, <b>in</b>, which goes up to the roof of Marrow Street Parking next door, where the cars wait. Marrow Street is <b>south</b> through the glass doors.",
   "exits": {
     "down": "zone_util_zone_dealer_marrow_showroom",
     "south": "zone_district_912_908",
@@ -49,7 +49,7 @@
             "y": 4.2
           },
           {
-            "along": -4.23,
+            "along": -0.36,
             "emblem": "brakk",
             "font": "Black Ops One",
             "h": 0.24,
@@ -58,22 +58,8 @@
             "plateHex": "#1a1d22",
             "shape": "chamfer",
             "style": "badge",
-            "sub": "WOLVERINE",
+            "sub": "HEDGEHOG",
             "text": "BRAKK",
-            "wall": "back",
-            "y": 2.9
-          },
-          {
-            "along": 4.5,
-            "case": "none",
-            "emblem": "vex",
-            "font": "Tilt Neon",
-            "frame": "tube",
-            "h": 0.3,
-            "hex": "#ff6ed6",
-            "style": "neon",
-            "sub": "Hornet",
-            "text": "Vex",
             "wall": "back",
             "y": 2.9
           },
@@ -161,30 +147,11 @@
           "h": 0.14,
           "r": 2.16,
           "turn": -25
-        },
-        {
-          "at": [
-            -4.23,
-            7.38
-          ],
-          "bay": "c",
-          "h": 0.14,
-          "r": 2.16,
-          "turn": 15
-        },
-        {
-          "at": [
-            4.5,
-            7.65
-          ],
-          "bay": "d",
-          "h": 0.14,
-          "r": 2.16,
-          "turn": 60
         }
       ],
       "doors": {
-        "south": 5.58
+        "south": 5.58,
+        "in": 2.1
       },
       "face": 180,
       "finish": "fine",

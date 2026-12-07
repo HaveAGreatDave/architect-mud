@@ -166,6 +166,9 @@ export function narrateBaseball(c) {
     ? { overlayType: 'sportsfx', kind: 'worldseries', final: sportMod.season?.finalName || 'Final', away: away.name, home: home.name, awayRecord, homeRecord, duration: 4.6 }
     : null;
   say(pick(...(ws ? ['worldseries.matchup', 'matchup.records', 'matchup'] : (hasRecords ? ['matchup.records', 'matchup'] : ['matchup']))), gameTok, pregameBug, muGraphic);
+  // the season's storyline about either club (sports/highlight-show.js), the same one the show tells
+  const boothSay = (lines, sb) => { for (const l of lines || []) say(l.text, {}, sb, l.graphic || null); };
+  boothSay(c.booth?.pre, pregameBug);
   c.desk?.('open', null, pregameBug);
   // and the desk throws to the booth: the two men calling it, on camera in the press box
   c.desk?.('booth_open', null, pregameBug);
@@ -315,7 +318,11 @@ export function narrateBaseball(c) {
   for (const h of regHalves) {
     // the stretch is the game's one break: the desk has it before the bottom of the seventh
     // (the booth sends it there first)
-    if (h.start.inning === 7 && h.start.half === 'bottom') { c.desk?.('booth_break', h.start, beatBug(h.start)); c.desk?.('break', h.start, beatBug(h.start)); }
+    if (h.start.inning === 7 && h.start.half === 'bottom') {
+      c.desk?.('booth_break', h.start, beatBug(h.start)); c.desk?.('break', h.start, beatBug(h.start));
+      // the stretch is the one break, so the booth goes round the league in it (highlight-show.js)
+      for (const b of c.booth?.breaks || []) boothSay(b, beatBug(h.start));
+    }
     say(pick(`half.${h.start.half}`, 'half'), beatTok(h.start), beatBug(h.start), null, halfGameday(h.start));
     bank += 1.5 * share - 6;
     // a new man on the mound for the half (sim v5): who he is, before anything else
@@ -489,6 +496,7 @@ export function narrateBaseball(c) {
   // A final has the champions instead, where the booth says how they won it over the celebration.
   if (ws && winName) champions();
   else c.desk?.('booth_end', 'end', finalBug);
+  if (!ws) boothSay(c.booth?.end?.(winName), finalBug);
   c.desk?.('close', 'end', finalBug);
   const outroId = c.lastId();
   say(pick(...(ws ? ['worldseries.outro', 'outro'] : ['outro'])), finalTok, finalBug);

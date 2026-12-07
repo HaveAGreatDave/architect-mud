@@ -1,0 +1,28 @@
+{
+  "description": "A board of shift rotas, three shifts a day and every day of the week, names written in and crossed out in different pens.",
+  "flags": {
+    "aliases": [
+      "rota",
+      "board",
+      "rotas",
+      "shift board"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        2.4,
+        0.2,
+        1.6
+      ],
+      "form": "shelves"
+    },
+    "spot": {
+      "along": 3,
+      "wall": "right"
+    }
+  },
+  "id": "furn_slagworks_rota",
+  "name": "the rota board",
+  "object_type": "decoration",
+  "zone_id": "zone_slagworks_office"
+}

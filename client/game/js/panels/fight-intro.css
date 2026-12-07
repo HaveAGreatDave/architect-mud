@@ -1,0 +1,24 @@
+/* The fight's opening shot (fight-intro.js): bars slide in top and bottom, the line along the bottom one. */
+.fight-intro { position: absolute; inset: 0; pointer-events: none; z-index: 40; }
+.fight-intro .fi-bar {
+  position: absolute; left: 0; right: 0; height: 12vh; background: #000;
+  transition: transform 0.4s ease-out;
+}
+.fight-intro .fi-top { top: 0; transform: translateY(-100%); }
+.fight-intro .fi-bot { bottom: 0; transform: translateY(100%); display: flex; align-items: center; justify-content: center; }
+.fight-intro.on .fi-top, .fight-intro.on .fi-bot { transform: none; }
+.fight-intro .fi-cap {
+  max-width: min(80vw, 900px); text-align: center; color: #eee;
+  font: 600 clamp(15px, 2.2vh, 24px)/1.3 var(--mono, monospace);
+  opacity: 0; transform: translateY(6px); transition: opacity 0.3s, transform 0.3s;
+}
+.fight-intro.cap .fi-cap { opacity: 1; transform: none; }
+.fight-intro .fi-who { display: block; color: var(--accent, #c33); text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.7em; margin-bottom: 0.2em; }
+.fight-intro:not(.said) .fi-cap { font-style: italic; font-weight: 400; opacity: 0.85; }
+.fight-intro .fi-skip {
+  position: absolute; right: 16px; top: calc(12vh + 8px); font: 11px var(--mono, monospace); color: #fff;
+  opacity: 0; transition: opacity 0.4s;
+}
+.fight-intro.on .fi-skip { opacity: 0.45; }
+/* the fight HUD keeps out of the shot */
+body:has(.fight-intro.on) #foot-combat { visibility: hidden; }

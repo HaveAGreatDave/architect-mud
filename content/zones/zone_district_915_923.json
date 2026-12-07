@@ -1,8 +1,11 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "A drop hammer lands inside the Press. The ground jumps, and every tin roof along the fence rattles.",
+    "The whole lane shakes when the hammers land. Grit runs down the face of the wall."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Grass along the foot of the Curtain, the hard light humming a few feet off. The waste beyond it is red and flat to the hills.",
+  "description": "The bottom of Ladle Lane, against the south wall. The lane stops at the wall. The Press's slag ground is east and the scrap heap behind Salvage Rites is west.",
   "exits": {
     "east": "zone_district_916_923",
     "north": "zone_district_915_922",
@@ -10,14 +13,16 @@
   },
   "flags": {
     "curtain": true,
-    "district": "residential",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "street_life": true,
+    "terrain": "road"
   },
   "grid_x": 916,
   "grid_y": 923,
   "grid_z": 0,
   "id": "zone_district_915_923",
   "map_id": "map_world",
+  "name": "Ladle Lane",
   "parent_zone": null
 }

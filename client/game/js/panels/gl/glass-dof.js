@@ -6,6 +6,7 @@
 import { FULL_VS, FOCUS_FS, LENS_FS } from './room-dof.js';
 import { layerProgram } from './programs.js';
 import { texture2D } from './core/texture.js';
+import { target } from './core/target.js';
 
 // a distance in metres the lens holds instead of autofocusing on the middle of the picture (0: autofocus). Set by
 // whatever is the subject of the shot, the X-90 in your hand (freelook-view.js owHeldPodium), and cleared when it's gone.
@@ -32,12 +33,10 @@ export function createGlassDof(gl, { phone = false } = {}) {
   let out = null, W = 0, H = 0, last = 0, broken = false;
   function size(w, h) {
     if (out && w === W && h === H) return true;
-    if (out) { gl.deleteFramebuffer(out.fb); gl.deleteTexture(out.t); out = null; }
-    const t = tex(gl.RGBA16F, gl.HALF_FLOAT, gl.RGBA, w, h), fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    if (!ok) { gl.deleteFramebuffer(fb); gl.deleteTexture(t); broken = true; console.warn('[glass] no depth of field: the target would not build'); return false; }
-    out = { t, fb }; W = w; H = h;
+    // a half-float colour target (core/target.js); null where the device can't draw into one
+    if (!out) out = target(gl, { w, h, float: true });
+    if (!out || !out.resize(w, h)) { out?.dispose(); out = null; broken = true; console.warn('[glass] no depth of field: the target would not build'); return false; }
+    W = w; H = h;
     return true;
   }
   return {
@@ -59,7 +58,7 @@ export function createGlassDof(gl, { phone = false } = {}) {
       gl.uniform1f(FOCUS.u('uFix'), fixM); gl.uniform2f(FOCUS.u('uAt'), 0.5, 0.5);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       ft.reverse(); ff.reverse();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.viewport(0, 0, W, H);
+      out.bind();
       gl.useProgram(LENS.p);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scene);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, depth);
@@ -77,10 +76,10 @@ export function createGlassDof(gl, { phone = false } = {}) {
       gl.bindVertexArray(null);
       for (const u of [2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return out.t;
+      return out.tex;
     },
     dispose() {
-      if (out) { gl.deleteFramebuffer(out.fb); gl.deleteTexture(out.t); out = null; }
+      if (out) { out.dispose(); out = null; }
       for (const f of ff) gl.deleteFramebuffer(f); for (const t of ft) gl.deleteTexture(t);
       gl.deleteVertexArray(vao); gl.deleteProgram(FOCUS.p); gl.deleteProgram(LENS.p);
     },

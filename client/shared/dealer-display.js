@@ -1,7 +1,7 @@
 // THE HOVER CAR DEALERSHIP'S DISPLAY: which car stands on which bay.
 //
 // One table for every place a dealership shows its cars: the GLASS arm (`vtol_dealer` in
-// client/game/js/panels/glass/models/dealership.js: four turntables behind the glass and the car
+// client/game/js/panels/glass/models/dealership.js: two turntables behind the glass and the car
 // on the pylon) and the showroom in ROOM (`flags.room.display`, drawn by panels/room-hoist.js). The makers
 // and their cars are docs/proposals/hover-cars.md; the building is docs/proposals/vtol-dealership.md.
 //
@@ -20,17 +20,16 @@ export const DEALER_CARS = {
   merlin:  { cls: 'merlin', metres: 4.6, livery: { base: '#b2162a', trim: '#ece8e0', finish: 'gloss', pattern: 'factory', variant: 'rosso' } },
   wraith:  { cls: 'wraith', metres: 4.9, livery: { base: '#163e2c', trim: '#ece2cc', finish: 'gloss', pattern: 'factory', variant: 'racing' } },
   wolverine: { cls: 'wolverine', metres: 4.7, livery: { base: '#e25c16', trim: '#101012', finish: 'gloss', pattern: 'factory', variant: 'orange' } },
+  hedgehog: { cls: 'hedgehog', metres: 3.0, livery: { base: '#5c623e', trim: '#4a5034', finish: 'satin', pattern: 'factory' } },
   hornet:   { cls: 'hornet', metres: 4.0, livery: { base: '#96d6ba', trim: '#f0ece0', finish: 'gloss', pattern: 'factory', variant: 'mint' } },
 };
 
-// The four bays, one per maker, in the order the badges run along the roof edge. `line` is the
-// maker's light line (its cabin's, hover-cars.md), which is the colour of its badge and of the ring
-// round its turntable.
+// Two bays by the front glass, one car and one bike, so the back of the floor is clear for the
+// kiosk and the lift. `line` is the maker's light line (its cabin's, hover-cars.md), which is the
+// colour of its badge and of the ring round its turntable.
 export const DEALER_BAYS = [
   { where: 'a', maker: 'Corvane', mark: 'C', line: [168, 150, 255], car: 'merlin' },
-  { where: 'b', maker: 'Castellan', mark: 'C', line: [84, 226, 208],  car: 'wraith' },
-  { where: 'c', maker: 'Brakk',  mark: 'B', line: [214, 232, 255], car: 'wolverine' },
-  { where: 'd', maker: 'Vex',   mark: 'V', line: [255, 110, 214], car: 'hornet' },
+  { where: 'b', maker: 'Brakk',  mark: 'B', line: [214, 232, 255], car: 'hedgehog' },
 ];
 // The car on the pylon outside: whichever the dealership is showing off.
 export const DEALER_PYLON = 'merlin';
@@ -49,8 +48,6 @@ export const DEALER_PLAN = {
   tables: {
     a: { at: [-0.255, 0.215], nose: [-0.50, 0.866] },
     b: { at: [0.020, 0.215], nose: [0.42, 0.908] },
-    c: { at: [0.235, -0.050], nose: [-0.26, 0.966] },
-    d: { at: [-0.250, -0.065], nose: [-0.866, 0.50] },
   },
 };
 

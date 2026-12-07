@@ -2,7 +2,7 @@
   "a": "zone_mq_cherry_floor",
   "b": "zone_mq_cherry_vip",
   "blocked": false,
-  "dir": "north",
+  "dir": "up",
   "id": "conn_mq_cherry_floor_north_j1eq",
   "lockable": true,
   "one_way": false

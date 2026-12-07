@@ -748,6 +748,39 @@ export default async function regress({ check, run, getPlayer }) {
     check('desk: the show names the next game', !next || says.some((nd) => /says, "Next up/.test(nd.text)));
     check('desk: the slate announcers host it, a line each', says[0].speaker === 'Chip Vega' && says[1].speaker === hk.announcer && says.every((nd) => nd.text.startsWith(`${nd.speaker} says, "`)) && mag._deskHosts.length === 2, says.slice(0, 2).map((nd) => nd.speaker).join(', '));
     check('desk: the show is a loop of whole lines', mag._loopMs === says.length * 20000 && says.length >= 3, String(mag._loopMs));
+    // ── the highlight shows (sports/highlight-show.js): each league's own show, back to back
+    {
+      const defOf = (sp) => JSON.parse(JSON.parse(readFileSync(new URL(`../../content/media_graphics/${sp === 'hockey' ? 'mag_sin_bin' : 'mag_dead_reckoning'}.json`, import.meta.url), 'utf8')).content);
+      const hs = _test.assembleHighlightShows(both, [games[0]], games[0], fake, defOf);
+      const lines = Object.values(hs?.nodes || {}).filter((nd) => nd.type === 'say').map((nd) => nd.data);
+      check('shows: both leagues get their own show, one after the other', hs?._shows?.length === 2 && hs._shows.map((x) => x.name).sort().join('|') === 'Dead Reckoning|The Sin Bin', JSON.stringify(hs?._shows));
+      check('shows: the finished game is read with its card', lines.some((nd) => nd.graphic?.page === 'final' && nd.scorebug?.status === 'FINAL'));
+      check("shows: every line is somebody's and nothing is left unfilled", lines.length > 10 && lines.every((nd) => nd.speaker && nd.text.startsWith(`${nd.speaker} says, "`) && !/\{\w+\}/.test(nd.text)), lines.find((nd) => /\{\w+\}/.test(nd.text))?.text || '');
+      check('shows: the loop is the sum of its lines', hs._loopMs === lines.reduce((t, nd) => t + nd.holdMs, 0));
+      check('shows: the programme name follows the show on air', _test.highlightShowAt(hs, 1) === hs._shows[0].name && _test.highlightShowAt(hs, (hs._shows[1].from + 1000) / 1000) === hs._shows[1].name);
+      check('shows: a sport with no show falls back to the plain desk', _test.assembleHighlightShows(both, [games[0]], games[0], fake, () => null) === null);
+      const { seasonStorylines, storylineFor, tidy } = await import('./sports/highlight-show.js');
+      const T = ['A', 'B', 'C', 'D'], res = [];
+      for (let i = 0; i < 6; i++) res.push({ a: 'A', h: T[1 + (i % 3)], as: 5, hs: 1 });
+      res.push({ a: 'B', h: 'C', as: 2, hs: 3 }, { a: 'C', h: 'B', as: 1, hs: 2 }, { a: 'B', h: 'C', as: 4, hs: 3 });
+      const rows = T.map((t) => { const f = res.filter((r) => r.a === t || r.h === t), w = f.filter((r) => (r.a === t ? r.as > r.hs : r.hs > r.as)).length; return { team: t, wins: w, losses: f.length - w }; }).sort((x, y) => y.wins - x.wins);
+      const st = seasonStorylines('baseball', rows, res);
+      check('shows: a club on a run is a storyline', st.some((x) => x.key === 'hot' && x.clubs[0] === 'A'), st.map((x) => x.key).join(','));
+      check('shows: two clubs that keep it close are a rivalry', st.some((x) => x.key === 'rivalry' && x.clubs.includes('B') && x.clubs.includes('C')));
+      check("shows: the booth gets the storyline about tonight's clubs", storylineFor('baseball', rows, res, 'A', 'D')?.clubs.includes('A'));
+      {
+        const { boothSegments } = await import('./sports/highlight-show.js');
+        const seg = boothSegments({ def: defOf('baseball'), sport: 'baseball', analyst: 'Dusty Merriman', away: 'A', home: 'D', rows, results: res,
+          today: [{ game: { away: { name: 'B' }, home: { name: 'C' }, awayScore: 2, homeScore: 4 } }], upcoming: [{ away: 'B', home: 'D', when: 'today at 18:00' }], key: '1' });
+        const all = [...seg.pre, ...seg.breaks.flat(), ...seg.end('A'), ...seg.end('D')];
+        check("booth: the show's story comes into the game before the first pitch", seg.pre.some((l) => l.text.includes('A') && l.graphic?.page === 'story'));
+        check("booth: the break goes round the league with the day's other finals", seg.breaks[0]?.some((l) => l.graphic?.page === 'final' && l.graphic.label === 'AROUND THE LEAGUE'));
+        check('booth: the end says what the result did to the streak', seg.end('A').some((l) => /seven/i.test(l.text)) && seg.end('D').some((l) => /six/.test(l.text)));
+        check('booth: no line has a token left in it', all.every((l) => !/\{\w+\}/.test(l.text)), all.find((l) => /\{\w+\}/.test(l.text))?.text || '');
+      }
+      check('shows: one of anything is singular and sentences start with a capital', tidy('one games today. two goals') === 'One game today. Two goals');
+    }
+
     // big plays come from the facts, never a new sim
     const hat = { away: { name: 'A' }, home: { name: 'B' }, awayScore: 3, homeScore: 0, beats: [1, 2, 3].map((k) => ({ type: 'goal', section: '1st', shooter: 'Gus Hale', teamName: 'A', awayScore: k, homeScore: 0 })) };
     const hkSlot = games.find((s) => _test.slateHasGame(hk, s));

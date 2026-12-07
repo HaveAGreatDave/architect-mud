@@ -11,6 +11,7 @@
 // thin delegates to a default instance bound to `#tv-panel`, so dispatch.js and
 // initTvPanel() keep working exactly as before.
 
+import { hostGL } from './gl/core/host.js';
 import { sendCmdSilent, sendRaw } from '../net.js';
 import { renderMarkup } from '../markup.js';
 import { cphlMark, cphlLockup } from './cphl-brand.js';
@@ -239,7 +240,7 @@ export function createTvView(root, opts = {}) {
   // `opts.stage.onFrame(host)` hears each frame, for a surface that copies its page (room-tv.js).
   // A speaker the stage wasn't given (asked between shows, or before they came on) gets the cast asked for
   // again, once a name a programme, so a real stranger can't restart the picture every line.
-  const stageOpts  = { inset: chassis === 'wall' ? '0' : null, onFrame: opts.stage?.onFrame || null,
+  const stageOpts  = { inset: chassis === 'wall' ? '0' : null, onFrame: opts.stage?.onFrame || null, gl: opts.stage?.gl || null,
     onStranger: (name) => { if (_stageAsked.has(name)) return; _stageAsked.add(name); sendRaw({ type: 'tv_stage', channel: _tvActiveChannelId }); } };
   const wantStage  = () => !!opts.stage?.always || stageWanted();
 
@@ -955,6 +956,8 @@ export function createTvView(root, opts = {}) {
       if (overlay.kind === 'pregame') { _applyPregame(overlay); return; }
       // ...and so does the final's package, which comes after it
       if (overlay.kind === 'package') { _applyPackage(overlay); return; }
+      // ...and the highlight shows' cards, which have no field under them
+      if (overlay.kind === 'show') { _applyShow(overlay); return; }
       // "Live from" the park: with the sub-screen open (or opening, on the same line's payload) the
       // view flies in and letters it itself, so the full-screen card is only for a set without it
       if (overlay.kind === 'live' && _gamedayOpen) return;
@@ -1235,7 +1238,11 @@ export function createTvView(root, opts = {}) {
     // (the tablet hands over the set itself as the root)
     // (the set's own corner has full screen, so the view draws no button of its own: false)
     const fullscreen = false, onTv = true;
-    _gamedayView = want === 'hockey' ? createRinkView(_gamedayBox, { commentary: _commentary, fullscreen, onTv, ...live, ...opts.gameday }) : createGrandstandView(_gamedayBox, { station: _networkLabel() || _stationName, commentary: _commentary, fullscreen, ...live, ...opts.gameday });
+    // ⚠ ON GLASS'S CONTEXT (gl-core.md phase 6 step 5): a set of its own (not the wall's, which hands its context in
+    // opts.gameday) draws the game on GLASS's context and shows it on its canvas, so the TV makes no context of its own
+    // while GLASS is up. With no GLASS, hostGL() is null and the view makes its own as before.
+    const lend = opts.gameday?.gl ? null : { gl: () => hostGL(), present: true };
+    _gamedayView = want === 'hockey' ? createRinkView(_gamedayBox, { commentary: _commentary, fullscreen, onTv, ...live, ...lend, ...opts.gameday }) : createGrandstandView(_gamedayBox, { station: _networkLabel() || _stationName, commentary: _commentary, fullscreen, ...live, ...lend, ...opts.gameday });
     return _gamedayView;
   }
   // Take the mounted view out of the page and keep it for its sport's next game.
@@ -2120,6 +2127,26 @@ export function createTvView(root, opts = {}) {
     else if (said) _pregameCaption(said);
     if (_fxTimer) clearTimeout(_fxTimer);
     _fxTimer = setTimeout(_clearSportsFx, (fx.duration || 30) * 1000);
+  }
+
+  // ── the highlight shows (tv-showcard.js) ─────────────────────────────────
+  // KSAB5's studio shows between games: a card per page, with the line read along the bottom.
+  let _showCards = null;
+  function _applyShow(fx) {
+    (_showCards ??= import('./tv-showcard.js')).then((m) => {
+      const host = el('fx');
+      if (!host) return;
+      const rung = state.player?.displayRung;
+      const text = rung === 'textgames' || rung === 'log';
+      const inner = m.showCardHtml(fx, { esc: _esc, crest: _crest, colour: _teamColour }, text);
+      const tag = text ? '' : _networkTag();
+      host.innerHTML = (tag ? `<div class="tv-fx-net">${tag}</div>` : '') + inner;
+      host.className = 'tv-fx-host on fx-pregame fx-show'; _stage?.split(false);
+      _pregameUp = true;
+      if (_lastSpoken && performance.now() - _lastSpoken.at < 4000) _pregameCaption(_lastSpoken.text);
+      if (_fxTimer) clearTimeout(_fxTimer);
+      _fxTimer = setTimeout(_clearSportsFx, (fx.duration || 12) * 1000);
+    }).catch(() => {});
   }
 
   function _pregameCaption(text) {
@@ -3030,6 +3057,16 @@ export function createTvView(root, opts = {}) {
     clearMessages: _clearTvMessages,
     isOpen: () => _tvOpen,
     activeChannelId: () => _tvActiveChannelId,
+    // the park's picture as a texture, when the Gameday view draws on a context it was handed (opts.gameday.gl)
+    parkTexture: () => (_gamedayOpen && _gamedayView?.parkTexture ? _gamedayView.parkTexture() : null),
+    // what the wall TV composites on the GPU: the desk or the stage's set when one is up (opts.stage.gl), else the
+    // park. `cls` is the class of the canvas whose rect it fills on the page.
+    screenFeed() {
+      const sq = _desk?.texture?.() || _stage?.texture?.();
+      if (sq) return { tex: sq.tex, cls: 'sq-canvas' };
+      const park = _gamedayOpen && _gamedayView?.parkTexture ? _gamedayView.parkTexture() : null;
+      return park ? { tex: park, cls: null } : null;
+    },
   };
   _views.add(view);
   return view;

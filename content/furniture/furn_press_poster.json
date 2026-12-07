@@ -1,0 +1,28 @@
+{
+  "description": "A safety poster counting the days without an accident. The number is a piece of card in a slot. Today it says 2.",
+  "flags": {
+    "aliases": [
+      "poster",
+      "safety poster",
+      "sign",
+      "card"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.2,
+        0.1,
+        0.9
+      ],
+      "form": "shelves"
+    },
+    "spot": {
+      "along": 3,
+      "wall": "right"
+    }
+  },
+  "id": "furn_press_poster",
+  "name": "the safety poster",
+  "object_type": "decoration",
+  "zone_id": "zone_press_office"
+}

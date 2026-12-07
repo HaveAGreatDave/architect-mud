@@ -9,24 +9,30 @@
 //
 // It writes the whole row: the graph, the messages and the title card assets. The schedule is a
 // media_channel_playlist file, which this doesn't touch.
+//
+// It also writes the show's direction track, `seq_<broadcast id>`, the first time: a sequence with
+// `airs` set, one beat a line, with the faces and shots read off the script (sequenceFromBsm). The TV's
+// stage follows it as the show airs and reads the script for any line it doesn't have. Polish it in the
+// Broadcast Studio; this never overwrites it unless you pass --retrack.
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { canonicalJson } from './lib.mjs';
 import { actOfLine } from '../../client/shared/npc-acts.js';
 import { ACTOR_ACTS } from '../../client/game/js/panels/actor3d.js';
-import { parseDoc, resolveSet, actNamed } from '../../client/shared/sequence.js';
+import { parseDoc, resolveSet, actNamed, sequenceFromBsm, checkSequence } from '../../client/shared/sequence.js';
 import { MOODS } from '../../client/shared/expressions.js';
 import { checkDress } from '../../client/shared/stage-dress.js';
 import { SET_PIECES } from '../../client/game/js/panels/gl/set-mesh.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const [src, id, setId] = process.argv.slice(2);
+const args = process.argv.slice(2), retrack = args.includes('--retrack');
+const [src, id, setId] = args.filter((a) => !a.startsWith('--'));
 if (!src || !id || !setId) { console.error('usage: build-studio-show.mjs <file.bsm> <broadcast id> <set id>'); process.exit(1); }
 
 const compileBsm = new Function(`${rd('client/devpanel/js/bsm-compiler.js')}; return compileBsm;`)();
-const c = compileBsm(rd(src));
+const c = compileBsm(rd(src).replace(/\r\n/g, '\n'));
 const errs = [];
 if (c.meta.type !== 'scripted') errs.push(`@type is ${c.meta.type}, expected scripted`);
 if (c._debug.unknownDirectives.length) errs.push(`unknown directives: ${c._debug.unknownDirectives.join(' | ')}`);
@@ -55,6 +61,9 @@ else {
   // every stage direction has to be something the body can do on its mark
   const poseOf = {};
   for (const m of Object.values(marks)) for (const who of [].concat(m.for || [])) poseOf[String(who).toLowerCase()] = m.pose || 'stand';
+  // an ANIM's act is done by the person it names, on their own mark, not by whoever spoke last
+  const billingOf = {};
+  for (const n of Object.values(c.broadcastGraph.nodes)) if (n.type === 'npc_anchor' && n.npc_id && n.display) billingOf[n.npc_id] = String(n.display).toLowerCase();
   let who = '';
   for (let nid = c.broadcastGraph._start, seen = new Set(); nid && !seen.has(nid); nid = c.broadcastGraph.nodes[nid]?.next) {
     seen.add(nid);
@@ -70,7 +79,7 @@ else {
       if (n.mark && !/^(standup|seat)$/i.test(n.mark) && !marks[n.mark]) errs.push(`MARK ${name} ${n.mark}: ${setId} has no mark ${n.mark}`);
       if (n.mood && !MOODS.includes(n.mood)) errs.push(`MOOD ${name} ${n.mood}: no such mood`);
       if (n.anim) {
-        const act = actNamed(n.anim), pose = poseOf[who] || 'stand';
+        const act = actNamed(n.anim), pose = poseOf[billingOf[n.npc_id] || who] || 'stand';
         if (!act) errs.push(`ANIM ${name} ${n.anim}: no such act`);
         else if (ACTOR_ACTS[act] && !ACTOR_ACTS[act][pose]) errs.push(`ANIM ${name} ${n.anim}: can't be done ${pose === 'sit' ? 'sitting' : 'standing'}`);
       }
@@ -102,4 +111,19 @@ for (const a of c.assets) {
   const prev = fs.existsSync(g) ? JSON.parse(fs.readFileSync(g, 'utf8')) : {};
   fs.writeFileSync(g, canonicalJson({ content: a.content, created_at: prev.created_at || row.updated_at, description: prev.description || '', id: a.id, name: a.name, tags: prev.tags || [], type: a.type, updated_at: row.updated_at }));
 }
-console.log(`ok ${id}: ${Object.keys(c.broadcastGraph.nodes).length} nodes, ${c.actorIds.length} actors, ${c.assets.length} asset(s)`);
+// the direction track: each role on the mark kept for its billed name, checked on the set like any sequence
+const trackId = `seq_${id}`, trackFile = path.join(ROOT, `content/media_graphics/${trackId}.json`);
+let trackNote = 'track kept';
+if (retrack || !fs.existsSync(trackFile)) {
+  const seq = { ...sequenceFromBsm(c, { id: trackId, set: setId }), airs: id };
+  for (const r of Object.values(seq.roles)) {
+    const m = Object.entries(set.marks || {}).find(([, v]) => [].concat(v.for || []).some((x) => String(x).toLowerCase() === String(r.label).toLowerCase()));
+    if (m) r.mark = m[0];
+  }
+  const bad = checkSequence(seq, set);
+  if (bad.length) { for (const e of bad) console.error(`x ${trackId}: ${e}`); process.exit(1); }
+  const prev = fs.existsSync(trackFile) ? JSON.parse(fs.readFileSync(trackFile, 'utf8')) : {};
+  fs.writeFileSync(trackFile, canonicalJson({ content: JSON.stringify(seq, null, 1), created_at: prev.created_at || row.updated_at, description: prev.description || `${c.meta.name}: the direction the TV's stage follows`, id: trackId, name: `${c.meta.name}: direction`, tags: prev.tags || [], type: 'sequence', updated_at: row.updated_at }));
+  trackNote = `track ${trackId}: ${seq.beats.length} beats`;
+}
+console.log(`ok ${id}: ${Object.keys(c.broadcastGraph.nodes).length} nodes, ${c.actorIds.length} actors, ${c.assets.length} asset(s), ${trackNote}`);

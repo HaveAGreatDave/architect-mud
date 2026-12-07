@@ -20,8 +20,9 @@
 // Pure: no DOM, no GL. The client, the server (plugins/broadcast/sequences.js), the Studio and the
 // gate (scripts/shapes/sequence.mjs) all run it.
 
-import { actOfLine, NPC_ACTS } from './npc-acts.js';
+import { actOfLine, NPC_ACTS, moodOfLine, moodOfSpeech } from './npc-acts.js';
 import { propPoint, checkDress } from './stage-dress.js';
+import { checkPose } from './pose-keys.js';
 import { MOODS } from './expressions.js';
 
 export const SEQ_FORMAT = 1;
@@ -510,17 +511,21 @@ export function cameraOf(text) {
 // after it ('neutral' clears it); ANIM is a beat of that act.
 export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
   const nodes = compiled?.broadcastGraph?.nodes || {}, roles = {}, names = {}, beats = [];
-  const roleOf = (npc) => {
+  // a role is labelled with the name it airs under (`@billing`), so the live stage can find it by name too
+  const roleOf = (npc, billed = '') => {
     if (!npc) return '';
-    if (!names[npc]) { const r = 'abcdefgh'[Object.keys(names).length] || `p${Object.keys(names).length}`; names[npc] = r; roles[r] = { mark: r, label: npc.replace(/^npc_/, '').replace(/_/g, ' '), npc }; }
+    if (!names[npc]) { const r = 'abcdefgh'[Object.keys(names).length] || `p${Object.keys(names).length}`; names[npc] = r; roles[r] = { mark: r, label: billed || npc.replace(/^npc_/, '').replace(/_/g, ' '), npc }; }
+    else if (billed && roles[names[npc]].label !== billed) roles[names[npc]].label = billed;
     return names[npc];
   };
   let shot = { cam: 'cam1', frame: 'wide', move: 'none' }, speaker = '', pending = [], n = 0, cut = 'cut';
-  const moods = {}, acted = new Set(), props = new Set();
-  let dress = [];
+  const moods = {}, after = {}, acted = new Set(), props = new Set();
+  // a beat's faces: the MOODs on, with this beat's own laid over them
+  const faceWith = (role, m) => (m && role ? { face: { ...moods, [role]: m } } : {});
+  let dress = [], screens = null;
   // a snap or a whip happens once, on the beat after its CAM line; the lines after it hold the shot still
   const SETTLE = { snap: 'none', whip: 'none', jolt: 'none', drop: 'floor' };
-  const push = (b) => { for (const r of Object.keys(b.act || {})) acted.add(r); if (b.say?.role) acted.add(b.say.role); beats.push({ id: `b${++n}`, shot: { ...shot, cut }, gfx: pending, ...(Object.keys(moods).length ? { face: { ...moods } } : {}), ...(dress.length ? { dress } : {}), ...b }); pending = []; dress = []; cut = 'cut'; if (SETTLE[shot.move]) shot = { ...shot, move: SETTLE[shot.move] }; };
+  const push = (b) => { for (const r of Object.keys(b.act || {})) acted.add(r); if (b.say?.role) acted.add(b.say.role); beats.push({ id: `b${++n}`, shot: { ...shot, cut }, gfx: pending, ...(Object.keys(moods).length ? { face: { ...moods } } : {}), ...(dress.length ? { dress } : {}), ...(screens ? { screens: { ...screens } } : {}), ...b }); pending = []; dress = []; cut = 'cut'; if (SETTLE[shot.move]) shot = { ...shot, move: SETTLE[shot.move] }; };
   for (let id = compiled?.broadcastGraph?._start, seen = new Set(); id && !seen.has(id); id = nodes[id]?.next) {
     seen.add(id);
     const nd = nodes[id];
@@ -533,15 +538,17 @@ export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
         const on = (c.ons || [c.on]).map(target).filter(Boolean);
         shot = { cam: c.cam, frame: c.frame, move: c.move, on: on.length > 1 ? on : on[0] || '', ...(c.speed ? { speed: c.speed } : {}) };
       }
-    } else if (nd.type === 'npc_anchor') speaker = roleOf(nd.npc_id);
+    } else if (nd.type === 'npc_anchor') speaker = roleOf(nd.npc_id, nd.display || '');
     // SCENE / PROP / STRIKE: the change rides on the next beat (`dress`), and the player dresses the set as it plays
     else if (nd.type === 'staging' && (nd.scene || nd.prop || nd.strike)) {
       dress.push({ ...(nd.scene ? { scene: nd.scene, time: nd.time || '', weather: nd.weather || '' } : {}), ...(nd.prop ? { prop: nd.prop } : {}), ...(nd.strike ? { strike: nd.strike } : {}) });
       if (nd.prop?.id) props.add(nd.prop.id);
     }
+    // SCREEN: what a booth's screens show, on every beat from here (a beat's `screens` is its own)
+    else if (nd.type === 'staging' && nd.screens) screens = { ...(screens || {}), ...nd.screens };
     else if (nd.type === 'staging' && nd.npc_id) {
       const role = roleOf(nd.npc_id);
-      if (nd.mood) { if (nd.mood === 'neutral') delete moods[role]; else if (FACES[nd.mood]) moods[role] = nd.mood; }
+      if (nd.mood) { delete after[role]; if (nd.mood === 'neutral') delete moods[role]; else if (FACES[nd.mood]) moods[role] = nd.mood; }
       // a mark only places a role before its first beat; the show's own 'standup'/'seat' are the live stage's
       if (nd.mark && !acted.has(role) && !/^(standup|seat)$/i.test(nd.mark)) roles[role].mark = nd.mark;
       const act = actNamed(nd.anim);
@@ -549,10 +556,11 @@ export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
     }
     else if (nd.type === 'npc_action' && nd.message) {
       // a stage direction: the body does it for a few seconds, and the camera does what the words say
-      const { act, shot: dir } = directionOf(nd.message);
-      if (act || dir) {
+      const { act, shot: dir } = directionOf(nd.message), mood = moodOfLine(nd.message);
+      if (mood && speaker) after[speaker] = mood;
+      if (act || dir || mood) {
         const r = dir?.toward ? Object.entries(names).find(([npc]) => npc.includes(dir.toward.toLowerCase()))?.[1] : '';
-        push({ hold: 3, ...(act && speaker ? { act: { [speaker]: act } } : {}), shot: dir ? { cam: shot.cam, frame: dir.frame, move: dir.move, on: r || speaker, cut } : { ...shot, on: shot.on || speaker, cut } });
+        push({ hold: 3, ...(act && speaker ? { act: { [speaker]: act } } : {}), ...faceWith(speaker, mood), shot: dir ? { cam: shot.cam, frame: dir.frame, move: dir.move, on: r || speaker, cut } : { ...shot, on: shot.on || speaker, cut } });
         // a camera that's been dropped stays on the floor until the next CAM line picks it up
         if (dir?.move === 'drop') shot = { cam: shot.cam, frame: 'wide', move: 'floor', on: r || speaker };
       }
@@ -562,7 +570,10 @@ export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
     else if (nd.type === 'wait') push({ hold: nd.duration || 3 });
     else if (nd.type === 'say' && nd.text && nd.style !== 'ambient') {
       const role = nd.style === 'narration' ? '' : speaker;
-      push({ say: { role, lines: [nd.text] }, shot: { ...shot, on: shot.on || role, cut } });
+      // the same faces the live stage gives a line (sequence-player.js liveLine)
+      const face = role && (moodOfSpeech(nd.text) || (!moods[role] && after[role]));
+      if (role) delete after[role];
+      push({ say: { role, lines: [nd.text] }, ...faceWith(role, face), shot: { ...shot, on: shot.on || role, cut } });
     }
   }
   if (pending.length || dress.length) push({ hold: 3 });
@@ -584,6 +595,7 @@ export function checkSequence(seq, set) {
     if (!b.id || ids.has(b.id)) out.push(`${at}: its id is missing or repeated`);
     ids.add(b.id);
     for (const c of b.dress || []) for (const e of checkDress(set, c)) out.push(`${at}: ${e}`);
+    for (const e of checkPose(b.pose, seq.roles || {})) out.push(`${at}: ${e}`);
     if (b.shot?.cam && !set.cameras?.[b.shot.cam]) out.push(`${at}: there's no camera ${b.shot.cam} on ${set.id}`);
     if (b.shot?.frame && !FRAMES[b.shot.frame]) out.push(`${at}: no framing called ${b.shot.frame}`);
     if (b.shot?.move && !MOVES[b.shot.move]) out.push(`${at}: no move called ${b.shot.move}`);

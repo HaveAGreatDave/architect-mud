@@ -1,30 +1,30 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "city",
-  "bg_color": "#3a3026",
+  "ambient_events": [
+    "Grit blows across the slab and collects against the crane footings.",
+    "Somebody stops at the letting board, reads the number, and walks on."
+  ],
+  "ambient_theme": "urban",
   "color": "#c9a86a",
-  "description": "The face of Salvage Rites. A chain-link gate on a rolling track, topped with wire that has caught more carrier bags than intruders, and a hand-painted board wired to it: SALVAGE RITES · WE BUY ANYTHING · WE ASK NOTHING · CASH, NOT FEELINGS. Beyond the mesh: rust-coloured bales of crushed car stacked in uneven rows, and the yellow arm of a grabber crane standing over them like it is presiding. The gate is open. It's always open. There's nothing in there worth stealing that you could carry.",
+  "description": "The concrete slab where Salvage Rites stood before it moved down to Ladle Lane, fenced off with mesh panels on concrete feet. Rust stains mark where the bales were stacked, and the crane's footings are still bolted down. A board on two posts says the plot is to let.",
   "exits": {
     "east": "zone_district_919_906",
-    "west": "zone_junkyard_shack"
+    "west": "zone_district_917_906"
   },
   "flags": {
-    "building_name": "Salvage Rites",
-    "building_type": "junkyard",
+    "building_name": "Vacant Plot",
+    "building_type": "vacant_plot",
     "district": "industrial",
     "entrance": "east",
-    "facade": true,
-    "floors": 2,
-    "is_building": true,
+    "floors": 1,
     "region_id": "region_coldwater",
-    "world_exit_zone": "zone_district_919_906"
+    "street_life": true,
+    "terrain": "concrete"
   },
   "grid_x": 919,
   "grid_y": 906,
   "grid_z": 0,
   "id": "zone_district_918_906",
   "map_id": "map_world",
-  "marker": "SR",
-  "name": "Salvage Rites",
+  "name": "Vacant Plot",
   "parent_zone": null
 }

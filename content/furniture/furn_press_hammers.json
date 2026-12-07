@@ -1,0 +1,30 @@
+{
+  "description": "Drop hammers in a row on concrete footings, each a block of steel the size of a van on two rails. They come down every ten seconds and the floor jumps.",
+  "flags": {
+    "aliases": [
+      "hammers",
+      "hammer",
+      "drop hammers",
+      "billet",
+      "billets"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        3,
+        2.4,
+        3.6
+      ],
+      "form": "tank",
+      "wear": 0.9
+    },
+    "spot": {
+      "along": 12,
+      "wall": "left"
+    }
+  },
+  "id": "furn_press_hammers",
+  "name": "the drop hammers",
+  "object_type": "decoration",
+  "zone_id": "zone_press_floor"
+}

@@ -1,0 +1,28 @@
+{
+  "description": "Rows of dented steel cryo-cylinders, some full and frosted, some empty and waiting. Each one has a chalk number on it.",
+  "flags": {
+    "aliases": [
+      "cylinders",
+      "cylinder",
+      "tanks",
+      "bottles"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        4,
+        0.8,
+        2.2
+      ],
+      "form": "racking"
+    },
+    "spot": {
+      "along": 10,
+      "wall": "left"
+    }
+  },
+  "id": "furn_frosthouse_cylinders",
+  "name": "the cylinders",
+  "object_type": "decoration",
+  "zone_id": "zone_frosthouse_dock"
+}

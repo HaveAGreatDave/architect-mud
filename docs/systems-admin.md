@@ -1,6 +1,6 @@
 # Admin controls
 
-**Status:** Phases 1 and 2 (weather, time), the ESP and the unrest tracker built; phases 3 to 5 are design.
+**Status:** Phases 1 and 2 (weather, time), the ESP, the unrest tracker and NPC looks built; phases 3 to 5 are design.
 
 Staff controls in the game, in the Tablet Admin app and the `sysop` verb ([plugins/admin](../plugins/admin/README.md)). Staff means the dev, admin, builder and designer roles. Every tab shows the live value and lets you change it. The buttons run the verbs' own code, so the app holds no logic.
 
@@ -33,6 +33,16 @@ Staff controls in the game, in the Tablet Admin app and the `sysop` verb ([plugi
 
 ## The Coliseum roof ✅
 *Built:* `sysop roof [open|shut|auto]` and the Roof tab. The Hughson Coliseum's roof follows today's forecast; open or shut moves it now (the shells take about five minutes) and holds it until the forecast day turns over, and auto hands it back sooner. It calls `setVenueRoof` in the broadcast plugin ([hughson-coliseum.md](proposals/hughson-coliseum.md)). The call is RAM-only, so a restart returns the roof to the forecast.
+
+## NPC looks ✅
+*Built:* `restyle <npc>`, `sysop look …` and the NPCs tab. An editor for an NPC's settled close-up look, `flags.figure` ([flags-keys.md](flags-keys.md)), in the In Between podium's Brand New You screen: BODY, FACE, HAIR and CLOTHES tabs, a line for each setting with ◀ ▶ to step it, swatches (tap one for any colour), and the NPC beside it as they'll be drawn, shot by the Archideck's studio camera (`archiPhoto` in `card-photo.js`) off their own id. PRINT saves.
+
+- `restyle <name or id>` opens the tablet straight onto them; somebody in the room is found first, then anybody. The NPCs tab lists who's in the room and finds the rest by name.
+- Every setting starts on ROLLED, which leaves its key out of the figure, so the id's roll (gl/room-people.js `lookOf`) dresses that part. The ↺ on a line puts it back on the roll. ROLL AGAIN takes the whole figure off.
+- "Clothes from their words" is the figure's `text: 1`: the clothes read off the description stay under what's set here (`npcFigure` in client/shared/figure-text.js). An NPC with no figure starts with it on, so a first edit changes only what you touch.
+- The server (`plugins/admin/npc-look.js`) writes only the keys the editor shows, each checked and clamped, and keeps every other key on the figure (eye stalks, props, cues, a neckline). Sex is the `npcs.sex` column. The write goes through `updateNpc`, then the content file on a local DB (`syncEntityFile`, a no-op on prod), then the room's viewers get the people again (`peopleChanged`). On prod the change drifts from git like any dev-panel edit, so make looks on a local DB and commit the file.
+- Typed: `sysop look <npc>` lists the figure; `sysop look <npc> set <key> <value>` sets one key (a colour as `#rrggbb` or `r,g,b`, `none` for false, `roll` to remove it); `sysop look <npc> clear`.
+- Work, home and weather looks (`figure_work` and the rest) aren't edited here.
 
 ## Phase 3: Players
 The online list, with chat (a staff DM), kick, mute and set role (admin only).

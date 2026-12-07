@@ -23,6 +23,7 @@ export const BIOMES = [
   'basalt', 'deadwood', 'sinter', 'hotspring',   // the volcanic set: lava rock, dead stands, vent crust, geothermal water
   'asphalt', 'concrete', 'pier',   // painted paved surfaces — read as tarmac/slab/planking, NOT grass
   'marsh',   // reed and black water: the Meltwater's pond and banks. Last, so no index moves
+  'dirt',    // packed bare earth: a works yard, a camp's hard standing. After marsh for the same reason
 ];
 
 // An authored terrain type (flags.terrain, painted in the dev panel) maps to a
@@ -33,7 +34,10 @@ export const BIOMES = [
 const TERRAIN_BIOME = {
   water: 'water', dock: 'pier', grass: 'parkland', park: 'park', forest: 'forest',
   asphalt: 'asphalt', concrete: 'concrete',
-  dirt: 'badlands', sand: 'badlands', gravel: 'badlands',
+  // Dirt is its own ground: packed, trodden earth that people and trucks work on, darker than the
+  // desert and never carved into relief. It borrowed 'badlands' until 2026-12-05, which drew a works
+  // yard as open desert (and, near a building, as a concrete slab).
+  dirt: 'dirt', sand: 'badlands', gravel: 'badlands',
   // The wildlands read arid & desolate — dry scrub flats and rust mesa, never water.
   scrub: 'scrub', redrock: 'redrock', ash: 'ash', marsh: 'marsh',
   // Badlands accents. They get their OWN biomes rather than borrowing 'badlands', because

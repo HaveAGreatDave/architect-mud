@@ -131,7 +131,7 @@
     }
   },
   "chitchat": [],
-  "description": "A wall of a man in a black bomber jacket that can't contain his shoulders, an earpiece wire coiled into his collar, steel-toed boots planted. His big hands hang still at his sides. He's watching the whole door.",
+  "description": "Seven feet of middle-aged Black man, grey coming in at the temples and in the stubble, shoulders and arms like he lifts the bar for a living. The black bomber jacket can't close over his chest, an earpiece wire coils into his collar, and his steel-toed boots are planted. His big hands hang still at his sides. He's watching the whole door.",
   "dialogue_tree": {
     "gossip": {
       "actions": [
@@ -232,21 +232,78 @@
           "next": "root"
         }
       ],
-      "text": "He tips his chin at the rail. \"You tip. <b>tip</b>, a dancer's name and an amount. Put a thousand on the rail in total and the red door, north, opens for you for a day.\""
+      "text": "He tips his chin at the rail. \"You tip. <b>tip</b>, a dancer's name and an amount. Put a thousand on the rail in total and Ozzie lets you up the stairs to the red room for a day.\""
     }
   },
   "faction": null,
   "flags": {
     "bouncer": true,
-    "bouncer_eject_zone": "zone_district_913_912",
     "clothing_layers": [
       "a black bomber jacket stretched drum-tight over his shoulders",
       "a coiled earpiece with a curl of wire down the collar",
       "scuffed steel-toed boots"
     ],
     "mis_willing": false,
-    "personality": "guard",
     "parley": {
+      "circle": [
+        "npc_cherry_bartender",
+        "npc_cherry_dancer_coco",
+        "npc_cherry_dancer_echo",
+        "npc_cherry_dancer_glory",
+        "npc_cherry_dancer_lux",
+        "npc_cherry_dancer_margaux",
+        "npc_cherry_dancer_mink",
+        "npc_cherry_dancer_nova",
+        "npc_cherry_dancer_opal",
+        "npc_cherry_dancer_peaches"
+      ],
+      "deflect": [
+        "*watches the door.* Hm.",
+        "Ask Rudi. I'm working."
+      ],
+      "react": {
+        "ask_about:club": [
+          "It's a club. I keep the door. That's all I know about it."
+        ],
+        "ask_about:rules": [
+          "Hands to yourself, tip in cash, don't follow anyone backstage. That's it."
+        ],
+        "ask_about:trouble": [
+          "Most nights there isn't any. When there is, it ends on the pavement."
+        ],
+        "ask_feeling": [
+          "Fine. Quiet night."
+        ],
+        "farewell": {
+          "stranger": [
+            "Get home safe."
+          ]
+        },
+        "flirt": [
+          "No."
+        ],
+        "greet": {
+          "familiar": [
+            "{name}. Go on in."
+          ],
+          "hostile": [
+            "*steps into your way.* Not tonight."
+          ],
+          "stranger": [
+            "*looks you over.* Behave and we're fine.",
+            "Evening. No touching the dancers."
+          ]
+        },
+        "insult": [
+          "*doesn't move.* Keep going. See what happens."
+        ],
+        "joke": [
+          "*nothing.*"
+        ],
+        "thank": [
+          "Mm."
+        ]
+      },
       "topics": {
         "club": [
           "club",
@@ -267,68 +324,29 @@
           "thrown out",
           "kicked out"
         ]
-      },
-      "react": {
-        "greet": {
-          "stranger": [
-            "*looks you over.* Behave and we're fine.",
-            "Evening. No touching the dancers."
-          ],
-          "familiar": [
-            "{name}. Go on in."
-          ],
-          "hostile": [
-            "*steps into your way.* Not tonight."
-          ]
-        },
-        "farewell": {
-          "stranger": [
-            "Get home safe."
-          ]
-        },
-        "thank": [
-          "Mm."
-        ],
-        "ask_about:club": [
-          "It's a club. I keep the door. That's all I know about it."
-        ],
-        "ask_about:rules": [
-          "Hands to yourself, tip in cash, don't follow anyone backstage. That's it."
-        ],
-        "ask_about:trouble": [
-          "Most nights there isn't any. When there is, it ends on the pavement."
-        ],
-        "flirt": [
-          "No."
-        ],
-        "insult": [
-          "*doesn't move.* Keep going. See what happens."
-        ],
-        "joke": [
-          "*nothing.*"
-        ],
-        "ask_feeling": [
-          "Fine. Quiet night."
-        ]
-      },
-      "deflect": [
-        "*watches the door.* Hm.",
-        "Ask Rudi. I'm working."
-      ],
-      "circle": [
-        "npc_cherry_bartender",
-        "npc_cherry_dancer_coco",
-        "npc_cherry_dancer_echo",
-        "npc_cherry_dancer_glory",
-        "npc_cherry_dancer_lux",
-        "npc_cherry_dancer_margaux",
-        "npc_cherry_dancer_mink",
-        "npc_cherry_dancer_nova",
-        "npc_cherry_dancer_opal",
-        "npc_cherry_dancer_peaches"
-      ]
+      }
     },
-    "trade": "security"
+    "personality": "guard",
+    "trade": "security",
+    "figure": {
+      "text": 1,
+      "build": "average",
+      "weight": 0.55,
+      "height": 2.13,
+      "age": 0.55,
+      "skin": [
+        74,
+        48,
+        36
+      ],
+      "beard": 0.35,
+      "facial": "stubble",
+      "hair": [
+        58,
+        54,
+        52
+      ]
+    }
   },
   "home_activities": [],
   "home_zone": "zone_hf_chainfree_u1",
@@ -345,43 +363,43 @@
     "fri": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "mon": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "sat": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "sun": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "thu": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "tue": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "wed": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ]
   },

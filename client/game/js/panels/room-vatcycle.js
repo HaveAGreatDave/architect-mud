@@ -448,5 +448,7 @@ export function createVatCycle() {
     return b ? { at: [b.p.u + b.fu * 1.0, b.p.v + b.fv * 1.0], yaw: Math.atan2(b.front[0], b.front[2]) } : null;
   }
 
-  return { arrive, frame, bodies, cam, stepOut, get busy() { return arrivals.length > 0; } };
+  /** True once your own arrival is `after` ms past the gantry's dressed beat (the hello's hold counted). */
+  const selfDressed = (now, after = 0) => { const a = arrivals.find((x) => x.self); return !!a && atOf(a, now) >= VAT_CYCLE.dressed + after; };
+  return { arrive, frame, bodies, cam, stepOut, selfDressed, get busy() { return arrivals.length > 0; } };
 }

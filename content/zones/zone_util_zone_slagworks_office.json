@@ -1,0 +1,18 @@
+{
+  "description": "Under the time office: the works' junction box, a bank of transformers humming, and cable trays running off toward the furnaces. It is hot down here and smells of dust.",
+  "exits": {
+    "up": "zone_slagworks_office"
+  },
+  "flags": {
+    "floor": "concrete",
+    "is_interior": true,
+    "world_exit_zone": "zone_district_917_919"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": -1,
+  "id": "zone_util_zone_slagworks_office",
+  "map_id": "map_int_slagworks",
+  "name": "The Slagworks — Plant Room",
+  "parent_zone": "zone_district_917_919"
+}

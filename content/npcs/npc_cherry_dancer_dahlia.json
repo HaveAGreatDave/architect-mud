@@ -1,0 +1,315 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "home_life_ps",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "ifFalse": "off_random",
+        "ifTrue": "home_idle",
+        "type": "condition"
+      },
+      "off_random": {
+        "branch_0": "have_life",
+        "branch_1": "go_home_off",
+        "branches": [
+          {
+            "weight": 1
+          },
+          {
+            "weight": 5
+          }
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_IN_ZONE",
+        "ifFalse": "check_work",
+        "ifTrue": "work_say",
+        "type": "condition"
+      },
+      "post_shift": {
+        "branch_0": "have_life",
+        "branch_1": "go_home_ps",
+        "branches": [
+          {
+            "weight": 1
+          },
+          {
+            "weight": 5
+          }
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "check_work",
+        "type": "action"
+      },
+      "work_wait": {
+        "next": "player_check",
+        "seconds": 60,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [],
+  "description": "Tall, hair scraped back in a bun, and a dancer's back. Trained for the ballet until the money ran out, and still stretches at the rail before every set. Doesn't drink at work and doesn't say why. Shares a flat with Kiki.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a long camel coat",
+      "a white leotard",
+      "a wrap skirt and flat shoes",
+      "a nude bra and briefs"
+    ],
+    "figure": {
+      "bottoms": false,
+      "cut": "trench",
+      "fabric_legs": "denim",
+      "fabric_top": "leather",
+      "gear": false,
+      "hat": false,
+      "legs": [
+        180,
+        170,
+        160
+      ],
+      "scarf": false,
+      "shirt": [
+        236,
+        232,
+        226
+      ],
+      "shoes": [
+        210,
+        190,
+        170
+      ],
+      "top": [
+        196,
+        160,
+        112
+      ]
+    },
+    "mis_requires_zone_flag": "mis_ok",
+    "mis_willing": true,
+    "parley": {
+      "circle": [
+        "npc_cherry_bartender",
+        "npc_cherry_bouncer",
+        "npc_cherry_dancer_coco",
+        "npc_cherry_dancer_echo",
+        "npc_cherry_dancer_glory",
+        "npc_cherry_dancer_kiki",
+        "npc_cherry_dancer_lux",
+        "npc_cherry_dancer_margaux",
+        "npc_cherry_dancer_mink",
+        "npc_cherry_dancer_nova",
+        "npc_cherry_dancer_opal",
+        "npc_cherry_dancer_peaches"
+      ],
+      "deflect": [
+        "*leans in.* Sorry, the music. Say again?"
+      ],
+      "react": {
+        "ask_about:ballet": [
+          "Since I was six. Then the school shut. The pole is harder on the hands and easier on the feet."
+        ],
+        "ask_about:club": [
+          "It's clean, it pays on the night and the floor's sprung. That last one matters more than you'd think."
+        ],
+        "ask_about:kiki": [
+          "She's loud and she leaves the hob on. I'd miss her."
+        ],
+        "ask_feeling": [
+          "Fine. Warm. Ready."
+        ],
+        "farewell": {
+          "familiar": [
+            "Goodnight, {name}."
+          ],
+          "stranger": [
+            "Goodnight."
+          ]
+        },
+        "flirt": [
+          "*smiles, not much.* Tips go on the rail."
+        ],
+        "greet": {
+          "familiar": [
+            "Hello, {name}."
+          ],
+          "hostile": [
+            "No."
+          ],
+          "stranger": [
+            "Good evening."
+          ]
+        },
+        "insult": [
+          "I've been shouted at by Russians. You'll have to do better."
+        ],
+        "thank": [
+          "You're welcome."
+        ]
+      },
+      "topics": {
+        "ballet": [
+          "ballet",
+          "dance school",
+          "training",
+          "dancer"
+        ],
+        "club": [
+          "club",
+          "this place",
+          "cherry pit",
+          "the pit",
+          "the cherry",
+          "cherries"
+        ],
+        "kiki": [
+          "kiki",
+          "flatmate",
+          "roommate"
+        ]
+      }
+    },
+    "personality": "stripper",
+    "stripper": true,
+    "work_variant": 13
+  },
+  "home_activities": [],
+  "home_zone": "zone_yards_tenement_u10_4",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_cherry_dancer_dahlia",
+  "name": "Dahlia Sorensen",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 14,
+        "to": 20
+      }
+    ],
+    "mon": [
+      {
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "sat": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "thu": [
+      {
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "tue": [
+      {
+        "from": 14,
+        "to": 20
+      }
+    ],
+    "wed": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_mq_cherry_floor"
+}

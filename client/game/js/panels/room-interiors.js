@@ -126,6 +126,29 @@ function picOf(key, seed) {
   return { key: k, src: () => { const p = pics.get(k); if (p) { keepPic(k, p); return p; } picAhead(key, seed); return null; } };
 }
 const ahead = (key, seed) => (INTERIOR_LIGHT.tex ? picAhead(key, seed) : tintAhead(key, seed));
+// MATERIALS PAINTED BEFORE THEY'RE ASKED FOR (2026-12-05). Most rooms share a handful of materials, and each one's
+// first room waited on the worker painting it. The keys this browser's rooms have used are kept (most recent first, up
+// to MAT_KEEP), and prepaintMaterials() paints them while the login city is up, so a room only waits on its geometry.
+// A rug's picture depends on the room's seed, so rugs aren't kept; signs are painted on the page and aren't either.
+const MAT_STORE = 'architect.roomMaterials', MAT_KEEP = 32;
+let matSeen = null, matSave = 0;
+function noteMaterial(key) {
+  if (key === ROOM_RUG || key.startsWith('roomSign|') || typeof localStorage === 'undefined') return;
+  try { matSeen ??= JSON.parse(localStorage.getItem(MAT_STORE) || '[]'); } catch { matSeen = []; }
+  if (matSeen[0] === key) return;
+  matSeen = [key, ...matSeen.filter((k) => k !== key)].slice(0, MAT_KEEP);
+  clearTimeout(matSave);
+  matSave = setTimeout(() => { try { localStorage.setItem(MAT_STORE, JSON.stringify(matSeen)); } catch { /* full or off */ } }, 2000);
+}
+// One at a time, each in an idle moment, so it never holds a room the player is walking up to.
+export async function prepaintMaterials() {
+  if (typeof localStorage === 'undefined' || !workerUp()) return 0;
+  let keys = [];
+  try { keys = JSON.parse(localStorage.getItem(MAT_STORE) || '[]'); } catch { return 0; }
+  const idle = () => new Promise((r) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 50)));
+  for (const k of keys) { if (typeof k === 'string') { await idle(); await ahead(k, 1); } }
+  return keys.length;
+}
 const waiting = new Set();
 // ⚠ HELD BY BYTES AS WELL AS BY COUNT. 32 hallways are nothing and 32 furnished lobbies weren't: a room's mesh is
 // whatever its pieces make it. Past BUILT_BYTES of typed arrays the oldest go, but never the newest BUILT_MIN, so the
@@ -189,7 +212,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       if (built.has(k) || !workerUp() || waiting.has(k)) return;
       waiting.add(k);
       ask({ spec: r.spec, pieces: ps, opts: o, fields })
-        .then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => ahead(t, seed))); keep(k, m || null); })
+        .then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => (noteMaterial(t), ahead(t, seed)))); keep(k, m || null); })
         .catch((e) => { console.warn('[interiors] a room would not build off the thread:', r.zone, e?.message); keep(k, null); })
         .finally(() => waiting.delete(k));
     };

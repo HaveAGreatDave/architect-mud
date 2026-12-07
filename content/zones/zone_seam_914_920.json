@@ -1,23 +1,22 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_theme": "urban",
   "color": "#b5744a",
-  "description": "Rough ground the Curtain took in when it moved south. Red dirt still shows through the new grass in patches.",
-  "exits": {
-    "east": "zone_district_914_920",
-    "north": "zone_seam_914_919",
-    "south": "zone_seam_914_921",
-    "west": "zone_district_913_924"
-  },
+  "description": "The Frosthouse's compressor hall, its roof a forest of frosted pipes.",
+  "exits": {},
   "flags": {
-    "district": "halcyon_fields",
-    "region_id": "region_coldwater",
-    "terrain": "grass"
+    "building_name": "The Frosthouse",
+    "building_type": "frosthouse_1_1",
+    "district": "industrial",
+    "entrance": "north",
+    "floors": 4,
+    "region_id": "region_coldwater"
   },
   "grid_x": 914,
   "grid_y": 920,
   "grid_z": 0,
   "id": "zone_seam_914_920",
   "map_id": "map_world",
+  "name": "The Frosthouse",
   "parent_zone": null
 }

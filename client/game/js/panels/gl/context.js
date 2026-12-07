@@ -2,6 +2,7 @@
 //
 // ⚠ It owns no geometry and no palette. Vertices come from `captureModelMesh` and colours from the
 // caller (`WALL_COL`); two definitions of what a building looks like is the failure to avoid.
+import { trackGl } from './core/track.js';
 import { viewProjMatrix, mat4f } from './camera.js';
 import { HEIGHT_FOG_GLSL, LIGHT_SHAFT_GLSL } from './fog.js';
 import { TOON_GLSL } from './toon.js';
@@ -57,10 +58,15 @@ import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, createLightGridTextures, bindNoLightGrid, makeGroundGrid, buildGroundGrid } from './lightgrid.js';
 import { createEnvCube, ENV_MAX_LOD } from './envcube.js';
 import { DETAIL_GLSL } from './core/glsl/detail.js';
+import { grimeGlsl } from './core/glsl/grime.js';
 import { detailTextures } from './core/detail/detail.js';
 import { DETAIL_FAMILIES, GLASS_DETAIL, detailRepeats } from './core/detail/families.js';
 import { TILE_M, STOREY_TILES } from '../../../../shared/world-scale.js';
 import { curtainGlsl } from './core/glsl/curtain.js';
+// The pages as texture arrays (RENDER_TUNE.glAtlasArray; glass-modern.md item 5).
+import { atlasArrayVert, atlasArrayFrag, LAYER_STEP } from './core/glsl/atlas-array.js';
+import { layerArray, blitLayers, finishLayers, maxLayers } from './core/texture-array.js';
+import { watchLoss } from './core/lost.js';
 // The material detail's array (docs/proposals/material-detail.md, RENDER_TUNE.glDetail), on the one unit this program
 // had left (0 to 7, the light grid's 8 to 10, the prop map's 11, the night page's 12, the near shadow's 13, the cloud
 // shadow's 14). ⚠ IT'S ALSO THE SIXTEENTH SAMPLER, WHICH IS ALL WEBGL2 GUARANTEES A FRAGMENT SHADER: a new one here
@@ -69,7 +75,21 @@ const DETAIL_UNIT = 15;
 
 // Floats per vertex: position 3, normal 3, colour 3, atlas uv 2, wall ramp 1, alpha 1, flat 1,
 // haze jitter 1, baked occlusion 1, material family 1, edge distances 4, night colour and blend 4.
-const STRIDE = 25;
+// Floats per mass vertex. 25 (100 bytes) unpacked; 18 (72 bytes) with RENDER_TUNE.glPackVert, the same
+// attributes in smaller types read through the same shader (docs/proposals/glass-modern.md item 8):
+//   0 pos 3×f32 · 12 normal 4×i16n (w unused) · 20 colour 4×u8n (a is the alpha, read again on its own)
+//   24 night colour 4×i16n · 32 uv 2×f32 · 40 edge 4×f32 · 56 ramp u16n · 58 baked AO u8n · 60 jit f32
+//   64 flat f32 · 68 material f32
+// ⚠ EVERY NARROW ATTRIBUTE IS ONE OR FOUR WIDE AND NORMALISED. D3D11 has no three-wide 8- or 16-bit
+// vertex format and doesn't turn an unnormalised integer into a float, so ANGLE converts any such
+// attribute on the CPU, again after every bufferSubData. The first cut (64 bytes, a three-wide normal and
+// colour, integer flat and material) made full uploads three times faster and a cab's p95 half again worse.
+// ⚠ THE EDGE STAYS FLOAT. curtain.js reads it as the face's true width and tests `edge.x < 1e5` for
+// "no edge field"; a half or a normalised short would move the mullions.
+// ⚠ STORAGE IS STILL A Float32Array, so every offset, fill, copy and bufferSubData below counts floats
+// as it always did; the narrow fields are written through views on the same bytes (packViews).
+const STRIDE_FULL = 25, STRIDE_PACKED = 18;
+let STRIDE = STRIDE_FULL;
 
 // The material table's size (windshield.js's MAT_ORDER, with headroom).
 // ⚠ An index past this is undefined behaviour in GLSL ES, never a clamp: see `wallMaterialId`.
@@ -378,10 +398,16 @@ uniform float uDetStr;
 uniform vec2 uDetFade;
 uniform vec2 uDetO;
 ${DETAIL_GLSL}
+// Grime in world space (RENDER_TUNE.glGrime, gl/core/glsl/grime.js): its strength, 0 off. No sampler.
+uniform float uGrime;
+${grimeGlsl(TILE_M)}
 uniform float uSpecStr;
 // The two ends of the sky, for a reflection to land on. GLASS's sky IS a vertical gradient, so two
 // colours and the reflected ray's elevation reproduce it without a cube map or a probe.
 uniform vec3 uEnvUp;
+// The sky's light as nine spherical harmonics (gl/envcube.js projectSH, RENDER_TUNE.glSkySH), linear.
+uniform vec3 uSH[9];
+uniform float uSkySH;
 uniform vec3 uEnvDn;
 // One texel of the atlas page, for the relief taps. The page is repacked whenever the set of
 // surfaces changes, so this is written from setAtlas rather than assumed.
@@ -420,6 +446,9 @@ uniform float uHeightGain;
 uniform samplerCube uEnvCube;
 uniform float uEnvCubeOn;
 uniform float uEnvMaxLod;
+// The cube is GGX-prefiltered (RENDER_TUNE.glEnvPrefilter), so the reflection's amount takes the
+// split sum's second term too (envAB below). 0 is the Schlick it always was.
+uniform float uEnvPre;
 uniform float uGGX;
 out vec4 outColor;
 ${curtainGlsl(TILE_M, STOREY_TILES)}
@@ -910,6 +939,15 @@ void main() {
   surf *= lf(mix(1.0, 1.0 - WET_DARKEN, wetW));
   // the detail's multiplier (1 where it's off or faded out), on the albedo for the wet line's reason
   surf *= lf(det.x);
+  // grime (RENDER_TUNE.glGrime): darker and greyer where dirt collects, on the albedo for the wet line's reason. The
+  // uniform guard skips it all at 0, so off is the old picture to the bit. None on glass, curtain glass or snow.
+  if (uGrime > 0.0) {
+    float gk = uGrime * solid * (1.0 - glassK) * (1.0 - curtK) * (1.0 - snowW) * (1.0 - 0.5 * uToon);
+    float g = grimeAt(vWorld + vec3(uDetO, 0.0), n0, T, vBakedAo, vEdge, wDx, wDy, gk);
+    float gy = dot(surf, vec3(0.2126, 0.7152, 0.0722));
+    surf = mix(surf, vec3(gy) * vec3(1.0, 0.96, 0.88), 0.45 * g);
+    surf *= lf(1.0 - 0.38 * g);
+  }
   // wallLit's own two overlays, per fragment instead of as a canvas gradient: a warm top tinted
   // between sky and key by the light dot, and a darker base, both at alphas that depend on that
   // same dot. A flat tint is what this looked like before, and a flat tint reads as a wall painted
@@ -919,9 +957,33 @@ void main() {
   // every wall came out lighter and flatter. Encoding, mixing as A does and decoding gives exactly
   // A's base, and the light added after it (lamps, highlights, reflection) still adds as light.
   vec3 surfD = uLinIn > 0.5 ? glassSrgb(surf) : surf;
+  vec3 shadowSH = vec3(0.0); float shadowShOn = 0.0;
   vec3 skyD = uLinIn > 0.5 ? glassSrgb(uSky) : uSky;
+  // The sky's light from the side a face turns to: the cube's own colours in place of the one sky
+  // colour, held to that colour's brightness so the tuning above still means what it did. A wall
+  // facing the sunset takes its warm side, a roof the zenith's blue, an overhang's underside the street.
+  if (uSkySH > 0.0) {
+    vec3 n = n0;
+    vec3 e = uSH[0] * 0.886227 + (uSH[1] * n.y + uSH[2] * n.z + uSH[3] * n.x) * 1.023328
+      + (uSH[4] * n.x * n.y + uSH[5] * n.y * n.z + uSH[7] * n.x * n.z) * 0.858086
+      + uSH[6] * (0.743125 * n.z * n.z - 0.247708) + uSH[8] * 0.429043 * (n.x * n.x - n.y * n.y);
+    e = max(e, vec3(0.0));
+    vec3 skyL = uLinIn > 0.5 ? uSky : glassLin(uSky);
+    float mean = max(dot(uSH[0] * 0.886227, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+    vec3 shSky = e * (dot(skyL, vec3(0.2126, 0.7152, 0.0722)) / mean);
+    skyD = mix(skyD, glassSrgb(shSky), clamp(uSkySH, 0.0, 1.0));
+    // The shade side is lit by the sky alone, so it takes the same turn: the shadow colour times how
+    // much more (or less) sky this face sees than the average, per channel, clamped so a face
+    // turned straight at the sunset doesn't glow.
+    vec3 turn = clamp(shSky / max(skyL, vec3(1e-3)), vec3(0.4), vec3(2.0));
+    vec3 shL = uLinIn > 0.5 ? uShadow : glassLin(uShadow);
+    shadowSH = mix(vec3(1.0), turn, clamp(uSkySH, 0.0, 1.0));
+    shadowSH = glassSrgb(shL * shadowSH);
+    shadowShOn = 1.0;
+  }
   vec3 keyD = uLinIn > 0.5 ? glassSrgb(uKey) : uKey;
   vec3 shadowD = uLinIn > 0.5 ? glassSrgb(uShadow) : uShadow;
+  if (shadowShOn > 0.5) shadowD = shadowSH;
   vec3 topCol = mix(skyD, keyD, lit);
   float aTop = uStr * (0.06 + 0.14 * lit);
   float aBot = uStr * (0.30 + 0.22 * (1.0 - lit));
@@ -1128,7 +1190,14 @@ void main() {
     // bit-identical. Only the six metal rows move, and they move toward what they already claim to
     // be. 'uMetalRefl' 0 is the picture that shipped.
     float f0 = refl * mix(0.045, 1.0, M.y * uMetalRefl);
-    float envAmt = clamp((f0 + (refl - f0) * fres) * mk, 0.0, 1.0);
+    // The split sum's second term (Karis 2013, the analytic fit for mobile, so no LUT and no
+    // sampler): how much of the prefiltered light a rough lobe actually hands back, as F0 * A + F90 * B.
+    // It dims a rough wall's grazing rim, which Schlick alone leaves at full mirror. Mixed by a
+    // uniform, and mix(a, b, 0.0) is a, so at uEnvPre 0 envAmt is the old Schlick to the bit.
+    vec4 ebr = sqrt(alphaR) * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float ea = min(ebr.x * ebr.x, exp2(-9.28 * ndv)) * ebr.x + ebr.y;
+    vec2 envAB = vec2(-1.04, 1.04) * ea + ebr.zw;
+    float envAmt = clamp(mix(f0 + (refl - f0) * fres, f0 * envAB.x + refl * envAB.y, uEnvPre) * mk, 0.0, 1.0);
     // Curtain glass: each pane's own reflectance, and what's left of the light through it for the
     // office behind (added after the night dim, below).
     // ⚠ NOT THE GLASS ROW'S OWN F0. That row was tuned over an atlas that painted the sky into the
@@ -1137,7 +1206,7 @@ void main() {
     // grazing, and its reflection takes a little of the coating's hue, never the dark body's.
     if (curtK > 0.5) {
       float f0c = 0.40 * cwRefl;
-      envAmt = mix(envAmt, clamp((f0c + (1.0 - f0c) * fres) * mk, 0.0, 1.0), glassK);
+      envAmt = mix(envAmt, clamp(mix(f0c + (1.0 - f0c) * fres, f0c * envAB.x + envAB.y, uEnvPre) * mk, 0.0, 1.0), glassK);
       vec3 hueC = vColor / max(max(vColor.r, max(vColor.g, vColor.b)), 0.05);
       spc = mix(spc, mix(vec3(1.0), uLinIn > 0.5 ? glassLin(hueC) : hueC, 0.22), glassK);
     }
@@ -1400,9 +1469,13 @@ function windowFrame(cam) {
   const ox = (cam && cam.ox) || 0, oy = (cam && cam.oy) || 0;
   return { ox, oy, cam: ox || oy ? { ...cam, fx: (cam.fx || 0) + ox, fy: (cam.fy || 0) + oy } : cam };
 }
+// `opts.shared` (gl-core.md phase 6 step 2): the canvas's context is shared with other scenes (world.js), so what this
+// view makes is recorded (core/track.js) and `dispose()` frees exactly that; the context is never lost from here.
 export function createGLView(canvas, opts = {}) {
-  const gl = canvas.getContext('webgl2', { antialias: opts.msaa !== 0, alpha: true, depth: true });
-  if (!gl) return null;
+  const raw = canvas.getContext('webgl2', { antialias: opts.msaa !== 0, alpha: true, depth: true });
+  if (!raw) return null;
+  const tracked = opts.shared ? trackGl(raw) : null;
+  const gl = tracked ? tracked.gl : raw;
   // ⚠ A lost context is silent, and without preventDefault it's permanent. The pass checks `lost()`
   // each frame; see docs/reference/glass-notes.md#a-pass-that-didnt-draw.
   // ⚠ STICKY. After preventDefault the browser RESTORES the context, isContextLost() reads false
@@ -1415,22 +1488,23 @@ export function createGLView(canvas, opts = {}) {
   // `window.__glLosses`, because a reset gives no reason of its own.
   const born = performance.now(), trail = [];
   const probe = { frames: 0, lastFrameAt: 0, worstGap: 0, warmDoneAt: null };
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault(); wasLost = true;
+  // one listener per canvas, shared with any other view on this context (core/lost.js)
+  const loss = watchLoss(canvas, { name: 'glass', gl, onLost: () => { wasLost = true; }, describe: () => {
     const now = performance.now();
-    const rec = { at: new Date().toISOString(), msSinceCreate: Math.round(now - born), frames: probe.frames,
+    return { msSinceCreate: Math.round(now - born), frames: probe.frames,
       msSinceLastFrame: probe.lastFrameAt ? Math.round(now - probe.lastFrameAt) : null, worstFrameGap: Math.round(probe.worstGap),
       shadersWarmAt: probe.warmDoneAt == null ? 'still compiling' : Math.round(probe.warmDoneAt - born),
-      lastPasses: trail.map(([n, t, ms]) => `${n}@${Math.round(t - born)}+${ms.toFixed(1)}ms`),
-      hidden: typeof document !== 'undefined' ? document.hidden : null };
-    try { (window.__glLosses = window.__glLosses || []).push(rec); } catch { /* no window */ }
-    console.error('[gl] context lost', rec);
-  }, false);
+      lastPasses: trail.map(([n, t, ms]) => `${n}@${Math.round(t - born)}+${ms.toFixed(1)}ms`) };
+  } });
   const timed = timerFor(gl);   // the passes inside `draw` (shadow, ssao, ...), timed apart from it
   // Every declared layer program starts compiling now, side by side, before anything asks for one.
   prewarmPrograms(gl);
 
-  const prog = layerProgram(gl, withLights(VERT), withLights(FRAG), 'context');
+  // RENDER_TUNE.glAtlasArray: fixed for the view's life (world.js makes a new view when it changes),
+  // since the pages' sampler types are in the program's source.
+  const ARR = opts.atlasArray > 0;
+  const prog = ARR ? layerProgram(gl, atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)), 'context-arr')
+    : layerProgram(gl, withLights(VERT), withLights(FRAG), 'context');
 
   const loc = {
     pos: gl.getAttribLocation(prog, 'aPos'),
@@ -1524,6 +1598,8 @@ export function createGLView(canvas, opts = {}) {
     detStr: gl.getUniformLocation(prog, 'uDetStr'),
     detFade: gl.getUniformLocation(prog, 'uDetFade'),
     detO: gl.getUniformLocation(prog, 'uDetO'),
+    grime: gl.getUniformLocation(prog, 'uGrime'),
+    detHex: gl.getUniformLocation(prog, 'uDetHex'),
     det: gl.getUniformLocation(prog, 'uDet'),
     specStr: gl.getUniformLocation(prog, 'uSpecStr'),
     envUp: gl.getUniformLocation(prog, 'uEnvUp'),
@@ -1544,7 +1620,8 @@ export function createGLView(canvas, opts = {}) {
     linIn: gl.getUniformLocation(prog, 'uLinIn'),
     envCube: gl.getUniformLocation(prog, 'uEnvCube'),
     envCubeOn: gl.getUniformLocation(prog, 'uEnvCubeOn'),
-    envMaxLod: gl.getUniformLocation(prog, 'uEnvMaxLod'),
+    sh: gl.getUniformLocation(prog, 'uSH'), skySH: gl.getUniformLocation(prog, 'uSkySH'),
+    envMaxLod: gl.getUniformLocation(prog, 'uEnvMaxLod'), envPre: gl.getUniformLocation(prog, 'uEnvPre'),
     ggx: gl.getUniformLocation(prog, 'uGGX'),
     surfPage: gl.getUniformLocation(prog, 'uSurfPage'),
     surfPageOn: gl.getUniformLocation(prog, 'uSurfPageOn'),
@@ -1593,6 +1670,13 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const vao = gl.createVertexArray();
   const buf = gl.createBuffer();
   let count = 0;
+  // ⚠ With the pages as arrays, a 2-D sampler left at its default unit 0 sits on the atlas's unit with
+  // another type, and the draw fails. The ones draw() sets only sometimes are given their units here.
+  if (ARR) {
+    gl.useProgram(prog);
+    gl.uniform1i(loc.envStrip, 3); gl.uniform1i(loc.shadowMap, 1); gl.uniform1i(loc.ssao, 2);
+    gl.useProgram(null);
+  }
   let atlasTex = null, hasAtlas = false;
   // The page's texel size, for the relief taps. ⚠ The page repacks when its surfaces change, so
   // never cache this anywhere else.
@@ -1682,6 +1766,62 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     hasSurfPage = true;
   }
 
+  // The pages as texture arrays (RENDER_TUNE.glAtlasArray): `st` is gl/atlas-array.js's layers, and
+  // layers from `from` on are new. Each is copied on the GPU out of `atlas`'s page, which world.js has
+  // just uploaded through setAtlas and the other setters, so no canvas is read twice. One array per
+  // page that exists, on the page's own unit.
+  // ⚠ An array can't grow (texStorage3D), so it's made with headroom, and when it's full a new one is
+  // made and every layer copied again. Returns false when the device can't hold the layers, and the
+  // city goes to flat colours as it does when the atlas doesn't fit.
+  let arrs = null;
+  const arrStats = { builds: 0, refills: 0, ms: 0, bytes: 0, layers: 0, cap: 0, size: [0, 0] };
+  function setAtlasLayers(st, from = 0, atlas = null) {
+    if (!ARR) return false;
+    if (!st || !atlas) { hasAtlas = hasMatPage = hasNightPage = hasSurfPage = false; atlasW = atlasH = 0; return !st; }
+    const t0 = performance.now();
+    const n = st.tiles.length, top = maxLayers(gl);
+    if (n > top) return false;
+    const [W, H] = atlas.size;
+    const rects = st.tiles.map((t) => { const r = atlas.rect.get(t.key); return r ? [r[0] * W, r[1] * H, r[2] * W, r[3] * H] : null; });
+    const pages = {
+      day: { tex: atlasTex, on: !!atlas.canvas },
+      night: { tex: nightTex, on: !!atlas.nightCanvas },
+      mat: { tex: matPageTex, on: !!atlas.matCanvas, mips: false },
+      // The surface page magnifies LINEAR, as its 2-D page did: NEAREST makes every joint a cliff.
+      surf: { tex: surfPageTex, on: !!atlas.surfCanvas, mag: gl.LINEAR },
+    };
+    if (!arrs) arrs = {};
+    let bytes = 0;
+    for (const k in pages) {
+      const pg = pages[k];
+      let a = arrs[k];
+      if (!pg.on || !pg.tex) { if (a) { gl.deleteTexture(a.tex); arrs[k] = null; } continue; }
+      let first = from;
+      if (!a || a.w !== st.w || a.h !== st.h || n > a.cap) {
+        if (a) { gl.deleteTexture(a.tex); arrStats.refills++; }
+        // A quarter again plus 32 for what the window meets next, within the device.
+        a = arrs[k] = layerArray(gl, { w: st.w, h: st.h, layers: Math.min(top, Math.ceil(n * 1.25) + 32), mips: pg.mips !== false, mag: pg.mag });
+        if (!a) return false;
+        first = 0;
+      }
+      blitLayers(gl, a, pg.tex, W, H, rects, first, n);
+      finishLayers(gl, a);
+      bytes += a.bytes;
+    }
+    hasAtlas = !!arrs.day; hasNightPage = !!arrs.night; hasMatPage = !!arrs.mat; hasSurfPage = !!arrs.surf;
+    atlasW = st.w; atlasH = st.h;
+    arrStats.builds++; arrStats.ms = performance.now() - t0; arrStats.bytes = bytes;
+    arrStats.layers = n; arrStats.cap = arrs.day ? arrs.day.cap : 0; arrStats.size = [st.w, st.h]; arrStats.sizes = st.sizes;
+    return true;
+  }
+  // The page on `unit` for this draw: the array when the view has them, else the 2-D page.
+  // ⚠ Both targets are set every draw, one to nothing, for unit 4's reason (see draw).
+  function bindPage(unit, on, tex2d, arrKey) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    if (ARR) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, on && arrs && arrs[arrKey] ? arrs[arrKey].tex : null); gl.bindTexture(gl.TEXTURE_2D, null); }
+    else gl.bindTexture(gl.TEXTURE_2D, on ? tex2d : null);
+  }
+
   // ⚠ Faces are fanned (every face is convex; a drum cap is an N-gon). Group offsets are added on the
   // way in, straight into a typed array.
   // `nb` is the dusk blend: a face carries day and night colours (identical geometry, asserted in
@@ -1691,7 +1831,24 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // One group's vertices into `data` from float `o`, its box left in GB; returns the next offset.
   // Shared by uploadGroups and uploadKept.
   const GB = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0 };
+  // RENDER_TUNE.glPackVert: the layout is chosen per view, and changing it drops the kept buffer.
+  let packed = false;
+  function setVertPack(on) {
+    on = !!on;
+    if (on === packed) return false;
+    packed = on; STRIDE = on ? STRIDE_PACKED : STRIDE_FULL; kept = null;
+    return true;
+  }
+  const VIEWS = new WeakMap();
+  function packViews(data) {
+    let v = VIEWS.get(data);
+    if (!v) { v = { i16: new Int16Array(data.buffer), u16: new Uint16Array(data.buffer), u8: new Uint8Array(data.buffer) }; VIEWS.set(data, v); }
+    return v;
+  }
+  const sn16 = (x) => Math.round((x < -1 ? -1 : x > 1 ? 1 : x) * 32767);
+  const un8 = (x) => Math.round((x < 0 ? 0 : x > 1 ? 1 : x) * 255);
   function packGroup(data, o, grp, rectOf, NB) {
+    const PV = packed ? packViews(data) : null;
     const ox = grp.ox || 0, oy = grp.oy || 0;
     let gx0 = Infinity, gx1 = -Infinity, gy0 = Infinity, gy1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
     // A group's own blend (a building whose power has failed stays day-coloured). Faces are shared
@@ -1737,6 +1894,24 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           if (wx < gx0) gx0 = wx; if (wx > gx1) gx1 = wx;
           if (wy < gy0) gy0 = wy; if (wy > gy1) gy1 = wy;
           if (wz < gz0) gz0 = wz; if (wz > gz1) gz1 = wz;
+          if (PV) {
+            const b = o * 4, h = o * 2, ed = f.edge;
+            data[o] = wx; data[o + 1] = wy; data[o + 2] = wz;
+            PV.i16[h + 6] = sn16(n[0]); PV.i16[h + 7] = sn16(n[1]); PV.i16[h + 8] = sn16(n[2]); PV.i16[h + 9] = 0;
+            PV.u8[b + 20] = un8(cr); PV.u8[b + 21] = un8(cg); PV.u8[b + 22] = un8(cb); PV.u8[b + 23] = un8(fa);
+            PV.i16[h + 12] = sn16(nr); PV.i16[h + 13] = sn16(ng); PV.i16[h + 14] = sn16(nbl); PV.i16[h + 15] = sn16(wN);
+            data[o + 8] = u0 + du * (t ? t[0] : 0); data[o + 9] = v0 + dv * (t ? t[1] : 0);
+            data[o + 10] = ed ? ed[k * 4] : 1e6; data[o + 11] = ed ? ed[k * 4 + 1] : 1e6;
+            data[o + 12] = ed ? ed[k * 4 + 2] : 1e6; data[o + 13] = ed ? ed[k * 4 + 3] : 1e6;
+            const rmp = (z1 - p[2]) / dz;
+            PV.u16[h + 28] = Math.round((rmp < 0 ? 0 : rmp > 1 ? 1 : rmp) * 65535);
+            PV.u8[b + 58] = un8(f.ao ? f.ao[k] : 1); PV.u8[b + 59] = 0;
+            // ⚠ The atlas array's layer rides in the material, as in the float layout below; without it every packed wall
+            // read layer 0 (brick drew blue-grey with glAtlasArray on, 2026-12-06).
+            data[o + 15] = jit; data[o + 16] = flat; data[o + 17] = rc.length > 4 ? mat + LAYER_STEP * rc[4] : mat;
+            o += STRIDE;
+            continue;
+          }
           data[o] = wx; data[o + 1] = wy; data[o + 2] = wz;
           data[o + 3] = n[0]; data[o + 4] = n[1]; data[o + 5] = n[2];
           data[o + 6] = cr; data[o + 7] = cg; data[o + 8] = cb;
@@ -1747,7 +1922,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           data[o + 14] = jit;
           // ⚠ Baked occlusion: no bake is 1.0 (open sky), never 0, or unbaked faces go black.
           data[o + 15] = f.ao ? f.ao[k] : 1;
-          data[o + 16] = mat;
+          data[o + 16] = rc.length > 4 ? mat + LAYER_STEP * rc[4] : mat;
           // ⚠ No edge field is a distance no bevel reaches; zero means "on the edge" everywhere.
           const ed = f.edge;
           data[o + 17] = ed ? ed[k * 4] : 1e6; data[o + 18] = ed ? ed[k * 4 + 1] : 1e6;
@@ -1767,6 +1942,22 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, usage);
     const S = STRIDE * 4;
+    if (packed) {
+      gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, S, 0);
+      gl.enableVertexAttribArray(loc.normal); gl.vertexAttribPointer(loc.normal, 4, gl.SHORT, true, S, 12);
+      gl.enableVertexAttribArray(loc.color); gl.vertexAttribPointer(loc.color, 4, gl.UNSIGNED_BYTE, true, S, 20);
+      if (loc.uv >= 0) { gl.enableVertexAttribArray(loc.uv); gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, S, 32); }
+      if (loc.ramp >= 0) { gl.enableVertexAttribArray(loc.ramp); gl.vertexAttribPointer(loc.ramp, 1, gl.UNSIGNED_SHORT, true, S, 56); }
+      if (loc.alpha >= 0) { gl.enableVertexAttribArray(loc.alpha); gl.vertexAttribPointer(loc.alpha, 1, gl.UNSIGNED_BYTE, true, S, 23); }
+      if (loc.flat >= 0) { gl.enableVertexAttribArray(loc.flat); gl.vertexAttribPointer(loc.flat, 1, gl.FLOAT, false, S, 64); }
+      if (loc.jit >= 0) { gl.enableVertexAttribArray(loc.jit); gl.vertexAttribPointer(loc.jit, 1, gl.FLOAT, false, S, 60); }
+      if (loc.bao >= 0) { gl.enableVertexAttribArray(loc.bao); gl.vertexAttribPointer(loc.bao, 1, gl.UNSIGNED_BYTE, true, S, 58); }
+      if (loc.mat >= 0) { gl.enableVertexAttribArray(loc.mat); gl.vertexAttribPointer(loc.mat, 1, gl.FLOAT, false, S, 68); }
+      if (loc.edge >= 0) { gl.enableVertexAttribArray(loc.edge); gl.vertexAttribPointer(loc.edge, 4, gl.FLOAT, false, S, 40); }
+      if (loc.colorN >= 0) { gl.enableVertexAttribArray(loc.colorN); gl.vertexAttribPointer(loc.colorN, 4, gl.SHORT, true, S, 24); }
+      gl.bindVertexArray(null);
+      return;
+    }
     gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, S, 0);
     gl.enableVertexAttribArray(loc.normal); gl.vertexAttribPointer(loc.normal, 3, gl.FLOAT, false, S, 12);
     gl.enableVertexAttribArray(loc.color); gl.vertexAttribPointer(loc.color, 3, gl.FLOAT, false, S, 24);
@@ -2085,6 +2276,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       fogFrame = { vp: new Float32Array(vp), eye: [eye[0], eye[1], cam.EH || 0] };
       return timed('ssao', () => ssao.pass(vao, count, new Float32Array(vp), { ...cam, H: camH }, aoWH, inkWH,
         { A, B, onMassDepth, occRooms,
+          // the kernel's rotation from the shared blue noise (RENDER_TUNE.glBlueNoise, world.js); null keeps the hash
+          blue: opts.blue || null,
           // inside, the room's own reach (ROOM_POST.aoRadius, 0.4 m) in place of the street's, which blacked a room's corners out
           radius: occRooms && rooms.aoRadius > 0 ? rooms.aoRadius : opts.ssaoRadius > 0 ? opts.ssaoRadius : 0.5, bias: opts.ssaoBias > 0 ? opts.ssaoBias : 0.02,
           // The mass's depth through the kept buffer's frame (massShift); the tents' stays on `vp`.
@@ -2154,7 +2347,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     let envTex = fade ? fadeKept.envTex : null;
     if (!fade && opts.envCube > 0 && opts.envSky) {
       if (!envCube) envCube = createEnvCube(gl);
-      envTex = envCube.update(opts.envSky, opts.envDn || null);
+      envTex = envCube.update(opts.envSky, opts.envDn || null, opts.envPrefilter);
     }
     const into = opts.intoTarget || null;
     const sun = fade ? fadeKept.sun : (into || opts.skipMass) ? null : sunPass(opts);
@@ -2328,7 +2521,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (strip) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, strip); gl.uniform1i(loc.envStrip, 3); }
     const textured = hasAtlas && opts.textured !== false;
     gl.uniform1f(loc.textured, textured ? 1 : 0);
-    if (textured) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(loc.atlas, 0); }
+    if (textured) { bindPage(0, true, atlasTex, 'day'); gl.uniform1i(loc.atlas, 0); }
     // ⚠ Unit 4 is bound every draw, to the page or to nothing, or a stale render target there is a
     // feedback loop and the draw is dropped (docs/reference/glass-notes.md#a-pass-that-didnt-draw).
     const pageOn = textured && hasMatPage && opts.matPage > 0;
@@ -2348,7 +2541,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // The share of office zones lit: about half by day, about seven in ten at dusk while people finish, under half at night.
       gl.uniform1f(loc.curtLit, opts.curtainLit != null ? opts.curtainLit : 0.50 + 0.22 * Math.sin(Math.PI * nC) - 0.04 * nC);
     }
-    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, pageOn ? matPageTex : null); gl.uniform1i(loc.matPage, 4);
+    bindPage(4, pageOn, matPageTex, 'mat'); gl.uniform1i(loc.matPage, 4);
     // The dusk blend (RENDER_TUNE.glDuskGPU): the vertex colours take `nb` whatever the atlas is
     // doing, and the night page is unit 12, clear of the prop map's 11. Bound every draw, to the
     // page or to nothing, for unit 4's reason. With no night page the atlas is already blended.
@@ -2357,23 +2550,32 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     gl.uniform1f(loc.atlasNOn, nightOn ? 1 : 0);
     gl.uniform1f(loc.nbTex, nightOn ? opts.nbTex || 0 : 0);
     gl.uniform1f(loc.nbMat, nightOn ? opts.nbTex || 0 : 1);
-    gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, nightOn ? nightTex : null); gl.uniform1i(loc.atlasN, 12);
+    bindPage(12, nightOn, nightTex, 'night'); gl.uniform1i(loc.atlasN, 12);
     // ⚠ Unit 5 is the cube, bound every draw for unit 4's reason; no 2-D sampler may use it.
     gl.uniform1f(loc.envCubeOn, envTex ? 1 : 0);
+    const shOn = envTex && opts.skySH > 0 && envCube && envCube.sh;
+    gl.uniform1f(loc.skySH, shOn ? opts.skySH : 0);
+    if (shOn) gl.uniform3fv(loc.sh, envCube.sh);
     gl.uniform1f(loc.envMaxLod, ENV_MAX_LOD);
+    gl.uniform1f(loc.envPre, envTex && opts.envPrefilter > 0 ? 1 : 0);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_CUBE_MAP, envTex); gl.uniform1i(loc.envCube, 5);
     gl.uniform1f(loc.ggx, opts.ggx > 0 ? 1 : 0);
     // Unit 6: the surface page, bound on every draw to the page or to nothing, for unit 4's reason.
     const surfOn = textured && hasSurfPage && opts.surfPage > 0;
     gl.uniform1f(loc.surfPageOn, surfOn ? 1 : 0);
     gl.uniform1f(loc.heightGain, opts.heightGain > 0 ? opts.heightGain : 0.33);
-    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, surfOn ? surfPageTex : null); gl.uniform1i(loc.surfPage, 6);
+    bindPage(6, surfOn, surfPageTex, 'surf'); gl.uniform1i(loc.surfPage, 6);
     // Unit 15: the material detail, bound every draw (to nothing until it's painted) and its sampler always set, or it
     // sits on unit 0 with the atlas and the draw fails on two sampler types sharing a unit.
     const detOn = textured && matStr > 0 && opts.detail > 0 && detail.ready();
     detail.bind(DETAIL_UNIT);
     gl.uniform1i(loc.det, DETAIL_UNIT);
     gl.uniform1f(loc.detOn, detOn ? 1 : 0);
+    gl.uniform1f(loc.detHex, detOn && opts.detailHex > 0 ? 1 : 0);
+    // Grime: it needs the window's origin, so uDetO is written whenever either is on.
+    const grimeOn = opts.grime > 0;
+    gl.uniform1f(loc.grime, grimeOn ? opts.grime : 0);
+    if (grimeOn && !detOn) { const o = opts.detailO || [0, 0]; gl.uniform2f(loc.detO, ((o[0] % 256) + 256) % 256, ((o[1] % 256) + 256) % 256); }
     if (detOn) {
       gl.uniform1f(loc.detStr, opts.detail);
       const f = opts.detailFade || [0.8, 2.4], o = opts.detailO || [0, 0];
@@ -2432,16 +2634,17 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       gl.uniform2f(loc.viewport, W, H);
       if (!into) inkFrame = { tex: inkTex, str: Math.min(1, opts.ink), fade: [far * 0.15, far * 0.45, far * 0.35, far], col: ic, W, H };
     }
+    mdOn = opts.multiDraw === 0 ? 0 : 1;
     gl.bindVertexArray(vao);
     // skipMass (plugins/submersible): the eye is under the sea. The clear still runs.
     if (fade) {
       // Depth first, or a dissolving block's back walls show through (no backface cull).
       const runs = fadeRuns(shiftVP(vpA, massShift), opts.hazeNear, opts.hazeFar, opts.massCull > 0);   // the ranges are in the buffer's frame
       gl.colorMask(false, false, false, false);
-      for (let i = 0; i < runs.length; i += 2) gl.drawArrays(gl.TRIANGLES, runs[i], runs[i + 1]);
+      drawRuns(runs);
       gl.colorMask(true, true, true, true);
       gl.depthMask(false);
-      for (let i = 0; i < runs.length; i += 2) gl.drawArrays(gl.TRIANGLES, runs[i], runs[i + 1]);
+      drawRuns(runs);
       gl.depthMask(true);
     } else if (!opts.skipMass) {
       // RENDER_TUNE.glMassCull: only the tiles whose box reaches the view. See viewRuns.
@@ -2518,13 +2721,14 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   }
   // Draws a run list with the mass VAO bound: one WEBGL_multi_draw call, or a loop without it.
   // Returns the vertices drawn.
-  let multiDraw, mdFirst = null, mdCount = null, massDrawn = 0;
+  // `mdOn` is RENDER_TUNE.glMultiDraw, set by each draw that takes opts (drawMass).
+  let multiDraw, mdOn = 1, mdFirst = null, mdCount = null, massDrawn = 0;
   function drawRuns(runs) {
     const n = runs.length >> 1;
     if (!n) return 0;
     if (multiDraw === undefined) multiDraw = gl.getExtension('WEBGL_multi_draw') || null;
     let v = 0;
-    if (multiDraw && n > 1) {
+    if (multiDraw && mdOn && n > 1) {
       if (!mdFirst || mdFirst.length < n) {
         const cap = Math.max(64, mdFirst ? mdFirst.length * 2 : 0, n);
         mdFirst = new Int32Array(cap); mdCount = new Int32Array(cap);
@@ -3037,8 +3241,12 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
 
   // The ground itself. Lazy, and only ever built when RENDER_TUNE.glFloor asks for it.
   let flr = null;
-  const floorLayer = () => (flr || (flr = createFloorLayer(gl)));
-  function drawFloor(state, near) { if (state) state.prop = propFrame; return state ? floorLayer().draw(state, near) : 0; }
+  // RENDER_TUNE.glNoiseTex picks the build (floor.js FRAG_MATH); changing it builds the other one once.
+  const floorLayer = (noiseTex = true) => {
+    if (flr && flr.noiseTex !== noiseTex) { flr.dispose(); flr = null; }
+    return flr || (flr = createFloorLayer(gl, { noiseTex }));
+  };
+  function drawFloor(state, near) { if (state) state.prop = propFrame; return state ? floorLayer(state.noiseTex !== false).draw(state, near) : 0; }
 
   // The displaced sea. Lazy. ⚠ It reads the floor's LUT (one answer for the coast), so it's drawn
   // after the floor.
@@ -3063,7 +3271,10 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const drawFishShadows = (cam, s, cssH) => (s && s.n > 0 ? (fsh || (fsh = createFishShadowLayer(gl))).draw(cam, s, cssH) : 0);
   // The window's cells and the eye in the mesh frame (gl/skyline.js). Called before draw, which reads it.
   function setSkyline(cells, eye, facesOf) { try { skylineLayer().update(cells, eye, facesOf); } catch { /* no strip is the flat environment, which is the picture that shipped */ } }
-  const api = { murmurGPU: () => mg, gl, massDrawn: () => [massDrawn, count], setNightPage, setSkyline, upload, uploadGroups, uploadKept, setMassShift, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawFog, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, lost: () => wasLost || gl.isContextLost(),
+  const api = { murmurGPU: () => mg, gl: raw, shared: !!tracked,
+    // a shared context's scene going (world.js releaseScene): what this view made, and nothing else
+    dispose() { try { api.unwatch?.(); } catch { /* */ } tracked?.dispose(); },
+    massDrawn: () => [massDrawn, count], setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawFog, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },

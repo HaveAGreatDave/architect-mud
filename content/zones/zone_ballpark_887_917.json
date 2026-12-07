@@ -1,14 +1,14 @@
 {
   "ambient_events": [],
   "ambient_theme": "urban",
-  "description": "Four glazed drums of flats on one spine, with daylight between them. The gaps are called gardens in the brochure and hold one tree each.",
+  "description": "The second glasshouse on Yarrow Lane, the same square of curved glass and chrome. It's fogged to the waist inside, thick with tree ferns, and a waterfall comes down a mossy rock behind the door.",
   "exits": {},
   "flags": {
-    "building_name": "11 River Road",
-    "building_type": "chrome_tower",
+    "building_name": "The Fern House",
+    "building_type": "fern_house_0_1",
     "district": "halcyon_fields",
-    "entrance": "west",
-    "floors": 36,
+    "entrance": "east",
+    "floors": 5,
     "is_building": true,
     "region_id": "region_coldwater"
   },
@@ -17,7 +17,6 @@
   "grid_z": 0,
   "id": "zone_ballpark_887_917",
   "map_id": "map_world",
-  "marker": "Q6",
-  "name": "11 River Road",
+  "name": "The Fern House",
   "parent_zone": null
 }

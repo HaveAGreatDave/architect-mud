@@ -1,23 +1,30 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
-  "color": "#8ba36a",
-  "description": "Open grassland quietly reclaiming old ground, seedheads nodding over the buried kerb of a road that used to matter. Insects drone. The horizon wobbles in the heat.",
+  "ambient_theme": "urban",
+  "bg_color": "#2a2420",
+  "color": "#d9822b",
+  "description": "A stepped deco block of poured concrete rising between riveted steel wings, with bronze sunbursts over the gate gone green and rust running down the stone. Three fluted stacks with scrubber rings vent grey haze. Tall arched windows down the wings glow orange from the furnaces.",
   "exits": {
-    "east": "zone_district_918_919",
     "north": "zone_district_917_918",
-    "south": "zone_district_917_920",
-    "west": "zone_district_916_919"
+    "south": "zone_slagworks_office"
   },
   "flags": {
-    "district": "wasteland",
+    "building_name": "The Slagworks",
+    "building_type": "slagworks",
+    "district": "industrial",
+    "entrance": "north",
+    "facade": true,
+    "floors": 6,
+    "is_building": true,
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "world_exit_zone": "zone_district_917_918"
   },
   "grid_x": 918,
   "grid_y": 919,
   "grid_z": 0,
   "id": "zone_district_917_919",
   "map_id": "map_world",
+  "marker": "SX",
+  "name": "The Slagworks",
   "parent_zone": null
 }

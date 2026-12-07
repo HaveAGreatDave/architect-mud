@@ -4,7 +4,7 @@
 
 ## Commands
 - `morphex` / `makeover` / `biosculpt` — three names for one handler.
-- `morphex face <part> <value>`, `morphex tattoo <place> <design|none>` and `morphex ink <colour>` change the face, the tattoos and their ink, kept in `appearance_data` (`face`, `tattoos`, `ink`). The values, and the hair styles, are `client/shared/morphex-catalog.js`, which the pod and the figure read too.
+- `morphex face <part> <value>`, `morphex tattoo <place> <design|none>` and `morphex ink <colour>` change the face, the tattoos and their ink, kept in `appearance_data` (`face`, `tattoos`, `ink`). The values, and the hair styles, are `client/shared/morphex-catalog.js`, which the pod and the figure read too. A place sells the figure shader's own small marks first, then the painted flash that fits there: twenty classic designs (panther, dagger and rose, sacred heart, swallows, eagle, tribal, a Polynesian band and the rest) drawn in `client/shared/tattoo-art.js` into one atlas the shader wraps round the arms, across the chest and back, and on the side of the neck (`tattooArt`, five bits a place). A flash design that shares a name with an old mark there is sold as "<name> piece".
 - `morphex closed`: the client's silent report that a chargen panel was dismissed by its ✕ or backdrop. Returns nothing.
 
 ## Events

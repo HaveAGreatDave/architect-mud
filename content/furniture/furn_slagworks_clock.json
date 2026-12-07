@@ -1,0 +1,29 @@
+{
+  "description": "A steel time clock on the wall with a rack of cards either side. It stamps the time with a bang you can hear from the street.",
+  "flags": {
+    "aliases": [
+      "clock",
+      "time clock",
+      "clocking-in machine",
+      "cards",
+      "rack"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.6,
+        0.35,
+        1.6
+      ],
+      "form": "cabinet"
+    },
+    "spot": {
+      "along": 2.5,
+      "wall": "left"
+    }
+  },
+  "id": "furn_slagworks_clock",
+  "name": "the clocking-in machine",
+  "object_type": "decoration",
+  "zone_id": "zone_slagworks_office"
+}

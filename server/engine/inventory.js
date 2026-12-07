@@ -228,7 +228,8 @@ const rowHasFluid = row => (row?.custom_data?.fluid_amount || 0) > 0;
 // the holder one pass carrying the wrong night's showing.
 // 'seat_ticket' (plugins/stands tickets.js) is a seat at one game: two never merge, or a pair of seats is one.
 // `kg` is a boat catch's own weight (plugins/powerboat/hold.js): two fish never merge into one stack.
-const INSTANCE_KEYS = ['fluid_amount', 'potency', 'effects', 'spliced', 'charges', 'ownerId', 'loose', 'freshness', 'cooking', 'cook_quality', 'unpaid', 'stolen', 'dish', 'food_noun', 'crafted_quality', 'portion', 'minced', 'tasted', 'scored', 'tenderised', 'marinated_at', 'show_pass', 'kg', 'seat_ticket'];
+// 'disk' is a written floppy's files (plugins/citynet): two disks with different files are two disks. Blank ones stack.
+const INSTANCE_KEYS = ['fluid_amount', 'potency', 'effects', 'spliced', 'charges', 'ownerId', 'loose', 'freshness', 'cooking', 'cook_quality', 'unpaid', 'stolen', 'dish', 'food_noun', 'crafted_quality', 'portion', 'minced', 'tasted', 'scored', 'tenderised', 'marinated_at', 'show_pass', 'kg', 'seat_ticket', 'disk'];
 export const rowIsInstanced = row => {
   const cd = typeof row?.custom_data === 'string' ? (() => { try { return JSON.parse(row.custom_data); } catch { return {}; } })() : (row?.custom_data || {});
   return INSTANCE_KEYS.some(k => { const v = cd[k]; return v != null && v !== false && v !== 0; });
@@ -282,33 +283,51 @@ export async function pickUp(row, player) {
       // (add, then delete) paid twice when two copies of one command raced: both
       // added before either deleted. Now the loser of the race removes nothing
       // and adds nothing.
-      const taken = await takeRowQuantity(row.id, from);
-      if (!taken) return null;
-      await query('UPDATE player_inventory SET quantity = quantity + $1 WHERE id = $2', [taken, rows[0].id]);
-      return rows[0].id;
+      return (await mergeRowInto(row.id, from, rows[0].id)) ? rows[0].id : null;
     }
   }
-  const { rowCount } = from
-    ? await query('UPDATE player_inventory SET player_id=$1 WHERE id=$2 AND player_id=$3', [player.id, row.id, from])
-    : await query('UPDATE player_inventory SET player_id=$1 WHERE id=$2', [player.id, row.id]);
-  if (!rowCount) return null;
-  await carryContents(row.id, player.id);
-  return row.id;
+  return (await moveRowWithContents(row.id, player.id, from, '')) ? row.id : null;
 }
 
 // A row's contents (and theirs, down any nesting) carry its player_id, so when
 // the container changes hands they have to follow it. Otherwise a dropped bag's
 // contents stay on the dropper's weight and out of the next holder's reach.
-async function carryContents(rowId, ownerId) {
-  await query(
-    `WITH RECURSIVE inside AS (
-       SELECT id FROM player_inventory WHERE container_id=$1
+// The move and the carry are ONE statement: it was a second round trip on every
+// take, drop and give, and almost nothing moved is a container.
+// `extraSet` is more of the SET list for the row itself (', is_equipped=0, ...').
+// Returns true when the row moved (false: someone else got there first).
+async function moveRowWithContents(rowId, ownerId, fromId, extraSet) {
+  const params = fromId ? [ownerId, rowId, fromId] : [ownerId, rowId];
+  const { rows } = await query(
+    `WITH RECURSIVE moved AS (
+       UPDATE player_inventory SET player_id=$1${extraSet}
+        WHERE id=$2${fromId ? ' AND player_id=$3' : ''} RETURNING id
+     ), inside AS (
+       SELECT id FROM player_inventory WHERE container_id=$2 AND EXISTS (SELECT 1 FROM moved)
        UNION SELECT pi.id FROM player_inventory pi JOIN inside ON pi.container_id=inside.id
+     ), carried AS (
+       UPDATE player_inventory SET player_id=$1, is_equipped=0, slot=NULL
+        WHERE id IN (SELECT id FROM inside) AND player_id<>$1
      )
-     UPDATE player_inventory SET player_id=$2, is_equipped=0, slot=NULL
-      WHERE id IN (SELECT id FROM inside) AND player_id<>$2`,
-    [rowId, ownerId]
+     SELECT count(*)::int AS n FROM moved`,
+    params
   );
+  return (rows[0]?.n || 0) > 0;
+}
+
+// Remove a stack and add what it held onto another, in one statement. Source
+// first, then only what that removed: see takeRowQuantity. True when it merged.
+async function mergeRowInto(rowId, fromId, targetId) {
+  const params = fromId ? [rowId, targetId, fromId] : [rowId, targetId];
+  const { rows } = await query(
+    `WITH taken AS (
+       DELETE FROM player_inventory WHERE id=$1${fromId ? ' AND player_id=$3' : ''} RETURNING quantity
+     )
+     UPDATE player_inventory SET quantity = quantity + (SELECT quantity FROM taken)
+      WHERE id=$2 AND EXISTS (SELECT 1 FROM taken) RETURNING id`,
+    params
+  );
+  return rows.length > 0;
 }
 
 // Delete a row and return the quantity it held, or 0 when it was already gone
@@ -334,8 +353,7 @@ export async function dropToGround(row, zoneId, qty) {
     if (!rowCount) return 0;
     await query('INSERT INTO player_inventory (id,player_id,item_id,quantity,is_equipped) VALUES ($1,$2,$3,$4,0)', [randomUUID(), groundOwner(zoneId), row.item_id, dropQty]);
   } else {
-    await query('UPDATE player_inventory SET player_id=$1, is_equipped=0, slot=NULL, layer=NULL, container_id=NULL WHERE id=$2', [groundOwner(zoneId), row.id]);
-    await carryContents(row.id, groundOwner(zoneId));
+    await moveRowWithContents(row.id, groundOwner(zoneId), null, ', is_equipped=0, slot=NULL, layer=NULL, container_id=NULL');
   }
   return dropQty;
 }
@@ -448,17 +466,10 @@ export async function giveToPlayer(row, toPlayer, fromId = row.player_id || null
     );
     if (rows.length) {
       // Source first, then only what it held: see pickUp.
-      const taken = await takeRowQuantity(row.id, fromId);
-      if (!taken) return false;
-      await query('UPDATE player_inventory SET quantity = quantity + $1 WHERE id = $2', [taken, rows[0].id]);
-      return true;
+      return mergeRowInto(row.id, fromId, rows[0].id);
     }
   }
-  const { rowCount } = fromId
-    ? await query('UPDATE player_inventory SET player_id=$1, is_equipped=0, slot=NULL, layer=NULL, container_id=NULL WHERE id=$2 AND player_id=$3', [toPlayer.id, row.id, fromId])
-    : await query('UPDATE player_inventory SET player_id=$1, is_equipped=0, slot=NULL, layer=NULL, container_id=NULL WHERE id=$2', [toPlayer.id, row.id]);
-  if (rowCount) await carryContents(row.id, toPlayer.id);
-  return rowCount > 0;
+  return moveRowWithContents(row.id, toPlayer.id, fromId, ', is_equipped=0, slot=NULL, layer=NULL, container_id=NULL');
 }
 
 // Equip a row into a slot/layer, first clearing whatever occupies that slot+layer.

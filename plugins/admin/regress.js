@@ -42,6 +42,37 @@ export default async function regress({ run, check, getPlayer }) {
       check(`Admin app visible to ${role}`, await app.visible(p) === true);
     }
 
+    // NPC looks (npc-look.js): the gates, the reading and the merge. Nothing here writes the row.
+    p.role = 'player';
+    r = await run('restyle joe');
+    check('restyle refused for a player', /unknown command/i.test(r?.message || ''), r?.message);
+    r = await run('sysop look joe');
+    check('sysop look refused for a player', /unknown command/i.test(r?.message || ''), r?.message);
+    {
+      const L = await import('./npc-look.js');
+      const kept = L.mergeLook({ stalks: true, props: { L: 'cigarette' }, hair: [1, 2, 3], text: 1 }, { hair: [300, -4, 9.6], cut: 'trench', head: 99, hat: false, gear: 'yes', tune: 'jaw:2,nose:-3', shape: 'nonsense' });
+      check('mergeLook keeps what the editor cannot show', kept.stalks === true && kept.props?.L === 'cigarette', JSON.stringify(kept));
+      check('…clamps a colour and a number, takes a name and a none', JSON.stringify(kept.hair) === '[255,0,10]' && kept.head === 14 && kept.cut === 'trench' && kept.hat === false, JSON.stringify(kept));
+      check('…drops a bad value and a key the draft left off', !('gear' in kept) && !('shape' in kept) && kept.tune === 'jaw:2,nose:-3' && !('text' in kept), JSON.stringify(kept));
+      p.role = 'admin';
+      const npc = [...(await import('../../server/engine/world.js')).world.npcs.values()].find(n => !n._dead && n.name);
+      if (npc) {
+        r = await run(`restyle ${npc.id}`);
+        check('restyle opens the tablet on the NPC look', r?.type === 'tablet_panel' && r.view === 'npc_look' && r.npcLook?.id === npc.id, JSON.stringify(r)?.slice(0, 160));
+        check('…with a sex and their own figure or none', ['male', 'female'].includes(r?.npcLook?.sex) && (r.npcLook.figure === null || typeof r.npcLook.figure === 'object'), JSON.stringify(r?.npcLook)?.slice(0, 160));
+        r = await run(`sysop look ${npc.id}`);
+        check('sysop look reads the look', (r?.message || '').includes(npc.name), r?.message);
+        r = await run(`sysop look ${npc.id} set nosuchkey 1`);
+        check('sysop look set refuses a key it does not know', /Not a look key/.test(r?.message || ''), r?.message);
+        const tab = await app.buildScreen(p, 'npcs', '');
+        check('NPCs tab builds', tab?.activeTab === 'npcs' && tab.actions?.some(a => a.id === 'n_find'), JSON.stringify(tab)?.slice(0, 160));
+        const open = await app.handleAction(p, 'n_open', npc.id);
+        check('n_open opens the look', open?.view === 'npc_look' && open.npcLook?.id === npc.id, JSON.stringify(open)?.slice(0, 160));
+      }
+      r = await run('restyle nobody-at-all-xyz');
+      check('restyle says when there is nobody', /No NPC/.test(r?.message || ''), r?.message);
+    }
+
     p.role = 'admin';
     r = await run('sysop weather');
     check('sysop weather reports the live state', /Weather/.test(r?.message || '') && /Override/.test(r?.message || ''), r?.message);

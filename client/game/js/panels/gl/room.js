@@ -32,7 +32,10 @@ import { multiply } from './core/mat4.js';
 import { createRoomPost, ROOM_POST } from './room-post.js';
 import { createVatLayer } from './room-vat.js';
 import { createVoidLayer } from './room-void.js';
-import { showGain } from './club-show.js';
+import { showGain, clubHouseLevel } from './club-show.js';
+import { watchLoss } from './core/lost.js';
+import { redirectGl } from './core/redirect.js';
+import { msaaTarget, target as coreTarget } from './core/target.js';
 // the city's faces round a room (room-outlook.js): how many, and the down and up faces' pitch
 const PANO_FACES = 6, PANO_TILT = 1.45, PANO_POLE = 1.4,   // room-outlook.js TILT and POLE
   PANO_FADE_MS = 180;
@@ -596,13 +599,21 @@ function failureLog(gl, kind, detail, err) {
   lines.push(`ua: ${navigator.userAgent}`, `at: ${new Date().toISOString()}`);
   return lines.join('\n');
 }
-export function createRoomRenderer(canvas, { phone = false, see = false } = {}) {
+// `gl` (gl-core.md phase 6): a context handed in, GLASS's. The room draws into a target of its own on it (`out`,
+// row 0 at the bottom) instead of onto `canvas`, which then only gives the size unless `size()` does; the host
+// composites `out.tex`. A handed context is never lost from here.
+export function createRoomRenderer(canvas, { phone = false, see = false, quickFigures = false, gl: hostGl = null, size = null } = {}) {
   roomFailure = null;
   let gl = null, why = '';
+  const handed = !!hostGl;
+  let ms = null, out = null;
+  if (handed) gl = redirectGl(hostGl, () => ms || out);
+  else {
   const onFail = (e) => { why = e.statusMessage || why; };
   canvas.addEventListener('webglcontextcreationerror', onFail, { once: true });
   try { gl = canvas.getContext('webgl2', roomContextAttrs({ phone, see })); } catch (err) { why = why || err?.message || String(err); }
   canvas.removeEventListener('webglcontextcreationerror', onFail);
+  }
   if (!gl) {
     const had1 = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
     roomFailure = failureLog(null, 'no WebGL2 context', `${why || 'the browser gave no reason'}; WebGL1 ${had1 ? 'available' : 'unavailable too'}`);
@@ -625,8 +636,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
     const upload = (L, b) => { L.st.write(b.data, b.n * STRIDE); L.n = b.n; };
     const drop = (L) => { if (!L) return; gl.deleteVertexArray(L.vao); gl.deleteBuffer(L.st.buf); };
     let lost = false;
-    const onLost = (e) => { e.preventDefault(); lost = true; };
-    canvas.addEventListener('webglcontextlost', onLost);
+    const loss = watchLoss(handed ? hostGl.canvas : canvas, { name: 'room', gl: hostGl || undefined, onLost: () => { lost = true; } });   // core/lost.js
 
     // ⚠ THE MATERIALS ARE HELD LEAST-RECENTLY-USED, UP TO TEX_MAX. Every key ever painted (a wall finish, a sign's
     // face, a poster) stayed on the GPU with its mipmaps for the whole session, so a long evening's walk kept them all
@@ -666,7 +676,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
     // the people: the close-up figures (gl/figure-hd.js, posed by the stage every frame) and a batch
     // the Figure Lab fills with the crowd's body to set beside them
     let room = null, view = null, screen = null, live = null, figures = [];
-    const people = layer(), fig = createFigureLayer(gl, { half: phone, panels: true });
+    const people = layer(), fig = createFigureLayer(gl, { half: phone, panels: true, quick: quickFigures });
     // what people are handling, posed each frame: a pan on the hob, a camping stove on the floor, a plate in a hand (gl/room-meals.js)
     const props = layer();
     // a locked doorway's door and the reader beside it (gl/room-lock.js), slid by the stage as the lock gives
@@ -747,6 +757,8 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
     }
     // a stage's own see-through props (liquids, gl/lab-matter.js) and its own halos, drawn with the room's glass and halos
     const propsGlass = layer(), stageHalos = layer();
+    // the panes of a glass door's leaves (gl/room-mesh.js slideLeaves `glass`), moved with them each frame they move
+    const doorGlass = layer();
     const stageGlowP = new Float32Array(32), stageGlowC = new Float32Array(24);
     let stageGlowN = 0;
     // what glows on them lights them: up to eight { p: [x, y, z], c: [r, g, b], r } a frame
@@ -1102,6 +1114,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
     function setPeople(b) { upload(people, b); }
     function setProps(b) { upload(props, b); }
     function setPropsGlass(b) { upload(propsGlass, b || { data: new Float32Array(0), n: 0 }); }
+    function setDoorGlass(b) { upload(doorGlass, b || { data: new Float32Array(0), n: 0 }); }
     function setStageHalos(b) { upload(stageHalos, b || { data: new Float32Array(0), n: 0 }); }
     // up to eight { p: [x, y, z], c: [r, g, b], r } lighting the room this frame
     function setGlows(list) {
@@ -1203,7 +1216,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
       // `fn(cam, w, h)`: a picture under a see-through room (`see`) drawn from the room's camera in the same frame
       setUnder(fn) { under = typeof fn === 'function' ? fn : null; },
       get lost() { return lost; },
-      setRoom, prepareRoom, dropPrepared, vatLayer: () => vatLayer || null, setVatBodies, setVatScene, setView, setPano, setLook, setScreen, setLive, setPeople, setProps, setLocks, setBeasts, setFigures, setMirrorFigures, setPropsGlass, setStageHalos, setGlows, setDecals,
+      setRoom, prepareRoom, dropPrepared, vatLayer: () => vatLayer || null, setVatBodies, setVatScene, setView, setPano, setLook, setScreen, setLive, setPeople, setProps, setLocks, setBeasts, setFigures, setMirrorFigures, setPropsGlass, setDoorGlass, setStageHalos, setGlows, setDecals,
       // whether the room has a mirror, and whether one was drawn last frame (so the stage poses you only then)
       get hasMirror() { return !!room?.mirrors?.length; },
       get mirrorSeen() { return mirrorSeen; },
@@ -1211,6 +1224,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
       get figureTris() { return fig.tris; },
       // the close-up figure is drawn finished (lit and with its faces), not as a stand-in: a one-frame shot waits for it
       get figuresFinished() { return fig.finished; },
+      get figuresDrawable() { return fig.drawable; },
       // where the chrome's probe stands and the box it's projected on, for a bench to check (null with no chrome)
       get probe() { return probe ? { p: probe.p, min: probe.min, max: probe.max, size: probe.size } : null; },
       prepareFigure: (key) => fig.prepare(key),
@@ -1232,8 +1246,16 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
         if (lost || gl.isContextLost()) { lost = true; return false; }
         if (!room) return false;
         const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1) * res;
-        const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        const sz = size?.();
+        const w = Math.max(1, Math.round(sz ? sz[0] : canvas.clientWidth * dpr)), h = Math.max(1, Math.round(sz ? sz[1] : canvas.clientHeight * dpr));
+        if (handed) {
+          // the canvas the room would have had: a multisampled target resolved into `out` after the frame
+          if (!out) out = coreTarget(hostGl, { w, h, depth: true });
+          else if (out.w !== w || out.h !== h) out.resize(w, h);
+          if (ms === null) ms = msaaTarget(hostGl, { w, h, samples: 4, depth: true }) || false;
+          else if (ms && (ms.w !== w || ms.h !== h)) ms.resize(w, h);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        } else if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
         vp = roomMatrices(cam, w / h, light.lens, buf.vp);
         if (under) { try { under(cam, canvas.clientWidth, canvas.clientHeight); } catch (err) { console.warn('[room] under the room:', err?.message); under = null; } }
         // the depth of field (gl/room-dof.js): the room drawn into its target, then through the lens onto the canvas
@@ -1301,7 +1323,9 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
           gl.uniform3fv(P.u('uWinC'), shutterWinC([sky[0] * wk, sky[1] * wk, sky[2] * wk], light.shut));
           // what bounces round the room off the walls: some of the lamp and some of the day
           // (the black void has no bounce: near black, its pieces lit only by their own glow)
-          const amb = room?.voidRoom?.kind === 'black' ? 0.012 : 0.035 + 0.16 * day * (light.shut ? 1 - 0.8 * Math.max(light.shut.drop, light.shut.vane * 0.8) : 1) + 0.1 * level;
+          const amb = room?.voidRoom?.kind === 'black' ? 0.012 : 0.035 + 0.16 * day * (light.shut ? 1 - 0.8 * Math.max(light.shut.drop, light.shut.vane * 0.8) : 1) + 0.1 * level
+            // a club between dancers, its house lights up (gl/club-show.js)
+            + (lamps.some((q) => q.fx?.show) ? 0.16 * clubHouseLevel() : 0);
           gl.uniform3f(P.u('uAmb'), amb * (0.9 + 0.1 * sky[0]), amb * (0.92 + 0.08 * sky[1]), amb);
           gl.uniform1f(P.u('uExpo'), 1.15);
           gl.uniform1f(P.u('uComic'), comic ? 1 : 0);
@@ -1589,6 +1613,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
           gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
           // a stage's liquids first, so the glass round them puts its highlights on top
           draw(propsGlass);
+          draw(doorGlass);
           drawGlass();
           // the halos round what glows, added over everything, writing no depth
           if (halos.n > 0 || stageHalos.n > 0) {
@@ -1655,10 +1680,14 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
         if (postOn) post.finish(proj);
         if (lensOn) dof.finish({ near: NEAR, far: FAR, focus: light.focus || 0, at: light.focusAt || null, band: light.focusBand || null, sharp: light.focusSharp || 0,
           grade: postWanted ? (col, dep, gw, gh) => post.grade(col, dep, gw, gh, proj) : null });
+        if (handed && ms && out) ms.resolve(out);
         return true;
       },
+      // the handed context's picture (null on a canvas of its own): { fbo, tex, w, h }, row 0 at the bottom
+      get out() { return out; },
+      get gl() { return hostGl; },
       dispose() {
-        canvas.removeEventListener('webglcontextlost', onLost);
+        loss.dispose();
         try { dof?.dispose(); } catch { /* the context may be gone already */ }
         try { post?.dispose(); } catch { /* the context may be gone already */ }
         try { fig.dispose(); } catch { /* the context may be gone already */ }
@@ -1668,6 +1697,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false } = {}) 
         try { vatLayer?.dispose(); } catch { /* the context may be gone already */ }
         try { voidLayer?.dispose(); } catch { /* the context may be gone already */ }
         try { dropFeed(); } catch { /* the context may be gone already */ }
+        if (handed) { try { ms?.dispose(); out?.dispose(); } catch { /* gone */ } ms = out = null; return; }
         try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* already gone */ }
       },
     }, [['render', 'room']]);

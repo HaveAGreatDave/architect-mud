@@ -98,3 +98,5 @@ Tune a new sign in [tools/sandbox/holo-words-3d.html](../../tools/sandbox/holo-w
 the same four numbers, then copy them onto the file. A city advert takes it the same way; it needs no code. The
 slices all share one texture per word (a decal's `tex`, gl/room.js) and neighbouring slices draw as one call, so
 48 slices cost two draws a word, not 96.
+
+The city's holograms in GLASS take the same look: the facade screens and rooftop slabs (`drawHoloScreen`, `drawHoloAd` in windshield.js) lay their advert card in volume through `emitHoloVolume`, `HOLO_VOL` layers and slices back through the pane with the same sideways-only glitch. Fewer slices than the Uplifter's, since a street has a dozen in view. `RENDER_TUNE.holoVolume` 0 puts back the one flat card.

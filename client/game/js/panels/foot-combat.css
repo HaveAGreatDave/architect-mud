@@ -1,37 +1,120 @@
-/* The fight HUD on foot (foot-combat.js): bottom centre over the street, above the foot dock. */
+/* The fight HUD on foot (foot-combat.js): bottom centre over the street, above the foot dock. A slanted
+   brawler's plate: the enemy's name and health on top, what just happened under it, then the stances and
+   the moves as keycaps. A lit button is what you have on; a pulse is a press on its way; a shake is a refusal. */
+@font-face { font-family: 'FC Anton'; src: url('/shared/fonts/anton.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'FC Bowlby'; src: url('/shared/fonts/bowlby-one-sc.woff2') format('woff2'); font-display: swap; }
+
 #foot-combat {
+  --fc-hot: var(--accent, #e0302a);
+  --fc-gold: #ffd23a;
+  --fc-ink: #0b0b0d;
   position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
-  z-index: 60; min-width: 320px; max-width: calc(100vw - 32px);
-  padding: 8px 10px; border: 1px solid var(--accent, #c33);
-  background: color-mix(in srgb, var(--bg, #000) 82%, transparent);
-  color: var(--fg, #ddd); font: 12px/1.3 var(--mono, monospace);
-  display: flex; flex-direction: column; gap: 6px; pointer-events: auto;
+  z-index: 60; width: min(460px, calc(100vw - 32px));
+  padding: 10px 14px 12px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--fc-hot) 18%, transparent), transparent 40%),
+    color-mix(in srgb, var(--fc-ink) 88%, transparent);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  border-top: 3px solid var(--fc-hot);
+  color: #eee; font: 12px/1.3 var(--mono, monospace);
+  display: flex; flex-direction: column; gap: 7px; pointer-events: auto;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
 }
 #foot-combat[hidden] { display: none; }
-#foot-combat .fc-foe { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
-#foot-combat .fc-name { font-weight: bold; text-transform: uppercase; }
-#foot-combat .fc-state { opacity: 0.7; }
-#foot-combat .fc-hp { grid-column: 1 / -1; height: 6px; background: color-mix(in srgb, var(--fg, #ddd) 15%, transparent); }
-#foot-combat .fc-hp-fill { height: 100%; width: 100%; background: var(--accent, #c33); transition: width 0.2s; }
-#foot-combat .fc-stances, #foot-combat .fc-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* the enemy */
+#foot-combat .fc-foe { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 3px 8px; }
+#foot-combat .fc-name { font: 22px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.04em; text-transform: uppercase;
+  text-shadow: 2px 2px 0 var(--fc-ink); }
+#foot-combat .fc-state { font-size: 10px; letter-spacing: 0.12em; opacity: 0.75; }
+#foot-combat .fc-state.hot { color: #ff5a4a; font-weight: bold; opacity: 1; animation: fc-blink 1s steps(2) infinite; }
+#foot-combat .fc-hp { grid-column: 1 / -1; position: relative; height: 10px; background: #222;
+  transform: skewX(-18deg); border: 1px solid #000; overflow: hidden; }
+#foot-combat .fc-hp-lag, #foot-combat .fc-hp-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
+#foot-combat .fc-hp-lag { background: #fff6; transition: width 0.6s ease-in; }
+#foot-combat .fc-hp-fill { background: linear-gradient(180deg, #ff6a3d, var(--fc-hot)); transition: width 0.12s; }
+
+/* what just happened */
+#foot-combat .fc-status { height: 16px; font: 15px/16px 'FC Anton', Impact, sans-serif; letter-spacing: 0.1em;
+  text-align: center; opacity: 0; transition: opacity 0.25s; }
+#foot-combat .fc-status.show { opacity: 1; animation: fc-slam 0.25s ease-out; }
+#foot-combat .fc-status.go { color: var(--fc-gold); }
+#foot-combat .fc-status.bad { color: #ff5a4a; }
+
+/* buttons: keycaps */
+#foot-combat .fc-stances, #foot-combat .fc-acts { display: flex; gap: 4px; }
 #foot-combat button {
-  flex: 1 1 auto; position: relative; overflow: hidden; padding: 4px 6px;
-  background: transparent; color: inherit; border: 1px solid color-mix(in srgb, var(--fg, #ddd) 30%, transparent);
-  font: inherit; text-transform: capitalize; cursor: pointer;
+  flex: 1 1 0; position: relative; overflow: hidden; padding: 6px 4px 5px;
+  background: linear-gradient(180deg, #2a2a30, #17171b); color: #ccc;
+  border: 1px solid #000; border-bottom: 3px solid #000; border-radius: 3px;
+  font: 13px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  transition: transform 0.06s, background 0.15s, color 0.15s;
 }
-#foot-combat button:hover:not(:disabled) { border-color: var(--accent, #c33); }
-#foot-combat button:disabled { opacity: 0.35; cursor: default; }
-#foot-combat button.on { background: var(--accent, #c33); color: var(--bg, #000); }
-#foot-combat .fc-attack { font-weight: bold; }
-#foot-combat .fc-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent, #c33); }
+#foot-combat .fc-stances button { font-size: 11px; padding: 4px 2px; }
+#foot-combat button:hover:not(:disabled) { color: #fff; background: linear-gradient(180deg, #3a3a42, #1f1f25); }
+#foot-combat button:active:not(:disabled) { transform: translateY(2px); border-bottom-width: 1px; }
+#foot-combat button:disabled { opacity: 0.3; cursor: default; }
+/* what you have on: solid, with a marker, not just a tint */
+#foot-combat button.on, #foot-combat button.armed {
+  background: linear-gradient(180deg, var(--fc-gold), #e0a300); color: var(--fc-ink);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fc-gold) 70%, transparent);
+}
+#foot-combat button.on::before { content: '▶ '; }
+#foot-combat button.armed { animation: fc-armed 0.5s ease-in-out infinite alternate; }
+#foot-combat button.sent { animation: fc-sent 0.35s ease-out; }
+#foot-combat button.refused { animation: fc-shake 0.35s ease-out; color: #ff5a4a; }
+#foot-combat .fc-attack { flex-grow: 1.6; background: linear-gradient(180deg, #ff4a3a, #a81810); color: #fff; }
+#foot-combat .fc-attack:hover:not(:disabled) { background: linear-gradient(180deg, #ff6a5a, #c02018); }
+/* the move cooldown sweeps out of Power and Dodge; the flee wait fills under Flee */
+#foot-combat .fc-cd { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #9ab; pointer-events: none; }
+#foot-combat button.cooling { color: #aaa; background: linear-gradient(180deg, #24242a, #141418); }
+#foot-combat .fc-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--fc-gold); }
+
 /* Struck on foot: the edges of the view flash red (freelook-view.js freelookCombatBeat), harder for a critical. */
 .fc-hurt { position: absolute; inset: 0; pointer-events: none; z-index: 30; opacity: 0;
   box-shadow: inset 0 0 90px 20px rgba(200, 20, 10, 0.75); }
 .fc-hurt.crit { box-shadow: inset 0 0 160px 50px rgba(220, 10, 0, 0.9); }
 .fc-hurt.go { animation: fc-hurt 0.45s ease-out both; }
 @keyframes fc-hurt { from { opacity: 1; } to { opacity: 0; } }
+
 /* A body you're stood by (foot-combat.js body()): the fight rows give way to Loot and Butcher. */
 #foot-combat .fc-body { display: none; align-items: center; gap: 6px; }
-#foot-combat .fc-body-n { flex: 1 1 auto; font-weight: bold; text-transform: uppercase; }
+#foot-combat .fc-body-n { flex: 1 1 auto; font: 18px/1 'FC Anton', Impact, sans-serif; text-transform: uppercase; }
 #foot-combat.looting .fc-body { display: flex; }
-#foot-combat.looting .fc-foe, #foot-combat.looting .fc-stances, #foot-combat.looting .fc-acts { display: none; }
+#foot-combat.looting .fc-foe, #foot-combat.looting .fc-stances, #foot-combat.looting .fc-acts,
+#foot-combat.looting .fc-status { display: none; }
+
+/* ── POPS: the blows, Yakuza style ── */
+#fc-pops { position: fixed; inset: 0; pointer-events: none; z-index: 61; }
+.fc-pop { position: absolute; left: 50%; top: 42%; display: flex; flex-direction: column; align-items: center;
+  transform: translate(calc(-50% + var(--jx)), calc(-50% + var(--jy)));
+  font: 46px/1 'FC Anton', Impact, sans-serif; color: #fff; font-style: italic;
+  -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 3px 3px 0 #000;
+  animation: fc-pop 1s cubic-bezier(.2, 1.6, .4, 1) both; }
+.fc-pop-tag { font: 16px/1 'FC Bowlby', Impact, sans-serif; font-style: normal; letter-spacing: 0.08em;
+  -webkit-text-stroke: 1px #000; margin-bottom: 2px; }
+.fc-pop.pow { color: #ffb03a; }
+.fc-pop.crit { font-size: 76px; color: var(--fc-gold, #ffd23a); animation-duration: 1.5s; }
+.fc-pop.crit .fc-pop-tag { font-size: 24px; color: #fff; background: #d0201a; padding: 3px 8px; transform: rotate(-4deg); }
+.fc-pop.ko { font-size: 70px; color: #fff; animation-duration: 1.5s; }
+.fc-pop.ko .fc-pop-tag { font-size: 34px; color: var(--fc-gold, #ffd23a); }
+.fc-pop.in { top: 70%; color: #ff4a3a; font-size: 38px; }
+.fc-pop.in.crit { font-size: 56px; }
+.fc-pop.word { font-size: 30px; color: #bcd; letter-spacing: 0.08em; }
+@keyframes fc-pop {
+  0% { opacity: 0; scale: 2.2; }
+  12% { opacity: 1; scale: 0.92; }
+  20% { scale: 1; }
+  75% { opacity: 1; translate: 0 -18px; }
+  100% { opacity: 0; translate: 0 -40px; }
+}
+body.fc-shake #foot-combat, body.fc-shake #fc-pops { animation: fc-shake 0.3s; }
+
+@keyframes fc-blink { 50% { opacity: 0.7; } }
+@keyframes fc-slam { from { transform: scale(1.4); opacity: 0; } }
+@keyframes fc-sent { 0% { box-shadow: 0 0 0 0 #fff8; } 100% { box-shadow: 0 0 0 8px #fff0; } }
+@keyframes fc-armed { to { box-shadow: 0 0 22px var(--fc-gold, #ffd23a); } }
+@keyframes fc-shake { 20% { translate: -5px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 3px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .fc-pop, #foot-combat button.armed, #foot-combat .fc-state.hot, body.fc-shake #foot-combat { animation: none !important; }
+}

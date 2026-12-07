@@ -43,6 +43,7 @@
 // open the tick is one Map.size. The scheduled flights past the window aren't in it: they're a pure function
 // of the clock (client/shared/window-sky.js), so nothing has to send them.
 
+import { TIP_CLIPS } from '../../client/shared/tip-bills.js';
 import { furnitureActs } from '../../server/engine/furnitureActions.js';
 import { gatherHook, gatherHookSync } from '../../server/engine/plugins.js';
 import { aloneIn } from '../../server/engine/stealth.js';
@@ -80,6 +81,9 @@ import { syncEntityFile } from '../../server/api/content-sync.js';
 import { query } from '../../server/models/db.js';
 import { furnitureInteractions, furnitureObjectType, authoredFurnitureRows, copiedFurnitureRows } from '../../client/shared/furniture-row.js';
 import { roomLayout, roomPath, pathLength, pathAt, seatApproach, openingInside, roomNearFree } from '../../client/shared/room-layout.js';
+import { polesOf, POLE_RANK, POLE_BACK } from '../../client/shared/club-stage.js';
+import { clubNight, rotaPosts } from '../../client/shared/club-rota.js';
+import { workingAt } from '../../client/shared/work-schedule.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { zoneOwnerId } from '../../server/engine/zone-filth.js';
 import { mapWindow, skyState, FLIGHT_RADIUS, skylineNear, farBlocksNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear, fieldsNear } from '../flight/state.js';
@@ -92,7 +96,7 @@ import { shopClosedFor, shopDoorDefeated, shopPlaceName, tradingHoursLine, reope
 import { fillOf, noteView, warm } from './fill.js';
 import { loadPlants, plantsOf, plantPieces, isPlantId, savePlants, loadRugs, rugMovable, rugOf, rugPiece, isRugId, saveRug } from './plants.js';
 import { loadDecor, decorOf, decorPieces, isDecorId, saveDecor, dropDecor, saveDecorOverrides } from './decor-pieces.js';
-import { wornLayers } from '../../client/shared/work-wear.js';
+import { wornLayers, dressedForWork } from '../../client/shared/work-wear.js';
 
 // zoneId -> Set of player ids with the Stage open there
 const viewers = new Map();
@@ -510,19 +514,61 @@ function mannerOf(n) {
 // Everyone in the room, players and NPCs: where they settled (players who've opened the Stage),
 // their posture and the piece they're on. A body nobody has placed is the client's to stand by the
 // door or put on its piece.
-// A club's dancers on shift: where each pole is, as a place to stand and a way to face. A pole is in the
-// stage's front half and at the runway's tip (gl/room-fittings.js stage, runway); the dancer stands a
-// quarter of a metre behind it on the piece's top, looking out over it. The runway's tip goes first.
-// `lift` is over the floor under her feet, which is the pit's where the runway crosses one.
+// A club's dancers on shift: where each pole is, as a place to stand and a way to face. Where the poles
+// stand on each kind of stage is client/shared/club-stage.js polesOf, which the drawing reads too: the
+// middle of a round stage, two along a leaf, the runway's tip, the front half of a plain stage. The
+// dancer stands POLE_BACK behind it on the piece's top, looking out the way the piece faces. Headline
+// posts first (POLE_RANK). `lift` is over the floor under her feet, which is the pit's where a runway
+// crosses one.
 export function polePostsOf(pieces, spec) {
   const out = [];
   for (const p of pieces) {
-    if ((p.form !== 'runway' && p.form !== 'stage') || !Array.isArray(p.spot?.at) || !Array.isArray(p.dims)) continue;
-    const [fu, fv] = facing(p.spot.turn || 0), [, d, h] = p.dims, z = p.form === 'runway' ? d / 2 - 0.35 : d / 2 * 0.2;
-    const at = [p.spot.at[0] + fu * (z - 0.25), p.spot.at[1] + fv * (z - 0.25)].map((x) => +x.toFixed(2));
-    out.push({ at, face: [+fu.toFixed(3), +fv.toFixed(3)], lift: +(h - (spec ? pitFloorAt(spec, at[0], at[1]) : 0)).toFixed(3), first: p.form === 'runway' });
+    if (POLE_RANK[p.form] === undefined || !Array.isArray(p.spot?.at) || !Array.isArray(p.dims)) continue;
+    const [w, d, h] = p.dims, [fu, fv] = facing(p.spot.turn || 0), su = -fv, sv = fu;
+    for (const q of polesOf({ ...p, w, d, h })) {
+      const z = q.z - POLE_BACK;
+      const at = [p.spot.at[0] + su * q.x + fu * z, p.spot.at[1] + sv * q.x + fv * z].map((x) => +x.toFixed(2));
+      out.push({ at, face: [+fu.toFixed(3), +fv.toFixed(3)], lift: +(h - (spec ? pitFloorAt(spec, at[0], at[1]) : 0)).toFixed(3), rank: POLE_RANK[p.form], piece: p.id });
+    }
   }
-  return out.sort((a, b) => b.first - a.first);
+  return out.sort((a, b) => a.rank - b.rank || String(a.piece).localeCompare(String(b.piece)));
+}
+// Where a club's dancers wait out an interval: through the curtain behind the knot (club-stage.js), out of the room's
+// sight on the backstage strip, side by side facing it. Without this a dancer on her break was stood wherever her day
+// put her, so she vanished off her pole and appeared on the floor. Null in a room with no knot.
+const BACKSTAGE = 0.9, BACKSTAGE_GAP = 0.7;
+export function backstageOf(pieces, k, n) {
+  const p = pieces.find((q) => q.form === 'knot' && Array.isArray(q.spot?.at) && Array.isArray(q.dims));
+  if (!p) return null;
+  const R = p.dims[0] / 2, [fu, fv] = facing(p.spot.turn || 0), su = -fv, sv = fu, x = (k - (n - 1) / 2) * BACKSTAGE_GAP, z = -(R + BACKSTAGE);
+  return { at: [p.spot.at[0] + su * x + fu * z, p.spot.at[1] + sv * x + fv * z].map((v) => +v.toFixed(2)), face: [+fu.toFixed(3), +fv.toFixed(3)] };
+}
+// The dancers of a club (flags.stripper, this work zone), found once a zone and read live after, and where the
+// night stands by their shifts (client/shared/club-rota.js): null in a room that isn't anybody's club.
+const clubCrews = new Map();
+function clubDancers(zoneId) {
+  let ids = clubCrews.get(zoneId);
+  if (!ids) { ids = [...world.npcs.values()].filter((n) => n.flags?.stripper && n.work_zone_id === zoneId).map((n) => n.id); clubCrews.set(zoneId, ids); }
+  return ids.map((id) => getNpc(id)).filter(Boolean);
+}
+export function clubNightIn(zoneId) {
+  const crew = clubDancers(zoneId);
+  if (!crew.length) return null;
+  const env = getEnvironmentState(), day = (env.dayOfWeek || 0) % 7;
+  // between the last shift and the first (the small hours to the afternoon) there's no show: the lights are just up
+  if (!crew.some((n) => workingAt(n.vendor_schedule, day, env.hour ?? 0))) return { house: true, since: 0, set: 0, left: 0, shut: true };
+  return clubNight(crew.map((n) => n.vendor_schedule), day, env.minutes || 0);
+}
+// What the viewer's lights are told (gl/club-show.js setClubHouse): the house lights up through an interval
+const clubOf = (zoneId) => { const c = clubNightIn(zoneId); return c ? { house: !!c.house, left: c.left } : null; };
+// Who's on which stage this set, for the club to say so (plugins/strippers): [{ npc, piece }], the piece by its
+// name. The same rota peopleIn stands them by, so what's said is what's drawn. Empty through an interval.
+export async function clubLineup(zoneId) {
+  const night = clubNightIn(zoneId), spec = stageSpec(zoneId);
+  if (!night || night.house || !spec) return [];
+  const pieces = await roomPieces(zoneId, spec), posts = polePostsOf(pieces, spec);
+  const on = getZoneNpcs(zoneId).filter((n) => !(n.onFurniture || n.sittingOn) && dancing(n, zoneId));
+  return rotaPosts(on.map((n) => n.id), posts, night.set).map((r) => ({ npc: getNpc(r.id), piece: pieces.find((p) => p.id === r.post.piece)?.name || 'the stage' })).filter((r) => r.npc);
 }
 // Somebody whose work is behind a piece (flags.post, a furniture id: a hotel's front desk, a counter):
 // on shift in their work zone, they stand half a metre behind it (or `flags.post_gap` metres: a bartender works
@@ -561,7 +607,7 @@ function dressedAs(n, zoneId, asleep, feel) {
   const figure = over || temp ? { ...(own || {}), ...(over || {}), ...(temp || {}) } : own;
   const wear = {};
   if (occ && occ !== 'work' && !over && !(occ === 'out' && own?.cut)) wear.occasion = occ;
-  if (band && !temp && !(occ === 'work' && over)) wear.feel = band;
+  if (band && !temp && !(occ === 'work' && (over || dressedForWork(n)))) wear.feel = band;
   // changed at the wardrobe (npc-life.js USE_STEPS): a different top at home, counted in RAM
   if (n._outfit && occ === 'home' && !over) wear.change = n._outfit;
   // under the shower (ambient-life home-life.js): stripped to a vest and shorts, whatever the look or the weather
@@ -654,6 +700,16 @@ function peopleIn(zoneId, pieces) {
   // how the room feels (client/shared/comfort.js): everybody in it idles and dresses by it
   const feel = feelOf(getZoneTemperature(zoneId));
   const byName = new Map(), posts = polePostsOf(pieces, specOf(zoneId));
+  // a club's night (club-rota.js): through an interval nobody's on a pole and the house lights are up; after it
+  // the dancers on shift take the posts in turn, moved round one a set, so each has her go on the cherries.
+  // A room with poles and no rota (nobody's club) hands them out first come, as it always has.
+  const night = posts.length ? clubNightIn(zoneId) : null;
+  const rota = night ? new Map(night.house ? [] : rotaPosts(getZoneNpcs(zoneId).filter((n) => !(n.onFurniture || n.sittingOn) && dancing(n, zoneId)).map((n) => n.id), posts, night.set).map((r) => [r.id, r.post])) : null;
+  const postFor = (n) => (rota ? rota.get(n.id) || null : posts.shift());
+  // through an interval the club's dancers wait backstage, each her own place along it: the ones coming on and the
+  // ones whose shift has just ended and haven't gone yet alike (an interval starts as one shift hands to the next)
+  const crew = night?.house ? new Set(clubDancers(zoneId).map((n) => n.id)) : null;
+  const resting = crew ? getZoneNpcs(zoneId).filter((n) => crew.has(n.id) && !(n.onFurniture || n.sittingOn)).map((n) => n.id) : [];
   for (const p of pieces) if (!byName.has(p.name)) byName.set(p.name, p.id);
   const out = [], annex = annexOf(zoneId);
   for (const [id, inside] of [[zoneId, false], ...(annex ? [[annex.id, true]] : [])]) {
@@ -676,14 +732,15 @@ function peopleIn(zoneId, pieces) {
       if (staged?.hide) continue;
       const on = n.onFurniture || n.sittingOn;
       // a dancer on shift takes the next free pole, and with none left works the floor
-      const dancer = !inside && !on && dancing(n, id), post = dancer ? posts.shift() : null;
+      const dancer = !inside && !on && dancing(n, id), post = dancer ? postFor(n) : null;
       // (a plugin that seats them on a piece, or walks them a route, places them itself: a spot behind their post as
       // well stood the ice crew up inside the stool they were sat on)
       const placed = !!(staged?.on || staged?.at);
       const desk = !inside && !on && !post && !placed ? deskPostOf(n, id, pieces) : null;
       // somebody who stands in one place in their room (`flags.stand`: { at: [u, v], face: [u, v] }, the In Between's attendant)
       const stand = !inside && !on && Array.isArray(n.flags?.stand?.at) && (!n.flags.stand.zone || n.flags.stand.zone === id) ? { at: n.flags.stand.at, face: n.flags.stand.face || [0, 1] } : null;
-      const st = placed ? null : knockPost(n.id, id, pieces) || (post ? { at: post.at, face: post.face, lift: post.lift } : desk || stand || life.stageOf(n, zoneId));
+      const back = !inside && !on && resting.includes(n.id) ? backstageOf(pieces, resting.indexOf(n.id), resting.length) : null;
+      const st = placed ? null : knockPost(n.id, id, pieces) || (post ? { at: post.at, face: post.face, lift: post.lift } : back || desk || stand || life.stageOf(n, zoneId));
       // an NPC's order, when it has one, so the client can dress them as it dresses (gl/room-people.js);
       // the room already shows who they are by name, so this tells a viewer nothing the tag doesn't
       const order = typeof n.faction === 'string' && n.faction.startsWith('ideology_') ? n.faction : undefined;
@@ -699,7 +756,9 @@ function peopleIn(zoneId, pieces) {
       const undress = offN > 0 ? { layers: worn.map(String), off: offN } : null;
       const hot = peel >= 0.5 ? 'Hot' : '';
       // somebody at their post behind a bar or a counter still idles at their work there
-      const manner = post ? 'pole' + hot : dancer && !asleep && !ko ? 'floor' + (hot || 'work') : (st && st !== desk) || asleep || ko ? null : mannerOf(n);
+      // (through the interval she's on her break: no floor work, and no Tip on her card)
+      const onBreak = dancer && !!night?.house;
+      const manner = post ? 'pole' + hot : dancer && !onBreak && !asleep && !ko ? 'floor' + (hot || 'work') : (st && st !== desk) || asleep || ko ? null : mannerOf(n);
       // the mood their face shows (server/engine/npc-mood.js, client/shared/expressions.js)
       const mood = npcMoodOf(n);
       // who may touch them with the mouse, and whether somebody is now (`room.npcTouch`, sync: plugins/consort life.js)
@@ -709,7 +768,7 @@ function peopleIn(zoneId, pieces) {
         ...(asleep ? { asleep: true } : {}), ...(ko ? { out: true } : {}), ...(manner ? { manner } : {}), ...(mood ? { mood } : {}), ...(touch || {}), ...(lay || {}), ...(st || {}),
           // a dancer on shift takes tips (the Stage puts a Tip button on her card), and how much she has off
           ...(st?.clip === 'liePress' && st.on && pieces.find((q) => q.id === st.on)?.dress === 'concrete' ? { bar: 'concrete' } : {}),
-          ...(dancer && n.flags?.stripper ? { tip: true, ...(peel ? { peel: Math.round(peel * 100) / 100 } : {}) } : {}), ...(staged ? { ...staged, manner: staged.manner } : {}) });
+          ...(dancer && !onBreak && n.flags?.stripper ? { tip: true, ...(peel ? { peel: Math.round(peel * 100) / 100 } : {}) } : {}), ...(staged ? { ...staged, manner: staged.manner } : {}) });
     }
   }
   // somebody who follows you through a run of rooms (`flags.room.escort`: { npc, at, face }, the In Between's attendant
@@ -738,18 +797,20 @@ function peopleIn(zoneId, pieces) {
 // A dancer and her crowd (plugins/strippers calls tipped()): whoever handed her a note in the last few seconds holds
 // it out and she comes down for it, turned to them; and everybody else in the room who isn't working keeps an eye on
 // the nearest dancer, an NPC among them idling as a punter does (actor3d.js ACTOR_IDLES.punter). RAM only.
-const TIP_TAKE_MS = 3400, TIP_GIVE_MS = 2600;
+const TIP_GIVE_MS = 2600;
 function clubFloor(out) {
   const now = Date.now(), dancers = out.filter((o) => o.tip && Array.isArray(o.at));
   if (!dancers.length) return out;
   for (const d of dancers) {
-    const tip = world.npcs.get(d.id)?._tipped;
-    if (!tip || now - tip.at > TIP_TAKE_MS) continue;
-    Object.assign(d, { clip: 'tipTake', beat: tip.n });
+    const tip = world.npcs.get(d.id)?._tipped, take = TIP_CLIPS[tip?.how] || TIP_CLIPS.hip;
+    if (!tip || now - tip.at > take.dur * 1000) continue;
+    Object.assign(d, { clip: take.clip, beat: tip.n, ...(tip.amount ? { tipAmt: tip.amount } : {}) });
     const by = out.find((o) => o.id === tip.by);
     if (by && Array.isArray(by.at)) {
       const du = by.at[0] - d.at[0], dv = by.at[1] - d.at[1], m = Math.hypot(du, dv);
-      if (m > 0.1) d.face = [+(du / m).toFixed(3), +(dv / m).toFixed(3)];
+      // notes thrown on the stage she bends over for with her back to whoever threw them
+      const sg = tip.how === 'floor' ? -1 : 1;
+      if (m > 0.1) d.face = [+(sg * du / m).toFixed(3), +(sg * dv / m).toFixed(3)];
     }
   }
   for (const o of out) {
@@ -767,16 +828,16 @@ function clubFloor(out) {
 }
 // A tip just handed over (plugins/strippers): the dancer comes down for it and the giver holds it out, a player by
 // their act and an NPC by a mark on them, and the room is sent again once she's back up so the clips end on time.
-export function tipped(zoneId, dancer, giver) {
+export function tipped(zoneId, dancer, giver, { how = 'hip', amount = 0 } = {}) {
   if (!dancer) return;
-  const now = Date.now();
-  dancer._tipped = { at: now, by: giver?.id, n: (dancer._tipped?.n || 0) + 1 };
+  const now = Date.now(), takeMs = (TIP_CLIPS[how] || TIP_CLIPS.hip).dur * 1000;
+  dancer._tipped = { at: now, by: giver?.id, n: (dancer._tipped?.n || 0) + 1, how, amount };
   if (giver?.npc) giver.npc._tipGave = { at: now, n: (giver.npc._tipGave?.n || 0) + 1 };
   else if (giver?.id) acts.play(giver.id, 'tip', null, TIP_GIVE_MS);
   const z = mainOf(zoneId);
   if (!z || !watchersOf(z).size) return;
   sendPeople(z).catch(() => {});
-  setTimeout(() => { if (watchersOf(z).size) sendPeople(z).catch(() => {}); }, TIP_TAKE_MS + 150).unref?.();
+  setTimeout(() => { if (watchersOf(z).size) sendPeople(z).catch(() => {}); }, takeMs + 150).unref?.();
 }
 
 // The animals in a room: an enemy whose content names a fauna model (flags.fauna, "kind/id") is drawn on the Stage's
@@ -986,6 +1047,8 @@ async function viewPayload(player, zoneId, spec, { stamp = true, locks = true } 
     pieces, people: seenBy(zoneId, peopleIn(zoneId, pieces), player.id), beasts: beastsIn(zoneId), tv: setOn(zoneId), clock: getBirdClock(), ...(ways.length ? { locks: ways } : {}),
     // whether the mains are on (powerOf); the switch by the door is the viewer's own, kept per room on the client
     power: powerOf(zoneId),
+    // a club's house lights (clubOf): up through the interval between dancers
+    ...(clubOf(zoneId) ? { club: clubOf(zoneId) } : {}),
     // what's over the glass (glassOf): a control panel's shutters and the scene on them (plugins/envcontrol)
     ...(glassOf(zoneId) ? { glass: glassOf(zoneId) } : {}),
     // water that moves (plumbingOf): a running shower, a toilet's bowl, a stream into it (plugins/bodily)
@@ -1104,12 +1167,12 @@ async function sendPeople(zoneId) {
   const spec = stageSpec(zoneId);
   if (!spec) return;
   const pieces = await roomPieces(zoneId, spec), people = peopleIn(zoneId, pieces);
-  const beasts = beastsIn(zoneId), moved = movesOf(zoneId);
+  const beasts = beastsIn(zoneId), moved = movesOf(zoneId), club = clubOf(zoneId);
   // a bar lifted off its hooks or put back: the bench is sent again
   const pk = [...pressingIn(zoneId, pieces)].sort().join('|');
   if ((pressSeen.get(zoneId) || '') !== pk) { pressSeen.set(zoneId, pk); emit('furniture.changed', { zoneId }); }
   beastSeen.set(zoneId, beasts.map((b) => b.id).join('|'));
-  for (const id of set) sendToPlayer(id, { type: 'room_people', zone: zoneId, people: seenBy(zoneId, people, id), beasts, tv: setOn(zoneId), ...(moved || {}) });
+  for (const id of set) sendToPlayer(id, { type: 'room_people', zone: zoneId, people: seenBy(zoneId, people, id), beasts, tv: setOn(zoneId), ...(club ? { club } : {}), ...(moved || {}) });
 }
 
 // Which seats and pieces somebody's already on, so a resident doesn't sit on them.

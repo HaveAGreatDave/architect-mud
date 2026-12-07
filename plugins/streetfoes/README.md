@@ -19,6 +19,7 @@ The numbers are `STREETFOE_TUNE` in `index.js`, set close for balancing. Only en
 
 - **Leash:** it never leaves the tiles within `LEASH_TILES` of home, and walks only on street tiles.
 - **Changing tile:** crossing onto the next tile moves it to that zone (`moveEnemyToZone`), so the tick's same-zone checks hold.
+- **Lurking:** a zone's `flags.foe_lurk` stands its enemies of a kind at authored spots instead, each leaning on the wall behind it while it's `idle` (the record's `ln`, the way it faces, in radians; the view plays `leanWall`, and close up the recipe's own idle done against the wall, `<clip>Lean`, if there is one (the Clonejackers' `wireSparkLean`), else `dealerLean`) and noticing a walker only inside the spot's own `notice_m`. A spot can be in an alley between two buildings: the lurker walks the tiles its kind's spots are on, and doesn't change zone while it's on one. See [flags-keys.md](../../docs/flags-keys.md).
 
 **Walkers are out of the zone roll.** `registerAggroGate` (server/engine/combat.js) takes anyone with `_onFoot` out of the threat roll and out of a graph's `ACQUIRE_TARGET`, unless this enemy is engaged with them. On foot, the only ways into a fight are an enemy reaching you, or you swinging first.
 
@@ -100,10 +101,20 @@ The tick decides every swing. Through the swing seam (`registerSwingContributor`
 - **The combo:** blows landed in a row, counted from 2. A hit on you or a miss ends it.
 - **FIGHT OVER:** 2.5 s after the last enemy on you is down or gone, a stamp with how many you put down, the time and your best combo.
 
+## The opening shot
+
+As a fight starts on foot (`spotted` turns `engaged`, or a walker swings first), `engageIntro` sends the walker `street_engage`: `{ lead, name, line, said, foes, at }`, the speaker's street token and name, its line, whether it's said aloud or narrated, and the gang's tokens. `client/game/js/panels/fight-intro.js`, played by `freelook-view.js` `freelookEngage`, takes the camera for 5.4 s: out of your eyes and back over your shoulder, round to the side to show the whole fight, in on the speaker as its line goes up between letterbox bars, and home to your eyes facing it. Walking is held and Escape cuts it short. Every enemy in it plays a taunt on the close-up figure (`introFoeClip`; the speaker points), and you stand in your guard.
+
+- **One per fight:** not while another enemy is already on the walker, and not again inside `INTRO.gapMs` (45 s).
+- **The line:** the speaker's `flags.engage_lines`, else a quoted line from its `battle_cries`, else the same off anyone else in the gang, else a narrated cry as a caption. Never the line it shouted on sight. Said aloud, it's also its balloon (`cy`) and a line in the text.
+- **Nobody swings during it:** each of the gang's `lastAttack` is pushed on so its first swing comes `INTRO.holdMs` (6.2 s) after the fight starts, just after the shot ends (it never runs past 6 s). The tick's own interval does the holding, and the view's wind-up reads the same number.
+- **Off:** `localStorage.fightIntro = '0'` skips the shot (no Settings switch yet). The gang still squares up for the 6.2 s, since the server can't tell.
+
 ## Players fight in the same poses
 
 - **Your own body** (first person, or the view from behind): `freelook-view.js` `selfFightClip` plays the guard while an enemy is on you, an attack when you swing, `hit` when you're struck and `die` when you die. The `combat`, `combat_incoming` and `player_death` messages drive it, through `freelookCombatBeat`.
 - **Other walkers:** the server stamps players' beats too (`foeBeat` on a player's swing, a blow landing on them, their death). `street_foes` carries `fighters`, `[{ t, e, c, at }]`: the walkers near you who are in a fight, keyed by their street token. `windshield.js` `fighterClip` poses their figures with the same clips.
+- **The guard follows the weapon.** `weaponGuard` (`client/shared/paper-doll.js`) reads the weapon in hand off `garmentOf`'s kind: a knife holds low and forward (`guardKnife`), a sword or machete points out at middle height (`guardSword`), a club, pipe or flail is cocked by the ear (`guardClub`), a pistol, taser or stylus is held out in both hands (`guardPistol`) and a rifle or shotgun goes in the shoulder (`guardRifle`). Fists, or nothing, keep the stance's fist guard. `street_foes` sends your own as `you` and each walker's as `w` on their `fighters` row; the clips are in `actor3d.js`. The weapon isn't drawn in the hand.
 
 ## The kill, seen through
 

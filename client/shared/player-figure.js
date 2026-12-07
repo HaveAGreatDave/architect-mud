@@ -1,4 +1,4 @@
-import { HAIR_STYLES, SKIN_RGB, TATTOO_INKS, tattooCode, FACE_SHAPE_HEAD, faceTune, misTune, bodyShape } from './morphex-catalog.js';
+import { HAIR_STYLES, SKIN_RGB, TATTOO_INKS, tattooCode, tattooArt, FACE_SHAPE_HEAD, faceTune, misTune, bodyShape } from './morphex-catalog.js';
 
 // A player's close-up figure from their appearance: the MORPHEX columns (hair colour, length and style, eye
 // colour, height and weight) turned into the `figure` keys gl/room-people.js reads off an NPC's `flags.figure`.
@@ -52,8 +52,11 @@ export function playerFigure(a) {
   const tune = faceTune(f);
   if (tune) out.tune = tune;
   // tattoos (appearance_data.tattoos and .ink): one mask and one ink (gl/figure-hd.js tatPaint)
-  const tat = tattooCode(a.tattoos || {});
-  if (tat) { out.tat = tat; out.tat_ink = TATTOO_INKS[a.ink] || TATTOO_INKS.black; }
+  // and the painted flash, an atlas cell a place (client/shared/tattoo-art.js)
+  const tat = tattooCode(a.tattoos || {}), art = tattooArt(a.tattoos || {});
+  if (tat) out.tat = tat;
+  if (art) out.tat_art = art;
+  if (tat || art) out.tat_ink = TATTOO_INKS[a.ink] || TATTOO_INKS.black;
   // the body's sliders (appearance_data.shape): the build moved, and the bust, butt and muscle tone
   Object.assign(out, bodyShape(a.shape || {}, a.sex || a.body?.sex || 'male'));
   // the mature layer's body (a.body, only there with MIS on): sizes for the 3D nipples and genitals (figure.js)

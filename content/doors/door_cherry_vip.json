@@ -1,7 +1,7 @@
 {
   "connection_id": "conn_mq_cherry_floor_north_j1eq",
   "door_type": "basic",
-  "exit_dir": "north",
+  "exit_dir": "up",
   "flags": {},
   "hololock_difficulty": 5,
   "hp": 1000,
@@ -10,13 +10,13 @@
   "is_locked": 0,
   "is_open": 1,
   "lock_state": null,
-  "name": "The VIP Door",
+  "name": "The VIP Stair",
   "tags": {
     "lock:viplock": {
       "messages": {
-        "denied": "The bouncer plants a hand on your chest. \"VIP only. Tip your way in.\"",
-        "lock": "The red light over the door steadies. VIP is sealed.",
-        "unlock": "The red light blinks to green. The VIP door releases."
+        "denied": "The bouncer on the bottom step puts a hand flat on your chest. \"VIP only. Tip your way in.\"",
+        "lock": "The red light at the foot of the stair steadies. The VIP is shut.",
+        "unlock": "The light at the foot of the stair blinks green. The bouncer steps aside."
       }
     }
   },

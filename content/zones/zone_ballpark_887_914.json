@@ -1,14 +1,14 @@
 {
   "ambient_events": [],
   "ambient_theme": "urban",
-  "description": "Floor plates turned a few degrees each on the one below, so the tower has done a quarter turn by the thirty-fourth. The lifts run straight, which took an engineer some years.",
+  "description": "A square glasshouse five storeys high, its walls curving into a glass roof under a chrome halo. Palms and canopy trees crowd the misted panes, and water falls off a planted rock into a pool.",
   "exits": {},
   "flags": {
-    "building_name": "7 River Road",
-    "building_type": "torque_tower",
+    "building_name": "The Tropical House",
+    "building_type": "palm_house_0_1",
     "district": "halcyon_fields",
-    "entrance": "west",
-    "floors": 34,
+    "entrance": "east",
+    "floors": 5,
     "is_building": true,
     "region_id": "region_coldwater"
   },
@@ -17,7 +17,6 @@
   "grid_z": 0,
   "id": "zone_ballpark_887_914",
   "map_id": "map_world",
-  "marker": "Q4",
-  "name": "7 River Road",
+  "name": "The Tropical House",
   "parent_zone": null
 }

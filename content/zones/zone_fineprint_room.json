@@ -5,8 +5,7 @@
   "description": "One long room under a glazed lantern, and the light comes down rather than in, which does something to the room that nobody who works in here can explain and everybody who reads in here has noticed. Stacks down both sides to a height nobody can reach without the ladder, a run of sloped desks down the middle with brass lamps on them, and a stove at the far end that is lit from October. The issue desk is by the door with the date stamp on it and the fines book beside the date stamp, open, always, at today.",
   "exits": {
     "down": "zone_util_zone_fineprint_room",
-    "east": "zone_fineprint_stack",
-    "north": "zone_district_903_908"
+    "east": "zone_fineprint_stack"
   },
   "flags": {
     "building_name": "Fine Print",

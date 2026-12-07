@@ -131,7 +131,7 @@
     }
   },
   "chitchat": [],
-  "description": "A tall dancer with a shaved head and a silver ring through one eyebrow. Opens the afternoon shift for the regulars who drink lunch. Counts the room on her fingers when she thinks nobody's looking.",
+  "description": "A tall dancer with a shaved head and a silver ring through one eyebrow. Likes the afternoon shift and the regulars who drink lunch. Counts the room on her fingers when she thinks nobody's looking.",
   "dialogue_tree": {},
   "faction": null,
   "flags": {
@@ -154,6 +154,11 @@
         78
       ],
       "scarf": false,
+      "shirt": [
+        70,
+        90,
+        130
+      ],
       "shoes": [
         20,
         20,
@@ -163,18 +168,72 @@
         70,
         90,
         130
-      ],
-      "shirt": [
-        70,
-        90,
-        130
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
     "mis_willing": true,
-    "personality": "stripper",
-    "stripper": true,
     "parley": {
+      "circle": [
+        "npc_cherry_bartender",
+        "npc_cherry_bouncer",
+        "npc_cherry_dancer_coco",
+        "npc_cherry_dancer_echo",
+        "npc_cherry_dancer_glory",
+        "npc_cherry_dancer_lux",
+        "npc_cherry_dancer_margaux",
+        "npc_cherry_dancer_mink",
+        "npc_cherry_dancer_nova",
+        "npc_cherry_dancer_peaches"
+      ],
+      "deflect": [
+        "*leans in.* Sorry, the music. Say again?"
+      ],
+      "react": {
+        "ask_about:club": [
+          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
+        ],
+        "ask_about:count": [
+          "Yeah, I count the room. Habit. I like to know how many are in."
+        ],
+        "ask_about:lunch": [
+          "I open for the lunch drinkers. Same six men, most days."
+        ],
+        "ask_about:ring": [
+          "Had the eyebrow done at nineteen. Shaved my head the same week. Good week."
+        ],
+        "ask_feeling": [
+          "All right. Quiet in here, which suits me."
+        ],
+        "farewell": {
+          "familiar": [
+            "Night, {name}. Come back."
+          ],
+          "stranger": [
+            "See you, then."
+          ]
+        },
+        "flirt": [
+          "*smiles.* That's sweet. It still costs.",
+          "Tip first, then flirt."
+        ],
+        "greet": {
+          "familiar": [
+            "{name}! Hey."
+          ],
+          "hostile": [
+            "*turns away.* Not you."
+          ],
+          "stranger": [
+            "Afternoon. Or whatever it is."
+          ]
+        },
+        "insult": [
+          "Wow. Deacon's right there, you know."
+        ],
+        "thank": [
+          "Course."
+        ]
+      },
       "topics": {
         "club": [
           "club",
@@ -182,6 +241,11 @@
           "cherry pit",
           "the pit",
           "the cherry"
+        ],
+        "count": [
+          "count",
+          "counting",
+          "fingers"
         ],
         "lunch": [
           "afternoon",
@@ -194,75 +258,11 @@
           "eyebrow",
           "head",
           "shaved"
-        ],
-        "count": [
-          "count",
-          "counting",
-          "fingers"
         ]
-      },
-      "react": {
-        "greet": {
-          "stranger": [
-            "Afternoon. Or whatever it is."
-          ],
-          "familiar": [
-            "{name}! Hey."
-          ],
-          "hostile": [
-            "*turns away.* Not you."
-          ]
-        },
-        "farewell": {
-          "stranger": [
-            "See you, then."
-          ],
-          "familiar": [
-            "Night, {name}. Come back."
-          ]
-        },
-        "thank": [
-          "Course."
-        ],
-        "ask_about:club": [
-          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
-        ],
-        "flirt": [
-          "*smiles.* That's sweet. It still costs.",
-          "Tip first, then flirt."
-        ],
-        "insult": [
-          "Wow. Deacon's right there, you know."
-        ],
-        "ask_feeling": [
-          "All right. Quiet in here, which suits me."
-        ],
-        "ask_about:lunch": [
-          "I open for the lunch drinkers. Same six men, most days."
-        ],
-        "ask_about:ring": [
-          "Had the eyebrow done at nineteen. Shaved my head the same week. Good week."
-        ],
-        "ask_about:count": [
-          "Yeah, I count the room. Habit. I like to know how many are in."
-        ]
-      },
-      "deflect": [
-        "*leans in.* Sorry, the music. Say again?"
-      ],
-      "circle": [
-        "npc_cherry_bartender",
-        "npc_cherry_bouncer",
-        "npc_cherry_dancer_coco",
-        "npc_cherry_dancer_echo",
-        "npc_cherry_dancer_glory",
-        "npc_cherry_dancer_lux",
-        "npc_cherry_dancer_margaux",
-        "npc_cherry_dancer_mink",
-        "npc_cherry_dancer_nova",
-        "npc_cherry_dancer_peaches"
-      ]
+      }
     },
+    "personality": "stripper",
+    "stripper": true,
     "work_variant": 10
   },
   "home_activities": [],
@@ -277,46 +277,40 @@
   "vendor_inventory": [],
   "vendor_restock_rate": 1,
   "vendor_schedule": {
-    "mon": [
+    "fri": [
       {
         "from": 14,
-        "to": 19
+        "to": 20
+      }
+    ],
+    "sat": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "sun": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "thu": [
+      {
+        "from": 20,
+        "to": 1
       }
     ],
     "tue": [
       {
         "from": 14,
-        "to": 19
+        "to": 20
       }
     ],
     "wed": [
       {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "thu": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "fri": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "sat": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "sun": [
-      {
-        "from": 14,
-        "to": 19
+        "from": 1,
+        "to": 6
       }
     ]
   },

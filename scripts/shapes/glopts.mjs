@@ -33,6 +33,8 @@ const NOT_SENT = {
   underD: 'the depth beside `under`, same route: glInteriorPass opts come whole from GL_INTERIOR_HOOK.',
   under: 'read by glInteriorPass, whose opts come straight from GL_INTERIOR_HOOK (install.js passes them '
       + 'through whole); the world pass takes the same number off opts.floor.dunkFog instead.',
+  blue: 'read by glCloudVolPass, whose opts come straight from GL_CLOUD_VOL_HOOK (install.js passes them '
+      + 'through whole); the world pass reads glBlueNoise instead.',
 };
 
 // The second object literal argument to glWorldPass(...): the first is the deps bundle.

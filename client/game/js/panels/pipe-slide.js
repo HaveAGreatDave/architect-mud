@@ -366,16 +366,28 @@ void main(){
   // up round you above it; then you're driven deep, the churn of bubbles thick and the light far off, and it eases
   // back up to the surface's light coming down in shafts.
   if (uImp >= 0.) {
-    float wl = -1.25 + uImp * 3.6 + 0.08 * sin(uv.x * 7. + uT * 9.) + 0.05 * n2(vec2(uv.x * 9., uT * 4.));
-    float uw = smoothstep(wl + 0.05, wl - 0.05, uv.y);
-    // the crown: sheets and ropes of goo flung up round you, above the line, for the first moment
-    float crA = 1. - smoothstep(0.25, 0.9, uImp);
-    float cr = n2(vec2(uv.x * 11., uv.y * 2.5 - uImp * 9.)) * smoothstep(0.15, 1.2, abs(uv.x) + 0.25 * (uv.y - wl));
-    cr *= smoothstep(wl + 1.1, wl + 0.05, uv.y) * step(wl, uv.y);
-    col = mix(col, vec3(0.45, 1., 0.62), smoothstep(0.45, 0.75, cr) * crA * 0.9);
+    // ⚠ IN YOUR FRAME, NOT THE SCREEN'S: everything here is laid out about the way down (the ray's +z, past your feet),
+    // so the goo closes in round the middle of where you're falling and the bubbles come up at you from straight below,
+    // however the hit has knocked the view round. q is the ray seen down that axis; rq how far off it, ga round it.
+    vec3 gd = dir;
+    vec2 q = gd.xy / max(gd.z, 0.04) * uFoc;
+    float rq = length(q), ga = atan(q.y, q.x);
+    // the engulf: thick goo, so the surface doesn't sweep past, it closes over you: from your feet out, a slow lumpy
+    // ring that wobbles like set jelly, and then it's over your head
+    float wob = 0.22 * n2(vec2(ga * 2.2 + 3., uT * 1.3)) + 0.1 * sin(ga * 5. + uT * 3.);
+    float Rw = uImp * uImp * 16. * (1. + wob);
+    float uw = max(smoothstep(Rw + 0.12, Rw - 0.12, rq) * step(0.0, gd.z), smoothstep(0.45, 0.7, uImp));
+    // the meniscus: a thick bright lip of goo at the ring's edge, bulging as it rolls in over you
+    float lip = smoothstep(0.35, 0., abs(rq - Rw)) * (1. - smoothstep(0.4, 0.7, uImp));
+    col = mix(col, vec3(0.55, 1., 0.66), lip * 0.75);
+    // the crown: fat ropes of goo flung up round you outside the ring, stretching and sagging back slowly
+    float crA = 1. - smoothstep(0.35, 1.3, uImp);
+    float cr = n2(vec2(ga * 4.5, rq * 0.6 - uImp * 2.2)) * smoothstep(Rw, Rw + 0.4, rq) * smoothstep(Rw + 3.5, Rw + 0.6, rq);
+    col = mix(col, vec3(0.42, 0.95, 0.58), smoothstep(0.5, 0.72, cr) * crA * 0.9);
     // drops thrown across the lens
     float dr = 0.;
-    for (int i = 0; i < 10; i++) { float fi = float(i); vec2 c = vec2(h1(fi * 3.1) * 3.2 - 1.6, wl + h1(fi * 7.7) * 1.2 + uImp * (0.6 + h1(fi) * 1.4)); dr += smoothstep(0.07, 0.03, length(uv - c)); }
+    // (gobs on the lens, not in the world: they're on your eyes, and they slide off slowly)
+    for (int i = 0; i < 10; i++) { float fi = float(i); vec2 c = vec2(h1(fi * 3.1) * 3.2 - 1.6, h1(fi * 7.7) * 1.6 - 0.6 - uImp * (0.15 + h1(fi) * 0.25)); dr += smoothstep(0.11, 0.05, length((uv - c) * vec2(1., 0.7))); }
     col = mix(col, vec3(0.6, 1., 0.75), clamp(dr, 0., 1.) * crA);
     if (uw > 0.) {
       float deep = 1. - smoothstep(0.5, 2.2, uImp);                 // how far under the hit drove you
@@ -388,14 +400,15 @@ void main(){
         if (i >= NB) break;
         float fi = float(i), hb = h1(fi * 7.31 + 3.);
         if (hb > 0.45 + deep * 0.55) continue;                             // fewer of them once the churn settles
-        float z = 1. - fract(uT * (0.28 + h1(fi * 2.9) * 0.25 + deep * 0.55) + h1(fi * 5.7));   // 1 deep below you, 0 at your face
+        float z = 1. - fract(uT * (0.16 + h1(fi * 2.9) * 0.14 + deep * 0.3) + h1(fi * 5.7));   // slow: it's thick   // 1 deep below you, 0 at your face
         float an = h1(fi * 11.3) * 6.2832 + sin(uT * 1.7 + fi) * 0.15;       // a little wobble as it rises
         vec2 p0 = vec2(cos(an), sin(an)) * (0.08 + 0.5 * h1(fi * 13.7));
         vec2 c = p0 / max(z, 0.06) * 0.55;                                  // seen in perspective: out from the middle as it nears
-        float rad = (0.006 + 0.012 * h1(fi * 17.1)) / max(z, 0.06);
-        float d = length(uv - c);
+        float rad = (0.008 + 0.018 * h1(fi * 17.1)) / max(z, 0.06);
+        vec2 bq = q;                                                       // in your frame about the way down (q above)
+        float d = length(bq - c);
         float fade = smoothstep(1., 0.8, z) * smoothstep(0.03, 0.15, z);
-        bub += (smoothstep(rad, rad * 0.7, d) - smoothstep(rad * 0.6, rad * 0.3, d) * 0.6 + smoothstep(rad * 0.45, 0., length(uv - c + rad * 0.3)) * 0.5) * fade;
+        bub += (smoothstep(rad, rad * 0.7, d) - smoothstep(rad * 0.6, rad * 0.3, d) * 0.6 + smoothstep(rad * 0.45, 0., length(bq - c + rad * 0.3)) * 0.5) * fade;
       }
       bub = clamp(bub, 0., 1.2);
       vec3 sp = mix(vec3(0.08, 0.6, 0.22), vec3(0.6, 1.0, 0.7), bub * 0.7);
@@ -450,12 +463,12 @@ export function warmPipeSlide(o = {}) {
   const gl = cv.getContext('webgl2', { antialias: false, alpha: false });
   let prog = null;
   try { if (gl) prog = startProgram(gl); } catch { prog = null; }
-  const sc = isLite() ? 0.45 : 0.6, sex = o.sex === 'female' ? 'female' : 'male';
+  const sc = isLite() ? 0.4 : 0.5, sex = o.sex === 'female' ? 'female' : 'male';
   const W = { cv, gl, prog, sex, body: null, timer: 0 };
-  W.body = createPipeBody({ look: o.look, sex, you: o.you, width: Math.round(innerWidth * sc), height: Math.round(innerHeight * sc) })
+  W.body = createPipeBody({ look: o.look, sex, you: o.you, width: Math.round(innerWidth * sc), height: Math.round(innerHeight * sc), gl })
     .then((b) => {
       // drawn a few times off screen so its programs compile now, not on the ride's first frames
-      if (b) { const t1 = performance.now() + 4000; const kick = () => { if (_warm !== W || b.finished || performance.now() > t1) return; try { b.frame({ sway: 0, brace: 0, knee: 0.1, up: 0, tilt: TILT, lift: 0, fov: FOV, window: 0, green: 0.5 }); } catch { return; } requestAnimationFrame(kick); }; kick(); }
+      if (b) { const t1 = performance.now() + 4000; let drew = false; const kick = () => { if (_warm !== W || drew || performance.now() > t1) return; drew = b.drawable; try { b.frame({ sway: 0, brace: 0, knee: 0.1, up: 0, tilt: TILT, lift: 0, fov: FOV, window: 0, green: 0.5 }); } catch { return; } requestAnimationFrame(kick); }; kick(); }
       return b;
     }).catch(() => null);
   W.timer = setTimeout(() => { if (_warm !== W) return; _warm = null; W.body.then((b) => b?.dispose()); gl?.getExtension('WEBGL_lose_context')?.loseContext(); }, 60000);
@@ -498,9 +511,13 @@ function slosh() {
   sfx('pipe-slosh', 0.3, [NZ('bandpass', 700 + Math.random() * 500, 1.2, 0.04, 0.35, 0, 0.2, 0.06)]);
 }
 function splash() {
-  sfx('pipe-splash', 0.4, [NZ('lowpass', 2600, 0.6, 0.004, 0.9, 0, 0.6, 0.16), NZ('bandpass', 5200, 0.8, 0.002, 0.3, 0, 0.2, 0.06),
+  sfx('pipe-splash', 0.8, [NZ('lowpass', 2600, 0.6, 0.004, 0.9, 0, 0.6, 0.16), NZ('bandpass', 5200, 0.8, 0.002, 0.3, 0, 0.2, 0.06),
     { waveform: 'sine', freq: 70, pitchBend: { to: 38, time: 0.4 }, adsr: { a: 0.003, d: 0.5, s: 0, r: 0.2 }, gain: 0.12 },
-    NZ('lowpass', 420, 0.8, 0.3, 1.0, 0, 0.6, 0.05, 0.35)]);
+    NZ('lowpass', 420, 0.8, 0.3, 1.0, 0, 0.6, 0.05, 0.35),
+    // thick: a deep gulp as it takes you, and the goo shutting over your head a beat later
+    { waveform: 'sine', freq: 150, pitchBend: { to: 45, time: 0.35 }, filter: { type: 'lowpass', freq: 500, q: 4 }, adsr: { a: 0.01, d: 0.4, s: 0, r: 0.15 }, gain: 0.1, delay: 0.05 },
+    NZ('lowpass', 300, 3, 0.02, 0.5, 0, 0.3, 0.08, 0.3),
+    { waveform: 'sine', freq: 90, pitchBend: { to: 180, time: 0.12 }, adsr: { a: 0.005, d: 0.12, s: 0, r: 0.05 }, gain: 0.05, delay: 0.45 }]);
 }
 
 // The turns: the tube's heading off the straight, radians, at fraction f of the ten seconds of bends. Long sweeps one
@@ -567,15 +584,18 @@ export function playPipeSlide(msg) {
   const U = {};
   for (const n of ['uFoc', 'uFlow', 'uRush', 'uRes', 'uT', 'uS', 'uYaw', 'uPitch', 'uRoll', 'uBank', 'uDrop', 'uSplash', 'uFade', 'uSpeed', 'uLite', 'uSway', 'uBrace', 'uKnee', 'uArmsUp', 'uTilt', 'uFigOn', 'uFig', 'uWrap', 'uVat', 'uSplat', 'uOut', 'uFlash', 'uSurf', 'uSlosh', 'uHeap', 'uLevel', 'uImp', 'uZs']) U[n] = gl.getUniformLocation(prog, n);
   // your own figure, drawn by ROOM's renderer off screen and handed over as a texture each frame (pipe-body.js)
-  let fig = null;
+  let fig = null, figN = 0, figUp = false;
   const figTex = texture2D(gl, { w: 1, h: 1 });   // linear, clamped; the figure is uploaded over it each frame
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  const figScale = lite ? 0.45 : 0.6;
-  (warm ? warm.body : createPipeBody({ look: msg?.look, sex: msg?.sex, you: msg?.you, width: Math.round(innerWidth * figScale), height: Math.round(innerHeight * figScale) }))
-    .then((b) => { if (done) b?.dispose(); else fig = b; }).catch((e) => console.error('[pipe-slide] body', e?.message));
+  const figScale = lite ? 0.4 : 0.5;
+  (warm ? warm.body : createPipeBody({ look: msg?.look, sex: msg?.sex, you: msg?.you, width: Math.round(innerWidth * figScale), height: Math.round(innerHeight * figScale), gl }))
+    .then((b) => { if (done) b?.dispose(); else fig = b; }).catch((e) => { console.error('[pipe-slide] body', e?.message); });
   const scale = lite ? 0.5 : Math.min(1, (window.devicePixelRatio || 1)) * 0.85;
-  if (!reduced) rideSound(sec);
+  // No holding card: the ride starts the moment it arrives, on the server's clock (plugins/prologue wakes you in the vat
+  // PIPE_SLIDE_MS after it sent this), and your figure fades in over the stand-in when its renderer is ready. A wait here
+  // once ate the ride: up to 10 s of black, then the vat's wake came in under it.
   const t0 = performance.now();
+  if (!reduced) rideSound(sec);
   let s = 0, last = t0, nextSplat = 0, splat = 0, twist = 0, caught = false, rushHit = false, flowPh = 0;
   // where you are across the tube (-1 left wall, 1 right), how fast you're really going (it lags the line you take:
   // the goo holds you back), and the drag you feel from it
@@ -678,20 +698,31 @@ export function playPipeSlide(msg) {
     gl.uniform1f(U.uKnee, B.knee);
     gl.uniform1f(U.uArmsUp, armsUp);
     gl.uniform1f(U.uTilt, TILT + 0.1 * fallUp);   // the same tip as the figure's camera (pipe-body.js)
-    // the figure: drawn every frame once its lit programs are ready; the stand-in until then
+    // the figure: drawn every other frame once its lit programs are ready (the copy across contexts is the ride's dearest
+    // step, and the texture holds between); the stand-in only if it never got built
     let figOn = 0;
-    if (fig) {
+    figN++;
+    if (fig && (fig.drawable ? (figN & 1) === 0 || !figUp : true)) {
       const winL = Math.pow(0.5 + 0.5 * Math.sin(s / 3.4 * 2 * Math.PI + 1.3), 6);
       fig.frame({ sway: B.sway, brace: B.brace, knee: B.knee, up: armsUp, tilt: TILT + 0.1 * fallUp, lift: 0, fov: FOV, window: winL * (1 - shaft), green: 0.5 + drop + splat * 0.5 });
-      if (fig.finished) {
+      if (fig.handed) {
+        // drawn on this context (pipe-body.js): what the room left bound goes back to the slide's, and its target is the texture
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+        gl.bindVertexArray(null); gl.useProgram(prog);
+        gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST);
+        gl.depthMask(true); gl.colorMask(true, true, true, true);
+        figUp = fig.drawable && !!fig.tex;
+      } else if (fig.drawable) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, figTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fig.canvas);
-        figOn = smooth(0.35, 0.9, R);
+        figUp = true;
       }
     }
+    if (fig?.drawable && figUp) figOn = smooth(0.35, 0.9, R);
+    if (fig?.handed) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fig.tex || figTex); }
     gl.uniform1i(U.uFig, 0);
-    gl.uniform1f(U.uFigOn, fig?.finished || R < 1.5 ? figOn : -1);
+    gl.uniform1f(U.uFigOn, fig?.drawable || R < 1.5 ? figOn : -1);
     gl.uniform2f(U.uRes, W, H);
     gl.uniform1f(U.uT, T);
     gl.uniform1f(U.uS, s);

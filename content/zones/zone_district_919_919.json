@@ -7,8 +7,7 @@
   "description": "The western end of the Overspill, where the camp has reached the meadow and stopped for now. Most of the tents here still have the shop creases in the canvas. A line of stones marks out where somebody means to put the next one.",
   "exits": {
     "east": "zone_district_920_919",
-    "south": "zone_district_919_920",
-    "west": "zone_district_918_919"
+    "south": "zone_district_919_920"
   },
   "flags": {
     "camp": true,

@@ -232,7 +232,7 @@ export function createBroadcastPass(gl) {
     gl.uniform1f(LENS.u('uLook'), f.look ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // 2. the screen
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.out || null); gl.viewport(0, 0, W, H);   // `out`: a target on a shared context (ballpark.js)
     gl.useProgram(SCREEN.p);
     tex(0, ldr.tex); tex(1, f.bloom ? f.bloom[0] : black);
     gl.uniform1i(SCREEN.u('uLdr'), 0); gl.uniform1i(SCREEN.u('uSmear'), 1);

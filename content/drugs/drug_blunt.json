@@ -1,0 +1,58 @@
+{
+  "addiction_chance": 0,
+  "description": "Cannabis rolled in a split cigarillo wrapper, fat and brown and sealed with spit. Tobacco on the outside, a long afternoon on the inside.",
+  "duration_seconds": 420,
+  "effects": {
+    "instant": {
+      "sanity": 9,
+      "thirst": -10
+    },
+    "overdose": {
+      "message": "You have smoked far too much. The room tilts, your heart hammers, and a cold wave of paranoid nausea rolls over you. You green out.",
+      "mods": {
+        "hp": -4,
+        "sanity": -12
+      }
+    },
+    "phases": {
+      "comedown_scale": 0.4,
+      "comedown_seconds": 60,
+      "comeup_message": "<span class=\"msg-system\">You light it and pull slowly. It hits heavier than a joint, and the tobacco in the wrap wakes you up a little.</span>",
+      "comeup_scale": 0.5,
+      "comeup_seconds": 8,
+      "end_message": [
+        "<span class=\"msg-system\">You come down, hungry and a bit stupid.</span>",
+        "<span class=\"msg-system\">It wears off. You feel fine.</span>",
+        "<span class=\"msg-system\">The last of it goes. Your mouth is dry and you would eat anything.</span>"
+      ],
+      "peak_message": [
+        "<span class=\"msg-system\">Everything slows down, and you stop worrying about it.</span>",
+        "<span class=\"msg-system\">You relax and stop wanting to be anywhere else.</span>",
+        "<span class=\"msg-system\">Time slows down. Nothing's urgent.</span>"
+      ],
+      "peak_mods": {
+        "stat_reflexes": -1
+      },
+      "peak_seconds": 360
+    },
+    "take_line": "You light the {name} and take a long, heavy pull.",
+    "tolerance": {
+      "gain_per_dose": 0.08,
+      "max_reduction": 0.5,
+      "recovery_per_sec": 0.000006
+    }
+  },
+  "flags": {
+    "cannabis": true,
+    "drug_family": "cannabis",
+    "high_seconds": 420,
+    "legal": true,
+    "smoke_form": "blunt",
+    "taken": "smoke"
+  },
+  "id": "drug_blunt",
+  "item_id": "item_blunt",
+  "name": "blunt",
+  "overdose_threshold": 4,
+  "withdrawal_effects": {}
+}

@@ -1,14 +1,14 @@
 {
   "ambient_events": [],
   "ambient_theme": "urban",
-  "description": "Glazed bulges threaded on a chrome spine, pinched to a collar between each. Every flat is curved and no wardrobe in the city fits one.",
+  "description": "A square glasshouse five storeys high, its walls curving into a glass roof under a chrome halo. Palms and canopy trees crowd the misted panes, and water falls off a planted rock into a pool.",
   "exits": {},
   "flags": {
-    "building_name": "5 Yarrow Lane",
-    "building_type": "bead_tower",
+    "building_name": "The Tropical House",
+    "building_type": "palm_house_1_0",
     "district": "halcyon_fields",
     "entrance": "east",
-    "floors": 26,
+    "floors": 5,
     "is_building": true,
     "region_id": "region_coldwater"
   },
@@ -17,7 +17,6 @@
   "grid_z": 0,
   "id": "zone_ballpark_888_913",
   "map_id": "map_world",
-  "marker": "Y3",
-  "name": "5 Yarrow Lane",
+  "name": "The Tropical House",
   "parent_zone": null
 }

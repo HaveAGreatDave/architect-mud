@@ -1,23 +1,25 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "A drop hammer lands inside the Press. The ground jumps, and every tin roof along the fence rattles."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Rough grass at the wall. The Curtain seals the edge here, floor to sky, and the only way through is the South Gate.",
+  "description": "Black slag and cinders under the south wall, behind the Press. Spoiled billets lie where they were tipped, rusting. The Press's back wall is north, its sawtooth roof patched with tarps.",
   "exits": {
     "east": "zone_district_917_923",
-    "north": "zone_district_916_922",
     "west": "zone_district_915_923"
   },
   "flags": {
     "curtain": true,
-    "district": "residential",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 917,
   "grid_y": 923,
   "grid_z": 0,
   "id": "zone_district_916_923",
   "map_id": "map_world",
+  "name": "The Slag Ground",
   "parent_zone": null
 }

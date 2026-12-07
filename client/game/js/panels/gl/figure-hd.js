@@ -16,8 +16,9 @@
 //
 // ⚠ NO FACE CULLING, as in room.js: the cloth is one-sided and is seen from both sides.
 
-import { buildFigure, figureKey, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
-import { drawsFloat, texture2D } from './core/texture.js';
+import { buildFigure, figureKey, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
+import { paintTattooAtlas, TAT_CELL, TAT_COLS, TAT_ROWS } from '../../../../shared/tattoo-art.js';
+import { drawsFloat, filterBound, texture2D } from './core/texture.js';
 import { FACE_GLSL, FACE_ATLAS } from '../actor-faces.js';
 import { FACE, HAIRLINE_GLSL, eyeAdjust } from '../actor-head.js';
 const NO_EYE = [0, 1, 1, 0];
@@ -41,6 +42,29 @@ const CLAWED = 65536;
 // per club and revision onto a canvas and kept as a texture, per GL context. Null while the club hasn't arrived;
 // the cap goes plain until it has (panels/room-stage.js asks for the league's clubs).
 const _crestTex = new WeakMap(), CREST_PX = 1024;
+// the tattoo flash atlas (client/shared/tattoo-art.js), one per GL context; no piece under the needle
+const NO_TAT_WORK = new Float32Array([-1, 0, 0]);
+const _tatTex = new WeakMap();
+function tattooTexture(gl) {
+  if (_tatTex.has(gl)) return _tatTex.get(gl);
+  const W = TAT_COLS * TAT_CELL, H = TAT_ROWS * TAT_CELL;
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: W, height: H }) : null;
+  const g = cv?.getContext('2d');
+  if (!g || typeof Path2D === 'undefined') { _tatTex.set(gl, null); return null; }
+  paintTattooAtlas(g, TAT_CELL);
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const an = gl.getExtension('EXT_texture_filter_anisotropic');
+  if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  _tatTex.set(gl, t);
+  return t;
+}
 function crestTexture(gl, c) {
   const club = c && clubOf(c.name, c.sport);
   if (!club?.crest || typeof Path2D === 'undefined') return null;
@@ -368,6 +392,27 @@ vec3 flexPush(vec3 p, vec3 r, vec3 n) {
   float d = 0.009 * eb * arm + 0.006 * kn * knee;
   return d > 0.0 ? p + vec3(nh.x, 0.0, nh.y) * d : p;
 }
+// A long coat's panels (gl/room-people.js coatOf): four springs round the skirt, front left, front right, back left,
+// back right, each with a link for its hem. uCoat is each panel's lag halfway down the cloth, uCoatH its hem's, in room
+// metres; uCoatK is [on, the clock in seconds, the hem's height, 0]. A point of the skirt takes the panels round it by
+// where it sits (left or right, front or back) and its share down the cloth: nothing at the waist, the panel's spring
+// halfway, the hem's link at the hem. So a stride swings the front over the leg and the back trails, and the hem
+// arrives last. Moving, the hem ripples too, a small wave running round it, more the faster the cloth is trailing.
+uniform vec3 uCoat[4];
+uniform vec3 uCoatH[4];
+uniform vec4 uCoatK;
+vec3 coatSway(vec3 r, float len) {
+  if (uCoatK.x <= 0.0) return vec3(0.0);
+  float L = max(0.05, 0.93 - uCoatK.z), u = clamp(len / L, 0.0, 1.0);
+  float lr = clamp(0.5 + r.x / 0.18, 0.0, 1.0), fb = clamp(0.5 + r.z / 0.16, 0.0, 1.0);
+  vec3 S = mix(mix(uCoat[3], uCoat[2], lr), mix(uCoat[1], uCoat[0], lr), fb);
+  vec3 H = mix(mix(uCoatH[3], uCoatH[2], lr), mix(uCoatH[1], uCoatH[0], lr), fb);
+  vec3 d = u < 0.5 ? S * smoothstep(0.0, 0.5, u) : mix(S, H, (u - 0.5) * 2.0);
+  // the ripple: round the hem and down it, out from the body, as much as the hips' trail says it's moving
+  float go = clamp(length(uSway) / 0.08, 0.0, 1.0), a = atan(r.x, r.z);
+  vec3 out3 = normalize(vec4(r.x, 0.0, r.z + 0.001, 0.0) * boneAt(${FIGURE_BONE.pelvis}.0));
+  return d + out3 * (0.012 * go * u * u * sin(uCoatK.y * 7.5 + a * 3.0 - u * 6.0));
+}
 // (how far the thighs pushed this point of a skirt out, in metres, and which way: the outline's pass reads them)
 float gPush = 0.0;
 vec3 gPushN = vec3(0.0, 0.0, 1.0);
@@ -379,11 +424,13 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
   if ((uDrape.x > 0.0 || skirtP) && r.y < 0.93) {
     float len = 0.93 - r.y;
     vec3 A = vec4(r.x, 0.93, r.z, 1.0) * boneAt(${FIGURE_BONE.pelvis}.0);
-    vec3 H = A + vec3(0.0, -len, 0.0) + uSway * len * 1.4;
+    vec3 cs = coatSway(r, len);
+    vec3 H = A + vec3(0.0, -len, 0.0) + uSway * len * 1.4 + cs;
     // over the top of each thigh it's held up; between the legs, outside them and behind, it falls
     float held = max(exp(-pow((ax - 0.09) / 0.075, 2.0)), smoothstep(0.03, -0.03, r.z));
     float f = (skirtP ? 1.0 : uDrape.x) * smoothstep(0.04, 0.3, len) * (1.0 - held) * 0.85;
-    vec3 q = mix(p + uSway * len * 0.5, H, f);
+    // (what's held over the thighs takes a little of the panels: more, and the front crumpled into the leg on a stride)
+    vec3 q = mix(p + uSway * len * 0.5 + cs * 0.25, H, f);
     // A thigh never comes through a skirt, and a skirt doesn't fold in between the two of them. The skin's weights
     // can't promise either: a skirt that follows the thighs closely splits down the middle as they part, and one
     // that doesn't is walked through. So the two thighs are one shape, a tapered rod each from hip to knee where the
@@ -504,6 +551,9 @@ uniform int uMut;            // what their mutations do to the skin (figure.js M
 uniform vec3 uMutC;          // the one accent colour their changes share
 uniform int uTat;            // tattoos (client/shared/morphex-catalog.js tattooCode): three bits a place
 uniform vec3 uTatC;          // their one ink
+uniform int uTatArt;         // the painted flash (morphex-catalog.js tattooArt): five bits a place, an atlas cell from 1
+uniform sampler2D uTatTex;   // the flash atlas (client/shared/tattoo-art.js), alpha the ink
+uniform vec3 uTatWork;       // a piece being inked (panels/room-tattoo.js): its art place (-1 none), how far down it the needle is, the fresh skin's redness
 uniform sampler2D uAtlas;
 // A ballplayer's kit off the ballpark's kit atlas (gl/ballpark-figures.js, diamond/kits.js), 0 everywhere else:
 // his jersey's cell, and his side's trousers, socks and sleeves (gl/ballplayer-mesh.js kitCell, KIT_PANTS...)
@@ -1148,6 +1198,34 @@ void clothFolds(int s, int piece, vec3 r, inout vec3 base) {
     }
   }
 }
+// A LONG COAT'S OR SKIRT'S FOLDS (figure.js hangFoldsOf, clothFold): the cloth stands in ridges from the hips down
+// (in the mesh, so the outline finds them), and here each valley between two is drawn as a colourist and an inker
+// would: an ink line up from the hem, heaviest there and thinning to nothing, each its own length, with the fold's
+// shadow side a tone darker and a lit edge on the other. uHang is [on, the folds' top, the hem, the axis's z], uHangS
+// the slot, uHangF each fold's [place round, depth], uHangN how many. In bind space, so the folds hang with the cloth.
+uniform vec4 uHang;
+uniform vec2 uHangS;
+uniform vec2 uHangF[12];
+uniform int uHangN;
+float hangFolds(int s, int piece, vec3 r, inout vec3 base) {
+  if (uHang.x <= 0.0 || s != int(uHangS.x + 0.5) || piece != int(uHangS.y + 0.5) || r.y > uHang.y) return 0.0;
+  float u = fract(atan(r.z - uHang.w, r.x) / 6.2831853 + 1.0), best = 1.0, sd = 0.0, dep = 1.0, seed = 0.0;
+  for (int i = 0; i < 12; i++) {
+    if (i >= uHangN) break;
+    int j = i + 1 < uHangN ? i + 1 : 0;
+    float a = uHangF[i].x, b = uHangF[j].x + (j == 0 ? 1.0 : 0.0), v = fract((a + b) * 0.5);
+    float du = fract(u - v + 0.5) - 0.5;
+    if (abs(du) < best) { best = abs(du); sd = sign(du); dep = 0.5 * (uHangF[i].y + uHangF[j].y); seed = float(i); }
+  }
+  // metres round the cloth from the valley, and how far down from the folds' top (1 at the hem)
+  float m = best * 6.2831853 * 0.17, t = smoothstep(uHang.y, uHang.z, r.y);
+  // each valley's line reaches its own way up: some to the hip, some only a hand's width over the hem
+  float reach = 0.3 + 0.6 * fract(sin(seed * 12.9898 + 4.1) * 43758.5453), k = smoothstep(1.0 - reach, 1.0 - reach + 0.2, t) * dep;
+  // the shadow side of the valley a tone darker, the other side's edge catching the light
+  base *= 1.0 - 0.3 * k * (1.0 - smoothstep(0.0, 0.05, m)) * step(0.0, sd);
+  base *= 1.0 + 0.16 * k * (1.0 - smoothstep(0.006, 0.026, m)) * step(sd, 0.0);
+  return inkL(m, 0.0032 * k) * step(0.05, k);
+}
 float triD(vec2 p, vec2 a, vec2 b, vec2 c) {
   vec2 e0 = b - a, e1 = c - b, e2 = a - c, v0 = p - a, v1 = p - b, v2 = p - c;
   vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0), q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0), q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
@@ -1634,8 +1712,24 @@ float tatBars(float x, float y0, float y1, float y, float k) {
   float on = step(0.45, hh(floor(x * k)));
   return on * step(y0, y) * step(y, y1) * step(0.25, fract(x * k));
 }
+// a flash design's ink at uv (0..1 across its cell, v down), 0 off the cell. The piece under the needle (uTatWork) is
+// inked only as far down as she's got, and the skin round all of it is red (tatRed, read by tatPaint)
+float tatRed = 0.0;
+float tatArtAt(int place, vec2 uv) {
+  int c = (uTatArt >> (place * 5)) & 31;
+  if (c == 0 || uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return 0.0;
+  c -= 1;
+  vec2 cell = vec2(float(c - (c / ${TAT_COLS}) * ${TAT_COLS}), float(c / ${TAT_COLS}));
+  vec2 tc = (cell + clamp(uv, 0.004, 0.996)) / vec2(${TAT_COLS}.0, ${TAT_ROWS}.0);
+  float a = texture(uTatTex, tc).a;
+  if (float(place) == uTatWork.x) {
+    if (uTatWork.y >= 0.0) a *= 1.0 - smoothstep(uTatWork.y - 0.015, uTatWork.y + 0.01, uv.y);
+    tatRed = max(tatRed, smoothstep(0.02, 0.2, textureLod(uTatTex, tc, 4.0).a) * step(uv.y, max(uTatWork.y, 0.0) + 0.04));
+  }
+  return a;
+}
 float tatPaint(int s, vec3 r, inout vec3 base, inout vec3 glow) {
-  if (uTat == 0) return 0.0;
+  if (uTat == 0 && uTatArt == 0) return 0.0;
   bool face = s == ${FIG_SLOT.face}, neck = s == ${FIG_SLOT.neck}, skin = s == ${FIG_SLOT.skin};
   if (!face && !neck && !skin) return 0.0;
   float m = 0.0;
@@ -1672,6 +1766,26 @@ float tatPaint(int s, vec3 r, inout vec3 base, inout vec3 glow) {
     else if (c == 2.0) { vec2 g = fract(r.xy * 60.0); float on = step(0.45, hh(floor(r.x * 60.0) * 7.0 + floor(r.y * 60.0))); m = max(m, on * max(step(g.x, 0.07), step(g.y, 0.07)) * step(abs(r.x), 0.1) * step(1.25, r.y) * step(r.y, 1.38)); }
     else if (c == 3.0) m = max(m, step(abs(r.y - 1.37), 0.006) * step(abs(r.x), 0.085) * step(0.35, hh(floor(r.x * 400.0))));
   }
+  if (uTatArt != 0) {
+    // the upper arms: wrapped round the arm, centred toward the front of its outside, read from outside the arm
+    if (skin && abs(r.x) > 0.15 && r.y > 0.94 && r.y < 1.38) {
+      vec2 q = vec2(abs(r.x) - 0.2, r.z);
+      if (length(q) < 0.075) {
+      float aa = atan(q.y, q.x), arc = (aa - 0.6) * max(length(q), 0.03);
+      m = max(m, tatArtAt(r.x > 0.0 ? 1 : 0, vec2(0.5 + (r.x > 0.0 ? -arc : arc) / 0.26, (1.33 - r.y) / 0.28))); }
+    }
+    if (skin && abs(r.x) < 0.16) {
+      if (r.z > 0.0) m = max(m, tatArtAt(2, vec2(0.5 + r.x / 0.26, (1.44 - r.y) / 0.26)));
+      else m = max(m, tatArtAt(3, vec2(0.5 - r.x / 0.32, (1.46 - r.y) / 0.32)));
+    }
+    // the side of the neck, on the right
+    if (neck || (skin && r.y > 1.44 && abs(r.x) < 0.08)) {
+      float a = atan(r.x, r.z + 0.01), arc = (a - 1.0) * max(length(r.xz), 0.03);
+      m = max(m, tatArtAt(4, vec2(0.5 - arc / 0.1, (1.56 - r.y) / 0.1)));
+    }
+  }
+  // fresh work: the skin round a piece just inked is raw, and a piece just finished stays pink a moment
+  if (uTatWork.z > 0.0 && tatRed > 0.0) base = mix(base, base * vec3(1.22, 0.78, 0.74), tatRed * uTatWork.z * 0.6);
   if (m <= 0.0) return 0.0;
   base = mix(base, uTatC * (0.85 + 0.15 * vn3(r * 400.0)), m * 0.92);
   if (max(uTatC.r, max(uTatC.g, uTatC.b)) > 0.4) glow += uTatC * m * 0.55;
@@ -2660,6 +2774,7 @@ void main() {
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.collar} || s == ${FIG_SLOT.legs} || s == ${FIG_SLOT.shoes} || s == ${FIG_SLOT.cloak} || s == ${FIG_SLOT.hat})
     ink = max(ink, fabricPaint(s, vRest, base, mat));
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.shirt} || s == ${FIG_SLOT.legs}) clothFolds(s, piece, vRest, base);
+  if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.legs}) ink = max(ink, hangFolds(s, piece, vRest, base));
   // a cap: its two front panels in their own colour with a seam down the middle and round their edge, the underside
   // of the brim in its own, a button on top, and the badge on the front
   if (s == ${FIG_SLOT.hat}) {
@@ -3402,11 +3517,14 @@ function handKFor(key) {
   if (!v) { v = handKOf(handScaleOf(key, 1), handScaleOf(key, -1), !!key.body?.spindly); HAND_K.set(key, v); }
   return v;
 }
-export function createFigureLayer(gl, { half = false, panels = false } = {}) {
+export function createFigureLayer(gl, { half = false, panels = false, quick = false } = {}) {
   // ⚠ NEVER WAITED ON. The lit shader is ~114k characters; until it has linked in the background the
   // people are drawn by the stand-in, and until that has, not at all (programs.js layerProgramAsync)
   const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
-  const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITB = prog(VS, FS_BODY, 'figure lit body'), LITH = prog(VS, FS_HEAD, 'figure lit head'), INK = prog(INK_VS, INK_FS, 'figure ink');
+  // `quick`: never link the lit programs at all, for a short-lived context (pipe-body.js) where linking them in the
+  // background stalls the GPU process, and every other canvas with it, for most of a minute
+  const NEVER = { p: null, ready: () => false, u: () => null };
+  const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITB = quick ? NEVER : prog(VS, FS_BODY, 'figure lit body'), LITH = quick ? NEVER : prog(VS, FS_HEAD, 'figure lit head'), INK = prog(INK_VS, INK_FS, 'figure ink');
   // the body's first, then the head's with the hair cards last, which blend over what's behind them
   LITH.head = true;
   const LITS = [LITB, LITH], LIT = { ready: () => LITB.ready() && LITH.ready() };
@@ -3456,6 +3574,7 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
     gl.uniform1f(P.u('uChrome'), r.chrome ? 1 : 0);
     gl.uniform4f(P.u('uDrape'), D.top.hem < 0.81 ? 1 : 0, D.front === 'open' ? 1 : 0, D.top.hem, r.floor ?? -10);
     gl.uniform3f(P.u('uSway'), sw[0], sw[1], sw[2]);
+    { const C = r.coat; gl.uniform4f(P.u('uCoatK'), C ? 1 : 0, (performance.now() / 1000) % 1000, C ? C.hem : 0, 0); if (C) { gl.uniform3fv(P.u('uCoat'), C.s); gl.uniform3fv(P.u('uCoatH'), C.h); } }
     gl.uniform4f(P.u('uBust'), jg[0], jg[1], jg[2], r.jiggle ? r.key.bust || 0 : 0);
     gl.uniform4f(P.u('uSeat'), sj[0], sj[1], sj[2], r.seatJ ? r.key.butt || 0 : 0);
     gl.uniform1f(P.u('uSqueeze'), r.squeeze || 0);
@@ -3541,8 +3660,7 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, FACE_ATLAS.maxLevel - (half ? 1 : 0));
       gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      filterBound(gl, { mip: true });
       atlasIn = true;
     } catch { /* the stand-in stays */ }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -3559,6 +3677,9 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
     prepare(key) { meshOf(key); },
     // the lit body and its ink have linked (the street's close-up level waits on this, gl/street-hd.js)
     get ready() { return ready(); },
+    // the body is drawn at all, by the lit program or its quick stand-in (the real mesh, plainly shaded): pipe-body.js
+    // shows it from here rather than wait the minute the lit program can take to link in a fresh context
+    get drawable() { return !!body(); },
     // The censor's boxes (CENSOR_FS), over every bare body in `recs` outside the mature layer: one on each of a
     // woman's nipples, one on the front of the hips, one on the seat. Call it last, with the scene drawn: it copies
     // the picture and draws over it. w and h are the picture in pixels (its viewport at 0, 0). (`eye` isn't read: the
@@ -3571,6 +3692,8 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
       const px = (p) => { const cw = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15]; return cw > 0.02 ? [((vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / cw * 0.5 + 0.5) * w, ((vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]) / cw * 0.5 + 0.5) * h] : null; };
       let n = 0, saved = null;
       for (const r of recs) {
+        // (a figure of light has nothing on it to hide)
+        if (r.outline) continue;
         const bust = r.key.bust ?? (r.key.build === 'woman' ? 0.35 : 0);
         const top = r.key.wear?.top === false && ((r.faceV ? r.faceV[3] : 0) > 0.5 || bust > 0.3), legs = r.key.wear?.legs === false;
         if (!top && !legs) continue;
@@ -3736,10 +3859,16 @@ export function createFigureLayer(gl, { half = false, panels = false } = {}) {
         gl.uniform3fv(LIT.u('uCol'), r.col);
         gl.uniform1fv(LIT.u('uSurf'), r.surf);
         gl.uniform1fv(LIT.u('uFab'), r.fab || NO_FAB);
+        // a long coat's or skirt's folds for the paint (hangFolds), off its key
+        { const hf = hangFoldsOf(r.key); gl.uniform4f(LIT.u('uHang'), hf ? 1 : 0, hf ? hf.top : 0, hf ? hf.hem : 0, hf ? hf.cz : 0);
+          if (hf) { gl.uniform2f(LIT.u('uHangS'), hf.slot, hf.piece); gl.uniform1i(LIT.u('uHangN'), hf.ph.length); gl.uniform2fv(LIT.u('uHangF'), hf.ph.flatMap((p, i) => [p, hf.dep[i]])); } }
         // (and CLAWED: claws grown from the nails, so the nails aren't painted under them)
         gl.uniform1i(LIT.u('uMut'), (r.mut || 0) | (r.key?.body?.claws ? CLAWED : 0));
         gl.uniform3fv(LIT.u('uMutC'), r.mutCol || MUT_C);
         gl.uniform1i(LIT.u('uTat'), r.tat || 0);
+        // the painted flash on unit 5, painted once the first time anybody wears it
+        gl.uniform3fv(LIT.u('uTatWork'), r.tatWork || NO_TAT_WORK);
+        { const ta = r.tatArt && tattooTexture(gl); gl.uniform1i(LIT.u('uTatArt'), ta ? r.tatArt : 0); if (ta) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, ta); gl.uniform1i(LIT.u('uTatTex'), 5); } }
         gl.uniform3fv(LIT.u('uTatC'), r.tatCol || TAT_C);
         gl.uniform4fv(LIT.u('uFace'), r.face);
         gl.uniform3fv(LIT.u('uLip'), r.lip);

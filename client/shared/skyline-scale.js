@@ -14,6 +14,7 @@
 // buildingHeightZ, so raising a type's floors raises what you can fly into.
 
 import { parkTiles } from './coliseum-plan.js';
+import { worksTiles } from './works-plan.js';
 
 // Floors by building type, when the tile carries no authored `flags.floors`.
 // Nudged UP for the low-rise commercial/civic types: a 1-storey pancake in a
@@ -90,6 +91,9 @@ export const TYPE_FLOORS = {
   // (coliseum-plan.js tileFloors). The arm draws to fixed heights so the tiles meet; these are what
   // collision and the skyline read.
   ...Object.fromEntries(parkTiles().map((t) => [t.type, t.floors])),
+  // The Works behind the Gardens (glass/models/the-works.js, works-plan.js): fixed heights, so these
+  // are what collision and the skyline read.
+  ...Object.fromEntries(worksTiles().map((t) => [t.type, t.floors])),
   box_office: 1, frank_stand: 1, peanut_roaster: 1, sports_bar: 2, souvenir_shop: 1,   // the trades round the Coliseum (glass/models/parkside.js)
   palais_bowl_w: 1, palais_bowl: 1, palais_bowl_e: 1,   // the Palais Bowl's tiers; only the canopy stands up
 };

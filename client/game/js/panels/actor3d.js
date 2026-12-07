@@ -115,9 +115,27 @@ function touchMix(a, b, k) {
   return o;
 }
 // `opt.pole`: { cloud (actor-pole.js cloudOf, her own figure's), at (the pole in her frame, POLE if left out) }
+// The fit is solved fresh every frame, and its passes and thresholds (a part a millimetre either side of PRESS, a hand
+// just in or out of HOLD) make the correction it lays on the clip jump between frames: she shivered on the pole. So
+// with an `id` (and the time, `t`, in seconds) the correction (what the fit changed, joint by joint and at the root) is
+// eased toward each frame's over POLE_EASE seconds, per dancer, and laid on the clip's own pose. A gap of more than
+// POLE_EASE_GAP (she's been off screen) starts it fresh. Without an id (the checks) the fit is as solved.
+const POLE_EASE = 0.14, POLE_EASE_GAP = 0.5;
+const _poleEase = new Map();
 function atPole(pose, opt, touch) {
   const q = opt && opt.pole;
-  if (q && q.cloud) poleSolve().fit(pose, q.cloud, q.at || POLE, touch);
+  if (!(q && q.cloud)) return pose;
+  if (q.id == null) { poleSolve().fit(pose, q.cloud, q.at || POLE, touch); return pose; }
+  const r0 = Float64Array.from(pose.r), root0 = pose.root.slice();
+  poleSolve().fit(pose, q.cloud, q.at || POLE, touch);
+  const t = Number.isFinite(q.t) ? q.t : performance.now() / 1000;
+  let e = _poleEase.get(q.id);
+  const fresh = !e || !(t - e.t >= 0) || t - e.t > POLE_EASE_GAP;
+  if (!e) { e = { t, dr: new Float64Array(r0.length), droot: [0, 0, 0] }; _poleEase.set(q.id, e); if (_poleEase.size > 64) _poleEase.delete(_poleEase.keys().next().value); }
+  const a = fresh ? 1 : 1 - Math.exp(-(t - e.t) / POLE_EASE);
+  e.t = t;
+  for (let i = 0; i < r0.length; i++) { e.dr[i] += (pose.r[i] - r0[i] - e.dr[i]) * a; pose.r[i] = r0[i] + e.dr[i]; }
+  for (let i = 0; i < 3; i++) { e.droot[i] += (pose.root[i] - root0[i] - e.droot[i]) * a; pose.root[i] = root0[i] + e.droot[i]; }
   return pose;
 }
 // Feet on the floor (actor-plant.js): a standing clip says where the feet are and the legs are solved to them, so
@@ -1889,6 +1907,36 @@ function squatStirPose(p) {
   setR(P, 'neck', 6 * DEG, 0, 0); setR(P, 'head', (16 + 8 * look) * DEG, 4 * DEG * s, 0);
   return P;
 }
+// THE MANHOLE (freelook-view.js drainShot): down on the haunches over a lid half a metre in front, the fingers into
+// its lifting slots, a heave that rocks it out of its seat, then a drag off to your right with the weight going over,
+// and up again. Once, over DRAIN_LIFT_S.
+function liftLidPose(p) {
+  const P = stance(p, false), down = smooth(0, 0.2, p) * (1 - smooth(0.86, 1, p)), heave = bump(p, 0.42, 0.05);
+  const drag = smooth(0.5, 0.78, p) * (1 - smooth(0.86, 1, p));
+  plant(P, { L: { x: 0.2, z: 0.02, turn: 16, heel: 8 * down }, R: { x: -0.2, z: -0.02, turn: 14, heel: 10 * down } },
+    { weight: 0.5 - 0.15 * drag, sink: 0.45 * down - 0.06 * heave, dz: -0.12 * down });
+  setR(P, 'spine', (30 * down - 8 * heave) * DEG, -10 * DEG * drag, 0); setR(P, 'chest', (14 * down - 4 * heave) * DEG, -14 * DEG * drag, 0);
+  // both hands low and forward, out at the lid's rim; dragged round to the right as it slides
+  arm(P, 'R', -60 * down + 6 * heave, 14 - 20 * drag, -0.2 - 0.25 * drag, -18 * down, -20);
+  arm(P, 'L', -64 * down + 6 * heave, -14 - 18 * drag, 0.2 - 0.1 * drag, -20 * down, -20);
+  setR(P, 'neck', 8 * DEG * down, 0, 0); setR(P, 'head', (18 * down - 10 * heave) * DEG, -12 * DEG * drag, 0);
+  return P;
+}
+// Down a ladder, facing it: hand over hand on the rungs above the head, a knee up and the foot feeling for the next rung
+// below, the other leg straightening. The drop itself is the shot's (z), so this climbs in place. One cycle is two rungs.
+function climbDownPose(p) {
+  const P = stance(p, false), s = Math.sin(TAU * p), c = Math.cos(TAU * p);
+  for (const side of ['L', 'R']) {
+    const sg = side === 'L' ? 1 : -1, k = 0.5 + 0.5 * s * sg;   // this side's reach, 0..1
+    arm(P, side, -150 + 30 * k, sg * -6, sg * 0.18, -40 - 40 * k, -10);
+    setR(P, 'thigh' + side, (-12 - 48 * (1 - k)) * DEG, 0, sg * 4 * DEG);
+    setR(P, 'shin' + side, (14 + 70 * (1 - k)) * DEG, 0, 0);
+    setR(P, 'foot' + side, 10 * DEG * (1 - k), 0, 0);
+  }
+  setR(P, 'spine', 6 * DEG, 0, 2 * DEG * c); setR(P, 'chest', 4 * DEG, 3 * DEG * s, 0);
+  setR(P, 'neck', 10 * DEG, 0, 0); setR(P, 'head', 14 * DEG, 6 * DEG * c, 0);
+  return P;
+}
 // A laugh: the head back, the shoulders going, a hand to the belly.
 const laughK = (p) => held(p, 0.08, 0.56);
 function laughPose(p) {
@@ -1899,6 +1947,40 @@ function laughPose(p) {
   setR(P, 'neck', -6 * DEG * k, 0, 0); setR(P, 'head', (-12 * k + 3 * k * sh) * DEG, 6 * DEG * k, 0);
   return P;
 }
+// THE CLONEJACKER'S PARTY TRICK: the soldering iron in the right hand, the bare end of a lead off the battery on the
+// hip in the left, brought up together in front of the chest. A look down, a touch, another, a long one, and the
+// sparks go (gl/bestiary.js reads wireSparkK for them); then the head goes back for a laugh, the shoulders going, the
+// hands apart. Down again and a rest, the hands low in front. 'wireSpark' stands; 'wireSparkLean' does it with its
+// back on a wall (the lurkers in an alley, plugins/streetfoes foe_lurk).
+export const WIRE_DUR = 12;
+const wireEnv = (p, s, a, h, o) => {
+  const t = ((p * WIRE_DUR - s) % WIRE_DUR + WIRE_DUR) % WIRE_DUR;
+  return t < a ? smooth(0, 1, t / a) : t < a + h ? 1 : t < a + h + o ? 1 - smooth(0, 1, (t - a - h) / o) : 0;
+};
+const wireG = (p, c, w) => { let d = p * WIRE_DUR - c; d -= Math.round(d / WIRE_DUR) * WIRE_DUR; return Math.exp(-0.5 * (d / w) * (d / w)); };
+// How hard the two ends are touching at phase p, 0..1: two quick dabs and a long one
+export function wireSparkK(p) { return Math.max(wireG(p, 2.5, 0.09), wireG(p, 3.1, 0.08), wireEnv(p, 3.6, 0.12, 0.45, 0.15)); }
+const wireLaughK = (p) => wireEnv(p, 4.4, 0.25, 2.4, 0.7);
+function wireArms(P, p) {
+  const up = wireEnv(p, 1.0, 0.9, 5.8, 1.1), lf = wireLaughK(p), k = wireSparkK(p), sh = Math.sin(TAU * p * WIRE_DUR * 2.6) * lf;
+  // up from low in front (the rest) to the two hands meeting under the chin, and back out a little to laugh
+  const mx = (a, b) => a + (b - a) * up, apart = 0.55 * lf;
+  arm(P, 'R', mx(-1, -48) + 4 * sh, mx(34.6, 38 + 5 * k) * (1 - apart) + 18 * apart, mx(-0.13, -0.1), mx(-86.3, -82 - 5 * k) * (1 - 0.3 * apart), mx(-4.6, -10), mx(19, 24));
+  arm(P, 'L', mx(-1.7, -44) + 4 * sh, mx(-37.1, -36 - 5 * k) * (1 - apart) - 18 * apart, mx(0.123, 0.1), mx(-89.4, -80 - 5 * k) * (1 - 0.3 * apart), mx(2.3, -12), mx(-18.8, -22));
+  // the head down over the hands, then back on the laugh; the shoulders shake with it
+  const look = up * (1 - lf);
+  setR(P, 'chest', (3 * look - 10 * lf + 3 * sh) * DEG, 0, 0);
+  setR(P, 'neck', (8 * look - 10 * lf) * DEG, 0, 0);
+  setR(P, 'head', (20 * look - 22 * lf + 4 * sh - 4 * k) * DEG, 5 * DEG * lf, 4 * DEG * lf);
+  return P;
+}
+function wireSparkPose(p) { return wireArms(stance(p), p); }
+function wireSparkLeanPose(p) {
+  const P = leanBody(p, true);
+  for (const b of ARMS) zeroR(P, b);
+  return wireArms(P, p);
+}
+const wireFace = (p) => ({ open: 0.5 * wireLaughK(p) * (0.7 + 0.3 * Math.sin(TAU * p * WIRE_DUR * 2.6)), shut: 0.35 * wireSparkK(p) });
 // A shrug: the forearms out, palms up, the head on one side.
 function shrugPose(p) {
   const P = stance(p), k = held(p, 0.15, 0.45);
@@ -2383,7 +2465,12 @@ function cowerPose(p) {
 export const DANCE_BEAT = 60 / 124;
 const beatOf = (p, n) => { const x = p * n; return x - Math.floor(x); };
 // a dip that lands on the beat and lets go before the next, as a knee gives on a downbeat
-const onBeat = (p, n, w = 4) => Math.exp(-beatOf(p, n) * w);
+// It comes in over the last ATTACK of the beat before rather than all at once: a dip that started on the beat in a
+// single frame dropped the hips 4 cm and snapped both knees 18 degrees on every downbeat.
+const ATTACK = 0.18;
+const onBeat = (p, n, w = 4) => { const x = beatOf(p, n), r = clamp01((x - 1 + ATTACK) / ATTACK); return Math.exp(-x * w) + r * r * (3 - 2 * r) * (1 - Math.exp(-w)); };
+// Half time: a dancer's clip is twice its beats long, every move taking two beats of the club's
+const DANCE_HALF = 2 * DANCE_BEAT;
 // ── Her feet. Every dancer's clip is footwork on two footholds (plant, actor-plant.js): the feet stay where she put
 // them and the legs are solved to them, so nothing the hips do slides a foot or lifts one off the floor. Dancing
 // in place is the weight going from foot to foot:
@@ -2625,6 +2712,60 @@ function tipTakePose(p) {
   return P;
 }
 const kissK = (p) => smooth(0.7, 0.76, p) * (1 - smooth(0.86, 0.92, p));
+// Picking thrown notes up off the stage, played once, with her back to whoever threw them (plugins/roomstage turns
+// her away): a fold at the hips with the legs straight, as in toeTouchPose, the right hand gathering three notes off
+// the floor while the hips sway, a look back between her knees, then rolled up slow, the back last, a hand to the
+// hip and a look over the shoulder.
+function tipPickUpPose(p) {
+  const P = stance(0, false), fold = smooth(0.08, 0.3, p) * (1 - smooth(0.66, 0.9, p)), curl = smooth(0.08, 0.3, p) * (1 - smooth(0.76, 0.92, p));
+  const hold = smooth(0.3, 0.36, p) * (1 - smooth(0.66, 0.72, p)), sway = Math.sin(2 * TAU * (p - 0.3)) * hold;
+  const pick = bump(p, 0.38, 0.04) + bump(p, 0.48, 0.04) + bump(p, 0.58, 0.04), end = smooth(0.86, 0.96, p);
+  // the fold is at the hip and the thighs turn back by as much, so the legs stay plumb; the hips sway as she holds it
+  // the thighs turn back by as much, so the legs stay plumb, and the root moves by however far the hip joints swing
+  // round the pelvis, so the feet stay put (as toeTouchPose holds it, but on the move)
+  const th = 80 * fold * DEG, hy = REST[B.thighL][1] - REST[B.pelvis][1], hz = REST[B.thighL][2] - REST[B.pelvis][2];
+  // straight legs from the hips, so the turn back at the thigh is exactly the hips' turn and the soles stay flat
+  for (const b of ['pelvis', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR']) zeroR(P, b);
+  setR(P, 'pelvis', th, 0, 0);
+  setR(P, 'thighL', -th, 0, 0); setR(P, 'thighR', -th, 0, 0);
+  P.root[1] -= hy * Math.cos(th) - hz * Math.sin(th) - hy; P.root[2] -= hy * Math.sin(th) + hz * Math.cos(th) - hz;
+  // rolling up the back comes last, so it stays rounded over a moment after the hips have come up
+  setR(P, 'spine', (14 * curl + 6 * fold) * DEG, 0, -9 * sway * DEG); setR(P, 'chest', 10 * curl * DEG, 0, 0);
+  // the right hand down to the floor, the fingers closing on each note; the left on the shin to steady her
+  arm(P, 'R', mixN(-2, -86, fold), 0, -0.1, -6 - 34 * pick, -4 - 30 * pick);
+  arm(P, 'L', mixN(-2, -70, fold), -10 * fold, 0.12, -18 * fold, -6);
+  if (end > 0) { const R = ARM_AT.hipL; arm(P, 'L', mixN(-2, R[0], end), mixN(0, R[1], end), mixN(0.07, R[2], end), mixN(-12, R[3], end), R[4]); arm(P, 'R', -10, 8, -0.1, -40 * end - 10, -8); }
+  // looking back between her knees while she's over, and over her shoulder once she's up
+  setR(P, 'neck', 16 * hold * DEG, 0, 0); setR(P, 'head', (34 * hold - 6 * end) * DEG, -34 * end * DEG, 4 * end * DEG);
+  return P;
+}
+// Taking a note in her cleavage, played once: down at the rail leaning in, her arms pressing her breasts together,
+// a shimmy while it's tucked in, the right hand pressing it in at the breastbone, a kiss blown and up.
+function tipChestPose(p) {
+  const P = stance(p, false), low = smooth(0.04, 0.22, p) * (1 - smooth(0.78, 0.94, p)), squeeze = smooth(0.12, 0.26, p) * (1 - smooth(0.62, 0.72, p));
+  const press = smooth(0.56, 0.64, p) * (1 - smooth(0.7, 0.76, p)), kiss = smooth(0.72, 0.8, p) * (1 - smooth(0.86, 0.94, p));
+  const shim = Math.sin(6 * TAU * p) * smooth(0.28, 0.34, p) * (1 - smooth(0.5, 0.56, p));
+  // down on the balls of her feet with the knees open, as tipTakePose, and leant in over the rail
+  plant(P, { L: { x: 0.16, z: 0.12, ball: true, turn: 26, heel: 30 * low }, R: { x: -0.16, z: 0.12, ball: true, turn: 26, heel: 30 * low } },
+    { weight: 0.5, sink: 0.36 * low, dz: -0.05 * low });
+  setR(P, 'spine', 26 * low * DEG, 0, 0); setR(P, 'chest', (12 * low - 4 * squeeze) * DEG, 0, 7 * shim * DEG);
+  // the forearms in under the bust, the elbows squeezed in: from hanging to cupped (ARM_AT cupL/cupR) and tighter
+  const cup = (side) => { const C = ARM_AT['cup' + side], sg = side === 'R' ? 1 : -1; return [C[0] - 6 * squeeze, C[1], C[2] - sg * 0.18 * squeeze, C[3] - 8 * squeeze, C[4], C[5]]; };
+  const hang = { R: ARM_AT.hangR, L: ARM_AT.hangL };
+  for (const side of ['L', 'R']) {
+    const a = hang[side], b = cup(side), v = a.map((x, i) => mixN(x, b[i], squeeze));
+    arm(P, side, v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+  // the right hand pressing it in at the breastbone, then to the mouth and out
+  if (press > 0 || kiss > 0) {
+    const c = ARM_AT.collarR, m = ARM_AT.mouthR, k = kiss, v = c.map((x, i) => mixN(x, m[i], k));
+    const out = smooth(0.84, 0.9, p) * (1 - smooth(0.9, 0.96, p));
+    arm(P, 'R', v[0] - 18 * out, v[1] - 40 * out, v[2], v[3] + 90 * out, v[4], v[5]);
+  }
+  setR(P, 'neck', 6 * low * DEG, 0, 0); setR(P, 'head', (-14 * low - 4 * kiss) * DEG, 0, 6 * DEG * kiss);
+  return P;
+}
+const chestKissK = (p) => smooth(0.74, 0.8, p) * (1 - smooth(0.84, 0.9, p));
 // Holding a tip out to a dancer, played once: the right hand up and out with the note in it, a lean in after it,
 // and back.
 function tipOfferPose(p) {
@@ -3170,7 +3311,10 @@ function poleHugPose(p) {
   const zOf = (a, b) => 0.04 + 0.03 * (a.u - b.u), liftOf = (a, b) => a.lift + b.lift;
   const zL = zOf(inL, outL), zR = zOf(inR, outR);
   // the weight off whichever foot is stepping, and onto the right for the wrap
-  const stepping = inL.lift + outL.lift > 0.001 ? 0 : inR.lift + outR.lift > 0.001 ? 1 : 0.5;
+  // (moved over in the moment before the foot comes up and back after it's down: a switch on whether a foot was up
+  // threw the hips 8.5 cm sideways in a frame)
+  const over = (a, b, e = 0.012) => smooth(a - e, a, p) * (1 - smooth(b, b + e, p));
+  const stepping = 0.5 - 0.5 * (over(0.02, 0.07) + over(0.93, 0.98)) + 0.5 * (over(0.07, 0.12) + over(0.88, 0.93));
   const ready = hugReady(p), weight = mixN(stepping, 0.04, ready);
   // the left foot straight up off its spot first, and only clear of the floor does the leg go up round the pole; down,
   // the same backwards, so it lands where it left
@@ -3190,17 +3334,260 @@ function poleHugPose(p) {
   arm(P, 'L', mixN(-30, -138, inn), mixN(-20, -6, inn), mixN(0.16, 0.02, inn), mixN(-40, -52, inn), -10);
   return P;
 }
+// ── ROUND THE POLE: walks, spins and a climb. Each is posed as if she stood still with the pole on her right (or in
+// front, climbing) and then the whole of her is turned about the pole's own axis (roundPole), so she goes round it.
+// A foot on the floor is put where it landed in the room and given to plant in the turned frame, so it doesn't slide
+// as she goes round; a spin or a climb leaves the floor, and the clip's `air` (ACTOR_CLIPS face) says how high her
+// soles are, since the room stands every figure on its lowest sole. Every one starts and ends where poleHold stands,
+// facing the pole, so it blends in and out like the others.
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const POLE_AXIS = [0, 0.25];   // actor-pole.js POLE, x and z (it isn't imported here: that file imports figure.js only)
+const r3x = (a) => { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; };
+const r3y = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; };
+const r3z = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; };
+const m3 = (a, b) => { const o = new Array(9); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]; return o; };
+// The whole pose turned by `a` (radians, toward her left) about the pole: the hips' turn taken in the room, outside
+// whatever tilt the clip gave them (fk's local order is Rz·Rx·Ry, so adding to y alone would turn her under the tilt).
+function roundPole(P, a) {
+  if (!a) return P;
+  const i = B.pelvis * 3, R = m3(r3y(a), m3(r3z(P.r[i + 2]), m3(r3x(P.r[i]), r3y(P.r[i + 1]))));
+  P.r[i] = Math.asin(clamp(R[7], -1, 1)); P.r[i + 1] = Math.atan2(-R[6], R[8]); P.r[i + 2] = Math.atan2(-R[1], R[4]);
+  // (the hips turn about their own joint, which is the root plus the pelvis's rest offset)
+  const o = BONES[B.pelvis][2], dx = P.root[0] + o[0] - POLE_AXIS[0], dz = P.root[2] + o[2] - POLE_AXIS[1], c = Math.cos(a), s = Math.sin(a);
+  P.root[0] = POLE_AXIS[0] + c * dx + s * dz - o[0]; P.root[2] = POLE_AXIS[1] - s * dx + c * dz - o[2];
+  return P;
+}
+// A point (x, z) at angle `a` round the pole seen from a frame turned by `f`: the inverse of roundPole's turn.
+const aroundPt = (x, z, a) => { const dx = x - POLE_AXIS[0], dz = z - POLE_AXIS[1], c = Math.cos(a), s = Math.sin(a); return [POLE_AXIS[0] + c * dx + s * dz, POLE_AXIS[1] - s * dx + c * dz]; };
+// Walking round with the pole on her right: `ang(p)` is how far round she is (negative: forward, to her right of
+// the room's view), steps of `n` over [t0, t1] of the clip, the left foot first. Where each foot is (its angle round
+// the pole) is held between its steps and swung through each step, so a planted foot stays put in the room.
+function poleSteps(p, ang, t0, t1, n) {
+  const d = (t1 - t0) / n, out = { L: { a: 0, lift: 0 }, R: { a: 0, lift: 0 }, w: 0.5 };
+  // each foot's steps: from where it was to a little ahead of where the body will be at the end of the next one
+  for (const [s, first] of [['L', 0], ['R', 1]]) {
+    let a = ang(t0);
+    for (let k = first; k < n; k += 2) {
+      const s0 = t0 + k * d, s1 = s0 + d, to = ang(k + 2 >= n ? t1 : Math.min(t1, s1 + 0.5 * d));   // (each foot's last step to where she ends)
+      if (p >= s1) { a = to; continue; }
+      if (p > s0) { const u = smooth(s0, s1, p); a += (to - a) * u; out[s].lift = 0.06 * Math.sqrt(Math.sin(Math.PI * (p - s0) / d)); }
+      break;
+    }
+    out[s].a = a;
+  }
+  // the weight on the foot that isn't stepping
+  const k = Math.floor((p - t0) / d);
+  if (p > t0 && p < t1) { const u = (p - t0) / d - k, onR = k % 2 === 0; out.w = mixN(0.5, onR ? 0.1 : 0.9, Math.sin(Math.PI * clamp01(u)) ** 0.5); }
+  return out;
+}
+// Her feet for a walk round the pole in the frame turned by `f`: the left on the outside, the right by the pole,
+// both pointing round it (her own +x with the pole on her right).
+function roundFeet(st, f, rin = 0.3, rout = 0.54) {
+  const foot = (s, r, a, lift) => {
+    const [x, z] = aroundPt(0, POLE_AXIS[1] - r, a - f), h = 90 + (a - f) / DEG;
+    return { x, z, lift, ball: true, heel: 12 + 260 * lift, turn: s === 'L' ? h : -h };
+  };
+  return { L: foot('L', rout, st.L.a, st.L.lift), R: foot('R', rin, st.R.a, st.R.lift) };
+}
+// Turning between facing the pole (poleHold's feet) and side on to it (`side`, roundFeet's) by `k`: two steps, the
+// left foot first and then the right, each lifted as it goes and the weight on the other one, so neither glides.
+const HOME_FEET = { L: { x: 0.1, z: 0.02, ball: true, heel: 14, turn: 10 }, R: { x: -0.1, z: 0.02, ball: true, heel: 14, turn: 10 } };
+function turnFeet(side, k) {
+  const one = (s, u) => { const a = HOME_FEET[s], b = side[s]; return { x: mixN(a.x, b.x, u), z: mixN(a.z, b.z, u), ball: true, heel: mixN(a.heel, b.heel, u) + 30 * Math.sin(Math.PI * u), turn: mixN(a.turn, b.turn, u), lift: 0.06 * Math.sqrt(Math.sin(Math.PI * u)) }; };
+  const uL = smooth(0.05, 0.45, k), uR = smooth(0.55, 0.95, k);
+  // (the share on the left: off it while it steps, onto it while the right does)
+  const w = 0.5 - 0.42 * Math.sin(Math.PI * smooth(0, 0.5, k)) + 0.42 * Math.sin(Math.PI * smooth(0.5, 1, k));
+  return { L: one('L', uL), R: one('R', uR), w };
+}
+// the pole on her right: turned a quarter to her left, the right hand up the pole, the left out to the room
+function sideOn(P, k, s) {
+  setR(P, 'pelvis', 0, (Math.PI / 2) * k, 0);
+  // (straight up the pole's side of her, so the arm comes to it from below and never crosses it)
+  arm(P, 'R', mixN(-30, -12, k), 0, mixN(-0.16, -2.7, k), mixN(-40, -14, k), -10);
+  arm(P, 'L', mixN(-30, -50 - 25 * s, k), -10, mixN(0.16, 0.9 + 0.35 * s, k), mixN(-40, -24, k), -6, 10 * s * k);
+}
+// Sixteen beats round the pole: she turns side on to it with her right hand high on it, and walks a slow full circle
+// a step every two beats, up on the balls of her feet, the hips swinging out away from the pole on each step and the
+// head turned out to the room; then she turns to face it again.
+const walkTurn = (p) => smooth(0.01, 0.095, p) * (1 - smooth(0.905, 0.99, p));
+const walkAng = (p) => -TAU * smooth(0.1, 0.9, p);
+function poleWalkPose(p) {
+  const P = stance(p, false), k = walkTurn(p), s = Math.sin(8 * TAU * p), f = walkAng(p);
+  sideOn(P, k, s);
+  // the hips swung out on each step, set before the legs are solved to the floor or the feet would swing with them
+  setR(P, 'pelvis', -4 * DEG * k, 0, 7 * DEG * s * k);
+  const st = poleSteps(p, walkAng, 0.1, 0.9, 8);
+  // facing the pole either side of the walk: the feet as poleHold stands them, turned round with her
+  const feet = k < 1 ? null : roundFeet(st, f);
+  if (feet) plant(P, feet, { weight: st.w, shift: 1, sink: 0.02 });
+  else {
+    const t = turnFeet(roundFeet(st, f), k);
+    plant(P, t, { weight: t.w, shift: 1, sink: 0.02 });
+  }
+  setR(P, 'spine', -4 * DEG * k, 0, -4 * DEG * s * k); setR(P, 'chest', -5 * DEG * k, 8 * DEG * k, 0);
+  setR(P, 'neck', 0, 12 * DEG * k, 0); setR(P, 'head', (-4 - 3 * s) * DEG * k, 22 * DEG * k, 4 * DEG * s * k);
+  return roundPole(P, f);
+}
+// A SPIN: a walk-up of four steps round the pole, then the inside hand high on it and the outside arm out, a swing off
+// the floor and round in the air, and down onto the feet, which walk back to face the pole. `kind` says what the legs
+// do in the air: 'fireman' (the knees together and up in front, leant out off the arms) or 'chair' (sat in the air,
+// the thighs level and the shins hanging, the back upright, round more times).
+const SPIN = {
+  fireman: { turns: 1.25, high: 0.42, thigh: [-78, 0, 0], shin: [96, 0, 0], foot: [36, 0, 0], lean: -14, spine: 6 },
+  chair: { turns: 2, high: 0.5, thigh: [-92, 0, 0], shin: [92, 0, 0], foot: [30, 0, 0], lean: -4, spine: -6 },
+};
+// the beats of a spin: walk up, swing, fly, land, walk back to face it
+const spinAir = (p) => smooth(0.3, 0.38, p) * (1 - smooth(0.66, 0.76, p));
+function spinAng(p, sp) {
+  const walk = -0.5 * Math.PI * smooth(0.1, 0.28, p), fly = -TAU * sp.turns * smooth(0.3, 0.7, p);
+  const back = -(TAU * Math.ceil(sp.turns + 0.25) - 0.5 * Math.PI - TAU * sp.turns) * smooth(0.76, 0.9, p);
+  return walk + fly + back;
+}
+function spinPose(p, sp) {
+  const P = stance(p, false), air = spinAir(p), k = smooth(0.01, 0.1, p) * (1 - smooth(0.9, 0.99, p)), f = spinAng(p, sp);
+  const ang = (q) => spinAng(q, sp);
+  sideOn(P, k, 0);
+  // the hand right over her head in the air, on the pole she hangs in to
+  if (air > 0) setR(P, 'uarmR', 0, 0, 0.3 * air);
+  // on the floor either side of the flight, stepping round as the walk does; held still under her while she's up
+  const st = p < 0.5 ? poleSteps(p, ang, 0.1, 0.28, 4) : poleSteps(p, ang, 0.76, 0.9, 4);
+  // off the floor her feet go round with her (left where they were, plant would pull the hips back to them)
+  if (p > 0.28 && p < 0.76) st.L.a = st.R.a = f;
+  // (in the air she hangs in closer, off the arm, than she walks)
+  const feet = roundFeet(st, f, mixN(0.3, 0.26, air), mixN(0.54, 0.5, air));
+  let w = st.w;
+  if (k < 1) { const t = turnFeet(feet, k); feet.L = t.L; feet.R = t.R; w = t.w; }
+  plant(P, feet, { weight: w, shift: 1, sink: 0.02 + 0.08 * smooth(0.24, 0.3, p) * (1 - smooth(0.3, 0.36, p)) + 0.07 * smooth(0.7, 0.76, p) * (1 - smooth(0.76, 0.84, p)) });
+  // up off the floor: both legs into the shape, the hips up with them (the room's own drop and the clip's air put
+  // her soles where `air` says), the body leant out off the arms
+  liftLeg(P, 'L', air, sp.thigh, sp.shin, sp.foot); liftLeg(P, 'R', air, [sp.thigh[0] + 6, 0, 0], sp.shin, sp.foot);
+  P.root[1] += 0.3 * air;
+  setR(P, 'pelvis', 0, 0, sp.lean * DEG * air);
+  setR(P, 'spine', sp.spine * DEG * air, 0, 6 * DEG * air); setR(P, 'chest', -6 * DEG * air, 0, 4 * DEG * air);
+    // the outside arm swung out to the room through the spin, high and long
+  if (air > 0) { const h = Math.sin(Math.PI * air / 2); arm(P, 'L', mixN(-50, -100, h), -10, mixN(0.9, 1.3, h), mixN(-24, -10, h), -6, 12 * h); }
+  setR(P, 'neck', 0, 10 * DEG * k * (1 - air), 0); setR(P, 'head', -8 * DEG * air, 20 * DEG * k * (1 - air), -10 * DEG * air);
+  // she hangs off her hand: in the air the body is moved across till the right hand is at the pole (its wrist a
+  // hand's breadth short, where the palm closes round it; gl/figure-reach.js polePlan does the closing)
+  if (air > 0) {
+    const W = fk(P), h = W[B.handR], dx = POLE_AXIS[0] - h[12], dz = POLE_AXIS[1] - h[14], d = Math.hypot(dx, dz) || 1, g = Math.max(0, d - 0.05) / d;
+    P.root[0] += dx * g * air; P.root[2] += dz * g * air;
+  }
+  return roundPole(P, f);
+}
+const poleSpinPose = (p) => spinPose(p, SPIN.fireman);
+const poleChairPose = (p) => spinPose(p, SPIN.chair);
+const spinAirOf = (sp) => (p) => sp.high * spinAir(p) * (0.75 + 0.25 * Math.cos(Math.PI * smooth(0.38, 0.66, p)));
+// A CLIMB: both hands high on the pole, a jump and the legs round it, the knees gripping either side and the ankles
+// crossed behind it; up there she lets the top hand go and leans back off it into an arch, the free arm out behind
+// her, and then slides down round it in a slow spiral, once round to her feet.
+const climbUp = (p) => smooth(0.12, 0.26, p) * (1 - smooth(0.74, 0.88, p));
+const climbArch = (p) => smooth(0.34, 0.46, p) * (1 - smooth(0.58, 0.68, p));
+// (the whole turn is made in the air: turned on the floor, her feet would skid round with her)
+const climbAng = (p) => -TAU * smooth(0.5, 0.82, p);
+const climbHigh = (p) => 0.7 * smooth(0.14, 0.3, p) * (1 - smooth(0.6, 0.86, p));
+function poleClimbPose(p) {
+  const P = stance(p, false), up = climbUp(p), ar = climbArch(p), f = climbAng(p);
+  // the bob down before the jump, and the landing
+  const crouch = bump(p, 0.1, 0.025) + bump(p, 0.88, 0.025);
+  plant(P, { L: { x: 0.1, z: 0.04, ball: true, heel: 16, turn: 10 }, R: { x: -0.1, z: 0.04, ball: true, heel: 16, turn: 10 } }, { weight: 0.5, shift: 1, sink: 0.02 + 0.12 * crouch });
+  // in the air: the hips in close to the pole, the knees either side of it and the shins round behind it
+  liftLeg(P, 'L', up, [-64, 0, 4], [104, 0, 0], [40, 0, 0]);
+  liftLeg(P, 'R', up, [-60, 0, -4], [100, 0, 0], [40, 0, 0]);
+  P.root[1] += 0.25 * up; P.root[2] += 0.08 * up;
+  // the arch: the hips held by the knees, the body laid back off them, the top hand let go and the arm out behind
+  setR(P, 'pelvis', 8 * DEG * up - 20 * DEG * ar, 0, 0);
+  setR(P, 'spine', (-6 * up - 22 * ar) * DEG, 0, 0); setR(P, 'chest', (-4 * up - 20 * ar) * DEG, 0, 0);
+  setR(P, 'neck', -18 * DEG * ar, 0, 0); setR(P, 'head', (-8 * up - 20 * ar) * DEG, 10 * DEG * (1 - ar) * up, 0);
+  // (the hand stays where it holds the pole as she lies back: the arm comes forward of her as far as she arches)
+  arm(P, 'R', mixN(-150, -168, up) + 62 * ar, 6, mixN(-0.04, -0.02, up), mixN(-38, -20, up), -10);
+  arm(P, 'L', mixN(-138, -130, up) - 50 * ar, -6, 0.02 + 0.9 * ar, mixN(-52, -40, up) + 20 * ar, -10);
+  return roundPole(P, f);
+}
+
+// AN INVERT: up the pole as the climb goes, then over backwards and round till she hangs head down with her chest to
+// the pole, the legs opened up it in a V and scissoring, one hand let go and out; a turn round the pole while she's
+// over, back up the right way, and down it to her feet. She tips over her hips, about her own joint: back and turning
+// at once (a half turn about her length with a half turn back about her hips is a half turn about her front, so she
+// ends facing the pole, upside down, as a dancer does). Back first, and the turn about her length after.
+const invUp = (p) => smooth(0.1, 0.24, p) * (1 - smooth(0.76, 0.9, p));
+const invOver = (p) => smooth(0.26, 0.42, p) * (1 - smooth(0.62, 0.76, p));
+const invAng = (p) => -TAU * smooth(0.3, 0.74, p);
+// how high her hips are off the stage: up the pole, and over, lower than the climb's (her head is under them)
+const invHips = (p) => 0.93 + 0.62 * smooth(0.12, 0.26, p) * (1 - smooth(0.76, 0.9, p)) - 0.12 * invOver(p);
+function tipOver(P, u) {
+  if (!u) return P;
+  const i = B.pelvis * 3, R = m3(m3(r3y(Math.PI * smooth(0.35, 1, u)), r3x(-Math.PI * u)), m3(r3z(P.r[i + 2]), m3(r3x(P.r[i]), r3y(P.r[i + 1]))));
+  P.r[i] = Math.asin(clamp(R[7], -1, 1)); P.r[i + 1] = Math.atan2(-R[6], R[8]); P.r[i + 2] = Math.atan2(-R[1], R[4]);
+  return P;
+}
+function poleInvertPose(p) {
+  const P = stance(p, false), up = invUp(p), ov = invOver(p), f = invAng(p);
+  const crouch = bump(p, 0.08, 0.025) + bump(p, 0.92, 0.025);
+  plant(P, { L: { x: 0.1, z: 0.04, ball: true, heel: 16, turn: 10 }, R: { x: -0.1, z: 0.04, ball: true, heel: 16, turn: 10 } }, { weight: 0.5, shift: 1, sink: 0.02 + 0.12 * crouch });
+  // the climb's grip, and over, the V: straight legs opened up the pole either side of it, scissoring slowly
+  const sc = Math.sin(2 * TAU * p) * ov, grip = 1 - ov;
+  liftLeg(P, 'L', up, [mixN(-64, -16 + 8 * sc, ov), 0, 4 * grip + 34 * ov], [mixN(104, 4, ov), 0, 0], [mixN(40, 46, ov), 0, 0]);
+  liftLeg(P, 'R', up, [mixN(-60, -16 - 8 * sc, ov), 0, -4 * grip - 34 * ov], [mixN(100, 4, ov), 0, 0], [mixN(40, 46, ov), 0, 0]);
+  P.root[2] += 0.1 * up;
+  // over: the chest to the pole, the back a little arched, the head back to look out under her arm
+  setR(P, 'spine', (-6 * up + 4 * ov) * DEG, 0, 0); setR(P, 'chest', (-4 * up + 6 * ov) * DEG, 0, 0);
+  setR(P, 'neck', -14 * DEG * ov, 0, 0); setR(P, 'head', (-8 * up - 16 * ov) * DEG, 12 * DEG * ov, 0);
+  // the hands over her head on the pole (under her, over), the left let go through the middle and held out
+  const free = smooth(0.44, 0.5, p) * (1 - smooth(0.58, 0.62, p));
+  // (halfway over, lying back, the arms come forward of her to stay on the pole)
+  const mid = Math.sin(Math.PI * ov);
+  arm(P, 'R', mixN(-150, -168, up) + 80 * mid, 6, -0.04, mixN(-38, -20, up) - 20 * mid, -10);
+  arm(P, 'L', mixN(-138, -160, up) + 80 * mid + 40 * free, -6, 0.02 + 1.2 * free, mixN(-52, -24, up) + 14 * free, -6, 10 * free);
+  tipOver(P, ov);
+  // over the top she goes round the pole's side of her hips, not out away from it
+  P.root[2] += 0.12 * Math.sin(Math.PI * ov);
+  return roundPole(P, f);
+}
+// The invert's `air`: how high her lowest sole is, worked out from the pose, since upside down that's her feet up the
+// pole and not under her. The soles are a few centimetres past the lowest foot joint.
+function invertAir(p) {
+  if (!(invUp(p) > 0)) return 0;
+  const P = poleInvertPose(p), W = fk(P), hip = W[B.pelvis][13];
+  let low = Infinity;
+  for (const b of ['footL', 'footR', 'toeL', 'toeR']) low = Math.min(low, W[B[b]][13]);
+  return Math.max(0, invHips(p) - (hip - (low - 0.04)));
+}
+
 // What each pole clip means to have against the pole, by phase ({ part: 0..1 }, actor-pole.js POLE_PARTS): those are
 // brought in till they press it. Anything else is only kept off it.
+// (David, 2026-12-06: more of her on the pole. The pole's own clips press harder and longer, and the dances she does at
+// the pole that aren't its own (a body roll, an arch, a drop) use it too: the hips, the back or the chest along it. A
+// clip played on the open floor has no pole, and none of this applies.)
+const pulse = (x) => 0.5 - 0.5 * Math.cos(x);
 const POLE_TOUCH = {
-  poleHug: (p) => { const inn = hugIn(p), wr = hugWrap(p); return { hips: 0.9 * inn, waist: 0.5 * inn, chest: 0.7 * inn * (1 - 0.4 * wr), legL: 0.9 * wr }; },
-  // the hips going round the pole brush it as they come past
-  poleHold: (p) => ({ hips: 0.45 * Math.max(0, Math.sin(4 * TAU * p)) }),
-  // the right leg hooked round it the whole time, the back of the knee on it
-  poleLean: () => ({ legR: 1 }),
-  // the knees either side of it and the chest to it at the bottom of the slide
-  poleSlide: (p) => { const k = 0.5 - 0.5 * Math.cos(TAU * p); return { chest: 0.4 * k, legL: 0.35 * k, legR: 0.35 * k }; },
-  poleKick: (p) => ({ hips: 0.3 * (1 - smooth(0.2, 0.36, p) * (1 - smooth(0.48, 0.62, p))) }),
+  poleHug: (p) => { const inn = hugIn(p), wr = hugWrap(p); return { hips: 0.9 * inn, waist: 0.5 * inn, chest: 0.75 * inn * (1 - 0.25 * wr), legL: wr, legR: 0.3 * inn }; },
+  // the hips going round the pole ride against it on every pass, the waist after them
+  poleHold: (p) => { const s = pulse(4 * TAU * p); return { hips: 0.35 + 0.55 * s, waist: 0.35 * s, legL: 0.25 * s }; },
+  // the right leg hooked round it the whole time, the back of the knee on it, and the hip in against it
+  poleLean: (p) => ({ legR: 1, hips: 0.55 + 0.2 * pulse(2 * TAU * p), waist: 0.3 }),
+  // the knees either side of it and the chest to it all the way down the slide, the hips to it at the bottom
+  poleSlide: (p) => { const k = pulse(TAU * p); return { chest: 0.4 + 0.35 * k, waist: 0.3 * k, hips: 0.5 * k, legL: 0.3 + 0.45 * k, legR: 0.3 + 0.45 * k }; },
+  // the standing leg against it through the kick, the hips back on it either side
+  // walking round it, the hip by it swinging in on every step
+  poleWalk: (p) => ({ hips: 0.3 * walkTurn(p) * pulse(8 * TAU * p) }),
+  // spinning, the inside hip and leg along it; the chair's legs are out in front of it, so only the hip
+  poleSpin: (p) => ({ hips: 0.5 * spinAir(p), legR: 0.6 * spinAir(p) }),
+  poleChair: (p) => ({ hips: 0.4 * spinAir(p) }),
+  // the knees and the insides of the legs gripping it, the hips in to it
+  poleClimb: (p) => { const u = climbUp(p), g = smooth(0.2, 0.3, p) * (1 - smooth(0.66, 0.78, p)); return { legL: g, legR: g, hips: 0.6 * u, waist: 0.3 * u * (1 - climbArch(p)) }; },
+  // the hips to it going up and down, and over, the chest to it (the legs only kept off it: the V opens either side)
+  poleInvert: (p) => { const u = invUp(p), o = invOver(p); return { hips: 0.5 * u * (1 - o), chest: 0.6 * o }; },
+  poleKick: (p) => { const off = smooth(0.2, 0.36, p) * (1 - smooth(0.48, 0.62, p)); return { hips: 0.65 * (1 - off), waist: 0.3 * (1 - off), legR: 0.5 }; },
+  // the roll goes up her against it: the hips and then the waist, each as the wave passes (the chest is kept off: pressed, the roll took it through)
+  bodyRoll: (p) => { const w = (ph) => pulse(4 * TAU * p - ph); return { hips: 0.3 + 0.3 * w(0), waist: 0.25 * w(0.8) }; },
+  // her back to it as she arches off it, the hips held to it
+  backArch: () => ({ hips: 0.7, waist: 0.4 }),
+  // down it with the hips on it and the knees open round it
+  dropLow: (p) => { const d = smooth(0, 0.42, p) * (1 - smooth(0.56, 0.96, p)); return { hips: 0.4 + 0.35 * d, legL: 0.4 * d, legR: 0.4 * d }; },
+  squeeze: () => ({ chest: 0.4, hips: 0.3 }),
+  wiggle: () => ({ hips: 0.8 }),
+  dance: (p) => ({ hips: 0.25 + 0.3 * pulse(4 * TAU * p) }),
 };
 
 // A wide, dominant stance (the In Between's attendant as he prints himself in): feet planted well apart and turned
@@ -3614,6 +4001,45 @@ function diePose(p) {
   return lerpPose(A, L, fall);
 }
 
+// The guard by what's in your hand (paper-doll.js weaponGuard): a gun up at what you're facing, a blade or a club held
+// ready. Each is the fist guard's feet and rock with the arms put where that weapon wants them, so the attacks and the
+// flinch blend out of it as they do out of the fists. The weapon itself isn't in the hand yet; the hands hold its shape.
+// Both hands on a pistol, squared up to it, arms out and the head down to the sights.
+function guardPistolPose(p) {
+  const s1 = Math.sin(TAU * p);
+  const P = guard(p, { sink: 0.05, lean: 4, weight: 0.5, twist: 14,
+    armR: [-95 + 1.5 * s1, 24, -0.08, -12, 0], armL: [-91 + 1.5 * s1, -34, 0.1, -38, 4] });
+  setR(P, 'neck', 12 * DEG, 4 * DEG, 0); setR(P, 'head', 10 * DEG, 0, 0);
+  return P;
+}
+// A long gun in the shoulder: the right elbow up and out, the left hand out under the barrel, the cheek down on the stock.
+function guardRiflePose(p) {
+  const s1 = Math.sin(TAU * p);
+  const P = guard(p, { sink: 0.06, lean: 6, weight: 0.52, twist: -6,
+    armR: [-84, 4, -1.3, -122, -6], armL: [-98 + s1, -44, 0.1, -22, 0] });
+  setR(P, 'neck', 14 * DEG, 10 * DEG, 0); setR(P, 'head', 10 * DEG, 8 * DEG, 10 * DEG);
+  return P;
+}
+// A knife: low and forward, the blade hand down by the belly where it can't be grabbed, the empty hand out in front to
+// fend, weaving side to side.
+function guardKnifePose(p) {
+  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p);
+  return guard(p, { sink: 0.13, lean: 14, weight: 0.5 + 0.04 * s2, twist: 8 * s1,
+    armR: [-58, 36, -0.22, -78 + 6 * s1, -24], armL: [-88, -22 + 6 * s2, 0.22, -48, 0] });
+}
+// A sword or a machete: the blade hand out at middle height, the point at you, the empty fist pulled back by the chest.
+function guardSwordPose(p) {
+  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.9);
+  return guard(p, { sink: 0.09, lean: 6, weight: 0.46, twist: 18,
+    armR: [-76 + 3 * s1, 58, -0.34, -38, -24], armL: armMix([-54, -40, 0.3, -112, -6], [-58, -36, 0.26, -106], 0.5 + 0.5 * s2) });
+}
+// A club, a pipe, a flail: cocked by the right ear ready to come down, the left fist out in front.
+function guardClubPose(p) {
+  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.9);
+  return guard(p, { sink: 0.08, lean: 6, weight: 0.44, twist: -10 + 3 * s1,
+    armR: [-140 + 4 * s2, 10, -0.7, -115, 10], armL: armMix(GUARD_ARM.L, [-66, -30, 0.24, -96], 0.5 + 0.5 * s2) });
+}
+
 // Frames per clip and seconds per cycle. The walk's cycle time is only its nominal pace: in the game
 // its phase follows the distance walked (see actorStrideM), so it is never read as a clock.
 // The standing clips are slow, so they bake few frames; the shader blends between neighbours.
@@ -3627,7 +4053,7 @@ const CLIPS = [
   { name: 'phone', frames: 20, dur: 6.0, fn: phonePose },
   { name: 'smoke', frames: 36, dur: 9.0, fn: smokePose },
   { name: 'sit', frames: 12, dur: 8.0, fn: sitPose },
-  { name: 'cheer', frames: 16, dur: 1.2, fn: cheerPose },
+  { name: 'cheer', frames: 28, dur: 1.2, fn: cheerPose },
   // ⚠ NEW CLIPS GO ON THE END: windshield.js PARK_CLIP and the arms' figure lists index this list.
   // A smoker's (glass/street-life.js): leaning on a wall with one going or with the arms folded, and walking with
   // one, which is the walk four strides at a time (`of`, `n`): 16 frames a stride, where the walk has 32, because
@@ -3656,6 +4082,12 @@ const CLIPS = [
   { name: 'threatAgg', frames: 24, dur: 1.6, fn: threatAggPose },
   { name: 'threatCaut', frames: 24, dur: 3.0, fn: threatCautPose },
   { name: 'dodge', frames: 16, dur: 0.6, fn: dodgePose },
+  // the guard by weapon (paper-doll.js weaponGuard): a gun two-handed, a long gun shouldered, a knife, a sword, a club
+  { name: 'guardPistol', frames: 16, dur: 2.4, fn: guardPistolPose },
+  { name: 'guardRifle', frames: 16, dur: 2.6, fn: guardRiflePose },
+  { name: 'guardKnife', frames: 24, dur: 1.8, fn: guardKnifePose },
+  { name: 'guardSword', frames: 20, dur: 2.2, fn: guardSwordPose },
+  { name: 'guardClub', frames: 20, dur: 2.0, fn: guardClubPose },
 ];
 export const ACTOR_CLIPS = CLIPS.map(({ name, frames, dur }) => ({ name, frames, dur }));
 // The clips that walk, whose phase is the distance walked over actorStrideM(name) rather than the clock.
@@ -3722,14 +4154,21 @@ const ROOM_CLIPS = [
   { name: 'eat', dur: 8, fn: eatPose, face: (p) => ({ open: chewK(p) }) }, { name: 'sitEat', dur: 8, fn: sitOf(eatPose, 12), face: (p) => ({ open: chewK(p) }) },
   { name: 'squatStir', dur: 6, fn: squatStirPose },
   { name: 'laugh', dur: 5, fn: laughPose, face: (p) => ({ open: 0.45 * laughK(p) * (0.7 + 0.3 * Math.sin(14 * TAU * p)) }) },
+  { name: 'wireSpark', dur: WIRE_DUR, fn: wireSparkPose, face: wireFace }, { name: 'wireSparkLean', dur: WIRE_DUR, fn: wireSparkLeanPose, face: wireFace },
   { name: 'shrug', dur: 4, fn: shrugPose }, { name: 'cower', dur: 6, fn: cowerPose, face: () => ({ open: 0.2, round: 0.3 }) },
-  // a dancer's, each a whole number of beats at the club's 124 bpm (DANCE_BEAT)
-  { name: 'dance', dur: 8 * DANCE_BEAT, fn: dancePose }, { name: 'poleHold', dur: 16 * DANCE_BEAT, fn: poleHoldPose }, { name: 'poleSlide', dur: 16 * DANCE_BEAT, fn: poleSlidePose }, { name: 'poleLean', dur: 16 * DANCE_BEAT, fn: poleLeanPose }, { name: 'poleHug', dur: 16 * DANCE_BEAT, fn: poleHugPose },
-  { name: 'poleKick', dur: 16 * DANCE_BEAT, fn: poleKickPose }, { name: 'bodyRoll', dur: 8 * DANCE_BEAT, fn: bodyRollPose }, { name: 'hairWhip', dur: 8 * DANCE_BEAT, fn: hairWhipPose },
-  { name: 'hipCircle', dur: 8 * DANCE_BEAT, fn: hipCirclePose }, { name: 'dropLow', dur: 8 * DANCE_BEAT, fn: dropLowPose }, { name: 'backArch', dur: 8 * DANCE_BEAT, fn: backArchPose },
-  { name: 'lookBack', dur: 8 * DANCE_BEAT, fn: lookBackPose }, { name: 'shimmy', dur: 4 * DANCE_BEAT, fn: shimmyPose }, { name: 'jump', dur: 8 * DANCE_BEAT, fn: jumpPose, face: (p) => ({ air: 0.17 * jumpAir(p), open: 0.25 * jumpAir(p) }) }, { name: 'wiggle', dur: 4 * DANCE_BEAT, fn: wigglePose },
-  { name: 'squeeze', dur: 8 * DANCE_BEAT, fn: squeezePose, face: (p) => ({ squeeze: squeezeK(p), round: 0.3 * squeezeK(p) }) }, { name: 'kneelRoll', dur: 16 * DANCE_BEAT, fn: kneelRollPose },
+  // a dancer's, each a whole number of beats at the club's 124 bpm, danced in half time (DANCE_HALF): at full time
+  // every move was twice as fast as a dancer does it, hands crossing a metre in a beat
+  { name: 'dance', dur: 8 * DANCE_HALF, fn: dancePose }, { name: 'poleHold', dur: 16 * DANCE_HALF, fn: poleHoldPose }, { name: 'poleSlide', dur: 16 * DANCE_HALF, fn: poleSlidePose }, { name: 'poleLean', dur: 16 * DANCE_HALF, fn: poleLeanPose }, { name: 'poleHug', dur: 16 * DANCE_HALF, fn: poleHugPose },
+  { name: 'poleWalk', dur: 16 * DANCE_HALF, fn: poleWalkPose }, { name: 'poleSpin', dur: 16 * DANCE_HALF, fn: poleSpinPose, face: (p) => ({ air: spinAirOf(SPIN.fireman)(p) }) },
+  { name: 'poleChair', dur: 16 * DANCE_HALF, fn: poleChairPose, face: (p) => ({ air: spinAirOf(SPIN.chair)(p) }) }, { name: 'poleClimb', dur: 16 * DANCE_HALF, fn: poleClimbPose, face: (p) => ({ air: climbHigh(p) }) },
+  { name: 'poleInvert', dur: 16 * DANCE_HALF, fn: poleInvertPose, face: (p) => ({ air: invertAir(p) }) },
+  { name: 'poleKick', dur: 16 * DANCE_HALF, fn: poleKickPose }, { name: 'bodyRoll', dur: 8 * DANCE_HALF, fn: bodyRollPose }, { name: 'hairWhip', dur: 8 * DANCE_HALF, fn: hairWhipPose },
+  { name: 'hipCircle', dur: 8 * DANCE_HALF, fn: hipCirclePose }, { name: 'dropLow', dur: 8 * DANCE_HALF, fn: dropLowPose }, { name: 'backArch', dur: 8 * DANCE_HALF, fn: backArchPose },
+  { name: 'lookBack', dur: 8 * DANCE_HALF, fn: lookBackPose }, { name: 'shimmy', dur: 4 * DANCE_HALF, fn: shimmyPose }, { name: 'jump', dur: 8 * DANCE_HALF, fn: jumpPose, face: (p) => ({ air: 0.17 * jumpAir(p), open: 0.25 * jumpAir(p) }) }, { name: 'wiggle', dur: 4 * DANCE_HALF, fn: wigglePose },
+  { name: 'squeeze', dur: 8 * DANCE_HALF, fn: squeezePose, face: (p) => ({ squeeze: squeezeK(p), round: 0.3 * squeezeK(p) }) }, { name: 'kneelRoll', dur: 16 * DANCE_HALF, fn: kneelRollPose },
   { name: 'tipTake', dur: 3.4, fn: tipTakePose, once: true, face: (p) => ({ round: 0.9 * kissK(p), open: 0.08 * kissK(p) }) },
+  { name: 'tipPickUp', dur: 4.6, fn: tipPickUpPose, once: true, face: (p) => ({ open: 0.15 * bump(p, 0.5, 0.15) }) },
+  { name: 'tipChest', dur: 4.0, fn: tipChestPose, once: true, face: (p) => ({ round: 0.9 * chestKissK(p), open: 0.08 * chestKissK(p) }) },
   // and the punters': a note held out, and cheering her on
   // a street dealer at his spot: on a wall, and on open ground
   { name: 'dealerLean', dur: DEALER_DUR, fn: dealerLeanPose, face: (p) => ({ shut: 0.6 * bump(p, 11.85 / DEALER_DUR, 0.004) }) },
@@ -3758,6 +4197,7 @@ const ROOM_CLIPS = [
   { name: 'latticeJolt', dur: 2.6, fn: latticeJoltPose, once: true, face: (p) => ({ open: 0.7 * joltK(p) + 0.2 * held(p, 0.25, 0.6), shut: 0.8 * joltK(p) }) },
   { name: 'reachTake', dur: 6, fn: reachTakePose, once: true }, { name: 'holdOut', dur: 1, fn: holdOutPose, once: true },
   { name: 'sprayShake', dur: 1.6, fn: sprayShakePose },
+  { name: 'liftLid', dur: 2.4, fn: liftLidPose, once: true }, { name: 'climbDown', dur: 1.3, fn: climbDownPose },
   { name: 'spray', dur: 2.4, fn: sprayPose },
   { name: 'spread', dur: 3.5, fn: spreadPose, face: (p) => ({ open: 0.25 * held(p, 0.12, 0.72) }) }, { name: 'sitSpread', dur: 3.5, fn: sitOf(spreadPose) },
   { name: 'slam', dur: 2.6, fn: slamPose, once: true }, { name: 'sitSlam', dur: 2.6, fn: sitOf(slamPose, 14), once: true },
@@ -3835,10 +4275,10 @@ export const ACTOR_IDLES = {
   bar: [['wipe', 2.5], ['polish', 2.5], ['pour', 2], ['tapPull', 1.5], ['shakeTin', 1.2], ['checkBottle', 0.8], ['slideGlass', 0.8], ['counter', 2], ['idle', 1.5], ['wait', 1], ['idleLook', 1], ['count', 0.5]],
   shop: [['counter', 3], ['idle', 2], ['tidy', 2], ['count', 1.5], ['write', 1.5], ['wait', 1.5], ['idleWatch', 1], ['idleLook', 1], ['idleBehind', 1]],
   // a dancer on shift: at her pole, or working the floor where there isn't one
-  pole: [['poleHold', 3], ['poleLean', 2.5], ['poleSlide', 2.5], ['poleHug', 2], ['poleKick', 1.5], ['dance', 1], ['bodyRoll', 1], ['backArch', 1], ['hairWhip', 0.5], ['wiggle', 0.6], ['squeeze', 0.6]],
+  pole: [['poleHold', 3], ['poleLean', 2.5], ['poleSlide', 2.5], ['poleHug', 2], ['poleKick', 1.5], ['poleWalk', 2], ['poleSpin', 1.5], ['poleChair', 1], ['poleClimb', 1], ['poleInvert', 0.8], ['dance', 1], ['bodyRoll', 1], ['backArch', 1], ['hairWhip', 0.5], ['wiggle', 0.6], ['squeeze', 0.6]],
   floorwork: [['jump', 1], ['wiggle', 1.5], ['squeeze', 1.2], ['dance', 3], ['hipCircle', 2], ['bodyRoll', 2], ['shimmy', 1.5], ['lookBack', 1.5], ['dropLow', 1.5], ['backArch', 1], ['hairWhip', 1], ['kneelRoll', 0.8]],
   // half undressed or more (plugins/roomstage `peel`): no standing about, more of the big moves
-  poleHot: [['poleLean', 3], ['poleSlide', 3], ['poleHug', 3], ['poleKick', 2], ['poleHold', 1.5], ['squeeze', 1.5], ['wiggle', 1.2], ['bodyRoll', 1.5], ['dropLow', 1], ['backArch', 1], ['hairWhip', 1]],
+  poleHot: [['poleLean', 3], ['poleSlide', 3], ['poleHug', 3], ['poleKick', 2], ['poleWalk', 1.5], ['poleSpin', 2], ['poleChair', 1.5], ['poleClimb', 1.5], ['poleInvert', 1.5], ['poleHold', 1.5], ['squeeze', 1.5], ['wiggle', 1.2], ['bodyRoll', 1.5], ['dropLow', 1], ['backArch', 1], ['hairWhip', 1]],
   floorHot: [['wiggle', 2.5], ['squeeze', 2.5], ['jump', 1.5], ['bodyRoll', 3], ['dropLow', 2.5], ['hipCircle', 2], ['hairWhip', 2], ['kneelRoll', 2], ['dance', 2], ['lookBack', 1.5], ['backArch', 1.5]],
   // somebody in the room watching a dancer (plugins/roomstage `punter`): looking, clapping, a note in the air
   punter: [['stare', 3], ['clap', 1.5], ['fistPump', 1], ['billWave', 1], ['leanIn', 1], ['idleHip', 1], ['idle', 1], ['wink', 0.5]],
@@ -3850,9 +4290,11 @@ export const ACTOR_IDLES = {
 };
 // How long one of those is held before the next: a sleeper turns over now and then, not every ten seconds.
 // A dancer's is eight bars, so every clip of hers plays a whole number of times in it (gl/room-people.js starts it on a bar).
-export const ACTOR_IDLE_SLOT = { sleep: 45, out: 60, lie: 20, sitSleep: 30, sitOut: 60, pole: 32 * DANCE_BEAT, floorwork: 32 * DANCE_BEAT, poleHot: 32 * DANCE_BEAT, floorHot: 32 * DANCE_BEAT };
-// The lists that keep the club's beat: their slots start on a bar, not anywhere off the id.
-export const ACTOR_ON_BEAT = new Set(['pole', 'floorwork', 'poleHot', 'floorHot']);
+// A punter's is five bars, the claps and fist pumps of four beats each played whole in it.
+export const ACTOR_IDLE_SLOT = { sleep: 45, out: 60, lie: 20, sitSleep: 30, sitOut: 60, pole: 32 * DANCE_BEAT, floorwork: 32 * DANCE_BEAT, poleHot: 32 * DANCE_BEAT, floorHot: 32 * DANCE_BEAT, punter: 20 * DANCE_BEAT, sitPunter: 20 * DANCE_BEAT };
+// The lists that keep the beat: their slots start on a bar, not anywhere off the id, and play off the music's beat when
+// there's music (gl/room-people.js danceTime)
+export const ACTOR_ON_BEAT = new Set(['pole', 'floorwork', 'poleHot', 'floorHot', 'punter', 'sitPunter']);
 // What a body does when an emote line says it's doing something (client/shared/npc-acts.js names the act),
 // by how it is: on its feet, sitting, lying. Missing means it carries on as it was.
 export const ACTOR_ACTS = {
@@ -3903,6 +4345,15 @@ for (const c of ROOM_CLIPS.slice()) {
 }
 // what each pole clip means to have on the pole (POLE_TOUCH), on the clip itself
 for (const c of ROOM_CLIPS) if (POLE_TOUCH[c.name]) c.touch = POLE_TOUCH[c.name];
+// A dancer keeps her head steadier than her body so she can hold your eye (gl/room-people.js lookAround turns it to
+// you): the neck and head move a third as much as the clip has them. The hair whip and the look back keep theirs,
+// since the head is what those moves are.
+const DANCER_CALM = new Set(['dance', 'poleWalk', 'poleSpin', 'poleChair', 'poleClimb', 'poleInvert', 'poleHold', 'poleSlide', 'poleLean', 'poleHug', 'poleKick', 'bodyRoll', 'hipCircle', 'dropLow', 'backArch', 'shimmy', 'jump', 'wiggle', 'squeeze', 'kneelRoll']);
+const CALM_HEAD = 0.35;
+for (const c of ROOM_CLIPS) if (DANCER_CALM.has(c.name)) {
+  const f = c.fn;
+  c.fn = (p) => { const P = f(p); for (const b of ['neck', 'head']) for (let k = 0; k < 3; k++) P.r[B[b] * 3 + k] *= CALM_HEAD; return P; };
+}
 export const ACTOR_ROOM_CLIPS = ROOM_CLIPS.map(({ name, dur, once }) => ({ name, dur, once: !!once }));
 export const ACTOR_BONE = B;
 
@@ -4271,11 +4722,38 @@ export function actorPoleMeasure(name, phase, opt, cloud, at = POLE) {
   return { parts: poleSolve().measure(pose, cloud, at), hold: poleSolve().holding(pose, at), touch: touchOf(clip, ph) };
 }
 // `opt.pole` as actorSkinAt's: the mixed pose fitted to the pole, with what both clips mean to have on it.
+// The hips' turn mixed as a turn, not angle by angle. The angles of a body turned right round (a dancer going round her
+// pole, upside down on it) jump from one side of a half turn to the other between two poses next to each other, and
+// mixed one by one they came out as a body turned some other way entirely: an invert mixed on the beat stood her
+// back up. So the hips are mixed by the shortest way between their two turns (a quaternion slerp).
+function quatOfR(R) {
+  const tr = R[0] + R[4] + R[8];
+  let w, x, y, z;
+  if (tr > 0) { const s = 2 * Math.sqrt(tr + 1); w = s / 4; x = (R[7] - R[5]) / s; y = (R[2] - R[6]) / s; z = (R[3] - R[1]) / s; }
+  else if (R[0] > R[4] && R[0] > R[8]) { const s = 2 * Math.sqrt(1 + R[0] - R[4] - R[8]); w = (R[7] - R[5]) / s; x = s / 4; y = (R[1] + R[3]) / s; z = (R[2] + R[6]) / s; }
+  else if (R[4] > R[8]) { const s = 2 * Math.sqrt(1 + R[4] - R[0] - R[8]); w = (R[2] - R[6]) / s; x = (R[1] + R[3]) / s; y = s / 4; z = (R[5] + R[7]) / s; }
+  else { const s = 2 * Math.sqrt(1 + R[8] - R[0] - R[4]); w = (R[3] - R[1]) / s; x = (R[2] + R[6]) / s; y = (R[5] + R[7]) / s; z = s / 4; }
+  return [w, x, y, z];
+}
+function mixHips(P, A, Bp, k) {
+  const i = B.pelvis * 3;
+  if (Math.abs(A.r[i] - Bp.r[i]) + Math.abs(A.r[i + 1] - Bp.r[i + 1]) + Math.abs(A.r[i + 2] - Bp.r[i + 2]) < 1) return;
+  const Rof = (Q) => m3(r3z(Q.r[i + 2]), m3(r3x(Q.r[i]), r3y(Q.r[i + 1])));
+  const qa = quatOfR(Rof(A)), qb = quatOfR(Rof(Bp));
+  let d = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+  if (d < 0) { for (let j = 0; j < 4; j++) qb[j] = -qb[j]; d = -d; }
+  const th = Math.acos(Math.min(1, d)), sn = Math.sin(th);
+  const wa = sn > 1e-6 ? Math.sin((1 - k) * th) / sn : 1 - k, wb = sn > 1e-6 ? Math.sin(k * th) / sn : k;
+  const [w, x, y, z] = qa.map((v, j) => v * wa + qb[j] * wb);
+  const R = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+  P.r[i] = Math.asin(clamp(R[7], -1, 1)); P.r[i + 1] = Math.atan2(-R[6], R[8]); P.r[i + 2] = Math.atan2(-R[1], R[4]);
+}
 export function actorSkinMix(a, pa, b, pb, k, opt = null) {
   const pose = (name, ph) => { const clip = clipNamed(name); return clip.fn(phaseIn(clip, ph)); };
   const A = pose(a, pa), Bp = pose(b, pb), P = newPose();
   for (let i = 0; i < P.r.length; i++) P.r[i] = A.r[i] + (Bp.r[i] - A.r[i]) * k;
   P.root = A.root.map((v, i) => v + (Bp.root[i] - v) * k);
+  mixHips(P, A, Bp, k);
   if (opt && opt.pole) { const ca = clipNamed(a), cb = clipNamed(b); atPole(P, opt, touchMix(touchOf(ca, phaseIn(ca, pa)), touchOf(cb, phaseIn(cb, pb)), k)); }
   armsOver(P, opt?.arms);
   return skinMats(fk(P));
@@ -4455,3 +4933,17 @@ export function actorOutfit(rand) {
   if (ACTOR_BODIES.on) o.body = bodyOf(rand, o.face);
   return o;
 }
+
+// ── A pose keyed by hand (client/shared/pose-keys.js, the Broadcast Studio's pose editor) ─────────────
+// A clip's pose at a phase as plain data to lay keyed turns on, that pose as skin matrices for a body's
+// `posed`, and where its joints are, in the body's own frame (x its left, y up, z its front), for the
+// editor's handles and its IK. The renderer's own, so a keyed pose is posed by the same rig as a clip.
+export const ACTOR_BONES = BONES.map(([name]) => name);
+export function actorPoseAt(name, phase) {
+  const clip = clipNamed(name);
+  if (clip.walk) solveRoot(clip);
+  const P = clip.fn(phaseIn(clip, phase));
+  return { r: Float64Array.from(P.r), root: P.root.slice() };
+}
+export const actorPoseSkin = (pose) => skinMats(fk(pose));
+export const actorPoseJoints = (pose) => fk(pose).map((w) => [w[12], w[13], w[14]]);

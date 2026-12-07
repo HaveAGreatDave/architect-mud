@@ -238,11 +238,11 @@ const travel = (level, dt) => {
   const pitch = M(KIT_M.CHEVRON), d = a.length && b.length ? Math.abs(a[0].pts[0][1] - b[0].pts[0][1]) % pitch : 0;
   return Math.min(d, pitch - d);
 };
-check(chevronsAt(0, 1000).length > 0 && chevronsAt(1, 1000).length > 0, 'a running belt has no moving chevrons');
-check(chevronsAt(2, 1000).length === 0 && chevronsAt(3, 1000).length === 0, 'a stopped belt has moving chevrons');
+check(chevronsAt(0, 1000).length > 0 && chevronsAt(1, 1000).length > 0 && chevronsAt(2, 1000).length > 0, 'a running belt has no moving chevrons');
+check(chevronsAt(3, 1000).length === 0, 'a stopped belt has moving chevrons');
 check(chevronsAt(0, 1000, { still: true }).length === 0, 'the belt runs with moving parts stopped');
 check(near(travel(0, 250), M(LEVEL[0].speed * 0.25), 1e-6) && near(travel(1, 250), M(LEVEL[1].speed * 0.25), 1e-6), `the belts run ${m(travel(0, 250)) * 4} and ${m(travel(1, 250)) * 4} m/s`);
-check(LEVEL[0].speed > LEVEL[1].speed && LEVEL[1].speed > 0 && LEVEL[2].speed === 0 && LEVEL[3].speed === 0, 'the belts run at the wrong levels');
+check(LEVEL[0].speed > LEVEL[1].speed && LEVEL[1].speed > LEVEL[2].speed && LEVEL[2].speed > 0 && LEVEL[3].speed === 0, 'the belts run at the wrong levels');
 check(run({ place: atLevel(0), s0: 905, part: 'static' }).faces.length > 0, 'nothing static at the middle distance');
 const chevronsStatic = (o) => run({ place: atLevel(0), s0: 905, part: 'static', ...o }).faces.filter((f) => f.pts.every((p) => near(p[2], KIT.KERB_H + M(KIT_M.STRIP_H + 0.006)))).length;
 check(chevronsStatic({ near: false }) > 0, 'no chevrons at the middle distance');

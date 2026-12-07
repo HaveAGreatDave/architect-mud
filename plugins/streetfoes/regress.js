@@ -54,6 +54,20 @@ export default async function regress({ check }) {
     check('let it reach you and it fights', s.state === 'engaged' && e.targetId === PID, `${s.state} ${e.targetId}`);
     check('an engaged walker is in its pool', zoneAggroAllowed(e, walker) === true);
 
+    // the opening shot: sent once as it engages, not again inside the gap; its line from engage_lines, else narrated
+    check('engaging sends the opening shot', _test.introAt.has(PID));
+    e.lastAttack = 0;
+    check('not twice in one fight', _test.engageIntro(e, walker) === null);
+    check('one joining during the shot holds its swing too', e.lastAttack > Date.now(), String(e.lastAttack));
+    _test.introAt.delete(PID); e.flags = { engage_lines: ['Come on then, $player.'] };
+    let I = _test.engageIntro(e, walker);
+    check('an engage line is said aloud', I?.said === true && I.line === 'Come on then, Walker.' && I.foes.includes(I.lead), JSON.stringify(I));
+    _test.introAt.delete(PID); e.flags = { battle_cries: ['$enemy growls at $player.'] };
+    I = _test.engageIntro(e, walker);
+    check('the gang holds its first swing for the shot', e.lastAttack > Date.now(), String(e.lastAttack - Date.now()));
+    check('with nothing to say, a cry is narrated', I?.said === false && I.line === 'Test Thug growls at Walker.', JSON.stringify(I));
+    e.flags = {}; if (s.cry) s.cry = null;
+
     // reach and facing (the swing seam): stood 1 m off facing it, a swing is plain; 6 m off it finds air; turned away it has your back
     const swing = (kind, x, hdg, ws = null) => { walker._footPos = { x: s.x + m(x), y: s.y, hdg, t: Date.now() }; const c = { kind, player: walker, enemy: e, weaponStats: ws, hitMod: 0, negate: false, lines: [] }; _test.swingCheck('pre', c); return c; };
     let c = swing('incoming', 1, 270);
@@ -113,6 +127,37 @@ export default async function regress({ check }) {
     fallenEnemies.delete(EID);
     _test.bodies.delete(EID);
     _test.sent.delete(PID);
+    _test.introAt.delete(PID);
     removeLivePlayer(PID);
+  }
+
+  // lurking (flags.foe_lurk): an authored spot, the wall's facing sent while it's at home, its own notice radius
+  const LID = 'ei_streetfoes_lurk', was = Z.flags.foe_lurk;
+  const lw = { id: PID, handle: 'Walker', current_zone: Z.id, _onFoot: true, _footPos: null };
+  setLivePlayer(PID, lw);
+  const L = { instanceId: LID, templateId: 'test_lurker', name: 'Test Lurker', hp: 10, hp_max: 10, zoneId: Z.id, behavior: 'aggressive', flags: {}, targetId: null, lastAttack: 0 };
+  try {
+    Z.flags.foe_lurk = { test_lurker: { notice_m: 4, spots: [{ x: Z.grid_x + 0.2, y: Z.grid_y - 0.2, face: 180 }] } };
+    world.enemies.set(LID, L); Z.enemies.add(LID);
+    const s = _test.streetOf(L);
+    check('a lurker stands at its spot', Math.abs(s.x - (Z.grid_x + 0.2)) < 1e-9 && Math.abs(s.y - (Z.grid_y - 0.2)) < 1e-9, JSON.stringify(s));
+    lw._footPos = { x: s.x + 5 / TILE_M, y: s.y, t: Date.now() };
+    check('and leans there facing the way it says', Math.abs(_test.foesFor(lw).find((f) => f.b?.id === LID)?.b.ln - Math.PI) < 0.01);
+    _test.stepEnemy(L, Date.now());
+    check('outside its own notice_m it stays leaning', s.state === 'idle', s.state);
+    lw._footPos = { x: s.x + 3 / TILE_M, y: s.y, t: Date.now() };
+    _test.stepEnemy(L, Date.now());
+    check('inside it, it does, and stops leaning', s.state === 'spotted' && _test.foesFor(lw).find((f) => f.b?.id === LID)?.b.ln === undefined, s.state);
+  } finally {
+    if (was === undefined) delete Z.flags.foe_lurk; else Z.flags.foe_lurk = was;
+    world.enemies.delete(LID);
+    for (const z of world.zones.values()) z.enemies?.delete(LID);
+    _test.sent.delete(PID);
+    _test.introAt.delete(PID);
+    removeLivePlayer(PID);
+  }
+  // the Clonejackers' alley: every spot inside the leash of the zone they spawn on
+  for (const z of world.zones.values()) for (const [, cfg] of Object.entries(z.flags?.foe_lurk || {})) for (const sp of cfg.spots || []) {
+    check(`${z.id}'s lurk spot ${sp.x},${sp.y} is in its leash`, Math.abs(Math.round(sp.x) - z.grid_x) <= T.LEASH_TILES && Math.abs(Math.round(sp.y) - z.grid_y) <= T.LEASH_TILES);
   }
 }

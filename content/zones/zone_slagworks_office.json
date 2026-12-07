@@ -1,0 +1,64 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A low room inside the bronze doors with a clocking-in machine on the wall and racks of cards beside it. A counter with a hatch, a kettle on a filing cabinet, and a board of shift rotas with names crossed out. The casting floor is south.",
+  "exits": {
+    "down": "zone_util_zone_slagworks_office",
+    "north": "zone_district_917_919",
+    "south": "zone_slagworks_casting"
+  },
+  "flags": {
+    "building_name": "The Slagworks",
+    "building_type": "slagworks",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 8,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -3,
+              4
+            ],
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              3,
+              4
+            ],
+            "len": 1.8
+          }
+        ]
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 4,
+      "street_door": {
+        "kind": "swing",
+        "w": 2.4
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#d9822b",
+        "ceiling": "#3a3632",
+        "trim": "#3c6f63",
+        "wall": "#6e655a"
+      },
+      "w": 12
+    },
+    "world_exit_zone": "zone_district_917_919"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_slagworks_office",
+  "map_id": "map_int_slagworks",
+  "name": "The Slagworks — Time Office",
+  "parent_zone": "zone_district_917_919"
+}

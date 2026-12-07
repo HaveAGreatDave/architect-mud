@@ -1,18 +1,19 @@
 {
   "ambient_events": [
-    "The bass drops and the spotlight swings to catch the stage.",
+    "The bass drops and the spots swing onto the two cherries.",
     "A bouncer folds his arms in the doorway and studies you without warmth.",
     "Someone tucks a bill into a garter without making eye contact.",
-    "The cherry underlight flickers, tinting the whole room arterial red.",
-    "The strobe kicks in on the drop, and for a few seconds the whole room moves in stills."
+    "The cherries pulse brighter on the beat, and the whole room goes arterial red.",
+    "The strobe kicks in on the drop, and for a few seconds the whole room moves in stills.",
+    "A dancer walks the green catwalk back up to the knot, and the bead curtain closes behind her."
   ],
   "ambient_theme": "indoors",
   "bg_color": "#c0304a",
-  "description": "A strip club that leans hard on the gimmicks it can afford: a spotlight, a strobe that fires in bursts on the drop, and a stage of scuffed acrylic lit cherry-red from beneath. Band bills and two-for-ones are pasted over every wall. Vinyl banquettes ring the pit in various states of split and repair. The music is a heartbeat of bass you feel in your fillings. Dancers work the pole with the flat professionalism of people counting the minutes, and the bar sells watered drinks at armed-robbery prices. Everyone is watching everyone, and pretending not to.",
+  "description": "The whole floor is one big joke, and it works. Two round stages of red acrylic lit from inside sit side by side like a pair of cherries, each with its pole and a ring of stools, and two catwalks of green glass bend up from them to a bronze knot by the back wall, where the dancers come out through a bead curtain. A stage cut like a leaf takes two more. Curved booths in black gloss line the walls under pink and cyan light, and the bar by the door sells watered drinks at armed-robbery prices. Between shifts the music drops and the house lights come up, and for a quarter of an hour it's a room full of people pretending they weren't staring.",
   "exits": {
     "down": "zone_mq_cherry_office",
     "east": "zone_district_901_907",
-    "north": "zone_mq_cherry_vip"
+    "up": "zone_mq_cherry_vip"
   },
   "flags": {
     "building_name": "The Cherry Pit",
@@ -26,43 +27,73 @@
     },
     "room": {
       "balcony": false,
-      "club": true,
+      "club": "neo",
+      "cover": {
+        "ceiling": "coffer",
+        "wall": "tufted"
+      },
       "d": 14,
+      "decor": {
+        "leaves": {
+          "kind": "vault"
+        }
+      },
       "doors": {
         "down": [
           5,
           0.7
         ],
-        "north": 4,
         "run": 2.2
       },
+      "ground": "noir",
       "h": 4.2,
-      "pit": {
-        "depth": 1.1,
-        "round": [
-          0,
-          8.6,
-          3
+      "neon": {
+        "fins": [
+          "#ff1a34",
+          "#ff1a34",
+          "#ffb24a"
         ],
-        "step": 0.55
+        "high": "#ffb24a",
+        "low": "#ff1a34",
+        "wash": "#ff2a3a"
+      },
+      "stair": {
+        "at": [
+          -5.45,
+          0.72
+        ],
+        "climb": "right",
+        "going": 0.22,
+        "w": 0.9
+      },
+      "street_door": {
+        "cx": 0.1,
+        "dark": true,
+        "kind": "vault"
       },
       "studio": false,
-      "w": 11,
+      "tone": {
+        "accent": "#b8904a",
+        "ceiling": "#ffffff",
+        "trim": "#1a0c0e",
+        "wall": "#6a1220"
+      },
+      "w": 13,
       "walls": [
         [
-          -5.5,
+          -5,
+          -0.8,
+          1.4,
+          1.52
+        ],
+        [
+          0.8,
           4.3,
           1.4,
           1.52
         ]
       ],
-      "windowless": true,
-      "street_door": {
-        "bars": true,
-        "cx": 0.1,
-        "dark": true,
-        "leaf": "#1c0a0e"
-      }
+      "windowless": true
     },
     "world_exit_zone": "zone_district_901_907"
   },

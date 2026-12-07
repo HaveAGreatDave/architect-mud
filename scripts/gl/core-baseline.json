@@ -7,7 +7,6 @@
     "minFilter": 4
   },
   "client/game/js/panels/gl/approach.js": {
-    "contextLost": 1,
     "createShader": 1,
     "minFilter": 1
   },
@@ -15,13 +14,9 @@
     "minFilter": 2
   },
   "client/game/js/panels/gl/arena.js": {
-    "contextLost": 1,
-    "createShader": 1,
     "minFilter": 3
   },
   "client/game/js/panels/gl/ballpark.js": {
-    "contextLost": 1,
-    "createShader": 1,
     "minFilter": 10
   },
   "client/game/js/panels/gl/billboards.js": {
@@ -41,14 +36,13 @@
     "minFilter": 5
   },
   "client/game/js/panels/gl/context.js": {
-    "contextLost": 1,
     "minFilter": 5
   },
   "client/game/js/panels/gl/decals.js": {
     "minFilter": 3
   },
   "client/game/js/panels/gl/envcube.js": {
-    "minFilter": 1
+    "minFilter": 2
   },
   "client/game/js/panels/gl/fan-gl.js": {
     "minFilter": 1
@@ -63,7 +57,7 @@
     "minFilter": 3
   },
   "client/game/js/panels/gl/hdr.js": {
-    "minFilter": 3
+    "minFilter": 2
   },
   "client/game/js/panels/gl/interiors.js": {
     "minFilter": 3
@@ -80,9 +74,6 @@
   "client/game/js/panels/gl/murmur-gpu.js": {
     "minFilter": 2
   },
-  "client/game/js/panels/gl/programs.js": {
-    "createShader": 4
-  },
   "client/game/js/panels/gl/propshadow.js": {
     "minFilter": 1
   },
@@ -96,7 +87,6 @@
     "minFilter": 1
   },
   "client/game/js/panels/gl/room.js": {
-    "contextLost": 2,
     "minFilter": 6
   },
   "client/game/js/panels/gl/sea-detail.js": {
@@ -124,15 +114,8 @@
   "client/game/js/panels/gl/ssao.js": {
     "minFilter": 2
   },
-  "client/game/js/panels/room-stage.js": {
-    "contextLost": 1
-  },
   "client/game/js/panels/spray-can-3d.js": {
-    "createShader": 1,
     "minFilter": 1
-  },
-  "client/game/js/panels/stands-hands-gl.js": {
-    "createShader": 1
   },
   "client/game/js/panels/under-view.js": {
     "createShader": 1

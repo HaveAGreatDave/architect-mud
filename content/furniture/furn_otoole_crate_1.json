@@ -1,0 +1,29 @@
+{
+  "description": "Slatted army crates by the back door, the stencils on them half worn off. Something in them rattles when you knock.",
+  "flags": {
+    "aliases": "crate,crates,box,boxes",
+    "look": {
+      "arche": "store",
+      "form": "crate",
+      "wear": 0.4,
+      "wood": "#6b5434"
+    },
+    "spot": {
+      "at": [
+        3.5,
+        10.95
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_crate_1",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the crates",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_interior"
+}

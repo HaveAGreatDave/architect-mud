@@ -11,7 +11,7 @@
 // Walking in and out (`came` and `gone` on `room_people`) is noteMoves: from the doorway to their spot, or their spot
 // to the doorway, at the Stage's pace (room-stage.js noteMoves, MOVE_SPEED) on the street body's walk.
 // Lying down is lyingBodies': the street's body has no lying clip, so roomPeopleRecords leaves them out.
-import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, pathAt, pathLength, openingInside } from '../../../shared/room-layout.js';
+import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, dancersWay, pathAt, pathLength, openingInside } from '../../../shared/room-layout.js';
 import { token } from '../../../shared/person-token.js';
 import { playerFigure } from '../../../shared/player-figure.js';
 
@@ -83,8 +83,21 @@ function wayTo(L, to) {
   const n = o.wall === 'front' ? [0, -1] : o.wall === 'back' ? [0, 1] : o.wall === 'left' ? [-1, 0] : [1, 0];
   return { inside, outside: [inside[0] + n[0] * PAST, inside[1] + n[1] * PAST] };
 }
-// never a straight line through a wall: no way round, and there's no walk (they just go, or are just there)
-function safePath(L, a, b) {
+// never a straight line through a wall: no way round, and there's no walk (they just go, or are just there).
+// `others` are where everybody else in the room is ([u, v]): the way goes round them as it goes round the furniture,
+// as plugins/roomstage npc-life.js crowded() has the server's walks, and only when they shut every way off is it
+// planned past them.
+const BODY_HALF = 0.25;
+function crowdedBy(L, others) {
+  const boxes = (others || []).map(([u, v]) => [u - BODY_HALF, u + BODY_HALF, v - BODY_HALF, v + BODY_HALF]);
+  return boxes.length ? { ...L, solid: [...L.solid, ...boxes] } : L;
+}
+function safePath(L, a, b, others = null) {
+  if (others?.length) {
+    const C = crowdedBy(L, others.filter(([u, v]) => Math.hypot(u - a[0], v - a[1]) > 0.4 && Math.hypot(u - b[0], v - b[1]) > 0.4));
+    const q = C !== L && (roomPath(C, a, b) || (() => { const a2 = roomNearFree(C, a[0], a[1], 1.2), b2 = roomNearFree(C, b[0], b[1], 1.2); return a2 && b2 ? roomPath(C, a2, b2) : null; })());
+    if (q) return q;
+  }
   const q = roomPath(L, a, b);
   if (q) return q;
   const a2 = roomNearFree(L, a[0], a[1], 1.2), b2 = roomNearFree(L, b[0], b[1], 1.2);
@@ -95,9 +108,11 @@ const walkOf = (path, now) => { const len = pathLength(path); return { path, len
 export function noteMoves(walks, L, msg, before, people, you, now) {
   if (!L) return;
   const was = placePeople(L, before, you), nowAt = placePeople(L, people, you);
+  // everybody else where they're stood now, or going to: what a walk goes round
+  const othersOf = (id) => nowAt.filter((q) => q.p.id !== id && q.p.id !== you && q.at).map((q) => q.at);
   for (const g of msg.gone || []) {
     if (g.id === you || people.some((q) => q.id === g.id)) continue;
-    const from = was.find((q) => q.p.id === g.id), w = from && wayTo(L, g.to), path = w && safePath(L, from.at, w.inside);
+    const from = was.find((q) => q.p.id === g.id), w = from && wayTo(L, g.to), path = w && safePath(L, from.at, w.inside, othersOf(g.id));
     if (!path) continue;
     if (w.outside) path.push(w.outside);
     walks.set(g.id, { out: true, p: { ...from.p, posture: 'standing', on: null }, ...walkOf(path, now) });
@@ -106,12 +121,28 @@ export function noteMoves(walks, L, msg, before, people, you, now) {
     if (c.id === you || before.some((q) => q.id === c.id)) continue;
     const end = nowAt.find((q) => q.p.id === c.id), w = end && wayTo(L, c.from);
     if (!w || end.pose !== 'stand') continue;
-    const inPath = safePath(L, w.inside, end.at);
+    const inPath = safePath(L, w.inside, end.at, othersOf(c.id));
     if (!inPath) continue;
     walks.set(c.id, { out: false, p: end.p, ...walkOf([...(w.outside ? [w.outside] : []), ...inPath], now) });
   }
   for (const [id, q] of walks) if (q.out && people.some((x) => x.id === id)) walks.delete(id);   // back before they were through
+  // somebody who stays but whose place has moved (a dancer off her pole to the curtain at an interval, round to the next
+  // pole at a new set) walks there from where they were, or from wherever their walk had got to: before, they were simply
+  // somewhere else on the next frame. Standing at both ends only: a sit or a lie settles where it is.
+  for (const end of nowAt) {
+    const id = end.p.id;
+    if (id === you || end.pose !== 'stand' || end.p.route || msg.came?.some((c) => c.id === id)) continue;
+    const from = was.find((q) => q.p.id === id);
+    if (!from || from.pose !== 'stand') continue;
+    const cur = walks.get(id), k = cur ? Math.min(1, (now - cur.t0) / cur.ms) : 1, start = cur && k < 1 ? pathAt(cur.path, k * cur.len).at : from.at;
+    if (Math.hypot(end.at[0] - start[0], end.at[1] - start[1]) < MOVED) continue;
+    // a dancer to or from her pole walks over the stages to it
+    const dancer = /^pole/.test(end.p.manner || '') || /^pole/.test(from.p.manner || '');
+    const path = safePath(dancer ? dancersWay(L) : L, start, end.at, othersOf(id));
+    if (path) walks.set(id, { out: false, p: end.p, ...walkOf(path, now) });
+  }
 }
+const MOVED = 0.5;   // metres: closer than this, a new place is a shuffle, not a walk
 // A route the server gave somebody crossing the room (`route`: { path, ms }, plugins/roomstage/npc-life.js), timed
 // from when it came and no faster than a brisk walk, as room-stage.js noteRoutes has it. Returns id -> route.
 const WALK_MAX = 1.6;   // metres a second, room-stage.js's

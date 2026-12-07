@@ -1,22 +1,23 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Rough grass at the wall. The Curtain seals the edge here, floor to sky, and the only way through is the South Gate.",
+  "description": "The sidings at the foot of the south wall. The wall is high here and streaked black with soot from the stacks. Nothing grows.",
   "exits": {
     "east": "zone_district_913_923",
     "north": "zone_district_912_926"
   },
   "flags": {
     "curtain": true,
-    "district": "halcyon_fields",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 912,
   "grid_y": 923,
   "grid_z": 0,
   "id": "zone_district_912_923",
   "map_id": "map_world",
+  "name": "The Sidings",
   "parent_zone": null
 }

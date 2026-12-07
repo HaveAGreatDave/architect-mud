@@ -1,0 +1,8 @@
+{
+  "difficulty": 4,
+  "id": "scav_steel_plate_scav_press_hoppers",
+  "item_id": "item_steel_plate",
+  "max_qty": 1,
+  "table_id": "scav_press_hoppers",
+  "weight": 12
+}

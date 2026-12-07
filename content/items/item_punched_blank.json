@@ -1,0 +1,14 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_punched_blank",
+  "name": "punched blank",
+  "tags": {
+    "description": "A disc of steel punched out of a plate at the Press, the edge still sharp from the die. People in the shacks use them for washers, armour scales and throwing.",
+    "metal": true,
+    "misc": true
+  },
+  "type": "misc",
+  "value": 4,
+  "weight": 900
+}

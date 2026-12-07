@@ -1,4 +1,4 @@
-// MURMURATION AUDIO — the sound a starling cloud makes, generated rather than sampled.
+// MURMURATION AUDIO — the sound a starling cloud makes: recorded CC0 calls over generated wings.
 //
 // The visual murmuration has been up since the fauna pass (murmur.js, and the songbird row in
 // client/shared/birds.js): four hundred to seventeen hundred birds milling over a roost. What it
@@ -20,17 +20,16 @@
 // same animal heard twice at two scales.
 //
 // The seam is `engineNodes()` — the ctx, the ambient bus and the shared noise buffer — the one
-// the flight engine and yacht-ambience.js already build on. Nothing here is a sample and nothing
-// here is a fixed sequence: every event's pitch, index, duration, envelope, pan, level and timing
-// is rolled, and the density under them breathes on a slow random walk, so there's no loop point
+// the flight engine and yacht-ambience.js already build on. The calls are slices of the CC0
+// songbird recordings (client/shared/field-recordings.js); nothing is a fixed sequence: every
+// call's slice, rate, pan, level and timing is rolled, and the density under them breathes on a slow random walk, so there's no loop point
 // to hear.
 //
 // LAYERS, loudest first:
-//   calls     short FM chirps, 15-30 a second, overlapping, each with a pitch contour
+//   calls     recorded songbird calls, 15-30 a second, overlapping. No FM: birds are CC0 samples
 //   wings     the murmur: band-passed noise amplitude-modulated around the wingbeat rate
 //   flutters  individual wingbursts, close and scattered across the stereo field
-//   body      a very quiet low-mid FM pad, so the flock has a size instead of being all whistles
-//   wash      the air the cloud moves: low broadband noise plus a rough FM grain. The one layer
+//   wash      the air the cloud moves: low broadband noise. The one layer
 //             whose LEVEL follows the head count; it sweeps and pans as the flock passes
 //
 // ⚠ NO STROBE AND NO CLEAN TREMOLO. The wing AM sits at 12-15 Hz, which is in the roughness band
@@ -38,7 +37,12 @@
 // effect — the same trap the bird voices' vibrato-rate note records. Its rate drifts continuously
 // between five values, which is what turns a pulse into a "fffrrrrr".
 
+import { FIELD, fieldIds } from '../../../shared/field-recordings.js';
+
 const AE = () => window.AudioEngine;
+// The recordings the calls are cut from, and how far a slice's rate may stray (a pitch roll).
+const CALL_KEYS = ['sparrow', 'robin'];
+const CALL_RATE = [0.88, 1.14];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -60,37 +64,15 @@ const T = {
   wing: { band: [700, 1800], am: [12, 15], depth: [0.20, 0.45], drift: 2.6 },
   flutter: { rate: [4, 12] },
   manoeuvre: { every: [5, 15], hold: [0.8, 2.5], back: [0.5, 1.5] },
-  mix: { calls: 0, wings: -12, flutters: -18, body: -24, high: -10 },
+  mix: { calls: 0, wings: -12, flutters: -18 },
   // The wash. `count` is dB at 120 birds and at 20,000, interpolated on log(birds): doubling the
   // flock is a step up, never twice as loud. `band`/`lpf` are the air band far → overhead, and
   // `sweep` is octaves per tile/sec of closing speed (clamped to ±1 octave).
   wash: { count: [-30, -4], ref: [120, 20000], band: [260, 900], lpf: [900, 4200], sweep: 0.35,
-          grain: -14, pan: 0.85 },
+          pan: 0.85 },
   // The one number the caller moves. A bed at 1 is a flock overhead; the rest is distance.
   master: 0.55,
 };
-
-// The pitch contours. A chirp is a SHAPE, never a held note — an oscillator sitting on one
-// frequency reads as an instrument however good the timbre is, which is the rule the bird voices
-// already state and the reason none of these is flat. `w` is the relative chance of each.
-const SHAPES = [
-  { id: 'up',    w: 22, from: 1200, to: 3000, ms: 90 },
-  { id: 'down',  w: 22, from: 3200, to: 1500, ms: 100 },
-  { id: 'arch',  w: 20, from: 1400, peak: 4200, to: 2200, ms: 150 },
-  { id: 'trill', w: 18, from: 2200, to: 2200, ms: 140, trill: { range: 500, rate: 22 } },
-  // ⚠ THE TWO HIGH ONES ARE RARE ON PURPOSE. A starling's sharp phrases run up past 6 kHz and are
-  // a real part of the animal, and at any ordinary share of the events the whole flock turns into
-  // a smoke alarm. Together these are about a tenth of what you hear, which is where the brief
-  // puts them, and both are quieter than the midrange calls.
-  { id: 'high',  w: 12, from: 4200, to: 7000, ms: 80,  quiet: -4 },
-  { id: 'sharp', w: 6,  from: 6200, to: 8600, ms: 70,  quiet: -6 },
-];
-const SHAPE_TOTAL = SHAPES.reduce((s, x) => s + x.w, 0);
-function rollShape() {
-  let r = Math.random() * SHAPE_TOTAL;
-  for (const s of SHAPES) { r -= s.w; if (r <= 0) return s; }
-  return SHAPES[0];
-}
 
 // How far away a given bird in the cloud is. Most of a flock isn't overhead, which is the
 // difference between a murmuration and sixteen synthesisers standing beside you: the far ones are
@@ -111,7 +93,7 @@ function rollDistance(foregroundBias) {
 // ── GRAPH ────────────────────────────────────────────────────────────────────
 let ctx = null, bus = null, noiseBuf = null;
 let out = null, comp = null, tone = null;        // flock sum -> gentle compression -> air lowpass
-let wing = null, body = null, wash = null;      // the continuous layers
+let wing = null, wash = null;      // the continuous layers
 let live = 0;                                    // concurrent chirp voices
 
 function ensureNodes() {
@@ -184,40 +166,6 @@ function wingDrift() {
   }
 }
 
-// ── THE BODY ─────────────────────────────────────────────────────────────────
-//
-// Almost subliminal, and the difference between a flock and a swarm of whistles. Two low-index FM
-// pairs in the 700-1500 band, detuned and slowly drifting, so the whistles have something to sit
-// on top of.
-function buildBody() {
-  const level = ctx.createGain(); level.gain.value = db(T.mix.body);
-  level.connect(out);
-  const parts = [];
-  for (const side of [-0.4, 0.4]) {
-    const f = rnd(700, 1500);
-    const car = ctx.createOscillator(); car.type = 'sine'; car.frequency.value = f;
-    const mod = ctx.createOscillator(); mod.type = 'sine'; mod.frequency.value = f * rnd(1.4, 2.2);
-    const idx = ctx.createGain(); idx.gain.value = f * rnd(1.0, 2.5) / 2;
-    mod.connect(idx).connect(car.frequency);
-    const pan = ctx.createStereoPanner(); pan.pan.value = side;
-    const g = ctx.createGain(); g.gain.value = 0.5;
-    car.connect(g).connect(pan).connect(level);
-    car.start(); mod.start();
-    parts.push({ car, mod, idx });
-  }
-  body = { level, parts };
-}
-function bodyDrift() {
-  if (!body) return;
-  const t = ctx.currentTime;
-  for (const p of body.parts) {
-    const f = rnd(700, 1500);
-    p.car.frequency.setTargetAtTime(f, t, 4);
-    p.mod.frequency.setTargetAtTime(f * rnd(1.4, 2.2), t, 4);
-    p.idx.gain.setTargetAtTime(f * rnd(1.0, 2.5) / 2, t, 4);
-  }
-}
-
 // ── THE WASH ─────────────────────────────────────────────────────────────────
 //
 // What a cloud of birds sounds like going over you is mostly not birds: it's the air. This is the
@@ -241,19 +189,8 @@ function buildWash() {
   const pan = ctx.createStereoPanner(); pan.pan.value = 0;
   const level = ctx.createGain(); level.gain.value = 0;
   src.connect(bp).connect(lp).connect(pan).connect(level).connect(out);
-  // The grain: a low FM pair whose carrier is jittered by the noise itself, so it's a rough
-  // flutter under the air rather than a tone. Low index, low level; it gives the wash a body.
-  const f = rnd(150, 320);
-  const car = ctx.createOscillator(); car.type = 'sine'; car.frequency.value = f;
-  const mod = ctx.createOscillator(); mod.type = 'sine'; mod.frequency.value = f * rnd(0.47, 0.53);
-  const idx = ctx.createGain(); idx.gain.value = f * 0.9;
-  mod.connect(idx).connect(car.frequency);
-  const jit = ctx.createGain(); jit.gain.value = 60;      // noise into the carrier: no clean pitch
-  src.connect(jit).connect(car.frequency);
-  const grain = ctx.createGain(); grain.gain.value = db(T.wash.grain);
-  car.connect(grain).connect(lp);
-  src.start(); car.start(); mod.start();
-  wash = { src, bp, lp, pan, level, car, mod };
+  src.start();
+  wash = { src, bp, lp, pan, level };
 }
 
 // Where the flock is relative to the listener, set by the caller every frame. `close` is the
@@ -283,30 +220,24 @@ function washTick(t) {
   wash.level.gain.setTargetAtTime(db(lvl) * (0.35 + 0.65 * near), t, 0.2);
 }
 
-// ── ONE CHIRP ────────────────────────────────────────────────────────────────
+// ── ONE CALL ─────────────────────────────────────────────────────────────────
 //
-// Carrier and modulator are both sines, and the character is entirely in the two envelopes. The
-// pitch falls, rises or arches over the length of the call, and the modulation INDEX moves with
-// it — up hard at the front and collapsing by the end. A static index is the static electronic
-// whistle this is written to avoid, and it's the same observation the instrument voices make
-// about a struck string.
+// A random slice of a CC0 songbird recording, at a rolled rate so no two line up, panned into the
+// flock's field and dulled by its distance band. Silent until the recording has decoded.
 function chirp(t0, opts) {
   if (live >= T.maxVoices) return;
-  const sh = rollShape();
+  const ae = AE();
+  const f = FIELD[pick(CALL_KEYS)];
+  const buf = f && ae?.fieldBuffer?.(f.id);
+  if (!buf || !f.slices?.length) return;
+  const sl = pick(f.slices);
   const d = opts.dist;
-  const k = vary(1, 0.20);                             // the ±15-25% roll the shape table wants
-  const dur = clamp(sh.ms * k, 45, 260) / 1000;
-  const from = sh.from * vary(1, 0.06), to = sh.to * vary(1, 0.06);
-  const peak = sh.peak ? sh.peak * vary(1, 0.06) : null;
-  const rel = rnd(0.015, 0.070);
-  const tEnd = t0 + dur + rel;
+  const rate = rnd(CALL_RATE[0], CALL_RATE[1]);
+  const len = Math.min(sl[1], 1.2);
+  const dur = len / rate;
+  const tEnd = t0 + dur;
 
-  const car = ctx.createOscillator(); car.type = 'sine';
-  const mod = ctx.createOscillator(); mod.type = 'sine';
-  const ratio = rnd(1.5, 3.5);
-  const idx = ctx.createGain();
-  mod.connect(idx).connect(car.frequency);
-
+  const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
   const amp = ctx.createGain(); amp.gain.value = 0;
   const lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass';
   lpf.frequency.value = rnd(d.lpf[0], d.lpf[1]);
@@ -317,58 +248,23 @@ function chirp(t0, opts) {
   const p0 = clamp(opts.centre + rnd(-1, 1) * opts.spread * d.spread, -1, 1);
   pan.pan.setValueAtTime(p0, t0);
   pan.pan.linearRampToValueAtTime(clamp(p0 + rnd(-0.12, 0.12), -1, 1), tEnd);
-  car.connect(amp).connect(lpf).connect(pan).connect(out);
+  src.connect(amp).connect(lpf).connect(pan).connect(out);
 
-  // Pitch. A trill is the one contour that isn't a ramp — it's a centre with an LFO on it, and it
-  // needs its own oscillator rather than a stack of ramps.
-  let trillOsc = null;
-  car.frequency.setValueAtTime(from, t0);
-  if (sh.trill) {
-    trillOsc = ctx.createOscillator(); trillOsc.type = 'sine';
-    trillOsc.frequency.value = vary(sh.trill.rate, 0.2);
-    const tg = ctx.createGain(); tg.gain.value = vary(sh.trill.range, 0.2);
-    trillOsc.connect(tg).connect(car.frequency);
-    trillOsc.start(t0); trillOsc.stop(tEnd + 0.05);
-  } else if (peak) {
-    car.frequency.exponentialRampToValueAtTime(peak, t0 + dur * 0.42);
-    car.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-  } else {
-    car.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-  }
-  // ⚠ 2-5% INSTABILITY, AND IT ISN'T DECORATION. A bird is blowing air through a tube that's
-  // changing shape; a perfectly tracked pitch is the tell that it isn't.
-  car.detune.setValueAtTime(rnd(-35, 35), t0);
-  car.detune.linearRampToValueAtTime(rnd(-60, 60), tEnd);
-
-  // The modulator tracks the carrier, so the timbre holds together through the sweep.
-  mod.frequency.setValueAtTime(from * ratio, t0);
-  if (!sh.trill) mod.frequency.exponentialRampToValueAtTime((peak || to) * ratio, t0 + dur * (peak ? 0.42 : 1));
-
-  // The index envelope: in hard, then away. Expressed against the carrier, because an FM index is
-  // a ratio and the gain node wants hertz.
-  const i0 = rnd(1.5, 3.0), i1 = rnd(3.0, 8.0) * (opts.bright ? 1.15 : 1), i2 = rnd(1.2, 2.5);
-  idx.gain.setValueAtTime(from * i0, t0);
-  idx.gain.linearRampToValueAtTime(from * i1, t0 + Math.min(0.03, dur * 0.3));
-  idx.gain.linearRampToValueAtTime(from * i2, t0 + dur);
-  idx.gain.linearRampToValueAtTime(from * 0.6, tEnd);
-
-  // ADSR, plus the distance band's own level and the high calls' penalty.
-  const a = rnd(0.003, 0.012), dec = rnd(0.020, 0.080), sus = rnd(0.15, 0.55);
-  const high = sh.id === 'high' || sh.id === 'sharp';
-  const g = db(rnd(d.gain[0], d.gain[1]) + (sh.quiet || 0) + (high ? T.mix.high : T.mix.calls));
+  // The slice's own loudness (LUFS) levelled to -16, then the distance band's level.
+  const lev = Number.isFinite(sl[2]) ? Math.min(4, db(-16 - sl[2])) : 1;
+  const g = lev * db(rnd(d.gain[0], d.gain[1]) + T.mix.calls + (opts.bright ? 2 : 0));
   amp.gain.setValueAtTime(0, t0);
-  amp.gain.linearRampToValueAtTime(g, t0 + a);
-  amp.gain.linearRampToValueAtTime(g * sus, t0 + a + dec);
-  amp.gain.setTargetAtTime(0, t0 + dur, rel / 3);
+  amp.gain.linearRampToValueAtTime(g, t0 + 0.004);
+  amp.gain.setValueAtTime(g, Math.max(t0 + 0.005, tEnd - 0.04));
+  amp.gain.linearRampToValueAtTime(0, tEnd);
 
-  car.start(t0); mod.start(t0);
-  car.stop(tEnd + 0.05); mod.stop(tEnd + 0.05);
+  src.start(t0, sl[0], len);
+  src.stop(tEnd + 0.05);
   live++;
   const ms = Math.max(120, (tEnd - ctx.currentTime + 0.3) * 1000);
   setTimeout(() => {
     live--;
-    try { car.disconnect(); mod.disconnect(); idx.disconnect(); amp.disconnect(); lpf.disconnect(); pan.disconnect(); } catch {}
-    if (trillOsc) { try { trillOsc.disconnect(); } catch {} }
+    try { src.disconnect(); amp.disconnect(); lpf.disconnect(); pan.disconnect(); } catch {}
   }, ms);
 }
 
@@ -466,7 +362,6 @@ function tick() {
 
   washTick(t);
   if (chance(0.25)) wingDrift();
-  if (chance(0.06)) bodyDrift();
 }
 
 // ── PUBLIC API ───────────────────────────────────────────────────────────────
@@ -520,7 +415,8 @@ export function murmurStartle() {
 function start() {
   if (running) return true;
   if (!ensureNodes()) return false;
-  buildChain(); buildWing(); buildBody(); buildWash();
+  AE()?.preloadSamples?.(fieldIds(CALL_KEYS));
+  buildChain(); buildWing(); buildWash();
   passby.dist = null; passby.close = 0;
   booked = 0; bedGain = 0;
   man.amt = 0; man.until = 0;
@@ -536,16 +432,15 @@ function stop() {
   clearInterval(timer); timer = null;
   const t = ctx.currentTime;
   try { out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, 0.5); } catch {}
-  const w = wing, b = body, o = out, c = comp, n = tone, h = wash;
-  wing = body = out = comp = tone = wash = null;
+  const w = wing, o = out, c = comp, n = tone, h = wash;
+  wing = out = comp = tone = wash = null;
   bedGain = bedTarget = 0;
   // ⚠ TORN DOWN AFTER THE TAIL, NOT ON THE SPOT. Half the chirps in flight are already booked
   // against the audio clock, and cutting their destination out from under them is a click.
   setTimeout(() => {
     try { w?.src.stop(); for (const s of w?.sides || []) s.lfo.stop(); } catch {}
-    try { for (const p of b?.parts || []) { p.car.stop(); p.mod.stop(); } } catch {}
-    try { h?.src.stop(); h?.car.stop(); h?.mod.stop(); h?.level.disconnect(); } catch {}
-    try { w?.level.disconnect(); b?.level.disconnect(); o?.disconnect(); c?.disconnect(); n?.disconnect(); } catch {}
+    try { h?.src.stop(); h?.level.disconnect(); } catch {}
+    try { w?.level.disconnect(); o?.disconnect(); c?.disconnect(); n?.disconnect(); } catch {}
   }, 1600);
 }
 

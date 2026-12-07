@@ -19,6 +19,9 @@ const UNLIT = 40;
 const C = (h) => lin(h);
 // a cigarette's filter is the city's cyan for most people (gl/actor-smoke.js FILTERS, on the street), cork for the rest
 const GLASS_G = C('#2f5a2a'), GLASS_B = C('#6a3a14'), PAPER = C('#ecebe4'), FILTER = C('#15c4d0'), CORK = C('#c8884a'), EMBER = [1.6, 0.5, 0.12];
+// a cigar's leaf, its band and its ash; a cigarillo's (and a blunt's) wrap and a cigarillo's plastic tip
+const LEAF = C('#6a4426'), BAND_GOLD = C('#d8a838'), BAND_RED = C('#a82a24'), ASH = C('#a8a49c');
+const WRAP = C('#5a3a22'), WRAP_DARK = C('#3e2616'), TIP_WHITE = C('#e8e4da'), TIP_AMBER = C('#c08a3a');
 const PILL = C('#eceef4'), BARREL = C('#dfe8ee'), PLUNGER = C('#2a2c30'), STEEL = C('#c4c8cc'), PIPE = C('#d8eaf0'), RAG = C('#b8a888');
 const CAN = C('#b8342a'), CAN_TOP = C('#c8ccd0'), BREAD = C('#c89a5a'), FILL = C('#7a9a3a'), LIGHTER = C('#d84a2a');
 const BUN = C('#d9a05c'), BUN_TOP = C('#b8743a'), FRANK = C('#9a3c1c'), MUSTARD = C('#e8c020'), PATTY = C('#4a2a18'), CHEESE = C('#f0b830'), LETTUCE = C('#6aa83a');
@@ -186,6 +189,27 @@ function draw(b, kind, { c, tip, end, F }, seed) {
     lathe(b, tip, lerp3(tip, end, 0.27), [[0, r], [1, r]], filt, MAT.MATTE, 8);
     lathe(b, lerp3(tip, end, 0.27), lerp3(tip, end, 0.95), [[0, r], [1, kind === 'joint' ? r * 1.25 : r]], PAPER, MAT.MATTE, 8);
     lathe(b, lerp3(tip, end, 0.95), end, [[0, kind === 'joint' ? r * 1.25 : r], [1, r * 0.6]], EMBER, UNLIT, 8);
+  } else if (kind === 'cigar') {
+    // a rounded cap at the mouth, the leaf with its paper band near the head, a grey ash and the ember under it
+    const r = 0.0095;
+    lathe(b, tip, lerp3(tip, end, 0.06), [[0, r * 0.55], [0.6, r * 0.95], [1, r]], LEAF, MAT.SATIN, 12);
+    lathe(b, lerp3(tip, end, 0.06), lerp3(tip, end, 0.14), [[0, r], [1, r]], LEAF, MAT.SATIN, 12);
+    lathe(b, lerp3(tip, end, 0.14), lerp3(tip, end, 0.22), [[0, r * 1.04], [1, r * 1.04]], seed % 3 ? BAND_GOLD : BAND_RED, MAT.GLOSS, 12);
+    lathe(b, lerp3(tip, end, 0.22), lerp3(tip, end, 0.86), [[0, r], [1, r * 0.97]], LEAF, MAT.SATIN, 12);
+    lathe(b, lerp3(tip, end, 0.86), lerp3(tip, end, 0.89), [[0, r * 0.97], [1, r * 0.95]], EMBER, UNLIT, 12);
+    lathe(b, lerp3(tip, end, 0.89), end, [[0, r * 0.95], [0.8, r * 0.9], [1, r * 0.5]], ASH, MAT.MATTE, 12);
+  } else if (kind === 'cigarillo') {
+    // a plastic tip at the mouth, a thin brown body and the lit end
+    const r = 0.005;
+    lathe(b, tip, lerp3(tip, end, 0.16), [[0, r * 0.7], [1, r * 0.95]], seed % 2 ? TIP_WHITE : TIP_AMBER, MAT.GLOSS, 8);
+    lathe(b, lerp3(tip, end, 0.16), lerp3(tip, end, 0.95), [[0, r], [1, r]], WRAP, MAT.SATIN, 8);
+    lathe(b, lerp3(tip, end, 0.95), end, [[0, r], [1, r * 0.6]], EMBER, UNLIT, 8);
+  } else if (kind === 'blunt') {
+    // the cigarillo's brown wrap, fat and slightly uneven, its seam a darker line, the mouth end pinched, the lit end wider
+    const r = 0.0075;
+    lathe(b, tip, lerp3(tip, end, 0.08), [[0, r * 0.7], [1, r * 0.92]], WRAP_DARK, MAT.SATIN, 10);
+    lathe(b, lerp3(tip, end, 0.08), lerp3(tip, end, 0.95), [[0, r * 0.92], [0.35, r * 1.02], [0.7, r * 0.97], [1, r * 1.1]], WRAP, MAT.SATIN, 10);
+    lathe(b, lerp3(tip, end, 0.95), end, [[0, r * 1.1], [1, r * 0.7]], EMBER, UNLIT, 10);
   } else if (kind === 'pill') {
     ellipsoid(b, c, F ? [F.X, F.Y, F.Z] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.0055, 0.0034, 0.0042], 5, 8, PILL, MAT.GLOSS);
   } else if (kind === 'syringe') {
@@ -743,10 +767,10 @@ export function wallRipple(b, p, n, tint, k) {
 // the attendant's forcefield: a sphere round `c` radius R (a little taller than wide), drawn as rings about the axis
 // through where the beam strikes `hit`. Ripples run out from the strike over the sphere and meet on the far side,
 // bulging the shell as they pass; the strike itself a white-hot flare with sparks thrown back off it. k 0..1
-export function heldShield(b, c, R, hit, k, glow = '#7fd8ff') {
+export function heldShield(b, c, R, hit, k, glow = '#7fd8ff', SY = 1.35) {
   if (k <= 0.01) return [];
   if (!heldShield.told) { heldShield.told = true; console.debug('[x90] shield dome'); }
-  const now = performance.now() / 1000, lit = C(glow), WHITE = [4, 3.9, 3.7], SY = 1.35;
+  const now = performance.now() / 1000, lit = C(glow), WHITE = [4, 3.9, 3.7];
   // the strike moved out onto the dome's surface (the shell itself, translucent and rippling, is gl/room-void.js's)
   const d0 = hit ? [hit[0] - c[0], (hit[1] - c[1]) / SY, hit[2] - c[2]] : [1, 0, 0], l0 = Math.hypot(...d0) || 1;
   const ax = d0.map((x) => x / l0), h = [c[0] + ax[0] * R, c[1] + ax[1] * R * SY, c[2] + ax[2] * R];

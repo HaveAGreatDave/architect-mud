@@ -108,6 +108,7 @@ export const GROUPS = [
       'scripts/content/build-tonight-band.mjs --check',   // and the house band's bits match their score
       'scripts/content/build-holo-ads.mjs --check',   // the hologram adverts baked for the client match their media_graphics rows
       'scripts/content/building-stage.mjs',   // every building whose entry has a Room Stage spec can be walked from its front door (docs/proposals/building-stage.md)
+      'scripts/content/scenes.mjs',   // every cutscene passes checkScene and its room and cast are in content/ (plugins/scenes)
       'scripts/content/work-wear.mjs',   // the work clothes table is sound, people change on shift and back, every flags.trade is known (docs/npc-clothing.md)
     ],
   },
@@ -159,6 +160,7 @@ export const GROUPS = [
       'scripts/client/room-window-smoke.mjs', // flights and lightning are pure functions of the clock; the shot masks find sky, sea and open ground
       'scripts/client/interiors-smoke.mjs', // a room placed in GLASS where the window's eye says it is; near rooms whole, further ones boxes, far ones nothing
       'scripts/shapes/sequence.mjs',     // every set, sequence and show in media_graphics, built and checked
+      'scripts/shapes/scene-editor.mjs', // the Broadcast Studio's scene editor: every piece boxed to pick, the ray, and its edits on a set, a skin and a dressed beat
       'scripts/shapes/room-stage.mjs',   // the suite's layout as frozen, every room form builds, placeSpot never stacks pieces
       'scripts/shapes/street-doors.mjs', // every model's recorded doorway is an opening, every Stage door resolves on its model, every door kind draws
       'scripts/shapes/npc-doors.mjs',    // a person on the street goes in by a building's front only, at its model's doorway, and every type's door draws
@@ -227,6 +229,7 @@ export const GROUPS = [
       'scripts/shapes/core-mat4.mjs',    // gl/core's matrix sums, bit for bit against the copies they replace
       'scripts/perf/baseline-schema.mjs', // each device baseline parses and names only routes that exist, as they are now
       'scripts/gl/core-lint.mjs',        // no new copy of what gl/core holds (ACES, matrices, shader compile), ratcheted per file
+      'scripts/gl/shader-size.mjs',      // no big shader program grows past its budget after its includes are spliced in
       'scripts/gl/detail-smoke.mjs',     // the material detail's layers tile and keep their mean; every GLASS family has a row
       'scripts/shapes/gllampshadow.mjs', // which lamps get a shadow map, and where each looks
       'scripts/shapes/anchored.mjs',
@@ -256,6 +259,7 @@ export const GROUPS = [
       'scripts/shapes/roadpaint.mjs',
       'scripts/shapes/lamptone.mjs',
       'scripts/shapes/street-kit.mjs',   // Coldwater Streets: the lane, walkways and bollards at the brief's numbers
+      'scripts/shapes/kit-coplanar.mjs',   // the street kit's bridges: no two faces z-fight in one plane
       'scripts/shapes/street-systems.mjs',   // Coldwater Streets: the strip, the kiosk and the room text keep the doc's decisions
       'scripts/shapes/lamppool.mjs',
       'scripts/shapes/walltag.mjs',
@@ -333,6 +337,7 @@ export const GROUPS = [
       'scripts/shapes/ballpark-smoke.mjs',   // Deadball's 3-D park: the park from venue data, the shots' matrices against the pinhole, the board, the 2-D fallback
       'scripts/shapes/cityscape-smoke.mjs',  // the city round it: the set composed from the content tree's skyline, every building placed and shaped, the streets from their arms
       'scripts/lite/smoke.mjs',              // GLASS Lite: the baked city (client/game/assets/lite/) is what the arms draw now; re-run npm run lite:bake after editing an arm
+      'scripts/map/floorplan-smoke.mjs',     // the interior minimap's floor plans (client/game/assets/plan/floors.json) match content/; npm run floorplan:bake
       'scripts/map/plan-smoke.mjs',          // the aerial minimap's plan (client/game/assets/plan/) was baked from the Lite files in the tree; npm run plan:bake
       'scripts/perf/lite-retain.mjs',        // GLASS Lite's signs, lights and masts kept on the GPU draw what the same records draw sent plain, and keep emitTile's two promises
       'scripts/perf/retain-world-check.mjs', // a recentre leaves the solids' retained groups and the kept casters where their records are (retainWorld)

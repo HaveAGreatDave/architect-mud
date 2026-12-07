@@ -115,6 +115,17 @@ const say = (name, text, queue, effort = 0, mood = null) => {
   return res;
 };
 
+// A line voiced and nothing else: no bubble, no subtitle. A cutscene (room-scene.js) captions its own lines, and the
+// mouth still moves to it, since `npc:voice` goes out as for any line. `sex` as voiceLine takes it.
+export function sayAloud(name, text, sex = null) {
+  knowSex(name, sex);
+  const t = String(text || '').trim();
+  if (!name || !t) return null;
+  const res = say(name, t, false);
+  speakingTill(name, (res ? res.delay + res.duration : t.length * PER_CHAR_S) * 1000);
+  return res;
+}
+
 // One line off the wire. Speech gets a bubble and a voice; anything else only reaches here with the
 // Stage up, and gets a bubble with no name on it.
 export function heard(html, rung) {
@@ -147,6 +158,25 @@ export function heard(html, rung) {
   whenVoiced(wait, () => {
     window.dispatchEvent(new CustomEvent('npc:speaking', { detail }));
     if (!detail.over) bubble(name, text, seconds - wait);
+  });
+}
+
+// Your own line. A view that shows you from outside (third person) takes it over your head and sets `over`;
+// in first person it goes along the bottom as a subtitle. Never voiced: you said it.
+// It's voiced too, in your own voice (seeded off your name, as anybody's is), from the middle: you're the ear.
+// `sex` is the body you chose (players.biological_sex), so the voice is a man's or a woman's to match. `verb` is the echo's ("say", "yell"), for how hard it's said.
+export function selfSaid(text, rung, name = null, verb = '', sex = null) {
+  const t = String(text || '').trim();
+  if (rung === 'log' || !t) return;
+  const kind = /^(yell|shout|scream|bellow|roar)$/i.test(verb) ? 'yell' : /^whisper$/i.test(verb) ? 'whisper' : /^(mutter|murmur)$/i.test(verb) ? 'quiet' : null;
+  // (a yell's echo is in capitals; the voice reads it as words, and the verb gives it the force)
+  const res = name ? window.AudioEngine?.speak?.(kind === 'yell' ? t.toLowerCase() : t, { channel: 'npc', seed: name, queue: true, accent: hashOf(name) % 3 === 0 ? 'rp' : undefined, ...(sex ? { sex } : {}), ...((dv) => dv ? { delivery: dv } : {})(voiceDelivery({ effort: effortFromLine(t, kind), i: 0.8 })) }) : null;
+  const wait = res ? res.delay : 0;
+  const seconds = Math.max(MIN_S, t.length * PER_CHAR_S, res ? res.duration + 0.6 : 0);
+  const detail = { text: t, ms: seconds * 1000, over: false };
+  whenVoiced(wait, () => {
+    window.dispatchEvent(new CustomEvent('self:speaking', { detail }));
+    if (!detail.over) bubble('You', t, seconds);
   });
 }
 

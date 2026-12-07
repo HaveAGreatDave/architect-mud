@@ -99,7 +99,13 @@
   "description": "Full plate, carbine, visor down. These ones don't negotiate. They contain.",
   "dodge": 4,
   "faction": "police",
-  "flags": {},
+  "flags": {
+    "engage_lines": [
+      "Subject located. Containing.",
+      "Hold still. This goes better for both of us.",
+      "You're under arrest. The rest is paperwork."
+    ]
+  },
   "hit": 6,
   "hp_max": 78,
   "id": "enemy_wanted_enforcement_trooper",

@@ -36,7 +36,7 @@ import { holdPosture } from '../../server/engine/posture.js';
 import { maxHpForEndurance, invalidateSkillCache } from '../../server/engine/ip.js';
 import { registerAction } from '../../server/engine/actions.js';
 import { copyId } from '../../server/engine/instances.js';
-import { getZone, getMinimapData, getLivePlayer, getAllZones, getNpc, getZoneFurniture, templateOf } from '../../server/engine/world.js';
+import { getZone, getMinimapData, getLivePlayer, getAllZones, getNpc, getZoneFurniture, templateOf, addPlayerToZone, removePlayerFromZone } from '../../server/engine/world.js';
 import { skylineEntry } from '../../server/engine/skyline.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { cmdExamine } from '../../server/engine/commands/world.js';
@@ -79,6 +79,7 @@ const F_ARCH_SPOKE  = 'prologue_architect_spoke'; // the head has spoken at the 
 const F_GEAR_READY  = 'prologue_gear_cabinet';    // the Broadcast's gear pod has opened on the Starter Gear bag
 const F_LATTICE_GIVEN = 'prologue_lattice_given'; // the lattice's +1s and IP were paid (survives the intro reset)
 const F_GEAR_TORN   = 'prologue_gear_torn';      // the bag is torn open and the kit is yours
+const F_OUT         = 'prologue_reached_vat';    // came out of the Collapse into the Clone Facility; never reset after
 
 const isSet = async (player, flag) => (await getFlag('player', flag, player)) === 'true';
 const raise = (player, flag) => setFlag('player', flag, 'true', player);
@@ -1307,6 +1308,23 @@ async function resetIntroDoors(player) {
 on('player.login', async ({ id }) => {
   const player = getLivePlayer(id);
   if (!player || templateOf(player.current_zone) !== Z_INBETWEEN) return;
+  // Somebody who reached the Clone Facility never starts over: if the row lost that (a checkpoint from before F_OUT
+  // was written), put them back there instead of replaying the intro.
+  // (tablet_issued covers anybody who got there before F_OUT existed)
+  if (await isSet(player, F_OUT) || await isSet(player, 'tablet_issued')) {
+    const zone = getZone(Z_CLONEVAT);
+    if (!zone) return;
+    removePlayerFromZone(player.id, player.current_zone);
+    player.current_zone = Z_CLONEVAT;
+    addPlayerToZone(player.id, Z_CLONEVAT);
+    query('UPDATE players SET current_zone=$1 WHERE id=$2', [Z_CLONEVAT, player.id]).catch(() => {});
+    // the other login hook may already have read them as still in the corridor
+    tabletAccess(player, true);
+    envUnreal(player, false);
+    sendToPlayer(player.id, { type: 'look', message: await describeZone(zone, player), zone: zone.id, minimap: getMinimapData(zone.id, 8, player) });
+    emit('roomstage.open', { player, world: true });
+    return;
+  }
   // No once-only guard: anybody who logs in here hasn't reached the Clone Facility (the later intro rooms send a login
   // back here with flags.relog_to), so a reconnect plays it from the black again. The grants on the way are each
   // guarded by their own flag, so a second run gives nothing twice.
@@ -1709,6 +1727,10 @@ on('zone.entered', async ({ actor, zone, from }) => {
     // Out the other side: the prologue stops steering. Everything it lit goes dark.
     setBeacons(actor, [], null);
     beaconClear(actor.id);
+    // Out for good: written now, not at logout. A dropped socket or a redeploy skips the clean-logout checkpoint, the row
+    // still says the Collapse, and its relog_to would put a player who'd reached the vat back at the cold open.
+    raise(actor, F_OUT).catch(() => {});
+    query('UPDATE players SET current_zone=$1 WHERE id=$2', [Z_CLONEVAT, actor.id]).catch(() => {});
     // the attendant sees you off, as you go down (it's speech, so it's voiced over the ride)
     attendantSays(actor, `"Good luck down there! I mean that!"`);
     introLater(actor.id, () => attendantSays(getLivePlayer(actor.id) || actor, `"And don't worry! This won't be the last time you see me. It never is!"`), 2600);
@@ -1736,12 +1758,14 @@ const PIPE_LANDED_MS = 7400;   // client/game/js/panels/room-vatcycle.js VAT_CYC
 // THE GANTRY'S HELLO. A first clone's vat cycle stops for GANTRY_HOLD_MS with the gantry swung out in front of the glass
 // (room-vatcycle.js atOf, HOLD_AT), so you meet it before it dresses you. It's a servant, glad of the work.
 const GANTRY_HOLD_MS = 9000, GANTRY_HOLD_AT = 11300;   // VAT_CYCLE.drained + 300
+// NIGEL (New-Issue Garment Equipping Liaison) is the gantry's name. It speaks with a British accent and never spells
+// the acronym out to the player.
 const GANTRY_HELLO = [
   [0, `"Oh! Hello, hello. Welcome back. Mind the drip, you're still a little fresh."`],
-  [2800, `"I'm the dressing gantry. Eight arms, and every one of them at your service."`],
+  [2800, `"NIGEL, at your service! Do hold still, please!"`],
   [5600, `"Arms up for me, if you can manage it. Lovely. Most people scream at this bit, you know. You're doing ever so well."`],
 ];
-const gantrySays = (player, line) => sendToPlayer(player.id, npcSay('the dressing gantry', line, { to: 'you' }));
+const gantrySays = (player, line) => sendToPlayer(player.id, npcSay('NIGEL', line, { to: 'you' }));
 // `skip`: how far into the vat's cycle you arrive (ms), so the words keep time with the picture
 function wakeInVat(actor, skip = 0) {
   {

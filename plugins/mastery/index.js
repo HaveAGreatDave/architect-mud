@@ -39,7 +39,7 @@ import { registerSanityResistor } from '../../server/engine/condition.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { resolve as siftResolve, createSelectionState, formatSelectionPage } from '../../server/engine/sift.js';
 import {
-  DISCIPLINES, hydrateMastery, flushMastery, storedRank, allRanks, setRank, getRead,
+  DISCIPLINES, hydrateMastery, flushMastery, flushMasteryMany, storedRank, allRanks, setRank, getRead,
 } from './state.js';
 import {
   purityCap, effectiveRank, capReason, standingGreeting, standingWord, regardOf,
@@ -622,7 +622,7 @@ schedule('1m', async () => {
     sweepStaleFights(p);
     if (p._readsDirty?.size || p._disciplinesDirty?.size || p._purityDirty) dirty.push(p);
   }
-  await Promise.all(dirty.map(p => flushMastery(p).catch(() => {})));
+  if (dirty.length) await flushMasteryMany(dirty).catch(() => {});
 });
 
 // Stances, stamina, and composure decay. 10s rather than 1s deliberately —

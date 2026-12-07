@@ -109,6 +109,7 @@ uniform float uLinear;
 out vec4 outColor;
 ${LINEAR_GLSL}
 ${ACES_GLSL}
+${BLUE_NOISE_GLSL}
 // ⚠ THE CLAMP KEEPS THE HUE OF WHAT GOES PAST WHITE. Clamping each channel on its own turns any
 // colour pushed past 1.0 toward white: a pink tube at 1.9x has its red and blue both pinned at 1,
 // and every neon sign in the city came out pale pink-white with a coloured fringe. Past 1.0 the
@@ -157,13 +158,19 @@ void main() {
     float y = dot(graded, vec3(0.2126, 0.7152, 0.0722));
     graded = mix(graded, vec3(y), uNightSat * (1.0 - smoothstep(0.25, 0.8, y)));
   }
+  // RENDER_TUNE.glBlueNoise: half a step of blue noise either way before the eight-bit write, so a
+  // night sky or a fog gradient lands on its steps as a fine grain rather than as bands.
+  if (uBlueOn > 0.5) graded = max(graded + (blueNoise(gl_FragCoord.xy) - 0.5) / 255.0, 0.0);
   outColor = vec4(graded * a, a);
 }`;
 
 import { declareProgram, takeWarm, compileShader } from './programs.js';
 import { LINEAR_GLSL } from './colour.js';
+import { blueNoiseLocs, applyBlueNoise } from './core/bluenoise.js';
+import { BLUE_NOISE_GLSL } from './core/glsl/bluenoise.js';
 import { ACES_GLSL } from './core/glsl/tone.js';
 import { createTAA } from './taa.js';
+import { target as coreTarget } from './core/target.js';
 
 
 function link(gl, fsrc) {
@@ -181,25 +188,10 @@ function link(gl, fsrc) {
   return prog;
 }
 
-function target(gl, w, h, fmt) {
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, gl.RGBA, fmt === gl.RGBA16F ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
-  // ⚠ LINEAR, AND THE BLOOM CHAIN DEPENDS ON IT. Every stage below samples at a different
-  // resolution from the one it was written at; with NEAREST the glow comes back as visible blocks.
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  // ⚠ CLAMP, or a bright sign at one edge of the frame throws a glow off the opposite edge.
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const fbo = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  if (!ok) { gl.deleteFramebuffer(fbo); gl.deleteTexture(tex); return null; }
-  return { tex, fbo, w, h };
-}
+// ⚠ LINEAR, AND THE BLOOM CHAIN DEPENDS ON IT: every stage below samples at a different resolution from the one it
+// was written at, and with NEAREST the glow comes back as blocks. CLAMP, or a bright sign at one edge of the frame
+// throws a glow off the opposite edge. Both are core/target.js's defaults.
+function target(gl, w, h, fmt) { return coreTarget(gl, { w, h, float: fmt === gl.RGBA16F }); }
 
 // ── FXAA, AFTER THE GRADE ────────────────────────────────────────────────────
 //
@@ -267,6 +259,7 @@ export function createHDRLayer(gl) {
     compExp: gl.getUniformLocation(comp, 'uExposure'),
     compLin: gl.getUniformLocation(comp, 'uLinear'),
     compNightSat: gl.getUniformLocation(comp, 'uNightSat'),
+    compBlue: blueNoiseLocs(gl, comp),
     fxaaSrc: fxaa ? gl.getUniformLocation(fxaa, 'uSrc') : null,
     fxaaTexel: fxaa ? gl.getUniformLocation(fxaa, 'uTexel') : null,
   };
@@ -531,6 +524,8 @@ export function createHDRLayer(gl) {
     gl.uniform1f(u.compExp, opts.exposure > 0 ? opts.exposure : 1);
     gl.uniform1f(u.compLin, opts.linear > 0 ? 1 : 0);
     gl.uniform1f(u.compNightSat, opts.nightSat > 0 ? opts.nightSat : 0);
+    // the dither stays still: nothing after the composite averages frames
+    applyBlueNoise(gl, u.compBlue, opts.blue ? { off: 0 } : null);
     fullscreen();
     if (aa) {
       // 5. FXAA onto the canvas. ⚠ The source is NEAREST-agnostic: the taps sit on texel centres or

@@ -47,4 +47,8 @@ export const BIOME_GROUND = {
   // lawn, and it must not read as the city's parkland. wash is the pale sand and gravel of a dry
   // channel, a shade under hardpan. scree is broken rock at a cliff's foot, greyer than the face.
   prairie: [138, 132, 80], wash: [172, 154, 120], scree: [124, 96, 80],
+  // Packed dirt (flags.terrain 'dirt'): worked earth, a works yard or a camp's hard standing. Browner
+  // and darker than the badlands and a little sooty, so a yard between buildings reads as trodden
+  // ground and not as desert that walked into town.
+  dirt: [90, 77, 64],
 };

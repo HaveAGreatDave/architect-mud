@@ -13,6 +13,7 @@ const TABS = [
   { id: 'esp', label: '🚨 ESP' },
   { id: 'unrest', label: '🔥 Unrest' },
   { id: 'roof', label: '🏟 Roof' },
+  { id: 'npcs', label: '🧑 NPCs' },
   { id: 'players', label: '👥 Players' },
   { id: 'staff', label: '💬 Staff chat' },
 ];
@@ -265,6 +266,36 @@ async function roofScreen(res) {
   return frame('roof', detail, actions, res);
 }
 
+// NPCs: pick somebody (here, or by name), and their look opens in the Brand New You screen
+// (client/game/js/panels/npc-look.js, view 'npc_look'). The look's code is npc-look.js.
+async function npcsScreen(player, query, res) {
+  const L = await import('./npc-look.js');
+  const here = L.npcsHere(player), found = query ? L.searchNpcs(query) : [];
+  const chip = (n) => ({ value: n.id, label: n.name });
+  const detail = {
+    hero: { icon: '🧑', title: 'NPC looks', sub: 'Pick somebody to change how they look: face, hair, body and clothes, with a picture as you go.' },
+    tiles: [{ label: 'Here', value: String(here.length) }, ...(query ? [{ label: `Matching "${query}"`, value: String(found.length) }] : [])],
+  };
+  const actions = [
+    ...(here.length ? [{ id: 'n_open', label: 'In this room', chips: { options: here.map(chip) } }] : []),
+    ...(found.length ? [{ id: 'n_open', label: `Matching "${query}"`, chips: { options: found.map(chip) } }] : []),
+    { id: 'n_find', label: 'Find by name', title: 'Find an NPC', prompt: 'Part of a name, or an id.' },
+  ];
+  return frame('npcs', detail, actions, res || (query && !found.length ? { ok: false, error: `Nobody matches "${query}".` } : undefined));
+}
+
+export async function lookScreen(player, id, res) {
+  const L = await import('./npc-look.js');
+  const npc = L.findNpc(player, id);
+  if (!npc) return npcsScreen(player, '', { ok: false, error: `No NPC "${id}".` });
+  return {
+    view: 'npc_look', breadcrumb: ['Admin', 'NPCs', npc.name],
+    npcLook: L.lookOf(npc),
+    notice: res ? (res.ok ? res.message : res.error) : undefined,
+    noticeKind: res?.ok ? 'ok' : undefined,
+  };
+}
+
 function soonScreen(tab) {
   const t = TABS.find(x => x.id === tab);
   return frame(tab, {
@@ -280,6 +311,7 @@ async function buildScreen(player, screenId, params, res) {
   if (tab === 'esp') return espScreen(res);
   if (tab === 'unrest') return unrestScreen(player, String(params || '').trim().toLowerCase() || null, res);
   if (tab === 'roof') return roofScreen(res);
+  if (tab === 'npcs') return npcsScreen(player, '', res);
   if (tab === 'players' || tab === 'staff') return soonScreen(tab);
   return weatherScreen(res);
 }
@@ -298,6 +330,22 @@ async function handleAction(player, actionId, params) {
     else if (actionId === 't_freeze') res = time.setFrozen(player, !time.timeView().frozen);
     else if (actionId === 't_speed') res = await time.setSpeed(player, val);
     return timeScreen(res);
+  }
+
+  if (actionId.startsWith('n_')) {
+    const L = await import('./npc-look.js');
+    if (actionId === 'n_list') return npcsScreen(player, '');
+    if (actionId === 'n_find') return npcsScreen(player, val);
+    if (actionId === 'n_open') return lookScreen(player, val);
+    // n_save {"id","sex","figure"} as JSON; n_clear <id>
+    if (actionId === 'n_clear') return lookScreen(player, val, await L.clearLook(player, L.findNpc(player, val)));
+    if (actionId === 'n_save') {
+      let d;
+      try { d = JSON.parse(val); } catch { return npcsScreen(player, '', { ok: false, error: 'That look did not arrive whole. Try again.' }); }
+      const npc = L.findNpc(player, d?.id);
+      return lookScreen(player, d?.id, await L.saveLook(player, npc, d));
+    }
+    return npcsScreen(player, '');
   }
 
   if (actionId.startsWith('r_')) return roofScreen(admin.setRoof(player, actionId.slice(2)));
@@ -335,7 +383,7 @@ async function handleAction(player, actionId, params) {
 
 registerTabletApp({
   id: 'admin', name: 'Admin', icon: '🛡', category: 'System',
-  verbs: ['sysop'],
+  verbs: ['sysop', 'restyle'],
   visible: async (player) => ['dev', 'admin', 'builder', 'designer'].includes(player?.role),
   buildScreen, handleAction,
 });

@@ -119,8 +119,9 @@ export function createMirrorLayer(gl) {
   // Hand the context back exactly as it was found: unbound, depth testing on, and the viewport the
   // caller had. `draw()` re-establishes all three a moment later, which is belt and braces rather
   // than a reason to skip it — this layer is also reachable from a bench that does not call `draw`.
-  function release() {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  // `fb`: the framebuffer the caller draws into, when it isn't the canvas (a view on a shared context, gl-core.md phase 6)
+  function release(fb = null) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.enable(gl.DEPTH_TEST);
     if (prevVP) gl.viewport(prevVP[0], prevVP[1], prevVP[2], prevVP[3]);
     prevVP = null;

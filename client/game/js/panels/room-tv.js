@@ -17,6 +17,7 @@ import { createPagePaint } from './page-paint.js';
 import { paintScreen } from './gl/room-mesh.js';
 import { tvLine } from './npc-bubbles.js';
 import { loadCss } from '../../../shared/dom.js';
+import { createTvComposite } from './gl/tv-composite.js';
 
 // the page's own sheet (room-tv.css): off the side of the window wherever a set is made, the Stage or GLASS
 const TV_CSS = await loadCss(new URL('./room-tv.css', import.meta.url));
@@ -108,7 +109,10 @@ export function paintBoot(dst, src, t, mark) {
 }
 
 // `onChange(info)` hears the channel change: { on, number, station, list }.
-export function createWallTv(host, { onChange }) {
+// `gl` (gl-core.md phase 6, the TV feed): GLASS's context. The Gameday's park draws on it into a target, the page is
+// painted with a hole where the park goes, and `screen()` puts the two together on the GPU (gl/tv-composite.js), so the
+// park is never copied off the GPU. Without it, the park is grabbed into the page as before.
+export function createWallTv(host, { onChange, gl = null }) {
   ensureTvStyles();
   const el = document.createElement('div');
   el.className = 'rs-tv';
@@ -137,8 +141,19 @@ export function createWallTv(host, { onChange }) {
   // the snow between channels: its background is a repeating gradient, so it's drawn here
   const snow = document.createElement('canvas');
   snow.width = 256; snow.height = 144;
+  let parkRect = null, paintVer = 0, comp = null;
+  // what fills the hole: the desk or stage's set when one is up, else the park (tv.js screenFeed)
+  const feedOf = () => (gl && view ? view.screenFeed?.() || null : null);
+  const parkTex = () => feedOf()?.tex || null;
+  const holeFor = (node) => {
+    const f = feedOf(), c = node.classList;
+    if (!f || !c) return false;
+    return f.cls ? c.contains(f.cls) : (c.contains('gds-canvas') || c.contains('gdr-canvas'));
+  };
   const painter = createPagePaint(el, canvas, {
     special(node, cs, g, { x, y, w, h }) {
+      // the park on GLASS's context: a hole here, filled on the GPU (screen)
+      if (gl && holeFor(node)) { g.clearRect(x, y, w, h); const kx = TEX_W / PAGE_W, ky = TEX_H / PAGE_H; parkRect = { x: x * kx, y: y * ky, w: w * kx, h: h * ky }; return true; }
       if (node.dataset?.tv !== 'static') return false;
       paintScreen(snow, true, performance.now() / 1000, 7);
       g.drawImage(snow, x, y, w, h);
@@ -164,11 +179,15 @@ export function createWallTv(host, { onChange }) {
   // lately (the set's in view) and no faster than the paints come. Grabbing every 33 ms with the set behind
   // you cost the room frames for a picture nobody saw.
   const wanted = (now, at) => now - askedAt < WANT_MS && now - at >= Math.max(GRAB_MS, paintGap);
-  const view = createTvView(el, { key: 'wall', chassis: 'wall', onLine, gameday: { preserve: true, onFrame() {
+  // (declared before the painter's first call; createTvView runs below)
+  let view = null;
+  view = createTvView(el, { key: 'wall', chassis: 'wall', onLine, gameday: { preserve: !gl, gl, onFrame() {
     const now = performance.now();
+    if (parkTex()) return;   // on GLASS's context: nothing to grab
     if (wanted(now, grabAt)) { grabAt = now; painter.grab(gameday); }
-  } }, stage: { always: true, onFrame(stageHost) {
+  } }, stage: { always: true, gl, onFrame(stageHost) {
     const now = performance.now();
+    if (parkTex()) return;   // the set on GLASS's context: nothing to grab
     if (wanted(now, stageAt)) { stageAt = now; painter.grab(stageHost); }
   } } });
   view.init();
@@ -244,11 +263,22 @@ export function createWallTv(host, { onChange }) {
       // (gone full screen: the picture is the whole window, and nobody's looking at the wall)
       if (document.fullscreenElement && el.contains(document.fullscreenElement)) return false;
       paintAt = now;
+      parkRect = null;
       const t0 = performance.now(), drawn = painter.paint();
+      if (drawn) paintVer++;
       paintGap = Math.max(PAINT_MS, (performance.now() - t0) * PAINT_SHARE);
       return drawn;
     },
+    // The picture as a texture on `gl`, the park in it live, or null (then `canvas` is the picture). Every frame
+    // the set is on while the park's on GLASS's context: the park moves between the page's paints.
+    screen() {
+      const park = parkTex();
+      if (!park || !parkRect) return null;
+      try { comp ??= createTvComposite(gl); } catch (e) { console.warn('[tv] no composite:', e?.message); gl = null; return null; }
+      return comp.draw(canvas, paintVer, park, parkRect);
+    },
     stop() {
+      comp?.dispose(); comp = null;
       setWallTv(null);
       view.destroy();
       el.remove();

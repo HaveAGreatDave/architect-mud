@@ -1,0 +1,55 @@
+/* The tattoo chair's flash book over the Room Stage (room-tattoo.js): a ring binder of flash on the left, tattered,
+   so you stay in view on the right. Black card, red and cream, pencil prices. */
+.rtt { position: absolute; inset: 0; pointer-events: none; z-index: 30; font-family: 'Segoe UI', system-ui, sans-serif; }
+.rtt-book {
+  position: absolute; left: 3%; top: 50%; transform: translate(-24px, -50%); opacity: 0;
+  width: min(440px, 44vw); max-height: 88%; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  background: #16100f; border: 2px solid #3a1e1c; border-radius: 6px 12px 12px 6px;
+  box-shadow: inset 10px 0 0 #2a1a18, 0 10px 40px rgba(0, 0, 0, 0.6);
+  color: #efe6d4; transition: opacity 0.3s, transform 0.3s;
+}
+.rtt.up .rtt-book { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
+.rtt-head { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; }
+.rtt-head b { font-size: 28px; letter-spacing: 0.22em; color: #e23a3a; text-shadow: 0 0 10px rgba(226, 58, 58, 0.45); }
+.rtt-head span { font-size: 14px; color: #b8a890; }
+.rtt-places { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 10px; }
+.rtt-place { font: inherit; font-size: 14px; padding: 4px 9px; border-radius: 3px; border: 1px solid #5a3a34; background: #241816; color: #dccbb0; cursor: pointer; }
+.rtt-place.inked { border-color: #a8484a; }
+.rtt-place.inked::after { content: ' •'; color: #e23a3a; }
+.rtt-place.on { background: #e23a3a; color: #fff; border-color: #e23a3a; }
+.rtt-cards { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; padding: 2px 2px 2px 10px; }
+.rtt-card {
+  font: inherit; font-size: 14px; min-height: 52px; padding: 6px; border-radius: 2px; cursor: pointer; text-transform: capitalize;
+  background: #efe6d0; color: #241612; border: 1px solid #c8b894; box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.5);
+}
+.rtt-card:nth-child(3n) { transform: rotate(-0.8deg); }
+.rtt-card:nth-child(4n + 1) { transform: rotate(0.7deg); }
+.rtt-card i { color: #8a7a64; }
+.rtt-card:hover { background: #fff6e0; }
+.rtt-card.on { outline: 3px solid #e23a3a; outline-offset: 1px; }
+.rtt-inks { padding-left: 10px; }
+.rtt-inks small { font-size: 13px; color: #b8a890; }
+.rtt-inks div { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.rtt-ink { font: inherit; font-size: 13px; display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 3px; border-radius: 999px; border: 1px solid #5a3a34; background: #241816; color: #dccbb0; cursor: pointer; text-transform: capitalize; }
+.rtt-ink::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--sw); border: 1px solid #000; }
+.rtt-ink.on { border-color: #e23a3a; color: #fff; }
+.rtt-turn { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; color: #b8a890; }
+.rtt-turn button { font: inherit; font-size: 16px; width: 34px; height: 28px; border-radius: 4px; border: 1px solid #5a3a34; background: #241816; color: #efe6d4; cursor: pointer; }
+.rtt-foot { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; border-top: 1px dashed #5a3a34; padding: 8px 0 0 10px; }
+.rtt-total { grid-column: 1 / -1; font-size: 17px; }
+.rtt-total b { color: #ffcf9a; }
+.rtt-total small { color: #8a7a64; }
+.rtt-cancel { font: inherit; font-size: 14px; background: none; border: none; color: #9a8a74; text-decoration: underline; cursor: pointer; text-align: left; padding: 0; }
+.rtt-buy { font: inherit; font-weight: 800; letter-spacing: 0.08em; padding: 9px 18px; border-radius: 4px; border: none; color: #fff; cursor: pointer; background: #b81e2a; box-shadow: 0 0 14px rgba(226, 58, 58, 0.45); }
+.rtt-buy:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+.rtt-work {
+  position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); max-width: 70%; padding: 10px 16px; border-radius: 6px;
+  background: rgba(16, 10, 10, 0.82); color: #efe6d4; font-size: 17px; opacity: 0; transition: opacity 0.4s;
+}
+.rtt-work.on { opacity: 1; }
+.rtt-sel { padding-left: 10px; font-size: 15px; color: #efe6d4; text-transform: capitalize; }
+.rtt-sel em { font-style: normal; color: #ffcf9a; margin-left: 6px; text-transform: none; }
+.rtt-sel small { color: #8a7a64; }
+.rtt-work span { display: block; }
+.rtt-bar { margin-top: 8px; height: 4px; background: #3a1e1c; border-radius: 2px; overflow: hidden; }
+.rtt-bar i { display: block; height: 100%; width: 0; background: #e23a3a; transition: width 0.2s linear; }

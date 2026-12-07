@@ -1334,6 +1334,15 @@ function parkFocus(cell, x, y) {
   if (!cell.flags?.park_feature || !f || !Number.isFinite(+f.x) || !Number.isFinite(+f.y)) return undefined;
   return [Math.round((+f.x - x) * 100) / 100, Math.round((+f.y - y) * 100) / 100];
 }
+// An alley between this building and the next (`flags.alley_gap`): the strip's rectangle in tiles from the tile's
+// centre, and how cluttered it is. GLASS lays the alley props in it (windshield.js alleyGapGL).
+function alleyGap(cell) {
+  const g = cell.flags?.alley_gap;
+  if (!g || !cell.flags?.building_type) return undefined;
+  const n = ['x0', 'x1', 'y0', 'y1'].map((k) => +g[k]);
+  if (!n.every(Number.isFinite) || n[1] <= n[0] || n[3] <= n[2]) return undefined;
+  return [...n.map((v) => Math.round(v * 1000) / 1000), Number.isFinite(+g.amt) ? +g.amt : 0.85];
+}
 export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // Each surface cell carries its derived biome, whether a road runs through it, and its
   // danger tier — the windshield renders the real world. A tile counts as road if it's a
@@ -1877,6 +1886,8 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
     : undefined;
   // `nfb`: this tile refuses the block's footbridge (`kitPlace`), to keep a frontage in view.
   const nfb = sc != null && cell.flags?.no_footbridge ? 1 : undefined;
+  // `fb`: this tile takes its block's footbridge in place of the block's last tile.
+  const fb = sc != null && cell.flags?.footbridge ? 1 : undefined;
   // A BERTH'S TWO BEARINGS, and they are the whole of what an author writes: which way the open
   // water lies (a hull's bow points up it, and it is the way she comes and goes) and which side
   // the quay is on (she lies against it). Everything else about her — beam, deck height, how far
@@ -1904,7 +1915,7 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // `wv`: a void corridor cell out in the country (corridor.js wild_verge). The windshield colours its floor
   // exactly as the off-map floor beside it, so the corridor's band never shows as a stripe.
   const wv = cell.flags?.wild_verge ? 1 : undefined;
-  return { wv, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, wake, sub, heading, gw, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
+  return { wv, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, fb, wake, sub, heading, gw, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), ag: alleyGap(cell), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
 }
 
 // Which buildings carry a hologram advert, from the region's plan:

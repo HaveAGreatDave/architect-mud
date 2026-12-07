@@ -1,23 +1,26 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "A drop hammer lands inside the Press. The ground jumps, and every tin roof along the fence rattles."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Rough ground the Curtain took in when it moved south. Red dirt still shows through the new grass in patches.",
+  "description": "Ladle Lane by the gate of Salvage Rites, which is west, its chain-link gate open as always. The Press wall is east: dark brick patched with steel plate, with an old safety mural peeling off it.",
   "exits": {
-    "east": "zone_district_916_922",
     "north": "zone_district_915_921",
     "south": "zone_district_915_923",
     "west": "zone_district_914_922"
   },
   "flags": {
-    "district": "residential",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "street_life": true,
+    "terrain": "road"
   },
   "grid_x": 916,
   "grid_y": 922,
   "grid_z": 0,
   "id": "zone_district_915_922",
   "map_id": "map_world",
+  "name": "Ladle Lane",
   "parent_zone": null
 }

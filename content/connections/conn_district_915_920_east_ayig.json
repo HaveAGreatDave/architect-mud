@@ -1,0 +1,9 @@
+{
+  "a": "zone_district_915_920",
+  "b": "zone_district_916_920",
+  "blocked": true,
+  "dir": "east",
+  "id": "conn_district_915_920_east_ayig",
+  "lockable": false,
+  "one_way": false
+}

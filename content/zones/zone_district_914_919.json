@@ -1,23 +1,22 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_theme": "urban",
   "color": "#8ba36a",
-  "description": "Open grassland quietly reclaiming old ground, seedheads nodding over the buried kerb of a road that used to matter. Insects drone. The horizon wobbles in the heat.",
-  "exits": {
-    "east": "zone_district_915_919",
-    "north": "zone_district_914_918",
-    "south": "zone_district_914_920",
-    "west": "zone_seam_914_919"
-  },
+  "description": "The Frosthouse's east end, where the coolant mains leave it for the arena on steel trestles.",
+  "exits": {},
   "flags": {
-    "district": "wasteland",
-    "region_id": "region_coldwater",
-    "terrain": "grass"
+    "building_name": "The Frosthouse",
+    "building_type": "frosthouse_2_0",
+    "district": "industrial",
+    "entrance": "north",
+    "floors": 4,
+    "region_id": "region_coldwater"
   },
   "grid_x": 915,
   "grid_y": 919,
   "grid_z": 0,
   "id": "zone_district_914_919",
   "map_id": "map_world",
+  "name": "The Frosthouse",
   "parent_zone": null
 }

@@ -69,17 +69,41 @@ The papers behind the FM matcher, the music critic and ORACLE are under [Papers 
 |---|---|---|
 | LAX and the Tom Bradley terminal | The airport terminal and its wave roof. | [world-rendering.md](world-rendering.md) |
 | The Hope Memorial Bridge, Cleveland | The Guardians on the Coliseum gate. | [hughson-coliseum.md](../proposals/hughson-coliseum.md) |
+| Gardens by the Bay's Cloud Forest, Singapore, and the Palm House at Kew | The glasshouses: a planted rock and waterfall under glass, a walkway through the canopy, palms pressed to the panes. | [glasshouses.md](../proposals/glasshouses.md) |
 | Toronto's SkyDome | How the Hughson Dome opens: shells on rails that slide over the fixed end and nest under it. The dress is deco. | [hughson-coliseum.md](../proposals/hughson-coliseum.md) |
 | Hollywood studio lots, CBS's Columbia Square, NBC's Radio City | The walled Media Lot in 1930s streamline moderne. | [media-lot.md](../proposals/media-lot.md) |
 | The Daily Express buildings in Fleet Street and Manchester | The Coldwater Sentinel building. | [media-lot.md](../proposals/media-lot.md) |
 | Diamond DA42 and the Garmin G1000 | The cockpit's layout and reading order. It must never look like a Garmin. | [Cockpit_Design_Reference.md](Cockpit_Design_Reference.md) |
 | Real aircraft | Each class's frame (the Mule is a Twin Otter, the Reaper an A-10, the Leviathan an An-124), each 2076 body (the Drake after the Sikorsky Raider X, the Viper after the Bell V-280) and each cockpit, held against Wikimedia Commons photos. | [systems-flight.md](../systems-flight.md), [fleet-2076.md](../proposals/fleet-2076.md) |
 | The Jaguar E-Type, the 1970 Dodge Challenger, the 1959 Mini and the Honda e | The proportions of the Castellan Wraith (the long bonnet and fastback), the Brakk Wolverine (the square body, grille, scoop and stripes) and the Vex Hornet (one box, round lamps). No names, badges or details. | [hover-cars.md](../proposals/hover-cars.md) |
+| The Commodore 64 and 1980s dial-up BBSes | The city net's shell (`READY.`, `?SYNTAX  ERROR`, 40 columns of PETSCII), the modem handshake, numbered board menus, handles and sysops. | [city-net.md](../proposals/city-net.md) |
 | Charles Hughson | Sir Charles, and the Coliseum's name. | [hughson-coliseum.md](../proposals/hughson-coliseum.md) |
 
 ## Papers and published methods
 
 The research the simulations are tuned against. Each paper is also cited where its number is used, in the linked doc or file. Only three docs keep a source list of their own: [systems-fauna.md](../systems-fauna.md) (the two starling studies), [fm-sound-matching.md](fm-sound-matching.md) and [game-music-craft.md](game-music-craft.md).
+
+### Hockey play
+
+The Cluster Puck rink's between-plays game (`client/game/js/panels/rink/sim.js`). No study measures board battles or where the support man stands; those are our own tuning.
+
+| Source | What it gives |
+|---|---|
+| [Hockey Canada, Developing Defence](https://cdn.hockeycanada.ca/hockey-canada/Hockey-Programs/Players/Downloads/2020/developing-defence-overview-e.pdf) | Gap control: three sticks at their blue line, two at the red, one at ours. The defending D's gap in `systemSpot`. |
+| [Hockey-Graphs, Tactalytics: neutral zone decisions](https://hockey-graphs.com/2016/08/03/tactalytics-using-data-to-inform-tactical-neutral-zone-decisions/) | Carried entries make two to five times the shots dumps do. A carrier with room in front keeps it. |
+| [Seattle Kraken, puck possession](https://www.nhl.com/kraken/news/seattle-kraken-analytics-with-alison-puck-possession-328682096) | Forwards have it about 27 s a game in the zone, so a touch is a second or two. The carrier's `nextPass`. |
+| [Radke et al., passing lanes (LINHAC 2022)](https://cs.uwaterloo.ca/~brecht/papers/passing-linhac-2022.pdf) | Defencemen pass to forwards far more than to their partner. The D-to-D bonus in the pass score. |
+
+### Aurora
+
+The night-sky aurora in [windshield.js](../../client/game/js/panels/windshield.js) (`drawAurora`).
+
+| Paper | What it gives |
+|---|---|
+| Chamberlain 1961, *Physics of the Aurora and Airglow* | The lines and their heights: green 557.7 nm oxygen from ~100 to 150 km, red 630.0 nm above ~200 km, blue-violet N2+ at 427.8 nm. |
+| Rees 1989, *Physics and Chemistry of the Upper Atmosphere* | The red line's ~110 s lifetime, which is why the red crown is diffuse and carries no rays. |
+| Størmer 1955, *The Polar Aurora* | Sunlit aurora: violet tops where the sun still reaches the upper sheet at twilight. |
+| Hallinan & Davis 1970, *Planet. Space Sci.* | Curls (a few km) and folds (tens of km) in auroral arcs; the sheet kinks but doesn't loop. |
 
 ### Starlings
 
@@ -362,6 +386,11 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [Cat purr](https://freesound.org/people/Richard1052/sounds/585775/) | Richard1052 | `cat_purr_b`, bed |
 | [Purr of a cat](https://freesound.org/people/lextrack/sounds/263778/) | lextrack | `cat_purr_c`, bed |
 | [Kitten Sneeze](https://freesound.org/people/toby_spin/sounds/877399/) | toby_spin | `cat_sneeze`, calls |
+| [Welding_Electric Sparks.wav](https://freesound.org/people/weaveofkev/sounds/396240/) | weaveofkev | `spark_weld`, calls |
+| [Electric Sparks.wav](https://freesound.org/people/kev_durr/sounds/396470/) | kev_durr | `spark_arc`, one-shot |
+| [Tesla Tower Zap - Electric Zap Short - Game SFX](https://freesound.org/people/el_boss/sounds/853286/) | el_boss | `zap_tesla`, one-shot |
+| [Electrical Shock (Zap).wav](https://freesound.org/people/BigKahuna360/sounds/160421/) | BigKahuna360 | `zap_shock`, one-shot |
+| [Electric zap.wav](https://freesound.org/people/michael_grinnell/sounds/512471/) | michael_grinnell | `zap_short`, one-shot |
 
 ### Crowd recordings
 
@@ -399,3 +428,13 @@ The recordings the CPhL's and Deadball's crowd patches were fitted to: each patc
 | The Magnus effect | The ball's curve. | [deadball-glass2.md](../proposals/deadball-glass2.md) |
 | Dijkstra | Road-preferring pathfinding. | [pathfinding.js](../../server/engine/pathfinding.js) |
 | Mulberry32, FNV-1a | The seeded random numbers and hashes. | [rng.js](../../server/engine/rng.js) |
+
+### Telephone and modem signalling
+
+| Standard | What Architect takes | Where |
+|---|---|---|
+| North American call progress tones (dial 350 + 440 Hz, ringback 440 + 480 Hz, busy 480 + 620 Hz) and DTMF | The start of every call the city net makes, at the Hayes default of 95 ms a digit (S11). | [modem-sound.js](../../client/shared/modem-sound.js) |
+| ITU-T V.25 | The two-second billing delay before an answer, and the 2100 Hz answer tone. | [modem-sound.js](../../client/shared/modem-sound.js) |
+| Bell 103 | A 300 baud call: the 2225 Hz answer tone and the two FSK carriers. | [modem-sound.js](../../client/shared/modem-sound.js) |
+| ITU-T V.22bis | A 2400 baud call: unscrambled ones on the answerer's 2400 Hz carrier, then both carriers scrambled at 600 symbols a second. | [modem-sound.js](../../client/shared/modem-sound.js) |
+| ITU-T V.8 and V.34 | A 33600 call: ANSam, CM and JM on V.21's two channels, INFO0, line probing on 150 Hz tones, and the training hiss. | [modem-sound.js](../../client/shared/modem-sound.js) |

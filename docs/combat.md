@@ -517,6 +517,15 @@ their own `weapon` instead: a JSONB list of `{type, min, max}` damage components
 dev panel; if empty, the fallback is a fixed `1–3` strike typed by `flags.damage_type` (default
 `kinetic`) — the legacy `damage_min/damage_max` columns are not read.
 
+## Range: reach, bands and bodies
+
+Every weapon has a reach in metres (`client/shared/weapon-reach.js` `reachOf`): its own `reach_m` if it states one, otherwise by skill (bare hands 1.8, blades 2.0, clubs 2.6, firearms and thrown 30). A swing past it finds air.
+
+- **On foot in GLASS** the distance is the real one between you and the enemy (streetfoes `swingCheck`), so a knife has you step in where a bat doesn't. An enemy is a body: the view stops you walking through it (`freelook-view.js` `footBodies`).
+- **In text** the distance is a band (plugins/ring): `close` 1.5 m, `reach` 3, `short` 8, `far` 20. Every pair starts close, which is how every fight played before. `retreat` backs you a band away from everything on you, `advance` steps you a band in at your target, and `range` says where they stand. A step takes 0.8 s to finish and the next can't start for 3 s. An enemy past its own reach (3.2 m, or `flags.reach_m`) swings at air and comes after you a band a step on the 1 s tick.
+
+Footing, flanking and the cost of moving in 3D are the next phases, not built.
+
 ## Stances
 
 `fight <stance>` (weapon plugin) is the risk/reward dial. Five stances, prefix-matched

@@ -162,13 +162,13 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   check('a lift car is walked in GLASS since phase E', oneWorldBlocker(L({ car: true })) === null);
   check('a balcony or a roof deck is walked in GLASS', oneWorldBlocker(L({ balcony: {} })) === null && oneWorldBlocker(L({ open: true })) === null);
 
-  // phase A: a room that isn't an entry is taken from inside its building in GLASS, on your storey, and never on a phone
+  // phase A: a room that isn't an entry is taken from inside its building in GLASS, on your storey (a phone too)
   const at = (z, spec, placed) => ({ gx: 5, gy: 7, M: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, z, 1], L: L(spec, placed) });
   const lobby = at(0, {}), hall = { ...at(0, {}), L: { spec: { openings: [{ dir: 'south', kind: 'door', to: 'lobby' }] }, placed: [] } };
   const upstairs = { ...hall, M: at(0.3).M };
   const inLobby = { gx: 5, gy: 7, room: lobby };
   check('an entry room is taken from the street', oneWorldTakes(lobby, null, () => false));
-  check('a phone keeps the Stage', !oneWorldTakes(lobby, null, () => false, true));
+  check('a phone takes rooms like a PC', oneWorldTakes(lobby, null, () => false, true));
   check('a hall is taken from the lobby on its storey', oneWorldTakes(hall, inLobby, () => false));
   check('a hall is not taken from the street or the Stage', !oneWorldTakes(hall, null, () => false));
   check('a room upstairs is taken from inside its building (a flight, or a typed up with no stair)', oneWorldTakes(upstairs, inLobby, () => false));
@@ -348,7 +348,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
       check('somebody sat on a sofa is drawn from the floor under it, not its top', !!sat && !!floor && Math.abs(sat.z - floor.z) < 1e-6, JSON.stringify({ sat, floor }));
     }
     check('dressed by the street\'s own token',rec.find((q) => q.t === token('npc_free'))?.s === 1 && /import \{ token \} from '\.\.\/\.\.\/client\/shared\/person-token\.js'/.test(read('server/engine/street-actors.js')));
-    check('the street view hands them to the frame and takes room_people', /roomPeople: st\.inside \? owCrowd\(st\) : null/.test(fv) && /room_people: \(msg\) => \{ if \(freelookPeople\(msg\)\) return;/.test(disp));
+    check('the street view hands them to the frame and takes room_people', /roomPeople: st\.inside \? owCrowd\(st\) : null/.test(fv) && /room_people: \(msg\) => \{ (?:[^{}]*?; )?if \(freelookPeople\(msg\)\) return;/.test(disp));
     const { facedPerson } = await imp('client/game/js/panels/oneworld-people.js');
     const { personActs } = await imp('client/shared/room-acts.js');
     check('the person you face is on the card', facedPerson(Lp, ppl, 'me', [1, 1], [1, 1.5])?.id === 'npc_post');

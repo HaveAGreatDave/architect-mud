@@ -14,6 +14,7 @@ import {
 } from './beast-kit.js';
 import { houndLook } from './beast-looks.js';
 import { FIGURE_BONES, FIGURE_BONE } from '../figure.js';
+import { wireSparkK } from '../actor3d.js';
 
 export const GROUPS = [
   { key: 'people', label: 'People' },
@@ -315,6 +316,327 @@ function leviathanHead(M, tip, D, U, r, t) {
   return { skull, jaw };
 }
 
+// ── the clonejacker's kit ────────────────────────────────────────────────────────────────────────────
+// What a clonejacker carries, after the comic (docs/reference/concept-art): a rucksack with a roll on top, the birth tags
+// cut off fresh clones on lanyards at the belt, a battery on the hip spitting sparks and a cable from it to a soldering
+// iron, its tip hot. `kind` picks the face and the rest: 'welder' (a welding mask with a grin painted on, a pauldron,
+// a pipe wrench), 'scav' (a pale gas mask, a bedroll, the iron in the other hand) or 'goggles' (goggles down over a
+// respirator, a wrench).
+const STEEL_W = '#62645e', STEEL_DK = '#3e403e', RUST = '#a8562a', CANVAS = '#6a5a38';
+// rivets or screw heads at each point
+function rivets(M, pts, r = 0.0042, col = STEEL_DK) { for (const p of pts) blob(M, p, [r, r, r], { col, mat: METAL, nu: 6, nv: 4 }); }
+// a ring round an axis: a band on a can, a rib on a hose, a lens's retaining ring
+function ringAt(M, c, ax, R, r, col, mat = SATIN) {
+  const a = norm(ax), u = norm(cross(Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], a)), v = cross(a, u);
+  loop(M, (s) => { const k = s * Math.PI * 2; return add(c, add(mul(u, Math.cos(k) * R), mul(v, Math.sin(k) * R))); }, r, { col, mat, n: 14, ring: 5 });
+}
+// points round a circle about an axis (screws round a lens, holes in a grille)
+function roundOf(c, ax, R, n, k0 = 0) {
+  const a = norm(ax), u = norm(cross(Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], a)), v = cross(a, u);
+  return Array.from({ length: n }, (_, i) => { const k = k0 + (i / n) * Math.PI * 2; return add(c, add(mul(u, Math.cos(k) * R), mul(v, Math.sin(k) * R))); });
+}
+// a corrugated hose: a tube through `pts` with a rib every `step` metres
+function hose(M, pts, r, col, step = 0.011) {
+  tube(M, pts, pts.map(() => r), { ring: 8, seg: 6, col, mat: SATIN });
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = sub(pts[i + 1], pts[i]), L = vlen(d), n = Math.max(1, Math.round(L / step));
+    for (let k = 0; k < n; k++) ringAt(M, add(pts[i], mul(d, (k + 0.5) / n)), d, r * 1.08, r * 0.3, shade(col, 0.8));
+  }
+}
+// The grin painted on the welder's hood, by hand and in a hurry: a crescent of red round a black mouth turned up at
+// the corners, flat teeth of uneven sizes each with an ink outline, one gold, one gone, one chipped, and the red run
+// down the chin in drips. All of it is paint on the two cheek plates, a hair off the steel.
+function paintedGrin(M) {
+  on(M, 'head');
+  const zf = (x) => 0.1655 - Math.abs(x) * 0.545, W = 0.078;
+  const at = (x, y, off) => [x, y, zf(x) + off];
+  const mid = (x) => 1.546 + 3.4 * x * x, half = (x) => 0.006 + 0.019 * Math.max(0, 1 - (x / W) ** 2);
+  // the lips and the mouth: two strips along the crescent, the red a little wider than the black
+  const band = (pad, col, off) => sheet(M, (u, v) => { const x = (u * 2 - 1) * (W + pad * 0.6); return at(x, mid(x) + (v * 2 - 1) * (half(x) + pad), off); }, 28, 1, { col, mat: SATIN, thick: 0.0005 });
+  band(0.0055, '#9a1c16', 0.0026);
+  band(0, '#140808', 0.0036);
+  // a flat painted triangle: the outline a size up behind it
+  const tri = (a, b, c, col, off) => sheet(M, (u, v) => lerp3(lerp3(at(...a, off), at(...b, off), u), at(...c, off), v), 1, 1, { col, mat: SATIN, thick: 0.0005 });
+  const tooth = (x, w, len, up, col) => {
+    const y0 = up ? mid(x) + half(x) : mid(x) - half(x), d = up ? -1 : 1, c = [x, y0 + d * len];
+    const k = 0.0016;
+    tri([x - w - k, y0 - d * k], [x + w + k, y0 - d * k], [c[0], c[1] + d * k * 1.6], '#0c0806', 0.0046);
+    tri([x - w, y0], [x + w, y0], c, col, 0.0056);
+  };
+  const R = rng(1313), IVORY = ['#f0ead6', '#e6dcc0', '#ddd2b2'];
+  // the top row: the middle teeth long, one gone, one gold
+  for (let i = 0; i < 9; i++) {
+    if (i === 6) continue;
+    const x = (i - 4) * 0.0158 + (R() - 0.5) * 0.002, f = 1 - Math.abs(i - 4) * 0.09, w = 0.0058 * f * (0.85 + R() * 0.3);
+    tooth(x, w, half(x) * (1.15 + R() * 0.35) * (i === 2 ? 0.55 : 1), true, i === 3 ? '#d8a42a' : IVORY[i % 3]);
+  }
+  // the bottom row, offset half a tooth
+  for (let i = 0; i < 8; i++) {
+    const x = (i - 3.5) * 0.0158 + (R() - 0.5) * 0.002, f = 1 - Math.abs(i - 3.5) * 0.1, w = 0.0055 * f * (0.85 + R() * 0.3);
+    tooth(x, w, half(x) * (1.0 + R() * 0.3), false, IVORY[(i + 1) % 3]);
+  }
+  // a shine on the gold one, and the drips run off the bottom lip
+  plate(M, 'head', at(-0.013, mid(-0.013) + half(-0.013) - 0.006, 0.0062), [0.0012, 0.0035, 0.0004], '#fff2b8', { n: norm([-0.55, 0, 1]), e1: 0.5, e2: 0.5 });
+  for (const [x, len] of [[-0.052, 0.022], [0.019, 0.024], [0.061, 0.014]]) {
+    const y0 = mid(x) - half(x) - 0.004, n = norm([Math.sign(x) * 0.55, 0, 1]);
+    plate(M, 'head', at(x, y0 - len / 2, 0.0026), [0.0019, len / 2, 0.0008], '#9a1c16', { n, e1: 0.3, e2: 0.5 });
+    plate(M, 'head', at(x, y0 - len, 0.0028), [0.0032, 0.0034, 0.0008], '#9a1c16', { n, e1: 0.9, e2: 0.9 });
+  }
+}
+// The welder's hood: the face a chevron of two steel cheek plates meeting at a keel, a crown plate and a chin plate,
+// all riveted, round a flat lens box with its filter flipped up; a dent, soot and rust; the ratchet knob each side.
+function weldingMask(M, t) {
+  on(M, 'head');
+  const CH = (sd) => norm([sd * 0.55, 0, 1]);
+  // the hood's sides and back, darker, under the plates
+  blob(M, [0, 1.635, 0.012], [0.122, 0.148, 0.128], { e1: 0.55, e2: 0.7, col: STEEL_DK, mat: METAL, nu: 20, nv: 12 });
+  for (const sd of [1, -1]) {
+    plate(M, 'head', [sd * 0.055, 1.6, 0.128], [0.06, 0.112, 0.008], STEEL_W, { n: CH(sd), mat: METAL, e1: 0.15, e2: 0.15 });
+    // the side skirt, bent back round the cheek
+    plate(M, 'head', [sd * 0.112, 1.6, 0.06], [0.045, 0.1, 0.007], shade(STEEL_W, 0.86), { n: norm([sd, 0, 0.35]), mat: METAL, e1: 0.15, e2: 0.15 });
+    // rivets down the outer seam and along the skirt
+    rivets(M, [1.52, 1.57, 1.66, 1.7].map((y) => [sd * 0.104, y, 0.108]));
+    rivets(M, [1.54, 1.62, 1.69].map((y) => [sd * 0.124, y, 0.035]));
+    // the ratchet knob that sets the headband, ribbed
+    const k = [sd * 0.127, 1.63, -0.02];
+    tube(M, [k, add(k, [sd * 0.018, 0, 0])], [0.019, 0.017], { ring: 12, col: '#26241f', mat: SATIN });
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; blob(M, add(k, [sd * 0.012, Math.cos(a) * 0.019, Math.sin(a) * 0.019]), [0.006, 0.004, 0.004], { col: '#1c1a16', nu: 6, nv: 4 }); }
+  }
+  // the keel down the middle, above the lens box
+  tube(M, [[0, 1.75, 0.1], [0, 1.72, 0.145], [0, 1.66, 0.162]], [0.009, 0.009, 0.009], { ring: 6, flat: 0.6, up: [0, 0, 1], col: shade(STEEL_W, 1.12), mat: METAL });
+  // the crown and the chin
+  plate(M, 'head', [0, 1.738, 0.065], [0.088, 0.075, 0.008], STEEL_W, { n: norm([0, 1, 0.6]), up: [0, 0, 1], mat: METAL, e1: 0.15, e2: 0.15 });
+  rivets(M, [-0.06, -0.02, 0.02, 0.06].map((x) => [x, 1.762, 0.024]));
+  plate(M, 'head', [0, 1.493, 0.12], [0.078, 0.034, 0.008], shade(STEEL_W, 0.92), { n: norm([0, -0.6, 0.8]), up: [0, 0, 1], mat: METAL, e1: 0.15, e2: 0.15 });
+  // breathing slots in the chin
+  for (const x of [-0.03, 0, 0.03]) blob(M, [x, 1.49, 0.128], [0.011, 0.0035, 0.004], { e1: 0.3, e2: 0.3, col: '#141412', nu: 8, nv: 4, axes: [[1, 0, 0], norm([0, 0.8, 0.6]), norm([0, -0.6, 0.8])] });
+  // the lens box, its dark glass, and the filter plate flipped up on its hinge
+  const ly = EYE_Y + 0.006;
+  plate(M, 'head', [0, ly, 0.158], [0.072, 0.034, 0.014], '#1e1e1b', { mat: SATIN, e1: 0.15, e2: 0.15 });
+  plate(M, 'head', [0, ly, 0.172], [0.056, 0.021, 0.003], '#16302a', { mat: GLOSS, e1: 0.1, e2: 0.1 });
+  rivets(M, [[-0.064, ly + 0.026, 0.17], [0.064, ly + 0.026, 0.17], [-0.064, ly - 0.026, 0.17], [0.064, ly - 0.026, 0.17]], 0.0036, '#8a8a80');
+  for (const sd of [1, -1]) tube(M, [[sd * 0.06, ly + 0.036, 0.163], [sd * 0.075, ly + 0.036, 0.163]], [0.006, 0.006], { ring: 8, col: STEEL_DK, mat: METAL });
+  plate(M, 'head', [0, ly + 0.052, 0.183], [0.066, 0.03, 0.004], shade(STEEL_W, 1.08), { n: norm([0, 0.9, 0.45]), up: [0, 0, 1], mat: METAL, e1: 0.15, e2: 0.15 });
+  plate(M, 'head', [0, ly + 0.056, 0.189], [0.05, 0.018, 0.0025], '#16302a', { n: norm([0, 0.9, 0.45]), up: [0, 0, 1], mat: GLOSS, e1: 0.1, e2: 0.1 });
+  // a dent over the left eye, soot up the right cheek from the lens, a rust bloom, scratches
+  plate(M, 'head', [-0.06, 1.69, 0.13], [0.014, 0.011, 0.002], '#2a2a26', { n: CH(-1), e1: 0.6, e2: 0.6 });
+  plate(M, 'head', [0.06, 1.6, 0.142], [0.03, 0.05, 0.0015], '#3a3a33', { n: CH(1), e1: 0.7, e2: 0.7 });
+  plate(M, 'head', [-0.075, 1.53, 0.12], [0.022, 0.016, 0.0015], RUST, { n: CH(-1), e1: 0.7, e2: 0.6 });
+  for (const [x, y, l] of [[0.05, 1.7, 0.03], [0.075, 1.67, 0.02], [-0.04, 1.58, 0.025]]) {
+    const sd = Math.sign(x), z = 0.164 - Math.abs(x) * 0.545;
+    tube(M, [[x, y, z], [x + sd * l * 0.8, y - l * 0.6, z - l * 0.44]], [0.0013, 0.0013], { ring: 4, col: '#a8aaa2' });
+  }
+  // the grin painted on the lower chevron (paintedGrin)
+  paintedGrin(M);
+  // the headband behind
+  loop(M, (s) => { const a = s * Math.PI * 2; return [Math.cos(a) * 0.112, 1.66 + Math.sin(a) * 0.006, Math.sin(a) * 0.12 - 0.02]; }, 0.008, { col: '#1e1a16', mat: LEATHER });
+  loop(M, (s) => { const a = s * Math.PI; return [Math.cos(a) * 0.11, 1.66 + Math.sin(a) * 0.1, -0.03]; }, 0.007, { col: '#1e1a16', mat: LEATHER, n: 10 });
+  void t;
+}
+// The scav's mask: a cream plate over brow and cheeks in pieces, screwed on, a crossed-out number stencilled on the
+// brow, round lenses in screwed rings, two ribbed cans with grilles, a ribbed valve, and a five-strap harness.
+function paleGasMask(M) {
+  on(M, 'head');
+  const CREAM = '#cfc8b4';
+  // the rubber under it all
+  blob(M, [0, 1.6, 0.085], [0.084, 0.085, 0.055], { e1: 0.7, e2: 0.8, col: '#34342e', mat: SATIN, nu: 18, nv: 10 });
+  // the brow plate and the cheek plates, with seams between them
+  plate(M, 'head', [0, 1.684, 0.11], [0.068, 0.024, 0.006], CREAM, { n: norm([0, 0.35, 1]), mat: SATIN, e1: 0.2, e2: 0.25 });
+  for (const sd of [1, -1]) {
+    plate(M, 'head', [sd * 0.066, 1.6, 0.112], [0.028, 0.052, 0.007], shade(CREAM, 0.94), { n: norm([sd * 0.7, 0, 1]), mat: SATIN, e1: 0.2, e2: 0.25 });
+    rivets(M, [[sd * 0.07, 1.64, 0.124], [sd * 0.074, 1.565, 0.118], [sd * 0.05, 1.702, 0.125]], 0.0035, '#7a7466');
+  }
+  // the stencil on the brow: a number, crossed out in red
+  for (const x of [-0.02, -0.004, 0.012]) plate(M, 'head', [x, 1.692, 0.127], [0.004, 0.011, 0.001], '#3a3630', { n: norm([0, 0.35, 1]), e1: 0.3, e2: 0.3 });
+  tube(M, [[-0.034, 1.682, 0.126], [0.026, 1.702, 0.132]], [0.0022, 0.0022], { ring: 4, col: '#a02018' });
+  for (const sd of [1, -1]) {
+    // the lens: a deep rim, the glass, a retaining ring and six screws
+    const lc = [sd * 0.036, EYE_Y + 0.006, 0.112], ax = [sd * 0.1, 0, 1];
+    tube(M, [lc, add(lc, [sd * 0.002, 0, 0.022])], [0.027, 0.025], { ring: 16, col: '#2a2a26', mat: METAL });
+    blob(M, add(lc, [sd * 0.002, 0, 0.019]), [0.02, 0.02, 0.005], { col: '#1e2a26', mat: GLOSS, nu: 12, nv: 5 });
+    ringAt(M, add(lc, [sd * 0.002, 0, 0.022]), ax, 0.023, 0.0035, '#56564c', METAL);
+    rivets(M, roundOf(add(lc, [sd * 0.002, 0, 0.024]), ax, 0.023, 6, 0.3), 0.0028, '#9a9a90');
+    // the can: a short neck, a ribbed body, a grille in its face
+    const c0 = [sd * 0.045, 1.55, 0.115], c1 = [sd * 0.088, 1.528, 0.138], d = sub(c1, c0);
+    tube(M, [c0, c1], [0.022, 0.029], { ring: 14, col: '#8a7a4a', mat: METAL });
+    for (const f of [0.35, 0.65, 0.9]) ringAt(M, add(c0, mul(d, f)), d, 0.026 + f * 0.006, 0.0025, '#6a5c34', METAL);
+    const face = add(c1, mul(norm(d), 0.002));
+    blob(M, face, [0.026, 0.026, 0.004], { col: '#2a2620', mat: SATIN, nu: 12, nv: 5, axes: [norm(cross([0, 1, 0], d)), norm(cross(d, cross([0, 1, 0], d))), norm(d)] });
+    for (const R of [0.009, 0.018]) rivets(M, roundOf(add(face, mul(norm(d), 0.003)), d, R, R < 0.01 ? 6 : 10), 0.0028, '#0e0d0b');
+    // the harness straps off the side of the mask, up over the head and round the back, a buckle on each
+    tube(M, [[sd * 0.085, 1.66, 0.07], [sd * 0.07, 1.73, 0.03], [sd * 0.03, 1.76, -0.03]], [0.008, 0.008, 0.008], { ring: 6, flat: 0.3, up: [sd, 0.5, 0], col: '#1a1a18', mat: LEATHER });
+    tube(M, [[sd * 0.09, 1.6, 0.07], [sd * 0.115, 1.62, 0.0], [sd * 0.095, 1.62, -0.07]], [0.008, 0.008, 0.008], { ring: 6, flat: 0.3, up: [sd, 0, 0], col: '#1a1a18', mat: LEATHER });
+    tube(M, [[sd * 0.085, 1.54, 0.06], [sd * 0.105, 1.55, -0.02], [sd * 0.08, 1.58, -0.08]], [0.008, 0.008, 0.008], { ring: 6, flat: 0.3, up: [sd, 0, 0], col: '#1a1a18', mat: LEATHER });
+    blob(M, [sd * 0.116, 1.62, 0.0], [0.004, 0.012, 0.01], { e1: 0.2, e2: 0.2, col: '#8a8a80', mat: METAL, nu: 8, nv: 4 });
+  }
+  tube(M, [[0, 1.7, 0.108], [0, 1.742, 0.07], [0, 1.758, 0.0], [0, 1.73, -0.075]], [0.008, 0.008, 0.008, 0.008], { ring: 6, flat: 0.3, up: [0, 1, 0], col: '#1a1a18', mat: LEATHER });
+  // the valve under the nose, ribbed, and its grille
+  tube(M, [[0, 1.558, 0.13], [0, 1.536, 0.156]], [0.02, 0.018], { ring: 12, col: '#4a4a42', mat: METAL });
+  for (const f of [0.3, 0.65]) ringAt(M, [0, 1.558 - 0.022 * f, 0.13 + 0.026 * f], [0, -0.022, 0.026], 0.021, 0.0028, '#5e5e54', METAL);
+  for (const y of [-0.008, 0, 0.008]) blob(M, [0, 1.536 + y, 0.157], [0.012, 0.002, 0.002], { e1: 0.3, e2: 0.3, col: '#111', nu: 6, nv: 3 });
+}
+// The goggled one's respirator: a rubber half mask with a nose ridge and seam, a slatted grille at the mouth, two
+// flat filters riveted on the sides and a ribbed hose from the chin down into the collar.
+function respirator(M) {
+  on(M, 'head');
+  const RUB = '#2e2e2a';
+  blob(M, [0, 1.56, 0.092], [0.074, 0.052, 0.052], { e1: 0.6, e2: 0.75, col: RUB, mat: SATIN, nu: 18, nv: 10 });
+  tube(M, [[0, 1.612, 0.122], [0, 1.585, 0.142], [0, 1.555, 0.15]], [0.008, 0.009, 0.006], { ring: 7, col: shade(RUB, 1.25), mat: SATIN });
+  // the grille: a frame and five slats
+  plate(M, 'head', [0, 1.54, 0.143], [0.03, 0.022, 0.008], '#55554c', { n: norm([0, -0.2, 1]), mat: METAL, e1: 0.15, e2: 0.15 });
+  for (let i = 0; i < 5; i++) tube(M, [[-0.024, 1.53 + i * 0.005, 0.152], [0.024, 1.53 + i * 0.005, 0.152]], [0.0016, 0.0016], { ring: 4, col: '#151513' });
+  rivets(M, [[-0.026, 1.558, 0.149], [0.026, 1.558, 0.149], [-0.026, 1.522, 0.147], [0.026, 1.522, 0.147]], 0.0028, '#9a9a90');
+  for (const sd of [1, -1]) {
+    // a flat filter on each side: a riveted disc with a ridged face, its colour code painted round the edge
+    const fc = [sd * 0.07, 1.552, 0.092], ax = [sd, 0, 0.55];
+    tube(M, [fc, add(fc, mul(norm(ax), 0.02))], [0.025, 0.024], { ring: 16, col: '#3e4034', mat: METAL });
+    const ff = add(fc, mul(norm(ax), 0.021));
+    ringAt(M, ff, ax, 0.023, 0.003, '#c89a2a', SATIN);
+    for (const R of [0.007, 0.014]) ringAt(M, add(ff, mul(norm(ax), 0.001)), ax, R, 0.0017, '#2a2c24', METAL);
+    rivets(M, roundOf(add(ff, mul(norm(ax), 0.002)), ax, 0.0205, 5, 0.4), 0.0024, '#8a8a80');
+    // the strap from the mask to behind the ears
+    tube(M, [[sd * 0.07, 1.58, 0.06], [sd * 0.106, 1.6, -0.02], [sd * 0.085, 1.61, -0.09]], [0.007, 0.007, 0.007], { ring: 6, flat: 0.3, up: [sd, 0, 0], col: '#1a1a18', mat: LEATHER });
+  }
+  // the hose off the chin, down into the coat's collar
+  hose(M, [[0.01, 1.52, 0.13], [0.03, 1.49, 0.15], [0.06, 1.46, 0.14], [0.075, 1.43, 0.11]], 0.012, '#3a3a33');
+}
+// The goggled one's goggles: deep cups, each with vents round its side, a retaining ring and the lens, a bridge
+// between them and a buckled strap.
+function cupGoggles(M) {
+  on(M, 'head');
+  const y = EYE_Y + 0.004, z = 0.098, LENS = '#c87a30';
+  for (const sd of [1, -1]) {
+    const c = [sd * 0.04, y, z], ax = [sd * 0.18, 0, 1];
+    tube(M, [add(c, [0, 0, -0.012]), add(c, [sd * 0.002, 0, 0.022])], [0.028, 0.025], { ring: 14, col: '#2a2420', mat: METAL });
+    for (const p of roundOf(add(c, [sd * 0.001, 0, 0.006]), ax, 0.0275, 6, 0.5)) blob(M, p, [0.004, 0.004, 0.004], { col: '#0e0c0a', nu: 6, nv: 4 });
+    ringAt(M, add(c, [sd * 0.002, 0, 0.023]), ax, 0.0235, 0.0035, '#8a7040', METAL);
+    blob(M, add(c, [sd * 0.002, 0, 0.024]), [0.02, 0.02, 0.005], { col: LENS, mat: GLOSS, nu: 12, nv: 5 });
+    // a crack across the right lens
+    if (sd < 0) tube(M, [add(c, [-0.012, 0.01, 0.029]), add(c, [0.0, 0.0, 0.03]), add(c, [0.008, -0.013, 0.029])], [0.0009, 0.0009, 0.0009], { ring: 3, col: '#f8e8c0' });
+  }
+  tube(M, [[-0.014, y + 0.004, z + 0.012], [0, y + 0.008, z + 0.016], [0.014, y + 0.004, z + 0.012]], [0.005, 0.005, 0.005], { ring: 6, col: '#2a2420', mat: METAL });
+  loop(M, (s) => { const a = s * Math.PI * 2; return [Math.cos(a) * 0.11, y + 0.004, Math.sin(a) * 0.118 - 0.01]; }, 0.008, { col: '#3a2a20', mat: LEATHER });
+  blob(M, [0.108, y + 0.004, -0.02], [0.004, 0.013, 0.012], { e1: 0.2, e2: 0.2, col: '#8a8a80', mat: METAL, nu: 8, nv: 4 });
+}
+function rucksack(M, roll) {
+  on(M, 'chest');
+  blob(M, [0, 1.24, -0.215], [0.165, 0.2, 0.095], { e1: 0.45, e2: 0.5, lump: 0.08, seed: 3, col: CANVAS, mat: MAT.MATTE, nu: 18, nv: 12 });
+  blob(M, [0, 1.15, -0.315], [0.12, 0.09, 0.04], { e1: 0.4, e2: 0.5, lump: 0.1, seed: 5, col: shade(CANVAS, 0.85), mat: MAT.MATTE, nu: 14, nv: 8 });
+  blob(M, [0, 1.36, -0.3], [0.13, 0.05, 0.03], { e1: 0.3, e2: 0.5, col: shade(CANVAS, 0.75), mat: MAT.MATTE, nu: 12, nv: 6 });
+  for (const sd of [1, -1]) {
+    blob(M, [sd * 0.17, 1.18, -0.21], [0.04, 0.08, 0.06], { e1: 0.4, lump: 0.1, seed: sd + 7, col: shade(CANVAS, 0.9), mat: MAT.MATTE, nu: 12, nv: 8 });
+    // the straps, over the shoulders and down the front of the coat
+    tube(M, [[sd * 0.1, 1.42, -0.15], [sd * 0.105, 1.5, -0.04], [sd * 0.1, 1.46, 0.1], [sd * 0.105, 1.32, 0.14], [sd * 0.11, 1.14, 0.13]], [0.016, 0.016, 0.016, 0.016, 0.014], { ring: 6, flat: 0.3, up: [0, 0, 1], col: '#3a2e20', mat: LEATHER });
+  }
+  if (roll === 'bedroll') {
+    // a bedroll across the top, strapped down
+    tube(M, [[-0.19, 1.48, -0.2], [0.19, 1.48, -0.2]], [0.068, 0.068], { ring: 14, col: '#5a6040', mat: MAT.MATTE });
+    for (const x of [-0.19, 0.19]) blob(M, [x, 1.48, -0.2], [0.006, 0.066, 0.066], { col: '#4a5034', nu: 12, nv: 6 });
+    for (const x of [-0.09, 0.09]) loop(M, (s) => { const a = s * Math.PI * 2; return [x, 1.48 + Math.sin(a) * 0.072, -0.2 + Math.cos(a) * 0.072]; }, 0.007, { col: '#2a2218', mat: LEATHER });
+  } else {
+    // whatever they lifted last, a white bundle stuffed under the flap
+    blob(M, [0.03, 1.47, -0.2], [0.16, 0.075, 0.09], { lump: 0.32, seed: 11, freq: 3.2, col: '#d8d4c8', mat: MAT.MATTE, nu: 18, nv: 10 });
+    blob(M, [-0.1, 1.5, -0.16], [0.07, 0.05, 0.05], { lump: 0.3, seed: 12, col: '#c8c4b8', mat: MAT.MATTE, nu: 12, nv: 8 });
+  }
+}
+// the birth tags cut off fresh clones, on lanyards from the belt
+function birthTags(M, sd, seed) {
+  on(M, 'pelvis');
+  const R = rng(seed), cols = ['#d070c0', '#60c070', '#e8e070', '#70b0e0'];
+  for (let i = 0; i < 3; i++) {
+    const x = sd * (0.12 + i * 0.03), z = 0.11 - i * 0.03, drop = 0.06 + R() * 0.05;
+    tube(M, [[x, 0.99, z], [x + sd * 0.004, 0.99 - drop * 0.5, z + 0.012], [x, 0.99 - drop, z + 0.01]], [0.003, 0.003, 0.003], { ring: 4, seg: 3, col: cols[(i + seed) % cols.length] });
+    blob(M, [x, 0.97 - drop, z + 0.012], [0.016, 0.024, 0.003], { e1: 0.2, e2: 0.2, col: '#ece8de', mat: SATIN, nu: 8, nv: 4 });
+    blob(M, [x, 0.975 - drop, z + 0.016], [0.011, 0.004, 0.001], { e1: 0.2, e2: 0.2, col: '#2a2a2a', nu: 6, nv: 3 });
+  }
+}
+// a battery on the hip, sparking, its cable to the iron in the hand on `iron`'s side. Doing the trick (`trick`), both
+// hands are up, so the cables leave the battery in slack loops and their ends hang off the hands (trickLead)
+function hipBattery(M, sd, iron, t, trick = false) {
+  on(M, 'pelvis');
+  const c = [sd * 0.165, 0.9, 0.07];
+  blob(M, c, [0.055, 0.05, 0.04], { e1: 0.2, e2: 0.2, col: '#4e4e44', mat: METAL, nu: 12, nv: 8 });
+  blob(M, add(c, [0, 0.005, 0.041]), [0.035, 0.022, 0.003], { e1: 0.2, e2: 0.2, col: '#d8b020', nu: 8, nv: 4 });
+  for (const dx of [-0.022, 0.022]) blob(M, add(c, [dx, 0.055, 0.0]), [0.008, 0.008, 0.008], { col: dx > 0 ? '#a02a20' : '#202020', mat: METAL, nu: 8, nv: 5 });
+  // the sparks off a bad terminal, a new spray every tenth of a second
+  const k = Math.floor(t * 10), R = rng(97 + k), top = add(c, [0.022, 0.06, 0.01]);
+  glow(M, top, 0.008 + 0.006 * R(), '#fff27a', { halo: 0.8, haloR: 4, light: 0.25 });
+  for (let i = 0; i < 4; i++) spike(M, top, add(top, [(R() - 0.5) * 0.09, 0.02 + R() * 0.06, (R() - 0.3) * 0.07]), 0.002, { col: '#ffe060', mat: GLOW, ring: 3 });
+  // the cable up to the hand (it rides the hip, the hand's end hangs a little slack)
+  const P = PALM(iron);
+  if (trick) {
+    for (const [dx, col] of [[0.022, '#7a2a20'], [-0.022, '#1e1e1c']]) tube(M, [add(c, [dx, 0.06, 0]), add(c, [dx * 2, 0.1, 0.06]), add(c, [dx * 3, -0.04, 0.1]), add(c, [dx * 2, -0.16, 0.08])], [0.006, 0.006, 0.006, 0.006], { ring: 5, seg: 4, col });
+    return;
+  }
+  tube(M, [add(c, [0, 0.05, 0.0]), add(c, [iron === sd ? 0.0 : -sd * 0.1, 0.0, 0.08]), [P[0], P[1] - 0.04, P[2] + 0.02]], [0.006, 0.006, 0.006], { ring: 5, seg: 4, col: '#7a2a20' });
+}
+// The trick (actor3d.js wireSpark): the iron's cable hanging off the back of its handle, the bare end of the battery's
+// other lead in the free hand, and at the touch (`k`, 0..1) a burst of sparks off both ends and a flash. A new spray
+// every twentieth of a second.
+function trickLead(M, sd, iron, t, k) {
+  held(M, sd, [[0, 0, -0.06], [0, 0, 0.05]], 0.008, '#1e1e1c', { mat: SATIN, ring: 6 });
+  held(M, sd, [[0, 0, 0.05], [0, 0.003, 0.085]], [0.0035, 0.002], '#d88a48', { mat: GLOSS, ring: 5 });
+  for (const [s, col] of [[sd, '#1e1e1c'], [iron, '#7a2a20']]) held(M, s, [[0, 0, -0.06], [0, -0.03, -0.1], [0, -0.13, -0.08]], [0.006, 0.006, 0.006], { ring: 5, col, mat: SATIN });
+  if (!(k > 0.08)) return;
+  const R = rng(7 + Math.floor(t * 20));
+  for (const [s, tip] of [[iron, [0, -0.005, 0.205]], [sd, [0, 0.003, 0.088]]]) {
+    on(M, 'hand' + LR(s));
+    const at = add(PALM(s), tip);
+    glow(M, at, 0.01 + 0.016 * k * R(), '#fff6c0', { halo: 1.2 * k, haloR: 6, light: 0.9 * k });
+    for (let i = 0, n = Math.round(4 + 10 * k); i < n; i++) {
+      const d = norm([R() - 0.5, R() * 0.9 - 0.25, R() - 0.5]), len = (0.03 + 0.11 * R()) * (0.5 + k);
+      spike(M, at, add(add(at, mul(d, len)), [0, -0.3 * len * len, 0]), 0.0018, { col: R() < 0.5 ? '#ffe060' : '#ffffff', mat: GLOW, ring: 3 });
+    }
+  }
+}
+function solderingIron(M, sd, t) {
+  held(M, sd, [[0, 0, -0.05], [0, 0, 0.07]], [0.018, 0.015], '#7a4a2a', { mat: LEATHER });
+  held(M, sd, [[0, 0, 0.07], [0, 0, 0.1]], [0.012, 0.01], STEEL_DK);
+  held(M, sd, [[0, 0, 0.1], [0, -0.004, 0.2]], [0.006, 0.0025], '#9a9a94');
+  on(M, 'hand' + LR(sd));
+  const tip = add(PALM(sd), [0, -0.005, 0.205]);
+  glow(M, tip, 0.006, '#ffb040', { pulse: true, halo: 0.7, haloR: 4, light: 0.2 });
+  const R = rng(41 + Math.floor(t * 12));
+  for (let i = 0; i < 3; i++) spike(M, tip, add(tip, [(R() - 0.5) * 0.05, R() * 0.04, R() * 0.04]), 0.0015, { col: '#fff080', mat: GLOW, ring: 3 });
+}
+// the wrench hooked through the belt on the left hip, head down, while the hands are busy
+function beltWrench(M) {
+  on(M, 'pelvis');
+  tube(M, [[0.17, 1.0, 0.04], [0.18, 0.72, 0.06]], [0.015, 0.013], { ring: 8, flat: 0.7, up: [0, 0, 1], col: '#b0482a', mat: METAL });
+  tube(M, [[0.18, 0.72, 0.06], [0.19, 0.66, 0.07]], [0.02, 0.02], { ring: 8, col: STEEL_W, mat: METAL });
+  tube(M, [[0.19, 0.66, 0.07], [0.19, 0.63, 0.04], [0.19, 0.65, 0.01]], [0.013, 0.011, 0.01], { ring: 6, flat: 0.6, col: STEEL_W, mat: METAL });
+}
+function pipeWrench(M, sd) {
+  held(M, sd, [[0, 0, -0.1], [0, 0, 0.2]], [0.016, 0.014], '#b0482a', { ring: 8, flat: 0.7 });
+  held(M, sd, [[0, 0.0, 0.2], [0, 0.03, 0.26]], 0.02, STEEL_W, { ring: 8 });
+  held(M, sd, [[0, 0.03, 0.26], [0, 0.07, 0.27], [0, 0.075, 0.24]], [0.014, 0.012, 0.01], STEEL_W, { flat: 0.6 });
+  held(M, sd, [[0, 0.0, 0.22], [0, 0.03, 0.235]], 0.012, STEEL_DK, { ring: 10 });
+}
+function clonejacker(M, t, kind, pose) {
+  const welder = kind === 'welder', scav = kind === 'scav';
+  // the party trick (actor3d.js wireSpark): the wrench on the belt, a lead in that hand, sparks at the touch
+  const trick = /^wireSpark/.test(pose?.clip || ''), k = trick ? wireSparkK(pose.phase || 0) : 0;
+  if (welder) weldingMask(M, t);
+  else if (scav) paleGasMask(M);
+  else { respirator(M); cupGoggles(M); }
+  rucksack(M, scav ? 'bedroll' : 'bundle');
+  // a pauldron and a cop at the elbow on the welder; bracers on whoever's got the wrench
+  if (welder) {
+    plate(M, 'uarmL', [0.225, 1.41, -0.01], [0.095, 0.035, 0.09], STEEL_W, { n: [1, 1, 0], up: [0, 0, 1], mat: METAL });
+    plate(M, 'uarmL', [0.215, 1.395, 0.03], [0.04, 0.02, 0.03], RUST, { n: [1, 1, 0.5], up: [0, 0, 1] });
+    blob(M, [0.205, 1.08, -0.04], [0.04, 0.04, 0.035], { col: STEEL_W, mat: METAL, nu: 12, nv: 8 });
+  }
+  if (!scav) for (const sd of [1, -1]) plate(M, 'farm' + LR(sd), [sd * 0.197, 0.96, 0.025], [0.038, 0.085, 0.024], sd > 0 ? STEEL_W : '#5a5850', { n: [0, 0, 1], mat: METAL });
+  // the iron in the right hand and the wrench in the left; the scav swaps hands and carries no wrench
+  const iron = scav ? 1 : -1;
+  solderingIron(M, iron, t);
+  if (trick) trickLead(M, -iron, iron, t, k);
+  if (!scav && !trick) pipeWrench(M, 1);
+  else if (!scav) beltWrench(M);
+  hipBattery(M, -1, iron, t, trick);
+  birthTags(M, 1, welder ? 0 : scav ? 1 : 2);
+}
+
 // ── the recipes ──────────────────────────────────────────────────────────────────────────────────────
 const fig = (o) => ({ ...o });
 // Fur over the top of each foreleg of a finished cat, hanging down over the seam where the arm comes out of the
@@ -441,19 +763,33 @@ export const BESTIARY = {
     },
     note: 'Goggles up on a shaved head and a wrecking bar carried like an umbrella.',
   }),
+  // Three of them work the birth-doors, and no two dress alike (`variants`: each spawn picks one off its id). All three
+  // carry the trade: a ragged duster, a rucksack, a battery on the hip feeding a live soldering iron, and the birth tags
+  // they've cut off fresh clones hanging from their belts.
   enemy_clonejacker: fig({
-    group: 'people', clip: 'idleLook', mood: 'afraid', moodI: 0.4, height: 1.7,
-    figure: { cut: 'labcoat', top: rgb('#c8d0cc'), shirt: rgb('#3a5a6a'), legs: rgb('#3a3a3e'), shoes: rgb('#20201e'), skin: rgb('#c8a48a'), hair: rgb('#8a5a2a'), hair_style: 2, weight: 0.0 },
-    gear: (M) => {
-      // a coat two sizes too big: its pockets full of somebody else's starter kits
-      for (const sd of [1, -1]) {
-        on(M, 'pelvis');
-        blob(M, [sd * 0.15, 0.9, 0.11], [0.06, 0.07, 0.05], { col: '#b8c0bc', lump: 0.15, seed: sd, nu: 12, nv: 8 });
-        blob(M, [sd * 0.14, 0.95, 0.15], [0.03, 0.035, 0.02], { col: sd > 0 ? '#3aa0a8' : '#c8a030', mat: GLOSS, nu: 10, nv: 6 });
-      }
-      on(M, 'chest'); glow(M, [0.1, 1.33, 0.128], [0.028, 0.038, 0.006], '#4ab0c0', { pulse: true, halo: 0.5, light: 0.3 });
-    },
-    note: 'A stolen vat-tech coat, pockets bulging.',
+    group: 'people', clip: 'wireSpark', mood: 'angry', moodI: 0.5, height: 1.74, facial: 'stubble',
+    variants: [
+      {
+        // the welder: a welding mask with a grin painted on, a pauldron, a pipe wrench
+        figure: { cut: 'duster', top: rgb('#7a6a44'), shirt: rgb('#4a4232'), legs: rgb('#4a4030'), shoes: rgb('#2e241a'), skin: rgb('#b08468'), hair: rgb('#4a3420'), hair_style: 0, weight: 0.35, fabric_top: 'rag', fabric_legs: 'canvas', boots: 'steeltoe', gear: { belt: true, pouch: true, pads: true, gloves: 'full', strap: false } },
+        gear: (M, t, pose) => clonejacker(M, t, 'welder', pose),
+        note: 'A welding mask with a grin painted on it, a pauldron, a pipe wrench and a live soldering iron.',
+      },
+      {
+        // the scav: a pale gas mask, a bandana, a bedroll on the pack and knee pads
+        scarf: 'scarf',
+        figure: { cut: 'duster', top: rgb('#8a7a58'), shirt: rgb('#5a4a36'), legs: rgb('#56544a'), shoes: rgb('#3a2c20'), skin: rgb('#c09478'), hair: rgb('#1c1612'), hair_style: 4, weight: 0.05, fabric_top: 'rag', fabric_legs: 'canvas', boots: 'steeltoe', gear: { belt: true, pouch: true, pads: true, gloves: true, strap: false } },
+        gear: (M, t, pose) => clonejacker(M, t, 'scav', pose),
+        note: 'A pale gas mask, a bandana, a bedroll on the pack and a soldering iron on a cable.',
+      },
+      {
+        // between the two: goggles down over a respirator, a beanie, a wrench and an iron
+        hat: 'beanie',
+        figure: { cut: 'duster', top: rgb('#6a4e36'), shirt: rgb('#3e3a30'), legs: rgb('#3e3a34'), shoes: rgb('#241c16'), skin: rgb('#94684e'), hair: rgb('#2a1e16'), hair_style: 2, weight: 0.2, fabric_top: 'rag', fabric_legs: 'canvas', boots: 'steeltoe', gear: { belt: true, pouch: false, pads: false, gloves: true, strap: true } },
+        gear: (M, t, pose) => clonejacker(M, t, 'goggles', pose),
+        note: 'Goggles down over a respirator, a beanie, a wrench and a soldering iron.',
+      },
+    ],
   }),
   enemy_halcyon_adjuster: fig({
     group: 'people', fam: 'halcyon', clip: 'idleBehind', mood: 'neutral',
@@ -1618,6 +1954,21 @@ void triCount; void scaleFrom; void smooth; void lerp3; void rot; void tuft; voi
 // ── each recipe in its family's colours ──────────────────────────────────────────────────────────────
 // A recipe's family is its own `fam`, or its group's. The family's palette is set on the mesh before the build or the
 // gear runs (a piece's own shade or rim still wins), and its stage goes with it to the page.
+// A recipe with `variants` is several looks of one enemy: the first is the recipe itself and the rest are listed as
+// `<id>#2`, `<id>#3`, each its base with the variant over it. `variants` is left as how many there are; the street
+// picks one per enemy off its id (windshield.js drawStreetFoes).
+for (const [id, rcp] of Object.entries(BESTIARY)) {
+  if (!Array.isArray(rcp.variants)) continue;
+  const vs = rcp.variants;
+  vs.forEach((v, i) => { if (i) BESTIARY[id + '#' + (i + 1)] = { ...rcp, ...v, variants: 0, variantOf: id }; });
+  Object.assign(rcp, vs[0], { variants: vs.length });
+}
+// and listed after their first, so the bestiary page shows them together
+{
+  const all = Object.entries(BESTIARY), firsts = all.filter(([, r]) => !r.variantOf);
+  for (const [id] of all) delete BESTIARY[id];
+  for (const [id, r] of firsts) { BESTIARY[id] = r; for (let n = 2; n <= (r.variants || 0); n++) BESTIARY[id + '#' + n] = all.find(([k]) => k === id + '#' + n)[1]; }
+}
 const GROUP_FAM = { people: 'people', law: 'police', mutant: 'bleed', thorn: 'thorn', four: 'street', crawl: 'chitin', long: 'deep', heap: 'under', air: 'wet', machine: 'municipal' };
 for (const rcp of Object.values(BESTIARY)) {
   const fam = rcp.fam || GROUP_FAM[rcp.group] || 'people';

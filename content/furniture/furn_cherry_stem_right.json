@@ -1,0 +1,36 @@
+{
+  "description": "A catwalk of smoked green glass running from the knot down to the right cherry, its edges lit green and a line of lamps down its middle.",
+  "flags": {
+    "interactions": [
+      "look"
+    ],
+    "look": {
+      "arche": "surface",
+      "bend": -0.65,
+      "dims": [
+        0.8,
+        2.82,
+        1
+      ],
+      "form": "catwalk",
+      "glow": "#46ff7a"
+    },
+    "spot": {
+      "at": [
+        -1.09,
+        4.05
+      ],
+      "turn": -147.99
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_stem_right",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the right stem",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

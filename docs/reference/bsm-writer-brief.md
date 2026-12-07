@@ -171,6 +171,10 @@ ANIM <who> <act>      play one gesture, once
 
 There's no `smile`: a smile is a `MOOD happy`. A stage direction already picks a gesture from its verb ("slams his fist on the table" plays `slam`), so don't add an `ANIM` for the same moment.
 
+A stage direction gives a face as well as a gesture: "sighs" is tired, "glares at" angry, "laughs" laughing, "folds her arms" stern, and it holds through that person's next line. A shouted line (several words in capitals, or `!!`) is angry and one ending `?!` is surprised, for that line. So `MOOD` is for the face someone keeps; a passing look is a plain verb in a stage direction.
+
+On a booth set (a presenter in front of a bank of screens), `SCREEN <screen> <what>` changes what a screen shows until the next `SCREEN` for it: `main`, `left`, `right`, `ticker` or `header`, showing `title`, `logo`, `weather`, `temps`, `clock`, `brand`, `ticker` or `off`. `SCREEN main weather` before the forecast, `SCREEN main title` after it.
+
 **MARK** names one of the stage's marks. On the KSAB volume stage (any script with a `SCENE` line) there are four, all standing: `a` and `b` at the front, left and right of centre, and `c` and `d` behind them. People start on the marks in the order they first speak. Never move someone onto a mark someone else is on. `MARK <who> standup` and `MARK <who> seat` only mean something on a talk show's set; elsewhere they do nothing.
 
 **How many:** about one staging line per 3 to 6 spoken lines, never more than two in a row (each takes a moment of airtime). Never put one between a `LABEL:` and its line, inside a block (`SHOT`, `OVERLAY`, `CREDITS`…), or as the first line of the body. The text-only TV shows none of them.

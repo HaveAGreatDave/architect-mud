@@ -33,6 +33,7 @@ import { buildRoom, withShells } from '../../client/game/js/panels/gl/room-mesh.
 import { STRIDE } from '../../client/game/js/panels/gl/ballpark-mesh.js';
 import { buildingGraph, buildingLayout, roomOpenings, placeFrom, ROOM_GAP } from '../../client/shared/building-graph.js';
 import { coverOf, roomLayout, roomSpecOf, placeSpot, archetypeOf, dimsOf, formOf, ARCHETYPES, FORMS, withAnnex, annexFrame, roomFree, roomStep, inAnnex, onBalcony, layRows, pieceBoxes, rowDrawn, roomPath, roomNearFree, pathLength, withDoorways, doorwaysOf, openingCrossed, openingInside, decorSolids, screenView, mayFaceScreen } from '../../client/shared/room-layout.js';
+import { CLUB_STAGES } from '../../client/shared/club-stage.js';
 
 const FIXTURE = new URL('./booth-layout.fixture.json', import.meta.url);
 const fails = [];
@@ -222,9 +223,12 @@ const flatLayouts = [];
       // a pit's banquette is a ring round its wall, so a runway passes over its middle on purpose
       // and an awning stands over what's under it on posts at its corners
       const ring = (x) => x.form === 'banquette' || x.form === 'awning';
+      // and a club's catwalk runs into the stages it joins (client/shared/club-stage.js): a stem meets its knot and its cherry
+      // and a stage's steps run up against the stage they climb to
+      const joins = (x, y) => [['catwalk', y], ['stagesteps', y], ['catwalk', x], ['stagesteps', x]].some(([f, o], k) => (k < 2 ? x : y).form === f && CLUB_STAGES.includes(o.form));
       // what each takes up, which for a corner desk is its two runs and not the square they hold
       const hits = (A, B) => A.some((a) => B.some((q) => a[0] < q[1] - 0.01 && a[1] > q[0] + 0.01 && a[2] < q[3] - 0.01 && a[3] > q[2] + 0.01));
-      for (let j = i + 1; j < floor.length; j++) { if (ring(p) || ring(floor[j])) continue; if (hits(pieceBoxes(p), pieceBoxes(floor[j]))) fail(`${z.id}: ${p.id} stands in ${floor[j].id}`); }
+      for (let j = i + 1; j < floor.length; j++) { if (ring(p) || ring(floor[j]) || joins(p, floor[j])) continue; if (hits(pieceBoxes(p), pieceBoxes(floor[j]))) fail(`${z.id}: ${p.id} stands in ${floor[j].id}`); }
     });
     // nothing in front of a set but its own deck: the seats that watch it are back past its clear floor
     for (const s of L.placed.filter((p) => p.arche === 'screen')) {

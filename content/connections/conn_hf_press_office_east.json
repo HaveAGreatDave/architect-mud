@@ -1,0 +1,9 @@
+{
+  "a": "zone_press_office",
+  "b": "zone_press_floor",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_hf_press_office_east",
+  "lockable": false,
+  "one_way": false
+}

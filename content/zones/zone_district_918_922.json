@@ -1,22 +1,22 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_theme": "urban",
   "color": "#8ba36a",
-  "description": "Grass to the knee over ground that was outside the wall not long ago. Old tyre ruts run through it and stop.",
-  "exits": {
-    "north": "zone_district_918_921",
-    "south": "zone_district_918_923",
-    "west": "zone_district_917_922"
-  },
+  "description": "The Press's south-east corner by the fence. Offcut hoppers spill jagged steel against the chain-link.",
+  "exits": {},
   "flags": {
-    "district": "residential",
-    "region_id": "region_coldwater",
-    "terrain": "grass"
+    "building_name": "The Press",
+    "building_type": "press_2_1",
+    "district": "industrial",
+    "entrance": "north",
+    "floors": 3,
+    "region_id": "region_coldwater"
   },
   "grid_x": 919,
   "grid_y": 922,
   "grid_z": 0,
   "id": "zone_district_918_922",
   "map_id": "map_world",
+  "name": "The Press",
   "parent_zone": null
 }

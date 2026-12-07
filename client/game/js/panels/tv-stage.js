@@ -34,7 +34,7 @@ export function createCaption(host) {
 // before they came on, and the TV asks again rather than drawing them as a stranger.
 // `onAir` false is the stage laid over a studio you're standing in (room-studio.js): the room as it is, not
 // as the camera takes it, so a set shot in black and white stays in colour.
-export function createTvStage(parent, { phone = false, feed = null, inset = null, onFrame = null, onStranger = null, onAir = true } = {}) {
+export function createTvStage(parent, { phone = false, feed = null, inset = null, onFrame = null, onStranger = null, onAir = true, gl = null } = {}) {
   let host = null, player = null, loading = null, key = '', caption = null, facts = {};
   // A title card (a script's TITLE: a test card, a logo) fills the picture when it airs, and the line
   // straight after it is read over it if nobody on the set says it. The next line takes it down, and
@@ -86,7 +86,7 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       host.className = 'tv-stage';
       host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:47;background:#000;overflow:hidden`;
       parent.appendChild(host);
-      player = createSequencePlayer(host, { mode: 'cued', phone, feed, onAir, onFrame: onFrame && (() => onFrame(host)) });
+      player = createSequencePlayer(host, { mode: 'cued', phone, feed, onAir, onFrame: onFrame && (() => onFrame(host)), gl });
       if (!player) { host.remove(); host = null; } else caption = createCaption(host);
       return player;
     }).catch((err) => { console.error('[tv] the stage failed to load:', err); loading = null; return null; });
@@ -94,6 +94,8 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
   }
 
   const api = {
+    // the picture on GLASS's context while it's on screen (sequence-player.js texture()), for the wall TV's composite
+    texture: () => (host && host.style.display !== 'none' ? player?.texture?.() || null : null),
     get open() { return !!key; },
     get player() { return player; },
     // the server's answer: the set and who's on it, for the programme on now
@@ -104,7 +106,7 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       host.style.display = '';
       dropCard();
       key = `${msg.broadcast || ''}|${msg.programName || ''}`;
-      p.liveStart({ set: msg.set, people: msg.people || [], supers: !!msg.news, data: { ...facts, show: msg.programName || '' } });
+      p.liveStart({ set: msg.set, people: msg.people || [], supers: !!msg.news, track: msg.track || null, data: { ...facts, show: msg.programName || '' } });
     },
     // a line as the TV shows it: somebody saying something, or the announcer
     line(text, style) {

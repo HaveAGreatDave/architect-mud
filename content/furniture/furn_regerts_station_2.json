@@ -1,0 +1,30 @@
+{
+  "description": "A steel trolley under cling film: ink caps in a row, a coil machine and a rotary pen, and a power supply with a red number on it. The foot pedal sits on the floor on its cable. Everything on the tray gets thrown away after you.",
+  "flags": {
+    "aliases": "tray,trolley,machine,gun,needle,inks,power supply,pedal",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "inkstation"
+    },
+    "spot": {
+      "at": [
+        -1.95,
+        1.5
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_regerts_station_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the second tray",
+  "object_type": "fixture",
+  "power_draw_kw": 0.05,
+  "price": 0,
+  "zone_id": "zone_regerts_stair"
+}

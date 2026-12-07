@@ -189,46 +189,40 @@
   "vendor_inventory": [],
   "vendor_restock_rate": 1,
   "vendor_schedule": {
-    "mon": [
-      {
-        "from": 19,
-        "to": 24
-      }
-    ],
-    "tue": [
-      {
-        "from": 19,
-        "to": 24
-      }
-    ],
-    "wed": [
-      {
-        "from": 19,
-        "to": 24
-      }
-    ],
-    "thu": [
-      {
-        "from": 19,
-        "to": 24
-      }
-    ],
     "fri": [
       {
-        "from": 19,
-        "to": 24
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "mon": [
+      {
+        "from": 14,
+        "to": 20
       }
     ],
     "sat": [
       {
-        "from": 19,
-        "to": 24
+        "from": 20,
+        "to": 1
       }
     ],
     "sun": [
       {
-        "from": 19,
-        "to": 24
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "thu": [
+      {
+        "from": 14,
+        "to": 20
+      }
+    ],
+    "tue": [
+      {
+        "from": 1,
+        "to": 6
       }
     ]
   },

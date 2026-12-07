@@ -58,7 +58,9 @@ function keyRoom(mesh, GLOW) {
   return { solid: b, screen: mesh.createBatch(1), glass: mesh.createBatch(1), view: mesh.createBatch(1), textured: new Map() };
 }
 
-export async function createPipeBody({ look, sex, you, width, height }) {
+// `gl` (gl-core.md phase 6): the slide's own context. The body draws into a target on it and the slide samples `tex`,
+// with no copy across contexts; without it, a hidden canvas of its own as before.
+export async function createPipeBody({ look, sex, you, width, height, gl = null }) {
   const [{ createRoomRenderer }, people, mesh, kit, { playerFigure }] = await Promise.all([
     import('./gl/room.js'), import('./gl/room-people.js'), import('./gl/ballpark-mesh.js'), import('./gl/beast-kit.js'), import('../../../shared/player-figure.js'),
   ]);
@@ -67,7 +69,8 @@ export async function createPipeBody({ look, sex, you, width, height }) {
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;pointer-events:none;`;
   document.body.appendChild(canvas);
-  const R = createRoomRenderer(canvas, {});
+  const R = (gl && createRoomRenderer(canvas, { quickFigures: true, gl })) || createRoomRenderer(canvas, { quickFigures: true });   // the lit figure's link would stall the GPU through the ride
+  const handed = !!R?.gl;
   if (!R) { canvas.remove(); return null; }
   people.preparePeople();
   R.setRoom(keyRoom(mesh, kit.GLOW), () => null);
@@ -81,7 +84,12 @@ export async function createPipeBody({ look, sex, you, width, height }) {
 
   return {
     canvas,
+    // on the slide's context: the picture as a texture there (row 0 at the bottom, as the flipped upload was), else null
+    handed,
+    get tex() { return handed && R.out ? R.out.tex : null; },
     get finished() { return !!R.figuresFinished; },
+    // drawn at all: the real body, if only by the quick program while the lit one links (it can take a minute)
+    get drawable() { return !!R.figuresDrawable; },
     // One frame. `o` is the ride: sway (-1..1, the bend's way), brace (0..1), knee (0..1), up (0..1, arms over the
     // head), tilt (radians the head is tipped down to look at the feet), fov (vertical, degrees), and the light:
     // window (0..1, a window passing over), green (0..1, the fluid's glow).
@@ -149,6 +157,6 @@ export async function createPipeBody({ look, sex, you, width, height }) {
       R.render({ eye, yaw, pitch, fov: o.fov }, light);
       return true;
     },
-    dispose() { try { R.dispose?.(); } catch { /* gone */ } canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); canvas.remove(); },
+    dispose() { try { R.dispose?.(); } catch { /* gone */ } if (!handed) canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); canvas.remove(); },
   };
 }

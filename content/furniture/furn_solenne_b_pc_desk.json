@@ -14,7 +14,11 @@
       "along": -1.61,
       "wall": "front"
     },
-    "spot_staff": true
+    "spot_staff": true,
+    "terminal": {
+      "drive": "net_drive_cyd",
+      "line": true
+    }
   },
   "hp": null,
   "hp_max": null,

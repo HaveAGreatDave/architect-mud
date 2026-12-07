@@ -1,0 +1,307 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "home_life_ps",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "ifFalse": "off_random",
+        "ifTrue": "home_idle",
+        "type": "condition"
+      },
+      "off_random": {
+        "branch_0": "have_life",
+        "branch_1": "go_home_off",
+        "branches": [
+          {
+            "weight": 1
+          },
+          {
+            "weight": 5
+          }
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_IN_ZONE",
+        "ifFalse": "check_work",
+        "ifTrue": "work_say",
+        "type": "condition"
+      },
+      "post_shift": {
+        "branch_0": "have_life",
+        "branch_1": "go_home_ps",
+        "branches": [
+          {
+            "weight": 1
+          },
+          {
+            "weight": 5
+          }
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "check_work",
+        "type": "action"
+      },
+      "work_wait": {
+        "next": "player_check",
+        "seconds": 60,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [],
+  "description": "Nineteen and new, and trying hard not to look it. Saffron took her in and lends her shoes. She practises her spins in the corridor at home until the neighbours bang on the wall.",
+  "dialogue_tree": {},
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a borrowed denim jacket",
+      "a white vest",
+      "a pleated skirt and borrowed heels",
+      "a pink bra and briefs"
+    ],
+    "figure": {
+      "bottoms": false,
+      "cut": "bomber",
+      "fabric_legs": "denim",
+      "fabric_top": "plain",
+      "gear": false,
+      "hat": false,
+      "legs": [
+        60,
+        60,
+        70
+      ],
+      "scarf": false,
+      "shirt": [
+        240,
+        240,
+        240
+      ],
+      "shoes": [
+        220,
+        200,
+        210
+      ],
+      "top": [
+        80,
+        110,
+        160
+      ]
+    },
+    "mis_requires_zone_flag": "mis_ok",
+    "mis_willing": true,
+    "parley": {
+      "circle": [
+        "npc_cherry_bartender",
+        "npc_cherry_bouncer",
+        "npc_cherry_dancer_coco",
+        "npc_cherry_dancer_echo",
+        "npc_cherry_dancer_glory",
+        "npc_cherry_dancer_lux",
+        "npc_cherry_dancer_margaux",
+        "npc_cherry_dancer_mink",
+        "npc_cherry_dancer_nova",
+        "npc_cherry_dancer_opal",
+        "npc_cherry_dancer_peaches",
+        "npc_cherry_dancer_saffron"
+      ],
+      "deflect": [
+        "*leans in.* Sorry, the music. Say again?"
+      ],
+      "react": {
+        "ask_about:club": [
+          "It pays on the night and Deacon throws out the hands-y ones. That's the job."
+        ],
+        "ask_about:new": [
+          "Three weeks. Is it that obvious?"
+        ],
+        "ask_feeling": [
+          "Nervous. Good nervous."
+        ],
+        "farewell": {
+          "familiar": [
+            "Night, {name}."
+          ],
+          "stranger": [
+            "Bye, then."
+          ]
+        },
+        "flirt": [
+          "Tips go on the rail."
+        ],
+        "greet": {
+          "familiar": [
+            "{name}. Hi again."
+          ],
+          "hostile": [
+            "Not tonight."
+          ],
+          "stranger": [
+            "Oh! Hi."
+          ]
+        },
+        "insult": [
+          "Deacon's right there."
+        ],
+        "thank": [
+          "Course."
+        ]
+      },
+      "topics": {
+        "club": [
+          "club",
+          "this place",
+          "cherry pit",
+          "the pit",
+          "the cherry",
+          "cherries"
+        ],
+        "new": [
+          "new",
+          "first",
+          "started",
+          "how long"
+        ]
+      }
+    },
+    "personality": "stripper",
+    "stripper": true,
+    "work_variant": 15
+  },
+  "home_activities": [],
+  "home_zone": "zone_yards_tenement_u10_1",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_cherry_dancer_tilly",
+  "name": "Tilly Okonkwo",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "sat": [
+      {
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "sun": [
+      {
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "thu": [
+      {
+        "from": 14,
+        "to": 20
+      }
+    ],
+    "tue": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "wed": [
+      {
+        "from": 20,
+        "to": 1
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_mq_cherry_floor"
+}

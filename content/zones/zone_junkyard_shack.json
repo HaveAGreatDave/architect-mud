@@ -9,7 +9,7 @@
   "bg_color": "#3a3026",
   "description": "A site shack on blocks, panelled in scrap and heated too hot by a bar fire. The counter is a scaffold board on two oil drums, worn pale where elbows land. Behind it, pigeonholes labelled in marker with part names and prices crossed out twice. A set of hanging scales. An open ledger. The window looks <b>west</b> over the yard. Out <b>east</b> to the gate.",
   "exits": {
-    "east": "zone_district_918_906",
+    "east": "zone_district_914_922",
     "north": "zone_util_junkyard",
     "west": "zone_junkyard_yard"
   },
@@ -24,7 +24,7 @@
       "name": "the high window",
       "visibility": 0.75
     },
-    "world_exit_zone": "zone_district_918_906"
+    "world_exit_zone": "zone_district_914_922"
   },
   "grid_x": 0,
   "grid_y": 0,
@@ -32,5 +32,5 @@
   "id": "zone_junkyard_shack",
   "map_id": "map_int_junkyard",
   "name": "Salvage Rites",
-  "parent_zone": "zone_district_918_906"
+  "parent_zone": "zone_district_914_922"
 }

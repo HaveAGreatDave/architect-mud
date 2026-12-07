@@ -50,14 +50,15 @@ goes silent for want of it.
 Measured by `hockey-render.mjs` at 48 kHz: the peak before the bus, how long it stays within 50 dB of
 that peak, and its spectral centroid around the peak. Priority is out of 10.
 
-**A. Puck on stick.** A high inharmonic transient (2.9 kHz carrier, 1.41 modulator, index 1.6–2.6 gone
-in 8 ms, falling 9% in pitch), a knock of body under it (520 Hz), and 6–9 ms of noise.
+**A. Puck on stick.** A dry "chk", not a "tink": a broad 11–16 ms burst of noise at 3 kHz, a scuff of
+lower noise (1.7 kHz sweeping to 1.2) trailing off it, and a dull knock (380 Hz) under both. Nothing
+pitched sits above 600 Hz, so it never rings. The pass and the dribble are built the same way.
 
 | Patch | Priority | Peak | Length | Centroid |
 |---|---|---|---|---|
-| `hk-puck-stick-light` | 3 | 0.25 | 30 ms | 3.6 kHz |
-| `hk-puck-stick` | 4 | 0.37 | 37 ms | 3.0 kHz |
-| `hk-puck-stick-hard` | 5 | 0.37 | 45 ms | 2.6 kHz |
+| `hk-puck-stick-light` | 3 | 0.18 | 36 ms | 2.8 kHz |
+| `hk-puck-stick` | 4 | 0.20 | 42 ms | 2.1 kHz |
+| `hk-puck-stick-hard` | 5 | 0.27 | 49 ms | 1.6 kHz |
 
 **B. Puck on the boards.** A short low thump (160 to 115 Hz), a hollow knock (560 Hz with a 2:1
 modulator, so odd harmonics), a wooden crack (1.85 kHz, ratio 1.73), a breath of noise. The resonance is

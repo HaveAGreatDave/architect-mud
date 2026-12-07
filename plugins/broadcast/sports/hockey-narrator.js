@@ -678,6 +678,10 @@ export function narrate(ctx) {
     const lead = [ctx.lore.home?.[0], ctx.lore.away?.[0]].filter(Boolean).sort((a, b) => b.p - a.p)[0];
     if (tellLore(lead, preBug)) preGameLines++;
   }
+  // the season's storyline about either club (sports/highlight-show.js), the same one the show tells
+  // what the show knows (sports/highlight-show.js boothSegments): tonight's story and a leader on the ice
+  const boothSay = (lines, sb) => { for (const l of lines || []) { say(l.text, {}, sb, l.graphic || null); } return (lines || []).length; };
+  preGameLines += boothSay(ctx.booth?.pre, preBug);
 
   // ── the game ──────────────────────────────────────────────────────────────
   // A penalty puts a clock on the ice that nothing else tracks: the sim tells us a
@@ -753,6 +757,8 @@ export function narrate(ctx) {
     if (per.section !== '3rd') {
       const first = per.section === '1st' ? away.name : home.name, other = first === home.name ? away.name : home.name;
       if (tellLore(nextLore(first) || nextLore(other), sb)) said++;
+      // around the league in the first break, somebody else's story and the next game in the second
+      said += boothSay(ctx.booth?.breaks?.[per.section === '1st' ? 0 : 1], sb);
     }
     // The break is six and a half minutes (hockey-pacing.js), so the booth has more to get through
     // than the period. After the 3rd there may be no break, only the sign-off.
@@ -1436,6 +1442,8 @@ export function narrate(ctx) {
   // it. It stands in for the colour man's last word; a final has the Cup celebration instead.
   const boothEnd = !ws && !!ctx.desk?.('booth_end', 'end', finalBug);
   if (!boothEnd && !(ws && winName && ctx.xpick)) colour('colour.final', finalTok, null, finalBug);
+  // what tonight did to the season's story, and the show that has the rest
+  if (!ws) boothSay(ctx.booth?.end?.(winName), finalBug);
   ctx.desk?.('close', 'end', finalBug);
   const outroId = ctx.lastId();
   say(pick(...(ws ? ['cup.outro', 'outro'] : ['outro'])), finalTok, finalBug, null, null, ws ? { song: 'ksab7_cup_close' } : null);

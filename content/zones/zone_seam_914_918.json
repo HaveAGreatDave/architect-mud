@@ -1,8 +1,12 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "Freezing fog rolls out from under the Frosthouse dock doors and settles knee-deep in the street.",
+    "A sheet of ice slides off a pipe on the Frosthouse wall and smashes in the road.",
+    "The compressors inside the Frosthouse thud, steady as a pulse."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Open grassland quietly reclaiming old ground, seedheads nodding over the buried kerb of a road that used to matter. Insects drone. The horizon wobbles in the heat.",
+  "description": "Clinker Street outside the Frosthouse gate. A steel door in a concrete wall, a call button and a stencilled board of shift times. The condenser fans on the roof roar day and night. The street runs on east into the arena's yard.",
   "exits": {
     "east": "zone_district_914_918",
     "north": "zone_seam_914_917",
@@ -10,14 +14,16 @@
     "west": "zone_district_913_918"
   },
   "flags": {
-    "district": "wasteland",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "street_life": true,
+    "terrain": "road"
   },
   "grid_x": 914,
   "grid_y": 918,
   "grid_z": 0,
   "id": "zone_seam_914_918",
   "map_id": "map_world",
+  "name": "Clinker Street",
   "parent_zone": null
 }

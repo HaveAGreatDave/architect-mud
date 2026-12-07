@@ -105,12 +105,6 @@ body.bigscreen #room-stage .rs-bar, body.bigscreen #room-stage .rs-tip { display
 }
 /* gone once clicked or after 30 seconds (room-stage.js) */
 #room-stage .rs-tip.rs-tip-gone { display: none; }
-/* a note thrown at a dancer (room-stage.js throwCash): green paper with the credit sign on it */
-#room-stage .rs-note {
-	position: absolute; z-index: 5; width: 26px; height: 13px; border-radius: 2px; pointer-events: none;
-	background: linear-gradient(180deg, #8fd08a, #4f9a52); border: 1px solid #2f6a33; color: #1d3f20;
-	font: bold 0.75rem/0.75rem var(--rs-font); text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,0.4);
-}
 #room-stage .rs-hover {
 	position: absolute; z-index: 7; padding: 3px 8px; border-radius: 4px; pointer-events: none; white-space: nowrap;
 	background: var(--rs-panel); color: var(--text); border: 1px solid var(--border); font: 0.8125rem var(--rs-font);
@@ -391,7 +385,6 @@ body:has(#dialogue-panel.active) #room-stage :is(.rs-card, .rs-tip) { display: n
 #room-stage .rs-knob-cap { background: radial-gradient(circle at 45% 35%, var(--bg3), var(--bg2) 54%, transparent 55%), repeating-conic-gradient(var(--bg3) 0 6deg, var(--bg2) 6deg 12deg); box-shadow: inset 0 0 0 1px var(--border); }
 #room-stage .rs-knob-cap i, #room-stage .rs-knob.pilot .rs-knob-cap i { background: var(--accent); box-shadow: none; }
 #room-stage .rs-firehud:not(.rs-lighthud) .rs-fire-lbl { font: 600 0.75rem var(--font-mono); letter-spacing: 0; color: var(--accent); text-shadow: none; }
-#room-stage .rs-note { background: var(--green); border-color: color-mix(in srgb, var(--green) 60%, var(--bg)); color: var(--bg); }
 
 /* the furniture card, condensed: one line, the name beside its actions, no REC strip; a click puts it away */
 #room-stage .rs-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; padding: 4px 8px; bottom: 36px; cursor: pointer; }

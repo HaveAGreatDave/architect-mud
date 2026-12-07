@@ -1,0 +1,30 @@
+{
+  "description": "Three induction hearths in brick housings, the doors glowing at the seams and the cooling pipes sweating.",
+  "flags": {
+    "aliases": [
+      "hearth",
+      "hearths",
+      "furnace",
+      "furnaces",
+      "doors"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        3,
+        2,
+        3
+      ],
+      "form": "tank",
+      "wear": 0.9
+    },
+    "spot": {
+      "along": 11,
+      "wall": "left"
+    }
+  },
+  "id": "furn_slagworks_hearth",
+  "name": "the hearths",
+  "object_type": "decoration",
+  "zone_id": "zone_slagworks_bays"
+}

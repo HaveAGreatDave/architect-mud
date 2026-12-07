@@ -1,0 +1,13 @@
+{
+  "name": "ring",
+  "version": "1.0.0",
+  "description": "Range in a fight for somebody fighting in text. Each text fighter stands in a range band (close, reach, short, far) to each enemy on them, changed by advance and retreat; a swing past the weapon's reach finds air, both ways, and an enemy out of reach closes in a band a step on the 1s tick. A pair with no entry is close, as every fight was before. Walkers in GLASS are streetfoes' and never enter it. RAM only.",
+  "commands": ["advance", "retreat", "range"],
+  "hooks": [],
+  "events": {
+    "emits": [],
+    "consumes": ["player.logout"]
+  },
+  "ticks": ["1s"],
+  "dependencies": []
+}

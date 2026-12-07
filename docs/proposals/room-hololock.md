@@ -54,7 +54,11 @@ They ride on `room_view` as `locks`, and go again as `room_locks` when one chang
 
 **Client.** [gl/room-lock.js](../../client/game/js/panels/gl/room-lock.js) builds the leaves and the reader apart from the room's mesh, so a lock giving costs no rebuild, and [gl/room.js](../../client/game/js/panels/gl/room.js) draws them on a layer of their own (`setLocks`). [room-lock.js](../../client/game/js/panels/room-lock.js) owns the rest: the doors' slide, the holograms, the card's verbs and the bypass.
 
-The hologram is a page, not a texture. Each frame the renderer projects the card's four corners and `quadMatrix` turns them into a `matrix3d`, so the words stay sharp and the buttons are real buttons. Furniture and people standing in front of it don't hide it, but it's hidden from behind its own plane (`face` on the panel) and by any wall on the plan between your eye and its door.
+The hologram is a page, not a texture. Each frame the renderer projects the card's four corners and `quadMatrix` turns them into a `matrix3d`, so the words stay sharp and the buttons are real buttons. The picture's depth can't hide a page, so `draw` hides it by hand: from behind its own plane (`face` on the panel), by any wall on the plan between the eye and its door (`roomSees`), and by furniture or a person across the line to any corner (`piecesBlock`, `peopleBlock`).
+
+**In GLASS** (one-world, `freelook-view.js owLockTick`, and the environment panel's `owEnvctlTick`) the eye is the camera the frame was drawn with (`st.drawnCam`, read by `owCardEye`), not where you stand: with the V camera backed up behind you, a card on the far side of the wall it stood against was tested from your head and showed through. The room's people are passed as the bodies, so they hide a card as they do on the Stage, and nothing is drawn while you arrange from above or the Pack's camera is up. `draw` takes the wall test from the eye (`L.local(eye)`) before the `at` it was given, which on the Stage is the same spot. (2026-12-05)
+
+**At a street door** the same lines come up on the street: [street-doors.md](../reference/street-doors.md#locked-doors).
 
 ## Checks
 

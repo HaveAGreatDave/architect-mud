@@ -147,12 +147,13 @@ export function createRinkCamera(W, { snap = false, from = null } = {}) {
   // NHL 96: high and steep, set back down the length behind the play, the width of the ice
   // across the screen. It leads the puck up or down the sheet and stops short of the end
   // boards, so a net is in the picture whenever the play is near it.
+  const awayNet = (lead, x, c) => (c.net != null && lead * (c.net - x) < 0 ? 0 : lead);
   function vertical(f, c, aspect) {
     const pitch = 0.98, cp = Math.cos(pitch), sp = Math.sin(pitch);
     // the width across: half of it over the depth at the look point fills the frame, pulled
     // back further on a narrow screen
     let dist = clamp((RW / 2 + 2) / (0.5 * Math.min(1, aspect / 1.25)) * 0.92, 70, 130);
-    const ax = f[0] + clamp(fv[0] * 0.5, -22, 22), ly = RW / 2 + (f[1] - RW / 2) * 0.25;
+    const ax = f[0] + awayNet(clamp(fv[0] * 0.5, -22, 22), f[0], c), ly = RW / 2 + (f[1] - RW / 2) * 0.25;
     // the net: the one a shot is going at, or the one whose zone the play is in
     let net = c.net != null ? c.net : null;
     if (net == null) for (const gx of GOAL_X) if (Math.abs(f[0] - gx) < 62) net = gx;
@@ -195,7 +196,9 @@ export function createRinkCamera(W, { snap = false, from = null } = {}) {
   function broadcast(f, c, aspect) {
     const low = api.view === 'low';
     // the action, led toward where it's going
-    const ax = f[0] + clamp(fv[0] * 0.75, -28, 28), ay = f[1] + clamp(fv[1] * 0.4, -9, 9);
+    // (never led away from the net a shot's coming at: a point man drifting back up the ice
+    // pulled the picture off the net he was about to shoot at)
+    const ax = f[0] + awayNet(clamp(fv[0] * 0.75, -28, 28), f[0], c), ay = f[1] + clamp(fv[1] * 0.4, -9, 9);
     let x0 = Math.min(f[0], ax) - 7, x1 = Math.max(f[0], ax) + 7;
     // the net: the one a shot is going at, or the one whose zone the play is in
     let net = c.net != null ? c.net : null;
@@ -265,9 +268,11 @@ export function createRinkCamera(W, { snap = false, from = null } = {}) {
     if (first || (snap && lastCut !== W.cam.cut)) {
       first = false; lastCut = W.cam.cut; Object.assign(cam, tg); for (const k of KEYS) vel[k].v = 0; fv = [0, 0];
     } else {
-      // a shot coming tightens the pan, so the net is in frame before the puck is away
-      const shot = W.cam.net != null;
-      for (const k of KEYS) cam[k] = smooth(cam[k], tg[k], vel[k], k === 'lx' && shot ? 0.38 : TIME[k], dt, k === 'lx' ? 140 : k === 'dist' ? 60 : Infinity);
+      // a shot coming tightens the pan and the pull-back together, so the net is in frame before
+      // the puck is away (with the pan alone quick, a shot from the point a second after the
+      // cue went while the camera was still close in on the puck, the net out of frame)
+      const shot = W.cam.net != null, quick = { lx: 0.38, dist: 0.45, pitch: 0.45 };
+      for (const k of KEYS) cam[k] = smooth(cam[k], tg[k], vel[k], shot && quick[k] ? quick[k] : TIME[k], dt, k === 'lx' ? 140 : k === 'dist' ? 60 : Infinity);
     }
     // the viewer changing the view is a cut; a fight's swing round (`want`) is eased
     const yawT = want() === 'vertical' ? 1 : 0;

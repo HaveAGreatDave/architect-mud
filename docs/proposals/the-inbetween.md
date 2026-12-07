@@ -57,6 +57,13 @@ The attendant is a machine, built on the close-up figure's own skeleton so he pl
 - **Chrome anywhere.** A chrome figure gets a plain mirror scene from `figurePeople`, so he's chrome on the Room Stage and in the Figure Lab too; GLASS fills in what he reflects.
 - **The talk camera frames him** (`freelook-view.js` `closeupWhere`): a close-up figure isn't one of the crowd's records, so the talk camera used to leave the camera where it was.
 
+### As built: the door onto the Lattice (2026-12-05)
+
+- **The way through is as wide as it's drawn.** A void room's doorway defaults to 2 m (`building-graph.js VOID_DOOR_W`), the inside of the frame `gl/room-void.js` draws. At the default door's 0.9 m, the strip you could walk was half a metre inside a 2.4 m opening, and you stopped on a jamb you couldn't see.
+- **The jambs funnel you** (`freelook-view.js voidFunnel`): walking at the wall near the opening, a step the jamb stops is turned along the wall toward the middle.
+- **Through it, you keep walking** (`owArrive` with `walked`): you're stood just inside the next cube as far across as you went through, facing the way you were. It used to stand you on the centre line and turn you to the middle, which read as a snag.
+- **The dark gets out** (`veil` and `fog` in `gl/room-void.js`): in place of a flat black sheet, thin tendrils of smoke curl out of the opening's edge past the jambs and lintel, streaks of black creep out over the white floor, and strands of it come out of the opening and wind off into the room, broadening and thinning as they go, the low ones along the floor, the high ones rising. A strand is a ribbon along the path one curl of smoke takes (`WISP_VS`); the edge and floor streaks are ridges of warped noise. All of it is worked out from the clock in the shaders.
+
 ### As built: the arrival slowed and heard (2026-11-28)
 
 - **One pace for all of it.** `cine-cam.js ARRIVAL_PACE` (1.5) stretches every time in the arrival: the shots, the attendant's wake and greeting, the room's strikes and print (`gl/room-void.js` runs its build clock that much slower; the white handed over by the cold open still lifts in 1.2 s), and the podium's print sweep (`room-podium.js SWEEP_S`). The server's hold on the interface question (`plugins/prologue ARRIVAL_HOLD_MS`, 47 s) is set by hand to match; change it with the pace. The times written in the sections above are the build's own seconds.

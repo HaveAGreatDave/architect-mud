@@ -215,7 +215,7 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
     print: fg?.print || '', badge: !sculpt || !fg?.hat_badge ? 0 : HAT_BADGES.includes(fg.hat_badge) ? HAT_BADGES.indexOf(fg.hat_badge) + 1 : HAT_CLUB,
     badgeClub: sculpt && fg?.hat_badge && !HAT_BADGES.includes(fg.hat_badge) ? { name: String(fg.hat_badge), sport: fg.hat_badge_sport || 'baseball' } : null,
     // a cap's front panels and the underside of its brim in their own colours (hat_front, hat_under), or -1 for none
-    hatF: new Float32Array(sculpt && fg?.hat_front ? c(fg.hat_front) : [-1, -1, -1]), hatU: new Float32Array(sculpt && fg?.hat_under ? c(fg.hat_under) : [-1, -1, -1]), tat: fg?.tat || 0, tatCol: new Float32Array(c(fg?.tat_ink || [12, 12, 16])), mut: ml.paint, mutCol: new Float32Array(c(fg?.mut_accent ?? pickOf(MUT_ACCENT, 69))), key: { cut: f.cut, style, level, gear, body: bodyM, sculpt, head: sculptHead, ...(sculpt && level === 'hd' ? { faceHd: true } : {}), ...(sculpt && fg?.tune ? { tune: String(fg.tune) } : {}), ...(sculpt && fg?.mis ? { mis: String(fg.mis) } : {}), ...(sculpt && fg?.shape ? { shape: String(fg.shape) } : {}), spikes: sculpt ? Math.round(Math.max(0, Math.min(1, +fg?.spikes || 0)) * 10) / 10 : 0, build, weight, beard: fl.beardMesh, prop: sculpt ? propKey(fg?.props) : '', bust: !sculpt ? null : fg?.bust ?? (soft ? Math.round((0.15 + 0.7 * R(70)) * 10) / 10 : null), groin: sculpt && (globalThis.__figureMature || (!soft && fg?.wear?.legs === false)) ? (soft ? 'f' : 'm') : '', ...wardrobe, ...(sculpt && fg?.glasses ? { specs: 1 } : {}), ...(sculpt && fg?.chain ? { chain: 1 } : {}), ...(sculpt && typeof fg?.slung === 'string' && fg.slung ? { slung: fg.slung } : {}), ...(sculpt && +fg?.fan > 0 ? { fan: Math.round(Math.min(1, +fg.fan) * 10) / 10 } : {}), ...(sculpt && ['steeltoe', 'sandal', 'sandal_flat', 'dress', 'trainer'].includes(fg?.boots) ? { boots: fg.boots } : sandalFor(sculpt && soft && fg?.boots !== false, f.cut, wr, R(77))), ...(sculpt && (fg?.apron === 'bib' || fg?.apron === 'waist') ? { apron: fg.apron } : {}), ...(sculpt && fg?.wear ? { wear: fg.wear } : {}), def: !sculpt ? null : fg?.muscle != null ? Math.round(Math.max(0, Math.min(1, +fg.muscle)) * 10) / 10 : soft ? 0.5 : null, butt: !sculpt ? null : fg?.butt ?? (soft ? Math.round((0.15 + 0.75 * R(71)) * 10) / 10 : null) }, neck: fg?.neckline || null, slit: fg?.slit || null, age, col, beardA: fl.beardA, beardB: fl.beardB, faceV: new Float32Array([fg?.brow ?? (soft ? 0.5 : 0.75 + 0.55 * R(48)), fg?.mouth ?? 0.88 + 0.22 * R(49), fg?.beard ?? fl.stubble * (0.8 + 0.4 * R(51)), soft ? 1 : 0]), smile: fg?.smile || 0, trim: new Float32Array(fg?.trim ? c(fg.trim) : [0.02, 0.02, 0.02]), tie: new Float32Array(fg?.tie ? c(fg.tie) : [-1, -1, -1]), surf, fab, gloves: gear.gloves, glove: new Float32Array(glove),
+    hatF: new Float32Array(sculpt && fg?.hat_front ? c(fg.hat_front) : [-1, -1, -1]), hatU: new Float32Array(sculpt && fg?.hat_under ? c(fg.hat_under) : [-1, -1, -1]), tat: fg?.tat || 0, tatArt: fg?.tat_art || 0, tatCol: new Float32Array(c(fg?.tat_ink || [12, 12, 16])), mut: ml.paint, mutCol: new Float32Array(c(fg?.mut_accent ?? pickOf(MUT_ACCENT, 69))), key: { cut: f.cut, style, level, gear, body: bodyM, sculpt, head: sculptHead, ...(sculpt && level === 'hd' ? { faceHd: true } : {}), ...(sculpt && fg?.tune ? { tune: String(fg.tune) } : {}), ...(sculpt && fg?.mis ? { mis: String(fg.mis) } : {}), ...(sculpt && fg?.shape ? { shape: String(fg.shape) } : {}), spikes: sculpt ? Math.round(Math.max(0, Math.min(1, +fg?.spikes || 0)) * 10) / 10 : 0, build, weight, beard: fl.beardMesh, prop: sculpt ? propKey(fg?.props) : '', bust: !sculpt ? null : fg?.bust ?? (soft ? Math.round((0.15 + 0.7 * R(70)) * 10) / 10 : null), groin: sculpt && (globalThis.__figureMature || (!soft && fg?.wear?.legs === false)) ? (soft ? 'f' : 'm') : '', ...wardrobe, ...(sculpt && fg?.glasses ? { specs: 1 } : {}), ...(sculpt && fg?.chain ? { chain: 1 } : {}), ...(sculpt && typeof fg?.slung === 'string' && fg.slung ? { slung: fg.slung } : {}), ...(sculpt && FIGURE_CUTS[f.cut]?.top.hem < 0.81 && (fg?.tear || fab[FIG_SLOT.top] === FIG_FABRIC.rag) ? { tear: 1 + Math.floor(R(81) * 4) } : {}), ...(sculpt && +fg?.fan > 0 ? { fan: Math.round(Math.min(1, +fg.fan) * 10) / 10 } : {}), ...(sculpt && ['steeltoe', 'sandal', 'sandal_flat', 'dress', 'trainer'].includes(fg?.boots) ? { boots: fg.boots } : sandalFor(sculpt && soft && fg?.boots !== false, f.cut, wr, R(77))), ...(sculpt && (fg?.apron === 'bib' || fg?.apron === 'waist') ? { apron: fg.apron } : {}), ...(sculpt && fg?.wear ? { wear: fg.wear } : {}), def: !sculpt ? null : fg?.muscle != null ? Math.round(Math.max(0, Math.min(1, +fg.muscle)) * 10) / 10 : soft ? 0.5 : null, butt: !sculpt ? null : fg?.butt ?? (soft ? Math.round((0.15 + 0.75 * R(71)) * 10) / 10 : null) }, neck: fg?.neckline || null, slit: fg?.slit || null, age, col, beardA: fl.beardA, beardB: fl.beardB, faceV: new Float32Array([fg?.brow ?? (soft ? 0.5 : 0.75 + 0.55 * R(48)), fg?.mouth ?? 0.88 + 0.22 * R(49), fg?.beard ?? fl.stubble * (0.8 + 0.4 * R(51)), soft ? 1 : 0]), smile: fg?.smile || 0, trim: new Float32Array(fg?.trim ? c(fg.trim) : [0.02, 0.02, 0.02]), tie: new Float32Array(fg?.tie ? c(fg.tie) : [-1, -1, -1]), surf, fab, gloves: gear.gloves, glove: new Float32Array(glove),
     wild, grit: sculpt ? gritOf(R, fg, soft) : 0, mark: Math.floor(R(43) * 4), markCol: new Float32Array(c(pickOf(WILD.mark, 44))), wrapCol: new Float32Array(c(pickOf(WILD.wrap, 45))),
     face: new Float32Array([f.face?.layout ?? 0, sculpt && !soft ? 0 : f.face?.makeup ?? 0, cutPaint(style), rand(id)(5) * 50]),
     lip: new Float32Array(sculpt ? skin.map((v, j) => v * [0.8, 0.6, 0.55][j]) : c(f.face?.lip || f.skin)), lipstick: new Float32Array(c(f.face?.lipstick || f.skin)), iris: new Float32Array(c(f.face?.iris || [60, 40, 30])),
@@ -1001,10 +1001,44 @@ function idlePlan(id, kind, t, feel = 0, pair = null, day = null) {
   const g = mb && MOMENT_GAZE[mb.move], gk = g ? Math.sin(Math.PI * Math.min(1, pb * 1.15)) : 0;
   return { ...p0, a: ma ? momentClip(ma.move, ma.side, ma.size, sit) : p0.a, pa: ma ? 1 : p0.pa, b: cb || p0.b, pb, gaze: g && gk > 0.05 ? [g[0] * (mb.side === 'R' ? -1 : 1) * gk, g[1] * gk] : null };
 }
+// ── DANCING TO THE MUSIC ──────────────────────────────────────────────────────────────────────────────────────────
+// A dance clip lasts a whole number of the club's beats (DANCE_BEAT), so it's played off a dance clock that counts the
+// music's beats instead of the wall clock: with a track in the music slot and its beat found (AudioEngine.musicBeat),
+// a beat of the clip is a beat of the track, at the track's tempo. The clock never jumps: it eases its speed to the
+// track's and pulls its phase onto the nearest beat at no more than DANCE_PULL faster or slower, so somebody already
+// dancing catches the beat over a second or two, and with no music it runs on at the clock's own speed.
+const DANCE_PULL = 0.25;
+const danceClk = { D: null, last: 0, rate: 1 };
+function danceClock(t) {
+  const C = danceClk;
+  if (C.D == null) { C.D = t; C.last = t; }
+  const dt = Math.min(0.1, Math.max(0, t - C.last));
+  if (!dt) return C.D;
+  C.last = t;
+  const B = typeof globalThis !== 'undefined' ? globalThis.AudioEngine?.musicBeat?.() : null;
+  C.rate += ((B ? B.bpm / (60 / DANCE_BEAT) : 1) - C.rate) * Math.min(1, dt * 2);
+  C.D += dt * C.rate;
+  if (B) {
+    let err = B.beat * DANCE_BEAT - C.D;
+    err -= Math.round(err / DANCE_BEAT) * DANCE_BEAT;
+    C.D += Math.max(-DANCE_PULL * dt, Math.min(DANCE_PULL * dt, err * 2 * dt));
+  }
+  return C.D;
+}
+// Somebody's own place on the beat, from their id: most are on it (up to 40 ms behind), some loose (60 to 120 ms), and
+// one in ten sloppy, a fifth of a beat late and drifting either side of that.
+function danceTime(t, id) {
+  const R = rand(id), kind = R(201), lag = kind < 0.7 ? 0.04 * R(202) : kind < 0.9 ? 0.06 + 0.06 * R(202) : (0.15 + 0.1 * R(202)) * DANCE_BEAT + 0.05 * Math.sin(t * (0.2 + 0.2 * R(203)) + 6 * R(204));
+  return danceClock(t) - lag;
+}
+// the clips that last a whole number of the club's beats: a dancer's, a punter's clap, a party's groove
+const onBeatClip = (c) => { const d = CLIP_DUR[c]; if (!d) return false; const n = d / DANCE_BEAT; return n >= 2 && Math.abs(n - Math.round(n)) < 1e-6; };
+
 function idlePlanOwn(id, kind, t, feel = 0, pair = null) {
   const own = ACTOR_IDLES[kind] || ACTOR_IDLES.stand, slot = ACTOR_IDLE_SLOT[kind] || IDLE_SLOT, R = rand(id), RP = pair ? rand(pair.key) : R;
   const band = feel && !NO_TEMP.has(kind) ? feelBand(feel) : 0, temp = band ? ACTOR_IDLES[(kind === 'sit' || kind === 'sitHome' ? TEMP_SIT : TEMP_IDLES)[band]] : null;
   const share = TEMP_SHARE[0] + (TEMP_SHARE[1] - TEMP_SHARE[0]) * Math.abs(feel);
+  if (ACTOR_ON_BEAT.has(kind)) t = danceTime(t, id);
   const u = (t + (ACTOR_ON_BEAT.has(kind) ? Math.floor(R(6) * 8) * 4 * DANCE_BEAT : RP(6) * slot)) / slot, n = Math.floor(u), f = u - n;
   const raw = (i, not = null) => {
     const j = ((i % 40) + 40) % 40, all = temp && R(130 + j) < share ? temp : own, list = not ? all.filter((c) => c[0] !== not) : all;
@@ -1157,7 +1191,9 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // (`seated` says so for a clip whose name doesn't: the stands' fans, gl/crowd-hd.js)
     const seated = lying || (body.seated ?? (plan ? plan.b : clip).startsWith('sit'));
     // the face: what they're saying, or what the clip does to it, and a blink every few seconds
-    const R0 = rand(body.id), M = o.key.sculpt ? withEffort(body.mouth) : null, cf = !o.key.sculpt ? null : plan ? actorClipFace(plan.b, plan.pb) : body.clip ? actorClipFace(clip, body.phase ?? t / dur) : null;
+    const R0 = rand(body.id), M = o.key.sculpt ? withEffort(body.mouth) : null, cf = !o.key.sculpt ? null : plan ? actorClipFace(plan.b, plan.pb) : body.clip ? actorClipFace(clip, body.phase ?? (onBeatClip(clip) ? danceTime(t, body.id) / dur : t / dur + rand(body.id)(3))) : null;
+    // (the face's phase is the pose's, below: a dancer's clips run on the club's beat, so her `air` off the floor read off
+    // plain time had her in the air at one point of a clip and her body at another)
     // the eyes settle on something for a couple of seconds, then flick to something else
     const look = Math.floor((t + R0(9) * 7) / (1.8 + 1.6 * R0(10))), gaze = body.gaze || plan?.gaze || [(R0(70 + (look % 24)) - 0.5) * 0.5, (R0(95 + (look % 24)) - 0.5) * 0.22];
     // their mood: how the brows, lids and mouth sit, and how often they blink (frightened, a lot; tired, hardly)
@@ -1175,29 +1211,33 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const poleHk = o.key.sculpt && +(body.height || body.figure?.height || 0) > 1 ? +(body.height || body.figure?.height) / FIGURE_CROWN : 1;
     const atPoleNow = !lying && (body.pole === true || /^pole/.test(body.manner || ''));
     const poleCloud = atPoleNow && figureBuilt(o.key) ? poleCloudOf(buildFigure(o.key)) : null;
-    const poleOpt = poleCloud ? { pole: { cloud: poleCloud, at: { x: 0, z: POLE.z / poleHk, r: POLE.r / poleHk, top: POLE.top / poleHk } } } : null;
+    const poleOpt = poleCloud ? { pole: { cloud: poleCloud, id: body.fade ?? body.id, t, at: { x: 0, z: POLE.z / poleHk, r: POLE.r / poleHk, top: POLE.top / poleHk } } } : null;
     // `arms` ({ L, R }: each arm its own clip, phase and weight, actor3d.js armsOver) rides with the turn
     const turn1 = poleOpt ? { ...(turn0 || {}), ...poleOpt } : turn0;
     const turn = body.arms ? { ...(turn1 || {}), arms: body.arms } : turn1;
     // (her hands close round it whether or not her figure's built yet: gl/figure-reach.js polePlan)
     const poleAt = atPoleNow ? { x: 0, z: POLE.z / poleHk, r: POLE.r / poleHk } : null;
-    const ph = body.phase ?? (clip.startsWith('walk') && body.walked !== undefined ? body.walked / actorStrideM(clip, turn ? turn.dir : 0) : t / dur + rand(body.id)(3));
+    const ph = body.phase ?? (clip.startsWith('walk') && body.walked !== undefined ? body.walked / actorStrideM(clip, turn ? turn.dir : 0) : onBeatClip(clip) ? danceTime(t, body.id) / dur : t / dur + rand(body.id)(3));
     // a change of clip (a new act at the head of a beat, or back to idling) eases over from the last pose
     // `blend` is a host's own mix of several ([[clip, phase, weight], …], actor3d.js actorSkinBlend): a fan in the stands
     const cur = mx || body.blend ? null : plan ? (plan.k > 0.5 ? { c: plan.b, p: plan.pb } : { c: plan.a, p: plan.pa }) : { c: clip, p: ph };
-    let xf = cur ? fades.get(body.id) : null;
+    // (`fade`: a body posed off another's id keeps its own ease, or the two swap clips every frame and both stick)
+    const fid = body.fade ?? body.id;
+    let xf = cur ? fades.get(fid) : null;
     if (cur) {
       if (!xf) xf = { c: cur.c, p: cur.p, from: null, t0: t };
       // `snap`: no ease (you, sat down: the eye is at the seat at once, and a body still stood there has it inside your chest)
       else if (xf.c !== cur.c) xf = { c: cur.c, p: cur.p, from: body.snap ? null : { c: xf.c, p: xf.p }, t0: t };
       else xf.p = cur.p;
-      fades.set(body.id, xf);
+      fades.set(fid, xf);
     }
     const fk = xf?.from ? Math.max(0, Math.min(1, (t - xf.t0) / fadeOf(xf.from.c, xf.c))) : 1, fe = fk * fk * (3 - 2 * fk);
     // `skin`: a body that brings its own bones (street-ragdoll.js, somebody knocked flying), in the frame placeOf
     // puts them in. Nothing plants their feet, turns their head or stands them in their build.
     const ragged = Array.isArray(body.skin);
-    let S0 = ragged ? body.skin : stance(mx ? actorSkinMix(mx.a, mx.pa, mx.b, mx.pb, mx.k) : body.blend ? actorSkinBlend(body.blend) : fk < 1 ? actorSkinMix(xf.from.c, xf.from.p, cur.c, cur.p, fe, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : plan ? actorSkinMix(plan.a, plan.pa, plan.b, plan.pb, plan.k, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : actorSkinAt(clip, ph, turn), o.key, seated ? 0.3 : 1);
+    // `posed`: a pose keyed by hand (client/shared/pose-keys.js, a beat's `pose`) as the actor rig's skin, stood in
+    // their build like any clip's frame
+    let S0 = ragged ? body.skin : stance(Array.isArray(body.posed) ? body.posed : mx ? actorSkinMix(mx.a, mx.pa, mx.b, mx.pb, mx.k) : body.blend ? actorSkinBlend(body.blend) : fk < 1 ? actorSkinMix(xf.from.c, xf.from.p, cur.c, cur.p, fe, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : plan ? actorSkinMix(plan.a, plan.pa, plan.b, plan.pb, plan.k, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : actorSkinAt(clip, ph, turn), o.key, seated ? 0.3 : 1);
     // a figure that stands hunched (flags.figure.hunch, radians: the In Between's attendant): leant from the small of the
     // back, its arms put back to hang as they did; `body.lean` more on top while it leans in over you (freelook-view.js
     // arrivalLean)
@@ -1329,11 +1369,14 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // (the rest of the lock, three links chained off the root's spring, each following the one before: figure-hd.js hairSway)
     const hairL = hairJ ? HAIR_LINKS.map((K, i) => linkOf(body.id + '|h' + (i + 2), body.id + (i ? '|h' + (i + 1) : '|h'), AX, AY, AZ, t, K, 0.35)) : null;
     const [hairJ2, hairJ3, hairJ4] = hairL || [null, null, null];
+    // a long coat's or skirt's panels: four springs round it, each hung off its thigh, and a link below each for the
+    // hem, so a stride kicks the front, the back trails, and a stop swings it all on past the legs (figure-hd.js coatSway)
+    const coat = coatOf(o.key, body.id, S0, drop, O, AX, AY, AZ, t, here);
     const nip = o.key.sculpt ? [...bustApex(o.key.bust ?? (softHead(o.key.head) ? 0.35 : 0), o.key.weight ?? null), ...nipK(o.key.mis)] : null;
     // (a chrome figure, flags.figure.chrome, is mirror on any screen: a plain scene here, which GLASS fills in with what it reflects)
     // her pole in the room for the shader's press ([x, z, r, foot, top], gl/figure-hd.js uPole)
     const poleRec = atPoleNow ? [O[0] + AZ[0] * POLE.z, O[2] + AZ[2] * POLE.z, POLE.r, O[1] - 0.02, O[1] + POLE.top] : null;
-    out.push({ ...(poleRec ? { pole: poleRec } : {}), ...(lens ? { lens } : {}), ...(body.wake != null ? { wake: Math.max(0, Math.min(1, body.wake)) } : {}), ...(body.figure?.chrome ? { chrome: { t } } : {}), key: o.key, rows, sway, jiggle, seatJ, groinJ, squeeze: cf?.squeeze || 0, hairJ, hairJ2, hairJ3, hairJ4, nip, flex: flexOf(SP), floor: O[1], print: o.print, badge: o.badge || 0, badgeClub: o.badgeClub, hatF: o.hatF, hatU: o.hatU, hands: blendHands(body.id, playing, arms.hands, t), hold: arms.hold, on: arms.on, plate: arms.plate ? toWorld(arms.plate.o) : null, knifeDown: arms.knifeDown, clip: playing, col: o.col, surf: o.surf, fab: o.fab, mut: o.mut || 0, mutCol: o.mutCol, tat: o.tat || 0, tatCol: o.tatCol, blink2: o.key.body?.head2 ? blinkOf(t + 1.7, R0) : 0, grit: o.grit || 0, face: o.face, lip: o.lip, lipstick: o.lipstick, iris: o.iris, faceV: o.faceV, age: o.age, smile: X ? Math.min(1, Math.max(o.smile, X.smile)) : o.smile, trim: o.trim, tie: o.tie,
+    out.push({ ...(poleRec ? { pole: poleRec } : {}), ...(lens ? { lens } : {}), ...(body.wake != null ? { wake: Math.max(0, Math.min(1, body.wake)) } : {}), ...(body.figure?.chrome ? { chrome: { t } } : {}), key: o.key, rows, sway, coat, jiggle, seatJ, groinJ, squeeze: cf?.squeeze || 0, hairJ, hairJ2, hairJ3, hairJ4, nip, flex: flexOf(SP), floor: O[1], print: o.print, badge: o.badge || 0, badgeClub: o.badgeClub, hatF: o.hatF, hatU: o.hatU, hands: blendHands(body.id, playing, arms.hands, t), hold: arms.hold, on: arms.on, plate: arms.plate ? toWorld(arms.plate.o) : null, knifeDown: arms.knifeDown, clip: playing, col: o.col, surf: o.surf, fab: o.fab, mut: o.mut || 0, mutCol: o.mutCol, tat: o.tat || 0, tatArt: o.tatArt || 0, tatCol: o.tatCol, ...(Array.isArray(body.tatWork) ? { tatWork: new Float32Array(body.tatWork) } : {}), blink2: o.key.body?.head2 ? blinkOf(t + 1.7, R0) : 0, grit: o.grit || 0, face: o.face, lip: o.lip, lipstick: o.lipstick, iris: o.iris, faceV: o.faceV, age: o.age, smile: X ? Math.min(1, Math.max(o.smile, X.smile)) : o.smile, trim: o.trim, tie: o.tie,
       expr: X ? [X.browIn, X.browUp, X.lid, X.frown] : null, sneer: X?.sneer || 0, expr2: X ? [X.browL || 0, X.browR || 0, X.squint || 0, X.smirk || 0] : null, wink: X ? [X.winkL || 0, X.winkR || 0] : null, beardA: o.beardA, beardB: o.beardB,
       mouthA: [Math.min(1, (M?.open ?? cf?.open ?? 0) + (X?.jaw || 0)), M?.wide ?? X?.wide ?? 0, M?.round ?? cf?.round ?? X?.round ?? 0], mouthB: [M?.press ?? X?.press ?? 0, M?.teeth ?? X?.teeth ?? 0, M?.tongue ?? 0], ...(X ? faceRigOf(X) : {}), blink: o.key.sculpt ? Math.max(blink, Math.min(0.32, Math.max(0, -eyes[1]) * 1.3)) : 0, faceUp: faceUpOf(o.key), chinLong: chinLongOf(o.key), realEye: o.key.sculpt && o.key.level === 'hd', gaze: eyes, gloves: o.gloves, glove: o.glove, neck: o.neck, slit: o.slit, wild: o.wild, mark: o.mark, markCol: o.markCol, wrapCol: o.wrapCol });
   }
@@ -1346,7 +1389,7 @@ export function figureLook(body, level = 'hd') {
   let o = lookOf(body.id, level, body.dress || '', !!body.sculpt, body.sex || '', body.figure || null, body.wear || null);
   if (body.facial) { const fl = facialLook(body.facial), fv = o.faceV.slice(); fv[2] = fl.stubble; o = { ...o, faceV: fv, beardA: fl.beardA, beardB: fl.beardB, key: { ...o.key, beard: fl.beardMesh } }; }
   const nip = o.key.sculpt ? [...bustApex(o.key.bust ?? 0, o.key.weight ?? null), ...nipK(o.key.mis)] : null;
-  return { key: o.key, nip, print: o.print, badge: o.badge || 0, badgeClub: o.badgeClub, hatF: o.hatF, hatU: o.hatU, col: o.col, surf: o.surf, fab: o.fab, mut: o.mut || 0, mutCol: o.mutCol, tat: o.tat || 0, tatCol: o.tatCol, grit: o.grit || 0, face: o.face, lip: o.lip, lipstick: o.lipstick, iris: o.iris, faceV: o.faceV, age: o.age, smile: o.smile, trim: o.trim, tie: o.tie,
+  return { key: o.key, nip, print: o.print, badge: o.badge || 0, badgeClub: o.badgeClub, hatF: o.hatF, hatU: o.hatU, col: o.col, surf: o.surf, fab: o.fab, mut: o.mut || 0, mutCol: o.mutCol, tat: o.tat || 0, tatArt: o.tatArt || 0, tatCol: o.tatCol, grit: o.grit || 0, face: o.face, lip: o.lip, lipstick: o.lipstick, iris: o.iris, faceV: o.faceV, age: o.age, smile: o.smile, trim: o.trim, tie: o.tie,
     expr: null, sneer: 0, beardA: o.beardA, beardB: o.beardB, mouthA: [0, 0, 0], mouthB: [0, 0, 0], blink: 0, faceUp: faceUpOf(o.key), chinLong: chinLongOf(o.key), realEye: o.key.sculpt && o.key.level === 'hd', gaze: [0, 0],
     gloves: o.gloves, glove: o.glove, neck: o.neck, slit: o.slit, wild: o.wild, mark: o.mark, markCol: o.markCol, wrapCol: o.wrapCol };
 }
@@ -1573,9 +1616,39 @@ function linkOf(key, prevKey, AX, AY, AZ, t, K, hold = 1) {
   return [0, 1, 2].map((r) => AX[r] * l[0] + AY[r] * l[1] + AZ[r] * l[2]);
 }
 const springs = new Map();
+// THE PANELS OF A LONG COAT (or a long skirt or dress). Its skirt hangs in four panels, front and back on each side,
+// each a spring hung off a point on its thigh halfway down the cloth, with a link below it (linkOf) for the hem. The
+// point goes with the leg, so a stride swings the panel over it and the one behind trails; the hem link follows its
+// panel's spring and not the body, so it arrives late and overshoots, and a stop sends it on past the legs. Soft
+// sideways and front to back, stiff up and down (`axis`): cloth hangs. Returns { s: [12 numbers, the four panels' lag
+// in room metres], h: [12, their hems'], hem (the hem's height in bind space) }, or null for anything that doesn't
+// hang below the thigh.
+const COAT_PANEL = { k: 40, c: 5.4, axis: [1, 0.3, 1], max: 0.11 }, COAT_HEM = { k: 28, c: 3.4, axis: [1, 0.3, 1], max: 0.19 };
+// front left, front right, back left, back right (x on the left is +)
+const COAT_PANELS = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+export function coatHem(key) {
+  const D = FIGURE_CUTS[key.cut] || FIGURE_CUTS.coat;
+  if (D.top.hem < 0.81) return D.top.hem;
+  const sk = !D.legs && FIGURE_BOTTOMS[key.bottoms || '']?.skirt;
+  return sk && sk.hem < 0.6 ? sk.hem : null;
+}
+function coatOf(key, id, S0, drop, O, AX, AY, AZ, t, here) {
+  if (!key.sculpt) return null;
+  const hem = coatHem(key);
+  if (hem == null) return null;
+  const yU = 0.93 - 0.5 * (0.93 - hem), s = [], h = [];
+  COAT_PANELS.forEach(([sx, sz], i) => {
+    const bone = yU > 0.5 ? (sx > 0 ? FIGURE_BONE.thighL : FIGURE_BONE.thighR) : (sx > 0 ? FIGURE_BONE.shinL : FIGURE_BONE.shinR);
+    const k = id + '|k' + i, a = bounceOf(k, at(S0[bone], [sx * 0.1, yU, sz * 0.11]), drop, O, AX, AY, AZ, t, COAT_PANEL, 1, here);
+    const b = linkOf(k + 'h', k, AX, AY, AZ, t, COAT_HEM, 1) || a;
+    s.push(...a); h.push(...b);
+  });
+  return { s, h, hem };
+}
 // Where somebody's head is pointed, eased per person so it turns rather than snaps: { y, p, t, on }.
 const heads = new Map();
 // Who notices the viewer: inside this many metres, and within this far round from straight ahead (radians).
+const DANCER_KINDS = new Set(['pole', 'floorwork', 'poleHot', 'floorHot']);
 export const NOTICE = { near: 3.2, arc: 1.7, yaw: 0.85, pitch: 0.35, rate: 3.5 };
 // The posed bones with the head (and a little of the chest) turned to look. The head follows the eyes'
 // wander a third of the way; a person awake and close by turns to the viewer most of the time, a few
@@ -1598,10 +1671,12 @@ function lookAround(S, body, kind, O, AX, AY, AZ, eye, gaze, t, att = null) {
   else if (eye && awake && !body.gaze) {
     const hy = body.pose === 'sit' ? 1.15 : 1.55, d = [0, 1, 2].map((r) => eye[r] - (O[r] + AY[r] * hy));
     const x = d[0] * AX[0] + d[1] * AX[1] + d[2] * AX[2], y = d[0] * AY[0] + d[1] * AY[1] + d[2] * AY[2], z = d[0] * AZ[0] + d[1] * AZ[1] + d[2] * AZ[2];
-    const flat = Math.hypot(x, z), yaw = Math.atan2(x, z), slot = 9 + 4 * R(11), keen = 0.45 + 0.4 * R(12);
+    // a dancer works the room: she finds your eye from further off and holds it most of the time
+    const dancer = DANCER_KINDS.has(kind);
+    const flat = Math.hypot(x, z), yaw = Math.atan2(x, z), slot = 9 + 4 * R(11), keen = dancer ? 0.85 : 0.45 + 0.4 * R(12);
     // whether they've the mind to look, this slot of their own clock
     const minded = R(110 + (Math.floor((t + R(13) * slot) / slot) % 30)) < keen;
-    if (flat < NOTICE.near && Math.abs(yaw) < NOTICE.arc && minded) {
+    if (flat < (dancer ? 7 : NOTICE.near) && Math.abs(yaw) < NOTICE.arc && minded) {
       on = true;
       ty = Math.max(-NOTICE.yaw, Math.min(NOTICE.yaw, yaw));
       tp = Math.max(-NOTICE.pitch, Math.min(NOTICE.pitch, Math.atan2(y, flat)));

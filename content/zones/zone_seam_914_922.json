@@ -1,23 +1,23 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_theme": "city",
   "color": "#b5744a",
-  "description": "Grass to the knee over ground that was outside the wall not long ago. Old tyre ruts run through it and stop.",
+  "description": "Rusted sidings behind Salvage Rites. Crushed car bales are stacked against its fence two high, and a grabber crane leans over them from the yard. The south wall is close behind.",
   "exits": {
-    "east": "zone_district_914_922",
     "north": "zone_seam_914_921",
     "south": "zone_seam_914_923",
     "west": "zone_district_913_926"
   },
   "flags": {
-    "district": "halcyon_fields",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 914,
   "grid_y": 922,
   "grid_z": 0,
   "id": "zone_seam_914_922",
   "map_id": "map_world",
+  "name": "The Sidings",
   "parent_zone": null
 }

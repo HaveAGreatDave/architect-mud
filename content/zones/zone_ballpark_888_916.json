@@ -1,14 +1,14 @@
 {
   "ambient_events": [],
   "ambient_theme": "urban",
-  "description": "A chrome tower of twenty-eight storeys with a plain glass door and a keypad. A sign on the door says deliveries go round the back, and there is no back.",
+  "description": "The second glasshouse on Yarrow Lane, the same square of curved glass and chrome. It's fogged to the waist inside, thick with tree ferns, and a waterfall comes down a mossy rock behind the door.",
   "exits": {},
   "flags": {
-    "building_name": "9 Yarrow Lane",
-    "building_type": "chrome_tower",
+    "building_name": "The Fern House",
+    "building_type": "fern_house_1_0",
     "district": "halcyon_fields",
     "entrance": "east",
-    "floors": 28,
+    "floors": 5,
     "is_building": true,
     "region_id": "region_coldwater"
   },
@@ -17,7 +17,6 @@
   "grid_z": 0,
   "id": "zone_ballpark_888_916",
   "map_id": "map_world",
-  "marker": "Y5",
-  "name": "9 Yarrow Lane",
+  "name": "The Fern House",
   "parent_zone": null
 }

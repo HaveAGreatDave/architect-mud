@@ -1,0 +1,8 @@
+{
+  "difficulty": 5,
+  "id": "scav_cut_rebar_scav_press_hoppers",
+  "item_id": "item_cut_rebar",
+  "max_qty": 1,
+  "table_id": "scav_press_hoppers",
+  "weight": 8
+}

@@ -209,6 +209,15 @@ const DEFAULT_KIND = { torso: 'shirt', legs: 'pants', feet: 'shoes', hands: 'glo
 
 const hexRgb = (h) => (typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : null);
 
+// The fight guard a weapon in the hand takes (actor3d.js guardPistol and the rest): its clip's name, or null for
+// bare fists, when the guard follows your stance instead. `it` is the worn weapon_hand Pack row. A taser, a stylus or
+// an energy gun is pointed like a pistol.
+const GUARD_OF_KIND = { knife: 'guardKnife', sword: 'guardSword', club: 'guardClub', flail: 'guardClub', pistol: 'guardPistol', longgun: 'guardRifle', lance: 'guardPistol' };
+export function weaponGuard(it) {
+  if (!it || it.slot !== 'weapon_hand' || !it.skill || it.skill === 'fists') return null;
+  if (it.skill === 'energy') return 'guardPistol';
+  return GUARD_OF_KIND[garmentOf(it).kind] || null;
+}
 // What the doll draws an item as: { kind, col, mat }. `it` is a Pack row ({ name, slot, layer, covers, skill }).
 export function garmentOf(it) {
   const name = String(it?.name || '').toLowerCase(), slot = it?.slot || '';

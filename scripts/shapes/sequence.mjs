@@ -12,6 +12,8 @@ import { autoShot, roleMark as markOfRole, GFX, FRAMES, MOVES, checkSequence, ch
 import { sampleGame } from '../../plugins/broadcast/sports/sample-game.js';
 import { momentFacts, boothCuts } from '../../plugins/broadcast/sports/facts.js';
 import { ENVIRONMENTS, applyDress, dressSet, dressAt, propPoint } from '../../client/shared/stage-dress.js';
+import { moodOfLine, moodOfSpeech } from '../../client/shared/npc-acts.js';
+import { trackFor } from '../../plugins/broadcast/sequences.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -180,6 +182,28 @@ const lk = Object.values(looked.broadcastGraph.nodes).filter((n) => n.look);
 if (lk.length !== 1 || lk[0].name !== 'Jules Vane' || lk[0].look.sex !== 'female' || !/coveralls/.test(lk[0].look.text) || looked.broadcastGraph.nodes[looked.broadcastGraph._start].next !== 'bsm_look_0') bad.push(`::cast looks: ${JSON.stringify(lk)}`);
 const looked2 = compileBsm('::actors\n@actor npc_frank\n@alias npc_frank FRANK\n@look FRANK male bald, a black leather jacket\n::endactors\nFRANK:\nHi.\nEND');
 if (!Object.values(looked2.broadcastGraph.nodes).some((n) => n.look && n.npc_id === 'npc_frank' && n.look.sex === 'male')) bad.push('@look in ::actors');
+// faces read off the words (npc-acts.js moodOfLine / moodOfSpeech): a stage direction's feeling lands on its
+// beat and on that person's next line; a shout is angry; a MOOD outranks the carried one
+for (const [line, want] of [['sighs.', 'tired'], ['glares at Nan.', 'angry'], ['laughs.', 'laughing'], ['folds her arms.', 'stern'], ['sips her tea.', null], ['starts the car.', null]]) if (moodOfLine(line) !== want) bad.push(`moodOfLine "${line}": ${moodOfLine(line)}, want ${want}`);
+for (const [line, want] of [['GET OUT OF MY HOUSE!', 'angry'], ['You what?!', 'surprised'], ['He is NOT coming.', null], ['Out!!', 'angry']]) if (moodOfSpeech(line) !== want) bad.push(`moodOfSpeech "${line}": ${moodOfSpeech(line)}, want ${want}`);
+const felt = sequenceFromBsm(compileBsm('::actors\n@actor npc_gil\n@alias npc_gil GIL\n@actor npc_dot\n@alias npc_dot DOT\n::endactors\nACTION npc_gil sighs.\nGIL:\nHe is coming at four.\nDOT:\nWHAT DO YOU MEAN FOUR!\nMOOD DOT smug\nACTION npc_dot laughs.\nDOT:\nFine.\nSCREEN main weather\nGIL:\nRight.\nEND'), { id: 'seq_f', set: 's' });
+const fb = felt.beats.map((b) => ({ say: b.say?.lines?.[0], face: b.face, screens: b.screens }));
+if (fb[0]?.face?.a !== 'tired' || fb[1]?.face?.a !== 'tired' || fb[2]?.face?.b !== 'angry' || fb[3]?.face?.b !== 'laughing' || fb[4]?.face?.b !== 'smug' || fb[5]?.screens?.main !== 'weather' || fb[4]?.screens) bad.push(`faces and screens off a script: ${JSON.stringify(fb)}`);
+const scr = compileBsm('SCREEN left off\nSCREEN middle weather\nEND');
+if (JSON.stringify(Object.values(scr.broadcastGraph.nodes).filter((n) => n.screens).map((n) => n.screens)) !== '[{"left":""}]' || scr._debug.unknownDirectives[0] !== 'SCREEN middle weather') bad.push(`SCREEN: ${JSON.stringify(scr.broadcastGraph.nodes)}`);
+// every direction track airs a real broadcast, and its every role is cast by name or npc id
+const tracks = new Map();
+for (const f of readdirSync(join(ROOT, 'content/media_graphics'))) { const r = JSON.parse(readFileSync(join(ROOT, 'content/media_graphics', f), 'utf8')); if (r.type === 'sequence') { const d = JSON.parse(r.content); if (d.airs) tracks.set(d.id, d); } }
+for (const t of tracks.values()) {
+  let bc = null;
+  try { bc = JSON.parse(readFileSync(join(ROOT, `content/media_broadcasts/${t.airs}.json`), 'utf8')); } catch { bad.push(`${t.id} airs ${t.airs}, which isn't a broadcast`); continue; }
+  for (const [r, v] of Object.entries(t.roles || {})) if (!v.label && !v.npc) bad.push(`${t.id}: role ${r} has no name or npc to find on the stage`);
+  if (!t.beats.some((b) => b.say?.lines?.length)) bad.push(`${t.id}: no spoken beats to follow`);
+  if (!bc.broadcast_graph) bad.push(`${t.id}: ${t.airs} has no script`);
+}
+if (!tracks.size) bad.push('no direction tracks (sequences with airs)');
+const tf = trackFor(new Map([['x', { type: 'sequence', content: JSON.stringify({ id: 'x', airs: 'bc_y', roles: {}, beats: [{ id: 'b1' }] }) }]]), 'bc_y');
+if (tf?.id !== 'x' || trackFor(new Map(), 'bc_y')) bad.push(`trackFor: ${JSON.stringify(tf)}`);
 if (actNamed('LENS') !== 'lens' || actNamed('sitback') !== 'sitBack' || actNamed('auto') || actNamed('nonsense')) bad.push('actNamed');
 
 if (bad.length) { for (const b of bad) console.error(`sequence: ${b}`); process.exit(1); }

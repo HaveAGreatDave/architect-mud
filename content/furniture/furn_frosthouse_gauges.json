@@ -1,0 +1,29 @@
+{
+  "description": "A board of dials and lamps along the north wall. Several dials are past the red line and have tape over them.",
+  "flags": {
+    "aliases": [
+      "gauges",
+      "gauge board",
+      "dials",
+      "board",
+      "lamps"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        4,
+        0.6,
+        2
+      ],
+      "form": "manifold"
+    },
+    "spot": {
+      "along": -6,
+      "wall": "front"
+    }
+  },
+  "id": "furn_frosthouse_gauges",
+  "name": "the gauge board",
+  "object_type": "decoration",
+  "zone_id": "zone_frosthouse_hall"
+}

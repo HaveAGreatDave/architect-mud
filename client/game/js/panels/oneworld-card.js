@@ -122,8 +122,10 @@ export function createOneWorldCard(root, onAct) {
       const k = piece && (acts.length || piece.lock) ? piece.id + acts.map((a) => a.verb + ':' + a.label).join() : '';
       shown = k ? piece : null;
       if (k === key) return;
-      // the card stays hidden for now: the floating brackets (oneworld-prompt.js) mark the target, and F/2-9 still work
-      key = k; el.hidden = true;
+      // the floating brackets (oneworld-prompt.js) mark the target; the card names it and lists every line it offers
+      key = k; el.hidden = !k;
+      // replay the slide-in for each new target
+      if (k) { el.classList.remove('ow-card-in'); void el.offsetWidth; el.classList.add('ow-card-in'); }
       nameEl.textContent = k ? piece.name || '' : '';
       actsEl.innerHTML = acts.slice(0, 9).map((a, i) => `<button type="button" data-i="${i}"><kbd>${i ? i + 1 : 'F'}</kbd>${esc(a.label)}</button>`).join('');
     },

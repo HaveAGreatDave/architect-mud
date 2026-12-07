@@ -1207,6 +1207,17 @@ export const DOWNTOWN_ARMS = {
         emitFlat(ctx, cam, [P(a[0], a[1], z + RAIL), P(b[0], b[1], z + RAIL), P(b[0], b[1], z), P(a[0], a[1], z)], railFill, alpha);
     };
     for (let n = SP.FIRST_PLATE; n <= SP.CROWN_FLOOR; n++) slab(SP.slabOf(n), T(SP.floorM(n)), n);
+    // The premium floors' balconies (SP.BALCONIES): a charcoal tray past the glass with a glass rail on its three open
+    // sides. The model's only; the rooms have none.
+    for (const [k, b] of SP.BALCONIES.entries()) {
+      const z = T(SP.floorM(b.floor)), [cx, cy] = F(T((b.x0 + b.x1) / 2), -T((b.n0 + b.n1) / 2));
+      draw3DBoxAt(ctx, cam, cx, cy, T((b.x1 - b.x0) / 2), z - ST, z - T(0.03), 'ty_solenne_slab_d', seed + 70 + k, night, alpha, true, eY, T((b.n1 - b.n0) / 2));
+      const P = (x, n, zz) => { const [wx, wy] = F(T(x), -T(n)); return [wx, wy, zz]; };
+      emitFlat(ctx, cam, [P(b.x0, b.n0, z - ST), P(b.x1, b.n0, z - ST), P(b.x1, b.n1, z - ST), P(b.x0, b.n1, z - ST)], 'rgb(30,31,34)', alpha);   // the soffit
+      const out = b.n0 < SP.BOX.n0 ? b.n0 : b.n1, inn = out === b.n0 ? b.n1 : b.n0;
+      for (const [a, c] of [[[b.x0, out], [b.x1, out]], [[b.x0, inn], [b.x0, out]], [[b.x1, inn], [b.x1, out]]])
+        emitFlat(ctx, cam, [P(a[0], a[1], z + RAIL), P(c[0], c[1], z + RAIL), P(c[0], c[1], z), P(a[0], a[1], z)], railFill, alpha);
+    }
     // The cyan corner (SP.ACCENT): two fins framing the box's south-west corner up the top of the tower and over the
     // roof deck's rail, so it reads from Marrow Street as Richmond Row's red does.
     { const A = SP.ACCENT, z0 = T(SP.floorM(A.from)), z1 = ROOF + T(A.over), cy = 'ty_solenne_cyan';

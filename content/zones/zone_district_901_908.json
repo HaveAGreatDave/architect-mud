@@ -1,22 +1,23 @@
 {
   "ambient_events": [],
-  "ambient_theme": "indoors",
+  "ambient_theme": "urban",
   "bg_color": "#3a3550",
   "color": "#e8e0ff",
-  "description": "A narrow shopfront with its entire stock argument in the window: three headless mannequins in overlapping coats, staged so the good one is at the back and you have to come inside to see it properly. The glass is clean, which on Cinder Lane is a statement. Lettered small in the bottom corner: ALTERATIONS WHILE YOU ARGUE. The door is west; Cinder Lane runs east.",
+  "description": "A sooty two-storey terrace next to The Cherry Pit. On the ground floor a dead shop sits under a roller shutter with a door beside it, and the door is the business. A tall narrow window in four panes runs up the right side from the pavement to the first floor, papered from the inside with tattoo flash and lit all night, so from the far pavement it's a strip of light on a dark building. Upstairs a neon heart with a dagger through it beats over TATTOO, and WALK INS under it points at the door. Over the shutter, in an outlined script somebody was paid well for: NO REGERTS. The door is west; Cinder Lane runs east.",
   "exits": {
     "east": "zone_district_902_908",
-    "west": "zone_drum_shop"
+    "west": "zone_regerts_stair"
   },
   "flags": {
-    "building_name": "Second Skin",
-    "building_type": "shop",
+    "building_name": "No Regerts",
+    "building_type": "tattooist",
     "district": "glasshouse",
     "entrance": "east",
     "facade": true,
+    "floors": 2,
     "is_building": true,
     "region_id": "region_coldwater",
-    "sign_trade": "CLOTHES",
+    "sign_trade": "TATTOOS",
     "world_exit_zone": "zone_district_902_908"
   },
   "grid_x": 901,
@@ -25,6 +26,6 @@
   "id": "zone_district_901_908",
   "map_id": "map_world",
   "marker": "SS",
-  "name": "Second Skin",
+  "name": "No Regerts",
   "parent_zone": null
 }

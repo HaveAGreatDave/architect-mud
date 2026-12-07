@@ -1,8 +1,8 @@
 {
-  "a": "zone_district_901_909",
+  "a": "zone_district_901_905",
   "b": "zone_furniture_store",
   "blocked": false,
-  "dir": "west",
+  "dir": "north",
   "id": "conn_district_901_909_west_3dko",
   "lockable": true,
   "one_way": false

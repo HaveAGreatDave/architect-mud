@@ -1,0 +1,37 @@
+{
+  "description": "A stage cut like a leaf off the left stem, green glass with its midrib and veins lit. Two poles on it, so two dancers share it, working the same crowd from either end.",
+  "flags": {
+    "interactions": [
+      "look"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        3,
+        1.4,
+        1
+      ],
+      "form": "leafstage",
+      "glow": "#5cff7e",
+      "poles": 2,
+      "tip": "left"
+    },
+    "spot": {
+      "at": [
+        2.4,
+        2.77
+      ],
+      "turn": 162
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_leaf",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the leaf",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

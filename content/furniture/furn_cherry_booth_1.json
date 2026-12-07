@@ -1,5 +1,5 @@
 {
-  "description": "A red vinyl booth against the wall, far enough from the stage that nobody watches you watching. The table's sticky and the seat sighs when you sit.",
+  "description": "A curved booth by the street door, a shell of black gloss round a small round table, buttoned oxblood leather inside and a line of pink light round its top. From here you see both cherries and the door, which is why the regulars want it.",
   "flags": {
     "interactions": [
       "sit"
@@ -7,15 +7,19 @@
     "look": {
       "arche": "bench",
       "dims": [
-        1.5,
-        0.7,
-        1.15
+        2.7,
+        2.1,
+        1.25
       ],
-      "form": "booth"
+      "form": "podbooth",
+      "glow": "#ffa63a"
     },
     "spot": {
-      "along": 7,
-      "wall": "right"
+      "at": [
+        5.35,
+        12.3
+      ],
+      "turn": -36
     }
   },
   "hp": null,

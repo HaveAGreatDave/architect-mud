@@ -1,0 +1,29 @@
+{
+  "description": "A crate on the floor, not stacked yet.",
+  "flags": {
+    "aliases": "crate,crates,box,boxes",
+    "look": {
+      "arche": "store",
+      "form": "crate",
+      "wear": 0.45,
+      "wood": "#665035"
+    },
+    "spot": {
+      "at": [
+        3.95,
+        10.2
+      ],
+      "turn": -12
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_crate_4",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a crate",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_interior"
+}

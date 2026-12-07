@@ -1,0 +1,14 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_floppy_disk",
+  "name": "floppy disk",
+  "tags": {
+    "description": "A 5.25-inch floppy in a paper sleeve, black and bendy, with a write-protect notch and a label nobody's written on yet. About 170 kilobytes, if you're careful with it. Put it in a computer's drive with INSERT.",
+    "floppy": true,
+    "misc": true
+  },
+  "type": "misc",
+  "value": 3,
+  "weight": 15
+}

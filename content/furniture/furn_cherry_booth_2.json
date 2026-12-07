@@ -1,5 +1,5 @@
 {
-  "description": "A red vinyl booth against the wall, far enough from the stage that nobody watches you watching. The table's sticky and the seat sighs when you sit.",
+  "description": "A curved booth tucked in beside the knot, black gloss outside and buttoned oxblood inside, with a little round table whose edge glows. You're close enough to the right stem to see the dancers' faces as they walk out.",
   "flags": {
     "interactions": [
       "sit"
@@ -7,15 +7,19 @@
     "look": {
       "arche": "bench",
       "dims": [
-        1.5,
-        0.7,
-        1.15
+        2.7,
+        2.1,
+        1.25
       ],
-      "form": "booth"
+      "form": "podbooth",
+      "glow": "#ffa63a"
     },
     "spot": {
-      "along": 8.7,
-      "wall": "right"
+      "at": [
+        -4,
+        3.25
+      ],
+      "turn": 153.81
     }
   },
   "hp": null,

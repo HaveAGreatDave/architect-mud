@@ -322,7 +322,10 @@ function wallsNear(zone) {
   // been keyed on the tile you are STANDING on, and the wall only ever named what
   // you put it on. Here those are the same zone, which is exactly what the room
   // line reads to word itself (describeTag).
+  // A room's wall takes paint only where its file says so (`flags.graffiti: true`): no graffiti
+  // indoors unless it was authorised. Any other interior offers no wall at all.
   if (zone?.flags?.is_interior || zone?.flags?.is_apartment) {
+    if (zone.flags.graffiti !== true) return [];
     return [{ dir: 'wall', id: zone.id, name: zone.name || 'the wall', side: null }];
   }
   const out = [];
@@ -885,6 +888,7 @@ function describeTag(zone) {
  */
 function roomTags(zoneId) {
   hydrate();
+  if (getZone(zoneId)?.flags?.graffiti !== true) return undefined;   // an old tag in a room that no longer allows paint stays hidden
   const t = zoneId ? tagOn(zoneId, zoneId) : null;
   if (!t) return undefined;
   return [{

@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "A high-ceilinged flat with a picture rail and a boarded-up fireplace. A kitchenette fills the old scullery. The sash window looks across Lever Lane at Salvage Rites. The lane is loud until two and busy again by six. The bathroom went with the back half when the flat was split.",
+  "description": "A high-ceilinged flat with a picture rail and a boarded-up fireplace. A kitchenette fills the old scullery. The sash window looks across Lever Lane at a vacant plot. The lane is loud until two and busy again by six. The bathroom went with the back half when the flat was split.",
   "exits": {
     "west": "zone_corbett_f4"
   },

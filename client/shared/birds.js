@@ -92,6 +92,10 @@ export const GOOSE_R = M(99);
 
 const smooth = (t) => { const x = t < 0 ? 0 : t > 1 ? 1 : t; return x * x * (3 - 2 * x); };
 const TAU = Math.PI * 2;
+// The climb-out: an ease-out, so a bird leaves the ground at speed. The approach keeps smoothstep, a flare.
+// ⚠ Never smoothstep the climb: its zero slope left flocks hanging a few metres up for seconds
+// after take-off, right where a player on foot stands.
+const lift = (t) => { const x = t < 0 ? 0 : t > 1 ? 1 : t; return x * (2 - x); };
 // Short way round; a raw subtraction across ±π spins the bird a full circle for one frame.
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -281,16 +285,17 @@ function wanderAt(f, t, sp, clear, span = 1) {
     const base = sp.roam ?? sp.r, k = radiusAt(clear, Math.atan2(oy, ox), base) / base;
     ox *= k; oy *= k;
   }
-  const bump = Math.min(smooth(tau / (RAMP_UP * secsN)), smooth((secs - tau) / (RAMP_DN * secsN)));
+  const bump = Math.min(lift(tau / (RAMP_UP * secsN)), smooth((secs - tau) / (RAMP_DN * secsN)));
   return { x: f.ax + ox, y: f.ay + oy, z: sp.z * bump, r: sp.r * bump, th: Math.atan2(oy, ox) };
 }
 
 // ⚠ The angle advances with the integrated radius ramp, so a flock climbs out nearly straight
-// instead of spinning on a tiny circle. Closed form: ∫smooth = x³ − x⁴/2 over each ramp.
+// instead of spinning on a tiny circle. Closed forms: ∫lift = x² − x³/3, ∫smooth = x³ − x⁴/2.
+const liftInt = (x) => { const c = x < 0 ? 0 : x > 1 ? 1 : x; return c * c - c * c * c / 3; };
 const rampInt = (x) => { const c = x < 0 ? 0 : x > 1 ? 1 : x; return c * c * c - 0.5 * c * c * c * c; };
-const SWEEP_TOTAL = 1 - RAMP_UP / 2 - RAMP_DN / 2;
+const SWEEP_TOTAL = 1 - RAMP_UP / 3 - RAMP_DN / 2;
 function sweepAt(t) {
-  const up = RAMP_UP * rampInt(t / RAMP_UP);
+  const up = RAMP_UP * liftInt(t / RAMP_UP);
   const mid = Math.max(0, Math.min(t, 1 - RAMP_DN) - RAMP_UP);
   const dn = t > 1 - RAMP_DN ? RAMP_DN * (0.5 - rampInt((1 - t) / RAMP_DN)) : 0;
   return (up + mid + dn) / SWEEP_TOTAL;
@@ -358,11 +363,11 @@ function circuitAt(f, t, clear, span = 1, now = null) {
       col = liveColumnNear(f.ax, f.ay, start, THERMAL_REACH, 0.2);
     }
     const c = col ? thermalAt(f, t, sp, col.cx, col.cy, col.r) : thermalAt(f, t, sp);
-    const bump = Math.min(smooth(t / RAMP_UP), smooth((1 - t) / RAMP_DN));
+    const bump = Math.min(lift(t / RAMP_UP), smooth((1 - t) / RAMP_DN));
     // ⚠ The shared ramp starts and ends on the anchor, which closes the cycle.
     return { x: f.ax + (c.x - f.ax) * bump, y: f.ay + (c.y - f.ay) * bump, z: c.z * bump, r: c.r * bump, th: c.th };
   }
-  const bump = Math.min(smooth(t / RAMP_UP), smooth((1 - t) / RAMP_DN));
+  const bump = Math.min(lift(t / RAMP_UP), smooth((1 - t) / RAMP_DN));
   // `turns` on the row is the laps a flight makes (plus 0-1): a soaring bird circles a thermal many times.
   const turns = (sp.turns ?? 1) + Math.floor(frac(f.ax * 7.7 + f.ay * 3.1) * 2);
   // A smaller circuit is flown with more laps, scaled by the flock's mean clearance (constant per
@@ -586,7 +591,24 @@ export function flockCentreAt(f, now, clear = null, opts = null) {
  * no map gets the same answer. ⚠ `turn` (rad per wall second) and `climb` (a gradient) come from
  * the same differencing as the heading; never re-derive them in the renderer.
  */
+// ⚠ THE LAST FEW ANSWERS KEPT PER FLOCK (2026-12-05). The renderer asks the same flock the same question more than once a
+// frame (the cull, the perch leg, the hunter's spot, the trail behind the leader): 16 of 41 calls a frame on the street at
+// Marrow were repeats. Keyed on the flock object, `now`, and the identities of `clear` and `opts`; a caller gets its own
+// copy, since the draw loop thins a state's `n` in place. `setFlockMemo(false)` turns it off.
+const STATE_MEMO = new WeakMap();
+let stateMemoOn = true;
+export function setFlockMemo(on) { stateMemoOn = !!on; }
 export function flockState(f, now, clear = null, opts = null) {
+  if (!stateMemoOn || !f || typeof f !== 'object') return flockStateOf(f, now, clear, opts);
+  let L = STATE_MEMO.get(f);
+  if (L) for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.now === now && e.clear === clear && e.opts === opts) return { ...e.r }; }
+  else STATE_MEMO.set(f, L = []);
+  const r = flockStateOf(f, now, clear, opts);
+  if (L.length >= 6) L.shift();
+  L.push({ now, clear, opts, r: { ...r } });
+  return r;
+}
+function flockStateOf(f, now, clear = null, opts = null) {
   const P = flightPhase(f, now, opts);
   const { u, period, span } = P;
 

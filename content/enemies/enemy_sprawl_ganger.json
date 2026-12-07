@@ -83,7 +83,14 @@
   "description": "A wiry Undermarket local in a patched jacket and a face like a closed door. Carries a ground-down shiv and the confidence of someone with nothing to lose and a crew nearby.",
   "dodge": 3,
   "faction": null,
-  "flags": {},
+  "flags": {
+    "engage_lines": [
+      "Wrong street, friend.",
+      "Nice jacket. Take it off slow.",
+      "You lost? You're about to be.",
+      "Pockets out. I'm not asking twice. I'm not really asking once."
+    ]
+  },
   "hit": 4,
   "hp_max": 26,
   "id": "enemy_sprawl_ganger",

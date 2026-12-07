@@ -114,7 +114,7 @@ uniform float uBias;      // how far a sample must be in front before it counts,
 uniform float uSlopeBias;
 uniform vec2 uTexel;
 out vec4 outColor;
-
+${BLUE_NOISE_GLSL}
 // A depth sample, as the camera-forward distance in tiles. Returns a huge number for the far plane
 // so the sky never occludes anything.
 float distAt(vec2 uv) {
@@ -152,7 +152,8 @@ void main() {
 
   // A per-pixel rotation of the kernel, so twelve fixed directions do not print twelve fixed bands
   // across every wall. The blur afterwards is what turns this back into a smooth term.
-  float h = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  // RENDER_TUNE.glBlueNoise: the shared blue noise, whose even grain the 4x4 blur takes out more cleanly.
+  float h = uBlueOn > 0.5 ? blueNoise(gl_FragCoord.xy) : fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   float ca = cos(h * 6.2831853), sa = sin(h * 6.2831853);
 
   // An orthonormal frame about N. ⚠ The seed axis must not be parallel to N, or the cross product
@@ -311,6 +312,8 @@ void main() {
 }`;
 
 import { declareProgram, takeWarm, compileShader } from './programs.js';
+import { blueNoiseLocs, applyBlueNoise } from './core/bluenoise.js';
+import { BLUE_NOISE_GLSL } from './core/glsl/bluenoise.js';
 
 
 function link(gl, vsrc, fsrc, bindPos) {
@@ -365,6 +368,7 @@ export function createSSAOLayer(gl, posLoc) {
     cy0: gl.getUniformLocation(aoProg, 'uCy0'), A: gl.getUniformLocation(aoProg, 'uA'),
     B: gl.getUniformLocation(aoProg, 'uB'), radius: gl.getUniformLocation(aoProg, 'uRadius'),
     bias: gl.getUniformLocation(aoProg, 'uBias'), texel: gl.getUniformLocation(aoProg, 'uTexel'),
+    blue: blueNoiseLocs(gl, aoProg),
   };
   const bl = { src: gl.getUniformLocation(blurProg, 'uSrc'), texel: gl.getUniformLocation(blurProg, 'uTexel') };
   if (!uDepthVP || !ao.depth || !ao.kernel) return null;
@@ -530,6 +534,8 @@ export function createSSAOLayer(gl, posLoc) {
       gl.uniform1f(ao.radius, opts.radius);
       gl.uniform1f(ao.bias, opts.bias);
       gl.uniform2f(ao.texel, 1 / W, 1 / H);
+      // null (RENDER_TUNE.glBlueNoise 0) keeps the old hash; { off } carries the frame's offset
+      applyBlueNoise(gl, ao.blue, opts.blue || null);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       // ── 3. AND THE NOISE OFF IT ──────────────────────────────────────────

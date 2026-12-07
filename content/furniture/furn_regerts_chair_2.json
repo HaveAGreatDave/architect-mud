@@ -1,0 +1,41 @@
+{
+  "description": "The other recliner, older, with a split in the vinyl taped over in black gaffer. It gets the walk-ins and the people who want a small heart somewhere nobody will see it.",
+  "flags": {
+    "aliases": "second chair,other chair,recliner",
+    "cosmetic_machine": {
+      "only": [
+        "tattoo",
+        "ink"
+      ],
+      "price": 60
+    },
+    "interactions": [
+      "examine",
+      "sit",
+      "lie",
+      "use"
+    ],
+    "look": {
+      "arche": "sofa",
+      "form": "tattoochair",
+      "tattoo": true
+    },
+    "spot": {
+      "at": [
+        -1,
+        2.1
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_regerts_chair_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the walk-in chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_regerts_stair"
+}

@@ -8,6 +8,7 @@ import { loadSettings } from '/shared/settings.js';
 // evaluation — see the note at the top of minimap-canvas.js.
 import { renderMinimapCanvas, hideCanvas, setAerial, setAerialPeers as canvasPeers } from './minimap-canvas.js';
 import { gridOk } from './minimap-cache.js';
+import { floorplanSvg, floorplanReady } from './minimap-floor.js';
 import { escapeHtml } from '../../../shared/dom.js';
 
 // Shared map state that outlives the retired full-screen popup: the overlay label
@@ -490,7 +491,8 @@ function wireMinimapDblClick() {
   if (_mmDblWired) return;
   _mmDblWired = true;
   document.addEventListener('dblclick', (e) => {
-    if (e.target?.closest?.('#minimap-grid, #minimap-grid-hud, #minimap-grid-mob')) _mapOpener();
+    // The HUD grid opens on a single tap (main.js); skip it here so it doesn't open twice.
+    if (e.target?.closest?.('#minimap-grid, #minimap-grid-mob')) _mapOpener();
   });
 }
 function wireMinimapZoom() {
@@ -1111,6 +1113,18 @@ export function renderMinimap(nodes, direction) {
   // The void has no tiles to draw, so the canvas stands down entirely.
   if (current.void_crossing) { hideCanvas(); renderCrossing(nodes, direction); return; }
   setMinimapCrossing(false);
+
+  // Inside a building with a baked plan (scripts/map/floorplan-bake.mjs): the floor as it is, not a cell per room.
+  floorplanReady(() => { if (_lastMinimapNodes) renderMinimap(_lastMinimapNodes, null); });
+  const floor = floorplanSvg(current);
+  if (floor) {
+    hideCanvas();
+    for (const id of ['minimap-grid', 'minimap-grid-mob', 'minimap-grid-hud']) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = floor;
+    }
+    return;
+  }
 
   if (mmCanvas) {
     try {

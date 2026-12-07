@@ -130,6 +130,13 @@ function pageLoads() {
     }),
   ]);
   loads.catch(() => { loads = null; });
+  // Then, once the camera has what it needs, what walking in the city needs: the room programs compiled (the same
+  // warm, by the same key, that freelook-view.js waits on before its first paint on foot), the interiors code and its
+  // mesh workers started, and the materials this browser's rooms used painted. Nothing here holds the camera.
+  loads.then(() => {
+    import('./panels/gl/programs.js').then((p) => p.warmScenes(['glass', 'room'])).catch(() => {});
+    import('./panels/room-interiors.js').then((m) => m.prepaintMaterials()).catch(() => {});
+  }).catch(() => {});
   return loads;
 }
 

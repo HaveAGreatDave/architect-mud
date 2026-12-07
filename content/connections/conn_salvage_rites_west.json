@@ -1,0 +1,9 @@
+{
+  "a": "zone_district_914_922",
+  "b": "zone_junkyard_shack",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_salvage_rites_west",
+  "lockable": false,
+  "one_way": false
+}

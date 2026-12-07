@@ -11,7 +11,7 @@ import { createCaption } from './tv-stage.js';
 
 const LINGER_S = 1.4;   // the last line's picture holds this long after its words
 
-export function createTvDesk(parent, { phone = false, feed = null, roll = null, inset = null, onFrame = null } = {}) {
+export function createTvDesk(parent, { phone = false, feed = null, roll = null, inset = null, onFrame = null, gl = null } = {}) {
   let host = null, player = null, loading = null, closeTimer = 0, pack = null, caption = null;
 
   async function ensurePlayer() {
@@ -22,7 +22,7 @@ export function createTvDesk(parent, { phone = false, feed = null, roll = null, 
       // the screen between the set's header and footer, over the sub-screen (#tv-gameday is 48)
       host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:49;background:#000;overflow:hidden`;
       parent.appendChild(host);
-      player = createSequencePlayer(host, { mode: 'cued', phone, feed, photo: starPhoto, onRoll: roll, onFrame: onFrame && (() => onFrame(host)) });
+      player = createSequencePlayer(host, { mode: 'cued', phone, feed, photo: starPhoto, onRoll: roll, onFrame: onFrame && (() => onFrame(host)), gl });
       if (!player) { host.remove(); host = null; } else caption = createCaption(host);
       return player;
     }).catch((err) => { console.error('[tv] the desk failed to load:', err); loading = null; return null; });
@@ -54,6 +54,8 @@ export function createTvDesk(parent, { phone = false, feed = null, roll = null, 
 
   return {
     overlay, close,
+    // the picture on GLASS's context while it's on screen (sequence-player.js texture()), for the wall TV's composite
+    texture: () => (host && host.style.display !== 'none' ? player?.texture?.() || null : null),
     get open() { return !!pack; },
     // the line that's being spoken, with the voice's own timing, for the mouth
     voice(name, trace, res) { if (pack) player?.voice(name, trace, res?.delay || 0); },

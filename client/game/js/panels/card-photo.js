@@ -337,9 +337,9 @@ export function archiPhoto(spec) {
 let studio = null;
 function studioRenderer() {
   studio ??= (async () => {
-    const [{ createRoomRenderer }, people, mesh, kit, best, deck] = await Promise.all([
+    const [{ createRoomRenderer }, people, mesh, kit, best, deck, { hostGL }, { readTarget }] = await Promise.all([
       import('./gl/room.js'), import('./gl/room-people.js'), import('./gl/ballpark-mesh.js'), import('./gl/beast-kit.js'),
-      import('./gl/bestiary.js'), import('../../../shared/archideck.js'),
+      import('./gl/bestiary.js'), import('../../../shared/archideck.js'), import('./gl/core/host.js'), import('./gl/core/present.js'),
     ]);
     // ⚠ ON THE PAGE, OFF THE SCREEN: the renderer sizes its buffer from the canvas's own layout size
     const canvas = document.createElement('canvas');
@@ -347,8 +347,12 @@ function studioRenderer() {
     // (twice the print's size, so the crop that finishes the framing stays sharp)
     canvas.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + ARCHI_W * 2 + 'px;height:' + ARCHI_H * 2 + 'px;pointer-events:none;';
     document.body.appendChild(canvas);
-    const R = createRoomRenderer(canvas, {});
+    // ⚠ ON GLASS'S CONTEXT WHEN THERE IS ONE (gl-core.md phase 6): the shot draws into a target there and is read back
+    // into `canvas` (a 2-D canvas then) after each render, so the copies below read it as before and no context is made
+    const lend = hostGL();
+    const R = (lend && createRoomRenderer(canvas, { gl: lend })) || createRoomRenderer(canvas, {});
     if (!R) { canvas.remove(); return null; }
+    if (R.gl) { const draw = R.render; R.render = (cam, light) => { const ok = draw(cam, light); if (ok && R.out) readTarget(R.gl, R.out, canvas); return ok; }; }
     people.preparePeople();
     return { R, canvas, people, mesh, kit, best, deck };
   })();

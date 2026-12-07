@@ -18,6 +18,7 @@
 //
 // The sim on the server decides everything. Nothing here can change a score.
 
+import { presentTarget } from './gl/core/present.js';
 import { cphlMark, cphlLockup } from './cphl-brand.js';
 import { addFullscreenButton, leaveFullscreen } from './view-fullscreen.js';
 import { addCommentaryButton } from './commentary-button.js';
@@ -108,6 +109,7 @@ export function createRinkView(host, opts = {}) {
   let capWho = 'Booth', anchorWho = '';
   let last = null, landed = true, raf = 0, lastFrame = 0, frameAvg = 0, acc = 0, mounted = false, speed = opts.speed || 1, kenComicOn = false;
   let W = null, D = null, R = null, ice = null, canvas = null, modsP = null, mods = null;
+  let glHost;   // opts.gl, resolved once (makeRenderer)
   const sfxAt = {};
   let costAvg = 0;
   let era = 0;   // counts clears, so work that was waiting on a load can tell it's been cleared
@@ -518,6 +520,8 @@ export function createRinkView(host, opts = {}) {
     W.alpha = acc / DT;
     if (R.lost) fallback();
     R.render(now);
+    // `opts.present` (gl-core.md phase 6 step 5): a rink on GLASS's context shown on its own canvas, the sidebar TV's
+    if (opts.present && glHost && R.out) presentTarget(glHost, R.out, canvas, { sizeDest: false });
     // the intermission board steps aside while the Ken Raven comic has the picture (rink/ken-comic.js)
     if (!!W.kenComic !== kenComicOn) { kenComicOn = !!W.kenComic; host?.querySelector('.gdr-rink')?.classList.toggle('gdr-kencomic', kenComicOn); }
     // `opts.onFrame` copies the picture while it's still in the drawing buffer (a WebGL canvas
@@ -572,7 +576,9 @@ export function createRinkView(host, opts = {}) {
       });
       return;
     }
-    const gl = wantGL ? mods.createArenaRenderer(canvas, hud, W, ice) : null;
+    // `opts.gl` (gl-core.md phase 6): another view's context (GLASS's, or a box's park's), maybe a function asked once
+    if (glHost === undefined) glHost = (typeof opts.gl === 'function' ? opts.gl() : opts.gl) || null;
+    const gl = wantGL ? mods.createArenaRenderer(canvas, hud, W, ice, { gl: glHost }) : null;
     R = gl || mods.createRenderer(canvas, W, ice);
     rung = 0; slow = quick = 0;
     if (camView) R.view = camView;
@@ -776,7 +782,7 @@ export function createRinkView(host, opts = {}) {
   }
   function startFly(v) {
     stopFly();
-    import('./gl/approach.js').then(({ createApproachRenderer, FLY }) => {
+    Promise.all([import('./gl/approach.js'), import('./gl/core/host.js')]).then(([{ createApproachRenderer, FLY }, { hostGL }]) => {
       const pic = host?.querySelector('.gdr-rink');
       if (!pic || fly || last?.type !== 'arrive') return;
       const cv = doc.createElement('canvas');
@@ -786,7 +792,7 @@ export function createRinkView(host, opts = {}) {
       const fit = () => { const k = Math.min(win?.devicePixelRatio || 1, 1.5); cv.width = Math.max(1, Math.round(pic.clientWidth * k)); cv.height = Math.max(1, Math.round(pic.clientHeight * k)); };
       fit();
       let R2 = null;
-      try { R2 = createApproachRenderer(cv, v); } catch (err) { console.warn('[rink] the fly-in would not build:', err && err.message); }
+      try { R2 = createApproachRenderer(cv, v, { gl: (glHost === undefined ? (typeof opts.gl === 'function' ? opts.gl() : opts.gl) : glHost) || hostGL() || null }); } catch (err) { console.warn('[rink] the fly-in would not build:', err && err.message); }
       if (!R2) { cv.remove(); return; }
       fly = { R: R2, cv, raf: 0, t0: win.performance.now(), at: null };
       const step = (now) => {
@@ -1009,6 +1015,8 @@ export function createRinkView(host, opts = {}) {
   }
 
   return {
+    // the rink's picture as a texture on `opts.gl` (top row last, a framebuffer's), or null when it draws on its canvas
+    parkTexture: () => (glHost && R?.out ? R.out.tex : null), parkSize: () => (glHost && R?.out ? [R.out.w, R.out.h] : null),
     // it calls `opts.onLive` when its game is live, so a TV's holding picture can wait for it (tv.js)
     tellsLive: true,
     apply, clear, rest, wake, setCaption, showIdle, showCard,

@@ -1,0 +1,29 @@
+{
+  "description": "Another army crate, its lid nailed down and its stencil gone grey.",
+  "flags": {
+    "aliases": "crate,crates,box,boxes",
+    "look": {
+      "arche": "store",
+      "form": "crate",
+      "wear": 0.55,
+      "wood": "#5e4a2e"
+    },
+    "spot": {
+      "at": [
+        4.3,
+        10.95
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_crate_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a crate",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_interior"
+}

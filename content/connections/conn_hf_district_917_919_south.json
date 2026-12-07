@@ -1,0 +1,9 @@
+{
+  "a": "zone_district_917_919",
+  "b": "zone_slagworks_office",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_hf_district_917_919_south",
+  "lockable": true,
+  "one_way": false
+}

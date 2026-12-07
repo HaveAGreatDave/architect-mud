@@ -12,6 +12,9 @@
 import { createFreeCam, freeCamHint, bindFreeCamPointer, bindFreeCamIdle } from './freecam.js';
 import { buildUnder, confine, nearestNode, STRIDE, ANNEX_Z } from './under-scene.js';
 import { loadCss } from '../../../shared/dom.js';
+import { hostGL } from './gl/core/host.js';
+import { presentTarget } from './gl/core/present.js';
+import { msaaTarget, target as glTarget } from './gl/core/target.js';
 
 const UNDER_CSS = await loadCss(new URL('./under-view.css', import.meta.url));
 
@@ -240,7 +243,11 @@ export function openUnderLook(ctx = {}) {
     + `<div class="ul-hint"></div><div class="ul-err"></div></div>`;
   const root = mount.querySelector('.ul-root');
   const canvas = root.querySelector('canvas');
-  const gl = canvas.getContext('webgl2', { antialias: true });
+  // ⚠ ON GLASS'S CONTEXT WHEN THERE IS ONE (gl-core.md phase 6): GLASS is paused behind the Under, so the Under draws
+  // on its context into a target and puts that on `canvas` (core/present.js); with no GLASS up, a context of its own.
+  const lend = hostGL();
+  const gl = lend || canvas.getContext('webgl2', { antialias: true });
+  let ms = null, out = null;
   if (!gl) { root.querySelector('.ul-err').textContent = 'This view needs WebGL2.'; return null; }
 
   const scene = buildUnder(ctx.tiles || [], ctx.gx || 0, ctx.gy || 0, ctx.annexes || []);
@@ -271,6 +278,11 @@ export function openUnderLook(ctx = {}) {
   const LP = new Float32Array(MAX_L * 4), LC = new Float32Array(MAX_L * 4);
   const lights = scene.lights.filter((l) => l.i > 0);
 
+  // a borrowed context's picture: resolved and handed to the canvas (gl-core.md phase 6)
+  function show() {
+    if (ms) ms.resolve(out);
+    presentTarget(gl, out, canvas);
+  }
   function frame(now) {
     if (!st || !st.alive) return;
     const dt = Math.min(0.05, (now - st.last) / 1000); st.last = now;
@@ -287,11 +299,16 @@ export function openUnderLook(ctx = {}) {
         v = freeCam.view();
       }
       const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+      if (lend) {
+        if (!out) out = glTarget(gl, { w: W, h: H, depth: false }); else if (out.w !== W || out.h !== H) out.resize(W, H);
+        if (ms === null) ms = msaaTarget(gl, { w: W, h: H, samples: 4, depth: true }) || false; else if (ms && (ms.w !== W || ms.h !== H)) ms.resize(W, H);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, ms ? ms.fbo : out.fbo);
+      } else if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      gl.viewport(0, 0, W, H);
       gl.clearColor(0.006, 0.008, 0.006, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      if (!v) { st.raf = requestAnimationFrame(frame); return; }
-      const { M, f, e } = viewProj(v, canvas.width / Math.max(1, canvas.height), v.z);
+      if (!v) { if (lend) show(); st.raf = requestAnimationFrame(frame); return; }
+      const { M, f, e } = viewProj(v, W / H, v.z);
       const t = now / 1000;
 
       // The nearest lamps, flickering on the CPU so the glow and the light agree.
@@ -319,6 +336,7 @@ export function openUnderLook(ctx = {}) {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       gl.bindVertexArray(dvao); gl.drawArrays(gl.POINTS, 0, scene.drips.length / 4);
       gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+      if (lend) show();
 
       const nn = nearestNode(scene.graph, v.x, v.y, v.z);
       if (atEl && nn) atEl.textContent = `${nn.name.toUpperCase()} · ${nn.tx},${nn.ty}`;
@@ -348,6 +366,11 @@ export function openUnderLook(ctx = {}) {
     window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onLetGo);
     try { unbindPointer?.(); } catch { /* */ }
     try { idle.unbind(); } catch { /* */ }
+    // a borrowed context is GLASS's: what was made on it goes, the context stays
+    if (lend) {
+      try { ms?.dispose(); out?.dispose(); gl.deleteProgram(prog); gl.deleteProgram(dprog); for (const o of [solid.vao, water.vao, dvao]) gl.deleteVertexArray(o); for (const b of [solid.buf, water.buf, dbuf]) gl.deleteBuffer(b); } catch { /* */ }
+      return;
+    }
     try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* */ }
   });
   st.scene = scene;

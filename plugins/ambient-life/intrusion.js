@@ -44,6 +44,13 @@ const INTRUDER_LINES = [
   `{npc} stares at you. "This is my HOME. Out. Now."`,
   `{npc} goes very still. "I don't know you, and you're standing in my kitchen. Turn around."`,
   `{npc} points at the way you came in, hand not quite steady. "You've got about five seconds."`,
+  `{npc} drops what they're holding. "What the fuck? What the actual fuck? Get out of my flat!"`,
+  `{npc} stares at you. "Who the fuck are you? No, don't answer. Just fuck off out of my home."`,
+  `{npc} grabs the nearest heavy thing. "Do you just walk into people's houses, you absolute shitstain? OUT."`,
+  `{npc} pulls their dressing gown tight. "I'm in my fucking pants here. Get OUT."`,
+  `{npc} goes red in the face. "Oh, come right in, why don't you, help yourself to the fridge, you fucking creep. LEAVE."`,
+  `{npc} shouts, "Did your mother drop you on your head? This is my HOME. Piss off!"`,
+  `{npc} jabs a finger at the door. "Out, you nosy prick, before I shove that door up your arse."`,
 ];
 
 function residentsOf(zoneId) {

@@ -1,0 +1,7 @@
+{
+  "capacity_kw": 5000,
+  "generator_id": "gen_zone_util_zone_slagworks_office",
+  "id": "zone_slagworks_office",
+  "name": "The Slagworks — Time Office",
+  "source_type": "junction_box"
+}

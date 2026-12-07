@@ -28,6 +28,19 @@ export function volumeSet(graphics) {
   return null;
 }
 
+// A scripted show's direction track: the sequence that `airs` the broadcast (build-studio-show.mjs writes
+// one from the script, and the Broadcast Studio polishes it). The live stage follows its beats line by line
+// and falls back to reading the script for any line it doesn't have (sequence-player.js liveLine). Null if none.
+export function trackFor(graphics, bid) {
+  if (!bid) return null;
+  for (const row of graphics.values()) {
+    if (row.type !== 'sequence') continue;
+    const d = docOf(row);
+    if (d?.airs === bid && Array.isArray(d.beats)) return { id: d.id, roles: d.roles || {}, beats: d.beats };
+  }
+  return null;
+}
+
 export function liveShows(graphics) {
   const out = [];
   for (const row of graphics.values()) {

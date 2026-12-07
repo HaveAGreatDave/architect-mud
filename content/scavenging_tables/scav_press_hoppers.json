@@ -1,0 +1,23 @@
+{
+  "fishing_bait_catches": [],
+  "fishing_monsters": [],
+  "flags": {},
+  "id": "scav_press_hoppers",
+  "messages": {
+    "broadcast": [
+      "reaches through a cut in the fence and starts pulling steel off the hopper."
+    ],
+    "player": [
+      "You reach through a cut in the chain-link and work an offcut loose from the heap.",
+      "The spotlight sweeps toward you. You flatten against the fence until it passes.",
+      "A hammer lands inside and the whole heap shifts. Something sharp slides down toward your hand."
+    ],
+    "quiet": [
+      "Nothing on this side of the heap but slivers.",
+      "The good pieces are out of reach.",
+      "The spotlight comes back and you pull your hand out."
+    ]
+  },
+  "name": "The Press Hoppers",
+  "replenish_interval_seconds": 150
+}

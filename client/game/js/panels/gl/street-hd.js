@@ -48,11 +48,12 @@ const xrNow = () => { if (!XR && !_xrP) _xrP = import('./street-xray.js').then((
 export const STREET_HD = { on: 1, px: 100, off: 0.8, max: 16, hdPx: 0, nodM: 4, nodAgainMs: 45000 };
 // Which close-up level, by size on screen rather than the room's metres (FIGURE_LOD): the street's camera zooms, and
 // someone 10 m off through a long lens filled the frame at the lite level. `hdPx` up, back to lite under `off` of it.
-// Phones keep the crowd: GLASS Lite already leaves street life out there.
+// Phones keep the crowd: GLASS Lite already leaves street life out there (a low setting; 'full' opts out).
 const PHONE = (() => {
   try {
     const mm = globalThis.matchMedia, sc = globalThis.screen;
     if (typeof mm !== 'function' || !sc) return false;
+    if (globalThis.localStorage?.getItem('architect_gl_tier') === 'full') return false;
     return mm('(pointer: coarse)').matches && Math.min(sc.width || 0, sc.height || 0) < 600;
   } catch { return false; }
 })();
@@ -298,7 +299,8 @@ export function createStreetHD(gl) {
       if (!rcp.gear) continue;
       try {
         const M = X.beastMesh();
-        rcp.gear(M, now / 1000);
+        // what the body's doing, for gear that answers it (a Clonejacker's sparks at the touch)
+        rcp.gear(M, now / 1000, { clip: chosen[i].o.hd.clip, phase: chosen[i].o.hd.phase });
         const b = { data: new Float32Array(Math.max(64, M.M.length * 3) * 12), n: 0 };
         X.toBatch(b, M, X.boneXf(rec.rows));
         gearList.push({ batch: b, M: IDENT, sun: env.key, lum: 1 - 0.38 * env.night });
@@ -457,6 +459,9 @@ export function createStreetHD(gl) {
       if (R.length) cpuMark('hd:draw', () => fig.draw(VP, R, (P) => setLight(P, opts.lights, w, h)));
       if (gearList.length) cpuMark('hd:gear', () => (gearL || (gearL = createStreetBeasts(gl))).drawBatches(gearList, VP));
       if (xrayItems.length || pieceList.length) cpuMark('hd:xray', () => (xrayL || (xrayL = XR.createStreetXray(gl))).draw(xrayItems, pieceList, VP0));
+      // the censor's panels over anybody drawn bare (you, fresh out of MORPHEX in the In Between): this layer has
+      // panels, so once they've linked the skin's own mosaic is off and these are all that covers them
+      if (R.length && fig.censor) { const v = gl.getParameter(gl.VIEWPORT); cpuMark('hd:censor', () => fig.censor(VP, R, env.eye, v[2], v[3])); }
       gl.bindVertexArray(null);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, unit1);

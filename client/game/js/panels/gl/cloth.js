@@ -348,7 +348,9 @@ export function createClothLayer(gl) {
     return { u: steps(rows), v: steps(cols) };
   }
   // The mean length of those lines under a record's scale.
-  const lineLen = (L, sx, sy, sz) => { let s = 0; for (const d of L.d) s += Math.hypot(d[0] * sx, d[1] * sy, d[2] * sz); return s / L.n; };
+  // (Math.sqrt, not Math.hypot: hypot boxes its arguments, and this runs for every slogan every frame. It was the
+// biggest allocator off a balcony over the camp, 2026-12-05.)
+  const lineLen = (L, sx, sy, sz) => { let s = 0; for (const d of L.d) { const a = d[0] * sx, b = d[1] * sy, c = d[2] * sz; s += Math.sqrt(a * a + b * b + c * c); } return s / L.n; };
 
   // The paint atlas: a canvas windshield.js bakes once, re-uploaded only when its `ver` changes.
   // ⚠ PREMULTIPLIED, AND MIPMAPPED TO LEVEL 4. Straight alpha filtered the clear round each letter

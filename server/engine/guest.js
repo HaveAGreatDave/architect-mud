@@ -66,3 +66,26 @@ export function guestVerbGate(player, cmd) {
   const what = GUEST_DENIED_VERBS.get(cmd);
   return what ? guestRefusal(what) : null;
 }
+
+// A new account's first hour: the verbs that move credits or goods to another
+// player wait. A farm makes characters to funnel their starting value into a
+// main; an hour per character is cheap for a person and slow for a farm.
+// Staff roles are exempt, and so is a player with no created_at (a test double).
+export const NEW_ACCOUNT_HOLD_MS = 60 * 60 * 1000;
+const HELD_VERBS = new Set([
+  'give', 'pay', 'acceptpay', 'trade', 'tradeoffer', 'tradeready', 'peddle', 'acceptdeal',
+  'buyware', 'supply', 'wager', 'takewager', 'redeem',
+]);
+
+export function newAccountVerbGate(player, cmd, now = Date.now()) {
+  if (!HELD_VERBS.has(cmd) || player?.role !== 'player') return null;
+  const born = Number(player.created_at) * 1000;   // BIGINT epoch seconds
+  if (!Number.isFinite(born) || born <= 0) return null;
+  const left = born + NEW_ACCOUNT_HOLD_MS - now;
+  if (left <= 0) return null;
+  const mins = Math.max(1, Math.ceil(left / 60000));
+  return {
+    type: 'error',
+    message: `New characters can't hand over credits or goods for their first hour. ${mins} minute${mins === 1 ? '' : 's'} to go.`,
+  };
+}

@@ -45,6 +45,8 @@ const REACH = 2.3, SEEN = 11;
 const OPEN_S = 0.32, SHUT_S = 0.8, PUSH_MS = 1600, BEHIND_MS = 900;
 // how far shut a door can be and still let you through: `enter`'s 'wait' and the fence agree on it
 const GAP = 0.35;
+// how long a secure pair's bolts take to shoot or draw back, seconds
+const BOLT_S = 0.35;
 const WORD = DOOR_WORD;
 
 // Whether anything placed in the room (L.placed) stands across the line from a to b, each [u, v, y] in the room's
@@ -109,7 +111,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
   const layer = document.createElement('div');
   layer.className = 'rl-layer';
   host.appendChild(layer);
-  let L = null, list = [], geo = null, panels = [], shut = [], pushed = [], lastT = 0, dirty = true;
+  let L = null, list = [], geo = null, panels = [], shut = [], pushed = [], bolted = [], lastT = 0, dirty = true;
   let game = null, sayT = 0, tried = null, acted = null;
 
   const cardHtml = (k) => `<div class="rl-head"><b>${k.lock === false ? 'DOOR' : 'HOLOLOCK'}</b><span>${esc(WORD[k.dir] || k.dir)} door</span></div>
@@ -258,6 +260,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
     // a room you've just come into shows each door as it stands, with no slide. The one you walked through is
     // open behind you and swings shut a moment later, unless somebody has left it standing open.
     const now = performance.now(), behind = (k) => fresh && via && k.to === via;
+    if (fresh) bolted = [];
     shut = list.map((k, i) => (!fresh && keep[i] !== undefined ? keep[i] : k.open || behind(k) ? 0 : 1));
     pushed = list.map((k, i) => (behind(k) ? now + BEHIND_MS : fresh ? 0 : pushed[i] || 0));
     dirty = true;
@@ -279,10 +282,20 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
       if (nv !== v) moved = true;
       shut[i] = nv;
       eased[i] = nv * nv * (3 - 2 * nv);
+      // a secure pair's bolts (gl/room-lock.js vaultLeaves): shot once it's locked and right shut, drawn back first
+      // when it isn't, so it's never seen sliding with its bolts across the seam
+      if (geo.leaves.some((l) => l.way === i && l.bolt)) {
+        const bw = k.locked && nv >= 1 ? 1 : 0, bv = bolted[i] ?? bw, bs = dt / BOLT_S;
+        const nb = Math.abs(bw - bv) <= bs ? bw : bv + Math.sign(bw - bv) * bs;
+        if (nb !== bv) moved = true;
+        bolted[i] = nb;
+        // the door waits for its bolts: it doesn't start to part till they're back
+        if (nb > 0 && nv < 1) { shut[i] = 1; eased[i] = 1; }
+      }
     }
     if (!moved && !dirty) return;
     dirty = false;
-    setBatch(geo.leaves.length || geo.fixed.length ? liftDoorBatch(geo.leaves, eased, geo.fixed) : { data: new Float32Array(0), n: 0 });
+    setBatch(geo.leaves.length || geo.fixed.length ? liftDoorBatch(geo.leaves, eased, geo.fixed, bolted.map((b) => b * b * (3 - 2 * b))) : { data: new Float32Array(0), n: 0 });
   }
   // Somebody has walked into the doorway to `to`. 'go': nothing's in the way, send the step. 'wait': a shut door
   // that will let you through is sliding back, as it does in the room text, where walking through a shut door
@@ -465,7 +478,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
       // and only with no wall between you and its door. The card is a page over the picture, so the picture's
       // depth can't hide it: a flat's front door is down a hall beside the en-suite, and its card showed through
       // the bathroom and its door from anywhere in the room.
-      const here = at || L.local(eye);
+      const here = L.local(eye) || at;   // from the camera, which in GLASS can stand back behind you (freelook-view.js owCardEye)
       // nor through anything standing in front of it: each corner and the middle, eye to card
       const E = L.local(eye), pts3 = [pn.g.mid, ...(board ? pn.g.board : pn.g.card)].map((p) => L.local(p));
       const seen = (!here || (roomSees(L, here, pn.g.door, vis) && roomSees(L, here, pts3[0], vis))) && !pts3.some((p) => piecesBlock(L, E, p) || (!board && peopleBlock(bodies, E, p)));

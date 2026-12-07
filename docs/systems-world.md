@@ -464,6 +464,10 @@ The canvas is appended **inside** the existing `#minimap-grid` divs rather than 
 `esp-active` filter, the delegated double-click, and the crossing/message renderers keep working on
 the container untouched. Click-to-enter and the hover tooltip are hit-tested from camera coords.
 
+### Inside a building: the floor plan
+
+Inside any building the Building Stage can plan, the minimap draws the floor you're on as it is, not a cell per room. `npm run floorplan:bake` ([floorplan-bake.mjs](../scripts/map/floorplan-bake.mjs)) lays out every ready building with `buildingLayout` and writes each floor's room rectangles, doorways, stairs and lift doors to `client/game/assets/plan/floors.json`, with one label per floor (its rooms' most common `marker`). [minimap-floor.js](../client/game/js/panels/minimap-floor.js) draws it as an SVG, north up, your room lit and your dot at its middle; `renderMinimap` uses it before the canvas and falls back to the cell grid for a room that isn't in the bake. So the Solenne's whole-floor flats read as one flat with one "24". Re-bake after changing a planned building's rooms or exits: `scripts/map/floorplan-smoke.mjs` fails the push on a stale bake. Furniture isn't drawn yet.
+
 ### Aerial mode (as built)
 
 Settings → Layout → **Minimap** has a third choice, `aerial`. It's the canvas renderer above with the

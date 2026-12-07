@@ -1,0 +1,11 @@
+{
+  "description": "Lamps hung off the trusses on chains, swinging a little every time a hammer lands.",
+  "flags": {},
+  "id": "furn_light_zone_press_floor",
+  "light_type": "overhead",
+  "lumen_output": 8000,
+  "name": "the shop lights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_press_floor"
+}

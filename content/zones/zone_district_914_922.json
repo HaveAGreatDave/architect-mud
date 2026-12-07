@@ -1,23 +1,30 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
-  "color": "#8ba36a",
-  "description": "Thin grass on red dirt, with a dry ditch along one side. Nobody has decided what goes here yet.",
+  "ambient_theme": "city",
+  "bg_color": "#3a3026",
+  "color": "#c9a86a",
+  "description": "The face of Salvage Rites. A chain-link gate on a rolling track, wired with a hand-painted board: SALVAGE RITES · WE BUY ANYTHING · WE ASK NOTHING · CASH, NOT FEELINGS. Behind the mesh, bales of crushed car stand in uneven rows under a yellow grabber crane. The gate is open. It's always open.",
   "exits": {
     "east": "zone_district_915_922",
-    "north": "zone_district_914_921",
-    "south": "zone_district_914_923",
-    "west": "zone_seam_914_922"
+    "west": "zone_junkyard_shack"
   },
   "flags": {
-    "district": "residential",
+    "building_name": "Salvage Rites",
+    "building_type": "junkyard",
+    "district": "industrial",
+    "entrance": "east",
+    "facade": true,
+    "floors": 2,
+    "is_building": true,
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "world_exit_zone": "zone_district_915_922"
   },
   "grid_x": 915,
   "grid_y": 922,
   "grid_z": 0,
   "id": "zone_district_914_922",
   "map_id": "map_world",
+  "marker": "SR",
+  "name": "Salvage Rites",
   "parent_zone": null
 }

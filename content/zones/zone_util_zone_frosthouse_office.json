@@ -1,0 +1,18 @@
+{
+  "description": "Under the gate office: the junction box and the compressors' starters, each in a steel cabinet with a big red handle. It hums and it is the only warm room in the building.",
+  "exits": {
+    "up": "zone_frosthouse_office"
+  },
+  "flags": {
+    "floor": "concrete",
+    "is_interior": true,
+    "world_exit_zone": "zone_seam_914_919"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": -1,
+  "id": "zone_util_zone_frosthouse_office",
+  "map_id": "map_int_frosthouse",
+  "name": "Frosthouse — Switch Room",
+  "parent_zone": "zone_seam_914_919"
+}

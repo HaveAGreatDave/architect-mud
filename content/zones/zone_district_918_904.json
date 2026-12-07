@@ -1,13 +1,35 @@
 {
   "ambient_events": [],
   "ambient_theme": "city",
-  "description": "The road here is more suggestion than surface: compacted gravel, broken kerbstones, a storm drain choked with silt. Somebody dragged a mattress halfway across it and gave up.",
+  "description": "The road here is more suggestion than surface: compacted gravel, broken kerbstones, a storm drain choked with silt. Somebody dragged a mattress halfway across it and gave up. North, between the hostel and the clone facility, an alley runs back past a skip and a heap of bin bags, and somebody is usually leaning in it.",
   "exits": {
     "east": "zone_district_919_904",
     "west": "zone_district_917_904"
   },
   "flags": {
     "district": "industrial",
+    "foe_lurk": {
+      "enemy_clonejacker": {
+        "notice_m": 6,
+        "spots": [
+          {
+            "face": 180,
+            "x": 918.544,
+            "y": 903.28
+          },
+          {
+            "face": 0,
+            "x": 918.343,
+            "y": 903.12
+          },
+          {
+            "face": 180,
+            "x": 918.544,
+            "y": 903.05
+          }
+        ]
+      }
+    },
     "intro_lore": "Ironside Street is as close to neutral ground as the district keeps: a sagging stretch of broken kerb where every route in and out of the wastes has to pass, and nobody's yet managed to hold it. You'll cross it a hundred times; the trick is making it a hundred and one.",
     "region_id": "region_coldwater",
     "scavenging_table_id": "scav_roadside_junk",

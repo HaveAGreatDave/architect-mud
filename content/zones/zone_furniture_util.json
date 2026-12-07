@@ -16,5 +16,5 @@
   "id": "zone_furniture_util",
   "map_id": "map_int_furniture",
   "name": "Utility Room",
-  "parent_zone": "zone_district_901_909"
+  "parent_zone": "zone_district_901_905"
 }

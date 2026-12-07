@@ -29,10 +29,28 @@
         "n": 6,
         "zone": "zone_sdeck_pad"
       }
-    ]
+    ],
+    "room": {
+      "balcony": false,
+      "car": {
+        "panel": "#1a1d22",
+        "metal": "#aab2ba",
+        "metal_dark": "#2b2e34",
+        "trim": "#d6e8ff",
+        "mirror": "#2a2e34",
+        "glow": "#a8dcff"
+      },
+      "d": 2.2,
+      "face": 180,
+      "finish": "fine",
+      "h": 2.7,
+      "studio": false,
+      "w": 2.2,
+      "windowless": true
+    }
   },
-  "grid_x": 1,
-  "grid_y": 0,
+  "grid_x": 0,
+  "grid_y": -1,
   "grid_z": 0,
   "id": "zone_dealer_marrow_lift",
   "map_id": "map_int_dealer_marrow",

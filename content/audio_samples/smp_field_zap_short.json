@@ -1,0 +1,35 @@
+{
+  "base_note": 60,
+  "category": "ambient",
+  "config": {
+    "field": {
+      "key": "zap_short",
+      "kind": "shot",
+      "slices": [
+        [
+          0.05,
+          0.22,
+          -18.9
+        ]
+      ]
+    },
+    "gain": 1,
+    "source": {
+      "licence": "CC0 1.0",
+      "page": "https://freesound.org/people/michael_grinnell/sounds/512471/",
+      "title": "Electric zap.wav",
+      "user": "michael_grinnell"
+    }
+  },
+  "data": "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",
+  "echo_mix": 0,
+  "enabled": 1,
+  "id": "smp_field_zap_short",
+  "loop_end": 0,
+  "loop_start": 0,
+  "mime_type": "audio/mpeg",
+  "name": "field_zap_short",
+  "priority": 3,
+  "snes_bits": 0,
+  "snes_rate": 22050
+}

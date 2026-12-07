@@ -32,10 +32,11 @@ import { skylineAround } from '../../server/engine/skyline.js';
 import { HOCKEY, rivalOf, healSlot, reprintSlots, rosterFor } from './sports/hockey.js';
 import { bindingOf, whereabouts, seasonLine } from './sports/league-npcs.js';
 import { finalPackage, packageText } from './sports/final-package.js';
-import { deskSegment, deskOverlay, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet } from './sequences.js';
+import { deskSegment, deskOverlay, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor } from './sequences.js';
 import { applyDress, dressSet } from '../../client/shared/stage-dress.js';
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { factsAt, watchOf, boothCuts, pickBoothCut, cutFacts } from './sports/facts.js';
+import { buildHighlightShow, boothSegments } from './sports/highlight-show.js';
 import { gameLore } from './sports/club-lore.js';
 import {
   gameshowAiring, gameshowDayBucket, getGameshowGraph, gameshowOpenRound, gameshowResolveRound,
@@ -422,6 +423,12 @@ function stageFor(channelId) {
     if (p) Object.assign(p, l.dress);
     else if (l.name && people.length < 16) people.push({ id: `cast:${l.name}`, name: l.name, ...l.dress });
   }
+  // a sermon's celebrants are display names with no NPC: they stand on the set as its `looks` dress them
+  if (item?.playback_mode === 'sermon') {
+    for (const c of item.sermonScript?.celebrants || []) {
+      if (c?.name && !people.some((p) => p.name === c.name)) people.push({ id: `cast:${c.name}`, name: c.name, ..._namedLook(c.name) });
+    }
+  }
   // a talk show's guest is tonight's: the persona the day draws, or the townsperson who's come in to do it
   if (item?.playback_mode === 'talkshow' && item.talkshowScript) {
     const persona = talkshowPersonaFor(item.talkshowScript, talkshowDayBucket());
@@ -435,7 +442,11 @@ function stageFor(channelId) {
   if (!(set?.broadcasts || []).includes(own) && _dressesStage(graph)) set = volumeSet(graphicsCache) || set;
   const dressed = state.graphBlackboard?.dress;
   if (set && dressed?.bid === bid) set = dressSet(set, dressed.dress);
-  return { ...none, set, broadcast: bid, programName: item?.broadcastName || '', people, ...(pools ? { kind: item.playback_mode } : {}),
+  const screens = state.graphBlackboard?.screens;
+  if (set && screens?.bid === bid) set = { ...set, screens: { ...(set.screens || {}), ...screens.screens } };
+  // the show's own direction, polished in the Broadcast Studio: a sequence that `airs` this broadcast
+  const track = trackFor(graphicsCache, own);
+  return { ...none, set, broadcast: bid, programName: item?.broadcastName || '', people, ...(pools ? { kind: item.playback_mode } : {}), ...(track ? { track } : {}),
     // a name super over whoever speaks is a news show's; a sitcom or a talk show never puts one up
     ...(item?.playback_mode === 'news' || state.channelType === 'news' ? { news: true } : {}) };
 }
@@ -3011,6 +3022,105 @@ function assembleSportsMagazine(scripts, finished, next, gameOf = _airedGame) {
   graph._loopMs = Object.values(nodes).reduce((t, nd) => t + (nd.type === 'start' ? 0 : nd.holdMs), 0);
   return graph;
 }
+// ── The highlight shows (sports/highlight-show.js) ─────────────────────────────
+// Each league's own studio show fills the desk when a `media_graphics` row of type 'magazine'
+// names its sport: Dead Reckoning for Deadball, The Sin Bin for Cluster Puck. They air back to
+// back on the loop, the sport whose game finished last first. A sport with no row falls back to
+// the plain desk above.
+const _magDefs = new Map();   // graphicsCache row -> parsed content
+function magazineDefFor(sport) {
+  for (const row of graphicsCache.values()) {
+    if (row.type !== 'magazine') continue;
+    let def = _magDefs.get(row);
+    if (!def) { try { def = JSON.parse(row.content); } catch { def = {}; } _magDefs.set(row, def); }
+    if (def.sport === sport) return def;
+  }
+  return null;
+}
+// The next `n` games of `script`'s sport after clock slot `cur`, today and tomorrow, as the shows say them.
+function _upcomingFor(script, cur, n = 3) {
+  const sport = sportOf(script).id, out = [];
+  for (let d = slotDay(cur); d <= slotDay(cur) + 1 && out.length < n; d++) {
+    for (const g of sportsSlateForDay(d, [script])) {
+      if (g.slot <= cur || g.sport !== sport || (!g.away && !g.final) || out.length >= n) continue;
+      const ov = g.final ? postseasonOverride(sport, g.slot) : null;
+      if (g.final && !ov) continue;
+      const away = g.final ? ov?.teams?.[0] || '' : g.away, home = g.final ? ov?.teams?.[1] || '' : g.home;
+      if (!away || !home) continue;
+      out.push({ away: String(away), home: String(home), final: g.final, when: `${d === slotDay(cur) ? 'today' : 'tomorrow'} at ${_fmtHHMM(slateStartHour(sport, g.slot) * 60)}` });
+    }
+  }
+  return out;
+}
+// The booth's segments for tonight's game, from its sport's show (sports/highlight-show.js
+// boothSegments): the storyline before it, the league in its breaks, what it did at the end.
+function boothSegmentsFor(script, game, slot) {
+  const sport = sportOf(script).id, def = magazineDefFor(sport);
+  if (!def || !game) return null;
+  const c = _standingsCaches.get(sport) || {};
+  const day = slotDay(slot), today = [];
+  for (let s = day * SPORTS_GAMES_PER_DAY; s < slot; s++) {
+    if (slateSportAt(day, slotSod(s)) !== sport || !slateHasGame(script, s)) continue;
+    const g = _airedGame(script, s);
+    if (g) today.push({ game: g });
+  }
+  const names = [];
+  for (const t of [game.away, game.home]) names.push(...(t.skaters || []).map((m) => m.name), ...(t.lineup || []), t.goalie, t.pitcher);
+  return boothSegments({ def, sport, analyst: script.analyst || '', away: game.away.name, home: game.home.name, names: names.filter(Boolean),
+    rows: c.rows || [], results: c.extras?.results || [], extras: c.extras || {}, today, upcoming: _upcomingFor(script, slot, 3), key: `${slot}` });
+}
+// Pure but for the caches it reads: both shows as one looping graph, or null when no sport has a
+// show. `scripts`, `finished` and `gameOf` as assembleSportsMagazine; `cur` the clock's slot.
+function assembleHighlightShows(scripts, finished, cur, gameOf = _airedGame, defOf = magazineDefFor) {
+  const shows = [];
+  const lastSport = (() => { for (let i = finished.length - 1; i >= 0; i--) { const sp = slateSportAt(slotDay(finished[i]), slotSod(finished[i])); if (scripts.some((s) => sportOf(s).id === sp)) return sp; } return null; })();
+  const ordered = scripts.slice().sort((x, y) => (sportOf(y).id === lastSport) - (sportOf(x).id === lastSport));
+  for (const script of ordered) {
+    const sport = sportOf(script).id, def = defOf(sport);
+    if (!def) continue;
+    const gamesOn = (slots) => slots.filter((s) => slateSportAt(slotDay(s), slotSod(s)) === sport && slateHasGame(script, s))
+      .map((s) => { const game = gameOf(script, s); return game ? { game, venue: venueSaid(script) } : null; }).filter(Boolean);
+    let results = gamesOn(finished), yesterday = false;
+    if (!results.length) {
+      const d = slotDay(cur) - 1, all = [];
+      for (let s = d * SPORTS_GAMES_PER_DAY; s < (d + 1) * SPORTS_GAMES_PER_DAY; s++) all.push(s);
+      results = d >= 0 ? gamesOn(all) : [];
+      yesterday = results.length > 0;
+    }
+    const upcoming = _upcomingFor(script, cur, 3);
+    const cache = _standingsCaches.get(sport) || {};
+    const fillCast = (t) => String(t || '').replace('{announcer}', script.announcer || '').replace('{analyst}', script.analyst || '').trim();
+    const cast = { host: fillCast(def.hosts?.host || '{announcer}'), cohost: fillCast(def.hosts?.cohost || '{analyst}') };
+    if (!cast.host || !cast.cohost) continue;
+    const show = buildHighlightShow({ def, sport, cast, day: { results, yesterday, label: yesterday ? 'yesterday' : 'today' },
+      rows: cache.rows || [], results: cache.extras?.results || [], extras: cache.extras || {}, upcoming,
+      cutsOf: (g) => boothCuts(sport, g), key: `${slotDay(cur)}|${finished.join(',')}` });
+    shows.push({ name: def.name, hosts: [cast.host, cast.cohost], lines: show.lines });
+  }
+  if (!shows.length) return null;
+  const nodes = {};
+  let n = 0, prevId = null, t = 0;
+  const add = (data) => { const id = `hs_${n++}`; nodes[id] = data; if (prevId) nodes[prevId].next = id; prevId = id; return id; };
+  const startId = add({ type: 'start', holdMs: 0 });
+  const spans = [];
+  for (const sh of shows) {
+    const from = t;
+    for (const l of sh.lines) {
+      add({ type: 'say', text: `${l.speaker} says, "${String(l.text).replace(/"/g, "'")}"`, style: 'raw', speaker: l.speaker, holdMs: l.hold,
+        ...(l.graphic ? { graphic: l.graphic } : {}), ...(l.scorebug ? { scorebug: l.scorebug } : {}) });
+      t += l.hold;
+    }
+    spans.push({ name: sh.name, from, to: t });
+  }
+  const graph = _normalizeBroadcastGraph({ _start: startId, nodes });
+  graph._deskHosts = [...new Set(shows.flatMap((s) => s.hosts))];
+  graph._shows = spans;
+  graph._loopMs = t;
+  return graph;
+}
+// Which show of the loop is on `sec` seconds in.
+const highlightShowAt = (graph, sec) => (graph?._shows || []).find((s) => sec * 1000 >= s.from && sec * 1000 < s.to)?.name || null;
+
 // The next game on the slate after clock slot `cur`, up to two days on.
 function _magazineNext(scripts, cur) {
   const day = slotDay(cur);
@@ -3033,9 +3143,10 @@ function _slateMagazineItem(playlist, gameSecs, dayOfWeek, nowMs = Date.now()) {
   const cur = sportsSlotIndex();
   const finished = magazineFinished(slotDay(cur), cur, _sportsHold, nowMs);
   const next = _magazineNext(scripts, cur);
-  const key = `${finished.join(',')}|${next?.slot ?? ''}|${slate.map((i) => i.id).join(',')}`;
+  const stand = scripts.map((s) => ((_standingsCaches.get(sportOf(s).id) || {}).extras?.results || []).length).join(',');
+  const key = `${finished.join(',')}|${next?.slot ?? ''}|${slate.map((i) => i.id).join(',')}|${stand}`;
   if (_magazineCache?.key !== key) {
-    const graph = assembleSportsMagazine(scripts, finished, next);
+    const graph = assembleHighlightShows(scripts, finished, cur) || assembleSportsMagazine(scripts, finished, next);
     graph._broadcastId = `sports_magazine:${key}`;
     _magazineCache = { key, graph };
   }
@@ -3688,6 +3799,9 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
       // the picker for their lines, on a stream of its own so no other line moves.
       lore: loreFor(sportMod.id, home.name, away.name),
       lpick: (...keys) => sportsPick(pools, lrng, ...keys),
+      // the season's storyline about either club, from the sport's highlight show (one line)
+      // the booth's segments off the sport's highlight show: before, in the breaks, at the end
+      booth: boothSegmentsFor(script, game, slot),
       slotsPerDay: SPORTS_GAMES_PER_DAY,
       lastId: () => prevId,
     }) || {};
@@ -3705,6 +3819,7 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
       standings: gamedayStandings('baseball'), leaders: gamedayLeadersFor('baseball'), ledger: gamedayLedger('baseball'),
       seasonState: seasonOf(sportMod.id), venueRev: venueFor(script)?.rev || '', venueSaid, liveHoldS: LIVE_HOLD_S,
       lore: loreFor('baseball', home.name, away.name), loreRand: lrng,
+      booth: boothSegmentsFor(script, game, slot),
       finalPackage: (prefix, bug, opts) => sayFinalPackage(finalPackageFor(sportMod, script, game, opts), prefix, xpick, say, bug),
       lastId: () => prevId,
     }).outroId;
@@ -6158,9 +6273,12 @@ async function getCurrentMessage(state, nowMs) {
       }
       // The sports desk loops on the wall clock, so every set (and a relay) is on the same line.
       if (item.playback_mode === 'sports_magazine' && item.magazineGraph) {
+        // the shows read the tables and the season's results; cached, so this is rarely a read
+        await Promise.all(['baseball', 'hockey'].map((sp) => refreshStandings(nowMs, sp)));
         const g = item.magazineGraph;
-        const r = tickBroadcastGraph(state.channelId, g, state, nowMs, (nowMs / 1000) % Math.max(1, g._loopMs / 1000));
-        if (r) r.programName = item.broadcastName;
+        const sec = (nowMs / 1000) % Math.max(1, g._loopMs / 1000);
+        const r = tickBroadcastGraph(state.channelId, g, state, nowMs, sec);
+        if (r) r.programName = highlightShowAt(g, sec) || item.broadcastName;
         return r;
       }
       // News — a fresh bulletin assembled from the live news generator each refresh bucket.
@@ -9598,6 +9716,13 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
         // SCENE / PROP / STRIKE dress the stage (client/shared/stage-dress.js): kept for the broadcast on
         // air, so stageFor sends a late viewer the stage as it's dressed now, and sent to the sets as it airs
+        // SCREEN: what a booth's screens show, kept the same way so a late viewer sees them as they are now
+        if (d.screens) {
+          const bid = bb.activeBroadcastId || null;
+          bb.screens = { bid, screens: { ...(bb.screens?.bid === bid ? bb.screens.screens : {}), ...d.screens } };
+          bb.waitUntil = nowMs;
+          return { style: 'overlay', overlay: { overlayType: 'staging', screens: d.screens }, key: `scr:${channelId}:${nodeId}:${nowMs}` };
+        }
         if (d.scene || d.prop || d.strike) {
           const bid = bb.activeBroadcastId || null;
           bb.dress = { bid, dress: applyDress(bb.dress?.bid === bid ? bb.dress.dress : {}, { scene: d.scene, time: d.time, weather: d.weather, prop: d.prop, strike: d.strike }) };
@@ -12511,7 +12636,7 @@ export const _test = {
   // KSAB5's slate row and KSAB-TV's relay (docs/proposals/daily-slate.md).
   holdingAt: _holdingAt, holdNext: _holdNext, slateGameDone: _slateGameDone, SLATE_BUFFER_SODS,
   // the sports desk between games
-  magazineFinished, assembleSportsMagazine, magazineNext: _magazineNext, slateMagazineItem: _slateMagazineItem, slateStartOffsetMin, slateStartHour, slateFinalSlot, finalSodOf,
+  magazineFinished, assembleSportsMagazine, assembleHighlightShows, highlightShowAt, magazineNext: _magazineNext, slateMagazineItem: _slateMagazineItem, slateStartOffsetMin, slateStartHour, slateFinalSlot, finalSodOf,
   scheduleRowItems: _scheduleRowItems, relayedItem: _relayedItem, slateHasGame, sportsHeartbeat, sportsHeartbeatSeen: _sportsHeartbeat, slateScheduleSlots: _slateScheduleSlots,
   sportsSlotLabel: _sportsSlotLabel, sportsScheduleSlots: _sportsScheduleSlots,
   // The log-rung overlay renderers. Pure over a payload, so the suite can assert

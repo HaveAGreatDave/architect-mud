@@ -245,6 +245,7 @@ export async function resolveAttack(player, target, broadcast) {
 		message: result.message,
 		killed: result.killed || false,
 		crit: !!result.critical,   // a critical, for a 3D view's freeze frame (panels/street-comic.js)
+		dmg: Number.isFinite(result.damage) ? result.damage : null,   // the fight HUD's damage number (foot-combat.js)
 		corpseLink: result.corpseLink || null,
 	};
 }
@@ -572,7 +573,7 @@ function stanceLine(player) {
 // Every stance line carries the stance on player_update so the HUD chip tracks
 // it — the canonical vitals rule (docs/combat.md), not a bespoke message type.
 function stanceReply(player, message) {
-	return { type: 'combat', message, noRefresh: true, player_update: { combat_stance: getStance(player) } };
+	return { type: 'combat', message, noRefresh: true, act: 'stance', player_update: { combat_stance: getStance(player) } };
 }
 
 export async function cmdFight(arg, player, broadcast) {
@@ -644,6 +645,7 @@ export async function cmdPow(targetStr, player, broadcast) {
 		type: 'combat',
 		noRefresh: true,
 		progressMs: windup,
+		act: 'pow',   // the fight HUD lights Power until the swing lands
 		message: `You wind up for a <span class="pow-tag">POWER</span> swing.`,
 	};
 }
@@ -671,6 +673,7 @@ export async function cmdDodge(player, broadcast) {
 		type: 'combat',
 		noRefresh: true,
 		progressMs: DODGE_WINDOW_MS,
+		act: 'dodge',
 		message: 'You give ground, weight on the balls of your feet.',
 	};
 }

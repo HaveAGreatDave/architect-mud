@@ -1,0 +1,31 @@
+{
+  "description": "A round black stool on castors with a gas lift. Whoever's working sits on it and rolls between the chair and the tray without getting up.",
+  "flags": {
+    "aliases": "stool,saddle,artist stool",
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "artiststool"
+    },
+    "spot": {
+      "at": [
+        -0.05,
+        2.3
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_regerts_stool_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the other stool",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_regerts_stair"
+}

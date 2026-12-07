@@ -185,44 +185,38 @@
   "vendor_schedule": {
     "mon": [
       {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "tue": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "wed": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "thu": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "fri": [
-      {
-        "from": 0,
-        "to": 4
+        "from": 14,
+        "to": 20
       }
     ],
     "sat": [
       {
-        "from": 0,
-        "to": 4
+        "from": 20,
+        "to": 1
       }
     ],
     "sun": [
       {
-        "from": 0,
-        "to": 4
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "thu": [
+      {
+        "from": 14,
+        "to": 20
+      }
+    ],
+    "tue": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "wed": [
+      {
+        "from": 20,
+        "to": 1
       }
     ]
   },
@@ -230,5 +224,5 @@
   "vendor_stock_size": 10,
   "wander_zones": [],
   "wanders": 0,
-  "work_zone_id": "zone_mq_cherry_vip"
+  "work_zone_id": "zone_mq_cherry_floor"
 }

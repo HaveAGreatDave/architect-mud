@@ -56,6 +56,8 @@ import { addFullscreenButton, leaveFullscreen } from './view-fullscreen.js';
 import { addCommentaryButton } from './commentary-button.js';
 import { prefersReducedMotion, playByPlayOn } from '../../../shared/settings.js';
 import { comicOn } from './gl/house-style.js';
+import { target as glTarget } from './gl/core/target.js';
+import { presentTarget } from './gl/core/present.js';
 
 // On wherever it can draw (it gives way to the 2-D view by itself where it can't); the flag set
 // to '0' keeps the 2-D Gameday.
@@ -124,6 +126,33 @@ export function createGrandstandView(host, opts = {}) {
   // the box's screen's own graphics (opts.room) and the canvas they're painted on
   let tvHud = null, tvCanvas = null, tvWas = null;
   let era = 0;   // counts clears, so work waiting on a load can tell it has been cleared
+  // ⚠ ON A CONTEXT IT'S HANDED (`opts.gl`, gl-core.md phase 6): the park draws into `glOut`, a target on that context
+  // sized to the canvas, and the canvas stays blank. What reads the picture back (the board's replays, a held frame)
+  // reads `picture()`, a copy made only then.
+  // `opts.gl` may be a function (stands.js: the box's own park, which may not be built yet when this is made): asked
+  // once, when the park is prepared, and kept, since the park's buffers live on whichever context that was.
+  let glOut = null, readCv = null, glHost;
+  const GL = () => (glHost !== undefined ? glHost : null);
+  const takeGl = () => { if (glHost === undefined) glHost = (typeof opts.gl === 'function' ? opts.gl() : opts.gl) || null; return glHost; };
+  const sizeOut = () => {
+    if (!GL() || !canvas) return null;
+    if (!glOut) glOut = glTarget(GL(), { w: Math.max(1, canvas.width), h: Math.max(1, canvas.height) });
+    if (glOut && !glOut.resize(Math.max(1, canvas.width), Math.max(1, canvas.height))) return null;
+    R?.setOut?.(glOut);
+    return glOut;
+  };
+  const picture = () => {
+    if (!GL() || !glOut) return canvas;
+    const gl = GL(), w = glOut.w, h = glOut.h;
+    if (!readCv) readCv = doc.createElement('canvas');
+    if (readCv.width !== w || readCv.height !== h) { readCv.width = w; readCv.height = h; }
+    const px = new Uint8Array(w * h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, glOut.fbo); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const img = new ImageData(w, h), row = w * 4;
+    for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    readCv.getContext('2d').putImageData(img, 0, 0);
+    return readCv;
+  };
   let R = null, hud = null, canvas = null, mounted = false, modsP = null, mods = null, ro = null, raf = 0, unVenue = null, unClubs = null, dressed = null;
   // the park's programs compiling on the shell's canvas (gl/ballpark.js prepareBallpark): resolves once
   // they're done, and only then is the park built, so a cold compile never freezes the page
@@ -231,6 +260,7 @@ export function createGrandstandView(host, opts = {}) {
     stopTimers(); stopLoop(); stopTable(); dropHolds(); stopWorld();
     unVenue?.(); unVenue = null; unClubs?.(); unClubs = null; dressed = null;
     try { R?.dispose(); } catch { /* already gone */ }
+    glOut?.dispose(); glOut = null;
     hud?.dispose(); tvHud?.dispose(); tvHud = null; tvCanvas = null; tvWas = null;
     snd?.dispose(); snd = null; jumbo = null;
     R = null; hud = null; canvas = null; mounted = false; parkP = null;
@@ -290,7 +320,7 @@ export function createGrandstandView(host, opts = {}) {
     if (parkP) return parkP;
     shellUp();
     // `opts.renderer` stands in for the GL park (the gates' recording renderer)
-    const done = opts.renderer || !mods.prepareBallpark ? () => true : mods.prepareBallpark(canvas, { preserve: !!opts.preserve });
+    const done = opts.renderer || !mods.prepareBallpark ? () => true : mods.prepareBallpark(canvas, { preserve: !!opts.preserve, gl: takeGl() });
     if (done()) return (parkP = true);
     idleVeil();
     const mine = era;
@@ -325,7 +355,7 @@ export function createGrandstandView(host, opts = {}) {
     if (mounted || flat) return !flat;
     shellUp();
     // `opts.renderer` stands in for the GL park (the gates' recording renderer)
-    R = (opts.renderer || mods.createBallparkRenderer)(canvas, { ads: opts.ads || ADS, preserve: !!opts.preserve, crowd: opts.crowd, grade: opts.grade, tube: opts.tube, onAsset: () => draw() });
+    R = (opts.renderer || mods.createBallparkRenderer)(canvas, { gl: takeGl(), out: sizeOut(), ads: opts.ads || ADS, preserve: !!opts.preserve, crowd: opts.crowd, grade: opts.grade, tube: opts.tube, onAsset: () => draw() });
     seatFrom = null;   // a new renderer has nobody moved out of a seat yet
     if (!R) { fallback('no WebGL2 or float target'); return false; }
     R.setSkyField?.(skyField);
@@ -471,17 +501,21 @@ export function createGrandstandView(host, opts = {}) {
     // with no ballgame the screen carries another picture instead (opts.tvSource, the hockey)
     // and while the videoboard has a replay on it, the box's screen shows that: the house feed
     if (R.room && !tvMode && (tvFrame++ % TV_EVERY) === 0) {
-      if (opts.tvSource) R.setTvImage?.(opts.tvSource());
+      // (a picture on this park's own context, the rerun's: blitted, never copied through 2-D)
+      if (opts.tvSource) { const src = opts.tvSource(); if (src?.tex) R.setTvTexture?.(src.tex, src.w, src.h, src.overlay); else R.setTvImage?.(src); }
       else if (jumbo?.showing === 'replay' && boardPicture()) R.setTvImage?.(tvReplay);
       else R.renderTv(directed(), tvCanvas);
     }
+    sizeOut();
     if (!R.render(view(), { room: !tvMode }) && R.lost) { fallback('the WebGL context was lost'); return; }
+    // `opts.present` (gl-core.md phase 6 step 5): a park on GLASS's context shown on its own canvas, the sidebar TV's
+    if (opts.present && glOut) presentTarget(GL(), glOut, canvas, { sizeDest: false });
     // the comic replay: a panel taken off the picture just drawn (in this same task, before the
     // browser shows it, so the GL canvas still holds it), and the overlay painted over it
     if (replay?.comic) comicPaint();
     // the videoboard: the replay on the picture just drawn, taken as often as the board wants a
     // frame (by the clock), and its repaint. The comic replay's freeze and page are printed already.
-    if (replay && jumbo?.recording) jumbo.record(canvas, replay.comic ? comicCanvas : null, pageS(), { print: !(replay.comic && (replay.comic.phase === 'freeze' || replay.comic.phase === 'page')) });
+    if (replay && jumbo?.recording) jumbo.record(picture(), replay.comic ? comicCanvas : null, pageS(), { print: !(replay.comic && (replay.comic.phase === 'freeze' || replay.comic.phase === 'page')) });
     if (jumbo) jumbo.tick(pageS(), jumboInfo());
     // on to the next frame while the at-bat plays or a replay's due or playing; once everyone's
     // at rest the last one stays up. A stopped clock draws only when something asks. A seat in the
@@ -572,8 +606,9 @@ export function createGrandstandView(host, opts = {}) {
     R.setTime?.(t);
     const sh = K ? (K.phase === 'after' ? K.follow || B.shot : K.worm || B.shot) : B.shot;
     const cam = sh && typeof sh === 'object' ? mods.shotAt(sh, t) : (sh || 'cf');
+    sizeOut();
     if (!R.render(cam, { room: false })) { if (atKey) K.phase = 'after'; return; }
-    if (!atKey) { jumbo.record(canvas, null, now); return; }
+    if (!atKey) { jumbo.record(picture(), null, now); return; }
     // the moment: the frame held, cut to the board's shape and printed, and where the ball and the
     // man at it are in it, for the freeze painted over it till it's done
     K.phase = 'freeze'; K.at = W.t; K.until = W.t + C.COMIC.freeze; B.acc = 0;
@@ -581,7 +616,7 @@ export function createGrandstandView(host, opts = {}) {
       const cw = canvas.width, ch = canvas.height, k = Math.min(cw / BOARD_W, ch / BOARD_H), sx = (cw - BOARD_W * k) / 2, sy = (ch - BOARD_H * k) / 2;
       const held = doc.createElement('canvas');
       held.width = BOARD_W; held.height = BOARD_H;
-      held.getContext('2d').drawImage(canvas, sx, sy, BOARD_W * k, BOARD_H * k, 0, 0, BOARD_W, BOARD_H);
+      held.getContext('2d').drawImage(picture(), sx, sy, BOARD_W * k, BOARD_H * k, 0, 0, BOARD_W, BOARD_H);
       K.print = C.printPanel(doc, held);
       if (!boardOver) { boardOver = doc.createElement('canvas'); boardOver.width = BOARD_W; boardOver.height = BOARD_H; }
       const ball = (() => { try { return (B.momentAt || B.W.ballAt)?.(t); } catch { return null; } })() || K.ball;
@@ -762,7 +797,7 @@ export function createGrandstandView(host, opts = {}) {
         // up to 1280 wide: at 720, then 960, a print stretched over a big screen showed its pixels
         const k = Math.min(1, 1280 / Math.max(1, canvas.width)), c = doc.createElement('canvas');
         c.width = Math.max(1, Math.round(canvas.width * k)); c.height = Math.max(1, Math.round(canvas.height * k));
-        c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+        c.getContext('2d').drawImage(picture(), 0, 0, c.width, c.height);
         C.panels[C.grab] = c;
       } catch { C.panels[C.grab] = false; }
       // the moment's frame and the run-up's printed now, under the freeze's flash, which hides the
@@ -1430,6 +1465,7 @@ export function createGrandstandView(host, opts = {}) {
     unVenue?.(); unVenue = null; unClubs?.(); unClubs = null; dressed = null;
     ro?.disconnect(); ro = null;
     try { R?.dispose(); } catch { /* already gone */ }
+    glOut?.dispose(); glOut = null;
     hud?.dispose(); tvHud?.dispose(); tvHud = null; tvCanvas = null; tvWas = null;
     snd?.dispose(); snd = null;
     leaveFullscreen(host);
@@ -1470,6 +1506,10 @@ export function createGrandstandView(host, opts = {}) {
   };
 
   return {
+    // the park's picture as a texture on `opts.gl` (top row last, a framebuffer's), or null when it draws on its canvas
+    parkTexture: () => (glOut ? glOut.tex : null), parkSize: () => (glOut ? [glOut.w, glOut.h] : null),
+    // the context this park draws on, for another to share (stands.js rerunOnScreen)
+    parkGl: () => R?.gl || null,
     // it calls `opts.onLive` when its game is live, so a TV's holding picture can wait for it (tv.js)
     tellsLive: true,
     apply: inLine(apply), clear, rest, wake, setCaption: inLine(setCaption), showIdle, showCard: inLine(showCard), setSkyField, setRoof,

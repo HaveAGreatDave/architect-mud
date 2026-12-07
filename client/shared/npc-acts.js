@@ -123,3 +123,48 @@ export function speakerOf(line, names) {
   for (const n of names) if (n && t.length > n.length && t.startsWith(n + ' ') && (!best || n.length > best.length)) best = n;
   return best;
 }
+
+// The face a line says somebody has, or null: a mood off client/shared/expressions.js. A stage direction
+// ("Gil sighs.", "Dot stares at Nan.") is read for its feeling, the way actOfLine reads it for the body;
+// first match wins, so the narrow ones come first. Only what the words plainly say: most lines are null.
+const MOODS_OF = [
+  ['crying', /\b(cries|crying|sobs?|weeps?|tears? (up|in (his|her|their) eyes))\b/],
+  ['laughing', /\b(laughs?|laughing|cackles?|guffaws?|howls? with laughter|cracks? up|giggles?|chuckles?)\b/],
+  ['shocked', /\b(gasps?|gapes?|jaw drops|stares? in horror|goes? white|recoils?)\b/],
+  ['afraid', /\b(flinch(es)?|cowers?|trembl(es?|ing)|backs? away|shrinks? back|panics?)\b/],
+  ['angry', /\b(glares?|scowls?|snarls?|seethes?|fumes?|bristles?|slams?|bangs?|thumps?|kicks? the)\b/],
+  ['disgusted', /\b(grimaces? in disgust|recoils? from|sniffs? (it|the)|wrinkles? (his|her|their) nose|gags?)\b/],
+  ['grimacing', /\b(winces?|grimaces?|cringes?)\b/],
+  ['smirking', /\b(smirks?|smirking)\b/],
+  ['smug', /\b(preens?|looks? pleased with|sits? back, satisfied)\b/],
+  ['flirty', /\b(winks? at|flutters?|bats? (his|her|their) eyelashes)\b/],
+  ['happy', /\b(smiles?|smiling|grins?|grinning|beams?|beaming|brightens?|lights? up)\b/],
+  ['surprised', /\b(blinks?|jumps? (back|out of)|raises? (his|her|their|both) eyebrows|does a double.take)\b/],
+  ['skeptical', /\b(raises? an eyebrow|narrows? (his|her|their) eyes|squints? at|eyes? (him|her|them|it) )\b/],
+  ['stern', /\b(stares? (at|down)|fixes? (him|her|them) with|folds? (his|her|their) arms|arms folded|crosses? (his|her|their) arms)\b/],
+  ['annoyed', /\b(rolls? (his|her|their) eyes|huffs?|tuts?|drums? (his|her|their) fingers|pinches? the bridge)\b/],
+  ['tired', /\b(sighs?|yawns?|rubs? (his|her|their) (face|eyes|temples)|slumps?|sags?|exhales?)\b/],
+  ['sad', /\b(looks? (down|away) sadly|sniffs?|droops?|hangs? (his|her|their) head|deflates?)\b/],
+  ['thinking', /\b(ponders?|considers?|frowns? in thought|strokes? (his|her|their) chin|thinks?)\b/],
+  ['confused', /\b(frowns?|scratch(es)? (his|her|their) head|looks? (lost|puzzled|confused))\b/],
+  ['determined', /\b(squares? (his|her|their) shoulders|sets? (his|her|their) jaw|steels? (himself|herself|themselves))\b/],
+  ['bored', /\b(stares? at nothing|examines? (his|her|their) nails|checks? (his|her|their) (watch|nails))\b/],
+];
+export function moodOfLine(line) {
+  const t = String(line || '').toLowerCase();
+  for (const [mood, re] of MOODS_OF) if (re.test(t)) return mood;
+  return null;
+}
+export const LINE_MOODS = MOODS_OF.map(([m]) => m);
+
+// The face a spoken line is said with, or null: only what the line's own shape says. Shouted ("GET OUT!",
+// "Out!!") is angry; a line that ends "?!" or "!?" is surprised. A word or two in capitals for stress isn't
+// a shout, so it takes three capitalised words, or a whole short line in capitals.
+export function moodOfSpeech(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  if (/[?]!|![?]/.test(t)) return 'surprised';
+  const words = t.match(/[A-Za-z']+/g) || [], caps = words.filter((w) => w.length > 1 && w === w.toUpperCase());
+  if (/!!/.test(t) || (caps.length >= 3) || (words.length && words.length <= 3 && caps.length === words.length && /!/.test(t))) return 'angry';
+  return null;
+}

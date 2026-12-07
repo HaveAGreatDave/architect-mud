@@ -3,9 +3,11 @@ import { drawSky } from './sky.js';
 // and the HUD still paint over it. `MASS_OFF` is the seam (an arm drawn with lights, no mass).
 // ⚠ The mesh is cached on the map window's contents and rebuilt only when that changes. A per-frame
 // rebuild draws the same picture, so check `glLastFrame().builds` (1 over a turning camera).
+import { setHostSource } from './core/host.js';
 import { groundHeightAt } from './ground-height.js';   // the scatter's lift, the JS twin of the floor's height
 import { createGLView, MAX_LIGHTS } from './context.js';
 import { buildAtlas, growAtlas, faceUVs } from './atlas.js';
+import { buildLayers, addLayers } from './atlas-array.js';
 import { lightMatrix, eyePos, nearFor, viewProjMatrix, setJitter } from './camera.js';
 import { strokeRuns, bayCasterSplit } from './propshadow.js';
 import { cloudShadowFor } from './cloudshadow.js';
@@ -17,6 +19,7 @@ import { SHADOW_BIAS_TILES, SHADOW_SIZE } from './shadow.js';
 import { venueState, venueEpoch, serviceNear } from '../world-feed.js';
 import { roofsABerth } from '../glass/model-registry.js';
 import { cpuMark } from './core/timer.js';
+import { blueOffset } from './core/bluenoise.js';
 
 const scenes = new Map();
 
@@ -25,6 +28,10 @@ const scenes = new Map();
 // See docs/reference/glass-notes.md#releasing-gl-scenes-2026-09-17
 function releaseScene(g) {
   if (!g) return;
+  // a release we ask for isn't a loss: off the loss log first (core/lost.js)
+  try { g.view?.unwatch?.(); } catch { /* an old view */ }
+  // on a shared context (SHARE_SCENES): this scene's objects go, and the context only with its last scene
+  if (g.host) { dropFromHost(g); g.view = null; g.canvas = null; g.atlas = null; return; }
   if (g.canvas) {
     try { g.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); }
     catch { /* no context on it, or it is already gone */ }
@@ -315,7 +322,37 @@ function offscreenGL() {
   return OFF_GL;
 }
 
-function sceneGL(id, w, h, msaa = 1, transfer = false) {
+// ── ONE CONTEXT FOR THE SCENES (gl-core.md phase 6 step 2) ──
+// The street, the window view out of a room (room-outlook.js, when it paints here) and every other scene each had a
+// canvas and a context of their own. With SHARE_SCENES on, scenes that hand their frames over (glTransfer, an
+// OffscreenCanvas) and agree on the context's creation attributes (msaa, the atlas array) share one: the canvas is
+// sized to each scene's pass in turn, which costs nothing extra since every hand-over takes a fresh buffer anyway,
+// and each scene's view records what it made (core/track.js) so releasing one frees only that.
+// ⚠ NEVER WITHOUT THE HAND-OVER. A plain canvas is copied out by the caller after the pass, and a second scene drawn
+// in between would be what it copied.
+export const SHARE_SCENES = { on: 1 };
+const hosts = new Map();   // 'msaa|arr' → { canvas, n }
+function hostFor(msaa, arr, w, h) {
+  const key = msaa + '|' + arr;
+  let H = hosts.get(key);
+  if (!H || !H.canvas) { H = { key, canvas: newGLCanvas(1, w, h), n: 0 }; hosts.set(key, H); }
+  H.n++;
+  return H;
+}
+function dropFromHost(g) {
+  const H = g.host;
+  g.host = null;
+  try { g.view?.dispose?.(); } catch { /* the context may be gone */ }
+  if (!H || --H.n > 0) return;
+  hosts.delete(H.key);
+  try { H.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* already gone */ }
+  try { H.canvas.width = 0; H.canvas.height = 0; } catch { /* detached */ }
+}
+
+// A later pass of a scene on a shared canvas (the sky, the cards, the clouds) puts back its scene's size first, in
+// case another scene's pass ran in between.
+const fitScene = (g) => { if (g.host && g.w && (g.canvas.width !== g.w || g.canvas.height !== g.h)) { g.canvas.width = g.w; g.canvas.height = g.h; } };
+function sceneGL(id, w, h, msaa = 1, transfer = false, arr = 0) {
   let g = scenes.get(id);
   // ⚠ Prune before inserting, so no more than MAX_SCENES contexts are ever live.
   if (!g) { pruneScenes(); g = { canvas: null, view: null, key: '', atlasKey: '', epoch: '', atlas: null, msaa: msaa !== 0 ? 1 : 0 }; scenes.set(id, g); }
@@ -324,21 +361,32 @@ function sceneGL(id, w, h, msaa = 1, transfer = false) {
   const wantOff = transfer && typeof OffscreenCanvas === 'function' && offscreenGL() ? 1 : 0;
   // ⚠ The GL canvas never joins the page: under the 2-D canvas it's painted over, on top it covers
   // the lights. The caller blits it in at the mass's place in the frame.
-  if (!g.canvas) { g.canvas = newGLCanvas(wantOff, w, h); g.off = wantOff; }
+  const share = !!(SHARE_SCENES.on && wantOff);
+  if (!g.canvas) {
+    if (share) { g.host = hostFor(msaa !== 0 ? 1 : 0, arr > 0 ? 1 : 0, w, h); g.canvas = g.host.canvas; }
+    else g.canvas = newGLCanvas(wantOff, w, h);
+    g.off = wantOff;
+  }
   // ⚠ Never rebuild the view on resize: a resize keeps the context and its objects, while a rebuild
   // leaks them, and the resolution dial resizes often enough to get the context force-lost.
   //
   // ⚠ MSAA can't change on a live context (`antialias` is a creation attribute), so it needs a new
   // canvas, and the old context is lost explicitly. So does switching to or from an OffscreenCanvas.
   const wantMsaa = msaa !== 0 ? 1 : 0;
-  if (g.view && (g.msaa !== wantMsaa || (g.off || 0) !== wantOff)) {
-    try { g.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* nothing to lose */ }
-    g.canvas = newGLCanvas(wantOff, w, h); g.off = wantOff;
-    g.view = null; g.key = ''; g.atlasKey = '';
+  // RENDER_TUNE.glAtlasArray is in the view's program source, so it takes a new view the same way.
+  const wantArr = arr > 0 ? 1 : 0;
+  if (g.view && (g.msaa !== wantMsaa || (g.off || 0) !== wantOff || (g.arr || 0) !== wantArr || !!g.host !== share)) {
+    if (g.host) dropFromHost(g);
+    else { try { g.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* nothing to lose */ } }
+    if (share) { g.host = hostFor(wantMsaa, wantArr, w, h); g.canvas = g.host.canvas; }
+    else g.canvas = newGLCanvas(wantOff, w, h);
+    g.off = wantOff;
+    g.view = null; g.key = ''; g.atlasKey = ''; g.atlas = null; g.layers = null;
   }
-  g.msaa = wantMsaa;
+  g.msaa = wantMsaa; g.arr = wantArr;
   if (g.canvas.width !== w || g.canvas.height !== h) { g.canvas.width = w; g.canvas.height = h; }
-  if (!g.view) { g.view = createGLView(g.canvas, { msaa: wantMsaa }); g.atlasKey = ''; g.key = ''; }
+  g.w = w; g.h = h;
+  if (!g.view) { g.view = createGLView(g.canvas, { msaa: wantMsaa, atlasArray: wantArr, shared: !!g.host }); g.atlasKey = ''; g.key = ''; g.atlas = null; }
   return g;
 }
 
@@ -384,7 +432,7 @@ function windowKey(cells, world = false) {
 }
 // One tile's part of the key, which with `world` is also its group's key in the kept buffer.
 const tileKeyOf = (it, world) => (world ? it.wx + ',' + it.wy : it.gx + ',' + it.gy) + ':' + (it.c.bt || '') + ':' + (it.c.bn || '') + ':' + meshParams(it)
-  + ':' + (it.c.pw == null ? '' : it.c.pw) + (it.c.em ? 'e' : '') + (it.c.og ? 'o' : '') + (LITE_R && LITE_FRAME && liteTile(it) ? 'L' : '');
+  + ':' + (it.c.pw == null ? '' : it.c.pw) + (it.c.em ? 'e' : '') + (it.c.og ? 'o' : '') + (LITE_R && LITE_FRAME && liteTile(it) ? 'L' : '') + (lodTile(it) ? 'D' : '');
 function windowKeyOf(cells, world = false) {
   // bt/bn say which model; meshParams says what it was built as. Both are needed.
   // ⚠ The grid state (pw) is in here so a blackout reaches the vertex buffer now, not at the next corner.
@@ -404,7 +452,9 @@ const meshCache = new WeakMap();
 // building's name, so it's only exact on the real map. Free when off.
 let CHURN = null;
 if (typeof window !== 'undefined') {
-  window.__glChurnStart = () => { CHURN = new Map(); return String.fromCharCode(114) + "ecording — fly for a bit, then call __glChurn()"; };
+  // RENDER_TUNE.glAtlasArray: each scene's arrays (layers, capacity, layer size, bytes, the last fill's ms).
+  window.__glAtlasArrays = () => [...scenes].map(([id, g]) => [id, g.view && g.view.atlasArrayStats ? g.view.atlasArrayStats() : null]);
+  window.__glChurnStart =() => { CHURN = new Map(); return String.fromCharCode(114) + "ecording — fly for a bit, then call __glChurn()"; };
   window.__glChurn = () => {
     if (!CHURN) return "not recording — call __glChurnStart() first";
     const rows = [];
@@ -727,6 +777,9 @@ function skylineFaces(deps, cells) {
 let LITE_FRAME = false;
 // GLASS 2 Full's ring (windshield.js liteNear): only tiles further than LITE_R from LITE_C take the bake. 0 is every tile.
 let LITE_R = 0, LITE_C = 0;
+// RENDER_TUNE.liteLod: a baked tile further than LOD_R tiles from the window's centre takes the coarse faces (gl/lite.js). 0 is off.
+let LOD_R = 0, LOD_CX = 0, LOD_CY = 0;
+const lodTile = (it) => LOD_R > 0 && LITE_FRAME && Math.max(Math.abs(it.wx - LOD_CX), Math.abs(it.wy - LOD_CY)) > LOD_R;
 const liteTile = (it) => !LITE_R || Math.max(Math.abs(it.wx - Math.floor(LITE_C / 1e5)), Math.abs(it.wy - LITE_C % 1e5)) > LITE_R;
 // The GLASS Lite bake (scripts/lite/bake.mjs) builds a tile's faces with this, the function the pass
 // uses, and stores them with the tile's meshParams so the pass only takes them for the same build.
@@ -739,7 +792,7 @@ export function captureTileMesh(deps, it) {
 function tileMesh(deps, it) {
   // GLASS Lite: the bake's faces for this tile, already in the shape this function returns, when the
   // bake holds the tile built exactly this way (its meshParams). Anything else is captured as usual.
-  if (LITE_FRAME && deps.bakedFaces && liteTile(it)) { const bf = deps.bakedFaces(it, meshParams(it)); if (bf) return bf; }
+  if (LITE_FRAME && deps.bakedFaces && liteTile(it)) { const bf = deps.bakedFaces(it, meshParams(it), lodTile(it)); if (bf) return bf; }
   let byParam = meshCache.get(it.m);
   if (!byParam) { byParam = new Map(); meshCache.set(it.m, byParam); }
   const k = meshParams(it);
@@ -809,14 +862,14 @@ function tileMesh(deps, it) {
 // The sky, drawn before the world pass (gl/sky.js). Null with no scene; the caller paints 2-D.
 export function glSkyPass(id, s) {
   const g = scenes.get(id);
-  if (!g || !g.view || !g.canvas || !g.view.gl) return null;
+  if (!g || !g.view || !g.canvas || !g.view.gl) return null; fitScene(g);
   if (g.view.lost && g.view.lost()) return null;
   return drawSky(g.view.gl, g.canvas, s) ? (blitOf(g) || g.canvas) : null;
 }
 
 export function glCloudPass(id, cam, cards, opts = {}) {
   const g = scenes.get(id);
-  if (!g || !g.view || !g.canvas || !cards || !cards.length) return null;
+  if (!g || !g.view || !g.canvas || !cards || !cards.length) return null; fitScene(g);
   if (g.view.lost && g.view.lost()) return null;
   const dpr = cam && cam.W ? g.canvas.width / cam.W : 1;
   const cssH = opts.cssH || (dpr > 0 ? g.canvas.height / dpr : g.canvas.height);
@@ -838,11 +891,12 @@ export function glCloudPass(id, cam, cards, opts = {}) {
 // The deck as a raymarched volume, as glCloudPass. Null means it drew nothing; the caller uses cards.
 export function glCloudVolPass(id, cam, vol, opts = {}) {
   const g = scenes.get(id);
-  if (!g || !g.view || !g.canvas || !g.view.drawCloudVolume || !vol) return null;
+  if (!g || !g.view || !g.canvas || !g.view.drawCloudVolume || !vol) return null; fitScene(g);
   if (g.view.lost && g.view.lost()) return null;
   const dpr = cam && cam.W ? g.canvas.width / cam.W : 1;
   const cssH = opts.cssH || (dpr > 0 ? g.canvas.height / dpr : g.canvas.height);
   const hdrOn = g.view.beginTarget(opts);
+  // opts.blue (RENDER_TUNE.glBlueNoise) reaches the march and the slices through the spread in drawCloudVolume
   const n = g.view.drawCloudVolume(cam, vol, cssH, opts);
   if (hdrOn) {
     g.view.composite({
@@ -850,6 +904,7 @@ export function glCloudVolPass(id, cam, vol, opts = {}) {
       threshold: HDR_TUNE.threshold, knee: HDR_TUNE.knee,
       tonemap: opts.glTonemap > 0 ? opts.glTonemap : 0,
       exposure: opts.glExposure > 0 ? opts.glExposure : 1,
+      blue: opts.blue > 0 ? 1 : 0,
     });
   }
   return n ? { cells: n, canvas: g.canvas, blit: blitOf(g) } : null;
@@ -883,7 +938,7 @@ export function glRoomFiguresReady(id) {
 }
 export function glInteriorPass(id, cam, opts = {}) {
   const g = scenes.get(id);
-  if (!g || !g.view || !g.canvas || !g.view.drawInteriorAlone || !cam) return null;
+  if (!g || !g.view || !g.canvas || !g.view.drawInteriorAlone || !cam) return null; fitScene(g);
   if (g.view.lost && g.view.lost()) return null;
   const camAt = (cam.ox || cam.oy) ? { ...cam, fx: (cam.fx || 0) + cam.ox, fy: (cam.fy || 0) + cam.oy } : cam;
   const dpr = cam.W ? g.canvas.width / cam.W : 1;
@@ -896,6 +951,37 @@ export function glInteriorPass(id, cam, opts = {}) {
 // Set by a view that's built where nobody's looking yet (freelook-view.js, the street warmed behind a room).
 let BAKE_BUDGET_MS = 0;
 export function glBakeBudget(ms) { BAKE_BUDGET_MS = ms > 0 ? ms : 0; }
+
+// ── FEEDS ON GLASS'S OWN CONTEXT (gl-core.md phase 6, the TV feed) ─────────────────────────────────────────────
+// A feed is another renderer (the ballpark) built on this scene's context and drawn into its own target, so the
+// picture is a texture GLASS can sample with no copy through a 2-D canvas. `glSceneGL(id)` hands out the context;
+// `glAddFeed(id, fn)` runs `fn(gl, now)` at the start of each of the scene's frames, before GLASS binds anything of
+// its own, and returns the call that removes it. A feed that throws is dropped. A feed leaves whatever state it
+// likes: GLASS sets what it needs each frame (glparity holds that), which is what this seam is here to find out.
+const feeds = new Map();   // scene id -> Set of fn
+// Any live scene's context, for a view that stands in front of a paused GLASS (the kitchen, the chem bench) and
+// borrows it rather than make its own (core/host.js, core/present.js). Null with no GLASS up.
+export function glHostGL() {
+  for (const g of scenes.values()) if (g && g.view && g.view.gl && !(g.view.lost && g.view.lost())) return g.view.gl;
+  return null;
+}
+setHostSource(glHostGL);
+export function glSceneGL(id) { const g = scenes.get(id); return g && g.view && !(g.view.lost && g.view.lost()) ? g.view.gl : null; }
+export function glAddFeed(id, fn) {
+  let set = feeds.get(id);
+  if (!set) feeds.set(id, (set = new Set()));
+  set.add(fn);
+  return () => { set.delete(fn); if (!set.size) feeds.delete(id); };
+}
+export const glFeedStats = { ms: 0, n: 0 };
+function runFeeds(id, g) {
+  const set = feeds.get(id);
+  if (!set || !set.size) return;
+  const t0 = performance.now(), gl = g.view.gl;
+  for (const fn of [...set]) { try { fn(gl, t0); } catch (e) { console.warn('[glass] a feed failed and was dropped:', e?.message); set.delete(fn); } }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.useProgram(null);
+  glFeedStats.ms = performance.now() - t0; glFeedStats.n = set.size;
+}
 
 export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   const W = host.width, H = host.height;
@@ -935,11 +1021,12 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   if (cam) { cam.near = nearFor(cam, cssH, opts.nearFit == null ? 1 : opts.nearFit); if (cam.nearMax > 0) cam.near = Math.min(cam.near, cam.nearMax); }
   setJitter(0, 0);
   if (!W || !H) return null;
-  const g = sceneGL(id, W, H, opts.msaa == null ? 1 : opts.msaa, opts.glTransfer > 0);
+  const g = sceneGL(id, W, H, opts.msaa == null ? 1 : opts.msaa, opts.glTransfer > 0, opts.glAtlasArray);
   // No WebGL2, or the context was lost: return null (the caller already suppressed the 2-D mass).
   // ⚠ Release the scene, don't just delete it, or recovery runs the page out of contexts.
   if (!g.view) { glDisposeScene(id); return null; }
   if (g.view.lost && g.view.lost()) { glDisposeScene(id); return null; }
+  runFeeds(id, g);
   // Bench profiling: with `window.__glPT` set, each view method's CPU time accumulates in it by name.
   if (typeof window !== 'undefined' && window.__glPT && !g.view.__timed) {
     g.view.__timed = true;
@@ -958,6 +1045,9 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // the shader adds anchor less this window's centre. Re-anchored with a full build past MASS_REANCHOR.
   const keepM = opts.massKeep > 0 && !!g.view.uploadKept;
   const c0 = cells[0], wcx = c0 ? c0.wx - c0.gx : 0, wcy = c0 ? c0.wy - c0.gy : 0;
+  // Set before the key, which says which tiles are coarse (tileKeyOf), so a tile crossing the ring rebuilds its group.
+  LITE_FRAME = opts.lite > 0 && !!deps.bakedFaces;
+  LOD_R = LITE_FRAME ? Math.max(0, opts.liteLod || 0) : 0; LOD_CX = Math.round(wcx); LOD_CY = Math.round(wcy);
   const key = windowKey(cells, keepM);
   if (!keepM) g.anchor = null;
   if (CHURN) for (const it of cells) {
@@ -984,6 +1074,8 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   LITE_R = liteF ? (opts.liteR || 0) : 0; LITE_C = LITE_R ? (opts.liteC || 0) : 0;
   // ⚠ THE RING'S CENTRE IS PART OF THE KEY: a tile crossing it changes source, and its group's key says so (tileKeyOf)
   const liteSig = LITE_R ? LITE_R + '@' + LITE_C : '';
+  // RENDER_TUNE.glPackVert: a change of vertex layout drops the buffer, so the window is built again.
+  if (g.view.setVertPack && g.view.setVertPack(opts.glPackVert > 0)) g.key = null;
   if (key !== g.key || epoch !== g.epoch || matOn !== g.matOn || surfOn !== g.surfOn || liteF !== !!g.lite || liteSig !== (g.liteSig || '')) build: {
     const was = { liteSig: g.liteSig, matOn: g.matOn, surfOn: g.surfOn, lite: g.lite, anchor: g.anchor };
     g.liteSig = liteSig;
@@ -1058,18 +1150,24 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
       if (left) { Object.assign(g, was); break build; }
     }
     let grown = false;
+    // RENDER_TUNE.glAtlasArray: the atlas is built and uploaded as ever, and g.layers (gl/atlas-array.js)
+    // gives each surface a layer, which the view fills by copying its rect out of the uploaded page.
+    const arrOn = !!(g.view.setAtlasLayers && opts.glAtlasArray > 0);
     if (akey !== g.atlasKey && opts.atlasGrow !== 0 && keepM && !full && g.atlas && g.atlasEKey === ekey) {
       const fresh = [];
       for (const tk of need) if (!g.atlas.rect.has(tk)) fresh.push(tk);
-      if (!fresh.length || growAtlas(g.atlas, bakeTiles(fresh))) {
-        grown = true;
+      const ft = fresh.length ? bakeTiles(fresh) : [];
+      if (!fresh.length || growAtlas(g.atlas, ft)) {
         if (fresh.length) {
           if (g.view.setMatPage && g.atlas.matCanvas) g.view.setMatPage(g.atlas.matCanvas);
           if (g.view.setSurfPage && g.atlas.surfCanvas) g.view.setSurfPage(g.atlas.surfCanvas);
           if (g.view.setNightPage && g.atlas.nightCanvas) g.view.setNightPage(g.atlas.nightCanvas);
           g.view.setAtlas(g.atlas.canvas);
         }
-        g.atlasKey = akey;
+        // New layers go on the end, so the kept mass keeps its layer numbers. A device out of layers
+        // falls through to the full rebuild below.
+        grown = !arrOn || !fresh.length || (!!g.layers && g.view.setAtlasLayers(g.layers, addLayers(g.layers, ft), g.atlas));
+        if (grown) g.atlasKey = akey;
       }
     }
     // A repacked atlas moves every rect, so the kept mass is packed again whole.
@@ -1084,13 +1182,24 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
       // A page the device can't hold is refused; the shader falls back to flat colours. Warned once.
       if (!g.atlas && !g.warnedAtlas) { g.warnedAtlas = true; console.warn(`[glass2] the texture atlas for ${tiles.length} surfaces does not fit this device (max ${g.view.maxTexture}) — drawing flat colours`); }
       g.view.setAtlas(g.atlas ? g.atlas.canvas : null);
+      g.layers = null;
+      if (arrOn) {
+        g.layers = g.atlas ? buildLayers(tiles) : null;
+        if (g.layers && !g.view.setAtlasLayers(g.layers, 0, g.atlas)) {
+          g.layers = null;
+          if (!g.warnedAtlas) { g.warnedAtlas = true; console.warn(`[glass2] ${tiles.length} surfaces don't fit this device's texture arrays — drawing flat colours`); }
+        }
+        if (!g.layers) g.view.setAtlasLayers(null);
+      }
       g.atlasKey = akey;
     }
     // Resolved per face at fill time: faces are shared across tiles and scenes.
     // ⚠ The group is passed because the window variant belongs to the tile, not the shared face.
     // The dusk blend rides `epoch` on the old path, so trim and wall textures cross dusk in one
     // rebuild a step; on glDuskGPU it's null, and the shader blends.
-    const rectOf = (f, grp) => (g.atlas && f.texKey ? g.atlas.rect.get(texVariant(f.texKey, grp && grp.win)) : null);
+    // With the arrays, the rect is [0, 0, 1, 1, layer] (gl/atlas-array.js).
+    const pageOf = arrOn ? g.layers : g.atlas;
+    const rectOf = (f, grp) => (pageOf && f.texKey ? pageOf.rect.get(texVariant(f.texKey, grp && grp.win)) : null);
     const nbPack = duskGPU ? null : (opts.nb || 0);
     cpuMark('w:massUpload', () => { if (keepM) g.view.uploadKept(groups, rectOf, nbPack, full); else g.view.uploadGroups(groups, rectOf, nbPack); });
     g.bakeMemo = null;
@@ -1117,7 +1226,18 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     if (opts.sprites) for (const L of opts.sprites) if (L && !L._gz && Number.isFinite(L.x) && Math.hypot(L.x, L.y) > 0.15) { L.z = (L.z || 0) + H(L.x + ox, L.y + oy); L._gz = 1; }
     if (opts.decals) for (const d of opts.decals) {
       if (!d || d._gz) continue;
-      const up = (P) => (P && P.every((v) => v && Number.isFinite(v[2])) ? P.map((v) => [v[0], v[1], v[2] + H(v[0] + ox, v[1] + oy)]) : P);
+      // copied only when the ground under it isn't flat: the city is height 0, and copying every decal's points there
+      // anyway was the biggest allocation in this pass off a balcony (2026-12-05)
+      const up = (P) => {
+        if (!P || !P.every((v) => v && Number.isFinite(v[2]))) return P;
+        let out = null;
+        for (let i = 0; i < P.length; i++) {
+          const v = P[i], h = H(v[0] + ox, v[1] + oy);
+          if (h !== 0 && !out) { out = []; for (let j = 0; j < i; j++) out.push([P[j][0], P[j][1], P[j][2]]); }
+          if (out) out.push([v[0], v[1], v[2] + h]);
+        }
+        return out || P;
+      };
       if (d.p) d.p = up(d.p);
       if (d.rp) { const same = d.rc === d.rp; d.rp = up(d.rp); if (same) d.rc = d.rp; else if (d.rc) d.rc = up(d.rc); }
       d._gz = 1;
@@ -1196,10 +1316,12 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     // The material detail (docs/proposals/material-detail.md): its strength, where it fades in tiles ahead, and the
     // window's centre in world tiles, which lays the grain in the world rather than in the window
     detail: opts.glDetail > 0 ? opts.glDetail : 0, detailFade: opts.glDetailFade || null, detailO: [wcx, wcy],
+    // Grime in world space and the detail's hex tiling (glass-modern.md item 6); 0 is off and the old picture
+    grime: opts.glGrime > 0 ? opts.glGrime : 0, detailHex: opts.glDetailHex > 0 ? 1 : 0,
     matPage: matOn ? 1 : 0,
     // Curtain glass drawn per pixel (gl/core/glsl/curtain.js); off unless asked, like the bevel.
     curtain: opts.glCurtain > 0 ? opts.glCurtain : 0, curtainNight: Math.min(1, Math.max(0, opts.night || 0)),
-    envCube: opts.glEnvCube > 0 ? 1 : 0, envSky: opts.envSky || null, ggx: opts.glGGX > 0 ? 1 : 0,
+    envCube: opts.glEnvCube > 0 ? 1 : 0, envSky: opts.envSky || null, ggx: opts.glGGX > 0 ? 1 : 0, skySH: opts.glSkySH || 0, envPrefilter: opts.glEnvPrefilter > 0 ? 1 : 0,
     surfPage: surfOn ? 1 : 0, heightGain: opts.glHeightGain > 0 ? opts.glHeightGain : 0.33,
     metalRefl: opts.glMetalRefl == null ? 1 : opts.glMetalRefl,
     // The bevel defaults off: benches reach this too and must only get what they ask for.
@@ -1221,6 +1343,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     fadeSplit: (opts.glHazeSplit == null ? 1 : opts.glHazeSplit) > 0,
     // Only the tiles in view (glMassCull), in every mass pass but the sun's. See viewRuns.
     massCull: opts.glMassCull > 0 ? 1 : 0,
+    multiDraw: opts.glMultiDraw === 0 ? 0 : 1,
     // The dusk blend in the shader (glDuskGPU): the vertex colours take nb itself, the pages take
     // the step wallTexMixed would have baked (q / 64). 0 on the old path, where both are baked in.
     nb: duskGPU ? (opts.nb || 0) : 0,
@@ -1302,6 +1425,10 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     taaJit = jitterFor(g.taaN, g.canvas.width, g.canvas.height);
     setJitter(taaJit.x, taaJit.y);
   } else g.taa = null;
+  // Blue noise for the stochastic passes (RENDER_TUNE.glBlueNoise; core/bluenoise.js). null is off, and every pass keeps
+  // its old hash. The SSAO's pattern walks by the golden ratio only when TAA is there to resolve it.
+  const blueOn = opts.glBlueNoise > 0;
+  drawOpts.blue = blueOn ? { off: taaJit ? blueOffset(g.taaN) : 0 } : null;
   g.view.draw(camAt, drawOpts);
   // What the layers are really drawing into: a device that refused the float format renders 8-bit.
   const hdrLive = g.view.hdrLive ? g.view.hdrLive() : opts.hdr > 0;
@@ -1344,7 +1471,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     sgl.scissor(vp[0], vp[1] + Math.round(vp[3] * (1 - splitF)), vp[2], Math.round(vp[3] * splitF));
   }
   // The linear level rides in the same copy (gl/floor.js reads it with LIN.out, as the city does).
-  const floor = SUB || PLACE ? 0 : g.view.drawFloor(opts.floor ? { ...opts.floor, fogHScale: FOG_H_SCALE, linear: drawOpts.linear } : opts.floor, cam.near);
+  const floor = SUB || PLACE ? 0 : g.view.drawFloor(opts.floor ? { ...opts.floor, fogHScale: FOG_H_SCALE, linear: drawOpts.linear, noiseTex: opts.glNoiseTex !== 0 } : opts.floor, cam.near);
   // ⚠ The sea mesh draws after the floor, which writes a flat plane's depth that would hide every
   // trough. Shifted camera: its vertices are map-window tiles.
   const water = opts.floor && !PLACE && g.view.drawWater
@@ -1490,6 +1617,8 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // night so the lamps and the neon carry it then. Over everything drawn so far; the cabin comes after.
   const fogVol = opts.glVolFog > 0 && g.view.drawFog && !SUB && !PLACE
     ? g.view.drawFog({ lights: lightList, now: tNow,
+      // its hash moved every frame already, so the blue noise does too
+      blue: blueOn ? { off: blueOffset(g.blueN = ((g.blueN || 0) + 1) % 4096) } : null,
       density: opts.glVolFog * (0.08 + 4 * (opts.glFogH || 0) + 0.3 * Math.min(1, opts.glRain3d || 0)),
       amb: [0.05 - 0.035 * nightK, 0.055 - 0.037 * nightK, 0.06 - 0.036 * nightK] })
     : 0;
@@ -1507,6 +1636,8 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     nightSat: (opts.glNightSat || 0) * Math.min(1, Math.max(0, opts.night || 0)),
     // FXAA on the world composite only; the cloud deck is soft already.
     fxaa: opts.glFxaa > 0 ? 1 : 0,
+    // the eight-bit dither (hdr.js); 0 writes what it always did
+    blue: blueOn ? 1 : 0,
   });
   // peak and mirrorPeak are closures so only a bench pays for the readback (hdr.js).
   if (graded) graded.peak = () => g.view.hdrPeak();

@@ -643,12 +643,126 @@ const OCC_FS = `#version 300 es
 precision mediump float;
 out vec4 o;
 void main() { o = vec4(0.0); }`;
-// the doorway's veil (veil): the dark of the room past a way through, flat in the opening
+// THE DOORWAY'S DARK GETTING OUT (veil, fog): the dark of the room past a way through fills the opening and doesn't
+// stop at its frame. Its edge breaks up into fingers that reach out past the jambs and the lintel and pull back; it
+// pools on the white floor in front, creeping out and drawing in again; and wisps of it come out of the opening and
+// curl off into the white room, the low ones settling along the floor, the high ones rising, thinning as they go.
+// All of it is worked out from the clock in the shaders, so nothing's kept a frame. (David, 2026-12-05: "a creeping
+// black fog with wisps", in place of the hard black edge.)
+const FOG_NOISE = `
+float fh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * fn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s / 0.9375; }`;
+// a sheet with its own frame on it: aL is across (metres from the middle) and up or out (metres)
+const FOG_VS = `#version 300 es
+in vec3 aP;
+in vec2 aL;
+uniform mat4 uVP;
+out vec2 vL;
+void main() { vL = aL; gl_Position = uVP * vec4(aP, 1.0); }`;
+// the opening: black inside; out of its edge, thin tendrils that curl up and out past the frame and pull back. A
+// tendril is a ridge of noise, stretched upward and warped by a slower noise so it bends (pow sharpens it to a line)
 const VEIL_FS = `#version 300 es
-precision mediump float;
+precision highp float;
+in vec2 vL;
 uniform vec4 uC;
+uniform float uHW, uHT, uT;
 out vec4 o;
-void main() { o = uC; }`;
+${FOG_NOISE}
+void main() {
+  vec2 q = vec2(abs(vL.x) - uHW, vL.y - uHT);
+  float d = max(q.x, q.y);   // how far outside the opening, from the floor up (negative inside)
+  float n = fbm(vec2(vL.x * 1.5, vL.y * 1.5 - uT * 0.3));
+  float body = 1.0 - smoothstep(-0.08, 0.1, d - (n - 0.45) * 0.3);
+  vec2 w = vec2(fbm(vL * 0.8 + vec2(0.0, -uT * 0.12)), fbm(vL * 0.8 + vec2(5.3, 2.1 - uT * 0.1))) - 0.5;
+  vec2 p = vL + w * 1.6;
+  float r1 = pow(1.0 - abs(2.0 * fn(vec2(p.x * 3.2, p.y * 0.7 - uT * 0.32)) - 1.0), 14.0);
+  float r2 = pow(1.0 - abs(2.0 * fn(vec2(p.x * 5.1 + 3.7, p.y * 1.1 - uT * 0.5)) - 1.0), 18.0);
+  float tend = max(r1, r2 * 0.7) * (1.0 - smoothstep(0.0, 1.0, d)) * smoothstep(-0.2, 0.05, d);
+  o = vec4(uC.rgb, uC.a * clamp(max(body, tend * 0.9), 0.0, 1.0));
+}`;
+// on the floor in front of it: a thin skin of dark at the threshold, and streaks of it creeping out over the white,
+// each bending as it goes. vL is across and out from the wall
+const POOL_FS = `#version 300 es
+precision highp float;
+in vec2 vL;
+uniform vec4 uC;
+uniform float uHW, uT;
+out vec4 o;
+${FOG_NOISE}
+void main() {
+  float x = abs(vL.x), r = vL.y;
+  float n = fbm(vec2(vL.x * 1.2, r * 1.2 - uT * 0.2));
+  float skin = (1.0 - smoothstep(0.0, 0.25 + 0.5 * n, r)) * (1.0 - smoothstep(uHW - 0.2, uHW + 0.5, x));
+  vec2 w = vec2(fbm(vL * 0.7 + vec2(1.3, -uT * 0.1)), fbm(vL * 0.7 + vec2(7.1, 3.3 - uT * 0.08))) - 0.5;
+  vec2 p = vL + w * 1.8;
+  float s1 = pow(1.0 - abs(2.0 * fn(vec2(p.x * 3.0, p.y * 0.6 - uT * 0.3)) - 1.0), 12.0);
+  float s2 = pow(1.0 - abs(2.0 * fn(vec2(p.x * 5.5 + 2.2, p.y * 1.0 - uT * 0.45)) - 1.0), 16.0);
+  float reach = 1.0 - smoothstep(0.2, 2.6 + 1.2 * n, r);
+  float spread = 1.0 - smoothstep(uHW * 0.6 + r * 0.5, uHW + 0.6 + r * 0.6, x);
+  float a = max(skin * 0.85, max(s1, s2 * 0.7) * reach * spread * 0.8);
+  o = vec4(uC.rgb, uC.a * clamp(a, 0.0, 1.0));
+}`;
+// THE TENDRILS: each a thin ribbon along the path one curl of smoke takes out of the opening, its head WISP_TRAIL of
+// its life ahead of its tail, so the trail is the curve and the head runs along it. The curl grows with its age, so
+// a strand leaves the doorway nearly straight and winds as it goes; the low ones creep along the floor, the high ones
+// rise. aR is four randoms a strand; aJ is how far down it (0 the head, 1 the tail) and which side of the ribbon.
+const WISP_VS = `#version 300 es
+in vec4 aR;
+in vec2 aJ;
+uniform mat4 uVP;
+uniform vec3 uC;
+uniform vec2 uN;
+uniform vec2 uRes;
+uniform float uHW, uHT, uT, uPx, uA;
+out float vA;
+out float vX;
+out float vL;
+vec3 at(float age) {
+  vec3 side = vec3(-uN.y, 0.0, uN.x), fwd = vec3(-uN.x, 0.0, -uN.y);
+  float h0 = uHT * pow(aR.w, 1.5), high = step(0.55, aR.w), ph = aR.y * 6.283;
+  float across = (aR.z * 2.0 - 1.0) * uHW * 0.95;
+  float reach = (0.6 + 2.6 * fract(aR.x * 7.31 + aR.w * 3.17)) * age - 0.15;
+  float k = 0.15 + 0.55 * age;   // how wide it curls, growing as it goes
+  float sx = (aR.z * 2.0 - 1.0) * 0.8 * age + sin(age * (7.0 + 5.0 * aR.x) + ph + uT * 0.35) * k;
+  float sy = sin(age * (5.0 + 4.0 * aR.w) + ph * 1.7 + uT * 0.27) * k * 0.45;
+  float sf = cos(age * (6.0 + 3.0 * aR.z) + ph * 0.6 + uT * 0.3) * k * 0.4;
+  float y = max(0.03, h0 * (1.0 - 0.6 * age * (1.0 - high)) + high * 1.1 * age * age + sy * (0.3 + 0.7 * high));
+  return uC + side * (across + sx) + fwd * (reach + sf) + vec3(0.0, y, 0.0);
+}
+void main() {
+  float life = 5.0 + 4.0 * aR.x, head = fract(uT / life + aR.y), len = 0.42;
+  float age = head - aJ.x * len, age2 = age + 0.01;
+  float live = step(0.0, age);
+  age = max(age, 0.0);
+  vec4 c0 = uVP * vec4(at(age), 1.0), c1 = uVP * vec4(at(min(age2, 1.0)), 1.0);
+  vec2 s0 = c0.xy / max(c0.w, 0.05) * uRes, s1 = c1.xy / max(c1.w, 0.05) * uRes;
+  vec2 t = s1 - s0; t = length(t) > 1e-4 ? normalize(t) : vec2(1.0, 0.0);
+  float wpx = max(1.5, uPx * 0.75 * (0.012 + 0.08 * age) / max(c0.w, 0.1));
+  vec2 off = vec2(-t.y, t.x) * wpx * aJ.y / uRes;
+  gl_Position = vec4(c0.xy + off * c0.w, c0.z, c0.w);
+  float fade = smoothstep(0.0, 0.12, head) * (1.0 - smoothstep(0.55, 1.0, head));
+  vA = uA * live * fade * smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.6, 1.0, age)) * (1.0 - aJ.x * 0.6) * smoothstep(0.3, 1.0, c0.w) * (0.5 - 0.3 * age);
+  vX = aJ.y;
+  vL = aJ.x * 9.0 + aR.y * 31.0;
+}`;
+const WISP_FS = `#version 300 es
+precision highp float;
+in float vA;
+in float vX;
+in float vL;
+uniform vec4 uK;
+uniform float uT;
+out vec4 o;
+${FOG_NOISE}
+void main() {
+  // soft across the strand, and thicker and thinner along it
+  float e = 1.0 - vX * vX, a = e * e * (0.4 + 0.8 * fn(vec2(vL * 2.0 - uT * 1.3, vL * 0.3))) * vA;
+  if (a < 0.004) discard;
+  o = vec4(uK.rgb, a);
+}`;
+const WISP_N = 110, WISP_SEG = 28;
 function wallQuads(rooms, gaps, ceil = true) {
   const out = [], quad = (a, b, y0, y1) => out.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]);
   for (const R of rooms) {
@@ -702,7 +816,9 @@ export const VOID_KINDS = Object.freeze(Object.keys(KIND_LOOK));
 // semi-clear, a flare where the beam hit, and DOME_WAVES rings of strong blue run from the strike over the dome to the
 // far side, one after another, before it fades away again. It's what throws the beam off onto the wall (freelook-view.js
 // owX90Keep). Drawn additive, no depth written, so the attendant shows through it.
-const DOME_WAVES = 4, DOME_S = 3.4;
+// The shell isn't there all at once: only what the first ring has crossed shows, so the strike's ripple draws the
+// sphere's form as it cascades over it. DOME_V is the rings' speed in radians of arc a second.
+const DOME_WAVES = 4, DOME_S = 3.6, DOME_V = 1.8;
 let dome = null;
 export function setVoidDome(c, R, hit, SY = 1.25) {
   if (!c || !hit) return;
@@ -722,7 +838,7 @@ void main() {
   vAng = acos(clamp(dot(aP, uAx), -1.0, 1.0));
   // the shell swells a little as each ring passes
   float bulge = 0.0;
-  for (int i = 0; i < ${DOME_WAVES}; i++) { float f = (uAge - float(i) * 0.55) * 2.6; if (f > 0.0 && f < 3.3) bulge += exp(-pow((vAng - f) / 0.22, 2.0)) * (1.0 - float(i) * 0.2); }
+  for (int i = 0; i < ${DOME_WAVES}; i++) { float f = (uAge - float(i) * 0.5) * ${DOME_V.toFixed(2)}; if (f > 0.0 && f < 3.3) bulge += exp(-pow((vAng - f) / 0.22, 2.0)) * (1.0 - float(i) * 0.2); }
   vec3 p = aP * uR * (1.0 + 0.05 * bulge);
   vW = uC + vec3(p.x, p.y * uSY, p.z);
   vN = normalize(vec3(aP.x, aP.y / uSY, aP.z));
@@ -742,7 +858,7 @@ void main() {
   // the rings out from the strike, each weaker than the last, the leading edge hot
   float band = 0.0;
   for (int i = 0; i < ${DOME_WAVES}; i++) {
-    float f = (uAge - float(i) * 0.55) * 2.6;
+    float f = (uAge - float(i) * 0.5) * ${DOME_V.toFixed(2)};
     if (f < 0.0 || f > 3.4) continue;
     float a = (1.0 - float(i) * 0.2) * (1.0 - smoothstep(2.6, 3.4, f));
     band += a * (exp(-pow((vAng - f) / 0.16, 2.0)) + 0.4 * exp(-pow((vAng - f + 0.3) / 0.12, 2.0)));
@@ -752,7 +868,10 @@ void main() {
   float cell = abs(sin(q.x) * sin(q.y) * sin(q.z));
   float net = smoothstep(0.75, 0.95, 1.0 - cell);
   float flare = exp(-vAng * 5.0) * exp(-uAge * 1.6);
-  float a = uLife * (0.07 + 0.35 * rim + band * (0.55 + 0.6 * net) + 1.4 * flare);
+  // revealed: behind the first ring's front, with a soft lit edge where it's arriving
+  float front = uAge * ${DOME_V.toFixed(2)};
+  float shown = 1.0 - smoothstep(front - 0.35, front + 0.05, vAng);
+  float a = uLife * (shown * (0.07 + 0.35 * rim + band * (0.55 + 0.6 * net)) + 1.4 * flare);
   vec3 col = mix(vec3(0.15, 0.55, 1.6), vec3(1.4, 2.2, 2.6), clamp(band * 0.6 + flare, 0.0, 1.0));
   o = vec4(col * a, 1.0);
 }`;
@@ -765,7 +884,8 @@ function domeMesh() {
 
 export function createVoidLayer(gl, { phone = false } = {}) {
   const P = (vs, fs, label) => { const p = layerProgram(gl, vs, fs, label), u = {}; return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
-  const FIELD = P(FIELD_VS, FIELD_FS, 'void field'), FLOOR = P(FLOOR_VS, FLOOR_FS, 'void floor'), WIRE = P(WIRE_VS, WIRE_FS, 'void wire'), SPARK = P(SPARK_VS, SPARK_FS, 'void sparks'), OCC = P(OCC_VS, OCC_FS, 'void walls'), VEIL = P(OCC_VS, VEIL_FS, 'void veil');
+  const FIELD = P(FIELD_VS, FIELD_FS, 'void field'), FLOOR = P(FLOOR_VS, FLOOR_FS, 'void floor'), WIRE = P(WIRE_VS, WIRE_FS, 'void wire'), SPARK = P(SPARK_VS, SPARK_FS, 'void sparks'), OCC = P(OCC_VS, OCC_FS, 'void walls'), VEIL = P(FOG_VS, VEIL_FS, 'void veil');
+  const POOL = P(FOG_VS, POOL_FS, 'void fog pool'), WISP = P(WISP_VS, WISP_FS, 'void wisps');
   // the wireframe's ribbons (made again when the rooms they're made from change) and the strikes' particles (made when
   // an arrival starts)
   const attribs = (prog, list, stride) => { let off = 0; for (const [name, n] of list) { const l = gl.getAttribLocation(prog, name); if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, stride, off); } off += n * 4; } };
@@ -790,7 +910,24 @@ export function createVoidLayer(gl, { phone = false } = {}) {
   const ovao = gl.createVertexArray(), obuf = gl.createBuffer();
   let occKey = '', occN = 0;
   const vvao = gl.createVertexArray(), vbuf = gl.createBuffer();
-  gl.bindVertexArray(vvao); gl.bindBuffer(gl.ARRAY_BUFFER, vbuf); attribs(VEIL.p, [['aP', 3]], 12);
+  gl.bindVertexArray(vvao); gl.bindBuffer(gl.ARRAY_BUFFER, vbuf); attribs(VEIL.p, [['aP', 3], ['aL', 2]], 20);
+  // the fog's pool and tendrils (fog): the pool a sheet like the veil, each tendril a ribbon of WISP_SEG pieces, every
+  // corner of it carrying its strand's four randoms, how far down the strand it is and which side
+  const fvao = gl.createVertexArray(), fbuf = gl.createBuffer(), xvao = gl.createVertexArray(), xbuf = gl.createBuffer();
+  gl.bindVertexArray(fvao); gl.bindBuffer(gl.ARRAY_BUFFER, fbuf); attribs(POOL.p, [['aP', 3], ['aL', 2]], 20);
+  const wispN = (phone ? WISP_N >> 1 : WISP_N) * WISP_SEG * 6;
+  {
+    let s = 0x5eed1;
+    const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const n = phone ? WISP_N >> 1 : WISP_N, data = new Float32Array(wispN * 6), C = [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]];
+    let at = 0;
+    for (let i = 0; i < n; i++) {
+      const r = [rnd(), rnd(), rnd(), rnd()];
+      for (let j = 0; j < WISP_SEG; j++) for (const [e, side] of C) { data.set([...r, (j + e) / WISP_SEG, side], at); at += 6; }
+    }
+    gl.bindVertexArray(xvao); gl.bindBuffer(gl.ARRAY_BUFFER, xbuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    attribs(WISP.p, [['aR', 4], ['aJ', 2]], 24);
+  }
   gl.bindVertexArray(ovao); gl.bindBuffer(gl.ARRAY_BUFFER, obuf); attribs(OCC.p, [['aP', 3]], 12);
   const DOME = P(DOME_VS, DOME_FS, 'void dome'), dvao = gl.createVertexArray(), dbuf = gl.createBuffer(), domeData = domeMesh();
   gl.bindVertexArray(dvao); gl.bindBuffer(gl.ARRAY_BUFFER, dbuf); gl.bufferData(gl.ARRAY_BUFFER, domeData, gl.STATIC_DRAW); attribs(DOME.p, [['aP', 3]], 12);
@@ -1062,31 +1199,73 @@ export function createVoidLayer(gl, { phone = false } = {}) {
   // doorway onto the black past it), not the white field this room shares with it until you've walked through. After the
   // field, writing no depth, so the next room's walls, lines and pieces still draw over it. A gap's [4] is how dark the
   // room past it is (-1 not known: no veil) and [5], [6] the way through, along the floor (gl/interiors.js voidPrep).
-  function veil(vp, o = null) {
-    const R = o || room;
-    if (!R?.gaps?.length) return;
-    const look = R.look || KIND_LOOK[R.kind] || KIND_LOOK.white, q = [];
-    let a = 0;
+  // the ways through onto a darker room, each { c: its foot, n: into the room past it, hw, h, a: how dark }
+  function darkDoors(R) {
+    if (!R?.gaps?.length) return [];
+    const look = R.look || KIND_LOOK[R.kind] || KIND_LOOK.white, out = [];
     for (const g of R.gaps) {
       const k = g[3] ?? 1, past = g[4] ?? -1, d = past - (look.dark || 0);
       if (k <= 0 || past < 0 || d < 0.05) continue;
-      const l = Math.hypot(g[5], g[6]) || 1, nx = g[5] / l, nz = g[6] / l, sx = -nz, sz = nx, hw = CUT_HW * k, h = CUT_H * k;
-      const x = g[0] + nx * 0.03, z = g[2] + nz * 0.03, y0 = g[1], y1 = g[1] + h;
-      const A = [x - sx * hw, y0, z - sz * hw], B = [x + sx * hw, y0, z + sz * hw], C = [x + sx * hw, y1, z + sz * hw], D = [x - sx * hw, y1, z - sz * hw];
-      q.push(...A, ...B, ...C, ...A, ...C, ...D);
-      a = Math.max(a, Math.min(1, d / 0.8) * Math.min(1, k * 1.5));
+      const l = Math.hypot(g[5], g[6]) || 1;
+      out.push({ c: [g[0], g[1], g[2]], n: [g[5] / l, g[6] / l], hw: CUT_HW * k, h: CUT_H * k, a: Math.min(1, d / 0.8) * Math.min(1, k * 1.5) });
     }
-    if (!q.length) return;
+    return out;
+  }
+  // a sheet: its four corners from `at(s, t)`, s across from -s0 to s1, t from t0 to t1, each with [s, t] on it
+  const sheet = (q, at, s0, s1, t0, t1) => {
+    const v = (s, t) => [...at(s, t), s, t];
+    const A = v(s0, t0), B = v(s1, t0), C = v(s1, t1), D = v(s0, t1);
+    q.push(...A, ...B, ...C, ...A, ...C, ...D);
+  };
+  const fogT = () => (performance.now() / 1000) % 1000;
+  function veil(vp, o = null) {
+    const doors = darkDoors(o || room);
+    if (!doors.length) return;
     gl.useProgram(VEIL.p);
     gl.uniformMatrix4fv(VEIL.u('uVP'), false, vp);
-    gl.uniform4f(VEIL.u('uC'), 0, 0, 0, a);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(q), gl.DYNAMIC_DRAW);
+    gl.uniform1f(VEIL.u('uT'), fogT());
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    gl.bindVertexArray(vvao);
-    gl.drawArrays(gl.TRIANGLES, 0, q.length / 3);
+    gl.bindVertexArray(vvao); gl.bindBuffer(gl.ARRAY_BUFFER, vbuf);
+    // (one door at a time: each has its own size and dark. The sheet runs out past the frame for the fingers, and is
+    // drawn before the walls that hide, so they don't cut it at the jambs)
+    for (const D of doors) {
+      const [nx, nz] = D.n, sx = -nz, sz = nx, x = D.c[0] + nx * 0.03, z = D.c[2] + nz * 0.03, q = [];
+      sheet(q, (s, t) => [x + sx * s, D.c[1] + t, z + sz * s], -D.hw - 0.9, D.hw + 0.9, 0, D.h + 1.0);
+      gl.uniform4f(VEIL.u('uC'), 0, 0, 0, D.a);
+      gl.uniform1f(VEIL.u('uHW'), D.hw); gl.uniform1f(VEIL.u('uHT'), D.h);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(q), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
+  }
+  // the pool on the floor and the wisps, over the room (from points, with its blend and depth already set)
+  function fog(vp, R) {
+    const doors = darkDoors(R);
+    if (!doors.length) return;
+    const t = fogT(), cull = gl.isEnabled(gl.CULL_FACE);
+    gl.disable(gl.CULL_FACE);   // (a ribbon's winding flips as it turns)
+    for (const D of doors) {
+      const [nx, nz] = D.n, sx = -nz, sz = nx, q = [];
+      sheet(q, (s, r) => [D.c[0] + sx * s - nx * r, D.c[1] + 0.006, D.c[2] + sz * s - nz * r], -D.hw - 1.9, D.hw + 1.9, 0, 3.8);
+      gl.useProgram(POOL.p);
+      gl.uniformMatrix4fv(POOL.u('uVP'), false, vp);
+      gl.uniform4f(POOL.u('uC'), 0, 0, 0, D.a); gl.uniform1f(POOL.u('uHW'), D.hw); gl.uniform1f(POOL.u('uT'), t);
+      gl.bindVertexArray(fvao); gl.bindBuffer(gl.ARRAY_BUFFER, fbuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(q), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.useProgram(WISP.p);
+      gl.uniformMatrix4fv(WISP.u('uVP'), false, vp);
+      gl.uniform3f(WISP.u('uC'), D.c[0], D.c[1], D.c[2]); gl.uniform2f(WISP.u('uN'), nx, nz);
+      gl.uniform1f(WISP.u('uHW'), D.hw); gl.uniform1f(WISP.u('uHT'), D.h); gl.uniform1f(WISP.u('uT'), t);
+      gl.uniform1f(WISP.u('uPx'), gl.drawingBufferHeight || 900); gl.uniform1f(WISP.u('uA'), D.a);
+      gl.uniform2f(WISP.u('uRes'), (gl.drawingBufferWidth || 1600) / 2, (gl.drawingBufferHeight || 900) / 2);
+      gl.uniform4f(WISP.u('uK'), 0, 0, 0, 1);
+      gl.bindVertexArray(xvao);
+      gl.drawArrays(gl.TRIANGLES, 0, wispN);
+    }
+    if (cull) gl.enable(gl.CULL_FACE);
   }
   // THE WIREFRAME, over everything drawn so far: the rooms' lines (`o.boxes`, or the room's own), struck into being
   // while the arrival runs and there after it. `o.gaps` are the ways through ([x, y, z]), which the walls' lines leave open.
@@ -1165,6 +1344,7 @@ export function createVoidLayer(gl, { phone = false } = {}) {
     if (A) heard(t, vp, eye);
     drawDome(vp, eye);
     prints(vp, now, R);
+    fog(vp, R);
     air(vp, eye);
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);

@@ -4,6 +4,7 @@
 // chrome and glass to reflect. The camera sits at the origin looking down -Z, in centimetres,
 // so a thing's place on screen and its size there both come from how far away it's held.
 
+import { layerProgram } from './gl/core/program.js';
 // ── matrices (column-major) ──────────────────────────────────────────────────
 export const I = () => { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; };
 export function mul(a, b) {
@@ -118,15 +119,18 @@ export const capsule = (r, len, seg = 28) => lathe(Array.from({ length: 21 }, (_
 }).flatMap((q, k) => (k === 10 ? [[q[0], -len / 2], [q[0], len / 2]] : [q])), seg);
 
 // ── the renderer ─────────────────────────────────────────────────────────────
-const VS = `attribute vec3 aP; attribute vec3 aN;
+const VS = `#version 300 es
+in vec3 aP; in vec3 aN;
 uniform mat4 uPr; uniform mat4 uM; uniform mat3 uNm;
-varying vec3 vW; varying vec3 vN; varying vec3 vL;
+out vec3 vW; out vec3 vN; out vec3 vL;
 void main() { vec4 w = uM * vec4(aP, 1.0); vW = w.xyz; vN = uNm * aN; vL = aP; gl_Position = uPr * w; }`;
-const FS = `precision mediump float;
+const FS = `#version 300 es
+precision mediump float;
 uniform vec3 uC; uniform float uA; uniform float uMetal; uniform float uSpec; uniform float uNoise; uniform float uBrush;
 uniform float uStripe; uniform float uClipY; uniform float uFloorY; uniform float uBandLo; uniform float uBandHi; uniform float uCutX;
 uniform vec3 uEmit; uniform float uGlass;
-varying vec3 vW; varying vec3 vN; varying vec3 vL;
+in vec3 vW; in vec3 vN; in vec3 vL;
+out vec4 fragColor;
 float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec3 room(vec3 r) {
   // what a polished thing sees: a dark floor, warm walls, a bright band of lamps and the glass front
@@ -159,16 +163,13 @@ void main() {
   if (back) col *= 0.55;
   col += uEmit;
   float a = clamp(uA + fr * uGlass * 0.7 + sp * uGlass * 0.6, 0.0, 1.0);
-  gl_FragColor = vec4(col, a);
+  fragColor = vec4(col, a);
 }`;
 
 export function createGl(canvas) {
-  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: false });
   if (!gl) return null;
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  const prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  const prog = layerProgram(gl, VS, FS, 'stands-hands-gl');
   gl.useProgram(prog);
   const U = {}; for (const k of ['uPr', 'uM', 'uNm', 'uC', 'uA', 'uMetal', 'uSpec', 'uNoise', 'uBrush', 'uStripe', 'uClipY', 'uFloorY', 'uBandLo', 'uBandHi', 'uCutX', 'uEmit', 'uGlass']) U[k] = gl.getUniformLocation(prog, k);
   const aP = gl.getAttribLocation(prog, 'aP'), aN = gl.getAttribLocation(prog, 'aN');

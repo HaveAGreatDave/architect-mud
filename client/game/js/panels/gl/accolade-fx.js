@@ -13,6 +13,14 @@
  * null and the banner shows without sparks.
  */
 import { compileShader } from './programs.js';
+import { hostGL } from './core/host.js';
+import { target } from './core/target.js';
+import { presentTarget } from './core/present.js';
+import { watchLoss } from './core/lost.js';
+
+// Borrow GLASS's context when it's up (gl-core.md phase 6 step 5): draw into a target on it and present that onto
+// the banner's canvas. False makes the banner always take a context of its own.
+const BORROW = true;
 
 const VS = `#version 300 es
 in vec4 aPos;     // x, y in canvas px; z depth in px (negative = toward you); w size
@@ -77,15 +85,25 @@ function compile(gl, type, src) {
 }
 
 export function createAccoladeFx(canvas, MAX) {
+  const host = BORROW ? hostGL() : null;
+  if (host && !host.isContextLost()) {
+    const fx = build(host, canvas, MAX, true);
+    if (fx) return fx;
+  }
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl) return null;
+  return build(gl, canvas, MAX, false);
+}
+
+function build(gl, canvas, MAX, borrowed) {
   const vs = compile(gl, gl.VERTEX_SHADER, VS);
   const fs = compile(gl, gl.FRAGMENT_SHADER, FS);
-  if (!vs || !fs) return null;
+  if (!vs || !fs) { if (vs) gl.deleteShader(vs); if (fs) gl.deleteShader(fs); return null; }
   const prog = gl.createProgram();
   gl.attachShader(prog, vs); gl.attachShader(prog, fs);
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  gl.deleteShader(vs); gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl.deleteProgram(prog); return null; }
 
   const data = new Float32Array(MAX * STRIDE);
   const vao = gl.createVertexArray();
@@ -100,13 +118,37 @@ export function createAccoladeFx(canvas, MAX) {
   };
   attr('aPos', 4, 0); attr('aCol', 4, 4); attr('aMisc', 2, 8);
   gl.bindVertexArray(null);
+  gl.bindBuffer(gl.ARRAY_BUFFER, null);
   const uView = gl.getUniformLocation(prog, 'uView');
   const uDpr = gl.getUniformLocation(prog, 'uDpr');
   const uTime = gl.getUniformLocation(prog, 'uTime');
 
+  // On a borrowed context: an RGBA8 target the banner canvas's size (alpha kept, cleared to transparent), and the
+  // host canvas's loss hub. Never loseContext a borrowed context.
+  let out = null, loss = null;
+  if (borrowed) {
+    out = target(gl, { w: Math.max(1, canvas.width), h: Math.max(1, canvas.height), depth: false });
+    if (!out) { gl.deleteVertexArray(vao); gl.deleteBuffer(buf); gl.deleteProgram(prog); return null; }
+    loss = watchLoss(gl.canvas, { name: 'accolade-fx', gl });
+  }
+  const dead = () => (loss ? loss.lost() : false) || gl.isContextLost();
+  // Bind where the frame goes: the target when borrowed, the canvas otherwise.
+  const bindOut = () => {
+    if (out) { out.resize(Math.max(1, canvas.width), Math.max(1, canvas.height)); out.bind(); }
+    else gl.viewport(0, 0, canvas.width, canvas.height);
+  };
+  const present = () => {
+    if (!out) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    presentTarget(gl, out, canvas, { sizeDest: false });
+  };
+  const wipe = () => { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); };
+
   return {
+    borrowed,
     /** points: [{ x, y, z, size, r, g, b, a, rot, tw }] in canvas css px, colours 0..1. */
     draw(points, w, h, dpr, t) {
+      if (dead()) return;
       const n = Math.min(points.length, MAX);
       for (let i = 0; i < n; i++) {
         const p = points[i], o = i * STRIDE;
@@ -114,25 +156,42 @@ export function createAccoladeFx(canvas, MAX) {
         data[o + 4] = p.r; data[o + 5] = p.g; data[o + 6] = p.b; data[o + 7] = p.a;
         data[o + 8] = p.rot; data[o + 9] = p.tw;
       }
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      if (!n) return;
-      gl.useProgram(prog);
-      gl.uniform2f(uView, w, h);
-      gl.uniform1f(uDpr, dpr);
-      gl.uniform1f(uTime, t);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE); // additive light
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * STRIDE);
-      gl.drawArrays(gl.POINTS, 0, n);
-      gl.bindVertexArray(null);
+      bindOut();
+      wipe();
+      if (n) {
+        gl.useProgram(prog);
+        gl.uniform2f(uView, w, h);
+        gl.uniform1f(uDpr, dpr);
+        gl.uniform1f(uTime, t);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE); // additive light
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * STRIDE);
+        gl.drawArrays(gl.POINTS, 0, n);
+        gl.bindVertexArray(null);
+        if (borrowed) {
+          // put back what a host wouldn't expect us to leave
+          gl.disable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ZERO);
+          gl.bindBuffer(gl.ARRAY_BUFFER, null);
+          gl.useProgram(null);
+        }
+      }
+      present();
+      if (borrowed) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     },
     clear() {
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (dead()) return;
+      bindOut();
+      wipe();
+      present();
+      if (borrowed) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    dispose() {
+      if (loss) loss.dispose();
+      if (gl.isContextLost()) return;
+      if (out) out.dispose();
+      gl.deleteVertexArray(vao); gl.deleteBuffer(buf); gl.deleteProgram(prog);
     },
   };
 }

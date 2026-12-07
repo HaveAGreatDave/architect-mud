@@ -1,0 +1,9 @@
+{
+  "a": "zone_slagworks_casting",
+  "b": "zone_slagworks_line",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_hf_slagworks_casting_east",
+  "lockable": false,
+  "one_way": false
+}

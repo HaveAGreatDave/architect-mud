@@ -1,12 +1,17 @@
 {
-  "ambient_events": [],
+  "ambient_events": [
+    "The bass from The Cherry Pit thumps through the wall.",
+    "Somebody comes in off the street, reads the flash on the first three steps and goes back out.",
+    "Upstairs a machine buzzes for a few seconds and stops.",
+    "A flyer for AMAT UR NITE slides in under the street door."
+  ],
   "ambient_theme": "indoors",
   "bg_color": "#1b1722",
-  "description": "Eighteen steps, both walls covered in flash: inked and painted card pinned in ranks, the oldest at the bottom going to damp. Snakes, hearts, anchors, a lot of birds, a panel of back-of-shoulder pieces. Some carry a small red dot in the corner.",
+  "description": "The shop floor, straight in off the street: oxblood walls covered in flash from skirting to ceiling, pinned in ranks, the oldest at the bottom gone brown with damp. A glass counter with the till on it and binders of designs on top, a black chair for walk-ins under a hard lamp, a steel tray beside it, and a red bench for whoever's waiting. The stairs go up the right-hand wall to the clean room. A bucket catches the drip by the door, and the bass from the Cherry Pit comes through the wall.",
   "exits": {
-    "up": "zone_regerts_room",
-    "south": "zone_district_901_905",
-    "down": "zone_util_zone_regerts_stair"
+    "down": "zone_util_zone_regerts_stair",
+    "east": "zone_district_901_908",
+    "up": "zone_regerts_room"
   },
   "flags": {
     "building_name": "No Regerts",
@@ -14,19 +19,234 @@
     "floor": "boards",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 6.2,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              -1.4,
+              4.9
+            ],
+            "r": 0.55
+          },
+          {
+            "at": [
+              -0.4,
+              0.9
+            ],
+            "r": 0.35
+          }
+        ],
+        "lamps": [
+          {
+            "along": 1.6,
+            "hex": "#ffb060",
+            "wall": "left",
+            "y": 2.4
+          },
+          {
+            "along": 4.4,
+            "hex": "#ffb060",
+            "wall": "left",
+            "y": 2.4
+          },
+          {
+            "along": 4.6,
+            "hex": "#ffb060",
+            "wall": "right",
+            "y": 2.6
+          }
+        ],
+        "leaks": [
+          {
+            "at": [
+              0.35,
+              0.7
+            ],
+            "catch": "bucket",
+            "r": 0.22
+          }
+        ],
+        "litter": [
+          {
+            "at": [
+              0.2,
+              1
+            ],
+            "n": 18,
+            "r": [
+              0.5,
+              0.6
+            ],
+            "seed": 8
+          }
+        ],
+        "neon": [
+          {
+            "at": 0.4,
+            "h": 0.14,
+            "hex": "#ff3a7a",
+            "lamp": 0.25,
+            "text": "TATTOO",
+            "wall": "back",
+            "y": 2.6
+          },
+          {
+            "at": 5.4,
+            "h": 0.1,
+            "hex": "#ff6a2a",
+            "lamp": 0.2,
+            "text": "WALK INS",
+            "wall": "left",
+            "y": 2.55
+          }
+        ],
+        "payphone": [
+          {
+            "at": 0.6,
+            "note": true,
+            "wall": "right",
+            "y": 1.45
+          }
+        ],
+        "rubbish": [
+          {
+            "at": [
+              -0.6,
+              0.45
+            ],
+            "n": 10,
+            "r": [
+              0.3,
+              0.25
+            ],
+            "seed": 3
+          }
+        ],
+        "rug": false,
+        "signs": [
+          {
+            "along": 3.1,
+            "damp": 0.38,
+            "dots": 0.16,
+            "h": 2.3,
+            "seed": 9101,
+            "style": "flash",
+            "w": 5.8,
+            "wall": "left",
+            "y": 1.65
+          },
+          {
+            "along": 1,
+            "damp": 0.3,
+            "dots": 0.16,
+            "h": 2.2,
+            "seed": 9102,
+            "style": "flash",
+            "w": 1.6,
+            "wall": "right",
+            "y": 1.6
+          },
+          {
+            "along": -1,
+            "damp": 0.2,
+            "dots": 0.2,
+            "h": 1.4,
+            "seed": 9106,
+            "style": "flash",
+            "w": 2.4,
+            "wall": "back",
+            "y": 1.75
+          },
+          {
+            "along": -1,
+            "h": 0.07,
+            "hex": "#e8dcc0",
+            "style": "paint",
+            "text": "NO CASH NO INK",
+            "wall": "back",
+            "y": 2.65
+          },
+          {
+            "along": -1,
+            "h": 0.06,
+            "hex": "#d83a3a",
+            "style": "paint",
+            "text": "NO DRUNKS",
+            "wall": "back",
+            "y": 0.95
+          }
+        ],
+        "torn": [
+          {
+            "along": -0.9,
+            "n": 6,
+            "seed": 4,
+            "wall": "front",
+            "y": 1
+          }
+        ]
+      },
+      "doors": {
+        "east": -0.25
+      },
+      "face": 90,
+      "h": 3,
+      "panes": [
+        {
+          "a": 0.55,
+          "b": 1.05,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.15,
+          "y1": 2.85
+        },
+        {
+          "wall": "front",
+          "a": -2.1,
+          "b": -0.55,
+          "y0": 0.15,
+          "y1": 2.2,
+          "kind": "sash"
+        }
+      ],
+      "stair": {
+        "at": [
+          1.6,
+          1.5
+        ],
+        "climb": "back",
+        "w": 1
+      },
+      "street_door": {
+        "glass": "#2a1216",
+        "kind": "swing",
+        "trim": "#1e0c0e",
+        "w": 0.9
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#3a2a26",
+        "trim": "#1e1012",
+        "wall": "#4e1a1e"
+      },
+      "w": 4.6
+    },
     "window": {
-      "description": "The stair window, four tall panes running the full height of the flight, with the flash sheets pinned across it edge to edge. It lets in almost nothing and it lets out a great deal, which is the correct way round for this building.",
+      "description": "The shop window, four tall panes, with flash pinned across the inside edge to edge and a lamp behind it. It lets in almost nothing and shows the street a great deal.",
       "light": 0.4,
       "name": "the flash window",
       "visibility": 0.3
     },
-    "world_exit_zone": "zone_district_901_905"
+    "world_exit_zone": "zone_district_901_908"
   },
   "grid_x": 0,
   "grid_y": 0,
   "grid_z": 0,
   "id": "zone_regerts_stair",
   "map_id": "map_int_regerts",
-  "name": "No Regerts — The Stair",
-  "parent_zone": "zone_district_901_905"
+  "name": "No Regerts — The Shop",
+  "parent_zone": "zone_district_901_908"
 }

@@ -1,0 +1,30 @@
+{
+  "description": "A steel ladle the size of a car hanging off the crane, lined with brick and crusted with old slag at the lip.",
+  "flags": {
+    "aliases": [
+      "ladle",
+      "crane",
+      "metal"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        2.2,
+        2.2,
+        2.4
+      ],
+      "form": "vat"
+    },
+    "spot": {
+      "at": [
+        0,
+        9
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_slagworks_ladle",
+  "name": "the ladle",
+  "object_type": "decoration",
+  "zone_id": "zone_slagworks_casting"
+}

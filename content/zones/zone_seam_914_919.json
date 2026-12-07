@@ -1,23 +1,30 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
-  "color": "#8ba36a",
-  "description": "A stretch of hardy, knee-high grass gone silver-green and gnawed short by whatever still grazes out here. The wind moves through it in long slow waves. Something rustles, then goes very still.",
+  "ambient_theme": "urban",
+  "bg_color": "#262c30",
+  "color": "#cfe6f0",
+  "description": "A windowless block of stained grey concrete wrapped in frosted silver pipes, with rusted spherical tanks along its walls and a wall of condenser fans roaring at one end. Torn insulation hangs off the pipes in strips. A steel door in the middle has a call button and a board of shift times.",
   "exits": {
-    "east": "zone_district_914_919",
     "north": "zone_seam_914_918",
-    "south": "zone_seam_914_920",
-    "west": "zone_district_913_919"
+    "south": "zone_frosthouse_office"
   },
   "flags": {
-    "district": "wasteland",
+    "building_name": "The Frosthouse",
+    "building_type": "frosthouse",
+    "district": "industrial",
+    "entrance": "north",
+    "facade": true,
+    "floors": 4,
+    "is_building": true,
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "world_exit_zone": "zone_seam_914_918"
   },
   "grid_x": 914,
   "grid_y": 919,
   "grid_z": 0,
   "id": "zone_seam_914_919",
   "map_id": "map_world",
+  "marker": "FH",
+  "name": "The Frosthouse",
   "parent_zone": null
 }

@@ -1252,6 +1252,39 @@ export function drawDecorForm(K, F, p) {
       K.ball(c1[0], c1[1], c1[2], 0.009, '#ff6a2a', 1.8, 8, GLOW);
       return true;
     }
+    case 'hookah': {
+      // a tall brass hookah: a squat base of smoked glass with the water dark in it, a brass stem up through a tray
+      // to the bowl, its foil and two coals still glowing, and its hoses (flags.hookah, up to four) out of the
+      // stem's ports and down to lie coiled on the table, each to a brass mouthpiece
+      // (it stands on what's under it: `rise` is that piece's top, so every height here is off it)
+      const b = p.rise || 0, Q = (x, y, z) => P(x, y + b, z), lathe = (prof, ...a) => K.lathe(u, v, prof.map(([r, y]) => [r, y + b]), ...a);
+      const [u, v] = P(0, 0, 0), top = h, R = Math.min(hw, hd) * 0.62, gy = top * 0.34;
+      lathe([[0, 0], [R * 0.7, 0], [R, gy * 0.35], [R * 0.95, gy * 0.75], [R * 0.45, gy], [R * 0.2, gy * 1.08], [0, gy * 1.08]], '#3a4a4a', 1.15, 28, GLOSS);
+      lathe([[0, 0.01], [R * 0.72, 0.01], [R * 0.93, gy * 0.35], [R * 0.9, gy * 0.5], [0, gy * 0.5]], '#1e2a22', 1, 24, GLOSS);
+      torus(K, u, v, R * 0.22, 0.012, gy * 1.08 + b, BRASS, 1.1);
+      // the stem: a turned column, a knop for the ports, the tray, and the bowl on top
+      const ky = gy + (top - gy) * 0.3, ty = gy + (top - gy) * 0.72;
+      lathe([[0.024, gy * 1.06], [0.03, gy * 1.2], [0.018, ky - 0.04], [0.04, ky - 0.015], [0.04, ky + 0.015], [0.018, ky + 0.04], [0.016, ty - 0.02], [0.03, ty - 0.008], [0, ty - 0.008]], BRASS, 1.1, 16, METAL);
+      lathe([[0, ty - 0.008], [R * 0.85, ty - 0.008], [R * 0.95, ty + 0.012], [R * 0.85, ty + 0.004], [0, ty + 0.004]], BRASS, 1.12, 28, METAL);
+      lathe([[0.018, ty], [0.02, ty + 0.05], [0.055, top - 0.03], [0.06, top - 0.012], [0.05, top - 0.012], [0, top - 0.02]], '#7a3a24', 1, 18, GLOSS);
+      lathe([[0, top - 0.012], [0.06, top - 0.012], [0.062, top - 0.006], [0, top - 0.006]], '#d8dcdf', 1.15, 18, METAL);
+      for (const [dx, dz] of [[-0.016, 0.008], [0.018, -0.01]]) pbox(dx - 0.012, dx + 0.012, top - 0.006 + b, top + 0.012 + b, dz - 0.012, dz + 0.012, '#ff5a1e', 1.7, null, GLOW);
+      // the hoses: out of the knop, a loop down past the base, and the end resting on the table with its mouthpiece
+      const n = Math.max(1, Math.min(4, Math.round(Number(p.hoses) || 4)));
+      for (let i = 0; i < n; i++) {
+        const a = Math.PI / 4 + (i / n) * Math.PI * 2, cx = Math.sin(a), cz = Math.cos(a), out = R + 0.09 + (i % 2) * 0.03;
+        const pts = [[0.04, ky], [0.1, ky - 0.02], [R + 0.05, gy * 1.3], [out, gy * 0.5], [out + 0.02, 0.02], [out + 0.1, 0.02]];
+        for (let j = 0; j + 1 < pts.length; j++) {
+          const [r0, y0] = pts[j], [r1, y1] = pts[j + 1], sw = j >= 4 ? 0.35 : 0;
+          const p0 = Q(cx * r0 + (j >= 4 ? cz * sw * (r0 - out) : 0), y0, cz * r0 - (j >= 4 ? cx * sw * (r0 - out) : 0));
+          const p1 = Q(cx * r1 + (j + 1 >= 4 ? cz * sw * (r1 - out) : 0), y1, cz * r1 - (j + 1 >= 4 ? cx * sw * (r1 - out) : 0));
+          rod(K, p0, p1, 0.011, i % 2 ? '#2a1418' : '#3a1a22', 1, LEATHER);
+        }
+        const e0 = Q(cx * (out + 0.1) + cz * 0.035, 0.022, cz * (out + 0.1) - cx * 0.035), e1 = Q(cx * (out + 0.17) + cz * 0.06, 0.022, cz * (out + 0.17) - cx * 0.06);
+        rod(K, e0, e1, 0.009, BRASS, 1.12, METAL);
+      }
+      return true;
+    }
     case 'petbowl': {
       // a pet's feeding station (plugins/pets): a rubber mat with a lip, a steel dish of biscuits on the left and a steel
       // bowl of water on the right. `food` and `water` are how full each is, 0 to 1 (the piece's state, room.pieceState),
@@ -1330,7 +1363,12 @@ export function drawDecorForm(K, F, p) {
       for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 0.5; rod(K, P(0, top, 0), P(Math.sin(a) * R, 0, Math.cos(a) * R), 0.016, '#5a3a26', 1, SATIN); }
       const [cu, cv] = P(0, 0, 0);
       K.ball(cu, cv, top + 0.02, 0.045, BRASS, 1.08, 10, METAL);
-      const e = P(0, top - 0.06, -hd + 0.04), o = P(0, Math.min(h - 0.05, top + 0.36), hd - 0.04);
+      // `aim` (freelook-view.js owScope): turned on its mount to where whoever's at it is looking, yaw off its front
+      // (radians, toward +x) and pitch up, about the ball; without one, tipped up at the far glass as it was built
+      const A = p.aim, len = Math.hypot(2 * hd - 0.08, 0.42), ac = A ? Math.cos(Number(A.pitch) || 0) : 0;
+      const dir = A ? [Math.sin(Number(A.yaw) || 0) * ac, Math.sin(Number(A.pitch) || 0), Math.cos(Number(A.yaw) || 0) * ac] : null;
+      const e = A ? P(-dir[0] * len * 0.45, top + 0.02 - dir[1] * len * 0.45, -dir[2] * len * 0.45) : P(0, top - 0.06, -hd + 0.04);
+      const o = A ? P(dir[0] * len * 0.55, top + 0.02 + dir[1] * len * 0.55, dir[2] * len * 0.55) : P(0, Math.min(h - 0.05, top + 0.36), hd - 0.04);
       rod(K, e, o, 0.042, BRASS, 1.08, METAL);
       const m = (t) => e.map((x, i) => x + (o[i] - x) * t);
       rod(K, m(0.82), m(1), 0.052, BRASS, 1.12, METAL);

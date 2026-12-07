@@ -53,7 +53,7 @@ export const ROOM_TEXT = Object.freeze([
     'A notice says the walkway is being upgraded. The notice has faded.',
   ],
   [
-    'The strip stopped years ago. Someone has chalked the price back on in case you forget.',
+    'The strip still runs, about as fast as a tired man walks. Someone has chalked the price back on.',
     'A panel is missing from the walkway. A door has been laid in the gap, handle up.',
     'The planter tree is brown and hasn\'t been told.',
     'Steel plate, scratched by everybody who ever dragged anything along here.',

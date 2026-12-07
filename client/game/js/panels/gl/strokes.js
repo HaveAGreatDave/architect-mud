@@ -255,10 +255,11 @@ export function createStrokeLayer(gl) {
   // One stroke's quad into `d` at `o`; returns the next offset. `ox`/`oy`: see the sprite layer's upload.
   function putStroke(d, o, st, w, feather, alpha, ox, oy) {
     const wr = st.wr > 0 ? st.wr : 0;
-    const [r, g, b] = st.rgb || [255, 255, 255];
-    const cr = r / 255, cg = g / 255, cb = b / 255;
+    // indexed, not destructured: a destructure runs the iterator protocol, per stroke and per corner (perf, 2026-12-05)
+    const C = st.rgb, cr = C ? C[0] / 255 : 1, cg = C ? C[1] / 255 : 1, cb = C ? C[2] / 255 : 1;
     const A = st.pl > 0 ? st.ra : st.a, B = st.pl > 0 ? st.rb : st.b, pl = st.pl > 0 ? st.pl : 0;
-    for (const [side, end] of CORNERS) {
+    for (let ci = 0; ci < 6; ci++) {
+      const side = CORNERS[ci][0], end = CORNERS[ci][1];
       d[o] = A[0] + ox; d[o + 1] = A[1] + oy; d[o + 2] = A[2];
       d[o + 3] = B[0] + ox; d[o + 4] = B[1] + oy; d[o + 5] = B[2];
       d[o + 6] = side; d[o + 7] = end;

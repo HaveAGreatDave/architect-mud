@@ -152,7 +152,7 @@ const room = {
     strips: [-4.6, 0, 4.6].flatMap((u) => [2.6, 7.4].map((v) => ({ along: 'u', at: [u, v], len: 2.4 }))),
     signs: [
       { wall: 'back', along: 0, y: +(H - 0.75).toFixed(2), h: 0.34, text: NAME.toUpperCase(), hex: '#e8f4ff', lit: true, plate: true, plateHex: '#14161a' },
-      ...DEALER_BAYS.filter((b) => 'cd'.includes(b.where)).map((bay) => ({
+      ...DEALER_BAYS.filter((b) => 'b'.includes(b.where)).map((bay) => ({
         wall: 'back', along: U(P.tables[bay.where].at[0]), y: 2.9, h: 0.26, text: bay.maker.toUpperCase(),
         hex: '#' + bay.line.map((v) => v.toString(16).padStart(2, '0')).join(''), lit: true, plate: true, plateHex: '#14161a' })),
       { wall: 'left', along: 8.9, y: 2.3, h: 0.12, text: 'STAFF ONLY', hex: '#f2efe4', plate: true, plateHex: '#3a3f46' },
@@ -165,10 +165,10 @@ const room = {
 const BAY_TEXT = {
   Corvane: 'A Corvane Merlin in red on a turntable ringed in violet: a low wedge with gull-wing doors and four fans where the wheels would be. A card on a stand gives the price and says HIRE BY THE HOUR.',
   Castellan: 'A Castellan Wraith on a turntable ringed in teal: a long bonnet, a cab set well back and a fastback tail, in dark green over tan hide. The card says every one is built to order.',
-  Brakk: 'A Brakk Wolverine on a turntable ringed in white: square, wide and orange, with the biggest fans in the room and the weld seams left showing. The card says FREIGHT FANS, FOUR OF THEM.',
+  Brakk: 'A Brakk Hedgehog on a turntable ringed in white: a squat olive-drab hover bike on two repulsor discs, with a saddle for one and the weld seams left showing. The card says NO DOORS, NO EXCUSES.',
   Vex: 'A Vex Hornet on a turntable ringed in magenta: a tall little car in mint green with glass most of the way round. The card lists its insurance band, which is the lowest there is.',
 };
-const CAR_WORD = { Corvane: 'merlin', Castellan: 'wraith', Brakk: 'wolverine', Vex: 'hornet' };
+const CAR_WORD = { Corvane: 'merlin', Castellan: 'wraith', Brakk: 'hedgehog', Vex: 'hornet' };
 
 const spec = {
   slug: SLUG, name: NAME, type: 'vtol_dealer', roomName: NAME,
@@ -176,7 +176,7 @@ const spec = {
 
   facade: {
     bgColor: '#161a20', color: '#d6e8ff',
-    description: 'A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. Four hover cars stand on turntables behind the glass. A fifth is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.',
+    description: 'A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A hover car and a hover bike stand on turntables behind the glass, with room to walk round them. Another car is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.',
   },
 
   rooms: [

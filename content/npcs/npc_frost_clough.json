@@ -1,0 +1,241 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "player_check",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "no": "off_random",
+        "type": "condition",
+        "yes": "home_idle"
+      },
+      "off_random": {
+        "options": [
+          "go_home_off",
+          "have_life"
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_PRESENT",
+        "no": "work_wait",
+        "type": "condition",
+        "yes": "work_say"
+      },
+      "post_shift": {
+        "options": [
+          "go_home_ps",
+          "home_life_ps"
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "work_wait": {
+        "jitter": 20,
+        "next": "check_work",
+        "seconds": 25,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "Clough presses the stethoscope to a compressor and shuts his eyes.",
+    "He taps a gauge with a fingernail, sighs, and puts a bit more tape on it.",
+    "He lifts one ear defender, listens to the hall, and puts it back."
+  ],
+  "description": "A long, stooped man in his sixties in a quilted boilersuit and ear defenders, a torch and a stethoscope round his neck. His moustache has frost in it. He listens to the compressors one at a time with the stethoscope pressed to the casing.",
+  "dialogue_tree": {
+    "bye": {
+      "options": [],
+      "text": "He puts the ear defender back and turns to the next compressor."
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What's the stethoscope for?",
+          "next": "steth"
+        },
+        {
+          "label": "What happens if they stop?",
+          "next": "stop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Never mind.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"What?\"",
+      "text_by_relation": {
+        "familiar": "\"Ah, hello. Pull up a crate.\"",
+        "first": "An old man with a stethoscope lifts one ear defender.\n\n\"Sorry? Oh. Thad Clough, engineer. I keep these running. They're older than I am, so it's a full-time job.\"",
+        "known": "\"Hello again. Number four's knocking, can you hear it?\""
+      }
+    },
+    "steth": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Listening for knocks. A bearing goes, you hear it a week before it breaks. The new sensors stopped working years ago. This doesn't.\""
+    },
+    "stop": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"The ice at the arena goes soft in about an hour. After that a lot of machines across town start running hot. So they don't stop.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a quilted boilersuit",
+      "ear defenders",
+      "a knitted balaclava rolled up",
+      "rubber boots"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_frosthouse_hall",
+  "hp": 40,
+  "hp_max": 40,
+  "id": "npc_frost_clough",
+  "name": "Thaddeus Clough",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 0,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 14,
+        "to": 23
+      }
+    ],
+    "mon": [
+      {
+        "from": 14,
+        "to": 23
+      }
+    ],
+    "sat": [
+      {
+        "from": 14,
+        "to": 23
+      }
+    ],
+    "sun": [],
+    "thu": [
+      {
+        "from": 14,
+        "to": 23
+      }
+    ],
+    "tue": [
+      {
+        "from": 14,
+        "to": 23
+      }
+    ],
+    "wed": [
+      {
+        "from": 14,
+        "to": 23
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 0,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_frosthouse_hall"
+}

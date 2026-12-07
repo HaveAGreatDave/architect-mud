@@ -177,8 +177,9 @@
         }
       ],
       "street_door": {
+        "crest": "solenne",
         "handle": "s",
-        "kind": "swing",
+        "kind": "glasslock",
         "monogram": "S",
         "runner": "#101214",
         "runner_m": 4.2,

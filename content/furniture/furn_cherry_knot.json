@@ -1,0 +1,35 @@
+{
+  "description": "A round dais in dark bronze where the two catwalks start, bound with rings of amber light like the end of a stem. Behind it the dancers come out through a curtain of black beads in a doorway of light.",
+  "flags": {
+    "interactions": [
+      "look"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.6,
+        1.6,
+        1
+      ],
+      "form": "knot",
+      "glow": "#ffb040"
+    },
+    "spot": {
+      "at": [
+        0,
+        2.3
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_knot",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the knot",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

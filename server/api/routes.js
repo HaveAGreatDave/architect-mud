@@ -16,6 +16,7 @@ import { randomUUID, randomBytes } from 'crypto';
 import { hashPassword, verifyAndUpgrade } from '../engine/passwords.js';
 import { signToken, verifyToken, revokeTokensFor } from '../engine/auth-tokens.js';
 import { checkRateLimit, clientKey, accountLocked, noteFailedLogin } from './rate-limit.js';
+import { humanCheckSiteKey, humanCheckProblem, newAccountAllowed, NEW_ACCOUNT_CAP_MESSAGE } from './bot-guard.js';
 import { readFileSync, writeFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { CORE_SEAM_FILES, coreIntensityTier, gitAuthorKey } from '../engine/dev-history.js';
@@ -314,6 +315,10 @@ async function dispatchApiRequest(url, method, body, headers) {
   if (path==='/auth/google-config' && method==='GET') {
     return { status:200, body:{ clientId: process.env.GOOGLE_CLIENT_ID || '' } };
   }
+  // Public: the Turnstile site key, or '' when the human check is off (bot-guard.js).
+  if (path==='/auth/human-config' && method==='GET') {
+    return { status:200, body:{ siteKey: humanCheckSiteKey() } };
+  }
   if (path==='/registrations/status' && method==='GET') {
     return { status:200, body:{ open: areRegistrationsOpen(), message: registrationsClosedMessage() } };
   }
@@ -333,7 +338,7 @@ async function dispatchApiRequest(url, method, body, headers) {
 
   if (path==='/auth/register' && method==='POST') {
     if (!areRegistrationsOpen()) return { status:403, body:{ error: registrationsClosedMessage(), registrationsClosed:true } };
-    return apiRegister(body);
+    return apiRegister(body, clientKey(headers));
   }
   if (path==='/auth/login' && method==='POST') return apiLogin(body);
   if (path==='/auth/verify-email' && method==='POST') return apiVerifyEmail(body);
@@ -619,7 +624,7 @@ async function dispatchApiRequest(url, method, body, headers) {
   return { status:404, body:{error:'Not found'} };
 }
 
-async function apiRegister(body) {
+async function apiRegister(body, addrKey) {
   const {password,handle,email,displayRung} = body||{};
   const username = normalizeUsername(body?.username);
   if (!username||!password||!handle||!email) return {status:400,body:{error:'username, password, handle, email required'}};
@@ -630,8 +635,11 @@ async function apiRegister(body) {
   if (badName) return {status:400,body:{error:badName}};
   const bad = handleProblem(handle) || emailProblem(email);
   if (bad) return {status:400,body:{error:bad}};
+  const notHuman = await humanCheckProblem(body?.humanToken, addrKey);
+  if (notHuman) return {status:403,body:{error:notHuman,humanCheck:true}};
   try {
     if (await handleTaken(handle)) return {status:409,body:{error:'That name is taken.'}};
+    if (!newAccountAllowed(addrKey)) return {status:429,body:{error:NEW_ACCOUNT_CAP_MESSAGE}};
     // No starting inventory: the prologue hands out gear on its own terms.
     const id = await insertNewPlayer({ username, password, handle, email, displayRung, role: localRole('player') });
     logActivity('char_created', handle);

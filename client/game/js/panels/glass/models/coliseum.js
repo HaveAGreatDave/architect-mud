@@ -754,6 +754,13 @@ export const COLISEUM_ARMS = {
           sideFace(n, tc - W.hw, tc + W.hw, 0.0042, W.z0, top, winCol);
           inFace(tc - W.frame, tc + W.frame, W.frameZ[0], fz, frameCol);
           inFace(tc - W.hw, tc + W.hw, W.z0, top, winCol);
+          // plate glass over the dark concourse, on both sides of the wall: film on GLASS 2's live
+          // pass, so it carries the sky, the city and the sun (gl/solids.js, a pane). The backing
+          // behind it is the concourse, and the pane is what makes it read as a window.
+          for (const d of [0.0047, INNER - 0.0007]) if (onFace(n, d)) {
+            const pane = clip3([SPT(n, tc - W.hw, d, top), SPT(n, tc + W.hw, d, top), SPT(n, tc + W.hw, d, W.z0), SPT(n, tc - W.hw, d, W.z0)], X0, X1, Y0, Y1);
+            if (pane && pane.length >= 3) emitPane(cam, pane.map(([u, v, z]) => B3(u, v, z)), PANE_TINT, 0.22);
+          }
         }
         // the lamp strip in the opening's head, what lights the concourse behind it after dark
         else if (!flatsDropped() && onFace(n, -0.03)) face(clip3([SPT(n, tc - W.hw, -0.07, top - 0.001), SPT(n, tc + W.hw, -0.07, top - 0.001), SPT(n, tc + W.hw, 0, top - 0.001), SPT(n, tc - W.hw, 0, top - 0.001)], X0, X1, Y0, Y1), [0, 0, -1], winCol);
@@ -762,7 +769,7 @@ export const COLISEUM_ARMS = {
         // read as a hole in the wall. Nothing on GLASS 1 or in the mesh.
         if (cut && onFace(n, -0.002)) {
           const pane = clip3([SPT(n, tc - W.hw, -0.002, top), SPT(n, tc + W.hw, -0.002, top), SPT(n, tc + W.hw, -0.002, W.z0), SPT(n, tc - W.hw, -0.002, W.z0)], X0, X1, Y0, Y1);
-          if (pane && pane.length >= 3) emitPane(cam, pane.map(([u, v, z]) => B3(u, v, z)), PANE_TINT, 0.10);
+          if (pane && pane.length >= 3) emitPane(cam, pane.map(([u, v, z]) => B3(u, v, z)), PANE_TINT, 0.16);
         }
         for (const m of W.mulls) for (const sg of [-1, 1]) { sideFace(n, tc + sg * m - W.bar, tc + sg * m + W.bar, 0.0054, W.z0, top, frameCol); inFace(tc + sg * m - W.bar, tc + sg * m + W.bar, W.z0, top, frameCol); }
         for (const z of W.transoms) { sideFace(n, tc - W.hw, tc + W.hw, 0.0054, z - W.bar, z + W.bar, frameCol); inFace(tc - W.hw, tc + W.hw, z - W.bar, z + W.bar, frameCol); }

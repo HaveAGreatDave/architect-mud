@@ -1,0 +1,35 @@
+{
+  "description": "Four bronze treads up to the tip of the leaf, each nosing lit amber, with a chrome rail either side. The way up onto the stages, for the dancers and anyone the bouncers haven't noticed yet.",
+  "flags": {
+    "interactions": [
+      "look"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        0.7,
+        1,
+        1
+      ],
+      "form": "stagesteps",
+      "glow": "#ffb040"
+    },
+    "spot": {
+      "at": [
+        4.01,
+        2.25
+      ],
+      "turn": 72
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_steps_left",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "stage steps",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

@@ -1,0 +1,29 @@
+{
+  "description": "Piston compressors in a row, each with a flywheel taller than you. They thud in turn, and the floor thuds with them.",
+  "flags": {
+    "aliases": [
+      "compressors",
+      "compressor",
+      "flywheel",
+      "pistons"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        3,
+        2,
+        2.6
+      ],
+      "form": "tank",
+      "wear": 0.8
+    },
+    "spot": {
+      "along": 12,
+      "wall": "left"
+    }
+  },
+  "id": "furn_frosthouse_compressor",
+  "name": "the compressors",
+  "object_type": "decoration",
+  "zone_id": "zone_frosthouse_hall"
+}

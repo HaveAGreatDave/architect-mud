@@ -120,7 +120,7 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
   // ── the angler and his rod ───────────────────────────────────────────────────────────────────
   let tip = null, butt = null;
   if (AN && R.anim) {
-    const P = AN.anglerPose(R.anim, now);
+    const P = onGrips(AN.anglerPose(R.anim, now), R.pilot && G.grips, G, AN);
     let sol = null, B = null;
     // From the seat you see the rod and line and no body: David found the arms on their own weird
     // (2026-10-27). The pose still drives the rod, so it casts and bends as the chase view's man does.
@@ -566,6 +566,25 @@ function pushBody(sink, B, chase, toWorld, toLocal, cam, v, now, pool = POOL) {
 // clock of its own so a pair of boats don't breathe in step, and its own record pool.
 // A pilothouse hides whoever's at the wheel, so a covered boat never reaches here.
 const CREWS = new Map();   // contact id -> { anim, pool, seen }
+// A bike's rider holds the bars, not the seated angler's rod: each wrist goes just behind its grip,
+// the hand forward along it and the palm down. The grip is in the bike's mesh units (hover-bikes.js
+// `grips`); the rig is in feet, x his left, y up from the sole with the saddle at SEAT_FT, z his front,
+// which is toWorld above run backwards.
+export function onGrips(P, grips, G, A) {
+  if (!grips) return P;
+  const k = G.helm.mPerUnit / A.FT_M, top = G.thwartTop ? G.thwartTop(G.helm.f) : G.helm.z;
+  const z = (grips.f - G.helm.f) * k, y = A.SEAT_FT + (grips.h - top) * k, x = Math.abs(grips.g) * k;
+  const Q = { ...P };
+  delete Q.bat;
+  for (const [S, sg] of [['L', 1], ['R', -1]]) {
+    Q['wr' + S] = [sg * (x - 0.05), y + 0.04, z - 0.16];
+    Q['hand' + S] = [sg * 0.15, -0.2, 1];
+    Q['palm' + S] = [0, -1, 0];
+    Q['elb' + S] = [sg * 0.8, -0.5, -0.3];
+    Q['clear' + S] = 0;
+  }
+  return Q;
+}
 export function drawBoatCrews(ctx, cam, v, now, sink, hulls) {
   if (!hulls || !hulls.length) { if (CREWS.size) CREWS.clear(); return; }
   if (!AN) { loadAngler(); return; }

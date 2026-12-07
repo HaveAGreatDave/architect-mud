@@ -98,13 +98,13 @@
   }
 
   // ═══ A. PUCK ON STICK ════════════════════════════════════════════════════════
-  // A small, hard, woody click: a high inharmonic transient whose index collapses at once,
-  // a little knock of body under it falling in pitch, and a few milliseconds of noise. Not a
-  // bell (the index is gone in 10 ms), not a zap (the pitch moves 10%, not an octave).
+  // A dry "chk", not a "tink": rubber on taped wood has no ring, so the sound is noise. A
+  // broad hard burst (the k), a shorter scuff of lower noise trailing off it (the hh), and a
+  // dull knock of the blade under both. Nothing pitched sits above 600 Hz.
   const stick = (k, hard) => [
-    tone({ hz: 2900 * k, mod: 1.41, index: 1.6 + hard, indexEnd: 0.15, slide: 0.008, to: 2650 * k, bend: 0.02, d: 0.018 + hard * 0.008, r: 0.008, gain: 0.22 + hard * 0.1 }),
-    tone({ hz: 520 * k, mod: 2, index: 0.7, indexEnd: 0, slide: 0.02, to: 440 * k, bend: 0.03, a: 0.001, d: 0.022 + hard * 0.012, r: 0.01, gain: 0.07 + hard * 0.04 }),
-    noise({ hz: 4200 * k, q: 0.9, d: 0.006 + hard * 0.003, r: 0.004, gain: 0.06 + hard * 0.04 }),
+    noise({ hz: 3000 * k, q: 0.55, d: 0.011 + hard * 0.005, r: 0.006, gain: 0.26 + hard * 0.1 }),
+    noise({ hz: 1700 * k, q: 1.1, to: 1200 * k, sweep: 0.03, a: 0.002, d: 0.026 + hard * 0.01, r: 0.012, gain: 0.1 + hard * 0.04 }),
+    tone({ hz: 380 * k, to: 300 * k, bend: 0.025, a: 0.0008, d: 0.016 + hard * 0.01, r: 0.008, gain: 0.06 + hard * 0.04 }),
   ];
 
   // ═══ B. PUCK ON THE BOARDS ═══════════════════════════════════════════════════
@@ -318,9 +318,9 @@
     // a pass: lighter and quicker than any shot, and woodier than the stick's click: the
     // blade's knock carries it and the click on top is small
     def('hk-pass', 'Pass', 3, [
-      tone({ hz: 1300, mod: 1.41, index: 1.2, indexEnd: 0.1, slide: 0.008, to: 1180, bend: 0.02, d: 0.016, r: 0.008, gain: 0.1 }),
       tone({ hz: 420, mod: 2, index: 0.8, indexEnd: 0, slide: 0.02, to: 330, bend: 0.03, a: 0.001, d: 0.035, r: 0.015, gain: 0.14 }),
-      noise({ hz: 1600, q: 0.9, d: 0.006, r: 0.004, gain: 0.04 }),
+      noise({ hz: 2200, q: 0.6, d: 0.012, r: 0.006, gain: 0.12 }),
+      noise({ hz: 1300, q: 1.1, a: 0.002, d: 0.022, r: 0.01, gain: 0.05 }),
     ]),
     // the dribble, puck tapped stick to stick: barely there
     def('hk-puck-tick', 'Puck — dribble tick', 2, stick(1.2, 0).map((l) => ({ ...l, gain: l.gain * 0.45 }))),

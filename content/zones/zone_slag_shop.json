@@ -5,8 +5,7 @@
   "description": "Under the corrugate, out of the sun, in the shade of the cart itself. The Clinkerman's whole trade is spread on boards within arm's reach of where he sits: sorted, graded and priced by a system he has never written down. The bell rope runs past his shoulder. He doesn't stop talking, and he doesn't stop listening to the flats either.",
   "exits": {
     "down": "zone_util_zone_slag_shop",
-    "north": "zone_slag_back",
-    "south": "zone_district_902_905"
+    "north": "zone_slag_back"
   },
   "flags": {
     "building_name": "Slag & Wares",

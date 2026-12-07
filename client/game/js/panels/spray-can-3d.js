@@ -14,6 +14,7 @@
 // No WebGL, and `ok` is false: the session keeps its flat CSS can.
 
 import { HOUSE, comicOn } from './gl/house-style.js';
+import { layerProgram } from './gl/core/program.js';
 
 // A can with no `can_label`: grey, with what it is on it and nothing else.
 export const PLAIN_LABEL = Object.freeze({ brand: 'SPRAY PAINT', product: '', strap: '', fine: '', net: '', body: '#4a4d52', colours: ['#b8f03a'], cap: '#e8e6e0', wear: 0 });
@@ -266,19 +267,20 @@ function buildMesh() {
 
 // ── the view ─────────────────────────────────────────────────────────────────────────────────────
 
-const VS = `
-attribute vec3 aP; attribute vec3 aN; attribute vec2 aUV; attribute float aM;
+const VS = `#version 300 es
+in vec3 aP; in vec3 aN; in vec2 aUV; in float aM;
 uniform mat4 uModel, uView, uProj; uniform float uInflate;
-varying vec3 vN, vW; varying vec2 vUV; varying float vM;
+out vec3 vN, vW; out vec2 vUV; out float vM;
 void main() {
   vec4 w = uModel * vec4(aP + aN * uInflate, 1.0);
   vW = w.xyz; vN = mat3(uModel) * aN; vUV = aUV; vM = aM;
   gl_Position = uProj * uView * w;
 }`;
-const FS = `
+const FS = `#version 300 es
 precision mediump float;
 uniform sampler2D uTex; uniform vec3 uEye, uKey, uPaint, uInk, uShade; uniform float uOutline, uBands;
-varying vec3 vN, vW; varying vec2 vUV; varying float vM;
+in vec3 vN, vW; in vec2 vUV; in float vM;
+out vec4 fragColor;
 vec3 studio(vec3 r) {
   // a softbox overhead and a strip to the left, a dark floor: what chrome shows
   float sky = smoothstep(-0.2, 0.6, r.y);
@@ -287,12 +289,12 @@ vec3 studio(vec3 r) {
 }
 float band(float x) { return uBands > 0.5 ? (x > 0.45 ? 1.0 : 0.35) : x; }
 void main() {
-  if (uOutline > 0.5) { gl_FragColor = vec4(uInk, 1.0); return; }
+  if (uOutline > 0.5) { fragColor = vec4(uInk, 1.0); return; }
   vec3 n = normalize(vN), v = normalize(uEye - vW), l = normalize(uKey), h = normalize(l + v);
   vec3 base; float metal = 0.0, gloss = 0.35, shin = 48.0;
-  if (vM < 0.5) { vec4 t = texture2D(uTex, vUV); base = t.rgb; metal = t.a < 0.75 ? 1.0 : 0.0; }
+  if (vM < 0.5) { vec4 t = texture(uTex, vUV); base = t.rgb; metal = t.a < 0.75 ? 1.0 : 0.0; }
   else if (vM < 1.5) { base = vec3(0.8, 0.82, 0.85); metal = 1.0; }
-  else if (vM < 3.5) { base = texture2D(uTex, vUV).rgb; gloss = 0.2; shin = 24.0; }
+  else if (vM < 3.5) { base = texture(uTex, vUV).rgb; gloss = 0.2; shin = 24.0; }
   else { base = uPaint; }
   float d = band(max(dot(n, l), 0.0));
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
@@ -308,7 +310,7 @@ void main() {
   float s = pow(max(dot(n, h), 0.0), shin) * (metal > 0.5 ? 0.9 : gloss);
   if (uBands > 0.5) s = step(0.5, s) * 0.8;
   lit += vec3(s) + vec3(0.18) * rim * (1.0 - metal);
-  gl_FragColor = vec4(lit, 1.0);
+  fragColor = vec4(lit, 1.0);
 }`;
 
 function m4persp(fovy, asp, n, f) { const t = 1 / Math.tan(fovy / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0]; }
@@ -326,14 +328,11 @@ const m4x = (m, p) => [0, 1, 2, 3].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[
  */
 export function createCanView(canvas, rawLabel) {
   let gl = null;
-  try { gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false }); } catch { gl = null; }
+  try { gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false }); } catch { gl = null; }
   if (!gl) return { ok: false, render: () => null, dispose() {} };
 
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-  const prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn('[spray-can-3d]', gl.getProgramInfoLog(prog)); return { ok: false, render: () => null, dispose() {} }; }
+  let prog;
+  try { prog = layerProgram(gl, VS, FS, 'spray-can-3d'); } catch (e) { console.warn('[spray-can-3d]', e.message); return { ok: false, render: () => null, dispose() {} }; }
   gl.useProgram(prog);
 
   const mesh = buildMesh();

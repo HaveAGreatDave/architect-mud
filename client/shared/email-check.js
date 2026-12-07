@@ -18,7 +18,33 @@ export function emailProblem(email) {
   if (!e) return 'Email required.';
   if (e.length > 254) return "That email address is too long.";
   if (!SHAPE.test(e) || /[,;]|\.\.|@\.|\.$/.test(e)) return "That doesn't look like an email address.";
+  if (isDisposableEmail(e)) return "Use an address you'll keep. Throwaway inboxes can't hold an account.";
   return null;
+}
+
+// Throwaway inbox services, the ones account farms use. Not exhaustive and not
+// meant to be: each name here costs a farm a step. A subdomain of one counts.
+const DISPOSABLE = new Set([
+  'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'guerrillamail.org', 'sharklasers.com',
+  'grr.la', 'guerrillamailblock.com', '10minutemail.com', '10minutemail.net', 'tempmail.com',
+  'temp-mail.org', 'temp-mail.io', 'tempmail.net', 'tempmailo.com', 'tempr.email', 'throwawaymail.com',
+  'yopmail.com', 'yopmail.net', 'yopmail.fr', 'trashmail.com', 'trashmail.de', 'getnada.com', 'nada.email',
+  'dispostable.com', 'maildrop.cc', 'mailnesia.com', 'mintemail.com', 'mohmal.com', 'emailondeck.com',
+  'fakeinbox.com', 'spamgourmet.com', 'mailcatch.com', 'moakt.com', 'tmail.ws', 'tmpmail.org',
+  'tmpmail.net', 'burnermail.io', 'discard.email', 'mail.tm', 'mail.gw', 'inboxkitten.com',
+  'getairmail.com', 'spambox.us', 'trbvm.com', 'emailfake.com', 'fakemail.net', 'mytemp.email',
+  'tempinbox.com', 'mailpoof.com', 'linshiyouxiang.net', 'byom.de', 'mvrht.net', 'dropmail.me',
+  '1secmail.com', '1secmail.net', '1secmail.org', 'harakirimail.com', 'mailforspam.com', 'spam4.me',
+]);
+
+export function isDisposableEmail(email) {
+  const e = normalizeEmail(email);
+  let d = e.slice(e.lastIndexOf('@') + 1);
+  while (d.includes('.')) {
+    if (DISPOSABLE.has(d)) return true;
+    d = d.slice(d.indexOf('.') + 1);
+  }
+  return false;
 }
 
 // The providers players actually use, from prod. A domain one or two edits away

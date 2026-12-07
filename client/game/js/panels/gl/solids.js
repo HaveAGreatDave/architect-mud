@@ -48,14 +48,18 @@ const CAB_NONE = new Float32Array(CAB); CAB_NONE[7] = -1;
 // `PUT_X`, `PUT_Y` move the point as it's written: a retained group's window centre less the anchor
 // (retainWorld, in `retain`). 0 everywhere else, and adding 0 is exact.
 let PUT_X = 0, PUT_Y = 0;
-function putVertex(d, o, v, r, g, b, qa, nn, mk, L, tx, C) {
+// ⚠ THE QUAD'S COLOUR, ALPHA AND METAL CODE COME IN `PV`, NOT AS ARGUMENTS (2026-12-05). They're doubles, and a double
+// handed to a call V8 doesn't inline is boxed: five heap numbers a vertex, the largest single allocation in the solids
+// pass off a balcony. writeQuad sets them once per record.
+const PV = new Float64Array(5);
+function putVertex(d, o, v, nn, L, tx, C) {
   d[o] = v[0] + PUT_X; d[o + 1] = v[1] + PUT_Y; d[o + 2] = v[2];
-  d[o + 3] = r; d[o + 4] = g; d[o + 5] = b;
-  d[o + 6] = qa;
+  d[o + 3] = PV[0]; d[o + 4] = PV[1]; d[o + 5] = PV[2];
+  d[o + 6] = PV[3];
   // A quad with no normal writes (0,0,0), which the shader reads as "not lit by the world": the cab,
   // the shed and every caller that never asked. `amb` (an aircraft's painted faces) asks.
   if (nn) { d[o + 7] = nn[0]; d[o + 8] = nn[1]; d[o + 9] = nn[2]; } else { d[o + 7] = 0; d[o + 8] = 0; d[o + 9] = 0; }
-  d[o + 10] = mk;
+  d[o + 10] = PV[4];
   if (L) { d[o + 11] = L[0]; d[o + 12] = L[1]; d[o + 13] = L[2]; d[o + 14] = tx; }
   // A face with no local point has no texture to draw, so its code is 0, except a mark's: those codes
   // are negative and are what the shader shades it by (marksGPU), with nothing to sample.
@@ -1357,13 +1361,28 @@ void main() {
     vec3 R = reflect(-v, nb);
     float night = uMarkP.x;
     vec3 env = mix(uMarkHor, uMarkTop, clamp(R.z * 1.6, 0.0, 1.0)) * (1.0 - 0.75 * night);
+    // The city in it: a skyline of roofs along the reflected horizon, rising and falling with
+    // bearing (from the unit vector, so no seam), dark against the sky, with lit windows in it after
+    // dark. Glass shows it has glass in it by what it mirrors, and a gradient alone mirrors nothing.
+    vec2 az = normalize(R.xy + vec2(1e-5));
+    float ridge = 0.02 + 0.07 * vnoise(az * 6.0 + vec2(3.1, 7.7)) + 0.03 * step(0.62, vnoise(az * 23.0));
+    float city = smoothstep(0.004, -0.004, R.z - ridge) * smoothstep(-0.12, -0.02, R.z);
+    vec3 roofs = uMarkHor * (0.42 - 0.28 * night);
+    vec2 cw = floor(vec2(az.x * 900.0 + az.y * 700.0, R.z * 420.0));
+    roofs += vec3(1.0, 0.78, 0.48) * step(0.83, h21(cw)) * night * 0.55;
+    env = mix(env, roofs, city);
     // soft diagonal sheens across the pane, sliding as the eye moves
     float ph = dot(vPos, t1) * 40.0 + vPos.z * 60.0 - dot(v, t1) * 6.0;
     float sheen = pow(max(0.0, sin(ph)), 8.0) * 0.35 + pow(max(0.0, sin(ph * 2.7 + 1.1)), 24.0) * 0.25;
-    float glint = pow(max(0.0, dot(R, uMarkL)), 120.0) * 1.4 * uMarkP.z;
+    // the sun in it: a hard white core, a bloom round it that goes gold as the sun goes down, and
+    // a long streak where the ripple smears it, so a facade catching the sun flares pane by pane
+    float sd = max(0.0, dot(R, uMarkL)), low = 1.0 - clamp(uMarkL.z * 3.0, 0.0, 1.0);
+    vec3 sunC = mix(vec3(1.0, 0.97, 0.9), vec3(1.0, 0.62, 0.28), low);
+    float glint = pow(sd, 120.0) * 1.4 * uMarkP.z;
+    float bloom = (pow(sd, 14.0) * 0.45 + pow(sd, 3.0) * 0.12 * low) * uMarkP.z;
     float r = clamp(fres + sheen * (1.0 - night * 0.7), 0.0, 0.92);
-    c = mix(c, env, r / max(r + alpha, 1e-3)) + glint;
-    alpha = clamp(alpha + r * (1.0 - alpha) + glint * 0.5, 0.0, 1.0);
+    c = mix(c, env, r / max(r + alpha, 1e-3)) + (glint + bloom) * sunC;
+    alpha = clamp(alpha + r * (1.0 - alpha) + (glint + bloom) * 0.5, 0.0, 1.0);
   }
   // The ink, before the fog, where the walls take it.
   c = inkMix(c, length(vPos - uEye));
@@ -1406,22 +1425,36 @@ const FLAT_TAG = 2.0;      // decoded in the fragment shader: vMetal >= 1.5 is a
 // EXACT triple match, so two corners that collide in the hash are still kept apart. The string
 // version allocated three concatenations per vertex, twice, every frame, for every solid.
 const cellHash = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0;
+// ⚠ POOLED (2026-12-05). Off a balcony the set changes every frame of a turn, so this ran every frame, and its map,
+// buckets, cells and lists were the largest allocation in the solids pass. They're kept between calls now: the map
+// is cleared, and cells and buckets are taken from pools reset at the start of each call (smoothReset).
+const SM_AT = new Map(), SM_CELLS = [], SM_BUCKETS = [];
+let smCellN = 0, smBucketN = 0;
+function smoothReset() { SM_AT.clear(); smCellN = 0; smBucketN = 0; }
 function smoothCell(at, v, create) {
   const x = (v[0] * 4096) | 0, y = (v[1] * 4096) | 0, z = (v[2] * 4096) | 0, h = cellHash(x, y, z);
   let b = at.get(h);
   if (b) for (let i = 0; i < b.length; i++) { const e = b[i]; if (e.x === x && e.y === y && e.z === z) return e.l; }
   if (!create) return null;
-  const e = { x, y, z, l: [] };
-  if (!b) at.set(h, (b = []));
+  let e = SM_CELLS[smCellN];
+  if (!e) e = SM_CELLS[smCellN] = { x: 0, y: 0, z: 0, l: [] };
+  smCellN++;
+  e.x = x; e.y = y; e.z = z; e.l.length = 0;
+  if (!b) { b = SM_BUCKETS[smBucketN] || (SM_BUCKETS[smBucketN] = []); smBucketN++; b.length = 0; at.set(h, b); }
   b.push(e);
   return e.l;
 }
+const SM_NONE = [];
 // Each metal record's vertex normals (`vn`) and its metal code (`m`, from `m0`), from the set it's smoothed among.
 // Returns the last record's `env`, which the layer takes as the frame's sky.
 function smoothNormals(metals) {
   let env = null;
-  const at = new Map();
-  for (const q of metals) for (const v of (q.mp || q.p)) smoothCell(at, v, true).push(q.n);
+  smoothReset();
+  const at = SM_AT;
+  // ⚠ `sg`, A SMOOTHING GROUP: a record that carries one shares a corner only with records carrying the same. A South
+  // Lock tile's faces carry their tile's, so they smooth alike whether the tile runs live on the stream or is kept and
+  // smoothed alone (smoothMetalSet): blended with the next tile at the seam, a kept tile's normals came out different.
+  for (const q of metals) for (const v of (q.mp || q.p)) smoothCell(at, v, true).push(q);
   for (const q of metals) {
     if (q.m0 === undefined) q.m0 = q.m;
     q.m = q.m0;
@@ -1431,18 +1464,26 @@ function smoothNormals(metals) {
     // reflects in bands the way the barrel roof over it does.
     if (q.bent) { q.vn = q.bent; continue; }
     let curved = false;
-    q.vn = (q.mp || q.p).map((v) => {
+    // the record's own arrays are written again where it has them from last time (a record that comes back each frame)
+    // ⚠ only arrays this record was given here (`_vnOwn` is the record itself): a copy made with a spread shares its
+    // original's `vn`, and writing into that would change a kept group's normals behind its back
+    const pts = q.mp || q.p, mine = q._vnOwn === q && q.vn && q.vn.length === pts.length;
+    const vn = mine ? q.vn : (q.vn = new Array(pts.length));
+    if (!mine) q._vnOwn = q;
+    for (let k = 0; k < pts.length; k++) {
+      const v = pts[k];
       let x = 0, y = 0, z = 0;
-      for (const m of smoothCell(at, v, false) || []) {
-        const d = m[0] * q.n[0] + m[1] * q.n[1] + m[2] * q.n[2];
+      for (const r of smoothCell(at, v, false) || SM_NONE) {
+        if (r.sg !== q.sg) continue;
+        const m = r.n, d = m[0] * q.n[0] + m[1] * q.n[1] + m[2] * q.n[2];
         if (d > 0.5) { x += m[0]; y += m[1]; z += m[2]; }
         // Curved = any neighbour turning away by less than a right angle: a five-sided gun barrel
         // (72° between facets) is a tube, not five plates, so it keeps its chrome.
         if (d > 0.05 && d < 0.999) curved = true;
       }
-      const l = Math.hypot(x, y, z) || 1;
-      return [x / l, y / l, z / l];
-    });
+      const l = Math.sqrt(x * x + y * y + z * z) || 1, o = vn[k];
+      if (mine && o) { o[0] = x / l; o[1] = y / l; o[2] = z / l; } else vn[k] = [x / l, y / l, z / l];
+    }
     // ⚠ A FLAT METAL PLATE IS NOT A MIRROR. With no curved neighbour every pixel of the face
     // reflects along nearly the same ray, so the whole plate takes ONE colour off `envAt` — and
     // that function has a hard horizon line in it, so the plate flips from ground-dark to
@@ -1639,10 +1680,11 @@ export function createSolidsLayer(gl, opt = {}) {
     const mk = (q.m || 0) < 0 && q.fin ? q.m - 8 * q.fin : (q.m || 0), tx = q.tex || 0;
     const VN = q.vn, N0 = VN ? null : (q.amb ? q.n : null), LP = q.lp, C = cabin ? (q.cab || CAB_NONE) : null;
     const v0 = P[0], n0 = VN ? VN[0] : N0, l0 = LP ? LP[0] : null;
+    PV[0] = r; PV[1] = g; PV[2] = b; PV[3] = qa; PV[4] = mk;
     for (let i = 1; i + 1 < len; i++) {
-      w = putVertex(d, w, v0, r, g, b, qa, n0, mk, l0, tx, C);
-      w = putVertex(d, w, P[i], r, g, b, qa, VN ? VN[i] : N0, mk, LP ? LP[i] : null, tx, C);
-      w = putVertex(d, w, P[i + 1], r, g, b, qa, VN ? VN[i + 1] : N0, mk, LP ? LP[i + 1] : null, tx, C);
+      w = putVertex(d, w, v0, n0, l0, tx, C);
+      w = putVertex(d, w, P[i], VN ? VN[i] : N0, LP ? LP[i] : null, tx, C);
+      w = putVertex(d, w, P[i + 1], VN ? VN[i + 1] : N0, LP ? LP[i + 1] : null, tx, C);
     }
     return w;
   }

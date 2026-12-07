@@ -1,0 +1,7 @@
+{
+  "name": "botwatch",
+  "version": "1.0.0",
+  "description": "Notices command timing a person doesn't produce (machine-even gaps, hours with no break) and lists it for staff at GET /api/botwatch. RAM only, no verbs, takes no action against the player.",
+  "routePrefix": "/botwatch",
+  "dataSchema": []
+}

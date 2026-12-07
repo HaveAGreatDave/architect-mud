@@ -252,6 +252,12 @@ export async function benchRoute(name, opts = {}) {
     rooms: fixture ? { recorded: fixture.recordedRooms || 0, drawn: (fixture.interiors || []).length, asked: asked, boxes: roomAsk.boxed.size } : undefined,
     heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
   };
+  // `shot: true`: one frame from the middle of the route, painted again and read back in the same task, as a data URL
+  if (opts.shot) {
+    pinned(() => paintWindshield(ID, views[views.length >> 1]));
+    const c = document.getElementById('__where') || (glLastFrame() || {}).canvas;
+    if (c) { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); out.shot = o.toDataURL('image/jpeg', 0.85); }
+  }
   uninstall();
   if (!quiet) {
     console.table([{ route: name, frames: n, cpu50: out.cpu?.p50, cpu95: out.cpu?.p95, cpu99: out.cpu?.p99, gpu50: out.gpu?.p50, gpu95: out.gpu?.p95, build: out.phases.build, arms: out.phases.arms }]);

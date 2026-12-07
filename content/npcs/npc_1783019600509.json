@@ -131,7 +131,7 @@
     }
   },
   "chitchat": [],
-  "description": "A dancer with a shrapnel scar over one hip that the glitter never quite covers. She's stopped trying. Works the main pole in a slow, deliberate spiral, sizing up the room between spins like she's pricing everyone in it.",
+  "description": "A dancer with a shrapnel scar over one hip that the glitter never quite covers. She's stopped trying. Works a cherry in a slow, deliberate spiral, sizing up the room between spins like she's pricing everyone in it.",
   "dialogue_tree": {},
   "faction": null,
   "flags": {
@@ -183,46 +183,40 @@
   "vendor_inventory": [],
   "vendor_restock_rate": 1,
   "vendor_schedule": {
-    "mon": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "tue": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "wed": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "thu": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
     "fri": [
       {
-        "from": 14,
-        "to": 19
+        "from": 20,
+        "to": 1
       }
     ],
     "sat": [
       {
         "from": 14,
-        "to": 19
+        "to": 20
       }
     ],
     "sun": [
       {
         "from": 14,
-        "to": 19
+        "to": 20
+      }
+    ],
+    "thu": [
+      {
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "tue": [
+      {
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "wed": [
+      {
+        "from": 14,
+        "to": 20
       }
     ]
   },

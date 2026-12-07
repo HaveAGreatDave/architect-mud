@@ -27,12 +27,13 @@ import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { registerLockType } from '../../server/engine/locks.js';
 import { resolve as siftResolve } from '../../server/engine/sift.js';
-import { on } from '../../server/engine/events.js';
+import { on, emit } from '../../server/engine/events.js';
 import { dispatchAction } from '../../server/engine/actions.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { pick } from '../../server/engine/util.js';
-import { peopleChanged, tipped } from '../roomstage/index.js';
+import { peopleChanged, tipped, clubNightIn, clubLineup } from '../roomstage/index.js';
 import { wornLayers } from '../../client/shared/work-wear.js';
+import { billsFor, tipHow } from '../../client/shared/tip-bills.js';
 
 // ── Tunables ──────────────────────────────────────────────────────────────────
 const NAKED_AT       = 500;              // heat at which every layer is off + graphic
@@ -76,8 +77,9 @@ function tierForHeat(h) {
 }
 
 // Send a room line, but show the explicit version only to MIS-opted-in players.
-function tieredZoneLine(zoneId, tame, graphic) {
+function tieredZoneLine(zoneId, tame, graphic, except = null) {
   for (const p of getZonePlayers(zoneId)) {
+    if (p.id === except) continue;
     sendToPlayer(p.id, { type: 'zone_event', message: (graphic && isMisActive(p)) ? graphic : tame });
   }
 }
@@ -90,29 +92,77 @@ const DANCE = {
     `${n} sways at the pole, working the room with a bored, practised smile.`,
     `${n} rolls a slow circuit of the stage, sizing up the crowd like inventory.`,
     `${n} traces a hand down the pole and lets the beat carry them.`,
+    `${n} walks the edge of the stage heel to toe, not looking at anyone yet.`,
+    `${n} spins once round the pole on one hand and lands like it was nothing.`,
+    `${n} stretches against the pole, slow, as if the shift hasn't started.`,
+    `${n} counts the room under her lashes and starts on the side with the money.`,
   ]),
   1: (n) => pick([
     `${n} hooks a leg around the pole and leans back, all promise.`,
     `${n} pops a strap loose and grins at whoever's watching hardest.`,
     `${n} dips low, drags it out, and rises like it cost you something.`,
+    `${n} climbs halfway up the pole and hangs there upside down, hair to the floor.`,
+    `${n} slides a glove off a finger at a time and throws it at the rail.`,
+    `${n} kneels at the lip of the stage and rolls her shoulders to the bass.`,
+    `${n} spins down the pole in a slow corkscrew and finishes in a split.`,
   ]),
   2: (n) => pick([
     `${n} peels the show open a little further, hips telling their own story.`,
     `${n} works the rail up close, close enough to feel the bass in your teeth.`,
     `${n} arches against the pole, skin catching the red light.`,
+    `${n} lies back on the stage, heels up on the pole, and walks them down it.`,
+    `${n} crawls along the rail, stopping in front of whoever's holding a note.`,
+    `${n} hangs off the pole by her knees and lets the top come loose on the way down.`,
+    `${n} sits on the edge of the stage and leans back on her hands, taking her time.`,
   ]),
   3: (n) => pick([
     `${n} moves like the whole room owes them money and is about to pay.`,
     `${n} leaves almost nothing to the imagination and knows exactly what it's worth.`,
     `${n} grinds slow against the pole, eyes daring the rail to keep up.`,
+    `${n} drops into a slow split at the rail and stays there, smiling.`,
+    `${n} climbs to the top of the pole and slides the whole way down, bare-backed against the chrome.`,
+    `${n} turns her back to the room and rolls her hips, looking over her shoulder.`,
+    `${n} picks a man at the rail and dances only for him until his ears go red.`,
   ]),
   4: (n) => pick([
     `${n} dances bare and unhurried, every motion an open, filthy invitation.`,
     `${n} owns the pole naked as the day, grinding shameless into the red glow.`,
     `${n} puts the whole graphic show on display, slick with sweat and spotlight.`,
+    `${n} hangs off the pole by her knees, naked, and lets the room look.`,
+    `${n} rolls onto her back at the rail and opens her knees to the punters, grinning.`,
+    `${n} grinds down the pole to the floor, nothing on but her heels.`,
+    `${n} crawls bare along the rail, collecting notes in her teeth.`,
   ]),
 };
 
+// How the money reaches her, by tipHow (client/shared/tip-bills.js): [what you see, the room's tame line, its
+// graphic line]. `notes` is the money said as paper ("a fifty", "five hundreds").
+const NOTE_WORD = { 5: 'five', 10: 'ten', 20: 'twenty', 50: 'fifty', 100: 'hundred' };
+function notesSaid(amount) {
+  const bills = billsFor(amount), by = new Map();
+  for (const b of bills) by.set(b.v, (by.get(b.v) || 0) + 1);
+  const NUM = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  const parts = [...by].map(([v, k]) => k === 1 ? `a ${NOTE_WORD[v]}` : `${NUM[k] || k} ${NOTE_WORD[v]}s`);
+  if (!parts.length) return `${amount}₵ in coins`;
+  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+}
+const TIP_WAYS = {
+  floor: [
+    (n, m) => `You toss ${m} onto the stage. ${n} turns her back to you, bends right over from the hips with her legs straight, and picks ${/^a /.test(m) ? 'it' : 'them'} up, looking back at you between her knees.`,
+    (p, n, m) => `${p} tosses ${m} onto the stage, and ${n} bends over slowly to pick it up, taking her time about it.`,
+    (p, n, m) => `${p} tosses ${m} onto the stage. ${n} bends over for it with her back to the rail, knees locked, and gives the room a long look at everything while she gathers it up.`,
+  ],
+  hip: [
+    (n, m) => `${n} crouches at the rail and hooks a thumb in the side of her panties for you. You tuck ${m} in, and she lets the elastic snap back.`,
+    (p, n, m) => `${n} crouches at the rail and ${p} tucks ${m} into the side of her panties.`,
+    (p, n, m) => `${n} crouches at the rail with her knees open and pulls her panties out from her hip, and ${p} tucks ${m} in against her skin.`,
+  ],
+  chest: [
+    (n, m) => `${n} kneels at the rail, leans down to you and squeezes her breasts together. You fold ${m} in between them, and she presses them shut on it with a slow smile.`,
+    (p, n, m) => `${n} leans down over the rail and ${p} tucks ${m} into her cleavage.`,
+    (p, n, m) => `${n} kneels at the rail, pushes her breasts together for ${p}, and lets ${p} slide ${m} down between them before she squeezes it in tight.`,
+  ],
+};
 const TIP_THANKS = {
   low:  (n) => pick([`${n}: "Mm. Keep 'em coming, sweetheart."`, `${n} tucks it away without missing a beat. "That all?"`]),
   mid:  (n) => pick([`${n}: "Now you're talking. Stay on the rail."`, `${n} rewards you with a slow, deliberate roll of the hips.`]),
@@ -181,15 +231,18 @@ async function cmdTip(args, raw, player, broadcast) {
     }
   }
 
-  // In the Room Stage she comes down to the rail for it, turned to whoever gave it (plugins/roomstage tipped)
-  tipped(zoneId, npc, { id: player.id });
+  // In the Room Stage she comes down to the rail for it, turned to whoever gave it, and takes it the way the money
+  // says: off the stage floor, in at her hip, or in her cleavage (plugins/roomstage tipped, client/shared/tip-bills.js)
+  const bare = layers.length > 0 && (npc._clothingPeeled || 0) >= layers.length;
+  const how = tipHow(amount, bare), notes = notesSaid(amount), way = TIP_WAYS[how];
+  tipped(zoneId, npc, { id: player.id }, { how, amount });
 
   // Tell the room someone's tipping (actor gets their own line back).
-  broadcast?.(zoneId, { type: 'zone_event', message: `${player.handle} tips ${npc.name} ${amount}₵.` }, player.id);
+  tieredZoneLine(zoneId, way[1](player.handle, npc.name, notes), way[2](player.handle, npc.name, notes), player.id);
 
   const tier = tierForHeat(h);
   const thanks = tier >= 3 ? TIP_THANKS.high(npc.name) : tier >= 1 ? TIP_THANKS.mid(npc.name) : TIP_THANKS.low(npc.name);
-  return { type: 'output', message: `You tip ${npc.name} ${amount}₵. ${thanks}` };
+  return { type: 'output', message: `${way[0](npc.name, notes)} (${amount}₵) ${thanks}`, tip_bills: { to: npc.id, amount, how } };
 }
 
 // Any NON-stripper NPC that's somehow undressed (_clothingPeeled > 0) re-dresses
@@ -227,14 +280,54 @@ function punterTip(zoneId, dancer) {
     && n.work_zone_id !== zoneId && n.posture !== 'lying' && !n._ai?.homeSleeping);
   if (!punters.length) return;
   const p = pick(punters);
-  tipped(zoneId, dancer, { id: p.id, npc: p });
+  tipped(zoneId, dancer, { id: p.id, npc: p }, { how: pick(['floor', 'floor', 'hip', 'chest']) });
   sendToZone(zoneId, { type: 'zone_event', message: pick(PUNTER_LINES)(p.name, dancer.name) });
+}
+
+// ── The night's turns (client/shared/club-rota.js) ─────────────────────────────
+// A club with a rota stops for an interval each time a shift comes on: the house lights come up and the
+// dancers climb down. After it, each new set moves them round the stages. Each change is said once, and the
+// Room Stage is told so its lights and poles follow (plugins/roomstage peopleIn, clubOf).
+const nightSeen = new Map();
+const LIGHTS_UP = [
+  'The music drops to something you can talk over and the house lights come up. The girls climb down off the stages for the interval.',
+  'The strobes stop. The house lights come up, plain and a bit unkind, and the stages empty for the change of shift.',
+  'The DJ fades the track out and brings the lights up. Interval: the girls going off wave on their way through the beads.',
+];
+const LIGHTS_DOWN = [
+  'The house lights go down and the bass comes back up.',
+  'The lights drop, the strobes start and the music comes back loud.',
+];
+function lineupLine(rows) {
+  const by = new Map();
+  for (const r of rows) by.set(r.piece, [...(by.get(r.piece) || []), r.npc.name]);
+  const parts = [...by].map(([piece, names]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} share ${piece}` : `${names[0]} takes ${piece}`);
+  return parts.length ? parts.slice(0, -1).join(', ') + (parts.length > 1 ? ', and ' : '') + parts[parts.length - 1] + '.' : '';
+}
+async function clubTurn(zoneId) {
+  const night = clubNightIn(zoneId);
+  if (!night) return null;
+  const sig = night.shut ? 'shut' : night.house ? 'house' : 'set' + night.set;
+  const was = nightSeen.get(zoneId);
+  nightSeen.set(zoneId, sig);
+  if (was === undefined || was === sig) return night;
+  peopleChanged(zoneId);
+  if (sig === 'house') sendToZone(zoneId, { type: 'zone_event', message: pick(LIGHTS_UP) });
+  else if (!night.shut) {
+    const line = lineupLine(await clubLineup(zoneId));
+    sendToZone(zoneId, { type: 'zone_event', message: was === 'house' ? `${pick(LIGHTS_DOWN)} ${line}`.trim() : line ? `The set changes. ${line}` : 'The set changes.' });
+  }
+  return night;
 }
 
 // ── Tick: dancers dance, heat cools, and any undressed NPC re-dresses ───────────
 function stripperTick() {
   for (const [zoneId, zone] of world.zones) {
     if (!zone.players || zone.players.size === 0) continue;
+    // through the interval nobody dances or takes a tip; the turn itself is said by clubTurn
+    const night = clubNightIn(zoneId);
+    if (night) clubTurn(zoneId).catch(() => {});
+    const interval = !!night?.house;
     for (const npc of getZoneNpcs(zoneId)) {
       if (npc.flags?.consort) continue; // a consort's undress/redress belongs to the consort plugin, not the club
       if (npc._combatTargetId || npc.posture === 'lying' || npc._ai?.homeSleeping) continue;
@@ -275,6 +368,7 @@ function stripperTick() {
 
       // Dance to the current tier — only on the club floor. Non-MIS viewers never see
       // the graphic pool. Off the floor (out in the city) a dancer never performs.
+      if (interval) continue;
       if (isVenueZone(zone) && Math.random() < DANCE_CHANCE) {
         const tier = tierForHeat(heat.get(npc.id) || 0);
         tieredZoneLine(zoneId,
@@ -390,16 +484,131 @@ const LAP_PRICE = 150;
 const LAP_BEAT_MS = 10_000;
 const lapBusy = new Map(); // npcId -> playerId while a private dance runs
 
-const LAP_BEATS = [
-  [(n) => `${n} pushes you down onto the couch by the shoulder and steps back to look at you.`,
-   (n) => `${n} pushes you down onto the couch and stands between your knees, taking her time.`],
-  [(n) => `${n} dances close, a hand on the back of the couch either side of your head.`,
-   (n) => `${n} straddles you and rolls slowly against you to the bass coming through the wall.`],
-  [(n) => `${n} turns round and sways, close enough that you can smell her perfume.`,
-   (n) => `${n} grinds back into your lap, bare skin under the red light, and laughs when you hold your breath.`],
-  [(n) => `${n} finishes with a slow turn and a wink. "That's your song, sweetheart."`,
-   (n) => `${n} finishes pressed against you, then gets up slowly. "That's your song, sweetheart. Come back soon."`],
+// The routines a private dance is drawn from, never the same one twice running for the same punter. Each is four
+// beats of [tame, graphic]; the graphic line is MIS-only.
+const LAP_ROUTINES = [
+  { name: 'the house special', beats: [
+    [(n) => `${n} pushes you down onto the couch by the shoulder and steps back to look at you.`,
+     (n) => `${n} pushes you down onto the couch and stands between your knees, taking her time.`],
+    [(n) => `${n} dances close, a hand on the back of the couch either side of your head.`,
+     (n) => `${n} straddles you and rolls slowly against you to the bass coming through the wall.`],
+    [(n) => `${n} turns round and sways, close enough that you can smell her perfume.`,
+     (n) => `${n} grinds back into your lap, bare skin under the red light, and laughs when you hold your breath.`],
+    [(n) => `${n} finishes with a slow turn and a wink. "That's your song, sweetheart."`,
+     (n) => `${n} finishes pressed against you, then gets up slowly. "That's your song, sweetheart. Come back soon."`],
+  ] },
+  { name: 'the slow one', beats: [
+    [(n) => `${n} puts on something slow and sits on the arm of the couch. "No rush."`,
+     (n) => `${n} puts on something slow and sits across your knees. "No rush."`],
+    [(n) => `${n} sways in front of you with her eyes half shut.`,
+     (n) => `${n} sways in your lap with her eyes half shut, barely moving.`],
+    [(n) => `${n} leans in until her hair falls round your face.`,
+     (n) => `${n} leans in until her hair falls round your face, skin warm against yours.`],
+    [(n) => `${n} stops when the song does and pats your cheek. "Breathe."`,
+     (n) => `${n} stays where she is for a beat after the song stops. "Breathe, sweetheart."`],
+  ] },
+  { name: 'the chair', beats: [
+    [(n) => `${n} drags a chair in, turns it round and sits on it backwards, facing you.`,
+     (n) => `${n} drags a chair in, sits on it backwards and hooks her heels on your knees.`],
+    [(n) => `${n} leans the chair back on two legs and rolls her shoulders at you.`,
+     (n) => `${n} leans the chair back on two legs, arching until you can see everything.`],
+    [(n) => `${n} stands, puts a foot up on the chair and runs a hand up her leg.`,
+     (n) => `${n} puts a foot up on your knee and runs your hand up her leg for you.`],
+    [(n) => `${n} kicks the chair back against the wall. "Never liked that chair."`,
+     (n) => `${n} kicks the chair away and drops into your lap for the last bar. "Never liked that chair."`],
+  ] },
+  { name: 'the tease', beats: [
+    [(n) => `${n} reaches for a strap, stops, and wags a finger at you.`,
+     (n) => `${n} reaches for a strap, stops, and makes you ask.`],
+    [(n) => `${n} dances just out of reach and smiles every time you lean forward.`,
+     (n) => `${n} dances just out of reach, then closes it all at once.`],
+    [(n) => `${n} sits on the coffee table, knees together, and opens them slowly.`,
+     (n) => `${n} sits on the coffee table facing you and opens her knees slowly.`],
+    [(n) => `${n} blows you a kiss from the curtain. "Next time, maybe."`,
+     (n) => `${n} leans down, kisses your ear, and walks off. "Next time, I'll go slower."`],
+  ] },
+  { name: 'the cowgirl', beats: [
+    [(n) => `${n} turns up in a hat she found somewhere and tips it at you.`,
+     (n) => `${n} turns up in a hat and nothing much else and tips it at you.`],
+    [(n) => `${n} swings a leg over and rides the beat, one hand in the air.`,
+     (n) => `${n} swings a leg over your lap and rides the beat, one hand in the air.`],
+    [(n) => `${n} puts the hat on your head and keeps going.`,
+     (n) => `${n} puts the hat on your head and grinds slow until it falls off.`],
+    [(n) => `${n} takes the hat back. "Yee-haw, I suppose."`,
+     (n) => `${n} takes the hat back and climbs off. "Yee-haw, I suppose."`],
+  ] },
+  { name: 'the floor show', beats: [
+    [(n) => `${n} lies down on the rug in front of the couch and stretches like a cat.`,
+     (n) => `${n} lies down on the rug at your feet and stretches, arching off the floor.`],
+    [(n) => `${n} rolls onto her front and kicks her heels in the air.`,
+     (n) => `${n} rolls onto her front and looks back at you over her shoulder.`],
+    [(n) => `${n} crawls up the couch towards you, slow.`,
+     (n) => `${n} crawls up the couch and up you, slow, all the way.`],
+    [(n) => `${n} sits back on her heels and laughs. "Floor's sticky. Worth it?"`,
+     (n) => `${n} sits back on your knees and laughs. "Floor's sticky. Worth it?"`],
+  ] },
+  { name: 'the mirror', beats: [
+    [(n) => `${n} turns you to face the mirror wall and dances behind you.`,
+     (n) => `${n} turns you to face the mirror wall and dances behind you, pressed close.`],
+    [(n) => `${n} watches you in the mirror while her hands go over your shoulders.`,
+     (n) => `${n} watches you watch her in the mirror, hands sliding down your chest.`],
+    [(n) => `${n} comes round in front and blocks the mirror on purpose.`,
+     (n) => `${n} comes round in front, bare in the red light, and blocks the mirror on purpose.`],
+    [(n) => `${n} fixes her hair in the mirror when it's over. "You looked nervous."`,
+     (n) => `${n} fixes her hair in the mirror, still in your lap. "You looked nervous."`],
+  ] },
+  { name: 'the dominatrix', beats: [
+    [(n) => `${n} points at the couch and you're sitting on it before you've decided to.`,
+     (n) => `${n} points at the couch. "Hands flat on the cushions. They stay there."`],
+    [(n) => `${n} puts a heel on the cushion between your knees and leans on it.`,
+     (n) => `${n} puts a heel on the cushion between your knees and leans down over you.`],
+    [(n) => `${n} circles the couch, trailing a finger along your shoulders.`,
+     (n) => `${n} straddles you and checks your hands are still flat. They are.`],
+    [(n) => `${n} pats your cheek. "Good. You can move now."`,
+     (n) => `${n} gets up and pats your cheek. "Good. You can move now."`],
+  ] },
+  { name: 'the champagne', beats: [
+    [(n) => `${n} brings in two flutes of something fizzy and hands you one.`,
+     (n) => `${n} brings in two flutes and drinks hers sitting on your knee.`],
+    [(n) => `${n} dances with the glass held high and doesn't spill a drop.`,
+     (n) => `${n} tips a little down her own throat and lets it run.`],
+    [(n) => `${n} clinks your glass mid-spin.`,
+     (n) => `${n} takes your glass, finishes it, and leans in close to make you taste it.`],
+    [(n) => `${n} collects both glasses. "That's on the tab, by the way."`,
+     (n) => `${n} collects both glasses and climbs off. "That's on the tab, by the way."`],
+  ] },
+  { name: 'the two-step', beats: [
+    [(n) => `${n} pulls you up off the couch. "Dance with me, then."`,
+     (n) => `${n} pulls you up off the couch and against her. "Dance with me, then."`],
+    [(n) => `${n} steers you round the little room, laughing when you tread on her foot.`,
+     (n) => `${n} steers you round the little room, hips locked to yours.`],
+    [(n) => `${n} dips you, badly, and nearly drops you.`,
+     (n) => `${n} dips you, badly, and lands on top of you on the couch.`],
+    [(n) => `${n} pushes you back onto the couch. "Leave the leading to me next time."`,
+     (n) => `${n} untangles herself, laughing. "Leave the leading to me next time."`],
+  ] },
+  { name: 'the strobe', beats: [
+    [(n) => `${n} flicks the lamp switch and the room goes to strobe.`,
+     (n) => `${n} flicks the lamp switch and the room goes to strobe.`],
+    [(n) => `${n} is in a different place every flash, each one closer.`,
+     (n) => `${n} is in a different place every flash, each one closer, each one wearing less.`],
+    [(n) => `${n} is suddenly in your lap between one flash and the next.`,
+     (n) => `${n} is suddenly in your lap between flashes, grinding hard to the beat.`],
+    [(n) => `${n} switches the lamp back. "Headache? Everyone gets a headache."`,
+     (n) => `${n} switches the lamp back, flushed. "Headache? Everyone gets a headache."`],
+  ] },
+  { name: 'the confession', beats: [
+    [(n) => `${n} sits beside you and dances with her shoulders, talking low about nothing.`,
+     (n) => `${n} sits sideways across you and talks low into your neck while she moves.`],
+    [(n) => `${n} tells you she's saving up for a boat. You don't ask what for.`,
+     (n) => `${n} tells you she's saving up for a boat, rolling her hips the whole time.`],
+    [(n) => `${n} stands and does the rest of the song properly, like she means it.`,
+     (n) => `${n} stands and does the rest of the song bare, like she means it.`],
+    [(n) => `${n} picks up her things. "Don't tell anybody about the boat."`,
+     (n) => `${n} kisses your forehead and picks up her things. "Don't tell anybody about the boat."`],
+  ] },
 ];
+const lastRoutine = new Map(); // playerId -> routine index
 
 const vipNextTo = (zoneId) => {
   const z = getZone(zoneId);
@@ -442,12 +651,16 @@ async function cmdLapdance(args, raw, player, broadcast) {
   peopleChanged(vip);
 
   const layers = layersOf(npc);
+  let ri = Math.floor(Math.random() * LAP_ROUTINES.length);
+  if (ri === lastRoutine.get(player.id)) ri = (ri + 1) % LAP_ROUTINES.length;
+  lastRoutine.set(player.id, ri);
+  const routine = LAP_ROUTINES[ri];
   let beat = 0;
   const step = () => {
     const live = world.npcs.get(npc.id);
     // over if either of you left the room, or she was hurt
     if (!live || live._dead || live.zone_id !== vip || player.current_zone !== vip || live._combatTargetId) { lapBusy.delete(npc.id); return; }
-    const [tame, graphic] = LAP_BEATS[beat];
+    const [tame, graphic] = routine.beats[beat];
     // a layer off each beat, the last one gone by the third
     const want = layers.length ? Math.min(layers.length, Math.ceil(((beat + 1) * layers.length) / 3)) : 0;
     if (want > (live._clothingPeeled || 0)) {
@@ -460,7 +673,7 @@ async function cmdLapdance(args, raw, player, broadcast) {
     tieredZoneLine(vip, tame(live.name), graphic(live.name));
     peopleChanged(vip);
     beat++;
-    if (beat < LAP_BEATS.length) { setTimeout(step, LAP_BEAT_MS); return; }
+    if (beat < routine.beats.length) { setTimeout(step, LAP_BEAT_MS); return; }
     // done: back to the floor she came from (or the floor next door), and the tick dresses her
     setTimeout(() => {
       lapBusy.delete(npc.id);
@@ -474,7 +687,7 @@ async function cmdLapdance(args, raw, player, broadcast) {
     }, LAP_BEAT_MS);
   };
   setTimeout(step, 1500);
-  return { type: 'output', message: `You pay ${LAP_PRICE}₵ for a private dance. ${npc.name} smiles and points you at the couch.` };
+  return { type: 'output', message: `You pay ${LAP_PRICE}₵ for a private dance. ${npc.name} smiles, says "${routine.name}, then," and points you at the couch.` };
 }
 
 export const commands = { tip: cmdTip, lapdance: cmdLapdance, privatedance: cmdLapdance };
@@ -517,3 +730,38 @@ export const hooks = {
   'mis.npcTouch': (a) => { try { return dancerTouched(a); } catch { return undefined; } },
   'room.npcTouch': (npc) => { try { return dancerTouch(npc); } catch { return undefined; } },
 };
+
+// ── Thrown out ─────────────────────────────────────────────────────────────────
+// Now and then, rarely, the bouncer decides a punter NPC has had enough: he hauls them up and marches them out of
+// the door to the street, and the room watches them go (plugins/roomstage walks them to the doorway on npc.moved).
+// About once in two hours of somebody being in the room. Only NPCs: a player is thrown out for something they did.
+const EJECT_CHANCE = 0.004;   // per bouncer per 30s tick
+const EJECT_LINES = [
+  (b, p) => `${b} has watched ${p} long enough. He gets a fist in the back of their collar and walks them out of the door, feet barely touching.`,
+  (b, p) => `${p} grabs at a dancer. ${b} is there before she's finished turning round, and ${p} goes out of the door with an arm up their back.`,
+  (b, p) => `${b} leans down and says something to ${p}. ${p} argues. ${b} lifts them out of the seat by the belt and carries them to the door.`,
+];
+const EJECT_STREET = [
+  (p, place) => `The door of ${place} bangs open and ${p} comes out of it backwards, sits down hard on the pavement, and the door shuts.`,
+  (p, place) => `${p} is thrown out of ${place} and stumbles across the pavement, shouting at a door that doesn't care.`,
+];
+function bouncerTick() {
+  for (const n of world.npcs.values()) {
+    if (!n.flags?.bouncer || n._dead || n.zone_id !== n.work_zone_id) continue;
+    const zoneId = n.zone_id, zone = getZone(zoneId);
+    if (!isVenueZone(zone) || !getZonePlayers(zoneId).length || Math.random() >= EJECT_CHANCE) continue;
+    const punters = getZoneNpcs(zoneId).filter((p) => !p.flags?.stripper && !p.flags?.bouncer && !p._dead && !p._combatTargetId
+      && p.work_zone_id !== zoneId && !p._ai?.homeSleeping);
+    if (!punters.length) continue;
+    const dest = ejectableZone(n.flags?.bouncer_eject_zone) || fallbackEjectZone(zoneId);
+    if (!dest) continue;
+    const p = pick(punters);
+    sendToZone(zoneId, { type: 'zone_event', message: pick(EJECT_LINES)(n.name, p.name) });
+    p.posture = 'standing'; p.sittingOn = null; p.onFurniture = null;
+    if (!moveNpcToZone(p.id, dest)) continue;
+    emit('npc.moved', { npc: p, from: zoneId, to: dest, dir: 'out' });
+    sendToZone(dest, { type: 'zone_event', message: pick(EJECT_STREET)(p.name, zone?.flags?.building_name || 'the club') });
+    peopleChanged(zoneId);
+  }
+}
+schedule('30s', bouncerTick);

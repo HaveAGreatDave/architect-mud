@@ -23,7 +23,8 @@ import { fpsMeterOn, setFpsMeter } from '../fps-meter.js';
 import { makeCornerResizable } from './corner-resize.js';
 
 // tablet-os.css is fetched at module load so ensureStyles can apply it synchronously.
-const TABLET_CSS = await loadCss(new URL('./tablet-os.css', import.meta.url));
+const TABLET_CSS_URL = new URL('./tablet-os.css', import.meta.url);
+let TABLET_CSS = await loadCss(TABLET_CSS_URL);
 export { DISCORD_INVITE };
 
 // Tablet's own theme when "unlinked": a separate localStorage record, so it never
@@ -178,6 +179,9 @@ function ensureStyles() {
   s.id = 'tablet-os-styles';
   s.textContent = TABLET_CSS;
   document.head.appendChild(s);
+  // loadCss hands back '' when the fetch fails (a dev restart, a dropped connection), which left the
+  // tablet unstyled for the whole session. Fetch again and fill the tag in when it arrives.
+  if (!TABLET_CSS) loadCss(TABLET_CSS_URL).then((css) => { if (css) { TABLET_CSS = css; s.textContent = css; } else s.remove(); });
 }
 
 // Encode a label as a screenId the way the server normalizes it (lowercase,
@@ -2684,12 +2688,50 @@ function renderTabletSettings(d) {
     Bibliography: renderBibliographyPage(),
     About: renderAboutPage(),
   };
+  if (BENCH_ROLES.includes(state.myRole)) pages.Benchmark = renderBenchPage();
   const pageNames = Object.keys(pages);
   if (!pageNames.includes(_tosSetPage)) _tosSetPage = pageNames[0];
   const tabs = pageNames.map(n =>
     `<div class="tos-set-tab${n === _tosSetPage ? ' sel' : ''}" data-set-page="${esc(n)}">${esc(n)}</div>`).join('');
 
   return `<div class="tos-set-tabs">${tabs}</div><div class="tos-set-page">${pages[_tosSetPage]}</div>`;
+}
+
+// ── Benchmark (admins) ───────────────────────────────────────────────────────
+// Raw GLASS switches for tests, laid over Graphics. Stored in localStorage
+// 'architect.benchTune' and applied by windshield.js (window.__setBench); "Default"
+// takes the key out, so it goes back to whatever the device would otherwise draw.
+const BENCH_ROLES = ['admin', 'dev', 'builder', 'designer'];
+const BENCH_KEY = 'architect.benchTune';
+const ONOFF = [[1, 'On'], [0, 'Off']];
+const BENCH_KNOBS = [
+  ['Antialiasing', [['glMsaa', 'MSAA', ONOFF], ['glFxaa', 'FXAA', ONOFF], ['glTaa', 'TAA', ONOFF]]],
+  ['Lighting', [['glHdr', 'HDR', ONOFF], ['glLinear', 'Linear light', ONOFF], ['glBloom', 'Bloom', [[1.6, 'On'], [0, 'Off']]],
+    ['glSsao', 'SSAO', [[0.5, 'On'], [0, 'Off']]], ['glAO', 'Baked AO knob', ONOFF], ['glCluster', 'Clustered lights', ONOFF],
+    ['glShadow', 'Sun shadows', [[0.55, 'On'], [0, 'Off']]], ['glPropShadow', 'Prop shadows', ONOFF], ['glVolFog', 'Volume fog', ONOFF]]],
+  ['Surfaces', [['glMat', 'Materials', ONOFF], ['glSpec', 'Specular', ONOFF], ['glBump', 'Bump', ONOFF], ['glGGX', 'GGX', ONOFF],
+    ['glDetail', 'Detail', ONOFF], ['glDetailHex', 'Hex detail', ONOFF], ['glGrime', 'Grime', ONOFF], ['glBevel', 'Bevel', [[0.02, 'On'], [0, 'Off']]]]],
+  ['Sky & reflections', [['glEnvCube', 'Env cube', ONOFF], ['glEnvPrefilter', 'Env prefilter', ONOFF], ['glSkySH', 'Sky SH', ONOFF],
+    ['glMirror', 'Mirror', [[32, 'On'], [0, 'Off']]], ['glBlueNoise', 'Blue noise', ONOFF]]],
+  ['Pipeline', [['glAtlasArray', 'Atlas array', ONOFF], ['glPackVert', 'Packed vertices', ONOFF], ['glMultiDraw', 'Multi-draw', ONOFF], ['glNoiseTex', 'Noise texture', ONOFF],
+    ['gpuOcc', 'GPU occlusion', [[2, 'Cull'], [1, 'Census'], [0, 'Off']]], ['liteLod', 'Lite LOD', [[8, '8 tiles'], [0, 'Off']]]]],
+];
+function benchLoad() { try { return JSON.parse(localStorage.getItem(BENCH_KEY) || '{}') || {}; } catch { return {}; } }
+function benchSave(o) {
+  try { localStorage.setItem(BENCH_KEY, JSON.stringify(o)); } catch { /* private mode */ }
+  if (window.__setBench) window.__setBench(o);
+}
+function renderBenchPage() {
+  const over = benchLoad();
+  const rows = BENCH_KNOBS.map(([group, knobs]) =>
+    `<div class="tos-set-row"><span class="tos-set-label"><b>${esc(group)}</b></span></div>` + knobs.map(([key, label, opts]) => {
+      const cur = key in over ? String(over[key]) : '';
+      const pill = (v, t) => `<div class="tos-opt${cur === v ? ' selected' : ''}" data-bench-key="${esc(key)}" data-bench-val="${esc(v)}">${esc(t)}</div>`;
+      return `<div class="tos-set-row"><span class="tos-set-label">${esc(label)}<span class="tos-set-val">${esc(key)}</span></span><div class="tos-opts">` +
+        pill('', 'Default') + opts.map(([v, t]) => pill(String(v), t)).join('') + '</div></div>';
+    }).join('')).join('');
+  return `<div class="tos-set-row"><span class="tos-set-label">Benchmark<span class="tos-set-val">Raw GLASS switches for tests, on this device. They win over Graphics.</span></span>
+    <span class="tos-btn-sub" data-bench-reset="1" style="margin:0">All Default</span></div>` + rows;
 }
 
 // ── Discord ──────────────────────────────────────────────────────────────────
@@ -5963,6 +6005,20 @@ function mountWorldmap() {
 }
 function unmountWorldmap() { _worldmapGen++; _worldmap?.destroy(); _worldmap = null; }
 
+// The NPC look editor (Admin app, staff only): lazy, so nobody else ever loads it.
+let _npcLook = null, _npcLookGen = 0;
+function mountNpcLook() {
+  const host = _overlay?.querySelector('#tos-npclook');
+  if (!host) return;
+  unmountNpcLook();
+  const gen = ++_npcLookGen, data = _data;
+  import('./npc-look.js').then(({ mountNpcLook: mount }) => {
+    if (gen !== _npcLookGen || !host.isConnected) return;
+    _npcLook = mount(host, data.npcLook, { act: (id, params) => act(data.appId || 'admin', id, params) });
+  }).catch((e) => { host.textContent = 'The look editor would not load.'; console.warn('npc-look', e); });
+}
+function unmountNpcLook() { _npcLookGen++; _npcLook?.destroy(); _npcLook = null; }
+
 // Full screen and mute are the set's own corner (tv.js _mountCorner). render() holds off repainting
 // while the set is full (see its first guard).
 
@@ -6060,6 +6116,13 @@ function renderBody() {
     return `<div class="tos-body tos-worldmap-view">${hdr}${renderBreadcrumb(d.appId, d.breadcrumb?.length ? d.breadcrumb : [d.appName])}
       <div id="tos-worldmap" class="tos-worldmap"></div>
       <div class="tos-wm-hint"><span class="tos-wm-mouse">Scroll to zoom, drag to pan, hover for detail.</span><span class="tos-wm-touch">Pinch to zoom, drag to pan, tap for detail.</span> Numbered shields are this week's highways.</div>
+    </div>`;
+  }
+  if (d.view === 'npc_look') {
+    // the Admin app's Brand New You screen for an NPC, mounted by mountNpcLook() after render (panels/npc-look.js)
+    return `<div class="tos-body tos-npclook-view">${hdr}${renderBreadcrumb(d.appId, d.breadcrumb?.length ? d.breadcrumb : [d.appName])}
+      ${d.notice ? (d.noticeKind === 'ok' ? `<div class="tos-notice-ok" role="status">${esc(d.notice)}</div>` : `<div class="tos-error" style="text-align:left;padding:0 0 10px">${esc(d.notice)}</div>`) : ''}
+      <div id="tos-npclook" class="tos-npclook"></div>
     </div>`;
   }
   if (d.view === 'deadhead') {
@@ -7016,6 +7079,16 @@ function wireCorpMapActs() {
 function wireTabletSettings() {
   const commit = (s) => { saveSettings(s); applySettings(s); };
 
+  _overlay.querySelectorAll('[data-bench-key]').forEach(el => {
+    el.addEventListener('click', () => {
+      const o = benchLoad(), k = el.getAttribute('data-bench-key'), v = el.getAttribute('data-bench-val');
+      if (v === '') delete o[k]; else o[k] = Number(v);
+      benchSave(o); sfx(TOS_SELECT_DEF); render();
+    });
+  });
+  _overlay.querySelectorAll('[data-bench-reset]').forEach(el => {
+    el.addEventListener('click', () => { benchSave({}); sfx(TOS_SELECT_DEF); render(); });
+  });
   _overlay.querySelectorAll('[data-set-page]').forEach(el => {
     el.addEventListener('click', () => {
       _tosSetPage = el.getAttribute('data-set-page');
@@ -8128,6 +8201,7 @@ function render() {
   // TV mounts the shared renderer; leaving tears it down (dropping the portable tuner server-side).
   if (_data.view === 'tv') mountTabletTv(); else unmountTabletTv();
   if (_data.view === 'worldmap') mountWorldmap(); else unmountWorldmap();
+  if (_data.view === 'npc_look') mountNpcLook(); else unmountNpcLook();
 
   if (isChat) {
     const log = _overlay.querySelector('#tos-chat-log');

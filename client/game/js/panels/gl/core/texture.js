@@ -29,6 +29,14 @@ export function texture2D(gl, { w, h, depth = false, format = null, type = null,
 // Null if the upload fails, with the texture deleted. Uploads to whichever unit is active.
 // (the extension is per context, and asking for it is what turns it on there, so it's kept by context)
 const ANISO = new WeakMap();
+// The filter (and wrap) on the texture bound to TEXTURE_2D, for one whose storage is made elsewhere (an upload, a
+// generateMipmap). `mip`: trilinear down, linear up; `nearest`: nearest both ways; else linear both ways.
+export function filterBound(gl, { mip = false, nearest = false, wrap = null } = {}) {
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+  if (wrap) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap); }
+}
+
 export function pictureTexture(gl, src, { srgb = true, repeat = true, aniso = 8 } = {}) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);

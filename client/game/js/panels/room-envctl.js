@@ -56,7 +56,7 @@ export function createRoomEnvctl({ host, project }) {
     if (view.awake() && view.page !== 'welcome' && (dist > WANDER || performance.now() - view.touchedAt > IDLE_MS)) view.sleep();
     // read from the room's side only, with no wall in between
     const front = (eye[0] - mid.world[0]) * face[0] + (eye[2] - mid.world[2]) * face[1] > 0.02;
-    const here = at || L.local(eye);
+    const here = L.local(eye) || at;   // from the camera, which in GLASS can stand back behind you (freelook-view.js owCardEye)
     if (!front || dist > SEEN || (here && !roomSees(L, here, mid.local, vis))) { hide(); return; }
     // nor through furniture or a person standing in front of it, as a door's keypad (room-lock.js): the page is
     // over the picture, so the picture's depth can't hide it. Eye to each corner and the middle.

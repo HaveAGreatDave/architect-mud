@@ -1,0 +1,152 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A hall the height of a church, dim except for the furnaces. Ladles of white metal swing along overhead and pour into moulds in rows on the floor. The heat comes at you in waves. The furnace bays are west and the ingot line east.",
+  "exits": {
+    "east": "zone_slagworks_line",
+    "north": "zone_slagworks_office",
+    "west": "zone_slagworks_bays"
+  },
+  "flags": {
+    "building_name": "The Slagworks",
+    "building_type": "slagworks",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 22,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -8,
+              6
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              -8,
+              15
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              6
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              15
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              8,
+              6
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              8,
+              15
+            ],
+            "cage": true,
+            "len": 1.8
+          }
+        ]
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 8,
+      "studio": false,
+      "tone": {
+        "accent": "#d9822b",
+        "ceiling": "#3a3632",
+        "trim": "#3c6f63",
+        "wall": "#6e655a"
+      },
+      "w": 26
+    },
+    "work_venue": {
+      "boss": "Kettley",
+      "clock_in_line": "$HANDLE takes a long rake off the wall and goes out onto the casting floor.",
+      "employer_npc": "npc_slag_kettley",
+      "events": [
+        {
+          "botched": "You can't keep up. The next pour has to wait while somebody else clears it.",
+          "difficulty": 5,
+          "id": "rake",
+          "nailed": "You rake the floor clean before the next pour. Kettley gives you a nod through the haze.",
+          "prompt": "Slag is piling up round the moulds. <b>serve</b> the floor: get it raked into the pit.",
+          "stat": "brawn",
+          "verb": "serve"
+        },
+        {
+          "botched": "You count a row twice. The truck leaves short and somebody gets a phone call.",
+          "difficulty": 5,
+          "id": "tally",
+          "nailed": "You count the rows and get it right first time. He writes it on his arm.",
+          "prompt": "Kettley shouts for the mould count before the trucks go. <b>bill</b> it: count the moulds.",
+          "stat": "brains",
+          "verb": "bill"
+        },
+        {
+          "botched": "It takes the next pallet too before the sand goes on. The floor stops for ten minutes.",
+          "difficulty": 6,
+          "id": "splash",
+          "nailed": "You get sand on it before it spreads. Just smoke and a bad smell.",
+          "prompt": "<span class=\"text-red\">Metal has splashed over the mould and the pallet under it is burning.</span> <b>douse</b> it.",
+          "stat": "reflexes",
+          "verb": "douse"
+        },
+        {
+          "botched": "You tell him to get a grip. He leaves his rake on the floor and goes home.",
+          "difficulty": 5,
+          "id": "new_lad",
+          "nailed": "You talk to him until his hands stop shaking. He picks the rake back up.",
+          "prompt": "The new lad on the next rake froze when the ladle swung over. <b>soothe</b> him before he walks.",
+          "stat": "cool",
+          "verb": "soothe"
+        },
+        {
+          "botched": "They run the wrong way, under the crane. Everything stops and Kettley goes purple.",
+          "difficulty": 6,
+          "id": "gawkers",
+          "nailed": "You walk them back out to the lane. They'll be back, but not today.",
+          "prompt": "Two kids from the shacks have got in through a vent to watch the pour. <b>bounce</b> them out before they get burnt.",
+          "stat": "brawn|cool",
+          "verb": "bounce"
+        }
+      ],
+      "role": "slag raker",
+      "wage": 75
+    },
+    "world_exit_zone": "zone_district_917_919"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_slagworks_casting",
+  "map_id": "map_int_slagworks",
+  "name": "The Slagworks — Casting Floor",
+  "parent_zone": "zone_district_917_919"
+}

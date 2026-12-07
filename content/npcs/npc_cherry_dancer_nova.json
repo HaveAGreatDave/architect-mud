@@ -154,6 +154,11 @@
         78
       ],
       "scarf": false,
+      "shirt": [
+        230,
+        230,
+        235
+      ],
       "shoes": [
         20,
         20,
@@ -163,93 +168,11 @@
         230,
         230,
         235
-      ],
-      "shirt": [
-        230,
-        230,
-        235
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
     "mis_willing": true,
-    "personality": "stripper",
-    "stripper": true,
     "parley": {
-      "topics": {
-        "club": [
-          "club",
-          "this place",
-          "cherry pit",
-          "the pit",
-          "the cherry"
-        ],
-        "chem": [
-          "chemistry",
-          "study",
-          "studying",
-          "college",
-          "university"
-        ],
-        "paint": [
-          "paint",
-          "glow",
-          "black light"
-        ],
-        "drinks": [
-          "drink",
-          "drinks",
-          "buy you"
-        ]
-      },
-      "react": {
-        "greet": {
-          "stranger": [
-            "Hi. Don't buy me a drink, I won't drink it."
-          ],
-          "familiar": [
-            "{name}! Hey."
-          ],
-          "hostile": [
-            "*turns away.* Not you."
-          ]
-        },
-        "farewell": {
-          "stranger": [
-            "See you, then."
-          ],
-          "familiar": [
-            "Night, {name}. Come back."
-          ]
-        },
-        "thank": [
-          "Course."
-        ],
-        "ask_about:club": [
-          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
-        ],
-        "flirt": [
-          "*smiles.* That's sweet. It still costs.",
-          "Tip first, then flirt."
-        ],
-        "insult": [
-          "Wow. Deacon's right there, you know."
-        ],
-        "ask_feeling": [
-          "Behind on coursework. Otherwise fine."
-        ],
-        "ask_about:chem": [
-          "I study chemistry in the day. Mostly. When I'm not asleep."
-        ],
-        "ask_about:paint": [
-          "It's UV paint. It shows up under the black light over the stage."
-        ],
-        "ask_about:drinks": [
-          "I don't drink what punters buy me. Nothing personal. It's a rule."
-        ]
-      },
-      "deflect": [
-        "*leans in.* Sorry, the music. Say again?"
-      ],
       "circle": [
         "npc_cherry_bartender",
         "npc_cherry_bouncer",
@@ -261,8 +184,85 @@
         "npc_cherry_dancer_mink",
         "npc_cherry_dancer_opal",
         "npc_cherry_dancer_peaches"
-      ]
+      ],
+      "deflect": [
+        "*leans in.* Sorry, the music. Say again?"
+      ],
+      "react": {
+        "ask_about:chem": [
+          "I study chemistry in the day. Mostly. When I'm not asleep."
+        ],
+        "ask_about:club": [
+          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
+        ],
+        "ask_about:drinks": [
+          "I don't drink what punters buy me. Nothing personal. It's a rule."
+        ],
+        "ask_about:paint": [
+          "It's UV paint. It shows up under the black light over the stage."
+        ],
+        "ask_feeling": [
+          "Behind on coursework. Otherwise fine."
+        ],
+        "farewell": {
+          "familiar": [
+            "Night, {name}. Come back."
+          ],
+          "stranger": [
+            "See you, then."
+          ]
+        },
+        "flirt": [
+          "*smiles.* That's sweet. It still costs.",
+          "Tip first, then flirt."
+        ],
+        "greet": {
+          "familiar": [
+            "{name}! Hey."
+          ],
+          "hostile": [
+            "*turns away.* Not you."
+          ],
+          "stranger": [
+            "Hi. Don't buy me a drink, I won't drink it."
+          ]
+        },
+        "insult": [
+          "Wow. Deacon's right there, you know."
+        ],
+        "thank": [
+          "Course."
+        ]
+      },
+      "topics": {
+        "chem": [
+          "chemistry",
+          "study",
+          "studying",
+          "college",
+          "university"
+        ],
+        "club": [
+          "club",
+          "this place",
+          "cherry pit",
+          "the pit",
+          "the cherry"
+        ],
+        "drinks": [
+          "drink",
+          "drinks",
+          "buy you"
+        ],
+        "paint": [
+          "paint",
+          "glow",
+          "black light"
+        ]
+      }
     },
+    "personality": "stripper",
+    "stripper": true,
     "work_variant": 9
   },
   "home_activities": [],
@@ -277,46 +277,40 @@
   "vendor_inventory": [],
   "vendor_restock_rate": 1,
   "vendor_schedule": {
-    "mon": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "tue": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "wed": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "thu": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
     "fri": [
       {
-        "from": 0,
-        "to": 4
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "mon": [
+      {
+        "from": 1,
+        "to": 6
       }
     ],
     "sat": [
       {
-        "from": 0,
-        "to": 4
+        "from": 14,
+        "to": 20
       }
     ],
-    "sun": [
+    "thu": [
       {
-        "from": 0,
-        "to": 4
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "tue": [
+      {
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "wed": [
+      {
+        "from": 14,
+        "to": 20
       }
     ]
   },

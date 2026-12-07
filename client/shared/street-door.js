@@ -11,7 +11,7 @@
 
 // leaves  how many leaves the door has (a revolving door's are its wings)
 // glass   glazed, so the room shows through it; false is a painted leaf or a grille
-// auto    automatic glass (it starts apart when you come out of it); every unlocked street door now opens as you come up
+// auto    automatic glass (it starts apart when you come out of it); no door opens on its own any more: F opens every street door (freelook-view.js footDoor)
 //         to it on foot (freelook-view.js doorLeaves), so this no longer means it waits for F
 // move    how a leaf moves: 'slide' into the wall beside it, 'hinge' about its outer jamb, 'revolve' about the middle
 export const DOOR_KINDS = {
@@ -20,14 +20,25 @@ export const DOOR_KINDS = {
   single:    { leaves: 1, glass: true,  auto: true,  move: 'hinge' },     // one glazed leaf, a shop's
   revolving: { leaves: 4, glass: true,  auto: true,  move: 'revolve' },   // four glass wings in a drum, an office lobby's
   plain:     { leaves: 1, glass: false, auto: false, move: 'hinge' },     // one painted leaf, a club's or a back street's
-  grille:    { leaves: 1, glass: false, auto: false, move: 'hinge' },     // a steel cage for a door, the Cherry Pit's
+  grille:    { leaves: 1, glass: false, auto: false, move: 'hinge' },     // a steel cage for a door, a works'
   mech:      { leaves: 2, glass: false, auto: true,  move: 'slide' },     // an opaque steel pair that parts, the clone facility's
+  // the secure pair: the hololock's steel leaves dressed up, with three bolts that shoot across the seam when it's
+  // locked. The Cherry Pit's, and a bank's. Cut as an ordinary doorway, so inside it's a lock like any other; the
+  // room adds `decor.leaves: { kind: 'vault' }` for gl/room-lock.js to draw it so (vaultLeaves)
+  vault:     { leaves: 2, glass: false, auto: false, move: 'slide' },
+  // the glass hololock: the hololock's pair in bulletproof glass. Steel jamb stiles, the lock's light down the meeting
+  // edge, and laminated panes in bands whose ends step past the middle, so shut the two leaves' bands interleave like
+  // fingers. Every glazed shop and lobby door. `crest: 'solenne'` is the Solenne's, with its sunrise etched across the pair
+  glasslock: { leaves: 2, glass: true,  auto: true,  move: 'slide' },
 };
+// the kinds the glass hololock took over: a door asked for as one of these is drawn as a glasslock (streetDoorKind)
+const GLASSLOCK_OF = new Set(['sliding', 'swing', 'single']);
 
 // The kind a street_door flag asks for. `kind` names it; a flag with no kind is the plain door it always was, or a
 // grille when it has `bars`. Null when the room has no street_door at all.
 export function streetDoorKind(sd) {
   if (!sd || typeof sd !== 'object') return null;
+  if (GLASSLOCK_OF.has(sd.kind)) return 'glasslock';
   if (DOOR_KINDS[sd.kind]) return sd.kind;
   return sd.bars ? 'grille' : 'plain';
 }
@@ -74,7 +85,9 @@ export function streetDoorLook(sd) {
     ...(Number.isFinite(sd.runner_m) && sd.runner_m > 0.5 && sd.runner_m < 8 ? { runner_m: sd.runner_m } : {}),
   };
   // the kind rides along only when it says something the plan's slide/swing don't (single, revolving)
-  if (kind === 'single' || kind === 'revolving' || kind === 'mech') L.kind = kind;
+  // a glass hololock's etched crest across the pair: 'solenne', the Solenne's sunrise
+  if (kind === 'glasslock' && sd.crest === 'solenne') L.crest = 'solenne';
+  if (kind === 'single' || kind === 'revolving' || kind === 'mech' || kind === 'vault' || kind === 'glasslock') L.kind = kind;
   return Object.keys(L).length ? L : null;
 }
 
@@ -114,13 +127,15 @@ export function doorForType(bt, tone = 0) {
   const t = String(bt || '').toLowerCase();
   let kind = DOOR_OF_TYPE.get(t);
   if (!kind) kind = /tower|spire/.test(t) ? 'revolving' : /_yard|_plant|works|depot|shed/.test(t) ? 'grille' : 'single';
+  const fan = kind === 'swing';
+  if (GLASSLOCK_OF.has(kind)) kind = 'glasslock';
   const look = {};
-  if (kind === 'revolving' || kind === 'single') look.kind = kind;
+  if (kind === 'revolving' || kind === 'glasslock') look.kind = kind;
   if (kind === 'grille') look.bars = true;
   if (kind === 'plain') {
     look.leaf = LEAF_OF[t] || LEAVES[(tone >>> 3) % LEAVES.length];
     look.lite = t === 'apartment' || t === 'residential' || t === 'hostel' ? 'half' : t === 'gym' || t === 'bathhouse' ? 'porthole' : 'slot';
   }
-  if (BRASS.has(t)) { look.trim = '#b08a4a'; look.glass = '#6e6450'; if (kind === 'swing') look.fanlight = true; }
+  if (BRASS.has(t)) { look.trim = '#b08a4a'; look.glass = '#6e6450'; if (fan) look.fanlight = true; }
   return { kind, look };
 }

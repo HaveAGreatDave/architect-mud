@@ -29,13 +29,34 @@ export function createStreetTags(root, pick) {
     pick(el.dataset.t);
   });
   const drop = (t) => { tags.get(t)?.remove(); tags.delete(t); };
+  // your own line over your head while you're seen from outside (npc-bubbles.js selfSaid, `self:speaking`)
+  let mine = null, mineEl = null;
   return {
+    // true when it's taken the line (you're drawn from outside, `self` on the last tick)
+    selfSay(text, ms) { mine = { text, until: performance.now() + ms }; return true; },
     // `here` Map token -> { n, npc }, `spots` [{ t, x, y }] absolute tiles, `eye` { x, y, z, yaw, pitch } absolute
     // tiles, `focal` px, `active` the token the card is on (or null). `foes` (plugins/streetfoes, windshield.js
     // streetFoeSpots): [{ t, x, y, top, n, hp, hm, st, tg }], each an enemy's name, its health and a '!' while it's
     // coming at you, over its head, seen further off than a person's name.
-    tick(here, spots, eye, focal, active, foes = null) {
+    // `self` is you seen from outside ({ x, y, z, clip }, absolute tiles) or null in first person.
+    tick(here, spots, eye, focal, active, foes = null, self = null) {
       const W = root.clientWidth, H = root.clientHeight, keep = new Set();
+      let selfShown = false;
+      if (mine && mine.until > performance.now() && self && eye && W && H && focal > 0) {
+        const yaw = eye.yaw * Math.PI / 180, fx = Math.sin(yaw), fy = -Math.cos(yaw);
+        const dx = self.x - eye.x, dy = self.y - eye.y, d = Math.max(1e-4, Math.hypot(dx, dy)), ahead = dx * fx + dy * fy;
+        if (ahead > 1e-4) {
+          const sx = W / 2 + focal * ((dx * -fy + dy * fx) / ahead);
+          const up = (self.z || 0) + m2tf(self.clip === 'sit' ? 1.45 : 1.95) - (eye.z || 0);
+          const sy = H / 2 - focal * Math.tan(Math.atan2(up, ahead) - (eye.pitch || 0));
+          if (!mineEl) { mineEl = document.createElement('div'); mineEl.className = 'st-tag st-self'; mineEl.innerHTML = '<b class="st-say on"></b>'; layer.appendChild(mineEl); }
+          const say = mineEl.firstChild;
+          if (say.textContent !== mine.text) say.textContent = mine.text;
+          mineEl.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+          selfShown = true;
+        }
+      }
+      if (!selfShown) { if (mine && !(mine.until > performance.now())) mine = null; mineEl?.remove(); mineEl = null; }
       if (foes?.length && eye && W && H && focal > 0) {
         const yaw = eye.yaw * Math.PI / 180, fx = Math.sin(yaw), fy = -Math.cos(yaw), reach = m2tf(STREET_TAGS.foeReachM);
         for (const q of foes) {
@@ -114,7 +135,7 @@ export function createStreetTags(root, pick) {
       }
       for (const t of [...tags.keys()]) if (!keep.has(t)) drop(t);
     },
-    clear() { for (const t of [...tags.keys()]) drop(t); },
+    clear() { for (const t of [...tags.keys()]) drop(t); mine = null; mineEl?.remove(); mineEl = null; },
     dispose() { this.clear(); layer.remove(); },
   };
 }

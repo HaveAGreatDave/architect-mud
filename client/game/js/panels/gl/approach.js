@@ -20,6 +20,9 @@ import { STRIDE, MAT, createBatch, quad } from './ballpark-mesh.js';
 import { shotMatrices, approachShot, shotAt } from '../diamond/camera.js';
 import { invert as inv4 } from './core/mat4.js';
 import { ACES_GLSL } from './core/glsl/tone.js';
+import { watchLoss } from './core/lost.js';
+import { target, msaaTarget } from './core/target.js';
+import { presentTarget } from './core/present.js';
 
 // how long the shot is (s), and when in it the rink starts to show through
 export const FLY = Object.freeze({ dur: 12, fade: 1.3 });
@@ -149,8 +152,14 @@ export function approachPath(A, t0 = 0) {
   return approachShot(end, t0, { dur: FLY.dur, far: PATH.far, height: PATH.height, swing: PATH.swing, drop: PATH.drop, fov: PATH.fov, mid: [0, A.top * 0.5, 0] });
 }
 
-export function createApproachRenderer(canvas, venue) {
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: false });
+// On a context it's handed (`opts.gl`, gl-core.md phase 6: GLASS's, from core/host.js) it draws into a multisampled
+// target resolved into `api.out` and presents that on `canvas` (core/present.js), so the canvas never takes a WebGL
+// context. Handed, it never loses the context on dispose and deletes only what it made. With no `opts.gl` it makes
+// its own context on `canvas`, as before.
+export function createApproachRenderer(canvas, venue, opts = {}) {
+  let gl = opts.gl || null;
+  const handed = !!gl;
+  if (!gl) gl = canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: false });
   if (!gl) return null;
   const A = buildApproach(venue);
   if (!A) return null;
@@ -199,14 +208,21 @@ export function createApproachRenderer(canvas, venue) {
   const glowCol = (venue.city?.glow || [255, 96, 168]).map((c) => ((c / 255) ** 2.2) * 0.12);
   const fogCol = [0.03 + glowCol[0] * 0.25, 0.028 + glowCol[1] * 0.25, 0.042 + glowCol[2] * 0.25];
   const path = approachPath(A, 0);
-  let lost = false;
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+  let lost = false, ms = null, out = null;
+  const loss = watchLoss(handed ? (gl.canvas || canvas) : canvas, { name: 'approach', onLost: () => { lost = true; } });   // core/lost.js
 
   // the frame `t` seconds into the shot
   function render(t) {
     if (lost) return false;
     const w = canvas.width, h = canvas.height;
     if (!(w > 0 && h > 0)) return false;
+    if (handed) {
+      if (!ms) { ms = msaaTarget(gl, { w, h, samples: 4 }); out = target(gl, { w, h }); }
+      ms.resize(w, h); out.resize(w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ms.fbo);
+      // the host's state is its own: set everything this frame relies on
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.colorMask(true, true, true, true); gl.depthFunc(gl.LESS);
+    }
     const shot = shotAt(path, t), M = shotMatrices({ ...shot, near: 2 }, w / h);
     gl.viewport(0, 0, w, h);
     gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
@@ -236,13 +252,15 @@ export function createApproachRenderer(canvas, venue) {
     gl.uniform1f(PT.u('uPx'), h / (2 * Math.tan((M.fov * Math.PI) / 360)));
     gl.bindVertexArray(ptVao); gl.drawArrays(gl.POINTS, 0, nPts);
     gl.bindVertexArray(null); gl.depthMask(true); gl.disable(gl.BLEND);
+    if (handed) { ms.resolve(out); return presentTarget(gl, out, canvas, { sizeDest: false }); }
     return true;
   }
   function dispose() {
     for (const d of [opaque, glow]) { gl.deleteVertexArray(d.vao); gl.deleteBuffer(d.buf); }
     gl.deleteVertexArray(ptVao); gl.deleteBuffer(ptBuf); gl.deleteTexture(grass);
     for (const x of [P, SKY, PT]) gl.deleteProgram(x.p);
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    loss?.dispose?.(); ms?.dispose(); out?.dispose(); ms = out = null;
+    if (!handed) gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return { render, dispose, get stats() { return { ...A.city.stats, points: nPts }; }, get lost() { return lost; }, path };
+  return { render, dispose, gl, get out() { return out; }, get stats() { return { ...A.city.stats, points: nPts }; }, get lost() { return lost; }, path };
 }

@@ -1,5 +1,6 @@
 import { state } from './state.js';
 import { noteLine } from './heard-lines.js';   // lines a view may act out (a close-up figure's flags.figure.cues)
+import { setClubHouse } from './panels/gl/club-show.js';   // a club's house lights, up through the interval (room_view, room_people `club`)
 import { selfLookMessage, resetSelfLooks } from '../../shared/self-look.js';   // a room's look for you that a message ends (MORPHEX's)
 import { saveRememberToken, forgetRememberToken } from './remember.js';
 import { sessionGet, sessionSet, sessionRemove } from './session-store.js';
@@ -67,7 +68,7 @@ import { openCab, closeCab, cabContext, cabGalley, isCabActive } from './panels/
 import { openBoat, closeBoat, boatSetWorld, isBoatActive } from './panels/lazy-views.js';
 import { openPodracer, closePodracer, podracerSetWorld, isPodracerActive, isPodracerDepotActive, openPodracerDepot, closePodracerDepot, closePodracerBay } from './panels/lazy-views.js';
 import { openMarina, closeMarina, marinaSetData, isMarinaActive, openMarinaService, closeMarinaService } from './panels/lazy-views.js';
-import { openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetFoes, freelookCombatBeat, freelookSetHere, freelookSetContacts, freelookStep, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookPiece, freelookInteriors, freelookBoard, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
+import { openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetFoes, freelookCombatBeat, freelookEngage, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookPiece, freelookInteriors, freelookBoard, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
 import { noteFirework, noteAAState, noteAAFire, noteVenueLit, noteVenueRoof, noteVenuePlay, notePadLift } from './panels/world-feed.js';
 import { airHorn, loadTv } from './panels/lazy-views.js';
 import { openTruckDepot, closeTruckDepot, closeBayService, isTruckDepotActive } from './panels/lazy-views.js';
@@ -443,7 +444,9 @@ function heard(html, scene = false) {
 // The Room Stage (plugins/roomstage): a flat in first person, loaded the first time one opens.
 let roomMod = null, roomLoaded = null;
 // a card table's felt that came in while the Stage was being opened for it (poker_update)
-let lastRoomView = null;   // { zone, car } of the last room_view (room_view, freelook-view.js freelookTakeRoom)
+let lastRoomView = null;
+// rooms asked for again as `room world` after the street view couldn't take them (room_view): one try each
+const worldAsked = new Set();   // { zone, car } of the last room_view (room_view, freelook-view.js freelookTakeRoom)
 let pokerPending = null, pokerOpening = false;
 // how long after logging in the room's people start compiling, clear of the login's own loading
 const FIGURE_WARM_MS = 15000;
@@ -468,7 +471,6 @@ function roomOpening() {
   const name = document.getElementById('zone-name-display')?.textContent?.trim();
   // 20 s: a cold module load and a big building take a while, and a refusal drops it at once (error, below)
   preVeil('room-stage', r, { cover: paneSpan, ttl: 20000, place: name ? { kicker: 'ENTERING', title: name, room: true } : { room: true } });
-  loadRoom().catch(() => {});
 }
 setRoomOpener(roomOpening);
 // The room button's room taken into the street view (`world`): its veil goes once the view's own first builds are done
@@ -620,9 +622,9 @@ const handlers = {
     // (gl/figure-hd.js warmFigure). Start it in the background now, so the first room or TV has it.
     // Not on a text rung, which never draws one.
     if (!wasReconnect && state.player.displayRung !== 'textgames' && state.player.displayRung !== 'log') {
-      // and then ROOM's own module, whose load makes a spare room canvas with every room program compiling
-      // (room-stage.js warmSpares), so the first room opened doesn't wait on a fresh context's shaders either
-      setTimeout(() => { import('./panels/gl/figure-hd.js').then((m) => m.warmFigure()).then(() => loadRoom()).catch(() => {}); }, FIGURE_WARM_MS);
+      // ROOM's own module is no longer warmed here (gl-core.md phase 6): rooms are walked in GLASS, and the Stage loads
+      // only if one falls through to it (room_view), so a login doesn't make a spare room context nobody uses
+      setTimeout(() => { import('./panels/gl/figure-hd.js').then((m) => m.warmFigure()).catch(() => {}); }, FIGURE_WARM_MS);
     }
     // Push this device's Extra Lore preference — the server keeps the per-player
     // flag, but the Settings toggle is local, so re-assert it each login.
@@ -785,7 +787,7 @@ const handlers = {
   combat_incoming: (msg) => {
     appendHtml(msg.message, 'combat-incoming');
     if (isFreelookActive()) freelookCombatBeat('hit', { crit: !!msg.crit });
-    _footCombat?.then((m) => m.footCombatHurt()).catch(() => {});
+    _footCombat?.then((m) => m.footCombatHurt(msg)).catch(() => {});
     if (state.player && msg.player_update) { Object.assign(state.player, msg.player_update); updateVitals(state.player); }
   },
 
@@ -996,6 +998,11 @@ const handlers = {
     // another player's line gets a voice and a bubble (or a subtitle), as an NPC's does; your own echo is skipped
     const t = String(msg.message || '');
     if (!/^You /.test(t)) heard(`<span class="speech-line">${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`);
+    // your own: over your head in third person, a subtitle in first (npc-bubbles.js selfSaid)
+    else {
+      const mine = /^You (\w+)(?: to [^,"]+)?, "([\s\S]*)"$/.exec(t.trim());
+      if (mine) (bubbleMod ??= import('./panels/npc-bubbles.js').catch((e) => { bubbleMod = null; throw e; })).then((m) => m.selfSaid(mine[2], state.player?.displayRung, state.player?.name, mine[1], state.player?.biological_sex)).catch(() => {});
+    }
   },
   // A player-authored /me. Its own type (not `emote`) purely so it can be tinted
   // apart — the server sends nothing else different about it. Rendered as TEXT,
@@ -1063,6 +1070,16 @@ const handlers = {
     if (isKitchenStageActive()) closeKitchenStage({ quiet: true });
     if (isWorkspaceOpen()) refreshWorkspacePanel(msg);
     else openWorkspacePanel(msg);
+  },
+  // The city net (plugins/citynet): a computer's screen over the room pane. Fetched the first time
+  // somebody sits at one. The log rung reads the screen as text instead.
+  net_screen: (msg) => {
+    if (msg.mainMsg) appendMsg(msg.mainMsg, 'help');
+    if (state.player?.displayRung === 'log') {
+      if (!msg.closed) appendPre((msg.lines || []).join('\n'));
+      return;
+    }
+    import('./panels/citynet.js').then(m => m.openNet(msg)).catch(e => console.error('[citynet]', e));
   },
   // A cook reached a new beat (plugins/cooking/stage.js): the open Stage re-asks for its view.
   kitchen_beat: () => kitchenBeat(),
@@ -1246,7 +1263,8 @@ const handlers = {
     // empty one is a blank line in the log — which on the bottom Display Mode
     // rung, where the log is the whole game, a screen reader reads as nothing at
     // all happening.
-    if (msg.message) appendMsg(msg.message, 'system');
+    // Server-authored HTML (a parting `.speech-line`), so render it rather than escape it.
+    if (msg.message) appendHtml(msg.message, 'system');
   },
 
   status_tick: (msg) => {
@@ -1410,6 +1428,9 @@ const handlers = {
     if (isKitchenStageActive() && kitchenSays(msg.message)) return;
     appendHtml(msg.message, 'help');
     heard(msg.message);
+    // your own yell comes back as output, not `say`: voiced and bubbled as your say is
+    const yelled = /^<span class="speech-line">You (yell), "([\s\S]*)"<\/span>$/.exec(String(msg.message || '').trim());
+    if (yelled) (bubbleMod ??= import('./panels/npc-bubbles.js').catch((e) => { bubbleMod = null; throw e; })).then((m) => m.selfSaid(new DOMParser().parseFromString(yelled[2], 'text/html').body.textContent, state.player?.displayRung, state.player?.name, yelled[1], state.player?.biological_sex)).catch(() => {});
     roomMod?.then((m) => m.roomSays(msg.message)).catch(() => {});
   },
   // The lift has come to rest with its doors open on a floor. Nothing to show — the
@@ -1624,13 +1645,12 @@ const handlers = {
   room_avail: (msg) => {
     setRoomButton({ avail: !!msg.on });
     // On the visual rung a fresh login opens the 3-D world where it can (the room button's own
-    // 'room world'), and stays in the text view where it can't. Once per login, desktop only:
-    // a phone's room button is the Stage, not GLASS.
+    // 'room world'), and stays in the text view where it can't. Once per login, a phone too:
+    // a phone runs the PC version (2026-12-06), its tier only a low detail setting.
     if (!glassOnLoadPending) return;
     glassOnLoadPending = false;
     const rung = state.player?.displayRung;
-    const phone = (() => { try { return matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600; } catch { return false; } })();
-    if (msg.on && rung !== 'textgames' && rung !== 'log' && !phone && typeof WebGL2RenderingContext !== 'undefined' && !freelookInside()) { loginVeil(); sendCmdSilent('room world'); }
+    if (msg.on && rung !== 'textgames' && rung !== 'log' && typeof WebGL2RenderingContext !== 'undefined' && !freelookInside()) { loginVeil(); sendCmdSilent('room world'); }
   },
   // one world: a room the street view on foot has drawn is walked into in GLASS (freelook-view.js freelookTakeRoom)
   // a depot room's Stage (one with a stand, room-hoist.js) takes the pane from its counter: Call it up opens it
@@ -1642,7 +1662,13 @@ const handlers = {
   // time for up to eight (a minute once the street view exists and is only still loading, as on a slow first load
   // into the In Between, where the Stage has no wireframe and no arrival shot), for it to be up with the room's
   // building in it, then goes on as walking in does
-  room_view: (msg) => { if (msg.world && !freelookCanTake(msg.zone) && (msg._wait = (msg._wait || 0) + 1) <= (freelookComing() ? 600 : 80)) { setTimeout(() => handlers.room_view(msg), 100); return; } loginRoomVeil = false; const stageUp = !!document.getElementById('room-stage'), prev = lastRoomView; lastRoomView = { zone: msg.zone, car: !!msg.lift }; if (freelookTakeRoom(msg, prev)) { setRoomButton({ open: true }); if (msg.world) roomVeilOff(); else dropPreVeil('room-stage', true); if (pokerPending) { freelookPokerPane(pokerPending); pokerPending = null; } if (stageUp) roomMod?.then((m) => m.closeRoomStage(true, null, { fade: true })).catch(() => {}); return; } if (msg.vehicles) closeCounters(); setRoomButton({ open: true }); loadRoom().then((m) => { m.openRoomStage(msg); pokerOpening = false; if (pokerPending) { m.roomPokerPane(pokerPending); pokerPending = null; } }).catch((e) => { dropPreVeil('room-stage', true); setRoomButton({ open: false }); console.error('[room]', e); }); },
+  room_view: (msg) => { setClubHouse(!!msg.club?.house); if (msg.world && !freelookCanTake(msg.zone) && (msg._wait = (msg._wait || 0) + 1) <= (freelookComing() ? 600 : 80)) { setTimeout(() => handlers.room_view(msg), 100); return; } loginRoomVeil = false; const stageUp = !!document.getElementById('room-stage'), prev = lastRoomView; lastRoomView = { zone: msg.zone, car: !!msg.lift }; if (freelookTakeRoom(msg, prev)) { setRoomButton({ open: true }); if (msg.world) roomVeilOff(); else dropPreVeil('room-stage', true); worldAsked.delete(msg.zone); if (pokerPending) { freelookPokerPane(pokerPending); pokerPending = null; } if (stageUp) roomMod?.then((m) => m.closeRoomStage(true, null, { fade: true })).catch(() => {}); return; } // ⚠ NOT THE STAGE FIRST (gl-core.md phase 6). A room the street view couldn't take (not on foot yet, the room outside
+    // its window: a teleport, a login indoors, a long move) is asked for again as `room world`, which stands the view up
+    // at the building's door and sends the room again to be taken. Once per zone: a room that still isn't taken, or one
+    // the server can't put in the world (no street, no building), opens as the Stage.
+    if (!msg.vehicles && !msg.world && !worldAsked.has(msg.zone) && typeof WebGL2RenderingContext !== 'undefined' && state.player?.displayRung !== 'textgames' && state.player?.displayRung !== 'log') { worldAsked.add(msg.zone); sendCmdSilent('room world'); return; }
+    worldAsked.delete(msg.zone);
+    if (msg.vehicles) closeCounters(); setRoomButton({ open: true }); loadRoom().then((m) => { m.openRoomStage(msg); pokerOpening = false; if (pokerPending) { m.roomPokerPane(pokerPending); pokerPending = null; } }).catch((e) => { dropPreVeil('room-stage', true); setRoomButton({ open: false }); console.error('[room]', e); }); },
   room_ahead: (msg) => { roomMod?.then((m) => m.roomAhead?.(msg)).catch(() => {}); },
   // a tall building's next floors, for a lift ride in GLASS (freelook-view.js freelookInteriors)
   freelook_interiors: (msg) => { freelookInteriors(msg); },
@@ -1653,7 +1679,7 @@ const handlers = {
   room_catalog: (msg) => { if (freelookArrange('catalog', msg)) return; roomMod?.then((m) => m.roomCatalog(msg)).catch(() => {}); },
   // the arrange mode's Posters menu (plugins/roomstage arrangeSheetStock)
   room_sheet_stock: (msg) => { if (freelookArrange('stock', msg)) return; roomMod?.then((m) => m.roomSheetStock(msg)).catch(() => {}); },
-  room_people: (msg) => { if (freelookPeople(msg)) return; roomMod?.then((m) => m.roomPeople(msg)).catch(() => {}); },
+  room_people: (msg) => { if (msg.club) setClubHouse(!!msg.club.house); if (freelookPeople(msg)) return; roomMod?.then((m) => m.roomPeople(msg)).catch(() => {}); },
   // a move on a chess table in the room (plugins/gametable `room.boards`)
   room_board: (msg) => { if (freelookBoard(msg)) return; roomMod?.then((m) => m.roomBoard(msg)).catch(() => {}); },
   // the Pack (room-pack.js), in a room or on the street on foot: what you carry and wear, as plugins/roomstage pack.js sends it
@@ -1681,6 +1707,9 @@ const handlers = {
   room_vehicles: (msg) => { if (freelookVehicles(msg)) return; roomMod?.then((m) => m.roomVehicles(msg)).catch(() => {}); },
   room_tickets: (msg) => { roomMod?.then((m) => m.roomTickets(msg)).catch(() => {}); },
   room_set: (msg) => { if (freelookSet(msg)) return; roomMod?.then((m) => m.roomSet(msg)).catch(() => {}); },
+  // a cutscene in the room you've just walked into (plugins/scenes, panels/room-scene.js): GLASS plays it if you're
+  // walking that room on foot, else the Stage; with neither, the server tells it as prose
+  room_scene: (msg) => { if (freelookScene(msg)) return; if (roomMod) roomMod.then((m) => m.roomScene(msg)).catch(() => sendCmdSilent(`scenedone ${msg.scene?.id || ''} text`)); else sendCmdSilent(`scenedone ${msg.scene?.id || ''} text`); },
   room_here: (msg) => { roomMod?.then((m) => m.roomHere(msg)).catch(() => {}); },
   // the Stage's view out, and the street view's inside one world (freelook-view.js freelookOutlook: the same worker's faces)
   room_outlook: (msg) => { freelookOutlook(msg); roomMod?.then((m) => m.roomOutlook(msg)).catch(() => {}); },
@@ -2064,7 +2093,10 @@ const handlers = {
   // the pane until the room has drawn; freelook-view.js parkFreelook)
   freelook_close: (msg) => { _footCombat?.then((m) => m.footCombatHide()).catch(() => {}); if (msg?.indoors && freelookInside()) return; if (msg?.indoors) parkFreelook(); else closeFreelook({ byPlayer: true }); closeUnderLook(); sendCmdSilent('look'); },
   freelook_step: (msg) => { freelookStep(msg); },
-  street_foes: (msg) => { if (isFreelookActive()) freelookSetFoes(msg.foes, msg.fighters, msg.now); footCombatFoes(msg.foes); },
+  freelook_doors: (msg) => { freelookDoors(msg); },
+  street_foes: (msg) => { if (isFreelookActive()) freelookSetFoes(msg.foes, msg.fighters, msg.now, msg.you); footCombatFoes(msg.foes); },
+  // a fight starting on foot: its opening shot (plugins/streetfoes engageIntro, panels/fight-intro.js)
+  street_engage: (msg) => { if (isFreelookActive()) freelookEngage(msg); },
   freelook_sky: (msg) => { if (isFreelookActive()) { freelookSetSky(msg.sky); if (msg.actors !== undefined) freelookSetActors(msg.actors); freelookSetHere(msg.here); } },
   freelook_contacts: (msg) => { if (isFreelookActive()) freelookSetContacts(msg.contacts); },   // what is moving in front of the camera
   map_peers: (msg) => setAerialPeers(msg.peers),   // you and your party to the metre, for the aerial minimap (plugins/aerialmap)

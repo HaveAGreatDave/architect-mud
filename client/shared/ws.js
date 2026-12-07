@@ -72,6 +72,17 @@ export function connectWS(url, { onOpen, onClose, onRetry, onColdStart, onMessag
 
   connect();
 
+  // Say goodbye on a reload or tab close. Without a clean close the server only
+  // learned the socket was gone on its 30 s heartbeat, and the reloaded page's
+  // login waited behind it. A page kept in the back/forward cache is left alone.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', (e) => {
+      if (e.persisted) return;
+      permanent = true;
+      try { ws?.close(1000, 'page unload'); } catch { /* already gone */ }
+    });
+  }
+
   return {
     send: (obj) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); },
     isOpen: () => ws?.readyState === WebSocket.OPEN,

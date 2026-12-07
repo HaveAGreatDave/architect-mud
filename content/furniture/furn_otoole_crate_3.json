@@ -1,0 +1,27 @@
+{
+  "description": "A crate stood on the others, waiting for the rest of the stack.",
+  "flags": {
+    "aliases": "crate,crates,box,boxes",
+    "look": {
+      "arche": "store",
+      "form": "crate",
+      "wear": 0.3,
+      "wood": "#73593a"
+    },
+    "spot": {
+      "on": "furn_otoole_crate_1",
+      "x": 0,
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_otoole_crate_3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a crate",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_otoole_interior"
+}

@@ -1,0 +1,37 @@
+{
+  "description": "A glass-topped counter with flash pressed flat under the glass, the till on one end and three fat binders of designs on the other. Nell takes the deposit here and writes your name and the design in a book.",
+  "flags": {
+    "aliases": "counter,glass counter,binders,book",
+    "interactions": [
+      "lean",
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.2,
+        0.62,
+        1
+      ],
+      "form": "reception"
+    },
+    "serves": "npc_regerts_prudhoe",
+    "spot": {
+      "at": [
+        -1.1,
+        5.1
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_regerts_counter",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the counter",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_regerts_stair"
+}

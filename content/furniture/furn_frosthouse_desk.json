@@ -1,0 +1,34 @@
+{
+  "description": "A steel desk with a fan heater under it and a logbook open on top, the last entry in pencil because the pen froze.",
+  "flags": {
+    "aliases": [
+      "desk",
+      "logbook",
+      "heater",
+      "fan heater"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.6,
+        0.7,
+        0.76
+      ],
+      "form": "desk"
+    },
+    "spot": {
+      "at": [
+        2,
+        4
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_frosthouse_desk",
+  "name": "the desk",
+  "object_type": "furniture",
+  "zone_id": "zone_frosthouse_office"
+}

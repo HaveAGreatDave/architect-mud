@@ -39,6 +39,10 @@ export const HELD = Object.freeze({
   // between the index and middle fingers: the filter out on the palm's side, the lit end out past the back
   cigarette: { at: [0.022, 0.1, 0.02], axis: 'a', len: 0.014, back: 0.068, r: 0.0045 },
   joint: { at: [0.022, 0.1, 0.02], axis: 'a', len: 0.016, back: 0.072, r: 0.006 },
+  // a blunt is a joint in a cigarillo's wrap, fatter; a cigarillo a thin cigar with a tip; a cigar thick and long
+  blunt: { at: [0.022, 0.1, 0.02], axis: 'a', len: 0.02, back: 0.085, r: 0.0075 },
+  cigarillo: { at: [0.022, 0.1, 0.02], axis: 'a', len: 0.02, back: 0.08, r: 0.005 },
+  cigar: { at: [0.022, 0.1, 0.02], axis: 'a', len: 0.03, back: 0.105, r: 0.0095 },
   pill: { pinch: true, r: 0.005 },
   syringe: { at: [0.032, 0.055, 0], axis: '-f', len: 0.075, back: 0.055, r: 0.006 },
   pipe: { at: [0.028, 0.065, 0], axis: 'f', len: 0.07, back: 0.06, r: 0.005 },
@@ -176,7 +180,7 @@ export const CLIP_HANDS = Object.freeze({
   // (the roll's hands come down the front onto the thighs at its bottom, from a way off: the clip's sweep ends 25 cm short)
   bodyRoll: { L: H('flat', { at: 'palm', goal: 'thighL', near: 0.36, full: 0.27 }), R: H('flat', { at: 'palm', goal: 'thighR', near: 0.36, full: 0.27 }) },
   // at a dancer's pole: any hand the clip brings near it closes round it (polePlan)
-  poleLean: POLE, poleHold: POLE, poleKick: POLE, poleSlide: POLE, poleHug: POLE,
+  poleLean: POLE, poleHold: POLE, poleKick: POLE, poleSlide: POLE, poleHug: POLE, poleWalk: POLE, poleSpin: POLE, poleChair: POLE, poleClimb: POLE, poleInvert: POLE,
 });
 // a clip's own name with a man's wide knees taken off (actor3d.js wideKnees)
 const baseClip = (c) => String(c || '').replace(/Wide$/, '');
@@ -708,15 +712,30 @@ const poleWays = new Map(), POLE_SWITCH = 0.15, POLE_BAD = 1.4, POLE_MISS = 0.00
 // `own`: the clip is one of the pole's own (clipHands `pole`), whose hands are meant on it. Any other clip danced at
 // the pole (a body roll, a hair whip) has its hands where it put them, on her own body or in the air, and a hand of
 // one only takes hold of the pole when it comes up high and close to it.
-function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true) {
+// EASED (with an id and the time): a hand's hold was all or nothing frame to frame. A grip a millimetre past POLE_MISS
+// let go at once, and a change of way swung the hand to the new one in a frame, so her hands snapped on and off the
+// pole. Each hand's weight on it now eases to the frame's over GRIP_EASE seconds (letting go included, on the last way
+// it held by), and a new way is faded in over the old one. A gap of more than GRIP_EASE_GAP starts it fresh.
+const GRIP_EASE = 0.12, GRIP_EASE_GAP = 0.5, gripEase = new Map();
+function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true, t = null) {
   for (const [L, s] of [['L', 1], ['R', -1]]) {
     const k = keyOf(s), g = gripOf('pole', s, k), C = M[BN['hand' + L]];
     // where the grip's bar is in the hand as the clip has it, and how far that is off the pole
     const P = at(C, g.frame.o), dx = P[0] - pole.x, dz = P[2] - pole.z, d = Math.hypot(dx, dz) || 1e-4;
     // (all the way on inside 12 cm, so a hand the clip has at the pole is on it, not most of the way there)
-    const w = own ? ease((0.4 - (d - pole.r)) / 0.28) : ease((0.18 - (d - pole.r)) / 0.12) * smooth01((P[1] - 1.3) / 0.15);
-    out.on[L] = w;
-    if (w <= 0) { out.shapes[L] = 'relax'; continue; }
+    const w0 = own ? ease((0.4 - (d - pole.r)) / 0.28) : ease((0.18 - (d - pole.r)) / 0.12) * smooth01((P[1] - 1.3) / 0.15);
+    const GE = id && Number.isFinite(t) ? easeOf(id + L, t) : null;
+    // the hand let go (by the clip or by no way reaching): its weight eased down on the way it last held by
+    const release = () => {
+      if (!GE || !GE.D || GE.w < 0.02) { if (GE) { GE.w = 0; GE.D = null; } out.on[L] = 0; out.shapes[L] = 'relax'; return; }
+      GE.w += (0 - GE.w) * GE.a;
+      placeHand(M, s, L, GE.D, GE.w, GE.el); out.tw[L] = placeHand(M, s, L, GE.D, GE.w, GE.el);
+      out.on[L] = GE.w; (out.poleOn ||= { L: 0, R: 0 })[L] = GE.w;
+      out.shapes[L] = mixShape('relax', { j: g.pose }, Math.min(1, GE.w * 1.25));
+      if (GE.w > 0.5) (out.poleHold ||= {})[L] = g.hold;
+    };
+    out.on[L] = w0;
+    if (w0 <= 0) { release(); continue; }
     // as high as she reaches from her shoulder: the arm's two bones and the wrist to the bar, a little short of straight
     const S = at(M[BN['uarm' + L]], jointOf(s, 'S')), E = at(M[BN['farm' + L]], jointOf(s, 'E')), Wj = at(C, jointOf(s, 'W'));
     const R = (len(sub(E, S)) + len(sub(Wj, E)) + len(sub(P, Wj))) * 0.97, h = Math.hypot(S[0] - pole.x, S[2] - pole.z);
@@ -761,18 +780,42 @@ function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true) {
     // a hand that can't get onto the pole by any way doesn't half-hold it in the air beside it
     // nor one whose wrist can't make the grip (limitWrist would only turn it back off the pole): in a clip that isn't the
     // pole's own not at all, in one of the pole's own a little past is let be
-    if (best.miss > POLE_MISS || best.e > (own ? 1.15 : 1)) { out.on[L] = 0; out.shapes[L] = 'relax'; continue; }
+    if (best.miss > POLE_MISS || best.e > (own ? 1.15 : 1)) { release(); continue; }
     const bestEl = best.el;
     best = best.D;
+    let w = w0;
+    if (GE) {
+      w = GE.w + (w0 - GE.w) * GE.a;
+      // a new way (the hold changed): the old one held for what's left of the fade, the new one laid over it
+      if (GE.D && GE.D !== best && !sameWay(GE.D, best)) { GE.from = GE.D; GE.fromEl = GE.el; GE.f = 0; }
+      if (GE.from) {
+        GE.f = Math.min(1, GE.f + GE.a);
+        if (GE.f < 0.999) { placeHand(M, s, L, GE.from, w, GE.fromEl); placeHand(M, s, L, GE.from, w, GE.fromEl); } else GE.from = null;
+      }
+      GE.w = w; GE.D = best; GE.el = bestEl;
+    }
+    const wNew = GE?.from ? w * smooth01(GE.f) : w;
     // (twice: the reach is solved twice over inside, and the bar lands a centimetre short of the pole after one)
-    placeHand(M, s, L, best, w, bestEl);
-    out.tw[L] = placeHand(M, s, L, best, w, bestEl);
+    placeHand(M, s, L, best, wNew, bestEl);
+    out.tw[L] = placeHand(M, s, L, best, wNew, bestEl);
     (out.poleOn ||= { L: 0, R: 0 })[L] = w;
     out.shapes[L] = mixShape('relax', { j: g.pose }, Math.min(1, w * 1.25));
     out.poleHold = out.poleHold || {};
     if (w > 0.5) out.poleHold[L] = g.hold;
   }
 }
+// a hand's eased hold on the pole, by id and side; `a` is this frame's step toward the target (1 when fresh)
+function easeOf(key, t) {
+  let E = gripEase.get(key);
+  const fresh = !E || !(t - E.t >= 0) || t - E.t > GRIP_EASE_GAP;
+  if (!E) { if (gripEase.size > 256) gripEase.clear(); gripEase.set(key, (E = { t, w: 0, D: null, el: null, from: null, f: 1 })); }
+  if (fresh) { E.w = 0; E.from = null; }
+  E.a = fresh ? 1 : 1 - Math.exp(-(t - E.t) / GRIP_EASE);
+  E.t = t;
+  return E;
+}
+// the same hold: two hand frames a few millimetres and a degree or so apart (the way kept, the arm moved) are one way
+const sameWay = (a, b) => { if (!a || !b || a.length !== b.length) return false; let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m < 0.03; };
 const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 
@@ -821,7 +864,7 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
     mealPlan(M, out, { t, id, keyOf, meal: typeof meal === 'object' ? meal : null, lift, bite: biteOf(), table });
   } else if (spec?.pole || pole) {
     M = Array.from(S);
-    polePlan(M, out, keyOf, pole || POLE_AT, id, !!spec?.pole);
+    polePlan(M, out, keyOf, pole || POLE_AT, id, !!spec?.pole, t);
     for (const L of ['L', 'R']) if (out.poleHold?.[L]) gripHold[L] = out.poleHold[L];
   } else {
     for (const [L, s] of [['L', 1], ['R', -1]]) {

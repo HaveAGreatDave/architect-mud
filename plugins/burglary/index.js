@@ -78,6 +78,20 @@ const SCREAM_LINES = [
   name => `${name} screams for help at the top of their lungs.`,
   name => `${name}, voice shattering: "TAKE anything, just don't, DON'T..."`,
 ];
+// The intruder came through the lock with a deck. Being hacked is its own insult,
+// and the resident says so, filthily. Mixed in with the ordinary pools above.
+const HACK_DOOR_LINES = [
+  name => `${name} shouts through the door: "Is that a fucking DECK on my lock? Unplug it, you greasy little shit!"`,
+  name => `${name} yells, "I can hear the lock beeping, you wire-sucking prick! The cops are coming!"`,
+  name => `${name} bellows through the door: "Hack THIS, you basement-dwelling fuck!"`,
+  name => `${name} screams, "That lock cost me two months' rent, you thieving bastard!"`,
+];
+const HACK_INSIDE_LINES = [
+  name => `${name} screams: "You HACKED my fucking door? Get out! Get OUT, you sick fuck!"`,
+  name => `${name} shrieks, "What kind of pervert cracks a lock to get in here? HELP!"`,
+  name => `${name} backs into the wall: "I paid for that lock! Take the telly and fuck off, PLEASE!"`,
+  name => `${name} yells into the comm: "Some code-monkey shitbag broke my lock and he's IN MY BEDROOM!"`,
+];
 const pick = (pool, name) => pool[Math.floor(Math.random() * pool.length)](name);
 
 // A resident with a voice of their own carries `flags.alarm_lines`, keyed by the
@@ -119,7 +133,9 @@ function alarmPulse(npc, state) {
   // the Room Stage holds the body between lines (plugins/roomstage npc-life.js `panic`): on the phone while
   // you're at the door, backing off from you once you're in
   emit('npc.panic', { npc: live, clip: inside ? 'backAway' : 'panicPhone', toward: state.intr.intruderId });
-  alarmSay(live, state.intr, alarmLine(live, inside ? 'inside' : 'door', inside ? SCREAM_LINES : DOOR_YELL_LINES), !inside);
+  alarmSay(live, state.intr, alarmLine(live, inside ? 'inside' : 'door', inside
+    ? (state.intr.method === 'hack' ? [...SCREAM_LINES, ...HACK_INSIDE_LINES, ...HACK_INSIDE_LINES] : SCREAM_LINES)
+    : (state.intr.method === 'hack' ? [...DOOR_YELL_LINES, ...HACK_DOOR_LINES, ...HACK_DOOR_LINES] : DOOR_YELL_LINES)), !inside);
   state.timers.push(setTimeout(() => alarmPulse(live, state), inside ? INSIDE_LINE_MS : DOOR_LINE_MS));
 }
 
@@ -234,6 +250,7 @@ on('breakin.attempt', ({ intruderId, entranceZoneId, unitZoneIds, method }) => {
   intr.entranceZoneId = entranceZoneId;
   for (const z of unitZoneIds) intr.unitZoneIds.add(z);
   intr.lastActivity = Date.now();
+  if (method === 'hack' || !intr.method) intr.method = method;   // a hack is remembered: it's the insult
 
   for (const npc of unitNpcs(intr)) {
     if (ALARMS.has(npc.id)) continue;

@@ -1,21 +1,24 @@
 {
-  "ambient_events": [],
+  "ambient_events": [
+    "Freezing fog rolls out from under the Frosthouse dock doors and settles knee-deep in the street.",
+    "Something knocks inside the coolant mains overhead and runs off toward the arena."
+  ],
   "ambient_theme": "city",
-  "description": "The yard behind the Gardens' west stand: gravel and puddles, with the ice plant's condenser fans roaring on the roof above. Sacks of rock salt are stacked under a tarp against the wall.",
+  "description": "The yard behind the Gardens' west stand, gravel and frozen puddles. Two lagged coolant mains on steel trestles cross it from the Frosthouse to the ice plant, low enough to duck under. Sacks of rock salt are stacked under a tarp against the wall.",
   "exits": {
     "east": "zone_district_915_918",
-    "south": "zone_district_914_919",
     "west": "zone_seam_914_918"
   },
   "flags": {
     "district": "ashway",
     "region_id": "region_coldwater",
-    "terrain": "gravel"
+    "terrain": "dirt"
   },
   "grid_x": 915,
   "grid_y": 918,
   "grid_z": 0,
   "id": "zone_district_914_918",
   "map_id": "map_world",
+  "name": "The Yard",
   "parent_zone": null
 }

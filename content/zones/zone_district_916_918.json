@@ -1,21 +1,24 @@
 {
-  "ambient_events": [],
+  "ambient_events": [
+    "A sodium floodlight over the Slagworks gate buzzes, dims and comes back up.",
+    "Steam rolls out of a vent low in the Slagworks wall and drifts across the yard."
+  ],
   "ambient_theme": "city",
-  "description": "The east end of the yard behind Golden Goose Gardens. A square of bare concrete where a booth stood on a plinth until they moved it through the wall; the anchor bolts are still in it, sawn off flush. Team coaches back in here.",
+  "description": "The east end of the arena's yard, where team coaches back in. A square of bare concrete has the sawn-off stubs of a booth's anchor bolts in it. The Slagworks wall goes up on the south side, concrete and riveted steel.",
   "exits": {
     "east": "zone_district_917_918",
-    "south": "zone_district_916_919",
     "west": "zone_district_915_918"
   },
   "flags": {
     "district": "ashway",
     "region_id": "region_coldwater",
-    "terrain": "gravel"
+    "terrain": "dirt"
   },
   "grid_x": 917,
   "grid_y": 918,
   "grid_z": 0,
   "id": "zone_district_916_918",
   "map_id": "map_world",
+  "name": "The Yard",
   "parent_zone": null
 }

@@ -181,8 +181,9 @@ function exec(B) {
     box(u, 0, M(0.3), L, zr - M(0.04), zr - M(0.01), C.gold, 'lit');
     for (const e of [-1, 1]) {
       const ue = u + e * (hu + M(0.01));
-      box(ue, 0, M(0.015), L, zf - M(0.04), zf, C.gold, 'lit');
-      box(ue, 0, M(0.015), L, zr, zr + M(0.04), C.gold, 'lit');
+      // The gold edges stand a hair past the floor's top and the roof's underside, whose planes they shared.
+      box(ue, 0, M(0.015), L - M(0.004), zf - M(0.04), zf + M(0.004), C.gold, 'lit');
+      box(ue, 0, M(0.015), L - M(0.004), zr - M(0.004), zr + M(0.04), C.gold, 'lit');
       if (!far) for (let v = -L + M(1.5); v < L; v += M(near ? 1.6 : 3.2)) box(ue, v, M(0.02), M(0.035), zf, zr, C.mullion, 'metal');
       if (line) { line(F(u + e * hu, -L, z1), F(u + e * hu, L, z1)); line(F(u + e * hu, -L, z0), F(u + e * hu, L, z0)); }
     }

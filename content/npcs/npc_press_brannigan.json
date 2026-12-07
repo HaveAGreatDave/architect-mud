@@ -1,0 +1,255 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "player_check",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "no": "off_random",
+        "type": "condition",
+        "yes": "home_idle"
+      },
+      "off_random": {
+        "options": [
+          "go_home_off",
+          "have_life"
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_PRESENT",
+        "no": "work_wait",
+        "type": "condition",
+        "yes": "work_say"
+      },
+      "post_shift": {
+        "options": [
+          "go_home_ps",
+          "home_life_ps"
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "work_wait": {
+        "jitter": 20,
+        "next": "check_work",
+        "seconds": 25,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "Brannigan shouts into her radio, waits, and shouts again.",
+    "She points a spotlight at the fence by hand and squints along it.",
+    "She kicks an offcut back into the hopper."
+  ],
+  "description": "A broad-shouldered woman in a hi-vis tabard over a leather apron, ear defenders round her neck and a radio clipped to her chest. She has a scar through one eyebrow. She runs the hopper yard and talks loud, because everybody here is half deaf.",
+  "dialogue_tree": {
+    "bye": {
+      "options": [],
+      "text": "\"Ear defenders on next time!\""
+    },
+    "fence": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Everyone! Scavengers, kids, the Clonejackers when they want armour! They cut it, we wire it! Goes on forever!\""
+    },
+    "make": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Plate, girders, shell cases! Whatever comes in on the order! I don't read the orders!\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What's the job?",
+          "next": "work"
+        },
+        {
+          "label": "What do you make here?",
+          "next": "make"
+        },
+        {
+          "label": "Who comes through the fence?",
+          "next": "fence"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Never mind.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"WHAT?\"",
+      "text_by_relation": {
+        "familiar": "\"Alright! Good, I need you!\"",
+        "first": "A woman in hi-vis turns round and shouts over the hammers.\n\n\"Nkechi Brannigan! I run the yard! You want work? I need sorters! Can't keep up with these hoppers!\"",
+        "known": "\"You again! Grab some gloves!\""
+      }
+    },
+    "work": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Sorting! Good steel back to the Slagworks, rubbish in the skip! Keep the fence clear! Type work in here and you're on!\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a hi-vis tabard",
+      "a leather apron",
+      "a fleece",
+      "work trousers",
+      "steel toecap boots"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_press_office",
+  "hp": 40,
+  "hp_max": 40,
+  "id": "npc_press_brannigan",
+  "name": "Nkechi Brannigan",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 0,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "mon": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sat": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sun": [],
+    "thu": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "tue": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "wed": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 0,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_press_hoppers"
+}

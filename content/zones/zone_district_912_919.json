@@ -1,24 +1,26 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "Freezing fog rolls out from under the Frosthouse dock doors and settles knee-deep in the street.",
+    "A cylinder vents with a shriek and a white plume, and then stops."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Rough pasture, tussocked and uneven, dotted with the grey bones of dead machinery the green has decided to keep. It smells, improbably, alive.",
+  "description": "A loading dock along the Frosthouse's west wall, its timber edge splintered and patched with plate. Battered steel cryo-cylinders stand chained in rows waiting for trucks, frost round every valve. The dock doors leak fog onto the ground.",
   "exits": {
-    "east": "zone_district_913_919",
     "north": "zone_district_912_918",
     "south": "zone_district_912_924",
     "west": "zone_district_911_925"
   },
   "flags": {
-    "district": "wasteland",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "scavenging_table_id": "scav_west_wastes",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 912,
   "grid_y": 919,
   "grid_z": 0,
   "id": "zone_district_912_919",
   "map_id": "map_world",
+  "name": "The Cylinder Dock",
   "parent_zone": null
 }

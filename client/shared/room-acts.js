@@ -51,7 +51,8 @@ export function pieceActs(piece, seats = []) {
 // What a person offers you, in the same order the Room Stage's card lists it: Talk, and for a dancer on shift (`tip`
 // on her, plugins/roomstage) a tip of each size and a private dance. Sat, Get up last. The Stage (room-stage.js) and a
 // room walked in GLASS (panels/oneworld-card.js) both read it. Pure.
-export const PERSON_TIPS = [10, 50];
+export { TIP_SIZES as PERSON_TIPS } from './tip-bills.js';
+import { TIP_SIZES as PERSON_TIPS } from './tip-bills.js';
 export function personActs(p, { sat = false } = {}) {
   const who = String(p.name || '').toLowerCase();
   return [{ verb: 'talk', label: 'Talk', cmd: `talk ${who}` },

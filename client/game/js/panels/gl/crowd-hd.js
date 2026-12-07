@@ -43,11 +43,12 @@ export const CROWD_HD = { on: 1, share: 0.12, minPx: 60, off: 0.8, max: 32, hdSh
 export const crowdHdLine = (h) => Math.max(CROWD_HD.minPx, CROWD_HD.share * (h || 800));
 export const crowdHdStats = { cand: 0, chosen: 0, waiting: 0, poseMs: 0, version: 0 };
 globalThis.__crowdHD = { tune: CROWD_HD, stats: crowdHdStats };
-// Phones keep the bake, as the street keeps its crowd there.
+// Phones keep the bake, as the street keeps its crowd there (a low setting of the phone tier; 'full' opts out).
 const PHONE = (() => {
   try {
     const mm = globalThis.matchMedia, sc = globalThis.screen;
     if (typeof mm !== 'function' || !sc) return false;
+    if (globalThis.localStorage?.getItem('architect_gl_tier') === 'full') return false;
     return mm('(pointer: coarse)').matches && Math.min(sc.width || 0, sc.height || 0) < 600;
   } catch { return false; }
 })();
@@ -288,8 +289,11 @@ export function createCrowdHD(hostName, layer) {
       rows[bn * 12 + i * 4 + cc] = s + (cc === 3 ? T[i] : 0);
     }
     const turn = (v) => (v ? [0, 1, 2].map((i) => B[0][i] * v[0] + B[1][i] * v[1] + B[2][i] * v[2]) : v);
+    // a coat's panels are four lags each (gl/room-people.js coatOf), turned three numbers at a time
+    const turn12 = (a) => [0, 1, 2, 3].flatMap((k) => turn(a.slice(k * 3, k * 3 + 3)));
+    const turnCoat = (C) => (C ? { ...C, s: turn12(C.s), h: turn12(C.h) } : C);
     // (the coat's hem rests on a floor along Y; nobody here wears one long enough for it)
-    return { ...r, rows, sway: turn(r.sway), jiggle: turn(r.jiggle), seatJ: turn(r.seatJ), hairJ: turn(r.hairJ), hairJ2: turn(r.hairJ2), hairJ3: turn(r.hairJ3), hairJ4: turn(r.hairJ4), floor: hostName === 'park' ? T[1] : -1e4 };
+    return { ...r, rows, sway: turn(r.sway), jiggle: turn(r.jiggle), seatJ: turn(r.seatJ), hairJ: turn(r.hairJ), hairJ2: turn(r.hairJ2), hairJ3: turn(r.hairJ3), hairJ4: turn(r.hairJ4), coat: turnCoat(r.coat), floor: hostName === 'park' ? T[1] : -1e4 };
   }
 
   return {

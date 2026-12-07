@@ -1,6 +1,6 @@
 # The Cherry Pit: the interior
 
-**Status:** built 2026-11-08: the four room specs, the round pit, the backstage wall and stair, the stage, runway, banquette, bar, back bar, stools, booths, the VIP couch and table, the office desk and cot, the club dressing (`club: true`: dark paint, bills on the walls, the light rig) and Rudi Kask behind the bar. 2026-11-10: glow strips on the stage lip, runway sides, pit rim and back bar, with the key light, washes and bar lamp brighter; the booths moved west along the north wall, clear of the VIP doorway; the VIP dressed as `club: "vip"` (velvet `tone`, red neon, a ring of bulbs, a pole with its own spot, gl/room-mesh.js `vipRig`); and `lapdance`, a private dance in the VIP for a pass holder (plugins/strippers). 2026-11-16: every dancer clip is a whole number of beats at the club's 124 bpm and starts on a bar (actor3d.js `DANCE_BEAT`), so the hips land with the red wash; seven new moves (`poleKick`, `hipCircle`, `dropLow`, `backArch`, `lookBack`, `shimmy`, `kneelRoll`) and the old ones reworked with heel lifts and follow-through; a tip has her come down to the rail for it, turned to the giver, while they hold it out (`tipTake`, `tipOffer`, plugins/roomstage `tipped`); NPC punters tip now and then for the look of the room (no heat); and everybody not working watches the nearest dancer and idles as a punter (`punter`, `sitPunter`). Later the same day every dancer clip was rebuilt as footwork on planted feet (actor-plant.js, [hd-figure.md](hd-figure.md#feet)): the weight goes from foot to foot and the hips over it, the free foot up on its ball with the knee in, kneeling on the knees with the toes tucked, and nothing slides. The dancers' rotation and the bass through the walls are design.
+**Status:** built 2026-11-08: the four room specs, the round pit, the backstage wall and stair, the stage, runway, banquette, bar, back bar, stools, booths, the VIP couch and table, the office desk and cot, the club dressing (`club: true`: dark paint, bills on the walls, the light rig) and Rudi Kask behind the bar. 2026-11-10: glow strips on the stage lip, runway sides, pit rim and back bar, with the key light, washes and bar lamp brighter; the booths moved west along the north wall, clear of the VIP doorway; the VIP dressed as `club: "vip"` (velvet `tone`, red neon, a ring of bulbs, a pole with its own spot, gl/room-mesh.js `vipRig`); and `lapdance`, a private dance in the VIP for a pass holder (plugins/strippers). 2026-11-16: every dancer clip is a whole number of beats at the club's 124 bpm and starts on a bar (actor3d.js `DANCE_BEAT`), so the hips land with the red wash; seven new moves (`poleKick`, `hipCircle`, `dropLow`, `backArch`, `lookBack`, `shimmy`, `kneelRoll`) and the old ones reworked with heel lifts and follow-through; a tip has her come down to the rail for it, turned to the giver, while they hold it out (`tipTake`, `tipOffer`, plugins/roomstage `tipped`); NPC punters tip now and then for the look of the room (no heat); and everybody not working watches the nearest dancer and idles as a punter (`punter`, `sitPunter`). Later the same day every dancer clip was rebuilt as footwork on planted feet (actor-plant.js, [hd-figure.md](hd-figure.md#feet)): the weight goes from foot to foot and the hips over it, the free foot up on its ball with the knee in, kneeling on the knees with the toes tucked, and nothing slides. 2026-12-05: the floor rebuilt as the picture of two cherries on their stems ("The floor" below): two round stages, two bending catwalks to a knot, a leaf stage for two, pod booths and LED fins (`club: "neo"`), with the round pit, the stage, the runway and the banquette gone; and the dancers on a rota, with an interval and the house lights up at each change of shift ("The rota"); and the VIP moved upstairs behind the stage, with a stair, a bouncer at its foot and a private stage. The bass through the walls is design.
 
 The Cherry Pit is the strip club at 901,907 on Cinder Lane: four rooms on `map_int_mq_cherry`, the
 floor, the VIP, the back office under the floor and the utility room behind it. The prose is
@@ -8,7 +8,11 @@ written and the people are in. None of the four rooms has a `flags.room`, so the
 draws it as a shut door. This doc gives each room its spec, lays the building out the way
 `buildingLayout` will, and says what stands where.
 
-The name does the work. The floor has a real pit in it, cut in the shape of a cherry: a round
+*The pit, the runway and the plan below are how the floor was first built (2026-11-08). The floor
+was rebuilt on 2026-12-05 as two cherries on their stems; "The floor" under "The rooms" is what
+stands now.*
+
+The name does the work. The floor had a real pit in it, cut in the shape of a cherry: a round
 sunken lounge in the middle of the room, with the runway running out over it as the stem. The
 punters sit in the pit, under the runway, and look up at the dancer. It's the club's one idea.
 `spec.pit` only cuts rectangles today, so the round pit is the one new piece of engine this needs.
@@ -55,62 +59,76 @@ anyone the club takes downstairs.
 
 ### The floor
 
+The floor is the picture on the sign: two cherries on their stems, with a leaf. Every number below
+comes from `scripts/content/cherry-fit.mjs`, which writes the pieces into `content/furniture`; move a
+stage there, never by hand. The shapes are `client/shared/club-stage.js`, which the drawing
+(`gl/room-club.js`), the walker and the seats (room-layout.js `contribute`) and the server's poles
+(plugins/roomstage `polePostsOf`) all read, so what's drawn is what's walked.
+
 ```json
-"room": { "w": 11, "d": 14, "h": 4.2, "studio": false, "balcony": false,
-  "pit": { "shape": "round", "u": 0, "v": 8.5, "r": 3.0, "depth": 1.1, "step": 0.55 },
-  "doors": { "north": 9.5, "down": [-4.6, 0.8] } }
+"room": { "w": 13, "d": 14, "h": 4.2, "club": "neo", "ground": "marble", "windowless": true,
+  "doors": { "down": [5, 0.7], "north": 4.6, "run": 2.2 },
+  "walls": [[-5.0, -0.8, 1.4, 1.52], [0.8, 4.3, 1.4, 1.52]],
+  "stair": { "at": [-5.45, 0.72], "climb": "right", "w": 0.9, "going": 0.22 } }
 ```
 
-Eleven across (north to south), fourteen deep (west to east), and high, because a club ceiling is
-black and full of rig. The front wall is the stage, so there's no window: `window` stays out.
+Thirteen across, fourteen deep. The backstage wall is two runs with a gap in the middle, and the
+gap is the dancers' way on.
 
-- **Backstage.** A wall across the room 1.4 m in from the front wall, full height, painted black,
-  open only at its south end. Behind it, a dressing strip with a mirror and a rail of costumes, and
-  the stair down at the strip's south end (`doors.down`, the stair's place in u and v). It's a
-  partition, not a room: no zone of its own.
-- **Stage.** A fitted piece against the backstage wall, full width, 2.2 deep, 0.9 up. Scuffed
-  acrylic lit red from under it, one pole at its middle. Stations for `dance` and `tip`; the
-  dancers stand on it, players only reach it.
-- **Runway.** Fitted, 1.2 wide, from the stage's edge straight down the room's middle to v 10, at
-  the stage's height, with the second pole at its tip. It's the cherry's stem. It crosses the pit
-  on two thin chrome legs, so from the pit it's overhead: the pit floor is 1.1 below the room's,
-  so the dancer's feet are 2.0 m above the people sitting under her. That's the shot the room is
-  built for.
-- **The pit.** Round, six metres across, with one step down all round it, cut in the shape of the
-  cherry with a small notch at the top where the stem goes in. A curved banquette follows the pit
-  wall all the way round except a gap for the steps, split red vinyl, taped. Every seat faces in
-  and tips its look up at the runway (`pitch` up, not the usual small down). Ten seats on the
-  banquette. A drinks rail follows the pit's rim at elbow height for the people standing at the
-  top, eight stations round it. The pit floor is lit red from below like the stage, so the whole
-  pit reads as the cherry from the door.
-- **Bar.** Along the north wall from v 9 to the back. The counter (`furn_cherry_bar`) stands 1.2 m
-  out from the wall so there's room to work behind it, with the back bar (`furn_cherry_backbar`, a
-  `barwall`) against the wall and three stools along the front. Rudi Kask, the bartender
-  (`npc_cherry_bartender`), stands behind it on shift: his `flags.post` is the counter, and
-  roomstage's `deskPostOf` puts him there. Gita's end is the stage end, where she can see the door
-  and the floor at once.
-- **The rail.** The chrome rail round the pit's rim stops either side of the runway where it
-  crosses, with a post at each end, so the runway isn't cut by it.
-- **The dressing.** `club: true` in the room spec paints the walls and ceiling near black, pastes
-  bills up the side and back walls at head height (clear of doorways and anything tall against a
-  wall), runs pink neon round the walls, and hangs a truss over the pit with a moving head at each
-  corner, two strobes and a mirror ball (`clubRig` in `gl/room-mesh.js`). Its six lamps are the
-  spotlight over the runway's tip, a strobe that fires in bursts, a magenta and a cyan wash that
-  wander the floor, a red wash off the stage on a 124 bpm beat, and an amber light over the bar.
-  `gl/room.js` plays them each frame from the lamp's `tint` and `fx`; nothing goes to the server.
-- **Booths.** Two along the south wall, facing the stage, for anyone who wants to watch without
-  being looked down on.
-- **The door.** Deacon's spot is inside the street door on the north side. The `eject` verb walks
-  a player out through it rather than teleporting them.
-- **The spotlight.** One, on a pipe over the runway's tip, the club's single working light per the
-  prose. It's the room's key light; everything else is the red under the stage and the bar's
-  bottle glow.
+- **The knot** (`knot`). A round bronze dais in the gap, bound with amber rings, with an arch of
+  light and a bead curtain behind it. The dancers come out through the beads.
+- **The steps** (`stagesteps`). One flight of four bronze treads up to the leaf's point, its foot in
+  the aisle along the south wall, each nosing lit amber, a chrome rail either side. (Until 2026-12-06
+  there was a flight each side of the knot, boxed in by the backstage wall, the leaf and the right
+  cherry, so nobody could reach them.) The stages are one platform a metre up, so from the leaf you
+  can walk onto the knot and out along either stem to a cherry. A stage is solid to
+  anyone standing lower than just under its steps' top tread (club-stage.js `stageReach`), so the
+  steps are the only way up: not from the floor, and not off a rail stool.
+- **The stems** (`catwalk`). Two catwalks of smoked green glass, lit along their edges and down the
+  middle, bending out and down from the knot to the cherries. `look.bend` is how far each bows, in
+  metres to its right.
+- **The cherries** (`roundstage`). Two round stages of red acrylic lit from inside, a metre up, each
+  with one pole in the middle, a chrome lip and ten stools round the rail (`look.stools`), open
+  where the stem comes in (`look.gap`). One dancer each: the headline spots.
+- **The leaf** (`leafstage`). Green glass cut like a leaf, its midrib and veins lit, off the left
+  stem by the knot. Two poles, two dancers sharing one crowd.
+- **The booths** (`podbooth`). Four curved shells in black gloss round small lit tables, buttoned
+  oxblood inside, each turned to look at the stages.
+- **The bar.** Along the north wall by the door, with three stools and the back bar behind it.
+  Rudi Kask works it (`flags.post`).
+- **The dressing.** `club: "neo"` swaps the pasted bills for vertical LED fins in pink and cyan
+  (`drawFins`), and the rig for one built round the stages (`stagesRig`): a spot and a halo over
+  each cherry, a light bar over the leaf, a strobe head in the middle that doubles as the house
+  light, a magenta wash that wanders the floor, a mirror ball and the bar's lamp. The lamps play
+  the cue sheet in `gl/club-show.js`.
+
+## The rota
+
+Twelve dancers work the floor in three crews of four, written by `scripts/content/cherry-rota.mjs`
+into each one's `vendor_schedule`. The club is open from 14:00 to 6:00 in three shifts: the afternoon
+(14 to 20), the evening (20 to 1) and the late (1 to 6). Each day a crew moves back one shift, so nobody goes from an evening straight
+into a late, and each dancer has one night off, a different night from the rest of her crew. Glory
+and Margaux keep the red room and their own shifts. Kiki Draycott and Dahlia Sorensen were added
+for this, sharing Unit 1004 in the Yards.
+
+The night is worked out from the clock and those schedules alone (`client/shared/club-rota.js`
+`clubNight`), so the server, the room's text and every viewer's lights agree:
+
+- **The interval.** Each time a shift starts, the club stops for 15 game minutes. Nobody's on a
+  pole, nobody takes a tip, the strippers plugin says the lights are coming up, and the server sends
+  `club: { house: true }` on `room_view` and `room_people`. The client (`setClubHouse`) eases every
+  lamp off the cue sheet to a steady level and lifts the room's ambient, so it's plainly lit.
+- **The sets.** After the interval the night runs in 30-minute sets. The dancers on shift take the
+  posts headline first (two cherries, then the leaf's two poles), and at each new set they move round
+  one place (`rotaPosts`), so everybody gets her turn on a cherry. The plugin names who takes which
+  stage.
+- **Shut.** With nobody on shift (6 till 14) there's no show and the lights are up.
 
 What's already in the room goes where it reads:
 
 | Furniture | Spot |
 |---|---|
-| `furn_light_zone_mq_cherry_floor` | the spotlight above the runway's tip |
+| `furn_light_zone_mq_cherry_floor` | the rig over the stages |
 | `furn_wanted_board_cherry` (bounty terminal) | back wall, south of the street door |
 | `furn_hero_poster_cyd` | back wall over the terminal, curling at one corner |
 | `secdev_pd_zone_mq_cherry_floor` (PD camera) | high in the north-east corner, over the door |
@@ -118,17 +136,27 @@ What's already in the room goes where it reads:
 ### VIP
 
 ```json
-"room": { "w": 5, "d": 4, "h": 2.8, "studio": false, "balcony": false }
+"room": { "w": 7, "d": 5, "h": 3.0, "club": "vip", "ground": "marble", "windowless": true,
+  "doors": { "down": [-2.8, 1.66] } }
 ```
 
-Small on purpose: a curtained nook, not a suite. The door in its back (south) wall is a curtain on
-a rail, not a door, and the rope stands outside it on the floor's side.
+Upstairs, over the floor's back-left corner behind the stage (2026-12-05; it was a curtained nook off
+the north wall). Since 2026-12-06 the floor's flight runs in the backstage strip behind the stage's
+west wall, clear of the stages and the booths: you go through the gap at the north end of that wall
+and climb east toward the knot (`{ at: [-5.45, 0.72], climb: "right", w: 0.9, going: 0.22 }`). It's
+0.9 m wide so its clear landing stops short of the knot, which layRows would otherwise move. The VIP's
+`doors.down` (`[1.9, 0.72]`) stands over the flight's top, so its floor takes the well along its front
+wall; the couch is on its left wall and the table in front of it, off the well.
+The link is the old one turned to `up`/`down`, with the `viplock` door on it.
+Ozzie Tembe (`npc_cherry_vip_bouncer`) stands at the foot (`flags.stand`); Deacon keeps the street door.
 
-- The curved couch fills the front (north) wall, five seats.
-- The low table in front of it, with `furn_cherry_hookah` standing on it.
-- The camera dome in the north-west corner, where the prose puts it. It's a fixture, not a piece.
-- `furn_light_zone_mq_cherry_vip`: one red-shaded lamp low on the right wall. The room is darker
-  than the floor; the floor's red comes through the curtain.
+- Plum velvet and brass: a red neon line low round the walls and a gold one under the ceiling, the
+  ring of bulbs over the table (`vipRig`).
+- **The private stage** (`furn_cherry_vip_stage`): a `roundstage` in black lacquer with a gold rim and
+  pole (`look.body`, `look.metal: "gold"`), no stools. `vipRig` hangs its pink spot over it rather than
+  standing a pole of its own. Glory and Margaux take it on their own shifts, by the same rota.
+- The curved couch on the front wall, a second sofa on the back wall facing the stage, the glass
+  table with the hookah on it, and the humidor on the right wall.
 
 ### Back office
 
@@ -167,13 +195,10 @@ metres and one piece, so it's specced with the rest.
 
 Nobody moves zone. These are spots within the floor:
 
-- **Jinx Marrick** on the main pole at the stage's middle.
-- **Ruby Six** on the runway's tip pole, over the pit.
-- **Vesper Cole** working the pit banquettes, between sets.
-- The three rotate on a slow clock (stage, runway, floor), the same way the hockey crowd changes
-  seats: a client-side cycle from the wall clock, no server state.
+- **The dancers** take the cherries and the leaf by the rota ("The rota" above), worked out on the
+  server from the clock, so every viewer sees the same girl on the same stage.
 - **Deacon Ruhl** inside the street door. **Gita Halvard** at the stage end of the bar. **Rudi
-  Kask** behind the bar, 19:00 to 03:00, selling drinks and bar food at club prices: swill, beer,
+  Kask** behind the bar, 14:00 to 6:00 with Deacon on the door the same hours, selling drinks and bar food at club prices: swill, beer,
   whiskey, the plasma shot, static fizz, glow cocktail, neon martini, synth champagne, gin and cola,
   and nachos (`item_bar_nachos`), chips, jerky and pickled eggs. He shares Deacon's flat.
 

@@ -1,0 +1,72 @@
+// VALUE NOISE FROM A TEXTURE (glass-modern.md item 11): the floor's `vnoise2` hash, baked once into a 512 by 512
+// half-float texture and read with one filtered fetch, so a shader that wants value noise in many places doesn't
+// carry the integer hash inlined at every call. D3D inlines every function call, and the floor's 68 calls of the
+// hash were two-thirds of its link time (6.8 s against 2.1 s with the texture, 2026-12-06).
+//
+// Its texels are the hash (`vn2h` below is the GLSL one's integer mix, done in 32 bits with Math.imul), stored as
+// halves, and the smoothstep is folded into the coordinate so the GPU's bilinear filter does vnoise2's blend: the
+// same curve, to the filter's precision. Past one 512-cell period the pattern repeats instead of carrying on.
+// Four texelFetch calls with the blend in the shader linked no faster than the maths it replaced. So it's for grain nothing has to
+// agree with: anything the CPU raster also computes (floor.js's relief, the far ground, the coast wobble) stays on
+// the maths.
+//
+// `VNOISE_T_GLSL` defines `vnoiseT(x, y)`. With `#define VNOISE_MATH` before it, `vnoiseT` is `vnoise2` itself,
+// which must then be defined first: that's RENDER_TUNE.glNoiseTex 0, the old program exactly.
+
+export const VNOISE_N = 512;
+export const VNOISE_UNIT = 14;
+
+function vn2h(a, b) {
+  let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return (h & 0xffff) / 65535;
+}
+
+export function valueNoiseData(N = VNOISE_N) {
+  const out = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) out[y * N + x] = vn2h(x, y);
+  return out;
+}
+
+let DATA = null;
+const TEX = new WeakMap();
+// One R16F texture per real context (a handed or tracked context is unwrapped, as core/bluenoise.js does), LINEAR and
+// REPEAT: R16F is filterable in WebGL2 where R32F isn't.
+export function valueNoiseTexture(ctx) {
+  const gl = ctx.__raw || ctx;
+  let t = TEX.get(gl);
+  if (t && !gl.isContextLost()) return t;
+  if (!DATA) DATA = valueNoiseData();
+  t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, VNOISE_N, VNOISE_N, 0, gl.RED, gl.FLOAT, DATA);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  TEX.set(gl, t);
+  return t;
+}
+
+// Bind it on VNOISE_UNIT and point the program's sampler at it. `loc` is the program's uVNoise location (null in
+// the maths build, which has no sampler: then nothing is bound).
+export function bindValueNoise(gl, loc) {
+  if (loc == null) return;
+  gl.activeTexture(gl.TEXTURE0 + VNOISE_UNIT);
+  gl.bindTexture(gl.TEXTURE_2D, valueNoiseTexture(gl));
+  gl.uniform1i(loc, VNOISE_UNIT);
+  gl.activeTexture(gl.TEXTURE0);
+}
+
+export const VNOISE_T_GLSL = `
+#ifdef VNOISE_MATH
+#define vnoiseT vnoise2
+#else
+uniform highp sampler2D uVNoise;
+float vnoiseT(float x, float y) {
+  vec2 q = vec2(x, y), i = floor(q), f = q - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return texture(uVNoise, (i + f + 0.5) * (1.0 / ${VNOISE_N}.0)).r;
+}
+#endif
+`;

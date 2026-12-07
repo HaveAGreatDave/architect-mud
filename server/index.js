@@ -91,6 +91,7 @@ import { loadMutations, hydrateMutations, flushMutations, flushAllMutations } fr
 import { loadBanterLibrary } from "./engine/npc-banter.js";
 import { loadScriptTriggers } from "./engine/script-triggers.js";
 import { checkRateLimit, clientKey, accountLocked, noteFailedLogin } from "./api/rate-limit.js";
+import { humanCheckProblem, newAccountAllowed, NEW_ACCOUNT_CAP_MESSAGE } from "./api/bot-guard.js";
 import {
 	handleApiRequest,
 	AUTH_LIMITS,
@@ -585,6 +586,27 @@ async function warmBootAssets() {
 		await Promise.all(files.slice(i, i + 4).map((f) => getAsset(f).catch(() => null)));
 	}
 	console.log(`  ⇢ ${files.length} boot asset(s) read and compressed in ${Date.now() - t0} ms`);
+	await warmLazyAssets(gameRoot, toFile, new Set(files));
+}
+
+// Then, one file at a time so a visitor's request never queues behind a batch, the big lazy
+// graphs: the renderer the login city asks for as the terminal opens, and the 3-D vehicle stack.
+// Left to fill on first request, windshield.js (4.4 MB) and vehicle-meshes.js (7 MB) made the
+// first visitor after a deploy wait on esbuild and brotli; vehicle-meshes took 58 s on prod
+// (2026-12-05). The cache keeps only the brotli, so this is a few MB of the 48 MB budget.
+const LAZY_WARM_ENTRIES = [
+	"js/panels/windshield.js", "js/panels/gl/install.js", "js/panels/gl/lite.js", "js/panels/gl/programs.js",
+	"js/panels/freelook-view.js", "js/panels/aircraft3d.js",
+];
+async function warmLazyAssets(gameRoot, toFile, done) {
+	const paths = [];
+	for (const entry of LAZY_WARM_ENTRIES) {
+		try { paths.push(...staticModuleGraph(join(gameRoot, entry), gameRoot)); } catch { /* a missing entry just isn't warmed */ }
+	}
+	const files = [...new Set(paths.map(toFile))].filter((f) => !done.has(f) && existsSync(f));
+	const t0 = Date.now();
+	for (const f of files) await getAsset(f).catch(() => null);
+	console.log(`  ⇢ ${files.length} lazy asset(s) warmed in ${Date.now() - t0} ms`);
 }
 
 // Headers on every static file. nosniff stops a browser running a file as a
@@ -592,22 +614,27 @@ async function warmBootAssets() {
 // is REPORT-ONLY: the page still has inline scripts, an inline onclick
 // ([spoiler]) and the analytics script, so enforcing it would break the client.
 // It logs what it would block in the browser console, which is the list to
-// clear before it can be enforced. Framing isn't restricted, because the game
-// may be embedded elsewhere.
+// clear before it can be enforced. Framing is enforced on its own, separately:
+// the game isn't embedded anywhere, so only our own pages (the dev panel) may
+// frame it, which stops another site laying it under a fake page to steal
+// clicks. X-Frame-Options covers browsers too old for frame-ancestors. To embed
+// the game on another site, add that site's origin to both.
 const STATIC_SECURITY_HEADERS = {
 	"X-Content-Type-Options": "nosniff",
 	"Referrer-Policy": "strict-origin-when-cross-origin",
+	"Content-Security-Policy": "frame-ancestors 'self'",
+	"X-Frame-Options": "SAMEORIGIN",
 };
 const HTML_CSP_REPORT_ONLY = [
 	"default-src 'self'",
-	"script-src 'self' https://cloud.umami.is https://accounts.google.com/gsi/client",
+	"script-src 'self' https://cloud.umami.is https://accounts.google.com/gsi/client https://challenges.cloudflare.com",
 	"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
 	"font-src 'self' data: https://fonts.gstatic.com",
 	"img-src 'self' data: blob:",
 	"media-src 'self' data: blob:",
-	"connect-src 'self' ws: wss: https://cloud.umami.is https://api-gateway.umami.dev https://accounts.google.com/gsi/",
+	"connect-src 'self' ws: wss: https://cloud.umami.is https://api-gateway.umami.dev https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
 	"worker-src 'self' blob:",
-	"frame-src https://discord.com https://accounts.google.com/gsi/",
+	"frame-src https://discord.com https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
 	"object-src 'none'",
 	"base-uri 'self'",
 ].join("; ");
@@ -1382,15 +1409,22 @@ async function _logoutLiveSession(playerId, handle) {
 			for (const [zoneId, dist] of getSoundReach(player.current_zone, 2.0)) {
 				if (dist > 0) broadcast(zoneId, { type: 'ambient', message: `<span class="msg-ambient msg-ambient-distant">Nearby, someone goes quiet.</span>` });
 			}
-			// Its own catch, so a failed forcefield still lets the checkpoint below land.
-			await activateForcefield(player, broadcast)
-				.catch((err) => console.error(`[logout] forcefield failed for ${handle}: ${err?.message || err}`));
 			// Reverse drug/withdrawal ledger buffs BEFORE the checkpoint write below.
 			// activeDrugs live only in memory, so a buff still applied here would be
 			// saved as if it were a base stat — and reversing a raised cap clamps the
 			// current value under it, which the row must capture.
 			clearActiveDrugBuffs(player);
-			await query(
+			// Every write below goes out in ONE round. A reload's new login waits for this
+			// logout (finishAuth), and each awaited step can sit up to the pool's 15 s
+			// acquire timeout when the pool is busy, so three rounds in a row made a
+			// reload hang for 30 s and more. None of them depends on another.
+			const t0 = Date.now();
+			const timed = (name, p) => p.catch((err) => console.error(`[logout] ${name} failed for ${handle}: ${err?.message || err}`))
+				.finally(() => { steps[name] = Date.now() - t0; });
+			const steps = {};
+			await Promise.all([
+				timed('forcefield', activateForcefield(player, broadcast)),
+				timed('checkpoint', query(
 				// horniness only when the MIS minute batch hasn't written its last rise yet
 				// (plugins/mis marks `_hornyDirty` rather than writing per beat).
 				"UPDATE players SET last_seen=EXTRACT(EPOCH FROM NOW()), current_zone=$1, hp=$2, stamina=$3, offline_sleeping=TRUE, horniness=COALESCE($5, horniness) WHERE id=$4",
@@ -1398,7 +1432,18 @@ async function _logoutLiveSession(playerId, handle) {
 				// mid-void-crossing would otherwise checkpoint a RAM-only zone id
 				// into the row and strand the player somewhere that stops existing.
 				[persistableZone(player), player.hp, player.stamina, playerId, player._hornyDirty ? Math.round(player.horniness || 0) : null],
-			).catch(() => {});
+				)),
+				// Last chance to persist whatever the session changed about who
+				// knows this player — the live object (and its Map) is discarded
+				// by removeLivePlayer in the finally. Wear too: it only flushed on
+				// the minute batch, so a logout within a minute of a fight dropped it.
+				timed('relations', flushRelations(player)),
+				timed('mutations', flushMutations(player)),
+				timed('wear', flushWear(player)),
+				timed('skillIp', flushSkillIp(player.id)),
+			]);
+			const total = Date.now() - t0;
+			if (total > 2000) console.warn(`[logout] ${handle} took ${total} ms: ${JSON.stringify(steps)}`);
 			player._hornyDirty = false;
 			player._posDirty = false; // authoritative clean-exit checkpoint for position (see cmdMove)
 			player._resDirty = false; // ...and for hp/stamina (see flushDirtyResources) — closes the combat-log window on a graceful logout
@@ -1408,17 +1453,6 @@ async function _logoutLiveSession(playerId, handle) {
 				[playerId],
 			).catch(() => {});
 		}
-		// Last chance to persist whatever the session changed about who
-		// knows this player — the live object (and its Map) is discarded
-		// by removeLivePlayer a few lines down. Wear too: it only flushed on
-		// the minute batch, so a logout within a minute of a fight dropped it.
-		// Four tables, so the four go out together.
-		if (player) await Promise.all([
-			flushRelations(player).catch(() => {}),
-			flushMutations(player).catch(() => {}),
-			flushWear(player).catch(() => {}),
-			flushSkillIp(player.id).catch(() => {}),
-		]);
 	} catch (err) {
 		console.error(`[logout] teardown step failed for ${handle}: ${err?.stack || err}`);
 	} finally {
@@ -1697,9 +1731,12 @@ async function handleAuthGuest(ws, session, msg) {
 	const handle = typeof msg.handle === "string" ? msg.handle.trim() : "";
 	const bad = handleProblem(handle);
 	if (bad) return fail(bad);
+	const notHuman = await humanCheckProblem(msg.humanToken, session.addrKey);
+	if (notHuman) return ws.send(JSON.stringify({ type: "auth_fail", message: notHuman, guest: true, humanCheck: true }));
 	let id;
 	try {
 		if (await handleTaken(handle)) return fail("That name is taken.");
+		if (!newAccountAllowed(session.addrKey)) return fail(NEW_ACCOUNT_CAP_MESSAGE);
 		id = await insertNewPlayer({
 			username: `guest_${randomUUID().slice(0, 12)}`,
 			handle,
@@ -1743,6 +1780,7 @@ async function handleAuthGoogle(ws, session, msg) {
 		if (bad) return fail(bad, { googleNeedsHandle: true });
 		try {
 			if (await handleTaken(handle)) return fail("That name is taken.", { googleNeedsHandle: true });
+			if (!newAccountAllowed(session.addrKey)) return fail(NEW_ACCOUNT_CAP_MESSAGE);
 			id = await insertNewPlayer({ username: googleUsername(), handle, email: g.email, role: localRole("player"), displayRung: msg.displayRung });
 			await query("UPDATE players SET email_verified=TRUE WHERE id=$1", [id]);
 			await linkGoogle(g.sub, id, g.email);
@@ -1921,6 +1959,8 @@ async function finishAuth(ws, session, player, seedDisplayRung, explicitDisplayR
 		id: player.id,
 		handle: player.handle,
 		role: player.role,
+		// When the account was made: the new-account hold reads it (engine/guest.js).
+		created_at: player.created_at,
 		// One person on two accounts counts once in player_count_log. A hash, so the
 		// live object never carries the address itself.
 		countKey: player.email

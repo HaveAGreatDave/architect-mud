@@ -5,7 +5,8 @@
   "exits": {
     "north": "zone_district_902_907",
     "south": "zone_district_902_909",
-    "west": "zone_district_901_908"
+    "west": "zone_district_901_908",
+    "east": "zone_district_903_908"
   },
   "flags": {
     "district": "commercial",

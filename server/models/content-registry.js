@@ -282,6 +282,7 @@ export const REGISTRY = [
   { table: 'ambient_routines', class: 'content', pk: ['id'], readTier: 'boot' },     // ambient-life plugin cache
   { table: 'quests', class: 'content', pk: ['id'], readTier: 'ttl', // plugins/quests 30s definition cache
     runtimeInserts: 'flight contract board (plugins/flight/contracts.js) generates/prunes quest_type=flight rows (id quest_flight_<8-hex>) from the authored quest_flight_* templates; also UPDATEs rewards/meta on accept' },
+  { table: 'net_nodes', class: 'content', pk: ['id'], readTier: 'boot', bootSource: 'files' }, // plugins/citynet reads content/net_nodes at boot
   { table: 'job_boards', class: 'content', pk: ['id'], readTier: 'cold' }, // per board interaction; quest-id set has its own 60s TTL
   // NPC factions live in the unified orgs table (is_npc=1); player crews are runtime.
   { table: 'orgs', class: 'content', pk: ['id'], where: 'is_npc = 1', readTier: 'boot', // world.orgs
@@ -396,6 +397,9 @@ export const REGISTRY = [
   { table: 'player_achievements', class: 'player' }, // record plugin — which entries a player has been observed doing
   { table: 'player_outfits', class: 'player' },      // wardrobe plugin — saved looks, per player per wardrobe
   { table: 'tape_rentals', class: 'player' },        // videostore plugin — what a player has off a rental wall and what they owe on it; accumulated by play, never authored
+  { table: 'net_handles', class: 'player' },         // city net handles (plugins/citynet)
+  { table: 'net_posts', class: 'player' },           // city net board posts
+  { table: 'net_mail', class: 'player' },            // city net mail
   { table: 'bank_transactions', class: 'player' },   // Tablet OS Bank app deposit ledger
   { table: 'economy_ledger', class: 'player' },      // economy-ledger plugin — per-player credit mutations
   { table: 'insurance_policies', class: 'player' },  // Halcyon Assurance — bought policies

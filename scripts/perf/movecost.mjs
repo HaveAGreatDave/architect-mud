@@ -60,7 +60,7 @@ function fakeView() {
     getUniformLocation: () => ({}), getAttribLocation: () => 1, getParameter: () => 0, checkFramebufferStatus: () => 'COMPLETE',
     getContextAttributes: () => ({}),
   };
-  const gl = new Proxy({}, { get: (o, k) => (k in fns ? fns[k] : typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? k : () => ({})) });
+  const gl = new Proxy({}, { get: (o, k) => (k in fns ? fns[k] : k === '__raw' ? undefined : typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? k : () => ({})) });
   const view = createGLView({ width: 640, height: 360, getContext: () => gl, addEventListener() {} }, {});
   return { view, take: () => { const r = { written, draws, binds }; written = draws = binds = 0; return r; } };
 }
@@ -123,7 +123,7 @@ if (GLW) {
   };
   const host = { id: 'movecost', width: 640, height: 360, clientWidth: 640, clientHeight: 360, style: {}, addEventListener() {}, removeEventListener() {},
     getBoundingClientRect: () => ({ width: 640, height: 360, left: 0, top: 0 }) };
-  const gl = new Proxy({}, { get: (o, k) => (k in fns ? fns[k] : k === 'canvas' ? host : typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? k : () => ({})) });
+  const gl = new Proxy({}, { get: (o, k) => (k in fns ? fns[k] : k === '__raw' ? undefined : k === 'canvas' ? host : typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? k : () => ({})) });
   host.getContext = (t) => (t === 'webgl2' ? gl : null);
   const ce = document.createElement.bind(document);
   document.createElement = (t, ...a) => {

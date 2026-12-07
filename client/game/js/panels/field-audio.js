@@ -14,10 +14,9 @@
 // slaps the wall. The loops move with the eye and are let go when there's no shore in range or the
 // view stops painting.
 //
-// THE BIRDS. birdCue() wraps the FM call procedural-sfx.js makes (unchanged, and still the cue the
-// server's seeded events agree with) round a recorded call of the species: the recording plays when
-// it's decoded, the FM call is its stand-in until then. The peregrine has no CC0 recording, so it
-// keeps its FM call.
+// THE BIRDS. birdCue() takes the cue procedural-sfx.js makes (still the one the server's seeded
+// events agree with) for its timing and placing only, and swaps its layers for a recorded CC0 call
+// of the species. Birds never sound through the FM synth: a species with no recording is silent.
 //
 // ⚠ NEVER LOAD-BEARING. Every call here is wrapped by its caller; a missing engine, a failed fetch
 // or a seat that isn't live means silence or the synth, never a thrown frame.
@@ -39,10 +38,8 @@ export const BIRD_FIELD = {
   heron: ['heron'],
   duck: ['duck', 'duck_b'],
 };
-// LUFS a call is levelled to (momentary max), the same as the FM call it stands beside
+// LUFS a call is levelled to (momentary max)
 const CALL_LUFS = -16;
-// Off: birds sound only through their CC0 recordings, never the FM synth.
-const FM_BIRDS = false;
 
 let _preloaded = false;
 function preload() {
@@ -54,21 +51,17 @@ function preload() {
   ae.preloadSamples(fieldIds([...keys].filter((k) => FIELD[k])));
 }
 
-// A bird's FM cue with a recorded call of its species beside it as the main voice. `seed` picks the
-// recording and the call, so the same burst picks the same one. Returns the cue as it was for a
-// species with no recording.
+// A bird's cue with its layers replaced by a recorded call of its species. `seed` picks the
+// recording and the call, so the same burst picks the same one. Null for a species with no
+// recording: there's no synth stand-in.
 export function birdCue(cue, sp, seed = 0) {
   preload();
   const keys = BIRD_FIELD[sp];
-  // For now only CC0 recordings sound: a species with no recording is silent, and the FM call
-  // is dropped rather than standing in (set FM_BIRDS true to bring the synth calls back).
-  if (!cue?.config || !keys?.length) return FM_BIRDS ? cue : null;
+  if (!cue?.config || !keys?.length) return null;
   const h = Math.abs(seed | 0);
   const call = fieldCall(keys[h % keys.length], h >> 3, CALL_LUFS, { rate: 0.94 + ((h >> 7) % 13) / 100 });
-  if (!call) return FM_BIRDS ? cue : null;
-  if (!FM_BIRDS) return { ...cue, config: { ...cue.config, layers: [call], duration: call.length / call.rate } };
-  const layers = (cue.config.layers || [cue.config]).map((l) => ({ ...l, alt: true }));
-  return { ...cue, config: { ...cue.config, layers: [...layers, call], duration: Math.max(cue.config.duration ?? 0.4, call.length / call.rate) } };
+  if (!call) return null;
+  return { ...cue, config: { ...cue.config, layers: [call], duration: call.length / call.rate } };
 }
 
 // ── the shore ──────────────────────────────────────────────────────────────────────────────────

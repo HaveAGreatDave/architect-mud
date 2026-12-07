@@ -3,19 +3,20 @@
   "ambient_theme": "indoors",
   "bg_color": "#3a3550",
   "color": "#e8e0ff",
-  "description": "A decommissioned industrial unit with the roller door cut out and replaced by plate glass, so what the road sees is a lit showroom floor sitting inside a shell that still has the old crane rail bolted across its ceiling. Two armchairs and a standard lamp are staged on a rug out on the forecourt, in the weather, angled at the traffic like somebody's front room got evicted. Nobody has taken them. The door is west; the road runs east.",
+  "description": "A narrow shopfront with its entire stock argument in the window: three headless mannequins in overlapping coats, staged so the good one is at the back and you have to come inside to see it properly. The glass is clean, which on Cinder Lane is a statement. Lettered small in the bottom corner: ALTERATIONS WHILE YOU ARGUE. The door is west; Cinder Lane runs east.",
   "exits": {
     "east": "zone_district_902_909",
-    "west": "zone_furniture_store"
+    "west": "zone_drum_shop"
   },
   "flags": {
-    "building_name": "Dead Space Interiors",
+    "building_name": "Second Skin",
     "building_type": "shop",
     "district": "glasshouse",
     "entrance": "east",
     "facade": true,
     "is_building": true,
     "region_id": "region_coldwater",
+    "sign_trade": "CLOTHES",
     "world_exit_zone": "zone_district_902_909"
   },
   "grid_x": 901,
@@ -24,6 +25,6 @@
   "id": "zone_district_901_909",
   "map_id": "map_world",
   "marker": "DS",
-  "name": "Dead Space Interiors",
+  "name": "Second Skin",
   "parent_zone": null
 }

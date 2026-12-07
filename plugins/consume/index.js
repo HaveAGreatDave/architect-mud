@@ -150,13 +150,64 @@ export const CONFIG = {
     examineSelf: "You're working on a joint, eyes going soft.",
     examineOther: "They're smoking a joint.",
   },
+  cigar: {
+    seconds: 20,
+    steps: 3,
+    zoneStart: ['{who} lights a cigar.', '{who} gets a cigar going, turning it in the flame.'],
+    start: [
+      'You put the {name} to your lips and turn the end in the flame until it glows all the way round.',
+      'You light the {name}, puffing short until the end catches evenly.',
+      'You toast the foot of the {name} and draw it into life.',
+    ],
+    mid: [
+      'You draw a mouthful and let it roll out slowly. You don\'t inhale it.',
+      'The ash holds on the end, long and grey.',
+      'You turn the {name} in your fingers and watch the smoke.',
+      'You knock a long ash off and draw again.',
+    ],
+    finish: [
+      'You let the {name} go out in the ashtray of your choice, which is the floor.',
+      'You smoke the {name} down until it goes bitter, then put it out.',
+      'You take the last pull and stub the {name} out.',
+    ],
+    interrupt: 'You take the {name} out of your mouth and let it go out.',
+    examineSelf: "You're working on a cigar.",
+    examineOther: "They're smoking a cigar.",
+  },
+  blunt: {
+    seconds: 22,
+    steps: 3,
+    zoneStart: ['{who} sparks up a blunt.', '{who} lights a fat blunt, and the room fills with the smell.'],
+    start: [
+      'You light the blunt and pull until the end catches.',
+      'You spark the blunt, turning it so it burns even.',
+      'You put the blunt to your lips and get it going.',
+    ],
+    mid: [
+      'You take a long pull and hold it. The wrap tastes of cheap cigar.',
+      'The blunt runs down one side; you lick a finger and fix it.',
+      'You exhale a thick cloud and watch it sit in the air.',
+      'You pull again. It\'s heavier than a joint.',
+    ],
+    finish: [
+      'You smoke the blunt down to a stub and pinch it out.',
+      'You take the last pull, cough, and put the roach out.',
+      'You burn the blunt down to nothing and flick the end away.',
+    ],
+    interrupt: 'You lower the blunt and let it go out.',
+    examineSelf: "You're working on a blunt, eyes going heavy.",
+    examineOther: "They're smoking a blunt.",
+  },
 };
 
 function categoryOf(drug) {
   const f = drug?.flags || {};
   if (f.alcoholic) return 'drink';
-  if (f.smokeable) return 'smoke';
-  if (f.cannabis)  return 'joint';
+  // The form says how it's smoked (flags.smoke_form): a cigar or cigarillo is puffed, not a cigarette;
+  // cannabis in a cigar wrap is a blunt. Only the line pool and the timing differ.
+  const form = f.smoke_form;
+  if (f.smokeable) return form === 'cigar' || form === 'cigarillo' ? 'cigar' : 'smoke';
+  if (f.cannabis)  return form === 'blunt' ? 'blunt' : 'joint';
   return null;
 }
 

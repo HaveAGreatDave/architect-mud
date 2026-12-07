@@ -1,23 +1,23 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
-  "color": "#8ba36a",
-  "description": "Open meadow, the grass long and silver-green. Survey stakes stand in it in rows, each one tied with a strip of orange tape.",
-  "exits": {
-    "east": "zone_district_918_922",
-    "north": "zone_district_917_921",
-    "south": "zone_district_917_923",
-    "west": "zone_district_916_922"
-  },
+  "ambient_theme": "urban",
+  "bg_color": "#2a2220",
+  "color": "#d8b030",
+  "description": "The back of the Press, under a sawtooth roof with half its skylights tarped over. The ground shakes every ten seconds.",
+  "exits": {},
   "flags": {
-    "district": "residential",
-    "region_id": "region_coldwater",
-    "terrain": "grass"
+    "building_name": "The Press",
+    "building_type": "press_1_1",
+    "district": "industrial",
+    "entrance": "north",
+    "floors": 3,
+    "region_id": "region_coldwater"
   },
   "grid_x": 918,
   "grid_y": 922,
   "grid_z": 0,
   "id": "zone_district_917_922",
   "map_id": "map_world",
+  "name": "The Press",
   "parent_zone": null
 }

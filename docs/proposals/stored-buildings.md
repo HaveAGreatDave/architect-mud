@@ -26,6 +26,8 @@ row whenever one comes off the map, and take it out when one goes back.
 | Unit 4, Marrow Street | empty shop, once a storefront to buy | 917,910 Marrow Street | 2026-11-22 | rooms only, no tile | Compound Interest took its tile ([compound-interest.md](compound-interest.md)) |
 | Stack Overflow | container yard | 925,907 | 2026-11-22 | rooms only, no tile | Airport Road ([airport-landside.md](airport-landside.md)) |
 | Negative Equity | photographer | 895,904 Halcyon Boulevard | 2026-11-23 | rooms only, no tile | Shingle Lane down to the beach ([shingle-beach.md](shingle-beach.md)) |
+| Fine Print | lending library | 903,908 Greenside Row | 2026-12-06 | rooms only, no tile | taken out; a bare concrete plot |
+| Slag & Wares | salvage cart | 902,905 Cinder Lane | 2026-12-06 | rooms only, no tile | taken out; a bare concrete plot |
 | Chrome Court | flats, and The Crown on its roof | 895,905 Halcyon Boulevard | 2026-11-23 | rooms only, no tile; its residents moved to the Meridian and 8 Kettle Lane, and the 24 homed there after it was stored moved on 2026-11-28 to the Solenne, the Embassy, Rest Assured and 8 Kettle Lane | the Shingle Pad ([shingle-beach.md](shingle-beach.md)) |
 | The Basin breakwaters | West and East Mole, 44 tiles | 878,897 to 900 and row 897 | 2026-11-04 | no tiles; the models and `scripts/content/breakwaters.mjs` are kept ([how to put them back](basin-breakwaters.md#off-the-map)) | taken out for now |
 

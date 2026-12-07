@@ -1,0 +1,96 @@
+{
+  "ambient_theme": "indoors",
+  "description": "An open yard against the slum fence where conveyors dump offcuts into big steel hoppers. They are always overflowing. Spotlights on poles sweep the fence, and the chain-link has been cut and wired shut many times.",
+  "exits": {
+    "west": "zone_press_floor"
+  },
+  "flags": {
+    "building_name": "The Press",
+    "building_type": "press",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 20,
+      "decor": {
+        "rug": false
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 6,
+      "open": true,
+      "parapet": 1.2,
+      "studio": false,
+      "tone": {
+        "accent": "#d8b030",
+        "ceiling": "#4a4d50",
+        "trim": "#3b3f42",
+        "wall": "#6b3e30"
+      },
+      "w": 12
+    },
+    "work_venue": {
+      "boss": "Brannigan",
+      "clock_in_line": "$HANDLE pulls on a pair of cut-proof gloves and climbs up beside the hoppers.",
+      "employer_npc": "npc_press_brannigan",
+      "events": [
+        {
+          "botched": "It spills over the top and across the yard. Everybody stops to shovel.",
+          "difficulty": 5,
+          "id": "sort",
+          "nailed": "You pull the plate out by the armful and keep the hopper under the lip. Brannigan gives you a thumbs up.",
+          "prompt": "The conveyor's dumping faster than the hopper can take it. <b>serve</b> it: sort the good steel out before it spills.",
+          "stat": "brawn",
+          "verb": "serve"
+        },
+        {
+          "botched": "You log it a ton heavy. The Slagworks rings up and shouts at Brannigan, and she shouts at you.",
+          "difficulty": 5,
+          "id": "weigh",
+          "nailed": "You read it, log it, and the crane takes it. Nobody argues.",
+          "prompt": "The Slagworks wants the weight of this load before it goes back over. <b>bill</b> it: read the scale and log it.",
+          "stat": "brains",
+          "verb": "bill"
+        },
+        {
+          "botched": "It's burning properly by the time you get there. The extinguisher is empty. Somebody finds another one.",
+          "difficulty": 6,
+          "id": "sparks",
+          "nailed": "You put the lid on the drum and it goes out. Brannigan moves the drum further away.",
+          "prompt": "<span class=\"text-red\">A hot offcut has landed in a drum of oily rags.</span> <b>douse</b> it.",
+          "stat": "reflexes",
+          "verb": "douse"
+        },
+        {
+          "botched": "You panic as much as he does. Brannigan has to come and deal with both of you.",
+          "difficulty": 5,
+          "id": "cut",
+          "nailed": "You wrap it and walk him to the office, talking the whole way. He'll need stitches. He'll be fine.",
+          "prompt": "A sorter has opened his hand on an offcut and he's staring at it. <b>soothe</b> him and get him to the first aid box.",
+          "stat": "cool",
+          "verb": "soothe"
+        },
+        {
+          "botched": "They go through you and out with the plate. Next week somebody's wearing it as armour.",
+          "difficulty": 6,
+          "id": "fence",
+          "nailed": "You walk at them shouting and they back off through the hole. Brannigan wires it shut again.",
+          "prompt": "The spotlight's found somebody halfway through the fence with an armful of plate. <b>bounce</b> them back out.",
+          "stat": "brawn|cool",
+          "verb": "bounce"
+        }
+      ],
+      "role": "hopper sorter",
+      "wage": 70
+    },
+    "world_exit_zone": "zone_district_916_921"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_press_hoppers",
+  "map_id": "map_int_press",
+  "name": "The Press — Hopper Yard",
+  "parent_zone": "zone_district_916_921"
+}

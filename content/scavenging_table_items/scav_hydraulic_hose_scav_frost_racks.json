@@ -1,0 +1,8 @@
+{
+  "difficulty": 5,
+  "id": "scav_hydraulic_hose_scav_frost_racks",
+  "item_id": "item_hydraulic_hose",
+  "max_qty": 1,
+  "table_id": "scav_frost_racks",
+  "weight": 8
+}

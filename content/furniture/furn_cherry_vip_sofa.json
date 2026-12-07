@@ -1,0 +1,32 @@
+{
+  "description": "A second sofa in the same plum velvet against the back wall, facing the little stage. The cushions are firm enough that you sit up straight, which is the idea.",
+  "flags": {
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        2.4,
+        0.9,
+        0.85
+      ],
+      "fabric": "#5a1430"
+    },
+    "spot": {
+      "along": -0.2,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_vip_sofa",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "velvet sofa",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_vip"
+}

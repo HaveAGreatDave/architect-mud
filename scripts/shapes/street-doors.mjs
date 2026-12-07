@@ -107,7 +107,7 @@ const door = (kind, extra) => ({ x: 0, y: 0, E: [0, 1], plane: 0.46, wall: 0.44,
   glass: DOOR_KINDS[kind].glass, ...(DOOR_KINDS[kind].glass ? {} : { bars: true }), ...(kind === 'swing' || kind === 'single' ? { swing: true } : {}), ...extra });
 for (const kind of Object.keys(DOOR_KINDS)) {
   for (const open of [0, 0.5, 1]) for (const night of [0, 1]) for (const portal of [false, true]) for (const dark of [false, true]) {
-    const look = { glass: '#7f97a0', trim: '#5a4430', monogram: 'E', fanlight: true, runner: '#7a1e2a', ...(dark ? { dark: true } : {}), ...(kind === 'grille' ? { bars: true } : {}) };
+    const look = { glass: '#7f97a0', trim: '#5a4430', monogram: 'E', fanlight: true, runner: '#7a1e2a', ...(dark ? { crest: 'solenne' } : {}), ...(dark ? { dark: true } : {}), ...(kind === 'grille' ? { bars: true } : {}) };
     const v = { mapCenter: { x: 0, y: 0 }, streetDoors: [door(kind, { open, look, fit: portal ? 'model' : 'room' })] };
     const before = drawn;
     try { drawStreetDoors(ctx, cam, v, 1000 + open * 500, night, portal ? new Set(['0,0']) : null); }

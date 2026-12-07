@@ -30,6 +30,10 @@
   width: max-content; max-width: 240px; white-space: normal; padding: 6px 10px; border-radius: 14px; background: #fffaf0; color: #120f0c;
   border: 2px solid #120f0c; font: 400 13px/1.2 "Permanent Marker", "Comic Sans MS", cursive; text-shadow: none; text-align: left; }
 .st-foe .st-say::after { content: ''; position: absolute; left: 22px; bottom: -11px; border: 6px solid transparent; border-top: 9px solid #120f0c; }
+.st-self .st-say { display: block; position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+  width: max-content; max-width: 240px; white-space: normal; padding: 6px 10px; border-radius: 14px; background: #fffaf0; color: #120f0c;
+  border: 2px solid #120f0c; font: 400 13px/1.2 "Permanent Marker", "Comic Sans MS", cursive; text-shadow: none; text-align: left; pointer-events: none; }
+.st-self .st-say::after { content: ''; position: absolute; left: 22px; bottom: -11px; border: 6px solid transparent; border-top: 9px solid #120f0c; }
 .st-foe .st-say.on { display: block; animation: st-say 0.25s cubic-bezier(.2, 1.6, .4, 1) both; }
 @keyframes st-say { from { transform: translateX(-50%) scale(0.3); } to { transform: translateX(-50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .st-foe .st-say.on { animation: none; } }

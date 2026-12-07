@@ -1,0 +1,6 @@
+{
+  "entry_zone_id": "zone_frosthouse_office",
+  "id": "map_int_frosthouse",
+  "name": "The Frosthouse",
+  "parent_zone_id": "zone_seam_914_919"
+}

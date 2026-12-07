@@ -1,0 +1,8 @@
+{
+  "difficulty": 9,
+  "id": "scav_scrap_armor_scav_press_hoppers",
+  "item_id": "item_scrap_armor",
+  "max_qty": 1,
+  "table_id": "scav_press_hoppers",
+  "weight": 2
+}

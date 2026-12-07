@@ -1,8 +1,12 @@
 {
-  "ambient_events": [],
+  "ambient_events": [
+    "The bass from next door comes through the party wall, slow and heavy.",
+    "Somebody laughs on the stair, then thinks better of coming up.",
+    "The autoclave clicks and hisses through the end of a cycle."
+  ],
   "ambient_theme": "indoors",
   "bg_color": "#1e1a1e",
-  "description": "Scrubbed, bright and clinical, which people never expect and which is the first thing she wants them to notice. A reclining chair with a fresh sheet of paper down it, a tray on an arm, an autoclave on the counter with a log book beside it and a date in the log for today. One wall is a mirror. The other three are bare, deliberately, because she does not want you choosing off a wall while you are sitting in the chair.",
+  "description": "The clean room, up the stairs from the shop: scrubbed, bright and clinical, which people never expect and which is the first thing she wants them to notice. Two fluorescent tubes, a white tile floor, a reclining chair with fresh paper down it, a steel tray beside it, and an autoclave on the counter with a log book and today's date in it. One wall is a mirror and the one opposite is flash, so you can see it on you before she starts. The bass from the Cherry Pit comes through the party wall, and there's a damp stain on the ceiling she has painted over twice.",
   "exits": {
     "down": "zone_regerts_stair"
   },
@@ -12,7 +16,109 @@
     "floor": "linoleum",
     "is_building": true,
     "is_interior": true,
-    "world_exit_zone": "zone_district_901_905"
+    "room": {
+      "balcony": false,
+      "d": 6.2,
+      "decor": {
+        "damp": [
+          {
+            "at": [
+              -1.7,
+              1.1
+            ],
+            "r": 0.4
+          }
+        ],
+        "mirrors": [
+          {
+            "at": 3,
+            "w": 4.4,
+            "wall": "left",
+            "y0": 0.15,
+            "y1": 2.45
+          }
+        ],
+        "rug": false,
+        "signs": [
+          {
+            "along": 0.9,
+            "h": 0.06,
+            "hex": "#1c1c1c",
+            "plateHex": "#f4f4f0",
+            "rimHex": "#c8ccd0",
+            "style": "enamel",
+            "sub": "THIN LAYER  TWICE A DAY",
+            "text": "AFTERCARE",
+            "wall": "back",
+            "y": 1.7
+          },
+          {
+            "along": 3.5,
+            "dots": 0.2,
+            "damp": 0.25,
+            "h": 1.15,
+            "seed": 9104,
+            "style": "flash",
+            "w": 3.3,
+            "wall": "right",
+            "y": 1.65
+          }
+        ],
+        "strips": [
+          {
+            "along": "v",
+            "at": [
+              -0.7,
+              2.6
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "v",
+            "at": [
+              0.6,
+              2.6
+            ],
+            "len": 1.5
+          }
+        ]
+      },
+      "doors": {
+        "down": [
+          1.6,
+          5.35
+        ]
+      },
+      "face": 90,
+      "ground": "tile",
+      "h": 2.7,
+      "panes": [
+        {
+          "a": 0.35,
+          "b": 1.15,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.95,
+          "y1": 2.2
+        },
+        {
+          "a": -1.4,
+          "b": -0.4,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 0.95,
+          "y1": 2.2
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "ceiling": "#f6f7f6",
+        "trim": "#cfd6d6",
+        "wall": "#eef1ef"
+      },
+      "w": 4.6
+    },
+    "world_exit_zone": "zone_district_901_908"
   },
   "grid_x": 0,
   "grid_y": 0,
@@ -20,5 +126,5 @@
   "id": "zone_regerts_room",
   "map_id": "map_int_regerts",
   "name": "No Regerts — The Room",
-  "parent_zone": "zone_district_901_905"
+  "parent_zone": "zone_district_901_908"
 }

@@ -9,6 +9,8 @@
 // first. Moved out of windshield.js on 2026-10-01.
 
 import { parkTiles } from '../../../../shared/coliseum-plan.js';
+import { worksTiles } from '../../../../shared/works-plan.js';
+import { glasshouseTiles } from '../../../../shared/glasshouse-plan.js';
 
 // ── Dedicated per-building models ─────────────────────────────────────────────
 // Every named building on the 1:1 map gets its OWN model here — a type-appropriate
@@ -330,11 +332,7 @@ export const NAMED_MODELS = {
   halcyonheights:                 { type: 'hf_skylink',   pal: 'ty_hft_glass', neon: '#bfe8ff' },
   '1riverroad':                   { type: 'hf_sawtooth',  pal: 'ty_hft_glass', neon: '#8ce4c0' },
   '3riverroad':                   { type: 'hf_fluted',    pal: 'ty_hft_glass', neon: '#9fe0ff' },
-  '5riverroad':                   { type: 'hf_stepdrum',  pal: 'ty_hft_glass', neon: '#7fd8ff' },
-  '9riverroad':                   { type: 'hf_spindle',   pal: 'ty_hft_glass', neon: '#9fe0ff' },
-  '11riverroad':                  { type: 'hf_voidstack', pal: 'ty_hft_glass', neon: '#9fe0ff' },
   '13riverroad':                  { type: 'hf_scurve',    pal: 'ty_hft_glass', neon: '#9fe0ff' },
-  '7yarrowlane':                  { type: 'hf_scarf',     pal: 'ty_hft_glass', neon: '#9fe0ff' },
   '4yarrowlane':                  { type: 'hf_chamfer',   pal: 'ty_hft_glass', neon: '#7fd8ff' },
   '6yarrowlane':                  { type: 'hf_lozenge',   pal: 'ty_hft_glass', neon: '#9fe0ff' },
   '10yarrowlane':                 { type: 'hf_links',     pal: 'ty_hft_glass', neon: '#9fe0ff' },
@@ -490,6 +488,16 @@ export const TYPE_MODEL = {
   // entrance the tile was authored with, which the arm turns the park's coordinates by (see the ⚠ on
   // the frame in coliseum.js). Registered by type, never by name: all of them carry the park's name.
   ...Object.fromEntries(parkTiles().map((t) => [t.type, { type: 'ballpark', pal: 'ty_palais_stone', noKit: true, bc: t.bc, br: t.br, facing: t.facing }])),
+  // ── THE WORKS, behind Golden Goose Gardens (glass/models/the-works.js) ──
+  // The Slagworks, the Frosthouse and the Press, 3 by 2 tiles each (client/shared/works-plan.js). One
+  // arm a works, every tile a slice of it: `bc` and `br` are the tile's column and row in its block.
+  // Registered by type, never by name. `keepsReach` on the tiles that put something over the street:
+  // the Slagworks' entrance steps and the Frosthouse's mains over the Gardens' yard.
+  ...Object.fromEntries(worksTiles().map((t) => [t.type, {
+    type: t.key, noKit: true, bc: t.bc, br: t.br, facing: t.facing,
+    pal: { slagworks: 'ty_sw_conc', frosthouse: 'ty_fh_conc', press: 'ty_px_brick' }[t.key],
+    ...(t.type === 'slagworks' || t.type === 'frosthouse_2_0' ? { keepsReach: true } : {}),
+  }])),
   // The trades on the plots either side of the park (glass/models/parkside.js), one type each.
   box_office:    { type: 'box_office',     pal: 'ty_palais_stone', noKit: true },
   frank_stand:   { type: 'frank_stand',    pal: 'ty_cod',          noKit: true },
@@ -624,6 +632,14 @@ export const TYPE_MODEL = {
   lens_hall:         { type: 'lens_hall',         pal: 'ty_hft_glass',    neon: '#c8efff' },
   chrome_arch:       { type: 'chrome_arch',       pal: 'ty_hft_glass',    neon: '#7fd8ff' },
   shell_tower:       { type: 'shell_tower',       pal: 'ty_hft_glass',    neon: '#6fa8c8' },
+  // The glasshouses on Yarrow Lane (glass/models/conservatory.js), 2 by 2 tiles each
+  // (client/shared/glasshouse-plan.js). One arm draws both houses; every tile is a slice of its house,
+  // and `variant` says which house, so each grows its own planting. Glass and planting are flats with
+  // their own colours; the pal is the plinth and the far envelope.
+  ...Object.fromEntries(glasshouseTiles().map((t) => [t.type, {
+    type: 'palm_house', pal: 'ty_hf_ice', neon: '#96e2ff', noKit: true,
+    bc: t.bc, br: t.br, facing: t.facing, variant: t.key,
+  }])),
   // ── OLD COLDWATER (docs/proposals/old-coldwater.md) ────────────────────────
   // The Shingles. Five trades and a ruin, and the district's whole visual argument is that NOT ONE
   // OF THEM CARRIES A NEON. Every other entry in this table names a colour for a blade, a fascia or

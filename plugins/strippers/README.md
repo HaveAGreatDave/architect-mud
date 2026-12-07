@@ -12,12 +12,20 @@ Nudity and explicit lines are shown only to players opted into MIS.
 
 - `tip <dancer> <credits>` — debit credits, add to the dancer's shared stage heat.
   Also accepts `tip <credits> <dancer>`.
-- `lapdance <dancer>` (alias `privatedance`): 150₵ for a private dance in the VIP
+- `lapdance <dancer>` (alias `privatedance`): 150₵ for a private dance in the VIP, one of twelve routines (`LAP_ROUTINES`), never the same twice running
   room. Needs the VIP pass. Said on the floor, the dancer leads you through the
   curtain; said in the VIP, she comes in off the floor. Four beats ten seconds
   apart, a layer off each until she is bare, then she goes back to the floor and
   the tick dresses her. Graphic lines are MIS-only. The Room Stage offers it as a
   **Private dance** button on a dancer.
+
+## Paper money
+
+A tip is paid in notes (`client/shared/tip-bills.js`: 100, 50, 20, 10, 5), and the amount decides what she does
+with it (`tipHow`): under 50 it's thrown on the stage and she bends over with her back to you to pick it up
+(`tipPickUp`); 50 to 99 goes in the side of her panties (`tipTake`); 100 or more, or 50 when she has nothing left
+on, goes in her cleavage (`tipChest`). The card offers 10, 50, 100 and 500. The Room Stage and a room walked in GLASS
+throw the notes on the glass over the room (`client/game/js/panels/room-bills.js`); the money is still the verb's.
 
 ## Escalation
 

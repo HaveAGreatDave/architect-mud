@@ -1,23 +1,25 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "A drop hammer lands inside the Press. The ground jumps, and every tin roof along the fence rattles."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "The Curtain runs dead straight along the south edge. Something moves out on the flats and stops.",
+  "description": "The heap behind Salvage Rites, where the yard dumps what it won't buy. Door panels, a bath, a cooker with no front. Ladle Lane is east, and the south wall is behind.",
   "exits": {
     "east": "zone_district_915_923",
-    "north": "zone_district_914_922",
     "west": "zone_seam_914_923"
   },
   "flags": {
     "curtain": true,
-    "district": "residential",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 915,
   "grid_y": 923,
   "grid_z": 0,
   "id": "zone_district_914_923",
   "map_id": "map_world",
+  "name": "The Scrap Heap",
   "parent_zone": null
 }

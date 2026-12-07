@@ -1,0 +1,13 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_coolant_canister",
+  "name": "coolant canister",
+  "tags": {
+    "description": "A dented steel canister off the Frosthouse racks, frost round the valve and DO NOT VENT stencilled down the side. It's full, and the cold comes through your gloves.",
+    "material": true
+  },
+  "type": "material",
+  "value": 24,
+  "weight": 3500
+}

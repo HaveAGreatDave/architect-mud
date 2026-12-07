@@ -1,0 +1,9 @@
+{
+  "name": "scenes",
+  "version": "1.0.0",
+  "description": "Cutscenes in the room you walk into: the first time you come in on somebody a scene is written for, the client plays it on the room itself (panels/room-scene.js), with the Broadcast Studio's shots, acts and faces (client/shared/room-scene.js). A scene is a media_graphics row of type 'scene'. With no room drawn it's told as prose.",
+  "commands": ["scenedone", "rewatch"],
+  "hooks": [],
+  "ticks": [],
+  "events": { "emits": [], "consumes": ["zone.entered"] }
+}

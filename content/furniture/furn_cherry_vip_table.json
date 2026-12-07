@@ -1,5 +1,5 @@
 {
-  "description": "A low glass table ringed with the marks of a thousand glasses.",
+  "description": "A low table of smoked glass on a brass frame. The ring of bulbs hangs right over it, so whatever is on it looks expensive.",
   "flags": {
     "interactions": [
       "look"
@@ -11,14 +11,15 @@
         0.7,
         0.42
       ],
-      "form": "coffee"
+      "form": "coffee",
+      "wood": "#1e1a1e"
     },
     "spot": {
       "at": [
-        0,
-        1.6
+        -1.7,
+        2.6
       ],
-      "turn": 0
+      "turn": 90
     }
   },
   "hp": null,

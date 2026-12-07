@@ -1,0 +1,62 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A brick room off Ladle Lane with a time clock, a bench and a row of lockers with ear defenders hanging off the doors. A safety poster counts the days without an accident, and the number is a piece of card. The hammer floor is east.",
+  "exits": {
+    "down": "zone_util_zone_press_office",
+    "east": "zone_press_floor",
+    "west": "zone_district_916_921"
+  },
+  "flags": {
+    "building_name": "The Press",
+    "building_type": "press",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 7,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              0,
+              3.5
+            ],
+            "len": 1.8
+          }
+        ],
+        "walls": {
+          "hex": "#6b3e30",
+          "kind": "brick",
+          "trim": "#3b3f42",
+          "y1": 2.2
+        }
+      },
+      "face": 270,
+      "ground": "concrete",
+      "h": 3.4,
+      "street_door": {
+        "kind": "swing",
+        "w": 1.6
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#d8b030",
+        "ceiling": "#4a4d50",
+        "trim": "#3b3f42",
+        "wall": "#6b3e30"
+      },
+      "w": 10
+    },
+    "world_exit_zone": "zone_district_916_921"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_press_office",
+  "map_id": "map_int_press",
+  "name": "The Press — Time Office",
+  "parent_zone": "zone_district_916_921"
+}

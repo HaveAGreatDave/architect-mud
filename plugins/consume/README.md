@@ -15,7 +15,12 @@ drug **category** whether to defer:
 |---|---|---|
 | `flags.alcoholic` | drink | 12s |
 | `flags.smokeable` | smoke | 15s |
+| `flags.smokeable` + `smoke_form` cigar or cigarillo | cigar | 20s |
 | `flags.cannabis`  | joint | 18s |
+| `flags.cannabis` + `smoke_form: blunt` | blunt | 22s |
+
+`flags.smoke_form` (cigarette, cigar, cigarillo, joint, blunt) also picks what ROOM draws in the hand
+(plugins/roomstage/acts.js `smokeHold`, gl/room-held.js).
 
 Anything else returns `{ passthrough: true }` and `cmdUse` consumes it instantly,
 exactly as before. **No drug-row edits are needed** — the categories key off the

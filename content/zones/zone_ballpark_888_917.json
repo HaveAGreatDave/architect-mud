@@ -1,14 +1,14 @@
 {
   "ambient_events": [],
   "ambient_theme": "urban",
-  "description": "Twenty storeys of turned floor plates, the short one of the family. From Teasel Walk it looks like a stack of plates somebody nudged.",
+  "description": "The second glasshouse on Yarrow Lane, the same square of curved glass and chrome. It's fogged to the waist inside, thick with tree ferns, and a waterfall comes down a mossy rock behind the door.",
   "exits": {},
   "flags": {
-    "building_name": "11 Yarrow Lane",
-    "building_type": "torque_tower",
+    "building_name": "The Fern House",
+    "building_type": "fern_house_1_1",
     "district": "halcyon_fields",
     "entrance": "east",
-    "floors": 20,
+    "floors": 5,
     "is_building": true,
     "region_id": "region_coldwater"
   },
@@ -17,7 +17,7 @@
   "grid_z": 0,
   "id": "zone_ballpark_888_917",
   "map_id": "map_world",
-  "marker": "Y6",
-  "name": "11 Yarrow Lane",
+  "marker": "FR",
+  "name": "The Fern House",
   "parent_zone": null
 }

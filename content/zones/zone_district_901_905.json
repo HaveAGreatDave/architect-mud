@@ -1,22 +1,20 @@
 {
   "ambient_events": [],
-  "ambient_theme": "urban",
+  "ambient_theme": "indoors",
   "bg_color": "#191620",
-  "description": "A shuttered unit at street level with a door beside it, and the door is the business. Up the right-hand side of the building, from the pavement to the first floor, runs a tall narrow window in four panes, and behind the glass, lit all night, are the flash sheets: hundreds of designs inked on card and pinned edge to edge up the whole stair. From the far pavement it is a vertical strip of light on a dark building and it is the only thing of its shape anywhere in Coldwater. Painted over the door, in an outlined script somebody was clearly paid well for: NO REGERTS.",
+  "description": "A decommissioned industrial unit with the roller door cut out and replaced by plate glass, so what the road sees is a lit showroom floor sitting inside a shell that still has the old crane rail bolted across its ceiling. Two armchairs and a standard lamp are staged on a rug out on the forecourt, in the weather, angled at the traffic like somebody's front room got evicted. Nobody has taken them. The door is north; the road runs south.",
   "exits": {
-    "north": "zone_regerts_stair",
+    "north": "zone_furniture_store",
     "south": "zone_district_901_906"
   },
   "flags": {
-    "building_name": "No Regerts",
-    "building_type": "tattooist",
+    "building_name": "Dead Space Interiors",
+    "building_type": "shop",
     "district": "filaments",
     "entrance": "south",
     "facade": true,
-    "floors": 2,
     "is_building": true,
     "region_id": "region_coldwater",
-    "sign_trade": "TATTOOS",
     "world_exit_zone": "zone_district_901_906"
   },
   "grid_x": 901,
@@ -25,6 +23,6 @@
   "id": "zone_district_901_905",
   "map_id": "map_world",
   "marker": "IK",
-  "name": "No Regerts",
+  "name": "Dead Space Interiors",
   "parent_zone": null
 }

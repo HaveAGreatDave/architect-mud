@@ -1,0 +1,28 @@
+{
+  "description": "A rack of valves and hoses where the cylinders are filled, white with frost. One valve leaks a steady hiss.",
+  "flags": {
+    "aliases": [
+      "manifold",
+      "valves",
+      "hoses",
+      "rack"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        3,
+        0.9,
+        1.9
+      ],
+      "form": "manifold"
+    },
+    "spot": {
+      "along": 8,
+      "wall": "right"
+    }
+  },
+  "id": "furn_frosthouse_manifold",
+  "name": "the filling manifold",
+  "object_type": "decoration",
+  "zone_id": "zone_frosthouse_dock"
+}

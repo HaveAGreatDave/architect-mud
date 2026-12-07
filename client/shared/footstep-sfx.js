@@ -147,7 +147,7 @@ export function variant(d, seed, intensity = 1) {
 const BIOME = {
   park: 'grass', parkland: 'grass', forest: 'grass', marsh: 'grass', deadwood: 'dirt',
   badlands: 'dirt', scrub: 'dirt', redrock: 'dirt', ash: 'dirt', hardpan: 'dirt', alkali: 'dirt', plateau: 'dirt',
-  basalt: 'dirt', sinter: 'dirt', ruins: 'dirt', oldcoldwater: 'dirt',
+  basalt: 'dirt', sinter: 'dirt', ruins: 'dirt', oldcoldwater: 'dirt', dirt: 'dirt',
   asphalt: 'road', airport: 'road', pier: 'wood', docks: 'wood',
 };
 export function surfaceOf(c, lx = 0, ly = 0, { laneHalf = 0.12, deck = false } = {}) {

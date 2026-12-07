@@ -78,7 +78,7 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost'), path = url.pathname;
     if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, await readFile(join(HERE, 'index.html')), MIME['.html']);
-    if (req.method === 'GET' && /^\/(studio\.js|studio\.css)$/.test(path)) return send(res, 200, await readFile(join(HERE, path.slice(1))), mimeOf(path));
+    if (req.method === 'GET' && /^\/(studio\.js|studio\.css|scene\.js|scene\.css|scene-pose\.js)$/.test(path)) return send(res, 200, await readFile(join(HERE, path.slice(1))), mimeOf(path));
     if (req.method === 'GET' && path === '/bsm-studio.html') return send(res, 200, await readFile(join(ROOT, 'client', 'game', 'bsm-studio.html')), MIME['.html']);
     if (req.method === 'GET' && path === '/bsm-compiler.js') return send(res, 200, await readFile(join(ROOT, 'client', 'devpanel', 'js', 'bsm-compiler.js')), MIME['.js']);
 

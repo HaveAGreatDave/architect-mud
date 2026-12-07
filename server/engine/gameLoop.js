@@ -258,7 +258,7 @@ async function tick() {
         if (result.hit) {
           target.hp = Math.max(0, target.hp - result.damage);
           target._resDirty = true; // coalesced into the 1s flushDirtyResources write
-          broadcastFn?.(null, { type:'combat_incoming', message:result.message, crit: !!result.critical, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
+          broadcastFn?.(null, { type:'combat_incoming', message:result.message, crit: !!result.critical, dmg: result.damage ?? null, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
           if (target.hp <= 0) {
             // TAKEN ALIVE. A police manhunt unit (`_takesAlive`, set by
             // surveillance at ≥4★) beats you unconscious instead of killing you.
@@ -440,7 +440,7 @@ async function tick() {
       if (result.hit) {
         target.hp = Math.max(0, target.hp - result.damage);
         target._resDirty = true; // coalesced into the 1s flushDirtyResources write
-        broadcastFn?.(null, { type: 'combat_incoming', message: result.message, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
+        broadcastFn?.(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, dmg: result.damage ?? null, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
         if (target.hp <= 0) {
           await handlePlayerDeath(target, null, { type: 'combat', label: `Killed by ${npc.name}` });
         } else if (!target.npcCombatTargetId && !((target.disengagedUntil || 0) > Date.now())) {

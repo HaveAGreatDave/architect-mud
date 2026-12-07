@@ -1,0 +1,8 @@
+{
+  "difficulty": 7,
+  "id": "scav_valve_assembly_scav_frost_racks",
+  "item_id": "item_valve_assembly",
+  "max_qty": 1,
+  "table_id": "scav_frost_racks",
+  "weight": 5
+}

@@ -15,6 +15,8 @@ export const INTERIOR_TUNE = {
   max: 24,       // the most rooms drawn at all, nearest first
   maxNear: 8,    // the most whole rooms
   budget: 1,     // whole rooms built and uploaded a frame
+  warm: 2.6,     // tiles: inside this a boxed room's mesh is asked of the worker ahead, so it's whole before you reach it
+  warmMax: 3,    // the most rooms asked ahead a frame, nearest first
 };
 
 // WHY ONE-WORLD WON'T TAKE A ROOM YET, or null when it will (freelook-view.js oneWorldRoom, with ONE_WORLD.entry).
@@ -57,13 +59,13 @@ export const sameStorey = (a, b) => !!a?.M && !!b?.M && Math.abs(a.M[14] - b.M[1
 // desktop default). `inside` is where you're walking in GLASS ({ gx, gy, room }) or null. An entry room with nothing
 // only the Stage does is taken from the street; any other room of the building is taken only from inside it in
 // GLASS, on any storey (phase E), since then there's somewhere in GLASS to stand you (freelook-view.js owArrive).
-// A phone always opens the Stage. `fromLift` is the lift car the Stage has just ridden you in: a landing whose doors
+// A phone is taken like a PC (2026-12-06; `phone` stays for callers, unused). `fromLift` is the lift car the Stage has just ridden you in: a landing whose doors
 // lead to it is taken too, and you're stood outside them.
 // `arrive` is a room asked for in the world (`room world`: a login, or the room button), not walked to: any room of a
 // building on a ready walk is taken then, and owArrive stands you just inside its way in. Before this a login in an
 // upstairs flat opened the Stage, since you hadn't walked there in GLASS.
 export function oneWorldTakes(room, inside, inBuilding, phone = false, { fromLift = null, arrive = false } = {}) {
-  if (!room || phone) return false;
+  if (!room) return false;
   const why = oneWorldBlocker(room.L, inBuilding);
   if (why === 'not-entry' && arrive) return true;
   if (why === 'not-entry' && fromLift && (room.L.spec?.openings || []).some((o) => o.lift && o.to === fromLift)) return true;
@@ -154,7 +156,21 @@ export function roomBounds(L, M, gx, gy) {
 // next cube isn't there at all till the attendant sends you on (plugins/prologue onward)
 // and one sealed behind you once you've gone on through its doorway (self-look.js sealRoom)
 const roomShown = (room) => { const u = room.L?.spec?.hidden_until; return (!u || messageSeenAt(u) != null) && !roomSealed(room.key); };
+// BUILT AHEAD (one-world mission, 2026-12-05): a room's worker mesh is about 200 ms cold, and asked only at `near` the
+// doorway showed its baked picture, then its box, as you walked up. A boxed room inside `warm` is asked for too, at most
+// `warmMax` a frame and only while no whole room is waiting, so the ones you're in or at never queue behind it.
+function warmAhead(picks) {
+  if (!(INTERIOR_TUNE.warmMax > 0)) return;
+  for (const p of picks) if (p.lod === 0 && p.room.meshReady && !p.room.meshReady()) return;
+  let n = 0;
+  for (const p of picks) {
+    if (n >= INTERIOR_TUNE.warmMax) break;
+    if (p.lod !== 1 || !(p.dist <= INTERIOR_TUNE.warm) || !p.room.meshReady || !roomShown(p.room)) continue;
+    if (!p.room.meshReady()) n++;
+  }
+}
 export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } = {}) {
+  warmAhead(picks);
   return picks.filter(({ room, lod: want, mine }) => roomShown(room) && !(inside && mine && (want !== 0 || (room.meshReady && !room.meshReady())))).map(({ room, lod: want }) => {
     const lod = want === 0 && room.meshReady && !room.meshReady() ? 1 : want;
     const M = room.M.slice(); M[12] += room.gx - ox; M[13] += room.gy - oy;

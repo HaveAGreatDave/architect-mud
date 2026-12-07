@@ -935,10 +935,16 @@ async function cmdExamine(targetStr, player, broadcast) {
     return { type:'examine', message: msg };
   }
   const matchAnyGenerator = /generator/i.test(targetStr);
-  const { rows: generatorRows } = await query(
-    `SELECT * FROM generators WHERE zone_id=$1 AND ($2 OR name ILIKE $3) LIMIT 1`,
-    [player.current_zone, matchAnyGenerator, `%${targetStr}%`]
+  // The sleeping-player lookup further down rides in this same statement: a
+  // door or an offline sleeper used to cost a second round trip after this one.
+  const { rows: [genSleep] } = await query(
+    `SELECT (SELECT row_to_json(g) FROM generators g
+              WHERE zone_id=$1 AND ($2 OR name ILIKE $3) LIMIT 1) AS gen,
+            (SELECT row_to_json(p) FROM players p
+              WHERE LOWER(handle) LIKE $4 AND current_zone=$1 AND offline_sleeping=TRUE LIMIT 1) AS sleeper`,
+    [player.current_zone, matchAnyGenerator, `%${targetStr}%`, `%${t}%`]
   );
+  const generatorRows = genSleep?.gen ? [genSleep.gen] : [];
   if (generatorRows.length) {
     const gen = generatorRows[0];
     // current_load_kw is RAM-only derived state (the power sim stopped
@@ -1064,10 +1070,7 @@ async function cmdExamine(targetStr, player, broadcast) {
     }
   }
   // No live entity matched — check sleeping/offline players
-  const { rows: sleepers } = await query(
-    `SELECT * FROM players WHERE LOWER(handle) LIKE $1 AND current_zone=$2 AND offline_sleeping=TRUE LIMIT 1`,
-    [`%${t}%`, player.current_zone]
-  );
+  const sleepers = genSleep?.sleeper ? [genSleep.sleeper] : [];
   if (sleepers.length) {
     const s = sleepers[0];
     const app = await describePlayerAppearance(s, false, player, broadcast);

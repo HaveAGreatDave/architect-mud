@@ -1,6 +1,6 @@
 # The KSAB Volume: dressed stages, scene lines and camera control
 
-**Status: phase 1 built** (the volume set and its cyc, `SCENE` with 8 environments, `PROP` and `STRIKE`, and cameras on props with `INSERT`, `TWO_SHOT`, `OVER_SHOULDER`, `EXTREME_CLOSE`, `CRASH_ZOOM`, `ZOOM in/out` and speed). Phases 2 to 4 are design. A prop on another prop (`on <prop>`) moved to phase 4 with the hand props.
+**Status: phase 1 built** (the volume set and its cyc, `SCENE` with 8 environments, `PROP` and `STRIKE`, and cameras on props with `INSERT`, `TWO_SHOT`, `OVER_SHOULDER`, `EXTREME_CLOSE`, `CRASH_ZOOM`, `ZOOM in/out` and speed), **and most of phase 3**: the Broadcast Studio's Scene tab dresses a beat (environment, time, weather, props placed and moved in 3-D, spots shown) and the Sequence tab marks a dressed beat ([the scene editor](../../tools/broadcast-studio/README.md#the-scene-editor)). Phase 2, the rest of phase 3 (the camera inspector's live move preview and the Script tab's colouring) and phase 4 are design. A prop on another prop (`on <prop>`) moved to phase 4 with the hand props.
 
 A stage at KSAB-TV is a state-of-the-art volume: a green cyclorama (a curved backing wall) that can show nearly any place fairly convincingly, and a prop store that can dress the floor in front of it. A script says what the stage looks like scene by scene, which props are where, and what the camera does to anyone or anything on it. The Broadcast Studio edits all of it by hand.
 

@@ -453,10 +453,16 @@ for the per-tile installer and Auto-Resolve.
   `districtBiome()` ([biomes.js:55](../plugins/flight/biomes.js)) checks
   `TERRAIN_BIOME[flags.terrain]` **first**, before any id-prefix/danger inference — so an authored
   terrain wins the flight biome. The map: `water→water`, `dock→pier`, `grass→parkland`, `park→park`, `forest→forest`,
-  `asphalt→asphalt`, `concrete→concrete`, `dirt/sand/gravel/marsh→badlands`, `scrub→scrub`,
+  `asphalt→asphalt`, `concrete→concrete`, `dirt→dirt`, `sand/gravel/marsh→badlands`, `scrub→scrub`,
   `redrock→redrock`, `ash→ash`, `hardpan→hardpan`, `alkali→alkali`, `cliff→cliff`, `plateau→plateau`, `ramp→plateau`. (`road` and `dirt_road` are intentionally absent — they're drawn by
   the road channel from `flags.icon`/`artery`, not the biome.) See
   [reference/world-rendering.md](reference/world-rendering.md).
+  - **`dirt` is worked ground (2026-12-05).** It took `badlands` until the Works, which drew a works
+    yard as open desert, and near a building as a concrete slab. Its own biome is a darker, sooty
+    brown; the building-slab rule leaves it bare (`between` in groundLUTBuild); the floor gives it a
+    yard weight (the low bits of the footfall plane's g) for soot, rust, oil, cinders and truck
+    tracks; and GLASS scatters yard clutter on it in heaps (`yardSolidsGL`): drums, gas cylinders,
+    pallets, scrap, slag, coiled cable, a cable drum, broken crates, tyres and oil pools.
   - **The open flight sim flies a baked snapshot, not the live world.** `client/game/flightsim.html`
     fetches a static `client/game/flightsim-world.json` (one cell per tile, no server/DB at fly time),
     so painted terrain does **not** appear there until the snapshot is re-baked. Re-bake from the

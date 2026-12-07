@@ -182,11 +182,16 @@ void main() {
       ts = length(ts) > 1e-4 ? normalize(ts) : normalize(cross(uMoonDir, vec3(0.0, 0.0, 1.0)));
       float sinPh = sqrt(max(0.0, 1.0 - uMoonCosPh * uMoonCosPh));
       vec3 Lm = ts * sinPh - uMoonDir * uMoonCosPh;
-      float lit = smoothstep(-0.04, 0.10, dot(n, Lm));
+      // The terminator as sharp as the disc's pixels allow, and a lunar BRDF behind it: Lommel-Seeliger
+      // mostly, which is why a full moon is lit flat to its limb rather than shaded like a ball.
+      float mu0 = dot(n, Lm), w = 1.5 / max(uMoonR, 4.0);
+      float lit = smoothstep(-w, w, mu0);
+      float lam = max(mu0, 0.0), mu = max(sqrt(1.0 - r2), 0.05);
+      float brdf = mix(lam, 2.0 * lam / (lam + mu), 0.7);
       float mare = 0.78 + 0.22 * noise3(n * 5.0 + 3.1) - 0.12 * smoothstep(0.55, 0.8, noise3(n * 2.3));
       vec3 albedo = vec3(0.93, 0.93, 0.90) * mare;
       if (uMoonTex > 0.5) albedo = texture(uMoonFace, vec2(0.5) + mo * uMoonUV).rgb;
-      vec3 face = albedo * (0.25 + 0.75 * lit) + vec3(0.02, 0.025, 0.04);
+      vec3 face = albedo * mix(0.0, 1.0, lit) * (0.35 + 0.75 * brdf) + albedo * vec3(0.05, 0.06, 0.08) * (0.5 - 0.5 * uMoonCosPh);
       float edge = 1.0 - smoothstep(0.97, 1.02, rr);
       // Earthshine: the dark limb is never quite the sky colour.
       col = mix(col, max(col, face * mix(0.10, 1.0, lit)), edge * uMoonOn);

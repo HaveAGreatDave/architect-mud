@@ -33,10 +33,11 @@
 
 import { RESURFACER } from './stadium.js';
 import { DEPOT_SHED } from './depot-shed.js';
+import { CLUB_STAGES, RAIL_STOOL, railStools, stageBoxes, stepTreads, stageReach, podSeats, podBoxes, podOf, POD } from './club-stage.js';
 
 export const FT_PER_M = 3.2808;
 // forms that stand at the room's floor level wherever they are, a pit under them or not
-const RAISED = new Set(['stage', 'runway']);
+const RAISED = new Set(['stage', 'runway', ...CLUB_STAGES]);
 
 // A flat with no `flags.room`: eight metres across, ten deep, 2.7 high, the window in the front wall
 // and the door at the back by the right-hand corner. That's what a studio needs to keep its kitchen,
@@ -165,9 +166,9 @@ export function archetypeOf(flags = {}, grams = 0, type = '') {
 // A sink that's for washing, not for working at: nothing stands on it and nobody cooks at it
 export const WASH_FORMS = Object.freeze(['basin', 'vanity']);
 export const FORMS = Object.freeze({
-  seat: ['stool', 'chair', 'armchair', 'office', 'stools', 'wingback'], bench: ['bench', 'booth', 'banquette', 'slab'], sofa: ['sofa', 'cot', 'lounger', 'chesterfield'], bed: ['bed', 'pod', 'platform', 'mattress', 'pressbench'],
+  seat: ['stool', 'chair', 'armchair', 'office', 'stools', 'wingback', 'artiststool'], bench: ['bench', 'booth', 'banquette', 'slab', 'podbooth'], sofa: ['sofa', 'cot', 'lounger', 'chesterfield', 'tattoochair'], bed: ['bed', 'pod', 'platform', 'mattress', 'pressbench'],
   screen: ['flat', 'crt', 'slab'], cold: ['fridge', 'double', 'chest', 'column'], hob: ['cooktop', 'range', 'microwave', 'seam', 'induction'],
-  surface: ['counter', 'module', 'corner', 'desk', 'rail', 'barwall', 'chemwall', 'bar', 'stage', 'runway', 'reception', 'console', 'treadmill', 'pool', 'pcdesk', 'tradecounter', 'boxoffice', 'grill'], small: ['heater', 'box', 'plinth', 'telescope', 'lacquer', 'boombox', 'smoketable', 'petbowl', 'littertray'], prop: ['cabinet', 'piano', 'fountain', 'catstatue', 'lantern', 'rug', 'bonsai', 'vat', 'tank', 'morphex', 'holosign', 'gearpod', 'pipe_mouth', 'vatrack', 'manifold', 'gantry', 'jukebox', 'easel', 'packs', 'trophy', 'champion', 'seatdoor', 'resurfacer', 'turnstile', 'balustrade', 'towelrail', 'pigeonholes', 'trolley', 'pullup', 'banner', 'smokebooth', 'vendor', 'awning', 'slots'], fireplace: ['hearth', 'firetrough'],
+  surface: ['counter', 'module', 'corner', 'desk', 'rail', 'barwall', 'chemwall', 'bar', 'stage', 'runway', 'roundstage', 'catwalk', 'leafstage', 'knot', 'stagesteps', 'reception', 'console', 'treadmill', 'pool', 'pcdesk', 'tradecounter', 'boxoffice', 'grill'], small: ['heater', 'box', 'plinth', 'telescope', 'lacquer', 'boombox', 'smoketable', 'hookah', 'petbowl', 'littertray'], prop: ['cabinet', 'piano', 'fountain', 'catstatue', 'lantern', 'rug', 'bonsai', 'vat', 'tank', 'morphex', 'holosign', 'gearpod', 'pipe_mouth', 'vatrack', 'manifold', 'gantry', 'jukebox', 'easel', 'packs', 'trophy', 'champion', 'seatdoor', 'resurfacer', 'turnstile', 'balustrade', 'towelrail', 'pigeonholes', 'trolley', 'pullup', 'banner', 'smokebooth', 'vendor', 'awning', 'slots', 'inkstation'], fireplace: ['hearth', 'firetrough'],
   urinal: ['urinal', 'urinaltrough'], stall: ['cubicle'],
   wardrobe: ['wardrobe', 'valet', 'mirrorwall'], cabinet: ['cupboard', 'vitrine', 'humidor', 'rack'], store: ['shelves', 'locker', 'crate', 'weights', 'bookcase', 'racking', 'drawers'],
   sink: ['kitchen', 'basin', 'trough', 'vanity'], toilet: ['pan', 'hung'], shower: ['stall', 'wetroom', 'bath', 'soak', 'gang'],
@@ -217,6 +218,8 @@ const FORM_DIMS = { chest: [1.3, 0.72, 0.88], double: [1.3, 0.75, 2.0], range: [
   desk: [1.2, 0.6, 0.76], rail: [1.2, 0.12, 1.0], towelrail: [0.6, 0.16, 1.05], cot: [1.9, 0.75, 0.5], pod: [1.1, 2.15, 1.1], stool: [0.42, 0.42, 0.74], booth: [1.5, 0.7, 1.15],
   column: [0.62, 0.68, 2.0], seam: [1.2, 0.62, 0.92], barwall: [2.2, 0.46, 2.3], chemwall: [2.4, 0.72, 2.3], armchair: [0.82, 0.84, 0.92], office: [0.68, 0.68, 1.24], pcdesk: [1.9, 1.9, 0.75], platform: [2.6, 2.25, 0.62], mattress: [1.0, 2.0, 0.26],
   gearpod: [0.6, 0.6, 1.25],
+  // a tattoo parlour's (gl/room-tattoo.js): the client's chair laid along its depth, the artist's stool, the trolley
+  tattoochair: [0.62, 1.95, 0.95], artiststool: [0.42, 0.42, 0.6], inkstation: [0.5, 0.4, 0.86],
   valet: [2.2, 0.64, 2.3], vitrine: [1.0, 0.36, 1.9], humidor: [0.8, 0.48, 1.45], rack: [0.7, 0.3, 0.5], shelves: [1.2, 0.42, 1.9], locker: [0.6, 0.52, 1.8], crate: [0.72, 0.5, 0.44],
   basin: [0.62, 0.46, 0.88], vanity: [1.5, 0.52, 0.86], trough: [1.4, 0.5, 0.86], hung: [0.38, 0.56, 0.82], wetroom: [1.3, 1.1, 2.2], gang: [4.6, 0.5, 2.3], bath: [0.8, 1.75, 0.6], soak: [1.0, 2.0, 0.66],
   portable: [0.5, 0.36, 0.2], dining: [1.6, 0.86, 0.76], press: [0.3, 0.36, 0.4], bar: [3.2, 0.8, 1.12],
@@ -227,6 +230,8 @@ const FORM_DIMS = { chest: [1.3, 0.72, 0.88], double: [1.3, 0.75, 2.0], range: [
   lacquer: [0.36, 0.24, 0.12],
   // a balcony's (gl/room-decor.js): a boombox that opens the AMP player, and a drum table of smokes
   boombox: [0.66, 0.2, 0.36], smoketable: [0.56, 0.56, 0.5],
+  // a club's hookah, stood on a low table (gl/room-decor.js)
+  hookah: [0.34, 0.34, 0.78],
   // a striped canvas awning on four bronze posts over a terrace (gl/room-decor.js): things go under it, nothing is blocked by it
   awning: [3.2, 2.4, 2.6],
   // a pet's feeding station (gl/room-decor.js): a rubber mat with its food dish and its water bowl (plugins/pets)
@@ -410,10 +415,47 @@ function contribute(spec, p) {
     return out;
   }
   if (p.form === 'seatdoor' || p.form === 'champion' || p.form === 'banner') { if (p.form === 'seatdoor') out.solid.push(fp); station(1.3, 1.6); return out; }
+  // a club's stages (client/shared/club-stage.js): the shape itself is solid, a few boxes round a curve or a circle, and a
+  // round stage has its rail stools round it, a seat on each, raised as a stool is and looking up at whoever's on it.
+  // A pod booth: its curved back and its table are solid, and its seats are round the table, climbed onto.
+  const local = (q) => { const a = pt(q[0] * k, q[2] * k), b = pt(q[1] * k, q[3] * k); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; };
+  if (CLUB_STAGES.includes(p.form)) {
+    const m = { ...p, w: p.w / k, d: p.d / k, h: p.h / k }, lift = RAIL_STOOL.seat - 0.46;
+    // its steps are treads, climbed one by one from the front (club-stage.js stepTreads)
+    if (p.form === 'stagesteps') { for (const t of stepTreads(m)) out.climb.push([...local(t), t[4] * k]); station(0.6, 1.2); return out; }
+    // its top is somewhere to stand, but it's solid to anyone below its steps' top tread (stageReach), so the
+    // way up is the steps: from the floor or a rail stool it's a wall, from the top tread you walk on
+    // (the top is felt a little past each box, inside the margin its solid keeps a body off by)
+    const rr = 0.25 * 0.3048 * k;
+    // and, to someone already up there, a body's width past it, so the walk from the knot onto a stem or a cherry
+    // doesn't drop to the floor in the seam between their boxes (`from`: groundAt counts it only from that height)
+    const wide = 0.9 * 0.3048 * k;
+    for (const q of stageBoxes(m)) {
+      const b = local(q); b.y = [0, stageReach(m.h) * k]; out.solid.push(b); out.climb.push([b[0] - rr, b[1] + rr, b[2] - rr, b[3] + rr, p.h]);
+      const w = [b[0] - wide, b[1] + wide, b[2] - wide, b[3] + wide, p.h]; w.from = b.y[1]; out.climb.push(w);
+    }
+    for (const s of p.form === 'roundstage' ? railStools(m) : []) {
+      const [u, v] = pt(s.x * k, s.z * k), len = Math.hypot(u - p.u, v - p.v) || 1, r = RAIL_STOOL.r * k;
+      out.seats.push({ kind: 'chair', u, v, y: eye + lift * k, dir: [(p.u - u) / len, (p.v - v) / len], pitch: 0.16, piece: p.id, verb: 'sit', lift });
+      out.climb.push([u - r, u + r, v - r, v + r, RAIL_STOOL.seat * k]);
+    }
+    station(Math.min(p.h / k, 1.1) * 0.9, 1.2);
+    return out;
+  }
+  if (p.form === 'podbooth') {
+    const m = { ...p, w: p.w / k, d: p.d / k, h: p.h / k }, bx = podBoxes(m), [tu, tv] = pt(0, podOf(m).cz * k);
+    for (const q of bx.solid) out.solid.push(local(q));
+    for (const q of bx.seat) out.climb.push([...local(q), POD.seat * k]);
+    for (const s of podSeats(m)) {
+      const [u, v] = pt(s.x * k, s.z * k), len = Math.hypot(tu - u, tv - v) || 1;
+      out.seats.push({ kind: 'bench', u, v, y: eye, dir: [(tu - u) / len, (tv - v) / len], pitch: -0.06, piece: p.id, verb: 'sit' });
+    }
+    return out;
+  }
   switch (p.arche) {
     case 'seat':
       // a stool's top is well over a chair's, so the sitter is raised by the difference (metres, the body's lift)
-      if (p.form === 'stool') { const lift = Math.max(0, p.h / k - 0.46); seat('chair', 0, 0, { lift, y: eye + lift * k }); out.climb.push([...fp, p.h]); break; }
+      if (p.form === 'stool' || p.form === 'artiststool') { const lift = Math.max(0, p.h / k - 0.46); seat('chair', 0, 0, { lift, y: eye + lift * k }); out.climb.push([...fp, p.h]); break; }
       // a run of stools: a raised seat on each, along the piece
       if (p.form === 'stools') {
         const lift = Math.max(0, p.h / k - 0.46), n = stoolsAlong(p.w / k);
@@ -439,6 +481,14 @@ function contribute(spec, p) {
     }
     case 'sofa': {
       // a sun lounger is for lying on: no seats across it, just the one along it, the head up the raised back
+      // a tattoo chair: sat on at the middle of its couch, facing out, or lain along it with the head at the back rest
+      if (p.form === 'tattoochair') {
+        seat('chair', 0, 0, { lift: Math.max(0, p.h * 0.66 / k - 0.46), y: eye + Math.max(0, p.h * 0.66 / k - 0.46) * k });
+        seat('lie', 0, -p.d / 2 + 0.4 * k, { y: (p.h * 0.66 / k + 0.3) * k, lie: true, verb: 'lie', pitch: 0.15, head: [-fu, -fv], top: (p.h * 0.66 / k + 0.09) * k });
+        // the chair that sells (`look.tattoo`): standing at its side you try designs on (panels/room-tattoo.js)
+        if (p.tattoo) { const [u, v] = pt(p.w / 2 + 0.45 * k, 0); out.stations.push({ target: p.name, piece: p.id, verb: 'use', u, v, y: 1.0 * k, reach: 1.2 * k, at: [p.u, p.v] }); }
+        out.solid.push(fp); break;
+      }
       if (p.form === 'lounger') {
         seat('lie', -p.w / 2 + 0.4 * k, 0, { y: 0.62 * k, lie: true, verb: 'lie', pitch: 0.1, head: [fv, -fu], top: 0.4 * k });
         out.climb.push([...fp, 0.4 * k]); break;
@@ -842,6 +892,8 @@ export function roomLayout(spec, pieces = []) {
     const p = { ...pc, arche, ...where, verb: pc.verb || ARCHETYPES[arche].verb, crt: !!pc.crt, ...(y0 ? { y0 } : {}) };
     placed.push(p);
     const c = contribute(S, p);
+    // a stage's solids are marked, so a dancer's way (dancersWay) can cross them where nobody else's does
+    if (CLUB_STAGES.includes(p.form) || p.form === 'stage' || p.form === 'runway') for (const q of c.solid) q.stage = true;
     seats.push(...c.seats); stations.push(...c.stations); solid.push(...c.solid); climb.push(...c.climb);
   }
   joinRuns(placed);
@@ -861,7 +913,7 @@ export function roomLayout(spec, pieces = []) {
   const baseAt = (u, v, at) => stairGround(S, u, v, true, at) ?? pitFloorAt(S, u, v);
   const groundAt = (u, v, at) => {
     let y = stairGround(S, u, v, false, at) ?? pitFloorAt(S, u, v);
-    for (const [a, b, c, e, t] of climb) if (u > a - edge && u < b + edge && v > c - edge && v < e + edge) y = Math.max(y, t);
+    for (const q of climb) { if (q.from != null && !(at >= q.from)) continue; const [a, b, c, e, t] = q; if (u > a - edge && u < b + edge && v > c - edge && v < e + edge) y = Math.max(y, t); }
     return y;
   };
   const m = 0.9 * ft, radius = 0.6 * ft, bounds = [-w / 2 + m, w / 2 - m, m, d - m];
@@ -1228,6 +1280,14 @@ export function roomSeatNear(L, u, v, reach = 3) {
 const footed = new WeakMap();
 // ⚠ NOR DOES SOMEBODY ELSE WANDER UP A FLIGHT. A resident is drawn where the server says, never across a room's
 // floors, so one routed up a stair stood in the air over the well. A flight's lane is in the way here too.
+// The room as a dancer walks it: on foot, but over the stages (their solids marked in roomLayout), so she can go from
+// the floor up onto the knot, along a catwalk and out to her pole.
+const danced = new WeakMap();
+export function dancersWay(L) {
+  let D = danced.get(L);
+  if (!D) { D = { ...L, solid: L.solid.filter((q) => !q.stage), climb: L.climb }; danced.set(L, D); }
+  return D;
+}
 export function onFoot(L) {
   const lanes = stairsOf(L.spec).map((o) => { const [a, b] = flightSpan(o); return flightBox(o, a, b, -o.w / 2, o.w / 2); });
   if (!L.climb?.length && !lanes.length) return L;
@@ -1377,6 +1437,9 @@ export function crowdFloor(L) {
   if (cells) return cells;
   const F = onFoot(L), k = unitsPerM(L.spec), step = 0.35 * k, [u0, u1, v0, v1] = L.bounds;
   const clear = keepClear(L.spec).filter((r) => !r[4]);
+  // nobody stands in a booth, a sofa, a bed or a run of seats: their footprints are out, including a booth's open
+  // middle between its seats and its table, which is floor to the walker but not somewhere a person stands
+  for (const p of L.placed || []) if (['bench', 'sofa', 'bed', 'seat'].includes(p.arche) && !p.annex) clear.push(footprint(p));
   cells = [];
   for (let u = u0 + step / 2; u < u1; u += step) for (let v = v0 + step / 2; v < v1; v += step) {
     if (!roomFree(F, u, v) || inAnnex(L, v, u) || clear.some(([a, b, c, e]) => u > a && u < b && v > c && v < e)) continue;
@@ -1895,11 +1958,29 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   // Venetian blinds in a sash window, run from the room's control panel (plugins/envcontrol): the mesh hangs a
   // headrail in place of the roller blind, and the shutter shader draws the slats
   if (base.blinds === true && !glass.length && !base.windowless) out.blinds = true;
+  // Curtains are the default: a sash window with no blinds hangs drapes on a pole (plugins/envcontrol offers
+  // `curtains` on the same test). Shop panes keep their bare glass
+  if (!out.blinds && !shop.length && !glass.length && !base.windowless) for (const q of out.windows) if (q.kind === 'sash' && !q.drapes) q.drapes = DEFAULT_DRAPES;
   if (base.ensuite && typeof base.ensuite === 'object') out.ensuite = base.ensuite;
   // a wing: part of another room, walked as that room's floor (building-stage.md "Wings")
   if (typeof base.wing_of === 'string' && base.wing_of) out.wing_of = base.wing_of;
   // `tile` is a clinic's white tile, `concrete` a plant room's slab, `terrazzo` an old lobby's chips in cream (gl/room-mesh.js)
-  if (['stone', 'marble', 'terrazzo', 'rubber', 'tile', 'concrete', 'plant', 'teak'].includes(base.ground)) out.ground = base.ground;
+  if (['stone', 'marble', 'terrazzo', 'rubber', 'tile', 'concrete', 'plant', 'teak', 'noir'].includes(base.ground)) out.ground = base.ground;
+  // what the walls and ceiling are covered in past plaster (gl/room-mesh.js): tufted leather, coffered black
+  if (base.cover && typeof base.cover === 'object') {
+    const cv = {};
+    if (base.cover.wall === 'tufted') cv.wall = 'tufted';
+    if (base.cover.ceiling === 'coffer') cv.ceiling = 'coffer';
+    if (Object.keys(cv).length) out.cover = cv;
+  }
+  // a club's neon colours (gl/room-club.js): `high` under the ceiling, `low` near the floor, `fins` down the
+  // walls in turn, `wash` the sweeping lamp
+  if (base.neon && typeof base.neon === 'object') {
+    const hx = (x) => /^#[0-9a-f]{6}$/i.test(x || ''), n = {};
+    for (const k of ['high', 'low', 'wash']) if (hx(base.neon[k])) n[k] = base.neon[k];
+    if (Array.isArray(base.neon.fins)) { const f = base.neon.fins.filter(hx).slice(0, 3); if (f.length) n.fins = f; }
+    if (Object.keys(n).length) out.neon = n;
+  }
   // `twoway`: [{ wall, a, b, y0, y1, mirror }], a two-way mirror in an inside wall (gl/room-mesh.js drawPane 'twoway'):
   // the wall is cut and glazed in smoked glass, or with `mirror` left to the mirror piece standing in it to glaze
   if (Array.isArray(base.twoway)) {
@@ -1985,6 +2066,8 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   if (out.void && typeof base.hidden_until === 'string') out.hidden_until = base.hidden_until;
   // a club: painted dark, bills on the walls, and a rig of moving lights and strobes (gl/room-mesh.js clubRig)
   if (base.club === true) out.club = true;
+  // a newer one: lines of light down the walls where the bills were (gl/room-club.js drawFins), and a rig for its stages
+  else if (base.club === 'neo') out.club = 'neo';
   // a club's VIP room: dark, velvet and slow, with a pole and lamps of its own (gl/room-mesh.js vipRig)
   else if (base.club === 'vip') out.club = 'vip';
   const rp = Array.isArray(base.pit?.round) && base.pit.round.length === 3 && base.pit.round.every(Number.isFinite) ? base.pit.round : null;
@@ -2103,6 +2186,8 @@ export function kioskSpecOf(k, w, d) {
 //   lights   sashes side by side, 1 to 3 (2)    head    true for a moulded cornice over the architrave
 //   drapes   a hex: curtains in that colour, tied back either side, on a pole
 //   pole     the pole's metal, a hex (the room's accent)
+// the drapes a sash window hangs when the room names none and has no blinds
+export const DEFAULT_DRAPES = '#6b4a2e';
 function sashOf(s, w, h) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
   const half = clampN(s.w, 0.8, Math.max(0.8, Math.min(4, w - 1.6)), 1.8) / 2, room = Math.max(0, w / 2 - half - 0.3);
@@ -2194,6 +2279,19 @@ export function rowLook(f, item = null, { annex = false, finish = 'plain' } = {}
   // `look.fabric` and `look.wood` ('#rrggbb') are what it's upholstered in and made of, over the seed's pick
   for (const k of ['fabric', 'wood']) if (/^#[0-9a-f]{6}$/i.test(flags.look?.[k] || '')) dress[k] = flags.look[k];
   if (typeof flags.look?.tag === 'string') dress.tag = flags.look.tag.slice(0, 12);
+  // a club's stages (client/shared/club-stage.js): `look.bend` how far a catwalk bows (metres to its right), `look.poles`
+  // how many poles a leaf has, `look.stools` the stools round a round stage's rail and `look.gap` the degrees off its
+  // front left open where a catwalk comes in, `look.tip` which end a leaf's point is ('left'), `look.glow` its light
+  const lk = flags.look || {};
+  if (Number.isFinite(lk.bend)) dress.bend = Math.max(-2, Math.min(2, lk.bend));
+  if (Number.isInteger(lk.poles) && lk.poles >= 0 && lk.poles <= 3) dress.poles = lk.poles;
+  if (Number.isInteger(lk.stools) && lk.stools >= 0 && lk.stools <= 16) dress.stools = lk.stools;
+  if (Number.isFinite(lk.gap)) dress.gap = Math.max(-180, Math.min(180, lk.gap));
+  if (lk.tip === 'left' || lk.tip === 'right') dress.tip = lk.tip;
+  if (/^#[0-9a-f]{6}$/i.test(lk.glow || '')) dress.glow = lk.glow;
+  // a round stage's body over the red acrylic (`look.body`, '#rrggbb'), and gold in place of chrome (`look.metal`)
+  if (/^#[0-9a-f]{6}$/i.test(lk.body || '')) dress.body = lk.body;
+  if (lk.metal === 'gold') dress.metal = 'gold';
   // a kitchen module's worktop and fronts (docs/proposals/kitchen-modules.md); a run takes its first unit's top
   if (KITCHEN_TOPS.includes(flags.look?.top)) dress.worktop = flags.look.top;
   if (/^#[0-9a-f]{6}$/i.test(flags.look?.front || '')) dress.front = flags.look.front;
@@ -2231,6 +2329,8 @@ export function rowLook(f, item = null, { annex = false, finish = 'plain' } = {}
   const open = Number(flags.look?.open) > 0 ? { open: Number(flags.look.open) } : {};
   // `look.pod`: a MORPHEX pod you step into on the Stage (panels/room-morphex.js); without it the pod is only looked at
   if (flags.look?.pod && flags.cosmetic_machine) open.pod = true;
+  // `look.tattoo`: a tattoo chair you sit in to try designs on (panels/room-tattoo.js); the chair's `cosmetic_machine` sells them
+  if (flags.look?.tattoo && flags.cosmetic_machine) open.tattoo = true;
   // `opens_dark` (plugins/yacht): a mirror that shows the light behind it only with the room's lamps off
   if (flags.opens_dark === true) open.opens_dark = true;
   return { arche, form: formOf(arche, flags, grams, { annex }), dims: dimsOf(arche, grams, flags, { annex }), crt: flags.tv_skin === 'crt', wear, seed: rowSeed(flags.item_id || f.name || f.id), ...dress, ...stove, ...lab, ...open };
@@ -2324,7 +2424,7 @@ export function spotFits(spec, others, p, spot, { byHand = false } = {}) {
 // A stacked spot is { on: <base id>, x, turn? }: `x` metres along the base's width from its middle, `turn` a quarter
 // turn on top of the base's own. roomLayout already stands such a piece on its base's top; these say what may go
 // where, for the client's drag and the server's check alike.
-const STACK_NOT = new Set(['treadmill', 'pool', 'stage', 'runway', 'rail', 'grill', 'barwall', 'chemwall', 'console', 'boxoffice']);
+const STACK_NOT = new Set(['treadmill', 'pool', 'stage', 'runway', ...CLUB_STAGES, 'podbooth', 'rail', 'grill', 'barwall', 'chemwall', 'console', 'boxoffice']);
 export const stackBase = (p) => !!p && !p.spot?.on && !pieceHangs(p) && !p.flat && !STACK_NOT.has(p.form)
   && (p.arche === 'table' || p.arche === 'surface' || p.arche === 'store' || p.arche === 'cabinet');
 export const stackable = (p) => !!p && !pieceHangs(p) && !p.flat && p.form !== 'rug' && p.form !== 'awning'

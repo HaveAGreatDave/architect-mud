@@ -111,8 +111,13 @@ async function doorFrame(panel) {
 // a scene needs a wall of glass to show on.
 const DEFAULT_LEVEL = 50;
 const curtainOf = (panel) => { const g = getZone(panel.zone_id)?.flags?.room?.glass; return Array.isArray(g) && g.length > 0; };
-// a sash window's drapes (`flags.room.sash.drapes`) can be drawn from the panel too, blinds or not
-const sashDrapes = (panel) => { const r = getZone(panel.zone_id)?.flags?.room; return !!r && !r.windowless && !curtainOf(panel) && /^#[0-9a-f]{6}$/i.test(r.sash?.drapes || ''); };
+// a sash window's drapes (`flags.room.sash.drapes`) can be drawn from the panel too, blinds or not. A sash window
+// with no blinds has drapes by default (room-layout.js DEFAULT_DRAPES), so it offers them too; shop panes don't
+const sashDrapes = (panel) => {
+  const r = getZone(panel.zone_id)?.flags?.room;
+  if (!r || r.windowless || curtainOf(panel)) return false;
+  return /^#[0-9a-f]{6}$/i.test(r.sash?.drapes || '') || (r.blinds !== true && !Array.isArray(r.panes));
+};
 const sashBlinds = (panel) => { const r = getZone(panel.zone_id)?.flags?.room; return (!!r && r.blinds === true && !r.windowless && !curtainOf(panel)) || sashDrapes(panel); };
 const hasGlass = (panel) => curtainOf(panel) || sashBlinds(panel);
 const isBlinds = (scene) => SCENES[scene]?.kind === BLINDS_KIND;

@@ -180,89 +180,7 @@
       "trainers that stick to the floor"
     ],
     "mis_willing": false,
-    "personality": "bartender",
-    "post": "furn_cherry_bar",
     "parley": {
-      "topics": {
-        "club": [
-          "club",
-          "this place",
-          "cherry pit",
-          "the pit",
-          "the cherry"
-        ],
-        "drinks": [
-          "drink",
-          "drinks",
-          "menu",
-          "beer",
-          "shot"
-        ],
-        "deacon": [
-          "deacon",
-          "bouncer",
-          "the door"
-        ],
-        "dancers": [
-          "dancers",
-          "girls",
-          "the girls",
-          "stage"
-        ]
-      },
-      "react": {
-        "greet": {
-          "stranger": [
-            "*glances at you, then the door.* What are you drinking?",
-            "Bar's open. What'll it be?"
-          ],
-          "familiar": [
-            "{name}. The usual?"
-          ],
-          "hostile": [
-            "*keeps pouring.* Make it quick."
-          ]
-        },
-        "farewell": {
-          "stranger": [
-            "Tip the girls on your way out."
-          ],
-          "familiar": [
-            "Night, {name}."
-          ]
-        },
-        "thank": [
-          "Yeah, no problem."
-        ],
-        "ask_about:club": [
-          "It's a strip club. Drinks are overpriced, the music's loud, nobody's complained yet."
-        ],
-        "ask_about:drinks": [
-          "Beer, spirits, whatever's in the well. Don't order anything with an umbrella."
-        ],
-        "ask_about:deacon": [
-          "Deacon does the door. If he walks you out, don't argue. I've seen people argue."
-        ],
-        "ask_about:dancers": [
-          "They work hard. Tip them, don't touch them, and we all get along."
-        ],
-        "flirt": [
-          "*slides you a napkin.* I'm working. So are they."
-        ],
-        "insult": [
-          "Say that again and you're talking to Deacon."
-        ],
-        "joke": [
-          "*doesn't quite smile.* Heard it."
-        ],
-        "ask_feeling": [
-          "Feet hurt. Same as every night."
-        ]
-      },
-      "deflect": [
-        "*can't hear you over the music.* What?",
-        "Sorry, I've got a queue."
-      ],
       "circle": [
         "npc_cherry_bouncer",
         "npc_cherry_dancer_coco",
@@ -274,8 +192,90 @@
         "npc_cherry_dancer_nova",
         "npc_cherry_dancer_opal",
         "npc_cherry_dancer_peaches"
-      ]
+      ],
+      "deflect": [
+        "*can't hear you over the music.* What?",
+        "Sorry, I've got a queue."
+      ],
+      "react": {
+        "ask_about:club": [
+          "It's a strip club. Drinks are overpriced, the music's loud, nobody's complained yet."
+        ],
+        "ask_about:dancers": [
+          "They work hard. Tip them, don't touch them, and we all get along."
+        ],
+        "ask_about:deacon": [
+          "Deacon does the door. If he walks you out, don't argue. I've seen people argue."
+        ],
+        "ask_about:drinks": [
+          "Beer, spirits, whatever's in the well. Don't order anything with an umbrella."
+        ],
+        "ask_feeling": [
+          "Feet hurt. Same as every night."
+        ],
+        "farewell": {
+          "familiar": [
+            "Night, {name}."
+          ],
+          "stranger": [
+            "Tip the girls on your way out."
+          ]
+        },
+        "flirt": [
+          "*slides you a napkin.* I'm working. So are they."
+        ],
+        "greet": {
+          "familiar": [
+            "{name}. The usual?"
+          ],
+          "hostile": [
+            "*keeps pouring.* Make it quick."
+          ],
+          "stranger": [
+            "*glances at you, then the door.* What are you drinking?",
+            "Bar's open. What'll it be?"
+          ]
+        },
+        "insult": [
+          "Say that again and you're talking to Deacon."
+        ],
+        "joke": [
+          "*doesn't quite smile.* Heard it."
+        ],
+        "thank": [
+          "Yeah, no problem."
+        ]
+      },
+      "topics": {
+        "club": [
+          "club",
+          "this place",
+          "cherry pit",
+          "the pit",
+          "the cherry"
+        ],
+        "dancers": [
+          "dancers",
+          "girls",
+          "the girls",
+          "stage"
+        ],
+        "deacon": [
+          "deacon",
+          "bouncer",
+          "the door"
+        ],
+        "drinks": [
+          "drink",
+          "drinks",
+          "menu",
+          "beer",
+          "shot"
+        ]
+      }
     },
+    "personality": "bartender",
+    "post": "furn_cherry_bar",
     "trade": "bartender"
   },
   "home_activities": [],
@@ -375,43 +375,43 @@
     "fri": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "mon": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "sat": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "sun": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "thu": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "tue": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ],
     "wed": [
       {
         "from": 14,
-        "to": 28
+        "to": 6
       }
     ]
   },

@@ -1422,6 +1422,8 @@ export async function enemyAttackPlayer(enemy, player) {
     fireDamageToPlayer(player, {
       part: im.part, damage: im.damage, baseDamage: im.baseDamage,
       type: im.type, critical, source: 'enemy',
+      // what its weapon sounds like on top of the blow (flags.attack_sfx, e.g. 'electric'); the audio plugin voices it
+      sfx: enemy.flags?.attack_sfx || null,
     });
   }
 

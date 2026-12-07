@@ -1,0 +1,22 @@
+{
+  "description": "A row of steel lockers, dented, with ear defenders hanging off half the doors and names on tape.",
+  "flags": {
+    "aliases": [
+      "lockers",
+      "locker",
+      "ear defenders"
+    ],
+    "look": {
+      "arche": "store",
+      "form": "locker"
+    },
+    "spot": {
+      "along": 2,
+      "wall": "left"
+    }
+  },
+  "id": "furn_press_lockers",
+  "name": "the lockers",
+  "object_type": "furniture",
+  "zone_id": "zone_press_office"
+}

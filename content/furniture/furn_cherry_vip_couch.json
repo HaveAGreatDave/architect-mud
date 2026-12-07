@@ -1,5 +1,5 @@
 {
-  "description": "A long black couch that curves along the wall. It's wiped down between customers, mostly.",
+  "description": "A long couch in plum velvet, buttoned deep, curving along the front wall. Somebody brushes the nap the right way every night before the doors open.",
   "flags": {
     "interactions": [
       "sit",
@@ -11,11 +11,12 @@
         3.6,
         0.95,
         0.85
-      ]
+      ],
+      "fabric": "#5a1430"
     },
     "spot": {
-      "along": 0,
-      "wall": "front"
+      "along": 2.6,
+      "wall": "left"
     }
   },
   "hp": null,

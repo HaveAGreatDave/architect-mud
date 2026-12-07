@@ -150,6 +150,7 @@ export function createFlora(F, W) {
   // The plants on an unplaced tile's floor, or on the cap of the massif standing on it (`top`).
   function floraAt(x, y, top = false) {
     x = Math.round(x); y = Math.round(y);
+    const hit = CACHE.get(key(x, y, top ? 1 : 0)); if (hit !== undefined) return hit;   // (before the closure: a hit made one anyway, every tile every frame)
     return cached(x, y, top ? 1 : 0, () => { const p = rollPlants(x, y, habitatAt(x, y, top)); return p.length ? p : NONE; });
   }
   // The plants on a PLACED tile of a given biome (a region's own scrub or red rock).
@@ -157,6 +158,7 @@ export function createFlora(F, W) {
     const bi = FLORA_PLACED_BIOMES.indexOf(biome);
     if (bi < 0) return NONE;
     x = Math.round(x); y = Math.round(y);
+    const hit = CACHE.get(key(x, y, 2 + bi)); if (hit !== undefined) return hit;
     return cached(x, y, 2 + bi, () => { const p = rollPlants(x, y, placedHabitat(biome)); return p.length ? p : NONE; });
   }
 
@@ -166,6 +168,7 @@ export function createFlora(F, W) {
   const GROUND_NAMES = [null, 'prairie', 'scrub', 'badlands', 'redrock', 'wash', 'scree', 'ramp', 'cliff', 'hardpan', 'alkali', 'ash', 'basalt', 'lava', 'plateau'];
   function floraGround(x, y) {
     x = Math.round(x); y = Math.round(y);
+    const hit = CACHE.get(key(x, y, 31)); if (hit !== undefined) return GROUND_NAMES[hit];
     return GROUND_NAMES[cached(x, y, 31, () => { const h = habitatAt(x, y); return Math.max(0, GROUND_NAMES.indexOf(h ? h.biome : null)); })];
   }
 

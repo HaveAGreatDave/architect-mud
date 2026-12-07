@@ -26,6 +26,9 @@
 // from metal, standing off the wall on pins), channel (box letters with lit faces and dark returns), halo (dark
 // metal letters with their light thrown on the wall behind them), neon (bent glass tube), badge (a maker's badge: a
 // chrome-rimmed shaped plate with its emblem).
+// flash (tattoo flash: cards of designs pinned edge to edge over a stretch of wall, client/shared/flash-sheets.js, the
+// painter GLASS lays behind a flash window). A flash row has no words: `w` and `h` are its size in metres, `y` its
+// middle, `seed` which cards, `damp` how far up the oldest have gone brown, `dots` the share with a red dot.
 // The old rows ({ plate, lit }) still work: plate and unlit is `plate`, plate and lit `lightbox`, no plate and lit
 // `neon`, no plate and unlit `paint`.
 //
@@ -34,6 +37,7 @@ import { capMap } from '../../../shared/cap-map.js';
 import { MARK_FONTS, loadFont } from './room-marks.js';
 import { facing } from '../../../shared/room-layout.js';
 import { HOVER_EMBLEMS } from '../../../shared/hover-car-emblems.js';
+import { paintFlash } from '../../../shared/flash-sheets.js';
 
 const STYLES = new Set(['plate', 'enamel', 'lightbox', 'paint', 'cut', 'channel', 'halo', 'neon', 'badge']);
 const LIT = new Set(['lightbox', 'channel', 'halo', 'neon']);
@@ -53,6 +57,10 @@ const alpha = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},
 
 /** A row as the sign it paints: every default filled in. Null if it can't be one. */
 export function signOf(s) {
+  if (s && s.style === 'flash' && ['front', 'back', 'left', 'right'].includes(s.wall)) {
+    return { wall: s.wall, along: num(s.along, 0, -999, 999), y: num(s.y, 1.4, -50, 50), style: 'flash', lit: false,
+      fw: num(s.w, 1, 0.1, 30), fh: num(s.h, 1, 0.1, 10), seed: num(s.seed, 1, 0, 1e9) | 0, damp: num(s.damp, 0.25, 0, 1), dots: num(s.dots, 0.12, 0, 1) };
+  }
   if (!s || !s.text || !['front', 'back', 'left', 'right'].includes(s.wall)) return null;
   const style = STYLES.has(s.style) ? s.style : s.lit ? (s.plate === false ? 'neon' : 'lightbox') : (s.plate === false ? 'paint' : 'plate');
   const up = (t) => (s.case === 'none' ? String(t) : String(t).toUpperCase());
@@ -135,6 +143,15 @@ export function paintWallSign(S, part = null) {
   const key = JSON.stringify([S, part]);
   if (cache.has(key)) return cache.get(key);
   const c = document.createElement('canvas'), g = c.getContext('2d');
+  if (S.style === 'flash') {
+    // 300 pixels a metre, so a card a hand across is drawn at about 60, within the canvas limits.
+    const k = Math.min(300, 4096 / S.fw, 2048 / S.fh);
+    c.width = Math.max(32, Math.round(S.fw * k)); c.height = Math.max(32, Math.round(S.fh * k));
+    paintFlash(g, c.width, c.height, { seed: S.seed, damp: S.damp, dots: S.dots });
+    const out = { src: c, w: S.fw, h: S.fh };
+    cache.set(key, out);
+    return out;
+  }
   // the layout in pixels, a capital C tall, then C shrunk until it fits the canvas's limits
   const lay = (C) => {
     g.letterSpacing = Math.round(C * S.track) + 'px';
@@ -295,7 +312,7 @@ export function signsOf(L) {
 export async function roomSigns(L) {
   const list = signsOf(L);
   if (!list.length || typeof document === 'undefined') return [];
-  await Promise.all([...new Set(list.flatMap((s) => [s.font, s.subFont]))].map(loadFont));
+  await Promise.all([...new Set(list.flatMap((s) => [s.font, s.subFont]).filter(Boolean))].map(loadFont));
   const W = L.spec.w, D = L.spec.d, out = [];
   list.forEach((s, i) => {
     for (const part of s.lit ? ['panel', 'light'] : [null]) {

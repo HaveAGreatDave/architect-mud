@@ -6,9 +6,9 @@
   ],
   "ambient_theme": "indoors",
   "bg_color": "#c0304a",
-  "description": "A curtained-off nook the club calls VIP with a straight face. A curved couch, a low table ringed with the ghosts of glasses, and a rope that only pretends to be velvet. The privacy is real enough if you've paid for it, and the stains suggest a great many people have. A camera dome in the corner watches the room, which rather defeats the point.",
+  "description": "Up the stairs behind the stage, past the man on the bottom step. The red room is plum velvet and brass: deep curved couches, a marble floor that someone actually polishes, a ring of warm bulbs over a glass table and a little round stage of its own with a gold pole. The music from the floor comes up through the boards, softer. It's quiet enough to talk, and nobody up here does much talking.",
   "exits": {
-    "south": "zone_mq_cherry_floor"
+    "down": "zone_mq_cherry_floor"
   },
   "flags": {
     "floor": "boards",
@@ -16,23 +16,31 @@
     "mis_ok": true,
     "room": {
       "balcony": false,
-      "d": 4,
-      "h": 2.8,
-      "studio": false,
-      "w": 5,
-      "windowless": true,
       "club": "vip",
+      "d": 5,
+      "doors": {
+        "down": [
+          1.9,
+          0.72
+        ]
+      },
+      "ground": "marble",
+      "h": 3,
+      "studio": false,
       "tone": {
-        "wall": "#4a1420",
-        "trim": "#1a0c10",
-        "ceiling": "#140a0e",
-        "accent": "#c9a24a"
-      }
+        "accent": "#d8b25a",
+        "ceiling": "#10070c",
+        "floor": "#2a1418",
+        "trim": "#120810",
+        "wall": "#3a0f22"
+      },
+      "w": 7,
+      "windowless": true
     }
   },
   "grid_x": 0,
-  "grid_y": -1,
-  "grid_z": 0,
+  "grid_y": 0,
+  "grid_z": 1,
   "id": "zone_mq_cherry_vip",
   "map_id": "map_int_mq_cherry",
   "name": "VIP",

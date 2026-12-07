@@ -93,6 +93,58 @@ export function panelDoorOf(spec) {
   if (v?.kind !== 'panel') return null;
   return { wood: HEX.test(v.wood || '') ? v.wood : '#4a2c1c', metal: HEX.test(v.metal || '') ? v.metal : '#c9a24a', flush: !!v.flush };
 }
+// THE SECURE PAIR (`decor.leaves: { kind: 'vault' }`, every locked door in the room): the steel pair dressed up for a
+// bank or the Cherry Pit, with three bolts that lock it as one piece. The street sees it from street_door kind
+// 'vault' (glass/street-doors.js vaultPair); the Stage's spec doesn't carry street_door, so a room says both.
+export const isVaultWay = (spec) => spec?.decor?.leaves?.kind === 'vault';
+const GUN = '#262b33', GUN_LIT = '#3a414c', BRASS = '#c9a24a', BOLT = '#9aa2ac';
+// where the bolts run, metres off the floor, and how far each draws back: its tip 4 cm short of the seam
+const BOLT_Y = [0.42, 1.02, 1.62], BOLT_TIP = 0.13, BOLT_THROW = BOLT_TIP + 0.04;
+// Two leaves and their bolts, for buildLocks: `leaves` gets each leaf and each bolt. A bolt rides the left leaf and
+// carries `bolt`, how far it draws back; liftDoorBatch shoots it by the stage's `bolts` (1 shot, 0 drawn back).
+function vaultLeaves(L, F, o, { DH, hue, k, way, leaves }) {
+  const m = (o.a + o.b) / 2, half = (o.b - o.a) / 2;
+  const dirOf = (side) => { const p0 = F.world(m, 0, 0), p1 = F.world(m + side, 0, 0); return [p1[0] - p0[0], p1[2] - p0[2]]; };
+  const mid = F.world(m, 0, 0);
+  for (const side of [-1, 1]) {
+    const K = kitFor(L), a0 = side < 0 ? o.a - 0.01 : m + 0.003, a1 = side < 0 ? m - 0.003 : o.b + 0.01;
+    const box = (b0, b1, p0, p1, y0, y1, hex, kk = 1, surf = MAT.MATTE) => K.box(...F.span(b0, b1, p0, p1), y0, y1, hex, kk, null, surf);
+    // the slab, matte for the reason the plain pair's is; a brass border proud of it and a gunmetal field
+    box(a0, a1, 0.05, 0.1, 0.004, DH, GUN);
+    box(a0, a1, 0.04, 0.05, DH - 0.07, DH, BRASS, 1.05, MAT.SATIN);
+    box(a0, a1, 0.04, 0.05, 0.004, 0.12, BRASS, 1.05, MAT.SATIN);
+    const out = side < 0 ? a0 : a1, edge = side < 0 ? a1 : a0;
+    box(Math.min(out, out - side * 0.06), Math.max(out, out - side * 0.06), 0.04, 0.05, 0.12, DH - 0.07, BRASS, 1.05, MAT.SATIN);
+    // two raised panels between the bolt rows, each in a brass bead
+    const p0 = Math.min(a0, a1) + 0.12, p1 = Math.max(a0, a1) - 0.12;
+    for (const [y0, y1] of [[0.55, 0.9], [1.14, 1.5]]) {
+      box(p0, p1, 0.036, 0.05, y0, y1, BRASS, 1, MAT.SATIN);
+      box(p0 + 0.025, p1 - 0.025, 0.03, 0.05, y0 + 0.025, y1 - 0.025, GUN_LIT);
+    }
+    // the meeting edge: a dark seam, and the lock's light down a brass stile beside it
+    box(edge - 0.004, edge + 0.004, 0.03, 0.05, 0.004, DH, STEEL_DARK, 1, MAT.METAL);
+    const st0 = side < 0 ? edge - 0.07 : edge + 0.01, st1 = st0 + 0.06;
+    box(st0, st1, 0.036, 0.05, 0.12, DH - 0.07, BRASS, 1.1, MAT.SATIN);
+    if (k.lock === false) box(st0 + 0.015, st1 - 0.015, 0.02, 0.036, 0.95, 1.25, PULL, 1, MAT.METAL);
+    else box(st0 + 0.018, st1 - 0.018, 0.03, 0.036, 0.3, DH - 0.3, hue, 1.6, MAT.EMISSIVE);
+    // the right leaf's keepers: a brass collar at each bolt's height, by the meeting edge
+    if (side > 0) for (const y of BOLT_Y) box(edge + 0.02, edge + 0.16, 0.012, 0.036, y - 0.05, y + 0.05, BRASS, 1.1, MAT.METAL);
+    leaves.push({ rest: take(K), out: null, dir: dirOf(side), slide: half - 0.02, at: [mid[0], mid[2]], way, to: k.to });
+  }
+  // the bolts, shot: each from its guide on the left leaf across the seam into its keeper
+  const B = kitFor(L);
+  const bb = (b0, b1, p0, p1, y0, y1, hex, kk = 1) => B.box(...F.span(b0, b1, p0, p1), y0, y1, hex, kk, null, MAT.METAL);
+  for (const y of BOLT_Y) {
+    bb(m - half * 0.5, m + BOLT_TIP, 0.016, 0.034, y - 0.022, y + 0.022, BOLT, 1.15);
+    bb(m - half * 0.5, m - half * 0.46, 0.008, 0.034, y - 0.045, y + 0.045, BRASS, 1.15);   // the throw knob
+  }
+  leaves.push({ rest: take(B), out: null, dir: dirOf(-1), slide: half - 0.02, at: [mid[0], mid[2]], way, to: k.to, bolt: BOLT_THROW });
+  // the guides the bolts run in, fixed to the left leaf
+  const G = kitFor(L);
+  for (const y of BOLT_Y) for (const u of [m - half * 0.36, m - 0.1]) G.box(...F.span(u, u + 0.06, 0.01, 0.036), y - 0.035, y + 0.035, BRASS, 1.05, null, MAT.METAL);
+  leaves.push({ rest: take(G), out: null, dir: dirOf(-1), slide: half - 0.02, at: [mid[0], mid[2]], way, to: k.to });
+}
+
 // how far a hinged leaf opens, radians
 const SWING = 1.52;
 function panelLeaf(L, F, o, { DH, look, hingeAt, inward, way, to }) {
@@ -141,7 +193,8 @@ export function buildLocks(L, ways, locks) {
     const F = frameOf(L, o), m = (o.a + o.b) / 2, half = (o.b - o.a) / 2, hue = lockHue(k);
     const { R, c, pad } = readerFrame(L, o, F);
     // a hand-opened glass pair (`glass`, room-stage.js): the street door draws its own leaves, so this is the reader alone
-    if (k.glass) { /* no leaves */ } else if (look) {
+    if (k.glass) { /* no leaves */ } else if (isVaultWay(L.spec)) vaultLeaves(L, F, o, { DH, hue, k, way, leaves });
+    else if (look) {
       // hinged on the end of the doorway further from the reader, and an architrave round it on this side
       // An en-suite's door is the same doorway seen from both sides, and each side puts its reader on its own
       // right, so a hinge picked by this side's reader changed ends as you walked through. Pick it from the

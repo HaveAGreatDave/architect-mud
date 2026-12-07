@@ -1,0 +1,8 @@
+{
+  "difficulty": 4,
+  "id": "scav_cold_gasket_scav_frost_racks",
+  "item_id": "item_cold_gasket",
+  "max_qty": 1,
+  "table_id": "scav_frost_racks",
+  "weight": 8
+}

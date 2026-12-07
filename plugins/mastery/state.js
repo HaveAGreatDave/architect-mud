@@ -147,72 +147,70 @@ export function raiseRank(player, discipline, by) {
 // ── flush ───────────────────────────────────────────────────────────────────
 
 export async function flushMastery(player) {
-  if (!player?.id) return;
-  const readKeys = [...(player._readsDirty || [])];
-  const discKeys = [...(player._disciplinesDirty || [])];
-  if (!readKeys.length && !discKeys.length && !player._purityDirty) return;
+  return flushMasteryMany(player ? [player] : []);
+}
+
+// Every dirty player's rows go out as one statement per table (at most three
+// round trips a minute however many players fought), not three per player.
+export async function flushMasteryMany(players) {
+  const purity = { vals: [], params: [] };
+  const reads = { vals: [], params: [] };
+  const discs = { vals: [], params: [] };
+  for (const player of players) {
+    if (!player?.id) continue;
+    if (player._purityDirty && player._purity) {
+      // `at` is rebased to now on every read, so the row's own updated_at is the
+      // correct fade origin and the scalar needs no timestamp column of its own.
+      const i = purity.params.length;
+      purity.params.push(player.id, player._purity.load);
+      purity.vals.push(`($${i + 1}, $${i + 2}, EXTRACT(EPOCH FROM NOW()))`);
+      player._purityDirty = false;
+    }
+    if (player._readsDirty?.size) {
+      // Prune before writing, not after: the cap exists to bound the LOGIN query,
+      // so a row that would push us over is better dropped than stored and read.
+      prune(player);
+      for (const k of player._readsDirty) {
+        const rec = player._reads?.get(k);
+        if (!rec) continue;
+        const i = reads.params.length;
+        reads.params.push(player.id, k, rec.familiarity, JSON.stringify(rec.exploits || []));
+        reads.vals.push(`($${i + 1}, $${i + 2}, $${i + 3}, $${i + 4}::jsonb, EXTRACT(EPOCH FROM NOW()))`);
+      }
+    }
+    for (const d of player._disciplinesDirty || []) {
+      const i = discs.params.length;
+      discs.params.push(player.id, d, storedRank(player, d));
+      discs.vals.push(`($${i + 1}, $${i + 2}, $${i + 3}, EXTRACT(EPOCH FROM NOW()))`);
+    }
+    player._readsDirty?.clear();
+    player._disciplinesDirty?.clear();
+  }
 
   const jobs = [];
-
-  if (player._purityDirty && player._purity) {
-    // `at` is rebased to now on every read, so the row's own updated_at is the
-    // correct fade origin and the scalar needs no timestamp column of its own.
-    jobs.push(query(
-      `INSERT INTO player_purity (player_id, load, updated_at)
-       VALUES ($1, $2, EXTRACT(EPOCH FROM NOW()))
-       ON CONFLICT (player_id) DO UPDATE
-         SET load = EXCLUDED.load, updated_at = EXCLUDED.updated_at`,
-      [player.id, player._purity.load]
-    ));
-    player._purityDirty = false;
-  }
-
-  if (readKeys.length) {
-    // Prune before writing, not after: the cap exists to bound the LOGIN query,
-    // so a row that would push us over is better dropped than stored and read.
-    prune(player);
-    const rows = readKeys
-      .filter(k => player._reads?.has(k))
-      .map(k => ({ k, rec: player._reads.get(k) }));
-    if (rows.length) {
-      const vals = [];
-      const params = [player.id];
-      for (const { k, rec } of rows) {
-        const i = params.length;
-        params.push(k, rec.familiarity, JSON.stringify(rec.exploits || []));
-        vals.push(`($1, $${i + 1}, $${i + 2}, $${i + 3}::jsonb, EXTRACT(EPOCH FROM NOW()))`);
-      }
-      jobs.push(query(
-        `INSERT INTO player_reads (player_id, archetype, familiarity, exploits, last_seen_at)
-         VALUES ${vals.join(', ')}
-         ON CONFLICT (player_id, archetype) DO UPDATE
-           SET familiarity = EXCLUDED.familiarity,
-               exploits    = EXCLUDED.exploits,
-               last_seen_at = EXCLUDED.last_seen_at`,
-        params
-      ));
-    }
-  }
-
-  if (discKeys.length) {
-    const vals = [];
-    const params = [player.id];
-    for (const d of discKeys) {
-      const i = params.length;
-      params.push(d, storedRank(player, d));
-      vals.push(`($1, $${i + 1}, $${i + 2}, EXTRACT(EPOCH FROM NOW()))`);
-    }
-    jobs.push(query(
-      `INSERT INTO player_disciplines (player_id, discipline, rank, updated_at)
-       VALUES ${vals.join(', ')}
-       ON CONFLICT (player_id, discipline) DO UPDATE
-         SET rank = EXCLUDED.rank, updated_at = EXCLUDED.updated_at`,
-      params
-    ));
-  }
-
-  player._readsDirty?.clear();
-  player._disciplinesDirty?.clear();
+  if (purity.vals.length) jobs.push(query(
+    `INSERT INTO player_purity (player_id, load, updated_at)
+     VALUES ${purity.vals.join(', ')}
+     ON CONFLICT (player_id) DO UPDATE
+       SET load = EXCLUDED.load, updated_at = EXCLUDED.updated_at`,
+    purity.params
+  ));
+  if (reads.vals.length) jobs.push(query(
+    `INSERT INTO player_reads (player_id, archetype, familiarity, exploits, last_seen_at)
+     VALUES ${reads.vals.join(', ')}
+     ON CONFLICT (player_id, archetype) DO UPDATE
+       SET familiarity = EXCLUDED.familiarity,
+           exploits    = EXCLUDED.exploits,
+           last_seen_at = EXCLUDED.last_seen_at`,
+    reads.params
+  ));
+  if (discs.vals.length) jobs.push(query(
+    `INSERT INTO player_disciplines (player_id, discipline, rank, updated_at)
+     VALUES ${discs.vals.join(', ')}
+     ON CONFLICT (player_id, discipline) DO UPDATE
+       SET rank = EXCLUDED.rank, updated_at = EXCLUDED.updated_at`,
+    discs.params
+  ));
   if (jobs.length) await Promise.all(jobs);
 }
 

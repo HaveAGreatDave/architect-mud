@@ -272,6 +272,13 @@ export const DETAIL_SCHEMA = {
   neonArt: { geom: { cx: 'fh', cy: 'fh', z: 'h', half: 'fh', hh: 'h' }, required: ['z', 'half', 'hh'],
     plain: { art: 'string', face: 'string' }, px: 8 },
 
+  // A window papered from the inside with tattoo flash (client/shared/flash-sheets.js): a
+  // windowBay's frame round a picture that is backlit after dark. `panes` are the glazing bars
+  // stacked up it, `seed` which cards, `damp` how far up the foot has gone brown, `dots` the share
+  // of cards with a red dot in the corner.
+  flashWindow: { geom: { cx: 'fh', cy: 'fh', z: 'h', half: 'fh', hh: 'h', depth: 'fh' }, required: ['z', 'half', 'hh'],
+    plain: { pal: 'string', face: 'string', panes: 'number', seed: 'number', damp: 'number', dots: 'number' }, px: 8 },
+
   // ── THE STREET ITSELF ───────────────────────────────────────────────────────
   // Building parts rather than ground scatter, so they know the footprint, the entrance and the
   // palette — see the note above `streetLamp` in windshield.js.

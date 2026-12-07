@@ -35,7 +35,7 @@ export const GROUND_HEAT = {
   forest: 0.35, park: 0.5, parkland: 0.55, deadwood: 0.6,
   uptown: 0.75, civic: 0.75, oldcoldwater: 0.8, scrub: 0.8, sinter: 0.8,
   citycore: 0.85, marquee: 0.85, ruins: 0.85, cliff: 0.9, alkali: 0.9, ash: 0.9, infra: 0.9, freight: 0.9, concrete: 0.9,
-  badlands: 0.95, industrial: 0.95, redrock: 1.0, plateau: 1.0, asphalt: 1.0, airport: 1.0,
+  badlands: 0.95, industrial: 0.95, dirt: 0.95, redrock: 1.0, plateau: 1.0, asphalt: 1.0, airport: 1.0,
   hardpan: 1.05, basalt: 1.1,
   // The relief's own grounds (wildlands.js wildGroundAt): dry grass holds less heat than bare rock,
   // a pale wash about what hardpan does, broken scree as much as the rim it fell off.
@@ -68,8 +68,19 @@ export function thermalSun(sky) {
   return Math.pow(day, 1.3) * wx * shear;
 }
 
-/** The fixed centre and size of the column in block (i, j). Pure, ground-free. */
+/** The fixed centre and size of the column in block (i, j). Pure, ground-free. Kept by block, frozen: the hawk asks
+ * nine blocks a frame, and a fresh object each was a steady share of a frame's garbage (perf, 2026-12-05). */
+const COLUMNS = new Map();
 export function columnOf(i, j) {
+  const k = i * 100003 + j;
+  let c = COLUMNS.get(k);
+  if (c && c.i === i && c.j === j) return c;
+  if (COLUMNS.size > 4096) COLUMNS.clear();
+  c = Object.freeze(columnMake(i, j));
+  COLUMNS.set(k, c);
+  return c;
+}
+function columnMake(i, j) {
   const h1 = frac(i * 12.9898 + j * 78.233), h2 = frac(i * 39.346 + j * 11.135);
   const h3 = frac(i * 73.156 + j * 52.235), h4 = frac(i * 3.717 + j * 91.402);
   return {
@@ -93,7 +104,7 @@ export function liveColumnNear(x, y, atMs, reach, minLife = 0.3) {
   let best = null, bd = Infinity;
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     const c = columnOf(bi + di, bj + dj);
-    const d = Math.hypot(c.cx - x, c.cy - y);
+    const ex = c.cx - x, ey = c.cy - y, d = Math.sqrt(ex * ex + ey * ey);
     if (d > reach || d >= bd || lifeOf(c, atMs) < minLife) continue;
     bd = d; best = c;
   }

@@ -22,7 +22,7 @@ Since 2026-08-01 the room line sits **with the room's prose** rather than up amo
 
 **2. One tag per wall, and anyone may paint over anyone.** The cap isn't a limit, it's the design. The wall is a contested slot, so the question stops being "what shall I write" and becomes "whose tag is up". It's also what makes the cap a **PRIMARY KEY** rather than a rule somebody enforces: a wall is the pair `(zone_id, target_zone_id)`, the tile you **stand in** and the building you paint, `zone_graffiti` can never hold more than one row per wall in the world, and painting over is an UPSERT. The buried author isn't notified; you find out by walking past.
 
-The tile you stand in is half the key because that's the room a tag is read from, and the room line prints one line per tagged wall. The building is the other half because an alley has a building on each side, and tagging one mustn't paint over the other. Until 2026-09-30 the key was the tile alone. Indoors, both halves are the room.
+The tile you stand in is half the key because that's the room a tag is read from, and the room line prints one line per tagged wall. The building is the other half because an alley has a building on each side, and tagging one mustn't paint over the other. Until 2026-09-30 the key was the tile alone. Indoors, both halves are the room, and only a room whose file sets `flags.graffiti: true` takes paint at all; any other room offers no wall and hides a tag left from before that rule.
 
 The unrest sim's own paint (`tagFromWorld`) takes a bare wall when a tile has one, and its teardown scrubs only the wall it painted.
 

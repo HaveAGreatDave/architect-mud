@@ -18,13 +18,18 @@
 import { createRoomRenderer } from './gl/room.js';
 import { buildSet, SET_FRAME, SET_PIECES } from './gl/set-mesh.js';
 import { figurePeople, actClip, clipDur, clipOnce } from './gl/room-people.js';
-import { NPC_ACTS, speakerOf } from '../../../shared/npc-acts.js';
+import { NPC_ACTS, speakerOf, moodOfLine, moodOfSpeech } from '../../../shared/npc-acts.js';
 import { createGfxLayer, paintSlate, paintBoard } from './sequence-gfx.js';
 import { paintBank } from './gl/screen-bank.js';
 import { timeline, timelineLength, beatAt, gfxAt, shotCamera, roleMark, fill, tableRows, autoShot, lineSeconds, CUTS, actNamed, sourceKind, camerasFacing, directionOf, parseCamLabel, cameraOf } from '../../../shared/sequence.js';
 import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';
 import { isMood } from '../../../shared/expressions.js';
 import { applyDress, dressSet, dressAt } from '../../../shared/stage-dress.js';
+import { sampleTrack, layPose } from '../../../shared/pose-keys.js';
+import { ACTOR_BONES, actorPoseAt, actorPoseSkin, actorPoseJoints } from './actor3d.js';
+
+// the actor rig as the keyed poses take it (client/shared/pose-keys.js)
+const RIG = { bones: ACTOR_BONES, joints: actorPoseJoints };
 
 const PIP_MS = 80;       // a second camera, twelve times a second
 const WALL_MS = 66;      // the live feed on the wall
@@ -37,7 +42,7 @@ const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // `onFrame` is called straight after each frame is drawn, while its picture is still in the buffer: a
 // set in the Room Stage copies it from there (room-tv.js), since a WebGL picture is gone after the task.
 // `onAir` false draws a set as the room it is, never in black and white (the studio floor, room-studio.js).
-export function createSequencePlayer(host, { mode = 'clock', phone = false, feed = null, photo = null, speak = null, onBeat = null, onRoll = null, onEnd = null, onFrame = null, onAir = true } = {}) {
+export function createSequencePlayer(host, { mode = 'clock', phone = false, feed = null, photo = null, speak = null, onBeat = null, onRoll = null, onEnd = null, onFrame = null, onAir = true, gl = null } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'sq-canvas';
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
@@ -46,8 +51,33 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
   const black = document.createElement('div');
   black.style.cssText = 'position:absolute;inset:0;background:#000;pointer-events:none;opacity:0';
   host.append(canvas, veil, black);
-  const R = createRoomRenderer(canvas, { phone });
+  // `gl` (gl-core.md phase 6, the TV feed): GLASS's context, or a function giving it. The set draws into a target on
+  // it (R.out) and the wall TV composites that (texture()); `canvas` then only holds the size, and a copy off it (a
+  // cut's veil, an inset, a thumbnail) is read back from the target by `pic()`.
+  const hostGl = typeof gl === 'function' ? gl() : gl;
+  const sizeOf = () => {
+    const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    return [w, h];
+  };
+  const R = createRoomRenderer(canvas, hostGl ? { phone, gl: hostGl, size: sizeOf } : { phone });
   if (!R) { canvas.remove(); veil.remove(); black.remove(); return null; }
+  let readCv = null, readBuf = null;
+  const pic = () => {
+    const o = hostGl && R.out;
+    if (!o) return canvas;
+    readCv ??= document.createElement('canvas');
+    if (readCv.width !== o.w || readCv.height !== o.h) { readCv.width = o.w; readCv.height = o.h; readBuf = null; }
+    readBuf ??= new Uint8ClampedArray(o.w * o.h * 4);
+    hostGl.bindFramebuffer(hostGl.FRAMEBUFFER, o.fbo);
+    hostGl.readPixels(0, 0, o.w, o.h, hostGl.RGBA, hostGl.UNSIGNED_BYTE, readBuf);
+    hostGl.bindFramebuffer(hostGl.FRAMEBUFFER, null);
+    const img = new ImageData(o.w, o.h), row = o.w * 4;
+    for (let y = 0; y < o.h; y++) img.data.set(readBuf.subarray((o.h - 1 - y) * row, (o.h - y) * row), y * row);   // row 0 at the bottom
+    readCv.getContext('2d').putImageData(img, 0, 0);
+    return readCv;
+  };
   const gfx = createGfxLayer(host, { photo });
 
   const wallCanvas = document.createElement('canvas');
@@ -61,11 +91,13 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
   const LIVE_KEEP = 40;
   const WALK_MS = 1.45;   // a host's brisk pace across his own stage, metres a second (startWalk, stepWalk)
   // `supers`: name supers over a speaker's first line, which only a news show puts up (tv-stage.js)
-  function liveStart({ set, people = [], data = {}, supers = false }) {
+  function liveStart({ set, people = [], data = {}, supers = false, track = null }) {
     load({ seq: { id: 'live', roles: {}, beats: [] }, set, cast: {}, data, seed: 'live' });
     // `billed` is the name a line airs under ("THE CONTROL VOICE says"), and it's the same person as `name`
-    S.live = { looks: new Map(people.map((p) => [p.name, p])), billed: new Map(people.filter((p) => p.billed).map((p) => [String(p.billed).toLowerCase(), p.name])), said: new Map(), prev: null, prevRole: '', n: 0, k: 0, home: new Map(), moods: new Map(), supers };
+    S.live = { looks: new Map(people.map((p) => [p.name, p])), billed: new Map(people.filter((p) => p.billed).map((p) => [String(p.billed).toLowerCase(), p.name])), said: new Map(), prev: null, prevRole: '', n: 0, k: 0, home: new Map(), moods: new Map(), after: new Map(), supers };
     for (const p of people) seat(p.name);
+    // the show's direction track, polished in the Broadcast Studio (plugins/broadcast trackFor): followed in order
+    S.live.track = track?.beats?.length ? { beats: track.beats, roles: track.roles || {}, i: 0 } : null;
     // a mark kept `for` somebody is filled before they speak, so the desk is never empty at the open
     for (const m of Object.values(S.set.marks || {})) for (const name of [].concat(m.for || [])) seat(name);
     // anybody the show has already moved (the host mid-monologue, for a viewer tuning in now)
@@ -140,6 +172,39 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     t = t0;
     S.live.prev = beat.shot;
   }
+  // ── following the direction track ──
+  // A line as it airs is matched to the track's next beats that say it (a little way ahead, so a line the
+  // track lost doesn't lose the rest); a stage direction or an ANIM to the next unspoken beat before the next
+  // spoken one. What it finds is that beat with its roles turned into this stage's; nothing found, null, and
+  // the stage reads the script as it always has.
+  const TRACK_AHEAD = 12;
+  const normLine = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function trackRole(r) {
+    const T = S.live.track, def = T?.roles?.[r];
+    if (!def) return '';
+    return Object.keys(S.cast).find((k) => (def.npc && S.cast[k].id === def.npc) || S.cast[k].name === def.label) || (def.label ? seat(def.label) : '');
+  }
+  function trackBeat({ text = '', spoken = true } = {}) {
+    const T = S.live.track;
+    if (!T) return null;
+    const want = normLine(text);
+    for (let j = T.i; j < Math.min(T.beats.length, T.i + TRACK_AHEAD); j++) {
+      const b = T.beats[j], says = (b.say?.lines || []).some((l) => normLine(l) === want);
+      if (!spoken && b.say) return null;
+      // a beat that only waits (a WAIT line) is nobody's direction
+      if (spoken ? !says : !(b.act || b.face || b.pose)) continue;
+      T.i = j + 1;
+      return liveBeatOf(b);
+    }
+    return null;
+  }
+  function liveBeatOf(b) {
+    const keyed = (o) => { if (!o) return null; const out = {}; for (const [r, v] of Object.entries(o)) { const k = trackRole(r); if (k) out[k] = v; } return Object.keys(out).length ? out : null; };
+    const on = [].concat(b.shot?.on || []).map((r) => trackRole(r) || ((S.set.pieces || []).some((p) => p.pid === r) ? r : '')).filter(Boolean);
+    const shot = b.shot?.cam && S.set.cameras?.[b.shot.cam] ? { ...b.shot, on, cut: b.shot.cut || 'cut' } : null;
+    const face = keyed(b.face), pose = keyed(b.pose), act = keyed(b.act);
+    return { shot, ...(face ? { face } : {}), ...(pose ? { pose } : {}), ...(act ? { act } : {}), ...(b.gfx?.length ? { gfx: b.gfx } : {}), ...(b.screens ? { screens: b.screens } : {}) };
+  }
   // whoever's cast under a name, or a first name, or a surname: "Nguyen" finds "Captain Nguyen"
   function roleNamed(word) {
     const w = String(word || '').toLowerCase().split(/\s+/)[0];
@@ -164,7 +229,14 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     const shot = dir ? { ...dir, on: dir.on.length || dir.frame === 'full' ? dir.on : role ? [role] : [] }
       : hold ? { ...L.prev, move: 'none', cut: 'cut' } : autoShot(S.set, S.seq, role, { prev: L.prev, prevRole: L.prevRole, said, n: L.n++ });
     const first = role && !said;
-    const beat = { id: `l${++L.k}`, shot, ...(role ? { say: { role, lines: [text] } } : {}), gfx: first && L.supers ? [{ kind: 'lower', text: S.cast[role]?.billed || '{speaker.name}', sub: S.cast[role]?.title || S.data.show || '', at: 0.4, for: 4.5 }] : [] };
+    // the face it's said with: a shout or a "?!" says so itself; otherwise the feeling of the stage direction
+    // just before it ("Gil sighs."), for somebody with no MOOD of their own on
+    const face = role && (moodOfSpeech(text) || (!L.moods.has(role) && L.after.get(role)));
+    if (role) L.after.delete(role);
+    const beat = { id: `l${++L.k}`, shot, ...(face ? { face: { [role]: face } } : {}), ...(role ? { say: { role, lines: [text] } } : {}), gfx: first && L.supers ? [{ kind: 'lower', text: S.cast[role]?.billed || '{speaker.name}', sub: S.cast[role]?.title || S.data.show || '', at: 0.4, for: 4.5 }] : [] };
+    // the track's beat for this line, where it has one, is the direction: its shot, faces, poses and acts
+    const tb = trackBeat({ text });
+    if (tb) { if (tb.shot) beat.shot = tb.shot; for (const k of ['face', 'pose', 'act', 'screens']) if (tb[k]) beat[k] = k === 'face' ? { ...beat.face, ...tb.face } : tb[k]; if (tb.gfx) beat.gfx = [...beat.gfx, ...tb.gfx]; }
     pushLive(beat, { role, text, dur: lineSeconds(text), name });
     if (role) { L.said.set(role, said + 1); lips.set(role, { track: textTrack(text), t0: performance.now() }); }
     L.prevRole = role || L.prevRole;
@@ -260,12 +332,14 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     R.setRoom(m.room, () => blank);
     S.lamps = m.lamps; S.wall = m.wall; wallKey = '';
   }
-  function liveStaging({ name, mark, mood, anim, dress } = {}) {
+  function liveStaging({ name, mark, mood, anim, dress, screens } = {}) {
     if (S?.live && dress) { S.live.dress = applyDress(S.live.dress || {}, dress); redress(S.live.dress); return; }
+    // SCREEN: what a booth's screens show from now on (paintWall lays them over the set's and the beat's)
+    if (S?.live && screens) { S.set = { ...S.set, screens: { ...(S.set.screens || {}), ...screens } }; wallKey = ''; return; }
     if (!S?.live || !name) return;
     const L = S.live, role = seat(name), r = role ? S.seq.roles[role] : null;
     if (!r) return;
-    if (mood && isMood(mood)) { if (mood === 'neutral') L.moods.delete(role); else L.moods.set(role, mood); }
+    if (mood && isMood(mood)) { L.after.delete(role); if (mood === 'neutral') L.moods.delete(role); else L.moods.set(role, mood); }
     // a mark somebody else is on (or walking to) is theirs: two bodies on one spot is worse than nobody moving
     const taken = (m) => Object.entries(S.seq.roles).some(([k, v]) => k !== role && (v.mark === m || S.set.marks[v.mark]?.walk?.to === m));
     if (mark && S.set.marks?.[mark] && !S.set.marks[mark].walk && !taken(mark)) {
@@ -283,7 +357,8 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
       const clip = actClipFor(act, roleMark(S.set, S.seq, role)?.pose);
       if (!clip) return;
       const shot = L.dir || L.prev || shotOn(role, 'medium', 'none');
-      pushLive({ id: `l${++L.k}`, shot, act: { [role]: act }, gfx: [] }, { role, dur: Math.min(6, Math.max(2.5, clipOnce(clip) || clipDur(clip))), name });
+      const tb = trackBeat({ spoken: false });
+      pushLive({ id: `l${++L.k}`, shot: tb?.shot || shot, act: tb?.act || { [role]: act }, ...(tb?.face ? { face: tb.face } : {}), ...(tb?.pose ? { pose: tb.pose } : {}), gfx: [] }, { role, dur: Math.min(6, Math.max(2.5, clipOnce(clip) || clipDur(clip))), name });
       L.prevRole = role;
     }
   }
@@ -316,13 +391,17 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     if (!name) return false;
     const role = seat(name);
     if (!role) return false;
-    const { act, shot: dir } = directionOf(line.slice(name.length + 1));
+    const rest = line.slice(name.length + 1), { act, shot: dir } = directionOf(rest);
+    // the face the words give it ("glares", "sighs"): on this beat, and on their next line
+    const mood = moodOfLine(rest);
+    if (mood) L.after.set(role, mood);
     const shot = dir ? shotOn(roleNamed(dir.toward) || role, dir.frame, dir.move) : L.dir || L.prev || shotOn(role, 'medium', 'drift');
     if (!dir) L.dir = null;
     // a dropped camera lies on the floor for every line after it, until a CAM line picks it up
     if (dir?.move === 'drop') L.floor = { ...shot, move: 'floor' };
     const clip = act && actClipFor(act, roleMark(S.set, S.seq, role)?.pose);
-    pushLive({ id: `l${++L.k}`, shot, ...(act ? { act: { [role]: act } } : {}), gfx: [] }, { role, dur: clip ? Math.min(6, Math.max(2.5, clipOnce(clip) || clipDur(clip))) : 3, name });
+    const tb = trackBeat({ spoken: false });
+    pushLive({ id: `l${++L.k}`, shot: tb?.shot || shot, ...(act ? { act: { [role]: act } } : {}), ...(mood ? { face: { [role]: mood } } : {}), ...(tb?.act ? { act: tb.act } : {}), ...(tb?.face ? { face: tb.face } : {}), ...(tb?.pose ? { pose: tb.pose } : {}), gfx: [] }, { role, dur: clip ? Math.min(6, Math.max(2.5, clipOnce(clip) || clipDur(clip))) : 3, name });
     L.prevRole = role;
     return true;
   }
@@ -430,6 +509,8 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     const m = aim !== r ? roleMark(S.set, S.seq, aim) : null;
     return m && !m.walk ? headOf(m) : null;
   }
+  // where each role was last drawn and what their pose was built on, for the Studio's pose editor
+  const seen = new Map();
   function bodiesAt(it, eye = null) {
     const out = [];
     for (const r of roles()) {
@@ -453,7 +534,12 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
       // an act starts its clip at the head of the beat, so a slam lands once rather than wherever the clock was
       const clip = actClipFor(it?.beat.act?.[r] || mark.act, mark.pose || 'sit'), into = Math.max(0, t - (it?.t0 || 0));
       const phase = clip ? (clipOnce(clip) ? Math.min(0.999, into / clipOnce(clip)) : into / clipDur(clip)) : undefined;
-      out.push({ id: who.id, at: mark.at, yaw: next, pose: mark.pose || 'sit', lift: +mark.lift || 0, table: mark.table || null, surfaces: mark.surfaces || null, sculpt: true, sex: who.sex, figure: who.figure, dress: who.dress || '', mouth: mouthOf(r), ...((w) => w ? { watch: w, watchHold: true } : { gaze: [0, 0.06] })(watchFor(r, it, eye)), ...(clip ? { clip, phase } : {}), ...((m) => isMood(m) && m !== 'neutral' ? { mood: { m, i: 1 } } : {})(it?.beat.face?.[r] || S.live?.moods.get(r)) });
+      // keyed by hand on this beat (`beat.pose[role]`): the keys laid on the act's clip, or on its first frame held still
+      const track = it?.beat.pose?.[r], baseClip = clip || ((mark.pose || 'sit') === 'sit' ? 'sit' : 'idle');
+      const k = it ? Math.max(0, Math.min(1, into / Math.max(0.01, it.dur))) : 0, basePhase = track?.base === 'still' ? 0 : phase ?? t / clipDur(baseClip);
+      const posed = track?.keys?.length ? actorPoseSkin(layPose(actorPoseAt(baseClip, basePhase), sampleTrack(track, k), RIG)) : null;
+      seen.set(r, { at: mark.at, yaw: next, lift: +mark.lift || 0, pose: mark.pose || 'sit', base: baseClip, basePhase, k, track: track || null });
+      out.push({ ...(posed ? { posed } : {}), id: who.id, at: mark.at, yaw: next, pose: mark.pose || 'sit', lift: +mark.lift || 0, table: mark.table || null, surfaces: mark.surfaces || null, sculpt: true, sex: who.sex, figure: who.figure, dress: who.dress || '', mouth: mouthOf(r), ...((w) => w ? { watch: w, watchHold: true } : { gaze: [0, 0.06] })(watchFor(r, it, eye)), ...(clip ? { clip, phase } : {}), ...((m) => isMood(m) && m !== 'neutral' ? { mood: { m, i: 1 } } : {})(it?.beat.face?.[r] || S.live?.moods.get(r)) });
     }
     return out;
   }
@@ -484,7 +570,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
       if (cut === 'dip') trans = { cut, from: performance.now(), ms };
       else {
         veil.width = canvas.width; veil.height = canvas.height;
-        veil.getContext('2d').drawImage(canvas, 0, 0);
+        veil.getContext('2d').drawImage(pic(), 0, 0, veil.width, veil.height);
         trans = { cut, from: performance.now(), ms };
       }
     }
@@ -553,7 +639,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
       if (p.kind === 'cam') {
         const shot = { cam: p.source.split(':')[1], frame: 'wide', on: Object.keys(S.seq.roles || {}) };
         R.render(shotCamera(S.set, S.seq, shot, 0.5, 0), light());
-        c.drawImage(canvas, 0, 0, p.canvas.width, p.canvas.height);
+        c.drawImage(pic(), 0, 0, p.canvas.width, p.canvas.height);
       } else if (p.kind === 'wall') c.drawImage(wallCanvas, 0, 0, p.canvas.width, p.canvas.height);
       else if (p.kind === 'feed') {
         const f = feed?.();
@@ -564,15 +650,24 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     void it;
   }
 
+  // The Broadcast Studio's scene editor: `view` is a function giving the camera to draw from in place of
+  // the beat's shot (its work camera), and `pip` another it copies into `pipOut` a few times a second.
+  let view = null, pip = null, pipOut = null, lastInset = 0;
   function render(now) {
     if (!S || !S.tl.length) return;
+    if (hostGl) sizeOf();
     const i = beatAt(S.tl, t), it = S.tl[i];
     if (i !== beatNow) enterBeat(i);
-    const k = Math.min(1, (t - it.t0) / it.dur), cam = shotCamera(S.set, S.seq, it.beat.shot, k, t - it.t0, canvas.width / Math.max(1, canvas.height));
+    const k = Math.min(1, (t - it.t0) / it.dur), shot = shotCamera(S.set, S.seq, it.beat.shot, k, t - it.t0, canvas.width / Math.max(1, canvas.height));
+    const cam = (view && view(S.set)) || shot;
     R.setFigures(figurePeople(SET_FRAME, bodiesAt(it, cam.eye), now / 1000, { level: phone ? 'lite' : 'hd', eye: cam.eye }));
     paintWall(it, now);
     gfx.sync(gfxAt(S.tl, t));
     paintSources(now, it);
+    if (pip && pipOut && now - lastInset > PIP_MS) {
+      const pc = pip(S.set);
+      if (pc) { lastInset = now; R.render(pc, light()); pipOut.getContext('2d').drawImage(pic(), 0, 0, pipOut.width, pipOut.height); }
+    }
     R.render(cam, light());
     drawTransition(now);
     onFrame?.();
@@ -592,11 +687,14 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
 
   return {
     canvas, renderer: R, gfx,
+    // the picture on the context it was handed ({ tex, w, h }, row 0 at the bottom), or null on its own canvas
+    texture: () => (hostGl && R.out ? R.out : null),
     get state() { return S; },
     get time() { return t; },
     get length() { return S ? timelineLength(S.tl) : 0; },
     get playing() { return playing; },
     get beat() { return beatNow; },
+    get bodies() { return seen; },
     load, setData, start, liveStart, liveLine, liveAct, liveCamera, liveDirection, liveBlock, liveStaging, liveKnows, liveData, liveCard,
     play() { if (S && t >= timelineLength(S.tl) - 0.01) { t = 0; beatNow = -1; } playing = true; if (beatNow >= 0) voiceLine(S.tl[beatNow]); start(); },
     pause() { playing = false; },
@@ -631,9 +729,19 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
       R.setFigures(figurePeople(SET_FRAME, bodiesAt(it, cam.eye), 0, { level: 'lite', eye: cam.eye }));
       paintWall(it, 0);
       R.render(cam, light());
-      out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
+      out.getContext('2d').drawImage(pic(), 0, 0, out.width, out.height);
       if (dressed) redress(dressAt(S.seq.beats, beatNow >= 0 ? S.tl[beatNow]?.i ?? 0 : 0));
       return true;
+    },
+    // the scene editor's own camera (null gives the shot back), and an inset through another
+    setView(fn) { view = typeof fn === 'function' ? fn : null; },
+    setPip(fn, out) { pip = typeof fn === 'function' ? fn : null; pipOut = out || null; lastInset = 0; },
+    // the set changed under the same sequence (a piece dragged): built again, the people where they are
+    restage(set) {
+      if (!S || !set) return;
+      S.set = set; dressKey = null;
+      const at = beatNow >= 0 ? S.tl[beatNow]?.i ?? 0 : 0;
+      redress(!S.live && S.seq.beats.some((b) => b.dress) ? dressAt(S.seq.beats, at) : {});
     },
     stop() { cancelAnimationFrame(raf); raf = 0; playing = false; },
     dispose() { cancelAnimationFrame(raf); raf = 0; gfx.dispose(); R.dispose?.(); canvas.remove(); veil.remove(); black.remove(); S = null; },

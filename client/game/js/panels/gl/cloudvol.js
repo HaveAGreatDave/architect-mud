@@ -19,6 +19,8 @@ import { compileShader } from './programs.js';
 import { invert as invert4 } from './core/mat4.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { cpuMark } from './core/timer.js';
+import { blueNoiseLocs, applyBlueNoise, blueOffset } from './core/bluenoise.js';
+import { BLUE_NOISE_GLSL } from './core/glsl/bluenoise.js';
 
 const NOISE_N = 64;
 const COVER_N = 96;          // coverage texels a side (about 1.7 tiles a texel)
@@ -293,6 +295,7 @@ ${DENSITY_GLSL}
 uniform vec2 uRes;
 uniform float uFar;
 uniform float uFrame;
+${BLUE_NOISE_GLSL}
 uniform int uSteps;
 uniform vec3 uSun;
 uniform float uSunStr;
@@ -358,7 +361,7 @@ void main() {
   float dark = 0.0;
   if (uShOn > 0.0 && rd.z > 0.02 && ro.z < uBase) {
     float L = min((uBase - ro.z) / rd.z, uFar), ds = L / 16.0, s = 0.0;
-    float j0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.618034);
+    float j0 = uBlueOn > 0.5 ? blueNoise(gl_FragCoord.xy) : fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.618034);
     for (int i = 0; i < 16; i++) s += airSh(ro + rd * ((float(i) + j0) * ds)) * ds;
     float muS = dot(rd, uSun);
     // Faded in over the first few degrees above level, or the beams end on a line at the horizon.
@@ -390,8 +393,9 @@ void main() {
   float warp = 1.0 - smoothstep(0.0, 4.0, t0);
   float L = t1 - t0, invN = 1.0 / float(uSteps);
   float dt = L * invN;
-  // Interleaved gradient noise, rotated per frame: breaks the step banding into a fine grain.
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.618034);
+  // Interleaved gradient noise, rotated per frame: breaks the step banding into a fine grain. With
+  // RENDER_TUNE.glBlueNoise the shared blue noise, walked by the same golden-ratio offset (uBlueOff).
+  float jit = uBlueOn > 0.5 ? blueNoise(gl_FragCoord.xy) : fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.618034);
   float T = 1.0, wsum = 0.0, tsum = 0.0;
   vec3 acc = vec3(0.0);
   float haloAcc = 0.0, iceW = 0.0;
@@ -558,6 +562,7 @@ uniform float uFade;     // the crossfade with the card deck (st.volMix in winds
 uniform float uSlice;    // this pass's place through the cloud, -1 (near) to 1 (far)
 uniform float uSlices;   // how many passes share the cloud's alpha
 uniform float uSpread;   // tiles either side of the hit the slices reach
+${BLUE_NOISE_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
   // A tent over the march target: four bilinear taps half a texel either way, so the jitter's grain
@@ -588,7 +593,7 @@ void main() {
   // so a face went from clear to white along one line. The cloud is laid down in slices spread
   // through it instead, each a share of the alpha, so a wall reaching deeper in is covered more.
   // The slice depth is dithered per pixel so the steps between slices read as a gradient.
-  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float n = uBlueOn > 0.5 ? blueNoise(gl_FragCoord.xy) : fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float spread = min(uSpread, t * 0.5);
   t = max(0.0, t + (uSlice + (n - 0.5) * 2.0 / max(uSlices, 1.0)) * spread);
   vec3 ro, rd; camRay(uv * 2.0 - 1.0, ro, rd);
@@ -663,7 +668,9 @@ export function createCloudVolume(gl) {
     invVP: U(comp, 'uInvVP'), vp: U(comp, 'uVP'), res: U(comp, 'uRes'), lowRes: U(comp, 'uLowRes'),
     col: U(comp, 'uCol'), dist: U(comp, 'uDist'), far: U(comp, 'uFar'), fade: U(comp, 'uFade'),
     slice: U(comp, 'uSlice'), slices: U(comp, 'uSlices'), spread: U(comp, 'uSpread'),
+    blue: blueNoiseLocs(gl, comp),
   };
+  um.blue = blueNoiseLocs(gl, march);
   // The shadow bake: its program, an R8 target the walls and the road read (gl/cloudshadow.js),
   // and what the last bake was, in world tiles. Built on first use, so a caller that never asks for
   // shadows (the ballpark) never compiles it.
@@ -924,6 +931,8 @@ export function createCloudVolume(gl) {
     gl.uniform1f(um.far, far);
     gl.uniform1f(um.time, ((opts.now || 0) / 1000) % 3600);
     gl.uniform1f(um.frame, (frame = (frame + 1) % 64));
+    // RENDER_TUNE.glBlueNoise (opts.blue): the march's history resolves it, so it walks with the frame
+    applyBlueNoise(gl, um.blue, opts.blue ? { off: blueOffset(frame) } : null);
     gl.uniform1f(um.cum, vol.cum == null ? 0.5 : vol.cum);
     gl.uniform1i(um.steps, Math.max(8, Math.min(128, Math.round(opts.steps || 48))));
     gl.uniform3f(um.sun, s[0], s[1], s[2]);
@@ -982,6 +991,8 @@ export function createCloudVolume(gl) {
     gl.uniform2f(uc.lowRes, w, h);
     gl.uniform1f(uc.far, far);
     gl.uniform1f(uc.fade, opts.fade == null ? 1 : Math.max(0, Math.min(1, opts.fade)));
+    // the slice dither has no history, so it stays still as it always was
+    applyBlueNoise(gl, uc.blue, opts.blue ? { off: 0 } : null);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, colTexs[cur]); gl.uniform1i(uc.col, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, distTex); gl.uniform1i(uc.dist, 1);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);

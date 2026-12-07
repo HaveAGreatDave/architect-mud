@@ -8,13 +8,13 @@
   background: radial-gradient(ellipse at center, rgba(0, 8, 20, 0.55) 0%, rgba(0, 0, 0, 0) 62%);
   --film-k: 0;
 }
-/* letterbox bars closing in */
-.film-logo-bars { position: absolute; inset: 0; }
-.film-logo-bars::before, .film-logo-bars::after {
-  content: ''; position: absolute; left: 0; right: 0; height: calc(var(--film-k) * 11vh); background: #000;
+/* the letterbox: the whole film is in it (--film-bars 0..1, set each frame), under the title */
+.film-bars { position: absolute; inset: 0; z-index: 39; pointer-events: none; --film-bars: 0; }
+.film-bars::before, .film-bars::after {
+  content: ''; position: absolute; left: 0; right: 0; height: calc(var(--film-bars) * 11vh); background: #000;
 }
-.film-logo-bars::before { top: 0; }
-.film-logo-bars::after { bottom: 0; }
+.film-bars::before { top: 0; }
+.film-bars::after { bottom: 0; }
 
 /* the word: three copies stacked, red and cyan split wide and closing onto the white */
 .film-logo-word {
@@ -99,6 +99,6 @@
 /* no HUD at all while it plays: the view fills the window over everything else in the client (header, sidebar,
    smartbar, chat, toasts), and inside it only the picture and the title are drawn */
 body.ow-film-open .ow-film { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483000 !important; margin: 0 !important; background: #000; }
-.ow-film > :not(canvas):not(.film-logo):not(:has(canvas)) { display: none !important; }
+.ow-film > :not(canvas):not(.film-logo):not(.film-bars):not(:has(canvas)) { display: none !important; }
 body.ow-film-open { cursor: none; }
-.ow-film :has(> canvas) > :not(canvas):not(:has(canvas)):not(.film-logo) { display: none !important; }
+.ow-film :has(> canvas) > :not(canvas):not(:has(canvas)):not(.film-logo):not(.film-bars) { display: none !important; }

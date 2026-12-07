@@ -9,6 +9,7 @@ import { neighborZoneIds } from '../../server/engine/exits.js';
 import { sendToZone, sendToPlayer, getBroadcast } from '../../server/engine/messaging.js';
 import { on, emit } from '../../server/engine/events.js';
 import { registerDamageObserver } from '../../server/engine/damage-events.js';
+import { shockCue } from '../../client/shared/electric-sfx.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { propagateAudio, getWeatherLeakGain, getWeatherLeakSource, setRoomSpaceResolver } from '../../server/engine/sounds.js';
 import { getZonePrecip, getWindKph, getZoneWindKph, getZonePowerStatus, activeWeatherEvent, isIndoorZone, getGameHour } from '../../server/engine/environment.js';
@@ -397,6 +398,8 @@ registerDamageObserver((player, hit) => {
   const base = COMBAT_TYPE[hit.type];
   if (!base) return;   // radiation, or a type nobody has voiced yet
   combatSfx(player?.current_zone, combatCue(base, hit));
+  // a live weapon (an enemy's flags.attack_sfx) is heard on top of the blow it lands
+  if (hit.sfx === 'electric' && player?.current_zone) sendToZone(player.current_zone, { type: 'audio_sfx', def: shockCue((Math.random() * 0xffffffff) >>> 0, combatIntensity(hit.damage, hit.critical)) });
 }, 'audio');
 
 // Test surface. The tables are the whole system, and the thing that goes wrong

@@ -31,10 +31,13 @@ const problems = [];
 // ── 1. THE VERTEX LAYOUT TILES THE STRIDE EXACTLY ─────────────────────────────
 {
   const src = readFileSync('client/game/js/panels/gl/context.js', 'utf8');
-  const stride = Number((src.match(/^const STRIDE = (\d+);/m) || [])[1]);
-  if (!stride) problems.push('context.js: cannot find the STRIDE declaration');
+  const stride = Number((src.match(/^const STRIDE(?:_FULL)? = (\d+)[;,]/m) || [])[1]);
+  if (!stride) problems.push('context.js: cannot find the STRIDE (STRIDE_FULL, the unpacked layout) declaration');
   const slots = [...src.matchAll(/vertexAttribPointer\(loc\.(\w+), (\d+), gl\.FLOAT, false, S, (\d+)\)/g)]
-    .map((m) => ({ name: m[1], size: Number(m[2]), off: Number(m[3]) }));
+    .map((m) => ({ name: m[1], size: Number(m[2]), off: Number(m[3]) }))
+    // the packed layout (glPackVert, STRIDE_PACKED) is set up first and the full one after it: the last pointer for
+    // each attribute is the full layout's, which is what STRIDE_FULL tiles
+    .reduceRight((acc, sl) => (acc.some((x) => x.name === sl.name) ? acc : [sl, ...acc]), []);
   if (slots.length < 10) problems.push(`context.js: only ${slots.length} attribute pointers found — the layout scan is not seeing the buffer setup`);
   const used = new Array(stride).fill(null);
   for (const s of slots) {

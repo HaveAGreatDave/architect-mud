@@ -1390,6 +1390,52 @@ export const FIELD = {
   "slices": [
    [ 0.05, 4,
     -10.9 ] ]
+ },
+ "spark_weld": {
+  "id": "smp_field_spark_weld",
+  "kind": "calls",
+  "dur": 3.762,
+  "slices": [
+   [ 0.3, 0.88,
+    -29.3 ],
+   [ 1.43, 0.8,
+    -28.1 ],
+   [ 2.48, 0.43,
+    -29.3 ],
+   [ 3.16, 0.34,
+    -29 ] ]
+ },
+ "spark_arc": {
+  "id": "smp_field_spark_arc",
+  "kind": "shot",
+  "dur": 2.064,
+  "slices": [
+   [ 0.05, 2,
+    -22.7 ] ]
+ },
+ "zap_tesla": {
+  "id": "smp_field_zap_tesla",
+  "kind": "shot",
+  "dur": 1.384,
+  "slices": [
+   [ 0.05, 1.31,
+    -22.7 ] ]
+ },
+ "zap_shock": {
+  "id": "smp_field_zap_shock",
+  "kind": "shot",
+  "dur": 2.064,
+  "slices": [
+   [ 0.05, 2,
+    -11 ] ]
+ },
+ "zap_short": {
+  "id": "smp_field_zap_short",
+  "kind": "shot",
+  "dur": 0.287,
+  "slices": [
+   [ 0.05, 0.22,
+    -18.9 ] ]
  }
 };
 

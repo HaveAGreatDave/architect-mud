@@ -55,6 +55,11 @@ function flightKeys(A) {
   const k = [];
   // straight up off you, looking down at you shrinking, then over toward the middle
   k.push({ t: 19.5, p: [bx - fx2 * M(6), by - fy2 * M(6), M(70)], a: [bx, by, 0] });
+  const route = FILM_ROUTES[A.name];
+  if (route) {
+    for (const r of route) k.push({ t: r.t, p: [r.p[0], r.p[1], M(r.p[2])], a: [r.a[0], r.a[1], M(r.a[2])] });
+    return k;
+  }
   k.push({ t: 24, p: [...at(10, 0.9), M(150)], a: C(0) });
   // down into the streets, flat out along them toward the middle
   k.push({ t: 29.2, p: [...at(-5, 0.75), M(28)], a: C(20) });
@@ -73,6 +78,40 @@ function flightKeys(A) {
   k.push({ t: 73.6, p: [...at(205, 2.1), M(290)], a: C(0) });
   return k;
 }
+
+// A FILM'S OWN ROUTE: a film named here flies these keys after the climb off you instead of the generic orbit above.
+// World tiles (x east, y south) and metres up; `a` is where the camera looks. Places are the region's, so this table
+// is content: a second game names its own film or gets the orbit.
+//   first_out (Coldwater, from the clone facility): over Old Coldwater, past Coldwater Regional, west down Marrow
+//   Street at roof height with the Meridian and the Solenne off the right, down over Hughson Gardens and the Coliseum,
+//   up and round the Ascendant spire, then out south-west for the whole city and the title. The south-east past the
+//   slums is the void, so nothing looks that way for long.
+const FILM_ROUTES = {
+  first_out: [
+    // up and over toward the slums
+    { t: 24, p: [920.5, 910.5, 130], a: [923, 918, 0] },
+    // low along Ropewalk, west to east, then turning north for the airport
+    { t: 28.5, p: [919.5, 918.6, 38], a: [925, 917, 6] },
+    { t: 32.5, p: [925.5, 915.5, 48], a: [928, 904, 20] },
+    // swing past Coldwater Regional on its east side
+    { t: 36.5, p: [932.5, 905.5, 70], a: [927.5, 902.5, 8] },
+    // round onto Marrow Street at its east end, and west down it at roof height
+    { t: 40.5, p: [925, 909.3, 85], a: [913, 908.4, 55] },
+    { t: 45.5, p: [911.5, 909.5, 80], a: [902, 911, 35] },
+    // down through the park and over the Coliseum
+    { t: 49, p: [898.5, 912, 40], a: [893.5, 916, 5] },
+    { t: 52.3, p: [893.2, 915.6, 75], a: [892, 906, 70] },
+    // up and round the Ascendant spire (892,906), climbing as it goes
+    { t: 54.6, p: [892, 909, 110], a: [892, 906, 95] },
+    { t: 56.4, p: [895, 906, 125], a: [892, 906, 100] },
+    { t: 58.2, p: [892, 903, 140], a: [892, 906, 105] },
+    { t: 60, p: [889, 906, 155], a: [892, 906, 105] },
+    // and out south-west for the whole of it, under the title
+    { t: 64, p: [882, 922, 240], a: [908, 909, 0] },
+    { t: 68.5, p: [879, 927, 275], a: [908, 909, 0] },
+    { t: 73.6, p: [876, 932, 300], a: [908, 909, 0] },
+  ],
+};
 
 // a Catmull-Rom through keys with uneven times (Hermite, tangents by time), so the speed runs smooth across each key
 function spline(keys, t, field) {

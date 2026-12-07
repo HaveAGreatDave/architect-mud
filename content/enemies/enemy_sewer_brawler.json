@@ -87,6 +87,11 @@
       "$enemy cracks his knuckles and walks straight at $player.",
       "$enemy tells $player this is his tunnel."
     ],
+    "engage_lines": [
+      "Come on then.",
+      "Slow day. Thanks for coming.",
+      "I've been hit by better than you. This morning."
+    ],
     "first_strike_delay_ms": 6000
   },
   "hit": 4,

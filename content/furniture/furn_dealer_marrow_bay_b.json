@@ -1,10 +1,10 @@
 {
-  "description": "A Castellan Wraith on a turntable ringed in teal: a long bonnet, a cab set well back and a fastback tail, in dark green over tan hide. The card says every one is built to order.",
+  "description": "A Brakk Hedgehog on a turntable ringed in white: a squat olive-drab hover bike on two repulsor discs, with a saddle for one and the weld seams left showing. The card says NO DOORS, NO EXCUSES.",
   "flags": {
-    "aliases": "castellan,castellan turntable,turntable,plinth,wraith"
+    "aliases": "brakk,brakk turntable,turntable,plinth,hedgehog,bike,hover bike"
   },
   "id": "furn_dealer_marrow_bay_b",
-  "name": "the Castellan turntable",
+  "name": "the Brakk turntable",
   "object_type": "decoration",
   "zone_id": "zone_dealer_marrow_showroom"
 }

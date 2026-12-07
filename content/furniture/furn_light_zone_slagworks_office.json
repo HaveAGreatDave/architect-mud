@@ -1,0 +1,11 @@
+{
+  "description": "Two strip lights over the counter, one of them flickering.",
+  "flags": {},
+  "id": "furn_light_zone_slagworks_office",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the office lights",
+  "object_type": "light",
+  "power_draw_kw": 0.03,
+  "zone_id": "zone_slagworks_office"
+}

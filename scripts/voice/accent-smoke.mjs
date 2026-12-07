@@ -152,5 +152,30 @@ says('a stranded "to" is "too"', 'If you need me to.', 'to', 'T UW');
 says('..."of" and "and" too', 'What is it made of?', 'of', 'AH V');
 says('...but not mid-phrase', 'I want to go.', 'to', 'T AX');
 
+// North West English ('nw'): non-rhotic like RP, but short BATH, STRUT as FOOT, no flap.
+const NW = { accent: 'nw' };
+has('nw: BATH keeps the short /a/', 'a hot bath', 'AEN', NW);
+lacks('nw: no RP long BATH', 'a hot bath', 'AAR', NW);
+has('nw: STRUT is FOOT', 'I love it', 'UH', NW);
+lacks('nw: STRUT never AH', 'I love it', 'AH', NW);
+lacks('nw: non-rhotic', 'the car park', 'R', NW);
+has('nw: linking-r', 'far away', 'R', NW);
+lacks('nw: no flap', 'a bit of butter', 'DX', NW);
+has('nw: CLOTH is LOT', 'a bad cough', 'LOTN', NW);
+has('nw: THOUGHT is AON', 'a long talk', 'AON', NW);
+has('nw: GOOSE fronted', 'the food', 'UWN', NW);
+has('nw: FACE', 'the same day', 'EYN', NW);
+has('nw: NURSE', 'the first bird', 'ERN', NW);
+has('nw: SQUARE long', 'the square', 'EHN', NW);
+has('rp: yod after t', 'a tune', 'T Y', { accent: 'rp' });
+lacks('rp: no yod in too', 'too soon', 'Y', { accent: 'rp' });
+lacks('rp: lettER is a schwa', 'the water', 'ERR', { accent: 'rp' });
+has('rp: NURSE stays', 'the first bird', 'ERR', { accent: 'rp' });
+has('nw: yod after t', 'a tune', 'T Y', NW);
+has('nw: yod after n', 'the news', 'N Y', NW);
+lacks('nw: no yod where it is spelt oo', 'too soon', 'Y', NW);
+has('nw: glottal t before -le', 'a little one', 'TQ', NW);
+lacks('nw: lettER is a schwa', 'the water', 'ERN', NW);
+
 if (fails) { console.error(`\n✗ accent:smoke: ${fails} failure(s)`); process.exit(1); }
 console.log('✓ accent:smoke clean.');

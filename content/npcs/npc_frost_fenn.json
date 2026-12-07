@@ -1,0 +1,255 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "player_check",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "no": "off_random",
+        "type": "condition",
+        "yes": "home_idle"
+      },
+      "off_random": {
+        "options": [
+          "go_home_off",
+          "have_life"
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_PRESENT",
+        "no": "work_wait",
+        "type": "condition",
+        "yes": "work_say"
+      },
+      "post_shift": {
+        "options": [
+          "go_home_ps",
+          "home_life_ps"
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "work_wait": {
+        "jitter": 20,
+        "next": "check_work",
+        "seconds": 25,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "Fenn chalks a number on a cylinder and moves on to the next.",
+    "She bangs her gloves together and stamps her feet.",
+    "She shouts at somebody to shut the dock doors. Nobody does."
+  ],
+  "description": "A short, solid woman in a padded parka with the Frosthouse stencil on the back, two pairs of gloves and a woolly hat. Her cheeks are chapped red. She walks the dock with a clipboard and a cylinder key on a chain round her neck.",
+  "dialogue_tree": {
+    "bye": {
+      "options": [],
+      "text": "\"Shut the door on your way out. Nobody ever does.\""
+    },
+    "gas": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Liquid nitrogen, freon, the heavy coolants. Don't open one. Don't lick one either. You'd be surprised.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What do you fill these with?",
+          "next": "gas"
+        },
+        {
+          "label": "Is there work?",
+          "next": "work"
+        },
+        {
+          "label": "Who takes it all?",
+          "next": "who"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Never mind.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Yeah?\"",
+      "text_by_relation": {
+        "familiar": "\"Hiya. Gloves on, come on.\"",
+        "first": "The woman with the clipboard looks you up and down.\n\n\"Ros Fenn, dock foreman. You here to load? We're always short on the dock. It's cold, but the pay's alright.\"",
+        "known": "\"Back for more frostbite?\""
+      }
+    },
+    "who": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"The arena's the big one, that's the mains out the front. The rest goes to anyone with a machine that runs hot. Half the city, basically.\""
+    },
+    "work": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Cylinder loading. Fill, check, wheel them out, chain them on the dock. Type work in here and I'll put you on.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a padded parka",
+      "two pairs of gloves",
+      "a woolly hat",
+      "thermal overalls",
+      "insulated boots"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_frosthouse_office",
+  "hp": 40,
+  "hp_max": 40,
+  "id": "npc_frost_fenn",
+  "name": "Rosalind Fenn",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 0,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "mon": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sat": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sun": [],
+    "thu": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "tue": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "wed": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 0,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_frosthouse_dock"
+}

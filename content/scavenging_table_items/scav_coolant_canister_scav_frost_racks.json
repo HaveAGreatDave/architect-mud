@@ -1,0 +1,8 @@
+{
+  "difficulty": 6,
+  "id": "scav_coolant_canister_scav_frost_racks",
+  "item_id": "item_coolant_canister",
+  "max_qty": 1,
+  "table_id": "scav_frost_racks",
+  "weight": 10
+}

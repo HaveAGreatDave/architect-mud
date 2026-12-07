@@ -1,0 +1,37 @@
+{
+  "description": "A round stage of glossy red acrylic lit from inside, with a chrome lip to rest your drink on and a pole up the middle. Ten stools round the rail. Whoever's up here has the stage to herself.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.7,
+        2.7,
+        1
+      ],
+      "form": "roundstage",
+      "gap": 128.25,
+      "glow": "#ff2448",
+      "stools": 10
+    },
+    "spot": {
+      "at": [
+        2.55,
+        6.1
+      ],
+      "turn": -162.11
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_left",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the left cherry",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

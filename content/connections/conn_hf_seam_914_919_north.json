@@ -1,0 +1,9 @@
+{
+  "a": "zone_seam_914_919",
+  "b": "zone_seam_914_918",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_hf_seam_914_919_north",
+  "lockable": false,
+  "one_way": false
+}

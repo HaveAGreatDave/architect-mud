@@ -4,7 +4,16 @@
     "hookah": 4,
     "interactions": [
       "examine"
-    ]
+    ],
+    "look": {
+      "arche": "small",
+      "form": "hookah",
+      "hoses": 4
+    },
+    "spot": {
+      "on": "furn_cherry_vip_table",
+      "x": 0
+    }
   },
   "hp": null,
   "hp_max": null,

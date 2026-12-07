@@ -263,6 +263,11 @@
       "item_id": "item_drone_core",
       "min_trust": 0,
       "price": 170
+    },
+    {
+      "item_id": "item_floppy_disk",
+      "min_trust": 0,
+      "price": 3
     }
   ],
   "vendor_restock_rate": 1,

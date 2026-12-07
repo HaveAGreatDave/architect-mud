@@ -7,7 +7,7 @@
   "ambient_theme": "urban",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. Four hover cars stand on turntables behind the glass. A fifth is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.",
+  "description": "A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A hover car and a hover bike stand on turntables behind the glass, with room to walk round them. Another car is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.",
   "exits": {
     "north": "zone_dealer_marrow_showroom",
     "south": "zone_district_912_909"

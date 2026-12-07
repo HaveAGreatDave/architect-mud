@@ -1,14 +1,14 @@
 {
   "ambient_events": [],
   "ambient_theme": "urban",
-  "description": "Glass drums stepping in as they rise, thirty-eight storeys, with a chrome ledge at each step. The doorman stands inside the glass and doesn't look up.",
+  "description": "A square glasshouse five storeys high, its walls curving into a glass roof under a chrome halo. Palms and canopy trees crowd the misted panes, and water falls off a planted rock into a pool.",
   "exits": {},
   "flags": {
-    "building_name": "5 River Road",
-    "building_type": "chrome_tower",
+    "building_name": "The Tropical House",
+    "building_type": "palm_house_0_0",
     "district": "halcyon_fields",
-    "entrance": "west",
-    "floors": 38,
+    "entrance": "east",
+    "floors": 5,
     "is_building": true,
     "region_id": "region_coldwater"
   },
@@ -17,7 +17,6 @@
   "grid_z": 0,
   "id": "zone_ballpark_887_913",
   "map_id": "map_world",
-  "marker": "Q3",
-  "name": "5 River Road",
+  "name": "The Tropical House",
   "parent_zone": null
 }

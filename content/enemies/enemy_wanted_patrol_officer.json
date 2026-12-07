@@ -93,7 +93,13 @@
   "description": "A street cop in scuffed riot-lite armor, sidearm already drawn. Not tough, but they radio everything they see.",
   "dodge": 3,
   "faction": "police",
-  "flags": {},
+  "flags": {
+    "engage_lines": [
+      "SPECTER-PD. Hands where I can see them.",
+      "Dispatch, I've got one. Yeah, the stupid kind.",
+      "Stop resisting. You're not resisting? Start, it's quicker."
+    ]
+  },
   "hit": 4,
   "hp_max": 42,
   "id": "enemy_wanted_patrol_officer",

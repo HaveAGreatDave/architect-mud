@@ -1,0 +1,13 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_blunt",
+  "name": "blunt",
+  "tags": {
+    "description": "A fat blunt in a brown cigarillo wrap, sealed down the seam. It smells of weed and cheap cigar.",
+    "drug": true
+  },
+  "type": "consumable",
+  "value": 30,
+  "weight": 8
+}

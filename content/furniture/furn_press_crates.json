@@ -1,0 +1,24 @@
+{
+  "description": "Wooden crates of finished casings, stencilled with lot numbers. None of them says who they're for.",
+  "flags": {
+    "aliases": [
+      "crates",
+      "crate",
+      "casings",
+      "shells",
+      "shell cases"
+    ],
+    "look": {
+      "arche": "store",
+      "form": "crate"
+    },
+    "spot": {
+      "along": -6,
+      "wall": "back"
+    }
+  },
+  "id": "furn_press_crates",
+  "name": "the shell crates",
+  "object_type": "decoration",
+  "zone_id": "zone_press_shells"
+}

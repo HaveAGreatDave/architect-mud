@@ -20,7 +20,7 @@
       "form": "humidor"
     },
     "spot": {
-      "along": 8,
+      "along": 9.6,
       "wall": "left"
     },
     "vend_cooldown_s": 5,

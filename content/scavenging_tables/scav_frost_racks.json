@@ -1,0 +1,23 @@
+{
+  "fishing_bait_catches": [],
+  "fishing_monsters": [],
+  "flags": {},
+  "id": "scav_frost_racks",
+  "messages": {
+    "broadcast": [
+      "goes along the rear racks, testing the canisters for one that isn't chained."
+    ],
+    "player": [
+      "You go along the rack trying canisters. The cold bites straight through your gloves.",
+      "You touch a valve with a bare finger and it sticks. You pull it free and it stings.",
+      "A sheet of frost slides off the rack onto your boots."
+    ],
+    "quiet": [
+      "Everything here is chained down.",
+      "The canisters on this rack are empty.",
+      "Your fingers are too numb to work the chain."
+    ]
+  },
+  "name": "The Frosthouse Racks",
+  "replenish_interval_seconds": 180
+}

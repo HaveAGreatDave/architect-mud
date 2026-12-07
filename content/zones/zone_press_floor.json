@@ -1,0 +1,104 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A long shop under riveted iron trusses and a broken sawtooth roof. Drop hammers stand in a row, each one slamming down on a glowing billet every ten seconds. You feel it in your teeth. The shell line is south, the hopper yard east.",
+  "exits": {
+    "east": "zone_press_hoppers",
+    "south": "zone_press_shells",
+    "west": "zone_press_office"
+  },
+  "flags": {
+    "building_name": "The Press",
+    "building_type": "press",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 20,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -8,
+              5
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              -8,
+              14
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              5
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              14
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              8,
+              5
+            ],
+            "cage": true,
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              8,
+              14
+            ],
+            "cage": true,
+            "len": 1.8
+          }
+        ],
+        "walls": {
+          "hex": "#5e3428",
+          "kind": "brick",
+          "trim": "#3b3f42",
+          "y1": 2.2
+        }
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 8,
+      "studio": false,
+      "tone": {
+        "accent": "#d8b030",
+        "ceiling": "#4a4d50",
+        "trim": "#3b3f42",
+        "wall": "#6b3e30"
+      },
+      "w": 26
+    },
+    "world_exit_zone": "zone_district_916_921"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_press_floor",
+  "map_id": "map_int_press",
+  "name": "The Press — Hammer Floor",
+  "parent_zone": "zone_district_916_921"
+}

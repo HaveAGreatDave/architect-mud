@@ -23,6 +23,7 @@ import { NEAR, zRow, JITTER } from './camera.js';
 import { HEIGHT_FOG_GLSL } from './fog.js';
 import { seaSlopeVariance } from '../../../../shared/sea-swell.js';
 import { declareProgram, layerProgram } from './programs.js';
+import { VNOISE_T_GLSL, bindValueNoise } from './core/valuenoise.js';
 import { SEA_GLSL } from './sea-glsl.js';
 import { SEA_DETAIL_GLSL, SEA_DETAIL_AMT, bindSeaDetail } from './sea-detail.js';   // the ONE GLSL copy of the swell — water.js includes the same string, and client/shared/sea-swell.js is the JS original
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
@@ -354,6 +355,17 @@ float pavedAt(float fx, float fy) {
 vec4 lut3At(int x, int y) {
   return texelFetch(uLut3, ivec2(clamp(x, 0, uMh - 1), clamp(y, 0, uMh - 1)), 0);
 }
+// The yard weight in a footfall texel: g's low three bits, in sevenths.
+float yardOf(vec4 u) {
+  return mod(floor(u.g * 255.0 + 0.5), 16.0) / 7.0;
+}
+// A lattice cell that stays put when the window recentres: the tile part comes from the window
+// centre (a whole tile) and only the fraction from wx, wy, so a fine hashed pattern doesn't jump.
+// 'n' is cells a tile.
+ivec2 worldCell(vec2 w, float n) {
+  vec2 t = floor(w);
+  return (ivec2(t) + ivec2(floor(uWc + 0.5))) * int(n) + ivec2(floor((w - t) * n));
+}
 // How much of a land texture term of frequency f (cycles per tile) this pixel can hold. The raster
 // faded every term together on one distance ramp ('detail'), because its chunky texels aliased
 // early; on the GPU a term only has to go once its own wavelength nears the pixel, so the fine
@@ -394,6 +406,9 @@ float vnoise2(float x, float y) {
   float a = vn2h(ix, iy), b = vn2h(ix + 1, iy), c = vn2h(ix, iy + 1), e = vn2h(ix + 1, iy + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v;
 }
+// The surface grain below reads value noise from a texture (core/valuenoise.js, RENDER_TUNE.glNoiseTex); the relief,
+// the far ground and the coast wobble above keep vnoise2, since the CPU raster has to agree with them.
+${VNOISE_T_GLSL}
 
 // ── THE GROUND PAST THE MAP WINDOW ───────────────────────────────────────
 //
@@ -461,9 +476,17 @@ float aridElev(float x, float y) { vec2 r = reliefAt(x, y); return groundElev(x,
 // The finite-difference hillshade 'reliefShade' runs, at arid = 1: the far field is dry land by
 // construction, and whether it is SEA out there is the boundary tile’s answer rather than this
 // function’s. See the windshield note on why that one bit stays with the clamp.
+// ⚠ ONE CALL SITE, IN A LOOP THE COMPILER CAN'T UNROLL (its bound reads uLoopZero, a uniform never set, so 0).
+// aridElev carries about fifteen inlined noise calls, and three call sites were a second of the floor's link on
+// D3D (glass-modern.md item 11). The sums are the same, in the same order.
+uniform int uLoopZero;
 float farShade(float awx, float awy, vec2 lit) {
-  float e0 = aridElev(awx, awy);
-  float gx = aridElev(awx + 0.5, awy) - e0, gy = aridElev(awx, awy + 0.5) - e0;
+  float e0 = 0.0, ex = 0.0, ey = 0.0;
+  for (int i = 0; i < 3 + uLoopZero; i++) {
+    float h = aridElev(awx + (i == 1 ? 0.5 : 0.0), awy + (i == 2 ? 0.5 : 0.0));
+    if (i == 0) e0 = h; else if (i == 1) ex = h; else ey = h;
+  }
+  float gx = ex - e0, gy = ey - e0;
   return clamp(1.0 + (-gx * lit.x - gy * lit.y) * 3.0, 0.66, 1.34);
 }
 // rgb + hillshade for one far tile.
@@ -738,13 +761,18 @@ void main() {
     shadeW = (m00.g * h00 + m10.g * h10 + m01.g * h01 + m11.g * h11) * 2.0;
   }
   // Footfall takes the smooth blend, like the materials: wear, litter and the green vote.
-  float wearW = 0.0, litW = 0.0, greenW = 0.5;
-  if (uWear > 0.001) {
+  // yardW is worked dirt (a works yard), packed in g's low three bits under the path bits; see
+  // floorLutBytes in windshield.js. It feeds only the uGrain terms, so 0 there skips the reads.
+  float wearW = 0.0, litW = 0.0, greenW = 0.5, yardW = 0.0;
+  if (uWear > 0.001 || uGrain > 0.001) {
     vec4 u00 = lut3At(ix, iy),     u10 = lut3At(ix + 1, iy);
     vec4 u01 = lut3At(ix, iy + 1), u11 = lut3At(ix + 1, iy + 1);
-    wearW = (u00.r * w00 + u10.r * w10 + u01.r * w01 + u11.r * w11) * uWear;
-    litW = (u00.b * w00 + u10.b * w10 + u01.b * w01 + u11.b * w11) * uWear;
-    greenW = u00.a * w00 + u10.a * w10 + u01.a * w01 + u11.a * w11;
+    if (uWear > 0.001) {
+      wearW = (u00.r * w00 + u10.r * w10 + u01.r * w01 + u11.r * w11) * uWear;
+      litW = (u00.b * w00 + u10.b * w10 + u01.b * w01 + u11.b * w11) * uWear;
+      greenW = u00.a * w00 + u10.a * w10 + u01.a * w01 + u11.a * w11;
+    }
+    yardW = (yardOf(u00) * w00 + yardOf(u10) * w10 + yardOf(u01) * w01 + yardOf(u11) * w11) * step(0.001, uGrain);
   }
 
   // Past the window edge all four taps above are the same clamped boundary tile. Replace what the
@@ -812,6 +840,7 @@ void main() {
     pavedW *= 1.0 - k;
     wearW *= 1.0 - k;
     litW *= 1.0 - k;
+    yardW *= 1.0 - k;
     // Half the ground footprint of this pixel, in tiles. A screen row IS a depth here, so the
     // vertical span is d*d / (EH * depth) and the lateral one is the ray spread; the road takes
     // whichever is coarser, because that is the axis it can dissolve along.
@@ -849,9 +878,9 @@ void main() {
   // ⚠ NEVER A CHECKERBOARD. This was a (tx + ty) & 1 chessboard plus hashed square cells, and
   // low over bare ground every cell was a screen-sized square. Smooth value noise only: broad
   // patches, a mid mottle and a fine grit, none of them on the tile grid.
-  float bP = vnoise2(wxf * 1.3 + 11.0, wyf * 1.3 - 7.0) - 0.5;
-  float bM = vnoise2(wxf * 4.1 - 2.0, wyf * 4.1 + 9.0) - 0.5;
-  float bG = vnoise2(wx * 9.7 + 3.0, wy * 9.7 - 5.0) - 0.5;
+  float bP = vnoiseT(wxf * 1.3 + 11.0, wyf * 1.3 - 7.0) - 0.5;
+  float bM = vnoiseT(wxf * 4.1 - 2.0, wyf * 4.1 + 9.0) - 0.5;
+  float bG = vnoiseT(wx * 9.7 + 3.0, wy * 9.7 - 5.0) - 0.5;
   float tex = 1.0 + bP * 0.09 * ldet(1.3 * uFreq, fpx, detail) + bM * 0.05 * ldet(4.1 * uFreq, fpx, detail)
                   + bG * 0.035 * ldet(9.7, fpx, detail);
 
@@ -863,29 +892,29 @@ void main() {
   // air. Low frequency, so it needs no distance fade.
   float macro = 1.0;
   if (uGrain > 0.001) {
-    float mA = vnoise2(gwx * 0.071 + 3.3, gwy * 0.071 - 1.9) - 0.5;
-    float mB = vnoise2(gwx * 0.23 - 7.0, gwy * 0.23 + 4.4) - 0.5;
+    float mA = vnoiseT(gwx * 0.071 + 3.3, gwy * 0.071 - 1.9) - 0.5;
+    float mB = vnoiseT(gwx * 0.23 - 7.0, gwy * 0.23 + 4.4) - 0.5;
     macro = 1.0 + (mA * 0.30 + mB * 0.15) * uGrain * landK * (1.0 - pavedW);
     tex *= macro;
   }
 
   if (grassW > 0.002) {
     // Clumps at two scales: turf patches a couple of tiles across, tufts inside them.
-    float gC = vnoise2(wx * 1.7 + 3.0, wy * 1.7 + 1.0) - 0.5;
-    float gT = vnoise2(wx * 5.3, wy * 5.3) - 0.5;
+    float gC = vnoiseT(wx * 1.7 + 3.0, wy * 1.7 + 1.0) - 0.5;
+    float gT = vnoiseT(wx * 5.3, wy * 5.3) - 0.5;
     float g = gC * (0.16 + 0.08 * uGrain) * ldet(1.7, fpx, detail) + gT * (0.12 + 0.05 * uGrain) * ldet(5.3, fpx, detail);
     tex = tex * (1.0 - grassW) + (1.0 + g) * grassW;
     if (uGrain > 0.001) {
       // Colour as well as light: straw where it has dried out, a darker blue-green where it grows
       // thick, a mottle between the two, and a fine warm/cool speckle through the tufts.
-      float dryP = smoothstep(0.42, 0.72, vnoise2(gwx * 0.37 + 1.1, gwy * 0.37 + 8.3));
-      float lushP = smoothstep(0.45, 0.75, vnoise2(gwx * 0.83 - 3.7, gwy * 0.83 + 2.1));
+      float dryP = smoothstep(0.42, 0.72, vnoiseT(gwx * 0.37 + 1.1, gwy * 0.37 + 8.3));
+      float lushP = smoothstep(0.45, 0.75, vnoiseT(gwx * 0.83 - 3.7, gwy * 0.83 + 2.1));
       float gk = grassW * uGrain;
       vec3 g0 = base;
       base = mix(base, g0 * vec3(1.36, 1.14, 0.66), dryP * 0.70 * gk);
       base = mix(base, g0 * vec3(0.70, 0.86, 0.80), lushP * 0.60 * gk);
-      float mo = vnoise2(gwx * 2.3 - 9.0, gwy * 2.3 + 1.5) - 0.5;
-      float tf = vnoise2(gwx * 6.1 + 2.0, gwy * 6.1 - 6.0) - 0.5;
+      float mo = vnoiseT(gwx * 2.3 - 9.0, gwy * 2.3 + 1.5) - 0.5;
+      float tf = vnoiseT(gwx * 6.1 + 2.0, gwy * 6.1 - 6.0) - 0.5;
       base *= 1.0 + vec3(0.16, 0.06, -0.08) * (mo * ldet(2.3, fpx, 1.0) + tf * ldet(6.1, fpx, 1.0)) * gk;
     }
   }
@@ -905,18 +934,106 @@ void main() {
   // mottle, so the far plain stays flat instead of aliasing into a checker.
   if (dryW > 0.02 && (detail > 0.3 || uGrain > 0.001)) {
     float rip = sin(wx * 2.4 + wy * 0.8) + 0.6 * sin(wx * 0.9 - wy * 1.7);
-    float clay = vnoise2(wx * 0.85 + 5.0, wy * 0.85 - 3.0) - 0.5;
-    float crust = vnoise2(wx * 3.3 - 8.0, wy * 3.3 + 2.0) - 0.5;
+    float clay = vnoiseT(wx * 0.85 + 5.0, wy * 0.85 - 3.0) - 0.5;
+    float crust = vnoiseT(wx * 3.3 - 8.0, wy * 3.3 + 2.0) - 0.5;
     tex *= 1.0 + (rip * 0.025 * ldet(0.45, fpx, detail) + clay * 0.11 * ldet(0.85, fpx, detail)
                 + crust * 0.07 * ldet(3.3, fpx, detail)) * dryW;
   }
   if (dryW > 0.02 && uGrain > 0.001) {
     // Dry ground varies in colour too: darker damp earth and wind-bleached dust, in patches.
-    float dk = smoothstep(0.42, 0.75, vnoise2(gwx * 0.55 + 4.0, gwy * 0.55 - 9.0));
-    float pale = smoothstep(0.48, 0.80, vnoise2(gwx * 0.31 - 2.5, gwy * 0.31 + 6.5));
+    float dk = smoothstep(0.42, 0.75, vnoiseT(gwx * 0.55 + 4.0, gwy * 0.55 - 9.0));
+    float pale = smoothstep(0.48, 0.80, vnoiseT(gwx * 0.31 - 2.5, gwy * 0.31 + 6.5));
     float ak = dryW * uGrain;
     base = mix(base, base * vec3(0.78, 0.74, 0.71), dk * 0.60 * ak);
     base = mix(base, min(base * 1.14 + 0.03, vec3(1.0)), pale * 0.45 * ak);
+  }
+
+  // ── BARE EARTH, UP CLOSE ─────────────────────────────────────────────────────────────────────
+  //
+  // The two blocks above hold from the air and go flat on foot: their finest term is three to a
+  // tile, a stride or two across. This adds tone at a few tiles, a stride and a hand, and the hair
+  // cracks of ground that has dried hard, each fading at its own wavelength (ldet), so the desert
+  // and a works yard alike have something to look at underfoot. Then worked dirt (yardW) gets what
+  // a works does to it: soot, rust bloom, ash, oil, clinker and truck tracks. glGrain only.
+  if (dryW > 0.02 && uGrain > 0.001) {
+    float ak = dryW * uGrain;
+    float t1 = vnoiseT(gwx * 0.13 + 7.7, gwy * 0.13 - 3.1) - 0.5;   // a few tiles: warmer and greyer ground
+    float t2 = vnoiseT(gwx * 1.9 - 4.4, gwy * 1.9 + 6.6) - 0.5;     // a stride across
+    float t3 = vnoiseT(wx * 7.3 + 2.2, wy * 7.3 - 9.1) - 0.5;       // a hand across
+    base *= 1.0 + vec3(0.10, 0.04, -0.03) * t1 * ak;
+    float t4 = vnoiseT(wx * 23.0 - 5.5, wy * 23.0 + 1.3) - 0.5;      // a palm across: the grain itself
+    tex *= 1.0 + (t2 * 0.16 * ldet(1.9, fpx, detail) + t3 * 0.12 * ldet(7.3, fpx, detail) + t4 * 0.09 * ldet(23.0, fpx, 0.0)) * ak;
+    // Hair cracks: the 0.5 contour of a warped noise, which closes into cells the way drying ground
+    // splits. Only on hard patches, never through mud (the trodden block below paints over them).
+    // The line is held to its own width and faded as the pixel outgrows it, not widened.
+    vec2 cq = vec2(gwx, gwy) * 2.6 + (vec2(vnoiseT(gwx * 0.9 + 3.0, gwy * 0.9 - 1.0), vnoiseT(gwx * 0.9 - 5.0, gwy * 0.9 + 4.0)) - 0.5) * 0.9;
+    float hard = smoothstep(0.42, 0.68, vnoiseT(gwx * 0.37 - 6.0, gwy * 0.37 + 9.0)) * (1.0 - 0.6 * yardW);
+    if (hard > 0.01) {
+      float cw0 = 0.016, cwE = max(cw0, fpx * 2.6 * 1.4);
+      float crack = (1.0 - smoothstep(cwE * 0.4, cwE, abs(vnoiseT(cq.x, cq.y) - 0.5))) * min(1.0, cw0 / cwE) * hard;
+      tex *= 1.0 - crack * 0.38 * ak;
+    }
+
+    float yk = yardW * ak;
+    if (yk > 0.01) {
+      // Soot over everything, rust where scrap has lain, grey ash where something was burnt off.
+      base = mix(base, base * vec3(0.66, 0.64, 0.64), yk * 0.55);
+      float rustP = smoothstep(0.58, 0.84, vnoiseT(gwx * 0.85 + 12.0, gwy * 0.85 - 6.0));
+      base = mix(base, base * vec3(1.22, 0.90, 0.74), rustP * 0.35 * yk);
+      float ashP = smoothstep(0.60, 0.86, vnoiseT(gwx * 0.47 - 8.0, gwy * 0.47 + 2.0));
+      base = mix(base, vec3(0.38, 0.37, 0.36), ashP * 0.35 * yk);
+      // Truck tracks: pairs of ruts about a lorry's track apart, running one way over a few tiles and
+      // the other way elsewhere, wandering a little and fading in and out along their length.
+      float ax = vnoiseT(gwx * 0.21 + 40.0, gwy * 0.21 - 17.0);
+      float ew = step(0.5, ax), axK = smoothstep(0.0, 0.12, abs(ax - 0.5));
+      float acr = mix(gwx, gwy, ew), alg = mix(gwy, gwx, ew);
+      float tq = acr * 1.7 + (vnoiseT(alg * 0.8 + 3.0, acr * 0.3) - 0.5) * 0.35;
+      float tc = floor(tq), tf = tq - tc;
+      float lane = step(vn2h(int(tc) * 7 + 3, int(floor(alg * 0.25)) * 3 + int(ew) * 11), 0.45)
+                 * smoothstep(0.35, 0.6, vnoiseT(alg * 0.35 + tc * 1.3, tc * 0.7)) * axK;
+      if (lane > 0.01) {
+        float rw = 0.022, rwE = max(rw, fpx * 1.7 * 1.2);
+        float rd = min(abs(tf - 0.38), abs(tf - 0.62));
+        float rut = exp(-(rd / rwE) * (rd / rwE) * 1.8) * min(1.0, rw / rwE) * lane;
+        float berm = exp(-((rd - rwE * 1.7) / rwE) * ((rd - rwE * 1.7) / rwE) * 2.5) * min(1.0, rw / rwE) * lane;
+        tex *= 1.0 - rut * 0.30 * yk + berm * 0.07 * yk;
+        base = mix(base, base * vec3(0.80, 0.78, 0.78), rut * 0.5 * yk);
+      }
+      // Oil: black pools where machines stood, a dark soaked halo round each, and a thin-film sheen
+      // that only shows at a grazing look. Smooth, so it takes the grain out of the ground under it.
+      // Two noises multiplied, so a pool needs both high: small, scattered stains, not a lake.
+      float on = vnoiseT(gwx * 2.3 + 21.0, gwy * 2.3 - 13.0) * (0.55 + 0.45 * vnoiseT(gwx * 6.1 - 2.0, gwy * 6.1 + 8.0))
+               * smoothstep(0.35, 0.65, vnoiseT(gwx * 0.5 + 5.0, gwy * 0.5 - 2.0));
+      float ob = max(0.012, fpx * 2.3 * 1.5);
+      float oil = smoothstep(0.56 - ob, 0.56 + ob, on) * yk;
+      float soak = smoothstep(0.46, 0.56, on) * yk;
+      base = mix(base, base * 0.62, soak * 0.55);
+      if (oil > 0.001) {
+        float film = vnoiseT(wx * 9.0 + 1.0, wy * 9.0 - 4.0);
+        vec3 irid = 0.5 + 0.5 * cos(6.2832 * (film * 1.6 + vec3(0.0, 0.33, 0.67)));
+        vec3 oc = mix(vec3(0.045, 0.042, 0.040), uHor * 0.55, 0.08 + 0.45 * fres) + irid * 0.06 * fres;
+        base = mix(base, oc, oil * 0.9);
+        tex = mix(tex, shadeW, oil * 0.75);
+      }
+      // Clinker and cinders: specks a few centimetres across, mostly black, some rust, a few pale.
+      // Near to only; past a few metres they are under a pixel.
+      if (fpx < 0.008) {
+        vec2 kc = vec2(wx, wy) * 48.0;
+        ivec2 ki = worldCell(vec2(wx, wy), 48.0);
+        float kh = vn2h(ki.x * 3 + 17, ki.y * 7 - 5);
+        if (kh < 0.14 * yk) {
+          vec2 kf = fract(kc) - 0.5 - (vec2(vn2h(ki.x + 5, ki.y - 9), vn2h(ki.x - 3, ki.y + 11)) - 0.5) * 0.5;
+          float kr = 0.08 + 0.14 * vn2h(ki.x + 31, ki.y + 7), kp = fpx * 48.0;
+          // Lumpy, not round: the radius wobbles with the angle and the speck is squashed along a turn.
+          float ka = vn2h(ki.x - 17, ki.y + 29) * 6.2832;
+          kf = vec2(kf.x * cos(ka) + kf.y * sin(ka), (-kf.x * sin(ka) + kf.y * cos(ka)) * 1.6);
+          kr *= 1.0 + 0.3 * sin(atan(kf.y, kf.x) * 3.0 + ka);
+          float kin = (1.0 - smoothstep(kr - kp, kr + kp, length(kf))) * clamp((0.008 - fpx) / 0.004, 0.0, 1.0);
+          vec3 kcol = kh < 0.03 * yk ? vec3(0.40, 0.19, 0.10) : kh < 0.05 * yk ? vec3(0.56, 0.55, 0.52) : vec3(0.07, 0.065, 0.06);
+          base = mix(base, kcol, kin * 0.6);
+        }
+      }
+    }
   }
 
   // ── TRODDEN GROUND ───────────────────────────────────────────────────────────────────────────
@@ -941,8 +1058,8 @@ void main() {
     if (bits != 0 && detail > 0.2) {
       vec2 lp = fu - tcen;
       // The meander is a warp pinned to the world, so a bend carries across the tile edge.
-      vec2 mq = lp + vec2(vnoise2(gwx * 2.1 + 1.7, gwy * 2.1 - 4.1) - 0.5,
-                          vnoise2(gwx * 2.1 - 6.2, gwy * 2.1 + 2.9) - 0.5) * 0.16;
+      vec2 mq = lp + vec2(vnoiseT(gwx * 2.1 + 1.7, gwy * 2.1 - 4.1) - 0.5,
+                          vnoiseT(gwx * 2.1 - 6.2, gwy * 2.1 + 2.9) - 0.5) * 0.16;
       vec2 hub = (vec2(vn2h(tw.x * 3 + 11, tw.y * 5 + 7), vn2h(tw.x * 7 + 3, tw.y * 11 + 2)) - 0.5) * 0.24;
       // Where a path crosses an edge is hashed off the EDGE, so the tiles either side agree on it.
       vec2 eN = vec2((vn2h(tw.x * 2 + 1, tw.y * 2) - 0.5) * 0.3, -0.5);
@@ -958,7 +1075,7 @@ void main() {
       if ((bits & 4) != 0) dp = min(dp, pathArm(mq, hub, eS, vec2(0.0, 1.0)));
       if ((bits & 8) != 0) dp = min(dp, pathArm(mq, hub, eW, vec2(-1.0, 0.0)));
       if ((bits & 2) != 0) dp = min(dp, pathArm(mq, hub, eE, vec2(1.0, 0.0)));
-      float hw = (0.05 + 0.08 * wOwn) * (0.8 + 0.4 * vnoise2(gwx * 3.7 - 2.0, gwy * 3.7 + 5.0));
+      float hw = (0.05 + 0.08 * wOwn) * (0.8 + 0.4 * vnoiseT(gwx * 3.7 - 2.0, gwy * 3.7 + 5.0));
       // Ink is conserved at range, the rule trackCut and roadCoverage follow: a path thinner than
       // its pixel is drawn faint rather than as a dotted line that crawls. The edge is soft, because
       // a trodden line fades into the ground beside it.
@@ -977,14 +1094,14 @@ void main() {
     }
     // Three octaves, the finest faded at its own wavelength, so the edge of the bare ground is
     // ragged near to rather than airbrushed.
-    float trod = vnoise2(gwx * 1.45 + 5.3, gwy * 1.45 - 2.2) * 0.5 + vnoise2(gwx * 4.6 - 1.0, gwy * 4.6 + 3.0) * 0.3
-               + (vnoise2(gwx * 13.0 + 6.0, gwy * 13.0 - 4.0) - 0.5) * 0.25 * ldet(13.0, fpx, detail) + 0.1;
+    float trod = vnoiseT(gwx * 1.45 + 5.3, gwy * 1.45 - 2.2) * 0.5 + vnoiseT(gwx * 4.6 - 1.0, gwy * 4.6 + 3.0) * 0.3
+               + (vnoiseT(gwx * 13.0 + 6.0, gwy * 13.0 - 4.0) - 0.5) * 0.25 * ldet(13.0, fpx, detail) + 0.1;
     float lvl = 1.02 - wearW * 1.1;
     float band = max(0.03, fpx * 2.5);
     mudW = max(smoothstep(lvl - band, lvl + band, trod), pathW * smoothstep(0.0, 0.2, wOwn)) * landK;
     // Wet in green country and dry in the desert; wetter along a track, in its ruts, and in rain.
     float damp = (0.30 + wearW * 0.35 + pathW * 0.18 + rutW * 0.25) * mix(0.45, 1.0, greenW) + uMud * 0.40;
-    damp = clamp(damp + (vnoise2(gwx * 2.7 + 8.0, gwy * 2.7 - 1.0) - 0.5) * 0.45, 0.0, 1.0);
+    damp = clamp(damp + (vnoiseT(gwx * 2.7 + 8.0, gwy * 2.7 - 1.0) - 0.5) * 0.45, 0.0, 1.0);
     vec3 mudCol = mix(vec3(0.40, 0.33, 0.25), vec3(0.19, 0.15, 0.11), damp);
     // Ash ground stays grey and red clay stays red. The tint takes the SMOOTH blend of the four
     // tiles and only off bare ground: the sharpened one puts a tile-sized step in the mud, and turf
@@ -993,11 +1110,11 @@ void main() {
     mudCol = mix(mudCol, baseSm * 0.85, 0.25 * (1.0 - grassW));
     // Churn: boot-prints and clods, each octave fading at its own wavelength. The hillshade and the
     // field drift stay, as they do under snow: mud buries the turf, not the landform.
-    float ch = (vnoise2(gwx * 9.0 + 4.0, gwy * 9.0 - 2.0) - 0.5) * 0.30 * ldet(9.0, fpx, detail)
-             + (vnoise2(gwx * 23.0, gwy * 23.0) - 0.5) * 0.18 * ldet(23.0, fpx, detail)
-             + (vnoise2(wx * 61.0 - 3.0, wy * 61.0 + 8.0) - 0.5) * 0.16 * ldet(61.0, fpx, 0.0)
-             + (vnoise2(wx * 157.0 + 5.0, wy * 157.0 - 1.0) - 0.5) * 0.14 * ldet(157.0, fpx, 0.0)
-             + (vnoise2(wx * 389.0 - 7.0, wy * 389.0 + 2.0) - 0.5) * 0.12 * ldet(389.0, fpx, 0.0);
+    float ch = (vnoiseT(gwx * 9.0 + 4.0, gwy * 9.0 - 2.0) - 0.5) * 0.30 * ldet(9.0, fpx, detail)
+             + (vnoiseT(gwx * 23.0, gwy * 23.0) - 0.5) * 0.18 * ldet(23.0, fpx, detail)
+             + (vnoiseT(wx * 61.0 - 3.0, wy * 61.0 + 8.0) - 0.5) * 0.16 * ldet(61.0, fpx, 0.0)
+             + (vnoiseT(wx * 157.0 + 5.0, wy * 157.0 - 1.0) - 0.5) * 0.14 * ldet(157.0, fpx, 0.0)
+             + (vnoiseT(wx * 389.0 - 7.0, wy * 389.0 + 2.0) - 0.5) * 0.12 * ldet(389.0, fpx, 0.0);
     // ⚠ The three fine octaves above run on the WINDOW position, not the world one. At a world
     // coordinate near 900 a 32-bit float has no room left for a lattice of several hundred cells a
     // tile, so the grit would come out in steps. It's grain, so the hop when the window recentres
@@ -1019,7 +1136,7 @@ void main() {
     tex = mix(tex, shadeW * macro * (1.0 + ch - rutW * 0.18 + bermW * 0.09 - pathW * 0.05), mudW);
     // Standing water: a few puddles always, many more after rain, more often in a rut.
     if (mudW > 0.02 && wearW > 0.3) {
-      float pf = vnoise2(gwx * 3.1 + 9.1, gwy * 3.1 - 7.7) * 0.7 + vnoise2(gwx * 7.9 - 3.0, gwy * 7.9 + 5.0) * 0.3;
+      float pf = vnoiseT(gwx * 3.1 + 9.1, gwy * 3.1 - 7.7) * 0.7 + vnoiseT(gwx * 7.9 - 3.0, gwy * 7.9 + 5.0) * 0.3;
       float plv = mix(0.80, 0.60, clamp(uMud, 0.0, 1.0)) - rutW * 0.09 - pathW * wOwn * 0.05;
       float pb = max(0.02, fpx * 3.0);
       float pud = smoothstep(plv - pb, plv + pb, pf) * mudW * smoothstep(0.3, 0.6, wearW);
@@ -1036,7 +1153,7 @@ void main() {
     if (uo.b > 0.8 && detail > 0.3) {
       vec2 fc = (vec2(vn2h(tw.x * 5 + 2, tw.y * 3 + 9), vn2h(tw.x * 9 + 4, tw.y * 7 + 1)) - 0.5) * 0.6;
       float fr = 0.05 + 0.04 * vn2h(tw.x + 3, tw.y + 8);
-      float fd = length(fu - tcen - fc) / fr + (vnoise2(gwx * 13.0, gwy * 13.0) - 0.5) * 0.5;
+      float fd = length(fu - tcen - fc) / fr + (vnoiseT(gwx * 13.0, gwy * 13.0) - 0.5) * 0.5;
       float burnt = 1.0 - smoothstep(0.45, 1.0, fd);
       float ashR = smoothstep(0.6, 1.0, fd) * (1.0 - smoothstep(1.0, 1.7, fd));
       base = mix(base, vec3(0.11, 0.10, 0.09), burnt * 0.75);
@@ -1050,7 +1167,7 @@ void main() {
     float lk = clamp(1.8 - d * 0.5, 0.0, 1.0) * landK;
     vec2 lc = vec2(gwx, gwy) * 7.0;
     ivec2 li = ivec2(floor(lc));
-    float heap = smoothstep(0.35, 0.75, vnoise2(gwx * 1.6 + 2.0, gwy * 1.6 - 5.0));
+    float heap = smoothstep(0.35, 0.75, vnoiseT(gwx * 1.6 + 2.0, gwy * 1.6 - 5.0));
     if (lk > 0.0 && vn2h(li.x * 13 + 5, li.y * 17 + 3) < litW * (0.04 + 0.30 * heap)) {
       float h2 = vn2h(li.x + 911, li.y - 377), h3 = vn2h(li.x - 53, li.y + 1201), h4 = vn2h(li.x * 3 - 7, li.y * 5 + 11);
       float an = h2 * 6.2832, ca = cos(an), sa = sin(an);
@@ -1168,13 +1285,13 @@ void main() {
     float deep = clamp((waterW - 0.5) * 2.0, 0.0, 1.0);
     tex *= 1.0 - deep * 0.18;   // shallows near the line stay lighter; open water sits darker
     if (detail > 0.35) {
-      float mott = vnoise2(swx * 0.55 + 11.0, swy * 0.55 - 7.0) - 0.5;
+      float mott = vnoiseT(swx * 0.55 + 11.0, swy * 0.55 - 7.0) - 0.5;
       tex *= 1.0 + mott * 0.12 * detail * deep;   // wind lanes, so open water is not one flat blue
     }
     // Scatter the breaking crests. Foaming every crest above a threshold lands the whitecaps on
     // the swell's own regular spacing, which is a grid of bright dots; a noise mask breaks some
     // and not others, which is what real water does.
-    float foamMask = wv > 0.75 ? clamp(vnoise2(swx * 1.15 + 20.0, swy * 1.15 - 6.0) * 1.7 - 0.4, 0.0, 1.0) : 0.0;
+    float foamMask = wv > 0.75 ? clamp(vnoiseT(swx * 1.15 + 20.0, swy * 1.15 - 6.0) * 1.7 - 0.4, 0.0, 1.0) : 0.0;
     if (wv > 0.78) cr = (wv - 0.78) * 5.0 * waterW * foamMask;
     // ⚠ THE WHITECAP IS MONAHAN'S NOW, THE SAME LAW THE MESH FOLLOWS. uFoamFar is the quantile of
     // THIS field (seaChop, smooth) at the observed coverage for the wind, so the far sea breaks
@@ -1216,13 +1333,13 @@ void main() {
       float bw = 0.14 * (1.0 + 0.8 * uBore);
       float band = clamp(1.0 - abs(waterW - (edge + bw * 0.5)) / bw, 0.0, 1.0);
       float lip = clamp(1.0 - abs(waterW - edge) / 0.018, 0.0, 1.0);
-      float brk = 0.55 + 0.45 * vnoise2(swx * 3.1 + uT * 0.2, swy * 3.1);
+      float brk = 0.55 + 0.45 * vnoiseT(swx * 3.1 + uT * 0.2, swy * 3.1);
       foam = max(band * band * (0.45 + 0.35 * max(0.0, rn) + 0.2 * uBore), lip * 0.95) * brk;
       // The foam line: where the last runs reached, a torn strand of spent foam stays on the wet sand.
       if (uBore > 0.0) {
         float top = 0.56 - reach;
         float line = clamp(1.0 - abs(waterW - (top + 0.012)) / 0.02, 0.0, 1.0);
-        float strand = smoothstep(0.45, 0.8, vnoise2(swx * 7.3, swy * 7.3 + uT * 0.03));
+        float strand = smoothstep(0.45, 0.8, vnoiseT(swx * 7.3, swy * 7.3 + uT * 0.03));
         foam = max(foam, line * strand * 0.6 * uBore);
       }
       // Sand the wash has just run back off is darker and glossy for a moment.
@@ -1260,11 +1377,11 @@ void main() {
       if (wv2 > 0.86) cap = max(cap, (wv2 - 0.86) * 6.0 * nearK * waterW);
     } else {
       // Fine dirt and gravel: two smooth octaves, never hashed squares (see the base material).
-      float n1 = vnoise2(wx * 14.7, wy * 14.7) - 0.5;
-      float n2 = vnoise2(wx * 31.0 + 7.0, wy * 31.0 - 4.0) - 0.5;
+      float n1 = vnoiseT(wx * 14.7, wy * 14.7) - 0.5;
+      float n2 = vnoiseT(wx * 31.0 + 7.0, wy * 31.0 - 4.0) - 0.5;
       tex *= 1.0 + n1 * 0.16 * grit1 + n2 * 0.09 * grit2;
       // And one finer, near to: at a walker's eye the coarser two are a hand's width across.
-      if (uGrain > 0.001) tex *= 1.0 + (vnoise2(wx * 83.0 + 1.0, wy * 83.0 - 3.0) - 0.5) * 0.12 * uGrain * clamp((0.25 - fpx * 83.0) / 0.15, 0.0, 1.0);
+      if (uGrain > 0.001) tex *= 1.0 + (vnoiseT(wx * 83.0 + 1.0, wy * 83.0 - 3.0) - 0.5) * 0.12 * uGrain * clamp((0.25 - fpx * 83.0) / 0.15, 0.0, 1.0);
     }
   }
   // Stones and clods underfoot: a few cells in a hundred hold one, pale or dark, more of them on
@@ -1287,6 +1404,29 @@ void main() {
       float thrown = (1.0 - smoothstep(rr * 0.9, rr * 1.6, length(sf + ld * rr * 0.5))) * (1.0 - st);
       float tone = sh < dens * 0.45 ? 0.08 : -0.16;
       tex *= 1.0 + (st * (tone + 0.32 * face) - thrown * 0.28) * sk * uGrain;
+    }
+  }
+  // Grit between the stones: pebbles a third their size, at your feet only, in a spread of tones
+  // (grey, ochre, a dark one), lit like the stones. Bare ground has a lot of them, a yard more again.
+  if (uGrain > 0.001 && dryW > 0.02 && fpx < 0.006) {
+    vec2 pc = vec2(wx, wy) * 40.0;
+    ivec2 pi = worldCell(vec2(wx, wy), 40.0);
+    float ph = vn2h(pi.x * 11 + 2, pi.y * 5 + 13);
+    float pd = (0.06 + 0.10 * yardW) * dryW;
+    if (ph < pd) {
+      vec2 pf = fract(pc) - 0.5 - (vec2(vn2h(pi.x + 41, pi.y - 7), vn2h(pi.x - 29, pi.y + 3)) - 0.5) * 0.5;
+      float pr = 0.07 + 0.12 * vn2h(pi.x + 9, pi.y + 17), pp = fpx * 40.0;
+      float pa = vn2h(pi.x + 13, pi.y - 41) * 6.2832;
+      pf = vec2(pf.x * cos(pa) + pf.y * sin(pa), (-pf.x * sin(pa) + pf.y * cos(pa)) * 1.4);
+      pr *= 1.0 + 0.25 * sin(atan(pf.y, pf.x) * 2.0 + pa * 3.0);
+      float pin = 1.0 - smoothstep(pr - pp, pr + pp, length(pf));
+      vec2 ld = normalize(lit);
+      float face = dot(pf / pr, ld);
+      float near = clamp((0.006 - fpx) / 0.003, 0.0, 1.0) * uGrain;
+      float pk = vn2h(pi.x - 3, pi.y + 23);
+      vec3 pcol = pk < 0.4 ? vec3(0.52, 0.50, 0.47) : pk < 0.7 ? vec3(0.50, 0.40, 0.26) : vec3(0.16, 0.15, 0.14);
+      base = mix(base, mix(base, pcol, 0.6), pin * 0.6 * near);
+      tex *= 1.0 + pin * 0.22 * face * near;
     }
   }
 
@@ -1337,8 +1477,8 @@ void main() {
     // gives the edge of a patch its ragged shoreline. ⚠ The fine octave is faded with 'detail' like
     // every other high-frequency term in this shader — left in at range it aliases into the same
     // checkerboard the arid ripple is guarded against.
-    float drift = vnoise2(wx * 0.55 + 31.0, wy * 0.55 - 17.0)
-                + (vnoise2(wx * 2.1 - 8.0, wy * 2.1 + 5.0) - 0.5) * 0.45 * detail;
+    float drift = vnoiseT(wx * 0.55 + 31.0, wy * 0.55 - 17.0)
+                + (vnoiseT(wx * 2.1 - 8.0, wy * 2.1 + 5.0) - 0.5) * 0.45 * detail;
     // ⚠ THE LEVEL RUNS PAST BOTH ENDS OF THE FIELD ON PURPOSE. 'drift' spans about 0..1, so a top
     // of 1.05 means a dusting covers genuinely nothing on the exposed ground, and a floor of -0.06
     // means a full fall leaves no bare patches at all. Stopping at 0 and 1 would make the first
@@ -1610,8 +1750,12 @@ const EMPTY_WET = [];
 const MAX_ROAD = 48;
 const ROAD_SEG = new Float32Array(MAX_ROAD * 4);
 
-export function createFloorLayer(gl) {
-  const prog = layerProgram(gl, VERT, FRAG, 'floor');
+// RENDER_TUNE.glNoiseTex 0: the old program, the grain's value noise as the inlined hash (VNOISE_MATH).
+const FRAG_MATH = FRAG.replace('#version 300 es\n', '#version 300 es\n#define VNOISE_MATH\n');
+
+export function createFloorLayer(gl, { noiseTex = true } = {}) {
+  const prog = layerProgram(gl, VERT, noiseTex ? FRAG : FRAG_MATH, 'floor');
+  const vnoiseLoc = noiseTex ? gl.getUniformLocation(prog, 'uVNoise') : null;
 
   const U = (n) => gl.getUniformLocation(prog, n);
   const PL = { propGround: U('uPropGround') };
@@ -1687,6 +1831,7 @@ export function createFloorLayer(gl) {
     gl.uniform1f(loc.linIn, linIn ? 1 : 0);
     setLut(s.n, s.lut0, s.lut1, s.tag, s.lut2, s.lut3);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, t3); gl.uniform1i(loc.lut3, 2);
+    bindValueNoise(gl, vnoiseLoc);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t0); gl.uniform1i(loc.lut0, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t1); gl.uniform1i(loc.lut1, 1);
     // Written every frame, like every other switch here: a uniform keeps its last value.
@@ -1892,7 +2037,7 @@ export function createFloorLayer(gl) {
   // ⚠ BOTH PLANES, because the water mesh needs the SHELTER in uLut1.a as well as the waterness in
   // uLut0.a — and a getter that hands over only the first is a mesh that samples shelter from the
   // tile COLOUR, which is a number between 0 and 1 that varies plausibly and is not shelter.
-  return { draw, get lut() { return t0 ? { tex: t0, tex1: t1, tex2: t2, mh: lutN } : null; } };
+  return { draw, noiseTex, dispose() { gl.deleteProgram(prog); }, get lut() { return t0 ? { tex: t0, tex1: t1, tex2: t2, mh: lutN } : null; } };
 }
 
 declareProgram(VERT, FRAG);

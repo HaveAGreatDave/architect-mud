@@ -74,6 +74,7 @@ seen through the door and not beside it.
 | `monogram`, `handle` | One or two letters on the pull plates; `handle: 's'` a cast S pull on a sliding pair |
 | `leaf`, `bars`, `lite` | A plain door's colour; `bars` makes it a grille; `lite` is the glazed light in the leaf the room shows through: `porthole` (Voltage), `half` (the Shed) or `slot`, the default |
 | `fanlight` | A glazed fan with bars over a hinged pair |
+| `crest` | `solenne`: a glass hololock with the Solenne's sunrise and lettered plate |
 | `runner` | A carpet's colour, out across the pavement with a gilt edge |
 | `dark` | Black behind the doors instead of the lobby, so the step in is a step into the dark the loading veil comes up out of |
 
@@ -101,21 +102,60 @@ the model's doorway. Then run `node scripts/shapes/street-doors.mjs`.
 | `single` | one glass leaf across the opening | as you come up | |
 | `revolving` | four glass wings on a post in a drum of curved glass under a round canopy, turning while you're at it | always passable while near | |
 | `plain` | one painted leaf with a light in it | as you come up | Voltage, the Shed |
-| `grille` | a steel cage that is the door | as you come up | the Cherry Pit |
+| `grille` | a steel cage that is the door | as you come up | the works |
+| `glasslock` | the glass hololock: a sliding pair in bulletproof glass, below | as you come up, unless locked | every glazed shop and lobby door: O'Toole's, Ration Nine, the Solenne |
+
+## The glass hololock (2026-12-06)
+
+Every glazed door that opened (`sliding`, `swing` and `single`) is now a `glasslock`: `streetDoorKind` turns those three
+kinds into it, so content still naming them gets it, and `doorForType` gives it to the people's doors by trade. The
+revolving doors stay as they are. It's the hololock's steel pair made mostly of glass: a steel stile at each jamb, a head
+rail and a kick plate, and five bands of laminated glass in steel rails. Each band ends in a steel tongue with the lock's
+light let into it (red locked, teal not, as `LOCK_HUE` indoors), and the bands step past the middle in turn, the left
+leaf's on the even bands and the right's on the odd, so shut the leaves interleave like fingers. An amber band at hand
+height stands for the steel pair's hazard band. From the street it's `glassLockPair` in `glass/street-doors.js`; inside,
+`slideLeaves` in `gl/room-mesh.js` draws the same pair, and its panes go on the renderer's see-through `doorGlass`
+layer (`setDoorGlass`) so they're glass and slide with the leaves.
+
+`crest: 'solenne'` on the street door (the Solenne's lobby) is the fancy one: black lacquer and gold, the Solenne's
+sunrise etched across the pair (a gilt half sun on a stepped horizon, gilt and frosted rays, a ring) split down the
+seam so each leaf takes its half as it opens, and a gilt plate lettered SOLENNE in place of the amber band.
 
 **A new kind** is a row in `DOOR_KINDS` (`leaves`, `glass`, `auto`, `move`) and, if its `move` is new, a function in
 `street-doors.js` beside `slidingPair`, `hingedGlass`, `paintedLeaf` and `revolving`. Draw every quad through `Q`,
 which projects it onto the leaves' plane, with a `layer` for what stands in front of what. The gate draws every kind
 shut, half and fully open, day and night, with and without the room behind it.
 
+## Seen from any side (2026-12-05)
+
+A door is still decals, but every part of it is now solid:
+
+- **Clipped at the eye, never dropped.** `emitDecoFill` sends a quad only when every corner is in front of the walker's near distance, so a leaf you walked up to or past went whole the moment one corner came by your shoulder. `Q` cuts each quad where it crosses `NEAR_CUT` (`clipNear`) and sends the part in front.
+- **A thickness on everything.** `boxer(pt, sees, Q)` draws a bar in a leaf's own frame as a box: the edges that face the eye, shaded by which way they face, then the face toward the eye. The sliding pair's frames, the mechanical pair, the painted leaf (each piece of wood round its light, so the light has a reveal), its beading, hinge knuckles and lever, the grille's bars and a `fit: 'room'` door's jambs and head are all boxes, so no door goes to a line edge-on.
+- **Glass that reads as glass.** `glassPane` lays two faint sky-lit streaks over a pane, brighter by day, so a clear door shows it's there and stays see-through. A painted leaf's light, the grille's gaps and every glass leaf show the room (or, from inside, the street).
+- **A threshold** under every door: a metal sill plate a couple of centimetres proud, from just inside the leaves to the face of the reveal.
+
+Arriving by the room button now stands you 1.6 m in from the door (`owClearOfDoor` in freelook-view.js), clear of a leaf that swings in.
+
 ## Locked doors
 
 Every street door opens as you come up to it unless the building's front door is locked. `plugins/freelook`
 `doorsWithLocks` marks each door it sends `locked` when `frontDoorOf(facade).lock_state` is `locked`, and `mine` when
-the lock is on a home the player controls (`playerControlsDoor`). A locked door stays shut and holds you. F at it
-sends `unlock <dir> door` when it's yours, after which it opens as you come up; anybody else's F sends the step in
-and the move gate refuses it. The move gate is still what decides who gets through, for players and NPCs alike
-(`ai-behaviour.js`: an NPC passes the front door of the building it lives or works in).
+the lock is on a home the player controls (`playerControlsDoor`), and `hack` and `noun` as roomstage `locksOf` gives
+a door indoors. A locked door stays shut and holds you. The move gate is still what decides who gets through, for
+players and NPCs alike (`ai-behaviour.js`: an NPC passes the front door of the building it lives or works in).
+
+**The same controls as a door inside (2026-12-05).** Stood at a locked street door (`footDoorNear`, F's own test),
+`freelook-view.js streetLock` puts up the card a locked doorway has indoors, its lines from `shared/room-locks.js
+lockActs`: Unlock, and Hack (2) where the lock can be hacked and isn't yours. The prompt reads "F to unlock" as it
+does inside. Each line is the typed verb toward the building (`unlock door south`), which `doorCandidates` resolves
+to the facade's front door. Before this F at somebody else's locked door sent a step for the gate to refuse, and
+there was no Hack outside at all. An unlocked door has no card: you walk in, or F does.
+
+A lock worked by hand (`door.sfx` with `lock` or `unlock`, and `hololock.breached`) sends whoever's on foot within
+the window `freelook_doors`, the window's street doors again with how each lock stands (`plugins/freelook
+streetLockChanged`), so the door you unlocked opens to you at once rather than at your next step. A lock nobody
+touched (closing time, a rent lapsing) waits for the next window, as the Stage's own sweep catches those.
 
 ## People on the street
 

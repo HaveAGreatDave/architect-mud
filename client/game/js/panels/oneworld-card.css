@@ -1,26 +1,44 @@
 /* ONE WORLD · THE CARD (oneworld-card.js): what the piece you're facing offers, walking a building's rooms in GLASS.
    The Room Stage's card (room-stage.css .rs-card) in the text game's theme, at the foot of the street view. */
 .ow-card {
-	position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 5;
-	width: max-content; max-width: min(560px, calc(100% - 32px));
-	padding: 8px 10px; border-radius: 6px; cursor: default; text-align: center;
-	background: color-mix(in srgb, var(--bg) 86%, transparent); color: var(--text); border: 1px solid var(--border);
-	font: 0.8125rem var(--font-mono);
+	position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 5;
+	width: max-content; max-width: min(620px, calc(100% - 32px));
+	display: flex; flex-direction: column; align-items: center; gap: 7px;
+	cursor: default; text-align: center; color: var(--text); font: 0.8125rem var(--font-mono);
+	pointer-events: none;
 }
+.ow-card-in { animation: ow-card-in 0.22s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes ow-card-in { from { opacity: 0; translate: 0 8px; } }
+@media (prefers-reduced-motion: reduce) { .ow-card-in { animation: none; } }
 .ow-card[hidden] { display: none; }
-.ow-card-name { display: block; margin-bottom: 6px; color: var(--accent); font-weight: 600; }
-.ow-card-name:empty { display: none; }
-.ow-card-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.ow-card-acts button {
-	display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border-radius: 4px; cursor: pointer;
-	background: color-mix(in srgb, var(--text) 8%, var(--bg)); color: var(--text); border: 1px solid var(--border); font: inherit;
+/* the name: small caps over the lines, lit like the brackets */
+.ow-card-name {
+	color: color-mix(in srgb, var(--accent) 70%, white); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+	font-size: 0.72rem; text-shadow: 0 0 1px rgba(0, 0, 0, 0.95), 0 1px 3px rgba(0, 0, 0, 0.8), 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.ow-card-acts button:first-child { border-color: var(--accent); }
-.ow-card-acts button:hover { background: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
-.ow-card-acts kbd { font: 0.75rem var(--font-mono); color: var(--accent); }
+.ow-card-name:empty { display: none; }
+.ow-card-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: auto; }
+.ow-card-acts button {
+	display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 3px 12px 3px 4px; border-radius: 999px; cursor: pointer;
+	background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--text);
+	border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); backdrop-filter: blur(3px);
+	font: 600 0.75rem var(--font-mono); letter-spacing: 0.03em;
+	transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+.ow-card-acts button:first-child {
+	border-color: color-mix(in srgb, var(--accent) 75%, white);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 0 8px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.ow-card-acts button:hover { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); border-color: var(--accent); }
+.ow-card-acts kbd {
+	display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 999px;
+	font: 700 0.7rem var(--font-mono); color: var(--bg); background: color-mix(in srgb, var(--accent) 75%, white);
+}
+.ow-card-acts button:not(:first-child) kbd { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* a conversation takes the bottom of the picture */
 body:has(#dialogue-panel.active) .ow-card { display: none; }
-@media (pointer: coarse) { .ow-card-acts kbd { display: none; } }
+@media (pointer: coarse) { .ow-card-acts kbd { display: none; } .ow-card-acts button { padding-left: 12px; } }
 /* the street view's hint ("drag looks, left thumb walks") gives way to the card, as the Stage's tip does to its own */
 .fl-root:has(.ow-card:not([hidden])) .fl-hint { display: none; }
 /* the compact layout's walking ring (freecam.js .fc-ring) takes the bottom left: the card stands above it */

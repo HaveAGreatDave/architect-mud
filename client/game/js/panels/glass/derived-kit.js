@@ -17,13 +17,13 @@ import { shadeOf } from './authored-detail.js';
 // kit's own `push`, so a sign never lands on glazing. See docs/reference/building-shapes.md#face-claims.
 // ⚠ A claim is only what you see through or read (glazing, louvres, shutter, sign); signs may cross
 // canopies, tubes and pipes.
-const FACE_CLAIM = new Set(['windowBay', 'louvreBank', 'shutter', 'signBoard', 'bladePanel', 'neonArt']);
+const FACE_CLAIM = new Set(['windowBay', 'louvreBank', 'shutter', 'signBoard', 'bladePanel', 'neonArt', 'flashWindow']);
 // ── WHAT WOULD BE STANDING IN FRONT OF PAINT ────────────────────────────────────────────────
 // Anything opaque between a wall and the street. Don't merge with `faceClaim`, which asks whether
 // facade is free for a fitting.
 // ⚠ Kerb props (via `pushKerb`, which skips the claim funnel) count here too.
 // ⚠ A `pilaster` rank resolves to its fins, so a piece can be sprayed in a bay between them.
-const PAINT_WALL = new Set(['windowBay', 'louvreBank', 'shutter', 'signBoard', 'bladePanel', 'neonArt', 'canopy',
+const PAINT_WALL = new Set(['windowBay', 'louvreBank', 'shutter', 'signBoard', 'bladePanel', 'neonArt', 'flashWindow', 'canopy',
   'acUnit', 'vent', 'fireEscape', 'balcony', 'ductRun', 'pipe', 'conduit', 'cableRun', 'pilaster',
   'marqueeBand', 'awning', 'tag']);
 const PAINT_KERB = new Set(['binStack', 'vendingMachine', 'streetLamp', 'bollard']);
@@ -345,7 +345,7 @@ const KIT_DECLINE = { meridian: ['signRoof', 'wall', 'pier'],   // 'wall' and 'p
   // These draw their own shopfront, windows or blank front.
   coffee_shop: ['ground', 'wall', 'signRoof', 'stair'],
   taxidermist: ['ground'],
-  tattooist: ['wall'], lending_library: ['wall', 'ground'],
+  tattooist: ['wall', 'signRoof', 'stair'], lending_library: ['wall', 'ground'],
   strip: ['wall', 'signRoof', 'stair'],
   // ⚠ These draw their own door (glass/entrance.js); their lowest box isn't a shop.
   grindhouse: ['ground'], winter_garden: ['ground'],
@@ -429,6 +429,8 @@ const BAY_TRADE = new Set([
 export const NO_AD_TRADE = new Set(['power', 'dynamo', 'dw_turbine', 'trm_charge', 'signalbox', 'damwall',
   'interstack', 'foundry', 'fabrication', 'ff_kiln', 'dw_forge', 'sw_foundry', 'sw_kiln', 'asc_vats',
   'clone', 'refinery', 'fuel_yard', 'ruin', 'shack',
+  // No Regerts' roof is its own neon, nobody else's
+  'tattooist',
   // The rest of the Shingles: nobody rents a wall in Old Coldwater.
   'flophouse', 'soup_kitchen', 'bonesetter', 'shebeen', 'water_seller', 'cornershop',
   // The airfield carries its own terminal boards and nobody else's.

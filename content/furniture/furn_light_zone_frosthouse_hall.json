@@ -1,0 +1,11 @@
+{
+  "description": "Caged lamps along the roof beams, white, with frost on the cages.",
+  "flags": {},
+  "id": "furn_light_zone_frosthouse_hall",
+  "light_type": "overhead",
+  "lumen_output": 7000,
+  "name": "the hall lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_frosthouse_hall"
+}

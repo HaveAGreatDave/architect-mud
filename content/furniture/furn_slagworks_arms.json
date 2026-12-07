@@ -1,0 +1,29 @@
+{
+  "description": "Jointed arms along the conveyor that lift the ingots off and stack them. One stops now and then, and somebody hits it with a bar.",
+  "flags": {
+    "aliases": [
+      "arms",
+      "robot arms",
+      "robots",
+      "conveyor",
+      "line"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.8,
+        0.9,
+        1.9
+      ],
+      "form": "manifold"
+    },
+    "spot": {
+      "along": 10,
+      "wall": "right"
+    }
+  },
+  "id": "furn_slagworks_arms",
+  "name": "the robot arms",
+  "object_type": "decoration",
+  "zone_id": "zone_slagworks_line"
+}

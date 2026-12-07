@@ -142,7 +142,7 @@
   "hp": 40,
   "hp_max": 40,
   "home_zone": "zone_regerts_room",
-  "work_zone_id": "zone_regerts_room",
+  "work_zone_id": "zone_regerts_stair",
   "vendor_shop_name": "No Regerts",
   "vendor_restock_rate": 3,
   "vendor_stock_size": 10,
@@ -212,26 +212,26 @@
     ],
     "personality": "vendor"
   },
-  "description": "A woman in her thirties with both forearms worked from wrist to elbow and a room so clean it surprises everybody who climbs the stairs expecting otherwise. She is unhurried, undramatic, and completely uninterested in talking anybody into anything. Her single professional vanity is the autoclave log, which she will show you before she will show you a design, and which she has never once been asked to see.",
+  "description": "A woman in her thirties with both forearms worked from wrist to elbow, behind a counter in a shop that's filthier than she is. She is unhurried and easy to talk to, and she'll do whatever you came in for once you've had a look at it on yourself. Her one vanity is the autoclave log upstairs, which she'll show you before she starts and which nobody has ever asked to see.",
   "chitchat": [
     "Prudhoe writes a line in the autoclave log and puts the pen back in the same place.",
     "She snaps a fresh sheet of paper down the chair and tucks it under at both ends.",
     "\"Sit down and look at it in the mirror first. I'll wait. I've got all afternoon and you've got the rest of your life.\"",
     "She wipes down the counter, the tray arm and the lamp stand, in that order, which is always the order.",
-    "\"That's a nice idea for a drawing. It's a bad idea for an arm. They're different things.\"",
     "She peels a glove off inside out and drops it without looking at the bin.",
-    "\"Come back Thursday sober and if you still want it Thursday you can have it Thursday.\"",
     "She holds a stencil against somebody's shoulder, steps back, and moves it half an inch.",
-    "\"I don't do faces and I don't do hands and I'll tell you why if you're going to be difficult about it.\"",
     "The machine starts, runs for eleven seconds, and stops. Nobody in the room says anything.",
     "\"Thin layer, twice a day. If it's weeping on Friday that's normal. If it's hot, that's me and you come back.\"",
     "She looks at somebody's existing work for a while and says, eventually, \"whoever did that knew what they were doing.\"",
-    "She checks the date on an ink bottle, puts it back, and takes a different one."
+    "She checks the date on an ink bottle, puts it back, and takes a different one.",
+    "\"Walk-ins welcome. Sit down, I'll show you it on you first.\"",
+    "She turns the binder on the counter round to face whoever just came in.",
+    "\"If you're stood there choosing, sit down and choose. The chair's for that.\""
   ],
   "dialogue_tree": {
     "bye": {
       "options": [],
-      "text": "\"Thin layer. Twice a day. Go on.\""
+      "text": "\"Have a look. Shout when you want the chair.\""
     },
     "clean": {
       "options": [
@@ -290,6 +290,10 @@
     "root": {
       "options": [
         {
+          "label": "I want a tattoo.",
+          "next": "ink"
+        },
+        {
           "label": "Flash, ink, salve.",
           "next": "__shop__"
         },
@@ -310,19 +314,25 @@
           "next": "gossip"
         },
         {
-          "actions": [],
-          "conditions": [],
-          "enabled": true,
-          "label": "Just looking at the stairs.",
+          "label": "Just looking.",
           "next": "bye"
         }
       ],
-      "text": "\"Sit down if you want, the chair's clean.\" She is wiping something that is already wiped. \"Half up front on anything over an hour. Not about the money. It is about people turning up.\"",
+      "text": "\"What are we doing today?\" She pulls a binder across the counter and turns it round to face you. \"Pick off the wall or out of the book, sit in the chair, and I'll put it on you so you can see it before you pay.\"",
       "text_by_relation": {
         "familiar": "She has a stencil on the counter already, and it is the one you have been thinking about and have not said out loud.\n\n\"I drew it Tuesday,\" she says. \"If you hate it I'll put it on the stairs and nobody will ever know it was for you.\"",
-        "first": "A woman in black looks up from a counter she is wiping and does not stop wiping it.\n\n\"Nell Prudhoe.\" She nods at the chair. \"Sit down, look at whatever you're thinking about in that mirror, and take as long as you like. I am not going to talk you into anything, today or ever.\"\n\nShe puts the cloth down and picks up a log book.\n\n\"Before anything else: this is the autoclave log. Have a read. Nobody ever does and everybody should.\"",
-        "known": "\"You're back.\" She is already looking at the arm rather than the face. \"That's healed well. Sit down.\""
+        "first": "A woman in black looks up from the counter and pushes a binder of flash towards you before you've said anything.\n\n\"Nell. Come in, you're letting the noise in.\" She nods at the black chair under the lamp. \"Have a look round the walls, then sit there and I'll show you anything you like on you before you pay for it. Walk-ins are fine. Sixty a piece, cash.\"",
+        "known": "\"You're back.\" She's already looking at your arm rather than your face. \"That's healed well. What are we adding?\""
       }
+    },
+    "ink": {
+      "text": "\"Good.\" She snaps a fresh sheet of paper down the walk-in chair. \"Sit down and use the chair: the book comes up and you can try anything on, anywhere, any ink, and turn round to look at it. Nothing's paid until you say so.\"\n\nShe pulls on a pair of black gloves.\n\n\"Sixty a piece. If you want the quiet room, it's up the stairs.\"",
+      "options": [
+        {
+          "label": "Back.",
+          "next": "root"
+        }
+      ]
     }
   }
 }

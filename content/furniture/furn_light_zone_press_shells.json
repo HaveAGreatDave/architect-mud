@@ -1,0 +1,11 @@
+{
+  "description": "Strip lights over the presses, one of them hanging by a single chain.",
+  "flags": {},
+  "id": "furn_light_zone_press_shells",
+  "light_type": "overhead",
+  "lumen_output": 4000,
+  "name": "the line lights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_press_shells"
+}

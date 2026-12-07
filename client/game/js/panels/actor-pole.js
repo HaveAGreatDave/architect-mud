@@ -58,6 +58,8 @@ const GRID = 0.03;
 const TURN_MAX = 0.35;
 const BEND_ONLY = 0.03;  // metres a trunk can be bent off the pole; past it, the hips move it off too   // radians a joint turns in one pass of the fit   // the cloud's spacing: about a point every two centimetres of her
 const BAND = 0.05;    // the heights a part is measured over, separately
+// how far off the pole a part the clip means to have on it is drawn in from (more of her reaches it: 2026-12-06)
+const TOUCH_REACH = 0.18;
 
 // ── The cloud: her surface as points, from a built figure (figure.js buildFigure), kept per figure ──────────────
 const _clouds = new WeakMap();
@@ -160,7 +162,7 @@ export function poleSolver(K) {
   const S_PTS = new Float32Array(4096 * 3), S_NRM = new Float32Array(4096 * 3);
   // (a bone whose line is further from the pole's axis than its flesh is thick, and the reach a touch is drawn in
   // from, can't have any of her near it: its points aren't skinned that pass. Most of her, most of the time.)
-  const REACH = BONES.map(([n]) => (THICK[PART_OF[n]] || 0.16) + 0.05), REACH_TOUCH = 0.13, far = new Uint8Array(BONES.length), childOf = BONES.map((_, i) => BONES.findIndex((b) => b[1] === i));
+  const REACH = BONES.map(([n]) => (THICK[PART_OF[n]] || 0.16) + 0.05), REACH_TOUCH = 0.2, far = new Uint8Array(BONES.length), childOf = BONES.map((_, i) => BONES.findIndex((b) => b[1] === i));
   function measure(P, C, pole, touch = null) {
     const W = fk(P), S = skin(W), n = Math.min(C.n, 4096);
     for (let b = 0; b < BONES.length; b++) {
@@ -288,7 +290,7 @@ export function poleSolver(K) {
     // First the parts she means to have on it are drawn in, most of the way and no further than pressing it; then
     // everything's cleared, those parts included, to no deeper than PRESS. Done in one go, a part drawn in dragged its
     // neighbours in after it and the passes fought each other: she ended deeper in than she started.
-    if (touch) for (let pass = 0; pass < 3; pass++) {
+    if (touch) for (let pass = 0; pass < 4; pass++) {
       M = measure(P, C, pole, touch);
       let moved = false;
       for (const part of POLE_PARTS) {
@@ -296,8 +298,8 @@ export function poleSolver(K) {
         if (!(want > 0) || !m) continue;
         if ((part === 'armL' && hold.L) || (part === 'armR' && hold.R)) continue;
         const gap = m.sd - limit;
-        if (gap < 0.003 || gap > 0.12) continue;
-        move(P, part, -gap * want * 0.8, m.dir, m.at);
+        if (gap < 0.003 || gap > TOUCH_REACH) continue;
+        move(P, part, -gap * Math.min(1, want) * 0.9, m.dir, m.at);
         moved = true;
         if (part === 'hips') break;
       }

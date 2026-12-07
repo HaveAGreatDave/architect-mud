@@ -1,4 +1,5 @@
 import { sendCmdSilent } from '../net.js';
+import { state } from '../state.js';
 import { HAIR_STYLE_NAMES, MIS_TUNE, BODY_TUNE, TUNE_MIN, TUNE_MAX } from '../../../shared/morphex-catalog.js';
 import { playerFigure, lookOfPlayer } from '../../../shared/player-figure.js';
 
@@ -118,6 +119,8 @@ function _sectionHeader(text) {
 
 function _render(d) {
   const sex       = d.biological_sex || 'male';
+  // kept on the client's player too, so your own voice (npc-bubbles.js selfSaid) follows a change made here
+  if (state.player && d.biological_sex) state.player.biological_sex = d.biological_sex;
   const isMis     = d.mis_active;
   const app       = d.appearance_data || {};
   const sexuality = d.sexuality || 'Male';

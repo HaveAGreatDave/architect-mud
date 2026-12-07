@@ -20,6 +20,7 @@ is bound to it.
 - `freelook close` — put it away. (The view's own <kbd>O</kbd> and ✕ fire this.)
 - `telescope` — put your eye to the vantage in this room. Not staff-gated; see below.
 - `telescope close` — step back. (Also fired by the view's <kbd>O</kbd> and ✕.)
+- `telescope release` — the client's own: it took the telescope inside the room you're walking in GLASS, so the viewer row goes and nothing is sent.
 
 Staff only: `admin`, `dev`, `builder`, `designer` — the same roster `fireworks` takes, and
 deliberately wider than the helm console's `admin`, because the helm steers a boat and this looks at
@@ -199,6 +200,13 @@ chart brings its own catalogue and places it through the last frame's sky camera
 more over the horizon, and in front of you; by day the chart says to come back after dark.
 The chart isn't the telescope's alone: C held in the free camera, or K on foot (where C crouches), lays
 it over any outdoor view. Indoors it stays off (the server's indoor/outdoor reckoning, so the sky deck is out).
+
+**In a room you're walking in GLASS** the telescope is taken in that view (`owScope` in freelook-view.js), not a
+second view over the tile: the server sends the fitting's id (`fid`), your eye goes to its eyepiece, WASD does nothing,
+there's no orbit, and O or ✕ steps back into the room. Where you look is where the tube points (the piece's `aim`, drawn
+by the `telescope` form in gl/room-decor.js), so V's view from behind shows you at it, pointing it. The aim is the
+client's own and isn't sent to anybody else. Anywhere else, a vantage with no mount and no `eye` is stood on its floor
+(`storey`, reckoned as roomstage's `storeyOf`) with a leash it can't step off; it never falls back to the flying camera.
 
 **A telescope proper** (`scope` on the wire: `stars`, `scope: true` in the flag, or "telescope"/"refractor"
 in its label or name) looks through a round eyepiece (`.fl-scope` in styles.css), has a long lens

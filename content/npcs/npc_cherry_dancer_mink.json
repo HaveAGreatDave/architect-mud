@@ -131,7 +131,7 @@
     }
   },
   "chitchat": [],
-  "description": "Closes the club most nights. Slow and heavy-lidded on the pole, all hips. Takes the last bus home with her heels in a carrier bag and her trainers on.",
+  "description": "Would close the club every night if the rota let her. Slow and heavy-lidded on the pole, all hips. Takes the last bus home with her heels in a carrier bag and her trainers on.",
   "dialogue_tree": {},
   "faction": null,
   "flags": {
@@ -154,6 +154,11 @@
         78
       ],
       "scarf": false,
+      "shirt": [
+        110,
+        80,
+        60
+      ],
       "shoes": [
         20,
         20,
@@ -163,85 +168,11 @@
         110,
         80,
         60
-      ],
-      "shirt": [
-        110,
-        80,
-        60
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
     "mis_willing": true,
-    "personality": "stripper",
-    "stripper": true,
     "parley": {
-      "topics": {
-        "club": [
-          "club",
-          "this place",
-          "cherry pit",
-          "the pit",
-          "the cherry"
-        ],
-        "closing": [
-          "closing",
-          "close",
-          "last",
-          "end of night"
-        ],
-        "home": [
-          "bus",
-          "home",
-          "trainers",
-          "heels"
-        ]
-      },
-      "react": {
-        "greet": {
-          "stranger": [
-            "Mm. Hey."
-          ],
-          "familiar": [
-            "{name}! Hey."
-          ],
-          "hostile": [
-            "*turns away.* Not you."
-          ]
-        },
-        "farewell": {
-          "stranger": [
-            "See you, then."
-          ],
-          "familiar": [
-            "Night, {name}. Come back."
-          ]
-        },
-        "thank": [
-          "Course."
-        ],
-        "ask_about:club": [
-          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
-        ],
-        "flirt": [
-          "*smiles.* That's sweet. It still costs.",
-          "Tip first, then flirt."
-        ],
-        "insult": [
-          "Wow. Deacon's right there, you know."
-        ],
-        "ask_feeling": [
-          "Sleepy. I'm always sleepy."
-        ],
-        "ask_about:closing": [
-          "I close most nights. Somebody has to be last on."
-        ],
-        "ask_about:home": [
-          "Last bus home. Heels in a carrier bag, trainers on. Glamorous."
-        ]
-      },
-      "deflect": [
-        "*leans in.* Sorry, the music. Say again?"
-      ],
       "circle": [
         "npc_cherry_bartender",
         "npc_cherry_bouncer",
@@ -253,8 +184,77 @@
         "npc_cherry_dancer_nova",
         "npc_cherry_dancer_opal",
         "npc_cherry_dancer_peaches"
-      ]
+      ],
+      "deflect": [
+        "*leans in.* Sorry, the music. Say again?"
+      ],
+      "react": {
+        "ask_about:closing": [
+          "I close most nights. Somebody has to be last on."
+        ],
+        "ask_about:club": [
+          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
+        ],
+        "ask_about:home": [
+          "Last bus home. Heels in a carrier bag, trainers on. Glamorous."
+        ],
+        "ask_feeling": [
+          "Sleepy. I'm always sleepy."
+        ],
+        "farewell": {
+          "familiar": [
+            "Night, {name}. Come back."
+          ],
+          "stranger": [
+            "See you, then."
+          ]
+        },
+        "flirt": [
+          "*smiles.* That's sweet. It still costs.",
+          "Tip first, then flirt."
+        ],
+        "greet": {
+          "familiar": [
+            "{name}! Hey."
+          ],
+          "hostile": [
+            "*turns away.* Not you."
+          ],
+          "stranger": [
+            "Mm. Hey."
+          ]
+        },
+        "insult": [
+          "Wow. Deacon's right there, you know."
+        ],
+        "thank": [
+          "Course."
+        ]
+      },
+      "topics": {
+        "closing": [
+          "closing",
+          "close",
+          "last",
+          "end of night"
+        ],
+        "club": [
+          "club",
+          "this place",
+          "cherry pit",
+          "the pit",
+          "the cherry"
+        ],
+        "home": [
+          "bus",
+          "home",
+          "trainers",
+          "heels"
+        ]
+      }
     },
+    "personality": "stripper",
+    "stripper": true,
     "work_variant": 8
   },
   "home_activities": [],
@@ -269,46 +269,40 @@
   "vendor_inventory": [],
   "vendor_restock_rate": 1,
   "vendor_schedule": {
-    "mon": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "tue": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "wed": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
-    "thu": [
-      {
-        "from": 0,
-        "to": 4
-      }
-    ],
     "fri": [
       {
-        "from": 0,
-        "to": 4
+        "from": 1,
+        "to": 6
+      }
+    ],
+    "mon": [
+      {
+        "from": 14,
+        "to": 20
       }
     ],
     "sat": [
       {
-        "from": 0,
-        "to": 4
+        "from": 20,
+        "to": 1
       }
     ],
     "sun": [
       {
-        "from": 0,
-        "to": 4
+        "from": 20,
+        "to": 1
+      }
+    ],
+    "thu": [
+      {
+        "from": 14,
+        "to": 20
+      }
+    ],
+    "wed": [
+      {
+        "from": 20,
+        "to": 1
       }
     ]
   },

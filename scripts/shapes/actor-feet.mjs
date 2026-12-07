@@ -15,7 +15,7 @@
 //   node scripts/shapes/actor-feet.mjs --report   # every clip's numbers
 //
 // No DOM, no GL: it poses the clips with actorSkinAt, as the room does.
-import { actorSkinAt, ACTOR_ROOM_CLIPS, ACTOR_CLIPS } from '../../client/game/js/panels/actor3d.js';
+import { actorSkinAt, actorClipFace, ACTOR_ROOM_CLIPS, ACTOR_CLIPS } from '../../client/game/js/panels/actor3d.js';
 import { FIGURE_BONES, figureSole } from '../../client/game/js/panels/figure.js';
 
 const REPORT = process.argv.includes('--report');
@@ -34,12 +34,18 @@ const LIFTS = {
   jump: 'hopping on the spot, both feet off the floor half a beat at a time',
   poleLean: 'the right leg is hooked round the pole',
   poleHug: 'the left leg comes up and wraps the pole',
+  poleWalk: 'walking round the pole, a step every two beats',
+  poleSpin: 'swung off the floor and round the pole, the knees up',
+  poleChair: 'sat in the air going round the pole',
+  poleClimb: 'climbed up the pole, the legs round it',
+  poleInvert: 'upside down on the pole, the legs up it',
   stumble: 'the right foot catches and comes up',
   coldStamp: 'stamping, each foot straight up and down',
   vatFloat: 'floating in the vat',
   sprawl: 'sprawled on the floor, the legs out',
   leanSmoke: 'leaning on a wall, the left foot up flat on it behind',
   dealerLean: 'leaning on a wall, the left foot up flat on it behind, its heel tapping',
+  wireSparkLean: 'leaning on a wall as dealerLean does, the left foot up flat on it behind, while the hands touch the leads together',
 };
 // Not standing on the soles: seated, lying (sunbathing too), swimming, the walks, which have their own gates (actors.mjs,
 // gaits.mjs), and an enemy's fall (plugins/streetfoes), which goes from its feet to its back and slides them doing it.
@@ -69,6 +75,8 @@ for (const c of [...ACTOR_ROOM_CLIPS, ...ACTOR_CLIPS]) {
     if (S.some((m) => m.some((v) => !Number.isFinite(v)))) { problems.push(`${c.name}: a NaN at phase ${(i / N).toFixed(2)}`); break; }
     for (const s of ['L', 'R']) o[s] = pts[s].map(({ q, bone }) => xf(S[bone], q));
     o.drop = Math.min(...o.L.map((p) => p[1]), ...o.R.map((p) => p[1]));
+    // a clip that leaves the floor says how high (its face's `air`), and the room stands her that far up: gl/room-people.js
+    o.drop -= actorClipFace(c.name, i / N)?.air || 0;
     fr.push(o);
   }
   if (fr.length <= N) continue;

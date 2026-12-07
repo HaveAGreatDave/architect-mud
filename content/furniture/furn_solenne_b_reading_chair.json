@@ -7,7 +7,15 @@
     "look": {
       "arche": "seat",
       "form": "office"
-    }
+    },
+    "spot": {
+      "at": [
+        -1.25,
+        1.58
+      ],
+      "turn": 90
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

@@ -1274,7 +1274,7 @@ async function execAction(node, entity, ctx) {
           target.hp = Math.max(0, target.hp - result.damage);
           // Coalesced into the 1s flushDirtyResources batch; a per-hit UPDATE could land a stale hp.
           target._resDirty = true;
-          broadcast(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
+          broadcast(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, dmg: result.damage ?? null, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
           if (target.hp <= 0) {
             const { handlePlayerDeath } = await import('./gameLoop.js');
             await handlePlayerDeath(target, entity);

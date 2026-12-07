@@ -883,6 +883,10 @@ export function createDirector(W, opts = {}) {
 
     function nextLeg() {
       if (D.beat !== B) return;
+      // (the touch before the shot: the camera starts bringing the net in now. Cued only at the
+      // shot leg, a pass that reached the shooter late left the camera 0.7 s to widen for a
+      // shot from the point, and the net was out of frame as it went.)
+      if (li >= nodes.length - 3 && W.cam.net == null) W.cam.net = netX;
       // nothing is played until he actually has it: a pass on its way to him he takes as it
       // comes, and anything else he goes and gets
       if (pk.carrier !== cur) { if (pk.home !== cur && pk.target !== cur) W.collect(cur); leg = { kind: 'fetch', t: 0 }; return; }
@@ -3167,6 +3171,10 @@ export function createDirector(W, opts = {}) {
     land(B);
     const ref = W.officials[1], g = W.goalie[ben];
     D.delayed = { off, ben, g };
+    // (the between-plays game keeps the puck off them until the whistle: sim.js W.armUp. The arm
+    // only goes up on a side without the puck, so one of theirs carrying it here loses it.)
+    W.armUp = off;
+    if (pk.carrier && pk.carrier.side === off && !pk.carrier.scripted && !W.puckScripted) W.loose((pk.carrier.vx || 0) * 0.4, (pk.carrier.vy || 0) * 0.4, 0);
     commitFoul(p, off, ben);
     D.tasks.push({
       bodies: [],
@@ -3247,7 +3255,7 @@ export function createDirector(W, opts = {}) {
   function endDelayed() {
     const d = D.delayed;
     if (!d) return;
-    D.delayed = null;
+    D.delayed = null; W.armUp = null;
     const g = d.g;
     if (!g || g.dead) return;
     if (W.pulled[d.ben]) {
@@ -3544,7 +3552,7 @@ export function createDirector(W, opts = {}) {
     // anybody still on his way off turns round
     for (const k of D.tasks) if (k.leave) for (const b of k.bodies) b.scripted = false;
     D.tasks = D.tasks.filter((k) => !k.leave);
-    W.pulled.a = W.pulled.h = false;
+    W.pulled.a = W.pulled.h = false; W.armUp = null;
     for (const side of ['a', 'h']) {
       W.team[side].forEach((b) => { if (b.slot < 5 && !b.active && !busyBody(b)) { fresh(b); b.active = true; overBoards(b, RL / 2 + (side === 'a' ? -1 : 1) * (12 + b.slot * 5)); } });
       const g = W.goalie[side];

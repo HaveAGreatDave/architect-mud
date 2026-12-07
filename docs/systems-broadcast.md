@@ -902,6 +902,41 @@ Curtain Call at 13:00 and the Coldwater Cup at 20:00. The next season starts at 
   it isn't held, or it's held and its content has ended (`magazineFinished`). A featured script
   (KSAB-TV's own row) still parks or rolls its recap reel; only the slate gives way. The desk is
   voice-over over cards, not the 3-D desk set: that needs a desk sequence of its own.
+- **The highlight shows** (`assembleHighlightShows`, [sports/highlight-show.js](../plugins/broadcast/sports/highlight-show.js)).
+  When a sport has a `media_graphics` row of type `magazine`, the desk above is that league's own
+  studio show instead: **Dead Reckoning** for Deadball (Chip Vega and Dusty Merriman) and **The Sin
+  Bin** for Cluster Puck (Tug Brennan and Rennie Gault), back to back on the loop, the sport whose
+  game finished last first. The programme name follows whichever is on (`highlightShowAt`). Each
+  show runs as long as its content: the open, every finished game today (yesterday's when none has
+  finished yet) with its final card and up to four replays (the booth cuts and the play that
+  decided it, `replaysOf`), then the table, the leaders, the season's storylines and a guest in an
+  order of the day's own, the next three games of its sport with the season series and a pick,
+  and the sign-off. The guest is one of the desk reporters (`guests`), a former player
+  (`formers`, content only) or the day's best player on the line from the room.
+  - **Storylines** (`seasonStorylines`) are worked out from the season's results every time, never
+    stored: a winning or losing streak of three or more, a surge or a slide over the last five, a
+    title race, a runaway leader, the basement, a rivalry (two or more meetings kept close or
+    split) and a recent upset. They move with the results, so the show tells them all month.
+  - **The booth uses them during games** (`boothSegments`, built by `boothSegmentsFor` and handed
+    to both narrators as `booth`). Before the first pitch or the drop: the storyline about tonight's
+    clubs with its card, and the league leader if he's playing. In the breaks, round the league:
+    the day's earlier finals of the same sport with their cards, another club's storyline and the
+    next game with its series. Cluster Puck splits that over its two intermissions; Deadball's
+    stretch takes both. At the end, what tonight did to the story (a streak extended or ended, the
+    season series, a result between the top two) and a plug for the show. Lines are the show's
+    `booth.*` pools; a co-host turn is the analyst's. A Cup or Curtain Call night skips the end
+    lines, since the celebration has the air.
+  - **Every line is content.** The row's `pools` are threads of `[role, text]` turns (`h` host,
+    `c` co-host, `g` guest), picked off a stream seeded by the day and the finished set, so two
+    nights differ. A missing pool drops its segment. Edit the lines in
+    [build-highlight-shows.mjs](../scripts/content/build-highlight-shows.mjs) and run it, then
+    `content:import`. `tidy` makes one of anything singular and capitalises each sentence.
+  - **The cards** are `sportsfx` of kind `show`, a `page` each (open, final, replay, table,
+    leaders, story, guest, matchup, close), drawn by [tv-showcard.js](../client/game/js/panels/tv-showcard.js)
+    in the show's colour with the line along the bottom. A replay is a play diagram, not footage:
+    the rink with the puck's path, the fight or the hit, or the diamond with the ball's flight and
+    the runners, seeded by the man and the moment so every set draws the same one. On the
+    `textgames` rung each card is characters.
 - `sports.game` fires once per game however many channels carry it, keyed by broadcast and
   slot. A park's lights follow the game being played there, not the channel.
 - **The grounds' picture** (phase 4a). The game is played whether or not it's filmed; what

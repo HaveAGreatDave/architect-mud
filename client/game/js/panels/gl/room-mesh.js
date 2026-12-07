@@ -28,6 +28,7 @@ import { paintCupRoll } from './room-cup.js';
 import { drawDecor, drawDecorForm, liftPortal, drawBalconyDress, drawVatTubes } from './room-decor.js';
 import { legend, legendWidth } from '../../../../shared/legend-font.js';
 import { drawFitting, baseRun, STONE, FITTED_FORMS, stockOf, shelfKeep, STOCK } from './room-fittings.js';
+import { stagesRig, drawFins } from './room-club.js';
 import { paintDesktop, paintOvenClock } from './room-screens.js';
 import { paintBoothTexture } from './booth-mesh.js';
 import { drawEnvPanel } from './room-envctl.js';
@@ -38,7 +39,7 @@ export { FITTED_FORMS };
 // once across itself, so it has no repeat.
 export const ROOM_TEXTURES = Object.freeze({ roomPlant: 2.4, roomPlantCeiling: 2.4, roomPanel: 2.4, roomBoards: 1.8, roomPlaster: 3.6, roomCeiling: 2.4, roomWeave: 0.45, roomSteel: 0.9,
   roomWood: 1.1, roomConcrete: 1.6, roomTile: 0.9, roomCanvas: 0.8, roomTicking: 0.6, roomOak: 1.15, roomPlasterFine: 3.0, roomStone: 2.0, roomMarble: 2.4, roomTerrazzo: 1.4, roomWool: 0.7, roomFacade: 3.4, roomBrick: 1.3,
-  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2 });
+  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2, roomNoir: 2.0, roomTufted: 1.2, roomCoffer: 1.6 });
 export const ROOM_RUG = 'roomRug';
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE, EMISSIVE } = MAT;
@@ -189,7 +190,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const tone = spec.tone || {}, accent = tone.accent || null;
   const wallC = tone.wall || (club ? '#3a2830' : wall0), trim = tone.trim || (club ? '#141216' : trim0);
   const win = spec.window || [-0.8, 0.8, 0.9, 2.2], door = spec.door || [hu - 1.3, hu - 0.4], DH = Math.min(2.05, H - 0.3); // one height for every room, or a fine room's doorway shows its plain neighbour's wall above the other's
-  const plaster = { t: spec.ground === 'plant' ? 'roomPanel' : fine ? 'roomPlasterFine' : 'roomPlaster', c: wallC };
+  const plaster = { t: spec.cover?.wall === 'tufted' ? 'roomTufted' : spec.ground === 'plant' ? 'roomPanel' : fine ? 'roomPlasterFine' : 'roomPlaster', c: wallC };
   // the building's outside, where a balcony shows it (outsideOf)
   const balOut = spec.balcony ? outsideOf(facade, fine) : null;
   // a copy: a door's glass transom is added to it below, and the spec is built from again and again
@@ -206,8 +207,8 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const bay = spec.bay === 'truck';
   // the floor: boards, run from the window to the door, or stone; cut round a pit when there's one
   if (!bay) {
-    const pit = spec.pit, key = spec.ground === 'plant' ? 'roomPlant' : spec.ground === 'marble' ? 'roomMarble' : spec.ground === 'terrazzo' ? 'roomTerrazzo' : spec.ground === 'tile' ? 'roomTile' : spec.ground === 'concrete' ? 'roomConcrete' : spec.ground === 'teak' ? 'roomTeak' : spec.ground === 'stone' || spec.ground === 'rubber' ? 'roomStone' : fine ? 'roomOak' : 'roomBoards', t = ROOM_TEXTURES[key];
-    const tint = spec.ground === 'plant' ? '#ffffff' : spec.ground === 'stone' ? PALE_STONE : spec.ground === 'rubber' ? '#33363a' : spec.ground === 'concrete' ? '#8a8c8a' : spec.ground === 'tile' ? '#eef0ee' : (/^#[0-9a-f]{6}$/i.test(spec.tone?.floor || '') ? spec.tone.floor : '#ffffff'), marble = spec.ground === 'marble' || spec.ground === 'terrazzo';
+    const pit = spec.pit, key = spec.ground === 'plant' ? 'roomPlant' : spec.ground === 'marble' ? 'roomMarble' : spec.ground === 'noir' ? 'roomNoir' : spec.ground === 'terrazzo' ? 'roomTerrazzo' : spec.ground === 'tile' ? 'roomTile' : spec.ground === 'concrete' ? 'roomConcrete' : spec.ground === 'teak' ? 'roomTeak' : spec.ground === 'stone' || spec.ground === 'rubber' ? 'roomStone' : fine ? 'roomOak' : 'roomBoards', t = ROOM_TEXTURES[key];
+    const tint = spec.ground === 'plant' ? '#ffffff' : spec.ground === 'stone' ? PALE_STONE : spec.ground === 'rubber' ? '#33363a' : spec.ground === 'concrete' ? '#8a8c8a' : spec.ground === 'tile' ? '#eef0ee' : (/^#[0-9a-f]{6}$/i.test(spec.tone?.floor || '') ? spec.tone.floor : '#ffffff'), marble = spec.ground === 'marble' || spec.ground === 'terrazzo' || spec.ground === 'noir';
     // a wet floor (spec.wet) is darker by the water on it and as glossy as glaze, whatever it's made of
     const wetK = spec.wet ? 0.6 : 1;
     const layQ = (ps) => quad(TB(key), ps, [0, 1, 0], C(tint, (spec.ground === 'stone' ? 1.15 : marble ? 1.05 : 0.95) * wetK), marble || spec.wet ? GLOSS : fine ? SATIN : E, ps.map((q) => [q[1] / t, q[0] / t]));
@@ -254,7 +255,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   // the ceiling, and a slab over it. A roof deck (spec.open) has neither: over it is the sky the glass shows
   // A flight up out of this room goes through it, so it's cut round the flight's well (stairsOf, `wall: 'ceiling'`).
   if (!spec.open && !bay) {
-    const key = spec.ground === 'plant' ? 'roomPlantCeiling' : fine ? 'roomPlasterFine' : 'roomCeiling', t = ROOM_TEXTURES[key], downs = stairsOf(spec).filter((o) => o.wall === 'ceiling'), wells = downs.filter((o) => !o.spiral).flatMap(wellBoxes);
+    const key = spec.cover?.ceiling === 'coffer' ? 'roomCoffer' : spec.ground === 'plant' ? 'roomPlantCeiling' : fine ? 'roomPlasterFine' : 'roomCeiling', t = ROOM_TEXTURES[key], downs = stairsOf(spec).filter((o) => o.wall === 'ceiling'), wells = downs.filter((o) => !o.spiral).flatMap(wellBoxes);
     const arcs = downs.filter((o) => o.spiral).map((o) => spiralCut(o, [-hu, hu, 0, D]));
     const ceil = (ps) => quad(TB(key), ps, [0, -1, 0], C(tone.ceiling || (club ? '#1c181e' : '#f2efe8'), 1), E, ps.map((q) => [q[0] / t, q[1] / t]));
     if (hullS && !downs.length) hullFloor(hullS, D, H, ceil, true);
@@ -381,7 +382,9 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     band(DH + 0.04, DH + 0.065, 0.012);
     band(H - 0.16, H - 0.12, 0.014);
   }
-  if (club === true) drawPosters(K, L, solidRuns, { hu, D, H, seed });
+  // an old club's bills, or a newer one's fins of light (spec.club 'neo', gl/room-club.js)
+  if (club === true && spec.club !== 'neo') drawPosters(K, L, solidRuns, { hu, D, H, seed });
+  if (spec.club === 'neo') drawFins(K, L, solidRuns, { hu, D, H, lampOn });
 
   // (an opening onto a rink, `kind: 'open'`, is only the hole: the ice under the room shows through it, and it lets in
   // no daylight, since what's past it is a lit building)
@@ -1237,6 +1240,8 @@ function drawRoundPit(K, q, { key, tint, surf, over = [] }) {
 // that gl/room.js plays each frame: the strobe in bursts, the heads' colour wandering the floor, a
 // red wash off the stage on the beat. Six lamps at most, the renderer's limit.
 function clubRig(K, L, { H, D, hu, lamps, lampOn }) {
+  // a floor of round stages, catwalks and a leaf (client/shared/club-stage.js) has its own rig (gl/room-club.js)
+  if (L.placed.some((p) => p.form === 'roundstage' || p.form === 'leafstage')) return stagesRig(K, L, { H, D, hu, lamps, lampOn, rod: rodOf(K) });
   const { box, ball, lathe } = K, rod = rodOf(K), spec = L.spec, W = (u, v, y) => L.world(u, v, y);
   const [cu, cv] = spec.pit ? [spec.pit.cu ?? (spec.pit.u0 + spec.pit.u1) / 2, spec.pit.cv ?? (spec.pit.v0 + spec.pit.v1) / 2] : [0, D / 2];
   const s = Math.min(2.2, hu - 1, D / 4), y = H - 0.45, steel = '#2a2a2e', glow = lampOn ? 1.2 : 0.4;
@@ -1309,21 +1314,27 @@ function vipRig(K, L, { H, D, hu, lamps, lampOn }) {
   const { box, ball, lathe } = K, rod = rodOf(K), W = (u, v, y) => L.world(u, v, y), glow = lampOn ? 1.9 : 0.5;
   const table = L.placed.find((p) => p.arche === 'table'), [tu, tv] = table ? [table.u, table.v] : [0, D / 2];
   const neon = '#ff2050';
+  // red neon low round the walls and a gold line under the ceiling (the Cherry Pit's red room is the dressier of the two)
   for (const ny of [0.32, H - 0.3]) {
-    box(-hu + 0.005, -hu + 0.03, 0.2, D - 0.2, ny, ny + 0.025, neon, glow, null, GLOW);
-    box(hu - 0.03, hu - 0.005, 0.2, D - 0.2, ny, ny + 0.025, neon, glow, null, GLOW);
-    box(-hu + 0.2, hu - 0.2, 0.005, 0.03, ny, ny + 0.025, neon, glow, null, GLOW);
+    const c = ny > 1 ? '#ffb84a' : neon;
+    box(-hu + 0.005, -hu + 0.03, 0.2, D - 0.2, ny, ny + 0.025, c, glow, null, GLOW);
+    box(hu - 0.03, hu - 0.005, 0.2, D - 0.2, ny, ny + 0.025, c, glow, null, GLOW);
+    box(-hu + 0.2, hu - 0.2, 0.005, 0.03, ny, ny + 0.025, c, glow, null, GLOW);
   }
   // the ring of bulbs over the table, on three chains
   const rr = 0.45, ry = H - 0.55;
   for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; rod([tu + Math.cos(a) * rr, tv + Math.sin(a) * rr, ry], [tu, tv, H], 0.006, '#b08a3a', 1); }
   for (let i = 0; i < 24; i++) { const a0 = (i / 24) * Math.PI * 2, a1 = ((i + 1) / 24) * Math.PI * 2; rod([tu + Math.cos(a0) * rr, tv + Math.sin(a0) * rr, ry], [tu + Math.cos(a1) * rr, tv + Math.sin(a1) * rr, ry], 0.014, '#c9a24a', 1); }
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ball(tu + Math.cos(a) * rr, tv + Math.sin(a) * rr, ry - 0.05, 0.035, '#ffd8a0', lampOn ? 2.2 : 0.6, 8, GLOW); }
-  // the pole, off the table's right-hand end, clear of the curtain
-  const pu = Math.min(hu - 0.8, tu + 1.6), pv = Math.min(D - 1.3, tv + 0.9);
-  lathe(pu, pv, [[0.32, 0], [0.32, 0.04], [0.26, 0.06], [0, 0.06]], '#c8ccd2', 1.1, 20, METAL);
-  rod([pu, pv, 0.06], [pu, pv, H], 0.025, '#e0e4ea', 1.2);
-  lathe(pu, pv, [[0.07, H - 0.04], [0.07, H], [0, H]], '#c8ccd2', 1, 12, METAL);
+  // the pole: a room with its own round stage (gl/room-club.js) has the stage's, and the spot is hung over it;
+  // otherwise one off the table's right-hand end, clear of the curtain
+  const stage = L.placed.find((p) => p.form === 'roundstage');
+  const pu = stage ? stage.u : Math.min(hu - 0.8, tu + 1.6), pv = stage ? stage.v : Math.min(D - 1.3, tv + 0.9);
+  if (!stage) {
+    lathe(pu, pv, [[0.32, 0], [0.32, 0.04], [0.26, 0.06], [0, 0.06]], '#c8ccd2', 1.1, 20, METAL);
+    rod([pu, pv, 0.06], [pu, pv, H], 0.025, '#e0e4ea', 1.2);
+    lathe(pu, pv, [[0.07, H - 0.04], [0.07, H], [0, H]], '#c8ccd2', 1, 12, METAL);
+  }
   lathe(pu, pv, [[0.1, H - 0.08], [0.13, H - 0.3], [0, H - 0.3]], '#18181c', 1, 14, METAL);
   lathe(pu, pv, [[0.12, H - 0.305], [0, H - 0.305]], '#ffc0e0', lampOn ? 2.2 : 0.5, 14, LAMP);
   // the lamps: the bulb ring warm over the table, the pole's pink spot, a red lamp low on the left wall,
@@ -2059,7 +2070,9 @@ function drawPane(K, q, { hu, D, trim, fine }) {
     // reveal under the head; the slats are drawn on the glass by the shutter shader (gl/room-shutters.js blindAt),
     // as they are on a glass wall, so they turn and come down without a rebuild
     if (L.spec.blinds) pbox(-half + fw, half - fw, y1 - fw - 0.05, y1 - fw, -0.03, -0.004, trim, 0.95, null, SATIN);
-    if (!fine && !L.spec.blinds) {
+    // curtains on a pole (room-layout.js gives every sash with no blinds a pair): they take the roller blind's place
+    if (q.drapes && !L.spec.blinds) drawDrapes(K, F, { half: half + 0.035, y1: y1 + 0.13, sill: y0, hex: q.drapes, brass: L.spec.tone?.accent || '#b8913e', shut: !!K.drawn });
+    else if (!fine && !L.spec.blinds) {
       // the blind: a cassette at the head, the cloth down a quarter of the glass, a bar and a pull
       const bl = y1 - (y1 - y0) * 0.24;
       pbox(-half - 0.02, half + 0.02, y1 + 0.07, y1 + 0.15, -0.01, 0.07, trim, 0.95, null, SATIN);
@@ -3315,6 +3328,64 @@ export function paintRoomTexture(doc, key, seed = 1) {
       g.fillStyle = 'rgba(60,36,16,0.45)'; g.fillRect(i * s, 0, 1.2, N);
     }
     for (let i = 0; i < 5; i++) blot(r() * N, r() * N, 50 + r() * 80, 'rgba(80,50,20,0.12)');
+  } else if (key === 'roomNoir') {
+    // black terrazzo, ground and polished: a near-black binder full of chips of red glass, garnet and a little
+    // bronze, laid in squares between brass strips, and the cloud of the mop over it. Painted in its own colours:
+    // the floor's tint should be white
+    g.fillStyle = '#141114'; g.fillRect(0, 0, N, N);
+    specks(30000, 1.6, ['#1c181c', '#0c0a0c', '#221c20'], 0.6);
+    specks(7000, 2.2, ['#7a0c1c', '#a8122a', '#4a0810', '#2e2a2c', '#5a5458'], 0.85);
+    specks(700, 4, ['#b0142e', '#6a0a18', '#c89a52', '#3a3438'], 0.9);
+    specks(60, 6, ['#d01836', '#8a0e20'], 0.9);
+    for (let i = 0; i < 12; i++) blot(r() * N, r() * N, 70 + r() * 140, `rgba(${r() < 0.5 ? '60,40,46' : '0,0,0'},0.2)`);
+    // the brass strips the squares were poured between, with a lit edge
+    for (const x of [0, N / 2]) {
+      g.fillStyle = '#9a7434'; g.fillRect(x - 3, 0, 6, N); g.fillRect(0, x - 3, N, 6);
+      g.fillStyle = 'rgba(255,220,150,0.55)'; g.fillRect(x - 3, 0, 1.5, N); g.fillRect(0, x - 3, N, 1.5);
+    }
+    // a cherry in brass and red glass where the strips cross at the middle, two fruit on a forked stem
+    const cx = N / 2, cy = N / 2;
+    g.strokeStyle = '#b08a44'; g.lineWidth = 4; g.beginPath(); g.moveTo(cx - 22, cy + 6); g.quadraticCurveTo(cx - 10, cy - 30, cx + 4, cy - 40); g.moveTo(cx + 24, cy + 4); g.quadraticCurveTo(cx + 14, cy - 26, cx + 4, cy - 40); g.stroke();
+    for (const [x, y] of [[cx - 24, cy + 18], [cx + 24, cy + 16]]) {
+      g.fillStyle = '#b08a44'; g.beginPath(); g.arc(x, y, 19, 0, Math.PI * 2); g.fill();
+      const grd = g.createRadialGradient(x - 5, y - 6, 2, x, y, 16); grd.addColorStop(0, '#f04058'); grd.addColorStop(0.5, '#a8102a'); grd.addColorStop(1, '#4a0610');
+      g.fillStyle = grd; g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2); g.fill();
+    }
+  } else if (key === 'roomTufted') {
+    // tufted leather on the walls, buttoned in a diamond grid: each diamond a soft pillow, lighter at its crown and
+    // creased toward its buttons, a fold run between the buttons, and a little wear. Painted pale, so the
+    // wall's own colour (tone.wall) tints it: oxblood in the Cherry Pit
+    g.fillStyle = '#c8c0bc'; g.fillRect(0, 0, N, N);
+    const n = 4, s2 = N / n;
+    for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
+      const x = i * s2 + (j % 2 ? s2 / 2 : 0), y = j * s2 / 2 + s2 / 2;
+      const grd = g.createRadialGradient(x, y - s2 * 0.06, 2, x, y, s2 * 0.52);
+      grd.addColorStop(0, '#f2ece8'); grd.addColorStop(0.55, '#ccc4c0'); grd.addColorStop(1, '#7a7270');
+      g.fillStyle = grd; g.beginPath(); g.moveTo(x, y - s2 / 2); g.lineTo(x + s2 / 2, y); g.lineTo(x, y + s2 / 2); g.lineTo(x - s2 / 2, y); g.closePath(); g.fill();
+    }
+    g.strokeStyle = 'rgba(40,30,30,0.55)'; g.lineWidth = 2;
+    for (let k = -n; k <= 2 * n; k++) { g.beginPath(); g.moveTo(k * s2, 0); g.lineTo(k * s2 + N, N); g.stroke(); g.beginPath(); g.moveTo(k * s2, 0); g.lineTo(k * s2 - N, N); g.stroke(); }
+    for (let j = 0; j <= n * 2; j++) for (let i = 0; i <= n; i++) {
+      const x = i * s2 + (j % 2 ? s2 / 2 : 0), y = j * s2 / 2;
+      g.fillStyle = 'rgba(20,14,14,0.6)'; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#d4b070'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,240,200,0.8)'; g.beginPath(); g.arc(x - 1.5, y - 1.5, 1.8, 0, Math.PI * 2); g.fill();
+    }
+    specks(16000, 1.4, ['#b4aca8', '#d8d0cc'], 0.35);
+  } else if (key === 'roomCoffer') {
+    // a coffered ceiling in black lacquer: deep square coffers with a bevel lit on one side, and a thin bronze
+    // bead round each, so the ceiling reads in a dark room instead of going to nothing
+    g.fillStyle = '#121014'; g.fillRect(0, 0, N, N);
+    const n = 2, s2 = N / n, b = s2 * 0.12;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x0 = i * s2, y0 = j * s2;
+      g.fillStyle = '#2a2428'; g.fillRect(x0 + b * 0.4, y0 + b * 0.4, s2 - b * 0.8, s2 - b * 0.8);
+      g.fillStyle = '#3a3036'; g.beginPath(); g.moveTo(x0 + b * 0.4, y0 + b * 0.4); g.lineTo(x0 + s2 - b * 0.4, y0 + b * 0.4); g.lineTo(x0 + s2 - b, y0 + b); g.lineTo(x0 + b, y0 + b); g.fill();
+      g.fillStyle = '#0a080a'; g.fillRect(x0 + b, y0 + b, s2 - 2 * b, s2 - 2 * b);
+      g.strokeStyle = '#8a6a34'; g.lineWidth = 2.5; g.strokeRect(x0 + b * 0.4, y0 + b * 0.4, s2 - b * 0.8, s2 - b * 0.8);
+      g.strokeStyle = 'rgba(138,106,52,0.5)'; g.lineWidth = 1.5; g.strokeRect(x0 + b, y0 + b, s2 - 2 * b, s2 - 2 * b);
+    }
+    specks(6000, 1.5, ['#1a161a', '#060506'], 0.4);
   } else if (key === 'roomTerrazzo') {
     // terrazzo, ground and polished: a warm cream binder full of marble chips, black, rust, ochre, grey and
     // white, a few of them big, and the faint cloud a floor gets from being mopped in the same arcs for years
@@ -3605,6 +3676,14 @@ export function paintScreen(canvas, on, t = 0, seed = 1) {
 
 // A box laid against the inside face of one wall: `a0..a1` along it (u on the front and back, v on the
 // sides), `d0..d1` out from its face into the room, `y0..y1` up.
+// A pane of glass in a wall's plane, `d` in from its face, across [a0, a1] and up [y0, y1], onto the room's glass batch
+function wallPane(K, L, wall, a0, a1, d, y0, y1, col) {
+  const hu = L.w / 2, D = L.d;
+  const uv = (a) => (wall === 'front' ? [a, d] : wall === 'back' ? [a, D - d] : wall === 'left' ? [-hu + d, a] : [hu - d, a]);
+  const p = (a, y) => { const [u, v] = uv(a); return [u, v, y]; };
+  const n = wall === 'front' || wall === 'back' ? K.nrmOf(0, 0, 1) : K.nrmOf(1, 0, 0);
+  K.quad(K.glass, [p(a0, y1), p(a1, y1), p(a1, y0), p(a0, y0)], n, col, GLOSS, null, true);
+}
 function onWall(K, L, wall, a0, a1, d0, d1, y0, y1, hex, k = 1, tex = null, surf) {
   const hu = L.w / 2, D = L.d;
   if (wall === 'front') K.box(a0, a1, d0, d1, y0, y1, hex, k, tex, surf);
@@ -3770,7 +3849,7 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
     // a single hinged leaf (street_door kind 'single') is one leaf the doorway's width, hung on its `a` edge
     const one = o.door === 'single';
     for (const side of o.balcony || one ? [-1] : [-1, 1]) {
-      const batches = [K.solid, ...K.textured.values()], was = new Map(batches.map((x) => [x, x.n]));
+      const batches = [K.solid, ...K.textured.values()], was = new Map(batches.map((x) => [x, x.n])), g0 = K.glass?.n ?? 0;
       if (o.swing && !one) {
         // a hotel door: a bronze frame round a tall pane (left out, so the street shows through it), a middle rail,
         // a brass push plate at hand height and a kick plate, both on the side away from the hinge
@@ -3786,6 +3865,27 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
         // no door at all until it swung. Dark (flags.room.street_door.dark), the pane is drawn in the door's tint and
         // rides on the leaf, so it swings open with it and the street shows only through the open doorway.
         if (o.dark) onWall(K, L, o.wall, a0 + 0.08, a1 - 0.08, -0.084, -0.076, 0.29, DH - 0.08, o.glass || '#07090a', o.glass ? 1.05 : 0.6, null, GLOSS);
+      } else if (o.door === 'glasslock') {
+        // the glass hololock (street-door.js 'glasslock', glass/street-doors.js glassLockPair from outside): a steel
+        // stile at the jamb, a head rail and a kick plate, and five bands of bulletproof glass whose steel tongues step
+        // past the middle in turn, so the pair interleaves. The glass is left out, as the plain pair's is, so the
+        // street shows through; its thickness is a green line by each tongue, and the lock's light runs down them.
+        const ST = '#3a414c', DK = '#1c2026', d0 = -0.1, d1 = -0.06, tw = Math.min(0.2, half * 0.2), stl = Math.min(0.16, half * 0.13);
+        const jamb = side < 0 ? o.a - 0.01 : o.b + 0.01, inner = side < 0 ? o.a + stl : o.b - stl;
+        const w = (u0, u1, y0, y1, hex, k = 1.05, surf = MATTE, p0 = d0, p1 = d1) => onWall(K, L, o.wall, Math.min(u0, u1), Math.max(u0, u1), p0, p1, y0, y1, hex, k, null, surf);
+        w(jamb, inner, 0.004, DH, ST); w(inner, m, DH - 0.1, DH, ST); w(inner, m, 0.004, 0.24, ST);
+        w(inner, m, 0.03, 0.2, DK, 1, MATTE, d1, d1 + 0.006);
+        const g0 = 0.24, bh = (DH - 0.1 - g0) / 5;
+        for (let i = 0; i < 5; i++) {
+          const ya = g0 + bh * i, yb = ya + bh, e = m + ((i % 2 === 0) === (side < 0) ? -side * tw : side * tw), tip = e - side * 0.05;
+          w(inner, tip, ya, ya + 0.025, ST);
+          w(tip, e, ya, yb, ST, 1.08);
+          w(tip, e, ya + bh * 0.15, yb - bh * 0.15, '#2ff3c0', 1.6, EMISSIVE, d1, d1 + 0.004);
+          w(tip - side * 0.012, tip, ya + 0.025, yb, '#4e7a6e', 1.05, GLOSS);
+          if (i === 2) w(inner, tip, ya + bh * 0.42, ya + bh * 0.5, '#e0a020', 1, SATIN, -0.081, -0.079);
+          // the pane: real glass on the see-through layer, a little green, riding with the leaf
+          if (K.glass) wallPane(K, L, o.wall, inner, tip, -0.08, ya + 0.025, yb, [0.62, 0.78, 0.74]);
+        }
       } else if (o.lift || o.door === 'mech') {
         // a lift's bronze pair, or a mechanical street pair (kind 'mech') the same way in steel
         const a0 = side < 0 ? o.a - 0.01 : m + 0.002, a1 = side < 0 ? m - 0.002 : o.b + 0.01;
@@ -3820,6 +3920,9 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
       if (o.dark && !o.balcony) onWall(K, L, o.wall, a0 + 0.05, a1 - 0.05, -0.084, -0.076, 0.11, DH - 0.05, o.glass || '#07090a', o.glass ? 1.05 : 0.6, null, GLOSS);
       }
       if (keep) continue;
+      // the leaf's panes, lifted out of the room's glass so they move with it
+      const glass = K.glass && K.glass.n > g0 ? K.glass.data.slice(g0 * STRIDE, K.glass.n * STRIDE) : null;
+      if (K.glass) K.glass.n = g0;
       const parts = [];
       for (const x of batches) { const n0 = was.get(x) ?? 0; parts.push(x.data.slice(n0 * STRIDE, x.n * STRIDE)); x.n = n0; }
       const rest = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
@@ -3827,7 +3930,7 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
       for (const p of parts) { rest.set(p, at); at += p.length; }
       const along = (q) => (o.wall === 'front' || o.wall === 'back' ? L.world(q, o.wall === 'front' ? 0 : L.d, 0) : L.world(o.wall === 'left' ? -L.w / 2 : L.w / 2, q, 0));
       const p0 = along(m), p1 = along(m + side);
-      const leaf = { rest, out: new Float32Array(rest.length), dir: [p1[0] - p0[0], p1[2] - p0[2]], slide: o.balcony ? 2 * half - 0.04 : o.lift ? half + 0.03 : half - 0.02, at: [mid[0], mid[2]], way, to: o.to };
+      const leaf = { rest, out: new Float32Array(rest.length), dir: [p1[0] - p0[0], p1[2] - p0[2]], slide: o.balcony ? 2 * half - 0.04 : o.lift ? half + 0.03 : o.door === 'glasslock' ? half + Math.min(0.2, half * 0.2) - 0.02 : half - 0.02, at: [mid[0], mid[2]], way, to: o.to, ...(glass ? { glass } : {}) };
       if (o.swing) {
         // hung on its outer edge, it swings into the room: the turn is whichever way carries its free edge inward
         const hp = along(side < 0 ? o.a : o.b), fp = along(one ? o.b : m), inn = o.wall === 'front' ? L.world(m, 1, 0) : o.wall === 'back' ? L.world(m, L.d - 1, 0) : L.world(o.wall === 'left' ? -L.w / 2 + 1 : L.w / 2 - 1, m, 0);
@@ -3844,7 +3947,9 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
 // The car's doors `shut` of the way closed (0 open, 1 shut), as a batch for the renderer's props layer.
 // `shut` may be an array, one for each doorway (a leaf's `way`). `extra` is vertices that ride along unmoved
 // (the lift's read-out).
-export function liftDoorBatch(leaves, shut, extra = null) {
+// A secure pair's bolts (gl/room-lock.js vaultLeaves) carry `bolt`, how far they draw back: `bolts[way]` is 1 shot,
+// 0 drawn back, and with none they're shot while the door's shut.
+export function liftDoorBatch(leaves, shut, extra = null, bolts = null) {
   const n = leaves.reduce((s, l) => s + l.rest.length, 0) + (extra?.length || 0), out = new Float32Array(n);
   if (extra) out.set(extra, n - extra.length);
   let at = 0;
@@ -3862,7 +3967,8 @@ export function liftDoorBatch(leaves, shut, extra = null) {
       at += l.rest.length;
       continue;
     }
-    const dx = l.dir[0] * l.slide * open, dz = l.dir[1] * l.slide * open;
+    const back = l.bolt ? l.bolt * (1 - Math.max(0, Math.min(1, bolts?.[l.way] ?? (open > 0 ? 0 : 1)))) : 0;
+    const dx = l.dir[0] * (l.slide * open + back), dz = l.dir[1] * (l.slide * open + back);
     for (let i = at; i < at + l.rest.length; i += STRIDE) { out[i] += dx; out[i + 2] += dz; }
     at += l.rest.length;
   }

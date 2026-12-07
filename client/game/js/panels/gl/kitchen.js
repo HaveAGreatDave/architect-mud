@@ -15,6 +15,8 @@
 // 'createKitchenRenderer' returns null when there is no WebGL2, and the panel falls back to the HUD.
 
 import { createRoomRenderer } from './room.js';
+import { hostGL } from './core/host.js';
+import { presentTarget } from './core/present.js';
 import { multiply } from './core/mat4.js';
 import { createBatch, MAT, STRIDE as RS } from './ballpark-mesh.js';
 import { STRIDE as KS_STRIDE, COLOURS } from './kitchen-mesh.js';
@@ -136,8 +138,12 @@ const LIGHT = {
 // { frame (as FREE), canvas (the room's), show({ cam, props } | null) }.
 export function createKitchenRenderer(canvas, { phone = false, host = null } = {}) {
   if (host) return hosted(canvas, host);
-  const R = createRoomRenderer(canvas, { phone });
+  // ⚠ ON GLASS'S CONTEXT WHEN THERE IS ONE (gl-core.md phase 6): GLASS is paused behind the kitchen, so the kitchen
+  // draws on its context into a target and puts that on `canvas` (core/present.js), and no second context is made.
+  const lend = hostGL();
+  const R = (lend && createRoomRenderer(canvas, { phone, gl: lend, size: () => sizeOf(canvas, phone) })) || createRoomRenderer(canvas, { phone });
   if (!R) return null;
+  const handed = !!R.gl;
   const empty = () => createBatch(4);
   const dyn = createBatch(1 << 14);
   return {
@@ -150,11 +156,18 @@ export function createKitchenRenderer(canvas, { phone = false, host = null } = {
     render(cam, batch, fx = {}) {
       R.setProps(toRoomBatch(batch, dyn));
       if (!R.render(roomCamOf(cam, fx.shake), LIGHT)) return null;
+      if (handed) presentTarget(R.gl, R.out, canvas);
       flashOn(canvas, fx.flash);
       return cameraMatrices(cam, (canvas.width || 1) / (canvas.height || 1));
     },
     dispose() { R.dispose(); },
   };
+}
+
+// the size the room would give its own canvas (gl/room.js render), for a renderer on a borrowed context
+function sizeOf(canvas, phone) {
+  const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1);
+  return [Math.max(1, Math.round(canvas.clientWidth * dpr)), Math.max(1, Math.round(canvas.clientHeight * dpr))];
 }
 
 // ⚠ THE FRAME CAN MOVE: the burner goes to another of the hob's rings when you put the pan on one (kitchen-stage.js

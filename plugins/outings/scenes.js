@@ -65,7 +65,8 @@ const stageOf = (o, now) => {
 export function rollScene(o, now = Date.now(), rnd = Math.random) {
   const there = [...o.arrived];
   const st = stageOf(o, now), last = o.scene?.kind;
-  const fits = Object.entries(SCENES).filter(([k, s]) => k !== last && there.length >= s.min && s.w[st] > 0);
+  // at a strip club the show is the night: a toast or a round at the table, never a dance or a sing-song of their own
+  const fits = Object.entries(SCENES).filter(([k, s]) => k !== last && there.length >= s.min && s.w[st] > 0 && (!o.show || SHOW_SCENES.has(k)));
   if (!fits.length) return null;
   let roll = rnd() * fits.reduce((x, [, s]) => x + s.w[st], 0), kind = fits[0][0];
   for (const [k, s] of fits) if ((roll -= s.w[st]) <= 0) { kind = k; break; }
@@ -164,12 +165,44 @@ export function clipFor(s, id, now = Date.now()) {
   return list[(Math.floor((now - s.t0) / SLOT_MS) + i) % list.length];
 }
 
+// A room with a stage and dancers is a show: the party sits round it and watches. SHOW_FORMS are the pieces a
+// dancer works on (gl/room-club.js); the seats nearest one fill first, a booth taking four.
+const SHOW_SCENES = new Set(['toast', 'drinking']);
+const SHOW_FORMS = new Set(['stage', 'runway', 'roundstage', 'catwalk', 'leafstage', 'knot']);
+const SEAT_ARCHES = new Set(['bench', 'sofa', 'seat']);
+function showSeat(o, n, pieces, spec) {
+  if (!o.showSeats) {
+    let L;
+    try { L = roomLayout(spec, pieces || []); } catch { return null; }
+    const stages = L.placed.filter((p) => SHOW_FORMS.has(p.form));
+    if (!stages.length) return null;
+    const near = (p) => Math.min(...stages.map((q) => Math.hypot(q.u - p.u, q.v - p.v)));
+    const seats = L.placed.filter((p) => SEAT_ARCHES.has(p.arche) && !p.annex).sort((a, b) => near(a) - near(b));
+    const room = new Map(seats.map((p) => [p.id, Math.max(1, L.seats.filter((x) => x.piece === p.id && !x.lie).length)]));
+    o.showSeats = { order: seats.map((p) => p.id), room, who: new Map() };
+  }
+  const S = o.showSeats;
+  if (!S.who.has(n.id)) {
+    const used = new Map();
+    for (const id of S.who.values()) used.set(id, (used.get(id) || 0) + 1);
+    S.who.set(n.id, S.order.find((id) => (used.get(id) || 0) < S.room.get(id)) || null);
+  }
+  return S.who.get(n.id);
+}
+
 // `room.npcStage` for a member of a party in its room: where they stand and what they're doing. Null when it isn't
 // ours to say (not at a party here, nothing going on, sat down by the engine, no room to lay it out in).
 export function sceneStage(o, n, zoneId, pieces, spec, now = Date.now()) {
   const s = o?.scene;
   if (!s || zoneId !== o.venue || !o.arrived.has(n.id) || !s.cast.includes(n.id)) return null;
   if (n.onFurniture || n.sittingOn || (n.posture && n.posture !== 'standing')) return null;
+  // a strip club: sat watching the dancers, idling as a punter does (plugins/roomstage clubFloor gives the watch)
+  if (spec && o.show !== false) {
+    const seat = showSeat(o, n, pieces, spec);
+    if (seat) { o.show = true; return { posture: 'sitting', on: seat }; }
+    if (o.showSeats) { o.show = true; return null; }
+    o.show = false;
+  }
   const clip = clipFor(s, n.id, now);
   if (!spec) return { clip };
   if (!s.spots) { try { s.spots = layout(s, roomLayout(spec, pieces || [])); } catch { s.spots = new Map(); } }

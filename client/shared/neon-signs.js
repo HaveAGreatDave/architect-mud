@@ -20,8 +20,10 @@
 // Neon lettering is bent from one tube along the centreline of each stroke, so a letter is a path,
 // not a glyph outline. A font's outline stroked would be a hollow double line. Each glyph is drawn
 // in a box `s` tall and `GLYPH_W[ch] * s` wide, from its top-left corner, y down.
-const GLYPH_W = { L: 0.52, I: 0.08, V: 0.62, E: 0.52, G: 0.62, R: 0.56, S: 0.56, X: 0.62, C: 0.54, W: 0.8, T: 0.56, O: 0.6, P: 0.5, N: 0.56, ' ': 0.34 };
+const GLYPH_W = { A: 0.62, K: 0.54, L: 0.52, I: 0.08, V: 0.62, E: 0.52, G: 0.62, R: 0.56, S: 0.56, X: 0.62, C: 0.54, W: 0.8, T: 0.56, O: 0.6, P: 0.5, N: 0.56, ' ': 0.34 };
 const GLYPH = {
+  A: (g, s) => { g.moveTo(0, s); g.lineTo(0.31 * s, 0); g.lineTo(0.62 * s, s); g.moveTo(0.12 * s, 0.64 * s); g.lineTo(0.5 * s, 0.64 * s); },
+  K: (g, s) => { g.moveTo(0, 0); g.lineTo(0, s); g.moveTo(0.52 * s, 0); g.lineTo(0, 0.58 * s); g.moveTo(0.16 * s, 0.44 * s); g.lineTo(0.54 * s, s); },
   C: (g, s) => {
     g.moveTo(0.54 * s, 0.16 * s);
     g.bezierCurveTo(0.44 * s, -0.04 * s, 0.02 * s, -0.05 * s, 0, 0.5 * s);
@@ -279,7 +281,162 @@ export const NEON_SIGNS = {
     };
   })(),
 
+  // ── NO REGERTS: TATTOO ───────────────────────────────────────────────────────────────────────
+  // The parlour window's sign, upstairs over Cinder Lane: a heart run through with a dagger, the
+  // way every flash sheet has one, and TATTOO under it. The heart beats (two quick, one long
+  // gap), the blood off the point drips on its own circuit, and the second O is on a transformer
+  // that's going, so now and then the sign says TATTO.
+  tattoo: (() => {
+    const s = 62, top = 186, HX = 180, HY = 96, R = 52;
+    const heart = (g) => {
+      g.moveTo(HX, HY + R * 0.95);
+      g.bezierCurveTo(HX - R * 1.5, HY - R * 0.1, HX - R * 0.7, HY - R * 1.15, HX, HY - R * 0.45);
+      g.bezierCurveTo(HX + R * 0.7, HY - R * 1.15, HX + R * 1.5, HY - R * 0.1, HX, HY + R * 0.95);
+    };
+    // The dagger lies corner to corner behind the heart: hilt top-left, point bottom-right.
+    const ax = 92, ay = 22, bx = 262, by = 160, nx = (by - ay), ny = -(bx - ax), nl = Math.hypot(nx, ny);
+    const ux = nx / nl, uy = ny / nl, L = (t) => [ax + (bx - ax) * t, ay + (by - ay) * t];
+    const blade = (g) => {
+      const [g0x, g0y] = L(0.22), [px, py] = L(1);
+      g.moveTo(g0x + ux * 7, g0y + uy * 7); g.lineTo(px, py); g.lineTo(g0x - ux * 7, g0y - uy * 7);
+    };
+    const guard = (g) => { const [gx, gy] = L(0.22); g.moveTo(gx + ux * 22, gy + uy * 22); g.lineTo(gx - ux * 22, gy - uy * 22); };
+    const grip = (g) => { const [h0x, h0y] = L(0.02), [h1x, h1y] = L(0.2); g.moveTo(h0x, h0y); g.lineTo(h1x, h1y); g.moveTo(h0x + 7, h0y); g.arc(h0x, h0y, 7, 0, Math.PI * 2); };
+    const drip = (k) => (g) => { const [px, py] = L(1); const y = py + 10 + k * 16; g.moveTo(px, y); g.lineTo(px, y + 8); };
+    const W = Math.max(360, tubeWidth('TATTOO', s) + 40);
+    const x0 = W / 2 - tubeWidth('TATTOO', s) / 2;
+    const o2x = x0 + tubeWidth('TATTO', s) + TRACK * s;
+    return {
+      w: W, h: 262, bake: 560, glass: 0.55,
+      runs: [
+        { c: '#cfe6ff', glow: '#5aa8ff', core: '#ffffff', lw: 5, path: blade },
+        { ...HAZARD, lw: 6, path: guard },
+        { ...HAZARD, lw: 5, path: grip },
+        { ...RED, lw: 8, grp: 'heart', path: heart },
+        { ...RED, lw: 5, grp: 'd1', ghost: true, path: drip(0) },
+        { ...RED, lw: 5, grp: 'd2', ghost: true, path: drip(1) },
+        { ...PINK, lw: 7, path: tubeLeft('TATTO', x0, top, s) },
+        { ...PINK, lw: 7, grp: 'o2', path: tubeLeft('O', o2x, top, s) },
+      ],
+      seq: [
+        { on: ['heart', 'o2'], ms: 160 },
+        { on: ['o2'], ms: 120 },
+        { on: ['heart', 'o2', 'd1'], ms: 160 },
+        { on: ['o2', 'd2'], ms: 760 },
+        { on: ['heart', 'o2'], ms: 160 },
+        { on: ['o2'], ms: 120 },
+        { on: ['heart', 'd1'], ms: 160 },
+        { on: ['heart'], ms: 90 },
+        { on: ['d2'], ms: 760 },
+      ],
+    };
+  })(),
+
+  // ── NO REGERTS: THE MACHINE ──────────────────────────────────────────────────────────────────
+  // A coil tattoo machine in side view, blue glass, hung in the stair door's fanlight. The needle
+  // bar is on two circuits a few millimetres apart and they swap fast, which from the pavement is
+  // a machine buzzing; then it stops, the way a machine does between lines.
+  tattoogun: (() => {
+    const frame = (g) => {
+      g.moveTo(40, 52); g.lineTo(196, 52); g.lineTo(196, 86);               // the frame and its spring deck
+      g.moveTo(40, 52); g.lineTo(40, 120); g.lineTo(96, 120);               // the back of the frame
+    };
+    const coils = (g) => {
+      for (const x of [104, 146]) { g.moveTo(x, 58); g.lineTo(x, 112); g.lineTo(x + 30, 112); g.lineTo(x + 30, 58); g.closePath(); }
+    };
+    const tube = (g) => { g.moveTo(196, 86); g.lineTo(204, 96); g.lineTo(254, 168); g.moveTo(186, 96); g.lineTo(240, 172); };
+    const needle = (d) => (g) => { g.moveTo(180, 64 + d); g.lineTo(262, 182 + d); };
+    const spark = (g) => { for (const [dx, dy] of [[-10, 0], [10, 0], [0, -10], [0, 10]]) { g.moveTo(264, 186); g.lineTo(264 + dx, 186 + dy); } };
+    return {
+      w: 300, h: 210, bake: 420, glass: 0.5,
+      runs: [
+        { c: '#5aa8ff', glow: '#1a6cff', core: '#e4f0ff', lw: 6, path: frame },
+        { ...AMBER, lw: 5, path: coils },
+        { c: '#5aa8ff', glow: '#1a6cff', core: '#e4f0ff', lw: 5, path: tube },
+        { ...PINK, lw: 4, grp: 'n0', path: needle(0) },
+        { ...PINK, lw: 4, grp: 'n1', ghost: true, path: needle(-7) },
+        { ...HAZARD, lw: 3.5, grp: 'spark', ghost: true, path: spark },
+      ],
+      seq: [
+        { on: ['n0'], ms: 1500 },
+        { on: ['n1', 'spark'], ms: 45 },
+        { on: ['n0'], ms: 45 },
+        { on: ['n1', 'spark'], ms: 45 },
+        { on: ['n0'], ms: 45 },
+        { on: ['n1'], ms: 45 },
+        { on: ['n0', 'spark'], ms: 45 },
+        { on: ['n1'], ms: 45 },
+      ],
+    };
+  })(),
+
+  // ── NO REGERTS: WALK INS ─────────────────────────────────────────────────────────────────────
+  // In the shuttered unit's one unshuttered pane, at eye height for somebody coming out of the
+  // club next door. An arrow points at the stair door. INS is on its own circuit and has gone
+  // intermittent, so for a few seconds a minute the window just says WALK.
+  walkins: (() => {
+    const s = 44, x0 = 20;
+    const insX = x0 + tubeWidth('WALK', s) + (TRACK * 2 + GLYPH_W[' ']) * s;
+    const end = insX + tubeWidth('INS', s);
+    const arrow = (g) => { const y = 92, ax = x0 + 4, bx = end - 6; g.moveTo(ax, y); g.lineTo(bx, y); g.moveTo(bx - 14, y - 10); g.lineTo(bx, y); g.lineTo(bx - 14, y + 10); };
+    return {
+      w: end + 24, h: 112, bake: 360, glass: 0.5,
+      runs: [
+        { ...RED, lw: 6, path: tubeLeft('WALK', x0, 18, s) },
+        { ...RED, lw: 6, grp: 'ins', path: tubeLeft('INS', insX, 18, s) },
+        { ...AMBER, lw: 4.5, grp: 'arrow', path: arrow },
+      ],
+      seq: [
+        { on: ['ins', 'arrow'], ms: 900 },
+        { on: ['ins'], ms: 400 },
+        { on: ['ins', 'arrow'], ms: 900 },
+        { on: ['ins'], ms: 400 },
+        { on: ['ins', 'arrow'], ms: 5200 },
+        { on: ['arrow'], ms: 80 },
+        { on: ['ins', 'arrow'], ms: 60 },
+        { on: ['arrow'], ms: 3000 },
+      ],
+    };
+  })(),
+
   // ── OPEN ─────────────────────────────────────────────────────────────────────────────────────
+  // No Regerts' rose: a full bloom in red tube, a green stem with two leaves and a thorn, over a banner scroll. The
+  // petals are on two circuits and the outer one breathes, the way a tired transformer does.
+  rose: (() => {
+    const GREEN = { c: '#3aff7a', glow: '#10c850', core: '#e0ffe8' }, CX = 150, CY = 104;
+    const inner = (g) => {
+      // the bud: a spiral wound three times, tight in the middle
+      for (let i = 0; i <= 60; i++) { const a = i / 60 * Math.PI * 5, r = 6 + i * 0.55; const x = CX + r * Math.cos(a), y = CY - 4 + r * Math.sin(a) * 0.8; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+    };
+    const outer = (g) => {
+      // five scalloped petals round the bud, each the outward half of a circle
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + i * 2 * Math.PI / 5, px = CX + 40 * Math.cos(a), py = CY + 36 * Math.sin(a);
+        g.moveTo(px + 24 * Math.cos(a - 1.9), py + 24 * Math.sin(a - 1.9)); g.arc(px, py, 24, a - 1.9, a + 1.9);
+      }
+    };
+    const stem = (g) => { g.moveTo(CX, CY + 58); g.bezierCurveTo(CX - 10, CY + 100, CX + 14, CY + 130, CX + 4, CY + 170); };
+    const leaves = (g) => {
+      g.moveTo(CX - 2, CY + 96); g.quadraticCurveTo(CX - 52, CY + 70, CX - 64, CY + 104); g.quadraticCurveTo(CX - 30, CY + 112, CX - 2, CY + 96);
+      g.moveTo(CX + 6, CY + 128); g.quadraticCurveTo(CX + 56, CY + 104, CX + 66, CY + 138); g.quadraticCurveTo(CX + 30, CY + 146, CX + 6, CY + 128);
+      g.moveTo(CX - 5, CY + 116); g.lineTo(CX - 16, CY + 110);
+    };
+    const banner = (g) => {
+      g.moveTo(28, 236); g.lineTo(52, 220); g.lineTo(248, 220); g.lineTo(272, 236); g.lineTo(248, 252); g.lineTo(52, 252); g.lineTo(28, 236);
+      g.moveTo(52, 220); g.lineTo(36, 206); g.moveTo(248, 220); g.lineTo(264, 206);
+    };
+    return {
+      w: 300, h: 266, bake: 520, glass: 0.55,
+      runs: [
+        { ...GREEN, lw: 6, path: stem },
+        { ...GREEN, lw: 5, path: leaves },
+        { ...RED, lw: 6, path: inner },
+        { ...RED, lw: 7, grp: 'bloom', path: outer },
+        { ...AMBER, lw: 5, path: banner },
+      ],
+      seq: [{ on: ['bloom'], ms: 6200 }, { on: [], ms: 90 }, { on: ['bloom'], ms: 70 }, { on: [], ms: 140 }, { on: ['bloom'], ms: 3800 }],
+    };
+  })(),
   // A shop's OPEN sign, for the window or the pier beside the door: red capitals in an amber
   // frame. Any shop can carry it; it has no flasher.
   open: (() => {

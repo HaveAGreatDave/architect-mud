@@ -41,7 +41,7 @@ import { isHiddenFrom } from '../../server/engine/stealth.js';
 import { sendToPlayer, getBroadcast } from '../../server/engine/messaging.js';
 import { cmdMove } from '../../server/engine/commands/movement.js';
 import { zoneAtTile, frontDoorOf } from '../../server/engine/world.js';
-import { playerControlsDoor } from '../../server/engine/commands/doors.js';
+import { playerControlsDoor, getLockTagPublic, lockCanHack, lockNoun } from '../../server/engine/commands/doors.js';
 import { hasTag } from '../../server/engine/tags.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { on } from '../../server/engine/events.js';
@@ -111,7 +111,11 @@ export function tileUnder(player) {
 // helm needs it for the same reason: you are looking at the ship you are on.
 // the buildings whose rooms each player on foot has been sent, so each goes once (the client keeps them)
 const roomsSent = new Map();
-const INTERIOR_R = 2;
+// 3, not 2 (2026-12-05): a building's rooms are a little JSON sent once, and the client only builds meshes inside its
+// own `warm` (interiors-near.js), so a wider ring costs the socket a little and the GPU nothing, and the data is in hand
+// before the meshes are asked for. INTERIOR_AHEAD adds a second ring that many tiles on in the way you're walking.
+const INTERIOR_R = 3, INTERIOR_AHEAD = 2;
+const lastFootAt = new Map();   // pid -> [gx, gy] of the last view sent, for the way you're walking
 function viewPayload(gx, gy, stand, pid = null) {
   const map = mapWindow({ grid_x: gx, grid_y: gy }, RADIUS);
   if (stand && map[RADIUS]?.[RADIUS]) map[RADIUS][RADIUS].self = undefined;
@@ -152,7 +156,10 @@ function doorsWithLocks(doors, player) {
   return doors.map((d) => {
     const fd = d.fid ? frontDoorOf(getZone(d.fid)) : null;
     if (!fd || !(fd.hp > 0) || fd.lock_state !== 'locked') return d;
-    return { ...d, locked: true, ...(playerControlsDoor(player, fd) ? { mine: true } : {}) };
+    // `hack` and `noun` are what the Stage's own locks carry (roomstage locksOf), so the card at a street door offers
+    // the same buttons as one inside: Unlock, and Hack where the lock can be hacked and isn't yours
+    const tag = getLockTagPublic(fd), mine = playerControlsDoor(player, fd);
+    return { ...d, locked: true, ...(mine ? { mine: true } : {}), ...(tag && lockCanHack(tag) ? { hack: true } : {}), noun: lockNoun(tag) };
   });
 }
 // WHO'S HERE, BY NAME: the people on the tile you're standing on, keyed by their street token, so the view on foot can put
@@ -183,7 +190,17 @@ function interiorsFor(gx, gy, pid) {
   // a tall building comes a few floors at a time (roomstage floorBand), so its key carries the floor: a new floor sends
   // it again, and the client replaces the building's rooms with the new set
   const keyOf = (b) => b.tile.x + ',' + b.tile.y + (b.band != null ? '@' + b.band : '');
-  const sent = roomsSent.get(pid) || new Set(), fresh = buildingRoomsNear(gx, gy, INTERIOR_R, bandZone(getLivePlayer(pid))).filter((b) => !sent.has(keyOf(b)));
+  const band = bandZone(getLivePlayer(pid)), near = buildingRoomsNear(gx, gy, INTERIOR_R, band);
+  // the ring ahead: where you're heading, from the last tile this player was sent a view at (a step of one tile or so;
+  // a jump, a respawn or the first view sends no ring ahead)
+  const was = lastFootAt.get(pid);
+  lastFootAt.set(pid, [gx, gy]);
+  const dx = was ? Math.sign(gx - was[0]) : 0, dy = was ? Math.sign(gy - was[1]) : 0;
+  if ((dx || dy) && Math.abs(gx - was[0]) <= 2 && Math.abs(gy - was[1]) <= 2) {
+    const have = new Set(near.map(keyOf));
+    for (const b of buildingRoomsNear(gx + dx * INTERIOR_AHEAD, gy + dy * INTERIOR_AHEAD, INTERIOR_R, band)) if (!have.has(keyOf(b))) { have.add(keyOf(b)); near.push(b); }
+  }
+  const sent = roomsSent.get(pid) || new Set(), fresh = near.filter((b) => !sent.has(keyOf(b)));
   if (!fresh.length) return {};
   for (const b of fresh) {
     // only one floor's set of a building stands as sent, so walking back down sends that one again
@@ -233,6 +250,8 @@ function standBlock(furn) {
     leash: Math.max(0.02, Math.min(4, num(raw.leash, VANTAGE_DEFAULTS.leash))),
     yaw: num(raw.yaw, VANTAGE_DEFAULTS.yaw),
     label: String(raw.label || furn.name || VANTAGE_DEFAULTS.label),
+    // the fitting itself, so a client walking the room in GLASS puts your eye to it where it stands (freelook-view.js owScope)
+    fid: furn.id,
     // a telescope that knows the sky: C held draws the constellations over it (client star-chart.js)
     ...(raw.stars ? { stars: true } : {}),
     // a telescope proper (the client's round eyepiece and long lens): one that knows the sky, says `scope`, or is
@@ -247,10 +266,13 @@ function cmdTelescope(args, raw, player) {
   // client's ✕ fires this, and a view you cannot shut because you have since walked out of the room
   // is a pane nobody can get out of.
   if (a0 === 'close' || a0 === 'off' || a0 === 'stop') {
-    viewers.delete(player.id); roomsSent.delete(player.id);
+    viewers.delete(player.id); roomsSent.delete(player.id); lastFootAt.delete(player.id);
     sendToPlayer(player.id, { type: 'freelook_close' });
     return { type: 'noop' };
   }
+  // the client took the telescope inside the room you're walking in GLASS (owScope): drop the viewer row and send
+  // nothing, since a freelook_close would shut the street view you're standing in
+  if (a0 === 'release') { viewers.delete(player.id); return { type: 'noop' }; }
   const furn = vantageIn(player.current_zone);
   // ⚠ NO HINT AS TO WHAT WOULD HAVE WORKED. A refusal that named the flag, the room or the fitting
   // would turn a verb anybody can type into a detector for vantages they have not found.
@@ -258,6 +280,12 @@ function cmdTelescope(args, raw, player) {
   const at = tileUnder(player);
   if (!at) return { type: 'error', message: `${furn.name} looks out on nothing: this room isn't placed on the map.` };
   const stand = standBlock(furn);
+  // with no mount and no authored eye, the view stands you on your floor of the building rather than flying the staff
+  // camera over the tile (as roomstage's storeyOf reckons the floor: flags.room.storey, else the number on its marker)
+  if (!stand.mount && stand.eye == null) {
+    const z = getZone(player.current_zone), own = Number(z?.flags?.room?.storey), mark = parseInt(z?.marker, 10);
+    stand.storey = Number.isFinite(own) ? own : Number.isFinite(mark) && mark > 0 ? mark : 1;
+  }
   sendToPlayer(player.id, viewPayload(at.gx, at.gy, stand, player.id));
   viewers.set(player.id, at);
   return { type: 'system', message: `You put your eye to ${furn.name.toLowerCase()}. <b>O</b> or <b>✕</b> steps back.` };
@@ -269,7 +297,7 @@ function cmdFreelook(args, raw, player) {
   // changed underneath you is a pane nobody can get out of.
   const a0 = String(args[0] || '').toLowerCase();
   if (a0 === 'close' || a0 === 'off' || a0 === 'stop') {
-    viewers.delete(player.id); roomsSent.delete(player.id);
+    viewers.delete(player.id); roomsSent.delete(player.id); lastFootAt.delete(player.id);
     player._onFoot = false;
     sendToPlayer(player.id, { type: 'freelook_close' });
     return { type: 'noop' };
@@ -389,7 +417,7 @@ function openUnder(player, here) {
   const inside = here && here.grid_z < 0 && tiles.find((t) => t.x === here.grid_x && t.y === here.grid_y);
   const inRoom = here && annexes.flatMap((a) => a.rooms).find((q) => q.id === here.id);
   const s = inside || inRoom || tiles.find((t) => t.e.includes('U')) || tiles[0];
-  viewers.delete(player.id); roomsSent.delete(player.id);   // no sky to push down there
+  viewers.delete(player.id); roomsSent.delete(player.id); lastFootAt.delete(player.id);   // no sky to push down there
   sendToPlayer(player.id, { type: 'freelook_under', gx: s.x, gy: s.y, start: { x: s.x, y: s.y, annex: !!inRoom }, tiles, annexes });
   return { type: 'system', message: `Camera down in the Under at ${s.x},${s.y} (${tiles.length} tiles). <b>L</b> lamp, <b>G</b> ghost through the walls, <b>O</b> or <b>✕</b> puts it away.` };
 }
@@ -425,7 +453,7 @@ schedule('1s', pushContacts);
 // that never reaches it would leave a row in here being pushed sky at nobody until the next prune.
 // ⚠ AND WHICH BUILDINGS' ROOMS IT WAS SENT GOES WITH IT. The page that had them is gone, so a reconnect has none; kept,
 // the street after a reload had no rooms in it until the server restarted, and every lobby opened the Stage.
-on('player.logout', ({ id }) => { if (id) { viewers.delete(id); roomsSent.delete(id); } });
+on('player.logout', ({ id }) => { if (id) { viewers.delete(id); roomsSent.delete(id); lastFootAt.delete(id); } });
 
 // ── ON FOOT: OUT OF A BUILDING'S STREET DOOR ─────────────────────────────────
 //
@@ -468,7 +496,7 @@ on('roomstage.streetwarm', ({ player, zone, facade }) => {
 on('roomstage.onfoot', ({ player, zone, close }) => {
   const p = player?.id ? getLivePlayer(player.id) : null;
   if (!p) return;
-  if (viewers.get(p.id)?.foot) { viewers.delete(p.id); roomsSent.delete(p.id); p._onFoot = false; sendToPlayer(p.id, { type: 'freelook_close' }); return; }
+  if (viewers.get(p.id)?.foot) { viewers.delete(p.id); roomsSent.delete(p.id); lastFootAt.delete(p.id); p._onFoot = false; sendToPlayer(p.id, { type: 'freelook_close' }); return; }
   if (close) return;
   if (!openOnFoot(p, zone)) sendToPlayer(p.id, { type: 'error', message: "There's no 3-D view of this spot." });
 });
@@ -483,7 +511,7 @@ on('roomstage.street', ({ player, zone, facade }) => {
 on('roomstage.worldin', ({ player, zone, facade }) => {
   const p = player?.id ? getLivePlayer(player.id) : null, z = getZone(zone), step = footStep(z), out = getZone(facade)?.flags?.entrance;
   if (!p || !step) return;
-  roomsSent.delete(p.id);
+  roomsSent.delete(p.id); lastFootAt.delete(p.id);
   const [ox, oy] = STEP_OF[out] || [0, 0];
   // `worldin`: only the room's backdrop, so the client keeps the room's loading veil over it (dispatch.js freelook_open)
   sendToPlayer(p.id, { ...viewPayload(step.gx, step.gy, { foot: true, x: -ox * 0.36, y: -oy * 0.36, yaw: YAW_OF[out] ?? 0, leash: 0, label: z.name || 'STREET', step }, p.id), worldin: true });
@@ -495,7 +523,7 @@ on('roomstage.worldin', ({ player, zone, facade }) => {
 on('roomstage.placein', ({ player, zone }) => {
   const p = player?.id ? getLivePlayer(player.id) : null, data = placeRooms(zone);
   if (!p || !data) return;
-  roomsSent.delete(p.id);
+  roomsSent.delete(p.id); lastFootAt.delete(p.id);
   const z = getZone(zone), step = { gx: PLACE_AT.gx, gy: PLACE_AT.gy, zone };
   const view = viewPayload(PLACE_AT.gx, PLACE_AT.gy, { foot: true, x: 0, y: 0, yaw: 0, leash: 0, label: z?.name || 'PLACE', step }, p.id);
   sendToPlayer(p.id, { ...view, doors: [], here: [], interiors: [data], place: true, worldin: true });
@@ -503,7 +531,7 @@ on('roomstage.placein', ({ player, zone }) => {
 // The Stage opened on the building you walked into: the street view goes, and the Stage takes the pane.
 on('roomstage.indoors', ({ player }) => {
   if (!player?.id || !viewers.get(player.id)?.foot) return;
-  viewers.delete(player.id); roomsSent.delete(player.id);
+  viewers.delete(player.id); roomsSent.delete(player.id); lastFootAt.delete(player.id);
   // `indoors`: a Stage is taking the pane, so the client keeps the street view asleep for the walk back out
   sendToPlayer(player.id, { type: 'freelook_close', indoors: true });
 });
@@ -566,6 +594,22 @@ function paintChanged({ zoneId, targetZoneId }) {
 }
 on('graffiti.tagged', paintChanged);
 on('graffiti.removed', paintChanged);
+
+// A STREET DOOR'S LOCK, WORKED BY HAND. Somebody unlocking, locking or hacking a building's front door: whoever's on foot
+// within reach is sent that window's street doors again (doorsWithLocks), so the door they're stood at opens to them or
+// shuts, and its card changes, at once rather than at their next step. Only the door list, never the window. As the
+// Stage's room_locks, a lock nobody touched (closing time, a rent lapsing) waits for the next window.
+function streetLockChanged({ door }) {
+  const f = door?.zone_id ? getZone(door.zone_id) : null;
+  if (!f || f.map_id !== 'map_world' || f.grid_x == null || frontDoorOf(f)?.id !== door.id) return;
+  for (const [pid, v] of viewers) {
+    if (!v?.foot || Math.max(Math.abs(f.grid_x - v.gx), Math.abs(f.grid_y - v.gy)) > RADIUS) continue;
+    const p = getLivePlayer(pid);
+    if (p) sendToPlayer(pid, { type: 'freelook_doors', doors: doorsWithLocks(streetDoorsNear(v.gx, v.gy, RADIUS), p) });
+  }
+}
+on('door.sfx', ({ door, cue }) => { if (cue === 'lock' || cue === 'unlock') streetLockChanged({ door }); });
+on('hololock.breached', streetLockChanged);
 
 // THE 3-D VIEW IS THE AUTHORITY ON FOOT. `footstep <gx> <gy>`, sent silently by the street view when the eye crosses
 // into a neighbouring tile: the server follows it there. The view's own collision (the buildings' walls, the doors) is

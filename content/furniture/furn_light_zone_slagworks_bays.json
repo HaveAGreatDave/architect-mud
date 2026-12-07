@@ -1,0 +1,11 @@
+{
+  "description": "Caged lamps over the tapping platform, filmed with grit.",
+  "flags": {},
+  "id": "furn_light_zone_slagworks_bays",
+  "light_type": "overhead",
+  "lumen_output": 3000,
+  "name": "the bay lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_slagworks_bays"
+}

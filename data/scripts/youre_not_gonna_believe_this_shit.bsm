@@ -142,13 +142,8 @@ They must think that I'm retarded. You'd have to be retarded not to put this tog
 
 MOOD Neil Mcmanistan skeptical
 
-Captain Nguyen:
-Jesus christ Neil we talked about this shit man you're gonna get us kicked off public access we need this man.
-
-MOOD Captain Nguyen annoyed
-
 PRODUCER:
-That is the second time in four minutes. I am writing them down.
+Neil, we talked about this. You're going to get us kicked off public access, and we need this slot. That is the second time in four minutes. I am writing them down.
 
 MOOD PRODUCER bored
 ANIM PRODUCER write
@@ -160,9 +155,9 @@ SHOT_END
 Neil Mcmanistan:
 Im sorry, I'm sorry where was I. I'll tell you where I was, I was at the grocery store and they had a coupon, Tim Horton's iced coffee syrup, save 2 dollars. And you know how I feel about Singh Hortons...
 
-MOOD Captain Nguyen angry
+MOOD PRODUCER angry
 
-Captain Nguyen:
+PRODUCER:
 CUT!
 
 SHOT
@@ -176,11 +171,11 @@ CAM 1 CLOSEUP on Neil McManistan
 Neil Mcmanistan:
 these fuckin grocery barons are sucking us dry! I had this coupon, and lo and behold, ill give it a go, why not save a few bucks. Regular price 8 bucks, brought it down to 6 with the coupon, but i price matched it down to 6 so the coupon made it 4....
 
-Captain Nguyen:
+PRODUCER:
 What the fuck are you talking about and get to the point!
 
 SHOT
-Captain Nguyen delivers this in a frantic whisper from somewhere just off-camera. It is not a quiet whisper.
+The producer delivers this in a frantic whisper from somewhere just off-camera. It is not a quiet whisper.
 SHOT_END
 
 Neil Mcmanistan:
@@ -195,7 +190,7 @@ CAM 1 SNAP_TIGHT on Neil McManistan
 Neil Mcmanistan:
 Don't even get me started on that shithole hortons, its harder than Chinese calculus trying to get a jesus coffee in there, they gotta get some teenage girls in there, not like that, not at all, never...
 
-Captain Nguyen:
+PRODUCER:
 Jesus christ man you can't keep saying that shit.
 
 Neil Mcmanistan:
@@ -203,7 +198,7 @@ Pause, no diddy, respectfully.
 
 ANIM Neil Mcmanistan holdup
 
-Captain Nguyen:
+PRODUCER:
 THATS NOT HELPING!
 
 Neil Mcmanistan:
@@ -233,15 +228,15 @@ Im gonna be this guys sponsor im bringing him on the crew we can hire him for ha
 
 ACTION npc_neil_mcmanistan lunges forward and grabs Camera 1, physically wrenching it toward Nguyen.
 
-ACTION npc_captain_nguyen reaches into frame and yanks Camera 1 back in the other direction.
+ACTION npc_phil_mccracken reaches into frame and yanks Camera 1 back in the other direction.
 
 CAM 1 SNAPS_BACK to Neil McManistan
 
-Captain Nguyen:
+PRODUCER:
 NEIL WE HAVE TO THANK THE SPONSORS SAY AND NOW A WORD FROM OUR SPONSORS!
 
 SHOT
-Captain Nguyen shouts this at a volume that could be heard in the laundromat upstairs.
+The producer shouts this at a volume that could be heard in the laundromat upstairs.
 SHOT_END
 
 Neil Mcmanistan:
@@ -314,7 +309,7 @@ CAM 1 MEDIUM on Neil McManistan
 Neil Mcmanistan:
 Where was I...
 
-Captain Nguyen:
+PRODUCER:
 Maybe we should move on.
 
 Neil Mcmanistan:
@@ -322,13 +317,13 @@ MAYBE YOU SHOULD MOVE ON!
 
 MOOD Neil Mcmanistan angry
 
-Captain Nguyen:
+PRODUCER:
 You know that's not what I meant. Let's get to the top 10.
 
 Neil Mcmanistan:
 OK here's my top ten conspiracy theories of the week, as always I will be fielding calls but only at the end of the programme please, I know our phone lines are already lighting up, our operators are standing by...
 
-Captain Nguyen:
+PRODUCER:
 No one calls this show. This phone isn't even that type of phone. It's a payphone. You have a basement payphone. I didn't even think that was possible.
 
 Neil Mcmanistan:
@@ -336,13 +331,13 @@ She fuckin took everything man...
 
 MOOD Neil Mcmanistan sad
 
-Captain Nguyen:
+PRODUCER:
 Let's try and move on.
 
 Neil Mcmanistan:
 That's what Barb told my kids and my dog.
 
-Captain Nguyen:
+PRODUCER:
 For christ sake.
 
 Neil Mcmanistan:
@@ -390,7 +385,7 @@ SHOT_END
 Neil Mcmanistan:
 The Hulkster wouldn't stand for this. It was all a smear anyways, and we all know why...
 
-Captain Nguyen:
+PRODUCER:
 What are you talking about man?
 
 Neil Mcmanistan:
@@ -398,13 +393,13 @@ These Hollywood jews hate to see a blonde haired blue eyed macho friend of Jesus
 
 MOOD Neil Mcmanistan smug
 
-Captain Nguyen:
+PRODUCER:
 You can't keep saying jews!
 
 Neil Mcmanistan:
 Why is Barb gonna go get her big jew lawyer to come after me, you know they love to litigate...
 
-Captain Nguyen:
+PRODUCER:
 Jesus!
 
 Neil Mcmanistan:
@@ -429,20 +424,20 @@ SHOT_END
 
 CAM 1 BACK to Neil McManistan
 
-Captain Nguyen:
+PRODUCER:
 You can't have a Jew button are you insane!
 
-MOOD Captain Nguyen shocked
+MOOD PRODUCER shocked
 
 Neil Mcmanistan:
 THEN WHY DO THESE JEWS KEEP PUSHING MY BUTTONS?!
 
-Captain Nguyen:
+PRODUCER:
 I'm cutting to break.
 
 ACTION npc_neil_mcmanistan seizes Camera 1 and wrenches it toward Nguyen.
 
-ACTION npc_captain_nguyen grabs Camera 1 from the other side and hauls it back.
+ACTION npc_phil_mccracken grabs Camera 1 from the other side and hauls it back.
 
 SHOT
 The camera swings wildly between the two men, catching ceiling, floor, the laundromat pipes, and half-illuminated faces in roughly equal measure.
@@ -451,7 +446,7 @@ SHOT_END
 Neil Mcmanistan:
 DO YOU HAVE TROUBLE GETTING IT UP CUZ YOUR WIFE WAS AN UGLY PIG?!
 
-Captain Nguyen:
+PRODUCER:
 Give me that!
 
 Neil Mcmanistan:
@@ -597,21 +592,21 @@ YOU LET THEM RUN AN AD FOR MY EX WIFE'S JEW LAWYER?!
 
 MOOD Neil Mcmanistan angry
 
-Captain Nguyen:
+PRODUCER:
 He pays good money...
 
-MOOD Captain Nguyen smirking
+MOOD PRODUCER smirking
 
 Neil Mcmanistan:
 THAT'S MY MONEY!
 
-Captain Nguyen:
+PRODUCER:
 He's a friend of the show.
 
 Neil Mcmanistan:
 HE IS NOT A FRIEND OF THE SHOW THIS GUY RUINED MY LIFE...
 
-Captain Nguyen:
+PRODUCER:
 I'm muting your microphone.
 
 SHOT

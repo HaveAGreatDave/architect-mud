@@ -1,0 +1,254 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "player_check",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "no": "off_random",
+        "type": "condition",
+        "yes": "home_idle"
+      },
+      "off_random": {
+        "options": [
+          "go_home_off",
+          "have_life"
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_PRESENT",
+        "no": "work_wait",
+        "type": "condition",
+        "yes": "work_say"
+      },
+      "post_shift": {
+        "options": [
+          "go_home_ps",
+          "home_life_ps"
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "work_wait": {
+        "jitter": 20,
+        "next": "check_work",
+        "seconds": 25,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "Saltmarsh crosses a name off the rota and writes another one in.",
+    "She stamps a card in the clock with the heel of her hand.",
+    "She fills the kettle and switches it on without looking."
+  ],
+  "description": "A tall woman in her fifties in a grey works coat with a pencil behind each ear. Reading glasses on a cord, steel toecaps, a clipboard she never puts down. She keeps the time office and the rota, and she knows who's late.",
+  "dialogue_tree": {
+    "bye": {
+      "options": [],
+      "text": "\"Clock in or clear off, love.\""
+    },
+    "place": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Steel. Ingots, mostly. They go across the alley to the Press, or out on trucks.\" She taps the wall. \"This place is older than anybody working in it. It still pours every day.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What do you make here?",
+          "next": "place"
+        },
+        {
+          "label": "Is there work?",
+          "next": "work"
+        },
+        {
+          "label": "Is it safe?",
+          "next": "safe"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Never mind.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Help you?\"",
+      "text_by_relation": {
+        "familiar": "\"Morning. You on today?\"",
+        "first": "The woman at the hatch looks up from a clipboard.\n\n\"Wynne Saltmarsh. I run the time office. If you're after work, there's raking on the casting floor most days. If you're after anything else, I can't help you.\"",
+        "known": "\"Back again. Floor's that way.\""
+      }
+    },
+    "safe": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"No.\" She goes back to the clipboard. \"Wear the boots and don't stand under anything.\""
+    },
+    "work": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Slag raking on the casting floor. You keep the floor clear and you don't get in the way of the ladles. Pay's by the shift. Type work when you're in there and the foreman'll sort you out.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a grey works coat",
+      "a heavy jumper",
+      "work trousers",
+      "steel toecap boots"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_slagworks_office",
+  "hp": 40,
+  "hp_max": 40,
+  "id": "npc_slag_saltmarsh",
+  "name": "Wynne Saltmarsh",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 0,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "mon": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sat": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sun": [],
+    "thu": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "tue": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "wed": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 0,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_slagworks_office"
+}

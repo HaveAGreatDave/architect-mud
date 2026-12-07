@@ -1,0 +1,31 @@
+{
+  "description": "Iron moulds in rows on the floor, some still red with the metal setting in them. Don't touch.",
+  "flags": {
+    "aliases": [
+      "moulds",
+      "mould",
+      "molds",
+      "ingots"
+    ],
+    "look": {
+      "arche": "small",
+      "dims": [
+        6,
+        1.2,
+        0.5
+      ],
+      "form": "box"
+    },
+    "spot": {
+      "at": [
+        0,
+        15
+      ],
+      "turn": 90
+    }
+  },
+  "id": "furn_slagworks_moulds",
+  "name": "the moulds",
+  "object_type": "decoration",
+  "zone_id": "zone_slagworks_casting"
+}

@@ -169,7 +169,7 @@ function compileBsm(text) {
     'SHOT', 'SHOT_END', 'TICKER_END', 'OVERLAY_END', 'LOWER_THIRD_END', 'MUSIC_END', 'END', 'CAM ', 'ROOM ', 'LOWER_THIRD',
     'MUSIC', 'ENTER ', 'ACTION', 'END_ACTION', '♪', 'TECH_DIFFICULTIES ', 'CREDITS',
     'ACT ', 'SLUG ', 'INTERMISSION', 'LETTERBOX ', 'FADE ',
-    'MARK ', 'MOOD ', 'ANIM ', 'SCENE ', 'PROP ', 'STRIKE ',
+    'MARK ', 'MOOD ', 'ANIM ', 'SCENE ', 'PROP ', 'STRIKE ', 'SCREEN ',
   ];
 
   // MARK / MOOD / ANIM name somebody by a speaker label, an alias or an npc id, then one word:
@@ -741,6 +741,14 @@ function compileBsm(text) {
       makeNode({ type: 'staging', prop: { id: mProp[1], kind: mProp[2], ...(at ? { at } : {}), ...(keep ? { keep: true } : {}) } });
       i++; continue;
     }
+    // SCREEN <screen> <what>   a booth's bank of screens (gl/screen-bank.js): main, left, right, ticker or
+    // header, showing title, logo, weather, temps, clock, brand or ticker, or off. It holds until the next.
+    const mScreen = /^SCREEN\s+(main|left|right|ticker|header)\s+(title|logo|weather|temps|clock|brand|ticker|off)$/i.exec(ln);
+    if (mScreen) {
+      makeNode({ type: 'staging', screens: { [mScreen[1].toLowerCase()]: mScreen[2].toLowerCase() === 'off' ? '' : mScreen[2].toLowerCase() } });
+      i++; continue;
+    }
+    if (/^SCREEN\s/.test(ln)) { _debug.unknownDirectives.push(ln); i++; continue; }
     const mStrike = /^STRIKE\s+(\S+)$/.exec(ln);
     if (mStrike) {
       makeNode({ type: 'staging', strike: mStrike[1].toLowerCase() === 'all' ? 'all' : mStrike[1] });

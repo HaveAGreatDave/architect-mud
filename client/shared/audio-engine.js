@@ -2736,6 +2736,108 @@
   }
   const _musicPlayer = (def, gain, opts) => (def.recording ? makeRecordingPlayer(def, gain, opts) : makeSongPlayer(def, gain, opts));
 
+  // ── What the music slot is doing, for lights that move to it ──────────────────────────────────────────────────
+  // An analyser hangs off each player's own gain, before the music bus, so the player's music volume (or mute)
+  // doesn't change what a club's lights see. musicLevels() gives the bass, the mids and the top as 0..1, and `kick`,
+  // 0..1, a drum hit, which falls away over about 0.1 s. Null with nothing playing; worked out once a frame however
+  // often it's asked.
+  // ⚠ LINEAR, AND BETWEEN ITS OWN QUIETEST AND LOUDEST. The byte spectrum is already in decibels, and on a dense mix
+  // the bass only moved between 0.75 and 1 of its loudest, so the stage glow sat flat and no kick was ever found.
+  // Each band is its amplitude placed between a floor that follows its quiet moments and a peak that follows its loud
+  // ones, and a kick is the bass jumping by well over its usual jump (the spectral flux against its own average).
+  let _tap = null, _tapBins = null, _tapAt = -1, _tapOut = null;
+  const _tapState = { lo: [0, 0, 0], hi: [1e-4, 1e-4, 1e-4], prev: 0, flux: 0.002, kick: 0, kickAt: -1 };
+  function _musicTap(c) {
+    if (_tap) return _tap;
+    _tap = c.createAnalyser(); _tap.fftSize = 1024; _tap.smoothingTimeConstant = 0;
+    _tapBins = new Float32Array(_tap.frequencyBinCount);
+    // (into a silent node to the destination, so the graph pulls it on every browser)
+    const mute = c.createGain(); mute.gain.value = 0; _tap.connect(mute); mute.connect(c.destination);
+    return _tap;
+  }
+  // A dip on what's in the music slot now (dB, 0 to bring it back), over `sec`: a club between sets. It's the
+  // track's own gain, so the next track starts at full and a dip never outlives the track it was put on.
+  let _dipSong = null;
+  function dipMusic(dB = -14, sec = 3) {
+    const p = activePlayer;
+    if (!ctx || !p) return false;
+    const g = p.gainNode.gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(dbToGain(Math.min(0, dB)), t + Math.max(0.01, sec));
+    _dipSong = dB < 0 ? activeSongId : null;
+    return true;
+  }
+  const musicDipped = () => _dipSong != null && _dipSong === activeSongId;
+
+  // ── The beat, from the drum hits ──────────────────────────────────────────────────────────────────────────────
+  // musicBeat() is { beat, bpm, conf }: `beat` counts the track's beats (a whole number on each), `conf` 0..1 how sure.
+  // The last BEAT_KEEP seconds of hits (musicLevels' kick) are scored against every period from 80 to 180 bpm: a period
+  // scores for each pair of hits a whole number of its beats apart, weighted toward a walking tempo (a dance's beat,
+  // not its half-beat, which every hit also fits). The phase is the hits' circular mean round that period. Both move
+  // a little at each hit, so a fill or a missed kick doesn't throw it. Null until it's sure enough to dance to.
+  const BEAT_KEEP = 6, _beat = { hits: [], period: 0, t0: 0, conf: 0 };
+  function _beatHit(now) {
+    const B = _beat;
+    B.hits.push(now);
+    while (B.hits.length && now - B.hits[0] > BEAT_KEEP) B.hits.shift();
+    const H = B.hits;
+    if (H.length < 6) return;
+    let best = 0, bestP = 0;
+    for (let P = 0.333; P <= 0.75; P += 0.004) {
+      let sc = 0;
+      for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
+        const n = (H[j] - H[i]) / P, e = n - Math.round(n);
+        if (Math.round(n) >= 1) sc += Math.exp(-(e * e) / 0.006);
+      }
+      const prior = Math.exp(-Math.pow(Math.log(P / 0.52), 2) / 0.08);
+      if (sc * prior > best) { best = sc * prior; bestP = P; }
+    }
+    if (!bestP) return;
+    // a new tempo is taken outright only when it's far off the one held (a new track), else eased toward
+    B.period = !B.period || Math.abs(bestP - B.period) / B.period > 0.12 ? bestP : B.period + (bestP - B.period) * 0.3;
+    let cx = 0, cy = 0;
+    for (const h of H) { const a = (h / B.period) * 2 * Math.PI; cx += Math.cos(a); cy += Math.sin(a); }
+    const fit = Math.hypot(cx, cy) / H.length, ph = Math.atan2(cy, cx) / (2 * Math.PI) * B.period;
+    const t0 = !B.conf ? ph : B.t0 + (((ph - B.t0) / B.period - Math.round((ph - B.t0) / B.period)) * B.period) * 0.3;
+    B.t0 = t0; B.conf += (Math.min(1, fit * 1.6) - B.conf) * 0.3;
+  }
+  function musicBeat() {
+    const B = _beat;
+    if (!ctx || !activePlayer || !B.period) return null;
+    const now = ctx.currentTime;
+    // a track gone quiet of hits for a few seconds isn't danced to its old beat for long
+    const quiet = now - (B.hits[B.hits.length - 1] ?? -1e9), conf = B.conf * (quiet > 3 ? Math.exp(-(quiet - 3) / 3) : 1);
+    if (conf < 0.35) return null;
+    return { beat: (now - B.t0) / B.period, bpm: 60 / B.period, conf };
+  }
+  function musicLevels() {
+    if (!ctx || !_tap || !activePlayer) return null;
+    const now = ctx.currentTime;
+    if (_tapOut && now - _tapAt < 0.008) return _tapOut;
+    const dt = Math.min(0.1, Math.max(0.001, now - _tapAt)); _tapAt = now;
+    _tap.getFloatFrequencyData(_tapBins);
+    const hz = ctx.sampleRate / _tap.fftSize, band = (lo, hi) => {
+      const a = Math.max(1, Math.round(lo / hz)), b = Math.min(_tapBins.length - 1, Math.round(hi / hz));
+      let sum = 0; for (let i = a; i <= b; i++) sum += Math.pow(10, _tapBins[i] / 10);
+      return Math.sqrt(sum / (b - a + 1));
+    };
+    const raw = [band(40, 150), band(250, 2000), band(4000, 12000)], S = _tapState;
+    const lv = raw.map((x, i) => {
+      // the loudest lets go over about six seconds, the quietest climbs back over about three
+      S.hi[i] = Math.max(x, S.hi[i] * Math.exp(-dt / 6));
+      S.lo[i] = x < S.lo[i] ? x : S.lo[i] + (x - S.lo[i]) * Math.min(1, dt / 3);
+      const span = S.hi[i] - S.lo[i];
+      return span > S.hi[i] * 0.05 ? Math.max(0, Math.min(1, (x - S.lo[i]) / span)) : 0.5;
+    });
+    // the kick: the bass's jump since the last look against its usual jump, no more than five a second
+    const jump = Math.max(0, raw[0] - S.prev) / Math.max(1e-6, S.hi[0]); S.prev = raw[0];
+    S.flux += (jump - S.flux) * Math.min(1, dt / 1.5);
+    if (jump > Math.max(0.06, 2.5 * S.flux) && now - S.kickAt > 0.2) { S.kick = 1; S.kickAt = now; _beatHit(now); }
+    else S.kick *= Math.exp(-dt / 0.1);
+    _tapOut = { bass: lv[0], mid: lv[1], high: lv[2], kick: S.kick, song: activeSongId };
+    return _tapOut;
+  }
+
   // The caller attaches def._instrumentsById = {id: instrumentRow} before
   // playMusic/fadeTo; this engine fetches nothing (a recording fetches its own file).
   function playMusic(def, opts = {}) {
@@ -2754,6 +2856,7 @@
     }
     const gain = c.createGain();
     gain.connect(activeOwner === 'tv' ? _tvGate('music') : musicGain);   // a TV's song follows the TV mute
+    gain.connect(_musicTap(c));
     // once: the player is let go, so asking again restarts rather than skips
     const player = _musicPlayer(def, gain, {
       once: !!opts.once,
@@ -2816,6 +2919,7 @@
     const newGain = c.createGain();
     newGain.gain.setValueAtTime(0, c.currentTime);
     newGain.connect(musicGain);
+    newGain.connect(_musicTap(c));
     const next = _musicPlayer(def, newGain);
     next.onLoopWrap_ = () => {
       if (pendingNext) { const n = pendingNext; pendingNext = null; fadeTo(n); }
@@ -2972,6 +3076,24 @@
       AYC:{f:[560,1300,2450], to:[400,1950,2600], t:'V',d:170},
       OWC:{f:[450,820,2400], to:[420,780,2350], t:'V',d:185},
       EYC:{f:[440,1980,2560], to:[400,2080,2620], t:'V',d:180},
+      // North West English ('nw'), measured off James's reading of data/voice/rp-recording-script.md
+      // (Parts 1 and 2, 'Say ___ again.'), 2026-12-05. TRAP and BATH one open front /a/ (AEN); LOT and CLOTH rounded and short
+      // (LOTN); START long and back (AAN); THOUGHT and NORTH close back (AON); GOOSE fronted
+      // (UWN); GOAT from a central start gliding back, as his letter O does (OWN: the words' forward glide was heard as GOOSE,
+      // 'boats' as 'boots', and cost NIGEL 9 points of Whisper word error); FACE nearly pure (EYN); NURSE mid central
+      // (ERN); SQUARE a long /ɛː/ (EHN); PRICE from a back-ish /a/ (AYN); MOUTH from /a/
+      // to a short rounded glide (AWN). STRUT is FOOT's UH, so it needs no phone of its own.
+      AEN:{f:[720,1240,2400],t:'V',d:115},
+      LOTN:{f:[545,800,2650],t:'V',d:115},
+      AAN:{f:[595,970,2550],t:'V',d:190},
+      AON:{f:[405,770,2600],t:'V',d:170},
+      UWN:{f:[220,1660,2250], to:[210,1340,2250], t:'V',d:150},
+      OWN:{f:[440,1300,2450], to:[380,1050,2400], t:'V',d:170},
+      EYN:{f:[420,1910,2600], to:[260,2190,2650], t:'V',d:170},
+      ERN:{f:[440,1510,2420],t:'V',d:170},
+      EHN:{f:[595,1850,2450],t:'V',d:190},
+      AYN:{f:[650,1095,2600], to:[380,1840,2450], t:'V',d:170},
+      AWN:{f:[735,1175,2300], to:[495,940,2400], t:'V',d:175},
       // ⚠ Offglides stop well short of /i/ or /u/; gliding all the way closes the
       // vowel off like a consonant ("no" heard as "num").
       EY:{f:[530,1840,2480],to:[370,2150,2700],t:'V',d:170},
@@ -3047,10 +3169,10 @@
     // man lands on what was measured and every other voice scales from it. F3 stays PH's:
     // the measured F3s ran high, and with them the voice sounded hollow and nasal.
     // Each GA or Canadian voice mixes these into PH by its own `base` (voiceFromName);
-    // RP keeps PH. TUNING.baseVowels scales every mix, 0 off.
+    // RP keeps PH. TUNING.baseVowels scales every mix, 0 off. AE's F1 was 534, near EH's, so "plan" came out "plen"; it's 600, Hillenbrand's male /ae/.
     const BASE_VOWELS = {
       IY:{f:[310,2233],vs:[1.021,0.959]}, IH:{f:[436,1639],vs:[1.043,0.955]}, EH:{f:[442,1505],vs:[1.034,0.963]},
-      AE:{f:[534,1483],vs:[0.961,0.949]}, AA:{f:[546,1053],vs:[0.98,1.135]}, AO:{f:[567,1058],vs:[0.993,1.106]},
+      AE:{f:[600,1550],vs:[0.961,0.949]}, AA:{f:[546,1053],vs:[0.98,1.135]}, AO:{f:[567,1058],vs:[0.993,1.106]},
       UH:{f:[431,1347],vs:[0.995,1.077]}, UW:{f:[309,1131],vs:[1,0.979]}, AH:{f:[494,1253],vs:[0.911,1.043]},
       ER:{f:[444,1391],vs:[0.918,0.921]}, EY:{f:[426,1679],to:[332,1890]}, AY:{f:[454,1167],to:[359,1627]},
       OW:{f:[438,900],to:[365,877]}, AW:{f:[434,1491],to:[349,1168]}, OY:{f:[463,877],to:[420,1615]},
@@ -3117,13 +3239,26 @@
     // Per-utterance lexicon (speak(..., { lex }), e.g. books.pronunciation), checked
     // first. Module-scoped is safe only because text-to-phoneme is synchronous.
     let _lex = null;
+    // British accents ('rp', 'nw') keep the yod the dictionary (GA) drops: 'tune' T Y UW N. Only where the spelling has
+    // u, ew or eu after t, d or n, so 'too' and 'do' stay as they are. speak sets it with _lex.
+    let _yod = false;
+    function yodWord(w, ph){
+      if (!/[tdn](?:u(?!r)|ew|eu)/.test(w)) return ph;
+      const out = ph.slice();
+      for (let i = 0; i < out.length; i++){
+        if (out[i] !== 'UW') continue;
+        let b = i - 1; while (b >= 0 && isMark(out[b])) b--;
+        if (b >= 0 && (out[b] === 'T' || out[b] === 'D' || out[b] === 'N') && out[b + 1] !== 'Y') { out.splice(b + 1, 0, 'Y'); i++; }
+      }
+      return out;
+    }
     // Content words said on the channel recently (speak sets it around textToPhonemes);
     // placeAccents leaves the line's words in _said for speak to keep.
     let _given = null, _said = null;
     // Words the packed lexicon gets wrong for speech, for every voice under a caller's own `opt.lex`. "you're" was
     // Y UW R, the long oo of "you" and then an R, which a slow voice drew out into two syllables ("you-er"); the
-    // dictionary's other reading, Y UH R, is the one syllable people say.
-    const LEX_FIX = { "you're": 'Y * UH R', youre: 'Y * UH R', combatant: 'K * AA M B AX T AX N T', combatants: 'K * AA M B AX T AX N T S', crafter: 'K R * AE F T ER' };
+    // dictionary's other reading, Y UH R, is the one syllable people say. "chaotic" lost its EY, so it ran together; it is spelled out KAY-OT-ick.
+    const LEX_FIX = { "you're": 'Y * UH R', youre: 'Y * UH R', combatant: 'K * AA M B AX T AX N T', combatants: 'K * AA M B AX T AX N T S', crafter: 'K R * AE F T ER', chaotic: 'K EY * AA T IH K', chaotically: 'K EY * AA T IH K L IY' };
     function lexLook(w){
       const v = (_lex && _lex[w]) || LEX_FIX[w];
       return v ? String(v).trim().split(/\s+/) : null;
@@ -3209,7 +3344,7 @@
     // initialism → lexicon → hand dict → CMU → suffix → compound → letter rules.
     // ⚠ Degemination belongs on the OUTPUT: doubles are made where sequences
     // join (table+land), which g2p never sees. Consonants only.
-    const DEGEM_VOWEL = /^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW|AX|ERR|OWR|AAR|AWC|AYC|OWC|EYC)$/;
+    const DEGEM_VOWEL = /^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW|AX|ERR|OWR|AAR|AWC|AYC|OWC|EYC|AEN|LOTN|AAN|AON|UWN|OWN|EYN|ERN|EHN|AYN|AWN)$/;
     function pronounceWord(w){
       const ph = pronounceWordRaw(w);
       if (!Array.isArray(ph) || ph.length < 2) return ph;
@@ -3252,8 +3387,8 @@
       w = w.toLowerCase().replace(/[^a-z']/g,'');
       if (!w) return [];
       const x = lexLook(w); if (x) return x;
-      const d = dictLook(w); if (d) return d;
-      const c = cmuLook(w);  if (c) return c;
+      const d = dictLook(w); if (d) return _yod ? yodWord(w, d) : d;
+      const c = cmuLook(w);  if (c) return _yod ? yodWord(w, c) : c;
       if (CONTRACT[w]) return CONTRACT[w].split(' ');
       // A hyphenated run ("steel-toed", "fifteen-year-old") is its words in turn.
       // Whole, it went to the letter rules as one word and came out as noise.
@@ -3618,7 +3753,7 @@ return out;
     // ER to ERR, OW to OWR, and TRAP-BATH backing.
     // see docs/systems-procedural-audio.md#rp-grew-a-linking-r-and-a-goat
     const RP_BATH_FOLLOW = new Set(['F','TH','S','N','M','NG']);
-    const VOWELS = new Set(['HA','HE','IY','IH','EH','AE','AA','AAR','AO','UH','UW','ER','ERR','AH','AX','EY','AY','OW','OY','AW','AWC','AYC','OWC','EYC']);
+    const VOWELS = new Set(['HA','HE','IY','IH','EH','AE','AA','AAR','AO','UH','UW','ER','ERR','AH','AX','EY','AY','OW','OY','AW','AWC','AYC','OWC','EYC','AEN','LOTN','AAN','AON','UWN','OWN','EYN','ERN','EHN','AYN','AWN']);
 
     // The next sound, skipping stress markers.
     const nextSound = (phon, k) => { while (isMark(phon[k])) k++; return phon[k]; };
@@ -3698,8 +3833,54 @@ return out;
           (/\beh\W*$/i.test(s) || hashName(s) % 2 ? m : s + ', eh' + (end.trim() ? '.' : '')));
     }
 
+    // 'nw': North West English (Manchester, Lancashire), fitted to James's recording.
+    // Non-rhotic with linking-r like RP, but no TRAP-BATH split and no flap. On the phonemes:
+    //   STRUT      stressed AH is FOOT's UH ('love', 'blood', 'butter')
+    //   TRAP/BATH  AE is AEN everywhere ('bath', 'path', 'last' keep the short /a/)
+    //   LOT        AA is LOTN, and START (AA before R) is AAN
+    //   CLOTH      AO before F, TH, S, G or NG is LOTN ('cough', 'cloth', 'long')
+    //   THOUGHT    every other AO is AON ('talk', 'call', 'north')
+    //   SQUARE     EH before a dropped R is EHN
+    //   and GOOSE, GOAT, FACE, NURSE, PRICE, MOUTH swap for their NW vowels.
+    //   lettER     unstressed ER is AX ('water'), only stressed ER is NURSE
+    //   yod        Y after T, D, N before UW where it's spelt u, ew, eu (yodWord, on the lookup)
+    //   -tle       T before a word-final AX L is TQ ('little', 'bottle')
+    // see docs/systems-procedural-audio.md#north-west-english-nw
+    const NW_SWAP = { UW:'UWN', OW:'OWN', EY:'EYN', ER:'ERN', AY:'AYN', AW:'AWN', AE:'AEN' };
+    const NW_CLOTH = new Set(['F','TH','S','G','NG']);
+    // Scales on a voice's lilt and decl and on the nuclear fall when it speaks 'nw'. Against James
+    // these took the pitch percentiles' RMS gap from 1.59 to 1.00 semitones.
+    // speed and pause: his passage (Part 3), 58.0 s with 12.9 s of pauses, matched to a tenth of a second.
+    // The tune is half of what matched him (lilt 1.5, decl 0.7, nucFall 0.3): the full swing cost clarity.
+    const NW_TUNE = { lilt: 1.25, decl: 0.85, nucFall: 0.5, speed: 1.04, pause: 1.45 };
+    const isBritish = (accent) => accent === 'rp' || accent === 'nw';
+    function applyNW(phon){
+      const out = [];
+      for (let i = 0; i < phon.length; i++){
+        const p = phon[i];
+        let n = i+1; while (isMark(phon[n])) n++;
+        const next = phon[n];
+        if (p === 'R'){
+          if (next && VOWELS.has(next)) out.push('R');
+          else if (phon[n] === '_' && VOWELS.has(nextSound(phon, n + 1))) out.push('R');
+          continue;
+        }
+        // Unstressed ER is lettER's schwa, not NURSE: 'water', 'butter'
+        if (p === 'ER' && !isMark(phon[i-1])){ out.push('AX'); continue; }
+        // T before a word-final unstressed -le is a glottal stop: 'little', 'bottle'
+        if (p === 'T' && out.length && VOWELS.has(out[out.length - 1]) && phon[n] === 'AX' && phon[n+1] === 'L' && (phon[n+2] === undefined || isGap(phon[n+2]))){ out.push('TQ'); continue; }
+        if (p === 'AH'){ out.push('UH'); continue; }
+        if (p === 'AA'){ out.push(next === 'R' ? 'AAN' : 'LOTN'); continue; }
+        if (p === 'AO'){ out.push(NW_CLOTH.has(next) ? 'LOTN' : 'AON'); continue; }
+        if (p === 'EH' && next === 'R' && !VOWELS.has(nextSound(phon, n + 1))){ out.push('EHN'); continue; }
+        out.push(NW_SWAP[p] || p);
+      }
+      return out;
+    }
+
     function applyAccent(phon, accent){
       if (accent === 'can') return applyCanadian(phon);
+      if (accent === 'nw') return applyNW(phon);
       if (accent !== 'rp') return phon;
       const out = [];
       for (let i = 0; i < phon.length; i++){
@@ -3714,7 +3895,8 @@ return out;
           else if (phon[n] === '_' && VOWELS.has(nextSound(phon, n + 1))) out.push('R');
           continue;
         }
-        if (p === 'ER'){ out.push('ERR'); continue; }
+        // only a stressed ER is NURSE; unstressed is lettER's schwa ('water', 'butter')
+        if (p === 'ER'){ out.push(isMark(phon[i-1]) ? 'ERR' : 'AX'); continue; }
         if (p === 'OW'){ out.push('OWR'); continue; }
         // START ('arms', 'car'): AA before an R is RP's long /ɑː/, whether the R goes or links
         if (p === 'AA' && next === 'R'){ out.push('AAR'); continue; }
@@ -3783,6 +3965,17 @@ return out;
       qLow:        0.5,    // how deep a yes/no question's low accent (L*) goes before the rise; 1 was the depth before 2026-11-28
       contHold:    1.0,    // a comma's nucleus holds up instead of half-falling (pitchAt); 0 is the old half-fall
       hardOnset:   1.0,    // the glottal catch on a vowel-initial word (see hardOnset); 0 fades every vowel in
+      finalAsp:    0.4,    // a stop's aspiration when no vowel follows (word-final, before a consonant or a pause), as a multiple; a long bright breath there reads as /t/ (with vcTrans, NIGEL's Whisper word error 20.2% to 18.7%, 2026-12-06)
+      burstVel:    2.5,    // a velar burst's level, as a multiple of its bg: at 1 a /k/ sat 26 dB under its vowel and read as /t/ (with burstLab and velBd, NIGEL's Whisper word error 18.7% to 15.5%, 2026-12-06)
+      burstLab:    1.5,    // a labial burst's level, likewise
+      velQ:        1,      // a velar burst's band Q, as a multiple of its bq
+      shLevel:     1.8,    // /ʃ ʒ/ noise, as a multiple of its ng: /ʃ/ is the loudest fricative, and at 1 it sat level with /s/ (with zVoice, hLevel and dhHiss, Whisper on ten fricative lines: NIGEL 47% to 38%, Vox Rime 59% to 50%, 2026-12-06)
+      zVoice:      2,      // the voice under /z v ʒ/ (not a run-on /v ð/), as a multiple of VFRIC
+      hLevel:      1.8,    // /h/'s breath, as a multiple of ASP_H
+      dhHiss:      2,      // a run-on /ð/'s hiss, as a multiple
+      velBd:       1.4,    // a velar burst's length, as a multiple of its bd
+      vcTrans:     0.6,    // a vowel before a stop glides toward the stop's locus over its last 50 ms, while still voiced (the VC transition, the main cue to a final stop's place); 0 moved the formants only after the voice was cut
+      nasalMurmur: 0.85,   // how far /m n ŋ/ close toward the F1-only murmur (the worklet's closure). At 0 F2 and up rang like an /l/: a phone recogniser heard "now" as "lau" (2 of 39 clips with an n, 33 at 0.8), and Whisper's word error on NIGEL fell from 32% to 20% at 0.85 (2026-12-06)
       rhoticF3:    1.0,    // r-colour: F3 under 2.1 kHz rings narrower, and the formant controller leaves /ɝ/ and /r/'s F3 alone; 0 is off
       pitchFlow:   80,     // pitch with momentum (flowPitch, qTA), per second: higher follows the targets tighter; 0 is the plain approach. Worklet only. Every voice since 2026-11-28; fitted on David
       finalU:      1.5,    // an unstressed, unreduced last vowel's own phrase-final lengthening (segmentDuration), as `final` is 1 for Klatt's; a voice's `finalU` wins
@@ -3997,7 +4190,7 @@ return out;
 
     // Per index: the consonants of a word ahead of a rounded vowel or /w/ ("soup",
     // "stew", "swim"). An unrounded vowel or a word gap stops it.
-    const ROUNDED = new Set(['UW', 'UH', 'OW', 'AO', 'OY', 'OWR', 'AWC', 'OWC', 'W']);
+    const ROUNDED = new Set(['UW', 'UH', 'OW', 'AO', 'OY', 'OWR', 'AWC', 'OWC', 'W', 'LOTN', 'AON', 'UWN', 'OWN']);
     // Per vowel index: how far an unaccented vowel sags between the accents either side of
     // it in its phrase (Pierrehumbert 1981). One syllable between two peaks bridges them
     // (0, the pitch stays up: the "hat"); four or more dip all the way (1). A vowel with
@@ -4965,10 +5158,11 @@ return out;
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         mic: 0.9, sell: 0, f1: 1, bright: 1.02, vs: false,
       },
-      // The Clone Facility's dressing gantry (plugins/prologue gantrySays): British, ahead of a fit to a British
-      // speaker's recordings. Only the accent is set; the rest is still rolled from the name. (A warble was tried
-      // and dropped: it smeared the words. David, 2026-12-03.)
-      'the dressing gantry': { accent: 'rp' },
+      // The Clone Facility's dressing gantry, NIGEL (plugins/prologue gantrySays): North West English ('nw'),
+      // fitted to James's recordings (David, 2026-12-05). (A warble was tried and dropped: it smeared the
+      // words. David, 2026-12-03.)
+      // speed 1.35: his rolled 1.73 ran his words together (Whisper word error 45% to 34% with the fixes beside it).
+      'the dressing gantry': { accent: 'nw', speed: 1.35 },
       // The In Between's chrome attendant (docs/proposals/the-inbetween.md): a low man's voice at an ordinary pace,
       // close, with a hall round it. Near ORACLE's fitted natural voice (natural 1, no ring, no growl).
       // ⚠ Not under about 60 Hz: at 40, ORACLE's floor, every fall in a line was clipped flat on the floor and he
@@ -5007,6 +5201,19 @@ return out;
           { id: 'drift', type: 'lfo', rate: 0.4, to: [{ param: 'pitch', amount: 25 }] },
           { id: 'wobble', type: 'lfo', rate: 6, to: [{ param: 'formant', amount: 150 }] },
         ],
+      },
+      // Cyd (the Echelon's owner, plugins/yacht OWNER_HANDLE): David's own voice, as the chrome attendant was fitted to
+      // it (David's Part 3, 2026-11-30) at a median of about 83 Hz, but plain: no machine wobble, hall or boost.
+      cyd: {
+        f0: 89, fshift: 0.92, speed: 1.45, ring: 0,
+        oq: 0.65,
+        jitter: 0.003, breath: 0.005,
+        lilt: 0.24, decl: 0.14,
+        drive: 0, growl: 0, growl2: 0,
+        natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
+        mic: 0, sell: 0, f1: 1, bright: 1, vs: false,
+        hpcDb: 20, lowHz: 220, lowDb: 2,
+        pitchMax: 1,
       },
     };
     // On air he's billed by his role, so a caption may name him either way.
@@ -5806,7 +6013,7 @@ return out;
     // Vowels the formant controller never learned as themselves: it reads RP's long 'ah' (AAR) as GA's
     // AA, through its alias, and pulled 'arms' back to the American vowel (David, 2026-12-03). The rules'
     // own targets stand for these; the controller still shapes everything round them.
-    const NET_OWN_VOWEL = new Set(['AAR']);
+    const NET_OWN_VOWEL = new Set(['AAR', 'AEN', 'LOTN', 'AAN', 'AON', 'UWN', 'OWN', 'EYN', 'ERN', 'EHN', 'AYN', 'AWN']);
     function applyFormantNet(doc, plist, tracks, frames, frame, NP) {
       const at = plist.map(q => q.at).concat(frames * frame);
       const codes = plist.map(q => doc.alias[q.p] || q.p);
@@ -5974,6 +6181,9 @@ return out;
       // A named voice can carry its accent; the caller's wins.
       const accent = opt.accent || V.accent;
       if (accent === 'can' && !ui) text = canText(text);
+      // NW's tune and pace, fitted to James's Parts 3 and 5 (tools/voice-fit, fit-melody's measure):
+      // bigger accents, less fall over the phrase and a shallow fall at the end.
+      if (accent === 'nw') { V.lilt *= NW_TUNE.lilt; V.decl *= NW_TUNE.decl; V.nucFallK = (V.nucFallK ?? 1) * NW_TUNE.nucFall; V.speed *= NW_TUNE.speed; V.pause = (V.pause || 1) * NW_TUNE.pause; }
       // Never sold on the accessibility channel.
       // `sell` lifts the line's floor; a grave cue (negative excite) still wins.
       const ex0 = (+opt.excite || 0) * TUNING.excitement;
@@ -6036,7 +6246,7 @@ return out;
       const buzzAmt = ui ? 0 : clamp01(V.buzz), rmodAmt = ui ? 0 : clamp01(V.rmod), crushAmt = ui ? 0 : clamp01(V.crush);
       const pq = V.steps ? (f => F0 * 2 ** (Math.round(12 * Math.log2(f / F0)) / 12)) : (f => f);
       // Set → convert → clear, all synchronously (see lexLook).
-      _lex = accent === 'can' ? Object.assign({}, CAN_LEX, opt.lex) : (opt.lex || null);
+      _lex = accent === 'can' ? Object.assign({}, CAN_LEX, opt.lex) : (opt.lex || null); _yod = isBritish(accent);
       // Words said on this channel in the last GIVEN_S seconds count as given.
       const nowS = c.currentTime;
       chan.said = (chan.said || []).filter(x => nowS - x.at < GIVEN_S);
@@ -6046,9 +6256,9 @@ return out;
         phon = applyAccent(textToPhonemes(text), accent);
         if (_said) for (const w of _said) chan.said.push({ w, at: nowS });
         phon = applyAssimilation(phon);
-        if (accent !== 'rp') phon = applyFlap(phon);
+        if (!isBritish(accent)) phon = applyFlap(phon);
       }
-      finally { _lex = null; _given = null; _said = null; }
+      finally { _lex = null; _yod = false; _given = null; _said = null; }
       if (!phon.length) return;
       if (D.e >= 0.35) phon = soldNucleus(phon);
       // Every line reads at the narrator's own pace; opt.budget is deliberately
@@ -6570,7 +6780,7 @@ return out;
       // measured off one speaker, in place of PH's: the shared tables don't change.
       const ownPh = new Map();
       // Otherwise a GA or Canadian voice mixes BASE_VOWELS into PH by its `base`.
-      const mixB = accent === 'rp' ? 0 : Math.max(0, Math.min(1, (V.base ?? 0) * TUNING.baseVowels));
+      const mixB = isBritish(accent) ? 0 : Math.max(0, Math.min(1, (V.base ?? 0) * TUNING.baseVowels));
       const lerp2 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2]];
       const phOf = (c) => {
         const b = PH[c], o = V.vowels && V.vowels[c];
@@ -6738,6 +6948,7 @@ return out;
           if (nasal) {
             nzero.frequency.setTargetAtTime(p.az, t, 0.008);
             nzero.gain.setTargetAtTime(-22, t, 0.010);
+            if (closure && TUNING.nasalMurmur > 0) closure.setTargetAtTime(TUNING.nasalMurmur, t, 0.008);
           } else if (code === 'L') {
             // a lateral's mild zero near 2.3 kHz keeps /l/ from reading as a nasal
             nzero.frequency.setTargetAtTime(2300 * fshift, t, 0.008);
@@ -6870,6 +7081,13 @@ return out;
             const v = TUNING.visc, dN = nat === 1 ? dur : segmentDuration(p, code, { ...segCtx, nat: 1 });
             setF(t + dN * 0.2, f.map((x, k) => x * (1 + (p.vs[k] - 1) * v)), nasalised, Math.max(0.02, dN * 0.3));
           }
+          // VC TRANSITION: into a stop or affricate, the formants head for its locus while the voice
+          // still sounds; the closure's own move happens in silence and carries nothing.
+          if (TUNING.vcTrans > 0 && p.t === 'V' && nxt && nxt.lf && (nxt.t === 'S' || nxt.stopFirst) && !nxt.gq) {
+            const end = p.to || f, lfN = locusEq(nxt.lf, end, TUNING.locusEq, V.locus), kk = Math.min(1, TUNING.vcTrans);
+            const tl = Math.min(0.05, dur * 0.35);
+            setF(t + dur - tl, [0, 1, 2].map(j => end[j] + (lfN[j] - end[j]) * kk), nasalised, tl * 0.45);
+          }
           t += dur;
         } else if (p.t==='H') {
           // /h/ is the following vowel, breathed through widened formants.
@@ -6886,7 +7104,7 @@ return out;
           voiced.gain.setTargetAtTime(hv ? 0.38 * TUNING.lenite : 0, t, 0.010);
           if (hv && tense) tense.setTargetAtTime(Math.min(2.7, rd0 * 1.8), t, 0.01);
           setF(t, (nxt && nxt.f) || [600, 1200, 2400], true, 0.012);
-          aspG.gain.setTargetAtTime(ASP_H * TUNING.aspiration * (finalH ? TUNING.finalTaper : 1) * (hv ? 0.8 : 1), t, 0.010);
+          aspG.gain.setTargetAtTime(ASP_H * TUNING.hLevel * TUNING.aspiration * (finalH ? TUNING.finalTaper : 1) * (hv ? 0.8 : 1), t, 0.010);
           micro = 1.015;
           t += dur;
           aspG.gain.setTargetAtTime(0, t, 0.012);
@@ -6905,7 +7123,7 @@ return out;
           }
           // ⚠ Schedule Q, never assign `Q.value` (that applies now, to the whole line).
           setNoiseBand(p.nf, p.nq||3, t, 0.004, p.fl || 0);
-          let fam = (p.ng ?? 0.3) * (p.sib ? TUNING.sibilance : TUNING.friction);
+          let fam = (p.ng ?? 0.3) * (p.sib ? TUNING.sibilance : TUNING.friction) * (p.lf === PAL ? TUNING.shLevel : 1);
           // A final fricative is quieter and stops sooner (nothing masks its tail).
           const finalF = !nxt || nxt.t === 'P';
           if (finalF) fam *= TUNING.finalTaper;
@@ -6920,11 +7138,11 @@ return out;
           const isV = code === 'V';
           const afterPause = (() => { let j = i - 1; while (j >= 0 && isMark(phon[j])) j--; return j < 0 || isBreak(phon[j]); })();
           const dhLen = TUNING.lenite > 0 && (code === 'DH' ? !afterPause : isV && voicedRun(phon, i, prevP));
-          if (dhLen) fam *= 1 - (isV ? 0.25 : 0.5) * TUNING.lenite;
+          if (dhLen) fam *= (1 - (isV ? 0.25 : 0.5) * TUNING.lenite) * (isV ? 1 : TUNING.dhHiss);
           noiseG.gain.setTargetAtTime(fam, t, p.stopFirst ? 0.002 : 0.014);
           // voiced fricative: weak voicing through a near-closed tract
           if (dhLen) { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(VFRIC + ((isV ? 0.18 : TUNING.dhVoice) - VFRIC) * TUNING.lenite, t, 0.010); }
-          else if (p.vd) { murmur(t, lf, 0.10); voiced.gain.setTargetAtTime(VFRIC * (jhRun ? TUNING.jhVoice : 1), t, 0.010); }
+          else if (p.vd) { murmur(t, lf, 0.10); voiced.gain.setTargetAtTime(VFRIC * (jhRun ? TUNING.jhVoice : p.stopFirst ? 1 : TUNING.zVoice), t, 0.010); }
           else {
             if (lf) setF(t, lf, false, 0.012);   // place cue
             voiced.gain.setTargetAtTime(0, t, 0.008);
@@ -6950,6 +7168,14 @@ return out;
           nzero.gain.setTargetAtTime(0, t, 0.02);
           aspG.gain.setTargetAtTime(0, t, 0.004);
           noiseG.gain.setTargetAtTime(0, t, 0.004);
+          // The burst's band is set here, in the silence. Set at the release it glided over the
+          // 5 ms tracks from the sound before (an /s/'s 5 kHz), and every burst came out bright:
+          // a /k/ meant at 1.4 kHz peaked near 2.7, and the recogniser heard /t/ (2026-12-06).
+          // A velar's follows the next vowel's F2, or with none after, the vowel before's.
+          const nv = nxt && nxt.t === 'V' ? nxt : null;
+          const pv = !nv && prevP && prevP.t === 'V' ? prevP : null;
+          const bandF = p.lf === VEL && (nv || pv) ? Math.max(1400, Math.min(3300, (nv || pv).f[1] * 1.12)) : p.nf;
+          setNoiseBand(bandF, (p.bq ?? 2) * (p.lf === VEL ? TUNING.velQ : 1), t + 0.015, 0, p.fl || 0);
           // Between voiced sounds a /b d g/ voices through its closure: David's level hardly dips
           // (6 ms under the vowels' minus 20 dB, the voice's 23 at the plain bar), and each dip
           // was a seam. (TUNING.vbar, a multiple of VBAR.)
@@ -6968,16 +7194,13 @@ return out;
           // release from the locus with full resonances
           setF(t, lf || [400, 1500, 2500], !p.vd, 0.004);
           // Burst (bq/bd/bg); a velar's follows the next vowel's F2.
-          const nv = nxt && nxt.t === 'V' ? nxt : null;
-          // (setNoiseBand scales by fshift)
-          const bandF = p.lf === VEL && nv ? Math.max(1400, Math.min(3300, nv.f[1] * 1.12)) : p.nf;
-          setNoiseBand(bandF, p.bq ?? 2, t, 0.002, p.fl || 0);
-          noiseG.gain.setTargetAtTime(BURST * (p.bg ?? 1) * TUNING.aspiration, t, 0.0015);
-          t += (p.bd ?? 20) / 1000;
+          const bk = p.lf === VEL ? TUNING.burstVel : p.lf === LAB ? TUNING.burstLab : 1;
+          noiseG.gain.setTargetAtTime(BURST * (p.bg ?? 1) * bk * TUNING.aspiration, t, 0.0015);
+          t += (p.bd ?? 20) * (p.lf === VEL ? TUNING.velBd : 1) / 1000;
           noiseG.gain.setTargetAtTime(0, t, 0.006);
           // Aspiration through the tract, moving to what follows. Unaspirated after
           // /s/ (stopTiming); before a liquid the breath goes through the liquid.
-          const asp = timing.asp;
+          const asp = timing.asp * (nv ? 1 : TUNING.finalAsp);
           const preLiquid = nxt && nxt.t === 'L';
           if (p.vd) {
             voiced.gain.setTargetAtTime(0.3, t, 0.005);
@@ -7197,16 +7420,16 @@ return out;
     // Voice Lab debug: the phoneme run a line produces. Side-effect free.
     const phonemesFor = (text, opt = {}) => {
       const accent = opt.accent || (opt.voice && opt.voice.accent) || (opt.seed ? voiceFromName(opt.seed).accent : undefined);
-      _lex = accent === 'can' ? Object.assign({}, CAN_LEX, opt.lex) : (opt.lex || null);
+      _lex = accent === 'can' ? Object.assign({}, CAN_LEX, opt.lex) : (opt.lex || null); _yod = isBritish(accent);
       if (opt.voice && opt.voice.vs) text = readMatchups(text);
       if (accent === 'can') text = canText(text);
       try {
         let ph = applyAssimilation(applyAccent(textToPhonemes(text), accent));
-        if (accent !== 'rp') ph = applyFlap(ph);
+        if (!isBritish(accent)) ph = applyFlap(ph);
         if (Math.max(-1, Math.min(1, (+opt.excite || 0) * TUNING.excitement)) >= 0.35) ph = soldNucleus(ph);
         // opt.marks keeps the '+' nucleus marks
         return opt.marks ? ph : ph.filter(p => p !== '+');
-      } finally { _lex = null; }
+      } finally { _lex = null; _yod = false; }
     };
     return { speak, cancel, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
       wk: WK, loadWorklet: loadOracleWorklet, setWorkletUrl: (u) => { _wkUrl = u || ''; },
@@ -7219,7 +7442,7 @@ return out;
 
   global.AudioEngine = {
     init, onUnlock, applyVolumeSettings, setMonoAudio, holdWorld,
-    playSfx, lastSfxAt, playSample, clearSampleCache, preloadSamples, sampleEnvelope, sampleReady: (id) => !!fieldBuffer(id),
+    playSfx, lastSfxAt, playSample, clearSampleCache, preloadSamples, sampleEnvelope, sampleReady: (id) => !!fieldBuffer(id), fieldBuffer,
     renderSfx, renderSong, wavBytes, varyConfig,
     MOD_TARGETS,
     VOICE_MOD_TARGETS,
@@ -7287,6 +7510,12 @@ return out;
     engineNodes: (category, o) => { const c = ensureContext(); if (!c) return null; category ||= 'ambient'; return { ctx: c, bus: o?.tv || _isTvCat(category) ? _tvGate(category) : busFor(category), noise: getNoiseBuffer() }; },
     // the mute on every TV set; a 'tv-mute' window event says when it changes
     setTvMuted, tvMuted: () => _tvMute,
+    // the music slot's bass, mids, top and kick, 0..1, for lights that move to it (null with nothing playing)
+    musicLevels,
+    // a dip on the track playing now (a club between sets), and whether that track has one
+    dipMusic, musicDipped,
+    // the music slot's beat, from its drum hits: { beat, bpm, conf }, null when it can't be danced to
+    musicBeat: () => { musicLevels(); return musicBeat(); },
     // 3D for GLASS seats; playSfx, playSample and loopSound take `position`.
     setListenerPose, moveLoop, loopState,
     setSpatialAudio: (mode) => { _settings.spatialAudio = SPATIAL_MODES.includes(mode) ? mode : 'auto'; },

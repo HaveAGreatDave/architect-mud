@@ -1,0 +1,9 @@
+{
+  "a": "zone_seam_914_919",
+  "b": "zone_frosthouse_office",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_hf_seam_914_919_south",
+  "lockable": true,
+  "one_way": false
+}

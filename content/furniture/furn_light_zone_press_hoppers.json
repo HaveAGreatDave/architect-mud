@@ -1,0 +1,11 @@
+{
+  "description": "Automated spotlights on poles that sweep the fence all night.",
+  "flags": {},
+  "id": "furn_light_zone_press_hoppers",
+  "light_type": "overhead",
+  "lumen_output": 6000,
+  "name": "the spotlights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_press_hoppers"
+}

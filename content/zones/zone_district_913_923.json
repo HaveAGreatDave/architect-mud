@@ -1,8 +1,10 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "A truck backs up and tips a load of slag. It steams and ticks."
+  ],
+  "ambient_theme": "city",
   "color": "#b5744a",
-  "description": "Grass beside the Curtain where it bends round the gate. The waste beyond it is red and flat to the hills.",
+  "description": "A dead end of gravel against the south wall, where the slag gets tipped. Fresh slag steams in the cold. The ground is warm through your boots.",
   "exits": {
     "east": "zone_seam_914_923",
     "north": "zone_district_913_926",
@@ -10,14 +12,15 @@
   },
   "flags": {
     "curtain": true,
-    "district": "halcyon_fields",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 913,
   "grid_y": 923,
   "grid_z": 0,
   "id": "zone_district_913_923",
   "map_id": "map_world",
+  "name": "The Sidings",
   "parent_zone": null
 }

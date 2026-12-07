@@ -63,6 +63,10 @@ async function getMachine(zoneId) {
 async function markChargenMode(player) {
   const machine = await getMachine(player.current_zone);
   player._morphexChargen = !!(machine && machine.flags?.chargen);
+  // A shop's chair rather than a pod (No Regerts' tattoo chair): `cosmetic_machine: { only, price }` does only those
+  // changes, at its own price, and never the first free one
+  const shop = machine?.flags?.cosmetic_machine;
+  player._morphexShop = shop && typeof shop === 'object' && Array.isArray(shop.only) ? { only: shop.only, price: Number(shop.price) || 10 } : null;
   return machine;
 }
 
@@ -191,6 +195,7 @@ function chargeCheck(player) {
   // A chargen terminal (the prologue's) never charges: the player is being made,
   // has no credits, and this shouldn't burn their real first-free change either.
   if (player._morphexChargen) return { ok: true, cost: 0 };
+  if (player._morphexShop) { const cost = player._morphexShop.price; return { ok: (player.credits || 0) >= cost, cost }; }
   if (!player.appearance_free_used) return { ok: true, cost: 0 };
   const cost = 10;
   if ((player.credits || 0) < cost) return { ok: false, cost };
@@ -221,6 +226,10 @@ async function cmdMorphex(args, raw, player) {
 
   const sub = remaining[0]?.toLowerCase();
   const rest = remaining.slice(1);
+
+  // a shop's chair does its own trade and nothing else
+  if (player._morphexShop && sub && sub !== 'closed' && !player._morphexShop.only.includes(sub))
+    return { type: 'error', message: `They only do ${player._morphexShop.only.join(' and ')} here.` };
 
   // No sub-command → open panel
   if (!sub) return openPanel(player);
@@ -512,7 +521,7 @@ async function cmdMorphex(args, raw, player) {
       said = `Ink → ${val}.`;
     }
     const { ok, cost } = chargeCheck(player);
-    if (!ok) return buildPanelData(player, `Insufficient funds: 10₵ required.`);
+    if (!ok) return buildPanelData(player, `Insufficient funds: ${cost}₵ required.`);
     player.appearance_data = app;
     await applyCharge(player, cost);
     await query('UPDATE players SET appearance_data=$1 WHERE id=$2', [JSON.stringify(app), player.id]);

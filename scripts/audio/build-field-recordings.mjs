@@ -198,6 +198,12 @@ export const SOURCES = [
   { key: 'studio_boo', user: 'HowardV', id: 264378, title: 'crowd booing', kind: 'shot', max: 4 },
   { key: 'studio_boo_small', user: 'Nox_Sound', id: 752707, title: 'Voice_Crowd_Small_Expression_Boo_Stereo', kind: 'shot', max: 3 },
   { key: 'studio_boo_big', user: 'NeoSpica', id: 504621, title: 'Booing Crowd', kind: 'shot', max: 4 },
+  // electricity: the Clonejackers' sparking leads (wireSpark) and the shock when one of them lands a hit
+  { key: 'spark_weld', user: 'weaveofkev', id: 396240, title: 'Welding_Electric Sparks.wav', kind: 'calls', n: 4, max: 1.2, gap: 0.3 },
+  { key: 'spark_arc', user: 'kev_durr', id: 396470, title: 'Electric Sparks.wav', kind: 'shot', max: 2 },
+  { key: 'zap_tesla', user: 'el_boss', id: 853286, title: 'Tesla Tower Zap - Electric Zap Short - Game SFX', kind: 'shot', max: 1.5 },
+  { key: 'zap_shock', user: 'BigKahuna360', id: 160421, title: 'Electrical Shock (Zap).wav', kind: 'shot', max: 2 },
+  { key: 'zap_short', user: 'michael_grinnell', id: 512471, title: 'Electric zap.wav', kind: 'shot', max: 0.5 },
 ];
 export const pageOf = (s) => `https://freesound.org/people/${s.user}/sounds/${s.id}/`;
 export const sampleId = (key) => `smp_field_${key}`;

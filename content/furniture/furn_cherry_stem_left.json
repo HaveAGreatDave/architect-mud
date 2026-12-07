@@ -1,0 +1,36 @@
+{
+  "description": "A catwalk of smoked green glass bowing down from the knot to the left cherry, lit along its edges and down its middle. The dancers walk it out to their stage and back.",
+  "flags": {
+    "interactions": [
+      "look"
+    ],
+    "look": {
+      "arche": "surface",
+      "bend": 0.75,
+      "dims": [
+        0.8,
+        2.73,
+        1
+      ],
+      "form": "catwalk",
+      "glow": "#46ff7a"
+    },
+    "spot": {
+      "at": [
+        1.12,
+        3.97
+      ],
+      "turn": 146.14
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_stem_left",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the left stem",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

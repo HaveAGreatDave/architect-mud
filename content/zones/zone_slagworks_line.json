@@ -1,0 +1,58 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A conveyor carries white-hot ingots out of the moulds, and jointed robot arms lift them off and stack them to cool. Half the arms are patched with welds of a different colour. A hoist on the crane rail takes the stacks out south over the alley.",
+  "exits": {
+    "west": "zone_slagworks_casting"
+  },
+  "flags": {
+    "building_name": "The Slagworks",
+    "building_type": "slagworks",
+    "floor": "metal",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 22,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              0,
+              6
+            ],
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              15
+            ],
+            "len": 1.8
+          }
+        ]
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 7,
+      "studio": false,
+      "tone": {
+        "accent": "#d9822b",
+        "ceiling": "#3a3632",
+        "trim": "#3c6f63",
+        "wall": "#6e655a"
+      },
+      "w": 12
+    },
+    "world_exit_zone": "zone_district_917_919"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_slagworks_line",
+  "map_id": "map_int_slagworks",
+  "name": "The Slagworks — Ingot Line",
+  "parent_zone": "zone_district_917_919"
+}

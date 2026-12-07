@@ -1,0 +1,9 @@
+{
+  "a": "zone_press_office",
+  "b": "zone_util_zone_press_office",
+  "blocked": false,
+  "dir": "down",
+  "id": "conn_hf_press_office_down",
+  "lockable": false,
+  "one_way": false
+}

@@ -1,23 +1,26 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_events": [
+    "Freezing fog rolls out from under the Frosthouse dock doors and settles knee-deep in the street.",
+    "A sodium floodlight over the Slagworks gate buzzes, dims and comes back up."
+  ],
+  "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "Rough pasture, tussocked and uneven, dotted with the grey bones of dead machinery the green has decided to keep. It smells, improbably, alive.",
+  "description": "The top of Ladle Lane, between the Frosthouse and the Slagworks. Heat comes off the Slagworks wall on one side and cold off the Frosthouse on the other, and the lane is wet between them. The arena's yard is north.",
   "exits": {
-    "east": "zone_district_916_919",
     "north": "zone_district_915_918",
-    "south": "zone_district_915_920",
-    "west": "zone_district_914_919"
+    "south": "zone_district_915_920"
   },
   "flags": {
-    "district": "wasteland",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "street_life": true,
+    "terrain": "road"
   },
   "grid_x": 916,
   "grid_y": 919,
   "grid_z": 0,
   "id": "zone_district_915_919",
   "map_id": "map_world",
+  "name": "Ladle Lane",
   "parent_zone": null
 }

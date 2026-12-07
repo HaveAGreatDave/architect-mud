@@ -23,6 +23,7 @@ const NAMES = {
   scrub: 'Scrubland', hardpan: 'Hardpan', basalt: 'Basalt field', lava: 'Lava', plateau: 'Plateau', cliff: 'Cliff',
   water: 'Water', citycore: 'City', parkland: 'Parkland', park: 'Park', forest: 'Forest', airport: 'Airfield',
   alkali: 'Salt pan', sinter: 'Sinter', hotspring: 'Hot spring', deadwood: 'Deadwood', asphalt: 'Tarmac', concrete: 'Concrete', marsh: 'Marsh',
+  dirt: 'Packed dirt',
 };
 export const biomeName = (b) => NAMES[b] || b;
 

@@ -22,6 +22,15 @@ export default async function regress({ run, check, getPlayer }) {
     const fg = playerFigure({ hair_style: 'afro', hair_length: 'short', hair_color: 'black', face: { shape: 'lean', skin: 'tan', facial: 'goatee' }, tattoos: { neck: 'band' }, ink: 'red' });
     check('a look maps to the figure: cut, head, skin, facial', fg.hair_style === 10 && fg.head === 2 && Array.isArray(fg.skin) && fg.facial === 'goatee', JSON.stringify(fg));
     check('…and its tattoos and ink', fg.tat === 2 << 6 && fg.tat_ink?.length === 3, JSON.stringify(fg));
+    // the painted flash (client/shared/tattoo-art.js): five bits a place, the design's atlas cell
+    const { tattooArt, TATTOO_ART_ORDER } = await import('../../client/shared/morphex-catalog.js');
+    const { TAT_ART_NAMES, TAT_COLS, TAT_ROWS, tatArtCell } = await import('../../client/shared/tattoo-art.js');
+    check('the flash fits its atlas and five bits a place', TAT_ART_NAMES.length <= Math.min(31, TAT_COLS * TAT_ROWS) && TATTOO_ART_ORDER.length * 5 <= 31);
+    check('every place the flash goes is a place that sells it', TATTOO_ART_ORDER.every((p) => TATTOO_PLACES[p].designs.length > TATTOO_PLACES[p].proc));
+    check('a flash code packs the cell by place', tattooArt({ leftarm: 'panther', chest: 'eagle piece' }) === (tatArtCell('panther') | (tatArtCell('eagle') << 10)), String(tattooArt({ leftarm: 'panther', chest: 'eagle piece' })));
+    check('the old marks keep their codes beside the flash', tattooCode({ chest: 'eagle', leftarm: 'panther' }) === (1 << 18));
+    const fa = playerFigure({ tattoos: { rightarm: 'dagger rose', neck: 'band' } });
+    check('a look with flash carries tat_art and the ink', fa.tat_art === tatArtCell('dagger rose') << 5 && fa.tat === 2 << 6 && fa.tat_ink?.length === 3, JSON.stringify(fa));
     check('every face option has values', Object.values(FACE).every((F) => F.values.length >= 3));
     // the eye shape: a face shape brings its own, a chosen one replaces it, and the eye sliders add on top within range
     const { faceTune, FACE_SHAPE_EYES, EYE_SHAPES } = await import('../../client/shared/morphex-catalog.js');

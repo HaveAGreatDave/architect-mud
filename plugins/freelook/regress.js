@@ -108,8 +108,9 @@ export default async function regress({ run, check, getPlayer }) {
     const stand = _test.standBlock(furn);
     check('telescope: the stand block carries a finite leash and yaw',
       Number.isFinite(stand.leash) && stand.leash > 0 && Number.isFinite(stand.yaw), JSON.stringify(stand));
-    check('telescope: …and either a mount or an eye height, never neither',
-      !!stand.mount || Number.isFinite(stand.eye), JSON.stringify(stand));
+    // a vantage with neither is stood on its floor (the open adds `storey`) or taken in the room by its fitting (`fid`)
+    check('telescope: …and a mount, an eye height or the fitting it is',
+      !!stand.mount || Number.isFinite(stand.eye) || stand.fid === furn.id, JSON.stringify(stand));
 
     _test.viewers.delete(me.id);
     // The ordinary suite player, with no role at all — that is the point of this check.
@@ -126,6 +127,10 @@ export default async function regress({ run, check, getPlayer }) {
     _test.viewers.set(me.id, { gx: 1, gy: 1 });
     telescope(['close'], 'telescope close', { ...me, current_zone: '__no_such_zone__' });
     check('telescope: …from a room with no vantage in it', !_test.viewers.has(me.id));
+    // the client took it in the room it's walking (freelook-view.js owScope): the row goes, and nothing is sent
+    _test.viewers.set(me.id, { gx: 1, gy: 1 });
+    const rel = telescope(['release'], 'telescope release', { ...me, current_zone: vroom.id });
+    check('telescope: release drops the viewer row quietly', rel?.type === 'noop' && !_test.viewers.has(me.id), JSON.stringify(rel));
   }
 
   // A malformed authored flag must not reach the wire. `telescope: true` is the likeliest way for

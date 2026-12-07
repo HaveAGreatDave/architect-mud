@@ -1,0 +1,83 @@
+{
+  "data": {
+    "baud": 2400,
+    "boards": [
+      {
+        "name": "GENERAL",
+        "posts": [
+          {
+            "body": "New users read this. Be polite. No real names. If you post your address I'll delete it, and then I'll laugh at you. The machines don't read this board because it's too slow to be worth reading. Keep it that way.",
+            "from": "LOWBAUD",
+            "subject": "RULES"
+          },
+          {
+            "body": "Anyone else's modem making a whistling noise after the handshake? Mine's been doing it since the ion storm.",
+            "from": "KETTLE",
+            "subject": "WHISTLE"
+          },
+          {
+            "body": "Your modem's fine, Kettle. That noise is your actual kettle.",
+            "from": "GRIDROT",
+            "subject": "RE: WHISTLE"
+          }
+        ]
+      },
+      {
+        "name": "FOR SALE",
+        "posts": [
+          {
+            "body": "Box of floppies, mostly blank. Some aren't. Won't say which. Two credits each or ten for the box.",
+            "from": "MOTHBALL",
+            "subject": "DISKS"
+          },
+          {
+            "body": "Selling a 300 baud acoustic coupler. Works fine. Smells of smoke, but it worked fine before that too.",
+            "from": "GRIDROT",
+            "subject": "COUPLER"
+          }
+        ]
+      },
+      {
+        "name": "THE CITY",
+        "posts": [
+          {
+            "body": "The lift in the Solenne stopped between floors for an hour last night. Building says it was maintenance. It was a Tuesday. Nobody does maintenance on a Tuesday.",
+            "from": "KETTLE",
+            "subject": "SOLENNE LIFT"
+          },
+          {
+            "body": "If you need a number that isn't in the book, ask on here. Someone will know it. Don't ask me, I only know this one.",
+            "from": "LOWBAUD",
+            "subject": "NUMBERS"
+          }
+        ]
+      }
+    ],
+    "files": [
+      {
+        "name": "WELCOME.TXT",
+        "text": "Dead Air runs on one line from a flat I won't tell you about. If you get a busy signal, somebody else is on. Try again later. If it's always busy, that's because you keep calling."
+      },
+      {
+        "name": "BAUD.TXT",
+        "text": "Why 2400 baud? Because nothing worth watching you bothers to listen at 2400 baud."
+      },
+      {
+        "name": "PADLANDER",
+        "program": "padlander"
+      }
+    ],
+    "goodbye": "Thanks for calling Dead Air. Hang up properly.",
+    "sysop": "LOWBAUD",
+    "welcome": [
+      "",
+      "Welcome to Dead Air.",
+      "One line. No waiting, mostly.",
+      "Guests read only. G hangs up."
+    ]
+  },
+  "id": "net_board_dead_air",
+  "kind": "board",
+  "name": "Dead Air BBS",
+  "number": "555-0134"
+}

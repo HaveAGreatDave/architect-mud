@@ -1,0 +1,11 @@
+{
+  "description": "Strip lights over the manifolds, and a floodlight over the dock doors.",
+  "flags": {},
+  "id": "furn_light_zone_frosthouse_dock",
+  "light_type": "overhead",
+  "lumen_output": 4000,
+  "name": "the dock lights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_frosthouse_dock"
+}

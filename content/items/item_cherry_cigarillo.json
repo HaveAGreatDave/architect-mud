@@ -4,6 +4,7 @@
   "id": "item_cherry_cigarillo",
   "name": "cherry cigarillo",
   "tags": {
+    "blunt_wrap": true,
     "description": "A thin brown cigarillo with a plastic tip, sweetened to smell of cherries. It still tastes of cigar.",
     "drug": true,
     "stackable": true

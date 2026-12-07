@@ -24,6 +24,8 @@ import { TILE_M } from '../../client/shared/world-scale.js';
 import { foeSpot, foeToken } from '../../client/shared/foe-spot.js';
 import { token } from '../../server/engine/street-actors.js';
 import { mobility, LOSABLE, supportOf } from '../../client/shared/foe-support.js';
+import { weaponGuard } from '../../client/shared/paper-doll.js';
+import { reachOf } from '../../client/shared/weapon-reach.js';
 
 // Every number in one place, close for now so it can be balanced (metres, seconds).
 export const STREETFOE_TUNE = {
@@ -62,11 +64,29 @@ function streetOf(e) {
   if (e._street) return e._street;
   const z = getZone(e.zoneId);
   if (!surface(z)) return null;
-  const s = foeSpot(e.instanceId);
-  const home = { x: z.grid_x + s.ox, y: z.grid_y + s.oy, gx: z.grid_x, gy: z.grid_y };
-  e._street = { x: home.x, y: home.y, home, state: 'idle', since: Date.now(), who: null };
+  const lurk = lurkFor(e, z), s = lurk ? null : foeSpot(e.instanceId);
+  const home = lurk ? { x: lurk.x, y: lurk.y, gx: z.grid_x, gy: z.grid_y } : { x: z.grid_x + s.ox, y: z.grid_y + s.oy, gx: z.grid_x, gy: z.grid_y };
+  e._street = { x: home.x, y: home.y, home, state: 'idle', since: Date.now(), who: null, ...(lurk ? { lurk } : {}) };
   return e._street;
 }
+
+// LURKING: a zone's `flags.foe_lurk` puts its enemies of one kind at authored spots instead of the hashed one:
+// `{ <enemy id>: { notice_m, spots: [{ x, y, face }] } }`, x and y in absolute tiles, face in degrees (0 east, 90
+// south). Each stands at a free spot leaning on the wall behind it, facing `face`, and only notices a walker inside
+// its own `notice_m`. A spot may be off the street (the alley between two buildings): it walks the tiles its kind's
+// spots are on, and stays in its own zone while it's there.
+function lurkFor(e, z) {
+  const L = z.flags?.foe_lurk?.[e.templateId];
+  if (!Array.isArray(L?.spots) || !L.spots.length) return null;
+  const taken = new Set();
+  for (const o of world.enemies.values()) if (o !== e && !o._dead && o._street?.lurk?.zone === z.id) taken.add(o._street.lurk.i);
+  const i = L.spots.findIndex((_, k) => !taken.has(k));
+  const sp = L.spots[i];
+  if (!sp || !Number.isFinite(+sp.x) || !Number.isFinite(+sp.y)) return null;
+  return { i, zone: z.id, x: +sp.x, y: +sp.y, face: (+sp.face || 0) * Math.PI / 180,
+    notice: +L.notice_m > 0 ? +L.notice_m : null, tiles: L.spots.map((q) => Math.round(+q.x) + ',' + Math.round(+q.y)) };
+}
+const noticeOf = (s) => s.lurk?.notice || T.NOTICE_M;
 
 registerAggroGate((e, p) => {
   if (!p?._onFoot) return true;
@@ -88,10 +108,11 @@ function stepToward(e, s, tx, ty, speed) {
   const step = Math.min(d, speed * mobilityOf(e).speed * STEP_S / TILE_M);
   let nx = s.x + dx / d * step, ny = s.y + dy / d * step;
   const gx = Math.round(nx), gy = Math.round(ny);
-  if (Math.abs(gx - s.home.gx) > T.LEASH_TILES || Math.abs(gy - s.home.gy) > T.LEASH_TILES || !walkable(gx, gy)) return 0;
+  const street = walkable(gx, gy);
+  if (Math.abs(gx - s.home.gx) > T.LEASH_TILES || Math.abs(gy - s.home.gy) > T.LEASH_TILES || (!street && !s.lurk?.tiles.includes(gx + ',' + gy))) return 0;
   s.x = nx; s.y = ny;
   const z = getZone(e.zoneId);
-  if (z && (z.grid_x !== gx || z.grid_y !== gy)) {
+  if (z && street && (z.grid_x !== gx || z.grid_y !== gy)) {
     const to = zoneAtTile('map_world', gx, gy, 0);
     if (to) moveEnemyToZone(e.instanceId, to.id);
   }
@@ -120,6 +141,54 @@ function spot(e, s, p, now, quiet = false) {
   // what it shouts, for the speech balloon over its head (street-tags.js): the line as said, with no markup
   if (cry) s.cry = { text: cry.replace(/\$enemy/g, e.name).replace(/\$player/g, p.handle || 'you').replace(/<[^>]*>/g, ''), at: now };
   say(e, cry ? formatBattleCry(e.name, cry.replace(/\$enemy/g, e.name).replace(/\$player/g, p.handle || 'you')) : `${e.name} has seen ${p.handle || 'you'} and is coming over.`);
+}
+
+// ── THE FIGHT'S OPENING SHOT ────────────────────────────────────────────────────────────────────────────────────────
+// The moment a fight starts on foot, the walker's view takes the camera off them for a few seconds (freelook-view.js
+// with fight-intro.js): out from behind them, round to the side to show who they're fighting, in on one of the enemies
+// as it says its line, and back to their eyes. This picks who's in the shot and the line, and sends `street_engage`.
+// The gang squares up while it plays: their first swing is put back to INTRO.holdMs (through `lastAttack`, which the
+// tick's own interval reads), so nobody's hit while the camera's away. The view winds the swing up as it comes home.
+// One per fight: not when another enemy is already on them, and not again inside INTRO.gapMs.
+// The line, best first: the speaker's `flags.engage_lines`, a quoted (spoken) line from its `battle_cries`, the same off
+// another of the gang, and last a narrated cry as a caption (a dog doesn't talk). Never the line it shouted on sight.
+export const INTRO = { gapMs: 45000, gangM: 12, holdMs: 6200 };   // holdMs: the shot (5.4 s) and its longest run on a slow frame rate (fight-intro.js INTRO_MAX_S)
+const introAt = new Map();   // pid -> when their last opening shot was sent
+const spoken = (c) => /^\s*["“]/.test(c);
+const fill = (c, e, p) => c.replace(/\$enemy/g, e.name).replace(/\$player/g, p.handle || 'you');
+function introLine(e, p) {
+  const shouted = e._street?.cry?.text || '';
+  const own = Array.isArray(e.flags?.engage_lines) ? e.flags.engage_lines.filter(Boolean) : [];
+  const cries = (Array.isArray(e.flags?.battle_cries) ? e.flags.battle_cries : []).filter((c) => fill(c, e, p).replace(/<[^>]*>/g, '') !== shouted);
+  const said = own.length ? own : cries.filter(spoken);
+  if (said.length) return { text: fill(said[Math.floor(Math.random() * said.length)], e, p).replace(/<[^>]*>/g, '').replace(/^\s*["“]|["”]\s*$/g, ''), said: true };
+  const told = cries.filter((c) => !spoken(c));
+  if (told.length) return { text: fill(told[Math.floor(Math.random() * told.length)], e, p).replace(/<[^>]*>/g, ''), said: false };
+  return null;
+}
+export function engageIntro(e, p, now = Date.now()) {
+  if (!p?._onFoot || !e?._street) return null;
+  const last = introAt.get(p.id) || 0;
+  // one that joins while the shot's still on holds its swing with the rest
+  if (now - last < INTRO.holdMs) { e.lastAttack = Math.max(e.lastAttack || 0, last + INTRO.holdMs - SWING_MS()); return null; }
+  if (now - last < INTRO.gapMs) return null;
+  for (const o of world.enemies.values()) if (o !== e && !o._dead && o._street?.state === 'engaged' && o._street.who === p.id) return null;
+  // the gang: everyone on the street that's seen this walker and is near the one that's started it
+  const gang = [...world.enemies.values()].filter((o) => !o._dead && o._street && (o === e
+    || ((o._street.who === p.id || o.targetId === p.id) && mOf(o._street, e._street) < INTRO.gangM)));
+  const lead = gang.find((o) => e._street.gang && o.instanceId === e._street.gang) || e;
+  // the speaker: the leader if it has a spoken line, else anybody in the gang who has one, else the leader narrated
+  let who = lead, line = introLine(lead, p);
+  if (!line?.said) for (const o of gang) { const l = introLine(o, p); if (l?.said) { who = o; line = l; break; } }
+  if (!line) line = { text: `${lead.name} comes at you.`, said: false };
+  introAt.set(p.id, now);
+  // said aloud: over its head too (street-tags.js reads `cy`), and in the text for anyone reading the log
+  if (line.said) { who._street.cry = { text: line.text, at: now }; say(who, formatBattleCry(who.name, `"${line.text}"`)); }
+  const msg = { type: 'street_engage', lead: foeToken(who.instanceId), name: who.name, line: line.text, said: line.said,
+    foes: gang.map((o) => foeToken(o.instanceId)), at: now };
+  for (const o of gang) o.lastAttack = Math.max(o.lastAttack || 0, now + INTRO.holdMs - SWING_MS());
+  sendToPlayer(p.id, msg);
+  return msg;
 }
 
 // ── THE STREET REACTS ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -253,11 +322,11 @@ export function stepEnemy(e, now = Date.now()) {
     setState(e, s, 'return', null);
   }
   // a fight somebody else started (a walker swung first): its target is who it's engaged with
-  if (e.targetId && getLivePlayer(e.targetId)?._onFoot) { setState(e, s, 'engaged', e.targetId); return; }
+  if (e.targetId && getLivePlayer(e.targetId)?._onFoot) { engageIntro(e, getLivePlayer(e.targetId), now); setState(e, s, 'engaged', e.targetId); return; }
   const near = walkersNear(s);
   if (s.state === 'idle' || s.state === 'return') {
     if (canNotice(e)) {
-      const seen = near.find((w) => mOf(w.at, s) < T.NOTICE_M);
+      const seen = near.find((w) => mOf(w.at, s) < noticeOf(s));
       if (seen) {
         spot(e, s, seen.p, now);
         // a gang moves as one: the others on its tile who aren't busy see them too. The toughest of them leads
@@ -296,6 +365,7 @@ export function stepEnemy(e, now = Date.now()) {
         stepToward(e, s, at.x, at.y, T.SPEED_MS);
         if (e.zoneId !== p.current_zone) return;
       }
+      engageIntro(e, p, now);
       setState(e, s, 'engaged', p.id);
       bystanders(e, p, now);
       e.targetId = p.id; e.aggroedAt = now;
@@ -321,6 +391,8 @@ function foeRecord(e, s, pid, dead) {
       ...(e._missing ? { ms: Object.entries(e._missing) } : {}),
       // its taunt, while it's fresh (CRY_MS), and whether it leads its gang (the encounter card names the leader)
       ...(s.cry && Date.now() - s.cry.at < CRY_MS && !dead ? { cy: s.cry.text } : {}), ...(s.gang && s.gang === e.instanceId ? { ld: 1 } : {}),
+      // lurking at home, the way it faces with its back to the wall (radians, 0 east): the view leans it there
+      ...(s.lurk && s.state === 'idle' && !dead ? { ln: +s.lurk.face.toFixed(3) } : {}),
       n: e.name, hp: Math.max(0, e.hp ?? 0), hm: e.hp_max ?? e.hp ?? 1, tg: e.targetId === pid ? 1 : 0, id: e.instanceId,
       // when its next swing is due (server ms), while it's fighting you: the view winds it up before it lands
       ...(e.targetId === pid && !dead && e.lastAttack ? { nx: e.lastAttack + SWING_MS() } : {}) },
@@ -350,6 +422,9 @@ export function foesFor(p) {
 // keyed by the street token they're drawn by, with their last beat and whether an enemy is on them. You're drawn
 // yourself (freelook-view.js selfFightClip), so you're left out.
 const FIGHT_BEAT_MS = 6000;
+// The guard a walker stands in for what's in their hand (paper-doll.js weaponGuard), off the worn cache in RAM, or null
+// for fists, when the view takes their stance's guard.
+const guardOfWalker = (q) => weaponGuard((q._wornLook || []).find((w) => w.slot === 'weapon_hand')) || null;
 function fightersFor(p) {
   const at = walkerAt(p);
   if (!at) return [];
@@ -363,7 +438,8 @@ function fightersFor(p) {
     if (!engaged && !b) continue;
     const w = walkerAt(q);
     if (!w || Math.abs(w.x - at.x) > T.VIEW_TILES || Math.abs(w.y - at.y) > T.VIEW_TILES) continue;
-    out.push({ t: token(q.id), e: engaged ? 1 : 0, c: b ? b.c : null, at: b ? b.at : 0, s: q.combat_stance || 'normal' });
+    const wg = guardOfWalker(q);
+    out.push({ t: token(q.id), e: engaged ? 1 : 0, c: b ? b.c : null, at: b ? b.at : 0, s: q.combat_stance || 'normal', ...(wg ? { w: wg } : {}) });
   }
   return out;
 }
@@ -396,7 +472,8 @@ function swingCheck(phase, ctx) {
     if (d > T.REACH_M) { ctx.negate = true; ctx.negateLine = `${e.name} swings at where you were. You're not there any more.`; return; }
     if (off > T.BACK_DEG) { ctx.hitMod += T.BACK_HIT; ctx.lines.push(' It catches you with your back turned.'); }
   } else if (ctx.kind === 'outgoing') {
-    const reach = RANGED.has(ctx.weaponStats?.weapon_skill) ? T.SHOT_M : T.REACH_M;
+    // your weapon's own reach (client/shared/weapon-reach.js): a knife has you step in, a bat doesn't
+    const reach = RANGED.has(ctx.weaponStats?.weapon_skill) ? T.SHOT_M : reachOf(ctx.weaponStats);
     if (d > reach) {
       ctx.hitMod -= 999;
       const now = Date.now();
@@ -410,11 +487,12 @@ registerSwingContributor(swingCheck, 'streetfoes');
 
 const sent = new Map();   // pid -> signature of the last push
 function push(p, force = false) {
-  const foes = foesFor(p), fighters = fightersFor(p);
-  const sig = JSON.stringify([foes, fighters]);
+  const foes = foesFor(p), fighters = fightersFor(p), you = guardOfWalker(p);
+  const sig = JSON.stringify([foes, fighters, you]);
   if (!force && sent.get(p.id) === sig) return;
   sent.set(p.id, sig);
-  sendToPlayer(p.id, { type: 'street_foes', foes, fighters, now: Date.now() });
+  // `you`: the guard your own body stands in for your weapon (freelook-view.js selfFightClip), null for fists
+  sendToPlayer(p.id, { type: 'street_foes', foes, fighters, you, now: Date.now() });
 }
 
 export function tick(now = Date.now()) {
@@ -459,4 +537,4 @@ onFoeBeat((e) => {
 
 export const hooks = {};
 export const commands = {};
-export const _test = { stepEnemy, foesFor, streetOf, sent, swingCheck, loseLimb, mobilityOf, bodies, bystanders, shaken, leaderFell, BYSTANDER, GANG };
+export const _test = { lurkFor, stepEnemy, foesFor, streetOf, sent, swingCheck, loseLimb, mobilityOf, bodies, bystanders, shaken, leaderFell, BYSTANDER, GANG, introAt, engageIntro, guardOfWalker };

@@ -17,8 +17,10 @@
 import { isWeatherFxEnabled } from './weather-fx.js';
 import { layTrailPoint, uploadTrail } from '../../../shared/trail-store.js';
 import { parkTiles } from '../../../shared/coliseum-plan.js';
+import { worksTiles } from '../../../shared/works-plan.js';
 import { selfSkin } from '../../../shared/self-look.js';   // a zone's own look for your body (drawSelfFigure)
 import { HOVER_CARS, isHoverCar } from '../../../shared/hover-cars.js';
+import { introFoeClip, INTRO_LINE_AT } from './fight-intro.js';   // a fight's opening shot: the gang's taunts (drawStreetFoes)
 import { isHoverCraft, hoverCraft, bikeRiderGeom } from '../../../shared/hover-bikes.js';
 import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX, YACHT_GANGWAY_OY, YACHT_GANGWAY_W, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
 import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';
@@ -55,6 +57,7 @@ import { neonArtCanvas, clearNeonCache } from './glass/neon-kit.js';   // a sign
 import { FORMAL_FEATURES, focusKey, formalParkGeom, formalParkPaint } from './glass/park-formal.js';   // the fountain, parterre, pergola and forecourt park dressings
 import { drawMediaLot, lotSolidAt, lotAirTopAt, lotArmSense, lotLive, lotTickerLine, lotVanKey, lotVans } from './glass/media-lot.js';   // the Media Lot's court and car park (drawLotMark)
 import { state } from '../state.js';
+import { moonFaceCanvas } from './moon-detail.js';   // the moon's face: the telescope's high-res bake, scaled down for the sky disc
 import { drawStreetKit, kitCell, kitDeck, kitFoot, kitMoves, kitPaved, kitPlace, kitLiftButtons, kitLiftCall, kitLiftKey, kitLiftShow, kitCarRise, KIT } from './glass/street-kit.js';   // Coldwater's lane, walkways and street furniture (drawStreetKitPass)
 import { kitWalk, KIT_WALK } from './glass/street-kit-walk.js';   // the people on it go round by the bridge or the crossing (drawStreetActors)
 import { skylineFar, SKYLINE_BASE_FAR, CURTAIN_FAR, BLOCKS_FAR, BLOCKS_EYE_STOREYS } from '../../../shared/skyline-tall.js';
@@ -72,7 +75,8 @@ import { AUTHORED_MODELS } from '../../../shared/building-models.js';   // gener
 import { JOLENE_GOLD, JOLENE_BLUE, JOLENE_PINK } from '../../../shared/neon-art.js';   // the Jolene's sign, traced off the owner's artwork
 import { NEON_SIGNS } from '../../../shared/neon-signs.js';   // hand-bent signs with flashers (The Cherry Pit's)
 import { makeLimbRag, stepLimbRag, ragSkin, ragRise, ragPelvis, ragTorso } from './street-ragdoll.js';
-import { actorOutfit, actorStrideM, actorBakeStep, actorBakeReady, ACTOR_CLIPS, ACTOR_WALKS, ACTOR_ROOM_CLIPS } from './actor3d.js';
+import { actorOutfit, actorStrideM, actorBakeStep, actorBakeReady, ACTOR_CLIPS, ACTOR_WALKS, ACTOR_ROOM_CLIPS, WIRE_DUR } from './actor3d.js';
+import { sparkCue } from '../../../shared/electric-sfx.js';
 import { streetLook } from './gl/room-people.js';
 import { boxHidden, occAnswer } from './gl/occ-readback.js';   // the GPU's occlusion answer (foot-occlusion.md)
 import { smoothMetalSet } from './gl/solids.js';   // a kept mark's metals, smoothed once (markMetalKeep)
@@ -231,6 +235,9 @@ let _frameDpr = 1;              // this frame's device-pixel ratio — see where
 // wrong unit, so the mask was misaligned by exactly the device-pixel ratio on the machines most
 // likely to be running the game.
 let _frameW = 1280, _frameH = 720;
+// This frame's sky night, 0..1, for a live part whose recorded `night` argument is the capture's,
+// not the hour's: drawPlume's smoke. Set beside _frameDpr in paintWindshield.
+let _frameNight = 0;
 // How much wider than the canvas the world's visible x range is under this frame's bank and shudder,
 // in CSS pixels: the side cull widens its margin by it (see sideCullHW).
 let _frameBankPad = 0;
@@ -336,6 +343,13 @@ function trueS(k, f, lo, hi) { return clamp(k * _trueK / f, lo * _trueK, hi * _t
 
 // Live render tuning — mutated by the in-cockpit tuning sliders, read every frame.
 export const RENDER_TUNE = {
+  // THE GROUND'S DRESSING FROM A HIGH EYE (one-world mission, 2026-12-05; sixty-fps.md, "Off a balcony"). From a
+  // balcony or a window up a building the window is 36 tiles, and every plain ground tile's arm ran: trees, scrub,
+  // rocks, steam, park dressing, about 300 a frame against 7 on the street. With the eye at least `highDressEye`
+  // storeys up, a tile with no building, mark, cliff or Curtain on it is dressed only to `highDressFar` tiles. Its
+  // ground is still drawn (the surfaces pass), and so is everything that stands up. 0 turns it off.
+  highDressFar: 9,
+  highDressEye: 2,
   // NOT purely a render knob: cockpit.js advances F.pos by it (through paceAt, which adds the
   // runway rush and the cruise stretch), and the CFIT sweep reads that position. Altitude is
   // gained on a real clock, so a slower pace means a pilot covers less ground per foot of climb,
@@ -359,6 +373,7 @@ export const RENDER_TUNE = {
   pace30: 0,          // 0 = never halve (default since 2026-09-25: an uneven 40-55 beats a locked 30). 1 = once the governor is at its floor and frames still miss vsync, paint every second refresh for an even 30 fps instead of an uneven 30-60 (see paintWindshield). 0 = never halve.
   glassLite: 0,       // 1 = GLASS Lite: under GLASS 2, a building the bake holds (client/game/assets/lite/, gl/lite.js) draws its mesh, signs, lights and masts from the bake instead of running its arm, and the occluder, the people and the birds are skipped. On in PHONE_TIER. See glass-notes.md, GLASS Lite
   liteNear: 6,        // on GLASS 2 Full (glassLite 0): a building further than this many tiles from the window's centre (the larger of the x and y distance) is drawn from the GLASS Lite bake, as Lite draws every one; nearer, its arm runs. Far off, the bake looks the same and costs a fraction. 0 = arms everywhere, as Full was. Only buildings: the people, birds and occluder stay Full's.
+  liteLod: 8,         // a baked building further than this many tiles from the window's centre (the larger of the x and y distance) drops its faces under LITE_LOD_AREA (gl/lite.js): trim, frames and sills, about 40% of the triangles and under 1% of the surface. 0 = every face at every range, as before. See glass-modern.md item 9.
   // THE PARK TREES (docs/proposals/park-trees.md): 1 draws a park tile's trees grown leaf by leaf and bent by the
   // wind (gl/park-trees.js) within heroTreeFar tiles of the eye, the full tree within heroTreeNear and a coarser
   // one past it; past heroTreeFar, and at 0, they are parkGeom's clump trees as before. 0 on PHONE_TIER.
@@ -1268,6 +1283,12 @@ export const RENDER_TUNE = {
   // WEBGL_multi_draw call). A box goes only when it's wholly past a clip plane, so the picture is the
   // same. The sun pass always draws everything. 0 draws the whole map window, behind the eye too.
   glMassCull: 1,
+  // The mass's tile runs (and the fading tiles' two passes) in one WEBGL_multi_draw call where the browser has it
+  // (gl/context.js drawRuns); 0 is a drawArrays loop, as browsers without the extension always get.
+  glMultiDraw: 1,
+  // Value noise from a texture in place of the inlined hash, in the floor's grain and the close-up figure (gl/core/
+  // valuenoise.js; glass-modern.md item 11): a shorter link. 0 builds the old programs.
+  glNoiseTex: 1,
   // ── THE DUSK BLENDED ON THE GPU ───────────────────────────────────────────
   //
   // 1 keeps the day and night bakes on two pages and both colours on every vertex, and the mass
@@ -1322,7 +1343,7 @@ export const RENDER_TUNE = {
   // glow in the air round it and a sign throws a haze of its own colour into the street. Thick as the street haze and the
   // rain make it. Needs the SSAO prepass (glSsao), whose depth it stops at. ⚠ OFF UNTIL SEEN: a full-screen march at 20
   // steps and 16 lights a step, on the GPU. 1 is on, as thick as the weather says; above 1 thickens it.
-  glVolFog: 0,
+  glVolFog: 1,
   // ── THE LIGHT THAT LANDS IN THE WATER RATHER THAN BESIDE IT ───────────────
   //
   // Without this a wet road at night only gets darker: `__glWet()` at 23:00, headlights off, moved
@@ -1542,12 +1563,28 @@ export const RENDER_TUNE = {
   // the lit rooms instead of guessing them by brightness. On by default since 2026-10-18; 0 is the
   // city as it was: the page isn't built and the shader reads nothing from it.
   glMatPage: 1,
+  // The surface pages (the atlas, its night, material and surface pages) as texture arrays, one layer a
+  // surface, so they can be mipmapped and filtered anisotropically and far facades stop shimmering
+  // (docs/proposals/glass-modern.md item 5; gl/atlas-array.js). 0 is the packed atlas as it shipped.
+  // Changing it makes a new GL view.
+  glAtlasArray: 1,
   // Stage 3 of docs/proposals/glass-materials.md. `glEnvCube` reflects the sky as a cube (gl/envcube.js)
   // instead of a two-colour gradient, blurred by each surface's roughness; `glGGX` swaps the Phong
   // highlight for a GGX lobe with the same peak. Both on by default since 2026-10-18; 0 is the
   // reflection and highlight they replaced.
   glEnvCube: 1,
   glGGX: 1,
+  // The sky's light on each face from the side it turns to, nine spherical harmonics off the env cube
+  // (gl/envcube.js projectSH; docs/proposals/glass-modern.md item 2). A strength; 0 is the one sky colour.
+  glSkySH: 1,
+  // The env cube's levels made by GGX importance sampling instead of generateMipmap's box filter, and
+  // the split sum's analytic second term on the reflection (gl/envcube.js; glass-modern.md item 4).
+  // Only when the sky changes, never per frame. 0 is the box-filtered cube and plain Schlick.
+  glEnvPrefilter: 1,
+  // The mass vertex in 72 bytes instead of 100 (gl/context.js STRIDE_PACKED; glass-modern.md item 8):
+  // normals and colours as normalised integers, the same shader. 0 is the float layout.
+  // ⚠ Off: on 2026-12-06's benchmark it dropped the buildings' colours (brick drew blue-grey) on marrow-cab. Fix before turning on.
+  glPackVert: 0,
   // Stage 4: the surface page, height and roughness from the wall painters (brick, stone, concrete,
   // stucco so far). The relief reads height instead of the albedo's brightness where the page speaks.
   // `glHeightGain` scales height into the relief's units: 0.33 puts a brick joint at about the step
@@ -1557,7 +1594,17 @@ export const RENDER_TUNE = {
   // The material detail (docs/proposals/material-detail.md phase 2): the grain a stretched tile can't hold, a tiling
   // layer per family (gl/core/detail/) laid in world tiles, faded out over `glDetailFade` tiles ahead. Its strength;
   // 0 is the city without it. Off on the phone tier. It needs `glMat`, since it rides on the material table.
-  glDetail: 1,
+  // Off by default since 2026-12-06: about 4 ms of CPU a frame on marrow-cab (docs/reports/glass-bench-2026-12-06.html)
+  // for grain only seen up close. Settings → Benchmark turns it back on.
+  glDetail: 0,
+  // The detail laid on a hex grid of three randomly offset taps (Mikkelsen's stochastic tiling), so its repeat doesn't
+  // show down a long wall. 1 on, 0 the plain repeat. It costs two more taps where the detail draws.
+  glDetailHex: 1,
+  // Grime in world space (docs/proposals/glass-modern.md item 6, gl/core/glsl/grime.js): dirt in corners, at the foot
+  // of a wall, in streaks under a sill and on anything facing up, darkening and greying the albedo. Its strength; 0 is
+  // the city without it. Procedural, so no texture and no sampler. On at 1 since 2026-12-06; off on phones (PHONE_TIER),
+  // as the detail is.
+  glGrime: 1,
   glDetailFade: [0.8, 2.4],
   // ── BIRDS ON THE BUILDINGS ──────────────────────────────────────────────────
   //
@@ -1669,6 +1716,11 @@ export const RENDER_TUNE = {
   // in motion, off again 2026-11-03: with the history at 90% and no sharpen after the resolve, the
   // city read soft and low-res. 1 brings it back.
   glTaa: 0,
+  // Blue noise (gl/core/bluenoise.js, docs/proposals/glass-modern.md item 7): 1 jitters SSAO's kernel, the fog in the
+  // air, the cloud march and its slices from one 64x64 void-and-cluster texture in place of their hashes, and dithers
+  // the composite's eight-bit write. Post passes only: the facade shader is at its 16 samplers. 0 is today's picture,
+  // bit for bit.
+  glBlueNoise: 1,
   // ── A FLOAT TARGET, SO LIGHT CAN BE BRIGHTER THAN WHITE ─────────────────────
   //
   // Every pass otherwise draws at eight bits a channel, so signs, windows and the sun's highlight
@@ -1773,7 +1825,10 @@ export const RENDER_TUNE = {
   //
   // ⚠ A STRENGTH, AND 0 IS AGAIN EXACTLY THE RENDERER THAT SHIPPED — the shader multiplies by
   // `1 - uBakedAo * (1 - vBakedAo)`. GL only; the 2-D fallback has no per-vertex channel to carry it.
-  glBakedAo: 0.55,
+  // Raised from 0.55 on 2026-12-06, when the Lite bake started carrying the neighbours' occlusion in
+  // the same byte (scripts/lite/neighbour-ao.mjs): at 0.55 the whole term moved about 5% of a frame,
+  // a tint, and an alley didn't read as one. Full keeps only the model's own term inside `liteNear`.
+  glBakedAo: 0.85,
   // ── MULTISAMPLING, WHICH HAD NEVER BEEN A DECISION ──────────────────────────
   //
   // `antialias: true` was written into the context attributes once and never swept. The 2-D canvas
@@ -2008,6 +2063,7 @@ export const RENDER_TUNE = {
   decoFar: 16,        // distance (tiles) beyond which generic-building rooftop decorations (holo-ads, window bloom) are culled — a few px at range, not worth the fill. Higher = draw them further out.
   holoAds: 1,         // hologram adverts: 1 = facade screens on the buildings the server marks (`ha`), and a running advert on every holo pane, day and night; 0 = the old blank rooftop slabs, at night only
   holoCardFar: 9,     // distance (tiles) inside which a holo pane carries its advert; past it the pane is its colour and scan bars only
+  holoVolume: 1,     // a hologram's advert in volume, as the Uplifter's words (room-holosign.js holoVolume): HOLO_VOL's layers and slices back through the pane, and its sideways glitch; 0 = one flat card
   shadowFar: 18,      // distance (tiles) beyond which a building's ground shadow is skipped in the shadow pre-pass — distant shadows are invisible smears.
   fog: 0.2,           // N64-style distance fog: how strongly the far floor dissolves into the sky/horizon colour (0 = off/modern clear view, 1 = far ground vanishes into the fog wall). Colour tracks the sky, so it fogs pale by day and dark-blue at night. Live 'Fog (N64)' slider
   coastWarp: 0.9,     // shoreline de-blocking: domain-warps the Mode-7 terrain sample so the coast (and biome patches) meander off the square grid instead of poking out as hard 90° corners. Phased on ABSOLUTE world coords so it stays pinned to the world and never snaps on window recenter (0 = plain grid coast). Live 'Coast wobble' slider
@@ -2497,7 +2553,7 @@ export const RENDER_TUNE = {
 // linear light and the tone curve) were only ever measured on one discrete GPU, so a phone keeps the
 // picture from before them too: two of them are whole extra atlas pages, and the last two need glHdr.
 export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 0, glPropShadow: 0, glLampShadow: 0,glMsaa: 0, glHdr: 0, glCluster: 0,
-  glMatPage: 0, glSurfPage: 0, glEnvCube: 0, glGGX: 0, glLinear: 0, glTonemap: 0, glDetail: 0, glCurtain: 0,
+  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, glGrime: 0, glCurtain: 0,
   // And the CPU's share, which the GPU switches above don't touch: a phone runs JavaScript three to
   // five times slower than the desktop these numbers were made on. The card deck instead of the cloud
   // volume, no moon shadow pass, a smaller window under load, the near-detail ring pulled in, fewer
@@ -2523,6 +2579,9 @@ export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 
   // The ground's height marched in half the steps (gl/floor.js GZ_STEPS): a coarser silhouette on a
   // far ridge, the same cliffs near.
   groundZSteps: 20 });
+// ⚠ THE PHONE TIER IS A LOW SETTING, NOT A SEPARATE VERSION (2026-12-06). A phone runs the PC version, rooms walked
+// in GLASS included; the tier only turns detail down (PHONE_TIER) and the layout is main.js data-density="compact".
+// Nothing about where you stand inside may key off it. `localStorage.architect_gl_tier = 'full'` opts a phone out.
 export const GL_TIER = (() => {
   try {
     const mm = globalThis.matchMedia, sc = globalThis.screen;
@@ -2797,35 +2856,6 @@ function extinction(elDeg) { return clamp(0.14 + Math.sin(clamp(elDeg, 0, 90) * 
 // see. Maria are clipped to the LIT shape, so they're uncovered by the terminator as it sweeps.
 //
 // `phase` is 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter.
-// ⚠ A MARE IS SHADING, NOT A SHAPE, AND A FLAT DISC ONLY PASSES FOR ONE WHILE IT IS TINY. These
-// were six hard-edged circles at one alpha, which reads as mottling on a 13px moon and as a flower
-// of six overlapping coins the moment the disc is big enough to see an edge — the exact failure
-// the size change exposed. Each one carries its own weight now and is laid down as a radial
-// gradient that falls to nothing at its rim, so what the eye gets is a value gradient across the
-// face. Same six positions, drawn as shading. The fourth column is the weight.
-const MARIA = [[-0.30, -0.30, 0.30, 1], [0.17, -0.37, 0.22, 0.7], [0.31, 0.05, 0.25, 0.85], [-0.10, 0.19, 0.34, 0.95], [-0.45, 0.21, 0.17, 0.55], [0.07, 0.45, 0.16, 0.5]];
-
-// ⚠ AND SIX SOFT PATCHES IS NOT A MOON, IT IS A SMUDGE. Held against a photograph, the maria are
-// only half of what reads on a full moon; the other half is the RAY SYSTEMS — Tycho throwing
-// bright streaks clear across the southern half, Copernicus and Aristarchus smaller ones — over
-// pocked, much brighter highlands. Rays are the single most recognisable thing up there and there
-// were none, so the disc had roughly the right distribution of VALUE and none of the structure,
-// which is exactly what makes it read as a grey blob rather than as the moon.
-//
-// Tables are in units of the disc radius, x right and y down, the same frame MARIA is in.
-// [x, y, crater r, ray reach, ray count, weight]
-const RAY_CRATERS = [
-  [-0.08, 0.58, 0.055, 0.92, 17, 1.00],   // Tycho — south, and its rays cross the whole face
-  [-0.31, 0.01, 0.043, 0.40, 11, 0.62],   // Copernicus
-  [-0.60, -0.06, 0.026, 0.22, 8, 0.44],   // Aristarchus
-];
-// Craters with no ray system: a darker floor inside a brighter rim. [x, y, r, weight]
-const CRATERS = [
-  [0.30, 0.43, 0.052, 0.9], [0.13, 0.31, 0.034, 0.7], [0.47, 0.19, 0.030, 0.65],
-  [-0.41, 0.44, 0.040, 0.8], [0.03, 0.77, 0.026, 0.6], [-0.24, 0.31, 0.024, 0.55],
-  [0.55, -0.06, 0.032, 0.6], [0.41, -0.44, 0.036, 0.5], [-0.52, 0.55, 0.028, 0.5],
-];
-
 // THE FACE, BAKED ONCE PER SIZE.
 //
 // ⚠ IT IS A CACHE BECAUSE THE DETAIL MADE IT ONE, and the old per-frame cost is what paid for it.
@@ -2836,99 +2866,22 @@ const CRATERS = [
 // phase decides is what SHAPE of it you can see. So it bakes to a sprite keyed on radius, the
 // `glowSprite` idiom, and the live draw is one clip and one blit — cheaper than what it replaces.
 //
-// ⚠ AND THE DETAIL IS TIERED, because the disc is ~13px at a cab pane and the moonSize slider goes
-// well past that. Rays drawn at 8px are a smear that costs contrast and buys nothing, and the pock
-// field below them is invisible until the disc is big. Each tier is a floor in pixels, so a small
-// moon is exactly the moon that shipped plus nothing.
 const _moonFaces = new Map();
 export function moonFaceSprite(R) {
-  const key = Math.max(4, Math.round(R));
-  const hit = _moonFaces.get(key);
+  // The face is the telescope's own high-res bake (moon-detail.js moonFaceCanvas), scaled down to this disc:
+  // the same seas, rays and craters the eyepiece shows. Keyed on the source too, so the sprite is redrawn once
+  // when the 2048 bake lands in place of the stand-in.
+  const key = Math.max(4, Math.round(R)), src = moonFaceCanvas(), id = key + '|' + src.width;
+  const hit = _moonFaces.get(id);
   if (hit) return hit;
   const S = key * 2 + 2, c = texCanvas(S, S), g = c.getContext('2d');
-  g.translate(S / 2, S / 2);
-  // ⚠ MID GREY, NOT NEAR-WHITE, AND THAT IS WHAT MAKES RAYS POSSIBLE AT ALL. The disc was
-  // rgb(248,249,255) — so close to white that a bright ray drawn on it is invisible BY
-  // CONSTRUCTION, which is exactly what the first cut of this did. On the real thing the average
-  // albedo is about 0.12 and it only looks white against a black sky; the structure that reads is
-  // dark maria and BRIGHT ray systems either side of a mid tone. So the base is the mid tone, the
-  // maria go down from it and the rays and rims go up, and the disc's average lands near where the
-  // old flat fill was.
-  g.fillStyle = 'rgb(224,229,244)';
-  g.beginPath(); g.arc(0, 0, key, 0, 7); g.fill();
-  g.save(); g.beginPath(); g.arc(0, 0, key, 0, 7); g.clip();
-  // The rays go down FIRST and the maria over them: a ray crossing a mare is dimmed by it rather
-  // than lying on top, which is what the photograph shows and what stops the streaks looking like
-  // scratches on glass.
-  if (key >= 9) {
-    for (const [cx, cy, cr, reach, n, w] of RAY_CRATERS) {
-      const ox = cx * key, oy = cy * key;
-      for (let i = 0; i < n; i++) {
-        // Deterministic, never Math.random: a moon that reshuffled its own rays every frame would
-        // strobe, and the bake would be a different picture each time it was evicted and remade.
-        const jit = frac(i * 3.1 + cx * 71 + cy * 37);
-        const ang = (i / n) * Math.PI * 2 + (jit - 0.5) * 0.45;
-        const len = key * reach * (0.45 + 0.55 * frac(i * 7.7 + cx * 13));
-        const x0 = ox + Math.cos(ang) * cr * key * 1.1, y0 = oy + Math.sin(ang) * cr * key * 1.1;
-        const x1 = ox + Math.cos(ang) * len, y1 = oy + Math.sin(ang) * len;
-        const lg = g.createLinearGradient(x0, y0, x1, y1);
-        const a = 0.80 * w * (0.55 + 0.45 * frac(i * 2.3 + cy * 19));
-        lg.addColorStop(0, `rgba(255,255,255,${a})`);
-        lg.addColorStop(0.35, `rgba(255,255,255,${a * 0.5})`);
-        lg.addColorStop(1, 'rgba(255,255,255,0)');
-        g.strokeStyle = lg; g.lineWidth = Math.max(1, key * 0.035 * w); g.lineCap = 'round';
-        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-      }
-    }
-  }
-  for (const m of MARIA) {
-    const mx = m[0] * key, my = m[1] * key, mr = m[2] * key, a = 0.70 * m[3];
-    const mg = g.createRadialGradient(mx, my, 0, mx, my, mr);
-    mg.addColorStop(0, `rgba(96,105,134,${a})`);
-    mg.addColorStop(0.55, `rgba(96,105,134,${a * 0.72})`);
-    mg.addColorStop(1, 'rgba(96,105,134,0)');
-    g.fillStyle = mg; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
-  }
-  // The pock field: small craters over the highlands, biased south, which is where the photograph
-  // is busiest. Under a big enough disc to see them at all.
-  if (key >= 24) {
-    for (let i = 0; i < 40; i++) {
-      const a1 = frac(i * 1.7) * Math.PI * 2, rr = Math.sqrt(frac(i * 5.3)) * 0.93;
-      const px = Math.cos(a1) * rr * key, py = (Math.sin(a1) * rr * 0.92 + 0.10) * key;
-      const pr = key * (0.008 + 0.014 * frac(i * 9.1));
-      g.fillStyle = `rgba(214,220,238,${0.30 * frac(i * 4.2)})`;
-      g.beginPath(); g.arc(px, py, pr * 1.5, 0, 7); g.fill();
-      g.fillStyle = `rgba(132,142,168,${0.26 * frac(i * 6.8)})`;
-      g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill();
-    }
-  }
-  // Named craters: a bright rim with a darker floor inside it. Drawn after the maria so a crater
-  // standing in one still reads, which is what Plato and Archimedes do.
-  if (key >= 12) {
-    for (const [cx, cy, cr, w] of CRATERS) {
-      const px = cx * key, py = cy * key, pr = Math.max(1.2, cr * key);
-      g.fillStyle = `rgba(236,241,255,${0.42 * w})`;
-      g.beginPath(); g.arc(px, py, pr * 1.28, 0, 7); g.fill();
-      g.fillStyle = `rgba(150,159,186,${0.34 * w})`;
-      g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill();
-    }
-    // The bright cores of the two big ray craters, over their own rays.
-    for (const [cx, cy, cr, , , w] of RAY_CRATERS) {
-      g.fillStyle = `rgba(255,255,255,${0.55 * w})`;
-      g.beginPath(); g.arc(cx * key, cy * key, Math.max(1, cr * key * 0.85), 0, 7); g.fill();
-    }
-  }
-  g.restore();
-  // Limb darkening, inside the disc — kills the sticker look.
-  const lg2 = g.createRadialGradient(0, 0, key * 0.58, 0, 0, key);
-  lg2.addColorStop(0, 'rgba(0,0,0,0)'); lg2.addColorStop(1, 'rgba(18,22,34,0.30)');
-  g.save(); g.beginPath(); g.arc(0, 0, key, 0, 7); g.clip();
-  g.fillStyle = lg2; g.fillRect(-key, -key, key * 2, key * 2); g.restore();
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(src, 1, 1, key * 2, key * 2);
   // Bounded: radius is a function of the canvas and the FOV, so this holds a handful of entries in
   // practice — but a slider drag walks it one pixel at a time, and an unbounded canvas cache is a
   // leak that only shows up after somebody plays for an hour.
   if (_moonFaces.size > 24) _moonFaces.clear();
-  _moonFaces.set(key, c);
+  _moonFaces.set(id, c);
   return c;
 }
 function drawMoon(ctx, x, y, R, phase, alpha, tilt) {
@@ -4989,7 +4942,7 @@ function paintWindshieldFrame(id, view) {
   // of its own rather than draw on this ctx — the truck's depth pass (drawAircraftModel). Everything
   // else here works in CSS pixels and never needs to know. Module-level rather than a seventh
   // parameter threaded through two call sites for a number that is constant across a frame.
-  _frameDpr = dpr; _frameW = W; _frameH = H;
+  _frameDpr = dpr; _frameW = W; _frameH = H; _frameNight = clamp(sky.night || 0, 0, 1);
   // v.cullX: the part of the canvas anybody sees, as [left, right] fractions (a ROOM window view: only the panes)
   _cullLo = v.cullX ? v.cullX[0] * W : 0; _cullHi = v.cullX ? v.cullX[1] * W : Infinity;
   LAST_VIEW = {
@@ -6315,7 +6268,7 @@ function paintWindshieldFrame(id, view) {
             const out = GL_CLOUD_VOL_HOOK(cam, CLOUD_VOL, {
               id: GL_ID, cssH: _frameH, base: CS.base, lit: CS.lit, stormBase: CS.stormBase, stormLit: CS.stormLit,
               res: CLOUD_VOL_CHEAP ? 0.125 : TUNE.cloudVolRes, steps: CLOUD_VOL_CHEAP ? 16 : TUNE.cloudVolSteps,
-              temporal: TUNE.cloudVolTemporal, now, fade: volMix,
+              temporal: TUNE.cloudVolTemporal, now, fade: volMix, blue: TUNE.glBlueNoise > 0 ? 1 : 0,
               phase: TUNE.cloudVolPhase, ms: CLOUD_VOL_CHEAP ? 1 : TUNE.cloudVolMs,
               shadow: TUNE.glCloudShadow > 0 || TUNE.glSunShafts > 0, sunCol: sunCol.map((c) => c / 255),
               hdr: TUNE.glHdr, linear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure,
@@ -7838,20 +7791,30 @@ function drawGodRays(ctx, W, H, horizonY, sx, sy, disc, str) {
 
 // Aurora / ash-glow: curtains of light hung on real bearings in the northern sky, through projSky
 // like the stars, so they hold still as you turn. It's drawn into a canvas at a quarter of the
-// frame and laid back scaled up, so the strips melt into soft light, never bars. Each curtain has
-// a bright oxygen-green lower edge that fades up into whichever upper colour that part of it is
-// showing (more green, violet, magenta or the deep red of the high oxygen line), and the upper
-// colour wanders along the sheet and over time, so a strong night runs green into purple into pink.
-// The sheets fold and swirl, drift in bearing, and swell and fade in slow breaths with quicker
-// pulses running along them. An ash cloud overhead turns the whole thing a dull red-orange.
+// frame and laid back scaled up, so the strips melt into soft light, never bars.
+// The colours sit where the emission lines do (Chamberlain 1961; Rees 1989):
+//  - a sharp lower border near 100 km, green 557.7 nm atomic oxygen through the body to ~150 km;
+//  - above ~200 km the red 630.0 nm oxygen line. Its state lives ~110 s, so it's diffuse and
+//    holds no rays; faint on a quiet night, a red crown on an active one;
+//  - blue-violet N2+ (427.8 nm) on the tops only in twilight, where sunlight still reaches the
+//    upper sheet (resonant scattering, Størmer's sunlit aurora);
+//  - on strong, energetic patches a magenta lower fringe, N2 first positive red at ~90 km under
+//    the green (type-B aurora).
+// The sheets fold and curl but never loop: the arc is a short piece of the auroral oval, and
+// folds stay below the point where the sheet turns back on itself. An ash cloud overhead turns
+// the whole thing a dull red-orange.
 const _auroraSprites = {};
-const AURORA_TOPS = { green: [70, 230, 150], violet: [130, 90, 230], magenta: [220, 70, 200], red: [200, 50, 80] };
+// 557.7 nm reads a slightly yellow green; 630.0 nm a deep red; 427.8 nm (N2+) blue-violet.
+const AURORA_TOPS = { green: [90, 245, 130], violet: [110, 90, 240], red: [210, 40, 50] };
 function auroraSprite(top) {
   if (_auroraSprites[top]) return _auroraSprites[top];
   const c = document.createElement('canvas'); c.width = 32; c.height = 256;
   const x = c.getContext('2d'), g = x.createLinearGradient(0, 256, 0, 0);
   const T = AURORA_TOPS[top];
-  const stops = top === 'ash'
+  const stops = top === 'fringe'
+    // N2 first positive, 650 to 680 nm at ~90 km, mixed with the green above it: a magenta edge
+    ? [[0, [230, 60, 150, 0]], [0.3, [240, 70, 160, 0.8]], [0.6, [230, 90, 170, 0.6]], [1, [200, 120, 160, 0]]]
+    : top === 'ash'
     ? [[0, [255, 90, 30, 0]], [0.04, [255, 120, 50, 0.6]], [0.15, [230, 90, 35, 0.75]], [0.45, [170, 60, 25, 0.35]], [1, [90, 20, 15, 0]]]
     : top === 'base'
       // the green lower band alone, with the faint pink fringe under its edge
@@ -7894,7 +7857,9 @@ function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL) {
       const u = s / 75, ends = Math.max(0, 1 - u * u) ** 2;
       const curl = swirl * Math.max(0, Math.sin(s * 0.021 + t * 0.009 + seed) * 0.6 + Math.sin(s * 0.047 - t * 0.006 + seed * 2.1) * 0.4) ** 1.5;
       const ph = s * 0.12 - t * 0.05 + seed;
-      const R = 11 * curl;                                         // loops once R·0.12 > 1 rad/deg
+      // A fold, never a loop: bearing must keep running forward (R·0.12 < 1 rad/deg), since a real
+      // arc seen from the ground is a piece of the 4,000 km oval and only kinks (Hallinan & Davis 1970).
+      const R = Math.min(6.7, 11 * curl);
       const az = az0 + s + R * Math.sin(ph);
       // Big slow arcs of the whole sheet, plus the loop's rise and fall.
       const el = Math.max(2, base + R * 0.6 * (1 - Math.cos(ph)) * 0.8
@@ -7920,19 +7885,27 @@ function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL) {
       if (a < 0.003 || hh <= 1) continue;
       if (ash) { a2.globalAlpha = Math.min(1, a); a2.drawImage(auroraSprite('ash'), x0, hi.sy, ww, hh * 1.05); continue; }
       a2.globalAlpha = Math.min(1, a); a2.drawImage(auroraSprite('base'), x0, hi.sy, ww, hh * 1.05);
-      // The upper colour: green by default; violet in patches, magenta only at the heart of a
-      // strong patch, so most of a night is green with the odd purple-pink flare.
+      // Colour by height, as the emission lines fall (see the doc comment above drawAurora):
+      // green through the body; the red oxygen line above it, smooth because it glows for ~110 s
+      // after the hit and so can't hold the rays; violet N2+ tops only while the sun still lights
+      // the upper sheet in twilight; and, on a strong patch, a magenta lower fringe (type-B aurora).
       const n = 0.5 + 0.32 * Math.sin(s * 0.019 + seed * 0.3 + t * 0.006) + 0.18 * Math.sin(s * 0.053 - t * 0.011 + seed);
       const act = n * (0.75 + 0.35 * tide);
-      const vio = Math.min(1, Math.max(0, (act - 0.62) / 0.2)), mag = Math.min(1, Math.max(0, (act - 0.82) / 0.12));
+      const redK = Math.min(1, Math.max(0, (act - 0.5) / 0.35));
+      const typeB = Math.min(1, Math.max(0, (act - 0.8) / 0.15));
+      const sunlit = Math.min(1, Math.max(0, (0.8 - sky.night) / 0.3));
       const up = a * (0.45 + 0.55 * tide) * 1.1;
-      const top = (name, k) => { if (k > 0.01) { a2.globalAlpha = Math.min(1, up * k); a2.drawImage(auroraSprite(name), x0, hi.sy - hh * 0.2, ww, hh * 1.25); } };
-      top('green', 1 - vio); top('violet', vio * (1 - mag)); top('magenta', mag);
-      // A loose strand off the top every few strips: thin, faint and taller, the frayed threads.
+      a2.globalAlpha = Math.min(1, up * (1 - 0.4 * redK)); a2.drawImage(auroraSprite('green'), x0, hi.sy - hh * 0.2, ww, hh * 1.25);
+      if (sunlit > 0.01) { a2.globalAlpha = Math.min(1, up * sunlit * 0.8); a2.drawImage(auroraSprite('violet'), x0, hi.sy - hh * 0.55, ww, hh * 1.1); }
+      // The red sits above the green, taller, and doesn't take the rays' flicker.
+      const redA = sky.night * gain * ends * breath * pulse * 0.5 * (pxStep * 2 / ww) * redK;
+      if (redA > 0.003) { a2.globalAlpha = Math.min(1, redA); a2.drawImage(auroraSprite('red'), x0 - ww * 0.5, hi.sy - hh * 1.1, ww * 2, hh * 1.6); }
+      if (typeB > 0.01) { a2.globalAlpha = Math.min(1, a * typeB * 0.9); a2.drawImage(auroraSprite('fringe'), x0, lo.sy - hh * 0.12, ww, hh * 0.2); }
+      // A loose strand off the top every few strips: thin, faint and taller, the frayed rays.
       if (fray > 0.55) {
         const sh = hh * (0.4 + 0.5 * fray);
         a2.globalAlpha = Math.min(1, up * 0.6 * (fray - 0.4));
-        a2.drawImage(auroraSprite(vio > 0.5 ? 'violet' : 'green'), lo.sx - ww * 0.25, hi.sy - sh * 0.6, ww * 0.5, sh * 1.2);
+        a2.drawImage(auroraSprite(sunlit > 0.5 ? 'violet' : 'green'), lo.sx - ww * 0.25, hi.sy - sh * 0.6, ww * 0.5, sh * 1.2);
       }
     }
   }
@@ -10240,7 +10213,7 @@ export function floorLutBytes(LUT, mh, wdx = 0, wdy = 0, center = null) {
   const ck = center ? (center.x | 0) + ',' + (center.y | 0) : '';
   if (_floorTexCache.lut === LUT && _floorTexCache.n === mh && _floorTexCache.wq === wq && _floorTexCache.ck === ck) return _floorTexCache;
   const n = mh, a0 = new Uint8Array(n * n * 4), a1 = new Uint8Array(n * n * 4);
-  // The footfall plane (see footfallFill): r wear, g path bits x 16, b litter, a green.
+  // The footfall plane (see footfallFill): r wear, g path bits x 16 + yard x 7, b litter, a green.
   const a3 = new Uint8Array(n * n * 4), b255 = (v) => Math.max(0, Math.min(255, Math.round((v || 0) * 255)));
   for (let y = 0; y < n; y++) {
     const row = LUT[y];
@@ -10253,7 +10226,9 @@ export function floorLutBytes(LUT, mh, wdx = 0, wdy = 0, center = null) {
       a1[o + 1] = Math.max(0, Math.min(255, Math.round((e[5] == null ? 1 : e[5]) * 0.5 * 255)));
       a1[o + 2] = Math.max(0, Math.min(255, Math.round((e[6] || 0) * 255)));
       a1[o + 3] = 255;
-      a3[o] = b255(e[7]); a3[o + 1] = ((e[8] | 0) & 15) * 16; a3[o + 2] = b255(e[9]); a3[o + 3] = b255(e[10] == null ? 0.5 : e[10]);
+      // g's low three bits carry the yard weight ([11]) in eighths: the shader reads the path bits as
+      // floor(g / 16 + 0.5), which a remainder under 8 can't move, so the two share a byte.
+      a3[o] = b255(e[7]); a3[o + 1] = ((e[8] | 0) & 15) * 16 + Math.max(0, Math.min(7, Math.round((e[11] || 0) * 7))); a3[o + 2] = b255(e[9]); a3[o + 3] = b255(e[10] == null ? 0.5 : e[10]);
     }
   }
   if (RENDER_TUNE.glSeaShelter > 0) shelterFill(LUT, n, a1, wdx, wdy);
@@ -10650,9 +10625,10 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // turf or desert. Water stays water, and an authored paved terrain keeps its own surface.
       // So does the open ground between buildings: a tile that isn't road, a mark or a park, with a
       // building on any side, is an alley or a yard, and the city paves those whatever the tile is
-      // filed as (rows of in-town "Grasslands" drew turf behind Marrow Street).
+      // filed as (rows of in-town "Grasslands" drew turf behind Marrow Street). Painted dirt is the
+      // exception: somebody chose bare earth for that yard (the Works), so it stays earth.
       const between = !cell.bt && !cell.road && !cell.mark && !cell.wv && bi !== 'park' && bi !== 'parkland' && bi !== 'forest'
-        && cityGap(map, rx, ry);
+        && bi !== 'dirt' && cityGap(map, rx, ry);
       const slab = (!!cell.bt || between) && bi !== 'water' && bi !== 'hotspring' && !PAVED_BIOMES.has(bi) && RENDER_TUNE.buildingSlab !== 0;
       let grassy = !slab && GRASS_BIOMES.has(bi);
       // Grassed district tile touching a runway → keep it grey tarmac apron, not turf.
@@ -10681,6 +10657,10 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // drag the sea off-map with it either — fillOffMap only seeds ocean from water tiles NORTH
       // of BAY_SHORE_Y, and a spring is an inland feature far south of that line.
       out[rx] = [col[0], col[1], col[2], (bi === 'water' || bi === 'hotspring') ? 1 : 0, grassy ? 1 : 0, shade, paved];
+      // [11] yard, 0-1: worked dirt, which the floor gives oil stains, cinders and truck tracks. Full
+      // with buildings round it (a works yard), less out in the open (a camp's hard standing).
+      // footfallFill writes [7] to [10] after this, so the slot is set by index.
+      if (bi === 'dirt') out[rx][11] = cityGap(map, rx, ry) ? 1 : 0.6;
     }
     LUT[ry] = out;
     if (spread && ry % LUT_ROWS === LUT_ROWS - 1) yield;
@@ -12367,6 +12347,18 @@ const WALL_COL = { uptown: [46, 64, 92], civic: [72, 68, 60], citycore: [52, 56,
   // plinth's polished red-grey granite and the concourse columns' polished green-black granite, the
   // deco lobby stone. They were `ty_precast`/`ty_precast_dk`, which paint a facade's window grid.
   ty_hc_conc: [150, 146, 138], ty_hc_granite: [92, 76, 72], ty_hc_column: [40, 52, 50],
+  // The Works behind Golden Goose Gardens (glass/models/the-works.js). The Slagworks' poured concrete
+  // gone brown with soot, its plinth, and the riveted steel of its wings rusting at every seam; the
+  // Frosthouse's white-grey concrete, its rusted tanks and the frost on its mains; the Press's dark
+  // brick, its corrugated band and the odd plates it was patched with; and the lattice the gantry,
+  // the trestles and the hopper legs are built of.
+  ty_sw_conc: [114, 104, 92], ty_sw_conc_dk: [74, 68, 60], ty_sw_steel: [98, 82, 68],
+  ty_fh_conc: [170, 168, 160], ty_fh_tank: [124, 96, 78], ty_fh_frost: [198, 208, 212],
+  ty_px_brick: [72, 52, 44], ty_px_tin: [106, 100, 92], ty_px_patch: [126, 80, 52],
+  ty_wk_lattice: [88, 80, 70],
+  // Hephaestus in the Slagworks' forecourt: bronze blacked by the stacks, and brass where hands have
+  // rubbed it bright for luck (his forward foot, his knee, the anvil).
+  ty_hf_bronze: [50, 48, 42], ty_hf_brass: [206, 164, 92],
   // Sheet copper gone to verdigris — a MATERIAL rather than one building's key, because the city
   // already had two of them and they were the same three numbers written out twice: the Meridian's
   // ogee cupola and the Hall of Records' dome. Both now shade from here, along with the Meridian's
@@ -12731,6 +12723,8 @@ const BLDG_TYPE_3D = {
   // The Hughson Coliseum's 121 tiles (glass/models/coliseum.js): the corners with their light towers,
   // and the rest under the roof's vault.
   ...Object.fromEntries(parkTiles().map((t) => [t.type, { a: 'civic', h: t.floors >= 18 ? 0.30 : 0.26 }])),
+  // The Works' 18 tiles (glass/models/the-works.js): the Slagworks' middle column tall, the rest low.
+  ...Object.fromEntries(worksTiles().map((t) => [t.type, { a: 'industrial', h: t.floors >= 6 ? 0.30 : t.floors >= 4 ? 0.2 : 0.16 }])),
   // The trades round it (glass/models/parkside.js).
   box_office:         { a: 'civic',    h: 0.12 },
   frank_stand:        { a: 'citycore', h: 0.17 },   // the hot dog, its frank's top at 0.275
@@ -13422,6 +13416,7 @@ function palNeon(pal) {
 // Palette keys that render as CORRUGATED METAL SIDING (vertical ribs + rivets) instead of the
 // default windowed curtain wall — for hangars/sheds, which shouldn't carry lit office windows.
 const METAL_WALL = new Set([
+  'ty_sw_steel', 'ty_px_tin', 'ty_px_patch',   // the Works: riveted plate, corrugated sheet and its patches
   'ty_fw_tin', 'ty_fw_tin_dk', 'ty_fw_plant',   // the Codfather's fish works: a corrugated shed and its plant
   'ty_arrivals',   // the airfield's panel cladding: arrivals is glazed on its airside face and clad everywhere else
   // …and the terminal's livery fascia, which carries its lettering. As a windowed wall it drew rows
@@ -13468,7 +13463,7 @@ const PUMP_WALL = new Set(['ty_pump']);
 // Flat painted surfaces that are emphatically not facades: the canopy soffit, a painted kerb, the
 // kiosk's panel wall. Same reason as STRUCT_WALL — the default branch's job is windows, and none of
 // these has any.
-const PLAIN_WALL = new Set([ 'ty_solenne_slab_w', 'ty_solenne_slab_d', 'ty_solenne_cyan', 'ty_r9_green', 'ty_r9_red', 'ty_ot_olive', 'ty_ot_olive_dk', 'ty_ot_leather', 'ty_ot_yellow', 'ty_ot_red', 'ty_ot_dark', 'ty_ae_navy', 'ty_ae_cream', 'ty_bd_blue_dk', 'ty_bd_orange', 'ty_bd_cream', 'ty_gfc_green', 'ty_sdeck_core', 'ty_sdeck_black', 'ty_sdeck_cyan',  // Grounds for Concern's painted shopfront
+const PLAIN_WALL = new Set([ 'ty_fh_frost', 'ty_fh_tank', 'ty_hf_bronze', 'ty_hf_brass','ty_solenne_slab_w', 'ty_solenne_slab_d', 'ty_solenne_cyan', 'ty_r9_green', 'ty_r9_red', 'ty_ot_olive', 'ty_ot_olive_dk', 'ty_ot_leather', 'ty_ot_yellow', 'ty_ot_red', 'ty_ot_dark', 'ty_ae_navy', 'ty_ae_cream', 'ty_bd_blue_dk', 'ty_bd_orange', 'ty_bd_cream', 'ty_gfc_green', 'ty_sdeck_core', 'ty_sdeck_black', 'ty_sdeck_cyan',  // Grounds for Concern's painted shopfront
   // The Cherry Pit: block painted over in arterial red, with no window in the street face. It was
   // in BRICK_WALL and read as a tidy brick hall; STUCCO's GPU relief reads as brick from the
   // street too. Flat paint, and the model's grime parts do the weathering.
@@ -13620,7 +13615,7 @@ const STONE_WALL = new Set(['__statue_stone', 'ty_vig_faience', 'ty_vig_faience_
 // difference at distance: stone reads as blocks, brick reads as texture. Soot up the wall where
 // something has been burning against it for fifty years, and the pale bloom of salts coming back
 // out of the mortar underneath it.
-const BRICK_WALL = new Set(['ty_gfc_brick', 'ty_otoole_brick',   // Grounds for Concern
+const BRICK_WALL = new Set(['ty_px_brick', 'ty_gfc_brick', 'ty_otoole_brick',   // Grounds for Concern
 
   // 8 Halcyon Boulevard's saleroom shell and The Winter Garden's knee-wall. A saleroom is lit from a
   // clerestory, so its long walls carry no openings at all and must never draw a window grid.
@@ -13715,7 +13710,7 @@ const LATTICE_WALL = new Set([
 // The way to add one is to read every `draw3DBoxAt` that passes the key and satisfy yourself that
 // all of them are open structure: the Long Stay palisade and the Salvage Rites fence, the wharf
 // lattice, and for `ty_junk_crane` the scrapyard derrick and the two Halcyon Fields crane masts.
-const LATTICE_CUT = new Set(['ty_junk_crane', 'ty_wharf_lattice', 'ty_bond_fence']);
+const LATTICE_CUT = new Set(['ty_junk_crane', 'ty_wharf_lattice', 'ty_bond_fence', 'ty_wk_lattice']);
 // BOARD-FORMED CONCRETE. Poured against timber shuttering and never faced: the horizontal board
 // lines, the grid of tie-holes left by the formwork bolts, the dark bloom of water coming down from
 // every horizontal, and the paler patch where somebody made a repair and did not match the mix.
@@ -13726,6 +13721,8 @@ const CONCRETE_WALL = new Set([
   'ty_garage_bay', 'ty_guard', '__nofly',
   // The Hughson Coliseum's stands and decks, poured in bays against shuttering.
   'ty_hc_conc',
+  // The Slagworks' central block and plinth, and the Frosthouse: both poured, neither ever faced.
+  'ty_sw_conc', 'ty_sw_conc_dk', 'ty_fh_conc',
   'ty_dam', 'ty_dam_dk', 'ty_dam_stain', 'ty_trm_wall', 'ty_trm_base', 'ty_trm_patch',
   // The jetty's piling, the yard it lands on and the quay beside it. Board-formed is right for all
   // three: a pile cap carries its shutter lines for fifty years, and a slab is poured in bays.
@@ -16967,6 +16964,14 @@ let OWNSHIP_SINK = null;
 // shed cannot simply join the GL mass, and the ⚠ at the bay's draw site for why it has to be
 // collected INLINE rather than from inside an emitFace closure.
 let BAY_SINK = null;
+// A face's points moved by the camera's sub-tile offset, as the GPU sinks want them. Indexed, not destructured: a
+// `([x, y, z]) =>` runs the iterator protocol for every point, and that was a large share of a frame's garbage
+// (perf, 2026-12-05).
+function camShiftPts(pts, cam) {
+  const out = new Array(pts.length), ox = cam.ox, oy = cam.oy;
+  for (let i = 0; i < pts.length; i++) { const v = pts[i]; out[i] = [v[0] + ox, v[1] + oy, v[2]]; }
+  return out;
+}
 // Push `recs` into BAY_SINK as one retained group (`groups` in gl/solids.js): while the same array
 // comes back the GL layer keeps its vertices on the GPU instead of writing them every frame. ⚠ THE
 // CALLER PROMISES NEVER TO CHANGE A RECORD IN AN ARRAY IT HANDS BACK, and to put no film and no
@@ -16983,7 +16988,7 @@ export function emitPane(cam, pts, rgb, a) {
     nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]);
   }
   const nl = Math.hypot(nx, ny, nz); if (!(nl > 1e-12)) return;
-  BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), rgb, a, n: [nx / nl, ny / nl, nz / nl], amb: true, tex: -4, film: true });
+  BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a, n: [nx / nl, ny / nl, nz / nl], amb: true, tex: -4, film: true });
 }
 // `ka`: the alpha the whole group is drawn at, a uniform rather than in its records, so a group whose alpha
 // changes every frame (a kept building in the haze band, armFadePut) is still written once.
@@ -21196,8 +21201,21 @@ if (typeof window !== 'undefined') {
     else if (g.clouds === 'on') { t.glClouds = 1; t.volClouds = 1; t.glCloudShadow = gfxBase.glCloudShadow || 1; }
     if (g.govern === 'off') t.govern = 0; else if (g.govern === 'on') t.govern = 1;
     Object.assign(RENDER_TUNE, t);
+    applyBench();
   };
   window.__setGfx = setGfx;
+  // Settings → Benchmark (admins only, tablet-os.js): raw RENDER_TUNE overrides for testing, kept in
+  // localStorage under 'architect.benchTune' and laid over everything else, Graphics included. A key
+  // taken out goes back to the value it had before the first override touched it.
+  const benchBase = {};
+  let benchOver = {};
+  try { benchOver = JSON.parse(localStorage.getItem('architect.benchTune') || '{}') || {}; } catch { benchOver = {}; }
+  function applyBench() {
+    for (const k of Object.keys(benchBase)) if (!(k in benchOver)) { RENDER_TUNE[k] = benchBase[k]; delete benchBase[k]; }
+    for (const [k, v] of Object.entries(benchOver)) { if (!(k in benchBase)) benchBase[k] = RENDER_TUNE[k]; RENDER_TUNE[k] = v; }
+  }
+  window.__setBench = (o) => { benchOver = { ...(o || {}) }; applyBench(); };
+  applyBench();
   if (window.__gfxPending != null) setGfx(window.__gfxPending);
   // `.murmur` in the client lands here. It can be typed before any view has loaded this
   // module (it is lazy), so a request made earlier is left on window and picked up now.
@@ -25652,8 +25670,8 @@ function heroTreeRec(t, seed, tx, ty, nq, a) {
 // Tile-local faces, cached per tile, sent as solids the way the park furniture is (parkSolidsGL).
 const ALLEY_GEOM = new Map(), ALLEY_RECS = new Map();
 const ALLEY_STEEL = [[46, 84, 60], [52, 70, 96], [92, 56, 40], [70, 72, 66]];   // green, blue, rust red, grey
-function alleyGeom(seed, amt, sides, nq) {
-  const key = seed + '|' + Math.round(amt * 20) + '|' + sides + '|' + nq;
+function alleyGeom(seed, amt, sides, nq, rect = null, yard = null) {
+  const key = seed + '|' + Math.round(amt * 20) + '|' + sides + '|' + nq + (rect ? '|' + rect.join(',') : '') + (yard ? '|y' + yard.keep : '');
   const hit = ALLEY_GEOM.get(key);
   if (hit) return hit;
   if (ALLEY_GEOM.size > 512) ALLEY_GEOM.clear();
@@ -25771,14 +25789,185 @@ function alleyGeom(seed, amt, sides, nq) {
     } else if (pick < 0.85) box(x, y, 0.008, 0.006, 0, 0.005, rot, [236, 232, 220], [210, 80, 60]);         // a takeaway box
     else lathe(x, y, [[0.0026, 0], [0.0026, 0.012], [0.001, 0.016]], 5, [70, 110, 74], { rot });             // a bottle stood up
   };
+  if (yard) { yardScatter(); ALLEY_GEOM.set(key, out); return out; }
+  // ── YARD SCATTER (the `dirt` biome) ─────────────────────────────────────────────────────────────
+  // What lies about on worked ground: drums standing and on their sides, gas cylinders, pallets,
+  // scrap offcuts, slag, coiled cable, a cable drum, a broken crate, tyres and pools of oil. Placed
+  // in small heaps anywhere on the tile rather than against a wall, since a yard is open ground.
+  // `amt` is the tile's yard weight (1 with buildings round it), `yard.keep` the Curtain's axis on a
+  // tile it runs through ('ew' or 'ns'), whose centre line stays clear. Sizes are in metres (M).
+  function yardScatter() {
+    const M = 1 / 17.857;   // world-scale.js TILE_M
+    const RUST = [104, 58, 34];
+    // A horizontal cylinder along `rot`: rings of `n` sides at each end, capped. A drum on its side,
+    // a gas bottle lying down, a pipe offcut, the core of a cable drum.
+    const cyl = (x, y, rot, r, len, z, n, rgb, capRgb, open) => {
+      const c = Math.cos(rot), s = Math.sin(rot), ends = [-len / 2, len / 2].map((u) => {
+        const ring = [];
+        for (let i = 0; i < n; i++) {
+          const a = (i + 0.5) / n * Math.PI * 2, v = Math.cos(a) * r, zz = z + r + Math.sin(a) * r;
+          ring.push([x + u * c - v * s, y + u * s + v * c, zz]);
+        }
+        return ring;
+      });
+      const m = [x, y, z + r];
+      for (let i = 0; i < n; i++) { const i2 = (i + 1) % n; face([ends[0][i], ends[0][i2], ends[1][i2], ends[1][i]], rgb, m); }
+      if (!open) for (const e of ends) face(e, capRgb || shade(rgb, 0.8), m);
+    };
+    const drum = (x, y, ph, col, rusty) => lathe(x, y, [[0.021, 0], [0.022, 0.024], [0.0235, 0.024], [0.0235, 0.048], [0.022, 0.048], [0.022, 0.072]], 7,
+      col, { capRgb: [34, 32, 30], ph, bands: rusty ? [null, null, RUST, null, null] : null });
+    const DRUMS = [[60, 74, 92], [110, 58, 34], [150, 128, 40], [52, 84, 58], [150, 40, 34]];
+    const GAS = [[96, 28, 30], [28, 30, 32], [48, 92, 60], [60, 84, 130], [190, 186, 178], [182, 110, 34]];
+    const placed = [];
+    const clear = (x, y, r) => {
+      if (Math.abs(x) > 0.42 - r || Math.abs(y) > 0.42 - r) return false;
+      if (yard.keep === 'ew' && Math.abs(y) < 0.08 + r) return false;   // the Curtain runs along y = 0
+      if (yard.keep === 'ns' && Math.abs(x) < 0.08 + r) return false;
+      // the strip along a building's wall is the alley props' (alleySolidsGL draws those too)
+      if (((sides & 1) && y < -0.26 + r) || ((sides & 4) && y > 0.26 - r) || ((sides & 8) && x < -0.26 + r) || ((sides & 2) && x > 0.26 - r)) return false;
+      for (const p of placed) if (Math.hypot(p[0] - x, p[1] - y) < p[2] + r) return false;
+      return true;
+    };
+    const heaps = 2 + Math.floor(q(900) * (1 + amt * 3));
+    for (let h = 0; h < heaps; h++) {
+      const k = 1000 + h * 37;
+      // Find room for a heap: a few tries, then give up on it.
+      let hx = 0, hy = 0, ok = false;
+      for (let t = 0; t < 8 && !ok; t++) {
+        hx = (q(k + t * 2) - 0.5) * 0.8; hy = (q(k + t * 2 + 1) - 0.5) * 0.8;
+        ok = clear(hx, hy, 0.055);
+      }
+      if (!ok) continue;
+      placed.push([hx, hy, 0.055]);
+      const rot = q(k + 11) * Math.PI * 2, c = Math.cos(rot), s = Math.sin(rot);
+      const L = (u, v) => [hx + u * c - v * s, hy + u * s + v * c];
+      const pick = q(k + 12);
+      mat = -2;
+      if (pick < 0.15) {   // drums: a few standing together, one maybe on its side beside them
+        mat = -3;
+        const nd = 2 + Math.floor(q(k + 13) * 3), col = DRUMS[Math.floor(q(k + 14) * DRUMS.length)];
+        for (let i = 0; i < nd; i++) {
+          const [dx, dy] = L((i % 2) * 0.046 - 0.023, Math.floor(i / 2) * 0.046 - 0.02);
+          drum(dx, dy, i * 0.4, q(k + 15 + i) < 0.25 ? DRUMS[Math.floor(q(k + 20 + i) * DRUMS.length)] : col, amt > 0.4 && q(k + 25 + i) < 0.6);
+        }
+        if (q(k + 30) < 0.6) { const [dx, dy] = L(0.07, 0.03); cyl(dx, dy, rot + 0.3 + q(k + 31), 0.022, 0.07, 0, 9, col, [34, 32, 30]); }
+      } else if (pick < 0.27) {   // gas cylinders: tall bottles, coloured by what's in them, a couple lying down
+        mat = -3;
+        const n = 3 + Math.floor(q(k + 13) * 4);
+        for (let i = 0; i < n; i++) {
+          const col = GAS[Math.floor(q(k + 14 + i) * GAS.length)], r = 0.115 * M, hgt = 1.45 * M;
+          if (i >= n - 2 && q(k + 22 + i) < 0.5) {
+            const [gx, gy] = L(-0.03 + i * 0.012, 0.05 + (i - n + 2) * 0.02);
+            cyl(gx, gy, rot + (q(k + 26 + i) - 0.5) * 0.6, r, hgt, 0, 8, col, shade(col, 0.7));
+          } else {
+            const [gx, gy] = L((i % 3) * 0.016 - 0.016, Math.floor(i / 3) * 0.016 - 0.01);
+            lathe(gx, gy, [[r, 0], [r, hgt * 0.82], [r * 0.7, hgt * 0.93], [r * 0.3, hgt], [r * 0.3, hgt * 1.06]], 7, col, { capRgb: [120, 110, 70], ph: i });
+            box(gx, gy, r * 0.5, r * 0.2, hgt * 1.06, hgt * 1.12, rot + i, [150, 130, 60]);   // the valve
+          }
+        }
+      } else if (pick < 0.40) {   // pallets stacked flat, the top one sometimes skewed or broken
+        const PAL = [126, 104, 72], n = 1 + Math.floor(q(k + 13) * 5), hu = 0.6 * M, hv = 0.5 * M, th = 0.144 * M;
+        for (let j = 0; j < n; j++) {
+          const z = j * th, r1 = rot + (j === n - 1 ? (q(k + 14) - 0.5) * 0.5 : (q(k + 15 + j) - 0.5) * 0.06), cc = Math.cos(r1), ss = Math.sin(r1);
+          const P = (u, v) => [hx + u * cc - v * ss, hy + u * ss + v * cc];
+          for (const sv of [-1, 0, 1]) { const [bx, by] = P(0, sv * hv * 0.85); box(bx, by, hu, 0.05 * M, z, z + th * 0.65, r1, shade(PAL, 0.78)); }
+          for (let i = 0; i < 5; i++) {
+            if (j === n - 1 && q(k + 40 + i) < 0.15) continue;   // a slat gone
+            const [bx, by] = P((i - 2) * hu * 0.45, 0);
+            box(bx, by, 0.05 * M, hv, z + th * 0.65, z + th, r1, shade(PAL, 0.92 + q(k + 20 + i + j) * 0.16));
+          }
+        }
+      } else if (pick < 0.52) {   // scrap offcuts: plate bent up off the ground, a length of I-beam, a bundle of bar
+        for (let i = 0; i < 2 + Math.floor(q(k + 13) * 3); i++) {
+          const kind = q(k + 14 + i), [sx, sy] = L((q(k + 20 + i) - 0.5) * 0.09, (q(k + 26 + i) - 0.5) * 0.09), r1 = rot + q(k + 32 + i) * 3;
+          const col = q(k + 38 + i) < 0.7 ? [96 + q(k + 44 + i) * 30, 54 + q(k + 44 + i) * 12, 32] : [86, 88, 90];
+          mat = -3;
+          if (kind < 0.4) slab(sx, sy, r1, (0.4 + q(k + 50 + i) * 0.5) * M, 0, (0.5 + q(k + 56 + i) * 0.6) * M, 0, 0.1 + q(k + 62 + i) * 0.5, 0.012 * M + 0.0008, col);
+          else if (kind < 0.7) {
+            const len = (1.2 + q(k + 50 + i) * 2.2) * M, hw = 0.11 * M, hh = 0.24 * M, cc = Math.cos(r1), ss = Math.sin(r1);
+            box(sx, sy, len / 2, hw, 0, 0.012 * M + 0.0006, r1, col);                     // bottom flange
+            box(sx, sy, len / 2, 0.006 * M + 0.0004, 0, hh, r1, shade(col, 0.85));          // web
+            box(sx, sy, len / 2, hw, hh - 0.012 * M - 0.0006, hh, r1, col);                 // top flange
+            if (q(k + 70 + i) < 0.5) box(sx + cc * len * 0.3, sy + ss * len * 0.3, 0.03 * M, hw, hh, hh + 0.02 * M, r1, RUST);
+          } else {
+            for (let b = 0; b < 4 + Math.floor(q(k + 50 + i) * 5); b++) {
+              const off = (b - 3) * 0.035 * M, len = (2 + q(k + 80 + b) * 2) * M;
+              box(sx - Math.sin(r1) * off, sy + Math.cos(r1) * off, len / 2, 0.012 * M + 0.0004, 0, 0.025 * M + 0.0006 + (b % 2) * 0.02 * M, r1 + (q(k + 90 + b) - 0.5) * 0.08, shade(col, 0.8 + q(k + 95 + b) * 0.3));
+            }
+          }
+        }
+      } else if (pick < 0.62) {   // slag: glassy black lumps tipped and left, some gone rusty
+        for (let i = 0; i < 3 + Math.floor(q(k + 13) * 5); i++) {
+          const [lx, ly] = L((q(k + 14 + i) - 0.5) * 0.1, (q(k + 24 + i) - 0.5) * 0.1), r = (0.18 + q(k + 34 + i) * 0.4) * M;
+          const col = q(k + 44 + i) < 0.25 ? [92, 56, 38] : [38 + q(k + 54 + i) * 20, 36 + q(k + 54 + i) * 18, 38 + q(k + 54 + i) * 16];
+          mat = q(k + 64 + i) < 0.5 ? -3 : -2;   // half of it catches the light like glass
+          lathe(lx, ly, [[r, 0], [r * 1.08, r * 0.35], [r * 0.7, r * 0.8], [r * 0.15, r * 0.95]], 5, col, { jit: 0.55, ph: q(k + 74 + i) * 3, sq: 0.6 + q(k + 84 + i) * 0.4, rot: q(k + 94 + i) * 3 });
+        }
+      } else if (pick < 0.70) {   // coiled cable: loops lying flat, slewed over each other
+        const col = q(k + 13) < 0.5 ? [22, 22, 24] : q(k + 14) < 0.5 ? [196, 110, 30] : [40, 70, 130];
+        for (let j = 0; j < 3 + Math.floor(q(k + 15) * 4); j++) {
+          const R = (0.42 + q(k + 16 + j) * 0.08) * M, w = 0.03 * M, z = j * 0.022 * M;
+          const [cx, cy] = L((q(k + 26 + j) - 0.5) * 0.01, (q(k + 36 + j) - 0.5) * 0.01);
+          lathe(cx, cy, [[R - w, z + w], [R + w, z + w], [R + w, z], [R - w, z]], 10, shade(col, 0.9 + (j % 2) * 0.15), { open: 1, ph: j });
+        }
+        // a free end trailing off across the ground
+        const [ex, ey] = L(0.5 * M, 0);
+        box(ex + c * 0.6 * M, ey + s * 0.6 * M, 0.7 * M, 0.025 * M + 0.0004, 0, 0.05 * M, rot + 0.3, col);
+      } else if (pick < 0.77) {   // a cable drum on its side: two flanges, a core with cable still on it
+        const fr = (0.6 + q(k + 13) * 0.35) * M, wid = 0.55 * M, WOOD = [118, 92, 60];
+        for (const su of [-1, 1]) { const [fx, fy] = L(su * wid / 2, 0); cyl(fx, fy, rot, fr, 0.05 * M, 0, 12, WOOD, shade(WOOD, 0.85)); }
+        cyl(hx, hy, rot, fr * (0.55 + q(k + 14) * 0.3), wid * 0.95, fr * (0.45 - 0.3 * q(k + 14)), 12, q(k + 15) < 0.5 ? [24, 24, 26] : [170, 100, 40]);
+      } else if (pick < 0.84) {   // a broken crate: the box with slats gone, a lid thrown off, loose planks
+        const col = q(k + 13) < 0.5 ? [120, 92, 58] : [140, 118, 80], hh = 0.7 * M, hw = 0.55 * M;
+        box(hx, hy, hw * 0.96, hw * 0.96, 0, hh * 0.9, rot, shade(col, 0.45));   // the dark inside
+        for (let j = 0; j < 3; j++) {
+          if (q(k + 20 + j) < 0.35) continue;   // a slat stove in
+          const zz = 0.02 * M + j * hh * 0.32;
+          box(hx, hy, hw, hw, zz, zz + hh * 0.22, rot, shade(col, 1 - j * 0.05));
+        }
+        slab(...L(hw * 1.6, 0), rot + 0.4, hw, 0, hw * 1.8, 0, 0.12, 0.03 * M, col);   // the lid, off and lying askew
+        for (let i = 0; i < 2 + Math.floor(q(k + 30) * 3); i++) {
+          const [px, py] = L((q(k + 31 + i) - 0.5) * 0.08, -hw * 2 - q(k + 36 + i) * 0.03);
+          box(px, py, 0.5 * M, 0.06 * M, 0, 0.02 * M + 0.0005, rot + q(k + 41 + i) * 2, shade(col, 0.9 + q(k + 46 + i) * 0.2));
+        }
+      } else if (pick < 0.91) {   // tyres: one stack, and one leant flat against it
+        for (let j = 0; j < 1 + Math.floor(q(k + 13) * 4); j++) {
+          const z = j * 0.018, tx = hx + (q(k + 30 + j) - 0.5) * 0.006, ty = hy + (q(k + 34 + j) - 0.5) * 0.006;
+          lathe(tx, ty, [[0.015, z + 0.017], [0.026, z + 0.013], [0.026, z + 0.004], [0.015, z]], 9, [24, 24, 26], { open: 1, ph: j });
+          lathe(tx, ty, [[0.015, z], [0.015, z + 0.017]], 9, [14, 14, 16], { open: 1, ph: j });
+        }
+        if (q(k + 40) < 0.6) {
+          const [tx, ty] = L(0.055, 0.0);
+          lathe(tx, ty, [[0.015, 0.017], [0.026, 0.013], [0.026, 0.004], [0.015, 0]], 9, [30, 30, 32], { open: 1, ph: 0.3 });
+        }
+      } else {   // a pool of oil, black and glossy, with a drum or a can that leaked it
+        mat = -3;
+        const r = (0.8 + q(k + 13) * 1.2) * M, pts = [];
+        for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = r * (0.7 + q(k + 14 + i) * 0.5); pts.push([hx + Math.cos(a) * rr, hy + Math.sin(a) * rr * (0.6 + q(k + 24) * 0.4), 0.0008]); }
+        face(pts, [12, 12, 14], [hx, hy, -1]);
+        if (q(k + 25) < 0.6) { const [dx, dy] = L(r * 0.9, 0); cyl(dx, dy, rot + 1.2, 0.022, 0.07, 0, 9, DRUMS[Math.floor(q(k + 26) * DRUMS.length)], [34, 32, 30]); }
+        else { const [dx, dy] = L(r * 0.8, r * 0.3); cyl(dx, dy, rot + 0.5, 0.12 * M, 0.3 * M, 0, 7, [150, 40, 34]); }
+      }
+    }
+    // Loose rubbish over the whole yard, thinner than an alley's.
+    mat = -2;
+    for (let i = 0, nl = Math.round(amt * 5); i < nl; i++) {
+      const k = 1600 + i * 7, x = (q(k) - 0.5) * 0.8, y = (q(k + 1) - 0.5) * 0.8;
+      if (clear(x, y, 0.005)) loose(x, y, k + 3);
+    }
+  }
   // The walls: `sides` is the building bits, N 1 / E 2 / S 4 / W 8. Each prop picks one and stands
   // against it, slid along it by a hash.
   const walls = [];
   for (let b = 0; b < 4; b++) if (sides & (1 << b)) walls.push(b);
   if (!walls.length) return out;
+  // `rect` is the alley's own rectangle [x0, x1, y0, y1] in the tile when it isn't the whole tile (alleyGapGL: the gap
+  // between two buildings); its walls are its sides.
+  const [bx0, bx1, by0, by1] = rect || [-0.36, 0.36, -0.36, 0.36];
+  const bcx = (bx0 + bx1) / 2, bcy = (by0 + by1) / 2, bux = (bx1 - bx0) / 2 * (0.32 / 0.36), buy = (by1 - by0) / 2 * (0.32 / 0.36);
   const along = (b, t, off) => {   // a point `off` in from wall b, at `t` (-1..1) along it
-    const w = 0.36 - off, u = t * 0.32;
-    return b === 0 ? [u, -w, 0] : b === 1 ? [w, u, Math.PI / 2] : b === 2 ? [u, w, 0] : [-w, u, Math.PI / 2];
+    return b === 0 ? [bcx + t * bux, by0 + off, 0] : b === 1 ? [bx1 - off, bcy + t * buy, Math.PI / 2]
+      : b === 2 ? [bcx + t * bux, by1 - off, 0] : [bx0 + off, bcy + t * buy, Math.PI / 2];
   };
   // Which way is out from wall b, as a turn for things whose front should face the alley.
   const facing = (b) => (b === 0 ? 0 : b === 1 ? Math.PI / 2 : b === 2 ? Math.PI : -Math.PI / 2);
@@ -25969,6 +26158,47 @@ function alleySolidsGL(cam, map, it, night, alpha) {
   }
   bayGroup(recs);
   return true;
+}
+// A dirt tile's yard clutter (alleyGeom's yard branch), as solids the way an alley's are. The amount is the
+// floor's own yard weight: full with buildings round the tile, less out in the open. A Curtain tile keeps the
+// wall's line clear. GPU solids only, like the alley's: the 2-D painter scatters a rock instead.
+function yardSolidsGL(cam, map, it, alpha) {
+  const c = it.c;
+  if (c.bt || c.road || c.mark || footWater(c)) return;
+  const a = Math.round(alpha * 50) / 50;
+  if (!(a > 0)) return;
+  const sides = alleySides(map, it.rx, it.ry), amt = cityGap(map, it.rx, it.ry) ? 1 : 0.6;
+  const cur = typeof c.cur === 'string' ? c.cur : '';
+  const keep = /[ew]/.test(cur) ? 'ew' : /[ns]/.test(cur) ? 'ns' : '';
+  const tx = it.dx + (cam.ox || 0), ty = it.dy + (cam.oy || 0);
+  const key = 'yard|' + it.seed + '|' + amt + '|' + sides + '|' + keep + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
+  let recs = ALLEY_RECS.get(key);
+  if (!recs) {
+    if (ALLEY_RECS.size > 1024) ALLEY_RECS.clear();
+    recs = alleyGeom(it.seed, amt, sides, 0, null, { keep }).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a, n: f.n, amb: true, tex: f.tex }));
+    ALLEY_RECS.set(key, recs);
+  }
+  bayGroup(recs);
+}
+// The alley between this building and the next, when the zone names it (`flags.alley_gap`, the cell's `ag`: the strip
+// [x0, x1, y0, y1] in tiles from the tile's centre, and how cluttered): the same props as an alley tile, against the
+// strip's two long sides, drawn with the building. GPU solids only, like alleySolidsGL.
+function alleyGapGL(cam, it, alpha) {
+  const g = it.c.ag;
+  if (!Array.isArray(g) || g.length < 4) return;
+  const a = Math.round(alpha * 50) / 50;
+  if (!(a > 0)) return;
+  const box = g.slice(0, 4), amt = clamp(Number.isFinite(g[4]) ? g[4] : 0.85, 0, 1);
+  const sides = box[1] - box[0] < box[3] - box[2] ? 2 | 8 : 1 | 4;
+  const tx = it.dx + (cam.ox || 0), ty = it.dy + (cam.oy || 0);
+  const key = 'gap|' + it.seed + '|' + box.join(',') + '|' + amt + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
+  let recs = ALLEY_RECS.get(key);
+  if (!recs) {
+    if (ALLEY_RECS.size > 1024) ALLEY_RECS.clear();
+    recs = alleyGeom(it.seed, amt, sides, 0, box).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a, n: f.n, amb: true, tex: f.tex }));
+    ALLEY_RECS.set(key, recs);
+  }
+  bayGroup(recs);
 }
 // How high somebody on foot stands at (px, py) on a park tile: the highest upward-facing facet of its
 // furniture under the point that isn't above `maxZ` (a hedge, a fountain's coping, a bench), else 0.
@@ -26957,6 +27187,15 @@ function foeFigure(tp, look) {
   if (!f) FOE_FIG.set(tp, f = look.height ? { ...look.figure, height: look.height } : look.figure);
   return f;
 }
+// Which of a recipe's looks an enemy wears, off its token: FNV-1a with murmur3's finaliser, since tokens that differ
+// only in a last digit cluster under the bare FNV (actorHash).
+function foeVariant(t) {
+  t = String(t);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return h >>> 0;
+}
 const FOE_ATKS = ['atkSwing', 'atkJab', 'atkLunge'];
 // What each kind of enemy swings with, by its bestiary group (gl/bestiary.js GROUPS); people fight with their fists
 const FOE_ATKS_OF = {
@@ -26973,16 +27212,35 @@ function fighterClip(F, walking) {
   if (F.c === 'die') return { clip: 'die', ph: Math.min(0.999, e / (ACTOR_CLIP_DUR.die || 1.6)) };
   const c = F.c === 'hit' || F.c === 'dodge' ? F.c : F.c === 'atk' ? FOE_ATKS[Math.floor(actorHash(String(F.at), 3) * FOE_ATKS.length)] : null;
   if (c && e < (ACTOR_CLIP_DUR[c] || 1)) return { clip: c, ph: Math.min(0.999, e / ACTOR_CLIP_DUR[c]) };
-  if (F.e && !walking) { const g = guardOf(F.s); return { clip: g, ph: (performance.now() / 1000 / (ACTOR_CLIP_DUR[g] || 2.4)) % 1 }; }
+  if (F.e && !walking) { const g = guardOf(F.s, F.w); return { clip: g, ph: (performance.now() / 1000 / (ACTOR_CLIP_DUR[g] || 2.4)) % 1 }; }
   return null;
 }
-// The guard a fight stance stands in (plugins/weapon `fight`)
-export function guardOf(stance) { return stance === 'berserk' || stance === 'aggressive' ? 'threatAgg' : stance === 'cautious' || stance === 'pacifist' ? 'threatCaut' : 'threat'; }
+// The guard a fighter stands in: their weapon's (`weapon`, plugins/streetfoes guardOfWalker) when it's a clip we have, else
+// their fight stance's (plugins/weapon `fight`)
+export function guardOf(stance, weapon = null) { if (weapon && ACTOR_CLIP_DUR[weapon]) return weapon; return stance === 'berserk' || stance === 'aggressive' ? 'threatAgg' : stance === 'cautious' || stance === 'pacifist' ? 'threatCaut' : 'threat'; }
 // How each enemy looks (gl/bestiary.js): a person, or anything that was one, is a street figure in its settled look.
 // A beast or a machine has no street body yet and isn't drawn (it still fights; the HUD shows it). Loaded the first
 // time an enemy is in view.
 let FOE_BOOK = null, _foeBookP = null;
-const FOE_DIE_FADE = [4500, 1500];   // how long the body lies, then fades
+const FOE_DIE_FADE = [4500, 1500];
+const FOE_TAUNT_LEAD_S = INTRO_LINE_AT - 0.2;   // the speaker's point starts just ahead of its line   // how long the body lies, then fades
+// The Clonejacker's wire trick, heard (client/shared/electric-sfx.js). The clip's touches are at 2.5 s and 3.1 s (dabs)
+// and 3.6 s (held) of WIRE_DUR (actor3d.js wireSparkK); each plays once as the phase passes it, from about chest height.
+const WIRE_TOUCHES = [[2.45, false], [3.05, false], [3.55, true]], WIRE_HEAR_M = 22;
+function wireSparkSound(h, ph, x, y, dm) {
+  const s = ph * WIRE_DUR, last = h.wireS;
+  h.wireS = s;
+  if (last == null || dm > WIRE_HEAR_M || s < last) return;
+  const A = window.AudioEngine;
+  if (!A?.playSfx) return;
+  for (const [at, long] of WIRE_TOUCHES) {
+    if (last >= at || s < at) continue;
+    try {
+      const seed = (Math.floor(performance.now()) ^ (x * 7919 + y * 104729)) >>> 0, pos = seatSpot(x, y, 1.3 / TILE_M);
+      A.playSfx(sparkCue(seed, long), 1 - 0.6 * dm / WIRE_HEAR_M, pos ? { position: pos, rolloff: 0 } : undefined);
+    } catch { /* a silent spark is better than a dead frame */ }
+  }
+}
 function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
   const seen = new Set();
   for (const a of v.foes) {
@@ -27003,14 +27261,17 @@ function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
   const mesh = actorMeshOn() && !!(actorBakeReady() || actorBakeStep(2));
   const nearF = mesh ? -ACTOR_BODY_R : VISIBLE_NEAR_F;
   for (const [t, h] of FOES) {
-    const b = h.b, look = FOE_BOOK[b.tp];
-    if (!look) continue;
+    const b = h.b, look0 = FOE_BOOK[b.tp];
+    if (!look0) continue;
+    // one of the recipe's looks, by the enemy's id (gl/bestiary.js `variants`), so three of a kind don't dress alike
+    const vn = look0.variants > 1 ? 1 + (foeVariant(t) % look0.variants) : 1, tp = vn > 1 ? b.tp + '#' + vn : b.tp;
+    const look = FOE_BOOK[tp] || look0;
     // a beast or a machine is gl/street-beasts.js's, posed by where it's put (foeBeastRecord); GL only
     const beast = !look.figure && !!look.build;
     if (!look.figure && !beast) continue;
     if (beast && !FAUNA_SINK) continue;
     if (!beast) {
-      const fig = foeFigure(b.tp, look), fem = look.sex === 'female';
+      const fig = foeFigure(tp, look), fem = look.sex === 'female';
       if (h.g !== fig || !!h.s !== fem) { h.g = fig; h.s = fem; h.relook = true; }
     }
     const g = streetGaitFollow(h, b.px, b.py, now, false);
@@ -27041,16 +27302,30 @@ function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
     }
     // winding up: into the swing's load and held there, a beat before it comes
     if (once < 0 && !dead && wind > 0 && h.windClip) { clip = h.windClip; once = wind * FOE_WIND_PH * (ACTOR_CLIP_DUR[clip] || 1) * 1000; }
-    // stood still it faces the walker; on the move, the way it goes
-    const face = Math.atan2((cam.ey || 0) - dy, (cam.ex || 0) - dx);
+    // stood still it faces the walker; on the move, the way it goes. Lurking at home (plugins/streetfoes `foe_lurk`, `ln`)
+    // it leans back on the wall behind it, facing the way the server says, until something rouses it.
     const walking = g.walking && once < 0;
-    let pose = mesh ? streetActorPose(h, t, null, g.x, g.y, walking, g.dx, g.dy, now, { clip, ph0: actorHash(t, 29), cp: 0, face }) : null;
+    const lean = b.ln != null && b.st === 'idle' && once < 0 && !walking && !(wind > 0) && !dead;
+    const face = lean ? b.ln : Math.atan2((cam.ey || 0) - dy, (cam.ex || 0) - dx);
+    let pose = mesh ? streetActorPose(h, t, null, g.x, g.y, walking, g.dx, g.dy, now, { clip: lean ? 'leanWall' : clip, ph0: actorHash(t, 29), cp: 0, face }) : null;
     if (pose && once >= 0) pose = { ...pose, ph: Math.min(0.999, once / (1000 * (ACTOR_CLIP_DUR[clip] || 1))) };
     // its recipe id, for what the close-up figure takes from it: its stretch, mood, face, hat and gear (gl/street-hd.js)
-    if (pose) pose = { ...pose, gear: b.tp };
+    if (pose) pose = { ...pose, gear: tp };
     // stood at home, close up, it keeps the recipe's own idle (a stare, a shift of weight: a Room clip the crowd's body
     // doesn't have, so the far body stays in its guard); roused, it's on guard
-    if (pose && look.clip && b.st === 'idle' && once < 0 && !walking && !(wind > 0)) pose = { ...pose, hdClip: look.clip, hdPh: (now / 1000 / (ROOM_CLIP_DUR[look.clip] || 10) + actorHash(t, 29)) % 1 };
+    // a fight's opening shot (fight-intro.js, `v.foeTaunt`): the gang shows off, and the one talking points at you as
+    // the line goes up. The close-up figure plays the taunt; the crowd's body, further off, its aggressive guard.
+    const FT = v.foeTaunt;
+    if (pose && FT && !dead && once < 0 && FT.foes.includes(t)) {
+      const i = FT.foes.indexOf(t), lead = t === FT.lead, c = introFoeClip(look.group, lead, i);
+      const el = (FT.T || 0) - (lead ? FOE_TAUNT_LEAD_S : 0.3 + 0.35 * i);   // on the shot's own clock
+      if (el >= 0) pose = { ...pose, clip: 'threatAgg', ph: (now / 1000 / (ACTOR_CLIP_DUR.threatAgg || 1.6)) % 1, hdClip: c, hdPh: Math.min(0.999, el / (ROOM_CLIP_DUR[c] || 3)) };
+    }
+    // leaning there, close up, it does its recipe's idle against the wall if it has one (`<clip>Lean`), else the dealer's
+    if (pose && lean) { const lc = look.clip && ROOM_CLIP_DUR[look.clip + 'Lean'] ? look.clip + 'Lean' : 'dealerLean'; pose = { ...pose, hdClip: lc, hdPh: (now / 1000 / (ROOM_CLIP_DUR[lc] || 10) + actorHash(t, 29)) % 1 }; }
+    else if (pose && look.clip && b.st === 'idle' && once < 0 && !walking && !(wind > 0)) pose = { ...pose, hdClip: look.clip, hdPh: (now / 1000 / (ROOM_CLIP_DUR[look.clip] || 10) + actorHash(t, 29)) % 1 };
+    // the wire trick heard: a spit of sparks on each dab and the arc on the held touch, from its hands, near enough to see
+    if (pose && /^wireSpark/.test(pose.hdClip || '')) wireSparkSound(h, pose.hdPh, g.x, g.y, Math.hypot(dx - (cam.ex || 0), dy - (cam.ey || 0)) * TILE_M);
     // short of a limb: the limbs cut and thrown (gl/street-hd.js), and leant over the gap, or down and dragging itself
     const limp = !dead ? foeLimp(h, b, g.walking, now) : null;
     if (pose && b.msL) pose = { ...pose, lost: b.msL };
@@ -27379,6 +27654,10 @@ function drawBeachProps(ctx, cam, h, wcx, wcy, alpha, FAR) {
 }
 function drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
   BEACH_DRAWN.clear();
+  // ⚠ INSIDE ON THE PAINTED FACES (panoOnly) NOBODY IS ON THE STREET. panoOnly sends `actors: null`, but null to
+  // syncStreetActors means "no news", so the crowd from before you went in stayed in ACTORS and was drawn with no city
+  // mass in the depth: through the buildings on the faces, and sliding against them as you turned (2026-12-04).
+  if (v.panoOnly) { FIGHTERS = null; return; }
   const winKey = map ? `${wcx},${wcy}` : null;
   syncStreetActors(v.actors, now, winKey != null && winKey === _actorWinKey);
   FIGHTERS = v.fighters && v.fighters.size ? v.fighters : null;
@@ -27648,12 +27927,17 @@ export function setBirdWeather(today, tomorrow) {
 // jump the whole flock forward in steps; told when the reading was taken, the show advances every
 // frame and a relay asking about half a second ago gets half a second ago.
 let _birdHour = null, _birdHourMs = 0;
+// The same object while nothing in it changes, so the flock memo in birds.js (keyed on its identity) can hit.
+let _birdWhenLast = null;
 const birdWhen = (v) => {
   const h = v?.hour;
   if (h !== _birdHour) { _birdHour = h; _birdHourMs = Date.now(); }
-  return { hour: h, hourMs: _birdHourMs, doy: RENDER_TUNE.doyForce ?? BIRD_DOY,
-    wx: RENDER_TUNE.wxForce ? [RENDER_TUNE.wxForce, null] : BIRD_WX,
-    air: RENDER_TUNE.murmurForce ? 'songbird' : null };
+  const doy = RENDER_TUNE.doyForce ?? BIRD_DOY, wf = RENDER_TUNE.wxForce, air = RENDER_TUNE.murmurForce ? 'songbird' : null;
+  const L = _birdWhenLast;
+  if (L && L.hour === h && L.hourMs === _birdHourMs && L.doy === doy && L._wf === wf && (wf || L.wx === BIRD_WX) && L.air === air) return L;
+  const o = { hour: h, hourMs: _birdHourMs, doy, wx: wf ? [wf, null] : BIRD_WX, air };
+  Object.defineProperty(o, '_wf', { value: wf });
+  return (_birdWhenLast = o);
 };
 // Where the starlings are, for `.murmur` to say so. Filled only while the lever is on.
 let MURMUR_NEAR = null;
@@ -29215,10 +29499,51 @@ function kitFor(cell, wx, wy) {
 // ⚠ CACHED ONLY WHEN ALL EIGHT NEIGHBOURS ARE IN THE WINDOW. On the window's edge a neighbour is
 // missing and the answer is partial, so it is worked out again rather than kept.
 const _clearCache = new Map();
+// How far round a doorway a perch point is still in it, tiles (about 0.5 m): a bird's body and a little air.
+const DOOR_BIRD_PAD = 0.03;
+// Every doorway a building's model draws, any face, in the model's own frame (captureDoorways). Kept per tile.
+const _doorsCache = new Map();
+function doorwaysAt(cell, wx, wy) {
+  if (!cell || !cell.bt) return [];
+  const key = `${wx},${wy}|${cell.bt}|${cell.bn || ''}|${cell.ent || ''}`;
+  if (_doorsCache.has(key)) return _doorsCache.get(key);
+  let out = [];
+  try {
+    const m = modelFor(cell);
+    if (m && !m.arch) {
+      const seed = (wx + 512) * 73 + (wy + 512) * 149, h = floorHeight(cell, seed);
+      const fh = (BUILDING_FOOT + frac(seed + 2) * 0.06) * (RENDER_TUNE.bldgFoot || 1);
+      const place = { biome: cell.biome, wx, wy, trd: cell.trd, vl: cell.vl, vr: cell.vr };
+      out = captureDoorways(m, { fh, h, seed, E: faceVec(cell.ent), place });
+    }
+  } catch { out = []; }
+  if (_doorsCache.size >= PERCH_CACHE_MAX) _doorsCache.clear();
+  _doorsCache.set(key, out);
+  return out;
+}
 function clearedFor(map, R, wcx, wcy, cell, wx, wy) {
   const key = wx + ',' + wy;
   if (_clearCache.has(key)) return _clearCache.get(key);
-  const own = [...(ledgesFor(cell, wx, wy) || []), ...(kitFor(cell, wx, wy) || [])];
+  let own = [...(ledgesFor(cell, wx, wy) || []), ...(kitFor(cell, wx, wy) || [])];
+  // ⚠ NO BIRD IN A DOORWAY. A sill plate, a reveal or a lintel inside the opening reads as a ledge to the
+  // shape walk, and a pigeon standing in a shop door is in the way of the door. The doorways are the
+  // model's own (markDoorway), in the same model frame the ledge points come out of.
+  const doors = doorwaysAt(cell, wx, wy);
+  if (doors.length) {
+    const E = faceVec(cell.ent), th = Math.atan2(-E[0], E[1]), ct = Math.cos(th), stn = Math.sin(th);
+    const inDoor = (p, z) => {
+      const ox = p.x - wx, oy = p.y - wy, qx = ox * ct + oy * stn, qy = -ox * stn + oy * ct;
+      return doors.some((d) => z < d.head + DOOR_BIRD_PAD && Math.abs(qx - d.lx) < d.half + DOOR_BIRD_PAD
+        && qy > d.wall - DOOR_BIRD_PAD && qy < d.front + DOOR_BIRD_PAD);
+    };
+    const kept = [];
+    for (const l of own) {
+      const pts = l.pts.filter((p) => !inDoor(p, l.z));
+      if (pts.length === l.pts.length) kept.push(l);
+      else if (pts.length >= 3) kept.push({ ...l, pts, len: l.len * pts.length / l.pts.length });
+    }
+    own = kept;
+  }
   const nbrs = [];
   let whole = true;
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -29905,6 +30230,22 @@ function skylineUnder(o, x, y) {
 // flock steers by a field a few frames stale for those frames, which it can't tell. A new field (no
 // rows yet) is built whole, or the flock would fly a frame through buildings that aren't there.
 const murmurObsCache = new Map();
+// ⚠ ONE PROBE PER LATTICE POINT, SHARED BY EVERY FIELD (RENDER_TUNE.murmurTexelShare). An anchor is a whole
+// tile, so every field's texels sit on the same quarter-tile lattice, and neighbouring roosts' fields
+// overlap by most of their 128 x 128. A new field was built whole in one frame, 9-13 ms on Marrow on foot
+// when a roost came into range; now it asks only the lattice points no field has asked under this cell.
+// Kept against the cell's identity, as the rows are, so a changed cell is asked again.
+const murmurTexelTops = new Map();
+function murmurTexelTop(wx, wy, c, px, py) {
+  if (RENDER_TUNE.murmurTexelShare === 0) return Math.max(modelTopZAt(wx, wy, c, px, py) || 0, curtainTopZAt(wx, wy, c, px, py) || 0);
+  const key = (Math.round(px * 4) + 131072) * 262144 + (Math.round(py * 4) + 131072);
+  const e = murmurTexelTops.get(key);
+  if (e && e.c === c) return e.z;
+  const z = Math.max(modelTopZAt(wx, wy, c, px, py) || 0, curtainTopZAt(wx, wy, c, px, py) || 0);
+  if (murmurTexelTops.size > 262144) murmurTexelTops.clear();
+  murmurTexelTops.set(key, { c, z });
+  return z;
+}
 function murmurObstacles(map, R, wcx, wcy, ax, ay) {
   const shift = RENDER_TUNE.murmurShift !== 0;
   const key = shift ? ax + ',' + ay + ':' + R : ax + ',' + ay + ':' + wcx + ',' + wcy + ':' + R;
@@ -29929,7 +30270,7 @@ function murmurObstacles(map, R, wcx, wcy, ax, ay) {
       const wx = Math.floor(px + 0.5), wy = Math.floor(py + 0.5);
       const c = map[wy - wcy + R]?.[wx - wcx + R];
       if (src && (src.map[wy - src.wcy + R]?.[wx - src.wcx + R] ?? undefined) === (c ?? undefined)) continue;
-      data[j * n + i] = c ? Math.max(modelTopZAt(wx, wy, c, px, py) || 0, curtainTopZAt(wx, wy, c, px, py) || 0) : 0;
+      data[j * n + i] = c ? murmurTexelTop(wx, wy, c, px, py) : 0;
     }
     rows[j] = was;
   }
@@ -30038,6 +30379,28 @@ export function perchLegState(map, R, wcx, wcy, fl, st, now, clear, when) {
   return out;
 }
 
+// The highest groundObstructionAt could ever answer on this tile: its tallest segment's top, or its roof with no shape.
+// Infinity where it answers from something else (the Curtain, a bay door, a lock or the lot's wall).
+const MASS_CEIL = new WeakMap();
+function massCeilOf(wx, wy, cell) {
+  let v = MASS_CEIL.get(cell);
+  if (v !== undefined && v.wx === wx && v.wy === wy && v.foot === RENDER_TUNE.bldgFoot) return v.top;
+  let top;
+  if (cell.cur || cell.mark) top = Infinity;
+  else if (buildingHeightZ(wx, wy, cell) <= 0) top = 0;
+  else {
+    const seed = (wx + 512) * 73 + (wy + 512) * 149, m = modelFor(cell), hz = floorHeight(cell, seed);
+    const segs = m ? shapeForModel(m, seed) : null;
+    if (!segs || !segs.length) top = hz;
+    else {
+      const fh = (BUILDING_FOOT + frac(seed + 2) * 0.06) * (RENDER_TUNE.bldgFoot || 1);
+      top = 0;
+      for (const sg of segs) { const t = sg.z1[0] * fh + sg.z1[1] * hz + sg.z1[2]; if (t > top) top = t; }
+    }
+  }
+  MASS_CEIL.set(cell, { wx, wy, foot: RENDER_TUNE.bldgFoot, top });
+  return top;
+}
 /** The top of any building mass that spans a bird at (x, y, z), its own tile's or a neighbour's; 0 when it is in the open. */
 function birdMassTop(map, R, wcx, wcy, x, y, z) {
   const tx = Math.round(x), ty = Math.round(y);
@@ -30046,6 +30409,9 @@ function birdMassTop(map, R, wcx, wcy, x, y, z) {
     const wx = tx + dx, wy = ty + dy;
     const c = map[wy - wcy + R]?.[wx - wcx + R];
     if (!c || !c.bt) continue;
+    // ⚠ A BIRD ABOVE THE TALLEST PART OF THE TILE ISN'T INSIDE IT (2026-12-05): its ceiling, cached per cell, skips the
+    // segment walk, which was most of the perch leg's cost. `RENDER_TUNE.birdMassCeil` 0 asks every time.
+    if (RENDER_TUNE.birdMassCeil !== 0 && massCeilOf(wx, wy, c) <= z + PERCH_COVER_EPS) continue;
     const h = groundObstructionAt(wx, wy, c, x, y, z + PERCH_HEADROOM);
     if (h > z + PERCH_COVER_EPS && h > top) top = h;
   }
@@ -30636,7 +31002,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         const g = BIRD_CALL_GAIN * (1 - d / BIRD_CALL_RANGE) * (c.index === 0 ? 1 : 0.82);
         try {
           const seed = (fl.ax * 7919 + fl.ay * 104729 + c.burst * 31 + c.index) | 0;
-          // The recorded call of the species, with the FM call as its stand-in (field-audio.js),
+          // The recorded CC0 call of the species (field-audio.js; no synth stand-in),
           // from where the flock is. The level keeps its fall-off above, so the panner only points
           // it (rolloff 0) and never takes a second cut for the same distance.
           const cue = birdCue(S.birdCall({ voice: fl.sp || 'goose', intensity: 0.55 + 0.35 * (1 - d / BIRD_CALL_RANGE),
@@ -31296,7 +31662,8 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         // arrives. A shallow flutter between level and the top of the recovery is what the last
         // moment of a landing looks like anyway, and take-off gets it too for the same reason: the
         // ground is in the way in either direction.
-        const flare = st.z < flareZ ? 1 : 0;
+        // ⚠ Off the DRAWN height too: a running start holds the bird on the turf while the flock's own z climbs.
+        const flare = (st.z < flareZ || zLaunch < flareZ) ? 1 : 0;
         // ⚠ AND THE FEET COME OUT WELL ABOVE THAT — see GOOSE_GEAR_Z. Read off the FLOCK's altitude
         // rather than the bird's own `st.z + lift`, because station-keeping puts one bird half a
         // wingspan above another and a per-bird threshold would have a skein dropping its gear one
@@ -32499,31 +32866,24 @@ function drawStreetLamp(ctx, cam, dx, dy, inward, lit, alpha, night, seed, tone 
 // included by name because it is the one door you drive through rather than walk through. If both
 // kerbs are spoken for, the tile simply gets no lamp: a gap in a run of streetlights is invisible,
 // and a post through a doorway is not.
-function drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
-  const DIRV = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
+// ⚠ WHERE EACH LAMP STANDS, ONCE PER MAP (2026-12-05). Its kerb, its side and which way it faces are facts about the
+// map window's cells, not the camera, and working them out made three closures and two arrays per lamp per frame:
+// half a megabyte of garbage a frame off a balcony. The list is made once per map array (a resend is a new array,
+// as with sigJunctions), and the frame only culls and draws. `RENDER_TUNE.lampKeep` 0 works it out every frame.
+const LAMP_SITES = new WeakMap();
+const LAMP_DIRV = { n: [0, -1], e: [1, 0] };
+function lampSites(map, R, wcx, wcy) {
+  const keep = RENDER_TUNE.lampKeep !== 0;
+  if (keep) { const k = LAMP_SITES.get(map); if (k && k.R === R && k.wcx === wcx && k.wcy === wcy) return k.list; }
+  const list = [];
   for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
     const c = map[ry][rx];
     if (!c || c.sl == null || c.bt || c.mark) continue;
     const wx = Math.round((rx - R) + wcx), wy = Math.round((ry - R) + wcy);
-    const dx = (rx - R) - cam.ox, dy = (ry - R) - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
-    // ⚠ NEAR-CLIP AGAINST THE CAMERA, NOT THE CRAFT — the same correction the building pass carries
-    // (see drawWorldObjects). `f` is CRAFT-relative and the external chase camera sits `fwdOff`
-    // tiles further back, so clipping on the raw `f` deleted every lamp that had passed the vehicle
-    // while it was still most of the way up the frame: in the truck's chase view that is two or
-    // three tiles of street furniture blinking out at the point you are looking straight at it.
-    // Far stays on `f`, exactly as it does for the buildings.
-    // ⚠ WITH THE LAMP’S OWN REACH AS SLACK — same as the signals: the post stands VERGE off this
-    // tile’s centre and its head another 0.16 over the road, so a tile just behind the camera can
-    // still carry a luminaire in front of it. drawStreetLamp culls on its own farthest part.
-    if (f + (cam.fwdOff || 0) <= VISIBLE_NEAR_F - 0.6 || f > FAR) continue;
-    const alpha = clamp((FAR - f) / 5, 0, 1) * (v.worldBlend ?? 1);
-    if (alpha <= 0.03) continue;
-    // behind the mass on two answers running (gpuOcc 2): not sent
-    if ((GPU_ANS || APER) && gpuHidden(wx, wy, c, GPU_H_POST)) continue;
     // Stand it on the pavement: perpendicular to the road's own axis, at VERGE — the same one
     // number the paint and the pedestrians use, so the lamp is on the kerb rather than near it.
     const dirs = c.rd || '';
-    const along = dirs.includes('n') || dirs.includes('s') ? DIRV.n : DIRV.e;
+    const along = dirs.includes('n') || dirs.includes('s') ? LAMP_DIRV.n : LAMP_DIRV.e;
     // Is the kerb `sx` tiles-worth to one side taken by somebody's front door?
     const doorway = (sx) => {
       const kx = Math.round(along[1] * sx), ky = Math.round(-along[0] * sx);
@@ -32542,12 +32902,33 @@ function drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
     let side = frac((wx + 512) * 5.17 + (wy + 512) * 9.31) < 0.5 ? -1 : 1;
     if (blocked(side)) { if (blocked(-side)) continue; side = -side; }
     const px = along[1] * VERGE * side, py = -along[0] * VERGE * side;
-    const inward = [-Math.sign(px) || 0, -Math.sign(py) || 0];   // from the kerb back toward the road
     // ⚠ RESOLVED HERE, BECAUSE HERE IS WHERE THE TILE IS. `drawStreetLamp` is handed a position and
     // nothing else about where it is standing, and the cell carries the biome already — see
     // LAMP_WHITE.
     const seed = wx * 73 + wy * 149;
-    drawStreetLampQueued(ctx, cam, dx + px, dy + py, inward, c.sl === 1, alpha, night, seed, lampToneFor(c.biome, seed));
+    list.push({ rx, ry, wx, wy, c, px, py, inward: [-Math.sign(px) || 0, -Math.sign(py) || 0], seed, tone: lampToneFor(c.biome, seed) });
+  }
+  if (keep) LAMP_SITES.set(map, { R, wcx, wcy, list });
+  return list;
+}
+function drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
+  const sites = lampSites(map, R, wcx, wcy);
+  for (let i = 0; i < sites.length; i++) {
+    const L = sites[i], c = L.c;
+    const dx = (L.rx - R) - cam.ox, dy = (L.ry - R) - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
+    // ⚠ NEAR-CLIP AGAINST THE CAMERA, NOT THE CRAFT — the same correction the building pass carries
+    // (see drawWorldObjects). `f` is CRAFT-relative and the external chase camera sits `fwdOff`
+    // tiles further back, so clipping on the raw `f` deleted every lamp that had passed the vehicle
+    // while it was still most of the way up the frame.
+    // ⚠ WITH THE LAMP’S OWN REACH AS SLACK — same as the signals: the post stands VERGE off this
+    // tile’s centre and its head another 0.16 over the road. drawStreetLamp culls on its own farthest part.
+    if (f + (cam.fwdOff || 0) <= VISIBLE_NEAR_F - 0.6 || f > FAR) continue;
+    const alpha = clamp((FAR - f) / 5, 0, 1) * (v.worldBlend ?? 1);
+    if (alpha <= 0.03) continue;
+    // behind the mass on two answers running (gpuOcc 2): not sent
+    if ((GPU_ANS || APER) && gpuHidden(L.wx, L.wy, c, GPU_H_POST)) continue;
+    // `sl` (lit or not) is read live: the grid can change it without a new map array
+    drawStreetLampQueued(ctx, cam, dx + L.px, dy + L.py, L.inward, c.sl === 1, alpha, night, L.seed, L.tone);
   }
 }
 // Queued at the lamp's own position, not its tile centre — and through emitFace, or it paints
@@ -32882,7 +33263,14 @@ function kitDraw(ctx, cam, c, place, lx, ly, dx, dy, f, s0, seed, near, far, alp
   // ⚠ KEPT ON THE GPU BETWEEN BEATS (bayGroup) while it's at full strength. A beat lasts KIT_TICK and a frame a
   // fraction of that, so streamed it was the same faces written every frame: 287 a frame off a Solenne balcony. A new
   // beat is a new array, which the retained arena writes once. Fading, its alpha changes in place, so it streams.
-  if (alpha === 1 && D.faces.length && !D.faces.some((q) => q.film || q.m)) bayGroup(D.faces);
+  // ⚠ SPLIT, NOT ALL OR NOTHING (2026-12-05). One glass or metal face used to send the whole beat down the stream, and
+  // off a Marrow balcony that was 340 faces a frame. Glass draws in its own range after the opaque world and metal is
+  // smoothed on the stream, so those two stream; the rest of the beat is kept. Split once a beat.
+  if (alpha === 1 && D.faces.length && RENDER_TUNE.kitBeatSplit !== 0) {
+    if (!D.keep) { D.keep = []; D.rest = []; for (const q of D.faces) (q.film || q.m ? D.rest : D.keep).push(q); }
+    if (D.keep.length) bayGroup(D.keep);
+    for (let i = 0; i < D.rest.length; i++) BAY_SINK.push(D.rest[i]);
+  } else if (alpha === 1 && D.faces.length && !D.faces.some((q) => q.film || q.m)) bayGroup(D.faces);
   else for (let i = 0; i < D.faces.length; i++) BAY_SINK.push(D.faces[i]);
   kitGlows(ctx, cam, D.glows, alpha);
 }
@@ -32890,7 +33278,7 @@ function kitDraw(ctx, cam, c, place, lx, ly, dx, dy, f, s0, seed, near, far, alp
 function kitLive(ctx, cam, c, place, dx, dy, f, s0, seed, near, far, alpha, night, now) {
   const face = (pts, rgb, a, n, mat) => {
     if (n) { markFaceGL(pts, cam, rgb, a, n, mat === 'metal' ? -3 : mat === 'glass' || mat === 'film' ? -4 : -2); if (mat === 'film') BAY_SINK[BAY_SINK.length - 1].film = true; return; }
-    BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), rgb, a });
+    BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a });
   };
   const text = (a) => (quad, label, css, lit) => {
     const tex = bakeSignText(label, css, lit ? 1 : 0, false, true, true, { font: 'block' });
@@ -37492,7 +37880,7 @@ function drawAAMark(ctx, cam, it, v, night, alpha, now, sun, sky, od, part) {
   const soft = [];
   const face = (pts, rgb, a, n, mat) => {
     if (n) { markFaceGL(pts, cam, rgb, a, n, mat === 'metal' ? -3 : mat === 'glass' ? -4 : -2); return; }
-    if (toGL) { BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), rgb, a }); return; }
+    if (toGL) { BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a }); return; }
     if (soft.length >= AA_FACES) return;
     const pr = [];
     for (const [x, y, z] of pts) { const q = cam.proj(x, y, z); if (!q || q.f <= 0.10) return; pr.push(q); }
@@ -37563,6 +37951,21 @@ const AA_FACES = 1400;   // the 2-D path's cap, as the statue has one: a sort th
 // the lettering is a blit, and blitted during the sweep it lands under the board painted at flush.
 // `part` ('static' or 'dynamic') is markKept's (RENDER_TUNE.marksGPU): the barrier arm and a news van on
 // the move are dynamic and the rest is kept, and its faces go over unshaded (`n`, `mat`; see markFaceGL).
+// The lot's lettering and glows as its static pass last laid them out, about its tile (drawLotMark's ⚠).
+const LOT_EYE = new WeakMap();
+function lotEyeRec(c) { const r = { texts: [], lights: [] }; LOT_EYE.set(c, r); return r; }
+function lotText(ctx, cam, quad, label, css, lit, font, alpha) {
+  const tex = bakeSignText(label, css, lit ? 1 : 0, false, true, true, { font });
+  if (!tex) return;
+  const P = quad.map((q) => cam.proj(q[0], q[1], q[2]));
+  if (P.every((p) => p && p.f > 0.065)) emitSurfaceText(ctx, cam, P, tex, false, alpha);
+}
+function lotEyeReplay(ctx, cam, it, alpha) {
+  const r = LOT_EYE.get(it.c);
+  if (!r) return;
+  for (const [q, label, css, lit, font] of r.texts) lotText(ctx, cam, q.map((p) => [p[0] + it.dx, p[1] + it.dy, p[2]]), label, css, lit, font, alpha);
+  for (const L of r.lights) glowPool(ctx, cam, L[0] + it.dx, L[1] + it.dy, L[2], L[3], L[4], L[5] * alpha);
+}
 function drawLotMark(ctx, cam, it, night, alpha, now, sun, od, part) {
   const ml = it.c.ml;
   if (!ml) return;
@@ -37573,13 +37976,19 @@ function drawLotMark(ctx, cam, it, night, alpha, now, sun, od, part) {
   if (ml.g && TUNE.motion) for (const [vx, vy] of _bayVehicles) armLift = Math.max(armLift, lotArmSense(vx - it.dx, vy - it.dy, ml.g));
   const near = eyeRange(cam, it.dx, it.dy) < 6;
   const line = ml.t && near ? lotTickerLineOf(state.headlines) : '';
-  if (part !== 'static' && !lotLive(ml.p, ml.g, armLift, now, !!line) && part === 'dynamic') return;
   const toGL = !!BAY_SINK && TUNE.glBay !== 0;
+  // ⚠ THE LETTERING AND THE GLOWS LEAVE THE KEPT PASS (2026-12-05). Both are projected through the camera
+  // (emitSurfaceText culls at the near plane, glowPool sizes by distance), so a static pass that drew them couldn't
+  // be kept near the eye, and from a window over the lot its wall, towers and vans ran live every frame. The static
+  // pass now records where they go, about the tile, and the dynamic pass, which runs every frame, draws them.
+  const eyeRec = part === 'static' && toGL ? lotEyeRec(it.c) : null;
+  if (part === 'dynamic' && toGL) lotEyeReplay(ctx, cam, it, alpha);
+  if (part !== 'static' && !lotLive(ml.p, ml.g, armLift, now, !!line) && part === 'dynamic') return;
   const EX = (cam.ex || 0) - cam.ox, EY = (cam.ey || 0) - cam.oy, EZ = cam.EH == null ? 0.2 : cam.EH;
   const soft = [], words = [];
   const face = (pts, rgb, a, n, mat) => {
     if (n) { markFaceGL(pts, cam, rgb, a, n, mat === 'metal' ? -3 : mat === 'glass' ? -4 : -2); return; }
-    if (toGL) { BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), rgb, a }); return; }
+    if (toGL) { BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a }); return; }
     if (soft.length >= LOT_FACES) return;
     const pr = [];
     for (const [x, y, z] of pts) { const q = cam.proj(x, y, z); if (!q || q.f <= 0.10) return; pr.push(q); }
@@ -37589,13 +37998,14 @@ function drawLotMark(ctx, cam, it, night, alpha, now, sun, od, part) {
   // ⚠ THE FACE IS NAMED. Left to default, bakeSignText takes `_signFace`, which is whatever building
   // the sweep drew last, and the gate came out in a bar's script hand.
   const text = (quad, label, css, lit, font = 'block') => {
+    if (eyeRec) { eyeRec.texts.push([quad.map((q) => [q[0] - it.dx, q[1] - it.dy, q[2]]), label, css, lit, font]); return; }
+    if (toGL) { lotText(ctx, cam, quad, label, css, lit, font, alpha); return; }
     const tex = bakeSignText(label, css, lit ? 1 : 0, false, true, true, { font });
     if (!tex) return;
-    const put = () => {
+    words.push(() => {
       const P = quad.map(([x, y, z]) => cam.proj(x, y, z));
       if (P.every((p) => p && p.f > 0.065)) emitSurfaceText(ctx, cam, P, tex, false, alpha);
-    };
-    if (toGL) put(); else words.push(put);
+    });
   };
   drawMediaLot({
     dx: it.dx, dy: it.dy, part: ml.p, wall: ml.w || '', gate: ml.g || '', gpu: !!part && toGL, layer: part,
@@ -37603,7 +38013,7 @@ function drawLotMark(ctx, cam, it, night, alpha, now, sun, od, part) {
     eye: [EX, EY, EZ], near,
     seed: it.seed, now, night, alpha, wet: clamp(wetGround(), 0, 1), sun,
     face, text,
-    light: (x, y, z, rgb, s0, a) => glowPool(ctx, cam, x, y, z, rgb, s0, a * alpha),
+    light: (x, y, z, rgb, s0, a) => { if (eyeRec) eyeRec.lights.push([x - it.dx, y - it.dy, z, rgb, s0, a]); else glowPool(ctx, cam, x, y, z, rgb, s0, a * alpha); },
   });
   if (!toGL && (soft.length || words.length)) {
     soft.sort((p, q) => q.f - p.f);
@@ -38003,6 +38413,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
   // heading, and the kerb half-width `clamp(kerbK * max(f, 0.2), 0.004, 0.05)`. expandGroundBlocks is
   // the same sums on the CPU, for the exactness check.
   const gtGPU = gcOn && RENDER_TUNE.groundGPU !== 0;
+  const afApart = gcOn && RENDER_TUNE.afLightsApart !== 0;
   if (gtGPU) GROUND_MESH.gt = { ox: cam.ox || 0, oy: cam.oy || 0, sinh: cam.sinh, cosh: cam.cosh, far: FAR, blend: baseAlpha == null ? 1 : baseAlpha,
     kerbK: Math.max(0.75, 0.5 / Math.max(0.05, _frameDpr)) / cam.FL, keep: RENDER_TUNE.groundKeep !== 0 };
   // The void highway, drawn whole before the tiles; `ribbon` says which corridor cells it covers.
@@ -38292,7 +38703,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
         }
       }
     } else if (surf === 'field' && c.rwy) {
-      paintAirfieldTile({ ctx, cam, c, at, rx, ry, wy, dx, dy, stripeA, nite, al: ctx.globalAlpha, now, acAlt, f, windKt, windDeg });
+      paintAirfieldTile({ ctx, cam, c, at, rx, ry, wy, dx, dy, stripeA, nite, al: ctx.globalAlpha, now, acAlt, f, windKt, windDeg, part: afApart ? 'paint' : null });
     } else if (surf === 'field' && c.pad) {
       // ── ⚠ A HELIPAD IS NOT A ONE-TILE RUNWAY ────────────────────────────────
       //
@@ -38772,6 +39183,11 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
     ctx.globalAlpha = baseAlpha * clamp((FAR - f) / 6, 0, 1);
     if (gcOn) {
       gtFinish();
+      // A runway or taxiway tile's lights, every frame and before its paint is recorded, so they're nobody's tile
+      // (paintAirfieldTile's ⚠ on `part`).
+      if (afApart && surf === 'field' && c.rwy && c.ft !== 'dust') {
+        paintAirfieldTile({ ctx, cam, c, at, rx, ry, wy: wcy + (ry - R), dx, dy, stripeA: AF_NO_PAINT, nite, al: ctx.globalAlpha, now, acAlt, f, windKt, windDeg, part: 'lights' });
+      }
       const tileA = ctx.globalAlpha == null ? 1 : ctx.globalAlpha;
       const khw = Math.max(0.004, Math.min(0.05, Math.max(0.75, 0.5 / Math.max(0.05, _frameDpr)) * Math.max(f, 0.2) / cam.FL));
       // The key without a string per tile: the frame-wide part (gcFK) is built once per call, and a
@@ -38869,8 +39285,15 @@ const afHoldTex = (label) => bakeQuadTex('afhold|' + label, 160, 64, (g, W, H) =
 });
 const afBackTex = () => bakeQuadTex('afhold|back', 8, 8, (g, W, H) => { g.fillStyle = 'rgb(44,46,50)'; g.fillRect(0, 0, W, H); });
 
+// ⚠ ITS PAINT AND ITS LIGHTS APART (2026-12-05, `part`). The lights (the approach flashers, the rail pulse, the hold-short
+// guards, the PAPI and the sock) are queued as late closures in the camera's frame and several run on the clock, so a tile
+// that drew them was `dyn` to the ground cache and every runway tile in view was painted again every frame: 3% of a
+// street frame on foot at Marrow. With the cache on, drawGroundSurfaces calls this twice: 'paint' (the lines, kept with
+// the tile) and 'lights' (every frame, with a stripeA that paints nothing). null does both, as before.
+const AF_NO_PAINT = () => {};
 function paintAirfieldTile(T) {
   const { ctx, cam, c, at, rx, ry, dx, dy, stripeA, nite, al, now } = T;
+  const part = T.part || null;
   const nb = (s) => at(rx + AF_SIDES[s][0], ry + AF_SIDES[s][1]);
   // The plan of every air bay round this tile, in tile-local coordinates: [x0, y0, x1, y1].
   const sheds = [];
@@ -38909,6 +39332,7 @@ function paintAirfieldTile(T) {
   const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   // A painted line from p to q in tile-local coordinates, `hw` either side of it.
   const line = (p, q, hw, style) => {
+    if (part === 'lights') return;   // nothing to paint: the lights pass only wants the lamps
     const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 1e-4) return;
     const A = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], P = [A[1], -A[0]];
     const off = p[0] * P[0] + p[1] * P[1], a0 = p[0] * A[0] + p[1] * A[1];
@@ -39098,6 +39522,7 @@ function paintAirfieldTile(T) {
     }
   }
   if (lamps.length) late.push(() => { for (const [x, y, rgb, mul, k] of lamps) groundLamp(ctx, cam, dx + x, dy + y, 0.02, rgb, al * la * mul, k); });
+  if (part === 'paint') return;
   if (late.length) emitGroundLate(() => { for (const fn of late) fn(); });
 }
 
@@ -39339,6 +39764,95 @@ function drawSmoke(ctx, cam, dx, dy, wz, col, alpha, now, seed) {
     emitDeco([p], () => {
       ctx.fillStyle = `rgba(${col},${a})`;
       ctx.beginPath(); ctx.arc(p.sx + Math.sin((now || 0) * 0.001 + i) * s * 0.4, p.sy - t * s * 2.4 - s * 0.5, r, 0, 7); ctx.fill();
+    });
+  }
+}
+// ── A PLUME: A STACK'S SMOKE AS A STREAM OF PARTICLES ───────────────────────────────────────────
+// drawSmoke is three puffs, which is a chimney on a cottage. A works stack puts out a column: hot gas
+// leaves the lip fast and narrow, slows as it cools, swells as it mixes with the air, bends over
+// downwind, greys and thins until it's haze. That's what this draws, as N soft sprites on one clock.
+//
+// Each particle is one point of the same life, offset in phase, so the column is continuous: at age
+// t (0 at the lip, 1 where it's gone) it has jetted off the lip and climbed steadily (see the ⚠ in
+// the loop), drifted downwind by the live wind (windOf, the windsock's own), swollen from the
+// stack's radius to `spread`, turned from `col` to `far`, and faded in over the first few percent and
+// out as (1 − t)^2.2. A curl off the clock and the particle's own seed wanders it about the axis,
+// more as it ages, so the column breaks up rather than stacking discs.
+//
+// `o`: { col, far: [r,g,b] at the lip and dispersed; n (particles, default 18); rise, spread, r0 (in
+//   tiles); life (ms per particle, default 9000); a (peak alpha); glow: [r,g,b] the furnace lighting
+//   the plume's foot from below, mixed in by `night`; night (0..1) }.
+// ⚠ SOFT, LAID OVER, NEVER ADDED. Smoke takes light away; an additive sprite would make it glow.
+// `hard` 0.55 gives a puff a body with a soft rim: the pure soft profile leaves about a fifth of
+// its alpha on average, and a column of those vanished against a pale sky.
+// ⚠ THE SAME ARGUMENT ORDER AS drawSmoke: `now` at 7, so a live replay moves x and y and the clock.
+function drawPlume(ctx, cam, dx, dy, wz, o, alpha, now, seed) {
+  if (ARM_LIVE) return armLiveCall(drawPlume, LIVE_AT_7, arguments);
+  // ⚠ THE TIER IS glowPool's, NOT drawSmoke's. A stack's column is seen from across the city, and
+  // at ADORN_RICH (arm's length) it was shed in every live frame: the only particles that ever drew
+  // were the mesh capture's, into a canvas nobody sees. As sprites a puff costs six vertices.
+  // ⚠ AND NEVER DURING A MESH CAPTURE, which closes the sprite sink and would paint the canvas.
+  if (SHAPE_SINK || MESH_SINK || ADORN_TIER < (SPRITE_SINK ? ADORN_CHEAP : ADORN_RICH)) return;   // adornment
+  // ⚠ A WORKS WITH NO POWER ISN'T SMOKING. Its hearths and compressors are electric, so a blackout
+  // stops the stacks with the lights (scripts/shapes/power.mjs counts every sprite). A Modelshop
+  // `__street` patch over a snapshot older than the tile's power wiring comes through as `pw: 0`, and
+  // looks like a plume that never draws: patch `pw: 1`.
+  if (POWER_DUTY <= 0) return;
+  const p0 = cam.proj(dx, dy, wz); if (p0.f <= 0.12) return;
+  const FL = cam.FL || 400;
+  const W = windOf(), blow = 0.12 + W.fly * 1.1;   // how far downwind, in tiles over a life
+  const col = o.col || [92, 88, 84], far = o.far || [168, 166, 162];
+  const rise = o.rise ?? 1.1, spread = o.spread ?? 0.4, r0 = o.r0 ?? 0.06, A = clamp((o.a ?? 0.55) * alpha, 0, 1);
+  const life = o.life || 9000, glow = o.glow;
+  // ⚠ TWO NIGHTS. How dark the smoke is follows the SKY (_frameNight), never the arm's `o.night`,
+  // which is 0 on a blacked-out tile (powerNight) and was recorded by a capture. The furnace glow
+  // under it follows `o.night`, so it's a light like the rest of the arm's.
+  const night = Math.max(_frameNight, clamp(+o.night || 0, 0, 1)), lampN = clamp(+o.night || 0, 0, 1);
+  // Fewer, bigger particles far off, where a column is a few pixels wide anyway.
+  const n = Math.max(6, Math.round((o.n || 18) * (p0.f > 14 ? 0.4 : p0.f > 7 ? 0.7 : 1)));
+  const riseK = rise * (1 - W.fly * 0.35);   // a strong wind flattens it
+  const T = (now || 0) / life;
+  // perpendicular to the wind, for the curl
+  const px = -W.dy, py = W.dx;
+  for (let i = 0; i < n; i++) {
+    const j = frac(seed * 0.37 + i * 1.618);
+    const t = (T + i / n + j * 0.5 / n) % 1;
+    // ⚠ A COLUMN, NOT A BALL. Rising on 1 − e^(−3t) alone put most of the life near the top, where
+    // the particles are biggest, and the plume read as a puff ball on a stick. A short jet off the
+    // lip, then a steady climb, a cone that widens with age, and a bend downwind that grows as t^1.6.
+    const h = riseK * (0.25 * (1 - Math.exp(-8 * t)) / (1 - Math.exp(-8)) + 0.75 * t);
+    const d = blow * 1.2 * Math.pow(t, 1.6);
+    const ph = (now || 0) * 0.0004 + i * 2.39 + seed;
+    const wob = (0.01 + t * 0.16) * Math.sin(ph), wob2 = (0.01 + t * 0.07) * Math.cos(ph * 0.7 + 1.3);
+    const x = dx + W.dx * d + px * wob, y = dy + W.dy * d + py * wob, z = wz + h + wob2;
+    const rW = (r0 + (spread - r0) * Math.pow(t, 1.35)) * (0.8 + j * 0.4);   // narrow low down, wide only as it thins
+    const fadeIn = clamp(t / 0.04, 0, 1), a = A * fadeIn * Math.pow(1 - t, 2.8) * (0.7 + j * 0.3);
+    if (a < 0.004) continue;
+    const q = cam.proj(x, y, z); if (q.f <= 0.12) continue;
+    const rPx = clamp(rW * FL / q.f, 1.5, 260);
+    // grey as it ages, a little lighter on top of the column, and lit from below by the furnace
+    const k = Math.pow(t, 0.6);
+    // ⚠ DIMMED AFTER DARK: a sprite holds its colour, so a grey puff stayed daylight grey at midnight
+    // and the stacks wore three white balls. Smoke has no light of its own but the furnace's.
+    const dim = 1 - 0.72 * night;
+    let c = [(col[0] + (far[0] - col[0]) * k) * dim, (col[1] + (far[1] - col[1]) * k) * dim, (col[2] + (far[2] - col[2]) * k) * dim];
+    if (glow && lampN > 0) {
+      const g = lampN * Math.pow(1 - t, 4) * 0.85;
+      c = [c[0] + (glow[0] - c[0]) * g, c[1] + (glow[1] - c[1]) * g, c[2] + (glow[2] - c[2]) * g];
+    }
+    const shade = 0.88 + j * 0.2;
+    const rgbA = [Math.min(255, c[0] * shade) | 0, Math.min(255, c[1] * shade) | 0, Math.min(255, c[2] * shade) | 0];
+    // ⚠ NOT pushLight: it dims by POWER_DUTY, and a brownout thins the lights, not the smoke. The
+    // blackout is the return above.
+    if (SPRITE_SINK && TUNE.glDeco) { SPRITE_SINK.push({ x, y, z, r: rPx * _frameDpr, rgb: rgbA, a, hard: 0.55, add: false, wash: false, air: false }); continue; }
+    // ⚠ FLAT FILLS ONLY. The deco layer takes a plain rgba and drops a gradient without a word (the
+    // first cut used one and the plume drew nothing), so the soft rim is three discs, wide and faint
+    // out to narrow and dense in.
+    emitDeco([q], () => {
+      for (const [rk, ak] of [[1, 0.3], [0.72, 0.4], [0.45, 0.45]]) {
+        ctx.fillStyle = `rgba(${rgbA[0]},${rgbA[1]},${rgbA[2]},${(a * ak).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(q.sx, q.sy, rPx * rk, 0, 7); ctx.fill();
+      }
     });
   }
 }
@@ -46933,7 +47447,13 @@ const faceYaw = (E) => Math.atan2(-E[0], E[1]);
 // `roof: false` it was an open trough over the shopfront — invisible on the painter's queue, which
 // sorted it forward of the building, and a hole in the frontage the moment the city went onto a
 // depth buffer. One helper, twenty shopfronts. See `scripts/shapes/lidless.mjs`.
+// ⚠ AND NOTHING UNDER IT IS SHORTER THAN EIGHT FEET. An awning's underside is never below
+// AWNING_CLEAR (2.44 m, with foot-tune.js METRE = 0.09 / 1.6), so a tall walker on foot passes
+// under it. One asked for lower is lifted whole, keeping its thickness; an arm that hangs a valance
+// or posts off its own z0 lifts those with `Math.max(z0, AWNING_CLEAR)` too.
+const AWNING_CLEAR = 2.44 * 0.09 / 1.6;
 function awning(ctx, cam, dx, dy, E, half, lip, z0, z1, pal, seed, night, alpha, depth) {
+  if (z0 < AWNING_CLEAR) { z1 += AWNING_CLEAR - z0; z0 = AWNING_CLEAR; }
   const [ax, ay] = facePt(dx, dy, 0, lip - depth * 0.5, E);
   draw3DBoxAt(ctx, cam, ax, ay, half, z0, z1, pal, seed, night, alpha, true, Math.atan2(-E[0], E[1]), depth * 0.5);
 }
@@ -48279,11 +48799,11 @@ export {
   FACE_EPS, FLAT_OFF, GL_CELLS, HANZI_BIOMES, LCK_ROOF_Z, MESH_SINK, MODERN_NEUTRAL,
   PICTO_HANZI_INK, SECTION_MIN, SECTION_OF, SHAPE_SINK, SIGN_BOARD_OUT, SIGN_TRADE, SIGN_WORD,
   SLUM_PULL, SLUM_RUST, SLUM_TIN, STROKE_SINK, SUB_MAX_ASP, TAG_WALL_MARGIN, TARPS, TR, TUNE,
-  WALL_COL, WALL_PLANE_TOL, _bladeBasis, _derived, _place, arcStrike, awning, bakeNeonArt, bakeSignText,
+  WALL_COL, WALL_PLANE_TOL, _bladeBasis, _derived, _place, arcStrike, AWNING_CLEAR, awning, bakeNeonArt, bakeSignText,
   bakeTagText, berthBoxZ, berthOwnLift, berthPre, berthRowOut, berthSlot, blinkLight, bracketCol,
   clamp, clipToAperture, cssRgb, dRand, decoHidden, derivedStyle, detailQuad, dish, doorReveal,
   draw3DBoxAt, drawBarrelRoof, drawBrandBand, drawFacetDrum, drawGargoyle, drawPriceBoard, drawRing,
-  drawSmoke, dripStain, dutyPhase, easeIO, emitDecoFill, emitFace, emitFlat, emitLightRunner,
+  drawPlume, drawSmoke, dripStain, dutyPhase, easeIO, emitDecoFill, emitFace, emitFlat, emitLightRunner,
   emitRecessBay, emitSurfaceText, emitSurfaceTextAt, emitWire, facePals, facePt, faceY, faceYaw, frac, glowPool,
   groundPaint, hanziFor, helideck, helixRunner, hexRgb, hfChrome, hfGlass, hoistLine, keptOnCanvas,
   latticeBoom, latticeTower, lightBeam, litStyle, markHidden, marqueeBand, mast, mix, motionOn, motionPhase,
@@ -48312,7 +48832,7 @@ function shopArm(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, b
   draw3DBoxAt(ctx, cam, dx, dy, fh * 1.05, h * 0.42, h * 0.48, pal, seed + 5, night, alpha, false);    // the fascia — oversails the shopfront, carries the name
   draw3DBoxAt(ctx, cam, dx, dy, fh * 0.94, h * 0.48, h * 0.96, pal, seed + 2, night, alpha, false);    // residential floors above, set back
   draw3DBoxAt(ctx, cam, dx, dy, fh * 0.99, h * 0.96, h * 1.04, pal, seed + 6, night, alpha, true);     // parapet cap — and the deck the kit puts its plant on
-  awning(ctx, cam, dx, dy, E, fh * 0.98, fh * 1.06, h * 0.30, h * 0.42, 'ty_door', seed + 1, night, alpha, fh * 0.30);   // awning, tucked up under the fascia
+  awning(ctx, cam, dx, dy, E, fh * 0.98, fh * 1.06, AWNING_CLEAR, AWNING_CLEAR + h * 0.06, 'ty_door', seed + 1, night, alpha, fh * 0.30);   // awning at eight feet, under the fascia (a constant, not a clamp on h * 0.30: that bent the recorded shape)
   doorReveal(ctx, cam, dx, dy, E, fh, fh * 0.30, 0, h * 0.30, seed, night, alpha);   // NEAR TIER: recessed shopfront door + threshold step (no-op past RENDER_TUNE.detailNear)
   glazeParallax(ctx, cam, dx, dy, E, fh, fh * 0.30, h * 0.08, h * 0.30, seed, night, alpha);   // NEAR TIER: recessed shopfront glass — order matters, the glass sits behind the frame below
   mullions(ctx, cam, dx, dy, E, fh, fh * 0.30, h * 0.08, h * 0.30, seed, night, alpha);        // NEAR TIER: sills, head and mullion bars standing proud of it
@@ -49915,7 +50435,13 @@ const AUTHORED_ADORN = {
     { rgb2: a.rgb2, period: a.period, waves: a.waves, depth: a.depth, now: c.now, seed: c.seed }),
   neonBlade: (c, a) => neonBlade(c.ctx, c.cam, c.x, c.y, c.V(a.z0), c.V(a.z1), a.color || c.neon, c.night, c.alpha, a.label),
   marqueeBand: (c, a) => marqueeBand(c.ctx, c.cam, c.x, c.y, c.E, c.V(a.half), c.V(a.z), a.color || c.neon, c.night, c.alpha, a.label),
-  awning: (c, a) => awning(c.ctx, c.cam, c.x, c.y, c.E, c.V(a.half), c.V(a.lip), c.V(a.z0), c.V(a.z1), a.pal, c.seed, c.night, c.alpha, a.depth),
+  // A shopfront awning (z0 a small fraction of h and nothing else) hangs at AWNING_CLEAR with its own
+  // thickness: a fixed rule per model, so the recorded shape stays affine where the helper's clamp would
+  // switch on and off across heights.
+  awning: (c, a) => {
+    const z0 = c.V(a.z0), z1 = c.V(a.z1), shop = Array.isArray(a.z0) && !a.z0[0] && !a.z0[2] && a.z0[1] <= 0.25;
+    awning(c.ctx, c.cam, c.x, c.y, c.E, c.V(a.half), c.V(a.lip), shop ? AWNING_CLEAR : z0, shop ? AWNING_CLEAR + z1 - z0 : z1, a.pal, c.seed, c.night, c.alpha, a.depth);
+  },
   roofCross: (c, a) => roofCross(c.ctx, c.cam, c.x, c.y, c.E, c.V(a.z), c.V(a.span), a.rgb || '232,62,62', c.night, c.alpha,
     { lit: a.lit, frame: a.frame, rise: a.rise ? c.V(a.rise) : undefined }),
   skyBeam: (c, a) => skyBeam(c.ctx, c.cam, c.x, c.y, c.V(a.z), a, c.night, c.alpha, c.now, c.seed, c.ct, c.st, c.V),
@@ -50981,6 +51507,7 @@ const SECTION_OF = {
   // two keep their stair and lose their windows — the exact trade the merge exists to stop.
   fireEscape: 'stair', balcony: 'stair',
   signBoard: 'sign', bladePanel: 'sign', neonArt: 'sign',
+  flashWindow: 'wall',
   // ⚠ A ROOF SIGN IS ITS OWN SECTION, and filing it under 'sign' with the other two was the same
   // category error this comment already records for `vent` and `balcony`. A gantry stands on the
   // DECK on its own legs; a board and a blade are bolted to a WALL. Owning a section means somebody
@@ -52344,6 +52871,67 @@ const SCATTER_EVERY = new Map([['badlands', 3], ['scrub', 3], ['ash', 3], ['redr
   ['prairie', 9973], ['wash', 9973], ['scree', 9973], ['marsh', 9973]]);
 // The biomes the loop hands to their own drawers BEFORE it reaches the wild-fill scatter.
 const SCATTER_FIRST = new Set(['park', 'forest', 'deadwood', 'hotspring', 'parkland']);
+// The sweep's camera-free part, per window: which cells get as far as the camera tests, with the cell they stand as
+// (the relief's massif in place of a gap), their wild fill and the plants on a tile the scatter roll passed over.
+const SWEEP_LIST = { map: null, wildF: null, R: 0, wcx: 0, wcy: 0, flora: 0, relief: 0, n: 0, rx: [], ry: [], c: [], w: [], pl: [] };
+function sweepList(map, R, wcx, wcy, wildF) {
+  const L = SWEEP_LIST, flora = RENDER_TUNE.flora, relief = RENDER_TUNE.reliefMassif;
+  if (RENDER_TUNE.sweepList !== 0 && L.map === map && L.wildF === wildF && L.R === R && L.wcx === wcx && L.wcy === wcy && L.flora === flora && L.relief === relief) return L;
+  L.map = map; L.wildF = wildF; L.R = R; L.wcx = wcx; L.wcy = wcy; L.flora = flora; L.relief = relief;
+  let n = 0;
+  for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
+    let c = map[ry][rx]; if (!c) continue;
+    // Empty gap between regions: the Mode-7 floor (fillOffMap) already paints it wildlands or sea. Scatter the
+    // matching desert dressing over the LAND fill so a long leg reads as real badlands, not bare tint; sea fill
+    // (waves carry it) and our own tile stay clear. Real tiles keep their original skip rules below.
+    let wild = null;
+    if (c.kind === 'air') {
+      wild = wildF && wildF[ry] ? wildF[ry][rx] : null;
+      if (!wild || wild === 'sea' || c.self) continue;
+      // The relief's high ground past the corridor's band: this cell becomes the massif cell the
+      // server would have sent, and goes on down the loop as one (see reliefCellAt).
+      if (RENDER_TUNE.reliefMassif !== 0) {
+        const rc = reliefCellAt(map, rx, ry, Math.round((rx - R) + wcx), Math.round((ry - R) + wcy));
+        if (rc) { c = rc; wild = null; }
+      }
+    // YOUR OWN TILE IS NOT AUTOMATICALLY EMPTY. The self-skip is right for ground —
+    // you are standing on it, there is nothing to draw — and it was wrong for the
+    // one case that matters most in the air: the moment a tower became the tile you
+    // were OVER, it stopped being drawn and the building vanished out from under
+    // you. That is why a rooftop could not be flown onto. The Echelon never had the
+    // bug because `mark === 'yacht'` was already excused from the same test — a
+    // hand-carved exception for one hull where the rule should have been general.
+    // Anything carrying a building (`bt`) is now excused on the same grounds: draw
+    // it, it is under you, and you are trying to land on it.
+    //
+    // ⚠ AND SO IS THE CURTAIN, BECAUSE A WALL THAT RUNS INTO THE SEA IS AUTHORED ON WATER.
+    // The perimeter has to finish somewhere, and "somewhere" is the shoreline — so the last
+    // tile of a run is a water tile carrying `flags.curtain`, which is exactly what the east
+    // end is (928,908, `terrain: water`, "walks straight on out into the channel"). Without
+    // this term that tile is skipped here with the rest of the open sea, and the failure is
+    // worse than a no-op: the wall draws nothing on the water AND the land tile below it
+    // stops being a free end (its `cur` gains the neighbour, so `cur.length === 1` is false),
+    // which deletes the emitter that used to cap it. Authoring the wall out to the water made
+    // the end LOOK less finished than leaving it on the beach, with nothing to say why.
+    } else if (!offTileMark(c) && !c.bt && !c.cur && (c.self || c.kind === 'field' || c.biome === 'water')) {
+      continue;   // the Echelon is a field-on-water tile that DOES get a 3D model — drawn even on our OWN tile so the pilot sits on the helipad, not open water
+                  // …and a ROOFTOP pad is a field tile carrying a real building (`bt`): draw the tower, the pad is on top of it
+    }
+    // Bare ground whose scatter roll came up empty draws nothing in the item loop, so it isn't an
+    // item: from the air that is most of a window of redrock and badlands (see `scatterEvery`).
+    const every0 = scatterEvery(c, wild);
+    const every = wild && every0 ? wildGeoEvery(wildGeo(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy), wild)) : every0;
+    // …unless a plant stands on it: the ecology's plants are not on the scatter's roll.
+    let onlyPlants = null;
+    if (every && tileSeed(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy)) % every !== 0) {
+      onlyPlants = RENDER_TUNE.flora !== 0 ? floraForTile(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy), c.biome, wild || c.wv) : null;
+      if (!onlyPlants || !onlyPlants.length) continue;
+    }
+    L.rx[n] = rx; L.ry[n] = ry; L.c[n] = c; L.w[n] = wild; L.pl[n] = onlyPlants; n++;
+  }
+  L.n = n; L.c.length = n; L.w.length = n; L.pl.length = n;
+  return L;
+}
 function scatterEvery(c, wild) {
   if (c.bt || c.mark || c.prp || c.road || c.hi || c.cur || c.kind === 'nofly') return 0;
   if (wild) return SCATTER_FIRST.has(c.biome) ? 0 : (wild === 'redrock' ? 2 : 3);
@@ -52966,7 +53554,7 @@ function markEnvFrame(night, sun, sky) {
 const STATUE_SKY = { top: [26, 108, 166], hor: [156, 196, 216], g1: [56, 72, 42] };
 // A mark face for the GPU: the base colour, the normal as wound and the material code.
 function markFaceGL(pts, cam, rgb, a, n, tex) {
-  BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), rgb, a, n, amb: true, tex });
+  BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a, n, amb: true, tex });
 }
 // The two passes of a mark: the static one kept as a building's arm is, then the dynamic one.
 // `draw(t, a, part)` draws the mark at clock `t`, alpha `a`, and `part` 'static' or 'dynamic'.
@@ -52974,6 +53562,11 @@ function markFaceGL(pts, cam, rgb, a, n, tex) {
 function markKept(ctx, cam, it, night, now, draw, extra = '') {
   let mc = MARK_CELL.get(it.c);
   if (!mc) MARK_CELL.set(it.c, mc = { mark: it.c.mark || 'lot' });
+  // ⚠ KEPT NEAR THE EYE TOO, WHERE THE STATIC PASS READS NO EYE. The near rule runs a building live when it's close
+  // or behind you, because an arm skips what's behind the eye. The Media Lot (its lettering and glows deferred, see
+  // drawLotMark's ⚠) and the South Lock (glows deferred, faces turned out of the hall for the shader, bowed end
+  // walls in the dynamic pass, metals smoothed per tile by `sg`) skip nothing.
+  mc.eyeFree = (mc.mark === 'lot' || mc.mark === 'lock') && !!BAY_SINK && TUNE.glBay !== 0 && RENDER_TUNE.markEyeFree !== 0;
   MARK_IT.c = mc; MARK_IT.dx = it.dx; MARK_IT.dy = it.dy; MARK_IT.alpha = it.alpha;
   ARM_MARK = true;
   try { drawTypeModelKept(ctx, cam, MARK_IT, MARK_FACE, BUILDING_FOOT * RENDER_TUNE.bldgFoot, night, now, (t = now, a = it.alpha) => draw(t, a, 'static'), extra); }
@@ -53026,7 +53619,7 @@ function drawTypeModelKept(ctx, cam, it, face, fh, night, now, run, extra = '') 
   }
   if (e.kept && e.kept.still && poseMoved(e.kept.still, pose)) {
     // Kept while still, and the camera has moved since: confirm it, or run it live until we can.
-    if (ARM_STILL_N >= ARM_STILL_MAX || !(cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh)) { armKeepStats.stillWait++; run(); return; }
+    if (ARM_STILL_N >= ARM_STILL_MAX || !(c.eyeFree || (cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh))) { armKeepStats.stillWait++; run(); return; }
     ARM_STILL_N++; armKeepStats.stillConfirm++;
     const rec = armRecord(ctx, run, false, now);
     const ok = rec && armCanon(rec, ox, oy, ARM_CX, ARM_CY) === e.kept.canon;
@@ -53038,7 +53631,7 @@ function drawTypeModelKept(ctx, cam, it, face, fh, night, now, run, extra = '') 
     return;
   }
   if (e.kept) {
-    if (ARM_FRAME - e.checked < ARM_RECHECK || ARM_CHECKS >= 2 || !(cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh)) {
+    if (ARM_FRAME - e.checked < ARM_RECHECK || ARM_CHECKS >= 2 || !(c.eyeFree || (cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh))) {
       if (RENDER_TUNE.armNearWire !== 0 && armNearWire(e.kept, ox, oy, cam)) { armKeepStats.nearWire++; run(); return; }
       if (armReplay(e.kept, ox, oy, cam, true, ctx, now, true, ARM_CX, ARM_CY)) return;
       e.kept = null; e.probe = null; armKeepStats.webDrop++; run(); return;   // the truss detail moved: probed again
@@ -53059,7 +53652,7 @@ function drawTypeModelKept(ctx, cam, it, face, fh, night, now, run, extra = '') 
   // the eye or at the near plane is a part a kept set would be missing when you turn round.
   if (e.probe && (ARM_FRAME - e.probe.frame < ARM_GAP)) { armKeepStats.gap++; run(); return; }
   if (ARM_FRAME - e.tried < ARM_GAP) { armKeepStats.gap++; run(); return; }
-  const near = !(cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh);
+  const near = !c.eyeFree && !(cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh);
   if (near && (!ARM_NEAR_STILL || RENDER_TUNE.armStill === 0 || ARM_POSE_SUSPECT.has(armType(c)))) { armKeepStats.near++; run(); return; }
   // a near probe only from an eye that's stopped: one taken mid-turn costs three arm runs and can't be kept
   if (near) { const was = e.nearPose; e.nearPose = pose; if (!was || poseMoved(was, pose)) { armKeepStats.near++; run(); return; } }
@@ -53232,6 +53825,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // window are drawn as mass only. Signs, lights and arms still stop at FAR, which is the low detail.
   // A view that wasn't sent them (a cockpit) keeps FAR, or its window's edge would be a hard line.
   const BLOCKS_ON = RENDER_TUNE.farBlocks !== 0 && glOn && hasFarBlocks(v.skyline) && cam.EH >= BLOCKS_EYE_STOREYS * FLOOR_Z;
+  const HIGH_DRESS = RENDER_TUNE.highDressFar > 0 && cam.EH >= (RENDER_TUNE.highDressEye || 0) * FLOOR_Z ? RENDER_TUNE.highDressFar : 0;
   const glKey = glOn ? { map, wcx, wcy, foot: RENDER_TUNE.bldgFoot, legacy: RENDER_TUNE.legacyArms, sky: SKYLINE_GEN, blocks: BLOCKS_ON } : null;
   const glPrev = glOn ? GL_CELL_CACHE.get(GL_ID) : null;
   const glHit = !!glPrev && glPrev.map === map && glPrev.wcx === wcx && glPrev.wcy === wcy
@@ -53297,9 +53891,10 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   pushInteriorShell(cam, v);
   pEnd();
   pBegin('sweep:tiles');
-  for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
-    let c = map[ry][rx]; if (!c) continue;
-    if (GL_CELLS && !glHit && massTile(c)) {
+  // ⚠ THE GPU'S CELLS IN THEIR OWN PASS, only when its key changed (glHit): it has to see every cell of the window.
+  if (GL_CELLS && !glHit) for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
+    const c = map[ry][rx]; if (!c) continue;
+    if (massTile(c)) {
       // ⚠ THE ABSOLUTE WORLD TILE, NOT `gx`/`gy`. Those are WINDOW-relative and change every time
       // the map recentres, which is constantly; the district gradient is a question about where
       // the building is on the MAP. It is also what `meshParams` needs to key a mesh on, and a
@@ -53316,52 +53911,15 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
         GL_CELLS.push(cell);
       }
     }
-    // Empty gap between regions: the Mode-7 floor (fillOffMap) already paints it wildlands or sea. Scatter the
-    // matching desert dressing over the LAND fill so a long leg reads as real badlands, not bare tint; sea fill
-    // (waves carry it) and our own tile stay clear. Real tiles keep their original skip rules below.
-    let wild = null;
-    if (c.kind === 'air') {
-      wild = wildF && wildF[ry] ? wildF[ry][rx] : null;
-      if (!wild || wild === 'sea' || c.self) continue;
-      // The relief's high ground past the corridor's band: this cell becomes the massif cell the
-      // server would have sent, and goes on down the loop as one (see reliefCellAt).
-      if (RENDER_TUNE.reliefMassif !== 0) {
-        const rc = reliefCellAt(map, rx, ry, Math.round((rx - R) + wcx), Math.round((ry - R) + wcy));
-        if (rc) { c = rc; wild = null; }
-      }
-    // YOUR OWN TILE IS NOT AUTOMATICALLY EMPTY. The self-skip is right for ground —
-    // you are standing on it, there is nothing to draw — and it was wrong for the
-    // one case that matters most in the air: the moment a tower became the tile you
-    // were OVER, it stopped being drawn and the building vanished out from under
-    // you. That is why a rooftop could not be flown onto. The Echelon never had the
-    // bug because `mark === 'yacht'` was already excused from the same test — a
-    // hand-carved exception for one hull where the rule should have been general.
-    // Anything carrying a building (`bt`) is now excused on the same grounds: draw
-    // it, it is under you, and you are trying to land on it.
-    //
-    // ⚠ AND SO IS THE CURTAIN, BECAUSE A WALL THAT RUNS INTO THE SEA IS AUTHORED ON WATER.
-    // The perimeter has to finish somewhere, and "somewhere" is the shoreline — so the last
-    // tile of a run is a water tile carrying `flags.curtain`, which is exactly what the east
-    // end is (928,908, `terrain: water`, "walks straight on out into the channel"). Without
-    // this term that tile is skipped here with the rest of the open sea, and the failure is
-    // worse than a no-op: the wall draws nothing on the water AND the land tile below it
-    // stops being a free end (its `cur` gains the neighbour, so `cur.length === 1` is false),
-    // which deletes the emitter that used to cap it. Authoring the wall out to the water made
-    // the end LOOK less finished than leaving it on the beach, with nothing to say why.
-    } else if (!offTileMark(c) && !c.bt && !c.cur && (c.self || c.kind === 'field' || c.biome === 'water')) {
-      continue;   // the Echelon is a field-on-water tile that DOES get a 3D model — drawn even on our OWN tile so the pilot sits on the helipad, not open water
-                  // …and a ROOFTOP pad is a field tile carrying a real building (`bt`): draw the tower, the pad is on top of it
-    }
-    // Bare ground whose scatter roll came up empty draws nothing in the item loop, so it isn't an
-    // item: from the air that is most of a window of redrock and badlands (see `scatterEvery`).
-    const every0 = scatterEvery(c, wild);
-    const every = wild && every0 ? wildGeoEvery(wildGeo(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy), wild)) : every0;
-    // …unless a plant stands on it: the ecology's plants are not on the scatter's roll.
-    let onlyPlants = null;
-    if (every && tileSeed(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy)) % every !== 0) {
-      onlyPlants = RENDER_TUNE.flora !== 0 ? floraForTile(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy), c.biome, wild || c.wv) : null;
-      if (!onlyPlants || !onlyPlants.length) continue;
-    }
+  }
+  // ⚠ THE CELLS WORTH ASKING ABOUT, KEPT PER WINDOW (2026-12-05). Everything the loop decided before the camera came
+  // into it (skip the sea and your own ground, the scatter roll, the plants) is a function of the map, the wild fill and
+  // two tunes, and walking all 5,300 cells of the window to decide it again was most of the sweep's own time. A
+  // window's cells aren't edited in place (helm-view's setWorld edits its rows before they're installed), so the list
+  // is kept against the map array. `RENDER_TUNE.sweepList` 0 decides it every frame.
+  const SW = sweepList(map, R, wcx, wcy, wildF);
+  for (let si = 0; si < SW.n; si++) {
+    const rx = SW.rx[si], ry = SW.ry[si], c = SW.c[si], wild = SW.w[si], onlyPlants = SW.pl[si];
     const dx = (rx - R) - cam.ox, dy = (ry - R) - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
     // Near-clip against the CAMERA, not the craft: in the external chase view the camera sits
     // `back` tiles behind the aircraft, so a building that has slipped behind the model is still
@@ -53426,6 +53984,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // the item loop's branches, and making one of every planted tile was most of what the flora cost
     // a frame in garbage (perf/alloc). Drawn here with the same fade; on the 2-D painter it stays an
     // item, which is what puts a plant in front of the rock behind it.
+    if (HIGH_DRESS && f > HIGH_DRESS && !c.bt && !c.mark && !c.hi && !c.cur && !c.prp) continue;
     if (onlyPlants && SCATTER_SINK) {
       SCATTER_SEED = tileSeed(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy));
       drawFloraTile(ctx, cam, f, dx, dy, onlyPlants, night, alpha);
@@ -54320,6 +54879,15 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // A marsh carries its reeds and nothing else: no rock, and no park tree standing in the water.
     if (bi === 'marsh' && !it.c.bt) continue;
     if (it.wild && !it.c.bt) { const geo = wildGeo(it.wx, it.wy, it.wild); if ((it.seed % wildGeoEvery(geo)) === 0) emitScatterFace(od, () => drawWildScatter(ctx, cam, it.dx + jx, it.dy + jy, geo, night, it.seed, alpha)); continue; }
+    // Worked dirt: a yard's clutter in heaps across the tile, the alley's props along any wall it has,
+    // and never a tree. The 2-D painter gets a rock on every third tile, as the badlands do.
+    if (bi === 'dirt' && !it.c.bt && !it.c.road) {
+      if (BAY_SINK && TUNE.glBay !== 0 && RENDER_TUNE.alleyProps !== 0) {
+        alleySolidsGL(cam, map, it, night, alpha);
+        if (RENDER_TUNE.yardProps !== 0) yardSolidsGL(cam, map, it, alpha);
+      } else if ((it.seed % 3) === 0) emitScatterFace(od, () => drawRockBB(ctx, cam, it.dx + jx, it.dy + jy, night, it.seed, alpha));
+      continue;
+    }
     if (bi === 'badlands' && !it.c.bt) { if ((it.seed % 3) === 0) emitScatterFace(od, () => drawRockBB(ctx, cam, it.dx + jx, it.dy + jy, night, it.seed, alpha)); continue; }
     // Arid wildlands: per-biome scatter (mesa/hoodoo over redrock, cactus/brush over scrub, dead
     // snags/bone over ash) picked by the tile seed. Rust mesa (redrock) is denser than scrub/ash.
@@ -54362,6 +54930,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
         WIRE_LOAD.get(it.wx + ',' + it.wy) || 0, alpha, night);
     }
     if (!it.c.bt) continue;
+    // an alley down its side (flags.alley_gap), cluttered like any other
+    if (it.c.ag && BAY_SINK && TUNE.glBay !== 0 && RENDER_TUNE.alleyProps !== 0) alleyGapGL(cam, it, alpha);
     // Height comes from the building's storeys (floorHeight) — the SAME formula the CFIT
     // sweep reads — so what you see is exactly what you can hit. Footprint fills most of the
     // tile (a building occupies its whole zone, not a dot in the middle).
@@ -54607,7 +55177,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // The wind in the park trees rides on the bay list, as the marks' frame does (context.js uploadSolids).
       if (BAY_SINK && GL_PARK_TREES) BAY_SINK.treeWind = treeWind(v);
       pBegin('gl:hook');
-      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorSplit: TUNE.glMirrorSplit, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorSplit: TUNE.glMirrorSplit, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.
@@ -54633,7 +55203,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
         // The cabin is drawn later, on its own — see GL_INTERIOR_HOOK.
         interiorLater: INTERIOR_LATER,
         // GLASS Lite: the pass takes a baked building's faces from the bake (deps.bakedFaces).
-        lite: LITE_ANY ? 1 : 0, liteR: LITE_R, liteC: LITE_R ? LITE_CX * 1e5 + LITE_CY : 0,
+        lite: LITE_ANY ? 1 : 0, liteR: LITE_R, liteC: LITE_R ? LITE_CX * 1e5 + LITE_CY : 0, liteLod: TUNE.liteLod || 0,
         // The rooms inside the buildings near the eye, picked here (glass/interiors-near.js) and drawn in this
         // scene by gl/interiors.js. Null when the view has none, which is every view but one on foot.
         interiors: interiorUpload(v, cam),
@@ -54847,7 +55417,7 @@ function drawStatue(ctx, cam, dx, dy, fh, seed, night, alpha, now, sun, sky, par
     // the base, the normal as wound and the face's wetness go over, with no eye in any of them.
     if (gpu) {
       const a = alpha * (opts.a == null ? 1 : opts.a), n = [nx, ny, nz];
-      if (CU.has(base)) BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), a, rgb: base, m: cuM, n, env: cuEnv,
+      if (CU.has(base)) BAY_SINK.push({ p: camShiftPts(pts, cam), a, rgb: base, m: cuM, n, env: cuEnv,
         lp: pts.map(([x, y, z]) => [(x - dx) * BIRD_M_PER_TILE, (y - dy) * BIRD_M_PER_TILE, z * BIRD_M_PER_TILE]), tex: -7 });
       else markFaceGL(pts, cam, base, a, n, opts.dry ? -6 : -5);
       return;
@@ -54866,13 +55436,13 @@ function drawStatue(ctx, cam, dx, dy, fh, seed, night, alpha, now, sun, sky, par
       // Unreflected, with its normal, its strength and the frame's sky, as an aircraft's metal goes
       // over: the copper material and the mirror are both per pixel (tex 12 in gl/solids.js). `lp`
       // is the monument's own frame in metres, so the cast grain is fixed to the casting.
-      BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), a,
+      BAY_SINK.push({ p: camShiftPts(pts, cam), a,
         rgb: statueDiffuse(base, [nx, ny, nz], sun, wet), m: cuM, n: [nx, ny, nz], env: cuEnv,
         lp: pts.map(([x, y, z]) => [(x - dx) * BIRD_M_PER_TILE, (y - dy) * BIRD_M_PER_TILE, z * BIRD_M_PER_TILE]), tex: 12 });
       return;
     }
     const rgb = statueShade(base, [nx, ny, nz], [vx, vy, vz], sun, SK, opts.dry ? 0 : wet, nightF, cu);
-    if (toGL) { BAY_SINK.push({ p: pts.map(([x, y, z]) => [x + cam.ox, y + cam.oy, z]), rgb, a }); return; }
+    if (toGL) { BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a }); return; }
     const pr = [];
     for (const [x, y, z] of pts) { const q = cam.proj(x, y, z); if (!q || q.f <= 0.10) return; pr.push(q); }
     let f = 0; for (const q of pr) f += q.f; f /= pr.length;
@@ -57176,11 +57746,19 @@ function lockWallZAt(px, py, cellAt) {
 // red signal swells every lamp with the clock, so it's all dynamic. With a part, a face goes over
 // facing out of the hall (from AXA) rather than toward the eye, for the shader to turn (tex -1).
 // Absent, everything, as before.
+const LOCK_GLOWS = new WeakMap();   // a lock's static-pass glows, about its tile (drawGateLockGL)
 function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
   if (!lk || !BAY_SINK) return;
   const gpu = !!part, anim = !!(LCK_SIG[lk.st] ? lk.st === 'red' : false) || !!lk.ld;
   const S = !gpu || (anim ? part === 'dynamic' : part === 'static'), D = !gpu || part === 'dynamic';
   if (!S && !D) return;
+  // ⚠ ITS GLOWS LEAVE THE KEPT PASS (2026-12-05), as the Media Lot's do (drawLotMark's ⚠): glowPool sizes a glow
+  // by its distance from the eye, so a static pass that drew them couldn't be kept near it. The static pass records
+  // them about the tile and the dynamic pass, which runs every frame, draws them.
+  const glowRec = gpu && part === 'static' ? [] : null;
+  if (glowRec) LOCK_GLOWS.set(lk, glowRec);
+  if (gpu && part === 'dynamic') { const r = LOCK_GLOWS.get(lk); if (r) for (const g of r) glowPool(null, cam, g[0] + dx, g[1] + dy, g[2], g[3], g[4], g[5], g[6]); }
+  const glow = (x, y, z, rgb, s0, a, o) => { if (glowRec) glowRec.push([x - dx, y - dy, z, rgb, s0, a, o]); else glowPool(null, cam, x, y, z, rgb, s0, a, o); };
   let AXA = 0;   // the hall's axis across `a`: the middle of a wide hall, 0 for a narrow vault
   const H = 0.5, Z = LCK_ROOF_Z;
   const ox = cam.ox || 0, oy = cam.oy || 0;
@@ -57281,7 +57859,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
     }
     const p = new Array(n);
     for (let i = 0; i < n; i++) p[i] = [X[i] + ox, Y[i] + oy, Zs[i]];
-    const q = { p, rgb, a: alpha, n: [nx, ny, nz], env };
+    const q = { p, rgb, a: alpha, n: [nx, ny, nz], env, sg: lk };   // smoothed with its own tile only (gl/solids.js `sg`)
     if (out) q.tex = -1;
     if (metal) {
       q.m = m;
@@ -57434,7 +58012,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
       G([[a - s2, b2, Z - 0.145 + s2], [a + s2, b2, Z - 0.145 + s2], [a + s2, b2, Z - 0.145 - s2], [a - s2, b2, Z - 0.145 - s2]], rgb, k);
     }
     const c = W(0, bb, Z - 0.145);
-    glowPool(null, cam, c[0], c[1], c[2], rgbS, 20, lit * 0.6 * Math.min(1, k), { add: true, max: 40 });
+    glow(c[0], c[1], c[2], rgbS, 20, lit * 0.6 * Math.min(1, k), { add: true, max: 40 });
   };
   const door = (b, out) => {
     const bd = b - out * 0.02, bf = bd + out * 0.016, bs = bf + out * 0.002;
@@ -57470,7 +58048,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
     for (let a = -H + 0.03; a < H - 0.08; a += 0.12) F([[a, bh, 0.095], [a + 0.05, bh, 0.095], [a + 0.08, bh, 0.03], [a + 0.03, bh, 0.03]], [20, 22, 26], 0);
     G([[-0.03, bs, Z - 0.09], [0.03, bs, Z - 0.09], [0.03, bs, Z - 0.13], [-0.03, bs, Z - 0.13]], RED, 1.1 * flash * lit);
     const c = W(0, bs + out * 0.06, Z - 0.11);
-    glowPool(null, cam, c[0], c[1], c[2], LCK_SIG.red, 18, lit * 0.6 * flash, { add: true, max: 40 });
+    glow(c[0], c[1], c[2], LCK_SIG.red, 18, lit * 0.6 * flash, { add: true, max: 40 });
   };
   // A lane end with no way through it: plate across the narrow profile and nothing else. Only a door
   // that can open (`dn`, down for a lockdown) gets a portal, so the lock has one mouth at each end
@@ -57504,7 +58082,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
     strip(0, Z - IN * 2, bLo, bHi, 0.03, sig, 1.3 * flash * lit);
     for (const t of [0.25, 0.75]) {
       const c = W(0, bLo + (bHi - bLo) * t, 0.02);
-      glowPool(null, cam, c[0], c[1], 0.02, sigS, 30, lit * 0.4 * flash, { add: true, max: 64 });
+      glow(c[0], c[1], 0.02, sigS, 30, lit * 0.4 * flash, { add: true, max: 64 });
     }
     return;
   }
@@ -57546,7 +58124,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
     // Light lines: one along each shoulder of the barrel, and one down the crown over every lane.
     for (const j of [1, FN - 1]) if (j >= j0 && j <= j1) strip(ja(j) + (j === 1 ? IN : -IN) * 3, jz(j) - IN * 2, -H, H, 0.008, LINE, 0.9 * lit);
     strip(0, zAt(0) - IN * 3, -H, H, 0.03, sig, 1.2 * lit);
-    for (const t of [-0.25, 0.25]) { const c = W(0, t, 0.02); glowPool(null, cam, c[0], c[1], 0.02, sigS, 30, lit * 0.4, { add: true, max: 64 }); }
+    for (const t of [-0.25, 0.25]) { const c = W(0, t, 0.02); glow(c[0], c[1], 0.02, sigS, 30, lit * 0.4, { add: true, max: 64 }); }
   }
 
   // The tube over half the gate tile, from a mouth in the north end to the inner lock's.
@@ -57585,7 +58163,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
       const aE = a1 + s * 0.004;
       G([[aE, bc - 0.03, 0.06], [aE, bc + 0.03, 0.06], [aE, bc + 0.03, z1 - 0.05], [aE, bc - 0.03, z1 - 0.05]], FIELD, 1.5 * pulse * lit);
       const c = W(a1 + s * 0.05, bc, z1 * 0.5);
-      glowPool(null, cam, c[0], c[1], c[2], '150,232,255', 20, (0.4 + 0.4 * nf) * pulse * alpha, { add: true, max: 44 });
+      glow(c[0], c[1], c[2], '150,232,255', 20, (0.4 + 0.4 * nf) * pulse * alpha, { add: true, max: 44 });
     }
   }
   // THE END WALLS, on a row at the hall's edge: plate from the floor to the arch with a doorway cut
@@ -57698,7 +58276,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
           p: [W(lA, bT, zP1 - 0.026), W(rA, bT, zP1 - 0.026), W(rA, bT, zP0 + 0.036), W(lA, bT, zP0 + 0.036)] });
       }
     }
-    if (S) { const c = W(aC, bFr + out * 0.25, (zP0 + zP1) * 0.5); glowPool(null, cam, c[0], c[1], c[2], '255,236,206', 34, lit * 0.45, { add: true, max: 70 }); }
+    if (S) { const c = W(aC, bFr + out * 0.25, (zP0 + zP1) * 0.5); glow(c[0], c[1], c[2], '255,236,206', 34, lit * 0.45, { add: true, max: 70 }); }
     if (sg.back && S) lockFarewell(String(sg.back).toUpperCase(), aC, bF, out);
     if (!sg.eye || !D) return;
 
@@ -57757,7 +58335,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
       const shut = ves(1.02, lid);
       ring(ves(1.02), shut, bE(0.024), CHROME_DK, 0.8, false);
     }
-    { const c = W(aC, bE(0.3), zE); glowPool(null, cam, c[0], c[1], c[2], '120,220,255', 26, (0.35 + 0.45 * nf) * alpha, { add: true, max: 56 }); }
+    { const c = W(aC, bE(0.3), zE); glow(c[0], c[1], c[2], '120,220,255', 26, (0.35 + 0.45 * nf) * alpha, { add: true, max: 56 }); }
   }
 
   // THE FAREWELL: a lit board on the inside of the end wall, over the mouth, facing back up the hall
@@ -57770,7 +58348,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
     F([[a0, bL, z1], [a1, bL, z1], [a1, bL, z1 - 0.016], [a0, bL, z1 - 0.016]], CHROME, 0.9);
     F([[a0, bL, z0 + 0.016], [a1, bL, z0 + 0.016], [a1, bL, z0], [a0, bL, z0]], CHROME, 0.9);
     G([[a0 + 0.02, bL, z0 + 0.026], [a1 - 0.02, bL, z0 + 0.026], [a1 - 0.02, bL, z0 + 0.019], [a0 + 0.02, bL, z0 + 0.019]], CYAN, lit);
-    { const c = W(aC, bI - out * 0.25, (z0 + z1) * 0.5); glowPool(null, cam, c[0], c[1], c[2], '255,236,206', 26, lit * 0.4, { add: true, max: 56 }); }
+    { const c = W(aC, bI - out * 0.25, (z0 + z1) * 0.5); glow(c[0], c[1], c[2], '255,236,206', 26, lit * 0.4, { add: true, max: 56 }); }
     if (!DECAL_SINK || !TUNE.glDeco) return;
     const tex = lockLettering([{ t: text, size: 0.86, ink: '#fff4dc' }], 1536, 112, night > 0.4 ? 1 : 0);
     const bT = bL - out * 0.004, l2r = out > 0, lA = l2r ? a0 + 0.04 : a1 - 0.04, rA = l2r ? a1 - 0.04 : a0 + 0.04;
@@ -57809,7 +58387,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
     // Pools on the road under the bend and at the mouth, so the studs light the tarmac they sit in.
     for (const s of [LO - 1.2, LO, LO + LI * 0.55]) {
       const [a, b] = at(s), c = W(a, b, 0.02);
-      glowPool(null, cam, c[0], c[1], c[2], LCK_SIG.amber, 22, (0.22 + 0.3 * nf) * alpha, { add: true, max: 46 });
+      glow(c[0], c[1], c[2], LCK_SIG.amber, 22, (0.22 + 0.3 * nf) * alpha, { add: true, max: 46 });
     }
     // The way out: dashes down the middle of the through lane, from the gate tube to the far end of
     // the approach, the wave running outward.
@@ -57834,7 +58412,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
         F4(a, b - w, zT + 0.018, aH, b - w, zT + 0.018, aH, b - w, zT, a, b - w, zT, CHROME_DK, 0.7);
         G4(aH - 0.03, b - 0.02, zT - 0.006, aH + 0.03, b - 0.02, zT - 0.006, aH + 0.03, b + 0.02, zT - 0.006, aH - 0.03, b + 0.02, zT - 0.006, i === 0 ? AMB : LCK_MAST_RGB, 1.4 * kN);
         const c = W(aH, b, zT - 0.02);
-        glowPool(null, cam, c[0], c[1], c[2], i === 0 ? LCK_SIG.amber : '255,226,180', 16, (0.25 + 0.35 * nf) * alpha, { add: true, max: 34 });
+        glow(c[0], c[1], c[2], i === 0 ? LCK_SIG.amber : '255,226,180', 16, (0.25 + 0.35 * nf) * alpha, { add: true, max: 34 });
       }
     }
   }
@@ -60672,7 +61250,10 @@ function drawHoloScreen(ctx, cam, map, it, fh, h, m, ent, now, alpha, night) {
   const a = alpha * holoLum(night) * flick;
   // The pane's own light, on the depth buffer: a building in front hides exactly what it covers.
   // ⚠ Only where there's no card. The card carries its own wash, and a second one over it greys the lettering.
-  if (ad && ad.tex) emitSurfaceText(ctx, cam, p, ad.tex, false, a, DECO_LIFT, false, DECO_PULL + 0.02);
+  if (ad && ad.tex) {
+    if (RENDER_TUNE.holoVolume > 0 && cam.unproj) emitHoloVolume(ctx, cam, W, [-E[0], -E[1]], Math.min(0.03, out * 0.5), ad.tex, a, seed, now);   // back toward its wall, never into it
+    else emitSurfaceText(ctx, cam, p, ad.tex, false, a, DECO_LIFT, false, DECO_PULL + 0.02);
+  }
   else emitDecoFill(ctx, cam, W, `rgb(${col})`, a * 0.22, DECO_LIFT, 'holo');
   // The projector: a bracket under each lower corner, from the wall (or the roof) out to the pane.
   for (const sx of [-1, 1]) {
@@ -60682,6 +61263,35 @@ function drawHoloScreen(ctx, cam, map, it, fh, h, m, ent, now, alpha, night) {
   }
 }
 
+// ── AN ADVERT IN VOLUME (RENDER_TUNE.holoVolume) ──
+//
+// The Uplifter's look (room-holosign.js `look.holo3d`) on the city's holograms: the card laid
+// `layers` times back through the pane, the front bright and each behind it dimmer, with `slices`
+// faint copies between, so the words read as light with depth rather than a sticker. The glitch is
+// a sideways jump for a frame, never a flash (the Uplifter's rule, David 2026-12-03). Every copy is
+// the one baked card, so neighbouring copies batch as one decal key. Fewer slices than the Uplifter's
+// 48: a street has a dozen of these in view, the Lattice one.
+const HOLO_VOL = { layers: 3, slices: 6, glitch: 0.42 };
+// `wq`: the front face in world space, TL TR BR BL; `nb`: the unit step INTO the pane (away from the
+// eye); `depth`: how far back the last layer stands.
+function emitHoloVolume(ctx, cam, wq, nb, depth, tex, alpha, seed, now) {
+  if (!(RENDER_TUNE.holoVolume > 0) || !cam.unproj) {
+    const q = wq.map((v) => cam.proj(v[0], v[1], v[2]));
+    if (q.every((v) => v && v.f > holoNearF(cam))) emitSurfaceText(ctx, cam, q, tex, false, alpha, DECO_LIFT, false);
+    return;
+  }
+  const { layers, slices, glitch } = HOLO_VOL;
+  const ux = (wq[1][0] - wq[0][0]), uy = (wq[1][1] - wq[0][1]);   // the card's width, for the jump
+  const tick = Math.floor(now * 0.012);
+  const at = (t, a, k) => {
+    const g = frac(tick * 0.618 + seed * 0.37 + k * 0.13);
+    const jump = g < glitch * 0.06 ? (frac(g * 97 + k) - 0.5) * 0.12 : 0;
+    const q = wq.map((v) => [v[0] + nb[0] * t + ux * jump, v[1] + nb[1] * t + uy * jump, v[2]]);
+    emitSurfaceTextAt(ctx, cam, q, tex, a, DECO_LIFT);
+  };
+  for (let s = slices; s >= 1; s--) at(depth * s / (slices + 1), alpha * 0.1, 10 + s);
+  for (let i = layers - 1; i >= 0; i--) at(depth * i / Math.max(1, layers - 1), alpha * Math.pow(0.5, i), i);
+}
 // `ad`: what the two broad faces show (`{ spot, tex }` from holoCardFor), or null for a bare pane.
 function drawHoloAd(ctx, cam, dx, dy, fh, h, seed, now, alpha, ad = null) {
   // A hologram with no power is nothing at all — there is no unlit article to leave behind, which
@@ -60711,8 +61321,10 @@ function drawHoloAd(ctx, cam, dx, dy, fh, h, seed, now, alpha, ad = null) {
     // The advert, on the face turned toward the eye. Lettering has no reverse (the decal layer
     // culls it from behind), so the far face is wound the other way and reads right from its own side.
     if (!card || !sg || sg * (dy + sg * d - (cam.ey || 0)) >= 0) continue;
-    const q = [[dx - sg * w, dy + sg * d, z1], [dx + sg * w, dy + sg * d, z1], [dx + sg * w, dy + sg * d, z0], [dx - sg * w, dy + sg * d, z0]]
-      .map(([x, y, z]) => cam.proj(x, y, z));
+    const wq = [[dx - sg * w, dy + sg * d, z1], [dx + sg * w, dy + sg * d, z1], [dx + sg * w, dy + sg * d, z0], [dx - sg * w, dy + sg * d, z0]];
+    // in volume: the card stacked back through the slab, to its far face
+    if (RENDER_TUNE.holoVolume > 0 && cam.unproj) { emitHoloVolume(ctx, cam, wq, [0, -sg], 2 * d, card, alpha * (dropped ? 0.2 : 1), seed, now); continue; }
+    const q = wq.map(([x, y, z]) => cam.proj(x, y, z));
     if (q.every((v) => v && v.f > holoNearF(cam))) emitSurfaceText(ctx, cam, q, card, false, alpha * (dropped ? 0.2 : 1), DECO_LIFT, false);   // the slab is on the depth buffer now, so the lettering goes there too
   }
   if (!solid) return;

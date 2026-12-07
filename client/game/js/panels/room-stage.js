@@ -46,6 +46,7 @@ import { roomPath, roomNearFree, crowdSpot, crowdSeed, lineSpots, linePoints } f
 import { pieceHangs, cleanSpot } from '../../../shared/room-layout.js';
 import { roomLayout, inAnnex, onBalcony, pathAt, pathLength, roomYaw, seatsClash, openingCrossed, openingInside, roomFree, roomSees, facing, FT_PER_M, pieceBoxes, heldShort, openingPast, flightLocal, WALL_T } from '../../../shared/room-layout.js';
 import { pieceActs, personActs as personLines } from '../../../shared/room-acts.js';
+import { throwBills } from './room-bills.js';
 import { createRoomWalk } from './room-walk.js';
 import { createOutlook, warmOutlook } from './room-outlook.js';
 import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
@@ -61,6 +62,7 @@ import { feedRequest } from './room-feed.js';
 import { createPack } from './room-pack.js';
 import { createCloseup } from './room-closeup.js';
 import { createTalkShot } from './room-talk.js';
+import { playScene, sceneFrame, stopScene, sceneOn } from './room-scene.js';
 import { trophyCup } from './gl/room-stadium.js';
 import { paintCupRoll, CUP_FACE } from './gl/room-cup.js';
 import { loadFace } from './stadium-signs.js';
@@ -69,6 +71,7 @@ import { interiorToggleHTML, bindInteriorToggle } from './interior-view.js';   /
 import { setScreenHour } from './gl/room-screens.js';
 import { createRoomLift } from './room-lift.js';
 import { createMorphex } from './room-morphex.js';
+import { createTattooChair } from './room-tattoo.js';
 import { createVitals } from './room-vitals.js';
 import { createArrange, cutaway } from './room-arrange.js';
 import { figureWorn } from '../../../shared/paper-doll.js';
@@ -129,6 +132,7 @@ import { createVatCycle } from './room-vatcycle.js';
 import { vatSleepers, sleeperCapsules } from './room-vat-sleepers.js';
 import { cookFrame, cookersIn, coldIn } from './room-cook.js';   // where the kitchen stands in a room (shared with GLASS)   // the bodies in the clone vats (shared with GLASS)
 import { ticketActs } from '../../../shared/stadium.js';
+import { watchLoss } from './gl/core/lost.js';
 // a left click on a person, seat or station walks you to it and uses it; off for now, since it fired by accident
 // while looking round. F does it instead.
 const CLICK_PICKS = false;
@@ -1024,6 +1028,8 @@ function openStage(msg) {
   };
   function watchSlideDoors(now) {
     const leaves = S.mesh?.slideDoors;
+    // a glass door's panes ride on their own see-through layer; none here, so none left from the last room
+    if (S.doorGlassOn && S.doorGlassFor !== leaves) { R.setDoorGlass?.(null); S.doorGlassOn = false; }
     if (!leaves) return;
     const at = S.walk?.at, p = at ? S.L.world(at[0], at[1], 0) : null;
     const dt = Math.min(0.1, Math.max(0, (now - (S.slideT || now)) / 1000));
@@ -1048,6 +1054,8 @@ function openStage(msg) {
     if (!changed && S.slideDrawn && !S.doorsDirty) return;
     S.doorsDirty = false; S.slideDrawn = true;
     R.setProps(liftDoorBatch(leaves, shut));
+    const panes = leaves.filter((l) => l.glass);
+    if (panes.length) { R.setDoorGlass?.(liftDoorBatch(panes.map((l) => ({ ...l, rest: l.glass })), shut)); S.doorGlassOn = true; S.doorGlassFor = leaves; }
   }
   // The hand-opened pair you're facing, within reach, as a card: Open the doors while they're shut, Shut them while
   // they stand open. The card's piece carries `door` (the room they lead to), so runAct hands it to handDoor.
@@ -1422,6 +1430,20 @@ function openStage(msg) {
     // the pod's open halves are part of the room's mesh; while the sequence swings its own, the room's come out
     S.morphPod = q.id; podMesh();
   }
+  // A parlour's tattoo chair (room-tattoo.js), hosted where the MORPHEX is: the same `morphex` verbs buy, the
+  // chair's row prices them
+  function startTattoo(piece) {
+    if (S.morph?.on || S.cooking) return;
+    const q = S.L.placed.find((x) => x.id === piece.id), mine = S.people.find((p) => p.id === S.you);
+    if (!q) return;
+    S.morph = createTattooChair({ L: S.L, piece: q, mount: root, people: S.people, me: { id: S.you, sex: mine?.sex, look: { ...(mine?.look || lookOfPlayer({})) } }, send: (c) => sendCmdSilent(c),
+      done: ({ at }) => {
+        S.morph = null; S.morphEnd = performance.now(); root.classList.remove('rs-morph');
+        R.setProps({ data: new Float32Array(0), n: 0 }); R.setPropsGlass(null); R.setStageHalos(null); R.setGlows([]);
+        S.walk?.moveTo?.(at);
+      } });
+    root.classList.add('rs-morph');
+  }
   function podMesh() {
     S.mesh = roomMesh(S.L, { seed, lampOn, doorShut: S.doorShut, turning: S.spin?.turning, swinging: S.fridge?.id });
     R.setRoom(S.mesh, paint);
@@ -1471,6 +1493,8 @@ function openStage(msg) {
     // `use` too, so the server knows the machine opened (the prologue's gate waits on cosmetic.opened); its answer
     // comes back as morphex_panel, which dispatch.js hands to this pod rather than the 2D panel
     if (piece.pod) { startMorph(piece); sendCmdSilent(`use ${piece.name}`); return; }
+    // a tattoo chair (`look.tattoo`): the flash book and the try-on; nothing is sent until you pay
+    if (piece.tattoo) { startTattoo(piece); return; }
     // a trophy case: the camera goes round its Cup (room-closeup.js), and the case is looked at as ever
     const trophy = st.verb === 'examine' ? S.L?.placed?.find((q) => q.id === piece.id && q.form === 'trophy') : null;
     if (trophy) { S.cupFor = trophy.id; hoverEl.hidden = true; if (!S.closeup.open(trophy.label || piece.name)) S.cupFor = null; }
@@ -1564,30 +1588,18 @@ function openStage(msg) {
   // (Talk stays on F, so the key you press at anybody never spends money). The lines are client/shared/room-acts.js
   // personActs, which GLASS's card reads too.
   const personActs = (p) => personLines(p, { sat: !!S.walk?.sat });
-  // Cash thrown at somebody: a fistful of notes from the bottom of the picture to her waist, the bigger the
-  // tip the more of them. A drawing on the glass over the room, gone in a second and a half; the money is
-  // the verb's to take, and a tip you can't cover is refused in words as it is in the text game.
+  // Cash thrown at somebody: paper notes, the tip's own (client/shared/tip-bills.js), thrown on the stage at her feet,
+  // tucked in at her hip or slid into her cleavage as she takes it (room-bills.js). A drawing on the glass over the
+  // room that follows her as you move; the money is the verb's to take, and a tip you can't cover is refused in words
+  // as it is in the text game.
   function throwCash(who, n) {
-    const pl = who && placeOf(who), b = host.getBoundingClientRect();
-    if (!pl || !b.width) return;
-    const base = S.L.baseAt(pl.at[0], pl.at[1]), to = R.project(S.L.world(pl.at[0], pl.at[1], base + 1.0), b.width, b.height);
-    if (!to) return;
-    const count = Math.min(14, 3 + Math.round(n / 8));
-    for (let i = 0; i < count; i++) {
-      const el = document.createElement('div');
-      el.className = 'rs-note';
-      el.textContent = '₵';
-      const x0 = b.width * (0.42 + 0.16 * Math.random()), y0 = b.height + 20;
-      const x1 = to.x + (Math.random() - 0.5) * 70, y1 = to.y + (Math.random() - 0.5) * 60;
-      const lift = 80 + 90 * Math.random(), spin = (Math.random() - 0.5) * 900, dur = 700 + 500 * Math.random();
-      el.style.left = `${x0}px`; el.style.top = `${y0}px`;
-      host.appendChild(el);
-      el.animate([
-        { transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 1 },
-        { transform: `translate(calc(-50% + ${(x1 - x0) * 0.55}px), calc(-50% + ${(y1 - y0) * 0.55 - lift}px)) rotate(${spin * 0.5}deg)`, opacity: 1, offset: 0.55 },
-        { transform: `translate(calc(-50% + ${x1 - x0}px), calc(-50% + ${y1 - y0 + 40}px)) rotate(${spin}deg)`, opacity: 0 },
-      ], { duration: dur, delay: i * 45, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'forwards' }).onfinish = () => el.remove();
-    }
+    const spots = () => {
+      const pl = who && placeOf(who), b = host.getBoundingClientRect();
+      if (!pl || !b.width) return null;
+      const base = S.L.baseAt(pl.at[0], pl.at[1]), at = (h) => R.project(S.L.world(pl.at[0], pl.at[1], base + h), b.width, b.height);
+      return { feet: at(0.03), hip: at(0.62), chest: at(1.0) };
+    };
+    throwBills(host, spots, n, { bare: (who?.peel || 0) >= 1 });
   }
   // the nearest person you're facing, who wins over the furniture around them
   function personAimed() {
@@ -2337,6 +2349,7 @@ function openStage(msg) {
     if (hit.station?.verb === 'workspace') return `Work at the ${hit.station.target}`;
     if (hit.station?.verb === 'examine' && S.pieces.find((x) => x.id === hit.station.piece)?.acts?.some((a) => a.verb === 'workspace')) return `Work at the ${hit.station.target}`;
     if (hit.station && S.pieces.find((x) => x.id === hit.station.piece)?.pod) return 'Step into the MORPHEX';
+    if (hit.station && S.pieces.find((x) => x.id === hit.station.piece)?.tattoo) return 'Look through the flash';
     if (hit.station?.verb === 'keypad' && msg.keypad) return 'Use the keypad';
     if (hit.station) { const p = S.pieces.find((x) => x.id === hit.station.piece); return p ? `${hit.station.verb === 'open' ? 'Open' : hit.station.verb === 'watch' ? 'Watch' : 'Look at'} the ${p.name}` : ''; }
     const p = S.pieces.find((x) => x.id === hit.seat.piece), who = takenBy(hit.seat);
@@ -2878,6 +2891,8 @@ function openStage(msg) {
         bodies.push({ id: p.id, ...eased(p, pl), next: true, dress: dressOf(p.order), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, ...undressOf(p), feel: p.feel, ...(p.gait ? { gait: p.gait } : {}), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood });
       });
     }
+    // the tattoo chair's artist at work on you (room-tattoo.js cast)
+    if (S.morph?.on && S.morph.cast) { const n = performance.now(); for (let i = 0; i < bodies.length; i++) bodies[i] = S.morph.cast(bodies[i], n); }
     // you, while the MORPHEX pod has you (room-morphex.js): walking in, standing in it, walking out
     if (S.morph?.on) { const me = S.morph.self(performance.now()); if (me) bodies.push(me); }
     // and you, while the Pack has the camera going round you
@@ -2885,6 +2900,13 @@ function openStage(msg) {
     // and you, from behind (V)
     else if (S.extCam) { const me = mirrorBody(performance.now() / 1000); if (me) bodies.push(me); }
     easedAt = performance.now();
+    // a scene's cast where it has them, in its acts and faces (room-scene.js), and you, whom the room never draws
+    const sc = S.sceneNow;
+    if (sc) {
+      for (let i = 0; i < bodies.length; i++) { const pt = sc.bodies.get(bodies[i].id); if (pt) bodies[i] = { ...bodies[i], ...pt }; }
+      const me = sc.you && !bodies.some((b) => b.id === sc.you.id) ? selfBody(seat.yaw) : null;
+      if (me) bodies.push({ ...me, ...sc.you, seat: undefined });
+    }
     return bodies;
   };
   // Somebody in a room next door, where they are in it, in this room's frame: on their seat in that
@@ -3520,7 +3542,7 @@ function openStage(msg) {
   // what's in the room now and the view out of the window, up to three times. The event starts it as well
   // as the frame, since a hidden tab runs no frames.
   let reopening = false;
-  canvas.addEventListener('webglcontextlost', () => setTimeout(() => { if (ui?.S === S) reopenLost(); }, 0));
+  watchLoss(canvas, { name: 'room stage', onLost: () => setTimeout(() => { if (ui?.S === S) reopenLost(); }, 0) });   // gl/core/lost.js
   function reopenLost() {
     if (reopening) return;
     reopening = true;
@@ -3539,6 +3561,9 @@ function openStage(msg) {
     // the glass under the broadcast's page: dark, on or off
     if (!S.screenPainted) { paintScreen(screenCanvas, false, 0, seed); R.setScreen(screenCanvas); S.screenPainted = true; }
     watchFridge(now);
+    // a scene (room-scene.js): started once the room is drawn and you're stood in it, then its camera and its cast this frame
+    if (pendingScene && S.walk?.at && !document.querySelector('.fl-cover')) startScene(S);
+    S.sceneNow = sceneOn() ? sceneFrame(now, S.L, canvas.width / Math.max(1, canvas.height)) : null;
     if (peopleOn) drawPeople(now / 1000);
     hoistUi.frame(now);
     if (vendorUi.frame(now)) { pushLocks(); pushDecals(); }
@@ -3619,7 +3644,9 @@ function openStage(msg) {
     // where the picture is taken from, for who is drawn close up (posePeople)
     S.viewEye = (join?.cam || ax?.cam || cook?.cam || packed || vatcam || close || talk || null)?.eye || null;
     const topCam = !join && !ax && !cook && !packed && !close && !talk ? pokerTopCam() : null;
-    R.render(join?.cam || ax?.cam || cook?.cam || packed || vatcam || close || talk || topCam || seat, { lamps: S.mesh.lamps, next: nextLit(Lr, seat.eye), lampOn, lampLevel: (power === 'low' ? lampLevel * EMERGENCY_K : lampLevel) * (S.spec.dim ?? 1), vatGain: S.spec.dim ? 1 + 1.6 * (1 - S.spec.dim) : 1, fire, flame,day: Math.min(1, (dayOf(h) * outside.dimOf() + out.flash * 0.5) * (S.spec.daylight ?? 1)), sky: S.drapes ? sky.map((v) => v * 0.3) : sky, wins: S.mesh.windows, annex, outZ: S.spec.balcony ? 0.145 : undefined, outRing: S.spec.balcony?.wrap ? [-S.spec.w / 2 - 0.145, S.spec.w / 2 + 0.145, S.spec.balcony.sides ? -1e6 : -S.spec.balcony.wrap - 0.005] : undefined, front: Lr.f, right: Lr.r, bearing: S.bearing, outside: out, lens: ax ? undefined : S.seeLens, tvOn: tvNow(now), shut, focusSharp: streetSharp(), panoGround: panoGround(), ...(feed ? { feed } : {}), ...pokerFocus(), ...(join || ax || cook || vatcam || close || talk || topCam ? { dof: false } : packed?.subject ? { focus: packed.subject, focusSharp: packed.subject } : packed ? { dof: false } : {}) });
+    const scam = S.sceneNow ? sceneCamera(Lr, S.sceneNow.cam) : null;
+    if (scam) S.viewEye = scam.eye;
+    R.render(scam || join?.cam || ax?.cam || cook?.cam || packed || vatcam || close || talk || topCam || seat, { lamps: S.mesh.lamps, next: nextLit(Lr, seat.eye), lampOn, lampLevel: (power === 'low' ? lampLevel * EMERGENCY_K : lampLevel) * (S.spec.dim ?? 1), vatGain: S.spec.dim ? 1 + 1.6 * (1 - S.spec.dim) : 1, fire, flame,day: Math.min(1, (dayOf(h) * outside.dimOf() + out.flash * 0.5) * (S.spec.daylight ?? 1)), sky: S.drapes ? sky.map((v) => v * 0.3) : sky, wins: S.mesh.windows, annex, outZ: S.spec.balcony ? 0.145 : undefined, outRing: S.spec.balcony?.wrap ? [-S.spec.w / 2 - 0.145, S.spec.w / 2 + 0.145, S.spec.balcony.sides ? -1e6 : -S.spec.balcony.wrap - 0.005] : undefined, front: Lr.f, right: Lr.r, bearing: S.bearing, outside: out, lens: ax || scam ? undefined : S.seeLens, tvOn: tvNow(now), shut, focusSharp: streetSharp(), panoGround: panoGround(), ...(feed ? { feed } : {}), ...pokerFocus(), ...(scam || join || ax || cook || vatcam || close || talk || topCam ? { dof: false } : packed?.subject ? { focus: packed.subject, focusSharp: packed.subject } : packed ? { dof: false } : {}) });
     if (bob) seat.eye[1] -= bob;
     if (ax) { ax.after(); if (lockUi.count) lockUi.hide(); if (landUi.count) landUi.hide(); if (wingUi.count) wingUi.hide(); hearing.tick(outside.hear, placeOfEar(h, now), outdoors); placeVoices(); return; }
     // shutters or blinds shut over the glass: a keypad or panel past a pane is hidden behind them
@@ -3839,7 +3866,7 @@ function openStage(msg) {
   if (pendingOutlook?.zone === msg.zone) ui_outlook(pendingOutlook);
   pendingOutlook = null;
 
-  ui = { root, S, seat, outside, startMorph, openFridge, npcFridge, stop() {
+  ui = { root, S, seat, outside, startMorph, startTattoo, openFridge, npcFridge, stop() {
     cancelAnimationFrame(raf);
     S.outlook?.stop();
     S.facesNext?.stop(); S.facesNext = null;
@@ -4080,13 +4107,16 @@ function fadeOver(u) {
 // answers to what you bought arrive as morphex_panel too, and mustn't put you back in).
 export function roomMorphex() {
   const S = ui?.S, pod = S?.pieces?.find((p) => p.pod);
+  // a parlour's chair answers the same panel: its replies land while you're in it, and a typed `use` opens it
+  const chair = !pod && S?.pieces?.find((p) => p.tattoo);
+  if (chair) { if (!S.morph?.on && performance.now() - (S.morphEnd || 0) > 4000) ui.startTattoo(chair); return true; }
   if (!pod) return false;
   if (!S.morph?.on && performance.now() - (S.morphEnd || 0) > 4000) ui.startMorph(pod);
   return true;
 }
 
 // For the gate and a harness: the eye and the room's state while it's open.
-export const _test = () => (ui?.S ? { seat: ui.seat, S: ui.S, R: ui.R, draw: ui.draw, tv: ui.S.tv, outside: ui.outside, outlookMsg: lastOutlook, morph: (id) => ui.startMorph(ui.S.pieces.find((p) => p.id === id)), fridge: (id) => ui.openFridge(ui.S.pieces.find((p) => p.id === id)), baked: { n: baked.size, bytes: bakedBytes }, rebuild: () => ui.rebuild() } : null);
+export const _test = () => (ui?.S ? { tattoo: (id) => ui.startTattoo(ui.S.pieces.find((p) => p.id === id)), seat: ui.seat, S: ui.S, R: ui.R, draw: ui.draw, tv: ui.S.tv, outside: ui.outside, outlookMsg: lastOutlook, morph: (id) => ui.startMorph(ui.S.pieces.find((p) => p.id === id)), fridge: (id) => ui.openFridge(ui.S.pieces.find((p) => p.id === id)), baked: { n: baked.size, bytes: bakedBytes }, rebuild: () => ui.rebuild() } : null);
 
 // Your hands in first person (stands-hands.js), made the first time and kept till the room closes. Each beat of a
 // ritual (a bite, a sip, a drag, a dose) goes to the server as room_act, so everybody else in the room sees your
@@ -4304,6 +4334,31 @@ export function roomHere(msg) {
   if (L?.annex && S.walk?.at && inAnnex(L, S.walk.at[1], S.walk.at[0]) !== inside) S.walk.moveTo(inside ? ui.annexStand(L) : ui.roomStand(L));
 }
 
+// A SCENE (room-scene.js, plugins/scenes): the server's `room_scene`, played once the room is drawn and you're stood
+// in it (the street's veil gone). Asked for in a room the Stage isn't showing, or that's gone before it could start, it
+// says so (`scenedone <id> text`) and the server tells it as prose.
+let pendingScene = null;
+export function roomScene(msg) {
+  const S = ui?.S;
+  if (!S || msg.scene?.zone !== S.msg.zone) { sendCmdSilent(`scenedone ${msg.scene?.id || ''} text`); return; }
+  pendingScene = { msg, at: performance.now() };
+}
+function startScene(S) {
+  const P = pendingScene;
+  pendingScene = null;
+  if (!P || P.msg.scene.zone !== S.msg.zone || performance.now() - P.at > 15000) return;
+  const L = S.L, a = S.walk.at, o = L.local([0, 0, 0]), f = L.local([Math.sin(ui.seat.yaw), 0, Math.cos(ui.seat.yaw)]);
+  playScene(P.msg, { start: { at: [a[0], a[1]], yaw: Math.atan2(f[0] - o[0], f[1] - o[1]) * 180 / Math.PI }, room: { w: L.w, d: L.d, h: L.h }, send: sendCmdSilent });
+}
+// the scene's camera, worked in the room's frame, as the Stage's renderer takes one: its eye, and its yaw and pitch
+// toward the point it looks at
+function sceneCamera(L, c) {
+  if (!c) return null;
+  const E = L.world(c.eye[0], c.eye[2], c.eye[1]), T = L.world(c.look[0], c.look[2], c.look[1]);
+  const dx = T[0] - E[0], dy = T[1] - E[1], dz = T[2] - E[2];
+  return { eye: E, yaw: Math.atan2(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), fov: c.fov, mode: 'free' };
+}
+
 // The studio set this room is, if one claims it (room-studio.js): the set and who's on its floor. Asked for when
 // the room opens and again when its people change.
 export function roomSet(msg) {
@@ -4369,6 +4424,7 @@ export function closeRoomStage(quiet = false, handover = null, { fade = false } 
   const u = ui;
   if (!u) { if (!handover) dropParked(); return; }
   ui = null;
+  pendingScene = null; stopScene(true);
   if (fade) fadeOver(u);
   // a street warmed for this lobby that nobody walked out into
   else if (!handover) import('./freelook-view.js').then((m) => m.dropWarmFreelook?.()).catch(() => {});

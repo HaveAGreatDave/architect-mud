@@ -1,4 +1,5 @@
 import { initGoogleSignIn } from './google-signin.js';
+import { initHumanCheck } from './human-check.js';
 import { textRungCommand } from './panels/lazy-views.js';
 import { cityTuneFor } from './panels/gl/house-style.js';
 import { setFrameCap } from '/shared/frame-pace.js';
@@ -607,6 +608,7 @@ document.getElementById("auth-handle").addEventListener("keydown", (e) => {
 });
 
 initGoogleSignIn();
+initHumanCheck();
 
 // A locked door is said on the page, not discovered after typing a whole form
 // in. Login is untouched — this only removes the way IN to registration.
@@ -1001,9 +1003,12 @@ document
 	?.addEventListener("click", debugFakeWhisper);
 window._sendRaw = sendRaw;
 
-// HUD minimap tap → open full map popup
-document.getElementById("minimap-grid-hud")?.addEventListener("click", () => {
-	sendCmd("map");
+// HUD minimap tap → the tablet Map app, nothing else. It used to send the typed
+// `map` verb, which printed the text map and dropped GLASS. Only the first click
+// of a double-click acts; the delegated dblclick in minimap.js would open it again.
+document.getElementById("minimap-grid-hud")?.addEventListener("click", (e) => {
+	if (e.detail > 1) return;
+	import("./panels/tablet-os.js").then((m) => m.openTabletToMap());
 });
 
 // Mobile chat button → tablet Chat app (replaces the floating whisper window)

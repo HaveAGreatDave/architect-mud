@@ -1,0 +1,32 @@
+{
+  "description": "Steel hoppers taller than you, heaped over the top with jagged offcuts and punch-outs. Bits fall off the top onto the ground every time a hammer lands.",
+  "flags": {
+    "aliases": [
+      "hoppers",
+      "hopper",
+      "offcuts",
+      "scrap",
+      "punch-outs"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        2.4,
+        2.4,
+        2.6
+      ],
+      "form": "vat"
+    },
+    "spot": {
+      "at": [
+        0,
+        10
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_press_hopper",
+  "name": "the hoppers",
+  "object_type": "decoration",
+  "zone_id": "zone_press_hoppers"
+}

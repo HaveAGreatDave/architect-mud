@@ -1,8 +1,8 @@
 {
   "ambient_events": [],
-  "ambient_theme": "forest",
+  "ambient_theme": "city",
   "color": "#b5744a",
-  "description": "Grass beside the Curtain where it bends round the gate. The waste beyond it is red and flat to the hills.",
+  "description": "Gravel along the south wall behind Salvage Rites. Bits of cars too small to bale have been thrown over the fence and left.",
   "exits": {
     "east": "zone_district_914_923",
     "north": "zone_seam_914_922",
@@ -10,14 +10,15 @@
   },
   "flags": {
     "curtain": true,
-    "district": "halcyon_fields",
+    "district": "industrial",
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "terrain": "dirt"
   },
   "grid_x": 914,
   "grid_y": 923,
   "grid_z": 0,
   "id": "zone_seam_914_923",
   "map_id": "map_world",
+  "name": "The Sidings",
   "parent_zone": null
 }

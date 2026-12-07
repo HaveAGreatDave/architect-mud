@@ -1,0 +1,35 @@
+{
+  "description": "A curved booth by the door, black gloss outside, buttoned oxblood inside, a little round table with a lit edge. It faces the stages, so you can watch without being watched.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        2.7,
+        2.1,
+        1.25
+      ],
+      "form": "podbooth",
+      "glow": "#ffa63a"
+    },
+    "spot": {
+      "at": [
+        2.3,
+        12.9
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_booth_4",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "booth",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

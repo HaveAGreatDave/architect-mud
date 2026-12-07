@@ -80,10 +80,14 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     // the lobby's own glass and wall; near edge-on the line of sight barely meets the plane, and some corners were
     // thrown far off while others stayed put. Either way parts of the leaf vanished as you came round it. So a quad
     // moves only if every corner moves sanely; otherwise it's drawn where it really is.
+    // ⚠ CLIPPED AT THE EYE, NEVER DROPPED. emitDecoFill sends a quad only if every corner is in front of the walker's
+    // near distance, so a leaf you walked up to, or past, went whole the moment one corner came by your shoulder. Each
+    // quad is cut where it crosses NEAR_CUT first and the part in front is sent (clipNear).
     const Q = (pts, fill, alpha = 1, layer = 1, ramp = null, skin = null) => {
       let out = pts;
       if (!inside) { const moved = pts.map((p) => onPlane(p, layer)); if (moved.every((m) => m !== null)) out = moved; }
-      emitDecoFill(ctx, cam, out, fill, alpha, LEAF_PULL, 'streetdoor', true, ramp, skin);
+      out = clipNear(cam, out);
+      if (out) emitDecoFill(ctx, cam, out, fill, alpha, LEAF_PULL, 'streetdoor', true, ramp, skin);
     };
     const open = Math.max(0, Math.min(1, d.open || 0)), z0 = sill + H * SILL, z1 = sill + H * HEAD;
 
@@ -133,14 +137,19 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     const see = L?.oneway ? 0.92 : portal ? (night ? 0.24 : 0.34) : (d.card ? 0.28 : 0.6);
     // a door the model drew no doorway for (fit 'room': the room's own width on a plain wall or a curtain of glass)
     // gets a frame of its own, jambs and a head, so it's set in the wall and doesn't float on it
+    // (as boxes with a depth, a jamb you can see the side of as you come along the wall, not a painted strip)
     if (d.fit === 'room') {
-      const fw = Math.max(half * 0.09, 0.003);
-      Q([P(-half - fw, top + fw), P(-half, top + fw), P(-half, sill), P(-half - fw, sill)], trim, 1, 3);
-      Q([P(half, top + fw), P(half + fw, top + fw), P(half + fw, sill), P(half, sill)], trim, 1, 3);
-      Q([P(-half - fw, top + fw), P(half + fw, top + fw), P(half + fw, top), P(-half - fw, top)], trim, 1, 3);
+      const fw = Math.max(half * 0.09, 0.003), M = 1 / TILE_M, dep = 0.07 * M, mid = d.plane - 0.02 * M;
+      const piece = (x0, x1) => boxer((f, z, o) => at(x0 + (x1 - x0) * f, mid + (o || 0), z), seesFrom(eye), Q);
+      piece(-half - fw, -half)(0, 1, sill, top + fw, trim, 3, dep);
+      piece(half, half + fw)(0, 1, sill, top + fw, trim, 3, dep);
+      piece(-half - fw, half + fw)(0, 1, top, top + fw, trim, 3, dep);
     }
-    const D = { d, Q, P, at, half, top, sill, z0, z1, open, pane, trim, L, night, see, now, eye, opaque: !K.glass };
+    threshold(at, d, half, sill, shade(trim, 1.15), Q, eye);
+    const D = { d, Q, P, at, half, top, sill, z0, z1, open, pane, trim, L, night, see, now, eye, sees: seesFrom(eye), opaque: !K.glass, locked: !!d.locked };
     if (K.move === 'revolve') revolving(D);
+    else if (kind === 'vault') vaultPair(D);
+    else if (kind === 'glasslock') glassLockPair(D);
     else if (K.move === 'slide') slidingPair(D);
     else if (K.glass) hingedGlass(D, K.leaves);
     else paintedLeaf(D, kind === 'grille');
@@ -149,34 +158,39 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
 
 // Two leaves that slide into the wall either side: each one's inner edge moves out and its outer edge stays, so open
 // it's a sliver against the jamb.
-function slidingPair({ Q, P, half, top, z0, z1, open, pane, trim, L, see, night, opaque }) {
+// Each leaf is boxes in its own frame (boxer): the glass in a metal frame of a known depth, so it holds up edge-on, and
+// the glass itself with a sheen (glassPane). The leaves slide on a track: the far one a hair behind the near one.
+function slidingPair({ d, Q, P, at, sees, half, top, z0, z1, open, pane, trim, L, see, night, opaque }) {
+  const T = LEAF_TH / TILE_M, h = z1 - z0;
+  const frame = (s, a, b) => { const pt = (f, z, o) => at(b + (a - b) * f, d.plane + s * T * 0.6 + (o || 0), z); return { pt, box: boxer(pt, sees, Q) }; };
   // a mechanical pair (kind 'mech'): brushed steel, opaque, two seams across and a bright stile at the meeting edge
   if (opaque) {
     const steel = shade(L?.leaf || '#8a9096', night ? 0.7 : 1), seam = shade(steel, 0.55), lit = shade(steel, 1.35);
     for (const s of [-1, 1]) {
       const inner = GAP + (half - GAP) * open * 0.92, outer = half;
       if (outer - inner < 0.002) continue;
-      const a = s * inner, b = s * outer, w = (outer - inner) * STILE, h = z1 - z0;
-      Q([P(a, z1), P(b, z1), P(b, z0), P(a, z0)], steel, 1, 0, [lit, steel]);
-      Q([P(a, z1), P(a + s * w, z1), P(a + s * w, z0), P(a, z0)], lit, 1, 1);
-      Q([P(a, z0 + h * 0.12), P(b, z0 + h * 0.12), P(b, z0 + h * 0.1), P(a, z0 + h * 0.1)], seam, 1, 1);
-      Q([P(a, z0 + h * 0.9), P(b, z0 + h * 0.9), P(b, z0 + h * 0.88), P(a, z0 + h * 0.88)], seam, 1, 1);
+      const a = s * inner, b = s * outer, w = STILE, { pt, box } = frame(s, a, b);
+      box(0, 1, z0, z1, steel, 0, T * 1.2);
+      Q([pt(0, z1, 0), pt(1, z1, 0), pt(1, z0, 0), pt(0, z0, 0)], steel, 1, 0.6, [lit, steel]);   // the face's brushed ramp
+      box(1 - w, 1, z0, z1, lit, 1, T * 1.35);
+      box(0, 1 - w, z0 + h * 0.1, z0 + h * 0.12, seam, 1, T * 1.25);
+      box(0, 1 - w, z0 + h * 0.88, z0 + h * 0.9, seam, 1, T * 1.25);
     }
     return;
   }
   for (const s of [-1, 1]) {
     const inner = GAP + (half - GAP) * open * 0.92, outer = half;
     if (outer - inner < 0.002) continue;
-    const a = s * inner, b = s * outer, w = (outer - inner) * STILE;
-    Q([P(a, z1), P(b, z1), P(b, z0), P(a, z0)], pane[1], Math.max(see, 0.5), 0, pane);
-    // the meeting stile, so a leaf reads as a leaf while it slides
-    Q([P(a, z1), P(a + s * w, z1), P(a + s * w, z0), P(a, z0)], trim, 1, 1);
+    const a = s * inner, b = s * outer, { pt, box } = frame(s, a, b), wf = Math.min(0.12, (half * 0.06) / (outer - inner));
+    glassPane(pt, sees, Q, 0, 1, z0, z1, pane, Math.max(see, 0.5), night);
+    // the frame: a stile at each edge, the meeting one heavier, and rails at the head and the foot
+    const t = h * 0.035;
+    box(1 - wf * 1.4, 1, z0, z1, trim, 1, T);
+    box(0, wf, z0, z1, trim, 1, T);
+    box(wf, 1 - wf * 1.4, z1 - t, z1, trim, 1, T);
+    box(wf, 1 - wf * 1.4, z0, z0 + t * (L ? 2.5 : 1.2), trim, 1, T);
     if (!L) continue;
-    // the trim: a rail along the head and the foot of the leaf and a stile at its outer edge
-    const t = (z1 - z0) * 0.035, tw = half * 0.05;
-    Q([P(a, z1), P(b, z1), P(b, z1 - t), P(a, z1 - t)], trim, 1, 1);
-    Q([P(a, z0 + t * 2.5), P(b, z0 + t * 2.5), P(b, z0), P(a, z0)], trim, 1, 1);
-    Q([P(b - s * tw, z1), P(b, z1), P(b, z0), P(b - s * tw, z0)], trim, 1, 1);
+    const w = (outer - inner) * STILE, tw = half * 0.05;
     // the S pull (flags.room.street_door.handle 's'): a tall cast handle by the meeting stile, the two leaves'
     // mirrored so the pair meets as a figure. It rides with the leaf.
     const zs = z0 + (top - z0) * 0.5;
@@ -192,7 +206,7 @@ function slidingPair({ Q, P, half, top, z0, z1, open, pane, trim, L, see, night,
 
 // Glazed leaves hinged at the jambs, each a metal-framed pane with a middle rail and a kick plate, turned in by up to
 // 80 degrees: a pair meeting in the middle (`swing`) or one leaf across the whole opening (`single`).
-function hingedGlass({ d, Q, P, at, half, top, z0, z1: zHead, open, pane, trim, L, see: see0, eye }, leaves) {
+function hingedGlass({ d, Q, P, at, half, top, z0, z1: zHead, open, pane, trim, L, see: see0, eye, night }, leaves) {
   // black glass (a tint near black: the Solenne's) reads as black, not as a faint veil over the room
   const lum = L?.glass ? (shade(L.glass, 1).match(/\d+/g) || [255, 255, 255]).map(Number).reduce((a, b) => a + b, 0) / 3 : 255;
   const see = lum < 24 ? Math.max(see0, 0.78) : see0;
@@ -237,7 +251,7 @@ function hingedGlass({ d, Q, P, at, half, top, z0, z1: zHead, open, pane, trim, 
       quad(f0, f1, za, zb, col, layer + 0.5, null, 1, skin, sg * th);
     };
     // ⚠ SEE-THROUGH GLASS: the room (or the dark) shows through it, a little darkened
-    quad(0, 1, z0, z1, pane[1], 0, pane, see);
+    glassPane(pt, sees, Q, 0, 1, z0, z1, pane, see, night);
     bar(0, stile, z0, z1, metal, 1); bar(1 - stile, 1, z0, z1, metal, 1);
     bar(stile, 1 - stile, z1 - h * 0.05, z1, metal, 1); bar(stile, 1 - stile, z0, z0 + h * 0.16, metal, 1);
     if (L?.handle !== 's') bar(stile, 1 - stile, z0 + h * 0.46, z0 + h * 0.49, metal, 1);
@@ -339,18 +353,22 @@ function sPull({ pt, sees, Q, metal, fp, W, mz, mh, flip, sg, T, ln }) {
   }
 }
 
-// A painted leaf, or a steel grille for a door (`grille`, the Cherry Pit's), hinged at one jamb and swung in by up to
-// about 85 degrees when F opens it. The leaf's colour is the building's (flags.room.street_door.leaf).
-// ⚠ A GRILLE IS THE CAGE ALONE, NO LEAF: it swings open itself, the room (or the dark) showing between its bars.
+// A painted leaf, hinged at one jamb and swung in by up to about 85 degrees when F opens it, or a steel folding gate
+// (`grille`, the Cherry Pit's) that concertinas against the jamb in the doorway's own plane. The leaf's colour is the building's (flags.room.street_door.leaf).
+// ⚠ A GRILLE IS THE GATE ALONE, NO LEAF: it folds open itself, the room (or the dark) showing between its bars.
 // ⚠ A PAINTED LEAF HAS A LIGHT IN IT (flags.room.street_door.lite), so the room shows through every door as it does
 // through the Cherry Pit's bars. The leaf is drawn as the wood round a hole and the backing (or the room) shows in
 // the hole under a faint pane: 'porthole' a round window in a ring (a club's), 'half' the top half glazed in four
 // lights (a shed's or a back door's), 'slot' a tall narrow vision strip. No lite is a 'slot'.
-function paintedLeaf({ d, Q, at, half, top, sill, open, L, night, pane, trim, see }, grille) {
+function paintedLeaf({ d, Q, at, sees, half, top, sill, open, L, night, pane, trim, see }, grille) {
   const z0 = sill, z1 = sill + (top - sill) * HEAD, h = z1 - z0, t = open * 1.48, hx = half, len = 2 * half - GAP;
-  const pt = (f, z) => at(hx - len * f * Math.cos(t), d.plane - len * f * Math.sin(t), z);
-  const quad = (f0, f1, za, zb, col, layer, a = 1, ramp = null) => Q([pt(f0, zb), pt(f1, zb), pt(f1, za), pt(f0, za)], col, a, layer, ramp);
-  const poly = (fz, col, layer, a = 1, ramp = null) => Q(fz.map(([f, z]) => pt(f, z)), col, a, layer, ramp);
+  const c = Math.cos(t), sn = Math.sin(t);
+  // `o` tiles out of the leaf's plane, along its normal as it turns, so the leaf is a slab with a thickness (TH)
+  const pt = (f, z, o = 0) => at(hx - len * f * c + o * sn, d.plane - len * f * sn - o * c, z);
+  const TH = 0.022 / TILE_M, box = boxer(pt, sees, Q);
+  const mid = pt(0.5, (z0 + z1) / 2, 0), sg = sees(mid, pt(0.5, (z0 + z1) / 2, TH)) ? 1 : -1, face = sg * TH * 1.02;
+  const poly = (fz, col, layer, a = 1, ramp = null, o = face) => Q(fz.map(([f, z]) => pt(f, z, o)), col, a, layer, ramp);
+  const flat = (f0, f1, za, zb, col, layer, o = face) => poly([[f0, zb], [f1, zb], [f1, za], [f0, za]], col, layer, 1, null, o);
   const leaf = shade(L?.leaf || 'rgb(84,74,62)', night ? 0.8 : 1), steel = night ? 'rgb(70,70,74)' : 'rgb(96,96,100)';
   if (!grille) {
     const lite = L?.lite || 'slot', rim = L?.trim ? trim : shade(leaf, 1.6), glassA = Math.min(see, 0.45);
@@ -358,44 +376,82 @@ function paintedLeaf({ d, Q, at, half, top, sill, open, L, night, pane, trim, se
     const [f0, f1, za, zb] = lite === 'porthole' ? [0.26, 0.74, z0 + h * 0.56, z0 + h * 0.56 + len * 0.48]
       : lite === 'half' ? [0.12, 0.88, z0 + h * 0.52, z1 - h * 0.06] : [0.4, 0.6, z0 + h * 0.42, z1 - h * 0.1];
     const zt = Math.min(zb, z1 - h * 0.05);
-    // the wood round the hole: below, above, either side
-    quad(0, 1, z0, za, leaf, 0); quad(0, 1, zt, z1, leaf, 0);
-    quad(0, f0, za, zt, leaf, 0); quad(f1, 1, za, zt, leaf, 0);
+    // the wood round the hole, each piece a slab, so the hole has a reveal you see into from the side
+    box(0, 1, z0, za, leaf, 0, TH); box(0, 1, zt, z1, leaf, 0, TH);
+    box(0, f0, za, zt, leaf, 0, TH); box(f1, 1, za, zt, leaf, 0, TH);
+    // panels: a raised field in the bottom half with a shadow line round it, so the leaf reads as joinery
+    const pf = shade(leaf, 1.1), ps = shade(leaf, 0.62), pz0 = z0 + h * 0.08, pz1 = Math.min(za - h * 0.06, z0 + h * 0.4);
+    if (pz1 - pz0 > h * 0.08 && lite !== 'half') {
+      flat(0.12, 0.88, pz0, pz1, ps, 1, face * 1.01);
+      flat(0.14, 0.86, pz0 + h * 0.012, pz1 - h * 0.012, pf, 1.5, face * 1.04);
+    }
     if (lite === 'porthole') {
       // the hole's corners filled back in to an octagon, then a ring of trim round it
       const cf = (f1 - f0) * 0.29, cz = (zt - za) * 0.29;
-      poly([[f0, zt], [f0 + cf, zt], [f0, zt - cz], [f0, zt - cz]], leaf, 0);
-      poly([[f1 - cf, zt], [f1, zt], [f1, zt - cz], [f1, zt - cz]], leaf, 0);
-      poly([[f0, za + cz], [f0, za + cz], [f0 + cf, za], [f0, za]], leaf, 0);
-      poly([[f1, za + cz], [f1, za + cz], [f1, za], [f1 - cf, za]], leaf, 0);
-      poly([[f0 + cf, zt], [f1 - cf, zt], [f1, zt - cz], [f1, za + cz], [f1 - cf, za], [f0 + cf, za], [f0, za + cz], [f0, zt - cz]], pane[1], 0, glassA, pane);
+      for (const o of [face, -face]) {
+        poly([[f0, zt], [f0 + cf, zt], [f0, zt - cz]], leaf, 0, 1, null, o);
+        poly([[f1 - cf, zt], [f1, zt], [f1, zt - cz]], leaf, 0, 1, null, o);
+        poly([[f0, za + cz], [f0 + cf, za], [f0, za]], leaf, 0, 1, null, o);
+        poly([[f1, za + cz], [f1, za], [f1 - cf, za]], leaf, 0, 1, null, o);
+      }
+      poly([[f0 + cf, zt], [f1 - cf, zt], [f1, zt - cz], [f1, za + cz], [f1 - cf, za], [f0 + cf, za], [f0, za + cz], [f0, zt - cz]], pane[1], 0, glassA, pane, 0);
       const r = 0.035, rz = (zt - za) * 0.07, ring = [[f0 + cf, zt], [f1 - cf, zt], [f1, zt - cz], [f1, za + cz], [f1 - cf, za], [f0 + cf, za], [f0, za + cz], [f0, zt - cz]];
       for (let i = 0; i < 8; i++) {
-        const [a, b] = [ring[i], ring[(i + 1) % 8]], mid = [(f0 + f1) / 2, (za + zt) / 2];
-        const out = (p) => [p[0] + Math.sign(p[0] - mid[0]) * r * (Math.abs(p[0] - mid[0]) > 1e-4 ? 1 : 0), p[1] + Math.sign(p[1] - mid[1]) * rz * (Math.abs(p[1] - mid[1]) > 1e-4 ? 1 : 0)];
-        poly([a, b, out(b), out(a)], rim, 1);
+        const [a, b] = [ring[i], ring[(i + 1) % 8]], m = [(f0 + f1) / 2, (za + zt) / 2];
+        const out = (p) => [p[0] + Math.sign(p[0] - m[0]) * r * (Math.abs(p[0] - m[0]) > 1e-4 ? 1 : 0), p[1] + Math.sign(p[1] - m[1]) * rz * (Math.abs(p[1] - m[1]) > 1e-4 ? 1 : 0)];
+        poly([a, b, out(b), out(a)], rim, 2, 1, null, face * 1.25);
       }
     } else {
-      quad(f0, f1, za, zt, pane[1], 0, glassA, pane);
+      glassPane(pt, sees, Q, f0, f1, za, zt, pane, glassA, night);
       // the beading round the glass, and for a half-glazed leaf the bars that make it four lights
-      const bw = 0.02, bz = h * 0.012;
-      quad(f0 - bw, f0, za, zt, rim, 1); quad(f1, f1 + bw, za, zt, rim, 1);
-      quad(f0, f1, za - bz, za, rim, 1); quad(f0, f1, zt, zt + bz, rim, 1);
+      const bw = 0.02, bz = h * 0.012, bt = TH * 1.3;
+      box(f0 - bw, f0, za, zt, rim, 1, bt); box(f1, f1 + bw, za, zt, rim, 1, bt);
+      box(f0, f1, za - bz, za, rim, 1, bt); box(f0, f1, zt, zt + bz, rim, 1, bt);
       if (lite === 'half') {
         const fm = (f0 + f1) / 2, zm = (za + zt) / 2;
-        quad(fm - bw / 2, fm + bw / 2, za, zt, rim, 1); quad(f0, f1, zm - bz / 2, zm + bz / 2, rim, 1);
+        box(fm - bw / 2, fm + bw / 2, za, zt, rim, 1, bt); box(f0, f1, zm - bz / 2, zm + bz / 2, rim, 1, bt);
         // a ledge rail across the boarded bottom half, so it reads as a ledged door
-        quad(0.04, 0.96, z0 + h * 0.2, z0 + h * 0.24, shade(leaf, 0.7), 1);
+        box(0.04, 0.96, z0 + h * 0.2, z0 + h * 0.24, shade(leaf, 0.7), 1, TH * 1.25);
       }
     }
-    quad(0.86, 0.9, z0 + h * 0.4, z0 + h * 0.48, steel, 1);
+    // the hardware: a lever on a backplate, both sides, and three hinge knuckles on the hinge stile
+    for (const o of [1, -1]) {
+      const lp = (f, z, oo = 0) => pt(f, z, o * (TH + oo));
+      const bx = boxer(lp, sees, Q), lt = 0.006 / TILE_M;
+      bx(0.86, 0.9, z0 + h * 0.4, z0 + h * 0.5, steel, 2, lt);
+      bx(0.78, 0.9, z0 + h * 0.455, z0 + h * 0.47, shade(steel, 1.3), 3, lt * 3);
+    }
+    for (const k of [0.12, 0.5, 0.88]) box(0, 0.015, z0 + h * k - h * 0.03, z0 + h * k + h * 0.03, steel, 2, TH * 1.4);
     return;
   }
-  // the grille: a frame, two rails and five bars
-  quad(0, 0.07, z0, z1, steel, 1); quad(0.93, 1, z0, z1, steel, 1);
-  quad(0, 1, z1 - h * 0.05, z1, steel, 1); quad(0, 1, z0, z0 + h * 0.05, steel, 1);
-  quad(0, 1, z0 + h * 0.48, z0 + h * 0.52, steel, 1);
-  for (let i = 1; i <= 5; i++) { const f = 0.07 + i * (0.86 / 6); quad(f - 0.018, f + 0.018, z0, z1, steel, 1); }
+  // THE GRILLE IS A FOLDING GATE: a scissor gate that runs in a channel at the head and the sill and concertinas
+  // against the hinge jamb as F opens it. It never leaves the doorway's plane, so nothing of it swings through the
+  // wall the way a hinged cage did (seen from the street, a cage swung in stuck out sideways through the brick).
+  const flatPt = (f, z, o = 0) => at(hx - len * f, d.plane - o, z), gbox = boxer(flatPt, sees, Q);
+  const GT = 0.016 / TILE_M, N = 7, packed = 0.13, run = 1 - (1 - packed) * open;   // how far across the gate reaches
+  const iron = shade(steel, 0.9), lattice = shade(steel, 0.78), brass = night ? 'rgb(150,124,70)' : 'rgb(184,152,88)';
+  // the channels: fixed, the full width, set into the reveal at head and sill, with a lip each side
+  gbox(0, 1, z1 - h * 0.035, z1, shade(steel, 0.7), 0, GT * 1.6);
+  gbox(0, 1, z0, z0 + h * 0.02, shade(steel, 0.7), 0, GT * 1.6);
+  // the pickets: a stile at each end and pickets between, sliding in the channels
+  const fs = []; for (let i = 0; i <= N; i++) fs.push(run * i / N);
+  for (let i = 0; i < N; i++) {
+    // the lattice: an X of flat strap between each pair of pickets, in two tiers, pivoting at its middle
+    const a = fs[i], b2 = fs[i + 1], w = 0.009;
+    for (const [za, zb] of [[z0 + h * 0.03, z0 + h * 0.5], [z0 + h * 0.5, z1 - h * 0.04]]) {
+      for (const [p0, p1] of [[a, b2], [b2, a]]) {
+        Q([flatPt(p0 - w, zb, GT * 0.4), flatPt(p0 + w, zb, GT * 0.4), flatPt(p1 + w, za, GT * 0.4), flatPt(p1 - w, za, GT * 0.4)], lattice, 1, 1, [shade(lattice, 1.2), shade(lattice, 0.75)]);
+      }
+      // the rivet the straps pivot on
+      const m = (a + b2) / 2, zm = (za + zb) / 2;
+      gbox(m - 0.012, m + 0.012, zm - h * 0.008, zm + h * 0.008, brass, 2, GT * 0.7);
+    }
+  }
+  fs.forEach((f, i) => { const end = i === 0 || i === N, ww = end ? 0.03 : 0.012; gbox(f - (i === 0 ? 0 : ww), f + (i === N ? ww * 1.3 : ww), z0 + h * 0.02, z1 - h * 0.035, end ? iron : steel, 1.5, GT * (end ? 1 : 0.75)); });
+  // the lock box and its handle on the leading stile
+  const le = fs[N];
+  gbox(le - 0.01, le + 0.06, z0 + h * 0.44, z0 + h * 0.56, shade(steel, 0.6), 2.5, GT * 1.5);
+  gbox(le + 0.015, le + 0.04, z0 + h * 0.47, z0 + h * 0.53, brass, 3, GT * 2.2);
 }
 
 // A REVOLVING DOOR: four glass wings on a post, turning in a drum of curved glass under a round canopy. It turns
@@ -444,6 +500,214 @@ function revolving({ d, Q, at, half, top, z0, z1, open, pane, trim, now, eye }) 
     parts.sort((p, q) => dist(q) - dist(p));
   }
   parts.forEach((p, i) => Q(p.pts, p.col, p.alpha, i * 0.25, p.ramp || null));
+}
+
+// A polygon cut to the part in front of the eye by NEAR_CUT tiles (the camera's own forward depth, cam.rawF, which is
+// linear in position, so a crossing is found by interpolation), or null when none of it is. Off foot, as it was.
+const NEAR_CUT = 0.0035;
+function clipNear(cam, pts) {
+  if (!(cam.nearMax > 0) || !cam.rawF) return pts;
+  const f = pts.map((p) => cam.rawF(p[0], p[1], p[2]) - NEAR_CUT);
+  if (f.every((v) => v > 0)) return pts;
+  if (f.every((v) => v <= 0)) return null;
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const j = (i + 1) % pts.length, a = pts[i], b = pts[j], fa = f[i], fb = f[j];
+    if (fa > 0) out.push(a);
+    if ((fa > 0) !== (fb > 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); }
+  }
+  return out.length >= 3 ? out : null;
+}
+
+// A BOX IN A LEAF'S OWN FRAME: `pt(f, z, o)` is `f` across the leaf, height `z`, `o` tiles out of its plane. A bar from
+// f0 to f1 and za to zb, th either side of the plane: its four edges where they face the eye, shaded by which way they
+// face, then the face toward the eye, so every leaf, stile and bar has a thickness and holds up edge-on. `sees(a, b)`:
+// the eye is on b's side of a.
+// the sky light's way across the ground (unit), for boxer's faces
+const LIGHT = [0.6, -0.8];
+function boxer(pt, sees, Q) {
+  return (f0, f1, za, zb, col, layer, th, skin = null, alpha = 1) => {
+    const fm = (f0 + f1) / 2, zc = (za + zb) / 2, side = shade(col, 0.55), top = shade(col, 1.3), foot = shade(col, 0.42);
+    if (sees(pt(fm, zc), pt(f0, zc))) Q([pt(f0, zb, -th), pt(f0, zb, th), pt(f0, za, th), pt(f0, za, -th)], side, alpha, layer);
+    if (sees(pt(fm, zc), pt(f1, zc))) Q([pt(f1, zb, -th), pt(f1, zb, th), pt(f1, za, th), pt(f1, za, -th)], side, alpha, layer);
+    if (sees(pt(fm, zc), pt(fm, zb))) Q([pt(f0, zb, -th), pt(f1, zb, -th), pt(f1, zb, th), pt(f0, zb, th)], top, alpha, layer);
+    if (sees(pt(fm, zc), pt(fm, za))) Q([pt(f0, za, -th), pt(f1, za, -th), pt(f1, za, th), pt(f0, za, th)], foot, alpha, layer);
+    const sg = sees(pt(fm, zc, 0), pt(fm, zc, th)) ? 1 : -1;
+    // ⚠ NOT FLAT. The face is lit by which way it turns to the sky light (a leaf swung toward it brightens, away
+    // dims), and graded top to foot, lighter under the sky and darker where the doorway's foot shades it.
+    const p0 = pt(fm, zc, 0), p1 = pt(fm, zc, sg * th), nx = p1[0] - p0[0], ny = p1[1] - p0[1], nl = Math.hypot(nx, ny) || 1;
+    const lit = 0.86 + 0.2 * ((nx * LIGHT[0] + ny * LIGHT[1]) / nl), face = shade(col, lit);
+    const ramp = skin ? null : [shade(face, 1.12), shade(face, 0.74)];
+    Q([pt(f0, zb, sg * th), pt(f1, zb, sg * th), pt(f1, za, sg * th), pt(f0, za, sg * th)], face, alpha, layer + 0.5, ramp, skin);
+  };
+}
+// whether the eye is on the far side of b from a, for boxer
+const seesFrom = (eye) => (from, to) => !eye || ((to[0] - from[0]) * (eye[0] - to[0]) + (to[1] - from[1]) * (eye[1] - to[1]) + (to[2] - from[2]) * (eye[2] - to[2])) > 0;
+// GLASS THAT READS AS GLASS: the pane, then a faint sky-lit streak across it, brighter by day, so a clear door is a
+// sheet you can see is there and still see through. `pt` as boxer's; the streak sits a hair out on the eye's side.
+function glassPane(pt, sees, Q, f0, f1, za, zb, pane, see, night, layer = 0) {
+  Q([pt(f0, zb), pt(f1, zb), pt(f1, za), pt(f0, za)], pane[1], see, layer, pane);
+  const sg = sees(pt((f0 + f1) / 2, (za + zb) / 2, 0), pt((f0 + f1) / 2, (za + zb) / 2, 1e-4)) ? 1 : -1, o = sg * 2e-4;
+  const h = zb - za, w = f1 - f0, a = night ? 0.06 : 0.14, hi = night ? 'rgb(214,206,188)' : 'rgb(236,242,246)';
+  for (const [s0, s1, k] of [[0.18, 0.34, 1], [0.4, 0.46, 0.7]]) {
+    const x0 = f0 + w * s0, x1 = f0 + w * s1, lean = w * 0.22;
+    Q([pt(x0 + lean, zb - h * 0.04, o), pt(x1 + lean, zb - h * 0.04, o), pt(x1 - lean * 0.2, za + h * 0.3, o), pt(x0 - lean * 0.2, za + h * 0.3, o)], hi, a * k, layer + 0.25);
+  }
+}
+// THE THRESHOLD: a metal sill plate across the doorway's foot, standing a couple of centimetres proud, from just inside
+// the leaves to the face of the reveal, so the doorway has a floor edge from any side
+// THE SECURE PAIR (kind 'vault'): the hololock's steel pair made dearer. Gunmetal leaves in a brass border, two raised
+// panels a leaf, a lit strip down each meeting stile in the lock's colour (gl/room-lock.js LOCK_HUE), and three bolts
+// on the left leaf. Locked, the bolts are shot across the seam into keepers on the right leaf, so the pair is one barred
+// piece; unlocked they're drawn back into their own leaf and ride with it as it slides.
+function vaultPair({ d, Q, at, sees, half, z0, z1, open, L, night, locked }) {
+  const T = LEAF_TH / TILE_M, h = z1 - z0, lit = night ? 0.72 : 1;
+  const steel = shade(L?.leaf || '#2a2f37', lit * 1.1), panel = shade(L?.leaf || '#2a2f37', lit * 1.45), brass = shade(L?.trim || '#c9a24a', lit);
+  const glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)', boltCol = shade('#9aa2ac', lit), seam = 'rgb(12,14,18)';
+  const plane = (s, o) => d.plane + s * T * 0.6 + (o || 0);
+  const inner = GAP + (half - GAP) * open * 0.92, ROWS = [0.2, 0.5, 0.8];
+  for (const s of [-1, 1]) {
+    if (half - inner < 0.002) continue;
+    const a = s * inner, b = s * half;
+    // f runs 0 at the jamb to 1 at the meeting edge
+    const box = boxer((f, z, o) => at(b + (a - b) * f, plane(s, o), z), sees, Q);
+    box(0, 1, z0, z1, steel, 0, T * 1.3);
+    // the brass border round the face, and the lit strip down the meeting stile
+    box(0, 0.06, z0, z1, brass, 1, T * 1.45); box(0.94, 1, z0, z1, brass, 1, T * 1.45);
+    box(0.06, 0.94, z1 - h * 0.035, z1, brass, 1, T * 1.45); box(0.06, 0.94, z0, z0 + h * 0.05, brass, 1, T * 1.45);
+    box(0.955, 0.975, z0 + h * 0.1, z1 - h * 0.1, glow, 2, T * 1.55);
+    // two raised panels a leaf, each in a brass bead, between the bolt rows; a kick plate under them
+    for (const [y0, y1] of [[0.29, 0.45], [0.55, 0.71]]) {
+      box(0.14, 0.86, z0 + h * y0, z0 + h * y1, brass, 1, T * 1.4);
+      box(0.16, 0.84, z0 + h * (y0 + 0.012), z0 + h * (y1 - 0.012), panel, 2, T * 1.5);
+    }
+    box(0.08, 0.92, z0 + h * 0.06, z0 + h * 0.15, shade(brass, 0.8), 1, T * 1.4);
+    // the right leaf's keepers: a brass collar by the meeting edge at each bolt's height
+    if (s > 0) for (const y of ROWS) box(0.8, 0.96, z0 + h * (y - 0.03), z0 + h * (y + 0.03), brass, 2, T * 1.7);
+  }
+  // the bolts: drawn back, each stops short of its own stile; shot, each runs across the seam into its keeper
+  const x0 = -inner - half * 0.6, x1 = locked && open < 0.02 ? half * 0.17 : -inner - half * 0.06;
+  if (x1 > x0) for (const y of ROWS) {
+    const zc = z0 + h * y, bh = h * 0.022;
+    const box = boxer((f, z, o) => at(x0 + (x1 - x0) * f, plane(-1, o), z), sees, Q);
+    box(0, 1, zc - bh, zc + bh, boltCol, 3, T * 2);
+    box(0, 0.06, zc - bh * 1.7, zc + bh * 1.7, brass, 3, T * 2.1);   // its throw knob
+    box(0.94, 1, zc - bh * 1.15, zc + bh * 1.15, seam, 3, T * 2.05);
+  }
+}
+// THE GLASS HOLOLOCK (kind 'glasslock'): the hololock's steel pair, mostly bulletproof glass. Each leaf is a broad steel
+// stile at the jamb, a head rail and a kick plate, and between them GL_BANDS bands of thick laminated glass in steel
+// rails. A band ends in a steel tongue with the lock's light down it (gl/room-lock.js LOCK_HUE: red locked, teal not),
+// and the bands step past the middle in turn, the left leaf's on the even bands and the right's on the odd, so shut
+// the two leaves interleave like fingers and the seam is a zigzag. Opening, each band draws back toward its jamb.
+// An amber band across the glass at hand height, the steel pair's hazard band, so nobody walks into it.
+// `crest: 'solenne'` (the Solenne's): black lacquer and gold, the Solenne's sunrise etched across the pair, split down
+// the seam so each leaf takes its half away as it opens, and a gilt plate lettered SOLENNE in place of the amber band.
+const GL_BANDS = 5;
+function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see, locked }) {
+  const T = LEAF_TH / TILE_M, h = z1 - z0, lit = night ? 0.72 : 1, sol = L?.crest === 'solenne';
+  const steel = shade(sol ? '#16171b' : (L?.leaf || '#3a414c'), lit * (sol ? 1 : 1.1)), dark = shade('#1c2026', lit);
+  const metal = shade(L?.trim || (sol ? '#c9a14a' : '#5a6370'), lit), glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)';
+  // bulletproof glass: a little green in its thickness, clear to look through
+  const tint = night ? ['rgb(150,170,160)', 'rgb(92,110,104)'] : ['rgb(170,192,186)', 'rgb(96,118,112)'];
+  const glassCol = (night ? tint.map(warm) : tint), edge = shade('#4e7a6e', lit * 1.1);
+  const plane = (s, o) => d.plane + s * T * 0.6 + (o || 0);
+  const span = (s, xa, xb) => { const pt = (f, z, o) => at(xa + (xb - xa) * f, plane(s, o), z); return { pt, box: boxer(pt, sees, Q) }; };
+  const tw = half * 0.2, stile = half * 0.13, tongue = half * 0.045, sh = (half + tw) * open * 0.92;
+  const gz0 = z0 + h * 0.11, gz1 = z1 - h * 0.05, bh = (gz1 - gz0) / GL_BANDS, rail = bh * 0.07;
+  for (const s of [-1, 1]) {
+    const jamb = s * half, inner = s * (half - stile);
+    // the band's meeting end shut: past the middle on this leaf's own bands, short of it on the other's
+    const reach = (i) => ((i % 2 === 0) === (s < 0) ? s * -tw : s * tw);
+    const endOf = (i) => { const e = reach(i) + s * sh; return s < 0 ? Math.max(e, inner) : Math.min(e, inner); };
+    const lo = (a, b) => (s < 0 ? [a, b] : [b, a]);
+    // the stile at the jamb, the head rail as far as the top band reaches and the kick plate as far as the bottom one
+    const topE = endOf(GL_BANDS - 1), footE = endOf(0);
+    span(s, ...lo(jamb, inner)).box(0, 1, z0, z1, steel, 1, T * 1.3);
+    if (Math.abs(topE - inner) > 0.002) span(s, ...lo(inner, topE)).box(0, 1, z1 - h * 0.05, z1, steel, 1, T * 1.3);
+    if (Math.abs(footE - inner) > 0.002) span(s, ...lo(inner, footE)).box(0, 1, z0, gz0, steel, 1, T * 1.3);
+    // a seam down the stile and the kick plate's dark face, the plain pair's
+    span(s, ...lo(jamb + s * -stile * 0.35, jamb + s * -stile * 0.4)).box(0, 1, z0 + h * 0.03, z1 - h * 0.03, dark, 2, T * 1.35);
+    if (Math.abs(footE - inner) > 0.002) span(s, ...lo(inner, footE)).box(0.04, 0.96, z0 + h * 0.015, gz0 - h * 0.02, dark, 2, T * 1.35);
+    for (let i = 0; i < GL_BANDS; i++) {
+      const za = gz0 + bh * i, zb = za + bh, e = endOf(i);
+      if (Math.abs(e - inner) < 0.002) continue;
+      const tip = e - s * tongue, G = span(s, ...lo(inner, tip));
+      // the glass, and its thickness showing as a green line along the tongue
+      glassPane(G.pt, sees, Q, 0, 1, za + rail, zb - rail, glassCol, Math.max(see, 0.42), night);
+      span(s, ...lo(tip - s * tongue * 0.25, tip)).box(0, 1, za + rail, zb - rail, edge, 1, T * 0.9);
+      // the rail under the band, and over the top one
+      G.box(0, 1, za, za + rail, steel, 1, T * 1.2);
+      if (i === GL_BANDS - 1) G.box(0, 1, zb - rail, zb, steel, 1, T * 1.2);
+      // the tongue: steel, with the lock's light let into its face
+      const P = span(s, ...lo(tip, e));
+      P.box(0, 1, za, zb, steel, 2, T * 1.4);
+      P.box(0.3, 0.7, za + bh * 0.14, zb - bh * 0.14, glow, 3, T * 1.5);
+      // the amber band at hand height (or the Solenne's plate, drawn below), cut by the tongues
+      if (!sol && i === 2) span(s, ...lo(inner, tip)).box(0, 1, za + bh * 0.42, za + bh * 0.5, shade('#e0a020', lit), 2, T * 0.4);
+    }
+  }
+  if (sol) solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T, see });
+}
+// THE SOLENNE'S SUNRISE, etched in the pair: a half sun on a stepped horizon with rays fanned over it in gilt, frosted
+// rays between them, and a ring round the lot; under it a gilt plate lettered SOLENNE. Each half rides its own leaf.
+function solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T }) {
+  const H = gz1 - gz0, zc = gz0 + H * 0.56, R = Math.min(half * 0.62, H * 0.3), frost = night ? 'rgb(220,214,200)' : 'rgb(240,244,246)';
+  const gold = metal, deep = shade(metal, 0.7);
+  for (const s of [-1, 1]) {
+    // a point at (x across from the seam, z up) on this leaf, slid with it
+    const pt = (x, z, o = 0) => at(x + s * sh, plane(s, o + s * T * 0.75), z);
+    const k = (x) => (s < 0 ? Math.min(x, 0) : Math.max(x, 0));
+    const fan = (a0, a1, r0, r1, col, alpha, layer) => {
+      const p = (a, r) => pt(k(Math.cos(a) * r), zc + Math.sin(a) * r);
+      Q([p(a0, r1), p(a1, r1), p(a1, r0), p(a0, r0)], col, alpha, layer);
+    };
+    // only this leaf's half: angles from the seam's vertical outward to the horizon on its side
+    const A0 = Math.PI / 2, A1 = s < 0 ? Math.PI : 0, N = 9;
+    const ang = (t) => A0 + (A1 - A0) * t;
+    // the rays, alternately gilt and frosted, from just off the sun to the ring
+    for (let i = 0; i < N; i++) {
+      const t0 = i / N, t1 = (i + 1) / N, m = (t0 + t1) / 2, w = (t1 - t0) * (i % 2 ? 0.5 : 0.22);
+      fan(ang(m - w), ang(m + w), R * 0.42, R * (i % 2 ? 0.9 : 1), i % 2 ? frost : gold, i % 2 ? 0.32 : 0.92, 4);
+    }
+    // the sun: a half disc in gilt, a deeper core, and the ring round the crest
+    for (let i = 0; i < 8; i++) { const a = ang(i / 8), b = ang((i + 1) / 8); fan(a, b, 0, R * 0.34, gold, 0.95, 4.5); fan(a, b, R * 0.2, R * 0.24, deep, 1, 5); fan(a, b, R * 1.02, R * 1.07, gold, 0.95, 4.5); }
+    // the stepped horizon the sun rises over
+    for (const [x0, x1, dz] of [[0, R * 1.07, 0], [0, R * 0.8, -H * 0.025], [0, R * 0.5, -H * 0.05]]) {
+      const a = k(s * x0), b = k(s * x1), za = zc + dz - H * 0.012, zb = zc + dz;
+      Q([pt(a, zb), pt(b, zb), pt(b, za), pt(a, za)], gold, 0.95, 4.5);
+    }
+    // the plate under it, its half of the lettering
+    const pz0 = gz0 + H * 0.16, pz1 = pz0 + H * 0.075, pw = half * 0.5, x0 = 0, x1 = s * pw;
+    const box = boxer((f, z, o) => pt(x0 + (x1 - x0) * f, z, o || 0), sees, Q);
+    box(0, 1, pz0, pz1, deep, 4, T * 0.5);
+    const [l, r] = s < 0 ? [x1, x0] : [x0, x1], inset = H * 0.008;
+    Q([pt(l + (s < 0 ? inset : 0), pz1 - inset, T * 0.6 * s), pt(r - (s > 0 ? inset : 0), pz1 - inset, T * 0.6 * s), pt(r - (s > 0 ? inset : 0), pz0 + inset, T * 0.6 * s), pt(l + (s < 0 ? inset : 0), pz0 + inset, T * 0.6 * s)], gold, 1, 5, null, letterSkin('SOLENNE', gold, deep, s < 0));
+  }
+}
+// half of a gilt plate's lettering, `left` the left half: the word spread across both halves, cut at the seam
+function letterSkin(word, metal, ink, left) {
+  const key = 'plate|' + word + '|' + metal + '|' + (left ? 'l' : 'r');
+  let sk = skins.get(key);
+  if (sk || typeof document === 'undefined') return sk || null;
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = metal; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = shade(metal, 1.3); g.fillRect(0, 0, 256, 6);
+  g.translate(left ? 0 : -256, 0);
+  g.fillStyle = ink; g.font = 'bold 40px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  // spaced capitals, deco: each letter placed by hand across the 512 the two halves make
+  [...word].forEach((c, i) => g.fillText(c, 512 * (i + 0.5) / word.length, 35));
+  sk = { key, img: cv };
+  skins.set(key, sk);
+  return sk;
+}
+function threshold(at, d, half, sill, metal, Q, eye) {
+  const M = 1 / TILE_M, y0 = d.plane - 0.1 * M, y1 = d.plane + 0.08 * M, z1 = sill + 0.022 * M;
+  const pt = (f, z, o) => at(-half + 2 * half * f, (y0 + y1) / 2 + (o || 0), z);
+  boxer(pt, seesFrom(eye), Q)(0, 1, sill, z1, metal, 3, (y1 - y0) / 2);
 }
 
 // a colour as a warm-neutral grey of its own brightness, scaled by k

@@ -51,12 +51,13 @@ export default async function regress({ run, check, getPlayer }) {
   // is nowhere near this file. Leaving this one behind cost 18 reds across
   // prologue, swimming, tablet, trucking, voidwalking and yacht (every suite that
   // sorts after "graffiti"), none of which mentions graffiti anywhere.
-  const backroom = { id: '__rg_room__', name: 'Back Room', flags: { is_interior: true }, exits: { south: street.id },
+  const backroom = { id: '__rg_room__', name: 'Back Room', flags: { is_interior: true, graffiti: true }, exits: { south: street.id },
     players: new Set(), enemies: new Set(), npcs: new Set() };
   world.zones.set(backroom.id, backroom);
   const inner = wallsNear(backroom);
   check('an interior offers its own wall', inner.length === 1 && inner[0].id === backroom.id, JSON.stringify(inner));
   check('the interior wall is pickable with no word', pickWall(inner, '')?.wall?.id === backroom.id);
+  check('an interior without flags.graffiti offers no wall', wallsNear({ id: 'x2', flags: { is_interior: true } }).length === 0);
   check("an interior doesn't also offer the street outside", !inner.some(w => w.id === street.id));
 
   // --- ROOM: where on a room's wall, and what the Stage is sent -------------

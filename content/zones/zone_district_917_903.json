@@ -8,6 +8,13 @@
     "south": "zone_district_917_904"
   },
   "flags": {
+    "alley_gap": {
+      "amt": 0.9,
+      "x0": 0.325,
+      "x1": 0.572,
+      "y0": -0.42,
+      "y1": -0.04
+    },
     "building_name": "Hostel Takeover",
     "building_type": "hostel",
     "district": "yards",

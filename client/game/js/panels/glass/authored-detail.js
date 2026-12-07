@@ -12,6 +12,7 @@ import {
   rgb, signLabel, tagHandFor, tagWordFor, texCanvas, wallSpanAt,
 } from '../windshield.js';
 import { DETAIL_SCHEMA } from '../../../../shared/building-model-schema.js';
+import { paintFlash } from '../../../../shared/flash-sheets.js';
 
 const _neonArtTex = new Map();
 // Which frame of an artwork's `seq` is showing at `now`, or -1 for a sign with no flasher. `phase`
@@ -88,6 +89,23 @@ function neonArtCached(name, lit, frame) {
   if (art._noWord == null) art._noWord = !art.runs.some((r) => r.word);
   return neonArtTex(name, lit, frame, true);
 }
+// A flash picture, baked once per seed, shape, panes and light, and kept. The aspect is rounded so
+// one tile's window doesn't bake a new texture as fh and h settle.
+const _flashTex = new Map();
+function flashTex(seed, aspect, panes, lit, damp, dots) {
+  const a = Math.round(clamp(aspect, 0.05, 20) * 20) / 20;
+  const key = `${seed}|${a}|${panes}|${lit}|${damp}|${dots}`;
+  let c = _flashTex.get(key);
+  if (c) return c;
+  const H = a < 1 ? 768 : Math.round(768 / a), W = Math.max(48, Math.round(H * a));
+  c = texCanvas(W, H);
+  const g = c.getContext(String.fromCharCode(50, 100));
+  if (!g) return null;
+  paintFlash(g, W, H, { seed: seed | 0, lit: !!lit, panes, damp: damp == null ? 0.3 : damp, dots: dots == null ? 0.14 : dots, glass: !lit });
+  c._lit = lit ? 1 : 0;
+  _flashTex.set(key, c);
+  return c;
+}
 function neonScriptFont(px) { return `${Math.round(px)}px Sacramento,"Segoe Script","Brush Script MT",cursive`; }
 // Unlit glass: the tube's colour washed `k` of the way toward a pale grey.
 function neonGlass(hex, k) {
@@ -114,6 +132,28 @@ export const AUTHORED_DETAIL = {
     const tex = neonArtCached(d.art, lit, lit && art ? neonArtFrame(art, c.now || 0, (c.seed % 997) * 7) : -1);
     if (!tex) return;
     const yT = y + out * SIGN_BOARD_OUT * 0.6;
+    const pts = [[c.lx - half, yT, z + hh], [c.lx + half, yT, z + hh], [c.lx + half, yT, z - hh], [c.lx - half, yT, z - hh]];
+    const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, z2); });
+    if (w.every((q) => q.f > 0.065)) emitSurfaceText(c.ctx, c.cam, w, tex, false, c.alpha, DETAIL_LIFT * 2, false, FACE_EPS * 2);
+  },
+
+  // ── `flashWindow`: A WINDOW PAPERED WITH TATTOO FLASH ────────────────────────────────────────
+  //
+  // A windowBay's frame with a picture behind the glass instead of a flat sheet: cards of designs
+  // pinned edge to edge (client/shared/flash-sheets.js, which ROOM papers the inside of the same
+  // wall with). Backlit and emissive after dark, dim behind daylight glass by day. The glazing
+  // bars are painted into the picture, because a mullion quad and a decal on the same plane fight
+  // over depth, and the decal is pulled toward the eye and always wins.
+  // `seed` picks the cards (the tile's by default), `panes` the bars stacked up it, `damp` how
+  // far the oldest cards at the foot have gone brown, `dots` the share with a red dot.
+  flashWindow: (c, d) => {
+    AUTHORED_DETAIL.windowBay(c, { ...d, bars: 0, transom: 0, door: 0, glass: '#1a1412', glow: '#4a2c1a' });
+    const half = c.V(d.half), hh = c.V(d.hh), z = c.V(d.z), y = faceY(c.ly), out = c.ly < 0 ? -1 : 1;
+    if (!(half > 0) || !(hh > 0)) return;
+    const lit = powerNight(c.night) ? 1 : 0;
+    const tex = flashTex(d.seed != null ? d.seed : c.seed, half / hh, d.panes == null ? 4 : d.panes, lit, d.damp, d.dots);
+    if (!tex) return;
+    const yT = y + out * FACE_EPS * 3;
     const pts = [[c.lx - half, yT, z + hh], [c.lx + half, yT, z + hh], [c.lx + half, yT, z - hh], [c.lx - half, yT, z - hh]];
     const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, z2); });
     if (w.every((q) => q.f > 0.065)) emitSurfaceText(c.ctx, c.cam, w, tex, false, c.alpha, DETAIL_LIFT * 2, false, FACE_EPS * 2);

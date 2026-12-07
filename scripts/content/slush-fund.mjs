@@ -299,12 +299,8 @@ const GROUND = [
     'Rough grass along the west wall of Golden Goose Gardens, trodden into a path by the crowd coming across from Kerbstone Row. The wall is blank brick, tall enough to cut off the wind.'],
   [913, 917, 'Grasslands', null,
     'Scrub and thin trees against the Gardens\' west wall, where ICE is painted in letters a storey high. A path worn through the scrub leads round to the yard at the back.'],
-  [914, 918, 'The Yard', 'gravel',
-    'The yard behind the Gardens\' west stand: gravel and puddles, with the ice plant\'s condenser fans roaring on the roof above. Sacks of rock salt are stacked under a tarp against the wall.'],
-  [915, 918, 'The Yard', 'gravel',
-    'The yard under the south gable of the Gardens\' hall. The resurfacer\'s roller door opens onto it, and the scrapings are tipped in a heap against the wall: grey, crusted, and never quite melted. The staff call the heap the nest egg.'],
-  [916, 918, 'The Yard', 'gravel',
-    'The east end of the yard behind Golden Goose Gardens. A square of bare concrete where a booth stood on a plinth until they moved it through the wall; the anchor bolts are still in it, sawn off flush. Team coaches back in here.'],
+  // ⚠ THE YARD (914-916,918 here) IS the-works.mjs's SINCE 2026-12-05. The works stand across it now,
+  // and the Frosthouse's mains cross it, so that script writes its prose and its exits.
 ];
 for (const [x, y, name, terrain, description] of GROUND) {
   const id = idFor(x, y), prev = store.get('zones', id);

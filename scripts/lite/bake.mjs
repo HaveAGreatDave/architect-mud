@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { loadWindshield } from '../shapes/dom-stub.mjs';
+import { neighbourAO } from './neighbour-ao.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
 const OUT = new URL('client/game/assets/lite/', ROOT);
@@ -53,6 +54,7 @@ export async function bakeLite({ log = () => {} } = {}) {
     });
     const stats = { tiles: 0, faces: 0, verts: 0, decals: 0, sprites: 0, strokes: 0, dropped: {} };
     const chunks = new Map();
+    const solids = [];
     const keys = Object.keys(world.cells).map((k) => k.split(',').map(Number))
       .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
     for (const [wx, wy] of keys) {
@@ -153,8 +155,16 @@ export async function bakeLite({ log = () => {} } = {}) {
       for (const f of faces) stats.verts += f.p.length;
       for (const n of ['n0', 'n1']) { stats.decals += recs[n].d.length; stats.sprites += recs[n].sp.length; if (Array.isArray(recs[n].st)) stats.strokes += recs[n].st.length; }
       ch.tiles.push({ x: wx, y: wy, key: meshParamsOf(it), bt: c.bt, bn: c.bn, an, faces, recs });
+      let solid = null;
+      try { solid = ws.modelSolid(cell.m, cell.seed, cell.fh, cell.h); } catch { solid = null; }
+      solids.push({ wx, wy, faces, solid });
     }
     ws.signArgsTap(null);
+    // The neighbours' occlusion, now every building is known (neighbour-ao.mjs).
+    const t1 = Date.now();
+    const lit = neighbourAO(solids);
+    for (const ch of chunks.values()) for (const t of ch.tiles) { const f = lit.get(t.x + ',' + t.y); if (f) t.faces = f; }
+    stats.neighbourMs = Date.now() - t1;
     const files = new Map();
     for (const ch of chunks.values()) {
       const bin = encodeChunk({ cx: ch.cx, cy: ch.cy, tiles: ch.tiles, arts: ch.arts });
@@ -206,7 +216,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   writeFileSync(new URL('index.json', OUT), idxJson);
   const kb = (n) => (n / 1024).toFixed(0) + ' KB';
   console.log(`lite:bake: ${stats.tiles} buildings in ${files.size} chunks, ${stats.faces} faces, ${stats.verts} vertices, `
-    + `${stats.decals} signs, ${stats.sprites} lights, ${stats.strokes} strokes, ${stats.animated || 0} animated. ${kb(raw)} raw, ${kb(br)} brotli. ${ms} ms.`);
+    + `neighbour AO ${stats.neighbourMs} ms, ${stats.decals} signs, ${stats.sprites} lights, ${stats.strokes} strokes, ${stats.animated || 0} animated. ${kb(raw)} raw, ${kb(br)} brotli. ${ms} ms.`);
   const drop = Object.entries(stats.dropped).sort((a, b) => b[1] - a[1]);
   if (drop.length) console.log('  artwork with no recipe, left out: ' + drop.map(([k, v]) => `${k} ${v}`).join(', '));
   process.exit(0);

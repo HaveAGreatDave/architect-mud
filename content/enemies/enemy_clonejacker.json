@@ -87,10 +87,11 @@
     }
   ],
   "death_message": "The clonejacker drops what they lifted and folds over the pile, wheezing.",
-  "description": "A twitchy opportunist in a stolen vat-tech coat two sizes too big, pockets bulging with other people’s starter kits. Loiters by the birth-doors the way a gull works a fry stand.",
+  "description": "A masked opportunist in a patched duster, a rucksack full of other people’s starter kits and a hot soldering iron for the birth tags. Loiters by the birth-doors the way a gull works a fry stand.",
   "dodge": 0,
   "faction": null,
   "flags": {
+    "attack_sfx": "electric",
     "attacks_npcs": false,
     "battle_cries": [
       "\"Fresh one! Hold still, this is just a tax.\"",

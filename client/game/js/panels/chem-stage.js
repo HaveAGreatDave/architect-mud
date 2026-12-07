@@ -22,6 +22,8 @@
 // closing the 2-D bench doesn't: the server's pending cook just runs out.
 
 import { createRoomRenderer } from './gl/room.js';
+import { hostGL } from './gl/core/host.js';
+import { presentTarget } from './gl/core/present.js';
 import { buildRoom, paintRoomTexture, ROOM_RUG } from './gl/room-mesh.js';
 import { roomLayout, roomSpecOf, layRows, facing } from '../../../shared/room-layout.js';
 import { createBatch, lin } from './gl/ballpark-mesh.js';
@@ -81,9 +83,14 @@ function shotOf(stage, B) {
 // ── the view: a renderer of our own, or the room's ───────────────────────────────────────────────────
 // Both answer build(stage) (the bench with that stage's tools out, or as it is for null), frame(v) (one
 // picture: { cam, props, glass, halos, glows, lamps }), project(point, w, h) and dispose().
+// ⚠ ON GLASS'S CONTEXT WHEN THERE IS ONE (gl-core.md phase 6): GLASS is paused behind the bench, so the bench draws on
+// its context into a target and puts that on `canvas` (core/present.js), and no second context is made.
 function ownView(canvas, grade) {
-  const R = createRoomRenderer(canvas, { phone: matchMedia('(pointer: coarse)').matches });
+  const phone = matchMedia('(pointer: coarse)').matches, lend = hostGL();
+  const size = () => { const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1); return [Math.max(1, Math.round(canvas.clientWidth * dpr)), Math.max(1, Math.round(canvas.clientHeight * dpr))]; };
+  const R = (lend && createRoomRenderer(canvas, { phone, gl: lend, size })) || createRoomRenderer(canvas, { phone });
   if (!R) return null;
+  const handed = !!R.gl;
   const textures = new Map(), paint = (key) => { let c = textures.get(key); if (!c) { c = paintRoomTexture(document, key, key === ROOM_RUG ? 7 : 1); textures.set(key, c); } return c; };
   return {
     hosted: false, canvas,
@@ -96,7 +103,7 @@ function ownView(canvas, grade) {
     },
     frame(v) {
       R.setProps(v.props); R.setPropsGlass(v.glass); R.setStageHalos(v.halos); R.setGlows(v.glows);
-      R.render(v.cam, { lamps: v.lamps, lampOn: true, lampLevel: 0.78, day: 0, sky: [0.6, 0.7, 0.9], wins: [], annex: null });
+      if (R.render(v.cam, { lamps: v.lamps, lampOn: true, lampLevel: 0.78, day: 0, sky: [0.6, 0.7, 0.9], wins: [], annex: null }) && handed) presentTarget(R.gl, R.out, canvas);
     },
     project: (p, w, h) => R.project(p, w, h),
     dispose() { try { R.dispose(); } catch { /* the context may be gone already */ } },

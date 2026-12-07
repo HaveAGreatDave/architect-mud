@@ -1,0 +1,9 @@
+{
+  "a": "zone_slagworks_office",
+  "b": "zone_util_zone_slagworks_office",
+  "blocked": false,
+  "dir": "down",
+  "id": "conn_hf_slagworks_office_down",
+  "lockable": false,
+  "one_way": false
+}

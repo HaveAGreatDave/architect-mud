@@ -6,6 +6,7 @@
 import { GFX, FRAMES, MOVES, CUTS, ACTS, FACES, OPS, SEQ_FORMAT, timeline, timelineLength, checkSequence, checkShow, tokenPaths, listPaths, peoplePaths, passes, sequenceFromBsm, shotCamera, SHOW_KINDS, kindOf, showSkeleton, castToken, fill, resolveSet, partsOf } from '/client/shared/sequence.js';
 import { SET_PIECES } from '/client/game/js/panels/gl/set-mesh.js';
 import { createSequencePlayer } from '/client/game/js/panels/sequence-player.js';
+import { createSceneEditor } from '/scene.js';
 
 globalThis.__houseComic = true;
 
@@ -53,12 +54,51 @@ const overlay = (shown, ov) => new Proxy({}, {
   has: (t, k) => k in shown || k in ov(),
 });
 const showNow = () => S.docs.get(S.show);
-const touch = (doc) => { S.dirty.add(doc.id); status(); };
+const touch = (doc) => { S.dirty.add(doc.id); scene?.invalidate(); history.touched(doc.id); status(); };
 function status(text, cls = '') {
   const el = $('status');
   el.textContent = text ?? (S.dirty.size ? `${S.dirty.size} unsaved` : 'Saved');
   el.className = cls || (text ? '' : S.dirty.size ? 'dirty' : '');
 }
+// ── Undo ───────────────────────────────────────────────────────────────────────────────────────
+// Every tab's: a step is the documents a gesture changed, before and after, as JSON. A drag or a form
+// opens a step with checkpoint() and closes it with commit(); typing closes one after a pause.
+const history = (() => {
+  const H = { base: new Map(), open: new Map(), undo: [], redo: [], hold: false, timer: 0 };
+  const snap = (id) => { const d = S.docs.get(id); return d ? JSON.stringify(d) : null; };
+  function commit() {
+    clearTimeout(H.timer); H.hold = false;
+    if (!H.open.size) return;
+    const step = [...H.open].map(([id, before]) => ({ id, before, after: snap(id) })).filter((x) => x.before !== x.after);
+    H.open.clear();
+    for (const x of step) H.base.set(x.id, x.after);
+    if (step.length) { H.undo.push(step); if (H.undo.length > 200) H.undo.shift(); H.redo = []; }
+  }
+  const soon = () => { clearTimeout(H.timer); if (!H.hold) H.timer = setTimeout(commit, 700); };
+  function travel(from, to, which) {
+    commit();
+    const step = from.pop();
+    if (!step) { status(`Nothing to ${which}`); return; }
+    for (const x of step) {
+      const v = which === 'undo' ? x.before : x.after;
+      if (v == null) S.docs.delete(x.id); else S.docs.set(x.id, JSON.parse(v));
+      H.base.set(x.id, v);
+      S.dirty.add(x.id);
+    }
+    to.push(step);
+    scene?.reset();
+    goTab(S.tab);
+    status(`${which === 'undo' ? 'Undone' : 'Redone'}: ${step.map((x) => S.docs.get(x.id)?.name || x.id).join(', ')}`);
+  }
+  return {
+    baseline() { H.base = new Map([...S.docs.keys()].map((id) => [id, snap(id)])); },
+    touched(id) { if (!H.open.has(id)) H.open.set(id, H.base.has(id) ? H.base.get(id) : null); soon(); },
+    checkpoint() { commit(); H.hold = true; },
+    commit, soon,
+    undo: () => travel(H.undo, H.redo, 'undo'),
+    redo: () => travel(H.redo, H.undo, 'redo'),
+  };
+})();
 const uid = (seq) => { let n = seq.beats.length + 1; while (seq.beats.some((b) => b.id === `b${n}`)) n++; return `b${n}`; };
 
 // ── Form fields ────────────────────────────────────────────────────────────────────────────────
@@ -133,8 +173,11 @@ function ensurePlayer() {
     mode: 'clock', speak,
     onBeat: (it) => { paintNow(it.bi ?? it.i); },
     onEnd: () => { $('play').textContent = '▶'; },
+    onFrame: () => scene.frame(),
   });
   if (!player) { status('WebGL2 is needed for the preview', 'bad'); return null; }
+  scene.mount();
+  if (S.tab === 'set') sceneOn(true);
   player.start();
   return player;
 }
@@ -179,23 +222,30 @@ function refresh({ now = false } = {}) {
 function load() {
   const p = ensurePlayer();
   if (!p) return;
-  let seq = seqNow(), set = setNow();
-  if (S.tab === 'set' && set) seq = previewOfSet(set);
+  // the Scene tab: the set as the scene editor stages it (alone, or a sequence at one of its beats)
+  if (S.tab === 'set') {
+    if (!rawSet()) return;
+    const a = scene.loadArgs();
+    p.pause();
+    p.load(a);
+    p.seekBeat(a.beat);
+    return;
+  }
+  const seq = seqNow(), set = setNow();
   if (!seq || !set) return;
   p.pause();
-  p.load({ seq, set, cast: S.tab === 'set' ? setCast(seq) : castFor(seq), data: dataNow(), seed: 'studio' });
-  p.seekBeat(S.tab === 'set' ? 0 : S.beat);
+  p.load({ seq, set, cast: castFor(seq), data: dataNow(), seed: 'studio' });
+  p.seekBeat(S.beat);
   $('clock').textContent = fmt(p.time) + ' / ' + fmt(p.length);
   if (S.tab === 'sequence') queueThumbs();
 }
-// The set tab looks through the chosen camera, with somebody on each mark.
-function previewOfSet(set) {
-  const roles = {};
-  for (const k of Object.keys(set.marks || {})) roles[k] = { mark: k, label: k };
-  const cam = S.pick?.kind === 'camera' ? S.pick.id : Object.keys(set.cameras || {})[0];
-  return { id: 'preview', roles, beats: [{ id: 'b1', hold: 9999, shot: { cam, frame: 'full' } }] };
+// The Scene tab's picture is the scene editor's: its own camera, and an inset through the picked one.
+function sceneOn(on) {
+  if (!player) return;
+  player.setView(on ? scene.playerView : null);
+  player.setPip(on ? scene.pipView : null, on ? scene.pip : null);
+  if (on) scene.open(); else scene.close();
 }
-const setCast = (seq) => Object.fromEntries(Object.keys(seq.roles).map((r) => [r, { id: `studio-${r}`, name: r }]));
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 let thumbTimer = 0;
@@ -265,11 +315,14 @@ function goTab(tab) {
   if (tab === 'show') $('inspector').hidden = true;
   if (tab === 'script' && !$('script-frame').src) $('script-frame').src = '/bsm-studio.html';
   $('board').hidden = tab !== 'sequence';
-  $('plan-wrap').hidden = tab !== 'set';
+  $('plan-wrap').hidden = tab !== 'set' || !scene.E.plan;
   $('transport').style.visibility = tab === 'sequence' ? '' : 'hidden';
   renderRail();
   if (tab === 'show') renderShow();
   if (tab === 'sequence') { S.sample = kindOf(showNow()).simulated ? momentFor(seqNow()) : S.sample; renderSample(); simulate().then(() => { renderBoard(); renderInspector(); refresh({ now: true }); }); }
+  sceneOn(tab === 'set');
+  $('scene-side').hidden = tab !== 'set';
+  $('scene-bar').hidden = tab !== 'set';
   if (tab === 'set') { renderSetInspector(); drawPlan(); refresh({ now: true }); }
 }
 function openShow(id) { S.show = id; S.slot = null; goTab('show'); }
@@ -286,6 +339,8 @@ function openSequence(id) {
   goTab('sequence');
 }
 function openSet(id) { S.set = id; S.pick = null; goTab('set'); }
+// the Sequence tab's way in: the stage as this sequence has it at this beat
+function openScene(seqId, beat) { const q = S.docs.get(seqId); if (!q?.set) return; S.set = q.set; S.pick = null; scene.stageAt(seqId, beat); goTab('set'); }
 
 // ── New documents ──────────────────────────────────────────────────────────────────────────────
 function addDoc(doc) { S.docs.set(doc.id, doc); touch(doc); return doc; }
@@ -412,11 +467,13 @@ function renderBoard() {
     // a beat whose conditions fail this game is greyed, and a line it can't fill the same
     const live = !!timeline({ beats: [b] }, dataNow(), { cast: castFor(seq), seed: 'studio' }).length;
     board.append(h('div', { class: `beat${i === S.beat ? ' on' : ''}${live ? '' : ' off'}${b.if?.length ? ' if' : ''}`, title: live ? '' : 'Left out of this game', dataset: { i: String(i) }, onclick: () => selectBeat(i) }, c,
-      h('div', { class: 'cap' }, `${i + 1}. ${beatCaption(b)}`),
+      h('div', { class: 'cap' }, `${i + 1}. ${beatCaption(b)}`, b.dress?.length ? h('span', { class: 'dressed', title: dressSummary(b) }, ' ◆') : null),
       h('div', { class: 'line', title: (b.say?.lines || []).join('\n') }, b.say?.lines?.[0] ? `${b.say.role ? `${seq.roles?.[b.say.role]?.label || b.say.role}: ` : ''}${b.say.lines[0]}` : `Silent, ${b.hold || 3}s`)));
   });
   board.append(h('button', { class: 'beat add', title: 'Add a beat after the last one', onclick: () => addBeat() }, '+'));
 }
+// what a beat does to the stage, in the script's own words
+const dressSummary = (b) => (b.dress || []).map((c) => (c.scene ? `SCENE ${c.scene}${c.time ? ` ${c.time}` : ''}${c.weather ? ` ${c.weather}` : ''}` : c.prop ? `PROP ${c.prop.id} ${c.prop.kind}${typeof c.prop.at === 'string' ? ` at ${c.prop.at}` : ''}${c.prop.keep ? ' KEEP' : ''}` : `STRIKE ${c.strike}`)).join('\n');
 function selectBeat(i) {
   S.beat = i;
   document.querySelectorAll('.beat').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
@@ -471,6 +528,11 @@ function renderInspector() {
 
     box.append(h('div', { class: 'group' }, h('h4', {}, 'People'),
       Object.keys(seq.roles || {}).map((r) => h('div', { class: 'two' }, field(seq.roles[r].label || r, selectInput(b.act = b.act || {}, r, Object.entries(ACTS), after, seq)), field('Face', faceInput(b, r, after, seq))))));
+
+    box.append(h('div', { class: 'group' }, h('h4', {}, 'Stage'),
+      b.dress?.length ? h('pre', { class: 'dress-lines' }, dressSummary(b)) : h('p', { class: 'hint' }, 'This beat leaves the stage as it was.'),
+      h('div', { class: 'row-actions' }, h('button', { title: 'Dress the stage at this beat in the Scene tab: environment, props, where they stand', onclick: () => openScene(seq.id, S.beat) }, 'Dress it in the Scene tab'),
+        b.dress?.length ? h('button', { title: 'Take this beat\'s changes out', onclick: () => { history.checkpoint(); delete b.dress; touch(seq); history.commit(); renderBoard(); renderInspector(); refresh(); } }, 'Clear') : null)));
 
     box.append(h('div', { class: 'group' }, h('h4', {}, 'Set\'s screen'),
       h('div', { class: 'two' }, field('Shows', selectInput(b, 'wall', [['', 'As before'], ['brand', 'Title'], ['feed', 'The live programme'], ['list', 'A list']], () => { after(); renderInspector(); }, seq)), field('Title', textInput(b, 'wallText', after, seq))),
@@ -584,9 +646,10 @@ function planEvents() {
     if (!set) return;
     const [x, y] = point(e), hit = hitPlan(set, x, y);
     S.pick = hit ? { kind: hit.kind, id: hit.id } : null;
+    scene.fromPlan();
     drag = hit;
     if (!hit?.ref) drag = null;
-    if (drag) c.setPointerCapture(e.pointerId);
+    if (drag) { c.setPointerCapture(e.pointerId); history.checkpoint(); }
     drawPlan(); renderSetInspector();
     if (hit?.kind === 'camera') refresh({ now: true });
   });
@@ -594,9 +657,9 @@ function planEvents() {
     if (!drag) return;
     const set = setNow(), f = planFrame(set), [x, y] = point(e), snap = (n) => Math.round(n * 20) / 20;
     drag.ref.at = [snap(f.u(x)), snap(f.v(y))];
-    touch(rawSet()); drawPlan(); refresh();
+    touch(rawSet()); drawPlan(); player?.restage(setNow());
   });
-  c.addEventListener('pointerup', () => { drag = null; renderSetInspector(); });
+  c.addEventListener('pointerup', () => { if (drag) history.commit(); drag = null; renderSetInspector(); refresh(); });
 }
 function renderSetInspector() {
   const set = rawSet(), view = setNow(), box = $('inspector');
@@ -604,8 +667,9 @@ function renderSetInspector() {
   if (!set) return;
   const after = () => { drawPlan(); refresh(); };
   const redo = () => { touch(set); renderSetInspector(); after(); };
-  const skin = !!set.base, pick = S.pick;
-  if (pick) {
+  const skin = !!set.base;
+  const handled = scene.inspectorTop(box), pick = handled ? null : S.pick;
+  if (pick && ['piece', 'mark', 'camera'].includes(pick.kind)) {
     const g = h('div', { class: 'group' }), obj = editable(pick.kind, pick.id);
     if (pick.kind === 'piece') {
       const vp = view.pieces[pick.id], row = SET_PIECES[vp?.type], nBase = view.pieces.length - (set.pieces || []).length, own = !skin || pick.id >= nBase;
@@ -718,6 +782,15 @@ async function importFile(file) {
   status(`${docs.length} imported. Save to keep them.`);
 }
 
+// ── The scene editor (scene.js): the Scene tab's picture, outliner, library and dressing ─────────
+const scene = createSceneEditor({
+  S, h, $, field, docsOf, editable, rawSet, setNow, castFor, dataNow, status,
+  touch, player: () => player, refresh, drawPlan, renderInspector: () => renderSetInspector(),
+  checkpoint: () => history.checkpoint(), commit: () => history.commit(), commitSoon: () => history.soon(),
+  // a beat's dressing changed from the Scene tab: the storyboard's markers follow when it's next drawn
+  dressChanged: () => {},
+});
+
 // ── Boot ───────────────────────────────────────────────────────────────────────────────────────
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => goTab(b.dataset.tab));
 $('save').addEventListener('click', save);
@@ -735,7 +808,11 @@ $('sample').addEventListener('change', (e) => { S.sample = e.target.value; reDat
 $('reroll').addEventListener('click', () => { S.seed = (S.seed % 9999) + 1; status(`Game ${S.seed}`); reData(); });
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); return; }
-  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || S.tab !== 'sequence') return;
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || S.tab === 'script';
+  if (!typing && (e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); if (e.shiftKey) history.redo(); else history.undo(); return; }
+  if (!typing && (e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); history.redo(); return; }
+  if (!typing && scene.keydown(e)) { e.preventDefault(); return; }
+  if (typing || S.tab !== 'sequence') return;
   if (e.key === ' ') { e.preventDefault(); $('play').click(); }
   if (e.key === 'ArrowLeft') $('prev').click();
   if (e.key === 'ArrowRight') $('next').click();
@@ -745,9 +822,10 @@ planEvents();
 
 const [docs, npcs, bcs, scripts] = await Promise.all(['/api/docs', '/api/npcs', '/api/broadcasts', '/api/scripts'].map((u) => fetch(u).then((r) => r.json())));
 for (const d of docs.docs) S.docs.set(d.id, d);
+history.baseline();
 S.npcs = npcs.npcs; S.broadcasts = bcs.broadcasts; S.scripts = scripts.scripts;
 const first = docsOf('show')[0];
 if (first) S.show = first.id;
 goTab('show');
 status();
-window.__studio = { S, get player() { return player; }, timeline, timelineLength };
+window.__studio = { S, get player() { return player; }, scene, history, timeline, timelineLength };

@@ -39,7 +39,7 @@ import { createSpotShadows, SPOT_SHADOW_GLSL } from './spotshadow.js';
 import { createDepthSSAO, ssaoConstants } from './ssao.js';
 import { createBroadcastPass } from './broadcast.js';
 import { makeVertexStream } from './stream.js';
-import { declareProgram, prewarmPrograms, prewarmDone, takeWarm } from './programs.js';
+import { declareProgram, prewarmPrograms, prewarmDone, buildProgram, warmThrowaway } from './core/program.js';
 import { createPlayerSet, buildBody, POSES, mirrorPose, lookOf, faceFor, kitCell, SKIN_STRIDE, PLAYER_LODS, rigBuildOf, hex as hexLin, batOf, batProfile } from './ballplayer-mesh.js';
 import { gen1Of, GEN1_ORDERS } from '../../../../shared/deadball-gen1.js';
 import { solvePose, boneFrames, bindFrames, skinRows, BONES, FRAME_FLOATS, scalePose } from '../diamond/rig.js';
@@ -80,6 +80,7 @@ import { PARK_TIERS, dealFans } from '../diamond/quality.js';
 import { boothLayout, buildBooth, paintBoothTexture } from './booth-mesh.js';
 import { timeMethods } from './core/timer.js';
 import { ACES_GLSL, OETF_GLSL } from './core/glsl/tone.js';
+import { watchLoss } from './core/lost.js';
 
 const FACE = '"Arial Narrow", "Roboto Condensed", Arial, sans-serif';
 
@@ -1179,10 +1180,10 @@ function contextOf(canvas, opts = {}) {
 // compiling (programs.js, with KHR_parallel_shader_compile) and returns `done()`, polled until true,
 // and only then createBallparkRenderer. True at once without the extension, as there's nothing to poll.
 export function prepareBallpark(canvas, opts = {}) {
-  const gl = contextOf(canvas, opts);
+  const gl = opts.gl || contextOf(canvas, opts);
   if (!gl) return () => true;   // createBallparkRenderer finds none either, and the view draws in 2-D
   prewarmPrograms(gl, 'park');
-  return () => prewarmDone(gl);
+  return () => prewarmDone(gl, 'park');
 }
 
 // THE WARM-UP: the park's programs compiled in a throwaway context while the game's open is still on
@@ -1194,27 +1195,25 @@ const WARM_POLL_MS = 500, WARM_GIVE_UP_MS = 5 * 60 * 1000;
 let warming = null;
 export function warmBallpark(doc = globalThis.document) {
   if (!warming) fanBakeAsync();
-  return (warming ??= new Promise((done) => {
+  return (warming ??= warmThrowaway(() => {
     const canvas = doc?.createElement?.('canvas');
-    if (!canvas) { done(false); return; }
+    if (!canvas) return null;
     canvas.width = canvas.height = 1;
-    const gl = contextOf(canvas);
-    if (!gl || !prewarmPrograms(gl, 'park')) { done(false); return; }
-    const t0 = performance.now();
-    const finish = (ok) => { gl.getExtension('WEBGL_lose_context')?.loseContext(); done(ok); };
-    const poll = () => {
-      if (gl.isContextLost()) { done(false); return; }
-      if (prewarmDone(gl)) { finish(true); return; }
-      if (performance.now() - t0 > WARM_GIVE_UP_MS) { finish(false); return; }
-      setTimeout(poll, WARM_POLL_MS);
-    };
-    setTimeout(poll, WARM_POLL_MS);
-  }));
+    return contextOf(canvas);
+  }, 'park', { pollMs: WARM_POLL_MS, giveUpMs: WARM_GIVE_UP_MS }));
 }
 
+// ⚠ ON A CONTEXT IT'S HANDED (gl-core.md phase 6, the TV feed). `opts.gl` is another renderer's WebGL2 context (GLASS's):
+// the park builds its programs and buffers on that and makes none of its own, and `canvas` may be null. `opts.out`, or
+// `api.setOut(t)` later, is a core/target.js target the frame is drawn into instead of the canvas; its size is the
+// frame's. With neither, it's the park on its own canvas, as it always was.
 export function createBallparkRenderer(canvas, opts = {}) {
-  const doc = canvas.ownerDocument;
-  const gl = contextOf(canvas, opts);
+  const gl = opts.gl || contextOf(canvas, opts);
+  const doc = opts.doc || canvas?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  const host = canvas || gl?.canvas;
+  let out = opts.out || null;
+  const outFbo = () => (out ? out.fbo : null);
+  const outW = () => (out ? out.w : canvas.width), outH = () => (out ? out.h : canvas.height);
   if (!gl) return null;
   try { return build(); } catch (err) { console.warn('[ballpark] GLASS 2 park unavailable, drawing in 2-D:', err && err.message); return null; }
 
@@ -1231,17 +1230,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
     const ssao = createDepthSSAO(gl);
     const bc = createBroadcastPass(gl);
     const prog = (vs, fs) => {
-      let p = takeWarm(gl, vs, fs);
-      if (!p) {
-        p = gl.createProgram();
-        for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-          const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
-          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error('ballpark shader: ' + gl.getShaderInfoLog(sh));
-          gl.attachShader(p, sh); gl.deleteShader(sh);
-        }
-        gl.linkProgram(p);
-      }
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('ballpark link: ' + gl.getProgramInfoLog(p));
+      const p = buildProgram(gl, vs, fs, { shader: (t, log) => 'ballpark shader: ' + log, link: (log) => 'ballpark link: ' + log });
       const u = {};
       return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) };
     };
@@ -2462,7 +2451,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
     };
 
     let lost = false;
-    canvas.addEventListener?.('webglcontextlost', (e) => { e.preventDefault(); lost = true; api.lost = true; });
+    const loss = watchLoss(host, { name: 'ballpark', onLost: () => { lost = true; api.lost = true; } });   // core/lost.js
     const stats = { tris: 0, draws: 0, ms: 0 };
 
     function lights(P, eye) {
@@ -2494,7 +2483,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
       const inRoom = !!room && ro.room !== false;
       cutOn = inRoom ? 1 : 0;
       const t0 = (typeof performance !== 'undefined' ? performance.now() : 0);
-      const w = canvas.width, h = canvas.height;
+      const w = outW(), h = outH();
       if (!(w > 0 && h > 0)) return false;
       // the street camera stands on this venue's own crossing
       if (shot === 'street' && streetCam) shot = { ...streetCam, shadow: [[streetCam.at[0], 0, streetCam.at[2] - 30], 140] };
@@ -2907,14 +2896,14 @@ export function createBallparkRenderer(canvas, opts = {}) {
         scene: res.scene, bloom: res.bloom, depth: D ? D.tex : null, ao, w, h, near: M.near, far: M.far,
         focus: Math.hypot(M.at[0] - M.eye[0], M.at[1] - M.eye[1], M.at[2] - M.eye[2]), dof: M.dof || 0, taps: q.dof,
         exposure: exposureOf(q), bloomK: q.bloom, aoK: q.aoK ?? 0.75, grade: q.grade, tube: q.tube, seed: 3.7, look: q.light !== 0 && q.light !== false,
-        ink: inkTex ? { tex: inkTex, fade: pInk.fade, col: pInk.col } : null,
+        ink: inkTex ? { tex: inkTex, fade: pInk.fade, col: pInk.col } : null, out: outFbo(),
       })) {
         stats.tris = Math.round(tris); stats.draws = draws + 2;
         stats.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
         return true;
       }
       // no broadcast pass: the plain curve
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo());
       gl.viewport(0, 0, w, h);
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(FINAL.p);
@@ -2942,14 +2931,16 @@ export function createBallparkRenderer(canvas, opts = {}) {
         dropCity();
         dropCrowd(homeCrowd); if (fullCrowd) dropCrowd(fullCrowd);
         dropFan(gl, fanGpu.far); dropFan(gl, fanGpu.near);
-        dropRoom(); if (tvFbo) gl.deleteFramebuffer(tvFbo);
+        dropRoom(); if (tvFbo) gl.deleteFramebuffer(tvFbo); if (readFbo) gl.deleteFramebuffer(readFbo);
         if (dress) for (const d of [...dress.opaque, dress.trophy, dress.table]) { gl.deleteVertexArray(d.vao); gl.deleteBuffer(d.st.buf); }
         gl.deleteVertexArray(cupDraw.vao); gl.deleteBuffer(cupDraw.st.buf);
         for (const body of bodies.values()) dropBody(body);
         bodies.clear();
         palette.dispose();
         hdr.dispose();
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        // ⚠ NEVER ON A CONTEXT IT WAS HANDED: losing it would take the host (GLASS) down with the park
+        loss.dispose();
+        if (!opts.gl) gl.getExtension('WEBGL_lose_context')?.loseContext();
       } catch { /* a lost context has nothing left to free */ }
       lost = true; api.lost = true;
     }
@@ -3034,39 +3025,61 @@ export function createBallparkRenderer(canvas, opts = {}) {
       tvShot = true;
       return true;
     }
+    // the broadcast's graphics (a canvas) laid over the suite's screen; leaves the screen's framebuffer bound
+    function overTv(overlay) {
+      if (!(overlay && overlay.width > 1)) return;
+      if (!overTex) {
+        overTex = gl.createTexture();
+        gl.bindTexture(T2, overTex);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(T2, k, v);
+      }
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, overTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(T2, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, overlay);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, tvFbo);
+      gl.viewport(0, 0, TV_W, TV_H);
+      gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(OVER.p); gl.uniform1i(OVER.u('uOver'), 0);
+      gl.bindVertexArray(emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    }
+    // setTvTexture(tex, w, h, overlay): a picture already on this context (another park drawing into a core/target.js
+    // target on it, gl-core.md phase 6) blitted onto the suite's screen on the GPU, its graphics over it: the rerun on a
+    // box's screen, with no copy through a 2-D canvas (stands.js rerunOnScreen). False when it can't.
+    let readFbo = null;
+    function setTvTexture(tex, w, h, overlay = null) {
+      if (!room || lost || !tvFbo || !tex || !(w > 0 && h > 0)) return false;
+      readFbo ??= gl.createFramebuffer();
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFbo);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, tex, 0);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, tvFbo);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, TV_W, TV_H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      overTv(overlay);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      tvShot = true;
+      return true;
+    }
     // renderTv(shot, overlay): `overlay` a canvas of the broadcast's graphics (the score bug, the
     // intro), stretched over the picture on the screen
     function renderTv(shot, overlay = null) {
       if (!room || lost || !render(shot, { room: false })) return false;
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, outFbo());
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, tvFbo);
-      gl.blitFramebuffer(0, 0, canvas.width, canvas.height, 0, 0, TV_W, TV_H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.blitFramebuffer(0, 0, outW(), outH(), 0, 0, TV_W, TV_H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-      if (overlay && overlay.width > 1) {
-        if (!overTex) {
-          overTex = gl.createTexture();
-          gl.bindTexture(T2, overTex);
-          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(T2, k, v);
-        }
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, overTex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-        gl.texImage2D(T2, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, overlay);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, tvFbo);
-        gl.viewport(0, 0, TV_W, TV_H);
-        gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
-        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        gl.useProgram(OVER.p); gl.uniform1i(OVER.u('uOver'), 0);
-        gl.bindVertexArray(emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.disable(gl.BLEND); gl.depthMask(true);
-      }
+      overTv(overlay);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       tvShot = true;
       return true;
     }
 
     const api = {
-      kind: 'gl', lost: false, seatFor,
+      kind: 'gl', lost: false, seatFor, gl,
+      // the target the frame goes into (core/target.js), or null for the canvas
+      setOut: (t) => { out = t || null; }, get out() { return out; }, setTvTexture,
       // grade: 'arcade', 'broadcast' or 'none'; tube: the tube glass; and the full tier's keys
       // (diamond/quality.js): dpr, msaa, shadows (how many towers cast), ao (the occlusion's size
       // against the frame's), dof (the lens's taps), crowd (the share of the fans drawn), city (the

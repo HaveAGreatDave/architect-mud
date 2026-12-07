@@ -110,7 +110,8 @@ const PAL = {
 //                 panel has lifted, in metres
 //   marks         'sheen' is the chrome's two reflection bands, 'scuff' a worn plate's scratches
 //   cyan, amber   every small light; a dead one is the same part in the same place, unlit
-//   speed         how fast the strip runs, m/s, added to your own walk (about 1.7). Stopped from Worn down
+//   speed         how fast the strip runs, m/s, added to your own walk (about 1.7). Worn still runs, slowly;
+//                 stopped from Unmaintained down
 //   gateGone, bollardGone, bollardFlat  the share of posts missing or knocked over
 //   lean          how far a pole or post has gone over, in radians
 //   steam         how hard the vents go: more of it the less anybody is looking after them
@@ -128,7 +129,7 @@ export const LEVEL = Object.freeze([
     crown: [47, 124, 116], crownK: 1, tree: 'lit', deck: [185, 201, 214], junk: 0, weeds: 0, steam: 1.1 },
   { name: 'worn', top: [136, 140, 142], topMat: 'metal', slab: [58, 58, 56], panels: [[142, 147, 151], [128, 133, 138], [153, 152, 145]], panelMat: 'metal', hatch: [104, 108, 112], patch: 0, patches: null, gone: 0.08, door: 0.015, tilt: 0.02, marks: 'scuff',
     cap: [128, 132, 136], capMat: 'metal', lane: PAL.lane, guide: PAL.cyanDim, cyan: PAL.cyanDim, cyanMat: 'lit', amber: PAL.amberDim, amberMat: 'paint', edge: true, cracks: 0,
-    strip: [12, 30, 40], stripMat: 'paint', chevron: [32, 72, 86], chevronMat: 'paint', speed: 0,
+    strip: [12, 30, 40], stripMat: 'paint', chevron: [32, 72, 86], chevronMat: 'paint', speed: 0.9,
     gateGone: 0, bollardGone: 0.12, bollardFlat: 0, zebra: [176, 122, 16], zebraMat: 'lit', lamp: 'steady', lean: 0,
     crown: [107, 90, 52], crownK: 0.7, tree: 'wilted', deck: [142, 147, 151], junk: 0, weeds: 0, steam: 1.3 },
   { name: 'unmaintained', top: [112, 116, 120], topMat: 'metal', slab: [44, 46, 49], panels: [[118, 122, 127], [104, 108, 113], [129, 133, 137], [94, 98, 103]], panelMat: 'metal', hatch: [84, 88, 92], patch: 0, patches: null, gone: 0.3, door: 0, tilt: 0.05, marks: 'scuff',
@@ -170,7 +171,8 @@ function seamOf(at, rx, ry, rd) {
 //   run    { i, n }: the straight tile's place in its block of straight kit tiles
 //   cross  the block's crossing is on this tile, at CROSS_U
 //   bridge a footbridge crosses this tile, at BRIDGE_U: the last tile of a block of two or more,
-//          unless that tile is `nfb` (flags.no_footbridge), and then the block goes without
+//          unless that tile is `nfb` (flags.no_footbridge), and then the block goes without;
+//          a tile that is `fb` (flags.footbridge) takes it in place of the last tile
 //   span   'service', 'sky' or 'exec', an upper bridge crossing this tile (glass/street-kit-spans.js),
 //          or null
 //   seam   the sides whose walkway runs on to the tile edge, 'e' and so on
@@ -197,7 +199,11 @@ export function kitPlace(at, rx, ry, wide) {
     while (lo < KIT_RUN_MAX && same(at(rx - sx * (lo + 1), ry - sy * (lo + 1)))) lo++;
     while (hi < KIT_RUN_MAX && same(at(rx + sx * (hi + 1), ry + sy * (hi + 1)))) hi++;
     const run = { i: lo, n: lo + hi + 1 };
-    out = { axis, arms: rd, seam, inner, run, cross: paved && run.i === Math.floor((run.n - 1) / 2), bridge: paved && run.n >= 2 && run.i === run.n - 1 && !c.nfb,
+    // A tile flagged `footbridge` (`fb`) takes the block's bridge; otherwise its last tile does.
+    let pin = -1;
+    for (let k = -lo; k <= hi; k++) if (at(rx + sx * k, ry + sy * k)?.fb) { pin = lo + k; break; }
+    const bridgeHere = (pin >= 0 ? run.i === pin : run.i === run.n - 1) && !c.nfb;
+    out = { axis, arms: rd, seam, inner, run, cross: paved && run.i === Math.floor((run.n - 1) / 2), bridge: paved && run.n >= 2 && bridgeHere,
       span: spanOn(at, rx, ry, axis, run, inner), level: c.sc };
   } else if (!axis && rd.length) out = { axis: null, arms: rd, seam, inner: 0, run: null, cross: false, bridge: false, span: null, level: c.sc };
   PLACE.set(c, out);
@@ -246,7 +252,7 @@ export function kitMoves(P, near) {
 // strip's carry under the point, [vx, vy] in tiles a second, or null off a running strip. (lx, ly)
 // is the point in tiles from the tile centre; `seed` is the renderer's (wx * 73 + wy * 149), so a
 // rail somebody had away for scrap is the one that isn't drawn. A strip with no speed carries
-// nobody, which is the two worn levels.
+// nobody, which is Unmaintained.
 // `bollard` is true when the body touches a standing bollard (one knocked flat is stepped or driven over);
 // that needs `s0`, the tile centre's world coordinate along the street, as the build spaces them from it.
 export function kitFoot(P, lx, ly, seed, body = 0, s0 = null) {
@@ -713,7 +719,10 @@ export function drawStreetKit(o) {
     // kerb) and `fs` which way it faces, -1 or +1 across.
     const CAP = M(K.CAP_W), DR = M(0.2), DR_IN = M(0.1);
     const kerb = (x0, x1, y0, y1, ax, fs) => {
-      boxXY(x0, x1, y0, y1, 0, KERB_H + M(0.015), LV.cap, LV.capMat);
+      // ⚠ A hair proud of the slab across the street and a hair short of the tile's ends along it: flush,
+      // the cap's sides shared the walkway slab's planes and z-fought it down every kerb in the city.
+      const hx = ax ? -M(0.002) : M(0.002), hy = ax ? M(0.002) : -M(0.002);
+      boxXY(x0 - hx, x1 + hx, y0 - hy, y1 + hy, 0, KERB_H + M(0.015), LV.cap, LV.capMat);
       const zl0 = M(0.09), zl1 = M(0.14), zt = KERB_H + M(0.015);
       if (line) {
         // The edge the lane sees, at the top and the foot, and near to the edge the walkway sees.
@@ -982,8 +991,8 @@ export function drawStreetKit(o) {
         tree(u, v, s);
       }
       if (!far) for (const [u, vv] of vents(s)) {
-        box(u, vv, M(0.4), M(0.4), KERB_H, KERB_H + M(0.012), PAL.grate, 'paint');
-        rimAt(u, vv, M(0.4), M(0.4), KERB_H + M(0.012));
+        box(u, vv, M(0.4), M(0.4), KERB_H, KERB_H + M(0.013), PAL.grate, 'paint');
+        rimAt(u, vv, M(0.4), M(0.4), KERB_H + M(0.013));
         if (near) for (let k = -2; k <= 2; k++) box(u + M(k * 0.14), vv, M(0.025), M(0.34), KERB_H + M(0.012), KERB_H + M(0.018), PAL.slat, 'metal');
       }
     }
@@ -1044,7 +1053,7 @@ export function drawStreetKit(o) {
         // all round drew as a grey box that hid its own car and whoever was riding it. Four corner
         // posts with a cyan line down the two on the lane side, a ring beam every 2.5 m, glass on
         // the frontage side only, and a roof with a lit band under its edge.
-        for (const a of [-1, 1]) for (const b of [-1, 1]) box(ub + a * tl, v + b * tw, M(0.07), M(0.07), KERB_H, ztop - M(0.01), PAL.steel, 'metal');
+        for (const a of [-1, 1]) for (const b of [-1, 1]) box(ub + a * tl, v + b * tw, M(0.07), M(0.07), KERB_H, ztop + M(0.1), PAL.steel, 'metal');   // into the roof: topped at the band, they z-fought it
         for (const a of [-1, 1]) box(ub + a * tl, v - s * (tw + M(0.075)), M(0.02), M(0.008), KERB_H + M(0.3), ztop - M(0.1), PAL.cyan, 'lit');
         // ⚠ NO BEAM ACROSS A DOOR. The ring beams on the door side (both sides of a seam tower) skip the two
         // doorways, at the foot and at the deck, so nobody steps under a bar at shin height on the way in.
@@ -1061,10 +1070,10 @@ export function drawStreetKit(o) {
           if (!doorFace(b)) continue;
           const vd = v + b * tw;
           for (const zf of [KERB_H + M(0.12), DECK_Z1]) {
-            box(ub, vd, tl, M(0.06), zf + M(2.3), zf + M(2.45), PAL.steelDk, 'metal');
+            box(ub, vd, tl - M(0.004), M(0.06), zf + M(2.3), zf + M(2.45), PAL.steelDk, 'metal');   // short of tl: its ends shared the ring beam's
             box(ub, vd + b * M(0.065), tl - M(0.12), M(0.005), zf + M(2.33), zf + M(2.37), PAL.cyan, 'lit');
             box(ub, vd, tl - M(0.08), M(0.07), zf, zf + M(0.015), PAL.amber, 'lit');
-            for (const a of [-1, 1]) box(ub + a * (tl - M(0.04)), vd, M(0.03), M(0.08), zf, zf + M(2.3), PAL.steelDk, 'metal');
+            for (const a of [-1, 1]) box(ub + a * (tl - M(0.04)), vd, M(0.025), M(0.08), zf, zf + M(2.3), PAL.steelDk, 'metal');   // 0.025, not 0.03: at 0.03 a face lay in the corner post's
           }
           // the canopy at the foot, out over the walkway
           box(ub, vd + b * M(0.5), tl + M(0.15), M(0.5), KERB_H + M(2.62), KERB_H + M(2.7), PAL.steelDk, 'metal', PAL.steel, 'metal', true);
@@ -1081,7 +1090,7 @@ export function drawStreetKit(o) {
           box(B.u, B.v, M(0.07), M(0.07), B.z, B.z + M(1.05), PAL.post, 'metal');
           box(B.u, B.v, M(0.1), M(0.1), B.z + M(1.05), B.z + M(1.3), PAL.head, 'metal');
         }
-        const g0 = KERB_H + M(0.12), vb = v + s * tw;
+        const g0 = KERB_H + M(0.12), vb = v + s * (tw + M(0.003));   // a hair outside the ring beams' ends, which ended in its plane
         if (!onSeam) face([F(ub - tl, vb, g0), F(ub + tl, vb, g0), F(ub + tl, vb, ztop), F(ub - tl, vb, ztop)], PAL.glass, 'glass');
         box(ub, v, tl + M(0.12), tw + M(0.12), ztop, ztop + M(0.3), PAL.steelDk, 'metal', PAL.steelDk, 'metal', true);
         // ⚠ The band is a hair inside the roof's sides and stops short of its underside: flush, its
@@ -1170,15 +1179,16 @@ export function drawStreetKit(o) {
       if (s === P.inner && s < 0) continue;   // the shared tower's car is the other half's
       const z0 = onlyCars ? CAR_REST : kitCarZ(P, s, o.now, key), v = kitTowerV(P, s), cu = tl - M(0.15), cv = tw - M(0.15), seam = s === P.inner;
       if (withCars) {
-      box(BRIDGE_U, v, cu, cv, z0 - M(0.08), z0, PAL.steelDk, 'metal', PAL.cab, 'metal', true);
+      // ⚠ The floor stands a hair proud of z0: at rest z0 is the plinth's top, and the two z-fought (the flashing lift).
+      box(BRIDGE_U, v, cu, cv, z0 - M(0.08), z0 + M(0.006), PAL.steelDk, 'metal', PAL.cab, 'metal', true);
       box(BRIDGE_U, v, cu, cv, z0 + M(2.15), z0 + M(2.25), PAL.cab, 'metal', PAL.cab, 'metal', true);
       box(BRIDGE_U, v, cu - M(0.02), cv - M(0.02), z0 + M(2.12), z0 + M(2.15), PAL.cyan, 'lit');
       for (const a of [-1, 1]) {
-        box(BRIDGE_U + a * cu, v, M(0.03), cv, z0, z0 + M(1.0), PAL.cab, 'metal');
+        box(BRIDGE_U + a * cu, v, M(0.03), cv, z0 + M(0.006), z0 + M(1.0), PAL.cab, 'metal');
         box(BRIDGE_U + a * (cu - M(0.06)), v, M(0.02), cv - M(0.05), z0 + M(0.9), z0 + M(0.94), PAL.steel, 'metal');
-        for (const b of [-1, 1]) box(BRIDGE_U + a * cu, v + b * cv, M(0.035), M(0.035), z0, z0 + M(2.15), PAL.steel, 'metal');
+        for (const b of [-1, 1]) box(BRIDGE_U + a * cu, v + b * cv, M(0.035), M(0.035), z0, z0 + M(2.2), PAL.steel, 'metal');   // into the roof, past the lit band's top
       }
-      if (!seam) box(BRIDGE_U, v + s * cv, cu, M(0.03), z0, z0 + M(1.0), PAL.cab, 'metal');
+      if (!seam) box(BRIDGE_U, v + s * cv, cu, M(0.03), z0 + M(0.006), z0 + M(1.0), PAL.cab, 'metal');
       // the door edge's lit sill, and the car's lamp over the door, the colour of the buttons
       for (const b of seam ? [-1, 1] : [-s]) box(BRIDGE_U, v + b * cv, cu - M(0.05), M(0.02), z0, z0 + M(0.02), lamp, lampMat);
       }

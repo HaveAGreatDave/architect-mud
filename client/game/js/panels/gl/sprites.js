@@ -234,8 +234,7 @@ export function createSpriteLayer(gl) {
   }
   function putSprite(data, o, s, ox, oy) {
     {
-      const [r, g, b] = s.rgb || [255, 255, 255];
-      const cr = r / 255, cg = g / 255, cb = b / 255;
+      const C = s.rgb, cr = C ? C[0] / 255 : 1, cg = C ? C[1] / 255 : 1, cb = C ? C[2] / 255 : 1;   // (indexed: see putStroke)
       // ⚠ A NUMBER, NOT A BOOLEAN, AND THE SHADER ALWAYS SAID SO. `vHard` is a MIX between the two
       // profiles and this line was flattening every value to an end of it, so the whole middle of a
       // knob that already existed was unreachable. A beam wants exactly that middle: a plateau

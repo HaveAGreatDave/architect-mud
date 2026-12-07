@@ -17,7 +17,7 @@ import { drugForItem } from '../../server/engine/drugs.js';
 
 // What each act may have in the hand (client gl/figure-reach.js HELD); the first is what a dose typed in the log shows.
 export const ACTS = Object.freeze({
-  eat: ['food', 'hotdog', 'burger'], drink: ['bottle', 'can', 'glass'], smoke: ['cigarette', 'joint', 'pipe'],
+  eat: ['food', 'hotdog', 'burger'], drink: ['bottle', 'can', 'glass'], smoke: ['cigarette', 'joint', 'blunt', 'cigar', 'cigarillo', 'pipe'],
   swallow: ['pill'], inject: ['syringe'], snort: [''], huff: ['rag', 'can'],
 });
 const ACT_MS = 12_000, BEAT_MS = 250, DOSE_MS = 8_000;
@@ -39,6 +39,19 @@ export function foodHoldOf(name) {
   if (/burger|slider|patty/.test(n)) return 'burger';
   return 'food';
 }
+// What's in the hand while it's smoked: the drug's own flags.smoke_form first (gl/room-held.js draws each), then
+// the name for anything unflagged.
+const SMOKE_HOLDS = ACTS.smoke;
+function smokeHold(drug, name) {
+  const form = drug?.flags?.smoke_form;
+  if (SMOKE_HOLDS.includes(form)) return form;
+  if (/blunt/i.test(name)) return 'blunt';
+  if (/cigarillo/i.test(name)) return 'cigarillo';
+  if (/cigar\b/i.test(name)) return 'cigar';
+  if (drug?.flags?.cannabis || /joint|spliff/i.test(name)) return 'joint';
+  if (/pipe|rock|crystal/i.test(name)) return 'pipe';
+  return 'cigarette';
+}
 // An item as something ROOM takes in first person, or null: { act, hold }.
 export function ritualOf(it, itemId) {
   const t = it?.tags || {};
@@ -47,7 +60,7 @@ export function ritualOf(it, itemId) {
   if (drug || t.drug) {
     const act = actOfDrug(drug);
     const name = String(it.name || '');
-    const hold = act === 'smoke' ? (drug?.flags?.cannabis || /joint|spliff/i.test(name) ? 'joint' : /pipe|rock|crystal/i.test(name) ? 'pipe' : 'cigarette') : act === 'drink' ? (/can\b/i.test(name) ? 'can' : 'bottle') : ACTS[act][0];
+    const hold = act === 'smoke' ? smokeHold(drug, name) : act === 'drink' ? (/can\b/i.test(name) ? 'can' : 'bottle') : ACTS[act][0];
     return { act, hold };
   }
   if (t.food_profile === 'liquid' || t.hydrating || t.drink_profile) return { act: 'drink', hold: /can\b/i.test(it.name || '') ? 'can' : 'bottle' };
@@ -84,7 +97,7 @@ export function createActs({ changed }) {
     fromDose({ player, drug }) {
       if (!player?.id || acts.get(player.id)?.until > Date.now()) return;
       const act = actOfDrug(drug);
-      set(player.id, act, ACTS[act][0], DOSE_MS);
+      set(player.id, act, act === 'smoke' ? smokeHold(drug, drug?.name || '') : ACTS[act][0], DOSE_MS);
     },
     forget(playerId) { acts.delete(playerId); lastBeat.delete(playerId); },
     // an act a plugin gives them for a moment (plugins/strippers: a note held out to a dancer)

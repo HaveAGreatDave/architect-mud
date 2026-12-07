@@ -10,7 +10,8 @@
   },
   "flags": {
     "floor": "concrete",
-    "is_interior": true
+    "is_interior": true,
+    "world_exit_zone": "zone_district_914_922"
   },
   "grid_x": 0,
   "grid_y": -1,
@@ -18,5 +19,5 @@
   "id": "zone_util_junkyard",
   "map_id": "map_int_junkyard",
   "name": "Utility Nook",
-  "parent_zone": "zone_district_918_906"
+  "parent_zone": "zone_district_914_922"
 }

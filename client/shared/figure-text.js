@@ -52,7 +52,7 @@ const CUTS = [
   [/\bhi-?vis\b|\btabard\b|\bwork ?vest\b|\bsafety vest\b/, 'workvest'],
   [/\bcoveralls?\b|\boveralls\b|\bjump ?suit\b|\bboiler ?suit\b|\bfreezer suit\b|\bflight ?suit\b/, 'coverall'],
   [/\bjacket\b|\bwindcheater\b|\bwindbreaker\b/, 'jacket'], [/\bcoat\b/, 'coat'],
-  [/\bcassock\b|\bvestments?\b/, 'cassock'], [/\brobes?\b|\bdressing gown\b|\bhousecoat\b|\bkimono\b/, 'robe'], [/\bponcho\b|\bcloak\b|\bcape\b|\bshawl\b/, 'poncho'],
+  [/\bsmock gown\b|\bsurplice\b|\bascendant gown\b/, 'smock'], [/\bcassock\b|\bvestments?\b/, 'cassock'], [/\brobes?\b|\bdressing gown\b|\bhousecoat\b|\bkimono\b/, 'robe'], [/\bponcho\b|\bcloak\b|\bcape\b|\bshawl\b/, 'poncho'],
   [/\buniform\b/, 'uniform'], [/\bjersey\b/, 'jersey'],
   [/\bball ?gown\b|\bevening gown\b|\bgown\b/, 'gown'], [/\bmaxi\b/, 'maxi'], [/\bsundress\b|\bshift dress\b|\bshift\b/, 'shift'], [/\bknit(?:ted)? dress\b|\bsweater dress\b/, 'knitdress'], [/\bdress\b|\bfrock\b/, 'dress'],
   [/\btunic\b|\bsmock\b/, 'tunic'], [/\bhoodie\b|\bhooded (?:top|sweat)/, 'hoodie'], [/\bturtle ?neck\b|\broll ?neck\b|\bpolo ?neck\b/, 'turtleneck'],

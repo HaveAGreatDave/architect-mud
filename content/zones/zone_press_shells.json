@@ -1,0 +1,72 @@
+{
+  "ambient_theme": "indoors",
+  "description": "Presses that draw steel cups into shell casings, one stage at a time, down a line of machines. Finished casings go into crates stencilled with numbers and no names. The air smells of hot oil.",
+  "exits": {
+    "north": "zone_press_floor"
+  },
+  "flags": {
+    "building_name": "The Press",
+    "building_type": "press",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 9,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -8,
+              4.5
+            ],
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              4.5
+            ],
+            "len": 1.8
+          },
+          {
+            "along": "u",
+            "at": [
+              8,
+              4.5
+            ],
+            "len": 1.8
+          }
+        ],
+        "walls": {
+          "hex": "#5e3428",
+          "kind": "brick",
+          "trim": "#3b3f42",
+          "y1": 2.2
+        }
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 6,
+      "studio": false,
+      "tone": {
+        "accent": "#d8b030",
+        "ceiling": "#4a4d50",
+        "trim": "#3b3f42",
+        "wall": "#6b3e30"
+      },
+      "w": 26
+    },
+    "world_exit_zone": "zone_district_916_921"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_press_shells",
+  "map_id": "map_int_press",
+  "name": "The Press — Shell Line",
+  "parent_zone": "zone_district_916_921"
+}

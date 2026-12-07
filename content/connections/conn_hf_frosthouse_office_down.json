@@ -1,0 +1,9 @@
+{
+  "a": "zone_frosthouse_office",
+  "b": "zone_util_zone_frosthouse_office",
+  "blocked": false,
+  "dir": "down",
+  "id": "conn_hf_frosthouse_office_down",
+  "lockable": false,
+  "one_way": false
+}

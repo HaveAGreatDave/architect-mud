@@ -2,6 +2,60 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "modelshop-glasslock",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5347"
+      ],
+      "port": 5347
+    },
+    {
+      "name": "modelshop-vault",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5331"
+      ],
+      "port": 5331
+    },
+    {
+      "name": "modelshop-cherry-steps",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5318"
+      ],
+      "port": 5318
+    },
+    {
+      "name": "modelshop-modern",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5302"
+      ],
+      "port": 5302
+    },
+    {
+      "name": "modelshop-regerts",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5293"
+      ],
+      "port": 5293
+    },
+    {
+      "name": "modelshop-tattoo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5278"
+      ],
+      "port": 5278
+    },
+    {
       "name": "hdview",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -37,6 +91,15 @@
         "5293"
       ],
       "port": 5293
+    },
+    {
+      "name": "broadcast-studio-scene",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/broadcast-studio/serve.mjs",
+        "5194"
+      ],
+      "port": 5194
     },
     {
       "name": "broadcast-studio",
@@ -547,6 +610,69 @@
         "5341"
       ],
       "port": 5341
+    },
+    {
+      "name": "modelshop-guards",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5297"
+      ],
+      "port": 5297
+    },
+    {
+      "name": "void-fog",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/david/AppData/Local/Temp/claude/s/140599629029/scratchpad/fog/serve.mjs",
+        "5361"
+      ],
+      "port": 5361
+    },
+    {
+      "name": "fchud",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/david/AppData/Local/Temp/claude/s/481681889016/scratchpad/serve.mjs",
+        "5299"
+      ],
+      "port": 5299
+    },
+    {
+      "name": "modelshop-cherry",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5377"
+      ],
+      "port": 5377
+    },
+    {
+      "name": "modelshop-works",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5317"
+      ],
+      "port": 5317
+    },
+    {
+      "name": "modelshop-palmhouse",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5389"
+      ],
+      "port": 5389
+    },
+    {
+      "name": "modelshop-dealer",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5209"
+      ],
+      "port": 5209
     }
   ]
 }

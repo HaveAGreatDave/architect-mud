@@ -1,0 +1,37 @@
+{
+  "description": "The other cherry, a little bigger and a little lower down the room. Red acrylic lit from inside, a chrome rail, a pole, and ten stools round it for the people who came to sit close.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.8,
+        2.8,
+        1
+      ],
+      "form": "roundstage",
+      "gap": -130.01,
+      "glow": "#ff2448",
+      "stools": 10
+    },
+    "spot": {
+      "at": [
+        -2.5,
+        6.3
+      ],
+      "turn": 162.01
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_right",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the right cherry",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

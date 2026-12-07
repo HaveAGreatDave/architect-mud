@@ -8,7 +8,7 @@
 // An arm that ends early uses `return` where the case used `break`. How a tile becomes a building
 // is in docs/reference/world-rendering.md.
 import {
-  DETAIL_LIFT, FACE_EPS, MESH_SINK, SHAPE_SINK, awning, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum, drawRing,
+  AWNING_CLEAR, DETAIL_LIFT, FACE_EPS, MESH_SINK, SHAPE_SINK, awning, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum, drawRing,
   drawSmoke, emitFlat, emitSurfaceText, emitSurfaceTextAt, emitWire, faceYaw, frac, glowPool, markDoorway, marqueeBand, motionOn,
   TILE_REACH, nearOrMesh, reserveSignBand, rgb, roofCross, windWheel,
 } from '../../windshield.js';
@@ -237,7 +237,9 @@ export const TWIN_PASS_ARMS = {
     //    ⚠ NOT `marqueeBand`. It stands its band off the FRONTMOST face the model has, and here that
     //    is the awning lip a third of a tile out, so the band floated in front of the awnings and
     //    hid the whole shopfront. Paint on the fascia stays on the fascia.
-    const fasciaZ0 = S * 0.64, fasciaZ1 = S * 0.88, fy = FRONT + fh * 0.024;
+    // The awning clears eight feet (AWNING_CLEAR), so the fascia starts just above its canvas.
+    const awZ0 = Math.max(S * 0.56, AWNING_CLEAR), awZ1 = awZ0 + S * 0.04;
+    const fasciaZ0 = awZ1 + S * 0.02, fasciaZ1 = Math.max(S * 0.92, fasciaZ0 + S * 0.16), fy = FRONT + fh * 0.024;
     { const [fx, fyy] = F(0, FRONT + fh * 0.012);
       draw3DBoxAt(ctx, cam, fx, fyy, SIDE, fasciaZ0, fasciaZ1, 'ty_bd_blue_dk', seed + 14, night, alpha, false, YAW, fh * 0.012); }
     reserveSignBand(SIDE * 0.92, (fasciaZ0 + fasciaZ1) * 0.5, { floor: fasciaZ0, wallTop: S * 0.96, wall: SIDE });
@@ -252,7 +254,7 @@ export const TWIN_PASS_ARMS = {
     //    each with a cream valance under its lip, on four posts at the outer corners.
     //    ⚠ THE SIDE ONE IS SIZED TO THE PLOT, not to fh: what is left between the wall and the tile
     //    edge, so a wide roll cannot push it over the kerb into Filament Yard.
-    const awZ0 = S * 0.56, awZ1 = S * 0.60, OUT = fh * 0.36, LIP = FRONT + OUT;
+    const OUT = fh * 0.36, LIP = FRONT + OUT;
     const OUTS = Math.max(fh * 0.10, R - SIDE - fh * 0.03), SX = SIDE + OUTS, SY0 = -fh * 0.34;
     awning(ctx, cam, dx, dy, E, SIDE + OUTS, LIP, awZ0, awZ1, 'ty_bd_orange', seed + 16, night, alpha, OUT);
     { const [vx, vy] = F(0, LIP - fh * 0.008);

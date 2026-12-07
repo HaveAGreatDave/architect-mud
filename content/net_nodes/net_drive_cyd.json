@@ -1,0 +1,40 @@
+{
+  "data": {
+    "files": [
+      {
+        "name": "README",
+        "text": "This is my machine. If you're reading this and you're not me, put the cat down and step away from the desk."
+      },
+      {
+        "name": "PHONE.TXT",
+        "text": "Numbers.\n\nDead Air BBS, 555-0134. Lowbaud's board. Ask for nothing, get nothing.\nMarina office 555-0177. Closed on rest days.\nThe vet. Ask the vet."
+      },
+      {
+        "locked": true,
+        "name": "MAIL.ECHELON",
+        "text": "From the harbour master. Your berth fee for the Echelon is due on the first. The fee went up. The berth didn't get any bigger.\n\nFrom the yard. We found the noise in the port engine. It was a spanner. Someone left a spanner in it. It wasn't us."
+      },
+      {
+        "locked": true,
+        "name": "LOG.NIGHT",
+        "text": "Couldn't sleep. Walked the deck at three. The city's quieter from the water. You can hear the Curtain humming if the wind's right.\n\nScrappy was sick on the chart table again."
+      },
+      {
+        "locked": true,
+        "name": "TODO",
+        "text": "Buy cat food. The good stuff, he won't eat the other stuff.\nCall the yard about the spanner.\nChange the password. Something he won't guess."
+      },
+      {
+        "name": "GUESS",
+        "program": "guess"
+      }
+    ],
+    "hint": "Who eats first in this house?",
+    "label": "CYD",
+    "password": "scrappy"
+  },
+  "id": "net_drive_cyd",
+  "kind": "drive",
+  "name": "Cyd's drive",
+  "number": null
+}

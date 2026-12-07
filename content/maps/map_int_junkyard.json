@@ -1,6 +1,6 @@
 {
   "entry_zone_id": "zone_junkyard_shack",
   "id": "map_int_junkyard",
-  "name": "Salvage Rites — Interior",
-  "parent_zone_id": "zone_district_918_906"
+  "name": "Salvage Rites",
+  "parent_zone_id": "zone_district_914_922"
 }

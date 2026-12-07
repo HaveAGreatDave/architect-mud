@@ -6,6 +6,7 @@ import { sessionGet, sessionRemove } from './session-store.js';
 import { rememberClientError } from './feedback-telemetry.js';
 import { emailProblem, suggestEmail } from '/shared/email-check.js';
 import { usernameProblem, normalizeUsername } from '/shared/username-check.js';
+import { takeHumanToken } from './human-check.js';
 
 const WS_PROTOCOL = location.protocol === 'https:' ? 'wss:' : 'ws:';
 const WS_URL = `${WS_PROTOCOL}//${location.host}`;
@@ -401,7 +402,7 @@ export function doAuth() {
     fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: normalizeUsername(username), password, handle, email, displayRung }),
+      body: JSON.stringify({ username: normalizeUsername(username), password, handle, email, displayRung, humanToken: takeHumanToken() }),
     }).then(r => r.json()).then(data => {
       clearTimeout(state.authTimeout);
       state.authPending = false;
@@ -500,7 +501,7 @@ function doGuestAuth(handle, errEl, submitBtn) {
     errEl.textContent = 'No response from server. Check your connection and try again.';
     errEl.style.color = 'var(--red)';
   }, 10000);
-  _connection.send({ type: 'auth_guest', handle, displayRung, displayRungExplicit });
+  _connection.send({ type: 'auth_guest', handle, displayRung, displayRungExplicit, humanToken: takeHumanToken() });
 }
 
 export function showVerifyScreen(email, message) {

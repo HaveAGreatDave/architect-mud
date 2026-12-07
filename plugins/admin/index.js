@@ -18,6 +18,7 @@ import { espView, setEsp } from './esp.js';
 import * as unrest from './unrest.js';
 import { setVenueRoof, venueRoofView } from '../broadcast/index.js';
 import { renameNpc } from './rename.js';
+import * as npcLook from './npc-look.js';
 import './tablet-app.js';
 
 export const STAFF_ROLES = ['dev', 'admin', 'builder', 'designer'];
@@ -161,6 +162,7 @@ const USAGE = [
   'sysop time freeze  |  sysop time unfreeze  |  sysop time speed &lt;1|2|3|6&gt;',
   'sysop esp  |  sysop esp on [message]  |  sysop esp off',
   'sysop rename &lt;npc here&gt; to &lt;new name&gt;',
+  'sysop look &lt;npc&gt;  |  sysop look &lt;npc&gt; set &lt;key&gt; &lt;value|none|roll&gt;  |  sysop look &lt;npc&gt; clear',
   'sysop roof  |  sysop roof open  |  sysop roof shut  |  sysop roof auto',
   'sysop unrest [block|here]  |  sysop unrest tick  |  sysop unrest calm &lt;block|here|all&gt;  |  sysop unrest stir &lt;block|here&gt;',
   'sysop unrest set &lt;block|here&gt; &lt;grip|heat|pressure&gt; &lt;0-100&gt;  |  sysop unrest stage &lt;block|here&gt; &lt;incident&gt;  |  sysop unrest end &lt;block|here&gt;',
@@ -203,6 +205,19 @@ async function cmdUnrest(player, sub, rest) {
   return key ? { type: 'output', message: await unrest.unrestText(player, key) } : noCell(sub);
 }
 
+// An NPC's look (npc-look.js). The name can have spaces, so the words are read off `raw` around `set` or `clear`.
+async function cmdLook(player, raw) {
+  const words = String(raw || '').trim().split(/\s+/).slice(2);
+  const at = words.findIndex((w) => /^(set|clear)$/i.test(w));
+  const who = (at < 0 ? words : words.slice(0, at)).join(' ');
+  if (!who) return { type: 'error', message: 'Usage: <b>sysop look &lt;npc&gt;</b>, then <b>set &lt;key&gt; &lt;value&gt;</b> or <b>clear</b>. Or <b>restyle &lt;npc&gt;</b> for the editor with a picture.' };
+  const npc = npcLook.findNpc(player, who);
+  if (!npc) return { type: 'error', message: `No NPC called "${who}".` };
+  if (at < 0) return { type: 'output', message: npcLook.lookText(npc) };
+  if (/^clear$/i.test(words[at])) return out(await npcLook.clearLook(player, npc));
+  return out(await npcLook.setLookKey(player, npc, words[at + 1], words.slice(at + 2).join(' ').toLowerCase()));
+}
+
 const out = (res) => res.ok
   ? { type: 'output', message: `<span class="msg-system">${res.message}</span>` }
   : { type: 'error', message: res.error };
@@ -220,6 +235,7 @@ async function cmdSysop(args, raw, player) {
   }
   if (area === 'unrest') return cmdUnrest(player, sub, rest);
   if (area === 'rename') return out(await renameNpc(player, [sub, ...rest].filter(Boolean)));
+  if (area === 'look') return cmdLook(player, raw);
   if (area === 'roof') return sub ? out(setRoof(player, sub)) : { type: 'output', message: roofText() };
   if (area !== 'weather') return { type: 'error', message: `Unknown sysop area "${area}".<br>${USAGE}` };
 
@@ -241,4 +257,15 @@ async function cmdSysop(args, raw, player) {
   return { type: 'error', message: USAGE };
 }
 
-export const commands = { sysop: cmdSysop };
+// `restyle <npc>`: the tablet opens on that NPC's look, the Admin app's Brand New You screen (npc-look.js).
+async function cmdRestyle(args, raw, player) {
+  if (!isStaff(player)) return { type: 'error', message: 'Unknown command: "restyle". Type HELP for commands.' };
+  const who = String(raw || '').trim().split(/\s+/).slice(1).join(' ');
+  if (!who) return { type: 'error', message: 'Usage: <b>restyle &lt;npc name or id&gt;</b>. Somebody in the room is found first.' };
+  const npc = npcLook.findNpc(player, who);
+  if (!npc) return { type: 'error', message: `No NPC called "${who}".` };
+  const { lookScreen } = await import('./tablet-app.js');
+  return { type: 'tablet_panel', screen: 'app', appId: 'admin', appName: 'Admin', ...(await lookScreen(player, npc.id)) };
+}
+
+export const commands = { sysop: cmdSysop, restyle: cmdRestyle };

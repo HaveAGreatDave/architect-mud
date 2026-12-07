@@ -1,0 +1,78 @@
+/* The NPC look editor (npc-look.js): the In Between podium's Brand New You screen (room-podium.css) on the tablet.
+   Phosphor cyan on blue-black, scan lines and a rolling band; VT323 for the words and Sixtyfour for the heading. */
+.tos-npclook { height: min(72vh, 600px); min-height: 380px; }
+.nlk-page {
+	--p: #6ff3ff; --p2: #c9fbff; --dim: rgba(111, 243, 255, 0.45);
+	position: relative; height: 100%; box-sizing: border-box; overflow: hidden; border-radius: 18px / 22px;
+	font-family: 'PDM VT323', VT323, 'Courier New', monospace; color: var(--p);
+	background:
+		radial-gradient(ellipse 75% 70% at 50% 46%, rgba(24, 92, 120, 0.55), rgba(4, 18, 30, 0.2) 70%, transparent 100%),
+		radial-gradient(ellipse 120% 110% at 50% 50%, #04141f 55%, #010509 100%);
+	box-shadow: inset 0 0 50px 10px rgba(0, 0, 0, 0.85), inset 0 0 18px rgba(111, 243, 255, 0.25);
+	text-shadow: 0 0 6px rgba(111, 243, 255, 0.7), -0.6px 0 0 rgba(255, 70, 120, 0.3), 0.6px 0 0 rgba(70, 140, 255, 0.4);
+}
+.nlk-page::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.3) 0 1px, transparent 1px 3px); }
+.nlk-roll-band { position: absolute; left: 0; right: 0; top: -30%; height: 22%; pointer-events: none; z-index: 3;
+	background: linear-gradient(180deg, transparent, rgba(160, 250, 255, 0.06) 45%, rgba(160, 250, 255, 0.09) 50%, transparent); animation: nlk-roll 7s linear infinite; }
+@keyframes nlk-roll { from { transform: translateY(0); } to { transform: translateY(620%); } }
+
+.nlk-tube { position: absolute; inset: 16px 20px 14px; display: flex; flex-direction: column; gap: 6px; z-index: 2; }
+.nlk-page button { font: inherit; color: var(--p); background: transparent; border: 0; cursor: pointer; text-shadow: inherit; padding: 0; }
+.nlk-page button:disabled { opacity: 0.35; cursor: default; }
+.nlk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--dim); padding-bottom: 5px; }
+.nlk-title { font-family: 'PDM Sixtyfour', Sixtyfour, monospace; font-size: 15px; letter-spacing: 0.04em; white-space: nowrap; color: var(--p2); overflow: hidden; text-overflow: ellipsis; }
+.nlk-back { font-size: 19px !important; letter-spacing: 0.1em; padding: 1px 8px !important; border: 1px solid var(--dim) !important; border-radius: 3px; flex: none; }
+.nlk-who { font-size: 24px; color: var(--p2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nlk-who small { font-size: 17px; opacity: 0.5; margin-left: 8px; }
+
+.nlk-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(150px, 34%) 1fr; gap: 12px; }
+.nlk-you { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.nlk-fig { position: relative; flex: 1; min-height: 0; border: 1px solid var(--dim); border-radius: 4px; overflow: hidden;
+	background: repeating-linear-gradient(90deg, rgba(111, 243, 255, 0.06) 0 1px, transparent 1px 16px), repeating-linear-gradient(0deg, rgba(111, 243, 255, 0.06) 0 1px, transparent 1px 16px), rgba(2, 16, 22, 0.6); }
+.nlk-pic img { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: contain; filter: drop-shadow(0 0 6px rgba(111, 243, 255, 0.4)); animation: nlk-in 0.4s ease-out; }
+@keyframes nlk-in { from { opacity: 0.25; transform: translateY(3px); } }
+.nlk-wait { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 18px; letter-spacing: 0.2em; color: var(--p2); animation: nlk-blink 0.9s steps(2) infinite; }
+@keyframes nlk-blink { 50% { opacity: 0.25; } }
+.nlk-turn { display: flex; align-items: center; justify-content: space-between; font-size: 16px; letter-spacing: 0.2em; opacity: 0.75; }
+.nlk-turn button { font-size: 22px !important; padding: 0 8px !important; }
+
+.nlk-menu { min-height: 0; display: flex; flex-direction: column; gap: 5px; }
+.nlk-tabs { display: flex; gap: 5px; }
+.nlk-tab { flex: 1; font-size: 18px !important; position: relative; letter-spacing: 0.12em; padding: 2px 0 !important; border: 1px solid var(--dim) !important; border-radius: 3px; }
+.nlk-tab.on { background: var(--p) !important; color: #021318 !important; text-shadow: none; box-shadow: 0 0 12px rgba(111, 243, 255, 0.6); }
+.nlk-tab sup { position: absolute; top: -7px; right: 3px; font-size: 13px; line-height: 15px; min-width: 15px; padding: 0 3px; border-radius: 8px; background: var(--p2); color: #021318; text-shadow: none; }
+.nlk-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; display: flex; flex-direction: column; gap: 2px; scrollbar-color: var(--dim) rgba(111, 243, 255, 0.06); }
+.nlk-row { display: grid; grid-template-columns: 20px 1fr 20px; align-items: center; gap: 0 4px; font-size: 21px; line-height: 1.15; padding: 1px 8px; border-radius: 2px; cursor: pointer; }
+.nlk-row:hover { background: rgba(111, 243, 255, 0.06); }
+.nlk-row.on { background: rgba(111, 243, 255, 0.16); color: var(--p2); }
+.nlk-row.ch { box-shadow: inset 3px 0 0 var(--p2); }
+.nlk-row.on .nlk-l::before { content: '▸ '; }
+.nlk-l { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+.nlk-x { font-size: 17px !important; opacity: 0.55; margin-left: auto; }
+.nlk-x:hover { opacity: 1; }
+.nlk-step { font-size: 18px !important; opacity: 0.35; }
+.nlk-row.on .nlk-step, .nlk-step:hover { opacity: 1; }
+.nlk-v { display: flex; align-items: center; gap: 8px; justify-content: center; white-space: nowrap; overflow: hidden; }
+.nlk-v b { font-weight: normal; overflow: hidden; text-overflow: ellipsis; min-width: 50px; text-align: center; }
+.nlk-v b.nlk-roll { opacity: 0.45; letter-spacing: 0.1em; }
+.nlk-sw { position: relative; width: 18px; height: 18px; border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--dim), 0 0 8px var(--sw); flex: none; cursor: pointer; }
+.nlk-sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.nlk-bar { display: inline-flex; gap: 1px; flex: none; }
+.nlk-bar i { width: 4px; height: 13px; background: rgba(111, 243, 255, 0.15); }
+.nlk-bar i.lit { background: var(--p); box-shadow: 0 0 5px var(--p); }
+.nlk-bar i[data-mid] { outline: 1px solid var(--dim); }
+.nlk-hint { min-height: 20px; font-size: 17px; opacity: 0.75; border-top: 1px dashed var(--dim); padding-top: 3px; }
+
+.nlk-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--dim); padding-top: 6px; flex-wrap: wrap; }
+.nlk-n { flex: 1; font-size: 19px; opacity: 0.7; white-space: nowrap; }
+.nlk-ghost { font-size: 19px !important; letter-spacing: 0.06em; padding: 2px 10px !important; border: 1px solid var(--dim) !important; border-radius: 3px; }
+.nlk-go { font-size: 23px !important; letter-spacing: 0.18em; padding: 2px 18px !important; border-radius: 3px; background: var(--p) !important; color: #021318 !important; text-shadow: none !important; box-shadow: 0 0 16px rgba(111, 243, 255, 0.7); }
+.nlk-go:disabled { box-shadow: none; }
+
+/* a narrow tablet: the picture over the menu */
+@media (max-width: 640px) {
+	.tos-npclook { height: auto; min-height: 0; }
+	.nlk-page { height: 82vh; }
+	.nlk-body { grid-template-columns: 1fr; grid-template-rows: 38% 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .nlk-roll-band, .nlk-wait, .nlk-pic img { animation: none !important; } }
