@@ -25799,7 +25799,7 @@ function alleyGeom(seed, amt, sides, nq, rect = null, yard = null) {
   // `amt` is the tile's yard weight (1 with buildings round it), `yard.keep` the Curtain's axis on a
   // tile it runs through ('ew' or 'ns'), whose centre line stays clear. Sizes are in metres (M).
   function yardScatter() {
-    const M = 1 / 17.857;   // world-scale.js TILE_M
+    const M = 1 / TILE_M;   // a metre in tiles
     const RUST = [104, 58, 34];
     // A horizontal cylinder along `rot`: rings of `n` sides at each end, capped. A drum on its side,
     // a gas bottle lying down, a pipe offcut, the core of a cable drum.
