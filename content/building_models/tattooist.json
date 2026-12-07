@@ -25,7 +25,7 @@
       "kind": "glowPool",
       "rgb": "255,70,140",
       "s": 10,
-      "z": 0.5
+      "z": 0.565
     },
     {
       "cx": -0.13,
@@ -43,7 +43,7 @@
       "kind": "glowPool",
       "rgb": "255,80,150",
       "s": 8,
-      "z": 0.3
+      "z": 0.35
     },
     {
       "cx": 0.05,
@@ -91,12 +91,12 @@
       "depth": 0.012,
       "dots": 0.2,
       "half": 0.15,
-      "hh": 0.1,
+      "hh": 0.125,
       "kind": "flashWindow",
       "pal": "ty_precast_dk",
       "panes": 3,
       "seed": 9107,
-      "z": 0.125
+      "z": 0.15
     },
     {
       "art": "open",
@@ -125,11 +125,11 @@
       "glass": "#1a0c10",
       "glow": "#8a2234",
       "half": 0.042,
-      "hh": 0.1,
+      "hh": 0.14,
       "kind": "windowBay",
       "pal": "ty_precast_dk",
       "transom": 0.82,
-      "z": 0.1
+      "z": 0.14
     },
     {
       "cx": -0.035,
@@ -141,7 +141,7 @@
       "pal": "ty_stack_dk",
       "soffit": "#2a0a10",
       "strip": "#ff3060",
-      "z": 0.238
+      "z": 0.29
     },
     {
       "cx": 0.248,
@@ -158,43 +158,43 @@
     },
     {
       "color": "#24090d",
-      "cx": -0.035,
+      "cx": -0.055,
       "cy": 0.34,
       "font": "script",
-      "half": 0.255,
+      "half": 0.235,
       "hh": 0.05,
       "ink": "#efe0bc",
       "kind": "signBoard",
       "label": "$name",
       "nightInk": "#ffd9a8",
-      "z": 0.3
+      "z": 0.35
     },
     {
       "color": "#ff4fa8",
-      "cx": -0.035,
+      "cx": -0.055,
       "cy": 0.34,
       "drop": 0,
-      "half": 0.26,
+      "half": 0.24,
       "kind": "neonRun",
-      "z": 0.353
+      "z": 0.428
     },
     {
       "color": "#ff4fa8",
-      "cx": -0.035,
+      "cx": -0.055,
       "cy": 0.34,
       "drop": 0,
-      "half": 0.26,
+      "half": 0.24,
       "kind": "neonRun",
-      "z": 0.247
+      "z": 0.297
     },
     {
       "art": "tattoo",
       "cx": -0.12,
       "cy": 0.31000000000000005,
-      "half": 0.175,
-      "hh": 0.125,
+      "half": 0.165,
+      "hh": 0.115,
       "kind": "neonArt",
-      "z": 0.5
+      "z": 0.565
     },
     {
       "bars": 1,
@@ -254,7 +254,7 @@
       "drip": 0.7,
       "kind": "grime",
       "w": 0.22,
-      "z": 0.254
+      "z": 0.304
     },
     {
       "cx": 0.08,
@@ -538,8 +538,8 @@
       "kind": "box",
       "pal": "ty_stack_dk",
       "roof": true,
-      "z0": 0.222,
-      "z1": 0.244
+      "z0": 0.292,
+      "z1": 0.314
     },
     {
       "cx": -0.12,

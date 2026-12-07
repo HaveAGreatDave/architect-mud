@@ -51865,7 +51865,8 @@ function detailLayer(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E) {
     // Nothing to letter → nothing this pass owes it. `picto` counts: a blade carrying a mark and
     // no name is lettering as far as the decal layer is concerned, and it is what the kit hangs
     // on a bar whose name is too long to set down a panel.
-    if (signsOnly && !(d.label || d.picto || d.art)) continue;   // `art` is a neonArt picture: a sign with no words in it
+    // `art` is a neonArt picture and a flashWindow is the flash pinned behind the glass: signs with no words in them
+    if (signsOnly && !(d.label || d.picto || d.art || d.kind === 'flashWindow')) continue;
     // ⚠ NOTHING GOES ACROSS THE NAME — see reserveSignBand. The kit picks its heights off the
     // building's own proportions and knows nothing about what the arm has already hung on the
     // frontage, so on a low shop a cable run lands squarely over the lettering. It is real
