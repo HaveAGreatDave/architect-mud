@@ -18,5 +18,6 @@
   "id": "zone_ballpark_887_916",
   "map_id": "map_world",
   "name": "The Fern House",
-  "parent_zone": null
+  "parent_zone": null,
+  "marker": "FE"
 }
