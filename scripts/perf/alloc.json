@@ -1,13 +1,13 @@
 {
  "cases": {
   "halcyon cab": {
-   "mbPerFrame": 9.98
+   "mbPerFrame": 11.63
   },
   "halcyon cockpit": {
-   "mbPerFrame": 20.81
+   "mbPerFrame": 25.43
   },
   "residential cockpit": {
-   "mbPerFrame": 14.7
+   "mbPerFrame": 14.02
   }
  }
 }
