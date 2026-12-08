@@ -17,7 +17,7 @@
     "rent_cost": 400,
     "rest_multiplier": 1.5,
     "room": {
-      "balcony": false,
+      "balcony": { "d": 2.4 },
       "d": 11.26,
       "decor": {
         "rug": {

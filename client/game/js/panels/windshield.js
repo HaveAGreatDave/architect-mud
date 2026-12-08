@@ -18,6 +18,7 @@ import { isWeatherFxEnabled } from './weather-fx.js';
 import { layTrailPoint, uploadTrail } from '../../../shared/trail-store.js';
 import { parkTiles } from '../../../shared/coliseum-plan.js';
 import { worksTiles } from '../../../shared/works-plan.js';
+import { FISHERMAN_NEAR, FISHERMAN_FAR, FISHERMAN_PAINTS, FISHERMAN_BASIN, FISHERMAN_TOP } from '../../../shared/fisherman-statue.js';
 import { selfSkin } from '../../../shared/self-look.js';   // a zone's own look for your body (drawSelfFigure)
 import { HOVER_CARS, isHoverCar } from '../../../shared/hover-cars.js';
 import { introFoeClip, INTRO_LINE_AT } from './fight-intro.js';   // a fight's opening shot: the gang's taunts (drawStreetFoes)
@@ -79,7 +80,7 @@ import { actorOutfit, actorStrideM, actorBakeStep, actorBakeReady, ACTOR_CLIPS, 
 import { sparkCue } from '../../../shared/electric-sfx.js';
 import { streetLook } from './gl/room-people.js';
 import { boxHidden, occAnswer } from './gl/occ-readback.js';   // the GPU's occlusion answer (foot-occlusion.md)
-import { smoothMetalSet } from './gl/solids.js';   // a kept mark's metals, smoothed once (markMetalKeep)
+import { smoothMetalSet, flatMetalCode } from './gl/solids.js';   // a kept mark's metals, smoothed once (markMetalKeep)
 import { headLevelFor } from './actor-head.js';
 import { streetLifeGroups, streetLifeStep, streetLifeLeg, streetLifeSpace, curtainSide } from './glass/street-life.js';   // what people standing on the pavement do; see drawStreetActors
 import { buildRibbons, RIBBON_FAR_RGB } from './glass/highway-ribbons.js';   // the void highway as one ribbon of tarmac; see drawHighwayRibbons
@@ -162,6 +163,9 @@ function interiorUploadNow(v, cam) {
   // inside, the rooms' own walls go into the occlusion depth (gl/interiors.js drawDepth): your storey is cut out of the
   // building's mass (roomCut), so without them the readback sees the whole street through the room you're in
   if (v.interiorInside) list.inside = true;
+  // out on a balcony or a roof deck (no ceiling over you, freelook-view.js owRoofed) the city's all round you, so
+  // gl/world.js interiorCut mustn't hold it to the glass behind you
+  if (v.interiorInside && v.roofed !== true) list.open = true;
   // a place (docs/proposals/the-inbetween.md): no city round its rooms, so gl/world.js draws none (and no ground or sky)
   if (rooms.some((r) => r.place) || v.panoOnly) list.place = true;
   // and the rooms' own windows (step 2): the shell is solid, so each pane facing you is filled from its room
@@ -848,8 +852,11 @@ export const RENDER_TUNE = {
   nightLift: 0.3,
   govWindowAir: 1,    // 1 = in the air the governor shrinks the map window on GL as well, down to 70% (GOV_AIR_FLOOR). 0 = flight keeps it, as on the ground.
   glHold: 3,         // seconds a frame the GL pass couldn't draw (a lost context rebuilding) shows the last one it could (glHoldKeep); 0 shows the city missing, as before
+  apertureBlind: 1,  // inside under a roof with no pane or street door in view, draw none of the city (apertureBlind); 0 = off
+  aperturePortal: 1, // inside, another room's panes count only through a doorway of the room you're in (apertureFrame); 0 = all count
   aperture: 1,       // inside a building under its roof, a tile none of the rooms' windows or street doors look onto skips its street lamps, signals, kit, people and Lite signs (apertureFrame); 0 = off
   apertureArms: 1,   // and, with `aperture` on, a building such a tile holds runs no arm (apertureArmHidden); its GL mass still stands. 0 = off
+  gpuOccArms: 1,     // with gpuOcc 2, a live building or mark the GPU's depth hides runs no arm (gpuArmHidden); its GL mass still stands. 0 = off
   gpuOcc: 2,         // on since 2026-11-24. 0 = off, as before. 1 = the mass's depth is reduced and read back a frame or two late (gl/occ-readback.js, foot-occlusion.md phase 1), and the profiler counts what it would hide. 2 also skips what it hides: a Lite tile's signs, lights and masts (gpuHidden, phase 2), and street lamps, signals, the street kit and people (phase 3). gpuOccKit 0 leaves the kit out; it's culled only on foot anyway (GPU_KIT_EH) Needs glSsao or glInk on, whose depth prepass it reads
   govWindowGL: 0,    // 1 = the frame governor shrinks the map window on the GL path too, as shipped. 0 keeps it: past the shrunken window the city was the flat skyline.     // 1 = hoodoo spire faces go to the solids layer (world polygons, vertex colour). 0 = one flat-colour DECAL per face, as shipped: a texture keyed on a distance-fogged colour, so every face minted one per frame (~12 ms of CPU over Halcyon).
   // How hard a massif's height noise is stretched about its own midpoint. 1 is the flat rim that
@@ -1393,6 +1400,11 @@ export const RENDER_TUNE = {
   glMirrorRes: 0.5,
   // Reuse the reflection for up to N - 1 frames while the camera barely moves (gl/world.js). 1 = every frame.
   glMirrorEvery: 2,
+  cloudVolInside: 0, // inside a room, keep the raymarched clouds (windshield.js volWant); 0 = the cloud cards there
+  kitBeatFar: 1, // a street kit tile past KIT_BEAT_R tiles redraws its moving parts every KIT_TICK_FAR ms, not every KIT_TICK (kitTick); 0 = every 100 ms however far
+  armDprScale: 1, // a kept building rescales its lights and strokes when the resolution dial steps (armRescale); 0 = the DPR is in the key and every step drops every kept set
+  glMirrorInside: 0, // inside a room, draw the street's reflection too (gl/world.js); 0 = not, it's a second city for puddles seen through glass
+  glInteriorCut: 1,   // inside a room, draw the city's mass, floor, ground and fade only in the screen box of its glazed walls (gl/world.js interiorCut); 0 = whole screen
   // ── WORLD TEXT ON THE DEPTH BUFFER, AND WHY IT GETS ITS OWN TERM ──────────
   //
   // A name across a parapet, a stencilled bay number, a price board: the last thing GLASS 1 still
@@ -1594,9 +1606,10 @@ export const RENDER_TUNE = {
   // The material detail (docs/proposals/material-detail.md phase 2): the grain a stretched tile can't hold, a tiling
   // layer per family (gl/core/detail/) laid in world tiles, faded out over `glDetailFade` tiles ahead. Its strength;
   // 0 is the city without it. Off on the phone tier. It needs `glMat`, since it rides on the material table.
-  // Off by default since 2026-12-06: about 4 ms of CPU a frame on marrow-cab (docs/reports/glass-bench-2026-12-06.html)
-  // for grain only seen up close. Settings → Benchmark turns it back on.
-  glDetail: 0,
+  // Off from 2026-12-06 to 2026-12-07 for about 4 ms of CPU a frame on marrow-cab (docs/reports/glass-bench-2026-12-06.html).
+  // That cost was a gl.isTexture() round trip in every mass pass (core/detail/detail.js); without it, on against off is
+  // inside the noise (20.0 against 19.4 ms CPU p50, three pairs, loaded machine), so it's back on.
+  glDetail: 1,
   // The detail laid on a hex grid of three randomly offset taps (Mikkelsen's stochastic tiling), so its repeat doesn't
   // show down a long wall. 1 on, 0 the plain repeat. It costs two more taps where the detail draws.
   glDetailHex: 1,
@@ -1910,6 +1923,11 @@ export const RENDER_TUNE = {
   // The frame's deadline in ms (gl/install.js frameLate): a frame that would end past it reuses the kept
   // mirror and prop map rather than draw them again. 0 is off. Under a 60 Hz refresh, with room to spare.
   frameBudget: 15,
+  canonHash: 1,     // a kept arm's bay records compared by a hash rather than spelt out (armCanon). 0 = the string, as armKeepWhy always uses
+  statueBent: 1,    // the statue's copper smoothed once with its build and sent as `bent` (drawStatue). 0 = smoothed on the stream each live run
+  bayOut: 1,        // bayGroup leaves a kept group's records out of the frame's BAY_SINK (sixty-fps.md, "Fewer objects, live parts and cheaper rebuilds on foot"). 0 = copied in, as before
+  armLightKeep: 1,  // a kept arm whose key changed only in its light (night, power) is confirmed by one record, not probed again (drawTypeModelKept). 0 = probed again
+  signalFadeKa: 1,  // a fading signal mast drawn as its kept set at a group alpha (signalMeshEmit). 0 = a copy per fade step (signalFadeKeep)
   panoCity: 1,      // inside with the worker's six faces in (v.pano), the frame builds no city and the faces stand for it (panoOnly). 0 = the city drawn as before
   // The weather's shadow on the walls and the road, baked by the cloud volume (gl/cloudshadow.js).
   // Only while the volume draws the deck: the cards bake nothing. 0 is off.
@@ -3840,6 +3858,10 @@ const WX_EVENT_NO_CAST = new Set(['ion_storm']);
 // the airport ramp (stays concrete grey).
 const GRASS_BIOMES = new Set(['parkland', 'park', 'forest', 'citycore', 'uptown', 'civic', 'infra', 'freight',
   'marquee', 'oldcoldwater', 'industrial', 'ruins', 'docks']);
+// The city's districts. Their open ground is concrete (Old Coldwater's is mud), so GRASS_BIOMES'
+// green for them only shows with RENDER_TUNE.cityConcrete at 0.
+const CITY_DISTRICTS = new Set(['citycore', 'uptown', 'civic', 'infra', 'freight', 'marquee', 'oldcoldwater',
+  'industrial', 'ruins', 'docks']);
 // Bare dry-land biomes — get the carved badland relief (wildsRelief), a per-tile arid tint
 // jitter, and the sand-ripple/cracked-clay ground material instead of flat fill. The off-map
 // wildlands fill is arid by construction, so it isn't listed here (it passes arid=1 directly).
@@ -4394,7 +4416,9 @@ function paintWindshieldFrame(id, view) {
   // The knee is one frame at the target plus a little slack: 17.5 ms at 60, 34.2 at a phone's 30, so a
   // steady 30 on a phone isn't read as load.
   const resKnee = 1000 / clamp(RENDER_TUNE.fpsTarget || 60, 20, 240) + 0.8;
-  const resTarget = clamp(1 - ((st.frameMs || 16) - resKnee) / 44, cpuBound ? Math.max(resFloor, Math.min(1, resCeil)) : resFloor, resCeil);   // full res at a steady 60; ramps toward the floor as soon as frames start missing vsync. ⚠ st.frameMs is the INTERVAL between paints, which vsync pins at 16.7 or 33.3 ms with nothing between, so anything above one vsync is a frame shown at 30 fps. It was 20, which kept full res through exactly that band. Never below 16.7 either, or a steady 60 reads as load and the canvas is softened for nothing. Above 1 only where a caller asked for supersampling AND the frames are cheap.
+  // CPU-bound, it may still give up to a fifth: the fill passes (clouds, AO, bloom, ink) are paid per pixel even when
+  // the CPU sets the pace, and a steady 30 was holding native for a picture nobody could keep at speed.
+  const resTarget = clamp(1 - ((st.frameMs || 16) - resKnee) / 44, cpuBound ? Math.max(resFloor, Math.min(0.8, resCeil)) : resFloor, resCeil);   // full res at a steady 60; ramps toward the floor as soon as frames start missing vsync. ⚠ st.frameMs is the INTERVAL between paints, which vsync pins at 16.7 or 33.3 ms with nothing between, so anything above one vsync is a frame shown at 30 fps. It was 20, which kept full res through exactly that band. Never below 16.7 either, or a steady 60 reads as load and the canvas is softened for nothing. Above 1 only where a caller asked for supersampling AND the frames are cheap.
   // `resCap` (a ROOM's live view, room-stage.js lookOut `res`): a ceiling under the dial, low while the glass you
   // look through is a small part of the screen and full as it fills it. Below the floor on purpose: a far doorway
   // is a few hundred pixels across, and its softness doesn't show.
@@ -6129,7 +6153,9 @@ function paintWindshieldFrame(id, view) {
     // frame-time verdict and F9. Each was a cut, so every cloud in the sky changed shape in one
     // frame. `st.volMix` walks between them over 3 s and both draw while it does.
     const volAble = !!(CLOUD_SINK && GL_CLOUD_VOL_HOOK && !CLOUD_VOL_FAIL);
-    const volWant = volAble && cloudVolWanted();
+    // Inside a room (roofed, walked in GLASS) the sky is a strip seen through the glass, so the cards do it and the
+    // volume's 1 ms or so goes; cloudVolInside 1 keeps it. The two crossfade, so walking in doesn't jump the sky
+    const volWant = volAble && cloudVolWanted() && !(view && view.interiorInside && view.roofed === true && !TUNE.cloudVolInside);
     // Under an overcast the cards cannot draw the sheet, so a governor that wants the cards gets the
     // volume at its cheapest instead (cloudVolWanted keeps it on).
     const probing = cloudVolProbe(now, st.frameMs);
@@ -10629,8 +10655,12 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // exception: somebody chose bare earth for that yard (the Works), so it stays earth.
       const between = !cell.bt && !cell.road && !cell.mark && !cell.wv && bi !== 'park' && bi !== 'parkland' && bi !== 'forest'
         && bi !== 'dirt' && cityGap(map, rx, ry);
-      const slab = (!!cell.bt || between) && bi !== 'water' && bi !== 'hotspring' && !PAVED_BIOMES.has(bi) && RENDER_TUNE.buildingSlab !== 0;
-      let grassy = !slab && GRASS_BIOMES.has(bi);
+      // A city district is concrete underfoot, not turf: the parks are the only green in town. Old
+      // Coldwater, the south-east slums, is the exception and stands on mud (`slumMud` below).
+      const cityGround = RENDER_TUNE.cityConcrete !== 0 && CITY_DISTRICTS.has(bi);
+      const slumMud = cityGround && bi === 'oldcoldwater' && !cell.bt;
+      const slab = (!!cell.bt || between || (cityGround && !slumMud)) && bi !== 'water' && bi !== 'hotspring' && !PAVED_BIOMES.has(bi) && RENDER_TUNE.buildingSlab !== 0;
+      let grassy = !slab && !slumMud && GRASS_BIOMES.has(bi);
       // Grassed district tile touching a runway → keep it grey tarmac apron, not turf.
       const apron = grassy && nearField(map, rx, ry);
       if (apron) grassy = false;
@@ -10646,7 +10676,7 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
         continue;
       }
       const arid = !apron && !slab && ARID_BIOMES.has(bi) ? 1 : 0;
-      let col = slab ? BIOME_GROUND.concrete : apron ? APRON_GREY : (BIOME_GROUND[bi] || gTop);
+      let col = slab ? BIOME_GROUND.concrete : slumMud ? BIOME_GROUND.dirt : apron ? APRON_GREY : (BIOME_GROUND[bi] || gTop);
       // Arid tint jitter: drift each dry tile between rust / ochre / pale sand off a per-tile
       // noise value, so a whole redrock district isn't one flat plate but a mottled badland.
       if (arid) { const j = vnoise2(awx * 0.21, awy * 0.21) - 0.5; col = [clamp(col[0] + j * 46, 40, 210), clamp(col[1] + j * 30, 30, 190), clamp(col[2] + j * 22, 24, 170)]; }
@@ -10660,7 +10690,7 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // [11] yard, 0-1: worked dirt, which the floor gives oil stains, cinders and truck tracks. Full
       // with buildings round it (a works yard), less out in the open (a camp's hard standing).
       // footfallFill writes [7] to [10] after this, so the slot is set by index.
-      if (bi === 'dirt') out[rx][11] = cityGap(map, rx, ry) ? 1 : 0.6;
+      if (bi === 'dirt' || slumMud) out[rx][11] = cityGap(map, rx, ry) ? 1 : 0.6;
     }
     LUT[ry] = out;
     if (spread && ry % LUT_ROWS === LUT_ROWS - 1) yield;
@@ -12627,7 +12657,7 @@ const WALL_COL = { uptown: [46, 64, 92], civic: [72, 68, 60], citycore: [52, 56,
   // The Solenne's roof terrace (glass/models/downtown.js): oiled teak decking, a pale travertine border, the planters' trees.
   ty_solenne_deck: [146, 98, 58], ty_solenne_stone: [214, 202, 178], ty_solenne_green: [52, 92, 58],
   // its floor slabs, white and charcoal in turn up the tower (client/shared/solenne-plates.js BANDS)
-  ty_solenne_slab_w: [228, 226, 218], ty_solenne_slab_d: [40, 42, 46], ty_solenne_cyan: [38, 196, 226],
+  ty_solenne_slab_w: [228, 226, 218], ty_solenne_slab_d: [118, 120, 124], ty_solenne_cyan: [38, 196, 226],
   ty_door: [20, 22, 26] };
 const BLDG_H = { uptown: 0.36, civic: 0.21, citycore: 0.18, marquee: 0.22, freight: 0.14, industrial: 0.26, infra: 0.32, ruins: 0.16, oldcoldwater: 0.11, docks: 0.17, __nofly: 0.6 };
 
@@ -16997,7 +17027,19 @@ export function emitPane(cam, pts, rgb, a) {
 // changes from frame to frame. ⚠ ONLY THE GPU SEES IT: the records in the sink are at rest, so anything reading
 // BAY_SINK on the CPU (a 2-D fallback, a capture) must not be handed a placed group.
 function bayGroup(recs, ka = 1, xf = null) {
-  if (TUNE.glRetain !== 0) (BAY_SINK.groups || (BAY_SINK.groups = [])).push(ka === 1 && !xf ? { recs, at: BAY_SINK.length } : { recs, at: BAY_SINK.length, ka, xf });
+  // `globalThis.__bayWho = { n: 174 }`: who hands over groups of that many faces, by call site (finding a group sent anew every frame)
+  const BW = globalThis.__bayWho;
+  if (BW && recs.length === BW.n) { const at = (new Error().stack || '').split('\n')[2] || '?'; BW[at] = (BW[at] || 0) + 1; }
+  if (TUNE.glRetain !== 0) {
+    // ⚠ OUT OF LINE IN THE LIVE FRAME (`out`, RENDER_TUNE.bayOut, 2026-12-07). A kept group used to have every record
+    // pushed into the sink as well, only for uploadSolids and bayCasterSplit to find the group and skip them: about
+    // 57,000 records a frame turning on Marrow on foot, the signal masts 7,800 of them. In the frame's own sink
+    // (`BAY_SINK.out`, set where the sweep opens it) the group stands at `at` with its records left out. Never while
+    // an arm records (ARM_REC): armCut slices the sink to keep what the arm drew, and a capture's sink has no `out`.
+    const out = BAY_SINK.out === true && !ARM_REC;
+    (BAY_SINK.groups || (BAY_SINK.groups = [])).push(ka === 1 && !xf ? (out ? { recs, at: BAY_SINK.length, out } : { recs, at: BAY_SINK.length }) : { recs, at: BAY_SINK.length, ka, xf, out });
+    if (out) { BAY_SINK.outN += recs.length; return; }
+  }
   for (let i = 0; i < recs.length; i++) BAY_SINK.push(recs[i]);
 }
 // bayGroup's twin for OWNSHIP_SINK: a hull kept on the GPU (drawFreighter's SHIP_KEEP). gl/world.js keeps
@@ -18851,7 +18893,7 @@ export function expandGroundBlocks(list) {
 }
 let GT_PEND = null, GT_OPS = 0;
 const gtSinks = () => (SPRITE_SINK ? SPRITE_SINK.length : 0) + (DECAL_SINK ? DECAL_SINK.length : 0) + (STROKE_SINK ? STROKE_SINK.length : 0)
-  + (SCATTER_SINK ? SCATTER_SINK.length : 0) + (BAY_SINK ? BAY_SINK.length : 0) + (CURTAIN_SINK ? CURTAIN_SINK.length : 0) + (FACE_SINK ? FACE_SINK.length : 0);
+  + (SCATTER_SINK ? SCATTER_SINK.length : 0) + (BAY_SINK ? BAY_SINK.length + (BAY_SINK.outN || 0) : 0) + (CURTAIN_SINK ? CURTAIN_SINK.length : 0) + (FACE_SINK ? FACE_SINK.length : 0);
 function gtFinish() {
   const P = GT_PEND;
   if (!P) return;
@@ -21364,7 +21406,10 @@ function hasFarBlocks(rows) {
   if (b === undefined) { b = rows.some((r) => Array.isArray(r) && r[7] === 1); _farBlocks.set(rows, b); }
   return b;
 }
-export function installGLWorld(fn) { GL_HOOK = fn || null; }
+// `o.bayOut`: the hook reads bayGroup's out-of-line groups (gl/install.js does). A tool's own hook that reads `o.bay`
+// as a flat list of records doesn't say so, and gets every record in the list as before.
+let GL_BAY_OUT = false;
+export function installGLWorld(fn, o = null) { GL_HOOK = fn || null; GL_BAY_OUT = !!(fn && o && o.bayOut); }
 // ── GLASS LITE ──────────────────────────────────────────────────────────────────────────────────
 // gl/lite.js holds the baked city (client/game/assets/lite/, written by scripts/lite/bake.mjs) and
 // gl/install.js hands it over here, so this file never imports gl/. Each GL frame with glassLite on
@@ -25671,6 +25716,11 @@ function heroTreeRec(t, seed, tx, ty, nq, a) {
 // hug the walls, the side a building stands on, and leave the middle of the alley to walk down.
 // Tile-local faces, cached per tile, sent as solids the way the park furniture is (parkSolidsGL).
 const ALLEY_GEOM = new Map(), ALLEY_RECS = new Map();
+// ⚠ AN ALLEY'S FACES ARE BUILT AT ALPHA 1 AND FADED AS A GROUP (bayGroup's ka), AND THE CACHE DROPS ITS OLDEST, NEVER
+// ALL. The alpha was in the key and the cache cleared whole at 1,024: from Residence 24, 24 floors up, more alley and
+// yard tiles are in view than that, and each one in the haze band took a new alpha as anything moved, so the cache was
+// wiped and every alley built and sent to the GPU again, frame after frame: the bulk of a 36 ms uploadSolids (2026-12-07).
+const ALLEY_KEEP = 4096;
 const ALLEY_STEEL = [[46, 84, 60], [52, 70, 96], [92, 56, 40], [70, 72, 66]];   // green, blue, rust red, grey
 function alleyGeom(seed, amt, sides, nq, rect = null, yard = null) {
   const key = seed + '|' + Math.round(amt * 20) + '|' + sides + '|' + nq + (rect ? '|' + rect.join(',') : '') + (yard ? '|y' + yard.keep : '');
@@ -26151,14 +26201,14 @@ function alleySolidsGL(cam, map, it, night, alpha) {
   if (!(amt > 0.03) || !(a > 0)) return true;   // an alley, swept clean: still no trees in it
   const nq = 0;   // night is the shader's now (the faces are lit on the GPU), so one build serves day and night
   const tx = it.dx + (cam.ox || 0), ty = it.dy + (cam.oy || 0);
-  const key = it.seed + '|' + Math.round(amt * 20) + '|' + sides + '|' + nq + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
+  const key = it.seed + '|' + Math.round(amt * 20) + '|' + sides + '|' + nq + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
   let recs = ALLEY_RECS.get(key);
   if (!recs) {
-    if (ALLEY_RECS.size > 1024) ALLEY_RECS.clear();
-    recs = alleyGeom(it.seed, amt, sides, nq).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a, n: f.n, amb: true, tex: f.tex }));
+    if (ALLEY_RECS.size > ALLEY_KEEP) ALLEY_RECS.delete(ALLEY_RECS.keys().next().value);
+    recs = alleyGeom(it.seed, amt, sides, nq).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a: 1, n: f.n, amb: true, tex: f.tex }));
     ALLEY_RECS.set(key, recs);
   }
-  bayGroup(recs);
+  bayGroup(recs, a);
   return true;
 }
 // A dirt tile's yard clutter (alleyGeom's yard branch), as solids the way an alley's are. The amount is the
@@ -26173,14 +26223,14 @@ function yardSolidsGL(cam, map, it, alpha) {
   const cur = typeof c.cur === 'string' ? c.cur : '';
   const keep = /[ew]/.test(cur) ? 'ew' : /[ns]/.test(cur) ? 'ns' : '';
   const tx = it.dx + (cam.ox || 0), ty = it.dy + (cam.oy || 0);
-  const key = 'yard|' + it.seed + '|' + amt + '|' + sides + '|' + keep + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
+  const key = 'yard|' + it.seed + '|' + amt + '|' + sides + '|' + keep + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
   let recs = ALLEY_RECS.get(key);
   if (!recs) {
-    if (ALLEY_RECS.size > 1024) ALLEY_RECS.clear();
-    recs = alleyGeom(it.seed, amt, sides, 0, null, { keep }).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a, n: f.n, amb: true, tex: f.tex }));
+    if (ALLEY_RECS.size > ALLEY_KEEP) ALLEY_RECS.delete(ALLEY_RECS.keys().next().value);
+    recs = alleyGeom(it.seed, amt, sides, 0, null, { keep }).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a: 1, n: f.n, amb: true, tex: f.tex }));
     ALLEY_RECS.set(key, recs);
   }
-  bayGroup(recs);
+  bayGroup(recs, a);
 }
 // The alley between this building and the next, when the zone names it (`flags.alley_gap`, the cell's `ag`: the strip
 // [x0, x1, y0, y1] in tiles from the tile's centre, and how cluttered): the same props as an alley tile, against the
@@ -26193,14 +26243,14 @@ function alleyGapGL(cam, it, alpha) {
   const box = g.slice(0, 4), amt = clamp(Number.isFinite(g[4]) ? g[4] : 0.85, 0, 1);
   const sides = box[1] - box[0] < box[3] - box[2] ? 2 | 8 : 1 | 4;
   const tx = it.dx + (cam.ox || 0), ty = it.dy + (cam.oy || 0);
-  const key = 'gap|' + it.seed + '|' + box.join(',') + '|' + amt + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
+  const key = 'gap|' + it.seed + '|' + box.join(',') + '|' + amt + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000);
   let recs = ALLEY_RECS.get(key);
   if (!recs) {
-    if (ALLEY_RECS.size > 1024) ALLEY_RECS.clear();
-    recs = alleyGeom(it.seed, amt, sides, 0, box).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a, n: f.n, amb: true, tex: f.tex }));
+    if (ALLEY_RECS.size > ALLEY_KEEP) ALLEY_RECS.delete(ALLEY_RECS.keys().next().value);
+    recs = alleyGeom(it.seed, amt, sides, 0, box).map((f) => ({ p: f.p.map(([x, y, z]) => [x + tx, y + ty, z]), rgb: f.rgb, a: 1, n: f.n, amb: true, tex: f.tex }));
     ALLEY_RECS.set(key, recs);
   }
-  bayGroup(recs);
+  bayGroup(recs, a);
 }
 // How high somebody on foot stands at (px, py) on a park tile: the highest upward-facing facet of its
 // furniture under the point that isn't above `maxZ` (a hedge, a fountain's coping, a bench), else 0.
@@ -26215,6 +26265,7 @@ function parkWaterAt(map, R, wcx, wcy, x, y) {
   const tx = Math.round(x), ty = Math.round(y);
   const c = map[ty - wcy + R]?.[tx - wcx + R];
   if (!c || c.biome !== 'park' || c.bt) return null;
+  if (c.mark === 'statue') return statueWaterAt(tx, ty, x, y);
   const v = parkVariant(tileSeed(tx, ty), c.pf);
   if (v !== PARK_FEATURE.pond && v !== PARK_FEATURE.fountain) return null;
   const lx = x - tx, ly = y - ty, r = Math.hypot(lx, ly);
@@ -32016,7 +32067,15 @@ function signalMeshEmit(cam, dx, dy, arm, tipX, tipY, alpha) {
     recs.wc = [kx, ky];
   }
   if (alpha === 1) bayGroup(recs);
-  else if (RENDER_TUNE.signalFadeKeep !== 0) {
+  else if (RENDER_TUNE.signalFadeKa !== 0 && TUNE.glRetain !== 0 && BAY_SINK.out === true && !ARM_REC) {
+    // ⚠ A FADING MAST IS THE KEPT SET AT A GROUP ALPHA (RENDER_TUNE.signalFadeKa, 2026-12-07). A copy per step below
+    // made turning on foot sweep each mast through up to sixteen new groups: 861 of lap one's 1,411 new arena groups
+    // and 47 M floats written, against 1.8 M a settled lap. The solids shader multiplies a group's `ka` into the
+    // record's alpha, so the set drawn at step/16 is the copy drawn at its own alpha; prop shadows skip a group under
+    // half (propshadow.js take), as they skip a record. Only in the real pass's own sink (`out`): a gate's stub hook
+    // reads the records, which stay at 1.
+    bayGroup(recs, Math.max(1, Math.round(alpha * SIG_FADE_STEPS)) / SIG_FADE_STEPS);
+  } else if (RENDER_TUNE.signalFadeKeep !== 0) {
     // ⚠ A FADING MAST IS KEPT TOO, AT ONE OF SIG_FADE_STEPS ALPHAS. The fade runs over the last five
     // tiles before FAR, so on a street with a junction every block about ten masts are always in it,
     // and streamed they were 7,700 faces packed and sent every frame: two thirds of uploadSolids on
@@ -32993,7 +33052,13 @@ const KIT_SETS = new WeakMap();
 // car goes 0.14 m in that, which is under a pixel from 6 tiles off.
 const KIT_TICK = 100;
 // The clock at the start of a tile's beat. kitLive draws from it too, so the two paths still compare.
-const kitBeat = (now, seed) => { const off = seed & 127; return Math.floor((now + off) / KIT_TICK) * KIT_TICK - off; };
+// ⚠ SLOWER WITH DISTANCE (RENDER_TUNE.kitBeatFar). Every far tile's beat is a new array the GPU is sent again, and from
+// Residence 24, 24 floors up, so many street tiles are in view that at 100 ms each about seven were re-sent every
+// frame, 174 faces apiece (2026-12-07). Past KIT_BEAT_R tiles from the eye the beat is KIT_TICK_FAR: what moves in a
+// street that far off (belts, flicker) isn't seen ten times a second. `tick` is kitTick's, the same on both paths.
+const KIT_TICK_FAR = 500, KIT_BEAT_R = 6;
+const kitTick = (cam, dx, dy) => (RENDER_TUNE.kitBeatFar !== 0 && eyeRange(cam, dx, dy) > KIT_BEAT_R ? KIT_TICK_FAR : KIT_TICK);
+const kitBeat = (now, seed, tick = KIT_TICK) => { const off = (seed & 127) * tick / KIT_TICK; return Math.floor((now + off) / tick) * tick - off; };
 // How many tiles out of view a frame builds ahead of being seen. Turning round brought a hundred new
 // tiles in over a few frames, and each is hundreds of faces.
 const KIT_AHEAD = 3;
@@ -33251,7 +33316,7 @@ function kitDraw(ctx, cam, c, place, lx, ly, dx, dy, f, s0, seed, near, far, alp
     return;
   }
   // Past arm's length, a beat at a time. Its records are the stream's, so a fade rewrites their alpha.
-  const beat = kitBeat(now, seed);
+  const beat = kitBeat(now, seed, kitTick(cam, dx, dy));
   let D = set.dyn;
   if (!D || D.beat !== beat || D.night !== night) {
     D = set.dyn = { beat, night, faces: [], base: null, alpha: 1, glows: [] };
@@ -33295,7 +33360,7 @@ function kitLive(ctx, cam, c, place, dx, dy, f, s0, seed, near, far, alpha, nigh
   };
   const steam = (x, y, s, gain) => steamPlume(ctx, cam, f, x, y, night, s, alpha, now, gain * 0.55, 0.8, 0.32, KIT.KERB_H);
   const kit = (t, a, part) => drawStreetKit({
-    dx, dy, place, s0, part, near, far, seed, now: part === 'dynamic' && !near ? kitBeat(t, seed) : t, night, alpha: a, face, light, text: text(a), line: far ? null : ink(a), steam,
+    dx, dy, place, s0, part, near, far, seed, now: part === 'dynamic' && !near ? kitBeat(t, seed, kitTick(cam, dx, dy)) : t, night, alpha: a, face, light, text: text(a), line: far ? null : ink(a), steam,
     still: RENDER_TUNE.motion === 0,
   });
   markKept(ctx, cam, { c, dx, dy, alpha }, night, now, kit, near ? '|kn' : far ? '|kx' : '|kf');
@@ -37839,6 +37904,40 @@ function muzzleFlash(ctx, cam, x, y, z, sz = 1) {
 // otherwise, while manned, the nearest aircraft in range, because the radar hands it whatever is up
 // there. With nothing up there the crew sweep the haze.
 const AA_TRACK_R = 10;   // tiles: how far off a manned battery's guns follow an aircraft it is not firing at
+// ── THE FISHERMAN'S MODEL, BAKED ─────────────────────────────────────────────
+// client/shared/fisherman-statue.js, written by scripts/shapes/concepts/fisherman-statue.mjs from the
+// 3-D reference. Model units: f forward, g toward his LEFT, h up, the basin's corner at 0.65, so the
+// scale is the basin radius over 0.65. Decoded once, on first draw.
+const FISHERMAN_MESH = {};
+function fishermanFaces(lod) {
+  if (FISHERMAN_MESH[lod]) return FISHERMAN_MESH[lod];
+  const bin = atob(lod === 'near' ? FISHERMAN_NEAR : FISHERMAN_FAR);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const v = new Int16Array(u8.buffer), out = [];
+  for (let i = 0; i < v.length;) {
+    const paint = FISHERMAN_PAINTS[v[i]], n = v[i + 1], p = [];
+    i += 2;
+    for (let k = 0; k < n; k++, i += 3) p.push([v[i] / 4000, v[i + 1] / 4000, v[i + 2] / 4000]);
+    out.push({ paint, p });
+  }
+  return (FISHERMAN_MESH[lod] = out);
+}
+const statueScale = () => BUILDING_FOOT * RENDER_TUNE.bldgFoot * 0.96 / 0.65;
+// The basin's water under (x, y) on the statue's tile, for a bird: null off the water, and a bird over
+// the pedestal is pushed out to the ring of water round it. The pedestal's bottom step is a square
+// of half-width 0.262 model units, so its corner is at 0.37.
+function statueWaterAt(tx, ty, x, y) {
+  const k = statueScale(), lx = x - tx, ly = y - ty, r = Math.hypot(lx, ly);
+  const rIn = FISHERMAN_BASIN.rIn * k * 0.96, rPed = 0.39 * k;
+  if (r > rIn) return null;
+  const z = (FISHERMAN_BASIN.top - 0.01) * k;
+  if (r < rPed) {
+    const m = r > 1e-4 ? (rPed + 0.02 * k) / r : 0;
+    return { z, x: tx + (m ? lx * m : rPed + 0.02 * k), y: ty + (m ? ly * m : 0) };
+  }
+  return { z, x, y };
+}
 // `part` is markKept's (RENDER_TUNE.marksGPU): the emplacement draws its pit or its guns, unshaded
 // for the GPU (markFaceGL). Absent, all of it, as before.
 // A battery's moving faces at rest, by frame, for RENDER_TUNE.aaGPU (drawAAMark). Keyed by the cell.
@@ -48834,7 +48933,7 @@ function shopArm(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, b
   draw3DBoxAt(ctx, cam, dx, dy, fh * 1.05, h * 0.42, h * 0.48, pal, seed + 5, night, alpha, false);    // the fascia — oversails the shopfront, carries the name
   draw3DBoxAt(ctx, cam, dx, dy, fh * 0.94, h * 0.48, h * 0.96, pal, seed + 2, night, alpha, false);    // residential floors above, set back
   draw3DBoxAt(ctx, cam, dx, dy, fh * 0.99, h * 0.96, h * 1.04, pal, seed + 6, night, alpha, true);     // parapet cap — and the deck the kit puts its plant on
-  awning(ctx, cam, dx, dy, E, fh * 0.98, fh * 1.06, AWNING_CLEAR, AWNING_CLEAR + h * 0.06, 'ty_door', seed + 1, night, alpha, fh * 0.30);   // awning at eight feet, under the fascia (a constant, not a clamp on h * 0.30: that bent the recorded shape)
+  awning(ctx, cam, dx, dy, E, fh * 0.98, fh * 1.06, h * 0.30, h * 0.42, 'ty_door', seed + 1, night, alpha, fh * 0.30);   // awning, tucked up under the fascia
   doorReveal(ctx, cam, dx, dy, E, fh, fh * 0.30, 0, h * 0.30, seed, night, alpha);   // NEAR TIER: recessed shopfront door + threshold step (no-op past RENDER_TUNE.detailNear)
   glazeParallax(ctx, cam, dx, dy, E, fh, fh * 0.30, h * 0.08, h * 0.30, seed, night, alpha);   // NEAR TIER: recessed shopfront glass — order matters, the glass sits behind the frame below
   mullions(ctx, cam, dx, dy, E, fh, fh * 0.30, h * 0.08, h * 0.30, seed, night, alpha);        // NEAR TIER: sills, head and mullion bars standing proud of it
@@ -49526,7 +49625,7 @@ const GPU_H_POST = 0.6, GPU_H_PERSON = 0.15;
 const GPU_KIT_HALF = 1.5;
 // The street kit is culled only at a walker's eye height or below (a walker's eye is 0.09 tiles, a cab's 0.12).
 const GPU_KIT_EH = 0.1;
-function gpuHidden(wx, wy, c, h = null, half = 0.5) {
+function gpuHidden(wx, wy, c, h = null, half = 0.5, arm = false) {
   if (APER && apertureHidden(wx, wy, half)) { if (PERF.on) { PERF.n.aperAsk++; PERF.n.aperSkip++; } return true; }
   if (APER && PERF.on) PERF.n.aperAsk++;
   const a = GPU_ANS; if (!a) return false;
@@ -49534,7 +49633,7 @@ function gpuHidden(wx, wy, c, h = null, half = 0.5) {
   b[0] = wx - p - ox; b[1] = wy - p - oy; b[2] = wx + p - ox; b[3] = wy + p - oy;
   b[4] = 0; b[5] = (h != null ? h : c && c.bt ? floorHeight(c, tileSeed(wx, wy)) * 1.5 + 0.05 : GPU_OCC_GROUND) + GPU_PAD;
   // keyed by tile and kind: a lamp's tall box and a person's short one on one tile can answer differently
-  const hid = boxHidden(a, b), k = (wx * 4096 + wy) * 4 + (half > 0.5 ? 3 : h == null ? 0 : h === GPU_H_POST ? 1 : 2);
+  const hid = boxHidden(a, b), k = (wx * 4096 + wy) * 8 + (arm ? 4 : half > 0.5 ? 3 : h == null ? 0 : h === GPU_H_POST ? 1 : 2);
   let r = GPU_HID.get(k);
   if (!r) GPU_HID.set(k, r = { n: 0, at: -1 });
   if (r.at !== a.at) { r.n = hid ? r.n + 1 : 0; r.at = a.at; } else if (!hid) r.n = 0;
@@ -49555,19 +49654,63 @@ function apertureFrame(v, cam) {
   if (!list || !list.length || !v.mapCenter) { APER_WHY = 'no rooms'; return null; }
   const ox = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0), oy = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
   const back = cam.back || 0, ex = ox + (cam.fx || 0) - back * (cam.sinh || 0), ey = oy + (cam.fy || 0) + back * (cam.cosh || 0);
+  // ⚠ ANOTHER ROOM'S GLASS ONLY THROUGH ONE OF YOUR DOORWAYS, as gl/world.js interiorCut has it: the flats either side
+  // are on the list, and their panes behind your wall kept every tile live. The room the eye is in keeps its own; the
+  // rest count only where their wedge overlaps one of its doorways' (roomDoorQuads). No doorways known: everything.
+  const lx = ex - ox, ly = ey - oy, lz = cam.EH || 0;
+  const cur = list.find((r) => r.box && lx >= r.box[0] && lx <= r.box[2] && ly >= r.box[1] && ly <= r.box[3] && lz >= r.box[4] && lz <= r.box[5]);
+  let doorWs = null;
+  if (cur && Array.isArray(cur.doorQuads) && TUNE.aperturePortal !== 0) {
+    doorWs = [];
+    for (const quad of cur.doorQuads) { const w = wedgeOf(ex, ey, quad.map((p) => [p[0] + ox, p[1] + oy])); if (!w) { doorWs = null; break; } doorWs.push(w); }
+  }
+  const through = (r, w) => {
+    if (!doorWs || r === cur || !w) return true;
+    for (const d of doorWs) { let a = w[0] - d[0]; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; if (Math.abs(a) <= w[1] + d[1]) return true; }
+    return false;
+  };
   const quads = [];
-  for (const r of list) for (const q of r.panes || []) quads.push(q.quad);
+  for (const r of list) for (const q of r.panes || []) quads.push([r, q.quad]);
   // the street doors, open or not: a leaf may be glass, and a shut one opens as you reach it
   const doors = v.streetDoors ? streetPortals(v.streetDoors, list, ox, oy) : null;
-  if (doors) for (const d of doors) quads.push(d.quad);
+  if (doors) for (const d of doors) quads.push([null, d.quad]);
   const ws = [];
-  for (const quad of quads) {
+  // the blind test counts each glazed wall whole (roomOutWalls); the per-tile test keeps the panes' own wedges
+  const walls = [];
+  for (const r of list) for (const q of r.outWalls || []) walls.push([r, q]);
+  const wallWs = [];
+  for (const [r, quad] of walls) { const w = wedgeOf(ex, ey, quad.map((p) => [p[0] + ox, p[1] + oy])); if (!w) { wallWs.length = 0; wallWs.push(null); break; } if (through(r, w)) wallWs.push(w); }
+  for (const [r, quad] of quads) {
     const w = wedgeOf(ex, ey, quad.map((p) => [p[0] + ox, p[1] + oy]));
     if (!w) { APER_WHY = 'wide opening'; return null; }   // the eye is in the opening's own plane or over it: don't guess
-    ws.push(w);
+    if (r === null || through(r, w)) ws.push(w);
   }
   APER_WHY = null;
-  return { ex, ey, ws };
+  // a glazed wall the eye stands in the plane of, or one round more than half the circle (wedgeOf null), is never blind
+  const blind = TUNE.apertureBlind !== 0 && !wallWs.includes(null) && apertureBlind(cam, [...ws, ...wallWs]);
+  return { ex, ey, ws, blind };
+}
+// ── BLIND: NO WAY OUT IN VIEW ──
+// Facing a wall with no pane or street door anywhere in the frustum, nothing outside the rooms can be seen, so the
+// frame draws none of it: every tile is hidden (apertureHidden, your own building too), and the GL pass runs none of
+// the city, ground, sea, mirror or haze passes (gl/world.js BLIND). The city's buffers stay where they are, so turning
+// back to a window costs no rebuild, unlike panoOnly's empty map. The frustum's bearings are bounded from its corner
+// rays with the pitch applied, and widened by APER_BLIND_PAD; a camera pitched past the vertical is never blind.
+const APER_BLIND_PAD = 0.12;   // radians
+function apertureBlind(cam, ws) {
+  if (!cam || !(cam.FL > 0) || !(cam.W > 0) || !(cam.depth > 0)) return false;
+  const tx = (cam.W / 2) / cam.FL, ty = Math.max(cam.horizonY || 0, cam.W) / cam.depth;
+  const th = cam.pitch || 0, c = Math.cos(th), s = Math.abs(Math.sin(th));
+  const fh = c - s * ty;   // the corner ray's forward reach on the ground plane, the worse of the two pitches
+  if (!(fh > 0.05)) return false;
+  const half = Math.atan2(tx, fh) + APER_BLIND_PAD;
+  const fwd = Math.atan2(-(cam.cosh || 0), cam.sinh || 0);   // forward is (sinh, -cosh), as makeCam's proj has it
+  for (const w of ws) {
+    let d = fwd - w[0];
+    d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+    if (Math.abs(d) <= half + w[1]) return false;
+  }
+  return true;
 }
 // the bearings a set of points covers from (ex, ey), as [centre, half-width], or null when they straddle the eye
 function wedgeOf(ex, ey, pts) {
@@ -49586,6 +49729,7 @@ function wedgeOf(ex, ey, pts) {
 const _aperPts = [[0, 0], [0, 0], [0, 0], [0, 0]];
 function apertureHidden(wx, wy, half) {
   const A = APER;
+  if (A.blind) return true;
   if (Math.max(Math.abs(wx - A.ex), Math.abs(wy - A.ey)) < APER_NEAR + half) return false;
   _aperPts[0][0] = wx - half; _aperPts[0][1] = wy - half; _aperPts[1][0] = wx + half; _aperPts[1][1] = wy - half;
   _aperPts[2][0] = wx + half; _aperPts[2][1] = wy + half; _aperPts[3][0] = wx - half; _aperPts[3][1] = wy + half;
@@ -49599,13 +49743,24 @@ function apertureHidden(wx, wy, half) {
   return true;
 }
 // the last frame's aperture, for the Modelshop (roombench.js): the eye and each way out's wedge, or null
-export function apertureLast() { return APER || { why: APER_WHY }; }
+export function apertureLast() { return APER; }
+// and why there was none, when the test ran and gave up ('no rooms', 'wide opening'), for the same bench
+export function apertureWhy() { return APER ? null : APER_WHY; }
 let APER_WHY = null;
 // The same test for a building's arm, counted apart (aperArm/aperArmSkip) so the profiler says what it saved.
 // `half` at least the tile: a building's model can lean over its tile's edge.
 function apertureArmHidden(wx, wy, half) {
   const hid = apertureHidden(wx, wy, Math.max(0.5, half || 0) + 0.15);
   if (PERF.on) { PERF.n.aperArm = (PERF.n.aperArm || 0) + 1; if (hid) PERF.n.aperArmSkip = (PERF.n.aperArmSkip || 0) + 1; }
+  return hid;
+}
+// A building's or mark's arm asked of the GPU's depth (gpuHidden), counted apart (gpuArm/gpuArmSkip), with a
+// hidden-twice count of its own (`arm`), since its box is wider than any other asked of the tile.
+// `half` at least the tile, as apertureArmHidden has it.
+const GPU_H_MARK = 1.4;   // tiles, about 25 m: over every mark but the off-tile ones, which aren't asked
+function gpuArmHidden(wx, wy, c, half) {
+  const hid = gpuHidden(wx, wy, c, c.bt ? null : GPU_H_MARK, Math.max(0.5, half || 0) + 0.15, true);
+  if (PERF.on) { PERF.n.gpuArm = (PERF.n.gpuArm || 0) + 1; if (hid) PERF.n.gpuArmSkip = (PERF.n.gpuArmSkip || 0) + 1; }
   return hid;
 }
 // A slab at our own depth hides nothing. One number, shared by every reader of the field, so the
@@ -53122,7 +53277,7 @@ function armLiveCanon(L, ox, oy) {
   }
   return 'C' + parts.join('|');
 }
-export const armKeepStats = { nearWire: 0, kept: 0, live: 0, probing: 0, replayed: 0, rechecked: 0, dropped: 0, fading: 0, near: 0, gap: 0, liveRun: 0, webDrop: 0, faceDrop: 0, faceRec: 0, still: 0, stillConfirm: 0, stillWait: 0, nearKept: 0, nearDrop: 0, fadeKept: 0, fadeLive: 0, fadeEdge: 0, fadeProbe: 0 };
+export const armKeepStats = { nearWire: 0, kept: 0, live: 0, probing: 0, replayed: 0, rechecked: 0, dropped: 0, fading: 0, near: 0, gap: 0, liveRun: 0, webDrop: 0, faceDrop: 0, faceRec: 0, still: 0, stillConfirm: 0, stillWait: 0, nearKept: 0, nearDrop: 0, fadeKept: 0, fadeLive: 0, fadeEdge: 0, fadeProbe: 0, lightKept: 0, lightDrop: 0 };
 // Why a building went live, by model type, for a harness that sets `armKeepWhy.on`. Off, it costs
 // nothing; on, a clock or pose mismatch also lists the records that differed (first few lines).
 export const armKeepWhy = { on: false, by: {} };
@@ -53167,6 +53322,36 @@ const pt = (p, ox, oy) => armR6(p[0] + ox) + ',' + armR6(p[1] + oy) + ',' + armR
 // then converted every point array they read, every frame: ~2 MB more promoted a scavenge, and the
 // 1.5 ms world:gl rise. `ptB` only ever sees bays.
 const ptB = (p, cx, cy) => armR6(p[0] + cx) + ',' + armR6(p[1] + cy) + ',' + armR6(p[2]);
+// ⚠ THE BAY RECORDS HASHED, NOT SPELT OUT (RENDER_TUNE.canonHash, 2026-12-07). A canon is only ever compared for
+// equality, and a mark's bays are thousands of faces: the statue's 6,800 cost 40 ms of number formatting a probe and
+// the garbage that left, most of its first sight. The same numbers in the same order (armR6 of each point, the colour,
+// the alpha) go through two 32-bit hashes, every number by both words of its double, so a canon differs exactly when
+// the string would, bar a 64-bit collision. With armKeepWhy on the lines are spelt out, since armWhy diffs them.
+const CH_F = new Float64Array(1), CH_U = new Uint32Array(CH_F.buffer);
+let CH1 = 0, CH2 = 0;
+function chNum(x) {
+  CH_F[0] = x === 0 ? 0 : x;   // -0 spells "0"
+  const a = CH_U[0], b = CH_U[1];
+  CH1 = Math.imul(CH1 ^ a, 0x01000193); CH1 = Math.imul(CH1 ^ b, 0x01000193);
+  CH2 = Math.imul((CH2 ^ a) + 0x27d4eb2d, 0x5bd1e995); CH2 = Math.imul((CH2 ^ b) + 0x27d4eb2d, 0x5bd1e995);
+}
+function chStr(t) { chNum(t.length); for (let i = 0; i < t.length; i++) chNum(t.charCodeAt(i)); }
+function chAny(v) {
+  if (typeof v === 'number') { chNum(1); chNum(v); }
+  else if (Array.isArray(v)) { chNum(2); chNum(v.length); for (let i = 0; i < v.length; i++) chAny(v[i]); }
+  else chStr(String(v));
+}
+function bayCanonHash(ba, cx, cy) {
+  CH1 = 0x811c9dc5 | 0; CH2 = 0x12345678;
+  chNum(ba.length);
+  for (let i = 0; i < ba.length; i++) {
+    const q = ba[i], P = q.p;
+    chNum(P.length);
+    for (let k = 0; k < P.length; k++) { const p = P[k]; chNum(armR6(p[0] + cx)); chNum(armR6(p[1] + cy)); chNum(armR6(p[2])); }
+    chAny(q.rgb); chNum(armR6(q.a));
+  }
+  return 'B#' + (CH1 >>> 0).toString(36) + '.' + (CH2 >>> 0).toString(36);
+}
 // A record set in the map window's frame, as a string two recordings can be compared by.
 // `cx`/`cy`: the window's centre, for the bay records, which are in the window's frame rather than the
 // camera's (armWorld; 0 compares them in the window's frame as before).
@@ -53178,7 +53363,8 @@ function armCanon(rec, ox, oy, cx = 0, cy = 0) {
     + '|' + armR6(s.w) + '|' + s.rgb + '|' + armR6(s.alpha) + '|' + armR6(s.glow || 0) + (s.add ? 'a' : '') + (s.tag || ''));
   for (const d of rec.de) out.push('D' + d.key + '|' + (d.pl > 0 && d.rp ? d.rp.map((p) => pt(p, ox, oy)).join(';') + '|' + d.rc.map((p) => pt(p, ox, oy)).join(';') + '|' + armR6(d.pl)
     : d.p.map((p) => pt(p, ox, oy)).join(';')) + '|' + armR6(d.alpha == null ? 1 : d.alpha) + '|' + !!d.solid + !!d.lit + !!d.cull + !!d.smooth + (d.emit || 0));
-  if (RENDER_TUNE.marksGPU > 0) for (const q of rec.ba) out.push('B' + q.p.map((p) => ptB(p, cx, cy)).join(';') + '|' + q.rgb + '|' + armR6(q.a));
+  if (rec.ba.length && !armKeepWhy.on && RENDER_TUNE.canonHash !== 0) out.push(bayCanonHash(rec.ba, cx, cy));
+  else if (RENDER_TUNE.marksGPU > 0) for (const q of rec.ba) out.push('B' + q.p.map((p) => ptB(p, cx, cy)).join(';') + '|' + q.rgb + '|' + armR6(q.a));
   else for (const q of rec.ba) out.push('B' + q.p.map((p) => pt(p, cx, cy)).join(';') + '|' + q.rgb + '|' + armR6(q.a));
   if (rec.live) for (const L of rec.live) out.push(armLiveCanon(L, ox, oy));
   if (rec.rain) for (const r of rec.rain) out.push('R' + pt(r, ox, oy) + '|' + armR6(r[3]) + ',' + r[4] + '|' + r[5] + '|' + armR6(r[6]));
@@ -53257,6 +53443,22 @@ function armNearWire(e, ox, oy, cam) {
   }
   return false;
 }
+// ── A KEPT SET AT A NEW RESOLUTION (RENDER_TUNE.armDprScale) ─────────────────────────────────
+// Its lights' radii (`r`, `sz`) and its strokes' widths (`w`, `glow`) are device pixels, so they're scaled by the
+// ratio of the frame's DPR to the one it was kept at, and nothing else in it is. ⚠ WITH THE DPR IN THE KEY, every step
+// of the resolution dial threw away every kept building: turning round in the Solenne's lobby dropped the dial
+// 0.8, 0.7, 0.6 and re-ran every arm in view at each step, the Fisherman's 7,500 faces at 11 ms a frame among them
+// (2026-12-07). ⚠ IN PLACE, THEN NEW ARRAYS: a live part points into these records (rec.live), and a retained group
+// is known to the GL layers by its array, so the same objects go back in a new one to be sent again. The canon is
+// rebuilt from them, or the next recheck would take the old widths for a change and drop the set.
+function armRescale(e, dpr) {
+  const k = dpr / e.dpr, R = e.rec;
+  for (const q of R.sp) { q.r *= k; if (q.sz) { q.sz = q.sz.slice(); q.sz[0] *= k; q.sz[1] *= k; q.sz[2] *= k; } }
+  for (const q of R.st) { q.w *= k; if (q.glow) q.glow *= k; }
+  R.sp = R.sp.slice(); R.st = R.st.slice();
+  e.dpr = dpr;
+  if (e.canon != null) e.canon = armCanon(R, e.ox, e.oy, e.cx || 0, e.cy || 0);
+}
 function armReplay(e, ox, oy, cam, census, ctx, now, retain = true, cx = 0, cy = 0, fade = 1) {
   const dx = e.ox - ox, dy = e.oy - oy;
   for (const w of e.rec.web) if (webBaysAt(cam, w[0] + dx, w[1] + dy, w[2], w[3]) !== w[4]) return false;
@@ -53277,6 +53479,7 @@ function armReplay(e, ox, oy, cam, census, ctx, now, retain = true, cx = 0, cy =
     for (const p of e.pts) { p[0] += dx; p[1] += dy; }
     e.ox = ox; e.oy = oy;
   }
+  if (e.dpr && e.dpr !== _frameDpr) armRescale(e, _frameDpr);
   // ⚠ THE BAY RECORDS ARE IN THE WINDOW'S FRAME, NOT THE CAMERA'S, so they move only when the window
   // does (a recentre, with armWorld), by the change in its centre. With retainWorld the same array goes
   // back: the solids keep it in world tiles (retain in gl/solids.js). At 0 a new array, because the
@@ -53452,7 +53655,7 @@ function armFadeKept(ctx, cam, it, fh, now, run, e, ox, oy, pose) {
     // colour by its alpha rather than its alpha (the South Lock's light lines) isn't proportional. So
     // its first fading frame records the live draw and compares (`fadeOK`), and until then it runs live.
     if (e.kept.fadeOK === undefined) {
-      if (ARM_CHECKS >= 2 || !(cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh)) { armKeepStats.fadeLive++; run(); return; }
+      if (ARM_CHECKS >= 2 || !(c.eyeFree || (cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh))) { armKeepStats.fadeLive++; run(); return; }
       ARM_CHECKS++;
       const K = e.kept, rec = armRecord(ctx, run, false, now), want = armFadeCanon(K.rec, k, K.ox, K.oy, K.cx || 0, K.cy || 0);
       const got = rec && armCanon(rec, ox, oy, ARM_CX, ARM_CY);
@@ -53460,7 +53663,7 @@ function armFadeKept(ctx, cam, it, fh, now, run, e, ox, oy, pose) {
       if (!K.fadeOK) { e.noFade = true; armWhy(c, rec ? 'fade' : 'fade:side', got, want); }
       return;   // the live draw stands
     }
-    if (ARM_FRAME - e.checked >= ARM_RECHECK && ARM_CHECKS < 2 && cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh) {
+    if (ARM_FRAME - e.checked >= ARM_RECHECK && ARM_CHECKS < 2 && (c.eyeFree || (cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh))) {
       // The recheck, in the band: the frame's live draw against the scaled set. The live draw stands.
       ARM_CHECKS++; armKeepStats.rechecked++;
       // ⚠ THE SET IN ITS OWN FRAME: its records are where the last replay moved them (`e.kept.ox`),
@@ -53477,7 +53680,8 @@ function armFadeKept(ctx, cam, it, fh, now, run, e, ox, oy, pose) {
   // Probing in the band, on drawTypeModelKept's schedule. Never kept while still here: armStill's
   // confirmation compares a live draw with the set, and in the band the two differ by the fade.
   if ((e.probe && ARM_FRAME - e.probe.frame < ARM_GAP) || ARM_FRAME - e.tried < ARM_GAP) { armKeepStats.gap++; run(); return; }
-  if (!(cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh)) { armKeepStats.near++; run(); return; }
+  // a mark whose static pass reads no eye (markKept's eyeFree) is probed from close by too, as in drawTypeModelKept
+  if (!c.eyeFree && !(cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh)) { armKeepStats.near++; run(); return; }
   e.tried = ARM_FRAME;
   const rec = armRecord(ctx, run, false, now);   // this frame's draw, which stands
   if (!rec) { armWhy(c, ARM_WHY_SIDE); e.live = true; e.liveAt = ARM_FRAME; armKeepStats.live++; return; }
@@ -53496,7 +53700,7 @@ function armFadeKept(ctx, cam, it, fh, now, run, e, ox, oy, pose) {
   armKeepStats.fadeProbe++;
   if (e.probe && poseMoved(e.probe.pose, pose)) {
     if (canon !== e.probe.canon) { ARM_POSE_SUSPECT.add(armType(c)); armWhy(c, 'pose', e.probe.canon, canon); e.live = true; e.liveAt = ARM_FRAME; armKeepStats.live++; return; }
-    e.kept = { rec: one, canon, pts: armPoints(one), ox, oy, cx: ARM_CX, cy: ARM_CY, fadeOK: true };
+    e.kept = { rec: one, canon, pts: armPoints(one), ox, oy, cx: ARM_CX, cy: ARM_CY, fadeOK: true, dpr: _frameDpr };
     e.checked = ARM_FRAME; e.probe = null; armKeepStats.kept++;
     return;   // this frame's live draw stands: the scaled set is the same
   }
@@ -53571,7 +53775,7 @@ function markKept(ctx, cam, it, night, now, draw, extra = '') {
   // or behind you, because an arm skips what's behind the eye. The Media Lot (its lettering and glows deferred, see
   // drawLotMark's ⚠) and the South Lock (glows deferred, faces turned out of the hall for the shader, bowed end
   // walls in the dynamic pass, metals smoothed per tile by `sg`) skip nothing.
-  mc.eyeFree = (mc.mark === 'lot' || mc.mark === 'lock') && !!BAY_SINK && TUNE.glBay !== 0 && RENDER_TUNE.markEyeFree !== 0;
+  mc.eyeFree = (mc.mark === 'lot' || mc.mark === 'lock' || mc.mark === 'statue') && !!BAY_SINK && TUNE.glBay !== 0 && RENDER_TUNE.markEyeFree !== 0;
   MARK_IT.c = mc; MARK_IT.dx = it.dx; MARK_IT.dy = it.dy; MARK_IT.alpha = it.alpha;
   ARM_MARK = true;
   try { drawTypeModelKept(ctx, cam, MARK_IT, MARK_FACE, BUILDING_FOOT * RENDER_TUNE.bldgFoot, night, now, (t = now, a = it.alpha) => draw(t, a, 'static'), extra); }
@@ -53581,6 +53785,21 @@ function markKept(ctx, cam, it, night, now, draw, extra = '') {
 // The arm call, kept when it can be. `run` draws it the ordinary way. Returns nothing.
 // `extra` goes on the end of the key: a camera term a caller knows its draw branches on (a mark's
 // near detail, markKept). '' for every building.
+// ⚠ AND THE BAY RECORDS' METAL SLOT AND CODE, WHICH THE CANON DOESN'T READ. A mark carries a night term in `m` (marksGPU), so
+// a confirm across a minute of dawn matched on points and colour while 14,044 triangles a frame drew last minute's
+// (armkeep-check, Residential cockpit, HOURSTEP). The canon is the same, so the two lists line up record for record.
+function armBayLightSame(A, B) {
+  if (A.length !== B.length) return false;
+  for (let i = 0; i < A.length; i++) if (A[i].m !== B[i].m || A[i].tex !== B[i].tex) return false;
+  return true;
+}
+// Whether two kept-set keys differ only in their light: the night and the power duty (fields 4 and 5).
+function armLightOnly(a, b) {
+  const A = a.split('|'), B = b.split('|');
+  if (A.length !== B.length) return false;
+  for (let i = 0; i < A.length; i++) if (i !== 4 && i !== 5 && A[i] !== B[i]) return false;
+  return true;
+}
 function drawTypeModelKept(ctx, cam, it, face, fh, night, now, run, extra = '') {
   if (RENDER_TUNE.armKeep === 0 || !SPRITE_SINK || SHAPE_SINK || MESH_SINK) { run(); return; }
   const c = it.c;
@@ -53605,13 +53824,34 @@ function drawTypeModelKept(ctx, cam, it, face, fh, night, now, run, extra = '') 
   // could see change: a kept set recorded from outside it held no signs, and flying in, the names
   // stayed off until a recheck (scripts/perf/armkeep-check.mjs, straight flights).
   const signIn = ADORN_TIER < ADORN_NEAR && (TUNE.signFar | 0) > 0 && eyeRange(cam, it.dx, it.dy) < TUNE.signFar;
-  const key = armR6(it.dx + ox) + ',' + armR6(it.dy + oy) + '|' + ADORN_TIER + '|' + front + '|' + (fadeOn ? 1 : it.alpha) + '|' + night + '|' + POWER_DUTY + '|' + _frameDpr + '|' + ARM_TUNE + '|' + signIn + extra;
+  const key = armR6(it.dx + ox) + ',' + armR6(it.dy + oy) + '|' + ADORN_TIER + '|' + front + '|' + (fadeOn ? 1 : it.alpha) + '|' + night + '|' + POWER_DUTY + '|' + (RENDER_TUNE.armDprScale === 0 ? _frameDpr : 1) + '|' + ARM_TUNE + '|' + signIn + extra;
   // ⚠ THE EYE IN THE WINDOW, NOT ONLY ITS OFFSET FROM THE CRAFT. `ex`/`ey` are the chase camera's
   // offset and stay put while the craft flies; the travel is in `ox`/`oy`. Without them a straight,
   // level run never counted as a move, so the second probe never came and nothing was kept: Halcyon
   // cockpit flying straight ran every arm live (scripts/perf/movecost.mjs).
   const mv = RENDER_TUNE.armPoseMove !== 0;
   const pose = { x: (cam.ex || 0) + (mv ? ox : 0), y: (cam.ey || 0) + (mv ? oy : 0), z: cam.EH || 0, h: Math.atan2(cam.sinh || 0, cam.cosh || 1) };
+  // ⚠ A CHANGE OF LIGHT ALONE IS CONFIRMED, NOT PROBED AGAIN (RENDER_TUNE.armLightKeep, 2026-12-07). `night` is in the key
+  // and moves every game minute through dawn and dusk, so every kept set in view was dropped each minute and probed
+  // afresh: three recorded runs each and a dozen frames live between. In a dawn turn on Marrow that was 1,730 live
+  // runs a lap against 11 at noon. Now the arm is recorded once at the new light and compared with the kept set, as
+  // a recheck does: the same, and it's kept under the new key; not, and what it just drew stands and it probes again.
+  // ⚠ NO CAP A FRAME: a confirm is one recorded run and waiting is one live run, so a cap only spread the same work
+  // (a cap of six made 3,866 waits in 120 dawn frames on Residential).
+  if (e && e.key !== key && e.kept && !e.kept.still && !e.kept.near && it.alpha === 1 && RENDER_TUNE.armLightKeep !== 0 && armLightOnly(e.key, key)
+    && (c.eyeFree || (cam.rawF && cam.rawF(it.dx, it.dy, 0) > ARM_NEAR + 2 * fh))) {
+    const rec = armRecord(ctx, run, false, now);
+    if (rec && armCanon(rec, ox, oy, ARM_CX, ARM_CY) === e.kept.canon && armBayLightSame(rec.ba, e.kept.rec.ba)) {
+      SPRITE_SINK.length = rec.marks[0]; if (STROKE_SINK) STROKE_SINK.length = rec.marks[1];
+      if (DECAL_SINK) DECAL_SINK.length = rec.marks[2]; if (BAY_SINK) BAY_SINK.length = rec.marks[3]; armSideTrunc(rec.side);
+      e.key = key; e.checked = ARM_FRAME; armKeepStats.lightKept++;
+      armReplay(e.kept, ox, oy, cam, false, ctx, now, true, ARM_CX, ARM_CY);
+      return;
+    }
+    armWhy(c, rec ? 'light' : 'light:side', rec && armCanon(rec, ox, oy, ARM_CX, ARM_CY), e.kept.canon);
+    ARM_KEEP.set(c, { key, probe: null, kept: null, tried: ARM_FRAME }); armKeepStats.lightDrop++;
+    return;   // what it just drew stands
+  }
   if (!e || e.key !== key) {
     if (e && armKeepWhy.on) { const A = e.key.split('|'), B = key.split('|'); armWhy(c, 'rekey:' + ['pos', 'tier', 'front', 'alpha', 'night', 'power', 'dpr', 'tune', 'sign'].filter((_, i) => A[i] !== B[i]).join('+'), e.key, key); }
     // `tried` carries over: whatever changes the key, a building probes at most once every ARM_GAP frames.
@@ -53806,12 +54046,19 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // and birds: Full keeps those, and keeps every building inside the ring on its arm. The GL pass is given the same
   // ring (liteR, liteC) so the mesh and the signs agree on which tiles are baked.
   const LITE_ALL = TUNE.glassLite > 0, LITE_R = LITE_ALL ? 0 : Math.max(0, TUNE.liteNear || 0), LITE_CX = Math.round(wcx), LITE_CY = Math.round(wcy);
+  pBegin('sweep:lite');
   const LITE_ANY = glOn && LITE_HOOK && (LITE_ALL || LITE_R > 0) ? LITE_HOOK(wcx, wcy) : null;
+  pEnd();
   const LITE = LITE_ALL ? LITE_ANY : null;
   // the GPU's occlusion answer this frame may stand on, or none (gpuOcc 2, foot-occlusion.md phase 2)
-  gpuOccFrame(cam, wcx, wcy);
+  pBegin('sweep:gpuocc'); gpuOccFrame(cam, wcx, wcy); pEnd();
   // and, inside a building under its roof, which ways out of it the eye can see at all (apertureFrame)
+  pBegin('sweep:aper');
   APER = glOn && v.interiorInside && v.roofed === true && TUNE.aperture !== 0 ? apertureFrame(v, cam) : null;
+  // and when no way out is in view at all, the GL pass draws only the rooms (apertureBlind)
+  if (APER) { const il = interiorUpload(v, cam); if (il) il.blind = !!APER.blind; }
+  pEnd();
+  if (APER && APER.blind && PERF.on) PERF.n.aperBlind = (PERF.n.aperBlind || 0) + 1;
   // The window Lite's tiles are kept on the GPU in (gl/lite.js emitTile): the camera's offset in it,
   // and which window it is, as armReplay's groups carry. null sends them down the stream.
   const LITE_G = LITE_ANY && TUNE.glRetain !== 0 ? { ox: cam.ox || 0, oy: cam.oy || 0, w: wcx * 1e5 + wcy } : null;
@@ -53848,6 +54095,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   SCATTER_SINK = glOn ? [] : null;
   OWNSHIP_SINK = glOn ? [] : null;
   BAY_SINK = glOn ? [] : null;
+  if (BAY_SINK && GL_BAY_OUT && RENDER_TUNE.bayOut !== 0) { BAY_SINK.out = true; BAY_SINK.outN = 0; }   // bayGroup's out-of-line groups
   // The window's centre, for the solids' retained groups (retainWorld).
   if (BAY_SINK && RENDER_TUNE.retainWorld !== 0) BAY_SINK.wc = [wcx, wcy];
   FAUNA_SINK = glOn ? [] : null;
@@ -53872,16 +54120,23 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   pEnd();
   // The rainbow, placed in the rain it is seen in. Same reason as the spray: strokes, so the sinks
   // have to be open. The sky pass armed it and this spends it, once.
+  pBegin('sweep:sky');
   BOW_TALLY = drawWorldRainbow(cam, WORLD_BLEND);
   // Heavy rain seen from a distance, as columns under its cells. Strokes, so here for the same reason.
   drawRainColumns(cam, WORLD_BLEND);
   // A boat seat's berth boxes (glass/berth-marks.js). Strokes and a decal, so here with the sinks open.
+  pEnd();
   if (v.berthMarks) drawBerthMarks(ctx, cam, v, now);
   // The doors of the buildings somebody on foot can walk into (glass/street-doors.js): decals that move, so here.
   // A person going in or out of one of them opens it too (glass/npc-doors.js npcDoorsOnto): one door, drawn once.
-  if (v.streetDoors) { npcDoorsOnto(v.streetDoors, now); drawStreetDoors(ctx, cam, v, now, nightAt(v.hour), glOn ? portalTiles(v, cam) : null); }
+  pBegin('sweep:doors');
+  if (v.streetDoors) { npcDoorsOnto(v.streetDoors, now); pBegin('doors:portals'); const pt = glOn ? portalTiles(v, cam) : null; pEnd(); drawStreetDoors(ctx, cam, v, now, nightAt(v.hour), pt); }
   // The doors people on the street are going in and out of (glass/npc-doors.js), for the same reason.
+  pEnd();
+  pBegin('sweep:npcdoors');
   if (!LITE || TUNE.liteLife) drawNpcDoors(ctx, cam, v, now, nightAt(v.hour));
+  pEnd();
+  pBegin('sweep:boats');
   // A boat seat's rod mode (glass/rod-rig.js): strokes on the water, and the angler as solids, so
   // here with the sinks open and before the interior (his forearms are cabin records from the seat).
   if (v.rod) { try { drawRodRig(ctx, cam, v, now, { sink: OWNSHIP_SINK, hull: v.external ? ownHullFrame(cam, v) : null }); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] rod rig:', e); } } }
@@ -53891,6 +54146,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // BUFFER DOES NOT MATTER and that is the point of the depth buffer — it is sorted against the
   // city per pixel, so the A-pillar hides the building behind it and the building in front of the
   // truck hides nothing of the cab, with no queue position to get right.
+  pEnd();
   INTERIOR_TALLY = null;
   pBegin('sweep:interior');
   pushInteriorShell(cam, v);
@@ -54017,7 +54273,12 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // most of what the arms cost indoors). Its mass is the GL pass's and still stands. A lock is asked with its reach;
       // the Echelon moves and a berth's reach isn't measured, so both are left alone.
       || !!(APER && TUNE.apertureArms !== 0 && c.mark !== 'yacht' && c.mark !== 'berth'
-        && apertureArmHidden(wx, wy, c.mark === 'lock' ? LOCK_REACH + 0.62 : groupReach(c)));
+        && apertureArmHidden(wx, wy, c.mark === 'lock' ? LOCK_REACH + 0.62 : groupReach(c)))
+      // And one behind the fronts the GPU's depth already holds (gpuHidden, foot-occlusion.md phase 3's "arms of live
+      // tiles"): a building or mark hidden on two answers running runs no arm. Its GL mass still stands, as above.
+      // A building's box is its own height and half again; a mark has no storeys, so it's asked with GPU_H_MARK,
+      // which is over a statue, a gate or a bay. The marks that draw off their tile are left alone.
+      || !!(GPU_ANS && TUNE.gpuOccArms !== 0 && (c.bt || c.mark) && !offTileMark(c) && gpuArmHidden(wx, wy, c, groupReach(c)));
     if (off && PERF.on) PERF.n.offscreen++;
     // GLASS Lite: a building the bake holds runs no arm. Its mesh comes from the bake through the GL
     // pass (deps.bakedFaces), and its signs, lights and masts are pushed here, faded as the arm's
@@ -55182,7 +55443,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // The wind in the park trees rides on the bay list, as the marks' frame does (context.js uploadSolids).
       if (BAY_SINK && GL_PARK_TREES) BAY_SINK.treeWind = treeWind(v);
       pBegin('gl:hook');
-      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorSplit: TUNE.glMirrorSplit, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.
@@ -55288,7 +55549,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
 // authored last — which here are the bollards and the fountain's own nozzles — stop being drawn on
 // the canvas path and go on drawing perfectly on the GL one. 320 was about one ordinary building's
 // mass and the monument sat at ~220; the catch and the spouts take it to ~290.
-const STATUE_FACES = 420;
+const STATUE_FACES = 720;
 // ── ⚠ WET BRONZE IS A REFLECTION, NOT A HIGHLIGHT ────────────────────────────
 // A dry casting is diffuse: it takes the sun and gives back its own colour. A wet one carries a
 // film of water, and a film of water is a MIRROR with a Fresnel edge — so what changes in the rain
@@ -55372,10 +55633,14 @@ function statueDiffuse(base, n, sun, wet) {
 // `part` is markKept's (RENDER_TUNE.marksGPU): 'static' draws the monument, its fixed wires and its
 // uplighters, unshaded for the GPU (markFaceGL); 'dynamic' the water, which reads the clock, and every
 // ground pool, which is a side channel (GROUND_MESH) a kept set can't hold. Absent, both, as before.
+// The statue's GPU faces in its own frame, per seed, size, turn and day or night (drawStatue).
+const STATUE_GL = new Map();
 function drawStatue(ctx, cam, dx, dy, fh, seed, night, alpha, now, sun, sky, part) {
   const S = !part || part === 'static', D = !part || part === 'dynamic';
   const R = fh * 0.96;                                    // fountain basin radius (tiles)
-  const p0 = cam.proj(dx, dy, 0); if (!p0 || p0.f <= 0.10) return;
+  // ⚠ NOT ON THE GPU'S STATIC PASS, which reads no eye and is kept (markKept's eyeFree): skipped behind the eye,
+  // the probe ran it live every frame from close by, 6,800 copper faces streamed (Residence 24, 2026-12-07).
+  if (!(part === 'static' && BAY_SINK && TUNE.glBay !== 0)) { const p0 = cam.proj(dx, dy, 0); if (!p0 || p0.f <= 0.10) return; }
   // Fall back to a plain daylight sky rather than refusing to draw: every caller in the world pass
   // has one, and a shape capture's stub camera does not.
   const SK = (sky && sky.top && sky.hor && sky.g1) ? sky : { top: [26, 108, 166], hor: [156, 196, 216], g1: [56, 72, 42] };
@@ -55559,364 +55824,207 @@ function drawStatue(ctx, cam, dx, dy, fh, seed, night, alpha, now, sun, sky, par
   const COPPER = night ? [104, 60, 40] : [178, 102, 64];
   const COPPER_RUN = night ? [64, 46, 34] : [110, 72, 50];
   // The fish. ⚠ HE IS POLISHED WHERE THE TOWN HAS BEEN RUBBING HIM: see the catch below.
-  const FISH = night ? [138, 92, 62] : [226, 150, 104];
+  const FISH = night ? [128, 98, 60] : [204, 160, 96];   // rubbed-bright bronze, gold where hands wear it
   const CU = new Set([COPPER, COPPER_RUN, FISH]);
   const STONE = night ? [92, 90, 94] : [150, 148, 150];
   const STONE_DK = night ? [74, 72, 76] : [120, 118, 122];
   const IRON = night ? [38, 42, 46] : [56, 60, 64];
-  // ── 1. THE BASIN ───────────────────────────────────────────────────────────
-  // ⚠ THE WATER IS UP AT THE RIM, NOT DOWN ON THE GROUND, and that is not a nicety. A fountain
-  // basin is FULL: the surface sits a hair under its coping, which is the only way you can see
-  // water in it from a pavement. Laid on the ground plane at ROAD_EPS the coping stands 0.05
-  // above it and hides the lot from every eye height a player actually has — a grey ring with
-  // nothing in it, which is exactly what the first cut drew.
-  const N = 16, KERB = 0.052, WATER_Z = KERB - 0.008;
-  // ⚠ A SPLASH TAKES FEWER SIDES THAN THE BASIN DOES, so the segment count is the caller's. The
-  // basin is one disc the size of the tile and wants sixteen; the ring under a jet is a few pixels
-  // across and there are eight of them a frame, which is sixteen-gons nobody will ever resolve.
-  const pool = (rad, rgb, a, ox = 0, oy = 0, n = N) => { if (D) groundPoly(ctx, cam, dx, dy, discPts(rad, n, ox, oy), rgb, a, WATER_Z); };
-  const WATER = night ? [24, 48, 72] : [52, 112, 146];
-  pool(R * 0.88, WATER, alpha);
-  // ⚠ THE DARK RING IS THE COPING'S OWN SHADOW ON THE WATER, and it is what says the basin has a
-  // DEPTH rather than being a blue disc lying on the pavement. Water reads as water by being
-  // darker where something stands over it and lighter where the sky reaches it, so the pool goes
-  // dark at the wall, opens out in the middle, and the middle is a shade the sky put there.
-  pool(R * 0.83, night ? [20, 42, 64] : [44, 100, 134], alpha * 0.85);
-  pool(R * 0.62, night ? [26, 56, 82] : [60, 124, 158], alpha * 0.75);
-  pool(R * 0.34, night ? [30, 62, 90] : [72, 138, 172], alpha * 0.55);
-  // ⚠ A RIPPLE IS AN ANNULUS AND groundPoly TAKES CONVEX POLYGONS — drawn as the two discs that
-  // bound it, exactly as the park's own pond is. See the ⚠ there.
-  for (let k = 0; k < 2; k++) {
-    const t = ((now * 0.00055 + k * 0.5) % 1), rr = R * 0.84 * (0.24 + 0.70 * t), fa = alpha * (1 - t) * 0.42;
-    if (fa < 0.01) continue;
-    pool(rr, [206, 232, 246], fa);
-    pool(rr * 0.85, WATER, fa);
-  }
-  for (let i = 0; i < N; i++) {
-    const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
-    const ax = dx + Math.cos(a0) * R, ay = dy + Math.sin(a0) * R;
-    const bx = dx + Math.cos(a1) * R, by = dy + Math.sin(a1) * R;
-    const ix = dx + Math.cos(a0) * R * 0.88, iy = dy + Math.sin(a0) * R * 0.88;
-    const jx = dx + Math.cos(a1) * R * 0.88, jy = dy + Math.sin(a1) * R * 0.88;
-    face([[ax, ay, 0], [bx, by, 0], [bx, by, KERB], [ax, ay, KERB]], STONE, { dry: 1 });                  // the outside
-    face([[ax, ay, KERB], [bx, by, KERB], [jx, jy, KERB], [ix, iy, KERB]], STONE, { dry: 1 });            // the coping you sit on
-    face([[ix, iy, KERB], [jx, jy, KERB], [jx, jy, WATER_Z - 0.006], [ix, iy, WATER_Z - 0.006]], STONE_DK, { dry: 1 });   // and the wet inside face
-  }
-  // ── 2. THE PLINTH ──────────────────────────────────────────────────────────
-  // Three steps, a battered die, a cornice. The steps are what give it scale from a cab window: a
-  // plain block has nothing in it the eye can measure a person against.
-  const PW = fh * 0.30;
-  box(0, 0, PW * 1.26, PW * 1.26, 0.000, 0.035, 0, STONE_DK, { dry: 1 });
-  box(0, 0, PW * 1.14, PW * 1.14, 0.035, 0.070, 0, STONE, { dry: 1 });
-  box(0, 0, PW * 1.02, PW * 1.02, 0.070, 0.105, 0, STONE_DK, { dry: 1 });
-  taper(0, 0, PW * 0.88, PW * 0.88, PW * 0.80, PW * 0.80, 0.105, 0.300, 0, STONE);
-  box(0, 0, PW * 0.92, PW * 0.92, 0.300, 0.325, 0, STONE, { dry: 1 });
-  box(0, 0, PW * 0.84, PW * 0.84, 0.325, 0.345, 0, STONE_DK, { dry: 1 });
-  // The plaque. Copper, so it takes the same wet reflection as the figure and reads as metal let
-  // into stone rather than as a rectangle painted on it. ⚠ IT IS ON THE +y FACE AND THE FIGURE
-  // LOOKS THE OTHER WAY, which is the staging rather than an oversight: the plaque is for somebody
-  // standing in the square reading it, and the square is south of the plinth, so it faces the town
-  // while the man on top of it faces the sea. Both are correct and they are opposite.
-  {
-    const pz0 = 0.16, pz1 = 0.255, pw = PW * 0.52, py = dy + PW * 0.83;
-    face([[dx - pw, py, pz0], [dx + pw, py, pz0], [dx + pw, py, pz1], [dx - pw, py, pz1]], COPPER_RUN);
-  }
-  // ── 3. THE FIGURE ──────────────────────────────────────────────────────────
-  // A fisherman in oilskins, built upward from the boots, looking out at the water.
-  const T = 0.345;        // the top of the plinth: the ground the figure stands on
-  // ⚠ TWO UNITS, AND THEY ARE NOT THE SAME NUMBER. `U` is HEIGHT — the figure is 4.66 of them from
-  // the plinth top to the crown of the hat, which lands him at the 0.92 the old silhouette used,
-  // so the monument still reads at the size the skyline was balanced around. `W` is LATERAL, and
-  // it is 0.6 of that: a person is about four times as tall as they are broad, and one unit doing
-  // both jobs is what turns a stack of boxes into a barrel with a hat on.
-  const U = fh * 0.325, W = U * 0.60;
-  // ── ⚠ HE FACES THE WATER, AND THE WATER IS NORTH ─────────────────────────────────────────────
-  // The stance used to be `0.42 + frac(seed) * 0.3` — a seeded angle, which is the right answer for
-  // a thing there are hundreds of and the wrong one for a thing there is exactly one of. It put him
-  // looking east-north-east at nothing in particular, which is the one reading a monument cannot
-  // afford: a fisherman who is not looking at the sea is a man standing on a box.
-  //
-  // Coldwater's harbour is the open water along the whole north edge of the basin map, five tiles
-  // off the square — `faceVec` calls north [0, -1], and `at()`'s forward is (cos rot, sin rot), so
-  // due north is -π/2. The turn off it is what keeps him from addressing the plinth's own corner:
-  // twelve degrees is enough to read as a three-quarter pose from the square without looking as
-  // though the casting was bolted down crooked. The seed survives as a couple of degrees of
-  // jitter — a hand-poured copper is not machined square to its footing — and is world-stable.
-  //
-  // ⚠ AND THE CATCH HANGS IN FRONT OF HIM RATHER THAN OUT TO ONE SIDE. The first pose swung the
-  // rod and the fish wide on `+side`, reasoning that it put them between the figure and the roads
-  // that bound the park; what it actually does is separate them, so from three of the four
-  // approaches you get a man and, a little way off, a fish. A monument is read as a SILHOUETTE,
-  // and two shapes with sky between them are two objects. Everything the tackle does happens in
-  // front of his chest now — he still looks out to sea over the top of it, and from any approach
-  // the fish overlaps the man, which is what makes the group one thing.
+  // ── THE MONUMENT: THE BAKED MODEL ──────────────────────────────────────────
+  // The figure, the pedestal and the octagonal basin are one model traced from the 3-D reference
+  // (scripts/shapes/concepts/fisherman-statue.mjs), scaled so the basin's corner sits where the old
+  // round basin's rim did. He faces the water to the north, turned a little off it, as before.
+  // ⚠ SIDE IS -g: the model's g runs toward HIS LEFT and `at()`'s side toward his right, so the
+  // fish hangs on his left as it does in the reference.
+  const k = R / 0.65;
   const rot = -Math.PI / 2 + 0.22 + (frac(seed) - 0.5) * 0.09;
   const RC = Math.cos(rot), RS = Math.sin(rot);
   const at = (fwd, side, z) => [dx + fwd * RC - side * RS, dy + fwd * RS + side * RC, z];
-  // The weight is on one leg, so the other is set back a little. Boots first: a monument is
-  // always read from below, and the boots are what you are standing under.
-  for (const k of [-1, 1]) {
-    const o = at(k < 0 ? 0 : -W * 0.18, k * W * 0.42, 0);
-    box(o[0] - dx, o[1] - dy, W * 0.30, W * 0.38, T, T + U * 0.14, rot, IRON, { dry: 1 });
-    taper(o[0] - dx, o[1] - dy, W * 0.26, W * 0.26, W * 0.30, W * 0.30, T + U * 0.14, T + U * 1.55, rot, COPPER_RUN);
-  }
-  // The coat: a flared skirt over the thighs, then the body. Flaring it is the whole reason he
-  // reads as somebody dressed for weather rather than as a man in a suit.
-  taper(0, 0, W * 1.00, W * 0.70, W * 0.86, W * 0.58, T + U * 1.35, T + U * 2.35, rot, COPPER);
-  taper(0, 0, W * 0.86, W * 0.58, W * 0.94, W * 0.56, T + U * 2.35, T + U * 3.30, rot, COPPER);
-  {   // the rain-run down the front of the coat
-    const a = at(W * 0.60, -W * 0.34, T + U * 1.45), b = at(W * 0.60, W * 0.34, T + U * 1.45);
-    const c = at(W * 0.58, W * 0.30, T + U * 3.25), d = at(W * 0.58, -W * 0.30, T + U * 3.25);
-    face([a, b, c, d], COPPER_RUN, { a: 0.9 });
-  }
-  taper(0, 0, W * 0.94, W * 0.56, W * 0.82, W * 0.52, T + U * 3.30, T + U * 3.66, rot, COPPER);   // shoulders
-  box(0, 0, W * 0.56, W * 0.44, T + U * 3.66, T + U * 3.82, rot, COPPER_RUN, {});                 // storm collar
-  taper(0, 0, W * 0.38, W * 0.36, W * 0.40, W * 0.38, T + U * 3.82, T + U * 4.32, rot, COPPER);   // head
-  // The sou'wester brim, longer at the back the way an oilskin hat is. ⚠ ITS OFFSET GOES THROUGH
-  // `at()` LIKE EVERY OTHER CENTRE. `box` rotates a part's EXTENTS and adds its centre raw, so a
-  // bare `-W * 0.10` is a shift along world x — which happened to be "backwards" only while the
-  // stance was near zero, and became a sideways nudge the moment he was turned to face the sea.
-  {
-    const bm = at(-W * 0.10, 0, 0);
-    box(bm[0] - dx, bm[1] - dy, W * 0.78, W * 0.72, T + U * 4.26, T + U * 4.36, rot, COPPER_RUN, {});
-  }
-  taper(0, 0, W * 0.44, W * 0.42, W * 0.32, W * 0.32, T + U * 4.36, T + U * 4.66, rot, COPPER);   // and its crown
-  // ── THE ARMS: BOTH OF THEM ARE ON THE ROD ──────────────────────────────────────────────────
-  // Both hands on the grip, top fist before the chest and butt fist at the hip, the rod bent by a
-  // fish: the moment the work pays, not a man posing with tackle. The creel is slung on the far hip,
-  // strap over the opposite shoulder.
-  // ⚠ THE HANDS SIT NEARLY ABOVE ONE ANOTHER: the line between the fists IS a rod section, and the
-  // bend rule lets the lean off vertical only grow toward the tip. Spread hands lean it past forty
-  // degrees and the rod goes horizontal before clearing his hat.
-  // ── ⚠ `at()` IS ALREADY CAMERA-RELATIVE AND `limb` TAKES CAMERA-RELATIVE, SO NOTHING CONVERTS ─
-  // A `rel()` wrapper subtracted the tile offset again and put the arms and rod at the camera's
-  // origin, where both renderers dropped them silently; only the world-space LINE survived (a scratch
-  // in the sky). `box` and `taper` take the monument's frame and add the offset themselves.
-  // ⚠ THE FISTS SIT ON HIS CENTRELINE, CLEAR OF THE COAT: they decide whether the tackle is in front
-  // of him or beside him. The coat front is 0.94 W out here, so a fist at 1.0 is inside it.
-  const gripLo = at(W * 1.18, W * 0.04, T + U * 2.86);   // the butt fist, low and in front of the hip
-  const gripHi = at(W * 1.40, W * 0.14, T + U * 3.66);   // the top fist, out in front of the chest
-  const shL = at(0, -W * 0.86, T + U * 3.46), elL = at(W * 0.66, -W * 0.88, T + U * 2.96);
-  const shR = at(0, W * 0.86, T + U * 3.46), elR = at(W * 0.70, W * 0.94, T + U * 3.44);
-  limb(shL, elL, W * 0.26, COPPER); limb(elL, gripLo, W * 0.22, COPPER);
-  limb(shR, elR, W * 0.26, COPPER); limb(elR, gripHi, W * 0.22, COPPER);
-  {   // the creel, slung on the off hip, and the strap that holds it there
-    // ⚠ IT HAS TO OVERLAP THE COAT, NOT SIT BESIDE IT. The skirt's own half-width at this height is
-    // 0.59 W, so a creel centred at 1.04 leaves a hair of daylight between the two — which at any
-    // distance reads as a basket hovering a few inches off the man rather than as one hanging on
-    // him. Slung things intersect what they are slung on.
-    const cr = at(-W * 0.34, -W * 0.80, T + U * 2.30);
-    box(cr[0] - dx, cr[1] - dy, W * 0.38, W * 0.30, T + U * 1.94, T + U * 2.44, rot, [92, 78, 52], {});
-    if (S) emitWire(ctx, cam, [cr[0], cr[1], T + U * 2.46], at(W * 0.10, W * 0.72, T + U * 3.56), 1.6,
-      night ? 'rgba(52,44,32,0.95)' : 'rgba(78,66,46,0.95)', alpha, { cap: 'round', pull: PARK_PULL });
-  }
-  // Where the catch ended up, for the night lighting to find. ⚠ HOISTED RATHER THAN RE-AUTHORED:
-  // a second copy of the fish's coordinates down in the lighting block is a second copy that drifts
-  // the first time anybody moves it, and a floodlight aimed at where the fish used to be is the
-  // hardest kind of wrong to notice — it still lights something.
-  let catchAt = null;
-  {
-    // ── THE ROD ──────────────────────────────────────────────────────────────
-    // ⚠ IT IS A CURVE AND A TAPER, BECAUSE A STRAIGHT EVEN POLE IS A SCAFFOLD TUBE. What reads as
-    // a fishing rod at a hundred yards is the shape of it: thick at the butt, a whisker at the
-    // tip, and bent by whatever is on the end. The old one was a single prism of one thickness
-    // that went DOWN from a raised hand, which is a man holding a stick.
-    //
-    // ⚠ AND IT REACHES OUT OVER THE WATER AND NO FURTHER — past the coping it would be a copper
-    // beam over the pavement — but there is no such limit UPWARD, and that is where the length of
-    // a rod has to go. The butt sits low behind the fist, the rod passes through it, and the tip
-    // finishes well above the sou'wester: the silhouette against the sky is the whole read.
-    // ⚠ THE BEND ONLY EVER INCREASES, FROM THE BUTT TO THE TIP. A rod is stiff at the hand and
-    // soft at the point, so the angle off the vertical grows the whole way up; let one section
-    // come back toward the upright and the rod kinks at the fist, which reads as two poles wired
-    // together rather than as one casting. The numbers below are a lean of 16°, 21°, 24°, 31°,
-    // 40° and 52° off the vertical, in that order, and that order is the rule.
-    //
-    // ⚠ IT NOW BENDS TOWARD THE FISH RATHER THAN AWAY FROM HIM. An unloaded rod rakes back over
-    // the shoulder and the old one did, which is a cast — the wrong half of the story, and it put
-    // every interesting thing in the composition behind the figure's head. A rod with a fish on it
-    // is pulled FORWARD and OVER, so the whole curve leans out across the basin on the side the
-    // catch is swinging in on, and the man is inside the tableau instead of turning his back on it.
-    // ⚠ THE LEAN IS FORWARD, WITH ONLY ENOUGH SIDE IN IT TO SAY WHICH HAND IS ON TOP. Every
-    // waypoint below shares one horizontal bearing — about 24° off dead ahead, which is the
-    // bearing the two fists already describe — so the rod is a curve in a single plane rather
-    // than a spiral, and the tip finishes over the water IN FRONT of the plinth. Rake it out to
-    // the side instead and the whole tableau splits in two.
-    const P = [
-      at(W * 1.13, W * 0.02, T + U * 2.48),   // the butt, below the lower fist
-      at(W * 1.18, W * 0.04, T + U * 2.86),   // through the lower fist
-      at(W * 1.40, W * 0.14, T + U * 3.66),   // and the upper one
-      at(W * 1.80, W * 0.32, T + U * 5.02),
-      at(W * 2.33, W * 0.56, T + U * 6.32),
-      at(W * 2.96, W * 0.83, T + U * 7.42),
-      at(W * 3.63, W * 1.13, T + U * 8.20),   // the tip, bent out over the basin under the weight
-    ];
-    sweep(P, [W * 0.18, W * 0.150, W * 0.125, W * 0.088, W * 0.060, W * 0.040, W * 0.026], COPPER);
-    // The reel, on the underside where a reel goes. A stub across the rod rather than a disc: at
-    // this size a disc is four pixels and a crossways stub is a silhouette.
-    limb(at(W * 1.14, -W * 0.14, T + U * 2.70), at(W * 1.04, -W * 0.66, T + U * 2.56), W * 0.20, COPPER_RUN);
-
-    // ── THE CATCH ────────────────────────────────────────────────────────────
-    // ⚠ THE FISH IS THE REASON THE REST OF IT IS WORTH CASTING, AND IT HANGS ABOVE HIS HAT. Down
-    // in the basin it would be a copper shape lying in blue paint from any angle that is not
-    // directly overhead — which is every angle in this renderer, whose optical axis is horizontal.
-    // Up on the line it is the only part of the monument with clear sky behind it from the street,
-    // which is what makes a silhouette legible at the distance a monument is read from.
-    //
-    // ⚠ AND IT IS NOT A TAPERED TUBE. The section is DEEP from belly to back and THIN across the
-    // flank — the `sweep` pair — because a fish that is round in section is a marrow on a string
-    // whatever you do to its outline. Six sides rather than four for the same reason: at this size
-    // a square body reads as a fence post.
-    // ⚠ IT HANGS IN FRONT OF HIS CHEST, AND IT IS SWUNG IN RATHER THAN HANGING PLUMB. Those are
-    // two separate placements and both were wrong once. Out on the side it was a second object
-    // with sky round it; plumb under the tip it is a third of a tile clear of the man with the
-    // line straight, which is a fish that has stopped moving. Here it overlaps the coat from
-    // every approach and the line across to the rod slants, which is the only thing in the group
-    // that says the haul is still happening.
-    const fMouth = at(W * 2.60, W * 0.55, T + U * 5.10);
-    const fTail = at(W * 2.30, W * 0.35, T + U * 3.55);
-    const fv = [fTail[0] - fMouth[0], fTail[1] - fMouth[1], fTail[2] - fMouth[2]];
-    const FL = Math.hypot(fv[0], fv[1], fv[2]) || 1;
-    const spine = (t) => [fMouth[0] + fv[0] * t, fMouth[1] + fv[1] * t, fMouth[2] + fv[2] * t];
-    // ⚠ HE IS POLISHED WHERE THE TOWN HAS BEEN RUBBING HIM. A public copper dulls everywhere
-    // nobody can reach and stays bright everywhere they can, and on this monument the one thing at
-    // hand height on the plinth steps is the fish. So it takes a brighter, rosier casting than the
-    // figure (FISH, in the palette), which is both true of the object and the reason it separates
-    // from the coat behind it.
-    // ⚠ AND IT IS A SLIM FISH. At 0.29 of its own length from belly to back the silhouette was a
-    // kite rather than a fish — deep-bodied like a bream, which is a shape nobody hauls out of a
-    // cold northern harbour — and against a night sky, where the whole thing is one flat dark
-    // shape, that read as a blob on a wire. The section is about two thirds of what it was in
-    // both axes, which is a salmon or a pike: the length does the talking and the taper is what
-    // makes it legible.
-    const TS = [0, 0.10, 0.26, 0.46, 0.68, 0.86];
-    const THIN = [0.022, 0.070, 0.100, 0.086, 0.055, 0.022];   // across the flank
-    const DEEP = [0.034, 0.120, 0.185, 0.160, 0.100, 0.038];   // belly to back
-    sweep(TS.map(spine), TS.map((_, i) => [THIN[i] * FL, DEEP[i] * FL]), FISH, { sides: 6 });
-    catchAt = spine(0.42);
-    // The fins, as flat plates. A fin IS a plate — it has an outline and no thickness worth
-    // modelling — so each one is a single polygon, and `face` turns its normal toward the eye, so
-    // there is no side of the fish from which one of them is edge-on and invisible.
-    // ⚠ THE SAME e1/e2 THE SWEEP SOLVED, RE-SOLVED HERE, and it has to be: a fin authored in the
-    // monument's own frame would sit square to the plinth while the body it is bolted to lies
-    // along the line, which is a fish with its dorsal fin coming out of its cheek.
-    const fu = [fv[0] / FL, fv[1] / FL, fv[2] / FL];
-    const e1l = Math.hypot(-fu[1], fu[0]) || 1;
-    const e1 = [-fu[1] / e1l, fu[0] / e1l, 0];
-    const e2 = [fu[1] * e1[2] - fu[2] * e1[1], fu[2] * e1[0] - fu[0] * e1[2], fu[0] * e1[1] - fu[1] * e1[0]];
-    const fp = (t, a, b) => {
-      const p = spine(t), A = a * FL, B = b * FL;
-      return [p[0] + e1[0] * A + e2[0] * B, p[1] + e1[1] * A + e2[1] * B, p[2] + e1[2] * A + e2[2] * B];
-    };
-    // ⚠ THE FORKED TAIL IS ONE QUAD WOUND FROM THE WRIST, which is not a shortcut — `gl/solids.js`
-    // fans a polygon from its first vertex, so wrist → upper lobe → notch → lower lobe fans into
-    // exactly the two triangles a fork is made of. Wound from any other corner it fills the fork in.
-    // ⚠ A FIN'S ROOT IS AUTHORED AT THE BODY'S OWN SURFACE, so slimming the section moves every
-    // one of these: a dorsal rooted at 0.29 on a back that now tops out at 0.185 starts in
-    // mid-air above the fish. The numbers below are the slim body's own `DEEP` at each `t`, plus
-    // however far the fin stands out from it.
-    face([fp(0.86, 0, 0.03), fp(1.14, 0, 0.22), fp(1.02, 0, 0.00), fp(1.14, 0, -0.20)], COPPER_RUN);
-    face([fp(0.28, 0, 0.18), fp(0.50, 0, 0.30), fp(0.60, 0, 0.12)], COPPER_RUN);                 // dorsal
-    face([fp(0.62, 0, -0.11), fp(0.80, 0, -0.20), fp(0.84, 0, -0.06)], COPPER_RUN);              // anal
-    for (const s of [-1, 1]) {   // the pectorals, one out of each flank
-      face([fp(0.22, s * 0.085, 0.02), fp(0.44, s * 0.20, -0.09), fp(0.42, s * 0.070, -0.04)], COPPER_RUN);
-      face([fp(0.08, s * 0.065, 0.060), fp(0.13, s * 0.072, 0.075), fp(0.14, s * 0.072, 0.040)], night ? [30, 34, 30] : [44, 48, 38]);  // eye
+  const M = (f, g, h) => at(f * k, -g * k, h * k);
+  const WATER_Z = (FISHERMAN_BASIN.top - 0.01) * k, R_IN = FISHERMAN_BASIN.rIn * k;
+  const U = fh * 0.325, W = U * 0.60;
+  // The model's paints onto the monument's own: bronze is the copper casting, the brass is the
+  // rubbed-bright fish and tackle, the stone is the pedestal and the basin.
+  const CORK = night ? [62, 50, 36] : [92, 78, 52];
+  // ── ⚠ WEATHERED BY TIME: A DARK BRONZE WITH VERDIGRIS WHERE THE WEATHER SITS ───────────────
+  // An old casting outdoors goes chocolate-brown where it is sheltered and sheds water, and green
+  // (verdigris) where rain stands and runs: on every upward ledge (the shoulders, the hat, the
+  // brim, the tops of the folds) and in streaks down the vertical faces under them. So the tone is
+  // picked PER FACE from its normal and a fixed hash of where it is: ledges green, a few vertical
+  // runs green, the rest one of two browns. The fish stays rubbed bright where the town touches it.
+  // Stone weathers too: a mottle of three greys, darker and damp toward the water.
+  const BRONZE = night ? [62, 46, 34] : [104, 78, 56], BRONZE_DK = night ? [56, 42, 31] : [92, 69, 50];
+  const VERD = night ? [52, 74, 62] : [88, 126, 104], VERD_LT = night ? [56, 60, 46] : [96, 102, 76];
+  for (const c of [BRONZE, BRONZE_DK, VERD, VERD_LT]) CU.add(c);
+  const STONE_LT = night ? [100, 98, 100] : [166, 162, 156], STONE_WET = night ? [70, 70, 74] : [112, 112, 114];
+  const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const weathered = (paint, p) => {
+    let nx = 0, ny = 0, nz = 0, cf = 0, cg = 0, ch = 0;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+      cf += a[0]; cg += a[1]; ch += a[2];
     }
-
-    // The line, from the tip to the fish's mouth. A stroke, because a line IS one — and through
-    // `emitWire`, so it is depth-tested with everything else rather than painted over the city.
-    // ⚠ IT HANGS FROM THE TIP, which the first one did not: it ran back toward the FIGURE, so with
-    // the rod invisible the only visible piece of tackle was a bright diagonal scratch across the
-    // plinth. Now it has something on the end of it, which is the other half of the same fix — a
-    // line into an empty pool is a scratch with a story.
-    const tip = P[P.length - 1];
-    if (S) emitWire(ctx, cam, [tip[0], tip[1], tip[2]], fMouth, 1.0,
-      night ? 'rgba(150,166,158,0.55)' : 'rgba(198,206,196,0.6)', alpha, { cap: 'round', pull: PARK_PULL });
-    // ⚠ AND IT IS STILL DRIPPING, WHICH IS THE ONLY THING THAT SAYS IT CAME OUT OF THE WATER. A
-    // copper fish on a copper line is a shape hanging in the air; the run of water off its tail is
-    // what dates it to a second ago. Two drops, falling on their own clocks, fading as they go.
-    for (let k = 0; k < 2; k++) {
-      const ph = ((now * 0.0011 + k * 0.53) % 1);
-      const from = fp(0.92 + k * 0.08, (k ? 1 : -1) * 0.05, -0.05);
-      // ⚠ A DROP GOES OUT BEFORE IT LANDS. Run all the way to the surface it is a continuous white
-      // thread from the fish to the basin, which is a leak rather than a drip — and it crosses the
-      // plinth on the way down, so half of it reads as water running off the stonework. Two thirds
-      // of the fall, fading to nothing, is a drop you lose sight of.
-      const z0 = from[2] - ph * (from[2] - WATER_Z) * 0.66;
-      if (D) emitWire(ctx, cam, [from[0], from[1], z0], [from[0], from[1], z0 - U * 0.22], 1.1,
-        night ? 'rgba(168,206,232,0.7)' : 'rgba(224,242,252,0.8)', alpha * (1 - ph) * 0.9, { cap: 'round', pull: PARK_PULL });
+    cf /= p.length; cg /= p.length; ch /= p.length;
+    const up = Math.abs(nz) / (Math.hypot(nx, ny, nz) || 1);
+    if (paint === 'stone' || paint === 'dark stone') {
+      if (paint === 'dark stone') return STONE_DK;
+      const r = hash(Math.round(cf * 60), Math.round(cg * 60) + Math.round(ch * 30) * 7);
+      if (ch < 0.3 && r < 0.6) return STONE_WET;
+      return r < 0.22 ? STONE_DK : r > 0.8 ? STONE_LT : STONE;
     }
-    // And the ring in the pool underneath, still opening from where he pulled it out. The basin
-    // already breathes two of these; this one is fixed to the water directly under the catch,
-    // which is what says the fountain is the sea he is fishing.
-    const et = ((now * 0.0009) % 1);
-    const ent = at(W * 2.20, W * 0.40, WATER_Z);
-    pool(R * 0.07 + R * 0.09 * et, [214, 238, 250], alpha * (1 - et) * 0.5, ent[0] - dx, ent[1] - dy, 12);
+    if (paint === 'bronze' || paint === 'dark bronze') {
+      if (nz > 0 && up > 0.7) return VERD;                                   // a ledge the rain sits on
+      const ang = Math.atan2(cg, cf), run = hash(Math.round(ang * 24), 3.1);  // a column a run comes down
+      if (run < 0.1 && ch < 1.78) return VERD_LT;
+      if (paint === 'dark bronze') return BRONZE_DK;
+      return hash(Math.round(cf * 80), Math.round(cg * 80) + Math.round(ch * 80) * 13) < 0.15 ? BRONZE_DK : BRONZE;
+    }
+    return PAINT[paint] || STONE;
+  };
+  const PAINT = { 'dark brass': BRONZE_DK, brass: FISH, cork: CORK };
+  if (S && gpu) {
+    // ⚠ ON THE GPU, BUILT ONCE AND MOVED INTO PLACE. Weathering, normals and grain don't depend on where the eye is,
+    // so they're kept per statue and only the points are shifted each run: rebuilt from scratch, the near model's
+    // 6,800 faces cost 30 ms a run, a hitch each time its kept set re-probed (Residence 24, 2026-12-07).
+    const ck = seed + '|' + k + '|' + rot + '|' + (night ? 1 : 0);
+    let L = STATUE_GL.get(ck);
+    if (!L) {
+      L = [];
+      const kc = k * RC, ks = k * RS;
+      for (const fc of fishermanFaces('near')) {
+        if (fc.p.length < 3) continue;
+        const o = fc.p.map(([f, g, h]) => [f * kc + g * ks, f * ks - g * kc, h * k]);
+        let nx = 0, ny = 0, nz = 0;
+        for (let i = 0; i < o.length; i++) {
+          const u = o[i], w = o[(i + 1) % o.length];
+          nx += (u[1] - w[1]) * (u[2] + w[2]); ny += (u[2] - w[2]) * (u[0] + w[0]); nz += (u[0] - w[0]) * (u[1] + w[1]);
+        }
+        const nl = Math.hypot(nx, ny, nz) || 1, base = weathered(fc.paint, fc.p), cu = CU.has(base);
+        L.push({ o, base, cu, n: [nx / nl, ny / nl, nz / nl], dry: fc.paint === 'stone' || fc.paint === 'dark stone',
+          lp: cu ? o.map(([x, y, z]) => [x * BIRD_M_PER_TILE, y * BIRD_M_PER_TILE, z * BIRD_M_PER_TILE]) : null });
+      }
+      // ⚠ THE COPPER SMOOTHED HERE, ONCE (2026-12-07). Its faces are metal, so the solids layer smoothed their normals
+      // on the stream every frame the statue ran live (a probe, the near rule): 6,800 faces, most of a first sight's
+      // 135 ms. A face's smoothed normals don't depend on where the statue stands, so they're worked out with the
+      // build and sent as `bent`, which the stream keeps; `flat` says it came out a flat plate (flatMetalCode).
+      const cuSet = [];
+      for (const F of L) if (F.cu) cuSet.push({ p: F.o, n: F.n, m: 1, F });
+      if (cuSet.length && RENDER_TUNE.statueBent !== 0) {
+        smoothMetalSet(cuSet);
+        for (const r of cuSet) { r.F.vn = r.vn; r.F.flat = r.m !== 1; }
+      }
+      if (STATUE_GL.size > 8) STATUE_GL.clear();
+      STATUE_GL.set(ck, L);
+    }
+    const sx = dx + cam.ox, sy = dy + cam.oy;
+    for (const F of L) {
+      const o = F.o, p = new Array(o.length);
+      for (let i = 0; i < o.length; i++) p[i] = [o[i][0] + sx, o[i][1] + sy, o[i][2]];
+      if (F.cu) BAY_SINK.push(F.vn ? { p, a: alpha, rgb: F.base, m: F.flat ? flatMetalCode(cuM) : cuM, n: F.n, bent: F.vn, alone: true, env: cuEnv, lp: F.lp, tex: -7 }
+        : { p, a: alpha, rgb: F.base, m: cuM, n: F.n, env: cuEnv, lp: F.lp, tex: -7 });
+      else BAY_SINK.push({ p, rgb: F.base, a: alpha, n: F.n, amb: true, tex: F.dry ? -6 : -5 });
+    }
+  } else if (S) {
+    // Near on GLASS 2, where the kept set holds it once; the coarse LOD on the canvas, which sorts
+    // every face every frame.
+    for (const fc of fishermanFaces(toGL ? 'near' : 'far')) {
+      const base = weathered(fc.paint, fc.p);
+      face(fc.p.map(([f, g, h]) => M(f, g, h)), base, (fc.paint === 'stone' || fc.paint === 'dark stone') ? { dry: 1 } : undefined);
+    }
   }
-  // ── 4. THE SQUARE'S OWN FURNITURE ──────────────────────────────────────────
-  // Bollards on the coping with a chain slung between them. Cheap, and it is the thing that says
-  // the monument is a place people stand around rather than an object in a field.
-  const BN = 6, br = R * 0.93, bol = [];
-  for (let i = 0; i < BN; i++) {
-    const a = (i / BN) * Math.PI * 2 + 0.3, bx = Math.cos(a) * br, by = Math.sin(a) * br;
-    taper(bx, by, W * 0.16, W * 0.16, W * 0.13, W * 0.13, KERB, KERB + U * 0.42, 0, IRON, { dry: 1 });
-    bol.push([dx + bx, dy + by, KERB + U * 0.39]);
-  }
-  for (let i = 0; i < BN; i++) {
-    const a = bol[i], b = bol[(i + 1) % BN], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-    if (S) emitWire(ctx, cam, a, [mx, my, a[2] - U * 0.12], 1.4, 'rgba(48,52,56,0.95)', alpha, { cap: 'round', pull: PARK_PULL });
-    if (S) emitWire(ctx, cam, [mx, my, a[2] - U * 0.12], b, 1.4, 'rgba(48,52,56,0.95)', alpha, { cap: 'round', pull: PARK_PULL });
-  }
-  // ── 5. THE WATER, AND THE LIGHT ON IT ──────────────────────────────────────
-  //
-  // ── ⚠ A JET IS AN ARC WITH A BEGINNING AND AN END, NOT A LINE LEANING INWARD ────────────────
-  // Six straight strokes from the rim toward the middle is what a fountain looks like in a
-  // diagram. Three things separate that from water, and none of them is the colour:
-  //
-  //   · it comes OUT OF something. A jet that starts in mid-air at a point on the rim has no
-  //     nozzle, and the eye reads the missing object before it reads the water — so there is a
-  //     stub of copper on the coping under every one of them now;
-  //   · it FALLS. Water leaving a nozzle is on a ballistic curve, and a curve is the entire
-  //     difference between a spout and a guy wire. It is a short polyline along its own parabola,
-  //     thick and opaque where it leaves and thin and broken before it lands, because that is what
-  //     a stream does as it comes apart;
-  //   · and it LANDS SOMEWHERE. A jet that fades out over the pool is a stroke somebody drew; a
-  //     jet with a ring opening under it is water going in. The splash is what closes the loop.
-  //
-  // ⚠ THEY BREATHE OUT OF STEP WITH EACH OTHER, which the old ones deliberately did too, and it
-  // matters more now that they arc: six arcs rising and falling in unison is a machine, and the
-  // whole point of a fountain is that it is not one. Each takes its own phase off its index.
-  //
-  // ⚠ AND THEY SIT BETWEEN THE BOLLARDS rather than on their own rhythm. Six of each at the same
-  // radius and two different offsets is two rings that beat against one another; half a step over
-  // puts a spout in every gap, which is where a fountain's plumbing goes anyway.
-  const JETS = BN, JET_R = R * 0.88;
+  // ── THE WATER: A SURFACE THAT REFLECTS ─────────────────────────────────────
+  // The basin is full to just under its coping. It is laid as cells over the octagon, and each cell
+  // is SHADED AS A MIRROR from the eye: the view ray reflected off the water (its normal rocked by
+  // the ripples from the jets) picks up the sky's gradient, or the pedestal and the figure where it
+  // hits them, mixed with the water's own dark body by Fresnel. So the reflection moves as you walk
+  // round the fountain, the statue stands upside down in it, and the sun glints off it by day.
+  // ⚠ IT IS SHADED HERE RATHER THAN BY gl/mirror.js because that buffer is the city mirrored about
+  // the GROUND plane, and this water stands well above it.
+  const WBODY = night ? [14, 30, 44] : [30, 70, 92];
+  const ped = { r: 0.24 * k, z1: FISHERMAN_TOP * k }, fig = { r: 0.15 * k, z1: 1.8 * k };
+  const L = sun && sun.elev > 0.02 ? (() => { const e = clamp(sun.elev, 0, 1), hz = Math.sqrt(1 - e * e); return [sun.dir[0] * hz, sun.dir[1] * hz, e]; })() : null;
+  const JETS = 8, NOZ_R = 0.535 * k;
+  const jetA = (i) => rot + i / JETS * Math.PI * 2;   // a jet in the middle of each side of the octagon
+  const land = (i, bre) => (0.36 + 0.05 * bre) * k;
+  // Where each jet is landing now, for the ripples.
+  const drops = [];
   for (let i = 0; i < JETS; i++) {
-    const ja = (i / JETS) * Math.PI * 2 + 0.3 + Math.PI / JETS;
-    const bre = 0.70 + 0.30 * Math.sin(now * 0.0015 + i * 2.31);
-    const zs = KERB + U * 0.30;                                      // the nozzle's own lip
-    const apex = U * (0.44 + 0.62 * bre);              // how hard it is throwing
-    // ⚠ AND HOW FAR IN THAT PUTS IT, WHICH THE PLINTH BOUNDS. The first cut threw them at `R * 0.18`
-    // of the centre, and the plinth's bottom step is a SQUARE half a tile across whose corner
-    // reaches 0.203 — so every jet in the fountain was arcing into the stonework and splashing
-    // inside it. It reads almost right from the square, because the arc passes in front of the
-    // plinth on its way and the splash is hidden behind it; from anywhere else the water goes into
-    // a wall. The water it can land in is the ring between that corner and the coping, and nothing
-    // else, so this is expressed as an absolute radius rather than as a fraction of the throw.
-    const land = R * (0.72 - 0.10 * bre);
-    taper(Math.cos(ja) * JET_R, Math.sin(ja) * JET_R, W * 0.16, W * 0.16, W * 0.10, W * 0.10,
-      KERB, zs, 0, COPPER_RUN);
-    // One strand is a stream and two is a body of water: the second is thrown a hair flatter and
-    // a few degrees round, so the pair reads as something with a width rather than as a wire that
-    // has been drawn twice.
+    const bre = 0.70 + 0.30 * Math.sin(now * 0.0015 + i * 2.31), a = jetA(i), r = land(i, bre);
+    drops.push([dx + Math.cos(a) * r, dy + Math.sin(a) * r]);
+  }
+  // A ray from (px, py, pz) along r against an upright cylinder on the monument's axis.
+  const hitCyl = (px, py, pz, r, c) => {
+    const ox = px - dx, oy = py - dy, a = r[0] * r[0] + r[1] * r[1];
+    if (a < 1e-9) return null;
+    const b = ox * r[0] + oy * r[1], cc = ox * ox + oy * oy - c.r * c.r, disc = b * b - a * cc;
+    if (disc < 0) return null;
+    const t = (-b - Math.sqrt(disc)) / a;
+    if (!(t > 0)) return null;
+    const z = pz + r[2] * t;
+    return z > WATER_Z && z < c.z1 ? z : null;
+  };
+  const shadeWater = (px, py) => {
+    // Ripples: rings spreading from where every jet lands, and a slow swell across the basin.
+    let nx = 0.012 * Math.sin(now * 0.0009 + px * 41), ny = 0.012 * Math.cos(now * 0.0011 + py * 37);
+    for (const [qx, qy] of drops) {
+      const ddx = px - qx, ddy = py - qy, d = Math.hypot(ddx, ddy) || 1e-4;
+      const w = 0.09 * Math.sin(d * 260 - now * 0.012) * Math.exp(-d / (0.06 * k));
+      nx += w * ddx / d; ny += w * ddy / d;
+    }
+    const nl = Math.hypot(nx, ny, 1), n = [nx / nl, ny / nl, 1 / nl];
+    let vx = EX - px, vy = EY - py, vz = EZ - WATER_Z;
+    const vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
+    const vn = Math.max(0.0001, vx * n[0] + vy * n[1] + vz * n[2]);
+    const r = [2 * vn * n[0] - vx, 2 * vn * n[1] - vy, 2 * vn * n[2] - vz];
+    let env;
+    const zp = hitCyl(px, py, WATER_Z, r, ped), zf = zp == null ? hitCyl(px, py, WATER_Z, r, fig) : null;
+    if (zp != null) env = STONE.map((c) => c * 0.62);
+    else if (zf != null) env = COPPER.map((c) => c * 0.58);
+    else { const up = clamp(r[2] * 1.6, 0, 1); env = [0, 1, 2].map((j) => SK.hor[j] + (SK.top[j] - SK.hor[j]) * up); }
+    const F = 0.02 + 0.98 * Math.pow(1 - vn, 5), m = clamp(0.18 + F, 0, 0.92);
+    let gl = 0;
+    if (L && zp == null && zf == null) {
+      const rl = Math.hypot(r[0], r[1], r[2]) || 1, c = (r[0] * L[0] + r[1] * L[1] + r[2] * L[2]) / rl;
+      gl = Math.pow(Math.max(0, c), 180) * 255 * (1 - nightF);
+    }
+    return [0, 1, 2].map((j) => clamp(WBODY[j] * (1 - m) + env[j] * m + gl, 0, 255) | 0);
+  };
+  if (D) {
+    // 32 sectors (four to each side of the octagon) and rings out from the pedestal to the wall.
+    // The octagon's corners sit at odd multiples of π/8 in the model's own frame.
+    const Q = Math.PI / 4, oct = (a) => 1 / Math.cos((((a + Q / 2) % Q) + Q) % Q - Q / 2);
+    const RINGS = [0.2, 0.25, 0.29, 0.33, 0.37, 0.41, 0.45, 0.49].map((v) => v * k), SEC = 32;
+    for (let j = 0; j < SEC; j++) {
+      const a0 = Math.PI / 8 + j / SEC * Math.PI * 2, a1 = Math.PI / 8 + (j + 1) / SEC * Math.PI * 2;
+      const o0 = oct(a0), o1 = oct(a1);
+      // A model angle a (from +f toward +g) to a tile-local point at radius r.
+      const P = (a, r) => { const w = M(Math.cos(a) * r / k, Math.sin(a) * r / k, 0); return [w[0] - dx, w[1] - dy]; };
+      for (let i = 0; i + 1 < RINGS.length; i++) {
+        const r0 = RINGS[i], r1 = RINGS[i + 1];
+        const q = [P(a0, r0 * o0), P(a1, r0 * o1), P(a1, r1 * o1), P(a0, r1 * o0)];
+        const cxl = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cyl = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+        groundPoly(ctx, cam, dx, dy, q, shadeWater(dx + cxl, dy + cyl), alpha * 0.96, WATER_Z);
+      }
+    }
+  }
+  const pool = (rad, rgb, a, ox = 0, oy = 0, n = 10) => { if (D) groundPoly(ctx, cam, dx, dy, discPts(rad, n, ox, oy), rgb, a, WATER_Z + 0.0004); };
+  // ── THE JETS ───────────────────────────────────────────────────────────────
+  // Eight, one from the middle of each side of the coping, arcing in over the water and landing in
+  // the ring between the pedestal and the wall: a copper nozzle, a falling stream that thins and
+  // breaks up, a ring and a flick where it goes in. They breathe out of step with each other.
+  for (let i = 0; i < JETS; i++) {
+    const ja = jetA(i), bre = 0.70 + 0.30 * Math.sin(now * 0.0015 + i * 2.31);
+    const zs = FISHERMAN_BASIN.top * k + U * 0.12, apex = U * (0.30 + 0.42 * bre), lr = land(i, bre);
+    taper(Math.cos(ja) * NOZ_R, Math.sin(ja) * NOZ_R, W * 0.09, W * 0.09, W * 0.06, W * 0.06,
+      FISHERMAN_BASIN.top * k, zs, ja, COPPER_RUN);
     const strand = (aoff, hm, wm, am, seg) => {
       const c2 = Math.cos(ja + aoff), s2 = Math.sin(ja + aoff);
-      const A = (t) => [dx + c2 * (JET_R + (land - JET_R) * t), dy + s2 * (JET_R + (land - JET_R) * t),
+      const A = (t) => [dx + c2 * (NOZ_R + (lr - NOZ_R) * t), dy + s2 * (NOZ_R + (lr - NOZ_R) * t),
         WATER_Z + (zs - WATER_Z) * (1 - t) + 4 * apex * hm * t * (1 - t)];
       let prev = A(0);
       for (let s = 1; s <= seg; s++) {
         const t = s / seg, cur = A(t), f = 1 - (s - 0.5) / seg;
-        emitWire(ctx, cam, prev, cur, (1.1 + 2.7 * f) * wm,
+        emitWire(ctx, cam, prev, cur, (1.0 + 2.2 * f) * wm,
           night ? `rgba(168,210,236,${((0.30 + 0.42 * f) * am).toFixed(3)})`
             : `rgba(234,247,255,${((0.36 + 0.46 * f) * am).toFixed(3)})`,
           alpha, { cap: 'round', pull: PARK_PULL });
@@ -55925,27 +56033,24 @@ function drawStatue(ctx, cam, dx, dy, fh, seed, night, alpha, now, sun, sky, par
     };
     if (D) strand(0, 1, 1, 1, 6);
     if (D) strand(0.05, 0.86, 0.5, 0.5, 4);
-    // Where it goes in: a bright fleck of disturbance with a ring opening out of it, and a couple
-    // of short flicks standing up off the surface. ⚠ SMALL AND MANY BEATS BIG AND FEW — a splash
-    // the size of the one in the middle would be six more fountains rather than six spouts.
     const sp = Math.abs(Math.sin(now * 0.0021 + i * 1.7));
-    const lx = Math.cos(ja) * land, ly = Math.sin(ja) * land;
-    pool(R * 0.045 * (0.7 + 0.5 * sp), [226, 244, 252], alpha * 0.36, lx, ly, 10);
-    pool(R * 0.11 * sp, [206, 234, 248], alpha * 0.16 * (1 - sp), lx, ly, 10);
-    for (let k = 0; k < 2; k++) {
-      const fh2 = U * 0.10 * (0.4 + 0.9 * Math.abs(Math.sin(now * 0.0033 + i * 2.1 + k * 1.9)));
-      const off = (k ? 0.055 : -0.06);
-      if (D) emitWire(ctx, cam, [dx + Math.cos(ja + off) * land, dy + Math.sin(ja + off) * land, WATER_Z],
-        [dx + Math.cos(ja + off) * (land - R * 0.03), dy + Math.sin(ja + off) * (land - R * 0.03), WATER_Z + fh2], 1.2,
+    const lx = Math.cos(ja) * lr, ly = Math.sin(ja) * lr;
+    pool(R * 0.04 * (0.7 + 0.5 * sp), [226, 244, 252], alpha * 0.4, lx, ly);
+    pool(R * 0.09 * sp, [206, 234, 248], alpha * 0.18 * (1 - sp), lx, ly);
+    for (let q = 0; q < 2; q++) {
+      const fz = U * 0.08 * (0.4 + 0.9 * Math.abs(Math.sin(now * 0.0033 + i * 2.1 + q * 1.9)));
+      const off = q ? 0.05 : -0.055;
+      if (D) emitWire(ctx, cam, [dx + Math.cos(ja + off) * lr, dy + Math.sin(ja + off) * lr, WATER_Z],
+        [dx + Math.cos(ja + off) * (lr - R * 0.03), dy + Math.sin(ja + off) * (lr - R * 0.03), WATER_Z + fz], 1.2,
         night ? 'rgba(178,216,240,0.55)' : 'rgba(236,248,255,0.6)', alpha, { cap: 'round', pull: PARK_PULL });
     }
   }
   if (night && S) {
-    for (let i = 0; i < 4; i++) {   // uplighters let into the coping
-      const a = (i / 4) * Math.PI * 2 + 0.8;
-      glowPool(ctx, cam, dx + Math.cos(a) * R * 0.5, dy + Math.sin(a) * R * 0.5, WATER_Z, '255,214,150', 7, alpha * 0.35);
+    for (let i = 0; i < 4; i++) {   // uplighters under the water, between the pedestal and the wall
+      const a = rot + (i / 4) * Math.PI * 2 + Math.PI / 4, r = 0.38 * k;
+      glowPool(ctx, cam, dx + Math.cos(a) * r, dy + Math.sin(a) * r, WATER_Z, '255,214,150', 7, alpha * 0.35);
     }
-    glowPool(ctx, cam, dx, dy, T + U * 2.6, '255,220,150', 16, alpha * 0.30);
+    glowPool(ctx, cam, dx, dy, 1.2 * k, '255,220,150', 16, alpha * 0.30);
     glowPool(ctx, cam, dx, dy, WATER_Z, '90,160,205', 18, alpha * 0.20);
   }
   // On the canvas, one sorted paint. On the GPU there is nothing left to do — see the ⚠ above.

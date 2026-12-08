@@ -2114,6 +2114,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   let massShift = [0, 0];
   function setMassShift(x, y) { if (x !== massShift[0] || y !== massShift[1]) massShift = [x, y]; }
   // A column-major view-projection that takes the buffer's frame, from one that takes the window's.
+  // m (column-major) with the NDC box [x0, x1, y0, y1] stretched to the whole of clip space: its frustum is the box's
+  function cropVP(m, box) {
+    if (!box) return m;
+    const sx = 2 / (box[1] - box[0]), tx = -(box[1] + box[0]) / (box[1] - box[0]);
+    const sy = 2 / (box[3] - box[2]), ty = -(box[3] + box[2]) / (box[3] - box[2]);
+    const r = Array.from(m);
+    for (let c = 0; c < 4; c++) { r[c * 4] = sx * m[c * 4] + tx * m[c * 4 + 3]; r[c * 4 + 1] = sy * m[c * 4 + 1] + ty * m[c * 4 + 3]; }
+    return r;
+  }
   function shiftVP(m, sh) {
     const sx = sh[0], sy = sh[1];
     if (!sx && !sy) return m;
@@ -2283,13 +2292,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           // The mass's depth through the kept buffer's frame (massShift); the tents' stays on `vp`.
           massVP: massShift[0] || massShift[1] ? new Float32Array(mvp) : null,
           // RENDER_TUNE.glMassCull, as the main pass: the tiles in view, with the VAO already bound.
-          massDraw: opts.massCull > 0 ? () => drawRuns(viewRuns(mvp)) : null,
+          // ⚠ Cropped to the window's box inside a room (cullBox), as the main pass is: the whole street went into this
+          // depth from a 24th-floor flat, 7.6 ms of GPU for tiles the mass pass then didn't draw (2026-12-07).
+          massDraw: opts.massCull > 0 ? () => drawRuns(viewRuns(opts.cullBox ? cropVP(mvp, opts.cullBox) : mvp)) : null,
           inkStep: opts.inkStep, inkCrease: opts.inkCrease, inkSteep: opts.inkSteep,
           // The tents, the vehicles and the people take the lines too: their depth goes in with the
           // mass's (gl/cloth.js, solids.js, actors.js), uploaded before this pass (world.js).
           extraDepth: wantInk && (clothInst || solidQuads || ownQuads || actorInst) ? (vp) => {
             if (clothInst) clothLayer().drawDepth(vp, cam);
-            if (solidQuads) solidsLayer().drawDepth(vp, cam);
+            if (solidQuads) solidsLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
             if (ownQuads) ownLayer().drawDepth(vp, cam);
             if (actorInst) actorLayer().drawDepth(vp, cam);
           } : null }));
@@ -2386,7 +2397,12 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (!count) return 0;
+    // `scissorBox` (gl/world.js interiorCut): inside a room, the mass is drawn only where its ways out are on screen.
+    // After the clear, which must reach every pixel, and off again before this returns: nothing else may inherit it.
+    // (Not `cut`, which is the storey cut below.)
+    const sbox = !into && opts.scissorBox;
+    if (sbox) { gl.enable(gl.SCISSOR_TEST); gl.scissor(sbox[0], sbox[1], sbox[2], sbox[3]); }
+    if (!count) { if (sbox) gl.disable(gl.SCISSOR_TEST); return 0; }
 
     // RENDER_TUNE.glLinear 2: output is already linear. Float target only (LIN.out; colour.js).
     const linIn = LIN.out > 0 && opts.linear >= 2;
@@ -2648,10 +2664,13 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       gl.depthMask(true);
     } else if (!opts.skipMass) {
       // RENDER_TUNE.glMassCull: only the tiles whose box reaches the view. See viewRuns.
-      const drawn = opts.massCull > 0 ? drawRuns(viewRuns(shiftVP(vpA, massShift))) : (gl.drawArrays(gl.TRIANGLES, 0, count), count);
+      // `cullBox` (gl/world.js interiorCut, NDC [x0, x1, y0, y1]): inside a room, the cull's frustum is narrowed to the
+      // window's box, so a tile seen only past the walls isn't sent. The draw's own matrix is untouched.
+      const drawn = opts.massCull > 0 ? drawRuns(viewRuns(cropVP(shiftVP(vpA, massShift), opts.cullBox))) : (gl.drawArrays(gl.TRIANGLES, 0, count), count);
       if (!into) massDrawn = drawn;
     }
     gl.bindVertexArray(null);
+    if (sbox) gl.disable(gl.SCISSOR_TEST);
     return count;
   }
 
@@ -3082,12 +3101,17 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // A retained group (bayGroup) goes over whole; see splitGroups.
       const G = l.groups;
       let gi = 0;
-      for (let i = 0; i < l.length; i++) {
+      // ⚠ A GROUP MARKED `out` HAS NO RECORDS IN THE LIST (windshield.js bayGroup): it stands before l[at], and
+      // `at` can be l.length, so the walk goes one past the end for them. An inline group is found by its records.
+      for (let i = 0; i <= l.length; i++) {
         while (G && gi < G.length && G[gi].at < i) gi++;
-        if (G && gi < G.length && G[gi].at === i) {
+        let took = false;
+        while (G && gi < G.length && G[gi].at === i) {
           const g = G[gi++], recs = g.recs, n = recs.length;
-          if (n && i + n <= l.length && l[i] === recs[0] && l[i + n - 1] === recs[n - 1]) { groups.push(recs); groupA.push(g.ka ?? 1); groupX.push(g.xf || null); i += n - 1; continue; }
+          if (g.out) { if (n) { groups.push(recs); groupA.push(g.ka ?? 1); groupX.push(g.xf || null); } continue; }
+          if (n && i + n <= l.length && l[i] === recs[0] && l[i + n - 1] === recs[n - 1]) { groups.push(recs); groupA.push(g.ka ?? 1); groupX.push(g.xf || null); i += n - 1; took = true; break; }
         }
+        if (took || i === l.length) continue;
         const q = l[i];
         if (q.cloud) clouds.push(q);
         else if (q.beast) beastRecs.push(q);
@@ -3161,6 +3185,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       + (ownQuads ? ownLayer().draw(cam, cssH || canvas.height, opts) : 0);
     // The main pass's ink lines, which the vehicles' and people's depth went into (ssaoPass).
     opts.ink = opts.noInk ? null : inkFrame;
+    // the retained groups culled to the view, and inside a room to the window's box (solids.js cullRuns)
+    if (solidQuads && opts.massCull > 0 && !opts.vp) opts.cull = cropVP(viewProjMatrix(cam, cssH || canvas.height), opts.cullBox);
     if (solidQuads) n += solidsLayer().draw(cam, cssH || canvas.height, opts || {});
     if (ownQuads) n += ownLayer().draw(cam, cssH || canvas.height, opts || {});
     // Its lines after it, in the main pass only: the mirror passes noInk, and the toon switch is off there.

@@ -13,6 +13,8 @@
 //
 // Pure: regress builds a show from made-up seasons.
 
+import { gamedayPayloads } from './baseball-gameday.js';
+
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const word = (n) => (n >= 0 && n < NUM.length ? NUM[n] : String(n));
 const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
@@ -138,7 +140,7 @@ export function storylineFor(sport, rows, results, a, b) {
 export function replaysOf(sport, game, cuts = []) {
   const out = [], beats = game.beats || [];
   const when = (b) => (sport === 'hockey' ? (b.section === 'OT' ? 'overtime' : `${b.section || ''} period`.trim()) : `${b.half === 'top' ? 'top' : 'bottom'} of the ${ordinal(b.inning)}`);
-  for (const c of cuts) out.push({ kind: c.cut, player: c.player, team: c.team, loser: c.loser || '', tied: !!c.tied, when: when(c.beat), play: c.play || c.beat?.kind || '' });
+  for (const c of cuts) out.push({ kind: c.cut, player: c.player, team: c.team, loser: c.loser || '', tied: !!c.tied, when: when(c.beat), play: c.play || c.beat?.kind || '', beat: c.beat || null });
   // the decider: the last play after which the winner was ahead for good
   const winA = game.awayScore > game.homeScore;
   let decider = null;
@@ -154,11 +156,58 @@ export function replaysOf(sport, game, cuts = []) {
     const player = sport === 'hockey' ? decider.shooter : (decider.type === 'run' && decider.runner ? decider.runner : decider.batter);
     const team = sport === 'hockey' ? decider.teamName : decider.battingName;
     if (player && !out.some((r) => r.player === player && r.when === when(decider))) {
-      out.push({ kind: 'decider', player, team: team || '', when: when(decider), play: decider.kind || '', walkoff: !!decider.walkoff, ot: decider.section === 'OT' });
+      out.push({ kind: 'decider', player, team: team || '', when: when(decider), play: decider.kind || '', walkoff: !!decider.walkoff, ot: decider.section === 'OT', beat: decider });
     }
   }
   return out.slice(0, 4);
 }
+
+// ── the play, as the game view stages it ─────────────────────────────────────────
+// A replay card carries the play's own gameday payload, so the TV stages it in the real rink or
+// park (gameday-rink.js, gameday-grandstand.js) with the clubs in their kits, rather than
+// drawing a diagram. Hockey's is the fields the rink reads off the narrator's (hockey-narrator.js
+// `gameday`); Deadball's is the payload the broadcast sent (baseball-gameday.js). Null for a
+// play the views can't stage.
+const RINK_PLAYS = new Set(['goal', 'fight', 'death', 'boards', 'slash', 'injury']);
+export function hockeyPlayPayload(b, game) {
+  if (!b || !RINK_PLAYS.has(b.type)) return null;
+  const away = game.away || {}, home = game.home || {};
+  const att = b.teamName === home.name ? home : away, def = att === home ? away : home;
+  const sideOf = (team) => (team ? (team === away.name ? 'att' : 'def') : '');
+  return {
+    sport: 'hockey', replay: true, type: b.type, kind: b.kind || b.type, strength: b.strength || 'even',
+    shooter: b.shooter || b.player || '', goalie: b.goalie || '', assist: b.assist || '',
+    rush: b.rush || '', rushNames: Array.isArray(b.rushNames) ? b.rushNames.slice() : null, shotType: b.shotType || '', shotLabel: b.shotLabel || '',
+    possession: b.type === 'goal' ? b.possession || null : null,
+    attackingTeam: b.teamName || '', defendingTeam: b.oppName || '', attackingAbbr: abbr(b.teamName), defendingAbbr: abbr(b.oppName),
+    awayTeam: away.name || '', homeTeam: home.name || '', awayAbbr: abbr(away.name), homeAbbr: abbr(home.name),
+    awayColours: away.profile?.colours || null, homeColours: home.profile?.colours || null,
+    attackingColours: att.profile?.colours || null, defendingColours: def.profile?.colours || null,
+    section: b.section || '', clock: b.clockStr || '', clockSecs: b.clock ?? 0, period: b.period ?? 0,
+    awayScore: b.awayScore ?? 0, homeScore: b.homeScore ?? 0,
+    winner: b.winner || '', loser: b.loser || '', winnerTeam: b.winnerTeam || '', loserTeam: b.loserTeam || '',
+    winnerSide: b.type === 'fight' ? (b.winnerTeam === away.name ? 'att' : 'def') : '',
+    fighters: Array.isArray(b.fighters) ? b.fighters.slice() : null, exchange: b.exchange || null,
+    ending: b.ending || '', pullAt: b.pullAt ?? -1, draw: !!b.draw, hurt: !!b.hurt, loserWound: b.loserWound || '', winnerWound: b.winnerWound || '',
+    hitter: b.hitter || '', victim: b.victim || b.player || '', hitterTeam: b.hitterTeam || '', victimTeam: b.victimTeam || b.teamName || '',
+    victimSide: sideOf(b.victimTeam || b.teamName), hitterSide: sideOf(b.hitterTeam),
+    hitStyle: b.hitStyle || '', slashAt: b.slashAt || '', caught: !!b.caught,
+    injured: b.type === 'injury' || b.type === 'death', wound: b.wound || '', woundPart: b.woundPart || '', sever: !!b.sever,
+  };
+}
+// Deadball's payloads for a game, worked out once per game and looked up by beat.
+const _parkPlays = new WeakMap();
+export function baseballPlayPayload(b, game) {
+  if (!b || !game) return null;
+  let m = _parkPlays.get(game);
+  if (!m) {
+    try { m = gamedayPayloads(game, game.seed ?? 0, { abbr, ordinal: (n) => ordinal(n) || String(n) }).atbat; } catch { m = new Map(); }
+    _parkPlays.set(game, m);
+  }
+  const p = m.get(b);
+  return p ? { ...p, replay: true } : null;
+}
+const playPayload = (sport, b, game) => (sport === 'hockey' ? hockeyPlayPayload(b, game) : baseballPlayPayload(b, game));
 
 // ── the show ──────────────────────────────────────────────────────────────────
 // `def` the magazine row's content; `cast` { host, cohost } names (the row's '{announcer}' and
@@ -217,9 +266,9 @@ export function buildHighlightShow({ def, sport, cast, day, rows = [], results =
     if (!thread(kind, tok, fin, bug)) thread('final', tok, fin, bug);
     const reps = replaysOf(sport, game, cutsOf(game));
     reps.forEach((r, i) => {
-      allCuts.push({ ...r, game });
+      allCuts.push({ ...r, beat: undefined, game });
       const rtok = { ...tok, player: r.player, team: r.team, other: r.team === away.name ? home.name : away.name, when: r.when, loserName: r.loser || '' };
-      const g = card('replay', { replay: { kind: r.kind, player: r.player, team: r.team, when: r.when, play: r.play, seed: `${r.player}|${r.when}`, n: i + 1, of: reps.length, ot: !!r.ot, walkoff: !!r.walkoff }, away: tale(away.name), home: tale(home.name), awayScore: as, homeScore: hs }, 14);
+      const g = card('replay', { replay: { kind: r.kind, player: r.player, team: r.team, when: r.when, play: r.play, seed: `${r.player}|${r.when}`, n: i + 1, of: reps.length, ot: !!r.ot, walkoff: !!r.walkoff, gd: playPayload(sport, r.beat, game) }, away: tale(away.name), home: tale(home.name), awayScore: as, homeScore: hs }, 14);
       const k = r.kind === 'decider' ? (r.walkoff ? 'replay.walkoff' : r.ot ? 'replay.ot' : 'replay.decider') : `replay.${r.kind}`;
       if (!thread(k, rtok, g, bug)) thread('replay', rtok, g, bug);
     });

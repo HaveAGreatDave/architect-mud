@@ -117,68 +117,44 @@ function packageStingDef(key, fm) {
 // `crowd`, and the set plays what the line describes. The words pick the sound in
 // the order they're written, so "Laughter, then applause" is a laugh and then a
 // hand. A beat that names no reaction (a light fixture sways) stays silent.
-// All noise through bandpasses: a laugh is pulsed vowel formants, applause is
-// bright noise flickered fast enough to read as many hands, a groan falls.
+// Every reaction is a CC0 recording; a kind with no recording, or one not loaded yet, stays silent.
 const CROWD_WORDS = [
-  [/applau|clap|cheer|ovation|erupt|whoop|goes up|breaks|\brises\b|\bstands\b/i, 'applause'],
-  [/laugh|chuckl|giggl|loses it|howl|\bHA!/i, 'laugh'],
-  [/\bboo(?:s|ing|ed)?\b|jeer|hiss/i, 'boo'],
+  [/roar|erupt|goes (?:up|wild)|ovation|stands|rises/i, 'roar'],
+  [/applau|cheer|whoop/i, 'applause'],
+  [/clap/i, 'clap'],
+  [/laugh|chuckl|giggl|loses it|howl|HA!/i, 'laugh'],
+  [/boo(?:s|ing|ed)?|jeer|hiss/i, 'boo'],
   [/groan|a+ww+|sympath/i, 'groan'],
-  [/\bo+h+s?\b|\ba+h+s?\b|impressed|\bwow|marvel/i, 'ooh'],
+  [/o+h+s?|a+h+s?|impressed|wow|marvel/i, 'ooh'],
   [/gasp|wince/i, 'gasp'],
-  [/murmur|mutter|whisper|\byells\b|\bshouts\b/i, 'murmur'],
 ];
-// `sweep` slides the band ({ to, time }), since noise has no pitch to bend.
-const crowdNoise = (hz, q, gain, adsr, { sweep, ...extra } = {}) => ({ waveform: 'noise', noiseMix: 1, gain, adsr, filter: { type: 'bandpass', freq: hz, q, ...sweep }, ...extra });
-const CROWD_DEFS = {
-  // Vowels pulsed at different rates so it never locks into one man's laugh.
-  laugh: (big) => ({ duration: big ? 2.6 : 1.6, layers: [
-    crowdNoise(720, 3.5, 0.5, { a: 0.08, d: 0.3, s: 0.8, r: big ? 1.1 : 0.7 }, { tremolo: { rate: 5.2, depth: 0.75 } }),
-    crowdNoise(1150, 4, 0.35, { a: 0.1, d: 0.3, s: 0.75, r: big ? 1.0 : 0.6 }, { tremolo: { rate: 6.7, depth: 0.7 } }),
-    crowdNoise(480, 2.5, 0.3, { a: 0.15, d: 0.4, s: 0.7, r: big ? 1.2 : 0.7 }, { tremolo: { rate: 4.1, depth: 0.6 } }),
-    crowdNoise(2600, 3, 0.12, { a: 0.1, d: 0.3, s: 0.6, r: 0.6 }, { tremolo: { rate: 8.3, depth: 0.8 } }),
-  ] }),
-  applause: (big) => ({ duration: big ? 3.2 : 2.2, layers: [
-    crowdNoise(2400, 0.9, 0.45, { a: 0.12, d: 0.4, s: 0.85, r: big ? 1.4 : 0.9 }, { tremolo: { rate: 17, depth: 0.55 } }),
-    crowdNoise(1300, 1.1, 0.35, { a: 0.15, d: 0.4, s: 0.8, r: big ? 1.3 : 0.8 }, { tremolo: { rate: 13.3, depth: 0.5 } }),
-    crowdNoise(4200, 1.2, 0.2, { a: 0.1, d: 0.3, s: 0.75, r: big ? 1.2 : 0.8 }, { tremolo: { rate: 23, depth: 0.6 } }),
-  ] }),
-  groan: () => ({ duration: 1.3, layers: [
-    crowdNoise(560, 5, 0.55, { a: 0.12, d: 0.4, s: 0.6, r: 0.6 }, { sweep: { to: 380, time: 1.1 } }),
-    crowdNoise(900, 5, 0.3, { a: 0.15, d: 0.4, s: 0.5, r: 0.5 }, { sweep: { to: 620, time: 1.1 } }),
-  ] }),
-  boo: () => CROWD_DEFS.groan(),
-  ooh: () => CROWD_DEFS.gasp(),
-  gasp: () => ({ duration: 0.7, layers: [
-    crowdNoise(1100, 1.2, 0.4, { a: 0.04, d: 0.15, s: 0.4, r: 0.3 }, { sweep: { to: 1700, time: 0.15 } }),
-    crowdNoise(650, 4, 0.3, { a: 0.06, d: 0.15, s: 0.35, r: 0.3 }, { sweep: { to: 880, time: 0.2 } }),
-  ] }),
-  murmur: () => ({ duration: 1.8, layers: [
-    crowdNoise(520, 3, 0.3, { a: 0.3, d: 0.4, s: 0.7, r: 0.7 }, { tremolo: { rate: 3.3, depth: 0.5 } }),
-    crowdNoise(1000, 3.5, 0.18, { a: 0.35, d: 0.4, s: 0.6, r: 0.6 }, { tremolo: { rate: 4.7, depth: 0.5 } }),
-  ] }),
-};
 const CROWD_BIG = /big|roar|loses it|erupt|harder|absolutely|ovation|wave/i;
 // The studio audience is real people: CC0 recordings (scripts/audio/build-field-recordings.mjs, the studio_*
-// rows), a few of each kind so the same laugh doesn't come round twice running. The synth above stands in for
-// a kind with no recording (applause) and for one that hasn't loaded yet.
+// rows), a few of each kind so the same laugh doesn't come round twice running.
 const CROWD_SAMPLES = {
   laugh: { small: ['studio_laugh_small', 'studio_laugh_soft', 'studio_laugh_brief', 'studio_laugh_sitcom'], big: ['studio_laugh_genuine', 'studio_laugh_sitcom', 'studio_laugh_small'] },
   ooh: { small: ['studio_ooh', 'studio_ooh_aah', 'studio_oohs'] },
   gasp: { small: ['studio_ooh'] },
   groan: { small: ['studio_aww'] },
   boo: { small: ['studio_boo_small', 'studio_boo'], big: ['studio_boo_big', 'studio_boo'] },
+  clap: { small: ['studio_clap_small', 'studio_clap_medium'] },
+  applause: { small: ['studio_applause', 'studio_clap_medium'], big: ['studio_applause_cheer', 'studio_cheer'] },
+  roar: { small: ['studio_cheer', 'studio_roar'], big: ['studio_roar_big', 'studio_roar'] },
 };
 const _crowdLast = {};
 let _crowdLoaded = false;
+// fetched when the set first shows anything, so the first laugh of a show isn't lost to the download
+function crowdPreload() {
+  const ae = window.AudioEngine;
+  if (_crowdLoaded || !ae?.preloadSamples) return;
+  _crowdLoaded = true;
+  const keys = new Set(Object.values(CROWD_SAMPLES).flatMap((p) => [...p.small, ...(p.big || [])]));
+  ae.preloadSamples([...keys].map((k) => FIELD[k]?.id).filter(Boolean));
+}
 function crowdSample(kind, big) {
   const pool = CROWD_SAMPLES[kind], ae = window.AudioEngine;
   if (!pool) return null;
-  if (!_crowdLoaded && ae?.preloadSamples) {
-    _crowdLoaded = true;
-    const keys = new Set(Object.values(CROWD_SAMPLES).flatMap((p) => [...p.small, ...(p.big || [])]));
-    ae.preloadSamples([...keys].map((k) => FIELD[k]?.id).filter(Boolean));
-  }
+  crowdPreload();
   const slices = ((big && pool.big) || pool.small)
     .flatMap((k) => (FIELD[k]?.slices || []).map((s) => ({ id: FIELD[k].id, s })))
     .filter((x) => ae?.sampleReady?.(x.id));
@@ -203,7 +179,8 @@ function playCrowd(text) {
   // the second reaction comes in as the first one tails off
   let at = 0;
   hits.slice(0, 2).forEach((h) => {
-    const config = crowdSample(h.kind, big) || CROWD_DEFS[h.kind](big);
+    const config = crowdSample(h.kind, big);
+    if (!config) return;
     const fire = () => { try { ae.playSfx({ id: `tv_crowd_${h.kind}`, category: 'tv', priority: 3, config }); } catch { /* no audio */ } };
     if (at) setTimeout(fire, at); else fire();
     at += Math.max(700, Math.min(2200, (config.duration || 1.5) * 650));
@@ -285,12 +262,15 @@ export function createTvView(root, opts = {}) {
   let _desk = null;           // the desk over the game (tv-desk.js), made on its first segment
   let _stage = null;          // a text show on its set (tv-stage.js), behind the 3-D button
   let _stageKey = '';         // the programme the stage was asked for
+  let _stageRetry = 0, _stageRetries = 0;   // asking again when the server had no set yet (applyStage)
   const _stageAsked = new Set();   // speakers it was asked again for, this programme (stageOpts.onStranger)
   let _gamedaySport = null;   // which sport the mounted sub-screen renders
   // The other sport's view, put aside rather than torn down: each holds a WebGL context and a few
   // dozen compiled shaders, and building them again froze the screen for seconds on every switch
   // between the CPhL and Deadball. { sport: { view, box } }, the box out of the page while parked.
   const _parkedViews = {};
+  const DROP_VIEWS_MS = 60000;   // how long a switched-off set keeps its parked views
+  let _dropViewsTimer = 0;
   let _gamedayBox = null;
   let _stationName = '';      // the tuned station's name, for a sub-screen's corner bug
   let _channelNumber = 0;     // and its number, for the network's tag on a sports bug
@@ -440,6 +420,8 @@ export function createTvView(root, opts = {}) {
     if (!_speechQ.length) { _pumpDeliver(); return; }
     const now = performance.now();
     if (now < _busyUntil) { _pumpTimer = setTimeout(_pump, _busyUntil - now); return; }
+    // the station's slate is up while the set loads (tv-stage.js holding): the show's voice waits for its picture
+    if (_stage?.holding) { _pumpTimer = setTimeout(_pump, 150); return; }
     const item = _speechQ.shift();
     // A muted or disabled engine returns nothing; treat it as a zero-length read
     // so the queue drains immediately instead of stalling forever on a dead voice.
@@ -541,6 +523,8 @@ export function createTvView(root, opts = {}) {
     if (!_readAloud || !rawText) return;
     if (_speechOwner && _speechOwner !== view) return;   // another surface owns the voice
     if (style && style !== 'raw' && style !== 'emote' && style !== 'narrate' && style !== 'system') return;
+    // a crowd beat is the audience's cue and a camera line is the picture's: neither is read out
+    if (dl?.crowd || dl?.cue || isCameraLine(new DOMParser().parseFromString(String(rawText), 'text/html').body.textContent)) return;
     const strip = s => s.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();  // drop markup/bug tags
     let seed, speech;
     const m = /^(.+?) says, "([\s\S]*)"$/.exec(rawText);
@@ -836,7 +820,10 @@ export function createTvView(root, opts = {}) {
     _clearStandings();
     _clearSportsFx();
     _clearGameday();
-    _dropGamedayViews();
+    // Parked, not dropped: a set flicked off and on again would rebuild every GL context and shader,
+    // a hitch of a second or more. They go only once the set has stayed off a while.
+    clearTimeout(_dropViewsTimer);
+    _dropViewsTimer = setTimeout(() => { _dropViewsTimer = 0; if (!_tvOpen) _dropGamedayViews(); }, DROP_VIEWS_MS);
     _clearSchedule();
     _clearStandingsPanel();
     _clearFilmLayers();
@@ -944,6 +931,8 @@ export function createTvView(root, opts = {}) {
     if (overlay && overlay.overlayType === 'standings') { _applyStandingsBug(overlay); return; }
     // The weather show's graphics: the today card, the radar, the week strip, a warning.
     if (overlay && overlay.overlayType === 'weather') { _applyWeather(overlay); return; }
+    // A news show's own cards: the memo, a chyron, a guest or a caller, the threat gauge, the viewer poll, a quote.
+    if (overlay && overlay.overlayType === 'newsfx') { _applyNewsFx(overlay); return; }
     // Film layers. Letterbox is persistent — a matte the picture switches on and off,
     // never a timed card — and the fade is a one-shot transition that paints over
     // everything, so neither may go through the transient overlay container.
@@ -1258,6 +1247,7 @@ export function createTvView(root, opts = {}) {
   // The TV's off or gone: let the GL contexts go.
   function _dropGamedayViews() {
     _parkGameday();
+    _dropReplay();
     for (const k of Object.keys(_parkedViews)) { try { _parkedViews[k].view.clear(); } catch { /* gone */ } delete _parkedViews[k]; }
   }
 
@@ -1348,9 +1338,13 @@ export function createTvView(root, opts = {}) {
     // a game has its own 3-D view (the 3D button opens it), so no set while one is on
     const can = _tvOpen && !_lastGameday && !!_programName;
     if (!can) { _stage?.close(); _stageKey = ''; return; }
+    // load the player's code while the server looks the set up, so the first picture comes sooner
+    const screen = wantStage() && el('gameday')?.parentElement;
+    if (screen) { _stage ??= createTvStage(screen, stageOpts); _stage.warm(); }
     if (wantStage() && _stageKey !== _programName) {
       _stageKey = _programName;
       _stageAsked.clear();
+      _stageRetries = 0;
       sendRaw({ type: 'tv_stage', channel: _tvActiveChannelId });
     }
   }
@@ -1369,6 +1363,22 @@ export function createTvView(root, opts = {}) {
     const screen = el('gameday')?.parentElement;
     if (!screen) return;
     _stage ??= createTvStage(screen, stageOpts);
+    // No set yet: the show's graph often isn't on the server's blackboard for a beat after the
+    // programme starts. Ask again shortly rather than wait for a channel change (a few tries).
+    if (!msg.set) {
+      _stage.close();
+      if (!_lastGameday && _programName && _stageRetries < 6) {
+        clearTimeout(_stageRetry);
+        const ch = _tvActiveChannelId, prog = _programName;
+        _stageRetry = setTimeout(() => {
+          if (_tvOpen && wantStage() && _tvActiveChannelId === ch && _programName === prog && !_stage?.open) {
+            _stageRetries++; sendRaw({ type: 'tv_stage', channel: ch });
+          }
+        }, 1500 * (1 + _stageRetries));
+      }
+      return;
+    }
+    _stageRetries = 0;
     _stage.data(_scoreFacts(_lastScorebug));
     // an assembled programme's own reply can carry no name; the TV has it off its lines
     _stage.show({ ...msg, programName: msg.programName || _programName || '' });
@@ -2143,10 +2153,51 @@ export function createTvView(root, opts = {}) {
       host.innerHTML = (tag ? `<div class="tv-fx-net">${tag}</div>` : '') + inner;
       host.className = 'tv-fx-host on fx-pregame fx-show'; _stage?.split(false);
       _pregameUp = true;
+      if (!text && fx.page === 'replay' && fx.replay?.gd) _mountReplay(fx.replay.gd); else _restReplay();
       if (_lastSpoken && performance.now() - _lastSpoken.at < 4000) _pregameCaption(_lastSpoken.text);
       if (_fxTimer) clearTimeout(_fxTimer);
       _fxTimer = setTimeout(_clearSportsFx, (fx.duration || 12) * 1000);
     }).catch(() => {});
+  }
+  // A replay card's play, staged in the real rink or park (the gameday views) in the clubs' own
+  // kits rather than drawn as a diagram. It's this set's own copy of the game, made here from the stored
+  // play: nothing goes to the server, so nobody watching a game in that park sees it. One view per sport,
+  // cleared for each replay; it rests when the card goes and is let go with the TV.
+  let _replayView = null;   // { sport, view, box }
+  async function _mountReplay(gd) {
+    const want = gd.sport === 'hockey' ? 'hockey' : 'baseball';
+    let views;
+    try { views = await loadGamedayViews(); } catch { return; }
+    const slot = el('fx')?.querySelector('.sc-live');
+    if (!slot) return;   // the card changed while the views loaded
+    if (_replayView && _replayView.sport !== want) _dropReplay();
+    if (!_replayView) {
+      const box = document.createElement('div');
+      box.className = 'sc-live-box';
+      const lend = opts.gameday?.gl ? null : { gl: () => hostGL(), present: true };
+      const o = { fullscreen: false, onTv: true, ...lend, ...opts.gameday };
+      const view = want === 'hockey' ? views.createRinkView(box, o) : views.createGrandstandView(box, { station: _networkLabel() || _stationName, ...o });
+      _replayView = { sport: want, view, box };
+    } else {
+      // each replay is a clip of its own: the last one's ice (a fight's gloves, the men where it left them)
+      // goes. The view keeps its context and remounts on the next payload.
+      try { _replayView.view.clear(); } catch { /* gone */ }
+    }
+    slot.appendChild(_replayView.box);
+    slot.closest('.sc-pic')?.classList.add('live');
+    // (a fresh object each time: the views stage a payload once)
+    try { _replayView.view.apply({ ...gd }); } catch (err) { console.error('[tv] replay failed:', err); }
+  }
+  function _restReplay() {
+    if (!_replayView) return;
+    try { _replayView.view.rest ? _replayView.view.rest() : _replayView.view.clear(); } catch { /* gone */ }
+    _replayView.box.remove();
+  }
+  function _dropReplay() {
+    if (!_replayView) return;
+    try { _replayView.view.clear(); } catch { /* gone */ }
+    _replayView.box.remove();
+    _replayView = null;
   }
 
   function _pregameCaption(text) {
@@ -2259,6 +2310,56 @@ export function createTvView(root, opts = {}) {
     if (_fxTimer) clearTimeout(_fxTimer);
     _fxTimer = setTimeout(_clearSportsFx, (wx.duration || 12) * 1000);
   }
+  // ── news show cards (overlayType 'newsfx') ──
+  // Drawn in the fx host like the weather cards, so they sit beside the set and clear the same way.
+  // `brand` colours them (a show's own red); every number on them is the show's, never the world's.
+  const NEWSFX_LEVELS = ['Guarded', 'Elevated', 'High', 'Severe', 'Hardline'];
+  function _newsFxText(o) {
+    switch (o.kind) {
+      case 'memo': return `${o.title || 'MEMO'}\n- ${o.point || ''}`;
+      case 'chyron': return `[${o.tag || 'NEWS'}] ${o.text || ''}${o.sub ? `\n${o.sub}` : ''}`;
+      case 'guest': return `${o.name || ''}\n${o.title || ''}`;
+      case 'caller': return `ON THE LINE: ${o.name || ''}, ${o.place || ''}`;
+      case 'threat': return `${o.label || 'THREAT LEVEL'}: ${NEWSFX_LEVELS[o.level | 0] || ''}`;
+      case 'poll': return `${o.q || ''}\n${o.yes || 'Yes'} ${o.yesPct}%  ${o.no || 'No'} ${100 - o.yesPct}%`;
+      case 'quote': return `"${o.text || ''}"\n${o.who || ''}`;
+      default: return '';
+    }
+  }
+  function _applyNewsFx(o) {
+    const host = el('fx');
+    if (!host || _pregameUp) return;
+    const rung = state.player?.displayRung;
+    const text = rung === 'textgames' || rung === 'log';
+    const e = (v) => _esc(String(v ?? ''));
+    let inner = '';
+    if (text) inner = `<pre class="tv-wx-text">${e(_newsFxText(o))}</pre>`;
+    else switch (o.kind) {
+      case 'memo': inner = `<div class="tv-nfx-memo"><div class="tv-nfx-bar">${e(o.title || 'The Memo')}</div><div class="tv-nfx-point">${e(o.point)}</div></div>`; break;
+      case 'chyron': inner = `<div class="tv-nfx-chyron tone-${e(o.tone || 'alert')}"><span class="tv-nfx-tag">${e(o.tag || 'Breaking')}</span><div class="tv-nfx-ctext">${e(o.text)}</div>${o.sub ? `<div class="tv-nfx-csub">${e(o.sub)}</div>` : ''}</div>`; break;
+      case 'guest': inner = `<div class="tv-nfx-guest"><div class="tv-nfx-bar">${e(o.tag || 'Fury Panel')}</div><div class="tv-nfx-name">${e(o.name)}</div><div class="tv-nfx-title">${e(o.title)}</div></div>`; break;
+      case 'caller': inner = `<div class="tv-nfx-caller"><div class="tv-nfx-bar"><span class="tv-nfx-ring">☎</span> On the line</div><div class="tv-nfx-name">${e(o.name)}</div><div class="tv-nfx-title">${e(o.place)}</div><div class="tv-nfx-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>`; break;
+      case 'threat': {
+        const lv = Math.max(0, Math.min(4, o.level | 0));
+        inner = `<div class="tv-nfx-threat"><div class="tv-nfx-bar">${e(o.label || 'Threat level')}</div><div class="tv-nfx-steps">${NEWSFX_LEVELS.map((n, i) => `<div class="s${i}${i === lv ? ' on' : ''}${i < lv ? ' lit' : ''}">${n}</div>`).join('')}</div>${o.sub ? `<div class="tv-nfx-title">${e(o.sub)}</div>` : ''}</div>`;
+        break;
+      }
+      case 'poll': {
+        const y = Math.max(0, Math.min(100, o.yesPct | 0));
+        inner = `<div class="tv-nfx-poll"><div class="tv-nfx-bar">Raptor viewer poll</div><div class="tv-nfx-q">${e(o.q)}</div><div class="tv-nfx-row"><span>${e(o.yes || 'Yes')}</span><b style="--w:${y}%"></b><em>${y}%</em></div><div class="tv-nfx-row no"><span>${e(o.no || 'No')}</span><b style="--w:${100 - y}%"></b><em>${100 - y}%</em></div><div class="tv-nfx-title">Not a scientific poll. Not a poll.</div></div>`;
+        break;
+      }
+      case 'quote': inner = `<div class="tv-nfx-quote"><div class="tv-nfx-q">“${e(o.text)}”</div><div class="tv-nfx-title">${e(o.who)}</div></div>`; break;
+      default: return;
+    }
+    host.innerHTML = inner;
+    host.className = `tv-fx-host on fx-wx fx-nfx fx-nfx-${o.kind}${text ? ' fx-wx-txt' : ''}`;
+    if (o.brand) host.style.setProperty('--nfx', o.brand); else host.style.removeProperty('--nfx');
+    _stage?.split(true);
+    _wxKind = null;
+    if (_fxTimer) clearTimeout(_fxTimer);
+    _fxTimer = setTimeout(_clearSportsFx, (o.duration || 10) * 1000);
+  }
   const _wxClock = (m) => Number.isFinite(m) ? `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}` : '';
   // Land and water as the map has them, then the rain at one pixel a cell drawn up with
   // smoothing on, which gives the blobby look a radar return has.
@@ -2323,6 +2424,7 @@ export function createTvView(root, opts = {}) {
 
   function _clearSportsFx() {
     _pregameUp = false;
+    _restReplay();
     _wxKind = null;
     if (_fxTimer) { clearTimeout(_fxTimer); _fxTimer = null; }
     const host = el('fx');
@@ -2525,6 +2627,7 @@ export function createTvView(root, opts = {}) {
   function _renderMessage(text, style, duration, hasGameday, dl) {
     const container = el('messages');
     if (!container) return;
+    crowdPreload();
     // a narrator line that's only the camera ("The camera slowly pulls back.") is direction, not the show:
     // it's never shown or read, and the 3-D picture does what it says
     if ((!style || style === 'raw' || style === 'narrate') && isCameraLine(new DOMParser().parseFromString(String(text), 'text/html').body.textContent)) { _stage?.camera(text); return; }
@@ -2538,6 +2641,8 @@ export function createTvView(root, opts = {}) {
     if (!spoken) _sceneBeat();
     // a crowd beat that names a reaction is heard, not read: the audience laughing replaces the words saying so
     if (dl?.crowd && playCrowd(text)) return;
+    // any other stage direction (a hush, back from the break) is acted, not shown or read
+    if (dl?.cue) return;
     // The pregame open shows the booth's line along its bottom edge.
     if (spoken) {
       _lastSpoken = { text: new DOMParser().parseFromString(String(text), 'text/html').body.textContent, at: performance.now() };
@@ -3047,6 +3152,8 @@ export function createTvView(root, opts = {}) {
   // is about to be removed from the DOM (the tablet re-rendering or closing).
   function destroy() {
     if (_tvOpen) close();
+    clearTimeout(_dropViewsTimer); _dropViewsTimer = 0;
+    _dropGamedayViews();
     _views.delete(view);
   }
 

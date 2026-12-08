@@ -1176,11 +1176,13 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const home = homeSeat(body);
     const kind = lying ? body.rest || (home ? 'lieHome' : 'lie') : body.pose === 'sit' ? (body.rest === 'sleep' ? 'sitSleep' : body.rest === 'out' ? 'sitOut' : body.manner === 'punter' ? 'sitPunter' : home ? 'sitHome' : 'sit') : body.manner || body.figure?.manner || 'stand';
     const idle = !body.clip && body.phase === undefined && (body.pose === 'sit' || body.pose === 'stand' || lying);
-    const day = idle && hour != null && now != null && body.id != null && !body.rest ? npcDay(String(body.id), now, hour, body.manner || '') : null;
-    const plan00 = idle ? idlePlan(body.id, kind, t, body.feel || 0, body.pose === 'sit' ? pairs.get(body.id) || null : null, day) : null;
+    // on air (a TV set's people, sequence-player.js) nobody takes a moment: no phone, no watch, no look away
+    const day = idle && !body.onAir && hour != null && now != null && body.id != null && !body.rest ? npcDay(String(body.id), now, hour, body.manner || '') : null;
+    // on air they hold the plain upright sit: the idle plan's slouches and lean-backs dipped them in the chair
+    const plan00 = idle && !body.onAir ? idlePlan(body.id, kind, t, body.feel || 0, body.pose === 'sit' ? pairs.get(body.id) || null : null, day) : null;
     // a moment on cue (plugins/roomstage npc-life.js `moment`: { m: 'look.R2', t0 }) over whatever the slot has, from
     // t0 to its end, eased in off the idle; the slot's own takes over again once it's done
-    const mc = plan00 && body.moment && now != null && !lying ? (body.pose === 'sit' ? 'sitMo.' : 'mo.') + body.moment.m : null;
+    const mc = plan00 && !body.onAir && body.moment && now != null && !lying ? (body.pose === 'sit' ? 'sitMo.' : 'mo.') + body.moment.m : null;
     const me = mc && CLIP_DUR[mc] ? (now - body.moment.t0) / 1000 : -1;
     const plan0 = me >= 0 && me < CLIP_DUR[mc] ? (() => {
       const x = Math.min(1, me / 0.6), mv = body.moment.m.split('.')[0], g = MOMENT_GAZE[mv], pb = me / CLIP_DUR[mc], gk = g ? Math.sin(Math.PI * Math.min(1, pb * 1.15)) : 0;
@@ -1217,7 +1219,8 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const turn = body.arms ? { ...(turn1 || {}), arms: body.arms } : turn1;
     // (her hands close round it whether or not her figure's built yet: gl/figure-reach.js polePlan)
     const poleAt = atPoleNow ? { x: 0, z: POLE.z / poleHk, r: POLE.r / poleHk } : null;
-    const ph = body.phase ?? (clip.startsWith('walk') && body.walked !== undefined ? body.walked / actorStrideM(clip, turn ? turn.dir : 0) : onBeatClip(clip) ? danceTime(t, body.id) / dur : t / dur + rand(body.id)(3));
+    // on air with nothing scripted they hold the sit or stand still: what moves them on TV is the script
+    const ph = body.phase ?? (body.onAir && !body.clip ? 0 : clip.startsWith('walk') && body.walked !== undefined ? body.walked / actorStrideM(clip, turn ? turn.dir : 0) : onBeatClip(clip) ? danceTime(t, body.id) / dur : t / dur + rand(body.id)(3));
     // a change of clip (a new act at the head of a beat, or back to idling) eases over from the last pose
     // `blend` is a host's own mix of several ([[clip, phase, weight], …], actor3d.js actorSkinBlend): a fan in the stands
     const cur = mx || body.blend ? null : plan ? (plan.k > 0.5 ? { c: plan.b, p: plan.pb } : { c: plan.a, p: plan.pa }) : { c: clip, p: ph };

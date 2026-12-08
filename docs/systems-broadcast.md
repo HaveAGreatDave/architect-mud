@@ -933,10 +933,20 @@ Curtain Call at 13:00 and the Coldwater Cup at 20:00. The next season starts at 
     `content:import`. `tidy` makes one of anything singular and capitalises each sentence.
   - **The cards** are `sportsfx` of kind `show`, a `page` each (open, final, replay, table,
     leaders, story, guest, matchup, close), drawn by [tv-showcard.js](../client/game/js/panels/tv-showcard.js)
-    in the show's colour with the line along the bottom. A replay is a play diagram, not footage:
-    the rink with the puck's path, the fight or the hit, or the diamond with the ball's flight and
-    the runners, seeded by the man and the moment so every set draws the same one. On the
-    `textgames` rung each card is characters.
+    in the show's colour and the clubs' own colours and crests, with the line along the bottom.
+    A replay carries the play's own gameday payload (`replay.gd`: `hockeyPlayPayload` and
+    `baseballPlayPayload` in highlight-show.js), and the TV stages it full frame in the real rink
+    or park (tv.js `_mountReplay`), the clubs in their kits, with a lower third over it. That view
+    is the set's own copy, made in the browser from the stored play: nothing reaches the server,
+    so nobody watching a game in that park sees it. A replay with no payload, or a set with no
+    3-D, draws the play diagram seeded by the man and the moment. On the `textgames` rung each
+    card is characters. `tools/sandbox/show-cards-test.html` puts every page up from a simulated game.
+  - **The set's cameras** on a show with no direction track are `autoShot` (client/shared/sequence.js):
+    a hard cut on a change of speaker, never back onto the camera on air, only cameras that see the
+    speaker's face, and the coverage rotated (medium, close, over the last speaker's shoulder, a
+    two-shot, a wide now and then). The same speaker going on holds the shot on air
+    (sequence-player.js `goOn`) rather than cutting, for three lines. A guest the stage wasn't given
+    takes a seat on the running set (`liveCast`); the set never restarts mid-show.
 - `sports.game` fires once per game however many channels carry it, keyed by broadcast and
   slot. A park's lights follow the game being played there, not the channel.
 - **The grounds' picture** (phase 4a). The game is played whether or not it's filmed; what

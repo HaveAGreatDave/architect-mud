@@ -399,6 +399,22 @@ export function camerasFacing(set, mark) {
     return { id, score: (dx * f[0] + dv * f[1]) / d - Math.max(0, (c.h ?? 1.5) - 2) * 0.3 };
   }).sort((a, b) => b.score - a.score);
 }
+// THE LIVE DIRECTOR: a shot for a line as it airs on a show with no direction track. A studio show is cut
+// the way a vision mixer cuts it: a hard cut on a change of speaker, never back onto the camera that's
+// already on air (a reframe on the same camera reads as a jump), a camera that sees the speaker's face,
+// and the coverage rotated so it isn't the same medium every time: singles, close-ups, over the last
+// speaker's shoulder, a two-shot of an exchange, and now and then the wide to show where everyone is.
+// The same speaker going on isn't a new shot at all (sequence-player.js holds it: `hold`).
+// Seeded by `n`, the line's count, so every set airing the line cuts it alike.
+const ROTATION = ['medium', 'close', 'ots', 'medium', 'close', 'two'];
+const MOVE_FOR = { medium: ['drift', 'push', 'truck'], close: ['push', 'drift', 'none'], ots: ['drift', 'truck', 'none'], two: ['drift', 'truck', 'orbit'], wide: ['drift', 'pan', 'pull'] };
+// the cameras that see a mark's face, ranked, as shotCamera will take them (it swaps a camera that sees
+// somebody side-on for the best one, so a camera it would swap is no choice at all)
+function facesOf(set, mark) {
+  const ranked = camerasFacing(set, mark), top = ranked[0]?.score ?? 0;
+  const ok = ranked.filter((r) => r.score >= 0.6 || r.score >= top - 0.2);
+  return ok.length ? ok : ranked.slice(0, 1);
+}
 export function autoShot(set, seq, role, { prev = null, prevRole = '', said = 0, n = 0 } = {}) {
   const cams = Object.entries(set?.cameras || {});
   if (!cams.length) return { cam: '', frame: 'full', move: 'none', cut: 'cut' };
@@ -406,17 +422,35 @@ export function autoShot(set, seq, role, { prev = null, prevRole = '', said = 0,
   if (!mark) {
     // the announcer, or somebody with no seat: the whole set from the highest camera
     const high = cams.slice().sort((a, b) => (b[1].h ?? 1.5) - (a[1].h ?? 1.5))[0][0];
-    return { cam: high, frame: 'full', on: [], move: 'drift', cut: prev ? 'dissolve' : 'cut' };
+    return { cam: high, frame: 'full', on: [], move: 'drift', speed: 'slow', cut: prev && prev.frame !== 'full' ? 'dissolve' : 'cut' };
   }
-  const best = camerasFacing(set, mark), other = prevRole && prevRole !== role && roleMark(set, seq, prevRole) ? prevRole : '';
-  // back and forth: every third exchange is the pair of them
-  if (other && n % 3 === 2) {
-    const mid = { at: [(mark.at[0] + roleMark(set, seq, other).at[0]) / 2, (mark.at[1] + roleMark(set, seq, other).at[1]) / 2], yaw: mark.yaw };
-    return { cam: camerasFacing(set, mid)[0].id, frame: 'two', on: [role, other], move: 'drift', cut: 'cut' };
+  const other = prevRole && prevRole !== role && roleMark(set, seq, prevRole) ? prevRole : '';
+  const faces = facesOf(set, mark), onAir = prev?.cam || '';
+  // a camera that isn't the one on air, where there's one that sees them
+  const fresh = faces.filter((f) => f.id !== onAir);
+  const pickCam = (list) => (list.length ? list[(n >> 1) % Math.min(2, list.length)].id : faces[0].id);
+  let frame = said === 0 ? 'medium' : ROTATION[(said + n) % ROTATION.length];
+  // somebody speaking for the first time after the opening lines: the wide first, so we see where they sit
+  if (said === 0 && n > 2 && n % 2 === 0) frame = 'wide';
+  // every so often, a wide to put the room back together
+  if (n > 0 && n % 9 === 8) frame = 'wide';
+  if ((frame === 'ots' || frame === 'two') && !other) frame = 'close';
+  if (frame === 'ots') {
+    // over the last speaker's shoulder onto this one: only where the shoulder is in front of them
+    const sh = roleMark(set, seq, other), dx = sh.at[0] - mark.at[0], dz = sh.at[1] - mark.at[1], d = Math.hypot(dx, dz);
+    const f = facingOf(mark.yaw);
+    if (d < 0.8 || d > 5 || (dx * f[0] + dz * f[1]) / (d || 1) < 0.35) frame = 'close';
+    else return { cam: pickCam(fresh), frame: 'ots', on: [other, role], move: MOVE_FOR.ots[n % 3], speed: 'slow', cut: 'cut' };
   }
-  let cam = best[0].id;
-  if (cam === prev?.cam && best[1] && best[1].score > best[0].score - 0.35) cam = best[1].id;
-  return { cam, frame: said === 0 ? 'medium' : said % 2 ? 'close' : 'medium', on: [role], move: said % 3 === 1 ? 'push' : 'drift', cut: 'cut' };
+  if (frame === 'two') {
+    const o = roleMark(set, seq, other), mid = { at: [(mark.at[0] + o.at[0]) / 2, (mark.at[1] + o.at[1]) / 2], yaw: mark.yaw };
+    const two = facesOf(set, mid).filter((f) => f.id !== onAir);
+    if (two.length) return { cam: two[0].id, frame: 'two', on: [role, other], move: MOVE_FOR.two[n % 3], speed: 'slow', cut: 'cut' };
+    frame = 'medium';
+  }
+  // the camera on air, if it's the only one that sees them: a cut in or out on it, never a near reframe
+  if (!fresh.length && prev?.frame && Math.abs((FRAMES[prev.frame]?.cover ?? 3) - (FRAMES[frame]?.cover ?? 3)) < 0.6) frame = (FRAMES[prev.frame]?.cover ?? 3) > 1.2 ? 'close' : 'wide';
+  return { cam: pickCam(fresh), frame, on: [role], move: MOVE_FOR[frame]?.[n % 3] || 'drift', speed: 'slow', cut: 'cut' };
 }
 
 // ── Reading a .bsm into beats ──────────────────────────────────────────────────────────────────

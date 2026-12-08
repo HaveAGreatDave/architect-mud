@@ -1,70 +1,144 @@
-/* The highlight shows' cards (tv-showcard.js). --brand is the show's colour, --club a club's. */
+/* The highlight shows' cards (tv-showcard.js): KSAB-7's motion package. --brand is the show's
+   colour, --club a club's, --mark the club the card is about. The look is a modern studio
+   package: flat panels, hard edges, the clubs' own colours and crests carrying the card, and no
+   glossy fades. Every card fills the frame, comes in behind a wipe of brand slabs and settles on
+   a frame that reads on its own: the wall set's page-paint.js draws no transforms, and reduced
+   motion stops everything on its last frame. */
+@property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
 .fx-show .sc-card {
-  position: absolute; inset: 6% 6% 16% 6%; display: flex; flex-direction: column;
-  background: linear-gradient(160deg, rgba(10, 12, 18, 0.94), rgba(18, 22, 32, 0.9));
-  border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent 45%);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 10px 40px rgba(0, 0, 0, 0.6), inset 0 0 60px color-mix(in srgb, var(--brand) 10%, transparent 90%);
-  color: #f2f2f2; font-family: inherit; overflow: hidden;
-  animation: sc-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  --ink: #0d0f14; --panel: #161a22; --panel2: #1e232d; --rule: rgba(255, 255, 255, 0.09);
+  position: absolute; inset: 2.5% 2.5% 12% 2.5%; display: flex; flex-direction: column;
+  background: var(--ink);
+  border-bottom: 4px solid var(--brand);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+  color: #f4f4f4; font-family: 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; overflow: hidden; isolation: isolate;
+  clip-path: inset(0 0 0 0); animation: sc-reveal 0.5s 0.28s cubic-bezier(0.7, 0, 0.2, 1) both;
 }
-.fx-show .sc-card::before {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--brand2) 14%, transparent 86%) 50%, transparent 60%);
-  transform: translateX(-100%); animation: sc-sweep 1.4s 0.2s ease-out forwards;
-}
-@keyframes sc-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
-@keyframes sc-sweep { to { transform: translateX(100%); } }
-.sc-bar { display: flex; align-items: stretch; height: 1.9rem; flex: none; }
-.sc-show { background: var(--brand); color: #0b0b0b; font-weight: 800; letter-spacing: 0.08em; padding: 0 0.9rem; display: flex; align-items: center; text-transform: uppercase; font-size: 0.85rem; clip-path: polygon(0 0, 100% 0, calc(100% - 0.8rem) 100%, 0 100%); padding-right: 1.4rem; }
-.sc-label { display: flex; align-items: center; padding: 0 0.8rem; font-size: 0.75rem; letter-spacing: 0.2em; color: var(--brand); font-weight: 700; }
-.sc-body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0.6rem 1rem; min-height: 0; }
-.sc-pips { display: inline-flex; gap: 2px; margin-top: 0.2rem; }
-.sc-pips i { font-style: normal; font-size: 0.6rem; font-weight: 800; width: 1rem; height: 1rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 2px; color: #0b0b0b; }
-.sc-pips i.w { background: #5ad46a; } .sc-pips i.l { background: #e05050; } .sc-pips i.o { background: #e0b040; }
+@keyframes sc-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.fx-show .sc-card > * { position: relative; z-index: 1; }
+/* the backdrop: two flat slabs of the club's colour down the right, fine rules, the crest huge and faint */
+.fx-show .sc-card .sc-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.sc-bg i { position: absolute; top: -10%; height: 120%; transform: skewX(-18deg); }
+.sc-bg .s1 { right: -8%; width: 34%; background: var(--mark, var(--brand)); opacity: 0.16; animation: sc-slabin 0.8s 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.sc-bg .s2 { right: 27%; width: 1.2%; background: var(--mark, var(--brand)); opacity: 0.5; animation: sc-slabin 0.8s 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes sc-slabin { from { translate: 40% 0; opacity: 0; } }
+.sc-lines { position: absolute; inset: 0; opacity: 0.05;
+  background: repeating-linear-gradient(-18deg, #fff 0 1px, transparent 1px 7px); }
+.fx-show .sc-card .sc-bg .sc-water { position: absolute; right: -4%; top: 50%; width: 46%; height: auto; max-height: 120%; translate: 0 -50%; opacity: 0.1;
+  animation: sc-waterin 1.2s 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both, sc-breathe 9s 1.6s ease-in-out infinite alternate; }
+@keyframes sc-waterin { from { opacity: 0; scale: 1.25; } to { opacity: 0.1; scale: 1; } }
+@keyframes sc-breathe { to { scale: 1.04; } }
+/* the wipe: slabs across the frame ahead of the card, the club's colour first */
+.fx-show .sc-wipe { position: absolute; inset: 2.5% 2.5% 12% 2.5%; z-index: 3; pointer-events: none; overflow: hidden; }
+.sc-wipe i { position: absolute; top: -20%; height: 140%; width: 60%; left: -80%; transform: skewX(-18deg); opacity: 0; animation: sc-slab 0.7s cubic-bezier(0.7, 0, 0.3, 1) both; }
+.sc-wipe i:nth-child(1) { background: var(--brand); }
+.sc-wipe i:nth-child(2) { background: #0d0f14; animation-delay: 0.06s; }
+.sc-wipe i:nth-child(3) { background: #fff; width: 6%; animation-delay: 0.12s; }
+@keyframes sc-slab { 0% { left: -80%; opacity: 1; } 99% { left: 130%; opacity: 1; } 100% { left: 130%; opacity: 0; } }
+/* the bar: the show's name on its colour, the page's label on white */
+.sc-bar { display: flex; align-items: stretch; height: 2.2rem; flex: none; animation: sc-barin 0.45s 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.05) both; }
+@keyframes sc-barin { from { translate: -40px 0; opacity: 0; } }
+.sc-show { background: var(--brand); color: #0b0b0b; font: 800 1.02rem/1 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; letter-spacing: 0.12em; padding: 0 1.6rem 0 1rem; display: flex; align-items: center; text-transform: uppercase; clip-path: polygon(0 0, 100% 0, calc(100% - 0.9rem) 100%, 0 100%); }
+.sc-label { display: flex; align-items: center; padding: 0 1.2rem; margin-left: -0.5rem; background: #f4f4f4; color: #0d0f14; clip-path: polygon(0.8rem 0, 100% 0, calc(100% - 0.8rem) 100%, 0 100%); font: 800 0.72rem/1 'K7 Audiowide', 'Segoe UI', sans-serif; letter-spacing: 0.28em; }
+.sc-body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0.8rem 1.4rem; min-height: 0; }
+.sc-pips { display: inline-flex; gap: 2px; margin-top: 0.3rem; }
+.sc-pips i { font-style: normal; font: 800 0.58rem/1 'K7 Audiowide', sans-serif; width: 1rem; height: 1rem; display: inline-flex; align-items: center; justify-content: center; color: #0b0b0b; animation: sc-pip 0.25s both; }
+.sc-pips i:nth-child(2) { animation-delay: 0.05s; } .sc-pips i:nth-child(3) { animation-delay: 0.1s; } .sc-pips i:nth-child(4) { animation-delay: 0.15s; } .sc-pips i:nth-child(5) { animation-delay: 0.2s; }
+@keyframes sc-pip { from { scale: 0; } }
+.sc-pips i.w { background: #4cc46a; } .sc-pips i.l { background: #d84848; color: #fff; } .sc-pips i.o { background: #e0b040; }
 
 /* open and close */
 .sc-title { text-align: center; }
-.sc-name { font-size: clamp(1.8rem, 6vw, 3.4rem); font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand);
-  text-shadow: 0 0 18px color-mix(in srgb, var(--brand) 60%, transparent 40%), 0 3px 0 #000; animation: sc-zoom 0.8s cubic-bezier(0.2, 1.2, 0.3, 1); }
-@keyframes sc-zoom { from { transform: scale(1.6); opacity: 0; letter-spacing: 0.4em; } to { transform: none; opacity: 1; } }
-.sc-tag { margin-top: 0.4rem; color: var(--brand2); font-style: italic; opacity: 0; animation: sc-fade 0.6s 0.6s forwards; }
-.sc-tag.small { font-style: normal; font-size: 0.7rem; letter-spacing: 0.3em; }
-.sc-hosts { margin-top: 0.9rem; display: flex; gap: 0.6rem; justify-content: center; align-items: center; opacity: 0; animation: sc-fade 0.6s 0.9s forwards; }
-.sc-hosts span { border-bottom: 2px solid var(--brand); padding: 0 0.3rem 0.1rem; font-weight: 700; }
+.sc-name { font: clamp(2.4rem, 8vw, 5rem)/0.95 'K7 Bungee', 'Arial Black', Impact, sans-serif; letter-spacing: 0.02em; text-transform: uppercase; color: #fff;
+  text-shadow: 5px 5px 0 var(--brand); animation: sc-slam 0.6s 0.7s cubic-bezier(0.2, 1.3, 0.3, 1) both; }
+@keyframes sc-slam { from { scale: 1.8; opacity: 0; } 60% { opacity: 1; } }
+.sc-tag { margin-top: 0.7rem; color: #fff; font: 600 1.05rem/1.2 'K7 Shoulders', 'Arial Narrow', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; animation: sc-up 0.5s 1.2s both; }
+.sc-tag.small { font: 0.7rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.4em; color: var(--brand); opacity: 1; }
+.sc-hosts { margin-top: 1.1rem; display: flex; gap: 0.6rem; justify-content: center; align-items: center; font-size: 1.15rem; letter-spacing: 0.06em; text-transform: uppercase; animation: sc-up 0.5s 1.45s both; }
+.sc-hosts span { background: var(--panel2); border-bottom: 3px solid var(--brand); padding: 0.3rem 0.7rem; font-weight: 800; }
 .sc-hosts i { color: var(--brand); font-style: normal; }
+@keyframes sc-up { from { opacity: 0; translate: 0 14px; } }
 @keyframes sc-fade { to { opacity: 1; } }
 
-/* a final, a matchup, a pair */
-.sc-final { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
-.sc-club { flex: 1; display: flex; align-items: center; gap: 0.6rem; border-left: 4px solid var(--club); padding-left: 0.5rem; min-width: 0; }
+/* a final, a matchup, a pair: each club on a slab of its own colour with its crest on a tile,
+   the scores on white between them */
+.sc-final { display: flex; align-items: stretch; justify-content: space-between; gap: 0; }
+.sc-club { flex: 1; display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 1.2rem 0.55rem 0.55rem; min-width: 0; position: relative;
+  background: color-mix(in srgb, var(--club) 82%, #000 18%); clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%);
+  animation: sc-fromleft 0.55s 0.75s cubic-bezier(0.2, 1.05, 0.3, 1) both; }
+.sc-club::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0, 0, 0, 0.35); }
+.sc-final > .sc-club:last-child { flex-direction: row-reverse; text-align: right; padding: 0.55rem 0.55rem 0.55rem 1.2rem;
+  clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%); animation-name: sc-fromright; }
+.sc-final > .sc-club:last-child .sc-club-txt { align-items: flex-end; }
+@keyframes sc-fromleft { from { translate: -50% 0; opacity: 0; } }
+@keyframes sc-fromright { from { translate: 50% 0; opacity: 0; } }
+.sc-club .sc-crest { flex: none; display: inline-flex; padding: 0.3rem; background: rgba(255, 255, 255, 0.92); clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4)); animation: sc-pop 0.5s 1s cubic-bezier(0.2, 1.4, 0.3, 1) both; }
+@keyframes sc-pop { from { scale: 0.3; opacity: 0; } }
 .sc-club-txt { display: flex; flex-direction: column; min-width: 0; }
-.sc-club b { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sc-club span { font-size: 0.75rem; opacity: 0.8; }
-.sc-club.lose { opacity: 0.6; }
-.sc-score { display: flex; align-items: center; gap: 0.6rem; flex: none; }
-.sc-score b { font-size: clamp(2rem, 6vw, 3.2rem); font-weight: 900; font-variant-numeric: tabular-nums; animation: sc-count 0.6s 0.2s both; }
-.sc-score b.win { color: var(--brand); }
-.sc-score i { font-style: normal; font-size: 0.65rem; letter-spacing: 0.2em; background: #222; padding: 0.15rem 0.4rem; border: 1px solid #444; }
-.sc-score.small b { font-size: 1.6rem; }
-@keyframes sc-count { from { transform: translateY(-40%); opacity: 0; } to { transform: none; opacity: 1; } }
-.sc-venue { text-align: center; margin-top: 0.6rem; font-size: 0.75rem; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0.7; }
-.sc-vs { font-weight: 900; color: var(--brand); }
-.sc-games { margin-top: 0.6rem; display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; font-size: 0.7rem; }
-.sc-games span { background: rgba(255, 255, 255, 0.07); padding: 0.15rem 0.45rem; border-radius: 2px; }
-.sc-head { text-align: center; font-weight: 900; font-size: clamp(1.2rem, 4vw, 2rem); letter-spacing: 0.06em; color: var(--brand); margin-bottom: 0.5rem; animation: sc-zoom 0.6s; }
-.sc-head.small { text-transform: uppercase; font-size: 0.85rem; letter-spacing: 0.2em; animation: none; }
+.sc-club b { font-size: clamp(1.1rem, 3vw, 1.6rem); line-height: 1; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
+.sc-club span { font: 0.68rem/1.5 'K7 Audiowide', sans-serif; letter-spacing: 0.08em; color: #fff; opacity: 0.9; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); }
+.sc-club.lose { filter: saturate(0.35) brightness(0.7); }
+.sc-score { display: flex; align-items: center; gap: 0; flex: none; background: #f4f4f4; color: #0d0f14; padding: 0 0.4rem; z-index: 2; animation: sc-up 0.4s 0.9s both; }
+.sc-score b { position: relative; font: clamp(2.6rem, 8vw, 4.6rem)/1 'K7 Bungee', 'Arial Black', Impact, sans-serif; font-variant-numeric: tabular-nums; padding: 0.15rem 0.6rem; color: #0d0f14; }
+.sc-score b.win { background: var(--brand); }
+/* the count: the real digits show at rest; under motion a counter rolls up over them first */
+.sc-num { animation: sc-hide 1.1s 1s both; }
+.sc-num::before { content: counter(c); counter-reset: c var(--n); position: absolute; inset: 0; padding: inherit; color: #0d0f14; opacity: 0; animation: sc-roll 1.1s 1s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+@keyframes sc-hide { 0%, 99% { color: transparent; } }
+@keyframes sc-roll { 0% { --n: 0; opacity: 1; } 99% { --n: var(--to); opacity: 1; } 100% { --n: var(--to); opacity: 0; } }
+.sc-score i { font: normal 0.62rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.25em; color: #0d0f14; padding: 0 0.5rem; writing-mode: vertical-rl; rotate: 180deg; opacity: 0.7; }
+.sc-score.small { background: var(--panel2); color: #fff; }
+.sc-score.small b { font-size: clamp(2rem, 6vw, 3.2rem); color: #fff; }
+.sc-score.small b.sc-num::before { color: #fff; }
+.sc-score.small i { color: #fff; writing-mode: horizontal-tb; rotate: 0deg; padding: 0.4rem 0.6rem; }
+.sc-venue { text-align: center; margin-top: 0.9rem; font: 0.68rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.7; animation: sc-up 0.5s 1.6s both; }
+.sc-vs { align-self: center; padding: 0 0.8rem; font: 2rem/1 'K7 Bungee', Impact, sans-serif; color: var(--brand); animation: sc-slam 0.5s 1.1s both; }
+.sc-games { margin-top: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center; font: 0.68rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.04em; animation: sc-up 0.5s 1.5s both; }
+.sc-games span { background: var(--panel2); border-left: 3px solid var(--brand); padding: 0.32rem 0.6rem; }
+.sc-head { text-align: center; font: clamp(1.5rem, 5vw, 2.8rem)/1 'K7 Bungee', Impact, sans-serif; letter-spacing: 0.03em; color: #fff; text-shadow: 3px 3px 0 var(--brand); margin-bottom: 0.8rem; animation: sc-slam 0.55s 0.7s both; }
+.sc-head.small { font: 0.78rem/1 'K7 Audiowide', sans-serif; text-shadow: none; color: var(--brand); letter-spacing: 0.3em; text-transform: uppercase; animation: sc-up 0.4s 0.7s both; }
 
-/* the replay */
+/* the replay: a diagram on a panel, or (.is-live) the play in the real rink or park, full frame
+   under the bar, with who did it on a lower third in his club's colour */
 .sc-replay { display: flex; gap: 0.8rem; align-items: center; min-height: 0; }
-.sc-pic { flex: 1.5; position: relative; min-width: 0; }
-.sc-pic svg { width: 100%; height: auto; display: block; max-height: 42vh; }
-.sc-rec { position: absolute; top: 0.2rem; left: 0.3rem; color: #ff4040; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.15em; animation: sc-blink 1s steps(2) infinite; }
-@keyframes sc-blink { 50% { opacity: 0.2; } }
-.sc-play { flex: 1; border-left: 4px solid var(--club); padding-left: 0.6rem; display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
-.sc-kind { color: var(--brand); font-weight: 900; letter-spacing: 0.1em; font-size: 0.95rem; }
-.sc-man { font-size: 1.3rem; font-weight: 800; }
-.sc-when, .sc-mini, .sc-count { font-size: 0.75rem; opacity: 0.8; }
+.sc-pic { flex: 1.5; position: relative; min-width: 0; padding: 0.4rem; background: #05070a; box-shadow: 0 0 0 1px var(--rule); overflow: hidden; animation: sc-fromleft 0.55s 0.75s cubic-bezier(0.2, 1.05, 0.3, 1) both; }
+.sc-pic svg { width: 100%; height: auto; display: block; max-height: 42vh; animation: sc-push 6s 1s ease-out both; }
+@keyframes sc-push { from { scale: 1; } to { scale: 1.06; } }
+.sc-rec { position: absolute; z-index: 3; top: 0.5rem; left: 0.6rem; display: inline-flex; align-items: center; gap: 0.35rem; background: #f4f4f4; color: #0d0f14; padding: 0.22rem 0.5rem; font: 800 0.66rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.22em; }
+.sc-rec i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #e02a2a; animation: sc-blink 1s steps(2) infinite; }
+@keyframes sc-blink { 50% { opacity: 0.15; } }
+.sc-brk { position: absolute; z-index: 3; width: 1rem; height: 1rem; border: 3px solid var(--brand); }
+.sc-brk.tl { top: 0; left: 0; border-right: 0; border-bottom: 0; } .sc-brk.tr { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.sc-brk.bl { bottom: 0; left: 0; border-right: 0; border-top: 0; } .sc-brk.br { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+.sc-play { flex: 1; position: relative; background: var(--panel); border-left: 6px solid var(--club); padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 0.25rem; min-width: 0;
+  animation: sc-fromright 0.55s 0.9s cubic-bezier(0.2, 1.05, 0.3, 1) both; }
+.sc-kind { align-self: flex-start; font: 0.95rem/1 'K7 Bungee', Impact, sans-serif; color: #0d0f14; background: var(--brand); padding: 0.3rem 0.55rem; letter-spacing: 0.04em; }
+.sc-play .sc-crest { position: absolute; right: 0.7rem; top: 0.6rem; }
+.sc-play .sc-man { font: clamp(1.4rem, 4vw, 2.2rem)/1 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; font-weight: 800; text-transform: uppercase; margin-top: 0.2rem; }
+.sc-when, .sc-mini, .sc-count { font: 0.7rem/1.4 'K7 Audiowide', sans-serif; letter-spacing: 0.06em; opacity: 0.8; }
+.sc-when { opacity: 0.85; }
 .sc-count { opacity: 0.5; }
+/* the live replay */
+.page-replay:has(.is-live) .sc-body { padding: 0; }
+.sc-replay.is-live { position: absolute; inset: 0; display: block; }
+.sc-replay.is-live .sc-pic { position: absolute; inset: 0; padding: 0; box-shadow: none; animation: sc-fade-in 0.4s 0.7s both; }
+@keyframes sc-fade-in { from { opacity: 0; } }
+.sc-replay.is-live .sc-brk { display: none; }
+.sc-replay.is-live .sc-rec { top: 0.7rem; left: auto; right: 0.8rem; }
+.sc-replay.is-live .sc-play { position: absolute; left: 0; bottom: 0.8rem; max-width: 62%; padding: 0.5rem 4rem 0.55rem 0.9rem; background: rgba(13, 15, 20, 0.94);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
+.sc-replay.is-live .sc-play::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--club); }
+.sc-replay.is-live .sc-mini, .sc-replay.is-live .sc-count { display: none; }
+.sc-replay.is-live .sc-play .sc-crest { top: 50%; translate: 0 -50%; right: 1.6rem; }
+.sc-live { position: absolute; inset: 0; background: #05070a; }
+.sc-live-box, .sc-live .gdr-wrap, .sc-live .gds-wrap { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sc-live .gdr-rink, .sc-live .gds-park { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sc-live canvas.gdr-canvas, .sc-live canvas.gds-canvas, .sc-live canvas.gdr-hud, .sc-live canvas.gds-hud, .sc-live canvas.gds-comic { width: 100% !important; height: 100% !important; }
+/* the picture only: the game's own header, captions and buttons belong to a live game */
+.sc-live .gdr-head, .sc-live .gdr-strip, .sc-live .gdr-rush, .sc-live .gdr-cap, .sc-live .gds-cap,
+.sc-live button, .sc-live .gdr-jumbo, .sc-live .gdr-idle, .sc-live .gds-idle, .sc-live canvas.gds-hud { display: none !important; }
+/* the diagrams */
 .sc-rink .ice { fill: #dfe8ee; stroke: #9aa; stroke-width: 2; }
 .sc-rink .red { stroke: #d03030; stroke-width: 2.5; } .sc-rink .blue { stroke: #3050d0; stroke-width: 2.5; }
 .sc-rink .faceoff { fill: none; stroke: #3050d0; stroke-width: 1.2; }
@@ -72,14 +146,14 @@
 .sc-man.a, .sc-hitter { fill: var(--club, #e8c040); stroke: #000; stroke-width: 1; }
 .sc-man.mate { fill: color-mix(in srgb, var(--club, #e8c040) 50%, #fff 50%); stroke: #000; stroke-width: 0.8; }
 .sc-man.b { fill: #445; stroke: #000; stroke-width: 1; }
-.sc-path { fill: none; stroke: #111; stroke-width: 1.6; stroke-dasharray: 100; stroke-dashoffset: 100; animation: sc-draw 1.6s ease-out forwards; }
+.sc-path { fill: none; stroke: #111; stroke-width: 2.4; stroke-dasharray: 100; stroke-dashoffset: 100; animation: sc-draw 1.6s ease-out forwards; }
 .sc-diamond .sc-path { stroke: #fff; stroke-dasharray: 100; }
 @keyframes sc-draw { to { stroke-dashoffset: 0; } }
 .sc-puck { fill: #000; }
 .sc-goal-light circle { fill: #ff3030; opacity: 0; animation: sc-light 0.5s 1.6s 4 alternate; }
 @keyframes sc-light { to { opacity: 1; } }
-.sc-burst line { stroke: #ff8020; stroke-width: 2; transform-origin: 0 0; animation: sc-pop 0.5s 0.3s infinite alternate; }
-@keyframes sc-pop { from { transform: scale(0.6); } to { transform: scale(1.2); } }
+.sc-burst line { stroke: #ff8020; stroke-width: 2; transform-origin: 0 0; animation: sc-burst 0.5s 0.3s infinite alternate; }
+@keyframes sc-burst { from { transform: scale(0.6); } to { transform: scale(1.2); } }
 .sc-down circle { fill: #777; stroke: #000; } .sc-down path { stroke: #fff; stroke-width: 1.6; }
 .sc-pulse { fill: none; stroke: #ff3030; stroke-width: 2; animation: sc-ring 1.2s 0.9s infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes sc-ring { from { transform: scale(0.6); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
@@ -88,38 +162,62 @@
 .sc-ball { fill: #fff; stroke: #000; stroke-width: 0.6; }
 .sc-runner { fill: var(--brand, #e8c040); stroke: #000; stroke-width: 1; }
 
-/* the table and the leaders */
-.sc-table { font-size: 0.8rem; }
-.sc-th, .sc-tr { display: grid; grid-template-columns: 1.4rem 1.4rem 1fr 4.2rem 2.6rem 5.6rem; gap: 0.4rem; align-items: center; padding: 0.12rem 0.3rem; }
-.sc-th { font-size: 0.6rem; letter-spacing: 0.15em; opacity: 0.6; grid-template-columns: 1fr 4.2rem 2.6rem 5.6rem; padding-left: 3.5rem; }
-.sc-tr { border-left: 3px solid var(--club); background: rgba(255, 255, 255, 0.04); margin-bottom: 2px; opacity: 0; animation: sc-row 0.35s forwards; }
-.sc-tr i { font-style: normal; opacity: 0.6; } .sc-tr .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the table: flat rows, each led by its club's colour and crest, the leader picked out */
+.sc-table { font-size: 0.95rem; }
+.sc-th, .sc-tr { display: grid; grid-template-columns: 1.6rem 1.5rem 1fr 4.2rem 2.6rem 5.6rem; gap: 0.45rem; align-items: center; padding: 0.22rem 0.4rem; }
+.sc-th { font: 0.58rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.15em; opacity: 0.6; grid-template-columns: 1fr 4.2rem 2.6rem 5.6rem; padding-left: 3.9rem; }
+.sc-tr { position: relative; background: var(--panel); margin-bottom: 2px; text-transform: uppercase; box-shadow: inset 5px 0 0 var(--club); opacity: 0; animation: sc-slot 0.38s cubic-bezier(0.2, 1.1, 0.3, 1) forwards; }
+.sc-tr:nth-of-type(odd) { background: var(--panel2); }
+.sc-tr:nth-of-type(2) { background: color-mix(in srgb, var(--brand) 26%, var(--panel) 74%); }
+.sc-tr i { font: 1rem/1 'K7 Bungee', Impact, sans-serif; font-style: normal; color: var(--brand); text-align: right; }
+.sc-tr .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-tr .chip { width: 0.8rem; height: 0.8rem; background: var(--club); display: inline-block; }
 .sc-tr .sc-pips { margin: 0; }
-@keyframes sc-row { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-.sc-sub { font-size: 0.7rem; letter-spacing: 0.2em; color: var(--brand); margin-bottom: 0.4rem; }
-.sc-ld { position: relative; display: grid; grid-template-columns: 1.4rem 1fr auto; gap: 0.5rem; padding: 0.3rem 0.4rem; margin-bottom: 3px; opacity: 0; animation: sc-row 0.4s forwards; }
-.sc-ld i { font-style: normal; font-weight: 900; color: var(--brand); }
-.sc-ld .nm { font-weight: 700; z-index: 1; } .sc-ld .st { font-size: 0.75rem; z-index: 1; font-variant-numeric: tabular-nums; }
-.sc-ld .bar { position: absolute; inset: 0 auto 0 0; width: 0; background: color-mix(in srgb, var(--brand) 22%, transparent 78%); animation: sc-bar 0.9s 0.4s forwards; }
+@keyframes sc-slot { from { opacity: 0; translate: 30% 0; } to { opacity: 1; translate: 0 0; } }
+/* the leaders: big ranks, solid bars */
+.sc-sub { font: 0.72rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.3em; color: var(--brand); margin-bottom: 0.6rem; }
+.sc-ld { position: relative; display: grid; grid-template-columns: 2.2rem 1fr auto; gap: 0.5rem; padding: 0.45rem 0.6rem; margin-bottom: 3px; font-size: 1.15rem; text-transform: uppercase; background: var(--panel); opacity: 0; animation: sc-slot 0.42s cubic-bezier(0.2, 1.1, 0.3, 1) forwards; }
+.sc-ld i { font: 1.5rem/1 'K7 Bungee', Impact, sans-serif; font-style: normal; color: var(--brand); z-index: 1; }
+.sc-ld .nm { font-weight: 700; z-index: 1; } .sc-ld .st { font: 0.82rem/1 'K7 Audiowide', sans-serif; align-self: center; z-index: 1; font-variant-numeric: tabular-nums; }
+.sc-ld .bar { position: absolute; inset: auto auto 0 0; height: 4px; width: 0; background: var(--brand); animation: sc-bar 0.9s 0.9s cubic-bezier(0.3, 0.8, 0.3, 1) forwards; }
 @keyframes sc-bar { to { width: var(--w); } }
 
 /* a storyline */
-.sc-story { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+.sc-story { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
 .sc-story .sc-final { width: 100%; }
-.sc-story.hot .sc-head { color: #ff9a30; } .sc-story.cold .sc-head { color: #6ab0ff; }
-.sc-crest.big { filter: drop-shadow(0 0 12px var(--club)); animation: sc-zoom 0.7s; }
+.sc-story .sc-man { font: clamp(1.6rem, 5vw, 2.6rem)/1 'K7 Bungee', Impact, sans-serif; text-transform: uppercase; animation: sc-up 0.5s 1.1s both; }
+.sc-crest.big { display: inline-flex; padding: 0.5rem; background: color-mix(in srgb, var(--club) 85%, #000 15%); box-shadow: 0 0 0 3px #fff; animation: sc-pop 0.6s 0.8s cubic-bezier(0.2, 1.3, 0.3, 1) both; }
+.sc-story.hot .sc-head { text-shadow: 3px 3px 0 #ff6a00; color: #fff; }
+.sc-story.cold .sc-head { text-shadow: 3px 3px 0 #2a70d0; color: #fff; }
 
 /* a guest: a lower third, not a card */
-.fx-show .sc-l3 { position: absolute; left: 5%; bottom: 20%; display: flex; flex-direction: column; background: rgba(8, 10, 14, 0.92); border-left: 6px solid var(--brand); padding: 0.4rem 1rem 0.5rem 0.8rem; animation: sc-l3 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
-.sc-l3-tag { font-size: 0.6rem; letter-spacing: 0.25em; color: var(--brand); font-weight: 800; }
-.sc-l3 b { font-size: 1.25rem; } .sc-l3 i { font-size: 0.8rem; opacity: 0.8; }
+.fx-show .sc-l3 { position: absolute; left: 5%; bottom: 20%; display: flex; flex-direction: column; background: rgba(13, 15, 20, 0.95); border-left: 6px solid var(--brand);
+  padding: 0.4rem 2rem 0.5rem 0.8rem; font-family: 'K7 Shoulders', 'Arial Narrow', sans-serif; text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); animation: sc-l3 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.05); }
+.sc-l3-tag { align-self: flex-start; font: 800 0.6rem/1 'K7 Audiowide', sans-serif; letter-spacing: 0.25em; color: #0d0f14; background: var(--brand); padding: 0.2rem 0.4rem; }
+.sc-l3 b { font-size: 1.6rem; letter-spacing: 0.03em; animation: sc-up 0.4s 0.25s both; }
+.sc-l3 i { font: 0.75rem/1.3 'K7 Audiowide', sans-serif; letter-spacing: 0.1em; opacity: 0.8; animation: sc-up 0.4s 0.4s both; }
 @keyframes sc-l3 { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .fx-show .sc-card .tv-pg-caption { position: static; flex: none; }
+.page-replay:has(.is-live) .tv-pg-caption { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; }
+
+/* reduced motion: every card on its last frame */
+@media (prefers-reduced-motion: reduce) {
+  .fx-show .sc-card, .fx-show .sc-card *, .fx-show .sc-wipe { animation: none !important; }
+  .fx-show .sc-wipe, .sc-num::before { display: none; }
+  .sc-tr, .sc-ld { opacity: 1; } .sc-ld .bar { width: var(--w); }
+}
+[data-motion="off"] .fx-show .sc-card, [data-motion="off"] .fx-show .sc-card * { animation: none !important; }
+[data-motion="off"] .fx-show .sc-wipe, [data-motion="off"] .sc-num::before { display: none; }
+[data-motion="off"] .sc-tr, [data-motion="off"] .sc-ld { opacity: 1; }
+[data-motion="off"] .sc-ld .bar { width: var(--w); }
+
 @media (max-width: 600px) {
-  .fx-show .sc-card { inset: 3% 3% 14% 3%; }
+  .fx-show .sc-card, .fx-show .sc-wipe { inset: 2% 2% 12% 2%; }
+  .sc-club { padding: 0.4rem; gap: 0.4rem; }
   .sc-replay { flex-direction: column; }
+  .sc-replay.is-live .sc-play { max-width: 90%; }
   .sc-th, .sc-tr { grid-template-columns: 1.2rem 1.2rem 1fr 3.6rem 2.2rem; }
   .sc-th { grid-template-columns: 1fr 3.6rem 2.2rem; } .sc-tr .sc-pips, .sc-th b:last-child { display: none; }
 }

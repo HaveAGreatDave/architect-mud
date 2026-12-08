@@ -59,7 +59,8 @@ void main() {
   gCurve = smoothstep(0.004, 0.03, length(fwidth(normalize(vNor))));
   vec3 base = vCol, n = normalize(vNor), v = normalize(uEye - vPos);
   if (dot(n, v) < 0.0) n = -n;
-  float m = vMat, furA = 1.0;
+  float m = vMat, furA = 1.0, furSheen = 0.0;
+  vec3 furT = vec3(0.0, 1.0, 0.0);
   // FUR (gl/beast-kit.js furShells): a layer of the coat, its material 50 + its height in fifteenths and its normal's
   // length the fur's length. Each strand's root is found back on the skin. The strands stand at random points, one
   // in each cell of a grid, and a point of the coat belongs to the nearest, measured along the skin, so there are no
@@ -70,7 +71,13 @@ void main() {
   // so the coat's edge reads as soft clumps, not as noise.
   if (m > 49.5 && m < 65.5) {
     float hh = (m - 50.0) / 15.0, fl = length(vNor), dens = clamp(4.6 / max(fl, 1e-4), 250.0, 950.0);
-    vec3 nn = vNor / max(fl, 1e-6), q = (vPos - nn * hh * fl) * dens, ci = floor(q), bc = ci;
+    vec3 nn = vNor / max(fl, 1e-6), q = (vPos - nn * hh * fl) * dens, ci, bc;
+    // the tips stir: a slow sway along the skin that grows with the height, so the coat moves under the light
+    // while the roots stay put. A strand is a fraction of a cell wide, so a quarter cell at the tip reads as drift.
+    vec3 side = normalize(cross(nn, abs(nn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+    // The phase comes from the cell, not the pixel: a per-pixel phase shreds each strand into static.
+    q += side * sin(uTime * 1.6 + dot(floor(q * 0.25), vec3(1.7, 2.3, 2.9))) * 0.25 * hh * hh;
+    ci = floor(q); bc = ci;
     float best = 9.0;
     for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
       vec3 c = ci + vec3(float(i), float(j), float(k)), d = c + furHash(c) - q;
@@ -79,18 +86,27 @@ void main() {
       if (l < best) { best = l; bc = c; }
     }
     float tall = 0.6 + 0.4 * furHash(bc + 7.0).x;
-    float rad = 0.8 * (1.0 - hh / tall) + 0.14, dist = sqrt(best);
+    // how many strand cells one pixel spans. Past about one, a strand is smaller than the pixel and the coat
+    // samples to salt and pepper whatever the edge does, so the shells fade out and leave the skin's own colour,
+    // which is the coat's average. The strands thin as they go, so there's no pop.
+    float far = smoothstep(0.45, 1.1, length(fwidth(q)));
+    float rad = (0.8 * (1.0 - hh / tall) + 0.14) * (1.0 - far), dist = sqrt(best);
     if (uFurSoft > 0.5) {
       // how much of this pixel the strand covers: its edge a pixel wide, wider where the strands are smaller than one.
       // Nothing is discarded here: a pixel no strand reaches is left at no coverage, and alpha-to-coverage writes
       // nothing for it. A discard would leave the light's derivatives below (fwidth in the comic step) undefined for
       // its neighbours, and those came out lit in the shadow as white specks
       float px = max(fwidth(dist), 1e-4), w = px * 0.75 + max(0.0, px - 0.5) * 0.9;
-      furA = hh > tall ? 0.0 : 1.0 - smoothstep(rad - w, rad + w, dist);
+      furA = hh > tall || far > 0.999 ? 0.0 : (1.0 - smoothstep(rad - w, rad + w, dist)) * (1.0 - far);
       // each strand its own shade, a little paler at the tip
       base *= 0.96 + 0.08 * furHash(bc + 3.0).y;
     } else if (hh > tall || dist > rad) discard;
-    base *= uFurSoft > 0.5 ? mix(1.0 - 0.2 * smoothstep(0.003, 0.014, fl), 1.05, hh) : mix(1.0 - 0.5 * smoothstep(0.003, 0.014, fl), 1.16, hh);
+    // a pale coat isn't brightened at the tip: white times 1.16 clips, every tip the same flat white
+    float pale = smoothstep(0.45, 0.85, lum(base));
+    base *= uFurSoft > 0.5 ? mix(1.0 - 0.2 * smoothstep(0.003, 0.014, fl), mix(1.05, 1.0, pale), hh) : mix(1.0 - 0.5 * smoothstep(0.003, 0.014, fl), mix(1.16, 1.02, pale), hh);
+    // and in place of that, the depth shows as shade toward the root, which a white coat needs to read as hair
+    base *= mix(1.0, mix(0.8, 1.0, hh), pale);
+    furSheen = 0.4 + 0.6 * hh; furT = nn;
     m = 13.0;
   }
   if (m == 40.0 || m == 47.0) {
@@ -121,7 +137,10 @@ void main() {
   // the designed shadow: its own colour, or the base moved toward the house violet and kept saturated
   vec3 sh0 = base * uShadeTint, shade = vPal.x > 0.5 ? unpack(vPal.x) : mix(vec3(lum(sh0)), sh0, 1.3);
   vec3 litC = base * (uAmb + E * 0.95);
-  vec3 shC = shade * (uAmb * 1.3 + E * 0.5) * comicShadeK(d);
+  // fur keeps more light in its shadow: a small round body turned from the lamp is nearly all shadow side, and at
+  // the plain floor a dark coat went black there in a few degrees of turn
+  float fur = furSheen > 0.0 ? 1.0 : 0.0;
+  vec3 shC = shade * (uAmb * mix(1.3, 2.0, fur) + E * mix(0.5, 0.8, fur)) * mix(comicShadeK(d), 1.0, fur * 0.5);
   vec3 col = mix(shC, litC, lit);
   // the core: a thin band just past the terminator in a deeper, more saturated shadow (the third cel tone)
   float cw = max(fwidth(d) * 0.75, 0.01), core = smoothstep(-0.12 - cw, -0.12 + cw, d) * (1.0 - smoothstep(-0.02 - cw, -0.02 + cw, d));
@@ -157,6 +176,15 @@ void main() {
   vec3 rimC = vPal.y > 0.5 ? unpack(vPal.y) : normalize(E + vec3(0.02)) * 0.9 + 0.1;
   col += (normalize(E + vec3(0.01)) * 0.6 + vec3(0.25, 0.22, 0.15)) * rimLit * 0.45 * lum(E + uAmb);
   col += rimC * rimBack * uRimK * (0.2 + 0.8 * lum(E + uAmb));
+  // fur's sheen (Kajiya-Kay): a band across the strands, not a spot, so it slides over the coat as the cat, the eye
+  // or the light moves. Two lobes: a pale one and a dimmer one tinted by the coat, shifted toward the root.
+  if (furSheen > 0.0) {
+    vec3 H = normalize(key + v);
+    float th = dot(furT, H), s1 = sqrt(max(1.0 - th * th, 0.0));
+    float th2 = dot(furT, normalize(H + furT * 0.25)), s2 = sqrt(max(1.0 - th2 * th2, 0.0));
+    float sp = pow(s1, 60.0) * 0.22 + pow(s2, 14.0) * 0.1;
+    col += mix(vec3(1.0, 0.97, 0.9), base, 0.4) * sp * furSheen * (0.3 + lum(E)) * (0.35 + 0.65 * lit);
+  }
   // one hard highlight shape on what shines
   if (m == 4.0 || m == 6.0 || m == 5.0 || m == 45.0 || m == 46.0) {
     float h = dot(n, normalize(key + v)), cut = m == 6.0 ? 0.92 : m == 5.0 ? 0.96 : 0.99, hw = max(fwidth(h), 0.002);

@@ -134,7 +134,8 @@ const levelOf = (n) => Math.max(0, Math.min(100, Math.round(Number(n) / 5) * 5))
 // on the panel row; anywhere else (a hotel room, a show flat) the setting lives in RAM (`loose`) and goes
 // back to open on a restart.
 const loose = new Map();   // panel id -> { down, scene, level, colour }
-const owned = (panel) => zoneOwnerId(panel.zone_id) != null;
+// a duplex's upstairs is owned with its flat: the owner is on the root zone (`flags.private_to`), not the upstairs
+const owned = (panel) => zoneOwnerId(panel.zone_id) != null || zoneOwnerId(getZone(panel.zone_id)?.flags?.private_to) != null;
 function closedOf(offered) {
   const scene = offered.find(isDrapes) || offered.find(isBlinds) || (offered.includes('matte') ? 'matte' : offered[0]);
   return { down: false, scene, level: DEFAULT_LEVEL };
@@ -342,6 +343,7 @@ async function cmdShutters(args, raw, player, broadcast) {
   emit('room.glassChanged', { zoneId: panel.zone_id, glass: glassOf(panel) });
   // the digital coverings are one setting for the whole flat; curtains are pulled room by room
   if (!byHand) await shareShut(panel, { down, scene, level, colour }, broadcast, player);
+  if (!byHand) emitFollowing(panel.zone_id);
   const wasBlinds = was.down && isBlinds(was.scene), wasDrapes = was.down && isDrapes(was.scene);
   let mine, seen;
   if (!down && wasDrapes) { mine = 'You open the curtains and tie them back.'; seen = 'The curtains are opened.'; }
@@ -364,7 +366,7 @@ async function storeShut(panel, s) {
 // A flat is its apartment zone and every room `flags.private_to` it (a whole-floor flat's landing, its
 // upstairs). Indexed once, lazily: the zone list doesn't change under a running server.
 let flatIndex = null;
-function flatPanels(zoneId) {
+function flatZones(zoneId) {
   if (!flatIndex) {
     flatIndex = new Map();
     for (const z of world.zones.values()) {
@@ -373,7 +375,24 @@ function flatPanels(zoneId) {
     }
   }
   const root = getZone(zoneId)?.flags?.private_to || zoneId;
-  return [root, ...(flatIndex.get(root) || [])].map(panelIn).filter(Boolean);
+  return [root, ...(flatIndex.get(root) || [])];
+}
+function flatPanels(zoneId) { return flatZones(zoneId).map(panelIn).filter(Boolean); }
+// A room of the flat with glass and no panel of its own (a duplex's upstairs) follows the flat's panel, so the
+// shutters or blinds cover both floors. Curtains are pulled room by room, so they don't follow: it's open.
+function glassFollowing(zoneId) {
+  const p = flatPanels(zoneId)[0];
+  if (!p) return null;
+  const here = { ...p, zone_id: zoneId };
+  if (!hasGlass(here)) return null;
+  const s = shutOf(p), offered = offeredOf(here);
+  const scene = offered.includes(s.scene) && !isDrapes(s.scene) ? s.scene : (isBlinds(s.scene) ? offered.find(isBlinds) : null);
+  const down = s.down && !!scene, sc = scene || offered.find((id) => !isDrapes(id)) || offered[0];
+  return { down, scene: sc, name: SCENES[sc].name, level: s.level, colour: s.colour, lit: powered(zoneId), paint: paintOf(sc, s.colour) };
+}
+// tell whoever has them open that the flat's panel-less rooms changed with it
+function emitFollowing(zoneId) {
+  for (const z of flatZones(zoneId)) if (!panelIn(z)) { const g = glassFollowing(z); if (g) emit('room.glassChanged', { zoneId: z, glass: g }); }
 }
 // Copy a digital setting (shutters or blinds, never curtains) to every other panel in the flat. A room
 // whose curtains are drawn keeps them; a room that can't show the scene is left as it is.
@@ -434,7 +453,7 @@ export const hooks = {
   // (a sash window's line is Blinds: it has nothing else)
   'furniture.acts': (f) => (isPanel(f) ? [{ verb: 'panel', bare: true }, { verb: 'lights', bare: true }, { verb: 'doorcam', bare: true }, ...(hasGlass(f) && offeredOf(f).some((id) => !isDrapes(id)) ? [{ verb: sashBlinds(f) ? 'blinds' : 'shutters', bare: true }] : []), ...(hasGlass(f) && offeredOf(f).some(isDrapes) ? [{ verb: 'curtains', bare: true }] : [])] : undefined),
   // ⚠ SYNC: the Room Stage gathers it building `room_view`. The glass of a room whose panel runs it.
-  'room.glass': (zoneId) => { const p = panelIn(zoneId); return p ? glassOf(p) ?? undefined : undefined; },
+  'room.glass': (zoneId) => { const p = panelIn(zoneId); return (p ? glassOf(p) : glassFollowing(zoneId)) ?? undefined; },
 };
 
 export const _test = { owned, isPanel, panelFor, annexOf, lightsOf, heldAt, targetOf, limits, ramps, stateOf, RAMP_C_PER_MIN, hasGlass, sashBlinds, sashDrapes, offeredOf, shutOf, glassOf, levelOf };

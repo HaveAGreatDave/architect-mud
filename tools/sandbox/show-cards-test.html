@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Highlight show cards</title>
+<link rel="stylesheet" href="../../client/game/styles.css">
+<!--
+  The highlight shows' cards (tv-showcard.js) as the TV puts them up, from a real simulated game: a
+  card per page, and a replay staged in the real rink or park (gameday-rink.js, gameday-grandstand.js)
+  off the play's own payload (highlight-show.js hockeyPlayPayload / baseballPlayPayload), as tv.js
+  _mountReplay does it. ?sport=baseball for Dead Reckoning; ?page=replay to open on a page.
+-->
+<style>
+  body { margin: 0; background: #111; color: #ccc; font: 13px system-ui, sans-serif; }
+  .stage { padding: 12px; }
+  #frame { position: relative; width: min(100%, 1100px); aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+  #frame .tv-fx-host { top: 0; bottom: 0; }
+  .bar { margin: 8px 0; display: flex; gap: 6px; flex-wrap: wrap; }
+  .bar button { background: #222; color: #ddd; border: 1px solid #444; padding: 4px 10px; cursor: pointer; }
+  .bar button.on { background: #3a5; color: #000; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bar" id="pages"></div>
+  <div id="frame"><div id="fx" class="tv-fx-host"></div></div>
+  <div class="bar" id="note"></div>
+</div>
+<script type="module">
+  import { HOCKEY } from '../../plugins/broadcast/sports/hockey.js';
+  import { simGame as simBall } from '../../plugins/broadcast/sports/baseball.js';
+  import { replaysOf, hockeyPlayPayload, baseballPlayPayload } from '../../plugins/broadcast/sports/highlight-show.js';
+  import { boothCuts } from '../../plugins/broadcast/sports/facts.js';
+  import { sportsRng } from '../../plugins/broadcast/rng.js';
+  import { setClubs, clubOf, crestSvg } from '../../client/game/js/panels/club-crest.js';
+  import { showCardHtml } from '../../client/game/js/panels/tv-showcard.js';
+  import { createRinkView } from '../../client/game/js/panels/gameday-rink.js';
+  import { createGrandstandView } from '../../client/game/js/panels/gameday-grandstand.js';
+
+  const Q = new URLSearchParams(location.search), sport = Q.get('sport') === 'baseball' ? 'baseball' : 'hockey';
+  const bc = sport === 'hockey' ? 'bc_cluster_puck' : 'bc_1783289744953', mag = sport === 'hockey' ? 'mag_sin_bin' : 'mag_dead_reckoning';
+  const [row, magRow] = await Promise.all([fetch(`../../content/media_broadcasts/${bc}.json`).then((r) => r.json()), fetch(`../../content/media_graphics/${mag}.json`).then((r) => r.json())]);
+  const pools = row.sports_pools, def = typeof magRow.content === 'string' ? JSON.parse(magRow.content) : magRow.content;
+  if (pools.clubs) setClubs(sport, 'sandbox', pools.clubs);
+  const teams = pools.teams, players = pools.players;
+  const seed = +(Q.get('seed') || 3);
+  let game, reps = [];
+  for (let s = seed; s < seed + 40 && !reps.some((r) => r.beat); s++) {
+    const away = teams[s % teams.length], home = teams[(s * 3 + 1) % teams.length] === away ? teams[(s + 1) % teams.length] : teams[(s * 3 + 1) % teams.length];
+    game = sport === 'hockey'
+      ? HOCKEY.simGame({ away, home, teams, clubs: pools.clubs }, players, sportsRng(s), { version: pools.sim?.version || 1, seed: s })
+      : simBall({ away, home, teams, clubs: pools.clubs }, players, sportsRng(s), { seed: s, version: pools.sim?.version || 1 });
+    reps = replaysOf(sport, game, boothCuts(sport, game));
+  }
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const h = {
+    esc,
+    crest: (name, size, cls = '') => { const c = clubOf(name, sport); return c ? `<span class="${cls}">${crestSvg(c, size, { title: name })}</span>` : ''; },
+    colour: (name) => clubOf(name, sport)?.colours?.[0] || '#888',
+  };
+  const brand = { overlayType: 'sportsfx', kind: 'show', show: def.name, colour: def.colour, accent: def.accent, sport };
+  const tale = (t) => ({ name: t, record: '14-9', rank: teams.indexOf(t) + 1, form: ['W', 'L', 'W', 'W', 'L'] });
+  const A = game.away.name, H = game.home.name;
+  const PAGES = {
+    open: { page: 'open', tagline: def.tagline, hosts: ['Tug Brennan', 'Lou Sardo'] },
+    final: { page: 'final', away: tale(A), home: tale(H), awayScore: game.awayScore, homeScore: game.homeScore, venue: 'Golden Goose Gardens' },
+    ...Object.fromEntries(reps.map((r, i) => [`replay ${i + 1}`, { page: 'replay', replay: { kind: r.kind, player: r.player, team: r.team, when: r.when, play: r.play, seed: `${r.player}|${r.when}`, n: i + 1, of: reps.length, gd: sport === 'hockey' ? hockeyPlayPayload(r.beat, game) : baseballPlayPayload(r.beat, game) }, away: tale(A), home: tale(H), awayScore: game.awayScore, homeScore: game.homeScore }])),
+    diagram: { page: 'replay', replay: { kind: reps[0]?.kind, player: reps[0]?.player, team: reps[0]?.team, when: reps[0]?.when, n: 1, of: 1 }, away: tale(A), home: tale(H), awayScore: game.awayScore, homeScore: game.homeScore },
+    table: { page: 'table', rows: teams.slice(0, 8).map((t, i) => ({ rank: i + 1, team: t, record: `${20 - i}-${6 + i}`, pts: 40 - i * 3, form: ['W', 'L', 'W', 'O', 'W'] })) },
+    leaders: { page: 'leaders', title: 'SCORING LEADERS', leaders: players.slice(0, 5).map((n, i) => ({ name: n, stat: `${20 - i * 2} G · ${15 - i} A` })) },
+    story: { page: 'story', head: 'ON FIRE', tone: 'hot', club: A, record: '14-9', rank: 2, form: ['W', 'W', 'W', 'W', 'W'] },
+    rivalry: { page: 'story', head: 'BAD BLOOD', clubs: [A, H], records: ['14-9', '11-12'], series: [3, 2], games: [{ away: A, home: H, awayScore: 4, homeScore: 2 }] },
+    matchup: { page: 'matchup', when: 'TONIGHT 8PM', away: tale(A), home: tale(H), series: [2, 1] },
+    guest: { page: 'guest', label: 'GUEST', guest: 'Rusty O\'Toole', role: 'Former enforcer' },
+    close: { page: 'close', hosts: ['Tug Brennan', 'Lou Sardo'] },
+  };
+  let view = null;
+  function mount(gd) {
+    const slot = document.querySelector('#fx .sc-live');
+    if (!slot) return;
+    if (!view) {
+      const box = document.createElement('div'); box.className = 'sc-live-box';
+      view = { box, v: sport === 'hockey' ? createRinkView(box, { fullscreen: false, onTv: true }) : createGrandstandView(box, { fullscreen: false, onTv: true, station: 'KSAB5' }) };
+      window.__view = view.v;
+    } else view.v.clear();
+    slot.appendChild(view.box);
+    view.v.apply({ ...gd });
+  }
+  function show(k) {
+    const fx = { ...brand, ...PAGES[k] };
+    const host = document.getElementById('fx');
+    host.innerHTML = showCardHtml(fx, h, false);
+    host.className = 'tv-fx-host on fx-pregame fx-show';
+    if (fx.page === 'replay' && fx.replay?.gd) mount(fx.replay.gd); else if (view) { view.v.rest?.(); view.box.remove(); }
+    document.querySelectorAll('#pages button').forEach((b) => b.classList.toggle('on', b.textContent === k));
+    document.getElementById('note').textContent = `${A} ${game.awayScore}, ${H} ${game.homeScore} · ${k}${fx.replay ? ` · ${fx.replay.kind} ${fx.replay.player} · ${fx.replay.gd ? fx.replay.gd.type || fx.replay.gd.kind : 'no payload'}` : ''}`;
+  }
+  const bar = document.getElementById('pages');
+  for (const k of Object.keys(PAGES)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => show(k); bar.appendChild(b); }
+  window.__show = show;
+  show(Q.get('page') && PAGES[Q.get('page')] ? Q.get('page') : 'final');
+</script>
+</body>
+</html>

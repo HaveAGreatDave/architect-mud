@@ -1190,7 +1190,7 @@ export const DOWNTOWN_ARMS = {
       glowPool(ctx, cam, wx, wy, doorZ * 0.24, warm, 18, alpha * (night ? 0.34 : 0.10)); }        // the lobby, spilling out across the pavement
     if (night) { const [ux, uy] = F(0, 0.50); glowPool(ctx, cam, ux, uy, headZ * 1.02, gold, 10, alpha * 0.34); }         // downlights in the canopy soffit
     // THE TOWER. One glass box for every storey on plates and the crown storey (every room is fitted inside it), and
-    // a slab under each storey that turns and shifts with its band, white or charcoal in turn, a glass rail round its
+    // a slab under each storey that turns and shifts with its band, white or concrete grey in turn (grey, not charcoal: from inside a flat a charcoal soffit and edge read as black bands over and under the glass, 2026-12-07), a glass rail round its
     // edge and its soffit under it. Over the crown, the roof deck lies square: the Lantern, the sky deck and the pad.
     const B = SP.BOX, ROOF = T(SP.ROOF_M);
     { const [gx2, gy2] = F(T((B.x0 + B.x1) / 2), -T((B.n0 + B.n1) / 2));
@@ -1202,21 +1202,35 @@ export const DOWNTOWN_ARMS = {
       draw3DBoxAt(ctx, cam, sx, sy, SH, z - ST, z, s.tone === 'white' ? 'ty_solenne_slab_w' : 'ty_solenne_slab_d', seed + 40 + k, night, alpha, true, yaw, SH);
       const P = (u, v, zz) => [sx + u * cw - v * sw, sy + u * sw + v * cw, zz];
       // ⚠ A box has no bottom: from a balcony looking up, the sky showed through where the soffit should be.
-      emitFlat(ctx, cam, [P(-SH, -SH, z - ST), P(SH, -SH, z - ST), P(SH, SH, z - ST), P(-SH, SH, z - ST)], s.tone === 'white' ? 'rgb(196,194,186)' : 'rgb(30,31,34)', alpha);
-      for (const [a, b] of [[[-SH, -SH], [SH, -SH]], [[SH, -SH], [SH, SH]], [[SH, SH], [-SH, SH]], [[-SH, SH], [-SH, -SH]]])
-        emitFlat(ctx, cam, [P(a[0], a[1], z + RAIL), P(b[0], b[1], z + RAIL), P(b[0], b[1], z), P(a[0], a[1], z)], railFill, alpha);
+      emitFlat(ctx, cam, [P(-SH, -SH, z - ST), P(SH, -SH, z - ST), P(SH, SH, z - ST), P(-SH, SH, z - ST)], s.tone === 'white' ? 'rgb(196,194,186)' : 'rgb(104,106,110)', alpha);
+      // ⚠ NO SLAB RAIL ACROSS A BALCONY. The slab's lip is 0.8 m past the glass and the deck 2.4 m, so its rail stood
+      // down the middle of Residence 24's deck (2026-12-07). An edge with a balcony on that floor is left open there.
+      const decks = SP.BALCONIES.filter((d) => d.floor === k), local = SH / SP.SLAB.half;
+      const onDeck = (u, v) => { const wx = s.x + (u * Math.cos(s.yaw) - v * Math.sin(s.yaw)) / local, wn = s.n - (u * Math.sin(s.yaw) + v * Math.cos(s.yaw)) / local;
+        return decks.some((d) => wx > d.x0 - 0.05 && wx < d.x1 + 0.05 && wn > d.n0 - 0.05 && wn < d.n1 + 0.05); };
+      for (const [a, b] of [[[-SH, -SH], [SH, -SH]], [[SH, -SH], [SH, SH]], [[SH, SH], [-SH, SH]], [[-SH, SH], [-SH, -SH]]]) {
+        // in sixteen pieces, so a piece over a deck can drop out and the rest stays
+        const N = decks.length ? 16 : 1;
+        for (let i = 0; i < N; i++) {
+          const p = [a[0] + (b[0] - a[0]) * i / N, a[1] + (b[1] - a[1]) * i / N], q = [a[0] + (b[0] - a[0]) * (i + 1) / N, a[1] + (b[1] - a[1]) * (i + 1) / N];
+          if (N > 1 && onDeck((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) continue;
+          emitFlat(ctx, cam, [P(p[0], p[1], z + RAIL), P(q[0], q[1], z + RAIL), P(q[0], q[1], z), P(p[0], p[1], z)], railFill, alpha);
+        }
+      }
     };
     for (let n = SP.FIRST_PLATE; n <= SP.CROWN_FLOOR; n++) slab(SP.slabOf(n), T(SP.floorM(n)), n);
-    // The premium floors' balconies (SP.BALCONIES): a charcoal tray past the glass with a glass rail on its three open
+    // The premium floors' balconies (SP.BALCONIES): a grey tray past the glass with a glass rail on its three open
     // sides. The model's only; the rooms have none.
+    const deckRail = night ? 'rgba(90,170,255,0.26)' : 'rgba(120,190,255,0.24)';   // the decks' glass: clear and blue, not the slab's grey-green
     for (const [k, b] of SP.BALCONIES.entries()) {
       const z = T(SP.floorM(b.floor)), [cx, cy] = F(T((b.x0 + b.x1) / 2), -T((b.n0 + b.n1) / 2));
-      draw3DBoxAt(ctx, cam, cx, cy, T((b.x1 - b.x0) / 2), z - ST, z - T(0.03), 'ty_solenne_slab_d', seed + 70 + k, night, alpha, true, eY, T((b.n1 - b.n0) / 2));
+      draw3DBoxAt(ctx, cam, cx, cy, T((b.x1 - b.x0) / 2), z - ST, z - T(b.walked ? 0.12 : 0.03), 'ty_solenne_slab_d', seed + 70 + k, night, alpha, true, eY, T((b.n1 - b.n0) / 2));
       const P = (x, n, zz) => { const [wx, wy] = F(T(x), -T(n)); return [wx, wy, zz]; };
-      emitFlat(ctx, cam, [P(b.x0, b.n0, z - ST), P(b.x1, b.n0, z - ST), P(b.x1, b.n1, z - ST), P(b.x0, b.n1, z - ST)], 'rgb(30,31,34)', alpha);   // the soffit
+      emitFlat(ctx, cam, [P(b.x0, b.n0, z - ST), P(b.x1, b.n0, z - ST), P(b.x1, b.n1, z - ST), P(b.x0, b.n1, z - ST)], 'rgb(104,106,110)', alpha);   // the soffit
       const out = b.n0 < SP.BOX.n0 ? b.n0 : b.n1, inn = out === b.n0 ? b.n1 : b.n0;
-      for (const [a, c] of [[[b.x0, out], [b.x1, out]], [[b.x0, inn], [b.x0, out]], [[b.x1, inn], [b.x1, out]]])
-        emitFlat(ctx, cam, [P(a[0], a[1], z + RAIL), P(c[0], c[1], z + RAIL), P(c[0], c[1], z), P(a[0], a[1], z)], railFill, alpha);
+      // a walked deck's rail is the room's (gl/room-mesh.js drawBalcony), and its tray sits a little under the room's floor
+      if (!b.walked) for (const [a, c] of [[[b.x0, out], [b.x1, out]], [[b.x0, inn], [b.x0, out]], [[b.x1, inn], [b.x1, out]]])
+        emitFlat(ctx, cam, [P(a[0], a[1], z + RAIL), P(c[0], c[1], z + RAIL), P(c[0], c[1], z), P(a[0], a[1], z)], deckRail, alpha);
     }
     // The cyan corner (SP.ACCENT): two fins framing the box's south-west corner up the top of the tower and over the
     // roof deck's rail, so it reads from Marrow Street as Richmond Row's red does.

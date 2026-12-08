@@ -108,6 +108,7 @@ export function alleyPropsFor(...a) { return (_m || _cold('alleyPropsFor')).alle
 export function altForRoofZ(...a) { return (_m || _cold('altForRoofZ')).altForRoofZ(...a); }
 export function altRestingOnZ(...a) { return (_m || _cold('altRestingOnZ')).altRestingOnZ(...a); }
 export function apertureLast(...a) { return (_m || _cold('apertureLast')).apertureLast(...a); }
+export function apertureWhy(...a) { return (_m || _cold('apertureWhy')).apertureWhy(...a); }
 export function armLivePart(...a) { return (_m || _cold('armLivePart')).armLivePart(...a); }
 export function armSignsItself(...a) { return (_m || _cold('armSignsItself')).armSignsItself(...a); }
 export function authoredAdornSmoke(...a) { return (_m || _cold('authoredAdornSmoke')).authoredAdornSmoke(...a); }

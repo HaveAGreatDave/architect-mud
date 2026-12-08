@@ -71,5 +71,17 @@ html[data-skin="osiris"] #quick-say .qs-btn {
 	clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
 html[data-skin="osiris"] #quick-say .qs-btn:hover, html[data-skin="osiris"] #quick-say .qs-btn:focus-visible { color: var(--bg, #05050a); background: var(--accent, #ff2ec4); }
+/* The compact log: the last lines of #output, above the line and the same width. */
+#quick-say { flex-wrap: wrap; }
+#quick-say .qs-log {
+	flex: 0 0 100%; order: -1; box-sizing: border-box; max-height: min(30vh, 220px); overflow-y: auto; overflow-x: hidden;
+	margin: 0 0 2px; padding: 4px 6px; font: 0.8rem/1.35 ui-monospace, monospace; color: var(--text, #e8e8f5);
+	border-bottom: 1px solid color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent);
+	scrollbar-width: thin; overflow-wrap: anywhere;
+}
+#quick-say .qs-log[hidden] { display: none; }
+#quick-say .qs-log > * { margin: 0 0 2px; }
+#quick-say .qs-logbtn[aria-pressed="true"] { color: var(--bg, #05050a); background: var(--cyan, #28e5ff); }
+html[data-skin="osiris"] #quick-say .qs-logbtn[aria-pressed="true"] { background: var(--accent, #ff2ec4); }
 @keyframes qs-lamp { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { html[data-skin="osiris"] #quick-say .qs-tag::before { animation: none; } }

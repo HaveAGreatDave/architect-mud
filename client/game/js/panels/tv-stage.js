@@ -9,6 +9,37 @@ export const STAGE_KEY = 'tv.stage';
 export function stageWanted() { try { return globalThis.localStorage?.getItem(STAGE_KEY) === '1'; } catch { return false; } }
 export function rememberStage(on) { try { globalThis.localStorage?.setItem(STAGE_KEY, on ? '1' : '0'); } catch { /* fine without */ } }
 
+// ⚠ THE FIRST PICTURE FROZE THE PAGE. Turning the stage on imported the player, made a context and linked the room's
+// programs one LINK_STATUS at a time. For a viewer who has the stage on, that's done while the page is idle: the code
+// fetched, and the room's programs compiled in a throwaway context (programs.js warmScenes) so the real one finds
+// them in the browser's shader cache. A viewer who never turned it on still downloads nothing.
+function prewarmStage() {
+  if (!stageWanted() || typeof window === 'undefined' || typeof window.WebGL2RenderingContext !== 'function') return;
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
+  idle(() => import('./sequence-player.js')
+    .then(() => import('./gl/programs.js'))
+    .then(({ warmScenes }) => idle(() => warmScenes(['room']), { timeout: 4000 }))
+    .catch(() => { /* the first open does it, as before */ }), { timeout: 6000 });
+}
+if (typeof window !== 'undefined') setTimeout(prewarmStage, 5000);
+
+// A ROOM WITH A TV IN IT WARMS EVERY PICTURE THE SET CAN SHOW, under the loading veil: the stage's room programs, the
+// ballpark's and the rink's, each compiled in a throwaway context (KHR_parallel_shader_compile, polled, so the page
+// doesn't block) for the real one to find in the browser's shader cache. Once per page. The veils over a room ask
+// tvWarmHolds() and wait for it, up to `capMs`, so the first press of 3-D or the first game comes up at once.
+let _tvWarm = null, _tvWarmed = false, _tvWarmAt = 0;
+export function warmTvPictures() {
+  if (_tvWarm || typeof window === 'undefined' || typeof window.WebGL2RenderingContext !== 'function') return _tvWarm;
+  _tvWarmAt = performance.now();
+  _tvWarm = Promise.all([
+    import('./sequence-player.js').then(() => import('./gl/programs.js')).then(({ warmScenes }) => warmScenes(['room'])),
+    import('./gameday-grandstand.js').then((m) => m.warmGrandstand()),
+    import('./gl/arena.js').then((m) => m.warmArena()),
+  ].map((p) => p.catch(() => false))).then(() => { _tvWarmed = true; });
+  return _tvWarm;
+}
+export const tvWarmHolds = (capMs = 12000) => !!_tvWarm && !_tvWarmed && performance.now() - _tvWarmAt < capMs;
+
 const SAYS = /^(.+?) says, "([\s\S]*)"$/;
 const plain = (html) => new DOMParser().parseFromString(String(html), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
 
@@ -35,7 +66,7 @@ export function createCaption(host) {
 // `onAir` false is the stage laid over a studio you're standing in (room-studio.js): the room as it is, not
 // as the camera takes it, so a set shot in black and white stays in colour.
 export function createTvStage(parent, { phone = false, feed = null, inset = null, onFrame = null, onStranger = null, onAir = true, gl = null } = {}) {
-  let host = null, player = null, loading = null, key = '', caption = null, facts = {};
+  let host = null, player = null, loading = null, key = '', setKey = '', caption = null, facts = {};
   // A title card (a script's TITLE: a test card, a logo) fills the picture when it airs, and the line
   // straight after it is read over it if nobody on the set says it. The next line takes it down, and
   // from then on it's what the set's own screen shows.
@@ -46,6 +77,8 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     cardEl = document.createElement('div');
     cardEl.className = 'tv-stage-card';
     cardEl.style.cssText = 'position:absolute;inset:0;z-index:4;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden';
+    // its picture comes up out of the black
+    cardEl.animate?.([{ filter: 'brightness(0)' }, { filter: 'brightness(1)' }], { duration: 1400, easing: 'ease-out' });
     let svg = null;
     if (style === 'svg') {
       cardEl.innerHTML = String(text);
@@ -79,12 +112,65 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     caption?.('', '');
   }
 
+  // ── static while the set's people build ──
+  // A new set comes up behind snow, and the picture cuts in once everybody seated is built (liveReady), so nobody
+  // pops onto the desk. HOLD_MS caps it: a slow worker gets the old pop-in, never a TV stuck on snow.
+  // With the channel's slate (its off-air card, "technical difficulties") the wait can be longer: it reads as
+  // the station's, and tv.js holds the sound behind it (`holding`), so the show starts when the picture does.
+  const HOLD_MS = 4000, SLATE_HOLD_MS = 12000;
+  let snow = null, snowTimer = 0, slateEl = null;
+  function coverSnow(gen, slate = null) {
+    if (slate) return coverSlate(gen, slate);
+    if (!snow) {
+      snow = document.createElement('canvas');
+      snow.width = 160; snow.height = 90;
+      snow.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:3;image-rendering:pixelated;pointer-events:none;transition:opacity 0.25s';
+    }
+    host.appendChild(snow);
+    snow.style.opacity = '1';
+    const g = snow.getContext('2d'), img = g.createImageData(snow.width, snow.height), px = new Uint32Array(img.data.buffer);
+    const t0 = performance.now();
+    clearInterval(snowTimer);
+    snowTimer = setInterval(() => {
+      if (gen !== showGen) { uncoverSnow(); return; }
+      for (let i = 0; i < px.length; i++) { const v = (Math.random() * 200) | 0; px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
+      g.putImageData(img, 0, 0);
+      if (player?.liveReady() || performance.now() - t0 > HOLD_MS) uncoverSnow();
+    }, 66);
+  }
+  function coverSlate(gen, svg) {
+    slateEl?.remove();
+    slateEl = document.createElement('div');
+    slateEl.className = 'tv-stage-slate';
+    slateEl.style.cssText = 'position:absolute;inset:0;z-index:5;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;transition:opacity 0.25s';
+    slateEl.innerHTML = String(svg);
+    const s = slateEl.querySelector('svg');
+    if (!s) { slateEl = null; return coverSnow(gen); }
+    s.style.cssText = 'width:100%;height:100%;display:block';
+    host.appendChild(slateEl);
+    const t0 = performance.now();
+    clearInterval(snowTimer);
+    snowTimer = setInterval(() => {
+      if (gen !== showGen) { uncoverSnow(); return; }
+      if (player?.liveReady() || performance.now() - t0 > SLATE_HOLD_MS) uncoverSnow();
+    }, 100);
+  }
+  function uncoverSnow() {
+    clearInterval(snowTimer); snowTimer = 0;
+    if (slateEl) { const el = slateEl; slateEl = null; el.style.opacity = '0'; setTimeout(() => el.remove(), 260); }
+    if (!snow) return;
+    const el = snow;
+    el.style.opacity = '0';
+    setTimeout(() => { if (!snowTimer) el.remove(); }, 260);
+  }
+
+  let showGen = 0;
   async function ensurePlayer() {
     if (player) return player;
     loading ??= import('./sequence-player.js').then(({ createSequencePlayer }) => {
       host = document.createElement('div');
       host.className = 'tv-stage';
-      host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:47;background:#000;overflow:hidden`;
+      host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:47;background:#000;overflow:hidden;display:none`;   // show() uncovers it
       parent.appendChild(host);
       player = createSequencePlayer(host, { mode: 'cued', phone, feed, onAir, onFrame: onFrame && (() => onFrame(host)), gl });
       if (!player) { host.remove(); host = null; } else caption = createCaption(host);
@@ -95,18 +181,30 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
 
   const api = {
     // the picture on GLASS's context while it's on screen (sequence-player.js texture()), for the wall TV's composite
-    texture: () => (host && host.style.display !== 'none' ? player?.texture?.() || null : null),
+    // ⚠ NOT WHILE COVERED: the wall TV composites this texture straight off the GPU, past the page, so the snow
+    // or slate laid over the host would never reach it and the set would show half built. Null paints the page.
+    texture: () => (host && host.style.display !== 'none' && !snowTimer ? player?.texture?.() || null : null),
     get open() { return !!key; },
+    // the slate's up while the set loads: tv.js holds the show's sound until it comes down
+    get holding() { return !!slateEl; },
     get player() { return player; },
     // the server's answer: the set and who's on it, for the programme on now
     async show(msg) {
       if (!msg?.set) { this.close(); return; }
+      // a close (channel change, set off) while the player loads cancels this show
+      const gen = ++showGen;
       const p = await ensurePlayer();
-      if (!p) return;
+      if (!p || gen !== showGen) return;
       host.style.display = '';
-      dropCard();
+      const was = key, wasSet = setKey;
       key = `${msg.broadcast || ''}|${msg.programName || ''}`;
-      p.liveStart({ set: msg.set, people: msg.people || [], supers: !!msg.news, track: msg.track || null, data: { ...facts, show: msg.programName || '' } });
+      setKey = msg.set.id || JSON.stringify(msg.set);
+      // the same show on the same set (the cast asked for again when a guest first spoke): the newcomers take
+      // their seats on the set as it is, and the picture carries on
+      if (was && was === key && wasSet === setKey && p.liveCast(msg.people || [])) return;
+      dropCard();
+      if (wasSet !== setKey) coverSnow(gen, msg.slate || null);
+      p.liveStart({ set: msg.set, people: msg.people || [], supers: !!msg.news, track: msg.track || null, episode: `${key}|${new Date().toDateString()}`, data: { ...facts, show: msg.programName || '' } });
     },
     // a line as the TV shows it: somebody saying something, or the announcer
     line(text, style) {
@@ -143,7 +241,15 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     // turned on mid-show
     data(patch) { Object.assign(facts, patch); if (key) player?.liveData(patch); },
     voice(name, trace, res) { if (key) player?.voice(name, trace, res?.delay || 0); },
-    close() { key = ''; facts = {}; dropCard(); if (host) host.style.display = 'none'; player?.stop(); },
+    // fetch the player's code before the set arrives, so the first picture doesn't wait on the import
+    // On GLASS's context (the wall TV) the room's programs start compiling there too, on the driver's threads.
+    warm() {
+      if (!player && !loading && gl) {
+        import('./gl/programs.js').then(({ prewarmPrograms }) => { const g = typeof gl === 'function' ? gl() : gl; if (g) prewarmPrograms(g, 'room'); }).catch(() => {});
+      }
+      ensurePlayer();
+    },
+    close() { showGen++; uncoverSnow(); key = ''; setKey = ''; facts = {}; dropCard(); if (host) host.style.display = 'none'; player?.stop(); },
     dispose() { this.close(); player?.dispose(); host?.remove(); player = null; host = null; loading = null; },
   };
   globalThis.__tvStage = api;   // for the console

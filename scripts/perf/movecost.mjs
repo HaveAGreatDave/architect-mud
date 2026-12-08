@@ -1,7 +1,10 @@
 // movecost: what a MOVING camera re-sends and re-runs, frame by frame.
 //
 //   node scripts/perf/movecost.mjs [place] [seat] [--resend N] [--recentre] [--intern] [--frames N]
-//     [--turn deg] [--speed tiles] [--prof] [--why] [--rows] [--tune k=v,...] [--gl] [--heading deg]
+//     [--turn deg] [--speed tiles] [--prof] [--why] [--rows] [--tune k=v,...] [--gl] [--heading deg] [--alloc]
+//
+// `--alloc` samples the heap over the settled frames (garbage included) and prints MB a frame and the
+// functions that allocate the most, as scripts/perf/alloc.mjs --detail does for its fixed scenes.
 //
 // `place` is a PLACES name or a world tile `x,y` (a cab at the South Lock: `911,925 cab --heading 0`).
 //
@@ -66,6 +69,11 @@ function fakeView() {
 }
 
 const clock = globalThis.performance;   // the real one: openScene freezes it
+let ALLOC = null;
+if (args.includes('--alloc')) {
+  const inspector = await import('node:inspector/promises');
+  ALLOC = new inspector.Session(); ALLOC.connect(); await ALLOC.post('HeapProfiler.enable');
+}
 const scene = await openScene({ record: false });
 if (args.includes('--why')) scene.ws.armKeepWhy.on = true;
 let hook = null;
@@ -213,10 +221,12 @@ for (let i = 0; i < FRAMES; i++) {
     map = args.includes('--intern') ? internMap(map, X0, Y0 - k0, fresh, X0, Y0 - k) : fresh;
   }
   const y = -(dist - k);
-  if (PROF) scene.ws.setWindshieldProfiler(true);
+  if (PROF) scene.ws.setWindshieldProfiler(true, ROWS ? { arms: true } : {});
+  if (PROF && ROWS) globalThis.__passCpu = {};   // the GL pass's own stages, as `cpu:<pass>` (gl/core/timer.js)
   const s0 = snap(), w0 = clock.now();
   // On foot the walker moves the free camera across the window, not the window's offset.
   const fc = v0.freeCam ? { freeCam: { ...v0.freeCam, yaw: H0 + i * TURN, ...(seat === 'foot' ? { y } : null) } } : null;
+  if (i === 30 && ALLOC) await ALLOC.post('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   if (i === 30 && globalThis.__solidsTally) globalThis.__solidsTally = { sig: {}, dist: {} };   // count settled frames only
   scene.ws.paintWindshield('__perf', { ...v0, map, mapCenter: { x: X0, y: Y0 - k }, heading: H0 + i * TURN, mapOffset: seat === 'foot' ? { x: 0, y: 0 } : { x: 0.3, y }, ...fc });
   const paintMs = clock.now() - w0;
@@ -235,13 +245,29 @@ for (let i = 0; i < FRAMES; i++) {
     g = G.take();
   }
   const s1 = snap();
-  const ph = {}; if (PROF) { const t = scene.ws.perfSnapshot().t; for (const k of PHASES) ph[k] = t[k] || 0; if (ROWS) for (const k in t) if (!(k in ph)) ph[k] = t[k]; }
+  const ph = {}; if (PROF) { const S = scene.ws.perfSnapshot(), t = S.t; for (const k of PHASES) ph[k] = t[k] || 0; if (ROWS) for (const k in t) if (!(k in ph)) ph[k] = t[k];
+    // with --rows, each building type's arm time this frame, as `arm:<type>` (the profiler's PERF.arm)
+    if (ROWS) for (const k in S.arm) if (S.arm[k].ms > 0.5) ph['arm:' + k] = S.arm[k].ms; }
+  if (PROF && ROWS && globalThis.__passCpu) for (const [k, v] of Object.entries(globalThis.__passCpu)) { const ms = typeof v === 'number' ? v : v && (v.ms ?? v.t); if (ms > 0.5) ph['cpu:' + k] = ms; }
   const d = {}; for (const k in s1) d[k] = s1[k] - s0[k];
   rows.push({ i, paintMs, glMs, ...g, ...d, ...ph, nSp: o.sprites.length, nSt: o.strokes.length, nDe: o.decals.length, grp: (o.sprites.groups || []).length + (o.decals.groups || []).length + (o.strokes.groups || []).length });
 }
 globalThis.performance = clock;
 scene.close();
 const settled = rows.slice(30);
+if (ALLOC) {
+  const { profile } = await ALLOC.post('HeapProfiler.stopSampling');
+  const self = new Map(); let total = 0;
+  const walk = (n) => {
+    const sz = n.selfSize || 0; total += sz;
+    if (sz) { const cf = n.callFrame; const k = (cf.functionName || '(anon)') + ' ' + (cf.url.split('/').pop() || '') + ':' + (cf.lineNumber + 1); self.set(k, (self.get(k) || 0) + sz); }
+    for (const ch of n.children || []) walk(ch);
+  };
+  walk(profile.head);
+  const n = FRAMES - 30, mb = (x) => (x / n / 1048576).toFixed(3);
+  console.log(`  allocated ${mb(total)} MB a frame over ${n} settled frames; the top allocators (MB a frame):`);
+  for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`    ${mb(v).padStart(7)}  ${k}`);
+}
 const med = (k) => { const a = settled.map((r) => r[k]).sort((x, y) => x - y); return a[a.length >> 1]; };
 const max = (k) => Math.max(...settled.map((r) => r[k]));
 const sum = (k) => settled.reduce((s, r) => s + r[k], 0);

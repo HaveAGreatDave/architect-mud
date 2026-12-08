@@ -141,6 +141,7 @@ export function createGrandstandView(host, opts = {}) {
     R?.setOut?.(glOut);
     return glOut;
   };
+  // ⚠ A READBACK STALLS THE GPU (GLASS's, on a wall set), so a caller asks `jumbo.due` first and takes one only when a frame's wanted
   const picture = () => {
     if (!GL() || !glOut) return canvas;
     const gl = GL(), w = glOut.w, h = glOut.h;
@@ -509,13 +510,14 @@ export function createGrandstandView(host, opts = {}) {
     sizeOut();
     if (!R.render(view(), { room: !tvMode }) && R.lost) { fallback('the WebGL context was lost'); return; }
     // `opts.present` (gl-core.md phase 6 step 5): a park on GLASS's context shown on its own canvas, the sidebar TV's
-    if (opts.present && glOut) presentTarget(GL(), glOut, canvas, { sizeDest: false });
+    // and a wall set's park gone full screen, where the page's canvas is the picture (nothing else draws on it)
+    if ((opts.present || doc?.fullscreenElement?.contains(canvas)) && glOut) presentTarget(GL(), glOut, canvas, { sizeDest: false });
     // the comic replay: a panel taken off the picture just drawn (in this same task, before the
     // browser shows it, so the GL canvas still holds it), and the overlay painted over it
     if (replay?.comic) comicPaint();
     // the videoboard: the replay on the picture just drawn, taken as often as the board wants a
     // frame (by the clock), and its repaint. The comic replay's freeze and page are printed already.
-    if (replay && jumbo?.recording) jumbo.record(picture(), replay.comic ? comicCanvas : null, pageS(), { print: !(replay.comic && (replay.comic.phase === 'freeze' || replay.comic.phase === 'page')) });
+    if (replay && jumbo?.recording && jumbo.due(pageS())) jumbo.record(picture(), replay.comic ? comicCanvas : null, pageS(), { print: !(replay.comic && (replay.comic.phase === 'freeze' || replay.comic.phase === 'page')) });
     if (jumbo) jumbo.tick(pageS(), jumboInfo());
     // on to the next frame while the at-bat plays or a replay's due or playing; once everyone's
     // at rest the last one stays up. A stopped clock draws only when something asks. A seat in the
@@ -608,7 +610,7 @@ export function createGrandstandView(host, opts = {}) {
     const cam = sh && typeof sh === 'object' ? mods.shotAt(sh, t) : (sh || 'cf');
     sizeOut();
     if (!R.render(cam, { room: false })) { if (atKey) K.phase = 'after'; return; }
-    if (!atKey) { jumbo.record(picture(), null, now); return; }
+    if (!atKey) { if (jumbo.due(now)) jumbo.record(picture(), null, now); return; }
     // the moment: the frame held, cut to the board's shape and printed, and where the ball and the
     // man at it are in it, for the freeze painted over it till it's done
     K.phase = 'freeze'; K.at = W.t; K.until = W.t + C.COMIC.freeze; B.acc = 0;

@@ -81,6 +81,20 @@ export default async function regress({ check, getPlayer }) {
       decayed({ grip: 42, heat: 7, pressure: 3, at: Date.now() }).heat === 7);
   }
 
+  // ── The news desk ─────────────────────────────────────────────────────────
+  // What a station may read: parts of town and kinds of trouble. Rule 2: no number
+  // and no cell key in the payload.
+  {
+    const saved = ledger.read(key);
+    ledger.force(key, { grip: 10, heat: 95, pressure: 0 });
+    const { dispatchAction } = await import('../../server/engine/actions.js');
+    const d = await dispatchAction({ type: 'unrest.newsDesk', params: {} });
+    const flat = JSON.stringify(d);
+    check('newsDesk reports a hot cell by part of town', d?.type === 'ok' && d.hot.some(h => /the |over |up |down /.test(h.place)), flat.slice(0, 200));
+    check('newsDesk carries no number and no cell key', !/\d/.test(flat), flat.slice(0, 200));
+    ledger.force(key, saved);
+  }
+
   // ── Persistence ───────────────────────────────────────────────────────────
   {
     ledger._reset();

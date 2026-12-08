@@ -268,7 +268,15 @@ async function sendTvClubs(playerId, sport) {
 // and the people in it, with their looks. Who's in it is the programme's own cast, and for a show
 // performed on its stage, anybody standing there now, so it has who's really there. Asked once a programme.
 on('tv.stage', ({ playerId, channel }) => {
-  try { sendToPlayer(playerId, stageFor(channel)); } catch (err) { console.error('[broadcast] stageFor error:', err.message); }
+  try {
+    const s = stageFor(channel);
+    // the channel's own off-air slate, shown while the set loads (tv-stage.js coverSlate) in place of a half-built set
+    if (s.set) {
+      const g = channelRuntime.get(channel)?.offlineGraphicId ? graphicsCache.get(channelRuntime.get(channel).offlineGraphicId) : null;
+      if (g?.content && graphicStyle(g) === 'svg') s.slate = g.content;
+    }
+    sendToPlayer(playerId, s);
+  } catch (err) { console.error('[broadcast] stageFor error:', err.message); }
 });
 // A studio set is a room players can walk into (a set's `zone`): the Room Stage asks for it, and gets the set
 // and who's on its floor. While a show is staged there its cast come first, the host on the first mark, as
@@ -4725,7 +4733,16 @@ function newsSceneNames() {
   // Bulk-generated outdoor tiles are named "<Region> X,Y" (e.g. "The Reach 863,1948").
   // A reporter says the place, not the grid ref — strip a trailing coordinate suffix so
   // the {scene} token reads "The Reach". The Set then collapses the tiles to one entry.
-  const stripCoords = (s) => s.replace(/\s+-?\d+\s*,\s*-?\d+\s*$/, '').trim();
+  // A tile named for its ground with grid refs ("Red Rock X:1236 Y:947") is open country, said as
+  // the ground in the plural: "the Red Rocks".
+  const GRID = /\s+(?:X:\s*-?\d+\s*Y:\s*-?\d+|-?\d+\s*,\s*-?\d+)\s*$/i;
+  const plural = (w) => (/s$/i.test(w) ? w : /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + 'ies' : w + 's');
+  const stripCoords = (s) => {
+    if (!GRID.test(s)) return s.trim();
+    const bare = s.replace(GRID, '').trim();
+    if (!bare || /^the\s/i.test(bare) || /(Reach|Basin|Under|Wastes?|Wildlands)/i.test(bare)) return bare;
+    return 'the ' + bare.replace(/(\S+)$/, plural);
+  };
   for (const z of world.zones.values()) {
     if (!z?.name) continue;
     const f = z.flags || {};
@@ -4805,6 +4822,110 @@ function newsWeatherSegment(say, pools, forecast, env, met, baseTok) {
   say(baseTok.anchor2, newsPick(pools, 'wx.reaction'), tokFor(today, 0));
 }
 
+// ── The Fury Desk, the panel and the phones ──────────────────────────────────
+// Three optional segments, each silent unless its pools are authored, so another
+// news show that never asked for them airs exactly as before.
+//
+// The Fury Desk reads REAL trouble from the unrest sim (`unrest.newsDesk`: live
+// incidents and the cells at tense or worse, each as a part of town and a kind,
+// never a number or a name), then lays one invented scare beside it. The show
+// can't tell the two apart and doesn't try. Pools, most specific first:
+//   fury.real.<incident id> → fury.real.<driver> (incursion, vendetta) → fury.real.<writes> (grip, heat) → fury.real
+//   fury.hot.<writes>.<band> → fury.hot.<writes> → fury.hot   (a cell running hot, nothing staged)
+//   fury.spin.<driver|writes> → fury.spin                     (the anchor's take on a real one)
+//   fury.lead, fury.quiet (nothing real tonight), fury.fake, fury.fake.spin, fury.out
+// Tokens: {place} (a part of town), {incident} (the incident's own name), {scene}.
+const FURY_REAL_MAX = 2;
+// The show's cards for these segments (tv.js _applyNewsFx). Colour from the set's brand when the
+// script has one (`brand`), else the client's red.
+const nfx = (kind, data, brand) => ({ overlayType: 'newsfx', kind, ...data, ...(brand ? { brand } : {}), duration: data.duration || 10 });
+const upper = (t) => String(t || '').toUpperCase();
+function newsFurySegment(say, pools, desk, baseTok, scenes, brand) {
+  if (!Object.keys(pools).some(k => k.startsWith('fury.'))) return;
+  const host = baseTok.anchor, co = baseTok.anchor2;
+  const live = (desk?.live || []).slice(0, FURY_REAL_MAX);
+  const hot = (desk?.hot || []).slice(0, Math.max(0, FURY_REAL_MAX - live.length));
+  say(host, newsPick(pools, 'fury.lead'), baseTok);
+  if (!live.length && !hot.length) say(host, newsPick(pools, 'fury.quiet'), baseTok);
+  for (const i of live) {
+    const tok = { ...baseTok, place: i.place, incident: i.name || '' };
+    say(host, newsPick(pools, `fury.real.${i.incident}`, `fury.real.${i.driver}`, `fury.real.${i.writes}`, 'fury.real'), tok, 'There is trouble tonight in {place}.',
+      nfx('chyron', { tone: 'real', tag: 'Confirmed', text: newsFill(newsPick(pools, `fury.chyron.${i.driver}`, `fury.chyron.${i.writes}`, 'fury.chyron') || 'Trouble in {place}', tok), sub: i.name || '' }, brand));
+    say(Math.random() < 0.5 ? host : co, newsPick(pools, `fury.spin.${i.driver}`, `fury.spin.${i.writes}`, 'fury.spin'), tok);
+  }
+  for (const h of hot) {
+    const tok = { ...baseTok, place: h.place };
+    say(host, newsPick(pools, `fury.hot.${h.writes}.${h.band}`, `fury.hot.${h.writes}`, 'fury.hot'), tok, null,
+      nfx('chyron', { tone: 'alert', tag: 'Developing', text: `Tension in ${upper(h.place)}` }, brand));
+    say(co, newsPick(pools, `fury.spin.${h.writes}`, 'fury.spin'), tok);
+  }
+  const fakeTok = { ...baseTok, scene: newsPickFrom(scenes, 'the Basin') };
+  // The made-up one gets the show's loudest card: the threat gauge, never lower than High.
+  say(host, newsPick(pools, 'fury.fake'), fakeTok, null, nfx('threat', { label: pools['fury.threat.label']?.[0] || 'Threat level', level: 2 + Math.floor(Math.random() * 3), sub: `Unconfirmed reports, ${fakeTok.scene}`, duration: 14 }, brand));
+  say(co, newsPick(pools, 'fury.fake.spin'), fakeTok);
+  say(host, newsPick(pools, 'fury.out'), baseTok);
+}
+
+// The panel: one guest from the network's bench, read off `cast.guest` lines of the
+// form "Name|what the chyron calls them|pool tag", so a new regular is a line, not code.
+// guest.intro, guest.take.<tag> → guest.take, guest.push (the host leans in), guest.out.
+function newsGuestSegment(say, pools, baseTok, lead, brand) {
+  const roster = pools['cast.guest'];
+  if (!Array.isArray(roster) || !roster.length) return;
+  const [name, title = 'contributor', tag = ''] = newsPickFrom(roster).split('|').map(x => x.trim());
+  const tok = { ...baseTok, guest: name, title, headline: lead.headline || '' };
+  say(baseTok.anchor, newsPick(pools, 'guest.intro'), tok, 'Joining me now, {title} {guest}.', nfx('guest', { name, title, tag: pools['guest.tag']?.[0] || 'Panel', duration: 14 }, brand));
+  const take = newsPick(pools, `guest.take.${tag}`, 'guest.take');
+  // half the time his best line goes up as a pull quote
+  say(name, take, tok, null, take && Math.random() < 0.5 ? nfx('quote', { text: newsFill(take, tok).split(/(?<=[.?!])\s/)[0], who: `${name}, ${title}`, duration: 12 }, brand) : null);
+  say(baseTok.anchor, newsPick(pools, 'guest.push'), tok);
+  say(name, newsPick(pools, `guest.take.${tag}`, 'guest.take'), tok);
+  say(baseTok.anchor, newsPick(pools, 'guest.out'), tok);
+}
+
+// The viewer poll: `poll.q` lines are "question|yes label|no label", read by the anchor
+// (poll.read, poll.react) with a rigged result. The numbers are the show's, not the world's.
+function newsPollSegment(say, pools, baseTok, brand) {
+  const q = newsPickFrom(pools['poll.q'], null);
+  if (!q) return;
+  const [question, yes = 'Yes', no = 'No'] = q.split('|').map(x => x.trim());
+  const yesPct = 78 + Math.floor(Math.random() * 21);
+  const tok = { ...baseTok, question, yes, no, pct: yesPct };
+  say(baseTok.anchor, newsPick(pools, 'poll.read'), tok, 'Tonight we asked you: {question}', nfx('poll', { q: question, yes, no, yesPct, duration: 14 }, brand));
+  say(baseTok.anchor2, newsPick(pools, 'poll.react'), tok);
+}
+
+// The phones. Callers are real people of the Basin, a named NPC picked at random (an
+// animal or a nameless one never rings in), with `call.name` lines as the fallback.
+// Each call is a kind: agree, crank, dissent (cut off), sympathiser (the host's
+// worst instincts). call.lead, call.open.<kind>, call.reply.<kind>, call.out.
+const CALL_KINDS = ['agree', 'agree', 'crank', 'dissent', 'sympathiser'];
+function newsCallerNames() {
+  const out = [];
+  for (const n of world.npcs.values()) {
+    const nm = n?.name;
+    if (!nm || n.flags?.animal || /^(a|an|the)\s/i.test(nm) || nm.split(/\s+/).length > 3) continue;
+    out.push(nm.split(/\s+/)[0]);
+  }
+  return out;
+}
+function newsCallSegment(say, pools, baseTok, brand) {
+  if (!Object.keys(pools).some(k => k.startsWith('call.'))) return;
+  const names = newsCallerNames();
+  const quarters = ['the north end', 'the south end', 'the east side', 'the west side', 'the middle of town'];
+  say(baseTok.anchor, newsPick(pools, 'call.lead'), baseTok);
+  const calls = 1 + Math.floor(Math.random() * 2);
+  for (let c = 0; c < calls; c++) {
+    const kind = newsPickFrom(CALL_KINDS);
+    const caller = newsPickFrom(names, null) || newsPickFrom(pools['call.name'], 'a caller');
+    const tok = { ...baseTok, caller, place: newsPickFrom(quarters) };
+    say(baseTok.anchor, newsPick(pools, 'call.take'), tok, '{caller} in {place}, you are on the air.', nfx('caller', { name: caller, place: tok.place, duration: 16 }, brand));
+    say(caller, newsPick(pools, `call.open.${kind}`, 'call.open.agree'), tok);
+    say(baseTok.anchor, newsPick(pools, `call.reply.${kind}`, 'call.reply.agree'), tok);
+  }
+  say(baseTok.anchor, newsPick(pools, 'call.out'), baseTok);
+}
+
 function assembleNewsGraph(script, broadcastId, stories, bucket, env = {}) {
   const pools = script.pools || {};
   const anchors = (script.anchors && script.anchors.length) ? script.anchors : ['the anchor'];
@@ -4862,6 +4983,14 @@ function assembleNewsGraph(script, broadcastId, stories, bucket, env = {}) {
   say(announcer, newsPick(pools, 'open'), baseTok);
   if (!desk('open', { ...baseTok, headline: leadStory.headline || '', byline: leadStory.byline || '', stories: stories.slice(0, NEWS_FEATURE + NEWS_RUNDOWN).map((s) => ({ headline: s.headline || '' })) })) say(anchor, newsPick(pools, 'anchor.intro'), baseTok);
 
+  // The anchor's memo: an opinion piece before the news, two points and a close (memo.*).
+  if (pools['memo.open']) {
+    say(anchor, newsPick(pools, 'memo.open'), { ...baseTok, headline: leadStory.headline || '' });
+    const pts = [...(pools['memo.point'] || [])].sort(() => Math.random() - 0.5).slice(0, 2);
+    pts.forEach((l) => say(anchor, l, baseTok, null, nfx('memo', { title: pools['memo.title']?.[0] || 'The Memo', point: l.replace(/^Point( one)?\.\s*/i, '').split(/(?<=[.?!])\s/)[0], duration: 14 }, script.brand)));
+    say(anchor, newsPick(pools, 'memo.close'), baseTok);
+  }
+
   const feature = stories.slice(0, NEWS_FEATURE);
   const rundown = stories.slice(NEWS_FEATURE, NEWS_FEATURE + NEWS_RUNDOWN);
 
@@ -4902,6 +5031,11 @@ function assembleNewsGraph(script, broadcastId, stories, bucket, env = {}) {
     }
     say(desk, newsPick(pools, 'anchor.reaction'), tok);
   });
+
+  newsFurySegment(say, pools, env.unrest || null, baseTok, scenes, script.brand);
+  newsGuestSegment(say, pools, baseTok, stories[0] || {}, script.brand);
+  newsCallSegment(say, pools, baseTok, script.brand);
+  newsPollSegment(say, pools, baseTok, script.brand);
 
   if (rundown.length) {
     say(anchor, newsPick(pools, 'rundown.lead'), baseTok);
@@ -5068,7 +5202,10 @@ async function getNewsGraph(item, nowMs) {
     if (Array.isArray(res?.stories)) stories = res.stories;
   } catch { /* generator unavailable — fall back below */ }
   if (!stories.length) stories = NEWS_FALLBACK_STORIES;
-  item._newsGraph = assembleNewsGraph(script, item.broadcastId, stories, bucket, env);
+  // The unrest sim's desk: real trouble, by part of town. Missing plugin ⇒ no real stories.
+  let unrest = null;
+  try { const u = await dispatchAction({ type: 'unrest.newsDesk', params: {} }); if (u?.type === 'ok') unrest = u; } catch { /* unrest off */ }
+  item._newsGraph = assembleNewsGraph(script, item.broadcastId, stories, bucket, { ...env, unrest });
   item._newsBucket = bucket;
   return item._newsGraph;
 }
@@ -7502,7 +7639,7 @@ async function broadcastTick() {
           // SYNC BY CONTRACT — this is the broadcast tick. `loggedPanelsSync` reads
           // the latch hydrated at login and never awaits (see presentation.js).
           const toLog = loggedPanelsSync(player);
-          if (formatted) sendToPlayer(player.id, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
+          if (formatted) sendToPlayer(player.id, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
           if (isMusic) sendToPlayer(player.id, { type: 'audio_music', def: result.song, owner: 'tv', ...(result.songOnce ? { once: true } : {}) });
           if (isSample) sendToPlayer(player.id, { type: 'audio_sample', def: result.sample });
           // A log-rung viewer has no panel to take an overlay, so the score and the
@@ -7766,7 +7903,7 @@ async function _tabletBroadcastPass(tickResults, activeChannels, nowMs, servedTh
       // The `log` rung, as the room-set tick does it: the line goes to the log and
       // the overlays are written out. Sync by contract (this is a tick).
       const toLog = loggedPanelsSync(world.players.get(pid));
-      if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
+      if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
       if (isMusic) sendToPlayer(pid, { type: 'audio_music', def: result.song, owner: 'tv', ...(result.songOnce ? { once: true } : {}) });
       if (isSample) sendToPlayer(pid, { type: 'audio_sample', def: result.sample });
       if (toLog) { sendOverlayLines(pid, scorebugOverlay, standingsOverlay, result.graphic); continue; }
@@ -9958,9 +10095,9 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       case 'event': {
         const evType = (node.data?.event_type || '').toUpperCase();
         const EVENT_MESSAGES = {
-          LAUGHTER:         'Laughter erupts from the crowd!',
-          APPLAUSE:         'The crowd roars with applause!',
-          CHEERING:         'The crowd cheers enthusiastically!',
+          LAUGHTER:         'The audience laughs.',
+          APPLAUSE:         'The audience applauds.',
+          CHEERING:         'The audience cheers.',
           BOOING:           'The crowd boos!',
           GASPING:          'The crowd gasps!',
           MURMURING:        'Murmurs ripple through the crowd.',
@@ -9984,7 +10121,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         }
         // a crowd reaction is flagged so the set plays the audience (tv.js playCrowd) instead of reading the words
         const crowdEv = ['LAUGHTER', 'APPLAUSE', 'CHEERING', 'BOOING', 'GASPING', 'MURMURING'].includes(evType);
-        return { text: evText, key: `event:${channelId}:${nodeId}:${nowMs}`, style: 'raw', ...(crowdEv ? { crowd: true } : {}), ...(swap ? { graphic: swap } : {}) };
+        // every EVENT is direction (the audience's cue, a fade): acted on by the set, never read out
+        return { text: evText, key: `event:${channelId}:${nodeId}:${nowMs}`, style: 'raw', cue: true, ...(crowdEv ? { crowd: true } : {}), ...(swap ? { graphic: swap } : {}) };
       }
 
       case 'tech_difficulties': {

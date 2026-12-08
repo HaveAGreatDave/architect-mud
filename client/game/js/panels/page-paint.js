@@ -101,8 +101,10 @@ const SVG_MS = 100;   // how often a moving SVG is copied again
 
 // `root` is the element, `canvas` where it goes. `special(el, cs, g, box)` may draw an element itself
 // and return true.
-export function createPagePaint(root, canvas, { special = null } = {}) {
-  const g = canvas.getContext('2d', { alpha: false }), range = document.createRange();
+// `alpha`: a canvas that keeps transparency. ⚠ ON AN OPAQUE CANVAS clearRect PAINTS BLACK, so a page with a hole cut
+// in it for something drawn underneath (room-tv.js on GLASS's context) needs it, or the hole covers the picture.
+export function createPagePaint(root, canvas, { special = null, alpha = false } = {}) {
+  const g = canvas.getContext('2d', { alpha }), range = document.createRange();
   const images = new Map();
   // A canvas's last frame, for one whose buffer is gone by the time a paint comes round: a WebGL
   // picture only lasts until the task that drew it ends.

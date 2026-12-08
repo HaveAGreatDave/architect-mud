@@ -28,6 +28,9 @@ function hubFor(canvas) {
       else rec.views.push({ name: s.name });
     }
     try { (window.__glLosses = window.__glLosses || []).push(rec); } catch { /* no window */ }
+    // Caches that hold GPU-backed pictures (worker ImageBitmaps) listen for this: a GPU process crash blanks them, and a
+    // rebuilt scene would upload the blanks (room-interiors.js pics).
+    try { window.dispatchEvent(new CustomEvent('gl:lost', { detail: rec })); } catch { /* no window */ }
     if (h.subs.size) console.error('[gl] context lost', rec.views.length === 1 ? rec.views[0] : rec);
     for (const s of [...h.subs]) { try { s.onLost?.(rec); } catch (err) { console.error('[gl] onLost', s.name, err); } }
   };

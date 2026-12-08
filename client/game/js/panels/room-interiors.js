@@ -11,7 +11,7 @@ import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG } from './gl/room-
 import { roomBox, meanColour, linearHex, INTERIOR_LIGHT } from './gl/interiors.js';
 import { bakedStill } from './lobby-still.js';
 import { roomToGlass, roomOrigin } from './room-view.js';
-import { roomBounds, roomPanes } from './glass/interiors-near.js';
+import { roomBounds, roomPanes, roomOutWalls, roomDoorQuads } from './glass/interiors-near.js';
 import { createBatch, vtx } from './gl/ballpark-mesh.js';
 import { TILE_M } from '../../../shared/world-scale.js';
 import { messageSeenAt } from '../../../shared/self-look.js';
@@ -40,6 +40,8 @@ export function placeOnVessel(room, { x = 0, y = 0, heading = 0, ride = null } =
   room.bearing = heading + V.face;
   room.box = roomBounds(room.L, room.M, room.gx, room.gy);
   room.panes = roomPanes(room.L.spec, room.L, room.M);
+  room.outWalls = roomOutWalls(room.L.spec, room.L, room.M);
+  room.doorQuads = roomDoorQuads(room.L.spec, room.L, room.M);
   return room;
 }
 // A room's openings onto a rink (`kind: 'open'` panes, which the mesh leaves as holes: gl/room-mesh.js), as two triangles
@@ -72,7 +74,10 @@ const tintOf = (key, seed) => {
 // worker (Node, the gates, a GLASS painted inside a worker) it's built on the spot, as before.
 // The meshes are kept here by room and lamp, not on the room: the room objects are made again from every push.
 // and a lift's doors, a car's (`liftDoors`) and a landing's (`landDoors`), lifted out to slide (`liftDoors()` below)
-const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors'];
+// and its panes ('glass'), for the shutters and blinds a control panel lowers over them (gl/interiors.js draws a room's
+// glass only under those): left out, the panel printed its line and nothing came down (2026-12-07)
+// (`bent`: a balcony rail's panes, which gl/interiors.js draws bending what's behind them, gl/room-bent.js)
+const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent'];
 // and a clone vat hall's (gl/room-decor.js `vat` and `gantry`): its glass, its vats and its gantries, for the vats' fluid,
 // machines and sleepers drawn in GLASS as on the Stage (gl/interiors.js, one-world phase F)
 const VAT_FIELDS = [...MESH_FIELDS, 'glass', 'vats', 'gantries'];
@@ -119,6 +124,12 @@ async function picAhead(key, seed) {
   } catch (e) { console.warn('[interiors] a material would not paint:', key, e?.message); }
   finally { picWaiting.delete(k); }
 }
+// ⚠ A GPU crash blanks these. The worker's bitmaps are GPU-backed in Chrome, so after a context loss they upload as
+// empty pictures and every wall in the rebuilt scene is flat black. Drop them all and paint again (2026-12-07).
+if (typeof window !== 'undefined') window.addEventListener?.('gl:lost', () => {
+  for (const s of pics.values()) { try { s?.close?.(); } catch { /* already gone */ } }
+  pics.clear();
+});
 // What a textured part hands the layer: the picture's key, and the picture when it's here (null while it's painted)
 function picOf(key, seed) {
   if (!INTERIOR_LIGHT.tex) return null;
@@ -200,7 +211,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
     // the server lays a room out itself (plugins/roomstage buildingRoomsNear); the Modelshop sends the rows
     const pieces = r.pieces || layRows(r.rows || [], r.spec, { finish: r.spec.finish, ...(itemOf ? { itemOf } : {}) }).pieces;
     const L = roomLayout(r.spec, pieces), M = roomToGlass(L, origin, bearing, Number(r.frame.floor) || 0);
-    const seed = hashOf(r.zone), on = !!lampOn(r.zone), dr = !!drawn(r.zone), bk = (r.key || r.zone) + '|' + (on ? 1 : 0) + '|' + seed + (r.ver ? '|v' + r.ver : '') + (dr ? '|d' : '');
+    const seed = hashOf(r.zone), on = !!lampOn(r.zone), dr = !!drawn(r.zone), bk = (r.key || r.zone) + '|' + (on ? 1 : 0) + '|' + seed + '|p' + hashOf(JSON.stringify(pieces)) + (dr ? '|d' : '');
     const old = was?.get(r.key || r.zone)?.baseKey?.() || null;
     // (all but the street door's own, which glass/street-doors.js draws and swings: gl/room-mesh.js `shown`)
     // `doorsIn`: the street's glass doors stay in the room's batches, drawn shut. GLASS moves nothing in them, and
@@ -230,6 +241,8 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       place: !!data.place,
       box: roomBounds(L, M, data.tile.x, data.tile.y),
       panes: roomPanes(r.spec, L, M),
+      outWalls: roomOutWalls(L.spec || r.spec, L, M),
+      doorQuads: roomDoorQuads(L.spec || r.spec, L, M),
       // a room's own dimmer (flags.room.dim: a cell lit by its high windows, a vat hall by its vats) as the Stage has it
       dayK: Number.isFinite(r.spec?.daylight) ? r.spec.daylight : 1,
       // how far up its dimmer is (0.1 to 1), 0 with the lights off: the lamps' strength goes as its square, as on the Stage
@@ -302,6 +315,8 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       // a vat hall's vats and gantries in the room's frame, once its whole mesh is built (null in any other room)
       vatsNow: () => (vatRoom ? built.get(cur())?.vats || null : null),
       gantriesNow: () => (vatRoom ? built.get(cur())?.gantries || [] : []),
+      // a balcony rail's panes in the room's frame, once its whole mesh is built (gl/room-bent.js)
+      bentNow: r.spec?.balcony ? () => built.get(cur())?.bent || null : null,
       // a room with no shell (spec.void): what gl/room-void.js draws round it, in the room's frame, once its mesh is built
       voidNow: r.spec?.void ? () => { const v = built.get(cur())?.voidRoom || null, k = v ? doorOpen(r.spec) : 1; return !v || k >= 1 ? v : { ...v, door: k }; } : null,
       // the room as seen from its street door, if it has one and there's a picture of it (lobby-still.js)
@@ -313,7 +328,9 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         let m = built.get(k);
         if (!m) keep(k, (m = buildRoom(k === bk ? L : hid && k === hid.bk ? roomLayout(r.spec, hid.pieces) : L, hid && k === hid.bk ? hid.opts : opts)));
         // a vat hall's glass is drawn after the fluid (`glass`), less each vat's own static fill while the fluid layer runs (`cut`)
-        const glass = vatRoom && m.glass?.n ? [{ batch: m.glass, glass: true, cut: (m.vats || []).map((v) => v.glass).filter((g) => g && g[1] > 0) }] : [];
+        // every other room's panes go too, for the shutters and blinds (gl/interiors.js draws glass parts only under them,
+        // so bare glass still shows the view): without them a panel's shutters printed their line and nothing came down
+        const glass = !m.glass?.n ? [] : vatRoom ? [{ batch: m.glass, glass: true, cut: (m.vats || []).map((v) => v.glass).filter((g) => g && g[1] > 0) }] : [{ batch: m.glass, glass: true }];
         return [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed) })), ...glass];
       },
     });

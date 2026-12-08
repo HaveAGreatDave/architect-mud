@@ -8,13 +8,10 @@
  * something that reads as the same machine still booting, so the sequence goes
  * Render's page → our POST → the login box, and only the middle one is ours.
  *
- * ⚠ That is why this screen borrows the host page's LAYOUT rather than only its
- * palette: brand mark top-left, a timestamped log with the newest line bright
- * and the history dimmed, a dashed plate carrying the wordmark, a faded grid
- * and a colour mosaic off to the right, and a footer with one thing to click
- * and one thing to read. A player who just watched the host count its way to
- * "APPLICATION LOADING" should not be able to name the moment the page changed.
- * The words are ours and the machine is ours; the shape is deliberately theirs.
+ * The machine is a Commodore 64 in the theme's colours, the same reading as the
+ * login terminal and the GLASS veil: the power-on header, READY., a LOAD typed
+ * at the cursor, the border striped while the drive reads, and the POST lines
+ * printing under it. It ends on READY. and RUN, and the login box is what runs.
  *
  * Two lengths, and the server decides which:
  *
@@ -96,10 +93,12 @@ const rung = () => {
 const n = (x) => Number(x).toLocaleString('en-US');
 
 const COLD_LINES = [
-	{ t: 240, text: 'INCOMING SESSION. CONSCIOUSNESS NOT YET BOUND' },
-	{ t: 300, text: (c) => c.uptime < Infinity ? `SUBSTRATE WAKING. HOST AWAKE ${Math.round(c.uptime)}S` : 'SUBSTRATE WAKING' },
-	{ t: 280, banner: true },
-	{ t: 300, text: 'POWER-ON SELF TEST' },
+	{ t: 0, banner: true },
+	{ t: 420, text: 'READY.' },
+	{ t: 380, type: 'LOAD"ARCHITECT",8,1' },
+	{ t: 200, text: 'SEARCHING FOR ARCHITECT' },
+	{ t: 420, text: (c) => c.uptime < Infinity ? `SUBSTRATE WAKING. HOST AWAKE ${Math.round(c.uptime)}S` : 'SUBSTRATE WAKING' },
+	{ t: 300, text: 'LOADING', stripes: true },
 	{ t: 380, text: 'WETWARE BUFFER', count: memKB, unit: 'KB' },
 	{ t: 240, text: () => `COPROCESSOR LATTICE. ${threads()} THREADS ONLINE` },
 	{ t: 260, text: () => preloaded() ? `THOMAS KERNEL. ${n(preloaded())} MODULES MOUNTED` : 'THOMAS KERNEL MOUNTED' },
@@ -108,19 +107,21 @@ const COLD_LINES = [
 	{ t: 240, text: () => `ORACLE LEXICON. ${lexicon()}` },
 	{ t: 230, text: 'GLASS RENDERER. HELD UNTIL YOU LOOK' },
 	{ t: 220, text: () => `DISPLAY RUNG. ${rung()}` },
-	{ t: 320, text: 'UPLINK HANDSHAKE' },
+	{ t: 320, text: 'UPLINK HANDSHAKE', stripes: false },
 ];
 
 // Warm. The same machine saying less: header, memory, the kernel, one line for
 // the voice and sound, then the uplink. The plate is up from the first frame
 // rather than revealed; a wordmark that's gone inside a second is a flash.
 const QUICK_LINES = [
-	{ t: 110, banner: true },
-	{ t: 140, text: 'SESSION DETECTED' },
-	{ t: 260, text: 'WETWARE BUFFER', count: memKB, unit: 'KB', fast: true },
-	{ t: 200, text: () => preloaded() ? `THOMAS KERNEL. ${n(preloaded())} MODULES, ${n(pulledKB())} KB` : 'THOMAS KERNEL MOUNTED' },
-	{ t: 220, text: () => `SIREN ${voicePool() || 'STANDBY'}${voicePool() ? ' VOICES' : ''}. ORACLE ${window.CMUDICT ? 'INDEXED' : 'STREAMING'}` },
-	{ t: 280, text: 'UPLINK ESTABLISHED' },
+	{ t: 0, banner: true },
+	{ t: 100, text: 'READY.' },
+	{ t: 80, type: 'LOAD"ARCHITECT",8,1', fast: true },
+	{ t: 80, text: 'SESSION DETECTED. LOADING', stripes: true },
+	{ t: 140, text: 'WETWARE BUFFER', count: memKB, unit: 'KB', fast: true },
+	{ t: 120, text: () => preloaded() ? `THOMAS KERNEL. ${n(preloaded())} MODULES, ${n(pulledKB())} KB` : 'THOMAS KERNEL MOUNTED' },
+	{ t: 120, text: () => `SIREN ${voicePool() || 'STANDBY'}${voicePool() ? ' VOICES' : ''}. ORACLE ${window.CMUDICT ? 'INDEXED' : 'STREAMING'}` },
+	{ t: 160, text: 'UPLINK ESTABLISHED', stripes: false },
 ];
 
 // The one line with a voice in it, held back until the socket is actually open
@@ -183,12 +184,26 @@ async function serverHealth() {
 	}
 }
 
-/** Wall clock, HH:MM:SS. Real time, not a counter — a log that lies about when
- *  it happened is the one detail that would give the whole thing away. */
-function stamp() {
-	const d = new Date();
-	const p = (n) => String(n).padStart(2, '0');
-	return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+/** Type a line at the cursor a key at a time, as somebody at the keyboard would. */
+function typeOut(body, text, ms) {
+	return new Promise((resolve) => {
+		const caret = body.querySelector('.boot-caret');
+		let i = 0;
+		const tick = setInterval(() => {
+			if (_done) { clearInterval(tick); return resolve(); }
+			i++;
+			body.textContent = text.slice(0, i);
+			if (caret) body.appendChild(caret);
+			if (i >= text.length) { clearInterval(tick); resolve(); }
+		}, ms);
+		_intervals.push(tick);
+	});
+}
+
+/** The border's loading stripes, on while the drive reads. */
+function stripes(overlay, on) {
+	if (on) overlay.classList.add('boot-loading');
+	else overlay.classList.remove('boot-loading');
 }
 
 /**
@@ -202,16 +217,10 @@ function emit(host, text, caret) {
 	host.querySelectorAll('.boot-line.boot-now').forEach((n) => n.classList.remove('boot-now'));
 	const row = document.createElement('div');
 	row.className = 'boot-line boot-now';
-	const ts = document.createElement('span');
-	ts.className = 'boot-ts';
-	ts.textContent = stamp();
 	const body = document.createElement('span');
 	body.className = 'boot-txt';
-	// The trailing ellipsis is the host page's own punctuation and it is doing
-	// real work: it says the machine has not finished with this step, which is
-	// exactly what a blank pause after a line fails to say.
-	body.textContent = text ? `${text} ...` : '';
-	row.append(ts, body);
+	body.textContent = text || '';
+	row.append(body);
 	host.appendChild(row);
 	if (caret) body.appendChild(caret);
 	return body;
@@ -239,9 +248,9 @@ function countUp(body, label, total, unit, ms) {
 			// Round to a 1024 boundary so the digits move like a memory check
 			// and not like a progress percentage.
 			const at = Math.floor((total * p) / 1024) * 1024;
-			write(`${label} TEST : ${String(at).padStart(9, ' ')} ${unit} ...`);
+			write(`${label} TEST : ${String(at).padStart(9, ' ')} ${unit}`);
 			if (p >= 1) {
-				write(`${label} TEST : ${String(total).padStart(9, ' ')} ${unit}  OK ...`);
+				write(`${label} TEST : ${String(total).padStart(9, ' ')} ${unit}  OK`);
 				clearInterval(tick);
 				return resolve();
 			}
@@ -266,6 +275,12 @@ function revealBanner(overlay, host) {
 	if (!banner) return;
 	host.appendChild(banner);
 	banner.classList.add('on');
+	// The bytes free are the device's memory, as the POST's count is.
+	const bytes = banner.querySelector('.boot-bytes');
+	if (bytes) {
+		const kb = memKB();
+		bytes.textContent = `${kb >= 1048576 ? Math.round(kb / 1048576) + 'G' : Math.round(kb / 1024) + 'M'} RAM SYSTEM  ${n(kb * 1024 - 25601)} BASIC BYTES FREE`;
+	}
 }
 
 /** Flip the footer from waiting to done. The host page's own footer never
@@ -292,9 +307,17 @@ async function play(overlay, host, lines, caret, ctx) {
 		let text;
 		try { text = typeof line.text === 'function' ? line.text(ctx) : line.text; }
 		catch { text = ''; }
+		if (line.type) {
+			const body = emit(host, '', caret);
+			body.parentNode?.classList?.add('boot-typed');
+			await typeOut(body, line.type, line.fast ? 12 : 70);
+			host.scrollTop = host.scrollHeight;
+			continue;
+		}
 		const total = typeof line.count === 'function' ? line.count() : line.count;
 		const body = emit(host, total ? '' : text, caret);
-		if (total) await countUp(body, text, total, line.unit, line.fast ? 620 : 900);
+		if (line.stripes !== undefined) stripes(overlay, line.stripes);
+		if (total) await countUp(body, text, total, line.unit, line.fast ? 400 : 900);
 		host.scrollTop = host.scrollHeight;
 	}
 }
@@ -385,11 +408,17 @@ export async function runBootScreen() {
 		// supposed to be the quick one.
 		await finishWhenReady();
 		if (_done) return;
-		emit(host, readyLine(ctx), caret);
-		setStatus(overlay, 'UPLINK ESTABLISHED', true);
-		await new Promise((r) => later(520, r));
-	} else {
-		setStatus(overlay, 'UPLINK ESTABLISHED', true);
+		emit(host, readyLine(ctx), caret).parentNode?.classList?.add('boot-hi');
 	}
+	setStatus(overlay, 'UPLINK ESTABLISHED', true);
+	await new Promise((r) => later(cold ? 260 : 80, r));
+	if (_done) return;
+	emit(host, 'READY.', caret);
+	await new Promise((r) => later(cold ? 220 : 80, r));
+	if (_done) return;
+	const run = emit(host, '', caret);
+	run.parentNode?.classList?.add('boot-typed');
+	await typeOut(run, 'RUN', cold ? 90 : 40);
+	await new Promise((r) => later(cold ? 360 : 120, r));
 	finish(overlay);
 }

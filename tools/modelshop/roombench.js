@@ -16,7 +16,7 @@
 // That's the point of comparing: it's off the page in the game too.
 // ⚠ RUN EACH ON A FRESH PAGE, warm (the bench paints a circle untimed first). A page that has run a
 // dozen benches drifts slower; compare runs from the same machine only.
-import { paintWindshield, RENDER_TUNE, setWindshieldProfiler, perfSnapshot } from '/client/game/js/panels/windshield.js';
+import { paintWindshield, RENDER_TUNE, setWindshieldProfiler, perfSnapshot, apertureLast, apertureWhy } from '/client/game/js/panels/windshield.js';
 import { glLastFrame } from '/client/game/js/panels/gl/install.js';
 import { liteReady } from '/client/game/js/panels/gl/lite.js';
 import { glPassTimer, glPassTimes } from '/client/game/js/panels/gl/context.js';
@@ -290,6 +290,7 @@ export async function benchWalkIn(opts = {}) {
   for (const k of one) for (const t of joins(byKey.get(k))) here.add(t);
   const outsideView = { ...base, interiorInside: false, roomCut: null, roofed: false, interiorFloorZ: null, interiorHome: null, interiorHere: null, streetDoors: [{ ...d, open: 1 }] };
   const insideView = { ...base, interiorInside: true, roofed: true, interiorFloorZ: room.M[14], interiorHome: gx + ',' + gy, interiorHere: here, streetDoors: [{ ...d, open: 1 }] };
+  if (opts.keepViews) globalThis.__walkViews = { insideView, outsideView, room };
   const len = Math.hypot(inX - ox, inY - oy), n = Math.max(2, Math.ceil(len / step));
   const frames = [];
   for (let i = 0; i <= n; i++) {
@@ -298,6 +299,8 @@ export async function benchWalkIn(opts = {}) {
   }
   const cross = frames.findIndex((q) => q.side === 'inside');
   for (let i = 1; i <= turn; i++) frames.push({ side: 'turn', v: { ...insideView, freeCam: { ...base.freeCam, x: inX, y: inY, z, yaw: (yaw + i * 360 / turn) % 360 } } });
+  // the same circle turned on the pavement outside the door, the street on foot's own cost to set the turn inside against
+  for (let i = 1; i <= turn; i++) frames.push({ side: 'turnOut', v: { ...outsideView, freeCam: { ...base.freeCam, x: ox, y: oy, z, yaw: (yaw + i * 360 / turn) % 360 } } });
   const was = { gl: RENDER_TUNE.gl, fl: RENDER_TUNE.glFloor, lite: RENDER_TUNE.glassLite, res: RENDER_TUNE.resFloor, ds: RENDER_TUNE.perfDS };
   RENDER_TUNE.gl = 1; RENDER_TUNE.glFloor = 1; RENDER_TUNE.glassLite = lite; RENDER_TUNE.resFloor = 1; RENDER_TUNE.perfDS = 0;
   try {
@@ -311,13 +314,37 @@ export async function benchWalkIn(opts = {}) {
     }
     const gl = (glLastFrame() || {}).canvas?.getContext('webgl2');
     const cpu = [], sync = [];
-    for (const q of frames) { const a = performance.now(); paintWindshield(cap.id, q.v); const b = performance.now(); settle(gl); cpu.push(b - a); sync.push(performance.now() - a); }
-    const part = (side) => { const ix = frames.map((q, i) => (q.side === side ? i : -1)).filter((i) => i >= 0); return { frames: ix.length, cpu: spread(ix.map((i) => cpu[i])), sync: spread(ix.map((i) => sync[i])) }; };
-    const res = { outside: part('outside'), inside: part('inside'), turn: part('turn') };
+    for (const q of frames) { const a = performance.now(); paintWindshield(cap.id, q.v); const b = performance.now(); settle(gl); cpu.push(b - a); sync.push(performance.now() - a); q.blind = !!apertureLast()?.blind; }
+    // `profile: true`: each part painted again under the profiler, its phases and items per frame
+    const prof = {};
+    if (opts.profile) for (const side of ['outside', 'inside', 'turn', 'turnOut']) {
+      const fs = frames.filter((q) => q.side === side);
+      if (!fs.length) continue;
+      setWindshieldProfiler(true, { arms: true });
+      for (const q of fs) paintWindshield(cap.id, q.v);
+      const snap = perfSnapshot();
+      setWindshieldProfiler(false);
+      const per = (x) => +(x / fs.length).toFixed(3);
+      paintWindshield(cap.id, fs[fs.length >> 1].v);
+      const ap = apertureLast();
+      prof[side] = {
+        aperture: ap ? { ways: ap.ws.length, deg: +ap.ws.reduce((t, w) => t + w[1] * 2 * 180 / Math.PI, 0).toFixed(1) } : apertureWhy(),
+        phases: Object.fromEntries(Object.keys(snap.t).map((k) => [k, per(snap.t[k])]).sort((x, y) => y[1] - x[1]).slice(0, 20)),
+        counts: Object.fromEntries(Object.entries(snap.n || {}).map(([k, c]) => [k, per(c)]).sort((x, y) => y[1] - x[1]).slice(0, 15)),
+        items: Object.fromEntries(Object.entries(snap.arm || {}).map(([k, a]) => [k, per(a.ms || 0)]).sort((x, y) => y[1] - x[1]).slice(0, 12)),
+      };
+    }
+    const part = (side) => { const ix = frames.map((q, i) => (q.side === side ? i : -1)).filter((i) => i >= 0); return { frames: ix.length, cpu: spread(ix.map((i) => cpu[i])), sync: spread(ix.map((i) => sync[i])), ...(prof[side] ? { prof: prof[side] } : {}) }; };
+    const res = { outside: part('outside'), inside: part('inside'), turn: part('turn'), turnOut: part('turnOut') };
+    // the turn inside split by whether any way out was in view (windshield.js apertureBlind)
+    for (const [k, want] of [['turnBlind', true], ['turnSeeing', false]]) {
+      const ix = frames.map((q, i) => (q.side === 'turn' && q.blind === want ? i : -1)).filter((i) => i >= 0);
+      res[k] = { frames: ix.length, cpu: spread(ix.map((i) => cpu[i])), sync: spread(ix.map((i) => sync[i])) };
+    }
     const near = cross > 0 ? sync.slice(Math.max(0, cross - seamN), cross + seamN) : [];
     const seam = near.length ? { worst: +Math.max(...near).toFixed(2), outsideP50: res.outside.sync?.p50 ?? null, frame: cross } : null;
     const outR = { zone, W, H, lite: lite > 0 ? (liteOk ? 'ready' : 'timed out') : 'off', rooms: rooms.length, boxes: rooms.filter((r) => r.meshReady && !r.meshReady()).length, door: { kind: d.kind, plane: d.plane, cx }, ...res, seam };
-    console.table(['outside', 'inside', 'turn'].map((k) => ({ part: k, frames: res[k].frames, cpu50: res[k].cpu?.p50, cpu95: res[k].cpu?.p95, sync50: res[k].sync?.p50, sync95: res[k].sync?.p95, syncMax: res[k].sync?.max })));
+    console.table(['outside', 'inside', 'turn', 'turnBlind', 'turnSeeing', 'turnOut'].map((k) => ({ part: k, frames: res[k].frames, cpu50: res[k].cpu?.p50, cpu95: res[k].cpu?.p95, sync50: res[k].sync?.p50, sync95: res[k].sync?.p95, syncMax: res[k].sync?.max })));
     if (seam) console.log('__benchWalkIn seam: worst ' + seam.worst + ' ms within ' + seamN + ' frames of the door, outside median ' + seam.outsideP50);
     return outR;
   } finally {

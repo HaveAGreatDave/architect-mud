@@ -1391,6 +1391,62 @@ export const FIELD = {
    [ 0.05, 4,
     -10.9 ] ]
  },
+ "studio_clap_small": {
+  "id": "smp_field_studio_clap_small",
+  "kind": "shot",
+  "dur": 4.075,
+  "slices": [
+   [ 0.05, 4,
+    -16.5 ] ]
+ },
+ "studio_clap_medium": {
+  "id": "smp_field_studio_clap_medium",
+  "kind": "shot",
+  "dur": 4.075,
+  "slices": [
+   [ 0.05, 4,
+    -18.5 ] ]
+ },
+ "studio_applause": {
+  "id": "smp_field_studio_applause",
+  "kind": "shot",
+  "dur": 5.068,
+  "slices": [
+   [ 0.05, 5,
+    -17.9 ] ]
+ },
+ "studio_applause_cheer": {
+  "id": "smp_field_studio_applause_cheer",
+  "kind": "shot",
+  "dur": 5.068,
+  "slices": [
+   [ 0.05, 5,
+    -16.5 ] ]
+ },
+ "studio_cheer": {
+  "id": "smp_field_studio_cheer",
+  "kind": "shot",
+  "dur": 4.075,
+  "slices": [
+   [ 0.05, 4,
+    -10.4 ] ]
+ },
+ "studio_roar": {
+  "id": "smp_field_studio_roar",
+  "kind": "shot",
+  "dur": 5.068,
+  "slices": [
+   [ 0.05, 5,
+    -11.3 ] ]
+ },
+ "studio_roar_big": {
+  "id": "smp_field_studio_roar_big",
+  "kind": "shot",
+  "dur": 5.068,
+  "slices": [
+   [ 0.05, 5,
+    -11.7 ] ]
+ },
  "spark_weld": {
   "id": "smp_field_spark_weld",
   "kind": "calls",

@@ -5,7 +5,7 @@
 @anchor "Brick Hardline"
 @anchor "Chastity Vale"
 @reporter "Ronnie Vasquez"
-@reporter "Dallas Cru"
+@reporter "Grant Whitlock"
 @meteorologist "Skip Vandermeer"
 @announcer "The Voice of Raptor"
 @length 200
@@ -14,7 +14,11 @@
 
 # =============================================================================
 # RAPTOR NEWS NETWORK — a Fox-News-parody nightly bulletin for the Coldwater Basin.
-# There is no game state to read: the news runner pulls the SAME dynamic stories the
+# Brick Hardline is a blowhard opinion host: the Memo, the talking over guests, the
+# cut mic. The network is bigoted about mutants, mostly in dog whistles ("above
+# ground", "heritage", "normal"), sometimes out loud, and the show is the joke.
+# Real game state: the Fury Desk reads the unrest sim (unrest.newsDesk) and the
+# weather desk reads the forecast; everything else is invented. The news runner pulls the SAME dynamic stories the
 # tablet's News app shows (via the news generator) and reads them out through the
 # anchors and field reporters below — one random line per matching pool, {tokens}
 # filled from each story and the show's cast. A fresh bulletin re-rolls as the world's
@@ -304,6 +308,9 @@ Back to the studio. {anchor}, tell the desk I want the good assignment next time
 
 # --- Pundit "hot take" (for stories that don't get a field reporter) ----------
 ::lines pundit.take
+Brick, I'll say what the other networks won't. Look at who lives downhill of this story.
+I'm told I can't say "those people" any more. So I'll say "people who'd rather not be counted". Same thing.
+You know what fixes this? A good, honest census. With a lamp. Held close.
 Here's my take, and I am always right: this is precisely what happens when you let the Undermarket vote.
 Let me be blunt, because Raptor News pays me to be blunt: someone is to blame, and it is probably you.
 Frankly, the real victim here is property values. When will the Machine finally think of the property values?
@@ -331,6 +338,10 @@ And nobody, nobody, is talking about the real story here, except me, right now, 
 
 # --- Anchor reaction / editorial spin -----------------------------------------
 ::lines anchor.reaction
+Some neighbourhoods have values. Some neighbourhoods have drains. I'm just describing a map.
+And of course nobody will ask where these people came from. Or how far down.
+I'm not saying it's them. I never say it's them. You say it's them, at home, and I nod.
+Funny how it's always the same part of town, isn't it? Funny how it's always the low part.
 Unbelievable. And you will not hear this anywhere else, because everywhere else has standards.
 Now, the other networks will tell you to "stay calm." Raptor News tells you the truth: do not.
 I'm not saying it's the end of civilization. I'm a journalist. I'm merely implying it, heavily, for ratings.
@@ -428,6 +439,460 @@ Next: {headline}. Somebody's whole year, summarized by me, badly.
 Also: {headline}. We have a reporter on it. We have a reporter near it. We have a reporter.
 {headline}. That one's going to matter in about six weeks. Remember where you heard it.
 And: {headline}. Statement pending. Statement will not arrive.
+::endlines
+
+# =============================================================================
+# BRICK'S MEMO: the opinion piece before the news. Brick Hardline is a blowhard
+# moralist host: he calls himself a plain-spoken working man, he talks over
+# everyone, he's always "looking out for you", and he never once admits he was
+# wrong. Two memo points are drawn per bulletin.
+# =============================================================================
+::lines memo.open
+I'm Brick Hardline, and tonight's Hardline Memo is short, because the truth doesn't need a lot of words. It needs volume.
+Good evening. Brick Hardline. Before the news, the Memo, and I want you to listen, because nobody else in this city will say it.
+The Hardline Memo. Tonight: who's looking out for you? I'll tell you who. It's me. It's always been me.
+Brick Hardline here. Let's get one thing straight before we start. This is the Fury Zone. Nobody spins in here but me.
+Time for the Memo. I've been doing this a long time and I've never been wrong on the air. Off the air, that's between me and my lawyers.
+The Hardline Memo. I grew up on the west side with nothing, and I mean nothing, so don't let anybody tell you Brick doesn't understand the working man.
+Here's the Memo, and if you don't like it, change the channel. You won't. Nobody does.
+Brick Hardline. The Memo tonight is about common sense, which in this city is now an endangered species. Like decent coffee.
+Good evening. Tonight's lead is "{headline}", and before we touch it I've got a Memo, because the facts can wait. The facts aren't going anywhere.
+Brick Hardline, the Hardline Memo. Let's be honest with each other. I'm going to be honest. You're going to agree.
+::endlines
+
+::lines memo.point
+Point one. The decent folks of this Basin work hard, pay their dues, and keep their families above ground. Above ground. Remember that phrase.
+Point. Every week I get letters from you asking, Brick, who are these new faces on my street? And I say, I don't know, but I've got a feeling they didn't come down the highway.
+Point. I'm not against anybody. I'm for something. I'm for normal. Normal people, normal skin, normal number of fingers. Is that a crime now?
+Point. The Municipal Safety folks do a hard job, and if they want to check your papers, show them your papers. If you've got nothing to hide, you've got nothing to grow.
+Point. I'm told I'm not allowed to talk about what lives under this city. Well, I'm talking about it. Sue me. Many have.
+Point. They want you to call it the Under. Fine. I call it what it is. A neighbourhood that never filled out a single form.
+Point. The so-called experts say crime's down. Down where? Down below? Because that's where it's coming from, folks.
+Point. A family on the south end told my producers they're afraid to let their kids play outside. I believe them. I didn't check, but I believe them.
+Point. I've got nothing against people who are different. I'm just saying different should stay where it was different, and not where I buy groceries.
+Point. The Machine runs this city, and the Machine is a lot of things, but it was never sloppy about who it let in. Somebody got sloppy. I want names.
+Point. Heritage. The Basin was poured by people who looked like you. I'm not saying anything else. I don't have to.
+Point. Every civilisation in history fell the same way. Too soft at the borders, too soft at the bottom. I read that somewhere. Doesn't matter where.
+Point. You hear about the "mutation rights" crowd? Rights. For a mutation. Next they'll want the vote for mould.
+Point. I'm a reasonable man. I'll talk to anybody. But some people, you look at them, and you know the conversation's going to end with a tetanus shot.
+Point. The working man doesn't get a parade. The working man doesn't get a hotline. But the Wildblood, they get a whole wing at the clinic. Ask yourself why.
+Point. Your rent went up. Your wages didn't. I'm not saying it's connected to who's moving in. I'm asking.
+::endlines
+
+::lines memo.close
+That's the Memo. If you disagree, you're welcome to, on your own network.
+And that's the Memo. Not my opinion. Common sense, which these days makes it my opinion.
+That's the Hardline Memo. Now, the news, which agrees with me.
+The Memo. Write in. I read every letter. My assistant reads every letter. Someone reads them.
+That's the Memo. Nobody else will say it. That's why you watch.
+There's your Memo. I'm not angry. This is just my face.
+::endlines
+
+# =============================================================================
+# THE FURY DESK: real trouble from the unrest sim, read beside a made-up scare.
+# The server fills it from `unrest.newsDesk`: the incidents staged right now and
+# the parts of town running hot, as {place} ("the north end") and, for a staged
+# incident, {incident} (its own name). Never a number, never a district: the show
+# knows where it's bad the way a viewer does, by direction.
+# Pools pick most specific first: fury.real.<incident id>, then <driver>
+# (incursion = the Wildblood, vendetta = the Null), then <writes> (grip = the
+# authority squeezing, heat = the street pushing back).
+# =============================================================================
+::lines fury.lead
+Now, the Fury Desk. What's really happening out there, and what they don't want you to know.
+Time for the Fury Desk, the segment the Municipal Safety switchboard calls "unhelpful". Thank you.
+The Fury Desk. I've got reports from my people on the ground, and some of them are even true.
+The Fury Desk, where we tell you what's coming before it comes up through your floor.
+Let's go to the Fury Desk. Lock the door if you haven't. I'll wait. I won't wait.
+The Fury Desk tonight. Some of this is confirmed. Some of it is a feeling. Both are news.
+::endlines
+
+::lines fury.quiet
+Quiet tonight, they tell me. Quiet. You know what quiet is? Quiet is the sound of something planning.
+Municipal Safety says nothing happened today. Nothing they'll admit to, anyway.
+My sources say it's calm out there. I don't trust calm. Calm has never paid me a cent.
+No incidents tonight, which means one of two things. Either they've stopped, or they've gotten better at it.
+::endlines
+
+# --- Real: the Wildblood came up (incursion) -----------------------------------
+::lines fury.real.incursion
+This one's real, folks. Tonight in {place}, they came up out of the ground. I've been saying it. Nobody listened.
+Confirmed reports of an incursion in {place}. Things moving along the backs of buildings, fast and low. You know who. I know who.
+Breaking at the Fury Desk: residents in {place} report something came over the rooftops and nobody's seen it since. I'll say it. The Wildblood.
+Tonight in {place}, the people from downstairs paid a visit. And they didn't knock, because they don't have hands for it. Some of them.
+Real trouble in {place}. Doors barred, streets empty. That's what it looks like when the Under comes to call.
+Let me read this carefully, because it's real. An incursion, {place}, tonight. Stay inside. And when the do-gooders tell you it's a "community" down there, remember tonight.
+::endlines
+
+::lines fury.spin.incursion
+And the same folks who said a wall would fix it will tell you this was "isolated". Isolated. They've got a whole city down there.
+I'm not saying they're animals. I'm saying they're not not animals.
+You know what they call themselves? Wildblood. They named themselves after the problem.
+The Wall cost you a fortune and they came up from under it. Who signed off on a wall with no floor?
+Now somebody at City Hall will want to "understand their grievances." Their grievance is that you have a roof.
+Look, I've met some of them. Nice enough. Lovely teeth. Too many, but lovely.
+They were here first, the professors say. So was the plague, professor.
+::endlines
+
+# --- Real: the Null (vendetta) --------------------------------------------------
+::lines fury.real.vendetta
+Real report tonight from {place}. Machines stripped, chrome torn out of a wall, and nobody saw a thing. The Null again.
+In {place} tonight, somebody went through the street fixtures like a tax inspector. The Null. Anti-machine fanatics. In a machine city.
+Confirmed: {place}, tonight, the Null at work. They don't want the street. They want what's bolted to it. Including, maybe, you.
+Vandalism of the Machine's own hardware in {place}. Who does that? I'll tell you who. People who think they're too pure for a power socket.
+::endlines
+
+::lines fury.spin.vendetta
+These people want to go back to candles. Fine. Go back to them somewhere else.
+You know who doesn't attack the Machine? Patriots. Write that down.
+The Null say they're "free". Free of what? Showers?
+I'll say this about the mutants: at least they don't wreck the streetlights. Not on purpose. They just find them confusing.
+::endlines
+
+# --- Real: the authority squeezing (grip) --------------------------------------
+::lines fury.real.grip
+In {place} tonight, Municipal Safety has stepped up checks. Checkpoints, identity sweeps. Good. Somebody's finally doing something.
+Reports of a lockdown in {place}. Papers out, doors shut. If you're a decent citizen, this is the best night of your week.
+There's a cordon going up in {place}, and some folks are complaining. Here's my message. If the cordon bothers you, ask yourself what side of it you're on.
+Tonight in {place}, a full compliance review. The usual suspects are upset. I don't hear the decent people complaining.
+Drones over {place} tonight. Personally I sleep better with a drone over my house. Mine has a name. Gerald.
+::endlines
+
+::lines fury.spin.grip
+And already, the bleeding hearts are on the phones. Leave Municipal Safety alone. They've got a job to do and it's you.
+If you've got nothing to hide, you've got nothing to fear. And if you've got scales, frankly, a bit to fear.
+They call it heavy-handed. I call it handed. Somebody has to hand it.
+The checkpoint folks don't check me. You know why? Because I look like what I am. A taxpayer.
+::endlines
+
+# --- Real: the street pushing back (heat) --------------------------------------
+::lines fury.real.heat
+Real trouble in {place} tonight. Fights in the street, walls tagged, shutters down. This is what happens when nobody's in charge.
+Unrest in {place}. Unrest. That's a polite word. I don't do polite.
+Reports out of {place} of a street fight, bins burning, the whole carnival. And who's behind it? Nobody will say. I'll say. Outsiders.
+They're writing on the walls in {place} again. I had my people read it. Most of it isn't even spelled right.
+Pamphlets all over {place} tonight. Agitators. You can tell an agitator. He's the one who reads.
+::endlines
+
+::lines fury.spin.heat
+This is what you get when you let the wrong element get comfortable.
+You don't see this in Halcyon Fields. Ask yourself why. Go on. I'll wait.
+Every one of these "protests" starts with somebody who doesn't belong. Every one. I haven't checked them all, but every one.
+Somebody's paying these people. And I'd bet my show it's somebody with a tail.
+::endlines
+
+# --- A cell running hot, nothing staged yet ------------------------------------
+::lines fury.hot.heat
+My people tell me {place} is a powder keg tonight. Nothing's happened. Yet. Which is when you should worry most.
+Something's brewing in {place}. You can feel it. I can feel it, and I'm in a bunker.
+::endlines
+
+::lines fury.hot.heat.flashpoint
+{place} is about to go up, folks. I'm not exaggerating. This one time, I'm not.
+Stay out of {place} tonight. I mean it. I've said that about everywhere, but tonight, I really mean {place}.
+::endlines
+
+::lines fury.hot.grip
+Word is Municipal Safety has its eye on {place}. If you live there, iron your shirt and keep your papers dry.
+Heavy presence building in {place}. Good. Show them who owns the street. Hint: not them.
+::endlines
+
+::lines fury.hot
+Things are tense in {place} tonight. Tense is how it starts.
+I'm hearing {place}. I'm not saying what I'm hearing. I'm saying {place}.
+::endlines
+
+::lines fury.spin
+And nobody in this city will say it but us.
+Mark my words. Mark them. Somebody mark them, I've got a long show.
+And the soft people will call this fear-mongering. It's not fear-mongering if you're scared.
+::endlines
+
+# --- And the one we made up ----------------------------------------------------
+::lines fury.fake
+Unconfirmed tonight: a resident of {scene} claims a sewer grate looked at her. Looked at her. We're not saying it's mutants. We're asking it.
+Reports, and by reports I mean one call, of a man in {scene} with gills under his collar who tried to buy a lot of salt. Draw your own conclusions. I've drawn mine.
+My producer heard from a guy who heard from a guy that the water in {scene} has been "tasting different". Different how? Mutant different.
+An anonymous viewer says her neighbour in {scene} hasn't blinked since spring. Hasn't blinked. Folks, that's not a neighbour. That's a lizard on a lease.
+They're teaching kids in {scene} to say "Wildblood" instead of what we all used to call them. That's not education. That's surrender.
+I'm told there's a soup kitchen in {scene} serving food to "anybody who's hungry". Anybody. No questions about how many arms they've got.
+Late word that someone in {scene} saw something big go down a drain carrying a child's bike. No child. Just the bike. Think about that.
+Somebody in {scene} reportedly rented a flat to a family that "smelled like a basement". The landlord's a hero and we'll have him on next week.
+We can't confirm this, but we also can't deny it, which in my business is a confirmation: mutants are using the tram after midnight.
+Something's eating the pigeons in {scene}. I'm not pointing fingers. They've got enough fingers.
+A dentist in {scene} says he's seeing more and more patients with "extra rows". That's a direct quote from a guy we think is a dentist.
+::endlines
+
+::lines fury.fake.spin
+Brick, I've got two kids. I don't want them anywhere near that grate.
+I'm just asking questions. That's all journalism is. Questions, with a face behind them that you trust.
+Is it true? It feels true. And in this business, feeling is what you're paying for.
+I don't want to alarm anyone. But I do want you alarmed.
+I called the city for comment and they put me on hold. That's a no.
+And if you think that's crazy, ask yourself why nobody else is covering it.
+::endlines
+
+::lines fury.out
+That's the Fury Desk. Real or not, keep your doors locked.
+And that's the Fury Desk. Some of it happened. All of it could have.
+The Fury Desk. If you see something, call us before you call anyone useful.
+::endlines
+
+# =============================================================================
+# THE PANEL: the network's bench of regulars. One is booked per bulletin.
+# Each line in cast.guest is "Name|chyron title|pool tag"; guest.take.<tag> is
+# theirs, guest.take the fallback.
+# =============================================================================
+::lines cast.guest
+Dr. Wendell Pike|Raptor security analyst|security
+Tammy Strand|former Municipal Safety officer and Raptor contributor|cop
+Reverend Chet Bloom|Raptor faith and family contributor|faith
+Gordon Ashe|host of Raptor Money Hour|money
+Kayleigh Morrow|Raptor legal analyst|legal
+Dex Fallon|author of "They Came From Below"|under
+Neil Penrose|Raptor's resident moderate|moderate
+Dr. Harriet Vance|Raptor medical contributor|medical
+::endlines
+
+::lines guest.intro
+Joining me now, {title} {guest}. {guest}, thanks for coming in.
+With me, as always, {title} {guest}. You've seen the lead. Give it to me straight.
+Let's bring in {title} {guest}. {guest}, I've been saying it all night. Am I wrong? Don't answer that.
+Here now, {guest}, {title}. Quick, because we've got a lot of fear to get through.
+{guest} is with me, {title}. {guest}, you've been warning people about this for years.
+::endlines
+
+::lines guest.push
+Hold on. Hold on. I'm going to stop you there, because you're right, but I want to say it louder.
+Let me ask you this, and I want a yes or no. Should people be scared? Yes.
+No, no. That's not good enough. My viewers deserve better than nuance.
+Okay, but here's what the folks at home want to know. Is it the mutants? Just say it.
+That's very interesting. Now say it again, but angrier.
+You're dodging. I don't let people dodge in here. Except sponsors.
+Let me be the reasonable one here for a second. No. I'm kidding. Keep going.
+::endlines
+
+::lines guest.out
+{guest}, thank you. Come back any time. You're always welcome in the Fury Zone.
+{guest}, {title}, everybody. Good stuff. Terrifying, but good.
+We have to leave it there. {guest}, I'll see you next week, if we're all still here.
+Thanks, {guest}. Folks, that's what an expert sounds like. They agree with me.
+::endlines
+
+::lines guest.take.security
+Brick, what we're seeing is a classic subterranean infiltration pattern. They don't take a street. They take a street's basements.
+I've modelled this, Brick. Under current conditions the Basin falls in nine days. I've been saying nine days for six years and I stand by it.
+Brick, the perimeter is fine. The perimeter was never the problem. The problem is everything under the perimeter, which is to say, everything.
+::endlines
+
+::lines guest.take.cop
+When I was on the force, we knew how to handle a block like that. You go in at four in the morning and you don't knock.
+Brick, the officers on the street are tired of being second-guessed. Let them check papers. Let them check gills. It's for everyone's safety.
+I'll tell you what I tell my nephew. If they look at you funny, they probably are funny. Report it.
+::endlines
+
+::lines guest.take.faith
+The family, Brick, is under attack. From all sides. And from below, which is the side scripture warned us about.
+I pray for them. I do. I pray they move.
+The Machine made us in a certain image, Brick. It didn't say anything about fins.
+::endlines
+
+::lines guest.take.money
+Brick, every credit you spend on a clinic for the Under is a credit not spent on you. That's not hate. That's arithmetic.
+Property values in any block with a reported sighting drop eleven percent. I've seen the number. I made the number, but I've seen it.
+Here's my advice to viewers. Buy gold, buy canned goods, and buy a ground-floor flat with a concrete floor. No offence to anyone.
+::endlines
+
+::lines guest.take.legal
+Legally, Brick, a mutation isn't a protected status. And if it were, I'd argue it shouldn't be. And I'd win, because they can't hold a pen.
+The law's pretty clear, Brick. If they can't show papers, they're not anyone. And you can't wrong someone who's not anyone.
+I've read the charter. It says "citizens". It doesn't say "citizens and whatever that is".
+::endlines
+
+::lines guest.take.under
+I've been down there, Brick. I've seen what they eat. I've seen what they eat it with. I won't say more on a family network.
+My book lays it out. They were here before the Basin was poured, and they've been waiting. Patiently. Wetly.
+Brick, they aren't trying to come up. They're trying to bring the up down. Think about it.
+::endlines
+
+::lines guest.take.moderate
+Brick, with respect, I think most people in the Under just want what we want. A roof, a job, a quiet...
+I think if we look at the actual reports, most of the trouble isn't coming from below at all, it's...
+I'm only saying that maybe, and I mean maybe, a clinic is cheaper than a wall...
+Look, Brick, nobody's defending the raids, but the folks in the Under aren't one thing, they're...
+::endlines
+
+::lines guest.take.medical
+As a doctor, Brick, I'd say avoid contact. Mutation isn't contagious, as far as we know. But how far do we know?
+Medically speaking, extra limbs are a sign of something. I'm not going to say what. You've seen it.
+I tell my patients, wash your hands, eat your greens, and if your neighbour starts glowing, move.
+::endlines
+
+# =============================================================================
+# THE PHONES: Basin residents ring in. A caller is a real named person of the
+# city, picked at random. Kinds: agree, crank, dissent, sympathiser.
+# =============================================================================
+::lines call.name
+Dot
+Ray
+Linda
+Gus
+Pammy
+Earl
+::endlines
+
+::lines call.lead
+Let's go to the phones. You've been calling all night. Most of you agree with me, which is how I know you're smart.
+Phones are lit up. Let's take a few. Keep it short, keep it clean, keep it on my side.
+To the phones. Remember, this is a free country, and I can hang up on anyone.
+Let's hear from the real people of the Basin. Hand-screened by my producers for authenticity.
+::endlines
+
+::lines call.take
+{caller} in {place}, you're on Raptor News.
+Let's go to {caller}, calling from {place}. Go ahead, {caller}.
+{caller}, {place}. You're in the Fury Zone.
+I've got {caller} on line two, from {place}. Talk to me.
+::endlines
+
+::lines call.open.agree
+Brick, I just want to say thank you. You're the only one who tells it like it is.
+Hi Brick, long time listener. There's a grate outside my building and it hums at night. I'm not saying anything. I'm just saying it hums.
+Brick, I saw one on the tram. It was reading a book. Since when do they read?
+Brick, I've got a nephew in Municipal Safety, and he says it's ten times worse than you say. And you say it's pretty bad.
+Brick, my daughter's dating a boy from the south end and he won't take off his gloves at dinner. What do I do?
+I just want to say, you're right about everything, and my husband says you're right about everything, and he's never right about anything.
+Brick, they opened a clinic three doors down and now the whole street smells like wet dog. I'm not saying who goes in there.
+::endlines
+
+::lines call.reply.agree
+{caller}, you're a patriot. Lock the door, and call us again.
+Thank you, {caller}. That's the kind of common sense this city's lost.
+{caller}, if your daughter wants a future, she wants one above ground. That's all I'll say.
+See, folks? That's {place}. Real people. Real concern. Real hum.
+{caller}, I love you. Not in a weird way. In a Raptor way.
+::endlines
+
+::lines call.open.crank
+Brick, I've been saying it for years, the pigeons are drones. The Machine's pigeons. And now there's fewer of them. Who's eating them?
+Brick, I've built a bunker in my bath. Is that enough? I can't wash.
+Brick, I think my landlord's a mutant. He's never seen in daylight and he collects the rent with a hook. Is that one of theirs?
+Hi Brick, I don't have a question, I just wanted to hear myself on the television.
+Brick, I've counted my fingers every night this week, and last night I got eleven. Is it catching?
+::endlines
+
+::lines call.reply.crank
+{caller}, I don't know what to tell you. But I'm glad you're watching.
+Okay. That's... thank you, {caller}. Folks, the phones are open, clearly to everybody.
+{caller}, count again in the morning. And stay away from the tap water.
+Look, {caller}, I can't say you're wrong. My lawyers won't let me say anyone's wrong unless they're from below.
+::endlines
+
+::lines call.open.dissent
+Brick, I live in {place} and I've got to say, the trouble last night wasn't mutants at all, it was Municipal Safety kicking...
+Brick, my neighbour's Wildblood, and she's the one who carried my mother out when...
+Hi Brick. I just want to know why you never mention that the checkpoints...
+Brick, you keep saying it's them. I was there. It was a bunch of kids from Halcyon with...
+Honestly, Brick, you're the reason my dad won't leave the house. He's scared of a sewer. A sewer...
+::endlines
+
+::lines call.reply.dissent
+Cut his mic. Cut it. We don't need that in here.
+We lost {caller}. Bad line. Probably the Under chewing the cable.
+{caller}, you've had your say. Now I'll have mine. You're wrong. Next caller.
+Okay, okay, shut it off. Folks, that's what we're up against. People who've been got to.
+I'm sorry, {caller}, but I don't take lectures from {place}. Next.
+That's a plant, folks. You can always tell. A plant sounds reasonable.
+::endlines
+
+::lines call.open.sympathiser
+Brick, I'm calling from down below, actually. We've got a phone. We've got lots of things. I just wanted to say we watch you too.
+Brick, my son's got a little bit of scale on his arm. He's a good boy. Is he not allowed in your Basin?
+Hello, Mr Hardline. I've got gills. I pay my taxes. I've been on your street. You bought my bread.
+Brick, I'm Wildblood, and I'd like to come on the show. Sit at the desk. Talk to you like a person.
+::endlines
+
+::lines call.reply.sympathiser
+Well. Well, well. Folks, they're calling in now. They've got phones. Think about where they got the phones.
+I'm sure you're a lovely, er, individual, {caller}. Stay where you are. And I mean exactly where you are.
+{caller}, I've got nothing against you personally. I've got something against all of you generally. That's different.
+Your son is welcome in the Basin, {caller}. With a long sleeve. And a short visit.
+Come on the show? Sure. We'll have the chair hosed down afterwards. Kidding. Mostly.
+Did you hear that, folks? "You bought my bread." That's how it starts. With the bread.
+::endlines
+
+::lines call.out
+That's all the time we've got for the phones. Keep calling. We're counting.
+Lines are closed. If you didn't get through, you were probably right anyway.
+That's the phones. Most of you were wonderful. Some of you were from the south end.
+::endlines
+
+# =============================================================================
+# THE CARDS: words for the on-screen graphics (tv.js newsfx). One line each
+# unless it's a pool. A poll.q line is "question|yes label|no label".
+# =============================================================================
+::lines memo.title
+The Hardline Memo
+::endlines
+
+::lines guest.tag
+The Fury Panel
+::endlines
+
+::lines fury.threat.label
+Mutant threat level
+::endlines
+
+::lines fury.chyron.incursion
+They came up in {place}
+Under-dwellers loose in {place}
+Incursion: {place}
+::endlines
+
+::lines fury.chyron.vendetta
+Machine sabotage in {place}
+Null vandals strike {place}
+::endlines
+
+::lines fury.chyron.grip
+Order restored in {place}
+Safety sweep: {place}
+::endlines
+
+::lines fury.chyron.heat
+Chaos in {place}
+Agitators run riot in {place}
+::endlines
+
+::lines fury.chyron
+Trouble in {place}
+::endlines
+
+::lines poll.q
+Should the Under be sealed with concrete?|Seal it|Don't
+Would you rent to a family with gills?|Never|Maybe
+Is the Machine being too soft?|Too soft|Just right
+Should mutants need a permit to use the tram?|Permit|No permit
+Do you feel safe above ground?|Not safe|Safe
+Is Brick Hardline right?|Right|Also right
+Should clinics in the Under be closed?|Close them|Keep them
+Should the Wall go down another forty feet?|Dig it|Leave it
+Would you notice if your neighbour had scales?|I'd know|I wouldn't
+::endlines
+
+::lines poll.read
+Tonight's Raptor viewer poll. We asked you: {question} And you answered.
+Let's look at the poll. {question} Folks, you've spoken.
+The viewer poll. {question} I didn't tell you how to vote. I didn't have to.
+Our poll tonight: {question} Have a look at that. {pct} percent. That's not a poll, that's a mandate.
+::endlines
+
+::lines poll.react
+{pct} percent. Brick, I think the people are with you.
+Wow. And the other side, I assume, are the ones who couldn't work the phone.
+That's not even close, Brick. The Basin has spoken, at our number, at a dollar a call.
+I'd love to know who the rest are. Actually, I'd love their addresses.
+Numbers don't lie, Brick. Ours especially.
 ::endlines
 
 # =============================================================================

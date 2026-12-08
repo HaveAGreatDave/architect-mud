@@ -1,0 +1,40 @@
+{
+ "cases": {
+  "marrow walk": {
+   "looseMedian": 489,
+   "looseP95": 1160,
+   "floatsMedian": 171630,
+   "floatsP95": 254829,
+   "drawsMedian": 158,
+   "groupRecsMedian": 20780,
+   "arenaFloats": 307665,
+   "arenaMiss": 7,
+   "arenaRebuilds": 0,
+   "replayed": 705,
+   "probing": 1,
+   "live": 0,
+   "liveRun": 0,
+   "gap": 13,
+   "near": 136,
+   "liteMisses": 0
+  },
+  "marrow turn": {
+   "looseMedian": 2012,
+   "looseP95": 4311,
+   "floatsMedian": 434340,
+   "floatsP95": 792304,
+   "drawsMedian": 389,
+   "groupRecsMedian": 58882,
+   "arenaFloats": 14963265,
+   "arenaMiss": 631,
+   "arenaRebuilds": 2,
+   "replayed": 33503,
+   "probing": 39,
+   "live": 1,
+   "liveRun": 140,
+   "gap": 423,
+   "near": 18,
+   "liteMisses": 0
+  }
+ }
+}

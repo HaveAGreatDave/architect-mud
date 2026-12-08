@@ -41,16 +41,17 @@ const closeSpan = () => {
 const record = (ranges) => { if (span) for (const r of ranges) span.draws.push(r); };
 const setU = (loc, v) => { if (loc && loc.p) { let u = uni.get(loc.p); if (!u) uni.set(loc.p, u = {}); u[loc.name] = v; } };
 const multiDraw = { multiDrawArraysWEBGL: (mode, firsts, fo, counts, co, n) => { const r = []; for (let i = 0; i < n; i++) r.push([firsts[fo + i], counts[co + i]]); record(r); } };
+const copyAt = {};   // the COPY_READ_BUFFER and COPY_WRITE_BUFFER bindings
 const fns = {
   createBuffer: () => ({}), createVertexArray: () => ({}), createTexture: () => ({}), createFramebuffer: () => ({}), createRenderbuffer: () => ({}),
   createShader: () => ({}), createProgram: () => ({}),
   useProgram: (p) => { prog = p; },
   bindVertexArray: (v) => { closeSpan(); vao = v; if (v) span = { vao: v, prog, draws: [], layout: false }; },
-  bindBuffer: (t, b) => { if (t === 'ARRAY_BUFFER') ab = b; },
+  bindBuffer: (t, b) => { if (t === 'ARRAY_BUFFER') ab = b; else copyAt[t] = b; },
   vertexAttribPointer: (l, n, ty, norm, stride) => { if (span) span.layout = true; if (ab) { strideOf.set(ab, stride / 4); if (vao) vaoBuf.set(vao, ab); } },
   bufferData: (t, size) => {
     if (span) span.layout = true;
-    if (t !== 'ARRAY_BUFFER') return;
+    if (t !== 'ARRAY_BUFFER') { if (copyAt[t] && typeof size === 'number') mirrors.set(copyAt[t], new Float32Array(size / 4)); return; }
     if (typeof size === 'number') mirrors.set(ab, new Float32Array(size / 4));
     else if (size && size.length != null) mirrors.set(ab, Float32Array.from(size));
   },
@@ -60,6 +61,8 @@ const fns = {
     const n = len ?? data.length - src;
     m.set(data.subarray(src, src + n), off / 4);
   },
+  // gl/solids.js's retained arena moves its kept groups GPU-side on a rebuild (retain, `__retainCopy`)
+  copyBufferSubData: (rt, wt, ro, wo, n) => { const r = mirrors.get(copyAt[rt]), w = mirrors.get(copyAt[wt]); if (r && w) w.set(r.slice(ro / 4, (ro + n) / 4), wo / 4); },
   drawArrays: (mode, first, n) => record([[first, n]]),
   getUniformLocation: (p, name) => ({ p, name }),
   uniformMatrix4fv: (loc, tr, m) => setU(loc, Array.from(m)),

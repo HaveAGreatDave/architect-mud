@@ -89,8 +89,11 @@ export function facedLock(L, locks, at, ahead) {
   const reach = LOCK_REACH_M * ((L.ft || FT_M) / FT_M);
   let best = null, score = Infinity;
   for (const k of locks) {
-    const o = (L.spec?.openings || []).find((q) => q.to === k.to && q.dir);
-    const p = o && openingInside(L, o)?.at;
+    // an en-suite's door isn't one of the openings (room-layout.js withAnnex): the step either side of it in the back
+    // wall, as room-stage.js annexStand and roomStand have it
+    const A = k.annex && L.annex && L.spec?.annex?.door, mid = A ? (A[0] + A[1]) / 2 : 0;
+    const o = !A && (L.spec?.openings || []).find((q) => q.to === k.to && q.dir);
+    const p = A ? [mid, k.inside ? L.annex.v0 + 0.6 : L.d - 0.6] : o && openingInside(L, o)?.at;
     if (!p || k.glass) continue;
     const pu = p[0] - at[0], pv = p[1] - at[1], d = Math.hypot(pu, pv);
     if (d > reach || (d && (pu * du + pv * dv) / (d * n) < LOCK_FACING)) continue;

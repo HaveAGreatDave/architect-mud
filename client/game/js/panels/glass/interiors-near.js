@@ -1,3 +1,4 @@
+import { doorwaysOf } from '../../../../shared/room-layout.js';
 import { messageSeenAt, roomSealed } from '../../../../shared/self-look.js';
 // WHICH ROOMS ARE IN THE WORLD THIS FRAME, AND HOW MUCH OF EACH (docs/proposals/one-world-interiors.md).
 //
@@ -132,7 +133,13 @@ export function pickInteriors(rooms, eye, tune = INTERIOR_TUNE) {
 // The box a room takes up in absolute tiles, from its matrix (room-view.js roomToGlass) and layout, for pickInteriors.
 export function roomBounds(L, M, gx, gy) {
   const xs = [], ys = [], zs = [];
-  for (const u of [-L.w / 2, L.w / 2]) for (const v of [0, L.d]) for (const y of [0, L.h]) {
+  // ⚠ THE BALCONY IS PART OF THE ROOM. Held to the walls, the box went off screen while you stood on the deck looking
+  // out, the room was culled, and the deck and its rail went with it (Residence 24, 2026-12-07). Out past the front
+  // wall by the deck's depth, along its run, and round the sides and back where it wraps.
+  const B = L.spec?.balcony, out = B ? 0.14 + (B.d || 0) + 0.1 : 0;
+  const u0 = Math.min(-L.w / 2, B ? (B.u?.[0] ?? 0) - (B.wrap ? 0 : 0.1) : 0), u1 = Math.max(L.w / 2, B ? (B.u?.[1] ?? 0) + (B.wrap ? 0 : 0.1) : 0);
+  const v1 = B?.wrap ? Math.max(L.d, B.wrap + (B.sides ? 0 : B.d || 0) + 0.1) : L.d;
+  for (const u of [u0, u1]) for (const v of [-out, v1]) for (const y of [0, L.h]) {
     const p = L.world(u, v, y), x = M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12];
     const yy = M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], z = M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14];
     xs.push(x + gx); ys.push(yy + gy); zs.push(z);
@@ -202,12 +209,16 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
       // a room with no shell, whole: the field and the floor gl/room-void.js draws for it
       headExtra: !lod && room.headExtra ? room.headExtra : null,   // (gl/interiors.js lifts the void's ceiling occluder while the Architect hangs over the room)
       voidNow: !lod && room.voidNow ? room.voidNow : null, vkey: room.voidNow ? room.key : null, voidPrints: !lod && room.voidPrints ? room.voidPrints : null,
-      vatLive: !lod && room.vatLive ? room.vatLive : null, figLive: !lod && room.figLive ? room.figLive : null, catLive: !lod && room.catLive ? room.catLive : null, glowLive: !lod && room.glowLive ? room.glowLive : null, haloLive: !lod && room.haloLive ? room.haloLive : null, vatsNow: room.vatsNow || null, gantriesNow: room.gantriesNow || null,
+      vatLive: !lod && room.vatLive ? room.vatLive : null, figLive: !lod && room.figLive ? room.figLive : null, catLive: !lod && room.catLive ? room.catLive : null, glowLive: !lod && room.glowLive ? room.glowLive : null, haloLive: !lod && room.haloLive ? room.haloLive : null, vatsNow: room.vatsNow || null, gantriesNow: room.gantriesNow || null, bentNow: !lod && room.bentNow ? room.bentNow : null,
       // its panes about the window's centre, for windshield.js panePortals
       // a room drawn as its box (lod 1, or its mesh not built yet) shows its panes fogged, not the box (panePortals)
       fog: !!lod,
       panes: room.panes && room.panes.length ? room.panes.map((q) => ({ quad: q.quad.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]]),
-        c: [q.c[0] + room.gx - ox, q.c[1] + room.gy - oy, q.c[2]], n: q.n, curtain: q.curtain })) : null };
+        c: [q.c[0] + room.gx - ox, q.c[1] + room.gy - oy, q.c[2]], n: q.n, curtain: q.curtain })) : null,
+      // the walls it looks out through, whole (roomOutWalls), for windshield.js apertureBlind
+      outWalls: room.outWalls && room.outWalls.length ? room.outWalls.map((q) => q.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]])) : null,
+      // and its doorways, for gl/world.js interiorCut: undefined (never worked out) or null (a stair) is "can't tell"
+      doorQuads: room.doorQuads ? room.doorQuads.map((q) => q.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]])) : room.doorQuads };
   });
 }
 
@@ -217,6 +228,53 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
 // drawPortals fills each pane from the room drawn behind it, as it does a street door. Rooms fit their model
 // (docs/reference/building-styles.md), so a room's panes are where the model's windows are.
 // Returns [{ quad: [4 points, top left first], c: [x, y, z], n: [x, y] }], `n` the unit step into the room.
+// ── THE WALLS THAT LOOK OUT (windshield.js apertureBlind) ──
+// Every wall of a room with glass or a street door in it, whole, as a quad about its building's tile centre: the
+// ways out the blind test counts. The whole wall, not the pane, because what the mesh glazes and where the spec says
+// the pane is can differ (Screw It shows street through its front wall a pane's width from where its spec puts the
+// pane), and a way out left off the list is a hole in the city. Returns [quad], each [4 points].
+export function roomOutWalls(spec, L, M) {
+  if (!spec || !L) return [];
+  const walls = new Set();
+  const ws = Array.isArray(spec.windows) && spec.windows.length ? spec.windows : Array.isArray(spec.window) ? [{ wall: 'front' }] : [];
+  if (!spec.windowless) for (const q of ws) walls.add(q.wall || 'front');
+  for (const w of Array.isArray(spec.glass) ? spec.glass : []) walls.add(w);
+  for (const o of Array.isArray(spec.openings) ? spec.openings : []) if (o && o.kind === 'front') walls.add(o.wall || 'front');
+  const hu = L.w / 2, D = L.d, H = L.h;
+  const at = (u, v, y) => {
+    const p = L.world(u, v, y);
+    return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
+  };
+  const out = [];
+  for (const wall of walls) {
+    const [p0, p1] = wall === 'back' ? [[-hu, D], [hu, D]] : wall === 'left' ? [[-hu, 0], [-hu, D]] : wall === 'right' ? [[hu, 0], [hu, D]] : [[-hu, 0], [hu, 0]];
+    out.push([at(p0[0], p0[1], H), at(p1[0], p1[1], H), at(p1[0], p1[1], 0), at(p0[0], p0[1], 0)]);
+  }
+  return out;
+}
+// ── THE DOORWAYS, WHOLE (gl/world.js interiorCut) ──
+// Each doorway of the room (room-layout.js doorwaysOf, the en-suite's and the balcony's) as a quad the room's full height,
+// in the same frame as roomOutWalls: the only ways another room's glass can be seen from inside this one. Null when the
+// room has a stair or any other hole in its floor or ceiling, which the cut can't reason about.
+export function roomDoorQuads(spec, L, M) {
+  if (!spec || !L) return null;
+  if (spec.stairs || (spec.openings || []).some((o) => o && (o.kind === 'stair' || o.wall === 'floor' || o.wall === 'ceiling'))) return null;
+  const hu = L.w / 2, D = L.d, H = L.h;
+  const at = (u, v, y) => {
+    const p = L.world(u, v, y);
+    return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
+  };
+  const ds = doorwaysOf(spec).map((o) => ({ wall: o.wall || 'front', a: o.a, b: o.b }));
+  if (spec.annex && spec.annex.door) ds.push({ wall: 'back', a: spec.annex.door[0], b: spec.annex.door[1] });
+  if (spec.balcony && spec.balcony.door) ds.push({ wall: 'front', a: spec.balcony.door[0], b: spec.balcony.door[1] });
+  const out = [];
+  for (const d of ds) {
+    if (!Number.isFinite(d.a) || !Number.isFinite(d.b)) return null;
+    const [p0, p1] = d.wall === 'back' ? [[d.a, D], [d.b, D]] : d.wall === 'left' ? [[-hu, d.a], [-hu, d.b]] : d.wall === 'right' ? [[hu, d.a], [hu, d.b]] : [[d.a, 0], [d.b, 0]];
+    out.push([at(p0[0], p0[1], H), at(p1[0], p1[1], H), at(p1[0], p1[1], 0), at(p0[0], p0[1], 0)]);
+  }
+  return out;
+}
 export function roomPanes(spec, L, M) {
   if (!spec || spec.windowless) return [];
   const list = (Array.isArray(spec.windows) && spec.windows.length ? spec.windows

@@ -40,6 +40,22 @@ const ISTRIDE = 12;
 export const NEAR_MAX = 24;
 // A texture unit no other layer binds (0-5 the world pass, 7 fauna, 8-17 the murmuration, 20-21 actors).
 const UNIT = 23;
+// ⚠ THE TREES ARE GROWN IN A WORKER AS THE PAGE LOADS (gl/tree-worker.js, 2026-12-07), not on the first frame a park is
+// in view: that frame grew four far trees and a near one (118 to 187 ms) and the next three a near one each (50 to 80
+// ms). growTree is pure, so the worker's tree is the one the page would grow. Until one arrives the layer grows it
+// here as before, and where there's no module worker (a gate under Node) it always does. Keyed lod * 16 + variant.
+const GROWN = new Map();
+(function growAhead() {
+  if (typeof Worker !== 'function' || typeof window === 'undefined') return;
+  try {
+    const w = new Worker(new URL('./tree-worker.js', import.meta.url), { type: 'module' });
+    let n = 0;
+    const done = () => w.terminate();
+    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(data.lod * 16 + data.v, data.t); if (++n >= 2 * TREE_VARIANTS) done(); };
+    w.onerror = (e) => { e.preventDefault?.(); done(); };
+    w.postMessage(0);
+  } catch { /* no module workers here: grown on the page */ }
+})();
 // THE COMIC LINE: a bunch's outline between these many px of a 900-wide picture (a little under HOUSE.px, as a
 // crown is all edge), set this far behind the tree in tiles (35 cm), and the faint line on each leaf as a share of ink.
 const INK_PX = [1.6, 4.2], INK_BACK = 0.35 / TILE_M, LEAF_LINE = 0.4;
@@ -207,7 +223,7 @@ export function createParkTreeLayer(gl) {
   let live = [], instances = 0, wind = null;
 
   function build(variant, lod) {
-    const t = growTree(variant, lod);
+    const t = GROWN.get(lod * 16 + variant) || growTree(variant, lod);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const vb = gl.createBuffer();
@@ -232,10 +248,18 @@ export function createParkTreeLayer(gl) {
     gl.activeTexture(gl.TEXTURE0);
     return { vao, vb, ib, cap: 0, tex, verts: t.verts, w: t.branches, n: 0, list: [], leaves: t.leaves };
   }
-  // the far meshes all at once (they're cheap), then one near mesh a frame
+  // the far meshes all at once (they're cheap), then the near ones: every one the worker has grown, and at most one
+  // grown here a frame
   function ensure() {
     for (let v = 0; v < TREE_VARIANTS; v++) if (!meshes[1][v]) meshes[1][v] = build(v, 1);
-    for (let v = 0; v < TREE_VARIANTS; v++) if (!meshes[0][v]) { meshes[0][v] = build(v, 0); break; }
+    let grew = false;
+    for (let v = 0; v < TREE_VARIANTS; v++) {
+      if (meshes[0][v]) continue;
+      const ready = GROWN.has(v);
+      if (!ready && grew) continue;
+      if (!ready) grew = true;
+      meshes[0][v] = build(v, 0);
+    }
   }
 
   /** This frame's tree records, and the frame's wind ({ dx, dy, s, t } or null for still air). */

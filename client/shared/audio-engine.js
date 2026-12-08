@@ -4964,6 +4964,10 @@ return out;
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         vs: false,
       },
+      // ⚠ The booth and desk voices are heard for hours, so they're tuned not to tire (2026-12-07):
+      // pace, lilt and fall on VCTK's readers' range (the old 1.04-1.42 / 0.04-0.13 read flat and slow,
+      // as the chrome attendant's did), each keeping its place in it (Leland still the slowest and
+      // stillest), with a less pressed source (oq) and less brightness, mic squash and sell.
       // Deadball's play-by-play man: a baritone in a booth, talking all night to
       // people who can't see the game. Low and warm (a male pitch on male
       // formants, a touch long in the tract), brisk but never gabbling, pressed
@@ -4973,49 +4977,49 @@ return out;
       // shade of booth mic: a faint ring and the least grit, no growl and none
       // of the synthetic characters. He reads "Rats – Kings" as "versus".
       'chip vega': {
-        f0: 108, fshift: 0.96, speed: 1.30, ring: 0,
-        oq: 0.52,
-        jitter: 0.003, breath: 0.003,
-        lilt: 0.095, decl: 0.125,
+        f0: 108, fshift: 0.96, speed: 1.76, ring: 0,
+        oq: 0.6,
+        jitter: 0.003, breath: 0.004,
+        lilt: 0.22, decl: 0.2,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.75, sell: 0.25, f1: 1.04, bright: 1.15, vs: true,
+        mic: 0.5, sell: 0.15, f1: 1.03, bright: 1.04, vs: true,
       },
       // Chip's colour man, an old pitcher: lower and slower than Chip, a soft,
       // open, breathy voice with a smoker's wobble, a narrow lilt (he drawls,
       // he doesn't sing) and a long fall at the end of a thought.
       'dusty merriman': {
-        f0: 96, fshift: 0.93, speed: 1.16, ring: 0,
-        oq: 0.64,
-        jitter: 0.006, breath: 0.007,
-        lilt: 0.06, decl: 0.15,
-        drive: 0, growl: 0.025, growl2: 0,
+        f0: 96, fshift: 0.93, speed: 1.48, ring: 0,
+        oq: 0.65,
+        jitter: 0.005, breath: 0.006,
+        lilt: 0.17, decl: 0.24,
+        drive: 0, growl: 0.015, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.55, sell: 0, f1: 1.02, bright: 1.05, vs: true,
+        mic: 0.4, sell: 0, f1: 1.02, bright: 1, vs: true,
       },
       // Cluster Puck's play-by-play man: a tenor that rides up on a rush, quick
       // and pressed, the most lilt in the booth because hockey never stops; a
       // tight voice with a little edge and no breath to spare.
       'tug brennan': {
-        f0: 128, fshift: 1.0, speed: 1.42, ring: 0,
-        oq: 0.48,
-        jitter: 0.003, breath: 0.002,
-        lilt: 0.11, decl: 0.11,
+        f0: 124, fshift: 1.0, speed: 1.87, ring: 0,
+        oq: 0.56,
+        jitter: 0.003, breath: 0.003,
+        lilt: 0.26, decl: 0.18,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.8, sell: 0.3, f1: 1.05, bright: 1.2, vs: true,
+        mic: 0.55, sell: 0.2, f1: 1.04, bright: 1.06, vs: true,
       },
       // Tug's colour man, a big ex-defenceman who's been through the vat four
       // times: the deepest voice in either booth, a broad chest (long tract),
       // unhurried, flat in pitch, with a little gravel from the sub-harmonic.
       'rennie gault': {
-        f0: 88, fshift: 0.9, speed: 1.2, ring: 0,
-        oq: 0.56,
-        jitter: 0.004, breath: 0.003,
-        lilt: 0.05, decl: 0.12,
-        drive: 0, growl: 0.05, growl2: 0,
+        f0: 88, fshift: 0.9, speed: 1.5, ring: 0,
+        oq: 0.62,
+        jitter: 0.004, breath: 0.004,
+        lilt: 0.16, decl: 0.22,
+        drive: 0, growl: 0.03, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.6, sell: 0, f1: 1.02, bright: 1.08, vs: true,
+        mic: 0.45, sell: 0, f1: 1.02, bright: 1.02, vs: true,
       },
       // The Tonight Show's host: a talker, not a reader. A warm light baritone at
       // conversational pace (slower than a rolled voice, which rushes), the widest
@@ -5023,10 +5027,10 @@ return out;
       // one so the joke lands. Full human variation, some jitter and a little air:
       // a man at a desk late at night, not a booth. No mic colour at all.
       'john akerson': {
-        f0: 114, fshift: 0.98, speed: 1.24, ring: 0,
+        f0: 114, fshift: 0.98, speed: 1.52, ring: 0,
         oq: 0.64,
         jitter: 0.008, breath: 0.009,
-        lilt: 0.105, decl: 0.135,
+        lilt: 0.24, decl: 0.2,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         vs: false,
@@ -5035,13 +5039,13 @@ return out;
       // carries, unhurried. Less lilt than John (he announces, he doesn't sell) but a
       // long, sure fall. A close studio mic (`mic`) and nothing synthetic.
       'graham mercer': {
-        f0: 97, fshift: 0.93, speed: 1.2, ring: 0,
-        oq: 0.52,
+        f0: 97, fshift: 0.93, speed: 1.45, ring: 0,
+        oq: 0.58,
         jitter: 0.003, breath: 0.002,
-        lilt: 0.085, decl: 0.14,
+        lilt: 0.19, decl: 0.22,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.9, sell: 0.2, f1: 1.04, bright: 1.15, vs: false,
+        mic: 0.6, sell: 0.1, f1: 1.04, bright: 1.05, vs: false,
       },
       // Cooking Shit and You're Not Gonna Believe This Shit. Ricky from Trailer
       // Park Boys crossed with every hick you know, and a bit dopey: a real voice, so
@@ -5066,97 +5070,97 @@ return out;
       // the tract shortened to match (fshift), a soft open source with some air
       // in it, and a wide sing-song lilt that sells every line. A light studio mic.
       'bijou pace': {
-        f0: 212, fshift: 1.18, speed: 1.2, ring: 0,
+        f0: 212, fshift: 1.18, speed: 1.52, ring: 0,
         oq: 0.74,
         jitter: 0.004, breath: 0.012,
-        lilt: 0.13, decl: 0.1,
+        lilt: 0.26, decl: 0.15,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.5, sell: 0.25, f1: 1.03, bright: 1.08, vs: false,
+        mic: 0.4, sell: 0.15, f1: 1.03, bright: 1.04, vs: false,
       },
       // The other desks get the booth treatment too: authored, so the dice can't hand
       // a presenter ring mod or grit. No drive, ring or character on any of them.
       // Raptor News's anchor: a big, pressed, sure baritone that sells outrage on
       // every line, hot in the mic.
       'brick hardline': {
-        f0: 100, fshift: 0.94, speed: 1.24, ring: 0,
-        oq: 0.5,
+        f0: 100, fshift: 0.94, speed: 1.52, ring: 0,
+        oq: 0.56,
         jitter: 0.003, breath: 0.002,
-        lilt: 0.1, decl: 0.14,
+        lilt: 0.22, decl: 0.22,
         drive: 0, growl: 0.02, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.9, sell: 0.4, f1: 1.05, bright: 1.2, vs: false,
+        mic: 0.6, sell: 0.25, f1: 1.05, bright: 1.08, vs: false,
       },
       // His co-anchor: the pretty blonde, a high, bright newsreader voice, pressed and quick.
       'chastity vale': {
-        f0: 238, fshift: 1.22, speed: 1.24, ring: 0,
-        oq: 0.6,
+        f0: 238, fshift: 1.22, speed: 1.55, ring: 0,
+        oq: 0.64,
         jitter: 0.003, breath: 0.004,
-        lilt: 0.1, decl: 0.12,
+        lilt: 0.22, decl: 0.16,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.8, sell: 0.3, f1: 1.03, bright: 1.15, vs: false,
+        mic: 0.55, sell: 0.2, f1: 1.03, bright: 1.06, vs: false,
       },
       // The network's promo voice: the deepest, slowest read on the channel, all chest.
       'the voice of raptor': {
-        f0: 82, fshift: 0.88, speed: 1.08, ring: 0,
-        oq: 0.54,
+        f0: 82, fshift: 0.88, speed: 1.35, ring: 0,
+        oq: 0.6,
         jitter: 0.003, breath: 0.002,
-        lilt: 0.07, decl: 0.16,
+        lilt: 0.16, decl: 0.24,
         drive: 0, growl: 0.04, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 1, sell: 0.35, f1: 1.03, bright: 1.1, vs: false,
+        mic: 0.7, sell: 0.2, f1: 1.03, bright: 1.04, vs: false,
       },
       // DOOMCAST: an excited young man, high for a male voice, quick, with a
       // wide bouncing lilt and a floor of sell so every line sounds like good news.
       'dex rime': {
-        f0: 142, fshift: 1.0, speed: 1.42, ring: 0,
-        oq: 0.56,
+        f0: 142, fshift: 1.0, speed: 1.62, ring: 0,
+        oq: 0.6,
         jitter: 0.004, breath: 0.003,
-        lilt: 0.13, decl: 0.08,
+        lilt: 0.27, decl: 0.14,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.4, sell: 0.45, f1: 1.04, bright: 1.12, vs: false,
+        mic: 0.35, sell: 0.3, f1: 1.04, bright: 1.06, vs: false,
       },
       // Jackpot Protocol: a warm game-show host who believes in it.
       'marisa okoye': {
-        f0: 188, fshift: 1.13, speed: 1.24, ring: 0,
+        f0: 188, fshift: 1.13, speed: 1.5, ring: 0,
         oq: 0.66,
         jitter: 0.004, breath: 0.006,
-        lilt: 0.12, decl: 0.11,
+        lilt: 0.25, decl: 0.16,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.65, sell: 0.3, f1: 1.03, bright: 1.1, vs: false,
+        mic: 0.45, sell: 0.2, f1: 1.03, bright: 1.05, vs: false,
       },
       // The Last Lot: a shopping-channel pitchman, quick and bright, always selling.
       'emory vosk': {
-        f0: 118, fshift: 0.98, speed: 1.32, ring: 0,
-        oq: 0.54,
+        f0: 118, fshift: 0.98, speed: 1.6, ring: 0,
+        oq: 0.58,
         jitter: 0.004, breath: 0.004,
-        lilt: 0.12, decl: 0.1,
+        lilt: 0.25, decl: 0.17,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.7, sell: 0.45, f1: 1.04, bright: 1.15, vs: false,
+        mic: 0.5, sell: 0.3, f1: 1.04, bright: 1.06, vs: false,
       },
       // Coldwater A.M.'s other half: a flat, even reader of numbers.
       'hal dorn': {
-        f0: 110, fshift: 0.97, speed: 1.18, ring: 0,
+        f0: 110, fshift: 0.97, speed: 1.48, ring: 0,
         oq: 0.58,
         jitter: 0.004, breath: 0.005,
-        lilt: 0.06, decl: 0.13,
+        lilt: 0.15, decl: 0.2,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.5, sell: 0, f1: 1.02, bright: 1.05, vs: false,
+        mic: 0.4, sell: 0, f1: 1.02, bright: 1.05, vs: false,
       },
       // The Quiet Hour's CONTROL VOICE: slow, still and close on the mic, no sell.
       'leland vey': {
-        f0: 94, fshift: 0.92, speed: 1.04, ring: 0,
-        oq: 0.56,
+        f0: 94, fshift: 0.92, speed: 1.3, ring: 0,
+        oq: 0.6,
         jitter: 0.002, breath: 0.004,
-        lilt: 0.04, decl: 0.12,
+        lilt: 0.12, decl: 0.18,
         drive: 0, growl: 0, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
-        mic: 0.9, sell: 0, f1: 1, bright: 1.02, vs: false,
+        mic: 0.7, sell: 0, f1: 1, bright: 1.02, vs: false,
       },
       // The Clone Facility's dressing gantry, NIGEL (plugins/prologue gantrySays): North West English ('nw'),
       // fitted to James's recordings (David, 2026-12-05). (A warble was tried and dropped: it smeared the
@@ -5268,6 +5272,8 @@ return out;
       const high = r() < 0.5;
       const S = VOICE_SPECTRUM[sex === 'female' || sex === 'male' ? sex : sex ? 'other' : high ? 'female' : 'male'];
       const zP = logisticZ(r());
+      // Half the ringing voices ring at half depth (David, 2026-12-07): its own hash, so no other roll moved.
+      const ringK = mulberry32(hashName((name || '') + '|ring'))() < 0.5 ? 0.5 : 1;
       return Object.assign({
         f0:     Math.max(75, Math.min(290, S.f0 * 2 ** (S.st * zP / 12))),
         // a higher voice tends to a smaller tract, loosely
@@ -5277,7 +5283,7 @@ return out;
         // varied in pitch as VCTK's American speakers (2026-12-01). Same draws, so nobody's other
         // rolls moved; each voice keeps its place inside the range.
         speed:  1.45+r()*0.30,
-        ring:   r()<0.25 ? 0.10+r()*0.22 : r()*0.06,
+        ring:   r()<0.25 ? (0.10+r()*0.22) * ringK : r()*0.06,
         // open quotient, see glottalWave(); women's voices run breathier on average
         oq:     pick(S.oq),
         jitter: 0.004+r()*0.016,
@@ -7344,7 +7350,8 @@ return out;
         node.port.postMessage({ type: 'line', names: WK_TRACK, frames, frame: WK.frame, t0, tracks, k: {
           // a voice can set its own tracheal coupling (`trach`, 0 off): on a low, lax
           // voice the parted pairs read as nasal (tools/voice-fit)
-          ...WK, trach: V.trach ?? WK.trach, aper: V.aper ?? WK.aper, f4K: V.f4K ?? 1, f5Hz: V.f5Hz ?? 4800, f5Bw: V.f5Bw ?? 400, bwF: V.bwF ?? WK.bwF, b1A: V.b1A ?? WK.b1A, b1B: V.b1B ?? WK.b1B, b2A: V.b2A ?? WK.b2A, b2B: V.b2B ?? WK.b2B, hpcHz: V.hpcHz ?? WK.hpcHz, hpcDb: V.hpcDb ?? WK.hpcDb, lowHz: V.lowHz ?? WK.lowHz, lowDb: V.lowDb ?? WK.lowDb, f0: F0, fshift, oq: Math.max(0.4, Math.min(0.85, V.oq + D.oq * nat)), natural: nat, buzz: buzzAmt, rd0,
+          // F4, F5 and F5's width fitted on David (oq 0.55 era), every voice's default since 2026-12-07; the stock F5 at 4800 ran the top hot
+          ...WK, trach: V.trach ?? WK.trach, aper: V.aper ?? WK.aper, f4K: V.f4K ?? 0.92, f5Hz: V.f5Hz ?? 4200, f5Bw: V.f5Bw ?? 300, bwF: V.bwF ?? WK.bwF, b1A: V.b1A ?? WK.b1A, b1B: V.b1B ?? WK.b1B, b2A: V.b2A ?? WK.b2A, b2B: V.b2B ?? WK.b2B, hpcHz: V.hpcHz ?? WK.hpcHz, hpcDb: V.hpcDb ?? WK.hpcDb, lowHz: V.lowHz ?? WK.lowHz, lowDb: V.lowDb ?? WK.lowDb, f0: F0, fshift, oq: Math.max(0.4, Math.min(0.85, V.oq + D.oq * nat)), natural: nat, buzz: buzzAmt, rd0,
           growl: growlAmt, growlRatio: V.growlRatio ?? 0.5, growl2: growlAmt > 0 ? (V.growl2 || 0) : 0, growl2Ratio: V.growl2Ratio ?? 1.5,
           lpA: 1 - Math.exp(-2 * Math.PI * 9000 / c.sampleRate), flatHz: FRIC_FLAT_HZ, flatQ: FRIC_FLAT_Q,
         } }, [tracks.buffer]);

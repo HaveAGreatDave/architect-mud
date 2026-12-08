@@ -120,7 +120,7 @@ if (on && on.bay.length && !(off && off.bay.length)) {
       const r = Math.hypot(v[0] - centre[0], v[1] - centre[1]);
       if (r > maxR) maxR = r;
       if (v[2] > maxZ) maxZ = v[2];
-      if (v[2] > 0.95 && r > reach) reach = r;
+      if (v[2] > 1.03 && r > reach) reach = r;
     }
     // ── ⚠ A MONUMENT LIVES ON ITS OWN TILE, WHICH IS BOTH CHECKS IN ONE NUMBER ──────────────
     // Outward it is the basin coping at 0.365 tiles and the rod tip authored just inside it, so
@@ -132,11 +132,12 @@ if (on && on.bay.length && !(off && off.bay.length)) {
       problems.push(`a statue face sits ${maxR.toFixed(2)} tiles from the monument's own centre (bar ${MAX_R}) — either a part is being pushed in the wrong frame, or it is authored out over the pavement`);
     }
     // ── ⚠ AND THE ROD IS THE PART THAT GOES MISSING QUIETLY ─────────────────────────────────
-    // The figure finishes at the crown of the sou'wester, 0.92 tiles up. Everything above that is
+    // The figure finishes at the crown of the sou'wester, 1.01 tiles up (the baked model, 1.80 of its
+    // units at the basin's scale; the rod tip is at 1.99). Everything above that is
     // the fishing rod, and a monument with no rod on it still draws a perfectly good statue — so
     // nothing else in this file would notice. It must also REACH, or a rod pointing straight up is
     // a flagpole: the point of it is that it holds the line out over the water.
-    const ROD_Z = 1.15, ROD_REACH = 0.18;
+    const ROD_Z = 1.06, ROD_REACH = 0.18;
     if (!(maxZ > ROD_Z)) {
       problems.push(`the monument tops out at ${maxZ.toFixed(2)} tiles (bar ${ROD_Z}) — the figure is there and the fishing rod is not`);
     } else if (!(reach > ROD_REACH)) {

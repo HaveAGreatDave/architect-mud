@@ -59,6 +59,9 @@ float vn(vec3 p) {
 }
 void main() {
   float d = texture(uDepth, vUv).r;
+  // nothing in the depth here: the sky, or something that writes none (the lighthouse beam, the aurora). The air in front
+  // of it is the flat fog's job; marching it to uMaxD laid a grey sheet over the sky and washed the beam out.
+  bool sky = d >= 0.9999;
   vec4 far = uInvVP * vec4(vUv * 2.0 - 1.0, min(d, 0.99999) * 2.0 - 1.0, 1.0);
   vec3 hit = far.xyz / far.w, ray = hit - uEye;
   float L = length(ray);
@@ -67,6 +70,7 @@ void main() {
   L = min(L, uMaxD);
   // the ground isn't in the depth: a ray going down stops where it meets it
   if (dir.z < -1e-4) L = min(L, max(0.0, -uEye.z / dir.z));
+  else if (sky) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
   // RENDER_TUNE.glBlueNoise: the shared blue noise, walked by the golden ratio each frame, in place of the hash
   float dt = L / float(${FOG_STEPS}), j = uBlueOn > 0.5 ? blueNoise(gl_FragCoord.xy) : hash(gl_FragCoord.xy + fract(uT) * 31.0);
   float T = 1.0; vec3 S = vec3(0.0);
@@ -81,11 +85,17 @@ void main() {
       float r = uLP[k].w, q = dot(v, v) / (r * r);
       light += uLC[k] * (2.0 / (1.0 + 12.0 * q)) * step(q, 4.0);
     }
+    // a step near several signs summed past white, and the colours with it: cap the brightest channel, keep the hue
+    float mx = max(light.r, max(light.g, light.b));
+    light *= min(1.0, 0.6 / max(mx, 1e-4));
     float a = exp(-rho * dt);
     S += T * (1.0 - a) * light;
     T *= a;
   }
-  o = vec4(S, T);
+  // never more than about half the picture hidden, or a thick night turns the street to milk
+  float Tf = max(T, 0.45);
+  S *= (1.0 - Tf) / max(1.0 - T, 1e-4);
+  o = vec4(S, Tf);
 }`;
 
 export function createFogVolLayer(gl) {

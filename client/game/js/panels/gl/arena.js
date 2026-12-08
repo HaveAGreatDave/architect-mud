@@ -1210,6 +1210,8 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
 
     function render(now) {
       if (lost) return;
+      // ⚠ ON GLASS'S CONTEXT (a room's TV) a scissor or stencil left on by its passes would cut the rink to black
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.colorMask(true, true, true, true);
       frame++;
       const { w, h, u } = fit();
       const rp = W0.replay && W0.replay.active ? W0.replay : null;

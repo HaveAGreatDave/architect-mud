@@ -839,6 +839,20 @@ export function setRoomButton(next) {
 export function showDevPanelButton() {
   const btn = document.getElementById('dev-panel-btn');
   if (btn) btn.style.display = '';
+  // ⟳: every file this page loaded fetched again past the browser's cache, then a reload, so an edit
+  // is what runs (staff only, beside the dev panel's button)
+  const rl = document.getElementById('force-reload-btn');
+  if (rl && !rl.dataset.wired) {
+    rl.dataset.wired = '1';
+    rl.style.display = '';
+    rl.addEventListener('click', async () => {
+      rl.disabled = true; rl.textContent = '…';
+      const urls = new Set([location.href, ...performance.getEntriesByType('resource').map((e) => e.name)]);
+      const mine = [...urls].filter((u) => { try { return new URL(u).origin === location.origin && !new URL(u).pathname.startsWith('/api'); } catch { return false; } });
+      await Promise.allSettled(mine.map((u) => fetch(u, { cache: 'reload' })));
+      location.reload();
+    });
+  }
   const dbg = document.getElementById('debug-whisper-btn');
   if (dbg) dbg.style.display = '';
   // Free look is staff-only on the server too; the same roster sees the dev panel.

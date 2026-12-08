@@ -69,17 +69,20 @@ export function plateProblems() {
   return out;
 }
 
-// THE BALCONIES of the premium floors, as decks on lift floor `floor`, GLASS's alone: the rooms keep
-// `balcony: false`, so nobody walks out on one. 2.4 m deep, past the glass box and its 0.14 m wall. A flat's lounge
+// THE BALCONIES of the premium floors, as decks on lift floor `floor`. A room over one may say `balcony: true` and
+// walk out on it (Residence 24 and its upstairs do); the rest keep `balcony: false`. 2.4 m deep, past the glass box and its 0.14 m wall. A flat's lounge
 // (Residence 16 to 26 and the Penthouse) gets one south over Marrow Street; a duplex's room upstairs and the
 // Penthouse's top three floors get one north over the gardens.
 const DECK_D = 2.4, WALL = 0.14;
+// the floors whose room walks out on its deck (`balcony` on the room): the room draws that deck's rail, so the model
+// leaves its own off, or the two stood a hand apart as a doubled, gapped pane (2026-12-07)
+const WALKED = [24, 25];
 const SOUTH = { x0: -6.4, x1: -1.58, n0: BOX.n0 - WALL - DECK_D, n1: BOX.n0 - WALL };
 const NORTH = { x0: -6.4, x1: 6.4, n0: BOX.n1 + WALL, n1: BOX.n1 + WALL + DECK_D };
 export const BALCONIES = [
   ...[16, 18, 20, 22, 24, 26, 28].map((floor) => ({ floor, ...SOUTH })),
   ...[21, 23, 25, 27, 29, 30, 31].map((floor) => ({ floor, ...NORTH })),
-];
+].map((b) => (WALKED.includes(b.floor) ? { ...b, walked: true } : b));
 
 // THE CYAN CORNER, as One Richmond Row has its red one near the top: two fins framing the glass box's south-west corner
 // (the one Marrow Street sees) from floor `from` to over the roof deck. `w` is how far along each face the frame reaches. It stands off the glass, so it hides no window.

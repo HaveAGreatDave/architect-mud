@@ -2452,6 +2452,7 @@ export const HAIR_CUTS = {
   24: { name: 'comb-over', base: 0, paint: 0 }, 25: { name: 'liberty spikes', base: 2, paint: 0 }, 26: { name: 'shag', base: 3, paint: 1 },
   27: { name: 'pigtails', base: 3, paint: 1 }, 28: { name: 'beehive', base: 4, paint: 1 }, 29: { name: 'man bun', base: 1, paint: 1 },
   30: { name: 'half up', base: 3, paint: 1 }, 31: { name: 'long waves', base: 3, paint: 1 }, 32: { name: 'flat top', base: 0, paint: 0 },
+  33: { name: 'hockey hair', base: 5, paint: 1 },
 };
 // The cuts each street style can become on a rolled NPC's close-up, so the street and the close-up still agree
 // (the street draws a cut as its base): the street's six, by index, to what can stand in for them.
@@ -2643,12 +2644,23 @@ function cutLocks(M, style, r, hd, rows, cols, wt) {
         lockBlade(M, [p0, m, [p0[0] * 1.03, top, p0[2] + (p0[2] - ZC) * 0.05]], (hd ? 0.02 : 0.03) * 1.1, r(), cols, wt);
       }
       break;
+    case 33:  // hockey hair, the flow: full on top and swept straight back, long to the collar behind, the ends
+      // under the helmet line kicked out in wings past the ears
+      for (let la = -60; la <= 60; la += step(10, 30)) blade(over(22 + Math.abs(la) * 0.3, 150, la, la * 0.8, 0.11, 0.03), 0.027);
+      for (let a = -96; a <= 96; a += step(12, 32)) {
+        const side = Math.abs(a) / 96, sp = hang(over(96 + 8 * side, 168 - 26 * side, a * 0.76, a * 0.84, 0.06, 0.02, hd ? 3 : 2), 1.5 + 0.03 * side + 0.02 * r(), hd ? 4 : 2, 0.12);
+        // the wing: the last of it flicks out and up off the neck, more at the sides than straight behind
+        const e = sp[sp.length - 1], kick = 1.16 + 0.14 * side;
+        sp.push([e[0] * kick, e[1] + 0.022 + 0.012 * side, ZC + (e[2] - ZC) * (1.08 + 0.04 * (1 - side))]);
+        blade(sp, 0.029);
+      }
+      break;
   }
 }
 // How loose a cut is, for its swing (gl/figure-hd.js hairSway): 0 doesn't move, 1 swings freely. A beard
 // counts too, a long one most. The street's six by index, then the cuts.
 const HAIR_LOOSE = [0, 0.2, 0.35, 1, 0.3, 0.8, 0.6, 1, 0.2, 0.15, 0.15, 1, 0.05, 0.4, 0.2, 0.25, 1, 0.2, 0.9, 0.7, 0.2,
-  0.65, 0.08, 0.25, 0.55, 0.12, 0.85, 1, 0.1, 0.2, 1, 1, 0.04];
+  0.65, 0.08, 0.25, 0.55, 0.12, 0.85, 1, 0.1, 0.2, 1, 1, 0.04, 0.75];
 const BEARD_LOOSE = { short: 0, goatee: 0, full: 0.3, long: 0.6, handlebar: 0.1, walrus: 0.25, fumanchu: 0.9, forked: 0.6, braided: 0.7, bushy: 0.35 };
 export const hairLoose = (style, beard) => Math.max(HAIR_LOOSE[style | 0] ?? 0.3, BEARD_LOOSE[beard] ?? 0);
 function hairLocks(level, style, fs, spikes = 0, fan = 0) {

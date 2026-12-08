@@ -66,11 +66,15 @@ export function detailTextures(gl) {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
     } catch (e) { failed = true; tex = null; console.warn('[detail] upload failed:', e?.message); }
   };
+  // ⚠ NO gl.isTexture() IN ready(). It's a round trip to the GPU process and ready() runs in every mass pass: it cost
+  // about 4 ms of CPU a frame (docs/reports/glass-bench-2026-12-06.html, "no-detail"), as it did blue noise. Only a
+  // lost context loses the array, so a loss drops it, and a restored context makes it again from the painted set.
+  const onLost = () => { tex = null; };
+  gl.canvas?.addEventListener?.('webglcontextlost', onLost, false);
   D = {
-    // (a restored context has lost every texture made before the loss: it's made again from the painted set)
-    ready() { if (tex && !gl.isTexture(tex)) tex = null; if (!tex) { paint(); upload(); } return !!tex; },
+    ready() { if (gl.isContextLost?.()) { tex = null; return false; } if (!tex) { paint(); upload(); } return !!tex; },
     bind(unit) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.activeTexture(gl.TEXTURE0); },
-    dispose() { if (tex) gl.deleteTexture(tex); tex = null; byGl.delete(gl); },
+    dispose() { if (tex) gl.deleteTexture(tex); tex = null; byGl.delete(gl); gl.canvas?.removeEventListener?.('webglcontextlost', onLost, false); },
   };
   byGl.set(gl, D);
   return D;

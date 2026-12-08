@@ -37,7 +37,7 @@
       "alert": [
         "THIS JUST IN. Raptor News can now confirm that something is happening, and you should be very, very concerned.",
         "We interrupt your evening, which you weren't enjoying anyway, with BREAKING news.",
-        "RAPTOR ALERT. Sources the Machine can't confirm and won't deny are telling us this is enormous.",
+        "RAPTOR ALERT. Sources the Machine cannot confirm and will not deny are telling us this is enormous.",
         "DEVELOPING. Our newsroom is on this like nobody else, mostly because nobody else thinks it's a story.",
         "BREAKING. Hold your loved ones and your wallet, preferably in that order. This is big.",
         "RAPTOR ALERT, flashing red, as is tradition. We have a situation, and situations are our whole brand.",
@@ -48,13 +48,13 @@
         "BREAKING across the Basin right now, and yes, we cut the ad break for this, that's how you know it's real.",
         "Alert, alert. A thing has occurred. Our lawyers are already drafting the correction as I read this.",
         "This is a Raptor News Special Report, which is our regular report with considerably more red on the screen.",
-        "Incoming. Buckle up. If this turns out to be nothing, we'll simply never mention it again.",
+        "Incoming. Buckle up. If this turns out to be nothing, we will simply never mention it again.",
         "RAPTOR ALERT. We go to this LIVE, unverified, and at maximum volume. The Raptor way.",
         "Breaking news, and I do mean breaking, like the last three things we swore would blow over.",
         "RAPTOR ALERT. The graphics department has deployed the big red one. They only get so many.",
         "This is breaking, developing, and unfolding: three words that mean we just found out too.",
         "We're going to bring you this live, because by the time we've confirmed it, it'll be somebody's memory.",
-        "BREAKING. I'm being told in my ear to sound more concerned. I'm at capacity.",
+        "BREAKING. I'm being told in my ear to sound more concerned. I am at capacity.",
         "Special report. The music you're hearing cost this network a great deal, and we intend to use it.",
         "Alert. This story is moving faster than our ability to responsibly cover it, and we're covering it anyway."
       ],
@@ -84,9 +84,9 @@
       "anchor.intro": [
         "Good evening, Coldwater Basin. I'm {anchor}, and if you're watching this, you're already smarter than your neighbors.",
         "{anchor} here. Buckle up. Tonight's news is worse than last night's, and last night's was a lot.",
-        "Welcome to Raptor News. I'm {anchor}. The following broadcast may cause alarm. That's the intended effect.",
+        "Welcome to Raptor News. I'm {anchor}. The following broadcast may cause alarm. That is the intended effect.",
         "I'm {anchor}, and this is the news the elites in the Undermarket prayed you'd never see. Let's ruin your evening.",
-        "Good evening. {anchor} with you tonight, and no, it doesn't get better after the first story.",
+        "Good evening. {anchor} with you tonight, and no, it does not get better after the first story.",
         "I'm {anchor}. Pour something strong, sit somewhere sturdy, and let's find out who failed you today.",
         "{anchor} here: live, alert, and mildly armed. Here's what the Basin got up to while you were surviving.",
         "Evening, everyone. I'm {anchor}, and I've read tonight's stories so that you'll have to as well. Misery loves an audience.",
@@ -103,19 +103,23 @@
         "I'm {anchor}, coming to you from a desk the network insists is bulletproof. We'll find out together.",
         "Evening. {anchor} at the desk. We've got the stories, the facts, and in a couple of cases, both.",
         "I'm {anchor}. Somewhere in the Basin tonight, someone is having a worse day than you. We sent a crew.",
-        "{anchor} with you. Fair warning: I haven't slept, and the teleprompter and I are no longer speaking.",
-        "Good evening, Coldwater. I'm {anchor}, and the following is news in the sense that it's new and it's bad."
+        "{anchor} with you. Fair warning: I have not slept, and the teleprompter and I are no longer speaking.",
+        "Good evening, Coldwater. I'm {anchor}, and the following is news in the sense that it is new and it is bad."
       ],
       "anchor.reaction": [
-        "Unbelievable. And you won't hear this anywhere else, because everywhere else has standards.",
+        "Some neighbourhoods have values. Some neighbourhoods have drains. I'm just describing a map.",
+        "And of course nobody will ask where these people came from. Or how far down.",
+        "I'm not saying it's them. I never say it's them. You say it's them, at home, and I nod.",
+        "Funny how it's always the same part of town, isn't it? Funny how it's always the low part.",
+        "Unbelievable. And you will not hear this anywhere else, because everywhere else has standards.",
         "Now, the other networks will tell you to \"stay calm.\" Raptor News tells you the truth: do not.",
         "I'm not saying it's the end of civilization. I'm a journalist. I'm merely implying it, heavily, for ratings.",
-        "We reached out for comment. They didn't respond, which, in my legal opinion, means they're guilty.",
+        "We reached out for comment. They did not respond, which, in my legal opinion, means they're guilty.",
         "And they call US alarmist. We prefer \"correctly terrified, ahead of schedule.\"",
         "Let that wash over you. Now let it curdle. Good. That's the appropriate response.",
         "I've been doing this twenty years and I have never seen anything like this, which I also said last night.",
-        "Somebody, somewhere, is responsible. We may never know who. We'll absolutely keep guessing.",
-        "This is why you keep the TV on. Not for comfort. For warning. There's no comfort. Only warning.",
+        "Somebody, somewhere, is responsible. We may never know who. We will absolutely keep guessing.",
+        "This is why you keep the TV on. Not for comfort. For warning. There is no comfort. Only warning.",
         "Folks, if this doesn't concern you, you're not paying attention, or you're one of them.",
         "I want to be measured about this, and I can't, so I won't. This is a catastrophe and lunch is ruined.",
         "The experts say don't panic. The experts also built the thing that's on fire. Draw your own conclusions.",
@@ -129,6 +133,304 @@
         "That's the story as we have it. If any of it turns out to be wrong, it'll be wrong in our favour, as usual.",
         "Take a breath, Coldwater. Then take a look at your locks.",
         "And there's the part that should worry you: nobody in charge has said a word all day."
+      ],
+      "call.lead": [
+        "Let's go to the phones. You've been calling all night. Most of you agree with me, which is how I know you're smart.",
+        "Phones are lit up. Let's take a few. Keep it short, keep it clean, keep it on my side.",
+        "To the phones. Remember, this is a free country, and I can hang up on anyone.",
+        "Let's hear from the real people of the Basin. Hand-screened by my producers for authenticity."
+      ],
+      "call.name": [
+        "Dot",
+        "Ray",
+        "Linda",
+        "Gus",
+        "Pammy",
+        "Earl"
+      ],
+      "call.open.agree": [
+        "Brick, I just want to say thank you. You're the only one who tells it like it is.",
+        "Hi Brick, long time listener. There's a grate outside my building and it hums at night. I'm not saying anything. I'm just saying it hums.",
+        "Brick, I saw one on the tram. It was reading a book. Since when do they read?",
+        "Brick, I've got a nephew in Municipal Safety, and he says it's ten times worse than you say. And you say it's pretty bad.",
+        "Brick, my daughter's dating a boy from the south end and he won't take off his gloves at dinner. What do I do?",
+        "I just want to say, you're right about everything, and my husband says you're right about everything, and he's never right about anything.",
+        "Brick, they opened a clinic three doors down and now the whole street smells like wet dog. I'm not saying who goes in there."
+      ],
+      "call.open.crank": [
+        "Brick, I've been saying it for years, the pigeons are drones. The Machine's pigeons. And now there's fewer of them. Who's eating them?",
+        "Brick, I've built a bunker in my bath. Is that enough? I can't wash.",
+        "Brick, I think my landlord's a mutant. He's never seen in daylight and he collects the rent with a hook. Is that one of theirs?",
+        "Hi Brick, I don't have a question, I just wanted to hear myself on the television.",
+        "Brick, I've counted my fingers every night this week, and last night I got eleven. Is it catching?"
+      ],
+      "call.open.dissent": [
+        "Brick, I live in {place} and I've got to say, the trouble last night wasn't mutants at all, it was Municipal Safety kicking...",
+        "Brick, my neighbour's Wildblood, and she's the one who carried my mother out when...",
+        "Hi Brick. I just want to know why you never mention that the checkpoints...",
+        "Brick, you keep saying it's them. I was there. It was a bunch of kids from Halcyon with...",
+        "Honestly, Brick, you're the reason my dad won't leave the house. He's scared of a sewer. A sewer..."
+      ],
+      "call.open.sympathiser": [
+        "Brick, I'm calling from down below, actually. We've got a phone. We've got lots of things. I just wanted to say we watch you too.",
+        "Brick, my son's got a little bit of scale on his arm. He's a good boy. Is he not allowed in your Basin?",
+        "Hello, Mr Hardline. I've got gills. I pay my taxes. I've been on your street. You bought my bread.",
+        "Brick, I'm Wildblood, and I'd like to come on the show. Sit at the desk. Talk to you like a person."
+      ],
+      "call.out": [
+        "That's all the time we've got for the phones. Keep calling. We're counting.",
+        "Lines are closed. If you didn't get through, you were probably right anyway.",
+        "That's the phones. Most of you were wonderful. Some of you were from the south end."
+      ],
+      "call.reply.agree": [
+        "{caller}, you're a patriot. Lock the door, and call us again.",
+        "Thank you, {caller}. That's the kind of common sense this city's lost.",
+        "{caller}, if your daughter wants a future, she wants one above ground. That's all I'll say.",
+        "See, folks? That's {place}. Real people. Real concern. Real hum.",
+        "{caller}, I love you. Not in a weird way. In a Raptor way."
+      ],
+      "call.reply.crank": [
+        "{caller}, I don't know what to tell you. But I'm glad you're watching.",
+        "Okay. That's... thank you, {caller}. Folks, the phones are open, clearly to everybody.",
+        "{caller}, count again in the morning. And stay away from the tap water.",
+        "Look, {caller}, I can't say you're wrong. My lawyers won't let me say anyone's wrong unless they're from below."
+      ],
+      "call.reply.dissent": [
+        "Cut his mic. Cut it. We don't need that in here.",
+        "We lost {caller}. Bad line. Probably the Under chewing the cable.",
+        "{caller}, you've had your say. Now I'll have mine. You're wrong. Next caller.",
+        "Okay, okay, shut it off. Folks, that's what we're up against. People who've been got to.",
+        "I'm sorry, {caller}, but I don't take lectures from {place}. Next.",
+        "That's a plant, folks. You can always tell. A plant sounds reasonable."
+      ],
+      "call.reply.sympathiser": [
+        "Well. Well, well. Folks, they're calling in now. They've got phones. Think about where they got the phones.",
+        "I'm sure you're a lovely, er, individual, {caller}. Stay where you are. And I mean exactly where you are.",
+        "{caller}, I've got nothing against you personally. I've got something against all of you generally. That's different.",
+        "Your son is welcome in the Basin, {caller}. With a long sleeve. And a short visit.",
+        "Come on the show? Sure. We'll have the chair hosed down afterwards. Kidding. Mostly.",
+        "Did you hear that, folks? \"You bought my bread.\" That's how it starts. With the bread."
+      ],
+      "call.take": [
+        "{caller} in {place}, you're on Raptor News.",
+        "Let's go to {caller}, calling from {place}. Go ahead, {caller}.",
+        "{caller}, {place}. You're in the Fury Zone.",
+        "I've got {caller} on line two, from {place}. Talk to me."
+      ],
+      "cast.guest": [
+        "Dr. Wendell Pike|Raptor security analyst|security",
+        "Tammy Strand|former Municipal Safety officer and Raptor contributor|cop",
+        "Reverend Chet Bloom|Raptor faith and family contributor|faith",
+        "Gordon Ashe|host of Raptor Money Hour|money",
+        "Kayleigh Morrow|Raptor legal analyst|legal",
+        "Dex Fallon|author of \"They Came From Below\"|under",
+        "Neil Penrose|Raptor's resident moderate|moderate",
+        "Dr. Harriet Vance|Raptor medical contributor|medical"
+      ],
+      "fury.chyron": [
+        "Trouble in {place}"
+      ],
+      "fury.chyron.grip": [
+        "Order restored in {place}",
+        "Safety sweep: {place}"
+      ],
+      "fury.chyron.heat": [
+        "Chaos in {place}",
+        "Agitators run riot in {place}"
+      ],
+      "fury.chyron.incursion": [
+        "They came up in {place}",
+        "Under-dwellers loose in {place}",
+        "Incursion: {place}"
+      ],
+      "fury.chyron.vendetta": [
+        "Machine sabotage in {place}",
+        "Null vandals strike {place}"
+      ],
+      "fury.fake": [
+        "Unconfirmed tonight: a resident of {scene} claims a sewer grate looked at her. Looked at her. We're not saying it's mutants. We're asking it.",
+        "Reports, and by reports I mean one call, of a man in {scene} with gills under his collar who tried to buy a lot of salt. Draw your own conclusions. I've drawn mine.",
+        "My producer heard from a guy who heard from a guy that the water in {scene} has been \"tasting different\". Different how? Mutant different.",
+        "An anonymous viewer says her neighbour in {scene} hasn't blinked since spring. Hasn't blinked. Folks, that's not a neighbour. That's a lizard on a lease.",
+        "They're teaching kids in {scene} to say \"Wildblood\" instead of what we all used to call them. That's not education. That's surrender.",
+        "I'm told there's a soup kitchen in {scene} serving food to \"anybody who's hungry\". Anybody. No questions about how many arms they've got.",
+        "Late word that someone in {scene} saw something big go down a drain carrying a child's bike. No child. Just the bike. Think about that.",
+        "Somebody in {scene} reportedly rented a flat to a family that \"smelled like a basement\". The landlord's a hero and we'll have him on next week.",
+        "We can't confirm this, but we also can't deny it, which in my business is a confirmation: mutants are using the tram after midnight.",
+        "Something's eating the pigeons in {scene}. I'm not pointing fingers. They've got enough fingers.",
+        "A dentist in {scene} says he's seeing more and more patients with \"extra rows\". That's a direct quote from a guy we think is a dentist."
+      ],
+      "fury.fake.spin": [
+        "Brick, I've got two kids. I don't want them anywhere near that grate.",
+        "I'm just asking questions. That's all journalism is. Questions, with a face behind them that you trust.",
+        "Is it true? It feels true. And in this business, feeling is what you're paying for.",
+        "I don't want to alarm anyone. But I do want you alarmed.",
+        "I called the city for comment and they put me on hold. That's a no.",
+        "And if you think that's crazy, ask yourself why nobody else is covering it."
+      ],
+      "fury.hot": [
+        "Things are tense in {place} tonight. Tense is how it starts.",
+        "I'm hearing {place}. I'm not saying what I'm hearing. I'm saying {place}."
+      ],
+      "fury.hot.grip": [
+        "Word is Municipal Safety has its eye on {place}. If you live there, iron your shirt and keep your papers dry.",
+        "Heavy presence building in {place}. Good. Show them who owns the street. Hint: not them."
+      ],
+      "fury.hot.heat": [
+        "My people tell me {place} is a powder keg tonight. Nothing's happened. Yet. Which is when you should worry most.",
+        "Something's brewing in {place}. You can feel it. I can feel it, and I'm in a bunker."
+      ],
+      "fury.hot.heat.flashpoint": [
+        "{place} is about to go up, folks. I'm not exaggerating. This one time, I'm not.",
+        "Stay out of {place} tonight. I mean it. I've said that about everywhere, but tonight, I really mean {place}."
+      ],
+      "fury.lead": [
+        "Now, the Fury Desk. What's really happening out there, and what they don't want you to know.",
+        "Time for the Fury Desk, the segment the Municipal Safety switchboard calls \"unhelpful\". Thank you.",
+        "The Fury Desk. I've got reports from my people on the ground, and some of them are even true.",
+        "The Fury Desk, where we tell you what's coming before it comes up through your floor.",
+        "Let's go to the Fury Desk. Lock the door if you haven't. I'll wait. I won't wait.",
+        "The Fury Desk tonight. Some of this is confirmed. Some of it is a feeling. Both are news."
+      ],
+      "fury.out": [
+        "That's the Fury Desk. Real or not, keep your doors locked.",
+        "And that's the Fury Desk. Some of it happened. All of it could have.",
+        "The Fury Desk. If you see something, call us before you call anyone useful."
+      ],
+      "fury.quiet": [
+        "Quiet tonight, they tell me. Quiet. You know what quiet is? Quiet is the sound of something planning.",
+        "Municipal Safety says nothing happened today. Nothing they'll admit to, anyway.",
+        "My sources say it's calm out there. I don't trust calm. Calm has never paid me a cent.",
+        "No incidents tonight, which means one of two things. Either they've stopped, or they've gotten better at it."
+      ],
+      "fury.real.grip": [
+        "In {place} tonight, Municipal Safety has stepped up checks. Checkpoints, identity sweeps. Good. Somebody's finally doing something.",
+        "Reports of a lockdown in {place}. Papers out, doors shut. If you're a decent citizen, this is the best night of your week.",
+        "There's a cordon going up in {place}, and some folks are complaining. Here's my message. If the cordon bothers you, ask yourself what side of it you're on.",
+        "Tonight in {place}, a full compliance review. The usual suspects are upset. I don't hear the decent people complaining.",
+        "Drones over {place} tonight. Personally I sleep better with a drone over my house. Mine has a name. Gerald."
+      ],
+      "fury.real.heat": [
+        "Real trouble in {place} tonight. Fights in the street, walls tagged, shutters down. This is what happens when nobody's in charge.",
+        "Unrest in {place}. Unrest. That's a polite word. I don't do polite.",
+        "Reports out of {place} of a street fight, bins burning, the whole carnival. And who's behind it? Nobody will say. I'll say. Outsiders.",
+        "They're writing on the walls in {place} again. I had my people read it. Most of it isn't even spelled right.",
+        "Pamphlets all over {place} tonight. Agitators. You can tell an agitator. He's the one who reads."
+      ],
+      "fury.real.incursion": [
+        "This one's real, folks. Tonight in {place}, they came up out of the ground. I've been saying it. Nobody listened.",
+        "Confirmed reports of an incursion in {place}. Things moving along the backs of buildings, fast and low. You know who. I know who.",
+        "Breaking at the Fury Desk: residents in {place} report something came over the rooftops and nobody's seen it since. I'll say it. The Wildblood.",
+        "Tonight in {place}, the people from downstairs paid a visit. And they didn't knock, because they don't have hands for it. Some of them.",
+        "Real trouble in {place}. Doors barred, streets empty. That's what it looks like when the Under comes to call.",
+        "Let me read this carefully, because it's real. An incursion, {place}, tonight. Stay inside. And when the do-gooders tell you it's a \"community\" down there, remember tonight."
+      ],
+      "fury.real.vendetta": [
+        "Real report tonight from {place}. Machines stripped, chrome torn out of a wall, and nobody saw a thing. The Null again.",
+        "In {place} tonight, somebody went through the street fixtures like a tax inspector. The Null. Anti-machine fanatics. In a machine city.",
+        "Confirmed: {place}, tonight, the Null at work. They don't want the street. They want what's bolted to it. Including, maybe, you.",
+        "Vandalism of the Machine's own hardware in {place}. Who does that? I'll tell you who. People who think they're too pure for a power socket."
+      ],
+      "fury.spin": [
+        "And nobody in this city will say it but us.",
+        "Mark my words. Mark them. Somebody mark them, I've got a long show.",
+        "And the soft people will call this fear-mongering. It's not fear-mongering if you're scared."
+      ],
+      "fury.spin.grip": [
+        "And already, the bleeding hearts are on the phones. Leave Municipal Safety alone. They've got a job to do and it's you.",
+        "If you've got nothing to hide, you've got nothing to fear. And if you've got scales, frankly, a bit to fear.",
+        "They call it heavy-handed. I call it handed. Somebody has to hand it.",
+        "The checkpoint folks don't check me. You know why? Because I look like what I am. A taxpayer."
+      ],
+      "fury.spin.heat": [
+        "This is what you get when you let the wrong element get comfortable.",
+        "You don't see this in Halcyon Fields. Ask yourself why. Go on. I'll wait.",
+        "Every one of these \"protests\" starts with somebody who doesn't belong. Every one. I haven't checked them all, but every one.",
+        "Somebody's paying these people. And I'd bet my show it's somebody with a tail."
+      ],
+      "fury.spin.incursion": [
+        "And the same folks who said a wall would fix it will tell you this was \"isolated\". Isolated. They've got a whole city down there.",
+        "I'm not saying they're animals. I'm saying they're not not animals.",
+        "You know what they call themselves? Wildblood. They named themselves after the problem.",
+        "The Wall cost you a fortune and they came up from under it. Who signed off on a wall with no floor?",
+        "Now somebody at City Hall will want to \"understand their grievances.\" Their grievance is that you have a roof.",
+        "Look, I've met some of them. Nice enough. Lovely teeth. Too many, but lovely.",
+        "They were here first, the professors say. So was the plague, professor."
+      ],
+      "fury.spin.vendetta": [
+        "These people want to go back to candles. Fine. Go back to them somewhere else.",
+        "You know who doesn't attack the Machine? Patriots. Write that down.",
+        "The Null say they're \"free\". Free of what? Showers?",
+        "I'll say this about the mutants: at least they don't wreck the streetlights. Not on purpose. They just find them confusing."
+      ],
+      "fury.threat.label": [
+        "Mutant threat level"
+      ],
+      "guest.intro": [
+        "Joining me now, {title} {guest}. {guest}, thanks for coming in.",
+        "With me, as always, {title} {guest}. You've seen the lead. Give it to me straight.",
+        "Let's bring in {title} {guest}. {guest}, I've been saying it all night. Am I wrong? Don't answer that.",
+        "Here now, {guest}, {title}. Quick, because we've got a lot of fear to get through.",
+        "{guest} is with me, {title}. {guest}, you've been warning people about this for years."
+      ],
+      "guest.out": [
+        "{guest}, thank you. Come back any time. You're always welcome in the Fury Zone.",
+        "{guest}, {title}, everybody. Good stuff. Terrifying, but good.",
+        "We have to leave it there. {guest}, I'll see you next week, if we're all still here.",
+        "Thanks, {guest}. Folks, that's what an expert sounds like. They agree with me."
+      ],
+      "guest.push": [
+        "Hold on. Hold on. I'm going to stop you there, because you're right, but I want to say it louder.",
+        "Let me ask you this, and I want a yes or no. Should people be scared? Yes.",
+        "No, no. That's not good enough. My viewers deserve better than nuance.",
+        "Okay, but here's what the folks at home want to know. Is it the mutants? Just say it.",
+        "That's very interesting. Now say it again, but angrier.",
+        "You're dodging. I don't let people dodge in here. Except sponsors.",
+        "Let me be the reasonable one here for a second. No. I'm kidding. Keep going."
+      ],
+      "guest.tag": [
+        "The Fury Panel"
+      ],
+      "guest.take.cop": [
+        "When I was on the force, we knew how to handle a block like that. You go in at four in the morning and you don't knock.",
+        "Brick, the officers on the street are tired of being second-guessed. Let them check papers. Let them check gills. It's for everyone's safety.",
+        "I'll tell you what I tell my nephew. If they look at you funny, they probably are funny. Report it."
+      ],
+      "guest.take.faith": [
+        "The family, Brick, is under attack. From all sides. And from below, which is the side scripture warned us about.",
+        "I pray for them. I do. I pray they move.",
+        "The Machine made us in a certain image, Brick. It didn't say anything about fins."
+      ],
+      "guest.take.legal": [
+        "Legally, Brick, a mutation isn't a protected status. And if it were, I'd argue it shouldn't be. And I'd win, because they can't hold a pen.",
+        "The law's pretty clear, Brick. If they can't show papers, they're not anyone. And you can't wrong someone who's not anyone.",
+        "I've read the charter. It says \"citizens\". It doesn't say \"citizens and whatever that is\"."
+      ],
+      "guest.take.medical": [
+        "As a doctor, Brick, I'd say avoid contact. Mutation isn't contagious, as far as we know. But how far do we know?",
+        "Medically speaking, extra limbs are a sign of something. I'm not going to say what. You've seen it.",
+        "I tell my patients, wash your hands, eat your greens, and if your neighbour starts glowing, move."
+      ],
+      "guest.take.moderate": [
+        "Brick, with respect, I think most people in the Under just want what we want. A roof, a job, a quiet...",
+        "I think if we look at the actual reports, most of the trouble isn't coming from below at all, it's...",
+        "I'm only saying that maybe, and I mean maybe, a clinic is cheaper than a wall...",
+        "Look, Brick, nobody's defending the raids, but the folks in the Under aren't one thing, they're..."
+      ],
+      "guest.take.money": [
+        "Brick, every credit you spend on a clinic for the Under is a credit not spent on you. That's not hate. That's arithmetic.",
+        "Property values in any block with a reported sighting drop eleven percent. I've seen the number. I made the number, but I've seen it.",
+        "Here's my advice to viewers. Buy gold, buy canned goods, and buy a ground-floor flat with a concrete floor. No offence to anyone."
+      ],
+      "guest.take.security": [
+        "Brick, what we're seeing is a classic subterranean infiltration pattern. They don't take a street. They take a street's basements.",
+        "I've modelled this, Brick. Under current conditions the Basin falls in nine days. I've been saying nine days for six years and I stand by it.",
+        "Brick, the perimeter is fine. The perimeter was never the problem. The problem is everything under the perimeter, which is to say, everything."
+      ],
+      "guest.take.under": [
+        "I've been down there, Brick. I've seen what they eat. I've seen what they eat it with. I won't say more on a family network.",
+        "My book lays it out. They were here before the Basin was poured, and they've been waiting. Patiently. Wetly.",
+        "Brick, they aren't trying to come up. They're trying to bring the up down. Think about it."
       ],
       "handoff.back": [
         "Back to you in the studio, {anchor}, before something out here notices me.",
@@ -155,7 +457,7 @@
       "handoff.reporter": [
         "For that, we go LIVE to {reporter}, on the ground in {scene}. {reporter}, are you in danger? Please say yes.",
         "Let's get to {reporter}, standing by in {scene}. {reporter}, what exactly are we panicking about?",
-        "{reporter} is live in {scene} with everything the Machine would let's broadcast. {reporter}?",
+        "{reporter} is live in {scene} with everything the Machine would let us broadcast. {reporter}?",
         "We've got boots on the ground: {reporter}, live in {scene}, risking a perfectly good career. Take it away.",
         "Let's cross to {reporter} in {scene}, who drew the short straw again tonight. {reporter}?",
         "For the latest, here's {reporter}, live and reasonably intact in {scene}. {reporter}, paint us the nightmare.",
@@ -186,7 +488,7 @@
         "A busker played something so beautiful three commuters briefly forgot to be miserable. He's been asked to stop.",
         "A cat has ridden the same subway loop for eleven days. It has a job now. It has your job now.",
         "A man returned a library book only forty years late. The library, stunned, has declared a public holiday.",
-        "A child drew the Machine smiling. The Machine doesn't smile. The drawing has been classified.",
+        "A child drew the Machine smiling. The Machine does not smile. The drawing has been classified.",
         "Somebody fixed a streetlight in the Undermarket. Nobody asked them to. Nobody will ever know their name. Legend.",
         "A vending drone and a traffic drone fell in love. It won't last, but for one night, the intersection glowed.",
         "Local man wins the lottery, immediately loses the ticket, remains weirdly upbeat. We could all learn something. We won't.",
@@ -194,7 +496,7 @@
         "A stray dog led a lost tourist safely out of Redline, then declined both comment and a medal. A good boy, off the record.",
         "An entire tenement block chipped in to fix one elevator. It works. It has never worked. Scientists are en route.",
         "A woman in the Yards has been feeding the same crow for nine years. It now brings her bottle caps and, once, a ring.",
-        "A busker and a repossession agent got into an argument that ended in a duet. There's footage. It's lovely. We're not airing it.",
+        "A busker and a repossession agent got into an argument that ended in a duet. There is footage. It's lovely. We're not airing it.",
         "Somebody painted a mural of the old skyline on a wall in Redline. It's already been buffed. Somebody's painting it again.",
         "A grocer in the Undermarket has kept a running tab for a family for two years and never mentioned it. He'd like us to stop mentioning it.",
         "A kid returned a wallet with all the credits still in it. His mother is deeply confused and quietly, enormously proud.",
@@ -214,7 +516,7 @@
         "We'll leave you smiling, or at least confused in a pleasant direction:",
         "And now the feel-good segment, brought to you by our overwhelming need to feel anything:",
         "Last tonight, a palate cleanser for the soul, if you've still got one:",
-        "Before we go dark, a little light. Ration it. It's all we have got.",
+        "Before we go dark, a little light. Ration it. It's all we've got.",
         "And to wrap, a story with no body count. Savor it.",
         "Finally, because you've earned it and we've billed for it, something almost sweet:",
         "And finally tonight, a story with no villain in it. We checked twice.",
@@ -222,22 +524,63 @@
         "Let's finish somewhere softer. The producers say it tests well and I say it's nice.",
         "And to close: something the Machine hasn't found a way to charge for yet."
       ],
+      "memo.close": [
+        "That's the Memo. If you disagree, you're welcome to, on your own network.",
+        "And that's the Memo. Not my opinion. Common sense, which these days makes it my opinion.",
+        "That's the Hardline Memo. Now, the news, which agrees with me.",
+        "The Memo. Write in. I read every letter. My assistant reads every letter. Someone reads them.",
+        "That's the Memo. Nobody else will say it. That's why you watch.",
+        "There's your Memo. I'm not angry. This is just my face."
+      ],
+      "memo.open": [
+        "I'm Brick Hardline, and tonight's Hardline Memo is short, because the truth doesn't need a lot of words. It needs volume.",
+        "Good evening. Brick Hardline. Before the news, the Memo, and I want you to listen, because nobody else in this city will say it.",
+        "The Hardline Memo. Tonight: who's looking out for you? I'll tell you who. It's me. It's always been me.",
+        "Brick Hardline here. Let's get one thing straight before we start. This is the Fury Zone. Nobody spins in here but me.",
+        "Time for the Memo. I've been doing this a long time and I've never been wrong on the air. Off the air, that's between me and my lawyers.",
+        "The Hardline Memo. I grew up on the west side with nothing, and I mean nothing, so don't let anybody tell you Brick doesn't understand the working man.",
+        "Here's the Memo, and if you don't like it, change the channel. You won't. Nobody does.",
+        "Brick Hardline. The Memo tonight is about common sense, which in this city is now an endangered species. Like decent coffee.",
+        "Good evening. Tonight's lead is \"{headline}\", and before we touch it I've got a Memo, because the facts can wait. The facts aren't going anywhere.",
+        "Brick Hardline, the Hardline Memo. Let's be honest with each other. I'm going to be honest. You're going to agree."
+      ],
+      "memo.point": [
+        "Point one. The decent folks of this Basin work hard, pay their dues, and keep their families above ground. Above ground. Remember that phrase.",
+        "Point. Every week I get letters from you asking, Brick, who are these new faces on my street? And I say, I don't know, but I've got a feeling they didn't come down the highway.",
+        "Point. I'm not against anybody. I'm for something. I'm for normal. Normal people, normal skin, normal number of fingers. Is that a crime now?",
+        "Point. The Municipal Safety folks do a hard job, and if they want to check your papers, show them your papers. If you've got nothing to hide, you've got nothing to grow.",
+        "Point. I'm told I'm not allowed to talk about what lives under this city. Well, I'm talking about it. Sue me. Many have.",
+        "Point. They want you to call it the Under. Fine. I call it what it is. A neighbourhood that never filled out a single form.",
+        "Point. The so-called experts say crime's down. Down where? Down below? Because that's where it's coming from, folks.",
+        "Point. A family on the south end told my producers they're afraid to let their kids play outside. I believe them. I didn't check, but I believe them.",
+        "Point. I've got nothing against people who are different. I'm just saying different should stay where it was different, and not where I buy groceries.",
+        "Point. The Machine runs this city, and the Machine is a lot of things, but it was never sloppy about who it let in. Somebody got sloppy. I want names.",
+        "Point. Heritage. The Basin was poured by people who looked like you. I'm not saying anything else. I don't have to.",
+        "Point. Every civilisation in history fell the same way. Too soft at the borders, too soft at the bottom. I read that somewhere. Doesn't matter where.",
+        "Point. You hear about the \"mutation rights\" crowd? Rights. For a mutation. Next they'll want the vote for mould.",
+        "Point. I'm a reasonable man. I'll talk to anybody. But some people, you look at them, and you know the conversation's going to end with a tetanus shot.",
+        "Point. The working man doesn't get a parade. The working man doesn't get a hotline. But the Wildblood, they get a whole wing at the clinic. Ask yourself why.",
+        "Point. Your rent went up. Your wages didn't. I'm not saying it's connected to who's moving in. I'm asking."
+      ],
+      "memo.title": [
+        "The Hardline Memo"
+      ],
       "open": [
         "This is Raptor News. Fair. Balanced. Relentless. You have nothing to fear but everything we're about to tell you.",
         "RAPTOR NEWS NETWORK. We report, you comply. This broadcast is approved by the Machine and legally counts as breathing.",
         "You're watching Raptor News, the Basin's most-watched newscast, as measured by us, using our numbers, which are excellent.",
-        "Raptor News is on the air. Lock your doors, hydrate your fear, and don't touch that dial. We'll know.",
+        "Raptor News is on the air. Lock your doors, hydrate your fear, and do not touch that dial. We'll know.",
         "This is Raptor News, broadcasting from a hardened bunker at an undisclosed location, for your safety and our tax situation.",
         "Raptor News: the only network cleared by the Machine to tell you exactly how the day tried to kill you.",
-        "You're now watching Raptor News. Remaining calm is a choice, and frankly, a suspicious one.",
+        "You are now watching Raptor News. Remaining calm is a choice, and frankly, a suspicious one.",
         "RAPTOR NEWS. Trusted by dozens. Feared by the rest. Broadcasting until the power grid says otherwise.",
         "This is the Raptor News Network, where the truth hits you like a repossession notice.",
-        "Welcome to Raptor News. Please stand for the anthem. There's no anthem. Sit down. Stay afraid.",
+        "Welcome to Raptor News. Please stand for the anthem. There is no anthem. Sit down. Stay afraid.",
         "Raptor News, coming to you live, because \"recorded\" implies we expect to survive long enough to edit it.",
         "This broadcast of Raptor News is sponsored by the concept of Later, brought to you whether you like it or not.",
         "Raptor News is now transmitting on every frequency the Machine hasn't confiscated yet.",
         "You're locked into Raptor News, the last honest voice in a city that stopped listening years ago.",
-        "This is Raptor News. Everything is fine. That sentence is a lie, and we're legally required to tell you so.",
+        "This is Raptor News. Everything is fine. That sentence is a lie, and we are legally required to tell you so.",
         "RAPTOR NEWS NETWORK. If you're hearing this, the transmitter held. We take our victories small these days.",
         "Raptor News. Number one in the Basin among viewers who own a television and answer the door.",
         "This is Raptor News, where we've never been wrong, because we've never gone back and checked.",
@@ -246,14 +589,14 @@
         "This is Raptor News. Our competitors have fact-checkers. We have a lawyer and a generator.",
         "Raptor News, live from the Basin. If your neighbour isn't watching this, that's information too.",
         "RAPTOR NEWS NETWORK: accurate to within the hour, honest to within the segment.",
-        "This is Raptor News. Studies show viewers of this program are 40% more alert. We conducted the study. We're the finding."
+        "This is Raptor News. Studies show viewers of this program are 40% more alert. We conducted the study. We are the finding."
       ],
       "outro": [
-        "That's the news. It was bad. It'll be bad again tomorrow. I'm {anchor}.",
+        "That's the news. It was bad. It will be bad again tomorrow. I'm {anchor}.",
         "For all of us here at Raptor News, I'm {anchor}. Stay angry, stay tuned, and stay indoors.",
         "We're out of time and very nearly out of hope. {anchor}, saying: good night, and trust no one but this network.",
         "I'm {anchor}. Remember: if it frightened you, it was journalism. Sleep on that.",
-        "That's all for tonight. I'm {anchor}, reminding you the truth is out there, and it's furious.",
+        "That's all for tonight. I'm {anchor}, reminding you the truth is out there, and it is furious.",
         "From the Raptor News desk, I'm {anchor}. Bolt the door, charge the light, and we'll do this again tomorrow.",
         "We've told you everything we're allowed to and half of what we're not. I'm {anchor}. Good night.",
         "That's the broadcast. Go hug someone, then check the locks. I'm {anchor}.",
@@ -271,33 +614,60 @@
         "That's all we have, and honestly a bit more than we had. I'm {anchor}. Good night, Coldwater.",
         "From the Raptor desk, I'm {anchor}. Eat something. Lock something. Watch us again."
       ],
+      "poll.q": [
+        "Should the Under be sealed with concrete?|Seal it|Don't",
+        "Would you rent to a family with gills?|Never|Maybe",
+        "Is the Machine being too soft?|Too soft|Just right",
+        "Should mutants need a permit to use the tram?|Permit|No permit",
+        "Do you feel safe above ground?|Not safe|Safe",
+        "Is Brick Hardline right?|Right|Also right",
+        "Should clinics in the Under be closed?|Close them|Keep them",
+        "Should the Wall go down another forty feet?|Dig it|Leave it",
+        "Would you notice if your neighbour had scales?|I'd know|I wouldn't"
+      ],
+      "poll.react": [
+        "{pct} percent. Brick, I think the people are with you.",
+        "Wow. And the other side, I assume, are the ones who couldn't work the phone.",
+        "That's not even close, Brick. The Basin has spoken, at our number, at a dollar a call.",
+        "I'd love to know who the rest are. Actually, I'd love their addresses.",
+        "Numbers don't lie, Brick. Ours especially."
+      ],
+      "poll.read": [
+        "Tonight's Raptor viewer poll. We asked you: {question} And you answered.",
+        "Let's look at the poll. {question} Folks, you've spoken.",
+        "The viewer poll. {question} I didn't tell you how to vote. I didn't have to.",
+        "Our poll tonight: {question} Have a look at that. {pct} percent. That's not a poll, that's a mandate."
+      ],
       "pundit.take": [
-        "Here's my take, and I'm always right: this is precisely what happens when you let the Undermarket vote.",
-        "Let me be blunt, because Raptor News pays me to be blunt: someone is to blame, and it's probably you.",
+        "Brick, I'll say what the other networks won't. Look at who lives downhill of this story.",
+        "I'm told I can't say \"those people\" any more. So I'll say \"people who'd rather not be counted\". Same thing.",
+        "You know what fixes this? A good, honest census. With a lamp. Held close.",
+        "Here's my take, and I am always right: this is precisely what happens when you let the Undermarket vote.",
+        "Let me be blunt, because Raptor News pays me to be blunt: someone is to blame, and it is probably you.",
         "Frankly, the real victim here is property values. When will the Machine finally think of the property values?",
         "I've said it for years, and I'll say it again over this footage: everything was fine until it wasn't, and that's on them.",
         "You want my analysis? Follow the money. It leads somewhere terrible. It always does. That's analysis.",
         "This is a direct result of people being allowed to have opinions. I have always opposed that.",
         "Let me say what everyone's thinking and nobody's paid to say: this could've been prevented by agreeing with me.",
-        "In my expert view, and I'm an expert, it says so under my name, this is a five-alarm nothingburger with real stakes.",
+        "In my expert view, and I am an expert, it says so under my name, this is a five-alarm nothingburger with real stakes.",
         "The elites did this. I don't know which elites. That's what makes them elite: they cover their tracks.",
         "Historically speaking, and I did read a book once, this ends one of two ways, and both are worse.",
         "Here's the uncomfortable truth: the system worked exactly as designed, and the design is the problem, and I designed nothing, so.",
         "My prediction? It gets worse before it gets worse. Write that down. Bill me.",
         "People want easy answers. I don't have those. I have loud ones. Loud is close enough.",
         "Let's connect the dots nobody else will: this, that, the other thing. See? A pattern. You're welcome.",
-        "I'll say what the mainstream won't: I have no idea what happened, but I'm certain it's outrageous.",
+        "I'll say what the mainstream won't: I have no idea what happened, but I am certain it's outrageous.",
         "Bottom line, and this is why they pay me: thoughts and prayers, plus a small monthly fee to this network.",
         "I'll tell you what nobody at the other networks has the spine to say: I haven't read the story either.",
         "Look, I'm just asking questions. That's all I do. I ask them, and then I answer them, and then I get angry at my answer.",
         "This is what happens when a society stops rewarding people like me and starts rewarding people like them.",
         "Some will say it's complicated. Complicated is a word people use when they've lost the argument.",
         "I don't blame the individuals involved. I blame everyone standing near them, which is the same thing but broader.",
-        "You know who saw this coming? Me. On this network. Repeatedly. Check the tape. Don't check the tape.",
+        "You know who saw this coming? Me. On this network. Repeatedly. Check the tape. Do not check the tape.",
         "And nobody, nobody, is talking about the real story here, except me, right now, at length, on television."
       ],
       "reporter.scene": [
-        "{reporter} here in {scene}, {anchor}, and it's chaos, or possibly just a Tuesday. {body}",
+        "{reporter} here in {scene}, {anchor}, and it is chaos, or possibly just a Tuesday. {body}",
         "I'm live in {scene}, and I can confirm what you're seeing behind me is real, unlike most of this network. {body}",
         "Thanks, {anchor}. {body} Nobody out here in {scene} will go on record, which we're reporting as a full confession.",
         "{anchor}, the situation in {scene} is exactly as bad as we told everyone it would be. {body}",
@@ -311,7 +681,7 @@
         "I'm in {scene}, {anchor}, and the mood is best described as \"pre-lawsuit.\" {body}",
         "{body} That's the scene here in {scene}, {anchor}: grim, loud, and entirely on-brand for the Basin.",
         "Live from {scene}: {body} People keep asking if it's safe. {anchor}, I'm a reporter, not a liar. Mostly.",
-        "{anchor}, from where I'm standing in {scene}, it's worse in person. {body}",
+        "{anchor}, from where I'm standing in {scene}, it is worse in person. {body}",
         "{reporter} reporting, {scene}. {body} I'd editorialize, {anchor}, but the footage is doing it for me.",
         "{anchor}, it's quieter here than you'd expect, and that's the part that's bothering me. {body}",
         "I've been here two hours, {anchor}, and nobody official has shown up. {body} Make of that what you will.",
@@ -324,23 +694,23 @@
         "One eyewitness described the scene as \"exactly what Raptor News said it would be,\" which flatters us enormously.",
         "I asked a bystander if they were afraid. They asked if we were hiring. The economy, folks.",
         "A witness gave me a long, detailed statement our lawyers have asked me to summarize as: \"typical.\"",
-        "One man told me he's seen worse. He wouldn't say where. He wouldn't say when. He wouldn't stop smiling.",
+        "One man told me he's seen worse. He wouldn't say where. He wouldn't say when. He would not stop smiling.",
         "A woman here told me, quote, \"you people cause this by filming it.\" We thanked her and kept filming.",
         "I spoke to three witnesses and got four contradictory accounts, {anchor}. We're airing all four.",
         "A local shrugged and said, \"what did you expect.\" That, {anchor}, may be the truest thing said all night.",
         "One resident offered to sell me the story, then his shirt, then the story again. Enterprising.",
         "A bystander looked into the camera and said, \"hi Mom.\" We're treating that as a developing lead.",
         "I asked a witness who's responsible. They pointed at me. We've cut that for legal reasons.",
-        "\"It's what it is,\" a man told me, {anchor}, before selling me something that definitely wasn't what it was.",
+        "\"It is what it is,\" a man told me, {anchor}, before selling me something that definitely wasn't what it was.",
         "One eyewitness demanded to speak to the Machine. The Machine, as ever, was speaking to no one.",
         "A child in {scene} explained the whole thing to me perfectly. We won't be using it. Made us look bad.",
         "A local told me not to worry. I found this, {anchor}, deeply and specifically worrying.",
         "Everyone I interviewed agreed it was somebody else's fault. A rare moment of unity here in {scene}.",
         "A vendor here told me business is up. He wasn't smiling when he said it, {anchor}.",
         "One woman asked me if this was live. I said yes. She said, \"then tell them I'm fine,\" and walked off.",
-        "A man handed me a list of names and left. We're reading the list. That's all I can say on air.",
+        "A man handed me a list of names and left. We are reading the list. That's all I can say on air.",
         "I asked what would fix it. A kid in {scene} said \"leaving.\" Nobody argued with him, {anchor}.",
-        "An old-timer here told me this happened before, in '61. There's no record of '61."
+        "An old-timer here told me this happened before, in '61. There is no record of '61."
       ],
       "rundown.item": [
         "Also breaking: {headline}. Terrifying. Moving on.",
@@ -363,12 +733,12 @@
         "Next: {headline}. Somebody's whole year, summarized by me, badly.",
         "Also: {headline}. We have a reporter on it. We have a reporter near it. We have a reporter.",
         "{headline}. That one's going to matter in about six weeks. Remember where you heard it.",
-        "And: {headline}. Statement pending. Statement won't arrive."
+        "And: {headline}. Statement pending. Statement will not arrive."
       ],
       "rundown.lead": [
         "When we come back, and we always come back, here is what else the Machine wants you afraid of.",
         "Also tonight, in stories we'll each cover for roughly eleven seconds:",
-        "Quickly now, the headlines we're legally required to mention before the ad break:",
+        "Quickly now, the headlines we are legally required to mention before the ad break:",
         "In the time it takes to read these, three more things will go wrong. Here's what's already gone wrong:",
         "Rapid fire, because dread doesn't schedule itself politely, tonight's other disasters:",
         "Also crossing the desk, and none of it good:",
@@ -385,13 +755,13 @@
         "A quick run at the rest, because the clock is the only thing in this building that works:",
         "Here's what else crossed the desk before we went to air:",
         "The rest of tonight, at speed. Blink and you'll miss something that affects you directly:",
-        "Other stories we're watching, which is a phrase meaning we haven't called anybody about them:",
+        "Other stories we're watching, which is a phrase meaning we have not called anybody about them:",
         "And briefly, the headlines that didn't make the cut but should have:"
       ],
       "signoff": [
         "This has been Raptor News. Fair. Balanced. Relentless. You may now resume being afraid.",
         "RAPTOR NEWS NETWORK. We reported. You complied. Good citizen.",
-        "You've been watching Raptor News, the Machine's favorite. Sleep tight. We're always watching.",
+        "You've been watching Raptor News, the Machine's favorite. Sleep tight. We are always watching.",
         "This has been a Raptor News broadcast. Rebroadcast without consent and the Machine will find you. It found the others.",
         "Raptor News: we'll be here tomorrow. The transmitter permitting. The city permitting. You permitting.",
         "That concludes tonight's transmission. Raptor News, because ignorance is a luxury you can no longer afford.",
@@ -401,7 +771,7 @@
         "Raptor News is now going dark, as is the neighborhood. Coincidence? We report. You comply.",
         "This broadcast has ended. Its effects on your blood pressure are permanent and non-refundable.",
         "Raptor News: fair, balanced, and legally distinct from the truth. Until tomorrow, Coldwater Basin.",
-        "That's the transmission. Raptor News, the last light on the dial, and it's a warning light.",
+        "That's the transmission. Raptor News, the last light on the dial, and it is a warning light.",
         "RAPTOR NEWS. We told you so, we're telling you so, and we'll tell you so again. Good night.",
         "This concludes Raptor News. The fear you feel is normal, expected, and, per our sponsors, sponsored.",
         "You've been watching Raptor News. Now go check on your neighbors. Report anything unusual. Especially the neighbors.",
@@ -412,7 +782,7 @@
         "Raptor News, off the air. The city continues without us, unfortunately for the city."
       ],
       "story.lead": [
-        "Our top story, and folks, it's a big one: {headline}.",
+        "Our top story, and folks, it is a big one: {headline}.",
         "Leading tonight, and the elites do NOT want you seeing this: {headline}.",
         "Straight to it. {headline}. Let that sink in. I'd wait, but we have a great deal of advertising.",
         "Tonight's lead, brought to you by fear itself: {headline}.",
@@ -442,16 +812,16 @@
         "Numbers are the numbers, {anchor}. Do with them what the rest of this show never does."
       ],
       "wx.open": [
-        "Thanks, {anchor}. I've been staring at this system for six hours and it hasn't blinked.",
+        "Thanks, {anchor}. I've been staring at this system for six hours and it has not blinked.",
         "{anchor}, the radar's lit up like a citation. Here's what's actually over your head.",
         "Good evening. I'm {meteorologist}, and unlike the rest of this broadcast, I have instruments.",
-        "Thanks, {anchor}. Fair warning: the atmosphere didn't consult us on any of this.",
-        "Here's your sky, {anchor}, and it's a {season} sky with something to prove.",
+        "Thanks, {anchor}. Fair warning: the atmosphere did not consult us on any of this.",
+        "Here's your sky, {anchor}, and it is a {season} sky with something to prove.",
         "Appreciate it, {anchor}. Numbers first, panic after. That's the deal at this desk."
       ],
       "wx.reaction": [
         "Thank you, {meteorologist}. Comforting as ever.",
-        "{meteorologist}, you're the only honest man on this network, and the ratings agree.",
+        "{meteorologist}, you are the only honest man on this network and it shows in the ratings.",
         "Chilling stuff, literally, in this case. Thanks, {meteorologist}.",
         "And there it is, folks: the one part of this broadcast we can actually prove.",
         "Thanks, {meteorologist}. Somebody get that man a window that isn't cracked.",
@@ -459,8 +829,8 @@
       ],
       "wx.sky.acid": [
         "Acid. Not bad rain. Acid. {precip}% chance, and it goes through a coat and then through you.",
-        "The sky's gone yellow and it means it. Sealed rainwear or four walls. There's no third option, {anchor}.",
-        "Caustic rain over the Basin. I'll say it plainly because this network rarely does: don't go out in it."
+        "The sky's gone yellow and it means it. Sealed rainwear or four walls. There is no third option, {anchor}.",
+        "Caustic rain over the Basin. I'll say it plainly because this network rarely does: do not go out in it."
       ],
       "wx.sky.blizzard": [
         "Blizzard conditions: {temp} degrees, feels like {feels}, {wind} km/h of it in your face.",
@@ -468,7 +838,7 @@
       ],
       "wx.sky.clear": [
         "Clear out there, {temp} degrees and not a cloud in it. Enjoy it, and then ask yourself why it's free.",
-        "Wide open sky tonight, {temp} degrees. Clear isn't the same as safe, but I'll take it."
+        "Wide open sky tonight, {temp} degrees. Clear is not the same as safe, but I'll take it."
       ],
       "wx.sky.cloudy": [
         "Cloud cover, {temp} degrees, sky can't commit. Neither can anyone else this week.",
@@ -509,7 +879,7 @@
       ],
       "wx.sky.thunderstorm": [
         "Thunderstorms, {precip}% chance, {temp} degrees. The sky's picking targets and it isn't picky.",
-        "Lightning's in play tonight. If you can count the gap to the thunder, you're the tallest thing you know."
+        "Lightning's in play tonight. If you can count the gap to the thunder, you are the tallest thing you know."
       ],
       "wx.toss": [
         "Now to the Raptor Fury Weather Deck, where {meteorologist} has been shouting at a map since noon. {meteorologist}?",
@@ -578,7 +948,7 @@
     },
     "reporters": [
       "Ronnie Vasquez",
-      "Dallas Cru"
+      "Grant Whitlock"
     ],
     "theme": "Theme Jingle 1",
     "title": "rnn_title"

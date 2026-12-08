@@ -134,7 +134,8 @@ const vowel = (r, code, n = 0) => { const v = r.segs.filter(s => s.p === code); 
 
 // ── Breath in at a long break ──────────────────────────────────────────────────
 {
-  const say = (t) => { const r = A.speak(t, { seed: 'Dex Rime', backend: 'graph', fresh: true }); A.cancelSpeech(); return r; };
+  // pinned to his old pace: a breath waits BREATH_GAP (3.5 s), and at his own pace the first sentence is shorter
+  const say = (t) => { const r = A.speak(t, { seed: 'Dex Rime', voice: { speed: 1.42 }, backend: 'graph', fresh: true }); A.cancelSpeech(); return r; };
   const long = 'The tide came in slowly over the flats this morning, grey and cold. We waited by the harbour wall for hours.';
   const on = say(long);
   check('a sentence break mid-passage takes a breath in', on.inhales === 1, `inhales ${on.inhales}`);

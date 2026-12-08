@@ -108,7 +108,10 @@ export function createRoomSound() {
       const ac = flybyClass(f.cls), L = ac && FLYBY_LOUD[ac];
       if (!L) continue;
       const d = Math.hypot(f.pos[0], f.pos[1], f.pos[2]) / TILE_M;
-      if (d <= L.hear) near.push([d / L.hear, f, ac, L, d > L.ref * FLYBY_FAR_REFS]);
+      // ⚠ a flight already playing ranks as if a quarter nearer: two at about the same distance swapped places at the
+      // FLIGHT_VOICES cut every tick or two, and each swap cut one engine and started another, a constant chop
+      const k = d / L.hear * (flying.get(`window:air:${f.id}`)?.leaving === false ? 0.75 : 1);
+      if (d <= L.hear) near.push([k, f, ac, L, d > L.ref * FLYBY_FAR_REFS]);
     }
     near.sort((a, b) => a[0] - b[0]);
     const want = new Set();
@@ -118,15 +121,22 @@ export function createRoomSound() {
       const had = flying.get(id);
       if (had && (had.muffled !== muffled || !A.loopState?.(id))) { A.stopLoop(id); flying.delete(id); }
       if (!flying.has(id)) {
+        // in from silent and faded up, never at full level on the first sample
         A.loopSound({ id, category: 'ambient', priority: 1, config: { gain: 1, layers: flybyCue(ac, { muffled }) } },
-          { whole: true, gain: through, position: f.pos, ...(f.vel ? { velocity: f.vel } : {}), ref: L.ref * TILE_M, rolloff: 1, maxDistance: L.hear * TILE_M * 2 });
-        if (A.loopState?.(id)) flying.set(id, { muffled, gain: through });
+          { whole: true, gain: 0, position: f.pos, ...(f.vel ? { velocity: f.vel } : {}), ref: L.ref * TILE_M, rolloff: 1, maxDistance: L.hear * TILE_M * 2 });
+        if (A.loopState?.(id)) { A.setLoopGain(id, through, RAMP); flying.set(id, { muffled, gain: through, leaving: false }); }
       } else {
         A.moveLoop?.(id, f.pos, f.vel || undefined);
-        if (Math.abs(had.gain - through) > 0.02) { A.setLoopGain(id, through, RAMP); had.gain = through; }
+        if (had.leaving || Math.abs(had.gain - through) > 0.02) { A.setLoopGain(id, through, RAMP); had.gain = through; had.leaving = false; }
       }
     }
-    for (const id of [...flying.keys()]) if (!want.has(id)) { A.stopLoop(id); flying.delete(id); }
+    // one that drops out fades away and stops after the fade, unless it's back by then
+    for (const [id, had] of flying) {
+      if (want.has(id) || had.leaving) continue;
+      had.leaving = true;
+      A.setLoopGain(id, 0, RAMP);
+      later(RAMP * 1000 + 100, () => { if (flying.get(id)?.leaving) { eng()?.stopLoop(id); flying.delete(id); } });
+    }
   }
 
   // THE ROOM'S OWN SOUND. A room that makes a noise of its own says so in its content (`flags.room.decor.sound`):

@@ -27,6 +27,9 @@ import './stage.js';   // registers the dangerous stage steps (1d)
 import { roles, driverNames, driverNameFor, readClock, nightTarget, nightOpen } from './roles.js';
 import { reindex, allBlocks, blockOf } from './blocks.js';
 
+import { registerAction } from '../../server/engine/actions.js';
+import { quarterOf } from './voice.js';
+
 let ready = false;
 export async function ensureLoaded() {
   if (ready) return;
@@ -72,6 +75,28 @@ on('zone.entered', signals.onEntered);
 // any beat it answers. That is why describeAmbient abstains hard at baseline and
 // why the manifest declares "after": ["district-ambience"] — the ordering is a
 // decision, not an accident of the alphabet.
+// What a news desk may know: the live incidents and the cells at tense or worse, each
+// as a part of town (quarterOf), what kind of trouble (who writes it) and how bad, as a
+// band name the show turns into tone. ⚠ Rule 2 still holds: no number leaves here, and
+// no district or building name either. A station reads it as it reads the wire.
+registerAction({
+  type: 'unrest.newsDesk',
+  handler: async () => {
+    await ensureLoaded();
+    const live = incidents.liveIncidents().map((i) => ({
+      name: i.name, incident: i.defId, driver: i.driver, writes: i.writes, band: i.band, place: quarterOf(i.key),
+    }));
+    const busy = new Set(incidents.liveIncidents().map((i) => i.key));
+    const hot = [];
+    for (const key of allBlocks()) {
+      if (busy.has(key)) continue;
+      const band = ledger.bandOf(key);
+      if (band === 'tense' || band === 'flashpoint') hot.push({ band, writes: signals.dominantWrites(key), place: quarterOf(key) });
+    }
+    return { type: 'ok', live, hot };
+  },
+});
+
 export const hooks = {
   'zone.describeAmbient': signals.describeAmbient,
 };

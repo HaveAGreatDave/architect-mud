@@ -7,7 +7,7 @@ import { sessionGet, sessionSet, sessionRemove } from './session-store.js';
 import { floatCredits } from './credits-float.js';
 import { appendMsg, appendHtml, appendPre, updateVitals, parseZoneInfo, showDevPanelButton, setRoomButton, roomButtonAvailable, setAreaPane, setPaneSilent, showSkyBanner, pointAtRoomTarget, setRoomBeacon, clearRoomBeacons, isAreaPaneVisible } from './render.js';
 import { sendCmd, sendCmdSilent, sendRaw, closeConnection, attemptAutoReauth, showVerifyScreen, rememberDisplayRung, setRoomOpener } from './net.js';
-import { preVeil, dropPreVeil, holdPreVeil } from './panels/glass-veil.js';
+import { preVeil, dropPreVeil, holdPreVeil, veilReady } from './panels/glass-veil.js';
 import { setVerbs } from './complete.js';
 import { renderMinimap, setAerialPeers, aerialRewatch, setRoadWindow, setGpsRoute, setRunState, startAutoWalk, resumeAutoWalkIfArmed, setAutoWalkPersist, isAutoWalking, isManualAutoWalkInProgress, cancelAutoWalk, autoWalkBlocked, resolveAutoWalkPicker, armAutoWalkPrompt, notifyElevatorDoors } from './panels/minimap.js';
 import { updateEnvironmentHUD, updateZoneTempHUD, refreshZoneVisibility, signalPowerOut, isFxIndoors, setEnvUnreal } from './panels/environment.js';
@@ -481,11 +481,15 @@ setRoomOpener(roomOpening);
 // And past those, until every room of the building is built whole (freelookRoomsReady), and at least ROOM_VEIL_MIN_MS
 // in all, so the people the room came with are stood in it and drawn before it shows.
 const ROOM_VEIL_MIN_MS = 1200;
+// The veil stays until the room is built (freelookRoomsReady). This cap is only for a view that will never get there
+// (a lost GL context, a server that stopped answering); at 30 s a cold Solenne lifted on a bare field.
+const ROOM_VEIL_CAP_MS = 90000;
 function roomVeilOff(t0 = performance.now(), frames = 0) {
-  if (!frames && performance.now() - t0 < 50) holdPreVeil('room-stage', 31000);
-  const late = performance.now() - t0 >= 30000;
+  if (!frames && performance.now() - t0 < 50) holdPreVeil('room-stage', ROOM_VEIL_CAP_MS + 1000);
+  const late = performance.now() - t0 >= ROOM_VEIL_CAP_MS;
   if (!late && (freelookVeiled() || !freelookRoomsReady() || performance.now() - t0 < ROOM_VEIL_MIN_MS)) { requestAnimationFrame(() => roomVeilOff(t0, 0)); return; }
-  if (frames < 6) { requestAnimationFrame(() => roomVeilOff(t0, frames + 1)); return; }
+  if (frames < 6 || (!late && loginRoomPending && !loginSteady())) { requestAnimationFrame(() => roomVeilOff(t0, frames + 1)); return; }
+  if (loginRoomPending) { loginRoomPending = false; loginSteadyOn = false; veilReady('room-stage', null); }
   dropPreVeil('room-stage');
 }
 // A seat takes the pane, and the Room Stage gives way to it: climbing into a vehicle you called up onto a depot's
@@ -533,10 +537,34 @@ let glassOnLoadPending = true;
 // stays over all of it: GLASS taking the room drops it (roomVeilOff), the Stage taking it adopts it, and on the street,
 // where no room_view comes, it goes a moment after the street view's own veil has.
 let loginRoomVeil = false;
+// ⚠ THE FIRST LOADING SCREEN WAITS FOR THE CITY TO SETTLE, not for its first fast frame. Lifted on that, the city and
+// the room went on building in view (the far tiles, the people, the rooms past the doors) as a run of hitches. So the
+// login veil, whichever view takes it, also wants STEADY_FRAMES frames in a row under STEADY_MS (loginSteady), up to
+// the veils' own caps. Only the login: a door's veil lifts as before.
+const STEADY_MS = 34, STEADY_FRAMES = 40;
+let loginSteadyRun = 0, loginSteadyOn = false;
+function loginSteadyWatch() {
+  if (loginSteadyOn) return;
+  loginSteadyOn = true;
+  let last = performance.now();
+  const tick = (now) => {
+    loginSteadyRun = now - last < STEADY_MS ? loginSteadyRun + 1 : 0;
+    last = now;
+    if (loginSteadyOn) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  setTimeout(() => { loginSteadyOn = false; }, 40000);   // the longest any veil waits
+}
+const loginSteady = () => !loginSteadyOn || loginSteadyRun >= STEADY_FRAMES;
+let loginRoomPending = false;   // the room the login veil went up for hasn't shown yet
 function loginVeil() {
   const name = document.getElementById('zone-name-display')?.textContent?.trim();
   if (!preVeil('room-stage', { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, { ttl: 25000, place: name ? { kicker: 'ENTERING', title: name, room: true } : { room: true } })) return;
   loginRoomVeil = true;
+  loginRoomPending = true;
+  loginSteadyWatch();
+  // the Room Stage adopting this veil lifts it through glass-veil.js veilPainted, which asks this too
+  veilReady('room-stage', loginSteady);
   const t0 = performance.now();
   let clearSince = 0;
   const watch = () => {
@@ -544,7 +572,9 @@ function loginVeil() {
     const now = performance.now();
     const clear = isFreelookActive() && !freelookVeiled();
     clearSince = clear ? clearSince || now : 0;
-    if ((clearSince && now - clearSince > 1500) || now - t0 > 25000) { loginRoomVeil = false; dropPreVeil('room-stage'); return; }
+    if ((clearSince && now - clearSince > 2500 && loginSteady()) || now - t0 > 30000) {
+      loginRoomVeil = false; loginRoomPending = false; loginSteadyOn = false; veilReady('room-stage', null); dropPreVeil('room-stage'); return;
+    }
     setTimeout(watch, 100);
   };
   setTimeout(watch, 100);
@@ -852,8 +882,10 @@ const handlers = {
         // `crowd`: a studio-audience beat, which the set plays as a laugh or applause.
         // Not on catch-up: that reaction already happened.
         const crowd = msg.crowd && !msg.catchUp;
-        const dl = (msg.excite || msg.lex || msg.voice || msg.speaker || crowd)
-          ? { ...(crowd ? { crowd: true } : {}), ...(msg.excite ? { excite: msg.excite } : {}), ...(msg.lex ? { lex: msg.lex } : {}), ...(msg.voice ? { voice: msg.voice } : {}), ...(msg.speaker ? { speaker: msg.speaker } : {}) }
+        // `cue`: stage direction (a crowd beat, a fade), never read out
+        const cue = msg.cue || msg.crowd;
+        const dl = (msg.excite || msg.lex || msg.voice || msg.speaker || crowd || cue)
+          ? { ...(crowd ? { crowd: true } : {}), ...(cue ? { cue: true } : {}), ...(msg.excite ? { excite: msg.excite } : {}), ...(msg.lex ? { lex: msg.lex } : {}), ...(msg.voice ? { voice: msg.voice } : {}), ...(msg.speaker ? { speaker: msg.speaker } : {}) }
           : undefined;
         v.appendMessage(msg.message, msg.style, msg.duration, msg.hasGameday, msg.catchUp, dl);
         if (!msg.catchUp) v.speak(msg.message, msg.style, msg.duration, dl);

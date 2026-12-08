@@ -272,7 +272,7 @@ export function installGL(hostFor) {
       // the smear it has always used. So there is no missing picture to notice, only a feature that
       // appears to have been a no-op. `glLastFrame().mirror` reading 0 with the tune at 1 is the
       // tell, and it is reported for exactly this reason.
-      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorSlack: opts.glMirrorSlack, glMirrorSplit: opts.glMirrorSplit,
+      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorInside: opts.glMirrorInside, glMirrorSlack: opts.glMirrorSlack, glMirrorSplit: opts.glMirrorSplit, glInteriorCut: opts.glInteriorCut,
       glMetalRefl: opts.glMetalRefl,
       // ⚠ AND SO DO THESE TWO, for the same reason and with the same failure. A material response
       // wired at the windshield end and dropped here reports 0.0% of wall pixels moved at every
@@ -406,7 +406,7 @@ export function installGL(hostFor) {
     });
     glDone(opts, t0);
     return lastStats;
-  });
+  }, { bayOut: true });   // its uploadSolids and bayCasterSplit read bayGroup's out-of-line groups
   // The deck, on the same scene and the same depth buffer, from where the 2-D queue has always
   // drawn it. Its own installation because it is called at a different MOMENT — after the world
   // blit — and a moment is not something one hook can express twice.

@@ -7,16 +7,17 @@
     ],
     "look": {
       "arche": "bench",
-      "form": "booth",
-      "fabric": "#141416"
+      "fabric": "#141416",
+      "form": "booth"
     },
     "spot": {
       "at": [
-        5.7,
-        5.7
+        5.3,
+        2.25
       ],
-      "turn": -90
-    }
+      "turn": 90
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

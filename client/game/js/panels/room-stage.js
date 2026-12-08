@@ -56,7 +56,9 @@ import { createRoomSound } from './room-sound.js';
 import { createRoomOutdoors } from './room-outdoors.js';
 import { takeDoor, keepStill, stillFor, takeCarry } from './lobby-still.js';
 import { createWallTv, paintBoot, BOOT_S, quadUV } from './room-tv.js';
+import { warmTvPictures, tvWarmHolds } from './tv-stage.js';
 import { createRoomLocks } from './room-lock.js';
+import { buildLocks } from './gl/room-lock.js';
 import { createRoomEnvctl } from './room-envctl.js';
 import { feedRequest } from './room-feed.js';
 import { createPack } from './room-pack.js';
@@ -400,7 +402,8 @@ function openStage(msg) {
     // and for the street outside, when it was asked for (warmStreet): built after the veil, it froze your first steps
     const street = !ui?.S?.streetAsked || streetWarm();
     const cap = ui?.S?.streetAsked ? STREET_VEIL_MS : VEIL_MS;
-    const up = performance.now() - opened > cap || (!!seen && vats && street && !ui?.S?.bake?.owed());
+    // and for the set on the wall's pictures, if there is one (tv-stage.js warmTvPictures)
+    const up = performance.now() - opened > cap || (!!seen && vats && street && !ui?.S?.bake?.owed() && !tvWarmHolds());
     if (up) veiled = false;
     return up;
   } });
@@ -563,7 +566,7 @@ function openStage(msg) {
   S.vendor = vendorUi;
   const EMPTY_BATCH = { data: new Float32Array(0), n: 0 };
   function pushLocks() {
-    const parts = [S.lockBatch || EMPTY_BATCH, S.landBatch || EMPTY_BATCH, S.wingBatch || EMPTY_BATCH, vendorUi.batch()].filter((x) => x.n);
+    const parts = [S.lockBatch || EMPTY_BATCH, S.landBatch || EMPTY_BATCH, S.wingBatch || EMPTY_BATCH, S.farBatch || EMPTY_BATCH, vendorUi.batch()].filter((x) => x.n);
     if (parts.length < 2) { R.setLocks(parts[0] || EMPTY_BATCH); return; }
     // one scratch, grown only: the upload reads the first n vertices, and copies them to the GPU there and then
     const n = parts.reduce((t, x) => t + x.n, 0), need = n * 12;
@@ -604,6 +607,29 @@ function openStage(msg) {
     if (S.lockWing) wingUi.load(n.L, S.locks.filter((k) => k.wing === n.zone), { fresh, via: msg.via || null }); else wingUi.load(S.L, [], { fresh: true });
   }
   S.loadWingLocks = loadWingLocks;
+  // ⚠ THE DOORS AND KEYPADS IN THE OTHER ROOMS ON THIS FLOOR (`locks` on a neighbour, plugins/roomstage viewPayload).
+  // A door across the hall, seen through an open doorway, was a bare hole: only this room's locks were drawn. Each is
+  // laid on its own room's layout as it stands, still; the wall in front hides what it should, and nothing here works
+  // it. A doorway into this room is skipped (this room draws that door), as are the landing's and the wing's.
+  function loadFarLocks() {
+    const own = S.spec.lift ? nextDoor.find((x) => x.locks?.length) : null, wing = S.lockWing;
+    const leaves = [], shut = [], fixed = [];
+    for (const n of nextDoor) {
+      if (!n.locks?.length || n.spec?.floor || n === own || n === wing) continue;
+      const ks = n.locks.filter((k) => k.to !== msg.zone && !k.wing);
+      if (!ks.length) continue;
+      if (!n.L) { try { n.L = roomLayout(n.spec, n.pieces); } catch { continue; } }
+      let g;
+      try { g = buildLocks(n.L, doorwaysOf(n.L.spec), ks); } catch { continue; }
+      const base = shut.length;
+      ks.forEach((k) => shut.push(k.open ? 0 : 1));
+      for (const l of g.leaves) leaves.push({ ...l, way: l.way + base });
+      if (g.fixed?.length) fixed.push(g.fixed);
+    }
+    const extra = fixed.length ? Float32Array.from(fixed.flatMap((f) => Array.from(f))) : null;
+    S.farBatch = leaves.length || extra ? liftDoorBatch(leaves, shut, extra) : null;
+    pushLocks();
+  }
   // where you stand, in the wing's own frame: its doors open as you come up to them
   const atInWing = () => { const n = S.lockWing, w = S.walk?.at; if (!n?.L || !w || !S.L) return null; const q = n.L.local(S.L.world(w[0], w[1], 0)); return [q[0], q[1]]; };
   // a lift car's panel: the same kind of hologram, with a button for each floor (room-lift.js)
@@ -698,6 +724,7 @@ function openStage(msg) {
     lockUi.load(L, locksWithGlass(), { fresh: !keepPlace, via: msg.via || null });
     loadLanding(L);
     loadWingLocks(!keepPlace);
+    loadFarLocks();
     // in a car, its own panel; on a landing, the panel of the car next door, so it's there before you step in
     const car = S.spec.lift ? null : nextDoor.find((n) => n.lift && n.L);
     if (car) liftUi.load(car.L, { ...car.spec, lift: car.lift }, true); else liftUi.load(L);
@@ -713,7 +740,7 @@ function openStage(msg) {
       ? L.seats.filter((s) => s.piece === was.sat.piece && !!s.lie === !!was.sat.lie).sort((a, b) => Math.hypot(a.u - was.sat.u, a.v - was.sat.v) - Math.hypot(b.u - was.sat.u, b.v - was.sat.v))[0] || null
       : null;
     // a set in the room takes the TV's calls for as long as the room's open
-    if (!S.tv && S.mesh.screens.length) S.tv = createWallTv(host, { onChange: showChannel });
+    if (!S.tv && S.mesh.screens.length) { S.tv = createWallTv(host, { onChange: showChannel }); warmTvPictures(); }
     // seated again quietly: the server already has you in that chair, so no `sit` goes out
     syncing = !!reseat;
     try { S.walk = createRoomWalk({

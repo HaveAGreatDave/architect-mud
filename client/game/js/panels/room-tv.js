@@ -150,7 +150,9 @@ export function createWallTv(host, { onChange, gl = null }) {
     if (!f || !c) return false;
     return f.cls ? c.contains(f.cls) : (c.contains('gds-canvas') || c.contains('gdr-canvas'));
   };
+  // on GLASS's context the page is laid over the picture (gl/tv-composite.js), so its hole has to be see-through
   const painter = createPagePaint(el, canvas, {
+    alpha: !!gl,
     special(node, cs, g, { x, y, w, h }) {
       // the park on GLASS's context: a hole here, filled on the GPU (screen)
       if (gl && holeFor(node)) { g.clearRect(x, y, w, h); const kx = TEX_W / PAGE_W, ky = TEX_H / PAGE_H; parkRect = { x: x * kx, y: y * ky, w: w * kx, h: h * ky }; return true; }

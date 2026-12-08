@@ -16,6 +16,8 @@ import { LIN, linRgb, applyLinOut } from './colour.js';
 import { setRoomLight } from './room-light-uniforms.js';
 
 const CAT_BEAST_VS = skinVariant(BEAST_VS), CAT_INK_VS = skinVariant(INK_VS);
+// how far behind the coat the line sits, in room units (gl/room.js INK_BACK, the Room Stage's own)
+const CAT_INK_BACK = 0.03;
 
 export function createCatLayer(gl) {
   const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
@@ -51,6 +53,19 @@ export function createCatLayer(gl) {
     for (const f of h.fur) gl.deleteVertexArray(f.vao);
     for (const b of h.bufs) gl.deleteBuffer(b);
   }
+  // Whether what's being drawn into is multisampled, asked once per framebuffer (null is the canvas).
+  // ⚠ NOT gl.getParameter(gl.SAMPLES) EVERY DRAW. It's a round trip to the GPU process (about 65 us bare, and it waits
+  // for everything queued before it), and it ran once a cat in every pass that draws one. Each target GLASS draws a
+  // cat into keeps its sample count for life: hdr.js makes a new framebuffer when it resizes, and the rest are single.
+  const SOFT = new WeakMap();
+  let softCanvas = null;
+  function drawsSoft() {
+    const fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);   // kept by the browser itself: no round trip
+    if (!fb) return softCanvas ??= gl.getParameter(gl.SAMPLES) > 1;
+    let s = SOFT.get(fb);
+    if (s === undefined) SOFT.set(fb, (s = gl.getParameter(gl.SAMPLES) > 1));
+    return s;
+  }
   // every cat through program P: the body and its parts, and with `fur` the shells, one instance a layer
   function drawCats(P, cats, fur = false) {
     for (const c of cats) {
@@ -65,7 +80,7 @@ export function createCatLayer(gl) {
       if (!fur) continue;
       // soft strands by alpha-to-coverage need a multisampled target; on a single-sampled one (GLASS's own, MSAA off)
       // the coverage dithers into static over a pale coat, so there the strands are cut hard instead
-      const soft = gl.getParameter(gl.SAMPLES) > 1;
+      const soft = drawsSoft();
       if (soft) { gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, false); }
       gl.uniform1f(P.u('uFurSoft'), soft ? 1 : 0);
       for (const h of c.meshes) {
@@ -106,8 +121,14 @@ export function createCatLayer(gl) {
         gl.uniform2f(INK.u('uShake'), 0, 0);
         gl.uniform2f(INK.u('uRes'), w, h);
         gl.uniform4f(INK.u('uInk'), 0.01, HOUSE.px[0] * k * s, HOUSE.px[1] * k * s, 0.0004);
-        // (no uBack: GLASS's depth isn't the room's, so the line is pushed back by its share of w alone)
-        gl.uniform2f(INK.u('uBack'), 0, 0);
+        // ⚠ uBack, worked out from VP. The line is the coat blown out through 0.8 of the fur, so it stands in front of
+        // the skin, and uInk.w alone (a depth-buffer share) is nothing at GLASS's range: the hull painted over the
+        // whole coat and Scrappy came out a black silhouette with his eyes and whiskers on top. clip z = A·w + B for
+        // every point, so A and B come off VP's z and w rows; `s` is how much w one room unit is.
+        const zr = [VP[2], VP[6], VP[10]], wr = [VP[3], VP[7], VP[11]];
+        const ww = wr[0] * wr[0] + wr[1] * wr[1] + wr[2] * wr[2];
+        const A = (zr[0] * wr[0] + zr[1] * wr[1] + zr[2] * wr[2]) / (ww || 1), B = VP[14] - A * VP[15];
+        gl.uniform2f(INK.u('uBack'), ww > 0 && B < 0 ? -B : 0, CAT_INK_BACK * Math.sqrt(ww));
         gl.uniform4f(INK.u('uInkEye'), env.eye[0], env.eye[1], env.eye[2], 1);
         gl.uniform3fv(INK.u('uCol'), LIN.out ? linRgb(HOUSE.ink) : HOUSE.ink);
         gl.uniform3f(INK.u('uKey'), 0, 1, 0);

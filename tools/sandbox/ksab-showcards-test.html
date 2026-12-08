@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KSAB-7 show cards</title>
+<link rel="stylesheet" href="/client/game/styles.css">
+<style>
+  body { margin: 0; background: #111; color: #ddd; font: 13px system-ui, sans-serif; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; }
+  nav button { background: #222; color: #ddd; border: 1px solid #444; padding: 4px 10px; cursor: pointer; }
+  nav button.on { background: #c33; color: #fff; }
+  #screen { position: relative; width: min(960px, 100vw); aspect-ratio: 16 / 9; margin: 0 auto; background: #0a1a12; overflow: hidden; }
+  #fx { position: absolute; inset: 0; }
+</style></head>
+<body>
+<nav id="nav"></nav>
+<div id="screen"><div id="fx" class="tv-fx-host on fx-pregame fx-show"></div></div>
+<script type="module">
+// Plays every page of the highlight shows' cards (client/game/js/panels/tv-showcard.js) from
+// sample facts. Serve the repo root. ?page=final picks one; ?sport=baseball the other code;
+// ?text=1 the characters rung; ?motion=off the last frame.
+import { showCardHtml } from '/client/game/js/panels/tv-showcard.js';
+const q = new URLSearchParams(location.search);
+if (q.get('motion') === 'off') document.documentElement.dataset.motion = 'off';
+const sport = q.get('sport') || 'hockey';
+const COL = { 'Coldwater Breakers': '#2a8cff', 'Halcyon Hawks': '#e8c040', 'Basin Rats': '#d04040', 'Slag City Smelters': '#ff7a20', 'Meltwater Kings': '#9a60ff' };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const crest = (n, size, cls) => n ? `<svg class="${cls || ''}" width="${size}" height="${size}" viewBox="0 0 40 46"><path d="M20 2 L38 8 V24 C38 34 30 41 20 44 C10 41 2 34 2 24 V8 Z" fill="${COL[n] || '#888'}" stroke="#000" stroke-width="2"/><text x="20" y="29" text-anchor="middle" font-size="15" font-weight="900" fill="#fff">${esc(n[0])}</text></svg>` : '';
+const colour = (n) => COL[n] || '#888';
+const away = { name: 'Coldwater Breakers', record: '9-4-1', rank: 2, form: ['W', 'W', 'L', 'O', 'W'] };
+const home = { name: 'Halcyon Hawks', record: '7-6-1', rank: 4, form: ['L', 'W', 'L', 'L', 'W'] };
+const base = { sport, show: 'Breakaway', colour: '#e03a3a', accent: '#ffd23a', duration: 999 };
+const PAGES = {
+  open: { tagline: 'Every goal. Every body.', hosts: ['Tug Brennan', 'Rennie Gault'] },
+  final: { away, home, awayScore: 5, homeScore: 3, venue: 'Golden Goose Gardens' },
+  replay: { away, home, awayScore: 5, homeScore: 3, replay: { kind: sport === 'hockey' ? 'hattrick' : 'grandslam', player: 'Vic Durocher', team: 'Coldwater Breakers', when: '3rd · 14:22', seed: 'vd', n: 1, of: 3 } },
+  table: { rows: Object.keys(COL).map((t, i) => ({ rank: i + 1, team: t, record: `${10 - i}-${3 + i}-1`, pts: 21 - i * 3, form: ['W', 'L', 'W', 'O', 'L'].slice(i % 2) })) },
+  leaders: { title: 'GOALS', leaders: [['Vic Durocher', '14 G'], ['Amos Kell', '11 G'], ['Lino Prasad', '9 G'], ['Gus Thorne', '8 G'], ['Ike Varga', '7 G']].map(([name, stat]) => ({ name, stat })) },
+  story: { head: 'ON FIRE', tone: 'hot', club: 'Coldwater Breakers', record: '9-4-1', rank: 2, form: ['W', 'W', 'W', 'W', 'W'] },
+  guest: { label: 'GUEST', guest: 'Vic Durocher', role: 'Centre, Coldwater Breakers' },
+  matchup: { when: 'Tonight · 18:00', away, home, series: [1, 0], games: [{ away: 'Coldwater Breakers', awayScore: 4, home: 'Halcyon Hawks', homeScore: 2 }] },
+  close: { tagline: 'Goodnight, Coldwater.', hosts: ['Tug Brennan', 'Rennie Gault'] },
+};
+const nav = document.getElementById('nav'), host = document.getElementById('fx');
+function show(page) {
+  const fx = { ...base, page, ...PAGES[page] };
+  host.innerHTML = showCardHtml(fx, { esc, crest, colour }, q.get('text') === '1');
+  for (const b of nav.children) b.classList.toggle('on', b.textContent === page);
+}
+for (const p of Object.keys(PAGES)) { const b = document.createElement('button'); b.textContent = p; b.onclick = () => show(p); nav.appendChild(b); }
+show(q.get('page') || 'final');
+</script>
+</body></html>

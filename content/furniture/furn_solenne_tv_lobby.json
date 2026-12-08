@@ -16,9 +16,10 @@
       "form": "flat"
     },
     "spot": {
-      "along": 1,
-      "wall": "left"
+      "along": 2.5,
+      "wall": "right"
     },
+    "spot_staff": true,
     "tv": true,
     "tv_dial_freq": 7,
     "tv_skin": "flatscreen"

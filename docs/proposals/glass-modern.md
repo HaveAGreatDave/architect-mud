@@ -19,7 +19,7 @@ Its two gaps: the frame is CPU-bound (JavaScript packing records into buffers; t
 | 3 | Clustered lights | lighting | glass-lights-and-taa.md A1 | built (`glCluster`, on; off on phones) |
 | 4 | Pre-filtered env cube (split-sum) for rough and wet surfaces | lighting | envcube.js ⚠ | built, on since 2026-12-06 (`glEnvPrefilter`; off on phones) |
 | 5 | Atlas as texture arrays with mipmaps, anisotropic filtering | texture | gl-core 4.1, material-detail 3 | built, on since 2026-12-06 (`glAtlasArray`) |
-| 6 | Triplanar grime, stochastic (hex) tiling of the detail | texture | gl-core 4.4 | built; grime on at 1 (`glGrime`, off on phones), hex tiling on since 2026-12-06 (`glDetailHex`); the detail itself is off by default since then (`glDetail` 0, 4 ms of CPU) |
+| 6 | Triplanar grime, stochastic (hex) tiling of the detail | texture | gl-core 4.4 | built; grime on at 1 (`glGrime`, off on phones), hex tiling on since 2026-12-06 (`glDetailHex`); the detail itself was off from then to 2026-12-07 (`glDetail` 0) for 4 ms of CPU that turned out to be a `gl.isTexture()` round trip; fixed, it is on again |
 | 7 | Blue-noise jitter for TAA, SSAO and fog | texture | here | built, on since 2026-12-06 (`glBlueNoise`); its 2.3 ms stall fixed the same day |
 | 8 | Packed mass vertex (100 to 72 bytes), `WEBGL_multi_draw` | performance | gl-core 2.3 | both built. Packed vertex off (`glPackVert`): it still loses some colours with the atlas array on. Multi-draw on (`glMultiDraw`), every mass pass; no measurable saving on ANGLE |
 | 9 | meshoptimizer in the Lite bake: cache order, quantise, chunk LODs | performance | gl-core 2.5 | measured: meshoptimizer doesn't pay; a coarse face set built instead, on at 8 tiles since 2026-12-06 (`liteLod`) |

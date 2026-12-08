@@ -470,7 +470,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   // the partials: locked doors' leaves and hologram, vending machines, the sets' foil and the join, the TV under the pointer
   {
     const ni = read('client/game/js/panels/glass/interiors-near.js'), lc = read('client/game/js/panels/room-lock.css');
-    check('a locked doorway in GLASS has its steel leaves and the hologram off its reader, by room-lock.js', /if \(st\.foot\) owLockTick\(st, now\);/.test(fv) && /lockMod\.m\.createRoomLocks\(\{ host, send:/.test(fv) && /r\.lockExtra = K\.batch\?\.n \? \{ batch: K\.batch, ver: K\.ver \} : null;/.test(fv) && /if \(lockLetsThrough\(k\)\) \{ s\.owLock\?\.ui\.enter\(o\.to\); return true; \}/.test(fv) && (fv.match(/owLockStop\(s\);/g) || []).length >= 4);
+    check('a locked doorway in GLASS has its steel leaves and the hologram off its reader, by room-lock.js', /if \(st\.foot\) owLockTick\(st, now\);/.test(fv) && /lockMod\.m\.createRoomLocks\(\{ host, send:/.test(fv) && /r\.lockExtra = K\.batch\?\.n \? \{ batch: K\.batch, ver: K\.ver \} : null;/.test(fv) && /if \(lockLetsThrough\(k\)\) \{ \(k\?\.wing \? s\.owWingLock : s\.owLock\)\?\.ui\.enter\(o\.to\); return true; \}/.test(fv) && (fv.match(/owLockStop\(s\);/g) || []).length >= 4);
     check('the hologram is styled over the street view as on the Stage', !/(^|[,}\s])#room-stage \./m.test(lc) && /:is\(#room-stage, \.fl-root\) \.rl-layer/.test(lc));
     check('a room\'s live parts are a list: the depot\'s vehicle, the leaves, a vending machine', /\[room\.extra, room\.lockExtra, room\.vendExtra, room\.cookExtra[^\]]*\]\.filter\(Boolean\)/.test(ni) && /const xs = Array\.isArray\(r\.extra\) \? r\.extra : \[r\.extra\];/.test(gi));
     check('a vending machine is drawn in GLASS by room-vendor.js, with what the server says it shows', /if \(st\.foot\) owVendTick\(st, now\);/.test(fv) && /vendMod\.m\.createRoomVendor\(/.test(fv) && /vend: by\.get\(String\(p\.id\)\)\?\.vend/.test(fv) && /room_piece: \(msg\) => \{ if \(freelookPiece\(msg\)\) return;/.test(disp) && /s\.owVend\?\.ui\.press\(piece\.id, a\.item\)/.test(fv) && /s\.owVend\?\.ui\.hitAt\(/.test(fv));
@@ -490,7 +490,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     const slid = (ls, open, shut) => { const a = RM.liftDoorBatch(ls, open), b = RM.liftDoorBatch(ls, shut); return a.n === b.n && a.n > 0 && a.data.some((x, i) => x !== b.data[i]); };
     check('a lift car builds with no glow of its own, its leaves lifted out to slide', !!car && car.liftDoors?.length === 2 && slid(car.liftDoors, 0, 1));
     check('in GLASS a landing\'s lift doors are lifted out too, each leaf knowing its car', land.landDoors?.length === 2 && land.landDoors.every((l) => l.to === 'car1') && slid(land.landDoors, [0], [1]));
-    check('the street view slides the lift\'s doors, seals them for a ride and plays a door\'s bypass on its hologram', /if \(st\.foot\) owLiftDoorTick\(st, now\);/.test(fv) && /'liftDoors', 'landDoors'\]/.test(ri) && /room\.liftDoorExtra[^\]]*\]\.filter\(Boolean\)/.test(ni) && /elevator_ride: \(msg\) => \{ if \(freelookRide\(msg\)\) return;/.test(disp) && /if \(freelookLockHack\(msg, args\)\) return;/.test(disp) && /if \(st\.owLock\?\.ui\.key\(e\)\)/.test(fv));
+    check('the street view slides the lift\'s doors, seals them for a ride and plays a door\'s bypass on its hologram', /if \(st\.foot\) owLiftDoorTick\(st, now\);/.test(fv) && /'liftDoors', 'landDoors'[,\]]/.test(ri) && /room\.liftDoorExtra[^\]]*\]\.filter\(Boolean\)/.test(ni) && /elevator_ride: \(msg\) => \{ if \(freelookRide\(msg\)\) return;/.test(disp) && /if \(freelookLockHack\(msg, args\)\) return;/.test(disp) && /if \(st\.owLock\?\.ui\.key\(e\)\)/.test(fv));
   }
   // cooking at the room's own hob, on the ring you choose, in GLASS and on the Stage
   {
@@ -578,7 +578,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   check('the server sends a vessel\'s rooms with her frame, from her tile as it is now',
     has(rs, 'frame: { vessel: { sx: R.at[0]', 'out.push({ tile: { x: f.grid_x, y: f.grid_y }, vessel: true, rooms, ...(inHidden ? { band: atZone } : {}) });'));
   check('…but a hidden room of hers (`behind`, the boudoir) only to whoever is in it',
-    has(rs, "const rooms = kept.rooms.filter((rm) => !hidden(rm.zone) || rm.zone === atZone);"));
+    has(rs, "const rooms = withState(kept.rooms.filter((rm) => !hidden(rm.zone) || rm.zone === atZone));"));
 }
 
 console.log(bad ? `interiors:smoke — ${bad} of ${n} failed` : `interiors:smoke — ${n} checks passed`);

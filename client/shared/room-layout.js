@@ -1863,7 +1863,9 @@ function keepClear(S) {
 //   studio   false for a room with no studio plan (studioPlan)
 //   balcony  false for a studio with no balcony. `storey` 1, the ground floor, has none either.
 //            { wrap: 'all' } carries a tower flat's deck right round the building, { wrap: 'sides' } round
-//            the front and both sides, stopping where a penthouse's landing and lift are behind it
+//            the front and both sides, stopping where a penthouse's landing and lift are behind it.
+//            A room with no studio plan has one only when it says `true` (or an object), its door in the middle of
+//            the front, as the Solenne's duplex rooms do where its model draws their decks (solenne-plates.js BALCONIES)
 //   decor    the room's finish: cladding, ceiling, floor inlay, runner, chandeliers, sconces, columns,
 //            plants, pictures, shut doors, plaques (gl/room-decor.js; docs/proposals/building-stage.md)
 //   pit      { at: [u0, u1, v0, v1], depth, step }, a sunken floor (pitFloorAt), or
@@ -2084,9 +2086,12 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   if (stair) out.stair = stair;
   const pit = !rp && Array.isArray(base.pit?.at) && base.pit.at.length === 4 && base.pit.at.every(Number.isFinite) ? base.pit : null;
   if (pit) out.pit = { u0: pit.at[0], u1: pit.at[1], v0: pit.at[2], v1: pit.at[3], depth: clampN(pit.depth, 0.1, 1, 0.42), step: clampN(pit.step, 0.25, 1, 0.42) };
-  if (plan && base.balcony !== false && (Number(base.storey) || storey) !== 1) {
+  if ((plan ? base.balcony !== false : !!base.balcony) && (Number(base.storey) || storey) !== 1) {
     const front = glass.includes('front');
     out.balcony = balconyOf(out, plan, front, base.balcony?.wrap === 'all' || base.balcony?.wrap === 'sides' ? base.balcony.wrap : null);
+    // a deck the building's model draws sets its own depth (and run along the front), so the room's rail is the model's
+    if (Number.isFinite(base.balcony?.d)) out.balcony.d = clampN(base.balcony.d, 0.8, 4, out.balcony.d);
+    if (Array.isArray(base.balcony?.u) && base.balcony.u.length === 2 && base.balcony.u.every(Number.isFinite) && !out.balcony.wrap) out.balcony.u = base.balcony.u.map(Number);
     // the door goes in the glass, so the front's one pane is two with the door between them
     if (front) {
       const [a, b] = out.balcony.door, pane0 = out.windows.find((q) => q.wall === 'front');
@@ -2206,7 +2211,7 @@ function sashOf(s, w, h) {
 // A window with drapes wants room for them, so its door stands further off.
 function balconyOf(S, P, glazed, wrap) {
   const drapes = S.windows?.some((q) => q.wall === 'front' && q.drapes);
-  const hu = S.w / 2, fine = S.finish === 'fine', c = glazed ? (P.living[0] + P.living[1]) / 2 : S.window[0] - (drapes ? 1.05 : 0.9), half = glazed ? 0.75 : 0.5;
+  const hu = S.w / 2, fine = S.finish === 'fine', c = !P ? 0 : glazed ? (P.living[0] + P.living[1]) / 2 : S.window[0] - (drapes ? 1.05 : 0.9), half = glazed ? 0.75 : 0.5;
   const r = (x) => +x.toFixed(2);
   const d = fine ? 2.4 : 1.5, u = fine ? [r(-hu + 0.1), r(hu - 0.1)] : [r(Math.max(-hu + 0.1, c - 2.4)), r(Math.min(hu - 0.1, c + 2.4))];
   const out = { door: [r(c - half), r(c + half)], u, d };

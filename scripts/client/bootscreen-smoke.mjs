@@ -133,7 +133,6 @@ function installFetch(uptime) {
 const text = (n) => n.textContent + n.children.map(text).join('');
 const rows = (log) => log.children.filter((c) => c._classes.has('boot-line'));
 const lines = (log) => rows(log).map(text);
-const TS = /^\d\d:\d\d:\d\d/;
 
 async function run() {
 	console.log('\nboot screen');
@@ -157,14 +156,15 @@ async function run() {
 		check('warm sequence runs the memory check to completion',
 			lines(log).some((l) => /WETWARE BUFFER TEST :\s+\d+ KB\s+OK/.test(l)),
 			`got: ${JSON.stringify(lines(log))}`);
-		// The three things the host page's layout is borrowed FOR. Each is a
-		// silent failure otherwise: a line with no clock is a splash, a log with
-		// two live lines has no reading order, and a plate left where the markup
-		// put it sits under the footer instead of inside the log.
-		check('every line carries a wall clock', lines(log).every((l) => TS.test(l)),
+		// The Commodore's shape: a LOAD typed at READY., and the listing ending
+		// on READY. and RUN. A log with two live lines has no reading order, and a
+		// header left where the markup put it sits outside the listing.
+		check('the LOAD is typed at the cursor', lines(log).some((l) => l === 'LOAD"ARCHITECT",8,1'),
+			`got: ${JSON.stringify(lines(log))}`);
+		check('the listing ends on READY. and RUN', lines(log).slice(-2).join('|') === 'READY.|RUN',
 			`got: ${JSON.stringify(lines(log))}`);
 		check('exactly one line is live', overlay.querySelectorAll('.boot-line.boot-now').length === 1);
-		check('the wordmark plate is shown, inside the log',
+		check('the power-on header is shown, inside the listing',
 			overlay._banner._classes.has('on') && overlay._banner.parent === log);
 		check('the footer resolves', overlay._statusText.textContent === 'UPLINK ESTABLISHED'
 			&& overlay._status._classes.has('on'));
@@ -195,7 +195,7 @@ async function run() {
 			`got: ${JSON.stringify(lines(log))}`);
 		// A reader that throws must print its plain form, never an empty row.
 		check('no line prints blank',
-			lines(log).every((l) => /[A-Z]/.test(l.replace(/^\d\d:\d\d:\d\d/, ''))),
+			lines(log).every((l) => /[A-Z]/.test(l)),
 			`got: ${JSON.stringify(lines(log))}`);
 		// The closing beat is held back until the socket is actually open, so it
 		// is evidence the wait resolved rather than that a timer elapsed.

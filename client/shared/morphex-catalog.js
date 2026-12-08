@@ -14,7 +14,7 @@ export const HAIR_STYLES = {
   mullet: { cut: 18, crop: true }, 'long and straight': { cut: 3, crop: true }, 'wolf cut': { cut: 19, crop: true }, 'buns': { cut: 20, crop: true },
   curtains: { cut: 21, crop: true }, 'comb-over': { cut: 24, crop: true }, 'liberty spikes': { cut: 25, crop: true }, shag: { cut: 26, crop: true },
   pigtails: { cut: 27, crop: true }, beehive: { cut: 28, crop: true }, 'man bun': { cut: 29, crop: true }, 'half up': { cut: 30, crop: true },
-  'long waves': { cut: 31, crop: true }, 'flat top': { cut: 32, crop: true },
+  'long waves': { cut: 31, crop: true }, 'flat top': { cut: 32, crop: true }, 'hockey hair': { cut: 33, crop: true },
 };
 export const HAIR_STYLE_NAMES = Object.keys(HAIR_STYLES);
 

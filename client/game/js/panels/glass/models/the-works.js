@@ -21,6 +21,7 @@
 // ⚠ NOTHING HERE MOVES. GLASS 2 keeps a tile's mesh, so the crane, the hammers and the fans stand
 // still; what moves is smoke, steam and light, which are drawn every frame.
 import { blockKit } from '../block-kit.js';
+import { armLivePart, facePt } from '../../windshield.js';
 import { GANTRY, MAINS, WORKS } from '../../../../../shared/works-plan.js';
 
 // ── PALETTES (windshield.js holds the colours and says which wall texture each takes) ───────
@@ -120,6 +121,28 @@ function kitFor(m, args) {
   return blockKit(args, m.bc, m.br, m.facing, [b.w, b.d]);
 }
 
+// ── THE LIGHT THAT MOVES, AS A LIVE PART (sixty-fps.md, 2026-12-07) ─────────────────────────────────────
+// A furnace's wavering spill, the hammer house's flash and the yard's swept spotlights read the clock, and drawn
+// inline they made the whole works an arm that can't be kept: the Slagworks and the Press ran live every frame
+// they were in view. Each arm collects them as rows and hands them here, so the building is kept and only these
+// are drawn again. Every place is worked out from dx, dy (a replay moves only those), never a closure.
+//   ['spill', u, v, z, rgbs, sz, k, own, id]   k times the furnace's flicker for bay `id`
+//   ['beat',  u, v, z, rgbs, sz, k]            k times the drop hammer's ten-second thoom (no pool between)
+//   ['sweep', u, v0, dv, z, rgbs, sz, k, s]    a pool swept along v by spotlight `s`
+//   ['puff',  u, v, z, rgbs, k, id]            the hammer's shove of steam, k times the thoom
+const flicker = (now, id) => 0.72 + 0.28 * Math.sin((now || 0) * 0.0031 + id * 1.7) * Math.sin((now || 0) * 0.0013 + id * 0.9);
+const thoomAt = (now) => { const beat = ((now || 0) % 10000) / 10000; return beat < 0.04 ? 1 - beat / 0.04 : 0; };
+function worksLight(ctx, cam, dx, dy, E, m, seed, night, alpha, now, rows) {
+  const K = kitFor(m, { ctx, cam, F: (lx, ly) => facePt(dx, dy, lx, ly, E), E, seed, night, alpha, now });
+  if (!K) return;
+  for (const r of rows) {
+    if (r[0] === 'spill') K.pool(r[1], r[2], r[3], r[4], r[5], r[6] * flicker(now, r[8]), r[7]);
+    else if (r[0] === 'beat') { const t = thoomAt(now); if (t > 0) K.pool(r[1], r[2], r[3], r[4], r[5], r[6] * t); }
+    else if (r[0] === 'puff') { const t = thoomAt(now); if (t > 0) K.smoke(r[1], r[2], r[3], r[4], r[5] * t, r[6]); }
+    else if (r[0] === 'sweep') { const sw = 0.5 + 0.45 * Math.sin((now || 0) * 0.0006 + r[8] * 2.1); K.pool(r[1], r[2] + sw * r[3], r[4], r[5], r[6], r[7], true); }
+  }
+}
+
 export const WORKS_ARMS = {
   // ══ THE SLAGWORKS ══════════════════════════════════════════════════════════════════════════
   // The Hephaestus Forge & Foundry Company, on its own stone; the Slagworks to everybody else.
@@ -134,6 +157,7 @@ export const WORKS_ARMS = {
     const { box, seg, strut, drum, drumStyle, sphere, rect, archWin, sunburst, words, pool, smoke, plume, blink, wire, door, face } = K;
     const S = SLAG;
     const glow = lit(1, FURNACE_DAY, FURNACE_NIGHT, night);
+    const light = [];   // the clock-lit pools, drawn by worksLight as a live part
     // A furnace bay: an arched window onto the hearths, and the thing to look at in the whole quarter.
     // Every pane is its own: heat graded from white-hot at the sill (the hearths are on the floor) to
     // a deep red under the head, a few sooted over, the odd one broken and dark. Some bays have the
@@ -178,9 +202,8 @@ export const WORKS_ARMS = {
       rect(side, bar, t - 0.004, t + 0.004, z0, z1 - 0.01, iron);
       for (let r = 1; r < rows; r++) rect(side, bar, t - hw, t + hw, z0 + r * rh - 0.003, z0 + r * rh + 0.003, iron);
       // the spill: light out of the bay onto the yard, wavering as the hearths are worked
-      const fl = 0.72 + 0.28 * Math.sin((now || 0) * 0.0031 + id * 1.7) * Math.sin((now || 0) * 0.0013 + id * 0.9);
       const off = 0.05 * OUTN[side];
-      pool(ew ? at + off : t, ew ? t : at + off, (z0 + z1) / 2, '255,150,60', 10 + hw * 120, (night ? 0.5 : 0.14) * fl, true);
+      light.push(['spill', ew ? at + off : t, ew ? t : at + off, (z0 + z1) / 2, '255,150,60', 10 + hw * 120, night ? 0.5 : 0.14, true, id]);
     };
 
     // the plinth everything stands on
@@ -502,6 +525,7 @@ export const WORKS_ARMS = {
       // white sparks off the line
       if (mine(CU)) blink(CU, S.S1 + 0.3, 0.14, '255,250,230', 180, 2.2, true);
     }
+    if (light.length) armLivePart(worksLight, 9, [ctx, cam, dx, dy, E, m, seed, night, alpha, now, light]);
   },
 
   // ══ THE FROSTHOUSE ═════════════════════════════════════════════════════════════════════════
@@ -673,6 +697,7 @@ export const WORKS_ARMS = {
     if (!K) return;
     const { box, seg, strut, drum, drumStyle, rect, words, pool, smoke, plume, blink, wire, door, face, owns } = K;
     const Q = PRESS;
+    const light = [];   // the clock-lit pools, drawn by worksLight as a live part
     const inside = lit(1, [56, 66, 74], [255, 204, 140], night);
     const tarp = [104, 118, 128].map((x) => x * (night ? 0.5 : 1));
 
@@ -717,11 +742,8 @@ export const WORKS_ARMS = {
       if (s2 % 2 === 0) smoke(u, v, z + 0.1, '170,166,160', 0.45, 140 + s2);
     }
     // the drop hammers: every ten seconds a flash out of the hammer house and a shove of steam
-    const beat = ((now || 0) % 10000) / 10000, thoom = beat < 0.04 ? 1 - beat / 0.04 : 0;
-    if (thoom > 0) {
-      pool(Q.MID, 1.1, Q.HAMMER - 0.05, '255,170,90', 26, (night ? 0.9 : 0.4) * thoom);
-      for (let k = 0; k < 3; k++) smoke(Q.MID - 0.2 + k * 0.2, 1.1, Q.HAMMER + 0.02, '230,226,220', 0.8 * thoom, 150 + k);
-    }
+    light.push(['beat', Q.MID, 1.1, Q.HAMMER - 0.05, '255,170,90', 26, night ? 0.9 : 0.4]);
+    for (let k = 0; k < 3; k++) light.push(['puff', Q.MID - 0.2 + k * 0.2, 1.1, Q.HAMMER + 0.02, '230,226,220', 0.8, 150 + k]);
     // the riveted trusses showing through the broken lights
     if (night) pool(Q.MID, 1, Q.EAVE + 0.05, '255,200,140', 30, 0.2);
     // ── the hammer house, up through the middle of the roof ──
@@ -789,11 +811,11 @@ export const WORKS_ARMS = {
       for (const [v, s] of [[0.2, 0], [1.8, 1]]) {
         box(FU - 0.05 - 0.01, FU - 0.05 + 0.01, v - 0.01, v + 0.01, 0, 0.42, STEEL, true, 120 + s, true);
         box(FU - 0.07, FU - 0.03, v - 0.02, v + 0.02, 0.42, 0.45, STEEL, true, 122 + s, true);
-        const sweep = 0.5 + 0.45 * Math.sin(now * 0.0006 + s * 2.1);
-        pool(FU - 0.2, 0.2 + sweep * 1.6, 0.01, '235,240,255', 9, night ? 0.6 : 0.15, true);
+        light.push(['sweep', FU - 0.2, 0.2, 1.6, 0.01, '235,240,255', 9, night ? 0.6 : 0.15, s]);
         blink(FU - 0.05, v, 0.45, '240,244,255', 124 + s, 1.6, true);
       }
     }
+    if (light.length) armLivePart(worksLight, 9, [ctx, cam, dx, dy, E, m, seed, night, alpha, now, light]);
   },
 };
 

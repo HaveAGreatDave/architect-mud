@@ -21,7 +21,9 @@
     ]
   },
   "actions": {
-    "registers": [],
+    "registers": [
+      "unrest.newsDesk"
+    ],
     "dispatches": [
       "broadcast.newsWire",
       "ESP_ACTIVATE",

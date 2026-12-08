@@ -1388,8 +1388,20 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   if (g.view.uploadInterior) g.view.uploadInterior(room, (opts.ship && opts.ship.interiorModel) || null, (opts.ship && opts.ship.interiorLight) || null, (opts.ship && opts.ship.interiorAtt) || null);
   // A PLACE (docs/proposals/the-inbetween.md): rooms on their own patch of empty ground, with no city, ground, sea or
   // sky round them. gl/room-void.js draws the field behind them instead (gl/interiors.js), so none of those passes run.
-  const PLACE = !!(opts.interiors && opts.interiors.place);
-  const mirrorGain = opts.glMirror > 0 && !PLACE ? opts.glMirror : 0;
+  // BLIND (windshield.js apertureBlind): inside under a roof with no pane or street door in view, the same passes go,
+  // but nothing else of a place's: no void field, and the city's buffers are kept for the next frame that sees out.
+  const PLACE = !!(opts.interiors && (opts.interiors.place || opts.interiors.blind));
+  // ⚠ INSIDE, NO STREET REFLECTION unless glMirrorInside says so. It's a second draw of the city, 2 to 4 ms a frame
+  // on the GPU inside a room (foot-occlusion.md), for puddles seen only through the glass, where nobody can tell
+  const inRoom = !!(opts.interiors && opts.interiors.inside);
+  const mirrorGain = opts.glMirror > 0 && !PLACE && (!inRoom || opts.glMirrorInside > 0) ? opts.glMirror : 0;
+  // the window's box inside a room (interiorCut), for the reflection here and the mass, floor, ground and fade below
+  const CUT = !PLACE && !SUB && !(opts.floor && opts.floor.split > 0 && opts.floor.split < 1) && opts.glInteriorCut !== 0 && opts.interiors && opts.interiors.inside && !opts.interiors.open
+    ? cpuMark('w:cut', () => interiorCut(opts.interiors, camAt, cssH, g.canvas ? g.canvas.width : 0, g.canvas ? g.canvas.height : 0)) : null;
+  // and the same box in NDC, for the mass's cull (context.js cropVP), here and in the reflection, which samples it by
+  // screen position, so the same box of its mirrored view is all that's read
+  drawOpts.cullBox = CUT && g.canvas ? [2 * CUT[0] / g.canvas.width - 1, 2 * (CUT[0] + CUT[2]) / g.canvas.width - 1,
+    2 * CUT[1] / g.canvas.height - 1, 2 * (CUT[1] + CUT[3]) / g.canvas.height - 1] : null;
   // The mirror runs for wet roads and for the sea. ⚠ Only with water in the window (`waterTiles`);
   // inland it re-rendered the city into a buffer nothing read.
   const seaWants = opts.floor && opts.floor.swell > 0 && opts.floor.seaRefl > 0 && opts.floor.seaRoll > 0
@@ -1429,14 +1441,20 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // its old hash. The SSAO's pattern walks by the golden ratio only when TAA is there to resolve it.
   const blueOn = opts.glBlueNoise > 0;
   drawOpts.blue = blueOn ? { off: taaJit ? blueOffset(g.taaN) : 0 } : null;
+  // CUT: inside a room, the city is drawn only in the box its glazed walls take on screen (interiorCut); the mass here,
+  // and the floor, ground and fade below. The rooms are drawn whole over the frame after, so outside the box every
+  // pixel is the room's anyway.
+  drawOpts.scissorBox = CUT;
   g.view.draw(camAt, drawOpts);
+  drawOpts.scissorBox = null;
+  g.lastCut = CUT;
   // What the layers are really drawing into: a device that refused the float format renders 8-bit.
   const hdrLive = g.view.hdrLive ? g.view.hdrLive() : opts.hdr > 0;
   // ⚠ The floor goes after the mass: 'draw()' clears colour and depth.
   // ⚠ Wet reflections go on the ground pass, not the floor: GROUND_FULL draws paved tiles over it.
   // ⚠ Solids draw inside the depth-buffered half, so the city can hide them. The count covers the
   // rig and the depot shed. They take the city's lights and night.
-  const solids = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, ...SOLID_WATER, gz: GZ,
+  const solids = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, ...SOLID_WATER, gz: GZ, massCull: drawOpts.massCull, cullBox: drawOpts.cullBox,
     lights: lightList, lightWrap: LIGHT_TUNE.wrap, lightFocus: LIGHT_TUNE.focus,
     // The cel look for the cloth, and the vehicles (gl/cloth.js, solids.js).
     toon: opts.glToon || 0, toonBands: opts.glToonBands,
@@ -1471,7 +1489,11 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     sgl.scissor(vp[0], vp[1] + Math.round(vp[3] * (1 - splitF)), vp[2], Math.round(vp[3] * splitF));
   }
   // The linear level rides in the same copy (gl/floor.js reads it with LIN.out, as the city does).
+  const cutOn = () => { if (CUT) { const cg = g.view.gl; cg.enable(cg.SCISSOR_TEST); cg.scissor(CUT[0], CUT[1], CUT[2], CUT[3]); } };
+  const cutOff = () => { if (CUT) g.view.gl.disable(g.view.gl.SCISSOR_TEST); };
+  cutOn();
   const floor = SUB || PLACE ? 0 : g.view.drawFloor(opts.floor ? { ...opts.floor, fogHScale: FOG_H_SCALE, linear: drawOpts.linear, noiseTex: opts.glNoiseTex !== 0 } : opts.floor, cam.near);
+  cutOff();
   // ⚠ The sea mesh draws after the floor, which writes a flat plane's depth that would hide every
   // trough. Shifted camera: its vertices are map-window tiles.
   const water = opts.floor && !PLACE && g.view.drawWater
@@ -1489,6 +1511,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   const fish = !SUB && opts.floor && opts.floor.fishShadows && g.view.drawFishShadows
     ? g.view.drawFishShadows(camAt, opts.floor.fishShadows, cssH) : 0;
   // ⚠ Road quads are map-window tiles, so the shifted camera, after the floor (eps ladder in windshield.js).
+  cutOn();
   const ground = SUB || PLACE ? 0 : g.view.drawGround(camAt, opts.ground, cssH, {
     // No haze band: per-quad alpha already fades the road.
     fog: opts.fogBand,
@@ -1543,10 +1566,11 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // ⚠ The far dissolve after floor, sea and roads: a translucent block drawn with the mass claimed
   // its whole silhouette in depth and left a dark cut-out. Before people, lights and signs.
   // Mount Cinder (gl/volcano.js), after the ground it stands on. Rides FLOOR_STATE ('volcano').
+  cutOff();
   if (!SUB && !PLACE && opts.floor && opts.floor.volcano && g.view.drawVolcano) g.view.drawVolcano(camAt, opts.floor.volcano, cssH, { fog: opts.fogBand, gz: GZ });
   // Tumbleweeds and dust (gl/drift.js). Rides FLOOR_STATE ('drift').
   if (!SUB && !PLACE && opts.floor && opts.floor.drift && g.view.drawDrift) g.view.drawDrift(camAt, opts.floor.drift, cssH, { fog: opts.fogBand, gz: GZ });
-  const hazeFade = g.view.drawFade && !PLACE ? g.view.drawFade(camAt, drawOpts) : 0;
+  const hazeFade = g.view.drawFade && !PLACE ? g.view.drawFade(camAt, CUT ? { ...drawOpts, scissorBox: CUT } : drawOpts) : 0;
   // People after the ground: the pavement band is translucent paint above road level and would
   // blend over their feet. The mirror draws them with the solids (context.js).
   const actors = g.view.drawActors ? g.view.drawActors(camAt, cssH, { fog: opts.fogBand, lights: lightList,
@@ -1650,3 +1674,70 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     blit: graded && g.view.hdrLive() ? blitOf(g) : null };
 }
 
+// ── INSIDE, THE CITY ONLY WHERE IT CAN BE SEEN (interiorCut) ──
+// The screen box, in the canvas's pixels with GL's origin at the bottom left, that every glazed wall of the rooms in
+// the frame takes up (`outWalls`, glass/interiors-near.js roomOutWalls, whole walls for the reason given there), each
+// clipped to the near side of the eye first so a wall you stand beside is cut where it passes you, not given up on.
+// null when there's nothing to cut: no walls, none in front, or a box over CUT_MAX of the screen, where the scissor
+// buys nothing. Padded by CUT_PAD pixels for the TAA jitter and the projection's rounding.
+const CUT_PAD = 4, CUT_MAX = 0.85, CUT_W = 1e-3;
+// The eye's height (tiles) above which a room has no street door, so no glass in view means nothing outside to draw:
+// about 6 m, over a ground floor. `__cutBlind = false` / `__cutPortal = false` in the console turn the two rules off, to compare.
+const CUT_HIGH = 0.35;
+const RENDER_TUNE_CUT = { get blind() { return globalThis.__cutBlind !== false; }, get portal() { return globalThis.__cutPortal !== false; } };
+export function interiorCut(list, cam, cssH, W, H) {
+  if (!list || !list.length || !(W > 0) || !(H > 0) || !cam) return null;
+  const ox = cam.ox || 0, oy = cam.oy || 0, vp = viewProjMatrix(cam, cssH);
+  const clip = (p) => { const x = p[0] - ox, y = p[1] - oy, z = p[2];
+    return [vp[0] * x + vp[4] * y + vp[8] * z + vp[12], vp[1] * x + vp[5] * y + vp[9] * z + vp[13], vp[3] * x + vp[7] * y + vp[11] * z + vp[15]]; };
+  // The screen box of some quads, clipped to the near plane (Sutherland-Hodgman against w = CUT_W), as [x0, y0, x1, y1],
+  // or null when none of them is in front of the eye.
+  const boxOf = (quads) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, any = false;
+    for (const quad of quads) {
+      const c = quad.map(clip), out = [];
+      for (let i = 0; i < c.length; i++) {
+        const a = c[i], b = c[(i + 1) % c.length], ia = a[2] > CUT_W, ib = b[2] > CUT_W;
+        if (ia) out.push(a);
+        if (ia !== ib) { const t = (CUT_W - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, CUT_W]); }
+      }
+      for (const p of out) {
+        const sx = (p[0] / p[2] * 0.5 + 0.5) * W, sy = (p[1] / p[2] * 0.5 + 0.5) * H;
+        if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy; any = true;
+      }
+    }
+    if (!any) return null;
+    // on the screen only: a box off one edge joined to one on screen would stretch the union across it
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
+    return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null;
+  };
+  const join = (A, B) => (!A ? B : !B ? A : [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]);
+  const meet = (A, B) => { if (!A || !B) return null; const r = [Math.max(A[0], B[0]), Math.max(A[1], B[1]), Math.min(A[2], B[2]), Math.min(A[3], B[3])]; return r[2] > r[0] && r[3] > r[1] ? r : null; };
+  // ⚠ ANOTHER ROOM'S GLASS ONLY THROUGH ONE OF YOURS. Every room near you is on the list, the flats either side of yours
+  // included, and their glass is in front of the eye behind your own wall: counted whole, it spread the box over the
+  // screen (CUT_MAX) and facing a solid wall drew the whole city (Residence 24, 2026-12-07). So the room the eye is in
+  // keeps its own glass, and the rest is counted only inside the screen box of its doorways (roomDoorQuads). A room
+  // whose doorways couldn't be worked out (a stair, or none on the list) counts everything, as before.
+  const ex = cam.ex || 0, ey = cam.ey || 0, ez = cam.EH || 0;
+  const cur = RENDER_TUNE_CUT.portal ? list.find((r) => r.box && ex >= r.box[0] && ex <= r.box[2] && ey >= r.box[1] && ey <= r.box[3] && ez >= r.box[4] && ez <= r.box[5]) : null;
+  let box;
+  if (cur && Array.isArray(cur.doorQuads)) {
+    let other = null;
+    for (const r of list) if (r !== cur && r.outWalls) other = join(other, boxOf(r.outWalls));
+    box = join(cur.outWalls ? boxOf(cur.outWalls) : null, meet(other, cur.doorQuads.length ? boxOf(cur.doorQuads) : null));
+  } else {
+    const all = [];
+    for (const r of list) for (const q of r.outWalls || []) all.push(q);
+    box = boxOf(all);
+  }
+  // ⚠ NO GLASS IN VIEW ABOVE THE GROUND FLOOR IS NO CITY, not the whole of it: null drew every building behind a solid
+  // wall. Down at the street an open street door shows the city and isn't a glazed wall, so there it stays null. One
+  // pixel, never zero: the cull divides by the box's size.
+  const high = ez > CUT_HIGH && RENDER_TUNE_CUT.blind;
+  if (!box) return high ? [0, 0, 1, 1] : null;
+  const a = Math.max(0, Math.floor(box[0]) - CUT_PAD), b = Math.max(0, Math.floor(box[1]) - CUT_PAD);
+  const c = Math.min(W, Math.ceil(box[2]) + CUT_PAD), d = Math.min(H, Math.ceil(box[3]) + CUT_PAD);
+  if (!(c > a && d > b)) return high ? [0, 0, 1, 1] : null;
+  if ((c - a) * (d - b) > CUT_MAX * W * H) return null;
+  return [a, b, c - a, d - b];
+}

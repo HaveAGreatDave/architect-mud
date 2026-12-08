@@ -22,8 +22,9 @@ corners to a square room, which is what cost the spire most of its room. So each
 and the pad. The GLASS arm (`solenne` in glass/models/downtown.js) draws from it and nothing else; the rooms were
 fitted to it by `scripts/content/solenne-plates-fit.mjs`. Change a number there and refit, or the two part.
 
-The flats have no balconies in ROOM. A slab's lip past the glass is 0.2 to 0.6 m on a turned band, too little to
-stand on, so it's the model's alone.
+A slab's lip past the glass is 0.2 to 0.6 m on a turned band, too little to stand on, so it's the model's alone. The
+premium floors' decks (`BALCONIES`) are 2.4 m and walkable where a room says `balcony: true`: so far Residence 24's
+lounge (south) and its room upstairs (north). A room with no studio plan puts its balcony door in the middle of the front.
 
 ## Sizes
 

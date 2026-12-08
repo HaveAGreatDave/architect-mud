@@ -43,7 +43,7 @@ const GRID = 0.05;   // a dragged piece moves in steps this long
 const LIFT = 0.05;    // a piece in your hand is held this far off the floor
 const FOV = 30;
 const PITCH = [-1.38, -0.42];
-const ZOOM = [0.35, 1.7];
+const ZOOM = [0.2, 1.7];
 const NONE = { data: new Float32Array(0), n: 0 };
 const NO_WALLS = new Set();
 const STAND_DOT = 0.35;   // a wall stands when the view looks this squarely at it from inside: the far walls
@@ -107,7 +107,11 @@ function cutBatch(b, L, inner, outer, stand = NO_WALLS) {
       continue;
     }
     // a wall standing (the far side of the view, standWalls): whole, with what hangs on it
-    if (stand.size && stand.has(wallOf(u, v))) { copy(o0); copy(o1); copy(o2); continue; }
+    // less the ceiling's edge over it, whose strip triangles read as teeth along the wall top
+    if (stand.size && stand.has(wallOf(u, v))) {
+      if (Math.min(ys[0], ys[1], ys[2]) > H - 0.05) continue;
+      copy(o0); copy(o1); copy(o2); continue;
+    }
     // a wall, its glass or its trim: what's under the cut
     // and what's below the floor past the walls: the building's own face, down to the street
     if (Math.max(ys[0], ys[1], ys[2]) < -0.02) continue;
@@ -481,8 +485,10 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   const B0 = box(), mid = [(B0[0] + B0[1]) / 2, (B0[2] + B0[3]) / 2];
   // from behind the door wall at a corner, looking toward the window: the way you see it walking in
   const frontYaw = Math.atan2(S.L.f[0], S.L.f[2]);
-  const cam = { yaw: frontYaw + Math.PI / 4, pitch: -0.82, zoom: 1, at: S.L.world(mid[0], mid[1], 0.3) };
+  const cam = { yaw: frontYaw + Math.PI / 4, pitch: -0.82, zoom: 0.45, at: S.L.world(mid[0], mid[1], 0.3) };
   const goal = { ...cam, at: [...cam.at] };
+  // the walls the opening view looks at stand from the first build, not a frame later (one cut, not two)
+  stand = standWalls(S.L, goal.yaw); standKey = [...stand].sort().join();
   const fwdOf = (y, p) => [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
   let lastT = 0, aspect = 1;
   // the slide keys held down: [forward, right]

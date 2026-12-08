@@ -223,13 +223,20 @@ function fadeOf(L) {
   });
 }
 const group = (sink, recs, G) => { (sink.groups || (sink.groups = [])).push({ recs, at: sink.length, ox: G.ox, oy: G.oy, w: G.w }); };
+// ⚠ MOVED ONLY WHEN THE OFFSET CHANGED (2026-12-07). Every point is its base plus (dx, dy), so a kept array already at
+// this offset (`_mx`, `_my`) would be written with the values it holds: a whole tile's lettering and masts every frame
+// of a turn, where nothing moves. streamTile writes the same records without groups (glRetain 0) and forgets the mark.
+const placedAt = (recs, dx, dy) => { if (recs._mx === dx && recs._my === dy) return true; recs._mx = dx; recs._my = dy; return false; };
 function keepDe(sink, recs, dx, dy, G) {
   if (!recs.length) return;
   group(sink, recs, G);
+  const still = placedAt(recs, dx, dy);
   for (const d of recs) {
-    move(d.p, d._b.p, dx, dy);
-    if (d.rp) move(d.rp, d._b.rp, dx, dy);
-    if (d.rc) move(d.rc, d._b.rc, dx, dy);
+    if (!still) {
+      move(d.p, d._b.p, dx, dy);
+      if (d.rp) move(d.rp, d._b.rp, dx, dy);
+      if (d.rc) move(d.rc, d._b.rc, dx, dy);
+    }
     d.alpha = d._a;
     sink.push(d);
   }
@@ -237,21 +244,27 @@ function keepDe(sink, recs, dx, dy, G) {
 function keepSp(sink, recs, dx, dy, G) {
   if (!recs.length) return;
   group(sink, recs, G);
+  if (placedAt(recs, dx, dy)) { for (const s of recs) { s.a = s._a; sink.push(s); } return; }
   for (const s of recs) { s.x = s._b[0] + dx; s.y = s._b[1] + dy; s.a = s._a; sink.push(s); }
 }
 function keepSt(sink, recs, dx, dy, G) {
   if (!recs.length) return;
   group(sink, recs, G);
+  const still = placedAt(recs, dx, dy);
   for (const s of recs) {
-    move1(s.a, s._b[0], dx, dy); move1(s.b, s._b[1], dx, dy);
-    if (s.ra) move1(s.ra, s._b[2], dx, dy);
-    if (s.rb) move1(s.rb, s._b[3], dx, dy);
+    if (!still) {
+      move1(s.a, s._b[0], dx, dy); move1(s.b, s._b[1], dx, dy);
+      if (s.ra) move1(s.ra, s._b[2], dx, dy);
+      if (s.rb) move1(s.rb, s._b[3], dx, dy);
+    }
     s.alpha = s._a;
     sink.push(s);
   }
 }
 // Every record down the stream, with its fade, as before the groups.
 function streamTile(L, dx, dy, alpha, SP, DE, ST, close, lit, nite) {
+  if (L.keep) for (const k in L.keep) L.keep[k]._mx = NaN;   // these records may be the kept arrays' own (keepDe's mark)
+  if (L.st) L.st._mx = NaN;
   if (DE) for (const d of L.de) {
     if (!close && !(d.emit > 0 && nite)) continue;
     move(d.p, d._b.p, dx, dy);

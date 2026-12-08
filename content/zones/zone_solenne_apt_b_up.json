@@ -12,7 +12,7 @@
     "is_interior": true,
     "private_to": "zone_solenne_apt_b",
     "room": {
-      "balcony": false,
+      "balcony": { "d": 2.4 },
       "d": 7.7,
       "doors": {
         "down": [
@@ -27,7 +27,7 @@
         "right",
         "left"
       ],
-      "h": 3,
+      "h": 3.28,
       "storeys": 32,
       "studio": false,
       "w": 13

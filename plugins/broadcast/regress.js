@@ -973,6 +973,27 @@ export default async function regress({ check, run, getPlayer }) {
   check('news sends the lead story to a field reporter', sayTexts.some(t => t.includes('Ronnie Vasquez')), 'reporter');
   check('news leaves no unfilled {tokens}', !sayTexts.some(t => /\{\w+\}/.test(t)), sayTexts.find(t => /\{\w+\}/.test(t)) || 'clean');
   check('news title card leads the bulletin', Object.values(ng.nodes).some(n => n.type === 'title_card' && n.data?.graphic_id === 'rnn_title'), 'titlecard');
+  // The Fury Desk reads real trouble (unrest.newsDesk) by part of town, beside one invented
+  // scare; the panel books a guest off cast.guest; the phones put a caller on.
+  const furyScript = { ...newsScript, pools: { ...newsScript.pools,
+    'fury.lead': ['Fury Desk.'], 'fury.real.incursion': ['They came up in {place}.'], 'fury.real': ['Trouble in {place}.'],
+    'fury.hot.heat': ['{place} is hot.'], 'fury.fake': ['A grate looked at a woman in {scene}.'], 'fury.out': ['Done.'],
+    'cast.guest': ['Dr. Wendell Pike|security analyst|security'], 'guest.take.security': ['Nine days.'],
+    'call.lead': ['Phones.'], 'call.take': ['{caller} in {place}.'], 'call.open.agree': ['Thanks Brick.'], 'call.reply.agree': ['Good.'],
+    'memo.open': ['The Memo.'], 'memo.point': ['Point.'], 'memo.close': ['That is the Memo.'] } };
+  const furyEnv = { unrest: { live: [{ name: 'They came up', incident: 'incident_night_raid', driver: 'incursion', writes: 'heat', place: 'the north end' }], hot: [{ band: 'tense', writes: 'heat', place: 'the west side' }] } };
+  const fg = _test.assembleNewsGraph(furyScript, 'bc_news_fury', newsStories, 'bucket0', furyEnv);
+  const fTexts = Object.values(fg.nodes).filter(n => n.type === 'say').map(n => n.data?.text || '');
+  check('fury desk reports a live incursion by part of town', fTexts.some(t => t.includes('They came up in the north end.')), fTexts.join(' | ').slice(0, 300));
+  check('fury desk reports a hot cell', fTexts.some(t => t.includes('the west side is hot.')), 'hot');
+  check('fury desk lays an invented scare beside the real ones', fTexts.some(t => t.includes('A grate looked at')), 'fake');
+  check('the panel books a guest from cast.guest', fTexts.some(t => t.startsWith('Dr. Wendell Pike says, "Nine days.')), 'guest');
+  check('the phones put a caller on', fTexts.some(t => t.includes('says, "Thanks Brick."')), 'caller');
+  check('the anchor reads his memo', fTexts.some(t => t.includes('The Memo.')), 'memo');
+  check('fury segments leave no unfilled {tokens}', !fTexts.some(t => /\{\w+\}/.test(t)), fTexts.find(t => /\{\w+\}/.test(t)) || 'clean');
+  const fx = Object.values(fg.nodes).map(n => n.data?.graphic || n.graphic).filter(g => g?.overlayType === 'newsfx').map(g => g.kind);
+  check('news segments put up their cards (memo, chyron, threat, guest, caller)', ['memo', 'chyron', 'threat', 'guest', 'caller'].every(k => fx.includes(k)), fx.join(','));
+  check('a show with no fury/guest/call pools airs without them', !sayTexts.some(t => /Fury Desk|Phones/.test(t)), 'additive');
   check('newsFill strips unknown tokens to empty', _test.newsFill('a{nope}b', {}) === 'ab', _test.newsFill('a{nope}b', {}));
 
   // ── The bulletin's weather desk ─────────────────────────────────────────────

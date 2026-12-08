@@ -246,7 +246,17 @@ const ROOMS_KEEP_MS = 30000, roomsKept = new Map();
 // (2026-11-25). FLOOR_BAND_M is a tall storey and a bit either side. A lift copy counts at the landing it opens onto
 // (`stop`), not where the real car happens to be parked, or the lobby's copy went whenever the car was upstairs.
 const FLOOR_BAND_M = 5;
+// ⚠ WHAT A PIECE IS SHOWING NOW (`room.pieceState`) goes over the kept pieces as they're sent, never into the cache, as
+// roomPieces lays it for the Stage. Left off, a room walked in GLASS drew Scrappy's bowls empty while `refill` said they
+// were full (Residence 24, 2026-12-07)
+function withState(rooms) {
+  return rooms.map((rm) => {
+    const shown = Object.assign({}, ...gatherHookSync('room.pieceState', rm.zone), ...(rm.spec?.annex?.zone ? gatherHookSync('room.pieceState', rm.spec.annex.zone) : []));
+    return Object.keys(shown).length ? { ...rm, pieces: rm.pieces.map((p) => (shown[p.id] ? { ...p, ...shown[p.id] } : p)) } : rm;
+  });
+}
 function floorBand(data, bld, atZone) {
+  data = { ...data, rooms: withState(data.rooms) };
   const floorOf = (x) => Number(x.stop ? bld.plan.rooms[x.stop]?.floor : x.frame?.floor) || 0;
   const floors = data.rooms.map(floorOf);
   if (!floors.length || Math.max(...floors) - Math.min(...floors) <= FLOOR_BAND_M * 2) return data;
@@ -280,7 +290,11 @@ export function buildingRoomsNear(gx, gy, r, atZone = null) {
         }
         const spec = stageSpec(id), frame = spec && tile ? frameOf(id, tile, null) : null;
         if (!frame) continue;
-        const pieces = layRows(getZoneFurniture(id), spec, { finish: spec.finish, itemOf: (x) => (x.flags?.item_id ? getItem(x.flags.item_id) : null) }).pieces;
+        const itemOf = (x) => (x.flags?.item_id ? getItem(x.flags.item_id) : null);
+        const pieces = layRows(getZoneFurniture(id), spec, { finish: spec.finish, itemOf }).pieces;
+        // ⚠ AND ITS EN-SUITE'S, as roomPieces sends them to the Stage: left off, a flat walked in GLASS had an empty
+        // bathroom (Residence 24, 2026-12-07)
+        if (spec.annex) pieces.push(...layRows(getZoneFurniture(spec.annex.zone), annexFrame(spec).spec, { annex: true, finish: spec.annex.finish, itemOf }).pieces);
         rooms.push({ zone: id, spec, pieces, frame });
       }
       kept = { at: now, data: { tile: { x: d.gx, y: d.gy }, rooms } };
@@ -313,7 +327,7 @@ export function buildingRoomsNear(gx, gy, r, atZone = null) {
     // had them in their window. So it's left out unless the viewer is in it, and then the bundle's key changes (`band`),
     // so freelook sends it again with the room in it.
     const hidden = (id) => !!bld.plan.rooms[id]?.behind;
-    const rooms = kept.rooms.filter((rm) => !hidden(rm.zone) || rm.zone === atZone);
+    const rooms = withState(kept.rooms.filter((rm) => !hidden(rm.zone) || rm.zone === atZone));
     const inHidden = rooms.some((rm) => hidden(rm.zone));
     // the tile she's on now, not the one she was on when her rooms were laid out
     out.push({ tile: { x: f.grid_x, y: f.grid_y }, vessel: true, rooms, ...(inHidden ? { band: atZone } : {}) });
@@ -351,7 +365,7 @@ export function placeRooms(zoneId) {
     kept = { at: Date.now(), rooms };
     roomsKept.set(key, kept);
   }
-  return { tile: { x: PLACE_AT.gx, y: PLACE_AT.gy }, vessel: true, place: true, rooms: kept.rooms };
+  return { tile: { x: PLACE_AT.gx, y: PLACE_AT.gy }, vessel: true, place: true, rooms: withState(kept.rooms) };
 }
 
 // Both rooms on one building's walk: going between them is walking across the Stage.
@@ -1026,8 +1040,9 @@ async function viewPayload(player, zoneId, spec, { stamp = true, locks = true } 
       if (bld.plan.lifts?.[n.zone] && !n.lift) n.lift = liftOf(player, n.zone);
       n.power = powerOf(n.zone);
       // from a lift car, the landing's own locks: its doors and keypads are drawn before the car's doors part,
-      // not when you step out onto it
-      if (lift && locks && hasLocks(n.zone, stageSpec(n.zone))) {
+      // not when you step out onto it. Any other room on this floor sends its locks too: a door or keypad in it
+      // that no wall hides is seen from here (room-stage.js farLocks)
+      if (locks && (lift || !n.spec?.floor) && hasLocks(n.zone, stageSpec(n.zone))) {
         const ways = await locksOf(player, n.zone, stageSpec(n.zone));
         if (ways.length) n.locks = ways;
       }
@@ -1051,6 +1066,8 @@ async function viewPayload(player, zoneId, spec, { stamp = true, locks = true } 
     ...(clubOf(zoneId) ? { club: clubOf(zoneId) } : {}),
     // what's over the glass (glassOf): a control panel's shutters and the scene on them (plugins/envcontrol)
     ...(glassOf(zoneId) ? { glass: glassOf(zoneId) } : {}),
+    // and over the rest of the flat's glass, which GLASS draws too (glassFlatOf)
+    ...(glassFlatOf(zoneId) ? { glassFlat: glassFlatOf(zoneId) } : {}),
     // water that moves (plumbingOf): a running shower, a toilet's bowl, a stream into it (plugins/bodily)
     plumbing: plumbingOf(zoneId),
     // what stands on a depot shed's lift, and this viewer's trucks to call up (plugins/trucking hoist.js)
@@ -1661,9 +1678,30 @@ function fillWarmed(ids) { sendFills(ids.filter((id) => fillOf(id) != null)); }
 // ⚠ WHAT'S OVER THE GLASS: shutters a room's control panel has lowered and the scene they show (plugins/envcontrol
 // `room.glass`, a sync gather, so it's RAM). `room_view` carries it, and a change is sent to whoever has the room open.
 const glassOf = (zoneId) => gatherHookSync('room.glass', zoneId)[0] || null;
+// A FLAT'S OTHER ROOMS: its apartment zone and every room `flags.private_to` it (upstairs, a whole-floor flat's
+// landing). GLASS draws them all as you walk the flat, so their shutters go to whoever is in any of them: on
+// room_view as `glassFlat` and on every change. Indexed lazily; the zone list doesn't change under a running server.
+let flatRooms = null;
+function flatOf(zoneId) {
+  if (!flatRooms) {
+    flatRooms = new Map();
+    for (const z of world.zones.values()) { const root = z.flags?.private_to; if (root) { if (!flatRooms.has(root)) flatRooms.set(root, [root]); flatRooms.get(root).push(z.id); } }
+  }
+  const root = getZone(zoneId)?.flags?.private_to || zoneId;
+  return flatRooms.get(root) || [zoneId];
+}
+function glassFlatOf(zoneId) {
+  const out = {};
+  for (const z of flatOf(zoneId)) { if (z === zoneId) continue; const g = glassOf(z); if (g) out[z] = g; }
+  return Object.keys(out).length ? out : null;
+}
 on('room.glassChanged', ({ zoneId, glass }) => {
-  const main = mainOf(zoneId);
-  for (const pid of viewersOf(main)) sendToPlayer(pid, { type: 'room_glass', zone: main, glass });
+  const main = mainOf(zoneId), sent = new Set();
+  for (const z of flatOf(main)) for (const pid of viewersOf(z)) {
+    if (sent.has(pid)) continue;
+    sent.add(pid);
+    sendToPlayer(pid, { type: 'room_glass', zone: main, glass });
+  }
 });
 
 // ⚠ THE LIGHTS GO WITH THE MAINS (server/engine/environment.js). A room's lights are on unless its zone is on the grid and

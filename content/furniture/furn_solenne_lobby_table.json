@@ -17,12 +17,10 @@
       "wood": "#111214"
     },
     "spot": {
-      "at": [
-        3.9,
-        5.7
-      ],
-      "turn": 90
-    }
+      "along": 5.5,
+      "wall": "back"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

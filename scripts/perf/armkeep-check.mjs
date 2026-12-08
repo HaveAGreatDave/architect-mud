@@ -14,13 +14,16 @@ const { createGLView } = await import(new URL('../../client/game/js/panels/gl/co
 
 function fakeView() {
   let vao = null, ab = null;
+  const copyAt = {};   // the COPY_READ_BUFFER and COPY_WRITE_BUFFER bindings
   const vaoBuf = new Map(), mirrors = new Map(), strideOf = new Map(), draws = [];
   const fns = {
     createBuffer: () => ({ buf: 1 }), createVertexArray: () => ({ vao: 1 }), createTexture: () => ({ tex: 1 }),
     bindVertexArray: (v) => { vao = v; },
-    bindBuffer: (t, b) => { if (t === 'ARRAY_BUFFER') { ab = b; if (vao) vaoBuf.set(vao, b); } },
+    bindBuffer: (t, b) => { if (t === 'ARRAY_BUFFER') { ab = b; if (vao) vaoBuf.set(vao, b); } else copyAt[t] = b; },
     vertexAttribPointer: (l, n, ty, norm, stride) => { if (ab) strideOf.set(ab, stride / 4); },
-    bufferData: (t, size) => { if (t === 'ARRAY_BUFFER' && typeof size === 'number') mirrors.set(ab, new Float32Array(size / 4)); },
+    bufferData: (t, size) => { const b = t === 'ARRAY_BUFFER' ? ab : copyAt[t]; if (b && typeof size === 'number') mirrors.set(b, new Float32Array(size / 4)); },
+    // gl/solids.js's retained arena moves its kept groups GPU-side on a rebuild (retain, `__retainCopy`)
+    copyBufferSubData: (rt, wt, ro, wo, n) => { const r = mirrors.get(copyAt[rt]), w = mirrors.get(copyAt[wt]); if (r && w) w.set(r.slice(ro / 4, (ro + n) / 4), wo / 4); },
     bufferSubData: (t, off, data, src = 0, len) => { if (t !== 'ARRAY_BUFFER') return; const m = mirrors.get(ab); if (!m) return; const n = len ?? data.length - src; m.set(data.subarray(src, src + n), off / 4); },
     drawArrays: (mode, first, n) => { const b = vao && vaoBuf.get(vao); const st = strideOf.get(b); if (b && st && mirrors.get(b)) draws.push({ st, f: mirrors.get(b).slice(first * st, (first + n) * st) }); },
     getProgramParameter: () => true, getShaderParameter: () => true, getExtension: () => null, isContextLost: () => false,
@@ -67,14 +70,14 @@ if (flyArg >= 0) {
   const viewAt = (i) => {
     // `place` is a PLACES name or a world tile 'x,y' (FLY=, below).
     const tile = /^-?\d+,-?\d+$/.test(place) ? place.split(',').map(Number) : null;
-    if (!rec) return scene.view(tile || place, seat, { hour, ...at(i) });
+    if (!rec) return scene.view(tile || place, seat, { hour: hourAt(i), ...at(i) });
     const [X, Y] = tile || PLACES[place], dist = i * move;
     if (!win || i % rec === 0) {
       const k0 = k; k = Math.round(dist);
       const fresh = scene.view([X, Y - k], seat).map.map((r) => r.map((c) => JSON.parse(JSON.stringify(c))));
       win = internMap(win, X, Y - k0, fresh, X, Y - k);
     }
-    return scene.view([X, Y - k], seat, { hour, heading: 20 + i * Number(process.env.MOVETURN || 0), mapOffset: { x: 0.3, y: -(dist - k) }, map: win });
+    return scene.view([X, Y - k], seat, { hour: hourAt(i), heading: 20 + i * Number(process.env.MOVETURN || 0), mapOffset: { x: 0.3, y: -(dist - k) }, map: win });
   };
   // ⚠ WITH THE GL CLOTH PATH ON, as the game's GL pass has it (CLOTH=0 turns it off): a flag's cloth
   // is a FAUNA_SINK record there, which a kept building's live part (windFlag) has to push again
@@ -85,6 +88,7 @@ if (flyArg >= 0) {
   // The light census (RAIN_LIGHTS, read by the rain and the cab's lighting), as a sorted list.
   const census = () => (scene.ws.lastLightCensus() || []).map((e) => [e.x, e.y, e.r, e.a].map((x) => Math.round(x * 1e4)).join(',') + '|' + e.rgb).sort();
   scene.ws.RENDER_TUNE.armKeep = Number(keepS);
+  if (process.env.WHY) scene.ws.armKeepWhy.on = true;
   if (process.env.ARMLIVE != null) scene.ws.RENDER_TUNE.armLive = Number(process.env.ARMLIVE);
   // TUNE=k=v,... on the kept flight only (keep 1), to pin which switch a difference comes from.
   if (Number(keepS) && process.env.TUNE) for (const kv of process.env.TUNE.split(',')) { const [k, v] = kv.split('='); scene.ws.RENDER_TUNE[k] = Number(v); }
@@ -104,6 +108,10 @@ if (flyArg >= 0) {
   // TUNEALL=k=v,... on both flights: a switch whose kept draw has to match its own live draw (marksGPU).
   if (process.env.TUNEALL) for (const kv of process.env.TUNEALL.split(',')) { const [k, v] = kv.split('='); scene.ws.RENDER_TUNE[k] = Number(v); }
   // STEP=33 flies at an apparent 30 fps, where the scene governor steps the tune down.
+  // HOURSTEP=h moves the hour by h a frame (1/1200 is a game minute every 20 frames): through dawn or dusk a kept set's
+  // key changes in its light alone, and armLightKeep confirms it with one record rather than probing again.
+  // Whole minutes, as the street view's clock gives them: a light that moved every frame would never let a set be kept.
+  const hourAt = (i) => hour + Math.floor(i * Number(process.env.HOURSTEP || 0) * 60) / 60;
   const hour = Number(hourS), G = fakeView(), frames = [], STEP = Number(process.env.STEP || 16);
   // ⚠ AND THE CLOCK RUNS, 16 ms a frame, or a live part (armLiveCall) replayed with a stale clock
   // would draw the same frozen pose as the live arm and pass. STEP=33 is worth a run too: at an apparent
@@ -141,7 +149,8 @@ if (flyArg >= 0) {
   globalThis.performance = clock;
   const st = scene.ws.armKeepStats;
   scene.close();
-  process.stdout.write(JSON.stringify({ frames, st }));
+  // WHY=1: why each kept set was dropped or went live (armKeepWhy), in the flight's output
+  process.stdout.write(JSON.stringify({ frames, st, why: process.env.WHY ? Object.fromEntries(Object.entries(scene.ws.armKeepWhy.by).map(([t, v]) => [t, v.why])) : undefined }));
   process.exit(0);
 }
 
@@ -172,7 +181,7 @@ for (const [place, seat, hour, move = 0, rec = 0] of ONE || [['halcyon', 'cockpi
     const wa = (a[i].w || []).join(';'), wb = (b[i].w || []).join(';');
     if (wa !== wb) { bad++; if (shown.length < 4) shown.push(`${place} ${seat} frame ${i}: cloth differs (${(a[i].w || []).length} live, ${(b[i].w || []).length} kept)`); }
   }
-  console.log(`  ${place} ${seat} ${hour}h${move === 'still' ? ' still, then turning' : move === 'stillfly' ? ' still, then straight' : move ? ' straight' : ''}${rec ? ' recentred' : ''}: still ${st.still} (confirmed ${st.stillConfirm}, waited ${st.stillWait}), faceRec ${st.faceRec}, faceDrop ${st.faceDrop}, webDrop ${st.webDrop}, kept ${st.kept}, live ${st.live}, replays ${st.replayed}, rechecks ${st.rechecked}, dropped ${st.dropped}`);
+  console.log(`  ${place} ${seat} ${hour}h${move === 'still' ? ' still, then turning' : move === 'stillfly' ? ' still, then straight' : move ? ' straight' : ''}${rec ? ' recentred' : ''}: still ${st.still} (confirmed ${st.stillConfirm}, waited ${st.stillWait}), faceRec ${st.faceRec}, faceDrop ${st.faceDrop}, webDrop ${st.webDrop}, kept ${st.kept}, live ${st.live}, replays ${st.replayed}, rechecks ${st.rechecked}, dropped ${st.dropped}, light kept ${st.lightKept} dropped ${st.lightDrop}`);
 }
 for (const l of shown) console.error('  ✗ ' + l);
 if (bad) { console.error(`armkeep-check: ${bad} of ${n} frames differ`); process.exit(1); }

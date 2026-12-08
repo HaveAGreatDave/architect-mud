@@ -38,14 +38,17 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 
 function fakeView() {
   let vao = null, ab = null, shift = [0, 0];
+  const copyAt = {};   // the COPY_READ_BUFFER and COPY_WRITE_BUFFER bindings
   const vaoBuf = new Map(), mirrors = new Map(), strideOf = new Map();
   let draws = [];
   const fns = {
     createBuffer: () => ({ buf: 1 }), createVertexArray: () => ({ vao: 1 }), createTexture: () => ({ tex: 1 }),
     bindVertexArray: (v) => { vao = v; },
-    bindBuffer: (t, b) => { if (t === 'ARRAY_BUFFER') { ab = b; if (vao) vaoBuf.set(vao, b); } },
+    bindBuffer: (t, b) => { if (t === 'ARRAY_BUFFER') { ab = b; if (vao) vaoBuf.set(vao, b); } else copyAt[t] = b; },
     vertexAttribPointer: (l, n, ty, norm, stride) => { if (ab) strideOf.set(ab, stride / 4); },
-    bufferData: (t, size) => { if (t === 'ARRAY_BUFFER' && typeof size === 'number') mirrors.set(ab, new Float32Array(size / 4)); },
+    bufferData: (t, size) => { const b = t === 'ARRAY_BUFFER' ? ab : copyAt[t]; if (b && typeof size === 'number') mirrors.set(b, new Float32Array(size / 4)); },
+    // gl/solids.js's retained arena moves its kept groups GPU-side on a rebuild (retain, `__retainCopy`)
+    copyBufferSubData: (rt, wt, ro, wo, n) => { const r = mirrors.get(copyAt[rt]), w = mirrors.get(copyAt[wt]); if (r && w) w.set(r.slice(ro / 4, (ro + n) / 4), wo / 4); },
     bufferSubData: (t, off, data, src = 0, len) => { if (t !== 'ARRAY_BUFFER') return; const m = mirrors.get(ab); if (!m) return; const n = len ?? data.length - src; m.set(data.subarray(src, src + n), off / 4); },
     getUniformLocation: (p, name) => ({ name }),
     uniform2f: (loc, x, y) => { if (loc && loc.name === 'uRetShift') shift = [Math.fround(x), Math.fround(y)]; },

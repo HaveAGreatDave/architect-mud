@@ -32,6 +32,9 @@ const KIT_SUN_UNIT = 19, KIT_SUN_N_UNIT = 16;   // and its near cascade (uKSunNT
 const KIT_REFL_UNIT = 18;   // the street's reflection buffer, for the kit's puddles (uKitReflT); no other layer uses 18
 const SHIP_LIGHT_DEFAULT = [0.55, 0.95, 0.45];   // windshield.js shipLightOf
 const STRIDE = 15;
+// `__solidsCull = false` in the console turns the retained groups' view cull off, to compare.
+const RENDER_CULL = { get on() { return globalThis.__solidsCull !== false; } };
+const RETAIN_COPY = { get on() { return globalThis.__retainCopy !== false; } };   // see retain's full rebuild
 const GROUP_ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);   // uGroupM for everything not placed   // pos3, colour3, alpha1, normal3, metal1, local3, tex1
 // ── THE CABIN VARIANT ────────────────────────────────────────────────────────
 // The interior layer is this layer with CABIN defined: 24 more floats a vertex, and the cockpit's
@@ -1454,7 +1457,9 @@ function smoothNormals(metals) {
   // ⚠ `sg`, A SMOOTHING GROUP: a record that carries one shares a corner only with records carrying the same. A South
   // Lock tile's faces carry their tile's, so they smooth alike whether the tile runs live on the stream or is kept and
   // smoothed alone (smoothMetalSet): blended with the next tile at the seam, a kept tile's normals came out different.
-  for (const q of metals) for (const v of (q.mp || q.p)) smoothCell(at, v, true).push(q);
+  // A record marked `alone` was smoothed with its own set before it got here (drawStatue's copper) and brings its
+  // normals as `bent`: it shares a corner with nothing on the stream, so it isn't put in the map at all.
+  for (const q of metals) { if (q.alone && q.bent) continue; for (const v of (q.mp || q.p)) smoothCell(at, v, true).push(q); }
   for (const q of metals) {
     if (q.m0 === undefined) q.m0 = q.m;
     q.m = q.m0;
@@ -1504,6 +1509,9 @@ function smoothNormals(metals) {
 // retained group is written with the `vn` and `m` its records carry, and is never smoothed on the stream.
 // ⚠ Smoothed apart from whatever streams beside it, so where a kept part meets a streamed one the corner isn't shared.
 export function smoothMetalSet(metals) { smoothNormals(metals); }
+// The metal code smooth() gives a FLAT plate of strength `m` (see the ⚠ in smoothNormals): for a caller that smooths
+// a set once and sends its faces with their normals as `bent`, which the stream then leaves as they are.
+export function flatMetalCode(m) { return m > 0 ? FLAT_TAG + m * FLAT_METAL : m < 0 ? -FLAT_TAG + m * FLAT_METAL : m; }
 
 export function createSolidsLayer(gl, opt = {}) {
   const cabin = !!opt.cabin;
@@ -1713,11 +1721,49 @@ export function createSolidsLayer(gl, opt = {}) {
   // the world (moved in place by anything but the recentre) is written again. With no centre (`wc`
   // null, retainWorld 0) the centre is 0 and this is the old buffer.
   const RETAIN_REANCHOR = 48;
+  const BOX_PAD = 0.05, BOX_PADZ = 3;   // tiles: a group's box margin in x, y and (for the ground's height) z
   let ret = null, retCX = 0, retCY = 0;
   // The first `nFade` groups are the street kit's tiles, which fade in the shader: their runs stay apart
   // from the rest, and carry a third entry.
   // `ga`: each group's alpha, drawn as uKitFade.w (windshield.js bayGroup's ka); null is 1 for all. A run never spans two.
   // `gx`: each group's placement matrix (16 numbers, column-major, in the window's frame) or null.
+  // This frame's spans in buffer order as draws, neighbours merged; with `keep`, only the spans it passes.
+  function mergeRuns(spans, keep) {
+    const runs = [];
+    for (const s of spans) {
+      if (keep && !keep(s)) continue;
+      const last = runs.length ? runs[runs.length - 1] : null;
+      if (last && last[0] + last[1] === s.at && last[2] === s.fade && last[3] === s.ka && last[4] === s.gx) last[1] += s.n;
+      else if (!last || s.at >= last[0] + last[1]) runs.push([s.at, s.n, s.fade, s.ka, s.gx]);
+      // else the same array twice in one frame: drawn once
+    }
+    return runs;
+  }
+  // The retained groups whose box reaches the view of `m` (column-major, the window's frame), as runs. A box goes only
+  // when all of it is past one clip plane, as context.js's viewRuns. Inside a room the caller crops `m` to the window's
+  // box (cullBox), so the street behind your own walls isn't sent: 9.6 ms of the SSAO pass's depth and as much again
+  // in the main draw from Residence 24 (2026-12-07).
+  const CPL = new Float64Array(24);
+  function cullRuns(m) {
+    const R = ret;
+    if (!R || !R.spans) return R ? R.runs : null;
+    let j = 0;
+    for (const [r, sg] of [[2, 1], [0, -1], [0, 1], [1, -1], [1, 1], [2, -1]]) {
+      CPL[j] = m[3] + sg * m[r]; CPL[j + 1] = m[7] + sg * m[4 + r]; CPL[j + 2] = m[11] + sg * m[8 + r]; CPL[j + 3] = m[15] + sg * m[12 + r];
+      j += 4;
+    }
+    const ox = retCX, oy = retCY;
+    return mergeRuns(R.spans, (s) => {
+      const B = s.bx;
+      if (!B || s.gx) return true;
+      const X0 = B[0] - ox, Y0 = B[1] - oy, X1 = B[3] - ox, Y1 = B[4] - oy;
+      for (let k = 0; k < 24; k += 4) {
+        const a = CPL[k], b = CPL[k + 1], c = CPL[k + 2];
+        if (CPL[k + 3] + (a > 0 ? a * X1 : a * X0) + (b > 0 ? b * Y1 : b * Y0) + (c > 0 ? c * B[5] : c * B[2]) < -1e-3) return false;
+      }
+      return true;
+    });
+  }
   function retain(groups, nFade = 0, wc = null, ga = null, gx = null) {
     if (!groups || !groups.length) { if (ret) { ret.runs = []; ret.n = 0; } return 0; }
     if (!ret) {
@@ -1741,10 +1787,19 @@ export function createSolidsLayer(gl, opt = {}) {
       const at = R.used;
       let w = at - base;
       PUT_X = ex - R.ax; PUT_Y = ey - R.ay;
-      try { for (let i = 0; i < recs.length; i++) { const q = recs[i], P = q.p; w = writeQuad(S, w, q, P, P.length); } } finally { PUT_X = 0; PUT_Y = 0; }
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      try {
+        for (let i = 0; i < recs.length; i++) {
+          const q = recs[i], P = q.p; w = writeQuad(S, w, q, P, P.length);
+          for (let j = 0; j < P.length; j++) { const v = P[j]; if (v[0] < x0) x0 = v[0]; if (v[0] > x1) x1 = v[0]; if (v[1] < y0) y0 = v[1]; if (v[1] > y1) y1 = v[1]; if (v[2] < z0) z0 = v[2]; if (v[2] > z1) z1 = v[2]; }
+        }
+      } finally { PUT_X = 0; PUT_Y = 0; }
       w += base;
       const p0 = recs.length ? recs[0].p[0] : null;
-      R.map.set(recs, { at: at / ST, n: (w - at) / ST, seen, p0, x: p0 ? p0[0] + ex : 0, y: p0 ? p0[1] + ey : 0 });
+      // its box in the world (x, y) and in z, for the view cull in draw (cullRuns); the ground's height (uGzOn) and a
+      // placement matrix move it in the shader, so z is padded and a placed group is never culled
+      const bx = x0 <= x1 ? [x0 + ex - BOX_PAD, y0 + ey - BOX_PAD, z0 - BOX_PADZ, x1 + ex + BOX_PAD, y1 + ey + BOX_PAD, z1 + BOX_PADZ] : null;
+      R.map.set(recs, { at: at / ST, n: (w - at) / ST, seen, p0, x: p0 ? p0[0] + ex : 0, y: p0 ? p0[1] + ey : 0, bx });
       R.used = w;
     };
     let add = 0, quads = 0, hits = 0, miss = 0;
@@ -1753,9 +1808,18 @@ export function createSolidsLayer(gl, opt = {}) {
       let e = R.map.get(recs);
       // Its first point is still the same point, at the same place in the world, or it's written again
       // (its old range is a hole until the next rebuild, as a group no longer seen is).
+      const had = !!e;
       if (e && e.p0 && (e.p0 !== recs[0].p[0] || Math.abs(e.p0[0] + cx - e.x) > 1e-6 || Math.abs(e.p0[1] + cy - e.y) > 1e-6)) { R.map.delete(recs); e = null; }
-      if (e) { e.seen = now; hits++; } else { add += tris(recs) * ST; miss++; }
+      if (e) { e.seen = now; hits++; } else {
+        add += tris(recs) * ST; miss++;
+        // (`__retainTally = { who: {} }`: the groups written again, by size, keys and whether the array was known)
+        const W = globalThis.__retainTally?.who;
+        if (W) { const k = (had ? 'moved ' : 'new ') + recs.length + ' ' + Object.keys(recs[0] || {}).sort().join(','); W[k] = (W[k] || 0) + 1; }
+      }
     }
+    // `globalThis.__retainTally = {}` in the console sums, per frame, the groups found here and the ones written again
+    const RT = globalThis.__retainTally;
+    if (RT) { RT.frames = (RT.frames || 0) + 1; RT.hits = (RT.hits || 0) + hits; RT.miss = (RT.miss || 0) + miss; RT.floats = (RT.floats || 0) + add; if (miss && (far || R.used + add > R.room)) RT.rebuild = (RT.rebuild || 0) + 1; }
     if (miss) {
       if (far || R.used + add > R.room) {
         const keep = [];
@@ -1767,6 +1831,38 @@ export function createSolidsLayer(gl, opt = {}) {
         const keepFor = hits < groups.length * STALE_HIT ? 1 : RETAIN_KEEP;
         for (const [recs, e] of R.map) if (now - e.seen < keepFor) { keep.push([recs, e]); need += e.n * ST; }
         if (need * 2 > R.room) R.room = Math.max(need * 2, R.room * 2, 1 << 16);
+        // ⚠ THE KEPT GROUPS MOVED ON THE GPU, NOT WRITTEN AGAIN (`__retainCopy = false` in the console turns it off, 2026-12-07). A full arena was
+        // rebuilt by packing every group kept from the last RETAIN_KEEP frames again from its records: 50 to 114 ms
+        // on the frame it filled, four times in 800 frames of turning on Marrow on foot. Unless the anchor moves (`far`,
+        // which changes every point written), what's kept is already on the GPU at the right values, so it's copied
+        // into a scratch buffer packed tight, the arena regrown, and copied back; only this frame's new groups are packed.
+        if (!far && keep.length && RETAIN_COPY.on && gl.copyBufferSubData) {
+          keep.sort((a, b) => a[1].at - b[1].at);
+          let keptF = 0;
+          for (const [, e] of keep) keptF += e.n * ST;
+          const B4 = ST * 4, src = R.stream.buf;
+          if (!R.tmp) R.tmp = { buf: gl.createBuffer(), cap: 0 };
+          gl.bindBuffer(gl.COPY_WRITE_BUFFER, R.tmp.buf);
+          if (R.tmp.cap < keptF) { R.tmp.cap = Math.max(keptF, R.tmp.cap * 2); gl.bufferData(gl.COPY_WRITE_BUFFER, R.tmp.cap * 4, gl.DYNAMIC_COPY); }
+          gl.bindBuffer(gl.COPY_READ_BUFFER, src);
+          R.map.clear();
+          let w = 0;
+          for (const [recs, e] of keep) {
+            gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, e.at * B4, w * 4, e.n * B4);
+            e.at = w / ST; R.map.set(recs, e); w += e.n * ST;
+          }
+          R.stream.reserve(R.room);
+          gl.bindBuffer(gl.COPY_READ_BUFFER, R.tmp.buf);
+          gl.bindBuffer(gl.COPY_WRITE_BUFFER, src);
+          gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, w * 4);
+          gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+          R.used = w;
+          if (add > R.stage.length && add <= (1 << 20)) R.stage = new Float32Array(Math.max(add, R.stage.length * 2));
+          S = add <= R.stage.length ? R.stage : new Float32Array(add); base = R.used;
+          const at0 = R.used;
+          for (const recs of groups) place(recs);
+          R.stream.writeAt(S, 0, at0, R.used - at0);
+        } else {
         S = new Float32Array(need); base = 0;
         R.map.clear(); R.used = 0;
         // A full rebuild is where the anchor moves: to this centre.
@@ -1775,6 +1871,7 @@ export function createSolidsLayer(gl, opt = {}) {
         for (const recs of groups) place(recs);
         R.stream.reserve(R.room);
         R.stream.write(S, R.used);
+        }
       } else {
         if (add > R.stage.length && add <= (1 << 20)) R.stage = new Float32Array(Math.max(add, R.stage.length * 2));
         S = add <= R.stage.length ? R.stage : new Float32Array(add); base = R.used;
@@ -1785,15 +1882,10 @@ export function createSolidsLayer(gl, opt = {}) {
     }
     // This frame's ranges in buffer order, neighbours merged into one draw.
     const spans = groups.map((recs, i) => { const e = R.map.get(recs); e.fade = i < nFade; e.ka = ga ? ga[i] : 1; e.gx = gx ? gx[i] : null; return e; }).sort((a, b) => a.at - b.at);
-    const runs = [];
+    R.spans = spans;
+    const runs = mergeRuns(spans, null);
     let n = 0;
-    for (const s of spans) {
-      const last = runs.length ? runs[runs.length - 1] : null;
-      if (last && last[0] + last[1] === s.at && last[2] === s.fade && last[3] === s.ka && last[4] === s.gx) last[1] += s.n;
-      else if (!last || s.at >= last[0] + last[1]) runs.push([s.at, s.n, s.fade, s.ka, s.gx]);
-      else continue;   // the same array twice in one frame: drawn once
-      n += s.n;
-    }
+    for (const r of runs) n += r[1];
     R.runs = runs; R.n = n;
     return quads;
   }
@@ -1956,8 +2048,9 @@ export function createSolidsLayer(gl, opt = {}) {
   let gzTag = null, gzTex = null;   // the ground's height planes (gl/ground-height.js)
   function draw(cam, cssH, opts = {}) {
     const first = opts.film ? filmAt : 0, n = opts.film ? count - filmAt : filmAt;
-    const runs = !opts.film && ret && ret.n ? ret.runs : null;
-    if (!n && !runs) return 0;
+    // `cull`: a matrix to drop the retained groups outside of (cullRuns); the draw's own matrix is untouched
+    const runs = !opts.film && ret && ret.n ? (opts.cull && RENDER_CULL.on ? cullRuns(opts.cull) : ret.runs) : null;
+    if (!n && !(runs && runs.length)) return 0;
     if (cabin && !opts.film && shadowDirty && light && filmAt > 0) { shadowPass(opts.target); shadowDirty = false; }
     if (cabin && !sh) {
       // Build the map once even on a frame with no sun, so the sampler always has its texture.
@@ -2124,7 +2217,7 @@ export function createSolidsLayer(gl, opt = {}) {
   }
 
   // Into the ink lines' depth prepass (gl/ssao.js), with that pass's matrix: the solid range only.
-  const drawDepth = (vp, cam) => draw(cam, 0, { vp, depthOnly: true });
+  const drawDepth = (vp, cam, cull) => draw(cam, 0, { vp, depthOnly: true, cull });
   return { upload, draw, drawDepth, get faces() { return (count + (ret ? ret.n : 0)) / 3; } };
 }
 

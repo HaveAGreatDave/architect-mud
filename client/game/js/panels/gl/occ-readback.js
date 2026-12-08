@@ -116,20 +116,24 @@ export function createOccReadback(gl) {
     },
     // The newest answer whose fence has signalled, or the last one kept. Never blocks.
     poll() {
-      let best = null;
+      // ⚠ EVERY SIGNALLED SLOT IS READ, NOT ONLY THE NEWEST. A slot freed without its getBufferSubData was written
+      // again unread, and Chrome then drops the shadow copy it keeps for a fenced READ buffer ("written, then fenced,
+      // but written again before being read back"), so the next read waited on the GPU: Residence 24 painted at 167 ms
+      // a frame (2026-12-07). The older answer is read and thrown away; 10 KB each.
+      let best = null, bestPx = null;
       for (const s of slots) {
         if (!s.fence) continue;
         const st = gl.clientWaitSync(s.fence, 0, 0);
         if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) continue;
         gl.deleteSync(s.fence); s.fence = null;
-        if (!best || s.meta.at > best.meta.at) best = s;
-        else continue;
-      }
-      if (best && (!latest || best.meta.at > latest.at)) {
         const px = new Uint8Array(OCC_GW * OCC_GH * 4);
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, best.buf);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, s.buf);
         gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px);
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        if (!best || s.meta.at > best.meta.at) { best = s; bestPx = px; }
+      }
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      if (best && (!latest || best.meta.at > latest.at)) {
+        const px = bestPx;
         const d = new Float32Array(OCC_GW * OCC_GH);
         for (let i = 0; i < d.length; i++) d[i] = (px[i * 4] * 65536 + px[i * 4 + 1] * 256 + px[i * 4 + 2]) / 16777215;
         latest = { d, ...best.meta };

@@ -250,18 +250,25 @@ export function bayCasterSplit(bay) {
   if (s && s.n === bay.length && s.g === G.length) return s;
   const loose = [], kept = sets ? sets.slice() : [];
   let gi = 0;
-  for (let i = 0; i < bay.length; i++) {
+  // ⚠ A PLACED GROUP (bayGroup's xf: a lift car, a gun) IS AT REST IN ITS RECORDS and only the solids'
+  // shader moves it. Kept as a caster it would cast from rest, so it goes in loose, moved here.
+  // ⚠ A GROUP UNDER HALF ALPHA CASTS NOTHING, as `castable` drops a record under half: a fading signal mast is
+  // its kept set at a group alpha (windshield.js signalMeshEmit), its records at 1.
+  const take = (g) => {
+    if (g.ka != null && g.ka < 0.5) return;
+    if (g.xf) { const P = placedCasters(g.recs, g.xf); for (let k = 0; k < P.length; k++) loose.push(P[k]); }
+    else kept.push(g.recs);
+  };
+  // A group marked `out` has no records in the list (windshield.js bayGroup), and its `at` can be the list's length.
+  for (let i = 0; i <= bay.length; i++) {
     while (gi < G.length && G[gi].at < i) gi++;
-    if (gi < G.length && G[gi].at === i) {
+    let took = false;
+    while (gi < G.length && G[gi].at === i) {
       const g = G[gi++], recs = g.recs, n = recs.length;
-      if (n && i + n <= bay.length && bay[i] === recs[0] && bay[i + n - 1] === recs[n - 1]) {
-        // ⚠ A PLACED GROUP (bayGroup's xf: a lift car, a gun) IS AT REST IN ITS RECORDS and only the solids'
-        // shader moves it. Kept as a caster it would cast from rest, so it goes in loose, moved here.
-        if (g.xf) { const P = placedCasters(recs, g.xf); for (let k = 0; k < P.length; k++) loose.push(P[k]); }
-        else kept.push(recs);
-        i += n - 1; continue;
-      }
+      if (g.out) { if (n) take(g); continue; }
+      if (n && i + n <= bay.length && bay[i] === recs[0] && bay[i + n - 1] === recs[n - 1]) { take(g); i += n - 1; took = true; break; }
     }
+    if (took || i === bay.length) continue;
     loose.push(bay[i]);
   }
   s = { loose, kept, wc, n: bay.length, g: G.length };

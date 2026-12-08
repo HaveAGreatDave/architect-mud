@@ -31,6 +31,7 @@ import { timeMethods } from './core/timer.js';
 import { multiply } from './core/mat4.js';
 import { createRoomPost, ROOM_POST } from './room-post.js';
 import { createVatLayer } from './room-vat.js';
+import { createBentLayer } from './room-bent.js';
 import { createVoidLayer } from './room-void.js';
 import { showGain, clubHouseLevel } from './club-show.js';
 import { watchLoss } from './core/lost.js';
@@ -189,7 +190,10 @@ vec3 lookNdc(vec3 d) {
 // faces that meet there are read and mixed: half and half on the seam, the nearer alone PANO_SEAM (in facing) away.
 void main() {
   vec3 base = vCol;
-  gCurve = smoothstep(0.004, 0.03, length(fwidth(normalize(vNor))));
+  // a seam between two flat faces jumps the normal inside one pixel block, and read as curve it drew a thin silver
+  // highlight along every seam; a real curve turns the normal a little per pixel, a seam a lot per millimetre
+  { float cn = length(fwidth(normalize(vNor))), k = cn / max(length(fwidth(vPos)), 1e-5);
+    gCurve = smoothstep(0.004, 0.03, cn) * (1.0 - smoothstep(0.12, 0.25, cn)) * (1.0 - smoothstep(60.0, 120.0, k)); }
   // the shutters' depth pass wants panes only (their uv is metres from 100), not the flames, steam or liquids
   if (uShutOnly == 1 && (vUv.x < 50.0 || vMat > 40.5)) discard;
   if (vMat == 43.0) { outColor = fireAt(vUv); return; }
@@ -602,7 +606,7 @@ function failureLog(gl, kind, detail, err) {
 // `gl` (gl-core.md phase 6): a context handed in, GLASS's. The room draws into a target of its own on it (`out`,
 // row 0 at the bottom) instead of onto `canvas`, which then only gives the size unless `size()` does; the host
 // composites `out.tex`. A handed context is never lost from here.
-export function createRoomRenderer(canvas, { phone = false, see = false, quickFigures = false, gl: hostGl = null, size = null } = {}) {
+export function createRoomRenderer(canvas, { phone = false, see = false, quickFigures = false, standIn = true, gl: hostGl = null, size = null } = {}) {
   roomFailure = null;
   let gl = null, why = '';
   const handed = !!hostGl;
@@ -676,7 +680,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
     // the people: the close-up figures (gl/figure-hd.js, posed by the stage every frame) and a batch
     // the Figure Lab fills with the crowd's body to set beside them
     let room = null, view = null, screen = null, live = null, figures = [];
-    const people = layer(), fig = createFigureLayer(gl, { half: phone, panels: true, quick: quickFigures });
+    const people = layer(), fig = createFigureLayer(gl, { half: phone, panels: true, quick: quickFigures, standIn });
     // what people are handling, posed each frame: a pan on the hob, a camping stove on the floor, a plate in a hand (gl/room-meals.js)
     const props = layer();
     // a locked doorway's door and the reader beside it (gl/room-lock.js), slid by the stage as the lock gives
@@ -768,7 +772,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
     const uploadRoom = (m, paint) => {
       const one = (b) => { const L = layer(); upload(L, b); L.kit = b.kit || []; return L; };
       for (const key of m.textured.keys()) useTex(key, paint);
-      return { solid: one(m.solid), screen: one(m.screen), glass: one(m.glass), view: one(m.view), mats: [...m.textured].map(([key, b]) => ({ key, ...one(b) })), probeAt: measureProbe([m.solid, ...m.textured.values()]), mirrors: measureMirrors(m.solid), vats: m.vats || [], gantries: m.gantries || [], voidRoom: m.voidRoom || null };
+      return { solid: one(m.solid), screen: one(m.screen), glass: one(m.glass), view: one(m.view), mats: [...m.textured].map(([key, b]) => ({ key, ...one(b) })), probeAt: measureProbe([m.solid, ...m.textured.values()]), mirrors: measureMirrors(m.solid), vats: m.vats || [], gantries: m.gantries || [], bent: m.bent || [], voidRoom: m.voidRoom || null };
     };
     // a clone vat's fluid (gl/room-vat.js), made the first time a room has one: simulated near you, and the static
     // fluid room-decor.js baked into the glass skipped while it draws. Null when it can't be made, and the glass as it was.
@@ -778,6 +782,14 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
       if (!room?.vats?.length) { if (vatLayer) vatLayer.setVats([]); return; }
       if (vatLayer === undefined) { try { vatLayer = createVatLayer(gl, { phone }); } catch (err) { console.warn('[room] no fluid in the vats:', err && err.message); vatLayer = null; } }
       if (vatLayer) { vatLayer.setVats(room.vats); vatLayer.setGantries(room.gantries || []); }
+    }
+    // glass that bends what's behind it (gl/room-bent.js): a balcony's rail panes. Made the first time a room has some;
+    // null when it can't be, and the panes are simply not drawn (the rail's gold still is)
+    let bentLayer;
+    function bentRoom() {
+      if (!room?.bent?.length) { if (bentLayer) bentLayer.setPanes([]); return; }
+      if (bentLayer === undefined) { try { bentLayer = createBentLayer(gl); } catch (err) { console.warn('[room] no bent glass:', err && err.message); bentLayer = null; } }
+      if (bentLayer) bentLayer.setPanes(room.bent);
     }
     // a room with no shell (gl/room-void.js): the field round it and a floor only where something stands, made the
     // first time a room has one. Null when it can't be made, and the room is drawn on the clear colour.
@@ -816,6 +828,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
       ready.delete(m);
       placeProbe(room.probeAt);
       vatRoom();
+      bentRoom();
       voidSet();
     }
     // ── the chrome's probe ──────────────────────────────────────────────────────────────────────
@@ -1245,7 +1258,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
       render(cam, light) {
         if (lost || gl.isContextLost()) { lost = true; return false; }
         if (!room) return false;
-        const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1) * res;
+        const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1) * res * (globalThis.__gfxResScale || 1);
         const sz = size?.();
         const w = Math.max(1, Math.round(sz ? sz[0] : canvas.clientWidth * dpr)), h = Math.max(1, Math.round(sz ? sz[1] : canvas.clientHeight * dpr));
         if (handed) {
@@ -1610,6 +1623,8 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
             vatLayer.draw(vp, eye, w, h, { now: light.now ?? now, amb: [lk, lk, lk] });
             gl.useProgram(LIT.p);
           }
+          // the bent panes, opaque over the room they copy
+          if (bentLayer && room.bent?.length) { bentLayer.draw(vp, eye, w, h, 0.4 + 0.6 * level); gl.useProgram(LIT.p); }
           gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
           // a stage's liquids first, so the glass round them puts its highlights on top
           draw(propsGlass);

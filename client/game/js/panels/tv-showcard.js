@@ -79,6 +79,7 @@ export function showCardHtml(fx, h, text = false) {
   ensureCss();
   const { esc } = h, sport = fx.sport, col = (n) => h.colour(n, sport);
   if (text) return `<div class="tv-pg tv-pg-text"><pre class="tv-pg-pre">${esc(showCardText(fx).join('\n'))}</pre><div class="tv-pg-caption" aria-live="off"></div></div>`;
+  const num = (v, cls = '') => `<b class="sc-num ${cls}" style="--to:${v | 0}">${v | 0}</b>`;
   const club = (t, cls = '') => `<div class="sc-club ${cls}" style="--club:${col(t?.name)}">${h.crest(t?.name, 54, 'sc-crest') || ''}<div class="sc-club-txt"><b>${esc(t?.name || '')}</b><span>${esc(t?.record || '')}${t?.rank ? ` · ${ordinal(t.rank)}` : ''}</span>${t?.form?.length ? pips(t.form, esc) : ''}</div></div>`;
   let body = '';
   switch (fx.page) {
@@ -87,14 +88,17 @@ export function showCardHtml(fx, h, text = false) {
       break;
     case 'final': {
       const aw = fx.awayScore > fx.homeScore;
-      body = `<div class="sc-final">${club(fx.away, aw ? 'win' : 'lose')}<div class="sc-score"><b class="${aw ? 'win' : ''}">${fx.awayScore | 0}</b><i>FINAL</i><b class="${aw ? '' : 'win'}">${fx.homeScore | 0}</b></div>${club(fx.home, aw ? 'lose' : 'win')}</div>` +
+      body = `<div class="sc-final">${club(fx.away, aw ? 'win' : 'lose')}<div class="sc-score">${num(fx.awayScore, aw ? 'win' : '')}<i>FINAL</i>${num(fx.homeScore, aw ? '' : 'win')}</div>${club(fx.home, aw ? 'lose' : 'win')}</div>` +
         (fx.venue ? `<div class="sc-venue">${esc(fx.venue)}</div>` : '');
       break;
     }
     case 'replay': {
       const r = fx.replay || {};
-      const pic = sport === 'hockey' ? rinkSvg(r, col(r.team)) : diamondSvg(r);
-      body = `<div class="sc-replay"><div class="sc-pic"><span class="sc-rec">&#9679; REPLAY</span>${pic}</div>` +
+      // with the play's own payload (`r.gd`) the TV stages it in the real rink or park (tv.js
+      // _mountReplay) into .sc-live, full frame; without one, the diagram
+      const live = !!r.gd;
+      const pic = live ? '<div class="sc-live"></div>' : sport === 'hockey' ? rinkSvg(r, col(r.team)) : diamondSvg(r);
+      body = `<div class="sc-replay${live ? ' is-live' : ''}"><div class="sc-pic"><span class="sc-rec"><i></i>REPLAY</span><span class="sc-brk tl"></span><span class="sc-brk tr"></span><span class="sc-brk bl"></span><span class="sc-brk br"></span>${pic}</div>` +
         `<div class="sc-play" style="--club:${col(r.team)}"><div class="sc-kind">${esc(REPLAY_TITLE[r.kind] || 'THE PLAY')}${r.walkoff ? ' · WALK-OFF' : r.ot ? ' · OVERTIME' : ''}</div>` +
         `${h.crest(r.team, 44, 'sc-crest') || ''}<div class="sc-man">${esc(r.player || '')}</div><div class="sc-when">${esc(r.team || '')} · ${esc(r.when || '')}</div>` +
         `<div class="sc-mini">${esc(fx.away?.name || '')} ${fx.awayScore | 0} · ${esc(fx.home?.name || '')} ${fx.homeScore | 0}</div>` +
@@ -126,13 +130,19 @@ export function showCardHtml(fx, h, text = false) {
       return `<div class="sc-l3" style="--brand:${fx.colour}"><span class="sc-l3-tag">${esc(fx.label || 'GUEST')}</span><b>${esc(fx.guest || '')}</b><i>${esc(fx.role || '')}</i></div>`;
     case 'matchup': {
       const s = fx.series || [0, 0];
-      body = `<div class="sc-head small">${esc(fx.when || '')}${fx.final ? ' · THE FINAL' : ''}</div><div class="sc-final">${club(fx.away)}<div class="sc-score small"><b>${s[0]}</b><i>${s[0] + s[1] ? 'SERIES' : 'FIRST MEETING'}</i><b>${s[1]}</b></div>${club(fx.home)}</div>` +
+      body = `<div class="sc-head small">${esc(fx.when || '')}${fx.final ? ' · THE FINAL' : ''}</div><div class="sc-final">${club(fx.away)}<div class="sc-score small">${num(s[0])}<i>${s[0] + s[1] ? 'SERIES' : 'FIRST MEETING'}</i>${num(s[1])}</div>${club(fx.home)}</div>` +
         (fx.games?.length ? `<div class="sc-games">${fx.games.map((g) => `<span>${esc(g.away)} ${g.awayScore} · ${esc(g.home)} ${g.homeScore}${g.ot ? ' OT' : ''}</span>`).join('')}</div>` : '');
       break;
     }
     default: body = '';
   }
-  return `<div class="sc-card page-${esc(fx.page)}" style="--brand:${fx.colour};--brand2:${fx.accent}">` +
+  const mark = fx.page === 'final' ? (fx.awayScore > fx.homeScore ? fx.away?.name : fx.home?.name)
+    : fx.page === 'replay' ? fx.replay?.team : fx.page === 'story' ? (fx.club || fx.clubs?.[0]) : fx.page === 'matchup' ? fx.home?.name : null;
+  const water = mark ? (h.crest(mark, 320, 'sc-water') || '') : '';
+  const markCol = mark ? col(mark) : fx.colour;
+  return `<div class="sc-card page-${esc(fx.page)}" style="--brand:${fx.colour};--brand2:${fx.accent || fx.colour};--mark:${markCol}">` +
+    `<div class="sc-bg" aria-hidden="true"><i class="s1"></i><i class="s2"></i><span class="sc-lines"></span>${water}</div>` +
+    `<div class="sc-wipe" aria-hidden="true"><i></i><i></i><i></i></div>` +
     `<div class="sc-bar"><span class="sc-show">${esc(fx.show || '')}</span>${fx.label || LABEL[fx.page] ? `<span class="sc-label">${esc(fx.label || LABEL[fx.page])}</span>` : ''}</div>` +
     `<div class="sc-body">${body}</div><div class="tv-pg-caption" aria-live="off"></div></div>`;
 }

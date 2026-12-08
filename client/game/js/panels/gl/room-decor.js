@@ -1301,13 +1301,14 @@ export function drawDecorForm(K, F, p) {
         K.lathe(u, v, wall, '#c9cfd4', 1.12, 28, METAL);
         const lvl = Math.max(0, Math.min(1, Number(p[kind]) || 0)), top = y0 + 0.01 + (H - 0.012) * lvl;
         if (lvl <= 0.01) continue;
-        if (kind === 'water') { liquidLathe(c, x, 0, [[0, y0 + 0.01], [inner(top) * 0.97, y0 + 0.01], [inner(top) * 0.97, top], [0, top]], '#a8cfdc', 1.05, 24); continue; }
-        // the biscuits: a low mound to the level, and loose ones on top of it, two browns
-        const r = inner(top) * 0.96;
-        K.lathe(u, v, [[0, y0 + 0.01], [r, y0 + 0.01], [r, top - 0.004], [r * 0.6, top + 0.002], [0, top + 0.004]], '#6e4626', 1, 18, MATTE);
-        const n = Math.round(8 + 22 * lvl);
+        // a clear blue against the steel, so a full bowl and an empty one read across the room
+        if (kind === 'water') { liquidLathe(c, x, 0, [[0, y0 + 0.01], [inner(top) * 0.97, y0 + 0.01], [inner(top) * 0.97, top], [0, top]], '#4f9fd0', 1.15, 24); continue; }
+        // the biscuits: a mound to the level that heaps over the rim when it's full, and loose ones on top, two browns
+        const r = inner(top) * 0.96, heap = 0.016 * lvl;
+        K.lathe(u, v, [[0, y0 + 0.01], [r, y0 + 0.01], [r, top - 0.004], [r * 0.6, top + heap * 0.6], [0, top + heap]], '#7a4c26', 1, 18, MATTE);
+        const n = Math.round(8 + 32 * lvl);
         for (let i = 0; i < n; i++) {
-          const a = rr() * Math.PI * 2, d = Math.sqrt(rr()) * (r - 0.006), y = top + 0.002 * (1 - d / r) + rr() * 0.002;
+          const a = rr() * Math.PI * 2, d = Math.sqrt(rr()) * (r - 0.006), y = top + heap * (1 - (d / r) ** 2) + 0.002 + rr() * 0.002;
           const [bu, bv] = P(x + Math.cos(a) * d, 0, Math.sin(a) * d);
           K.ball(bu, bv, y, 0.0045 + rr() * 0.0015, rr() < 0.5 ? '#8a5a30' : '#5e3a1c', 1, 6, SATIN);
         }

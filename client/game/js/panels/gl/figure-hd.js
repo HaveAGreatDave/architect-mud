@@ -3544,11 +3544,24 @@ function handKFor(key) {
   if (!v) { v = handKOf(handScaleOf(key, 1), handScaleOf(key, -1), !!key.body?.spindly); HAND_K.set(key, v); }
   return v;
 }
-export function createFigureLayer(gl, { half = false, panels = false, quick = false } = {}) {
+const SHARED_PROGS = new WeakMap();   // gl → Map(sources → program), createFigureLayer's prog
+// `standIn: false` (a TV show's stage): nobody is drawn until the lit figure has linked, so the plain stand-in never airs
+export function createFigureLayer(gl,{ half = false, panels = false, quick = false, standIn = true } = {}) {
   const fast = globalThis.__glNoiseTex !== 0;
   // ⚠ NEVER WAITED ON. The lit shader is ~114k characters; until it has linked in the background the
   // people are drawn by the stand-in, and until that has, not at all (programs.js layerProgramAsync)
-  const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
+  // ⚠ ONE LINK PER CONTEXT. Every layer on a context shares its programs: a wall TV's stage is a second room renderer
+  // on GLASS's context, and with a link of its own it drew the anchor with the stand-in for the minute the lit shader
+  // takes cold, beside a room whose people already had it. (Never deleted, so sharing is safe; a lost context drops them.)
+  const made = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
+  const prog = (vs, fs, label) => {
+    let m = SHARED_PROGS.get(gl);
+    if (!m) SHARED_PROGS.set(gl, (m = new Map()));
+    const k = vs + '\u0000' + fs;
+    let P = m.get(k);
+    if (!P || gl.isContextLost() || (P.p && !gl.isProgram(P.p))) m.set(k, (P = made(vs, fs, label)));
+    return P;
+  };
   // `quick`: never link the lit programs at all, for a short-lived context (pipe-body.js) where linking them in the
   // background stalls the GPU process, and every other canvas with it, for most of a minute
   const NEVER = { p: null, ready: () => false, u: () => null };
@@ -3590,7 +3603,7 @@ export function createFigureLayer(gl, { half = false, panels = false, quick = fa
   const ready = () => LIT.ready() && INK.ready();
   // what draws the bodies now: the lit program, the stand-in while that's compiling, or nothing yet
   // (`__figureStandIn = true` in the console shows the stand-in, to look at)
-  const body = () => (LIT.ready() && !globalThis.__figureStandIn ? LIT : QUICK.ready() ? QUICK : null);
+  const body = () => (LIT.ready() && !globalThis.__figureStandIn ? LIT : standIn && QUICK.ready() ? QUICK : null);
   // the vertex shader's uniforms, which the body, its stand-in and its ink share: the bones, the cloth, the face's moves
   function pose(P, r) {
     const D = FIGURE_CUTS[r.key.cut] || FIGURE_CUTS.coat, sw = r.sway || [0, 0, 0], jg = r.jiggle || [0, 0, 0], sj = r.seatJ || [0, 0, 0], H = r.hands || handsOfGrip(r.grip);
@@ -3747,7 +3760,9 @@ export function createFigureLayer(gl, { half = false, panels = false, quick = fa
             saved.tex = gl.getParameter(gl.TEXTURE_BINDING_2D);
             gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
             // a float picture (GLASS's) is copied into a float texture: a blit doesn't change the format
-            saved.fl = saved.draw !== null && gl.getFramebufferAttachmentParameter(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === gl.FLOAT;
+            // ⚠ ASKED ONCE PER FRAMEBUFFER (core/texture.js drawsFloat), not every frame: getFramebufferAttachmentParameter
+            // is a round trip to the GPU process, and this ran in every frame and every mirror pass with a bare body in it.
+            saved.fl = drawsFloat(gl, saved.draw);
           }
           const K = censorTarget(w, h, saved.fl), v = K.v;
           // the lid, then the four sides: each a face with its middle, its two directions and its half sizes

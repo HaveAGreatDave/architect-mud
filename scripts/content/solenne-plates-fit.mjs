@@ -24,7 +24,10 @@ import {
 } from '../../client/shared/room-layout.js';
 import { walkPlans, buildingView, buildingGraph, buildingLayout } from '../../client/shared/building-graph.js';
 import { TILE_M } from '../../client/shared/world-scale.js';
-import { BOX, PODIUM, CROWN, STOREY, floorM, plateProblems } from '../../client/shared/solenne-plates.js';
+import { BOX, PODIUM, CROWN, STOREY, SLAB, floorM, plateProblems } from '../../client/shared/solenne-plates.js';
+// a flat's ceiling at the underside of the slab over it, so the one-world cut takes the slab's soffit and edge with the
+// storey: at 3 m they showed through the side glass as dark bands over and under it (2026-12-07)
+const FLAT_H = Math.round((STOREY - SLAB.t) * 100) / 100;
 
 const C = path.resolve(process.cwd(), 'content');
 const DRY = process.argv.includes('--dry');
@@ -239,14 +242,14 @@ for (const F of WHOLE) {
     extra: {} });
   edit(h, (z) => { z.flags.room.doors.in = r2(0 - LWx); z.flags.private_to = W; z.flags.room.decor = { ...(z.flags.room.decor || {}), plaques: { [W]: pent ? 'PH' : F.lbl } }; });
   const en0 = Z.get(W).flags.room?.ensuite || EN, en = en0.d > 3 ? { ...en0, d: 3 } : en0;
-  setRoom(W, { face: 180, rect: W_RECT(en), glass: ['south', 'west'], doors: { east: LWm }, ensuite: en, extra: { h: F.up ? STOREY : 3, storeys: 32 } });
+  setRoom(W, { face: 180, rect: W_RECT(en), glass: ['south', 'west'], doors: { east: LWm }, ensuite: en, extra: { h: F.up ? STOREY : FLAT_H, storeys: 32 } });
   link(W, 'east', h);
   mark(W, F.n);
   // its east room
   newRoom(E, W, { name: pent ? 'The Penthouse, the east room' : `${title}, the east room`, n: F.n,
     text: `The east side of the ${pent ? 'penthouse\'s first floor' : `${ORD[F.n]} floor`}, glass on three sides and the bay below it. The landing is <b>west</b>.`,
     flags: { private_to: W } });
-  setRoom(E, { face: 180, rect: E_RECT, glass: ['south', 'east', 'north'], doors: { west: LWm }, extra: { h: 3, storeys: 32 } });
+  setRoom(E, { face: 180, rect: E_RECT, glass: ['south', 'east', 'north'], doors: { west: LWm }, extra: { h: FLAT_H, storeys: 32 } });
   link(E, 'west', h, { lockable: false });
   edit(E, (z) => { z.grid_x = 1; z.grid_y = -1; });
   // its rooms upstairs
@@ -259,7 +262,7 @@ for (const F of WHOLE) {
           : `The penthouse's ${ORD[n]} floor, glass on three sides, the city level with you. The stair goes <b>up</b> and <b>down</b>.`)
         : `Upstairs, the ${ORD[n]} floor across the north side of the tower, glass on three sides and the gardens below. The stair is <b>down</b>.`,
       flags: { private_to: W } });
-    setRoom(id, { face: 0, rect: UP_RECT, glass: ['north', 'east', 'west'], extra: { h: k === F.up ? 3 : STOREY, storeys: 32 } });
+    setRoom(id, { face: 0, rect: UP_RECT, glass: ['north', 'east', 'west'], extra: { h: k === F.up ? FLAT_H : STOREY, storeys: 32 } });
     edit(id, (z) => { z.grid_x = 0; z.grid_y = -2; });
     ups.push(id);
   }

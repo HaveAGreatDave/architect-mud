@@ -2485,6 +2485,9 @@ export function createBallparkRenderer(canvas, opts = {}) {
       const t0 = (typeof performance !== 'undefined' ? performance.now() : 0);
       const w = outW(), h = outH();
       if (!(w > 0 && h > 0)) return false;
+      // ⚠ ON GLASS'S CONTEXT (a room's TV, gl-core.md phase 6) a scissor or stencil left on by its passes (world.js
+      // interiorCut) would cut the park to a sliver of black: nothing here ever sets them, so they go off first.
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.colorMask(true, true, true, true);
       // the street camera stands on this venue's own crossing
       if (shot === 'street' && streetCam) shot = { ...streetCam, shadow: [[streetCam.at[0], 0, streetCam.at[2] - 30], 140] };
       const M = shotMatrices(shot, w / h), q = api.quality;

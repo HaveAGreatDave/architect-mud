@@ -2,6 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "modelshop-fur",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5381"
+      ],
+      "port": 5381
+    },
+    {
       "name": "modelshop-glasslock",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -673,6 +682,33 @@
         "5209"
       ],
       "port": 5209
+    },
+    {
+      "name": "modelshop-turn",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5362"
+      ],
+      "port": 5362
+    },
+    {
+      "name": "showcards",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5412"
+      ],
+      "port": 5412
+    },
+    {
+      "name": "modelshop-intfps",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5423"
+      ],
+      "port": 5423
     }
   ]
 }

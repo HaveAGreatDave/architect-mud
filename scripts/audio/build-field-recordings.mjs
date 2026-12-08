@@ -198,6 +198,13 @@ export const SOURCES = [
   { key: 'studio_boo', user: 'HowardV', id: 264378, title: 'crowd booing', kind: 'shot', max: 4 },
   { key: 'studio_boo_small', user: 'Nox_Sound', id: 752707, title: 'Voice_Crowd_Small_Expression_Boo_Stereo', kind: 'shot', max: 3 },
   { key: 'studio_boo_big', user: 'NeoSpica', id: 504621, title: 'Booing Crowd', kind: 'shot', max: 4 },
+  { key: 'studio_clap_small', user: 'Breviceps', id: 462362, title: 'Small applause', kind: 'shot', max: 4 },
+  { key: 'studio_clap_medium', user: 'jentlemen', id: 432334, title: 'Medium Crowd Clapping 5', kind: 'shot', max: 4 },
+  { key: 'studio_applause', user: 'FynFyn', id: 458535, title: 'Audience Applause/Clapping', kind: 'shot', max: 5 },
+  { key: 'studio_applause_cheer', user: 'Riancodgamer', id: 414985, title: 'Audience applause with cheering.wav', kind: 'shot', max: 5 },
+  { key: 'studio_cheer', user: 'HowardV', id: 264377, title: 'small crowd cheering', kind: 'shot', max: 4 },
+  { key: 'studio_roar', user: 'jonsept', id: 449915, title: 'crowd roar.WAV', kind: 'shot', max: 5 },
+  { key: 'studio_roar_big', user: 'benfree', id: 130568, title: 'RoaringCrowd.wav', kind: 'shot', max: 5 },
   // electricity: the Clonejackers' sparking leads (wireSpark) and the shock when one of them lands a hit
   { key: 'spark_weld', user: 'weaveofkev', id: 396240, title: 'Welding_Electric Sparks.wav', kind: 'calls', n: 4, max: 1.2, gap: 0.3 },
   { key: 'spark_arc', user: 'kev_durr', id: 396470, title: 'Electric Sparks.wav', kind: 'shot', max: 2 },

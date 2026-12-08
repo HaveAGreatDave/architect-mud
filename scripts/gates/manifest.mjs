@@ -187,6 +187,7 @@ export const GROUPS = [
       'scripts/shapes/pathreuse.mjs',
       'scripts/shapes/framecost.mjs',
       'scripts/perf/alloc.mjs',          // MB allocated a frame over real Coldwater, against scripts/perf/alloc.json
+      'scripts/perf/footwork.mjs',       // the work a frame on foot on Marrow does (records streamed, floats written, arms run), against scripts/perf/footwork.json
       'scripts/shapes/glparity.mjs',
       'scripts/shapes/glmirror.mjs',
       'scripts/shapes/atlasfit.mjs',

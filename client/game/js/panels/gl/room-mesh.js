@@ -177,7 +177,7 @@ export function withShells(m, shells) {
 export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turning = null, swinging = null, busy = null, joined = new Set(), shell = false, frontOpen = false, drawn = false, facade = null, doorsIn = false } = {}) {
   const K = roomKit(L, bakeAO(L), { textures: ROOM_TEXTURES, cell: 0.4, glow: GLOW });
   const { solid, quad, box, lathe, ball, onU, onV, C, nrmOf, TB, E } = K;
-  K.fine = L.spec.finish === 'fine'; K.L = L; K.screens = []; K.dials = []; K.vats = []; K.gantries = []; K.lampOn = lampOn; K.drawn = drawn;
+  K.fine = L.spec.finish === 'fine'; K.L = L; K.screens = []; K.dials = []; K.vats = []; K.gantries = []; K.bent = []; K.lampOn = lampOn; K.drawn = drawn;
   const view = createBatch(64);
   // ⚠ A HAIR UNDER THE FLOOR ABOVE, in a room with a flight up through it. The room above is drawn with this one, its
   // floor in the plane of this ceiling and the tops of these walls, and they fought: boards through the plaster from
@@ -441,6 +441,21 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
       box(...span(k0 + 0.02, k1 - 0.02, -0.04, -0.035), 1.21, 1.31, '#121416', 1, null, SATIN);
     }
     // a single hinged leaf (street_door kind 'single') has no operator over it: just its frame, below
+    // the Solenne's glass hololock (crest 'solenne'): no aluminium operator box running out over the glass either side,
+    // which read as two grey bars across the panes. Black lacquer jambs and a slim head over the opening only, each with
+    // a gold line, so the door is framed in the building's own two colours and the glass round it stays clear
+    if (o.kind === 'front' && o.slide && o.door === 'glasslock' && o.crest === 'solenne') {
+      const LQ = '#0c0c0e', GD = accent || '#c9a14a';
+      box(...span(o.a - 0.04, o.b + 0.04, -0.02, T), -0.02, 0.012, GD, 1.1, null, METAL);
+      for (const [a, b] of [[o.a - 0.09, o.a], [o.b, o.b + 0.09]]) {
+        box(...span(a, b, -0.04, T), 0, DH + 0.16, LQ, 1, null, GLOSS);
+        const g = (a + b) / 2;
+        box(...span(g - 0.008, g + 0.008, -0.046, -0.04), 0.02, DH + 0.14, GD, 1.15, null, METAL);
+      }
+      box(...span(o.a - 0.09, o.b + 0.09, -0.04, T), DH, DH + 0.16, LQ, 1, null, GLOSS);
+      box(...span(o.a - 0.09, o.b + 0.09, -0.046, -0.04), DH + 0.07, DH + 0.086, GD, 1.15, null, METAL);
+      continue;
+    }
     if (o.kind === 'front' && o.slide && o.door !== 'single') {
       const w = o.b - o.a, AL = '#9aa0a6';
       box(...span(o.a, o.b, 0, T), -0.02, 0.004, '#202224', 1, null, METAL);
@@ -1942,11 +1957,17 @@ function drawBalcony(K, { hu, H, T, DH, fine, trim, top, out, holes = [] }) {
   const run = wrap && B.sides ? [[[u0, vO], [u1, vO]], [[u1, vO], [u1, vB]], [[u1, vB], [xe, vB]], [[-xe, vB], [u0, vB]], [[u0, vB], [u0, vO]]]
     : wrap ? [[[u0, vO], [u1, vO]], [[u1, vO], [u1, vB]], [[u1, vB], [u0, vB]], [[u0, vB], [u0, vO]]] : [[[u0, vO], [u1, vO]], [[u0, vO], [u0, -T]], [[u1, vO], [u1, -T]]];
   for (const [a, b] of run) {
-    rod([a[0], a[1], RH], [b[0], b[1], RH], fine ? 0.02 : 0.024, metal, 1, METAL);
     if (fine) {
-      quad(K.glass, [[a[0], a[1], 0.02], [b[0], b[1], 0.02], [b[0], b[1], RH], [a[0], a[1], RH]], nrmOf(0, 0, 1), [0.8, 0.86, 0.9], GLOSS, null, true);
+      // THE PREMIUM RAIL: a pane of blue glass in a gold shoe, under a flat gold cap. The pane bends what's behind it
+      // (gl/room-bent.js, the vats' trick), so it's recorded on the mesh rather than drawn in the blended glass
+      const G = '#c9a24a';
+      rod([a[0], a[1], RH + 0.02], [b[0], b[1], RH + 0.02], 0.03, G, 1.15, METAL);
+      rod([a[0], a[1], 0.035], [b[0], b[1], 0.035], 0.022, G, 1.0, METAL);
+      const W = (p, y) => L.world(p[0], p[1], y), A = W(a, 0.05), Bp = W(b, 0.05), dx = Bp[0] - A[0], dz = Bp[2] - A[2], ln = Math.hypot(dx, dz) || 1;
+      K.bent.push({ p: [A, Bp, W(b, RH), W(a, RH)], n: [-dz / ln, 0, dx / ln], tint: [0.5, 0.72, 1.0] });
       continue;
     }
+    rod([a[0], a[1], RH], [b[0], b[1], RH], 0.024, metal, 1, METAL);
     rod([a[0], a[1], 0.12], [b[0], b[1], 0.12], 0.014, metal, 1, METAL);
     const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.14));
     for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; rod([x, y, 0], [x, y, RH], 0.008, metal, 1, METAL, 4); }
@@ -1957,7 +1978,11 @@ function drawBalcony(K, { hu, H, T, DH, fine, trim, top, out, holes = [] }) {
   // (in the building's own paint, windows and all: outsideOf)
   // ⚠ IN THE SKIN'S PLANE, 6 mm OUT, NOT THE WALL'S. bakeAO darkens anything at v -0.145 or further in as a corner
   // of the room, so at the wall's own plane the storeys over the flat came out a shade darker than the skin round the door.
-  const f = ROOM_TEXTURES.roomFacade, v = -T - 0.006, xl = glazed('left') || wrap ? -hu - T : -hu - T - 9, xr = glazed('right') || wrap ? hu + T : hu + T + 9, up = L.spec.crown ? H + 0.2 : H + 13;
+  // ⚠ NOT TO THE SIDES IN A WALKED BUILDING (spec.openings). Nine metres of face beside Residence 24's deck stood in
+  // front of the east room's glass next door, a flat blue wall where the city should be (2026-12-07); the rooms
+  // either side are drawn as themselves there
+  const side = Array.isArray(L.spec.openings) ? 0 : 9;
+  const f = ROOM_TEXTURES.roomFacade, v = -T - 0.006, xl = glazed('left') || wrap ? -hu - T : -hu - T - side, xr = glazed('right') || wrap ? hu + T : hu + T + side, up = L.spec.crown ? H + 0.2 : H + 13;
   const fc = C(out.hex, out.glass ? out.k : 1.05), fs = out.glass ? GLOSS : MATTE;
   const face = (a, b, y0, y1) => { const ps = [[b, v, y0], [a, v, y0], [a, v, y1], [b, v, y1]]; quad(TB(out.face), ps, nrmOf(0, 0, -1), fc, fs, ps.map((q) => [(q[0] - u0g) / f, q[2] / f]), false); };
   face(xl, xr, -36, -0.2);
@@ -2048,9 +2073,20 @@ function drawPane(K, q, { hu, D, trim, fine }) {
     if (bw) {
       const d0 = (+sd.cx || 0) - bw / 2;
       xs.push(-half, half);
-      for (let k = Math.ceil((q.a - d0) / bw - 1e-6); d0 + k * bw <= q.b + 1e-6; k++) { const x = d0 + k * bw - mid; if (x > -half + 0.2 && x < half - 0.2) xs.push(x); }
+      // half the door's width a bay: a whole door's width of glass between two posts read from the street as a hole
+      // in the front with no frame in it (the Solenne's lobby, 2026-12-07)
+      const bay = bw > 2.4 ? bw / 2 : bw;
+      for (let k = Math.ceil((q.a - d0) / bay - 1e-6); d0 + k * bay <= q.b + 1e-6; k++) { const x = d0 + k * bay - mid; if (x > -half + 0.2 && x < half - 0.2) xs.push(x); }
     } else for (let i = 0; i <= n; i++) xs.push(-half + i * half * 2 / n);
     for (const x of xs) pbox(x - 0.03, x + 0.03, y0, y1, out, -0.02, frame, 1, null, SATIN);
+    // on the Solenne's front (its street door's crest) each frame carries a strip of it on its street face, as
+    // GLASS's model of the front does, so from the street the glass is framed in gold and not lost in the dark
+    const acc = q.wall === 'front' && sd?.crest === 'solenne' && (L.spec.tone?.accent || '#c9a14a');
+    if (acc) {
+      for (const x of xs) pbox(x - 0.014, x + 0.014, y0, y1, out - 0.006, out, acc, 1.15, null, METAL);
+      pbox(-half, half, y1 + 0.03, y1 + 0.06, out - 0.006, out, acc, 1.15, null, METAL);
+      pbox(-half, half, y0 - 0.03, y0, out - 0.006, out, acc, 1.15, null, METAL);
+    }
     glass(-0.06);
   } else if (q.lights) {
     // a period window (flags.room.sash): its own frame, sashes, transom, head and drapes
@@ -3870,7 +3906,10 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
         // stile at the jamb, a head rail and a kick plate, and five bands of bulletproof glass whose steel tongues step
         // past the middle in turn, so the pair interleaves. The glass is left out, as the plain pair's is, so the
         // street shows through; its thickness is a green line by each tongue, and the lock's light runs down them.
-        const ST = '#3a414c', DK = '#1c2026', d0 = -0.1, d1 = -0.06, tw = Math.min(0.2, half * 0.2), stl = Math.min(0.16, half * 0.13);
+        // The Solenne's (crest 'solenne') is black lacquer and gold, with no lock light down the tongues and no green
+        // edge on the glass: a gold hairline in each tongue, and the sunrise etched on the pair shows clear through
+        const sol = o.crest === 'solenne', GD = accent || '#c9a14a';
+        const ST = sol ? '#121215' : '#3a414c', DK = sol ? '#08080a' : '#1c2026', d0 = -0.1, d1 = -0.06, tw = Math.min(0.2, half * 0.2), stl = Math.min(0.16, half * 0.13);
         const jamb = side < 0 ? o.a - 0.01 : o.b + 0.01, inner = side < 0 ? o.a + stl : o.b - stl;
         const w = (u0, u1, y0, y1, hex, k = 1.05, surf = MATTE, p0 = d0, p1 = d1) => onWall(K, L, o.wall, Math.min(u0, u1), Math.max(u0, u1), p0, p1, y0, y1, hex, k, null, surf);
         w(jamb, inner, 0.004, DH, ST); w(inner, m, DH - 0.1, DH, ST); w(inner, m, 0.004, 0.24, ST);
@@ -3880,11 +3919,15 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
           const ya = g0 + bh * i, yb = ya + bh, e = m + ((i % 2 === 0) === (side < 0) ? -side * tw : side * tw), tip = e - side * 0.05;
           w(inner, tip, ya, ya + 0.025, ST);
           w(tip, e, ya, yb, ST, 1.08);
-          w(tip, e, ya + bh * 0.15, yb - bh * 0.15, '#2ff3c0', 1.6, EMISSIVE, d1, d1 + 0.004);
-          w(tip - side * 0.012, tip, ya + 0.025, yb, '#4e7a6e', 1.05, GLOSS);
-          if (i === 2) w(inner, tip, ya + bh * 0.42, ya + bh * 0.5, '#e0a020', 1, SATIN, -0.081, -0.079);
+          if (sol) { const c = (tip + e) / 2; w(c - 0.004, c + 0.004, ya + 0.04, yb - 0.04, GD, 1.15, METAL, d1, d1 + 0.004); }
+          else {
+            w(tip, e, ya + bh * 0.15, yb - bh * 0.15, '#2ff3c0', 1.6, EMISSIVE, d1, d1 + 0.004);
+            w(tip - side * 0.012, tip, ya + 0.025, yb, '#4e7a6e', 1.05, GLOSS);
+          }
+          if (sol) w(inner, tip, ya, ya + 0.025, GD, 1.1, METAL, d1, d1 + 0.003);
+          if (i === 2 && !sol) w(inner, tip, ya + bh * 0.42, ya + bh * 0.5, '#e0a020', 1, SATIN, -0.081, -0.079);
           // the pane: real glass on the see-through layer, a little green, riding with the leaf
-          if (K.glass) wallPane(K, L, o.wall, inner, tip, -0.08, ya + 0.025, yb, [0.62, 0.78, 0.74]);
+          if (K.glass) wallPane(K, L, o.wall, inner, tip, -0.08, ya + 0.025, yb, sol ? [0.74, 0.78, 0.8] : [0.62, 0.78, 0.74]);
         }
       } else if (o.lift || o.door === 'mech') {
         // a lift's bronze pair, or a mechanical street pair (kind 'mech') the same way in steel

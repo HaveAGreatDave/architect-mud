@@ -41,6 +41,8 @@ import { comicOn, inkOf } from './house-style.js';
 import { INK_VS, INK_FS } from './ink.js';
 import { measureProbe, measureMirrors, faceVP, reflectM, mirrorInView } from './interiors-probe.js';   // the soft shells round what glows, as gl/room.js adds them
 import { showGain, clubHouseLevel } from './club-show.js';
+// how hard a room you're inside is pulled toward the eye in depth units, past the ground's -4 (drawRoom's pass); 0 = off
+const INTERIOR_TUNE_PULL = -16, INTERIOR_TUNE_SLOPE = -2;   // units and slope factor; the floor is seen at a grazing angle, where units alone barely move it
 
 const ATTRS = [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32], [4, 1, 44]];
 const KEEP_FRAMES = 240;
@@ -280,7 +282,8 @@ void main() {
   // vats' and glows' light above rides on the diffuse.
   if (uRoomLit > 0.5) {
     vec3 rn = normalize(vRN), rv = normalize(uEye - vRP), diff, spec;
-    gCurve = smoothstep(0.004, 0.03, length(fwidth(rn)));
+    { float cn = length(fwidth(rn)), k = cn / max(length(fwidth(vRP)), 1e-5);  // a seam is no curve (room.js)
+      gCurve = smoothstep(0.004, 0.03, cn) * (1.0 - smoothstep(0.12, 0.25, cn)) * (1.0 - smoothstep(60.0, 120.0, k)); }
     float mL = vMat;
     if (vMat == 50.0) { rn = grainNormal(rn, vRP * 650.0, 0.22); mL = 5.0; }
     else if (vMat == 51.0) { vec3 q = vec3(vUv.x * 14.0, vUv.y * 2600.0, 0.0); rn = grainNormal(rn, q, 0.12); base *= 0.9 + 0.16 * grainNoise(q * vec3(1.0, 0.6, 1.0)); mL = 6.0; }
@@ -393,6 +396,9 @@ void main() {
     outColor = vec4(lifted(finish(base * (aAmb + diff) + spec * (mL == 6.0 ? base * 1.6 + 0.2 : vec3(1.0)))), 1.0);
     return;
   }
+  // a pane under its shutters or blinds in a room with its lamps off: the covering lit by the day and whatever lamps
+  // reach it, since ROOM's light isn't set up for an unlit room
+  if (uShutOn > 0.5) { vec4 sh = shutterAt(uDayAmb * uDayK * up + vec3(sun) + lamps, vec3(0.0), 0.0); if (sh.a <= 0.0) discard; outColor = vec4(sh.rgb, 1.0); return; }
   vec3 lit = base * (uDayAmb * uDayK * up + vec3(sun) + lamps);
   if (uGlassOn > 0.5) {
     float fr = pow(1.0 - abs(dot(n, normalize(uEyeW - vW))), 4.0), a = clamp(0.1 + 0.6 * fr, 0.0, 0.85);
@@ -749,6 +755,10 @@ export function createInteriorLayer(gl) {
   }
   // a set's picture on the GPU, by room: uploaded again only when its canvas has a new one (`ver`)
   const screens = new Map();   // key -> { tex, ver }
+  // ⚠ A SET WITH NO PICTURE IS BLACK. The screen batch is built white (room-mesh.js, [1, 1, 1]) for the picture to
+  // be laid on, and drawn lit with nothing up it showed as a white panel until the broadcast came (2026-12-07)
+  let blackTex = null;
+  const offScreen = () => blackTex || (blackTex = texture2D(gl, { w: 1, h: 1, data: new Uint8Array([0, 0, 0, 255]) }));
   const lampP = new Float32Array(24);
   function screenTexture(key, sc) {
     // a feed drawn on this context (world.js glAddFeed): its texture as it is, top row first, nothing to upload
@@ -777,6 +787,9 @@ export function createInteriorLayer(gl) {
   // ⚠ STATE THE FUNCTIONS BELOW THE RETURN USE IS DECLARED HERE, ABOVE IT. Functions hoist past a return; a let or
   // const after it is never set, and the vat hall in GLASS threw on every frame and took the whole 3-D pass down.
   let vatMod = null, vatLayer, vatList = null;
+  // gl/room-bent.js's layer (bentDraw, below). ⚠ DECLARED HERE, ABOVE THE `return`: below it the line never ran, and the
+  // minified copy dropped it, so every frame threw `pe is not defined` and no room or city was drawn (2026-12-07).
+  let bentMod = null, bentLayer, bentList = null;
   // a place's void (gl/room-void.js): the field behind its rooms and the floor where something stands, made the first
   // time a room with no shell is drawn whole
   let voidMod = null, voidLayer, voidSeen = -Infinity, voidHeld = null;
@@ -906,12 +919,20 @@ export function createInteriorLayer(gl) {
       // (interiors-near.js HOME_NEAR), and the ones behind you or on other floors out of sight cost the full mesh
       const cull = INTERIOR_CULL.on && globalThis.__interiorCull !== false;
       let culled = 0;
+      // ⚠ INSIDE, THE ROOM'S FLOOR BEATS THE STREET'S. The ground pass pulls itself toward the eye (ground.js groundBias,
+      // -4), so a ground-floor room's floor, at the same height, lost to it and showed the street's paving in stripes.
+      // Pulled harder here, inside only: from the street the city must still win over a room's box at its kerb.
+      const pull = this.inside && INTERIOR_TUNE_PULL !== 0;
+      if (pull) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(INTERIOR_TUNE_SLOPE, INTERIOR_TUNE_PULL); }
       for (const e of ready) {
         if (through && through.has(e.r.tile)) continue;
         if (cull && e.r.box && e !== vr && e !== fr && boxOut(vp, e.r.box)) { culled++; continue; }
         tris += drawRoom(e, ox, oy, null, V && V.e === e ? V.light : glowLight(e.r, ox, oy));
       }
+      if (pull) { gl.polygonOffset(0, 0); gl.disable(gl.POLYGON_OFFSET_FILL); }
       if (FV) tris += liveDraw(FV, light);
+      // a balcony rail's panes, bending the picture drawn so far (gl/room-bent.js), after every room so they bend them too
+      for (const e of ready) if (e.r.bentNow && !(cull && e.r.box && e !== vr && e !== fr && boxOut(vp, e.r.box))) bentDraw(e, vp, ox, oy);
       for (const e of ready) if (e.r.haloLive && e.r.haloLive.batch && e.r.haloLive.batch.n && open(e)) tris += haloDraw(e, vp, ox, oy);
       if (V && FV !== V) tris += liveDraw(V, light);
       if (through) tris += drawPortals(vp, ox, oy, light, portals, ready);
@@ -942,6 +963,8 @@ export function createInteriorLayer(gl) {
       extras.clear();
       if (vatLayer) { try { vatLayer.dispose(); } catch { /* the context may be gone already */ } }
       vatLayer = undefined; vatList = null;
+      if (bentLayer) { try { bentLayer.dispose(); } catch { /* the context may be gone already */ } }
+      bentLayer = undefined; bentList = null;
       if (voidLayer) { try { voidLayer.dispose(); } catch { /* the context may be gone already */ } }
       voidLayer = undefined;
       stills.clear(); dropTarget();
@@ -1154,6 +1177,22 @@ export function createInteriorLayer(gl) {
       e.r.top = A && A.print < 1 ? Math.min(base, (v.floor || 0) + A.print * voidLayer.PRINT_H - 0.01) : e.r.topBase;
     }
     return { vp: F.vp, eye, now, hideFigs: !!(A && !A.people), rooms: new Set(vs.map((x) => x.e)), o: { kind: v0.kind, north: v0.north, floor: v0.floor || 0, pieces, prints, boxes, gaps, look } };
+  }
+  // GLASS THAT BENDS WHAT'S BEHIND IT (gl/room-bent.js), as the Stage draws it: one layer, its panes reloaded when the
+  // room drawn changes. The module comes in the first time a room has panes; until then, and if it can't, none are drawn.
+  function bentDraw(e, vp, ox, oy) {
+    const list = e.r.bentNow();
+    if (!list || !list.length) return;
+    if (!bentMod) { bentMod = import('./room-bent.js').then((m) => { bentMod = m; }, (err) => { bentMod = false; console.warn('[interiors] no bent glass:', err && err.message); }); return; }
+    if (bentMod instanceof Promise || bentMod === false) return;
+    if (bentLayer === undefined) { try { bentLayer = bentMod.createBentLayer(gl); } catch (err) { bentLayer = null; console.warn('[interiors] no bent glass:', err && err.message); } }
+    if (!bentLayer) return;
+    if (bentList !== list) { bentList = list; bentLayer.setPanes(list); }
+    const Fr = roomFrame(e, vp, ox, oy);
+    if (!Fr) return;
+    const view = gl.getParameter(gl.VIEWPORT);
+    bentLayer.draw(Fr.vp, Fr.eye, view[2], view[3], 1);
+    gl.useProgram(prog); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
   }
   function vatPrep(e, vp, ox, oy) {
     const r = e.r, live = r.vatLive, list = live && r.vatsNow ? r.vatsNow() : null;
@@ -1462,8 +1501,8 @@ export function createInteriorLayer(gl) {
     for (const p of h.parts) {
       if (p.glass) continue;
       usePart(p);
-      const lit = !!(p.screen && sc);
-      if (lit) { gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, sc.tex); gl.activeTexture(gl.TEXTURE0); }
+      const lit = !!p.screen;
+      if (lit) { gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, sc ? sc.tex : offScreen()); gl.activeTexture(gl.TEXTURE0); }
       gl.uniform1f(u('uScreenOn'), lit ? 1 : 0);
       gl.bindVertexArray(p.vao);
       gl.drawArrays(gl.TRIANGLES, 0, p.n);
@@ -1483,7 +1522,10 @@ export function createInteriorLayer(gl) {
     }
     // the shutters or blinds over its own panes, as the Stage draws them; through a street door too, where the portal's
     // clip (still on here) takes only what's on the street's side of the doorway, so the far walls' panes keep theirs
-    if (lit && INTERIOR_LIGHT.shutters && r.shutLive) {
+    // with the lamps off too: the shader's unlit path paints them, from the eye given here (setRoomLight sets it when lit)
+    const shutEye = INTERIOR_LIGHT.shutters && r.shutLive ? (lit || roomEye(M)) : null;
+    if (shutEye) {
+      if (!lit) gl.uniform3fv(u('uEye'), shutEye);
       setShutterUniforms(gl, P, r.shutLive);
       gl.uniform1i(u('uShutOnly'), 0); gl.uniform3fv(u('uFront'), r.shutLive.front || [0, 0, 1]); gl.uniform3fv(u('uRight'), r.shutLive.right || [-1, 0, 0]);
       gl.uniform1f(u('uShutOn'), 1); gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uDecalOn'), 0);

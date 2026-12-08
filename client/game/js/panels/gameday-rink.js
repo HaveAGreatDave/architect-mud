@@ -521,7 +521,8 @@ export function createRinkView(host, opts = {}) {
     if (R.lost) fallback();
     R.render(now);
     // `opts.present` (gl-core.md phase 6 step 5): a rink on GLASS's context shown on its own canvas, the sidebar TV's
-    if (opts.present && glHost && R.out) presentTarget(glHost, R.out, canvas, { sizeDest: false });
+    // and a wall set's rink gone full screen, where the page's canvas is the picture (nothing else draws on it)
+    if ((opts.present || document.fullscreenElement?.contains(canvas)) && glHost && R.out) presentTarget(glHost, R.out, canvas, { sizeDest: false });
     // the intermission board steps aside while the Ken Raven comic has the picture (rink/ken-comic.js)
     if (!!W.kenComic !== kenComicOn) { kenComicOn = !!W.kenComic; host?.querySelector('.gdr-rink')?.classList.toggle('gdr-kencomic', kenComicOn); }
     // `opts.onFrame` copies the picture while it's still in the drawing buffer (a WebGL canvas

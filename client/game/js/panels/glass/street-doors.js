@@ -42,6 +42,7 @@ function kindOf(d) {
   return d.swing ? 'swing' : 'sliding';
 }
 
+const DOOR_FAR = 3;   // tiles from the eye, about 54 m: past it a Stage door is the model's own (drawStreetDoors)
 export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
   const doors = v.streetDoors;
   if (!doors || !doors.length || !v.mapCenter) return;
@@ -54,6 +55,16 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
   for (const d of doors) {
     const E = d.E, half = d.half, top = d.top;
     if (!E || !(half > 0.01) || !(top > 0.01)) continue;
+    // ⚠ ONLY A DOOR YOU CAN SEE, AND ONLY CLOSE TO (DOOR_FAR). Each glass pair is a few dozen quads clipped and
+    // projected by hand, about half a millisecond, and freelook-view.js doorLeaves hands over every door within 8
+    // tiles: from the Solenne's 24th floor that was 17 doors and 8.4 ms a frame, most of them behind the eye or
+    // 100 m down the street (2026-12-07). Past DOOR_FAR the model's own doorway is what you see, as it is for any door
+    // without a Stage; a door behind the eye is dropped outright.
+    if (eye) {
+      const mz = ((d.sill || 0) + top) / 2, ddx = d.x - ox - eye[0], ddy = d.y - oy - eye[1], ddz = mz - eye[2];
+      if (ddx * ddx + ddy * ddy + ddz * ddz > DOOR_FAR * DOOR_FAR) continue;
+      if (cam.rawF && cam.rawF(d.x - ox, d.y - oy, mz) < -2 * half) continue;
+    }
     // the model's own door and its animation stand (flags.room.street_door.own: the clone arm's)
     if (d.look?.own) continue;
     const kind = kindOf(d), K = DOOR_KINDS[kind], L = d.look || null;
@@ -609,7 +620,8 @@ function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see
   const steel = shade(sol ? '#16171b' : (L?.leaf || '#3a414c'), lit * (sol ? 1 : 1.1)), dark = shade('#1c2026', lit);
   const metal = shade(L?.trim || (sol ? '#c9a14a' : '#5a6370'), lit), glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)';
   // bulletproof glass: a little green in its thickness, clear to look through
-  const tint = night ? ['rgb(150,170,160)', 'rgb(92,110,104)'] : ['rgb(170,192,186)', 'rgb(96,118,112)'];
+  // (the Solenne's is clear, near enough: a green cast muddied the gilt sunrise behind it)
+  const tint = sol ? (night ? ['rgb(160,162,166)', 'rgb(96,98,102)'] : ['rgb(184,190,194)', 'rgb(104,110,114)']) : night ? ['rgb(150,170,160)', 'rgb(92,110,104)'] : ['rgb(170,192,186)', 'rgb(96,118,112)'];
   const glassCol = (night ? tint.map(warm) : tint), edge = shade('#4e7a6e', lit * 1.1);
   const plane = (s, o) => d.plane + s * T * 0.6 + (o || 0);
   const span = (s, xa, xb) => { const pt = (f, z, o) => at(xa + (xb - xa) * f, plane(s, o), z); return { pt, box: boxer(pt, sees, Q) }; };
@@ -635,14 +647,16 @@ function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see
       const tip = e - s * tongue, G = span(s, ...lo(inner, tip));
       // the glass, and its thickness showing as a green line along the tongue
       glassPane(G.pt, sees, Q, 0, 1, za + rail, zb - rail, glassCol, Math.max(see, 0.42), night);
-      span(s, ...lo(tip - s * tongue * 0.25, tip)).box(0, 1, za + rail, zb - rail, edge, 1, T * 0.9);
+      // (the Solenne's has no green edge and no lock light: a gold hairline down the tongue, so the sunrise is the door)
+      if (!sol) span(s, ...lo(tip - s * tongue * 0.25, tip)).box(0, 1, za + rail, zb - rail, edge, 1, T * 0.9);
       // the rail under the band, and over the top one
       G.box(0, 1, za, za + rail, steel, 1, T * 1.2);
       if (i === GL_BANDS - 1) G.box(0, 1, zb - rail, zb, steel, 1, T * 1.2);
       // the tongue: steel, with the lock's light let into its face
       const P = span(s, ...lo(tip, e));
       P.box(0, 1, za, zb, steel, 2, T * 1.4);
-      P.box(0.3, 0.7, za + bh * 0.14, zb - bh * 0.14, glow, 3, T * 1.5);
+      if (sol) P.box(0.44, 0.56, za + bh * 0.08, zb - bh * 0.08, metal, 3, T * 1.5);
+      else P.box(0.3, 0.7, za + bh * 0.14, zb - bh * 0.14, glow, 3, T * 1.5);
       // the amber band at hand height (or the Solenne's plate, drawn below), cut by the tongues
       if (!sol && i === 2) span(s, ...lo(inner, tip)).box(0, 1, za + bh * 0.42, za + bh * 0.5, shade('#e0a020', lit), 2, T * 0.4);
     }
