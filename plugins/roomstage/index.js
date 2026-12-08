@@ -85,7 +85,7 @@ import { clubNight, rotaPosts } from '../../client/shared/club-rota.js';
 import { workingAt } from '../../client/shared/work-schedule.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { zoneOwnerId } from '../../server/engine/zone-filth.js';
-import { mapWindow, FLIGHT_RADIUS, skylineNear, farBlocksNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear, fieldsNear } from '../flight/state.js';
+import { mapWindow, FLIGHT_RADIUS, skylineNear, farBlocksNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear, fieldsNear, skyState } from '../flight/state.js';
 // The storey from which a window's view gets the city past the map window (farBlocksNear).
 const FAR_BLOCKS_STOREY = 5;
 import { streetActors } from '../../server/engine/street-actors.js';
