@@ -1,5 +1,5 @@
 // GLASS 2 · THE WEATHER ON A ROOM'S GLASS. The view out of a flat is GLASS itself, live, under the room's canvas
-// (panels/room-outlook.js), and it draws its own sea, sky, traffic and rain. What's left here belongs to the
+// (panels/glass/outlook.js), and it draws its own sea, sky, traffic and rain. What's left here belongs to the
 // room: the drops running down the panes, and what's falling past the painted street on a phone, which has
 // no live view.
 

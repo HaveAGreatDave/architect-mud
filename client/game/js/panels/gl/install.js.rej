@@ -1,0 +1,38 @@
+--- client/game/js/panels/gl/install.js
++++ client/game/js/panels/gl/install.js
+@@ -207,7 +207,7 @@ export function installGL(hostFor) {
+       // The mass buffer kept tile by tile across a recentre (RENDER_TUNE.massKeep; world.js, context.js uploadKept).
+       massKeep: opts.massKeep, atlasGrow: opts.atlasGrow,
+       // Stage 3: the reflection cube and the GGX highlight, and the sky the cube renders.
+-      glEnvCube: opts.glEnvCube, glGGX: opts.glGGX, envSky: opts.envSky,
++      glEnvCube: opts.glEnvCube, glGGX: opts.glGGX, glSkySH: opts.glSkySH, glPackVert: opts.glPackVert, envSky: opts.envSky,
+       // Stage 4: the surface page and its gain.
+       glSurfPage: opts.glSurfPage, glHeightGain: opts.glHeightGain,
+       // ⚠ AND `glWet` HAS TO BE HERE. This object is an ALLOWLIST, not a spread — two features have
+@@ -221,7 +221,7 @@ export function installGL(hostFor) {
+       // here the world pass draws the room inside the banked blit AND the late pass draws it again.
+       interiorLater: opts.interiorLater,
+       // GLASS Lite: a baked building's faces come from the bake (deps.bakedFaces, gl/lite.js).
+-      lite: opts.lite, liteR: opts.liteR, liteC: opts.liteC,
++      lite: opts.lite, liteR: opts.liteR, liteC: opts.liteC, liteLod: opts.liteLod,
+       // ⚠ AND THE SNOW, WHICH REACHES THREE SHADERS AND WOULD GO QUIET IN ALL THREE. Eleventh
+       // entry on the list this file keeps: the depth is integrated in windshield.js, the floor,
+       // the ground and the mass each declare a uniform for it and each branch on it — and with
+@@ -273,7 +273,7 @@ export function installGL(hostFor) {
+       // ⚠ AND SO DO THESE TWO, for the same reason and with the same failure. A material response
+       // wired at the windshield end and dropped here reports 0.0% of wall pixels moved at every
+       // strength — which is the third time that sentence has had to be written in this file.
+-      glMat: opts.glMat, glSpec: opts.glSpec, glBump: opts.glBump, glDetail: opts.glDetail, glDetailFade: opts.glDetailFade, glCurtain: opts.glCurtain,
++      glMat: opts.glMat, glSpec: opts.glSpec, glBump: opts.glBump, glDetail: opts.glDetail, glDetailFade: opts.glDetailFade, glDetailHex: opts.glDetailHex, glGrime: opts.glGrime, glCurtain: opts.glCurtain,
+       // The city in the glass — see gl/skyline.js and RENDER_TUNE.glEnvCity.
+       glEnvCity: opts.glEnvCity, glEnvDim: opts.glEnvDim,
+       // ⚠ AND SO DOES THIS ONE. Fourth entry in the list this paragraph keeps having to be written
+@@ -298,6 +298,8 @@ export function installGL(hostFor) {
+       glCluster: opts.glCluster,
+       // Temporal anti-aliasing (gl/taa.js). Dropped here, the split never happens and nothing says so.
+       glTaa: opts.glTaa,
++      // Blue noise for SSAO, the fog, the clouds and the dither (gl/core/bluenoise.js). Dropped here, it's silently off.
++      glBlueNoise: opts.glBlueNoise,
+       // ⚠ AND THIS ONE. It fails in the quietest way on the whole list: the near plane falls back
+       // to the fixed 0.06 for every seat, which is the picture that already ships, so the tune key
+       // exists, the slider moves, `gl:nearfit` passes against `nearFor` in isolation, and a camera

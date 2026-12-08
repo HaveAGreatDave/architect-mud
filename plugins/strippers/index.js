@@ -33,14 +33,15 @@ import { describeZone } from '../../server/engine/commands/describe.js';
 import { pick } from '../../server/engine/util.js';
 import { peopleChanged, tipped, clubNightIn, clubLineup } from '../roomstage/index.js';
 import { wornLayers } from '../../client/shared/work-wear.js';
-import { billsFor, tipHow } from '../../client/shared/tip-bills.js';
+import { billsFor, tipHow, fanHeat, favouriteOf } from '../../client/shared/tip-bills.js';
 
 // ── Tunables ──────────────────────────────────────────────────────────────────
 const NAKED_AT       = 500;              // heat at which every layer is off + graphic
 const VIP_AT         = 1000;             // per-player total tipped that earns a VIP pass
 const VIP_MS         = 24 * 60 * 60_000; // pass duration
-const DECAY_PER_TICK = 12;               // heat bled off each 15s tick when idle
-const REDRESS_GRACE  = 2;                // ticks (~30s) with no new tip before a dancer starts covering back up
+const DECAY_PER_TICK = 4;                // heat bled off each 15s tick when idle (16 a minute)
+const REDRESS_GRACE  = 8;                // ticks (~2 min) with no new tip before a dancer starts covering back up
+const REDRESS_EVERY  = 4;                // and after that, one layer back on every this many ticks (~1 min)
 const DANCE_CHANCE   = 0.55;             // per dancer per tick, chance to emit a line
 const VIP_FLAG       = 'stripclub_vip_until'; // player Flag holding the pass expiry (ms)
 const MIS_ZONE_FLAG  = 'mis_ok';         // zone flag that VIP rooms carry (matches NPC gate)
@@ -169,6 +170,31 @@ const TIP_THANKS = {
   high: (n) => pick([`${n}: "Big spender. I remember faces like yours."`, `${n} leans right into you, breath warm. "You've got my attention."`]),
 };
 
+// Playing to one player: her favourite (client/shared/tip-bills.js favouriteOf), told only to them, by how much
+// they've put on her. [tame, graphic] at each step of k; the graphic only with MIS on.
+const FAN_PICKED = [
+  (n) => `${n} looks at you properly for the first time.`,
+  (n) => `${n} clocks you, and doesn't look away this time.`,
+];
+const FAN_PLAY = [
+  [0.2, [(n) => `${n} keeps finding your eye between turns.`, (n) => `${n} smiles at you over her shoulder.`, (n) => `${n} winks at you on the way round the pole.`],
+        [(n) => `${n} keeps finding your eye, and runs her tongue over her lip when she does.`]],
+  [0.5, [(n) => `${n} works your end of the stage and stays there.`, (n) => `${n} dances to you and nobody else for a whole song.`, (n) => `${n} crouches at the rail right in front of you and holds your eye.`],
+        [(n) => `${n} works your end of the stage, slow, her hands following where your eyes go.`, (n) => `${n} crouches at the rail in front of you, knees apart, and doesn't hurry.`]],
+  [0.8, [(n) => `${n} comes down onto her knees at the rail, close enough to touch, and leans in to your ear: "Don't go anywhere."`, (n) => `${n} ignores the rest of the rail. She's dancing for you now, and everyone can see it.`, (n) => `${n} crawls to the edge in front of you and rests her chin on her hands, watching you watch her.`],
+        [(n) => `${n} kneels at the rail in front of you and arches back until her hair touches the stage, giving you all of it.`, (n) => `${n} lies back at the edge right in front of you, legs up the pole, and looks at you upside down.`]],
+];
+function fanLine(npc, zoneId) {
+  const fav = favouriteOf(npc._fans);
+  if (!fav) { npc._fans?.clear(); return; }
+  const p = getZonePlayers(zoneId).find((q) => q.id === fav.id);
+  if (!p) return;
+  const step = [...FAN_PLAY].reverse().find(([k]) => fav.k >= k);
+  if (!step || Math.random() > 0.35 + 0.4 * fav.k) return;
+  const [, tame, graphic] = step;
+  sendToPlayer(p.id, { type: 'zone_event', message: (isMisActive(p) && fav.k >= 0.5 ? pick(graphic) : pick(tame))(npc.name) });
+}
+
 // ── Tip verb ─────────────────────────────────────────────────────────────────
 // tip <dancer> <credits>   (also accepts "tip <credits> <dancer>")
 async function cmdTip(args, raw, player, broadcast) {
@@ -200,6 +226,10 @@ async function cmdTip(args, raw, player, broadcast) {
   const h = (heat.get(npc.id) || 0) + amount;
   heat.set(npc.id, h);
   idleTicks.set(npc.id, 0); // fresh money on the rail — the show is on, cancel any wind-down
+  // and your own money on her, which decides who she plays to (client/shared/tip-bills.js favouriteOf)
+  const fans = npc._fans || (npc._fans = new Map()), was = favouriteOf(fans), nowMs = Date.now();
+  fans.set(player.id, { h: fanHeat(fans.get(player.id), nowMs) + amount, at: nowMs });
+  const fav = favouriteOf(fans, nowMs), mine = fav?.id === player.id ? fav.k : 0;
   const layers = layersOf(npc);
   const before = npc._clothingPeeled || 0;
   const after = peeledForHeat(npc, h);
@@ -240,9 +270,10 @@ async function cmdTip(args, raw, player, broadcast) {
   // Tell the room someone's tipping (actor gets their own line back).
   tieredZoneLine(zoneId, way[1](player.handle, npc.name, notes), way[2](player.handle, npc.name, notes), player.id);
 
-  const tier = tierForHeat(h);
-  const thanks = tier >= 3 ? TIP_THANKS.high(npc.name) : tier >= 1 ? TIP_THANKS.mid(npc.name) : TIP_THANKS.low(npc.name);
-  return { type: 'output', message: `${way[0](npc.name, notes)} (${amount}₵) ${thanks}`, tip_bills: { to: npc.id, amount, how } };
+  // thanked by what you've put on her yourself, and told when you've just become the one she's dancing for
+  const thanks = mine >= 0.6 ? TIP_THANKS.high(npc.name) : mine >= 0.2 ? TIP_THANKS.mid(npc.name) : TIP_THANKS.low(npc.name);
+  const picked = mine && was?.id !== player.id ? ` ${pick(FAN_PICKED)(npc.name)}` : '';
+  return { type: 'output', message: `${way[0](npc.name, notes)} (${amount}₵) ${thanks}${picked}`, tip_bills: { to: npc.id, amount, how } };
 }
 
 // Any NON-stripper NPC that's somehow undressed (_clothingPeeled > 0) re-dresses
@@ -338,8 +369,8 @@ function stripperTick() {
 
       // Cool the stage, and once the tips dry up, smartly cover back up. The
       // signal that the show's over is the money stopping: after REDRESS_GRACE
-      // ticks with no new tip, the dancer commits to re-dressing — one layer per
-      // tick, innermost-off first back on, each layer narrated — until fully
+      // ticks with no new tip, the dancer commits to re-dressing — one layer every
+      // REDRESS_EVERY ticks, innermost-off first back on, each layer narrated — until fully
       // dressed. Between tips (inside the grace window) she HOLDS what the crowd
       // paid for rather than dressing and undressing on every short lull.
       const layers = layersOf(npc);
@@ -348,7 +379,7 @@ function stripperTick() {
       const idle = (idleTicks.get(npc.id) || 0) + 1;
       idleTicks.set(npc.id, idle);
 
-      if (peeledNow > 0 && idle >= REDRESS_GRACE && n) {
+      if (peeledNow > 0 && idle >= REDRESS_GRACE && (idle - REDRESS_GRACE) % REDRESS_EVERY === 0 && n) {
         const newPeeled = peeledNow - 1;
         heat.set(npc.id, Math.floor((NAKED_AT * newPeeled) / n)); // keep the dance tier coherent with the cover-up
         npc._clothingPeeled = newPeeled;
@@ -369,6 +400,7 @@ function stripperTick() {
       // Dance to the current tier — only on the club floor. Non-MIS viewers never see
       // the graphic pool. Off the floor (out in the city) a dancer never performs.
       if (interval) continue;
+      if (isVenueZone(zone)) fanLine(npc, zoneId);
       if (isVenueZone(zone) && Math.random() < DANCE_CHANCE) {
         const tier = tierForHeat(heat.get(npc.id) || 0);
         tieredZoneLine(zoneId,

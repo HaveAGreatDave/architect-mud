@@ -100,6 +100,8 @@ FUCK!
 
 ACTION npc_neil_mcmanistan trips violently over a chair, which screeches across the concrete floor and detonates into a wall of empty beer cans and food containers.
 
+MOOD NEIL tired
+
 SHOT
 A bare lightbulb swings into frame on its pull-string. It flickers on, casting a slow pendulum of amber light across a dishevelled man in a dirty wife-beater seated at a table. In front of him sits a microphone from the 1930s.
 SHOT_END
@@ -119,6 +121,8 @@ CAM 2 SIDE_PROFILE on Neil McManistan
 
 ACTION npc_neil_mcmanistan pulls out a Zippo lighter and ignites a cigarette with the ease of a man who has been doing this since before it was legal.
 
+ANIM NEIL smoke
+
 TITLE neil_believe_title
 
 EVENT DISSOLVE
@@ -132,6 +136,7 @@ The scene snaps into a hard spin cut, synchronized to the wet, gurgling crescend
 SHOT_END
 
 ACTION npc_neil_mcmanistan doubles over the table in a monumental coughing fit, a thick cloud of smoke escaping in every direction.
+
 
 CAM 1 CLOSEUP on Neil McManistan
 
@@ -166,6 +171,8 @@ SHOT_END
 
 ACTION npc_neil_mcmanistan gives the camera a slow, deliberate nod.
 
+ANIM NEIL lens
+
 CAM 1 CLOSEUP on Neil McManistan
 
 Neil Mcmanistan:
@@ -184,6 +191,8 @@ Anyways I went back into the place for some vittles a week later, no 2 dollar of
 MOOD Neil Mcmanistan angry
 
 ACTION npc_neil_mcmanistan slams his fist on the table. The ashtray goes airborne. The camera jerks up and snaps directly into Neil's face.
+
+ANIM NEIL slam
 
 CAM 1 SNAP_TIGHT on Neil McManistan
 
@@ -223,12 +232,18 @@ MOOD Neil Mcmanistan happy
 NGUYEN:
 [Extended Vietnamese at considerable volume, followed by a long and deliberate nod.]
 
+ANIM Nguyen nod
+
 Neil Mcmanistan:
 Im gonna be this guys sponsor im bringing him on the crew we can hire him for half wage do you believe this guy is from fuckin 'Nam hey nguyen tell this guy you're from 'nam!
 
 ACTION npc_neil_mcmanistan lunges forward and grabs Camera 1, physically wrenching it toward Nguyen.
 
+ANIM NEIL grab
+
 ACTION npc_phil_mccracken reaches into frame and yanks Camera 1 back in the other direction.
+
+ANIM PRODUCER reach
 
 CAM 1 SNAPS_BACK to Neil McManistan
 
@@ -259,7 +274,7 @@ CAM 4 CLOSEUP on the sad man
 
 EVENT DISSOLVE
 
-CAM 5 WIDE dream sequence, sunlit park
+CAM 4 WIDE dream sequence, sunlit park
 
 SHOT
 A dream blooms into colour. The man pushes his child on a playground swing. Nearby, his partner holds a new baby and smiles at him: warm, full, genuine. This is everything. This is his whole life.
@@ -354,6 +369,8 @@ SHOT_END
 Neil Mcmanistan:
 WHAT THE FUCK WAS THAT MAN?! WAS THAT THE SUICIDE HOTLINE NUMBER?!
 
+ANIM NEIL point
+
 MOOD Neil Mcmanistan shocked
 
 Neil Mcmanistan:
@@ -380,6 +397,9 @@ That's on me. I thought you'd appreciate the levity.
 
 SHOT
 He says this without any levity whatsoever, and makes a small mark on the clipboard.
+
+ANIM PRODUCER write
+MOOD PRODUCER stern
 SHOT_END
 
 Neil Mcmanistan:
@@ -418,6 +438,8 @@ CAM 3 SWING to Nguyen in the corner
 
 ACTION npc_captain_nguyen reaches out and presses the large red button mounted to the wall beside his barstool.
 
+ANIM Nguyen reach
+
 SHOT
 From a speaker of indeterminate location, a single word is announced at considerable volume.
 SHOT_END
@@ -437,7 +459,11 @@ I'm cutting to break.
 
 ACTION npc_neil_mcmanistan seizes Camera 1 and wrenches it toward Nguyen.
 
+ANIM NEIL grab
+
 ACTION npc_phil_mccracken grabs Camera 1 from the other side and hauls it back.
+
+ANIM PRODUCER reach
 
 SHOT
 The camera swings wildly between the two men, catching ceiling, floor, the laundromat pipes, and half-illuminated faces in roughly equal measure.
@@ -455,6 +481,8 @@ WELL LOOK NO FURTHER THAN Captain Nguyen'S MAGIC ROOT! AVAILABLE VIA PAYPAL...
 CAM 1 SNAPS to Nguyen's midsection
 
 ACTION npc_captain_nguyen reaches into his trousers and produces a strange, gnarled red root, which he holds aloft with quiet dignity.
+
+ANIM Nguyen holdup
 
 Captain Nguyen:
 THAT'S ENOUGH! I'VE HAD ENOUGH! I'M PULLING THE PLUG...
@@ -475,6 +503,8 @@ You're not crew. You're not staff. You're not insured, you're not on a contract,
 
 Captain Nguyen:
 ...man, this is my HOUSE.
+
+ANIM Nguyen look
 
 MOOD Captain Nguyen sad
 
@@ -518,8 +548,12 @@ ACTION npc_captain_nguyen looks at the camera for a long moment, then at Neil, t
 Captain Nguyen:
 Neil. I'll be upstairs.
 
+MARK Nguyen e
+
 SHOT
 He goes. The stairs take a while. Nobody fills the silence, which is itself a decision, and the man with the clipboard makes another small mark.
+
+ANIM PRODUCER write
 SHOT_END
 
 Neil Mcmanistan:
@@ -533,7 +567,9 @@ And now a word from our sponsor.
 Neil Mcmanistan:
 She took everything. I'm living off tinned beans here. Let a man eat.
 
-ACTION npc_neil_mcmanistan lets go of Camera 1 and it drops to the concrete floor.
+ANIM NEIL slouch
+
+ACTION npc_neil_mcmanistan sighs and lets go of Camera 1 and it drops to the concrete floor.
 
 SHOT
 The camera hits the floor and settles at a forty-five-degree angle. The image holds there. In the background, the argument continues to dissolve into ambient noise.
@@ -552,7 +588,7 @@ SHOT
 Cut to exterior. California. The sun is aggressively bright. A convertible sports car rolls up a coastal road to the sound of smooth jazz.
 SHOT_END
 
-CAM 6 WIDE on the beach
+CAM 4 WIDE on the beach
 
 SHOT
 The camera pans to the beach. An attractive woman and her handsome personal trainer are doing Pilates together. They are very in sync. They are having a genuinely lovely time.
@@ -643,6 +679,8 @@ PRODUCER:
 Rolling them.
 
 ACTION npc_phil_mccracken produces a large flip chart from behind the second unit with the calm efficiency of a man who was prepared for this.
+
+ANIM PRODUCER holdup
 
 CREDITS 45
 

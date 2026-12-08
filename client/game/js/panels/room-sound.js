@@ -16,6 +16,8 @@ import { fieldBed, fieldCall, fieldIds, FIELD } from '../../../shared/field-reco
 
 // how many flights past the window get a voice at once
 const FLIGHT_VOICES = 2;
+// how near, in the class's own `ref`s, a flight has to be to come through shut glass
+const GLASS_REFS = 3;
 
 // how often the mix is worked out, and how long a silent bed is kept before it gives its voice back
 const MIX_MS = 250, RAMP = 0.9, IDLE_MS = 6000;
@@ -111,7 +113,10 @@ export function createRoomSound() {
       // ⚠ a flight already playing ranks as if a quarter nearer: two at about the same distance swapped places at the
       // FLIGHT_VOICES cut every tick or two, and each swap cut one engine and started another, a constant chop
       const k = d / L.hear * (flying.get(`window:air:${f.id}`)?.leaving === false ? 0.75 : 1);
-      if (d <= L.hear) near.push([k, f, ac, L, d > L.ref * FLYBY_FAR_REFS]);
+      // ⚠ BEHIND SHUT GLASS ONLY WHAT'S CLOSE. Out of doors a heavy is heard 700 tiles off, and the jet lanes
+      // and the pads' helicopters kept one or two of these running all the time in a flat: a constant hiss and a
+      // rotor's chop through a closed window. Indoors it's what's within GLASS_REFS of its `ref`, overhead or near it.
+      if (d <= (out || (ear.open || 0) > 0.5 ? L.hear : Math.min(L.hear, L.ref * GLASS_REFS))) near.push([k, f, ac, L, d > L.ref * FLYBY_FAR_REFS]);
     }
     near.sort((a, b) => a[0] - b[0]);
     const want = new Set();

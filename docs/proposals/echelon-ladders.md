@@ -1,10 +1,10 @@
 # The Echelon on foot: ladders, hatches and the one grand stair
 
-**Status:** steps 1 and 2 built (2026-11-28): ladders and companion ladders in ROOM, their hatches, the climb's pace on the Stage and the plan's rules, and her five flights and the engine room's escape trunk, written by echelon-fit.mjs. Sills, the climbing clip, the model, the prose and the move gate are design. Builds on [echelon-decks.md](echelon-decks.md), whose deck plan it keeps room for room.
+**Status:** steps 1 and 2 built (2026-11-28): ladders and companion ladders in ROOM, their hatches, the climb's pace on the Room Stage (retired 2026-12-08) and the plan's rules, and her five flights and the engine room's escape trunk, written by echelon-fit.mjs. Sills, the climbing clip, the model, the prose and the move gate are design. Builds on [echelon-decks.md](echelon-decks.md), whose deck plan it keeps room for room.
 
 Her rooms are fitted to her hull, but the way between decks is still a building's. Every `up` and `down` aboard is a
 typed move with no flight authored (`flags.room.doors.up/down` place the rooms, but no room carries `flags.room.stair`),
-so the Stage leaves the stairs out and you change deck by text. This plan makes her move like a 55 m motor yacht: one
+so the Room Stage left the stairs out and you change deck by text. This plan makes her move like a 55 m motor yacht: one
 guest stair, and everywhere else a steep ladder through a hatch, a coaming you step over, and a door you dog shut.
 
 Nothing here moves a room. The fit script still owns every number, and each new flight is written by it from
@@ -96,7 +96,7 @@ ladder is still walked as a flight, on the line up its rungs: `climbPace` slows 
 the ladder as solid. gl/room-mesh.js `drawLadder` draws the stiles and rungs (or the treads, stringers and rails) and a
 steel frame round the cut; `drawHatch` draws the coaming, the lid open on its stay and the grab bars. The
 building-stage gate plans a ladder and a companion and catches a hatch through a wall or off the floor above; the
-roomstage regress walks one. One-world (freelook-view.js) walks a ladder at the walk's pace for now.
+roomstage regress walks one. One-world (freelook-view.js `owClimb`) climbs at the same pace from 2026-12-08, with no running on the rungs, and the first ladder of a visit flashes how it's climbed (W up, S backs down).
 
 ## Step 2 as built
 

@@ -24,7 +24,7 @@
 .rsc-skip:hover { color: #f2efe6; }
 .rsc-skip kbd { border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; font: inherit; }
 /* the room's own HUD and the dialogue panel stand aside while it plays */
-body.scene-playing :is(#room-stage .rs-say, #room-stage .rs-tags, #room-stage .rs-bar, .npc-bubble, .ow-prompt) { visibility: hidden; }
+body.scene-playing :is(.npc-bubble, .ow-prompt) { visibility: hidden; }
 @media (max-width: 600px) {
 	.rsc-bar { height: 16vh; }
 	.rsc-cap { font-size: 0.95rem; }

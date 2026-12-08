@@ -17,4 +17,4 @@
 All three verbs are **panel-reached**: the tag-gated `use` action surfaces on examine and opens the panel. The furniture must carry `flags.cosmetic_machine` for the `use` hint to appear at all.
 
 ## The pod
-The ground floor of the clone facility has the MORPHEX as a pod you step into on the Room Stage (`look.pod` on its row, `client/game/js/panels/room-morphex.js`). Its menu sends the same verbs. `client/shared/player-figure.js` turns a player's appearance into the close-up figure's keys, so what you buy shows on your body to everyone in the room.
+The ground floor of the clone facility has the MORPHEX as a pod you step into in the room walked in GLASS (`look.pod` on its row, `client/game/js/panels/room-morphex.js`). Its menu sends the same verbs. `client/shared/player-figure.js` turns a player's appearance into the close-up figure's keys, so what you buy shows on your body to everyone in the room.

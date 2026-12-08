@@ -709,6 +709,33 @@
         "5423"
       ],
       "port": 5423
+    },
+    {
+      "name": "modelshop-robe",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5393"
+      ],
+      "port": 5393
+    },
+    {
+      "name": "modelshop-echelon-fx",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5236"
+      ],
+      "port": 5236
+    },
+    {
+      "name": "modelshop-coldbuild",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5437"
+      ],
+      "port": 5437
     }
   ]
 }

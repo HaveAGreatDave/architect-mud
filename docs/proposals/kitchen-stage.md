@@ -72,11 +72,11 @@ see. A character knife board is a possible follow-up.
   `carryTo`, the host's `setRing`). The server knows one heat a cooker however
   many rings it has, so which ring is the picture's, nothing is sent, and the
   burner's ring is kept for the hob (`architect_cook_ring:<piece>`).
-- **In GLASS.** A room walked in GLASS hosts the kitchen as the Room Stage does
+- **In GLASS.** A room walked in GLASS hosts the kitchen as the Room Stage did
   (freelook-view.js `owCookOpen`), with its picks through the matrix GLASS drew
   the room with (`host.matrices`, `pickPlane` taking its `ray`); see
   [one-world-interiors.md](one-world-interiors.md).
-- **In the apartment.** Cooking in a Room Stage never leaves the room. The
+- **In the apartment.** Cooking in a room never leaves the room. The
   room hands the kitchen a host (`kitchen:open` `detail.host`, from `cookFrame`
   in room-cook.js) and keeps drawing the whole flat, with the board, the slate,
   the hob and the food as its props (`buildSet` with `bare`, since the worktop,

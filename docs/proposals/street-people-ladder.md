@@ -20,7 +20,7 @@ Every level is drawn from one look, so a person crossing from one level to the n
 
 | Level | Drawn by | When | Cost a person |
 |---|---|---|---|
-| close-up `hd` | the Room Stage's figure ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)) through [gl/street-hd.js](../../client/game/js/panels/gl/street-hd.js) | over `STREET_HD.px` (100 device px tall), at most `STREET_HD.max` (16) | about 28,000 triangles, posed on the CPU, one draw and its ink |
+| close-up `hd` | the rooms' close-up figure ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)) through [gl/street-hd.js](../../client/game/js/panels/gl/street-hd.js) | over `STREET_HD.px` (100 device px tall), at most `STREET_HD.max` (16) | about 28,000 triangles, posed on the CPU, one draw and its ink |
 | crowd | the person's own outfit body, or their silhouette's baked body till it's built, with the street's heads ([gl/actors.js](../../client/game/js/panels/gl/actors.js)) | over `actorMeshPx` (8 px) | about 2,000 vertices, instanced, no CPU |
 | far | the far body | 1.5 to 8 px | 387 vertices, instanced |
 | billboard | the canvas card in the coat's tone | under 1.5 px | a quad |
@@ -31,7 +31,7 @@ At the street's 1.776 m a 260 px figure has a head about 34 px tall, where the c
 
 - **The wire.** `t` in the street feed ([server/engine/street-actors.js](../../server/engine/street-actors.js)) is the FNV-1a hash of the id in base 36, exactly the seed `rand(id)` mixes in gl/room-people.js. `s: 1` marks a woman (the close-up head and build roll off it). `g` is a settled look, an NPC's `flags.figure` or a player's MORPHEX figure (`playerFigure`), sent only for the few who have one: 13 NPCs today, most of them the TV's people. The feed is a few bytes a figure larger than before.
 - **The seed.** `rand('#' + t)` in gl/room-people.js reads the hash straight, so a street figure rolls what the same person rolls in a room or on the TV.
-- **The crowd's dressing.** `streetLook(t, female, figure)` runs `lookOf` as the Room Stage does (sculpted, the person's sex and settled look) and hands back `actorOutfit`'s shape in sRGB: coat, trousers, skin, hair and shoes from the close-up slots, the cut, the face's layout, makeup, hair style, lips and iris, and `hd`, what the close-up level draws them with. windshield.js `streetActorPose` dresses everyone with it, and a changed `s` or `g` dresses them again.
+- **The crowd's dressing.** `streetLook(t, female, figure)` runs `lookOf` as a room does (sculpted, the person's sex and settled look) and hands back `actorOutfit`'s shape in sRGB: coat, trousers, skin, hair and shoes from the close-up slots, the cut, the face's layout, makeup, hair style, lips and iris, and `hd`, what the close-up level draws them with. windshield.js `streetActorPose` dresses everyone with it, and a changed `s` or `g` dresses them again.
 - **Height.** A settled `flags.figure.height` sets the crowd's own scale (over the crowd's 1.776 m) as well as the close-up figure's; anybody else keeps the crowd's five per cent either way, which the close-up level copies.
 
 - **Bare legs.** A silhouette's body is always in trousers. Where the close-up look has shorts or a skirt, its trousers lean toward the skin by the share of leg between the hem and the boot (`bare`, up to 0.75), so a figure in shorts doesn't turn into one in dark trousers as it walks off. About three in eight people roll short bottoms. An outfit body has the bare leg itself, so it takes the colours with no lean (`coatOwn`, `legsOwn`).
@@ -48,7 +48,7 @@ Asked for on 2026-11-23: the crowd's body as a level of detail of each person's 
 
 `OUTFIT_BODY.on = 0` from the console goes back to the silhouettes, and `OUTFIT_BODY.hats = 0` leaves hats off. `actorOutfitStats()` says how many are built and waiting.
 
-Not carried: the occasion and weather changes the Room Stage adds (`figure_work`, `figure_cold` and `wear`). On the street a person wears their own look.
+Not carried: the occasion and weather changes a room adds (`figure_work`, `figure_cold` and `wear`). On the street a person wears their own look.
 
 ## The close-up level in GLASS (built)
 
@@ -56,7 +56,7 @@ Not carried: the occasion and weather changes the Room Stage adds (`figure_work`
 
 - **Who.** `pick` runs on the frame's actor records before the crowd uploads: anybody close-up (`lod` 0) over `STREET_HD.px`, tallest first, up to `max`, dropping back under `off` (0.8) of the line so nobody flickers on it. Each chosen record is marked `hd`.
 - **Two frames.** A room is metres with Y up; the street is map-window tiles with Z up, and the crowd's body is placed in it mirrored (forward F, its left hand on (F.y, -F.x)). The figures are posed in a room frame laid on the street about the eye's foot: room X along tile x, Y up, Z along tile y, the same mirror, so the close-up figure's left hand is where the crowd's is. A crowd heading `hd` is room yaw π/2 − hd. `M` takes the room frame into tiles and the street's view-projection does the rest.
-- **The pose** is the Room Stage's own `figurePeople`: the record's clip and phase, the person's look and height, their blink and gaze, and their head turning to whoever comes close (`NOTICE`). `eye` lets it drop to `lite` past 3.7 m.
+- **The pose** is ROOM's own `figurePeople`: the record's clip and phase, the person's look and height, their blink and gaze, and their head turning to whoever comes close (`NOTICE`). `eye` lets it drop to `lite` past 3.7 m.
 - **The light** is the room's chunk ([gl/room-light.js](../../client/game/js/panels/gl/room-light.js)) told about the street: the sun or the moon as a lamp 200 m along the key light, the nearest street lights as tinted lamps, each brought to about the strength the crowd gives it at half its reach, no panes and no indoors. `uStreet` leaves out the room's vignette (1) and also hands linear light to GLASS's float target (2); a room leaves it at 0 and is unchanged.
 - **The crowd hides them** in the main pass only: a record drawn close up goes up with its brightness negative, and `uHideHD` puts it off the screen. The mirror and the ink's depth prepass still draw the crowd's body for them, so a puddle reflects them and the city's ink lines don't draw through them.
 - **Nobody blinks out.** figure-hd.js is imported the first time somebody is close enough, not with GLASS, because it declares its ~114k-character lit shader for the prewarm of every new room and rink context (last, behind their own programs; `gl/programs.js` scenes). Until the program has linked (about a minute cold on Direct3D, a couple of seconds from the driver's cache), the crowd draws everybody.
@@ -90,7 +90,7 @@ David asked (2026-11-16) for more smoking on the street: people leaning on walls
 - **The clips** ([actor3d.js](../../client/game/js/panels/actor3d.js), on the end of `CLIPS` so the park's indices hold): `leanSmoke`, back on the wall with the left foot up flat on it (the wall `LEAN.wall` metres behind, where street life stands them, and each person's own spot along it); `leanWall`, the same lean with the arms folded and both feet down; and `walkSmoke`, the walk four strides to a cycle with a drag on the move. A walk's phase is distance over `actorStrideM(clip)` for any clip in `ACTOR_WALKS`.
 - **The cigarette** ([gl/actor-smoke.js](../../client/game/js/panels/gl/actor-smoke.js)) rides the right hand's bone, which the bake now writes beside the head's (`ACTOR_HEAD_BONES.handR`), so it draws for the crowd and the close-up level alike, on any clip in `ACTOR_SMOKES`. Its filter is cyan for most people, cork or white for the rest, off their look's colours. Where it sits on the hand is solved from `smokePose`'s drag so the filter is on the lips (`smokeCigarette`); scripts/shapes/actors.mjs fails a smoking clip whose filter never comes within 3.5 cm of them.
 - **The ember and the smoke.** The ember glows brighter the nearer the filter is to the mouth, and never under `SMOKE_TUNE.minPx` on the screen. The stream is a ribbon traced back through where the ember was over the last `SMOKE_TUNE.stream` seconds (the clip run back, and the person's measured velocity taken off), risen and spread by age; the breath after each drag is another ribbon from the mouth. Nothing is stored between frames. `__actorSmoke` on the console is the tune, with `stats`.
-- **Indoors** the Room Stage's held cigarette and a settled look's own have cyan filters too; the stream and the ember's pulse are the street's only.
+- **Indoors** a room's held cigarette and a settled look's own have cyan filters too; the stream and the ember's pulse are the street's only.
 
 ## Checks
 

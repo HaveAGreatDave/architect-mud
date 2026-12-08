@@ -97,6 +97,34 @@
 .sq-bug b { font-size: 2.1cqw; text-transform: uppercase; background: var(--sq-panel); border-left: 0.5cqw solid var(--sq-accent); padding: 0.4cqw 1cqw; opacity: 0.92; }
 .sq-bug i { font: 800 1.05cqw/1 'K7 Shoulders', Impact, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; background: var(--sq-accent); padding: 0.3cqw 0.7cqw; }
 
+/* A set's own look (its graphics key; sequence-player.js lookGfx). The accent is the set's brand colour. */
+
+/* deco: cream cards, gold double rules, a ballpark scorecard */
+.sq-layer[data-look="deco"] { --sq-panel: rgba(244, 234, 210, 0.95); --sq-text: #2a1f17; --sq-dim: #7a6248; --sq-ink: #2a1f17; font-family: Georgia, 'Times New Roman', serif; }
+.sq-layer[data-look="deco"] .sq-g b { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; letter-spacing: 0.06em; }
+.sq-layer[data-look="deco"] .sq-lower { border: 0.14cqw solid var(--sq-ink); border-left: 0; border-top: 0.5cqw double var(--sq-accent); border-bottom: 0.5cqw double var(--sq-accent); padding-left: 2.2cqw; }
+.sq-layer[data-look="deco"] .sq-lower b::before { content: '\2726\00a0\00a0'; color: var(--sq-accent); }
+.sq-layer[data-look="deco"] .sq-score { border: 0.5cqw double var(--sq-accent); border-radius: 1.2cqw 1.2cqw 0 0; }
+.sq-layer[data-look="deco"] .sq-score em { background: #2a1f17; color: #f4ead2; font-family: Georgia, serif; }
+.sq-layer[data-look="deco"] .sq-table { border: 0.14cqw solid var(--sq-ink); border-top: 0.6cqw double var(--sq-accent); }
+.sq-layer[data-look="deco"] .sq-table div { border-top: 0.08cqw dotted rgba(42, 31, 23, 0.4); }
+.sq-layer[data-look="deco"] .sq-box i, .sq-layer[data-look="deco"] .sq-pip i { background: #2a1f17; color: #f4ead2; }
+.sq-layer[data-look="deco"] .sq-pip { outline-color: var(--sq-accent); }
+.sq-layer[data-look="deco"] .sq-profile { border-top: 0.6cqw double var(--sq-accent); }
+.sq-layer[data-look="deco"] .sq-photo span { color: rgba(244, 234, 210, 0.85); }
+.sq-layer[data-look="deco"] .sq-stats div { background: rgba(42, 31, 23, 0.08); }
+
+/* ice: slanted bars with a white edge, like the boards */
+.sq-layer[data-look="ice"] { --sq-panel: rgba(8, 20, 34, 0.92); --sq-dim: #9cc8e6; }
+.sq-layer[data-look="ice"] .sq-g b { font-style: italic; }
+.sq-layer[data-look="ice"] .sq-lower { border: 0; border-left: 0.9cqw solid var(--sq-accent); box-shadow: inset 0 -0.35cqw 0 #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 2cqw) 100%, 0 100%); padding-right: 4cqw; }
+.sq-layer[data-look="ice"] .sq-score { clip-path: polygon(2cqw 0, calc(100% - 2cqw) 0, 100% 100%, 0 100%); border: 0; border-bottom: 0.5cqw solid #fff; box-shadow: inset 0 0.4cqw 0 var(--sq-accent); padding: 0.7cqw 3.4cqw; }
+.sq-layer[data-look="ice"] .sq-score em { background: var(--sq-accent); color: #04101c; }
+.sq-layer[data-look="ice"] .sq-table { border: 0; border-left: 0.6cqw solid var(--sq-accent); border-top: 0.25cqw solid #fff; }
+.sq-layer[data-look="ice"] .sq-box i, .sq-layer[data-look="ice"] .sq-pip i { background: var(--sq-accent); color: #04101c; }
+.sq-layer[data-look="ice"] .sq-pip { outline-color: var(--sq-accent); }
+.sq-layer[data-look="ice"] .sq-profile { border-top-color: var(--sq-accent); box-shadow: inset 0 0.3cqw 0 #fff; }
+
 @media (prefers-reduced-motion: reduce) {
   .sq-g { transition: opacity 0.2s; transform: none; }
   .sq-ticker span { animation: none; }

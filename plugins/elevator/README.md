@@ -79,7 +79,7 @@ A human rider sees none of this; `elevator_doors` renders nothing.
 
 ## Events emitted
 
-- `elevator.parked` `{ player, car, zone, n }`: a ride has settled with the doors open on a floor. The Room Stage (plugins/roomstage) sends the rider the car again, open on that floor.
+- `elevator.parked` `{ player, car, zone, n }`: a ride has settled with the doors open on a floor. plugins/roomstage sends the rider the car again, open on that floor.
 
 ## Messages sent
 

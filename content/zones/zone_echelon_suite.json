@@ -33,6 +33,10 @@
           "kind": "cove",
           "trim": "#b8913e"
         },
+        "edgelight": {
+          "hex": "#ffcf8a",
+          "k": 1.5
+        },
         "walls": {
           "hex": "#3b2a1e",
           "kind": "walnut",

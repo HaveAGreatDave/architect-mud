@@ -148,7 +148,7 @@ function panoUpload(v) {
   if (!r || !r.M || !v.mapCenter) return null;
   const ox = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0), oy = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
   const M = r.M.slice(); M[12] += r.gx - ox; M[13] += r.gy - oy;
-  // `faces`: [i] = { seq, pic, lens, eye } as room-outlook.js hands them over (onPano), uploaded by the GL pass when `seq` is new
+  // `faces`: [i] = { seq, pic, lens, eye } as glass/outlook.js hands them over (onPano), uploaded by the GL pass when `seq` is new
   return { room: { M, front: r.L?.f || P.front, right: r.L?.r || P.right }, ground: P.ground || 0, over: !!P.over, faces: P.faces || null };
 }
 function interiorUploadNow(v, cam) {
@@ -4633,7 +4633,7 @@ function paintWindshieldFrame(id, view) {
   // second opinion about what is behind you.
   const bare = !!v.bare;
   // ⚠ 'still': THIS FRAME IS THE WORLD AND NOTHING ELSE, the view out of a room's windows
-  // (panels/room-outlook.js). Everything painted over the frame rather than placed in the world is left
+  // (panels/glass/outlook.js). Everything painted over the frame rather than placed in the world is left
   // out: a pane's sheen, a lens's flare and vignette, and the aurora, which is pinned to the frame and not the sky.
   const still = !!v.still;
   // ⚠ AND A ROOM IS NEVER IN THE CLOUD. Towers are drawn far taller than the deck's feet allow (a penthouse's eye is
@@ -27871,7 +27871,9 @@ function drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
     const f = dx * cam.sinh - dy * cam.cosh;
     if (f + (cam.fwdOff || 0) <= nearF || f > FAR) continue;   // camera-relative near clip (see the ⚠ in drawStreetLamps), nearF above
     // the tile they stand on behind the mass on two answers running (gpuOcc 2): not drawn; their life above still ran
-    if ((GPU_ANS || APER) && gpuHidden(Math.round(px + ox), Math.round(py + oy), null, GPU_H_PERSON)) continue;
+    // a film's camera (v.peopleUnculled: freelook-view.js owFilmTick) moves too fast for the occlusion answer, which is a
+    // frame late, so in a film nobody is taken out by it: they go when the camera has moved on and they're off the frame
+    if (!v.peopleUnculled && (GPU_ANS || APER) && gpuHidden(Math.round(px + ox), Math.round(py + oy), null, GPU_H_PERSON)) continue;
     // Same thin far-edge dissolve the buildings use, so a figure ghosts up out of the haze with
     // the street it is standing in rather than popping in crisp against a fogged block.
     const a = fade * smoothstep((FAR - f) / 5) * (v.worldBlend ?? 1);
@@ -30282,6 +30284,12 @@ function skylineUnder(o, x, y) {
 // the newest, so no frame pays for the whole field: it was 2-7 ms of a cab's recentre frame. The
 // flock steers by a field a few frames stale for those frames, which it can't tell. A new field (no
 // rows yet) is built whole, or the flock would fly a frame through buildings that aren't there.
+// ⚠ EXCEPT ON A COLD PAGE, WHERE "WHOLE" WAS 0.68 s IN ONE FRAME. The first time a field asks its texels every
+// building under it is measured from scratch, about 5 ms a row on Marrow (the street's first paint, sixty-fps.md
+// step 2). So a field that has never been whole is built MURMUR_NEW_MS a frame and comes back `partial`, and the
+// caller leaves its flock out of the frame until it's whole: a roost shows a few frames late, and never flies
+// through buildings that aren't in its field yet. A warm page builds a new field inside one budget, as before.
+const MURMUR_NEW_MS = 6;
 const murmurObsCache = new Map();
 // ⚠ ONE PROBE PER LATTICE POINT, SHARED BY EVERY FIELD (RENDER_TUNE.murmurTexelShare). An anchor is a whole
 // tile, so every field's texels sit on the same quarter-tile lattice, and neighbouring roosts' fields
@@ -30311,24 +30319,32 @@ function murmurObstacles(map, R, wcx, wcy, ax, ay) {
   // The window each row was last brought up to; a new window is a new `cur` and every row is behind it.
   const rows = prev ? prev.rows : new Array(n).fill(null);
   const was = prev && prev.cur && prev.cur.map === map && prev.cur.wcx === wcx && prev.cur.wcy === wcy ? prev.cur : cur;
-  const spread = prev ? (RENDER_TUNE.murmurSpread | 0) : 0;
-  let budget = spread > 0 ? spread : n, behind = 0;
+  const fresh = !prev || prev.partial;
+  const spread = !fresh ? (RENDER_TUNE.murmurSpread | 0) : 0;
+  let budget = spread > 0 ? spread : n, behind = 0, partial = false;
+  const t0 = fresh ? performance.now() : 0;
+  // a fresh row stopped part way (a cold row can be 250 ms), and the column it goes on from
+  let part = prev && prev.part && prev.part.was === was ? prev.part : null, out = false;
   for (let j = 0; j < n; j++) {
     const src = rows[j];
     if (src === was) continue;
-    if (budget <= 0) { behind++; continue; }
+    if (out || budget <= 0) { behind++; if (!src) partial = true; continue; }
     budget--;
-    for (let i = 0; i < n; i++) {
+    const i0 = part && part.j === j ? part.i : 0;
+    if (part && part.j === j) part = null;
+    for (let i = i0; i < n; i++) {
+      if (fresh && i > i0 && performance.now() - t0 > MURMUR_NEW_MS) { part = { j, i, was }; out = true; break; }
       const px = ox + (i + 0.5) / per, py = oy + (j + 0.5) / per;
       const wx = Math.floor(px + 0.5), wy = Math.floor(py + 0.5);
       const c = map[wy - wcy + R]?.[wx - wcx + R];
       if (src && (src.map[wy - src.wcy + R]?.[wx - src.wcx + R] ?? undefined) === (c ?? undefined)) continue;
       data[j * n + i] = c ? murmurTexelTop(wx, wy, c, px, py) : 0;
     }
+    if (out) { behind++; if (!src) partial = true; continue; }
     rows[j] = was;
   }
   // A fresh object, so the GPU takes the rows this frame changed (murmur-gpu.js uploads on identity).
-  o = { data, ox, oy, per, n, map, wcx, wcy, rows, cur: was, behind };
+  o = { data, ox, oy, per, n, map, wcx, wcy, rows, cur: was, behind, partial, part: out ? part : null };
   if (!prev && murmurObsCache.size > 16) murmurObsCache.clear();
   murmurObsCache.set(key, o);
   return o;
@@ -30982,7 +30998,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
   // and unvarying, exactly the metronome the rarity is meant to avoid. A burst is admitted or it
   // is dropped whole.
   const A = window.AudioEngine, S = window.ProceduralSFX;
-  // ⚠ A BARE VIEW IS SILENT. The Room Stage's window (room-outlook.js) and a seat's mirror paint the
+  // ⚠ A BARE VIEW IS SILENT. The Room Stage's window (glass/outlook.js) and a seat's mirror paint the
   // same flocks a second time; the room voices its own birds through the glass (room-outdoors.js), and
   // a mirror is a second look at birds the seat is already voicing.
   const canHear = !!(A && S) && !v.bare;
@@ -31438,7 +31454,11 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
       // wheels at the species' own height as it always did.
       const sx = !st.airborne && site ? site.x : st.cx, sy = !st.airborne && site ? site.y : st.cy, sz = !st.airborne && site ? site.z : st.z;
       const airZ = trickleOf(st.n) ? sz + STARLING_WAIT_Z : Math.max(spR.z, sz + STARLING_WAIT_Z);
+      pBegin('fauna:field');
       const __obst = murmurObstacles(map, R, wcx, wcy, fl.ax, fl.ay);
+      pEnd();
+      // a field still being built for the first time: the flock waits for it (MURMUR_NEW_MS)
+      if (__obst.partial) { pEnd(); continue; }
       FAUNA_SINK.push({
         cloud: 1, key: sid + ':' + fl.ax + ',' + fl.ay, sp: sid, ax: fl.ax, ay: fl.ay, n: st.n,
         cx: sx, cy: sy, cz: sz, heading: st.heading, now,

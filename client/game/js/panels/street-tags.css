@@ -37,3 +37,8 @@
 .st-foe .st-say.on { display: block; animation: st-say 0.25s cubic-bezier(.2, 1.6, .4, 1) both; }
 @keyframes st-say { from { transform: translateX(-50%) scale(0.3); } to { transform: translateX(-50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .st-foe .st-say.on { animation: none; } }
+
+/* No names in the prologue, the In-Between to the Collapse (html[data-intro], environment.js setEnvUnreal),
+   until you wake in the Clone Facility. Speech balloons and a foe's health bar stay. */
+html[data-intro] .st-tag:not(.st-foe):not(.st-self),
+html[data-intro] .st-tag.st-foe .st-n { display: none; }

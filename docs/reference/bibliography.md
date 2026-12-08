@@ -178,6 +178,7 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 | Gottfried Bammes, *Die Gestalt des Menschen* (1964) | The hand as bone under skin: a knuckle head on each metacarpal with a hollow between, fingers full at their joints and narrower between. | [figure.js](../../client/game/js/panels/figure.js) `handSculpt` |
 | I. A. Kapandji, *The Physiology of the Joints*, volume 1, *The Upper Limb* | The thumb's opposition: its base joint is a saddle, so bringing it across the palm also turns it on its length until its pad faces the fingers'; the ranges of the finger and thumb joints. | [figure-hands.js](../../client/game/js/panels/gl/figure-hands.js) `THUMB_ROLL`, `THUMB_SPLIT` |
 | NASA-STD-3000, *Man-Systems Integration Standards*, anthropometry | Adult hand length and breadth, against which the comic-big hand (19.6 cm at an average build) is set a little over life. | [hands.mjs](../../scripts/shapes/hands.mjs) |
+| Gordon et al., *2012 Anthropometric Survey of U.S. Army Personnel* (ANSUR II), and the CAESAR civilian survey | Adult women's stature, hip, waist and chest breadths, which the sculpted figure's `woman` build is checked against: her height to the crown (1.64 m) and her waist over hips. | [figure.js](../../client/game/js/panels/figure.js) |
 
 ### Clouds
 

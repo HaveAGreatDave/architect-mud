@@ -1,6 +1,8 @@
 # The Room Stage: one first-person room for every 3-D interior
 
-> **Status: steps 1, 2, 4 and 5 built, with en-suites, balconies, live television, the real view out of the window and weather, sea, air traffic and sound past the glass; steps 3 and 6 are design.** It's the shared layer under the
+> **Status: retired from the game on 2026-12-08.** Every room is now walked in GLASS ([one-world-interiors.md](one-world-interiors.md)), and the game never opens the Room Stage; room-stage.js was deleted the same day, and the Room Lab on the Modelshop walks its rooms in GLASS too. Much of what this doc describes (the plan, the furniture, the people, the window's weather and sound) is shared code GLASS still uses. What follows is the Stage as it was built.
+>
+> Earlier status: steps 1, 2, 4 and 5 built, with en-suites, balconies, live television, the real view out of the window and weather, sea, air traffic and sound past the glass; steps 3 and 6 are design.** It's the shared layer under the
 > [Home Stage](home-stage.md) and the Platinum Box suite. "As built" below says what ships; where
 > it disagrees with [plugins/roomstage/README.md](../../plugins/roomstage/README.md) or
 > [plugins/stands/README.md](../../plugins/stands/README.md), the README wins.
@@ -116,6 +118,7 @@ The window shows the real city, live. `room_outlook` sends the freelook window r
 
 ### What belongs to the room
 
+(2026-12-08: the game no longer opens the Room Stage, and the server no longer sends `room_ahead` or `room_sky`; what follows is how the Stage did it.)
 `panels/room-window.js` turns `room_sky` and the clock into each frame's numbers: how much rain, how wet the glass, how much day gets through the cloud, and a lightning flash in the room. Its strikes are on the clock (`boltIn`) and aren't GLASS's own bolts, so a flash and a bolt seen out of the window don't line up yet.
 
 - **The panes get wet** (`gl/room-sky.js`). A pane's uv is metres on the glass from 100, which is how `gl/room.js` tells it from a cabinet's. Not from the balcony, looking in.

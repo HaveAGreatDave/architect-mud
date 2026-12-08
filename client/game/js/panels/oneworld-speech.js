@@ -110,7 +110,7 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
       if (!r) continue;
       const at = project(r.x, r.y, r.z + m2t(r.clip === 'sit' ? OVER_SIT_M : OVER_M));
       if (!at || at.x < 0 || at.x > w || at.y < 0 || at.y > h) continue;
-      const pa = plan?.get(p.id), tagged = tags && p.name && (!pa || roomSees(I.room.L, eye, pa));
+      const pa = plan?.get(p.id), tagged = tags && p.name && !p.escort && !r.closeup && (!pa || roomSees(I.room.L, eye, pa));
       if (tagged) {
         const tq = project(r.x, r.y, r.z + m2t(r.clip === 'sit' ? TAG_SIT_M : TAG_M));
         if (tq) out.push(`<span class="ow-tag${p.npc ? ' npc' : ''}" style="left:${tq.x.toFixed(0)}px;top:${tq.y.toFixed(0)}px">${esc(p.name)}</span>`);

@@ -143,7 +143,7 @@ const smooth  = (v) => v * v * (3 - 2 * v);
 const easeOut = (v) => 1 - Math.pow(1 - v, 3);
 const lerp    = (a, b, k) => a + (b - a) * k;
 
-let _ov = null, _raf = 0, _timers = [], _audio = null, _done = null, _finished = false, _cleanupCanvas = null;
+let _ov = null, _raf = 0, _timers = [], _audio = null, _done = null, _finished = false, _cleanupCanvas = null, _gateGo = null;
 
 // ── Audio ────────────────────────────────────────────────────────────────────
 // Deliberately tiny: two detuned sawtooth voices through a lowpass that opens as
@@ -169,7 +169,23 @@ function startAudio() {
   const master = ctx.createGain();
   const vol = Math.max(0, Math.min(1, (a?.masterVolume ?? 0.4) * (a?.musicVolume ?? 0.4)));
   master.gain.value = 0;
-  master.connect(ctx.destination);
+  // The silence gate: every instrument fades out into "Silence." and fades back
+  // in on "Then the lights came back on." On the master's output, so nothing
+  // (bed, pads, air, bells, hits) leaks through.
+  const silenceGate = ctx.createGain();
+  {
+    const t0 = ctx.currentTime;
+    const off = t0 + T(BEATS.find((b) => b.cls === 'silence')?.t ?? P_VOID) / 1000;
+    const on  = t0 + T(P_CITY + 350) / 1000;
+    silenceGate.gain.setValueAtTime(1, t0);
+    // Fade out so it's gone by the word, fade back in as the lights come on.
+    const FADE = T(1800) / 1000;
+    silenceGate.gain.setValueAtTime(1, off - FADE);
+    silenceGate.gain.linearRampToValueAtTime(0, off);
+    silenceGate.gain.setValueAtTime(0, on);
+    silenceGate.gain.linearRampToValueAtTime(1, on + FADE);
+  }
+  master.connect(silenceGate).connect(ctx.destination);
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
@@ -1851,9 +1867,15 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   // don't get a second go at. The click is the gesture; the context is created
   // on the far side of it, already permitted to make noise.
   let begun = false;
+  // The server's fallback greeting (plugins/prologue attendantgreet) waits while this gate is up, so a player who
+  // sits on it doesn't hear the attendant talking behind the card.
+  const greetSay = (a) => import('../net.js').then((n) => n.sendCmdSilent('attendantgreet ' + a)).catch(() => {});
+  greetSay('hold');
+  _gateGo = () => { _gateGo = null; greetSay('go'); };
   const begin = () => {
     if (begun) return;
     begun = true;
+    _gateGo?.();
     gateEl.classList.add('gone');
     setTimeout(() => gateEl.remove(), 520);
     runSequence();
@@ -2007,6 +2029,7 @@ function holdWhite(ov) {
 function finish(reason) {
   if (_finished) return;                 // skip + end can race; first one wins
   _finished = true;
+  try { _gateGo?.(); } catch {}
   localStorage.setItem(SEEN_KEY, '1');
   for (const t of _timers) clearTimeout(t);
   _timers = [];

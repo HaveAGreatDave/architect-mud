@@ -357,14 +357,12 @@ export function setPaneSilent(silent) {
 // `newRoom` scrolls the pane back to the top, where the lists are (describe.js
 // prints them above the prose). Only on a room change: the silent looks that
 // repaint the same room every few hundred ms must leave a scrolled pane alone.
-// ⚠ THE ROOM STAGE LIVES IN THIS PANE, OVER THE ROOM TEXT (room-stage.js). The text under it is still
-// rewritten on every look, so the Stage is lifted out and put back: replacing the pane wholesale took it
-// with it, and a lift's arrival or a look while the Stage was up left the pane blank with the Stage still
-// running on a detached canvas.
+// ⚠ A BOX AT THE BALLPARK LIVES IN THIS PANE, OVER THE ROOM TEXT (stands.js). The text under it is still
+// rewritten on every look, so the box is lifted out and put back: replacing the pane wholesale took it with it.
 export function setAreaPane(html, direction, newRoom = false) {
   const el = document.getElementById('area-content');
   // (a box at the ballpark is in the pane the same way: stands.js)
-  const stage = el.querySelector(':scope > :is(#room-stage, #stands-view)');
+  const stage = el.querySelector(':scope > #stands-view');
   el.innerHTML = html;
   if (stage) el.appendChild(stage);
   if (newRoom) document.getElementById('area-pane').scrollTop = 0;

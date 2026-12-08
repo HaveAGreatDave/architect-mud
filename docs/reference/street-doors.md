@@ -155,7 +155,7 @@ there was no Hack outside at all. An unlocked door has no card: you walk in, or 
 A lock worked by hand (`door.sfx` with `lock` or `unlock`, and `hololock.breached`) sends whoever's on foot within
 the window `freelook_doors`, the window's street doors again with how each lock stands (`plugins/freelook
 streetLockChanged`), so the door you unlocked opens to you at once rather than at your next step. A lock nobody
-touched (closing time, a rent lapsing) waits for the next window, as the Stage's own sweep catches those.
+touched (closing time, a rent lapsing) waits for the next window, as the Room Stage's sweep used to.
 
 ## People on the street
 

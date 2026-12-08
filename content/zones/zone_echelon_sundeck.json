@@ -28,6 +28,10 @@
       "d": 8.84,
       "decor": {
         "downlights": false,
+        "edgelight": {
+          "ceiling": false,
+          "hex": "#7fd8ff"
+        },
         "plants": [
           [
             3,

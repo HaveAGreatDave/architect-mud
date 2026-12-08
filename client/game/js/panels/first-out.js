@@ -84,8 +84,14 @@ function flightKeys(A) {
 // is content: a second game names its own film or gets the orbit.
 //   first_out (Coldwater, from the clone facility): over Old Coldwater, past Coldwater Regional, west down Marrow
 //   Street at roof height with the Meridian and the Solenne off the right, down over Hughson Gardens and the Coliseum,
-//   up and round the Ascendant spire, then out south-west for the whole city and the title. The south-east past the
-//   slums is the void, so nothing looks that way for long.
+//   once round the Ascendant spire, then up and out south-east over the city to a high shot looking north across it
+//   for the title. The south-east past the slums is the void, so the last shot keeps its back to it.
+// one circle of the spire: nine keys from its south side round by the west and back, climbing 105 to 145 m, looking
+// at the spire a little below the camera
+const SPIRE_LOOP = Array.from({ length: 9 }, (_, i) => {
+  const f = i * Math.PI / 4, z = 105 + 5 * i;
+  return { t: 52.8 + i * 0.85, p: [892 - 2 * Math.sin(f), 906 + 2 * Math.cos(f), z], a: [892, 906, z - 12] };
+});
 const FILM_ROUTES = {
   first_out: [
     // up and over toward the slums
@@ -98,20 +104,28 @@ const FILM_ROUTES = {
     // round onto Marrow Street at its east end, and west down it at roof height
     { t: 40.5, p: [925, 909.3, 85], a: [913, 908.4, 55] },
     { t: 45.5, p: [911.5, 909.5, 80], a: [902, 911, 35] },
-    // down through the park and over the Coliseum
-    { t: 49, p: [898.5, 912, 40], a: [893.5, 916, 5] },
-    { t: 52.3, p: [893.2, 915.6, 75], a: [892, 906, 70] },
-    // up and round the Ascendant spire (892,906), climbing as it goes
-    { t: 54.6, p: [892, 909, 110], a: [892, 906, 95] },
-    { t: 56.4, p: [895, 906, 125], a: [892, 906, 100] },
-    { t: 58.2, p: [892, 903, 140], a: [892, 906, 105] },
-    { t: 60, p: [889, 906, 155], a: [892, 906, 105] },
-    // and out south-west for the whole of it, under the title
-    { t: 64, p: [882, 922, 240], a: [908, 909, 0] },
-    { t: 68.5, p: [879, 927, 275], a: [908, 909, 0] },
-    { t: 73.6, p: [876, 932, 300], a: [908, 909, 0] },
+    // down through the park, over the Coliseum and in at the spire from the south-east
+    { t: 47.3, p: [904.5, 910.1, 84], a: [896, 913, 20] },
+    { t: 49, p: [898.3, 911.9, 70], a: [893.5, 916, 5] },
+    { t: 51.2, p: [894, 910.4, 90], a: [892, 906, 105] },
+    // once round the Ascendant spire (892,906), clockwise, 2 tiles out. Halcyon Towers (895,906) stands 234 m tall
+    // with its west face 2.5 tiles off the spire, so the circle can't be any wider; everything else inside it is
+    // under 70 m (scripts/content/film-clear.mjs checks the flight against the Lite bake).
+    ...SPIRE_LOOP,
+    // then up off it and out over the city, ending high over the south side looking north across it under the title
+    { t: 62.4, p: [895, 911, 250], a: [902, 910, 60] },
+    { t: 66.2, p: [901, 918, 360], a: [907, 909, 0] },
+    { t: 70, p: [906, 925, 400], a: [908, 908, 0] },
+    { t: 73.6, p: [909, 929, 420], a: [908, 907, 0] },
   ],
 };
+
+// the places a film flies over, as [x, y] tiles, so the view can fetch them before it starts (freelook-view.js
+// owFilmTick): a named route's keys, or the door and the region's middle for the orbit
+export function filmPreload(name, x, y, cx = x, cy = y) {
+  const route = FILM_ROUTES[name];
+  return route ? [[x, y], ...route.map((r) => [r.p[0], r.p[1]])] : [[x, y], [cx, cy]];
+}
 
 // a Catmull-Rom through keys with uneven times (Hermite, tangents by time), so the speed runs smooth across each key
 function spline(keys, t, field) {
@@ -174,8 +188,9 @@ export function filmPose(A, t) {
     p = [0, 1, 2].map((j) => lerp(last.p[j], home[j], e));
     a = [0, 1, 2].map((j) => lerp(last.a[j], look[j], ss(0, 0.6, u)));
   }
-  // the street keeps drawing you till the camera's well up and away
-  return { p, a, body: t < 22 ? S.body : null, logo };
+  // the street keeps drawing you all through the flight, so you never vanish while you're still in the frame: you
+  // just get small. Only the cut back to your eyes at the door drops you, or you'd be stood down the street from yourself.
+  return { p, a, body: t <= last.t ? S.body : null, logo };
 }
 
 // yaw (degrees, 0 = north, as the free camera's) and pitch (radians) from p looking at a

@@ -1,6 +1,6 @@
 # The bestiary's art direction
 
-**Status: concept, partly built.** The beasts' light ([gl/beast-light.js](../../client/game/js/panels/gl/beast-light.js)), the beast kit's palettes, glows and jointed legs ([gl/beast-kit.js](../../client/game/js/panels/gl/beast-kit.js)) and every enemy's recipe ([gl/bestiary.js](../../client/game/js/panels/gl/bestiary.js)) are built and shown on the Modelshop's Bestiary (`/bestiary.html`). Only the gutter hound reaches the Room Stage ([gl/beast-looks.js](../../client/game/js/panels/gl/beast-looks.js)). The recipes become content before the rest does.
+**Status: concept, partly built.** The beasts' light ([gl/beast-light.js](../../client/game/js/panels/gl/beast-light.js)), the beast kit's palettes, glows and jointed legs ([gl/beast-kit.js](../../client/game/js/panels/gl/beast-kit.js)) and every enemy's recipe ([gl/bestiary.js](../../client/game/js/panels/gl/bestiary.js)) are built and shown on the Modelshop's Bestiary (`/bestiary.html`). Only the gutter hound reaches the rooms ([gl/beast-looks.js](../../client/game/js/panels/gl/beast-looks.js)). The recipes become content before the rest does.
 
 ## Why
 

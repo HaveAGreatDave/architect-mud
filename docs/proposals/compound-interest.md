@@ -66,7 +66,7 @@ The two connections that changed direction kept their ids (`conn_citadel_hall_no
 floor guard ejects to the new tile. The rooms were already wired: a power zone and a light each, fed
 by `gen_citadel_util` in the vestibule.
 
-None of the rooms has a Room Stage spec, so the bank is text inside.
+None of the rooms has a `flags.room` spec, so the bank is text inside.
 
 ## Unit 4
 

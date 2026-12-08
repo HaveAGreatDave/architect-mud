@@ -23,6 +23,7 @@ import { courtPieces } from './set-court.js';
 import { hallPieces } from './set-hall.js';
 import { filmPieces } from './set-film.js';
 import { churchPieces } from './set-church.js';
+import { canteenPieces } from './set-canteen.js';
 import { controlPieces } from './set-control.js';
 import { volumePieces } from './set-volume.js';
 
@@ -775,6 +776,8 @@ export const SET_PIECES = Object.freeze({
   ...controlPieces({ letterOn, brandText }),
   // ── Pieces for a church (a Sunday service's chapel first): set-church.js ──
   ...churchPieces({ letterOn, brandText }),
+  // ── Pieces for a commercial kitchen (St Garneau's basement first): set-canteen.js ──
+  ...canteenPieces({ letterOn }),
   // ── The volume stage's green cyc (KSAB's sound stages): set-volume.js ──
   ...volumePieces(),
 });

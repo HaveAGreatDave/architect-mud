@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query } from '../../server/models/db.js';
-import { getZone, getZonePlayers, getLivePlayer, getZoneFurniture, getFurnitureById, regionForZone, renderOf, specOf, zoneTerrain } from '../../server/engine/world.js';
+import { getZone, getZonePlayers, getLivePlayer, getAllLivePlayers, getZoneFurniture, getFurnitureById, regionForZone, renderOf, specOf, zoneTerrain } from '../../server/engine/world.js';
 import { resolveDefault } from '../../scripts/content/derive.mjs';
 import { neighborZoneIds } from '../../server/engine/exits.js';
 import { sendToZone, sendToPlayer, getBroadcast } from '../../server/engine/messaging.js';
@@ -1504,11 +1504,23 @@ function reconcileWeatherEventBed(type, phase) {
     if (weatherEventBed) bc(null, { type: 'audio_stop', scope: 'ambience', id: weatherEventBed.id });
     if (def) {
       bc(null, { type: 'audio_ambience', def });
-      bc(null, { type: 'audio_loop_gain', id: desiredId, gain: weatherEventGain(phase), ramp: 1.5 });
+      levelWeatherEventBed(desiredId, phase, 1.5);
     }
     weatherEventBed = desiredId ? { id: desiredId } : null;
   } else if (desiredId) {
-    bc(null, { type: 'audio_loop_gain', id: desiredId, gain: weatherEventGain(phase), ramp: 2.5 });
+    levelWeatherEventBed(desiredId, phase, 2.5);
+  }
+}
+
+// ⚠ THE SKY'S EVENT IS OUTSIDE. It starts for everybody, but its level is each player's own: full out of doors,
+// and indoors only what leaks in from outside (getWeatherLeakSource, as the rain). Sent at one level to all, acid
+// rain's hiss and spatters played as loud in a shut flat as on the street.
+function eventGainFor(zoneId, phase) {
+  return weatherEventGain(phase) * (zoneId ? getWeatherLeakSource(zoneId).gain : 1);
+}
+function levelWeatherEventBed(id, phase, ramp) {
+  for (const p of getAllLivePlayers()) {
+    if (p?.id && p.current_zone) sendToPlayer(p.id, { type: 'audio_loop_gain', id, gain: eventGainFor(p.current_zone, phase), ramp });
   }
 }
 
@@ -1551,7 +1563,7 @@ function reconcilePlayerWeatherAmbient(playerId, zoneId) {
     const d = weatherEventDef(currentWeatherEvent.type);
     if (d) {
       sendToPlayer(playerId, { type: 'audio_ambience', def: d });
-      sendToPlayer(playerId, { type: 'audio_loop_gain', id: d.id, gain: weatherEventGain(currentWeatherEvent.phase), ramp: 0.4 });
+      sendToPlayer(playerId, { type: 'audio_loop_gain', id: d.id, gain: eventGainFor(zoneId, currentWeatherEvent.phase), ramp: 0.4 });
     }
   }
 }

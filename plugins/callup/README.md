@@ -1,6 +1,6 @@
 # callup
 
-**Purpose:** bring one of your vehicles out onto a depot's floor, where you walk up to it and climb in. Every depot keeps its vehicles somewhere you can't walk: the garage under a truck shed, the far bay of a hangar, the wet store behind a marina's water gate, the yard behind the racer bay. `callup` brings one out into the room you're standing in, and on the Room Stage it comes up through the floor, is towed in, floats in or is rolled in, and a key comes up when you stand beside it.
+**Purpose:** bring one of your vehicles out onto a depot's floor, where you walk up to it and climb in. Every depot keeps its vehicles somewhere you can't walk: the garage under a truck shed, the far bay of a hangar, the wet store behind a marina's water gate, the yard behind the racer bay. `callup` brings one out into the room you're standing in, and in the room walked in GLASS it comes up through the floor, is towed in, floats in or is rolled in, and a key comes up when you stand beside it.
 
 ## Commands
 - `callup`: with one vehicle of yours kept here, brings it out; with several, lists them. With none, says how to get one.

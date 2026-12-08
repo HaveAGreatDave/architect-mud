@@ -77,7 +77,7 @@ const tintOf = (key, seed) => {
 // and its panes ('glass'), for the shutters and blinds a control panel lowers over them (gl/interiors.js draws a room's
 // glass only under those): left out, the panel printed its line and nothing came down (2026-12-07)
 // (`bent`: a balcony rail's panes, which gl/interiors.js draws bending what's behind them, gl/room-bent.js)
-const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent'];
+const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent', 'swing'];
 // and a clone vat hall's (gl/room-decor.js `vat` and `gantry`): its glass, its vats and its gantries, for the vats' fluid,
 // machines and sleepers drawn in GLASS as on the Stage (gl/interiors.js, one-world phase F)
 const VAT_FIELDS = [...MESH_FIELDS, 'glass', 'vats', 'gantries'];
@@ -266,12 +266,14 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       holes() { if (this._holes === undefined) this._holes = openHoles(L); return this._holes; },
       // leave these pieces' ids out of the mesh (none: put them all back); `meshTag` keys the layer's copy by it
       // `busy`: a MORPHEX pod's id, drawn without its open halves while its sequence swings its own (gl/room-mesh.js busy)
-      hideMesh(ids, busy = null) {
+      // `swinging`: a fridge's id, drawn with its doors out of the mesh (gl/room-mesh.js swingParts), for them to swing as
+      // a live part (swingNow, freelook-view.js owFridgeTick)
+      hideMesh(ids, busy = null, swinging = null) {
         const set = new Set((ids || []).map(String));
-        if (!set.size && busy == null) { hid = null; return; }
-        const key = [...set].sort().join(',') + (busy != null ? '+busy:' + busy : '');
+        if (!set.size && busy == null && swinging == null) { hid = null; return; }
+        const key = [...set].sort().join(',') + (busy != null ? '+busy:' + busy : '') + (swinging != null ? '+swing:' + swinging : '');
         if (hid?.key === key) return;
-        const ps = pieces.filter((p) => !set.has(String(p.id))), o = busy != null ? { ...opts, busy } : opts;
+        const ps = pieces.filter((p) => !set.has(String(p.id))), o = { ...opts, ...(busy != null ? { busy } : {}), ...(swinging != null ? { swinging } : {}) };
         hid = { key, bk: bk + '|hide:' + key, pieces: ps, opts: o };
         if (!workerUp() && !built.has(hid.bk)) keep(hid.bk, buildRoom(roomLayout(r.spec, ps), o));
         else want(hid.bk, ps, o);
@@ -281,6 +283,8 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       override(m) { over = m || null; if (over) overN++; },
       meshTag: () => { if (over) return '|arr:' + overN; const k = cur(); return k === bk ? '' : hid && k === hid.bk ? '|hide:' + hid.key : '|was:' + k; },
       baseKey: () => (built.has(bk) ? bk : cur()),
+      // the doors hideMesh's `swinging` took out, once the mesh without them is the one drawn (null till then)
+      swingNow: () => (hid && cur() === hid.bk ? built.get(hid.bk)?.swing || null : null),
       // its lamps once its whole mesh is built ({ p, k } in the room's frame, gl/room-mesh.js), lit or not; none in the
       // en-suite, which the layer doesn't light
       lampsNow: () => (on ? (built.get(cur())?.lamps || []).filter((l) => !l.annex) : []),

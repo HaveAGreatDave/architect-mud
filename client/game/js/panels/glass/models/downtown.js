@@ -1213,7 +1213,8 @@ export const DOWNTOWN_ARMS = {
         const N = decks.length ? 16 : 1;
         for (let i = 0; i < N; i++) {
           const p = [a[0] + (b[0] - a[0]) * i / N, a[1] + (b[1] - a[1]) * i / N], q = [a[0] + (b[0] - a[0]) * (i + 1) / N, a[1] + (b[1] - a[1]) * (i + 1) / N];
-          if (N > 1 && onDeck((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) continue;
+          // (a piece touching a deck at either end goes too: one whose middle was just off the deck stood up across its end)
+          if (N > 1 && (onDeck((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) || onDeck(p[0], p[1]) || onDeck(q[0], q[1]))) continue;
           emitFlat(ctx, cam, [P(p[0], p[1], z + RAIL), P(q[0], q[1], z + RAIL), P(q[0], q[1], z), P(p[0], p[1], z)], railFill, alpha);
         }
       }
@@ -1221,7 +1222,7 @@ export const DOWNTOWN_ARMS = {
     for (let n = SP.FIRST_PLATE; n <= SP.CROWN_FLOOR; n++) slab(SP.slabOf(n), T(SP.floorM(n)), n);
     // The premium floors' balconies (SP.BALCONIES): a grey tray past the glass with a glass rail on its three open
     // sides. The model's only; the rooms have none.
-    const deckRail = night ? 'rgba(90,170,255,0.26)' : 'rgba(120,190,255,0.24)';   // the decks' glass: clear and blue, not the slab's grey-green
+    const deckRail = night ? 'rgba(220,226,232,0.24)' : 'rgba(240,244,248,0.22)';   // the decks' glass: clear and white, not the slab's grey-green
     for (const [k, b] of SP.BALCONIES.entries()) {
       const z = T(SP.floorM(b.floor)), [cx, cy] = F(T((b.x0 + b.x1) / 2), -T((b.n0 + b.n1) / 2));
       draw3DBoxAt(ctx, cam, cx, cy, T((b.x1 - b.x0) / 2), z - ST, z - T(b.walked ? 0.12 : 0.03), 'ty_solenne_slab_d', seed + 70 + k, night, alpha, true, eY, T((b.n1 - b.n0) / 2));

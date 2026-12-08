@@ -1,19 +1,15 @@
-// __benchRoom(): ONE ROOM, TWO RENDERERS (docs/proposals/sixty-fps.md, "Indoors").
+// __benchRoomGlass(): ONE ROOM IN GLASS (docs/proposals/sixty-fps.md, "Indoors").
 //
-// The same room timed as the Room Stage draws it and as one world draws it inside GLASS, on the same
-// canvas size, the camera turning a full circle where the room stands you. The street routes in
-// routes.js never go indoors, so until this nothing said what a room costs in one world.
+// A room timed as one world draws it inside GLASS, the camera turning a full circle where the room stands you. The
+// street routes in routes.js never go indoors, so until this nothing said what a room costs in one world. (It was
+// timed against the Room Stage beside it until the Stage was retired, 2026-12-08.)
 //
-//   room-lab.html?zone=zone_solenne_apt_b, then   await __benchStage()        the Stage, on the lab's canvas
-//   index.html (the Modelshop), then              await __benchRoomGlass({ zone: 'zone_solenne_apt_b', W, H })
-//                                                  one world, as the street view on foot has it inside
+//   index.html (the Modelshop), then   await __benchRoomGlass({ zone: 'zone_solenne_apt_b', W, H })
 //
-// Both report `cpu` (the paint call, GL submission included) and `sync` (the paint plus a 1-pixel read,
-// which waits for the GPU to finish it): sync is the frame's whole cost, CPU and GPU, on either renderer.
-// The GLASS run also gives the GPU timer and the windshield's phases.
+// It reports `cpu` (the paint call, GL submission included) and `sync` (the paint plus a 1-pixel read, which waits for
+// the GPU to finish it): sync is the frame's whole cost, CPU and GPU. It also gives the GPU timer and the windshield's
+// phases.
 //
-// ⚠ THE STAGE'S WINDOW VIEW IS PAINTED IN A WORKER (room-outlook.js), so its cost isn't on this clock.
-// That's the point of comparing: it's off the page in the game too.
 // ⚠ RUN EACH ON A FRESH PAGE, warm (the bench paints a circle untimed first). A page that has run a
 // dozen benches drifts slower; compare runs from the same machine only.
 import { paintWindshield, RENDER_TUNE, setWindshieldProfiler, perfSnapshot, apertureLast, apertureWhy } from '/client/game/js/panels/windshield.js';
@@ -25,39 +21,6 @@ const pct = (s, p) => (s.length ? +s[Math.min(s.length - 1, Math.floor(s.length 
 const spread = (list) => { const s = [...list].sort((a, b) => a - b); return s.length ? { p50: pct(s, 0.5), p95: pct(s, 0.95), p99: pct(s, 0.99), max: +s[s.length - 1].toFixed(2) } : null; };
 const px = new Uint8Array(4);
 const settle = (gl) => gl && gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-
-// The Stage: the lab's own frame function (room-stage.js `draw`), the seat turned a step a frame.
-export async function benchStage(opts = {}) {
-  const { frames = 120 } = opts;
-  const { _test } = await import('/client/game/js/panels/room-stage.js');
-  const t = _test();
-  if (!t) { console.warn('__benchStage: no room open'); return null; }
-  // the pane's size, pinned: a hidden Browser pane gives the lab no layout, and the Stage sizes its canvas off it
-  const host = document.getElementById('area-content');
-  if (host && opts.W) { host.style.width = opts.W + 'px'; host.style.height = opts.H + 'px'; host.style.right = 'auto'; host.style.bottom = 'auto'; }
-  const canvas = [...document.querySelectorAll('.rs-canvas')].filter((c) => c.isConnected).sort((a, b) => b.width * b.height - a.width * a.height)[0];
-  const gl = canvas && canvas.getContext('webgl2');
-  const yaw0 = t.seat.yaw, step = (Math.PI * 2) / frames;
-  const run = (timed) => {
-    const cpu = [], sync = [];
-    for (let i = 0; i < frames; i++) {
-      t.seat.yaw = yaw0 + i * step;
-      const t0 = performance.now();
-      t.draw(t0);
-      const t1 = performance.now();
-      settle(gl);
-      if (timed) { cpu.push(t1 - t0); sync.push(performance.now() - t0); }
-    }
-    return { cpu, sync };
-  };
-  run(false);
-  await new Promise((r) => setTimeout(r, 50));
-  const r = run(true);
-  t.seat.yaw = yaw0;
-  const out = { renderer: 'stage', zone: t.S.zone || null, frames, W: canvas?.width, H: canvas?.height, cpu: spread(r.cpu), sync: spread(r.sync) };
-  console.table([{ renderer: 'stage', W: out.W, H: out.H, cpu50: out.cpu.p50, cpu95: out.cpu.p95, sync50: out.sync.p50, sync95: out.sync.p95, sync99: out.sync.p99 }]);
-  return out;
-}
 
 // One world: __interiors({ keep: true }), the view the street view on foot paints when you're in the room
 // (the rooms behind the model's door, its storey cut), painted with the camera turning.
@@ -165,15 +128,15 @@ export async function benchFaces(opts = {}) {
   return out;
 }
 
-// The worker's faces as GLASS's background (gl/pano.js, sixty-fps.md "The cached outlook" step 1). Starts the Stage's
-// own view out (room-outlook.js createOutlook, the worker) for the room, waits for its six faces, and paints the room
+// The worker's faces as GLASS's background (gl/pano.js, sixty-fps.md "The cached outlook" step 1). Starts the
+// high-floor city (glass/outlook.js createOutlook, the worker) for the room, waits for its six faces, and paints the room
 // in GLASS three ways on the __street canvas: as the world draws it (`world`), with the faces filling only what the world
 // left empty (`under`), and with the world hidden under the faces (`over`), the rooms drawn over them. Each is POSTed to
 // /api/shot as pano_<zone>_<how>_<heading>.png. Returns the outlook's stats and the shots' names.
 export async function panoTest(opts = {}) {
   const { zone = 'zone_chemsupply_interior', W = 800, H = 450, hour = 13, headings = [null] } = opts;
   const { interiors } = await import('./street.js');
-  const { createOutlook } = await import('/client/game/js/panels/room-outlook.js');
+  const { createOutlook } = await import('/client/game/js/panels/glass/outlook.js');
   const { world } = await import('./districtcost.js');
   const d = await (await fetch('/api/building-rooms?zone=' + encodeURIComponent(zone))).json();
   const fr = d.rooms.find((r) => r.zone === zone)?.frame;
@@ -198,12 +161,12 @@ export async function panoTest(opts = {}) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-5000px;top:0;width:10px;height:10px';
   document.body.append(host);
-  const o = createOutlook(msg, { host, onEye: () => {}, onFail: () => {}, feed: () => ({ actors: [], contacts: [] }),
+  const o = createOutlook(msg, { host, onFail: () => {}, feed: () => ({ actors: [], contacts: [] }),
     onPano: (i, pic, lens, at) => { if (i < 6) faces[i] = { seq: ++seq, pic, lens, eye: Array.isArray(at) ? room.L.world(at[0], at[1], 1.6) : null }; } });
   const look = { room: [room.L.w || 4, room.L.d || 4] };
   const t0 = performance.now();
   while (performance.now() - t0 < 60000 && faces.filter(Boolean).length < 6) { o.tick(hour, null, look); await new Promise((r) => setTimeout(r, 50)); }
-  // then `settle` ms more of ticking, as the Stage does while there's glass in view: the first faces are painted while the
+  // then `settle` ms more of ticking, as GLASS does while you're looking out: the first faces are painted while the
   // worker's world is still loading (a building missing, the ground the wrong colour) and the repaints put that right
   const t1 = performance.now();
   while (performance.now() - t1 < (opts.settle ?? 8000)) { o.tick(hour, null, look); await new Promise((r) => setTimeout(r, 50)); }
@@ -352,4 +315,4 @@ export async function benchWalkIn(opts = {}) {
   }
 }
 
-if (typeof window !== 'undefined') { window.__panoTest = panoTest; window.__benchStage = benchStage; window.__benchRoomGlass = benchRoomGlass; window.__benchFaces = benchFaces; window.__benchWalkIn = benchWalkIn; }
+if (typeof window !== 'undefined') { window.__panoTest = panoTest; window.__benchRoomGlass = benchRoomGlass; window.__benchFaces = benchFaces; window.__benchWalkIn = benchWalkIn; }

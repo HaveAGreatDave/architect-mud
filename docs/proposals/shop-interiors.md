@@ -1,10 +1,10 @@
 # Shop interiors: a shop you walk into
 
 > **Status: built for one shop.** Screw It, the chem supply at 921,907 on Ironside Street, is the first shop with a
-> Room Stage, and it's the example every shop after it follows. The fittings, the shopfront glass, the one-room plan
+> room you walk, and it's the example every shop after it follows. The fittings, the shopfront glass, the one-room plan
 > and the counter that sells are engine and plugin code any shop can use; a second shop is content.
 
-A shop is a front you see from the street in GLASS, a door you walk through, and a room on the Room Stage where
+A shop is a front you see from the street in GLASS, a door you walk through, and a room walked in GLASS where
 somebody serves you over a counter. Each of the three already existed for some building. This doc is what a shop
 needs from each so they agree with each other, and how buying works once you're inside.
 
@@ -49,7 +49,7 @@ to copy from.
 **A one-room shop is planned like a building.** The building planner (`walkPlans` in
 `client/shared/building-graph.js`) used to plan only buildings of two or more rooms, so a lone room kept a flat's
 door in its back corner. A one-room building is planned now when its room authors its own door (`street_door` or
-`doors`). The door goes in the wall the street is through, and walking out of it on the Stage is the ordinary
+`doors`). The door goes in the wall the street is through, and walking out of it in GLASS is the ordinary
 `move <dir>`. Only Screw It changed when this went in; every other lone room keeps its old door.
 
 **`panes` is the shopfront window.** `glass` glazes a whole wall, which suits a lobby. A shop has a door, a window
@@ -83,10 +83,10 @@ A new trade adds a name to `SHOP_STOCKS` and a branch to `goodsOf` in `room-shop
 
 Buying is the commerce plugin's, as it is in text. The room adds ways in and decides nothing.
 
-- **The counter stands for the vendor.** A counter flagged `serves: <npcId>` offers Shop: on its card on the Stage,
+- **The counter stands for the vendor.** A counter flagged `serves: <npcId>` offers Shop: on its card,
   and on `examine`. The card sends `shop <counter>`, and `shop` takes a counter's name for the vendor who serves
   over it, if they're in the room (`cmdShop` in `plugins/commerce/index.js`). That opens the same shop panel as
-  talking to them, over the Stage.
+  talking to them, over the room.
 - **Bare `shop`** opens the one vendor in the room. With two it asks whose.
 - **Talking to the vendor** still works: their card's Talk sends `talk <name>`, and the dialogue's shop node opens
   the panel.
@@ -114,7 +114,7 @@ counter and self-service shelves.
 
 ## Not built
 
-- Taking a thing off a shelf on the Stage to buy it. The panel is the shop.
+- Taking a thing off a shelf in the room to buy it. The panel is the shop.
 - Stock on the shelves that follows the catalogue or empties as it sells.
 - The till as something you use; it's drawn.
 - The goods bay behind Screw It's roller shutter. Inside, that end of the front wall is plain wall with racking

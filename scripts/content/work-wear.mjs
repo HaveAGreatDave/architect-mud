@@ -30,7 +30,9 @@ for (const [trade, t] of Object.entries(WORK_WEAR)) {
       if (trade === 'dancer') {
         check(v.layers.length >= 2, `${id}: a cover-up and the costume`);
         check(UNDER.test(v.layers[v.layers.length - 1]), `${id}: the last thing to go is underwear ("${v.layers[v.layers.length - 1]}")`);
-        check(STAGE_CUTS.has(v.figure?.cut), `${id}: a stage cut (${v.figure?.cut})`);
+        // a cover-up drawn over the set (stagerobe) names the stage cut under it in `under`
+        check(STAGE_CUTS.has(v.figure?.under || v.figure?.cut), `${id}: a stage cut (${v.figure?.under || v.figure?.cut})`);
+        if (v.figure?.under) check(FIGURE_CUTS[v.figure.cut] && v.figure.cut !== v.figure.under, `${id}: its cover-up is a cut of its own (${v.figure.cut} over ${v.figure.under})`);
       }
     }
   }
@@ -58,7 +60,7 @@ check(off.some((l) => /\b(?:jeans|joggers|cords|trousers|skirt|leggings)\b/.test
 check(wornLayers(dancer) === dancer.flags.clothing_layers, 'a dancer off shift in her street clothes');
 onShift = true;
 check(wornLayers(dancer)[0] === WORK_WEAR.dancer.female[1].layers[0], 'a dancer on shift in her costume');
-check(STAGE_CUTS.has(npcFigure(dancer)?.cut) && npcFigure(dancer).hat === false, 'a dancer on shift: the stage look, nothing of her coat');
+check(STAGE_CUTS.has(npcFigure(dancer)?.under || npcFigure(dancer)?.cut) && npcFigure(dancer).hat === false, 'a dancer on shift: the stage look under her cover-up, nothing of her own coat');
 setWorkWear({ onDuty: () => true, hasJob: () => false });
 // nobody without a shift: as written
 const noJob = { id: 'npc_t_nojob', name: 'Nat Test', sex: 'male', flags: { trade: 'police', clothing_layers: ['a patched patrol jacket with a dulled badge', 'issue boxer shorts'] } };

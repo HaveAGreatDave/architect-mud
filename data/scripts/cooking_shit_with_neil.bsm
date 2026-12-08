@@ -86,6 +86,8 @@ SHOT_END
 NEIL:
 I look like fuckin Dorothy in this stupid thing man you couldnt find anything better?
 
+ANIM NEIL adjust
+
 MOOD NEIL annoyed
 
 PRODUCER:
@@ -111,6 +113,8 @@ You cant be saying that Father Jerome is going to be upset
 
 NEIL:
 Look what they did to Jesus, pal. I think father Jerome would have my back. They try to do that shit and I was around i would have crucified buddy in the audience selling the "I love Jesus" buttons and the "I hate Jesus" buttons in the same stall at the trial. Uncle tom bullshit...
+
+ANIM NEIL spread
 
 PRODUCER:
 Colonel Tom
@@ -143,6 +147,8 @@ MOOD NEIL smug
 PRODUCER:
 I am genuinely sorry that I asked.
 
+ANIM PRODUCER sigh
+
 MOOD PRODUCER disgusted
 
 EVENT FADE_OUT
@@ -168,6 +174,8 @@ CAM 1 WIDE on the kitchen counter
 NEIL:
 What the hell was that?! You're a fuckin snitch man, where did you get that footage?
 
+ANIM NEIL point
+
 MOOD NEIL angry
 
 PRODUCER:
@@ -183,9 +191,9 @@ SHOT_END
 FATHER JEROME:
 I should have known better but the lord demands forgiveness, you must forget a better path and become an upright man
 
-NEIL:
-
 MOOD FATHER JEROME stern
+
+NEIL:
 Im doing the best I can father but im a fuckin bent over man, ever since Barb bent me over and fucked me good before she left
 
 FATHER JEROME:
@@ -207,13 +215,17 @@ Im sorry father. Today we're gonna learn how to make hamburger helper. First thi
 
 ::scene THE_SHOP
 
-CAM 3 FOLLOW to the pantry door
+CAM 3 FOLLOW on Neil McManistan
 
 SHOT
 Neil opens a door into a storage room. The sign on it reads ST GARNEAU'S FOOD PANTRY FOR THE POOR.
 SHOT_END
 
+MARK NEIL e
+
 ACTION npc_neil_mcmanistan takes a box of hamburger helper, a tin of beans and a bag of Doritos off the food pantry shelf and carries them back to the kitchen.
+
+MARK NEIL a
 
 ACTION npc_neil_mcmanistan opens the chest freezer marked SISTERS OF ST GARNEAU SOUP KITCHEN and lifts out a pound of ground beef.
 
@@ -315,6 +327,8 @@ You can't be smoking in the church its a sin against the lord we've talked about
 NEIL:
 BAN FATHER JEROME FROM THE STREAM
 
+ANIM NEIL point
+
 MOOD NEIL angry
 
 PRODUCER:
@@ -325,9 +339,13 @@ I WANT HIM BANNED, IM LOCKING THE DOOR HE'S BANNED
 
 ::scene THE_DOOR
 
+MARK NEIL d
+
 ACTION npc_neil_mcmanistan crosses the kitchen and puts his back against the door, barricading it with his own body.
 
-CAM 3 WIDE on the kitchen door
+ANIM NEIL brace
+
+CAM 3 WIDE on Neil McManistan
 
 SHOT
 The handle turns from the other side. It turns again, more slowly, the way a patient man tries a thing twice.
@@ -360,11 +378,15 @@ SHOT_END
 
 CAM 1 SNAP_TIGHT on Neil McManistan
 
+ANIM NEIL reach
+
 NEIL:
 Gimme those fuckin' chips! Tonight on cooking with Neil we learned how to make hamburger helper. The secret ingredient is fucking it up so bad the hamburger helper catches fire and you ruin it all, cuz thats all thats really happening here! Youre watching a man crash and burn and here i walk in the depth of HELL, father! Im fuckin going through it! So tonight's recipe is a fuckin dinner sized bag of chips, aka the family size, i love that they call em family size, it reminds me of the fact that im having cigarattes and potato chips for dinner and im washing it down with a handle of cheap vodka and I'm gonna eat a gun for dessert if this shit doesnt turn around-
 
 FATHER JEROME:
 just let me in Neil I just want to talk
+
+ANIM NEIL brace
 
 NEIL:
 HOW MANY ALTAR BOYS HAD TO HEAR THAT LINE FATHER YOU RAT BASTARD I'M NOT OPENING THIS DOOR FOR NO ONE ILL BURN THIS WHOLE BUILDING DOWN PHIL BURN THIS BUILDING DOWN
@@ -376,10 +398,14 @@ SHOT_END
 PRODUCER:
 Please don't use my name on this program
 
+ANIM PRODUCER sigh
+
 MOOD PRODUCER sad
 
 FATHER JEROME:
 I CANT TAKE THIS ANY LONGER IM CHANGING THE WIFI PASSWORD!
+
+MARK NEIL f
 
 ACTION npc_neil_mcmanistan walks away from the door, opens a drawer and takes out a large bottle of cheap grain alcohol.
 

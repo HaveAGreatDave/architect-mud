@@ -20,7 +20,7 @@ import { wantVenue, venueOf } from './venue.js';
 import { state } from '../state.js';
 import { makeCornerResizable } from './corner-resize.js';
 import { createTvDesk } from './tv-desk.js';
-import { createTvStage, stageWanted, rememberStage } from './tv-stage.js';
+import { createTvStage, stageWanted, rememberStage, noteStageChannel } from './tv-stage.js';
 import { isCameraLine } from '../../../shared/sequence.js';
 import { FIELD } from '../../../shared/field-recordings.js';
 
@@ -585,6 +585,7 @@ export function createTvView(root, opts = {}) {
     }
     if (_channelChanged) { _programName = null; _clearOverlay(); _clearScorebug(); _clearStandings(); _clearSportsFx(); _clearGameday(); _clearStandingsPanel(); _clearFilmLayers(); }
     _tvActiveChannelId = data.channelId || null;
+    noteStageChannel(_tvActiveChannelId);   // for the next room's set to build its people ahead (tv-stage.js primeStage)
     _tvPendingTune = null;   // the round trip is home; the lock check can arm again
     // Keep the TV guide open across a channel change, but refresh it for the new station.
     if (_channelChanged && _scheduleOpen) _requestSchedule();

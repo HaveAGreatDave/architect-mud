@@ -1,0 +1,71 @@
+/* The teleport over a 3D view: the old scene tears into static and folds to a line, then the new one
+   unfolds out of a line of light. Laid over the view's own canvas; the canvas takes the filter. */
+.tpfx {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9000;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+.tpfx-noise {
+  position: absolute;
+  inset: -50%;
+  opacity: 0;
+  background:
+    repeating-linear-gradient(0deg, rgba(160, 255, 255, 0.22) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 2px, transparent 2px 5px);
+  animation: tpfx-jitter 90ms steps(3) infinite;
+}
+.tpfx-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  opacity: 0;
+  background: #e8ffff;
+  box-shadow: 0 0 18px 6px rgba(120, 240, 255, 0.85), 0 0 60px 14px rgba(80, 180, 255, 0.45);
+}
+.tpfx-out .tpfx-noise { animation: tpfx-jitter 90ms steps(3) infinite, tpfx-noise-out var(--tpfx-ms) ease-in forwards; }
+.tpfx-out .tpfx-line  { animation: tpfx-line-out var(--tpfx-ms) ease-in forwards; }
+.tpfx-in  .tpfx-noise { animation: tpfx-jitter 90ms steps(3) infinite, tpfx-noise-in var(--tpfx-ms) ease-out forwards; }
+.tpfx-in  .tpfx-line  { animation: tpfx-line-in var(--tpfx-ms) ease-out forwards; }
+
+/* The canvas itself: squeezed to a line going out, opened from one coming in. */
+.tpfx-canvas-out { animation: tpfx-canvas-out var(--tpfx-ms) ease-in forwards; }
+.tpfx-canvas-in  { animation: tpfx-canvas-in var(--tpfx-ms) ease-out forwards; }
+
+@keyframes tpfx-jitter {
+  0% { transform: translate(0, 0); }
+  33% { transform: translate(-3%, 2%); }
+  66% { transform: translate(2%, -3%); }
+  100% { transform: translate(-1%, 1%); }
+}
+@keyframes tpfx-noise-out { 0% { opacity: 0; } 50% { opacity: 0.9; } 100% { opacity: 0.4; } }
+@keyframes tpfx-noise-in  { 0% { opacity: 0.6; } 40% { opacity: 0.7; } 100% { opacity: 0; } }
+@keyframes tpfx-line-out {
+  0%, 55% { opacity: 0; transform: scaleX(1); }
+  70% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 1; transform: scaleX(0.02); }
+}
+@keyframes tpfx-line-in {
+  0% { opacity: 1; transform: scaleX(0.02); }
+  30% { opacity: 1; transform: scaleX(1); }
+  60%, 100% { opacity: 0; transform: scaleX(1); }
+}
+@keyframes tpfx-canvas-out {
+  0% { filter: none; transform: none; }
+  35% { filter: hue-rotate(90deg) saturate(2.5) contrast(1.6); transform: skewX(4deg); }
+  65% { filter: brightness(2.5) saturate(0); transform: scaleY(0.6); }
+  100% { filter: brightness(4) saturate(0); transform: scaleY(0.004); }
+}
+@keyframes tpfx-canvas-in {
+  0% { filter: brightness(4) saturate(0); transform: scaleY(0.004); }
+  35% { filter: brightness(2) saturate(0.4); transform: scaleY(1.04); }
+  60% { filter: hue-rotate(-60deg) contrast(1.4); transform: skewX(-3deg); }
+  100% { filter: none; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tpfx-noise, .tpfx-canvas-out, .tpfx-canvas-in { animation: none !important; }
+}

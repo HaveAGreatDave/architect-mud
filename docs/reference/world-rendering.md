@@ -815,7 +815,7 @@ on any premises in the city, from a street away, and is SPECTER's job
 **⚠ The token is the person's look, and that's a tracker on purpose.** NPCs move on a 15 s tick,
 one whole tile per step, so the raw feed teleports; the client interpolates that into a walk, and to
 do it it must know the figure at A is the figure at B. `t` is the FNV-1a hash of the id in base 36,
-the seed the Room Stage and the TV dress a person from, so somebody you saw on the news walks down
+the seed the rooms and the TV dress a person from, so somebody you saw on the news walks down
 the street in the same clothes ([street-people-ladder.md](../proposals/street-people-ladder.md)).
 Until 2026-11-12 it was salted per boot so no figure could be followed back to a name; David chose
 recognition over that. The id itself still never goes on the wire, and regress asserts no token is
@@ -894,7 +894,7 @@ the birds.
   ground at any pace. Walkers turn toward the way they're going at 4 rad/s, and starting or
   stopping blends walk and idle over 350 ms. The hitcher plays the wave and faces the camera.
 - **Outfits are the person's own.** `streetLook` (gl/room-people.js) dresses a figure from the
-  close-up look the Room Stage and the TV draw the same person in: the token is their id's hash, `s`
+  close-up look the rooms and the TV draw the same person in: the token is their id's hash, `s`
   says she's a woman and `g` carries a settled look (an NPC's `flags.figure`, a player's MORPHEX
   figure). Coat, trousers, skin, hair, shoes, cut and face all come from it, in the crowd's sRGB.
   The billboard's tone bucket comes from the coat's lightness, so a figure keeps its brightness

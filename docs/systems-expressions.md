@@ -2,7 +2,7 @@
 
 **Status: built (2026-11-08).** Faces move on the close-up sculpted figure only; the lite figure, the crowd body and the map sprites don't show a mood yet.
 
-An NPC can be in a mood: happy, sad, angry and so on. The server decides which, and the face and the text both show it, so a player on the Room Stage and a player reading the log see the same thing.
+An NPC can be in a mood: happy, sad, angry and so on. The server decides which, and the face and the text both show it, so a player in a room in GLASS and a player reading the log see the same thing.
 
 ## Moods
 
@@ -74,7 +74,7 @@ This is a different thing from the dialogue frame's `mood` (`speakerMood` in `di
 
 ## The face
 
-[plugins/roomstage](../plugins/roomstage/index.js) sends `mood` with each NPC in `room_view` and `room_people`, and sends the room again when a mood changes (`onNpcMoodChange`). [room-stage.js](../client/game/js/panels/room-stage.js) passes it to the body.
+[plugins/roomstage](../plugins/roomstage/index.js) sends `mood` with each NPC in `room_view` and `room_people`, and sends the room again when a mood changes (`onNpcMoodChange`). GLASS passes it to the body (`oneworld-people.js`).
 
 [gl/room-people.js](../client/game/js/panels/gl/room-people.js) `moodFace` eases each person's channels toward their mood (about 200 ms) and lets a transient one go when its `s` runs out, without waiting to be told. It hands [gl/figure-hd.js](../client/game/js/panels/gl/figure-hd.js):
 

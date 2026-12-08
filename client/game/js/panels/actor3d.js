@@ -2469,8 +2469,9 @@ const beatOf = (p, n) => { const x = p * n; return x - Math.floor(x); };
 // single frame dropped the hips 4 cm and snapped both knees 18 degrees on every downbeat.
 const ATTACK = 0.18;
 const onBeat = (p, n, w = 4) => { const x = beatOf(p, n), r = clamp01((x - 1 + ATTACK) / ATTACK); return Math.exp(-x * w) + r * r * (3 - 2 * r) * (1 - Math.exp(-w)); };
-// Half time: a dancer's clip is twice its beats long, every move taking two beats of the club's
-const DANCE_HALF = 2 * DANCE_BEAT;
+// Quarter time: a dancer's clip is four times its beats long, every move taking four beats of the club's. (Half time
+// was still quick for the room: David, 2026-12-08, slower and sensual. Still whole beats, so she stays on the music)
+const DANCE_HALF = 4 * DANCE_BEAT;
 // ── Her feet. Every dancer's clip is footwork on two footholds (plant, actor-plant.js): the feet stay where she put
 // them and the legs are solved to them, so nothing the hips do slides a foot or lifts one off the floor. Dancing
 // in place is the weight going from foot to foot:
@@ -3501,7 +3502,7 @@ function poleClimbPose(p) {
   setR(P, 'neck', -18 * DEG * ar, 0, 0); setR(P, 'head', (-8 * up - 20 * ar) * DEG, 10 * DEG * (1 - ar) * up, 0);
   // (the hand stays where it holds the pole as she lies back: the arm comes forward of her as far as she arches)
   arm(P, 'R', mixN(-150, -168, up) + 62 * ar, 6, mixN(-0.04, -0.02, up), mixN(-38, -20, up), -10);
-  arm(P, 'L', mixN(-138, -130, up) - 50 * ar, -6, 0.02 + 0.9 * ar, mixN(-52, -40, up) + 20 * ar, -10);
+  arm(P, 'L', mixN(-138, -130, up) - 50 * ar, -6, 0.02 + 0.5 * ar, mixN(-52, -40, up) + 20 * ar, -10);
   return roundPole(P, f);
 }
 
@@ -4166,9 +4167,9 @@ const ROOM_CLIPS = [
   { name: 'hipCircle', dur: 8 * DANCE_HALF, fn: hipCirclePose }, { name: 'dropLow', dur: 8 * DANCE_HALF, fn: dropLowPose }, { name: 'backArch', dur: 8 * DANCE_HALF, fn: backArchPose },
   { name: 'lookBack', dur: 8 * DANCE_HALF, fn: lookBackPose }, { name: 'shimmy', dur: 4 * DANCE_HALF, fn: shimmyPose }, { name: 'jump', dur: 8 * DANCE_HALF, fn: jumpPose, face: (p) => ({ air: 0.17 * jumpAir(p), open: 0.25 * jumpAir(p) }) }, { name: 'wiggle', dur: 4 * DANCE_HALF, fn: wigglePose },
   { name: 'squeeze', dur: 8 * DANCE_HALF, fn: squeezePose, face: (p) => ({ squeeze: squeezeK(p), round: 0.3 * squeezeK(p) }) }, { name: 'kneelRoll', dur: 16 * DANCE_HALF, fn: kneelRollPose },
-  { name: 'tipTake', dur: 3.4, fn: tipTakePose, once: true, face: (p) => ({ round: 0.9 * kissK(p), open: 0.08 * kissK(p) }) },
-  { name: 'tipPickUp', dur: 4.6, fn: tipPickUpPose, once: true, face: (p) => ({ open: 0.15 * bump(p, 0.5, 0.15) }) },
-  { name: 'tipChest', dur: 4.0, fn: tipChestPose, once: true, face: (p) => ({ round: 0.9 * chestKissK(p), open: 0.08 * chestKissK(p) }) },
+  { name: 'tipTake', dur: 2.3, fn: tipTakePose, once: true, face: (p) => ({ round: 0.9 * kissK(p), open: 0.08 * kissK(p) }) },
+  { name: 'tipPickUp', dur: 3.0, fn: tipPickUpPose, once: true, face: (p) => ({ open: 0.15 * bump(p, 0.5, 0.15) }) },
+  { name: 'tipChest', dur: 2.7, fn: tipChestPose, once: true, face: (p) => ({ round: 0.9 * chestKissK(p), open: 0.08 * chestKissK(p) }) },
   // and the punters': a note held out, and cheering her on
   // a street dealer at his spot: on a wall, and on open ground
   { name: 'dealerLean', dur: DEALER_DUR, fn: dealerLeanPose, face: (p) => ({ shut: 0.6 * bump(p, 11.85 / DEALER_DUR, 0.004) }) },
@@ -4291,7 +4292,7 @@ export const ACTOR_IDLES = {
 // How long one of those is held before the next: a sleeper turns over now and then, not every ten seconds.
 // A dancer's is eight bars, so every clip of hers plays a whole number of times in it (gl/room-people.js starts it on a bar).
 // A punter's is five bars, the claps and fist pumps of four beats each played whole in it.
-export const ACTOR_IDLE_SLOT = { sleep: 45, out: 60, lie: 20, sitSleep: 30, sitOut: 60, pole: 32 * DANCE_BEAT, floorwork: 32 * DANCE_BEAT, poleHot: 32 * DANCE_BEAT, floorHot: 32 * DANCE_BEAT, punter: 20 * DANCE_BEAT, sitPunter: 20 * DANCE_BEAT };
+export const ACTOR_IDLE_SLOT = { sleep: 45, out: 60, lie: 20, sitSleep: 30, sitOut: 60, pole: 64 * DANCE_BEAT, floorwork: 64 * DANCE_BEAT, poleHot: 64 * DANCE_BEAT, floorHot: 64 * DANCE_BEAT, punter: 20 * DANCE_BEAT, sitPunter: 20 * DANCE_BEAT };
 // The lists that keep the beat: their slots start on a bar, not anywhere off the id, and play off the music's beat when
 // there's music (gl/room-people.js danceTime)
 export const ACTOR_ON_BEAT = new Set(['pole', 'floorwork', 'poleHot', 'floorHot', 'punter', 'sitPunter']);
@@ -4676,11 +4677,56 @@ function armsOver(pose, arms) {
     for (const b of ARM_OWN[side]) { const i = B[b] * 3; for (let j = 0; j < 3; j++) pose.r[i + j] += (A.r[i + j] - pose.r[i + j]) * k; }
   }
 }
+// COMIC TIMING (`opt.toon`, motion-style.js): the cartoon animation filter's difference for a clip, the upper body's
+// turns less their Gaussian-smoothed selves, sampled TOON_N times round the clip once and kept. A loop wraps round its
+// ends and a one-way clip (`k`) holds them. A difference over half a radian is an angle wrapping, not a move, and
+// is dropped.
+const TOON_BONES = ['spine', 'chest', 'neck', 'head', 'uarmL', 'farmL', 'handL', 'uarmR', 'farmR', 'handR'];
+const TOON_N = 64, _toon = new Map();
+function toonTable(clip, sigmaS) {
+  const key = clip.name + '|' + sigmaS;
+  let T = _toon.get(key);
+  if (T) return T;
+  const at = TOON_BONES.flatMap((b) => (Number.isFinite(B[b]) ? [B[b] * 3, B[b] * 3 + 1, B[b] * 3 + 2] : []));
+  const nc = at.length, raw = new Float64Array(TOON_N * nc), res = new Float64Array(TOON_N * nc);
+  for (let i = 0; i < TOON_N; i++) {
+    const P = clip.fn(clip.k ? i / (TOON_N - 1) : i / TOON_N);
+    for (let j = 0; j < nc; j++) raw[i * nc + j] = P.r[at[j]];
+  }
+  const sig = Math.max(0.3, (sigmaS / Math.max(0.2, clip.dur || 2)) * TOON_N), rad = Math.min(16, Math.ceil(sig * 3));
+  const w = []; let ws = 0;
+  for (let d = -rad; d <= rad; d++) { const v = Math.exp(-(d * d) / (2 * sig * sig)); w.push(v); ws += v; }
+  for (let i = 0; i < TOON_N; i++) {
+    for (let j = 0; j < nc; j++) {
+      let s = 0;
+      for (let d = -rad; d <= rad; d++) {
+        let n = i + d;
+        n = clip.k ? Math.max(0, Math.min(TOON_N - 1, n)) : ((n % TOON_N) + TOON_N) % TOON_N;
+        s += raw[n * nc + j] * w[d + rad];
+      }
+      const r = raw[i * nc + j] - s / ws;
+      res[i * nc + j] = Math.abs(r) > 0.5 ? 0 : r;
+    }
+  }
+  T = { at, nc, res };
+  _toon.set(key, T);
+  return T;
+}
+// `toon` ({ k, sigma }) laid on `pose` at `ph`: the clip's own difference there, `k` times.
+function toonOver(pose, clip, ph, toon) {
+  if (!toon || !(toon.k > 0)) return;
+  if (clip.walk) solveRoot(clip);
+  const T = toonTable(clip, toon.sigma || 0.09), f = clip.k ? ph * (TOON_N - 1) : ph * TOON_N;
+  const i0 = Math.floor(f), u = f - i0;
+  const a = clip.k ? Math.min(TOON_N - 1, i0) : i0 % TOON_N, b = clip.k ? Math.min(TOON_N - 1, i0 + 1) : (i0 + 1) % TOON_N;
+  for (let j = 0; j < T.nc; j++) pose.r[T.at[j]] += toon.k * (T.res[a * T.nc + j] + (T.res[b * T.nc + j] - T.res[a * T.nc + j]) * u);
+}
 export function actorSkinAt(name, phase, opt = null) {
   const clip = clipNamed(name);
   if (clip.walk) solveRoot(clip);
   const ph = phaseIn(clip, phase), dir = opt && clip.dirFn && offAhead(opt.dir) ? opt.dir : 0;
   const pose = dir ? clip.dirFn(ph, dir) : clip.fn(ph);
+  toonOver(pose, clip, ph, opt?.toon);
   if (dir) { const sg = dirRoot(clip, dir).surge(ph); pose.root[0] += sg * Math.sin(dir); pose.root[2] += sg * Math.cos(dir); }
   else if (clip.surge) pose.root[2] += clip.surge(ph);
   const tw = opt && Number.isFinite(opt.twist) ? Math.max(-1.6, Math.min(1.6, opt.twist)) : 0;
@@ -4749,7 +4795,7 @@ function mixHips(P, A, Bp, k) {
   P.r[i] = Math.asin(clamp(R[7], -1, 1)); P.r[i + 1] = Math.atan2(-R[6], R[8]); P.r[i + 2] = Math.atan2(-R[1], R[4]);
 }
 export function actorSkinMix(a, pa, b, pb, k, opt = null) {
-  const pose = (name, ph) => { const clip = clipNamed(name); return clip.fn(phaseIn(clip, ph)); };
+  const pose = (name, ph) => { const clip = clipNamed(name), p = phaseIn(clip, ph), P = clip.fn(p); toonOver(P, clip, p, opt?.toon); return P; };
   const A = pose(a, pa), Bp = pose(b, pb), P = newPose();
   for (let i = 0; i < P.r.length; i++) P.r[i] = A.r[i] + (Bp.r[i] - A.r[i]) * k;
   P.root = A.root.map((v, i) => v + (Bp.root[i] - v) * k);

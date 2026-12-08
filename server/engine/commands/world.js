@@ -1451,7 +1451,8 @@ async function cmdTeleport(targetZoneId, player, broadcast) {
   broadcast(targetZoneId, { type:'zone_event', message:`${player.handle} flickers into existence out of nowhere.` }, player.id);
 
   logActivity('admin_cmd', player.handle, null, `teleport → ${targetZoneId}`);
-  return { type:'move', message: await describeZone(targetZone, player), zone: targetZoneId, minimap: getMinimapData(targetZoneId, 8, player) };
+  // `teleport` tells the client's 3D views to play the jump out and in, not a walked step.
+  return { type:'move', teleport: true, message: await describeZone(targetZone, player), zone: targetZoneId, minimap: getMinimapData(targetZoneId, 8, player) };
 }
 
 // The `.admin` command reference. One hand-maintained catalog is the single

@@ -1,0 +1,6 @@
+/* THE GOO LENS (vat-goo-lens.js): the vat's fluid between your eye and the room while you're in it */
+.vgl { position: fixed; inset: 0; z-index: 9005; pointer-events: none; opacity: 0; transition: opacity 0.35s linear; }
+.vgl.vgl-on { opacity: 1; }
+.vgl-tint { position: absolute; inset: 0; backdrop-filter: blur(5px) saturate(1.6) brightness(0.9); -webkit-backdrop-filter: blur(5px) saturate(1.6) brightness(0.9);
+  background: radial-gradient(ellipse at 50% 30%, rgba(120, 240, 90, 0.28), rgba(30, 120, 20, 0.55) 70%, rgba(10, 50, 8, 0.75)); }
+.vgl canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

@@ -137,8 +137,8 @@ While you stay they keep reacting every 7 to 11 s: on the phone ("They're still 
 hands up, backing off, looking for a way out, begging you to go, screaming for help. When you leave they
 calm down ("sags against the wall, still shaking"). **The words drive the body:** every line names
 something client/shared/npc-acts.js reads as an act (`callcops`, `handsup`, `backoff`, `scan`, `plead`,
-`scream`, `startle`, `shaken`), so anybody in a room with the Stage open is seen doing it, in the clips in
-client/game/js/panels/actor-moods.js. A resident the Room Stage is walking round their flat also gets
+`scream`, `startle`, `shaken`), so anybody in a room in GLASS is seen doing it, in the clips in
+client/game/js/panels/actor-moods.js. A resident the room is walking round their flat also gets
 `npc.panic`, so npc-life.js stops them, turns them to you and holds the clip between lines. The burglary
 plugin's alarm sends the same event.
 
@@ -218,7 +218,7 @@ When two or more residents are home, off shift and awake, `home-life.js` hands t
   another topic.
 - **The witness.** A stranger in the flat (`belongsHere` false) is talked about, in front of them.
 
-It shares the engine banter's chitchat format and its `npc.banter.start`/`end` events (the Room Stage turns
+It shares the engine banter's chitchat format and its `npc.banter.start`/`end` events (the room turns
 them to face each other), and holds the zone with `holdBanterZone` so a library thread doesn't start over it.
 
 ### Street banter frames

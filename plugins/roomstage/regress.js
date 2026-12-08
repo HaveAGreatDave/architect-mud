@@ -598,8 +598,7 @@ export default async function regress({ run, check, getPlayer }) {
         const nb = Object.fromEntries((v2.building?.neighbours || []).map((n) => [n.zone, n.spec]));
         check('the rooms either side come with it, placed across a wall from it', Object.keys(nb).length === 2 && nb[H1]?.at?.join() === '0,-4.28' && nb[H3]?.at?.join() === '0,4.28' && nb[H1].face === 0 && nb[H1].floor === 0 && nb[H3].openings?.some((o) => o.to === H2), JSON.stringify(v2.building?.neighbours?.map((n) => [n.zone, n.spec.at, n.spec.face])));
         const nx = Object.fromEntries((v2.building?.neighbours || []).map((n) => [n.zone, n]));
-        check('the room next door comes furnished', nx[H1]?.pieces?.some((x) => x.id === PIECE), JSON.stringify(nx[H1]?.pieces?.map((x) => x.id)));
-        check('and with whoever is in it', nx[H3]?.people?.some((x) => x.id === NB && x.npc), JSON.stringify(nx[H3]?.people));
+        check('the room next door goes as its spec alone, no pieces or people (GLASS has the building)', !!nx[H1]?.spec && !nx[H1].pieces && !nx[H3]?.people, JSON.stringify(Object.keys(nx[H1] || {})));
         check('a room next door is somebody in the middle one\'s business', _test.nextDoor(H2).sort().join() === [H1, H3].sort().join() && _test.nextDoor(H1).join() === H2);
         {
           // a piece laid out by the rules keeps out of a doorway: every rule-placed piece in a room with one
@@ -618,8 +617,6 @@ export default async function regress({ run, check, getPlayer }) {
         let r = await run('room');
         check('room opens the Stage in a building\'s entry', r?.type === 'noop' && _test.viewers.get(H1)?.has(p.id), JSON.stringify(r));
         await new Promise((res) => setTimeout(res, 30));
-        const ahead = sent.find((m) => m.type === 'room_ahead'), a2 = ahead?.rooms?.find((x) => x.zone === H2);
-        const seen2 = sent.find((m) => m.type === 'room_view' && m.zone === H1)?.building?.neighbours?.find((x) => x.zone === H2);
         // the room button on a desktop is the way into the 3-D world (`room world`): the street view at the building's door
         // first (plugins/freelook answers roomstage.worldin), then the room's view, flagged for the street view to take it
         {
@@ -642,15 +639,8 @@ export default async function regress({ run, check, getPlayer }) {
         await walkTo('north', H2);
         await new Promise((res) => setTimeout(res, 30));
         const next = sent.find((m) => m.type === 'room_view');
-        // what was sent ahead is what the crossing sends, or the client bakes a room nobody asks for (room-stage.js)
-        {
-          const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), far = (v) => (v || []).find((x) => x.zone === H3), near = (v) => (v || []).find((x) => x.zone === H1);
-          check('the next room is sent ahead of the doorway, after the room itself', ahead?.zone === H1 && ahead.rooms.length === 1 && !!a2, JSON.stringify(ahead)?.slice(0, 300));
-          check('and is the room the crossing then sends: its spec, and the rooms past it with their pieces and people', !!next && same(a2?.spec, next.spec) && same(far(a2?.neighbours), far(next.building?.neighbours)) && same(near(a2?.neighbours)?.spec, near(next.building?.neighbours)?.spec), JSON.stringify([a2?.spec, next?.spec])?.slice(0, 400));
-          check('without the room you are in, which the client has', near(a2?.neighbours) && !near(a2.neighbours).pieces && !near(a2.neighbours).people, JSON.stringify(near(a2?.neighbours))?.slice(0, 200));
-          check('and its own pieces are the ones it had as the room next door', !!seen2 && same(seen2.pieces, next?.pieces), JSON.stringify([seen2?.pieces, next?.pieces])?.slice(0, 300));
-          check('the crossing sends the rooms past the next one in turn', sent.some((m) => m.type === 'room_ahead' && m.zone === H2 && m.rooms.length === 2), JSON.stringify(sent.map((m) => [m.type, m.zone])));
-        }
+        // nothing is sent ahead: GLASS loads a building's rooms itself (room_ahead was the Room Stage's, gone 2026-12-08)
+        check('no room is sent ahead of the doorway', !sent.some((m) => m.type === 'room_ahead'));
         check('walking through the doorway moves you into the next room', p.current_zone === H2, p.current_zone);
         check('and the Stage stays open there, standing you in the doorway you came through', _test.viewers.get(H2)?.has(p.id) && !_test.viewers.get(H1)?.has(p.id) && next?.zone === H2 && next.via === H1 && !sent.some((m) => m.type === 'room_close'), JSON.stringify(sent.map((m) => [m.type, m.zone, m.via])));
         shut = true; sent.length = 0;
@@ -851,20 +841,6 @@ export default async function regress({ run, check, getPlayer }) {
       check('room_outlook carries the fields flights go between', Array.isArray(full?.fields) && full.fields.length > 0 && full.fields.every((f) => f.id && Number.isFinite(f.gx) && typeof f.pad === 'boolean'), JSON.stringify(full?.fields)?.slice(0, 160));
       check('room_outlook carries who is flying', Array.isArray(full?.contacts));
 
-      // the sky: nothing to nobody, and to a viewer every sixth beat at the latest
-      const heard = [], realSend = globalThis.__roomSkySink, wasOpen = [..._test.viewers];
-      globalThis.__roomSkySink = (id, m) => heard.push([id, m]);
-      _test.viewers.clear();
-      _test.skyTick();
-      check('with no room open the sky tick sends nothing', heard.length === 0);
-      _test.viewers.set(APT, new Set([p.id]));
-      for (let i = 0; i < 6; i++) _test.skyTick();
-      const sky = heard.map(([, m]) => m).find((m) => m.weather !== undefined);
-      check('a viewer is told the weather within six beats', sky?.type === 'room_sky' && sky.zone === APT && 'wind' in sky && 'here' in sky && Array.isArray(sky.contacts), JSON.stringify(heard.slice(0, 2)).slice(0, 200));
-      check('nobody is told it twice in six beats when nobody is flying', heard.filter(([, m]) => m.weather !== undefined).length === 1, String(heard.length));
-      _test.viewers.clear();
-      for (const [z, set] of wasOpen) _test.viewers.set(z, set);
-      globalThis.__roomSkySink = realSend;
 
       Object.assign(world.zones.get(APT), { parent_zone: null, marker: null, exits: {} });
       world.zones.delete(TILE);

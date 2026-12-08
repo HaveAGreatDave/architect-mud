@@ -107,6 +107,34 @@ export function blitLayers(gl, arr, src, sw, sh, rects, from = 0, to = rects.len
   if (scissor) gl.enable(gl.SCISSOR_TEST);
 }
 
+// The mips of layers from..to-1 only, each level blitted LINEAR from the one above it: a 2x2 box, as
+// generateMipmap's. For filling an array a few layers a frame (world.js layerJob), where generateMipmap over
+// every layer on the last call was 0.2 s in one frame. Levels of one texture, so read and draw never meet.
+export function mipLayers(gl, arr, from, to) {
+  if (arr.levels < 2) return;
+  let blitFb = BLIT_FB.get(gl);
+  if (!blitFb) BLIT_FB.set(gl, blitFb = [gl.createFramebuffer(), gl.createFramebuffer()]);
+  const scissor = gl.isEnabled(gl.SCISSOR_TEST);
+  if (scissor) gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, blitFb[0]);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, blitFb[1]);
+  const end = Math.min(to, arr.cap);
+  for (let i = from; i < end; i++) {
+    for (let l = 1, sw = arr.w, sh = arr.h; l < arr.levels; l++) {
+      const dw = Math.max(1, sw >> 1), dh = Math.max(1, sh >> 1);
+      gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr.tex, l - 1, i);
+      gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr.tex, l, i);
+      gl.blitFramebuffer(0, 0, sw, sh, 0, 0, dw, dh, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      sw = dw; sh = dh;
+    }
+  }
+  gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+  gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  if (scissor) gl.enable(gl.SCISSOR_TEST);
+}
+
 // ⚠ Once per batch, never per frame: generateMipmap over a few hundred layers is a stall on ANGLE.
 export function finishLayers(gl, arr) {
   if (arr.levels < 2) return;

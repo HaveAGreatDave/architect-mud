@@ -1,6 +1,6 @@
 /* The foot dock (foot-dock.js): Pack and the tablet, bottom right over the picture, the same two buttons in a room
-   (#room-stage) and on the street (.fl-root on foot). They wear the player's theme at the text game's sizes, as the
-   Room Stage's quiet skin does, so neither view's own chrome restyles them. */
+   and on the street (.fl-root on foot). They wear the player's theme at the text game's sizes, so the view's own
+   chrome doesn't restyle them. */
 .foot-dock {
 	position: absolute; right: 12px; bottom: 10px; z-index: 6; display: flex; gap: 6px; align-items: stretch;
 }

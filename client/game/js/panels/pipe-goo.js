@@ -219,13 +219,15 @@ function draw(S, core, skin, W, lipY, C, now, open) {
   }
   // THE CURL over the lip: the stream rolls out over the bead and hangs down the face of the flange, gathering into a
   // fat tongue over each drip spot that the thread is pulled out of, so the threads grow from the curl, not beside it
-  const NS = 32, CX = 56, cw = hw * 0.95, ROLL = 0.85;
+  const NS = 32, CX = 56, cw = hw, ROLL = 0.85;
   // a soft corner where the roll over the bead turns into the hang, so the gel bends over it instead of kinking
   const sp = (v) => Math.log1p(Math.exp(6 * v)) / 6, HALF = Math.PI / 2;
   const sag = (x) => SPOTS.reduce((m, q) => Math.max(m, Math.exp(-(((x - q) / 0.04) ** 2))), 0);
   const curl = (x, s) => {
-    const th = (s / NS) * Math.PI * ROLL, e = Math.min(1, Math.abs(x) / cw);
-    const y0 = streamY(x, 0, t, C), arrive = lumpAt(x, 0, t), g = sag(x);
+    // the sides stay full right out to the wall and only round off in the last few percent, so the flow out is one
+    // smooth sheet edge to edge instead of thinning into ragged tips at the corners
+    const th = (s / NS) * Math.PI * ROLL, e = Math.min(1, Math.abs(x) / cw) ** 4;
+    const y0 = streamY(x, 0, t, C), arrive = lumpAt(x, 0, t) * (1 - e), g = sag(x);
     const fat = (0.024 + 0.03 * arrive) * (1 - e * e) + 0.045 * g;
     const hang = sp(th - HALF) - sp(-HALF), over = HALF - sp(HALF - th) + sp(-HALF);
     const z = (DRIP_Z * (0.75 + 0.25 * g) + 0.02 * arrive) * Math.sin(over) + fat * Math.sin(th) * (1 - 0.6 * g * hang);

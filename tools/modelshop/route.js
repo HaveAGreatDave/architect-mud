@@ -24,6 +24,7 @@ import { paintWindshield, RENDER_TUNE, setWindshieldProfiler, perfSnapshot } fro
 import { glLastFrame } from '/client/game/js/panels/gl/install.js';
 import { glPassTimer, glPassTimes } from '/client/game/js/panels/gl/context.js';
 import { liteReady } from '/client/game/js/panels/gl/lite.js';
+import { glBakeBudget } from '/client/game/js/panels/gl/world.js';
 import { world, SEATS, rig, gpuClock, pinned } from './districtcost.js';
 import { ROUTES, routeTiles, routeFrames, routePeople } from './routes.js';
 import { FPS_EYE, FOOT_NEAR, FOOT_TUNE } from '/client/game/js/panels/foot-tune.js';
@@ -187,7 +188,10 @@ export async function benchRoute(name, opts = {}) {
   // readback (gl/occ-readback.js, foot-occlusion.md) never does inside one task, since WebGL changes a fence's status
   // only between tasks. The warm pass stays pinned; the timed one runs on the real clock, and takes no GPU timings.
   if (opts.live) {
-    pinned(() => { setWindshieldProfiler(false); for (const v of views) paintWindshield(ID, v); });
+    // `cold: true` skips the warm pass, so a fresh page's first paints (the mesh captures, the surface bakes, the atlas
+    // pack) are timed as they land. `bake: ms` gives the world pass glBakeBudget for the run, as the warmed street sets it.
+    if (!opts.cold) pinned(() => { setWindshieldProfiler(false); for (const v of views) paintWindshield(ID, v); });
+    if (opts.bake) glBakeBudget(opts.bake);
     const cpu = [];
     setWindshieldProfiler(true, { arms: !!opts.arms });
     for (const v of views) {
@@ -202,6 +206,7 @@ export async function benchRoute(name, opts = {}) {
     }
     const snap = perfSnapshot();
     setWindshieldProfiler(false);
+    if (opts.bake) glBakeBudget(0);
     return finish({ clock: null, cpu, snap, passT: null });
   }
   return finish(pinned(() => {

@@ -363,7 +363,7 @@ function setLight() {
 function detectView(first = false) {
   if (!on) return;
   const content = $('#area-content');
-  const optic = !!content?.querySelector('.fl-root, #room-stage');
+  const optic = !!content?.querySelector('.fl-root');
   const wide = root.hasAttribute('data-pane-claimed') || optic || !!content?.querySelector('canvas');
   const opticV = optic ? 'on' : 'off';
   if (root.getAttribute('data-osx-optic') !== opticV) root.setAttribute('data-osx-optic', opticV);

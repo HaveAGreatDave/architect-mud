@@ -1,17 +1,6 @@
 /* THE ARRANGE MODE over the Room Stage (room-arrange.js): the room from above with its walls down, a grid and
    the footprints drawn over it, and the bar along the bottom. */
 
-/* what the walker's Stage shows that isn't wanted from up here: the card, the hints, the hand-held buttons and
-   the view out of the window, which is painted from where you stood */
-#room-stage.rs-arranging .rs-card,
-#room-stage.rs-arranging .rs-hover,
-#room-stage.rs-arranging .rs-tip,
-#room-stage.rs-arranging .foot-dock,
-#room-stage.rs-arranging .rs-firehud,
-#room-stage.rs-arranging .rs-tv,
-#room-stage.rs-arranging .rs-city { display: none !important; }
-#room-stage.rs-arranging .rs-host { background: radial-gradient(ellipse at 50% 45%, #2a3340 0%, #141920 60%, #0b0e12 100%); }
-#room-stage.rs-arranging .rs-arrange { color: var(--accent); border-color: var(--accent); }
 
 .ra-layer { position: absolute; inset: 0; z-index: 30; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ra-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -74,7 +74,7 @@ function doorInView(L, door, cam, w, h) {
   return ahead > -0.5 && Math.abs(Math.atan2(side, Math.max(1e-3, ahead))) < half + 0.5;
 }
 
-/** The ice for one open Stage: `host` is the Stage's .rs-host, which the room's canvas sits in. */
+/** The ice for one room: `host` is the element the room's canvas sits in. */
 export function createRoomRink(host) {
   let view = null, box = null, unview = null, key = '', cuts = null, seat = null, frame = null, dead = false;
 

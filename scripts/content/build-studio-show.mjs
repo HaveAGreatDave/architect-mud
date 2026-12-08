@@ -34,7 +34,10 @@ if (!src || !id || !setId) { console.error('usage: build-studio-show.mjs <file.b
 const compileBsm = new Function(`${rd('client/devpanel/js/bsm-compiler.js')}; return compileBsm;`)();
 const c = compileBsm(rd(src).replace(/\r\n/g, '\n'));
 const errs = [];
-if (c.meta.type !== 'scripted') errs.push(`@type is ${c.meta.type}, expected scripted`);
+// scripted plays as a programme; live is acted by the cast in the studio room its @location names
+const live = c.meta.type === 'live';
+if (!['scripted', 'live'].includes(c.meta.type)) errs.push(`@type is ${c.meta.type}, expected scripted or live`);
+if (live && !c.meta.location) errs.push('@type live needs an @location, the studio room the cast act it in');
 if (c._debug.unknownDirectives.length) errs.push(`unknown directives: ${c._debug.unknownDirectives.join(' | ')}`);
 if (c._debug.unresolvedSpeakers.length) errs.push(`unresolved speakers: ${c._debug.unresolvedSpeakers.map((s) => s.label).join(', ')}`);
 
@@ -96,13 +99,14 @@ if (errs.length) { for (const e of errs) console.error(`x ${src}: ${e}`); proces
 const file = path.join(ROOT, `content/media_broadcasts/${id}.json`);
 const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 const row = {
-  acted: false, category: c.meta.category || 'general', channel_id: old.channel_id || 'ch_7_1782953079593',
-  created_by: 'author', description: old.description || '', enabled: 1, fallback_messages: [], film_meta: null,
-  gameshow_pools: null, id, loop: 1, message_interval: 5, messages: c.messages, morning_pools: null,
+  acted: live, category: c.meta.category || 'general', channel_id: old.channel_id || 'ch_7_1782953079593',
+  created_by: old.created_by || 'author', description: old.description || '', enabled: 1, fallback_messages: [], film_meta: null,
+  gameshow_pools: null, id, loop: live ? 0 : 1, message_interval: 5, messages: c.messages, morning_pools: null,
   name: c.meta.name, news_pools: null, override_duration: c.meta.length || 180, playback_mode: 'scripted',
   sermon_pools: null, sports_pools: null, tags: old.tags || ['comedy', 'episodic', 'studio'], talkshow_pools: null,
   updated_at: String(Math.floor(Date.now() / 1000)), weather_pools: null,
   broadcast_graph: c.broadcastGraph,
+  ...(live ? { location_zone_id: c.meta.location } : {}),
 };
 fs.writeFileSync(file, canonicalJson(row));
 // the title card art rides as a media_graphics ascii row, as the dev panel's importer writes it

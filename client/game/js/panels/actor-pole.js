@@ -305,11 +305,18 @@ export function poleSolver(K) {
       }
       if (!moved) break;
     }
-    for (let pass = 0; pass < 12; pass++) {
+    // The passes can trade one part's depth for another's (bending the waist off takes the chest in, and a hand
+    // coming off the pole lets its arm in), so the pose kept is the best one any pass measured, not the last one.
+    let best = Infinity, bestR = null, bestRoot = null;
+    for (let pass = 0; pass <= 16; pass++) {
       // again each pass: moving the hips can take a hand off the pole, and an arm let be as holding
       // it then stays wherever it was, inside
       hold = holding(P, pole);
       M = measure(P, C, pole, touch);
+      let worst = 0;
+      for (const [part, m] of M) if (!((part === 'armL' && hold.L) || (part === 'armR' && hold.R))) worst = Math.max(worst, limit - m.sd);
+      if (worst < best - 1e-4) { best = worst; bestR = Float64Array.from(P.r); bestRoot = P.root.slice(); }
+      if (pass === 16) break;
       let moved = false;
       // the hips first, since the rest rides on them, then the trunk up, then the limbs
       for (const part of POLE_PARTS) {
@@ -325,6 +332,7 @@ export function poleSolver(K) {
       }
       if (!moved) return check ? M : null;
     }
+    if (bestR) { P.r.set(bestR); P.root[0] = bestRoot[0]; P.root[1] = bestRoot[1]; P.root[2] = bestRoot[2]; }
     return check ? measure(P, C, pole, touch) : null;
   }
 

@@ -100,7 +100,7 @@ keys, on the false wall's wing at switch height, or standing on the worktop's en
 is put there, so the hover ("Use the keypad"), the click and the drawing agree. It's at the left end to
 somebody facing the bar. Everyone sees the panel, because a control on a fancy bar gives nothing away;
 only a viewer the room tells about the keypad (`msg.keypad`: the owner, or anyone in unowned space) also
-gets a warm ring pulsing on it within a few steps (`padCue` in `room-stage.js`) and, the first time on
+gets a warm ring pulsing on it within a few steps (freelook-view.js `owPadTick`) and, the first time on
 that device, a line saying where it is.
 
 ## What's private and what isn't

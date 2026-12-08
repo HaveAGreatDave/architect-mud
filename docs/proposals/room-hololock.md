@@ -2,7 +2,7 @@
 
 **Status: built.**
 
-A locked door in the Room Stage is a door you can see, with a hologram beside it that offers Unlock and Hack. Before this, a building's doorway was always an open hole: you walked into a locked one, waited 1.8 s and read "The door won't let you through."
+A locked door in a room is a door you can see, with a hologram beside it that offers Unlock and Hack. Before this, a building's doorway was always an open hole: you walked into a locked one, waited 1.8 s and read "The door won't let you through."
 
 ## What you see
 
@@ -36,7 +36,7 @@ It's the same lock. [hololock.js](../../client/game/js/panels/hololock.js) has a
 
 ## How it's built
 
-**Server** ([plugins/roomstage/index.js](../../plugins/roomstage/index.js)). `locksOf` reads each doorway the Stage cuts, finds its door (`doorOnLink`, or `frontDoorOf` for a street door) and, where the door has a lock tag, sends:
+**Server** ([plugins/roomstage/index.js](../../plugins/roomstage/index.js)). `locksOf` reads each doorway the room's plan cuts, finds its door (`doorOnLink`, or `frontDoorOf` for a street door) and, where the door has a lock tag, sends:
 
 | Field | Meaning |
 |---|---|
@@ -56,7 +56,7 @@ They ride on `room_view` as `locks`, and go again as `room_locks` when one chang
 
 The hologram is a page, not a texture. Each frame the renderer projects the card's four corners and `quadMatrix` turns them into a `matrix3d`, so the words stay sharp and the buttons are real buttons. The picture's depth can't hide a page, so `draw` hides it by hand: from behind its own plane (`face` on the panel), by any wall on the plan between the eye and its door (`roomSees`), and by furniture or a person across the line to any corner (`piecesBlock`, `peopleBlock`).
 
-**In GLASS** (one-world, `freelook-view.js owLockTick`, and the environment panel's `owEnvctlTick`) the eye is the camera the frame was drawn with (`st.drawnCam`, read by `owCardEye`), not where you stand: with the V camera backed up behind you, a card on the far side of the wall it stood against was tested from your head and showed through. The room's people are passed as the bodies, so they hide a card as they do on the Stage, and nothing is drawn while you arrange from above or the Pack's camera is up. `draw` takes the wall test from the eye (`L.local(eye)`) before the `at` it was given, which on the Stage is the same spot. (2026-12-05)
+**In GLASS** (one-world, `freelook-view.js owLockTick`, and the environment panel's `owEnvctlTick`) the eye is the camera the frame was drawn with (`st.drawnCam`, read by `owCardEye`), not where you stand: with the V camera backed up behind you, a card on the far side of the wall it stood against was tested from your head and showed through. The room's people are passed as the bodies, so they hide a card as they did on the Stage, and nothing is drawn while you arrange from above or the Pack's camera is up. `draw` takes the wall test from the eye (`L.local(eye)`) before the `at` it was given, which on the Stage was the same spot. (2026-12-05)
 
 **At a street door** the same lines come up on the street: [street-doors.md](../reference/street-doors.md#locked-doors).
 

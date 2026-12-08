@@ -1,6 +1,8 @@
 # The Building Stage: walk a whole building, out to the street
 
-> **Status: steps 1 to 5 built (the graph, the floor plan, their gate, walking through a doorway, the next room drawn furnished, with its people, lift cars with a 3D button panel, sliding doors and a ride you feel, flats on corridors with their en-suites in the plan, room finishes, the street door out to GLASS on foot and back with the street warmed ahead, automatic glass street doors, the view out placed in the world, and stairs between floors, walked up and down); portal culling and authoring are design.** It extends the [Room Stage](room-stage.md) from one
+> **Status: retired as a view on 2026-12-08.** The building's plan, graph and gate (building-graph.js, `scripts/content/building-stage.mjs`) are what GLASS walks every building's rooms by, but the game no longer opens the Stage over them ([one-world-interiors.md](one-world-interiors.md)). What follows is the Building Stage as it was built.
+>
+> Earlier status: steps 1 to 5 built (the graph, the floor plan, their gate, walking through a doorway, the next room drawn furnished, with its people, lift cars with a 3D button panel, sliding doors and a ride you feel, flats on corridors with their en-suites in the plan, room finishes, the street door out to GLASS on foot and back with the street warmed ahead, automatic glass street doors, the view out placed in the world, and stairs between floors, walked up and down); portal culling and authoring are design.** It extends the [Room Stage](room-stage.md) from one
 > room to every room of a building, and joins the building's front door to the street in GLASS.
 > Where it disagrees with [plugins/roomstage/README.md](../../plugins/roomstage/README.md), the
 > README wins.
@@ -256,7 +258,7 @@ crossing test all read it, so a doorway is cut exactly where you can walk. Each 
 a strip through the wall and 0.6 m past it. `openingCrossed` says which doorway a spot has gone
 through, and `openingInside` where you stand just inside one, facing into the room.
 
-**Client** ([room-stage.js](../../client/game/js/panels/room-stage.js),
+**Client** (`room-stage.js` (deleted 2026-12-08),
 [gl/room-mesh.js](../../client/game/js/panels/gl/room-mesh.js)). The mesh cuts each doorway, lines
 it, and puts a short dim passage past it so the hole doesn't open on the street the window shows. A
 doorway over the flat's own drawn door takes its place. Stepping through sends `move <dir>` once. The
@@ -398,7 +400,7 @@ time its look is seen. Lift to a hall with three flats was 170 to 200 ms, and th
 
 Now that work is done before you reach the door.
 
-- **Kept meshes** ([room-stage.js](../../client/game/js/panels/room-stage.js) `bakedMesh`). A room's mesh is kept
+- **Kept meshes** (`room-stage.js` (deleted 2026-12-08) `bakedMesh`). A room's mesh is kept
   under everything it was built from: the spec, the pieces, the seed and the options. `reshell` and `roomMesh` ask
   for one and only build on a miss, so a piece that moved since costs one build and never draws a stale room. The
   kept mesh is never handed to `withShells`, which adds into the batches it's given; `roomMesh` copies it first.
@@ -409,6 +411,7 @@ Now that work is done before you reach the door.
   spec and pieces and posts back only the fields in `MESH_FIELDS`, cut to length; the reply goes into the same kept
   meshes. A room asked for before its reply lands is built on the main thread as any miss is. A new field the Stage
   reads off a mesh goes in `MESH_FIELDS`, or a room baked ahead arrives without it.
+(2026-12-08: the game no longer opens the Room Stage, and the server no longer sends `room_ahead` or `room_sky`; what follows is how the Stage did it, kept for the Room Lab.)
 - **`room_ahead`** (plugins/roomstage `aheadPayload`). After every `room_view` in a building the server sends, for
   each room one doorway away, what that room's own `room_view` would carry: its spec and the rooms round it with
   their pieces and people. It calls `viewPayload` for it with `stamp: false`, so nothing is written, and what's

@@ -38,11 +38,11 @@ Lighting was already wired: the zone has its power zone, its light and its junct
 
 ## Phase 3: slot machines in 3D (built)
 
-- **Each machine is its own target.** `spin widow 50` plays the Widow Maker; a machine's furniture id works too, and so does the pull-again link. Bare `spin` plays the machine you last played in the room. The card on the Room Stage offers Spin (the machine's default bet), Spin ₵25 and Spin ₵100.
+- **Each machine is its own target.** `spin widow 50` plays the Widow Maker; a machine's furniture id works too, and so does the pull-again link. Bare `spin` plays the machine you last played in the room. The machine's card offers Spin (the machine's default bet), Spin ₵25 and Spin ₵100.
 - **The server decides, the picture follows.** `plugins/slots` keeps each machine's last pull in RAM (its reels, a count and the server's time) and answers `room.boards` with it, and each pull emits `room.boardChanged`. That's the seam the poker felt and the chess boards already use, so `room_view` carries the last pull and `room_board` carries each new one.
-- **The reels** are `client/game/js/panels/gl/room-slots.js`, posed into the Stage's props layer each frame beside the poker felt. Each reel blurs, slows and stops in turn (0.9, 1.35 and 1.8 s after the pull) on the server's symbol, the pay line lights when the pull paid, and a jackpot flashes the topper for twelve seconds. A pull the room hears of more than 2.5 s late shows already stopped. Its window numbers (`REEL`) copy the cabinet's in `room-stadium.js`, so move them together.
+- **The reels** are `client/game/js/panels/gl/room-slots.js`, posed into the room each frame beside the poker felt. Each reel blurs, slows and stops in turn (0.9, 1.35 and 1.8 s after the pull) on the server's symbol, the pay line lights when the pull paid, and a jackpot flashes the topper for twelve seconds. A pull the room hears of more than 2.5 s late shows already stopped. Its window numbers (`REEL`) copy the cabinet's in `room-stadium.js`, so move them together.
 
-Payouts are unchanged. A room walked in GLASS (one-world) draws neither the poker felt nor the reels; both are the Room Stage's.
+Payouts are unchanged. A room walked in GLASS draws both the poker felt and the reels (freelook-view.js `pokerExtra` and `slotExtra`).
 
 ## Phase 4: poker in 3D (built)
 
@@ -51,5 +51,5 @@ This was already built: `gl/room-poker.js` draws a hand of hold'em on any `poker
 ## Phase 5: the book in 3D (built)
 
 - **The board.** `furn_casino_book` carries `flags.book_window`, and `plugins/bookie` answers `room.boards` for it: each game on the air, both prices and records, and whether the book's open. With no bookie in, it's empty. The plugin fires `room.boardChanged` when a price lands, when a book shuts and when a game ends.
-- **The slate.** `bookBoard` in `gl/room-stadium.js` chalks it over the window in a brass frame: THE BOOK across its head, then up to four games as each side's club and price. A shut book is struck through, and the slate reads NOTHING ON or BACK SOON when there's no game or no bookie. It's in the room's mesh, and the Stage rebuilds it on each change, a few times a game.
+- **The slate.** `bookBoard` in `gl/room-stadium.js` chalks it over the window in a brass frame: THE BOOK across its head, then up to four games as each side's club and price. A shut book is struck through, and the slate reads NOTHING ON or BACK SOON when there's no game or no bookie. It's in the room's mesh, and the room rebuilds it on each change, a few times a game.
 - **The slips.** The window's card (`client/shared/room-acts.js`) offers Odds, then a ₵50 slip on each side of each open game (`punt 50 <team>`), then Slips. The price on the slip is the one `punt` reads when it writes it, so nothing in the picture decides a bet.

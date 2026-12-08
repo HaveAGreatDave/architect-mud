@@ -303,7 +303,11 @@ function buildingRooms(zoneId) {
     rooms.push({ zone: id, name: plans.zones.get(id)?.name || id, spec, rows: rows[id] || [], frame: frameAt(R.floor) });
   }
   // the entry room's street door, as plugins/roomstage reads it for the street (client/shared/street-door.js)
-  return { tile: { x: t.grid_x, y: t.grid_y }, rooms, street_door: plans.zones.get(bld.b.entry)?.flags?.room?.street_door || null };
+  // and the door as plugins/roomstage streetDoorsNear lists it for the street view on foot, which places the rooms behind it
+  const sd = plans.zones.get(bld.b.entry)?.flags?.room?.street_door || null, edge = String(t.flags?.entrance || '').toLowerCase();
+  const front = (rooms.find((r) => r.zone === bld.b.entry)?.spec.openings || []).find((o) => o.kind === 'front');
+  const door = front && LAB_BEARING[edge] !== undefined ? { gx: t.grid_x, gy: t.grid_y, edge, w: +Math.abs(front.b - front.a).toFixed(2), kind: front.slide ? (front.swing ? 'swing' : 'sliding') : 'plain', slide: !!front.slide, ...(front.swing ? { swing: true } : {}) } : null;
+  return { tile: { x: t.grid_x, y: t.grid_y }, rooms, street_door: sd, door, facade: t.id };
 }
 // Every zone and map in content/, read once (17,000 files, a few seconds) the first time a room on a
 // building is asked for. Restart the Modelshop to see an edited building.

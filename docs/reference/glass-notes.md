@@ -4,6 +4,7 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 
 ## Contents
 
+- [Rooms in GLASS](#rooms-in-glass)
 - [Big screen and seat layout](#big-screen-and-seat-layout)
 - [Free camera standing mode](#free-camera-standing-mode)
 - [Standing camera (`freecam.js` `stand` mode)](#standing-camera-freecamjs-stand-mode)
@@ -167,6 +168,27 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [Wall wash switched off](#wall-wash-switched-off)
 - [Light slot fades](#light-slot-fades)
 - [No emission channel](#no-emission-channel)
+
+## Rooms in GLASS
+
+Since 2026-12-08 GLASS is the only renderer for rooms. Every room you walk into is drawn inside GLASS's own scene, in the city, with the street and the other buildings past its windows. The Room Stage, which drew a room on a canvas of its own, was deleted that day. The plan behind this is [one-world-interiors.md](../proposals/one-world-interiors.md); this section is how it works now.
+
+**Who gets it.** Only the `visual` display rung has 3-D. On `textgames` and `log` a room is text, and the roomstage plugin refuses its 3-D verbs ([systems-display-mode.md](../systems-display-mode.md)). A room GLASS can't take (not on a building's walk, no WebGL2, outside the view's window) also stays as text: dispatch.js sends `room close` and the log carries the room.
+
+**How a room gets there.**
+
+1. On foot, `plugins/freelook` sends the rooms of the buildings near you with the street (`interiors` on `freelook_open`, `INTERIOR_R` tiles round you and `INTERIOR_AHEAD` the way you're walking), laid out by the roomstage plugin's `buildingRoomsNear`. A tall building comes a band of floors at a time.
+2. freelook-view.js keeps them (`keepInteriors`) and places each room behind its building's street door: the doorway is measured off the GLASS model (`doorShift`), and `interiorRoomsOf` in room-interiors.js gives each room its matrix into the tile (`roomToGlass`). A ship's rooms are placed on her every frame instead (`placeOnVessel`).
+3. glass/interiors-near.js picks which rooms are drawn whole, which as a lit box, and which not at all, by distance (`pickInteriors`). The meshes are built in a worker (room-mesh-pool.js) from the same `buildRoom` (gl/room-mesh.js) the room's plan feeds, and gl/interiors.js draws them in the world pass.
+4. When the server puts you in a room it sends `room_view`, and dispatch.js hands it to `freelookTakeRoom`. GLASS stands you in the room, cuts your storey out of the building's model (`insideCut`) and starts the room's own pieces: its people, card, locks, lift, sound, plumbing and the rest. If GLASS can't take it straight away, dispatch asks again with `room world`; if it still can't, the room is text.
+
+**Moving about.** Walking through a doorway inside a building is the ordinary `move <dir>`, and the server answers with the next `room_view`. The room messages (`room_people`, `room_locks`, `room_glass`, `room_plumbing`, `room_here`, `room_tickets`, `room_sheets`, `room_vehicles`, `elevator_ride` and so on) each go to a `freelook*` function. Every one is proxied in lazy-views.js, or `imports:smoke` fails.
+
+**What's shared and what isn't.** The plan (client/shared/room-layout.js, building-graph.js), the mesh (gl/room-mesh.js) and the `room-*.js` and `gl/room-*.js` pieces are ROOM's, and GLASS draws with them. gl/room.js, the Stage's old renderer, stays for the kitchen, chem and sequence views and the Modelshop's labs. glass/outlook.js paints the city from high floors (below).
+
+**The city from a high floor.** Above 12 m of eye height (`OW_PANO_MIN_M`) the city through the glass isn't drawn live: glass/outlook.js paints it six times on its own thread (glass/outlook-worker.js), the room's front, right, back, left, down and up, and gl/pano.js draws those faces behind the room, each corrected for the step you've taken since it was painted. `owPanoFrame` tells it where you're looking, so the faces you look through are repainted first. Lower down a pavement a few metres off can't be a picture, so GLASS draws the real city. It was the Room Stage's window view until 2026-12-08, and moved under glass/ then.
+
+**Trying a room.** The Room Lab on the Modelshop (`/room-lab.html?zone=…`) walks any room in `content/` in GLASS with no server, and `__interiors({ zone })` on the Modelshop's front page draws a building's rooms as a still. `npm run oneworld:coverage` counts the rooms GLASS takes, and `scripts/client/interiors-smoke.mjs` holds the sums and the wiring.
 
 ## Big screen and seat layout
 

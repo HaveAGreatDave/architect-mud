@@ -1428,7 +1428,7 @@ async function beginArrival(player) {
   // (`attendantgreet`) when his examination's over, and the interface tour isn't offered, since that interface is
   // another one. A fallback greets anybody whose client never asks.
   if (!textMinigamesSync(player)) {
-    introLater(player.id, () => { const p = getLivePlayer(player.id) || player; attendantGreet(p); }, GREET_FALLBACK_MS);
+    armGreetFallback(player);
     return;
   }
   if (!(await isSet(player, F_TOUR_ASKED))) {
@@ -1489,7 +1489,29 @@ function attendantGreet(player) {
     setBeacons(p, [B_TERMINAL]);
   }, GREET_DONE_MS);
 }
-async function cmdAttendantGreet(args, _raw, player) { attendantGreet(getLivePlayer(player.id) || player); return null; }
+// The fallback never greets a player still on the cold open's gate (the RESIDENT REINSTATEMENT card): the client
+// says `attendantgreet hold` when the gate goes up and `attendantgreet go` when it's left, and `go` arms it afresh.
+function armGreetFallback(player) {
+  const p = getLivePlayer(player.id) || player;
+  if (p._greetFallback) clearTimeout(p._greetFallback);
+  p._greetFallback = introLater(p.id, () => {
+    const q = getLivePlayer(p.id) || p;
+    q._greetFallback = null;
+    if (!q._introGated) attendantGreet(q);
+  }, GREET_FALLBACK_MS);
+}
+async function cmdAttendantGreet(args, _raw, player) {
+  const p = getLivePlayer(player.id) || player;
+  const a = String(args || '').trim().toLowerCase();
+  if (a === 'hold') { p._introGated = true; return null; }
+  if (a === 'go') {
+    p._introGated = false;
+    if (!p._prologueGreeted && templateOf(p.current_zone) === Z_INBETWEEN) armGreetFallback(p);
+    return null;
+  }
+  attendantGreet(p);
+  return null;
+}
 
 // The arrival prose itself. Split out of beginArrival so the tour can gate it,
 // and claimed in memory (not a flag) because several callers race for it: the
@@ -1583,7 +1605,9 @@ const ROOM_TALK = {
 // steps in, so on the visual rung his lines wait for the client to say he's printing (`escortin`, freelook-view.js
 // owReprintGo). Before that he isn't there, so nothing is said in his voice. RAM only.
 const ESCORT_WAIT = new Map();   // player id -> { zone, key }
-const escortAppears = (live, zone) => !getZone(zone)?.flags?.room?.escort?.near || textMinigamesSync(live) || templateOf(live._escortIn) === templateOf(zone);
+// (every room on the visual rung waits, not just `near` ones: the room is built with its glints before he's printed,
+// and a timer from entering had him talking over the build, David 2026-12-08)
+const escortAppears = (live, zone) => textMinigamesSync(live) || templateOf(live._escortIn) === templateOf(zone);
 function escortTalk(actor, zone, key) {
   zone = templateOf(zone);   // zone.entered gives the player's own instance; every check below is on the template
   if (!escortAppears(actor, zone)) {
@@ -1758,6 +1782,9 @@ const PIPE_LANDED_MS = 7400;   // client/game/js/panels/room-vatcycle.js VAT_CYC
 // THE GANTRY'S HELLO. A first clone's vat cycle stops for GANTRY_HOLD_MS with the gantry swung out in front of the glass
 // (room-vatcycle.js atOf, HOLD_AT), so you meet it before it dresses you. It's a servant, glad of the work.
 const GANTRY_HOLD_MS = 9000, GANTRY_HOLD_AT = 11300;   // VAT_CYCLE.drained + 300
+// THE SOAK. After the slide the vat's clock also stops at VAT_SOAK_AT for VAT_SOAK_MS with the vat still full, so you
+// hang in the goo looking out through it before the drain (room-vatcycle.js atOf, SOAK_AT; vat-goo-lens.js draws it).
+const VAT_SOAK_MS = 3600, VAT_SOAK_AT = 9000;
 // NIGEL (New-Issue Garment Equipping Liaison) is the gantry's name. It speaks with a British accent and never spells
 // the acronym out to the player.
 const GANTRY_HELLO = [
@@ -1770,7 +1797,8 @@ const gantrySays = (player, line) => sendToPlayer(player.id, npcSay('NIGEL', lin
 function wakeInVat(actor, skip = 0) {
   {
     const hold = skip > 0 ? GANTRY_HOLD_MS : 0;   // only after the slide: the text rungs wake at once, as ever
-    const at = (ms) => Math.max(0, ms - skip);
+    const soak = skip > 0 ? VAT_SOAK_MS : 0;
+    const at = (ms) => Math.max(0, ms - skip) + (ms > VAT_SOAK_AT ? soak : 0);
     const say = (ms, line) => introLater(actor.id, () => { const live = getLivePlayer(actor.id); if (live) gantrySays(live, line); }, ms);
     if (hold) {
       for (const [ms, line] of GANTRY_HELLO) say(at(GANTRY_HOLD_AT) + ms, line);
@@ -1778,11 +1806,11 @@ function wakeInVat(actor, skip = 0) {
       say(at(16600) + hold - 900, `"Off you go, then. Do come back and see me. Well, try not to. But if you do, I'll be right here."`);
     }
     out(actor, `<span class="clone-vat-message">You wake. There's a floor now, cold and real, and a body on it that's yours, and it already aches. The vat behind you hisses shut. The between is gone. Somewhere far above, an algorithm notes that its very large number is, once again, correct.</span>`);
-    firstClothing(actor, skip, hold);
+    firstClothing(actor, skip, hold, soak);
     // the room's picture of it, as any respawn has it (plugins/roomstage on vat.emerging): down a tube into a release
     // vat with the camera in it, dressed by the gantry, stood out of its front. firstClothing's words run on the same
     // clock (gameLoop.js VAT_ASSIMILATE_MS, VAT_DRESS_MS).
-    emit('vat.emerging', { actor, zone: actor.current_zone, t0: Date.now() - skip, hold });
+    emit('vat.emerging', { actor, zone: actor.current_zone, t0: Date.now() - skip, hold, soak });
     // the wake's music (plugins/audio plays whatever the 'prologue.woke' route names)
     emit('prologue.woke', { actor });
   }
@@ -1792,9 +1820,9 @@ function wakeInVat(actor, skip = 0) {
 // robot beats a respawn gets (see scheduleVatEmergence in gameLoop.js) — but the
 // very first clone is on the house, so no cloning bill prints. Timings mirror the
 // respawn sequence so the two feel like the same machine.
-function firstClothing(actor, skip = 0, hold = 0) {
-  // past the gantry's hello the picture runs `hold` late (wakeInVat), and the words with it
-  const at = (ms) => Math.max(0, ms - skip) + (ms > GANTRY_HOLD_AT ? hold : 0);
+function firstClothing(actor, skip = 0, hold = 0, soak = 0) {
+  // past the soak and the gantry's hello the picture runs late by each (wakeInVat), and the words with it
+  const at = (ms) => Math.max(0, ms - skip) + (ms > VAT_SOAK_AT ? soak : 0) + (ms > GANTRY_HOLD_AT ? hold : 0);
   // The one thing the copy MUST keep in step with the original: the naked window.
   // A first clone is bare from the moment it hits the floor until the gantry
   // dresses it, and the surveillance scan runs on its own tick — so without this

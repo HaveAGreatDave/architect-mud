@@ -22,10 +22,51 @@
       "balcony": false,
       "d": 6,
       "decor": {
-        "rug": false
+        "edgelight": {
+          "hex": "#ff5f7a"
+        },
+        "fins": {
+          "gap": 1,
+          "glow": "#ff5f7a",
+          "on": [
+            "back",
+            "front"
+          ]
+        },
+        "holos": [
+          {
+            "at": [
+              -3.4,
+              4.4
+            ],
+            "show": "bars",
+            "r": 0.4,
+            "hex": "#ff7a95"
+          }
+        ],
+        "rug": false,
+        "strips": [
+          {
+            "at": [
+              -2.8,
+              3
+            ],
+            "len": 3.2,
+            "along": "u"
+          },
+          {
+            "at": [
+              2.8,
+              3
+            ],
+            "len": 3.2,
+            "along": "u"
+          }
+        ]
       },
       "face": 0,
       "finish": "plain",
+      "ground": "rubber",
       "h": 3,
       "hull": {
         "sides": [

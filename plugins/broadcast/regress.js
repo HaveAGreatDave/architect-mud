@@ -5934,10 +5934,14 @@ export default async function regress({ check, run, getPlayer }) {
     sets.set('s_room2', doc({ kind: 'set', id: 's_room2', zone: 'zone_r', uses: ['default'] }));
     check('room set: where two claim a room, the default', roomSet(sets, 'zone_r')?.id === 's_room2');
     sets.delete('s_room2');
-    // Sound Stage B is Neil's basement, and his show is staged there
+    // Sound Stage B is a bare floor between shows, and each show dresses it with its own set: Neil's
+    // is the basement, staged there by the broadcast it lists (the room shows it while he's on air)
     {
       const real = new Map([...(_test.graphicsCache?.entries?.() || [])]);
-      if (real.size) check("room set: KSAB-TV's Sound Stage B is Neil's basement", roomSet(real, 'zone_ksab7_stage_b')?.id === 'set_neil_basement');
+      if (real.size) {
+        check("room set: KSAB-TV's Sound Stage B is bare between shows", roomSet(real, 'zone_ksab7_stage_b')?.id === 'set_ksab7_stage_b');
+        check("stage set: Neil's show dresses Sound Stage B as his basement", stageSet(real, { broadcast: 'bc_1783047001982', zone: 'zone_ksab7_stage_b' })?.id === 'set_neil_basement');
+      }
     }
 
     // The TV's answer for a text channel: a set to play it on, whoever's in it, and nothing for a game.

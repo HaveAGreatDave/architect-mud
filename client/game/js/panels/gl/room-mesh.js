@@ -1958,13 +1958,13 @@ function drawBalcony(K, { hu, H, T, DH, fine, trim, top, out, holes = [] }) {
     : wrap ? [[[u0, vO], [u1, vO]], [[u1, vO], [u1, vB]], [[u1, vB], [u0, vB]], [[u0, vB], [u0, vO]]] : [[[u0, vO], [u1, vO]], [[u0, vO], [u0, -T]], [[u1, vO], [u1, -T]]];
   for (const [a, b] of run) {
     if (fine) {
-      // THE PREMIUM RAIL: a pane of blue glass in a gold shoe, under a flat gold cap. The pane bends what's behind it
+      // THE PREMIUM RAIL: a pane of clear glass (white tint: the bending is enough to show it's there) in a gold shoe, under a flat gold cap. The pane bends what's behind it
       // (gl/room-bent.js, the vats' trick), so it's recorded on the mesh rather than drawn in the blended glass
       const G = '#c9a24a';
       rod([a[0], a[1], RH + 0.02], [b[0], b[1], RH + 0.02], 0.03, G, 1.15, METAL);
       rod([a[0], a[1], 0.035], [b[0], b[1], 0.035], 0.022, G, 1.0, METAL);
       const W = (p, y) => L.world(p[0], p[1], y), A = W(a, 0.05), Bp = W(b, 0.05), dx = Bp[0] - A[0], dz = Bp[2] - A[2], ln = Math.hypot(dx, dz) || 1;
-      K.bent.push({ p: [A, Bp, W(b, RH), W(a, RH)], n: [-dz / ln, 0, dx / ln], tint: [0.5, 0.72, 1.0] });
+      K.bent.push({ p: [A, Bp, W(b, RH), W(a, RH)], n: [-dz / ln, 0, dx / ln], tint: [1, 1, 1] });
       continue;
     }
     rod([a[0], a[1], RH], [b[0], b[1], RH], 0.024, metal, 1, METAL);
@@ -3646,7 +3646,7 @@ function paintPosters(g, N, r) {
 
 // ── the view and the screen ─────────────────────────────────────────────────────────────────────
 // A street out of the window at a fractional hour, for a room with no place in the world and for the
-// moments before GLASS has drawn the real one (panels/room-outlook.js): the sky, the sun or the moon,
+// moments before GLASS has drawn the real one (panels/glass/outlook.js): the sky, the sun or the moon,
 // towers in three rows fading into the haze, their windows lit as the evening comes on.
 export function paintView(doc, hour, seed = 1) {
   const W = 1024, Hh = 512, c = doc.createElement('canvas');

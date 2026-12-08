@@ -14,9 +14,9 @@ Everything is painted in code, so none of it costs egress.
 - The atlas has **no mipmaps**, and every tap is `textureLod(..., 0.0)`. Its tiles share one page, so a lower level would mix neighbours. That's why raising `texRes` isn't the whole answer: a sharper page with no mips shimmers in the distance, and `texRes` 3 already fills 2048×2048 (`atlasfit`).
 - The material page (`glMatPage`) says per texel which of the 21 `MAT_BRDF` families it is (`b` is 1 + the family). That's the hook this plan hangs on: a detail layer can be chosen per texel with no new vertex data.
 
-**Interiors walked in GLASS.** room-interiors.js builds each room with the Stage's own `buildRoom`, then draws every textured material as **its mean colour** (`tintOf`, `meanColour` in gl/interiors.js). The 512 px pictures `paintRoomTexture` paints are reduced to one colour, so a tiled floor, a plank wall and a brick chimney breast in GLASS are flat paint. The Room Stage drew them textured; one-world drew them plainly to land the conversion first. `roomLight` (gl/room-light.js) lights them and has no relief term.
+**Interiors walked in GLASS.** room-interiors.js builds each room with ROOM's `buildRoom` (gl/room-mesh.js), then draws every textured material as **its mean colour** (`tintOf`, `meanColour` in gl/interiors.js). The 512 px pictures `paintRoomTexture` paints are reduced to one colour, so a tiled floor, a plank wall and a brick chimney breast in GLASS are flat paint. The Room Stage drew them textured; one-world drew them plainly to land the conversion first. `roomLight` (gl/room-light.js) lights them and has no relief term.
 
-**Phones** keep the material and surface pages off (`PHONE_TIER`) and walk interiors on the Stage until phase H of the conversion.
+**Phones** keep the material and surface pages off (`PHONE_TIER`) and walked interiors on the Stage until 2026-12-08, when every room moved to GLASS.
 
 ## The answer
 

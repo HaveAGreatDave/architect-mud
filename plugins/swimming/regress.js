@@ -91,6 +91,33 @@ export default async function regress({ run, check, getPlayer }) {
   const r = await run('embark');
   check('embark ashore still answers for aircraft', r?.type === 'emote' && /aircraft/i.test(r.message || ''), r?.message);
 
+  // ── Her swim platform: `swim` off the aft deck, back up the swim ladder ─────────
+  // The aft deck (`flags.swim_off`) goes in like her open deck does; `embark` from the water takes her swim ladder
+  // (`flags.swim_ladder`) into that room only if the move gates would let you walk in, so her guest list holds.
+  {
+    const p = getPlayer(), saved = p.current_zone, aft = getZone(deck?.flags?.swim_ladder);
+    // two moves in a row read to pacing as a walker going too fast (plugins/passage/regress.js does the same)
+    const calm = () => { if (p._moveTimer) clearTimeout(p._moveTimer); p._moveTimer = null; p._moveQueue = []; p._lastMoveAt = 0; p._lastStepAt = 0; p._moveQueueZone = null; };
+    calm();
+    check('the Echelon names a swim ladder into a room of hers', !!aft?.flags?.swim_off, deck?.flags?.swim_ladder);
+    if (aft) {
+    p.current_zone = aft.id;
+    const sw = await run('swim');
+    check('`swim` off her aft deck lands you in the water alongside her', p.current_zone === waterUnder(deck)?.id, `${p.current_zone}: ${sw?.message}`);
+    check('going in says how to get back', /swim ladder/i.test(sw?.message || ''), sw?.message);
+    const again = await run('swim');
+    check('`swim` in the water says the way back aboard', /embark/i.test(again?.message || ''), again?.message);
+    const water = getZone(p.current_zone);
+    const lets = !(await runMoveGates({ player: p, from: water, to: aft, dir: 'up' }));
+    calm();
+    const em = await run('embark');
+    if (lets) check('a guest climbs the swim ladder onto her aft deck', p.current_zone === aft.id, `${p.current_zone}: ${em?.message}`);
+    else check('a stranger is never put up the swim ladder into her rooms', p.current_zone !== aft.id, `${p.current_zone}: ${em?.message}`);
+    }
+    p.current_zone = saved;
+    calm();
+  }
+
   // ── The swimmer roster: who the per-second tick is allowed to look at ───────
   // The tick no longer derives this by walking every logged-in player, so the
   // roster IS the correctness boundary — an id that never gets added is a player

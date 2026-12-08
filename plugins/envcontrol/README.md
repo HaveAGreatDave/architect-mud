@@ -2,7 +2,7 @@
 
 **Purpose**: the control panel a high-end flat has on its wall. It runs the flat's lights, holds
 its temperature, shows the camera over its front door, and puts shutters or blinds over a glass
-wall. You use it on its own glass in the Room Stage, standing at it; pop it out into a window
+wall. You use it on its own glass in the room, standing at it; pop it out into a window
 (docked or full screen) if you'd rather; or type the same verbs. The first one is in Solenne Residence
 30-B. Each of the Embassy's twelve units has one by its door (on the right-hand wall of the lobby end),
 running the blinds in its sash window, with the camera on that floor's landing.
@@ -26,7 +26,7 @@ One OS (`client/game/js/panels/envctl.js`) on two screens:
   touches within 2.6 m. Asleep it shows the time; a touch sends `panel`, and the answer wakes it with the
   welcome. It sleeps again when you walk 4.5 m off or leave it two minutes. ⧉ pops it out.
 - **The window.** The same pages, docked bottom left or full screen. It opens on ⧉, or on `panel` where
-  there's no wall screen to wake (typed away from the Stage).
+  there's no wall screen to wake (typed away from the room).
 
 ## Commands
 - `panel`: the panel's state; the screen wakes on it, says "Welcome, <name>" on screen and aloud (the
@@ -38,7 +38,7 @@ One OS (`client/game/js/panels/envctl.js`) on two screens:
   them, to a level; 0 puts it out and keeps the level for next time. The level is `flags.dim` on the
   light's row, and the engine counts a dimmed light's lumens at that share (`computeZoneLighting`).
   On the screen, Lights is a list to pick from (with more than one light) and a dimmer bar. Dragging
-  it moves the Room Stage's light live (the `envctl:light` window event, which room-stage.js takes for
+  it moves the room's light live in GLASS (the `envctl:light` window event, which freelook-view.js takes for
   the room you're in); letting go sends `dim`.
 - `thermostat <°C>|up|down|off`: hold the flat at a temperature inside the panel's range.
 - `doorcam`: one frame from the door camera, to the log.
@@ -50,7 +50,7 @@ One OS (`client/game/js/panels/envctl.js`) on two screens:
 - `blinds [up|down|<0-100>|colour <#rrggbb>]`: the blinds alone, the way you'd say it at a window.
 - `curtains [open|close]`: a sash window's drapes (`flags.room.sash.drapes`) let down and drawn across, or tied back.
   They're the `drapes` entry in `scenes.js`, kind `drapes`, offered only where the room has drapes and never on a
-  glass wall. One covering at a time, so drawing them raises the blinds. The Room Stage draws them in the mesh
+  glass wall. One covering at a time, so drawing them raises the blinds. The room in GLASS draws them in the mesh
   (`buildRoom`'s `drawn`), so the room is built again when they move, and the day through the window drops to 30%.
   Bare toggles them; `down` draws them at the level they were. It goes through `shutters`.
 
@@ -72,10 +72,10 @@ Anywhere else the verb says there's nothing to cover and the screen has no Shutt
 - **The state** is `flags.envctl.shutters`, `{ down, scene, level, colour }`, on the panel row: one
   `updateFurniture` per change, so it's in the furniture cache for every read and survives a
   restart. Like `target_c`, a content deploy puts it back to the row's (up).
-- **Everyone in the flat sees the same glass.** The Room Stage asks the sync hook `room.glass` when it
+- **Everyone in the flat sees the same glass.** The room view asks the sync hook `room.glass` when it
   builds `room_view`, and a change emits `room.glassChanged`, which roomstage sends to whoever has
   the room open as `room_glass`. Others in the room get a line in the log.
-- **In the Room Stage** the slats come down from the head of each pane (the balcony doorway too),
+- **In the room** the slats come down from the head of each pane (the balcony doorway too),
   then the display pixelates in; a new scene pixelates the old one out first. The blinds. slats tilt
   in from edge on. A lowered shutter (not the blinds) stops you walking out onto the balcony, though
   not back in. Fully down and lit, the view out of the window stops painting. A phone gets the scene
@@ -84,7 +84,7 @@ Anywhere else the verb says there's nothing to cover and the screen has no Shutt
   next time the room is opened: nothing sends `room_glass` when the power goes.
 
 ## Hooks
-- `furniture.acts`: puts Panel, Lights, Doorcam and (with a glass wall) Shutters on the Room Stage's card.
+- `furniture.acts`: puts Panel, Lights, Doorcam and (with a glass wall) Shutters on the room's card.
 - `room.glass` (sync): the room's glass for `room_view`. Emits `room.glassChanged`.
 - Registers a **heat source** with the engine (`registerHeatSource`), like [warmth](../warmth/README.md).
 

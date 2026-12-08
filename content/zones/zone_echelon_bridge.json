@@ -29,6 +29,27 @@
           "kind": "slot",
           "trim": "#4fb3c9"
         },
+        "edgelight": {
+          "hex": "#5fd0ff"
+        },
+        "fins": {
+          "gap": 0.8,
+          "glow": "#5fd0ff",
+          "on": [
+            "back"
+          ]
+        },
+        "holos": [
+          {
+            "at": [
+              -1.6,
+              6.6
+            ],
+            "show": "chart",
+            "r": 0.5,
+            "y": 1.05
+          }
+        ],
         "rug": false,
         "walls": {
           "hex": "#2e2118",
@@ -51,7 +72,7 @@
         "left",
         "right"
       ],
-      "ground": "stone",
+      "ground": "rubber",
       "h": 3,
       "hull": {
         "rake": 1.34,

@@ -15,6 +15,10 @@ let _connection = null;
 let _messageHandler = null;
 let _whoModalHandler = null;
 
+// A harness with no server (the Modelshop's Room Lab) hands in its own: { isOpen(), send(msg) }, and every command a
+// view sends goes to it
+export function setHarnessConnection(conn) { _connection = conn; }
+
 export function initNet(messageHandler) {
   _messageHandler = messageHandler;
   _connection = connectWS(WS_URL, {

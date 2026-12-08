@@ -214,7 +214,7 @@ which one only where both could answer:
 
 The floor wants its bass bed felt through the walls of the rooms around it: full in the floor,
 thinned to the low end and quieter in the VIP and the office, and just a thump in the utility room.
-That's the Room Stage's neighbour-room rule applied to the room's ambient, not a new system.
+That's the Room Stage's old neighbour-room rule applied to the room's ambient, not a new system.
 
 ## Open questions
 

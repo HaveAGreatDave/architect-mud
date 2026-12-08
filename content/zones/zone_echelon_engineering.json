@@ -30,6 +30,21 @@
           "kind": "slot",
           "trim": "#d9a441"
         },
+        "edgelight": {
+          "ceiling": false,
+          "hex": "#ffb347"
+        },
+        "fins": {
+          "gap": 0.75,
+          "glow": "#ffb347",
+          "hex": "#24282c",
+          "on": [
+            "left",
+            "right"
+          ],
+          "y0": 0.3,
+          "y1": 2.6
+        },
         "rug": false
       },
       "face": 0,

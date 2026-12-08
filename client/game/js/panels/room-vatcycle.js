@@ -13,8 +13,11 @@
 //   5.0 to 7.4 s   the body slides down the tube, the collars lighting as it passes; it shows in the glass on the
 //                  last drop, straight down into the vat
 //   7.4 s          the body drops into the fluid and floats there
+//   9.0 s          (after the prologue's slide only: `soak`) the clock waits while you hang in the full vat, looking up and
+//                  out through the goo (vat-goo-lens.js draws it over your view)
 //   9.4 to 11.0 s  the drain takes the fluid; the body stands up out of it, shivering
 //  11.0 to 11.8 s  the glass revolves open
+//  11.3 s          (a first clone only: `hold`) the clock waits again while NIGEL says hello and acts it out (helloArm)
 //  11.1 to 15.9 s  the gantry swings out on its boom to the vat and dresses the body: four arms at it with cloth fired out of
 //                  the nozzle and caught, wrapping it round, two fetching and handing over, one holding a garment up like a waiter,
 //                  one waving the body off toward the street at the end
@@ -26,9 +29,12 @@
 // the nozzle fires a test garment that one arm catches, shakes out and feeds back up. Nothing here is a mechanism the server reads;
 // the picture decides nothing.
 import { facing } from '../../../shared/room-layout.js';
+import { SecondOrder } from '../../../shared/second-order.js';
 
 // gush: the fluid surges down the tube in three slugs; fill: the vat fills, sloshing; trigger: full, the trunk thumps;
 // body to tube: the body comes down the tube, two seconds after the trigger. Everything after is the old cycle, 5 s on.
+// the soak's stop (plugins/prologue VAT_SOAK_AT): late in the float, the plunge's bob and splash settled, the vat full
+const SOAK_AT = 9000;
 export const VAT_CYCLE = { gush: [0, 2600], fill: [700, 3400], full: 0.9, trigger: 3500, body: 5000, tube: 7400, float: 9400, drained: 11000, open: [11000, 11800], dressStart: 11100, dressed: 13200, done: 16600, close: [18600, 19600], keep: 20600 };
 // the dressing's keyframes below were written for a cycle 7.6 s shorter; they're played this much later
 const SHIFT = 7600;
@@ -58,6 +64,9 @@ function splash() {
   ], 0.7);
 }
 
+// when NIGEL starts each line of its hello, ms into the hold (plugins/prologue GANTRY_HELLO)
+const HELLO_LINES = [0, 2800, 5600];
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // a mechanical ease: quick off the mark, a small overshoot, settled
 const snap = (t) => { t = Math.max(0, Math.min(1, t)); const c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
@@ -107,14 +116,24 @@ export function createVatCycle() {
   /** A `room_vat` cue: `who` comes down to release vat `piece`, started `msg.t0` (the server's clock). */
   function arrive(msg, you) {
     const hold = Math.max(0, Math.min(20000, Number(msg.hold) || 0));
-    const late = Math.max(0, Math.min(VAT_CYCLE.done + hold, Date.now() - (msg.t0 || Date.now())));
+    const soak = Math.max(0, Math.min(10000, Number(msg.soak) || 0));
+    const late = Math.max(0, Math.min(VAT_CYCLE.done + hold + soak, Date.now() - (msg.t0 || Date.now())));
     for (let i = arrivals.length - 1; i >= 0; i--) if (arrivals[i].who === msg.who) arrivals.splice(i, 1);
-    arrivals.push({ who: msg.who, piece: msg.piece, t0: performance.now() - late, hold, self: msg.who === you, stood: false });
+    arrivals.push({ who: msg.who, piece: msg.piece, t0: performance.now() - late, hold, soak, self: msg.who === you, stood: false });
   }
   // where an arrival is on the cycle's clock. A first clone's cue carries `hold` (plugins/prologue wakeInVat): the clock
   // stops at HOLD_AT, the gantry swung out in front of you and its arms breathing, while it says hello, then runs on
   const HOLD_AT = VAT_CYCLE.drained + 300;   // the gantry out in front of the glass (dressStart), the third-person view all the way out (THIRD)
-  const atOf = (a, now) => { const r = now - a.t0; return !a.hold || r < HOLD_AT ? r : r < HOLD_AT + a.hold ? HOLD_AT : r - a.hold; };
+  // and one after the slide also carries `soak`: the clock stops at SOAK_AT, the vat still full, and you hang in the goo
+  // looking out through it (vat-goo-lens.js) before the drain takes it
+  const atOf = (a, now) => {
+    let r = now - a.t0;
+    if (a.soak) r = r < SOAK_AT ? r : r < SOAK_AT + a.soak ? SOAK_AT : r - a.soak;
+    if (a.hold && r >= HOLD_AT) r = r < HOLD_AT + a.hold ? HOLD_AT : r - a.hold;
+    return r;
+  };
+  // how far into the gantry's hello an arrival is (ms), or -1: the clock's stopped at HOLD_AT and NIGEL talks
+  const helloOf = (a, now) => { if (!a.hold) return -1; const h = now - a.t0 - (a.soak || 0) - HOLD_AT; return h >= 0 && h < a.hold ? h : -1; };
   const live = (now) => { for (let i = arrivals.length - 1; i >= 0; i--) if (atOf(arrivals[i], now) > VAT_CYCLE.keep) arrivals.splice(i, 1); return arrivals; };
 
   // a release vat as the cycle needs it: its piece, its vat record (base, front, tube), where a body stands in it
@@ -175,7 +194,7 @@ export function createVatCycle() {
     const hub = S.mesh?.vats?.find((v) => v.trunk)?.trunk?.hub || null;
     for (const g of S.mesh?.gantries || []) {
       const job = list.find((a) => atOf(a, now) >= VAT_CYCLE.dressStart - 900 && atOf(a, now) < VAT_CYCLE.done + 900 && bayOf(S, a.piece));
-      const r = armsOf(g, job ? { a: job, b: bayOf(S, job.piece), at: atOf(job, now) } : null, t, hub);
+      const r = armsOf(g, job ? { a: job, b: bayOf(S, job.piece), at: atOf(job, now), hello: helloOf(job, now) } : null, t, hub, S);
       scene.arms[g.id] = r.arms;
       if (r.rig) { r.rig.cam = eyeOf(g, r, S, now); scene.rigs[g.id] = r.rig; }
     }
@@ -185,6 +204,16 @@ export function createVatCycle() {
   // ── the gantry ─────────────────────────────────────────────────────────────────────────────────────
   // It hangs from the hub under the trunk on a telescopic boom with a swivel at each end, so its turret can be
   // carried anywhere round the hall: parked over its mark when idle, swung out in front of a release vat to dress.
+  // Every gantry's springs (client/shared/second-order.js): the turret hangs off its boom like a weight on a cable, so
+  // it swings past where it's carried and settles; each hand follows its mark a beat behind with a little overshoot,
+  // so a snap reads as a throw and a stop as a catch. The keyframes say where; the springs say how it gets there.
+  const rigsState = new Map();
+  function rigState(id, t) {
+    let G = rigsState.get(id);
+    if (!G) rigsState.set(id, G = { last: t, turret: null, arms: [] });
+    const dt = Math.max(0, Math.min(0.1, t - G.last)); G.last = t;
+    return { G, dt };
+  }
   function armsOf(g, job, t, hub) {
     const park = g.c, top0 = g.c[1] + g.top;
     let c = park, toBay = null, out = 0;
@@ -200,13 +229,26 @@ export function createVatCycle() {
     // never so high the turret meets the hub (gl/room-vat.js armChain holds the boom's joints under it the same way)
     let top = top0 + 0.75 * (1 - out) + 0.05 * Math.sin(t * 0.7) - 0.25 * out;
     if (hub) top = Math.min(top, hub[1] - 1.4);
+    // NIGEL's own business: the hello acted out while the clock waits for it, and a pleased little nod once you're dressed
+    let yawAdd = 0;
+    if (job) {
+      if (job.hello >= 0) { const hp = helloTurret(job.hello, job.a.hold); top += hp.dy; yawAdd = hp.yaw; }
+      const nd = job.at - VAT_CYCLE.dressed;
+      if (nd > 0 && nd < 1100) top -= 0.13 * Math.sin(Math.PI * nd / 550) * (1 - nd / 1100);
+    }
+    const { G, dt } = rigState(g.id, t);
+    const tw = [c[0], top, c[2]];
+    if (!G.turret) G.turret = new SecondOrder(1.1, 0.42, 0, tw);
+    const tq = dt > 0 ? G.turret.update(dt, tw) : G.turret.y;
+    c = [tq[0], c[1], tq[2]]; top = tq[1];
+    if (hub) top = Math.min(top, hub[1] - 1.25);
     // the clothing comes down the feed through the middle of the gantry and is fired out of the nozzle under its
     // turret (gl/room-vat.js draws both); an arm catches it a little out and down from the mouth
     const nozzle = [c[0], top - 0.27, c[2]], catchOf = (R) => add(add(nozzle, R.r, 0.45), [0, -0.32, 0]);
     let fire = 0;
     // the turret: drifting when idle, swung round to face the bay when there's a body to dress
     let yaw = 0.25 * Math.sin(t * 0.11);
-    if (job) { const want = Math.atan2(toBay[2], toBay[0]) - 0.2; yaw = yaw * (1 - out) + want * out; }
+    if (job) { const want = Math.atan2(toBay[2], toBay[0]) - 0.2; yaw = yaw * (1 - out) + want * out + yawAdd; }
     const rest = [];
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + 0.2 + yaw, r = [Math.cos(a), 0, Math.sin(a)], lift = i % 2 ? 0.1 : 0;
@@ -231,15 +273,31 @@ export function createVatCycle() {
         if (tp > 0.15 && tp < 0.24) { const u = smooth(0.15, 0.24, tp), p = add(lerp(nozzle, hold, u), UP, 0.12 * Math.sin(u * Math.PI)); cloth = { a: p, b: add(p, sd, 0.1 + 0.2 * u), len: 0.06 + 0.25 * u, col, sway: [0, 0.08 * (1 - u), 0] }; fire = Math.max(fire, 1 - u); }
         else if (tp >= 0.24 && tp < 0.86) cloth = { a: target, b: add(target, sd, 0.34), len: Math.max(0.04, (0.3 + 0.5 * shake) * (1 - back)), col, sway: [0.13 * Math.sin(t * 7) + 0.05 * Math.sin(t * 13.1), 0.04 * Math.sin(t * 9.3), 0.13 * Math.cos(t * 5) + 0.05 * Math.cos(t * 11.7)] };
       }
-      if (job) { let shot; ({ target, grip, roll, cloth, shot } = dressTarget(i, R, job, nozzle, catchOf(R), c, top, toBay, t)); fire = Math.max(fire, shot || 0); }
-      if (target === R.W && grip === 0.35 && !job) { arms.push({ s: R.S, e: R.E, w: R.W, grip, roll }); continue; }
+      if (job) {
+        let shot;
+        ({ target, grip, roll, cloth, shot } = dressTarget(i, R, job, nozzle, catchOf(R), c, top, toBay, t));
+        if (job.hello >= 0) {
+          // the clock's stopped for the hello: a garment caught mid-flight would hang in the air, so it isn't fired yet
+          if (shot) { cloth = null; shot = 0; }
+          ({ target, grip, roll } = helloArm(i, R, job, c, top, toBay, t, { target, grip, roll }));
+        }
+        fire = Math.max(fire, shot || 0);
+      }
+      // the hand a beat behind its mark; what it holds goes with the hand, not the mark
+      let A = G.arms[i];
+      if (!A) A = G.arms[i] = new SecondOrder(2.4, 0.62, 0, target);
+      const raw = target;
+      target = dt > 0 ? A.update(dt, raw).slice() : A.y.slice();
+      if (cloth && cloth.a === raw) { const d = sub(target, raw); cloth = { ...cloth, a: target, b: add(cloth.b, d) }; }
+      if (!job && grip === 0.35 && len(sub(target, R.W)) < 0.004) { arms.push({ s: R.S, e: R.E, w: R.W, grip, roll }); continue; }
       const k = ik(R.S, target, pole);
       arms.push({ s: R.S, e: k.e, w: k.w, grip, roll, ...(cloth ? { cloth } : {}) });
     }
     // what the camera on the turret's ring should be watching: the body while it dresses one (the chest, its gaze
     // running up and down it as the arms work), the arm with the test garment while it shakes it out
     let focus = null;
-    if (job) {
+    if (job && job.hello >= 0) { const B = job.b.base; focus = [B[0], B[1] + 1.62, B[2]]; }   // talking to you: your face
+    else if (job) {
       const B = job.b.base, at = job.at - VAT_CYCLE.dressStart;
       focus = [B[0], B[1] + 1.15 + 0.45 * Math.sin(at * 0.0021) * smooth(400, 1200, at), B[2]];
     } else if (tp < 0.86) focus = arms[tidy]?.w || null;
@@ -312,6 +370,53 @@ export function createVatCycle() {
     e.iris += ((lock ? 1 : 0.15) - e.iris) * (1 - Math.exp(-dt * 6));
     return { ang: e.ang, look: e.look, iris: e.iris, hunt: settle };
   }
+
+  // ── NIGEL'S HELLO ────────────────────────────────────────────────────────────────────────────────────────
+  // While the clock waits at HOLD_AT the gantry says its three lines (plugins/prologue GANTRY_HELLO, at 0, 2.8 and
+  // 5.6 s) and acts them: it perks up at you and gives a little wave ("Oh! Hello, hello"), points down at the drip
+  // ("Mind the drip"), bows with every arm thrown out in a ripple ("NIGEL, at your service!"), puts two hands up palm
+  // out ("Do hold still"), throws two arms up over its turret and bobs them ("Arms up for me"), and pats two hands
+  // together ("You're doing ever so well"). It eases back into the pose the dressing goes on from before the clock runs.
+  function helloTurret(h, hold) {
+    const w = smooth(0, 300, h) * (1 - smooth(hold - 900, hold - 100, h));
+    let dy = 0.17 * Math.exp(-(((h - 420) / 240) ** 2));                     // perks up
+    dy -= 0.3 * Math.sin(Math.PI * clamp01((h - 3000) / 1300));               // the bow
+    dy += 0.06 * Math.sin(Math.PI * clamp01((h - 5700) / 600)) - 0.04 * Math.sin(Math.PI * clamp01((h - 6900) / 1500));
+    for (const L of HELLO_LINES) { const d = h - L; if (d > 0 && d < 2400) dy += 0.024 * Math.sin(d * 0.034) * (0.6 + 0.4 * Math.sin(d * 0.0093 + L)) * (1 - d / 2400); }   // talking
+    const yaw = 0.16 * Math.sin(h * 0.0095) * Math.exp(-h / 1500) + 0.07 * Math.sin(Math.PI * clamp01((h - 3000) / 1300));   // the cocked head, and a turn into the bow
+    return { dy: dy * w, yaw: yaw * w };
+  }
+  function helloArm(i, R, job, c, top, toBay, t, cur) {
+    const h = job.hello, hold = job.a.hold, B = job.b.base, side = nrm(cross(UP, toBay));
+    const role = [0, 1, 2, 3, 4, 5, 6, 7].sort((a, b) => dot(rankDir(b), toBay) - dot(rankDir(a), toBay)).indexOf(i);
+    // a point in front of you, toward the gantry: y up off the vat's floor, s across, d out from your middle
+    const front = (y, s = 0, d = 0.6) => [B[0] - toBay[0] * d + side[0] * s, B[1] + y, B[2] - toBay[2] * d + side[2] * s];
+    const env = (a, b, fa = 520, fb = 560) => smooth(a, a + fa, h) * (1 - smooth(b - fb, b, h));
+    const w = smooth(0, 380, h) * (1 - smooth(hold - 1100, hold - 150, h));
+    let T = add(cur.target, [0, 0.035 * Math.sin(t * 1.4 + i * 0.9), 0]), grip = cur.grip, roll = cur.roll;   // listening
+    const to = (p, k, g) => { T = lerp(T, p, k); if (g != null) grip += (g - grip) * k; };
+    // the flourish: every arm thrown out and up in a ripple round the turret, and back
+    const fl = Math.sin(Math.PI * clamp01((h - 2850 - i * 75) / 1500));
+    if (fl > 0) { to(add(add(R.W, R.r, 0.65), UP, 0.5), fl, 0.08); roll += fl * 1.3; }
+    if (role === 0) { const k = env(0, 2750); to(front(1.95, 0.25 + 0.17 * Math.sin((h - 120) * 0.0125), 0.95), k, 0.04); roll += k * 0.6 * Math.sin(h * 0.0125); }
+    if (role === 1) { const k = env(1000, 2800); to(add(front(0.3, -0.22, 0.55), side, 0.06 * Math.sin(h * 0.03)), k, 0.95); }
+    if (role === 2 || role === 3) {
+      const k = env(4300, 5750), push = Math.max(0, Math.sin((h - 4300) * 0.0085));
+      to(front(1.38 + 0.025 * Math.sin(h * 0.02), role === 2 ? -0.32 : 0.32, 0.62 - 0.07 * push), k, 0);
+    }
+    if (role === 0 || role === 1) {
+      const k = env(5650, 8200, 560, 650), bob = 0.13 * Math.max(0, Math.sin((h - 6000) * 0.0062));
+      to(add([c[0], top + 0.6 + bob, c[2]], side, role === 0 ? 0.38 : -0.38), k, 0.08);
+      roll -= k * 0.4;
+    }
+    if (role === 4 || role === 5) {
+      const k = env(6900, 8500), tap = Math.abs(Math.sin((h - 6900) * 0.0105));
+      const mid = lerp([c[0], top - 0.85, c[2]], B, 0.32);
+      to(add(mid, side, (role === 4 ? 1 : -1) * (0.045 + 0.13 * tap)), k, 0.6);
+    }
+    return { target: lerp(cur.target, T, w), grip: cur.grip + (grip - cur.grip) * w, roll: cur.roll + (roll - cur.roll) * w };
+  }
+  function rankDir(j) { const a = (j / 8) * Math.PI * 2 + 0.2; return [Math.cos(a), 0, Math.sin(a)]; }
 
   // Each arm's part in a dressing: keyframes of [ms, where, grip], eased between, the four nearest the bay dressing,
   // the far four fetching, presenting and seeing the body off. Each carries cloth for part of it: fired at it out of the
@@ -401,7 +506,7 @@ export function createVatCycle() {
       const fluid = at < VAT_CYCLE.drained - 600;
       // just in, it plunges deep under the surface and bobs back up
       const sink = at < VAT_CYCLE.tube + 1300 ? 0.5 * Math.sin((at - VAT_CYCLE.tube) / 1300 * Math.PI) * Math.exp(-(at - VAT_CYCLE.tube) / 900) : 0;
-      out.push({ ...body, at: [b.p.u, b.p.v], seat: null, on: null, pose: 'stand', lift: 0.36 - sink + (fluid ? 0.05 * Math.sin(at * 0.004) : 0),
+      out.push({ ...body, at: [b.p.u, b.p.v], seat: null, on: null, pose: 'stand', lift: 0.36 - sink + (fluid ? 0.05 * Math.sin(now * 0.004) : 0),
         yaw, clip: fluid ? 'vatFloat' : at < VAT_CYCLE.dressed ? 'shiver' : 'idle', phase: undefined, ...bare });
     }
     return out;
@@ -419,15 +524,24 @@ export function createVatCycle() {
     const at = atOf(a, now), B = b.base, f = b.front;
     // down the tube it's dark and close; then the fluid, you floating, the drain, you on your feet, the arms
     const eyeY = at < VAT_CYCLE.tube ? 1.7 + 1.2 * (1 - Math.max(0, at - VAT_CYCLE.body) / (VAT_CYCLE.tube - VAT_CYCLE.body)) : at < VAT_CYCLE.float ? 1.1 : at < VAT_CYCLE.drained ? 1.1 + 0.5 * smooth(VAT_CYCLE.float, VAT_CYCLE.drained, at) : 1.6;
-    const wob = at < VAT_CYCLE.drained ? 0.06 * Math.sin(at * 0.01) : 0;
+    // the wobble and the soak's slow look round run on the wall clock, so they keep moving while the cycle's clock waits
+    const wob = at < VAT_CYCLE.drained ? 0.06 * Math.sin(now * 0.0021) * (1 - smooth(VAT_CYCLE.float, VAT_CYCLE.drained, at)) : 0;
+    // in the goo: from looking down where you plunged, up and out through the glass at the hall, turning slowly
+    const gaze = smooth(VAT_CYCLE.tube + 500, SOAK_AT, at) * (1 - smooth(VAT_CYCLE.float, VAT_CYCLE.drained - 300, at));
+    const bobY = at < VAT_CYCLE.drained ? 0.05 * Math.sin(now * 0.0017) * (1 - smooth(VAT_CYCLE.float, VAT_CYCLE.drained, at)) : 0;
     // dressed, the gantry sets you down out of the vat's front: the eye goes with it, to just where stepOut stands you,
     // so the camera's handed back from the very spot you were dressed on and nothing jumps
     const out = smooth(VAT_CYCLE.dressed, VAT_CYCLE.done - 400, at), O = S.L?.world ? S.L.world(b.p.u + b.fu, b.p.v + b.fv, 0) : null;
     const ox = O ? (O[0] - B[0] - f[0] * 0.05) * out : 0, oz = O ? (O[2] - B[2] - f[2] * 0.05) * out : 0;
-    const eye = [B[0] + f[0] * 0.05 + ox, B[1] + eyeY + wob * 0.3, B[2] + f[2] * 0.05 + oz];
-    const yaw = Math.atan2(f[0], f[2]) + wob, pitch = at < VAT_CYCLE.drained ? -0.35 + 0.35 * smooth(VAT_CYCLE.tube, VAT_CYCLE.drained, at) : 0.05;
+    const eye = [B[0] + f[0] * 0.05 + ox, B[1] + eyeY + wob * 0.3 + bobY, B[2] + f[2] * 0.05 + oz];
+    const yaw = Math.atan2(f[0], f[2]) + wob + gaze * 0.32 * Math.sin(now * 0.00055);
+    const pitch = (at < VAT_CYCLE.drained ? -0.35 + 0.35 * smooth(VAT_CYCLE.tube, VAT_CYCLE.drained, at) : 0.05) + gaze * (0.3 + 0.06 * Math.sin(now * 0.0009));
+    // how deep your eye is in the fluid (m, under 0 is above it) for the lens (vat-goo-lens.js), how hard it's churning,
+    // and how far the drain's got
+    const H = b.v.h || 2;
+    const goo = { depth: B[1] + levelAt(at) * H - eye[1], churn: churnAt(at), drain: smooth(VAT_CYCLE.float, VAT_CYCLE.drained, at), plunge: (at - VAT_CYCLE.tube) / 1000 };
     const k = opts.third ? smooth(THIRD[0], THIRD[1], at) * (1 - smooth(THIRD[2], THIRD[3], at)) : 0;
-    if (k <= 0) return { ...seat, eye, yaw, pitch };
+    if (k <= 0) return { ...seat, eye, yaw, pitch, goo };
     // out in front of the glass, off to one side and up a little, looking back at you in the vat and the arms at you
     const sd = [f[2], 0, -f[0]], look = [B[0], B[1] + 1.15, B[2]];
     const drift = 0.25 * Math.sin(at * 0.0007);
@@ -436,7 +550,7 @@ export function createVatCycle() {
     const dx = look[0] - e2[0], dy = look[1] - e2[1], dz = look[2] - e2[2];
     const yaw2 = Math.atan2(dx, dz), pitch2 = Math.atan2(dy, Math.hypot(dx, dz));
     let dyaw = yaw2 - yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-    return { ...seat, eye: e2, yaw: yaw + dyaw * k, pitch: pitch + (pitch2 - pitch) * k, third: k > 0.02 };
+    return { ...seat, eye: e2, yaw: yaw + dyaw * k, pitch: pitch + (pitch2 - pitch) * k, third: k > 0.02, goo: k > 0.5 ? null : goo };
   }
 
   /** Your arrival done: where to stand when the camera's handed back, just out of the vat's front. Once. */

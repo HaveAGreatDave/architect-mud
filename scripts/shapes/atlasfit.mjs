@@ -21,7 +21,7 @@ import { loadWindshield } from './dom-stub.mjs';
 
 const ws = await loadWindshield();
 const { wallPaletteInfo, wallTexMixed, roofTex, RENDER_TUNE } = ws;
-const { buildAtlas } = await import('../../client/game/js/panels/gl/atlas.js');
+const { buildAtlas, atlasJob } = await import('../../client/game/js/panels/gl/atlas.js');
 
 // The size WebGL2 guarantees and nothing more. A device with a bigger limit is a bonus, never a plan.
 const FLOOR = 2048;
@@ -112,6 +112,18 @@ for (const tr of RATES) {
     if (!q || p.some((v, i) => v !== q[i])) moved++;
   }
   check(moved === 0, `texRes ${tr}: ${moved} tile(s) land somewhere else when the input order changes`);
+
+  // ── AND PAINTED A FEW MS A FRAME, THE SAME PAGE (atlasJob, glBakeBudget in gl/world.js) ───────
+  const job = atlasJob(tiles, FLOOR);
+  let steps = 0;
+  while (!job.step(0) && steps < 1e6) steps++;
+  let differ = 0;
+  for (const t of tiles) {
+    const p = atlas.rect.get(t.key), q = job.atlas && job.atlas.rect.get(t.key);
+    if (!q || p.some((v, i) => v !== q[i])) differ++;
+  }
+  check(!!job.atlas && steps > 0 && differ === 0 && job.atlas.size.join() === atlas.size.join(),
+    `texRes ${tr}: the atlas painted in steps differs from buildAtlas's (${differ} rect(s), ${steps} steps)`);
 
   console.log(`  · texRes ${tr}: ${tiles.length} surfaces → ${W}x${H} in ${atlas.bands} band(s)`
     + `${tr === SHIPS ? '   ← ships' : ''}`);

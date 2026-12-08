@@ -25,6 +25,22 @@
       "d": 4,
       "decor": {
         "downlights": true,
+        "edgelight": {
+          "hex": "#cfe6ff",
+          "k": 1.6
+        },
+        "holos": [
+          {
+            "at": [
+              -2.7,
+              2.1
+            ],
+            "show": "ship",
+            "r": 0.38,
+            "y": 1.15,
+            "turn": 90
+          }
+        ],
         "runner": {
           "hex": "#2a1f2e"
         },

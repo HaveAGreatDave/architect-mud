@@ -10,7 +10,8 @@
 // typed at `login:`.
 //
 // Saved logins are usernames only, newest first. Passwords stay with the browser's password
-// manager: the two prompts are a real username and current-password pair in one form.
+// manager: the two prompts are a real username and current-password pair in one form, both on
+// screen at once, so a password manager fills them together and one Enter signs in.
 
 import { loadCss } from '/shared/dom.js';
 import { state as authState } from './state.js';
@@ -190,6 +191,8 @@ READY.
   const SPEED = [0.3, 0.65, 1, 2.6];   // how much faster than the scripted speed each rate types
   const baudRate = () => SPEED[desk.baud];
   let step = null, sel = -1, busy = false, inputs = {};
+  // The login and password lines show together; step is whichever has the focus.
+  const atLogin = () => step === 'user' || step === 'pass';
 
   // Typing, skippable with Esc or any key once the prompt is up.
   let skip = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -513,7 +516,7 @@ READY.
   }
   // The link error covers the terminal only once the machine is up and LINK is off.
   const show404 = () => { err404.hidden = desk.link || !desk.pwr || (seqing && seqKind === 'boot'); };
-  const unhidePrompt = () => { ui.querySelector('.lt-form').hidden = false; hint.hidden = step !== 'user'; };
+  const unhidePrompt = () => { ui.querySelector('.lt-form').hidden = false; hint.hidden = !atLogin(); };
   const stopSeq = () => { seqGen++; unhidePrompt(); termGlass.classList.remove('lt-loading'); out.querySelector('.lt-splash')?.remove(); seqing = false; seqEl.hidden = true; c64.classList.remove('lt-seqing'); seqEl.textContent = ''; };
 
   async function reconnect() {
@@ -753,12 +756,22 @@ READY.
   };
   const show = (s, value = '') => {
     step = s;
-    for (const k in lines) lines[k].hidden = k !== s;
-    hint.hidden = s !== 'user';
+    const pair = s === 'user' || s === 'pass';
+    for (const k in lines) lines[k].hidden = pair ? k === 'guest' : k !== s;
+    hint.hidden = !pair;
     inputs[s].value = value;
     inputs[s].focus();
     cursor(s);
   };
+  // Only the focused line shows the block cursor.
+  for (const s of ['user', 'pass']) {
+    inputs[s].addEventListener('focus', () => {
+      step = s;
+      const other = s === 'user' ? 'pass' : 'user';
+      lines[other].querySelector('.lt-ghost').textContent = '';
+      cursor(s);
+    });
+  }
 
   const matches = () => { const v = inputs.user.value; return savedLogins().filter((h) => h.startsWith(v)); };
   const drawDrop = (open) => {
@@ -815,7 +828,7 @@ READY.
   savedKey.hidden = !savedLogins().length;
   savedKey.addEventListener('mousedown', (e) => e.preventDefault());
   savedKey.addEventListener('click', () => {
-    if (busy || step !== 'user') return;
+    if (busy || !atLogin()) return;
     if (drop.hidden) { inputs.user.value = ''; sel = -1; drawDrop(true); } else drawDrop(false);
     cursor('user'); inputs.user.focus();
   });
@@ -824,19 +837,19 @@ READY.
   // F1, F3, F5 and F7 press them, as a C64 menu took its options; only at the login prompt, so F5
   // still reloads everywhere else.
   const keys = ui.querySelectorAll('.lt-keys button');
-  for (const b of keys) b.addEventListener('click', () => { if (!busy && step === 'user') onUser(b.dataset.cmd); });
+  for (const b of keys) b.addEventListener('click', () => { if (!busy && atLogin()) onUser(b.dataset.cmd); });
   const fkey = (e) => {
     if (!ui.isConnected) { removeEventListener('keydown', fkey); return; }
     const b = [...keys].find((k) => k.dataset.key === e.key);
-    if (b && !busy && step === 'user') { e.preventDefault(); b.click(); }
+    if (b && !busy && atLogin()) { e.preventDefault(); b.click(); }
   };
   addEventListener('keydown', fkey);
 
   const deskDead = () => !desk.pwr || !desk.link || seqing;
   function onUser(u) {
     if (!u || deskDead()) return;
-    echo('login: ', u);
     const cmd = u.toLowerCase();
+    if (COMMANDS.includes(cmd) || cmd === 'new') echo('login: ', u);
     if (cmd === 'guest') {
       if (!state().isGuest) $('auth-guest-link').click();
       show('guest');
@@ -846,13 +859,20 @@ READY.
     if (cmd === 'forgot') { classic(() => $('auth-forgot-link').click()); return; }
     if (cmd === 'classic') { classic(); return; }
     $('auth-username').value = u;
-    show('pass');
+    // A password already there (filled by the browser with the login) signs in at once.
+    if (inputs.pass.value) onPass(inputs.pass.value);
+    else inputs.pass.focus();
   }
   function onPass(p) {
-    if (!p || deskDead()) return;
+    if (deskDead()) return;
+    const u = inputs.user.value.trim();
+    if (!u) { inputs.user.focus(); return; }
+    if (!p) { inputs.pass.focus(); return; }
+    echo('login: ', u);
     echo('password: ', '');
+    $('auth-username').value = u;
     $('auth-password').value = p;
-    submit(inputs.user.value.trim());
+    submit(u);
   }
   function onGuest(name) {
     if (!name || deskDead()) return;

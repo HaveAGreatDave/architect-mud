@@ -1,10 +1,10 @@
 # The close-up figure
 
-**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure the Room Stage draws ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer.
+**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer.
 
 ## Why
 
-The street figure's body was a coat-shaped loft with lumps for hands, and the Room Stage drew it at arm's length with the old ellipsoid head. Up close it read as a mannequin in a sack. The close-up figure is a body with muscles under separate clothes, hair cards and the street's faces, drawn the way Borderlands draws people. The crowd wears the same clothes so a person seen from the cab has the silhouette they have across a room.
+The street figure's body was a coat-shaped loft with lumps for hands, and the Room Stage (until 2026-12-08) drew it at arm's length with the old ellipsoid head. Up close it read as a mannequin in a sack. The close-up figure is a body with muscles under separate clothes, hair cards and the street's faces, drawn the way Borderlands draws people. The crowd wears the same clothes so a person seen from the cab has the silhouette they have across a room.
 
 ## The generator
 
@@ -18,8 +18,8 @@ Units are the bake's bind space: metres, Y up, facing +Z, the left hand on +X, t
 
 | level | used by | vertices (coat, no cards) |
 |---|---|---|
-| `hd` | the Room Stage, the Figure Lab, Ken Raven on the rink's Zamboni ([gl/arena-ken.js](../../client/game/js/panels/gl/arena-ken.js)) | about 15,000 to 18,000 with cards, 32,000 budget |
-| `lite` | the Room Stage on a phone | about 5,000 |
+| `hd` | rooms walked in GLASS, the Figure Lab, Ken Raven on the rink's Zamboni ([gl/arena-ken.js](../../client/game/js/panels/gl/arena-ken.js)) | about 15,000 to 18,000 with cards, 32,000 budget |
+| `lite` | the Room Stage on a phone (retired 2026-12-08) | about 5,000 |
 | `crowd` | the street's near body (actor3d.js) | 1,732, against the old body's 1,832 |
 | `far` | the street's far body | 228, plus its old head |
 
@@ -34,9 +34,9 @@ The close-up figure is always drawn in the house's comic look ([comic-ink.md](co
 
 The outline is set back 2 cm along the eye's ray in world space, not by a constant in clip space as the room's own ink is. A clip-space bias shrinks with the square of the distance: the room's 0.0004 is centimetres on a far wall and 3 mm on a face at arm's length, which let the outline come through the shadowed side of a face.
 
-## In the Room Stage
+## In a room
 
-`figurePeople` (gl/room-people.js) turns each visitor into a record: their look off their id through `actorOutfit`, their clip's pose from `actorSkinAt`, dropped so the lowest sole point is on the floor, and placed standing, sitting or lying. Each bone's 3×4 transform goes straight from bind space into the room, so gl/figure-hd.js skins on the GPU with 19 bones as uniforms and needs no palette texture. The room's light is a shared chunk ([gl/room-light.js](../../client/game/js/panels/gl/room-light.js)), so a person stands in the light the chair beside them does. A mesh is built once per cut, hair style and level, the first a beat after the room opens.
+In a room walked in GLASS, `figurePeople` (gl/room-people.js) turns each visitor into a record: their look off their id through `actorOutfit`, their clip's pose from `actorSkinAt`, dropped so the lowest sole point is on the floor, and placed standing, sitting or lying. Each bone's 3×4 transform goes straight from bind space into the room, so gl/figure-hd.js skins on the GPU with 19 bones as uniforms and needs no palette texture. The room's light is a shared chunk ([gl/room-light.js](../../client/game/js/panels/gl/room-light.js)), so a person stands in the light the chair beside them does. A mesh is built once per cut, hair style and level, the first a beat after the room opens.
 
 `peopleBatch`, the crowd's body posed on the CPU, is kept for the Figure Lab's "crowd body beside".
 
@@ -55,10 +55,10 @@ After a style report (2026-11-03) asked for stronger shapes, gear and painted de
 
 ## The face's planes
 
-Two art-direction reports (2026-11-03) asked for Borderlands' faces: a strong jaw, a defined brow and cheekbones, sharp lines, and a silhouette that reads at every distance. Head on, the faces also showed a small dark moustache. Both came down to how a face is shaded and inked, so the fixes are shared by every close-up head: the Room Stage's, Deadball's, the rink's and the street's.
+Two art-direction reports (2026-11-03) asked for Borderlands' faces: a strong jaw, a defined brow and cheekbones, sharp lines, and a silhouette that reads at every distance. Head on, the faces also showed a small dark moustache. Both came down to how a face is shaded and inked, so the fixes are shared by every close-up head: the rooms', Deadball's, the rink's and the street's.
 
 - **The moustache** was the face painter (tools/modelshop/face-masks.mjs) and the light together. The painter laid a 2.4 cm shadow band under the nose, near-black nostrils, and ink folds from the nose to the mouth's corners that framed the mouth line; and lit off the real nose, a key from above put a dark band under the tip. The shadow is now under the tip only, the nostrils are small and light, and the folds are short creases off the nose's wings that stop clear of the mouth.
-- **Designed planes** (form-normals.js `faceDesigned`). A comic face's shadows are shapes on planes, not its real curvature, so the face's normals are bent onto them: the brow's underside faces down (the sockets), the cheekbone's top up and the hollow under it out and down (the wedge down the cheek), the nose has two side planes (its shadow on one side), only a sliver under its tip faces down, the jaw's underside faces down, and the upper lip is held facing forward, so it's always lit. The field is smoothed three passes, so the terminator doesn't step along the mesh. The Room Stage's figure lights its face's form normals with it; the park's, the rink's and the street's heads draw one normal a vertex, so theirs lean 85% onto it (`faceLeaned`).
+- **Designed planes** (form-normals.js `faceDesigned`). A comic face's shadows are shapes on planes, not its real curvature, so the face's normals are bent onto them: the brow's underside faces down (the sockets), the cheekbone's top up and the hollow under it out and down (the wedge down the cheek), the nose has two side planes (its shadow on one side), only a sliver under its tip faces down, the jaw's underside faces down, and the upper lip is held facing forward, so it's always lit. The field is smoothed three passes, so the terminator doesn't step along the mesh. The rooms' figure lights its face's form normals with it; the park's, the rink's and the street's heads draw one normal a vertex, so theirs lean 85% onto it (`faceLeaned`).
 - **The head's shape** (`FACE_STYLES.comic` in actor-head.js): a sharper brow shelf (`browEdge`), higher, fuller cheekbones (`cheekHi`), a wider flat chin (`chinW`), and a corner at the jaw's angle (`jawSq`), so the head reads square from the front and in profile. The street's `real` head has none of them.
 - **The inked atlas's lines**, after the reference: a heavier upper lid, the crease off the cheekbone, a short line under the eye, a furrow between the brows (deeper on a sterner face), and darker, more solid brows. `npm run actors:faces` re-bakes both atlases.
 
@@ -127,7 +127,7 @@ Deadball's players and the CPhL's skaters have their own bodies, built for how t
 
 Brought to the same level, within reason:
 
-- **Every close-up face is the same.** The park's players ([gl/ballplayer-mesh.js](../../client/game/js/panels/gl/ballplayer-mesh.js)) and the rink's heads ([gl/arena-heads.js](../../client/game/js/panels/gl/arena-heads.js)) use the `comic` head and the inked atlas always, as the Room Stage does. Caps and helmets fit the comic skull (`skullPoint(..., 'comic')`), and the goalie's mask is moulded round it. The rest of each view keeps following the Cel Shading setting.
+- **Every close-up face is the same.** The park's players ([gl/ballplayer-mesh.js](../../client/game/js/panels/gl/ballplayer-mesh.js)) and the rink's heads ([gl/arena-heads.js](../../client/game/js/panels/gl/arena-heads.js)) use the `comic` head and the inked atlas always, as rooms walked in GLASS do. Caps and helmets fit the comic skull (`skullPoint(..., 'comic')`), and the goalie's mask is moulded round it. The rest of each view keeps following the Cel Shading setting.
 - **Deadball's bodies were already at this level** (shaped kit lofts, deltoids on the collarbone, cleats, gloves, a bat grip, the kit atlas), so their bodies are unchanged.
 - **The rink has a third level** for bodies whose head is over 64 px on screen ([gl/arena-mesh.js](../../client/game/js/panels/gl/arena-mesh.js) `buildBody`, picked in gl/arena.js). It has everything level 1 has, plus profiles refined between their stations on a Catmull-Rom curve, 30 sides to the sweater with a squarer section (`loft`'s `pw`), 18 to a limb, 16 to a tube, and a finer shoulder pad and helmet. Only the few bodies filling a close shot get it; the 14 men are still rebuilt every frame, so the broadcast's wide shot costs what it did. [arena-smoke.mjs](../../scripts/shapes/arena-smoke.mjs) budgets level 2 at 12,000 triangles, 11,000 for a goalie.
 

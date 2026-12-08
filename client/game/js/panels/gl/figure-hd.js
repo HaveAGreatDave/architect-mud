@@ -612,6 +612,25 @@ uniform vec3 uChromeYouC;
 // and depth, and 1 when there's a box. With one, the mirror shows the room's floor, walls and ceiling with their lines.
 uniform vec4 uChromeBox0, uChromeBoxA;
 uniform vec3 uChromeBoxS;
+// the viewer's body in the mirror (freelook-view.js owChromeBody): up to eight capsules, each from uChromeSegA.xyz to
+// uChromeSegB.xyz with radius uChromeSegA.w, coloured uChromeSegC (linear), uChromeSegN of them in use
+uniform vec4 uChromeSegA[8], uChromeSegB[8];
+uniform vec3 uChromeSegC[8];
+uniform float uChromeSegN;
+// where a ray first meets a capsule from pa to pb of radius r, or -1 (Inigo Quilez's capsule intersection)
+float chromeCap(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {
+  vec3 ba = pb - pa, oa = ro - pa;
+  float baba = dot(ba, ba), bard = dot(ba, rd), baoa = dot(ba, oa), rdoa = dot(rd, oa), oaoa = dot(oa, oa);
+  float a = baba - bard * bard, b = baba * rdoa - baoa * bard, c = baba * oaoa - baoa * baoa - r * r * baba, h = b * b - a * c;
+  if (a > 1e-7 && h >= 0.0) {
+    float t = (-b - sqrt(h)) / a, y = baoa + t * bard;
+    if (y > 0.0 && y < baba) return t;
+  }
+  float y0 = baoa + ((-b - sqrt(max(h, 0.0))) / max(a, 1e-7)) * bard;
+  vec3 oc = (a <= 1e-7 || y0 <= 0.0) ? oa : ro - pb;
+  float b2 = dot(rd, oc), c2 = dot(oc, oc) - r * r, h2 = b2 * b2 - c2;
+  return h2 > 0.0 ? -b2 - sqrt(h2) : -1.0;
+}
 // EYE STALKS' LENSES (figure.js stalkMesh; gl/room-people.js stalkBones): each of the six eyes' light (uLensG) and how
 // open its iris is (uLensP), both 0 to 1, and uWake how far the figure has come to life (1 awake; the arrival's)
 uniform float uLensG[12], uLensP[12], uWake;
@@ -3151,6 +3170,25 @@ void main() {
       }
     }
     if (best < 1e8) env = mix(env, hitC, 0.92);
+    // you, as your body's capsules: nearer than the piece, it's you the mirror shows there, in your own colours, laid
+    // on after the mercury tone (which would crush a coat's colour to grey), lit from above with a cool rim
+    float bodyK = 0.0; vec3 bodyC = vec3(0.0);
+    if (uChromeSegN > 0.5) {
+      float bt = 1e9; int bi = -1;
+      for (int k = 0; k < 8; k++) {
+        if (float(k) >= uChromeSegN) break;
+        float tt = chromeCap(vPos, rd, uChromeSegA[k].xyz, uChromeSegB[k].xyz, uChromeSegA[k].w);
+        if (tt > 0.02 && tt < bt) { bt = tt; bi = k; }
+      }
+      if (bi >= 0 && bt < best) {
+        vec3 pa = uChromeSegA[bi].xyz, ba = uChromeSegB[bi].xyz - pa, hp = vPos + rd * bt - pa;
+        vec3 nn = (hp - ba * clamp(dot(hp, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0)) / max(uChromeSegA[bi].w, 1e-4);
+        float lam = 0.4 + 0.6 * clamp(nn.y * 0.5 + 0.5, 0.0, 1.0), rimB = pow(1.0 - abs(dot(nn, -rd)), 2.0);
+        // a mirror's picture is a little dimmer and cooler than the thing, and further off fainter still
+        bodyC = uChromeSegC[bi] * lam * vec3(0.9, 0.93, 1.0) * 1.5 + vec3(0.55, 0.75, 1.0) * rimB * 0.22;
+        bodyK = 0.9 * (1.0 - smoothstep(6.0, 14.0, bt));
+      }
+    }
     // metal's Fresnel: mercury reflects about three quarters of the light head-on, a touch cool, and all of it at the
     // grazing edge, so the rim brightens toward what it reflects. Only the last sliver of the silhouette is inked.
     float ndv = max(dot(n, v), 0.0), graze = 1.0 - ndv;
@@ -3160,6 +3198,7 @@ void main() {
     vec3 x = clamp((env - 0.12) / 0.95, 0.0, 1.0);
     vec3 merc = mix(vec3(0.05, 0.06, 0.075), vec3(0.95, 0.965, 1.0), x * x * (3.0 - 2.0 * x));
     merc += max(env - 1.07, 0.0) * 0.8;
+    merc = mix(merc, bodyC, bodyK);
     merc = mix(merc, vec3(0.03, 0.035, 0.045), smoothstep(0.9, 0.985, graze) * 0.85);
     // the lamp: a tight hot core with a soft halo round it (two GGX lobes), as wet metal catches a light
     vec3 hv = normalize(key + v);
@@ -3169,7 +3208,7 @@ void main() {
     float sl = max(dot(n, key), 0.0);
     merc += vec3(1.0, 0.98, 0.95) * sl * (min(a1 / (3.14159 * d1 * d1), 60.0) * 0.03 + a2 / (3.14159 * d2s * d2s) * 0.05);
     env = merc;
-    c = mix(env, env * 0.05, uChromeDark);
+    c = mix(env, env * 0.05, uChromeDark * (1.0 - bodyK * 0.7));
     glow = vec3(0.0);
     // an eye stalk's knurled focus ring, its dark bands and its coiled cable: gunmetal, ridged round, the room
     // only a glint on each ridge
@@ -3943,6 +3982,8 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform2f(LIT.u('uArmK'), r.outline && r.armK ? r.armK[0] : 1, r.outline && r.armK ? r.armK[1] : 1);
         { const M = r.chrome; gl.uniform1f(LIT.u('uChrome'), M ? 1 : 0);
           if (M) { gl.uniform4fv(LIT.u('uChromeYou'), M.you || NO_CAP); gl.uniform4fv(LIT.u('uChromeObj'), M.obj || NO_CAP); gl.uniform2f(LIT.u('uChromeH'), M.youH || 1.75, M.objH || 2); gl.uniform3fv(LIT.u('uChromeYouC'), M.youC || [0.12, 0.14, 0.18]); gl.uniform1f(LIT.u('uChromeDark'), M.dark || 0); gl.uniform1f(LIT.u('uChromeT'), M.t || 0);
+            const Bd = M.body; gl.uniform1f(LIT.u('uChromeSegN'), Bd ? Bd.n : 0);
+            if (Bd?.n) { gl.uniform4fv(LIT.u('uChromeSegA'), Bd.A); gl.uniform4fv(LIT.u('uChromeSegB'), Bd.B); gl.uniform3fv(LIT.u('uChromeSegC'), Bd.C); }
             const X = M.box; gl.uniform3f(LIT.u('uChromeBoxS'), X ? X.w : 0, X ? X.d : 0, X ? 1 : 0);
             if (X) { gl.uniform4f(LIT.u('uChromeBox0'), X.o[0], X.o[1], X.floor, X.h); gl.uniform4f(LIT.u('uChromeBoxA'), X.u[0], X.u[1], X.v[0], X.v[1]); } } }
         // an eye stalk's lenses and how far the figure has come to life (gl/room-people.js stalkBones)

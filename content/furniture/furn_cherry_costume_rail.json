@@ -1,0 +1,31 @@
+{
+  "description": "A chrome rail on wheels, hung with sequins, fringe, feathers and a lot of things that are mostly straps.",
+  "flags": {
+    "interactions": [
+      "look"
+    ],
+    "look": {
+      "arche": "wardrobe",
+      "form": "valet",
+      "dims": [
+        0.9,
+        0.45,
+        1.6
+      ]
+    },
+    "spot": {
+      "wall": "front",
+      "along": -1.6
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_costume_rail",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "costume rail",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

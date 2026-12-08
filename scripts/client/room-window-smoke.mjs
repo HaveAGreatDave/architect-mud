@@ -74,12 +74,13 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
 const outlook = read('client/game/js/panels/room-view.js'), ws = read('client/game/js/panels/windshield.js'), room = read('client/game/js/panels/gl/room.js');
 check('the view is taken with view.still', /still: true/.test(outlook));
 check('the frame painters ask for it', (ws.match(/!still/g) || []).length >= 6, String((ws.match(/!still/g) || []).length));
-const lazy = read('client/game/js/panels/room-outlook.js'), wk = read('client/game/js/panels/room-outlook-worker.js');
-check('the view paints in a worker, with a fallback', lazy.includes('takeWarm()') && wk.includes('paintWindshield') && lazy.includes('function here()'));
+const lazy = read('client/game/js/panels/glass/outlook.js'), wk = read('client/game/js/panels/glass/outlook-worker.js');
+check('the view paints in a worker, with a fallback', lazy.includes("new Worker(new URL('./outlook-worker.js'") && wk.includes('paintWindshield') && lazy.includes('function here()'));
 // the city is four fixed faces looked up by direction, never a picture repainted or slid to follow the head
-check('the city is placed in the world, not drawn to the camera', lazy.includes('onPano') && !lazy.includes('turnWarp') && /uMode == 5/.test(room) && /setPano/.test(room) && /at: \[0, 0\]/.test(lazy));
-check('the page is set up before the renderer loads', wk.indexOf('aPage(main)') < wk.indexOf("await import('./windshield.js')") && !/^import .*windshield/m.test(wk));
-check('a pane is a hole with a view under it', /see \? 0 : 1/.test(room) && /!see && view/.test(room));
+check('the city is placed in the world, not drawn to the camera', lazy.includes('onPano') && !lazy.includes('turnWarp') && /at: \[0, 0\]/.test(lazy) && read('client/game/js/panels/freelook-view.js').includes("import('./glass/outlook.js')"));
+check('the page is set up before the renderer loads', wk.indexOf('aPage(main)') < wk.indexOf("await import('../windshield.js')") && !/^import .*windshield/m.test(wk));
+// gl/room.js draws no view of its own through a pane: the old Stage's painted street and city went with it (2026-12-08)
+check('the room renderer draws no view out of its own', !/uPano|setPano|setLook|uMode == 5/.test(room) && /see \? 0 : 1/.test(room));
 check('a see-through room clears to nothing, or its grey is added through every pane', room.includes('gl.clearColor(see ? 0 : 0.02, see ? 0 : 0.02, see ? 0 : 0.025, see ? 0 : 1)'));
 // a tile with a building on it is drawn in spite of its `self` flag, so the tower has to come off the map
 const { eyeBase } = await import(pathToFileURL(join(ROOT, 'client/game/js/panels/room-view.js')).href);

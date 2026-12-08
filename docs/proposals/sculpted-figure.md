@@ -1,6 +1,6 @@
 # The sculpted figure
 
-**Status: on in the rooms since 2026-11-09; the street's body types are still off.** The revised close-up figure is behind a `sculpt` switch. The Room Stage passes it for everybody (room-stage.js), as the Figure Lab and the Broadcast Studio do. `ACTOR_BODIES.on` is still false.
+**Status: on in the rooms since 2026-11-09; the street's body types are still off.** The revised close-up figure is behind a `sculpt` switch. Rooms walked in GLASS pass it for everybody (gl/room-people.js), as the Figure Lab and the Broadcast Studio do. `ACTOR_BODIES.on` is still false.
 
 To see it, open `/figure-lab.html` in the Modelshop: it opens on the Room renderer with `figure: sculpted`. Pick John Akerson from `who` (every NPC with a settled look is listed) and click `before / after`, or open `/figure-lab.html?fig=both&npc=npc_john_akerson`. Restart the Modelshop first if it was running before the `/api/npc-figures` route went in. For the weights, tick `weight` under Body and move the slider.
 
@@ -35,7 +35,7 @@ An art brief (2026-11-06) asked for people who look like a graphic-novel drawing
 
 ## Stage 6
 
-Turning it on means passing `sculpt: true` from `figurePeople`'s callers, which the Room Stage now does, and setting `ACTOR_BODIES.on`, which is still to do: `scripts/shapes/figure.mjs` asserts it's off and needs changing with it. The street's bodies already come from the sculpted figure (`ACTOR_BAKE.hd`, below).
+Turning it on means passing `sculpt: true` from `figurePeople`'s callers, which the rooms now do, and setting `ACTOR_BODIES.on`, which is still to do: `scripts/shapes/figure.mjs` asserts it's off and needs changing with it. The street's bodies already come from the sculpted figure (`ACTOR_BAKE.hd`, below).
 
 ## Eyes and skin
 
@@ -136,7 +136,7 @@ A street body comes off the street token, like the rest of the outfit, never off
 
 `scripts/shapes/actors-hd.mjs` gates it: every silhouette on budget, finite, on the one ground, its body types moving it, and every street cut landing on a silhouette. To compare with the coarse coat, set `ACTOR_BAKE.hd = false` and call `actorBakeReset()`; gl/actors.js uploads the new bake on its next frame. The body types still wait on `ACTOR_BODIES.on`.
 
-A room's own bake (`actorBake({ head: true })`, which gl/room-people.js and the stadium's fans take) builds the coat from the `hd` figure on the main thread when the Room Stage first opens: about a second where the coarse body took a few hundred milliseconds.
+A room's own bake (`actorBake({ head: true })`, which gl/room-people.js and the stadium's fans take) builds the coat from the `hd` figure on the main thread when the first room opens: about a second where the coarse body took a few hundred milliseconds.
 
 ## Deadball
 
@@ -191,7 +191,7 @@ A man rolls one of twelve looks off his id, and `flags.figure.facial` settles it
 
 Hands rest on the lap in every seat. The arm angles (`ARM_AT` in actor3d.js) are solved against the skeleton for a wrist, an elbow and a fingertip, so aim them at the surface, not by eye: the thigh's top is about 0.58 m seated. On a wide body the arms held off for `abduct` drop to 30% in a seat, or the hands leave the lap.
 
-With nothing else to do, somebody in a Room Stage plays a clip off `ACTOR_IDLES` for each ten-second slot, picked from their id and the clock (`idlePlan` in gl/room-people.js), and goes from one to the next in about a second, mixed on the pose (`actorSkinMix`) so an arm swings round rather than through the body. It costs no state and everybody is on their own slots. There are 15 standing clips and 5 seated: shifting weight, looking over a shoulder, a hand on a hip, hands in pockets or behind the back, arms folded, scratching the head, rubbing the neck, checking a watch, stretching, yawning, sighing; and on a seat, resting, hands clasped with a heel tapping, leaning forward, leaning back, arms folded. None are baked, so the street pays nothing. They play on every figure in a room, sculpted or not; only the hands on the lap reach the stadium's fans.
+With nothing else to do, somebody in a room plays a clip off `ACTOR_IDLES` for each ten-second slot, picked from their id and the clock (`idlePlan` in gl/room-people.js), and goes from one to the next in about a second, mixed on the pose (`actorSkinMix`) so an arm swings round rather than through the body. It costs no state and everybody is on their own slots. There are 15 standing clips and 5 seated: shifting weight, looking over a shoulder, a hand on a hip, hands in pockets or behind the back, arms folded, scratching the head, rubbing the neck, checking a watch, stretching, yawning, sighing; and on a seat, resting, hands clasped with a heel tapping, leaning forward, leaning back, arms folded. None are baked, so the street pays nothing. They play on every figure in a room, sculpted or not; only the hands on the lap reach the stadium's fans.
 
 What they idle at follows what the text game says about them. `ACTOR_IDLES` has a list for each state and each kind of work, and the server sends which applies (plugins/roomstage `peopleIn`):
 
@@ -202,7 +202,7 @@ What they idle at follows what the text game says about them. `ACTOR_IDLES` has 
 
 The ones on their side roll over in the pose itself (`onSide`, a quarter turn of the pelvis), not in the placing, so turning over blends like any other move. A lying body is laid with its feet where `placeOf` puts them, without the sole drop a standing one gets, or a knee drawn up would slide the whole body up the bed.
 
-An emote line acts itself out. `npc-bubbles.js` passes every line that isn't speech to the Stage (`npc:line`), which finds whose name it starts with (`speakerOf`), and client/shared/npc-acts.js turns the rest into an act: "wipes down the bar" is `wipe`, "nods off" is `doze`. `ACTOR_ACTS` gives the act's clip standing, sitting or lying, and it plays from the top of its cycle as the line comes in, for a couple of cycles over the idle, or once for a clip that plays once. Joined at a random point, a laugh could land on the part of its loop where the arms are down. It costs the server nothing, and every source of emotes gets it: chitchat, home activities, the bartender, npc-life's own remarks. There are no props, so the hands mime what they hold. The figure gate holds a list of lines the game prints to the acts they should give; add to it when you write a new kind of emote.
+An emote line acts itself out. `npc-bubbles.js` passed every line that isn't speech to the Room Stage (`npc:line`, until 2026-12-08), which finds whose name it starts with (`speakerOf`), and client/shared/npc-acts.js turns the rest into an act: "wipes down the bar" is `wipe`, "nods off" is `doze`. `ACTOR_ACTS` gives the act's clip standing, sitting or lying, and it plays from the top of its cycle as the line comes in, for a couple of cycles over the idle, or once for a clip that plays once. Joined at a random point, a laugh could land on the part of its loop where the arms are down. It costs the server nothing, and every source of emotes gets it: chitchat, home activities, the bartender, npc-life's own remarks. There are no props, so the hands mime what they hold. The figure gate holds a list of lines the game prints to the acts they should give; add to it when you write a new kind of emote.
 
 ## The mouth and lip sync
 
@@ -212,7 +212,7 @@ A man's mouth is firm and thin, and it's shaped by shadow, not colour. His lips 
 
 A shape is six numbers (`MOUTHS` in client/shared/lip-sync.js): open, wide, round, pressed, teeth, tongue. There are 15 shapes, after the animator's mouth chart. The first three also move the mesh: `mouthMorph` drops the jaw and spreads or purses the lips in bind space before the skin, in the body and its ink alike, so the chin and silhouette move and no triangles or bones are added. The mouth is painted in those moved coordinates (`vMouthP`), and the rest of the face in the unmoved ones.
 
-`speak()` in the audio engine reports each phoneme and when it starts (`opt.trace`), so `say` in npc-bubbles.js sends an `npc:voice` event with the voice's own timing and the Stage plays it (`mouthTrack`, `mouthAt`). Shapes lead the sound by 40 ms and ease over 85 ms. A diphthong is two shapes. With the sound off there's no trace, and `textTrack` reads the letters at speaking pace instead. A settled `smile` gives way to the sounds being made and comes back between them.
+`speak()` in the audio engine reports each phoneme and when it starts (`opt.trace`), so `say` in npc-bubbles.js sends an `npc:voice` event with the voice's own timing and the room plays it (`mouthTrack`, `mouthAt`). Shapes lead the sound by 40 ms and ease over 85 ms. A diphthong is two shapes. With the sound off there's no trace, and `textTrack` reads the letters at speaking pace instead. A settled `smile` gives way to the sounds being made and comes back between them.
 
 Blinks are a pure function of the id and the clock. A clip can set the face too (`face` in ROOM_CLIPS): the yawn opens the mouth and shuts the eyes.
 

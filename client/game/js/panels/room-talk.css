@@ -22,8 +22,6 @@ body.room-talking #dialogue-panel:not(.shop-mode) #dialogue-options {
 	display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; max-height: 20vh; overflow-y: auto;
 }
 body.room-talking #dialogue-panel:not(.shop-mode) .dialogue-opt { margin: 0; }
-/* the Stage's own HUD steps out of the way of the face; the speech bubble over their head is the panel's line again */
-body.room-talking #room-stage :is(.rs-say, .rs-tags, .rs-bar) { visibility: hidden; }
 @media (max-width: 600px) {
 	body.room-talking #dialogue-panel:not(.shop-mode) #dialogue-box { max-height: 52vh; padding: 10px 12px; }
 	body.room-talking #dialogue-panel:not(.shop-mode) #dialogue-options { grid-template-columns: 1fr; }
@@ -42,8 +40,6 @@ body.room-talking.room-talk-side #dialogue-panel:not(.shop-mode) #dialogue-text 
 body.room-talking.room-talk-side #dialogue-panel:not(.shop-mode) #dialogue-options {
 	grid-template-columns: 1fr; flex: 1 1 auto; max-height: none; min-height: 0; align-content: start;
 }
-/* their speech bubble shows again: the shot leaves room over their head for it */
-body.room-talking #room-stage .rs-say { visibility: visible; }
 /* a narrow window keeps the flat band, kept low so they stand clear above it */
 body.room-talking:not(.room-talk-side) #dialogue-panel:not(.shop-mode) #dialogue-box { max-height: 40vh; }
 body.room-talking:not(.room-talk-side) #dialogue-panel:not(.shop-mode) #dialogue-text { max-height: 5em; }

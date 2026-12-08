@@ -1,7 +1,7 @@
 // THE CITY FROM THE WORKER'S FACES, AS GLASS'S BACKGROUND (docs/proposals/sixty-fps.md, "The cached outlook", step 1).
 //
 // Inside a building the Stage draws the city past its glass from six GLASS paints made in a worker
-// (room-outlook.js), not from GLASS run on the page. This is the same picture drawn in GLASS's own scene: a quad
+// (glass/outlook.js), not from GLASS run on the page. This is the same picture drawn in GLASS's own scene: a quad
 // over the whole frame at the far plane, each pixel's ray looked up in the six faces, so the rooms drawn over it on
 // the depth buffer (gl/interiors.js) show it through their panes and doors. It's gl/room.js uMode 5, moved:
 //
@@ -10,7 +10,7 @@
 //     was painted from (its `eye`) and where you are now, out to a sphere PROXY metres round it or the street below;
 //   - the two faces at a seam are mixed, and a face repainted from a new spot fades in from the picture it replaced.
 //
-// It works in the ROOM'S frame (metres, y up, the room's front and right), the frame room-outlook.js paints and
+// It works in the ROOM'S frame (metres, y up, the room's front and right), the frame glass/outlook.js paints and
 // faceAt speaks: the pixel's ray comes off the frame's own view-projection (the one the rooms are drawn with) and is
 // carried into the room's frame by the inverse of that room's placement, so nothing here knows GLASS's tiles.
 //
@@ -24,7 +24,7 @@ import { linearOut, applyLinOut } from './colour.js';
 import { invert } from './core/mat4.js';
 import { texture2D } from './core/texture.js';
 
-// room-outlook.js TILT and POLE, and room.js's PANO_PROXY, PANO_SEAM and PANO_FADE_MS, which this matches
+// glass/outlook.js TILT and POLE, and room.js's PANO_PROXY, PANO_SEAM and PANO_FADE_MS, which this matches
 export const PANO = { faces: 6, tilt: 1.45, pole: 1.4, proxy: 15, seam: 0.1, fadeMs: 180 };
 
 const VS = `#version 300 es
@@ -118,7 +118,7 @@ void main() {
 const FS_LIN = linearOut(FS);
 declareProgram(VS, FS_LIN, null, { late: true });
 
-// The pass, made on GLASS's context. `setFace` is room.js setPano's twin (room-outlook.js onPano calls it with
+// The pass, made on GLASS's context. `setFace` is room.js setPano's twin (glass/outlook.js onPano calls it with
 // i 0..5); `draw` fills what the frame left empty with the faces. Nothing is drawn until all six have come.
 export function createPanoLayer(gl) {
   let prog = null, U = null, vao = null, pano = null;

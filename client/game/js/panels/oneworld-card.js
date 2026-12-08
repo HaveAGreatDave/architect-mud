@@ -9,6 +9,7 @@
 // ⚠ NOT EVERY LINE YET. A verb the Stage works with something of its own (the kitchen, a set's picture, a keypad) is
 // left off until that piece moves over (STAGE_ONLY); it's still there to type. The card table's lines are pokerActs'.
 import { pieceActs, vendorActs } from '../../../shared/room-acts.js';
+import { ticketActs } from '../../../shared/stadium.js';
 import { roomAim, openingInside } from '../../../shared/room-layout.js';
 import { FT_M } from '../../../shared/world-scale.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
@@ -38,7 +39,7 @@ export function pokerActs(piece, seats = [], { sat = false, you = null, pieces =
 // What the card lists for a piece: the Stage's lines less the ones only the Stage can work yet. Sat on it, Get up comes
 // first and there's no sitting down again, as on the Stage (room-stage.js actsOf). Pure.
 export const GET_UP = { verb: 'stand', label: 'Get up', cmd: 'stand' };
-export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad = false, you = null, pieces = [] } = {}) {
+export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad = false, you = null, pieces = [], tickets = [] } = {}) {
   // a vending machine: its flavours and its plug, each a typed verb (room-acts.js vendorActs), as the Stage's card has them
   if (piece.form === 'vendor' && piece.vend) return vendorActs(piece);
   const pk = pokerActs(piece, seats, { sat, you, pieces });
@@ -49,6 +50,8 @@ export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad 
   // a Cachet (plugins/concealment), as room-stage.js actsOf has it: a turned one's lab cooks, and its keypad is offered
   // only to whoever room_view says may know of it (`keypad`), first unless the lab is out
   if (piece.turned && !acts.some((a) => a.verb === 'workspace')) acts = [{ verb: 'workspace', label: 'Cook', cmd: 'workspace chembench' }, ...acts];
+  // a stadium seat door: the tickets you hold for its sections first, each seating you, as on the Stage (plugins/stands)
+  if (piece.door) acts = [...ticketActs(tickets, piece.door), ...acts];
   if (piece.keypad && keypad) { const pad = { verb: 'keypad', label: 'Use the keypad', cmd: `keypad ${piece.name}` }; acts = piece.turned ? [...acts, pad] : [pad, ...acts]; }
   return sat ? [GET_UP, ...acts.filter((a) => a.verb !== 'sit' && a.verb !== 'lie')] : acts;
 }

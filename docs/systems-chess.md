@@ -498,7 +498,7 @@ the Solenne penthouse is the one that does (`scripts/seed-akerson-chess.mjs`, `m
   seat (`seatBot`) if they know you at least as well as `tier` (a relations tier, `known` when
   unset). Otherwise they say no once and carry on. `flags.chess_lines.accept` and `.refuse` hold
   the words. The regular isn't a `chess_player`, so `summon` can't fetch them from elsewhere.
-- **The Room Stage draws the board.** `room.boards` (a sync gather) puts `{ board, turn, last,
+- **The room draws the board.** `room.boards` (a sync gather) puts `{ board, turn, last,
   practice }` on the table's piece in `room_view`; every move is sent as `room_board`, and the
   client builds the room again with it. `gl/room-chess.js` lays the position out in Staunton
   pieces on the `games` form: turned profiles in a tournament set's proportions, the knight's
@@ -530,7 +530,7 @@ had before `shapes:smoke`. It renders from a stub table in about a second if you
 
 ## Playing on a room's own board (as built)
 
-A board in a room is played on the room's table itself, in the Room Stage and in a room walked in GLASS alike; the
+A board in a room is played on the room's table itself, in a room walked in GLASS; the
 flat pane isn't hung while either is open (`table_update` in `dispatch.js`). `client/game/js/panels/gl/room-chess-play.js`
 is the hand both views share: press one of your men and drag him to his square, or click him (he lifts) and click
 where he goes. Clicking him again, or off the board, puts him back. Either way it sends the typed `chessmove e2e4`
@@ -538,7 +538,7 @@ where he goes. Clicking him again, or off the board, puts him back. Either way i
 nothing. `boardOf` carries `white` and `black` (player ids) and `over`, which is how it knows whose men are yours.
 
 In GLASS the press is taken in `freelook-view.js owChessPress` before the cat's, the man in your hand is drawn on
-`room.chessExtra`, and `room_board` reaches the room through `freelookBoard`. On the Stage it's the pointer handlers
+`room.chessExtra`, and `room_board` reaches the room through `freelookBoard`. On the Stage it was the pointer handlers
 in `room-stage.js` and the props layer.
 
 ## A table's regular as the only opponent

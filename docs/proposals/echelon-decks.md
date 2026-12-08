@@ -78,7 +78,7 @@ The suite's mirrored wardrobe (`furn_echelon_suite_wardrobe`) carries `opens_dar
   glass, so the boudoir's lit room shows through it inside the pink seam. `twoway` is generic ROOM: a pane in an
   inside wall that lets no daylight in (`drawPane` returns no window for it).
 
-Not yet seen on screen. In one-world both rooms stand on her and the view goes through; on the Room Stage alone the
+Not yet seen on screen. In one-world both rooms stand on her and the view goes through; on the Room Stage (until 2026-12-08) the
 next room isn't drawn behind a pane, so from the boudoir the glass shows dark. The new shader branch has passed the
 textual GLSL check only, and needs a look on a real GPU.
 
@@ -146,6 +146,28 @@ Her open decks, the stern lounge and the landing are laid teak (`ground: 'teak'`
 black caulking, staggered butt joints). The stern lounge, the landing, the suite and the bridge have a walnut bulkhead;
 the foyer and the head are marble. Owner's ladders are polished stainless and teak, and crew ladders painted steel.
 
+#### The new finish (2026-12-08)
+
+Every room has a line of light let into its floor edge and most into the ceiling's too (`decor.edgelight`), following
+the taper of a hull room. Each deck has its own colour: cyan on the bridge and below decks, cool white in the foyer and
+on the landing, amber in the stern lounge, gold in the suite, pink in the boudoir and red in the broadcast complex. The
+bridge has a chart table hologram and a dark slate floor, the landing a hologram of the ship herself, the stern lounge a
+globe, and the broadcast complex a ring of readings. The foyer has a lit sea panel let into the floor between the spiral
+and the plants. The bridge, the broadcast complex, the engineering corridor and the engine room have smoked panels with
+light in the joints (`decor.fins`). The engine room has a reactor column (`decor.cores`) with a lit grid panel in front
+of it, and it and the broadcast complex hang lit tube fittings (`strips`) instead of a pendant shade.
+
+All of it is generic ROOM, drawn by `gl/room-future.js` and listed in its header, so GLASS's one-world interiors draw it
+too. A plinth and a core are solid to the walk (room-layout.js `decorSolids`).
+
+### The swim platform (2026-12-08)
+
+Her aft deck (the helipad room) carries `flags.swim_off` and her vessel zone `flags.swim_ladder: 'zone_echelon_helipad'`
+(plugins/swimming). `swim` or `disembark` on the aft deck goes in off the end into the water alongside her. `embark`
+from the water climbs the swim ladder back onto the aft deck, if the move gates would let you walk in: a stranger is
+refused by her guest list and goes up her side onto the open deck as before. On foot in GLASS, within 1.8 m of the end
+of the deck, F says Swim.
+
 Docking under helm: `dock` and arriving beside a pier lower the gangway in text. A helm view that puts her alongside
 (the lines going out, the ladder swinging down over a few seconds rather than appearing) is the next look to add.
 
@@ -154,5 +176,6 @@ Docking under helm: `dock` and arriving beside a pier lower the gangway in text.
 - **Seeing it live.** Nothing of phase 2 has run in a game yet: the cut's shader, the carry in a swell and boarding by the room button need a look on a running server.
 - **Walking aboard from the pier** when she's docked, and stepping off a landed helicopter straight into GLASS. Both go through the room button for now.
 - **Phase 3, model detail.** At 55 m she's seen close. Rails on every deck edge, the stairs between decks on the aft faces, lower-deck windows where the rooms are, and the pad's tie-down markings. The gangway door is drawn while she's docked (above).
-- The boudoir's mirror seen on a real GPU, and the suite drawn behind it on the Room Stage.
-- **Climbing between decks.** Her flights are built; the sills, the climbing clip, the model's hatches and the prose are still to do ([echelon-ladders.md](echelon-ladders.md)).
+- The boudoir's mirror seen on a real GPU, and the suite drawn behind it in GLASS.
+- **Climbing between decks.** Her flights are built and GLASS climbs them at the ladder's pace; the sills, the climbing clip, the model's hatches and the prose are still to do ([echelon-ladders.md](echelon-ladders.md)).
+- **Swimming in GLASS.** Going in off the aft deck is a text move: the walk doesn't show you in the water, and there's no swim ladder on her model yet.

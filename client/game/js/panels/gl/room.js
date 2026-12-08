@@ -12,8 +12,7 @@
 // ⚠ TEXTURES ARE sRGB. Every painted canvas is uploaded SRGB8_ALPHA8, so a sample is linear light, as
 // the vertex colours are (ballpark-mesh.js lin).
 //
-// ⚠ WITH `see` A PANE IS A HOLE. The canvas is transparent there and the live GLASS view under it
-// (panels/room-outlook.js) shows through. Without it, the painted street is looked up by direction.
+// ⚠ WITH `see` THE CANVAS IS TRANSPARENT where nothing's drawn, so whatever is under it shows through.
 
 import { makeVertexStream } from './stream.js';
 import { declareProgram, prewarmPrograms, layerProgram } from './programs.js';
@@ -37,19 +36,6 @@ import { showGain, clubHouseLevel } from './club-show.js';
 import { watchLoss } from './core/lost.js';
 import { redirectGl } from './core/redirect.js';
 import { msaaTarget, target as coreTarget } from './core/target.js';
-// the city's faces round a room (room-outlook.js): how many, and the down and up faces' pitch
-const PANO_FACES = 6, PANO_TILT = 1.45, PANO_POLE = 1.4,   // room-outlook.js TILT and POLE
-  PANO_FADE_MS = 180;
-// The sphere a face's picture is laid on to correct it for where you've stepped since it was painted (FS uMode 5), in
-// metres round the spot it was painted from: about where the pavement and the people on it are from a shop window.
-// Nearer than this is drawn a touch small, further a touch large, and both errors shrink as the face is repainted
-// from where you are now.
-// ⚠ 15, NOT 6: through a lobby window what you look at is mostly the building across the street. At 6 m, a step of the
-// shared paint spot left the old picture and the new one disagreeing, and the fade between them showed both (ghosting).
-const PANO_PROXY = 15;
-// how far either side of a seam between the city's faces the two are blended, in a face's frame (1 is its half-width): narrow, since the down face
-// and the level ones still disagree (GLASS's pitch), and a wide band mixed two cities over each other
-const PANO_SEAM = 0.1;
 
 const VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
@@ -72,22 +58,8 @@ uniform float uBearing;     // the way the room's front wall faces, radians cloc
 uniform vec3 uFront;        // the room's front and right, in the frame the eye is in
 uniform vec3 uRight;
 uniform bool uLive;         // the broadcast: its texture is plain RGBA, so it's decoded here
-uniform int uMode;          // 0 plain, 1 textured, 2 a picture (a screen), 3 glass, 4 the view out, 5 the city, 6 paint on a wall, 7 light off a wall, 8 foil on a wall
+uniform int uMode;          // 0 plain, 1 textured, 2 a picture (a screen), 3 glass, 6 paint on a wall, 7 light off a wall, 8 foil on a wall
 uniform float uFoilT;       // seconds, for foil's shimmer
-uniform vec2 uPanoLens;     // the city's paints: their projection scales, x and y
-uniform float uPanoTilt;    // the down and up faces' pitch (room-outlook.js TILT)
-uniform float uPanoGround;  // metres from the eye down to the street (room-stage.js panoGround); 0: unknown, the old sphere
-// where each face was painted from, in this frame, w 1; w 0 for a face from an unknown spot (room-outlook.js faceAt)
-uniform vec4 uPanoEye[6];
-uniform vec4 uPanoEyePrev[6]; // where the pictures being faded out were painted from
-uniform float uPanoMix[6];    // per face: 0 the old picture, 1 the new
-uniform sampler2D uPanoPrev;  // the faces as they were before their last repaint (texture unit 4)
-// the LOOK picture (room-outlook.js LOOK): one paint where you're looking, a little wider than the screen, newest of all
-uniform sampler2D uLook;      // texture unit 5
-uniform float uLookOn;        // 1 while there's a look picture to read
-uniform vec2 uLookAP;         // its yaw off the room's front and its pitch, radians, as a face's a and p
-uniform vec2 uLookLens;       // its projection scales, as uPanoLens
-uniform vec4 uLookEye;        // where it was painted from, as uPanoEye
 out vec4 outColor;
 ${ROOM_LIGHT_GLSL}
 uniform float uLampDim;      // how far down the dimmer has a lamp's own face
@@ -136,58 +108,6 @@ vec2 compass(vec3 d) {
 }
 ${ROOM_SKY_GLSL}
 ${SHUTTER_GLSL}
-// how squarely face i looks along d (1 dead on, 0 at right angles)
-float panoFacing(int i, vec3 d) {
-  float a = i < 4 ? float(i) * 1.5707963 : 0.0, p = i == 4 ? -uPanoTilt : (i == 5 ? uPanoTilt : 0.0);
-  return cos(p) * (dot(d, uFront) * cos(a) + dot(d, uRight) * sin(a)) + sin(p) * d.y;
-}
-// d0 from your eye, as seen from pe, the spot a face was painted from: the ray corrected for the step between them
-vec3 panoRay(vec4 pe, vec3 d0) {
-  vec3 d = d0;
-  vec3 o = uEye - pe.xyz;
-  float oo = dot(o, o);
-  // ⚠ THE CORRECTION AIMS AT WHERE THE RAY REALLY LANDS. A fixed sphere PANO_PROXY metres out is right at street
-  // level, but thirty floors up nothing is 6 m off: half a step from the spot a face was painted from swung the whole
-  // city several degrees, the next repaint snapped it back (the jitter), and two faces painted a step apart, blended
-  // at their seam, put two cities over each other (the ghost). Now a ray going down meets the street uPanoGround
-  // below, and one going level or up a sphere three times that far (PANO_PROXY at street level).
-  if (pe.w > 0.5 && oo > 1e-6) {
-    float G = uPanoGround, t;
-    float R = max(max(${PANO_PROXY.toFixed(1)}, G * 3.0), sqrt(oo) + 0.5), od = dot(o, d0);
-    t = -od + sqrt(max(od * od - oo + R * R, 0.0));
-    if (G > 0.0 && d0.y < -0.01) t = min(t, (G + o.y) / -d0.y);
-    d = normalize(o + t * d0);
-  }
-  return d;
-}
-// d in face i's frame: x and y from -1 to 1 across its square, z how squarely it faces it
-vec3 panoNdc(int i, vec3 d) {
-  float a = i < 4 ? float(i) * 1.5707963 : 0.0, p = i == 4 ? -uPanoTilt : (i == 5 ? uPanoTilt : 0.0);
-  float f = dot(d, uFront), r = dot(d, uRight);
-  float ca = cos(a), sa = sin(a), cp = cos(p), sp = sin(p), dh = f * ca + r * sa;
-  float fw = cp * dh + sp * d.y;
-  // the down and up faces are painted wider than 90° (room-outlook.js POLE)
-  return vec3(vec2(r * ca - f * sa, cp * d.y - sp * dh) / max(fw, 0.05) * uPanoLens / (i >= 4 ? ${PANO_POLE.toFixed(2)} : 1.0), fw);
-}
-// where to read face i along d, a ray already from that face's spot
-vec2 panoUV(int i, vec3 d) {
-  vec2 ndc = panoNdc(i, d).xy;
-  return vec2((float(i) + clamp(ndc.x * 0.5 + 0.5, 0.002, 0.998)) / 6.0, clamp(0.5 - ndc.y * 0.5, 0.0, 1.0));
-}
-// how far inside face i's square d falls: 0 in the middle, 1 on its edge, more outside it (and behind it)
-float panoEdge(int i, vec3 d) {
-  vec3 n = panoNdc(i, d);
-  return n.z < 0.05 ? 99.0 : max(abs(n.x), abs(n.y));
-}
-// d in the look picture's frame, as panoNdc for a face at uLookAP
-vec3 lookNdc(vec3 d) {
-  float a = uLookAP.x, p = uLookAP.y, f = dot(d, uFront), r = dot(d, uRight);
-  float ca = cos(a), sa = sin(a), cp = cos(p), sp = sin(p), dh = f * ca + r * sa, fw = cp * dh + sp * d.y;
-  return vec3(vec2(r * ca - f * sa, cp * d.y - sp * dh) / max(fw, 0.05) * uLookLens, fw);
-}
-// ⚠ THE SEAMS ARE BLENDED (uMode 5 below). Each face is its own GLASS paint, with its own sky gradient and painted at
-// its own moment, so a hard cut from one face to the next showed the box's edges against the sky. Near a seam the two
-// faces that meet there are read and mixed: half and half on the seam, the nearer alone PANO_SEAM (in facing) away.
 void main() {
   vec3 base = vCol;
   // a seam between two flat faces jumps the normal inside one pixel block, and read as curve it drew a thin silver
@@ -198,74 +118,6 @@ void main() {
   if (uShutOnly == 1 && (vUv.x < 50.0 || vMat > 40.5)) discard;
   if (vMat == 43.0) { outColor = fireAt(vUv); return; }
   if (uProbeBake == 1 && vMat == 49.0) discard;
-  if (uMode == 5) {
-    // the city round the building (room-outlook.js): six GLASS paints side by side, the front, right, back and
-    // left of the room, then down and up (pitched uPanoTilt), from one fixed eye, each a 90° square. Looked up by
-    // direction, so it stays where it is in the world however you turn or walk, as a real view does. The face is
-    // the one facing the pixel most nearly. Already display-ready, so no finish.
-    // ⚠ EACH FACE WAS PAINTED FROM ITS OWN SPOT (uPanoEye), not from your eye now, so the ray is corrected for the
-    // step between the two before the lookup: carried out to a sphere PANO_PROXY metres round the face's spot (about
-    // where the pavement and the people on it are), and the face read toward that point from where it was painted.
-    // Read by direction alone, as it was, a face painted at the glass drew a passer-by the size they'd be from the
-    // glass wherever in the room you stood. The face is picked, the ray corrected with its spot, and picked again.
-    // a face just repainted fades in from the picture it replaced (uPanoMix), each read from its own spot, so a
-    // repaint from where you've walked to doesn't hop: what's nearer or further than the proxy lands somewhere new
-    // ⚠ ONE CALL SITE. The two faces at a seam, each now and as it was before its last repaint, are four reads,
-    // made in one loop through one small panoUV: four inlined copies of a bigger function, with the uniform arrays
-    // passed by value, froze a Windows machine for 45 s while D3D compiled the room's shader.
-    // ⚠ THE FACES ARE PICKED BY THE CORRECTED RAY, not yours: from the glass, with the faces painted from the room's
-    // middle, your ray and the one from the paint spot point well apart, and a face picked by yours was read past its
-    // own edge, which clamps and smears. The faces share one spot, so the nearest face's correction serves for picking.
-    vec3 d0 = normalize(vPos - uEye);
-    // ⚠ THE LOOK PICTURE FIRST. It's painted where you're looking, as often as the worker goes, so it's the newest
-    // of everything. A turn reads it by direction like a face, so a paint a frame late still lands where it should.
-    // Only past its edge (a fast turn) do the six faces show, blended in over the outer 15% of it.
-    vec3 lookC = vec3(0.0); float lookW = 0.0;
-    if (uLookOn > 0.5) {
-      vec3 ln = lookNdc(panoRay(uLookEye, d0));
-      float le = max(abs(ln.x), abs(ln.y));
-      if (ln.z > 0.05 && le < 1.0) {
-        lookW = 1.0 - smoothstep(0.85, 1.0, le);
-        lookC = textureLod(uLook, vec2(ln.x * 0.5 + 0.5, 0.5 - ln.y * 0.5), 0.0).rgb;
-        if (lookW > 0.999) { outColor = vec4(fallOver(d0, lookC), 1.0); return; }
-      }
-    }
-    int b0 = 0; float fb = -2.0;
-    for (int i = 0; i < 6; i++) { float fw = panoFacing(i, d0); if (fw > fb) { fb = fw; b0 = i; } }
-    vec3 dc = panoRay(uPanoEye[b0], d0);
-    // ⚠ PICKED BY WHICH SQUARE THE RAY IS INSIDE, NOT WHICH FACE IT FACES MOST. The down and up faces are pitched 83°
-    // (GLASS turns no further), so the six aren't a cube: looking steeply down from a penthouse, a ray faced the down
-    // face most squarely and still fell outside its square, and the clamped edge smeared across the park. The face it
-    // sits deepest inside is read; the next one is mixed in on the seam only where the ray is inside that one too.
-    int b1 = 0, b2 = 1; float e1 = 1e9, e2 = 1e9;
-    for (int i = 0; i < 6; i++) {
-      float e = panoEdge(i, dc);
-      if (e < e1) { e2 = e1; b2 = b1; e1 = e; b1 = i; } else if (e < e2) { e2 = e; b2 = i; }
-    }
-    float w2 = 0.5 * (1.0 - smoothstep(0.0, ${PANO_SEAM.toFixed(2)}, e2 - e1)) * (1.0 - smoothstep(1.0, 1.02, e2));
-    float mx = uPanoMix[b1];
-    vec3 acc = vec3(0.0);
-    for (int k = 0; k < 4; k++) {
-      bool second = (k & 1) == 1, prev = k >= 2;
-      float wk = (second ? w2 : 1.0 - w2) * (prev ? 1.0 - mx : mx);
-      if (wk < 0.002) continue;
-      int i = second ? b2 : b1;
-      vec2 uv = panoUV(i, panoRay(prev ? uPanoEyePrev[i] : uPanoEye[i], d0));
-      acc += wk * (prev ? textureLod(uPanoPrev, uv, 0.0).rgb : textureLod(uTex, uv, 0.0).rgb);
-    }
-    // ⚠ THE WEATHER GOES OVER THE LIVE VIEW TOO (2026-11-22). Only the painted street (mode 4) had fallOver, so a
-    // balcony or a window onto GLASS showed the rain as faint screen-space streaks baked into six faces, or none.
-    outColor = vec4(fallOver(d0, mix(acc, lookC, lookW)), 1.0);
-    return;
-  }
-  if (uMode == 4) {
-    vec3 d = normalize(vPos - uEye);
-    // the painted street, wrapped round: it mirrors every half turn so there's no seam to find
-    float az = atan(dot(d, uRight), dot(d, uFront)) / 3.14159265;
-    float t = d.y / max(length(vec2(dot(d, uRight), dot(d, uFront))), 0.05);
-    outColor = vec4(fallOver(d, finish(texture(uTex, vec2(abs(fract(az * 0.5 + 0.25) * 2.0 - 1.0), clamp(0.62 - t * 0.42, 0.01, 0.99))).rgb)), 1.0);
-    return;
-  }
   // light off a wall (setDecals 'glow'): the canvas added over the picture, as strong as its vertex colour, lit by
   // nothing in the room, so it shows in the dark
   if (uMode == 7) {
@@ -679,7 +531,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
     // what's in the room: the solid batch, one per material, the screens, the glass, the view, and
     // the people: the close-up figures (gl/figure-hd.js, posed by the stage every frame) and a batch
     // the Figure Lab fills with the crowd's body to set beside them
-    let room = null, view = null, screen = null, live = null, figures = [];
+    let room = null, screen = null, live = null, figures = [];
     const people = layer(), fig = createFigureLayer(gl, { half: phone, panels: true, quick: quickFigures, standIn });
     // what people are handling, posed each frame: a pan on the hob, a camping stove on the floor, a plate in a hand (gl/room-meals.js)
     const props = layer();
@@ -1058,65 +910,6 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
       gl.bindFramebuffer(gl.FRAMEBUFFER, prev);
       gl.bindVertexArray(null);
     }
-    function setView(src) { if (view && src.width === view.w) refill(view.t, src); else { view = { t: texture(src, { repeat: false }), w: src.width }; } }
-    // one face of the city round the building (room-outlook.js): i 0..5 is front, right, back, left, down, up
-    let pano = null;
-    // `eye` is where face i was painted from, in the room's frame (room-outlook.js faceAt), or null for a face painted
-    // from an unknown spot, which is looked up straight as before
-    // ⚠ A REPAINTED FACE FADES IN (PANO_FADE_MS). Each repaint is from where you stand now, and the shader corrects
-    // the step to it on one sphere (PANO_PROXY), so anything nearer or further than that sat somewhere new in each
-    // new picture: walking toward the glass, the city hopped at every repaint. The face's last picture is copied
-    // into `prev` with its spot first, and the two are mixed per face.
-    const atlas = (fw, fh) => {
-      const t = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fw * PANO_FACES, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      return t;
-    };
-    function setPano(i, src, lens, eye = null) {
-      const fw = src.width, fh = src.height;
-      if (!pano || pano.fw !== fw || pano.fh !== fh) {
-        if (pano) { gl.deleteTexture(pano.t); gl.deleteTexture(pano.prev); gl.deleteFramebuffer(pano.fb); }
-        pano = { t: atlas(fw, fh), prev: atlas(fw, fh), fb: gl.createFramebuffer(), fw, fh, lens, eyes: new Float32Array(4 * PANO_FACES), was: new Float32Array(4 * PANO_FACES), at: new Float64Array(PANO_FACES), mix: new Float32Array(PANO_FACES).fill(1) };
-      } else if (pano.eyes[4 * i + 3] > 0.5) {
-        // ⚠ ONLY A FACE PAINTED FROM A NEW SPOT FADES. From the same spot (the room's middle, room-outlook.js) the
-        // two pictures agree on everything but what moved, so the fade showed a passing helicopter twice: a ghost,
-        // and its motion smeared to the face's repaint rate. Those swap at once.
-        // ⚠ AND ONLY THEN IS THE OLD FACE COPIED TO prev. The copy and the getParameter before it (a read back from the
-        // GPU, which can wait for it) ran on every face that came in, a hitch a few times a second for nothing.
-        const e1 = pano.eyes, j = 4 * i, d = eye ? Math.hypot(eye[0] - e1[j], eye[1] - e1[j + 1], eye[2] - e1[j + 2]) : 0;
-        if (eye && d > 0.05) {
-          // the face as it stands, into prev: read off the atlas through a framebuffer, the same spot in the other
-          const fb0 = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, pano.fb);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pano.t, 0);
-          gl.bindTexture(gl.TEXTURE_2D, pano.prev);
-          gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, i * fw, 0, i * fw, 0, fw, fh);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, fb0);
-          pano.was.set(pano.eyes.subarray(4 * i, 4 * i + 4), 4 * i);
-          pano.at[i] = performance.now();
-        } else pano.at[i] = 0;
-      }
-      pano.lens = lens;
-      pano.eyes.set(eye ? [eye[0], eye[1], eye[2], 1] : [0, 0, 0, 0], 4 * i);
-      gl.bindTexture(gl.TEXTURE_2D, pano.t);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, i * fw, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
-    }
-    // the look picture (room-outlook.js LOOK): `src` a bitmap, `lens` its projection scales, `eye` its paint spot (as
-    // setPano's), `ap` [yaw off the room's front, pitch] in radians. null src drops it, and the faces show alone.
-    let look = null;
-    function setLook(src, lens, eye, ap) {
-      if (!src) { look = null; return; }
-      if (look && look.w === src.width && look.h === src.height) refill(look.t, src);
-      // ⚠ RGBA8, AS THE FACES' ATLAS IS. texture()'s default is sRGB, which the GPU decodes to linear on read: the look
-      // picture came out far darker than the faces round it, a dark fog with the ordinary city at its edges.
-      else { if (look) gl.deleteTexture(look.t); look = { t: texture(src, { repeat: false, mips: false, format: gl.RGBA8 }), w: src.width, h: src.height }; }
-      look.lens = lens; look.eye = eye ? [eye[0], eye[1], eye[2], 1] : [0, 0, 0, 0]; look.ap = ap;
-    }
     function setScreen(src) { if (screen && src.width === screen.w) refill(screen.t, src); else { screen = { t: texture(src, { repeat: false, mips: false }), w: src.width }; } }
     // what's on the set that's on (room-tv.js): mipped, or the words on it shimmer from across the room.
     // ⚠ RGBA8, NOT SRGB8_ALPHA8. Filling an sRGB texture from a canvas took 11 ms against 0.7, on every
@@ -1229,7 +1022,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
       // `fn(cam, w, h)`: a picture under a see-through room (`see`) drawn from the room's camera in the same frame
       setUnder(fn) { under = typeof fn === 'function' ? fn : null; },
       get lost() { return lost; },
-      setRoom, prepareRoom, dropPrepared, vatLayer: () => vatLayer || null, setVatBodies, setVatScene, setView, setPano, setLook, setScreen, setLive, setPeople, setProps, setLocks, setBeasts, setFigures, setMirrorFigures, setPropsGlass, setDoorGlass, setStageHalos, setGlows, setDecals,
+      setRoom, prepareRoom, dropPrepared, vatLayer: () => vatLayer || null, setVatBodies, setVatScene, setScreen, setLive, setPeople, setProps, setLocks, setBeasts, setFigures, setMirrorFigures, setPropsGlass, setDoorGlass, setStageHalos, setGlows, setDecals,
       // whether the room has a mirror, and whether one was drawn last frame (so the stage poses you only then)
       get hasMirror() { return !!room?.mirrors?.length; },
       get mirrorSeen() { return mirrorSeen; },
@@ -1572,39 +1365,6 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
               for (const o of ons) part(o.first, o.count);
               gl.uniform1i(LIT.u('uLive'), 0);
             } else draw(S);
-          }
-          // the painted street, on a phone or a room with no tile; with `see` the panes are holes
-          if (see && pano) {
-            gl.uniform1i(LIT.u('uMode'), 5);
-            gl.uniform3fv(LIT.u('uFront'), light.front || [0, 0, 1]);
-            gl.uniform3fv(LIT.u('uRight'), light.right || [-1, 0, 0]);
-            gl.uniform2f(LIT.u('uPanoLens'), pano.lens[0], pano.lens[1]);
-            gl.uniform1f(LIT.u('uPanoTilt'), PANO_TILT);
-            gl.uniform1f(LIT.u('uPanoGround'), light.panoGround > 0 ? light.panoGround : 0);
-            gl.uniform4fv(LIT.u('uPanoEye'), pano.eyes);
-            const tNow = performance.now();
-            for (let k = 0; k < PANO_FACES; k++) pano.mix[k] = pano.at[k] ? Math.min(1, (tNow - pano.at[k]) / PANO_FADE_MS) : 1;
-            gl.uniform4fv(LIT.u('uPanoEyePrev'), pano.was);
-            gl.uniform1fv(LIT.u('uPanoMix'), pano.mix);
-            gl.uniform1i(LIT.u('uPanoPrev'), 4);
-            gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, pano.prev); gl.activeTexture(gl.TEXTURE0);
-            gl.uniform1f(LIT.u('uLookOn'), look ? 1 : 0);
-            if (look) {
-              gl.uniform1i(LIT.u('uLook'), 5);
-              gl.uniform2f(LIT.u('uLookAP'), look.ap[0], look.ap[1]);
-              gl.uniform2f(LIT.u('uLookLens'), look.lens[0], look.lens[1]);
-              gl.uniform4fv(LIT.u('uLookEye'), look.eye);
-              gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, look.t); gl.activeTexture(gl.TEXTURE0);
-            }
-            gl.bindTexture(gl.TEXTURE_2D, pano.t);
-            draw(room.view);
-          } else if (!see && view) {
-            gl.uniform1i(LIT.u('uMode'), 4);
-            gl.uniform1f(LIT.u('uBearing'), (light.bearing || 0) * Math.PI / 180);
-            gl.uniform3fv(LIT.u('uFront'), light.front || [0, 0, 1]);
-            gl.uniform3fv(LIT.u('uRight'), light.right || [-1, 0, 0]);
-            if (view) gl.bindTexture(gl.TEXTURE_2D, view.t);
-            draw(room.view);
           }
           // the glass last, blended over what's behind it, writing no depth; under the shutters it's opaque
           setShutterUniforms(gl, LIT, light.shut || null);

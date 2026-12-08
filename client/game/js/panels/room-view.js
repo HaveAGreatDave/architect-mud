@@ -1,5 +1,5 @@
-// WHAT GLASS IS TOLD TO PAINT OUT OF A ROOM'S WINDOW, the one copy. The worker (room-outlook-worker.js) and the
-// main-thread fallback (room-outlook.js) both build their frame here, so the two can't drift. No imports
+// WHAT GLASS IS TOLD TO PAINT OUT OF A ROOM'S WINDOW, the one copy. The worker (glass/outlook-worker.js) and the
+// main-thread fallback (glass/outlook.js) both build their frame here, so the two can't drift. No imports
 // from the renderer: this runs before it has loaded, on either thread.
 
 import { m2t } from '../../../shared/world-scale.js';
@@ -8,9 +8,9 @@ import { m2t } from '../../../shared/world-scale.js';
 const EYE_OUT = 0.42;
 // what's drawn in full and how far: from a flat almost all of the city is far off, and through a pane it's small
 // farMax: the city past 16 tiles is the skyline backdrop. Through a pane the far towers are a few pixels, and the
-// 34-tile sweep was a quarter of a live paint (room-outlook.js)
+// 34-tile sweep was a quarter of a live paint (glass/outlook.js)
 // ⚠ perfDS 0 STANDS GLASS'S GOVERNOR DOWN (and the floor's load downscale). Both judge load by the time between
-// paints, and a still head is painted every other frame on purpose (room-outlook.js livePaint): 33 ms read as a
+// paints, and a still head is painted every other frame on purpose (glass/outlook.js livePaint): 33 ms read as a
 // machine at half rate, and within two seconds the governor had cut every detail ring to 40%, so the city out of
 // the window looked a step softer than the room. The view keeps its own cost in hand (half rate, then the faces).
 // ⚠ glassLite 1: THE VIEW OUT IS ALWAYS GLASS LITE, whatever the player set for the street. On Full each building ran
@@ -203,7 +203,7 @@ export function viewOf(msg, base, { hour, wx, look, fed, k, gl = true }) {
   const [rw, rd] = look?.room || [1, 1], fit = (m) => (base.placed ? 1 : Math.min(1, 2 * EYE_OUT / m2t(m)));
   // ⚠ THE EYE STANDS WHERE YOU STAND. Pinned to the middle of the room, a ground floor kept the street a room's
   // depth off however close you walked to the glass, a gap where the pavement should be. So `look.at` moves it, in
-  // true metres where the building places the room, and the paint follows each step (room-outlook.js repaints a still
+  // true metres where the building places the room, and the paint follows each step (glass/outlook.js repaints a still
   // head every time the worker's free). With no `at` it's the room's middle, as before.
   const at = look?.at, v = (Number.isFinite(at?.[1]) ? Math.max(0, Math.min(rd, at[1])) : rd / 2) * fit(rd);
   const u = (Number.isFinite(at?.[0]) ? Math.max(-rw / 2, Math.min(rw / 2, at[0])) : 0) * fit(rw);

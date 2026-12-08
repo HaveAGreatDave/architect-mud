@@ -24,11 +24,78 @@
       "balcony": false,
       "d": 9,
       "decor": {
-        "rug": false
+        "cores": [
+          {
+            "at": [
+              -2.6,
+              4.6
+            ],
+            "r": 0.55
+          }
+        ],
+        "edgelight": {
+          "ceiling": false,
+          "hex": "#6fd8ff"
+        },
+        "fins": {
+          "gap": 1.2,
+          "glow": "#6fd8ff",
+          "hex": "#202428",
+          "on": [
+            "back"
+          ]
+        },
+        "lightfloor": [
+          {
+            "at": [
+              -2.6,
+              6.4
+            ],
+            "w": 1.6,
+            "d": 0.9,
+            "kind": "grid",
+            "hex": "#123a4c"
+          }
+        ],
+        "rug": false,
+        "strips": [
+          {
+            "at": [
+              -2.6,
+              2.2
+            ],
+            "len": 3,
+            "along": "u"
+          },
+          {
+            "at": [
+              2.6,
+              2.2
+            ],
+            "len": 3,
+            "along": "u"
+          },
+          {
+            "at": [
+              -2.6,
+              7
+            ],
+            "len": 3,
+            "along": "u"
+          },
+          {
+            "at": [
+              2.6,
+              7
+            ],
+            "len": 3,
+            "along": "u"
+          }
+        ]
       },
       "face": 180,
       "finish": "plain",
-      "ground": "stone",
+      "ground": "rubber",
       "h": 3,
       "hull": {
         "sides": [

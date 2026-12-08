@@ -854,7 +854,9 @@ export function roomLayout(spec, pieces = []) {
         if (o.wall === 'ceiling') box.y = [o.rise - 0.2, o.rise + 1.0];   // the top's rail, up at the floor above
         solid.push(box);
       }
-    } else solid.push(o.wall === 'ceiling' ? flightBox(o, b, b + rt, -hw - rt, hw + rt) : flightBox(o, a - rt, a, -hw - rt, hw + rt));
+    } else if (!o.form) solid.push(o.wall === 'ceiling' ? flightBox(o, b, b + rt, -hw - rt, hw + rt) : flightBox(o, a - rt, a, -hw - rt, hw + rt));
+    // (a ladder has no end rail: its run is too short to keep a body's radius off one and still reach the crossing line.
+    // Above, its hatch box stops you behind the foot; below, you're through the hatch before you reach the top)
   }
   // a column or a planter the room's finish stands on the floor (gl/room-decor.js)
   for (const q of decorSolids(S)) solid.push(q);
@@ -1112,7 +1114,10 @@ export function openingCrossed(L, at, y) {
 // back down, and down a drift from going back up: the Embassy's stairs bounced you between the floors. Coming down,
 // the line is STAIR_BAND lower on the flight, so a crossing lands you that far from the way back.
 const STAIR_BAND = 0.3;
-const crossLine = (o) => (o.wall === 'ceiling' ? o.cross : o.cross - STAIR_BAND);
+// ⚠ A LADDER'S FLIGHT IS SHORT ALONG THE FLOOR (half a metre at 80 degrees, ten centimetres at 88), so a 0.3 m band put
+// the line down behind its foot, where the hatch is, and you climbed halfway down the Echelon's ladders and stuck. On
+// one the band is a share of the flight; the climb's slow pace (climbPace) still makes it a second or two of S.
+const crossLine = (o) => (o.wall === 'ceiling' ? o.cross : o.cross - (o.form ? Math.min(STAIR_BAND, o.len * 0.35) : STAIR_BAND));
 // How far past the line that takes you through an opening a spot is, toward the room beyond: past a doorway's
 // wall face, or along a flight past `cross`. Negative short of it.
 export function openingPast(L, o, at) {
@@ -1723,6 +1728,9 @@ export function decorSolids(S) {
   const out = [], ok = (q) => Array.isArray(q) && q.length >= 2 && q.slice(0, 3).every((x) => x === undefined || Number.isFinite(x));
   for (const c of S?.decor?.columns || []) if (ok(c)) { const r = c[2] || 0.3; out.push([c[0] - r, c[0] + r, c[1] - r, c[1] + r]); }
   for (const c of S?.decor?.plants || []) if (ok(c)) { const r = 0.34 * (c[2] || 1); out.push([c[0] - r, c[0] + r, c[1] - r, c[1] + r]); }
+  // a hologram's projector plinth and a reactor core (gl/room-future.js; 0.08 is its FUTURE_PLINTH, 0.22 a core's foot)
+  for (const c of [].concat(S?.decor?.holos || [])) if (ok(c?.at)) { const r = Math.max(0.15, Math.min(2, +c.r || 0.45)) + 0.08; out.push([c.at[0] - r, c.at[0] + r, c.at[1] - r, c.at[1] + r]); }
+  for (const c of [].concat(S?.decor?.cores || [])) if (ok(c?.at)) { const r = Math.max(0.2, Math.min(1.5, +c.r || 0.5)) + 0.22; out.push([c.at[0] - r, c.at[0] + r, c.at[1] - r, c.at[1] + r]); }
   // a bucket or a pan set under a leak (gl/room-squat.js LEAK_CATCH), with a hand's room round it
   for (const c of S?.decor?.leaks || []) if (ok(c?.at) && c.catch !== 'none') { const r = (c.catch === 'pan' ? 0.2 : 0.15) + 0.03; out.push([c.at[0] - r, c.at[0] + r, c.at[1] - r, c.at[1] + r]); }
   // a truck shed's own fittings (bayOf): the office, the bench, the racks, the drums, the bollards round the lift

@@ -352,7 +352,7 @@ export function limitWrist(M, s, L) {
 // Shoulder, elbow, wrist: the arm bent so the bind point `pt` on the hand lands on `goal` (both in the body's space
 // after the pose), the hand kept as it's held. Twice over, since moving the wrist moves where `pt` is.
 // `elbow`, if given, is the way the elbow should point instead (body space).
-function reachTo(M, s, L, pt, goal, elbow = null) {
+function reachTo(M, s, L, pt, goal, elbow = null, lim = 0) {
   const iu = BN['uarm' + L], ifa = BN['farm' + L], ih = BN['hand' + L];
   for (let it = 0; it < 2; it++) {
     const S = at(M[iu], jointOf(s, 'S')), E = at(M[ifa], jointOf(s, 'E')), W = at(M[ih], jointOf(s, 'W')), P = at(M[ih], pt);
@@ -364,14 +364,48 @@ function reachTo(M, s, L, pt, goal, elbow = null) {
     // the elbow stays on the side of the shoulder-to-wrist line the clip put it
     let pole = elbow || sub(E, S);
     pole = sub(pole, mul(D, dot(pole, D)));
+    if (elbow) {
+      // a way asked for that lies near the line from shoulder to wrist says little about which side: as it nears the
+      // line it gives way to the natural one, smoothly, where it was flung round to whichever side was a hair off it
+      const k = len(pole) / (len(elbow) || 1);
+      if (k < 0.4) pole = add(mul(unit(pole.some((v) => v) ? pole : [0, -1, 0]), k), mul(naturalElbow(M, s, D), 0.4 - k));
+    }
     pole = len(pole) < 1e-4 ? [s * 0.4, -0.6, -0.3] : pole;
     pole = unit(sub(pole, mul(D, dot(pole, D))));
+    if (lim > 0) pole = elbowWithin(M, s, D, pole, lim);
     const ca = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))), sa = Math.sqrt(1 - ca * ca);
     const E2 = add(S, add(mul(D, a * ca), mul(pole, a * sa)));
     turnBones(M, [iu, ifa, ih], turnOnto(unit(sub(E, S)), unit(sub(E2, S))), S);
     const W1 = at(M[ih], jointOf(s, 'W')), W2 = add(S, mul(D, d));
     turnBones(M, [ifa, ih], turnOnto(unit(sub(W1, E2)), unit(sub(W2, E2))), E2);
   }
+}
+// Where an elbow naturally points for a shoulder-to-wrist line D: out to its own side, down and a little back, in
+// the chest's own frame (so a dancer turned round her pole, leant back or hung upside down keeps it), square to D.
+// A hand overhead has the elbow out to the side; a hand in front, out and down; a hand across her, down.
+function naturalElbow(M, s, D) {
+  const C = M[BN.chest], X = unit([C[0], C[1], C[2]]), Y = unit([C[4], C[5], C[6]]), Z = unit([C[8], C[9], C[10]]);
+  const n = add(add(mul(X, s * 0.8), mul(Y, -0.55)), mul(Z, -0.25));
+  const p = sub(n, mul(D, dot(n, D)));
+  // (D along the natural way itself: any way round is natural, so out to the side)
+  return len(p) < 1e-3 ? unit(sub(mul(X, s), mul(D, dot(mul(X, s), D)))) : unit(p);
+}
+// `pole` (unit, square to D) turned toward the natural way till it's no more than `lim` radians off it
+function elbowWithin(M, s, D, pole, lim) {
+  const n = naturalElbow(M, s, D), c = Math.max(-1, Math.min(1, dot(pole, n))), a = Math.acos(c);
+  if (a <= lim) return pole;
+  // the way from n toward pole in their plane (square to D); straight opposite, round by her back
+  let q = sub(pole, mul(n, c));
+  if (len(q) < 1e-4) q = cross(D, n);
+  q = unit(q);
+  return unit(add(mul(n, Math.cos(lim)), mul(q, Math.sin(lim))));
+}
+// how far (radians) the elbow is off where it naturally points, as the arm stands in M
+function elbowOff(M, s, L) {
+  const S = at(M[BN['uarm' + L]], jointOf(s, 'S')), E = at(M[BN['farm' + L]], jointOf(s, 'E')), W = at(M[BN['hand' + L]], jointOf(s, 'W'));
+  const D = unit(sub(W, S)), e = sub(sub(E, S), mul(D, dot(sub(E, S), D)));
+  if (len(e) < 0.02) return 0;
+  return Math.acos(Math.max(-1, Math.min(1, dot(unit(e), naturalElbow(M, s, D)))));
 }
 // The arms kept out of the bust. Each breast is a half-ellipsoid on the front of the chest, in the chest bone's bind
 // space: centred under its apex (figure.js bustApex), as wide as a breast that size and standing off the chest by the
@@ -429,12 +463,12 @@ const keepTurn = (r, W, w) => { const o = Float32Array.from(r), p = at(r, w); fo
 // The hand put where `D` says (a 4×4, its bind space into the body's), `w` of the way from where the clip has it:
 // the arm reaches for the wrist and the hand is turned to D at it. Gives how much more the hand's turned about the
 // forearm than before, for the shader's forearm.
-function placeHand(M, s, L, D, w = 1, elbow = null) {
+function placeHand(M, s, L, D, w = 1, elbow = null, lim = 0) {
   const ih = BN['hand' + L], C = M[ih], before = twistOf(M, L);
   if (w <= 0) return 0;
   const qc = quatOf(C), qd = quatOf(D), q = slerp(qc, qd, Math.min(1, w)), R = rotOf(q), W = jointOf(s, 'W');
   const goalW = lerp3(at(C, W), at(D, W), Math.min(1, w));
-  reachTo(M, s, L, W, goalW, elbow);
+  reachTo(M, s, L, W, goalW, elbow, lim);
   // the hand's turn set outright about the wrist the arm reached
   const Wr = at(M[ih], W), m = new Float32Array(16);
   for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) m[c * 4 + r] = R[c * 3 + r];
@@ -699,16 +733,27 @@ const PALM_A_PLATE = 0.035;
 // as her shoulder lets it, rather than the arm stretching out of the socket after it. Of the ways round, each is tried
 // on a copy of the arm, and the one that leaves the wrist least bent is kept (a grip the wrist can't make is what
 // limitWrist would then pull off the pole); between two near alike, the one nearer how the clip turned the hand.
-const POLE_TRY = [0, -0.5, 0.5, -1, 1];   // turns about the pole tried, radians, from where the hand comes at it
+const POLE_TRY = [0, -0.5, 0.5, -1, 1, -1.6, 1.6];   // turns about the pole tried, radians, from where the hand comes at it
 // and where the elbow points (her frame, the left arm's; the right's mirrored): as the clip had it, out and down, out and up
+// (an elbow on the pole kept within POLE_LIM of where it naturally points, naturalElbow: a hand on the pole is where the
+// pole is, and turned round it the clip's own elbow can be anywhere; 2026-12-07, the elbow up in front of her face with
+// the hand thrown back behind her head)
+const POLE_LIM = 70 * Math.PI / 180;
+// the limit by how much of the hand is on the pole (its whole hold, not a new way's fade in over an old one): all on,
+// POLE_LIM; coming off, opening to the clip's own elbow, so it eases off and never snaps
+const limOf = (w) => POLE_LIM + (Math.PI - POLE_LIM) * (1 - Math.min(1, Math.max(0, w))) ** 2;
+// a way given in the chest's frame (x her left, y up, z her front) into the body's
+const chestWay = (M, v) => { const C = M[BN.chest]; return [0, 1, 2].map((r) => C[r] * v[0] + C[4 + r] * v[1] + C[8 + r] * v[2]); };
 const POLE_ELBOW = [null, [0.75, -0.55, -0.2], [0.85, 0.35, -0.3]];
 // every way of holding it tried: [how much lower, turn about the pole, bar up or down, elbow]
 const POLE_WAYS = [];
-for (const yk of [0, 0.07, 0.14]) for (const tw of POLE_TRY) for (const up of [1, -1]) for (const el of POLE_ELBOW) POLE_WAYS.push([yk, tw, up, el]);
+// (a negative one is further along the pole from her shoulder: a hand on the pole right in front of her, as she hangs
+// over chest to it, folded the arm shut with the elbow in her ribs, where a dancer takes it further up)
+for (const yk of [0, 0.07, 0.14, -0.12, -0.24]) for (const tw of POLE_TRY) for (const up of [1, -1]) for (const el of POLE_ELBOW) POLE_WAYS.push([yk, tw, up, el]);
 // ⚠ NOT ALL OF THEM EVERY FRAME. Ninety tries a hand was 12 ms a dancer. A hand on the pole keeps the way it took last
 // frame (by who she is, `id`), tries one other each frame in turn, and goes over to it only if it's clearly better
 // (POLE_SWITCH), so a grip doesn't flicker between two near alike. With no `id` (the checks) all are tried.
-const poleWays = new Map(), POLE_SWITCH = 0.15, POLE_BAD = 1.4, POLE_MISS = 0.004;
+const poleWays = new Map(), POLE_SWITCH = 0.15, POLE_BAD_E = 1.1, POLE_MISS = 0.004, POLE_MISS_HELD = 0.012;
 // `own`: the clip is one of the pole's own (clipHands `pole`), whose hands are meant on it. Any other clip danced at
 // the pole (a body roll, a hair whip) has its hands where it put them, on her own body or in the air, and a hand of
 // one only takes hold of the pole when it comes up high and close to it.
@@ -716,20 +761,42 @@ const poleWays = new Map(), POLE_SWITCH = 0.15, POLE_BAD = 1.4, POLE_MISS = 0.00
 // let go at once, and a change of way swung the hand to the new one in a frame, so her hands snapped on and off the
 // pole. Each hand's weight on it now eases to the frame's over GRIP_EASE seconds (letting go included, on the last way
 // it held by), and a new way is faded in over the old one. A gap of more than GRIP_EASE_GAP starts it fresh.
-const GRIP_EASE = 0.12, GRIP_EASE_GAP = 0.5, gripEase = new Map();
+// a change of way is faded over WAY_EASE (seconds), and a way is held at least POLE_DWELL before a better one is taken
+const POLE_TAKE = 0.28, POLE_LET = 0.42;
+const GRIP_EASE = 0.12, GRIP_EASE_GAP = 0.5, ELBOW_EASE = 0.18, WAY_EASE = 0.25, POLE_DWELL = 0.6, gripEase = new Map();
+// the way the elbow points off the shoulder-to-wrist line, in the chest's frame (x her left, y up, z her front), or null
+// with the arm near straight, where it points nowhere in particular
+function elbowWay(M, s, L) {
+  const S = at(M[BN['uarm' + L]], jointOf(s, 'S')), E = at(M[BN['farm' + L]], jointOf(s, 'E')), W = at(M[BN['hand' + L]], jointOf(s, 'W'));
+  const D = unit(sub(W, S)), e = sub(sub(E, S), mul(D, dot(sub(E, S), D)));
+  if (len(e) < 0.01) return null;
+  const C = M[BN.chest], u = unit(e);
+  return unit([0, 1, 2].map((r) => C[r * 4] * u[0] + C[r * 4 + 1] * u[1] + C[r * 4 + 2] * u[2]));
+}
+// a chest-frame way swung `k` of the way to another; two near opposite go round by the natural way (out, down, back), not
+// through her
+function swingWay(a, b, k, s) {
+  if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < -0.3) b = unit(add(a, unit([s * 0.8, -0.55, -0.25])));
+  return unit(add(mul(a, 1 - k), mul(b, k)));
+}
 function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true, t = null) {
   for (const [L, s] of [['L', 1], ['R', -1]]) {
     const k = keyOf(s), g = gripOf('pole', s, k), C = M[BN['hand' + L]];
     // where the grip's bar is in the hand as the clip has it, and how far that is off the pole
     const P = at(C, g.frame.o), dx = P[0] - pole.x, dz = P[2] - pole.z, d = Math.hypot(dx, dz) || 1e-4;
     // (all the way on inside 12 cm, so a hand the clip has at the pole is on it, not most of the way there)
-    const w0 = own ? ease((0.4 - (d - pole.r)) / 0.28) : ease((0.18 - (d - pole.r)) / 0.12) * smooth01((P[1] - 1.3) / 0.15);
     const GE = id && Number.isFinite(t) ? easeOf(id + L, t) : null;
+    // (in one of the pole's own clips, played, a hand holds it or doesn't: half on, it was placed half way between the
+    // pole and the clip's hand in the air, a few centimetres off the pole for whole steps of a walk round it. It takes
+    // hold inside POLE_TAKE and lets go past POLE_LET, and GRIP_EASE carries it between)
+    const w0 = own && GE ? (d - pole.r < (GE.w > 0.5 ? POLE_LET : POLE_TAKE) ? 1 : 0)
+      : own ? ease((0.4 - (d - pole.r)) / 0.28) : ease((0.18 - (d - pole.r)) / 0.12) * smooth01((P[1] - 1.3) / 0.15);
     // the hand let go (by the clip or by no way reaching): its weight eased down on the way it last held by
     const release = () => {
       if (!GE || !GE.D || GE.w < 0.02) { if (GE) { GE.w = 0; GE.D = null; } out.on[L] = 0; out.shapes[L] = 'relax'; return; }
       GE.w += (0 - GE.w) * GE.a;
-      placeHand(M, s, L, GE.D, GE.w, GE.el); out.tw[L] = placeHand(M, s, L, GE.D, GE.w, GE.el);
+      const el = GE.ed ? chestWay(M, GE.ed) : GE.el;
+      placeHand(M, s, L, GE.D, GE.w, el, limOf(GE.w)); out.tw[L] = placeHand(M, s, L, GE.D, GE.w, el, limOf(GE.w));
       out.on[L] = GE.w; (out.poleOn ||= { L: 0, R: 0 })[L] = GE.w;
       out.shapes[L] = mixShape('relax', { j: g.pose }, Math.min(1, GE.w * 1.25));
       if (GE.w > 0.5) (out.poleHold ||= {})[L] = g.hold;
@@ -742,32 +809,40 @@ function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true, t = null) 
     const dy = Math.sqrt(Math.max(0, R * R - h * h));
     const y0 = Math.max(0.35, Math.min(2.25, S[1] + dy, Math.max(S[1] - dy, P[1])));
     const qc = quatOf(C);
+    // the side of the pole the hand comes at it from: the way from the pole to halfway between the clip's hand and her
+    // shoulder. (It was the hand's own, and a hand the clip brings near the pole's middle swung that round the pole
+    // frame to frame, the hold with it: the wrist jumped 5 to 15 cm a frame through the walk and the spins.)
+    const Q = lerp3(P, S, 0.5), ax0 = Math.atan2(pole.x - Q[0], pole.z - Q[2]);
     // one way of holding it, tried on a copy of the arm: { D (the hand), el (the elbow), score }
     // (a little nearer her shoulder's height is tried too, for when the bar's off to the side of the wrist and the arm
     // falls short of where the clip asked)
     const tryWay = ([yk, tw, up, el0]) => {
-      const y = y0 + Math.sign(S[1] - y0) * Math.min(Math.abs(S[1] - y0), yk), o = [pole.x, y, pole.z];
-      const a = Math.atan2(-dx, -dz) + tw, Y = [Math.sin(a), 0, Math.cos(a)];
-      const D = handFor(g, frame(o, [0, up, 0], Y)), el = el0 && [s * el0[0], el0[1], el0[2]], T = M.slice();
-      placeHand(T, s, L, D, 1, el); placeHand(T, s, L, D, 1, el);
+      const y = yk >= 0 ? y0 + Math.sign(S[1] - y0) * Math.min(Math.abs(S[1] - y0), yk) : y0 - (Math.sign(S[1] - y0) || 1) * yk, o = [pole.x, y, pole.z];
+      const a = ax0 + tw, Y = [Math.sin(a), 0, Math.cos(a)];
+      const D = handFor(g, frame(o, [0, up, 0], Y)), el = el0 && chestWay(M, [s * el0[0], el0[1], el0[2]]), T = M.slice();
+      placeHand(T, s, L, D, 1, el, POLE_LIM); placeHand(T, s, L, D, 1, el, POLE_LIM);
       // the bar not reaching the pole costs most (a centimetre short is a hand in the air, or through it); then a wrist
       // past its reach; then how much it bends, how far the hand turned from the clip's, moving the elbow off the
       // clip's, and gripping lower than the clip asked
-      const miss = len(sub(at(T[BN['hand' + L]], g.frame.o), o)), e = wristBend(T, s, L).e;
-      return { D, el, miss, e, score: miss * 120 + Math.max(0, e - 1) * 10 + e + 0.3 * (1 - Math.abs(dot4(qc, quatOf(D)))) + (el ? 0.08 : 0) + yk * 2 };
+      const miss = len(sub(at(T[BN['hand' + L]], g.frame.o), o)), e = wristBend(T, s, L).e, eo = elbowOff(T, s, L), fold = armFold(T, s, L);
+      return { D, el, ed: elbowWay(T, s, L), miss, e, score: miss * 120 + Math.max(0, e - 1) * 10 + e + 0.3 * (1 - Math.abs(dot4(qc, quatOf(D)))) + (el ? 0.08 : 0) + Math.abs(yk) * 2 + 0.6 * eo * eo + fold };
     };
     let best = null;
-    const mine = id ? poleWays.get(id + L) : null;
-    // the way kept, unless it's gone bad (the bar a few millimetres off the pole, or the wrist past its reach: POLE_BAD),
-    // when they're all tried again that frame
+    const mine = id ? poleWays.get(id + L) : null, was = mine ? mine.i : -1;
+    // the way kept, unless it's gone bad (the bar off the pole, POLE_MISS_HELD, or the wrist past its reach, POLE_BAD_E),
+    // when they're all tried again that frame. A better way is taken only once the last has been held POLE_DWELL: two
+    // near alike traded places every frame or two as she moved, and the hand never settled on either
     const cur = mine ? tryWay(POLE_WAYS[mine.i]) : null;
-    if (cur && cur.score < POLE_BAD) {
+    if (cur && cur.miss <= POLE_MISS_HELD && cur.e <= POLE_BAD_E) {
       best = cur;
-      for (let n = 0; n < 3; n++) {
+      const settled = !GE || !(t - (mine.since ?? -1e9) < POLE_DWELL);
+      for (let n = 0; n < 3 && settled; n++) {
         const j = (mine.next = (mine.next + 1) % POLE_WAYS.length);
         if (j === mine.i) continue;
         const alt = tryWay(POLE_WAYS[j]);
-        if (alt.score < best.score - POLE_SWITCH) { mine.i = j; best = alt; }
+        // (and only to one the hand can slide to on the pole: halfway between two holds near the arm's full reach the
+        // wrist swings out of it, and the hand came a few centimetres off the pole through the fade)
+        if (alt.score < best.score - POLE_SWITCH && (!GE || reachesBlend(M, s, L, g, cur.D, alt.D, bestElOf(cur)))) { mine.i = j; best = alt; }
       }
     } else {
       let bi = 0;
@@ -780,42 +855,150 @@ function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true, t = null) 
     // a hand that can't get onto the pole by any way doesn't half-hold it in the air beside it
     // nor one whose wrist can't make the grip (limitWrist would only turn it back off the pole): in a clip that isn't the
     // pole's own not at all, in one of the pole's own a little past is let be
-    if (best.miss > POLE_MISS || best.e > (own ? 1.15 : 1)) { release(); continue; }
-    const bestEl = best.el;
+    // (a hand that's holding lets go only a little further off than it takes hold: at one threshold a hand at the edge
+    // let go and took hold again frame about, by a new way each time)
+    const holding = GE && GE.w > 0.5, missMax = holding ? POLE_MISS_HELD : POLE_MISS;
+    if (best.miss > missMax || best.e > (own ? 1.15 : 1) + (holding ? 0.1 : 0)) { release(); continue; }
+    let bestEl = best.el;
+    const bestEd = best.ed;
     best = best.D;
     let w = w0;
+    if (GE) GE.D = best;
     if (GE) {
       w = GE.w + (w0 - GE.w) * GE.a;
-      // a new way (the hold changed): the old one held for what's left of the fade, the new one laid over it
-      if (GE.D && GE.D !== best && !sameWay(GE.D, best)) { GE.from = GE.D; GE.fromEl = GE.el; GE.f = 0; }
-      if (GE.from) {
-        GE.f = Math.min(1, GE.f + GE.a);
-        if (GE.f < 0.999) { placeHand(M, s, L, GE.from, w, GE.fromEl); placeHand(M, s, L, GE.from, w, GE.fromEl); } else GE.from = null;
+      // the elbow swung round to the new way's over ELBOW_EASE, in her chest's frame, and every placement this frame
+      // (the old way fading out, the new one in, a hand letting go) bends the arm to that one way: a new hold, or the
+      // clip's elbow crossing the line from shoulder to wrist, had the elbow flip across in a frame
+      if (bestEd) GE.ed = GE.ed && GE.a < 1 ? swingWay(GE.ed, bestEd, 1 - (1 - GE.a) ** (GRIP_EASE / ELBOW_EASE), s) : bestEd;
+      if (GE.ed) bestEl = chestWay(M, GE.ed);
+      // a new way (the hold changed): the old one, solved again this frame so it goes round with her, held for what's
+      // left of the fade and the new one laid over it. (It was the old hand's matrix kept from the frame it changed: a
+      // dancer walking round the pole turns her hand on it every frame, so every frame looked like a new hold and the
+      // fade began again from a hand left behind.) A change in the middle of a fade fades from whichever was more on.
+      const now = mine ? poleWays.get(id + L) : null;
+      if (now && was >= 0 && now.i !== was) {
+        now.since = t;
+        if (GE.fromI == null || GE.f >= 0.5) GE.fromI = was;
+        GE.f = 0;
       }
-      GE.w = w; GE.D = best; GE.el = bestEl;
+      if (GE.fromI != null) {
+        GE.f = Math.min(1, GE.f + (GE.a >= 1 ? 1 : -GRIP_EASE * Math.log(1 - GE.a) / WAY_EASE));
+        const old = GE.f < 0.999 ? tryWay(POLE_WAYS[GE.fromI]) : null;
+        // the hand slid from the old hold to the new along the pole and turned about it, its grip's bar blended and not
+        // the arm (two arms mixed cut the corner off the pole: the hand left it by a few centimetres halfway). To the end
+        // of the fade even if the old has slipped off: it's going, and cut short it was a pop
+        if (old) best = blendGrip(g, old.D, best, smooth01(GE.f)); else GE.fromI = null;
+      }
+      GE.w = w; GE.el = bestEl;
     }
-    const wNew = GE?.from ? w * smooth01(GE.f) : w;
     // (twice: the reach is solved twice over inside, and the bar lands a centimetre short of the pole after one)
-    placeHand(M, s, L, best, wNew, bestEl);
-    out.tw[L] = placeHand(M, s, L, best, wNew, bestEl);
+    placeHand(M, s, L, best, w, bestEl, limOf(w));
+    out.tw[L] = placeHand(M, s, L, best, w, bestEl, limOf(w));
     (out.poleOn ||= { L: 0, R: 0 })[L] = w;
     out.shapes[L] = mixShape('relax', { j: g.pose }, Math.min(1, w * 1.25));
     out.poleHold = out.poleHold || {};
     if (w > 0.5) out.poleHold[L] = g.hold;
   }
 }
+// A DANCER'S ARMS DON'T POP. What polePlan does each frame is a choice among ways of holding the pole, a hand taking
+// hold or letting go, the elbow put inside its limit: each eased, and still each a place the arm can jump to
+// (pole-arms.mjs found the elbow 15 to 45 cm off in a frame in every pole clip). A spring on the whole arm smoothed
+// that but lagged: a hand on the pole she's walking round was left 5 to 20 cm off it. So it's INERTIALIZED (after
+// Bollo's talk on Gears of War's blending): the arm goes exactly where all of that puts it, the wrist, the hand's turn
+// and the way the elbow points, in her chest's frame, save that what jumps in a frame past what its motion carried it
+// to (more than ARM_JUMP) is taken into an offset kept on the arm and eased out to nothing by a critically damped
+// spring (ARM_F), and what's shown chases that through a second one: eased out by the one alone, it set off from
+// standing at full pull, a kink in the arm's speed you could see. So the arm on the pole sits on it, a change of hold swings across in a tenth of a second or so with
+// the arm's own speed carried through it, and nothing pops.
+const ARM_F = 4, ARM_GAP = 0.5, ARM_JUMP = [0.004, 0.02, 0.03], armSprings = new Map();
+// the three parts of the state: the wrist [0,3), the hand's turn [3,7), the elbow's way [7,10)
+const ARM_PARTS = [[0, 3], [3, 7], [7, 10]];
+function armFollow(M, id, t) {
+  const Ch = M[BN.chest], iC = invRigid(Ch);
+  for (const [L, s] of [['L', 1], ['R', -1]]) {
+    const ih = BN['hand' + L], Wj = jointOf(s, 'W'), Hl = mulM(iC, M[ih]), ed = elbowWay(M, s, L);
+    let A = armSprings.get(id + L), q = quatOf(Hl);
+    const dt = A ? t - A.t : 0, fresh = !A || !(dt > 0) || dt > ARM_GAP;
+    // the same turn either sign: the one nearer the last, or the offset goes the long way round
+    if (A && !fresh && q[0] * A.x[3] + q[1] * A.x[4] + q[2] * A.x[5] + q[3] * A.x[6] < 0) q = q.map((v) => -v);
+    const x = [...at(Hl, Wj), ...q, ...(ed || (A ? A.x.slice(7, 10) : naturalLocal(s)))];
+    if (fresh) {
+      if (!A) { if (armSprings.size > 256) armSprings.clear(); A = {}; armSprings.set(id + L, A); }
+      Object.assign(A, { t, x, xv: x.map(() => 0), o: x.map(() => 0), ov: x.map(() => 0), o2: x.map(() => 0), ov2: x.map(() => 0) });
+      continue;
+    }
+    // what this frame's target jumped past where its own motion was taking it goes into the offset, the rest is motion
+    const xv = new Array(10);
+    for (let pi = 0; pi < 3; pi++) {
+      const [a, b] = ARM_PARTS[pi];
+      let n = 0;
+      for (let i = a; i < b; i++) n += (x[i] - (A.x[i] + A.xv[i] * dt)) ** 2;
+      n = Math.sqrt(n);
+      const k = n > ARM_JUMP[pi] ? 1 - ARM_JUMP[pi] / n : 0;
+      for (let i = a; i < b; i++) {
+        const d = (x[i] - (A.x[i] + A.xv[i] * dt)) * k;
+        A.o[i] -= d; A.o2[i] -= d;
+        xv[i] = (x[i] - d - A.x[i]) / dt;
+      }
+    }
+    // the offset eased out, critically damped (exact for the step, so a slow frame can't ring it)
+    const w = 2 * Math.PI * ARM_F, e = Math.exp(-w * dt);
+    for (let i = 0; i < 10; i++) {
+      const o = A.o[i], v = A.ov[i], c = v + w * o;
+      A.o[i] = (o + c * dt) * e; A.ov[i] = (v - w * c * dt) * e;
+      // the second chases the first (the same step about where the first is now)
+      const r = A.o2[i] - A.o[i], v2 = A.ov2[i] - A.ov[i], c2 = v2 + w * r;
+      A.o2[i] = A.o[i] + (r + c2 * dt) * e; A.ov2[i] = A.ov[i] + (v2 - w * c2 * dt) * e;
+    }
+    A.x = x; A.xv = xv; A.t = t;
+    if (!A.o2.some((v) => Math.abs(v) > 1e-4)) continue;
+    const y = x.map((v, i) => v + A.o2[i]);
+
+    // the arm put where that has it: the hand's turn and the wrist, the elbow to its way
+    const R = rotOf(unit4(y.slice(3, 7))), m = new Float64Array(16);
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) m[c * 4 + r] = R[c * 3 + r];
+    const RW = [0, 1, 2].map((r) => m[r] * Wj[0] + m[4 + r] * Wj[1] + m[8 + r] * Wj[2]);
+    m[12] = y[0] - RW[0]; m[13] = y[1] - RW[1]; m[14] = y[2] - RW[2]; m[15] = 1;
+    const D = mulM(Ch, m), el = chestWay(M, unit(y.slice(7, 10)));
+    placeHand(M, s, L, D, 1, el); placeHand(M, s, L, D, 1, el);
+  }
+}
+// what an arm's shape costs past what a body does comfortably: the elbow shut past ~115° (a fold to 150° is a hand
+// on the own shoulder, nobody grips a pole like it) and the elbow in past her middle
+function armFold(M, s, L) {
+  const S = at(M[BN['uarm' + L]], jointOf(s, 'S')), E = at(M[BN['farm' + L]], jointOf(s, 'E')), W = at(M[BN['hand' + L]], jointOf(s, 'W'));
+  const u = unit(sub(E, S)), v = unit(sub(W, E)), bend = Math.acos(Math.max(-1, Math.min(1, dot(u, v))));
+  const C = M[BN.chest], x = s * ((E[0] - C[12]) * C[0] + (E[1] - C[13]) * C[1] + (E[2] - C[14]) * C[2]) / (Math.hypot(C[0], C[1], C[2]) || 1);
+  return 4 * Math.max(0, bend - 2) ** 2 + 60 * Math.max(0, 0.06 - x) ** 2 * 100;
+}
+const naturalLocal = (s) => unit([s * 0.8, -0.55, -0.25]);
+const unit4 = (q) => { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return q.map((v) => v / l); };
+// whether a hand placed halfway between two holds has its bar on the pole
+function reachesBlend(M, s, L, g, A, B, el) {
+  const T = M.slice(), D = blendGrip(g, A, B, 0.5), o = at(D, g.frame.o);
+  placeHand(T, s, L, D, 1, el, POLE_LIM); placeHand(T, s, L, D, 1, el, POLE_LIM);
+  return len(sub(at(T[BN['hand' + L]], g.frame.o), o)) <= POLE_MISS_HELD;
+}
+const bestElOf = (w) => w.el;
+// a hand frame k of the way between two that hold the same grip: the grip's own frame (its bar) slid and turned
+function blendGrip(g, A, B, k) {
+  const F = frameMat(g.frame), a = mulM(A, F), b = mulM(B, F);
+  const q = slerp(quatOf(a), quatOf(b), k), R = rotOf(q), m = new Float64Array(16);
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) m[c * 4 + r] = R[c * 3 + r];
+  for (let r = 0; r < 3; r++) m[12 + r] = a[12 + r] + (b[12 + r] - a[12 + r]) * k;
+  m[15] = 1;
+  return mulM(m, invRigid(F));
+}
 // a hand's eased hold on the pole, by id and side; `a` is this frame's step toward the target (1 when fresh)
 function easeOf(key, t) {
   let E = gripEase.get(key);
   const fresh = !E || !(t - E.t >= 0) || t - E.t > GRIP_EASE_GAP;
   if (!E) { if (gripEase.size > 256) gripEase.clear(); gripEase.set(key, (E = { t, w: 0, D: null, el: null, from: null, f: 1 })); }
-  if (fresh) { E.w = 0; E.from = null; }
+  if (fresh) { E.w = 0; E.from = null; E.fromI = null; E.f = 1; E.ed = null; }
   E.a = fresh ? 1 : 1 - Math.exp(-(t - E.t) / GRIP_EASE);
   E.t = t;
   return E;
 }
-// the same hold: two hand frames a few millimetres and a degree or so apart (the way kept, the arm moved) are one way
-const sameWay = (a, b) => { if (!a || !b || a.length !== b.length) return false; let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m < 0.03; };
 const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 
@@ -917,6 +1100,8 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   for (const [L, s] of [['L', 1], ['R', -1]]) if (hold[L] && GRIPS[hold[L]] && !gripHold[L]) gripHold[L] = gripOf(hold[L], s, keyOf(s)).hold;
   // last, the arms kept off the bust: a clip measured on a flat chest folds an arm through it
   if (key.sculpt && key.bust > 0.05) { if (M === S) M = Array.from(S); const both = len(sub(at(M[BN.handL], jointOf(1, 'W')), at(M[BN.handR], jointOf(-1, 'W')))) < 0.2; clearBust(M, key, { L: on.L > 0 || both, R: on.R > 0 || both || !!out.plate }); }
+  // at the pole, the arms kept from popping (armFollow), whatever the grip decides
+  if ((spec?.pole || pole) && id && Number.isFinite(t)) { if (M === S) M = Array.from(S); armFollow(M, id, t); }
   // and every wrist within its reach (WRIST), after all of that, copying the bones only if one is past it. A hand
   // that was reaching for something reaches again from the wrist it's left with, so the shoulder and elbow make up
   // what the wrist can't (twice: the reach moves the hand, which can take the wrist past again)

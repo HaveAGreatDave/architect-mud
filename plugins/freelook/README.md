@@ -67,7 +67,7 @@ fifteen seconds would be the largest recurring payload in the game for no observ
 
 ## On foot out of a building
 
-Walking out through the street door of a building drawn as a Room Stage (plugins/roomstage emits
+Walking out through the street door of a building with ROOM rooms (plugins/roomstage emits
 `roomstage.street`) opens this camera on its feet on the doorstep, facing away from the door
 ([docs/proposals/building-stage.md](../../docs/proposals/building-stage.md) step 5).
 
@@ -90,10 +90,10 @@ early, marked `prewarm`: the client builds it hidden, so its shaders and its cit
 wakes it instead of opening a new one behind a loading screen. A warm view registers no viewer and puts nobody
 on foot.
 
-On foot the view has the Room Stage's dock (client `panels/foot-dock.js`): Pack and the tablet in the bottom right,
+On foot the view has the room dock (client `panels/foot-dock.js`): Pack and the tablet in the bottom right,
 on I, P and T, the same buttons and keys as in a room. The Pack is the room's own panel (`room-pack.js`) on the
 same `roompack` verb. While it's open the camera stands back round you and GLASS draws your own body where you
-stood (`v.self`, windshield.js `drawSelfFigure`), dressed from the Pack's rows as the Room Stage dresses you, so the
+stood (`v.self`, windshield.js `drawSelfFigure`), dressed from the Pack's rows as the Room Stage dressed you until 2026-12-08, so the
 street's close-up level draws the same figure the room does. While the tablet or the Pack is up, presses are theirs
 and nobody walks.
 

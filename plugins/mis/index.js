@@ -35,7 +35,7 @@ import { on, emit } from '../../server/engine/events.js';
 import { clearEffect } from '../../server/engine/effects.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
-import { recomputeEquipped } from '../../server/engine/commands/inventory.js';
+import { recomputeEquipped, cmdUndress, BODY_SLOTS } from '../../server/engine/commands/inventory.js';
 import { describeGenitals, ejaculateDescription, describeBodyPart } from '../../server/engine/appearance.js';
 import { getEnvironmentState, getZonePrecip } from '../../server/engine/environment.js';
 import { markWashed } from '../../server/engine/hygiene.js';
@@ -2070,9 +2070,10 @@ async function stripPlayer(player, target, broadcast) {
   }
   await query(
     `UPDATE player_inventory SET is_equipped=0, slot=NULL, layer=NULL, equipped_at=NULL
-      WHERE player_id=$1 AND is_equipped=1 AND slot IS DISTINCT FROM 'weapon_hand'`,
-    [target.id]
+      WHERE player_id=$1 AND is_equipped=1 AND slot = ANY($2)`,
+    [target.id, BODY_SLOTS]
   );
+  emit('inventory.changed', { actor: target });
   await recomputeEquipped(target);
   broadcastMis(player.current_zone, { type: 'zone_event', message: `${player.handle} strips ${target.handle} bare.` }, broadcast, player.id, target.id);
   sendToPlayer(target.id, { type: 'output', message: `${player.handle} strips you bare: your clothes end up in a heap in your pack.`, refresh: true });
@@ -2080,9 +2081,10 @@ async function stripPlayer(player, target, broadcast) {
 }
 
 async function cmdStrip(args, raw, player, broadcast) {
-  const gate = misGate(player, raw); if (gate) return gate;
+  // `strip` on your own: the same as `undress` (all), and needs no MIS, as undress doesn't
   const nameStr = (args || []).join(' ').trim();
-  if (!nameStr) return { type: 'error', message: 'Strip whom? (strip <npc or player>)' };
+  if (!nameStr || /^(all|me|myself|self|down|off)$/i.test(nameStr)) return cmdUndress(player, broadcast);
+  const gate = misGate(player, raw); if (gate) return gate;
 
   const zoneId = player.current_zone;
   // NPC in the room takes precedence (the common case — a dancer).

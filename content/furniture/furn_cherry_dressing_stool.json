@@ -1,0 +1,29 @@
+{
+  "description": "A padded stool in front of the mirror. The vinyl is split and taped over twice.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "stool"
+    },
+    "spot": {
+      "at": [
+        -3.1,
+        0.85
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_cherry_dressing_stool",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "dressing stool",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_cherry_floor"
+}

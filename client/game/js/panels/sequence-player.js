@@ -529,6 +529,13 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     return NPC_ACTS.includes(act) ? actClip(act, pose) : act;
   }
 
+  // the set's own graphics: `graphics` names a look in sequence-gfx.css, tinted by the brand's colour
+  function lookGfx(set) {
+    const look = set?.graphics || "", el = gfx.root;
+    if (look) el.dataset.look = look; else delete el.dataset.look;
+    const c = look ? String(set?.brand?.colour || "") : "";
+    if (/^#[0-9a-f]{3,8}$/i.test(c)) el.style.setProperty("--sq-accent", c); else el.style.removeProperty("--sq-accent");
+  }
   function load({ seq, set, cast = {}, data = {}, seed = '' }) {
     const m = buildSet(set);
     // a set shot in black and white (`picture: 'mono'`): the whole frame, the dissolve under it included.
@@ -542,6 +549,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     cast = Object.fromEntries(Object.entries(cast).map(([r, c]) => [r, c && !c.id && c.name ? { ...c, id: `viewer:${c.name}` } : c]));
     S = { seq, set, cast, data, seed, lamps: m.lamps, wall: m.wall, tl: timeline(seq, data, { cast, seed }) };
     dressKey = JSON.stringify(set?.dress || {});
+    lookGfx(set);
     turned.clear(); lips.clear(); gfx.clear();
     t = 0; beatNow = -1; wallKey = ''; cueLimit = mode === 'cued' ? 0 : Infinity;
     // asked for ahead, built in a worker (figure-ahead.js): built here, each was a quarter of a second, all in one frame
@@ -802,6 +810,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, feed
     restage(set) {
       if (!S || !set) return;
       S.set = set; dressKey = null;
+      lookGfx(set);
       const at = beatNow >= 0 ? S.tl[beatNow]?.i ?? 0 : 0;
       redress(!S.live && S.seq.beats.some((b) => b.dress) ? dressAt(S.seq.beats, at) : {});
     },

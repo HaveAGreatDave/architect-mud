@@ -1,6 +1,6 @@
 # GLASS and ROOM performance: where the time goes (2026-11-17)
 
-**Status: findings only. Nothing changed.** This read the code and didn't profile it. Every item below needs a route-bench number (`__benchRoute`, gl-core.md phase 0) before and after.
+**Status: findings only. Nothing changed.** `room-stage.js` was deleted on 2026-12-08 (every room is walked in GLASS now), so the ROOM items that name it are moot. This read the code and didn't profile it. Every item below needs a route-bench number (`__benchRoute`, gl-core.md phase 0) before and after.
 
 ## Summary
 
@@ -48,4 +48,4 @@
 5. `core/program.js`.
 6. Pack the mass vertex.
 
-Nothing here was done in this pass because `gl/room.js`, `room-stage.js` and `gl/context.js` all carry other sessions' uncommitted work.
+Nothing here was done in this pass because `gl/room.js`, `room-stage.js` and `gl/context.js` all carried other sessions' uncommitted work. room-stage.js has since been deleted.

@@ -15,6 +15,8 @@ the `display_mode` player flag.
 | `textgames` | live character-drawn panels — real-time, reflex intact | still graphical | anyone who wants out of the graphical layer without giving up the games |
 | `log` | text | written to the scrolling log | screen-reader players; anyone wanting a greppable transcript |
 
+**Only `visual` has any 3-D: GLASS, the street on foot and rooms walked in 3-D.** `textgames` and `log` use the text versions. plugins/roomstage refuses `room` and `room world` below `visual` (`textMinigamesSync`), so neither rung is ever sent a `room_view`.
+
 **The middle rung is not a downgrade and must never be built as one.** A text
 minigame is a live, timed, character-drawn *equivalent* — same clock, same
 difficulty curve, same win condition. [textcockpit.js](../client/game/js/panels/textcockpit.js)

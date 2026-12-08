@@ -37,6 +37,11 @@
           "trim": "#d4708f"
         },
         "downlights": false,
+        "edgelight": {
+          "ceiling": false,
+          "hex": "#ff6fa8",
+          "k": 1.5
+        },
         "rug": true,
         "sconces": {
           "points": [

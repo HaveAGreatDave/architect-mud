@@ -187,7 +187,7 @@ SIREN presets written by `scripts/content/build-sfx.mjs`, built as
 | Phase | What |
 |---|---|
 | 0 | This doc; `flags.matter` on every cookable drug row, and a `content:lint` check that each has one |
-| 1 | `lab-mesh.js`; the lab standing in the Room Stage; Room Lab and Modelshop views |
+| 1 | `lab-mesh.js`; the lab standing in the Room Stage (until 2026-12-08; now in rooms walked in GLASS); Room Lab and Modelshop views |
 | 2 | `lab-matter.js` liquids and powders; the wet and solids chains |
 | 3 | Crystals, gas and botanical chains; the splice in 3D; catastrophes |
 | 4 | The concealed reveal in ROOM; the licensed lab (content, icon, lighting, staff) |
@@ -348,11 +348,11 @@ The Stage is meant to look like the best thing in the game. What it takes, beyon
 
 ### The bench in the room
 
-F at a lab in the Room Stage brings the bench up in 3D, at that room's own lab, instead of the flat HUD.
+F at a lab in a room walked in GLASS brings the bench up in 3D, at that room's own lab, instead of the flat HUD.
 
-- **How it gets there.** The lab's station sends `workspace chembench` (room-stage.js `useStation`). A bare
+- **How it gets there.** The lab's piece offers Cook, which sends `workspace chembench` (oneworld-card.js; until 2026-12-08 room-stage.js `useStation` sent it). A bare
   `workspace` let a room's stove outrank its lab, so F at the lab in 30-B used to open the kitchen. On the
-  visual rung inside the Room Stage, the bench's `workspace_view` goes to `openChemBench` (via
+  visual rung inside a room walked in GLASS, the bench's `workspace_view` goes to `openChemBench` (via
   `openChemBenchOr` in lazy-views.js), which asks the room for a host (`chem:open`). With no lab out, the
   HUD opens as before.
 - **Hosted, like the kitchen.** The room answers with its layout, the lab piece (a Cachet's turntable,
@@ -396,8 +396,8 @@ turntable has no wings, as before. The opening is 2.2 m unless `flags.look.open`
 is 3.5 × 1.3 × 2.65 m with a 3.0 m opening, from the corner to just short of the en-suite door.
 
 **It doesn't turn: it unfolds out of a bay behind the wall.** A Cachet in a false wall changes over in 8.5
-seconds (`assembly` and `assembleBatch` in gl/room-mesh.js, played on the room's moving layer by
-room-stage.js, its glass on the props glass layer). The bar turns back a quarter turn on its back right corner
+seconds (`assembly` and `assembleBatch` in gl/room-mesh.js, played in GLASS by freelook-view.js `owCachetStart`;
+until 2026-12-08 room-stage.js played it on the room's moving layer). The bar turns back a quarter turn on its back right corner
 and slides sideways into a pocket off the recess. Behind it is the bay (`cachetRecess`): a carbon-fibre tunnel
 ribbed in steel, a steel deck with four rails let flush into it, a gantry down the hood's side, strip lights and a
 bulkhead at the far end. The lab waits in there in three units, behind everywhere the bar's corner reaches

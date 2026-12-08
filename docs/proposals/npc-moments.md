@@ -25,7 +25,7 @@ Twenty moves, each in two sides and three sizes, standing (`mo.<move>.<side><siz
 
 ### Playing them: `gl/room-people.js`
 
-`idlePlan` takes the day. A slot that's a moment plays its clip once from the start of the slot and holds at rest after it; the rest of the slots are as they always were. `figurePeople` only builds a day when the caller passes `hour` and `now`; the Room Stage does, so other screens (the street, cards, sequences) are unchanged.
+`idlePlan` takes the day. A slot that's a moment plays its clip once from the start of the slot and holds at rest after it; the rest of the slots are as they always were. `figurePeople` only builds a day when the caller passes `hour` and `now`; rooms walked in GLASS do, so other screens (the street, cards, sequences) are unchanged.
 
 ### On cue: `plugins/roomstage/npc-life.js`
 

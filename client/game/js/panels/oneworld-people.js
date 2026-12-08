@@ -230,6 +230,20 @@ export function closeupBodies(L, people, you = null) {
 // (freelook-view.js owFigTick, `figTok`). `ROOM_FIGURES.on` false (`__roomFigures(false)`) puts the crowd back.
 // Lying down and flags.figure.closeup stay with lyingBodies and closeupBodies, so nobody is drawn twice.
 export const ROOM_FIGURES = { on: true };
+// THE FRIDGE A RESIDENT HAS OPEN (freelook-view.js owFridgeTick): whose it is (`by`) and the door that swings for them
+// (`part`, gl/room-mesh.js swingParts: `pt` its hinge in the room's frame). fridgeOpen and fridgeLook hold the door in
+// the left hand, so they take the 'R' mirror when the hinge is on the body's right. With no door swung for them (a lid,
+// a form that doesn't swing, yours already open) they reach in or rummage instead, as the Stage had it.
+export const FRIDGE_OPEN = { by: null, part: null };
+function fridgeHand(L, p, at, yaw, clip) {
+  if (!clip || !clip.startsWith('fridge')) return clip;
+  const q = FRIDGE_OPEN.by != null && String(FRIDGE_OPEN.by) === String(p.id) ? FRIDGE_OPEN.part : null;
+  if (!q || !L.world || !at) return clip === 'fridgeOpen' ? 'reach' : 'rummage';
+  const w = L.world(at[0], at[1], 0), F = [Math.sin(yaw || 0), Math.cos(yaw || 0)];
+  // the body's right, the way the room's r is right of its f
+  const c = L.r[0] * L.f[2] - L.r[2] * L.f[0], R = c > 0 ? [F[1], -F[0]] : [-F[1], F[0]];
+  return (q.pt[0] - w[0]) * R[0] + (q.pt[2] - w[2]) * R[1] > 0 ? clip + 'R' : clip;
+}
 if (typeof window !== 'undefined') window.__roomFigures = (on = !ROOM_FIGURES.on) => (ROOM_FIGURES.on = !!on);
 // a player's settled look from their MORPHEX columns, one object per look, so the figure's key stays put between frames
 const figs = new Map();
@@ -264,8 +278,10 @@ export function roomBodies(L, people, you = null, walks = null, now = 0, routes 
     if (!p || q.pose === 'lie' || p.escort || ((p.figure?.closeup || closeupAlso.has(p.id)) && !q.walk)) continue;
     const turn = face?.at && !q.walk && q.pose !== 'sit' && String(p.name || '').toLowerCase() === String(face.name || '').toLowerCase();
     out.push({ id: p.id, name: p.name, at: q.at, yaw: turn ? roomYaw(L, face.at[0] - q.at[0], face.at[1] - q.at[1]) : q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', ...(q.seat ? { seat: q.seat } : {}), ...(q.lift ? { lift: q.lift } : {}),
-      ...(q.walk ? { clip: 'walk', walked: q.gone } : p.clip ? { clip: p.clip } : {}), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel,
-      ...(p.gait ? { gait: p.gait } : {}), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood, meal: p.meal, order: p.order, ...(p.bar ? { bar: p.bar } : {}) });
+      ...(q.walk ? { clip: 'walk', walked: q.gone } : p.clip ? { clip: fridgeHand(L, p, q.at, turn ? null : q.yaw, p.clip) } : {}), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel,
+      ...(p.gait ? { gait: p.gait } : {}), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood, meal: p.meal, order: p.order, ...(p.bar ? { bar: p.bar } : {}),
+      // a dancer's clothes as the tips have them (plugins/roomstage `undress`), and who she's looking at (`watch`, [u, v, h])
+      ...(p.undress ? { undress: p.undress } : {}), ...(p.fav ? { fav: p.fav } : {}), ...(p.tipBy ? { tipBy: p.tipBy } : {}), ...(Array.isArray(p.watch) ? { watch: L.world(p.watch[0], p.watch[1], p.watch[2]) } : {}) });
   }
   return out;
 }

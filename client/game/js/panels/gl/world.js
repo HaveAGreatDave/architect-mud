@@ -6,7 +6,7 @@ import { drawSky } from './sky.js';
 import { setHostSource } from './core/host.js';
 import { groundHeightAt } from './ground-height.js';   // the scatter's lift, the JS twin of the floor's height
 import { createGLView, MAX_LIGHTS } from './context.js';
-import { buildAtlas, growAtlas, faceUVs } from './atlas.js';
+import { buildAtlas, atlasJob, growAtlas, faceUVs } from './atlas.js';
 import { buildLayers, addLayers } from './atlas-array.js';
 import { lightMatrix, eyePos, nearFor, viewProjMatrix, setJitter } from './camera.js';
 import { strokeRuns, bayCasterSplit } from './propshadow.js';
@@ -323,7 +323,7 @@ function offscreenGL() {
 }
 
 // ── ONE CONTEXT FOR THE SCENES (gl-core.md phase 6 step 2) ──
-// The street, the window view out of a room (room-outlook.js, when it paints here) and every other scene each had a
+// The street, the window view out of a room (glass/outlook.js, when it paints here) and every other scene each had a
 // canvas and a context of their own. With SHARE_SCENES on, scenes that hand their frames over (glTransfer, an
 // OffscreenCanvas) and agree on the context's creation attributes (msaa, the atlas array) share one: the canvas is
 // sized to each scene's pass in turn, which costs nothing extra since every hand-over takes a fresh buffer anyway,
@@ -381,12 +381,12 @@ function sceneGL(id, w, h, msaa = 1, transfer = false, arr = 0) {
     if (share) { g.host = hostFor(wantMsaa, wantArr, w, h); g.canvas = g.host.canvas; }
     else g.canvas = newGLCanvas(wantOff, w, h);
     g.off = wantOff;
-    g.view = null; g.key = ''; g.atlasKey = ''; g.atlas = null; g.layers = null;
+    g.view = null; g.key = ''; g.layerJob = null; g.atlasJob = null; g.atlasKey = ''; g.atlas = null; g.layers = null;
   }
   g.msaa = wantMsaa; g.arr = wantArr;
   if (g.canvas.width !== w || g.canvas.height !== h) { g.canvas.width = w; g.canvas.height = h; }
   g.w = w; g.h = h;
-  if (!g.view) { g.view = createGLView(g.canvas, { msaa: wantMsaa, atlasArray: wantArr, shared: !!g.host }); g.atlasKey = ''; g.key = ''; g.atlas = null; }
+  if (!g.view) { g.view = createGLView(g.canvas, { msaa: wantMsaa, atlasArray: wantArr, shared: !!g.host }); g.atlasKey = ''; g.key = ''; g.layerJob = null; g.atlasJob = null; g.atlas = null; }
   return g;
 }
 
@@ -896,6 +896,12 @@ export function glCloudVolPass(id, cam, vol, opts = {}) {
   const dpr = cam && cam.W ? g.canvas.width / cam.W : 1;
   const cssH = opts.cssH || (dpr > 0 ? g.canvas.height / dpr : g.canvas.height);
   const hdrOn = g.view.beginTarget(opts);
+  // ⚠ THE CITY'S NEAR PLANE, OR THE DEPTH TEST LIES (2026-12-08). The cloud tests against the depth
+  // the world pass wrote, and depth is 1 - 2·near/distance, so a different near plane is a different
+  // scale. This camera came without the world's (cam.near), took the 0.06 default against the
+  // street's ~0.02, and every cloud read three times nearer than it was: from the street the deck
+  // painted over the middle of towers 15 tiles off while one 3 tiles off still stood in front.
+  if (g.worldNear > 0 && cam && cam.near !== g.worldNear) cam = { ...cam, near: g.worldNear };
   // opts.blue (RENDER_TUNE.glBlueNoise) reaches the march and the slices through the spread in drawCloudVolume
   const n = g.view.drawCloudVolume(cam, vol, cssH, opts);
   if (hdrOn) {
@@ -950,6 +956,7 @@ export function glInteriorPass(id, cam, opts = {}) {
 // glWorldPass's surface-bake budget, ms a frame (0, the default, bakes every surface in the frame it's needed).
 // Set by a view that's built where nobody's looking yet (freelook-view.js, the street warmed behind a room).
 let BAKE_BUDGET_MS = 0;
+const LAYER_CHUNK = 16;   // texture-array layers filled between the budget's clock checks (layerJob)
 export function glBakeBudget(ms) { BAKE_BUDGET_MS = ms > 0 ? ms : 0; }
 
 // ── FEEDS ON GLASS'S OWN CONTEXT (gl-core.md phase 6, the TV feed) ─────────────────────────────────────────────
@@ -1022,6 +1029,9 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   setJitter(0, 0);
   if (!W || !H) return null;
   const g = sceneGL(id, W, H, opts.msaa == null ? 1 : opts.msaa, opts.glTransfer > 0, opts.glAtlasArray);
+  // The plane the city's depth was written with, for the passes that test against it later in the
+  // frame from a camera object of their own (glCloudVolPass).
+  if (g && cam) g.worldNear = cam.near;
   // No WebGL2, or the context was lost: return null (the caller already suppressed the 2-D mass).
   // ⚠ Release the scene, don't just delete it, or recovery runs the page out of contexts.
   if (!g.view) { glDisposeScene(id); return null; }
@@ -1082,6 +1092,16 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     g.matOn = matOn; g.surfOn = surfOn;
     const liteFlip = liteF !== !!g.lite;
     g.lite = liteF;
+    // ⚠ THE MESHES CAPTURED A FEW MS A FRAME TOO, WHEN THE CALLER ASKS (glBakeBudget). A tile's faces are cached
+    // per model once captured (tileMesh), so a frame that runs out leaves the build for a later one, which finds them
+    // all cached; Lite's baked tiles cost nothing here. One clock for the frame's captures, bakes and pack.
+    const bt0 = BAKE_BUDGET_MS > 0 ? performance.now() : 0;
+    if (BAKE_BUDGET_MS > 0) {
+      for (const it of cells) {
+        if (performance.now() - bt0 > BAKE_BUDGET_MS) { Object.assign(g, was); break build; }
+        tileMesh(deps, it);
+      }
+    }
     // ⚠ The placed mesh is never materialised: a tile is its shared faces plus an offset.
     const groups = [];
     const need = new Set();
@@ -1140,7 +1160,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     // follows takes the memo, so it bakes nothing. The memo is dropped once the atlas is built.
     if (BAKE_BUDGET_MS > 0 && akey !== g.atlasKey) {
       if (!g.bakeMemo || g.bakeMemo.ekey !== ekey) g.bakeMemo = { ekey, m: new Map() };
-      const m = g.bakeMemo.m, t0 = performance.now();
+      const m = g.bakeMemo.m, t0 = bt0;
       let left = false;
       for (const tk of need) {
         if (m.has(tk) || (g.atlas && g.atlasEKey === ekey && g.atlas.rect.has(tk))) continue;
@@ -1153,7 +1173,8 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     // RENDER_TUNE.glAtlasArray: the atlas is built and uploaded as ever, and g.layers (gl/atlas-array.js)
     // gives each surface a layer, which the view fills by copying its rect out of the uploaded page.
     const arrOn = !!(g.view.setAtlasLayers && opts.glAtlasArray > 0);
-    if (akey !== g.atlasKey && opts.atlasGrow !== 0 && keepM && !full && g.atlas && g.atlasEKey === ekey) {
+    const layerPend = !!(g.layerJob && g.layerJob.key === akey);
+    if (akey !== g.atlasKey && !layerPend && opts.atlasGrow !== 0 && keepM && !full && g.atlas && g.atlasEKey === ekey) {
       const fresh = [];
       for (const tk of need) if (!g.atlas.rect.has(tk)) fresh.push(tk);
       const ft = fresh.length ? bakeTiles(fresh) : [];
@@ -1173,23 +1194,54 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     // A repacked atlas moves every rect, so the kept mass is packed again whole.
     if (akey !== g.atlasKey) full = true;
     if (akey !== g.atlasKey && !grown) {
-      const tiles = bakeTiles(need);
-      g.atlas = buildAtlas(tiles, g.view.maxTexture || 2048);
-      g.atlasEKey = ekey;
-      if (g.view.setMatPage) g.view.setMatPage(g.atlas ? g.atlas.matCanvas : null);
-      if (g.view.setSurfPage) g.view.setSurfPage(g.atlas ? g.atlas.surfCanvas : null);
-      if (g.view.setNightPage) g.view.setNightPage(g.atlas ? g.atlas.nightCanvas : null);
-      // A page the device can't hold is refused; the shader falls back to flat colours. Warned once.
-      if (!g.atlas && !g.warnedAtlas) { g.warnedAtlas = true; console.warn(`[glass2] the texture atlas for ${tiles.length} surfaces does not fit this device (max ${g.view.maxTexture}) — drawing flat colours`); }
-      g.view.setAtlas(g.atlas ? g.atlas.canvas : null);
-      g.layers = null;
-      if (arrOn) {
-        g.layers = g.atlas ? buildLayers(tiles) : null;
-        if (g.layers && !g.view.setAtlasLayers(g.layers, 0, g.atlas)) {
-          g.layers = null;
-          if (!g.warnedAtlas) { g.warnedAtlas = true; console.warn(`[glass2] ${tiles.length} surfaces don't fit this device's texture arrays — drawing flat colours`); }
+      // ⚠ A PAGE WHOSE LAYERS ARE STILL BEING FILLED (layerJob) IS NOT BUILT AGAIN: g.atlas and g.layers are already
+      // the new ones, so the frames after it only go on filling. Filling every layer was 0.39 s in one frame for the
+      // street warmed behind a room (one framebuffer switch and blit per layer per page, context.js blitLayers).
+      if (!layerPend) {
+        const tiles = bakeTiles(need);
+        // With a budget the page is painted over frames (atlasJob) and the build waits for it, the old atlas and
+        // buffer still drawn meanwhile. The job is kept on the scene for its own key and dropped once used.
+        if (BAKE_BUDGET_MS > 0) {
+          if (!g.atlasJob || g.atlasJob.key !== akey) g.atlasJob = { key: akey, job: atlasJob(tiles, g.view.maxTexture || 2048) };
+          const left = BAKE_BUDGET_MS - (performance.now() - bt0);
+          if (g.atlasJob.job && !g.atlasJob.job.step(Math.max(1, left))) { Object.assign(g, was); break build; }
         }
-        if (!g.layers) g.view.setAtlasLayers(null);
+        const job = g.atlasJob && g.atlasJob.key === akey ? g.atlasJob.job : undefined;
+        g.atlasJob = null;
+        g.atlas = job !== undefined ? (job ? job.atlas : null) : buildAtlas(tiles, g.view.maxTexture || 2048);
+        g.atlasEKey = ekey;
+        if (g.view.setMatPage) g.view.setMatPage(g.atlas ? g.atlas.matCanvas : null);
+        if (g.view.setSurfPage) g.view.setSurfPage(g.atlas ? g.atlas.surfCanvas : null);
+        if (g.view.setNightPage) g.view.setNightPage(g.atlas ? g.atlas.nightCanvas : null);
+        // A page the device can't hold is refused; the shader falls back to flat colours. Warned once.
+        if (!g.atlas && !g.warnedAtlas) { g.warnedAtlas = true; console.warn(`[glass2] the texture atlas for ${tiles.length} surfaces does not fit this device (max ${g.view.maxTexture}) — drawing flat colours`); }
+        g.view.setAtlas(g.atlas ? g.atlas.canvas : null);
+        g.layers = null;
+        if (arrOn) {
+          g.layers = g.atlas ? buildLayers(tiles) : null;
+          // with a budget the layers are filled a few a frame, below; the build waits for the last of them
+          if (g.layers && BAKE_BUDGET_MS > 0) g.layerJob = { key: akey, at: 0 };
+          else if (g.layers && !g.view.setAtlasLayers(g.layers, 0, g.atlas)) {
+            g.layers = null;
+            if (!g.warnedAtlas) { g.warnedAtlas = true; console.warn(`[glass2] ${tiles.length} surfaces don't fit this device's texture arrays — drawing flat colours`); }
+          }
+          if (!g.layers) g.view.setAtlasLayers(null);
+        }
+      }
+      if (g.layerJob && g.layerJob.key === akey) {
+        const J = g.layerJob, n = g.layers ? g.layers.tiles.length : 0;
+        let ok = true;
+        while (ok && J.at < n) {
+          const to = Math.min(n, J.at + LAYER_CHUNK);
+          ok = g.view.setAtlasLayers(g.layers, J.at, g.atlas, to);
+          J.at = to;
+          if (BAKE_BUDGET_MS > 0 && performance.now() - bt0 > BAKE_BUDGET_MS) break;
+        }
+        if (!ok) {
+          g.layers = null; g.layerJob = null; g.view.setAtlasLayers(null);
+          if (!g.warnedAtlas) { g.warnedAtlas = true; console.warn(`[glass2] ${n} surfaces don't fit this device's texture arrays — drawing flat colours`); }
+        } else if (J.at < n) { Object.assign(g, was); break build; }
+        g.layerJob = null;
       }
       g.atlasKey = akey;
     }
@@ -1617,7 +1669,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     { tube: opts.glNeonTube, flicker: opts.glNeonFlicker, now: opts.now }, clothLit);
   const decalBinds = g.view.decalCost ? g.view.decalCost() : null;
   // The wires, after the mass: depth-tested, writing none.
-  const strokes = g.view.drawStrokes ? g.view.drawStrokes(cam, opts.strokes, cssH) : 0;
+  const strokes = g.view.drawStrokes ? g.view.drawStrokes(cam, opts.strokes, cssH, opts.cut || null) : 0;
   // Scatter carries the renderer's fog curve, matching the 2-D fogTint.
   // Snow on scatter takes `snowBB` (ground depth with the billboard flag folded in), not `glSnow`,
   // so `RENDER_TUNE.glSnowBB = 0` turns off only this layer.

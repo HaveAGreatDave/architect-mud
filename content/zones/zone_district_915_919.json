@@ -12,6 +12,7 @@
   },
   "flags": {
     "district": "industrial",
+    "no_footbridge": true,
     "region_id": "region_coldwater",
     "street_life": true,
     "terrain": "road"

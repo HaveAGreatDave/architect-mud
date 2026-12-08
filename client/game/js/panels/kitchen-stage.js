@@ -110,16 +110,12 @@ export function kitchenStageDeclined() {
 export function openKitchenStage(data) {
   if (S) return refreshKitchenStage(data);
   ensureStyles();
-  // Cooking in a room that's open in 3-D happens in that room: the Stage goes over the Room Stage,
-  // which pauses underneath and is still there, where you stood, when the Stage closes. setAreaPane
-  // would throw the room away.
-  const roomHost = document.querySelector('#room-stage .rs-host');
-  // ⚠ AND A ROOM WALKED IN GLASS (one-world, docs/proposals/one-world-interiors.md phase F) IS A ROOM TOO: the Stage goes
+  // ⚠ COOKING IN A ROOM HAPPENS IN THAT ROOM, walked in GLASS (docs/proposals/one-world-interiors.md): the Stage goes
   // over the street view, which is still there, where you stood, when it closes. setAreaPane would throw the street
-  // away. The street view answers 'kitchen:open' as the Room Stage does (freelook-view.js owCookOpen), so the kitchen is
-  // drawn there into the room, at its own hob.
-  const glassHost = !roomHost ? document.querySelector('#area-content .fl-root') : null;
-  mountStage(roomHost || glassHost, `<div id="ks-root" class="ks-root" role="region" aria-label="Kitchen">
+  // away. The street view answers 'kitchen:open' (freelook-view.js owCookOpen), so the kitchen is drawn there into the
+  // room, at its own hob.
+  const glassHost = document.querySelector('#area-content .fl-root');
+  mountStage(glassHost, `<div id="ks-root" class="ks-root" role="region" aria-label="Kitchen">
     <canvas class="ks-gl" aria-hidden="true"></canvas>
     <canvas class="ks-fx" aria-hidden="true"></canvas>
     <div class="ks-top">
@@ -146,7 +142,7 @@ export function openKitchenStage(data) {
   const root = document.getElementById('ks-root');
   // the room answers with its kitchen gear (roomKitchenKit), so the set is the stove you walked up to
   let room = null, host = null;
-  if (roomHost || glassHost) {
+  if (glassHost) {
     root.classList.add('ks-in-room');
     const ask = new CustomEvent('kitchen:open', { detail: { kit: null, host: null } });
     window.dispatchEvent(ask);
@@ -161,7 +157,7 @@ export function openKitchenStage(data) {
   const renderer = createKitchenRenderer(gl, { phone, host });
   if (!renderer) {
     root.remove();
-    if (roomHost) window.dispatchEvent(new Event('kitchen:close'));
+    if (glassHost) window.dispatchEvent(new Event('kitchen:close'));
     try { sessionStorage.setItem(LIST_KEY, '1'); } catch { /* private window */ }
     openWorkspacePanel(data);
     return;
@@ -198,7 +194,7 @@ export function openKitchenStage(data) {
   window.addEventListener('pointerup', onUp);
   window.addEventListener('keydown', onKey);
   window.addEventListener('kitchen:walkaway', onWalkAway);
-  if (!roomHost && !glassHost) window.dispatchEvent(new Event('pane:claimed'));
+  if (!glassHost) window.dispatchEvent(new Event('pane:claimed'));
   claimSeatKeyboard(root, { label: 'KITCHEN' });
   sendCmdSilent('kitchenstage on');
   refreshKitchenStage(data);

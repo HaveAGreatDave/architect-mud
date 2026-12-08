@@ -21,6 +21,9 @@ import { occlusionOf } from '../figure-occlusion.js';
 import { gaitFor } from '../actor-gait.js';
 import { cloudOf as poleCloudOf, POLE } from '../actor-pole.js';
 import { buildFigure, figureBuilt, figureKey, cutIsDress, figureGear, figureFabric, mutationLook, wildMutations, somaOf, FIGURE_FACIAL, FIG_SLOT, FIG_FABRIC, FIGURE_CUTS, bustApex, FIGURE_XBONES, EYE_STALKS, FIGURE_BONE_COUNT, FIGURE_BONES, FIGURE_BONE, SCULPT_BUILDS, FIGURE_CROWN, propKey, propsOf, propBind, propUpright, handScaleOf, cutPaint, FIGURE_BOTTOMS, hairLoose, CUTS_OF_BASE, cutBase } from '../figure.js';
+// a sculpted body's height as a scale on the standing figure: flags.figure.height (or the Lab's pick) in metres to the crown,
+// else the build's own (a woman's is 1.64 m, the figure is built at the man's 1.75 m)
+const statureK = (key, body) => { if (!key.sculpt) return 1; const hm = +(body.height || body.figure?.height || 0) || SCULPT_BUILDS[key.build]?.stature || 0; return hm > 1 ? hm / FIGURE_CROWN : 1; };
 import { misScales } from '../../../../shared/morphex-catalog.js';
 // the nipple's and the areola's size scales for the shader's paint (uNip.zw), off the figure's `mis` sizes
 const nipK = (mis) => { if (!mis) return [1, 1]; const M = misScales(mis); return [M.nipple, M.areola]; };
@@ -29,6 +32,7 @@ import { multiply } from './core/mat4.js';
 import { FT_M } from '../../../../shared/world-scale.js';
 import { servoWhirr, shutterClick } from '../../../../shared/stalk-sfx.js';
 import { finishArms } from './figure-reach.js';
+import { MOTION_STYLE, motionOn, stepOf, deadPhase } from '../motion-style.js';
 import { expressionOf, easeExpression } from '../../../../shared/expressions.js';
 import { faceEffort } from '../../../../shared/delivery.js';
 import { feelBand, wearFor } from '../../../../shared/comfort.js';
@@ -215,7 +219,7 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
     print: fg?.print || '', badge: !sculpt || !fg?.hat_badge ? 0 : HAT_BADGES.includes(fg.hat_badge) ? HAT_BADGES.indexOf(fg.hat_badge) + 1 : HAT_CLUB,
     badgeClub: sculpt && fg?.hat_badge && !HAT_BADGES.includes(fg.hat_badge) ? { name: String(fg.hat_badge), sport: fg.hat_badge_sport || 'baseball' } : null,
     // a cap's front panels and the underside of its brim in their own colours (hat_front, hat_under), or -1 for none
-    hatF: new Float32Array(sculpt && fg?.hat_front ? c(fg.hat_front) : [-1, -1, -1]), hatU: new Float32Array(sculpt && fg?.hat_under ? c(fg.hat_under) : [-1, -1, -1]), tat: fg?.tat || 0, tatArt: fg?.tat_art || 0, tatCol: new Float32Array(c(fg?.tat_ink || [12, 12, 16])), mut: ml.paint, mutCol: new Float32Array(c(fg?.mut_accent ?? pickOf(MUT_ACCENT, 69))), key: { cut: f.cut, style, level, gear, body: bodyM, sculpt, head: sculptHead, ...(sculpt && level === 'hd' ? { faceHd: true } : {}), ...(sculpt && fg?.tune ? { tune: String(fg.tune) } : {}), ...(sculpt && fg?.mis ? { mis: String(fg.mis) } : {}), ...(sculpt && fg?.shape ? { shape: String(fg.shape) } : {}), spikes: sculpt ? Math.round(Math.max(0, Math.min(1, +fg?.spikes || 0)) * 10) / 10 : 0, build, weight, beard: fl.beardMesh, prop: sculpt ? propKey(fg?.props) : '', bust: !sculpt ? null : fg?.bust ?? (soft ? Math.round((0.15 + 0.7 * R(70)) * 10) / 10 : null), groin: sculpt && (globalThis.__figureMature || (!soft && fg?.wear?.legs === false)) ? (soft ? 'f' : 'm') : '', ...wardrobe, ...(sculpt && fg?.glasses ? { specs: 1 } : {}), ...(sculpt && fg?.chain ? { chain: 1 } : {}), ...(sculpt && typeof fg?.slung === 'string' && fg.slung ? { slung: fg.slung } : {}), ...(sculpt && FIGURE_CUTS[f.cut]?.top.hem < 0.81 && (fg?.tear || fab[FIG_SLOT.top] === FIG_FABRIC.rag) ? { tear: 1 + Math.floor(R(81) * 4) } : {}), ...(sculpt && +fg?.fan > 0 ? { fan: Math.round(Math.min(1, +fg.fan) * 10) / 10 } : {}), ...(sculpt && ['steeltoe', 'sandal', 'sandal_flat', 'dress', 'trainer'].includes(fg?.boots) ? { boots: fg.boots } : sandalFor(sculpt && soft && fg?.boots !== false, f.cut, wr, R(77))), ...(sculpt && (fg?.apron === 'bib' || fg?.apron === 'waist') ? { apron: fg.apron } : {}), ...(sculpt && fg?.wear ? { wear: fg.wear } : {}), def: !sculpt ? null : fg?.muscle != null ? Math.round(Math.max(0, Math.min(1, +fg.muscle)) * 10) / 10 : soft ? 0.5 : null, butt: !sculpt ? null : fg?.butt ?? (soft ? Math.round((0.15 + 0.75 * R(71)) * 10) / 10 : null) }, neck: fg?.neckline || null, slit: fg?.slit || null, age, col, beardA: fl.beardA, beardB: fl.beardB, faceV: new Float32Array([fg?.brow ?? (soft ? 0.5 : 0.75 + 0.55 * R(48)), fg?.mouth ?? 0.88 + 0.22 * R(49), fg?.beard ?? fl.stubble * (0.8 + 0.4 * R(51)), soft ? 1 : 0]), smile: fg?.smile || 0, trim: new Float32Array(fg?.trim ? c(fg.trim) : [0.02, 0.02, 0.02]), tie: new Float32Array(fg?.tie ? c(fg.tie) : [-1, -1, -1]), surf, fab, gloves: gear.gloves, glove: new Float32Array(glove),
+    hatF: new Float32Array(sculpt && fg?.hat_front ? c(fg.hat_front) : [-1, -1, -1]), hatU: new Float32Array(sculpt && fg?.hat_under ? c(fg.hat_under) : [-1, -1, -1]), tat: fg?.tat || 0, tatArt: fg?.tat_art || 0, tatCol: new Float32Array(c(fg?.tat_ink || [12, 12, 16])), mut: ml.paint, mutCol: new Float32Array(c(fg?.mut_accent ?? pickOf(MUT_ACCENT, 69))), key: { cut: f.cut, style, level, gear, body: bodyM, sculpt, head: sculptHead, ...(sculpt && level === 'hd' ? { faceHd: true } : {}), ...(sculpt && fg?.tune ? { tune: String(fg.tune) } : {}), ...(sculpt && fg?.mis ? { mis: String(fg.mis) } : {}), ...(sculpt && fg?.shape ? { shape: String(fg.shape) } : {}), ...(sculpt && fg?.under ? { under: String(fg.under) } : {}), spikes: sculpt ? Math.round(Math.max(0, Math.min(1, +fg?.spikes || 0)) * 10) / 10 : 0, build, weight, beard: fl.beardMesh, prop: sculpt ? propKey(fg?.props) : '', bust: !sculpt ? null : fg?.bust ?? (soft ? Math.round((0.15 + 0.7 * R(70)) * 10) / 10 : null), groin: sculpt && (globalThis.__figureMature || (!soft && fg?.wear?.legs === false)) ? (soft ? 'f' : 'm') : '', ...wardrobe, ...(sculpt && fg?.glasses ? { specs: 1 } : {}), ...(sculpt && fg?.chain ? { chain: 1 } : {}), ...(sculpt && typeof fg?.slung === 'string' && fg.slung ? { slung: fg.slung } : {}), ...(sculpt && FIGURE_CUTS[f.cut]?.top.hem < 0.81 && (fg?.tear || fab[FIG_SLOT.top] === FIG_FABRIC.rag) ? { tear: 1 + Math.floor(R(81) * 4) } : {}), ...(sculpt && +fg?.fan > 0 ? { fan: Math.round(Math.min(1, +fg.fan) * 10) / 10 } : {}), ...(sculpt && ['steeltoe', 'sandal', 'sandal_flat', 'dress', 'trainer'].includes(fg?.boots) ? { boots: fg.boots } : sandalFor(sculpt && soft && fg?.boots !== false, f.cut, wr, R(77))), ...(sculpt && (fg?.apron === 'bib' || fg?.apron === 'waist') ? { apron: fg.apron } : {}), ...(sculpt && fg?.wear ? { wear: fg.wear } : {}), def: !sculpt ? null : fg?.muscle != null ? Math.round(Math.max(0, Math.min(1, +fg.muscle)) * 10) / 10 : soft ? 0.5 : null, butt: !sculpt ? null : fg?.butt ?? (soft ? Math.round((0.15 + 0.75 * R(71)) * 10) / 10 : null) }, neck: fg?.neckline || null, slit: fg?.slit || null, age, col, beardA: fl.beardA, beardB: fl.beardB, faceV: new Float32Array([fg?.brow ?? (soft ? 0.5 : 0.75 + 0.55 * R(48)), fg?.mouth ?? 0.88 + 0.22 * R(49), fg?.beard ?? fl.stubble * (0.8 + 0.4 * R(51)), soft ? 1 : 0]), smile: fg?.smile || 0, trim: new Float32Array(fg?.trim ? c(fg.trim) : [0.02, 0.02, 0.02]), tie: new Float32Array(fg?.tie ? c(fg.tie) : [-1, -1, -1]), surf, fab, gloves: gear.gloves, glove: new Float32Array(glove),
     wild, grit: sculpt ? gritOf(R, fg, soft) : 0, mark: Math.floor(R(43) * 4), markCol: new Float32Array(c(pickOf(WILD.mark, 44))), wrapCol: new Float32Array(c(pickOf(WILD.wrap, 45))),
     face: new Float32Array([f.face?.layout ?? 0, sculpt && !soft ? 0 : f.face?.makeup ?? 0, cutPaint(style), rand(id)(5) * 50]),
     lip: new Float32Array(sculpt ? skin.map((v, j) => v * [0.8, 0.6, 0.55][j]) : c(f.face?.lip || f.skin)), lipstick: new Float32Array(c(f.face?.lipstick || f.skin)), iris: new Float32Array(c(f.face?.iris || [60, 40, 30])),
@@ -1210,7 +1214,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // AT HER POLE (a dancer whose manner is the pole's, or `pole: true`, actor-pole.js): the pole a quarter of a metre
     // in front of her, in her own frame, which her height scales (hk, below); her surface is the figure she's drawn
     // with, once it's built. Her pose is kept off it but where she presses it, and the shader flattens her against it.
-    const poleHk = o.key.sculpt && +(body.height || body.figure?.height || 0) > 1 ? +(body.height || body.figure?.height) / FIGURE_CROWN : 1;
+    const poleHk = statureK(o.key, body);
     const atPoleNow = !lying && (body.pole === true || /^pole/.test(body.manner || ''));
     const poleCloud = atPoleNow && figureBuilt(o.key) ? poleCloudOf(buildFigure(o.key)) : null;
     const poleOpt = poleCloud ? { pole: { cloud: poleCloud, id: body.fade ?? body.id, t, at: { x: 0, z: POLE.z / poleHk, r: POLE.r / poleHk, top: POLE.top / poleHk } } } : null;
@@ -1230,17 +1234,37 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     if (cur) {
       if (!xf) xf = { c: cur.c, p: cur.p, from: null, t0: t };
       // `snap`: no ease (you, sat down: the eye is at the seat at once, and a body still stood there has it inside your chest)
-      else if (xf.c !== cur.c) xf = { c: cur.c, p: cur.p, from: body.snap ? null : { c: xf.c, p: xf.p }, t0: t };
-      else xf.p = cur.p;
+      // (dead blending, motion-style.js: the clip being left goes on at the speed it was going, `v` phase a second)
+      else if (xf.c !== cur.c) xf = { c: cur.c, p: cur.p, v: 0, tl: t, from: body.snap ? null : { c: xf.c, p: xf.p, v: xf.v || 0 }, t0: t };
+      else {
+        const dt = t - (xf.tl ?? t), v = dt > 1e-4 && dt < 0.5 ? (cur.p - xf.p) / dt : NaN;
+        if (Number.isFinite(v) && Math.abs(v) < 5) xf.v = v;
+        xf.tl = t; xf.p = cur.p;
+      }
       fades.set(fid, xf);
     }
-    const fk = xf?.from ? Math.max(0, Math.min(1, (t - xf.t0) / fadeOf(xf.from.c, xf.c))) : 1, fe = fk * fk * (3 - 2 * fk);
+    // COMIC TIMING (motion-style.js): the filter's wind-up and overshoot, dead blending, the pose drawn on twos
+    const styled = motionOn(), toon = styled && MOTION_STYLE.toon > 0 ? { k: MOTION_STYLE.toon, sigma: MOTION_STYLE.toonSigma } : null;
+    const dead = styled && MOTION_STYLE.dead;
+    const fk = xf?.from ? Math.max(0, Math.min(1, (t - xf.t0) / (fadeOf(xf.from.c, xf.c) * (dead ? MOTION_STYLE.deadShare : 1)))) : 1, fe = fk * fk * (3 - 2 * fk);
+    const fromP = xf?.from ? (dead ? deadPhase(xf.from.p, xf.from.v, t - xf.t0) : xf.from.p) : 0;
+    const withToon = (o) => (toon ? { ...(o || {}), toon } : o);
     // `skin`: a body that brings its own bones (street-ragdoll.js, somebody knocked flying), in the frame placeOf
     // puts them in. Nothing plants their feet, turns their head or stands them in their build.
     const ragged = Array.isArray(body.skin);
     // `posed`: a pose keyed by hand (client/shared/pose-keys.js, a beat's `pose`) as the actor rig's skin, stood in
     // their build like any clip's frame
-    let S0 = ragged ? body.skin : stance(Array.isArray(body.posed) ? body.posed : mx ? actorSkinMix(mx.a, mx.pa, mx.b, mx.pb, mx.k) : body.blend ? actorSkinBlend(body.blend) : fk < 1 ? actorSkinMix(xf.from.c, xf.from.p, cur.c, cur.p, fe, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : plan ? actorSkinMix(plan.a, plan.pa, plan.b, plan.pb, plan.k, body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt) : actorSkinAt(clip, ph, turn), o.key, seated ? 0.3 : 1);
+    const poseNow = () => stance(Array.isArray(body.posed) ? body.posed : mx ? actorSkinMix(mx.a, mx.pa, mx.b, mx.pb, mx.k, withToon(null)) : body.blend ? actorSkinBlend(body.blend) : fk < 1 ? actorSkinMix(xf.from.c, fromP, cur.c, cur.p, fe, withToon(body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt)) : plan ? actorSkinMix(plan.a, plan.pa, plan.b, plan.pb, plan.k, withToon(body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt)) : actorSkinAt(clip, ph, withToon(turn)), o.key, seated ? 0.3 : 1);
+    // on twos: the pose kept until their next step, unless it's a walk (the feet would slide), a hand-keyed pose, or the
+    // clip, the seat or the figure changed under it
+    const stepping = styled && MOTION_STYLE.step > 0 && !ragged && !Array.isArray(body.posed) && !clip.startsWith('walk') && body.walked === undefined;
+    let S0;
+    if (ragged) S0 = body.skin;
+    else if (stepping) {
+      const q = stepOf(t, R0(11)), held = steps.get(fid), sig = clip + '|' + (cur?.c || '') + '|' + (seated ? 1 : 0);
+      if (held && held.q === q && held.sig === sig && held.key === o.key) S0 = held.S;
+      else { S0 = poseNow(); steps.set(fid, { q, sig, key: o.key, S: S0 }); }
+    } else S0 = poseNow();
     // a figure that stands hunched (flags.figure.hunch, radians: the In Between's attendant): leant from the small of the
     // back, its arms put back to hang as they did; `body.lean` more on top while it leans in over you (freelook-view.js
     // arrivalLean)
@@ -1270,7 +1294,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const S2g = o.key.body ? growBones(S1, t, R0(66)) : S1;
     // the eye stalks, if it has them, and how each lens is lit
     const lens = o.key.body?.stalks ? {} : null;
-    const S2 = lens ? stalkBones(S2g, body, t, R0(67), O, AX, AY, AZ, o.key.sculpt && +(body.height || body.figure?.height || 0) > 1 ? +(body.height || body.figure?.height) / FIGURE_CROWN : 1, lens) : S2g;
+    const S2 = lens ? stalkBones(S2g, body, t, R0(67), O, AX, AY, AZ, statureK(o.key, body), lens) : S2g;
     // the hands, and the arms finished so what's in a hand arrives at the mouth, the nose or the arm (gl/figure-reach.js)
     const playing = mx ? (mx.k > 0.5 ? mx.b : mx.a) : cur ? cur.c : clip;
     const arms = finishArms(S2, { clip: playing, key: o.key, grip: holding(body.fingers ? flexGrip(body.fingers, t, R0(68)) : GRIP_LIVE[playing] ? GRIP_LIVE[playing](t, +body.phase || 0) : gripOf(playing), o.key.prop), props: propsOf(o.key.prop || ''), holds: body.holds || {}, meal: body.meal || false, t, id: body.id, lift: body.lift || 0, table: Array.isArray(body.meal?.at) && L.world ? L.world(0, 0, body.meal.at[2])[1] - L.world(0, 0, 0)[1] : null, reach: reachOf(body, O, AX, AY, AZ), mood: body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out ? null : body.mood || null, pole: poleAt });
@@ -1289,7 +1313,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     if (cf?.air) drop -= cf.air;
     // their height (flags.figure.height, or the Lab's pick), metres to the crown: the posed body scaled about
     // the floor under it, or about the pelvis when they're sat or lying, so a tall man still sits on the chair
-    const hm = o.key.sculpt ? +(body.height || body.figure?.height || 0) : 0, hk = hm > 1 ? hm / FIGURE_CROWN : 1;
+    const hk = statureK(o.key, body);
     const piv = seated ? [S[0][12], S[0][13], S[0][14]] : [0, drop, 0];    // laid down, the lowest of the skin rests on the bed's top, whatever the pose has done (on the side the hips
     // and shoulder are wider than the back is deep, and a knee drawn up mustn't go through the mattress)
     if (lying) { const lift = 0.01 - LIE_BACK - lowestBack(o.key, S, piv, hk); for (let r = 0; r < 3; r++) O[r] += AZ[r] * lift; }
@@ -1518,7 +1542,7 @@ function flexGrip(k, t, r) {
 }
 const gripOf0 = (clip) => GRIP[clip] || GRIP[String(clip || '').replace(/^sit([A-Z])/, (m, c) => c.toLowerCase())] || null;
 // Each person's clip and phase as last drawn, and the one it's easing over from (figurePeople), over CLIP_FADE s.
-const fades = new Map(), CLIP_FADE = 0.4;
+const fades = new Map(), steps = new Map(), CLIP_FADE = 0.4;
 // a dancer's moves flow into each other over most of a beat or two, not snap
 const SLOW_FADE = /^(pole|floor|bodyRoll|dropLow|backArch|hairWhip|strip|undress|redress|dance|un[A-Z])/, fadeOf = (a, b) => SLOW_FADE.test(a) || SLOW_FADE.test(b) ? 0.95 : CLIP_FADE;
 // Each person's cloth lag (figurePeople): the hips' eased position and the clock it was eased at.

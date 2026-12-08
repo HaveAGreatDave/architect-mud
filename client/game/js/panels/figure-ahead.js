@@ -4,7 +4,7 @@
 // queued for the worker and this says no; the caller draws something else meanwhile (the street draws the crowd's
 // body, gl/street-hd.js). One build at a time, in the order asked.
 //
-// ⚠ NO WORKER, NO WAIT. In Node (the gates) or inside a worker (the room's window view, room-outlook.js), the
+// ⚠ NO WORKER, NO WAIT. In Node (the gates) or inside a worker (the room's window view, glass/outlook.js), the
 // figure is built here and now, as it always was, and the answer is yes. A worker that fails does the same from
 // then on, so a broken worker costs the old hitch and never a street with nobody close up.
 import { buildFigure, figureBuilt, figureAdopt, figureKey } from './figure.js';

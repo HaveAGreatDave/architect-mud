@@ -148,8 +148,6 @@ export async function openStands(msg) {
   // A box is a room you walk round, so it goes where the Room Stage goes: in the game pane, over the
   // room text, with the seat ladder in its bar (seat-ladder.js). A seat and a big screen keep the window.
   const pane = room ? document.getElementById('area-content') : null;
-  // one view in the pane at a time
-  if (pane && document.getElementById('room-stage')) { try { (await import('./room-stage.js')).closeRoomStage(); } catch { /* it wasn't up */ } }
   const root = document.createElement('div');
   root.id = 'stands-view';
   root.innerHTML = `<div class="st-bar">

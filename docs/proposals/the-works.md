@@ -66,7 +66,7 @@ at HEAD toward the outside, and so does its neighbour, so a re-run never strands
 
 ## 3. Inside
 
-Every room has a Room Stage spec (`flags.room`), so each works is walkable in ROOM; the Building Stage gate
+Every room has a room spec (`flags.room`), so each works is walkable in ROOM; the Building Stage gate
 (`scripts/content/building-stage.mjs`) reads all three as ready with a clean plan. Room names are kept short,
 because `authorBuilding` joins them to the building's name with a dash.
 

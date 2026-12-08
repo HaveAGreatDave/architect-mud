@@ -887,6 +887,15 @@ body.cine-intro-full #bottom-input-wrap { display: none !important; }
 body.cine-intro #main { grid-template-columns: 1fr; }
 /* the view's own corner: only its ✕, the way out of the film; the readouts and the size ladder wait for the game */
 body.cine-intro .fl-chips > :not(.fl-x) { display: none !important; }
+/* the whole interface and every name tag stay out of the film (David, 2026-12-08) */
+body.cine-intro #header,
+body.cine-intro #bottom-input-wrap,
+body.cine-intro .fl-chips,
+body.cine-intro .fl-hint,
+body.cine-intro .foot-dock,
+body.cine-intro .ow-card,
+body.cine-intro .st-tags,
+body.cine-intro .st-tag,
 /* the intro's rooms (flags.room.bare, the In Between to the Collapse): the picture alone, no corner, no hint line,
    no pack and tablet dock, no card, not even the ✕ (David, 2026-11-30) */
 .fl-bare .fl-chips,

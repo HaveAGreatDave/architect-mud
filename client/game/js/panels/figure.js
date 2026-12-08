@@ -309,7 +309,7 @@ const FABRIC_TOP = {
   slip: [[F.plain, 3], [F.knit, 1]],
   cutout: [[F.rubber, 2], [F.plain, 2]],
   hexsuit: [[F.plain, 1]],
-  stagelace: [[F.plain, 1]], stagehex: [[F.plain, 1]],
+  stagelace: [[F.plain, 1]], stagehex: [[F.plain, 1]], stagerobe: [[F.plain, 1]],
   boxers: [[F.plain, 5], [F.plaid, 2], [F.knit, 1]],
 };
 const FABRIC_LEGS = [[F.denim, 8], [F.canvas, 4], [F.cord, 2], [F.camo, 2], [F.plain, 3], [F.leather, 1], [F.rag, 1], [F.rubber, 0.5]];
@@ -348,7 +348,7 @@ export const FIGURE_LEVELS = {
 // a fitted cloth keeps (0 is the hull); `drape` how fast it may follow the body in, in metres a
 // metre fallen; `flare` the extra ease at the hem. The crowd always wears the coat: it's one bake.
 // the cuts that are dresses (a long coat's hem is as low, so the hem can't say): what a dress sandal goes with
-const DRESS_CUTS = new Set(['dress', 'shift', 'maxi', 'knitdress', 'gown', 'slip', 'cutout', 'wrap', 'stagelace', 'stagehex']);
+const DRESS_CUTS = new Set(['dress', 'shift', 'maxi', 'knitdress', 'gown', 'slip', 'cutout', 'wrap', 'stagelace', 'stagehex', 'stagerobe']);
 export const cutIsDress = (cut) => DRESS_CUTS.has(cut);
 export const FIGURE_CUTS = {
   coat: {
@@ -668,19 +668,19 @@ export const FIGURE_CUTS = {
   briefs: {
     top: { hem: 1.2, neck: 1.44, ease: 0.003, hug: 0.75, drape: 0.8, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, rib: 0.016, front: 'seam',
-    legs: { hem: 0.8, waist: 0.95, ease: 0.003, hug: 0.8 },
+    legs: { hem: 0.8, waist: 1.03, ease: 0.003, hug: 0.8 },
   },
   // a crop vest and boy shorts to mid-thigh
   boyshorts: {
     top: { hem: 1.13, neck: 1.446, ease: 0.003, hug: 0.7, drape: 0.75, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, rib: 0.02, front: 'seam',
-    legs: { hem: 0.68, waist: 0.98, ease: 0.004, hug: 0.75 },
+    legs: { hem: 0.68, waist: 1.04, ease: 0.004, hug: 0.75 },
   },
   // a one-piece bodysuit cut high on the hip, sleeveless
   bodysuit: {
     top: { hem: 0.86, neck: 1.446, ease: 0.003, hug: 0.8, drape: 0.8, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, front: 'seam',
-    legs: { hem: 0.81, waist: 0.96, ease: 0.003, hug: 0.8 },
+    legs: { hem: 0.81, waist: 1.03, ease: 0.003, hug: 0.8 },
   },
   // a long-sleeved base layer and leggings to the ankle, skin-tight
   baselayer: {
@@ -695,7 +695,7 @@ export const FIGURE_CUTS = {
   strapwrap: {
     top: { hem: 0.95, neck: 1.43, ease: 0.003, hug: 0.8, drape: 0.8, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, front: 'straps',
-    legs: { hem: 0.79, waist: 0.97, ease: 0.003, hug: 0.8 },
+    legs: { hem: 0.79, waist: 1.03, ease: 0.003, hug: 0.8 },
   },
   // a loose vest and boxers to above the knee
   boxers: {
@@ -714,13 +714,13 @@ export const FIGURE_BOTTOMS = {
   bermudas: { legs: { hem: 0.5, ease: 0.014, hug: 0.2 } },
   capris: { legs: { hem: 0.3, ease: 0.006, hug: 0.5 } },
   // what's left under the trousers once they're off (client/shared/undress.js): briefs, and a man's trunks
-  pants: { legs: { hem: 0.82, waist: 0.95, ease: 0.003, hug: 0.8 } },
-  trunks: { legs: { hem: 0.74, waist: 0.98, ease: 0.005, hug: 0.6 } },
-  mini: { legs: { hem: 0.8, waist: 0.97, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.66, waist: 1.0, ease: 0.006, hug: 0.4, drape: 0.4, flare: 0.02 } },
-  pencil: { legs: { hem: 0.8, waist: 0.97, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.5, waist: 1.02, ease: 0.004, hug: 0.6, drape: 0.5, flare: 0 } },
-  aline: { legs: { hem: 0.8, waist: 0.97, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.5, waist: 1.02, ease: 0.008, hug: 0.2, drape: 0.24, flare: 0.06 } },
-  midi: { legs: { hem: 0.8, waist: 0.97, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.32, waist: 1.02, ease: 0.008, hug: 0.25, drape: 0.18, flare: 0.05 } },
-  longskirt: { legs: { hem: 0.8, waist: 0.97, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.12, waist: 1.02, ease: 0.008, hug: 0.2, drape: 0.16, flare: 0.07 } },
+  pants: { legs: { hem: 0.82, waist: 1.03, ease: 0.003, hug: 0.8 } },
+  trunks: { legs: { hem: 0.74, waist: 1.04, ease: 0.005, hug: 0.6 } },
+  mini: { legs: { hem: 0.8, waist: 1.03, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.66, waist: 1.0, ease: 0.006, hug: 0.4, drape: 0.4, flare: 0.02 } },
+  pencil: { legs: { hem: 0.8, waist: 1.03, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.5, waist: 1.02, ease: 0.004, hug: 0.6, drape: 0.5, flare: 0 } },
+  aline: { legs: { hem: 0.8, waist: 1.03, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.5, waist: 1.02, ease: 0.008, hug: 0.2, drape: 0.24, flare: 0.06 } },
+  midi: { legs: { hem: 0.8, waist: 1.03, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.32, waist: 1.02, ease: 0.008, hug: 0.25, drape: 0.18, flare: 0.05 } },
+  longskirt: { legs: { hem: 0.8, waist: 1.03, ease: 0.003, hug: 0.8 }, skirt: { hem: 0.12, waist: 1.02, ease: 0.008, hug: 0.2, drape: 0.16, flare: 0.07 } },
 };
 // A hat is two shapes on the head bone: a crown and, for most, a brim. [centre, radii, roundness] in the head's
 // rest space (actor-head.js FACE: the crown at 1.75, the brow at 1.657); the crown's lower half sits inside the head.
@@ -800,7 +800,7 @@ Object.assign(FIGURE_CUTS, {
   bikini: {
     top: { hem: 1.23, neck: 1.44, ease: 0.002, hug: 0.85, drape: 0.85, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, front: 'holo', neckline: [0.13, 0.045, 0],
-    legs: { hem: 0.84, waist: 0.9, ease: 0.002, hug: 0.85 },
+    legs: { hem: 0.84, waist: 0.98, ease: 0.002, hug: 0.85 },
   },
   // a longline bra to the ribs and high-waisted briefs, in a sheer hex mesh with lit edges (front 'hex')
   longline: {
@@ -812,25 +812,33 @@ Object.assign(FIGURE_CUTS, {
   slip: {
     top: { hem: 0.66, neck: 1.444, ease: 0.006, hug: 0.5, drape: 0.3, flare: 0.03 },
     sleeve: null, collar: null, shoulder: 0, front: 'lace', neckline: [0.11, 0.1, 1],
-    legs: { hem: 0.82, waist: 0.95, ease: 0.003, hug: 0.8 },
+    legs: { hem: 0.82, waist: 1.02, ease: 0.003, hug: 0.8 },
   },
   // a bodysuit with windows cut at the waist and a plunge, lit at every edge (front 'cutout')
   cutout: {
     top: { hem: 0.86, neck: 1.446, ease: 0.003, hug: 0.82, drape: 0.82, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, front: 'cutout', neckline: [0.15, 0.06, 0],
-    legs: { hem: 0.83, waist: 0.95, ease: 0.003, hug: 0.82 },
+    legs: { hem: 0.83, waist: 1.02, ease: 0.003, hug: 0.82 },
   },
   // stage wear for a dancer on shift: a lace bra cut to the ribs and a high-cut thong-back brief (front 'lace')
   stagelace: {
     top: { hem: 1.25, neck: 1.44, ease: 0.002, hug: 0.88, drape: 0.88, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, front: 'lace', neckline: [0.15, 0.05, 0],
-    legs: { hem: 0.87, waist: 0.86, ease: 0.002, hug: 0.88 },
+    legs: { hem: 0.87, waist: 1.0, ease: 0.002, hug: 0.88 },
   },
   // the same two pieces in sheer hex mesh with lit edges (front 'hex')
   stagehex: {
     top: { hem: 1.25, neck: 1.44, ease: 0.002, hug: 0.88, drape: 0.88, flare: 0 },
     sleeve: null, collar: null, shoulder: 0, front: 'hex', neckline: [0.15, 0.05, 0],
-    legs: { hem: 0.87, waist: 0.86, ease: 0.002, hug: 0.88 },
+    legs: { hem: 0.87, waist: 1.0, ease: 0.002, hug: 0.88 },
+  },
+  // a dancer's short robe over her set (client/shared/work-wear.js): satin or velvet to mid-thigh, three-quarter
+  // sleeves, crossed and tied in a deep V. The figure's `under` names the set the first tip leaves her in
+  // (client/shared/undress.js undressKey), so the robe comes off and the lace is there under it
+  stagerobe: {
+    top: { hem: 0.72, neck: 1.446, ease: 0.007, hug: 0.55, drape: 0.6, flare: 0.022 },
+    sleeve: { cuff: 1.0, ease: 0.012, drape: 0.3, open: 0.012 },
+    collar: null, shoulder: 0.004, neckline: [0.15, 0.13, 0],
   },
   // a sheer hex-mesh catsuit, long sleeves to the ankle (front 'hex')
   hexsuit: {
@@ -3084,11 +3092,15 @@ export const SCULPT_BUILDS = {
   // a beer gut on a man who used to play some sport: the chest and arms still there, the belly well
   // out past them, the neck thick, standing a touch back to carry it
   dadbod: { chest: 1.02, waist: 1.12, hips: 1.04, belly: 0.05, arm: 1.0, leg: 1.0, neck: 1.2, sh: 0.004, hunch: 0.05, abduct: 0.04 },
+  // (Checked 2026-12-08 against adult female anthropometry, ANSUR II and CAESAR, at weight 0.4: hip breadth 37.6 cm, waist
+  // 27.2, chest 30.9, so waist over hips 0.72 (women run 0.70 to 0.80; it was 0.64, a corset) and chest under the hips.
+  // `stature` is her height to the crown when flags.figure.height doesn't say: women average 1.62 to 1.65 m, and the
+  // figure is built at a man's 1.75, so room-people.js scales the posed body by it.)
   // (an hourglass: the waist well in under the ribs, the hips and the tops of the thighs out past the shoulders'
   // line, and the top of the shoulder left sloping, `yoke`, where a man's is built out square, under a smaller deltoid, `delt`, on a slimmer upper arm)
-  woman: { chest: 0.86, waist: 0.71, hips: 1.3, bust: 0.026, arm: 0.88, upper: 0.05, fore: -0.1, delt: 0.8, shFill: 0.016, yokeW: 1.3, leg: 0.99, neck: 0.82, sh: -0.02, thigh: 0.014, yoke: 0.85 },
+  woman: { chest: 0.82, waist: 1, hips: 1.24, stature: 1.64, bust: 0.026, arm: 0.88, upper: 0.05, fore: -0.1, delt: 0.8, shFill: 0.016, yokeW: 1.3, leg: 0.99, neck: 0.82, sh: -0.02, thigh: 0.014, yoke: 0.85 },
   // an exaggerated hourglass: the woman's shape pushed, the waist pinched right in, the hips and seat wide, the chest fuller
-  hourglass: { chest: 0.9, waist: 0.6, hips: 1.44, bust: 0.03, arm: 0.88, upper: 0.05, fore: -0.1, delt: 0.8, shFill: 0.016, yokeW: 1.3, leg: 1.0, neck: 0.82, sh: -0.02, thigh: 0.02, yoke: 0.85 },
+  hourglass: { chest: 0.9, waist: 0.6, hips: 1.44, stature: 1.64, bust: 0.03, arm: 0.88, upper: 0.05, fore: -0.1, delt: 0.8, shFill: 0.016, yokeW: 1.3, leg: 1.0, neck: 0.82, sh: -0.02, thigh: 0.02, yoke: 0.85 },
   // a big man built big all over rather than round in the middle: broad through the chest and hips, a modest belly,
   // heavy thighs and calves, a thick neck (Angus Malcolm at Screw It)
   stocky: { chest: 1.05, waist: 1.03, hips: 1.07, belly: 0.012, arm: 1.04, leg: 1.13, neck: 1.18, sh: 0.004, hunch: 0.03 },
@@ -3173,29 +3185,29 @@ const seatDome = (ax, y, g = 1) => {
   // (the top of the legs meeting: a long soft round from the hip well down onto the thigh, not a short shelf)
   // (gravity: the fullest point sits low, a long gentle slope down from the small of the back and a full round
   // underneath that settles onto the thigh, not a shelf sticking out at the hip with the mass falling away under it)
-  const sc = Math.sqrt(g), sag = Math.max(0, g - 1), cy = 0.92 - 0.04 * sag; // (the fullest point stays inside the torso, which ends at 0.858: below it the torso's open bottom ring stood out as a flap) // (0.848 sat 3 cm high: the cheek ended above its fold line, David 2026-12-02)
+  const sc = Math.sqrt(g), sag = Math.max(0, g - 1), cy = 0.99 - 0.03 * sag; // (the fullest point stays inside the torso, which ends at 0.858: below it the torso's open bottom ring stood out as a flap) // (0.848 sat 3 cm high: the cheek ended above its fold line, David 2026-12-02)
   // (the top reaches well up the small of the back and rises out of it tangent, q^1.9: at q^1.05 the ellipse met the
   // back nearly upright and read as a shelf from the side. The underside stays rounder, q^1.25, so it's full low and
   // rolls under into the fold, as the 2026-12-02 photo study has it.)
-  const lo = y < cy, u = (ax - 0.08 - 0.01 * sag) / (0.11 * sc) /* out to the thigh's outer side and no further, a round each side (David 2026-12-02) */ /* (0.078 / 0.132: the thighs stood out past the cheeks from behind, David 2026-12-02) */, v = (y - cy) / ((lo ? 0.3 + 0.02 * sag : (0.27 + 0.03 * sag) * (0.62 + 0.38 * smooth(0.01, 0.13, ax))) * sc) /* the top edge runs on a diagonal, low by the spine under the sacrum and high at the outer hip (Anatomy for Sculptors, 2026-12-02) */, q = 1 - u * u - v * v;
+  const lo = y < cy, u = (ax - 0.075 - 0.01 * sag) / (0.115 * sc) /* out to the thigh's outer side and no further, a round each side (David 2026-12-02) */ /* (0.078 / 0.132: the thighs stood out past the cheeks from behind, David 2026-12-02) */, v = (y - cy) / ((lo ? 0.21 + 0.03 * sag : (0.21 + 0.03 * sag) * (0.62 + 0.38 * smooth(0.01, 0.13, ax))) * sc) /* the top edge runs on a diagonal, low by the spine under the sacrum and high at the outer hip (Anatomy for Sculptors, 2026-12-02) */, q = 1 - u * u - v * v;
   // (the underside eases into the thigh, not a fold: the old fade read as a ball set on the leg)
   // the bottom: a full round (q^0.55) that rolls under, and a soft tail under it carrying on down the thigh, so the
   // round meets the leg in an easy curve, not an edge (David 2026-12-02: "round out the bottom a bunch", "so it
   // smoothly blends to thigh")
-  const core = q > 0 ? Math.pow(q, lo ? 1.5 : 1.0) : 0;
-  const tail = lo ? 0 * Math.max(0, 1 - u * u) * Math.exp(-Math.pow(Math.max(0, (cy - y) / sc - 0.22) / 0.1, 2)) * smooth(cy - 0.14, cy - 0.26, y) : 0;
-  const dome = core + tail > 0 ? 0.75 * (core + tail * (1 - core)) * smooth(0.25 - 0.04 * sag, 0.55 - 0.035 * sag, y) * (0.2 + 0.8 * smooth(0.002, 0.028, ax)) : 0; /* the cleft parted down to the midline, on the close-up torso's packed back columns (arcPhis `back`, 2026-12-02; 0.55 left the cheeks fused) */ // (it faded to nothing 4 cm either side of the middle, so the cheeks stood apart as two balls)
+  const core = q > 0 ? Math.pow(q, lo ? 0.7 : 0.8) : 0;
+  const tail = lo ? 0.55 * Math.max(0, 1 - u * u) * Math.exp(-Math.pow(Math.max(0, (cy - y) / sc - 0.22) / 0.1, 2)) * smooth(cy - 0.14, cy - 0.26, y) : 0;
+  const dome = core + tail > 0 ? 0.75 * (core + tail * (1 - core)) * smooth(0.58 - 0.04 * sag, 0.84 - 0.035 * sag, y) * (0.2 + 0.8 * smooth(0.002, 0.028, ax)) : 0; /* the cleft parted down to the midline, on the close-up torso's packed back columns (arcPhis `back`, 2026-12-02; 0.55 left the cheeks fused) */ // (it faded to nothing 4 cm either side of the middle, so the cheeks stood apart as two balls)
   // the fold under each cheek: a shallow groove the ink catches as a line, so the thickness reads where it rests on the thigh
-  const fold = 0.012 * gx(y - (0.7 - 0.03 * sag), 0.012) * smooth(0.015, 0.05, ax) * smooth(0.17, 0.1, ax);
+  const fold = 0.005 * gx(y - (0.81 - 0.03 * sag), 0.012) * smooth(0.015, 0.05, ax) * smooth(0.17, 0.1, ax);
   // the side of each cheek: a faint hollow where it turns onto the hip, so a line accents the cheek's outer edge
   // without cutting it off from the hip or the thigh
-  const side = 0.007 * gx(ax - 0.165 * sc, 0.014) * gx(y - cy - 0.01, 0.07);
+  const side = 0 * gx(ax - 0.165 * sc, 0.014) * gx(y - cy - 0.01, 0.07);
   // the anus: a small recess low in the cleft, for the shader's paint to sit in (figure-hd.js bodyDetail)
   const pucker = 0.09 * gx(ax, 0.008) * gx(y - 0.84, 0.009);
   return dome - fold - side - pucker - 0.2 * gx(y - 1.035, 0.035) * gx(ax, 0.075);
 };
 // `bust` and `butt` (0 to 1, null for the build's own) size the chest's two lobes and the seat's, on the sculpted body.
-export const bustOf = (v) => 0.004 + 0.13 * v * (0.4 + 0.6 * v), buttOf = (v) => 0.09 * v * (0.6 + 0.4 * v); // (0.058 * v * (0.5 + 0.5 v): a knob, David 2026-12-02)
+export const bustOf = (v) => 0.004 + 0.13 * v * (0.4 + 0.6 * v), buttOf = (v) => 0.088 * v * (0.6 + 0.4 * v); // (0.058 * v * (0.5 + 0.5 v): a knob, David 2026-12-02)
 // A man's genitals at rest, for a player in the mature layer only (`groin` 'm'): two rounded forms at the front of
 // the crotch, the upper narrower, as relief on the torso. Static: nothing drives it.
 const groinForm = (x, y) => { const d = (cx, cy, rx, ry) => { const u = x / rx, v = (y - cy) / ry, q = 1 - u * u - v * v; return q > 0 ? Math.sqrt(q) : 0; }; return Math.max(0.02 * d(0, 0.842, 0.019, 0.036), 0.019 * d(0, 0.817, 0.03, 0.022)); };

@@ -566,7 +566,7 @@ breathier; men's is drawn from the same list as before. With no `sex` the name's
 Sex changes the mapping, never the draws, so every other trait of a voice is what it was. The
 old roll put women between 120 and 175Hz and decided the side by the name alone, so half the
 women in the city were voiced as men. `speak()` takes `opt.sex`. NPC speech
-(`npc-bubbles.js`) gets it from the dialogue message (`npcSex`) or from the Room Stage
+(`npc-bubbles.js`) gets it from the dialogue message (`npcSex`) or from the room
 answering `npc:place`, and remembers it by name for lines heard later. A TV host's voice still
 goes by the coin unless it's in `NAMED_VOICES`. The FM smoke pins the medians, the crossover
 rate, that crossers keep their tract, and that sex moves no draw.
@@ -822,7 +822,7 @@ giving back any HRTF slot, when the line is cancelled or replaced, or half a sec
 scheduled end, so it shares the six-voice HRTF budget with the seats' engines.
 
 **In ROOM.** [npc-bubbles.js](../client/game/js/panels/npc-bubbles.js) fires `npc:place` with
-`{ name, place: null }` before it voices a line; the Room Stage fills `place` with the speaker's
+`{ name, place: null }` before it voices a line; the room view fills `place` with the speaker's
 head on the room's plan (1.6 m standing, 1.15 m sat, plus a stool's lift, 0.45 m lying at the
 seat's head end), and the ear is set from `earPose`, the frame the window beds already use. The
 handle comes back on `npc:voice` as `voice`, and `placeVoices` moves every live line onto its
@@ -1238,13 +1238,13 @@ Recordings are played as they are: the SNES crush in `loadSample` doesn't touch 
 | The zone weather beds | rain (light, and heavy at precipRate 0.55, back under 0.4), thunderstorm (heavy rain), storm (rain with distant thunder), sleet (hail), blizzard, wind. Snow keeps its noise bed | `WEATHER_FIELD` in [plugins/audio](../plugins/audio/index.js) |
 | A GLASS view, free look included | the nearest shore within 7 tiles, positioned on the water: the surf follows the sea state the picture draws, from a glassy lap to a storm sea, and each wave crashes as hard as it is tall (glass-notes.md, the breaking sound and the surf bed); a quay laps, then slaps the wall; each bird call is a recorded call of its species at the flock's tile | [field-audio.js](../client/game/js/panels/field-audio.js) |
 | A seat's thunder | two recorded claps added to the three it already had | [engine-audio.js](../client/game/js/panels/engine-audio.js) |
-| The Room Stage | rain recorded from indoors, wind and thunder, placed at the nearest window or balcony door, with the listener turned with the camera; the birds and the surf round the building, just outside that opening and leaning toward where they are | [room-sfx.js](../client/shared/room-sfx.js), [room-sound.js](../client/game/js/panels/room-sound.js), [room-outdoors.js](../client/game/js/panels/room-outdoors.js) |
-| A pet cat in the Room Stage | 38 `cat_*` recordings: meows (hello, asking, hungry, cross, old), purrs, trills, chirps and chatter at birds, hisses and growls, grooming, snoring, claws on the floor and a post, landings and zoomies. Each clip names its own (gl/cat-clips.js `sound`): a bed under it and calls at moments, played where the cat is. Eating, drinking, lapping and the litter tray are built and wait for the bowl and the tray | [room-cat-sound.js](../client/game/js/panels/room-cat-sound.js), [cat-clips.js](../client/game/js/panels/gl/cat-clips.js) |
+| A room walked in GLASS | rain recorded from indoors, wind and thunder, placed at the nearest window or balcony door, with the listener turned with the camera; the birds and the surf round the building, just outside that opening and leaning toward where they are | [room-sfx.js](../client/shared/room-sfx.js), [room-sound.js](../client/game/js/panels/room-sound.js), [room-outdoors.js](../client/game/js/panels/room-outdoors.js) |
+| A pet cat in a room | 38 `cat_*` recordings: meows (hello, asking, hungry, cross, old), purrs, trills, chirps and chatter at birds, hisses and growls, grooming, snoring, claws on the floor and a post, landings and zoomies. Each clip names its own (gl/cat-clips.js `sound`): a bed under it and calls at moments, played where the cat is. Eating, drinking, lapping and the litter tray are built and wait for the bowl and the tray | [room-cat-sound.js](../client/game/js/panels/room-cat-sound.js), [cat-clips.js](../client/game/js/panels/gl/cat-clips.js) |
 | The CPhL rink and the Grandstand | the crowd: the arena and the park loop under their beds (`crowd_arena`, `crowd_park`), and the cheer, goal, roar and boos play a cut each over their synthesis, which stands in until the recording loads. Every cut is by hand, from stretches measured clear of PA music and single voices ([systems-hockey-sound.md](systems-hockey-sound.md), K) | [hockey-sfx.js](../client/shared/hockey-sfx.js) (handed the table by [gameday-rink.js](../client/game/js/panels/gameday-rink.js)), [deadball-sfx.js](../client/shared/deadball-sfx.js) |
 
 The peregrine has no CC0 recording and keeps its FM call.
 
-**The Room Stage's birds and sea.** [room-outdoors.js](../client/game/js/panels/room-outdoors.js) reads
+**A room's birds and sea.** [room-outdoors.js](../client/game/js/panels/room-outdoors.js) reads
 the map `room_outlook` already sends and finds what GLASS would: the flocks within 13 tiles by
 windshield.js's habitat rules, calling on birds.js's clock (`callsIn`), and the nearest shore within 9
 tiles. Birds keep GLASS's one-burst-then-20-seconds rule, sleep by species (`birdDaylight`) and go quiet

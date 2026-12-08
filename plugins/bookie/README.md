@@ -12,7 +12,7 @@ The player-vs-player version is `sportsbet`; this one is you against the house.
 All three need a bookie in the room except `slips`.
 
 ## The board in the room
-A window flagged `book_window` (the Lucky Bastard's is `furn_casino_book`) carries the board for the Room Stage on `room.boards`: each game on the air, both prices, both records and whether the book's open, and nothing when no bookie is in. The plugin fires `room.boardChanged` when a price lands, when a book shuts and when a game ends. The Stage chalks it on a slate over the window (`bookBoard` in `client/game/js/panels/gl/room-stadium.js`), and the window's card offers Odds, a ₵50 slip on each open side, and Slips, each the ordinary verb. The board decides nothing.
+A window flagged `book_window` (the Lucky Bastard's is `furn_casino_book`) carries the board for the room on `room.boards`: each game on the air, both prices, both records and whether the book's open, and nothing when no bookie is in. The plugin fires `room.boardChanged` when a price lands, when a book shuts and when a game ends. The room chalks it on a slate over the window (`bookBoard` in `client/game/js/panels/gl/room-stadium.js`), and the window's card offers Odds, a ₵50 slip on each open side, and Slips, each the ordinary verb. The board decides nothing.
 
 ## How the line is made
 Each club's win rate is pulled toward .500 by four phantom games, the two are set against each other with log5, the home side gets +0.04, and the result is clamped to 0.10..0.90. The price is `1 / (p × 1.07)`, rounded down, so the house keeps about 7%.

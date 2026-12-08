@@ -159,7 +159,7 @@ the Cup Room's doors.
 | Zamboni Bay | behind the west end boards | the gate onto the ice, the resurfacer nose to it, Ken's stool at the boards, the workbench, a door north-east to Rinkside |
 
 **The ice is the ice.** Rinkside, the Stands, the Press Box and the Bay stand at the real rink: each carries
-`flags.room.rink` (`{ sport, at, look, ice }`, where its front wall stands on the sheet), and the Stage draws the live game
+`flags.room.rink` (`{ sport, at, look, ice }`, where its front wall stands on the sheet), and GLASS draws the live game
 under the room, from your eye, in the room's own frame (panels/room-rink.js, gameday-rink.js's GLASS 2 arena). Their openings
 onto the ice (`rink.open`) are holes in the room's picture, and the Press Box's glass is one with `glass`; past them
 is the game itself at the room's frame rate, never a picture of it on a screen. The arena leaves out everything of its own

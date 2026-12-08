@@ -18,7 +18,7 @@ steady at any distance. A lit sign is two decals: the panel, painted and lit by 
 light, added over it, so a dark plate doesn't swallow its letters.
 
 `room-stadium.js` adds them to the room's decals beside the stadium signs and `decor.marks`, so the
-Room Stage, the Room Lab and the one-world rooms all draw them. A sign an owner moved in arrange mode
+Room Lab and the one-world rooms both draw them. A sign an owner moved in arrange mode
 arrives as a `walldecor` piece (plugins/roomstage/decor-pieces.js) and is painted the same way.
 
 ## A sign's row

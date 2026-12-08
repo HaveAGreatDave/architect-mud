@@ -65,7 +65,7 @@ import { TILE_M, STOREY_TILES } from '../../../../shared/world-scale.js';
 import { curtainGlsl } from './core/glsl/curtain.js';
 // The pages as texture arrays (RENDER_TUNE.glAtlasArray; glass-modern.md item 5).
 import { atlasArrayVert, atlasArrayFrag, LAYER_STEP } from './core/glsl/atlas-array.js';
-import { layerArray, blitLayers, finishLayers, maxLayers } from './core/texture-array.js';
+import { layerArray, blitLayers, finishLayers, mipLayers, maxLayers } from './core/texture-array.js';
 import { watchLoss } from './core/lost.js';
 // The material detail's array (docs/proposals/material-detail.md, RENDER_TUNE.glDetail), on the one unit this program
 // had left (0 to 7, the light grid's 8 to 10, the prop map's 11, the night page's 12, the near shadow's 13, the cloud
@@ -1775,7 +1775,9 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // city goes to flat colours as it does when the atlas doesn't fit.
   let arrs = null;
   const arrStats = { builds: 0, refills: 0, ms: 0, bytes: 0, layers: 0, cap: 0, size: [0, 0] };
-  function setAtlasLayers(st, from = 0, atlas = null) {
+  // `to` (glBakeBudget's spread, world.js): fill layers from..to only, with their own mips (mipLayers). The arrays
+  // are made on the first call and kept by the next, as an append is.
+  function setAtlasLayers(st, from = 0, atlas = null, to = Infinity) {
     if (!ARR) return false;
     if (!st || !atlas) { hasAtlas = hasMatPage = hasNightPage = hasSurfPage = false; atlasW = atlasH = 0; return !st; }
     const t0 = performance.now();
@@ -1804,8 +1806,9 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
         if (!a) return false;
         first = 0;
       }
-      blitLayers(gl, a, pg.tex, W, H, rects, first, n);
-      finishLayers(gl, a);
+      blitLayers(gl, a, pg.tex, W, H, rects, first, Math.min(n, to));
+      // a chunk makes its own layers' mips; a whole fill makes every layer's at once
+      if (to !== Infinity) mipLayers(gl, a, first, Math.min(n, to)); else finishLayers(gl, a);
       bytes += a.bytes;
     }
     hasAtlas = !!arrs.day; hasNightPage = !!arrs.night; hasMatPage = !!arrs.mat; hasSurfPage = !!arrs.surf;
@@ -2862,11 +2865,11 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // The wires. Lazy.
   let strokes = null;
   const strokeLayer = () => (strokes || (strokes = createStrokeLayer(gl)));
-  function drawStrokes(cam, list, cssH) {
+  function drawStrokes(cam, list, cssH, cut = null) {
     if ((!list || !list.length) && !strokes) return 0;
     const L = strokeLayer(), w = windowFrame(cam), sp = splitGroups(list || [], w.ox, w.oy);
     L.upload(sp.rest, w.ox, w.oy, sp.groups);
-    return L.draw(w.cam, canvas.width, canvas.height, cssH);
+    return L.draw(w.cam, canvas.width, canvas.height, cssH, cut);
   }
 
   // The rooms inside the buildings near the eye (gl/interiors.js), lazy like the others. `light` is the frame's
@@ -3140,19 +3143,19 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // `__solidsTally = { dist: {} }`: the loose records by how far their first point is from the window's centre, in tiles
       if (T.dist) for (const q of all) { const p = q.p && q.p[0]; if (!p) continue; const d = Math.floor(Math.hypot(p[0], p[1]) / 4) * 4; const k = (q.film ? 'film ' : q.m0 !== undefined ? 'metal ' : 'other ') + d; T.dist[k] = (T.dist[k] || 0) + 1; }
     }
-    solidQuads = all.length || groups.length || shp ? solidsLayer().upload(all, null, null, null, null, groups, kitFade, wc, groupA, groupX) : 0;
-    faunaInst = (instRecs.length || fnl) ? faunaLayer().upload(instRecs) : 0;
+    solidQuads = all.length || groups.length || shp ? cpuMark('solids:solids', () => solidsLayer().upload(all, null, null, null, null, groups, kitFade, wc, groupA, groupX)) : 0;
+    faunaInst = (instRecs.length || fnl) ? cpuMark('solids:fauna', () => faunaLayer().upload(instRecs)) : 0;
     // who's drawn close up is marked (r.hd) before the crowd uploads, so it can leave them out
-    if (actorRecs.length || shd) streetHD().pick(actorRecs);
+    if (actorRecs.length || shd) cpuMark('solids:hd', () => streetHD().pick(actorRecs));
     // you as a wireframe (a room's self_look 'outline', the In Between) are never the crowd's body: it can't draw the
     // wire, and stood in for you textured while the close-up figure's shader compiled (David, 2026-12-01)
     const crowdRecs = actorRecs.some((r) => r.self && r.o?.hd?.outline) ? actorRecs.filter((r) => !(r.self && r.o?.hd?.outline)) : actorRecs;
-    actorInst = (crowdRecs.length || acl) ? actorLayer().upload(crowdRecs) : 0;
-    clothInst = (clothRecs.length || cll) ? clothLayer().upload(clothRecs) : 0;
+    actorInst = (crowdRecs.length || acl) ? cpuMark('solids:actors', () => actorLayer().upload(crowdRecs)) : 0;
+    clothInst = (clothRecs.length || cll) ? cpuMark('solids:cloth', () => clothLayer().upload(clothRecs)) : 0;
     // ⚠ A failed compile turns the trees off for this context, as the ship's ink does; windshield.js then
     // never hears of it, so the tiles near you show no tree. Said once, in the console.
     if (!treeDead && (treeRecs.length || trl)) {
-      try { treeInst = treeLayer().upload(treeRecs, treeWind); }
+      try { treeInst = cpuMark('solids:trees', () => treeLayer().upload(treeRecs, treeWind)); }
       catch (e) { treeDead = true; treeInst = 0; console.warn('park trees off:', e.message); }
     }
     return solidQuads;

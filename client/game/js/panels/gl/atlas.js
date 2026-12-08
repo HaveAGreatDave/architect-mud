@@ -34,6 +34,17 @@ const PAD = 1;
 // black texture. Refusing the page instead hands the renderer back to flat palette colours, which
 // is a picture somebody can look at and recognise.
 export function buildAtlas(tiles, maxSize = Infinity) {
+  const job = atlasJob(tiles, maxSize);
+  if (!job) return null;
+  job.step(Infinity);
+  return job.atlas;
+}
+// ── THE SAME PAGE PAINTED A FEW MS A FRAME (glBakeBudget in gl/world.js) ───────────────────────────
+// The layout is cheap; painting every tile onto up to four pages was 0.9 s in one frame for the street
+// warmed behind a room. `atlasJob` lays the page out as buildAtlas does and paints it in `step(ms)` calls,
+// each stopping once `ms` have passed; `step` returns true when the page is whole, and `atlas` is then
+// buildAtlas's result, tile for tile the same page. Null when there's nothing to pack or no page fits.
+export function atlasJob(tiles, maxSize = Infinity) {
   if (!tiles.length) return null;
   // ── BANDED BY CELL SIZE, BECAUSE ONE OUTLIER USED TO SIZE EVERY CELL ───────────────────────
   //
@@ -146,7 +157,7 @@ export function buildAtlas(tiles, maxSize = Infinity) {
       if (ok && Math.max(...top) <= H) best = { W, H, at, used: H };
     }
   }
-  if (!best) return null;
+  if (!best) return { atlas: null, step: () => true };
   const { W, H } = best;
 
   const canvas = document.createElement('canvas');
@@ -176,9 +187,23 @@ export function buildAtlas(tiles, maxSize = Infinity) {
   }
 
   const rect = new Map();
-  for (const [t, x, y] of best.at) paintTile(ctx, mctx, sctx, nctx, rect, W, H, t, x, y);
   const c0 = bands[0][0].canvas;
-  return { canvas, matCanvas, surfCanvas, nightCanvas, rect, size: [W, H], cell: [c0.width + PAD * 2, c0.height + PAD * 2], count: tiles.length, bands: bands.length, used: best.used };
+  const atlas = { canvas, matCanvas, surfCanvas, nightCanvas, rect, size: [W, H], cell: [c0.width + PAD * 2, c0.height + PAD * 2], count: tiles.length, bands: bands.length, used: best.used };
+  let i = 0;
+  const job = {
+    atlas: null,
+    step(ms) {
+      const t0 = performance.now();
+      while (i < best.at.length) {
+        const [t, x, y] = best.at[i++];
+        paintTile(ctx, mctx, sctx, nctx, rect, W, H, t, x, y);
+        if (ms !== Infinity && performance.now() - t0 > ms) break;
+      }
+      if (i >= best.at.length) job.atlas = atlas;
+      return !!job.atlas;
+    },
+  };
+  return job;
 }
 // One tile into its cell on every page, and its rect into `rect`. Shared by buildAtlas and growAtlas.
 function paintTile(ctx, mctx, sctx, nctx, rect, W, H, t, x, y) {

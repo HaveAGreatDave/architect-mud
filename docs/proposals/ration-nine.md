@@ -78,6 +78,6 @@ pallet and the bins at the back, and two condensers and a rooflight on the roof.
 
 ## 5. What isn't built
 
-- **Walking in.** The front has no Room Stage `face` or `street_door` yet; Screw It is the example
+- **Walking in.** The front has no room `face` or `street_door` yet; Screw It is the example
   to follow ([shop-interiors.md](shop-interiors.md)).
 - **The stands sell nothing.** They're drawn; the shop's stock is still the shelves inside.

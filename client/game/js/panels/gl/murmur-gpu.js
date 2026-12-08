@@ -25,7 +25,7 @@
 // cut a roost from 20,000 birds to 1,800 and jumped them into formation.
 // ⚠ NO CPU FALLBACK IN THE GAME (decided 2026-09-23): no float render target, no murmuration.
 import { flockFrame, seedPoints, scatterOf, MURMUR_RULES as R, MURMUR_MEASURED, WAVE_GROUPS, WAVE_JITTER, TRICKLE_POW } from '../murmur.js';
-import { compileShader } from './programs.js';
+import { compileShader, declareProgram } from './programs.js';
 
 const W = 64;                       // birds per texture row
 const UNIT0 = 8;                    // texture units 8-16: no other layer binds these during the sim
@@ -637,6 +637,12 @@ void main() {
 }`;
 }
 const FRAG = stepFrag();
+// ⚠ DECLARED, SO warmScenes COMPILES THEM AHEAD (gl/core/program.js). build() links all three with a LINK_STATUS the
+// first time a flock is drawn, and undeclared they were compiled from cold right then: 0.31 s in one frame of the
+// street warmed behind a room, once its first roost's field was whole (sixty-fps.md step 2).
+declareProgram(VERT, FRAG);
+declareProgram(VERT_FILE, FRAG_FILE);
+declareProgram(VERT, FRAG_SAMPLE);
 
 
 function link(gl, vs, fs, label) {

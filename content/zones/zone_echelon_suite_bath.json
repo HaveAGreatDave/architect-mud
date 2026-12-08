@@ -26,7 +26,13 @@
         "wall": "#1d1d1f"
       },
       "w": 3,
-      "windowless": true
+      "windowless": true,
+      "decor": {
+        "edgelight": {
+          "hex": "#bfe8ff",
+          "k": 1.6
+        }
+      }
     },
     "yacht": true
   },

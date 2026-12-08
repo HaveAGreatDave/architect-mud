@@ -36,7 +36,24 @@ export function warmTvPictures() {
     import('./gameday-grandstand.js').then((m) => m.warmGrandstand()),
     import('./gl/arena.js').then((m) => m.warmArena()),
   ].map((p) => p.catch(() => false))).then(() => { _tvWarmed = true; });
+  // and the people on the last channel's set, so switching on doesn't wait behind the slate while they build
+  const ch = lastStageChannel();
+  if (ch) import('../net.js').then(({ sendRaw }) => sendRaw({ type: 'tv_stage', channel: ch })).catch(() => {});
   return _tvWarm;
+}
+
+// THE PEOPLE ON A SET, BUILT BEFORE THE SET'S ON. The last channel a set showed is kept, a room with a set asks for
+// that channel's stage as it loads, and the reply (dispatch.js tv_stage) queues each person's close-up figure in the
+// worker (figure-ahead.js) by the key the player will draw them with (room-people.js figureLooks, 'hd': the TV's
+// stage is never 'lite'). Nothing is drawn; the player finds them built.
+const LAST_CH = 'tv.stageChannel';
+const lastStageChannel = () => { try { return globalThis.localStorage?.getItem(LAST_CH) || ''; } catch { return ''; } };
+export function noteStageChannel(id) { try { if (id) globalThis.localStorage?.setItem(LAST_CH, String(id)); } catch { /* fine without */ } }
+export function primeStage(msg) {
+  if (!msg?.set || !Array.isArray(msg.people) || !msg.people.length || typeof window === 'undefined') return;
+  Promise.all([import('./gl/room-people.js'), import('./figure-ahead.js')]).then(([{ figureLooks }, { figureAhead }]) => {
+    for (const p of msg.people) if (p?.id) figureAhead(figureLooks({ id: p.id, dress: p.dress || '', sculpt: true, sex: p.sex || '', figure: p.figure || null })[0]);
+  }).catch(() => { /* the first open builds them, as before */ });
 }
 export const tvWarmHolds = (capMs = 12000) => !!_tvWarm && !_tvWarmed && performance.now() - _tvWarmAt < capMs;
 
@@ -117,7 +134,9 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
   // pops onto the desk. HOLD_MS caps it: a slow worker gets the old pop-in, never a TV stuck on snow.
   // With the channel's slate (its off-air card, "technical difficulties") the wait can be longer: it reads as
   // the station's, and tv.js holds the sound behind it (`holding`), so the show starts when the picture does.
-  const HOLD_MS = 4000, SLATE_HOLD_MS = 12000;
+  // ⚠ THE SLATE ONCE WAITED 12 s, and since the TV preload compiles programs but builds no figures, nearly every
+  // turn-on sat through most of it with the sound held too. It gets the snow's cap.
+  const HOLD_MS = 4000, SLATE_HOLD_MS = HOLD_MS;
   let snow = null, snowTimer = 0, slateEl = null;
   function coverSnow(gen, slate = null) {
     if (slate) return coverSlate(gen, slate);

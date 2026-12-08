@@ -42,7 +42,7 @@ doesn't have:
   that's mostly dead. A town in 1877 would look the same.
 - **Rooms you can walk.** Of its 18 rooms, four have a `flags.room` spec (the Hangar Bay, the
   Saloon Floor and the Last Load's shed and bunkroom), and the Saloon's is only a box size. The
-  other fourteen open nothing on the Stage and nothing in GLASS.
+  other fourteen open nothing in GLASS.
 - **A town that lives there.** Five of its people sleep in motel cabins and walk to work. Most
   businesses have one person and shut when they go home. The Last Load has nobody at all.
 - **Dust you can see.** The region's colour grade (`REGION_GRADE` in windshield.js) warms and
@@ -281,7 +281,7 @@ and the Yards were fitted. Stairs are `flags.room.stair` on the room below
 
 **The upstairs, by default.** Unless an entry says otherwise, a business's upper floor is a flat
 for its two people: a landing off the stair, a kitchen-living room with a cooker (so it's a kitchen
-on the Stage and in GLASS), and two small bedrooms, one each. Lived in: a bed made or not, clothes
+in GLASS), and two small bedrooms, one each. Lived in: a bed made or not, clothes
 on a chair, a mug, one thing that says who they are. Each bedroom is its person's `home_zone`.
 
 **Inside, the neon comes in too**: a sign behind a counter, a tube round a mirror, the glow of the
@@ -534,7 +534,7 @@ Most of this is content and arms. A few pieces are shared code and need building
   lighting the room through the window.
 - **Dust in the room**: the fan at the door, the corners, motes in the light. Decals and a light
   shaft, no new system.
-- Every room is walked in GLASS ([one-world-interiors.md](one-world-interiors.md)) and on the Stage,
+- Every room is walked in GLASS ([one-world-interiors.md](one-world-interiors.md)),
   stairs included. `npm run oneworld:coverage` counts it.
 
 ### What's new for people

@@ -316,10 +316,10 @@ when read, never ticked down, and the beats are RAM.
   spot is how far down them the pointer is. Their eyes half shut (the `tender` mood) and
   they lean into your hand there: the head tips into a touch at the face, neck or
   shoulder, they arch at the back, sway toward you at the waist and look down at a knee
-  or a hand, breathing slower (`room-stage.js` `caressAt`, `room-people.js`
+  or a hand, breathing slower (freelook-view.js, until 2026-12-08 `room-stage.js` `caressAt`, `room-people.js`
   `leanIntoTouch`). It's sent as `caress <name>
   <spot>` about once a second; a repeat within nine seconds is silent in the text.
-  `room.npcTouch` names their keeper to the Stage and says `tickled` while a touch is
+  `room.npcTouch` names their keeper to the room and says `tickled` while a touch is
   fresh, so everybody in the room sees it.
 
 ## Dancing for their keeper

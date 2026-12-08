@@ -27,12 +27,17 @@ const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t
 //   4.8   catch    the tube curves out of the fall and you hit the first bend hard (a big splash)
 //   5.5   TURNS    ten seconds of banked twists and corkscrews while the Clone Facility loads under the ride; slugs of
 //                  goo come down the pipe behind you and surge past (RUSH), as the hall sees them fill the vat ahead of you
-//   15.6  pitch    over into the last drop: the pipe turns to lit glass, its collars lighting as you pass, the iris opens
-//   15.9  out      the pipe's foot opens: a long, slow fall down the vat's glass onto the goo that filled it
+//   15.6  pitch    over into the last drop: the FINAL FALL, straight down through the facility's pipework. The steel turns
+//                  to lit glass, collars and junctions (the other vats' feeds) whip past, it gets faster and faster: the
+//                  lens widens, the view shakes and slowly spins, the roar climbs to a whistle, the vat's light swells below
+//   18.3  FOOT     the pipe's foot: a hollow pop and you're out into the vat's air, its surface rushing up at you
 //   19.6  HIT      the surface sweeps up the lens, a crown of spray round you, a white hit; then driven deep in the churn
-//   21    under    easing back up toward the surface's light, floating, till the vat takes the camera
+//   21    under    easing back up toward the surface's light, floating, muffled, till the vat takes the camera (and the
+//                  goo lens, vat-goo-lens.js, carries the same fluid on over the room)
 const RIDE_S = 24;
-const S_GO = 2.0, S_SHAFT = 2.4, S_CATCH = 4.8, S_TURNS = 5.5, S_DROP = 15.6, S_SPLASH = 19.6, S_OUT = 23.2;
+const S_GO = 2.0, S_SHAFT = 2.4, S_CATCH = 4.8, S_TURNS = 5.5, S_DROP = 15.6, S_FOOT = 18.3, S_SPLASH = 19.6, S_OUT = 23.2;
+// a junction in the last fall: another feed joining the pipe, every JUNC metres
+const JUNC = 5.5;
 // the slugs of goo that overtake you in the bends: when each one passes, in ride seconds
 const RUSH = [7.2, 10.1, 12.6, 14.6];
 // the lens: one focal length for the tube's shader and the figure's camera (pipe-body.js), so the two line up. 62° is
@@ -46,11 +51,11 @@ const T_IN = 0.03, T_DROP = S_DROP / RIDE_S, T_SPLASH = S_SPLASH / RIDE_S, T_OUT
 const VS = `#version 300 es
 in vec2 p; out vec2 v; void main(){ v = p; gl_Position = vec4(p, 0., 1.); }`;
 
-const FS = `#version 300 es
+const FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o;
 uniform vec2 uRes; uniform float uT, uS, uYaw, uPitch, uRoll, uBank, uDrop, uSplash, uFade, uSpeed, uLite;
-uniform float uSway, uBrace, uKnee, uArmsUp, uTilt, uFigOn, uWrap, uVat, uSplat, uOut, uFlash, uSurf, uSlosh, uHeap, uLevel, uImp, uZs, uFoc, uFlow, uRush;
+uniform float uSway, uBrace, uKnee, uArmsUp, uTilt, uFigOn, uWrap, uVat, uSplat, uOut, uFlash, uSurf, uSlosh, uHeap, uLevel, uImp, uZs, uFoc, uFlow, uRush, uJunc;
 uniform sampler2D uFig;   // your figure (pipe-body.js) on the key colour, or nothing yet
 const float R = 0.9, PI = 3.14159265, WIN = 3.4, RIB = 0.32, RING = 7.;
 // ── YOU, feet first: lying back in the tube, the eye at the origin, the tube's way on along +z. Capsules in the head's
@@ -237,6 +242,25 @@ void main(){
     float iris = exp(-pow((r2 - 0.42 * (1. - g) - 0.04) * 14., 2.));
     col += vec3(0.85, 1., 0.92) * iris * g * 1.1;
     col += vec3(0.9, 1., 0.95) * exp(-r2 * r2 * 60.) * g * g * 1.5;   // the hall's light through it
+    // the junctions: every JUNC metres another feed joins from the side, a black mouth in the glass with a lit flange,
+    // a tongue of goo spilling in from it, and a heavy collar of steel round the pipe where they meet
+    if (uJunc > 0.) {
+      float jk = floor(zw / ${JUNC.toFixed(1)}), jz = zw - (jk + 0.5) * ${JUNC.toFixed(1)};
+      for (int j = 0; j < 2; j++) {
+        float ja = h1(jk * 2.3 + float(j) * 5.1) * 2. * PI;
+        if (j == 1 && h1(jk * 9.1) < 0.5) continue;
+        vec2 jd = vec2(abs(mod(ang - ja + PI, 2. * PI) - PI) * R, jz);
+        float dj = length(jd), hole = smoothstep(0.4, 0.34, dj);
+        float flange = smoothstep(0.5, 0.42, dj) * (1. - hole);
+        float tongue = smoothstep(0.2, 0., abs(jd.x - 0.05 * sin(jz * 9. + uT * 8.))) * step(0., -jz) * smoothstep(-1.6, -0.2, jz) * step(0.2, jd.x + 0.3);
+        col = mix(col, vec3(0.004, 0.018, 0.01), hole * uJunc * far);
+        col += vec3(0.55, 1., 0.7) * flange * uJunc * 1.3 * far;
+        col = mix(col, vec3(0.35, 0.95, 0.5), tongue * (1. - hole) * 0.6 * uJunc * far);
+      }
+      float collar = smoothstep(0.22, 0.12, abs(jz - 0.7)) ;
+      col = mix(col, vec3(0.2, 0.22, 0.2) * (0.6 + 0.4 * sin(ang * 12.)), collar * 0.8 * uJunc * far);
+      col += vec3(1., 0.7, 0.3) * smoothstep(0.04, 0., abs(jz - 0.7)) * uJunc * far * (0.5 + 0.5 * step(0.5, fract(ang * 4. / PI)));
+    }
   }
   // Speed lines: streaks raking out from the middle of the view, the faster the more
   float sa = atan(uv.y, uv.x);
@@ -355,8 +379,11 @@ void main(){
       if (rr < 1.6) {
         float ring = 0.5 + 0.5 * sin(rr * 18. - uT * 14.);
         vec3 sc = mix(vec3(0.06, 0.55, 0.2), vec3(0.6, 1., 0.75), ring * 0.5 + 0.3 * n2(sp2.xy * 6. + uT));
-        sc += vec3(0.9, 1., 0.95) * exp(-rr * rr * 4.) * (0.4 + uOut);
-        oc = mix(oc, sc * (0.7 + 0.6 * uOut), 1. - smoothstep(1.4, 1.6, rr));
+        // the glow under it fades as it comes up at you, so the last instant is the goo itself, lumpy and lit, not a white-out
+        float nearS = smoothstep(0.15, 2.5, zs);
+        sc += vec3(0.9, 1., 0.95) * exp(-rr * rr * 4.) * (0.4 + uOut) * nearS * 0.8;
+        sc = mix(sc, mix(vec3(0.1, 0.62, 0.22), vec3(0.55, 1., 0.62), n2(sp2.xy * 9. - uT * 1.5)), (1. - nearS) * 0.7);
+        oc = mix(oc, sc * (0.7 + 0.35 * uOut), 1. - smoothstep(1.4, 1.6, rr));
       }
     }
     // you stay drawn over it: only where the figure isn't
@@ -503,6 +530,31 @@ function rideSound(sec) {
   sfx('pipe-drop', drop, [NZ('highpass', 1200, 0.5, drop * 0.8, 0, 1, 0.2, 0.08, slide - 0.3), NZ('lowpass', 600, 0.7, 0.3, 0, 1, 0.2, 0.09, slide - 0.3),
     { waveform: 'sawtooth', freq: 70, pitchBend: { to: 160, time: drop }, filter: { type: 'lowpass', freq: 400, q: 1 }, adsr: { a: 0.3, d: 0, s: 1, r: 0.2 }, gain: 0.02, delay: slide - 0.3 }]);
 }
+// The final fall's own sounds, on top of the drop's roar: a whistle climbing as you go faster, and the muffled bed you
+// hear once the goo's shut over your head
+function fallSound(sec) {
+  const k = sec / RIDE_S, d = (S_FOOT - S_DROP) * k;
+  sfx('pipe-whistle', d + 0.2, [{ waveform: 'sine', freq: 420, pitchBend: { to: 1500, time: d }, filter: { type: 'bandpass', freq: 1200, q: 2 }, adsr: { a: d * 0.6, d: 0, s: 1, r: 0.12 }, gain: 0.03, delay: S_DROP * k },
+    NZ('bandpass', 2600, 3, d * 0.8, 0, 1, 0.1, 0.05, S_DROP * k)]);
+  const u = (RIDE_S - S_SPLASH) * k + 1;
+  sfx('pipe-under', u, [NZ('lowpass', 240, 1.2, 0.5, 0, 1, 0.8, 0.12, S_SPLASH * k + 0.25),
+    { waveform: 'sine', freq: 38, adsr: { a: 0.6, d: 0, s: 1, r: 0.8 }, gain: 0.07, delay: S_SPLASH * k + 0.25 }]);
+}
+// a junction whipping past: a hollow steel thunk and the gush of the feed coming in
+function junction() {
+  sfx('pipe-junction', 0.4, [{ waveform: 'sine', freq: 140 + Math.random() * 40, pitchBend: { to: 90, time: 0.2 }, adsr: { a: 0.002, d: 0.22, s: 0, r: 0.08 }, gain: 0.09 },
+    NZ('bandpass', 900, 1.5, 0.003, 0.18, 0, 0.1, 0.08), NZ('highpass', 3000, 0.7, 0.01, 0.25, 0, 0.1, 0.04, 0.05)]);
+}
+// out of the pipe's foot: the tube's roar cut off into the open air of the vat with a hollow pop
+function footPop() {
+  sfx('pipe-foot', 0.7, [{ waveform: 'sine', freq: 110, pitchBend: { to: 55, time: 0.3 }, adsr: { a: 0.002, d: 0.35, s: 0, r: 0.1 }, gain: 0.12 },
+    NZ('lowpass', 1400, 0.8, 0.002, 0.25, 0, 0.15, 0.1), NZ('highpass', 1800, 0.6, 0.05, 0.5, 0, 0.3, 0.05, 0.05)]);
+}
+// a bubble blip under the goo, dull and low
+function gulp() {
+  const f = 110 + Math.random() * 140;
+  sfx('pipe-gulp', 0.3, [{ waveform: 'sine', freq: f, pitchBend: { to: f * 2.2, time: 0.09 }, filter: { type: 'lowpass', freq: 600, q: 2 }, adsr: { a: 0.004, d: 0.1, s: 0, r: 0.05 }, gain: 0.08 }]);
+}
 function clack(g) {
   sfx('pipe-clack', 0.05, [NZ('bandpass', 1500 + Math.random() * 900, 3, 0.001, 0.05, 0, 0.03, 0.05 * g),
     { waveform: 'sine', freq: 260 + Math.random() * 80, adsr: { a: 0.001, d: 0.08, s: 0, r: 0.04 }, gain: 0.03 * g }]);
@@ -582,7 +634,7 @@ export function playPipeSlide(msg) {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.useProgram(prog);
   const U = {};
-  for (const n of ['uFoc', 'uFlow', 'uRush', 'uRes', 'uT', 'uS', 'uYaw', 'uPitch', 'uRoll', 'uBank', 'uDrop', 'uSplash', 'uFade', 'uSpeed', 'uLite', 'uSway', 'uBrace', 'uKnee', 'uArmsUp', 'uTilt', 'uFigOn', 'uFig', 'uWrap', 'uVat', 'uSplat', 'uOut', 'uFlash', 'uSurf', 'uSlosh', 'uHeap', 'uLevel', 'uImp', 'uZs']) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uFoc', 'uFlow', 'uRush', 'uRes', 'uT', 'uS', 'uYaw', 'uPitch', 'uRoll', 'uBank', 'uDrop', 'uSplash', 'uFade', 'uSpeed', 'uLite', 'uSway', 'uBrace', 'uKnee', 'uArmsUp', 'uTilt', 'uFigOn', 'uFig', 'uWrap', 'uVat', 'uSplat', 'uOut', 'uFlash', 'uSurf', 'uSlosh', 'uHeap', 'uLevel', 'uImp', 'uZs', 'uJunc']) U[n] = gl.getUniformLocation(prog, n);
   // your own figure, drawn by ROOM's renderer off screen and handed over as a texture each frame (pipe-body.js)
   let fig = null, figN = 0, figUp = false;
   const figTex = texture2D(gl, { w: 1, h: 1 });   // linear, clamped; the figure is uploaded over it each frame
@@ -595,8 +647,9 @@ export function playPipeSlide(msg) {
   // PIPE_SLIDE_MS after it sent this), and your figure fades in over the stand-in when its renderer is ready. A wait here
   // once ate the ride: up to 10 s of black, then the vat's wake came in under it.
   const t0 = performance.now();
-  if (!reduced) rideSound(sec);
-  let s = 0, last = t0, nextSplat = 0, splat = 0, twist = 0, caught = false, rushHit = false, flowPh = 0;
+  const pin = msg?.pin == null ? -1 : Number(msg.pin);
+  if (!reduced && pin < 0) { rideSound(sec); fallSound(sec); }
+  let s = 0, last = t0, nextSplat = 0, splat = 0, twist = 0, caught = false, rushHit = false, flowPh = 0, lastJunc = -1, popped = false, nextGulp = 0, spin = 0;
   // where you are across the tube (-1 left wall, 1 right), how fast you're really going (it lags the line you take:
   // the goo holds you back), and the drag you feel from it
   let lat = 0, latV = 0, vel = 0.6, drag = 0, nextGloop = 0.6, usedMouse = false;
@@ -607,7 +660,8 @@ export function playPipeSlide(msg) {
   const G = { sl: 0, slV: 0, hp: 0, hpV: 0, lv: 0, lvV: 0, v0: 0.6, sp: 0 };
   const frame = (now) => {
     if (done) return;
-    const T = (now - t0) / 1000, f = T / sec, dt = Math.min(0.05, (now - last) / 1000); last = now;
+    // msg.pin (ride seconds, for a still to look at while tuning): the ride held at that moment
+    const T = pin >= 0 ? pin * sec / RIDE_S : (now - t0) / 1000, f = T / sec, dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (f >= 1) { close(); return; }
     const R = f * RIDE_S;   // ride seconds, whatever msg.ms stretched it to
     const W = Math.max(1, Math.round(innerWidth * scale)), H = Math.max(1, Math.round(innerHeight * scale));
@@ -619,7 +673,9 @@ export function playPipeSlide(msg) {
     const turns = smooth(S_CATCH, S_TURNS + 0.4, R) * (1 - smooth(S_DROP - 0.2, S_DROP + 0.2, R));
     const drop = smooth(S_DROP, S_DROP + 0.5, R);                          // the last fall, into the vat
     // Speed, m/s: a crawl as you push off, the shaft's fall winding up to its top, the bends' steady run, then the drop
-    const line = 0.5 + 1.6 * go + 9 * shaft * smooth(S_GO, S_CATCH, R) + 3.6 * turns + 6 * drop;
+    // the final fall: faster and faster all the way down to the foot (rush), then the vat's air
+    const footK = smooth(S_FOOT - 0.15, S_FOOT + 0.15, R), rushDown = smooth(S_DROP + 0.2, S_FOOT, R) * (1 - footK);
+    const line = 0.5 + 1.6 * go + 9 * shaft * smooth(S_GO, S_CATCH, R) + 3.6 * turns + drop * (6 + 12 * rushDown);
     s += vel * dt;
     // Turns: look along the bend ahead and bank into it; a reduced-motion player gets the gentlest version of the ride
     const sf = clamp01((R - S_CATCH) / (S_DROP - S_CATCH)), amp = (reduced ? 0.35 : 1) * turns;
@@ -648,7 +704,14 @@ export function playPipeSlide(msg) {
     const k3 = smooth(S_DROP - 0.3, S_DROP + 0.1, R) * (1 - smooth(S_DROP + 0.1, S_DROP + 0.6, R));
     const jolt = k2 * Math.sin(R * 40) * 0.05;
     const splashA = smooth(S_SPLASH + 0.2, S_SPLASH + 0.6, R);   // the waterline gone past the top of the lens
-    if (!splashed && R >= S_SPLASH) { splashed = true; if (!reduced) { splash(); slap(); } }
+    if (!splashed && R >= S_SPLASH) { splashed = true; if (!reduced) { splash(); slap(); setTimeout(slap, 260); } }
+    // junctions whipping past in the final fall, and the pop out of its foot
+    if (drop > 0.5 && !footK) { const j = Math.floor(s / JUNC); if (j !== lastJunc) { if (lastJunc >= 0 && !reduced) junction(); lastJunc = j; } }
+    if (!popped && R >= S_FOOT) { popped = true; if (!reduced) footPop(); }
+    // under the goo: the odd gulp of a bubble past your ear
+    if (!reduced && R > S_SPLASH + 0.6 && T > nextGulp) { gulp(); nextGulp = T + 0.3 + Math.random() * 0.9 + (R - S_SPLASH) * 0.1; }
+    spin += dt * rushDown * (reduced ? 0.25 : 1.1) * (1 + rushDown);   // the slow spin as it runs away with you
+    if (footK > 0) spin -= spin * Math.min(1, dt * 1.6 * footK);   // and righted as you drop out of the foot
     // Splashes through the bends: goo thrown up over you, more in the tight ones; the first, as the bend catches you
     // out of the shaft, is the biggest
     if (!caught && R >= S_CATCH) { caught = true; splat = 1; if (!reduced) slap(); }
@@ -692,7 +755,10 @@ export function playPipeSlide(msg) {
     flowPh += dt * (2.6 + vel * 0.25 + rush * 7);
     gl.uniform1f(U.uRush, rush);
     gl.uniform1f(U.uFlow, flowPh);
-    gl.uniform1f(U.uFoc, FOC);
+    // the lens: wider and wider as the fall runs away with you, back as you're out into the air
+    const foc = FOC * (1 - (reduced ? 0.08 : 0.24) * rushDown);
+    gl.uniform1f(U.uFoc, foc);
+    gl.uniform1f(U.uJunc, smooth(S_DROP + 0.3, S_DROP + 0.8, R) * (1 - footK));
     gl.uniform1f(U.uSway, B.sway);
     gl.uniform1f(U.uBrace, B.brace);
     gl.uniform1f(U.uKnee, B.knee);
@@ -704,7 +770,7 @@ export function playPipeSlide(msg) {
     figN++;
     if (fig && (fig.drawable ? (figN & 1) === 0 || !figUp : true)) {
       const winL = Math.pow(0.5 + 0.5 * Math.sin(s / 3.4 * 2 * Math.PI + 1.3), 6);
-      fig.frame({ sway: B.sway, brace: B.brace, knee: B.knee, up: armsUp, tilt: TILT + 0.1 * fallUp, lift: 0, fov: FOV, window: winL * (1 - shaft), green: 0.5 + drop + splat * 0.5 });
+      fig.frame({ sway: B.sway, brace: B.brace, knee: B.knee, up: armsUp, tilt: TILT + 0.1 * fallUp, lift: 0, fov: 2 * Math.atan(1 / foc) * 180 / Math.PI, window: winL * (1 - shaft), green: 0.5 + drop + splat * 0.5 });
       if (fig.handed) {
         // drawn on this context (pipe-body.js): what the room left bound goes back to the slide's, and its target is the texture
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
@@ -728,19 +794,20 @@ export function playPipeSlide(msg) {
     gl.uniform1f(U.uS, s);
     // Held to a glance round the bend: any further and you're staring into the near wall.
     gl.uniform1f(U.uYaw, Math.max(-0.3, Math.min(0.3, look * 0.6)));
-    gl.uniform1f(U.uPitch, -k1 * 0.6 + k2 * 0.45 - k3 * 0.5 + jolt + Math.sin(T * 13) * 0.008 * turns);
+    const shake = (reduced ? 0.2 : 1) * rushDown * rushDown * 0.028;
+    gl.uniform1f(U.uPitch, -k1 * 0.6 + k2 * 0.45 - k3 * 0.5 + jolt + Math.sin(T * 13) * 0.008 * turns + shake * (Math.sin(T * 41) + 0.6 * Math.sin(T * 67 + 1)));
     const hitT = R >= S_SPLASH ? R - S_SPLASH : -1, tumble = hitT >= 0 ? Math.sin(hitT * 4.5) * 0.45 * Math.exp(-hitT * 1.3) : 0;   // knocked round by the hit
-    gl.uniform1f(U.uRoll, tumble - bank * 0.9 - lat * 0.55 + twist * 2.2 + Math.sin(T * 7.3) * 0.02 + shaft * Math.sin(T * 2.1) * 0.25);
+    gl.uniform1f(U.uRoll, spin + shake * Math.sin(T * 53 + 2) + tumble - bank * 0.9 - lat * 0.55 + twist * 2.2 + Math.sin(T * 7.3) * 0.02 + shaft * Math.sin(T * 2.1) * 0.25);
     gl.uniform1f(U.uBank, -bank);
     gl.uniform1f(U.uDrop, fallUp);
     gl.uniform1f(U.uWrap, Math.max(shaft, drop, splat * 0.35, 0.1 * drag * turns, rush * 0.6));   // the goo up round you, thicker as it drags   // in a fall the fluid's all round you
-    gl.uniform1f(U.uVat, drop);                                 // only the last one has the vat's light at its foot
+    gl.uniform1f(U.uVat, drop * (0.55 + 0.45 * smooth(S_DROP + 0.4, S_FOOT, R)));   // only the last one has the vat's light at its foot, swelling as it nears
     gl.uniform1f(U.uSplat, (reduced ? 0.4 : 1) * Math.max(splat, 0.22 * drag * turns));
     gl.uniform1f(U.uSplash, 0);
     // out of the pipe's foot into the vat's air, then the hit; you're in the goo till the drop pours you out of it
-    const outK = smooth(S_DROP + 0.2, S_DROP + 0.6, R), fallK = clamp01((R - S_DROP - 0.3) / (S_SPLASH - S_DROP - 0.3));
+    const outK = footK, fallK = clamp01((R - S_FOOT) / (S_SPLASH - S_FOOT));
     gl.uniform1f(U.uOut, outK * (1 - splashA));
-    gl.uniform1f(U.uZs, 16 * Math.pow(1 - fallK, 1.7) + 0.05);   // the vat's surface below you, coming up faster
+    gl.uniform1f(U.uZs, 9 * Math.pow(1 - fallK, 1.5) + 0.05);   // the vat's surface below you, rushing up
     gl.uniform1f(U.uImp, R >= S_SPLASH ? R - S_SPLASH : -1);
     gl.uniform1f(U.uFlash, R > S_SPLASH ? Math.exp(-(R - S_SPLASH) * 9) * 0.4 : 0);
     gl.uniform1f(U.uSurf, smooth(0, 0.6, R) * (1 - smooth(S_DROP - 0.1, S_DROP + 0.25, R)) * (1 - shaft));

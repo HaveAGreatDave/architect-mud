@@ -93,7 +93,7 @@ plots of 9 and 11 Hughson Way now. Their gates moved, and their rooms with them.
   Fund's are: a name, a type, `entrance: south`, `floors`, empty exits and no `is_building`, so the
   map shows four codes for the park. coliseum-park.mjs walls them with blocked connections.
 - **Three of the doors open on foot.** The rotunda and the GATE C and GATE D halls carry a
-  `flags.room` spec, so the street view's door takes you in and the Room Stage draws them. The
+  `flags.room` spec, so the street view's door takes you in and GLASS draws them. The
   bleachers have none yet, so the bleacher gate is still a shut door on foot. GATE C and GATE D
   stand on a concrete landing level with their sill, with a step down to the pavement.
 - **Every tile carries `venue_lights` and `venue_roof`**, which are what light its field and move its
@@ -175,7 +175,7 @@ foot-long with a waiver printed on its boat), beer and coffee. He opens Monday, 
 Friday from 16:00 to 22:00, the game's nights. His greeting is split (`first`, `known`, `familiar`)
 and he'll talk about Sir Charles, section nine and when they play.
 
-**On the Room Stage.** The rotunda, the ticket office, the concourse and the concessions have `flags.room`, so the main gate is one floor plan from the street to the concourse. The concourse is 6 m tall, as the rotunda is, so the club level stacked on it clears the rotunda's roof. A banner is `flags.club_banner: { sport, club }`; plugins/stands `room.pieceState` sends the club's colours and crest from the broadcast's club identities, and the Stage paints them on the cloth. Each piece is a stadium form in gl/room-stadium.js (`banner`, `grill`, `smokebooth`, `boxoffice`, `turnstile`), and none of them names the Coliseum.
+**Walked in GLASS.** The rotunda, the ticket office, the concourse and the concessions have `flags.room`, so the main gate is one floor plan from the street to the concourse. The concourse is 6 m tall, as the rotunda is, so the club level stacked on it clears the rotunda's roof. A banner is `flags.club_banner: { sport, club }`; plugins/stands `room.pieceState` sends the club's colours and crest from the broadcast's club identities, and the room paints them on the cloth. Each piece is a stadium form in gl/room-stadium.js (`banner`, `grill`, `smokebooth`, `boxoffice`, `turnstile`), and none of them names the Coliseum.
 
 Every room has a `power_zones` row and a fixture. Imported fixtures arrive switched off, and
 `content/seed-runtime.mjs` switches them on.

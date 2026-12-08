@@ -11,7 +11,7 @@ A pet is two rows:
 
 **Its day** is `client/shared/cat-life.js`: four-minute blocks (asleep, resting, sat up, about, flopped out, weighted by the hour) cut into 20-second turns (grooming, the cello wash with a hind leg up, scratching, yawning, a head shake, a slow blink, watching, kneading, sniffing, stalking, rubbing his cheek on the furniture, a hairball now and then, rolling on his back, dreaming, wandering, zoomies at dusk and dawn). It's a function of the cat's id and the clock, so the server and every client agree with no messages. `outgoing` and `impulsive` tilt it.
 
-**Its beats** are RAM here, sent with the beast to the Room Stage:
+**Its beats** are RAM here, sent with the beast to the room:
 
 - `greet`: somebody comes in (`zone.entered`). Unless it's asleep (and then only now and then) or not bothered (less likely the more outgoing it is), it trots to the door they came by, rubs round their legs and sits looking up at them. It gives up after a minute.
 - `petted`: `pet` on it (the `npc.petAttempt` hook, which this plugin claims for its pets). It pushes into the hand and purrs.
@@ -43,7 +43,7 @@ A beat change emits `pet.beat`, and plugins/roomstage sends the room's beasts ag
 
 ## In ROOM
 
-The Room Stage asks `roomstage.npcBeast` of every NPC with `flags.animal`. This plugin answers for a pet with `{ id, name, cat, pet, nature, beat?, bowls?, tray? }`, and the stage puts it in `beasts` instead of `people`. The client (`gl/room-beasts.js` `catsFrame`) carves the four poses in a worker, skins the clips on the GPU (`gl/cat-gpu.js`, `gl/cat-clips.js`), walks the cat round the furniture between spots and voices it with CC0 recordings (`panels/room-cat-sound.js`).
+plugins/roomstage asks `roomstage.npcBeast` of every NPC with `flags.animal`. This plugin answers for a pet with `{ id, name, cat, pet, nature, beat?, bowls?, tray? }`, and the stage puts it in `beasts` instead of `people`. The client (`gl/room-beasts.js` `catsFrame`) carves the four poses in a worker, skins the clips on the GPU (`gl/cat-gpu.js`, `gl/cat-clips.js`), walks the cat round the furniture between spots and voices it with CC0 recordings (`panels/room-cat-sound.js`).
 
 **Following somebody**: a pet with `flags.follows` (an NPC id) and `flags.roams` (the rooms it may be in, its home among them) goes where that NPC goes inside those rooms. It goes after them when they leave on `npc.moved`, and on a 30 s tick it goes back to its bowls or tray when it's due, finds them when it's been left behind, or now and then wanders off. It walks one room at a time through `moveEntity`, with its own lines for leaving and arriving. Copper, Rusty O'Toole's cat, is the first.
 

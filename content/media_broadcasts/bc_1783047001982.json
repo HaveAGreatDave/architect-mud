@@ -25,10 +25,10 @@
           "x": 80,
           "y": 400
         },
-        "label": "CAM — 2 — SIDE_PROFILE on Neil McManistan",
         "next": "bsm_11",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "style": "raw",
+        "text": "you're not gonna believe this shit!",
+        "type": "say"
       },
       "bsm_100": {
         "_vine": {
@@ -36,18 +36,19 @@
           "y": 3280
         },
         "next": "bsm_101",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "Where was I...",
+        "type": "say"
       },
       "bsm_101": {
         "_vine": {
           "x": 300,
           "y": 3280
         },
+        "display": "PRODUCER",
         "next": "bsm_102",
-        "style": "raw",
-        "text": "That's what Barb told my kids and my dog.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_102": {
         "_vine": {
@@ -55,8 +56,9 @@
           "y": 3280
         },
         "next": "bsm_103",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "Maybe we should move on.",
+        "type": "say"
       },
       "bsm_103": {
         "_vine": {
@@ -64,9 +66,8 @@
           "y": 3280
         },
         "next": "bsm_104",
-        "style": "raw",
-        "text": "For christ sake.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_104": {
         "_vine": {
@@ -74,27 +75,29 @@
           "y": 3280
         },
         "next": "bsm_105",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "MAYBE YOU SHOULD MOVE ON!",
+        "type": "say"
       },
       "bsm_105": {
         "_vine": {
           "x": 80,
           "y": 3440
         },
+        "mood": "angry",
         "next": "bsm_106",
-        "style": "raw",
-        "text": "Just put the fuckin number up man, put up my number so my fans can call in.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_106": {
         "_vine": {
           "x": 300,
           "y": 3440
         },
+        "display": "PRODUCER",
         "next": "bsm_107",
-        "text": "1-800-273-8255 ←── NEIL'S HOTLINE · OPERATORS STANDING BY ←── 1-800-273-8255 ←── CENTAUR SHREDS ON ←── DON'T LET HER WIN, BROTHER! · HULK HOGAN ←── CALL NOW ←── 1-800-273-8255 ←── NEIL'S HOTLINE ←──",
-        "type": "ticker"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_107": {
         "_vine": {
@@ -102,8 +105,8 @@
           "y": 3440
         },
         "next": "bsm_108",
-        "style": "narration",
-        "text": "The number crawls across the bottom of the screen. It's the suicide hotline. It's being towed by a centaur playing electric guitar. Behind the centaur, a graphic element features Hulk Hogan pointing directly at the audience with one finger. He appears to be saying something encouraging.",
+        "style": "raw",
+        "text": "You know that's not what I meant. Let's get to the top 10.",
         "type": "say"
       },
       "bsm_108": {
@@ -111,10 +114,9 @@
           "x": 740,
           "y": 3440
         },
-        "next": "stg_12",
-        "style": "raw",
-        "text": "WHAT THE FUCK WAS THAT MAN?! WAS THAT THE SUICIDE HOTLINE NUMBER?!",
-        "type": "say"
+        "next": "bsm_109",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_109": {
         "_vine": {
@@ -123,7 +125,7 @@
         },
         "next": "bsm_110",
         "style": "raw",
-        "text": "And why was Hulk Hogan involved?",
+        "text": "OK here's my top ten conspiracy theories of the week, as always I will be fielding calls but only at the end of the programme please, I know our phone lines are already lighting up, our operators are standing by...",
         "type": "say"
       },
       "bsm_11": {
@@ -131,9 +133,10 @@
           "x": 300,
           "y": 400
         },
-        "message": "pulls out a Zippo lighter and ignites a cigarette with the ease of a man who has been doing this since before it was legal.",
+        "mood": "determined",
         "next": "bsm_12",
-        "type": "npc_action"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_110": {
         "_vine": {
@@ -150,9 +153,9 @@
           "x": 300,
           "y": 3600
         },
-        "next": "stg_13",
+        "next": "bsm_112",
         "style": "raw",
-        "text": "The Hulkster was your idea.",
+        "text": "No one calls this show. This phone isn't even that type of phone. It's a payphone. You have a basement payphone. I didn't even think that was possible.",
         "type": "say"
       },
       "bsm_112": {
@@ -171,7 +174,7 @@
         },
         "next": "bsm_114",
         "style": "raw",
-        "text": "Why the hell was it my idea when was that ever my idea to have Hulk Hogan telling my audience not to kill themselves?!",
+        "text": "She fuckin took everything man...",
         "type": "say"
       },
       "bsm_114": {
@@ -179,20 +182,20 @@
           "x": 960,
           "y": 3600
         },
-        "display": "PRODUCER",
+        "mood": "sad",
         "next": "bsm_115",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_115": {
         "_vine": {
           "x": 80,
           "y": 3760
         },
+        "display": "PRODUCER",
         "next": "bsm_116",
-        "style": "raw",
-        "text": "I got a voicemail at 3 am. It sounded like you were drunk but you were quite insistent that we should use the Hulkster in a graphic for the show. I built exactly what you asked for.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_116": {
         "_vine": {
@@ -200,47 +203,48 @@
           "y": 3760
         },
         "next": "bsm_117",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "Let's try and move on.",
+        "type": "say"
       },
       "bsm_117": {
         "_vine": {
           "x": 520,
           "y": 3760
         },
-        "next": "stg_14",
-        "style": "raw",
-        "text": "Since when did that mean get the Hulkster to tell my fans not to kill themselves after the divorce?! I was watching the Netflix documentary!",
-        "type": "say"
+        "next": "bsm_118",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_118": {
         "_vine": {
           "x": 740,
           "y": 3760
         },
-        "display": "PRODUCER",
         "next": "bsm_119",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "That's what Barb told my kids and my dog.",
+        "type": "say"
       },
       "bsm_119": {
         "_vine": {
           "x": 960,
           "y": 3760
         },
+        "display": "PRODUCER",
         "next": "bsm_120",
-        "style": "raw",
-        "text": "That's on me. I thought you'd appreciate the levity.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_12": {
         "_vine": {
           "x": 520,
           "y": 400
         },
-        "graphic_id": "neil_believe_title",
+        "label": "CAM — 2 — SIDE_PROFILE on Neil McManistan",
         "next": "bsm_13",
-        "type": "title_card"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_120": {
         "_vine": {
@@ -248,8 +252,8 @@
           "y": 3920
         },
         "next": "bsm_121",
-        "style": "narration",
-        "text": "He says this without any levity whatsoever, and makes a small mark on the clipboard.",
+        "style": "raw",
+        "text": "For christ sake.",
         "type": "say"
       },
       "bsm_121": {
@@ -268,7 +272,7 @@
         },
         "next": "bsm_123",
         "style": "raw",
-        "text": "The Hulkster wouldn't stand for this. It was all a smear anyways, and we all know why...",
+        "text": "Just put the fuckin number up man, put up my number so my fans can call in.",
         "type": "say"
       },
       "bsm_123": {
@@ -277,8 +281,8 @@
           "y": 3920
         },
         "next": "bsm_124",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "text": "1-800-273-8255 ←── NEIL'S HOTLINE · OPERATORS STANDING BY ←── 1-800-273-8255 ←── CENTAUR SHREDS ON ←── DON'T LET HER WIN, BROTHER! · HULK HOGAN ←── CALL NOW ←── 1-800-273-8255 ←── NEIL'S HOTLINE ←──",
+        "type": "ticker"
       },
       "bsm_124": {
         "_vine": {
@@ -286,8 +290,8 @@
           "y": 3920
         },
         "next": "bsm_125",
-        "style": "raw",
-        "text": "What are you talking about man?",
+        "style": "narration",
+        "text": "The number crawls across the bottom of the screen. It is the suicide hotline. It is being towed by a centaur playing electric guitar. Behind the centaur, a graphic element features Hulk Hogan pointing directly at the audience with one finger. He appears to be saying something encouraging.",
         "type": "say"
       },
       "bsm_125": {
@@ -296,27 +300,29 @@
           "y": 4080
         },
         "next": "bsm_126",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "WHAT THE FUCK WAS THAT MAN?! WAS THAT THE SUICIDE HOTLINE NUMBER?!",
+        "type": "say"
       },
       "bsm_126": {
         "_vine": {
           "x": 300,
           "y": 4080
         },
-        "next": "stg_15",
-        "style": "raw",
-        "text": "These Hollywood jews hate to see a blonde haired blue eyed macho friend of Jesus win.",
-        "type": "say"
+        "anim": "point",
+        "next": "bsm_127",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_127": {
         "_vine": {
           "x": 520,
           "y": 4080
         },
+        "mood": "shocked",
         "next": "bsm_128",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_128": {
         "_vine": {
@@ -325,7 +331,7 @@
         },
         "next": "bsm_129",
         "style": "raw",
-        "text": "You can't keep saying jews!",
+        "text": "And why was Hulk Hogan involved?",
         "type": "say"
       },
       "bsm_129": {
@@ -333,8 +339,9 @@
           "x": 960,
           "y": 4080
         },
+        "display": "PRODUCER",
         "next": "bsm_130",
-        "npc_id": "npc_neil_mcmanistan",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_13": {
@@ -342,9 +349,9 @@
           "x": 740,
           "y": 400
         },
-        "event_type": "DISSOLVE",
+        "message": "pulls out a Zippo lighter and ignites a cigarette with the ease of a man who has been doing this since before it was legal.",
         "next": "bsm_14",
-        "type": "event"
+        "type": "npc_action"
       },
       "bsm_130": {
         "_vine": {
@@ -353,7 +360,7 @@
         },
         "next": "bsm_131",
         "style": "raw",
-        "text": "Why is Barb gonna go get her big jew lawyer to come after me, you know they love to litigate...",
+        "text": "The Hulkster was your idea.",
         "type": "say"
       },
       "bsm_131": {
@@ -361,9 +368,10 @@
           "x": 300,
           "y": 4240
         },
+        "mood": "bored",
         "next": "bsm_132",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_132": {
         "_vine": {
@@ -371,9 +379,8 @@
           "y": 4240
         },
         "next": "bsm_133",
-        "style": "raw",
-        "text": "Jesus!",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_133": {
         "_vine": {
@@ -381,18 +388,19 @@
           "y": 4240
         },
         "next": "bsm_134",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "Why the hell was it my idea when was that ever my idea to have Hulk Hogan telling my audience not to kill themselves?!",
+        "type": "say"
       },
       "bsm_134": {
         "_vine": {
           "x": 960,
           "y": 4240
         },
+        "display": "PRODUCER",
         "next": "bsm_135",
-        "style": "raw",
-        "text": "YOU CANT SQUEEZE BLOOD FROM A STONE BARBRA I KNOW WHO DROVE US APART AND I HEARS THE TRUTH IS REALLY BAD!",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_135": {
         "_vine": {
@@ -401,7 +409,7 @@
         },
         "next": "bsm_136",
         "style": "raw",
-        "text": "IS REALLY BAD.",
+        "text": "I got a voicemail at 3 am. It sounded like you were drunk but you were quite insistent that we should use the Hulkster in a graphic for the show. I built exactly what you asked for.",
         "type": "say"
       },
       "bsm_136": {
@@ -410,9 +418,8 @@
           "y": 4400
         },
         "next": "bsm_137",
-        "style": "raw",
-        "text": "ISRAELI BAD!",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_137": {
         "_vine": {
@@ -421,7 +428,7 @@
         },
         "next": "bsm_138",
         "style": "raw",
-        "text": "PRESS THE RED BUTTON NGUYEN!",
+        "text": "Since when did that mean get the Hulkster to tell my fans not to kill themselves after the divorce?! I was watching the Netflix documentary!",
         "type": "say"
       },
       "bsm_138": {
@@ -429,18 +436,19 @@
           "x": 740,
           "y": 4400
         },
-        "label": "CAM — 3 — SWING to Nguyen in the corner",
+        "mood": "angry",
         "next": "bsm_139",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_139": {
         "_vine": {
           "x": 960,
           "y": 4400
         },
+        "display": "PRODUCER",
         "next": "bsm_140",
-        "npc_id": "npc_captain_nguyen",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_14": {
@@ -448,19 +456,20 @@
           "x": 960,
           "y": 400
         },
+        "anim": "smoke",
         "next": "bsm_15",
-        "style": "narration",
-        "text": "The basement dissolves to a sprawling conspiracy web: cork board, yarn, thumbtacks. Charlie Kirk is connected to Benito Mussolini by a red string. Both are connected to a laminated photograph of a lizard. Scattered across the map: celebrities, geopolitical figures, and anti-Zionist imagery of considerable ambition. It's the work of a very troubled and extremely productive man.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_140": {
         "_vine": {
           "x": 80,
           "y": 4560
         },
-        "message": "reaches out and presses the large red button mounted to the wall beside his barstool.",
         "next": "bsm_141",
-        "type": "npc_action"
+        "style": "raw",
+        "text": "That's on me. I thought you'd appreciate the levity.",
+        "type": "say"
       },
       "bsm_141": {
         "_vine": {
@@ -469,7 +478,7 @@
         },
         "next": "bsm_142",
         "style": "narration",
-        "text": "From a speaker of indeterminate location, a single word is announced at considerable volume.",
+        "text": "He says this without any levity whatsoever, and makes a small mark on the clipboard.",
         "type": "say"
       },
       "bsm_142": {
@@ -477,20 +486,20 @@
           "x": 520,
           "y": 4560
         },
-        "label": "CAM — 1 — BACK to Neil McManistan",
+        "anim": "write",
         "next": "bsm_143",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_143": {
         "_vine": {
           "x": 740,
           "y": 4560
         },
-        "next": "stg_16",
-        "style": "raw",
-        "text": "You can't have a Jew button are you insane!",
-        "type": "say"
+        "mood": "stern",
+        "next": "bsm_144",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_144": {
         "_vine": {
@@ -508,7 +517,7 @@
         },
         "next": "bsm_146",
         "style": "raw",
-        "text": "THEN WHY DO THESE JEWS KEEP PUSHING MY BUTTONS?!",
+        "text": "The Hulkster wouldn't stand for this. It was all a smear anyways, and we all know why...",
         "type": "say"
       },
       "bsm_146": {
@@ -516,8 +525,9 @@
           "x": 300,
           "y": 4720
         },
+        "display": "PRODUCER",
         "next": "bsm_147",
-        "npc_id": "npc_captain_nguyen",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_147": {
@@ -527,7 +537,7 @@
         },
         "next": "bsm_148",
         "style": "raw",
-        "text": "I'm cutting to break.",
+        "text": "What are you talking about man?",
         "type": "say"
       },
       "bsm_148": {
@@ -544,37 +554,39 @@
           "x": 960,
           "y": 4720
         },
-        "message": "seizes Camera 1 and wrenches it toward Nguyen.",
         "next": "bsm_150",
-        "type": "npc_action"
+        "style": "raw",
+        "text": "These Hollywood jews hate to see a blonde haired blue eyed macho friend of Jesus win.",
+        "type": "say"
       },
       "bsm_15": {
         "_vine": {
           "x": 80,
           "y": 560
         },
+        "graphic_id": "neil_believe_title",
         "next": "bsm_16",
-        "style": "narration",
-        "text": "The scene snaps into a hard spin cut, synchronized to the wet, gurgling crescendo of a bong reaching its full percolation. We slam back to the basement.",
-        "type": "say"
+        "type": "title_card"
       },
       "bsm_150": {
         "_vine": {
           "x": 80,
           "y": 4880
         },
+        "mood": "smug",
         "next": "bsm_151",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_151": {
         "_vine": {
           "x": 300,
           "y": 4880
         },
-        "message": "grabs Camera 1 from the other side and hauls it back.",
+        "display": "PRODUCER",
         "next": "bsm_152",
-        "type": "npc_action"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_152": {
         "_vine": {
@@ -582,8 +594,8 @@
           "y": 4880
         },
         "next": "bsm_153",
-        "style": "narration",
-        "text": "The camera swings wildly between the two men, catching ceiling, floor, the laundromat pipes, and half-illuminated faces in roughly equal measure.",
+        "style": "raw",
+        "text": "You can't keep saying jews!",
         "type": "say"
       },
       "bsm_153": {
@@ -602,7 +614,7 @@
         },
         "next": "bsm_155",
         "style": "raw",
-        "text": "DO YOU HAVE TROUBLE GETTING IT UP CUZ YOUR WIFE WAS AN UGLY PIG?!",
+        "text": "Why is Barb gonna go get her big jew lawyer to come after me, you know they love to litigate...",
         "type": "say"
       },
       "bsm_155": {
@@ -610,8 +622,9 @@
           "x": 80,
           "y": 5040
         },
+        "display": "PRODUCER",
         "next": "bsm_156",
-        "npc_id": "npc_captain_nguyen",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_156": {
@@ -621,7 +634,7 @@
         },
         "next": "bsm_157",
         "style": "raw",
-        "text": "Give me that!",
+        "text": "Jesus!",
         "type": "say"
       },
       "bsm_157": {
@@ -640,7 +653,7 @@
         },
         "next": "bsm_159",
         "style": "raw",
-        "text": "WELL LOOK NO FURTHER THAN Captain Nguyen'S MAGIC ROOT! AVAILABLE VIA PAYPAL...",
+        "text": "YOU CANT SQUEEZE BLOOD FROM A STONE BARBRA I KNOW WHO DROVE US APART AND I HEARS THE TRUTH IS REALLY BAD!",
         "type": "say"
       },
       "bsm_159": {
@@ -648,19 +661,19 @@
           "x": 960,
           "y": 5040
         },
-        "label": "CAM — 1 — SNAPS to Nguyen's midsection",
         "next": "bsm_160",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "style": "raw",
+        "text": "IS REALLY BAD.",
+        "type": "say"
       },
       "bsm_16": {
         "_vine": {
           "x": 300,
           "y": 560
         },
-        "message": "doubles over the table in a monumental coughing fit, a thick cloud of smoke escaping in every direction.",
+        "event_type": "DISSOLVE",
         "next": "bsm_17",
-        "type": "npc_action"
+        "type": "event"
       },
       "bsm_160": {
         "_vine": {
@@ -668,36 +681,37 @@
           "y": 5200
         },
         "next": "bsm_161",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "ISRAELI BAD!",
+        "type": "say"
       },
       "bsm_161": {
         "_vine": {
           "x": 300,
           "y": 5200
         },
-        "message": "reaches into his trousers and produces a strange, gnarled red root, which he holds aloft with quiet dignity.",
         "next": "bsm_162",
-        "type": "npc_action"
+        "style": "raw",
+        "text": "PRESS THE RED BUTTON NGUYEN!",
+        "type": "say"
       },
       "bsm_162": {
         "_vine": {
           "x": 520,
           "y": 5200
         },
-        "next": "stg_17",
-        "style": "raw",
-        "text": "THAT'S ENOUGH! I'VE HAD ENOUGH! I'M PULLING THE PLUG...",
-        "type": "say"
+        "label": "CAM — 3 — SWING to Nguyen in the corner",
+        "next": "bsm_163",
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_163": {
         "_vine": {
           "x": 740,
           "y": 5200
         },
-        "display": "PRODUCER",
         "next": "bsm_164",
-        "npc_id": "npc_phil_mccracken",
+        "npc_id": "npc_captain_nguyen",
         "type": "npc_anchor"
       },
       "bsm_164": {
@@ -705,20 +719,19 @@
           "x": 960,
           "y": 5200
         },
-        "next": "stg_18",
-        "style": "raw",
-        "text": "You can't pull the plug, Nguyen. You're not on the paperwork.",
-        "type": "say"
+        "message": "reaches out and presses the large red button mounted to the wall beside his barstool.",
+        "next": "bsm_165",
+        "type": "npc_action"
       },
       "bsm_165": {
         "_vine": {
           "x": 80,
           "y": 5360
         },
+        "anim": "reach",
         "next": "bsm_166",
-        "style": "narration",
-        "text": "The basement gets noticeably quieter. Somewhere upstairs a dryer finishes its cycle and buzzes.",
-        "type": "say"
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_166": {
         "_vine": {
@@ -726,8 +739,8 @@
           "y": 5360
         },
         "next": "bsm_167",
-        "style": "raw",
-        "text": "You're not crew. You're not staff. You're not insured, you're not on a contract, and that root isn't a cleared product. I have carried it on my licence for nineteen weeks.",
+        "style": "narration",
+        "text": "From a speaker of indeterminate location, a single word is announced at considerable volume.",
         "type": "say"
       },
       "bsm_167": {
@@ -735,19 +748,20 @@
           "x": 520,
           "y": 5360
         },
+        "label": "CAM — 1 — BACK to Neil McManistan",
         "next": "bsm_168",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_168": {
         "_vine": {
           "x": 740,
           "y": 5360
         },
-        "next": "stg_19",
-        "style": "raw",
-        "text": "...man, this is my HOUSE.",
-        "type": "say"
+        "display": "PRODUCER",
+        "next": "bsm_169",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_169": {
         "_vine": {
@@ -755,8 +769,8 @@
           "y": 5360
         },
         "next": "bsm_170",
-        "style": "narration",
-        "text": "He says it the way you would say it in your own house, which is to say without emphasis, and gestures around the room with the paper bag.",
+        "style": "raw",
+        "text": "You can't have a Jew button are you insane!",
         "type": "say"
       },
       "bsm_17": {
@@ -764,20 +778,20 @@
           "x": 520,
           "y": 560
         },
-        "label": "CAM — 1 — CLOSEUP on Neil McManistan",
         "next": "bsm_18",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "style": "narration",
+        "text": "The basement dissolves to a sprawling conspiracy web: cork board, yarn, thumbtacks. Charlie Kirk is connected to Benito Mussolini by a red string. Both are connected to a laminated photograph of a lizard. Scattered across the map: celebrities, geopolitical figures, and anti-Zionist imagery of considerable ambition. It is the work of a very troubled and extremely productive man.",
+        "type": "say"
       },
       "bsm_170": {
         "_vine": {
           "x": 80,
           "y": 5520
         },
-        "display": "PRODUCER",
+        "mood": "shocked",
         "next": "bsm_171",
         "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "type": "staging"
       },
       "bsm_171": {
         "_vine": {
@@ -785,9 +799,8 @@
           "y": 5520
         },
         "next": "bsm_172",
-        "style": "raw",
-        "text": "It's a set, Nguyen.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_172": {
         "_vine": {
@@ -795,28 +808,29 @@
           "y": 5520
         },
         "next": "bsm_173",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "THEN WHY DO THESE JEWS KEEP PUSHING MY BUTTONS?!",
+        "type": "say"
       },
       "bsm_173": {
         "_vine": {
           "x": 740,
           "y": 5520
         },
+        "display": "PRODUCER",
         "next": "bsm_174",
-        "style": "raw",
-        "text": "It's my basement. That's my ceiling. You can hear the machines.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_174": {
         "_vine": {
           "x": 960,
           "y": 5520
         },
-        "display": "PRODUCER",
         "next": "bsm_175",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "I'm cutting to break.",
+        "type": "say"
       },
       "bsm_175": {
         "_vine": {
@@ -824,57 +838,55 @@
           "y": 5680
         },
         "next": "bsm_176",
-        "style": "raw",
-        "text": "It's a sound cue. We recorded it in your old street because Neil said it wouldn't be right without it.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_176": {
         "_vine": {
           "x": 300,
           "y": 5680
         },
+        "message": "seizes Camera 1 and wrenches it toward Nguyen.",
         "next": "bsm_177",
-        "style": "narration",
-        "text": "Nobody says anything for a moment. Somewhere above the ceiling that isn't a ceiling, the laundromat that isn't a laundromat finishes a cycle exactly on time.",
-        "type": "say"
+        "type": "npc_action"
       },
       "bsm_177": {
         "_vine": {
           "x": 520,
           "y": 5680
         },
+        "anim": "grab",
         "next": "bsm_178",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_178": {
         "_vine": {
           "x": 740,
           "y": 5680
         },
+        "display": "PRODUCER",
         "next": "bsm_179",
-        "style": "raw",
-        "text": "...he slept on my couch for a year, man.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_179": {
         "_vine": {
           "x": 960,
           "y": 5680
         },
-        "display": "PRODUCER",
+        "message": "grabs Camera 1 from the other side and hauls it back.",
         "next": "bsm_180",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "type": "npc_action"
       },
       "bsm_18": {
         "_vine": {
           "x": 740,
           "y": 560
         },
-        "next": "stg_1",
-        "style": "raw",
-        "text": "They must think that I'm retarded. You'd have to be retarded not to put this together, and as sure as Barb took the kids the Jews will get me for this.",
+        "next": "bsm_19",
+        "style": "narration",
+        "text": "The scene snaps into a hard spin cut, synchronized to the wet, gurgling crescendo of a bong reaching its full percolation. We slam back to the basement.",
         "type": "say"
       },
       "bsm_180": {
@@ -882,10 +894,10 @@
           "x": 80,
           "y": 5840
         },
-        "next": "stg_20",
-        "style": "raw",
-        "text": "He did. And you have been on that stool ever since, and one of those is a kindness and the other one is a job.",
-        "type": "say"
+        "anim": "reach",
+        "next": "bsm_181",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_181": {
         "_vine": {
@@ -894,7 +906,7 @@
         },
         "next": "bsm_182",
         "style": "narration",
-        "text": "It's said without cruelty, which is somehow worse, and at the volume of somebody reading a time.",
+        "text": "The camera swings wildly between the two men, catching ceiling, floor, the laundromat pipes, and half-illuminated faces in roughly equal measure.",
         "type": "say"
       },
       "bsm_182": {
@@ -913,7 +925,7 @@
         },
         "next": "bsm_184",
         "style": "raw",
-        "text": "Hey. Hey hey hey. Nguyen's on the crew, I put him on the crew, I said that on air...",
+        "text": "DO YOU HAVE TROUBLE GETTING IT UP CUZ YOUR WIFE WAS AN UGLY PIG?!",
         "type": "say"
       },
       "bsm_184": {
@@ -933,7 +945,7 @@
         },
         "next": "bsm_186",
         "style": "raw",
-        "text": "You said it on air. That's not the same as it being true, and one of us has to be the one who knows the difference.",
+        "text": "Give me that!",
         "type": "say"
       },
       "bsm_186": {
@@ -942,7 +954,7 @@
           "y": 6000
         },
         "next": "bsm_187",
-        "npc_id": "npc_captain_nguyen",
+        "npc_id": "npc_neil_mcmanistan",
         "type": "npc_anchor"
       },
       "bsm_187": {
@@ -950,19 +962,20 @@
           "x": 520,
           "y": 6000
         },
-        "message": "looks at the camera for a long moment, then at Neil, then puts the paper bag down on the barstool.",
         "next": "bsm_188",
-        "type": "npc_action"
+        "style": "raw",
+        "text": "WELL LOOK NO FURTHER THAN Captain Nguyen'S MAGIC ROOT! AVAILABLE VIA PAYPAL...",
+        "type": "say"
       },
       "bsm_188": {
         "_vine": {
           "x": 740,
           "y": 6000
         },
+        "label": "CAM — 1 — SNAPS to Nguyen's midsection",
         "next": "bsm_189",
-        "style": "raw",
-        "text": "Neil. I'll be upstairs.",
-        "type": "say"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_189": {
         "_vine": {
@@ -970,65 +983,65 @@
           "y": 6000
         },
         "next": "bsm_190",
-        "style": "narration",
-        "text": "He goes. The stairs take a while. Nobody fills the silence, which is itself a decision, and the man with the clipboard makes another small mark.",
-        "type": "say"
+        "npc_id": "npc_captain_nguyen",
+        "type": "npc_anchor"
       },
       "bsm_19": {
         "_vine": {
           "x": 960,
           "y": 560
         },
+        "message": "doubles over the table in a monumental coughing fit, a thick cloud of smoke escaping in every direction.",
         "next": "bsm_20",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "type": "npc_action"
       },
       "bsm_190": {
         "_vine": {
           "x": 80,
           "y": 6160
         },
+        "message": "reaches into his trousers and produces a strange, gnarled red root, which he holds aloft with quiet dignity.",
         "next": "bsm_191",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "type": "npc_action"
       },
       "bsm_191": {
         "_vine": {
           "x": 300,
           "y": 6160
         },
-        "next": "stg_21",
-        "style": "raw",
-        "text": "...he's coming back down though.",
-        "type": "say"
+        "anim": "holdup",
+        "next": "bsm_192",
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_192": {
         "_vine": {
           "x": 520,
           "y": 6160
         },
-        "display": "PRODUCER",
         "next": "bsm_193",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "THAT'S ENOUGH! I'VE HAD ENOUGH! I'M PULLING THE PLUG...",
+        "type": "say"
       },
       "bsm_193": {
         "_vine": {
           "x": 740,
           "y": 6160
         },
+        "mood": "angry",
         "next": "bsm_194",
-        "style": "raw",
-        "text": "And now a word from our sponsor.",
-        "type": "say"
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_194": {
         "_vine": {
           "x": 960,
           "y": 6160
         },
+        "display": "PRODUCER",
         "next": "bsm_195",
-        "npc_id": "npc_neil_mcmanistan",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_195": {
@@ -1038,7 +1051,7 @@
         },
         "next": "bsm_196",
         "style": "raw",
-        "text": "She took everything. I'm living off tinned beans here. Let a man eat.",
+        "text": "You can't pull the plug, Nguyen. You're not on the paperwork.",
         "type": "say"
       },
       "bsm_196": {
@@ -1046,9 +1059,10 @@
           "x": 300,
           "y": 6320
         },
-        "message": "lets go of Camera 1 and it drops to the concrete floor.",
+        "mood": "stern",
         "next": "bsm_197",
-        "type": "npc_action"
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_197": {
         "_vine": {
@@ -1057,7 +1071,7 @@
         },
         "next": "bsm_198",
         "style": "narration",
-        "text": "The camera hits the floor and settles at a forty-five-degree angle. The image holds there. In the background, the argument continues to dissolve into ambient noise.",
+        "text": "The basement gets noticeably quieter. Somewhere upstairs a dryer finishes its cycle and buzzes.",
         "type": "say"
       },
       "bsm_198": {
@@ -1065,28 +1079,19 @@
           "x": 740,
           "y": 6320
         },
-        "event_type": "COMMERCIAL_BREAK",
         "next": "bsm_199",
-        "type": "event"
+        "style": "raw",
+        "text": "You're not crew. You're not staff. You're not insured, you're not on a contract, and that root is not a cleared product. I have carried it on my licence for nineteen weeks.",
+        "type": "say"
       },
       "bsm_199": {
         "_vine": {
           "x": 960,
           "y": 6320
         },
-        "graphic_id": "jerry_rosenberg_logo",
-        "next": "bsm_199_jingle",
-        "type": "title_card"
-      },
-      "bsm_199_jingle": {
-        "_vine": {
-          "x": 1070,
-          "y": 6380
-        },
         "next": "bsm_200",
-        "song": "rosenberg_jingle",
-        "text": "♪ A lounge sax plays under the Rosenberg card. ♪",
-        "type": "music"
+        "npc_id": "npc_captain_nguyen",
+        "type": "npc_anchor"
       },
       "bsm_2": {
         "_vine": {
@@ -1095,7 +1100,7 @@
         },
         "next": "bsm_3",
         "style": "narration",
-        "text": "Cut to Neil's basement. \r\n\r\nThe screen holds black. In the deep background, footsteps approach slowly through darkness. A faint reverb hangs in the air: the acoustic signature of a basement. Above it, muffled but unmistakable, the din of a bustling Vietnamese laundromat drifts down through the ceiling.",
+        "text": "Cut to Neil's basement. \n\nThe screen holds black. In the deep background, footsteps approach slowly through darkness. A faint reverb hangs in the air: the acoustic signature of a basement. Above it, muffled but unmistakable, the din of a bustling Vietnamese laundromat drifts down through the ceiling.",
         "type": "say"
       },
       "bsm_20": {
@@ -1103,10 +1108,10 @@
           "x": 80,
           "y": 720
         },
-        "next": "stg_2",
-        "style": "raw",
-        "text": "Jesus christ Neil we talked about this shit man you're gonna get us kicked off public access we need this man.",
-        "type": "say"
+        "label": "CAM — 1 — CLOSEUP on Neil McManistan",
+        "next": "bsm_21",
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_200": {
         "_vine": {
@@ -1114,8 +1119,8 @@
           "y": 6480
         },
         "next": "bsm_201",
-        "style": "narration",
-        "text": "Cut to exterior. California. The sun is aggressively bright. A convertible sports car rolls up a coastal road to the sound of smooth jazz.",
+        "style": "raw",
+        "text": "...man, this is my HOUSE.",
         "type": "say"
       },
       "bsm_201": {
@@ -1123,20 +1128,20 @@
           "x": 300,
           "y": 6480
         },
-        "label": "CAM — 6 — WIDE on the beach",
+        "anim": "look",
         "next": "bsm_202",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_202": {
         "_vine": {
           "x": 520,
           "y": 6480
         },
+        "mood": "sad",
         "next": "bsm_203",
-        "style": "narration",
-        "text": "The camera pans to the beach. An attractive woman and her handsome personal trainer are doing Pilates together. They're very in sync. They're having a genuinely lovely time.",
-        "type": "say"
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_203": {
         "_vine": {
@@ -1145,7 +1150,7 @@
         },
         "next": "bsm_204",
         "style": "narration",
-        "text": "A man in a crisp linen suit steps into frame. He has the easy confidence of someone who has never paid his own parking tickets.",
+        "text": "He says it the way you would say it in your own house, which is to say without emphasis, and gestures around the room with the paper bag.",
         "type": "say"
       },
       "bsm_204": {
@@ -1153,8 +1158,9 @@
           "x": 960,
           "y": 6480
         },
+        "display": "PRODUCER",
         "next": "bsm_205",
-        "npc_id": "npc_jerry_rosenberg",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_205": {
@@ -1164,7 +1170,7 @@
         },
         "next": "bsm_206",
         "style": "raw",
-        "text": "Do you ever wonder what your life could be, if this guy wasn't holding you back?",
+        "text": "It's a set, Nguyen.",
         "type": "say"
       },
       "bsm_206": {
@@ -1173,9 +1179,8 @@
           "y": 6640
         },
         "next": "bsm_207",
-        "style": "narration",
-        "text": "The footage cuts abruptly to grainy home video: a man in a wife-beater and dirty underpants, cracking a beer and lighting a cigarette while a baby plays with a fork near a wall socket.",
-        "type": "say"
+        "npc_id": "npc_captain_nguyen",
+        "type": "npc_anchor"
       },
       "bsm_207": {
         "_vine": {
@@ -1183,18 +1188,19 @@
           "y": 6640
         },
         "next": "bsm_208",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "It's my basement. That's my ceiling. You can hear the machines.",
+        "type": "say"
       },
       "bsm_208": {
         "_vine": {
           "x": 740,
           "y": 6640
         },
-        "next": "stg_22",
-        "style": "raw",
-        "text": "WTF IS THAT ME?!",
-        "type": "say"
+        "display": "PRODUCER",
+        "next": "bsm_209",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_209": {
         "_vine": {
@@ -1202,8 +1208,8 @@
           "y": 6640
         },
         "next": "bsm_210",
-        "style": "narration",
-        "text": "The ad continues, undeterred.",
+        "style": "raw",
+        "text": "It's a sound cue. We recorded it in your old street because Neil said it wouldn't be right without it.",
         "type": "say"
       },
       "bsm_21": {
@@ -1211,10 +1217,10 @@
           "x": 300,
           "y": 720
         },
-        "display": "PRODUCER",
         "next": "bsm_22",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "They must think that I'm retarded. You'd have to be retarded not to put this together, and as sure as Barb took the kids the Jews will get me for this.",
+        "type": "say"
       },
       "bsm_210": {
         "_vine": {
@@ -1223,7 +1229,7 @@
         },
         "next": "bsm_211",
         "style": "narration",
-        "text": "The lawyer steps back into frame. He's now dressed as a mohel. He adjusts his equipment.",
+        "text": "Nobody says anything for a moment. Somewhere above the ceiling that is not a ceiling, the laundromat that is not a laundromat finishes a cycle exactly on time.",
         "type": "say"
       },
       "bsm_211": {
@@ -1232,7 +1238,7 @@
           "y": 6800
         },
         "next": "bsm_212",
-        "npc_id": "npc_jerry_rosenberg",
+        "npc_id": "npc_captain_nguyen",
         "type": "npc_anchor"
       },
       "bsm_212": {
@@ -1242,7 +1248,7 @@
         },
         "next": "bsm_213",
         "style": "raw",
-        "text": "Let's bris this schmuck. Now cheaper, with our ten percent off circumcision discount! Spouses of gentiles now save ten percent!",
+        "text": "...he slept on my couch for a year, man.",
         "type": "say"
       },
       "bsm_213": {
@@ -1250,8 +1256,9 @@
           "x": 740,
           "y": 6800
         },
+        "display": "PRODUCER",
         "next": "bsm_214",
-        "npc_id": "npc_neil_mcmanistan",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_214": {
@@ -1259,9 +1266,9 @@
           "x": 960,
           "y": 6800
         },
-        "next": "stg_23",
+        "next": "bsm_215",
         "style": "raw",
-        "text": "YOU LET THEM RUN AN AD FOR MY EX WIFE'S JEW LAWYER?!",
+        "text": "He did. And you have been on that stool ever since, and one of those is a kindness and the other one is a job.",
         "type": "say"
       },
       "bsm_215": {
@@ -1269,18 +1276,19 @@
           "x": 80,
           "y": 6960
         },
+        "mood": "confused",
         "next": "bsm_216",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_216": {
         "_vine": {
           "x": 300,
           "y": 6960
         },
-        "next": "stg_24",
-        "style": "raw",
-        "text": "He pays good money...",
+        "next": "bsm_217",
+        "style": "narration",
+        "text": "It is said without cruelty, which is somehow worse, and at the volume of somebody reading a time.",
         "type": "say"
       },
       "bsm_217": {
@@ -1299,7 +1307,7 @@
         },
         "next": "bsm_219",
         "style": "raw",
-        "text": "THAT'S MY MONEY!",
+        "text": "Hey. Hey hey hey. Nguyen's on the crew, I put him on the crew, I said that on air...",
         "type": "say"
       },
       "bsm_219": {
@@ -1307,8 +1315,9 @@
           "x": 960,
           "y": 6960
         },
+        "display": "PRODUCER",
         "next": "bsm_220",
-        "npc_id": "npc_captain_nguyen",
+        "npc_id": "npc_phil_mccracken",
         "type": "npc_anchor"
       },
       "bsm_22": {
@@ -1316,10 +1325,10 @@
           "x": 520,
           "y": 720
         },
-        "next": "stg_3",
-        "style": "raw",
-        "text": "That's the second time in four minutes. I'm writing them down.",
-        "type": "say"
+        "mood": "skeptical",
+        "next": "bsm_23",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_220": {
         "_vine": {
@@ -1328,7 +1337,7 @@
         },
         "next": "bsm_221",
         "style": "raw",
-        "text": "He's a friend of the show.",
+        "text": "You said it on air. That's not the same as it being true, and one of us has to be the one who knows the difference.",
         "type": "say"
       },
       "bsm_221": {
@@ -1337,7 +1346,7 @@
           "y": 7120
         },
         "next": "bsm_222",
-        "npc_id": "npc_neil_mcmanistan",
+        "npc_id": "npc_captain_nguyen",
         "type": "npc_anchor"
       },
       "bsm_222": {
@@ -1345,10 +1354,9 @@
           "x": 520,
           "y": 7120
         },
+        "message": "looks at the camera for a long moment, then at Neil, then puts the paper bag down on the barstool.",
         "next": "bsm_223",
-        "style": "raw",
-        "text": "HE IS NOT A FRIEND OF THE SHOW THIS GUY RUINED MY LIFE...",
-        "type": "say"
+        "type": "npc_action"
       },
       "bsm_223": {
         "_vine": {
@@ -1356,18 +1364,19 @@
           "y": 7120
         },
         "next": "bsm_224",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "Neil. I'll be upstairs.",
+        "type": "say"
       },
       "bsm_224": {
         "_vine": {
           "x": 960,
           "y": 7120
         },
+        "mark": "e",
         "next": "bsm_225",
-        "style": "raw",
-        "text": "I'm muting your microphone.",
-        "type": "say"
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_225": {
         "_vine": {
@@ -1376,7 +1385,7 @@
         },
         "next": "bsm_226",
         "style": "narration",
-        "text": "Neil's protests continue at length, reduced by the muted mic to a distant, indistinct hum. The ad presses on without him.",
+        "text": "He goes. The stairs take a while. Nobody fills the silence, which is itself a decision, and the man with the clipboard makes another small mark.",
         "type": "say"
       },
       "bsm_226": {
@@ -1384,10 +1393,10 @@
           "x": 300,
           "y": 7280
         },
+        "anim": "write",
         "next": "bsm_227",
-        "style": "narration",
-        "text": "The lawyer returns, now dressed as a Hasid. He squares up to the camera with evident satisfaction. He begins to recite his contact information at a measured pace. Then his eyes go wide. His hands come together, slowly, fingers interlacing.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_227": {
         "_vine": {
@@ -1395,7 +1404,7 @@
           "y": 7280
         },
         "next": "bsm_228",
-        "npc_id": "npc_jerry_rosenberg",
+        "npc_id": "npc_neil_mcmanistan",
         "type": "npc_anchor"
       },
       "bsm_228": {
@@ -1405,7 +1414,7 @@
         },
         "next": "bsm_229",
         "style": "raw",
-        "text": "For all your divorce needs, come to Jerry Rosenberg Family Law, where we'll make him pay. And make him pay for me too!",
+        "text": "...he's coming back down though.",
         "type": "say"
       },
       "bsm_229": {
@@ -1413,29 +1422,30 @@
           "x": 960,
           "y": 7280
         },
+        "mood": "sad",
         "next": "bsm_230",
-        "style": "narration",
-        "text": "From somewhere behind the muted microphone, Neil can be observed commenting at some volume. The exact words are inaudible. The feeling is clear.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_23": {
         "_vine": {
           "x": 740,
           "y": 720
         },
+        "display": "PRODUCER",
         "next": "bsm_24",
-        "style": "narration",
-        "text": "The voice comes from behind Camera 2, flat and unhurried, from a man who hasn't looked up. There's a clipboard. There has always been a clipboard.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_230": {
         "_vine": {
           "x": 80,
           "y": 7440
         },
-        "event_type": "RETURN_FROM_BREAK",
+        "display": "PRODUCER",
         "next": "bsm_231",
-        "type": "event"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_231": {
         "_vine": {
@@ -1443,8 +1453,8 @@
           "y": 7440
         },
         "next": "bsm_232",
-        "style": "narration",
-        "text": "The camera, which has been lying on the floor of the basement at a forty-five-degree angle for the duration of the break, is picked up by an unseen hand and levelled. It finds Neil already mid-sentence, microphone apparently reinstated.",
+        "style": "raw",
+        "text": "And now a word from our sponsor.",
         "type": "say"
       },
       "bsm_232": {
@@ -1461,9 +1471,9 @@
           "x": 740,
           "y": 7440
         },
-        "next": "stg_25",
+        "next": "bsm_234",
         "style": "raw",
-        "text": "Who makes an ad like that? That's like three antisemitic self-burns in a row. He looks like Jude Süss up there. This is egregious! I'm too riled up to continue. Nguyen, roll the credits!",
+        "text": "She took everything. I'm living off tinned beans here. Let a man eat.",
         "type": "say"
       },
       "bsm_234": {
@@ -1471,20 +1481,19 @@
           "x": 960,
           "y": 7440
         },
+        "anim": "slouch",
         "next": "bsm_235",
-        "style": "narration",
-        "text": "The camera holds on the barstool, on which there's a paper bag and no Nguyen.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_235": {
         "_vine": {
           "x": 80,
           "y": 7600
         },
-        "display": "PRODUCER",
+        "message": "sighs and lets go of Camera 1 and it drops to the concrete floor.",
         "next": "bsm_236",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "type": "npc_action"
       },
       "bsm_236": {
         "_vine": {
@@ -1492,8 +1501,8 @@
           "y": 7600
         },
         "next": "bsm_237",
-        "style": "raw",
-        "text": "Rolling them.",
+        "style": "narration",
+        "text": "The camera hits the floor and settles at a forty-five-degree angle. The image holds there. In the background, the argument continues to dissolve into ambient noise.",
         "type": "say"
       },
       "bsm_237": {
@@ -1501,29 +1510,28 @@
           "x": 520,
           "y": 7600
         },
-        "message": "produces a large flip chart from behind the second unit with the calm efficiency of a man who was prepared for this.",
+        "event_type": "COMMERCIAL_BREAK",
         "next": "bsm_238",
-        "type": "npc_action"
+        "type": "event"
       },
       "bsm_238": {
         "_vine": {
           "x": 740,
           "y": 7600
         },
-        "duration": 45,
+        "graphic_id": "jerry_rosenberg_logo",
         "next": "bsm_239",
-        "text": "HOST\r\nNeil McManistan\r\n\r\nLEGEND\r\nNeil McManistan\r\n\r\nCAMERA\r\nNeil McManistan\r\n\r\nNARRATOR\r\nNeil McManistan\r\n\r\nDIVORCE WINNER\r\nNeil McManistan\r\n\r\nBIG GUY\r\nNeil McManistan\r\n\r\nPRODUCED BY\r\nPRODUCER\r\n\r\nProducer\r\nCaptain Nguyen\r\n\r\nTRAITOR\r\nGabe Owners",
-        "type": "credits"
+        "type": "title_card"
       },
       "bsm_239": {
         "_vine": {
           "x": 960,
           "y": 7600
         },
-        "next": "stg_26",
-        "style": "raw",
-        "text": "DIVORCE WINNER?!",
-        "type": "say"
+        "next": "bsm_240",
+        "song": "rosenberg_jingle",
+        "text": "",
+        "type": "music"
       },
       "bsm_24": {
         "_vine": {
@@ -1531,8 +1539,9 @@
           "y": 720
         },
         "next": "bsm_25",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "Neil, we talked about this. You're going to get us kicked off public access, and we need this slot. That is the second time in four minutes. I am writing them down.",
+        "type": "say"
       },
       "bsm_240": {
         "_vine": {
@@ -1540,28 +1549,29 @@
           "y": 7760
         },
         "next": "bsm_241",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "Cut to exterior. California. The sun is aggressively bright. A convertible sports car rolls up a coastal road to the sound of smooth jazz.",
+        "type": "say"
       },
       "bsm_241": {
         "_vine": {
           "x": 300,
           "y": 7760
         },
+        "label": "CAM — 4 — WIDE on the beach",
         "next": "bsm_242",
-        "style": "raw",
-        "text": "Oh fuck off!",
-        "type": "say"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_242": {
         "_vine": {
           "x": 520,
           "y": 7760
         },
-        "display": "PRODUCER",
         "next": "bsm_243",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "The camera pans to the beach. An attractive woman and her handsome personal trainer are doing Pilates together. They are very in sync. They are having a genuinely lovely time.",
+        "type": "say"
       },
       "bsm_243": {
         "_vine": {
@@ -1569,8 +1579,8 @@
           "y": 7760
         },
         "next": "bsm_244",
-        "style": "raw",
-        "text": "You've credited him. He left in the second act and you've credited him as producer, and me as a WORD.",
+        "style": "narration",
+        "text": "A man in a crisp linen suit steps into frame. He has the easy confidence of someone who has never once paid his own parking tickets.",
         "type": "say"
       },
       "bsm_244": {
@@ -1579,7 +1589,7 @@
           "y": 7760
         },
         "next": "bsm_245",
-        "npc_id": "npc_neil_mcmanistan",
+        "npc_id": "npc_jerry_rosenberg",
         "type": "npc_anchor"
       },
       "bsm_245": {
@@ -1589,7 +1599,7 @@
         },
         "next": "bsm_246",
         "style": "raw",
-        "text": "You said you wanted it clean.",
+        "text": "Do you ever wonder what your life could be, if this guy wasn't holding you back?",
         "type": "say"
       },
       "bsm_246": {
@@ -1597,10 +1607,10 @@
           "x": 300,
           "y": 7920
         },
-        "display": "PRODUCER",
         "next": "bsm_247",
-        "npc_id": "npc_phil_mccracken",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "The footage cuts abruptly to grainy home video: a man in a wife-beater and dirty underpants, cracking a beer and lighting a cigarette while a baby plays with a fork near a wall socket.",
+        "type": "say"
       },
       "bsm_247": {
         "_vine": {
@@ -1608,38 +1618,38 @@
           "y": 7920
         },
         "next": "bsm_248",
-        "style": "raw",
-        "text": "I did say that. I did say that and I have thought about it every day since.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_248": {
         "_vine": {
           "x": 740,
           "y": 7920
         },
-        "message": "flips to the next page of the flip chart.",
         "next": "bsm_249",
-        "type": "npc_action"
+        "style": "raw",
+        "text": "WTF IS THAT ME?!",
+        "type": "say"
       },
       "bsm_249": {
         "_vine": {
           "x": 960,
           "y": 7920
         },
-        "next": "stg_27",
-        "style": "raw",
-        "text": "Real mature. Real mature. She was right to leave you.",
-        "type": "say"
+        "mood": "shocked",
+        "next": "bsm_250",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_25": {
         "_vine": {
           "x": 80,
           "y": 880
         },
-        "next": "stg_5",
-        "style": "raw",
-        "text": "Im sorry, I'm sorry where was I. I'll tell you where I was, I was at the grocery store and they had a coupon, Tim Horton's iced coffee syrup, save 2 dollars. And you know how I feel about Singh Hortons...",
-        "type": "say"
+        "mood": "bored",
+        "next": "bsm_26",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_250": {
         "_vine": {
@@ -1647,8 +1657,9 @@
           "y": 8080
         },
         "next": "bsm_251",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "The ad continues, undeterred.",
+        "type": "say"
       },
       "bsm_251": {
         "_vine": {
@@ -1656,8 +1667,8 @@
           "y": 8080
         },
         "next": "bsm_252",
-        "style": "raw",
-        "text": "... fair observation...",
+        "style": "narration",
+        "text": "The lawyer steps back into frame. He is now dressed as a mohel. He adjusts his equipment.",
         "type": "say"
       },
       "bsm_252": {
@@ -1665,9 +1676,9 @@
           "x": 520,
           "y": 8080
         },
-        "message": "pensively lights a cigarette, furrows his brow, and stares into the middle distance.",
         "next": "bsm_253",
-        "type": "npc_action"
+        "npc_id": "npc_jerry_rosenberg",
+        "type": "npc_anchor"
       },
       "bsm_253": {
         "_vine": {
@@ -1676,7 +1687,7 @@
         },
         "next": "bsm_254",
         "style": "raw",
-        "text": "Join us next week when we're joined by our special guest, my wife's personal trainer, where we'll fight a grudge match to the death!",
+        "text": "Let's bris this schmuck. Now cheaper, with our ten percent off circumcision discount! Spouses of gentiles now save ten percent!",
         "type": "say"
       },
       "bsm_254": {
@@ -1684,17 +1695,167 @@
           "x": 960,
           "y": 8080
         },
-        "event_type": "FADE_OUT",
-        "type": "event"
+        "next": "bsm_255",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
+      },
+      "bsm_255": {
+        "_vine": {
+          "x": 80,
+          "y": 8240
+        },
+        "next": "bsm_256",
+        "style": "raw",
+        "text": "YOU LET THEM RUN AN AD FOR MY EX WIFE'S JEW LAWYER?!",
+        "type": "say"
+      },
+      "bsm_256": {
+        "_vine": {
+          "x": 300,
+          "y": 8240
+        },
+        "mood": "angry",
+        "next": "bsm_257",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "bsm_257": {
+        "_vine": {
+          "x": 520,
+          "y": 8240
+        },
+        "display": "PRODUCER",
+        "next": "bsm_258",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
+      },
+      "bsm_258": {
+        "_vine": {
+          "x": 740,
+          "y": 8240
+        },
+        "next": "bsm_259",
+        "style": "raw",
+        "text": "He pays good money...",
+        "type": "say"
+      },
+      "bsm_259": {
+        "_vine": {
+          "x": 960,
+          "y": 8240
+        },
+        "mood": "smirking",
+        "next": "bsm_260",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_26": {
         "_vine": {
           "x": 300,
           "y": 880
         },
+        "anim": "write",
         "next": "bsm_27",
-        "npc_id": "npc_captain_nguyen",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "bsm_260": {
+        "_vine": {
+          "x": 80,
+          "y": 8400
+        },
+        "next": "bsm_261",
+        "npc_id": "npc_neil_mcmanistan",
         "type": "npc_anchor"
+      },
+      "bsm_261": {
+        "_vine": {
+          "x": 300,
+          "y": 8400
+        },
+        "next": "bsm_262",
+        "style": "raw",
+        "text": "THAT'S MY MONEY!",
+        "type": "say"
+      },
+      "bsm_262": {
+        "_vine": {
+          "x": 520,
+          "y": 8400
+        },
+        "display": "PRODUCER",
+        "next": "bsm_263",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
+      },
+      "bsm_263": {
+        "_vine": {
+          "x": 740,
+          "y": 8400
+        },
+        "next": "bsm_264",
+        "style": "raw",
+        "text": "He's a friend of the show.",
+        "type": "say"
+      },
+      "bsm_264": {
+        "_vine": {
+          "x": 960,
+          "y": 8400
+        },
+        "next": "bsm_265",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
+      },
+      "bsm_265": {
+        "_vine": {
+          "x": 80,
+          "y": 8560
+        },
+        "next": "bsm_266",
+        "style": "raw",
+        "text": "HE IS NOT A FRIEND OF THE SHOW THIS GUY RUINED MY LIFE...",
+        "type": "say"
+      },
+      "bsm_266": {
+        "_vine": {
+          "x": 300,
+          "y": 8560
+        },
+        "display": "PRODUCER",
+        "next": "bsm_267",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
+      },
+      "bsm_267": {
+        "_vine": {
+          "x": 520,
+          "y": 8560
+        },
+        "next": "bsm_268",
+        "style": "raw",
+        "text": "I'm muting your microphone.",
+        "type": "say"
+      },
+      "bsm_268": {
+        "_vine": {
+          "x": 740,
+          "y": 8560
+        },
+        "next": "bsm_269",
+        "style": "narration",
+        "text": "Neil's protests continue at length, reduced by the muted mic to a distant, indistinct hum. The ad presses on without him.",
+        "type": "say"
+      },
+      "bsm_269": {
+        "_vine": {
+          "x": 960,
+          "y": 8560
+        },
+        "next": "bsm_270",
+        "style": "narration",
+        "text": "The lawyer returns, now dressed as a Hasid. He squares up to the camera with evident satisfaction. He begins to recite his contact information at a measured pace. Then his eyes go wide. His hands come together, slowly, fingers interlacing.",
+        "type": "say"
       },
       "bsm_27": {
         "_vine": {
@@ -1702,9 +1863,106 @@
           "y": 880
         },
         "next": "bsm_28",
-        "style": "raw",
-        "text": "CUT!",
+        "style": "narration",
+        "text": "The voice comes from behind Camera 2, flat and unhurried, from a man who has not looked up. There is a clipboard. There has always been a clipboard.",
         "type": "say"
+      },
+      "bsm_270": {
+        "_vine": {
+          "x": 80,
+          "y": 8720
+        },
+        "next": "bsm_271",
+        "npc_id": "npc_jerry_rosenberg",
+        "type": "npc_anchor"
+      },
+      "bsm_271": {
+        "_vine": {
+          "x": 300,
+          "y": 8720
+        },
+        "next": "bsm_272",
+        "style": "raw",
+        "text": "For all your divorce needs, come to Jerry Rosenberg Family Law, where we will make him pay. And make him pay for me too!",
+        "type": "say"
+      },
+      "bsm_272": {
+        "_vine": {
+          "x": 520,
+          "y": 8720
+        },
+        "next": "bsm_273",
+        "style": "narration",
+        "text": "From somewhere behind the muted microphone, Neil can be observed commenting at some volume. The exact words are inaudible. The feeling is clear.",
+        "type": "say"
+      },
+      "bsm_273": {
+        "_vine": {
+          "x": 740,
+          "y": 8720
+        },
+        "event_type": "RETURN_FROM_BREAK",
+        "next": "bsm_274",
+        "type": "event"
+      },
+      "bsm_274": {
+        "_vine": {
+          "x": 960,
+          "y": 8720
+        },
+        "next": "bsm_275",
+        "style": "narration",
+        "text": "The camera, which has been lying on the floor of the basement at a forty-five-degree angle for the duration of the break, is picked up by an unseen hand and levelled. It finds Neil already mid-sentence, microphone apparently reinstated.",
+        "type": "say"
+      },
+      "bsm_275": {
+        "_vine": {
+          "x": 80,
+          "y": 8880
+        },
+        "next": "bsm_276",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
+      },
+      "bsm_276": {
+        "_vine": {
+          "x": 300,
+          "y": 8880
+        },
+        "next": "bsm_277",
+        "style": "raw",
+        "text": "Who makes an ad like that? That's like three antisemitic self-burns in a row. He looks like Jude Süss up there. This is egregious! I'm too riled up to continue. Nguyen, roll the credits!",
+        "type": "say"
+      },
+      "bsm_277": {
+        "_vine": {
+          "x": 520,
+          "y": 8880
+        },
+        "mood": "tired",
+        "next": "bsm_278",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "bsm_278": {
+        "_vine": {
+          "x": 740,
+          "y": 8880
+        },
+        "next": "bsm_279",
+        "style": "narration",
+        "text": "The camera holds on the barstool, on which there is a paper bag and no Nguyen.",
+        "type": "say"
+      },
+      "bsm_279": {
+        "_vine": {
+          "x": 960,
+          "y": 8880
+        },
+        "display": "PRODUCER",
+        "next": "bsm_280",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_28": {
         "_vine": {
@@ -1712,8 +1970,105 @@
           "y": 880
         },
         "next": "bsm_29",
-        "style": "narration",
-        "text": "A beep sounds. Neil nods at the camera. The show resumes.",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
+      },
+      "bsm_280": {
+        "_vine": {
+          "x": 80,
+          "y": 9040
+        },
+        "next": "bsm_281",
+        "style": "raw",
+        "text": "Rolling them.",
+        "type": "say"
+      },
+      "bsm_281": {
+        "_vine": {
+          "x": 300,
+          "y": 9040
+        },
+        "message": "produces a large flip chart from behind the second unit with the calm efficiency of a man who was prepared for this.",
+        "next": "bsm_282",
+        "type": "npc_action"
+      },
+      "bsm_282": {
+        "_vine": {
+          "x": 520,
+          "y": 9040
+        },
+        "anim": "holdup",
+        "next": "bsm_283",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "bsm_283": {
+        "_vine": {
+          "x": 740,
+          "y": 9040
+        },
+        "duration": 45,
+        "next": "bsm_284",
+        "text": "HOST\nNeil McManistan\n\nLEGEND\nNeil McManistan\n\nCAMERA\nNeil McManistan\n\nNARRATOR\nNeil McManistan\n\nDIVORCE WINNER\nNeil McManistan\n\nBIG GUY\nNeil McManistan\n\nPRODUCED BY\nPRODUCER\n\nProducer\nCaptain Nguyen\n\nTRAITOR\nGabe Owners",
+        "type": "credits"
+      },
+      "bsm_284": {
+        "_vine": {
+          "x": 960,
+          "y": 9040
+        },
+        "next": "bsm_285",
+        "style": "raw",
+        "text": "DIVORCE WINNER?!",
+        "type": "say"
+      },
+      "bsm_285": {
+        "_vine": {
+          "x": 80,
+          "y": 9200
+        },
+        "mood": "angry",
+        "next": "bsm_286",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "bsm_286": {
+        "_vine": {
+          "x": 300,
+          "y": 9200
+        },
+        "next": "bsm_287",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
+      },
+      "bsm_287": {
+        "_vine": {
+          "x": 520,
+          "y": 9200
+        },
+        "next": "bsm_288",
+        "style": "raw",
+        "text": "Oh fuck off!",
+        "type": "say"
+      },
+      "bsm_288": {
+        "_vine": {
+          "x": 740,
+          "y": 9200
+        },
+        "display": "PRODUCER",
+        "next": "bsm_289",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
+      },
+      "bsm_289": {
+        "_vine": {
+          "x": 960,
+          "y": 9200
+        },
+        "next": "bsm_290",
+        "style": "raw",
+        "text": "You've credited him. He left in the second act and you've credited him as producer, and me as a WORD.",
         "type": "say"
       },
       "bsm_29": {
@@ -1722,8 +2077,106 @@
           "y": 880
         },
         "next": "bsm_30",
+        "style": "raw",
+        "text": "Im sorry, I'm sorry where was I. I'll tell you where I was, I was at the grocery store and they had a coupon, Tim Horton's iced coffee syrup, save 2 dollars. And you know how I feel about Singh Hortons...",
+        "type": "say"
+      },
+      "bsm_290": {
+        "_vine": {
+          "x": 80,
+          "y": 9360
+        },
+        "next": "bsm_291",
         "npc_id": "npc_neil_mcmanistan",
         "type": "npc_anchor"
+      },
+      "bsm_291": {
+        "_vine": {
+          "x": 300,
+          "y": 9360
+        },
+        "next": "bsm_292",
+        "style": "raw",
+        "text": "You said you wanted it clean.",
+        "type": "say"
+      },
+      "bsm_292": {
+        "_vine": {
+          "x": 520,
+          "y": 9360
+        },
+        "display": "PRODUCER",
+        "next": "bsm_293",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
+      },
+      "bsm_293": {
+        "_vine": {
+          "x": 740,
+          "y": 9360
+        },
+        "next": "bsm_294",
+        "style": "raw",
+        "text": "I did say that. I did say that and I have thought about it every day since.",
+        "type": "say"
+      },
+      "bsm_294": {
+        "_vine": {
+          "x": 960,
+          "y": 9360
+        },
+        "message": "flips to the next page of the flip chart.",
+        "next": "bsm_295",
+        "type": "npc_action"
+      },
+      "bsm_295": {
+        "_vine": {
+          "x": 80,
+          "y": 9520
+        },
+        "next": "bsm_296",
+        "style": "raw",
+        "text": "Real mature. Real mature. She was right to leave you.",
+        "type": "say"
+      },
+      "bsm_296": {
+        "_vine": {
+          "x": 300,
+          "y": 9520
+        },
+        "mood": "sad",
+        "next": "bsm_297",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "bsm_297": {
+        "_vine": {
+          "x": 520,
+          "y": 9520
+        },
+        "anim": "sigh",
+        "next": "bsm_298",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
+      },
+      "bsm_298": {
+        "_vine": {
+          "x": 740,
+          "y": 9520
+        },
+        "next": "bsm_299",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
+      },
+      "bsm_299": {
+        "_vine": {
+          "x": 960,
+          "y": 9520
+        },
+        "next": "bsm_300",
+        "style": "raw",
+        "text": "... fair observation...",
+        "type": "say"
       },
       "bsm_3": {
         "_vine": {
@@ -1739,19 +2192,47 @@
           "x": 80,
           "y": 1040
         },
-        "message": "gives the camera a slow, deliberate nod.",
+        "mood": "angry",
         "next": "bsm_31",
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
+      },
+      "bsm_300": {
+        "_vine": {
+          "x": 80,
+          "y": 9680
+        },
+        "message": "pensively lights a cigarette, furrows his brow, and stares into the middle distance.",
+        "next": "bsm_301",
         "type": "npc_action"
+      },
+      "bsm_301": {
+        "_vine": {
+          "x": 300,
+          "y": 9680
+        },
+        "next": "bsm_302",
+        "style": "raw",
+        "text": "Join us next week when we are joined by our special guest, my wife's personal trainer, where we will fight a grudge match to the death!",
+        "type": "say"
+      },
+      "bsm_302": {
+        "_vine": {
+          "x": 520,
+          "y": 9680
+        },
+        "event_type": "FADE_OUT",
+        "type": "event"
       },
       "bsm_31": {
         "_vine": {
           "x": 300,
           "y": 1040
         },
-        "label": "CAM — 1 — CLOSEUP on Neil McManistan",
+        "display": "PRODUCER",
         "next": "bsm_32",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_32": {
         "_vine": {
@@ -1760,7 +2241,7 @@
         },
         "next": "bsm_33",
         "style": "raw",
-        "text": "these fuckin grocery barons are sucking us dry! I had this coupon, and lo and behold, ill give it a go, why not save a few bucks. Regular price 8 bucks, brought it down to 6 with the coupon, but i price matched it down to 6 so the coupon made it 4....",
+        "text": "CUT!",
         "type": "say"
       },
       "bsm_33": {
@@ -1769,8 +2250,9 @@
           "y": 1040
         },
         "next": "bsm_34",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "A beep sounds. Neil nods at the camera. The show resumes.",
+        "type": "say"
       },
       "bsm_34": {
         "_vine": {
@@ -1778,57 +2260,57 @@
           "y": 1040
         },
         "next": "bsm_35",
-        "style": "raw",
-        "text": "What the fuck are you talking about and get to the point!",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_35": {
         "_vine": {
           "x": 80,
           "y": 1200
         },
+        "message": "gives the camera a slow, deliberate nod.",
         "next": "bsm_36",
-        "style": "narration",
-        "text": "Captain Nguyen delivers this in a frantic whisper from somewhere just off-camera. It isn't a quiet whisper.",
-        "type": "say"
+        "type": "npc_action"
       },
       "bsm_36": {
         "_vine": {
           "x": 300,
           "y": 1200
         },
+        "anim": "lens",
         "next": "bsm_37",
         "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "type": "staging"
       },
       "bsm_37": {
         "_vine": {
           "x": 520,
           "y": 1200
         },
-        "next": "stg_6",
-        "style": "raw",
-        "text": "Anyways I went back into the place for some vittles a week later, no 2 dollar off coupons, but the same bottle of syrup was now 2 dollars cheaper now that there were no coupons. Those greedy pricks they must think that we're SAPS!",
-        "type": "say"
+        "label": "CAM — 1 — CLOSEUP on Neil McManistan",
+        "next": "bsm_38",
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_38": {
         "_vine": {
           "x": 740,
           "y": 1200
         },
-        "message": "slams his fist on the table. The ashtray goes airborne. The camera jerks up and snaps directly into Neil's face.",
         "next": "bsm_39",
-        "type": "npc_action"
+        "style": "raw",
+        "text": "these fuckin grocery barons are sucking us dry! I had this coupon, and lo and behold, ill give it a go, why not save a few bucks. Regular price 8 bucks, brought it down to 6 with the coupon, but i price matched it down to 6 so the coupon made it 4....",
+        "type": "say"
       },
       "bsm_39": {
         "_vine": {
           "x": 960,
           "y": 1200
         },
-        "label": "CAM — 1 — SNAP_TIGHT on Neil McManistan",
+        "display": "PRODUCER",
         "next": "bsm_40",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_4": {
         "_vine": {
@@ -1847,7 +2329,7 @@
         },
         "next": "bsm_41",
         "style": "raw",
-        "text": "Don't even get me started on that shithole hortons, its harder than Chinese calculus trying to get a jesus coffee in there, they gotta get some teenage girls in there, not like that, not at all, never...",
+        "text": "What the fuck are you talking about and get to the point!",
         "type": "say"
       },
       "bsm_41": {
@@ -1856,8 +2338,9 @@
           "y": 1360
         },
         "next": "bsm_42",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "The producer delivers this in a frantic whisper from somewhere just off-camera. It is not a quiet whisper.",
+        "type": "say"
       },
       "bsm_42": {
         "_vine": {
@@ -1865,9 +2348,8 @@
           "y": 1360
         },
         "next": "bsm_43",
-        "style": "raw",
-        "text": "Jesus christ man you can't keep saying that shit.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_43": {
         "_vine": {
@@ -1875,46 +2357,48 @@
           "y": 1360
         },
         "next": "bsm_44",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "Anyways I went back into the place for some vittles a week later, no 2 dollar off coupons, but the same bottle of syrup was now 2 dollars cheaper now that there were no coupons. Those greedy pricks they must think that we are SAPS!",
+        "type": "say"
       },
       "bsm_44": {
         "_vine": {
           "x": 960,
           "y": 1360
         },
-        "next": "stg_7",
-        "style": "raw",
-        "text": "Pause, no diddy, respectfully.",
-        "type": "say"
+        "mood": "angry",
+        "next": "bsm_45",
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_45": {
         "_vine": {
           "x": 80,
           "y": 1520
         },
+        "message": "slams his fist on the table. The ashtray goes airborne. The camera jerks up and snaps directly into Neil's face.",
         "next": "bsm_46",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "type": "npc_action"
       },
       "bsm_46": {
         "_vine": {
           "x": 300,
           "y": 1520
         },
+        "anim": "slam",
         "next": "bsm_47",
-        "style": "raw",
-        "text": "THATS NOT HELPING!",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_47": {
         "_vine": {
           "x": 520,
           "y": 1520
         },
+        "label": "CAM — 1 — SNAP_TIGHT on Neil McManistan",
         "next": "bsm_48",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_48": {
         "_vine": {
@@ -1923,7 +2407,7 @@
         },
         "next": "bsm_49",
         "style": "raw",
-        "text": "And now a word from our sponsor:",
+        "text": "Don't even get me started on that shithole hortons, its harder than Chinese calculus trying to get a jesus coffee in there, they gotta get some teenage girls in there, not like that, not at all, never...",
         "type": "say"
       },
       "bsm_49": {
@@ -1931,10 +2415,10 @@
           "x": 960,
           "y": 1520
         },
-        "label": "CAM — 3 — SWING to the far corner of the basement",
+        "display": "PRODUCER",
         "next": "bsm_50",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_5": {
         "_vine": {
@@ -1951,8 +2435,8 @@
           "y": 1680
         },
         "next": "bsm_51",
-        "style": "narration",
-        "text": "The camera drifts wide to catch the far corner of the basement. Perched on a barstool, just at the edge of the visible set, is Captain Nguyen. He's holding a small brown paper bag. He has been there the entire time.",
+        "style": "raw",
+        "text": "Jesus christ man you can't keep saying that shit.",
         "type": "say"
       },
       "bsm_51": {
@@ -1961,7 +2445,7 @@
           "y": 1680
         },
         "next": "bsm_52",
-        "npc_id": "npc_captain_nguyen",
+        "npc_id": "npc_neil_mcmanistan",
         "type": "npc_anchor"
       },
       "bsm_52": {
@@ -1969,9 +2453,9 @@
           "x": 520,
           "y": 1680
         },
-        "next": "stg_8",
+        "next": "bsm_53",
         "style": "raw",
-        "text": "Neil. Neil. That's ME. I've been sat here the whole goddamn show.",
+        "text": "Pause, no diddy, respectfully.",
         "type": "say"
       },
       "bsm_53": {
@@ -1979,19 +2463,20 @@
           "x": 740,
           "y": 1680
         },
+        "anim": "holdup",
         "next": "bsm_54",
         "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "type": "staging"
       },
       "bsm_54": {
         "_vine": {
           "x": 960,
           "y": 1680
         },
-        "next": "stg_9",
-        "style": "raw",
-        "text": "Thats fuckin, nguyen, man, hey nguyen say hi.",
-        "type": "say"
+        "display": "PRODUCER",
+        "next": "bsm_55",
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_55": {
         "_vine": {
@@ -1999,8 +2484,9 @@
           "y": 1840
         },
         "next": "bsm_56",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "THATS NOT HELPING!",
+        "type": "say"
       },
       "bsm_56": {
         "_vine": {
@@ -2008,9 +2494,8 @@
           "y": 1840
         },
         "next": "bsm_57",
-        "style": "raw",
-        "text": "[Extended Vietnamese at considerable volume, followed by a long and deliberate nod.]",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_57": {
         "_vine": {
@@ -2018,37 +2503,39 @@
           "y": 1840
         },
         "next": "bsm_58",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "raw",
+        "text": "And now a word from our sponsor:",
+        "type": "say"
       },
       "bsm_58": {
         "_vine": {
           "x": 740,
           "y": 1840
         },
+        "label": "CAM — 3 — SWING to the far corner of the basement",
         "next": "bsm_59",
-        "style": "raw",
-        "text": "Im gonna be this guys sponsor im bringing him on the crew we can hire him for half wage do you believe this guy is from fuckin 'Nam hey nguyen tell this guy you're from 'nam!",
-        "type": "say"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_59": {
         "_vine": {
           "x": 960,
           "y": 1840
         },
-        "message": "lunges forward and grabs Camera 1, physically wrenching it toward Nguyen.",
         "next": "bsm_60",
-        "type": "npc_action"
+        "style": "narration",
+        "text": "The camera drifts wide to catch the far corner of the basement. Perched on a barstool, just at the edge of the visible set, is Captain Nguyen. He is holding a small brown paper bag. He has been there the entire time.",
+        "type": "say"
       },
       "bsm_6": {
         "_vine": {
           "x": 300,
           "y": 240
         },
+        "mood": "tired",
         "next": "bsm_7",
-        "style": "narration",
-        "text": "A bare lightbulb swings into frame on its pull-string. It flickers on, casting a slow pendulum of amber light across a dishevelled man in a dirty wife-beater seated at a table. In front of him sits a microphone from the 1930s.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_60": {
         "_vine": {
@@ -2064,19 +2551,20 @@
           "x": 300,
           "y": 2000
         },
-        "message": "reaches into frame and yanks Camera 1 back in the other direction.",
         "next": "bsm_62",
-        "type": "npc_action"
+        "style": "raw",
+        "text": "Neil. Neil. That's ME. I've been sat here the whole goddamn show.",
+        "type": "say"
       },
       "bsm_62": {
         "_vine": {
           "x": 520,
           "y": 2000
         },
-        "label": "CAM — 1 — SNAPS_BACK to Neil McManistan",
+        "mood": "annoyed",
         "next": "bsm_63",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_63": {
         "_vine": {
@@ -2084,9 +2572,8 @@
           "y": 2000
         },
         "next": "bsm_64",
-        "style": "raw",
-        "text": "NEIL WE HAVE TO THANK THE SPONSORS SAY AND NOW A WORD FROM OUR SPONSORS!",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_64": {
         "_vine": {
@@ -2094,8 +2581,8 @@
           "y": 2000
         },
         "next": "bsm_65",
-        "style": "narration",
-        "text": "Captain Nguyen shouts this at a volume that could be heard in the laundromat upstairs.",
+        "style": "raw",
+        "text": "Thats fuckin, nguyen, man, hey nguyen say hi.",
         "type": "say"
       },
       "bsm_65": {
@@ -2103,9 +2590,10 @@
           "x": 80,
           "y": 2160
         },
+        "mood": "happy",
         "next": "bsm_66",
         "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "type": "staging"
       },
       "bsm_66": {
         "_vine": {
@@ -2113,37 +2601,28 @@
           "y": 2160
         },
         "next": "bsm_67",
-        "style": "raw",
-        "text": "And now a word from our sponsors.",
-        "type": "say"
+        "npc_id": "npc_captain_nguyen",
+        "type": "npc_anchor"
       },
       "bsm_67": {
         "_vine": {
           "x": 520,
           "y": 2160
         },
-        "event_type": "COMMERCIAL_BREAK",
         "next": "bsm_68",
-        "type": "event"
+        "style": "raw",
+        "text": "[Extended Vietnamese at considerable volume, followed by a long and deliberate nod.]",
+        "type": "say"
       },
       "bsm_68": {
         "_vine": {
           "x": 740,
           "y": 2160
         },
-        "graphic_id": "hungry_man_just_meats_logo",
-        "next": "bsm_68_jingle",
-        "type": "title_card"
-      },
-      "bsm_68_jingle": {
-        "_vine": {
-          "x": 850,
-          "y": 2220
-        },
+        "anim": "nod",
         "next": "bsm_69",
-        "song": "just_meats_jingle",
-        "text": "♪ The Hungry Man jingle: grunts and one bass note. ♪",
-        "type": "music"
+        "npc_id": "npc_captain_nguyen",
+        "type": "staging"
       },
       "bsm_69": {
         "_vine": {
@@ -2151,88 +2630,86 @@
           "y": 2160
         },
         "next": "bsm_70",
-        "style": "narration",
-        "text": "The basement drops away. We cut to a commercial. A sad man sits alone at a kitchen table, staring at a wall.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_7": {
         "_vine": {
           "x": 520,
           "y": 240
         },
-        "label": "CAM — 1 — PULL_BACK on Neil McManistan at the table",
         "next": "bsm_8",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "style": "narration",
+        "text": "A bare lightbulb swings into frame on its pull-string. It flickers on, casting a slow pendulum of amber light across a dishevelled man in a dirty wife-beater seated at a table. In front of him sits a microphone from the 1930s.",
+        "type": "say"
       },
       "bsm_70": {
         "_vine": {
           "x": 80,
           "y": 2320
         },
-        "label": "CAM — 4 — CLOSEUP on the sad man",
         "next": "bsm_71",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "style": "raw",
+        "text": "Im gonna be this guys sponsor im bringing him on the crew we can hire him for half wage do you believe this guy is from fuckin 'Nam hey nguyen tell this guy you're from 'nam!",
+        "type": "say"
       },
       "bsm_71": {
         "_vine": {
           "x": 300,
           "y": 2320
         },
-        "event_type": "DISSOLVE",
+        "message": "lunges forward and grabs Camera 1, physically wrenching it toward Nguyen.",
         "next": "bsm_72",
-        "type": "event"
+        "type": "npc_action"
       },
       "bsm_72": {
         "_vine": {
           "x": 520,
           "y": 2320
         },
-        "label": "CAM — 5 — WIDE dream sequence, sunlit park",
+        "anim": "grab",
         "next": "bsm_73",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "staging"
       },
       "bsm_73": {
         "_vine": {
           "x": 740,
           "y": 2320
         },
+        "display": "PRODUCER",
         "next": "bsm_74",
-        "style": "narration",
-        "text": "A dream blooms into colour. The man pushes his child on a playground swing. Nearby, his partner holds a new baby and smiles at him: warm, full, genuine. This is everything. This is his whole life.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "npc_anchor"
       },
       "bsm_74": {
         "_vine": {
           "x": 960,
           "y": 2320
         },
+        "message": "reaches into frame and yanks Camera 1 back in the other direction.",
         "next": "bsm_75",
-        "style": "narration",
-        "text": "A thundercrack. A man on a Harley-Davidson roars up onto the grass, dismounts, kicks the baby, and begins making out with the man's wife. The kid on the swing jumps off, turns to face the camera, and speaks.",
-        "type": "say"
+        "type": "npc_action"
       },
       "bsm_75": {
         "_vine": {
           "x": 80,
           "y": 2480
         },
+        "anim": "reach",
         "next": "bsm_76",
-        "style": "narration",
-        "text": "Loser.",
-        "type": "say"
+        "npc_id": "npc_phil_mccracken",
+        "type": "staging"
       },
       "bsm_76": {
         "_vine": {
           "x": 300,
           "y": 2480
         },
+        "label": "CAM — 1 — SNAPS_BACK to Neil McManistan",
         "next": "bsm_77",
-        "style": "narration",
-        "text": "The whole family piles onto the Harley and rides away without a backward glance. The man sinks to his knees. He begins to weep.",
-        "type": "say"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_77": {
         "_vine": {
@@ -2240,8 +2717,8 @@
           "y": 2480
         },
         "next": "bsm_78",
-        "style": "narration",
-        "text": "A figure approaches from the right: a large man in a foam rubber Salisbury steak costume. He sits beside the crying man and places an arm around him in silence.\r\n\r\nA second figure approaches from the left: a rectangular man in a chicken patty costume, carrying a glass of whiskey. He hands it over.\r\n\r\nA third figure lumbers in from the rear, shaped like a rib patty, boombox on one shoulder. Creed is playing. He reaches a thick slab-like arm forward and passes the crying man a lit joint.",
+        "style": "raw",
+        "text": "NEIL WE HAVE TO THANK THE SPONSORS SAY AND NOW A WORD FROM OUR SPONSORS!",
         "type": "say"
       },
       "bsm_78": {
@@ -2249,9 +2726,10 @@
           "x": 740,
           "y": 2480
         },
-        "event_type": "DISSOLVE",
         "next": "bsm_79",
-        "type": "event"
+        "style": "narration",
+        "text": "The producer shouts this at a volume that could be heard in the laundromat upstairs.",
+        "type": "say"
       },
       "bsm_79": {
         "_vine": {
@@ -2259,19 +2737,18 @@
           "y": 2480
         },
         "next": "bsm_80",
-        "style": "narration",
-        "text": "The man is back in his kitchen. He's cleaned up. Shaved. Wearing a pressed shirt. On the table before him sits a Hungry Man dinner tray, wall to wall meat. Not a vegetable in sight. He looks at it the way a man looks at his oldest friend.",
-        "type": "say"
+        "npc_id": "npc_neil_mcmanistan",
+        "type": "npc_anchor"
       },
       "bsm_8": {
         "_vine": {
           "x": 740,
           "y": 240
         },
+        "label": "CAM — 1 — PULL_BACK on Neil McManistan at the table",
         "next": "bsm_9",
-        "style": "narration",
-        "text": "The camera slowly pulls back. The host is wearing combat boots. He isn't wearing pants. These two facts are presented without comment.",
-        "type": "say"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_80": {
         "_vine": {
@@ -2279,8 +2756,8 @@
           "y": 2640
         },
         "next": "bsm_81",
-        "style": "narration",
-        "text": "It's just the meats.",
+        "style": "raw",
+        "text": "And now a word from our sponsors.",
         "type": "say"
       },
       "bsm_81": {
@@ -2288,19 +2765,18 @@
           "x": 300,
           "y": 2640
         },
+        "event_type": "COMMERCIAL_BREAK",
         "next": "bsm_82",
-        "style": "narration",
-        "text": "She can't control you anymore, king.",
-        "type": "say"
+        "type": "event"
       },
       "bsm_82": {
         "_vine": {
           "x": 520,
           "y": 2640
         },
-        "event_type": "RETURN_FROM_BREAK",
+        "graphic_id": "hungry_man_just_meats_logo",
         "next": "bsm_83",
-        "type": "event"
+        "type": "title_card"
       },
       "bsm_83": {
         "_vine": {
@@ -2308,48 +2784,48 @@
           "y": 2640
         },
         "next": "bsm_84",
-        "style": "narration",
-        "text": "The camera fades back to the basement. Neil is at the table. There are three more cigarette butts in the ashtray than there were before the break. He doesn't acknowledge this. The pendulum bulb has slowed to a gentle sway.",
-        "type": "say"
+        "song": "just_meats_jingle",
+        "text": "",
+        "type": "music"
       },
       "bsm_84": {
         "_vine": {
           "x": 960,
           "y": 2640
         },
-        "label": "CAM — 1 — MEDIUM on Neil McManistan",
         "next": "bsm_85",
-        "type": "camera_cut",
-        "zone_id": "zone_studio_1782953094650"
+        "style": "narration",
+        "text": "The basement drops away. We cut to a commercial. A sad man sits alone at a kitchen table, staring at a wall.",
+        "type": "say"
       },
       "bsm_85": {
         "_vine": {
           "x": 80,
           "y": 2800
         },
+        "label": "CAM — 4 — CLOSEUP on the sad man",
         "next": "bsm_86",
-        "style": "raw",
-        "text": "Where was I...",
-        "type": "say"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_86": {
         "_vine": {
           "x": 300,
           "y": 2800
         },
+        "event_type": "DISSOLVE",
         "next": "bsm_87",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "type": "event"
       },
       "bsm_87": {
         "_vine": {
           "x": 520,
           "y": 2800
         },
+        "label": "CAM — 4 — WIDE dream sequence, sunlit park",
         "next": "bsm_88",
-        "style": "raw",
-        "text": "Maybe we should move on.",
-        "type": "say"
+        "type": "camera_cut",
+        "zone_id": ""
       },
       "bsm_88": {
         "_vine": {
@@ -2357,17 +2833,18 @@
           "y": 2800
         },
         "next": "bsm_89",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "A dream blooms into colour. The man pushes his child on a playground swing. Nearby, his partner holds a new baby and smiles at him: warm, full, genuine. This is everything. This is his whole life.",
+        "type": "say"
       },
       "bsm_89": {
         "_vine": {
           "x": 960,
           "y": 2800
         },
-        "next": "stg_10",
-        "style": "raw",
-        "text": "MAYBE YOU SHOULD MOVE ON!",
+        "next": "bsm_90",
+        "style": "narration",
+        "text": "A thundercrack. A man on a Harley-Davidson roars up onto the grass, dismounts, kicks the baby, and begins making out with the man's wife. The kid on the swing jumps off, turns to face the camera, and speaks.",
         "type": "say"
       },
       "bsm_9": {
@@ -2375,9 +2852,9 @@
           "x": 960,
           "y": 240
         },
-        "next": "stg_0",
-        "style": "raw",
-        "text": "you're not gonna believe this shit!",
+        "next": "bsm_10",
+        "style": "narration",
+        "text": "The camera slowly pulls back. The host is wearing combat boots. He is not wearing pants. These two facts are presented without comment.",
         "type": "say"
       },
       "bsm_90": {
@@ -2386,8 +2863,9 @@
           "y": 2960
         },
         "next": "bsm_91",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "Loser.",
+        "type": "say"
       },
       "bsm_91": {
         "_vine": {
@@ -2395,8 +2873,8 @@
           "y": 2960
         },
         "next": "bsm_92",
-        "style": "raw",
-        "text": "You know that's not what I meant. Let's get to the top 10.",
+        "style": "narration",
+        "text": "The whole family piles onto the Harley and rides away without a backward glance. The man sinks to his knees. He begins to weep.",
         "type": "say"
       },
       "bsm_92": {
@@ -2405,18 +2883,18 @@
           "y": 2960
         },
         "next": "bsm_93",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "A figure approaches from the right: a large man in a foam rubber Salisbury steak costume. He sits beside the crying man and places an arm around him in silence.\n\nA second figure approaches from the left: a rectangular man in a chicken patty costume, carrying a glass of whiskey. He hands it over.\n\nA third figure lumbers in from the rear, shaped like a rib patty, boombox on one shoulder. Creed is playing. He reaches a thick slab-like arm forward and passes the crying man a lit joint.",
+        "type": "say"
       },
       "bsm_93": {
         "_vine": {
           "x": 740,
           "y": 2960
         },
+        "event_type": "DISSOLVE",
         "next": "bsm_94",
-        "style": "raw",
-        "text": "OK here's my top ten conspiracy theories of the week, as always I'll be fielding calls but only at the end of the programme please, I know our phone lines are already lighting up, our operators are standing by...",
-        "type": "say"
+        "type": "event"
       },
       "bsm_94": {
         "_vine": {
@@ -2424,8 +2902,9 @@
           "y": 2960
         },
         "next": "bsm_95",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "The man is back in his kitchen. He is cleaned up. Shaved. Wearing a pressed shirt. On the table before him sits a Hungry Man dinner tray, wall to wall meat. Not a vegetable in sight. He looks at it the way a man looks at his oldest friend.",
+        "type": "say"
       },
       "bsm_95": {
         "_vine": {
@@ -2433,8 +2912,8 @@
           "y": 3120
         },
         "next": "bsm_96",
-        "style": "raw",
-        "text": "No one calls this show. This phone isn't even that type of phone. It's a payphone. You have a basement payphone. I didn't even think that was possible.",
+        "style": "narration",
+        "text": "It's just the meats.",
         "type": "say"
       },
       "bsm_96": {
@@ -2443,18 +2922,18 @@
           "y": 3120
         },
         "next": "bsm_97",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "She can't control you anymore, king.",
+        "type": "say"
       },
       "bsm_97": {
         "_vine": {
           "x": 520,
           "y": 3120
         },
-        "next": "stg_11",
-        "style": "raw",
-        "text": "She fuckin took everything man...",
-        "type": "say"
+        "event_type": "RETURN_FROM_BREAK",
+        "next": "bsm_98",
+        "type": "event"
       },
       "bsm_98": {
         "_vine": {
@@ -2462,308 +2941,19 @@
           "y": 3120
         },
         "next": "bsm_99",
-        "npc_id": "npc_captain_nguyen",
-        "type": "npc_anchor"
+        "style": "narration",
+        "text": "The camera fades back to the basement. Neil is at the table. There are three more cigarette butts in the ashtray than there were before the break. He does not acknowledge this. The pendulum bulb has slowed to a gentle sway.",
+        "type": "say"
       },
       "bsm_99": {
         "_vine": {
           "x": 960,
           "y": 3120
         },
+        "label": "CAM — 1 — MEDIUM on Neil McManistan",
         "next": "bsm_100",
-        "style": "raw",
-        "text": "Let's try and move on.",
-        "type": "say"
-      },
-      "stg_0": {
-        "_vine": {
-          "x": 960,
-          "y": 280
-        },
-        "mood": "determined",
-        "next": "bsm_10",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_1": {
-        "_vine": {
-          "x": 740,
-          "y": 600
-        },
-        "mood": "skeptical",
-        "next": "bsm_19",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_10": {
-        "_vine": {
-          "x": 960,
-          "y": 2840
-        },
-        "mood": "angry",
-        "next": "bsm_90",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_11": {
-        "_vine": {
-          "x": 520,
-          "y": 3160
-        },
-        "mood": "sad",
-        "next": "bsm_98",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_12": {
-        "_vine": {
-          "x": 740,
-          "y": 3480
-        },
-        "mood": "shocked",
-        "next": "bsm_109",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_13": {
-        "_vine": {
-          "x": 300,
-          "y": 3640
-        },
-        "mood": "bored",
-        "next": "bsm_112",
-        "npc_id": "npc_phil_mccracken",
-        "type": "staging"
-      },
-      "stg_14": {
-        "_vine": {
-          "x": 520,
-          "y": 3800
-        },
-        "mood": "angry",
-        "next": "bsm_118",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_15": {
-        "_vine": {
-          "x": 300,
-          "y": 4120
-        },
-        "mood": "smug",
-        "next": "bsm_127",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_16": {
-        "_vine": {
-          "x": 740,
-          "y": 4600
-        },
-        "mood": "shocked",
-        "next": "bsm_144",
-        "npc_id": "npc_captain_nguyen",
-        "type": "staging"
-      },
-      "stg_17": {
-        "_vine": {
-          "x": 520,
-          "y": 5240
-        },
-        "mood": "angry",
-        "next": "bsm_163",
-        "npc_id": "npc_captain_nguyen",
-        "type": "staging"
-      },
-      "stg_18": {
-        "_vine": {
-          "x": 960,
-          "y": 5240
-        },
-        "mood": "stern",
-        "next": "bsm_165",
-        "npc_id": "npc_phil_mccracken",
-        "type": "staging"
-      },
-      "stg_19": {
-        "_vine": {
-          "x": 740,
-          "y": 5400
-        },
-        "mood": "sad",
-        "next": "bsm_169",
-        "npc_id": "npc_captain_nguyen",
-        "type": "staging"
-      },
-      "stg_2": {
-        "_vine": {
-          "x": 80,
-          "y": 760
-        },
-        "mood": "annoyed",
-        "next": "bsm_21",
-        "npc_id": "npc_captain_nguyen",
-        "type": "staging"
-      },
-      "stg_20": {
-        "_vine": {
-          "x": 80,
-          "y": 5880
-        },
-        "mood": "confused",
-        "next": "bsm_181",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_21": {
-        "_vine": {
-          "x": 300,
-          "y": 6200
-        },
-        "mood": "sad",
-        "next": "bsm_192",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_22": {
-        "_vine": {
-          "x": 740,
-          "y": 6680
-        },
-        "mood": "shocked",
-        "next": "bsm_209",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_23": {
-        "_vine": {
-          "x": 960,
-          "y": 6840
-        },
-        "mood": "angry",
-        "next": "bsm_215",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_24": {
-        "_vine": {
-          "x": 300,
-          "y": 7000
-        },
-        "mood": "smirking",
-        "next": "bsm_217",
-        "npc_id": "npc_captain_nguyen",
-        "type": "staging"
-      },
-      "stg_25": {
-        "_vine": {
-          "x": 740,
-          "y": 7480
-        },
-        "mood": "tired",
-        "next": "bsm_234",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_26": {
-        "_vine": {
-          "x": 960,
-          "y": 7640
-        },
-        "mood": "angry",
-        "next": "bsm_240",
-        "npc_id": "npc_phil_mccracken",
-        "type": "staging"
-      },
-      "stg_27": {
-        "_vine": {
-          "x": 960,
-          "y": 7960
-        },
-        "mood": "sad",
-        "next": "stg_28",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_28": {
-        "_vine": {
-          "x": 960,
-          "y": 8000
-        },
-        "anim": "sigh",
-        "next": "bsm_250",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_3": {
-        "_vine": {
-          "x": 520,
-          "y": 760
-        },
-        "mood": "bored",
-        "next": "stg_4",
-        "npc_id": "npc_phil_mccracken",
-        "type": "staging"
-      },
-      "stg_4": {
-        "_vine": {
-          "x": 520,
-          "y": 800
-        },
-        "anim": "write",
-        "next": "bsm_23",
-        "npc_id": "npc_phil_mccracken",
-        "type": "staging"
-      },
-      "stg_5": {
-        "_vine": {
-          "x": 80,
-          "y": 920
-        },
-        "mood": "angry",
-        "next": "bsm_26",
-        "npc_id": "npc_captain_nguyen",
-        "type": "staging"
-      },
-      "stg_6": {
-        "_vine": {
-          "x": 520,
-          "y": 1240
-        },
-        "mood": "angry",
-        "next": "bsm_38",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_7": {
-        "_vine": {
-          "x": 960,
-          "y": 1400
-        },
-        "anim": "holdup",
-        "next": "bsm_45",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
-      },
-      "stg_8": {
-        "_vine": {
-          "x": 520,
-          "y": 1720
-        },
-        "mood": "annoyed",
-        "next": "bsm_53",
-        "npc_id": "npc_captain_nguyen",
-        "type": "staging"
-      },
-      "stg_9": {
-        "_vine": {
-          "x": 960,
-          "y": 1720
-        },
-        "mood": "happy",
-        "next": "bsm_55",
-        "npc_id": "npc_neil_mcmanistan",
-        "type": "staging"
+        "type": "camera_cut",
+        "zone_id": ""
       }
     }
   },
@@ -2780,52 +2970,51 @@
   "loop": 0,
   "message_interval": 5,
   "messages": [
-    "Cut to Neil's basement. \r\n\r\nThe screen holds black. In the deep background, footsteps approach slowly through darkness. A faint reverb hangs in the air: the acoustic signature of a basement. Above it, muffled but unmistakable, the din of a bustling Vietnamese laundromat drifts down through the ceiling.",
+    "Cut to Neil's basement. \n\nThe screen holds black. In the deep background, footsteps approach slowly through darkness. A faint reverb hangs in the air: the acoustic signature of a basement. Above it, muffled but unmistakable, the din of a bustling Vietnamese laundromat drifts down through the ceiling.",
     "FUCK!",
     "A bare lightbulb swings into frame on its pull-string. It flickers on, casting a slow pendulum of amber light across a dishevelled man in a dirty wife-beater seated at a table. In front of him sits a microphone from the 1930s.",
-    "The camera slowly pulls back. The host is wearing combat boots. He isn't wearing pants. These two facts are presented without comment.",
+    "The camera slowly pulls back. The host is wearing combat boots. He is not wearing pants. These two facts are presented without comment.",
     "you're not gonna believe this shit!",
-    "The basement dissolves to a sprawling conspiracy web: cork board, yarn, thumbtacks. Charlie Kirk is connected to Benito Mussolini by a red string. Both are connected to a laminated photograph of a lizard. Scattered across the map: celebrities, geopolitical figures, and anti-Zionist imagery of considerable ambition. It's the work of a very troubled and extremely productive man.",
+    "The basement dissolves to a sprawling conspiracy web: cork board, yarn, thumbtacks. Charlie Kirk is connected to Benito Mussolini by a red string. Both are connected to a laminated photograph of a lizard. Scattered across the map: celebrities, geopolitical figures, and anti-Zionist imagery of considerable ambition. It is the work of a very troubled and extremely productive man.",
     "The scene snaps into a hard spin cut, synchronized to the wet, gurgling crescendo of a bong reaching its full percolation. We slam back to the basement.",
     "They must think that I'm retarded. You'd have to be retarded not to put this together, and as sure as Barb took the kids the Jews will get me for this.",
-    "Jesus christ Neil we talked about this shit man you're gonna get us kicked off public access we need this man.",
-    "That's the second time in four minutes. I'm writing them down.",
-    "The voice comes from behind Camera 2, flat and unhurried, from a man who hasn't looked up. There's a clipboard. There has always been a clipboard.",
+    "Neil, we talked about this. You're going to get us kicked off public access, and we need this slot. That is the second time in four minutes. I am writing them down.",
+    "The voice comes from behind Camera 2, flat and unhurried, from a man who has not looked up. There is a clipboard. There has always been a clipboard.",
     "Im sorry, I'm sorry where was I. I'll tell you where I was, I was at the grocery store and they had a coupon, Tim Horton's iced coffee syrup, save 2 dollars. And you know how I feel about Singh Hortons...",
     "CUT!",
     "A beep sounds. Neil nods at the camera. The show resumes.",
     "these fuckin grocery barons are sucking us dry! I had this coupon, and lo and behold, ill give it a go, why not save a few bucks. Regular price 8 bucks, brought it down to 6 with the coupon, but i price matched it down to 6 so the coupon made it 4....",
     "What the fuck are you talking about and get to the point!",
-    "Captain Nguyen delivers this in a frantic whisper from somewhere just off-camera. It isn't a quiet whisper.",
-    "Anyways I went back into the place for some vittles a week later, no 2 dollar off coupons, but the same bottle of syrup was now 2 dollars cheaper now that there were no coupons. Those greedy pricks they must think that we're SAPS!",
+    "The producer delivers this in a frantic whisper from somewhere just off-camera. It is not a quiet whisper.",
+    "Anyways I went back into the place for some vittles a week later, no 2 dollar off coupons, but the same bottle of syrup was now 2 dollars cheaper now that there were no coupons. Those greedy pricks they must think that we are SAPS!",
     "Don't even get me started on that shithole hortons, its harder than Chinese calculus trying to get a jesus coffee in there, they gotta get some teenage girls in there, not like that, not at all, never...",
     "Jesus christ man you can't keep saying that shit.",
     "Pause, no diddy, respectfully.",
     "THATS NOT HELPING!",
     "And now a word from our sponsor:",
-    "The camera drifts wide to catch the far corner of the basement. Perched on a barstool, just at the edge of the visible set, is Captain Nguyen. He's holding a small brown paper bag. He has been there the entire time.",
+    "The camera drifts wide to catch the far corner of the basement. Perched on a barstool, just at the edge of the visible set, is Captain Nguyen. He is holding a small brown paper bag. He has been there the entire time.",
     "Neil. Neil. That's ME. I've been sat here the whole goddamn show.",
     "Thats fuckin, nguyen, man, hey nguyen say hi.",
     "[Extended Vietnamese at considerable volume, followed by a long and deliberate nod.]",
     "Im gonna be this guys sponsor im bringing him on the crew we can hire him for half wage do you believe this guy is from fuckin 'Nam hey nguyen tell this guy you're from 'nam!",
     "NEIL WE HAVE TO THANK THE SPONSORS SAY AND NOW A WORD FROM OUR SPONSORS!",
-    "Captain Nguyen shouts this at a volume that could be heard in the laundromat upstairs.",
+    "The producer shouts this at a volume that could be heard in the laundromat upstairs.",
     "And now a word from our sponsors.",
     "The basement drops away. We cut to a commercial. A sad man sits alone at a kitchen table, staring at a wall.",
     "A dream blooms into colour. The man pushes his child on a playground swing. Nearby, his partner holds a new baby and smiles at him: warm, full, genuine. This is everything. This is his whole life.",
     "A thundercrack. A man on a Harley-Davidson roars up onto the grass, dismounts, kicks the baby, and begins making out with the man's wife. The kid on the swing jumps off, turns to face the camera, and speaks.",
     "Loser.",
     "The whole family piles onto the Harley and rides away without a backward glance. The man sinks to his knees. He begins to weep.",
-    "A figure approaches from the right: a large man in a foam rubber Salisbury steak costume. He sits beside the crying man and places an arm around him in silence.\r\n\r\nA second figure approaches from the left: a rectangular man in a chicken patty costume, carrying a glass of whiskey. He hands it over.\r\n\r\nA third figure lumbers in from the rear, shaped like a rib patty, boombox on one shoulder. Creed is playing. He reaches a thick slab-like arm forward and passes the crying man a lit joint.",
-    "The man is back in his kitchen. He's cleaned up. Shaved. Wearing a pressed shirt. On the table before him sits a Hungry Man dinner tray, wall to wall meat. Not a vegetable in sight. He looks at it the way a man looks at his oldest friend.",
+    "A figure approaches from the right: a large man in a foam rubber Salisbury steak costume. He sits beside the crying man and places an arm around him in silence.\n\nA second figure approaches from the left: a rectangular man in a chicken patty costume, carrying a glass of whiskey. He hands it over.\n\nA third figure lumbers in from the rear, shaped like a rib patty, boombox on one shoulder. Creed is playing. He reaches a thick slab-like arm forward and passes the crying man a lit joint.",
+    "The man is back in his kitchen. He is cleaned up. Shaved. Wearing a pressed shirt. On the table before him sits a Hungry Man dinner tray, wall to wall meat. Not a vegetable in sight. He looks at it the way a man looks at his oldest friend.",
     "It's just the meats.",
     "She can't control you anymore, king.",
-    "The camera fades back to the basement. Neil is at the table. There are three more cigarette butts in the ashtray than there were before the break. He doesn't acknowledge this. The pendulum bulb has slowed to a gentle sway.",
+    "The camera fades back to the basement. Neil is at the table. There are three more cigarette butts in the ashtray than there were before the break. He does not acknowledge this. The pendulum bulb has slowed to a gentle sway.",
     "Where was I...",
     "Maybe we should move on.",
     "MAYBE YOU SHOULD MOVE ON!",
     "You know that's not what I meant. Let's get to the top 10.",
-    "OK here's my top ten conspiracy theories of the week, as always I'll be fielding calls but only at the end of the programme please, I know our phone lines are already lighting up, our operators are standing by...",
+    "OK here's my top ten conspiracy theories of the week, as always I will be fielding calls but only at the end of the programme please, I know our phone lines are already lighting up, our operators are standing by...",
     "No one calls this show. This phone isn't even that type of phone. It's a payphone. You have a basement payphone. I didn't even think that was possible.",
     "She fuckin took everything man...",
     "Let's try and move on.",
@@ -2833,7 +3022,7 @@
     "For christ sake.",
     "Just put the fuckin number up man, put up my number so my fans can call in.",
     "1-800-273-8255 ←── NEIL'S HOTLINE · OPERATORS STANDING BY ←── 1-800-273-8255 ←── CENTAUR SHREDS ON ←── DON'T LET HER WIN, BROTHER! · HULK HOGAN ←── CALL NOW ←── 1-800-273-8255 ←── NEIL'S HOTLINE ←──",
-    "The number crawls across the bottom of the screen. It's the suicide hotline. It's being towed by a centaur playing electric guitar. Behind the centaur, a graphic element features Hulk Hogan pointing directly at the audience with one finger. He appears to be saying something encouraging.",
+    "The number crawls across the bottom of the screen. It is the suicide hotline. It is being towed by a centaur playing electric guitar. Behind the centaur, a graphic element features Hulk Hogan pointing directly at the audience with one finger. He appears to be saying something encouraging.",
     "WHAT THE FUCK WAS THAT MAN?! WAS THAT THE SUICIDE HOTLINE NUMBER?!",
     "And why was Hulk Hogan involved?",
     "The Hulkster was your idea.",
@@ -2863,16 +3052,16 @@
     "THAT'S ENOUGH! I'VE HAD ENOUGH! I'M PULLING THE PLUG...",
     "You can't pull the plug, Nguyen. You're not on the paperwork.",
     "The basement gets noticeably quieter. Somewhere upstairs a dryer finishes its cycle and buzzes.",
-    "You're not crew. You're not staff. You're not insured, you're not on a contract, and that root isn't a cleared product. I have carried it on my licence for nineteen weeks.",
+    "You're not crew. You're not staff. You're not insured, you're not on a contract, and that root is not a cleared product. I have carried it on my licence for nineteen weeks.",
     "...man, this is my HOUSE.",
     "He says it the way you would say it in your own house, which is to say without emphasis, and gestures around the room with the paper bag.",
     "It's a set, Nguyen.",
     "It's my basement. That's my ceiling. You can hear the machines.",
     "It's a sound cue. We recorded it in your old street because Neil said it wouldn't be right without it.",
-    "Nobody says anything for a moment. Somewhere above the ceiling that isn't a ceiling, the laundromat that isn't a laundromat finishes a cycle exactly on time.",
+    "Nobody says anything for a moment. Somewhere above the ceiling that is not a ceiling, the laundromat that is not a laundromat finishes a cycle exactly on time.",
     "...he slept on my couch for a year, man.",
     "He did. And you have been on that stool ever since, and one of those is a kindness and the other one is a job.",
-    "It's said without cruelty, which is somehow worse, and at the volume of somebody reading a time.",
+    "It is said without cruelty, which is somehow worse, and at the volume of somebody reading a time.",
     "Hey. Hey hey hey. Nguyen's on the crew, I put him on the crew, I said that on air...",
     "You said it on air. That's not the same as it being true, and one of us has to be the one who knows the difference.",
     "Neil. I'll be upstairs.",
@@ -2882,13 +3071,13 @@
     "She took everything. I'm living off tinned beans here. Let a man eat.",
     "The camera hits the floor and settles at a forty-five-degree angle. The image holds there. In the background, the argument continues to dissolve into ambient noise.",
     "Cut to exterior. California. The sun is aggressively bright. A convertible sports car rolls up a coastal road to the sound of smooth jazz.",
-    "The camera pans to the beach. An attractive woman and her handsome personal trainer are doing Pilates together. They're very in sync. They're having a genuinely lovely time.",
-    "A man in a crisp linen suit steps into frame. He has the easy confidence of someone who has never paid his own parking tickets.",
+    "The camera pans to the beach. An attractive woman and her handsome personal trainer are doing Pilates together. They are very in sync. They are having a genuinely lovely time.",
+    "A man in a crisp linen suit steps into frame. He has the easy confidence of someone who has never once paid his own parking tickets.",
     "Do you ever wonder what your life could be, if this guy wasn't holding you back?",
     "The footage cuts abruptly to grainy home video: a man in a wife-beater and dirty underpants, cracking a beer and lighting a cigarette while a baby plays with a fork near a wall socket.",
     "WTF IS THAT ME?!",
     "The ad continues, undeterred.",
-    "The lawyer steps back into frame. He's now dressed as a mohel. He adjusts his equipment.",
+    "The lawyer steps back into frame. He is now dressed as a mohel. He adjusts his equipment.",
     "Let's bris this schmuck. Now cheaper, with our ten percent off circumcision discount! Spouses of gentiles now save ten percent!",
     "YOU LET THEM RUN AN AD FOR MY EX WIFE'S JEW LAWYER?!",
     "He pays good money...",
@@ -2898,11 +3087,11 @@
     "I'm muting your microphone.",
     "Neil's protests continue at length, reduced by the muted mic to a distant, indistinct hum. The ad presses on without him.",
     "The lawyer returns, now dressed as a Hasid. He squares up to the camera with evident satisfaction. He begins to recite his contact information at a measured pace. Then his eyes go wide. His hands come together, slowly, fingers interlacing.",
-    "For all your divorce needs, come to Jerry Rosenberg Family Law, where we'll make him pay. And make him pay for me too!",
+    "For all your divorce needs, come to Jerry Rosenberg Family Law, where we will make him pay. And make him pay for me too!",
     "From somewhere behind the muted microphone, Neil can be observed commenting at some volume. The exact words are inaudible. The feeling is clear.",
     "The camera, which has been lying on the floor of the basement at a forty-five-degree angle for the duration of the break, is picked up by an unseen hand and levelled. It finds Neil already mid-sentence, microphone apparently reinstated.",
     "Who makes an ad like that? That's like three antisemitic self-burns in a row. He looks like Jude Süss up there. This is egregious! I'm too riled up to continue. Nguyen, roll the credits!",
-    "The camera holds on the barstool, on which there's a paper bag and no Nguyen.",
+    "The camera holds on the barstool, on which there is a paper bag and no Nguyen.",
     "Rolling them.",
     "DIVORCE WINNER?!",
     "Oh fuck off!",
@@ -2911,7 +3100,7 @@
     "I did say that. I did say that and I have thought about it every day since.",
     "Real mature. Real mature. She was right to leave you.",
     "... fair observation...",
-    "Join us next week when we're joined by our special guest, my wife's personal trainer, where we'll fight a grudge match to the death!"
+    "Join us next week when we are joined by our special guest, my wife's personal trainer, where we will fight a grudge match to the death!"
   ],
   "morning_pools": null,
   "name": "You're Not Gonna Believe This Shit With Neil McManistan",
@@ -2922,6 +3111,6 @@
   "sports_pools": null,
   "tags": [],
   "talkshow_pools": null,
-  "updated_at": "1784637396",
+  "updated_at": "1796758289",
   "weather_pools": null
 }

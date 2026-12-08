@@ -46,7 +46,7 @@
 import { query } from '../../server/models/db.js';
 import { world, getZone, getLivePlayer, propsOf, getMinimapData } from '../../server/engine/world.js';
 import { registerAction, dispatchAction } from '../../server/engine/actions.js';
-import { registerMoveGate } from '../../server/engine/movement-gates.js';
+import { registerMoveGate, runMoveGates } from '../../server/engine/movement-gates.js';
 import { gatherHookSync } from '../../server/engine/plugins.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { schedule } from '../../server/engine/scheduler.js';
@@ -446,6 +446,16 @@ schedule('1s', () => swimTick().catch(e => console.error('[swimming] tick error:
 // A vessel that wants its deck defended should defend it with something a swimmer
 // can see coming.
 const isVesselZone = (zone) => !!zone?.flags?.vessel;
+// A SWIM PLATFORM. A room of a vessel (her aft deck) with `flags.swim_off` goes over the side as her open deck does,
+// into the water under the vessel its `world_exit_zone` names. Back from the water, a vessel with `flags.swim_ladder`
+// (a zone id) is climbed by that ladder into that room, through the move gates as a walk would be, so whatever keeps
+// her rooms (a guest list) still holds; refused, you go up her side onto the open deck as before.
+function swimVesselOf(zone) {
+  if (isVesselZone(zone)) return zone;
+  if (!zone?.flags?.swim_off) return null;
+  const v = getZone(zone.flags.world_exit_zone);
+  return isVesselZone(v) ? v : null;
+}
 
 // A vessel OCCUPIES her tile — the water zone sharing those coordinates is underneath
 // her hull, and nobody swims through a boat. So her own tile is closed (the move gate
@@ -543,6 +553,14 @@ registerAction({
     const vessel = vesselNear(here);
     if (!vessel) return null;                           // nothing alongside — caller falls through
     const bc = context?.broadcast;
+    // her swim ladder, if she has one and its room will have you: a ladder is no effort to speak of
+    const ladderTo = vessel.flags?.swim_ladder ? getZone(vessel.flags.swim_ladder) : null;
+    if (ladderTo && !(await runMoveGates({ player: actor, from: here, to: ladderTo, dir: 'up' }))) {
+      drainStamina(actor, 1);
+      bc?.(here.id, { type: 'zone_event', message: `${actor.handle} swims round to the ${vessel.name}'s stern and climbs out up the swim ladder.` }, actor.id);
+      bc?.(ladderTo.id, { type: 'zone_event', message: `${actor.handle} climbs up the swim ladder, dripping.` }, actor.id);
+      return moveTo(actor, ladderTo.id, bc, sys('You swim round to her stern, get a hand on the swim ladder and climb out onto the deck, streaming water.'));
+    }
     // Hauling your own bodyweight over a hull is the one place the Swimming skill is
     // asked for a single hard effort rather than a per-stroke toll — and it's an easy
     // one unless you swam here on fumes. Failing costs the stamina and leaves you
@@ -570,15 +588,29 @@ registerAction({
   type: 'VESSEL_DISEMBARK',
   handler: async ({ actor, context }) => {
     const here = getZone(actor.current_zone);
-    if (!isVesselZone(here)) return null;               // not on a deck — caller falls through
-    const water = waterUnder(here);
+    const vessel = swimVesselOf(here);
+    if (!vessel) return null;                           // not on a deck: the caller falls through
+    const water = waterUnder(vessel);
     if (!water) return { type: 'emote', message: 'There\'s no water alongside to go over the side into.' };
-    const bc = context?.broadcast;
-    bc?.(here.id, { type: 'zone_event', message: `${actor.handle} goes over the side into the water.` }, actor.id);
-    bc?.(water.id, { type: 'zone_event', message: 'Someone comes over the side of the boat and hits the water.' }, actor.id);
-    return moveTo(actor, water.id, bc, sys('You swing your legs over the rail and drop into the water.'));
+    const bc = context?.broadcast, platform = here !== vessel;
+    bc?.(here.id, { type: 'zone_event', message: platform ? `${actor.handle} walks off the end of the deck and dives in.` : `${actor.handle} goes over the side into the water.` }, actor.id);
+    bc?.(water.id, { type: 'zone_event', message: `Someone comes off the ${vessel.name} and hits the water.` }, actor.id);
+    const back = vessel.flags?.swim_ladder ? ' <b>embark</b> takes you back up the swim ladder.' : ' <b>embark</b> climbs back aboard.';
+    return moveTo(actor, water.id, bc, sys((platform ? 'You walk to the end of the deck and dive in. The water closes over you, then you come up blowing.' : 'You swing your legs over the rail and drop into the water.') + back));
   },
 });
+
+// `swim`: what a player types to go in off a deck. In the water beside a vessel it says how to get back.
+async function cmdSwim(args, raw, player, broadcast) {
+  const here = getZone(player.current_zone);
+  if (swimVesselOf(here)) return dispatchAction({ type: 'VESSEL_DISEMBARK', actor: player, params: {}, context: { broadcast } });
+  if (isSwimZone(here)) {
+    const v = vesselNear(here);
+    return { type: 'emote', message: v ? `You're already in. The ${v.name} is right there: <b>embark</b> to climb back aboard.` : "You're already in the water. Pick a direction and swim." };
+  }
+  return { type: 'emote', message: "There's no water here to swim in. Walk into it, or go in off a boat's deck." };
+}
+export const commands = { swim: cmdSwim };
 
 export const _test = { isSwimZone, isUnderwater, hasBoatItem, hasRebreather, strokeCost, treadCost, isVesselZone, vesselAt, vesselNear, waterUnder, invalidateVesselIndex, syncSwimmer, dropSwimmer, swimmers, swimTick, BASE_STROKE, MIN_STROKE, DIVE_EXTRA, TREAD_BASE };
 

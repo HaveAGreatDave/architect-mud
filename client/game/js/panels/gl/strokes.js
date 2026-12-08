@@ -59,6 +59,7 @@ uniform vec2 uViewport;
 uniform vec2 uAB;
 uniform float uPull;
 uniform float uTime;
+out vec3 vWorld;
 out float vSide;
 out float vFeather;
 out vec3 vColor;
@@ -109,6 +110,7 @@ void main() {
   float fp = max(0.02, clip.w - uPull);
   clip.z = (uAB.x + uAB.y / fp) * clip.w;
   gl_Position = clip;
+  vWorld = mix(aA, aB, aParam.y);
   vSide = aParam.x;
   vFeather = aStyle.z;
   vColor = aColor;
@@ -131,8 +133,19 @@ in float vSide;
 in float vFeather;
 in vec3 vColor;
 in float vAlpha;
+in vec3 vWorld;
+// The storey cut out of the building you're inside (gl/context.js uCutA, freelook-view.js insideCut). The facade
+// leaves it out and so must its wires, or a vat's bands and pipes show through the room's walls.
+uniform vec4 uCutA;
+uniform vec4 uCutB;
+uniform vec3 uCutTile;
 out vec4 outColor;
 void main() {
+  if (uCutB.w > 0.5) {
+    vec2 q = vWorld.xy - uCutA.xy, t = abs(vWorld.xy - uCutTile.xy);
+    float s = sin(uCutA.z), c = cos(uCutA.z), u = c * q.x + s * q.y, v = c * q.y - s * q.x;
+    if (abs(u) < uCutA.w && v < uCutB.x && vWorld.z > uCutB.y && vWorld.z < uCutB.z && t.x < uCutTile.z && t.y < uCutTile.z) discard;
+  }
   // 'feather' is 0 for a hard line and 1 for a halo. A canvas stroke is antialiased across its own
   // edge and a shadowBlur halo falls off across its whole width, and one number covers both.
   // (Single quotes, never backticks: this comment is inside a template literal.)
@@ -171,6 +184,9 @@ export function createStrokeLayer(gl) {
     ab: gl.getUniformLocation(prog, 'uAB'),
     pull: gl.getUniformLocation(prog, 'uPull'),
     time: gl.getUniformLocation(prog, 'uTime'),
+    cutA: gl.getUniformLocation(prog, 'uCutA'),
+    cutB: gl.getUniformLocation(prog, 'uCutB'),
+    cutTile: gl.getUniformLocation(prog, 'uCutTile'),
     eye: gl.getUniformLocation(prog, 'uEye'),
     pullA: gl.getAttribLocation(prog, 'aPull'),
     world: gl.getAttribLocation(prog, 'aWorld'),
@@ -275,7 +291,7 @@ export function createStrokeLayer(gl) {
   // `W`/`H` are the CANVAS in device pixels, because the width arrives already scaled by the
   // frame's dpr; `cssH` is the CAMERA's own frame height, which is what the matrix is built from.
   // Same two-heights trap as the sprites.
-  function draw(cam, W, H, cssH) {
+  function draw(cam, W, H, cssH, cut = null) {
     const rL = arenaLit.runs, rC = arenaCore.runs, rH = arenaHalo.runs;
     if (!count && !rL.length && !rC.length && !rH.length) return 0;
     const runs = (arena, rs) => { if (!rs.length) return; gl.bindVertexArray(arena.vao); for (const [a, n] of rs) gl.drawArrays(gl.TRIANGLES, a, n); gl.bindVertexArray(vao); };
@@ -287,6 +303,9 @@ export function createStrokeLayer(gl) {
     gl.uniform2f(loc.ab, zr[0], zr[1]);
     gl.uniform1f(loc.pull, WIRE_PULL);
     gl.uniform1f(loc.time, (performance.now() / 1000) % 3600);
+    gl.uniform4f(loc.cutA, cut ? cut.x : 0, cut ? cut.y : 0, cut ? cut.rad : 0, cut ? cut.half : 0);
+    gl.uniform4f(loc.cutB, cut ? cut.back : 0, cut ? cut.z0 : 0, cut ? cut.z1 : 0, cut ? 1 : 0);
+    gl.uniform3f(loc.cutTile, cut ? cut.tx : 0, cut ? cut.ty : 0, cut ? (cut.reach || 0.5) : 0.5);
     { const e = eyePos(cam); gl.uniform3f(loc.eye, e[0], e[1], e[2]); }
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);        // a wire is thinner than the depth buffer can express; it must not hide anything

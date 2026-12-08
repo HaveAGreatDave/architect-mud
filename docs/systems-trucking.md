@@ -1308,10 +1308,10 @@ one-way run never strands you but the return leg is a decision.
 
 ### The lift in the shed *(2026-11-11)*
 
-Every depot's shed has a Room Stage, and it's the shed you drive into on the street, and in its floor a lift
+Every depot's shed is a room walked in GLASS, and it's the shed you drive into on the street, and in its floor a lift
 down to the garage where the trucks are kept. `hoist <truck>` (or `callup`, the verb every depot shares; the
-counter's card has it as **Call it up**, and the Stage opens round you) brings one of yours up; `hoist down` sends it
-back; `drive <id>` from beside it seats you, as the counter's Deploy does. On the Stage the lift has a panel
+counter's card has it as **Call it up**, and the shed opens in GLASS round you) brings one of yours up; `hoist down` sends it
+back; `drive <id>` from beside it seats you, as the counter's Deploy does. In GLASS the lift has a panel
 (top right) with the same verbs, the truck comes up through the floor over nine seconds with beacons going,
 you walk round it once it's up, and **Climb into the …** comes up when you stand beside your own.
 
@@ -1323,7 +1323,7 @@ you walk round it once it's up, and **Climb into the …** comes up when you sta
 - **One truck at a time per shed.** Anyone in the shed sees it; only its owner can send it down or climb in.
 - **The Stage reads it through `room.vehicles`**, a sync gather, and is told of a change by
   `room.vehiclesChanged` (docs/server.md). The panel's list of your trucks is the hand the counter last
-  dealt you there (`noteHand`), so a hook on the Stage costs no query.
+  dealt you there (`noteHand`), so a hook in the room costs no query.
 - **The truck is GLASS's mesh** (`aircraftFaces('truck', …)` and `faceBaseRgb` with its paint), scaled to
   fit the lift's plate and drawn in the beasts batch ([room-hoist.js](../client/game/js/panels/room-hoist.js)). It
   stands nose to the roller door, and its footprint is pushed into the layout's `solid` so you walk round it.

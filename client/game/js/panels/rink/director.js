@@ -1972,7 +1972,7 @@ export function createDirector(W, opts = {}) {
           // spot it was to be taken from, flat out till then, or it's a man shooting the
           // length of the ice. A save or a miss the booth has already got to goes from over
           // the red line: a puck fetched out of his own corner got there too late for 75.)
-          const inRange = hyp(netX - sh.x, MID_Y - sh.y) < 75 || d < 14 || (kind !== 'goal' && !leg.stretch && left < 0 && (sh.x - RL / 2) * dir > 0);
+          const inRange = hyp(netX - sh.x, MID_Y - sh.y) < 75 || d < 14 || (kind !== 'goal' && kind !== 'blocked' && !leg.stretch && left < 0 && (sh.x - RL / 2) * dir > 0);
           if (has) sh.maxV = left <= 0 && !inRange ? 26 : clamp(d / Math.max(0.3, left), 6, 24);
           // in alone he's skating, not drifting: early, he holds his speed in, and close to the
           // net with time still to kill he cuts across the slot to wait the goalie out

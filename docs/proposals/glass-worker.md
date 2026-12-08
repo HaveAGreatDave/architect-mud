@@ -15,7 +15,7 @@ This is [sixty-fps.md](sixty-fps.md) step 7, "move the build to a worker". It's 
 - **The frame is the CPU's.** On `marrow-foot` (Lite, RTX 2070 SUPER) the GPU takes about 11 ms a frame at the median against 27 ms of CPU; no effect pass is over 3.2 ms of GPU (sixty-fps.md, "The effect passes on foot are not a lever").
 - **On foot, the frame is `paintWindshield`.** The street view's own work round it (the camera and every one-world tick) is 0.2 ms a frame (`__footPerf`). In the game the main thread was busy 89% of each 3 s sample, nearly all of it the street view's frame callback.
 - **The world build can't be lifted out on its own.** In windshield.js the sweep that builds the world also paints the 2-D canvas as it goes (glows, steam, lettering, the street furniture's ink), fills the GL sinks from inside drawing functions, and reads caches the same pass fills. Splitting "the maths" from "the drawing" means rewriting most of a 60,000-line file.
-- **The whole renderer already runs in a worker.** `room-outlook-worker.js` paints GLASS on its own thread for the view out of a room: windshield.js loads there against a small fake `document` whose canvases are OffscreenCanvases, paints a frame per `frame` message and posts back a bitmap. It has shipped since the outlook moved off the main thread.
+- **The whole renderer already runs in a worker.** `glass/outlook-worker.js` paints GLASS on its own thread for the view out of a room: windshield.js loads there against a small fake `document` whose canvases are OffscreenCanvases, paints a frame per `frame` message and posts back a bitmap. It has shipped since the outlook moved off the main thread.
 
 ## What a worker buys, and what it doesn't
 

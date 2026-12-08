@@ -284,7 +284,7 @@ The two bands, the line where the light steps and the hatching in full shadow re
 - **A shadow that's a value of the light**: about half of it, moved toward `HOUSE.shade`, darkest in a core just past the terminator and lifted again by the bounce (`comicShadeK`), with a thin rim lifting a silhouette in shadow.
 - **No line or hatching inside a figure.** The ink pass's outline stays; the inked atlas draws the faces.
 
-Where it is: `celKey` (gl/cel-figure.js), so the rink's men and heads; the park's players (gl/ballpark.js, per lamp bank in `celAdd`, the shadow after the loop); `roomLight` (gl/room-light.js), whose comic branch used to band the summed light and drew contour rings round the lamp across every wall; and the Room Stage's people (gl/figure-hd.js `comicTone`). `celInk` and the bands are still what the kitchen, the angler and the city use. The comic look's inked kit textures (step 3) are unchanged.
+Where it is: `celKey` (gl/cel-figure.js), so the rink's men and heads; the park's players (gl/ballpark.js, per lamp bank in `celAdd`, the shadow after the loop); `roomLight` (gl/room-light.js), whose comic branch used to band the summed light and drew contour rings round the lamp across every wall; and the rooms' people (gl/figure-hd.js `comicTone`). `celInk` and the bands are still what the kitchen, the angler and the city use. The comic look's inked kit textures (step 3) are unchanged.
 
 ## Coverage
 

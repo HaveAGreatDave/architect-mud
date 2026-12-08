@@ -27,6 +27,7 @@ import { drawCatStatue } from './cat-statue.js';
 import { drawSaloonDecor, dressCardTable, saloonCtx } from './room-saloon.js';
 import { drawHotelDecor, drawHotelForm, twinSconce } from './room-hotel.js';
 import { drawSquatDecor } from './room-squat.js';
+import { drawFutureDecor } from './room-future.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, MATTE, LEATHER } = MAT;
 // the codes gl/room.js reads for a light's own face, as room-mesh.js has them (GLOW, LAMP)
@@ -843,6 +844,8 @@ export function drawDecor(K, L, ctx) {
   drawHotelDecor(K, L, dc, ctx);
   // a room gone to seed: rubbish, magazines, damp, a leak and its bucket (gl/room-squat.js)
   drawSquatDecor(K, L, dc, ctx);
+  // a new-built room's: lines of light, holograms, lit floor panels, smoked panels, a reactor core (gl/room-future.js)
+  drawFutureDecor(K, L, dc, ctx);
 }
 
 // ── A working building's dressing (a clone facility, a plant room) ───────────────────────────────────

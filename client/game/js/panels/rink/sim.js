@@ -195,6 +195,10 @@ export function makeBody(kind, side, slot, seed) {
     fountain: undefined, shatterNext: undefined, holdOff: undefined, plant: undefined, track: undefined,
     gloveHold: undefined, actHold: undefined, bfE: undefined, bfT: undefined, backing: false, bumpAt: undefined,
     rt: ratingsFor(seed), ctl: null, shaky: 0, lost: false, bobbleAt: undefined, tryAt: undefined, beaten: undefined, escAt: undefined, stam: 1,
+    // HOW HEAVY HE IS, against a league-average man of 1: about 175 to 235 lb, heavier the
+    // more of a hitter he is. Contact trades momentum by it (`separate`, `battles`), and a big
+    // man gets going and carves a little slower. From the seed, so no roll is moved.
+    mass: 0.86 + 0.2 * ratingsFor(seed).check + ((seed * 37) % 11) / 100, pinAt: undefined, hitAt: undefined,
   };
 }
 
@@ -906,14 +910,23 @@ export function createWorld(ice, seedKey) {
         } else b.carve = 0;
       } else b.carve = 0;
       let dvx = ux * want - b.vx, dvy = uy * want - b.vy;
-      const dv = hyp(dvx, dvy), maxdv = b.acc * dt;
+      // THE STRIDE DRIVES HIM. Speeding up comes in pushes: each skate's drive gives more
+      // than the glide between them (twice a stride cycle, averaging out to the same), and a
+      // heavier man is slower to get going and to carve. Braking and the director's staged
+      // men are left as they were, so a play's timing is the booth's.
+      const free = b.kind === 'skater' && !b.scripted && b.mass;
+      const heavy = free ? 1 / Math.sqrt(b.mass) : 1;
+      const push = free && b.amp > 0.15 ? 0.7 + 0.6 * Math.sin(b.phase * Math.PI * 2) ** 2 : 1;
+      const dv = hyp(dvx, dvy), maxdv = b.acc * dt * heavy;
       // speeding up and braking along his line take what they take; turning across it can take
       // more (a skater leans into a tight turn at better than a g), so at speed the part of the
       // change that's across his line is allowed half again as much and more
       if (sp0 > 5 && dv > maxdv) {
         const ux0 = b.vx / sp0, uy0 = b.vy / sp0;
         let at = dvx * ux0 + dvy * uy0, an = -dvx * uy0 + dvy * ux0;
-        at = clamp(at, -maxdv, maxdv); an = clamp(an, -maxdv * 1.6, maxdv * 1.6);
+        // (the edge holds less the faster he goes: flat out, a turn is a wider arc)
+        const grip = 1.6 * (1 - 0.25 * clamp((sp0 - 18) / 10, 0, 1));
+        at = clamp(at, -b.acc * dt, maxdv * push); an = clamp(an, -maxdv * grip, maxdv * grip);
         dvx = at * ux0 - an * uy0; dvy = at * uy0 + an * ux0;
       } else if (dv > maxdv) { dvx *= maxdv / dv; dvy *= maxdv / dv; }
       b.vx += dvx; b.vy += dvy; b.x += b.vx * dt; b.y += b.vy * dt;
@@ -1044,6 +1057,46 @@ export function createWorld(ice, seedKey) {
   // An official (or a medic) steps round a player rather than moving him, so a centre set on
   // the dot stays on it; and he's slimmer than a man in pads, so he can step between two.
   const yields = (q) => q.kind === 'official' || q.kind === 'medic';
+  // how much of a wall he is in contact: his weight, more braced low on his edges, more still
+  // as a defender boxing out in front of his own net, a little more with his body over a puck
+  const heft = (q) => q.mass
+    * (q.act === 'brace' || q.stance > 0.3 ? 1.25 : 1)
+    * (Math.abs(q.x - ownGoal(q.side)) < 22 && Math.abs(q.y - MID_Y) < 14 && q !== W.puck.carrier ? 1.3 : 1)
+    * (q.protect && q === W.puck.carrier ? 1.1 : 1);
+  // WHAT A BUMP DOES TO EACH. `vn` is how fast they closed along n (a to b), and wa, wb each
+  // one's share of it. A hard one jars the man who took more than his edges hold (rated
+  // skating, and braced or not) and staggers him; a soft one is a shoulder, a lean and a
+  // flinch. And a man put against the boards by one leaning in is pinned there: held along
+  // them, braced, the other with his weight on him. (No dice: the rolls the play makes stay
+  // where they were.)
+  function contact(a, b, nx, ny, vn, wa, wb) {
+    const car = W.puck.carrier;
+    for (const [m, o, s, sg] of [[a, b, wa, -1], [b, a, wb, 1]]) {
+      const jolt = -vn * s;
+      if (jolt > 2) {
+        m.react = Math.max(m.react || 0, Math.min(0.55, jolt / 22));
+        m.reactSide = Math.sign(-(o.x - m.x) * Math.sin(m.h) + (o.y - m.y) * Math.cos(m.h)) || 1;
+      }
+      const hold = 7.5 * (0.7 + 0.6 * (m.rt || RT0).skate) * (m.act === 'brace' ? 1.3 : 1);
+      if (jolt > hold && !m.act && W.t - (m.hitAt ?? -9) > 1.2) {
+        m.hitAt = W.t; m.shaky = Math.max(m.shaky || 0, 0.2);
+        W.act(m, 'stagger', 0.5 + Math.min(0.4, (jolt - hold) / 20));
+        W.sfx('check', { soft: true, x: m.x, y: m.y });
+      }
+      // pinned: on the boards, the other pressing him into them
+      const w = insideRink(m.x, m.y, 4.5);
+      if (!w) continue;
+      const into = -(sg * nx * w.nx + sg * ny * w.ny);   // (his push on m, against the boards' inward normal)
+      if (into < 0.55) continue;
+      const tx = -w.ny, ty = w.nx, vt = m.vx * tx + m.vy * ty;
+      m.vx -= vt * tx * 0.08; m.vy -= vt * ty * 0.08;
+      const vin = m.vx * w.nx + m.vy * w.ny; if (vin < 0) { m.vx -= vin * w.nx; m.vy -= vin * w.ny; }
+      if (W.t - (m.pinAt ?? -9) > 1.5) { W.boardShake = Math.max(W.boardShake, 0.12); W.sfx('boards', { x: m.x, y: m.y, speed: Math.max(4, -vn) }); }
+      m.pinAt = W.t;
+      if (!m.act && m !== car) W.act(m, 'brace', 0.45);
+      if (!o.act && o !== car && W.t - (o.hitAt ?? -9) > 0.9) { o.hitAt = W.t; W.act(o, 'shove', 0.5); }
+    }
+  }
   function separate(on) {
     const sk = on.filter((b) => b.kind !== 'goalie');
     for (let i = 0; i < sk.length; i++) for (let j = i + 1; j < sk.length; j++) {
@@ -1063,7 +1116,12 @@ export function createWorld(ice, seedKey) {
       const pa = a.plant > W.t, pb = b.plant > W.t, car = W.puck.carrier || W.puck.target;
       const rank = (q) => (q === car ? 2 : q.scripted ? 1 : 0);
       const own = a.side === b.side && rank(a) !== rank(b) && !pa && !pb, lead = own ? (rank(a) > rank(b) ? a : b) : null;
-      const wa = own ? (a === lead ? 0 : 1) : pa !== pb ? (pa ? 0 : 1) : yields(a) && !yields(b) ? 1 : yields(b) && !yields(a) ? 0 : 0.5, wb = 1 - wa, R = yields(a) === yields(b) ? 2.4 : 1.5;
+      // BODY ON BODY. Two skaters of opposite sides, neither one the director's, give way by
+      // their weight: the heavier man, or the one braced low, or a defender planted in front
+      // of his own net, moves the other more than he's moved (the shares below are each one's
+      // part of the closing speed, which is momentum traded by mass).
+      const body = a.side !== b.side && a.kind === 'skater' && b.kind === 'skater' && !a.scripted && !b.scripted && !pa && !pb && a.mass && b.mass;
+      const wa = own ? (a === lead ? 0 : 1) : pa !== pb ? (pa ? 0 : 1) : yields(a) && !yields(b) ? 1 : yields(b) && !yields(a) ? 0 : body ? heft(b) / (heft(a) + heft(b)) : 0.5, wb = 1 - wa, R = yields(a) === yields(b) ? 2.4 : 1.5;
       if (d < R && d > 0.01) {
         // pushed apart through their velocities, a stiff spring with the closing speed taken
         // off, so each goes on along a smooth path; only a man pressed deep into another is
@@ -1081,6 +1139,7 @@ export function createWorld(ice, seedKey) {
         a.vx -= nx * kv * wa * 2; a.vy -= ny * kv * wa * 2; b.vx += nx * kv * wb * 2; b.vy += ny * kv * wb * 2;
         const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (vn < 0) { a.vx += vn * nx * wa; a.vy += vn * ny * wa; b.vx -= vn * nx * wb; b.vy -= vn * ny * wb; }
+        if (body) contact(a, b, nx, ny, vn, wa, wb);
         if (over > 1.1) { const k = (over - 1.1) * 0.25; a.x -= nx * k * wa * 2; a.y -= ny * k * wa * 2; b.x += nx * k * wb * 2; b.y += ny * k * wb * 2; }
       }
     }
@@ -1140,7 +1199,12 @@ export function createWorld(ice, seedKey) {
   const laneSign = (side, slot) => Math.sign(laneY(side, slot) - MID_Y) || 0;
   function assignRoles(team, side, carrier) {
     const pk = W.puck, fw = team.filter((m) => !isDef(m) && m !== carrier && !m.rag);
-    fw.sort((a, b) => hyp(a.x - pk.x, a.y - pk.y) - hyp(b.x - pk.x, b.y - pk.y));
+    // HE KEEPS HIS JOB UNTIL ANOTHER MAN IS CLEARLY BETTER PLACED. Start from the order they
+    // had and swap two only when the lower one is 5 ft nearer the puck: sorted fresh five times
+    // a second, two men level with it traded jobs and crossed each other's paths all shift.
+    const prev = roles[side], rank = { support: 0, net: 1, high: 2 }, dOf = (m) => hyp(m.x - pk.x, m.y - pk.y);
+    fw.sort((a, b) => (rank[prev.get(a)] ?? 3) - (rank[prev.get(b)] ?? 3) || dOf(a) - dOf(b));
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i + 1 < fw.length; i++) if (dOf(fw[i]) > dOf(fw[i + 1]) + 5) [fw[i], fw[i + 1]] = [fw[i + 1], fw[i]];
     const r = new Map();
     fw.forEach((m, i) => r.set(m, ['support', 'net', 'high'][Math.min(i, 2)]));
     // the defenceman on the puck's side of the ice is the one who steps up to it
@@ -1166,7 +1230,10 @@ export function createWorld(ice, seedKey) {
         // (the man at the net works for his ground in front of the goalie, never still on it)
         if (role === 'net') return { tx: gOff - dir * (7 + 1.5 * Math.sin(W.t * 0.8 + m.seed)), ty: MID_Y - pSide * 3 + 3 * Math.sin(W.t * 0.65 + m.seed * 1.3), mv: 18 };
         if (role === 'support') return { tx: lerp(px, gOff - dir * 18, 0.45), ty: lerp(py, MID_Y, 0.35), mv: 20 };
-        return { tx: gOff - dir * 27, ty: MID_Y - (py - MID_Y) * 0.3, mv: 18 };
+        // ONE FORWARD ABOVE THE PUCK. The high man stays a few strides higher than it (but in
+        // the zone), so a turnover low doesn't leave nobody between it and his own net.
+        const hx = (gOff - dir * 27 - (px - dir * 6)) * dir > 0 ? px - dir * 6 : gOff - dir * 27;
+        return { tx: (hx - bOff) * dir < 4 ? bOff + dir * 4 : hx, ty: MID_Y - (py - MID_Y) * 0.3, mv: 18 };
       }
       // the rush: wingers wide in their lanes and ahead of the puck, but onside (not into
       // the zone before it); the centre in support through the middle; the D trailing
@@ -1373,10 +1440,23 @@ export function createWorld(ice, seedKey) {
       const attacking = poss === side && (carrier || pk.target);
       const loose = !carrier && !pk.target && !pk.held;
       // one man chases a loose puck or forechecks the carrier, sticky so it doesn't flicker
+      // A DEFENCEMAN ISN'T THE FORECHECKER OUT OF HIS OWN END. Picked from all five, a D went
+      // after it at their line and left his post, with the strong-side D in the corner too.
+      // Re-picked every 2.5 s, the new man has to be 6 ft nearer than the old to take over.
+      const ownEnd = (offBlue(side === 'a' ? 'h' : 'a') - pk.x) * dir > 0;
+      const chasers = ownEnd ? team : team.filter((m) => !isDef(m));
       let fore = A.fore[side];
-      if (!fore || !fore.active || fore.rag || fore.scripted || W.t - (A.foreAt?.[side] || 0) > 2.5) {
-        fore = nearestOf(team, pk.x, pk.y); A.fore[side] = fore; A.foreAt = A.foreAt || {}; A.foreAt[side] = W.t;
+      if (!fore || !fore.active || fore.rag || fore.scripted || (!ownEnd && isDef(fore)) || W.t - (A.foreAt?.[side] || 0) > 2.5) {
+        const near = nearestOf(chasers.length ? chasers : team, pk.x, pk.y);
+        const keep = fore && fore.active && !fore.rag && !fore.scripted && (ownEnd || !isDef(fore)) && near
+          && hyp(fore.x - pk.x, fore.y - pk.y) < hyp(near.x - pk.x, near.y - pk.y) + 6;
+        if (!keep) fore = near;
+        A.fore[side] = fore; A.foreAt = A.foreAt || {}; A.foreAt[side] = W.t;
       }
+      // a loose puck gets one more man, the nearest forward if he's within 6 ft of it: the rest
+      // keep their spots (anyone within 10 ft going for it was the swarm on every loose puck)
+      const help = !carrier && !pk.target && !pk.held ? nearestOf(chasers, pk.x, pk.y, fore) : null;
+      const helper = help && hyp(help.x - pk.x, help.y - pk.y) < 6 ? help : null;
       // A MAN WHO HOLDS IT GETS A SECOND MAN ON HIM. Past two and a half seconds their next
       // nearest comes at him too, from the goal side, to take it or take his time away.
       const fore2 = carrier && carrier.side !== side && carrier.kind === 'skater' && !carrier.scripted && held > 2.5 ? nearestOf(team, carrier.x, carrier.y, fore) : null;
@@ -1443,7 +1523,7 @@ export function createWorld(ice, seedKey) {
             if (ph < 0.4) { tx = gx - dir * 22; ty = wall; } else if (ph < 0.7) { tx = gx - dir * 6; ty = lerp(wall, MID_Y, 0.4); } else { tx = gx - dir * 34; ty = lerp(wall, MID_Y, 0.25); }
             mv = 17;
           }
-        } else if (loose && (m === fore || hyp(m.x - pk.x, m.y - pk.y) < 10)) {
+        } else if (loose && (m === fore || m === helper)) {
           // after it flat out, to where he'll meet it, and through it rather than creeping up;
           // close to it he turns to it so his stick comes round to it, as a man the director
           // sends for it does (`pursue`). (Run onto it, two of them stood on a puck dead in the
@@ -1757,6 +1837,15 @@ export function createWorld(ice, seedKey) {
   const BATTLE = ['lift', 'poke', 'shove', 'sweep', 'lift', 'poke', 'lift', 'shove'];
   let bat = null;
   const onFeet = (m) => m.active && m.kind === 'skater' && !m.rag && !m.hold && !m.blend;
+  // m's leverage over foe in a battle for the puck, 0 to 1 with 0.5 level: how much nearer
+  // the puck his body is than the other man's (inside position), and how much more of him
+  // there is to move (`heft`)
+  function edge(m, foe) {
+    const pk = W.puck;
+    const ins = (hyp(foe.x - pk.x, foe.y - pk.y) - hyp(m.x - pk.x, m.y - pk.y)) / 3;
+    const hm = heft(m), hf = heft(foe);
+    return clamp(0.5 + 0.22 * clamp(ins, -1, 1) + 0.6 * (hm - hf) / (hm + hf), 0.12, 0.88);
+  }
   function battles() {
     const pk = W.puck, c = pk.carrier;
     let a = null, b = null;
@@ -1787,11 +1876,16 @@ export function createWorld(ice, seedKey) {
       // half second or so one leans his weight in, the other gives a few inches and leans
       // back, so the pair rocks against each other instead of standing locked. (Timed off
       // the seed, not the dice, so the play's own rolls aren't moved.)
+      // WON BY BODY POSITION. Whoever has his body between the other man and the puck, and
+      // the weight behind it, has the leverage: his lean moves the other more, his stick gets
+      // to it more often, and a puck knocked loose between them comes back his way. (Even
+      // when they're level, it's the dice as it always was.)
+      const lev = edge(m, foe);
       if (!m.scripted && !m.rag && W.t >= (m.bumpAt ?? 0)) {
         m.bumpAt = W.t + 0.45 + ((m.seed * 13 + ((W.t * 7) | 0)) % 7) * 0.06;
         const dx = foe.x - m.x, dy = foe.y - m.y, d = hyp(dx, dy);
         if (d > 0.01 && d < 3.4) {
-          const k = (foe.protect ? 2.2 : 3.2) * (0.7 + 0.6 * (m.rt || RT0).check);
+          const k = (foe.protect ? 2.2 : 3.2) * (0.7 + 0.6 * (m.rt || RT0).check) * (0.6 + 0.8 * lev);
           m.vx += dx / d * k; m.vy += dy / d * k;
           if (!foe.scripted) { foe.vx += dx / d * k * 0.5; foe.vy += dy / d * k * 0.5; }
           foe.react = Math.max(foe.react || 0, 0.18);
@@ -1817,7 +1911,7 @@ export function createWorld(ice, seedKey) {
       if (freePlay && !pk.carrier && !pk.held && !pk.inNet && pk.z < 1 && k !== 'shove') {
         const bw = bladeWorld(m, W.t, true);
         if (hyp(bw[0] - pk.x, bw[1] - pk.y) < 2.6) {
-          const a0 = Math.atan2(m.y - pk.y, m.x - pk.x) + (rand() - 0.5) * 2.2, v = 3 + rand() * 5;
+          const a0 = Math.atan2(m.y - pk.y, m.x - pk.x) + (rand() - 0.5) * (3 - 1.6 * lev), v = (3 + rand() * 5) * (0.6 + 0.8 * lev);
           pk.vx += Math.cos(a0) * v; pk.vy += Math.sin(a0) * v;
           foe.holdOff = Math.max(foe.holdOff || 0, W.t + 0.15);
         }
@@ -1830,7 +1924,7 @@ export function createWorld(ice, seedKey) {
         if (k === 'lift') {
           const bw = bladeWorld(m, W.t, true);
           if (hyp(bw[0] - pk.x, bw[1] - pk.y) < 2.4) {
-            const pl = 0.2 * (1.25 - (foe.ctl ?? 0.7)) * (sh ? 0.4 : 1) * (0.6 + 0.8 * (m.rt || RT0).hands);
+            const pl = 0.2 * (1.25 - (foe.ctl ?? 0.7)) * (sh ? 0.4 : 1) * (0.6 + 0.8 * (m.rt || RT0).hands) * 2 * lev;
             if (rand() < pl) {
               foe.shaky = Math.max(foe.shaky || 0, 0.3); foe.react = Math.max(foe.react || 0, 0.3); W.amb.lastTurn = W.t;
               W.loose((m.vx || 0) * 0.6, (m.vy || 0) * 0.6, 0);
@@ -1839,7 +1933,7 @@ export function createWorld(ice, seedKey) {
             }
           }
         }
-        const p = (k === 'shove' ? 0.1 : 0.16) * (1.25 - (foe.ctl ?? 0.7)) * (sh ? 0.5 : 1) * (0.7 + 0.6 * (m.rt || RT0).check);
+        const p = (k === 'shove' ? 0.1 : 0.16) * (1.25 - (foe.ctl ?? 0.7)) * (sh ? 0.5 : 1) * (0.7 + 0.6 * (m.rt || RT0).check) * 2 * lev;
         if (rand() < p) {
           const a0 = Math.atan2(pk.y - m.y, pk.x - m.x) + (rand() - 0.5) * 1.6;
           W.loose(Math.cos(a0) * 9 + (foe.vx || 0) * 0.4, Math.sin(a0) * 9 + (foe.vy || 0) * 0.4, 0);
