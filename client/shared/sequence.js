@@ -314,7 +314,7 @@ const ease = (k) => k * k * (3 - 2 * k);
 const lerp = (a, b, k) => a + (b - a) * k;
 const FOV_MIN = 4, FOV_MAX = 62;
 
-// The camera for a shot at `k` (0 to 1 through the beat): { eye, yaw, pitch, fov }, as gl/room.js
+// The camera for a shot at `k` (0 to 1 through the beat): { eye, yaw, pitch, fov }, as gl/room-renderer.js
 // takes it. `seconds` is the beat's own clock, which the handheld wobble runs on. `aspect` is the
 // picture's width over its height: a two-shot fits both people across the picture it's drawn into,
 // and the TV's screen is nearer square than 16:9, which cropped the callers off a booth's wide shot.

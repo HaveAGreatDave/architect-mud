@@ -3,7 +3,7 @@
 // Inside a building the Stage draws the city past its glass from six GLASS paints made in a worker
 // (glass/outlook.js), not from GLASS run on the page. This is the same picture drawn in GLASS's own scene: a quad
 // over the whole frame at the far plane, each pixel's ray looked up in the six faces, so the rooms drawn over it on
-// the depth buffer (gl/interiors.js) show it through their panes and doors. It's gl/room.js uMode 5, moved:
+// the depth buffer (gl/interiors.js) show it through their panes and doors. It's gl/room-renderer.js uMode 5, moved:
 //
 //   - the faces are six squares side by side in one atlas, the room's front, right, back and left, then down and up
 //     pitched TILT; a face is read by direction, with the ray first corrected for the step between where that face
@@ -14,17 +14,17 @@
 // faceAt speaks: the pixel's ray comes off the frame's own view-projection (the one the rooms are drawn with) and is
 // carried into the room's frame by the inverse of that room's placement, so nothing here knows GLASS's tiles.
 //
-// ⚠ ONE CALL SITE FOR THE LOOKUP, AS IN room.js: four reads in one loop through one small panoUV. Four inlined copies
+// ⚠ ONE CALL SITE FOR THE LOOKUP, AS IN room-renderer.js: four reads in one loop through one small panoUV. Four inlined copies
 // of a bigger function froze a Windows machine for 45 s while D3D compiled the shader (glsl inlining, reference memory).
 // ⚠ THE FACES ARE DISPLAY VALUES. Drawn into the linear float target they're decoded (linearOut); they were painted
 // through GLASS's own tonemap, so a frame that tonemaps again shows them a touch flatter. Step 2 settles that.
-// ⚠ NOT YET: the look picture (room.js uLook) and the weather over the view (fallOver).
+// ⚠ NOT YET: the look picture (room-renderer.js uLook) and the weather over the view (fallOver).
 import { layerProgram, declareProgram } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { invert } from './core/mat4.js';
 import { texture2D } from './core/texture.js';
 
-// glass/outlook.js TILT and POLE, and room.js's PANO_PROXY, PANO_SEAM and PANO_FADE_MS, which this matches
+// glass/outlook.js TILT and POLE, and room-renderer.js's PANO_PROXY, PANO_SEAM and PANO_FADE_MS, which this matches
 export const PANO = { faces: 6, tilt: 1.45, pole: 1.4, proxy: 15, seam: 0.1, fadeMs: 180 };
 
 const VS = `#version 300 es
@@ -118,12 +118,12 @@ void main() {
 const FS_LIN = linearOut(FS);
 declareProgram(VS, FS_LIN, null, { late: true });
 
-// The pass, made on GLASS's context. `setFace` is room.js setPano's twin (glass/outlook.js onPano calls it with
+// The pass, made on GLASS's context. `setFace` is room-renderer.js setPano's twin (glass/outlook.js onPano calls it with
 // i 0..5); `draw` fills what the frame left empty with the faces. Nothing is drawn until all six have come.
 export function createPanoLayer(gl) {
   let prog = null, U = null, vao = null, pano = null;
   const invVP = new Float32Array(16), toRoom = new Float32Array(16), place = new Float32Array(16);
-  // the six faces side by side, RGBA8 as room.js keeps them (an sRGB texture would decode them darker)
+  // the six faces side by side, RGBA8 as room-renderer.js keeps them (an sRGB texture would decode them darker)
   const atlas = (fw, fh) => texture2D(gl, { w: fw * PANO.faces, h: fh });
 
   function ensure() {
@@ -136,7 +136,7 @@ export function createPanoLayer(gl) {
   }
   return {
     // face i (0..5) painted: `src` an ImageBitmap or canvas, `lens` its projection scales, `eye` [x, y, z] in the room's
-    // frame where it was painted from (null: unknown). As room.js setPano: only a face from a new spot fades.
+    // frame where it was painted from (null: unknown). As room-renderer.js setPano: only a face from a new spot fades.
     setFace(i, src, lens, eye = null) {
       const fw = src.width, fh = src.height;
       if (!pano || pano.fw !== fw || pano.fh !== fh) {

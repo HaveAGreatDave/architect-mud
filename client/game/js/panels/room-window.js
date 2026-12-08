@@ -116,7 +116,7 @@ export function createRoomWindow() {
     setPlace(p) { at = { ...(at || {}), ...p }; },
     // how much of the view is the sea, once the shots are in: it's what you hear from the water
     setSeaShare(k) { seaShare = k; },
-    // one frame's numbers. `h` is the hour, `day` 0..1. Returns the `outside` gl/room.js takes.
+    // one frame's numbers. `h` is the hour, `day` 0..1. Returns the `outside` gl/room-renderer.js takes.
     frame(now, h, day, L, bearing) {
       const t = (Date.now() / 1000), dt = Math.min(0.25, lastT ? t - lastT : 0.05), k = EASE * dt;
       lastT = t;

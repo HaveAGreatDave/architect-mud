@@ -327,7 +327,7 @@ Each phase is its own commit and passes regress.
 
 The Stage is meant to look like the best thing in the game. What it takes, beyond phases 1 and 2:
 
-- **Two additions to ROOM's renderer** (`gl/room.js`), shared with every room and inert in any that
+- **Two additions to ROOM's renderer** (`gl/room-renderer.js`), shared with every room and inert in any that
   doesn't use them. `setGlows(list)` takes up to eight coloured point lights that light the room's
   surfaces, not only beasts: a hotplate's element, a burner, the reaction's pulse, a fire. Liquids are
   material 44 in the glass pass, tinted, lit and see-through, from the room's own glass batch
@@ -373,7 +373,7 @@ F at a lab in a room walked in GLASS brings the bench up in 3D, at that room's o
 
 ### The finish pass (2026-11-12)
 
-- **Chrome reflects the room** (it's been steel since the Cachet pass; see below). Any room with material 45 in it gets a cube probe (gl/room.js `placeProbe`,
+- **Chrome reflects the room** (it's been steel since the Cachet pass; see below). Any room with material 45 in it gets a cube probe (gl/room-renderer.js `placeProbe`,
   `bakeProbe`): 192 px a face (64 on a phone), between the chrome and the room's middle at 1.1 to 1.7 m,
   looked up box-projected onto the room's bounds (floor y 0, four metres up, six metres round). All six faces
   bake when the room is set; after that, off a phone, one face a frame every 1.5 s. A brushed face (chrome
@@ -415,7 +415,7 @@ round, the slot through the false wall is lined like the bay, carbon with a stee
 the front.
 
 **Carbon fibre and steel.** A Cachet's lab is carbon fibre and steel at every grade: carbon casework, doors and
-back panel, a steel worktop, hood, shelves and trim. Carbon is material 46, a 2x2 twill drawn in gl/room.js's
+back panel, a steel worktop, hood, shelves and trim. Carbon is material 46, a 2x2 twill drawn in gl/room-renderer.js's
 shader off the face's own metres (`pbox` gives a material-46 face uvs with no texture), so it keeps its weave
 on the moving layer. Nothing on a Cachet's lab is painted with a texture, because the moving layer draws none
 and a texture would pop on as it landed. Material 45 is now steel in every room: the probe read off blurred

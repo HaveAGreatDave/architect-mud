@@ -4,7 +4,7 @@
 // A building's doorway is a hole in the room's mesh (gl/room-mesh.js), and it stays one: the door is built
 // here, apart, as two steel leaves that slide into the wall either side, so a lock giving costs no rebuild of
 // the room. Each leaf is the shape `liftDoorBatch` slides (a lift's doors and the street's glass ones are the
-// same), and the stage puts the batch on the renderer's lock layer (gl/room.js `setLocks`). A room whose decor
+// same), and the stage puts the batch on the renderer's lock layer (gl/room-renderer.js `setLocks`). A room whose decor
 // says so (`decor.leaves`, panelDoorOf) has a hinged wooden door instead, which liftDoorBatch swings.
 //
 // Pure: vertices and points, no GL and no DOM. `at` and the panel corners are in the host frame (L.world).
@@ -13,7 +13,7 @@ import { roomKit } from './room-kit.js';
 import { MAT, STRIDE } from './ballpark-mesh.js';
 import { hallOf, annexWay, readerSpot, READER } from '../../../../shared/room-layout.js';
 
-// gl/room.js draws a face with this code unlit: the strip down a leaf's edge and the reader's lens
+// gl/room-renderer.js draws a face with this code unlit: the strip down a leaf's edge and the reader's lens
 const GLOW = 40;
 const STEEL = '#343a44', STEEL_DARK = '#1c2026', PLATE = '#4a525e', HAZARD = '#e0a020';
 // what the lock's own light says: shut to you, or not. A locked door that knows you is green too: it's

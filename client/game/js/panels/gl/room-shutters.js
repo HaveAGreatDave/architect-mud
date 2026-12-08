@@ -7,7 +7,7 @@
 //     still as you walk.
 //   · Venetian blinds: horizontal slats hung from a rail on ladder tapes, tilted to let in as much light as they are set to. The
 //     window shows between them.
-// gl/room.js draws both in its glass pass (mode 3). The scenes come from the server as data (a painter and three
+// gl/room-renderer.js draws both in its glass pass (mode 3). The scenes come from the server as data (a painter and three
 // colours, plugins/envcontrol/scenes.js); this file knows the painters and nothing else.
 //
 // ⚠ ONLY THE ROOM'S OWN PANES. The glass batch carries the rooms next door's glass too, so a pane is covered
@@ -33,7 +33,7 @@ const ease = (k) => 1 - Math.pow(1 - k, 2.2);
 export const vaneFor = (level) => 0.1 + 0.9 * (1 - Math.max(0, Math.min(100, Number(level) || 0)) / 100);
 
 // Where the coverings are and where they're going. `set` takes what the server sent (`glass` on `room_view` with
-// snap, so a room opens as it is; `room_glass` without, so it moves). `frame` steps it and returns what gl/room.js
+// snap, so a room opens as it is; `room_glass` without, so it moves). `frame` steps it and returns what gl/room-renderer.js
 // draws, or null with the glass clear.
 export function createShutters() {
   // `veil` is 1 while a scene change is clearing out of its blur (shutterAt's wash), else 0
@@ -113,7 +113,7 @@ export function setShutterUniforms(gl, P, sh) {
 }
 
 // The shader half: `shutterAt` gives the colour of a pane pixel under the slats, or alpha -1 where the pane is
-// clear. It wants gl/room.js's varyings, uEye, uFront, uRight and room-light.js's finish/roomShade.
+// clear. It wants gl/room-renderer.js's varyings, uEye, uFront, uRight and room-light.js's finish/roomShade.
 export const SHUTTER_GLSL = `
 uniform vec4 uShut;      // x how far down (eased, 0..1), y how lit (0..1), z the painter, w seconds
 uniform float uShutVane; // the blinds: how much of its spacing each vane covers, 0 with none
@@ -122,7 +122,7 @@ uniform vec4 uShutBox;   // the room's ground, x0 x1 z0 z1: only its own panes a
 uniform vec2 uShutY;     // the glass's foot and head, metres (a pane's uv y)
 uniform vec3 uShutA; uniform vec3 uShutB; uniform vec3 uShutC;
 uniform vec2 uShutDoor;  // the balcony door: how far open (0..1), and half the doorway's width, metres
-uniform int uShutOnly;   // 1 on gl/room.js's depth pass: the covered panes only, so no halo shows through them
+uniform int uShutOnly;   // 1 on gl/room-renderer.js's depth pass: the covered panes only, so no halo shows through them
 
 float shHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float shNoise(vec2 p) {

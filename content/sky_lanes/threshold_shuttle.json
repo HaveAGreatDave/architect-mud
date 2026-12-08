@@ -1,0 +1,11 @@
+{
+  "id": "threshold_shuttle",
+  "name": "Threshold shuttle",
+  "note": "Threshold Helipad to Coldwater Regional across the top of the city.",
+  "band": "cruise",
+  "ends": ["pad", "pad"],
+  "points": [[890, 904], [900, 901], [915, 900], [926, 903]],
+  "slots": 4,
+  "period_s": 170,
+  "classes": { "heli": 2, "merlin": 1, "wraith": 1, "wolverine": 1 }
+}

@@ -33,6 +33,7 @@ import { state as gameState } from '../state.js';
 import { TOUCH_MQ, isTouchView } from '../../../shared/compact-view.js';
 import { makeContactTrack } from './world-feed.js';
 import { loadCss } from '../../../shared/dom.js';
+import { withSkyTraffic } from './sky-feed.js';   // hover cars on the sky lanes
 
 const CAB_CSS = await loadCss(new URL('./cab-view.css', import.meta.url));
 
@@ -3414,7 +3415,7 @@ function frame(now) {
 // 'sizeMul', which reaches the draw, ground anchor and occlusion together.
 function contactsFor(st) {
   const ax = st.sim.x, ay = st.sim.y;
-  const out = st.contactTrack ? st.contactTrack.frame(ax, ay, { roadRig: ROAD_RIG_MUL }) : [];
+  const out = withSkyTraffic(st.contactTrack ? st.contactTrack.frame(ax, ay, { roadRig: ROAD_RIG_MUL }) : [], ax, ay, st.hour);
   for (const c of st.trailers || []) {
     const dx = c.x - ax, dy = c.y - ay;
     // A box rests on the tarmac.

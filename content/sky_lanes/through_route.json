@@ -1,0 +1,11 @@
+{
+  "id": "through_route",
+  "name": "Through route",
+  "note": "High over the city, west rim to east rim: traffic that has no business in Coldwater.",
+  "band": "high",
+  "ends": ["rim", "rim"],
+  "points": [[850, 912], [900, 915], [930, 909], [975, 905]],
+  "slots": 9,
+  "period_s": 150,
+  "classes": { "prop": 2, "ultralight": 1, "merlin": 1, "wraith": 1, "wolverine": 1, "hornet": 1 }
+}

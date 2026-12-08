@@ -8,7 +8,7 @@
 // The kit here adds four things to K's boxes and lathes: a piece frame that can lean (a bike on its
 // stand), a loft (rounded sections joined along an axis: a car's body, a tank, a seat), a spin (a
 // profile turned round any of the frame's axes: a tyre, a lamp, a pipe's end) and a tube between two
-// points. Faces aren't culled (gl/room.js), so winding never matters.
+// points. Faces aren't culled (gl/room-renderer.js), so winding never matters.
 //
 // ⚠ A PIECE'S +x IS THE VIEWER'S LEFT when it faces the cameras (yaw 180), and K's points are [u, v, y].
 

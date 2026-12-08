@@ -52,7 +52,7 @@ They ride on `room_view` as `locks`, and go again as `room_locks` when one chang
 
 `pass` comes from `lockedOnLink`, the move gate's drawn half, so a shop an NPC locked behind you still opens to let you out. A vacant flat's lock is vestigial and isn't sent.
 
-**Client.** [gl/room-lock.js](../../client/game/js/panels/gl/room-lock.js) builds the leaves and the reader apart from the room's mesh, so a lock giving costs no rebuild, and [gl/room.js](../../client/game/js/panels/gl/room.js) draws them on a layer of their own (`setLocks`). [room-lock.js](../../client/game/js/panels/room-lock.js) owns the rest: the doors' slide, the holograms, the card's verbs and the bypass.
+**Client.** [gl/room-lock.js](../../client/game/js/panels/gl/room-lock.js) builds the leaves and the reader apart from the room's mesh, so a lock giving costs no rebuild, and [gl/room-renderer.js](../../client/game/js/panels/gl/room-renderer.js) draws them on a layer of their own (`setLocks`). [room-lock.js](../../client/game/js/panels/room-lock.js) owns the rest: the doors' slide, the holograms, the card's verbs and the bypass.
 
 The hologram is a page, not a texture. Each frame the renderer projects the card's four corners and `quadMatrix` turns them into a `matrix3d`, so the words stay sharp and the buttons are real buttons. The picture's depth can't hide a page, so `draw` hides it by hand: from behind its own plane (`face` on the panel), by any wall on the plan between the eye and its door (`roomSees`), and by furniture or a person across the line to any corner (`piecesBlock`, `peopleBlock`).
 

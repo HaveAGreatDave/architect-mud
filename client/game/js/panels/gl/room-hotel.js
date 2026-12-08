@@ -27,7 +27,7 @@ import { MAT } from './ballpark-mesh.js';
 import { legend, legendWidth } from '../../../../shared/legend-font.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, MATTE, LEATHER } = MAT;
-// the codes gl/room.js reads for a light's own face (room-mesh.js GLOW, LAMP)
+// the codes gl/room-renderer.js reads for a light's own face (room-mesh.js GLOW, LAMP)
 const GLOW = 40, LAMP = 42;
 const BRASS = '#c9a24a', GILT = '#e2c27a', LACQUER = '#0d0b0a';
 const WALNUT = { t: 'roomOak', c: '#5a3a26' }, MAHOGANY = { t: 'roomOak', c: '#4a1e14' }, DARKWOOD = '#2a160c';

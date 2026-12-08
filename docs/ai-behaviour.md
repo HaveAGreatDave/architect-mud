@@ -265,6 +265,25 @@ Dov Keller) carry authored `wander_zones` that can never fire for exactly this r
 
 ---
 
+## Going in: storms and riots
+
+Off shift, `HAVE_LIFE` asks the sync `npc.homeward` hook every tick. Any answer sends somebody with a
+`home_zone` home, turning a walker round mid-wander, and keeps them there: arriving rolls `home` again
+rather than a wander. Their home life (sleep included) carries on as normal. Two plugins answer:
+
+- **weather** (`plugins/ambient-life/shelter.js`): the worse of the day's `baseSeverity` and the tile's
+  `getZoneSeverity`, against a nerve off the id of 0.3 to 0.85. The day's figure is what keeps them in,
+  since an indoor home reads 0.
+- **unrest** (`plugins/unrest`): the worse band of the block they're in and the block they live in.
+  Flashpoint sends all but a tenth home, tense the more careful 40%. The order's own cast
+  (`flags.driver`) stays out.
+
+Nothing is stored. Who goes is a hash of the id, so the street empties in the same order every time and a
+restart agrees. `flags.no_shelter` opts out of both. Life drivers (outings, beach) take an NPC before
+`HAVE_LIFE` runs, so a night out isn't cut short by a storm yet.
+
+---
+
 ## Home life needs a home
 
 `home_zone` had drifted into meaning *"where this NPC is when they're not working"* —

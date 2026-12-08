@@ -7,7 +7,7 @@ import { MAT } from './ballpark-mesh.js';
 import { HUNG_AT } from '../../../../shared/room-layout.js';
 
 const { GLOSS, METAL } = MAT;
-// the code gl/room.js reads for a face that lights itself, as room-mesh.js has it
+// the code gl/room-renderer.js reads for a face that lights itself, as room-mesh.js has it
 const GLOW = 40;
 
 export function drawEnvPanel(K, F, p) {

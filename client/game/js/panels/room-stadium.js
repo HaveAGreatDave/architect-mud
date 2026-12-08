@@ -191,7 +191,7 @@ export function createRoomStadium({ R, host }) {
     if ((L?.placed || []).some((p) => p.form === 'trophy')) loadFace(CUP_FACE);
     champions();
     signs().catch((e) => console.warn('[room] signs:', e?.message));
-    // the ice, drawn from the room's own camera as the room is drawn (gl/room.js setUnder)
+    // the ice, drawn from the room's own camera as the room is drawn (gl/room-renderer.js setUnder)
     rink.load(L, msg?.building?.neighbours, msg?.rink || null);
     try { R.setUnder(rink.on ? (cam, w, h) => rink.tick(performance.now(), cam, L, w, h) : null); } catch { /* an old renderer */ }
   }

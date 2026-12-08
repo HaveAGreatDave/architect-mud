@@ -11,7 +11,7 @@ the plate's for depth and shimmered as the camera moved. They also came in one l
 plate.
 
 Now each sign is a canvas painted by [room-signs.js](../../client/game/js/panels/room-signs.js) in a
-face from [fonts.md](fonts.md), uploaded mipmapped with anisotropic filtering (gl/room.js
+face from [fonts.md](fonts.md), uploaded mipmapped with anisotropic filtering (gl/room-renderer.js
 `setDecals`), and laid 3.6 cm off the wall (10 cm on ribbed `sheet` cladding, whose girts stand 9 cm
 proud). One flat face per sign means nothing fights for depth, and the mips keep small lettering
 steady at any distance. A lit sign is two decals: the panel, painted and lit by the room, and its
@@ -82,7 +82,7 @@ A `holosign` piece (gl/room-decor.js draws its emitter and wireframe globe) can 
 rows of `{ text, sub, font, subFont, hex }`. [room-holosign.js](../../client/game/js/panels/room-holosign.js)
 paints each in the library's faces and hangs it in the air: the first as a title over the globe, the rest in an
 arc at its waist, one dead ahead dropped under it. Each panel is a dark glass field with its lettering added as
-light, painted on both faces and set `oneSided` (gl/room.js), so it reads the right way round from either side.
+light, painted on both faces and set `oneSided` (gl/room-renderer.js), so it reads the right way round from either side.
 The words are content, on the furniture's file.
 
 ### Words in volume: `look.holo3d`
@@ -96,7 +96,7 @@ Uplifter in the Lattice is the first: `{ "depth": 0.05, "slices": 48, "layers": 
 
 Tune a new sign in [tools/sandbox/holo-words-3d.html](../../tools/sandbox/holo-words-3d.html), whose sliders are
 the same four numbers, then copy them onto the file. A city advert takes it the same way; it needs no code. The
-slices all share one texture per word (a decal's `tex`, gl/room.js) and neighbouring slices draw as one call, so
+slices all share one texture per word (a decal's `tex`, gl/room-renderer.js) and neighbouring slices draw as one call, so
 48 slices cost two draws a word, not 96.
 
 The city's holograms in GLASS take the same look: the facade screens and rooftop slabs (`drawHoloScreen`, `drawHoloAd` in windshield.js) lay their advert card in volume through `emitHoloVolume`, `HOLO_VOL` layers and slices back through the pane with the same sideways-only glitch. Fewer slices than the Uplifter's, since a street has a dozen in view. `RENDER_TUNE.holoVolume` 0 puts back the one flat card.

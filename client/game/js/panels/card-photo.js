@@ -308,7 +308,7 @@ function seeded(str) {
 
 // ── THE ARCHIDECK: an Architect card's photograph ──────────────────────────────
 // The front of an Architect card (plugins/cards renderCard, spec.photo) is its subject shot in ROOM's own renderer
-// (gl/room.js), the close-up figure for a person and the Bestiary's model for an enemy (gl/bestiary.js), in a
+// (gl/room-renderer.js), the close-up figure for a person and the Bestiary's model for an enemy (gl/bestiary.js), in a
 // studio: a seamless sweep in the rank's colour and two gelled lamps (client/shared/archideck.js STUDIO). The pose
 // and camera were rolled when the card was struck and are only read here, so every copy of a card is one picture.
 //
@@ -338,7 +338,7 @@ let studio = null;
 function studioRenderer() {
   studio ??= (async () => {
     const [{ createRoomRenderer }, people, mesh, kit, best, deck, { hostGL }, { readTarget }] = await Promise.all([
-      import('./gl/room.js'), import('./gl/room-people.js'), import('./gl/ballpark-mesh.js'), import('./gl/beast-kit.js'),
+      import('./gl/room-renderer.js'), import('./gl/room-people.js'), import('./gl/ballpark-mesh.js'), import('./gl/beast-kit.js'),
       import('./gl/bestiary.js'), import('../../../shared/archideck.js'), import('./gl/core/host.js'), import('./gl/core/present.js'),
     ]);
     // ⚠ ON THE PAGE, OFF THE SCREEN: the renderer sizes its buffer from the canvas's own layout size

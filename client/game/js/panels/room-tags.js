@@ -7,7 +7,7 @@
 // with the tag (paint.js safeSpot) and checks nothing about it but its numbers: where is the picture's
 // business, whether is the server's. A tag sprayed from the log has no spot, and lies on the left wall.
 //
-// `tagDecals` turns the tags into quads for gl/room.js `setDecals`, each baked by the same code that
+// `tagDecals` turns the tags into quads for gl/room-renderer.js `setDecals`, each baked by the same code that
 // paints a tag on a building in GLASS (tag-bake.js), so a piece reads the same indoors and out.
 //
 // ⚠ A LEAF, apart from tag-bake.js (itself a leaf) and the room's layout constants: the spray session
@@ -32,7 +32,7 @@ function boxAt(L, u, v) {
 
 /**
  * The wall the eye is looking at, within reach: `{ u, v, y, n }` in metres, or null.
- * `eye` is a point in the room's frame (L.world's), `yaw` and `pitch` the room camera's (gl/room.js
+ * `eye` is a point in the room's frame (L.world's), `yaw` and `pitch` the room camera's (gl/room-renderer.js
  * roomMatrices: forward is [sin yaw cos pitch, sin pitch, cos yaw cos pitch]).
  */
 export function aimWall(L, eye, yaw, pitch) {
@@ -110,7 +110,7 @@ export function bakeRoomTag(t) {
 // The variant the server gives a room's tag (plugins/graffiti roomTags): the same hash of the zone id.
 export const tagVariant = (zoneId) => (String(zoneId).split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7) & 0xffff);
 
-/** The room's tags as decals for gl/room.js setDecals. */
+/** The room's tags as decals for gl/room-renderer.js setDecals. */
 export function tagDecals(L, tags) {
   const out = [];
   for (const t of tags || []) {

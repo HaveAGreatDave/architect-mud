@@ -51,6 +51,7 @@ import { bindTouchGestures } from './touch-gestures.js';
 import { loadCss } from '../../../shared/dom.js';
 import { SPECIES, fishLength, habitatFor, maskedLand, daylightOfNight, SHOW_MPH } from '../../../shared/fish.js';
 import { packShadows, resetShadowScene } from './fish-shadow-scene.js';
+import { withSkyTraffic } from './sky-feed.js';   // hover cars on the sky lanes
 
 // boat-view.css ships beside this file and is fetched when the module loads, so ensureBoatStyles
 // still applies it synchronously on first open. See loadCss in client/shared/dom.js.
@@ -1843,7 +1844,7 @@ function frame(now) {
       ownWake: { spd: (st.sim.airborne || st.aground) ? 0 : spd01, turn: st.steer, beam: 0.12 * ((BOAT_ROWS[st.typeId]?.beam ?? 0.25) / 0.25) },
       // ⚠ AS OFFSETS FROM HER. This handed the renderer the list in absolute tiles, which has no `dx`,
       // so no other craft was ever drawn from a boat; the audio half (updateBoatContacts) worked.
-      contacts: st.contacts.size ? st.contacts.frame(st.cx + st.sim.x, st.cy + st.sim.y, { roadRig: ROAD_RIG_MUL }) : null,
+      contacts: withSkyTraffic(st.contacts.size ? st.contacts.frame(st.cx + st.sim.x, st.cy + st.sim.y, { roadRig: ROAD_RIG_MUL }) : null, st.cx + st.sim.x, st.cy + st.sim.y, st.hour),
       skyline: st.skyline, roads: st.roads, regions: st.regions,
       // The live cluster. These are the shell's own keys — see `instrumentFaces` — and every one of
       // them is a number the sim already has, which is the point of the dials being geometry.

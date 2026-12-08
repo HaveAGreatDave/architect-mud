@@ -1,4 +1,4 @@
-// GLASS 2 · A BROADCAST SET. A set document (client/shared/sequence.js) as the batches gl/room.js
+// GLASS 2 · A BROADCAST SET. A set document (client/shared/sequence.js) as the batches gl/room-renderer.js
 // draws: a shell and its pieces, built from the room kit, in metres. u across, v back from the
 // cameras, y up. Pure: batches of ballpark-mesh.js vertices, no GL.
 //
@@ -9,7 +9,7 @@
 // into the set `f` is -z. The figures read only `world`, which is why the Figure Lab's room can
 // leave it +z and this one can't.
 //
-// ⚠ A SCREEN'S QUAD GOES IN K.screen, IN ORDER. gl/room.js shows the live picture on one stretch of
+// ⚠ A SCREEN'S QUAD GOES IN K.screen, IN ORDER. gl/room-renderer.js shows the live picture on one stretch of
 // that batch (`light.tvOn`), so `wall` records where the first video wall's six vertices are.
 
 import { MAT, createBatch } from './ballpark-mesh.js';
@@ -782,7 +782,7 @@ export const SET_PIECES = Object.freeze({
   ...volumePieces(),
 });
 
-// The batches for gl/room.js's setRoom, the lamps, and where the wall's picture is.
+// The batches for gl/room-renderer.js's setRoom, the lamps, and where the wall's picture is.
 export function buildSet(set) {
   const K = roomKit(SET_FRAME, bakeFor(set), { textures: {}, cell: 0.5, glow: GLOW });
   const w = set.room?.w || 10, d = set.room?.d || 8, h = set.room?.h || 4, hu = w / 2, pal = set.palette || {}, T = 0.12;

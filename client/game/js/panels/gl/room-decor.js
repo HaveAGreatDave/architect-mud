@@ -30,9 +30,9 @@ import { drawSquatDecor } from './room-squat.js';
 import { drawFutureDecor } from './room-future.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, MATTE, LEATHER } = MAT;
-// the codes gl/room.js reads for a light's own face, as room-mesh.js has them (GLOW, LAMP)
+// the codes gl/room-renderer.js reads for a light's own face, as room-mesh.js has them (GLOW, LAMP)
 const GLOW = 40, LAMP = 42;
-// a sheet of flame, as room-fittings.js has it: gl/room.js burns it
+// a sheet of flame, as room-fittings.js has it: gl/room-renderer.js burns it
 const FIRE = 43;
 const BRONZE = '#8a6a44', BRONZE_DARK = '#3a2c1e', BRASS = '#c9a24a', GOLD = '#c9a14a';
 const WALNUT = { t: 'roomOak', c: '#5a3a26' };

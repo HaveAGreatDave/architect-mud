@@ -23,8 +23,9 @@ const xrNow = () => { if (!XR && !_xrP) _xrP = import('./street-xray.js').then((
 // have no enemy in them. Null until they're in.
 let KIT = null, _kitP = null;
 export function streetKit() {
-  if (!KIT && !_kitP) _kitP = Promise.all([import('./bestiary.js'), import('./beast-kit.js')])
-    .then(([b, k]) => { KIT = { BESTIARY: b.BESTIARY, stretchRows: b.stretchRows, beastMesh: k.beastMesh, toBatch: k.toBatch, placeAt: k.placeAt, extentOf: k.extentOf, boneXf: k.boneXf }; })
+  // the WARDEN pole's pieces (warden-model.js) are built and drawn the same way as a bestiary entry
+  if (!KIT && !_kitP) _kitP = Promise.all([import('./bestiary.js'), import('./beast-kit.js'), import('./warden-model.js')])
+    .then(([b, k, w]) => { KIT = { BESTIARY: { ...w.WARDEN_PROPS, ...b.BESTIARY }, stretchRows: b.stretchRows, beastMesh: k.beastMesh, toBatch: k.toBatch, placeAt: k.placeAt, extentOf: k.extentOf, boneXf: k.boneXf }; })
     .catch((e) => { console.warn('street-beasts: kit', e); KIT = null; });
   return KIT;
 }

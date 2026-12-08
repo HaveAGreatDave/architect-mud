@@ -1,0 +1,12 @@
+{
+  "name": "patrol",
+  "version": "1.0.0",
+  "description": "SPECTER-PD on patrol: units that walk beats (any zone's flags.patrol_beats) at all hours as street enemies in their bestiary look, shake down the locals (search, rough-up, haul to Holding), and let a player assist or intervene for SPECTER standing or street rep. Officers and K9s are flagged police, so surveillance arrests wanted players through them; scout drones witness only. Also the WARDEN plate cameras' alarm (warden_alarm) and the line when one picks a walker up. RAM only.",
+  "after": ["surveillance", "streetfoes"],
+  "commands": ["assist", "intervene"],
+  "hooks": [],
+  "actions": { "consumes": ["WANTED_STARS", "CHARGE_CRIME"] },
+  "events": { "emits": [], "consumes": ["zone.entered", "crime.witnessed"] },
+  "ticks": ["1s"],
+  "dependencies": ["surveillance", "streetfoes"]
+}

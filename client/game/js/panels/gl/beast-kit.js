@@ -17,7 +17,7 @@ import { vtx, lin, MAT, createBatch } from './ballpark-mesh.js';
 // the four-legged leg and its gaits (an import cycle: see the note at the top of beast-legs.js)
 import { LEG_KEYS, quadLegs, footAt, bodyAt, bodyXf, mammalLeg } from './beast-legs.js';
 
-// unlit, as it is: an eye that glows, a lamp, a hot seam (gl/room.js vMat 40)
+// unlit, as it is: an eye that glows, a lamp, a hot seam (gl/room-renderer.js vMat 40)
 export const GLOW = 40;
 // burning and pulsing; a thin film whose hue turns with the angle; light through it (gl/beast-light.js)
 export const PULSE = 47, FILM = 45, TRANSLUCENT = 46;
@@ -299,7 +299,7 @@ export function tuft(M, root, dir, len, w, col, form, o = {}) {
  * A layer carries what the shader needs in what a vertex already has: its material is FUR plus its height in
  * fifteenths, and its normal's length is the fur's length in metres, from which the shader finds each strand's root
  * on the skin. That normal is short, so the ink leaves the layers alone (gl/ink.js) and the coat's edge stays soft;
- * the room's depth prepass leaves them out too (gl/room.js), or the outer layer would hide the coat under it.
+ * the room's depth prepass leaves them out too (gl/room-renderer.js), or the outer layer would hide the coat under it.
  *
  * Short fur needs few layers and long fur many (one every `step` metres, up to `max`); `budget` caps the triangles
  * the coat may add, the counts scaled down to fit. Run it after the model is scaled: it reads lengths in metres.
@@ -461,7 +461,7 @@ export function toBatch(b, M, xf) {
     const k = i * 3, bone = B[i];
     vtx(b, xf.p([P[k], P[k + 1], P[k + 2]], bone), xf.n([N[k], N[k + 1], N[k + 2]], bone), [U[i * 2] || 0, U[i * 2 + 1] || 0], [Cl[k], Cl[k + 1], Cl[k + 2]], Mt[i]);
   }
-  // the halos (a batch of their own, added over the frame) and the glows that light the body (gl/room.js setBeasts)
+  // the halos (a batch of their own, added over the frame) and the glows that light the body (gl/room-renderer.js setBeasts)
   if (M.halos.length) {
     b.halos ||= createBatch(1024);
     for (const h of M.halos) {

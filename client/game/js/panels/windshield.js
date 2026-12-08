@@ -22,6 +22,7 @@ import { FISHERMAN_NEAR, FISHERMAN_FAR, FISHERMAN_PAINTS, FISHERMAN_BASIN, FISHE
 import { selfSkin } from '../../../shared/self-look.js';   // a zone's own look for your body (drawSelfFigure)
 import { HOVER_CARS, isHoverCar } from '../../../shared/hover-cars.js';
 import { introFoeClip, INTRO_LINE_AT } from './fight-intro.js';   // a fight's opening shot: the gang's taunts (drawStreetFoes)
+import { wardenRecords } from './warden-view.js';   // the WARDEN plate cameras on their poles (drawWardens)
 import { isHoverCraft, hoverCraft, bikeRiderGeom } from '../../../shared/hover-bikes.js';
 import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX, YACHT_GANGWAY_OY, YACHT_GANGWAY_W, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
 import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';
@@ -27338,8 +27339,9 @@ function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
     const a = fade * smoothstep((FAR - f) / 5) * (v.worldBlend ?? 1);
     if (a <= 0.03) continue;
     if (beast) { FAUNA_SINK.push(foeBeastRecord(h, b, look, g, dx, dy, cam, a, night, now)); continue; }
-    // which clip, and how far through: a beat runs once from when it reached us, then back to the guard
-    let clip = 'threat', once = -1;
+    // which clip, and how far through: a beat runs once from when it reached us, then back to the guard. A unit on its
+    // beat (plugins/patrol) isn't squaring up to anybody: it stands easy.
+    let clip = b.st === 'patrol' ? 'idle' : 'threat', once = -1;
     const since = now - (h.beatT || -1e9);
     const set = FOE_ATKS_OF[look.group] || FOE_ATKS;
     // the swing it's winding up (its next, `nxL` on our clock: freelook-view.js freelookSetFoes), chosen once a swing
@@ -27400,6 +27402,19 @@ function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
     emitScatterFace(f + (cam.fwdOff || 0), () => drawActorFigure(ctx, cam, dx, dy, a, t, now * 0.011, walking, night, { pose, z: 0 }));
   }
 }
+// The WARDEN plate cameras (warden-view.js): the pole and its moving head, lens and light bar, as street-beasts records,
+// on the ground on foot and from the air alike. GL only, like a beast. The alarm is heard from the pole.
+function wardenSound(cue, vol, x, y, z) {
+  const A = window.AudioEngine;
+  if (!A?.playSfx) return;
+  try { const pos = seatSpot(x, y, z); A.playSfx(cue, vol, pos ? { position: pos, rolloff: 0 } : undefined); } catch { /* a silent pole beats a dead frame */ }
+}
+function drawWardens(cam, wcx, wcy, night, now) {
+  if (!FAUNA_SINK) return;
+  const L = LIGHT_STATE, eye = { x: wcx + (cam.ox || 0) + (cam.ex || 0), y: wcy + (cam.oy || 0) + (cam.ey || 0) };
+  const recs = wardenRecords(eye, state.player?.id || null, wcx, wcy, now, { lum: night ? 0.62 : 1, lx: L ? L.sx : -0.707, ly: L ? L.sy : -0.707 }, wardenSound);
+  for (const r of recs) FAUNA_SINK.push(r);
+}
 // A beast's or a machine's record for gl/street-beasts.js. It has no skeleton, so what it does is where it's put: it
 // faces you stood, the way it goes walking, bobs as it walks, crouches and lunges at you to attack, rears up at the
 // height of it, is knocked back and twisted by a blow, and rolls over onto its side to die. Fliers and drones are built
@@ -27455,7 +27470,7 @@ function foeBeastRecord(h, b, look, g, dx, dy, cam, a, night, now) {
     p.roll += limp.roll; p.rear += limp.pitch;
     if (limp.down) { p.sink += 0.12; p.roll += 0.25 * Math.sign(limp.M.lean[0] || 1); }
   }
-  const fly = (look.group === 'air' || /drone/.test(b.tp || '')) && !(limp && limp.down);
+  const fly = (look.group === 'air' || look.hover || /drone/.test(b.tp || '')) && !(limp && limp.down);
   const z = fly && !dead ? (0.12 * Math.sin(now / 700)) / TILE_M : 0;
   const L = LIGHT_STATE;
   return { beast: 1, tp: b.tp, id: b.id, lost: b.msL || null, wx: g.x - dx - (cam.ox || 0), wy: g.y - dy - (cam.oy || 0), death: dead ? { at: h.beatT || now, part: b.pt || 'torso', crit: !!b.cr } : null,
@@ -27491,7 +27506,7 @@ export function streetFoeSpots() {
   for (const [t, h] of FOES) {
     const b = h.b, F = h.fol, look = FOE_BOOK && FOE_BOOK[b.tp];
     if (!F || h.gone || !look || (!look.figure && !look.build)) continue;
-    const top = look.figure ? 1.95 * (look.height || 1) : look.group === 'air' || /drone/.test(b.tp || '') ? 2.1 : 1.1;
+    const top = look.figure ? 1.95 * (look.height || 1) : look.hover ? 8 : look.group === 'air' || /drone/.test(b.tp || '') ? 2.1 : 1.1;
     out.push({ t, x: F.x, y: F.y, top, n: b.n, hp: b.hp, hm: b.hm, st: b.st, tg: b.tg, hitAt: h.beat === 'hit' ? h.beatT : 0, cy: b.cy || null });
   }
   return out;
@@ -55397,6 +55412,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     if (!LITE || TUNE.liteLife) drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR);
     // enemies are drawn on Lite too: something that can start a fight is never left out
     if (v.foes) drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR);
+    drawWardens(cam, wcx, wcy, night, now);
     pEnd();
     pBegin('street:rooms');
     // The corridor's own figure. Outside the ACTORS map entirely, so an empty city population never

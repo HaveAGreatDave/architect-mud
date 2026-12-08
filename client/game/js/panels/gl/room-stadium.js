@@ -17,7 +17,7 @@ import { cupDesign } from '../../../../shared/cup-design.js';
 import { drawCup } from './room-cup.js';
 
 const { GLOSS, METAL, SATIN, MATTE } = MAT;
-// the codes gl/room.js reads for a light's own face (room-mesh.js GLOW, LAMP)
+// the codes gl/room-renderer.js reads for a light's own face (room-mesh.js GLOW, LAMP)
 const GLOW = 40, LAMP = 42;
 const FT = FT_M;
 const STEEL = '#8d949b', DARKSTEEL = '#3a3f45', PORCELAIN = '#f1f1ec', CHROME = '#d8dde2';

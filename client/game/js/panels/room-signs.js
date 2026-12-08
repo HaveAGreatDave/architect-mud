@@ -1,5 +1,5 @@
 // ROOM · A ROOM'S SIGNS. The lettering a room hangs on its walls (`flags.room.decor.signs`), painted on a canvas in a
-// face from the house library (docs/reference/fonts.md) and laid on the wall as a decal (gl/room.js setDecals), so
+// face from the house library (docs/reference/fonts.md) and laid on the wall as a decal (gl/room-renderer.js setDecals), so
 // it's mipmapped and stays still as the camera moves. It replaced the legend face's letters built as boxes, which
 // were blocky up close and shimmered from across the room.
 //

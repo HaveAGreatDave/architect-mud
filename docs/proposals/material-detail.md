@@ -2,7 +2,7 @@
 
 **Status: phases 1 and 2 built (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades); the rest design.**
 
-How GLASS gets surfaces that hold up close, on a facade from the pavement and on a wall inside a room walked in GLASS, from one library of materials both read. It expands [gl-core.md](gl-core.md) phase 4, follows [glass-materials.md](glass-materials.md) (whose stage 4 built the surface page this reads), and is written for the [one-world conversion](one-world-interiors.md#the-conversion): no step here touches the Room Stage's renderer (`gl/room.js`), since it's retired on a desktop.
+How GLASS gets surfaces that hold up close, on a facade from the pavement and on a wall inside a room walked in GLASS, from one library of materials both read. It expands [gl-core.md](gl-core.md) phase 4, follows [glass-materials.md](glass-materials.md) (whose stage 4 built the surface page this reads), and is written for the [one-world conversion](one-world-interiors.md#the-conversion): no step here touches the Room Stage's renderer (`gl/room-renderer.js`), since it's retired on a desktop.
 
 Everything is painted in code, so none of it costs egress.
 
@@ -131,4 +131,4 @@ It writes nothing and needs no database or port, so it can run beside other gate
 
 - Parallax occlusion mapping. Worth a look later for the few surfaces seen at a grazing angle from close (cobbles, a brick wall you're leaning on), only after phase 4 and only with a bench.
 - Downloaded or photographed textures. Everything here is painted in code.
-- `gl/room.js`, the Room Stage's renderer. It keeps its own textures until it's retired.
+- `gl/room-renderer.js`, the Room Stage's renderer. It keeps its own textures until it's retired.

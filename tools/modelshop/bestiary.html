@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/nav.css">
 <script type="module" src="/nav.js"></script>
 <!--
-  Every enemy in content/enemies drawn to ROOM's standard, in the Room Stage's own renderer (gl/room.js): the
+  Every enemy in content/enemies drawn to ROOM's standard, in the Room Stage's own renderer (gl/room-renderer.js): the
   people as the close-up figure (figure.js, gl/figure-hd.js) with their gear on its bones, everything else from
   the beast kit (gl/beast-kit.js), comic-lit and inked as the people are. The recipes are client/game/js/panels/gl/bestiary.js.
   A concept: only the gutter hound ships to the Room Stage (gl/beast-looks.js).
@@ -67,7 +67,7 @@
   <section id="stage"><canvas id="c"></canvas><div id="tags"></div><div id="stats"></div></section>
 </main>
 <script type="module">
-import { createRoomRenderer, roomMatrices, projectWith } from '/client/game/js/panels/gl/room.js';
+import { createRoomRenderer, roomMatrices, projectWith } from '/client/game/js/panels/gl/room-renderer.js';
 import { figurePeople } from '/client/game/js/panels/gl/room-people.js';
 import { createBatch, vtx, MAT } from '/client/game/js/panels/gl/ballpark-mesh.js';
 import { beastMesh, toBatch, placeAt, boneXf, triCount, extentOf } from '/client/game/js/panels/gl/beast-kit.js';

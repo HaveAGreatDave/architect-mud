@@ -10,6 +10,7 @@ import { _panic, startPanic, bystanders, knowsAdmin } from './panic.js';
 import { _remarks } from './remarks.js';
 import { actOfLine } from '../../client/shared/npc-acts.js';
 import { _blackout, zoneIsDark } from './blackout.js';
+import { _shelter } from './shelter.js';
 import { isDwellingZone } from '../../server/engine/zone-tags.js';
 import { world, getZone, getZoneFurniture } from '../../server/engine/world.js';
 import { isToilet, isShower, plumbingOf, npcFixtureFor, npcSitToilet, npcLeaveToilet, npcShowerOn, npcShowerOff, npcDoneWithFixtures } from '../bodily/index.js';
@@ -413,4 +414,17 @@ export default async function regress({ run, check }) {
     check('home talk: a drunk pair mostly gets the drunk topics', drunkTopics > 100, drunkTopics);
   }
 
+
+  // ── Going in out of the weather (shelter.js, npc.homeward) ──
+  {
+    const { shelterNerve, severityFor, shelterFromWeather } = _shelter;
+    const nerves = Array.from({ length: 300 }, (_, i) => shelterNerve('shelter_' + i));
+    check('shelter: nerve stays in 0.3..0.85', nerves.every((v) => v >= 0.3 && v <= 0.85));
+    check('shelter: nerve is off the id, not a roll', shelterNerve('shelter_7') === shelterNerve('shelter_7'));
+    check('shelter: nerve spreads people out', Math.max(...nerves) - Math.min(...nerves) > 0.4);
+    const sev = severityFor(null);
+    const sent = nerves.filter((_, i) => shelterFromWeather({ npc: { id: 'shelter_' + i, flags: {} }, zoneId: null })).length;
+    check('shelter: who goes is whoever has less nerve than the day', sent === nerves.filter((v) => sev > v).length, [sev, sent]);
+    check('shelter: animals are not sent home', !shelterFromWeather({ npc: { id: 'x', flags: { animal: true } }, zoneId: null }));
+  }
 }

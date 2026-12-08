@@ -69,7 +69,7 @@ The suite's mirrored wardrobe (`furn_echelon_suite_wardrobe`) carries `opens_dar
 - **Inside.** A pink cove round a dark ceiling, walnut on its back wall, two low sconces, a deep rug, the daybed as a
   tufted chesterfield, the floor cushions and the vanity.
 
-- **The two-way mirror.** The wardrobe's glass is one-way (uv from `ONE_WAY_UV`, 400, in room-fittings.js; gl/room.js
+- **The two-way mirror.** The wardrobe's glass is one-way (uv from `ONE_WAY_UV`, 400, in room-fittings.js; gl/room-renderer.js
   and gl/interiors.js draw it): silvered from the side its normal faces, the suite's, and from behind no more than
   smoked glass. It's a surround, not a carcass, so nothing solid stands behind the panels. Behind it the suite's back
   wall is cut (`twoway` with `mirror`), and the boudoir's front wall has the same opening glazed in smoked glass

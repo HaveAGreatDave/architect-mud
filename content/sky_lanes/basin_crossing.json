@@ -1,0 +1,11 @@
+{
+  "id": "basin_crossing",
+  "name": "Basin crossing",
+  "note": "Off the Echelon helipad, out over the Basin and away east.",
+  "band": "cruise",
+  "ends": ["pad", "rim"],
+  "points": [[897, 898], [905, 895], [935, 893], [965, 890]],
+  "slots": 4,
+  "period_s": 200,
+  "classes": { "heli": 1, "wraith": 2, "merlin": 1 }
+}

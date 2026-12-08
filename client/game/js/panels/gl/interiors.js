@@ -39,7 +39,7 @@ import { setRoomLight } from './room-light-uniforms.js';
 import { sealRoom } from '../../../../shared/self-look.js';
 import { comicOn, inkOf } from './house-style.js';
 import { INK_VS, INK_FS } from './ink.js';
-import { measureProbe, measureMirrors, faceVP, reflectM, mirrorInView } from './interiors-probe.js';   // the soft shells round what glows, as gl/room.js adds them
+import { measureProbe, measureMirrors, faceVP, reflectM, mirrorInView } from './interiors-probe.js';   // the soft shells round what glows, as gl/room-renderer.js adds them
 import { showGain, clubHouseLevel } from './club-show.js';
 // how hard a room you're inside is pulled toward the eye in depth units, past the ground's -4 (drawRoom's pass); 0 = off
 const INTERIOR_TUNE_PULL = -16, INTERIOR_TUNE_SLOPE = -2;   // units and slope factor; the floor is seen at a grazing angle, where units alone barely move it
@@ -60,7 +60,7 @@ export function boxOut(vp, b) {
   }
   return l === 8 || r === 8 || d === 8 || u === 8 || n === 8 || f === 8;
 }
-// materials that light themselves (gl/room.js): a light's own face, a lamp on the dimmer, a fire
+// materials that light themselves (gl/room-renderer.js): a light's own face, a lamp on the dimmer, a fire
 const EMISSIVE = [40, 42, 43];
 
 // a room's depth alone, for the occlusion readback (drawDepth), cut at its ceiling as the room is (uTop)
@@ -124,7 +124,7 @@ uniform sampler2D uMirror;    // the room again, reflected in the mirror most in
 uniform float uMirrorOn; uniform vec4 uMirrorPl;
 uniform vec4 uMirClip; uniform float uMirClipOn;   // the mirror pass: what's behind the glass (n.p < d, room frame) is left out
 ${FIRE_GLSL}
-uniform float uLampDim;  // how far down the dimmer has a lamp's own face (gl/room.js: 0.28 + 0.72 x the lamps' level)
+uniform float uLampDim;  // how far down the dimmer has a lamp's own face (gl/room-renderer.js: 0.28 + 0.72 x the lamps' level)
 uniform float uRoomLit;  // 1: the room is lit by ROOM's own light (gl/room-light.js), its lamps set by setRoomLight
 ${ROOM_LIGHT_GLSL}
 // ROOM's shutters and blinds (gl/room-shutters.js shutterAt), on the room's own panes: its point and normal are the
@@ -141,7 +141,7 @@ uniform float uClipOn;
 uniform sampler2D uStill;
 uniform float uStillOn;  // paint what the still saw where it saw it
 uniform sampler2D uScreen;
-uniform float uScreenOn; // a set that's on: its picture, unlit, as gl/room.js draws a screen (uMode 2); 2, the picture by where it lands on the screen (the ice under a rink's opening)
+uniform float uScreenOn; // a set that's on: its picture, unlit, as gl/room-renderer.js draws a screen (uMode 2); 2, the picture by where it lands on the screen (the ice under a rink's opening)
 uniform vec2 uViewPx;    // the viewport's size in pixels, for uScreenOn 2
 uniform float uDecalOn;  // paint on a wall (a poster, a tag): uScreen's picture, cut out by its alpha, lit as the wall is;
                          // at 2, light off a wall ('glow': a screen, a seam, a glyph), added; at 3, foil lettering
@@ -154,10 +154,10 @@ uniform float uVatT;     // seconds, for the caustics moving through their light
 uniform float uGlassOn;  // a vat hall's glass, drawn after the fluid: see-through, more so face on, premultiplied
 uniform vec3 uEyeW;      // the eye in the frame's tiles, for the glass
 out vec4 outColor;
-// a vat's caustics where a point is (gl/room.js vatCaustic, z up here and 'p' in metres): two layers of bent light, sharp
+// a vat's caustics where a point is (gl/room-renderer.js vatCaustic, z up here and 'p' in metres): two layers of bent light, sharp
 // where they cross. ONE CALL SITE, in the vats' loop.
 // past ROOM's bloom threshold, pushed past white by how far over it is, so GLASS's bloom (threshold 1) takes what the Stage's would
-// the probe by a reflected ray from a point, box-projected so a reflection stays on the wall it's of (gl/room.js)
+// the probe by a reflected ray from a point, box-projected so a reflection stays on the wall it's of (gl/room-renderer.js)
 vec3 probeEnv(vec3 p, vec3 rf, float lod, float hi) {
   vec3 sr = sign(rf) * max(abs(rf), vec3(1e-4));
   vec3 fa = max((uProbeMax - p) / sr, (uProbeMin - p) / sr);
@@ -214,13 +214,13 @@ void main() {
   if (uScreenOn > 1.5) { vec2 q = gl_FragCoord.xy / max(uViewPx, vec2(1.0)); outColor = vec4(texture(uScreen, vec2(q.x, 1.0 - q.y)).rgb, 1.0); return; }
   if (uScreenOn > 0.5) { outColor = vec4(texture(uScreen, vUv).rgb, 1.0); return; }
   vec3 base = vCol * (uMatTexOn > 0.5 ? textureGrad(uMatTex, vUv, uvDx, uvDy).rgb : uTint);
-  // light off a wall: the canvas added over the picture, as strong as it's asked, lit by nothing in the room (gl/room.js mode 7)
-  // a decal set 'oneSided' (code 4, as in gl/room.js) shows only from in front: a holosign's panel is laid twice,
+  // light off a wall: the canvas added over the picture, as strong as it's asked, lit by nothing in the room (gl/room-renderer.js mode 7)
+  // a decal set 'oneSided' (code 4, as in gl/room-renderer.js) shows only from in front: a holosign's panel is laid twice,
   // once mirrored for its back, and without this the two printed over each other
   if (uDecalOn > 0.5 && vMat == 4.0 && dot(vNor, uEyeW - vW) < 0.0) discard;
   if (uDecalOn > 1.5 && uDecalOn < 2.5) { vec4 t = texture(uScreen, vUv); outColor = vec4(t.rgb * t.a * uDecalK, 0.0); return; }
   // foil: lettering over a picture, lit by nothing, a bright band running across it as you move and as time goes, and
-  // gone from far enough round to the side (gl/room.js mode 8, z up here and in metres)
+  // gone from far enough round to the side (gl/room-renderer.js mode 8, z up here and in metres)
   if (uDecalOn > 2.5) {
     vec4 t = texture(uScreen, vUv);
     if (t.a < 0.01) discard;
@@ -245,7 +245,7 @@ void main() {
     return;
   }
   if (uRoomLit > 0.5 && vMat == 42.0) { outColor = vec4(lifted(finish(base * uLampDim)), 1.0); return; }
-  // frosted glass: the day through it and nothing else (gl/room.js material 41)
+  // frosted glass: the day through it and nothing else (gl/room-renderer.js material 41)
   if (uRoomLit > 0.5 && vMat == 41.0) { outColor = vec4(finish(base * (uDayAmb * uDayK * 0.3 + vec3(0.03))), 1.0); return; }
   if (vMat == 40.0 || vMat == 42.0 || vMat == 43.0) { outColor = vec4(uRoomLit > 0.5 ? lifted(finish(base)) : pow(base, vec3(1.0 / 2.2)), 1.0); return; }
   vec3 n = normalize(vNor);
@@ -262,7 +262,7 @@ void main() {
     float face = 0.35 + 0.65 * max(dot(n, normalize(dl)), 0.0);
     lamps += uLamp * uGLampP[i].w * face / (1.0 + dm * dm * 0.22);
   }
-  // the vats' own light, from the nearest point of each column's axis, falling off over a few metres (gl/room.js)
+  // the vats' own light, from the nearest point of each column's axis, falling off over a few metres (gl/room-renderer.js)
   float perM = 1.0 / max(uLampM, 1e-5);
   vec3 gspec = vec3(0.0), gE = normalize(uEyeW - vW);
   for (int k = 0; k < 6; k++) {
@@ -274,7 +274,7 @@ void main() {
     // a glow (glowLight: a MORPHEX pod's ring, a stage's flame) is a plain point, its w below 0, with no caustic in it
     float cs = P.w < 0.0 ? 0.625 : vatCaustic(vW * perM, n, uVatT + float(k) * 3.7);
     lamps += C.rgb * C.rgb * fall * max(0.0, dot(n, normalize(L)) * 0.7 + 0.3) * (0.5 + 0.8 * cs);
-    // and its highlight, as gl/room.js gives a stage glow one
+    // and its highlight, as gl/room-renderer.js gives a stage glow one
     gspec += C.rgb * C.rgb * fall * pow(max(dot(n, normalize(normalize(L) + gE)), 0.0), 40.0) * 0.5;
   }
   // ROOM'S LIGHT (gl/room-light.js, one call site): the room's own lamps, tinted, with a highlight by material, the
@@ -282,7 +282,7 @@ void main() {
   // vats' and glows' light above rides on the diffuse.
   if (uRoomLit > 0.5) {
     vec3 rn = normalize(vRN), rv = normalize(uEye - vRP), diff, spec;
-    { float cn = length(fwidth(rn)), k = cn / max(length(fwidth(vRP)), 1e-5);  // a seam is no curve (room.js)
+    { float cn = length(fwidth(rn)), k = cn / max(length(fwidth(vRP)), 1e-5);  // a seam is no curve (room-renderer.js)
       gCurve = smoothstep(0.004, 0.03, cn) * (1.0 - smoothstep(0.12, 0.25, cn)) * (1.0 - smoothstep(60.0, 120.0, k)); }
     float mL = vMat;
     if (vMat == 50.0) { rn = grainNormal(rn, vRP * 650.0, 0.22); mL = 5.0; }
@@ -295,13 +295,13 @@ void main() {
     // the occlusion takes the bounce and half the lamps, as gl/room-post.js darkens the lit picture
     float ao = aoHere();
     diff *= mix(1.0, ao, 0.5); vec3 aAmb = uAmb * ao;
-    // chrome (45) and a mirror (48) out of a probe: the room painted by the reflected ray, as gl/room.js draws it with none
+    // chrome (45) and a mirror (48) out of a probe: the room painted by the reflected ray, as gl/room-renderer.js draws it with none
     // a mirror this frame's pass was drawn for: that picture, tinted by the silvering
     if (vMat == 48.0 && uMirrorOn > 0.5 && abs(dot(uMirrorPl.xyz, vRP) - uMirrorPl.w) < 0.02 && dot(rn, uMirrorPl.xyz) > 0.95) {
       outColor = vec4(texture(uMirror, gl_FragCoord.xy / max(uViewPx, vec2(1.0))).rgb * base, 1.0);
       return;
     }
-    // polish (49): the room off the probe's sharpest mips, a dark face an engraving dulled and blurred (gl/room.js)
+    // polish (49): the room off the probe's sharpest mips, a dark face an engraving dulled and blurred (gl/room-renderer.js)
     if (vMat == 49.0 && uProbeOn > 0.5) {
       vec3 rf = reflect(-rv, rn);
       float lum = dot(base, vec3(0.3, 0.55, 0.15)), cut = 1.0 - smoothstep(0.05, 0.22, lum), fr = fresnelOf(rn, rv);
@@ -320,7 +320,7 @@ void main() {
     }
     if (vMat == 48.0 && uProbeOn > 0.5) { outColor = vec4(lifted(finish(probeEnv(vRP, reflect(-rv, rn), 0.6, 1.4) * base + spec * 0.6)), 1.0); return; }
     // carbon fibre (46): a 2x2 twill of 9 mm tows under lacquer on the face's own metres (vUv), the two sets of tows
-    // catching the light out of step (gl/room.js)
+    // catching the light out of step (gl/room-renderer.js)
     if (vMat == 46.0) {
       vec2 q = vUv * 110.0, c = fract(q);
       bool warp = mod(floor(q.x) + floor(q.y), 4.0) < 2.0;
@@ -347,7 +347,7 @@ void main() {
     // a pane under its shutters or blinds: the covering, or nothing where the glass is clear (the view through it stands)
     if (uShutOn > 0.5) { vec4 sh = shutterAt(diff, spec, fresnelOf(rn, rv)); if (sh.a <= 0.0) discard; outColor = vec4(sh.rgb, 1.0); return; }
     if (uGlassOn > 0.5) {
-      // a one-way pane (uv from 400, gl/room.js): silvered from the side its normal faces, smoked glass from behind
+      // a one-way pane (uv from 400, gl/room-renderer.js): silvered from the side its normal faces, smoked glass from behind
       if (vUv.x > 350.0) {
         float a = dot(normalize(vNor), normalize(uEyeW - vW)) > 0.0 ? 0.97 : 0.22;
         vec3 rf = reflect(-rv, rn), env = mix(vec3(0.14, 0.11, 0.1), vec3(0.6, 0.6, 0.63), smoothstep(-0.15, 0.45, rf.y));
@@ -355,7 +355,7 @@ void main() {
         outColor = vec4(c * a, a);
         return;
       }
-      // a liquid (44): light through a drink, its colour deepening with depth, a clear one mostly seen through (gl/room.js)
+      // a liquid (44): light through a drink, its colour deepening with depth, a clear one mostly seen through (gl/room-renderer.js)
       if (vMat == 44.0 && vUv.y > 50.0) {
         // the pipe's gel (panels/pipe-goo.js, uv.y 99): the vat fluid's look on a surface. It's thicker the more square
         // on you look through it (a blob's middle), lit from inside in its own colour, clear and pale at its rims;
@@ -494,7 +494,7 @@ declareProgram(VS, FS);
 // ROOM's light in GLASS (docs/proposals/one-world-interiors.md): 'room' 0 puts back the old all-round light for an A/B
 // (globalThis.__interiorLight = INTERIOR_LIGHT); 'lampK' is the room's lamps' strength as the figures in it take them
 // (freelook-view.js owFigTick, 0.6), 'amb' the bounce round a lit room, as the Stage's at night.
-// 'ink' the comic look's outline round a lit room's walls and furniture, as gl/room.js draws it first.
+// 'ink' the comic look's outline round a lit room's walls and furniture, as gl/room-renderer.js draws it first.
 // 'ao' the occlusion's share in a room (ROOM_POST.ao), 'aoR' its reach in metres (ROOM_POST.aoRadius), 'lift' how far past
 // white the brightest of a lit room goes for GLASS's bloom.
 // 'probe' bakes a lit room's chrome a cube of it (at 'probeSize'); 'mirror' draws the mirror most in view in a room you're inside.
@@ -531,13 +531,13 @@ export function createInteriorLayer(gl) {
   let lastVpIn = null, aoK = 0, dayNow = 1;
   const sky = [1, 1, 1], winP = new Float32Array(9), winN = new Float32Array(9), winA = new Float32Array(9), winB = new Float32Array(9), winK = new Float32Array(3);
   const eyeW = new Float32Array(3), viewPx = [1, 1], roomEnv = { eye: null, lamps: null, amb: INTERIOR_LIGHT.amb };
-  // A LIT ROOM'S LAMPS as the Stage gives them (gl/room.js setLight): each lamp's own tint, a club rig's strobes, sweeps
+  // A LIT ROOM'S LAMPS as the Stage gives them (gl/room-renderer.js setLight): each lamp's own tint, a club rig's strobes, sweeps
   // and beats played on the clock, and the en-suite's lamp last, which lights only inside its box (uLampHome, uAnnex).
   // Call setAnnex after setRoomLight, which leaves the en-suite out.
   function roomLamps(r) {
     const t = performance.now() / 1000, K = INTERIOR_LIGHT.lampK, out = [], lv = Math.max(0, Math.min(1, r.lampLevel ?? 1));
     for (const l of r.lamps) {
-      // a lamp by the square of how far up the dimmer is, a fire by how it's burning (gl/room.js setLight)
+      // a lamp by the square of how far up the dimmer is, a fire by how it's burning (gl/room-renderer.js setLight)
       let p = l.p, k = (l.k ?? 1) * K * (l.fire ? INTERIOR_LIGHT.flame : lv * lv);
       const fx = l.fx;
       if (fx && fx.show) k *= showGain(fx.show, t, fx.bpm);
@@ -557,7 +557,7 @@ export function createInteriorLayer(gl) {
     const b = L.annex.box;
     gl.uniform4f(u('uAnnex'), b[0], b[1], b[2], b[3]);
   }
-  // ROOM's day in a lit room (gl/room.js setLight): the bounce off its walls from the day and its lamps, and its panes
+  // ROOM's day in a lit room (gl/room-renderer.js setLight): the bounce off its walls from the day and its lamps, and its panes
   // (gl/room-mesh.js windows, the room's frame) each an area light of the sky's colour, as strong as the day lets in.
   // Call after setRoomLight, which leaves the panes off.
   function roomDay(r, lv) {
@@ -623,7 +623,7 @@ export function createInteriorLayer(gl) {
     if (t) { gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.activeTexture(gl.TEXTURE0); }
     gl.uniform1f(u('uMatTexOn'), t ? 1 : 0);
   }
-  // PAINT ON THE WALLS (one-world phase B): a room's decals as gl/room.js setDecals takes them ({ key, src, quad, n,
+  // PAINT ON THE WALLS (one-world phase B): a room's decals as gl/room-renderer.js setDecals takes them ({ key, src, quad, n,
   // fresh?, glow?, foil? }, the quad's corners in the room's frame), a texture each, kept by key and uploaded again when
   // the canvas changes or says it's `fresh`, and the room's quads in one buffer, made again only when they move.
   const decalTex = new Map();   // key -> { tex, src, w, h, seen }
@@ -1003,10 +1003,10 @@ export function createInteriorLayer(gl) {
   // owVatTick: the cycle's scene and levels, the sleepers posed in the room's frame, their capsules and their light).
   // ⚠ LOADED THE FIRST TIME A VAT HALL IS DRAWN, and made once a context; null for good if it won't build.
   // A ROOM'S GLOWS ('glowLive' on its entry: [{ p in the room's frame, c }], a MORPHEX pod's ring and visor), through the
-  // vats' own six lights as plain points (w -1, no caustic), as gl/room.js setGlows lights what's round them
+  // vats' own six lights as plain points (w -1, no caustic), as gl/room-renderer.js setGlows lights what's round them
   // A ROOM'S HALOS ('haloLive' on its entry: { batch, ver } in the room's frame, a MORPHEX pod's steam and ring): the
   // beasts' halo shader (gl/beast-light.js), through the room's matrix, added over the picture and writing no depth, as
-  // gl/room.js draws its stage halos. Its program is made the first time a room has any.
+  // gl/room-renderer.js draws its stage halos. Its program is made the first time a room has any.
   function haloDraw(e, vp, ox, oy) {
     const x = e.r.haloLive, Fr = roomFrame(e, vp, ox, oy);
     if (!Fr) return 0;
@@ -1293,7 +1293,7 @@ export function createInteriorLayer(gl) {
     return tris;
   }
   // one room's parts; `clip` is the portal's plane (about the same origin as M, after ox, oy come off)
-  // THE PROBE (gl/room.js bakeProbe): a lit room with chrome or polish, seen six ways from where its chrome is, once
+  // THE PROBE (gl/room-renderer.js bakeProbe): a lit room with chrome or polish, seen six ways from where its chrome is, once
   // when it's ready, into a mipped cube its chrome reads back box-projected. Display values, as the Stage's.
   function dropProbe(key) {
     const p = probes.get(key);
@@ -1361,7 +1361,7 @@ export function createInteriorLayer(gl) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T ? T.fb : null);
     gl.viewport(0, 0, T ? T.w : gl.drawingBufferWidth, T ? T.h : gl.drawingBufferHeight);
   }
-  // THE MIRROR (gl/room.js mirrorInView): in a room you're inside, the flat of mirror most in view, its room drawn again
+  // THE MIRROR (gl/room-renderer.js mirrorInView): in a room you're inside, the flat of mirror most in view, its room drawn again
   // through its reflection into a target at the picture's size, which the glass reads back where it is on the screen
   function mirrorTarget(w, h) {
     if (!mir) mir = { t: null, fb: gl.createFramebuffer(), rb: gl.createRenderbuffer(), w: 0, h: 0 };

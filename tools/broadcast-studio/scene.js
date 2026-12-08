@@ -7,7 +7,7 @@
 //
 // The picture is the sequence player's own (sequence-player.js `setView`, `setPip`, `restage`), so what
 // you dress here is lit, inked and peopled as it airs. The gizmos are a 2-D canvas over it, projected
-// with the renderer's own camera sums (gl/room.js roomView/roomProj).
+// with the renderer's own camera sums (gl/room-renderer.js roomView/roomProj).
 
 import { roomKit } from '/client/game/js/panels/gl/room-kit.js';
 import { SET_PIECES, SET_FRAME } from '/client/game/js/panels/gl/set-mesh.js';
@@ -73,7 +73,7 @@ function boundsOf(p, set) {
   return [b[0] + at[0], b[1], b[2] + at[1], b[3] + at[0], b[4], b[5] + at[1]];
 }
 
-// ── Camera sums: the renderer's view (gl/room.js roomView), done here so the overlay lines up ──
+// ── Camera sums: the renderer's view (gl/room-renderer.js roomView), done here so the overlay lines up ──
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];

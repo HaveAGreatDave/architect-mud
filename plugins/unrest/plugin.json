@@ -5,7 +5,8 @@
   "routePrefix": "/unrest",
   "commands": [],
   "hooks": [
-    "zone.describeAmbient"
+    "zone.describeAmbient",
+    "npc.homeward"
   ],
   "after": [
     "district-ambience"

@@ -15,6 +15,7 @@
 // the sim becomes a dashboard to optimise and the flavour dies. The player's instrument is an NPC saying "don't go up past the water
 // tonight", a wall somebody has been at, and a street that has a checkpoint on it.
 import { schedule } from '../../server/engine/scheduler.js';
+import { hash } from '../../client/shared/npc-day.js';
 import { on } from '../../server/engine/events.js';
 import * as ledger from './ledger.js';
 import * as signals from './signals.js';
@@ -99,6 +100,7 @@ registerAction({
 
 export const hooks = {
   'zone.describeAmbient': signals.describeAmbient,
+  'npc.homeward': homewardFromUnrest,
 };
 
 function devOk(auth) {
@@ -217,6 +219,18 @@ export const routeHandler = async (path, method, body, auth) => {
 };
 
 // Exported for the later phases, which read the band and never the numbers.
+// A riot sends people home (the engine's sync `npc.homeward`). Who goes is off the id, so nothing is
+// stored: at flashpoint all but a few rubberneckers, when tense the more careful half. Either the block
+// they're in or the one they live in counts, so somebody home in a flashpoint block stays in. The
+// order's own cast (`flags.driver`) is the riot, so it's never sent home by one.
+export const HOMEWARD_NERVE = { flashpoint: 0.1, tense: 0.6 };
+export function homewardFromUnrest({ npc, zoneId }) {
+  if (!npc || npc.flags?.driver || npc.flags?.animal || npc.flags?.no_shelter) return null;
+  const worst = [bandFor(zoneId), bandFor(npc.home_zone)].reduce((a, b) => ((HOMEWARD_NERVE[b] ?? 2) < (HOMEWARD_NERVE[a] ?? 2) ? b : a), null);
+  const cut = HOMEWARD_NERVE[worst];
+  return cut != null && hash(String(npc.id) + ':riot') >= cut ? { why: 'unrest' } : null;
+}
+
 export const bandFor = (zoneId) => {
   const key = blockOf(zoneId);
   return key ? ledger.bandOf(key) : null;

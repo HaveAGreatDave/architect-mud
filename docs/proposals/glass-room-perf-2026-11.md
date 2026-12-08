@@ -10,11 +10,11 @@
 ## ROOM, ranked
 
 1. **Skip the frame when nothing changed.** `room-stage.js` `frame` → `draw` → `R.render` (about :3102) runs in full every rAF: the `watch*` functions, the outlook, every light uniform, post, depth of field and the mirror. Keep a key over the camera pose, the lamp state, the people and props batches, and a clock bucket, and skip `R.render` when the key matches. Lamps with an `fx` (strobe, sweep, beat), fire, the TV, figures that are moving and the vat have to count as changed, or they freeze. This is the biggest win on a phone, where the Stage spends most of its time standing still. Risk: medium (something freezes if a moving thing is missed).
-2. **People and props are rebuilt every frame.** `drawPeople` (room-stage.js:2942) calls `figurePeople` for everyone, then `R.setFigures`. While anyone eats or holds something, or a fridge, poker table, plumbing or drip is live, it builds the props batch again and uploads it again (gl/room.js `upload`). Cache the still parts by layout and rewrite only what moves. Hoist the empty steam batch (:2992) to a constant, as `EMPTY_BATCH` already is. Risk: low.
-3. **Decals go up whole on every vendor, vitals or stadium tick.** `pushDecals` (room-stage.js:1871) → `setDecals` (gl/room.js:925) filters, builds a `Set`, allocates a new `Float32Array` and rebuilds `decalRuns`. Keep one buffer, `bufferSubData` the quads that changed, and bucket the runs by kind (plain, foil, glow) here, not three times in `render`. Risk: low.
-4. **`render()` allocates every frame** (gl/room.js:1009-1053): `roomMatrices` (a new `Float32Array` from `multiply`), `[...home]`, the `.slice()` calls, the `flat`, `draw` and `setLight` closures, and the `forEach`/`some` closures over the lamps. Give `core/mat4.js` a `multiply(out, a, b)` call site here and hoist the closures. Risk: none.
+2. **People and props are rebuilt every frame.** `drawPeople` (room-stage.js:2942) calls `figurePeople` for everyone, then `R.setFigures`. While anyone eats or holds something, or a fridge, poker table, plumbing or drip is live, it builds the props batch again and uploads it again (gl/room-renderer.js `upload`). Cache the still parts by layout and rewrite only what moves. Hoist the empty steam batch (:2992) to a constant, as `EMPTY_BATCH` already is. Risk: low.
+3. **Decals go up whole on every vendor, vitals or stadium tick.** `pushDecals` (room-stage.js:1871) → `setDecals` (gl/room-renderer.js:925) filters, builds a `Set`, allocates a new `Float32Array` and rebuilds `decalRuns`. Keep one buffer, `bufferSubData` the quads that changed, and bucket the runs by kind (plain, foil, glow) here, not three times in `render`. Risk: low.
+4. **`render()` allocates every frame** (gl/room-renderer.js:1009-1053): `roomMatrices` (a new `Float32Array` from `multiply`), `[...home]`, the `.slice()` calls, the `flat`, `draw` and `setLight` closures, and the `forEach`/`some` closures over the lamps. Give `core/mat4.js` a `multiply(out, a, b)` call site here and hoist the closures. Risk: none.
 5. **`pushLocks`** (room-stage.js:527) allocates a new `Float32Array` while the vendor animates. Use a grow-only scratch buffer. Risk: none.
-6. **The mirror** (`mirrorInView`, gl/room.js:788) allocates eight or more arrays per mirror per frame, then draws an extra scene pass. Use scratch arrays, and keep the mirror's target when neither the camera nor the figures in it moved. Risk: low.
+6. **The mirror** (`mirrorInView`, gl/room-renderer.js:788) allocates eight or more arrays per mirror per frame, then draws an extra scene pass. Use scratch arrays, and keep the mirror's target when neither the camera nor the figures in it moved. Risk: low.
 7. **A covered Stage.** Nothing in room-*.js stops the loop when another app covers the pane, only on context loss. Stop rAF on `pane:released`, or when the host is hidden. Check first how the Stage is parked when covered. Risk: none.
 
 ## GLASS, ranked (all small)
@@ -34,9 +34,9 @@
 
 **Do the small shared pieces; don't build the one GL host yet.** gl-core.md phase 6 already concluded that one host saves memory and compiles, not frame time. Nothing in this pass changes that. The duplication that costs something:
 
-- **`core/program.js`.** The `prog` plus cached-uniform helper is written twice inside ROOM alone (gl/room.js:526, gl/room-post.js:106), and 13 `gl.createShader` copies are left (core-baseline.json). This is the next phase 1 module, and it also gives every renderer the warm compile `programs.js` already does for GLASS.
-- **`core/camera.js`.** ROOM's `roomView`/`roomProj` and the probe bake's inline look-at (gl/room.js:465, :842) repeat what GLASS's camera does. One `lookAt`/`perspective` that writes into `out` serves both, and fixes ROOM item 4 at the same time.
-- **The frustum and bounds test** in ROOM's mirror (gl/room.js:797-812) is generic and belongs beside it.
+- **`core/program.js`.** The `prog` plus cached-uniform helper is written twice inside ROOM alone (gl/room-renderer.js:526, gl/room-post.js:106), and 13 `gl.createShader` copies are left (core-baseline.json). This is the next phase 1 module, and it also gives every renderer the warm compile `programs.js` already does for GLASS.
+- **`core/camera.js`.** ROOM's `roomView`/`roomProj` and the probe bake's inline look-at (gl/room-renderer.js:465, :842) repeat what GLASS's camera does. One `lookAt`/`perspective` that writes into `out` serves both, and fixes ROOM item 4 at the same time.
+- **The frustum and bounds test** in ROOM's mirror (gl/room-renderer.js:797-812) is generic and belongs beside it.
 - **`core/target.js` and `core/lost.js`** are still worth doing: 75 `TEXTURE_MIN_FILTER` and 7 context-loss listeners remain. They're cleanup, not speed.
 
 ## Suggested order
@@ -48,4 +48,4 @@
 5. `core/program.js`.
 6. Pack the mass vertex.
 
-Nothing here was done in this pass because `gl/room.js`, `room-stage.js` and `gl/context.js` all carried other sessions' uncommitted work. room-stage.js has since been deleted.
+Nothing here was done in this pass because `gl/room-renderer.js`, `room-stage.js` and `gl/context.js` all carried other sessions' uncommitted work. room-stage.js has since been deleted.

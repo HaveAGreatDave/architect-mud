@@ -70,7 +70,7 @@ A rough coat goes over the soft one: `furCoat` lays clumps of fur over a part, f
 
 - Only matte surfaces take fur, and nothing near the floor. Eyes, ears, tufts and uninked pieces never do.
 - A layer carries what the shader needs in what a vertex already has: its material is `FUR` (50) plus its height in fifteenths, and its normal's length is the fur's length in metres.
-- Materials 50 to 65 are dropped by the ink (`gl/ink.js`) and by the room's depth prepass (`gl/room.js`). Inked, a layer's unpushed copy would show black through its holes; in the prepass, its outer layer would hide the coat and the body under it.
+- Materials 50 to 65 are dropped by the ink (`gl/ink.js`) and by the room's depth prepass (`gl/room-renderer.js`). Inked, a layer's unpushed copy would show black through its holes; in the prepass, its outer layer would hide the coat and the body under it.
 - `budget` caps the triangles a coat adds. Over it, short fur goes down to two layers first, and the long fur shares what's left. The legs gate holds a whole animal to 90,000 triangles.
 - The strand points are in room space, so a coat on an animal that walks would crawl over it. The bestiary's cat stands still; a walking furred animal needs its points in model space first.
 

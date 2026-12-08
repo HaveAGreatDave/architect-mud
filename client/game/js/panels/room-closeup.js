@@ -111,7 +111,7 @@ export function createCloseup({ host, target, onClose = null }) {
     cur.yaw += (goal.yaw - cur.yaw) * k; cur.h += (goal.h - cur.h) * k; cur.d += (goal.d - cur.d) * k;
     const over = clamp((cur.h - (T.y1 - 0.12)) / 0.2, 0, 1), tilt = 0.1 + over * 0.75;
     const look = [T.c[0], cur.h, T.c[1]];
-    // the camera stands behind where it looks: yaw is the way it looks (gl/room.js roomView, 0 along +z)
+    // the camera stands behind where it looks: yaw is the way it looks (gl/room-renderer.js roomView, 0 along +z)
     const hz = Math.cos(tilt) * cur.d;
     const eye = [look[0] - Math.sin(cur.yaw) * hz, look[1] + Math.sin(tilt) * cur.d, look[2] - Math.cos(cur.yaw) * hz];
     // never up through the lid of what it stands in: held under `ceil`, still looking at the same point

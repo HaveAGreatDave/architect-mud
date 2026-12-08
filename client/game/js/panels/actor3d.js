@@ -2459,7 +2459,7 @@ function cowerPose(p) {
   setR(P, 'head', 25 * DEG, 0, 0);
   return P;
 }
-// ── A dancer's clips. Every one lasts a whole number of beats at the club's 124 bpm (gl/room.js's `beat` lamp
+// ── A dancer's clips. Every one lasts a whole number of beats at the club's 124 bpm (gl/room-renderer.js's `beat` lamp
 // runs on the same clock), and gl/room-people.js starts each slot on a bar, so the hips land when the red wash
 // fires. `beats(p, n)` is where in the beat a clip of n beats is: 0 on the beat, rising to 1 just before the next.
 export const DANCE_BEAT = 60 / 124;

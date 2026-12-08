@@ -339,7 +339,7 @@ same stair joining more than two floors in a stairwell, and residents drawn clim
 Every room one open doorway away is drawn, furnished and with whoever's in it: walls, floor, ceiling,
 windows, its fitted parts and its furniture, with its own baked light, and its people as figures. It's
 lit by its own lamps: the four nearest neighbours each give their two strongest, turned up to stand for
-all of them, and each lights only inside its own room's box on the ground (`next` in gl/room.js), so a
+all of them, and each lights only inside its own room's box on the ground (`next` in gl/room-renderer.js), so a
 room looks from the doorway as it does once you're in it. Its windows aren't lights until you are. Rooms further away aren't drawn; a doorway
 out of a neighbour into one of them is the dim passage step 3 draws.
 

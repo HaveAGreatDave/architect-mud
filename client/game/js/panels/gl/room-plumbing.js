@@ -1,6 +1,6 @@
 // GLASS 2 · PLUMBING IN A ROOM. Water that moves: a shower that's running, the water in a toilet bowl and how
 // much somebody has added to it, a stream going into it, and the swirl of a flush. Posed every frame into the
-// room's props layer (gl/room.js setProps), like gl/room-meals.js.
+// room's props layer (gl/room-renderer.js setProps), like gl/room-meals.js.
 //
 // What it draws comes from plugins/bodily `room.plumbing`, keyed by furniture id (a piece's id is its furniture
 // row's): { shower, level, tint, stream: { by, seated }, flushed }. Nothing here decides anything; the verbs do.
@@ -70,7 +70,7 @@ function meetsAt(body, x, z) {
 // A running shower: streaks falling from the head, each one a short bright dash travelling down, and a
 // splash ring where it lands. Somebody stood in it breaks the fall: it bursts off the crown and the shoulders and
 // runs down them in sheets. A puddle spreads on the tray with rings going out across it, and steam climbs off
-// the lot into `g`, the see-through layer (material 47 in gl/room.js), when there is one.
+// the lot into `g`, the see-through layer (material 47 in gl/room-renderer.js), when there is one.
 const STEAM = lin('#e4ebf0'), TAU = Math.PI * 2;
 function showerWater(b, L, p, t, bodies, you, g) {
   const { P, k } = frameOf(L, p), h = headOf(p, L, k), fall = h.at[1] - h.floor, tub = h.spread < 0.05, N = tub ? 10 : 64;
@@ -212,7 +212,7 @@ export function plumbingLive(plumb) {
 
 // Into batch `b`. `plumb` is { [pieceId]: state }; `bodies` the people as drawn (at, yaw); `you` is your own
 // spot ({ id, at: [u, v], yaw }) since you aren't one of the bodies. `glass`, when given, is a batch for the
-// see-through layer (gl/room.js setPropsGlass): a running shower's steam goes there.
+// see-through layer (gl/room-renderer.js setPropsGlass): a running shower's steam goes there.
 export function plumbingProps(b, L, plumb, bodies, you, t, now = Date.now(), glass = null) {
   if (!plumb || !L?.placed) return b;
   for (const p of L.placed) {

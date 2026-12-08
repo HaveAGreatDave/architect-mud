@@ -618,7 +618,7 @@ export function createVatLayer(gl, { phone = false } = {}) {
     v.mouth = mouth ? toCell(local(mouth)) : [NX / 2, NY * 0.8, NZ / 2];
     v.maskDirty = true;
   }
-  // ⚠ A ROOM IS SET AGAIN EVERY TIME ITS MESH IS REBUILT (room.js setRoom), usually with the same vats. A vat that was
+  // ⚠ A ROOM IS SET AGAIN EVERY TIME ITS MESH IS REBUILT (room-renderer.js setRoom), usually with the same vats. A vat that was
   // here before keeps its slot and the fluid in it, matched by id or by where it stands. Dropping them all put every
   // vat back on the procedural look and claimed them back one a frame, which was the flicker.
   const keyOf = (r) => (r.id != null ? 'id:' + r.id : 'at:' + r.c.map((x) => Math.round(x * 100)).join(','));
@@ -662,7 +662,7 @@ export function createVatLayer(gl, { phone = false } = {}) {
     }
     if (Math.abs(k - v.level) > 1e-4) { v.level = k; v.maskDirty = true; }
   }
-  // the vats' light on the room (room.js uVat*): the nearest six that hold any fluid, each a column of its colour
+  // the vats' light on the room (room-renderer.js uVat*): the nearest six that hold any fluid, each a column of its colour
   const lightP = new Float32Array(24), lightC = new Float32Array(24);
   // `gain` is the room's: a dimmed hall (spec.dim) is lit harder by its vats
   function lights(eye, gain = 1) {

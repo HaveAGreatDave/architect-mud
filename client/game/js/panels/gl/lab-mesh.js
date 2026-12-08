@@ -11,7 +11,7 @@
 // .station_quality`: standard, refined or pristine) and the seed picks the reagents' colours. No
 // drug, place or brand is named here.
 //
-// ⚠ GLASS IS ITS OUTLINE. gl/room.js draws the glass batch last, blended, from its highlights and
+// ⚠ GLASS IS ITS OUTLINE. gl/room-renderer.js draws the glass batch last, blended, from its highlights and
 // Fresnel alone; the colour handed to it is ignored. So a vessel is clear glass, a solid liquid
 // inside it and a solid lip on top, which is what the ink pass and the eye both catch.
 //
@@ -21,8 +21,8 @@ import { MAT } from './ballpark-mesh.js';
 import { LAB_GRADES } from '../../../../shared/room-layout.js';
 
 const { GLOSS, METAL, SATIN, MATTE } = MAT;
-const CHROME = 45;   // gl/room.js draws it as steel with the room soft in it
-const CARBON = 46;   // carbon fibre: gl/room.js weaves it off the face's metres
+const CHROME = 45;   // gl/room-renderer.js draws it as steel with the room soft in it
+const CARBON = 46;   // carbon fibre: gl/room-renderer.js weaves it off the face's metres
 // A Cachet's lab (a piece with a keypad) is carbon fibre and steel whatever its grade: carbon casework and back
 // panel, steel worktop, hood and trim. Nothing of it is painted (a texture): it comes out on the moving layer,
 // which draws none, and a texture would pop on as it landed.
@@ -60,7 +60,7 @@ export function glassLathe(c, x, z, prof, n = 16, tint = null) {
   }
 }
 
-// A liquid turned round the upright at (x, z), into the glass batch as material 44 (gl/room.js): tinted,
+// A liquid turned round the upright at (x, z), into the glass batch as material 44 (gl/room-renderer.js): tinted,
 // lit and see-through, so what's in a flask reads as liquid, not plastic. `prof` as for glassLathe.
 export function liquidLathe(c, x, z, prof, hex, k = 1, n = 16) {
   const { P, N } = c.F, K = c.K, col = K.C(hex, k);
@@ -650,7 +650,7 @@ export function drawLab(c, quality = 'standard') {
   mark('hood');
   // a bench being worked at has its sash pushed up out of the way
   const hoodTop = h - 0.3, sashLo = p.working ? hoodTop - 0.16 : top + 0.36, sashHi = hoodTop - 0.04;
-  // its shell is polished chrome (material 45, a mirror of the room in gl/room.js)
+  // its shell is polished chrome (material 45, a mirror of the room in gl/room-renderer.js)
   const hoodSkin = L.hoodTex ? { t: L.hoodTex, c: L.hoodC } : null, hoodHex = L.hoodTex ? '#ffffff' : L.hoodC;
   pbox(-hw, split, top, h - 0.18, -hd, -hd + 0.025, hoodHex, 1, hoodSkin, CHROME);
   for (const x of [-hw, split - 0.04]) pbox(x, x + 0.04, top, hoodTop, -hd, hd - 0.02, hoodHex, 1, hoodSkin, CHROME);

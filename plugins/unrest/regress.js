@@ -1042,4 +1042,36 @@ export default async function regress({ check, getPlayer }) {
     signals._reset();
     await incidents._reset();
   }
+
+  // ── People go in (npc.homeward) ───────────────────────────────────────────
+  // A riot empties the street of everyone but the brave, off the id; calm sends nobody; the order's own
+  // cast stays out. Answers through the engine's hook, so the plugin's name never reaches the engine.
+  {
+    const { homewardFromUnrest, HOMEWARD_NERVE } = await import('./index.js');
+    const { gatherHookSync } = await import('../../server/engine/plugins.js');
+    const { hash } = await import('../../client/shared/npc-day.js');
+    let zone = null, key = null;
+    for (const [id] of world.zones) { const k = blockOf(id); if (k) { zone = id; key = k; break; } }
+    check('homeward: found a zone in a block', !!zone);
+    if (zone) {
+      const saved = ledger.read(key);
+      const people = Array.from({ length: 200 }, (_, i) => ({ id: 'homeward_' + i, flags: {}, home_zone: null }));
+      const goes = (p) => !!homewardFromUnrest({ npc: p, zoneId: zone });
+      ledger.force(key, { ...ledger.BASELINE });
+      check('homeward: a calm block sends nobody home', people.every((p) => !goes(p)));
+      ledger.force(key, { grip: 40, heat: 60, pressure: 0 });
+      check('homeward: flashpoint band set', ledger.bandOf(key) === 'flashpoint', ledger.bandOf(key));
+      const n = people.filter(goes).length;
+      check('homeward: flashpoint sends nearly everyone home', n > 160 && n < 200, n);
+      check('homeward: the brave are the ones off the id',
+        people.every((p) => goes(p) === (hash(p.id + ':riot') >= HOMEWARD_NERVE.flashpoint)));
+      check('homeward: the order cast (flags.driver) stays out', !goes({ id: 'homeward_drv', flags: { driver: 'agitator' } }));
+      check('homeward: no_shelter opts out', !goes({ id: people.find(goes).id, flags: { no_shelter: true } }));
+      check('homeward: living in a hot block counts from elsewhere',
+        !!homewardFromUnrest({ npc: { ...people.find(goes), home_zone: zone }, zoneId: null }));
+      const viaHook = gatherHookSync('npc.homeward', { npc: people.find(goes), zoneId: zone });
+      check('homeward: the engine hook carries the answer', viaHook.some((r) => r.why === 'unrest'), JSON.stringify(viaHook));
+      ledger.force(key, saved);
+    }
+  }
 }

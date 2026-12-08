@@ -9,7 +9,7 @@
 // laid out by cup-design.js cupAtlas) in an engraver's face, Playfair Display SC, about 3 mm to the capital. The
 // atlas's key carries everything painted on it ('roomCup|' + JSON), as a sign's does, so a new winner is a new key.
 //
-// ⚠ POLISH IS MATERIAL 49 (gl/room.js): a sharp mirror of the room, tinted by the face's colour and by the texture,
+// ⚠ POLISH IS MATERIAL 49 (gl/room-renderer.js): a sharp mirror of the room, tinted by the face's colour and by the texture,
 // so chrome is a pale tint and gold a warm one, and a dark texel is a cut, dulled in the shine. The probe that
 // mirrors the room stands inside the Cup and leaves 49 out of its own bake, so the Cup reflects the room round it.
 // ⚠ NOTHING HERE NAMES A CLUB. The winners are the piece's `rolls` (plugins/stands champions.js), its name

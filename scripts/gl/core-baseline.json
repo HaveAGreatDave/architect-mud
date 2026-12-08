@@ -86,7 +86,7 @@
   "client/game/js/panels/gl/room-vat.js": {
     "minFilter": 1
   },
-  "client/game/js/panels/gl/room.js": {
+  "client/game/js/panels/gl/room-renderer.js": {
     "minFilter": 6
   },
   "client/game/js/panels/gl/sea-detail.js": {

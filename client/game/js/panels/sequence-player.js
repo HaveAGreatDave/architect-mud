@@ -9,13 +9,13 @@
 // A show with no sequence plays `live`: `liveStart` puts its people on the set's marks and each
 // `liveLine` makes a beat as the line airs, shot by autoShot. That's every text show on the TV.
 //
-// The picture is gl/room.js, so a set is lit, inked and peopled exactly as a flat is. The people are
+// The picture is gl/room-renderer.js, so a set is lit, inked and peopled exactly as a flat is. The people are
 // the close-up figure (figure.js) in the comic manner, their mouths off lip-sync.js.
 //
 // ⚠ ONE RENDERER DRAWS BOTH CAMERAS. A picture in picture on `cam:` draws the frame from that camera
 // first and copies it, then draws the programme over it, all in one task, since neither is kept.
 
-import { createRoomRenderer } from './gl/room.js';
+import { createRoomRenderer } from './gl/room-renderer.js';
 import { presentTarget } from './gl/core/present.js';
 import { buildSet, SET_FRAME, SET_PIECES } from './gl/set-mesh.js';
 import { figurePeople, actClip, clipDur, clipOnce } from './gl/room-people.js';

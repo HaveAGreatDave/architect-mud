@@ -238,7 +238,7 @@ function mags(K, c) {
   }
 }
 
-// ── THE DRIP, while it rains (posed every frame into the room's props layer, gl/room.js setProps) ────
+// ── THE DRIP, while it rains (posed every frame into the room's props layer, gl/room-renderer.js setProps) ────
 const WATER = lin('#cfe4f2'), SPLASH = lin('#e8f2fa');
 const PERIOD = 0.85;
 const hash = (i, salt = 0) => { const s = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return s - Math.floor(s); };

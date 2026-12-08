@@ -1,0 +1,89 @@
+{
+  "behavior": "passive",
+  "behaviour_graph": {},
+  "body_parts": [
+    {
+      "part": "head",
+      "soak": {},
+      "weight": 10
+    },
+    {
+      "part": "torso",
+      "soak": {},
+      "weight": 40
+    },
+    {
+      "part": "left_arm",
+      "soak": {},
+      "weight": 12
+    },
+    {
+      "part": "right_arm",
+      "soak": {},
+      "weight": 12
+    },
+    {
+      "part": "left_leg",
+      "soak": {},
+      "weight": 13
+    },
+    {
+      "part": "right_leg",
+      "soak": {},
+      "weight": 13
+    }
+  ],
+  "butcher_difficulty": 5,
+  "butcher_table": [],
+  "death_message": "The scout drone drops out of the air, its strobe still going. A dispatcher somewhere notices.",
+  "description": "A hexagonal drone in fleet white and gunmetal, a red and blue strobe round its rim and a searchlight under it. It hangs at rooftop height and looks at everyone.",
+  "dodge": 1,
+  "faction": null,
+  "flags": {
+    "attacks_npcs": false,
+    "battle_cries": [
+      "$enemy chirps twice and holds its light on you.",
+      "$enemy says, flat and loud, \"Remain where you are.\""
+    ],
+    "flies": true,
+    "patrol_eye": true
+  },
+  "hit": 1,
+  "hp_max": 25,
+  "id": "enemy_specter_scout",
+  "loot_table": [
+    {
+      "item": "item_drone_core",
+      "qty": [
+        1,
+        1
+      ],
+      "weight": 40
+    },
+    {
+      "item": "item_cracked_circuit",
+      "qty": [
+        1,
+        1
+      ],
+      "weight": 30
+    },
+    {
+      "item": "item_scrap_copper_coil",
+      "qty": [
+        2,
+        3
+      ],
+      "super": true,
+      "weight": 3
+    }
+  ],
+  "name": "SPECTER-PD Scout Drone",
+  "weapon": [
+    {
+      "max": 2,
+      "min": 1,
+      "type": "kinetic"
+    }
+  ]
+}

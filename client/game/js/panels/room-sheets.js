@@ -19,7 +19,7 @@
 //
 // ⚠ A LEAF but for the layout's helpers: room-stage.js imports it, and the Room Lab through it.
 //
-// Decals for gl/room.js setDecals: paint for the sheets, `glow` for the light off the glyphs and the seams.
+// Decals for gl/room-renderer.js setDecals: paint for the sheets, `glow` for the light off the glyphs and the seams.
 
 import { doorwaysOf, facing, HUNG_AT, FT_PER_M } from '../../../shared/room-layout.js';
 

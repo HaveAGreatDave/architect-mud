@@ -2,7 +2,7 @@
 // piece of furniture: wayfinding, warning labels, hazard placards, servicing tags, LED readouts, stencils, a scrawl,
 // a corporate poster, a stain. A room authors them as `flags.room.decor.marks` (the decor block reaches the spec
 // whole); each is painted on a canvas in a face from the house library (docs/reference/fonts.md) and laid on the
-// room as a decal (gl/room.js setDecals), by room-stadium.js beside the room's signs.
+// room as a decal (gl/room-renderer.js setDecals), by room-stadium.js beside the room's signs.
 //
 //   { kind, wall: 'front'|'back'|'left'|'right', at, y }   on a wall: `at` metres along it, `y` the mark's middle
 //   { kind, floor: [u, v], turn }                           flat on the floor, `turn` degrees

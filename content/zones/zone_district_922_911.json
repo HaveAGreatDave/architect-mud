@@ -15,6 +15,92 @@
     "entrance": "east",
     "facade": true,
     "is_building": true,
+    "patrol_beats": [
+      {
+        "day": [
+          [
+            "enemy_wanted_patrol_officer",
+            4
+          ]
+        ],
+        "id": "slum_foot",
+        "label": "Old Coldwater foot patrol",
+        "night": [
+          [
+            "enemy_wanted_patrol_officer",
+            6
+          ],
+          [
+            "enemy_wanted_enforcement_trooper",
+            2
+          ]
+        ],
+        "shakedown": {
+          "every_s": 240,
+          "kinds": {
+            "haul": 2,
+            "rough": 3,
+            "search": 5
+          }
+        },
+        "tiles": {
+          "districts": [
+            "slum"
+          ],
+          "region": "region_coldwater"
+        }
+      },
+      {
+        "day": [
+          [
+            "enemy_wanted_patrol_drone",
+            2
+          ]
+        ],
+        "id": "west_k9",
+        "label": "West K9 patrol",
+        "night": [
+          [
+            "enemy_wanted_patrol_drone",
+            2
+          ]
+        ],
+        "tiles": {
+          "not_districts": [
+            "wilds",
+            "water",
+            "wasteland"
+          ],
+          "region": "region_coldwater",
+          "x_max": 906
+        }
+      },
+      {
+        "day": [
+          [
+            "enemy_specter_scout",
+            2
+          ]
+        ],
+        "id": "west_air",
+        "label": "West air patrol",
+        "night": [
+          [
+            "enemy_specter_scout",
+            2
+          ]
+        ],
+        "tiles": {
+          "not_districts": [
+            "wilds",
+            "water",
+            "wasteland"
+          ],
+          "region": "region_coldwater",
+          "x_max": 906
+        }
+      }
+    ],
     "region_id": "region_coldwater",
     "world_exit_zone": "zone_district_923_911"
   },

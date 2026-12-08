@@ -1,6 +1,6 @@
 // GLASS · A CAT IN A ROOM WALKED IN GLASS (one-world, docs/proposals/one-world-interiors.md phase C; docs/proposals/pets.md).
 // The Room Stage's cat, drawn in GLASS's own context: the same carves and bones (gl/cat-gpu.js catDrawer hands this
-// layer its meshes and each frame its bones, as it hands gl/room.js), the same beast shader skinned on the GPU
+// layer its meshes and each frame its bones, as it hands gl/room-renderer.js), the same beast shader skinned on the GPU
 // (gl/beast-light.js through cat-gpu.js skinVariant), the same coat of shells with alpha-to-coverage and the same ink a
 // little over half the people's line. The cat is posed in the room's own frame (gl/room-beasts.js catsFrame), so `VP` is
 // the street's view-projection times the room's matrix; the light is the room's lamps (gl/room-light-uniforms.js).
@@ -16,13 +16,13 @@ import { LIN, linRgb, applyLinOut } from './colour.js';
 import { setRoomLight } from './room-light-uniforms.js';
 
 const CAT_BEAST_VS = skinVariant(BEAST_VS), CAT_INK_VS = skinVariant(INK_VS);
-// how far behind the coat the line sits, in room units (gl/room.js INK_BACK, the Room Stage's own)
+// how far behind the coat the line sits, in room units (gl/room-renderer.js INK_BACK, the Room Stage's own)
 const CAT_INK_BACK = 0.03;
 
 export function createCatLayer(gl) {
   const prog = (vs, fs, label) => { const P = layerProgramAsync(gl, vs, fs, label), u = {}; return { get p() { return P.p; }, ready: () => P.ready(), u: (n) => (n in u ? u[n] : P.ready() ? (u[n] = gl.getUniformLocation(P.p, n)) : null) }; };
   const LIT = prog(CAT_BEAST_VS, BEAST_FS, 'glass cat'), INK = prog(CAT_INK_VS, INK_FS, 'glass cat ink');
-  // each carve and each part of the eyes uploaded once, as gl/room.js catMesh: { body: { vao, n, indexed }, fur, bufs }
+  // each carve and each part of the eyes uploaded once, as gl/room-renderer.js catMesh: { body: { vao, n, indexed }, fur, bufs }
   const meshes = new Set();
   function catMesh(m) {
     const buf = gl.createBuffer(), bufs = [buf], S = CAT_STRIDE * 4;
@@ -113,7 +113,7 @@ export function createCatLayer(gl) {
       gl.uniform1f(LIT.u('uRimK'), 1);
       gl.uniform1i(LIT.u('uGlowN'), 0);
       drawCats(LIT, list, true);
-      // and his line, a little over half the people's, round the outside of the coat (gl/room.js)
+      // and his line, a little over half the people's, round the outside of the coat (gl/room-renderer.js)
       if (INK.ready()) {
         const k = h / 900, s = 0.55;
         gl.useProgram(INK.p); applyLinOut(gl, INK.p, 0);

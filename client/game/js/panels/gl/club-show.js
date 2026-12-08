@@ -1,6 +1,6 @@
 // A club's light show: one phrase-long cue sheet the rig's lamps play off the clock, so the room
 // goes dark and builds and hits instead of strobing all the time. Every lamp in a club rig carries
-// `fx.show` (its role: 'spot', 'strobe', 'wash', 'stage') and both renderers (gl/room.js and
+// `fx.show` (its role: 'spot', 'strobe', 'wash', 'stage') and both renderers (gl/room-renderer.js and
 // gl/interiors.js) multiply its strength by showGain. Pure function of the time, so every viewer
 // sees the same show.
 //

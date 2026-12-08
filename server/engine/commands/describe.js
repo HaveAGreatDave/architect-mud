@@ -46,6 +46,8 @@ import { signalLamp, junctionOffset, isJunction, LAMP_WORD } from "../../../clie
 // The geese, on exactly the same footing as the signals above: one answer, two surfaces.
 import { flockAt, flockState, gooseHabitat, gooseDaylight, birdDaylight, speciesAt, placeOf, habitatState, skeinForm, perchedNow, FORM_WORDS, SPECIES, doyOf, weatherTell } from "../../../client/shared/birds.js";
 import { getZonePowerStatus, getGameHour, getGameDate, getEnvironmentState, getBirdClock, getForecast } from "../environment.js";
+import { skyTrafficNear } from "../../../client/shared/sky-traffic.js";
+import { SKY_LANES } from "../../../client/shared/sky-lanes.js";
 import { mobStatusLabels } from "../effects.js";
 import { sectionFurniture } from "../classify.js";
 import { loggedPanelsSync } from "../presentation.js";
@@ -1290,6 +1292,28 @@ function gooseLine(zone) {
 	return `\n<span class="ambient-row">${line}</span>`;
 }
 
+// THE SKY TRAFFIC over this tile (docs/proposals/ambient-traffic.md). The same arithmetic GLASS draws
+// the cars from (client/shared/sky-traffic.js), so the sentence and the picture name the same car.
+// Outdoors only, and only what's near enough to hear: overhead, or on a pad beside you.
+const SKY_NAMES = { merlin: "Corvane Merlin", wraith: "Castellan Wraith", wolverine: "Brakk Wolverine", hornet: "Vex Hornet",
+	heli: "helicopter", prop: "light aircraft", ultralight: "ultralight" };
+const SKY_PASS = { merlin: "whines over", wraith: "slides over", wolverine: "roars over", hornet: "buzzes over",
+	heli: "clatters over", prop: "drones over", ultralight: "putters over" };
+const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+function skyLine(zone) {
+	const gx = zone?.grid_x, gy = zone?.grid_y;
+	if (gx == null || gy == null || (gx === 0 && gy === 0) || (zone.grid_z ?? 0) !== 0) return "";
+	if (zone.flags?.is_building || zone.flags?.building_type || zone.flags?.indoors) return "";
+	const c = skyTrafficNear(SKY_LANES, gx, gy, 2, Date.now(), getGameHour(), 1)[0];
+	if (!c) return "";
+	const name = SKY_NAMES[c.cls] || "hover car";
+	const an = /^[aeiou]/i.test(name) ? "An" : "A";
+	if (c.onGround) return `\n<span class="ambient-row">${an} ${name} sits on the pad with its fans ticking over.</span>`;
+	const dir = COMPASS[Math.round((((c.hdg % 360) + 360) % 360) / 45) % 8];
+	const low = c.alt < 400 ? ", low enough to read the plate" : "";
+	return `\n<span class="ambient-row">${an} ${name} ${SKY_PASS[c.cls] || "goes over"}, heading ${dir}${low}.</span>`;
+}
+
 export async function describeZone(zone, player, out = {}) {
 	const vis = getZoneVisibility(zone.id);
 	// Per-player perception seam: a carried light source (e.g. a lit flashlight)
@@ -2092,6 +2116,7 @@ export async function describeZone(zone, player, out = {}) {
 	}
 	desc += junctionSignalLine(zone);
 	desc += gooseLine(zone);
+	desc += skyLine(zone);
 	if (buildings.length) {
 		const links = await Promise.all(buildings.map(async (b) =>
 			destLink(b.direction, b.name, "building-link", shutTag(b.targetId, player)?.lockAttr) +

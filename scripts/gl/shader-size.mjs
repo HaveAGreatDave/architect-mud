@@ -25,7 +25,7 @@ const UPDATE = process.argv.includes('--update');
 const LIST = process.argv.includes('--list');
 const FLOOR = 20000;
 // the renderers with programs big enough to matter; a new one goes here
-const RENDERERS = ['context.js', 'ballpark.js', 'arena.js', 'room.js', 'figure-hd.js'];
+const RENDERERS = ['context.js', 'ballpark.js', 'arena.js', 'room-renderer.js', 'figure-hd.js'];
 
 globalThis.__glNameDeclares = true;
 const GL = join(ROOT, 'client', 'game', 'js', 'panels', 'gl');

@@ -27,6 +27,7 @@
 // seat is opened. See scripts/client/bake-lazy-view.mjs.
 import { isEnvUnreal, isFxIndoors } from './environment.js';   // the tutorial locks the wheel's zoom
 import { FPS_EYE, METRE, FOOT_NEAR, FOOT_TUNE } from './foot-tune.js';
+import { withSkyTraffic } from './sky-feed.js';   // hover cars on the sky lanes
 import { streetComicWant, streetComicGrab, streetComicReel, stop as streetComicStop } from './street-comic.js';   // a fight's freeze frames
 import { loadWindshield, isLoaded as windshieldLoaded, paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield, normalizeWx, navMarks, raptorsNow, yachtScopeMount, yachtDeckEye, seaRideAt, modelTopZAt, curtainTopZAt, groundObstructionAt, doorBayAt, parkTopAt, streetKitFootAt, streetKitDeckAt, streetKitLiftPress, streetKitLiftBoard, bayFootSolid, bayDims, ROAD_RIG_MUL, viewFocal, viewLatFocal, GL_TIER, streetActorSpots, streetFoeSpots, RENDER_TUNE } from './windshield-lazy.js';
 export { loadWindshield };
@@ -943,7 +944,8 @@ export function openFreelook(ctx = {}) {
         foeTaunt: st.foot && st.fightShot ? st.fightShot.taunt : null,   // the gang's taunts in a fight's opening shot (fight-intro.js)   // other walkers in a fight near you (plugins/streetfoes)
         // ⚠ THE OWN SHIP IS THE WINDOW CENTRE, hidden, so a contact's offset is from there; the camera
         // flying away from it is the renderer's business (freeCam), exactly as for the helm.
-        contacts: st.contacts.size ? st.contacts.frame(st.gx, st.gy, { roadRig: ROAD_RIG_MUL }) : null,
+        // The ambient sky traffic rides along, worked out here off the clock (sky-feed.js).
+        contacts: withSkyTraffic(st.contacts.size ? st.contacts.frame(st.gx, st.gy, { roadRig: ROAD_RIG_MUL }) : null, st.gx, st.gy, hour),
         roads: st.roads, regions: st.regions,
         bayDoors: st.foot ? bayWalk(st, now, dt) : null,   // a depot's roller door, up for you as you walk to it
         streetDoors: st.foot ? doorLeaves(st, now, dt) : null,

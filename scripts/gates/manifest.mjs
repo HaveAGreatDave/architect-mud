@@ -255,6 +255,7 @@ export const GROUPS = [
       'scripts/shapes/perch.mjs',
       'scripts/shapes/skyline.mjs',
       'scripts/shapes/falcondive.mjs',
+      'scripts/shapes/sky-traffic.mjs',
       'scripts/shapes/boarddepth.mjs',
       'scripts/shapes/puddle.mjs',
       'scripts/shapes/roadpaint.mjs',

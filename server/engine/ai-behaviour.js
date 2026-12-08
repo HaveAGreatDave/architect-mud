@@ -1772,9 +1772,14 @@ async function execAction(node, entity, ctx) {
           ? formatChitchat(entity.name, line)
           : { type: 'zone_event', message: `${entity.name} smokes a cigarette.` });
       }
+      // Somebody with a home goes there when a plugin says so (`npc.homeward`, sync: a storm, a riot).
+      // It's asked every tick, so a walker caught out turns round; nothing is stored, and the answer is
+      // the plugin's pure read of the world, so once it stops saying so the ordinary roll comes back.
+      const homeward = !!entity.home_zone && gatherHookSync('npc.homeward', { npc: entity, zoneId }).length > 0;
+      if (homeward && ai._lifeActivity !== 'home') ai._lifeActivity = null;
       // Roll a random activity if none is set or we've arrived at the destination
       if (!ai._lifeActivity || (!ai.patrolPath.length && zoneId === ai.patrolTarget)) {
-        ai._lifeActivity = Math.random() < 0.5 ? 'patrol' : 'home';
+        ai._lifeActivity = homeward || Math.random() < 0.5 ? 'home' : 'patrol';
         ai.patrolPath = [];
         ai.patrolTarget = null;
       }

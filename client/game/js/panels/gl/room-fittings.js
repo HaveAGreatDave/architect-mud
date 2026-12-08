@@ -11,7 +11,7 @@
 // and `p.form` the row's flags; nothing here knows a wardrobe is called "Polaris".
 
 import { MAT } from './ballpark-mesh.js';
-// A one-way pane's uv starts here (gl/room.js and gl/interiors.js read it): a two-way mirror, silvered from the side its
+// A one-way pane's uv starts here (gl/room-renderer.js and gl/interiors.js read it): a two-way mirror, silvered from the side its
 // normal faces and smoked glass from behind. Past the 100 of a pane to the weather and the 300 of a doorway's shutter.
 export const ONE_WAY_UV = 400;
 import { HUNG_AT, LACQUER_BODY } from '../../../../shared/room-layout.js';
@@ -23,7 +23,7 @@ import { saloonBar, saloonBackBar, SALOON_FORMS } from './room-saloon.js';
 import { CLUB_FORMS, cherryBar } from './room-club.js';
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE } = MAT;
-// A sheet of flame: gl/room.js burns it and it's on no switch. No MAT code is 43.
+// A sheet of flame: gl/room-renderer.js burns it and it's on no switch. No MAT code is 43.
 const FIRE = 43;
 const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
 
@@ -65,7 +65,7 @@ function soapBar(c, x, y, z, i = 0) {
 }
 // the brass of a spa en-suite's fittings (room-layout.js ANNEX_DRESSES), the Solenne's gold
 const BRASS = '#b8913e';
-// A MIRROR: a face gl/room.js draws the room into, through the glass, from wherever you're standing (its mirror
+// A MIRROR: a face gl/room-renderer.js draws the room into, through the glass, from wherever you're standing (its mirror
 // pass). No MAT code is 48. Its colour is the silvering's tint.
 export const MIRROR = 48;
 // A pane of mirror on a piece's front at depth z, facing out of it: one flat face, unbaked, so the renderer finds
@@ -700,7 +700,7 @@ const FORMS = {
     // through the gap (furniture `opens_dark`, plugins/yacht; docs/proposals/echelon-decks.md "The boudoir").
     const { F, p } = c, { pbox, P, N } = F, hw = p.w / 2, hd = p.d / 2, h = p.h, n = 5, lit = c.K.lampOn !== false;
     const walnut = { t: 'roomOak', c: '#3b2a1e' }, bronze = '#8a6a3e', y0 = 0.07, y1 = h - 0.1;
-    // ⚠ A SURROUND, NOT A CARCASS. Its glass is one-way (gl/room.js, uv from ONE_WAY_UV): silvered from the room, clear
+    // ⚠ A SURROUND, NOT A CARCASS. Its glass is one-way (gl/room-renderer.js, uv from ONE_WAY_UV): silvered from the room, clear
     // from behind. Behind it is the room's wall cut away (`twoway` with `mirror`, room-layout.js), so a box of walnut
     // behind the panels would be all the room on the other side ever saw.
     for (const [a, b] of [[-hw, -hw + 0.03], [hw - 0.03, hw]]) pbox(a, b, 0, h, -hd, hd, '#ffffff', 1, walnut, SATIN);   // the stiles

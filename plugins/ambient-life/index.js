@@ -45,6 +45,7 @@ import { remarksTick } from './remarks.js';   // NPCs saying something to the pl
 import './intrusion.js';   // registers the zone.entered "someone's in my flat" reaction
 import './panic.js';       // registers the lock.hackAttempt "they're breaking in, I'm calling the police" reaction
 import './eviction.js';    // registers the npc.lockup "you don't belong here, out" escort
+import { shelterFromWeather } from './shelter.js'; // a bad day sends people home (npc.homeward)
 import './blackout.js';    // registers the zone.power.changed "the lights just went" reaction
 import { randInt } from '../../server/engine/util.js';
 
@@ -343,6 +344,7 @@ export const hooks = {
   // plugins/emergency. A caller that wants a line asks the world for one and does
   // not learn that ambient-life exists.
   'ambient.categoryLine': ({ zoneId, category, npcName }) => emitCategoryLine(zoneId, category, npcName),
+  'npc.homeward': shelterFromWeather,
 };
 
 // Exposed for the regress suite.

@@ -12,7 +12,7 @@
 // mean score goes back as the one `synthresolve <recipe> <score> <nonce>` (or `spliceresolve`) the 2-D game
 // sends. So the odds, the ±2 cap and the catastrophe roll are the server's, untouched.
 //
-// The picture is ROOM's (gl/room.js): hosted, the room you're in, drawn by its own renderer from this
+// The picture is ROOM's (gl/room-renderer.js): hosted, the room you're in, drawn by its own renderer from this
 // camera (room-stage.js `chem:open`); alone, a small room round a lab of our own. Either way the bench is
 // rebuilt once per stage with that stage's tools out (gl/lab-mesh.js `working`), and what moves, the
 // liquids, the soft glows and the coloured light, is gl/lab-matter.js's.
@@ -21,7 +21,7 @@
 // stage's input, draws its `view`, and sends the commands the HUD would. Closing it resolves nothing, as
 // closing the 2-D bench doesn't: the server's pending cook just runs out.
 
-import { createRoomRenderer } from './gl/room.js';
+import { createRoomRenderer } from './gl/room-renderer.js';
 import { hostGL } from './gl/core/host.js';
 import { presentTarget } from './gl/core/present.js';
 import { buildRoom, paintRoomTexture, ROOM_RUG } from './gl/room-mesh.js';

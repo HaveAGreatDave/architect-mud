@@ -11,7 +11,7 @@
 //
 // ⚠ THE LIGHT IS SPLIT. Unlike the suite, whose light is all baked, a flat's vertex colour is the
 // surface's colour times its baked ambient occlusion only; the lamp and the window light it in the
-// shader (gl/room.js), so switching the lamp or the hour turning moves the light without a rebuild.
+// shader (gl/room-renderer.js), so switching the lamp or the hour turning moves the light without a rebuild.
 // A colour of 1.25 or over is a light itself (a bulb, a heater's element) and is drawn raw.
 
 import { lightAt } from '../../../../shared/sky-keys.js';
@@ -43,14 +43,14 @@ export const ROOM_TEXTURES = Object.freeze({ roomPlant: 2.4, roomPlantCeiling: 2
 export const ROOM_RUG = 'roomRug';
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE, EMISSIVE } = MAT;
-// carbon fibre: gl/room.js weaves it in the shader off the face's own metres
+// carbon fibre: gl/room-renderer.js weaves it in the shader off the face's own metres
 const CARBON = 46;
 // A face that is a light (a bulb, a heater's element, a lamp on a panel): the kit's `glow` code, which
-// gl/room.js draws unlit. No MAT code is 40.
+// gl/room-renderer.js draws unlit. No MAT code is 40.
 export const GLOW = 40;
-// A pane of frosted glass: gl/room.js gives it the day's light and nothing of the view.
+// A pane of frosted glass: gl/room-renderer.js gives it the day's light and nothing of the view.
 export const FROST = 41;
-// A lamp's own face, which the dimmer turns down (gl/room.js). A fire's is GLOW and isn't on the dimmer.
+// A lamp's own face, which the dimmer turns down (gl/room-renderer.js). A fire's is GLOW and isn't on the dimmer.
 export const LAMP = 42;
 const E0 = MAT.EMISSIVE;
 
@@ -122,7 +122,7 @@ function bakeAO(L) {
 
 // ── the room ────────────────────────────────────────────────────────────────────────────────────
 // opts: { seed (the room's), lampOn, doorShut (the en-suite's) }. Returns the kit's batches plus `view` (a box round the whole
-// flat, drawn by the direction you're looking, gl/room.js: the world, seen through any gap the walls
+// flat, drawn by the direction you're looking, gl/room-renderer.js: the world, seen through any gap the walls
 // leave and all round you on the balcony), `lamps` (each { p: host point, annex }), `windows` (each
 // { p, n, a, b, k }: where the light comes in) and `screens` (each { id, quad, n, first, count }: where a set's
 // picture goes, for the page room-tv.js bends onto it).
@@ -624,7 +624,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   if (spec.stairs) drawStairs(K, spec.stairs);
   // a flight to the next floor: drawn by the room it stands in, and the balustrade round its well by the room above
   for (const o of stairsOf(spec)) { if (o.form) { if (o.wall === 'ceiling') drawLadder(K, o, { fine }); else drawHatch(K, o, { fine }); continue; } if (o.spiral) { if (o.wall === 'ceiling') drawSpiral(K, o, { fine, club, trim }); } else if (o.wall === 'ceiling') drawFlight(K, o, { H, hu, D, fine, club, trim, plaster }); else drawWell(K, o, { hu, D, fine, club, trim }); }
-  // the furniture's stretch of each batch (`b.kit`, [first, count] in vertices): gl/room.js inks it in the
+  // the furniture's stretch of each batch (`b.kit`, [first, count] in vertices): gl/room-renderer.js inks it in the
   // house line whether or not the room is, as it does the people. The kitchen's units are furniture too.
   const kitFrom = () => new Map([K.solid, ...K.textured.values()].map((b) => [b, b.n]));
   const kitTo = (was) => { for (const b of [K.solid, ...K.textured.values()]) { const n0 = was.get(b) ?? 0; if (b.n > n0) (b.kit ||= []).push([n0, b.n - n0]); } };
@@ -1252,7 +1252,7 @@ function drawRoundPit(K, q, { key, tint, surf, over = [] }) {
 // A CLUB'S RIG (spec.club): a square truss under the ceiling over the middle of the room (over the
 // pit when there's one), a moving head at each corner, two strobes, a mirror ball, a spotlight on a
 // pipe over a runway's tip and a strip of neon round the walls. Its lamps carry a `tint` and an `fx`
-// that gl/room.js plays each frame: the strobe in bursts, the heads' colour wandering the floor, a
+// that gl/room-renderer.js plays each frame: the strobe in bursts, the heads' colour wandering the floor, a
 // red wash off the stage on the beat. Six lamps at most, the renderer's limit.
 function clubRig(K, L, { H, D, hu, lamps, lampOn }) {
   // a floor of round stages, catwalks and a leaf (client/shared/club-stage.js) has its own rig (gl/room-club.js)
@@ -1296,7 +1296,7 @@ function clubRig(K, L, { H, D, hu, lamps, lampOn }) {
   box(-hu + 0.005, -hu + 0.03, 1.6, D - 0.2, ny, ny + 0.025, neon, glow, null, GLOW);
   box(hu - 0.03, hu - 0.005, 1.6, D - 0.2, ny, ny + 0.025, neon, glow, null, GLOW);
   box(-hu + 0.2, hu - 0.2, D - 0.03, D - 0.005, ny, ny + 0.025, neon, glow, null, GLOW);
-  // the lamps (each tint is over the warm lamp colour gl/room.js gives every lamp, 1 : 0.82 : 0.6)
+  // the lamps (each tint is over the warm lamp colour gl/room-renderer.js gives every lamp, 1 : 0.82 : 0.6)
   const front = L.placed.find((p) => p.form === 'stage'), bar = L.placed.find((p) => p.form === 'bar'), back = L.placed.find((p) => p.form === 'barwall');
   // glow strips: red LED under the stage's lip and down both sides of the runway, a ring round the pit's
   // rim, and a warm strip under the back bar's shelves, so the room reads by its edges and not only its lamps
@@ -1311,7 +1311,7 @@ function clubRig(K, L, { H, D, hu, lamps, lampOn }) {
     const [u0, u1, v0, v1] = even(back) ? [back.u - back.w / 2, back.u + back.w / 2, back.v - 0.03, back.v + 0.03] : [back.u - 0.03, back.u + 0.03, back.v - back.w / 2, back.v + back.w / 2];
     for (const yy of [1.25, 1.75]) box(u0, u1, v0, v1, yy, yy + 0.02, '#ffb060', lampOn ? 1.6 : 0.5, null, GLOW);
   }
-  // the lamps (each tint is over the warm lamp colour gl/room.js gives every lamp, 1 : 0.82 : 0.6)
+  // the lamps (each tint is over the warm lamp colour gl/room-renderer.js gives every lamp, 1 : 0.82 : 0.6)
   // every lamp but the bar's plays the show's cue sheet (gl/club-show.js): dark and building, a hit,
   // the peak, a breakdown to the spot alone; the strobe fires only on the hit and the odd downbeat
   lamps.push({ p: W(tip[0], tip[1], H - 0.7), annex: false, k: 4.2, tint: [1, 1.02, 1.15], fx: { show: 'spot', bpm: 124 } });
@@ -2048,13 +2048,13 @@ function drawPane(K, q, { hu, D, trim, fine }) {
   const mid = (q.a + q.b) / 2, half = (q.b - q.a) / 2, y0 = q.y0, y1 = q.y1, L = K.L;
   const F = q.wall === 'front' ? K.frame(mid, 0, 0, 1) : q.wall === 'left' ? K.frame(-hu, mid, 1, 0) : q.wall === 'right' ? K.frame(hu, mid, -1, 0) : K.frame(mid, D, 0, -1);
   const { P, N, pbox, alongX, alongY } = F;
-  // its uv is metres on the glass from 100: that's what tells gl/room.js a pane is out in the weather
+  // its uv is metres on the glass from 100: that's what tells gl/room-renderer.js a pane is out in the weather
   const glass = (z) => K.quad(K.glass, [P(-half, y0, z), P(half, y0, z), P(half, y1, z), P(-half, y1, z)], N(0, 0, 1), [0.8, 0.86, 0.9], GLOSS, [[100 - half, y0], [100 + half, y0], [100 + half, y1], [100 - half, y1]], true);
   // a fanlight over a street door: the glass alone, the door's bronze bars round and over it (buildRoomMesh)
   if (q.kind === 'fan') glass(-0.06);
   else if (q.kind === 'twoway') {
     // a two-way mirror in an inside wall: a thin bronze frame in the reveal, and smoked glass with an inside uv (so
-    // gl/room.js never takes it for a pane to the weather); `mirror`, and the piece standing in it glazes it instead
+    // gl/room-renderer.js never takes it for a pane to the weather); `mirror`, and the piece standing in it glazes it instead
     const bronze = '#6a5232';
     for (const [a, b, c, e] of [[-half, -half + 0.02, y0, y1], [half - 0.02, half, y0, y1], [-half, half, y0, y0 + 0.02], [-half, half, y1 - 0.02, y1]]) pbox(a, b, c, e, -0.14, -0.01, bronze, 1, null, METAL);
     if (!q.mirror) K.quad(K.glass, [P(-half, y0, -0.07), P(half, y0, -0.07), P(half, y1, -0.07), P(-half, y1, -0.07)], N(0, 0, 1), [0.42, 0.36, 0.4], GLOSS, null, true);
@@ -2315,7 +2315,7 @@ function buildAnnex(K, { H, D, T, DH, lampOn, lamps, doorShut }) {
   box(u0, d0, v0, v0 + 0.012, 0, H, wallHex, 1, wall);
   box(d1, u1, v0, v0 + 0.012, 0, H, wallHex, 1, wall);
   box(d0, d1, v0, v0 + 0.012, DH, H, wallHex, 1, wall);
-  // the frosted slot, lit by the day (gl/room.js: FROST), with a black frame
+  // the frosted slot, lit by the day (gl/room-renderer.js: FROST), with a black frame
   quad(K.solid, [[slot[0], v1 + 0.04, slot[2]], [slot[1], v1 + 0.04, slot[2]], [slot[1], v1 + 0.04, slot[3]], [slot[0], v1 + 0.04, slot[3]]], K.nrmOf(0, 0, -1), [0.82, 0.86, 0.9], FROST, null, true);
   for (const [p, q, r, s] of [[slot[0], slot[1], slot[2] - 0.02, slot[2]], [slot[0], slot[1], slot[3], slot[3] + 0.02]]) box(p, q, v1 + 0.02, v1 + 0.05, r, s, '#17181b', 1, null, SATIN);
   // a plain en-suite's tiles to shoulder height, on the three walls that are its own

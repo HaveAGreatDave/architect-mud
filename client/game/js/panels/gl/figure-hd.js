@@ -1,4 +1,4 @@
-// GLASS 2 · THE CLOSE-UP FIGURE, DRAWN. The Room Stage's people (gl/room.js) and the Figure Lab
+// GLASS 2 · THE CLOSE-UP FIGURE, DRAWN. The Room Stage's people (gl/room-renderer.js) and the Figure Lab
 // draw figure.js's `hd` figure with this: one indexed mesh a cut and hair style, built once and
 // skinned on the GPU into whatever pose the CPU worked out (gl/room-people.js figurePeople).
 //
@@ -14,7 +14,7 @@
 //     slab). The shell under them carries the hair's outline.
 //   · Cloth seen from inside (up a sleeve, under a hem) is its lining: the same colour, darker.
 //
-// ⚠ NO FACE CULLING, as in room.js: the cloth is one-sided and is seen from both sides.
+// ⚠ NO FACE CULLING, as in room-renderer.js: the cloth is one-sided and is seen from both sides.
 
 import { buildFigure, figureKey, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
 import { paintTattooAtlas, TAT_CELL, TAT_COLS, TAT_ROWS } from '../../../../shared/tattoo-art.js';
@@ -3569,7 +3569,7 @@ export function warmFigure() {
   }));
 }
 
-// The layer for one GL context. `light(prog)` sets the room's light uniforms on a program (room.js
+// The layer for one GL context. `light(prog)` sets the room's light uniforms on a program (room-renderer.js
 // does it for its own); `draw(vp, recs, light)` draws them lit; `ink(vp, recs, set)` draws their
 // outline with uniforms `set` puts on the ink program.
 const NO_HOLD = new Float32Array(8);   // nothing held: the fingers bend free

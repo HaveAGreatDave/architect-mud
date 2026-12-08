@@ -3,7 +3,7 @@
 // A broadcast is a page, not a picture: text, cards, tickers, a scorebug, Gameday. tv.js already draws
 // all of it, for the CRT popup and the tablet, through `createTvView`. So this is a third surface for
 // that same renderer, and nothing about what's on is drawn twice. The page is laid out off the side of
-// the window and page-paint.js paints it to a canvas thirty times a second, which gl/room.js puts on the
+// the window and page-paint.js paints it to a canvas thirty times a second, which gl/room-renderer.js puts on the
 // set's screen as a texture. It's part of the picture: a person walks in front of it, the room's
 // depth hides it, and nothing lies over the room.
 //

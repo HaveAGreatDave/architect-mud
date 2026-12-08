@@ -1,5 +1,5 @@
 // GLASS 2 · THE KITCHEN STAGE. A counter in front of the stove, drawn by ROOM's renderer
-// (gl/room.js, docs/proposals/kitchen-stage.md).
+// (gl/room-renderer.js, docs/proposals/kitchen-stage.md).
 //
 // The kitchen has no renderer of its own. It builds its set and its moving pieces with kitchen-mesh.js
 // (arena-mesh.js batches, centimetres, z up) and this hands them to 'createRoomRenderer' as the room
@@ -14,7 +14,7 @@
 //
 // 'createKitchenRenderer' returns null when there is no WebGL2, and the panel falls back to the HUD.
 
-import { createRoomRenderer } from './room.js';
+import { createRoomRenderer } from './room-renderer.js';
 import { hostGL } from './core/host.js';
 import { presentTarget } from './core/present.js';
 import { multiply } from './core/mat4.js';
@@ -164,7 +164,7 @@ export function createKitchenRenderer(canvas, { phone = false, host = null } = {
   };
 }
 
-// the size the room would give its own canvas (gl/room.js render), for a renderer on a borrowed context
+// the size the room would give its own canvas (gl/room-renderer.js render), for a renderer on a borrowed context
 function sizeOf(canvas, phone) {
   const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1);
   return [Math.max(1, Math.round(canvas.clientWidth * dpr)), Math.max(1, Math.round(canvas.clientHeight * dpr))];

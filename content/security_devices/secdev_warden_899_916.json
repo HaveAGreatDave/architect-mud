@@ -1,0 +1,21 @@
+{
+  "battery": 1,
+  "battery_max": 1,
+  "concealment": 0,
+  "device_kind": "warden",
+  "direction": "north",
+  "hack_difficulty": 7,
+  "id": "secdev_warden_899_916",
+  "is_damaged": 0,
+  "is_powered": 1,
+  "is_recording": 0,
+  "network_id": "net_police",
+  "owner_id": "faction_police",
+  "placed_at": "1796688000",
+  "recording_buffer": [],
+  "status_flags": {},
+  "storage_limit": 200,
+  "tier": 3,
+  "wired": 1,
+  "zone_id": "zone_district_899_916"
+}

@@ -2,7 +2,7 @@
 // (plugins/roomstage/npc-life.js sends it as `meal`, client/shared/home-meals.js says what the dish is):
 // a pan on the hob, a camping stove on the floor with its pan and its flame, a packet carried from the
 // fridge, and the plate, bowl or tin they eat from. Posed every frame into the room's props layer
-// (gl/room.js setProps), the held things off the hand bone of the figure gl/room-people.js posed.
+// (gl/room-renderer.js setProps), the held things off the hand bone of the figure gl/room-people.js posed.
 //
 // Nothing here is in the room's own mesh: the stove goes when the meal is over.
 

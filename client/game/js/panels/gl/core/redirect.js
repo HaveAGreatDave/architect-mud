@@ -1,7 +1,7 @@
 // A CONTEXT WHOSE DEFAULT FRAMEBUFFER IS A TARGET (docs/proposals/gl-core.md, phase 6).
 //
 // A renderer written for a canvas of its own binds `null` to mean "the screen" in many places (ROOM binds it in
-// room.js, room-post.js, room-dof.js and the mirror). Drawn on GLASS's context instead, the screen is a target
+// room-renderer.js, room-post.js, room-dof.js and the mirror). Drawn on GLASS's context instead, the screen is a target
 // (core/target.js) the host composites. `redirectGl(gl, out)` hands back a view of `gl` where binding null binds
 // `out().fbo` and the drawing-buffer size is the target's; every other call goes straight to the context.
 //

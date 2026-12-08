@@ -20,7 +20,7 @@ import { glassLathe, liquidLathe } from './lab-mesh.js';
 import { stoolsAlong } from '../../../../shared/room-layout.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, MATTE, LEATHER } = MAT;
-// the codes gl/room.js reads for a light's own face (room-mesh.js has them): a glow, and a lamp's lit shade
+// the codes gl/room-renderer.js reads for a light's own face (room-mesh.js has them): a glow, and a lamp's lit shade
 const GLOW = 40, LAMP = 42;
 const BRASS = '#c9a24a', BRASS_DK = '#7a5a2a', OXBLOOD = '#5a161a', VELVET = '#6e1c28', CREAM = '#efe6d2', IVORY = '#e8dcc0';
 const MAHOG = '#4e2416', MAHOG_DK = '#2c120a';

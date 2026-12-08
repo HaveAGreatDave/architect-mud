@@ -1,6 +1,6 @@
 // GLASS 2 · THE ROOM STAGE'S LIGHT, as GLSL: the room's lamps, its windows (each an area light, four
 // points across the glass), the bounce, a highlight by MAT code, the comic look's bands and the
-// finish. gl/room.js lights the room with it and gl/figure-hd.js lights the people in it, so a
+// finish. gl/room-renderer.js lights the room with it and gl/figure-hd.js lights the people in it, so a
 // person stands in the same light as the chair beside them.
 
 import { COMIC_LIGHT_GLSL } from './comic-light.js';
@@ -16,7 +16,7 @@ uniform vec3 uEye;
 // up to six lamps and three panes. An en-suite's lamp is the last, and with 'uAnnex' set (its box on
 // the ground, x0 x1 z0 z1) it lights only in there and the rest light only outside it: nothing here
 // casts a shadow, so without this the wall between would let everything through.
-// After the room's own six come the lamps of the rooms next door (gl/room.js 'next'), up to eight. Each
+// After the room's own six come the lamps of the rooms next door (gl/room-renderer.js 'next'), up to eight. Each
 // lights only inside its own room's box on the ground ('uNextBox', x0 x1 z0 z1), and the room's own
 // light only outside those boxes, so a room seen through a doorway is lit as it will be when you walk
 // into it. 'uLampRoom' is 0 for the room's own and 1 + the box otherwise; 'uLampHome' is how many are its own.
@@ -28,7 +28,7 @@ uniform int uLampHome;
 uniform vec4 uNextBox[4];
 uniform int uNextN;
 uniform vec3 uLampC;
-// a club's lamps each have a colour of their own (gl/room.js, a lamp's 'tint'); with none set they
+// a club's lamps each have a colour of their own (gl/room-renderer.js, a lamp's 'tint'); with none set they
 // are all uLampC
 uniform vec3 uLampTint[14];
 uniform int uLampTinted;
@@ -55,7 +55,7 @@ uniform float uStreet;
 vec2 specOf(float m) {
   if (m == 4.0) return vec2(90.0, 0.55);   // GLOSS
   if (m == 6.0) return vec2(42.0, 0.6);    // METAL
-  if (m == 45.0) return vec2(160.0, 1.4);  // CHROME (room.js mirrors the room in it)
+  if (m == 45.0) return vec2(160.0, 1.4);  // CHROME (room-renderer.js mirrors the room in it)
   if (m == 49.0) return vec2(420.0, 2.2);  // POLISH (gl/room-cup.js: a trophy's chrome and gold)
   if (m == 3.0) return vec2(24.0, 0.2);    // LEATHER
   if (m == 5.0) return vec2(30.0, 0.12);   // SATIN

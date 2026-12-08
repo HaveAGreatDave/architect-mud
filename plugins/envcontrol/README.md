@@ -104,7 +104,7 @@ Anywhere else the verb says there's nothing to cover and the screen has no Shutt
   Stage up and that room drawn through the flat's door (it's a room next door), the Security page shows
   the landing as the camera sees it: `client/game/js/panels/room-feed.js` puts the camera over the
   flat's door on the landing side, tipped down with a wide lens, and asks the renderer for the scene from
-  there five times a second (`light.feed` in `gl/room.js`, a 320 by 200 target read back to the page).
+  there five times a second (`light.feed` in `gl/room-renderer.js`, a 320 by 200 target read back to the page).
   `envctl.js` grades it like a cheap camera (grey-green, grain, scanlines, the time burnt in) and the
   line of text goes under it as a caption. A spoofed camera shows the landing with nobody on it. A
   painted one shows paint, a jammed or dark one says so, and where the landing isn't drawn (the panel

@@ -80,7 +80,7 @@ const SHOOT = `(async () => {
   // the room's furniture and the rooms past its doorways are built in a worker: wait for them
   for (let i = 0; i < 40 && !(t.S && t.S.mesh); i++) await new Promise((r) => setTimeout(r, 250));
   await new Promise((r) => setTimeout(r, 2500));
-  const { roomMatrices } = await import('/client/game/js/panels/gl/room.js');
+  const { roomMatrices } = await import('/client/game/js/panels/gl/room-renderer.js');
   const s = t.seat, cam = { eye: [...s.eye], yaw: s.yaw || 0, pitch: s.pitch || 0, fov: s.fov };
   t.draw(performance.now());
   const vp = Array.from(roomMatrices(cam, cv.width / cv.height, t.S.seeLens || null));

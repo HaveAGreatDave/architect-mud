@@ -87,6 +87,7 @@ import { showConfirmDialog, showAmountDialog, showClaimDialog } from './panels/c
 import { openSiftPanel, closeSiftPanel } from './panels/sift-select.js';
 import { showArrestNotice } from './panels/arrest.js';
 import { openApprehendPrompt } from './panels/apprehend.js';
+import { wardenAlarm } from './panels/warden-view.js';
 import { openConcealSearch } from './panels/conceal.js';
 import { updateTrade, closeTrade } from './panels/trade.js';
 import { openHangarBay, openCharterScreen, closeHangarBay, isHangarBayActive } from './panels/lazy-views.js';
@@ -1533,6 +1534,8 @@ const handlers = {
   },
   arrest_notice: (msg) => { showArrestNotice(msg); },
   apprehend_prompt: (msg) => { openApprehendPrompt(msg); },
+  // a WARDEN plate camera's alarm (plugins/patrol): the pole near you locks on and strobes (panels/warden-view.js)
+  warden_alarm: (msg) => { wardenAlarm(msg); },
   conceal_search: (msg) => { openConcealSearch(msg); },
 
   // The rattle-can (plugins/graffiti `spray`) — per-letter paint over the shared

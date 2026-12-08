@@ -1882,6 +1882,35 @@ export const BESTIARY = {
       }
     },
   },
+  enemy_specter_scout: {
+    group: 'machine', fam: 'police', hover: true,
+    note: "The Architect's scout drone in SPECTER-PD's colours: a white hexagon over a gunmetal belly, a red and blue strobe round its rim and a searchlight under it, at rooftop height.",
+    build: (M) => {
+      // built at its patrol height, so the street draws it up there; bigger than the Architect's own, to be seen from the ground
+      const y = 7.5, R = 0.34;
+      for (let i = 0; i < 6; i++) {
+        const a0 = (i / 6) * Math.PI * 2 + Math.PI / 6, a1 = ((i + 1) / 6) * Math.PI * 2 + Math.PI / 6, gap = 0.014;
+        const mid = (a0 + a1) / 2, off = [Math.cos(mid) * gap, 0, Math.sin(mid) * gap];
+        const P = (u, v) => { const a = a0 + (a1 - a0) * u, r = R * v; return add([Math.cos(a) * r, y + 0.04 - 0.025 * v, Math.sin(a) * r], off); };
+        sheet(M, P, 4, 3, { col: '#d9dee6', mat: MAT.SATIN, thick: 0.03 });
+        sheet(M, (u, v) => add(P(u, v), [0, -0.06, 0]), 4, 3, { col: '#1e2733', mat: MAT.METAL, thick: 0.02 });
+      }
+      // the light bar round the rim, red one side and blue the other
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2, red = i < 3;
+        glow(M, [Math.cos(a) * (R + 0.02), y - 0.01, Math.sin(a) * (R + 0.02)], [0.03, 0.014, 0.03], red ? '#ff2e3a' : '#2e7bff', { halo: 0.6, light: 0.5 });
+      }
+      // three rotor pods
+      for (let i = 0; i < 6; i += 2) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6, p = [Math.cos(a) * (R + 0.06), y + 0.01, Math.sin(a) * (R + 0.06)];
+        tube(M, [add(p, [0, -0.02, 0]), add(p, [0, 0.02, 0])], [0.07, 0.07], { ring: 14, seg: 1, col: '#1e2733', mat: MAT.SATIN, cap: false });
+        blob(M, add(p, [0, 0.026, 0]), [0.064, 0.003, 0.064], { col: '#3a4252', mat: FILM, nu: 12, nv: 3 });
+      }
+      // the searchlight underneath and the eye ahead
+      glow(M, [0, y - 0.07, 0], [0.06, 0.02, 0.06], '#f4fbff', { halo: 1, haloR: 6, light: 1.2 });
+      glow(M, [0, y - 0.03, R * 0.8], 0.022, '#9ad8ff', { halo: 0.8, light: 0.5 });
+    },
+  },
   enemy_maint_drone: {
     group: 'machine', fam: 'municipal', note: 'Safety-yellow and squat on four legs with hazard stripes, its amber optic on a turret that tilts to look at you like something curious.',
     build: (M, t) => {

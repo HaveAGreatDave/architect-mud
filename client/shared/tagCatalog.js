@@ -744,6 +744,8 @@
 
     alley_gap: { label: 'Alley Gap', shape: 'object', scope: 'zone', group: 'Zone: Structure',
       help: 'On a building tile: an alley down its side, { x0, x1, y0, y1, amt } in tiles from the tile\'s centre, cluttered with the alley props to amt (0 to 1, default 0.85). Rides the flight cell as ag (plugins/flight, windshield.js alleyGapGL).' },
+    patrol_beats: { label: 'Patrol Beats', shape: 'list', scope: 'zone', group: 'Zone: Structure',
+      help: 'On a precinct: the SPECTER-PD beats it runs (plugins/patrol). An array of { id, tiles: { region, districts, not_districts, x_min, x_max }, day, night, shakedown: { every_s, kinds } }; day and night are [[enemy template id, count]]. Precinct 9 carries the three Coldwater beats.' },
     foe_lurk: { label: 'Foe Lurk', shape: 'object', scope: 'zone', group: 'Zone: Structure',
       help: 'On a street tile: its enemies of a kind stand at authored spots, leaning on the wall behind them, instead of a hashed one. { <enemy id>: { notice_m, spots: [{ x, y, face }] } }, x and y absolute tiles, face degrees (plugins/streetfoes).' },
     footbridge: { label: 'Footbridge Here', shape: 'flag', scope: 'zone', group: 'Zone: Structure',

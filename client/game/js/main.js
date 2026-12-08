@@ -211,7 +211,7 @@ window._applyGfx = (g) => {
 	if (key === gfxPicked) return;
 	gfxPicked = key;
 	window.__gfxPending = g;
-	// the same choice for ROOM (gl/room.js render), which doesn't load windshield.js
+	// the same choice for ROOM (gl/room-renderer.js render), which doesn't load windshield.js
 	window.__gfxResScale = { '75': 0.75, '50': 0.5 }[g?.res] || 1;
 	window.__setGfx?.(g);
 };

@@ -1,5 +1,5 @@
 // YOUR BODY IN THE PIPE (panels/pipe-slide.js): the close-up figure, your own look in your underwear, lying back feet first
-// and seen from your own eyes, drawn by ROOM's renderer (gl/room.js) into a hidden canvas on a key colour, which the
+// and seen from your own eyes, drawn by ROOM's renderer (gl/room-renderer.js) into a hidden canvas on a key colour, which the
 // slide's shader lays over the tube. The same pipeline the card photographer uses (card-photo.js archiShoot).
 //
 // The ride moves it by turning whole limbs about their joints on the posed record's bone rows: the legs swing to the
@@ -62,7 +62,7 @@ function keyRoom(mesh, GLOW) {
 // with no copy across contexts; without it, a hidden canvas of its own as before.
 export async function createPipeBody({ look, sex, you, width, height, gl = null }) {
   const [{ createRoomRenderer }, people, mesh, kit, { playerFigure }] = await Promise.all([
-    import('./gl/room.js'), import('./gl/room-people.js'), import('./gl/ballpark-mesh.js'), import('./gl/beast-kit.js'), import('../../../shared/player-figure.js'),
+    import('./gl/room-renderer.js'), import('./gl/room-people.js'), import('./gl/ballpark-mesh.js'), import('./gl/beast-kit.js'), import('../../../shared/player-figure.js'),
   ]);
   // ⚠ ON THE PAGE, OFF THE SCREEN: the renderer sizes its buffer from the canvas's own layout size
   const canvas = document.createElement('canvas');

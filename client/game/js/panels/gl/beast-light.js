@@ -1,4 +1,4 @@
-// GLASS 2 · THE BEASTS' LIGHT: how an animal or a machine on the Room Stage is lit (gl/room.js draws the beasts layer
+// GLASS 2 · THE BEASTS' LIGHT: how an animal or a machine on the Room Stage is lit (gl/room-renderer.js draws the beasts layer
 // with it). The room's lamps and panes, as gl/room-light.js has them, but coloured the way an animator's colour
 // designer colours a monster rather than the way a lamp darkens a sofa:
 //
@@ -43,7 +43,7 @@ uniform vec3 uGlowC[8];
 uniform int uGlowN;
 uniform vec3 uShadeTint;
 uniform float uRimK;
-// 1 while a cat's coat is drawn with alpha-to-coverage on (gl/room.js drawCats): each strand's edge then covers part
+// 1 while a cat's coat is drawn with alpha-to-coverage on (gl/room-renderer.js drawCats): each strand's edge then covers part
 // of a pixel instead of all of it or none, so the coat is soft at its edges and goes to a haze, not a speckle, where
 // the strands are smaller than a pixel. 0 (every other caller) keeps the hard test.
 uniform float uFurSoft;

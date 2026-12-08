@@ -1,0 +1,11 @@
+{
+  "id": "marrow_regional",
+  "name": "Marrow run",
+  "note": "Higher Purchase on Marrow Street to Coldwater Regional: demo drives and new owners going home.",
+  "band": "low",
+  "ends": ["pad", "pad"],
+  "points": [[912, 908], [918, 906], [926, 903]],
+  "slots": 3,
+  "period_s": 110,
+  "classes": { "merlin": 1, "wraith": 1, "wolverine": 1, "hornet": 1 }
+}

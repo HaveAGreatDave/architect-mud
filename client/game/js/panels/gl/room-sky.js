@@ -3,7 +3,7 @@
 // room: the drops running down the panes, and what's falling past the painted street on a phone, which has
 // no live view.
 
-// Needs 'compass' declared first (gl/room.js).
+// Needs 'compass' declared first (gl/room-renderer.js).
 export const ROOM_SKY_GLSL = `
 uniform float uT;           // seconds, kept small enough for a float
 uniform vec4 uFall;         // rain 0..1, snow 0..1, wet glass 0..1, wind 0..1

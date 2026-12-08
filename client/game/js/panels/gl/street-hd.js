@@ -437,7 +437,7 @@ export function createStreetHD(gl) {
       // a body being X-rayed isn't drawn: its shell and its bones are (street-xray.js), after everybody else
       if (R.some((r) => r.xrayed)) R = R.filter((r) => !r.xrayed);
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-      // whatever the street's passes left on, the figure's own state, as gl/room.js draws it
+      // whatever the street's passes left on, the figure's own state, as gl/room-renderer.js draws it
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.disable(gl.BLEND);

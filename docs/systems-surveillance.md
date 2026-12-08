@@ -625,3 +625,7 @@ Two related changes in the same pass:
 comment there explains why — no funnel to hang invalidation off, and a stale answer would make a
 talkshow guest materialise on camera. That is a correct refusal of silent staleness, not an
 oversight.
+
+## Patrols and WARDENs
+
+SPECTER-PD units on patrol ([plugins/patrol](../plugins/patrol/README.md)) are enemies flagged `police`, so `copInZone` counts them as badges and `policeSpot` arrests through them; a scout drone is `patrol_eye`, which `isWitnessed` counts as eyes but not a badge. The WARDEN plate cameras are `security_devices` of kind `warden` on the police network, counted in `CAM_KINDS`. A K9 hunting a suspect steps every 2 s, an officer every 4 s (`spawnHunter`).

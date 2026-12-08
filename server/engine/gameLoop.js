@@ -137,7 +137,7 @@ async function forceNpcWorkRecheck() {
   try {
     for (const [, npc] of world.npcs) {
       if (npc._dead) continue;
-      if (npc._aboard || npc._escorting || npc._charterHeld || npc.flags?.set_aside) continue;   // set aside off the map, riding aboard a vehicle, walking with a player, or placed by a plugin — frozen
+      if (npc._aboard || npc._escorting || npc._charterHeld || npc._heldBy || npc.flags?.set_aside) continue;   // set aside off the map, riding aboard a vehicle, walking with a player, or placed by a plugin — frozen
       const ai = npc._ai;
       if (!ai || !npc.behaviour_graph?._start) continue;
       ai.waitUntil = null; // drop any pending WAIT (work-wait, have-life, or sleep)
@@ -2160,7 +2160,9 @@ async function npcWanderTick() {
     // And set aside (`flags.set_aside`): a building moved off the world onto the holding map,
     // map_set_aside, keeps its people in their rooms with their routines paused. Its street is
     // gone, so a graph that walked them to work or to an ATM would walk them nowhere.
-    if (npc._aboard || npc._escorting || npc._charterHeld || npc.flags?.set_aside) continue;
+    // And held by a plugin that owns where they are for a while (`_heldBy`, its name): somebody SPECTER-PD took in
+    // sits in Holding until plugins/patrol lets them go.
+    if (npc._aboard || npc._escorting || npc._charterHeld || npc._heldBy || npc.flags?.set_aside) continue;
 
     // Self-heal: legacy autonomous NPCs (vendor/employed/unemployed/actor) seeded
     // without a graph get their type default so they tick on VINE instead of the

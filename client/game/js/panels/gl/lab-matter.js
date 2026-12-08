@@ -5,7 +5,7 @@
 // knocked (`slosh`), a powder piles on a radial heightfield that slumps to its angle of repose
 // (`heap`), colours mix by volume, bubbles rise on a clock the caller hands in. `drawStage` then
 // draws one stage's moving pieces (the level in the cylinder, the stream off the bottle, the mercury,
-// the vapour ring, the heap on the boat, the pestle, the punch) into a batch for gl/room.js
+// the vapour ring, the heap on the boat, the pestle, the punch) into a batch for gl/room-renderer.js
 // `setProps`, in the room's world frame, at the places gl/lab-mesh.js `benchOf` gives. What doesn't
 // move, the glass included, is in the set (lab-mesh.js `workingSet`).
 //
@@ -21,7 +21,7 @@ import { benchOf, gradeOf, separatorProfile } from './lab-mesh.js';
 
 const { GLOSS, METAL, SATIN, MATTE } = MAT;
 const GLOW = 40;
-// a liquid in gl/room.js's glass pass: tinted, lit and see-through (its props glass, setPropsGlass)
+// a liquid in gl/room-renderer.js's glass pass: tinted, lit and see-through (its props glass, setPropsGlass)
 export const LIQUID = 44;
 // Where this frame's liquids go: the props glass when the caller hands one in (o.glass), else drawn solid
 // with everything else. Set at the top of drawStage.
@@ -442,7 +442,7 @@ export function drawStage(L, p, stage, view, o = {}, out = null) {
 }
 
 // ── light ─────────────────────────────────────────────────────────────────────────────────────────────
-// A soft halo round a point, for gl/room.js's halo pass (added over the frame, falling off from its middle):
+// A soft halo round a point, for gl/room-renderer.js's halo pass (added over the frame, falling off from its middle):
 // a ball whose uv.x is how strong it is. `at` is in the piece's frame.
 function halo(b, F, at, r, col, k) {
   const c = F.P(...at), nu = 12, nv = 8, R = Array.isArray(r) ? r : [r, r, r];
@@ -453,7 +453,7 @@ function halo(b, F, at, r, col, k) {
   }
 }
 
-// What lights the bench this frame: `glows` (up to eight { p, c, r } for gl/room.js setGlows, lighting what's
+// What lights the bench this frame: `glows` (up to eight { p, c, r } for gl/room-renderer.js setGlows, lighting what's
 // round them) and halos into `halos` (a batch, for setStageHalos). From a stage's view, as drawStage draws it,
 // and from an outcome while one plays (o.outcome, o.age, o.at).
 export function lightStage(L, p, stage, view, o = {}, halos = null) {

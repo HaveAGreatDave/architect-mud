@@ -11,7 +11,8 @@
     "bodily"
   ],
   "hooks": [
-    "ambient.categoryLine"
+    "ambient.categoryLine",
+    "npc.homeward"
   ],
   "actions": {
     "registers": []

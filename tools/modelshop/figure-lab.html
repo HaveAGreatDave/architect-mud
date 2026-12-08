@@ -10,7 +10,7 @@
   Everybody drawn as a person, in either of the game's two figure renderers:
 
     Room    the close-up figure (client/game/js/panels/figure.js) in the Room Stage's own renderer
-            (gl/room.js, gl/figure-hd.js): the Room Stage, the TV and Broadcast Studio sequences.
+            (gl/room-renderer.js, gl/figure-hd.js): the Room Stage, the TV and Broadcast Studio sequences.
             The script at the bottom of this page.
     Street  the street's baked crowd body (actor3d.js, gl/actors.js) with the street heads L0 to
             L2, dressed by district: what a player sees out on the map. crowd-lab.js, loaded the
@@ -224,7 +224,7 @@ setRenderer(q.get('renderer') === 'street' ? 'street' : 'room');
 </script>
 <script type="module">
 // The Room renderer: the close-up figure (client/game/js/panels/figure.js), drawn by the Room
-// Stage's own renderer (gl/room.js) in an empty room: the same light, the same ink and the same
+// Stage's own renderer (gl/room-renderer.js) in an empty room: the same light, the same ink and the same
 // skinning a flat's visitors get, so what this shows is what ships. "crowd body beside" stands the
 // street's bake (actor3d.js, which is the same clothes sampled coarsely) next to each person, to
 // judge that the two read as one figure. Drag to orbit, wheel to zoom.
@@ -232,7 +232,7 @@ setRenderer(q.get('renderer') === 'street' ? 'street' : 'room');
 // "who" draws an NPC as their content file has them: their sex and settled figure (flags.figure)
 // through the Modelshop's /api/npc-figure. The list is every NPC with a settled look
 // (/api/npc-figures); the id box takes anyone, settled or not.
-import { createRoomRenderer } from '/client/game/js/panels/gl/room.js';
+import { createRoomRenderer } from '/client/game/js/panels/gl/room-renderer.js';
 import { figurePeople, peopleBatch, preparePeople } from '/client/game/js/panels/gl/room-people.js';
 import { heldProps } from '/client/game/js/panels/gl/room-held.js';
 import { mealProps } from '/client/game/js/panels/gl/room-meals.js';

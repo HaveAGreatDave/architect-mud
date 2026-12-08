@@ -82,7 +82,7 @@ Measured in the Pose Lab on a fresh origin (port 5315), each program salted so i
 
 | Program | Characters | Old: page frozen | New: submit / worst poll / wall |
 |---|---|---|---|
-| room lit (`room.js#1`) | 72,918 | 19.6 s | 1 ms / 1 ms / 33 s |
+| room lit (`room-renderer.js#1`) | 72,918 | 19.6 s | 1 ms / 1 ms / 33 s |
 | park lit (largest `park`) | 68,384 | 12.6 s | 5 ms / 0 ms / 33 s |
 | figure body (`figure-hd.js#2`) | 248,202 | 201 s | 4 ms / 31 ms / 212 s |
 

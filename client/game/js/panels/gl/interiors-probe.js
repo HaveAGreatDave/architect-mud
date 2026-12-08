@@ -1,5 +1,5 @@
 // A ROOM'S CHROME AND MIRRORS, WALKED IN GLASS (docs/proposals/one-world-interiors.md). The Room Stage's probe and
-// mirror (gl/room.js measureProbe, measureMirrors, mirrorInView, mirrorMatrices) for gl/interiors.js: where the
+// mirror (gl/room-renderer.js measureProbe, measureMirrors, mirrorInView, mirrorMatrices) for gl/interiors.js: where the
 // probe stands and the box it's projected on, every flat run of mirror, the one most in view, and the reflection.
 // All in the room's own frame (metres, y up), read off the batches once when the room is uploaded. Pure: no GL.
 import { STRIDE } from './ballpark-mesh.js';
@@ -8,7 +8,7 @@ import { multiply } from './core/mat4.js';
 const MAT = 11;   // a vertex's material, in ballpark-mesh.js's layout
 
 // where the probe stands and the box it's projected on, or null with no chrome (45) and no polish (49) in the room.
-// gl/room.js measureProbe's sums: polish puts it in the middle of the trophy, chrome towards the room's middle.
+// gl/room-renderer.js measureProbe's sums: polish puts it in the middle of the trophy, chrome towards the room's middle.
 export function measureProbe(batches) {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], cs = [0, 0, 0], ps = [0, 0, 0];
   let nc = 0, np = 0;
@@ -69,7 +69,7 @@ export function reflectM(n, d) {
 }
 
 // the mirror most of the picture is in, or null: in front of the eye (room frame), within `reach` metres, on the screen
-// through `vp` (room frame to clip). gl/room.js mirrorInView, its box's corners and the edges that cross behind you.
+// through `vp` (room frame to clip). gl/room-renderer.js mirrorInView, its box's corners and the edges that cross behind you.
 const CS = new Float64Array(24);
 export function mirrorInView(mirrors, eye, vp, reach = 9) {
   let best = null, most = 0.002;

@@ -271,7 +271,8 @@ async function cmdFeed(args, raw, player) {
 const hubViewers = new Set(); // playerId
 const panelWatchers = new Map(); // playerId -> Set(deviceId) — sticky-cam sidebar panels
 
-const CAM_KINDS = new Set(['sticky_cam', 'drone']);
+// 'warden': the plate cameras on poles at main-street junctions (scripts/content/warden-sites.mjs, plugins/patrol)
+const CAM_KINDS = new Set(['sticky_cam', 'drone', 'warden']);
 
 // Jammers/spoofers create per-zone interference. Cheap 4s cache so we don't
 // re-query for every tile/feed lookup within a tick.
@@ -1366,7 +1367,7 @@ async function getPoliceCamZones() {
   if (now - _policeCache.ts < 5000) return _policeCache.zones;
   const { rows } = await query(
     `SELECT DISTINCT d.zone_id FROM security_devices d JOIN security_networks n ON n.id = d.network_id
-      WHERE n.is_police = 1 AND d.device_kind IN ('sticky_cam','drone') AND d.is_powered=1 AND d.is_damaged=0`
+      WHERE n.is_police = 1 AND d.device_kind IN ('sticky_cam','drone','warden') AND d.is_powered=1 AND d.is_damaged=0`
   );
   _policeCache = { ts: now, zones: new Set(rows.map(r => r.zone_id)) };
   return _policeCache.zones;
@@ -1500,7 +1501,7 @@ function despawnHunters(s) {
 export async function isWitnessed(zoneId) {
   if (!zoneId) return false;
   if (getZone(zoneId)?.flags?.unsurveilled) return false;   // off the Architect's grid (Long Watch bunker &c.) — no eyes reach here
-  if (copInZone(zoneId)) return true;
+  if (copInZone(zoneId) || patrolEyeInZone(zoneId)) return true;
   const fx = await getInterferenceZones();
   if (fx.jammed.has(zoneId)) return false;
   return await cameraLiveInZone(zoneId);
@@ -2447,7 +2448,13 @@ export async function witnessRoll(zoneId, witness, onCamera, camChance, suspectI
 // The on-scene officer, if any — the witness with a badge, and the one named in the
 // callout when they're the one who makes you.
 function copInZone(zoneId) {
-  return (getZoneNpcs(zoneId) || []).find(n => n.flags?.police && !n._dead) || null;
+  return (getZoneNpcs(zoneId) || []).find(n => n.flags?.police && !n._dead)
+    // a unit on patrol (plugins/patrol) is a badge too: an officer or a K9, flagged `police` when it's spawned
+    || (getZoneEnemies(zoneId) || []).find(e => e?.flags?.police && !e._dead && (e.hp ?? 1) > 0) || null;
+}
+// A patrol's scout drone sees and reports but can't arrest anyone (plugins/patrol `patrol_eye`).
+function patrolEyeInZone(zoneId) {
+  return (getZoneEnemies(zoneId) || []).some(e => e?.flags?.patrol_eye && !e._dead && (e.hp ?? 1) > 0);
 }
 
 // playerId -> Map(crimeKey -> { zoneId, startTs, cap })
@@ -2666,6 +2673,9 @@ async function clearWanted(playerId, reason) {
   }
 }
 
+// The K9 (the four-legged patrol drone) runs you down at twice an officer's pace: outrunning a dog takes a vehicle,
+// water or a door (docs/proposals/specter-patrols.md).
+const K9_TEMPLATE = 'enemy_wanted_patrol_drone';
 function spawnHunter(template, zoneId, suspectId) {
   const inst = spawnEnemySync(template, zoneId);
   inst.behaviour_graph = WANTED_HUNTER_GRAPH;
@@ -2681,7 +2691,7 @@ function spawnHunter(template, zoneId, suspectId) {
     // One search step every 4s, matching the cadence the wanted tick used to move
     // these units on by hand. Without this they would step at the 2s default and
     // the whole manhunt would silently double in speed.
-    chase_speed_s: 4,
+    chase_speed_s: template.id === K9_TEMPLATE ? 2 : 4,
   };
   inst.targetId = null;         // acquired by searchAndPursue only once co-located
   inst.aggroedAt = null;

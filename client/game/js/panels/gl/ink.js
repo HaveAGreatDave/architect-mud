@@ -37,7 +37,7 @@ uniform vec4 uInkEye;
 // ndc z is A + B / depth, so a clip z at depth w put ft further off moves by -B ft / (w + ft)
 float backOf(float w) { return uBack.y > 0.0 ? uBack.x * uBack.y / (w + uBack.y) : uInk.w * w; }
 // ⚠ NEVER PUSHED ACROSS THE NEAR PLANE. A point in front of it (z < -w) stays there. In a mirror's pass
-// (gl/room.js mirrorMatrices) the near plane is the glass itself, set at a slant, and the push brought
+// (gl/room-renderer.js mirrorMatrices) the near plane is the glass itself, set at a slant, and the push brought
 // what's just behind the glass into the reflection: the mirror's own line, with a corner behind the
 // reflected eye, came out as a black wedge across most of the glass.
 float pushed(vec4 c, float w) { return c.z + c.w < 0.0 ? c.z : c.z + backOf(w); }

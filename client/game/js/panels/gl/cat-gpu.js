@@ -181,7 +181,7 @@ export function skinOnCpu(mesh, rows, breath = 0) {
 
 // ── drawing them ──────────────────────────────────────────────────────────────────────────────────
 /**
- * What a renderer with catMesh/freeCatMesh/setCats (gl/room.js) needs each frame for each cat, kept between frames:
+ * What a renderer with catMesh/freeCatMesh/setCats (gl/room-renderer.js) needs each frame for each cat, kept between frames:
  * each carve uploaded once, each part of the eyes once per value it's been at (a blink cycles through the same
  * dozen lids), and only the bones worked out per frame.
  *

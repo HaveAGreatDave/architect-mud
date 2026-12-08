@@ -89,7 +89,7 @@
   "butcher_difficulty": 5,
   "butcher_table": [],
   "death_message": "The drone sparks, folds its legs, and goes dark.",
-  "description": "A knee-high quadruped drone with a strobing blue eye and a stun-lance. Fast and hard to swat.",
+  "description": "A knee-high robot dog in fleet white over gunmetal legs, with a strobing blue eye and a stun lance. Faster than you are.",
   "dodge": 6,
   "faction": "police",
   "flags": {},
@@ -115,7 +115,7 @@
       "weight": 3
     }
   ],
-  "name": "SPECTER-PD Patrol Drone",
+  "name": "SPECTER-PD K9",
   "weapon": [
     {
       "max": 4,

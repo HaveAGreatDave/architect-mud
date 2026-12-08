@@ -239,6 +239,15 @@ name into an incident.
 
 ---
 
+## People go in
+
+A tense or flashpoint block empties: off-shift NPCs who live in it, or are passing through, go home and
+stay there (`npc.homeward`, answered by `homewardFromUnrest`). Who stays out is off the id, a tenth at
+flashpoint and three in five when tense. It's the band read as behaviour, so it holds rule 2: the player
+sees an emptier street, never a number. See [ai-behaviour.md](ai-behaviour.md#going-in-storms-and-riots).
+
+---
+
 ## Danger (1d)
 
 ⚠ **Rule 5 — danger must be audible from the tile you are standing on.**

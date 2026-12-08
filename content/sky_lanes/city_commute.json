@@ -1,0 +1,11 @@
+{
+  "id": "city_commute",
+  "name": "North-south commute",
+  "note": "The commuter run over the middle of the city, Halcyon Fields to the northern rim.",
+  "band": "cruise",
+  "ends": ["rim", "rim"],
+  "points": [[905, 945], [908, 922], [918, 912], [930, 895], [940, 865]],
+  "slots": 9,
+  "period_s": 130,
+  "classes": { "merlin": 2, "wraith": 2, "wolverine": 2, "hornet": 2, "heli": 1 }
+}

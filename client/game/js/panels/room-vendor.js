@@ -6,7 +6,7 @@
 // this eases the machine out or home, the plug in or out, and a button down and up again.
 //
 // It decides nothing. A button is `vend <machine> <item>`, the cable is `unplug`/`plug`, pulling it out is `nudge`,
-// all typed verbs; the machine is drawn into the locks layer (gl/room.js setLocks), which room-stage.js shares with
+// all typed verbs; the machine is drawn into the locks layer (gl/room-renderer.js setLocks), which room-stage.js shares with
 // the door leaves, because a moving thing can't be in the room's baked mesh. Its lettering is painted on canvases and
 // laid on its front as decals, moved with it.
 //
