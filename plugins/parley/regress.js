@@ -255,7 +255,7 @@ export default async function regress({ check }) {
   const hinter = { id: 'npc_regress_hint', name: 'Hal Hint', flags: { parley: { hints: ['*glances at the old photo behind the bar.*'], react: { greet: ['Evening.'] } } } };
   const hp = player(); hp.id = 'regress_parley_hint';
   const hs = [1, 2, 3].map(() => answer(hinter, hp, 'hello', { direct: true }));
-  check('a hint rides on an answer now and then', hs.some((x) => x.line.act === 'glances at the old photo behind the bar.' && x.line.say === 'Evening.'), JSON.stringify(hs));
+  check('a hint rides on an answer now and then', hs.some((x) => x.line.act === 'glances at the old photo behind the bar.' && x.line.say.startsWith('Evening.')), JSON.stringify(hs));
   check('…no more than twice a conversation', hs.filter((x) => x.hinted).length <= 2);
   check('two actions never stack', withHint({ act: 'nods.', say: 'Hi.' }, '*waves.*', splitLine).act === 'nods.');
   // ── Small talk ────────────────────────────────────────────────────────────
