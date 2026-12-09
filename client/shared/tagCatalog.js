@@ -735,6 +735,8 @@
       help: 'On a "park" terrain tile, forces which flight-sim park dressing it draws so a park can be laid out symmetrically. grove/pond/benches/flowerbeds/path are the kept park; fountain/parterre/pergola/forecourt are the formal set (glass/park-formal.js), and a forecourt is paving for a crowd, laid round its park_focus. Unset → one of the first five, from the tile position hash.' },
     park_focus: { label: 'Park Focus', shape: 'object', scope: 'zone', group: 'Zone: Structure',
       help: '{ x, y }: the world point a formal park is laid round, in grid tiles (x east, y south), usually the door a forecourt fronts. A forecourt draws its sunburst, rings, lamps, benches and banners from it, so every tile of one plaza names the same point.' },
+    festive_tree: { label: 'Festive Tree', shape: 'flag', scope: 'zone', group: 'Zone: Structure',
+      help: 'On a "park" terrain tile: the city\'s holiday tree stands here while staff have festive on (sysop festive on). The tile\'s own park dressing is cleared for it.' },
     street_dirt: { label: 'Street Dirt', shape: 'flag', scope: 'zone', group: 'Zone: Structure',
       help: 'On a road tile in a region with a street gradient: this street is dirt whatever its column or district says. For a road that runs along the run-down ground of a dirt district without being in it.' },
     street_level: { label: 'Street Level', shape: 'number', scope: 'zone', group: 'Zone: Structure',
