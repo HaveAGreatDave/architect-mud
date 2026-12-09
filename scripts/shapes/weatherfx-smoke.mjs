@@ -35,7 +35,7 @@ const { _test, setWeatherFx, setDrugFieldFx } = await import('../../client/game/
 // effect that quietly no-ops is the failure being hunted, so anything unknown is
 // answered rather than thrown on.
 function countingCtx() {
-  const n = { fill: 0, stroke: 0, fillRect: 0, gradients: 0, stops: 0 };
+  const n = { fill: 0, stroke: 0, fillRect: 0, gradients: 0, stops: 0, drawImage: 0 };
   const gradient = { addColorStop() { n.stops++; } };
   const ctx = new Proxy({}, {
     get(t, k) {
@@ -46,6 +46,7 @@ function countingCtx() {
       if (k === 'fill') return () => { n.fill++; };
       if (k === 'stroke') return () => { n.stroke++; };
       if (k === 'fillRect') return () => { n.fillRect++; };
+      if (k === 'drawImage') return () => { n.drawImage++; };
       if (typeof k === 'string' && /^(globalAlpha|fillStyle|strokeStyle|lineWidth|lineCap|font|globalCompositeOperation)$/.test(k)) return t[k];
       return () => {};
     },
@@ -54,7 +55,7 @@ function countingCtx() {
   return ctx;
 }
 
-const paint = (n) => n.fill + n.stroke + n.fillRect;
+const paint = (n) => n.fill + n.stroke + n.fillRect + n.drawImage;
 
 export function weatherFxSmoke() {
   const out = [];

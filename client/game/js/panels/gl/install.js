@@ -229,7 +229,7 @@ export function installGL(hostFor) {
       // the ground and the mass each declare a uniform for it and each branch on it — and with
       // this line missing all three take 0, every branch is skipped on a uniform, and the world
       // stays green through a blizzard with the slider at 1 and `snowForce` pinned to 1.
-      glSnow: opts.glSnow,
+      glSnow: opts.glSnow, glSnow3d: opts.glSnow3d, snowWind: opts.snowWind,
       // ⚠ AND THIS ONE HAS TO BE HERE TOO — see the ⚠ on `glWet` above and `npm run gl:opts`. The
       // rain reaching the buildings is worth nothing if it is dropped one hop short of the shader.
       glWetWall: opts.glWetWall,

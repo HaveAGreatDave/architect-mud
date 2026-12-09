@@ -981,7 +981,7 @@ function drawBase(S, dt, w, h) {
     return;
   }
 
-  if (S.active === 'snow') { drawSnowFlakes(dt, w, h); return; }
+  if (S.active === 'snow') { drawSnowFlakes(S, dt, w, h); return; }
   // ash: a drifting-flake path with a flicker.
   for (const p of S.particles) {
     p.phase += p.sway * dt;
@@ -1007,12 +1007,13 @@ let snowSprite = null, snowGustT = 0;
 function snowSpriteCanvas() {
   if (snowSprite) return snowSprite;
   const c = document.createElement('canvas'); c.width = c.height = 32;
-  const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  const g = c.getContext('2d'); if (!g) return (snowSprite = c);
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, 'rgba(244,247,252,1)'); gr.addColorStop(0.45, 'rgba(236,241,250,0.85)'); gr.addColorStop(1, 'rgba(230,236,248,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
   return (snowSprite = c);
 }
-function drawSnowFlakes(dt, w, h) {
+function drawSnowFlakes(S, dt, w, h) {
   const spr = snowSpriteCanvas();
   snowGustT += dt;
   const gust = 0.5 + 0.5 * Math.sin(snowGustT * 0.23) * Math.sin(snowGustT * 0.071 + 1.3);
