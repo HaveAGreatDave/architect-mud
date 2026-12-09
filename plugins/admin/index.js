@@ -15,6 +15,7 @@ import { logActivity } from '../../server/models/db.js';
 import { heroEventTypes, bringWetCellOver } from '../weather/index.js';
 import { timeView, skipTime, setClock, setFrozen, setSpeed } from './time.js';
 import { espView, setEsp } from './esp.js';
+import { setFestive, festiveText } from './festive.js';
 import * as unrest from './unrest.js';
 import { setVenueRoof, venueRoofView } from '../broadcast/index.js';
 import { renameNpc } from './rename.js';
@@ -164,6 +165,7 @@ const USAGE = [
   'sysop rename &lt;npc here&gt; to &lt;new name&gt;',
   'sysop look &lt;npc&gt;  |  sysop look &lt;npc&gt; set &lt;key&gt; &lt;value|none|roll&gt;  |  sysop look &lt;npc&gt; clear',
   'sysop roof  |  sysop roof open  |  sysop roof shut  |  sysop roof auto',
+  'sysop festive  |  sysop festive on  |  sysop festive off',
   'sysop unrest [block|here]  |  sysop unrest tick  |  sysop unrest calm &lt;block|here|all&gt;  |  sysop unrest stir &lt;block|here&gt;',
   'sysop unrest set &lt;block|here&gt; &lt;grip|heat|pressure&gt; &lt;0-100&gt;  |  sysop unrest stage &lt;block|here&gt; &lt;incident&gt;  |  sysop unrest end &lt;block|here&gt;',
 ].map(l => `<span class="text-dim">${l}</span>`).join('<br>');
@@ -225,7 +227,7 @@ const out = (res) => res.ok
 async function cmdSysop(args, raw, player) {
   if (!isStaff(player)) return DENIED;
   const [area, sub, ...rest] = args || [];
-  if (!area) return { type: 'output', message: `${weatherText()}<br>${timeText()}<br>${espText()}<br>${roofText()}<br><br>${USAGE}` };
+  if (!area) return { type: 'output', message: `${weatherText()}<br>${timeText()}<br>${espText()}<br>${roofText()}<br>${festiveText()}<br><br>${USAGE}` };
   if (area === 'time') return cmdTime(player, sub, rest);
   if (area === 'esp') {
     if (!sub) return { type: 'output', message: espText() };
@@ -236,6 +238,12 @@ async function cmdSysop(args, raw, player) {
   if (area === 'unrest') return cmdUnrest(player, sub, rest);
   if (area === 'rename') return out(await renameNpc(player, [sub, ...rest].filter(Boolean)));
   if (area === 'look') return cmdLook(player, raw);
+  if (area === 'festive') {
+    if (!sub) return { type: 'output', message: festiveText() };
+    if (sub === 'on') return out(await setFestive(player, true));
+    if (sub === 'off') return out(await setFestive(player, false));
+    return { type: 'error', message: 'Usage: <b>sysop festive on</b> | <b>sysop festive off</b>' };
+  }
   if (area === 'roof') return sub ? out(setRoof(player, sub)) : { type: 'output', message: roofText() };
   if (area !== 'weather') return { type: 'error', message: `Unknown sysop area "${area}".<br>${USAGE}` };
 

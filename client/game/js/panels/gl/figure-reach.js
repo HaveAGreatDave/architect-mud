@@ -380,6 +380,8 @@ function reachTo(M, s, L, pt, goal, elbow = null, lim = 0) {
     turnBones(M, [ifa, ih], turnOnto(unit(sub(W1, E2)), unit(sub(W2, E2))), E2);
   }
 }
+// aiming: how far the elbow may stand off its natural way, and how much of the nose's turn the wrist takes per pass
+const AIM_ELBOW = 0.45, AIM_WRIST = 0.35;
 // Where an elbow naturally points for a shoulder-to-wrist line D: out to its own side, down and a little back, in
 // the chest's own frame (so a dancer turned round her pole, leant back or hung upside down keeps it), square to D.
 // A hand overhead has the elbow out to the side; a hand in front, out and down; a hand across her, down.
@@ -1018,7 +1020,7 @@ function thumbFlick(pose, t, seed) {
 // bones, gl/figure-hd.js's hand uniforms, what's in each hand for gl/room-held.js (`hold`, by side, and how far each
 // hand has arrived, `on`), and, eating, where the plate is (`plate`, body space) and whether the knife's been put down.
 // `pole`: she's at a dancer's pole, where it is in her frame (actor-pole.js POLE), whatever the clip: any hand near it holds it.
-export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, mood = null, pole = null } = {}) {
+export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, aim = null, mood = null, pole = null } = {}) {
   const spec = clipHands(clip), shapes = {}, tw = { L: 0, R: 0 }, hold = { L: null, R: null }, on = { L: 0, R: 0 }, gripHold = { L: null, R: null };
   const keyOf = (s) => handScaleOf(key, s);
   let M = S;
@@ -1095,6 +1097,34 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
     reachTo(M, s, L, pt, to);
     reached[L] = { pt, to };
     on[L] = Math.max(on[L], reach.k);
+  }
+  // pointing what's held at something (`aim`: { side, goal (bind space), k 0..1, out m }), the X-90 at what you look at:
+  // the arm swings out from the shoulder toward the goal and the wrist turns the thing's nose (its grip's -x, `end`) on
+  // it, so its beam leaves along the arm and not off at whatever angle the clip held it
+  if (aim && aim.goal && aim.k > 0 && hold[aim.side === 'L' ? 'L' : 'R']) {
+    const L = aim.side === 'L' ? 'L' : 'R', s = L === 'L' ? 1 : -1, k = keyOf(s), fr = heldFrame(hold[L], s, k, shapes[L]);
+    if (fr) {
+      if (M === S) M = Array.from(S);
+      const Sh = at(M[BN['uarm' + L]], jointOf(s, 'S')), d = unit(sub(aim.goal, Sh));
+      const want = add(add(Sh, mul(d, aim.out ?? 0.5)), [0, -0.05, 0]), from = at(M[BN['hand' + L]], fr.c);
+      // kept out in front and above the hip whatever it's aimed at: aimed low, the hand came down beside the thigh and
+      // the X-90 went into the leg (David, 2026-12-08)
+      want[2] = Math.max(want[2], Sh[2] + 0.3); want[1] = Math.max(want[1], Sh[1] - 0.36);
+      // the elbow kept near where it naturally hangs (AIM_ELBOW), then the nose put on the goal mostly by the whole arm
+      // swinging from the shoulder: the wrist takes what it comfortably can (limitWrist) and the arm the rest, so the
+      // hand stays in line with the forearm and never cocks to a right angle at the wrist
+      const kk = Math.min(1, aim.k), nose = { c: fr.c, tip: fr.end }, bones = [BN['uarm' + L], BN['farm' + L], BN['hand' + L]];
+      reachTo(M, s, L, fr.c, add(from, mul(sub(want, from), kk)), null, AIM_ELBOW);
+      for (let it = 0; it < 3; it++) {
+        aimHand(M, s, L, nose, aim.goal, kk * AIM_WRIST);
+        limitWrist(M, s, L);
+        const h = M[BN['hand' + L]], c = at(h, fr.c), cur = unit(sub(at(h, fr.end), c)), w = unit(sub(aim.goal, c));
+        const ax = cross(cur, w), sn = len(ax);
+        if (sn < 1e-5) break;
+        turnBones(M, bones, axisTurn(mul(ax, 1 / sn), Math.atan2(sn, dot(cur, w)) * kk), at(M[bones[0]], jointOf(s, 'S')));
+      }
+      on[L] = 1;
+    }
   }
   // a grip worked out afresh this frame (a meal's tools, the phone) carries its own contact cylinder
   for (const [L, s] of [['L', 1], ['R', -1]]) if (hold[L] && GRIPS[hold[L]] && !gripHold[L]) gripHold[L] = gripOf(hold[L], s, keyOf(s)).hold;

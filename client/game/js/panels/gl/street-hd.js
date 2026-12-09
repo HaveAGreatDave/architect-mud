@@ -224,7 +224,7 @@ export function createStreetHD(gl) {
         travel: [r.x / s, r.y / s, (r.limbZ ?? r.z ?? 0) / s],
         // the crowd's forward F = (cos hd, sin hd) in tiles is the room's (sin yaw, cos yaw)
         yaw: Math.PI / 2 - (r.hd || 0),
-        clip: r.hdClip || r.clip || 'idle', phase: r.hdClip ? r.hdPh || 0 : r.ph || 0, ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}),
+        clip: r.hdClip || r.clip || 'idle', phase: r.hdClip ? r.hdPh || 0 : r.ph || 0, ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}), ...(r.aim ? { aim: r.aim } : {}),
         // which way their walk goes off the way they face, and their shoulders off their hips (you, walking backwards
         // or sideways: freelook-view.js extSelf)
         ...(r.dir ? { dir: r.dir } : {}), ...(r.twist ? { twist: r.twist } : {}), ...(r.snap ? { snap: true } : {}),

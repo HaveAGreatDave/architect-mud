@@ -13,6 +13,7 @@ const TABS = [
   { id: 'esp', label: '🚨 ESP' },
   { id: 'unrest', label: '🔥 Unrest' },
   { id: 'roof', label: '🏟 Roof' },
+  { id: 'festive', label: '🎄 Festive' },
   { id: 'npcs', label: '🧑 NPCs' },
   { id: 'players', label: '👥 Players' },
   { id: 'staff', label: '💬 Staff chat' },
@@ -82,6 +83,24 @@ async function timeScreen(res) {
     { id: 't_freeze', label: t.frozen ? 'Resume clock' : 'Freeze clock', kind: t.frozen ? undefined : 'danger' },
   ];
   return frame('time', detail, actions, res);
+}
+
+// The festive dressing: lights over the streets, the tree in the central park, snowmen (festive.js).
+async function festiveScreen(res) {
+  const { festiveView } = await import('./festive.js');
+  const on = festiveView().active;
+  const detail = {
+    hero: {
+      icon: '🎄',
+      title: on ? 'Lit up' : 'Off',
+      sub: on ? 'Lights are strung over the streets, the tree in the park is lit and there are snowmen out.' : 'No festive dressing in the city.',
+      badge: on ? 'On' : 'Off',
+    },
+  };
+  const actions = on
+    ? [{ id: 'f_off', label: 'Take it all down' }]
+    : [{ id: 'f_on', label: 'Light up the city' }];
+  return frame('festive', detail, actions, res);
 }
 
 // The city lockdown: sirens, the Curtain shut across the gate and the South Lock's door down.
@@ -311,6 +330,7 @@ async function buildScreen(player, screenId, params, res) {
   if (tab === 'esp') return espScreen(res);
   if (tab === 'unrest') return unrestScreen(player, String(params || '').trim().toLowerCase() || null, res);
   if (tab === 'roof') return roofScreen(res);
+  if (tab === 'festive') return festiveScreen(res);
   if (tab === 'npcs') return npcsScreen(player, '', res);
   if (tab === 'players' || tab === 'staff') return soonScreen(tab);
   return weatherScreen(res);
@@ -346,6 +366,11 @@ async function handleAction(player, actionId, params) {
       return lookScreen(player, d?.id, await L.saveLook(player, npc, d));
     }
     return npcsScreen(player, '');
+  }
+
+  if (actionId === 'f_on' || actionId === 'f_off') {
+    const { setFestive } = await import('./festive.js');
+    return festiveScreen(await setFestive(player, actionId === 'f_on'));
   }
 
   if (actionId.startsWith('r_')) return roofScreen(admin.setRoof(player, actionId.slice(2)));

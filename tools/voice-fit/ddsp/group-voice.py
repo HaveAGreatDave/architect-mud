@@ -1,6 +1,6 @@
 """group-voice.py: a voice's vowels and pitch from a group of VCTK speakers (docs/proposals/oracle-teacher.md).
 
-  <venv python> tools/voice-fit/ddsp/group-voice.py <vctk dir> <source dir> <out.json> --sex M|F [--accents American,Canadian] [--per N]
+  <venv python> tools/voice-fit/ddsp/group-voice.py <vctk dir> <source dir> <out.json> --sex M|F [--accents American,Canadian] [--per N] [--speakers p236,p244]
 
 For the group's speakers (sex and accent from speaker-info.txt), over N lines each (default 60,
 source.py's picks in <source dir>/_idx), measures with Praat F1 to F3 at 20% and 80% through every
@@ -46,8 +46,11 @@ def speaker(spk):
         pt = s.to_pitch_ac(0.01, 60 if CFG['sex'] == 'M' else 120, 300 if CFG['sex'] == 'M' else 450)
         for k, t in enumerate(trc):
             c = t['p']
+            nx = trc[k + 1]['p'] if k + 1 < len(trc) else ''
+            if CFG.get('split') and c in ('AA', 'AO') and nx == 'R':
+                c = c + 'R'   # START and NORTH apart from LOT and THOUGHT
             a, b = ph[k]['start'], ph[k]['end']
-            if c not in VOW or b - a < 0.06:
+            if (c not in VOW and c[:-1] not in VOW) or b - a < 0.06:
                 continue
             row = []
             for u in (0.2, 0.8):
@@ -67,20 +70,21 @@ def init(cfg):
 
 def main():
     args = sys.argv[1:]
-    opt = {'--sex': 'M', '--accents': 'American,Canadian', '--per': '60'}
+    opt = {'--sex': 'M', '--accents': 'American,Canadian', '--per': '60', '--speakers': ''}
     for flag in list(opt):
         if flag in args:
             k = args.index(flag); opt[flag] = args[k + 1]; del args[k:k + 2]
     vdir, src, out = Path(args[0]), Path(args[1]), Path(args[2])
     acc = set(opt['--accents'].split(','))
+    only = set(filter(None, opt['--speakers'].split(',')))  # an explicit list beats the accent filter
     spks = []
     for row in open(vdir / 'speaker-info.txt').read().splitlines()[1:]:
         f = row.split()
-        if len(f) >= 4 and f[2] == opt['--sex'] and f[3] in acc and (src / '_idx' / f'{f[0]}.json').exists():
+        if len(f) >= 4 and f[2] == opt['--sex'] and (f[0] in only if only else f[3] in acc) and (src / '_idx' / f'{f[0]}.json').exists():
             spks.append(f[0])
     cfg = {'vctk': vdir, 'src': src, 'sex': opt['--sex'], 'per': int(opt['--per']),
            'names': {str(l['id']): l['name'] for l in json.load(open(vdir / 'mfa' / 'lines.json'))},
-           'table': json.load(open(vdir / 'mfa' / 'phone-table.json'))}
+           'table': json.load(open(vdir / 'mfa' / 'phone-table.json')), 'split': bool(only)}
     with Pool(4, initializer=init, initargs=(cfg,)) as pool:
         res = pool.map(speaker, spks)
     per = {}

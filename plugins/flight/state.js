@@ -1923,7 +1923,7 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // `wv`: a void corridor cell out in the country (corridor.js wild_verge). The windshield colours its floor
   // exactly as the off-map floor beside it, so the corridor's band never shows as a stripe.
   const wv = cell.flags?.wild_verge ? 1 : undefined;
-  return { wv, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, fb, wake, sub, heading, gw, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), ag: alleyGap(cell), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
+  return { wv, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, fb, wake, sub, heading, gw, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), fxt: cell.flags?.festive_tree ? 1 : undefined, ag: alleyGap(cell), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
 }
 
 // Which buildings carry a hologram advert, from the region's plan:

@@ -3062,12 +3062,17 @@
       // schwa: never stressed
       AX:{f:[600,1200,2400],t:'V',d:65},
       // RP NURSE /ɜː/: ER with F3 raised (a low F3 is what reads as rhotic)
-      ERR:{f:[490,1350,2350],t:'V',d:165},
+      ERR:{f:[510,1395,2505],t:'V',d:165},
       // RP GOAT /əʊ/: GA's OW offglide from a central start
-      OWR:{f:[500,1400,2350], to:[440,950,2350], t:'V',d:180},
+      OWR:{f:[525,1365,2505], to:[440,950,2350], t:'V',d:180},
       // RP START and BATH, /ɑː/ ('arms', 'father', 'bath'): AA's back vowel, long. Without it a dropped R left GA's
       // short AA, and 'arms' before its nasal came out as a mumbled 'umz'.
-      AAR:{f:[700,980,2500],t:'V',d:200},
+      AAR:{f:[660,1090,2535],t:'V',d:200},
+      // RP LOT and CLOTH /ɒ/ (LOTR), TRAP /æ/ open and back of GA's (AER), GOOSE fronted (UWR).
+      // RP's vowels here are VCTK's Southern English speakers (tools/voice-fit/out/vctk-accent-fit.json), 2026-12-08.
+      LOTR:{f:[515,1145,2515],t:'V',d:110},
+      AER:{f:[715,1510,2525],t:'V',d:135,vs:[1.04,0.95,1]},
+      UWR:{f:[310,1885,2415],t:'V',d:140},
       // Rural Canadian ('can'), pushed for comedy. AWC/AYC: Canadian raising before a
       // voiceless consonant, the nucleus lifted to mid and backed, so "about" lands near
       // "aboot" and "ice" near "uh-ees". OWC/EYC: the Prairie and Valley near-monophthong
@@ -3083,17 +3088,17 @@
       // 'boats' as 'boots', and cost NIGEL 9 points of Whisper word error); FACE nearly pure (EYN); NURSE mid central
       // (ERN); SQUARE a long /ɛː/ (EHN); PRICE from a back-ish /a/ (AYN); MOUTH from /a/
       // to a short rounded glide (AWN). STRUT is FOOT's UH, so it needs no phone of its own.
-      AEN:{f:[720,1240,2400],t:'V',d:115},
-      LOTN:{f:[545,800,2650],t:'V',d:115},
-      AAN:{f:[595,970,2550],t:'V',d:190},
-      AON:{f:[405,770,2600],t:'V',d:170},
-      UWN:{f:[220,1660,2250], to:[210,1340,2250], t:'V',d:150},
-      OWN:{f:[440,1300,2450], to:[380,1050,2400], t:'V',d:170},
-      EYN:{f:[420,1910,2600], to:[260,2190,2650], t:'V',d:170},
-      ERN:{f:[440,1510,2420],t:'V',d:170},
+      AEN:{f:[660,1265,2605],t:'V',d:115},
+      LOTN:{f:[545,975,2585],t:'V',d:115},
+      AAN:{f:[605,1025,2560],t:'V',d:190},
+      AON:{f:[460,750,2500],t:'V',d:170},
+      UWN:{f:[265,1865,2310], to:[265,1785,2310], t:'V',d:150},
+      OWN:{f:[480,1325,2395], to:[385,1030,2360], t:'V',d:170},
+      EYN:{f:[490,1810,2535], to:[320,2150,2595], t:'V',d:170},
+      ERN:{f:[450,1390,2480],t:'V',d:170},
       EHN:{f:[595,1850,2450],t:'V',d:190},
-      AYN:{f:[650,1095,2600], to:[380,1840,2450], t:'V',d:170},
-      AWN:{f:[735,1175,2300], to:[495,940,2400], t:'V',d:175},
+      AYN:{f:[665,1145,2635], to:[510,1640,2455], t:'V',d:170},
+      AWN:{f:[685,1190,2480], to:[525,955,2450], t:'V',d:175},
       // ⚠ Offglides stop well short of /i/ or /u/; gliding all the way closes the
       // vowel off like a consonant ("no" heard as "num").
       EY:{f:[530,1840,2480],to:[370,2150,2700],t:'V',d:170},
@@ -3344,7 +3349,7 @@
     // initialism → lexicon → hand dict → CMU → suffix → compound → letter rules.
     // ⚠ Degemination belongs on the OUTPUT: doubles are made where sequences
     // join (table+land), which g2p never sees. Consonants only.
-    const DEGEM_VOWEL = /^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW|AX|ERR|OWR|AAR|AWC|AYC|OWC|EYC|AEN|LOTN|AAN|AON|UWN|OWN|EYN|ERN|EHN|AYN|AWN)$/;
+    const DEGEM_VOWEL = /^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW|AX|ERR|OWR|AAR|LOTR|AER|UWR|AWC|AYC|OWC|EYC|AEN|LOTN|AAN|AON|UWN|OWN|EYN|ERN|EHN|AYN|AWN)$/;
     function pronounceWord(w){
       const ph = pronounceWordRaw(w);
       if (!Array.isArray(ph) || ph.length < 2) return ph;
@@ -3753,7 +3758,7 @@ return out;
     // ER to ERR, OW to OWR, and TRAP-BATH backing.
     // see docs/systems-procedural-audio.md#rp-grew-a-linking-r-and-a-goat
     const RP_BATH_FOLLOW = new Set(['F','TH','S','N','M','NG']);
-    const VOWELS = new Set(['HA','HE','IY','IH','EH','AE','AA','AAR','AO','UH','UW','ER','ERR','AH','AX','EY','AY','OW','OY','AW','AWC','AYC','OWC','EYC','AEN','LOTN','AAN','AON','UWN','OWN','EYN','ERN','EHN','AYN','AWN']);
+    const VOWELS = new Set(['HA','HE','IY','IH','EH','AE','AA','AAR','LOTR','AER','UWR','AO','UH','UW','ER','ERR','AH','AX','EY','AY','OW','OY','AW','AWC','AYC','OWC','EYC','AEN','LOTN','AAN','AON','UWN','OWN','EYN','ERN','EHN','AYN','AWN']);
 
     // The next sound, skipping stress markers.
     const nextSound = (phon, k) => { while (isMark(phon[k])) k++; return phon[k]; };
@@ -3848,11 +3853,19 @@ return out;
     // see docs/systems-procedural-audio.md#north-west-english-nw
     const NW_SWAP = { UW:'UWN', OW:'OWN', EY:'EYN', ER:'ERN', AY:'AYN', AW:'AWN', AE:'AEN' };
     const NW_CLOTH = new Set(['F','TH','S','G','NG']);
-    // Scales on a voice's lilt and decl and on the nuclear fall when it speaks 'nw'. Against James
-    // these took the pitch percentiles' RMS gap from 1.59 to 1.00 semitones.
+    // Scales on a voice's lilt and decl and on the nuclear fall when it speaks 'nw'. Fitted 2026-12-08 on six VCTK
+    // North West readers and James as a seventh (tools/voice-fit/ddsp/tune-groups.py): they read like VCTK's
+    // Americans but fall less at the end. James alone rises higher and declines less; that's his, not the accent's.
     // speed and pause: his passage (Part 3), 58.0 s with 12.9 s of pauses, matched to a tenth of a second.
-    // The tune is half of what matched him (lilt 1.5, decl 0.7, nucFall 0.3): the full swing cost clarity.
-    const NW_TUNE = { lilt: 1.25, decl: 0.85, nucFall: 0.5, speed: 1.04, pause: 1.45 };
+    const NW_TUNE = { lilt: 1.0, decl: 1.05, nucFall: 0.3, speed: 1.04, pause: 1.45 };
+    // His long vowels and diphthongs run 1.36 and 1.41 times ORACLE's in 'Say ___ again.', his short ones 1.00
+    // (James's Parts 1 and 2 against render-nw.mjs, measured alike by analyze.py, 2026-12-08). On `durs`, so a fitted
+    // voice's own lengths still apply under it.
+    const NW_LONG = { IY: 1.35, UWN: 1.35, ERN: 1.35, AON: 1.35, AAN: 1.35, EHN: 1.35, EYN: 1.4, AYN: 1.4, AWN: 1.4, OWN: 1.4, OY: 1.4 };
+    // RP's tune against GA's, fitted on VCTK's thirteen Southern readers (tools/voice-fit/ddsp/tune-groups.py): higher
+    // accent peaks and a smaller fall at the end than VCTK's Americans.
+    const RP_TUNE = { lilt: 1.15, nucFall: 0.3 };
+    const RP_L_CLEAR = 1.14;
     const isBritish = (accent) => accent === 'rp' || accent === 'nw';
     function applyNW(phon){
       const out = [];
@@ -3898,11 +3911,16 @@ return out;
         // only a stressed ER is NURSE; unstressed is lettER's schwa ('water', 'butter')
         if (p === 'ER'){ out.push(isMark(phon[i-1]) ? 'ERR' : 'AX'); continue; }
         if (p === 'OW'){ out.push('OWR'); continue; }
+        if (p === 'UW'){ out.push('UWR'); continue; }
+        // LOT, and CLOTH ('cough', 'long'), are rounded /ɒ/
+        if (p === 'AA' && next !== 'R'){ out.push('LOTR'); continue; }
+        if (p === 'AO' && NW_CLOTH.has(next)){ out.push('LOTR'); continue; }
         // START ('arms', 'car'): AA before an R is RP's long /ɑː/, whether the R goes or links
         if (p === 'AA' && next === 'R'){ out.push('AAR'); continue; }
         if (p === 'AE'){
           let j = i+1; while (isGap(phon[j]) || isMark(phon[j])) j++;
           if (RP_BATH_FOLLOW.has(phon[j])) { out.push('AAR'); continue; }
+          out.push('AER'); continue;
         }
         out.push(p);
       }
@@ -4190,7 +4208,7 @@ return out;
 
     // Per index: the consonants of a word ahead of a rounded vowel or /w/ ("soup",
     // "stew", "swim"). An unrounded vowel or a word gap stops it.
-    const ROUNDED = new Set(['UW', 'UH', 'OW', 'AO', 'OY', 'OWR', 'AWC', 'OWC', 'W', 'LOTN', 'AON', 'UWN', 'OWN']);
+    const ROUNDED = new Set(['UW', 'UH', 'OW', 'AO', 'OY', 'OWR', 'AWC', 'OWC', 'W', 'LOTN', 'LOTR', 'UWR', 'AON', 'UWN', 'OWN']);
     // Per vowel index: how far an unaccented vowel sags between the accents either side of
     // it in its phrase (Pierrehumbert 1981). One syllable between two peaks bridges them
     // (0, the pitch stays up: the "hat"); four or more dip all the way (1). A vowel with
@@ -4999,8 +5017,9 @@ return out;
       },
       // Cluster Puck's play-by-play man: a tenor that rides up on a rush, quick
       // and pressed, the most lilt in the booth because hockey never stops; a
-      // tight voice with a little edge and no breath to spare.
+      // tight voice with a little edge and no breath to spare. North West English ('nw'), David 2026-12-08.
       'tug brennan': {
+        accent: 'nw',
         f0: 124, fshift: 1.0, speed: 1.87, ring: 0,
         oq: 0.56,
         jitter: 0.003, breath: 0.003,
@@ -6019,7 +6038,7 @@ return out;
     // Vowels the formant controller never learned as themselves: it reads RP's long 'ah' (AAR) as GA's
     // AA, through its alias, and pulled 'arms' back to the American vowel (David, 2026-12-03). The rules'
     // own targets stand for these; the controller still shapes everything round them.
-    const NET_OWN_VOWEL = new Set(['AAR', 'AEN', 'LOTN', 'AAN', 'AON', 'UWN', 'OWN', 'EYN', 'ERN', 'EHN', 'AYN', 'AWN']);
+    const NET_OWN_VOWEL = new Set(['AAR', 'LOTR', 'AER', 'UWR', 'AEN', 'LOTN', 'AAN', 'AON', 'UWN', 'OWN', 'EYN', 'ERN', 'EHN', 'AYN', 'AWN']);
     function applyFormantNet(doc, plist, tracks, frames, frame, NP) {
       const at = plist.map(q => q.at).concat(frames * frame);
       const codes = plist.map(q => doc.alias[q.p] || q.p);
@@ -6189,7 +6208,9 @@ return out;
       if (accent === 'can' && !ui) text = canText(text);
       // NW's tune and pace, fitted to James's Parts 3 and 5 (tools/voice-fit, fit-melody's measure):
       // bigger accents, less fall over the phrase and a shallow fall at the end.
-      if (accent === 'nw') { V.lilt *= NW_TUNE.lilt; V.decl *= NW_TUNE.decl; V.nucFallK = (V.nucFallK ?? 1) * NW_TUNE.nucFall; V.speed *= NW_TUNE.speed; V.pause = (V.pause || 1) * NW_TUNE.pause; }
+      if (accent === 'nw') { V.lilt *= NW_TUNE.lilt; V.decl *= NW_TUNE.decl; V.nucFallK = (V.nucFallK ?? 1) * NW_TUNE.nucFall; V.speed *= NW_TUNE.speed; V.pause = (V.pause || 1) * NW_TUNE.pause;
+        const d = Object.assign({}, V.durs); for (const [p, k] of Object.entries(NW_LONG)) d[p] = (d[p] || 1) * k; V.durs = d; }
+      if (accent === 'rp') { V.lilt *= RP_TUNE.lilt; V.nucFallK = (V.nucFallK ?? 1) * RP_TUNE.nucFall; }
       // Never sold on the accessibility channel.
       // `sell` lifts the line's floor; a grave cue (negative excite) still wins.
       const ex0 = (+opt.excite || 0) * TUNING.excitement;
@@ -6895,6 +6916,8 @@ return out;
           const held = pendingHeld && p.t === 'V'; if (p.t === 'V') pendingHeld = false;
           let f = p.f;
           if (p.df && !(nxt && nxt.t === 'V')) f = p.df;
+          // RP's L before a vowel is clear: its F2 sits 14% over GA's and NW's (VCTK's readers, consonant-habits.py)
+          else if (code === 'L' && accent === 'rp') f = [f[0], f[1] * RP_L_CLEAR, f[2]];
           // Postvocalic /r/ is an r-colouring at near full voice, not a consonant
           // (else "four" is heard as "full").
           const rhotic = code === 'R' && prevP && prevP.t === 'V' && !(nxt && nxt.t === 'V');

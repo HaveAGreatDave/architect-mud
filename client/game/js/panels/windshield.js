@@ -25,6 +25,7 @@ import { introFoeClip, INTRO_LINE_AT } from './fight-intro.js';   // a fight's o
 import { wardenRecords } from './warden-view.js';   // the WARDEN plate cameras on their poles (drawWardens)
 import { isHoverCraft, hoverCraft, bikeRiderGeom } from '../../../shared/hover-bikes.js';
 import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX, YACHT_GANGWAY_OY, YACHT_GANGWAY_W, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
+import { FESTIVE, FESTIVE_BULBS } from '../../../shared/festive.js';
 import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';
 import { mobility } from '../../../shared/foe-support.js';
 import { SecondOrder } from '../../../shared/second-order.js';
@@ -1344,6 +1345,7 @@ export const RENDER_TUNE = {
   // hides the rain behind it; none under a roof. The 2-D rain over the view stays for the glass and the far curtain.
   // 0 is the rain as it was.
   glRain3d: 1,
+  glSnow3d: 1,        // the flakes falling in the air in front of you (gl/snow.js); 0 leaves only the 2-D overlay
   // ── FOG IN THE AIR, LIT BY THE STREET ──────────────────────────────────────────────────────────────
   //
   // The haze as a volume (gl/fog-vol.js): every pixel's ray marched to the first building it meets, picking up the light
@@ -5550,6 +5552,7 @@ function paintWindshieldFrame(id, view) {
     // and how hard it's raining this moment, for the rings in the puddles (gl/ground.js uRain): the rate, not the
     // wetness, so the water goes still the moment a shower stops though the road stays wet
     RAIN_NOW = rates.wet || 0;
+    SNOW_NOW = rates.snow || 0;
     // ── AND HOW THICK THE AIR IS DOWN HERE ──────────────────────────────────────────────────
     //
     // ⚠ NOT INTEGRATED, AND THAT IS THE DIFFERENCE FROM THE THREE ABOVE. Water on a road is a
@@ -18993,6 +18996,11 @@ const wetGround = () => (RENDER_TUNE.glWet || 0) * (RENDER_TUNE.wetForce == null
 // How hard it's raining here now, 0-1 (the step above sets it), for the drops landing in the puddles. `rainForce`
 // pins it the way `wetForce` pins the water, so a bench can rain on a scene with no weather.
 let RAIN_NOW = 0;
+// how hard it's snowing this moment (0-1), for the flakes in the air (gl/snow.js); snowForce stands in for a bench
+let SNOW_NOW = 0;
+const snowAir = () => (RENDER_TUNE.glSnow3d || 0) * (RENDER_TUNE.snowForce == null ? SNOW_NOW : Math.min(1, RENDER_TUNE.snowForce));
+// a light breeze the flakes drift on, tiles a second (about a metre a second, quartering)
+const SNOW_WIND = [0.9 / TILE_M, 0.35 / TILE_M];
 const rainGround = () => (RENDER_TUNE.glRain || 0) * (RENDER_TUNE.rainForce == null ? RAIN_NOW : RENDER_TUNE.rainForce);
 // The street-level fog density, per tile. `fogHForce` pins the haze the way `wetForce` pins the
 // water — a bench seam, and the only way to stand in fog without waiting for the weather to bring
@@ -19131,7 +19139,7 @@ const TRACK_BUF = new Float32Array(TRACK_MAX_PTS * 4);
 // Called once per painted frame, from the same block that integrates the depth.
 function trackFeed(v, now) {
   const depth = snowGround();
-  if (!(RENDER_TUNE.glTracks > 0) || depth <= 0.02) { if (TRACKS.size) TRACKS.clear(); return; }
+  if (!(RENDER_TUNE.glTracks > 0) || depth <= 0.02) { if (TRACKS.size) TRACKS.clear(); PRINTS.length = 0; _printLast = null; return; }
   // ⚠ THE COMMIT RULES LIVE IN `client/shared/trail-store.js` NOW, and they are not a tidy-up: a
   // wake on water is the same polyline with a different decay law, and the five things this used to
   // spell out here — the provisional head, the early bend, the creep floor, the second point
@@ -19159,34 +19167,65 @@ function trackFeed(v, now) {
     if (!c || !c.onGround || c.id == null) continue;
     lay('c:' + c.id, c.x, c.y, c.cls, c.variant);
   }
+  printFeed(v, now);
+}
+
+// ── FOOTPRINTS ──────────────────────────────────────────────────────────────────────────────
+// Your own boots in the snow, on foot (`v.walker`, the freelook's feet in world tiles). Each print
+// is one stamp, left and right of the line you walked, packed into the wheel tracks' array after
+// the runs (gl/ground.js printCut: w 2..3 is a print, its heading the fraction past 2). They fill
+// in under later fall and age out exactly as a rut does (trackFill).
+const PRINT_STEP = 0.75 / TILE_M;   // a stride, in tiles
+const PRINT_SIDE = 0.11 / TILE_M;   // each foot this far off the line
+const PRINT_MAX = 18;               // prints kept (and the most the array gives them)
+const PRINTS = [];
+let _printLast = null, _printLeft = false;
+function printFeed(v, now) {
+  const w = v.walker;
+  if (!w || !Number.isFinite(w.x) || !Number.isFinite(w.y)) { _printLast = null; return; }
+  if (!_printLast) { _printLast = { x: w.x, y: w.y }; return; }
+  const dx = w.x - _printLast.x, dy = w.y - _printLast.y, d = Math.hypot(dx, dy);
+  if (d > PRINT_STEP * 6) { _printLast = { x: w.x, y: w.y }; return; }   // a jump, not a step
+  if (d < PRINT_STEP) return;
+  const ux = dx / d, uy = dy / d, s = _printLeft ? -1 : 1;
+  _printLeft = !_printLeft;
+  // the heading as the shader reads it: f = (sin a, cos a) along the walk
+  const ang = ((Math.atan2(ux, uy) / (Math.PI * 2)) % 1 + 1) % 1;
+  PRINTS.push({ x: w.x + uy * PRINT_SIDE * s, y: w.y - ux * PRINT_SIDE * s, ang, fell: GROUND.fell, t: now });
+  if (PRINTS.length > PRINT_MAX) PRINTS.shift();
+  _printLast = { x: w.x, y: w.y };
 }
 
 // The nearest runs, in the window-relative tiles both ground shaders already work in. Returns
 // null when there is nothing to draw, which is what keeps the uniform count at 0 and the loop
 // unreachable.
 function trackUpload(v, now) {
-  if (!(RENDER_TUNE.glTracks > 0) || !TRACKS.size) return null;
+  if (!(RENDER_TUNE.glTracks > 0) || (!TRACKS.size && !PRINTS.length)) return null;
   const wc = v.mapCenter; if (!wc) return null;
   const depth = snowGround(); if (depth <= 0.02) return null;
   const lim = (v.map && v.map.length ? (v.map.length - 1) / 2 : 24) + 6;
-  // ⚠ THE PACKING IS SHARED TOO (see trail-store.js): contiguous runs nearest-first, a jump that
-  // breaks the run and keeps the point, and the bounding box that makes the shader's loop skippable
-  // are all properties of a trail rather than of snow. What is the SNOW's is the gauge below.
-  const up = uploadTrail(TRACKS, {
-    buf: TRACK_BUF, maxPts: TRACK_MAX_PTS, cx: wc.x, cy: wc.y, lim, now,
+  // the prints that still show, newest first, so a full array drops the oldest
+  const pr = [];
+  for (let i = PRINTS.length - 1; i >= 0 && pr.length < PRINT_MAX; i--) {
+    const q = PRINTS[i], fade = 1 - trackFill(q, now);
+    if (fade > 0.02 && Math.max(Math.abs(q.x - wc.x), Math.abs(q.y - wc.y)) <= lim) pr.push({ q, fade: Math.min(1, fade) });
+  }
+  const up = TRACKS.size ? uploadTrail(TRACKS, {
+    buf: TRACK_BUF, maxPts: TRACK_MAX_PTS - pr.length, cx: wc.x, cy: wc.y, lim, now,
     fill: trackFill, jump: TRACK_JUMP,
-  });
-  if (!up) return null;
-  const { n, near } = up;
-  const gauge = (near[0] && near[0].src.gauge) || trackGauge(v.cls, v.variant);
+  }) : null;
+  if (!up && !pr.length) return null;
+  let n = up ? up.n : 0;
+  let x0 = up ? up.minX : 1e9, y0 = up ? up.minY : 1e9, x1 = up ? up.maxX : -1e9, y1 = up ? up.maxY : -1e9;
+  for (const { q, fade } of pr) {
+    const o = n * 4, rx = q.x - wc.x, ry = q.y - wc.y;
+    TRACK_BUF[o] = rx; TRACK_BUF[o + 1] = ry; TRACK_BUF[o + 2] = fade; TRACK_BUF[o + 3] = 2 + Math.min(0.999, q.ang);
+    if (rx < x0) x0 = rx; if (ry < y0) y0 = ry; if (rx > x1) x1 = rx; if (ry > y1) y1 = ry;
+    n++;
+  }
+  const gauge = (up && up.near[0] && up.near[0].src.gauge) || trackGauge(v.cls, v.variant);
   const pad = gauge.half + gauge.w + 0.1;
-  // ⚠ THE BOX ARRIVES WINDOW-RELATIVE ALREADY — the helper subtracts the centre as it packs, which
-  // is the one frame the shader works in. Subtracting it a second time here puts the rectangle a
-  // whole window away from the marks it is supposed to bound, and the loop it guards is then
-  // skipped on every fragment that has a track in it: no error, no warning, simply no tracks.
-  return { pts: TRACK_BUF.subarray(0, n * 4), n,
-    half: gauge.half, w: gauge.w,
-    box: [up.minX - pad, up.minY - pad, up.maxX + pad, up.maxY + pad] };
+  return { pts: TRACK_BUF.subarray(0, n * 4), n, half: gauge.half, w: gauge.w, box: [x0 - pad, y0 - pad, x1 + pad, y1 + pad] };
 }
 // A species is baked ONCE, at this depth. propS is k/f, so the same shape at depth f is this
 // drawing scaled by 1/f — which is what lets one texture serve every distance.
@@ -25279,8 +25318,8 @@ function pondLayout(seed) {
 // left out and the rest is cached. `teams` dresses the forecourt's banners in two clubs' colours.
 // `hero` leaves the trees out and lists where each stands on `out.trees` instead ({ x, y, sc, k, leaf }), for
 // gl/park-trees.js to draw them grown and in the wind (parkSolidsGL). Everything else is the same faces.
-function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = false) {
-  const key = seed + '|' + variant + '|' + lod + '|' + nq + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '') + (hero ? '|h' : '');
+function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = false, fx = 0) {
+  const key = seed + '|' + variant + '|' + lod + '|' + nq + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '') + (hero ? '|h' : '') + (fx ? '|x' + fx : '');
   const hit = jets == null ? PARK_GEOM.get(key) : null;
   if (hit) return hit;
   const out = [], night = nq / 10, dim = 1 - 0.58 * night;
@@ -25627,6 +25666,50 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
       break;
     }
   }
+  // ── THE HOLIDAY DRESSING (client/shared/festive.js) ──────────────────────────────────────────
+  // fx 2: the city's tree, on the tile flagged `festive_tree`; the tile is cleared for it, so it stands
+  // alone in a ring of fence with presents under it. fx 1: a snowman on two park tiles in three.
+  if (fx && jets == null) {
+    const m = (x) => x / TILE_M, SN = [236, 240, 246], COAL = [26, 26, 30];
+    const bulb = (x, y, z, r, rgb) => box(x, y, r, r, z - r, z + r, 0, rgb, { emis: 1 });
+    const sphere = (x, y, z0, r, n) => { const P = []; for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + i / 6 * Math.PI; P.push([Math.cos(a) * r, z0 + r + Math.sin(a) * r]); } lathe(x, y, P, n, SN, { jit: 0.05 }); };
+    if (fx === 2) {
+      out.length = 0; if (out.trees) out.trees.length = 0;
+      const N = lod ? 8 : 14, H = m(15), FIR = [30, 74, 44];
+      ringWall(0, 0, m(5.6), m(5.4), 0, m(0.9), N + 4, [150, 30, 34], { topRgb: [210, 180, 90] });
+      lathe(0, 0, [[m(0.45), 0], [m(0.35), m(1.6)]], 6, BARK);
+      // five tiers of branches, each a skirt wider than the one above
+      const tiers = 5;
+      for (let i = 0; i < tiers; i++) {
+        const z0 = m(1.2) + i * (H - m(2.4)) / tiers, r0 = m(4.3) * (1 - i / (tiers + 0.6));
+        lathe(0, 0, [[r0, z0], [r0 * 0.55, z0 + m(1.3)], [r0 * 0.32, z0 + (H - m(2.4)) / tiers + m(1.0)], [0, z0 + (H - m(2.4)) / tiers + m(1.4)]], N, FIR, { jit: 0.18, ph: i * 0.4 });
+        // bulbs round the hem of each tier
+        const nb = 10 - i;
+        for (let k = 0; k < nb; k++) { const a = (k + i * 0.5) / nb * Math.PI * 2; bulb(Math.cos(a) * r0 * 0.96, Math.sin(a) * r0 * 0.96, z0 + m(0.15), m(0.14), FESTIVE_BULBS[(k + i) % FESTIVE_BULBS.length]); }
+      }
+      // the star
+      box(0, 0, m(0.5), m(0.12), H + m(0.3), H + m(1.1), 0, [255, 214, 90], { emis: 1 });
+      box(0, 0, m(0.12), m(0.5), H + m(0.3), H + m(1.1), 0, [255, 214, 90], { emis: 1 });
+      // presents
+      const GIFT = [[180, 36, 40], [36, 120, 60], [40, 70, 160], [210, 170, 60]];
+      for (let k = 0; k < 7; k++) { const a = q(200 + k) * Math.PI * 2, r = m(2.6 + q(210 + k) * 2), sz = m(0.3 + q(220 + k) * 0.3);
+        box(Math.cos(a) * r, Math.sin(a) * r, sz, sz * 0.8, 0, sz * 1.4, a, GIFT[k % GIFT.length]); }
+    } else if (q(300) < 0.66) {
+      // a snowman: three balls, coal eyes and buttons, a carrot, a hat and a scarf, somewhere off the middle
+      const a = q(301) * Math.PI * 2, r = 0.30 + q(302) * 0.1, x = Math.cos(a) * r, y = Math.sin(a) * r, face = q(303) * Math.PI * 2;
+      const N = lod ? 6 : 9, r1 = m(0.45), r2 = m(0.32), r3 = m(0.22);
+      const z2 = r1 * 1.7, z3 = z2 + r2 * 1.7, hc = z3 + r3;
+      sphere(x, y, 0, r1, N); sphere(x, y, z2, r2, N); sphere(x, y, z3, r3, N);
+      const fx2 = Math.cos(face), fy2 = Math.sin(face), sx = -fy2, sy = fx2;
+      const on = (d, s2, z) => [x + fx2 * d + sx * s2, y + fy2 * d + sy * s2, z];
+      for (const s2 of [-0.35, 0.35]) { const P = on(r3 * 0.9, r3 * s2, hc + r3 * 0.25); box(P[0], P[1], m(0.03), m(0.03), P[2] - m(0.03), P[2] + m(0.03), 0, COAL); }
+      for (const zb of [z2 + r2 * 0.6, z2 + r2 * 1.1, z2 + r2 * 1.5]) { const P = on(r2 * 0.97, 0, zb); box(P[0], P[1], m(0.035), m(0.035), P[2] - m(0.035), P[2] + m(0.035), 0, COAL); }
+      const N0 = on(r3 * 0.95, 0, hc), N1 = on(r3 * 0.95 + m(0.2), 0, hc);
+      box((N0[0] + N1[0]) / 2, (N0[1] + N1[1]) / 2, m(0.11), m(0.03), hc - m(0.03), hc + m(0.03), face, [236, 120, 34]);
+      lathe(x, y, [[m(0.3), z3 + r3 * 1.75], [m(0.17), z3 + r3 * 1.8], [m(0.17), z3 + r3 * 1.8 + m(0.3)]], N, COAL, { capRgb: COAL });
+      ringWall(x, y, r2 * 0.88, r2 * 0.6, z3 - m(0.02), z3 + m(0.09), N, [190, 34, 40]);
+    }
+  }
   if (jets != null) return out;
   if (PARK_GEOM.size > 512) PARK_GEOM.clear();
   PARK_GEOM.set(key, out);
@@ -25649,8 +25732,9 @@ function parkLod(cam, dx, dy) { const p = cam.proj(dx, dy, 0); return p && p.f >
 // ⚠ CALLED DURING THE SWEEP, for the reason the statue's draw site gives: a queued closure runs
 // after the composite has already read BAY_SINK. The records are kept per tile, window position,
 // detail level, night band and alpha, so a tile that has not changed sends the same array back.
-function parkSolidsGL(cam, dx, dy, seed, feature, night, alpha, fo, now = 0) {
+function parkSolidsGL(cam, dx, dy, seed, feature, night, alpha, fo, now = 0, treeTile = false) {
   const variant = parkVariant(seed, feature), lod = parkLod(cam, dx, dy);
+  const fx = FESTIVE.on ? (treeTile ? 2 : 1) : 0;
   const nq = Math.round(clamp(+night || 0, 0, 1) * 10), a = Math.round(alpha * 50) / 50;
   if (!(a > 0)) return;
   const tx = dx + (cam.ox || 0), ty = dy + (cam.oy || 0);
@@ -25659,11 +25743,11 @@ function parkSolidsGL(cam, dx, dy, seed, feature, night, alpha, fo, now = 0) {
   // record a tree goes to the bay list instead. `cam.ex, ey` is the eye's ground point off the rig.
   const ex = cam.ex || 0, ey = cam.ey || 0;
   const hero = GL_PARK_TREES && TUNE.heroTrees > 0 && Math.hypot(dx - ex, dy - ey) < (TUNE.heroTreeFar || 6) + 0.5;
-  const key = seed + '|' + variant + '|' + lod + '|' + nq + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000) + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '') + (hero ? '|h' : '');
+  const key = seed + '|' + variant + '|' + lod + '|' + nq + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000) + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '') + (hero ? '|h' : '') + (fx ? '|x' + fx : '');
   let recs = PARK_RECS.get(key);
   if (!recs) {
     if (PARK_RECS.size > 1024) PARK_RECS.clear();
-    const geom = parkGeom(seed, variant, lod, nq, fo, null, teams, hero);
+    const geom = parkGeom(seed, variant, lod, nq, fo, null, teams, hero, fx);
     recs = geom.map((f) => parkRec(f, tx, ty, a));
     if (hero) recs.trees = geom.trees.map((t) => heroTreeRec(t, seed, tx, ty, nq, a));
     PARK_RECS.set(key, recs);
@@ -26866,7 +26950,7 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
     clip: pose.clip, ph: phOf(pose.clip, pose.gd, pose.ph), ...(pose.dir ? { dir: pose.dir } : {}), ...(pose.twist ? { twist: pose.twist } : {}), ...(pose.snap ? { snap: true } : {}),
     // your hands (drawSelfFigure): an arm's own clip over the legs, what's gripped and how far the fingers are closed,
     // for the close-up figure (gl/street-hd.js); without them the X-90 had no hand round it
-    ...(pose.arms ? { arms: pose.arms } : {}), ...(pose.holds ? { holds: pose.holds } : {}), ...(pose.fingers ? { fingers: pose.fingers } : {}),
+    ...(pose.arms ? { arms: pose.arms } : {}), ...(pose.holds ? { holds: pose.holds } : {}), ...(pose.aim ? { aim: pose.aim } : {}), ...(pose.fingers ? { fingers: pose.fingers } : {}),
     clip2: from ? from.clip : null, ph2: from ? phOf(from.clip, from.gd, from.ph) : 0, mix: from ? pose.mix : 0,
     // `shade`: lying under a beach parasol. `nl` is the night's own, which the close-up level reads its night from.
     lum: (night ? 0.62 : 1) * (pose.shade || 1), nl: night ? 0.62 : 1, a: alpha, lx: L ? L.sx : -0.707, ly: L ? L.sy : -0.707,
@@ -27537,7 +27621,7 @@ function drawSelfFigure(ctx, cam, v, wcx, wcy, night, now, FAR) {
   // `clip` and `gd` from the view from behind you (freelook-view.js extSelf): walking, the gait runs on distance walked
   const pose = { o: me.o, k: me.k || 1, hd: me.hd || 0, clip: me.clip || 'idle', gd: me.gd || 0, ph: me.ph ?? (now / 4000) % 1, from: null, mix: 0, self: 1, dir: me.dir || 0, twist: me.twist || 0, snap: !!me.snap,
     ...(me.hdClip ? { hdClip: me.hdClip, hdPh: me.hdPh || 0 } : {}),
-    ...(me.arms ? { arms: me.arms } : {}), ...(me.holds ? { holds: me.holds } : {}), ...(me.fingers ? { fingers: me.fingers } : {}) };
+    ...(me.arms ? { arms: me.arms } : {}), ...(me.holds ? { holds: me.holds } : {}), ...(me.aim ? { aim: me.aim } : {}), ...(me.fingers ? { fingers: me.fingers } : {}) };
   // In first person your feet are just behind the eye, where cam.proj has no answer: you're as close as anybody gets,
   // so the close-up figure always takes you (gl/street-hd.js), and its own depth test does the rest
   // (never thinned by the governor, as a far crowd is: it's you)
@@ -33027,6 +33111,64 @@ function drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
     drawStreetLampQueued(ctx, cam, dx + L.px, dy + L.py, L.inward, c.sl === 1, alpha, night, L.seed, L.tone);
   }
 }
+// ── THE HOLIDAY LIGHTS (client/shared/festive.js) ──────────────────────────────────────────────
+// With the city dressed: a string of coloured bulbs swagged across the street from every lamp's head to
+// the far kerb, and on about one building in three a run of swags along its front over the door. Each
+// string is a dark wire (emitWire) and a bulb every half metre or so (pushLight), twinkling on its own
+// phase off the clock, brighter after dark. GL only (the sinks), and only out to FESTOON_FAR, because a
+// bulb a few pixels wide past that is noise. Nothing is kept: a few hundred bulbs a frame.
+const FESTOON_FAR = 16, FESTOON_Z = 0.3, FESTOON_SAG = 0.045, FESTOON_BULB = 0.6 / TILE_M;
+const FRONT_Z = 0.19, FRONT_OUT = 0.47, FRONT_SAG = 0.025;
+function festoonString(ctx, cam, A, B, sag, alpha, night, now, seed) {
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+  const n = Math.max(2, Math.round(L / FESTOON_BULB));
+  const at = (t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t - sag * 4 * t * (1 - t)];
+  let prev = at(0);
+  const lit = night > 0.25 ? 1 : 0.55;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, P = at(t);
+    emitWire(ctx, cam, prev, P, 0.9, 'rgba(24,26,24,0.9)', alpha, { pull: DECO_PULL });
+    prev = P;
+    if (i === n) break;
+    const p = cam.proj(P[0], P[1], P[2]);
+    if (!p || !(p.f > 0.12)) continue;
+    const k = (seed + i) % FESTIVE_BULBS.length;
+    const tw = 0.7 + 0.3 * Math.sin(now / 1000 * (1.3 + ((seed * 7 + i * 13) % 10) / 10) + i * 2.1);
+    pushLight(P[0], P[1], P[2], clamp(0.022 * cam.FL / p.f, 1.4, 16), FESTIVE_BULBS[k], alpha * lit * tw, 0.5, true, false, true);
+  }
+}
+function drawFestoons(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
+  if (!(SPRITE_SINK && STROKE_SINK && TUNE.glDeco)) return;
+  const far = Math.min(FAR, FESTOON_FAR), blend = v.worldBlend ?? 1;
+  const fade = (f) => clamp((far - f) / 4, 0, 1) * blend;
+  // across the street, from each lamp
+  for (const L of lampSites(map, R, wcx, wcy)) {
+    const dx = (L.rx - R) - cam.ox, dy = (L.ry - R) - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
+    if (f + (cam.fwdOff || 0) <= VISIBLE_NEAR_F - 0.6 || f > far) continue;
+    const a = fade(f); if (a <= 0.03) continue;
+    const ax = dx + L.px + L.inward[0] * 0.16, ay = dy + L.py + L.inward[1] * 0.16;
+    festoonString(ctx, cam, [ax, ay, FESTOON_Z], [dx - L.px, dy - L.py, FESTOON_Z], FESTOON_SAG, a, night, now, L.seed);
+  }
+  // along a front: one building in three, seeded on its tile
+  for (let ry = 0; ry < map.length; ry++) for (let rx = 0; rx < map[ry].length; rx++) {
+    const c = map[ry][rx];
+    if (!c || !c.bt || !c.ent) continue;
+    const wx = Math.round((rx - R) + wcx), wy = Math.round((ry - R) + wcy);
+    const seed = (wx * 131 + wy * 197) >>> 0;
+    if (frac(seed * 0.618 + 0.29) > 0.34) continue;
+    const dx = (rx - R) - cam.ox, dy = (ry - R) - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
+    if (f + (cam.fwdOff || 0) <= VISIBLE_NEAR_F - 0.6 || f > far) continue;
+    const a = fade(f); if (a <= 0.03) continue;
+    const E = faceVec(c.ent), T = [-E[1], E[0]];
+    const ox = dx + E[0] * FRONT_OUT, oy = dy + E[1] * FRONT_OUT;
+    // three swags across the front, hung from four points
+    for (let k = 0; k < 3; k++) {
+      const u0 = -0.42 + k * 0.28, u1 = u0 + 0.28;
+      festoonString(ctx, cam, [ox + T[0] * u0, oy + T[1] * u0, FRONT_Z], [ox + T[0] * u1, oy + T[1] * u1, FRONT_Z], FRONT_SAG, a, night, now, seed + k * 3);
+    }
+  }
+}
+
 // Queued at the lamp's own position, not its tile centre — and through emitFace, or it paints
 // under every building in the flush that follows (see the same note on the signal heads).
 //
@@ -55138,7 +55280,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // The furniture is solid (see parkGeom): on GL it goes to BAY_SINK now, during the sweep, and
       // the ground paint goes wherever emitGroundFace sends it.
       const solid = !!(BAY_SINK && TUNE.glBay !== 0);
-      if (solid) parkSolidsGL(cam, it.dx, it.dy, it.seed, it.c.pf, night, alpha, it.c.pfo, now);
+      if (solid) parkSolidsGL(cam, it.dx, it.dy, it.seed, it.c.pf, night, alpha, it.c.pfo, now, !!it.c.fxt);
       emitGroundFace(od, () => drawParkTile(ctx, cam, it.dx, it.dy, night, it.seed, alpha, now, it.c.pf, solid, it.c.pfo));
       continue;
     }
@@ -55406,6 +55548,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // single ambiguous dot from anything but a low pass, and a dot that changes colour reads as a
     // rendering fault rather than as a traffic light.
     pBegin('street:lamps'); drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR); pEnd();
+    if (FESTIVE.on) { pBegin('street:festive'); drawFestoons(ctx, cam, v, map, R, wcx, wcy, night, now, FAR); pEnd(); }
     pBegin('street:signals'); drawTrafficSignals(ctx, cam, v, map, R, wcx, wcy, night, now, FAR); pEnd();
     // GLASS Lite leaves the people out: each is a mesh posed on the CPU every frame.
     pBegin('street:actors');
@@ -55479,7 +55622,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // The wind in the park trees rides on the bay list, as the marks' frame does (context.js uploadSolids).
       if (BAY_SINK && GL_PARK_TREES) BAY_SINK.treeWind = treeWind(v);
       pBegin('gl:hook');
-      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.

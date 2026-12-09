@@ -10,6 +10,7 @@ import { cityInkCol } from './house-style.js';
 import { createSpriteLayer, SOFT_LIGHTS } from './sprites.js';
 import { createCurtainLayer } from './curtain.js';
 import { createRainLayer } from './rain.js';
+import { createSnowLayer } from './snow.js';
 import { createFogVolLayer } from './fog-vol.js';
 import { createDecalLayer } from './decals.js';
 import { createStrokeLayer } from './strokes.js';
@@ -2840,6 +2841,13 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     return (rain || (rain = createRainLayer(gl))).draw(cam, canvas.width / Math.max(1, canvas.height), cssH || canvas.height, o || {});
   }
 
+  // The snow in the air (gl/snow.js), rain's twin for flakes. Lazy, never made on a day it doesn't snow.
+  let snowL = null;
+  function drawSnow(cam, cssH, o) {
+    if (!(o && o.rate > 0.01) && !snowL) return 0;
+    return (snowL || (snowL = createSnowLayer(gl))).draw(cam, canvas.width / Math.max(1, canvas.height), cssH || canvas.height, o || {});
+  }
+
   // The fog in the air, lit by the street (gl/fog-vol.js, RENDER_TUNE.glVolFog): marched against the depth the SSAO
   // prepass drew this frame, so it needs that pass to have run. Lazy, and never made while it's off.
   let fogVol = null, fogTried = false;
@@ -3303,7 +3311,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const api = { murmurGPU: () => mg, gl: raw, shared: !!tracked,
     // a shared context's scene going (world.js releaseScene): what this view made, and nothing else
     dispose() { try { api.unwatch?.(); } catch { /* */ } tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawFog, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    massDrawn: () => [massDrawn, count], setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawFog, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },

@@ -106,11 +106,11 @@ const knowSex = (name, sex) => {
 // `effort`: -1 a whisper to 2 a yell (client/shared/delivery.js), from the verb and the line.
 // `mood`: the one the server said the line in ({ m, i }, server/engine/npc-speech.js); without it, the face's.
 const say = (name, text, queue, effort = 0, mood = null) => {
-  const ask = { name, place: null, sex: null, mood: null };
+  const ask = { name, place: null, sex: null, mood: null, accent: null };
   window.dispatchEvent(new CustomEvent('npc:place', { detail: ask }));
   knowSex(name, ask.sex);
   const sex = SEX.get(name);
-  const trace = [], res = window.AudioEngine?.speak?.(text, { channel: 'npc', seed: name, queue, trace, accent: hashOf(name) % 3 === 0 ? 'rp' : undefined, ...(sex ? { sex } : {}), ...(ask.place || {}), ...((dv) => dv ? { delivery: dv } : {})(voiceDelivery({ effort, mood: (mood || ask.mood)?.m, i: (mood || ask.mood)?.i ?? 0.8 })) });
+  const trace = [], res = window.AudioEngine?.speak?.(text, { channel: 'npc', seed: name, queue, trace, accent: ask.accent || (hashOf(name) % 3 === 0 ? 'rp' : undefined), ...(sex ? { sex } : {}), ...(ask.place || {}), ...((dv) => dv ? { delivery: dv } : {})(voiceDelivery({ effort, mood: (mood || ask.mood)?.m, i: (mood || ask.mood)?.i ?? 0.8 })) });
   window.dispatchEvent(new CustomEvent('npc:voice', { detail: { name, text, trace: res ? trace : null, effort, delay: res ? res.delay : 0, duration: res ? res.duration : 0, voice: res?.move ? res : null } }));
   return res;
 };

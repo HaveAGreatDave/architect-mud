@@ -128,7 +128,20 @@ export default async function regress({ run, check, getPlayer }) {
     check('Time tab has a hero, the four skips and the speed chips',
       tscr?.activeTab === 'time' && !!tscr.detail.hero && ['t_skip_4', 't_skip_8', 't_skip_12', 't_skip_24'].every(id => tscr.actions.some(a => a.id === id && a.confirm)) && tscr.actions.some(a => a.id === 't_speed' && a.chips),
       JSON.stringify(tscr?.actions?.map(a => a.id)));
-    check('Weather tab carries the eight tabs', screen?.tabs?.length === 8 && screen.activeTab === 'weather');
+    check('Weather tab carries the nine tabs', screen?.tabs?.length === 9 && screen.activeTab === 'weather');
+
+    // The festive dressing: on and off through the verb and the tab, and it ends off.
+    {
+      const { festiveView } = await import('./festive.js');
+      const was = festiveView().active;
+      r = await run('sysop festive on');
+      check('sysop festive on lights the city', festiveView().active === true && /festive on|already lit/i.test(r?.message || ''), r?.message);
+      const fs2 = await app.buildScreen(p, 'festive', '');
+      check('Festive tab offers to take it down while it is on', fs2?.activeTab === 'festive' && fs2.actions.some(a => a.id === 'f_off'), JSON.stringify(fs2?.actions?.map(a => a.id)));
+      const off = await app.handleAction(p, 'f_off', '');
+      check('Festive tab: the button takes it down', festiveView().active === false && off?.actions?.some(a => a.id === 'f_on'), JSON.stringify(off?.actions?.map(a => a.id)));
+      if (was) await run('sysop festive on');
+    }
 
     // The ESP: on and off through the verb, the tab following it, and a player refused.
     // The roof tab: the button moves the roof and holds it, and auto hands it back.

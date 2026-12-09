@@ -2052,12 +2052,14 @@ function latticeJoltPose(p) {
 // the hand it's carried in. Played once over 6 s; the phases are TAKE_GRAB and EXAMINE's in freelook-view.js.
 function reachTakePose(p) {
   const P = stance(p);
-  const out = smooth(0, 0.14, p) * (1 - smooth(0.19, 0.32, p)), near = smooth(0.19, 0.32, p) * (1 - smooth(0.78, 0.93, p));
+  // (held out at the cradle till 0.33, 2 s: it lands on the palm and the fingers close on it, TAKE_LAND/TAKE_GRAB)
+  const out = smooth(0, 0.14, p) * (1 - smooth(0.33, 0.45, p)), near = smooth(0.33, 0.45, p) * (1 - smooth(0.78, 0.93, p));
   const low = smooth(0.78, 0.93, p), turn = near * Math.sin(p * 6 * 0.85);
   const f = -2 - 74 * out - 54 * near - 30 * low, el = -12 + 6 * out - 70 * near - 44 * low;
   // (arm() needs the elbow and wrist: left out, they're NaN, and setR adds to them, so the forearm and hand were lost)
-  arm(P, 'R', f, -10 * near - 4 * low, -0.07 - 0.06 * out - 0.03 * near, el, -6 + 14 * out);
-  setR(P, 'handR', 0, (-30 * out - 70 * (near + low) + 45 * turn) * DEG, 0);
+  // (it ends on holdOut's bottom, wrist turn included, so the keep takes over from here without a jump)
+  arm(P, 'R', f, -10 * near - 4 * low, -0.07 - 0.06 * out - 0.03 * near, el, -6 + 14 * out + 2 * low);
+  setR(P, 'handR', 0, (-30 * out - 70 * near - 20 * low + 45 * turn) * DEG, 0);
   setR(P, 'chest', 7 * DEG * out, 5 * DEG * out, 0);
   return P;
 }

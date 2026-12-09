@@ -71,7 +71,8 @@ export function createGlassDof(gl, { phone = false } = {}) {
       gl.uniform1f(LENS.u('uK'), 20 * k * strength * fixW); gl.uniform1f(LENS.u('uMax'), Math.min(phone ? 10 : cap, 16 * k, cap));
       gl.uniform1i(LENS.u('uTaps'), phone ? 20 : 40);
       gl.uniform2f(LENS.u('uTx'), 1 / W, 1 / H);
-      gl.uniform2f(LENS.u('uBand'), 0, 0); gl.uniform1f(LENS.u('uSharp'), 0);
+      // (nothing within arm's reach blurs: your own hand and what's in it are always sharp)
+      gl.uniform2f(LENS.u('uBand'), 0, 0); gl.uniform1f(LENS.u('uSharp'), 0.85);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
       for (const u of [2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }

@@ -1119,6 +1119,7 @@ export function createVoidLayer(gl, { phone = false } = {}) {
   };
   // your own body isn't ready to draw yet (freelook-view.js sets it while the modules that dress you are loading)
   const SELF_WAIT_MS = 6000;
+  const STALL_MS = 120, FRAME_MS = 33;
   const selfPending = () => { try { return typeof window !== 'undefined' && typeof window.__selfBodyPending === 'function' && !!window.__selfBodyPending(); } catch { return false; } };
   const told = () => { if (typeof window !== 'undefined') { try { window.dispatchEvent(new CustomEvent('void:arrive')); } catch { /* no events here */ } } };
   // ALT-TAB NEVER RESETS IT (David, 2026-11-30): an arrival under way is kept if it's asked to start again (a
@@ -1128,7 +1129,7 @@ export function createVoidLayer(gl, { phone = false } = {}) {
   const onVis = () => {
     if (!arr) return;
     if (document.hidden) hiddenAt = performance.now();
-    else if (hiddenAt) { arr.t0 += performance.now() - hiddenAt; hiddenAt = 0; }
+    else if (hiddenAt) { arr.t0 += performance.now() - hiddenAt; hiddenAt = 0; arr.lastNow = 0; }
   };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
   let arrived = false;
@@ -1162,9 +1163,18 @@ export function createVoidLayer(gl, { phone = false } = {}) {
       else if (selfPending() && now - (arr.selfAt ||= now) < SELF_WAIT_MS) arr.t0 = now;
       else { arr.waiting = false; arr.t0 = now; told(); }
     }
+    // A STALL DOESN'T RUN THE BUILD: a frame that took longer than STALL_MS (a shader compiling, the people's bake, a
+    // module arriving) moves the clock on by one ordinary frame, not by the gap. On wall time a slow first few seconds
+    // ran the scan and the print out unseen, and the room and everything in it popped in at once.
+    if (arr.lastNow && now - arr.lastNow > STALL_MS) arr.t0 += now - arr.lastNow - FRAME_MS;
+    arr.lastNow = now;
     // `t` is the build's clock (ARRIVAL_PACE slower than the wall's); the white the cold open hands over lifts on the wall's
     // (the white is held ARRIVAL_WHITE_S first, wall seconds, so the screen's whole before anything strikes into it)
     const real = Math.max(0, (now - arr.t0) / 1000 - ARRIVAL_WHITE_S), t = real / ARRIVAL_PACE;
+    // the build's start, for the arrival's shot (freelook-view.js owCineTick), which runs on this clock and not its own:
+    // this one stands still while the page is hidden and starts again behind a late cold open, and with its own clock
+    // the shot ran on, so he was printed and greeted you into a room still being built
+    if (typeof window !== 'undefined') window.__voidArrival = { t0: arr.t0, at: now };
     if (t >= ARRIVAL_S + 0.5) { arr = null; return null; }
     const c = (x) => Math.max(0, Math.min(1, x)), sm = (x) => { const k = c(x); return k * k * (3 - 2 * k); };
     return { t, real, flash: 1 - sm(real / 1.2), disc: c((t - 0.6) / 1), print: c((t - 3.5) / 3), people: t >= 12 };

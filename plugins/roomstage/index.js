@@ -752,7 +752,7 @@ function peopleIn(zoneId, pieces) {
       // who may touch them with the mouse, and whether somebody is now (`room.npcTouch`, sync: plugins/consort life.js)
       const touch = gatherHookSync('room.npcTouch', n)[0] || null;
       // their sex and any settled look, which the close-up figure draws them by (gl/room-people.js)
-      out.push({ id: n.id, name: n.name, npc: true, posture: n.posture || 'standing', on: on ? byName.get(on) || null : null, sex: n.sex, ...(dressed.figure ? { figure: dressed.figure } : {}), ...(dressed.wear ? { wear: dressed.wear } : {}), ...(undress ? { undress } : {}), ...(feel ? { feel } : {}), ...mark, ...(order ? { order } : {}),
+      out.push({ id: n.id, name: n.name, npc: true, posture: n.posture || 'standing', on: on ? byName.get(on) || null : null, sex: n.sex, ...(n.flags?.accent ? { accent: n.flags.accent } : {}), ...(dressed.figure ? { figure: dressed.figure } : {}), ...(dressed.wear ? { wear: dressed.wear } : {}), ...(undress ? { undress } : {}), ...(feel ? { feel } : {}), ...mark, ...(order ? { order } : {}),
         ...(asleep ? { asleep: true } : {}), ...(ko ? { out: true } : {}), ...(manner ? { manner } : {}), ...(mood ? { mood } : {}), ...(touch || {}), ...(lay || {}), ...(st || {}),
           // a dancer on shift takes tips (the Stage puts a Tip button on her card), and how much she has off
           ...(st?.clip === 'liePress' && st.on && pieces.find((q) => q.id === st.on)?.dress === 'concrete' ? { bar: 'concrete' } : {}),

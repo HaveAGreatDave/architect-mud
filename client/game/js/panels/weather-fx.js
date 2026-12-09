@@ -269,7 +269,7 @@ function targetCount(S) {
   // Most drops are far and faint (see spawnParticle's depth), so it takes more
   // of them than the old flat lines to read as the same downpour.
   if (S.active === 'rain') base = density * (1.4 + 2.6 * S.dispIntensity);
-  else if (S.active === 'snow') base = density * (0.2 + 0.5 * S.dispIntensity);
+  else if (S.active === 'snow') base = density * (0.45 + 1.0 * S.dispIntensity);   // most flakes are far and faint (spawnParticle's depth)
   else if (S.active === 'ash')  base = density * (0.15 + 0.35 * S.dispIntensity);
   else if (S.active === 'wind') base = density * (0.03 + 0.05 * S.dispIntensity);
   // ── drug symptoms ──
@@ -331,11 +331,14 @@ function spawnParticle(S, fromTop) {
     };
   }
   if (S.active === 'snow') {
-    const r = rand(1.2, 3.2);
+    // depth: most flakes far (small, slow, faint), a few close (big, quick, soft), so the snow has layers
+    const z = Math.pow(Math.random(), 2.2);
+    const r = 0.7 + 4.2 * z * z + rand(0, 0.6);
     return {
-      x: rand(0, w), y: fromTop ? rand(-h, 0) : rand(0, h),
-      r, vy: rand(25, 60) * (0.7 + S.dispIntensity), vx: 30 * wind,
-      sway: rand(0.5, 1.5), phase: rand(0, Math.PI * 2), a: rand(0.5, 0.9),
+      x: rand(0, w), y: fromTop ? rand(-h, 0) : rand(0, h), z,
+      r, vy: (14 + 70 * z) * rand(0.8, 1.2) * (0.7 + S.dispIntensity), vx: (12 + 40 * z) * wind,
+      sway: rand(0.4, 1.3), swayAmp: 4 + 22 * z, phase: rand(0, Math.PI * 2), flut: rand(0, Math.PI * 2),
+      a: (0.28 + 0.6 * Math.min(1, z * 1.6)) * rand(0.8, 1.05),
     };
   }
   if (S.active === 'wind') {
@@ -978,7 +981,8 @@ function drawBase(S, dt, w, h) {
     return;
   }
 
-  // snow + ash share a drifting-flake path, differing only in colour/flicker.
+  if (S.active === 'snow') { drawSnowFlakes(dt, w, h); return; }
+  // ash: a drifting-flake path with a flicker.
   for (const p of S.particles) {
     p.phase += p.sway * dt;
     p.x += (p.vx + Math.sin(p.phase) * (12 + 8 * (p.sway))) * dt;
@@ -995,6 +999,38 @@ function drawBase(S, dt, w, h) {
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+// Snow: each flake by its depth (spawnParticle), on a soft sprite so the near ones are out-of-focus blobs and the far
+// ones crisp points, swaying on two waves of its own, all of it pushed by a slow gust that comes and goes.
+let snowSprite = null, snowGustT = 0;
+function snowSpriteCanvas() {
+  if (snowSprite) return snowSprite;
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(244,247,252,1)'); gr.addColorStop(0.45, 'rgba(236,241,250,0.85)'); gr.addColorStop(1, 'rgba(230,236,248,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  return (snowSprite = c);
+}
+function drawSnowFlakes(dt, w, h) {
+  const spr = snowSpriteCanvas();
+  snowGustT += dt;
+  const gust = 0.5 + 0.5 * Math.sin(snowGustT * 0.23) * Math.sin(snowGustT * 0.071 + 1.3);
+  for (const p of S.particles) {
+    p.phase += p.sway * dt; p.flut += dt * (2.1 + p.sway);
+    const z = p.z ?? 0.5;
+    p.x += (p.vx * (0.6 + 1.2 * gust) + Math.cos(p.phase) * (p.swayAmp ?? 12) + Math.sin(p.flut) * 3 * z) * dt;
+    p.y += p.vy * (1 + 0.15 * Math.sin(p.flut * 0.5)) * dt;
+    if (p.y > h + 8) { Object.assign(p, spawnParticle(S, false), { y: -8, x: rand(0, w) }); continue; }
+    if (p.x > w + 8) p.x = -8; else if (p.x < -8) p.x = w + 8;
+    const alpha = p.a * S.presence;
+    if (alpha <= 0.01) continue;
+    // a near flake is drawn wider and softer than its body, as a lens out of focus sees it
+    const d = p.r * (2.2 + 1.6 * Math.max(0, z - 0.7) / 0.3);
+    ctx.globalAlpha = Math.min(1, alpha * (z > 0.75 ? 0.7 : 1));
+    ctx.drawImage(spr, p.x - d / 2, p.y - d / 2, d, d);
+  }
+  ctx.globalAlpha = 1;
 }
 
 // A named-event colour overlay drawn over the base precip effect. Phase scales it:

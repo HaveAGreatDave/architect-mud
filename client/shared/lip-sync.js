@@ -30,6 +30,7 @@ const PHONE = {
   IY: 'ee', IH: 'ih', EH: 'ih', AE: 'ah', AA: 'aa', AAR: 'aa', AO: 'oh', UH: 'er', UW: 'oo', ER: 'er', ERR: 'er', AH: 'ah', AX: 'ah',
   EY: ['ih', 'ee'], AY: ['aa', 'ee'], OY: ['oh', 'ee'], OW: ['oh', 'oo'], OWR: ['oh', 'oo'], AW: ['aa', 'oo'],
   AWC: ['oh', 'oo'], AYC: ['ah', 'ee'], OWC: 'oh', EYC: 'ih',
+  LOTR: 'oh', AER: 'ah', UWR: 'oo',
   AEN: 'ah', LOTN: 'oh', AAN: 'aa', AON: 'oh', UWN: 'oo', OWN: ['er', 'oo'], EYN: 'ih', ERN: 'er', EHN: 'ih', AYN: ['aa', 'ee'], AWN: ['aa', 'oo'],
   M: 'mbp', B: 'mbp', P: 'mbp', F: 'fv', V: 'fv', TH: 'th', DH: 'th',
   T: 'ss', TQ: 'ss', D: 'ss', DX: 'ss', DT: 'ss', S: 'ss', Z: 'ss', N: 'ss', SH: 'sh', ZH: 'sh', CH: 'sh', JH: 'sh',

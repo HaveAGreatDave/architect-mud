@@ -5,8 +5,8 @@
 // CSS can't put a var() inside a url(), so the cursors are built here and handed to CSS as
 // --cur-arrow and --cur-hand (each a whole cursor value with its system fallback). Every stylesheet
 // rule that says 'cursor: pointer' or 'cursor: default' is pointed at those, including sheets a
-// lazy panel adds later. Crosshair, grab, text, none and the rest are left alone: a game view that
-// picks its own cursor keeps it.
+// lazy panel adds later. 'grab' gets an open hand to match (--cur-grab), set inline or in a sheet.
+// Crosshair, grabbing, text, none and the rest are left alone: a game view that picks its own cursor keeps it.
 
 const root = document.documentElement;
 
@@ -90,6 +90,23 @@ function handSvg(m, edge, accent) {
     `<path d="M8.6 16.1 L19.2 16.1" stroke="#fff" stroke-width="0.4" opacity="0.6" stroke-linecap="round"/></svg>`;
 }
 
+// the open hand for 'grab': four fingers spread and the thumb out, the same metal and band as the pointing hand
+const GRAB = 'M6.6 21.2 L3.6 15.4 C3 14.3 3.4 13 4.5 12.6 C5.4 12.3 6.3 12.7 6.8 13.5 L7.6 14.8 ' +
+  'L7.6 6 C7.6 5.1 8.3 4.4 9.2 4.4 C10.1 4.4 10.8 5.1 10.8 6 L10.8 11 L11.2 11 L11.2 4.2 C11.2 3.3 11.9 2.6 12.8 2.6 ' +
+  'C13.7 2.6 14.4 3.3 14.4 4.2 L14.4 11 L14.8 11 L14.8 5 C14.8 4.1 15.5 3.4 16.4 3.4 C17.3 3.4 18 4.1 18 5 L18 11.4 ' +
+  'L18.4 11.4 L18.4 7.6 C18.4 6.8 19 6.2 19.8 6.2 C20.6 6.2 21.2 6.8 21.2 7.6 L21.2 15.6 ' +
+  'C21.2 19.2 18.8 22 15.4 22 L9.8 22 C8.4 22 7.4 21.8 6.6 21.2 Z';
+
+function grabSvg(m, edge, accent) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">` + defs(m, edge) +
+    part(GRAB, m, edge) +
+    `<path d="M12 3.7 C12.4 3.4 13.1 3.5 13.3 4 L13.3 9.6 L12 9.6 Z" fill="url(#s)"/>` +
+    `<path d="M8.4 5.5 C8.7 5.3 9.3 5.3 9.6 5.7 L9.6 9.6 L8.4 9.6 Z" fill="url(#s)" opacity="0.7"/>` +
+    `<path d="M10.8 11 L10.8 14 M14.4 11 L14.4 14 M18 11.4 L18 14" stroke="${edge}" stroke-width="0.9" opacity="0.7" stroke-linecap="round"/>` +
+    `<path d="M8.6 17.2 L20.4 17.2" stroke="${accent}" stroke-width="1.4" stroke-linecap="round"/>` +
+    `<path d="M8.8 16.7 L20 16.7" stroke="#fff" stroke-width="0.4" opacity="0.6" stroke-linecap="round"/></svg>`;
+}
+
 let _key = '';
 function paint() {
   const cs = getComputedStyle(root);
@@ -108,6 +125,15 @@ function paint() {
   root.style.setProperty('--cur-arrow', `${enc(arrowSvg(m, edge, accent))} 2 2, default`);
   // the pointer is the same metal with a faint lean toward the accent, so it reads as live
   root.style.setProperty('--cur-hand', `${enc(handSvg(metal(mix(t, a, 0.15), a), edge, accent))} 9 3, pointer`);
+  root.style.setProperty('--cur-grab', `${enc(grabSvg(metal(mix(t, a, 0.15), a), edge, accent))} 12 12, grab`);
+}
+
+// Most views set 'grab' inline (el.style.cursor = 'grab'), which no stylesheet rewrite reaches, so the
+// setter itself hands back the themed hand. Reading it back gives the var, and nothing compares it.
+function patchInlineGrab() {
+  const P = CSSStyleDeclaration.prototype, d = Object.getOwnPropertyDescriptor(P, 'cursor');
+  if (!d?.set || !d.configurable) return;
+  Object.defineProperty(P, 'cursor', { ...d, set(v) { d.set.call(this, v === 'grab' ? 'var(--cur-grab)' : v); } });
 }
 
 // Points every 'cursor: pointer' / 'cursor: default' rule at the themed cursors.
@@ -118,8 +144,8 @@ function rewriteRules(rules) {
     const st = r.style;
     if (!st) continue;
     const c = st.getPropertyValue('cursor').trim();
-    if (c !== 'pointer' && c !== 'default') continue;
-    st.setProperty('cursor', c === 'pointer' ? 'var(--cur-hand)' : 'var(--cur-arrow)', st.getPropertyPriority('cursor'));
+    if (c !== 'pointer' && c !== 'default' && c !== 'grab') continue;
+    st.setProperty('cursor', c === 'pointer' ? 'var(--cur-hand)' : c === 'grab' ? 'var(--cur-grab)' : 'var(--cur-arrow)', st.getPropertyPriority('cursor'));
   }
 }
 function rewriteSheets() {
@@ -145,6 +171,7 @@ export function installThemedCursor() {
     ':where(button,a[href],summary,select,label[for],[role="button"],input[type="checkbox"],input[type="radio"],input[type="range"],input[type="button"],input[type="submit"]):not(:disabled){cursor:var(--cur-hand)}';
   document.head.prepend(base);
   paint();
+  patchInlineGrab();
   rewriteSheets();
   new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ['data-theme', 'style', 'data-skin'] });
   // lazy panels add their own sheets (loadCss): catch each once it has loaded

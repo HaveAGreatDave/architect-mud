@@ -256,18 +256,28 @@ uniform vec4  uTrackBox;    // the whole path bounded, padded — see the reject
 // ⚠ AND IT CONSERVES INK AT RANGE, the rule gl/strokes.js states for a sub-pixel wire and
 // roadCoverage repeats for a distant road: a mark thinner than the pixel it lands in is drawn
 // faint rather than by a coin toss, or a track a long way off is a crawling dotted line.
+// A footprint (w 2..3, its heading the fraction of a turn past 2): one boot sole, an oval pressed
+// into the snow at A.xy, faded by A.z. It joins nothing, so the run test below skips it.
+float printCut(vec4 A, vec2 gp, float fp) {
+  float a = (A.w - 2.0) * 6.2831853;
+  vec2 d = gp - A.xy, f = vec2(sin(a), cos(a));
+  vec2 q = vec2(dot(d, f) / 0.0090, (d.x * f.y - d.y * f.x) / 0.0034);
+  float r = length(q), e = fp / 0.0034 + 0.05;
+  return (1.0 - smoothstep(1.0 - e, 1.0 + e, r)) * A.z * min(1.0, 0.0034 / max(fp, 1e-5)) * 0.9;
+}
 float trackCut(vec2 gp, float fp) {
-  if (uNTrack < 2) return 0.0;
+  if (uNTrack < 1) return 0.0;
   // The rectangle reject. Thirty-nine segments a fragment is far more than the six the wet
   // reflections run, and almost none of the frame is near a track.
   if (gp.x < uTrackBox.x || gp.y < uTrackBox.y || gp.x > uTrackBox.z || gp.y > uTrackBox.w) return 0.0;
   float hw  = max(uTrackW, fp);
   float ink = min(1.0, uTrackW / max(fp, 1e-5));
   float best = 0.0;
-  for (int i = 0; i < MAX_TRACK - 1; i++) {
-    if (i + 1 >= uNTrack) break;
+  for (int i = 0; i < MAX_TRACK; i++) {
+    if (i >= uNTrack) break;
     vec4 A = uTrack[i];
-    if (A.w < 0.5) continue;              // last point of a run: it joins nothing
+    if (A.w > 1.5) { best = max(best, printCut(A, gp, fp)); continue; }
+    if (A.w < 0.5 || i + 1 >= uNTrack) continue;              // last point of a run: it joins nothing
     vec4 B = uTrack[i + 1];
     vec2 ab = B.xy - A.xy;
     float l2 = dot(ab, ab);
@@ -295,7 +305,7 @@ float trackCut(vec2 gp, float fp) {
     // relay gap — there is nothing to mitre INTO, and the end stays square.
     float mit = min(uTrackHalf * 0.5, len * 0.5) / len;
     float pw  = i > 0 ? uTrack[max(i - 1, 0)].w : 0.0;
-    float m0  = pw  > 0.5 ? mit : 0.0;
+    float m0  = pw  > 0.5 && pw < 1.5 ? mit : 0.0;
     float m1  = B.w > 0.5 ? mit : 0.0;
     // ⚠ THE LONGITUDINAL FEATHER IS FOR A RUN END AND NOWHERE ELSE. A joint is already covered
     // twice over by the mitre, so a screen-width ramp there only dims the seam — and 'fp' is most
@@ -1496,7 +1506,7 @@ void main() {
     // grey smear rather than as bare ground — and cutting it HERE is what makes the difference: at
     // zero the terrain comes back with its own colour and its own material, rather than with a
     // paler snow painted over the top of it.
-    if (uNTrack > 1) {
+    if (uNTrack > 0) {
       // Half this pixel's ground footprint, the same figure the far road dissolves against.
       float tfp = 0.5 * max(d * d / max(uEH * uDepth, 1e-4), d * uLAT / max(uHalfW, 1.0));
       snowW *= 1.0 - trackCut(vec2(wx, wy), tfp);
@@ -1961,7 +1971,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
       const tk = s.tracks;
       const tn = tk && tk.pts ? Math.min(MAX_TRACK_PTS, tk.n | 0) : 0;
       gl.uniform1i(loc.nTrack, tn);
-      if (tn > 1) {
+      if (tn > 0) {
         gl.uniform4fv(loc.track, tk.pts.subarray(0, tn * 4));
         gl.uniform1f(loc.trackHalf, tk.half); gl.uniform1f(loc.trackW, tk.w);
         gl.uniform4f(loc.trackBox, tk.box[0], tk.box[1], tk.box[2], tk.box[3]);

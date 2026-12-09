@@ -425,7 +425,70 @@ everyday sentences, he was 45% in `nw` against 31% in RP and 25% in GA. Three ch
 `nw` to 33%, level with RP at the same pace: GOAT glides back (his letter O in Part 4) where the
 words' forward glide was heard as GOOSE; `NW_TUNE`'s swing is halved (lilt 1.25, decl 0.85,
 nucFall 0.5); and NIGEL speaks at 1.35, not his rolled 1.73. The errors left are the same in
-every accent.
+every accent. The tune was refitted on 2026-12-08 (below), and those numbers are history.
+
+On 2026-12-08 the vowels were refitted from more speakers. VCTK has six readers from the North
+West and nearby: p236 and p244 (Manchester), p278 (Cheshire), p227 (Cumbria), p267 and p270
+(Yorkshire). `group-voice.py --speakers` measures a group's vowels, and with a speaker list it
+keeps START and NORTH apart from LOT and THOUGHT (`AAR`, `AOR`). VCTK's sentences are connected
+speech, so its vowels sit nearer the middle than PH's citation forms. A per-formant line from
+VCTK's North American men onto PH's GA vowels carries them over: RMS error 64 Hz on F1, 188 on F2
+and 146 on F3. Each nw vowel is now VCTK's men weighted 3:1 with James
+(`tools/voice-fit/out/vctk-accent-fit.json`). Whisper's word error on `render-nw.mjs`'s 45
+words went from 53% to 40%. The mid-vowel gap to James stayed where it was (0.287 to 0.284).
+
+His long vowels and diphthongs are longer than ORACLE's in "Say ___ again.": 1.36 and 1.41
+times, measured alike by `analyze.py`. His short vowels match (1.00). `NW_LONG` multiplies
+them on the voice's `durs`. The passage's speech time is 45.8 s against his 45.1 s, so
+`NW_TUNE.speed` stayed as it was.
+
+### RP's vowels from VCTK
+
+RP used GA's vowels for LOT, TRAP and GOOSE. VCTK's Southern English, Surrey, Oxford and SE
+England readers (nine women, four men) give three of its own: `LOTR` (LOT, and CLOTH before F,
+TH, S, G or NG), `AER` (TRAP, wherever BATH doesn't take `AAR`) and a fronted `UWR` (GOOSE).
+`ERR`, `OWR` and `AAR` took VCTK's values, mapped the same way as nw's. `OWR` keeps its old
+back glide: VCTK's fronted one was heard as "Shae-oh" for "home". Whisper's word error is
+level (33% before, 36% after, inside its noise). Whisper is trained mostly on American speech,
+so it doesn't reward a more British vowel, and it can't tell whether these sound more like RP.
+
+### The British accents against VCTK, 2026-12-08
+
+Four checks, each run on James, on VCTK's NW and Southern readers, and on 29 North American
+readers as the baseline.
+
+**Lexical sets** (`ddsp/lexical-sets.py`). It sorts every stressed vowel by Wells set (word,
+phone and next phone) and gives Lobanov z-scores, so men and women pool. The six NW readers
+confirm what `applyNW` took from James alone. BATH sits with TRAP: MFA picked the dictionary's
+AE variant for BATH words 73% of the time, against 42% for the Southern readers and 99% for
+the Americans. STRUT sits with FOOT, CLOTH with LOT, THOUGHT with NORTH, and lettER with
+commA. NW FOOT stays back (F2 about 1200 Hz) where RP's and GA's front to about 1500. NEAR,
+CURE, CHOICE and happY don't differ by accent in this data, so they keep their GA vowels.
+
+**Consonants** (`ddsp/consonant-habits.py`, James aligned by MFA over his Parts 2, 3 and 5).
+Neither British group flaps: a T between vowels is voiced 19-24% of its length against the
+Americans' 100%. Neither glottals more than the Americans do. The one difference is L. RP's
+L before a vowel is clear, with F2 14% over the Americans' and the NW readers'. That's
+`RP_L_CLEAR`, applied where `df` doesn't darken it. NW's onset L stays dark, and James's is
+darker still. James's R barely dips F3 (1.04 of his vowels' F3, against 0.75-0.78 for every
+group), which may be a labiodental R. That's his own habit, so nw doesn't copy it. The H and
+-ing measures didn't separate the groups.
+
+**Tune** (`ddsp/tune-groups.py`). It measures range, declination, end fall and peak height
+per sentence. VCTK's NW readers sound like its Americans apart from a smaller fall at the end.
+The tune taken from James's story reading (high peaks, little declination) is his own. With
+James counted as one of seven, a grid over `NW_TUNE` and the new `RP_TUNE` against VCTK's
+ratios cut the RMS log error from 0.181 to 0.140 for nw and from 0.177 to 0.108 for RP. The
+fits are nw `lilt 1, decl 1.05, nucFall 0.3` and RP `lilt 1.15, nucFall 0.3`. ORACLE's peaks
+can't rise as far as RP's (1.04 of GA against 1.14) with these knobs.
+
+**Accent ID** (`ddsp/accent-id.py`, CommonAccent's ECAPA). It hears VCTK's NW readers as
+England 86% of the time, the Southern readers 74%, James 79%, and the Americans as US 57%.
+ORACLE's GA scores the Americans' 57%. Its British accents barely read as English: 16% to 22%
+for nw over this work, and 17-24% for RP across every ablation, all inside the noise of 58
+sentences. The mean probability of England is 0.08 for every render against 0.20-0.28 for
+real English speakers. So the classifier is hearing the synthetic voice, not the vowels, and
+it can't judge these changes either way.
 
 ### Nasals rang like an /l/
 

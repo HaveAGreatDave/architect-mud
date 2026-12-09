@@ -524,6 +524,7 @@ export function createInteriorLayer(gl) {
   gl.useProgram(prog); gl.uniform1i(u('uProbe'), PROBE_UNIT); gl.uniform1i(u('uMirror'), MIRROR_UNIT); gl.uniform1f(u('uMirClipOn'), 0);
   const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), faceM = new Float32Array(16), mirVP = new Float32Array(16);
   const probes = new Map();   // room key -> { t, fb, rb, size, p, min, max, baked }
+  let chromeCube = null;      // the chrome figure's mirror (chromePass): { t, fb, rb, size, next, filled }
   let mir = null;             // the mirror pass's target { t, fb, rb, w, h }, and this frame's mirror { key, n, d } or null
   let mirNow = null;
   let inkP;   // the ink's program, made the first time a comic room is drawn (undefined: not yet; null: it failed)
@@ -930,6 +931,7 @@ export function createInteriorLayer(gl) {
         tris += drawRoom(e, ox, oy, null, V && V.e === e ? V.light : glowLight(e.r, ox, oy));
       }
       if (pull) { gl.polygonOffset(0, 0); gl.disable(gl.POLYGON_OFFSET_FILL); }
+      if (FV && FV.e.r.figLive && FV.e.r.figLive.chrome && this.inside) { cpuMark('rooms:chrome', () => chromePass(FV.e, light)); begin(vp, light, LIN_ON); }
       if (FV) tris += liveDraw(FV, light);
       // a balcony rail's panes, bending the picture drawn so far (gl/room-bent.js), after every room so they bend them too
       for (const e of ready) if (e.r.bentNow && !(cull && e.r.box && e !== vr && e !== fr && boxOut(vp, e.r.box))) bentDraw(e, vp, ox, oy);
@@ -1355,6 +1357,55 @@ export function createInteriorLayer(gl) {
     restoreTarget(light);
     pr.baked = true;
   }
+  // THE CHROME FIGURE'S MIRROR (docs/proposals/the-inbetween.md): the room's people, you among them as you stood half a
+  // second ago (freelook-view.js owChromeSelf), seen six ways from the chrome figure's chest into a small cube, cleared
+  // see-through, so his shader lays your real figure over the void it works out itself. Two faces a frame; the chrome
+  // figure itself is never in it (it's drawn from inside him), and the cube is never bound while it's drawn into.
+  function chromePass(e, light) {
+    const fig = e.r.figLive, X = fig.chrome, F = light.figures;
+    if (!F || !X || !X.recs.length) return;
+    const S = INTERIOR_LIGHT.chromeSize || 160;
+    if (!chromeCube || chromeCube.size !== S || !gl.isTexture(chromeCube.t)) {
+      if (chromeCube) { gl.deleteTexture(chromeCube.t); gl.deleteFramebuffer(chromeCube.fb); gl.deleteRenderbuffer(chromeCube.rb); }
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
+      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RGBA8, S, S);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      for (const a of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_CUBE_MAP, a, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+      const fb = gl.createFramebuffer(), rb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, S, S);
+      chromeCube = { t, fb, rb, size: S, next: 0, filled: 0 };
+    }
+    const C = chromeCube;
+    gl.activeTexture(gl.TEXTURE0 + CHROME_CUBE_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, null); gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, C.fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, C.rb);
+    gl.viewport(0, 0, S, S);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0);
+    const dim = (light.amb || [0.3, 0.3, 0.3]).map((c) => c * 0.4);
+    // all six the first time, then two a frame
+    const faces = C.filled < 6 ? [0, 1, 2, 3, 4, 5] : [C.next, (C.next + 1) % 6];
+    // display values, as the probe holds them: linear light in 8 bits crushed you to black (his shader decodes them)
+    const lin = LIN.out;
+    LIN.out = 0;
+    try {
+      for (const i of faces) {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, C.t, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        F.draw(faceVP(X.p, i, faceM), X.recs, { eye: X.p, lamps: fig.lamps, amb: fig.amb || dim });
+      }
+    } catch (err) { console.warn('[interiors] the chrome mirror would not draw:', err && err.message); }
+    finally { LIN.out = lin; }
+    C.filled = 6; C.next = (faces[faces.length - 1] + 1) % 6;
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X, null, 0);
+    gl.useProgram(prog); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(null);
+    restoreTarget(light);
+    // and his records read it from here (gl/figure-hd.js uChromeCube)
+    X.scene.cube = { tex: C.t, p: X.p };
+  }
   // the frame's own target and viewport back, after a pass into one of ours
   function restoreTarget(light) {
     const T = light.target;
@@ -1682,6 +1733,7 @@ export function createInteriorLayer(gl) {
 const STILL_UNIT = 7;
 const PROBE_UNIT = 28;   // a lit room's probe (uProbe), a cube: no 2-D sampler may share it
 const MIRROR_UNIT = 31;  // the mirror pass's picture (uMirror)
+const CHROME_CUBE_UNIT = 17;   // a chrome figure's cube (gl/figure-hd.js CHROME_CUBE_UNIT, kept equal; not imported, to keep that module lazy)
 const AO_UNIT = 29;      // GLASS's occlusion, read by a lit room (uAoTex)
 const SCREEN_UNIT = 30;   // a set's picture (screenTexture): clear of every unit GLASS binds (0 to 27), under WebGL2's 32
 const LIN_ON = 'scene';

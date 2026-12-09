@@ -1867,11 +1867,6 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
   // don't get a second go at. The click is the gesture; the context is created
   // on the far side of it, already permitted to make noise.
   let begun = false;
-  // The server's fallback greeting (plugins/prologue attendantgreet) waits while this gate is up, so a player who
-  // sits on it doesn't hear the attendant talking behind the card.
-  const greetSay = (a) => import('../net.js').then((n) => n.sendCmdSilent('attendantgreet ' + a)).catch(() => {});
-  greetSay('hold');
-  _gateGo = () => { _gateGo = null; greetSay('go'); };
   const begin = () => {
     if (begun) return;
     begun = true;
@@ -2029,7 +2024,9 @@ function holdWhite(ov) {
 function finish(reason) {
   if (_finished) return;                 // skip + end can race; first one wins
   _finished = true;
-  try { _gateGo?.(); } catch {}
+  // the film is over and the spawn begins: the server's fallback greeting (plugins/prologue armGreetFallback) counts its
+  // 80 s from here
+  import('../net.js').then((n) => n.sendCmdSilent('attendantgreet start')).catch(() => {});
   localStorage.setItem(SEEN_KEY, '1');
   for (const t of _timers) clearTimeout(t);
   _timers = [];

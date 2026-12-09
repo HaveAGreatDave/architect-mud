@@ -101,6 +101,7 @@ import { loadSettings, sfxDetail } from '/shared/settings.js';
 import { noteBirdStrikes } from './panels/bird-strikes.js';
 import { onFeedbackOk, onFeedbackErr, rememberClientError } from './feedback-telemetry.js';
 import { primeStage } from './panels/tv-stage.js';
+import { setFestive } from '../../shared/festive.js';
 
 // The fight HUD on foot (panels/foot-combat.js), loaded the first time an enemy in the street has seen you.
 let _footCombat = null;
@@ -903,6 +904,8 @@ const handlers = {
     openTvPanel(msg);
   },
   tv_off:   ()    => { if (isTvOpen()) shutdownTvPanel(); },
+  // the city's holiday dressing on or off (plugins/admin/festive.js); GLASS reads it each frame
+  festive:  (msg) => setFestive(msg.on),
   tv_overlay: (msg) => {
     for (const v of tvViewsForChannel(msg.channelId)) v.applyOverlay(msg.overlay);
   },

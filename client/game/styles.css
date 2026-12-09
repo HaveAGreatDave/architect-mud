@@ -18223,7 +18223,8 @@ body.intro-cine-open { overflow: hidden; }
 
 .intro-cine-word {
 	font-family: var(--font-mono, 'Courier New', monospace);
-	font-size: clamp(26px, 5.4vw, 62px);
+	font-size: clamp(14px, 5.4vw, 62px);
+	white-space: nowrap;   /* never wraps, even at the opening 0.95em tracking (~15em wide) */
 	font-weight: 400;
 	color: #f2f8f7;
 	letter-spacing: 0.62em;
@@ -18372,7 +18373,7 @@ body.intro-cine-open { overflow: hidden; }
 @keyframes icm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 700px) {
-	.intro-cine-word { font-size: clamp(22px, 8vw, 34px); }
+	.intro-cine-word { font-size: clamp(14px, 5.8vw, 34px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

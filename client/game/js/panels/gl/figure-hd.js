@@ -617,6 +617,10 @@ uniform vec3 uChromeBoxS;
 uniform vec4 uChromeSegA[8], uChromeSegB[8];
 uniform vec3 uChromeSegC[8];
 uniform float uChromeSegN;
+// the viewer's real figure in the mirror (gl/interiors.js chromePass): a cube drawn from uChromeCubeP.xyz each frame
+// with only the room's people in it, alpha where somebody is; uChromeCubeP.w 1 while there is one (the capsules are off then)
+uniform samplerCube uChromeCube;
+uniform vec4 uChromeCubeP;
 // where a ray first meets a capsule from pa to pb of radius r, or -1 (Inigo Quilez's capsule intersection)
 float chromeCap(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {
   vec3 ba = pb - pa, oa = ro - pa;
@@ -3189,6 +3193,14 @@ void main() {
         bodyK = 0.9 * (1.0 - smoothstep(6.0, 14.0, bt));
       }
     }
+    // the cube pass: the ray carried out to a 2.5 m sphere round where the cube was drawn from, so what's beside him
+    // lands where it stands rather than where it would at infinity
+    if (uChromeCubeP.w > 0.5) {
+      vec3 oc = vPos - uChromeCubeP.xyz;
+      float bq = dot(oc, rd), cq = dot(oc, oc) - 6.25, tq = -bq + sqrt(max(bq * bq - cq, 0.0));
+      vec4 cc = texture(uChromeCube, normalize(oc + rd * tq));
+      if (cc.a > 0.01 && (best > 1e8 || cc.a > 0.5)) { bodyC = pow(cc.rgb / cc.a, vec3(2.2)) * vec3(1.15, 1.2, 1.3); bodyK = 0.92 * cc.a; }
+    }
     // metal's Fresnel: mercury reflects about three quarters of the light head-on, a touch cool, and all of it at the
     // grazing edge, so the rim brightens toward what it reflects. Only the last sliver of the silhouette is inked.
     float ndv = max(dot(n, v), 0.0), graze = 1.0 - ndv;
@@ -3548,6 +3560,8 @@ declareProgram(INK_VS, INK_FS, null, { scenes: FIGURE_SCENES });
 // skipped, and the room compiles them as it always did. Resolves true once they've linked.
 const WARM_POLL_MS = 2000, WARM_GIVE_UP_MS = 10 * 60 * 1000;
 let warming = null;
+// the chrome mirror's cube (uChromeCube): a unit no other GLASS layer binds (gl/interiors.js, solids.js, actors.js list theirs)
+export const CHROME_CUBE_UNIT = 17;
 const NO_CAP = new Float32Array([0, 0, 0, 0]);   // no capsule in a chrome figure's reflection
 export function warmFigure() {
   return (warming ??= new Promise((done) => {
@@ -3716,6 +3730,17 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   }
   const keyOf = (r) => r.key;
 
+  // an empty cube for uChromeCube when no mirror pass has one (gl/interiors.js chromePass)
+  let empty = null;
+  const noCube = () => {
+    if (empty && gl.isTexture(empty)) return empty;
+    empty = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, empty);
+    for (let i = 0; i < 6; i++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return empty;
+  };
   // the face atlas, with a one-texel stand-in (plain skin) until it has loaded
   const atlas = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, atlas);
@@ -3982,10 +4007,14 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform2f(LIT.u('uArmK'), r.outline && r.armK ? r.armK[0] : 1, r.outline && r.armK ? r.armK[1] : 1);
         { const M = r.chrome; gl.uniform1f(LIT.u('uChrome'), M ? 1 : 0);
           if (M) { gl.uniform4fv(LIT.u('uChromeYou'), M.you || NO_CAP); gl.uniform4fv(LIT.u('uChromeObj'), M.obj || NO_CAP); gl.uniform2f(LIT.u('uChromeH'), M.youH || 1.75, M.objH || 2); gl.uniform3fv(LIT.u('uChromeYouC'), M.youC || [0.12, 0.14, 0.18]); gl.uniform1f(LIT.u('uChromeDark'), M.dark || 0); gl.uniform1f(LIT.u('uChromeT'), M.t || 0);
-            const Bd = M.body; gl.uniform1f(LIT.u('uChromeSegN'), Bd ? Bd.n : 0);
+            const Bd = M.cube ? null : M.body; gl.uniform1f(LIT.u('uChromeSegN'), Bd ? Bd.n : 0);
             if (Bd?.n) { gl.uniform4fv(LIT.u('uChromeSegA'), Bd.A); gl.uniform4fv(LIT.u('uChromeSegB'), Bd.B); gl.uniform3fv(LIT.u('uChromeSegC'), Bd.C); }
             const X = M.box; gl.uniform3f(LIT.u('uChromeBoxS'), X ? X.w : 0, X ? X.d : 0, X ? 1 : 0);
-            if (X) { gl.uniform4f(LIT.u('uChromeBox0'), X.o[0], X.o[1], X.floor, X.h); gl.uniform4f(LIT.u('uChromeBoxA'), X.u[0], X.u[1], X.v[0], X.v[1]); } } }
+            if (X) { gl.uniform4f(LIT.u('uChromeBox0'), X.o[0], X.o[1], X.floor, X.h); gl.uniform4f(LIT.u('uChromeBoxA'), X.u[0], X.u[1], X.v[0], X.v[1]); } }
+          // the cube on its own unit, or an empty one: never the cube being drawn into (a feedback loop)
+          const Q = M && M.cube;
+          gl.activeTexture(gl.TEXTURE0 + CHROME_CUBE_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, Q ? Q.tex : noCube()); gl.uniform1i(LIT.u('uChromeCube'), CHROME_CUBE_UNIT);
+          gl.uniform4f(LIT.u('uChromeCubeP'), Q ? Q.p[0] : 0, Q ? Q.p[1] : 0, Q ? Q.p[2] : 0, Q ? 1 : 0); gl.activeTexture(gl.TEXTURE0); }
         // an eye stalk's lenses and how far the figure has come to life (gl/room-people.js stalkBones)
         gl.uniform1f(LIT.u('uWake'), r.wake ?? 1);
         if (r.lens?.g) { gl.uniform1fv(LIT.u('uLensG'), r.lens.g); gl.uniform1fv(LIT.u('uLensP'), r.lens.p); }

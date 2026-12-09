@@ -1452,7 +1452,7 @@ async function beginArrival(player) {
 // THE ATTENDANT'S FIRST WORDS, on the visual rung (beginArrival): three lines said to you as his examination ends,
 // then the client is told the shot may let go (`inbetween_greeted`) and the computer is lit. The lines are drafts for
 // David's review (docs/proposals/the-inbetween.md, his voice: warm, a little dry). Claimed in memory, once.
-const GREET_FALLBACK_MS = 80000;   // (the client asks at about 56 s: cine-cam.js ARRIVAL_GREET)
+const GREET_FALLBACK_MS = 80000;   // from the start of the spawn (the client asks at about 56 s: cine-cam.js ARRIVAL_GREET)
 const GREET_LINES = [
   // one line, so the pitch runs on through it: surprised (client/shared/delivery.js), the Ah drawn out ("Ahhh" is a
   // long AA) and rising into the comma. As separate lines each started its contour over, the Ah fell at its own
@@ -1489,26 +1489,29 @@ function attendantGreet(player) {
     setBeacons(p, [B_TERMINAL]);
   }, GREET_DONE_MS);
 }
-// The fallback never greets a player still on the cold open's gate (the RESIDENT REINSTATEMENT card): the client
-// says `attendantgreet hold` when the gate goes up and `attendantgreet go` when it's left, and `go` arms it afresh.
-function armGreetFallback(player) {
+// The fallback greeting runs GREET_FALLBACK_MS from the moment the player starts spawning into the In Between: the
+// client sends `attendantgreet start` when the intro film finishes (intro-cinematic.js finish), or on the void's
+// first frame when there was no film (freelook-view.js 'void:arrive'), and that re-arms it from then. Before that it only stands armed from beginArrival with a long backstop (GREET_BACKSTOP_MS), so a
+// cold open or a long build can't have him talking before you're there. A bare `attendantgreet` is the client's own
+// cue, when his print is done, and greets at once.
+const GREET_BACKSTOP_MS = 240000;
+function armGreetFallback(player, ms = GREET_BACKSTOP_MS) {
   const p = getLivePlayer(player.id) || player;
   if (p._greetFallback) clearTimeout(p._greetFallback);
   p._greetFallback = introLater(p.id, () => {
     const q = getLivePlayer(p.id) || p;
     q._greetFallback = null;
-    if (!q._introGated) attendantGreet(q);
-  }, GREET_FALLBACK_MS);
+    if (!q._prologueGreeted && templateOf(q.current_zone) === Z_INBETWEEN) attendantGreet(q);
+  }, ms);
 }
 async function cmdAttendantGreet(args, _raw, player) {
   const p = getLivePlayer(player.id) || player;
-  const a = String(args || '').trim().toLowerCase();
-  if (a === 'hold') { p._introGated = true; return null; }
-  if (a === 'go') {
-    p._introGated = false;
-    if (!p._prologueGreeted && templateOf(p.current_zone) === Z_INBETWEEN) armGreetFallback(p);
+  const a = String(args || '').trim().toLowerCase().split(/\s+/)[0] || '';
+  if (a === 'start') {   // the first start wins: a later one (the void's frame after the intro) mustn't push it back
+    if (!p._greetStarted && !p._prologueGreeted && templateOf(p.current_zone) === Z_INBETWEEN) { p._greetStarted = Date.now(); armGreetFallback(p, GREET_FALLBACK_MS); }
     return null;
   }
+  if (a) return null;   // (old clients' hold/go: ignored)
   attendantGreet(p);
   return null;
 }

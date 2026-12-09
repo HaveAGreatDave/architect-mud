@@ -34,6 +34,9 @@ Staff controls in the game, in the Tablet Admin app and the `sysop` verb ([plugi
 ## The Coliseum roof ✅
 *Built:* `sysop roof [open|shut|auto]` and the Roof tab. The Hughson Coliseum's roof follows today's forecast; open or shut moves it now (the shells take about five minutes) and holds it until the forecast day turns over, and auto hands it back sooner. It calls `setVenueRoof` in the broadcast plugin ([hughson-coliseum.md](proposals/hughson-coliseum.md)). The call is RAM-only, so a restart returns the roof to the forecast.
 
+## The holidays ✅
+*Built:* `sysop festive [on|off]` and the Festive tab. Dresses the city for the holidays: strings of coloured bulbs swagged across every street from the lamps, swags along about one building front in three, a lit tree on the park tile flagged `festive_tree` (Fisherman's Green) and snowmen on two park tiles in three. It's the `festive` world flag, so it survives a restart; the server sends `{ type: 'festive', on }` to everyone when it changes and to each player at login, and GLASS draws the rest (`client/shared/festive.js`, windshield.js `drawFestoons` and the festive pass in `parkGeom`).
+
 ## NPC looks ✅
 *Built:* `restyle <npc>`, `sysop look …` and the NPCs tab. An editor for an NPC's settled close-up look, `flags.figure` ([flags-keys.md](flags-keys.md)), in the In Between podium's Brand New You screen: BODY, FACE, HAIR and CLOTHES tabs, a line for each setting with ◀ ▶ to step it, swatches (tap one for any colour), and the NPC beside it as they'll be drawn, shot by the Archideck's studio camera (`archiPhoto` in `card-photo.js`) off their own id. PRINT saves.
 

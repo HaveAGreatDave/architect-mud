@@ -1688,6 +1688,11 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   const rainDrops = opts.glRain3d > 0.01 && g.view.drawRain && !SUB && !PLACE
     ? g.view.drawRain(cam, cssH, { rate: Math.min(1, opts.glRain3d), now: tNow, col: [0.032 + 0.013 * nightK, 0.035 + 0.019 * nightK, 0.04 + 0.032 * nightK] })
     : 0;
+  // The snow in the air (gl/snow.js), lit the colour the snow on the ground is this frame. None under a roof.
+  const sc3 = opts.snowCol || [0.82, 0.85, 0.9];
+  const snowFlakes = opts.glSnow3d > 0.01 && g.view.drawSnow && !SUB && !PLACE
+    ? g.view.drawSnow(cam, cssH, { rate: Math.min(1, opts.glSnow3d), now: tNow, col: [sc3[0] * 0.95, sc3[1] * 0.95, sc3[2] * 0.97], wind: opts.snowWind || [0, 0] })
+    : 0;
   // The fog in the air, lit by the street (gl/fog-vol.js, RENDER_TUNE.glVolFog, off by default): as thick as the street
   // haze and the rain make it, with a floor so a clear night still has a little, and the sky's light in it dimming toward
   // night so the lamps and the neon carry it then. Over everything drawn so far; the cabin comes after.
@@ -1721,7 +1726,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // `shadowSize`, `wet`, `hdr` and `mirror` are reported because each can be zero or absent for
   // several reasons that all draw a correct picture; the number says which.
   // `mass` only for a harness that sets globalThis.__massDebug (massKeep's check).
-  return { interior, faces: g.faces || 0, massDrawn: g.view.massDrawn ? g.view.massDrawn() : null, builds, mass: globalThis.__massDebug && g.view.massDebug ? g.view.massDebug() : undefined, lights, lit: lightList || [], taa: taaDone ? (g.taaN % TAA_TUNE.samples) + 1 : 0, lightGrid: g.view.groundGrid ? g.view.groundGrid() : null, wallGrid: g.view.wallGrid ? g.view.wallGrid() : null, curtains, decals, decalBinds, strokes, scatter, solids, film, hazeFade, ship: (opts.ship || []).length, bay: (opts.bay || []).length, fauna: (opts.fauna || []).length, actors, trees: g.view.treeCount ? g.view.treeCount() : 0, bbTex: g.view.billboardTextures ? g.view.billboardTextures() : 0, ground, floor, fishShadows: fish, wet: opts.glWet || 0, rain: rainDrops, fogVol, snow: opts.glSnow || 0, tracks: opts.tracks ? opts.tracks.n : 0, mirror: reflTex ? mirrorGain : 0, mirrorKept: mirrorStill, mirrorPeak: mirrorProbe, shadowSize: g.view.shadowSize || 0, propShadow: g.view.propShadow || null, lampShadow: g.view.lampShadow || null, hdr: graded, canvas: g.canvas,
+  return { interior, faces: g.faces || 0, massDrawn: g.view.massDrawn ? g.view.massDrawn() : null, builds, mass: globalThis.__massDebug && g.view.massDebug ? g.view.massDebug() : undefined, lights, lit: lightList || [], taa: taaDone ? (g.taaN % TAA_TUNE.samples) + 1 : 0, lightGrid: g.view.groundGrid ? g.view.groundGrid() : null, wallGrid: g.view.wallGrid ? g.view.wallGrid() : null, curtains, decals, decalBinds, strokes, scatter, solids, film, hazeFade, ship: (opts.ship || []).length, bay: (opts.bay || []).length, fauna: (opts.fauna || []).length, actors, trees: g.view.treeCount ? g.view.treeCount() : 0, bbTex: g.view.billboardTextures ? g.view.billboardTextures() : 0, ground, floor, fishShadows: fish, wet: opts.glWet || 0, rain: rainDrops, flakes: snowFlakes, fogVol, snow: opts.glSnow || 0, tracks: opts.tracks ? opts.tracks.n : 0, mirror: reflTex ? mirrorGain : 0, mirrorKept: mirrorStill, mirrorPeak: mirrorProbe, shadowSize: g.view.shadowSize || 0, propShadow: g.view.propShadow || null, lampShadow: g.view.lampShadow || null, hdr: graded, canvas: g.canvas,
     // Handed over only with the city's depth in the float target: the cloud deck goes back for it (blitOf).
     blit: graded && g.view.hdrLive() ? blitOf(g) : null };
 }
