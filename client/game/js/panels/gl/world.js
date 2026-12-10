@@ -1510,6 +1510,8 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     lights: lightList, lightWrap: LIGHT_TUNE.wrap, lightFocus: LIGHT_TUNE.focus,
     // The cel look for the cloth, and the vehicles (gl/cloth.js, solids.js).
     toon: opts.glToon || 0, toonBands: opts.glToonBands,
+    // snow gathering on the park trees' up-facing leaves and boughs (gl/park-trees.js), on the billboards' depth
+    treeSnow: opts.snowBB > 0 ? { depth: opts.snowBB, col: opts.snowCol || [0.82, 0.85, 0.9] } : null,
     // the street kit's puddles mirror the street's reflection buffer, as the ground's do (gl/solids.js uKitRefl):
     // only here, in the main pass, since the mirror pass draws the solids into that buffer
     kitRefl: reflTex && mirrorGain > 0 ? { tex: reflTex, gain: mirrorGain / 32, w: g.canvas ? g.canvas.width : 1, h: g.canvas ? g.canvas.height : 1, rain: opts.glRain > 0 ? opts.glRain : 0, time: tNow } : null,
@@ -1590,6 +1592,9 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
     snow: opts.glSnow > 0 ? opts.glSnow : 0,
     // ⚠ Snow colour carries the night (see 'uSnowCol' in ground.js).
     snowCol: opts.snowCol || null,
+    // The sun and moon, for a boot print's relief (printLight in ground.js): the floor's own.
+    sunDir: opts.floor ? opts.floor.sunDir : null, sunElev: opts.floor ? opts.floor.sunElev : 0,
+    moonDir: opts.floor ? opts.floor.moonDir : null, moonElev: opts.floor ? opts.floor.moonElev : 0,
     pudRoad: opts.glPudRoad,
     tracks: opts.tracks || null,
     lids: opts.lids || null,

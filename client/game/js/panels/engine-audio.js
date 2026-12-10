@@ -130,11 +130,12 @@ const voiceOf = (cls) => FE_VOICE[voiceCls(cls)] || FE_VOICE.prop;
 // FLYBY_LOUD is how loud each class is, as the distance in tiles at which it's at full level
 // (`ref`) and the distance past which it isn't worth a voice (`hear`). A heavy is heard right
 // across a district; an ultralight barely over the next roof.
-const FLYBY_CLASS = { grasshopper: 'ultralight', drake: 'prop', jet: 'heavy', hedgehog: 'wolverine' };
+const FLYBY_CLASS = { grasshopper: 'ultralight', drake: 'prop', jet: 'heavy' };
 export const FLYBY_LOUD = {
   ultralight: { ref: 1.0, hear: 22 }, wreck: { ref: 1.8, hear: 30 }, prop: { ref: 2.2, hear: 36 },
   locust: { ref: 2.6, hear: 40 }, divebomber: { ref: 3.2, hear: 48 }, heli: { ref: 5.0, hear: 70 },
   merlin: { ref: 3.0, hear: 50 }, hornet: { ref: 2.4, hear: 40 }, wolverine: { ref: 3.4, hear: 56 }, wraith: { ref: 2.8, hear: 46 },
+  hedgehog: { ref: 2.2, hear: 40 },
   // a heavy at cruise is 10 km up and still a faint rumble, so it's heard a very long way
   gunship: { ref: 5.0, hear: 120 }, heavy: { ref: 6.5, hear: 700 },
 };
@@ -142,6 +143,7 @@ export const FLYBY_LOUD = {
 export const FLYBY_FAR_REFS = 25;
 export const flybyClass = (cls) => {
   const c = FLYBY_CLASS[cls] || cls;
+  if (c === 'hedgehog') return c;
   return c === 'heli' || FE_VOICE[c] && c !== 'truck' ? c : null;
 };
 export function flybyCue(cls, { muffled = false } = {}) {
@@ -158,6 +160,19 @@ export function flybyCue(cls, { muffled = false } = {}) {
         { waveform: P.wave, freq: P.power[1], filter: { type: 'lowpass', freq: 700, q: 1 }, tremolo: { rate: 46, depth: 0.5 }, adsr: A, gain: 0.03 },
         { waveform: 'sine', freq: 1850, adsr: A, gain: 0.01 },
       ]),
+    ];
+  }
+  if (c === 'hedgehog') {
+    // The Hedgehog going over: two ducted fans, not four, smaller and spun harder, so the blade
+    // tone sits well above the cars' and the pair beat fast against each other; a raw Brakk motor
+    // snarl under it, chopped by a pulse the cars don't have, and a thinner roar.
+    const bpf = 520;
+    return [
+      { waveform: 'sawtooth', freq: bpf, filter: { type: 'bandpass', freq: bpf * 1.3, q: muffled ? 1.5 : 3.5 }, adsr: A, gain: muffled ? 0.035 : 0.06 },
+      { waveform: 'sawtooth', freq: bpf * 1.017, filter: { type: 'bandpass', freq: bpf * 1.3, q: muffled ? 1.5 : 3.5 }, adsr: A, gain: muffled ? 0.03 : 0.05 },
+      { waveform: 'sawtooth', freq: 74, filter: { type: 'lowpass', freq: muffled ? 300 : 620, q: 1.4 }, tremolo: { rate: 17, depth: 0.45 }, adsr: A, gain: 0.07 },
+      { waveform: 'noise', noiseMix: 1, noise: 'pink', filter: { type: 'bandpass', freq: muffled ? 700 : 1800, q: 1 }, adsr: A, gain: 0.05 },
+      ...(muffled ? [] : [{ waveform: 'sine', freq: 3400, vibrato: { rate: 9, depth: 14 }, adsr: A, gain: 0.01 }]),
     ];
   }
   if (FE_VOICE[c]?.fan) {

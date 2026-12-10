@@ -14,6 +14,7 @@
 import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, dancersWay, pathAt, pathLength, openingInside } from '../../../shared/room-layout.js';
 import { token } from '../../../shared/person-token.js';
 import { playerFigure } from '../../../shared/player-figure.js';
+import { figureWorn } from '../../../shared/paper-doll.js';
 
 // layout -> { spots: Map id -> { at, yaw }, lines: [{ spots, ids }] }, held while they're in the room
 const spotsOf = new WeakMap();
@@ -189,7 +190,7 @@ export function roomPeopleRecords(room, people, you = null, walks = null, now = 
     const g0 = (L.baseAt || L.groundAt) ? (L.baseAt || L.groundAt)(q.at[0], q.at[1]) || 0 : 0;
     const W = L.world(q.at[0], q.at[1], g0 + (q.lift || 0)), P = roomPt(room.M, W);
     const Q = roomPt(room.M, [W[0] + Math.sin(q.yaw), W[1], W[2] + Math.cos(q.yaw)]);
-    const p = q.p, g = p.figure || (p.look ? playerFigure(p.look) : null);
+    const p = q.p, g = figOf(p) || null;
     const t = token(p.id);
     out.push({ t, x: room.gx + P[0], y: room.gy + P[1], z: P[2], hd: Math.atan2(Q[1] - P[1], Q[0] - P[0]), clip: q.walk ? 'walk' : clipOf(q), ...(q.walk ? { gd: q.gone * Math.abs(room.M[6] || 1) } : {}), ph: (parseInt(t, 36) % 1000) / 1000, s: p.sex === 'female' ? 1 : 0, ...(g ? { g } : {}) });
   }
@@ -204,7 +205,7 @@ export function lyingBodies(L, people, you = null) {
   return placePeople(L, people, you).filter((q) => q.pose === 'lie' && q.seat).map((q) => {
     const p = q.p, s = q.seat;
     return { id: p.id, seat: s, at: q.at, yaw: q.yaw, pose: 'lie', head: s.head, top: s.top, sculpt: true, sex: p.sex,
-      figure: p.figure || (p.look ? playerFigure(p.look) : undefined), wear: p.wear, feel: p.feel,
+      figure: figOf(p), wear: p.wear, feel: p.feel,
       rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood, ...(p.clip ? { clip: p.clip } : {}), ...(p.bar ? { bar: p.bar } : {}) };
   });
 }
@@ -249,9 +250,15 @@ if (typeof window !== 'undefined') window.__roomFigures = (on = !ROOM_FIGURES.on
 const figs = new Map();
 function figOf(p) {
   if (p.figure || !p.look) return p.figure;
-  const k = JSON.stringify(p.look);
+  // in what they have on (the server's 'worn', rebuilt on every wear and remove), as your own Pack dresses you
+  const worn = Array.isArray(p.worn) ? p.worn : null, k = JSON.stringify(p.look) + '|' + (worn ? JSON.stringify(worn) : '') + '|' + p.sex;
   let f = figs.get(k);
-  if (!f) { if (figs.size > 64) figs.clear(); f = playerFigure(p.look); figs.set(k, f); }
+  if (!f) {
+    if (figs.size > 64) figs.clear();
+    f = playerFigure(p.look) || {};
+    if (worn) f = { ...f, ...figureWorn(worn, { sex: p.sex === 'female' ? 'female' : 'male', skin: f.skin || null }) };
+    figs.set(k, f);
+  }
   return f;
 }
 // `walks` and `routes` as roomPeopleRecords takes them; a walker's `walked` is how far they've come, for their step.

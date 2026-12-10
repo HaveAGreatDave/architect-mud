@@ -1,18 +1,18 @@
 {
   "ambient_events": [
-    "Somebody comes out, checks both ways along the street, and goes back in.",
-    "The door buzzer goes off for a long five seconds and nobody answers it.",
+    "Somebody comes out, checks both ways along the lane, and goes back in.",
+    "The intercom buzzes for a long five seconds and nobody answers it.",
     "A window on the first floor opens, a cigarette is smoked entirely, and the window closes."
   ],
   "ambient_theme": "urban",
   "bg_color": "#2d2822",
-  "description": "A rooming house in a converted terrace, three doorways knocked into one and a hand-painted board over the middle of them reading REST ASSURED: NIGHTLY, WEEKLY, MONTHLY, with the monthly rate painted out and redone twice. Four storeys of soot-black brick, the sills worn soft and the pointing gone in places, but the walls are thick and the floors don't give. A card in the glass says NO SMOKING IN BEDS above a second card, older, saying NO SMOKING IN BEDS PLEASE.",
+  "description": "Four storeys of soot-black stock brick on Lever Lane, square as a box and about as decorated: the same sash window floor after floor, a stone band at every floor, and TUNSTALL BUILDINGS cut in a tablet over the door. The door is a steel pair with a hololock on it, and the intercom beside it has a strip of names behind its plastic with half of them crossed out. Two wheelie bins are chained to a ring in the wall, and a card on the intercom says FLATS TO LET, NO DEPOSIT, NO PETS.",
   "exits": {
     "east": "zone_district_917_904",
     "west": "zone_restassured_hall"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "district": "yards",
     "entrance": "east",
@@ -26,7 +26,7 @@
   "grid_z": 0,
   "id": "zone_district_900_905",
   "map_id": "map_world",
-  "marker": "RA",
-  "name": "Rest Assured",
+  "marker": "TB",
+  "name": "Tunstall Buildings",
   "parent_zone": null
 }

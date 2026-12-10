@@ -78,9 +78,11 @@ import { AUTHORED_MODELS } from '../../../shared/building-models.js';   // gener
 import { JOLENE_GOLD, JOLENE_BLUE, JOLENE_PINK } from '../../../shared/neon-art.js';   // the Jolene's sign, traced off the owner's artwork
 import { NEON_SIGNS } from '../../../shared/neon-signs.js';   // hand-bent signs with flashers (The Cherry Pit's)
 import { makeLimbRag, stepLimbRag, ragSkin, ragRise, ragPelvis, ragTorso } from './street-ragdoll.js';
-import { actorOutfit, actorStrideM, actorBakeStep, actorBakeReady, ACTOR_CLIPS, ACTOR_WALKS, ACTOR_ROOM_CLIPS, WIRE_DUR } from './actor3d.js';
+import { fightGuard, fightAttack } from './fight-clips.js';
+import { actorOutfit, actorStrideM, actorBakeStep, actorBakeReady, ACTOR_CLIPS, ACTOR_WALKS, ACTOR_ROOM_CLIPS, WIRE_DUR, LEAN as ACTOR_LEAN } from './actor3d.js';
 import { sparkCue } from '../../../shared/electric-sfx.js';
 import { streetLook } from './gl/room-people.js';
+import { growFir, bendAt, FIR_H } from './gl/tree-kit.js';   // the holiday fir's boughs, to hang its bulbs on
 import { boxHidden, occAnswer } from './gl/occ-readback.js';   // the GPU's occlusion answer (foot-occlusion.md)
 import { smoothMetalSet, flatMetalCode } from './gl/solids.js';   // a kept mark's metals, smoothed once (markMetalKeep)
 import { headLevelFor } from './actor-head.js';
@@ -378,13 +380,15 @@ export const RENDER_TUNE = {
   perfDS: 1,          // 1 = under sustained frame-load, bump the Mode-7 floor's per-pixel downscale (DS) up to +4 on top of `pixel`, quartering the ground-raster texel count. The floor is a fixed-cost software raster the canvas dynamic-res dial can't touch, so this is the one lever that sheds its load. 0 = fixed `pixel` DS always.
   pace30: 0,          // 0 = never halve (default since 2026-09-25: an uneven 40-55 beats a locked 30). 1 = once the governor is at its floor and frames still miss vsync, paint every second refresh for an even 30 fps instead of an uneven 30-60 (see paintWindshield). 0 = never halve.
   glassLite: 0,       // 1 = GLASS Lite: under GLASS 2, a building the bake holds (client/game/assets/lite/, gl/lite.js) draws its mesh, signs, lights and masts from the bake instead of running its arm, and the occluder, the people and the birds are skipped. On in PHONE_TIER. See glass-notes.md, GLASS Lite
+  liteWait: 2000,    // GLASS Lite: how long (ms) a building waits for its bake chunk to arrive before its arm runs instead. While it waits it isn't drawn, so the first paints of a cold page or a teleport skip the mesh capture the chunk would throw away (gl/lite.js litePending). 0 = run the arm at once, as before.
   liteNear: 6,        // on GLASS 2 Full (glassLite 0): a building further than this many tiles from the window's centre (the larger of the x and y distance) is drawn from the GLASS Lite bake, as Lite draws every one; nearer, its arm runs. Far off, the bake looks the same and costs a fraction. 0 = arms everywhere, as Full was. Only buildings: the people, birds and occluder stay Full's.
   liteLod: 8,         // a baked building further than this many tiles from the window's centre (the larger of the x and y distance) drops its faces under LITE_LOD_AREA (gl/lite.js): trim, frames and sills, about 40% of the triangles and under 1% of the surface. 0 = every face at every range, as before. See glass-modern.md item 9.
   // THE PARK TREES (docs/proposals/park-trees.md): 1 draws a park tile's trees grown leaf by leaf and bent by the
   // wind (gl/park-trees.js) within heroTreeFar tiles of the eye, the full tree within heroTreeNear and a coarser
   // one past it; past heroTreeFar, and at 0, they are parkGeom's clump trees as before. 0 on PHONE_TIER.
-  heroTrees: 1, heroTreeNear: 3, heroTreeFar: 6,
+  heroTrees: 1, heroTreeNear: 3, heroTreeFar: 14,
   liteLife: 1,        // 1 = under GLASS Lite, still draw the street people, the npc doors, the geese and the hounds (they are not building arms, so the bake does not replace them). 0 on PHONE_TIER, where they cost too much CPU.
+  resGpu: 1,          // 1 = a frame whose world pass is mostly GPU time (gl/install.js's timer) isn't counted CPU-bound, so the dial may go to its floor; 0 = as before
   resCpu: 1,          // 1 = the resolution dial holds native resolution while the paint's own CPU time is most of the frame interval (fewer pixels buy nothing then); 0 = it drops on the interval alone
   govern: 1,          // 1 = the scene governor pulls the draw distance and the LOD/deco/glow/shadow rings in under load to hold 60 fps instead of dropping to 30 (see governScene). 0 = fixed distances, the renderer as it shipped.
   // How finely a textured wall or roof is split so its perspective stays honest. A 2-D canvas can
@@ -858,6 +862,8 @@ export const RENDER_TUNE = {
   aperturePortal: 1, // inside, another room's panes count only through a doorway of the room you're in (apertureFrame); 0 = all count
   aperture: 1,       // inside a building under its roof, a tile none of the rooms' windows or street doors look onto skips its street lamps, signals, kit, people and Lite signs (apertureFrame); 0 = off
   apertureArms: 1,   // and, with `aperture` on, a building such a tile holds runs no arm (apertureArmHidden); its GL mass still stands. 0 = off
+  gpuOccStreet: 0,  // with gpuOcc, the readback runs only inside a building under its roof (gpuOccLevel): on the open street its stall costs more than it skips (sixty-fps.md, 2026-12-09). 1 = on the street and in the cab too, as before
+  gpuOccTurn: 1,    // with gpuOcc 2, an answer holds however far the eye has turned or tilted since it was made (only its position counts), and a box reaching past the answer's screen edge is visible (boxHidden strict). 0 = the old limit, about 2° (GPU_TURN)
   gpuOccArms: 1,     // with gpuOcc 2, a live building or mark the GPU's depth hides runs no arm (gpuArmHidden); its GL mass still stands. 0 = off
   gpuOcc: 2,         // on since 2026-11-24. 0 = off, as before. 1 = the mass's depth is reduced and read back a frame or two late (gl/occ-readback.js, foot-occlusion.md phase 1), and the profiler counts what it would hide. 2 also skips what it hides: a Lite tile's signs, lights and masts (gpuHidden, phase 2), and street lamps, signals, the street kit and people (phase 3). gpuOccKit 0 leaves the kit out; it's culled only on foot anyway (GPU_KIT_EH) Needs glSsao or glInk on, whose depth prepass it reads
   govWindowGL: 0,    // 1 = the frame governor shrinks the map window on the GL path too, as shipped. 0 keeps it: past the shrunken window the city was the flat skyline.     // 1 = hoodoo spire faces go to the solids layer (world polygons, vertex colour). 0 = one flat-colour DECAL per face, as shipped: a texture keyed on a distance-fogged colour, so every face minted one per frame (~12 ms of CPU over Halcyon).
@@ -911,6 +917,7 @@ export const RENDER_TUNE = {
   // vertices rise onto it, and a seat on the ground (a truck, a walker) has its eye lifted by the
   // ground under it, so the camera rides the hills. 0 is the flat floor exactly. Regions are 0.
   groundZ: 1,
+  groundZFlat: 1,   // the floor starts its march where the relief stops being 0 round the eye (groundFlatRadius): same picture, 1.76 to 0.90 ms of floor on the street at 1600x900 (2026-12-09). 0 = march from the eye
   // How much the relief's height is stood up by for the eye (groundZ only): the bake's slopes are
   // a few per cent, which a driver can't see. The hillshade keeps the bake's own height.
   groundZScale: 3,
@@ -1946,6 +1953,10 @@ export const RENDER_TUNE = {
   glLampShadow: 1,
   // Redraw the lamps' maps one frame in N and reuse them in between (gl/world.js lampReuse). 1 = every frame.
   glLampEvery: 2,
+  // The street on foot painted on its own thread (glass/foot-host.js, docs/proposals/glass-worker.md). On by default since
+  // 2026-12-09: on Marrow the page went from 13 fps to 55 and input from 76 ms to 11. Phones, a browser without WebGL2
+  // in a worker, rooms and the special cameras still paint on the page. 0 = always the page.
+  footWorker: 1,
   // ⚠ THE MOON CASTS ONE TOO — AND IT IS OFF, BECAUSE A SHADOW IS THE ABSENCE OF LIGHT AND THERE
   // IS NO LIGHT ON THE GROUND AT NIGHT TO TAKE AWAY. `sunShadowFor` gated the shadow pass hard on
   // the sun being up, and the world half of that is wrong: a full moon high in a clear sky throws
@@ -4184,6 +4195,11 @@ export function freeCamState() { return { ...FREE }; }
 // once the paint has fit comfortably inside one vsync for three seconds. The governor then probes
 // its detail back up from there, as it always does.
 const PACE = new Map();
+// The world pass's GPU time per view, a running average in ms, set by gl/install.js from a timer query read a few
+// frames late (glGpuFrame). Read by the resolution dial, to tell a GPU-bound frame from a CPU-bound one.
+const GPU_FRAME_MS = new Map();
+export function glGpuFrame(id, ms) { if (ms == null) GPU_FRAME_MS.delete(id); else GPU_FRAME_MS.set(id, ms); }
+export const glGpuFrameMs = (id) => GPU_FRAME_MS.get(id);   // for a bench or the console
 const PACE_ENTER_MS = 1000, PACE_EXIT_MS = 3000, PACE_MAX_STEP = 4;
 let GOV_LAST = null;   // the governor state of the view painted last — set by governScene
 // ── INSIDE, THE CITY FROM THE WORKER'S FACES (sixty-fps.md, "The cached outlook", step 2) ──────────────────────────
@@ -4415,7 +4431,13 @@ function paintWindshieldFrame(id, view) {
   // and the dial at its floor bought 6% for a visibly softer picture. So when the paint's own CPU time
   // (PACE's `work`) is most of the interval, the dial holds native resolution and only supersampling
   // waits for headroom (RENDER_TUNE.resCpu; 0 drops it on the interval alone, as before).
-  const paceW = PACE.get(id), cpuBound = RENDER_TUNE.resCpu !== 0 && paceW && paceW.work > 0.7 * (st.frameMs || 16);
+  // ⚠ AND WAITING ON THE GPU ISN'T CPU WORK. `work` is the paint's wall time, and a GL call that waits on the GPU
+  // counts in it, so a frame the GPU holds up read as CPU-bound and the dial stopped at 0.8 where fewer pixels were
+  // the cure. When the world pass's own GPU time (gl/install.js, glGpuFrame) is most of the interval, it's GPU-bound
+  // and the dial may go to the floor. No timer (Firefox, a bench timing its passes) leaves it as it was.
+  // RENDER_TUNE.resGpu 0 turns the test off.
+  const gpuMs = GPU_FRAME_MS.get(id), gpuBound = RENDER_TUNE.resGpu !== 0 && gpuMs > 0.7 * (st.frameMs || 16);
+  const paceW = PACE.get(id), cpuBound = RENDER_TUNE.resCpu !== 0 && !gpuBound && paceW && paceW.work > 0.7 * (st.frameMs || 16);
   // The knee is one frame at the target plus a little slack: 17.5 ms at 60, 34.2 at a phone's 30, so a
   // steady 30 on a phone isn't read as load.
   const resKnee = 1000 / clamp(RENDER_TUNE.fpsTarget || 60, 20, 240) + 0.8;
@@ -5548,6 +5570,9 @@ function paintWindshieldFrame(id, view) {
     // falls only under a cell (see precipGate), so the road only gets wet under one. A seat with
     // no field still has only the word to go on.
     const rates = fallRates(wxSample ? null : wx, wxSample ? wxSample.ptype : null, wxSample ? wxSample.precip : 0);
+    // below freezing the snow lies for hours rather than minutes (SNOW_FROZEN_THAW_S); read every
+    // packet, unlike the seed, since it is the air temperature and not a state with a history
+    rates.frozen = Number(v.wxGround?.frozen) || 0;
     stepGround(GROUND, dt, rates);
     // and how hard it's raining this moment, for the rings in the puddles (gl/ground.js uRain): the rate, not the
     // wetness, so the water goes still the moment a shower stops though the road stays wet
@@ -9963,6 +9988,44 @@ let _reliefTex;
 // height to within the tier rounding.
 let _gzTex;
 const wildCliffOff = (x, y) => { const P = reliefShadePlanes(); return !!P && P.wAt(x, y) > 0.5; };
+// How far the ground round (x, y) is flat: the distance to the nearest relief cell above 0, less
+// the bilinear tap's reach. gl/floor.js starts its march there (uGZFlat), because a ray can't meet a
+// hill nearer than that and the plane's own answer is already right. On the street in Coldwater the
+// march was 1.45 ms of the floor's 1.76 at 1600x900 (marrow-foot-game, 2026-12-09), every pixel
+// stepping 40 times over ground that is 0 all the way to the Curtain. Block maxima over 8 cells,
+// worked out once; the answer is kept per camera tile. RENDER_TUNE.groundZFlat 0 marches from the eye.
+const GZ_BLK = 8;
+let _gzBlk = null, _gzFlatKey = null, _gzFlat = 0;
+function groundFlatRadius(x, y) {
+  if (RENDER_TUNE.groundZFlat === 0) return 0;
+  const T = groundHeightTex();
+  if (!T) return 0;
+  const key = (Math.floor(x) << 16) ^ Math.floor(y);
+  if (key === _gzFlatKey) return _gzFlat;
+  if (!_gzBlk) {
+    const bw = Math.ceil(T.w / GZ_BLK), bh = Math.ceil(T.h / GZ_BLK), on = [];
+    const m = new Uint8Array(bw * bh);
+    for (let j = 0; j < T.h; j++) for (let i = 0; i < T.w; i++) {
+      const k = (j * T.w + i) * 2;
+      if (T.data[k] > 1e-4 || T.data[k + 1] > 1e-4) m[((j / GZ_BLK) | 0) * bw + ((i / GZ_BLK) | 0)] = 1;
+    }
+    const cs = T.step * GZ_BLK;
+    for (let q = 0; q < m.length; q++) if (m[q]) {
+      const bx = T.x0 + (q % bw) * cs, by = T.y0 + ((q / bw) | 0) * cs;
+      on.push(bx, by, bx + cs, by + cs);
+    }
+    _gzBlk = on;
+  }
+  let d2 = Infinity;
+  for (let q = 0; q < _gzBlk.length; q += 4) {
+    const dx = Math.max(_gzBlk[q] - x, 0, x - _gzBlk[q + 2]), dy = Math.max(_gzBlk[q + 1] - y, 0, y - _gzBlk[q + 3]);
+    const e = dx * dx + dy * dy;
+    if (e < d2) d2 = e;
+  }
+  _gzFlatKey = key;
+  _gzFlat = Math.min(1e6, Math.max(0, Math.sqrt(d2) - T.step * 1.5 - 1));
+  return _gzFlat;
+}
 export function groundHeightTex() {
   if (_gzTex !== undefined) return _gzTex;
   const P = reliefShadePlanes(), G = reliefGrid();
@@ -11116,7 +11179,7 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
       hor: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hz, hazeMax, nm,
       freq: FREQ, cwarp: cwarpOn ? cwarp : 0, wcx, wcy, seamEB: M7_SEAM_EB,
       holes: _bayHoles.length ? _bayHoles.slice() : null,   // a lift well, open (BAY_LIFT)
-      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 40, gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
+      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 40, gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
       wear: TUNE.glWear ?? 1, grain: TUNE.glGrain ?? 1,
       roadSegs: nRoadSeg ? _roadSegBuf.subarray(0, nRoadSeg * 4) : null, roadW: roadHalfW, roadCol: roadRGB,
       // The N64 fog band is the BUILDING pass's own, shared here so the ground and the skyline
@@ -13127,6 +13190,42 @@ export function overheadAt(wx, wy, cell, px, py, eyeZ) {
     over = true;
   }
   return over;
+}
+
+// IS THERE A WALL HERE, FROM THE GROUND UP TO `zHi`? Something to lean on. modelTopZAt says how high the mass over a
+// point goes, and an upper floor or a balcony jutting over an open ground floor passes that, so people leant on the air
+// under it. This asks the segments over the point for an unbroken run of mass from the ground to `zHi` (world-z; 0.09 is
+// a head high). A gap under WALL_GAP between two boxes (a plinth under a wall) doesn't break it.
+const WALL_GAP = 0.004;
+export function modelWallAt(wx, wy, cell, px, py, zHi) {
+  if (!cell || buildingHeightZ(wx, wy, cell) <= 0) return false;
+  const m = isBay(cell) ? null : modelFor(cell);
+  // a bay's shed and an archetype square are solid to the ground, so their top answers it
+  if (!m) return modelTopAt(wx, wy, cell, px, py, false) >= zHi;
+  const seed = (wx + 512) * 73 + (wy + 512) * 149;
+  const segs = shapeForModel(m, seed), h = floorHeight(cell, seed);
+  if (!(h > 0)) return false;
+  if (!segs || !segs.length) return modelTopAt(wx, wy, cell, px, py, false) >= zHi;
+  const fh = (BUILDING_FOOT + frac(seed + 2) * 0.06) * (RENDER_TUNE.bldgFoot || 1);
+  const E = faceVec(cell.ent), th = Math.atan2(-E[0], E[1]), ct = Math.cos(th), st = Math.sin(th);
+  const ox = px - wx, oy = py - wy;
+  const lx = ox * ct + oy * st, ly = -ox * st + oy * ct;
+  const V = (q) => q[0] * fh + q[1] * h + q[2];
+  const spans = [];
+  const take = (list, x, y) => { for (const s of list) { const z0 = V(s.z0); if (z0 < zHi && segContains(s, x, y, V)) spans.push([z0, V(s.z1)]); } };
+  take(segs, lx, ly);
+  // a quarter of a building on several tiles reaches over the tile line, as in modelTopAt
+  if (m.group && Array.isArray(m.q)) {
+    for (const r of groupRows(m.group)) {
+      if (r === m || !Array.isArray(r.q)) continue;
+      const gs = shapeForModel(r, seed);
+      if (gs) take(gs, lx - m.q[0] + r.q[0], ly - m.q[1] + r.q[1]);
+    }
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  let reach = 0;
+  for (const [z0, z1] of spans) { if (z0 > reach + WALL_GAP) break; reach = Math.max(reach, z1); if (reach >= zHi) return true; }
+  return false;
 }
 
 // WHAT A BUILDING'S FACE IS PAINTED, ON ONE SIDE AT ONE HEIGHT. The same captured segments again, walked out from
@@ -19173,7 +19272,8 @@ function trackFeed(v, now) {
 // ── FOOTPRINTS ──────────────────────────────────────────────────────────────────────────────
 // Your own boots in the snow, on foot (`v.walker`, the freelook's feet in world tiles). Each print
 // is one stamp, left and right of the line you walked, packed into the wheel tracks' array after
-// the runs (gl/ground.js printCut: w 2..3 is a print, its heading the fraction past 2). They fill
+// the runs (gl/ground.js printMark: w 2..3 is a print, its heading the fraction past 2, z its fade,
+// negative for the left foot). They fill
 // in under later fall and age out exactly as a rut does (trackFill).
 const PRINT_STEP = 0.75 / TILE_M;   // a stride, in tiles
 const PRINT_SIDE = 0.11 / TILE_M;   // each foot this far off the line
@@ -19191,7 +19291,7 @@ function printFeed(v, now) {
   _printLeft = !_printLeft;
   // the heading as the shader reads it: f = (sin a, cos a) along the walk
   const ang = ((Math.atan2(ux, uy) / (Math.PI * 2)) % 1 + 1) % 1;
-  PRINTS.push({ x: w.x + uy * PRINT_SIDE * s, y: w.y - ux * PRINT_SIDE * s, ang, fell: GROUND.fell, t: now });
+  PRINTS.push({ x: w.x + uy * PRINT_SIDE * s, y: w.y - ux * PRINT_SIDE * s, ang, side: s, fell: GROUND.fell, t: now });
   if (PRINTS.length > PRINT_MAX) PRINTS.shift();
   _printLast = { x: w.x, y: w.y };
 }
@@ -19219,7 +19319,7 @@ function trackUpload(v, now) {
   let x0 = up ? up.minX : 1e9, y0 = up ? up.minY : 1e9, x1 = up ? up.maxX : -1e9, y1 = up ? up.maxY : -1e9;
   for (const { q, fade } of pr) {
     const o = n * 4, rx = q.x - wc.x, ry = q.y - wc.y;
-    TRACK_BUF[o] = rx; TRACK_BUF[o + 1] = ry; TRACK_BUF[o + 2] = fade; TRACK_BUF[o + 3] = 2 + Math.min(0.999, q.ang);
+    TRACK_BUF[o] = rx; TRACK_BUF[o + 1] = ry; TRACK_BUF[o + 2] = fade * (q.side < 0 ? -1 : 1); TRACK_BUF[o + 3] = 2 + Math.min(0.999, q.ang);
     if (rx < x0) x0 = rx; if (ry < y0) y0 = ry; if (rx > x1) x1 = rx; if (ry > y1) y1 = ry;
     n++;
   }
@@ -24492,6 +24592,46 @@ function steamManhole(ctx, cam, dx, dy, alpha, seed) {
   LID_ALL.push({ x: dx + cam.ox, y: dy + cam.oy, r: R, k: 0, d2: dx * dx + dy * dy });
 }
 
+// ── A SCAVENGED TILE'S HOLE (plugins/scavenging `scavenge_ground`, dispatch.js 'scavenge:ground') ──────────────────
+// Where somebody has been digging, the ground is turned over: a patch of loose earth, a dark hole in the middle of it
+// and a spoil heap beside it, all growing with `dug` (0 untouched, nothing drawn; 1 the dig layers emptied). The
+// server says which zone, and it's always the zone you're in, so the tile is the one under you when it's first drawn
+// (`at` is bound in the sweep from the camera's focus) and stays that tile while you're in that zone. A handful of
+// flat decal fans and six faces of heap; nothing allocated per frame but what emitDecoFill itself takes.
+const SCAV_HOLES = new Map();   // zoneId -> { dug, wx, wy } (wx null until bound)
+if (typeof window !== 'undefined') window.addEventListener('scavenge:ground', (e) => {
+  const d = e.detail || {}, k = Math.max(0, Math.min(1, +d.dug || 0));
+  if (!d.zoneId) return;
+  const was = SCAV_HOLES.get(d.zoneId);
+  if (!(k > 0)) { SCAV_HOLES.delete(d.zoneId); return; }
+  SCAV_HOLES.set(d.zoneId, { dug: k, wx: was ? was.wx : null, wy: was ? was.wy : null });
+});
+const SCAV_EARTH = '#4a3a28', SCAV_PIT = '#140f0a', SCAV_SPOIL = '#6a5034', SCAV_SPOIL_D = '#463420';
+const SCAV_RING = Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2; return [Math.cos(a), Math.sin(a), 0.82 + 0.3 * frac(i * 0.618 + 0.3)]; });
+function scavengeHole(ctx, cam, it) {
+  const H = SCAV_HOLES.get(state.currentZone);
+  if (!H) return;
+  if (H.wx == null) {
+    // bound to the tile under you the first time it's swept, in the zone the server named
+    if (!(Math.abs(it.dx - (cam.fx || 0)) <= 0.5 && Math.abs(it.dy - (cam.fy || 0)) <= 0.5)) return;
+    H.wx = it.wx; H.wy = it.wy;
+  }
+  if (it.wx !== H.wx || it.wy !== H.wy || it.off) return;
+  const k = H.dug, R = 0.05 + 0.1 * k, ph = frac(it.seed * 0.37) * Math.PI * 2, c = Math.cos(ph), s = Math.sin(ph);
+  const cx = it.dx + 0.12 * c, cy = it.dy + 0.12 * s, alpha = it.alpha;
+  const ring = (ox, oy, r, z) => SCAV_RING.map(([x, y, j]) => [ox + x * r * j, oy + y * r * j, z]);
+  // the turned earth, then the hole in it
+  emitDecoFill(ctx, cam, ring(cx, cy, R * 1.6, 0.001), SCAV_EARTH, alpha, 0.004, 'scav');
+  emitDecoFill(ctx, cam, ring(cx, cy, R * (0.4 + 0.5 * k), 0.002), SCAV_PIT, alpha, 0.008, 'scav');
+  // the spoil heap off to one side, a low cone in six faces, lit and shaded alternately
+  const hx = cx - s * R * 1.9, hy = cy + c * R * 1.9, hr = R * (0.6 + 0.5 * k), top = [hx, hy, 0.006 + 0.03 * k];
+  for (let i = 0; i < 6; i++) {
+    const a0 = ph + (i / 6) * Math.PI * 2, a1 = ph + ((i + 1) / 6) * Math.PI * 2;
+    emitDecoFill(ctx, cam, [[hx + Math.cos(a0) * hr, hy + Math.sin(a0) * hr * 0.8, 0], [hx + Math.cos(a1) * hr, hy + Math.sin(a1) * hr * 0.8, 0], top],
+      i % 2 ? SCAV_SPOIL_D : SCAV_SPOIL, alpha, 0.01, 'scav', true);
+  }
+}
+
 // The openings this frame, in the map-window frame, for gl/ground.js to stamp. Filled during
 // the sweep by `steamManhole` and read once at the hook.
 // ⚠ SIZED TO THE SHADER'S OWN ARRAY. `MAX_LID` over there is 12 and over-filling writes past
@@ -25368,8 +25508,26 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
   // closes to a point; a last ring with a radius gets a flat cap, a first one a flat underside.
   const lathe = (x, y, prof, n, rgb, o = {}) => {
     const sq = o.sq || 1, ph = o.ph || 0;
-    const ring = (r, z) => { const R = []; for (let k = 0; k < n; k++) { const a = ph + k / n * Math.PI * 2; R.push([x + Math.cos(a) * r, y + Math.sin(a) * r * sq, z]); } return R; };
-    const rings = prof.map(([r, z]) => ({ r, z, R: ring(r, z) }));
+    // `flute` with `lobes` scallops the section (a gadrooned bowl); `wob` pushes each vertex in or
+    // out by a seeded amount, so a mass of leaves is lumpy rather than turned. The noise is per ring
+    // and side, so neighbouring bands share their edge and the solid stays closed. The first ring
+    // never moves, so a lumpy thing still sits on what it stands on.
+    const ws = o.ws == null ? seed * 0.731 : o.ws, last = prof.length - 1;
+    const ring = (r, z, ri) => {
+      const R = [];
+      for (let k = 0; k < n; k++) {
+        const a = ph + k / n * Math.PI * 2;
+        let rr = r, zz = z;
+        if (o.flute) rr *= 1 + o.flute * Math.cos((a - ph) * (o.lobes || n / 2));
+        if (o.wob && ri > 0) {
+          rr *= 1 + o.wob * (frac(ws + ri * 3.71 + k * 1.937) - 0.5) * 2;
+          if (ri < last) zz += o.wob * r * (frac(ws + ri * 5.31 + k * 2.713) - 0.5);
+        }
+        R.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr * sq, zz]);
+      }
+      return R;
+    };
+    const rings = prof.map(([r, z], ri) => ({ r, z, R: ring(r, z, ri) }));
     for (let i = 0; i + 1 < rings.length; i++) {
       const A = rings[i], B = rings[i + 1];
       for (let k = 0; k < n; k++) {
@@ -25403,6 +25561,7 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
   // ── THE KIT ──────────────────────────────────────────────────────────────
   const IRON = [46, 50, 54], SLAT = [128, 88, 52], STONE = [168, 164, 156], STONE_DK = [132, 128, 122];
   const BARK = [86, 64, 44], HEDGE = [52, 98, 46];
+  const SHRUB_BLOOM = [[236, 122, 164], [246, 242, 234], [242, 202, 74], [212, 62, 74], [178, 124, 216], [246, 168, 118]];
   // Leaf colours a kept park plants: two greens, a yellow-green and one copper beech in eight.
   const LEAF = [[60, 112, 52], [72, 126, 58], [96, 132, 56], [54, 98, 60], [134, 70, 52], [66, 118, 66], [80, 120, 50], [58, 106, 48]];
   // A broadleaf: a tapered trunk, then two or three canopy clumps, the top one smallest. ⚠ THE
@@ -25415,9 +25574,85 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
     if (ul < 1e-6) { ux = 1; uy = 0; ul = 1; }
     ux /= ul; uy /= ul;
     const vx = (dy * 0 - dz * uy) / L, vy = (dz * ux - dx * 0) / L, vz = (dx * uy - dy * ux) / L;
-    const ring = (p, r) => [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([s, t]) => [p[0] + (ux * s + vx * t) * r, p[1] + (uy * s + vy * t) * r, p[2] + vz * t * r]);
+    // Six sides near the eye, so a trunk reads round; four far off.
+    const SD = lod ? 4 : 6, ST = [];
+    for (let i = 0; i < SD; i++) ST.push([Math.cos(i / SD * Math.PI * 2), Math.sin(i / SD * Math.PI * 2)]);
+    const ring = (p, r) => ST.map(([s, t]) => [p[0] + (ux * s + vx * t) * r, p[1] + (uy * s + vy * t) * r, p[2] + vz * t * r]);
     const A = ring(a, r0), B = ring(b, r1), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; face([A[i], A[j], B[j], B[i]], rgb, m); }
+    for (let i = 0; i < SD; i++) { const j = (i + 1) % SD; face([A[i], A[j], B[j], B[i]], rgb, m, { jit: 0.14 }); }
+  };
+  // ── LEAVES ──────────────────────────────────────────────────────────────
+  // ⚠ A MASS OF LEAVES IS NEVER ONE SMOOTH TURNED SOLID. That was the blob: a lathe of seven sides
+  // reads as a green gumdrop from any distance. A mass is a lumpy main lobe with two or three
+  // smaller lobes riding on it, each its own tone (darker low and inside, lighter on the crown),
+  // and near the eye a scatter of single leaves stood out of its shell, tilted up and out, so the
+  // edge against the sky is broken into leaves. A leaf is one flat diamond facing outward.
+  // Where the i-th of n things sits on the shell: a golden-angle spiral from the crown down past the
+  // equator, jittered, so leaves cover the mass evenly rather than clumping where the dice fall.
+  const shellDir = (i, n, k, lo = -0.4) => {
+    const t = (i + 0.5) / n, el = 1.45 - t * (1.45 - lo) + (q(k + i * 2.3) - 0.5) * 0.22;
+    const az = i * 2.39996 + q(k) * 6.283 + (q(k + i * 1.7) - 0.5) * 0.5;
+    const ce = Math.cos(el);
+    return [Math.cos(az) * ce, Math.sin(az) * ce, Math.sin(el)];
+  };
+  // The frame at a point of the shell: across (T1) and up (T2) the surface.
+  const shellFrame = (N) => {
+    let T1 = [-N[1], N[0], 0]; const tl = Math.hypot(T1[0], T1[1]);
+    T1 = tl < 1e-4 ? [1, 0, 0] : [T1[0] / tl, T1[1] / tl, 0];
+    return [T1, [N[1] * T1[2] - N[2] * T1[1], N[2] * T1[0] - N[0] * T1[2], N[0] * T1[1] - N[1] * T1[0]]];
+  };
+  const tuft = (cx, cy, cz, rx, rz, n, rgb, k, sz) => {
+    for (let i = 0; i < n; i++) {
+      const N = shellDir(i, n, k), [T1, T2] = shellFrame(N), dep = 0.9 + q(k + i * 6.7) * 0.2;
+      const p = [cx + N[0] * rx * dep, cy + N[1] * rx * dep, cz + N[2] * rz * dep];
+      // The leaf tipped out of the shell, turned a little about its own stalk.
+      const tw = 0.35 + q(k + i * 3.1) * 0.55, s = sz * (0.7 + q(k + i * 4.3) * 0.6), sp = (q(k + i * 8.9) - 0.5) * 1.2;
+      const U = [T2[0] * Math.cos(sp) + T1[0] * Math.sin(sp), T2[1] * Math.cos(sp) + T1[1] * Math.sin(sp), T2[2] * Math.cos(sp) + T1[2] * Math.sin(sp)];
+      const W = [T1[0] * Math.cos(sp) - T2[0] * Math.sin(sp), T1[1] * Math.cos(sp) - T2[1] * Math.sin(sp), T1[2] * Math.cos(sp) - T2[2] * Math.sin(sp)];
+      const L = [U[0] * Math.cos(tw) + N[0] * Math.sin(tw), U[1] * Math.cos(tw) + N[1] * Math.sin(tw), U[2] * Math.cos(tw) + N[2] * Math.sin(tw)];
+      // Folded along its midrib: the two halves rise off the rib, so it catches light as a leaf.
+      const P = (l, w, f = 0) => [p[0] + L[0] * l + W[0] * w + N[0] * f, p[1] + L[1] * l + W[1] * w + N[1] * f, p[2] + L[2] * l + W[2] * w + N[2] * f];
+      const r = q(k + i * 5.9), t = r < 0.05 ? [1.45, 1.18, 0.62] : r < 0.42 ? [1.14, 1.13, 1.04] : r < 0.75 ? [1, 1, 1] : [0.84, 0.88, 0.86];
+      const col = [Math.min(255, rgb[0] * t[0]), Math.min(255, rgb[1] * t[1]), Math.min(255, rgb[2] * t[2])];
+      const base = P(-s * 0.1, 0), tip = P(s, 0), m = [cx, cy, cz];
+      face([base, P(s * 0.42, s * 0.3, s * 0.07), tip], col, m, { jit: 0.1 });
+      face([base, tip, P(s * 0.42, -s * 0.3, s * 0.07)], [col[0] * 0.92, col[1] * 0.94, col[2] * 0.92], m, { jit: 0.1 });
+    }
+  };
+  // Blossoms on a shell: five petals open round a dot of a heart, facing out.
+  const blooms = (cx, cy, cz, rx, rz, n, rgb, k, sz) => {
+    const heart = rgb[0] + rgb[1] + rgb[2] > 600 ? [236, 196, 60] : [Math.min(255, rgb[0] * 1.15), Math.min(255, rgb[1] * 0.9 + 40), rgb[2] * 0.5];
+    for (let i = 0; i < n; i++) {
+      const N = shellDir(i, n, k, 0), [T1, T2] = shellFrame(N), s = sz * (0.8 + q(k + i * 4.1) * 0.4);
+      const p = [cx + N[0] * (rx * 1.04), cy + N[1] * (rx * 1.04), cz + N[2] * (rz * 1.04)], m = [cx, cy, cz];
+      const at = (a, d, f) => [p[0] + (T1[0] * Math.cos(a) + T2[0] * Math.sin(a)) * d + N[0] * f, p[1] + (T1[1] * Math.cos(a) + T2[1] * Math.sin(a)) * d + N[1] * f, p[2] + (T1[2] * Math.cos(a) + T2[2] * Math.sin(a)) * d + N[2] * f];
+      const a0 = q(k + i) * 6.283, tint = 0.9 + q(k + i * 2.9) * 0.2;
+      const pc = [Math.min(255, rgb[0] * tint), Math.min(255, rgb[1] * tint), Math.min(255, rgb[2] * tint)];
+      for (let j = 0; j < 5; j++) {
+        const a = a0 + j * 1.2566;
+        face([at(a, s * 0.12, s * 0.06), at(a - 0.42, s * 0.62, s * 0.14), at(a, s, s * 0.1), at(a + 0.42, s * 0.62, s * 0.14)], pc, m);
+      }
+      face([at(a0, s * 0.2, s * 0.16), at(a0 + 2.094, s * 0.2, s * 0.16), at(a0 + 4.189, s * 0.2, s * 0.16)], heart, m, { emis: 0 });
+    }
+  };
+  // A mass of leaves standing on z0, `r` across its widest and `h` tall. ⚠ NEAR THE EYE IT IS MOSTLY
+  // LEAVES: the turned core is drawn smaller and dark, as the shade inside a bush, and a few dozen
+  // folded leaves cover it, so what you see is leaves with shadow between them, never a green shell.
+  const leafMass = (cx, cy, z0, r, h, rgb, k, o = {}) => {
+    const shade = (f) => [rgb[0] * f, rgb[1] * f, rgb[2] * f * 0.98];
+    const prof = (R, H, Z) => [[R * 0.42, Z], [R * 0.86, Z + H * 0.16], [R, Z + H * 0.4], [R * 0.9, Z + H * 0.64], [R * 0.6, Z + H * 0.86], [0, Z + H]];
+    if (lod) { lathe(cx, cy, prof(r, h, z0), 6, rgb, { jit: 0.26, under: o.under, ph: q(k) * 2, wob: 0.14, ws: k * 0.37 }); return; }
+    lathe(cx, cy, prof(r * 0.86, h * 0.9, z0 + h * 0.04), 8, shade(0.62), { jit: 0.2, under: o.under, ph: q(k) * 2, wob: 0.14, ws: k * 0.37 });
+    const nl = o.lobes == null ? 3 : o.lobes, zc = z0 + h * 0.5;
+    for (let i = 0; i < nl; i++) {
+      const a = q(k + 11 + i) * Math.PI * 2 + i * 2.1, d = r * (0.42 + q(k + 14 + i) * 0.2);
+      const lr = r * (0.42 + q(k + 17 + i) * 0.14), lz = z0 + h * (0.3 + q(k + 20 + i) * 0.34);
+      const lx = cx + Math.cos(a) * d, ly = cy + Math.sin(a) * d;
+      lathe(lx, ly, prof(lr * 0.85, lr * 1.2, lz), 6, shade(0.7), { jit: 0.2, under: 1, ph: q(k + 23 + i) * 2, wob: 0.14, ws: k * 0.37 + i * 1.3 });
+      tuft(lx, ly, lz + lr * 0.62, lr, lr * 0.66, 10, lz > zc ? shade(1.06) : rgb, k * 1.7 + i * 31 + 9, r * 0.36);
+    }
+    tuft(cx, cy, zc, r, h * 0.52, o.tufts == null ? 30 : o.tufts, rgb, k * 1.31 + 50, r * 0.4);
+    if (o.bloom) blooms(cx, cy, zc, r, h * 0.52, o.bloom.n, o.bloom.rgb, k * 2.1 + 7, r * 0.2);
   };
   // A broadleaf, grown rather than stacked: a root flare, a trunk with a lean of its own that forks
   // into boughs, and a crown of clumps of different sizes hung off the bough ends round a high
@@ -25432,11 +25667,9 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
     limb([x, y, 0.028 * sc], [tx, ty, th], tw, tw * 0.62, BARK);
     const leaf = LEAF[Math.floor(q(k + 1) * LEAF.length)];
     const lite = [leaf[0] * 1.1, leaf[1] * 1.1, leaf[2] * 1.06], dark = [leaf[0] * 0.86, leaf[1] * 0.88, leaf[2] * 0.9];
-    const n = lod ? 5 : 7;
     const clump = (cx, cy, z0, r, rgb, i) => {
       const h = r * (1.35 + q(k + 40 + i) * 0.35);
-      lathe(cx, cy, [[r * 0.5, z0], [r * 0.93, z0 + h * 0.2], [r, z0 + h * 0.46], [r * 0.8, z0 + h * 0.74], [r * 0.36, z0 + h * 0.94], [0, z0 + h]],
-        n, rgb, { jit: 0.24, under: 1, ph: q(k + 9 + i) * 2, sq: 0.82 + q(k + 50 + i) * 0.3 });
+      leafMass(cx, cy, z0, r, h, rgb, k * 7 + i * 13 + 3, { under: 1, lobes: i ? 2 : 3, tufts: i ? 22 : 30 });
     };
     // the middle of the crown, over the trunk's top and a little up
     clump(tx, ty, th + 0.02 * sc, (0.085 + q(k + 5) * 0.02) * sc, leaf, 0);
@@ -25450,8 +25683,17 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
       clump(bx, by, bz - r * 0.35, r, i % 2 ? lite : dark, i + 1);
     }
   };
-  // A low clipped shrub: one squat clump straight off the ground.
-  const shrub = (x, y, r, rgb) => lathe(x, y, [[r * 0.8, 0], [r, r * 0.45], [r * 0.7, r * 0.95], [0, r * 1.15]], lod ? 5 : 7, rgb, { jit: 0.25 });
+  // A shrub: a mound of leaves straight off the ground, a few lobes and a broken edge, its stems
+  // dark where it meets the soil. Far off, one lumpy mound.
+  let shrubN = 0;
+  const shrub = (x, y, r, rgb) => {
+    const k = 900 + (shrubN++) * 19;
+    if (lod) { lathe(x, y, [[r * 0.8, 0], [r, r * 0.45], [r * 0.7, r * 0.95], [0, r * 1.15]], 6, rgb, { jit: 0.25, wob: 0.14, ws: k * 0.29 }); return; }
+    lathe(x, y, [[r * 0.72, 0], [r * 0.95, r * 0.12]], 8, [rgb[0] * 0.55, rgb[1] * 0.58, rgb[2] * 0.55], { ph: q(k) });   // the shade at its foot
+    // Four shrubs in ten are in flower, in a colour of their own.
+    const fl = q(k + 7) < 0.4 ? SHRUB_BLOOM[Math.floor(q(k + 8) * SHRUB_BLOOM.length)] : null;
+    leafMass(x, y, r * 0.1, r, r * 1.05, rgb, k, { lobes: 3, tufts: 34, bloom: fl ? { rgb: fl, n: 9 + Math.floor(q(k + 9) * 6) } : null });
+  };
   // A park bench: cast-iron end frames, three seat slats, two back slats. `ang` is the way it faces.
   const bench = (x, y, ang) => {
     const fx = Math.cos(ang), fy = Math.sin(ang);          // forward (the way a sitter looks)
@@ -25465,13 +25707,23 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
       box(rx, ry, 0.0035, 0.004, 0.034, 0.072, rot, IRON);
       if (!lod) { const [hx, hy] = at(0.004, s); box(hx, hy, 0.004, 0.020, 0.048, 0.053, rot, IRON); }
     }
-    for (let i = 0; i < (lod ? 1 : 3); i++) {               // seat slats
-      const f = lod ? 0 : -0.014 + i * 0.014, [sx, sy] = at(f, 0);
-      box(sx, sy, L + 0.012, lod ? 0.022 : 0.0058, 0.032, 0.038, rot, SLAT);
+    // Seat slats with a gap between each, every slat its own weathered tone, and the front one
+    // rounded down over the edge; the back slats step back as they rise, so the back reclines.
+    for (let i = 0; i < (lod ? 1 : 5); i++) {
+      const f = lod ? 0 : -0.0185 + i * 0.0092, [sx, sy] = at(f, 0), t = lod ? 1 : 0.88 + q(700 + i + Math.round(x * 50)) * 0.22;
+      const z0 = i === 4 ? 0.031 : 0.032;
+      box(sx, sy, L + 0.012, lod ? 0.022 : 0.0038, z0, 0.038, rot, [SLAT[0] * t, SLAT[1] * t, SLAT[2] * t], { jit: 0.06 });
     }
-    for (let i = 0; i < (lod ? 1 : 2); i++) {               // back slats, leaning back a touch
-      const z = lod ? 0.055 : 0.047 + i * 0.016, [bx, by] = at(-0.020 - i * 0.002, 0);
-      box(bx, by, L + 0.012, 0.003, z, z + (lod ? 0.02 : 0.010), rot, SLAT);
+    for (let i = 0; i < (lod ? 1 : 3); i++) {
+      const z = lod ? 0.055 : 0.044 + i * 0.0105, [bx, by] = at(-0.0195 - i * 0.0018, 0), t = lod ? 1 : 0.88 + q(710 + i + Math.round(y * 50)) * 0.22;
+      box(bx, by, L + 0.012, 0.003, z, z + (lod ? 0.02 : 0.0078), rot, [SLAT[0] * t, SLAT[1] * t, SLAT[2] * t], { jit: 0.06 });
+    }
+    if (!lod) {                                            // the iron rail under the seat and a middle leg
+      const [mx, my] = at(-0.004, 0);
+      box(mx, my, L, 0.0025, 0.026, 0.031, rot, IRON);
+      const [cx2, cy2] = at(0, 0);
+      box(cx2, cy2, 0.003, 0.018, 0, 0.031, rot, IRON);
+      for (const s of [-L, L]) { const [fx2, fy2] = at(0.017, s); box(fx2, fy2, 0.005, 0.005, 0, 0.004, rot, IRON); }   // feet
     }
   };
   // A lamp standard: a stepped base, a fluted post, a lantern with four glazed sides and a cap.
@@ -25484,7 +25736,14 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
     lathe(x, y, [[0.024, 0.248], [0.006, 0.264], [0.0, 0.272]], 4, IRON, { ph: 0 });
   };
   // A litter bin: an octagonal drum with a darker lid.
-  const bin = (x, y) => lathe(x, y, [[0.017, 0], [0.019, 0.05], [0.019, 0.058]], lod ? 5 : 8, [70, 82, 70], { capRgb: [40, 46, 42] });
+  // Near the eye it's a slatted drum on a plinth with two hoops and a domed lid with its slot.
+  const bin = (x, y) => {
+    if (lod) { lathe(x, y, [[0.017, 0], [0.019, 0.05], [0.019, 0.058]], 5, [70, 82, 70], { capRgb: [40, 46, 42] }); return; }
+    lathe(x, y, [[0.019, 0], [0.019, 0.004], [0.016, 0.006]], 12, IRON);
+    lathe(x, y, [[0.016, 0.006], [0.018, 0.012], [0.0185, 0.05]], 16, [70, 82, 70], { flute: 0.05, lobes: 8 });
+    for (const z of [0.016, 0.042]) lathe(x, y, [[0.0195, z], [0.0195, z + 0.003]], 16, IRON);
+    lathe(x, y, [[0.0195, 0.05], [0.0195, 0.054], [0.016, 0.059], [0.008, 0.062], [0, 0.063]], 16, [40, 46, 42]);
+  };
   // A bollard: a post with a domed head.
   const bollard = (x, y) => lathe(x, y, [[0.011, 0], [0.010, 0.05], [0.012, 0.054], [0.009, 0.064], [0, 0.068]], lod ? 5 : 8, [58, 62, 66]);
   // A three-sided spike from a base round (x, y, z0) to a tip at (tx, ty, z1): a reed blade, or with
@@ -25510,7 +25769,7 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
     lathe(x, y, [[0.0042, z], [0.0036, z + 0.0045], [0, z + 0.0058]], 5, [236, 194, 66]);
   };
   if (variant >= 5) {
-    formalParkGeom(FORMAL_FEATURES[variant - 5], { face, box, lathe, ringWall, tree, shrub, bench, lamp, bin, bollard, spike, q, lod, night, jets, teams }, fo);
+    formalParkGeom(FORMAL_FEATURES[variant - 5], { face, box, lathe, ringWall, tree, shrub, bench, lamp, bin, bollard, spike, leafMass, tuft, q, lod, night, jets, teams }, fo);
   } else switch (variant) {
     case 0: {   // TREE GROVE: four trees on a mulch bed inside a timber edging, shrubs between
       ringWall(0, 0, 0.405, 0.392, 0, 0.012, lod ? 12 : 20, [104, 78, 52]);
@@ -25563,24 +25822,29 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
       // The willow, in its corner, its crown reaching out over the water. ⚠ THE SKIRT STOPS SHORT
       // OF THE GROUND: trunk showing under the fronds is what says tree and not hedge.
       const wx = Math.cos(C) * 0.455, wy = Math.sin(C) * 0.455, ix = -Math.cos(C), iy = -Math.sin(C);
-      lathe(wx, wy, [[0.021, 0], [0.016, 0.07], [0.012, 0.15]], lod ? 4 : 6, BARK);
       const WIL = night > 0.5 ? [98, 124, 70] : [124, 150, 82], cx = wx + ix * 0.03, cy = wy + iy * 0.03;
+      // Near the eye it's a grown willow (gl/tree-kit.js WILLOW_VARIANT), leaves on hanging whips, in the wind;
+      // the turned crown below is only the far one.
+      if (hero) out.trees.push({ x: wx + ix * 0.02, y: wy + iy * 0.02, sc: 1, k: 161, leaf: [104, 140, 66], wil: 1 });
+      else {
+      lathe(wx, wy, [[0.021, 0], [0.016, 0.07], [0.012, 0.15]], lod ? 4 : 6, BARK);
       // A willow's crown is lumpy on top and hangs straight down at the sides: a skirt that is
       // nearly a cylinder, and two smaller domes riding on it, the higher one off to the land side.
       lathe(cx, cy, [[0.112, 0.074], [0.132, 0.12], [0.134, 0.168], [0.112, 0.204], [0.064, 0.226], [0, 0.232]], lod ? 7 : 12, WIL,
-        { jit: 0.26, under: 1, ph: q(161) });
+        { jit: 0.28, under: 1, ph: q(161), wob: lod ? 0.06 : 0.09 });
       if (!lod) {
         const ux = cx - ix * 0.035, uy = cy - iy * 0.035, vx = cx + ix * 0.04 - iy * 0.03, vy = cy + iy * 0.04 + ix * 0.03;
-        lathe(ux, uy, [[0.07, 0.19], [0.082, 0.22], [0.066, 0.252], [0.03, 0.27], [0, 0.274]], 9, [WIL[0] * 1.08, WIL[1] * 1.08, WIL[2] * 1.04], { jit: 0.22, ph: q(163) });
-        lathe(vx, vy, [[0.056, 0.18], [0.066, 0.205], [0.05, 0.232], [0, 0.244]], 8, [WIL[0] * 1.04, WIL[1] * 1.05, WIL[2] * 1.02], { jit: 0.22, ph: q(164) });
+        lathe(ux, uy, [[0.07, 0.19], [0.082, 0.22], [0.066, 0.252], [0.03, 0.27], [0, 0.274]], 9, [WIL[0] * 1.08, WIL[1] * 1.08, WIL[2] * 1.04], { jit: 0.24, ph: q(163), wob: 0.14 });
+        lathe(vx, vy, [[0.056, 0.18], [0.066, 0.205], [0.05, 0.232], [0, 0.244]], 8, [WIL[0] * 1.04, WIL[1] * 1.05, WIL[2] * 1.02], { jit: 0.24, ph: q(164), wob: 0.14 });
       }
       // and the curtain: fronds hanging off the skirt, longest on the water side, which is the line
       // that makes it a WILLOW. ⚠ THEY STOP SHORT OF THE GROUND: the trunk shows between them.
-      if (!lod) for (let i = 0; i < 26; i++) {
-        const a = (i + q(165 + i) * 0.7) / 26 * Math.PI * 2, r = 0.118 + q(195 + i) * 0.016;
+      if (!lod) for (let i = 0; i < 48; i++) {
+        const a = (i + q(165 + i) * 0.7) / 48 * Math.PI * 2, r = 0.118 + q(195 + i) * 0.016;
         const fx = cx + Math.cos(a) * r, fy = cy + Math.sin(a) * r, water = Math.max(0, Math.cos(a) * ix + Math.sin(a) * iy);
         const tip = Math.max(POND_WZ + 0.003, 0.064 - (0.012 + q(225 + i) * 0.022) - water * 0.02);   // the longest trail on the water, never through it
-        spike(fx, fy, 0.0085, 0.094, fx + Math.cos(a) * 0.006, fy + Math.sin(a) * 0.006, tip, i % 3 ? [WIL[0] * 0.94, WIL[1] * 0.97, WIL[2] * 0.9] : [WIL[0] * 1.06, WIL[1] * 1.06, WIL[2]], { jit: 0.2 });
+        spike(fx, fy, 0.0062, 0.09 + q(260 + i) * 0.012, fx + Math.cos(a) * 0.006, fy + Math.sin(a) * 0.006, tip, i % 3 ? [WIL[0] * 0.94, WIL[1] * 0.97, WIL[2] * 0.9] : [WIL[0] * 1.06, WIL[1] * 1.06, WIL[2]], { jit: 0.2 });
+      }
       }
       // Reeds and flag iris in the margin under the willow: a few carry a cattail, two a yellow flower.
       const REED = [[78, 118, 52], [96, 128, 58], [70, 106, 50]];
@@ -25628,8 +25892,14 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
         const x = Math.cos(a) * r, y = Math.sin(a) * r, s = 0.026 + frac(seed + i * 5) * 0.012;
         const col = cols[(seed + i) % cols.length];
         if (lod) { lathe(x, y, [[s, 0.012], [s * 0.8, 0.012 + s * 0.6], [0, 0.012 + s * 0.85]], 4, col, { ph: i }); continue; }
-        lathe(x, y, [[s * 0.9, 0.012], [s, 0.012 + s * 0.35], [s * 0.82, 0.012 + s * 0.62]], 6, [56, 104, 50], { capRgb: col, jit: 0.2, ph: i });
-        lathe(x, y, [[s * 0.62, 0.012 + s * 0.62], [s * 0.4, 0.012 + s * 0.86], [0, 0.012 + s * 0.94]], 5, col, { jit: 0.15, ph: i + 0.5 });
+        lathe(x, y, [[s * 0.9, 0.012], [s, 0.012 + s * 0.35], [s * 0.82, 0.012 + s * 0.62]], 8, [56, 104, 50], { capRgb: [56, 104, 50], jit: 0.2, ph: i, wob: 0.12, ws: i * 1.7 });
+        tuft(x, y, 0.012 + s * 0.5, s * 0.92, s * 0.3, 5, [56, 104, 50], 640 + i * 11, s * 0.5);
+        // the flowers: heads on the top of the clump, each a little cup of petals
+        for (let j = 0; j < 5; j++) {
+          const fa = q(660 + i * 7 + j) * Math.PI * 2, fr = s * (j ? 0.25 + q(680 + i * 7 + j) * 0.45 : 0), fx = x + Math.cos(fa) * fr, fy = y + Math.sin(fa) * fr;
+          const fz = 0.012 + s * (0.66 + q(700 + i * 7 + j) * 0.16) - fr * 0.25, fs = s * (0.2 + q(720 + i * 7 + j) * 0.08);
+          lathe(fx, fy, [[fs * 0.25, fz], [fs, fz + fs * 0.5], [fs * 0.7, fz + fs * 0.62]], 6, col, { capRgb: [col[0] * 0.8, col[1] * 0.72, col[2] * 0.5], ph: fa, flute: 0.25, lobes: 3 });
+        }
       }
       // The urn on its pedestal in the middle, overflowing with trailing green.
       box(0, 0, 0.02, 0.02, 0.012, 0.05, Math.PI / 4, STONE_DK);
@@ -25642,6 +25912,7 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
         const a0 = k / HN * Math.PI * 2, a1 = (k + 1) / HN * Math.PI * 2, rO = 0.36, rI = 0.325, z1 = 0.052;
         const P = (a, r, z) => [Math.cos(a) * r, Math.sin(a) * r, z], am = (a0 + a1) / 2, M = P(am, (rO + rI) / 2, z1 / 2);
         const o = { jit: 0.16 };
+        if (!lod) tuft(Math.cos(am) * (rO + rI) / 2, Math.sin(am) * (rO + rI) / 2, z1 - 0.004, 0.022, 0.008, 4, [62, 112, 52], 600 + k * 7, 0.011);
         face([P(a0, rO, 0), P(a1, rO, 0), P(a1, rO, z1), P(a0, rO, z1)], HEDGE, M, o);
         face([P(a0, rO, z1), P(a1, rO, z1), P(a1, rI, z1), P(a0, rI, z1)], [62, 112, 52], M, o);
         face([P(a0, rI, z1), P(a1, rI, z1), P(a1, rI, 0), P(a0, rI, 0)], HEDGE, M, o);
@@ -25671,21 +25942,32 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
   // alone in a ring of fence with presents under it. fx 1: a snowman on two park tiles in three.
   if (fx && jets == null) {
     const m = (x) => x / TILE_M, SN = [236, 240, 246], COAL = [26, 26, 30];
-    const bulb = (x, y, z, r, rgb) => box(x, y, r, r, z - r, z + r, 0, rgb, { emis: 1 });
     const sphere = (x, y, z0, r, n) => { const P = []; for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + i / 6 * Math.PI; P.push([Math.cos(a) * r, z0 + r + Math.sin(a) * r]); } lathe(x, y, P, n, SN, { jit: 0.05 }); };
     if (fx === 2) {
       out.length = 0; if (out.trees) out.trees.length = 0;
-      const N = lod ? 8 : 14, H = m(15), FIR = [30, 74, 44];
+      // The bulbs are drawn each frame as sprites (festoonBulb, from parkSolidsGL), so they twinkle and the
+      // branches in front hide them; here they are only placed: tile-local x, y, z, the hem's run, colour.
+      out.bulbs = [];
+      const N = lod ? 8 : 14, H = m(FIR_H), FIR = [30, 74, 44];
       ringWall(0, 0, m(5.6), m(5.4), 0, m(0.9), N + 4, [150, 30, 34], { topRgb: [210, 180, 90] });
+      if (hero) {
+        // THE GROWN FIR (gl/tree-kit.js growFir, drawn by gl/park-trees.js): boughs, branchlets and needles that the
+        // wind bends in the shader, inked a tier at a time. Its bulbs hang off the bough tips and are bent on the
+        // CPU the same way each frame (parkTreeBulbs), so they sway with the boughs they hang on.
+        out.trees.push({ fir: 1, x: 0, y: 0 });
+        FIR_BONES().bulbs.forEach((b, k) => out.bulbs.push({ m: b.p, b: b.b, ux: b.ux, uy: b.uy, rgb: FESTIVE_BULBS[(k * 3 + (k >> 2)) % FESTIVE_BULBS.length] }));
+      } else {
       lathe(0, 0, [[m(0.45), 0], [m(0.35), m(1.6)]], 6, BARK);
       // five tiers of branches, each a skirt wider than the one above
       const tiers = 5;
       for (let i = 0; i < tiers; i++) {
         const z0 = m(1.2) + i * (H - m(2.4)) / tiers, r0 = m(4.3) * (1 - i / (tiers + 0.6));
         lathe(0, 0, [[r0, z0], [r0 * 0.55, z0 + m(1.3)], [r0 * 0.32, z0 + (H - m(2.4)) / tiers + m(1.0)], [0, z0 + (H - m(2.4)) / tiers + m(1.4)]], N, FIR, { jit: 0.18, ph: i * 0.4 });
-        // bulbs round the hem of each tier
-        const nb = 10 - i;
-        for (let k = 0; k < nb; k++) { const a = (k + i * 0.5) / nb * Math.PI * 2; bulb(Math.cos(a) * r0 * 0.96, Math.sin(a) * r0 * 0.96, z0 + m(0.15), m(0.14), FESTIVE_BULBS[(k + i) % FESTIVE_BULBS.length]); }
+        // bulbs round the hem of each tier, and a second ring half way up it
+        for (const [rr, zz, nb, ph] of [[r0, z0 + m(0.1), 16 - i * 2, 0], [r0 * 0.74, z0 + m(0.85), 11 - i * 2, 0.5]]) {
+          for (let k = 0; k < nb; k++) { const a = (k + ph + i * 0.37) / nb * Math.PI * 2; out.bulbs.push([Math.cos(a) * rr, Math.sin(a) * rr, zz, -Math.sin(a), Math.cos(a), FESTIVE_BULBS[(k + i) % FESTIVE_BULBS.length]]); }
+        }
+      }
       }
       // the star
       box(0, 0, m(0.5), m(0.12), H + m(0.3), H + m(1.1), 0, [255, 214, 90], { emis: 1 });
@@ -25696,8 +25978,21 @@ function parkGeom(seed, variant, lod, nq, fo, jets = null, teams = null, hero = 
         box(Math.cos(a) * r, Math.sin(a) * r, sz, sz * 0.8, 0, sz * 1.4, a, GIFT[k % GIFT.length]); }
     } else if (q(300) < 0.66) {
       // a snowman: three balls, coal eyes and buttons, a carrot, a hat and a scarf, somewhere off the middle
-      const a = q(301) * Math.PI * 2, r = 0.30 + q(302) * 0.1, x = Math.cos(a) * r, y = Math.sin(a) * r, face = q(303) * Math.PI * 2;
+      // It stands in a clear patch of snow: of a dozen seeded spots, the one furthest from anything raised
+      // already on the tile (hedges, beds, benches, trees), so nothing it carries touches it.
       const N = lod ? 6 : 9, r1 = m(0.45), r2 = m(0.32), r3 = m(0.22);
+      const lowZ = m(0.04), obs = [];
+      for (const f of out) for (const p of f.p) if (p[2] > lowZ) obs.push(p);
+      if (out.trees) for (const t of out.trees) obs.push([t.x, t.y, 1]);
+      const clearOf = (px, py) => { let d = Infinity; for (const p of obs) { const e = Math.hypot(p[0] - px, p[1] - py); if (e < d) d = e; } return d; };
+      let x = 0, y = 0, best = -1;
+      for (let k = 0; k < 12; k++) {
+        const a = q(301 + k * 7) * Math.PI * 2, r = 0.12 + q(302 + k * 7) * 0.3, cx = Math.cos(a) * r, cy = Math.sin(a) * r;
+        const d = clearOf(cx, cy);
+        if (d > best) { best = d; x = cx; y = cy; }
+        if (d > r1 + m(1.6)) break;
+      }
+      const face = q(303) * Math.PI * 2;
       const z2 = r1 * 1.7, z3 = z2 + r2 * 1.7, hc = z3 + r3;
       sphere(x, y, 0, r1, N); sphere(x, y, z2, r2, N); sphere(x, y, z3, r3, N);
       const fx2 = Math.cos(face), fy2 = Math.sin(face), sx = -fy2, sy = fx2;
@@ -25742,20 +26037,23 @@ function parkSolidsGL(cam, dx, dy, seed, feature, night, alpha, fo, now = 0, tre
   // THE TREES NEAR THE EYE are gl/park-trees.js's (docs/proposals/park-trees.md): the faces leave them out and a
   // record a tree goes to the bay list instead. `cam.ex, ey` is the eye's ground point off the rig.
   const ex = cam.ex || 0, ey = cam.ey || 0;
-  const hero = GL_PARK_TREES && TUNE.heroTrees > 0 && Math.hypot(dx - ex, dy - ey) < (TUNE.heroTreeFar || 6) + 0.5;
+  // the holiday fir is a grown tree at any distance it's drawn at
+  const hero = GL_PARK_TREES && TUNE.heroTrees > 0 && (fx === 2 || Math.hypot(dx - ex, dy - ey) < (TUNE.heroTreeFar || 6) + 0.5);
   const key = seed + '|' + variant + '|' + lod + '|' + nq + '|' + a + '|' + Math.round(tx * 1000) + ',' + Math.round(ty * 1000) + (variant >= 8 ? '|' + focusKey(fo) + '|' + teamsKey(teams) : '') + (hero ? '|h' : '') + (fx ? '|x' + fx : '');
   let recs = PARK_RECS.get(key);
   if (!recs) {
     if (PARK_RECS.size > 1024) PARK_RECS.clear();
     const geom = parkGeom(seed, variant, lod, nq, fo, null, teams, hero, fx);
-    recs = geom.map((f) => parkRec(f, tx, ty, a));
+    recs = geom.map((f) => parkRec(f, tx, ty, a, seed));
+    if (geom.bulbs) recs.bulbs = geom.bulbs;
     if (hero) recs.trees = geom.trees.map((t) => heroTreeRec(t, seed, tx, ty, nq, a));
     PARK_RECS.set(key, recs);
   }
   bayGroup(recs);
+  if (recs.bulbs && SPRITE_SINK && STROKE_SINK) parkTreeBulbs(cam, recs.bulbs, dx, dy, a, night, now, tx, ty);
   if (recs.trees) for (const r of recs.trees) {
     r.d = Math.hypot(r.x - tx + dx - ex, r.y - ty + dy - ey);
-    r.lod = r.d < (TUNE.heroTreeNear || 3) ? 0 : 1;
+    r.lod = r.d < (TUNE.heroTreeNear || 3) * (r.fir || r.wil ? 2 : 1) ? 0 : 1;
     BAY_SINK.push(r);
   }
   // The fountain's water moves, so it is built fresh every frame and never kept.
@@ -25765,29 +26063,72 @@ function parkSolidsGL(cam, dx, dy, seed, feature, night, alpha, fo, now = 0, tre
     let w = PARK_WATER.get(wk);
     if (!w || w.t !== t) {
       if (PARK_WATER.size > 64) PARK_WATER.clear();
-      w = { t, recs: parkGeom(seed, variant, lod, nq, fo, t, teams).map((f) => parkRec(f, tx, ty, a)) };
+      w = { t, recs: parkGeom(seed, variant, lod, nq, fo, t, teams).map((f) => parkRec(f, tx, ty, a, seed)) };
       PARK_WATER.set(wk, w);
     }
     bayGroup(w.recs);
   }
 }
 const PARK_WATER = new Map();
+// The city tree's bulbs, each frame: a festoon bulb at TREE_BULB_SC times the size (a civic tree's are big) where it's big enough to have a shape,
+// else a glow. `B` is parkGeom's out.bulbs, tile-local; `dx, dy` the tile's centre off the camera.
+const TREE_BULB_SC = 3.5;
+// A fir bulb ({ m, b, ux, uy, rgb }: metres in the fir's frame and the bough it hangs on) is bent by the frame's tree
+// wind as gl/park-trees.js bends that bough (tree-kit bendAt, the shader's terms), at the fir's own instance: turn 0,
+// phase FIR_PH, and its gust 'along' from where it stands. The wind is last frame's (TREE_WIND_LAST), as the sweep runs
+// before this frame's is worked out; a frame late is nothing to the eye.
+let FIR_SKEL = null, TREE_WIND_LAST = null;
+const FIR_BONES = () => FIR_SKEL || (FIR_SKEL = growFir(0, true));
+const FIR_PH = 0.3;
+function parkTreeBulbs(cam, B, dx, dy, alpha, night, now, tx = dx, ty = dy) {
+  const lit = night > 0.25 ? 1 : 0.55, w = TREE_WIND_LAST, sk = FIR_BONES();
+  const along = w ? (tx + (w.ox || 0)) * w.dx + (ty + (w.oy || 0)) * w.dy : 0;
+  for (let i = 0; i < B.length; i++) {
+    let b = B[i];
+    if (b.m) {
+      const q = w ? bendAt(sk, b.m, b.b, w, 0, FIR_PH, along) : b.m;
+      b = [q[0] / TILE_M, q[1] / TILE_M, q[2] / TILE_M, b.ux, b.uy, b.rgb];
+    }
+    const P = [b[0] + dx, b[1] + dy, b[2]];
+    const p = cam.proj(P[0], P[1], P[2]);
+    if (!p || !(p.f > 0.12)) continue;
+    const tw = 0.7 + 0.3 * Math.sin(now / 1000 * (0.9 + (i * 7 % 10) / 12) + i * 1.7);
+    if (!festoonBulb(cam, P, b[3], b[4], p.f, b[5], alpha, lit, tw, night, i * 29 + 5, TREE_BULB_SC)) {
+      // too far for a shape: a crisp point of the bulb's own size and a small glow round it
+      const C = [P[0], P[1], P[2] - FB_GLASS * TREE_BULB_SC * 0.5], rb = FB_R * TREE_BULB_SC * cam.FL / p.f;
+      pushLight(C[0], C[1], C[2], Math.max(0.8, rb), b[5], alpha * (0.6 + 0.4 * lit * tw), 1, true, false, true);
+      pushLight(C[0], C[1], C[2], clamp(rb * 3.5, 1.5, 7), b[5], alpha * lit * tw * 0.4, 0, true, false, true);
+    }
+  }
+}
 // One park face for the GPU: a lit face goes unshaded with its normal and the plain material, as the street
 // kit's do; a light source (`base` null) keeps its colour and takes no light.
-function parkRec(f, tx, ty, a) {
+// `lp` is the face in metres of its own tile (offset by the tile's seed so neighbours differ), which the
+// solids shader reads to lay a grain over the colour (the marks branch, park faces only). Tile-local, so it
+// never moves when the window recentres.
+function parkRec(f, tx, ty, a, seed = 0) {
   const p = f.p.map(([x, y, z]) => [x + tx, y + ty, z]);
-  return f.base ? { p, rgb: f.base, a, n: f.n, amb: true, tex: -2 } : { p, rgb: f.rgb, a };
+  if (!f.base) return { p, rgb: f.rgb, a };
+  const o = (seed % 977) * 0.37 + 1;
+  const lp = f.p.map(([x, y, z]) => [x * TILE_M + o, y * TILE_M + o * 0.61, z * TILE_M]);
+  return { p, rgb: f.base, a, n: f.n, amb: true, tex: -2, lp };
 }
 // One park tree for gl/park-trees.js: where it stands (map window, tiles), its size in tiles a metre (the old
 // tree at scale 1 stood about 5 m, and so does the grown one), its turn, its phase in the wind, which of the
 // grown trees it is, its leaf colour, the night and the fade. `p` is a disc at the crown for the street
 // furniture's shadow map (gl/propshadow.js), which reads faces; the tree layer ignores it.
 function heroTreeRec(t, seed, tx, ty, nq, a) {
+  if (t.fir) {
+    // the holiday fir: unturned and at a set phase, so its bulbs (parkTreeBulbs) bend with it; a dark needle green
+    const x = t.x + tx, y = t.y + ty, s = 1 / TILE_M, zc = 5 * s, rc = 3.4 * s, p = [];
+    for (let i = 0; i < 12; i++) { const an = i / 12 * Math.PI * 2; p.push([x + Math.cos(an) * rc, y + Math.sin(an) * rc, zc]); }
+    return { tree: 1, fir: 1, x, y, z: 0, s, a, lod: 1, d: 0, p, rgb: [36, 84, 50], h: 0, ph: FIR_PH, v: 0, leaf: [0.15, 0.34, 0.2], dim: 1 - 0.58 * nq / 10 };
+  }
   const x = t.x + tx, y = t.y + ty, s = t.sc / TILE_M;
   const zc = 3.7 * s, rc = 2.1 * s, p = [];
   for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; p.push([x + Math.cos(an) * rc, y + Math.sin(an) * rc, zc]); }
   return {
-    tree: 1, x, y, z: 0, s, a, lod: 1, d: 0, p, rgb: t.leaf,
+    tree: 1, x, y, z: 0, s, a, lod: 1, d: 0, p, rgb: t.leaf, fir: t.fir ? 1 : 0, wil: t.wil ? 1 : 0,
     h: frac(seed * 1.7 + t.k * 3.1) * Math.PI * 2, ph: frac(seed * 0.37 + t.k * 0.71),
     v: Math.floor(frac(seed * 0.913 + t.k * 0.37) * 4),
     leaf: [t.leaf[0] / 255, t.leaf[1] / 255, t.leaf[2] / 255], dim: 1 - 0.58 * nq / 10,
@@ -26396,6 +26737,84 @@ export function parkTopAt(wx, wy, cell, px, py, maxZ) {
   }
   return best;
 }
+// ── WHERE A PARK CAN BE WALKED (street people) ──────────────────────────────────────────────────
+// A park tile's furniture (a statue's plinth, the fountain's basin, a pergola's posts, benches, hedges, trunks)
+// stands on a grid of PARK_WALK_N cells a side, built once a tile from parkGeom's own facets: a facet blocks the
+// cells under it when it stands between knee and head height (a kerb you step over and a canopy you walk under
+// don't), and the pond's and fountain's water blocks too. The cells are grown by one for a body's width. Each
+// blocked cell keeps the nearest open one, so `parkWalkClear` moves somebody drawn inside a solid to its edge,
+// and a walker whose straight line crosses a basin goes round its rim instead of through it.
+const PARK_WALK_N = 32, PARK_WALK = new Map();
+function parkWalkGrid(wx, wy, cell) {
+  const seed = tileSeed(wx, wy), variant = parkVariant(seed, cell.pf);
+  const key = seed + '|' + variant + (variant >= 8 ? '|' + focusKey(cell.pfo) : '');
+  let g = PARK_WALK.get(key);
+  if (g) return g;
+  if (PARK_WALK.size > 256) PARK_WALK.clear();
+  const N = PARK_WALK_N, C = 1 / N, lo = 0.3 / TILE_M, hi = 1.9 / TILE_M;
+  const raw = new Uint8Array(N * N);
+  const cellOf = (v) => clamp(Math.floor((v + 0.5) * N), 0, N - 1);
+  for (const f of parkGeom(seed, variant, 0, 0, cell.pfo, null, null)) {
+    const P = f.p; if (!P || P.length < 3) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, y, z] of P) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    if (!(z1 > lo && z0 < hi)) continue;
+    const up = f.n && Math.abs(f.n[2]) >= 0.55;
+    for (let j = cellOf(y0); j <= cellOf(y1); j++) for (let i = cellOf(x0); i <= cellOf(x1); i++) {
+      if (up && x1 - x0 > 2 * C && y1 - y0 > 2 * C) {
+        // a broad top (a plinth's, a basin's rim) blocks only where it is, not its whole box
+        const lx = (i + 0.5) * C - 0.5, ly = (j + 0.5) * C - 0.5;
+        let inside = false;
+        for (let a = 0, b = P.length - 1; a < P.length; b = a++) {
+          if ((P[a][1] > ly) !== (P[b][1] > ly) && lx < (P[b][0] - P[a][0]) * (ly - P[a][1]) / (P[b][1] - P[a][1]) + P[a][0]) inside = !inside;
+        }
+        if (!inside) continue;
+      }
+      raw[j * N + i] = 1;
+    }
+  }
+  if (variant === PARK_FEATURE.pond || variant === PARK_FEATURE.fountain) {
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (Math.hypot((i + 0.5) * C - 0.5, (j + 0.5) * C - 0.5) < PARK_WATER_R) raw[j * N + i] = 1;
+  }
+  const blk = new Uint8Array(N * N);
+  let any = false;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    let b = 0;
+    for (let dj = -1; dj <= 1 && !b; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, c = j + dj; if (a >= 0 && a < N && c >= 0 && c < N && raw[c * N + a]) { b = 1; break; } }
+    blk[j * N + i] = b; if (b) any = true;
+  }
+  // each blocked cell's nearest open cell, as a tile-local point
+  const to = any ? new Float32Array(N * N * 2) : null;
+  if (any) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (!blk[j * N + i]) continue;
+    let best = Infinity, bi = i, bj = j;
+    for (let r = 1; r < N && best > (r - 1) * (r - 1); r++) {
+      for (let c = j - r; c <= j + r; c++) for (let a = i - r; a <= i + r; a++) {
+        if (a < 0 || a >= N || c < 0 || c >= N || (Math.abs(a - i) !== r && Math.abs(c - j) !== r) || blk[c * N + a]) continue;
+        const d = (a - i) * (a - i) + (c - j) * (c - j);
+        if (d < best) { best = d; bi = a; bj = c; }
+      }
+    }
+    to[(j * N + i) * 2] = (bi + 0.5) * C - 0.5; to[(j * N + i) * 2 + 1] = (bj + 0.5) * C - 0.5;
+  }
+  g = { blk, to, any };
+  PARK_WALK.set(key, g);
+  return g;
+}
+// World point (x, y) → the same point, or the nearest open one if a park's furniture stands there. null when unmoved.
+function parkWalkClear(map, R, wcx, wcy, x, y) {
+  const tx = Math.round(x), ty = Math.round(y);
+  const c = map[ty - wcy + R]?.[tx - wcx + R];
+  if (!c || c.biome !== 'park' || c.bt || c.mark) return null;
+  const g = parkWalkGrid(tx, ty, c);
+  if (!g.any) return null;
+  const N = PARK_WALK_N, i = clamp(Math.floor((x - tx + 0.5) * N), 0, N - 1), j = clamp(Math.floor((y - ty + 0.5) * N), 0, N - 1);
+  const k = j * N + i;
+  if (!g.blk[k]) return null;
+  // moved by the cell's own step out, so somebody skirting a rim slides along it rather than hopping cell to cell
+  const C = 1 / N, ccx = (i + 0.5) * C - 0.5, ccy = (j + 0.5) * C - 0.5;
+  return [x + g.to[k * 2] - ccx, y + g.to[k * 2 + 1] - ccy];
+}
 // The canvas path: the same facets, back faces dropped by their baked normal, painted far to near.
 function parkSolids2D(ctx, cam, dx, dy, seed, variant, night, alpha, fo, now = 0) {
   const lod = parkLod(cam, dx, dy), nq = Math.round(clamp(+night || 0, 0, 1) * 10);
@@ -26655,10 +27074,12 @@ function actorHash(t, k) {
   return (h >>> 8) / 0x1000000;
 }
 // What glass/street-life.js needs to know about the pavement, from the numbers it's painted from.
-// `wallAt`: whether the building on tile (wx, wy) stands at least a head high (FPS_EYE in freelook-view.js is
-// 0.09, 1.6 m) at world point (px, py), off its captured model, so a lean has a wall behind it.
+// `wallAt`: whether the building on tile (wx, wy) is solid from the ground to a head high (FPS_EYE in freelook-view.js
+// is 0.09, 1.6 m) at world point (px, py), off its captured model, so a lean has a wall behind it and not the air under
+// a floor that juts out (modelWallAt).
+const LEAN_WALL_Z = 0.09;
 const LIFE_GEO = { VERGE, WALK_HW, blockSpan, hash: actorHash, CURTAIN_HALF_W, inward: (win, cell, rx, ry) => actorCurtainInward(win.map, rx, ry, cell),
-  wallAt: (wx, wy, cell, px, py) => modelTopZAt(wx, wy, cell, px, py) >= 0.09 };
+  wallAt: (wx, wy, cell, px, py) => modelWallAt(wx, wy, cell, px, py, LEAN_WALL_Z) };
 
 // Which way is in, for somebody standing on a Curtain tile (curtainSide in glass/street-life.js keeps
 // them on that side): the server's `ci`, or for a payload without one the land test the tents fall
@@ -26690,7 +27111,7 @@ function syncStreetActors(list, now, emergeOk = false) {
       // whole window just recentred onto them. Fade in where they stand rather than sliding them
       // from an origin we would have to invent.
       const h = { ax: a.x, ay: a.y, bx: a.x, by: a.y, t0: now - WALK_MS, side: actorHash(a.t, 1) < 0.5 ? -1 : 1, born: now, gone: 0, ms: WALK_MS, s: a.s, g: a.g || null };
-      beachSync(h, a.b, now); h.rg = a.r || null; h.l = a.l ? 1 : 0;
+      beachSync(h, a.b, now); h.rg = a.r || null; h.l = a.l ? 1 : 0; walkerSync(h, a);
       ACTORS.set(a.t, h);
       fresh.push(h);
       continue;
@@ -26700,7 +27121,7 @@ function syncStreetActors(list, now, emergeOk = false) {
     if (held.s !== a.s || ((held.g || a.g) && JSON.stringify(held.g || null) !== JSON.stringify(a.g || null))) { held.s = a.s; held.g = a.g || null; held.relook = true; }
     held.gone = 0;                                   // reappeared before their fade-out finished
     held.exit = undefined;
-    beachSync(held, a.b, now); held.rg = a.r || null; held.l = a.l ? 1 : 0;
+    beachSync(held, a.b, now); held.rg = a.r || null; held.l = a.l ? 1 : 0; walkerSync(held, a);
     if (held.bx === a.x && held.by === a.y) continue;  // same tile: standing about
     // A step. Start the new leg from where they are RIGHT NOW, not from the tile they were last
     // reported on — mid-walk those differ, and using the reported tile would snap them backward
@@ -26719,7 +27140,9 @@ function syncStreetActors(list, now, emergeOk = false) {
     }
     held.ax = sx; held.ay = sy; held.bx = a.x; held.by = a.y; held.t0 = now;
     // Floored, so a sub-tile correction still takes long enough to read as a step rather than a twitch.
-    held.ms = Math.max(WALK_MS * 0.35, dist * WALK_MS);
+    // A player walking GLASS reports where they are every second, so their leg is that second (a little over, so
+    // they don't stop between reports).
+    held.ms = held.pl ? WALKER_LEG_MS : Math.max(WALK_MS * 0.35, dist * WALK_MS);
   }
   // Anybody held but no longer sent has left the surface grid: through a door, off the window edge,
   // or dead. Start their fade; the draw pass walks them at a doorway if there is one to walk to.
@@ -26730,6 +27153,16 @@ function syncStreetActors(list, now, emergeOk = false) {
     if (!h.gone) h.gone = now;
     else if (now - h.gone > Math.max(FADE_MS + (h.ms || WALK_MS), (h.exit?.A || NPC_DOOR.approach) + NPC_DOOR.through + 200)) ACTORS.delete(t);
   }
+}
+
+// ── ANOTHER PLAYER ON FOOT ───────────────────────────────────────────────────
+// The feed's `p` (server/engine/street-actors.js) is a player, and on foot their x, y are where their eye is, to the
+// centimetre, with `h` their heading. They're stood exactly there: no kerb, no street life, no walkway follower, which
+// are how the street places NPCs it only knows to the tile. The gait still follows, so they walk between reports.
+const WALKER_LEG_MS = 1150;
+function walkerSync(h, a) {
+  h.pl = a.p ? 1 : 0;
+  h.plh = a.p && Number.isFinite(a.h) ? a.h : null;
 }
 
 // Where a figure is this instant, in absolute tile coords.
@@ -26950,7 +27383,7 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
     clip: pose.clip, ph: phOf(pose.clip, pose.gd, pose.ph), ...(pose.dir ? { dir: pose.dir } : {}), ...(pose.twist ? { twist: pose.twist } : {}), ...(pose.snap ? { snap: true } : {}),
     // your hands (drawSelfFigure): an arm's own clip over the legs, what's gripped and how far the fingers are closed,
     // for the close-up figure (gl/street-hd.js); without them the X-90 had no hand round it
-    ...(pose.arms ? { arms: pose.arms } : {}), ...(pose.holds ? { holds: pose.holds } : {}), ...(pose.aim ? { aim: pose.aim } : {}), ...(pose.fingers ? { fingers: pose.fingers } : {}),
+    ...(pose.arms ? { arms: pose.arms } : {}), ...(pose.holds ? { holds: pose.holds } : {}), ...(pose.aim ? { aim: pose.aim } : {}), ...(pose.reach ? { reach: pose.reach } : {}), ...(pose.fingers ? { fingers: pose.fingers } : {}),
     clip2: from ? from.clip : null, ph2: from ? phOf(from.clip, from.gd, from.ph) : 0, mix: from ? pose.mix : 0,
     // `shade`: lying under a beach parasol. `nl` is the night's own, which the close-up level reads its night from.
     lum: (night ? 0.62 : 1) * (pose.shade || 1), nl: night ? 0.62 : 1, a: alpha, lx: L ? L.sx : -0.707, ly: L ? L.sy : -0.707,
@@ -26959,7 +27392,7 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
     ...(pose.gear ? { gear: pose.gear } : {}), ...(pose.death ? { death: pose.death } : {}),
     // short of a limb: which and when (the close-up figure cuts them), and the lean over the gap (`lean`, as `tumble`
     // but not knocked flying, so the close-up figure still takes them)
-    ...(pose.lost ? { lost: pose.lost } : {}), ...(pose.lean ? { lean: pose.lean } : {}),
+    ...(pose.lost ? { lost: pose.lost } : {}), ...(pose.lean ? { lean: pose.lean } : {}), ...(pose.pin ? { pin: pose.pin } : {}),
     // the close-up level's (gl/street-hd.js): a clip of its own, and a regard of the viewer
     hdClip: pose.hdClip || null, hdPh: pose.hdPh || 0, rg: pose.rg || null,
   });
@@ -27348,14 +27781,15 @@ let FIGHTERS = null;
 function fighterClip(F, walking) {
   const e = (performance.now() - F.t0) / 1000;
   if (F.c === 'die') return { clip: 'die', ph: Math.min(0.999, e / (ACTOR_CLIP_DUR.die || 1.6)) };
-  const c = F.c === 'hit' || F.c === 'dodge' ? F.c : F.c === 'atk' ? FOE_ATKS[Math.floor(actorHash(String(F.at), 3) * FOE_ATKS.length)] : null;
+  const c = F.c === 'hit' || F.c === 'dodge' ? F.c : F.c === 'atk' ? fightAttack(F.s, F.w, Math.floor(actorHash(String(F.at), 3) * 12)) : null;
   if (c && e < (ACTOR_CLIP_DUR[c] || 1)) return { clip: c, ph: Math.min(0.999, e / ACTOR_CLIP_DUR[c]) };
   if (F.e && !walking) { const g = guardOf(F.s, F.w); return { clip: g, ph: (performance.now() / 1000 / (ACTOR_CLIP_DUR[g] || 2.4)) % 1 }; }
   return null;
 }
 // The guard a fighter stands in: their weapon's (`weapon`, plugins/streetfoes guardOfWalker) when it's a clip we have, else
 // their fight stance's (plugins/weapon `fight`)
-export function guardOf(stance, weapon = null) { if (weapon && ACTOR_CLIP_DUR[weapon]) return weapon; return stance === 'berserk' || stance === 'aggressive' ? 'threatAgg' : stance === 'cautious' || stance === 'pacifist' ? 'threatCaut' : 'threat'; }
+// in that stance (fight-clips.js: a bat held berserk isn't a bat held cautious)
+export function guardOf(stance, weapon = null) { return fightGuard(stance, weapon, (g) => !!ACTOR_CLIP_DUR[g]); }
 // How each enemy looks (gl/bestiary.js): a person, or anything that was one, is a street figure in its settled look.
 // A beast or a machine has no street body yet and isn't drawn (it still fights; the HUD shows it). Loaded the first
 // time an enemy is in view.
@@ -27379,7 +27813,41 @@ function wireSparkSound(h, ph, x, y, dm) {
     } catch { /* a silent spark is better than a dead frame */ }
   }
 }
-function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
+// WHERE A LURKER'S WALL IS. A `foe_lurk` spot is authored as a point and a facing, and the building behind it can be
+// redrawn after: a ground floor set back under the floor above, a doorway, a gap. So the view finds the wall itself:
+// walking back from the spot (away from `ln`, the way it faces), the first place the model is solid from the ground to
+// a head high (modelWallAt) across the width of a back. The lurker is drawn LEAN.wall in front of that, which is where
+// the clip stands it. With no wall within LURK_REACH_M either side of the spot, it stands in its guard instead of
+// leaning on nothing. Returns { ox, oy } in tiles to add to the spot, or null; kept on the record, checked again every
+// LURK_FIT_MS (a model captured late changes the answer).
+const LURK_REACH_M = 1.5, LURK_STEP_M = 0.02, LURK_BACK_M = 0.2, LURK_FIT_MS = 2000;
+function lurkLeanFit(h, b, map, R, wcx, wcy, now) {
+  const key = b.px + ',' + b.py + ',' + b.ln;
+  const F = h.leanFit;
+  if (F && F.key === key && now - F.at < LURK_FIT_MS) return F.off;
+  const bx = -Math.cos(b.ln), by = -Math.sin(b.ln), sx = -by, sy = bx;   // back, and across the back
+  const wallAt = (x, y) => {
+    const tx = Math.round(x), ty = Math.round(y), row = map && map[ty - wcy + R], c = row && row[tx - wcx + R];
+    return !!(c && c.bt) && modelWallAt(tx, ty, c, x, y, LEAN_WALL_Z);
+  };
+  const solid = (s) => {
+    const x = b.px + bx * s / TILE_M, y = b.py + by * s / TILE_M;
+    if (!wallAt(x, y)) return false;
+    const w = LURK_BACK_M / TILE_M;
+    return wallAt(x + sx * w, y + sy * w) && wallAt(x - sx * w, y - sy * w);
+  };
+  let off = null;
+  // the spot's own ground must be clear: a lurker authored inside the wall comes out to its face as well
+  let was = solid(-LURK_REACH_M);
+  for (let s = -LURK_REACH_M + LURK_STEP_M; s <= LURK_REACH_M + 1e-9; s += LURK_STEP_M) {
+    const now2 = solid(s);
+    if (now2 && !was) { const d = (s - ACTOR_LEAN.wall) / TILE_M; off = { ox: bx * d, oy: by * d }; break; }
+    was = now2;
+  }
+  h.leanFit = { key, at: now, off };
+  return off;
+}
+function drawStreetFoes(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
   const seen = new Set();
   for (const a of v.foes) {
     const b = a && a.b;
@@ -27412,7 +27880,9 @@ function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
       const fig = foeFigure(tp, look), fem = look.sex === 'female';
       if (h.g !== fig || !!h.s !== fem) { h.g = fig; h.s = fem; h.relook = true; }
     }
-    const g = streetGaitFollow(h, b.px, b.py, now, false);
+    // lurking at home, it stands off the wall the model actually has behind it (lurkLeanFit), and with none it doesn't lean
+    const fit = b.ln != null && b.st === 'idle' && !beast ? lurkLeanFit(h, b, map, R, wcx, wcy, now) : null;
+    const g = streetGaitFollow(h, b.px + (fit ? fit.ox : 0), b.py + (fit ? fit.oy : 0), now, false);
     const dx = (g.x - wcx) - cam.ox, dy = (g.y - wcy) - cam.oy;
     const f = dx * cam.sinh - dy * cam.cosh;
     if (f + (cam.fwdOff || 0) <= nearF || f > FAR) continue;
@@ -27444,8 +27914,12 @@ function drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR) {
     // stood still it faces the walker; on the move, the way it goes. Lurking at home (plugins/streetfoes `foe_lurk`, `ln`)
     // it leans back on the wall behind it, facing the way the server says, until something rouses it.
     const walking = g.walking && once < 0;
-    const lean = b.ln != null && b.st === 'idle' && once < 0 && !walking && !(wind > 0) && !dead;
-    const face = lean ? b.ln : Math.atan2((cam.ey || 0) - dy, (cam.ex || 0) - dx);
+    const lean = !!fit && once < 0 && !walking && !(wind > 0) && !dead;
+    // dead, it keeps the way it faced when it went down: a body doesn't turn to follow you round it
+    const face0 = lean ? b.ln : Math.atan2((cam.ey || 0) - dy, (cam.ex || 0) - dx);
+    if (!dead) h.deadFace = null; else if (h.deadFace == null) h.deadFace = h.lastFace ?? face0;
+    const face = dead ? h.deadFace : face0;
+    if (!dead) h.lastFace = face;
     let pose = mesh ? streetActorPose(h, t, null, g.x, g.y, walking, g.dx, g.dy, now, { clip: lean ? 'leanWall' : clip, ph0: actorHash(t, 29), cp: 0, face }) : null;
     if (pose && once >= 0) pose = { ...pose, ph: Math.min(0.999, once / (1000 * (ACTOR_CLIP_DUR[clip] || 1))) };
     // its recipe id, for what the close-up figure takes from it: its stretch, mood, face, hat and gear (gl/street-hd.js)
@@ -27621,7 +28095,9 @@ function drawSelfFigure(ctx, cam, v, wcx, wcy, night, now, FAR) {
   // `clip` and `gd` from the view from behind you (freelook-view.js extSelf): walking, the gait runs on distance walked
   const pose = { o: me.o, k: me.k || 1, hd: me.hd || 0, clip: me.clip || 'idle', gd: me.gd || 0, ph: me.ph ?? (now / 4000) % 1, from: null, mix: 0, self: 1, dir: me.dir || 0, twist: me.twist || 0, snap: !!me.snap,
     ...(me.hdClip ? { hdClip: me.hdClip, hdPh: me.hdPh || 0 } : {}),
-    ...(me.arms ? { arms: me.arms } : {}), ...(me.holds ? { holds: me.holds } : {}), ...(me.aim ? { aim: me.aim } : {}), ...(me.fingers ? { fingers: me.fingers } : {}) };
+    ...(me.arms ? { arms: me.arms } : {}), ...(me.holds ? { holds: me.holds } : {}), ...(me.aim ? { aim: me.aim } : {}), ...(me.reach ? { reach: me.reach } : {}), ...(me.fingers ? { fingers: me.fingers } : {}),
+    // climbing into the pipe: the swing of your hanging body, and your head held to the camera (gl/street-hd.js pinRows)
+    ...(me.lean ? { lean: me.lean } : {}), ...(me.pin ? { pin: me.pin } : {}) };
   // In first person your feet are just behind the eye, where cam.proj has no answer: you're as close as anybody gets,
   // so the close-up figure always takes you (gl/street-hd.js), and its own depth test does the rest
   // (never thinned by the governor, as a far crowd is: it's you)
@@ -27900,7 +28376,11 @@ function drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
     let ox, oy, life = null;
     // a `post` (a dealer minding a spot) is street life's too: it holds them at one place (glass/street-life.js)
     const beach = h.b && h.b.k !== 'post';
-    if (win && !beach) {
+    if (h.pl) {
+      // (their heading is 0 north, clockwise; the pose's angle is atan2 of the step, y down the map)
+      ox = 0; oy = 0;
+      if (h.plh != null) { const r = h.plh * Math.PI / 180; life = { clip: 'idle', ph0: actorHash(t, 31), cp: 0, face: Math.atan2(-Math.cos(r), Math.sin(r)) }; }
+    } else if (win && !beach) {
       life = streetLifeStep(LIFE_GEO, win, h, t, cell, rx, ry, p.moving, p.t, now);
       ox = life.ox + h.sep[0]; oy = life.oy + h.sep[1];
       if (!door) { walking = life.mv; dirX = life.dx; dirY = life.dy; }
@@ -27909,7 +28389,7 @@ function drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
       [ox, oy] = curtainSide(LIFE_GEO, actorCurtainInward(map, rx, ry, cell), ox, oy);
     }
     let kitZ = null;
-    if (kitWin && !h.b) {   // a post keeps the spot street life gave it, off the walkway's own wander
+    if (kitWin && !h.b && !h.pl) {   // a post keeps the spot street life gave it, off the walkway's own wander
       const zRaw = RAISED_WALK.get(cell) === _walkGen ? ROAD_EPS + RENDER_TUNE.kerbHeight : 0;
       const k = kitWalk(h, px + ox, py + oy, zRaw, now, kitWin, actorHash(t, 9) < KIT_WALK.frugal);
       ox = k.x - px; oy = k.y - py; kitZ = k.z;
@@ -27966,6 +28446,12 @@ function drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
       ox = g.x - px; oy = g.y - py; walking = g.walking;
       if (g.walking) { dirX = g.dx; dirY = g.dy; }
     } else h.fol = null;
+    // Not through a park's furniture: a figure drawn inside a statue's plinth, a basin or a hedge stands at its edge
+    // (parkWalkClear), so a straight walk across the tile goes round them. Not while thrown (a body flies over).
+    if (!rag) {
+      const q = parkWalkClear(map, R, wcx, wcy, px + ox, py + oy);
+      if (q) { ox = q[0] - px; oy = q[1] - py; h.dpx = q[0]; h.dpy = q[1]; }
+    }
     const dx = (px + ox - wcx) - cam.ox, dy = (py + oy - wcy) - cam.oy;
     const f = dx * cam.sinh - dy * cam.cosh;
     if (f + (cam.fwdOff || 0) <= nearF || f > FAR) continue;   // camera-relative near clip (see the ⚠ in drawStreetLamps), nearF above
@@ -33118,11 +33604,15 @@ function drawStreetLamps(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
 // phase off the clock, brighter after dark. GL only (the sinks), and only out to FESTOON_FAR, because a
 // bulb a few pixels wide past that is noise. Nothing is kept: a few hundred bulbs a frame.
 const FESTOON_FAR = 16, FESTOON_Z = 0.3, FESTOON_SAG = 0.045, FESTOON_BULB = 0.6 / TILE_M;
-const FRONT_Z = 0.19, FRONT_OUT = 0.47, FRONT_SAG = 0.025;
-function festoonString(ctx, cam, A, B, sag, alpha, night, now, seed) {
+// The hooks are ON the front (FRONT_OUT, the wall at 0.44) and each swag bellies FRONT_BOW out from it
+// as it sags, so the string is fixed to the building and its middle bulbs clear the sprites' pull plus
+// soft band (gl/sprites.js, 0.05 + 0.05). Bulbs inside that band fade out at a glancing angle.
+const FRONT_Z = 0.19, FRONT_OUT = 0.445, FRONT_BOW = 0.07, FRONT_SAG = 0.025;
+// `bow` [x, y] swings the middle of the string out that far (a string hooked to a wall bellies away from it).
+function festoonString(ctx, cam, A, B, sag, alpha, night, now, seed, bow = null) {
   const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
   const n = Math.max(2, Math.round(L / FESTOON_BULB));
-  const at = (t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t - sag * 4 * t * (1 - t)];
+  const at = (t) => { const k = 4 * t * (1 - t); return [A[0] + (B[0] - A[0]) * t + (bow ? bow[0] * k : 0), A[1] + (B[1] - A[1]) * t + (bow ? bow[1] * k : 0), A[2] + (B[2] - A[2]) * t - sag * k]; };
   let prev = at(0);
   const lit = night > 0.25 ? 1 : 0.55;
   for (let i = 1; i <= n; i++) {
@@ -33134,8 +33624,49 @@ function festoonString(ctx, cam, A, B, sag, alpha, night, now, seed) {
     if (!p || !(p.f > 0.12)) continue;
     const k = (seed + i) % FESTIVE_BULBS.length;
     const tw = 0.7 + 0.3 * Math.sin(now / 1000 * (1.3 + ((seed * 7 + i * 13) % 10) / 10) + i * 2.1);
-    pushLight(P[0], P[1], P[2], clamp(0.022 * cam.FL / p.f, 1.4, 16), FESTIVE_BULBS[k], alpha * lit * tw, 0.5, true, false, true);
+    const near = festoonBulb(cam, P, B[0] - A[0], B[1] - A[1], p.f, FESTIVE_BULBS[k], alpha, lit, tw, night, seed * 31 + i * 17);
+    // the wide glow the string throws, softer where the bulb itself is drawn
+    pushLight(P[0], P[1], P[2], clamp(0.022 * cam.FL / p.f, 1.4, 16), FESTIVE_BULBS[k], alpha * lit * tw * (near ? 0.3 : 1), 0.5, true, false, true);
   }
+}
+// One bulb near enough to have a shape: a C9 hanging off the wire, about 12 cm from socket to tip
+// (half as big again as the real thing, so it reads). A dark socket (a stroke), the glass as three
+// overlapping discs that taper to the neck, each laid twice (a darker rim, then the colour inside),
+// a hot core where the filament is, a white highlight up and to the left on screen, and a halo
+// round it. Every piece is a sprite or a stroke, so nothing is kept and nothing goes to the solids.
+// `ux, uy` is the string's run, which a bulb leans along a little; `h` seeds the lean.
+// `sc` scales the bulb (the city tree's are bigger). Returns false when the bulb is under
+// FESTOON_BULB_PX wide, and the caller draws only a glow.
+const FESTOON_BULB_PX = 1.2;
+const FB_SOCK = 0.03 / TILE_M, FB_GLASS = 0.09 / TILE_M, FB_R = 0.024 / TILE_M;
+const FB_SOCKET_RGB = [26, 52, 32];
+function festoonBulb(cam, P, ux, uy, f, rgb, alpha, lit, tw, night, h, sc = 1) {
+  const px = cam.FL / f * sc, rG = FB_R * px;
+  if (rG < FESTOON_BULB_PX) return false;
+  const ul = Math.hypot(ux, uy) || 1, tilt = (frac(h * 0.6180339) - 0.5) * 0.9;
+  const s = Math.sin(tilt), dx = ux / ul * s, dy = uy / ul * s, dz = -Math.cos(tilt);
+  const at = (d) => (d *= sc, [P[0] + dx * d, P[1] + dy * d, P[2] + dz * d]);
+  const glow = lit * tw;
+  // the socket: a short dark cylinder on the wire
+  const S1 = at(FB_SOCK);
+  pushStroke(P, S1, Math.max(1, rG * 1.3), FB_SOCKET_RGB, alpha, 0, 'festive');
+  // the glass, neck to tip: three discs along the bulb, widest two-thirds of the way down
+  const D = [[FB_SOCK + FB_GLASS * 0.18, 0.62], [FB_SOCK + FB_GLASS * 0.45, 0.92], [FB_SOCK + FB_GLASS * 0.7, 1]];
+  const rim = [rgb[0] * 0.32, rgb[1] * 0.32, rgb[2] * 0.32];
+  const k = 0.55 + 0.45 * glow;
+  const body = [Math.min(255, rgb[0] * k), Math.min(255, rgb[1] * k), Math.min(255, rgb[2] * k)];
+  for (const [d, r] of D) { const Q = at(d); pushLight(Q[0], Q[1], Q[2], rG * r, rim, alpha, 1, false, false, true); }
+  for (const [d, r] of D) { const Q = at(d); pushLight(Q[0], Q[1], Q[2], rG * r * 0.8, body, alpha, 1, false, false, true); }
+  // the filament's glow through the glass, nearer white the brighter it burns
+  const C = at(FB_SOCK + FB_GLASS * 0.5), wk = 0.35 + 0.35 * glow;
+  const hot = [rgb[0] + (255 - rgb[0]) * wk, rgb[1] + (255 - rgb[1]) * wk, rgb[2] + (255 - rgb[2]) * wk];
+  pushLight(C[0], C[1], C[2], rG * 0.55, hot, alpha * (0.35 + 0.65 * glow), 0.4, true, false, true);
+  // a highlight on the glass, up and to the left on screen (screen right is (cosh, sinh))
+  const o = FB_R * sc * 0.38, Hl = at(FB_SOCK + FB_GLASS * 0.42);
+  pushLight(Hl[0] - cam.cosh * o, Hl[1] - cam.sinh * o, Hl[2] + o * 0.6, Math.max(0.7, rG * 0.24), [255, 255, 255], alpha * 0.75, 1, true, false, true);
+  // the halo: tight by day, a little wider after dark
+  pushLight(C[0], C[1], C[2], rG * (1.7 + 1.1 * clamp(night, 0, 1)), rgb, alpha * glow * 0.35, 0, true, false, true);
+  return true;
 }
 function drawFestoons(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
   if (!(SPRITE_SINK && STROKE_SINK && TUNE.glDeco)) return;
@@ -33164,7 +33695,7 @@ function drawFestoons(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
     // three swags across the front, hung from four points
     for (let k = 0; k < 3; k++) {
       const u0 = -0.42 + k * 0.28, u1 = u0 + 0.28;
-      festoonString(ctx, cam, [ox + T[0] * u0, oy + T[1] * u0, FRONT_Z], [ox + T[0] * u1, oy + T[1] * u1, FRONT_Z], FRONT_SAG, a, night, now, seed + k * 3);
+      festoonString(ctx, cam, [ox + T[0] * u0, oy + T[1] * u0, FRONT_Z], [ox + T[0] * u1, oy + T[1] * u1, FRONT_Z], FRONT_SAG, a, night, now, seed + k * 3, [E[0] * FRONT_BOW, E[1] * FRONT_BOW]);
     }
   }
 }
@@ -33645,7 +34176,9 @@ function drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, 
     // behind the mass on two answers running (gpuOcc 2), with a bridge's reach into the next tile: not sent
     // ⚠ on foot only (GPU_KIT_EH): in a moving cab a kit tile's kept set is dropped and sent again as it flips between
     // hidden and seen, and marrow-cab read 13.7-13.9 ms at p50 with the kit left out against 14.5-14.6 with it in
-    if ((GPU_ANS || APER) && RENDER_TUNE.gpuOccKit !== 0 && (cam.EH || 0) <= GPU_KIT_EH && gpuHidden(wx, wy, c, GPU_H_POST, GPU_KIT_HALF)) continue;
+    // ⚠ never the tiles round the eye: their box holds the eye itself, and the readback could call the walker's own
+    // street hidden, which dropped the kit under their feet and showed the bare ground's green through it
+    if ((GPU_ANS || APER) && RENDER_TUNE.gpuOccKit !== 0 && (cam.EH || 0) <= GPU_KIT_EH && range >= GPU_KIT_NEAR && gpuHidden(wx, wy, c, GPU_H_POST, GPU_KIT_HALF)) continue;
     if (!envSet) { const E = markEnvFrame(night, sun, sky); E.w[0] = wcx; E.w[1] = wcy; E.w[2] = RENDER_TUNE.kitWet ?? 1; envSet = true; }
     if (!keep) kitLive(ctx, cam, c, place, dx, dy, f, s0, seed, near, far, alpha, night, now);
     else kitDraw(ctx, cam, c, place, rx - R, ry - R, dx, dy, f, s0, seed, near, far, alpha, night, now);
@@ -34434,7 +34967,27 @@ function chaseStandoff(cls, armed, variant, deg) {
 }
 // The most-negative vertex height (craft units) with pitch/bank/gear applied — the model's true
 // lowest point. Mirrors drawAircraftModel's own transform + gear tuck so the floor matches the pixels.
+// ⚠ MEMOISED. A parked contact asks this several times a frame (contactBaseWz), and the walk is over
+// the FULL mesh, thousands of vertices: with the sky traffic's cars on their pads it was most of
+// what a contact cost. The faces are static per class (aircraftFaces caches them), so the answer is
+// kept per faces array (a Modelshop override is a new array, so a new table) and per attitude,
+// rounded to a tenth of a degree. A breaking-up craft isn't kept: its shed parts move.
+const _lowestMemo = new WeakMap();
 function modelLowestH(cls, pitchDeg, bankDeg, gearAnim, armed, breakup) {
+  if (breakup) return modelLowestHWalk(cls, pitchDeg, bankDeg, gearAnim, armed, breakup);
+  const faces = aircraftFaces(cls, 1, !!armed);
+  let t = _lowestMemo.get(faces);
+  if (!t) { t = new Map(); _lowestMemo.set(faces, t); }
+  const key = Math.round((pitchDeg || 0) * 10) + ':' + Math.round((bankDeg || 0) * 10) + ':' + (gearAnim == null ? 'n' : Math.round(clamp(gearAnim, 0, 1) * 100));
+  let m = t.get(key);
+  if (m === undefined) {
+    if (t.size > 2048) t.clear();
+    m = modelLowestHWalk(cls, pitchDeg, bankDeg, gearAnim, armed, null);
+    t.set(key, m);
+  }
+  return m;
+}
+function modelLowestHWalk(cls, pitchDeg, bankDeg, gearAnim, armed, breakup) {
   const roll = (bankDeg || 0) * Math.PI / 180, pit = (pitchDeg || 0) * Math.PI / 180;
   const cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(pit), sp = Math.sin(pit);
   const showGear = gearAnim == null ? true : gearAnim > 0.02, gearDown = gearAnim == null ? 1 : clamp(gearAnim, 0, 1);
@@ -37575,6 +38128,17 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
         }
         const lit = L.kind === 'strobe' ? strobe : L.kind === 'beacon' ? beac : 1;
         lamp([at[0] + n[0] * 0.012, at[1] + n[1] * 0.012, at[2] + n[2] * 0.012], L.rgb, lit);
+      }
+      // A hover car's headlamps light what's ahead of it after dark: not `air`, so the light reaches
+      // pickLights and washes the road, the walls and the car in front, the way a street car's should.
+      // The lenses above are only seen; this is the light they throw, a car length ahead of the nose.
+      const night = sun ? sun.night || 0 : 0;
+      if (lampGL && night > 0.25 && isHoverCar(c.cls)) {
+        const hp = [1.7, 0, -0.12], q = P(hp);
+        if (q.f > 0.08) {
+          const w = Wp(hp), s = clamp(5.5 / q.f, 2, 26) * big;
+          pushLight(w[0], w[1], w[2], s * 3, '255,244,220', clamp((night - 0.25) * 1.6, 0, 0.8) * fade, false, true, true, false);
+        }
       }
     } else if (tip) {
       const [tf, tg, th] = tip;
@@ -49588,7 +50152,10 @@ let _cullLo = 0, _cullHi = Infinity;
 // more of the world each side than a level canvas, and would otherwise eat most of it. ⚠ NOT A MARK, A ROAD, A CURTAIN TILE OR A YARD'S KIT: the lock reaches three
 // tiles, a berth's lines further, signal masts and wires cross tiles, and the AA's aim and a bay's
 // door carry state from frame to frame that a skipped draw would freeze.
-const SIDE_SCATTER = new Set(['redrock', 'badlands', 'scrub', 'ash', 'forest', 'parkland', 'park']);
+// ⚠ NOT 'park': a park tile's dressings (statue, pergola, festoons, the fountain's jets) were never in that
+// measurement and reach past FRUSTUM_HW, so the whole park went the moment its ground left the edge (2026-12-09).
+// Its records are kept per tile (PARK_RECS), so drawing it off the side costs little.
+const SIDE_SCATTER = new Set(['redrock', 'badlands', 'scrub', 'ash', 'forest', 'parkland']);
 function sideCullHW(c, wild) {
   if (c.bt || c.mark || c.road || c.cur || c.prp) return 0;
   if (c.hi) return 1.5;
@@ -49768,19 +50335,26 @@ function gpuOccCensus(items, ans) {
 }
 // ── PHASE 2: STANDING ON THE ANSWER (gpuOcc 2) ────────────────────────────────────────────────────────────────────
 // `gpuOccFrame` picks this frame's answer, or none: none unless gpuOcc is 2, none on a wet road (the mirror sees from
-// below, and what the eye can't see it can), and none once the eye has gone half a tile, turned about 2° or changed
-// height since the answer was made, so a late answer never hides what a turn has brought into view. `gpuHidden` then
+// below, and what the eye can't see it can), and none once the eye has gone half a tile or changed height since the
+// answer was made. A turn or a tilt no longer drops it (gpuOccTurn): from the same eye point the same things are hidden,
+// and what a turn brings into view was past the answer's screen edge, which boxHidden's strict test calls visible.
+// With gpuOccTurn 0 a turn of about 2° (GPU_TURN) drops the answer, as before 2026-12-09. `gpuHidden` then
 // says a tile is hidden only on its second hidden answer running (GPU_HID, keyed by tile, counted per answer, not
 // per frame), its box grown by how far the eye has moved. Visible is one answer: the first that says so.
-let GPU_ANS = null, GPU_PAD = 0;
+// ⚠ ONLY UNDER A ROOF BY DEFAULT (RENDER_TUNE.gpuOccStreet 0, 2026-12-09). Reading the GPU's answer back waits for the
+// GPU, about 5 ms a frame on ANGLE/D3D11 even after its fence has signalled, and reading it less often only moved the
+// wait. On the open street it skips 28 tiles and 9 arms a frame on marrow-foot-game and costs more than that saves;
+// inside a building it saves about 5 ms (foot-occlusion.md). gpuOccStreet 1 runs it on the street and in the cab too.
+function gpuOccLevel(v) { return TUNE.gpuOccStreet > 0 || (v && v.interiorInside && v.roofed === true) ? TUNE.gpuOcc : 0; }
+let GPU_ANS = null, GPU_PAD = 0, GPU_STRICT = false;
 const GPU_HID = new Map();
 const GPU_MOVE = 0.5, GPU_TURN = 0.04, GPU_RISE = 0.03;
 // Not from the air (phase 4): above GPU_MAX_EH tiles (about 9 m) the eye sees over the fronts, and on halcyon-air the
 // answer hid 3 of 226 tiles a frame. A walker's eye is 0.09 and a cab's 0.12.
 const GPU_MAX_EH = 0.5;
-function gpuOccFrame(cam, wcx, wcy) {
+function gpuOccFrame(cam, wcx, wcy, v) {
   GPU_ANS = null;
-  if (!(TUNE.gpuOcc >= 2) || GL_ID == null || !cam || (cam.EH || 0) > GPU_MAX_EH) return;
+  if (!(gpuOccLevel(v) >= 2) || GL_ID == null || !cam || (cam.EH || 0) > GPU_MAX_EH) return;
   if (TUNE.glMirror && wetGround() > 0) return;
   const a = occAnswer(GL_ID);
   if (!a || !a.eye) return;
@@ -49788,8 +50362,12 @@ function gpuOccFrame(cam, wcx, wcy) {
   const ex = wcx + (cam.fx || 0) - back * sh, ey = wcy + (cam.fy || 0) + back * ch;
   const moved = Math.hypot(ex - (a.wc[0] + a.eye[0]), ey - (a.wc[1] + a.eye[1]));
   const turn = Math.abs(Math.atan2(sh * a.eye[3] - ch * a.eye[2], ch * a.eye[3] + sh * a.eye[2]));
-  if (moved > GPU_MOVE || turn > GPU_TURN || Math.abs((cam.EH || 0) - a.eye[4]) > GPU_RISE || Math.abs((cam.pitch || 0) - (a.eye[5] || 0)) > GPU_TURN) return;
-  GPU_ANS = a; GPU_PAD = moved + 0.05;
+  // Hidden from one eye point is hidden whichever way the eye faces, so with gpuOccTurn a turn or a tilt keeps the
+  // answer; what the turn brings in was off the answer's screen, and boxHidden's strict test calls that visible.
+  const turnOk = TUNE.gpuOccTurn > 0;
+  if (moved > GPU_MOVE || Math.abs((cam.EH || 0) - a.eye[4]) > GPU_RISE) return;
+  if (!turnOk && (turn > GPU_TURN || Math.abs((cam.pitch || 0) - (a.eye[5] || 0)) > GPU_TURN)) return;
+  GPU_ANS = a; GPU_PAD = moved + 0.05; GPU_STRICT = turnOk;
   if (GPU_HID.size > 20000) GPU_HID.clear();
 }
 const _gpuBox = [0, 0, 0, 0, 0, 0];
@@ -49802,6 +50380,8 @@ const GPU_H_POST = 0.6, GPU_H_PERSON = 0.15;
 const GPU_KIT_HALF = 1.5;
 // The street kit is culled only at a walker's eye height or below (a walker's eye is 0.09 tiles, a cab's 0.12).
 const GPU_KIT_EH = 0.1;
+// Kit tiles within this many tiles of the eye are never culled (drawStreetKitPass).
+const GPU_KIT_NEAR = 3;
 function gpuHidden(wx, wy, c, h = null, half = 0.5, arm = false) {
   if (APER && apertureHidden(wx, wy, half)) { if (PERF.on) { PERF.n.aperAsk++; PERF.n.aperSkip++; } return true; }
   if (APER && PERF.on) PERF.n.aperAsk++;
@@ -49810,7 +50390,7 @@ function gpuHidden(wx, wy, c, h = null, half = 0.5, arm = false) {
   b[0] = wx - p - ox; b[1] = wy - p - oy; b[2] = wx + p - ox; b[3] = wy + p - oy;
   b[4] = 0; b[5] = (h != null ? h : c && c.bt ? floorHeight(c, tileSeed(wx, wy)) * 1.5 + 0.05 : GPU_OCC_GROUND) + GPU_PAD;
   // keyed by tile and kind: a lamp's tall box and a person's short one on one tile can answer differently
-  const hid = boxHidden(a, b), k = (wx * 4096 + wy) * 8 + (arm ? 4 : half > 0.5 ? 3 : h == null ? 0 : h === GPU_H_POST ? 1 : 2);
+  const hid = boxHidden(a, b, 1e-5, GPU_STRICT), k = (wx * 4096 + wy) * 8 + (arm ? 4 : half > 0.5 ? 3 : h == null ? 0 : h === GPU_H_POST ? 1 : 2);
   let r = GPU_HID.get(k);
   if (!r) GPU_HID.set(k, r = { n: 0, at: -1 });
   if (r.at !== a.at) { r.n = hid ? r.n + 1 : 0; r.at = a.at; } else if (!hid) r.n = 0;
@@ -54227,8 +54807,10 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   const LITE_ANY = glOn && LITE_HOOK && (LITE_ALL || LITE_R > 0) ? LITE_HOOK(wcx, wcy) : null;
   pEnd();
   const LITE = LITE_ALL ? LITE_ANY : null;
+  // and, on Lite, which buildings are waiting for their chunk (litePending): those are skipped, not captured
+  const LITE_WAIT = LITE_ALL && glOn && LITE_HOOK && LITE_HOOK.pending && RENDER_TUNE.liteWait > 0 ? LITE_HOOK.pending : null;
   // the GPU's occlusion answer this frame may stand on, or none (gpuOcc 2, foot-occlusion.md phase 2)
-  pBegin('sweep:gpuocc'); gpuOccFrame(cam, wcx, wcy); pEnd();
+  pBegin('sweep:gpuocc'); gpuOccFrame(cam, wcx, wcy, v); pEnd();
   // and, inside a building under its roof, which ways out of it the eye can see at all (apertureFrame)
   pBegin('sweep:aper');
   APER = glOn && v.interiorInside && v.roofed === true && TUNE.aperture !== 0 ? apertureFrame(v, cam) : null;
@@ -54462,6 +55044,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // would be, unless it's off the side of the canvas. It isn't an item, so it casts no 2-D ground
     // shadow and isn't an occluder.
     // ⚠ A building the grid has left dark emits its noon set, as powerNight makes its arm draw noon.
+    // GLASS Lite, its chunk still loading: nothing yet. Its arm would capture a mesh the chunk replaces.
+    if (LITE_WAIT && c.bt && !c.mark && !(LITE_ANY && LITE_ANY.has(wx, wy, c)) && LITE_WAIT(wx, wy, RENDER_TUNE.liteWait)) continue;
     if (LITE_ANY && c.bt && !c.mark && (!LITE_R || Math.max(Math.abs(wx - LITE_CX), Math.abs(wy - LITE_CY)) > LITE_R) && LITE_ANY.has(wx, wy, c)) {
       // ⚠ hidden behind the mass on two answers running (gpuHidden), its signs, lights and masts aren't sent
       if (!off && !((GPU_ANS || APER) && gpuHidden(wx, wy, c))) {
@@ -54869,6 +55453,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   });
   for (const it of items) {
     if (_ic) _ic(it.c.mark ? 'mark:' + it.c.mark : it.c.bt ? (modelFor(it.c) ? 'model' : 'archetype') : it.wild ? 'wild' : 'tile:' + (it.c.kind || '?') + ':' + it.c.biome + (it.c.road ? '/road' : '') + (it.c.hi ? '/hi' : ''));
+    if (SCAV_HOLES.size) scavengeHole(ctx, cam, it);   // a scavenged tile's hole (bound even off the canvas)
     // Fully hidden behind a nearer building (see the occlusion pre-pass), or entirely off the side
     // of the canvas (see offCanvasLaterally). Skipped before anything is built or queued — the point
     // is to not pay for it at all, not to pay and then not show it.
@@ -55554,7 +56139,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     pBegin('street:actors');
     if (!LITE || TUNE.liteLife) drawStreetActors(ctx, cam, v, map, R, wcx, wcy, night, now, FAR);
     // enemies are drawn on Lite too: something that can start a fight is never left out
-    if (v.foes) drawStreetFoes(ctx, cam, v, wcx, wcy, night, now, FAR);
+    if (v.foes) drawStreetFoes(ctx, cam, v, map, R, wcx, wcy, night, now, FAR);
     drawWardens(cam, wcx, wcy, night, now);
     pEnd();
     pBegin('street:rooms');
@@ -55620,9 +56205,9 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       if (STROKE_SINK) STROKE_SINK.deep = true;
       if (DECAL_SINK) DECAL_SINK.atlas = TUNE.glDecalAtlas;
       // The wind in the park trees rides on the bay list, as the marks' frame does (context.js uploadSolids).
-      if (BAY_SINK && GL_PARK_TREES) BAY_SINK.treeWind = treeWind(v);
+      if (BAY_SINK && GL_PARK_TREES) TREE_WIND_LAST = BAY_SINK.treeWind = treeWind(v);
       pBegin('gl:hook');
-      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: TUNE.gpuOcc, glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+      const out = GL_HOOK(GL_CELLS, cam, { night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true ? 0 : rainGround() * (RENDER_TUNE.glRain3d || 0), glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, glVolFog: RENDER_TUNE.glVolFog || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.

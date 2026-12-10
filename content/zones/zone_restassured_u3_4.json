@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A narrow bedsit with one window on the lane: a bed, a wardrobe, a chair and a kitchen corner. Whoever lived here last took the lampshade and left the bulb.",
   "exits": {
     "west": "zone_restassured_f3_h1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 90,
+    "rent_cost": 30,
     "room": {
       "d": 7.02,
       "decor": {
@@ -77,6 +77,6 @@
   "grid_z": 3,
   "id": "zone_restassured_u3_4",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 3.4",
+  "name": "Tunstall Buildings, Flat 3.4",
   "parent_zone": "zone_district_900_905"
 }

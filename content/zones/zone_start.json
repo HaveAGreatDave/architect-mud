@@ -779,9 +779,9 @@
       "studio": false,
       "tone": {
         "accent": "#4dffb0",
-        "ceiling": "#c8ccca",
-        "trim": "#3a4248",
-        "wall": "#c4ccc8"
+        "ceiling": "#1a1f1e",
+        "trim": "#14181a",
+        "wall": "#262d2b"
       },
       "w": 14,
       "windowless": true

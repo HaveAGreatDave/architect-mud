@@ -48,6 +48,51 @@ The only engine edit scavenging requires is one line in `describePlayerAppearanc
 `posture === "scavenging"`, look/examine appends "*…is rummaging around, scavenging
 the area.*"
 
+## Layers: the ground under a tile
+
+A zone's ground is a stack of layers, top first. Not every zone has any, and a zone
+can have a dig layer with nothing loose on top.
+
+| Depth | Where it's set | Worked by | Stock key |
+|---|---|---|---|
+| 0 | `zones.flags.scavenging_table_id` | hand, `scavenge` | the zone id |
+| 1, 2… | `zones.flags.scavenging_layers[i]` = `{ table_id, tool }` | the tool, `dig` | `<zone id>#<depth>` |
+
+- **`tool`** names a row in `TOOLS` in [plugins/scavenging/index.js](../plugins/scavenging/index.js).
+  Today there is one, `shovel`, gated on a carried item tagged `digging_tool` (the
+  `mining_tool` pattern); `item_ash_shovel` carries it. A future tool for deeper
+  ground is a `TOOLS` row and a tag, nothing else.
+- **A shovel reaches its layer any time.** You don't have to empty the surface first.
+  `dig` works the deepest layer you carry the tool for that still has stock, and
+  failing that the deepest you can work, so you hear it's empty.
+- Each layer is a full table with its own stock and replenish clock. Depth 0 keeps
+  the zone id as its stock key, so stock from before layers existed carries over. The
+  stock tables' `zone_id` column holds these keys; no schema changed.
+- A dig attempt runs every `DIG_MS` (5000 ms), slower than a rummage. A table's
+  `messages` may carry `dig` and `dig_broadcast` pools for its dig flavour.
+
+## The overlay and the 3-D
+
+- **One verb, like the text game.** `scavenge` digs when you carry the tool for a dig
+  layer that still has something in it, and searches by hand otherwise; `dig` stays for
+  forcing it. On entering a zone the server sends `scavenge_here { zoneId, can }`. On foot
+  in GLASS, on a tile that can be scavenged,
+  X (its own key, so it never fights the F prompt) sends `scavenge`, and X again sends `stop`.
+- **No panel.** There's no scanner or HUD. A find is dealt over the 3-D view like a pack
+  card ([scavenge-panel.js](../client/game/js/panels/scavenge-panel.js)): a face-down card
+  slides in, flips to the item's name, and goes after a few seconds or a click. It reads
+  `scavenge_state { result: 'found', found, dug }`; everything else is the text log.
+  `scavengelook` still sends the state without starting anything.
+- **The body.** While `posture === 'scavenging'` the room's people list sends the
+  player standing with a told clip, `scavenge` (crouched, rummaging) or `dig` (a
+  shovel cycle), from `scavengeState.tool`. The player's own body reads the
+  `scavenge:state` window event.
+- **The hole.** After a dig find the server works out how far the zone's dig layers
+  are emptied (0..1) and sends `scavenge_ground { zoneId, dug }` to the zone, and to
+  anyone entering while it's above 0. The views draw a hole and spoil heap scaled by
+  it, so it fills back in as the layers replenish. RAM only: after a restart the
+  mark comes back with the next dig there.
+
 ## Data model
 
 Content lives in Postgres. A **table is a reusable template**; a zone opts in via
@@ -133,7 +178,7 @@ straight back up the moment a scavenger depletes something.
 
 ## Command
 
-`scavenge` (bare verb; new plugin). Refuses if already scavenging, if in combat
+`scavenge` (bare verb) works the surface and `dig` the layers below (see Layers). Both refuse if already scavenging, if in combat
 (`combatTargetId`/`pvpTargetId`/`npcCombatTargetId`), if not standing, or if the zone has no table.
 `stop`, `stand`, or moving ends it (the plugin listens on `player.stop`). Targeted `scavenge <thing>`
 (furniture-attached tables) is deliberately out of scope for now.

@@ -61,7 +61,9 @@ export function keepSeatRung() {
   kept = { which: b.contains(SEAT_FULL) ? 'full' : b.contains(SEAT_HIDE) ? 'hide' : 'none', t: performance.now() };
 }
 
-// ⊟ and ⛶ off, and big screen with them. A seat that hides the sidebar uses releaseSeatLadder.
+// ⊟ and ⛶ off, and big screen's layout with them unless the next seat is already up; the player's big
+// screen and the browser's fullscreen stay for the next seat (bigscreen.js). A seat that hides the
+// sidebar uses releaseSeatLadder.
 export function clearSeatRungs() {
   document.body.classList.remove(SEAT_HIDE, SEAT_FULL);
   exitBigScreen();

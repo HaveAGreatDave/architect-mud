@@ -1,0 +1,24 @@
+{
+  "description": "A black cast-iron range with six burners and two ovens under a steel hood. The hotel's crest is cast into the oven doors. Four burners light.",
+  "flags": {
+    "aliases": "range,stove,cooker,oven,burners,hood",
+    "interactions": [
+      "lean"
+    ],
+    "spot": {
+      "along": 4.2,
+      "wall": "right"
+    },
+    "stove_tier": "mid"
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_embassy_kitchen_range",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "six-burner range",
+  "object_type": "furniture",
+  "power_draw_kw": 0.6,
+  "price": 2600,
+  "zone_id": "zone_embassy_kitchen"
+}

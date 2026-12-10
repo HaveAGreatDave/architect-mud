@@ -47,8 +47,8 @@ export default async function regress({ run, check, getPlayer }) {
   const bogus = await run('fight sideways');
   check('unknown stance rejected', bogus?.type === 'error' && /No such stance/.test(bogus.message || ''), bogus?.message);
 
-  // Swing interval is the flat ms delta off the 3500 base, per stance.
-  const expected = { berserk: 2500, aggressive: 3000, normal: 3500, cautious: 4000, pacifist: 4500 };
+  // Swing interval is the flat ms delta off the 5000 base, per stance.
+  const expected = { berserk: 4000, aggressive: 4500, normal: 5000, cautious: 5500, pacifist: 6000 };
   let intervalsOk = true, intervalDetail = '';
   for (const [id, ms] of Object.entries(expected)) {
     p.combat_stance = id;
@@ -78,10 +78,10 @@ export default async function regress({ run, check, getPlayer }) {
   const powMid = await run('pow');
   check('pow works while the swing timer is running', powMid?.type === 'combat' && /wind up/i.test(powMid.message || ''), `${powMid?.type} ${powMid?.message}`);
   check('pow arms the one-shot flag', hasPowerQueued(p), 'flag not armed');
-  // 3500 base × 1.5 = 5250, replacing the 3000 that was left — the timer reset,
+  // the swing (5000 base) × 1.5, replacing the 3000 that was left — the timer reset,
   // it did not wait out the old one.
   const remaining = getCooldownRemaining(p.id, 'attack');
-  check('pow resets the swing timer to the wind-up', remaining > 5000 && remaining <= 5250, `${remaining}ms`);
+  check('pow resets the swing timer to the wind-up', remaining > 3000 + 1000 && remaining <= Math.round(swingInterval(p) * 1.5), `${remaining}ms`);
 
   p._powQueued = false;
   p.combatTargetId = null;

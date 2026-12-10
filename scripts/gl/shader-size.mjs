@@ -37,10 +37,48 @@ for (const f of RENDERERS) {
   }
 }
 
+// What the compiler gets after the preprocessor: the lines inside an #if that the source's own numeric
+// #defines switch off are dropped. One source built as several programs by flipping a #define (figure-hd.js's
+// head, clothes and bare body) is measured as each program is compiled, not as the whole text each time.
+// An #if this can't work out (a name it has no number for) keeps its lines, so it never under-counts.
+export function preprocessed(src) {
+  const defs = new Map(), out = [], stack = [];   // stack: { on, taken } per open #if; on = this branch is live
+  const live = () => stack.every((f) => f.on);
+  const evalIf = (expr) => {
+    const js = expr.replace(/\bdefined\s*\(?\s*(\w+)\s*\)?/g, (m, n) => (defs.has(n) ? '1' : '0'))
+      .replace(/[A-Za-z_]\w*/g, (n) => (defs.has(n) ? String(defs.get(n)) : '@'));
+    if (js.includes('@') || /[^\d\s.()!=<>&|+\-*/]/.test(js)) return null;
+    try { return !!Function('return (' + js + ')')(); } catch { return null; }
+  };
+  for (const line of src.split('\n')) {
+    const t = line.trim(), m = t.match(/^#\s*(if|ifdef|ifndef|elif|else|endif|define)\b\s*(.*)$/);
+    if (m && m[1] === 'define') {
+      const d = m[2].match(/^(\w+)\s+(-?\d+(?:\.\d+)?)\s*$/);
+      if (live() && d) defs.set(d[1], +d[2]);
+      if (live()) out.push(line);
+      continue;
+    }
+    if (!m) { if (live()) out.push(line); continue; }
+    const [, kw, rest] = m;
+    if (kw === 'if' || kw === 'ifdef' || kw === 'ifndef') {
+      const v = kw === 'if' ? evalIf(rest) : kw === 'ifdef' ? defs.has(rest.trim()) : !defs.has(rest.trim());
+      stack.push({ on: v !== false, taken: v === true, unknown: v === null });
+    } else if (kw === 'elif') {
+      const f = stack[stack.length - 1]; if (!f) continue;
+      if (f.unknown) f.on = true;
+      else { const v = f.taken ? false : evalIf(rest); f.on = v !== false; f.taken = f.taken || v === true; if (v === null) f.unknown = true; }
+    } else if (kw === 'else') {
+      const f = stack[stack.length - 1]; if (f) f.on = f.unknown || !f.taken;
+    } else stack.pop();
+    if (live()) out.push(line);
+  }
+  return out.join('\n');
+}
+
 const sizes = {};
 for (const p of core.declaredPrograms()) {
-  // what the driver is sent: comments and indentation stripped (core/program.js compactGlsl)
-  const n = core.compactGlsl(p.vs).length + core.compactGlsl(p.fs).length;
+  // what the driver is sent: comments and indentation stripped (core/program.js compactGlsl), after its #ifs
+  const n = preprocessed(core.compactGlsl(p.vs)).length + preprocessed(core.compactGlsl(p.fs)).length;
   if (n >= FLOOR && p.name) sizes[p.name] = n;
 }
 const sorted = Object.fromEntries(Object.entries(sizes).sort(([a], [b]) => a.localeCompare(b)));

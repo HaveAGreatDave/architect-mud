@@ -23,14 +23,17 @@ import { impairmentOf } from './impairment.js';
 
 // The base player swing, before any stance modifier. combat.js seeds
 // COOLDOWNS.attack from this so the number lives in exactly one place.
-export const BASE_ATTACK_MS = 3500;
+// The fight's beat lives in client/shared/fight-beat.js, which the client's wind-ups read too.
+import { PLAYER_BEAT_MS, ENEMY_BEAT_MS, BEAT_DAMAGE_SCALE, STANCE_SPEED_MS as SP } from '../../client/shared/fight-beat.js';
+export { ENEMY_BEAT_MS, BEAT_DAMAGE_SCALE };
+export const BASE_ATTACK_MS = PLAYER_BEAT_MS;
 
 export const STANCES = {
-  berserk:    { hit: -3, speed: -1000, defense: -2 },
-  aggressive: { hit: +1, speed:  -500, defense: -2 },
-  normal:     { hit:  0, speed:     0, defense:  0 },
-  cautious:   { hit: +2, speed:  +500, defense: +1 },
-  pacifist:   { hit: -1, speed: +1000, defense: +4 },
+  berserk:    { hit: -3, speed: SP.berserk, defense: -2 },
+  aggressive: { hit: +1, speed: SP.aggressive, defense: -2 },
+  normal:     { hit:  0, speed: SP.normal, defense:  0 },
+  cautious:   { hit: +2, speed: SP.cautious, defense: +1 },
+  pacifist:   { hit: -1, speed: SP.pacifist, defense: +4 },
 };
 
 export const DEFAULT_STANCE = 'normal';

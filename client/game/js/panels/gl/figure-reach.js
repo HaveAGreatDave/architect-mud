@@ -149,6 +149,8 @@ export const CLIP_HANDS = Object.freeze({
   // a bench press: both fists closed round the bar, which gl/room-held.js draws once between the palms
   // an acoustic guitar (actor3d.js guitarPose): the left fist round the neck, the right hand loose over the strings
   guitar: { L: H('fist', { hold: 'guitar' }), R: H('pinch') },
+  // a shovel (actor3d.js digPose): both fists round the handle, the left on the top; gl/room-held.js draws it through both
+  dig: { L: H('fist', { hold: 'shovel' }), R: H('fist') },
   liePress: { L: H('fist', { hold: 'bar' }), R: H('fist', { hold: 'bar' }) },
   phoneScroll: SCROLL, sitScroll: SCROLL,
   panicPhone: CALL, sitPanicPhone: CALL,
@@ -158,6 +160,9 @@ export const CLIP_HANDS = Object.freeze({
   tipOffer: TIP, sitTipOffer: TIP, billWave: TIP, sitBillWave: TIP,
   // dealing: the deck in the left, a card pinched off it in the right
   deal: { L: H('cup', { hold: 'deck' }), R: H('pinch', { hold: 'card' }) }, sitDeal: null,
+  // a crate lifted off the floor onto a stack (actor3d.js shelveCratePose): both flat palms on its sides, put there by
+  // crateArms off the crate's own path (crateAt), so the hands are on the box wherever the body has got to
+  shelveCrate: { L: H('flat'), R: H('flat'), crate: true },
   // at home (actor3d.js): a mug sipped from, a can, a book, the remote pointed at the set, a game pad in both hands.
   // The side-by-side ones are named with where the other person is ('L', 'R'), so each is listed twice.
   sitMug: { L: H('relax'), R: H('cup', { hold: 'mug', at: 'tip', goal: 'mouth', tw: 0.25, aim: 0.6 }) },
@@ -508,6 +513,44 @@ const GOALS = {
   bumpR: [null, [-0.14, 1.22, 0.255]],
   bumpL: [null, [0.14, 1.22, 0.255]],
 };
+// ── A crate lifted onto a stack ──────────────────────────────────────────────────────────────────────────────────
+// The crate's middle through the lift, in the body's own frame (metres; +x the left hand, +z in front), by the clip's
+// phase: on the floor in front of the toes, gripped, broken off the floor slowly (it's heavy), driven up by the legs
+// to the chest, hitched once for a better grip, pushed up and out over the lip of the stack and set down on it.
+// `k` is how much of its weight is in the hands. gl/room-people.js carries it into the room and gl/room-held.js draws it.
+export const CRATE = Object.freeze({ w: 0.56, d: 0.38, h: 0.32 });
+const CRATE_KEYS = [
+  [0.00, 0.06, 0.16, 0.36], [0.30, 0.06, 0.16, 0.36], [0.37, 0.06, 0.24, 0.35], [0.50, 0.05, 0.96, 0.27],
+  [0.535, 0.05, 0.91, 0.27], [0.575, 0.05, 0.99, 0.28], [0.70, 0.07, 1.115, 0.70], [0.745, 0.08, 1.045, 0.80], [1, 0.08, 1.045, 0.80],
+];
+export function crateAt(p, stature = 1) {
+  p = Math.max(0, Math.min(1, p));
+  let i = 0;
+  while (i < CRATE_KEYS.length - 2 && p > CRATE_KEYS[i + 1][0]) i++;
+  const a = CRATE_KEYS[i], b = CRATE_KEYS[i + 1], u = ease((p - a[0]) / Math.max(1e-6, b[0] - a[0]));
+  // (the room's numbers are true metres: a taller body's frame is scaled up after, so its crate comes back down to them)
+  const c = [1, 2, 3].map((j) => (a[j] + (b[j] - a[j]) * u) / stature);
+  // tipped back toward the chest while it's carried, level when it's put down
+  const tilt = 0.12 * (smoothK(p, 0.36, 0.48) - smoothK(p, 0.6, 0.7));
+  const k = smoothK(p, 0.2, 0.3) - smoothK(p, 0.76, 0.82);
+  return { c, tilt, k, placed: p >= 0.745 };
+}
+const smoothK = (p, a, b) => ease((p - a) / (b - a));
+// The hands onto it: each flat palm on its side, toward the near edge, a little below the middle; after it's set down
+// they come off it and, a moment later, go round to the small of the back for the stretch.
+function crateArms(M, out, keyOf, phase, stature) {
+  const C = crateAt(phase, stature), back = smoothK(phase, 0.84, 0.92);
+  for (const [L, s] of [['L', 1], ['R', -1]]) {
+    const k = keyOf(s), pt = handPoint(s, PALM, k), from = at(M[BN['hand' + L]], pt);
+    const on = [C.c[0] + s * (CRATE.w / 2 + 0.012), C.c[1] - 0.03, C.c[2] - 0.1];
+    // the small of the back, the palms flat on it either side of the spine
+    const lumbar = at(M[BN.pelvis], [s * 0.13, 1.02, -0.11]);
+    const w = C.k, to = from.slice();
+    for (let j = 0; j < 3; j++) to[j] = from[j] + (on[j] - from[j]) * w + (lumbar[j] - from[j]) * back * (1 - w);
+    if (w > 0 || back > 0) reachTo(M, s, L, pt, to);
+  }
+  out.crate = { c: C.c, tilt: C.tilt, k: C.k, placed: C.placed };
+}
 // between the eyes, and each ear's hole
 const EYES = [0, 1.62, 0.09], EAR = (s) => [s * 0.078, 1.6, 0.0];
 // the middle of the palm's face, in the hand's frame
@@ -1020,7 +1063,7 @@ function thumbFlick(pose, t, seed) {
 // bones, gl/figure-hd.js's hand uniforms, what's in each hand for gl/room-held.js (`hold`, by side, and how far each
 // hand has arrived, `on`), and, eating, where the plate is (`plate`, body space) and whether the knife's been put down.
 // `pole`: she's at a dancer's pole, where it is in her frame (actor-pole.js POLE), whatever the clip: any hand near it holds it.
-export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, aim = null, mood = null, pole = null } = {}) {
+export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, aim = null, mood = null, pole = null, phase = 0, stature = 1 } = {}) {
   const spec = clipHands(clip), shapes = {}, tw = { L: 0, R: 0 }, hold = { L: null, R: null }, on = { L: 0, R: 0 }, gripHold = { L: null, R: null };
   const keyOf = (s) => handScaleOf(key, s);
   let M = S;
@@ -1047,6 +1090,10 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   } else if (spec?.meal && meal) {
     M = Array.from(S);
     mealPlan(M, out, { t, id, keyOf, meal: typeof meal === 'object' ? meal : null, lift, bite: biteOf(), table });
+  } else if (spec?.crate) {
+    M = Array.from(S);
+    crateArms(M, out, keyOf, phase, stature);
+    for (const L of ['L', 'R']) on[L] = 1;
   } else if (spec?.pole || pole) {
     M = Array.from(S);
     polePlan(M, out, keyOf, pole || POLE_AT, id, !!spec?.pole, t);
@@ -1091,7 +1138,8 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   if (reach && reach.goal && reach.k > 0) {
     const L = reach.side === 'L' ? 'L' : 'R', s = L === 'L' ? 1 : -1, k = keyOf(s);
     if (M === S) M = Array.from(S);
-    shapes[L] = mixShape(shapes[L] || 'relax', 'pinch', Math.min(1, reach.k * 1.4));
+    // (a hand already closing on something it holds keeps its own shape: the reach only takes it there)
+    if (!hold[L]) shapes[L] = mixShape(shapes[L] || 'relax', reach.shape || 'pinch', Math.min(1, reach.k * 1.4));
     const pt = pinchOf(s, shapes[L], k), from = at(M[BN['hand' + L]], pt);
     const to = add(from, mul(sub(reach.goal, from), Math.min(1, reach.k)));
     reachTo(M, s, L, pt, to);
@@ -1145,5 +1193,5 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   // (not a hand that reached with a point on it, which was found on the shape it reached with)
   if (key.body?.claws) for (const L of ['L', 'R']) if (!hold[L] && !gripHold[L] && !reached[L]) shapes[L] = clawedHand(shapes[L]);
   // (`poleOn`: how far each hand is onto a dancer's pole, polePlan's; scripts/shapes/pole-fit.mjs reads it)
-  return { S: M, hands: handsUniforms(shapes.L, shapes.R, tw.L, tw.R, gripHold.L, gripHold.R), hold, on, plate: out.plate, knifeDown: out.knifeDown, poleOn: out.poleOn || null };
+  return { S: M, hands: handsUniforms(shapes.L, shapes.R, tw.L, tw.R, gripHold.L, gripHold.R), hold, on, plate: out.plate, knifeDown: out.knifeDown, poleOn: out.poleOn || null, crate: out.crate || null };
 }

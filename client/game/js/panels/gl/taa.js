@@ -31,6 +31,7 @@ export const TAA_TUNE = {
   motionAlpha: 0.4,   // ...and when a pixel has moved `motionPx` or more
   motionPx: 8,
   clip: 1.0,          // neighbourhood range in standard deviations
+  clipBoost: 0.5,     // current frame's share per spread the history had to be clamped (ghost trails)
   samples: 8,         // Halton sequence length
   // A gap longer than this (a backgrounded tab, a seat change) throws the history away.
   maxGapMs: 250,
@@ -89,6 +90,7 @@ uniform float uAlpha;
 uniform float uMotionAlpha;
 uniform float uMotionPx;
 uniform float uClip;
+uniform float uClipBoost;
 uniform float uReset;
 uniform float uDebug;
 out vec4 outColor;
@@ -144,10 +146,17 @@ void main() {
   vec2 puv = (pc.xy / pc.w) * 0.5 + 0.5;
   if (puv.x < 0.0 || puv.y < 0.0 || puv.x > 1.0 || puv.y > 1.0) { outColor = uDebug > 0.5 ? vec4(0.0, 0.0, 1.0, 1.0) : curRaw; return; }
   vec4 h = tmIn(history(puv));
-  vec4 hq = clamp(vec4(toYCoCg(h.rgb), h.a), m1 - sig, m1 + sig);
+  vec4 hy = vec4(toYCoCg(h.rgb), h.a);
+  vec4 hq = clamp(hy, m1 - sig, m1 + sig);
   h = vec4(fromYCoCg(hq.xyz), clamp(hq.w, 0.0, 1.0));
   float moved = length((puv - vUV) / uTexel);
   float k = mix(uAlpha, uMotionAlpha, clamp(moved / max(0.001, uMotionPx), 0.0, 1.0));
+  // ⚠ A CLAMPED HISTORY IS A STALE ONE. A thin ink line a figure walked off is far outside the floor's
+  // range, and the clamp only pulls it to the edge of the floor's grain, where at 10% a frame it
+  // lingered as a faint trail of outlines behind anyone moving (2026-12-09). How far the clamp had to
+  // pull it, against the neighbourhood's own spread, says how much to trust the current frame instead.
+  float pulled = length((hy - hq).xw) / max(0.02, sig.x + sig.w);
+  k = max(k, clamp(pulled * uClipBoost, 0.0, 1.0));
   outColor = tmOut(mix(h, cur, k));
   if (uDebug > 0.5) outColor = vec4(clamp(moved / 4.0, 0.0, 1.0), 1.0, 0.0, 1.0);
   if (uDebug > 2.5) outColor = vec4(clamp(moved / 16.0, 0.0, 1.0), clamp(z, 0.0, 1.0), puv.y - vUV.y + 0.5, 1.0);
@@ -173,7 +182,7 @@ export function createTAA(gl, makeTarget) {
   const U = (n) => gl.getUniformLocation(prog, n);
   const u = {
     cur: U('uCur'), hist: U('uHist'), depth: U('uDepth'), reproj: U('uReproj'), jit: U('uJit'), texel: U('uTexel'),
-    alpha: U('uAlpha'), motionAlpha: U('uMotionAlpha'), motionPx: U('uMotionPx'), clip: U('uClip'), reset: U('uReset'), debug: U('uDebug'),
+    alpha: U('uAlpha'), motionAlpha: U('uMotionAlpha'), motionPx: U('uMotionPx'), clip: U('uClip'), clipBoost: U('uClipBoost'), reset: U('uReset'), debug: U('uDebug'),
   };
   const vao = gl.createVertexArray();
   let hist = [null, null], W = 0, H = 0, i = 0, primed = false;
@@ -208,6 +217,7 @@ export function createTAA(gl, makeTarget) {
     gl.uniform1f(u.motionAlpha, TAA_TUNE.motionAlpha);
     gl.uniform1f(u.motionPx, TAA_TUNE.motionPx);
     gl.uniform1f(u.clip, TAA_TUNE.clip);
+    gl.uniform1f(u.clipBoost, TAA_TUNE.clipBoost);
     gl.uniform1f(u.reset, reset ? 1 : 0);
     gl.uniform1f(u.debug, TAA_TUNE.debug > 0 ? TAA_TUNE.debug : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

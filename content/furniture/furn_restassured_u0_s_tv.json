@@ -1,0 +1,19 @@
+{
+  "description": "",
+  "flags": {
+    "broadcast_device_type": "tv",
+    "broadcast_receiver": true,
+    "interactions": [
+      "watch"
+    ],
+    "item_id": "item_furn_vidicron_tv",
+    "tv": true,
+    "tv_dial_freq": 7,
+    "tv_skin": "crt"
+  },
+  "id": "furn_restassured_u0_s_tv",
+  "name": "Vidicron TV",
+  "object_type": "furniture",
+  "power_draw_kw": 0.12,
+  "zone_id": "zone_restassured_u0_s"
+}

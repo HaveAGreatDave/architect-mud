@@ -7,8 +7,27 @@
     "south": "zone_mq_grocery_stock"
   },
   "flags": {
+    "building_name": "Ration Nine",
+    "building_type": "grocery",
     "floor": "concrete",
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 2.4,
+      "doors": {
+        "south": 0
+      },
+      "face": 270,
+      "ground": "concrete",
+      "h": 3.4,
+      "studio": false,
+      "tone": {
+        "ceiling": "#7a7a74",
+        "trim": "#3a3a36",
+        "wall": "#8a8a84"
+      },
+      "w": 2.6
+    },
     "terrain": "grass"
   },
   "grid_x": 0,

@@ -10,6 +10,23 @@
     "floor": "carpet",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 3.6,
+      "doors": {
+        "north": 0
+      },
+      "face": 0,
+      "ground": "carpet",
+      "h": 3.4,
+      "studio": false,
+      "tone": {
+        "ceiling": "#c4beb0",
+        "trim": "#5a5248",
+        "wall": "#b8b4a6"
+      },
+      "w": 4.2
+    },
     "world_exit_zone": "zone_parkside_898_911"
   },
   "grid_x": 0,

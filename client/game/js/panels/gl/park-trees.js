@@ -31,7 +31,7 @@ import { texture2D } from './core/texture.js';
 import { HOUSE } from './house-style.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
 import { linearOut, applyLinOut } from './colour.js';
-import { growTree, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR } from './tree-kit.js';
+import { growTree, FIR_VARIANT, WILLOW_VARIANT, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR } from './tree-kit.js';
 
 // Per instance: x, y, z, tiles a metre | cos turn, sin turn, phase, alpha | leaf rgb, night dim
 const ISTRIDE = 12;
@@ -51,7 +51,7 @@ const GROWN = new Map();
     const w = new Worker(new URL('./tree-worker.js', import.meta.url), { type: 'module' });
     let n = 0;
     const done = () => w.terminate();
-    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(data.lod * 16 + data.v, data.t); if (++n >= 2 * TREE_VARIANTS) done(); };
+    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(data.lod * 16 + data.v, data.t); if (++n >= 2 * (WILLOW_VARIANT + 1)) done(); };
     w.onerror = (e) => { e.preventDefault?.(); done(); };
     w.postMessage(0);
   } catch { /* no module workers here: grown on the page */ }
@@ -177,6 +177,9 @@ uniform vec4 uInkCol;
 uniform float uLeafLine;
 uniform vec3 uEye;
 uniform vec3 uLight;
+// snow lying on the tree: how deep (0 none) and its colour, the night already in it
+uniform float uSnow;
+uniform vec3 uSnowCol;
 out vec4 outColor;
 void main() {
   if (vAlpha <= 0.002) discard;
@@ -199,6 +202,15 @@ void main() {
     float big = clamp(1.0 / max(max(fw.x, fw.y), fw.z) / 16.0 - 0.35, 0.0, 1.0);
     c = mix(c, uInkCol.rgb, line * uLeafLine * big);
   }
+  // SNOW GATHERS where a face looks up: the top of a leaf, a bough's upper side. n is turned to the eye, so a
+  // leaf seen from below shows its bare underside. Patchy by world position so a crown isn't evenly iced, and a
+  // deeper fall reaches the steeper faces.
+  if (uSnow > 0.001) {
+    float sw = smoothstep(mix(0.85, 0.25, uSnow), mix(0.98, 0.55, uSnow), n.z);
+    float g = 0.5 + 0.5 * sin(vW.x * 23.0 + 1.3) * sin(vW.y * 19.0 - 0.7) * sin(vW.z * 17.0);
+    sw *= clamp(uSnow * 1.6 - 0.25 + 0.5 * g, 0.0, 1.0);
+    c = mix(c, uSnowCol * (0.72 + 0.28 * clamp(k, 0.0, 1.0)), sw);
+  }
   c = mix(c, uFog, vFog);
   outColor = vec4(c * vAlpha, vAlpha);
 }`, 'outColor');
@@ -216,9 +228,10 @@ export function createParkTreeLayer(gl) {
     fogAmt: gl.getUniformLocation(prog, 'uFogAmt'), eye: gl.getUniformLocation(prog, 'uEye'), light: gl.getUniformLocation(prog, 'uLight'),
     ink: gl.getUniformLocation(prog, 'uInk'), res: gl.getUniformLocation(prog, 'uRes'), eyeV: gl.getUniformLocation(prog, 'uEyeV'),
     inkCol: gl.getUniformLocation(prog, 'uInkCol'), leafLine: gl.getUniformLocation(prog, 'uLeafLine'),
+    snow: gl.getUniformLocation(prog, 'uSnow'), snowCol: gl.getUniformLocation(prog, 'uSnowCol'),
   };
   // meshes[lod][variant]: null until grown
-  const meshes = [new Array(TREE_VARIANTS).fill(null), new Array(TREE_VARIANTS).fill(null)];
+  const meshes = [new Array(WILLOW_VARIANT + 1).fill(null), new Array(WILLOW_VARIANT + 1).fill(null)];   // after the broadleaves, the holiday fir (r.fir) and the pond's willow (r.wil)
   let data = new Float32Array(ISTRIDE * 64);
   let live = [], instances = 0, wind = null;
 
@@ -250,6 +263,16 @@ export function createParkTreeLayer(gl) {
   }
   // the far meshes all at once (they're cheap), then the near ones: every one the worker has grown, and at most one
   // grown here a frame
+  // the holiday fir, only once one is asked for: both levels together, so a bulb never hangs off a missing bough
+  function ensureFir() {
+    if (!meshes[1][FIR_VARIANT]) meshes[1][FIR_VARIANT] = build(FIR_VARIANT, 1);
+    if (!meshes[0][FIR_VARIANT]) meshes[0][FIR_VARIANT] = build(FIR_VARIANT, 0);
+  }
+  // the pond's willow likewise, only once one is in view
+  function ensureWillow() {
+    if (!meshes[1][WILLOW_VARIANT]) meshes[1][WILLOW_VARIANT] = build(WILLOW_VARIANT, 1);
+    if (!meshes[0][WILLOW_VARIANT]) meshes[0][WILLOW_VARIANT] = build(WILLOW_VARIANT, 0);
+  }
   function ensure() {
     for (let v = 0; v < TREE_VARIANTS; v++) if (!meshes[1][v]) meshes[1][v] = build(v, 1);
     let grew = false;
@@ -277,7 +300,9 @@ export function createParkTreeLayer(gl) {
     }
     for (const r of recs) {
       if (r.proxy) continue;
-      const v = ((r.v | 0) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
+      if (r.fir) ensureFir();
+      else if (r.wil) ensureWillow();
+      const v = r.fir ? FIR_VARIANT : r.wil ? WILLOW_VARIANT : ((r.v | 0) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
       const m = (r.lod ? null : meshes[0][v]) || meshes[1][v];
       if (!m.n) live.push(m);
       m.n++; m.list.push(r);
@@ -314,6 +339,10 @@ export function createParkTreeLayer(gl) {
     const e = opts.eye || eyePos(cam);
     gl.uniform3f(loc.eye, e[0], e[1], e[2]);
     gl.uniform3f(loc.light, PARK_LIGHT[0], PARK_LIGHT[1], PARK_LIGHT[2]);
+    // ⚠ Every draw, snow or not.
+    const sn = opts.treeSnow, snc = sn && sn.col;
+    gl.uniform1f(loc.snow, sn ? Math.min(1, sn.depth || 0) : 0);
+    gl.uniform3f(loc.snowCol, snc ? snc[0] : 0.82, snc ? snc[1] : 0.85, snc ? snc[2] : 0.9);
     // ⚠ WRITTEN EVERY DRAW: with no wind handed over the strength is 0, and only the floor moves them.
     const w = wind || {};
     gl.uniform4f(loc.wind, w.dx || 0, w.dy || 0, w.s || 0, (w.t || 0) % 3600);

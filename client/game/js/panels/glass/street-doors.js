@@ -28,6 +28,8 @@ const FAN_AT = 0.78, RUNNER_Z = 0.003, RUNNER_STEP = 0.0005, RUNNER_PULL = 0.008
 const REV_SPEED = 1.1;
 // a hinged glass leaf's frame stands this far (metres) either side of its glass
 const LEAF_TH = 0.035;
+// from inside, how far (tiles, 7 cm) the leaves stand out past their plane into the lobby wall's depth (drawStreetDoors)
+const IN_BACK = (2 * LEAF_TH) / TILE_M;
 
 import { emitDecoFill } from '../windshield.js';
 import { DOOR_KINDS } from '../../../../shared/street-door.js';
@@ -60,21 +62,33 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     // tiles: from the Solenne's 24th floor that was 17 doors and 8.4 ms a frame, most of them behind the eye or
     // 100 m down the street (2026-12-07). Past DOOR_FAR the model's own doorway is what you see, as it is for any door
     // without a Stage; a door behind the eye is dropped outright.
+    // ⚠ MEASURED AT THE DOORWAY, NOT THE TILE'S MIDDLE. From the street the tile's middle is past the door, so either
+    // will do; from inside, facing out, it's behind you, and every street door was dropped as behind the eye: the
+    // lobby's doorway showed the street with no leaves in it (the Clone Facility's, 2026-12-08).
     if (eye) {
-      const mz = ((d.sill || 0) + top) / 2, ddx = d.x - ox - eye[0], ddy = d.y - oy - eye[1], ddz = mz - eye[2];
+      const cx = d.cx || 0, mx = d.x - ox + cx * E[1] + d.plane * E[0], my = d.y - oy - cx * E[0] + d.plane * E[1];
+      const mz = ((d.sill || 0) + top) / 2, ddx = mx - eye[0], ddy = my - eye[1], ddz = mz - eye[2];
       if (ddx * ddx + ddy * ddy + ddz * ddz > DOOR_FAR * DOOR_FAR) continue;
-      if (cam.rawF && cam.rawF(d.x - ox, d.y - oy, mz) < -2 * half) continue;
+      if (cam.rawF && cam.rawF(mx, my, mz) < -2 * half) continue;
     }
     // the model's own door and its animation stand (flags.room.street_door.own: the clone arm's)
     if (d.look?.own) continue;
     const kind = kindOf(d), K = DOOR_KINDS[kind], L = d.look || null;
-    const cx = d.cx || 0, sill = d.sill || 0, H = top - sill;
+    const cx = d.cx || 0;
     // the model's own frame: y out of the front, x along it (windshield.js facePt), about the doorway's middle
     const at = (lx, ly, z) => [d.x - ox + (lx + cx) * E[1] + ly * E[0], d.y - oy - (lx + cx) * E[0] + ly * E[1], z];
-    const P = (lx, z) => at(lx, d.plane, z);
     // a point moved onto the leaves' plane along the line from the eye (see the ⚠ above), `layer` steps nearer
-    const n = [E[0], E[1]], c0 = n[0] * P(0, 0)[0] + n[1] * P(0, 0)[1];
+    const n = [E[0], E[1]], p0 = at(0, d.plane, 0), c0 = n[0] * p0[0] + n[1] * p0[1];
     const inside = !!eye && n[0] * eye[0] + n[1] * eye[1] < c0;
+    // ⚠ FROM INSIDE, THE LOBBY'S OWN DOORWAY FRAMES IT. The door is fitted to the model's doorway, which needn't be the
+    // room's: the Clone Facility's is 1.87 m wide on a plinth 0.57 m up, its lobby's 1.4 m wide at street level. So
+    // from inside the leaves aren't pulled toward the eye (a pull of 0.05 tiles stood them a metre in front of the
+    // lobby's wall, over it), and they run down to the street: the lobby's wall and floor hide whatever of them is
+    // past its own opening, and none of the opening is left empty under them. They also stand IN_BACK out into the
+    // wall's depth: on the plane, the nearer leaf's box stood 3 cm proud of the wall's face, and its top showed over
+    // the lobby's door head.
+    const sill = inside ? Math.min(0, d.sill || 0) : d.sill || 0, H = top - sill, pull = inside ? 0 : LEAF_PULL;
+    const dl = inside ? { ...d, plane: d.plane + IN_BACK } : d, P = (lx, z) => at(lx, dl.plane, z);
     const onPlane = (p, layer) => {
       if (!eye) return p;
       const dx = p[0] - eye[0], dy = p[1] - eye[1], dz = p[2] - eye[2], den = n[0] * dx + n[1] * dy;
@@ -98,7 +112,7 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
       let out = pts;
       if (!inside) { const moved = pts.map((p) => onPlane(p, layer)); if (moved.every((m) => m !== null)) out = moved; }
       out = clipNear(cam, out);
-      if (out) emitDecoFill(ctx, cam, out, fill, alpha, LEAF_PULL, 'streetdoor', true, ramp, skin);
+      if (out) emitDecoFill(ctx, cam, out, fill, alpha, pull, 'streetdoor', true, ramp, skin);
     };
     const open = Math.max(0, Math.min(1, d.open || 0)), z0 = sill + H * SILL, z1 = sill + H * HEAD;
 
@@ -150,17 +164,23 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     // gets a frame of its own, jambs and a head, so it's set in the wall and doesn't float on it
     // (as boxes with a depth, a jamb you can see the side of as you come along the wall, not a painted strip)
     if (d.fit === 'room') {
-      const fw = Math.max(half * 0.09, 0.003), M = 1 / TILE_M, dep = 0.07 * M, mid = d.plane - 0.02 * M;
+      const fw = Math.max(half * 0.09, 0.003), M = 1 / TILE_M, dep = 0.07 * M, mid = dl.plane - 0.02 * M;
       const piece = (x0, x1) => boxer((f, z, o) => at(x0 + (x1 - x0) * f, mid + (o || 0), z), seesFrom(eye), Q);
       piece(-half - fw, -half)(0, 1, sill, top + fw, trim, 3, dep);
       piece(half, half + fw)(0, 1, sill, top + fw, trim, 3, dep);
       piece(-half - fw, half + fw)(0, 1, top, top + fw, trim, 3, dep);
     }
-    threshold(at, d, half, sill, shade(trim, 1.15), Q, eye);
-    const D = { d, Q, P, at, half, top, sill, z0, z1, open, pane, trim, L, night, see, now, eye, sees: seesFrom(eye), opaque: !K.glass, locked: !!d.locked };
+    threshold(at, dl, half, sill, shade(trim, 1.15), Q, eye);
+    const D = { d: dl, Q, P, at, half, top, sill, z0, z1, open, pane, trim, L, night, see, now, eye, sees: seesFrom(eye), opaque: !K.glass, locked: !!d.locked };
     if (K.move === 'revolve') revolving(D);
     else if (kind === 'vault') vaultPair(D);
-    else if (kind === 'glasslock') glassLockPair(D);
+    else if (kind === 'hololock') hololockPair(D);
+    else if (kind === 'glasslock' && L?.fanlight) {
+      // a fanlight over a glass hololock (the Embassy's): the leaves stop at the transom and the bars fill the head
+      const zf = sill + (top - sill) * FAN_AT;
+      fanlight({ P, Q, half, top, sill, z1: zf, metal: trim, pane, see });
+      glassLockPair({ ...D, z1: zf });
+    } else if (kind === 'glasslock') glassLockPair(D);
     else if (K.move === 'slide') slidingPair(D);
     else if (K.glass) hingedGlass(D, K.leaves);
     else paintedLeaf(D, kind === 'grille');
@@ -215,6 +235,22 @@ function slidingPair({ d, Q, P, at, sees, half, top, z0, z1, open, pane, trim, L
   }
 }
 
+// a fanlight over a pair's head: a transom rail, the frame, and glazing bars fanned from the middle of the rail.
+// The hinged hotel pair's, and the Embassy's sliding bronze pair (glasslock crest 'embassy') under the same
+function fanlight({ P, Q, half, top, sill, z1, metal, pane, see }) {
+  const zt = z1 + (top - sill) * 0.025, bar = (top - sill) * 0.022;
+  Q([P(-half, zt), P(half, zt), P(half, z1), P(-half, z1)], metal, 1, 1);
+  Q([P(-half, top), P(half, top), P(half, zt), P(-half, zt)], pane[1], see, 0, pane);
+  Q([P(-half, top), P(half, top), P(half, top - bar), P(-half, top - bar)], metal, 1, 1);
+  for (let i = 0; i < 7; i++) {
+    // a bar from the rail's middle out to the head and the jambs, thin at the hub and wider where it lands
+    const a = Math.PI * (i + 1) / 8, ex = -Math.cos(a), ez = Math.sin(a), span = top - zt;
+    const rx = Math.min(half / Math.max(Math.abs(ex), 1e-3), span / Math.max(ez, 1e-3));
+    const x1 = ex * rx, zz = zt + ez * rx, w0 = half * 0.008, w1 = half * 0.022, nx = ez, nz = -ex;
+    Q([P(-nx * w0, zt - nz * w0), P(nx * w0, zt + nz * w0), P(x1 + nx * w1, zz + nz * w1), P(x1 - nx * w1, zz - nz * w1)], metal, 1, 1);
+  }
+}
+
 // Glazed leaves hinged at the jambs, each a metal-framed pane with a middle rail and a kick plate, turned in by up to
 // 80 degrees: a pair meeting in the middle (`swing`) or one leaf across the whole opening (`single`).
 function hingedGlass({ d, Q, P, at, half, top, z0, z1: zHead, open, pane, trim, L, see: see0, eye, night }, leaves) {
@@ -224,19 +260,7 @@ function hingedGlass({ d, Q, P, at, half, top, z0, z1: zHead, open, pane, trim, 
   const t = open * 1.4, metal = L?.trim ? trim : 'rgb(138,106,68)';
   const z1 = L?.fanlight ? d.sill + (top - d.sill) * FAN_AT : zHead;
   // the fanlight over the leaves: a transom rail, the frame, and glazing bars fanned from the middle of the rail
-  if (L?.fanlight) {
-    const zt = z1 + (top - d.sill) * 0.025, bar = (top - d.sill) * 0.022;
-    Q([P(-half, zt), P(half, zt), P(half, z1), P(-half, z1)], metal, 1, 1);
-    Q([P(-half, top), P(half, top), P(half, zt), P(-half, zt)], pane[1], see, 0, pane);
-    Q([P(-half, top), P(half, top), P(half, top - bar), P(-half, top - bar)], metal, 1, 1);
-    for (let i = 0; i < 7; i++) {
-      // a bar from the rail's middle out to the head and the jambs, thin at the hub and wider where it lands
-      const a = Math.PI * (i + 1) / 8, ex = -Math.cos(a), ez = Math.sin(a), span = top - zt;
-      const rx = Math.min(half / Math.max(Math.abs(ex), 1e-3), span / Math.max(ez, 1e-3));
-      const x1 = ex * rx, zz = zt + ez * rx, w0 = half * 0.008, w1 = half * 0.022, nx = ez, nz = -ex;
-      Q([P(-nx * w0, zt - nz * w0), P(nx * w0, zt + nz * w0), P(x1 + nx * w1, zz + nz * w1), P(x1 - nx * w1, zz - nz * w1)], metal, 1, 1);
-    }
-  }
+  if (L?.fanlight) fanlight({ P, Q, half, top, sill: d.sill, z1, metal, pane, see });
   const sides = leaves === 1 ? [-1] : [-1, 1];
   for (const s of sides) {
     const hx = s * half, len = leaves === 1 ? 2 * half - GAP : half - GAP;
@@ -567,6 +591,28 @@ function glassPane(pt, sees, Q, f0, f1, za, zb, pane, see, night, layer = 0) {
 }
 // THE THRESHOLD: a metal sill plate across the doorway's foot, standing a couple of centimetres proud, from just inside
 // the leaves to the face of the reveal, so the doorway has a floor edge from any side
+// THE PLAIN HOLOLOCK (kind 'hololock'): the steel pair a flat's front door is indoors (gl/room-lock.js), in the same
+// colours and at the same heights, so the street door and the one inside are one door. A raised plate on each leaf, a
+// kick plate, the amber hazard band at hand height, a dark seam and the lock's light down the meeting edge (LOCK_HUE).
+function hololockPair({ d, Q, at, sees, half, z0, z1, open, night, locked }) {
+  const T = LEAF_TH / TILE_M, lit = night ? 0.72 : 1, m = (y) => z0 + y / TILE_M, top = (y) => z1 - y / TILE_M;
+  const steel = shade('#343a44', lit * 1.15), plate = shade('#4a525e', lit * 1.1), kick = shade('#1c2026', lit), hazard = shade('#e0a020', lit);
+  const glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)', seam = 'rgb(12,14,18)';
+  const inner = GAP + (half - GAP) * open * 0.92, w = half - GAP;
+  for (const s of [-1, 1]) {
+    if (half - inner < 0.002) continue;
+    const a = s * inner, b = s * half;
+    // f runs 0 at the jamb to 1 at the meeting edge; metres across the leaf as a fraction of it
+    const box = boxer((f, z, o) => at(b + (a - b) * f, d.plane + s * T * 0.6 + (o || 0), z), sees, Q);
+    const fx = (mm) => Math.min(0.49, (mm / TILE_M) / w);
+    box(0, 1, z0, z1, steel, 0, T * 1.3);
+    box(fx(0.07), 1 - fx(0.07), m(0.36), top(0.14), plate, 1, T * 1.45);
+    box(fx(0.03), 1 - fx(0.03), m(0.03), m(0.26), kick, 1, T * 1.45);
+    box(fx(0.07), 1 - fx(0.07), m(1.0), m(1.1), hazard, 2, T * 1.55);
+    box(1 - fx(0.008), 1, z0, z1, seam, 2, T * 1.5);
+    box(1 - fx(0.05), 1 - fx(0.02), m(0.5), top(0.3), glow, 3, T * 1.6);
+  }
+}
 // THE SECURE PAIR (kind 'vault'): the hololock's steel pair made dearer. Gunmetal leaves in a brass border, two raised
 // panels a leaf, a lit strip down each meeting stile in the lock's colour (gl/room-lock.js LOCK_HUE), and three bolts
 // on the left leaf. Locked, the bolts are shot across the seam into keepers on the right leaf, so the pair is one barred
@@ -614,14 +660,16 @@ function vaultPair({ d, Q, at, sees, half, z0, z1, open, L, night, locked }) {
 // An amber band across the glass at hand height, the steel pair's hazard band, so nobody walks into it.
 // `crest: 'solenne'` (the Solenne's): black lacquer and gold, the Solenne's sunrise etched across the pair, split down
 // the seam so each leaf takes its half away as it opens, and a gilt plate lettered SOLENNE in place of the amber band.
+// `crest: 'embassy'` (the Embassy Hotel's): the same pair in dark bronze with gilt hairlines and warm smoked glass,
+// under the hotel's fanlight (drawn by the caller); no lock light and no amber band, as the Solenne's.
 const GL_BANDS = 5;
 function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see, locked }) {
-  const T = LEAF_TH / TILE_M, h = z1 - z0, lit = night ? 0.72 : 1, sol = L?.crest === 'solenne';
-  const steel = shade(sol ? '#16171b' : (L?.leaf || '#3a414c'), lit * (sol ? 1 : 1.1)), dark = shade('#1c2026', lit);
-  const metal = shade(L?.trim || (sol ? '#c9a14a' : '#5a6370'), lit), glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)';
+  const T = LEAF_TH / TILE_M, h = z1 - z0, lit = night ? 0.72 : 1, emb = L?.crest === 'embassy', sol = L?.crest === 'solenne' || emb;
+  const steel = shade(emb ? '#5e4428' : sol ? '#16171b' : (L?.leaf || '#3a414c'), lit * (sol ? 1 : 1.1)), dark = shade(emb ? '#2e2214' : '#1c2026', lit);
+  const metal = shade(emb ? '#d2ab5a' : L?.trim || (sol ? '#c9a14a' : '#5a6370'), lit), glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)';
   // bulletproof glass: a little green in its thickness, clear to look through
   // (the Solenne's is clear, near enough: a green cast muddied the gilt sunrise behind it)
-  const tint = sol ? (night ? ['rgb(160,162,166)', 'rgb(96,98,102)'] : ['rgb(184,190,194)', 'rgb(104,110,114)']) : night ? ['rgb(150,170,160)', 'rgb(92,110,104)'] : ['rgb(170,192,186)', 'rgb(96,118,112)'];
+  const tint = emb ? (night ? ['rgb(150,136,112)', 'rgb(84,74,58)'] : ['rgb(176,166,146)', 'rgb(100,90,72)']) : sol ? (night ? ['rgb(160,162,166)', 'rgb(96,98,102)'] : ['rgb(184,190,194)', 'rgb(104,110,114)']) : night ? ['rgb(150,170,160)', 'rgb(92,110,104)'] : ['rgb(170,192,186)', 'rgb(96,118,112)'];
   const glassCol = (night ? tint.map(warm) : tint), edge = shade('#4e7a6e', lit * 1.1);
   const plane = (s, o) => d.plane + s * T * 0.6 + (o || 0);
   const span = (s, xa, xb) => { const pt = (f, z, o) => at(xa + (xb - xa) * f, plane(s, o), z); return { pt, box: boxer(pt, sees, Q) }; };
@@ -661,7 +709,7 @@ function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see
       if (!sol && i === 2) span(s, ...lo(inner, tip)).box(0, 1, za + bh * 0.42, za + bh * 0.5, shade('#e0a020', lit), 2, T * 0.4);
     }
   }
-  if (sol) solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T, see });
+  if (sol && !emb) solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T, see });
 }
 // THE SOLENNE'S SUNRISE, etched in the pair: a half sun on a stepped horizon with rays fanned over it in gilt, frosted
 // rays between them, and a ring round the lot; under it a gilt plate lettered SOLENNE. Each half rides its own leaf.

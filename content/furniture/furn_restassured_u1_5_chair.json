@@ -1,0 +1,16 @@
+{
+  "description": "A wooden kitchen chair, painted, chipped, and steadier than it looks.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "kitchen chair"
+    ],
+    "interactions": [
+      "sit"
+    ]
+  },
+  "id": "furn_restassured_u1_5_chair",
+  "name": "the kitchen chair",
+  "object_type": "furniture",
+  "zone_id": "zone_restassured_u1_5"
+}

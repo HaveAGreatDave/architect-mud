@@ -2,7 +2,7 @@
   "ambient_events": [],
   "ambient_theme": "indoors",
   "bg_color": "#2d2822",
-  "description": "A front hall with a counter cut into what used to be the parlour wall, a bell on it, and a ledger open at today. Keys hang on a board of numbered hooks, about half of them occupied. The lino is patterned to hide wear and does, up to a point about four feet inside the door where it gives up entirely.",
+  "description": "A front hall with a counter cut into what used to be a parlour wall, a bell on it, and a ledger open at today. Keys hang on a board of numbered hooks behind it, one hook a flat, and a rack of pigeonholes by the stairs holds the post nobody has collected. The lino is patterned to hide wear and does, up to a point about four feet inside the door where it gives up entirely.",
   "exits": {
     "down": "zone_util_zone_restassured_hall",
     "east": "zone_district_900_905",
@@ -11,13 +11,13 @@
     "up": "zone_restassured_f1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "floor": "tile",
     "is_building": true,
     "is_interior": true,
     "room": {
-      "d": 16.5,
+      "d": 14.32,
       "decor": {
         "chalk": [
           {
@@ -75,52 +75,36 @@
       },
       "doors": {
         "east": -0.68,
-        "north": -1.9,
-        "south": -1.9,
+        "north": -1.63,
+        "south": -1.63,
         "up": [
           -0.68,
-          9.45
+          8.36
         ]
       },
       "face": 90,
       "h": 3.44,
       "panes": [
         {
-          "a": 0.23,
-          "b": 1.13,
+          "a": 1.08,
+          "b": 1.44,
           "kind": "sash",
           "wall": "back",
           "y0": 0.9,
           "y1": 2.3
         },
         {
-          "a": -1.44,
-          "b": -0.57,
+          "a": -0.62,
+          "b": 0.28,
           "kind": "sash",
           "wall": "back",
-          "y0": 0.9,
-          "y1": 2.3
-        },
-        {
-          "a": 0.23,
-          "b": 1.13,
-          "kind": "sash",
-          "wall": "front",
-          "y0": 0.9,
-          "y1": 2.3
-        },
-        {
-          "a": -1.44,
-          "b": -0.57,
-          "kind": "sash",
-          "wall": "front",
           "y0": 0.9,
           "y1": 2.3
         }
       ],
       "street_door": {
-        "kind": "single",
-        "w": 1
+        "kind": "hololock",
+        "w": 1.2
       },
       "studio": false,
       "tone": {
@@ -138,6 +122,6 @@
   "grid_z": 0,
   "id": "zone_restassured_hall",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured — Front Hall",
+  "name": "Tunstall Buildings, Front Hall",
   "parent_zone": "zone_district_900_905"
 }

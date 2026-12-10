@@ -1,8 +1,8 @@
 // Gate for the ambient sky traffic (client/shared/sky-traffic.js, docs/proposals/ambient-traffic.md).
 //
 // 1. The lanes bake is fresh and every lane is well formed (bake-sky-lanes.mjs --check).
-// 2. Over a simulated day, the cars in view over the middle of Coldwater average 3 to 8 at the rush
-//    hours and stay under 2 at 03:00.
+// 2. Over a simulated day, the cars in view over the middle of Coldwater average 6 to 16 at the rush
+//    hours and stay under 4 at 03:00.
 // 3. The same (lane, slot, time) gives the same car twice: the function is pure.
 // 4. A car moves smoothly: no jump over 120 m between frames 100 ms apart.
 // 5. A pad end puts the car on the ground and a rim end never does.
@@ -27,8 +27,8 @@ function meanInView(hour) {
   return sum / n;
 }
 const rush = (meanInView(8) + meanInView(18)) / 2, small = meanInView(3);
-if (rush < 3 || rush > 8) fail(`rush hour averages ${rush.toFixed(2)} cars in view; the design is 3 to 8`);
-if (small > 2) fail(`03:00 averages ${small.toFixed(2)} cars in view; it should be almost empty`);
+if (rush < 6 || rush > 16) fail(`rush hour averages ${rush.toFixed(2)} cars in view; the design is 6 to 16`);
+if (small > 4) fail(`03:00 averages ${small.toFixed(2)} cars in view; it should be almost empty`);
 
 for (const lane of SKY_LANES) {
   const ground = { pad: false };

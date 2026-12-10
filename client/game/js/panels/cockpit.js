@@ -74,7 +74,7 @@ import { HUD_TINTS, HUD_TINT_ORDER, HUD_WHEEL, hudTint, isHudHex } from '../../.
 import { newMenu, menuTurn, menuPick, menuTick, menuOpen, MENU_HOLD_MS } from '../../../shared/merlin-menu.js';
 import { isHoverCar, hoverCar } from '../../../shared/hover-cars.js';
 import { isHoverCraft, hoverCraft, isHoverBike } from '../../../shared/hover-bikes.js';
-import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, stepMerlin, merlinRoad, merlinGlance, MR } from './merlin-modes.js';
+import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, stepMerlin, merlinRoad, merlinGlance, merlinPark, merlinParkable, MR } from './merlin-modes.js';
 // The HUD's colour, the pilot's choice per aircraft type, kept in this browser (a convenience, not state).
 const HUD_TINT_KEY = (craft) => 'fsim.hudTint.' + (craft || 'any');
 function savedHudTint(craft) { try { const v = localStorage.getItem(HUD_TINT_KEY(craft)); return HUD_TINTS[v] || isHudHex(v) ? v : 'green'; } catch { return 'green'; } }
@@ -2253,7 +2253,7 @@ export function openFlightSim(opts = {}) {
       }
       sendCmdSilent('flightevent engineon');
       syncLights();
-    } else if (s.onGround && s.airspeed < 5) {
+    } else if ((F.mr && merlinPark(F)) || (s.onGround && s.airspeed < 5)) {
       if (F.rolling && !F.heli) { finishLanding(F, s); return; }   // park
       F.engineOn = false; engBtn.classList.remove('on');
       try { spoolDown(F.cls); } catch {}
@@ -2456,13 +2456,16 @@ export function openFlightSim(opts = {}) {
   // pilot aloft with no sim.
   const disembarkBtn = q('#fsim-disembarkbtn');
   add(disembarkBtn, 'click', () => {
+    // A hover car or bike stopped on its cushion sets down first; the landing goes out on the next frame.
+    if (F.mr && !(F.s && F.s.onGround) && merlinPark(F)) { setTimeout(() => sendCmdSilent('disembark'), 300); fsimToast('⏏ CLIMBING OUT…'); return; }
     sendCmdSilent('disembark');
     fsimToast('⏏ CLIMBING OUT…');
   });
   // The Merlin's doors by hand: open them on the ground and sit with them open; GET OUT shows on
   // the open door. The frame loop shuts them if she leaves the ground.
   add(q('#fsim-doorbtn'), 'click', () => {
-    if (!isHoverCar(F.cls) || !(F.s && F.s.onGround)) return;
+    if (!isHoverCar(F.cls)) return;
+    if (!merlinPark(F)) { fsimToast('DOORS: stop first'); return; }
     F.doorWant = !F.doorWant;
     fsimToast(F.doorWant ? '⇿ DOORS OPEN' : '⇿ DOORS SHUT');
   });
@@ -2491,7 +2494,8 @@ export function openFlightSim(opts = {}) {
     const ckFlap = () => { const before = F.input.flaps; F.stepFlap?.(1); if (F.input.flaps === before) F.stepFlap?.(-9); };
     // ⚠ A refusing control must toast why, or it reads as broken.
     const ckMaster = () => {
-      if (F.engineOn && !(s.onGround && s.airspeed < 5)) { fsimToast('ENGINE: shut down on the ground, stopped'); return; }
+      if (F.engineOn && F.mr) merlinPark(F);
+      if (F.engineOn && !(s.onGround && s.airspeed < 5)) { fsimToast(F.mr ? 'ENGINE: stop on the cushion, or set down' : 'ENGINE: shut down on the ground, stopped'); return; }
       q('#fsim-eng')?.click();
     };
     const needsPower = (fn) => () => {
@@ -2675,7 +2679,7 @@ export function openFlightSim(opts = {}) {
       'ck:hover': () => ['HOVER', !F.mr ? '' : F.mr.mode === 'road' ? 'on the road · click or K to lift into flight' : F.mr.mode === 'air' ? 'click or K to come down to the road (low and slow)' : 'changing over · click to turn back'],
       'ck:lock': () => ['LOCK', F.mr?.lockReady ? 'over a pad · click or L to clamp down' : 'lights over a pad, slow · click or L'],
       'ck:boost': () => ['BOOST', F.mr?.over > 0 ? 'overheated · cooling' : `heat ${Math.round((F.mr?.heat || 0) * 100)}% · click for a burst, hold Space`],
-      'ck:door': () => ['DOORS', !(F.s && F.s.onGround) ? 'land first' : F.doorWant ? 'open · click to shut' : 'click to open'],
+      'ck:door': () => ['DOORS', !merlinParkable(F) ? 'stop first' : F.doorWant ? 'open · click to shut' : 'click to open'],
       'ck:out': () => ['OUT', 'click to climb out'],
       'ck:pit': () => ['PIT', F.mr?.pit ? `limiter on, ${MR.PIT_KT} kt · click or U` : 'speed limiter for the road · click or U'],
       'ck:hud': () => F.mrMenu
@@ -3102,7 +3106,7 @@ function merlinDoor(F, dt) {
 // the seat hands the pane back. Returns true when it took the close; `done` then runs when they're open.
 export function holdForDoors(done) {
   const F = _fsim;
-  if (!F || !isHoverCar(F.cls) || F.doorWant || !(F.s && F.s.onGround)) return false;
+  if (!F || !isHoverCar(F.cls) || F.doorWant || !merlinPark(F)) return false;
   F.doorWant = true;
   setTimeout(done, 950);
   return true;
@@ -4042,10 +4046,10 @@ function fsimFrameBody(now) {
     fuelWrap.classList.toggle('full', pct >= 100);
   }
 
-  document.getElementById('fsim-disembarkbtn')?.classList.toggle('on', !!s.onGround);
+  document.getElementById('fsim-disembarkbtn')?.classList.toggle('on', F.mr ? merlinParkable(F) : !!s.onGround);
   if (isHoverCar(F.cls)) {
     if (!s.onGround && F.doorWant) F.doorWant = false;   // never airborne with the doors out
-    document.getElementById('fsim-doorbtn')?.classList.toggle('on', !!s.onGround);
+    document.getElementById('fsim-doorbtn')?.classList.toggle('on', merlinParkable(F));
     document.getElementById('fsim-getout')?.classList.toggle('on', !!s.onGround && (F.doorAnim || 0) > 0.85);
   }
 

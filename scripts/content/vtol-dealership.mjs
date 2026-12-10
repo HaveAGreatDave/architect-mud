@@ -30,7 +30,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { authorBuilding, loadContentStore, OPPOSITE, VENDOR_GRAPH } from './halcyon/lib.mjs';
-import { DEALER_BAYS, DEALER_PLAN } from '../../client/shared/dealer-display.js';
+import { DEALER_BAYS, DEALER_FEATURE, DEALER_PLAN } from '../../client/shared/dealer-display.js';
 
 const DRY = process.argv.includes('--dry-run');
 const argOf = (flag) => { const i = process.argv.indexOf(flag); return i >= 0 ? process.argv[i + 1] : null; };
@@ -129,46 +129,54 @@ const display = DEALER_BAYS.map((bay) => {
   return { bay: bay.where, at: [U(t.at[0]), V(t.at[1])], r: +(P.tableR * M).toFixed(2), h: 0.14,
     turn: Math.round(Math.atan2(-t.nose[0], t.nose[1]) * 180 / Math.PI) };
 });
-const doorU = U(P.doorX), glassSide = 'right';   // the arm's -x, the other street
+const doorU = U(P.doorX), doorHalfM = P.doorHalf * M, glassSide = 'right';   // the arm's -x, the other street
 const room = {
   w: W, d: D, h: H, face: 180, studio: false, balcony: false, finish: 'fine', ground: 'stone',
   // ⚠ A DOOR IS PLACED ALONG THE WORLD'S AXIS, not the room's u: east is positive on a south wall, so it's the
   //    arm's own x. The panes beside it are in u, which runs the other way.
-  doors: { south: +((P.doorX - XMID) * M).toFixed(2) },
+  // and the lift's doors in the back wall, under the SKY PAD sign (zone_dealer_marrow_lift, by `in`)
+  doors: { south: +((P.doorX - XMID) * M).toFixed(2), in: 2.1 },
   street_door: { kind: 'sliding', w: +(P.doorHalf * 2 * M).toFixed(2), glass: '#9fc4d4', trim: '#5c646c' },
+  // glass either side of the street door, the whole height of the room bar the head, so the door is glass in glass
   panes: [
-    { wall: 'front', a: +(doorU + 1.2).toFixed(2), b: +(W / 2 - 0.15).toFixed(2), y0: 0.05, y1: +(H - 0.35).toFixed(2) },
+    { wall: 'front', a: -(W / 2 - 0.12), b: +(doorU - doorHalfM - 0.11).toFixed(2), y0: 0.05, y1: +(H - 0.35).toFixed(2) },
+    { wall: 'front', a: +(doorU + doorHalfM + 0.07).toFixed(2), b: +(W / 2 - 0.15).toFixed(2), y0: 0.05, y1: +(H - 0.35).toFixed(2) },
     { wall: glassSide, a: 0.15, b: +(D - 0.3).toFixed(2), y0: 0.05, y1: +(H - 0.35).toFixed(2) },
   ],
   tone: { wall: '#2b2e34', ceiling: '#e9eaec', trim: '#aab2ba', accent: '#d6e8ff' },
   display,
   // the showroom's computer beside the sales desk (room-hangar-kiosk.js): every car for sale or hire turning on its
   // glass, with Buy and Rent; the flight plugin's `aircraft_desk` stand kind answers it
-  kiosk: { at: [-1.9, 9.2], face: 'front', label: 'SHOWROOM', kept: 'On the roof pad' }
-  // ⚠ the lift (zone_dealer_marrow_lift), its connections and the facade's `delivers_to` were written by hand after
-  //    this script ran: a bought or hired car is parked on Marrow Street Parking's roof, not this building's,
+  kiosk: { at: [-1.9, 9.2], face: 'front', label: 'SHOWROOM', kept: 'On the roof pad' },
+  // ⚠ the lift (zone_dealer_marrow_lift) and the Sky Pad on the roof (zone_dealer_marrow_pad), with their connections,
+  //    power and lights, were written by hand after this script ran; it doesn't write them. A car bought or hired here
+  //    is parked at this field, and the pad names it as its ramp, so `embark` works up there.
   decor: {
     rug: false,
     strips: [-4.6, 0, 4.6].flatMap((u) => [2.6, 7.4].map((v) => ({ along: 'u', at: [u, v], len: 2.4 }))),
     signs: [
-      { wall: 'back', along: 0, y: +(H - 0.75).toFixed(2), h: 0.34, text: NAME.toUpperCase(), hex: '#e8f4ff', lit: true, plate: true, plateHex: '#14161a' },
-      ...DEALER_BAYS.filter((b) => 'b'.includes(b.where)).map((bay) => ({
-        wall: 'back', along: U(P.tables[bay.where].at[0]), y: 2.9, h: 0.26, text: bay.maker.toUpperCase(),
-        hex: '#' + bay.line.map((v) => v.toString(16).padStart(2, '0')).join(''), lit: true, plate: true, plateHex: '#14161a' })),
-      { wall: 'left', along: 8.9, y: 2.3, h: 0.12, text: 'STAFF ONLY', hex: '#f2efe4', plate: true, plateHex: '#3a3f46' },
+      { wall: 'back', along: -4.75, y: 4.3, h: 0.21, text: NAME.toUpperCase(), sub: TRADE, style: 'halo', font: 'Syncopate', icon: 'chevron', hex: '#a8dcff', track: 0.1 },
+      // the one maker on show (DEALER_FEATURE), its badge over the gap between the turntables
+      { wall: 'back', along: 2.1, y: 3.75, h: 0.46, text: DEALER_FEATURE.toUpperCase(), sub: 'MOTOR WORKS', style: 'badge', shape: 'chamfer',
+        emblem: DEALER_FEATURE.toLowerCase(), font: 'Black Ops One', hex: '#d6e8ff', plateHex: '#1a1d22', lit: true },
+      { wall: 'back', along: -2.1, y: 2.75, h: 0.09, text: 'SKY PAD', style: 'plate', font: 'Overpass', hex: '#d6e8ff', plateHex: '#1a1d22', track: 0.1 },
+      { wall: 'left', along: 8.9, y: 2.3, h: 0.1, text: 'STAFF ONLY', style: 'plate', font: 'Overpass', hex: '#f2efe4', plateHex: '#7a1e1e', track: 0.08 },
     ],
     doors: [{ wall: 'left', at: 8.9, w: 1, finish: 'steel' }],
   },
 };
 
-// What each turntable says, in the text world. The cars themselves are docs/proposals/hover-cars.md.
+// What each turntable says, in the text world, by the car on it (DEALER_BAYS `car`). The cars themselves are
+// docs/proposals/hover-cars.md.
 const BAY_TEXT = {
-  Corvane: 'A Corvane Merlin in red on a turntable ringed in violet: a low wedge with gull-wing doors and four fans where the wheels would be. A card on a stand gives the price and says HIRE BY THE HOUR.',
-  Castellan: 'A Castellan Wraith on a turntable ringed in teal: a long bonnet, a cab set well back and a fastback tail, in dark green over tan hide. The card says every one is built to order.',
-  Brakk: 'A Brakk Hedgehog on a turntable ringed in white: a squat olive-drab hover bike on two repulsor discs, with a saddle for one and the weld seams left showing. The card says NO DOORS, NO EXCUSES.',
-  Vex: 'A Vex Hornet on a turntable ringed in magenta: a tall little car in mint green with glass most of the way round. The card lists its insurance band, which is the lowest there is.',
+  wolverine: 'A Brakk Wolverine in orange on a turntable ringed in white: a blunt two-seater welded round four freight fans, with the bolts left showing. A card on a stand gives the price and says HIRE BY THE HOUR.',
+  merlin: 'A Corvane Merlin in red on a turntable ringed in violet: a low wedge with gull-wing doors and four fans where the wheels would be. A card on a stand gives the price and says HIRE BY THE HOUR.',
+  wraith: 'A Castellan Wraith on a turntable ringed in teal: a long bonnet, a cab set well back and a fastback tail, in dark green over tan hide. The card says every one is built to order.',
+  hedgehog: 'A Brakk Hedgehog on a turntable ringed in white: a squat olive-drab hover bike on two repulsor discs, with a saddle for one and the weld seams left showing. The card says NO DOORS, NO EXCUSES.',
+  hornet: 'A Vex Hornet on a turntable ringed in magenta: a tall little car in mint green with glass most of the way round. The card lists its insurance band, which is the lowest there is.',
 };
-const CAR_WORD = { Corvane: 'merlin', Castellan: 'wraith', Brakk: 'hedgehog', Vex: 'hornet' };
+const CAR_KIND = { wolverine: 'car,hover car', merlin: 'car,hover car', wraith: 'car,hover car', hornet: 'car,hover car', hedgehog: 'bike,hover bike' };
+const CAR_NAME = (car) => car[0].toUpperCase() + car.slice(1);
 
 const spec = {
   slug: SLUG, name: NAME, type: 'vtol_dealer', roomName: NAME,
@@ -176,12 +184,12 @@ const spec = {
 
   facade: {
     bgColor: '#161a20', color: '#d6e8ff',
-    description: 'A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A hover car and a hover bike stand on turntables behind the glass, with room to walk round them. Another car is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.',
+    description: 'A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A Brakk Wolverine and a Brakk Hedgehog stand on turntables behind the glass. Another Wolverine is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.',
   },
 
   rooms: [
     { key: 'showroom', name: 'Showroom', floor: 'stone',
-      description: 'A white floor under a high ceiling, with glass on two sides. Four hover cars stand on low turntables, one from each maker, each ringed in its maker\'s colour. The sales desk is at the back, beside the glass lift, <b>in</b>, which goes up to the roof of Marrow Street Parking next door, where the cars wait. Marrow Street is <b>south</b> through the glass doors.',
+      description: 'A white floor under a high ceiling, with glass on two sides. Two Brakks stand on turntables by the glass, a Wolverine and a Hedgehog bike, under a big Brakk badge on the back wall. The sales desk is at the back with the showroom computer beside it, and the glass lift, <b>in</b>, goes up to the Sky Pad on the roof, where the cars wait. Marrow Street is <b>south</b> through the glass doors.',
       window: {
         name: 'the showroom glass',
         description: 'Floor-to-ceiling glass along Marrow Street and round the corner onto Meltwater Row. People slow down on the pavement to look at the cars, and the cars are angled so they can.',
@@ -202,12 +210,12 @@ const spec = {
     { key: 'drawer', room: 'showroom', name: 'the desk drawer', objectType: 'fixture',
       description: 'A locked steel drawer under the sales desk, for deposits and spare key cards.',
       flags: { aliases: 'drawer,desk drawer,cash drawer', vendor_safe: true, vendor_npc_id: SALES, hack_difficulty: 4 } },
-    ...DEALER_BAYS.map((bay) => ({ key: `bay_${bay.where}`, room: 'showroom', name: `the ${bay.maker} turntable`, objectType: 'decoration',
-      description: BAY_TEXT[bay.maker],
-      flags: { aliases: `${bay.maker.toLowerCase()},${bay.maker.toLowerCase()} turntable,turntable,plinth,${CAR_WORD[bay.maker]}` } })),
-    { key: 'lift', room: 'showroom', name: 'the car lift', objectType: 'decoration',
-      description: 'A steel door in the back wall, wide enough for a car, with PAD lit over it. It takes a car from the floor to the roof and brings one down for service.',
-      flags: { aliases: 'lift,car lift,lift door,pad' } },
+    ...DEALER_BAYS.map((bay) => ({ key: `bay_${bay.where}`, room: 'showroom', name: `the ${CAR_NAME(bay.car)} turntable`, objectType: 'decoration',
+      description: BAY_TEXT[bay.car],
+      flags: { aliases: `${bay.car},${bay.car} turntable,turntable,plinth,${CAR_KIND[bay.car]}` } })),
+    { key: 'lift', room: 'showroom', name: 'the lift', objectType: 'decoration',
+      description: 'A glass lift in the back wall with SKY PAD over it. It goes up to the roof, where the cars you buy are parked.',
+      flags: { aliases: 'lift,glass lift,lift door,elevator,sky pad,pad' } },
     { key: 'chairs', room: 'showroom', name: 'the waiting chairs', objectType: 'furniture',
       description: 'Two low leather chairs and a glass table by the window, where people sit while the paperwork is done.',
       flags: { aliases: 'chairs,chair,waiting chairs,table', interactions: ['sit'] } },
@@ -221,10 +229,11 @@ const sz = real.get('zones', SHOWROOM);
 real.patch('zones', SHOWROOM, { name: `${NAME} Showroom`, bg_color: '#161a20', color: '#d6e8ff',
   ambient_events: [
     'A turntable creeps round a few degrees and stops.',
-    'Somebody on the pavement cups their hands against the glass to look in.',
+    'Somebody on the pavement cups their hands against the glass to look at the Wolverine.',
     'The lift behind the desk hums up to the roof and comes back down.',
   ],
-  flags: { ...sz.flags, hangar_interior: true, hangar_ramp: FACADE, room } });
+  // no `hangar_interior`: that opens the full-screen hangar on the way in, and this is walked like any room
+  flags: { ...Object.fromEntries(Object.entries(sz.flags).filter(([k]) => k !== 'hangar_interior')), hangar_ramp: FACADE, room } });
 real.patch('zones', PLANT, { name: `${NAME} Plant Room` });
 real.patch('furniture', `furn_light_${SHOWROOM}`, { name: 'the showroom lights',
   description: 'Rows of white light battens in the ceiling, and a spot over each turntable.' });

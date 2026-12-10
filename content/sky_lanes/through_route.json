@@ -5,7 +5,7 @@
   "band": "high",
   "ends": ["rim", "rim"],
   "points": [[850, 912], [900, 915], [930, 909], [975, 905]],
-  "slots": 9,
+  "slots": 18,
   "period_s": 150,
-  "classes": { "prop": 2, "ultralight": 1, "merlin": 1, "wraith": 1, "wolverine": 1, "hornet": 1 }
+  "classes": { "hedgehog": 2, "merlin": 1, "wraith": 1, "wolverine": 1, "hornet": 1 }
 }

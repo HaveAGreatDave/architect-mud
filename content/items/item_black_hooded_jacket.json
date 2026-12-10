@@ -1,0 +1,25 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_black_hooded_jacket",
+  "name": "black hooded jacket",
+  "tags": {
+    "armor_soak": {
+      "edged": 1,
+      "kinetic": 1
+    },
+    "bulkiness": 2,
+    "description": "A black zip-up jacket with a deep hood, heavy cotton gone soft at the elbows. Hood up, nobody looks at your face. Hood down, they still don't.",
+    "gets_wet": true,
+    "insulation": 3,
+    "layer": "outerwear",
+    "slot": "torso",
+    "wear_look": {
+      "col": "#121214",
+      "cut": "hoodie"
+    }
+  },
+  "type": "clothing",
+  "value": 70,
+  "weight": 700
+}

@@ -79,12 +79,26 @@ export function rotAxis(v, k, a) {
 
 // The shape of the crown: an egg standing on the fork, wider below the middle. `envR(p)` is how far
 // the envelope is from the crown's centre in the direction of p, so a bough can be grown to touch it.
-function crownOf(rnd, sc) {
-  const fork = (1.9 + rnd() * 0.5) * sc;
-  const H = (5.0 + rnd() * 0.8) * sc;
-  const R = (2.5 + rnd() * 0.5) * sc;
-  const c = [0, 0, fork + (H - fork) * 0.48];
-  const hz = (H - fork) * 0.56;
+// Each variant is its own kind of tree, by the shape of its crown: 0 an oak, low-forked and spread
+// round; 1 a lime, the egg; 2 a plane, wide and flat-topped on a short trunk; 3 a poplar, tall and
+// narrow. [fork, height, radius, centre height share, half-height share]
+const SPECIES = [
+  [1.6, 5.0, 3.1, 0.46, 0.52],
+  [1.9, 5.2, 2.5, 0.48, 0.56],
+  [1.5, 4.3, 3.6, 0.52, 0.40],
+  [1.4, 7.0, 1.35, 0.50, 0.58],
+  // 4, the weeping willow (WILLOW_VARIANT): a short trunk, a high wide dome of climbing boughs, and the curtain
+  [1.7, 7.4, 4.0, 0.60, 0.40],
+];
+// The weeping willow, for the pond (windshield.js parkGeom case 1): the slot after the holiday fir.
+export const WILLOW_VARIANT = TREE_VARIANTS + 1;
+function crownOf(rnd, sc, variant = 1) {
+  const sp = SPECIES[variant % SPECIES.length];
+  const fork = (sp[0] + rnd() * 0.5) * sc;
+  const H = (sp[1] + rnd() * 0.8) * sc;
+  const R = (sp[2] + rnd() * 0.4) * sc;
+  const c = [0, 0, fork + (H - fork) * sp[3]];
+  const hz = (H - fork) * sp[4];
   return { fork, H, R, c, hz, sq: 0.86 + rnd() * 0.22 };
 }
 function envDist(C, dir) {
@@ -99,8 +113,10 @@ function envDist(C, dir) {
  * leaves }. Units are metres; the foot of the trunk is the origin.
  */
 export function growTree(variant, lod = 0) {
+  if (variant === FIR_VARIANT) return growFir(lod);
   const rnd = die(0x51ab + variant * 7919);
-  const C = crownOf(rnd, 1);
+  const wil = variant === WILLOW_VARIANT;
+  const C = crownOf(rnd, 1, wil ? 4 : variant);
   const out = [];
   const branches = [];   // { p, d, len, parent, level, phase }
   let leaves = 0;
@@ -183,7 +199,8 @@ export function growTree(variant, lod = 0) {
     const t = 0.5 + (i / Math.max(1, nb - 1)) * 0.44 + (rnd() - 0.5) * 0.04;
     const base = along(tpts.slice(1), Math.min(0.95, t + 0.02));
     const az = a0 + i * gold + (rnd() - 0.5) * 0.4;
-    const el = 0.2 + rnd() * 0.35 + (t - 0.5) * 1.4;   // radians above the horizontal; the low boughs spread, the high ones climb
+    // radians above the horizontal; the low boughs spread, the high ones climb. A willow's all climb steeply.
+    const el = wil ? 0.75 + rnd() * 0.35 + (t - 0.5) * 0.5 : 0.2 + rnd() * 0.35 + (t - 0.5) * 1.4;
     const d = norm([Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)]);
     // grown until it would reach 85% of the envelope
     let len = 0.6;
@@ -200,8 +217,29 @@ export function growTree(variant, lod = 0) {
 
   // ── BRANCHES, AND THE TWIGS ON THEM ──
   const leafSites = [];   // { pts, bi, n }: where leaves go
-  const LEAVES = lod ? 1500 : 6400;
-  for (const B of boughs) {
+  const LEAVES = wil ? (lod ? 2400 : 10000) : lod ? 1500 : 6400;
+  // A WILLOW hangs a curtain off each bough instead: whips that leave it going out and a little up, turn over and
+  // fall straight, ending a metre or so off the ground, so the trunk shows under them. Each whip is a branch of its
+  // own (level 2), so the wind swings the curtain, and its leaves are strung its whole length.
+  if (wil) for (const B of boughs) {
+    const n = lod ? 7 : 11 + Math.floor(rnd() * 4);
+    for (let j = 0; j < n; j++) {
+      const t = 0.3 + (j + rnd() * 0.8) / n * 0.7;
+      const base = along(B.pts, Math.min(1, t));
+      const ax = Math.hypot(base[0], base[1]) > 0.05 ? norm([base[0], base[1], 0]) : norm([rnd() - 0.5, rnd() - 0.5, 0]);
+      const sp = (rnd() - 0.5) * 1.6, ca = Math.cos(sp), sa = Math.sin(sp);
+      const out = [ax[0] * ca - ax[1] * sa, ax[0] * sa + ax[1] * ca, 0];
+      const d = norm([out[0], out[1], 0.5 + rnd() * 0.4]);
+      const drop = Math.max(1.2, base[2] - (0.7 + rnd() * 1.1));
+      const len = drop + 0.8 + rnd() * 0.6;
+      const pts = path(base, d, len, lod ? 4 : 7, [0, 0, -1], 3.2);
+      const bi = branch(base, d, len, B.bi, 2);
+      const br = B.r * 0.1;
+      tube(lod ? [pts[0], pts[2], pts[pts.length - 1]] : pts, (lod ? [0, 1, 2] : pts).map((_, k, a) => br * (1 - k / a.length * 0.8)), 3, bi);
+      leafSites.push({ pts: pts.slice(1), bi, w: len, bunch: B.bi, whip: 1 });
+    }
+  }
+  if (!wil) for (const B of boughs) {
     const n = 4 + Math.floor(rnd() * 3);
     for (let j = 0; j < n; j++) {
       const t = 0.22 + (j + rnd() * 0.6) / n * 0.76;
@@ -249,20 +287,24 @@ export function growTree(variant, lod = 0) {
     if (!mine) bunches.set(s.bunch, mine = []);
     const n = Math.max(2, Math.round(LEAVES * s.w / wsum));
     for (let i = 0; i < n; i++) {
-      const t = 0.1 + 0.9 * Math.sqrt(rnd());
+      // a willow's leaves run the whole whip, thickest near its top; another tree's bunch at the twig's end
+      const t = s.whip ? Math.pow(rnd(), 1.3) : 0.1 + 0.9 * Math.sqrt(rnd());
       const at = along(s.pts, t);
       // a stalk out from the twig in a random direction, then the blade
       const out0 = norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.35]);
-      const stem = add(at, out0, 0.03 + rnd() * 0.05);
+      const stem = add(at, out0, s.whip ? 0.02 + rnd() * 0.03 : 0.03 + rnd() * 0.05);
       const rel = add(stem, C.c, -1);
-      const outward = norm([rel[0], rel[1], rel[2] * 0.6 + 0.6 * C.hz]);
-      // the midrib: out and down a little, scattered
-      const rib = norm(add(add(out0, outward, 0.6), [rnd() - 0.5, rnd() - 0.5, -0.3 - rnd() * 0.3], 0.7));
+      const outward = s.whip ? norm([rel[0], rel[1], 0.2]) : norm([rel[0], rel[1], rel[2] * 0.6 + 0.6 * C.hz]);
+      // the midrib: out and down a little, scattered; a willow's hangs down the whip
+      const rib = s.whip
+        ? norm(add(add([0, 0, -1], out0, 0.45), outward, 0.25))
+        : norm(add(add(out0, outward, 0.6), [rnd() - 0.5, rnd() - 0.5, -0.3 - rnd() * 0.3], 0.7));
       // the blade's face: toward the outside and the sky, square to the rib
-      let nrm = norm(add(outward, [0, 0, 1], 0.8));
+      let nrm = norm(add(outward, [0, 0, 1], s.whip ? 0.2 : 0.8));
       nrm = norm(add(nrm, rib, -dot(nrm, rib)));
       const side = cross(rib, nrm);
-      const L = size * (0.8 + rnd() * 0.45), W = L * (0.42 + rnd() * 0.14), fold = W * 0.28;
+      // a willow leaf is long and narrow, a lance
+      const L = (s.whip ? size * 1.25 : size) * (0.8 + rnd() * 0.45), W = L * (s.whip ? 0.22 + rnd() * 0.06 : 0.42 + rnd() * 0.14), fold = W * 0.28;
       const tip = add(stem, rib, L);
       const mid = add(stem, rib, L * 0.42);
       const pl = add(add(mid, side, W * 0.5), nrm, fold), pr = add(add(mid, side, -W * 0.5), nrm, fold);
@@ -325,7 +367,16 @@ export function bendPoint(tree, vi, wind, heading = 0, phase = 0, along = 0) {
     const a = LEAF_TWIST * (0.25 + 0.75 * s) * g * Math.sin(T * LEAF_FREQ * (0.8 + 0.5 * ph) + ph * 31);
     p = add(rotAxis(add(p, stem, -1), rib, a), stem);
   }
-  let b = D[o + 14] | 0;
+  return bendAt(tree, p, D[o + 14] | 0, wind, heading, phase, along);
+}
+// A point riding branch b (its rest position in the tree's metres), bent as the shader bends that branch's
+// wood and its parents': the holiday fir's bulbs hang off its boughs by this (windshield.js parkTreeBulbs).
+export function bendAt(tree, p, b, wind, heading = 0, phase = 0, along = 0) {
+  const W = tree.branches, P = tree.piv;
+  const s = Math.max(WIND_FLOOR, Math.min(1, wind.s || 0)), T = (wind.t || 0) + phase * 17;
+  const ch = Math.cos(-heading), sh = Math.sin(-heading);
+  const wl = [wind.dx * ch - wind.dy * sh, wind.dx * sh + wind.dy * ch, 0];
+  const g = treeGust(wind.t || 0, along);
   for (let i = 0; i < TREE_DEPTH && b >= 0; i++) {
     const pv = [P[b * 4], P[b * 4 + 1], P[b * 4 + 2]], parent = P[b * 4 + 3];
     const d = [P[(W + b) * 4], P[(W + b) * 4 + 1], P[(W + b) * 4 + 2]], len = P[(W + b) * 4 + 3];
@@ -344,4 +395,162 @@ export function bendPoint(tree, vi, wind, heading = 0, phase = 0, along = 0) {
     b = parent | 0;
   }
   return p;
+}
+
+// ── THE CITY'S FIR (the holiday tree, windshield.js parkGeom fx 2) ──────────────────────────────
+// A conifer on the same vertex and the same pivots as the broadleaf, so the one shader bends it and
+// inks it: a tapering trunk, whorls of boughs that droop and turn up at the tip, flat sprays of
+// branchlets either side of each bough, and needles on those. Each bough is a bunch, so the comic line
+// outlines a tier at a time. Both levels grow the SAME branches (the far one only has fewer, bigger
+// needles and thinner wood), so `bulbs` (where the lights hang, and the bough each hangs on) bend the
+// same at either level. A bulb hangs clear of the needles by FIR_BULB_CLEAR, or the sprite's soft band
+// (gl/sprites.js) fades it out against them.
+export const FIR_VARIANT = TREE_VARIANTS;
+export const FIR_H = 15;
+const FIR_BULB_CLEAR = 0.55;
+// `bare` grows the branches and the bulbs and no needles (the same die, as needles come last): windshield.js
+// keeps that to bend the bulbs on the CPU.
+export function growFir(lod = 0, bare = false) {
+  const rnd = die(0xf1e5);
+  const H = FIR_H, out = [], branches = [];
+  let leaves = 0;
+  const ZERO = [0, 0, 0];
+  const vert = (p, col, leaf, stem, phase, rib, b, ink = ZERO) => {
+    out.push(p[0], p[1], p[2], col[0], col[1], col[2], leaf, stem[0], stem[1], stem[2], phase, rib[0], rib[1], rib[2], b, ink[0], ink[1], ink[2]);
+  };
+  const tri = (a, b, c, col, bi) => { for (const q of [a, b, c]) vert(q.p, col, 0, ZERO, -1, ZERO, bi, q.n); };
+  const tube = (pts, rad, sides, bi) => {
+    let prev = null;
+    for (let i = 0; i < pts.length; i++) {
+      const d = norm(i + 1 < pts.length ? add(pts[i + 1], pts[i], -1) : add(pts[i], pts[i - 1], -1));
+      const [u, w] = frame(d), ring = [];
+      for (let k = 0; k < sides; k++) { const a = k / sides * TAU, n = add(add([0, 0, 0], u, Math.cos(a)), w, Math.sin(a)); ring.push({ p: add(pts[i], n, rad[i]), n }); }
+      if (prev) for (let k = 0; k < sides; k++) {
+        const k1 = (k + 1) % sides, col = (k & 1) ? BARK : BARK_DK;
+        tri(prev[k], prev[k1], ring[k1], col, bi); tri(prev[k], ring[k1], ring[k], col, bi);
+      }
+      prev = ring;
+    }
+  };
+  const branch = (p, d, len, parent, level) => { branches.push({ p, d: norm(d), len, parent, level, phase: rnd() }); return branches.length - 1; };
+  const along = (pts, t) => {
+    const f = t * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), r = f - i;
+    return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * r, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * r, pts[i][2] + (pts[i + 1][2] - pts[i][2]) * r];
+  };
+
+  // ── THE TRUNK: straight, to the top, where the star goes ──
+  const tpts = [], trad = [];
+  for (let i = 0; i <= 8; i++) { const t = i / 8; tpts.push([0, 0, H * t]); trad.push(0.42 * (1 - t * 0.9) + (i === 0 ? 0.12 : 0)); }
+  const trunk = branch([0, 0, 0], [0, 0, 1], H, -1, 0);
+  tube(tpts, trad, lod ? 6 : 9, trunk);
+
+  // ── THE WHORLS ──
+  // The cone's radius at height fraction u; the lowest whorl a little above the fence's top.
+  const coneR = (u) => 4.4 * Math.pow(1 - u, 0.92) + 0.2;
+  const WH = 13, z0 = 1.5, z1 = H - 0.9;
+  const sprays = [];   // { pts, bi, w, bunch, out }
+  const bulbs = [];    // { p, b, ux, uy }
+  let az0 = rnd() * TAU;
+  for (let i = 0; i < WH; i++) {
+    const u0 = i / (WH - 1), z = z0 + (z1 - z0) * Math.pow(u0, 0.95), u = z / H;
+    const n = Math.max(4, Math.round(8 - u * 4.5));
+    az0 += 0.5 + rnd() * 0.4;
+    for (let j = 0; j < n; j++) {
+      const az = az0 + j / n * TAU + (rnd() - 0.5) * 0.35;
+      const h = [Math.cos(az), Math.sin(az), 0];
+      const len = coneR(u) * (0.92 + rnd() * 0.14);
+      // a low bough leaves the trunk level and droops, a high one climbs; every tip turns up
+      const el = -0.12 + u * 0.55 + (rnd() - 0.5) * 0.08;
+      const d = norm([h[0] * Math.cos(el), h[1] * Math.cos(el), Math.sin(el)]);
+      const segs = lod ? 3 : 4, pts = [[0, 0, z]];
+      let dir = d, at = pts[0];
+      for (let s = 0; s < segs; s++) {
+        const t = (s + 1) / segs;
+        dir = norm(add(dir, [0, 0, t < 0.6 ? -0.16 * (1 - u) : 0.22], 1 / segs * 2));
+        at = add(at, dir, len / segs); pts.push(at);
+      }
+      const bi = branch(pts[0], d, len, trunk, 1);
+      const br = 0.07 + 0.05 * (1 - u);
+      tube(pts, pts.map((_, k) => br * (1 - k / pts.length * 0.8)), lod ? 3 : 5, bi);
+      // the needles along the bough's own outer part
+      sprays.push({ pts: [along(pts, 0.3), pts[pts.length - 1]], bi, w: len * 0.7, bunch: bi, out: h });
+      // branchlets in pairs either side, flat, sweeping forward; shorter toward the tip
+      const side = [-h[1], h[0], 0];
+      const np = Math.max(2, Math.round(len / 0.55));
+      for (let k = 0; k < np; k++) {
+        const t = 0.18 + (k + 0.5) / np * 0.78;
+        const base = along(pts, t);
+        for (const sg of [-1, 1]) {
+          const bl = (0.25 + 0.55 * (1 - t)) * Math.min(1.6, 0.5 + len * 0.28) * (0.85 + rnd() * 0.3);
+          const dd = norm(add(add(h, side, sg * (1.1 + rnd() * 0.3)), [0, 0, -0.12 + rnd() * 0.14]));
+          const tip = add(add(base, dd, bl), [0, 0, -0.05 * bl]);
+          const ci = branch(base, dd, bl, bi, 2);
+          tube([base, tip], [br * 0.35, br * 0.12], 3, ci);
+          sprays.push({ pts: [base, tip], bi: ci, w: bl, bunch: bi, out: h });
+        }
+      }
+      // the lights: one off the tip of every bough, and one half way along the longer ones
+      const tip = pts[pts.length - 1];
+      const hang = (p) => add(add(p, h, FIR_BULB_CLEAR * 0.7), [0, 0, -FIR_BULB_CLEAR * 0.7]);
+      bulbs.push({ p: hang(tip), b: bi, ux: side[0], uy: side[1] });
+      if (len > 2.2) {
+        const m = along(pts, 0.55);
+        bulbs.push({ p: add(add(m, h, 0.1), [0, 0, -FIR_BULB_CLEAR - 0.05]), b: bi, ux: side[0], uy: side[1] });
+      }
+    }
+  }
+
+  // ── NEEDLES ──
+  // Slim blades in a flattened bottle-brush round each spray, pointing forward along it and a little
+  // up, darker toward the trunk. The far level grows a quarter as many at twice the length.
+  const NEEDLES = bare ? 0 : lod ? 3600 : 13000;
+  let wsum = 0;
+  for (const s of sprays) wsum += s.w;
+  const size = lod ? 0.85 : 0.48;
+  const bunches = new Map();
+  for (const s of sprays) {
+    let mine = bunches.get(s.bunch);
+    if (!mine) bunches.set(s.bunch, mine = []);
+    const n = bare ? 0 : Math.max(2, Math.round(NEEDLES * s.w / wsum));
+    const fwd = norm(add(s.pts[1], s.pts[0], -1));
+    const [fu, fw] = frame(fwd);
+    for (let i = 0; i < n; i++) {
+      const t = 0.05 + 0.95 * rnd();
+      const at = along(s.pts, t);
+      const a = rnd() * TAU, flat = 0.45;
+      const radial = norm(add(add([0, 0, 0], fu, Math.cos(a)), fw, Math.sin(a) * flat));
+      const stem = add(at, radial, 0.02);
+      const rib = norm(add(add(fwd, radial, 0.9), [0, 0, 0.25 + rnd() * 0.2]));
+      let nrm = norm(add([0, 0, 1], s.out, 0.6));
+      nrm = norm(add(nrm, rib, -dot(nrm, rib)));
+      const sd = cross(rib, nrm);
+      const L = size * (0.75 + rnd() * 0.5), W = L * 0.34;
+      const tipP = add(stem, rib, L), mid = add(stem, rib, L * 0.45);
+      const pl = add(add(mid, sd, W * 0.5), nrm, W * 0.2), pr = add(add(mid, sd, -W * 0.5), nrm, W * 0.2);
+      const rr = Math.min(1, Math.hypot(at[0], at[1]) / (coneR(at[2] / H) + 0.01));
+      const tone = (0.8 + rnd() * 0.32) * (0.5 + 0.5 * rr) * (0.92 + 0.12 * (at[2] / H));
+      const ph = rnd();
+      for (const p of [stem, pl, tipP, stem, tipP, pr]) { mine.push(out.length); vert(p, [tone, tone, tone], 1, stem, ph, rib, s.bi); }
+      leaves++;
+    }
+  }
+  for (const idx of bunches.values()) {
+    let cx = 0, cy = 0, cz = 0;
+    for (const o of idx) { cx += out[o]; cy += out[o + 1]; cz += out[o + 2]; }
+    cx /= idx.length; cy /= idx.length; cz /= idx.length;
+    const ds = idx.map((o) => Math.hypot(out[o] - cx, out[o + 1] - cy, out[o + 2] - cz)).sort((a, b) => a - b);
+    const rim = Math.max(1e-3, ds[Math.floor(ds.length * 0.9)]);
+    for (const o of idx) {
+      const dx = out[o] - cx, dy = out[o + 1] - cy, dz = out[o + 2] - cz, d = Math.hypot(dx, dy, dz) || 1;
+      const t = Math.min(1, Math.max(0, (d / rim - 0.4) / 0.6)), k = t * t * (3 - 2 * t) / d;
+      out[o + 15] = dx * k; out[o + 16] = dy * k; out[o + 17] = dz * k;
+    }
+  }
+  const W = branches.length, piv = new Float32Array(W * 3 * 4);
+  branches.forEach((b, i) => {
+    piv.set([b.p[0], b.p[1], b.p[2], b.parent], i * 4);
+    piv.set([b.d[0], b.d[1], b.d[2], b.len], (W + i) * 4);
+    piv.set([b.level, b.phase, 0, 0], (2 * W + i) * 4);
+  });
+  return { data: new Float32Array(out), verts: out.length / TREE_STRIDE, piv, branches: W, height: H, leaves, crown: coneR(0), bunches: bunches.size, bulbs };
 }

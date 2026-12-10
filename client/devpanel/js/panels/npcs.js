@@ -837,6 +837,7 @@ async function npcEditForm(rec, isNew) {
   const homeZoneVal = rec.home_zone || 'zone_residential_lobby';
   const homeZoneOpts = zoneList.map(z => `<option value="${z.id}" ${z.id===homeZoneVal?'selected':''}>${z.id}</option>`).join('');
   setTimeout(() => {
+    npcFillDrunkType().catch(() => {});
     const veBody = document.getElementById('ve-modal-body');
     if (veBody) veBody.innerHTML = _veEditorHtml(rec);
     veRenderBuckets();
@@ -983,6 +984,10 @@ async function npcEditForm(rec, isNew) {
         <div class="field"><label style="font-weight:400;font-size:11px">Pre-show drug <span style="color:var(--text-dim)">— the performer who can't go on flat.</span></label>
           <input id="f-preshow_habit" value="${_escAttr(flags.preshow_habit)}" placeholder="needs a broadcast schedule"></div>
       </div>
+      <div class="field-row">
+        <div class="field"><label style="font-weight:400;font-size:11px">Drunk <span style="color:var(--text-dim)">— how they behave after a few at a bar. Blank rolls it from the name.</span></label>
+          <select id="f-drunk_type" data-cur="${_escAttr(flags.drunk_type || '')}" data-name="${_escAttr(rec.name || '')}"><option value="">Rolled from the name</option></select></div>
+      </div>
       <div class="zone-subsection-note">Each plays a visible multi-beat ritual at home, then the effect, then a comedown. The pre-show pair need a scheduled shift to count down to; the standing pair don't.</div>
     </div>
     <div class="field"><label>Flags (JSON) — e.g. first_strike_delay_ms, battle_cries, mis_willing</label><textarea id="f-flags" rows="3">${JSON.stringify(flags, null, 2)}</textarea></div>
@@ -1016,6 +1021,8 @@ async function saveNpc(existing) {
     const v = el.value.trim();
     if (v) flags[k] = v; else delete flags[k];
   }
+  const drunkEl = document.getElementById('f-drunk_type');
+  if (drunkEl?.dataset.filled) { if (drunkEl.value) flags.drunk_type = drunkEl.value; else delete flags.drunk_type; }
   const banter = _nbCollect();
   const wanderZonesRaw = document.getElementById('f-wander_zones')?.value || '';
   const wander_zones = wanderZonesRaw.split('\n').map(s => s.trim()).filter(Boolean);
@@ -1104,3 +1111,14 @@ function npcOpenVineAI() {
 
 // --- Furniture panel (grouped by zone) ---
 
+
+// The Drunk field's options come from the shared table, and the blank option names what the name rolls.
+async function npcFillDrunkType() {
+  const el = document.getElementById('f-drunk_type');
+  if (!el || el.dataset.filled) return;
+  const D = await import('/shared/drunk-type.js');
+  const rolled = D.rolledDrunkType(el.dataset.name);
+  el.options[0].textContent = `Rolled from the name (${D.DRUNK_TYPES[rolled].label})`;
+  for (const k of D.DRUNK_KEYS) el.add(new Option(D.DRUNK_TYPES[k].label, k, false, el.dataset.cur === k));
+  el.dataset.filled = '1'; // only now does saving read it, so a failed load never wipes a set type
+}

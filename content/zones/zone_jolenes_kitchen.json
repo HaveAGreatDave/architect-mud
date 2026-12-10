@@ -18,6 +18,23 @@
     "floor": "tile",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 2.8,
+      "doors": {
+        "east": 0
+      },
+      "face": 0,
+      "ground": "tile",
+      "h": 3.4,
+      "studio": false,
+      "tone": {
+        "ceiling": "#c4beb0",
+        "trim": "#5a5248",
+        "wall": "#b8b4a6"
+      },
+      "w": 3.2
+    },
     "world_exit_zone": "zone_district_917_916"
   },
   "grid_x": -1,

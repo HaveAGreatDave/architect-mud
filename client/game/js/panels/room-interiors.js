@@ -13,6 +13,7 @@ import { bakedStill } from './lobby-still.js';
 import { roomToGlass, roomOrigin } from './room-view.js';
 import { roomBounds, roomPanes, roomOutWalls, roomDoorQuads } from './glass/interiors-near.js';
 import { createBatch, vtx } from './gl/ballpark-mesh.js';
+import { displayExtra } from './room-display.js';   // a showroom's cars on their plinths, part of the room (room-display.js)
 import { TILE_M } from '../../../shared/world-scale.js';
 import { messageSeenAt } from '../../../shared/self-look.js';
 // how open a void room's shut door is (spec.door_until): 0 till its message, then out to 1 over DOOR_OPEN_MS, stepped
@@ -314,6 +315,9 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         }
         return true;
       },
+      // a showroom's display cars and their plinths (flags.room.display, room-display.js), seen from the street as from
+      // inside; null in a room with none
+      get displayExtra() { return displayExtra(L)?.[0] || null; },
       winsNow: () => (built.get(cur())?.windows || []).filter((w) => w && w.p && w.n),
       screensNow: () => built.get(cur())?.screens || [],
       // a vat hall's vats and gantries in the room's frame, once its whole mesh is built (null in any other room)

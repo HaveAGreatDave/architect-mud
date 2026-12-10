@@ -195,16 +195,15 @@ function announce(text) {
   out.scrollTop = out.scrollHeight;
 }
 
-function runAction(btn) {
+// The game's own dialogs, not window.confirm()/prompt(): the browser drops out of fullscreen for a native one.
+// Loaded on first use: confirm.js pulls in net.js, which the tablet's smoke can't load.
+async function runAction(btn) {
+  const { showConfirmDialog, showPromptDialog } = await import('./confirm.js');
   const { actId, actApp, actParams, actPrompt, actConfirm } = btn.dataset;
-  if (actConfirm && !window.confirm(actConfirm)) return;
-  let extra = '';
-  if (actPrompt) {
-    const answer = window.prompt(actPrompt);
-    if (answer == null) return;
-    extra = ` ${answer}`;
-  }
-  send(`tabletaction ${actApp} ${actId} ${actParams || ''}${extra}`.trim());
+  const go = (extra = '') => send(`tabletaction ${actApp} ${actId} ${actParams || ''}${extra}`.trim());
+  const ask = () => (actPrompt ? showPromptDialog({ prompt: actPrompt }, (answer) => go(` ${answer}`)) : go());
+  if (actConfirm) showConfirmDialog({ prompt: actConfirm }, ask);
+  else ask();
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────

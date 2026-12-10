@@ -33,6 +33,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { planRooms, roomFrame, drawFloor, BEARING, OPP } from '../../client/shared/building-plan.js';
 import { kitFor, bracketOf, finishFor } from '../../client/shared/room-kits.js';
 import { buildingGraph, buildingDefects, buildingLayout, zoneSpecOf } from '../../client/shared/building-graph.js';
@@ -44,7 +45,12 @@ const planPath = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 
 if (!planPath) { console.error('usage: node scripts/content/plan-rooms.mjs <plan.json> [--replace | --dry | --undo] [--seed <text>] [--out <dir>]'); process.exit(2); }
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const C = path.resolve(process.cwd(), 'content');
-const plan = JSON.parse(fs.readFileSync(planPath, 'utf8'));
+// a plan is a JSON file, or a module exporting `PLAN` when a GLASS arm reads the same numbers
+// (client/shared/tunstall-plan.js), so the model and the rooms can't drift apart
+const plan = /\.m?js$/.test(planPath)
+  ? (await import(pathToFileURL(path.resolve(planPath)).href)).PLAN
+  : JSON.parse(fs.readFileSync(planPath, 'utf8'));
+if (!plan) { console.error(`plan-rooms: ${planPath} exports no PLAN`); process.exit(2); }
 const seed = opt('--seed') || plan.facade;
 const OUT = path.resolve(opt('--out') || path.join(os.tmpdir(), 'plan-out', plan.slug || 'plan'));
 

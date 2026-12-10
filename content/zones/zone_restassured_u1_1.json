@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A bedsit: a single bed, a wardrobe, a chair, and a kitchen corner of a sink, a two-ring hob and a fridge the size of a suitcase. The last tenant left a calendar on the wall, still turned to March.",
   "exits": {
     "east": "zone_restassured_f1_h1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 70,
+    "rent_cost": 35,
     "room": {
       "d": 4.62,
       "decor": {
@@ -86,6 +86,6 @@
   "grid_z": 1,
   "id": "zone_restassured_u1_1",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 1.1",
+  "name": "Tunstall Buildings, Flat 1.1",
   "parent_zone": "zone_district_900_905"
 }

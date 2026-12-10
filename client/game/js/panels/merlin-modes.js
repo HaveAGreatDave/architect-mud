@@ -196,6 +196,27 @@ export function stepMerlin(F, s, dt, fx, cellAt) {
   }
 }
 
+// PARKING WITHOUT LOCK. LOCK is for pads; anywhere else a hover car or bike parks where it is.
+// On the ground it's already parked. In hover (road) mode with no way on, it sets straight down:
+// the same hand-over as the end of LOCK, so the next frame's touchdown is the ordinary landing and
+// the server parks it. Returns whether it's down now. Power-off, the doors and getting out ask this.
+export const PARK_KT = 1.5;   // slower than this is "no momentum"
+export function merlinPark(F, fx) {
+  const M = F.mr, s = F.s; if (!s) return false;
+  if (s.onGround) return true;
+  if (!M || M.mode !== 'road' || M.lock || Math.abs(s.airspeed) > PARK_KT) return false;
+  M.mode = 'air'; M.t = 0;
+  if (F.P !== airRow(F)) { F.P = airRow(F); F.heli = true; }
+  F.input.throttle = 0; F.touchVs = -40;
+  s.airspeed = 0; s.vs = 0; s.pitch = 0; s.bank = 0;
+  s.altitude = s.groundFt || 0; s.onGround = true;
+  fx?.settle?.();
+  return true;
+}
+// Whether merlinPark would take it now, for the controls' lamps and labels.
+export const merlinParkable = (F) => !!(F.s && (F.s.onGround
+  || (F.mr && F.mr.mode === 'road' && !F.mr.lock && Math.abs(F.s.airspeed) <= PARK_KT)));
+
 // The road's glancing blow off a building (cockpit.js CFIT): slowed, turned off the wall, a scrape.
 // Hull damage only at real speed. Returns the hull points lost.
 export function merlinGlance(F, s) {

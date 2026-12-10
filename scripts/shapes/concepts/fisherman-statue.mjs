@@ -328,8 +328,14 @@ const arms = [
 ];
 const TIP = [0.183, 0.434, 1.99];
 // The rod, measured: the butt under the crossing forearm, through both fists, rising steeply past his
-// shoulder and bowing out to the tip over the catch.
-const ROD_KEY = [[0.15, -0.07, 1.22], HAND_LO, HAND_HI, [0.15, 0.15, 1.57], [0.13, 0.2, 1.69], [0.137, 0.26, 1.75], [0.145, 0.31, 1.82], [0.157, 0.366, 1.9], [0.17, 0.414, 1.965], TIP];
+// shoulder nearly straight to the tip over the catch, with a slight even flex along its length from the
+// fish's weight (the chord from the upper fist to the tip, lifted a little in the middle).
+const ROD_FLEX = 0.03;
+const ROD_KEY = [[0.15, -0.07, 1.22], HAND_LO, HAND_HI,
+  ...[0.2, 0.4, 0.6, 0.8].map((t) => {
+    const s = Math.sin(Math.PI * t) * ROD_FLEX;
+    return [HAND_HI[0] + (TIP[0] - HAND_HI[0]) * t, HAND_HI[1] + (TIP[1] - HAND_HI[1]) * t - s * 0.5, HAND_HI[2] + (TIP[2] - HAND_HI[2]) * t + s];
+  }), TIP];
 const ROD = catmull(ROD_KEY, 4);
 const FISH = { f: 0.196, g: 0.432, top: 1.46, bot: 1.078, yaw: -0.8 };
 const rod = [

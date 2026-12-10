@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The second-floor landing, the same as the one below except the runner is a different red. A pushchair is folded against the wall with a bike lock through its wheel.",
   "exits": {
     "down": "zone_restassured_f1",
     "east": "zone_restassured_u2_3",
@@ -9,7 +9,7 @@
     "west": "zone_restassured_f2_bath"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -91,6 +91,6 @@
   "grid_z": 2,
   "id": "zone_restassured_f2",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Second Floor Landing",
+  "name": "Tunstall Buildings, Second Floor Landing",
   "parent_zone": "zone_district_900_905"
 }

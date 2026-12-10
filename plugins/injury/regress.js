@@ -16,7 +16,7 @@ import { PARTS, TYPES, BRUISED, HURT, MAIMED, injuryName, typeRules } from './ta
 import { enemySeverity, enemyWoundNote, partLabel, enemyHasCapability } from './enemy.js';
 import { impairmentOf } from '../../server/engine/impairment.js';
 import { effectiveStat } from '../../server/engine/condition.js';
-import { aimHitPenalty, aimedWeights as aimedWeightsFor, splitSpread, spreadGroups, executionShot, enemyAttackPlayer, waterCombatPenalty, underskilledPenalty, weaponSkillRequirement, applyStun, isStunned, isOnCooldown } from '../../server/engine/combat.js';
+import { aimHitPenalty, aimOdds, hitChanceFor, aimedWeights as aimedWeightsFor, splitSpread, spreadGroups, executionShot, enemyAttackPlayer, waterCombatPenalty, underskilledPenalty, weaponSkillRequirement, applyStun, isStunned, isOnCooldown } from '../../server/engine/combat.js';
 import { dispatchAction } from '../../server/engine/actions.js';
 import { knockOut, wakeUp, isOut } from '../../server/engine/unconscious.js';
 import { fireDamageToEnemy as fireEnemy, fireDamageToPlayer } from '../../server/engine/damage-events.js';
@@ -756,6 +756,31 @@ export default async function regress({ run, check, getPlayer }) {
   check('a later graze never downgrades an enemy wound',
     enemySeverity(runner, 'left_leg') >= HURT);
   check('and never stacks a second wound on one part', runner._injuries.size === 1);
+
+  // ── Called shots pay off in a fight (docs/proposals/fight-feel.md) ─────────
+  check('a wounded leg slows the mob swing', runner._injurySwingMs > 0, `${runner._injurySwingMs}`);
+  check('and its chase', runner._injurySlow > 0 && runner._injurySlow < 1, `${runner._injurySlow}`);
+  const reeler = { name: 'a thug', hp_max: 40, hit: 3, dodge: 2 };
+  fireEnemy(reeler, { part: 'head', damage: 30, baseDamage: 30, type: 'kinetic' });
+  check('a wounded head dazes it: it loses its turn', reeler._dazedUntil > Date.now(), `${reeler._dazedUntil}`);
+  check('a dazed mob does not swing', (await enemyAttackPlayer({ ...reeler, lastAttack: 0, instanceId: 'regress-reeler' }, getPlayer())) === null);
+
+  // The picker's odds are the swing's own sums: the even matchup's 54%, centre mass free, a called head dearer
+  check('the 2d8-2d8 spread hits an even matchup 54% of the time', Math.round(hitChanceFor(0) * 100) === 54, `${hitChanceFor(0)}`);
+  {
+    const p = getPlayer(), savedAim = p._aimPart;
+    const O = await aimOdds(p, { name: 'a dummy', hp: 30, hp_max: 30, dodge: 1, zoneId: p.current_zone }, { weapon_skill: 'fists' }, 0);
+    const head = O.parts.find((q) => q.part === 'head'), torso = O.parts.find((q) => q.part === 'torso');
+    check('aimOdds lists every part', O.parts.length === 7, `${O.parts.length}`);
+    check('a called head shot lands less often than an uncalled swing', head && head.hit < O.auto, JSON.stringify(head));
+    check('centre mass costs nothing to call', torso && Math.abs(torso.hit - O.auto) < 1e-9);
+    // of the blows that land, more go where you aimed (a called head shot can still land on the head LESS often in
+    // all than an uncalled swing, when the aim cost is steep: the picker shows that honestly)
+    check('aiming at a part makes a landed blow likelier to strike it', head && head.land / head.hit > head.autoLand / O.auto, JSON.stringify(head));
+    check('aimOdds never sets your aim', p._aimPart === savedAim);
+    const r = await run('aimodds nobody-here');
+    check('aimodds on a missing enemy answers empty', r?.type === 'aim_odds' && Array.isArray(r.parts) && !r.parts.length, JSON.stringify(r));
+  }
 
   check('a wounded mob explains itself to anyone looking',
     (enemyWoundNote(runner) || '').length > 10, enemyWoundNote(runner));

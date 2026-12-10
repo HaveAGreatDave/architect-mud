@@ -1,6 +1,6 @@
 {
   "name": "scavenging",
-  "version": "1.0.0",
-  "description": "Scavenging — a perpetual, posture-based search action. Zones opt into a reusable loot table; the Scavenging skill gates finds via the 2d8-2d8 check; per-zone stock depletes and lazily replenishes.",
-  "commands": ["scavenge"]
+  "version": "1.1.0",
+  "description": "Scavenging: a perpetual, posture-based search action. A zone's ground is layers of reusable loot tables, the top searched by hand and the ones below dug with a tool; the Scavenging skill gates finds via the 2d8-2d8 check; each layer's stock depletes and lazily replenishes.",
+  "commands": ["scavenge", "dig", "scavengelook"]
 }

@@ -2,18 +2,18 @@
   "ambient_events": [],
   "ambient_theme": "indoors",
   "bg_color": "#2d2822",
-  "description": "A single bed, a chair, a basin in the corner with a mirror above it that has lost most of its silver. The wardrobe does not open all the way because of the bed and the bed cannot be moved because of the wardrobe. Somebody has written a phone number on the wall behind the door in pencil and then crossed out the last two digits.",
+  "description": "A single bed, a chair, and an enamel sink in the corner with a mirror above it that has lost most of its silver. A two-ring hob and a fridge stand beside the sink, put in when the rooms became flats. The wardrobe does not open all the way because of the bed, and the bed cannot be moved because of the wardrobe. Somebody has written a phone number on the wall behind the door in pencil and then crossed out the last two digits.",
   "exits": {
     "west": "zone_restassured_f1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "floor": "boards",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 25,
+    "rent_cost": 35,
     "room": {
       "d": 7.02,
       "decor": {
@@ -136,6 +136,6 @@
   "id": "zone_restassured_room_a",
   "map_id": "map_int_restassured",
   "marker": "A",
-  "name": "Room 3",
+  "name": "Tunstall Buildings, Flat 1.3",
   "parent_zone": "zone_district_900_905"
 }

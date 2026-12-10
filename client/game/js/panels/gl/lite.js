@@ -348,6 +348,30 @@ export function liteView(wcx, wcy) {
   return VIEW;
 }
 
+// windshield.js asks this of a building tile the view can't answer for yet: is its chunk still on the
+// way? While it is, the sweep skips the building rather than run its arm and capture its mesh, which
+// the chunk throws away when it lands: on a cold page that was every tile in the window, about 2 s of
+// CPU headless and an 87 MB mass buffer (sixty-fps.md, first sight). A chunk is waited for at most
+// `waitMs` from the first time it's asked about, so a fetch that fails or a slow link still gets the
+// city drawn from its arms. A tile in no chunk the bake has (open country) is never pending.
+const pendingSince = new Map();   // 'cx,cy' (or 'index') → when it was first asked about
+export function litePending(wx, wy, waitMs) {
+  if (!(waitMs > 0)) return false;
+  let key;
+  if (indexState !== 'ready') key = 'index';
+  else {
+    const [cx, cy] = chunkOf(wx, wy);
+    key = cx + ',' + cy;
+    if (!index.has(key)) return false;
+    const ch = chunks.get(key);
+    if (ch && ch.state === 'ready') return false;
+  }
+  const now = performance.now(), t0 = pendingSince.get(key);
+  if (t0 === undefined) { pendingSince.set(key, now); return true; }
+  return now - t0 < waitMs;
+}
+liteView.pending = litePending;
+
 // gl/world.js `tileMesh` asks this on a Lite frame: the tile's baked faces, or null to capture.
 // A build key with every decimal to six places. The bake runs in Node and the frame in a browser,
 // whose Math functions agree to about 1e-12 and not bit for bit, so a tile's footprint came back

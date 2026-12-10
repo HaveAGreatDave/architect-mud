@@ -1,0 +1,16 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_santa_hat",
+  "name": "christmas hat",
+  "tags": {
+    "bulkiness": 1,
+    "description": "A red felt hat with a white fur trim and a bobble on the end. The fur is acrylic and the bobble is starting to come off. Somebody in this city still does Christmas.",
+    "insulation": 1,
+    "layer": "outerwear",
+    "slot": "head"
+  },
+  "type": "clothing",
+  "value": 15,
+  "weight": 80
+}

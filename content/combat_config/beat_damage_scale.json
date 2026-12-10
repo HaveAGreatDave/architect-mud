@@ -1,0 +1,6 @@
+{
+  "category": "combat",
+  "key": "beat_damage_scale",
+  "label": "Damage per blow (slow-beat scale)",
+  "value": 1.4
+}

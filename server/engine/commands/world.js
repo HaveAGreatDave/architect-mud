@@ -295,6 +295,16 @@ function renderSkillsText(groups) {
 const BODY_SLOTS = ['head','torso','hands','legs','feet'];
 
 const STAIN_DESCS = {
+  dirt: {
+    self: [
+      (item) => `Your ${item} is caked with dirt from the ground you've been turning over.`,
+      (item) => `There's earth ground into your ${item}. It'll take a wash.`,
+    ],
+    other: [
+      (item) => `Their ${item} is caked with dirt. They've been on their knees in something.`,
+      (item) => `There's earth ground into their ${item}, like they've been digging.`,
+    ],
+  },
   blood: {
     self: [
       (item) => `Your ${item} is smeared with blood. Most of it isn't yours.`,
@@ -1449,6 +1459,10 @@ async function cmdTeleport(targetZoneId, player, broadcast) {
 
   broadcast(oldZoneId, { type:'zone_event', message:`${player.handle} vanishes in a flicker of static.` }, player.id);
   broadcast(targetZoneId, { type:'zone_event', message:`${player.handle} flickers into existence out of nowhere.` }, player.id);
+
+  // The arrival every server-made move announces (graph.js teleports, lifts, flight): the street view on foot
+  // and ROOM follow you on it, so without it the 3D view stayed on the tile you left.
+  emit('zone.entered', { actor: player, zone: targetZoneId, from: oldZoneId });
 
   logActivity('admin_cmd', player.handle, null, `teleport → ${targetZoneId}`);
   // `teleport` tells the client's 3D views to play the jump out and in, not a walked step.

@@ -40,6 +40,16 @@ export const SNOW_LIE_S = 120, SNOW_THAW_S = 420;
 // 420 s becomes 70.
 export const SNOW_RAIN_MELT = 5;
 
+// Below freezing it lies. SNOW_THAW_S is the thaw on a mild day; at or under -2 C the thaw is
+// SNOW_FROZEN_THAW_S instead (the snow is only trodden and blown away), and between -2 and +2 it
+// slides from one to the other. Without this a night's snow had melted seven minutes after it
+// stopped, so a player logging in the next morning found bare ground and watched the snow start
+// from nothing. The server sends `frozen` with the ground (groundAccum in environment.js), and the
+// renderer passes it to stepGround as `rates.frozen`.
+export const SNOW_FROZEN_THAW_S = 6 * 3600;
+/** How far below freezing `tempC` is: 0 (thawing, +2 C and up) to 1 (frozen, -2 C and down). */
+export const frozenness = (tempC) => (Number.isFinite(tempC) ? clamp01((2 - tempC) / 4) : 0);
+
 // ⚠ THE PRECIPITATION TYPES THAT LAND AS SNOW, AS ONE SET WITH THREE READERS — this file's own
 // classification, the renderer's falling-precipitation draw, and the server's accumulator. They
 // were two hand-written expressions and they disagreed: `drawWeather` counts sleet as snow and the
@@ -72,7 +82,7 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
  * @returns {{ snow: number, wet: number, pond: number }} 0-1 rates, at most one of snow/wet non-zero
  */
 export function fallRates(headline, localType = null, localRate = 0) {
-  const headSnow = headline === 'snow';
+  const headSnow = headline === 'snow' || headline === 'blizzard';
   const headFall = headSnow || headline === 'rain' || headline === 'storm';
   const local = localType && localType !== 'none' && localRate > 0 ? localType : null;
   const isSnow = local ? SNOW_PTYPES.has(local) : headSnow;
@@ -109,7 +119,8 @@ export function stepGround(g, dt, rates) {
 
   // ⚠ THE THAW SHORTENS UNDER RAIN — see SNOW_RAIN_MELT. It reads the wet rate rather than the
   // stored wetness, because what melts snow is water arriving on it, not a road that is still damp.
-  const thaw = SNOW_THAW_S / (1 + SNOW_RAIN_MELT * rates.wet);
+  const fz = clamp01(rates.frozen || 0);
+  const thaw = (SNOW_THAW_S + (SNOW_FROZEN_THAW_S - SNOW_THAW_S) * fz * fz) / (1 + SNOW_RAIN_MELT * rates.wet);
   g.snow = reservoir(g.snow, dt, rates.snow / SNOW_LIE_S, thaw);
   g.fell += dt * rates.snow / SNOW_LIE_S;
   return g;

@@ -41,11 +41,17 @@ function pump() {
   catch (e) { console.warn('[figure-ahead] a key would not post; building it here:', e?.message); busy = null; asked.delete(job.k); buildFigure(job.key); pump(); }
 }
 
-export function figureAhead(key) {
+// `first`: to the front of the queue, even if it was asked for already (your own body: it waited behind every
+// passer-by on the street and took minutes to come in, David, 2026-12-09)
+export function figureAhead(key, first = false) {
   if (figureBuilt(key)) return true;
   if (!start()) { buildFigure(key); return true; }
   const k = figureKey(key);
-  if (!asked.has(k)) { asked.add(k); queue.push({ k, key }); pump(); }
+  if (!asked.has(k)) { asked.add(k); (first ? queue.unshift : queue.push).call(queue, { k, key }); pump(); }
+  else if (first) {
+    const i = queue.findIndex((j) => j.k === k);
+    if (i > 0) queue.unshift(queue.splice(i, 1)[0]);
+  }
   return false;
 }
 // What's waiting, for a bench: queued, and whether one is building.

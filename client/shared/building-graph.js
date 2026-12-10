@@ -567,8 +567,12 @@ export function buildingLayout(b, { zones, specOf }) {
     if (!stops.length) continue;
     const K = rooms[C], placed = [];
     for (const st of stops) {
+      // ⚠ A ROOF DECK (`flags.room.open`) STANDS ON THE ROOF, not in the plane of the ceiling under it: there its
+      //    floor fought that ceiling, and the room below's slab stood up through the deck. `flags.room.slab` is how
+      //    thick the roof is in the model (Higher Purchase's Sky Pad, 0.54 m); 0.2 is the slab room-mesh.js lays.
       const top = Math.max(...Object.values(rooms).map((R) => R.box[3]));
-      const y = r2(Math.max((st.n - 1) * LIFT_STOREY, top));
+      const land = Z.get(st.zone)?.flags?.room, slab = land?.open ? (Number(land.slab) || 0.2) : 0;
+      const y = r2(Math.max((st.n - 1) * LIFT_STOREY, top + slab));
       const face = faceFor(st.zone, K.face);
       if (face === null) continue;
       const side = SIDE[norm(face)], s = specOf(Z.get(st.zone));

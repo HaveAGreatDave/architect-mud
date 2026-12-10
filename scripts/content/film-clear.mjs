@@ -3,7 +3,7 @@
 // MARGIN of one. Reads only; writes nothing. `node scripts/content/film-clear.mjs`
 import fs from 'node:fs';
 import { decodeChunk } from '../../client/game/js/panels/gl/lite-format.js';
-import { filmPose, FILM_FLY_AT } from '../../client/game/js/panels/first-out.js';
+import { filmPose, FILM_FLY_AT, FILM_LOGO } from '../../client/game/js/panels/first-out.js';
 import { TILE_M } from '../../client/shared/world-scale.js';
 
 const DIR = new URL('../../client/game/assets/lite/', import.meta.url);
@@ -19,7 +19,8 @@ for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.bin'))) {
 // the door the film is played from (the clone facility's way out) only shapes the first keys; the route is fixed
 const A = { dx: 921, dy: 912, fx: 0, fy: 1, sx: 0, sy: 1, cx: 908, cy: 909, eye: 0.09, name: 'first_out' };
 let bad = 0, close = Infinity;
-for (let t = FILM_FLY_AT + 4; t < 73.6; t += 0.05) {
+// from take-off to the last key (the title's end); after it the camera drops back to your eyes at the door
+for (let t = FILM_FLY_AT + 1; t < FILM_LOGO.gone; t += 0.05) {
   const P = filmPose(A, t);
   if (P.done) break;
   const [x, y, z] = P.p;

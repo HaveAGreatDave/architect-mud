@@ -25,7 +25,7 @@
 // 24-hour world tick).
 
 import { schedule } from './scheduler.js';
-import { fallRates, stepGround, freshGround } from '../../client/shared/ground-accum.js';
+import { fallRates, stepGround, freshGround, frozenness } from '../../client/shared/ground-accum.js';
 import { moonPhaseOf } from '../../client/shared/moon.js';
 import { setOutdoorTemp } from '../../client/shared/summer-wear.js';
 import { setTimeScale, getTimeScale } from './gametime.js';
@@ -91,6 +91,14 @@ export function precipRateFromChance(chance) {
   return u < fc
     ? min + Math.sqrt(u * (max - min) * (mode - min))
     : max - Math.sqrt((1 - u) * (max - min) * (max - mode));
+}
+
+// The chance the 30-minute roll uses. A blizzard is a map-wide fall (the weather plugin's
+// basePrecip), and the roll gates every tile, so on a blizzard day it never stops: at the
+// day's 60% it switched the whole storm off about one tick in two.
+function dayPrecipChance() {
+  if (state.weatherType === 'blizzard') return 1;
+  return state.forecast[0]?.precipChance ?? 0.05;
 }
 
 // Roll for precipitation and set current state immediately.
@@ -405,6 +413,14 @@ export async function initEnvironment({ query, emitHook, broadcast, getOccupiedZ
   // loadZonePowerAndLighting + recalcAmbientAndVisibility so state.weatherType
   // is populated when those functions read it.
   if (emitHook) await emitHook('environment.init', { setWeatherState, setCurrentPrecip, climateProfile: state.activeClimateProfile, registerWeatherField, registerWeatherFieldSnapshot, registerWeatherFieldAdvance, registerWeatherEventStep, registerWeatherEventTrigger, registerWeatherRegionRefresh });
+  // The live roll is RAM, so a restart came up dry: a forced blizzard stopped falling at the
+  // first restart and stayed off until a 30-minute roll at the climate's chance happened to win.
+  // Put back a forced chance (precipChance is never stored), then roll once.
+  if (state.forecast[0]) {
+    const forced = state.weatherOverrideActive ? state.weatherOverrideBackup?.forcedPrecipChance : null;
+    if (Number.isFinite(forced)) state.forecast[0] = { ...state.forecast[0], precipChance: forced };
+    rollAndSetCurrentPrecip(state.weatherType, state.tempC + diurnalOffset(state.minutes), dayPrecipChance());
+  }
 
   await loadPowerTopology(query);
   loadZonePowerAndLighting();
@@ -455,6 +471,8 @@ export async function initEnvironment({ query, emitHook, broadcast, getOccupiedZ
     );
   }
   state.lastTick1m = anchor1m;
+  // after the catch-up, so the thaw over the downtime reads today's temperature
+  restoreGround(clockRow.ground);
 
   scheduleTicks();
   state.ready = true;
@@ -1139,8 +1157,8 @@ async function tick1m() {
       // rather than tick30m sending a second UPDATE to the same row.
       await query(
         `UPDATE world_clock SET game_time_minutes = $1, last_tick_1m = to_timestamp($2),
-                last_tick_30m = CASE WHEN $3 THEN now() ELSE last_tick_30m END WHERE id = 1`,
-        [state.minutes, state.lastTick1m / 1000, crossed30]
+                last_tick_30m = CASE WHEN $3 THEN now() ELSE last_tick_30m END, ground = $4::jsonb WHERE id = 1`,
+        [state.minutes, state.lastTick1m / 1000, crossed30, groundForSave()]
       );
     }
     for (let i = 0; i < dayCrosses; i++) await tick24h().catch(logError);
@@ -1275,7 +1293,7 @@ async function tick30m({ clockWritten = false } = {}) {
   if (await syncStreetlights().catch(() => false)) await recomputePower().catch(() => {});
 
   // Precipitation roll: start if dry and roll wins; stop if raining and roll loses.
-  const precipChance = state.forecast[0]?.precipChance ?? 0.05;
+  const precipChance = dayPrecipChance();
   const precipRoll = Math.random();
   if (precipRoll < precipChance && state.currentPrecip === 'none') {
     const precipType = (state.weatherType === 'snow' || state.weatherType === 'blizzard') ? 'snow'
@@ -2181,6 +2199,8 @@ export function getForecast() {
 // Keep weather logic in the plugin; keep state here where the rest of the
 // engine can read it without importing the plugin.
 export function setWeatherState(weatherType, tempC, forecast) {
+  // close the ground's stretch at the old temperature before the thaw rate moves (as setCurrentPrecip does)
+  if (tempC !== undefined && tempC !== state.tempC) groundAccum();
   if (weatherType !== undefined) state.weatherType = weatherType;
   if (tempC !== undefined) state.tempC = tempC;
   if (forecast !== undefined) state.forecast = forecast;
@@ -2228,8 +2248,31 @@ let GROUND_AT = Date.now();
 export function groundAccum(now = Date.now()) {
   const dt = Math.max(0, (now - GROUND_AT) / 1000);   // ⚠ floored: a clock stepping backwards would run the exponentials the wrong way
   GROUND_AT = now;
-  if (dt > 0) stepGround(GROUND, dt, fallRates(state.currentPrecip, null, 0));
-  return { wet: GROUND.wet, pond: GROUND.pond, snow: GROUND.snow, fell: GROUND.fell };
+  const frozen = groundFrozen();
+  if (dt > 0) stepGround(GROUND, dt, { ...fallRates(state.currentPrecip, null, 0), frozen });
+  return { wet: GROUND.wet, pond: GROUND.pond, snow: GROUND.snow, fell: GROUND.fell, frozen };
+}
+
+// How frozen the ground is now, from the air temperature the HUD shows.
+const groundFrozen = () => frozenness(state.tempC + diurnalOffset(state.minutes));
+
+// ⚠ SAVED ON THE CLOCK WRITE, NEVER ON ITS OWN. The ground rides the world_clock UPDATE the
+// 30-minute boundary already makes, so it costs no extra round trip, and a restart picks up the
+// snow that was lying instead of starting bare. `at` is the wall clock it was true at.
+function groundForSave() {
+  const g = groundAccum();
+  return JSON.stringify({ wet: g.wet, pond: g.pond, snow: g.snow, fell: g.fell, at: GROUND_AT });
+}
+
+// At boot: adopt the saved ground and thaw it across the time the server was down. Nothing is
+// known about what fell while it was off, so that stretch is integrated as dry at today's
+// temperature: a frozen city keeps its snow over a restart and a mild one has lost it.
+function restoreGround(saved, now = Date.now()) {
+  if (!saved || typeof saved !== 'object') return;
+  for (const k of ['wet', 'pond', 'snow', 'fell']) if (Number.isFinite(saved[k])) GROUND[k] = saved[k];
+  const at = Number.isFinite(saved.at) ? Math.min(saved.at, now) : now;
+  stepGround(GROUND, (now - at) / 1000, { ...fallRates('none', null, 0), frozen: groundFrozen() });
+  GROUND_AT = now;
 }
 
 // ---------------------------------------------------------------------------
@@ -2890,6 +2933,7 @@ export function getWindKph() {
 // Off the field (interiors, other maps) it is the day's wind unchanged.
 export const WIND_STORM_GAIN = 0.85;   // at stormIntensity 1
 export const WIND_PRECIP_GAIN = 0.25;  // at precipRate 1
+export const BLIZZARD_GUST = 0.7;      // a blizzard's storminess floor, for wind alone
 // ── AND THE DAY'S WIND HAS A DAY IN IT ─────────────────────────────────────────────────────
 // Surface wind follows the sun: the afternoon's warm ground mixes the faster air above down to
 // the surface, and the night's cool air settles and decouples from it. So it peaks about 3 pm
@@ -2902,7 +2946,10 @@ export function windDiurnal(minutesOfDay) {
 function windFromField(f) {
   const base = (state.forecast[0]?.windKph ?? 0) * windDiurnal(state.minutes);
   if (!f) return Math.round(base);
-  const gust = 1 + WIND_STORM_GAIN * Math.max(0, Math.min(1, f.stormIntensity || 0))
+  // A blizzard blows hard on every tile, not only under a cell: its storminess never drops
+  // below BLIZZARD_GUST, on top of the weather plugin's doubled day wind.
+  const storm = Math.max(f.stormIntensity || 0, state.weatherType === 'blizzard' ? BLIZZARD_GUST : 0);
+  const gust = 1 + WIND_STORM_GAIN * Math.max(0, Math.min(1, storm))
                  + WIND_PRECIP_GAIN * Math.max(0, Math.min(1, f.precipRate || 0));
   return Math.round(base * gust);
 }
@@ -3315,6 +3362,8 @@ export async function devOverrideWeather({ weatherType, tempC, precipChance, win
   if (!state.weatherOverrideActive) {
     state.weatherOverrideBackup = { weatherType: state.weatherType, tempC: state.tempC, precipChance: state.forecast[0]?.precipChance ?? 0.05 };
   }
+  // precipChance has no column, so keep the forced one with the backup for a restart to restore.
+  if (precipChance !== undefined) state.weatherOverrideBackup = { ...state.weatherOverrideBackup, forcedPrecipChance: Number(precipChance) };
   state.weatherOverrideActive = true;
   state.weatherType = weatherType;
   // tempC from the client is already offset-adjusted (getHUDPayload adds diurnalOffset).

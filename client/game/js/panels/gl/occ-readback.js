@@ -156,7 +156,7 @@ export function createOccReadback(gl) {
 
 // Is a box [x0, y0, x1, y1, z0, z1] (the answer's frame: tiles about its window's centre, z up) wholly behind the mass
 // the answer saw? Every cell it covers must hold mass nearer than the box's nearest corner, less `eps` of depth.
-export function boxHidden(ans, b, eps = 1e-5) {
+export function boxHidden(ans, b, eps = 1e-5, strict = false) {
   if (!ans) return false;
   const m = ans.vp;
   let sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity, zmin = Infinity;
@@ -171,6 +171,11 @@ export function boxHidden(ans, b, eps = 1e-5) {
     const wz = nz * 0.5 + 0.5; if (wz < zmin) zmin = wz;
   }
   if (sx1 < -1 || sx0 > 1 || sy1 < -1 || sy0 > 1) return false;   // off screen is another question
+  // ⚠ PARTLY OFF THE ANSWER'S SCREEN IS VISIBLE. The answer never saw past its own edge, so a box reaching over it was
+  // only half tested; clamped to the edge cells it could be called hidden. Since the eye may turn any way off an answer
+  // (windshield.js gpuOccFrame: hidden from one eye point is the same whichever way it faces), this is what keeps a
+  // turn from hiding what it brought into view.
+  if (strict && (sx0 < -1 || sx1 > 1 || sy0 < -1 || sy1 > 1)) return false;
   const cx0 = Math.max(0, Math.floor((sx0 * 0.5 + 0.5) * OCC_GW)), cx1 = Math.min(OCC_GW - 1, Math.floor((sx1 * 0.5 + 0.5) * OCC_GW));
   const cy0 = Math.max(0, Math.floor((sy0 * 0.5 + 0.5) * OCC_GH)), cy1 = Math.min(OCC_GH - 1, Math.floor((sy1 * 0.5 + 0.5) * OCC_GH));
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (!(ans.d[cy * OCC_GW + cx] < zmin - eps)) return false;

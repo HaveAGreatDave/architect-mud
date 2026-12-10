@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A bedsit with the single bed against the inside wall and the window to itself. The kitchen corner is a two-ring hob, a sink and a fridge under a shelf of tins. Somebody painted one wall yellow and ran out of paint a foot short of the ceiling.",
   "exits": {
     "east": "zone_restassured_f2_h1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 80,
+    "rent_cost": 32,
     "room": {
       "d": 4.62,
       "decor": {
@@ -86,6 +86,6 @@
   "grid_z": 2,
   "id": "zone_restassured_u2_1",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 2.1",
+  "name": "Tunstall Buildings, Flat 2.1",
   "parent_zone": "zone_district_900_905"
 }

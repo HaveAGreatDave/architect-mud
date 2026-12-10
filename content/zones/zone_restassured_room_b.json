@@ -2,18 +2,18 @@
   "ambient_events": [],
   "ambient_theme": "indoors",
   "bg_color": "#2d2822",
-  "description": "The twin of the room next door, reversed, so the basin is on the wrong side and everybody staying here bangs the same hip on the same corner for the first two nights. A sign on the back of the door lists eleven rules. The eleventh is BE KIND, which sits oddly after the other ten.",
+  "description": "The twin of the flat next door, reversed, so the sink is on the wrong side and everybody new bangs the same hip on the same corner for the first two nights. A two-ring hob sits beside it with the fridge under the worktop. A sign on the back of the door lists eleven rules. The eleventh is BE KIND, which sits oddly after the other ten.",
   "exits": {
     "west": "zone_restassured_f1_h1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "floor": "boards",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 25,
+    "rent_cost": 35,
     "room": {
       "d": 7.02,
       "decor": {
@@ -81,6 +81,6 @@
   "id": "zone_restassured_room_b",
   "map_id": "map_int_restassured",
   "marker": "B",
-  "name": "Room 4",
+  "name": "Tunstall Buildings, Flat 1.4",
   "parent_zone": "zone_district_900_905"
 }

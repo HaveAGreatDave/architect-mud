@@ -2,6 +2,24 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "modelshop-headmorph",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5477"
+      ],
+      "port": 5477
+    },
+    {
+      "name": "modelshop-festive",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5463"
+      ],
+      "port": 5463
+    },
+    {
       "name": "modelshop-fur",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -736,6 +754,42 @@
         "5437"
       ],
       "port": 5437
+    },
+    {
+      "name": "modelshop-dealerdoor",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5491"
+      ],
+      "port": 5491
+    },
+    {
+      "name": "modelshop-tunstall",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5491"
+      ],
+      "port": 5491
+    },
+    {
+      "name": "modelshop-fightfeel",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5527"
+      ],
+      "port": 5527
+    },
+    {
+      "name": "modelshop-lights",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5611"
+      ],
+      "port": 5611
     }
   ]
 }

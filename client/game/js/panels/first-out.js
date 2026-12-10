@@ -8,10 +8,10 @@
 // and knows no place; freelook-view.js owFilmTick plays it. Positions are world tiles, heights tiles over the ground.
 import { m2t } from '../../../shared/world-scale.js';
 
-export const FILM_SONG = Object.freeze({ id: 'film_first_out', recording: '/assets/music/the-architects-floor.opus', gain: 1 });
-export const FILM_LEN = 75.8;          // the song's length (76.0 s, the extended outro), less a breath so the cut back lands on its last note
+export const FILM_SONG = Object.freeze({ id: 'film_first_out', recording: '/assets/music/the-architects-floor-bell-outro.opus', gain: 1 });
+export const FILM_LEN = 79.5;          // the song's length (79.7 s, the bell outro), less a breath so the cut back lands on its last note
 export const FILM_FLY_AT = 15;         // the camera leaves you
-export const FILM_LOGO = Object.freeze({ in: 64, full: 66.5, out: 72.8, gone: 73.6 });
+export const FILM_LOGO = Object.freeze({ in: 64.5, full: 67.5, out: 76.2, gone: 77.3 });   // over the bells, which come in at 64 s
 const WALK_SPEED = 1.05;               // m/s, an unhurried walk
 const WALK_FROM = 1.2, WALK_TO = 14.5; // seconds: out of the door, and stopped as the camera goes
 const FLY_R = 14;                      // tiles: how far out from the region's middle the passes swing (Coldwater is ~34 across)
@@ -54,7 +54,9 @@ function flightKeys(A) {
   const { x: bx, y: by, hx: fx2, hy: fy2 } = filmPath(A, 99);
   const k = [];
   // straight up off you, looking down at you shrinking, then over toward the middle
-  k.push({ t: 19.5, p: [bx - fx2 * M(6), by - fy2 * M(6), M(70)], a: [bx, by, 0] });
+  // (up and out to your right on the street camera's side, still looking back at you: it turns by swinging round, never
+  // over the top, so the view never spins)
+  k.push({ t: 19.5, p: [bx + fx2 * M(34) - fy2 * M(30), by + fy2 * M(34) + fx2 * M(30), M(55)], a: [bx, by, 0] });
   const route = FILM_ROUTES[A.name];
   if (route) {
     for (const r of route) k.push({ t: r.t, p: [r.p[0], r.p[1], M(r.p[2])], a: [r.a[0], r.a[1], M(r.a[2])] });
@@ -82,41 +84,44 @@ function flightKeys(A) {
 // A FILM'S OWN ROUTE: a film named here flies these keys after the climb off you instead of the generic orbit above.
 // World tiles (x east, y south) and metres up; `a` is where the camera looks. Places are the region's, so this table
 // is content: a second game names its own film or gets the orbit.
-//   first_out (Coldwater, from the clone facility): over Old Coldwater, past Coldwater Regional, west down Marrow
-//   Street at roof height with the Meridian and the Solenne off the right, down over Hughson Gardens and the Coliseum,
-//   once round the Ascendant spire, then up and out south-east over the city to a high shot looking north across it
-//   for the title. The south-east past the slums is the void, so the last shot keeps its back to it.
-// one circle of the spire: nine keys from its south side round by the west and back, climbing 105 to 145 m, looking
-// at the spire a little below the camera
-const SPIRE_LOOP = Array.from({ length: 9 }, (_, i) => {
-  const f = i * Math.PI / 4, z = 105 + 5 * i;
-  return { t: 52.8 + i * 0.85, p: [892 - 2 * Math.sin(f), 906 + 2 * Math.cos(f), z], a: [892, 906, z - 12] };
+//   first_out (Coldwater, from the clone facility): down onto the Yard and slowly east along the Slagworks' front, past
+//   the Hephaestus Forge's carved name and the smith in the forecourt, on over the slums and round them, north up to
+//   Marrow Street and west down it at roof height, down past the Coliseum's east side, then in a wide circle up round
+//   the Ascendant spire, climbing as it closes in, and out over the city to a high shot looking north for the title.
+//   The south-east past the slums is the void, so the slum loop and the last shot keep their backs to it.
+// THE SPIRE: a wide climbing circle about the spire (892,906), from its south side round by the west and north to its
+// east, where it leaves heading south. The radius closes 7 to 5 tiles while it climbs 150 to 262 m: Halcyon Towers
+// (895,906, 234 m) is the only thing near the circle that tall, and the circle's well over it by the time it's east.
+// Steady angular speed, so it never surges. scripts/content/film-clear.mjs checks the flight against the Lite bake.
+const SPIRE_T0 = 60.6, SPIRE_T1 = 71.4, SPIRE_N = 10;
+const SPIRE_LOOP = Array.from({ length: SPIRE_N }, (_, i) => {
+  const u = i / (SPIRE_N - 1), f = u * 1.5 * Math.PI, r = 7 - 2 * u, z = 150 + 112 * u;
+  return { t: SPIRE_T0 + u * (SPIRE_T1 - SPIRE_T0), p: [892 - r * Math.sin(f), 906 + r * Math.cos(f), z], a: [892, 906, z - 25] };
 });
 const FILM_ROUTES = {
   first_out: [
-    // up and over toward the slums
-    { t: 24, p: [920.5, 910.5, 130], a: [923, 918, 0] },
-    // low along Ropewalk, west to east, then turning north for the airport
-    { t: 28.5, p: [919.5, 918.6, 38], a: [925, 917, 6] },
-    { t: 32.5, p: [925.5, 915.5, 48], a: [928, 904, 20] },
-    // swing past Coldwater Regional on its east side
-    { t: 36.5, p: [932.5, 905.5, 70], a: [927.5, 902.5, 8] },
-    // round onto Marrow Street at its east end, and west down it at roof height
-    { t: 40.5, p: [925, 909.3, 85], a: [913, 908.4, 55] },
-    { t: 45.5, p: [911.5, 909.5, 80], a: [902, 911, 35] },
-    // down through the park, over the Coliseum and in at the spire from the south-east
-    { t: 47.3, p: [904.5, 910.1, 84], a: [896, 913, 20] },
-    { t: 49, p: [898.3, 911.9, 70], a: [893.5, 916, 5] },
-    { t: 51.2, p: [894, 910.4, 90], a: [892, 906, 105] },
-    // once round the Ascendant spire (892,906), clockwise, 2 tiles out. Halcyon Towers (895,906) stands 234 m tall
-    // with its west face 2.5 tiles off the spire, so the circle can't be any wider; everything else inside it is
-    // under 70 m (scripts/content/film-clear.mjs checks the flight against the Lite bake).
+    // down onto the Yard west of the works, the Slagworks' whole front ahead and to the left
+    { t: 23.5, p: [913.6, 917.2, 46], a: [917.6, 919.4, 18] },
+    // slowly east along it at a third of its height: the carved name, then the smith on his plinth by the door
+    { t: 27, p: [915.4, 917.7, 26], a: [917.4, 919.3, 12] },
+    { t: 30.5, p: [917.3, 917.65, 24], a: [918.2, 918.9, 5] },
+    { t: 34, p: [919.4, 917.75, 27], a: [920.2, 919.6, 10] },
+    // on over the slums, and round them: east, south and back west along their far side
+    { t: 37.3, p: [921.9, 919.2, 38], a: [922.6, 921.4, 0] },
+    { t: 40.4, p: [923.4, 921.6, 40], a: [921.6, 922.4, 0] },
+    { t: 43.4, p: [921.4, 923.2, 46], a: [920.2, 920.8, 0] },
+    // and back up north past the works' east end toward Marrow Street
+    { t: 46.3, p: [920.4, 919.6, 62], a: [920.4, 912, 30] },
+    // onto Marrow Street, west down it at roof height
+    { t: 49.6, p: [920.2, 912.4, 82], a: [913, 909.6, 55] },
+    { t: 52.6, p: [913, 909.6, 82], a: [902, 911, 35] },
+    // down past the Coliseum's east side, the bowl off the right
+    { t: 55.3, p: [903.8, 911.9, 86], a: [894, 915, 10] },
+    { t: 58, p: [898.4, 916.2, 62], a: [892.5, 913.5, 10] },
     ...SPIRE_LOOP,
-    // then up off it and out over the city, ending high over the south side looking north across it under the title
-    { t: 62.4, p: [895, 911, 250], a: [902, 910, 60] },
-    { t: 66.2, p: [901, 918, 360], a: [907, 909, 0] },
-    { t: 70, p: [906, 925, 400], a: [908, 908, 0] },
-    { t: 73.6, p: [909, 929, 420], a: [908, 907, 0] },
+    // off the circle heading south, and up and out to the high shot looking north across the city for the title
+    { t: 74.2, p: [898.8, 914.5, 330], a: [894, 907, 120] },
+    { t: 77.3, p: [902.5, 923, 410], a: [902, 908, 0] },
   ],
 };
 
@@ -160,6 +165,7 @@ export function filmPath(A, t, metres) {
 
 // the camera on the street, ahead of you: held close (2.2 m off, head and shoulders) while you look round, then backing
 // away to 13 m off and 5 m up before it takes off. Always looking at your head.
+const TAKEOFF_S = 2.5;
 const HOLD_TO = 5.5;                   // seconds held tight before the camera starts backing out
 function streetCam(A, t) {
   const M = m2t, P = filmPath(A, t), bx = P.x, by = P.y, fx = P.hx, fy = P.hy;
@@ -180,7 +186,12 @@ export function filmPose(A, t) {
   const keys = A.keys || (A.keys = [{ t: FILM_FLY_AT, ...streetCam(A, FILM_FLY_AT) }, ...flightKeys(A)]);
   const last = keys[keys.length - 1];
   let p, a;
-  if (t <= last.t) { p = spline(keys, t, 'p'); a = spline(keys, t, 'a'); }
+  if (t <= last.t) {
+    p = spline(keys, t, 'p'); a = spline(keys, t, 'a');
+    // TAKE-OFF: the street camera's slow drift eased into the flight over TAKEOFF_S, so it lifts off without a jolt
+    const k = ss(FILM_FLY_AT, FILM_FLY_AT + TAKEOFF_S, t);
+    if (k < 1) { p = p.map((v, j) => lerp(S.p[j], v, k)); a = a.map((v, j) => lerp(S.a[j], v, k)); }
+  }
   else {
     // THE WHOOSH: from the high shot back to your own eyes at the door, fast and eased in, looking out the way you came
     const u = ss(last.t, FILM_LEN, t), e = u * u;

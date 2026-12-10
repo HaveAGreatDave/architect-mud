@@ -12,6 +12,7 @@
 import { world, getLivePlayer, getZone, zoneAtTile, isStreetLanding, fallenEnemies, moveEnemyToZone, onFoeBeat } from '../../server/engine/world.js';
 import { registerAggroGate, registerSwingContributor, formatBattleCry } from '../../server/engine/combat.js';
 import { ensureTunables, getTunable } from '../../server/engine/tunables.js';
+import { ENEMY_BEAT_MS } from '../../server/engine/stance.js';
 import { moveEntity } from '../../server/engine/ai-behaviour.js';
 import { neighborZoneIds } from '../../server/engine/exits.js';
 import { query } from '../../server/models/db.js';
@@ -42,6 +43,9 @@ export const STREETFOE_TUNE = {
   BACK_DEG: 120,      // turned further than this from an enemy, it has your back
   BACK_HIT: 2,        // what having your back is worth to its swing
   BLIND_HIT: -3,      // swinging at something you've turned from
+  STARE_M: 12,        // look straight at it from inside this, past where it would notice you walking,
+  STARE_DEG: 12,      // within this of dead on,
+  STARE_MS: 2500,     // for this long, and it takes it personally
 };
 const T = STREETFOE_TUNE;
 const STEP_S = 1;     // the tick ('1s')
@@ -88,6 +92,19 @@ function lurkFor(e, z) {
 }
 const noticeOf = (s) => s.lurk?.notice || T.NOTICE_M;
 
+// STARING: a walker who stands looking straight at it (their eye's heading, `_footPos.hdg`, within STARE_DEG of it)
+// from inside STARE_M for STARE_MS has been seen looking, and it comes over, whatever its own notice range. The stare
+// is kept on the street state as { who, since } and lapses the tick they look away or step out. Returns the walker.
+function stareOf(e, s, near, now) {
+  const w = near.find((n) => mOf(n.at, s) < T.STARE_M && Number.isFinite(n.p._footPos?.hdg) && facingOff(n.p, s) < T.STARE_DEG);
+  if (!w) { s.stare = null; return null; }
+  if (!s.stare || s.stare.who !== w.p.id) { s.stare = { who: w.p.id, since: now }; return null; }
+  if (now - s.stare.since < T.STARE_MS) return null;
+  s.stare = null;
+  sendToPlayer(w.p.id, { type: 'zone_event', message: `${e.name} catches you staring.` });
+  return w;
+}
+
 registerAggroGate((e, p) => {
   if (!p?._onFoot) return true;
   const s = e._street;
@@ -120,6 +137,24 @@ function stepToward(e, s, tx, ty, speed) {
 }
 
 const mOf = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * TILE_M;
+
+// LINE OF SIGHT: it can only notice a walker it can see. The line between them, walked every quarter metre, mustn't
+// cross the body of a building tile (the middle 0.8 of the tile, where the model stands). Their own tiles don't count,
+// so an enemy in an alley mouth or a walker in a doorway is still seen. Tiles only: the server has no model geometry.
+const SIGHT_STEP_M = 0.25, SIGHT_CORE = 0.4;
+const isBuildingTile = (gx, gy) => { const z = zoneAtTile('map_world', gx, gy, 0); return !!z && !!(z.flags?.is_building || z.flags?.building_type); };
+function canSee(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, n = Math.floor(Math.hypot(dx, dy) * TILE_M / SIGHT_STEP_M);
+  const ends = new Set([Math.round(a.x) + ',' + Math.round(a.y), Math.round(b.x) + ',' + Math.round(b.y)]);
+  const memo = new Map();
+  for (let i = 1; i < n; i++) {
+    const px = a.x + dx * i / n, py = a.y + dy * i / n, gx = Math.round(px), gy = Math.round(py), k = gx + ',' + gy;
+    if (ends.has(k) || Math.abs(px - gx) > SIGHT_CORE || Math.abs(py - gy) > SIGHT_CORE) continue;
+    if (!memo.has(k)) memo.set(k, isBuildingTile(gx, gy));
+    if (memo.get(k)) return false;
+  }
+  return true;
+}
 
 // The walkers near an enemy's tile.
 function walkersNear(s) {
@@ -250,8 +285,10 @@ function bodiesNow(now) {
 const LIMB = { p: 0.4, armHit: -2 };
 const partsOf = (e) => (e.body_parts || []).map((b) => b.part);
 function mobilityOf(e) {
-  if (!e._missing) return { speed: 1 };
-  return e._mob || (e._mob = mobility(e.templateId, partsOf(e), e._missing));
+  const m = !e._missing ? { speed: 1 } : e._mob || (e._mob = mobility(e.templateId, partsOf(e), e._missing));
+  // a wounded leg (plugins/injury enemy.js _injurySlow) slows it; down (_dazedUntil on a maimed leg) it doesn't move
+  const k = e._dazedUntil > Date.now() && (e._injurySlow || 1) < 0.5 ? 0 : (e._injurySlow || 1);
+  return k < 1 ? { ...m, speed: m.speed * k } : m;
 }
 const LIMB_NAME = { left_arm: 'left arm', right_arm: 'right arm', left_leg: 'left leg', right_leg: 'right leg', left_legs: 'legs down its left side', right_legs: 'legs down its right side', tail: 'tail' };
 function loseLimb(e, part, now = Date.now()) {
@@ -325,8 +362,10 @@ export function stepEnemy(e, now = Date.now()) {
   if (e.targetId && getLivePlayer(e.targetId)?._onFoot) { engageIntro(e, getLivePlayer(e.targetId), now); setState(e, s, 'engaged', e.targetId); return; }
   const near = walkersNear(s);
   if (s.state === 'idle' || s.state === 'return') {
+    // only the walkers it can see (canSee): nobody is threatened through a wall
+    const seenNear = near.filter((w) => canSee(s, w.at));
     if (canNotice(e)) {
-      const seen = near.find((w) => mOf(w.at, s) < noticeOf(s));
+      const seen = seenNear.find((w) => mOf(w.at, s) < noticeOf(s)) || (s.state === 'idle' ? stareOf(e, s, seenNear, now) : null);
       if (seen) {
         spot(e, s, seen.p, now);
         // a gang moves as one: the others on its tile who aren't busy see them too. The toughest of them leads
@@ -378,7 +417,7 @@ export function stepEnemy(e, now = Date.now()) {
 // What a walker's view is sent: every enemy (and every one just killed) within VIEW_TILES, as a street-actor record.
 // the tick's own pace for an enemy's swing (combat.js enemyAttackPlayer), read from the tunables once they're in
 let _tun = false;
-const SWING_MS = () => { if (!_tun) { _tun = true; ensureTunables().catch(() => {}); } return getTunable('enemy_attack_interval_ms', 4000); };
+const SWING_MS = () => { if (!_tun) { _tun = true; ensureTunables().catch(() => {}); } return getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS); };
 const CRY_MS = 3500;
 function foeRecord(e, s, pid, dead) {
   const b = e._beat && (!s.beat || e._beat.at > s.beat.at) ? e._beat : s.beat || null;
@@ -395,7 +434,9 @@ function foeRecord(e, s, pid, dead) {
       ...(s.lurk && s.state === 'idle' && !dead ? { ln: +s.lurk.face.toFixed(3) } : {}),
       n: e.name, hp: Math.max(0, e.hp ?? 0), hm: e.hp_max ?? e.hp ?? 1, tg: e.targetId === pid ? 1 : 0, id: e.instanceId,
       // when its next swing is due (server ms), while it's fighting you: the view winds it up before it lands
-      ...(e.targetId === pid && !dead && e.lastAttack ? { nx: e.lastAttack + SWING_MS() } : {}) },
+      ...(e.targetId === pid && !dead && e.lastAttack ? { nx: Math.max(e.lastAttack + SWING_MS() + (e._injurySwingMs || 0), e._dazedUntil || 0) } : {}),
+      // dazed or down (plugins/injury): the view and the lock say so
+      ...(e._dazedUntil > Date.now() && !dead ? { dz: 1 } : {}) },
   };
 }
 export function foesFor(p) {

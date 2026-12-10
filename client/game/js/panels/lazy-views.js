@@ -253,6 +253,9 @@ export const freelookCombatBeat = ifLoaded(freelook, 'freelookCombatBeat');
 export const freelookEngage = ifLoaded(freelook, 'freelookEngage');
 export const freelookSetHere = ifLoaded(freelook, 'freelookSetHere');
 export const freelookSetContacts = ifLoaded(freelook, 'freelookSetContacts');
+export const freelookSetWalkers = ifLoaded(freelook, 'freelookSetWalkers');
+export const freelookSeen = ifLoaded(freelook, 'freelookSeen');
+export const freelookPeek = ifLoaded(freelook, 'freelookPeek');
 export const freelookStep = ifLoaded(freelook, 'freelookStep');
 export const freelookDoors = ifLoaded(freelook, 'freelookDoors');
 // one world (docs/proposals/one-world-interiors.md): a room the street view has drawn stays in GLASS

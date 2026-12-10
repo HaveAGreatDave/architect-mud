@@ -153,6 +153,16 @@ loitering or crossing repeatedly does. It rinses off with the rest of you on
 any `markWashed` call — no special verb, no soap required — and contributes to
 `hygieneOf`'s score and room-smell pass exactly like sweat does.
 
+## Dirt
+
+The same shape once more: `player._dirt` (0–100, runtime only). Every scavenge
+attempt adds 3, a dig 5 (plugins/scavenging), and it cools 2 a minute on the 1m
+tick, so it builds while you keep at it. It costs up to 12 off `hygieneOf`'s
+score, smells of turned earth in the room pass past 50, and rinses off on
+`markWashed`. At 60 the scavenging plugin also stains the legs and hands slots
+with `dirt` (only slots with no stain already), which `examine` shows and only
+laundry lifts.
+
 ## Soap
 
 `item_soap_block` (4₵, tag `soap`) is what turns a rinse into a wash: `wash`

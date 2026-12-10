@@ -284,7 +284,7 @@ export function figureWorn(items, { sex = 'male', skin = null } = {}) {
       // the batch tape and the patches on a vat suit are a greyer scrap-white than the suit (the shirt's slot, which
       // shows nowhere else on a closed top): the same scraps the dressing gantry carries (room-vatcycle.js CLOTH)
       if (out.cut.startsWith('vatsuit')) out.shirt = [206, 204, 194];
-      // a printed top: gl/figure-hd.js uPrint's names (the reaper goes on a plain tee's back)
+      // a printed top: gl/figure-hd.js uPrint's names (the reaper goes on a plain tee's front)
       if (typeof o.it.look?.print === 'string') out.print = o.it.look.print;
       // what's under an open front shows at the collar
       const inner = OPEN_FRONT.has(o.g.kind) && torso.find((x) => x !== o && !OPEN_FRONT.has(x.g.kind));
@@ -311,7 +311,7 @@ export function figureWorn(items, { sex = 'male', skin = null } = {}) {
   // which nothing shows on a closed top; under an open front the shirt keeps it); a chain in its own (the
   // glasses' frame slot)
   const sc = top('accessory').find((x) => x.g.kind === 'scarf');
-  if (sc) { out.scarf = 'wrap'; if (!out.shirt) out.shirt = sc.g.col; }
+  if (sc) { out.scarf = 'wrap'; out.scarf_col = sc.g.col; if (!out.shirt) out.shirt = sc.g.col; }
   const ch = top('accessory').find((x) => x.g.kind === 'chain');
   if (ch) out.chain = ch.g.col;
   // the gear a stranger rolls off their id (figure.js figureGear) is what you wear: knee pads only with a pair on,

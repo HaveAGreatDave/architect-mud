@@ -10,7 +10,7 @@ Each enemy on a surface tile within `VIEW_TILES` of a walker gets `enemy._street
 
 | State | What it does | Leaves when |
 |---|---|---|
-| `idle` | Stands in its guard (`threat` clip). | A walker comes within `NOTICE_M` → `spotted`. Enemies on its tile that aren't busy are spotted with it. |
+| `idle` | Stands in its guard (`threat` clip). | A walker comes within `NOTICE_M`, or looks straight at it (within `STARE_DEG` of their heading) from inside `STARE_M` for `STARE_MS` → `spotted`. Either only if it can see them: the line between them mustn't cross the middle of a building tile (`canSee`). Enemies on its tile that aren't busy are spotted with it. |
 | `spotted` | Says its battle cry and walks at you at `SPEED_MS`. | You're past `LOSE_M` within `GRACE_MS` → `return`. It reaches `ENGAGE_M`, or the grace runs out with you still in reach → `engaged`. |
 | `engaged` | `targetId` is set; `gameLoop`'s tick does the fighting. | Its target clears (you fled or left) → `return`. |
 | `return` | Walks home at `HOME_SPEED_MS`. | It's home → `idle`. |
@@ -19,7 +19,7 @@ The numbers are `STREETFOE_TUNE` in `index.js`, set close for balancing. Only en
 
 - **Leash:** it never leaves the tiles within `LEASH_TILES` of home, and walks only on street tiles.
 - **Changing tile:** crossing onto the next tile moves it to that zone (`moveEnemyToZone`), so the tick's same-zone checks hold.
-- **Lurking:** a zone's `flags.foe_lurk` stands its enemies of a kind at authored spots instead, each leaning on the wall behind it while it's `idle` (the record's `ln`, the way it faces, in radians; the view plays `leanWall`, and close up the recipe's own idle done against the wall, `<clip>Lean`, if there is one (the Clonejackers' `wireSparkLean`), else `dealerLean`) and noticing a walker only inside the spot's own `notice_m`. A spot can be in an alley between two buildings: the lurker walks the tiles its kind's spots are on, and doesn't change zone while it's on one. See [flags-keys.md](../../docs/flags-keys.md).
+- **Lurking:** a zone's `flags.foe_lurk` stands its enemies of a kind at authored spots instead, each leaning on the wall behind it while it's `idle` (the record's `ln`, the way it faces, in radians; the view plays `leanWall`, and close up the recipe's own idle done against the wall, `<clip>Lean`, if there is one (the Clonejackers' `wireSparkLean`), else `dealerLean`) and noticing a walker only inside the spot's own `notice_m` (or one staring at it). The view doesn't trust the spot to be against a wall: `windshield.js` `lurkLeanFit` walks back from it to the first place the building is solid from the ground to a head high (`modelWallAt`, so not the air under a floor that juts out) and stands the lurker `LEAN.wall` in front of that; with no wall within 1.5 m it stands in its guard. Author a spot 0.3 m off the ground-floor wall. A spot can be in an alley between two buildings: the lurker walks the tiles its kind's spots are on, and doesn't change zone while it's on one. See [flags-keys.md](../../docs/flags-keys.md).
 
 **Walkers are out of the zone roll.** `registerAggroGate` (server/engine/combat.js) takes anyone with `_onFoot` out of the threat roll and out of a graph's `ACQUIRE_TARGET`, unless this enemy is engaged with them. On foot, the only ways into a fight are an enemy reaching you, or you swinging first.
 

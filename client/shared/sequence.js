@@ -76,7 +76,7 @@ export const ACTS = Object.freeze({
   auto: 'Automatic', sitRest: 'Sit, hands resting', sitClasp: 'Sit, hands clasped', sitLean: 'Sit, leaning in',
   sitBack: 'Sit back', sitSprawl: 'Sit, sprawled', idle: 'Stand', talk: 'Stand and talk', listen: 'Stand and listen', wave: 'Wave', cheer: 'Cheer',
   // acts (client/shared/npc-acts.js): the player picks the clip for whether they're sitting or standing
-  point: 'Point', spread: 'Arms wide', slam: 'Slam the table', holdup: 'Hold something up', clap: 'Clap', reach: 'Reach out',
+  point: 'Point', spread: 'Arms wide', slam: 'Slam the table', holdup: 'Hold something up', shelve: 'Lift a crate onto a stack', clap: 'Clap', reach: 'Reach out',
   stare: 'Stare', wink: 'Wink', leanin: 'Lean in', toss: 'Toss', adjust: 'Straighten up', stumble: 'Stumble', flex: 'Flex',
   smoke: 'Smoke', drink: 'Drink', laugh: 'Laugh', shrug: 'Shrug', nod: 'Nod',
 });

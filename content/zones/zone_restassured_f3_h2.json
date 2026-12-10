@@ -1,13 +1,13 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The far end of the top corridor, where the window catches the afternoon. A chair has been put here for nobody in particular, and people sit in it.",
   "exits": {
     "east": "zone_restassured_u3_5",
     "north": "zone_restassured_f3_h1",
     "west": "zone_restassured_u3_2"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -68,6 +68,6 @@
   "grid_z": 3,
   "id": "zone_restassured_f3_h2",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Third Floor Hall",
+  "name": "Tunstall Buildings, Third Floor Hall",
   "parent_zone": "zone_district_900_905"
 }

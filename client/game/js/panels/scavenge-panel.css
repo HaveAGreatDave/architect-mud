@@ -1,0 +1,37 @@
+/* A scavenged find, dealt like a pack card (scavenge-panel.js; the look follows cardpack.css). */
+#scav-find { position:fixed; left:50%; top:42%; width:180px; height:250px; margin:-125px 0 0 -90px;
+  z-index:9100; perspective:900px; cursor:pointer; font-family:'Courier New', monospace; user-select:none;
+  --sf-accent:#8fe6ff; }
+#scav-find.dug { --sf-accent:#ffc23d; }
+#scav-find .sf-card { position:absolute; inset:0; transform-style:preserve-3d;
+  transform:translateY(60vh) rotateZ(-14deg) rotateY(0deg); opacity:0;
+  transition:transform .5s cubic-bezier(.2,.9,.25,1.15), opacity .3s; }
+#scav-find.in .sf-card { transform:translateY(0) rotateZ(0) rotateY(0deg); opacity:1; }
+#scav-find.flipped .sf-card { transform:translateY(0) rotateY(180deg) scale(1.04); transition:transform .55s cubic-bezier(.3,1.4,.4,1); }
+#scav-find.out .sf-card { transform:translateY(-30px) rotateY(180deg) scale(.9); opacity:0; transition:transform .35s, opacity .35s; }
+#scav-find .sf-side { position:absolute; inset:0; border-radius:12px; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden;
+  box-shadow:0 14px 40px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.08) inset; }
+#scav-find .sf-back { background:repeating-linear-gradient(45deg,#18222e 0 8px,#121a24 8px 16px); border:2px solid #2c3b4c; }
+#scav-find .sf-back span { font-size:54px; filter:drop-shadow(0 0 10px var(--sf-accent)); }
+#scav-find .sf-front { transform:rotateY(180deg); padding:18px 14px; text-align:center; gap:14px;
+  background:radial-gradient(circle at 50% 30%, #2a3644, #0d131b 75%); border:2px solid var(--sf-accent);
+  box-shadow:0 14px 40px rgba(0,0,0,.6), 0 0 26px color-mix(in srgb, var(--sf-accent) 45%, transparent); }
+#scav-find .sf-kind { font-style:normal; font-size:11px; letter-spacing:.2em; color:var(--sf-accent); }
+#scav-find .sf-name { font-size:17px; line-height:1.25; color:#f2f6fa; text-transform:uppercase; letter-spacing:.04em; }
+#scav-find .sf-shine { position:absolute; inset:-40%; background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.28) 50%,transparent 60%);
+  transform:translateX(-100%); }
+#scav-find.flipped .sf-shine { animation:sf-shine 1.1s .35s ease-out forwards; }
+@keyframes sf-shine { to { transform:translateX(100%); } }
+#scav-find .sf-ring { position:absolute; left:50%; top:50%; width:40px; height:40px; margin:-20px; border-radius:50%;
+  border:3px solid var(--sf-accent); opacity:0; pointer-events:none; }
+#scav-find.flipped .sf-ring { animation:sf-ring .7s ease-out; }
+@keyframes sf-ring { 0% { opacity:.9; transform:scale(1); } 100% { opacity:0; transform:scale(9); } }
+#scav-find .sf-flash { position:absolute; inset:-60px; border-radius:50%; background:radial-gradient(var(--sf-accent), transparent 65%);
+  opacity:0; pointer-events:none; }
+#scav-find.flipped .sf-flash { animation:sf-flash .5s ease-out; }
+@keyframes sf-flash { 0% { opacity:.55; } 100% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) {
+  #scav-find .sf-card, #scav-find.flipped .sf-card { transition:none; }
+  #scav-find .sf-ring, #scav-find .sf-flash, #scav-find .sf-shine { animation:none !important; }
+}

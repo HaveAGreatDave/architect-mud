@@ -1,0 +1,11 @@
+{
+  "description": "Lamps round the landing circle, and a lit band over the lift doors.",
+  "flags": {},
+  "id": "furn_light_zone_dealer_marrow_pad",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the pad lights",
+  "object_type": "light",
+  "power_draw_kw": 0.2,
+  "zone_id": "zone_dealer_marrow_pad"
+}

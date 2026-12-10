@@ -38,7 +38,7 @@ for (let lod = 0; lod < 2; lod++) for (let v = 0; v < TREE_VARIANTS; v++) {
   if (hashOf(t.data) !== hashOf(again.data) || hashOf(t.piv) !== hashOf(again.piv)) problems.push(`${name}: the same seed grew a different tree twice`);
   if (t.verts > BUDGET[lod]) problems.push(`${name}: ${t.verts} vertices, over its budget of ${BUDGET[lod]}`);
   if (t.verts % 3) problems.push(`${name}: ${t.verts} vertices isn't whole triangles, and the shader takes a corner from gl_VertexID % 3`);
-  if (!(t.height > 4.5 && t.height < 7)) problems.push(`${name}: ${t.height.toFixed(2)} m tall, not the park's 5 m tree`);
+  if (!(t.height > 4.5 && t.height < 8.5)) problems.push(`${name}: ${t.height.toFixed(2)} m tall, not a park tree of 4.5 to 8.5 m`);
   if (t.leaves < (lod ? 800 : 4000)) problems.push(`${name}: only ${t.leaves} leaves`);
   const W = t.branches, P = t.piv, D = t.data;
   // parents first, and no chain deeper than the shader walks
@@ -139,7 +139,10 @@ else {
   if (!w || ![w.dx, w.dy, w.s, w.t, w.ox, w.oy].every(Number.isFinite)) problems.push('the bay list carries no usable treeWind');
   else if (Math.abs(Math.hypot(w.dx, w.dy) - 1) > 1e-6 || !(w.s > 0 && w.s <= 1)) problems.push(`the tree wind is (${w.dx}, ${w.dy}) at ${w.s}, not a unit direction and a strength`);
 }
+// the hand-over to the old tree, probed with the reach pinned short (the game's reaches past the park draw range)
+const farWas = ws.RENDER_TUNE.heroTreeFar; ws.RENDER_TUNE.heroTreeFar = 6;
 const far = collect(9);
+ws.RENDER_TUNE.heroTreeFar = farWas;
 if (far && far.trees.length) problems.push(`a grove nine tiles ahead sent ${far.trees.length} tree records, past heroTreeFar`);
 if (far && maxZ(far.faces) < 0.2) problems.push('a grove nine tiles ahead has no tree faces: past heroTreeFar the old tree must stand');
 const off = collect(2, 0);

@@ -88,7 +88,9 @@ import { sessionSet, sessionRemove, localGet, localSet } from "./session-store.j
 installFpsMeter();   // F3: debug FPS counter + frame-time graph (fps-meter.js)
 installThemedCursor(); // the mouse cursor drawn in the theme (themed-cursor.js)
 import { installRecorder } from "./recorder.js";
-installRecorder();   // Ctrl+R: record the tab to recordings/*.mp4 via ffmpeg, dev only (recorder.js)
+installRecorder();   // Ctrl+F12: record the tab to recordings/*.mp4 via ffmpeg, dev only (recorder.js)
+import { installPhotoMode } from "./photo-mode.js";
+installPhotoMode();  // F12: cinematic screenshot mode, effects and borders (photo-mode.js)
 
 // Started before anything else is wired, and deliberately NOT awaited: the POST
 // screen is an overlay over a client that is booting underneath it, so holding

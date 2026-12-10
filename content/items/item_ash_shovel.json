@@ -5,6 +5,7 @@
   "name": "a long-handled shovel",
   "tags": {
     "description": "A square mouth on a six-foot ash handle, the blade worn back an inch from what it started as. He has a rack of them and sells the ones that have gone too short for the pit.",
+    "digging_tool": true,
     "stackable": true
   },
   "type": "misc",

@@ -16,6 +16,7 @@ import { heroEventTypes, bringWetCellOver } from '../weather/index.js';
 import { timeView, skipTime, setClock, setFrozen, setSpeed } from './time.js';
 import { espView, setEsp } from './esp.js';
 import { setFestive, festiveText } from './festive.js';
+import { spawnSantaHat } from './santa-hat.js';
 import * as unrest from './unrest.js';
 import { setVenueRoof, venueRoofView } from '../broadcast/index.js';
 import { renameNpc } from './rename.js';
@@ -53,7 +54,12 @@ export async function setWeather(player, { weatherType, tempC, precipPct, windKp
   const now = weatherView();
   const type = (weatherType || now.weatherType || '').toLowerCase();
   if (!WEATHER_TYPES.includes(type)) return { ok: false, error: `Unknown weather "${weatherType}". Options: ${WEATHER_TYPES.join(', ')}.` };
-  const t = tempC === undefined ? now.tempC : Number(tempC);
+  // A cell drops snow only at 1 °C or below (precipTypeForFieldTemp), so "set blizzard" on a mild
+  // day kept the warm temperature and rained: one snowy push, then every tile sampled rain.
+  // Picking a snow type without a temperature brings the cold with it.
+  const COLD_FOR = { snow: -3, blizzard: -10, sleet: 0 };
+  const keep = tempC === undefined ? now.tempC : Number(tempC);
+  const t = tempC === undefined && weatherType && type in COLD_FOR && !(keep <= 1) ? COLD_FOR[type] : keep;
   if (!Number.isFinite(t) || t < -60 || t > 60) return { ok: false, error: 'Temperature must be between -60 and 60 °C.' };
   // Picking a condition without a chance means "make it do that": rain at 100%, clear at 0%.
   // Keeping today's chance (often 5-30%) made "set rain" a coin flip that usually came up dry.
@@ -166,6 +172,7 @@ const USAGE = [
   'sysop look &lt;npc&gt;  |  sysop look &lt;npc&gt; set &lt;key&gt; &lt;value|none|roll&gt;  |  sysop look &lt;npc&gt; clear',
   'sysop roof  |  sysop roof open  |  sysop roof shut  |  sysop roof auto',
   'sysop festive  |  sysop festive on  |  sysop festive off',
+  'sysop santahat  (spawn a christmas hat and wear it)',
   'sysop unrest [block|here]  |  sysop unrest tick  |  sysop unrest calm &lt;block|here|all&gt;  |  sysop unrest stir &lt;block|here&gt;',
   'sysop unrest set &lt;block|here&gt; &lt;grip|heat|pressure&gt; &lt;0-100&gt;  |  sysop unrest stage &lt;block|here&gt; &lt;incident&gt;  |  sysop unrest end &lt;block|here&gt;',
 ].map(l => `<span class="text-dim">${l}</span>`).join('<br>');
@@ -244,6 +251,7 @@ async function cmdSysop(args, raw, player) {
     if (sub === 'off') return out(await setFestive(player, false));
     return { type: 'error', message: 'Usage: <b>sysop festive on</b> | <b>sysop festive off</b>' };
   }
+  if (area === 'santahat') return out(await spawnSantaHat(player));
   if (area === 'roof') return sub ? out(setRoof(player, sub)) : { type: 'output', message: roofText() };
   if (area !== 'weather') return { type: 'error', message: `Unknown sysop area "${area}".<br>${USAGE}` };
 

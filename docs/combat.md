@@ -168,6 +168,10 @@ Hit chance in an even matchup (unaimed baseline is **54%**):
 | feet | 8% | 17% | 30% | 38% |
 | head | 5% | 12% | 17% | 38% |
 
+On foot in a street fight the same verb is on a picker (`T` on the lock), which shows each part's odds from
+`aimOdds`, the swing's own sums; see [proposals/fight-feel.md](proposals/fight-feel.md#called-shots-phase-2). A wounded
+enemy leg slows its swing and chase and a maimed one puts it down; a head wound dazes it out of a turn.
+
 #### How a player finds out, and why it's a person who tells them
 
 That table is the whole reason the discovery path is what it is. At skill 1 a called head shot lands
@@ -535,15 +539,39 @@ reprints your current stance without burning the cooldown.
 
 | Stance | Hit | Speed | Defense | Swing | `pow` cost |
 |---|---|---|---|---|---|
-| berserk | −3 | −1000 ms | −2 | **2500 ms** | 3750 ms |
-| aggressive | +1 | −500 ms | −2 | **3000 ms** | 4500 ms |
-| normal | 0 | 0 | 0 | **3500 ms** | 5250 ms |
-| cautious | +2 | +500 ms | +1 | **4000 ms** | 6000 ms |
-| pacifist | −1 | +1000 ms | +4 | **4500 ms** | *blocked* |
+| berserk | −3 | −1000 ms | −2 | **4000 ms** | 6000 ms |
+| aggressive | +1 | −500 ms | −2 | **4500 ms** | 6750 ms |
+| normal | 0 | 0 | 0 | **5000 ms** | 7500 ms |
+| cautious | +2 | +500 ms | +1 | **5500 ms** | 8250 ms |
+| pacifist | −1 | +1000 ms | +4 | **6000 ms** | *blocked* |
+
+**The slow beat (2026-12-09).** The swing timers went from 3.5 s (you) and 4 s (enemies) to 5 s and 5.5 s, and
+every damage roll is multiplied by `beat_damage_scale` (tunable, default 1.4), so a fight takes about as long in
+fewer, heavier blows. The numbers live in one table, `client/shared/fight-beat.js`, which `stance.js` and the client's
+wind-ups (`fight-feel.js`) both read. What a fight looks like on foot is in
+[proposals/fight-feel.md](proposals/fight-feel.md).
 
 `speed` is a flat **millisecond delta on the swing timer**, not a multiplier and not a per-weapon
 term — **there is still no weapon speed in the engine**. `swingInterval(player)` (`stance.js`) is the
 single seam a future per-weapon speed would enter.
+
+On foot in GLASS each stance has its own body (client only; it decides nothing). The guard is
+`threatBerserk` (chest out, fists low and shaking), `threatAgg`, `threat`, `threatCaut` (covered up) or
+`threatPacifist` (hands open, weight back). With fists, berserk throws `atkHaymaker`, aggressive
+`atkCombo` (jab, cross, hook), cautious `atkCounter` (parry, then cross), pacifist `atkShove`.
+
+A weapon changes both. `client/game/js/panels/fight-clips.js` is the one table, read for you
+(`freelook-view.js`) and for other fighters (`windshield.js`): by weapon class (fists, club, knife,
+sword, pistol, rifle, from `paper-doll.js weaponGuard`; a bat is a club) and stance it names the guard
+and the swings. Each weapon guard has a stance variant (`guardClubBerserk` … `guardRiflePacifist`:
+leaning in or sitting back, berserk rocking fast, pacifist with the weapon lowered), and each class
+its own attacks: a two-handed `atkBatSwing` and `atkBatPoke`; `atkStab`, `atkSlash` and berserk's
+`atkStabOver`; `atkCut`, `atkThrust` and berserk's `atkCleave`; `atkShoot`, `atkShootRapid`,
+cautious's `atkShootAimed` and `atkPistolWhip`; `atkRifleShot`, `atkRifleBurst` and `atkButtStroke`.
+The bake packs one texture row a frame so the 1,472 frames fit WebGL2's 2048. A critical on you plays `hitHard` instead of `hit`. While a fight's on, the edges of
+the view carry the stance's colour (`.fc-aura` in `foot-combat.css`: berserk a red pulse, aggressive
+orange, cautious a cold blue frame, pacifist pale, normal nothing), and the view jolts on a blow you land
+and knocks sideways on one you take, harder for a crit. Reduced motion stops the jolts and the pulse; the colour stays.
 
 Stance persists across sessions in `player_flags.combat_stance`, but is read from the **live player
 object** (`player.combat_stance`) on every roll — `getFlag()` is a DB round trip and can never live in
@@ -631,7 +659,7 @@ plugin have no stance in hand — changing the writer keeps every reader untouch
 
 | Action | Cooldown |
 |--------|----------|
-| `attack` | 3500 ms **base**, ± stance speed (2500–4500); reset to ×1.5 by a `pow` wind-up, = 5000 while dodging |
+| `attack` | 5000 ms **base**, ± stance speed (4000–6000); reset to ×1.5 by a `pow` wind-up, = 5000 while dodging |
 | `use_item` | 2500 ms |
 | `shove` | 60000 ms |
 | `stance` | 60000 ms |
@@ -703,7 +731,7 @@ enemy behaviour:
 1. **Acquire:** an untargeted `aggressive`/`territorial` enemy picks a random player in its zone.
 2. **First-strike delay:** if the enemy's `flags.first_strike_delay_ms` is set, it hesitates that
    long after aggro before its first swing (flavour for skittish/lumbering enemies).
-3. **Attack pacing:** `enemyAttackPlayer` only swings if `now − lastAttack >= enemy_attack_interval_ms` (tunable, default 4000 ms). The old `stat_agi`-derived interval is gone.
+3. **Attack pacing:** `enemyAttackPlayer` only swings if `now − lastAttack >= enemy_attack_interval_ms` (tunable, default 5500 ms). The old `stat_agi`-derived interval is gone. It also waits while the player's own swing is under `BEAT_GAP_MS` (1600 ms) old, so the exchange alternates: you, them, you.
 4. **Auto-retaliate:** if the player survives and is off attack-cooldown, they automatically swing back
    at the attacker.
 

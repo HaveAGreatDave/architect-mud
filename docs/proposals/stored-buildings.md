@@ -82,7 +82,7 @@ Filaments-to-Glasshouse transition along Kettle Green is designed.
 | Was at | Building | Holding grid | Keeper |
 |---|---|---|---|
 | 898,905 | Skeleton Crew | 1,5 | Rufus Bandy, set aside |
-| 900,905 | Rest Assured | 3,5 | back on the map since 2026-11-25 at 917,904 on Lever Lane, Dilys Trantham with it (see below) |
+| 900,905 | Rest Assured | 3,5 | back on the map since 2026-11-25 at 917,904 on Lever Lane, Dilys Trantham with it; Tunstall Buildings since 2026-12-08 (see below) |
 | 897,907 | Corner the Market | 5,5 | Basil Quennell: lives in the Filament Buildings, so his `work_zone_id` is `null` instead |
 
 - Each facade keeps its id and moved whole, as the Coliseum's did. With no street on the holding
@@ -98,10 +98,17 @@ To put one back, follow the Coliseum's steps, and delete or reuse the `zone_kett
 **Rest Assured went back on 2026-11-25**, not to its old plot but to 917,904 on Lever Lane in the Yards, to house
 people from the Yards Tenement's refit. `scripts/content/rest-assured-east.mjs` moved the facade (its id kept, door
 east) and put the grass tile that was there, `zone_district_916_904`, in its holding cell 3,5 with
-`set_aside_from: '917,904'`. Its rooms are generated (`scripts/content/plans/rest_assured.json`, plan-rooms.mjs;
+`set_aside_from: '917,904'`. Its rooms are generated (now `client/shared/tunstall-plan.js`, plan-rooms.mjs;
 [model-plan.md](model-plan.md)): a rooming house of fifteen single rooms and a shared bathroom a floor over two
 ground-floor flats, in the `worn` finish. The hall and Rooms 3 and 4 kept their ids. Its Kettle Green plot at
 900,905 stays grass.
+
+**It became Tunstall Buildings on 2026-12-08**: cheap flats, the step up from the hostel, at 30 to 35 credits for a
+bedsit and 50 for a ground-floor flat. The ground floor was drawn wider than GLASS can draw a box (0.44 of a tile), so
+the rooms poked out of the model. The plan is now `client/shared/tunstall-plan.js`, which the rooms and the `tunstall`
+arm in `glass/models/yards.js` both read, so every room's window is one of the model's (the JSON plan is gone).
+`scripts/content/tunstall-buildings.mjs` renamed it, set the rents, wrote the prose, furnished the flats, lit every room
+and put a steel hololock on the street door. The ids keep `restassured`.
 
 ## Florist Gump, Rod Almighty, Loafing Around and the Grind House (set aside 2026-10-18)
 

@@ -1,13 +1,13 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The far end of the corridor, under a window. A pair of work boots stands outside one door every night and is gone by six.",
   "exits": {
     "east": "zone_restassured_u2_5",
     "north": "zone_restassured_f2_h1",
     "west": "zone_restassured_u2_2"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -77,6 +77,6 @@
   "grid_z": 2,
   "id": "zone_restassured_f2_h2",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Second Floor Hall",
+  "name": "Tunstall Buildings, Second Floor Hall",
   "parent_zone": "zone_district_900_905"
 }

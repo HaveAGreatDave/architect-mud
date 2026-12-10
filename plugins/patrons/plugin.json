@@ -1,0 +1,22 @@
+{
+  "name": "patrons",
+  "version": "1.0.0",
+  "description": "A night out for NPCs. Off shift in the evening, a resident may walk to a bar or a lounge near home (npc.outing), take a free stool, booth or sofa, get served by the bartender on shift, sip it and order another, and put the lounge's set on if nobody has. They stay a while (npc.lingering), then finish up and go. RAM only, no queries. Each NPC is a kind of drunk (flags.drunk_type, or rolled from the name): happy, chatty, weepy, sloppy, restrained or angry. Drunks sway, fall over and throw up; the bartender cuts them off; an angry drunk starts on another NPC and staff throw them out and bar them for the night; whoever leaves drunk staggers home.",
+  "commands": [],
+  "hooks": [
+    "npc.outing",
+    "npc.lingering",
+    "npc.homeward",
+    "room.tvOn"
+  ],
+  "actions": {
+    "registers": []
+  },
+  "after": [
+    "ambient-life",
+    "roomstage"
+  ],
+  "ticks": [
+    "30s"
+  ]
+}

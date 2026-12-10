@@ -9,7 +9,7 @@ import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
 import { emit } from '../../server/engine/events.js';
 import { hasTag } from '../../server/engine/tags.js';
 import { commands, placedTile, tileUnder, hereFor, _test } from './index.js';
-import { token } from '../../server/engine/street-actors.js';
+import { token, streetActors, streetWalkers, _resetActorTally } from '../../server/engine/street-actors.js';
 
 export default async function regress({ run, check, getPlayer }) {
   const { freelook } = commands;
@@ -228,4 +228,24 @@ export default async function regress({ run, check, getPlayer }) {
   check('freelook under: the Long Watch base comes as an annex', !!lw, JSON.stringify(annexes.map((x) => x.map)));
   const thresh = under.find((t) => t.id === 'zone_under_watchthresh');
   if (thresh) check('freelook under: …and its door is not a sewer tunnel', !thresh.e.includes('E'), thresh.e);
+
+  // ── Other players on foot ──
+  // A walker is drawn where their eye is (`_footPos`), not the middle of their tile, and the 1 s walker feed carries
+  // them; the viewer never sees themselves.
+  const street = getAllZones().find((z) => z.map_id === 'map_world' && (z.grid_z ?? 0) === 0 && Number.isFinite(z.grid_x) && z.grid_x > 0);
+  if (street) {
+    const other = { id: 'regress_walker_other', handle: 'Other', current_zone: street.id, _onFoot: true, biological_sex: 'female',
+      _footPos: { x: street.grid_x + 0.31, y: street.grid_y - 0.2, hdg: 90, t: Date.now() } };
+    world.players.set(other.id, other);
+    try {
+      _resetActorTally();
+      const a = streetWalkers(street.grid_x, street.grid_y, 3, me.id).find((q) => q.t === token(other.id));
+      check('walkers: a player on foot is sent where they stand', a && a.p === 1 && Math.abs(a.x - (street.grid_x + 0.31)) < 1e-6 && a.h === 90, JSON.stringify(a));
+      check('walkers: the viewer is left out', !streetWalkers(street.grid_x, street.grid_y, 3, other.id).some((q) => q.t === token(other.id)));
+      other._footPos.t = Date.now() - 60_000;
+      _resetActorTally();
+      const stale = streetActors(street.grid_x, street.grid_y, 3).find((q) => q.t === token(other.id));
+      check('walkers: a stale position falls back to the tile', stale && stale.x === street.grid_x && stale.h === undefined, JSON.stringify(stale));
+    } finally { world.players.delete(other.id); _resetActorTally(); }
+  }
 }

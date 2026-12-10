@@ -1,8 +1,8 @@
 {
   "a": "zone_embassy_lobby_bathroom",
-  "b": "zone_residential_lobby",
+  "b": "zone_embassy_kitchen",
   "blocked": false,
-  "dir": "west",
+  "dir": "north",
   "id": "conn_embassy_lobby_bathroom_west_i4of",
   "lockable": true,
   "one_way": false

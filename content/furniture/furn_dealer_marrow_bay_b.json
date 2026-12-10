@@ -1,10 +1,10 @@
 {
   "description": "A Brakk Hedgehog on a turntable ringed in white: a squat olive-drab hover bike on two repulsor discs, with a saddle for one and the weld seams left showing. The card says NO DOORS, NO EXCUSES.",
   "flags": {
-    "aliases": "brakk,brakk turntable,turntable,plinth,hedgehog,bike,hover bike"
+    "aliases": "hedgehog,hedgehog turntable,turntable,plinth,bike,hover bike"
   },
   "id": "furn_dealer_marrow_bay_b",
-  "name": "the Brakk turntable",
+  "name": "the Hedgehog turntable",
   "object_type": "decoration",
   "zone_id": "zone_dealer_marrow_showroom"
 }

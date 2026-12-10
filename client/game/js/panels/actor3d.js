@@ -1937,6 +1937,25 @@ function climbDownPose(p) {
   setR(P, 'neck', 10 * DEG, 0, 0); setR(P, 'head', 14 * DEG, 6 * DEG * c, 0);
   return P;
 }
+// Sat on a floor with the legs out along it, and over its phase laid back flat (into the Collapse's pipe, freelook-view.js
+// owPipeTick): the pelvis tips back and the thighs turn the other way, so the legs stay along the floor while the back
+// goes down. The arms hang to the floor at the sides. (The chair's sit clip, leant back whole, put the hips half a
+// metre up off the bore's floor and the head through its roof.)
+function sitFloorPose(p) {
+  const P = newPose(), r = 84 * DEG * p;
+  P.root[1] = -0.82;
+  setR(P, 'pelvis', -r, 0, 0);
+  for (const sd of ['L', 'R']) {
+    setR(P, 'thigh' + sd, -86 * DEG + r, 0, sd === 'L' ? 5 * DEG : -5 * DEG);
+    setR(P, 'shin' + sd, 6 * DEG, 0, 0);
+    setR(P, 'foot' + sd, -8 * DEG, 0, 0);
+  }
+  setR(P, 'spine', 6 * DEG * (1 - p), 0, 0);
+  // chin down a little as you go back, to keep your feet in sight
+  setR(P, 'neck', 10 * DEG * p, 0, 0); setR(P, 'head', (6 + 22 * p) * DEG, 0, 0);
+  armTo(P, 'L', 'hangL'); armTo(P, 'R', 'hangR');
+  return P;
+}
 // A laugh: the head back, the shoulders going, a hand to the belly.
 const laughK = (p) => held(p, 0.08, 0.56);
 function laughPose(p) {
@@ -2157,7 +2176,11 @@ const slamHit = (p) => smooth(0.38, 0.45, p) * (1 - smooth(0.64, 0.92, p));
 const slamBounce = (p) => bump(p, 0.48, 0.035);
 function slamPose(p) {
   const P = stance(p), g = slamGather(p), up = slamUp(p), hit = slamHit(p), bo = slamBounce(p);
-  arm(P, 'R', -2 + 10 * g - 110 * up - 42 * hit + 10 * bo, 6 * up, -0.07 - 0.1 * up, -12 - 18 * g - 60 * up - 18 * hit, -8 + 10 * up);
+  // Drawn up, the elbow goes out from the side, the upper arm near level and the forearm up from it in an L (turned
+  // as the flex turns it); then it comes down and in, so the fist lands in front of the middle, a little across.
+  // (Raised forward with the elbow against the ribs, it read as a stiff arm lowered straight down.)
+  arm(P, 'R', -2 + 10 * g - 43 * up - 42 * hit + 10 * bo, -70 * up + 25 * hit, -0.07 - 0.98 * up - 0.05 * hit,
+    -12 - 18 * g - 93 * up - 18 * hit, -8 + 18 * up);
   // the other arm comes a little off the side with the effort
   arm(P, 'L', -2 - 14 * up - 6 * hit, 0, 0.07 + 0.08 * up, -12 - 22 * up, -6);
   setR(P, 'chest', (14 * hit - 4 * up + 3 * g - 3 * bo) * DEG, (-9 * up + 6 * hit) * DEG, 0); setR(P, 'head', (10 * hit - 6 * up - 4 * bo) * DEG, 0, 0);
@@ -2382,6 +2405,30 @@ function stumblePose(p) {
   arm(P, 'R', -2 - 90 * k + 20 * fl, 0, -0.07 - 0.6 * k, -20, -8);
   arm(P, 'L', -2 - 70 * k - 20 * fl, 0, 0.07 + 0.7 * k, -30, -8);
   setR(P, 'head', -10 * DEG * k, 0, 0);
+  return P;
+}
+// Throwing up (plugins/patrons, a drunk): bent double, hands on the knees, and three heaves, each one pulling the
+// shoulders in and the head down, then a wipe of the mouth with the back of the right hand.
+const retchK = (p) => held(p, 0.05, 0.82);
+const retchHeave = (p) => bump(p, 0.3, 0.035) + bump(p, 0.45, 0.035) + 0.8 * bump(p, 0.6, 0.04);
+const retchWipe = (p) => held(p, 0.84, 0.96);
+function retchPose(p) {
+  const P = stance(p, false), k = retchK(p), h = retchHeave(p), w = retchWipe(p);
+  plant(P, { L: IDLE_FEET.L, R: IDLE_FEET.R }, { weight: 0.5, sink: 0.09 * k, dz: -0.03 * k });
+  setR(P, 'spine', (34 * k + 6 * h) * DEG, 0, 0); setR(P, 'chest', (22 * k + 10 * h) * DEG, 0, 0);
+  setR(P, 'neck', (-18 * k + 12 * h) * DEG, 0, 0); setR(P, 'head', (-8 * k + 10 * h) * DEG, 0, 0);
+  // hands down onto the knees; the right comes up to the mouth after
+  arm(P, 'L', -2 - 40 * k, 8 * k, 0.07 + 0.1 * k, -12 - 30 * k, -8);
+  arm(P, 'R', -2 - 40 * k * (1 - w) - 75 * w, -8 * k, -0.07 - 0.1 * k + 0.2 * w, -12 - 30 * k - 90 * w, -8);
+  return P;
+}
+// Drunk on their feet: a slow lean round the hips that over-corrects, the arms a beat late, the head lolling.
+function drunkSwayPose(p) {
+  const P = stance(p, false), a = Math.sin(TAU * p), b = Math.sin(TAU * (p - 0.12)), c = Math.sin(2 * TAU * p + 1);
+  plant(P, { L: IDLE_FEET.L, R: IDLE_FEET.R }, { weight: 0.5 + 0.22 * a, sink: 0.02 });
+  setR(P, 'spine', 3 * DEG, 0, 7 * DEG * a); setR(P, 'chest', 2 * DEG, 4 * DEG * c, 5 * DEG * b);
+  setR(P, 'neck', 6 * DEG, 0, -6 * DEG * b); setR(P, 'head', (8 + 4 * c) * DEG, 6 * DEG * c, -9 * DEG * b);
+  arm(P, 'L', -6 - 8 * b, 0, 0.1 + 0.05 * b, -16, -8); arm(P, 'R', -6 + 8 * b, 0, -0.1 + 0.05 * b, -16, -8);
   return P;
 }
 // A wind-up and a fling, underarm: into a pan, a sink, a tray.
@@ -3154,6 +3201,37 @@ function pickUpPose(p) {
   arm(P, 'R', -2 - 62 * k, 0, -0.07, -10 + 4 * k, -6);
   arm(P, 'L', -2 - 34 * k, -18 * k, 0.07 + 0.12 * k, -12 - 44 * k, -8);
   setR(P, 'neck', -8 * DEG * k, 0, 0); setR(P, 'head', 6 * DEG * k, 0, 0);
+  return P;
+}
+// A crate off the floor and up onto a stack (gl/figure-reach.js crateAt carries the crate and puts the palms on it).
+// A man who lifts for a living: feet set either side of it, a proper squat with the back flat and the chin up, a
+// breath held, the legs doing the work and the box coming up slow at first, a hitch at the chest, then up on the toes
+// to push it out over the lip, set down, a shove to square it, and both hands to the small of his back for the stretch.
+const crateSquat = (p) => smooth(0.07, 0.26, p) * (1 - smooth(0.33, 0.5, p));
+const cratePush = (p) => smooth(0.56, 0.7, p) * (1 - smooth(0.8, 0.9, p));
+const crateStrain = (p) => smooth(0.3, 0.38, p) * (1 - smooth(0.5, 0.56, p)) + 0.8 * smooth(0.58, 0.64, p) * (1 - smooth(0.72, 0.78, p));
+const crateStretch = (p) => smooth(0.84, 0.92, p) * (1 - 0.35 * smooth(0.97, 1, p));
+function shelveCratePose(p) {
+  const P = stance(p, false), q = crateSquat(p), u = cratePush(p), st = crateStrain(p), x = crateStretch(p);
+  // (a tremor through him under the load, gone the moment it's down)
+  const sh = st * 0.9 * Math.sin(p * 190);
+  // feet wider and turned out for the squat; the left steps in under the stack for the push, picked up and put down
+  // (and stepped back the same way at the end, picked up: a foot dragged back along the floor slides)
+  const step = smooth(0.56, 0.66, p), back = smooth(0.91, 0.985, p), lift = 0.07 * (Math.sin(Math.PI * step) + Math.sin(Math.PI * back));
+  plant(P, {
+    L: { x: 0.15 + 0.03 * q, z: 0.04 + 0.16 * (step - back), turn: 16, heel: 12 * u, lift },
+    R: { x: -0.15 - 0.03 * q, z: -0.04, turn: 14, heel: 18 * u },
+  }, { weight: 0.5 + 0.12 * u, sink: 0.46 * q + 0.03 * st * (1 - q), dz: -0.16 * q + 0.07 * u });
+  // the back kept flat through the squat (bent at the hips, not the spine), over the box for the push, arched after
+  setR(P, 'spine', (24 * q + 16 * u - 12 * x + sh) * DEG, 0, 0);
+  setR(P, 'chest', (2 * q + 8 * u - 8 * x) * DEG, 0, 0);
+  // the arms roughly where the crate is: figure-reach.js puts the palms on it
+  const down = q, hold = smooth(0.36, 0.5, p) * (1 - smooth(0.8, 0.86, p));
+  arm(P, 'R', -2 - 34 * down - 50 * hold - 30 * u + 40 * x, 10 * hold, -0.12 - 0.08 * hold - 0.3 * x, -12 - 40 * hold - 60 * x, -8);
+  arm(P, 'L', -2 - 34 * down - 50 * hold - 30 * u + 40 * x, -10 * hold, 0.12 + 0.08 * hold + 0.3 * x, -12 - 40 * hold - 60 * x, -8);
+  // the chin up under the load and the eyes on the stack; tipped back into the stretch, a roll of the neck after
+  setR(P, 'neck', (-14 * q - 6 * st) * DEG, 0, 0);
+  setR(P, 'head', (-8 * q - 6 * u - 16 * x + 4 * sh) * DEG, 8 * x * Math.sin(TAU * 2 * p) * DEG, 0);
   return P;
 }
 // Touching the toes: the legs straight, the hips high and back, folded at the hip with the back rounding over and
@@ -4007,40 +4085,281 @@ function diePose(p) {
 // The guard by what's in your hand (paper-doll.js weaponGuard): a gun up at what you're facing, a blade or a club held
 // ready. Each is the fist guard's feet and rock with the arms put where that weapon wants them, so the attacks and the
 // flinch blend out of it as they do out of the fists. The weapon itself isn't in the hand yet; the hands hold its shape.
+// Each weapon guard takes the stance it's held in (`M`, STANCE_MOD): the body leans in or sits back, the weight goes
+// forward or back, berserk rocks twice as fast, and pacifist lowers the weapon off you. normal is no change at all.
+const NO_MOD = { lean: 0, weight: 0, sink: 0, tw: 0, n: 1, arm: 0, chin: 0 };
+const STANCE_MOD = {
+  berserk: { lean: 9, weight: 0.16, sink: 0.03, tw: 7, n: 2, arm: -4, chin: -10 },
+  aggressive: { lean: 4, weight: 0.08, sink: 0.01, tw: 3, n: 1, arm: -2, chin: -2 },
+  cautious: { lean: -4, weight: -0.12, sink: 0.02, tw: -3, n: 1, arm: -6, chin: 6 },
+  pacifist: { lean: -8, weight: -0.2, sink: -0.02, tw: 2, n: 1, arm: 22, chin: -6 },
+};
+const wp = (p, M) => (p * M.n) % 1;
+function wm(M, p, o) {
+  const s = Math.sin(TAU * p), sh = M.n > 1 ? Math.sin(TAU * p * 7) * 2 : 0;
+  const lift = (a) => (a ? [a[0] + M.arm + sh, ...a.slice(1)] : a);
+  return { ...o, lean: (o.lean || 0) + M.lean, weight: (o.weight ?? 0.42) + M.weight, sink: (o.sink ?? 0.07) + M.sink,
+    twist: (o.twist || 0) + M.tw * s, armL: lift(o.armL), armR: lift(o.armR) };
+}
+const chin = (P, M, x, y, z) => setR(P, 'head', (x + M.chin) * DEG, y * DEG, z * DEG);
 // Both hands on a pistol, squared up to it, arms out and the head down to the sights.
-function guardPistolPose(p) {
-  const s1 = Math.sin(TAU * p);
-  const P = guard(p, { sink: 0.05, lean: 4, weight: 0.5, twist: 14,
-    armR: [-95 + 1.5 * s1, 24, -0.08, -12, 0], armL: [-91 + 1.5 * s1, -34, 0.1, -38, 4] });
-  setR(P, 'neck', 12 * DEG, 4 * DEG, 0); setR(P, 'head', 10 * DEG, 0, 0);
+const PISTOL_R = [-95, 24, -0.08, -12, 0], PISTOL_L = [-91, -34, 0.1, -38, 4];
+function guardPistolPose(p, M = NO_MOD) {
+  p = wp(p, M); const s1 = Math.sin(TAU * p);
+  const P = guard(p, wm(M, p, { sink: 0.05, lean: 4, weight: 0.5, twist: 14,
+    armR: [PISTOL_R[0] + 1.5 * s1, ...PISTOL_R.slice(1)], armL: [PISTOL_L[0] + 1.5 * s1, ...PISTOL_L.slice(1)] }));
+  setR(P, 'neck', 12 * DEG, 4 * DEG, 0); chin(P, M, 10, 0, 0);
   return P;
 }
 // A long gun in the shoulder: the right elbow up and out, the left hand out under the barrel, the cheek down on the stock.
-function guardRiflePose(p) {
-  const s1 = Math.sin(TAU * p);
-  const P = guard(p, { sink: 0.06, lean: 6, weight: 0.52, twist: -6,
-    armR: [-84, 4, -1.3, -122, -6], armL: [-98 + s1, -44, 0.1, -22, 0] });
-  setR(P, 'neck', 14 * DEG, 10 * DEG, 0); setR(P, 'head', 10 * DEG, 8 * DEG, 10 * DEG);
+const RIFLE_R = [-84, 4, -1.3, -122, -6], RIFLE_L = [-98, -44, 0.1, -22, 0];
+function guardRiflePose(p, M = NO_MOD) {
+  p = wp(p, M); const s1 = Math.sin(TAU * p);
+  const P = guard(p, wm(M, p, { sink: 0.06, lean: 6, weight: 0.52, twist: -6,
+    armR: RIFLE_R, armL: [RIFLE_L[0] + s1, ...RIFLE_L.slice(1)] }));
+  setR(P, 'neck', 14 * DEG, 10 * DEG, 0); chin(P, M, 10, 8, 10);
   return P;
 }
 // A knife: low and forward, the blade hand down by the belly where it can't be grabbed, the empty hand out in front to
 // fend, weaving side to side.
-function guardKnifePose(p) {
-  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p);
-  return guard(p, { sink: 0.13, lean: 14, weight: 0.5 + 0.04 * s2, twist: 8 * s1,
-    armR: [-58, 36, -0.22, -78 + 6 * s1, -24], armL: [-88, -22 + 6 * s2, 0.22, -48, 0] });
+const KNIFE_R = [-58, 36, -0.22, -78, -24], KNIFE_L = [-88, -22, 0.22, -48, 0];
+function guardKnifePose(p, M = NO_MOD) {
+  p = wp(p, M); const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p);
+  return guard(p, wm(M, p, { sink: 0.13, lean: 14, weight: 0.5 + 0.04 * s2, twist: 8 * s1,
+    armR: [-58, 36, -0.22, -78 + 6 * s1, -24], armL: [-88, -22 + 6 * s2, 0.22, -48, 0] }));
 }
 // A sword or a machete: the blade hand out at middle height, the point at you, the empty fist pulled back by the chest.
-function guardSwordPose(p) {
-  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.9);
-  return guard(p, { sink: 0.09, lean: 6, weight: 0.46, twist: 18,
-    armR: [-76 + 3 * s1, 58, -0.34, -38, -24], armL: armMix([-54, -40, 0.3, -112, -6], [-58, -36, 0.26, -106], 0.5 + 0.5 * s2) });
+const SWORD_R = [-76, 58, -0.34, -38, -24], SWORD_L = [-54, -40, 0.3, -112, -6];
+function guardSwordPose(p, M = NO_MOD) {
+  p = wp(p, M); const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.9);
+  return guard(p, wm(M, p, { sink: 0.09, lean: 6, weight: 0.46, twist: 18,
+    armR: [-76 + 3 * s1, 58, -0.34, -38, -24], armL: armMix(SWORD_L, [-58, -36, 0.26, -106], 0.5 + 0.5 * s2) }));
 }
-// A club, a pipe, a flail: cocked by the right ear ready to come down, the left fist out in front.
-function guardClubPose(p) {
-  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.9);
-  return guard(p, { sink: 0.08, lean: 6, weight: 0.44, twist: -10 + 3 * s1,
-    armR: [-140 + 4 * s2, 10, -0.7, -115, 10], armL: armMix(GUARD_ARM.L, [-66, -30, 0.24, -96], 0.5 + 0.5 * s2) });
+// A club, a pipe, a bat, a flail: cocked by the right ear ready to come down, the left fist out in front.
+const CLUB_R = [-140, 10, -0.7, -115, 10];
+function guardClubPose(p, M = NO_MOD) {
+  p = wp(p, M); const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.9);
+  return guard(p, wm(M, p, { sink: 0.08, lean: 6, weight: 0.44, twist: -10 + 3 * s1,
+    armR: [-140 + 4 * s2, 10, -0.7, -115, 10], armL: armMix(GUARD_ARM.L, [-66, -30, 0.24, -96], 0.5 + 0.5 * s2) }));
+}
+// every weapon guard in each stance but normal: guardClubBerserk, guardPistolPacifist and the rest (fight-clips.js)
+const WEAPON_GUARDS = { Pistol: guardPistolPose, Rifle: guardRiflePose, Knife: guardKnifePose, Sword: guardSwordPose, Club: guardClubPose };
+const STANCE_SUFFIX = { berserk: 'Berserk', aggressive: 'Agg', cautious: 'Caut', pacifist: 'Pacifist' };
+const WEAPON_STANCE_CLIPS = Object.entries(WEAPON_GUARDS).flatMap(([w, fn]) => Object.entries(STANCE_SUFFIX).map(([st, sfx]) =>
+  ({ name: `guard${w}${sfx}`, frames: 12, dur: st === 'berserk' ? 2.4 : st === 'aggressive' ? 1.8 : 2.8, fn: (p) => fn(p, STANCE_MOD[st]) })));
+
+// ── Weapon attacks. Each starts and ends on its weapon's guard (normal stance), as the fist attacks do on the guard.
+// A bat, a pipe, a club: both hands on it, wound back over the right shoulder, and swung flat right through the
+// target, the hips turning into it and the weight onto the front foot. The follow-through wraps round.
+function atkBatSwingPose(p) {
+  const load = env(p, 0.0, 0.3, 0.44), sw = env(p, 0.36, 0.52, 0.92);
+  const R = armMix(armMix(CLUB_R, [-118, -14, -1.0, -124, 24], load), [-82, -64, 0.5, -16, -30], sw);
+  const L = armMix(armMix(GUARD_ARM.L, [-112, 14, -0.7, -112, 10], load), [-86, -58, 0.4, -26, -20], sw);
+  const P = guard(0.1, { sink: 0.08 + 0.03 * load, lean: 4 + 10 * sw, twist: -10 - 30 * load + 66 * sw, weight: 0.36 - 0.1 * load + 0.4 * sw, armR: R, armL: L });
+  setR(P, 'head', 8 * DEG, (-14 * load + 18 * sw) * DEG, 0);
+  return P;
+}
+// The short end: both hands on the bat, the butt driven straight out into the chest, and back. Keeps you covered.
+function atkBatPokePose(p) {
+  const k = env(p, 0.08, 0.3, 0.7);
+  const R = armMix(CLUB_R, [-92, 8, -0.2, -20, 10], k), L = armMix(GUARD_ARM.L, [-90, -6, 0.2, -30, 10], k);
+  return guard(0.3, { sink: 0.08, lean: 6 + 10 * k, twist: -10 + 8 * k, weight: 0.44 + 0.2 * k, armR: R, armL: L });
+}
+// A knife driven in low from the belly, the empty hand pulling them onto it.
+function atkStabPose(p) {
+  const k = env(p, 0.1, 0.3, 0.75);
+  return guard(0.2, { sink: 0.13, lean: 14 + 10 * k, twist: 8 * k, weight: 0.5 + 0.22 * k,
+    armR: armMix(KNIFE_R, [-88, 12, -0.1, -6, -10], k), armL: armMix(KNIFE_L, [-70, -30, 0.3, -100, 0], k) });
+}
+// A slash across: the blade out wide right and raked across the front to the left, the body following it.
+function atkSlashPose(p) {
+  const back = env(p, 0.0, 0.25, 0.4), cut = env(p, 0.32, 0.5, 0.86);
+  const R = armMix(armMix(KNIFE_R, [-76, 70, -0.6, -40, -20], back), [-82, -46, 0.4, -24, -30], cut);
+  return guard(0.4, { sink: 0.13, lean: 14 + 4 * cut, twist: -16 * back + 30 * cut, weight: 0.5 + 0.1 * cut, armR: R, armL: KNIFE_L });
+}
+// The berserk stab: the knife up over the head in a fist and brought down again and again.
+function atkStabOverPose(p) {
+  const h = (a) => env(p, a, a + 0.1, a + 0.22), d = Math.max(h(0.1), h(0.38), h(0.66)), up = 1 - d;
+  const R = armMix(armMix(KNIFE_R, [-166, 24, -0.5, -96, 0], smooth(0, 0.1, p) * up * (1 - smooth(0.86, 1, p))), [-64, 16, -0.2, -60, -10], d);
+  return guard(0.6, { sink: 0.14 + 0.03 * d, lean: 16 + 12 * d, twist: 6 * d, weight: 0.56 + 0.16 * d, armR: R,
+    armL: armMix(KNIFE_L, [-84, -10, 0.3, -30, 10], 0.6) });
+}
+// A sword cut, high right to low left on the diagonal, stepping into it.
+function atkCutPose(p) {
+  const up = env(p, 0.0, 0.28, 0.42), cut = env(p, 0.34, 0.5, 0.88);
+  const R = armMix(armMix(SWORD_R, [-156, 46, -0.6, -64, -10], up), [-46, -34, 0.4, -18, -30], cut);
+  return guard(0.2, { sink: 0.09 + 0.04 * cut, lean: 6 - 4 * up + 16 * cut, twist: 18 - 14 * up + 34 * cut, weight: 0.46 + 0.28 * cut,
+    armR: R, armL: SWORD_L });
+}
+// The point in a straight line, the back leg driving, and recovered.
+function atkThrustPose(p) {
+  const k = env(p, 0.12, 0.34, 0.8);
+  return guard(0.3, { sink: 0.09 + 0.05 * k, lean: 6 + 18 * k, twist: 18 - 10 * k, weight: 0.46 + 0.36 * k,
+    armR: armMix(SWORD_R, [-92, 12, -0.1, -4, -10], k), armL: armMix(SWORD_L, [-40, -60, 0.5, -60, 10], k) });
+}
+// The berserk cleave: both hands up on the hilt over the head and everything brought down through the target.
+function atkCleavePose(p) {
+  const rear = env(p, 0.0, 0.3, 0.44), drop = env(p, 0.36, 0.52, 0.92);
+  const R = armMix(armMix(SWORD_R, [-170, 20, -0.4, -70, 0], rear), [-60, 6, -0.1, -20, -20], drop);
+  const L = armMix(armMix(SWORD_L, [-166, -14, 0.4, -74, 0], rear), [-62, -10, 0.1, -24, -20], drop);
+  const P = guard(0.4, { sink: 0.09 + 0.1 * drop, lean: -8 * rear + 28 * drop, twist: 10 * drop, weight: 0.4 + 0.34 * drop, armR: R, armL: L });
+  setR(P, 'head', (-4 * rear + 14 * drop) * DEG, 0, 0);
+  return P;
+}
+// One shot from the pistol: held, the kick throws both hands up and the head back, and they settle onto the sights.
+const kick = (p, a) => env(p, a, a + 0.04, a + 0.3);
+function pistolShots(p, at, { lean = 4, weight = 0.5, aim = 0 } = {}) {
+  const k = Math.max(...at.map((a) => kick(p, a)));
+  const P = guard(0.25, { sink: 0.05, lean: lean - 6 * k, twist: 14, weight: weight - 0.08 * k,
+    armR: armMix(PISTOL_R, [-118, 24, -0.08, -30, 0], k), armL: armMix(PISTOL_L, [-112, -34, 0.1, -52, 4], k) });
+  setR(P, 'neck', (12 + aim) * DEG, 4 * DEG, 0); setR(P, 'head', (10 + aim - 8 * k) * DEG, 0, 0);
+  return P;
+}
+function atkShootPose(p) { return pistolShots(p, [0.2]); }
+function atkShootRapidPose(p) { return pistolShots(p, [0.1, 0.32, 0.54], { lean: 8, weight: 0.58 }); }
+// cautious: a long hold on the sights, head right down on them, then the one shot
+function atkShootAimedPose(p) { return pistolShots(p, [0.55], { lean: 0, weight: 0.36, aim: 6 * smooth(0, 0.4, p) }); }
+// Close in with a pistol: the gun hand comes up and clubs down with the butt, the other hand shoving them off.
+function atkPistolWhipPose(p) {
+  const up = env(p, 0.0, 0.28, 0.42), down = env(p, 0.34, 0.5, 0.88);
+  const R = armMix(armMix(PISTOL_R, [-160, 30, -0.4, -80, 10], up), [-70, 30, -0.2, -20, -20], down);
+  return guard(0.2, { lean: 4 + 14 * down, twist: 14 - 10 * up + 24 * down, weight: 0.42 + 0.3 * down, armR: R,
+    armL: armMix(PISTOL_L, [-84, -20, 0.6, -30, 40], up) });
+}
+// A long gun's kick: the shoulder driven back, the muzzle up, the whole body rocking back off the front foot.
+function rifleShots(p, at, size = 1) {
+  const k = Math.max(...at.map((a) => kick(p, a))) * size;
+  const P = guard(0.25, { sink: 0.06, lean: 6 - 10 * k, twist: -6 - 8 * k, weight: 0.52 - 0.18 * k,
+    armR: armMix(RIFLE_R, [-96, 4, -1.3, -132, -6], k), armL: armMix(RIFLE_L, [-114, -44, 0.1, -30, 0], k) });
+  setR(P, 'neck', 14 * DEG, 10 * DEG, 0); setR(P, 'head', (10 - 8 * k) * DEG, 8 * DEG, 10 * DEG);
+  return P;
+}
+function atkRifleShotPose(p) { return rifleShots(p, [0.2]); }
+function atkRifleBurstPose(p) { return rifleShots(p, [0.12, 0.26, 0.4, 0.54], 0.7); }
+// The butt stroke: the stock swung round and forward into a face, the left hand pushing the barrel through.
+function atkButtStrokePose(p) {
+  const back = env(p, 0.0, 0.26, 0.4), hit = env(p, 0.32, 0.48, 0.86);
+  const R = armMix(armMix(RIFLE_R, [-50, -10, -1.4, -110, -6], back), [-100, -40, -0.3, -40, -10], hit);
+  const L = armMix(armMix(RIFLE_L, [-70, -50, 0.3, -60, 0], back), [-70, -20, 0.4, -90, 0], hit);
+  return guard(0.2, { sink: 0.06, lean: 4 + 14 * hit, twist: -6 - 20 * back + 40 * hit, weight: 0.46 + 0.3 * hit, armR: R, armL: L });
+}
+
+// ── The stances, each its own body (plugins/weapon `fight <stance>`). Aggressive and cautious keep threatAgg and
+// threatCaut; berserk and pacifist get their own guard, and each stance its own attack (fight-clips.js).
+// Berserk: chest out, chin up, the fists low and wide and shaking, bouncing hard on the front foot. Asking for it.
+function threatBerserkPose(p) {
+  const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p), tr = Math.sin(TAU * p * 6) * 0.5;
+  const P = guard(p, { lean: 14 + 3 * s2, weight: 0.64 + 0.06 * s1, sink: 0.1 + 0.03 * Math.abs(s2), twist: 8 * s1,
+    armL: [-46 + 4 * tr, -54, 0.4, -96 + 6 * s2, -14], armR: [-40 - 4 * tr, 58, -0.44, -100 - 6 * s1, -14] });
+  setR(P, 'neck', 2 * DEG, 0, 0); setR(P, 'head', (-6 + 3 * s2) * DEG, 6 * DEG * s1, 4 * DEG * s1);
+  return P;
+}
+// Pacifist: square on, weight right back, both hands open and out at chest height, palms to you: I don't want this.
+function threatPacifistPose(p) {
+  const s1 = Math.sin(TAU * p);
+  const P = guard(p, { lean: -8, weight: 0.2 + 0.03 * s1, sink: 0.05, twist: 12,
+    armL: [-70 + 2 * s1, -18, 0.6, -60, 40], armR: [-68 - 2 * s1, 22, -0.6, -62, 40] });
+  setR(P, 'neck', -2 * DEG, 0, 0); setR(P, 'head', -4 * DEG, 8 * DEG * s1, 4 * DEG);
+  return P;
+}
+// Berserk's attack: a wild haymaker wound all the way round, thrown with everything, the follow-through carrying the
+// body past square, the left arm flung out for balance.
+function atkHaymakerPose(p) {
+  const back = env(p, 0.0, 0.3, 0.44), hit = env(p, 0.34, 0.5, 0.9);
+  const R = armMix(armMix(GUARD_ARM.R, [-20, 10, -1.3, -110, -10], back), [-84, 96, -0.2, -24, -10], hit);
+  const P = guard(0.15, { sink: 0.1 + 0.04 * back, twist: -40 * back + 62 * hit, lean: -4 * back + 18 * hit,
+    weight: 0.36 - 0.12 * back + 0.46 * hit, armR: R, armL: armMix(GUARD_ARM.L, [-30, -80, 0.6, -40, 10], back + hit * 0.6) });
+  setR(P, 'head', (8 + 8 * hit) * DEG, -10 * DEG * back + 16 * DEG * hit, 0);
+  return P;
+}
+// Aggressive's attack: jab, cross, left hook in one run, the hips driving each one round.
+function atkComboPose(p) {
+  const j = env(p, 0.04, 0.14, 0.28), c = env(p, 0.26, 0.38, 0.54), h = env(p, 0.52, 0.66, 0.9);
+  const L = armMix(armMix(GUARD_ARM.L, [-90, -12, 0.06, -8], j), [-88, -70, 0.2, -92, -10], h);
+  const R = armMix(GUARD_ARM.R, [-92, 30, -0.06, -6], c);
+  return guard(0.25, { twist: -10 * j + 30 * c - 34 * h, lean: 5 * j + 10 * c + 6 * h, weight: 0.5 + 0.14 * c, armL: L, armR: R });
+}
+// Cautious's attack: the shell held, a parry off the left glove, then one short cross straight back in behind it.
+function atkCounterPose(p) {
+  const parry = env(p, 0.02, 0.18, 0.4), cross = env(p, 0.4, 0.52, 0.82);
+  const L = armMix([-74, -46, 0.16, -132, -4], [-90, -62, 0.7, -110, 20], parry);
+  const R = armMix([-70, 50, -0.2, -136, -6], [-88, 28, -0.1, -20], cross);
+  const P = guard(0.3, { lean: -4 * parry + 8 * cross, weight: 0.3 - 0.06 * parry + 0.24 * cross, twist: -6 + 8 * parry + 24 * cross,
+    armL: L, armR: R });
+  setR(P, 'neck', 8 * DEG, 0, 0); setR(P, 'head', 8 * DEG, -4 * DEG, 6 * DEG * parry);
+  return P;
+}
+// Pacifist's attack: a two-handed shove to the chest to make room, and straight back off it.
+function atkShovePose(p) {
+  const load = env(p, 0.0, 0.2, 0.36), push = env(p, 0.3, 0.44, 0.84);
+  const arm2 = (side) => armMix(armMix(side > 0 ? [-70, -18, 0.6, -60, 40] : [-68, 22, -0.6, -62, 40],
+    side > 0 ? [-60, -24, 0.4, -120, 40] : [-60, 24, -0.4, -120, 40], load), side > 0 ? [-88, -14, 0.2, -10, 60] : [-88, 14, -0.2, -10, 60], push);
+  return guard(0.4, { lean: -4 * load + 16 * push, weight: 0.24 - 0.04 * load + 0.4 * push, sink: 0.06 + 0.04 * load, twist: 12 * (1 - push),
+    armL: arm2(1), armR: arm2(-1) });
+}
+// A heavy hit (a critical): knocked half round, the knees giving, a stagger back off the front foot, and back up.
+function hitHardPose(p) {
+  const k = env(p, 0.0, 0.12, 0.92), knee = env(p, 0.08, 0.3, 0.8);
+  const P = guard(0.45, { sink: 0.07 + 0.12 * knee, lean: -26 * k + 14 * knee, twist: 30 * k, weight: 0.42 - 0.32 * k,
+    armL: armMix(GUARD_ARM.L, [-10, -30, 0.9, -40, 10], k), armR: armMix(GUARD_ARM.R, [-14, 40, -1.0, -50, 10], k) });
+  setR(P, 'spine', -8 * DEG * k, 10 * DEG * k, 10 * DEG * k);
+  setR(P, 'neck', -18 * DEG * k, 16 * DEG * k, 0); setR(P, 'head', -24 * DEG * k, 22 * DEG * k, 16 * DEG * k);
+  return P;
+}
+
+// ── Scavenging (plugins/scavenging, roomstage's `clip`). ──
+// Down on the right knee (plant): the left foot flat out in front with its knee up, the right knee on the ground under
+// the hips with the toes tucked behind, the hips leaning `lean` (radians) forward of the knee.
+function kneelOne(P, lean, o = {}) {
+  const A = Math.hypot(...BONES[B.shinL][2]), Bn = Math.hypot(...BONES[B.footL][2]);
+  const [ay, dz] = ankleAt(TUCK), back = Math.sqrt(Math.max(0, Bn * Bn - (ay - KNEE_UP) ** 2));
+  return plant(P, { L: { x: 0.17, z: 0.4, turn: 16 }, R: { x: -0.1, z: -back - dz, turn: 4, heel: TUCK, lift: 0.013 } },   // (the tucked toes bend 13 mm under the pad: lifted onto the floor)
+    { shift: 0, weight: 0.45, dx: o.dx || 0, dz: A * Math.sin(lean), y: KNEE_UP + A * Math.cos(lean) - REST[B.thighL][1] });
+}
+// Going through the rubble by hand: down on one knee, the left forearm braced across the raised knee, the right hand
+// down in the debris turning things over and tossing them aside, the head down over it, and a glance up now and then.
+function scavengePose(p) {
+  const P = stance(p, false), dig = Math.sin(3 * TAU * p), flick = bump(p, 0.3, 0.04) + bump(p, 0.62, 0.04), look = bump(p, 0.82, 0.05);
+  setR(P, 'pelvis', 0, -8 * DEG, 3 * DEG);
+  kneelOne(P, (6 + 3 * dig) * DEG, { dx: -0.02 });
+  setR(P, 'spine', (34 - 8 * look) * DEG, -10 * DEG, -4 * DEG); setR(P, 'chest', (16 - 6 * look) * DEG, -6 * DEG + 4 * DEG * dig, 0);
+  // braced on the knee: the forearm across it, the hand hanging off the far side
+  arm(P, 'L', -50, -24, 0.1, -40, -14);
+  // in the debris, out to the right: a scrape, a lift, a flick aside
+  arm(P, 'R', -62 - 8 * dig - 15 * flick, 12 + 18 * dig, -0.05 - 0.25 * flick, -10 - 14 * dig, -24 + 30 * flick);
+  setR(P, 'neck', (14 - 16 * look) * DEG, -6 * DEG, 0); setR(P, 'head', (22 - 30 * look) * DEG, (-10 + 22 * look) * DEG, 4 * DEG);
+  return P;
+}
+// Digging with a shovel, a spit a cycle: the blade set in, the right foot up on it and pressed down, the handle levered
+// back, the spit lifted, and swung round and tossed off to the left. The left fist is on the top of the handle and the
+// right further down; gl/room-held.js draws the shovel through both.
+function digPose(p) {
+  const P = stance(p, false);
+  const set = smooth(0, 0.12, p) * (1 - smooth(0.8, 0.95, p)), foot = smooth(0.16, 0.24, p) * (1 - smooth(0.34, 0.4, p));
+  // the foot comes up off the ground before it goes forward, and goes back before it comes down (a foot that moved on the floor slid)
+  const up = smooth(0.12, 0.17, p) * (1 - smooth(0.39, 0.44, p));
+  const lever = smooth(0.36, 0.5, p) * (1 - smooth(0.54, 0.62, p)), lift = smooth(0.54, 0.66, p) * (1 - smooth(0.84, 0.96, p));
+  const toss = smooth(0.66, 0.76, p) * (1 - smooth(0.82, 0.94, p)), swing = Math.max(lift, toss);
+  setR(P, 'pelvis', 0, (-6 + 14 * swing) * DEG, 0);
+  // the left foot ahead and out; the right comes up onto the blade's tread in front, then back to where it stood
+  plant(P, { L: { x: 0.2, z: 0.14, turn: 20 }, R: { x: -0.12, z: mixN(-0.12, 0.26, foot), turn: 8, lift: 0.03 * up + 0.09 * foot, heel: 6 * foot } },
+    { weight: 0.45 + 0.5 * foot - 0.15 * toss, sink: 0.04 + 0.05 * lever + 0.12 * lift, dz: -0.04 * lever + 0.04 * swing });
+  setR(P, 'spine', (8 + 10 * set - 10 * lever + 22 * lift) * DEG, (6 + 24 * toss) * DEG, 0);
+  setR(P, 'chest', (4 + 6 * set - 4 * lever + 8 * lift) * DEG, (4 + 20 * toss) * DEG, 0);
+  // the top hand: forward over the blade, pulled back in to the hip on the lever, then up and across for the throw
+  let lf = -22 - 6 * set, ltw = -62, lab = 0.17, lel = -80;
+  lf = mixN(lf, 12, lever); lel = mixN(lel, -95, lever);
+  lf = mixN(lf, -5, lift); lel = mixN(lel, -45, lift);
+  lf = mixN(lf, 0, toss); ltw = mixN(ltw, -50, toss); lab = mixN(lab, 0.12, toss); lel = mixN(lel, -30, toss);
+  arm(P, 'L', lf, ltw, lab, lel, -10);
+  // the bottom hand: down the shaft, pushing on the set, low under the load on the lift, and out with the toss
+  let rf = -30 - 6 * set, rtw = 34, rab = 0.06, rel = -8;
+  rf = mixN(rf, -38, lever);
+  rf = mixN(rf, -55, lift); rel = mixN(rel, -15, lift);
+  rf = mixN(rf, -82, toss); rtw = mixN(rtw, 50, toss); rab = mixN(rab, 0, toss); rel = mixN(rel, -10, toss);
+  arm(P, 'R', rf, rtw, rab, rel, -14);
+  setR(P, 'neck', (10 + 8 * set) * DEG, 0, 0); setR(P, 'head', (18 + 6 * foot - 8 * toss) * DEG, 14 * toss * DEG, 0);
+  return P;
 }
 
 // Frames per clip and seconds per cycle. The walk's cycle time is only its nominal pace: in the game
@@ -4091,6 +4410,35 @@ const CLIPS = [
   { name: 'guardKnife', frames: 24, dur: 1.8, fn: guardKnifePose },
   { name: 'guardSword', frames: 20, dur: 2.2, fn: guardSwordPose },
   { name: 'guardClub', frames: 20, dur: 2.0, fn: guardClubPose },
+  // the stances, each its own guard and attack (berserk, pacifist; aggressive's combo, cautious's counter), and a heavy hit
+  { name: 'threatBerserk', frames: 24, dur: 1.2, fn: threatBerserkPose },
+  { name: 'threatPacifist', frames: 16, dur: 3.4, fn: threatPacifistPose },
+  { name: 'atkHaymaker', frames: 24, dur: 1.15, fn: atkHaymakerPose },
+  { name: 'atkCombo', frames: 28, dur: 1.2, fn: atkComboPose },
+  { name: 'atkCounter', frames: 20, dur: 0.95, fn: atkCounterPose },
+  { name: 'atkShove', frames: 20, dur: 1.0, fn: atkShovePose },
+  { name: 'hitHard', frames: 16, dur: 0.85, fn: hitHardPose },
+  // the weapon attacks (fight-clips.js picks them by weapon and stance)
+  { name: 'atkBatSwing', frames: 24, dur: 1.15, fn: atkBatSwingPose },
+  { name: 'atkBatPoke', frames: 16, dur: 0.8, fn: atkBatPokePose },
+  { name: 'atkStab', frames: 16, dur: 0.7, fn: atkStabPose },
+  { name: 'atkSlash', frames: 20, dur: 0.85, fn: atkSlashPose },
+  { name: 'atkStabOver', frames: 28, dur: 1.2, fn: atkStabOverPose },
+  { name: 'atkCut', frames: 20, dur: 1.0, fn: atkCutPose },
+  { name: 'atkThrust', frames: 16, dur: 0.85, fn: atkThrustPose },
+  { name: 'atkCleave', frames: 24, dur: 1.25, fn: atkCleavePose },
+  { name: 'atkShoot', frames: 16, dur: 0.6, fn: atkShootPose },
+  { name: 'atkShootRapid', frames: 24, dur: 0.9, fn: atkShootRapidPose },
+  { name: 'atkShootAimed', frames: 20, dur: 1.3, fn: atkShootAimedPose },
+  { name: 'atkPistolWhip', frames: 20, dur: 0.95, fn: atkPistolWhipPose },
+  { name: 'atkRifleShot', frames: 16, dur: 0.7, fn: atkRifleShotPose },
+  { name: 'atkRifleBurst', frames: 24, dur: 0.9, fn: atkRifleBurstPose },
+  { name: 'atkButtStroke', frames: 20, dur: 1.0, fn: atkButtStrokePose },
+  // and every weapon guard in each stance (guardClubBerserk ... guardRiflePacifist)
+  ...WEAPON_STANCE_CLIPS,
+  // scavenging (plugins/scavenging): by hand on one knee, and with a shovel
+  { name: 'scavenge', frames: 24, dur: 6.0, fn: scavengePose },
+  { name: 'dig', frames: 32, dur: 2.8, fn: digPose },
 ];
 export const ACTOR_CLIPS = CLIPS.map(({ name, frames, dur }) => ({ name, frames, dur }));
 // The clips that walk, whose phase is the distance walked over actorStrideM(name) rather than the clock.
@@ -4201,9 +4549,12 @@ const ROOM_CLIPS = [
   { name: 'reachTake', dur: 6, fn: reachTakePose, once: true }, { name: 'holdOut', dur: 1, fn: holdOutPose, once: true },
   { name: 'sprayShake', dur: 1.6, fn: sprayShakePose },
   { name: 'liftLid', dur: 2.4, fn: liftLidPose, once: true }, { name: 'climbDown', dur: 1.3, fn: climbDownPose },
+  { name: 'sitFloor', dur: 4, fn: sitFloorPose, once: true },
   { name: 'spray', dur: 2.4, fn: sprayPose },
   { name: 'spread', dur: 3.5, fn: spreadPose, face: (p) => ({ open: 0.25 * held(p, 0.12, 0.72) }) }, { name: 'sitSpread', dur: 3.5, fn: sitOf(spreadPose) },
   { name: 'slam', dur: 2.6, fn: slamPose, once: true }, { name: 'sitSlam', dur: 2.6, fn: sitOf(slamPose, 14), once: true },
+  // eyes screwed up and teeth set while it's coming up and going on, the breath let out after
+  { name: 'shelveCrate', dur: 7, fn: shelveCratePose, once: true, face: (p) => ({ shut: 0.7 * crateStrain(p), open: 0.35 * bump(p, 0.8, 0.04) + 0.15 * crateStrain(p) }) },
   { name: 'holdup', dur: 4, fn: holdupPose }, { name: 'sitHoldup', dur: 4, fn: sitOf(holdupPose) },
   { name: 'flex', dur: 3.5, fn: flexPose, face: (p) => ({ open: 0.15 * held(p, 0.12, 0.76) }) }, { name: 'sitFlex', dur: 3.5, fn: sitOf(flexPose) },
   { name: 'clap', dur: 3, fn: clapPose }, { name: 'sitClap', dur: 3, fn: sitOf(clapPose) },
@@ -4222,6 +4573,9 @@ const ROOM_CLIPS = [
   { name: 'wink', dur: 2, fn: winkPose, face: (p) => ({ shut: winkK(p) }) }, { name: 'sitWink', dur: 2, fn: sitOf(winkPose), face: (p) => ({ shut: winkK(p) }) },
   { name: 'leanIn', dur: 4, fn: leanInPose },
   { name: 'stumble', dur: 2.8, fn: stumblePose, once: true, face: (p) => ({ open: 0.3 * held(p, 0.05, 0.5), round: 0.5 }) },
+  { name: 'retch', dur: 4.2, fn: retchPose, once: true, face: (p) => ({ open: 0.6 * retchHeave(p), shut: 0.6 * retchK(p) }) },
+  { name: 'sitRetch', dur: 4.2, fn: sitOf(retchPose, 20), once: true, face: (p) => ({ open: 0.6 * retchHeave(p), shut: 0.6 * retchK(p) }) },
+  { name: 'sway', dur: 3.6, fn: drunkSwayPose, face: () => ({ shut: 0.35 }) }, { name: 'sitSway', dur: 3.6, fn: sitOf(drunkSwayPose), face: () => ({ shut: 0.35 }) },
   { name: 'toss', dur: 2.4, fn: tossPose, once: true }, { name: 'sitToss', dur: 2.4, fn: sitOf(tossPose), once: true },
   // at a card table
   { name: 'knock', dur: 7, fn: knockPose },
@@ -4317,10 +4671,11 @@ export const ACTOR_ACTS = {
   time: { stand: 'idleWatch' }, wave: { stand: 'wave' }, nod: { stand: 'listen', sit: 'sitClasp' }, wait: { stand: 'wait', sit: 'sitClasp' },
   doze: { sit: 'sitDoze', lie: 'sleepSide' },
   point: { stand: 'point', sit: 'sitPoint' }, spread: { stand: 'spread', sit: 'sitSpread' }, slam: { stand: 'slam', sit: 'sitSlam' },
-  holdup: { stand: 'holdup', sit: 'sitHoldup' }, flex: { stand: 'flex', sit: 'sitFlex' }, clap: { stand: 'clap', sit: 'sitClap' },
+  holdup: { stand: 'holdup', sit: 'sitHoldup' }, shelve: { stand: 'shelveCrate' }, flex: { stand: 'flex', sit: 'sitFlex' }, clap: { stand: 'clap', sit: 'sitClap' },
   reach: { stand: 'reach', sit: 'sitReach' }, grab: { stand: 'reach', sit: 'sitReach' }, stare: { stand: 'stare', sit: 'sitStare', lie: 'lieBack' },
   lens: { stand: 'stare', sit: 'sitStare' }, wink: { stand: 'wink', sit: 'sitWink' }, leanin: { stand: 'leanIn', sit: 'sitLean' },
-  stumble: { stand: 'stumble' }, toss: { stand: 'toss', sit: 'sitToss' }, adjust: { stand: 'adjust', sit: 'sitAdjust' },
+  stumble: { stand: 'stumble' }, retch: { stand: 'retch', sit: 'sitRetch' }, sway: { stand: 'sway', sit: 'sitSway' },
+  punch: { stand: 'atkSwing' }, reel: { stand: 'hit' }, squareup: { stand: 'threat' }, toss: { stand: 'toss', sit: 'sitToss' }, adjust: { stand: 'adjust', sit: 'sitAdjust' },
   slouch: { stand: 'counter', sit: 'sitBar' }, barsmoke: { stand: 'smoke', sit: 'sitBarSmoke' }, brace: { stand: 'guard' }, enter: { stand: 'idleLook', sit: 'sitRest' },
   ...MOOD_ACTS,
 };
@@ -4428,24 +4783,48 @@ function rootOf(fn, a, S, fly = false) {
 // A gait walked another way than ahead (clip.dirFn, actor-gait.js): its root solved in eight headings, each the first
 // time it's asked for (a few milliseconds), and a heading between two mixed from them.
 const DIR_BINS = 8, DIR_STEP = (2 * Math.PI) / DIR_BINS;
-function dirRoot(clip, a) {
+// (and for a stride scaled by `sk`, STRIDE_K: solved at scales STRIDE_STEP apart and mixed between, as the ways are)
+function dirRoot(clip, a, sk = 1) {
   solveRoot(clip);
   const x = ((a / DIR_STEP) % DIR_BINS + DIR_BINS) % DIR_BINS, i = Math.floor(x) % DIR_BINS, j = (i + 1) % DIR_BINS, t = x - Math.floor(x);
+  const sx = (sk - STRIDE_K[0]) / STRIDE_STEP, si = Math.max(0, Math.min(STRIDE_BINS - 1, Math.floor(sx))), sj = Math.min(STRIDE_BINS - 1, si + 1), u = Math.max(0, Math.min(1, sx - si));
   const bins = clip.dirs || (clip.dirs = []);
-  const bin = (k) => bins[k] || (bins[k] = k === 0 ? { stride: clip.stride, surge: clip.surge } : rootOf((p) => clip.dirFn(p, k * DIR_STEP), k * DIR_STEP, 128, !!clip.fly));
-  const A = bin(i), Bb = t > 1e-4 ? bin(j) : A;
+  const s1 = (q) => Math.abs(STRIDE_K[0] + q * STRIDE_STEP - 1) < 1e-6;
+  const bin = (k, q) => {
+    const key = k * STRIDE_BINS + q;
+    if (bins[key]) return bins[key];
+    const kq = STRIDE_K[0] + q * STRIDE_STEP;
+    return (bins[key] = k === 0 && s1(q) ? { stride: clip.stride, surge: clip.surge } : rootOf((p) => clip.dirFn(p, k * DIR_STEP, s1(q) ? 1 : kq), k * DIR_STEP, 128, !!clip.fly));
+  };
+  const at = (k) => { const A = bin(k, si), Bq = u > 1e-4 ? bin(k, sj) : A; return { stride: A.stride + (Bq.stride - A.stride) * u, surge: (p) => A.surge(p) + (Bq.surge(p) - A.surge(p)) * u }; };
+  const A = at(i), Bb = t > 1e-4 ? at(j) : A;
   return { stride: A.stride + (Bb.stride - A.stride) * t, surge: (p) => A.surge(p) + (Bb.surge(p) - A.surge(p)) * t };
 }
+// The stride scales a gait is solved at: 0.7 to 1 in steps of 0.05. Shorter only: longer, the legs over-reach. strideK clamps one to the range,
+// and gives 1 for anything within a whisker of it (or no number), so an ordinary walk is the clip as authored.
+export const STRIDE_K = [0.7, 1];
+const STRIDE_STEP = 0.05, STRIDE_BINS = Math.round((STRIDE_K[1] - STRIDE_K[0]) / STRIDE_STEP) + 1;
+const strideK = (s) => (Number.isFinite(s) && Math.abs(s - 1) > 0.005 ? Math.max(STRIDE_K[0], Math.min(STRIDE_K[1], s)) : 1);
 const offAhead = (dir) => Number.isFinite(dir) && Math.abs(Math.atan2(Math.sin(dir), Math.cos(dir))) > 0.01;
 // Metres covered by one walk cycle (two steps). A walker's phase is distance / stride.
 // `name` is any walk clip: the street's `walk` or one of ROOM's gaits.
 // `dir` is the way they're going against the way they face (actor-gait.js gaitDir); a walk with no way of its own
 // (the street's baked `walk`) takes the gaits' share of a step for it, as near as matters for its phase.
-export function actorStrideM(name = 'walk', dir = 0) {
+// `sk` is a stride scale (actor-gait.js), for a ROOM gait; the street's `walk` has one stride.
+export function actorStrideM(name = 'walk', dir = 0, sk = 1) {
   const c = CLIPS.find((x) => x.name === name && x.walk) || ROOM_CLIPS.find((x) => x.name === name && x.walk) || CLIPS[0];
   solveRoot(c);
-  if (!offAhead(dir)) return c.stride;
-  return c.dirFn ? dirRoot(c, dir).stride : c.stride * gaitDir(dir).k;
+  const k = c.dirFn && !c.fixedStride ? strideK(sk) : 1;
+  if (!offAhead(dir) && k === 1) return c.stride;
+  return c.dirFn ? dirRoot(c, offAhead(dir) ? dir : 0, k).stride : c.stride * gaitDir(dir).k;
+}
+// The speed a walk clip goes at as authored, metres a second: its stride over its cycle. A walker going slower takes
+// shorter steps, faster longer (gl/room-people.js, STRIDE_K).
+export function actorWalkSpeed(name) {
+  const c = ROOM_CLIPS.find((x) => x.name === name && x.walk) || CLIPS.find((x) => x.name === name && x.walk);
+  if (!c || c.fixedStride) return 0;
+  solveRoot(c);
+  return c.stride / (c.dur || 1);
 }
 
 // ── Half floats: the pose textures cost 8 bytes a texel instead of 16. ─────────────────────────────
@@ -4500,7 +4879,7 @@ const silCount = () => (ACTOR_BAKE.hd ? ACTOR_SILHOUETTES.length : 1);
 function bakeBegin(lod = 0, head = true, sil = 0, ground = null) {
   for (const c of CLIPS) if (c.walk) solveRoot(c);
   const M = buildBody(lod, head, sil);
-  const nv = M.p.length / 3, rows = Math.ceil(nv / 1024), W = Math.ceil(nv / rows);
+  const nv = M.p.length / 3, rows = Math.ceil(nv / 2048), W = Math.ceil(nv / rows);   // one row a frame while it fits WebGL2's 2048, so the clips get the height
   const frames = CLIPS.reduce((x, c) => x + clipFrames(c, lod), 0), H = frames * rows;
   // The old head's points on the head bone alone, to measure `top` with when the head isn't baked.
   let crown = null;
@@ -4727,21 +5106,24 @@ export function actorSkinAt(name, phase, opt = null) {
   const clip = clipNamed(name);
   if (clip.walk) solveRoot(clip);
   const ph = phaseIn(clip, phase), dir = opt && clip.dirFn && offAhead(opt.dir) ? opt.dir : 0;
-  const pose = dir ? clip.dirFn(ph, dir) : clip.fn(ph);
+  // `stride`: the step scaled for their speed (actor-gait.js pose `sk`; a ROOM gait only)
+  const sk = opt && clip.dirFn && !clip.fixedStride ? strideK(opt.stride) : 1;
+  const pose = dir || sk !== 1 ? clip.dirFn(ph, dir, sk) : clip.fn(ph);
   toonOver(pose, clip, ph, opt?.toon);
-  if (dir) { const sg = dirRoot(clip, dir).surge(ph); pose.root[0] += sg * Math.sin(dir); pose.root[2] += sg * Math.cos(dir); }
+  if (dir || sk !== 1) { const sg = dirRoot(clip, dir, sk).surge(ph); pose.root[0] += sg * Math.sin(dir); pose.root[2] += sg * Math.cos(dir); }
   else if (clip.surge) pose.root[2] += clip.surge(ph);
   const tw = opt && Number.isFinite(opt.twist) ? Math.max(-1.6, Math.min(1.6, opt.twist)) : 0;
   if (Math.abs(tw) > 1e-4) for (const [b, k] of TWIST) setR(pose, b, 0, tw * k, 0);
   atPole(pose, opt, touchOf(clip, ph));
   armsOver(pose, opt?.arms);
+  opt?.post?.(pose);   // (the last word on the pose before it's skinned: gl/room-people.js's inertialization)
   return skinMats(fk(pose));
 }
 
 // Several clips at once, each by its weight ([[name, phase, weight], …]), mixed on the pose as actorSkinMix
 // mixes two: what a fan in the stands is doing, sat, getting up and cheering at once as gl/crowd.js FAN_GLSL
 // mixes his baked frames. None may be the walk.
-export function actorSkinBlend(list) {
+export function actorSkinBlend(list, opt = null) {
   const P = newPose();
   let sum = 0;
   for (const [name, ph, w] of list) {
@@ -4754,6 +5136,7 @@ export function actorSkinBlend(list) {
   if (!(sum > 0)) return actorSkinAt('idle', 0);
   for (let i = 0; i < P.r.length; i++) P.r[i] /= sum;
   for (let i = 0; i < 3; i++) P.root[i] /= sum;
+  opt?.post?.(P);
   return skinMats(fk(P));
 }
 
@@ -4804,6 +5187,7 @@ export function actorSkinMix(a, pa, b, pb, k, opt = null) {
   mixHips(P, A, Bp, k);
   if (opt && opt.pole) { const ca = clipNamed(a), cb = clipNamed(b); atPole(P, opt, touchMix(touchOf(ca, phaseIn(ca, pa)), touchOf(cb, phaseIn(cb, pb)), k)); }
   armsOver(P, opt?.arms);
+  opt?.post?.(P);
   return skinMats(fk(P));
 }
 // What a clip does to the face at `phase`: { open, round, shut }, or null if nothing.

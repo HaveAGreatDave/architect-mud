@@ -1,9 +1,9 @@
 {
-  "a": "zone_sdeck_pad",
+  "a": "zone_dealer_marrow_pad",
   "b": "zone_dealer_marrow_lift",
   "blocked": false,
-  "dir": "west",
-  "id": "conn_sdeck_pad_west",
+  "dir": "in",
+  "id": "conn_dealer_marrow_pad_in",
   "lockable": false,
   "one_way": true
 }

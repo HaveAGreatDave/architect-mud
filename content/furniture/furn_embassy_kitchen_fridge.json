@@ -1,0 +1,27 @@
+{
+  "description": "Scratched white enamel and twin doors, full of lemons, limes, eggs and Lowry's cream for the coffee. A note on it says the top shelf is spoken for.",
+  "flags": {
+    "aliases": "fridge,refrigerator,glacier",
+    "appliance_grade": "consumer",
+    "container": 40000,
+    "interactions": [
+      "lean"
+    ],
+    "item_id": "item_furn_fridge_glacier400",
+    "preserves": "refrigerated",
+    "spot": {
+      "along": 1.4,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_embassy_kitchen_fridge",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "Glacier 400 refrigerator",
+  "object_type": "container",
+  "power_draw_kw": 0.15,
+  "price": 1800,
+  "zone_id": "zone_embassy_kitchen"
+}

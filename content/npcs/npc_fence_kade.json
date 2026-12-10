@@ -173,18 +173,18 @@
       "a faded company polo",
       "grey boxer-briefs"
     ],
-    "personality": "vendor",
     "fence": {
+      "inner_circle_flag": "fence_kade_vouched",
+      "inner_circle_line": "Kade writes something in his book and doesn't show you. \"You're regular now, so here's the favour. Anything with a chip in it, Glitch at Tunstall Buildings. Anything heavy or loud, Sabine Brace, down in the Under. Tell them the Ledger sent you. Don't tell them what I paid.\"",
       "max_value": 200,
       "rate": 0.2,
       "rate_max": 0.32,
-      "trust_flag": "fence_trust_kade",
-      "trust_per_sale": 4,
-      "trust_max": 60,
-      "inner_circle_flag": "fence_kade_vouched",
       "refuse_line": "Kade slides it back under the mesh. \"Too warm for a pawn shop. Bigger fish for bigger fish.\"",
-      "inner_circle_line": "Kade writes something in his book and doesn't show you. \"You're regular now, so here's the favour. Anything with a chip in it, Glitch at Rest Assured. Anything heavy or loud, Sabine Brace, down in the Under. Tell them the Ledger sent you. Don't tell them what I paid.\""
-    }
+      "trust_flag": "fence_trust_kade",
+      "trust_max": 60,
+      "trust_per_sale": 4
+    },
+    "personality": "vendor"
   },
   "home_activities": [],
   "home_zone": "zone_meridian_unit_202",

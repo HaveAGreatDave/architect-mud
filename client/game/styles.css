@@ -858,6 +858,21 @@ body.bigscreen .helm-root,
 body.bigscreen #ck-hud-root { flex: 1 1 auto; min-height: 0; height: auto; }
 body.bigscreen .fsim-view { height: auto; flex: 1 1 auto; min-height: 0; }
 
+/* One rung down from big screen (Esc): header and bottom bar back, sidebar, log and the pane's
+   handle still away, the picture fills what is left (bigscreen.js setStep). */
+body.bigscreen-step #sidebar,
+body.bigscreen-step #output,
+body.bigscreen-step #look-resize-handle { display: none !important; }
+body.bigscreen-step #main { grid-template-columns: 1fr; }
+body.bigscreen-step #output-container { grid-column: 1; border-left: none; border-right: none; }
+body.bigscreen-step #area-pane { max-height: none !important; height: auto !important; flex: 1 1 auto; min-height: 0; }
+body.bigscreen-step #area-content { flex: 1 1 auto; display: flex; min-height: 0; }
+body.bigscreen-step #area-pane.mob-pane-hidden { display: flex !important; }
+body.bigscreen-step .fsim,
+body.bigscreen-step .helm-root,
+body.bigscreen-step #ck-hud-root { flex: 1 1 auto; min-height: 0; height: auto; }
+body.bigscreen-step .fsim-view { height: auto; flex: 1 1 auto; min-height: 0; }
+
 /* ─── THE SIDEBAR SWITCH ────────────────────────────────────────────────────
    The ⊟ / ⛶ ladder above folds the COLUMN — the log and the command box stacked under the pane —
    and has never touched the 240px of status panels beside it, so a seat at fullscreen is still

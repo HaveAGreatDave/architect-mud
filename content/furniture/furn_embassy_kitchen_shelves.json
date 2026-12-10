@@ -1,0 +1,29 @@
+{
+  "description": "Steel shelves of spare glasses, garnish tins, bulk soap jugs and tins of peanuts for the bar. One shelf is all ashtrays.",
+  "flags": {
+    "aliases": "shelves,shelf,glasses,tins,soap,jugs",
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.6,
+        0.45,
+        1.9
+      ],
+      "form": "shelves"
+    },
+    "spot": {
+      "along": 9.2,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_embassy_kitchen_shelves",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "kitchen shelves",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 40,
+  "zone_id": "zone_embassy_kitchen"
+}

@@ -30,14 +30,14 @@
  */
 import { registerDamageObserver } from '../../server/engine/damage-events.js';
 import { registerImpairmentProvider } from '../../server/engine/impairment.js';
-import { AIM_PENALTY, aimHitPenalty } from '../../server/engine/combat.js';
+import { AIM_PENALTY, aimHitPenalty, aimOdds } from '../../server/engine/combat.js';
 import { mutationNumber } from '../../server/engine/mutations.js';
 import { getEquippedWeapon } from '../../server/engine/inventory.js';
 import { registerAction } from '../../server/engine/actions.js';
 import { effectiveSkill, SKILLS } from '../../server/engine/skills.js';
 import { setFlag, setFlagForPlayers } from '../../server/engine/flags.js';
 import { sendToPlayer, teachVerb } from '../../server/engine/messaging.js';
-import { world } from '../../server/engine/world.js';
+import { world, getEnemyInstance } from '../../server/engine/world.js';
 import { on } from '../../server/engine/events.js';
 import { buildImpairment } from './penalties.js';
 // Side-effect import: registers the enemy-side damage observer (§8b). Kept as a
@@ -48,7 +48,7 @@ import './enemy.js';
 // `grants.capability`. Separate from enemy.js because that file is sync-by-contract
 // on the combat hot path, and this is an async gate on the move path.
 import './grab.js';
-import { enemyWoundNote, partLabel } from './enemy.js';
+import { enemyWoundNote, partLabel, partEffect, enemyPartEntries, enemySeverity } from './enemy.js';
 import { enemyCapabilityNote } from './grab.js';
 import {
   PARTS, ALL_PARTS, partsForPlayer, PART_LABELS, SEVERITY_LABELS, SEVERITY_BANDS,
@@ -679,6 +679,27 @@ export const commands = {
     return {
       type: 'info',
       message: `You line up on the <span class="hit-part">${PART_LABELS[part]}</span>. ${note}`,
+    };
+  },
+
+  // The street fight's part picker (client fight-feel.js), not typed by a player: `aimodds <enemy instance id>`
+  // answers, for every part the enemy has, the chance a swing lands there with that aim, from combat.js's own sums
+  // (aimOdds), what wounding it does, and how wounded it already is.
+  aimodds: async (args, raw, player) => {
+    const id = String((args || [])[0] || '');
+    const enemy = getEnemyInstance(id);
+    if (!enemy || enemy.dead || !(enemy.hp > 0)) return { type: 'aim_odds', id, parts: [], aim: player._aimPart || null };
+    const row = await getEquippedWeapon(player).catch(() => null);
+    const skillId = row?.tags?.weapon_skill || 'fists';
+    const skill = await effectiveSkill(player, skillId).catch(() => 0);
+    const stats = { weapon_skill: skillId, min_skill: row?.tags?.min_skill };
+    const O = await aimOdds(player, enemy, stats, skill);
+    const entries = enemyPartEntries(enemy);
+    const pc = (x) => Math.round(x * 100);
+    return {
+      type: 'aim_odds', id, aim: O.aim, auto: pc(O.auto),
+      parts: O.parts.map((q) => ({ part: q.part, label: partLabel(q.part), hit: pc(q.hit), land: pc(q.land), auto: pc(q.autoLand),
+        effect: partEffect(entries.get(q.part), q.part), sev: enemySeverity(enemy, q.part) })),
     };
   },
 

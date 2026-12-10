@@ -35,6 +35,20 @@ import { PARTS, PART_LABELS, HURT, MAIMED, injuryName } from './tables.js';
 // wounded torso would be a number nobody could ever perceive.
 const ARM_HIT = { [HURT]: -2, [MAIMED]: -5 };
 const LEG_FLEE = { [HURT]: -2, [MAIMED]: -6 };
+// 2026-12-09, so a called shot pays off in a street fight (docs/proposals/fight-feel.md): a wounded leg slows its swing
+// (off its footing) and its chase, and a maimed one puts it down for a moment; a blow that wounds the head dazes it and
+// it loses its turn. combat.js reads _injurySwingMs and _dazedUntil; plugins/streetfoes reads _injurySlow.
+const LEG_SWING_MS = { [HURT]: 800, [MAIMED]: 1600 };
+const LEG_SLOW = { [HURT]: 0.65, [MAIMED]: 0.35 };
+const DAZE_MS = { [HURT]: 3500, [MAIMED]: 6000 };   // a head wound: its next swing (or two) is lost
+const DOWN_MS = 3000;                               // a leg maimed: it goes down
+// What wounding a part does, by role, for the part picker (fight-feel.js) to say in a word
+export function partEffect(entry, part) {
+  if (part === 'head') return 'daze';
+  const role = partRole(entry, part);
+  return role === 'attack' ? 'weaken' : role === 'mobility' ? 'cripple' : 'damage';
+}
+export function enemyPartEntries(enemy) { return partEntries(enemy); }
 
 // ── Anatomy is DATA, not the humanoid seven ─────────────────────────────────
 //
@@ -110,6 +124,8 @@ function recompute(enemy) {
 
   enemy._injuryHitMod = hitMod;
   enemy._injuryFleeMod = worstMobility >= HURT ? (LEG_FLEE[Math.min(worstMobility, MAIMED)] || 0) : 0;
+  enemy._injurySwingMs = worstMobility >= HURT ? (LEG_SWING_MS[Math.min(worstMobility, MAIMED)] || 0) : 0;
+  enemy._injurySlow = worstMobility >= HURT ? (LEG_SLOW[Math.min(worstMobility, MAIMED)] || 1) : 1;
   recomputeGrants(enemy, entries, map);
 }
 
@@ -241,6 +257,17 @@ function onEnemyDamage(enemy, { part, damage, baseDamage, type, critical, forceS
   enemy._injuries.set(part, { sev: next, type: type || 'kinetic' });
   recompute(enemy);
 
+  // the blow's effect on the fight, now: a wounded head dazes it, a maimed leg puts it down
+  const role = partRole(entries.get(part), part);
+  let effect = '';
+  if (part === 'head' && next >= HURT) {
+    enemy._dazedUntil = Math.max(enemy._dazedUntil || 0, Date.now() + (DAZE_MS[Math.min(next, MAIMED)] || 0));
+    effect = ' It reels, dazed.';
+  } else if (role === 'mobility' && next >= MAIMED) {
+    enemy._dazedUntil = Math.max(enemy._dazedUntil || 0, Date.now() + DOWN_MS);
+    effect = ' It goes down.';
+  } else if (role === 'mobility' && next >= HURT) effect = ' It limps.';
+
   // Tell the attacker they just did something durable. Without this the tactical
   // half of the system is invisible: you can cripple a mob's leg and nothing
   // anywhere says so until you examine it, so nobody would ever learn that
@@ -250,7 +277,7 @@ function onEnemyDamage(enemy, { part, damage, baseDamage, type, critical, forceS
     const name = injuryName(type || 'kinetic', next, part);
     sendToPlayer(attacker.id, {
       type: 'output',
-      message: `<span class="ambient">Its ${label} is ${name}.</span>`,
+      message: `<span class="ambient">Its ${label} is ${name}.${effect}</span>`,
     });
   }
 }

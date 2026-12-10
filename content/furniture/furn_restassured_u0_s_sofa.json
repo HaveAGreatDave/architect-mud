@@ -1,0 +1,14 @@
+{
+  "description": "",
+  "flags": {
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "item_id": "item_furn_busted_sofa"
+  },
+  "id": "furn_restassured_u0_s_sofa",
+  "name": "busted sofa",
+  "object_type": "furniture",
+  "zone_id": "zone_restassured_u0_s"
+}

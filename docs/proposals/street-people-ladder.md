@@ -1,6 +1,6 @@
 # Street people: one look, four levels
 
-**Status: steps 1 to 3 built (one look on the wire, the crowd dressed from it, the close-up level in GLASS), the same close-up level in the stands at the park and the rink, smokers, and the crowd's own body of each outfit; steps 4 to 6 are design.** It answers the "street's own close-ups" question in [hd-figure.md](hd-figure.md#open-questions) and replaces the token rule in [street-figure-heads.md](street-figure-heads.md#what-doesnt-change).
+**Status: steps 1 to 3 built (one look on the wire, the crowd dressed from it, the close-up level in GLASS), the same close-up level in the stands at the park and the rink, smokers, the crowd's own body of each outfit, each person's sculpted head and own face on the crowd; steps 4 to 6 are design.** It answers the "street's own close-ups" question in [hd-figure.md](hd-figure.md#open-questions) and replaces the token rule in [street-figure-heads.md](street-figure-heads.md#what-doesnt-change).
 
 ## Why
 
@@ -49,6 +49,25 @@ Asked for on 2026-11-23: the crowd's body as a level of detail of each person's 
 `OUTFIT_BODY.on = 0` from the console goes back to the silhouettes, and `OUTFIT_BODY.hats = 0` leaves hats off. `actorOutfitStats()` says how many are built and waiting.
 
 Not carried: the occasion and weather changes a room adds (`figure_work`, `figure_cold` and `wear`). On the street a person wears their own look.
+
+## Sculpted crowd heads (built)
+
+Asked for on 2026-12-09: the crowd's head closer to the close-up figure's, the face most of all, at no more triangles. The crowd drew everybody's head from one mesh, the plain `real` head ([actor-head.js](../../client/game/js/panels/actor-head.js) `headMesh(lv)`), and the close-up figure draws the person's own (`SCULPT_HEADS` at their weight, `weightedFace`), so the jaw, chin and brow changed as somebody walked up.
+
+- **Morphs, not meshes.** Every sculpt has the plain head's vertices and triangles at each level, so [head-morph.js](../../client/game/js/panels/head-morph.js) stores how far each vertex and its normal move for each of the 15 heads at weights 0, 0.5 and 1 and with none, one texel a vertex (`headMorphTable`). gl/actors.js's head shader adds them by `gl_VertexID` off `iHead` (the head and the weight), blending the two weights either side as `weightedFace` blends its numbers. Between the held weights it lands within about a millimetre of the sculpted head.
+- **What stays the plain head's.** The neck (the sculpted neck is thicker, and the crowd's collars are cut for the plain one) and the crown, which no sculpt moves, so the hair shells still fit. A MORPHEX face tune isn't carried. The painted face is still the atlas's layout.
+- **Built between frames.** The finest level's table is about 250 ms whole, so each level's is built a head a step on `setTimeout` the first time it's drawn, and until then that level draws the plain head (`__headMorph.built`). The tables are 1.8 MB, 0.7 MB and 0.24 MB of texture.
+- `streetLook` hands over `head` (-1 for the plain head) and `weight`. `__headMorph.on = false` from the console draws the plain head again.
+- [scripts/shapes/actor-head.mjs](../../scripts/shapes/actor-head.mjs) fails a sculpt whose vertices don't match the plain head's, a morph that misses its head at a held weight, and a neck or crown point that moves.
+
+## Own faces (built)
+
+Asked for on 2026-12-09 with the sculpted heads: the crowd's face closer to the close-up figure's. The close-up figure draws the atlas's layout too, and paints the person's own brows, mouth, facial hair and smile over it in its shader; the crowd had only the layout.
+
+- **Painted for each person.** [face-masks.js](../../client/game/js/panels/face-masks.js) (moved from tools/modelshop, which re-exports it) takes `own` on a layout: brow weight, mouth width, stubble, the facial hair's shapes (`beardA`/`beardB`, the close-up's own distances), a smile and the soft face's taller, tilted eye. Without `own` it paints the atlas byte for byte. `streetLook` hands over `face.own` and `face.ownKey` for a sculpted look, rounded so near-identical faces share a cell.
+- **Drawn faces.** Seven faces drawn by hand (tools/modelshop/face-art/drawn-faces.png: a full beard, a moustache, a goatee, a trimmed full beard, heavy stubble and two women's faces) are fitted to the head's eyes and mouth and split into the atlas's four masks by [scripts/shapes/face-art.mjs](../../scripts/shapes/face-art.mjs) `--write`, into `client/game/assets/face-art.png`. The drawing sat about 10 px low and 3 to 5% long from eyes to mouth. `faceArtFor` in [face-art.js](../../client/game/js/panels/face-art.js) gives a person the drawing that matches their own facial hair or soft face; anyone else is painted. The shared atlas takes them too (`faceArtForLayout`): 19 of the 32 layouts, every full beard, stubble and face with makeup, are drawings in both the plain and the inked atlas, since a drawing carries its own ink; the 13 clean-shaven faces are still painted. `npm run actors:faces` re-bakes the atlases from face-art.png, so run face-art.mjs `--write` first. Re-run the bake after editing the drawing; without `--write` it's a gate.
+- **Off the page.** [face-worker.js](../../client/game/js/panels/face-worker.js) paints a face (50 to 190 ms) or cuts a drawn one, two at a time, and hands back a half-size cell. The cells are kept for every layer (160), and gl/actors.js keeps the ones it's drawing in a 1024 x 1280 texture of 64 slots by last use, up to four uploaded a frame. Only heads at L0 and L1 take one; anybody still waiting has the layout. Off on phones (`HALF_ATLAS`). `__ownFaces` on the console: `on`, `painted`, `failed`.
+- [scripts/shapes/actor-faces.mjs](../../scripts/shapes/actor-faces.mjs) checks that a moustache puts hair on the lip and not the chin, a soft eye still holds the iris, and a face paints the same twice.
 
 ## The close-up level in GLASS (built)
 

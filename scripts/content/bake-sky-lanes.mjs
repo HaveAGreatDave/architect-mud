@@ -12,7 +12,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIR = join(ROOT, 'content', 'sky_lanes');
 const OUT = join(ROOT, 'client', 'shared', 'sky-lanes.js');
 const BANDS = new Set(['low', 'cruise', 'high']);
-const CLASSES = new Set(['merlin', 'wraith', 'wolverine', 'hornet', 'prop', 'heli', 'ultralight']);
+// Only hover cars and hover bikes fly the lanes: no aircraft over the city.
+const CLASSES = new Set(['merlin', 'wraith', 'wolverine', 'hornet', 'hedgehog']);
 
 const errors = [];
 const lanes = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort().map((f) => {
@@ -25,8 +26,7 @@ const lanes = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort().map((f)
   if (!Number.isInteger(l.slots) || l.slots < 1) bad('slots must be a whole number, 1 or more');
   if (!(l.period_s > 0)) bad('period_s must be above 0');
   for (const k of Object.keys(l.classes || {})) if (!CLASSES.has(k)) bad(`unknown class ${k}`);
-  // Only hover cars and helicopters come down on a city pad.
-  if (l.ends?.includes('pad')) for (const k of Object.keys(l.classes || {})) if (k === 'prop' || k === 'ultralight') bad(`${k} can't land on a pad`);
+
   const { note, name, ...keep } = l;
   return { ...keep, name };
 });

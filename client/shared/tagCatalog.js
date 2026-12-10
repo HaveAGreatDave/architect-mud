@@ -420,6 +420,8 @@
       help: 'On a fishing rod: how far it casts from a boat, in metres (plugins/fishing/boat.js). A rod without it reaches 25 m. Skill tightens the scatter, not the reach.' },
     sink_mps: { label: 'Sink Rate (m/s)', shape: 'number', scope: 'class', group: 'Gear',
       help: 'On a lure carried while boat fishing: how fast it sinks after the cast, in metres a second. A heavier lure gets down to the floor fish sooner. Without one the line sinks at 0.6 m/s.' },
+    digging_tool: { label: 'Digging Tool', shape: 'flag', scope: 'class', group: 'Gear',
+      help: 'Marks this item as a shovel or spade. Carrying one (in hand, not in a container) is the tool gate for DIG at a zone with a shovel scavenging layer (zones.flags.scavenging_layers).' },
     mining_tool: { label: 'Mining Tool', shape: 'flag', scope: 'class', group: 'Gear',
       help: 'Marks this item as a mining tool (pick, drill, breaker bar). Carrying one (in hand, not in a container) is the tool gate for MINE at a zone with an ore deposit. Pair with the Unique tag so each tool keeps its own condition.' },
 
@@ -860,6 +862,8 @@
 
     scavenging_table_id: { label: 'Scavenging Table', shape: 'ref', refTable: 'scavenging_tables', scope: 'zone', group: 'Zone: Systems',
       help: 'Loot table id for SCAVENGE here.' },
+    scavenging_layers: { label: 'Dig Layers', shape: 'list', scope: 'zone', group: 'Zone: Systems',
+      help: 'The ground under the Scavenging Table, top down: [{ table_id, tool }], each a scavenging table worked with DIG and a carried tool (`shovel` = an item tagged digging_tool). Each layer keeps its own stock. See docs/systems-scavenging.md.' },
     fishing_table_id: { label: 'Fishing Table', shape: 'ref', refTable: 'scavenging_tables', scope: 'zone', group: 'Zone: Systems',
       help: 'Scavenging-table id used for FISH here.' },
     mining_table_id: { label: 'Mining Table', shape: 'ref', refTable: 'scavenging_tables', scope: 'zone', group: 'Zone: Systems',

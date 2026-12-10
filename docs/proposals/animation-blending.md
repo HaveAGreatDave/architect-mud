@@ -1,0 +1,150 @@
+# Animation blending: inertialized switches, a layer stack, follow-through and stride warping
+
+**Status: steps 1 to 4 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only).**
+
+The goal is movement that blends without seams and reads as a person (or a cat) with weight and a mood, without authoring more clips. Every step below works on the clips we already have, and every future clip inherits it.
+
+## Where we are
+
+- **Clips are procedural pose functions of a phase.** People: `actor3d.js`, `actor-moods.js`, `actor-moments.js`, `actor-gait.js`. They're evaluated on the CPU by `actorSkinAt`, `actorSkinBlend` and `actorSkinMix` (actor3d.js:4779-4852).
+- **People switch clips with a crossfade.**
+  - `gl/room-people.js` keeps a `fades` Map. A switch lasts `CLIP_FADE = 0.4` s, or 0.95 s for clips matching `SLOW_FADE`.
+  - The weight is a smoothstep, and the two clips are mixed by `actorSkinMix`.
+  - `motion-style.js` can keep the old clip running at its last phase velocity (`deadShare`). That's dead blending, one step short of inertialization.
+  - Hands fade on their own over 0.3 s.
+- **Cats crossfade too.** `FADE_S = 0.5` s in `gl/room-beasts.js`, through `mixDeep`. A switch that changes base, or goes into or out of `leap`, is instant: it pops.
+- **Secondary motion is uneven.**
+  - Cats run on `SecondOrder` springs (`client/shared/second-order.js`): head, look, ears, lean and so on, with the tail as its own spring chain.
+  - People use hand-rolled springs for the arms, cloth and hair, and don't use `second-order.js` at all.
+- **Walk phase already follows distance** (`body.walked / actorStrideM`), so feet don't slide at a steady speed. The stride length is fixed per clip, though. A slow walk takes the run's long steps slowly, and a speed change slides the feet while the fade runs.
+- **Head look exists** (`lookAround`, a glance every 1.8 to 3.4 s plus mood offsets). It moves the head alone, with no eyes leading and no neck or spine following.
+- **Breathing is baked into each idle clip** separately. There's no general additive-pose system.
+
+## 1. Inertialized switches ✅
+
+*Built 2026-12-09.* `client/shared/inertia.js` (`Inertializer`, `INERTIA.on`, `__inertia` in the console for an A/B). People: `figurePeople` in `gl/room-people.js` feeds every posed frame through it, by an `opt.post` hook that `actorSkinAt`, `actorSkinMix` and `actorSkinBlend` now call before skinning; a change of clip or of source (a host's mix or blend, a hand-keyed pose) is a change. The half-life is 0.35 of the old fade, which makes its fastest about the crossfade's fastest. With it on, the crossfade and dead blending aren't used; `motion-style.js`'s `dead` stays for `INERTIA.on = false`. Cats: `gl/room-beasts.js` inertializes any change within a carve, into and out of a leap included; a change to another carve still takes the staged get-up. Gate: `scripts/shapes/actor-blend.mjs`.
+
+*Bollo, "Inertialization: High-Performance Animation Transitions in Gears of War", GDC 2018. Holden, "Dead Blending" and "Spring-It-On", theorangeduck.com.*
+
+On a switch, evaluate only the new clip. At the switch, record per joint the offset between the old pose and the new pose, and the offset's velocity. Each frame, add the offset back, decayed toward zero by a critically damped spring (Holden's `decay_spring_damper_exact`, a closed form with no integration error). The figure keeps the old motion's momentum and settles into the new clip.
+
+Why it beats the current fade:
+- It evaluates one clip, not two, which halves the pose cost through a switch.
+- Momentum carries over. A crossfade averages two poses, so a fast arm swing passing through a slow one slows down mid-swing and reads as mush.
+- A switch can happen in the middle of another switch with no stacking: the offset already holds everything.
+
+**Built as:**
+- A new module, `client/shared/inertia.js`, that's pure and knows nothing about people or cats.
+  - `inertia.capture(prevPose, prevVel, nextPose, nextVel)` records the offsets.
+  - `inertia.apply(pose, dt, halfLife)` adds the decayed offsets.
+  - Rotations are offset as quaternion differences, decayed in scaled-angle-axis form; positions and the root as vectors.
+- Each pose carries its velocity, taken as the finite difference of the last two evaluated poses, which costs nothing extra.
+- `room-people.js` keeps the `fades` Map's job (deciding *when* a switch happens and how slow it should be). `CLIP_FADE` and `SLOW_FADE` become half-lives.
+- `actorSkinMix` stays, for the blends that are really mixes (`body.mix`, gait blends).
+- Cats get it in `room-beasts.js`. This also fixes the instant pop between bases and into or out of `leap`, because inertialization needs no common base.
+- `motion-style.js`'s dead blending stays only as the path for `INERTIA.on = false`.
+
+**Gate:** `scripts/shapes/actor-blend.mjs` changes between 14 clips both ways and checks that no joint moves faster in a frame than 1.3 times what the old crossfade would have, that the pose is within 0.03 of the new clip 0.9 s on, and that nothing goes NaN. `actor-feet` still runs on the planted result.
+
+## 2. The layer stack ✅
+
+*Built 2026-12-09, for people.* `client/game/js/panels/actor-layers.js` (`LAYERS`, `__actorLayers` in the console), run in `figurePeople`'s `post` hook after the inertializer. What shipped differs from the plan below:
+
+- **Upper body only.** `plant` runs inside each clip, so a layer after it can't be followed by it. Instead the layers touch only the spine, chest, neck and head. The legs hang off the pelvis, so a foot can't move. Weight shift onto the loaded foot stays the clip's job.
+- **Lean** is on a `SecondOrder` (1.6 Hz, ζ 0.5, so it overshoots a little and settles). Speed comes from `body.walked` over time and the turn from the way the body faced last frame. The neck takes some of it back, so the head stays level.
+- **Breath** is added on top of each idle's own breathing rather than replacing it: `puff` builds over about 10 s of running, decays over about 30 s, and adds a faster, deeper breath.
+- **The look chain** is in `lookAround`: the chest turns on its own spring at a third of the head's rate and carries a quarter of the turn. The eyes make up part of what the head hasn't turned yet, so they arrive first.
+- **Not built: the mood additive.** Moods are clips of their own (`actor-moods.js`) and the head's carriage from `expressions.js` already reaches `lookAround` as `att`. Turning moods into offsets from neutral is its own job.
+- **Not built: cats.** Their springs already cover lean, look and ears; moving them onto this module is left for when it would change something.
+
+Gate: `scripts/shapes/actor-layers.mjs`: off is off, no layer moves the pelvis, a leg or the root on any room clip, a run leans forward and a stop leans back and settles in 2 s, ten seconds' running leaves them puffing and thirty seconds' rest ends it, and standing still the drift stays under 0.03 rad.
+
+A clip gives the motion. Layers on top give the character. Each layer reads the pose so far and adds to it, in a fixed order:
+
+1. **Base clip**, inertialized (step 1).
+2. **Mood additive.** A mood is stored as an offset from neutral (shoulders down and head low for tired, chest forward for angry), not a separate clip, so it adds to any walk, idle or moment.
+   - The data comes from `actor-moods.js` taken as differences from neutral.
+   - The weight comes from `expressions.js`, eased through a spring.
+   - This gives one walk times N moods instead of N walks.
+3. **Weight and lean.** The torso leans into acceleration and back on a stop, turns bank the spine, and the hips shift toward the loaded foot. It's driven by the body's real acceleration from the movement, not the clip. This makes the "natural poses" rule automatic: nobody stands straight up and down.
+4. **Look-at chain.** The eyes go first, then the head, then the neck, then the upper spine, each on its own spring, slower down the chain and with a smaller share of the turn. `lookAround` stays as the thing that chooses *where* to look; this layer is *how* the body gets there. Target shares: eyes 100%, head 60%, neck 25%, chest 15%, clamped per joint.
+5. **Breath and idle noise.**
+   - One general breath layer (chest and shoulders rise, the head drifts a little) replaces breathing baked into each idle.
+   - The rate goes up with exertion and with moods such as fear.
+   - Low-frequency noise on head and hands is seeded from the person's id, as `npc-day.js` is, so everybody has their own rhythm, the same on every screen.
+6. **Plant.** `plant` runs last, so nothing above can lift or slide a foot.
+
+**Built as:**
+- `client/game/js/panels/actor-layers.js`, called from `figurePeople` between `actorSkinAt` and `plant`.
+- Every layer has a weight, and `0` gives back the pose untouched, as the comic-ink helpers do when off.
+- The cat gets the same stack. Its springs for look, head, lean and ears already *are* layers 3 and 4, so those move into the shared shape.
+- Phones run only layers 1, 4 and 6 if the profile says the CPU can't afford the rest.
+
+## 3. Follow-through, anticipation and overlap ✅
+
+*Built 2026-12-09, as the arms' follow-through and overlap.* The `follow` layer in `actor-layers.js` (`FOLLOW` holds the numbers) puts each arm joint on its own `SecondOrder`: the upper arm at 5 Hz, the forearm at 3.4 Hz, the hand at 2.4 Hz, all slightly under-damped. A gesture leads from the shoulder, and the hand trails, swings past and settles. No joint goes more than 0.35 rad off the clip. It's off while the hands hold on to something (a pole, a `reach`, an arm with a clip of its own). What wasn't built:
+
+- **Anticipation** is already covered by the cartoon animation filter in `motion-style.js` (Comic on), which winds every upper-body move up the other way first. A per-move `anticipate` declaration can come if a move needs more than the filter gives.
+- **Squash and stretch** needs an impact event on the figure (a landing, a hit), which room people don't have yet.
+- **People's hand-rolled springs** (arms, cloth, hair) are still their own. Moving them onto `second-order.js` would change how they feel, so it's for a pass that can be watched.
+
+The gate is the `follow` section of `scripts/shapes/actor-layers.mjs`: a held pose is the clip's, an arm's swing arrives upper arm first and hand last, the hand overshoots, it settles within a second, and no joint goes past the limit.
+
+*Lasseter, "Principles of Traditional Animation Applied to 3D Computer Animation", SIGGRAPH 1987.*
+
+These are generic modifiers in `actor-moments.js`, so a new move gets them by declaring a little data, not by animating them:
+
+- **Anticipation:** a short counter-move before a big one (the arm draws back before a wave or a throw). A move declares `anticipate: { joint, amount, lead }`.
+- **Follow-through:** the end of a limb overshoots and settles. Hands, the head on a hard stop, the cat's tail tip. Implemented as a `SecondOrder` with ζ below 1 on the end joints, driven by the clip's target.
+- **Overlap:** parent joints lead and children lag. Shoulder, then elbow, then wrist, by a few frames each. This is the same spring with a higher `f` toward the root.
+- **Squash and stretch, on impacts only:** a small scale pulse on landing and on taking a hit. It suits the comic look, and it's gated by `house-style.js`, so it's off when Comic is off.
+
+People's hand-rolled springs (arms, cloth, hair) move onto `second-order.js`, so there's one spring in the game.
+
+## 4. Stride warping ✅
+
+*Built 2026-12-09, shortening only.* A ROOM gait's `pose` takes a stride scale (`sk`): the step is that much shorter and the swing foot lifts a little less. `dirRoot` solves the root at scales 0.05 apart and mixes between them, as it does for direction, so the planted foot stays planted. In `figurePeople`, `strideOf` sets the scale to the square root of the walker's speed over the gait's own pace (`actorWalkSpeed`), on a spring, and advances the phase a bit of distance at a time, so a change of step never jumps it.
+
+What differs from the plan:
+
+- **Shorter only (0.7 to 1).** Lengthened past the authored step, most gaits' legs run out of reach and the planted foot slides at heel strike: walkEasy at 1.15 slipped at half the walk's speed. A walker faster than the gait's pace steps quicker, as before. Longer steps would need the gait to lower the hips as the step grows, which is a change to each gait.
+- **The limp and the run keep their stride** (`fixedStride`): the limp's warped clock slides at every scale, and the run has its own speed.
+- **Gait blending by speed** with hysteresis isn't built. Gaits are chosen by mood, age and habit (`gaitFor`), not by speed, apart from the run.
+
+The gate is the stride sweep in `scripts/shapes/gaits.mjs`: every other gait at 0.7, 0.8 and 0.9 holds the authored walk's slip and skid limits, and its stride comes out at that share of the authored one.
+
+The plan as first written:
+
+*Delayen and others on Distance Matching and Stride Warping in UE5's animation work; the same idea as `actorStrideM` taken one step further.*
+
+Today, phase follows distance over a **fixed** stride, so a speed below the clip's natural speed shows the same long steps taken slowly. People take shorter, quicker steps when they slow down.
+
+- **Stride scales with speed:** `stride = baseStride · (v / vNatural)^0.5`, clamped to 0.7 to 1.25. Cadence picks up the rest.
+  - The square root is close to measured human gait, in which step length and cadence both rise with speed (Grieve and Gear, 1966; Dean, 1965). It's tuned against the clip's own `solveRoot` stride.
+  - Cats get the same scaling inside each gait.
+- **Warping the pose:** the pelvis drops a little and the swing foot lifts less on a short stride. Foot targets scale along the direction of travel *before* `plant`, so `plant` still owns the knees.
+- **Between gaits** (walk, brisk, run), the gait blend weight follows speed, with hysteresis so a walker at the threshold doesn't flicker. The switch itself is an inertialized step-1 switch timed to a foot contact.
+
+**Gate:** `actor-feet` gains a speed sweep. Every walk clip plays at 0.6, 0.8, 1, 1.2 and 1.4 of its natural speed and still has to meet `SLIDE` and `FLOAT`.
+
+## Order and cost
+
+| Step | Touches | CPU per figure | Depends on |
+|---|---|---|---|
+| 1 Inertialization | `inertia.js`, `room-people.js`, `room-beasts.js` | less than now through a switch | nothing |
+| 2 Layer stack | `actor-layers.js`, `figurePeople`, cat springs | about one extra skeleton pass | 1, for clean moods |
+| 3 Follow-through | `actor-moments.js`, spring moves | small, end joints only | 2 |
+| 4 Stride warping | `actor-gait.js`, `actorStrideM`, `plant` targets | negligible | 1 |
+
+Steps 1 and 4 are independent of 2 and 3, and can land in either order.
+
+## Not in this proposal
+
+- **Motion matching** (Clavet, GDC 2016; Holden et al., "Learned Motion Matching", SIGGRAPH 2020). It needs a motion database we don't have. 100STYLE (CC BY 4.0) is the candidate source. It comes after this, and only if street walking still looks canned.
+- **Physics hit reactions.** A spring impulse on the spine from layer 2's machinery can come later, as a layer.
+
+## Rules
+
+- Nothing in a layer decides anything. Animation stays a pure function of the clip, the clock, the id and the movement that already happened, like `npc-day.js` and `cat-life.js`.
+- No layer special-cases a person or a cat.
+- `plant` always runs last.

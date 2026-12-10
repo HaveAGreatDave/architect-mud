@@ -306,19 +306,40 @@ export const HUNG_AT = 1.45;
 const hungOf = (arche, form) => arche === 'cabinet' && form !== 'vitrine' && form !== 'humidor';
 export const WALL_T = 0.14;   // how thick the wall between a room and its en-suite is, in metres
 
+// A height on a spot, in metres: a number, or a share of the wall's height as a string ("40%"). NaN if neither.
+// `wallH` is the room's height in metres. Kept to the centimetre.
+export function spotHeight(v, wallH = 2.6) {
+  const pc = typeof v === 'string' && /^\s*-?[\d.]+\s*%\s*$/.test(v) ? parseFloat(v) / 100 * wallH : null;
+  const m = pc ?? (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN);
+  return Number.isFinite(m) ? Math.round(m * 100) / 100 : NaN;
+}
+// The vertical fields a spot may carry, whatever kind it is:
+//   y     a wall piece hung with its middle that high (a set over a reception desk); unset, its own height
+//   lift  the piece raised (or, negative, lowered) that far from where it would stand: a shelf put up high, a
+//         cabinet hung lower, a lamp stood up on a ledge. Drawn, seated and collided through `y0`.
+// Both take metres or a percentage of the wall's height ("75%"), to the centimetre. The piece is held inside the wall.
+function spotLift(spec, spot, h, k) {
+  const H = (spec.h || 2.6) / k;
+  const lift = spotHeight(spot?.lift, H);
+  return Number.isFinite(lift) ? Math.max(-H, Math.min(H - h / k, lift)) * k : 0;
+}
+
 // Where a furnished piece stands: { u, v, turn, w, d, h } in the spec's units.
 export function resolveSpot(spec, spot, dims) {
   const k = unitsPerM(spec), hu = spec.w / 2, D = spec.d;
   const [w, d, h] = dims.map((x) => x * k);
+  const lift = spotLift(spec, spot, h, k), up = lift ? { lift } : {};
   // a spot is in metres whatever the room's unit
   if (spot?.wall && WALL_TURN[spot.wall] !== undefined) {
     const turn = WALL_TURN[spot.wall] + (spot.turn || 0), a = (Number(spot.along) || 0) * k, off = d / 2 + 0.02 * k;
     const at = spot.wall === 'left' ? [-hu + off, a] : spot.wall === 'right' ? [hu - off, a] : spot.wall === 'front' ? [a, off] : [a, D - off];
-    // `y` hangs a wall piece with its middle that high (a set over a reception desk); unset, its own height
-    return { u: at[0], v: at[1], turn, w, d, h, wall: spot.wall, ...(Number.isFinite(spot.y) ? { mount: spot.y * k } : {}) };
+    const H = (spec.h || 2.6) / k, y = spotHeight(spot.y, H);
+    // the middle kept so the whole piece is on the wall
+    const mount = Number.isFinite(y) ? Math.max(h / k / 2, Math.min(H - h / k / 2, y)) * k : null;
+    return { u: at[0], v: at[1], turn, w, d, h, wall: spot.wall, ...(mount != null ? { mount } : {}), ...up };
   }
   const at = Array.isArray(spot?.at) ? [spot.at[0] * k, spot.at[1] * k] : [0, D / 2];
-  return { u: at[0], v: at[1], turn: spot?.turn || 0, w, d, h, wall: null };
+  return { u: at[0], v: at[1], turn: spot?.turn || 0, w, d, h, wall: null, ...up };
 }
 
 // A piece's footprint, [u0, u1, v0, v1]: its rectangle turned to the nearest quarter (pieces stand
@@ -877,7 +898,7 @@ export function roomLayout(spec, pieces = []) {
     if (base) {
       // on a worktop: `x` along its base, set back to the base's middle, standing on its top
       const k = unitsPerM(S), [fu, fv] = facing(base.turn), su = -fv, sv = fu, x = (Number(pc.spot.x) || 0) * k, [w, d, h] = (pc.dims || dimsOf(arche)).map((n) => n * k);
-      where = { u: base.u + su * x, v: base.v + sv * x, turn: base.turn + (pc.spot.turn || 0), w, d, h, wall: null, rise: base.h, on: base.id };
+      where = { u: base.u + su * x, v: base.v + sv * x, turn: base.turn + (pc.spot.turn || 0), w, d, h, wall: null, rise: base.h, on: base.id, ...(spotLift(S, pc.spot, h, k) ? { lift: spotLift(S, pc.spot, h, k) } : {}) };
     } else if (pc.annex && A) {
       where = resolveSpot(A.spec, pc.spot, pc.dims || dimsOf(arche));
       where.u += A.cu; where.v += A.v0;
@@ -891,7 +912,7 @@ export function roomLayout(spec, pieces = []) {
       if (D > where.d) { where.u -= (D - where.d) / 2; where.d = D; }
     }
     // a stage or a runway stands at the floor's level even where it runs out over a pit
-    const y0 = base ? base.y0 || 0 : RAISED.has(pc.form) ? 0 : pitFloorAt(S, where.u, where.v);
+    const y0 = (base ? base.y0 || 0 : RAISED.has(pc.form) ? 0 : pitFloorAt(S, where.u, where.v)) + (where.lift || 0);
     const p = { ...pc, arche, ...where, verb: pc.verb || ARCHETYPES[arche].verb, crt: !!pc.crt, ...(y0 ? { y0 } : {}) };
     placed.push(p);
     const c = contribute(S, p);
@@ -2485,7 +2506,8 @@ export function stackPlace(spec, others, spot, dims) {
   const b = others.find((o) => o.id === spot?.on);
   if (!b) return null;
   const k = unitsPerM(spec), B = baseAt(spec, b), [fu, fv] = facing(B.turn), x = (Number(spot.x) || 0) * k, [w, d, h] = dims.map((n) => n * k);
-  return { u: B.u - fv * x, v: B.v + fu * x, turn: B.turn + (spot.turn || 0), w, d, h, wall: null, rise: B.h, on: b.id };
+  const lift = spotLift(spec, spot, h, k);
+  return { u: B.u - fv * x, v: B.v + fu * x, turn: B.turn + (spot.turn || 0), w, d, h, wall: null, rise: B.h, on: b.id, ...(lift ? { lift } : {}) };
 }
 
 // A hand-placed spot as the server keeps it: { wall, along } with its back to a wall, or { at: [u, v], turn } out
@@ -2493,14 +2515,18 @@ export function stackPlace(spec, others, spot, dims) {
 export function cleanSpot(s) {
   const r2 = (x) => Math.round(x * 100) / 100;
   if (!s || typeof s !== 'object') return null;
+  // a lift to the centimetre, within 4 m either way; a percentage stays one, so it follows the wall
+  const lf = typeof s.lift === 'string' && s.lift.trim().endsWith('%') ? (Number.isFinite(spotHeight(s.lift, 1)) ? `${r2(Math.max(-100, Math.min(100, parseFloat(s.lift))))}%` : null)
+    : Number.isFinite(Number(s.lift)) && Number(s.lift) ? r2(Math.max(-4, Math.min(4, Number(s.lift)))) : null;
+  const up = lf && lf !== '0%' ? { lift: lf } : {};
   if (s.on) {
     const t = ((Math.round((Number(s.turn) || 0) / 90) * 90) % 360 + 360) % 360;
-    return typeof s.on === 'string' && Number.isFinite(Number(s.x)) ? { on: s.on, x: r2(Number(s.x)), ...(t ? { turn: t } : {}) } : null;
+    return typeof s.on === 'string' && Number.isFinite(Number(s.x)) ? { on: s.on, x: r2(Number(s.x)), ...(t ? { turn: t } : {}), ...up } : null;
   }
-  if (s.wall) return WALL_TURN[s.wall] !== undefined && Number.isFinite(Number(s.along)) ? { wall: s.wall, along: r2(Number(s.along)) } : null;
+  if (s.wall) return WALL_TURN[s.wall] !== undefined && Number.isFinite(Number(s.along)) ? { wall: s.wall, along: r2(Number(s.along)), ...up } : null;
   if (!Array.isArray(s.at) || s.at.length !== 2 || !s.at.every((x) => Number.isFinite(Number(x)))) return null;
   const turn = ((Math.round((Number(s.turn) || 0) / 90) * 90) % 360 + 360) % 360;
-  return { at: [r2(Number(s.at[0])), r2(Number(s.at[1]))], turn };
+  return { at: [r2(Number(s.at[0])), r2(Number(s.at[1]))], turn, ...up };
 }
 // The words of an arrange mode Save (`arrange layout ...` less its two verbs), as the game (plugins/roomstage) and the
 // Room Lab (tools/modelshop) both read them: `<id>@<spot>` moves a piece, `+<item>@<spot>` adds one, `-<id>` takes one
@@ -2511,12 +2537,14 @@ export function parseLayout(words, max = 80) {
     if (w.startsWith('-') && w.length > 1) { out.push({ id: w.slice(1), remove: true }); continue; }
     const at = w.lastIndexOf('@');
     if (at < 1) return null;
-    const add = w.startsWith('+'), id = w.slice(add ? 1 : 0, at), s = w.slice(at + 1);
+    const add = w.startsWith('+'), id = w.slice(add ? 1 : 0, at);
+    // any spot may end `^<lift>`: raised that many metres (or `^40%` of the wall's height), to the centimetre
+    const up = /\^(-?[\d.]+%?)$/.exec(w.slice(at + 1)), s = up ? w.slice(at + 1, -up[0].length) : w.slice(at + 1), lift = up ? (up[1].endsWith('%') ? up[1] : Number(up[1])) : undefined;
     // `on:<base id>:<x>:<turn>` stands it on another piece (stackFits)
     const on = /^on:(.+):(-?[\d.]+):(-?\d+)$/.exec(s);
-    if (on) { const spot = cleanSpot({ on: on[1], x: on[2], turn: on[3] }); if (!id || !spot) return null; out.push(add ? { item: id, spot, add: true } : { id, spot }); continue; }
+    if (on) { const spot = cleanSpot({ on: on[1], x: on[2], turn: on[3], lift }); if (!id || !spot) return null; out.push(add ? { item: id, spot, add: true } : { id, spot }); continue; }
     const wall = /^(left|right|front|back):(-?[\d.]+)$/.exec(s), free =/^(-?[\d.]+),(-?[\d.]+),(-?\d+)$/.exec(s);
-    const spot = cleanSpot(wall ? { wall: wall[1], along: wall[2] } : free ? { at: [free[1], free[2]], turn: free[3] } : null);
+    const spot = cleanSpot(wall ? { wall: wall[1], along: wall[2], lift } : free ? { at: [free[1], free[2]], turn: free[3], lift } : null);
     if (!id || !spot) return null;
     out.push(add ? { item: id, spot, add: true } : { id, spot });
   }

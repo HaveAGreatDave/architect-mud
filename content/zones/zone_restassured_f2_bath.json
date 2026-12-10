@@ -1,11 +1,11 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A shared bathroom in white tile gone grey along the grout. The shower runs hot for about ten minutes, which is why everybody on this floor showers at six.",
   "exits": {
     "east": "zone_restassured_f2"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -94,6 +94,6 @@
   "grid_z": 2,
   "id": "zone_restassured_f2_bath",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Second Floor Bathroom",
+  "name": "Tunstall Buildings, Second Floor Bathroom",
   "parent_zone": "zone_district_900_905"
 }

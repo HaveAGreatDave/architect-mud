@@ -1,0 +1,9 @@
+{
+  "a": "zone_embassy_kitchen",
+  "b": "zone_residential_lobby",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_embassy_kitchen_west",
+  "lockable": true,
+  "one_way": false
+}

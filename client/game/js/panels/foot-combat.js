@@ -10,6 +10,7 @@
 // miss and a slip in words; blows on you come in red low on the screen.
 import { loadCss } from '../../../shared/dom.js';
 import { sendCmd } from '../net.js';
+import { fightLockToken, fightFeelPress } from './fight-feel.js';
 import { panacheFoes, panacheHeatBar, panacheHeatFire, panacheHurt, panacheSlip, panacheReset } from './street-panache.js';
 
 const CSS = await loadCss(new URL('./foot-combat.css', import.meta.url));
@@ -53,7 +54,7 @@ function build() {
     if (b.dataset.stance) { press(b, 'stance'); sendCmd(`fight ${b.dataset.stance}`); return; }
     const c = b.dataset.cmd;
     press(b, c);
-    if (c === 'attack') { const f = target(); sendCmd(f ? `attack ${f.n}` : 'attack'); return; }
+    if (c === 'attack') { const f = target(); fightFeelPress(); sendCmd(f ? `attack ${f.n}` : 'attack'); return; }
     sendCmd(c);
   });
   // keep keystrokes in the walk: the buttons never hold focus
@@ -107,6 +108,9 @@ function pop(text, kind, o = {}) {
 
 // The enemy that matters: the one fighting you, else the nearest that has seen you.
 function target() {
+  // the enemy you've locked on to first (fight-feel.js: Tab moves it)
+  const lock = fightLockToken(), locked = lock && (last?.foes || []).find((f) => f.t === lock && f.b && f.b.st !== 'dead');
+  if (locked) return locked.b;
   const foes = (last?.foes || []).map((f) => f.b).filter((b) => b && b.st !== 'dead');
   return foes.find((b) => b.tg) || foes.find((b) => b.st === 'spotted' || b.st === 'engaged') || null;
 }

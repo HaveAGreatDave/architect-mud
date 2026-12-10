@@ -1,23 +1,22 @@
 {
   "ambient_events": [
     "A turntable creeps round a few degrees and stops.",
-    "Somebody on the pavement cups their hands against the glass to look in.",
+    "Somebody on the pavement cups their hands against the glass to look at the Wolverine.",
     "The lift behind the desk hums up to the roof and comes back down."
   ],
   "ambient_theme": "indoors",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "A white floor under a high ceiling, with glass on two sides. Two turntables stand by the glass, a hover car on one and a hover bike on the other, each ringed in its maker's colour, with plenty of floor left between them. The sales desk is at the back, beside the glass lift, <b>in</b>, which goes up to the roof of Marrow Street Parking next door, where the cars wait. Marrow Street is <b>south</b> through the glass doors.",
+  "description": "A white floor under a high ceiling, with glass on two sides. Two Brakks stand on turntables by the glass, a Wolverine and a Hedgehog bike, under a big Brakk badge on the back wall. The sales desk is at the back with the showroom computer beside it, and the glass lift, <b>in</b>, goes up to the Sky Pad on the roof, where the cars wait. Marrow Street is <b>south</b> through the glass doors.",
   "exits": {
     "down": "zone_util_zone_dealer_marrow_showroom",
-    "south": "zone_district_912_908",
-    "in": "zone_dealer_marrow_lift"
+    "in": "zone_dealer_marrow_lift",
+    "south": "zone_district_912_908"
   },
   "flags": {
     "building_name": "Higher Purchase",
     "building_type": "vtol_dealer",
     "floor": "stone",
-    "hangar_interior": true,
     "hangar_ramp": "zone_district_912_908",
     "is_building": true,
     "is_interior": true,
@@ -36,9 +35,9 @@
         "rug": false,
         "signs": [
           {
-            "along": 0,
+            "along": -4.75,
             "font": "Syncopate",
-            "h": 0.3,
+            "h": 0.21,
             "hex": "#a8dcff",
             "icon": "chevron",
             "style": "halo",
@@ -46,22 +45,34 @@
             "text": "HIGHER PURCHASE",
             "track": 0.1,
             "wall": "back",
-            "y": 4.2
+            "y": 4.3
           },
           {
-            "along": -0.36,
+            "along": 2.1,
             "emblem": "brakk",
             "font": "Black Ops One",
-            "h": 0.24,
+            "h": 0.46,
             "hex": "#d6e8ff",
             "lit": true,
             "plateHex": "#1a1d22",
             "shape": "chamfer",
             "style": "badge",
-            "sub": "HEDGEHOG",
+            "sub": "MOTOR WORKS",
             "text": "BRAKK",
             "wall": "back",
-            "y": 2.9
+            "y": 3.75
+          },
+          {
+            "along": -2.1,
+            "font": "Overpass",
+            "h": 0.09,
+            "hex": "#d6e8ff",
+            "plateHex": "#1a1d22",
+            "style": "plate",
+            "text": "SKY PAD",
+            "track": 0.1,
+            "wall": "back",
+            "y": 2.75
           },
           {
             "along": 8.9,
@@ -150,8 +161,8 @@
         }
       ],
       "doors": {
-        "south": 5.58,
-        "in": 2.1
+        "in": 2.1,
+        "south": 5.58
       },
       "face": 180,
       "finish": "fine",
@@ -168,7 +179,14 @@
       },
       "panes": [
         {
-          "a": -4.38,
+          "a": -7.08,
+          "b": -6.5,
+          "wall": "front",
+          "y0": 0.05,
+          "y1": 4.65
+        },
+        {
+          "a": -4.7,
           "b": 7.05,
           "wall": "front",
           "y0": 0.05,

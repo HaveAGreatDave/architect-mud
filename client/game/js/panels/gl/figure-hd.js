@@ -541,9 +541,16 @@ ${FACELESS_GLSL}void main() {
 
 const FS = `#version 300 es
 precision highp float;
-// which half of this source a program is built as: both 0 here, and one of them 1 in each of FS_HEAD and FS_BODY
+// which half of this source a program is built as: both 0 here, FIG_HEAD 1 in FS_FACE and FS_FEAT and FIG_BODY 1 in FS_CLOTH and FS_BARE
 #define FIG_HEAD 0
 #define FIG_BODY 0
+// and which of the body's slots a body program draws: the clothes (FS_CLOTH), the bare skin, horn and salvage
+// (FS_BARE), both here; FS_FACE and FS_FEAT draw neither
+#define FIG_CLOTH 1
+#define FIG_BARE 1
+// and which of the head's: the face (FS_FACE), or the features round it, the eyes, lids, ears, neck and hair (FS_FEAT)
+#define FIG_FACE 1
+#define FIG_FEAT 1
 // RENDER_TUNE.glNoiseTex (glass-modern.md item 11): 1 reads vn3 from a texture and gives inkL one pixel width worked
 // out once in main, for a link about a fifth shorter; FIG_FAST 0 is the old program (FIG_MATH below)
 #define FIG_FAST 1
@@ -700,6 +707,7 @@ uniform vec4 uFaceV;         // its face: brow weight, mouth width, beard, soft
 uniform float uAge;          // how far its face has aged: 0 none, 1 old
 uniform float uBadge;        // what a cap carries on its crown's front (room-people.js HAT_BADGES): 0 nothing, 1 a bird
 uniform sampler2D uBadgeTex; // a club's crest for a cap (uBadge 9), painted from the league's drawing
+uniform vec3 uScarf;         // a scarf's own colour (flags.figure.scarf_col), x below 0 for the shirt slot's
 uniform vec3 uHatF;          // a cap's front panels (flags.figure.hat_front), x below 0 for the hat's own colour
 uniform vec3 uHatU;          // the underside of its brim (hat_under), x below 0 for the hat's own colour
 uniform float uGrit;         // how hard a life shows: 0 clean, 0.5 worn, 1 hardened (scars, grime and stubble on the face; grime, scuffs and chips on the clothes)
@@ -871,12 +879,12 @@ void teePrint(vec3 r, inout vec3 base, inout float ink, float W) {
   base = mix(base, vec3(0.98, 0.82, 0.2), 1.0 - smoothstep(0.0, 0.0008, eye));
   ink = max(ink, inkL(moon, W * 0.8) * step(0.0, d));
 }
-// the grim reaper across the back of a plain tee (uPrint 3): hooded, skull in the hood, his scythe up beside
-// him, printed in faded greys the wash has cracked. The front is left plain.
+// the grim reaper across the front of a plain tee (uPrint 3): hooded, skull in the hood, his scythe up beside
+// him, printed in faded greys the wash has cracked. The back is left plain.
 void reaperPrint(vec3 r, inout vec3 base, inout float ink, float W) {
-  if (r.z > 0.0) return;
-  // seen from behind, so his right is the wearer's left
-  vec2 p = vec2(-r.x, r.y - 1.19);
+  if (r.z < 0.0) return;
+  // seen from the front, so his left is the wearer's right
+  vec2 p = vec2(r.x, r.y - 1.19);
   float wear = 0.72 + 0.28 * step(0.3, vn3(r * 460.0)), aa = 0.0012;
   vec3 robe = vec3(0.34, 0.34, 0.37), bone = vec3(0.86, 0.84, 0.78), edge = vec3(0.62, 0.62, 0.66);
   // the robe: the hood's dome over a gown widening to the hem
@@ -1356,61 +1364,70 @@ void faintAnatomy(vec3 r, int piece) {
   float f = k * anatLines(q, i0, i1, piece == ${FIG_PIECE.sleeve} ? 0.0 : soft, w);
   if (piece == ${FIG_PIECE.sleeve}) gMid = max(gMid, f); else gFaint = max(gFaint, f);
 }
+const int FORM_MAX = 24;
+#define FQ(a, b, bow, w, sh, k) { if (fn < FORM_MAX) { fAB[fn] = vec4(a, b); fK[fn] = vec4(bow, w, sh, k); fn++; } }
 void paintBody(int piece, vec3 r, inout vec3 base) {
   float M = uSoma.x * uDef, Rb = uSoma.y, Z = uSoma.z, ax = abs(r.x);
   vec2 q = vec2(ax, r.y), p = vec2(r.z, r.y);
+  // ⚠ ONE form() CALL. Direct3D inlines a function at every call site, and the two dozen strokes here written as
+  // calls were a large part of the lit body's minute-long link. Each stroke is queued (a, b, bow, width, shadow,
+  // strength) in the order it was written, and drawn by the one loop below, which comes out the same.
+  vec4 fAB[FORM_MAX], fK[FORM_MAX]; int fn = 0;
+  vec2 at = piece == ${FIG_PIECE.sleeve} ? p : q;
   if (piece == ${FIG_PIECE.sleeve}) {
     // the deltoid's lower edge, a V down the outside of the arm to where it's tied in, its shadow on the arm under
     // it (a ring round the arm, as this was, read as the seam of a doll's arm); then the split between biceps and
     // triceps, the forearm's long muscle
     float outer = smoothstep(-0.02, 0.014, ax - 0.195);
-    form(p, vec2(0.002, 1.248), vec2(0.052, 1.356), 0.006, 0.0016, 0.016, M * outer, base);
-    form(p, vec2(-0.05, 1.348), vec2(-0.002, 1.248), 0.006, 0.0015, 0.014, M * outer, base);
-    form(p, vec2(-0.012, 1.125), vec2(-0.008, 1.262), -0.005, 0.0013, 0.016, M, base);
-    form(p, vec2(-0.008, 0.95), vec2(0.024, 1.085), 0.006, 0.0011, 0.007, 0.85 * M, base);
+    FQ(vec2(0.002, 1.248), vec2(0.052, 1.356), 0.006, 0.0016, 0.016, M * outer);
+    FQ(vec2(-0.05, 1.348), vec2(-0.002, 1.248), 0.006, 0.0015, 0.014, M * outer);
+    FQ(vec2(-0.012, 1.125), vec2(-0.008, 1.262), -0.005, 0.0013, 0.016, M);
+    FQ(vec2(-0.008, 0.95), vec2(0.024, 1.085), 0.006, 0.0011, 0.007, 0.85 * M);
     // a thin arm's elbow, a soft arm's sag
-    form(p, vec2(-0.032, 1.1), vec2(-0.006, 1.082), 0.003, 0.0009, 0.004, Rb, base);
-    form(p, vec2(-0.07, 1.2), vec2(-0.012, 1.15), 0.008, 0.0012, 0.012, 0.7 * Z, base);
+    FQ(vec2(-0.032, 1.1), vec2(-0.006, 1.082), 0.003, 0.0009, 0.004, Rb);
+    FQ(vec2(-0.07, 1.2), vec2(-0.012, 1.15), 0.008, 0.0012, 0.012, 0.7 * Z);
     // The arm from the front and from behind (the lines above are its outer side). In front: the deltoid's edge
     // running down and out to where it ties in, the biceps' inner contour and the groove along its outer side, the
     // crease of the elbow, and the forearm's two long muscles. Behind: the deltoid's edge again, the two heads of
     // the triceps closing to its tendon, the point of the elbow, and the forearm's extensors. They're rows of the
     // anatomy table, which faintAnatomy reads for this piece.
-    return;
-  }
-  if (r.z >= 0.0) {
+  } else if (r.z >= 0.0) {
     if (uFaceV.w < 0.5) {
       // the pectorals' lower edge, rounding up into the armpit, and the breastbone between them
-      form(q, vec2(0.006, 1.3), vec2(0.16, 1.325), -0.04, 0.0021, 0.028, M, base);
-      form(q, vec2(0.0, 1.29), vec2(0.0, 1.408), 0.0, 0.0012, 0.0, 0.8 * M, base);
+      FQ(vec2(0.006, 1.3), vec2(0.16, 1.325), -0.04, 0.0021, 0.028, M);
+      FQ(vec2(0.0, 1.29), vec2(0.0, 1.408), 0.0, 0.0012, 0.0, 0.8 * M);
     }
     // the abdominals: down the middle, the lines across, the outer edge with its shadow, the V into the hips
     float Ma = M * 0.55 * (1.0 - 0.6 * uFaceV.w);   // the abdominals held back: a soft line, softer on a soft body
-    form(q, vec2(0.0, 1.262), vec2(0.0, 1.03), 0.0, 0.0013, 0.0, 0.9 * Ma, base);
-    for (int i = 0; i < 3; i++) { float y = 1.214 - float(i) * 0.054 - float(i * i) * 0.002; form(q, vec2(0.004, y), vec2(0.056, y + 0.012), -0.005, 0.0013, 0.0075, 0.9 * Ma, base); }
-    form(q, vec2(0.05, 1.03), vec2(0.052, 1.262), 0.014, 0.0016, 0.02, Ma, base);
-    form(q, vec2(0.05, 0.96), vec2(0.128, 1.075), 0.012, 0.0016, 0.018, M, base);
+    FQ(vec2(0.0, 1.262), vec2(0.0, 1.03), 0.0, 0.0013, 0.0, 0.9 * Ma);
+    for (int i = 0; i < 3; i++) { float y = 1.214 - float(i) * 0.054 - float(i * i) * 0.002; FQ(vec2(0.004, y), vec2(0.056, y + 0.012), -0.005, 0.0013, 0.0075, 0.9 * Ma); }
+    FQ(vec2(0.05, 1.03), vec2(0.052, 1.262), 0.014, 0.0016, 0.02, Ma);
+    FQ(vec2(0.05, 0.96), vec2(0.128, 1.075), 0.012, 0.0016, 0.018, M);
     // the ribs' ends down the flank
-    for (int i = 0; i < 3; i++) { float y = 1.25 - float(i) * 0.04; form(q, vec2(0.122, y), vec2(0.165, y + 0.022), 0.003, 0.0011, 0.008, 0.4 * (1.0 - 0.6 * uFaceV.w) * M, base); }
+    for (int i = 0; i < 3; i++) { float y = 1.25 - float(i) * 0.04; FQ(vec2(0.122, y), vec2(0.165, y + 0.022), 0.003, 0.0011, 0.008, 0.4 * (1.0 - 0.6 * uFaceV.w) * M); }
     // a thin chest: the ribs running down and out, the collarbones, the breastbone and the hip bones
-    for (int i = 0; i < 4; i++) { float y = 1.312 - float(i) * 0.04; form(q, vec2(0.048, y), vec2(0.138, y - 0.034), 0.006, 0.001, 0.0115, 0.4 * (1.0 - 0.6 * uFaceV.w) * Rb, base); }
+    for (int i = 0; i < 4; i++) { float y = 1.312 - float(i) * 0.04; FQ(vec2(0.048, y), vec2(0.138, y - 0.034), 0.006, 0.001, 0.0115, 0.4 * (1.0 - 0.6 * uFaceV.w) * Rb); }
     // (the collarbones are a thin soft line and no more: inked at full weight with a hatched shadow under them they
     // read as two creases cut into the chest in a V, not as bone under skin)
-    form(q, vec2(0.014, 1.418), vec2(0.136, 1.442), 0.005, 0.0009, 0.0, 0.28 * Rb, base);
-    form(q, vec2(0.0, 1.405), vec2(0.0, 1.27), 0.0, 0.001, 0.0, 0.7 * Rb, base);
-    form(q, vec2(0.094, 1.0), vec2(0.126, 1.05), 0.005, 0.0011, 0.007, 0.85 * Rb, base);
+    FQ(vec2(0.014, 1.418), vec2(0.136, 1.442), 0.005, 0.0009, 0.0, 0.28 * Rb);
+    FQ(vec2(0.0, 1.405), vec2(0.0, 1.27), 0.0, 0.001, 0.0, 0.7 * Rb);
+    FQ(vec2(0.094, 1.0), vec2(0.126, 1.05), 0.005, 0.0011, 0.007, 0.85 * Rb);
     // a soft body: the crease under the chest, the navel sunk in the belly, the roll at the side
     // (on a bust it follows the bust's fold down, uNeck.w, and softens as the fold's own shadow takes over)
-    { float fy = uNeck.w > 0.0 ? uNip.y - 0.035 - 0.045 * uNeck.w : 1.232; if (uFaceV.w < 0.5 || uNeck.w > 0.0) form(q, vec2(0.014, fy), vec2(0.178, fy + 0.013), -0.03, 0.0016, 0.024, 0.9 * Z * (1.0 - 0.5 * uNeck.w), base); }
-    float nv = length((q - vec2(0.0, 1.05)) / vec2(0.0065, 0.011)), an = max(fwidth(nv), 1e-3);
-    base = mix(base, min(uLine, uCol[0] * 0.2), 0.85 * Z * (1.0 - smoothstep(1.0 - an, 1.0 + an, nv)));
-    form(q, vec2(0.145, 1.13), vec2(0.225, 1.105), -0.01, 0.0015, 0.02, 0.9 * Z, base);
+    { float fy = uNeck.w > 0.0 ? uNip.y - 0.035 - 0.045 * uNeck.w : 1.232; if (uFaceV.w < 0.5 || uNeck.w > 0.0) FQ(vec2(0.014, fy), vec2(0.178, fy + 0.013), -0.03, 0.0016, 0.024, 0.9 * Z * (1.0 - 0.5 * uNeck.w)); }
+    FQ(vec2(0.145, 1.13), vec2(0.225, 1.105), -0.01, 0.0015, 0.02, 0.9 * Z);
   } else {
     // the back: the spine's channel, the shoulder blades, and a soft back's rolls
-    form(q, vec2(0.0, 1.41), vec2(0.0, 1.03), 0.0, 0.0015, 0.0, 0.9 * M + 0.7 * Rb, base);
-    form(q, vec2(0.15, 1.232), vec2(0.058, 1.385), 0.03, 0.0017, 0.024, M + 0.8 * Rb, base);
-    form(q, vec2(0.145, 1.13), vec2(0.225, 1.105), -0.01, 0.0015, 0.02, 0.9 * Z, base);
-    form(q, vec2(0.01, 1.112), vec2(0.15, 1.08), -0.012, 0.0015, 0.018, 0.8 * Z, base);
+    FQ(vec2(0.0, 1.41), vec2(0.0, 1.03), 0.0, 0.0015, 0.0, 0.9 * M + 0.7 * Rb);
+    FQ(vec2(0.15, 1.232), vec2(0.058, 1.385), 0.03, 0.0017, 0.024, M + 0.8 * Rb);
+    FQ(vec2(0.145, 1.13), vec2(0.225, 1.105), -0.01, 0.0015, 0.02, 0.9 * Z);
+    FQ(vec2(0.01, 1.112), vec2(0.15, 1.08), -0.012, 0.0015, 0.018, 0.8 * Z);
+  }
+  for (int i = 0; i < fn; i++) form(at, fAB[i].xy, fAB[i].zw, fK[i].x, fK[i].y, fK[i].z, fK[i].w, base);
+  // the navel sunk in a soft belly, over the strokes
+  if (piece != ${FIG_PIECE.sleeve} && r.z >= 0.0) {
+    float nv = length((q - vec2(0.0, 1.05)) / vec2(0.0065, 0.011)), an = max(fwidth(nv), 1e-3);
+    base = mix(base, min(uLine, uCol[0] * 0.2), 0.85 * Z * (1.0 - smoothstep(1.0 - an, 1.0 + an, nv)));
   }
 }
 // Skin as paint: broad uneven brushwork, then grit and pores, which give out before they'd turn to grey
@@ -2084,11 +2101,15 @@ bool kitCloth(int s, int piece, vec3 r, inout vec3 base, inout vec3 n) {
   return false;
 }
 float paintSculpt(int s, int piece, vec3 r, inout vec3 base) {
+#if FIG_BARE
   if (s == ${FIG_SLOT.skin}) { skinPaint(r, 0.6 * (1.0 - uFaceV.w), base); if (piece == ${FIG_PIECE.torso}) bodyDetail(r, base); }
   if (s == ${FIG_SLOT.skin} && r.y > 0.9 && uSoma.x + uSoma.y + uSoma.z > 0.0) paintBody(piece, r, base);
   if (s == ${FIG_SLOT.skin} && (piece == ${FIG_PIECE.torso} || piece == ${FIG_PIECE.sleeve})) faintAnatomy(r, piece);
   if (s == ${FIG_SLOT.skin} && uMature < 0.5 && uBare.x + uBare.y > 0.0) censor(r, base);
-  float ink = 0.0, W = 0.0011, hem = uCutY.x, cuff = uCutY.y, front = step(0.0, r.z), ax = abs(r.x);
+#endif
+  float ink = 0.0;
+#if FIG_CLOTH
+  float W = 0.0011, hem = uCutY.x, cuff = uCutY.y, front = step(0.0, r.z), ax = abs(r.x);
   vec2 q = vec2(ax, r.y);
   int fkS = int(uCutF.x + 0.5);
   bool built = fkS == 2 || uCut <= 1, sport = fkS == 16, suit = fkS == 6 || sport;
@@ -2210,6 +2231,7 @@ float paintSculpt(int s, int piece, vec3 r, inout vec3 base) {
     // (at the edges that take the knocks only: all over, it speckled every bright cloth)
     if (sat > 0.3) base = mix(base, base * 0.3, step(0.7 - 0.14 * g, vn3(r * 330.0 + 3.0)) * g * min(1.0, edge));
   }
+#endif
   return ink;
 }
 // THE BIRD ON A CAP (uBadge 1): Ironside's own badge, a stout blue bird in a navy ring, perched on a branch and
@@ -2283,8 +2305,12 @@ void main() {
   vec3 skin = uCol[0], hair = uCol[4];
   vec3 base = uCol[s];
   float mat = uSurf[s];
+  // a scarf in its own colour, over whatever the shirt slot holds (a black jacket's lining turned it black, David, 2026-12-09)
+  if (uScarf.x >= 0.0 && int(vAux + 0.5) == ${FIG_PIECE.scarf}) base = uScarf;
   // a ballplayer's kit, where he wears one (the only call: see kitCloth)
+#if FIG_CLOTH
   kitCloth(s, int(vAux + 0.5), vRest, base, n);
+#endif
   if (s == ${FIG_SLOT.card}) {
     // a card cut into strands, each ending at its own length and thinning to its tip
     // a card is a few chunky clumps, each tapering to a point, inked round its edge with a stroke of
@@ -2322,7 +2348,9 @@ void main() {
   }
   bool eyeHole = false;
 #if FIG_BODY == 0
-  if (s == ${FIG_SLOT.eye}) {
+  if (false) {
+#if FIG_FEAT
+  } else if (s == ${FIG_SLOT.eye}) {
     // the ball: whites greying to the corners, a flat iris with a dark rim and a light low in it, the lid's shadow across the top
     float soft = uFaceV.w, sgn = sign(vRest.x);
     vec2 u = vUv - uGaze;
@@ -2369,6 +2397,8 @@ void main() {
     if (vUv.x > 0.5) base = mix(mix(base, skin * vec3(0.66, 0.5, 0.5), 1.0 - smoothstep(0.3, 0.6, vAux)), min(uLine, skin * 0.12), lash);
     else base = mix(skin * vec3(0.92, 0.6, 0.58), base, smoothstep(0.5, 0.72, vAux));
     mat = uSurf[${FIG_SLOT.lid}];
+#endif
+#if FIG_FACE
   } else if (s == ${FIG_SLOT.face}) {
     vec3 r = vRest;
     float lay = uFace.x;
@@ -2710,6 +2740,8 @@ void main() {
     base = mix(base, uSculpt > 0.5 ? (uFace.z < 0.5 ? mix(skin * 0.72, hair * 0.75, 0.5) : hair * 0.75) : hair * 0.9, smoothstep(hl - 0.0012, hl + 0.0012, r.y) * (uFace.z > 4.5 ? skulletPaint(r, uFace.w) : 1.0));
     if (uSculpt > 0.5) { if (uFace.z > 0.5) base = mix(base, napeShort(r, skin, hair, base), step(hl, r.y)); napeFade(r, skin, hair, uFace.w, base); }
     base *= 1.0 - 0.18 * smoothstep(1.534, 1.522, r.y);
+#endif
+#if FIG_FEAT
   } else if (s == ${FIG_SLOT.ear}) {
     // a modelled ear (actor-head.js addEarFine) carries 2 plus its bowl's depth: only the bowl's shade is painted on it
     float fineE = step(1.5, vAux), hol = vAux - 2.0 * fineE;
@@ -2811,12 +2843,14 @@ void main() {
       vec3 crop = mix(skin * 0.72, hair * 0.8, 0.55 + 0.45 * vn3(vRest * 620.0));
       base = mix(dome, uSculpt > 0.5 ? crop : base, hk);
     }
+#endif
   }
 #endif
   float ink = 0.0;
   // (a claw carries its finger's tag, so it folds with the finger: figure.js clawMesh)
   int piece = s == ${FIG_SLOT.horn} && vAux < -0.5 ? ${FIG_PIECE.claw} : int(vAux + 0.5);
 #if FIG_HEAD == 0
+#if FIG_CLOTH
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.legs} || s == ${FIG_SLOT.shoes} || s == ${FIG_SLOT.collar} || s == ${FIG_SLOT.gear} || s == ${FIG_SLOT.pad} || s == ${FIG_SLOT.cloak} || s == ${FIG_SLOT.shirt})
     ink = paintCloth(s == ${FIG_SLOT.shirt} ? ${FIG_SLOT.top} : s, piece, vRest, base, mat);
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.collar} || s == ${FIG_SLOT.legs} || s == ${FIG_SLOT.shoes} || s == ${FIG_SLOT.cloak} || s == ${FIG_SLOT.hat})
@@ -2888,6 +2922,7 @@ void main() {
       ink = max(ink, on * inkL(bd - 0.0034, 0.0007));
     }
   }
+#endif
   if (uSculpt > 0.5) {
     ink = max(ink, paintSculpt(s, piece, vRest, base));
     // the hand: warm at the knuckles and fingertips
@@ -2896,6 +2931,7 @@ void main() {
     if (s == ${FIG_SLOT.legs} && vRest.y > uCutY.x - 0.05 && vRest.y < uCutY.x) base *= mix(0.55, 1.0, smoothstep(uCutY.x, uCutY.x - 0.05, vRest.y));
     if (s == ${FIG_SLOT.top} && int(vAux + 0.5) == ${FIG_PIECE.torso}) base *= 1.0 - 0.32 * smoothstep(0.13, 0.19, abs(vRest.x)) * smoothstep(1.32, 1.24, vRest.y);
   }
+#if FIG_BARE
   // salvage: the goggles' strap dark, their rims the city's blue, the lenses glass
   if (s == ${FIG_SLOT.salvage}) {
     if (piece == ${FIG_PIECE.goggles}) base *= 0.32;
@@ -2909,6 +2945,7 @@ void main() {
     base *= 0.9 + 0.2 * vn3(vRest * 200.0);
     mat = 5.0;
   }
+#endif
   // a Wildblood's own: marks in their pigment on the face and the backs of the hands, linen wraps
   // on a forearm and both shins, and a thornhide arm's bark
 #endif
@@ -2944,6 +2981,7 @@ void main() {
       ink = max(ink, 0.6 * inkL((fract(r.y / 0.021 + atan(r.z, abs(r.x) - 0.095) * 0.16) - 0.5) * 0.021, 0.0009));
     }
   }
+#if FIG_BARE
   // Gloves: fingerless (uCutY.w 1), the palm and the fingers' roots with a cuff at the wrist; or full (2), the same
   // over the whole hand, a seam across the back of each finger joint. Drawn on the hand as it was before its palm was
   // lengthened (handY), so at every size the strap is round the wrist and the pad over the knuckles.
@@ -3012,10 +3050,13 @@ void main() {
     float q0 = -vAux - 1.0, along = clamp((q0 - floor(q0 + 0.0001)) / 0.9, 0.0, 1.0);
     ink = max(ink, 0.85 * (1.0 - smoothstep(0.17, 0.32, ndv)) * smoothstep(0.05, 0.16, along));
   }
+#endif
   vec3 glow = vec3(0.0);
   ink = max(ink, mutPaint(s, piece, vRest, vUv, base, mat, glow));
+#if FIG_BARE || FIG_HEAD == 1
   tatPaint(s, vRest, base, glow);
-#if FIG_HEAD == 0
+#endif
+#if FIG_HEAD == 0 && FIG_BARE
   ink = max(ink, propPaint(s, piece, vUv, base, mat, glow));
 #endif
   // shut-in places darker: the baked occlusion (figure-occlusion.js), softly over the whole body, and the
@@ -3498,14 +3539,24 @@ void main() {
 // D3D's compile time climbs far faster than the size: 166,000 characters took two and a half to four minutes to
 // link, failed outright some of the time, and took the GPU process with it when a little more was added. The same
 // source built twice, each with half of main() left out, links in a fraction of that, the two side by side:
-//   FS_HEAD  the eyes, lids, face, ears, neck, hair and hair cards (FIG_HEAD_SLOTS); none of the cloth's paint
-//   FS_BODY  bare skin below the neck and everything worn or carried; none of the head's
+//   FS_FACE   the face; none of the cloth's paint, and none of the other features'
+//   FS_FEAT   the eyes, lids, ears, neck, hair and hair cards (the rest of FIG_HEAD_SLOTS)
+//   FS_CLOTH  everything worn (FIG_CLOTH_SLOTS); none of the head's, and none of the bare body's skin, horn or salvage
+//   FS_BARE   the bare skin below the neck, horn and salvage; none of the head's or the clothes'
+// The body was one program, FS_BODY, until 2026-12-09: on Direct3D 11 (an RTX 2070 Super) it took 62 s to link,
+// and the sculpted skin's painters and the clothes' painters together were most of that, each far more than its share.
 // What's common (the light, the tone, tattoos, mutations) is in both. meshOf puts a mesh's head triangles first,
-// so each program draws its own run of the index buffer. A slot added to one half has to be in FIG_HEAD_SLOTS or not.
-const FS_HEAD = FS.replace('#define FIG_HEAD 0', '#define FIG_HEAD 1'), FS_BODY = FS.replace('#define FIG_BODY 0', '#define FIG_BODY 1');
+// so each program draws its own run of the index buffer. A slot added has to be in FIG_HEAD_SLOTS, FIG_CLOTH_SLOTS or neither (the bare body's).
+const FIG_PART = (src, defs) => Object.entries(defs).reduce((t, [k, v]) => t.replace('#define ' + k + ' ' + (k === 'FIG_HEAD' || k === 'FIG_BODY' ? 0 : 1), '#define ' + k + ' ' + v), src);
+const FS_FACE = FIG_PART(FS, { FIG_HEAD: 1, FIG_CLOTH: 0, FIG_BARE: 0, FIG_FEAT: 0 }), FS_FEAT = FIG_PART(FS, { FIG_HEAD: 1, FIG_CLOTH: 0, FIG_BARE: 0, FIG_FACE: 0 });
+const FS_CLOTH = FIG_PART(FS, { FIG_BODY: 1, FIG_BARE: 0 }), FS_BARE = FIG_PART(FS, { FIG_BODY: 1, FIG_CLOTH: 0 });
 // RENDER_TUNE.glNoiseTex 0 (windshield.js sets globalThis.__glNoiseTex): the old lit programs, built cold when a figure layer is made
 const FIG_MATH = (src) => src.replace('#define FIG_FAST 1', '#define FIG_FAST 0');
 const FIG_HEAD_SLOTS = new Set([FIG_SLOT.eye, FIG_SLOT.lid, FIG_SLOT.face, FIG_SLOT.ear, FIG_SLOT.neck, FIG_SLOT.hair]);
+// (the shader's FIG_CLOTH blocks paint these slots and no others; skin, horn and salvage are FS_BARE's)
+const FIG_CLOTH_SLOTS = new Set([FIG_SLOT.top, FIG_SLOT.legs, FIG_SLOT.shoes, FIG_SLOT.hat, FIG_SLOT.specs, FIG_SLOT.collar, FIG_SLOT.gear, FIG_SLOT.pad, FIG_SLOT.cloak, FIG_SLOT.shirt]);
+// 0 the face (FS_FACE), 1 the clothes, 2 the bare body, 3 the head's other features (FS_FEAT), which also draws the hair cards
+const partOf = (slot) => (slot === FIG_SLOT.face ? 0 : FIG_HEAD_SLOTS.has(slot) ? 3 : FIG_CLOTH_SLOTS.has(slot) ? 1 : 2);
 const INK_FS = `#version 300 es
 precision highp float;
 uniform vec3 uCol;
@@ -3549,8 +3600,10 @@ declareProgram(VS, QUICK_FS, null, { scenes: FIGURE_SCENES });
 // ⚠ THE HALVES, NEVER THE WHOLE: nothing draws with the unsplit FS any more, and prewarming it handed the GPU a
 // 176 KB shader that took over a minute on Direct3D and then failed to link; the GPU watchdog killed the process
 // on the way, every WebGL context with it, and ROOM came back as "no WebGL2" (the Embassy, 2026-11-22).
-declareProgram(VS, FS_BODY, null, { scenes: FIGURE_SCENES, late: true });
-declareProgram(VS, FS_HEAD, null, { scenes: FIGURE_SCENES, late: true });
+declareProgram(VS, FS_CLOTH, null, { scenes: FIGURE_SCENES, late: true });
+declareProgram(VS, FS_BARE, null, { scenes: FIGURE_SCENES, late: true });
+declareProgram(VS, FS_FACE, null, { scenes: FIGURE_SCENES, late: true });
+declareProgram(VS, FS_FEAT, null, { scenes: FIGURE_SCENES, late: true });
 declareProgram(INK_VS, INK_FS, null, { scenes: FIGURE_SCENES });
 
 // THE WARM-UP: the figure's programs compiled once in a throwaway context, soon after the game loads, so the
@@ -3569,7 +3622,7 @@ export function warmFigure() {
     canvas.width = canvas.height = 1;
     const gl = canvas.getContext('webgl2');
     if (!gl || !gl.getExtension('KHR_parallel_shader_compile')) { done(false); return; }
-    const progs = [[VS, QUICK_FS], [VS, FS_BODY], [VS, FS_HEAD], [INK_VS, INK_FS]].map(([vs, fs]) => layerProgramAsync(gl, vs, fs, 'figure warm-up'));
+    const progs = [[VS, QUICK_FS], [VS, FS_CLOTH], [VS, FS_BARE], [VS, FS_FACE], [VS, FS_FEAT], [INK_VS, INK_FS]].map(([vs, fs]) => layerProgramAsync(gl, vs, fs, 'figure warm-up'));
     const t0 = performance.now();
     const finish = (ok) => { gl.getExtension('WEBGL_lose_context')?.loseContext(); done(ok); };
     const poll = () => {
@@ -3618,10 +3671,10 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   // `quick`: never link the lit programs at all, for a short-lived context (pipe-body.js) where linking them in the
   // background stalls the GPU process, and every other canvas with it, for most of a minute
   const NEVER = { p: null, ready: () => false, u: () => null };
-  const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITB = quick ? NEVER : prog(VS, fast ? FS_BODY : FIG_MATH(FS_BODY), 'figure lit body'), LITH = quick ? NEVER : prog(VS, fast ? FS_HEAD : FIG_MATH(FS_HEAD), 'figure lit head'), INK = prog(INK_VS, INK_FS, 'figure ink');
-  // the body's first, then the head's with the hair cards last, which blend over what's behind them
-  LITH.head = true;
-  const LITS = [LITB, LITH], LIT = { ready: () => LITB.ready() && LITH.ready() };
+  const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITC = quick ? { ...NEVER } : prog(VS, fast ? FS_CLOTH : FIG_MATH(FS_CLOTH), 'figure lit clothes'), LITB = quick ? { ...NEVER } : prog(VS, fast ? FS_BARE : FIG_MATH(FS_BARE), 'figure lit body'), LITF = quick ? { ...NEVER } : prog(VS, fast ? FS_FACE : FIG_MATH(FS_FACE), 'figure lit face'), LITH = quick ? { ...NEVER } : prog(VS, fast ? FS_FEAT : FIG_MATH(FS_FEAT), 'figure lit features'), INK = prog(INK_VS, INK_FS, 'figure ink');
+  // the bare body first, then the clothes, then the head's with the hair cards last, which blend over what's behind them
+  LITF.part = 0; LITC.part = 1; LITB.part = 2; LITH.part = 3;
+  const LITS = [LITB, LITC, LITF, LITH], LIT = { ready: () => LITS.every((P) => P.ready()) };
   // the censor's panel, for a caller that draws it (`panels`): until it has linked, the skin's own mosaic stands in
   const CENSOR = panels ? prog(CENSOR_VS, CENSOR_FS, 'figure censor') : null;
   const panelsOn = () => !!CENSOR && CENSOR.ready();
@@ -3713,18 +3766,21 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
     const ib = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     const cards = F.cards || { start: F.I.length, count: 0 }, opaque = cards.count ? cards.start : F.I.length;
-    // the head's triangles first (FS_HEAD draws them), then everything else (FS_BODY), the cards where they were
-    const I = new F.I.constructor(F.I.length);
-    let headN = 0, at = 0;
-    for (let t = 0; t < opaque; t += 3) if (FIG_HEAD_SLOTS.has(F.S[F.I[t]])) { I[at++] = F.I[t]; I[at++] = F.I[t + 1]; I[at++] = F.I[t + 2]; }
-    headN = at;
-    for (let t = 0; t < opaque; t += 3) if (!FIG_HEAD_SLOTS.has(F.S[F.I[t]])) { I[at++] = F.I[t]; I[at++] = F.I[t + 1]; I[at++] = F.I[t + 2]; }
+    // the face's triangles first (FS_FACE), then the clothes' (FS_CLOTH), the bare body's (FS_BARE) and the head's other
+    // features' (FS_FEAT), the cards where they were. runs[part] is [first index, count].
+    const I = new F.I.constructor(F.I.length), runs = [];
+    let at = 0;
+    for (let part = 0; part < 4; part++) {
+      const from = at;
+      for (let t = 0; t < opaque; t += 3) if (partOf(F.S[F.I[t]]) === part) { I[at++] = F.I[t]; I[at++] = F.I[t + 1]; I[at++] = F.I[t + 2]; }
+      runs.push([from, at - from]);
+    }
     for (let t = opaque; t < F.I.length; t++) I[at++] = F.I[t];
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     // (16-bit indices, or 32 for a figure past 65,535 vertices)
     const wide = I instanceof Uint32Array;
-    m = { vao, bufs, ib, n: F.I.length, cards, opaque, headN, nt: F.nt, it: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, isz: wide ? 4 : 2 };
+    m = { vao, bufs, ib, n: F.I.length, cards, opaque, runs, nt: F.nt, it: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, isz: wide ? 4 : 2 };
     meshes.set(k, m);
     return m;
   }
@@ -3733,7 +3789,10 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   // an empty cube for uChromeCube when no mirror pass has one (gl/interiors.js chromePass)
   let empty = null;
   const noCube = () => {
-    if (empty && gl.isTexture(empty)) return empty;
+    // ⚠ NO gl.isTexture() HERE (as core/bluenoise.js): it's a round trip to the GPU process that waits on everything
+    // queued, and this runs on every lit draw. With two close-up people on Marrow it was 7 to 9 ms of CPU a frame at
+    // 1600x900 (2026-12-09). The texture lives on the context, so only a lost context loses it.
+    if (empty && !gl.isContextLost()) return empty;
     empty = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, empty);
     for (let i = 0; i < 6; i++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -3962,6 +4021,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         const crest = r.badge === 9 ? crestTexture(gl, r.badgeClub) : null;
         if (crest) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, crest); gl.uniform1i(LIT.u('uBadgeTex'), 4); }
         gl.uniform1f(LIT.u('uBadge'), r.badge === 9 && !crest ? 0 : r.badge || 0);
+        gl.uniform3fv(LIT.u('uScarf'), r.scarfC || NO_HAT);
         gl.uniform3fv(LIT.u('uHatF'), r.hatF || NO_HAT);
         gl.uniform3fv(LIT.u('uHatU'), r.hatU || NO_HAT);
         gl.uniform3fv(LIT.u('uCol'), r.col);
@@ -4038,11 +4098,12 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform3fv(LIT.u('uTie'), r.tie || [-1, -1, -1]);
         gl.uniform1f(LIT.u('uShoe'), r.key.boots === 'dress' ? 2 : r.key.boots === 'trainer' ? 3 : 0);
         gl.bindVertexArray(m.vao);
-        if (LIT.head) {
-          gl.drawElements(gl.TRIANGLES, m.headN, m.it, 0);
+        const [r0, rn] = m.runs[LIT.part];
+        if (LIT.part === 3) {
+          if (rn) gl.drawElements(gl.TRIANGLES, rn, m.it, r0 * m.isz);
           if (m.n > m.opaque) gl.drawElements(gl.TRIANGLES, m.n - m.opaque, m.it, m.opaque * m.isz);
           tris += m.nt;
-        } else if (m.opaque > m.headN) gl.drawElements(gl.TRIANGLES, m.opaque - m.headN, m.it, m.headN * m.isz);
+        } else if (rn) gl.drawElements(gl.TRIANGLES, rn, m.it, r0 * m.isz);
       }
       }
       gl.bindVertexArray(null);

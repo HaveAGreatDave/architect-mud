@@ -5,7 +5,7 @@
   "band": "cruise",
   "ends": ["rim", "rim"],
   "points": [[905, 945], [908, 922], [918, 912], [930, 895], [940, 865]],
-  "slots": 9,
+  "slots": 18,
   "period_s": 130,
-  "classes": { "merlin": 2, "wraith": 2, "wolverine": 2, "hornet": 2, "heli": 1 }
+  "classes": { "merlin": 2, "wraith": 2, "wolverine": 2, "hornet": 2, "hedgehog": 1 }
 }

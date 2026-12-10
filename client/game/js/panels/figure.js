@@ -2841,7 +2841,9 @@ function handlebarLocks(M, hd, fs, wt) {
     return [0.002 + 0.032 * s ** 0.75, 1.531 + 0.0515 * c ** 0.45];
   };
   // [layer, half-width, its offset across the curve (up and out), how far it reaches]
-  const layers = hd ? [[0, 0.0125, 0, 1], [1, 0.009, 0.0032, 0.97], [2, 0.009, -0.0024, 1], [3, 0.0072, 0.0058, 0.92], [4, 0.0072, -0.0044, 0.95]] : [[0, 0.016, 0, 1]];
+  const layers = hd ? [[0, 0.0125, 0, 1], [1, 0.009, 0.0032, 0.97], [2, 0.009, -0.0024, 1], [3, 0.0072, 0.0058, 0.92], [4, 0.0072, -0.0044, 0.95]] : [[0, 0.0105, 0.0045, 1]];
+  // (the coarse level's one blade was 19 mm either side of a path that runs along the lip, so it came down over
+  // the mouth and hid it; now narrower and set up off the lip, its lower edge stays above the mouth's line)
   for (const sd of [1, -1]) for (const [k, w, off, len] of layers) {
     const spine = [];
     for (let i = 0; i <= n; i++) {

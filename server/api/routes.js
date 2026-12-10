@@ -2970,7 +2970,7 @@ export async function apiUpdateScavengingTable(id, body) {
 }
 export async function apiDeleteScavengingTable(id) {
   try {
-    const {rows}=await query(`SELECT COUNT(*)::int AS n FROM zones WHERE flags->>'scavenging_table_id'=$1`,[id]);
+    const {rows}=await query(`SELECT COUNT(*)::int AS n FROM zones WHERE flags->>'scavenging_table_id'=$1 OR flags->'scavenging_layers' @> jsonb_build_array(jsonb_build_object('table_id', $1::text))`,[id]);
     if(rows[0].n>0) return {status:409,body:{error:`Still attached to ${rows[0].n} zone(s). Detach it first.`}};
     await query('DELETE FROM scavenging_table_items WHERE table_id=$1',[id]);
     await query('DELETE FROM scavenging_tables WHERE id=$1',[id]);

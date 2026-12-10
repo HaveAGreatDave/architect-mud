@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>foot worker harness</title>
+<style>body{margin:0;background:#111;color:#ccc;font:12px monospace} canvas{display:block;width:800px;height:450px} #log{white-space:pre}</style>
+<canvas id="gl-foot-canvas" width="800" height="450"></canvas>
+<div id="log"></div>
+<script type="module">
+// ?mode=page | worker | both | none. Walks the marrow-foot-game recording west for `frames` frames (no rooms),
+// then reads the heap per thread. window.__result holds the answer.
+import { FPS_EYE, FOOT_NEAR, FOOT_TUNE } from '/client/game/js/panels/foot-tune.js';
+const q = new URLSearchParams(location.search);
+const mode = q.get('mode') || 'worker', frames = +(q.get('frames') || 240);
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; };
+const fx = await (await fetch('/tools/modelshop/fixtures/marrow-foot-game.json')).json();
+const view = { phase: 'cruise', worldBlend: 1, external: true, hideOwnShip: true, deckOverhead: true, heading: 0, height: 0, speed: 0, airport: 'default',
+  tune: FOOT_TUNE, nearMax: FOOT_NEAR, hour: fx.hour, moon: fx.moon, weather: fx.weather, wxField: fx.field, wxGround: fx.ground,
+  event: fx.event, skyline: fx.skyline, roads: fx.roads, regions: fx.regions, actors: fx.actors, interiorRooms: null, interiorInside: false,
+  map: fx.map, mapCenter: { x: fx.gx, y: fx.gy }, mapOffset: { x: 0, y: 0 }, acX: fx.gx, acY: fx.gy };
+const camAt = (i) => ({ freeCam: { x: 0.6 - (i % 240) * 0.005, y: 0, z: FPS_EYE, yaw: 270, pitch: 0, roll: 0, fov: 1 } });
+const mem = async () => {
+  if (!crossOriginIsolated || !performance.measureUserAgentSpecificMemory) return { note: 'not isolated', heap: performance.memory?.usedJSHeapSize };
+  const r = await performance.measureUserAgentSpecificMemory();
+  const by = {};
+  for (const b of r.breakdown) { const k = (b.types || []).join('+') + ':' + (b.attribution || []).map((a) => a.scope || a.url?.split('/').pop()).join(','); by[k] = (by[k] || 0) + b.bytes; }
+  return { total: r.bytes, by };
+};
+const R = { mode, before: await mem() };
+let paintMs = [];
+if (mode === 'load') { const G = await import('/client/game/js/panels/windshield.js'); for (let i = 0; i < 2000; i++) try { G.modelTopZAt(fx.gx - 3 + (i % 60) / 10, fx.gy + 0.3, fx.map, 0, 0); } catch {} }
+if (mode === 'page' || mode === 'both') {
+  const G = await import('/client/game/js/panels/windshield.js');
+  await (await import('/client/game/js/panels/gl/install.js')).installGL?.();
+  for (let i = 0; i < frames; i++) {
+    const t0 = performance.now(); G.paintWindshield('gl-foot-canvas', { ...view, ...camAt(i) }); paintMs.push(performance.now() - t0);
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  R.pagePaint = paintMs.sort((a, b) => a - b)[paintMs.length >> 1];
+  log('page painted ' + frames + ', p50 ' + R.pagePaint.toFixed(1));
+}
+if (mode === 'worker' || mode === 'both') {
+  const host = mode === 'both' ? Object.assign(document.createElement('canvas'), { width: 800, height: 450 }) : document.getElementById('gl-foot-canvas');
+  if (mode === 'both') document.body.appendChild(host);
+  const off = host.transferControlToOffscreen();
+  const w = new Worker('/client/game/js/panels/glass/foot-worker.js', { type: 'module' });
+  window.__w = w;
+  const ms = [];
+  let failed = null, painted = 0;
+  await new Promise((done) => {
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'failed') { failed = m.why; done(); }
+      else if (m.type === 'ready') {
+        w.postMessage({ type: 'view', view });
+        let i = 0;
+        const tick = () => { if (painted >= frames || failed) return done(); w.postMessage({ type: 'cam', seq: i, cam: camAt(i) }); i++; requestAnimationFrame(tick); };
+        tick();
+      } else if (m.type === 'frame') { painted++; ms.push(m.ms); }
+    };
+    w.onerror = (e) => { failed = String(e.message || e); done(); };
+    w.postMessage({ type: 'start', canvas: off, W: 800, H: 450, dpr: 1, store: {}, tune: {} }, [off]);
+  });
+  R.workerFailed = failed;
+  R.workerFrames = painted;
+  R.workerPaint = ms.length ? ms.sort((a, b) => a - b)[ms.length >> 1] : null;
+  log('worker painted ' + painted + (failed ? ' FAILED ' + failed : '') + ', p50 ' + (R.workerPaint || 0).toFixed(1));
+}
+if (mode === 'host') {
+  const W = await import('/client/game/js/panels/windshield-lazy.js'); await W.loadWindshield();
+  const H = await import('/client/game/js/panels/glass/foot-host.js');
+  W.RENDER_TUNE.footWorker = 1;
+  const st = { id: 'gl-foot-canvas', foot: true };
+  const log2 = [];
+  const run = async (n, on) => { st.chartOn = !on; let w = 0; for (let i = 0; i < n; i++) { if (H.paintFoot(st, { ...view, ...camAt(i), self: () => 1 })) w++; await new Promise((r) => requestAnimationFrame(r)); } await new Promise((r) => setTimeout(r, 300)); const s = window.__glassWorker.stats()[0]; log2.push({ on, worker: w, n, stats: s, el: document.getElementById('gl-foot-canvas') ? 'ok' : 'gone' }); };
+  await run(90, true); await run(30, false); await run(60, true);
+  R.host = log2;
+  R.tuneCall = await window.__glassWorker.call('__wsPaints').catch((e) => 'err ' + e.message);
+}
+if (mode === 'self') {
+  const W = await import('/client/game/js/panels/windshield-lazy.js'); await W.loadWindshield();
+  const H = await import('/client/game/js/panels/glass/foot-host.js');
+  const { interiorRoomsOf } = await import('/client/game/js/panels/room-interiors.js');
+  const { streetLook } = await import('/client/game/js/panels/gl/room-people.js');
+  const B = await (await fetch('/tools/modelshop/tmp-footworker/rooms.json')).json();
+  const src = new Map(); const rooms = [];
+  for (const { data, recorded } of B) { const plain = interiorRoomsOf(data); const pair = recorded.map((r) => [r, plain.find((p) => p.key === r.key)]).find(([, p]) => p); const shift = pair ? [pair[0].M[12] - pair[1].M[12], pair[0].M[13] - pair[1].M[13]] : null; rooms.push(...interiorRoomsOf(data, { shift }).filter((r) => !r.place)); for (const r of data.rooms) src.set(r.key || r.zone, { tile: data.tile, place: !!data.place, vessel: false, shift, room: r, on: true, level: 1, drawn: false }); }
+  W.RENDER_TUNE.footWorker = 1;
+  const v2 = { ...view, interiorRooms: rooms };
+  const st = { id: 'gl-foot-canvas', foot: true, chartOn: q.get('page') === '1', interiorSrc: src, interiorSrcVer: 1 };
+  const cam2 = { x: -1, y: -0.3, z: FPS_EYE, yaw: 0, pitch: +(q.get('pitch') || -55), roll: 0, fov: 1 };
+  const tp = q.get('tp') === '1';
+  const me = tp ? { x: fx.gx - 1, y: fx.gy - 0.3 - 0.07, z: 0, hd: +(q.get('hd') || 1.5708), o: streetLook('self-test-7', false), k: 1, clip: 'idle', gd: 0, fp: false }
+    : { x: fx.gx - 1, y: fx.gy - 0.3 + 0.012, z: 0, hd: -Math.PI / 2, o: streetLook('self-test-7', false), k: 1, clip: 'idle', gd: 0, fp: true };
+  window.__T = { W, H, view: v2, st, cam2, me };
+  const t0 = performance.now(); while (performance.now() - t0 < +(q.get('secs') || 20) * 1000) { H.paintFoot(st, { ...v2, freeCam: cam2, self: me }); await new Promise((r) => setTimeout(r, 30)); }
+  R.debug = st.chartOn ? null : await window.__glassWorker.debug().then((d) => ({ actorBake: d.actorBake, self: d.self, selfFp: d.selfFp, worker: d.worker, image: d.image, actorMesh: d.tune.actorMesh }));
+}
+R.after = await mem();
+window.__result = R;
+log(JSON.stringify(R, null, 1));
+</script>

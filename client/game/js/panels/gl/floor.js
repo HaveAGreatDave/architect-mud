@@ -112,6 +112,7 @@ uniform float uReliefOn;
 uniform float uGZOn;        // RENDER_TUNE.groundZ: march the ray through the relief's height
 uniform float uGZMax;       // the relief's highest point, world z: no ray above it can hit
 uniform float uGZFar;
+uniform float uGZFlat;      // the ground is 0 this far round the eye (windshield.js groundFlatRadius): the march starts there
 // how far the march looks, in forward tiles (uGZFar); the height itself is gl/ground-height.js
 ${GROUND_HEIGHT_GLSL}
 const int GZ_STEPS = 40;
@@ -256,14 +257,56 @@ uniform vec4  uTrackBox;    // the whole path bounded, padded — see the reject
 // ⚠ AND IT CONSERVES INK AT RANGE, the rule gl/strokes.js states for a sub-pixel wire and
 // roadCoverage repeats for a distant road: a mark thinner than the pixel it lands in is drawn
 // faint rather than by a coin toss, or a track a long way off is a crawling dotted line.
-// A footprint (w 2..3, its heading the fraction of a turn past 2): one boot sole, an oval pressed
-// into the snow at A.xy, faded by A.z. It joins nothing, so the run test below skips it.
-float printCut(vec4 A, vec2 gp, float fp) {
-  float a = (A.w - 2.0) * 6.2831853;
-  vec2 d = gp - A.xy, f = vec2(sin(a), cos(a));
-  vec2 q = vec2(dot(d, f) / 0.0090, (d.x * f.y - d.y * f.x) / 0.0034);
-  float r = length(q), e = fp / 0.0034 + 0.05;
-  return (1.0 - smoothstep(1.0 - e, 1.0 + e, r)) * A.z * min(1.0, 0.0034 / max(fp, 1e-5)) * 0.9;
+// A footprint (w 2..3, its heading the fraction of a turn past 2; z its fade, negative for the
+// left foot). ⚠ IT PRESSES THE SNOW, IT DOES NOT CUT IT. trackCut skips prints: a boot packs the
+// cover down rather than taking it off, so the print stays snow, a shade darker, and its relief is
+// shaded off the slope of a height field: a sole of two smooth-unioned ellipses (ball and heel,
+// with the arch pinched on the inside), lugs across the tread near the eye, and a lip of snow
+// pushed up round the rim. Units below are W, the half-width of the sole, in tiles.
+const float PR_W = 0.0036;
+float printSdf(vec2 q, float side) {
+  vec2 c1 = vec2(0.85, -0.14 * side), r1 = vec2(1.85, 1.0);
+  vec2 c2 = vec2(-1.75, 0.06 * side), r2 = vec2(0.92, 0.78);
+  float a = (length((q - c1) / r1) - 1.0) * 1.0;
+  float b = (length((q - c2) / r2) - 1.0) * 0.8;
+  float k = 0.35, h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+float printH(vec2 q, float side, float tread) {
+  float s = printSdf(q, side);
+  float inside = 1.0 - smoothstep(-0.35, 0.12, s);
+  float lug = tread * 0.22 * smoothstep(0.2, 0.7, sin(q.x * 6.5)) * (1.0 - smoothstep(-0.45, -0.15, s));
+  return -inside + lug + 0.28 * exp(-((s - 0.32) * (s - 0.32)) / 0.07);
+}
+// x: how packed the snow is here (0-1), y: the relief's light, signed.
+// lit: xy toward the light (the sun, the moon at night), z how hard its low angle rakes the relief.
+vec2 printMark(vec2 gp, float fp, vec3 lit) {
+  if (uNTrack < 1) return vec2(0.0);
+  if (gp.x < uTrackBox.x || gp.y < uTrackBox.y || gp.x > uTrackBox.z || gp.y > uTrackBox.w) return vec2(0.0);
+  float ink = min(1.0, PR_W / max(fp, 1e-5));
+  float tread = 1.0 - smoothstep(0.12, 0.4, fp / PR_W);
+  float relief = 1.0 - smoothstep(0.35, 1.2, fp / PR_W);
+  float e = max(fp / PR_W, 0.1);
+  vec2 Lw = normalize(lit.xy + vec2(1e-5, 0.0));
+  vec2 m = vec2(0.0);
+  for (int i = 0; i < MAX_TRACK; i++) {
+    if (i >= uNTrack) break;
+    vec4 A = uTrack[i];
+    if (A.w < 1.5) continue;
+    vec2 d = gp - A.xy;
+    if (dot(d, d) > 16.0 * PR_W * PR_W) continue;
+    float a = (A.w - 2.0) * 6.2831853;
+    vec2 f = vec2(sin(a), cos(a)), rt = vec2(f.y, -f.x);
+    vec2 q = vec2(dot(d, f), dot(d, rt)) / PR_W;
+    float side = A.z < 0.0 ? -1.0 : 1.0, fade = abs(A.z);
+    float s = printSdf(q, side);
+    float press = (1.0 - smoothstep(-0.15, 0.15, s)) * fade * ink;
+    vec2 L = vec2(dot(Lw, f), dot(Lw, rt)) * e;
+    float sl = (printH(q + L, side, tread) - printH(q - L, side, tread)) / (2.0 * e);
+    m.x = max(m.x, press);
+    m.y += sl * 0.55 * lit.z * fade * ink * relief;
+  }
+  return vec2(clamp(m.x, 0.0, 1.0), clamp(m.y, -0.7, 0.7));
 }
 float trackCut(vec2 gp, float fp) {
   if (uNTrack < 1) return 0.0;
@@ -276,7 +319,7 @@ float trackCut(vec2 gp, float fp) {
   for (int i = 0; i < MAX_TRACK; i++) {
     if (i >= uNTrack) break;
     vec4 A = uTrack[i];
-    if (A.w > 1.5) { best = max(best, printCut(A, gp, fp)); continue; }
+    if (A.w > 1.5) continue;              // a footprint: printMark presses it, nothing is cut
     if (A.w < 0.5 || i + 1 >= uNTrack) continue;              // last point of a run: it joins nothing
     vec4 B = uTrack[i + 1];
     vec2 ab = B.xy - A.xy;
@@ -609,7 +652,7 @@ void main() {
     float lPer = ((sx - uCx) / uHalfW) * uLAT;
     vec2 stepW = vec2(dPer * uSinh + lPer * uCosh, -dPer * uCosh + lPer * uSinh);
     float fPlane = u < -1e-5 ? uEH / -u : 1e9;
-    float f0 = 0.03, f1 = min(fPlane, uGZFar);
+    float f0 = max(0.03, uGZFlat / max(length(stepW), 1e-5)), f1 = min(fPlane, uGZFar);
     if (uEH > uGZMax) {
       if (u < -1e-5) f0 = max(f0, (uEH - uGZMax) / -u); else f1 = -1.0;
     } else if (u > 1e-5) f1 = min(f1, (uGZMax - uEH) / u);
@@ -1481,6 +1524,7 @@ void main() {
   // substance finding the low ground as its quantity rises — so it is the identical shape of
   // answer, and deliberately so.
   float snowW = 0.0;
+  vec2 pm = vec2(0.0);   // a boot print here: packed, and its relief (printMark)
   if (uSnow > 0.001) {
     float land = 1.0 - clamp((waterW - 0.30) / 0.22, 0.0, 1.0);
     // Two octaves: a broad one that decides which side of a rise is bare, and a finer one that
@@ -1510,6 +1554,11 @@ void main() {
       // Half this pixel's ground footprint, the same figure the far road dissolves against.
       float tfp = 0.5 * max(d * d / max(uEH * uDepth, 1e-4), d * uLAT / max(uHalfW, 1.0));
       snowW *= 1.0 - trackCut(vec2(wx, wy), tfp);
+      // the sun while it is up, raking harder the lower it is; the moon at night; a faint fixed key
+      // for the lamps under neither (ground.js printLight says the same in JS)
+      vec3 plit = uSunElev > 0.05 ? vec3(uSunDir, 1.5 - 1.05 * min(1.0, uSunElev))
+                : uMoonElev > 0.05 ? vec3(uMoonDir, 0.6) : vec3(-0.62, -0.62, 0.35);
+      pm = printMark(vec2(wx, wy), tfp, plit);
     }
   }
   if (snowW > 0.001) {
@@ -1524,6 +1573,8 @@ void main() {
     // 0.93 through a 0.58 dim is still three times the ground beside it. Exempting it would make a
     // snowfield glow in the dark.
     vec3 snowCol = mix(vec3(0.93, 0.95, 0.99), uHor, 0.22);
+    // a boot print: packed snow is a shade greyer, and its walls catch or lose the light
+    snowCol *= (1.0 - 0.13 * pm.x) * (1.0 + pm.y);
     base = mix(base, snowCol, snowW);
     tex = mix(tex, shadeW, snowW);
     // A fine dry sparkle, near field only — the one thing that stops a big even area of snow
@@ -1780,7 +1831,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     hole: U('uHole'), holeN: U('uHoleN'),
     farDirt: U('uFarDirt'), farRock: U('uFarRock'), farOn: U('uFarOn'),
     wild: U('uWild'), wildRect: U('uWildRect'), wildOn: U('uWildOn'),
-    relief: U('uRelief'), reliefRect: U('uReliefRect'), reliefOn: U('uReliefOn'), gzOn: U('uGZOn'), gzMax: U('uGZMax'), gzFar: U('uGZFar'), gzTex: U('uGZTex'), gzRect: U('uGZRect'), gzK: U('uGZK'), gzN: U('uGZN'),
+    relief: U('uRelief'), reliefRect: U('uReliefRect'), reliefOn: U('uReliefOn'), gzOn: U('uGZOn'), gzMax: U('uGZMax'), gzFar: U('uGZFar'), gzFlat: U('uGZFlat'), gzTex: U('uGZTex'), gzRect: U('uGZRect'), gzK: U('uGZK'), gzN: U('uGZN'),
     nRoad: U('uNRoad'), roadSeg: U('uRoadSeg'), roadW: U('uRoadW'), roadCol: U('uRoadCol'),
     fogAmt: U('uFogAmt'), fogNear: U('uFogNear'), fogFar: U('uFogFar'), fogCol: U('uFogCol'),
     fogH: U('uFogH'), fogHScale: U('uFogHScale'),
@@ -1911,6 +1962,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     bindGroundHeight(gl, loc, 13, tGZ, hd, s.gzK || { gentle: 1, cliff: 1, tier: 0.42 });
     gl.uniform1f(loc.gzMax, hd ? hd.rMax * (s.gzK ? s.gzK.cliff : 1) + Math.max(0, hd.gMax) * (s.gzK ? s.gzK.gentle : 1) + 0.01 : 0);
     gl.uniform1f(loc.gzFar, s.gzFar || 260);
+    gl.uniform1f(loc.gzFlat, Number.isFinite(s.gzFlat) ? s.gzFlat : 0);
     gl.uniform1i(loc.gzN, s.gzSteps || 40);
     if (rd) {
       gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, tR); gl.uniform1i(loc.relief, 8);

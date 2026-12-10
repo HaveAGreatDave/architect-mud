@@ -1,0 +1,49 @@
+{
+  "ambient_events": [
+    "The extractor hood rattles in its housing, then settles.",
+    "Somewhere in the walls a pipe knocks twice, like it wants to be let in."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#c9a884",
+  "description": "The Embassy's back kitchen, a long galley behind the bar that once fed a dining room nobody remembers. A six-burner range sits under a steel hood along the outside wall, with a deep sink and an old refrigerator either side of it. A steel prep table runs down the other wall, with shelves of glasses, garnish tins and bulk soap jugs. White tile, a rubber mat worn through by the sink, and a door at the far end to the washroom.",
+  "exits": {
+    "south": "zone_embassy_lobby_bathroom",
+    "west": "zone_residential_lobby"
+  },
+  "flags": {
+    "building_name": "Embassy Hotel & Bar",
+    "building_type": "hotel",
+    "floor": "tile",
+    "intro_lore": "Lowry cooks back here when he cooks at all: toast for the regulars, eggs for whoever slept on the chesterfield, and the bar's lemons and limes.",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 10.5,
+      "dim": 0.4,
+      "doors": {
+        "south": 0,
+        "west": -1.54
+      },
+      "face": 0,
+      "ground": "tile",
+      "h": 3.2,
+      "studio": false,
+      "tone": {
+        "accent": "#9aa0a6",
+        "ceiling": "#e6e0d2",
+        "trim": "#2a1a14",
+        "wall": "#e8e2d4"
+      },
+      "w": 2.4,
+      "windowless": true
+    }
+  },
+  "grid_x": 1,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_embassy_kitchen",
+  "map_id": "map_interior_zone_residential_lobby",
+  "name": "Embassy Hotel & Bar Back Kitchen",
+  "parent_zone": "zone_district_920_904"
+}

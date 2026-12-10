@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The top floor's south-west corner, the coldest flat in the building and the cheapest to keep because nobody stays. A single bed with two duvets on it, a wardrobe, a chair and a kitchen corner. An electric heater stands unplugged by the bed with a note taped to it about the meter.",
   "exits": {
     "east": "zone_restassured_f3_h2"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 90,
+    "rent_cost": 30,
     "room": {
       "d": 4.62,
       "decor": {
@@ -93,6 +93,6 @@
   "grid_z": 3,
   "id": "zone_restassured_u3_2",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 3.2",
+  "name": "Tunstall Buildings, Flat 3.2",
   "parent_zone": "zone_district_900_905"
 }

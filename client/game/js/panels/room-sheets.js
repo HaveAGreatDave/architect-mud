@@ -116,7 +116,7 @@ function busyOn(L, wall, y0, y1) {
     const off = wall === 'left' ? u0 + hu : wall === 'right' ? hu - u1 : wall === 'front' ? v0 : L.d - v1;
     if (off > near) continue;
     const base = (p.y0 || 0) + (p.rise || 0);
-    const [b, t] = Number.isFinite(p.mount) ? [p.mount - p.h / 2, p.mount + p.h / 2] : p.arche === 'cabinet' ? [HUNG_AT * k, HUNG_AT * k + p.h] : [base, base + p.h];
+    const [b, t] = Number.isFinite(p.mount) ? [p.mount - p.h / 2 + (p.y0 || 0), p.mount + p.h / 2 + (p.y0 || 0)] : p.arche === 'cabinet' ? [HUNG_AT * k + (p.y0 || 0), HUNG_AT * k + p.h + (p.y0 || 0)] : [base, base + p.h];
     if (t < y0 - 0.03 * k || b > y1) continue;
     out.push(wall === 'left' || wall === 'right' ? [v0, v1] : [u0, u1]);
   }

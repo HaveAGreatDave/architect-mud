@@ -1365,7 +1365,8 @@ export function createInteriorLayer(gl) {
     const fig = e.r.figLive, X = fig.chrome, F = light.figures;
     if (!F || !X || !X.recs.length) return;
     const S = INTERIOR_LIGHT.chromeSize || 160;
-    if (!chromeCube || chromeCube.size !== S || !gl.isTexture(chromeCube.t)) {
+    // isContextLost, never isTexture: that's a round trip to the GPU process every frame (figure-hd.js noCube)
+    if (!chromeCube || chromeCube.size !== S || gl.isContextLost()) {
       if (chromeCube) { gl.deleteTexture(chromeCube.t); gl.deleteFramebuffer(chromeCube.fb); gl.deleteRenderbuffer(chromeCube.rb); }
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
@@ -1617,8 +1618,11 @@ export function createInteriorLayer(gl) {
     let tris = 0;
     for (const p of portals) {
       const quads = p.quads || [p.quad];
-      // a pane whose room isn't loaded (not built yet, or only its box this far off) is frosted glass until it is
+      // a pane whose room isn't loaded (not built yet, or only its box this far off) isn't drawn: the model's own
+      // window stands there, as it does from further off. ⚠ Frosting it painted pale slabs over every window at mid
+      // range that cleared a floor at a time as the rooms loaded (O'Toole's, 920,904).
       const fog = !!p.room && (p.fog || !ready.some((e) => e.r.key === p.room));
+      if (fog && !globalThis.__paneFog) continue;
       const box = screenBox(vp, quads.flat(), ox, oy, w, h);
       if (!box) continue;
       if (!fog) {

@@ -1,0 +1,32 @@
+{
+  "description": "A long steel table with a shelf under it, scored by years of knives. A board, a lime press and a jar of cocktail sticks sit at the bar end.",
+  "flags": {
+    "aliases": "table,prep table,counter,board,press",
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        2.4,
+        0.7,
+        0.9
+      ],
+      "form": "kitchen"
+    },
+    "spot": {
+      "along": 3.2,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_embassy_kitchen_prep",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "steel prep table",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 40,
+  "zone_id": "zone_embassy_kitchen"
+}

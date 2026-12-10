@@ -460,9 +460,13 @@ registerStandKind('aircraft', {
         ...(lift ? { go: lift } : {}),
         look: { cls: r.tclass, armed: false, livery: normalizeLivery(r.custom_data, aircraftLiveryModel(r.tclass, r.hardpoints)) } })), ...mine];
     },
-    call: (player, words, zone) => ({ type: 'emote', message: zone?.flags?.hangar_interior
-      ? "Nothing is brought down onto this floor. Yours stand out on the field's pad; go out to them to fly."
-      : "Your aircraft are kept in the hangar. Walk through to it and bring her up on the floor lift there." }),
+    // a showroom with a lift up to its own pad says the way to the pad; a terminal sends you to the hangar
+    call: (player, words, zone) => {
+      const lift = Object.entries(zone?.exits || {}).find(([, z]) => getZone(Array.isArray(z) ? z[0] : z)?.flags?.elevator)?.[0];
+      return { type: 'emote', message: zone?.flags?.hangar_interior || lift
+        ? `Nothing is brought down onto this floor. Yours wait up on the pad${lift ? `: take the lift, <b>${lift}</b>` : "; go out to them to fly"}.`
+        : "Your aircraft are kept in the hangar. Walk through to it and bring her up on the floor lift there." };
+    },
     words: { noun: 'aircraft', none: hangar.words.none },
   });
 }
@@ -2689,7 +2693,7 @@ export const hooks = {
     const live = player?.aircraftId ? liveAircraft.get(player.aircraftId) : null;
     if (!live || !live.occupants?.has(player.id)) return null;
     const x = live.fx ?? live.row.grid_x, y = live.fy ?? live.row.grid_y;
-    return x == null || y == null ? null : { x, y, hdg: toDeg(live.row.heading), kind: 'air' };
+    return x == null || y == null ? null : { x, y, hdg: toDeg(live.row.heading), kind: 'air', band: live.row.altitude_band || null };   // band: streettraffic waits behind one on the ground
   },
 };
 

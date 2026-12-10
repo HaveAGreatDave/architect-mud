@@ -10,7 +10,7 @@
 
 import { grid, ellipsoid, lin, vtx, MAT } from './ballpark-mesh.js';
 import { FIGURE_BONE } from '../figure.js';
-import { heldFrame, handPoint } from './figure-reach.js';
+import { heldFrame, handPoint, CRATE } from './figure-reach.js';
 import { handScaleOf } from '../figure.js';
 import { PHONE_SIZE } from './figure-grips.js';
 import { setVoidWarp, setVoidDome } from './room-void.js';   // the X-90's strikes bend the void's wireframe
@@ -344,15 +344,48 @@ function guitar(b, rec) {
   lathe(b, nk, end, [[0, 0.026], [1, 0.021]], NECK, MAT.SATIN, 8);
   obox(b, { o: end, X, Y, Z }, [0.09, 0, 0], [0.09, 0.035, 0.012], NECK, MAT.SATIN);
 }
+// A long-handled shovel (figure-reach.js dig): the shaft from a D-grip just past the left fist down through the right
+// fist and on to a pointed steel blade, about 1.3 m in all, whichever way the hands have it.
+const SHAFT = C('#8a6038'), BLADE = C('#5a5e62'), BLADE_EDGE = C('#a8aca8');
+function shovel(b, rec) {
+  const L = onBone(rec, FIGURE_BONE.handL, handPoint(1, [0.035, 0.07, 0], handScaleOf(rec.key, 1)));
+  const R = onBone(rec, FIGURE_BONE.handR, handPoint(-1, [0.035, 0.07, 0], handScaleOf(rec.key, -1)));
+  const X = unit(sub(R, L)), top = add(L, mul(X, -0.06)), neck = add(L, mul(X, 1.02)), tip = add(L, mul(X, 1.32));
+  lathe(b, top, neck, [[0, 0.016], [1, 0.016]], SHAFT, MAT.SATIN, 6);
+  // the D-grip across the top, and the blade flat across the body (its face toward where the body faces)
+  const Zb = unit(cross(X, Math.abs(X[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0])), Y = cross(Zb, X);
+  obox(b, { o: add(top, mul(X, -0.02)), X, Y, Z: Zb }, [0, 0, 0], [0.012, 0.012, 0.06], SHAFT, MAT.SATIN);
+  const F = { o: neck, X, Y, Z: Zb };
+  obox(b, F, [0.03, 0, 0], [0.04, 0.02, 0.022], BLADE, MAT.METAL);
+  obox(b, F, [0.17, 0, 0], [0.11, 0.004, 0.11], BLADE, MAT.METAL);
+  obox(b, F, [0.29, 0, 0], [0.012, 0.0045, 0.07], BLADE_EDGE, MAT.METAL);
+}
+// An army crate (gl/figure-reach.js CRATE, carried by gl/room-people.js crateInRoom): olive boards, darker battens round
+// its ends, a rope handle each side where the hands go, and a stencilled band on the front. `cr` is its middle and ways.
+const CRATE_OD = C('#4c5630'), CRATE_EDGE = C('#363d22'), ROPE = C('#a89870'), STENCIL = C('#d8d2b8');
+function armyCrate(b, cr) {
+  const F = { o: cr.c, X: cr.X, Y: cr.Y, Z: cr.Z }, w = CRATE.w / 2, h = CRATE.h / 2, d = CRATE.d / 2;
+  obox(b, F, [0, 0, 0], [w - 0.012, h - 0.012, d - 0.012], CRATE_OD, MAT.MATTE);
+  // the battens round each end, and the lid's rim
+  for (const sx of [-1, 1]) {
+    obox(b, F, [sx * (w - 0.02), 0, 0], [0.02, h, d], CRATE_EDGE, MAT.SATIN);
+    obox(b, F, [sx * (w - 0.002), 0.02, 0], [0.012, 0.025, 0.07], ROPE, MAT.MATTE);
+  }
+  obox(b, F, [0, h - 0.008, 0], [w, 0.012, d], CRATE_EDGE, MAT.SATIN);
+  obox(b, F, [0, 0, d - 0.004], [w * 0.55, 0.035, 0.006], STENCIL, MAT.MATTE);
+}
+
 // Into `b`: what each body holds that nothing else draws. `bodies` as room-stage.js hands figurePeople and `recs`
 // what that gave back, one for one; each record's `hold` (gl/figure-reach.js finishArms) names what's in each hand.
 export function heldProps(b, bodies, recs) {
   recs.forEach((rec, i) => {
     const body = bodies[i];
+    if (rec?.crates) for (const cr of rec.crates) armyCrate(b, cr);
     if (!rec?.hold || !rec.key?.sculpt || body?.stash) return;
     // a barbell in both fists (figure-reach.js liePress): one bar through both palms, as long as a bar is, loaded
     if (rec.hold.L === 'bar' && rec.hold.R === 'bar') { barbell(b, rec, body); return; }
     if (rec.hold.L === 'guitar') { guitar(b, rec); return; }
+    if (rec.hold.L === 'shovel') { shovel(b, rec); return; }
     for (const [L, s] of [['L', 1], ['R', -1]]) {
       const kind = rec.hold[L];
       if (!kind) continue;

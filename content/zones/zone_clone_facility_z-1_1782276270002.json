@@ -517,12 +517,13 @@
       "studio": false,
       "tone": {
         "accent": "#e8b818",
-        "ceiling": "#2c3135",
-        "trim": "#1a1d20",
-        "wall": "#4a5157"
+        "ceiling": "#15181b",
+        "trim": "#0e1012",
+        "wall": "#23282c"
       },
       "w": 10,
-      "windowless": true
+      "windowless": true,
+      "dim": 0.2
     },
     "terrain": "grass"
   },

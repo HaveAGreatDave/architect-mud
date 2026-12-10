@@ -21,7 +21,7 @@
 
 import { STRIDE } from './gl/ballpark-mesh.js';
 import { buildRoom } from './gl/room-mesh.js';
-import { roomLayout, resolveSpot, spotFits, pieceHangs, cleanSpot, dimsOf, placeSpot, balconyDecks, stackSpotAt, stackPlace } from '../../../shared/room-layout.js';
+import { roomLayout, resolveSpot, spotFits, pieceHangs, cleanSpot, dimsOf, placeSpot, balconyDecks, stackSpotAt, stackPlace, spotHeight, FT_PER_M } from '../../../shared/room-layout.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 import { sheetRuns, sheetDecals, snapRun, gridAlong, laidIn, WALL_GRID_M } from './room-sheets.js';
 
@@ -62,7 +62,7 @@ const clamp = (x, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi
 const snap = (x) => Math.round(x / GRID) * GRID;
 const LAID_UP = 0.012, LAID_IN = 0.06; // a hung piece laid on the floor at its wall's foot (as room-sheets.js lays a run)
 const sameSpot = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
-const spotText = (s) => (s.on ? `on:${s.on}:${s.x}:${s.turn || 0}` : s.wall ? `${s.wall}:${s.along}` : `${s.at[0]},${s.at[1]},${s.turn}`);
+const spotText = (s) => (s.on ? `on:${s.on}:${s.x}:${s.turn || 0}` : s.wall ? `${s.wall}:${s.along}` : `${s.at[0]},${s.at[1]},${s.turn}`) + (s.lift ? `^${s.lift}` : '');
 
 // ── the walls down ──────────────────────────────────────────────────────────────────────────────
 // A batch with what's past the walls dropped, the ceiling dropped, and the walls cut at CUT, the furniture's
@@ -240,7 +240,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   const el = document.createElement('div');
   el.className = 'ra-layer';
   el.innerHTML = `<canvas class="ra-ink"></canvas>
-    <div class="ra-top"><b>${admin ? 'Arrange · staff' : 'Arrange'}</b><span class="ra-hint">Drag a piece to move it · it snaps to walls and the furniture beside it (Alt drags free) · Shift or Ctrl click (or drag a box on the floor) picks several · R or right-click turns it · drag the floor or the middle button to look round · WASD slides · wheel to zoom${admin ? ' · saves to content/furniture' : ''}</span></div>
+    <div class="ra-top"><b>${admin ? 'Arrange · staff' : 'Arrange'}</b><span class="ra-hint">Drag a piece to move it · it snaps to walls and the furniture beside it (Alt drags free) · Shift or Ctrl click (or drag a box on the floor) picks several · R or right-click turns it · PageUp/PageDown raise or lower it (Shift 1 cm, Ctrl 25 cm) · drag the floor or the middle button to look round · WASD slides · wheel to zoom${admin ? ' · saves to content/furniture' : ''}</span></div>
     ${admin ? `<div class="ra-menu" hidden role="dialog" aria-label="Furniture">
       <div class="ra-menu-head"><b>Furniture</b><button type="button" class="ra-menu-x" aria-label="Close the menu">&times;</button></div>
       <input type="search" class="ra-find" placeholder="Find a piece..." aria-label="Find a piece of furniture">
@@ -304,9 +304,12 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     if (undo.length > 100) undo.shift();
   }
   function commit(id, spot) { commitMany([[id, spot]]); }
-  function commitMany(list) {
+  function commitMany(list, carry = true) {
     remember();
-    for (const [id, spot] of list) {
+    for (let [id, spot] of list) {
+      // a move keeps the height the piece was put up at; only raiseBy changes it
+      const was = spotOf(id)?.lift;
+      if (carry && spot && was && spot.lift === undefined) spot = cleanSpot({ ...spot, lift: was }) || spot;
       if (!added.has(id) && sameSpot(spot, saved.get(id))) draft.delete(id); else draft.set(id, spot);
       bad.delete(id);
     }
@@ -557,7 +560,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
       if (p.wall === 'front') return [p.u - p.w / 2, p.u + p.w / 2, a0, a1, 0, 0.1];
       return [p.u - p.w / 2, p.u + p.w / 2, D - a1, D - a0, 0, 0.1];
     }
-    const y0 = hung ? Math.max(0.6, (p.mount ?? 1.5) - p.h / 2) : p.y0 || 0;
+    const y0 = (hung ? Math.max(0.6, (p.mount ?? 1.5) - p.h / 2) : 0) + (p.y0 || 0);
     return [p.u - hw, p.u + hw, p.v - hd, p.v + hd, y0, y0 + Math.max(0.15, p.h)];
   }
   function pick(x, y) {
@@ -683,6 +686,22 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
   }
 
   // ── turning a piece where it stands ──
+  // PageUp / PageDown: the picked piece (or every picked one) up or down the wall, 5 cm a press, 1 cm with Shift,
+  // 25 cm with Ctrl. Saved as the spot's `lift` (room-layout.js resolveSpot), so it holds wherever it's dragged.
+  function raiseBy(ids, dm) {
+    const H = (S.spec.h || 2.6) / (S.spec.unit === 'ft' ? FT_PER_M : 1), list = [];
+    for (const id of ids) {
+      const p = pieceOf(id), q = S.L.placed.find((x) => x.id === id);
+      if (!p || !q) continue;
+      if (!can(p)) { say(`The ${p.name} is fixed in place.`); continue; }
+      const cur = spotOf(id) || spotFor(p, q.u, q.v, quarter(q.turn));
+      if (!cur) continue;
+      const now = spotHeight(cur.lift, H), lift = Math.round(((Number.isFinite(now) ? now : 0) + dm) * 100) / 100;
+      const { lift: _, ...rest } = cur, spot = cleanSpot(lift ? { ...rest, lift } : rest);
+      if (spot) list.push([id, spot]);
+    }
+    if (list.length) { commitMany(list, false); const l = list[list.length - 1][1].lift || 0; say(`Raised ${Math.round(Number(l) * 100)} cm.`); }
+  }
   function turnPiece(id, dir) {
     const p = pieceOf(id), q = S.L.placed.find((x) => x.id === id);
     if (!p || !q) return;
@@ -1020,6 +1039,7 @@ export function createArrange({ root, host, S, R, rebuild, repaint = () => {}, o
     else if ((e.ctrlKey || e.metaKey) && lk === 'z') doUndo();
     else if (k === 'Enter') save();
     else if (lk === 'r' || k === '.' || k === ',') { const dir = e.shiftKey || k === ',' ? -1 : 1; if (held) turnHeld(dir); else if (picked.size > 1) { for (const id of [...picked]) turnPiece(id, dir); } else if (sel) turnPiece(sel, dir); }
+    else if ((k === 'PageUp' || k === 'PageDown') && (sel || picked.size)) raiseBy(picked.size ? [...picked] : [sel], (k === 'PageUp' ? 1 : -1) * (e.shiftKey ? 0.01 : e.ctrlKey ? 0.25 : 0.05));
     else if (lk === 'q') goal.yaw += Math.PI / 2;
     else if (lk === 'e') goal.yaw -= Math.PI / 2;
     else if ((k === 'Delete' || k === 'Backspace') && selSheet) peelSheet(selSheet);

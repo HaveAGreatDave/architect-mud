@@ -10,7 +10,9 @@ import { giveItemById } from '../../server/engine/inventory.js';
 import { query } from '../../server/models/db.js';
 import { layRows, seatsClash, archetypeOf, roomLayout, resolveSpot, dimsOf, roomFree, onFoot, roomNearFree, roomPath, seatApproach, rowDrawn, coverOf, formOf, roomSpecOf, FLAT_ROOM, openingCrossed, openingInside, placeSpot, spotFits, cleanSpot, pieceHangs, stairSpecOf, flightOf, flightAt, climbPace } from '../../client/shared/room-layout.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
-import { _test } from './index.js';
+import { _test, buildingRoomsNear } from './index.js';
+import { roomsThroughWindows, windowsOf } from './sight.js';
+import { m2t } from '../../client/shared/world-scale.js';
 import { pieceActs } from '../../client/shared/room-acts.js';
 import { ritualOf, actOfDrug } from './acts.js';
 import { fillLevel, fillOf, noteView, _fillTest } from './fill.js';
@@ -1017,6 +1019,23 @@ export default async function regress({ run, check, getPlayer }) {
         check('and `out` from inside the en-suite', inn?.to === FLAT && inn.dir === 'out' && inn.inside === true && inn.pass === true, JSON.stringify(inn));
         check('a flat with an en-suite carries its locks with no building plan needed', !!(await _test.viewPayload(p, FLAT, spec)).locks?.some((k) => k.annex));
       } finally { p.current_zone = was; if (bolt) bolt.lock_state = shot; }
+    }
+  }
+
+  // ── WHO YOU CAN SEE INTO FROM THE STREET (sight.js) ──
+  // A room's people go to somebody outside only when they stand in front of one of its windows: just outside one, yes;
+  // the same distance inside the wall's line (so behind it, in the building), or across the city, no.
+  {
+    const bundles = buildingRoomsNear(915, 905, 12);
+    let hit = null;
+    for (const b of bundles) for (const rm of b.rooms || []) { const w = !hit && !b.vessel && !rm.stop && windowsOf(rm)[0]; if (w) hit = { b, rm, w }; }
+    check('sight: some room near the middle of Coldwater has a street window', !!hit, String(bundles.length));
+    if (hit) {
+      const { b, rm, w } = hit, mx = b.tile.x + (w.a[0] + w.b[0]) / 2, my = b.tile.y + (w.a[1] + w.b[1]) / 2, k = m2t(3);
+      check('sight: just outside a window you see in', roomsThroughWindows([b], mx - w.n[0] * k, my - w.n[1] * k).has(rm.zone), rm.zone);
+      check('sight: from across the city you do not', !roomsThroughWindows([b], mx + 60, my + 60).has(rm.zone));
+      const seen = roomsThroughWindows([b], mx + w.n[0] * k, my + w.n[1] * k);
+      check('sight: inside, behind the window wall, it does not count', !seen.has(rm.zone) || windowsOf(rm).length > 1, rm.zone);   // (another of its windows may face that way)
     }
   }
 }

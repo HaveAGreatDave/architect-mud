@@ -11,9 +11,12 @@ import { faceAway,
   DECO_LIFT, DECO_PULL, DETAIL_LIFT, FACE_EPS, SHAPE_SINK, arcStrike, bakeSignText, emitSurfaceText, rgb, blinkLight, clamp, draw3DBoxAt, drawBarrelRoof,
   drawBrandBand, drawFacetDrum, drawPriceBoard, drawRing, drawSmoke, emitDecoFill, emitFlat,
   emitWire, faceY, faceYaw, frac, glowPool, markDoorway, groundPaint, hoistLine, latticeBoom, marqueeBand,
-  armLivePart, facePt, motionOn, motionPhase, moveSeg, movingBox, nearOrMesh, roofHatch,
+  armLivePart, facePt, motionOn, motionPhase, moveSeg, movingBox, nearOrMesh, roofHatch, drawArmPart,
 } from '../../windshield.js';
 import { FLOOR_Z } from '../../../../../shared/skyline-scale.js';
+import { TILE_M } from '../../../../../shared/world-scale.js';
+import { baysAt } from '../../../../../shared/building-plan.js';
+import { PLAN as TUNSTALL_PLAN, TUNSTALL_STOREY, TUNSTALL_HALF } from '../../../../../shared/tunstall-plan.js';
 import { flatOut } from './downtown.js';
 import { drawEntrance } from '../entrance.js';
 
@@ -1097,6 +1100,113 @@ export const YARDS_ARMS = {
       glowPool(ctx, cam, car[0], car[1], carZ - fh * 0.14, '255,214,150', 8, alpha * 0.34);                // the trolley's work lamp
       glowPool(ctx, cam, car[0], car[1], hookZ, '255,206,140', 10, alpha * 0.26);                         // and what it is lighting
     }
+  },
+  tunstall(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // TUNSTALL BUILDINGS: cheap flats on Lever Lane
+    // Four storeys of soot-black stock brick, built square and plain to let rooms by the week: the first
+    // place people go when they leave the hostel up the lane. It reads from the pavement up: the bins, the
+    // door in its stone surround with the intercom beside it, the name cut once in the tablet over it, and
+    // then the same sash window, floor after floor, with a stone string course at every floor.
+    //
+    // ⚠ IN METRES, FROM client/shared/tunstall-plan.js, NEVER fh OR h. Every bay there is a room's pane in
+    // the walk (plan-rooms.mjs gives each room the bays on its walls), and a pane with no window in front of
+    // it opens a hole in the brick from the street. The walls stand at the plan's 7.46 m, inside segFit's
+    // 0.44 tiles, and the door is the plan's, the middle of the street face.
+    // ⚠ NO KIT (`noKit` on its NAMED_MODELS row): the kit hung its own windows, sign and door on the old
+    // apartment arm, none of them where the rooms are.
+    const M = (v) => v / TILE_M, YAW = faceYaw(E), NEAR = nearOrMesh();
+    const S = TUNSTALL_STOREY, HW = M(TUNSTALL_HALF), TOP = M(4 * S), PAR = TOP + M(0.85);
+    const BRICK = pal || 'ty_oc_brick', DARK = 'ty_oc_brick_dk', STONE = 'ty_corbett_stone', IRON = 'ty_fab_steel';
+    const B = (lx, ly, hw, fd, z0, z1, p, k, roof = false) => { const [x, y] = F(lx, ly); draw3DBoxAt(ctx, cam, x, y, hw, z0, z1, p, seed + k, night, alpha, roof, YAW, fd); };
+
+    // 1) THE BLOCK: a plinth of darker brick, the walls, and a stone string course at each floor. The
+    //    planes are a ladder (wall 0, course +5 cm, plinth +8 cm, cornice +18 cm) with nothing within 2 cm
+    //    of another, or they z-fight.
+    B(0, 0, HW, HW, M(0.6), TOP, BRICK, 0, true);
+    B(0, 0, HW + M(0.08), HW + M(0.08), 0, M(0.6), DARK, 1, true);
+    for (let s = 1; s < 4; s++) B(0, 0, HW + M(0.05), HW + M(0.05), M(s * S - 0.12), M(s * S + 0.04), STONE, 2 + s, true);
+    B(0, 0, HW + M(0.18), HW + M(0.18), TOP - M(0.32), TOP, STONE, 6, true);
+    // the parapet, a brick upstand round the flat roof with a stone coping on it
+    for (const s of [-1, 1]) {
+      B(0, s * (HW - M(0.12)), HW, M(0.12), TOP, PAR, BRICK, 7 + s);
+      B(s * (HW - M(0.12)), 0, M(0.12), HW - M(0.24), TOP, PAR, BRICK, 9 + s);
+      B(0, s * (HW - M(0.11)), HW + M(0.04), M(0.15), PAR, PAR + M(0.1), STONE, 11 + s, true);
+      B(s * (HW - M(0.11)), 0, M(0.15), HW - M(0.26), PAR, PAR + M(0.1), STONE, 13 + s, true);
+    }
+
+    // 2) THE WINDOWS, a bay for every bay in the plan: one sash, four panes, a stone sill. About half of
+    //    them lit after dark, the same half every night, so the block reads as rooms and not as a grid.
+    //    The plan's frame is the compass with the door east, and so is this arm's turned to its door:
+    //    the street face is +y and north is +x, so a north or south face is a flank (`face: 'x'`), whose
+    //    `cx` runs along -y.
+    const FACES = { east: [0, 1], west: [0, -1], north: [1, 0], south: [-1, 0] };
+    for (const [side, [nx, ny]] of Object.entries(FACES)) {
+      for (let s = 0; s < 4; s++) {
+        baysAt(TUNSTALL_PLAN, side, s).forEach(([a, b, y0, y1], i) => {
+          const c = M((a + b) / 2), half = M((b - a) / 2), z = M(s * S + (y0 + y1) / 2), hh = M((y1 - y0) / 2);
+          const on = frac(Math.sin(seed * 0.29 + nx * 31.7 + ny * 17.3 + s * 5.1 + i * 9.7) * 43758.5) < 0.52;
+          drawArmPart(ctx, cam, F, E, { kind: 'windowBay', ...(nx ? { face: 'x', cx: -c, cy: nx * HW } : { cx: c, cy: ny * HW }),
+            z, half, hh, depth: M(0.12), pal: STONE, bars: 1, transom: 0.5, glass: '#1c1e22', glow: on ? '#ffd29a' : '#1a1c20' }, night, alpha, STONE);
+        });
+      }
+    }
+
+    // 3) THE DOOR, the middle of the street face, 1.2 m by 2.3: the plan's, and the walk's street door
+    //    (zone_restassured_hall's `street_door`, the plain steel hololock pair, glass/street-doors.js) stands
+    //    in it. A stone surround, two pilasters and a hood on brackets, proud of the brick.
+    const DW = M(0.6), DH = M(2.3), FY = HW + M(0.14);
+    for (const s of [-1, 1]) B(s * (DW + M(0.13)), HW + M(0.07), M(0.13), M(0.07), 0, DH + M(0.22), STONE, 15 + s);
+    B(0, HW + M(0.1), DW + M(0.36), M(0.1), DH + M(0.22), DH + M(0.4), STONE, 18, true);
+    B(0, HW + M(0.05), DW, M(0.05), DH, DH + M(0.22), STONE, 19);
+    markDoorway(F, 0, HW, DW, 0, DH, FY);
+    // the tablet over the hood, with the name cut in it: the building's name, once, and nothing lit
+    const TZ0 = DH + M(0.5), TZ1 = M(S - 0.2), TW = M(1.55), TY = HW + M(0.04);
+    B(0, HW + M(0.02), TW, M(0.02), TZ0, TZ1, STONE, 20);
+    if (frontVis) {
+      const tex = bakeSignText((name || 'TUNSTALL BUILDINGS').toUpperCase(), '#3a3026', 0, false, true, true, { font: 'condensed' });
+      const q = [[-TW * 0.92, TZ1 - M(0.06)], [TW * 0.92, TZ1 - M(0.06)], [TW * 0.92, TZ0 + M(0.06)], [-TW * 0.92, TZ0 + M(0.06)]]
+        .map(([u, z]) => { const [wx, wy] = F(u, TY + FACE_EPS); return cam.proj(wx, wy, z); });
+      if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+    }
+    // the lamp under the hood: a caged bulkhead, the only light on the front
+    { const [lx, ly] = F(0, FY + M(0.06));
+      draw3DBoxAt(ctx, cam, lx, ly, M(0.12), DH + M(0.06), DH + M(0.2), IRON, seed + 21, night, alpha, true, YAW, M(0.06));
+      glowPool(ctx, cam, lx, ly, DH + M(0.04), '255,214,150', 7, alpha * (night ? 0.55 : 0.12)); }
+    // the intercom beside the door: a steel plate with a row of buttons a floor, a grille, and a strip of
+    // names on paper behind its plastic, half of them crossed out
+    { const px = DW + M(0.55), pw = M(0.13), z0 = M(1.15), z1 = M(1.62), py = HW + M(0.012);
+      B(px, HW + M(0.006), pw, M(0.006), z0, z1, IRON, 22);
+      if (NEAR && frontVis) {
+        for (let r = 0; r < 4; r++) for (const col of [-1, 1]) {
+          const bz = z1 - M(0.08) - r * M(0.07), bx = px + col * M(0.05);
+          flatOut(ctx, cam, W3, [[bx - M(0.02), py, bz + M(0.02)], [bx + M(0.02), py, bz + M(0.02)], [bx + M(0.02), py, bz - M(0.02)], [bx - M(0.02), py, bz - M(0.02)]],
+            [0, 1, 0], night ? 'rgb(236,190,110)' : 'rgb(178,182,184)', alpha);
+        }
+        for (let k = 0; k < 4; k++) { const gz = z0 + M(0.05) + k * M(0.022);
+          emitWire(ctx, cam, W3(px - M(0.06), py + 0.0005, gz), W3(px + M(0.06), py + 0.0005, gz), 1.1, 'rgba(20,22,24,0.9)', alpha, { pull: FACE_EPS }); }
+      } }
+
+    // 4) THE STREET SIDE OF IT: a downpipe at each front corner from the cornice's hopper to the
+    //    pavement, and two wheelie bins against the pier left of the door, chained to a ring in the wall.
+    for (const s of [-1, 1]) {
+      B(s * (HW - M(0.3)), HW + M(0.09), M(0.045), M(0.045), M(0.05), TOP - M(0.32), IRON, 23 + s);
+      B(s * (HW - M(0.3)), HW + M(0.12), M(0.1), M(0.08), TOP - M(0.5), TOP - M(0.32), IRON, 25 + s, true);
+    }
+    drawArmPart(ctx, cam, F, E, { kind: 'binStack', cx: -(DW + M(0.85)), cy: HW + M(0.45), z: M(0.02), w: M(0.3), d: M(0.35), hh: M(0.55),
+      pal: 'ty_cold', lid: '#2a2e2a', n: 2 }, night, alpha, 'ty_cold');
+
+    // 5) THE ROOF, behind the parapet: a chimney stack on each flank wall with its pots, the stair's
+    //    brick housing over the landing (the stair climbs north from the hall, west of the door), and a
+    //    galvanised tank on a steel frame.
+    for (const s of [-1, 1]) {
+      B(s * (HW - M(0.45)), M(1.2), M(0.38), M(0.75), TOP, TOP + M(1.9), BRICK, 27 + s, true);
+      B(s * (HW - M(0.45)), M(1.2), M(0.44), M(0.81), TOP + M(1.9), TOP + M(2.05), STONE, 29 + s, true);
+      for (const p of [-1, 0, 1]) B(s * (HW - M(0.45)), M(1.2 + p * 0.45), M(0.11), M(0.11), TOP + M(2.05), TOP + M(2.45), 'ty_oc_tin', 31 + s * 3 + p, true);
+    }
+    B(M(3.9), M(-1.2), M(1.4), M(1.25), TOP, TOP + M(2.5), BRICK, 36, true);
+    B(M(3.9), M(-1.2), M(1.5), M(1.35), TOP + M(2.5), TOP + M(2.62), STONE, 37, true);
+    for (const [ax, ay] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) B(M(-3.2 + ax * 0.8), M(-3.4 + ay * 0.8), M(0.05), M(0.05), TOP, TOP + M(1.1), IRON, 38);
+    B(M(-3.2), M(-3.4), M(0.95), M(0.95), TOP + M(1.1), TOP + M(2.3), 'ty_oc_tank', 39, true);
+    if (night) glowPool(ctx, cam, dx, dy, M(2 * S), '255,206,150', 9, alpha * 0.1);
   },
   gym(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // RING FENCED: a boxing gym in an old boat shed on Lever Lane
     // A red-brick works shed under a red-oxide barrel roof. It was Hulls Angels, a boat shed a

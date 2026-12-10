@@ -36,6 +36,24 @@ export default async function regress({ check }) {
     _test.stepEnemy(e, Date.now());
     check('outside the notice range it stays put', s.state === 'idle', s.state);
 
+    // staring: past its notice range but inside STARE_M, looking straight at it for STARE_MS, it comes over. The walker
+    // is east of it, so west (270) is dead on and east (90) is away.
+    const far = { x: s.x + m((T.NOTICE_M + T.STARE_M) / 2), y: s.y, t: Date.now() };
+    const ts = Date.now();
+    walker._footPos = { ...far, hdg: 90 };
+    _test.stepEnemy(e, ts); _test.stepEnemy(e, ts + T.STARE_MS + 10);
+    check('looking away out there, it stays put', s.state === 'idle', s.state);
+    walker._footPos = { ...far, hdg: 270 };
+    _test.stepEnemy(e, ts + 20000);
+    check('a glance is not a stare', s.state === 'idle', s.state);
+    _test.stepEnemy(e, ts + 20000 + T.STARE_MS + 10);
+    check('stare at it and it comes over', s.state === 'spotted' && s.who === PID, s.state);
+    walker._footPos = { ...far, x: s.x + m(T.STARE_M + 2), hdg: 270 };
+    s.state = 'idle'; s.who = null; s.stare = null; s.cry = null;
+    _test.stepEnemy(e, ts + 40000); _test.stepEnemy(e, ts + 40000 + T.STARE_MS + 10);
+    check('past STARE_M a stare is nothing', s.state === 'idle', s.state);
+    s.x = s.home.x; s.y = s.home.y;
+
     walker._footPos = { x: s.x + m(T.NOTICE_M - 1), y: s.y, t: Date.now() };
     const t0 = Date.now();
     _test.stepEnemy(e, t0);

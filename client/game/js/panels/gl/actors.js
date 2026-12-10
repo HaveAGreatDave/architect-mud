@@ -27,9 +27,10 @@ import { makeVertexStream } from './stream.js';
 import { actorBakeReady, actorSilhouette, actorOutfitReady, ACTOR_HEAD_BONES } from '../actor3d.js';
 import { headMesh, hairMesh, HEAD_LEVELS, HAIR_STYLES, FACE, HAIRLINE_GLSL } from '../actor-head.js';
 import { faceLeaned } from '../form-normals.js';
+import { headMorphBuilder } from '../head-morph.js';
 import { FACE_ATLAS, FACE_GLSL } from '../actor-faces.js';
 import { createFaceAtlasFeed } from './face-atlas.js';
-import { texture2D as coreTexture2D } from './core/texture.js';
+import { texture2D as coreTexture2D, filterBound } from './core/texture.js';
 import { declareProgram, takeWarm } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, bindNoLightGrid } from './lightgrid.js';
@@ -419,13 +420,46 @@ void main() {
 // ── THE HEAD ────────────────────────────────────────────────────────────────────────────────────────
 // Per instance: x, y, z, tiles per metre | clip A row0, frames, phase, heading | clip B row0, frames,
 // phase, share of B | skin rgb | hair rgb | lips rgb | lipstick rgb | iris rgb | brightness, alpha,
-// layout + 32 · hair style, makeup | tumble. The clips are the body's, so the head is where the body has it.
-const HSTRIDE = 35;
+// layout + 32 · hair style, makeup | tumble | sculpted head (-1 the plain one), weight (-1 none), own face's slot
+// (-1 the layout's), unused. The clips are the body's, so the head is where the body has it.
+const HSTRIDE = 39;
 // Units nothing else binds: the body has 20 and 21, cloth 24 and 25.
-const BONE_UNIT = 22, FACE_UNIT = 23, INK_UNIT = 27;
+// The head's sculpts (head-morph.js) share 26 with cloth's ink: each binds its own per draw.
+// The own faces share 25 with cloth's tag texture, which cloth binds per draw too.
+const BONE_UNIT = 22, FACE_UNIT = 23, INK_UNIT = 27, MORPH_UNIT = 26, OWN_UNIT = 25;
 // The street's people's outline: `m` metres of a person wide on the screen, held between `px`
 // pixels of a 900-tall picture, set `back` metres behind them. Always on: a figure reads by its line
 // at every distance, the comic look or not (docs/proposals/hd-figure.md).
+// The crowd's heads take each person's sculpted head (head-morph.js); `HEAD_MORPH.on = false` from the console draws
+// everybody with the plain head again (a level already built keeps its table until the page reloads).
+// People's own faces: the close-up figure's brows, mouth, facial hair and smile painted on the atlas's layout
+// (face-worker.js) for heads at L0 and L1, in a texture of `cols` x `rows` half-size cells kept by last use.
+// `OWN_FACES.on = false` from the console goes back to the layouts. Off on phones, which keep the half atlas.
+export const OWN_FACES = { on: true, cols: 8, rows: 8, inFlight: 2, keep: 160, painted: 0, failed: 0 };
+if (typeof globalThis !== 'undefined') globalThis.__ownFaces = OWN_FACES;
+// The painted cells, kept for every layer by key (oldest out past `keep`), and the worker that paints them.
+const ownFaces = { cells: new Map(), asked: new Set(), worker: null, broken: typeof Worker !== 'function' };
+function askOwnFace(key, F, ink) {
+  if (ownFaces.asked.has(key) || ownFaces.asked.size >= OWN_FACES.inFlight) return;
+  if (!ownFaces.worker) {
+    try {
+      ownFaces.worker = new Worker(new URL('../face-worker.js', import.meta.url), { type: 'module' });
+      ownFaces.worker.onerror = () => { ownFaces.broken = true; };
+      ownFaces.worker.onmessage = (e) => {
+        const { key: k, cell, error } = e.data || {};
+        ownFaces.asked.delete(k);
+        if (error || !cell) { OWN_FACES.failed++; return; }
+        ownFaces.cells.set(k, cell);
+        if (ownFaces.cells.size > OWN_FACES.keep) ownFaces.cells.delete(ownFaces.cells.keys().next().value);
+        OWN_FACES.painted++;
+      };
+    } catch { ownFaces.broken = true; return; }
+  }
+  ownFaces.asked.add(key);
+  ownFaces.worker.postMessage({ key, layout: F.layout | 0, own: F.own, ink });
+}
+export const HEAD_MORPH = { on: true, built: [] };   // `built[lv]` once a level's table is up
+if (typeof globalThis !== 'undefined') globalThis.__headMorph = HEAD_MORPH;
 export const OUTLINE = { on: true, m: 0.014, px: [1.2, 3.0], back: 0.03 };
 const f4 = (v) => v.toFixed(4);
 
@@ -446,7 +480,11 @@ in vec3 iLip;
 in vec3 iLipstick;
 in vec3 iIris;
 in vec4 iFace;
+in vec4 iHead;
 uniform highp sampler2D uBones;
+// The sculpts' offsets (head-morph.js): a texel a vertex, two rows a head and weight. Off for the hair.
+uniform highp sampler2D uMorph;
+uniform float uMorphOn;
 uniform mat4 uViewProj;
 uniform mat4 uView;
 uniform float uHideHD;
@@ -470,6 +508,8 @@ flat out vec3 vIris;
 out vec4 vMisc;
 // The layout, the makeup, the hair style and the feature.
 flat out vec4 vFace;
+// The own face's slot (-1 the layout's cell).
+flat out float vOwn;
 // A bone's matrix on one baked row: three texels, its rows [m00 m01 m02 tx] and so on.
 mat4 boneOf(int row, int at) {
   vec4 r0 = texelFetch(uBones, ivec2(at, row), 0);
@@ -495,22 +535,34 @@ void main() {
     MH = MH * (1.0 - iClipB.w) + boneAt(iClipB, ${ACTOR_HEAD_BONES.head}) * iClipB.w;
     MN = MN * (1.0 - iClipB.w) + boneAt(iClipB, ${ACTOR_HEAD_BONES.neck}) * iClipB.w;
   }
-  vec3 p = mix((MN * vec4(aP, 1.0)).xyz, (MH * vec4(aP, 1.0)).xyz, aFW.y);
-  vec3 n = normalize(mix(mat3(MN) * aN, mat3(MH) * aN, aFW.y));
+  // The person's own sculpted head at their weight: the offsets either side of it, blended.
+  vec3 rp = aP, rn = aN;
+  if (uMorphOn > 0.5 && iHead.x >= 0.0) {
+    float wt = iHead.y;
+    int a0 = 0, a1 = 0;
+    float t = 0.0;
+    if (wt >= 0.0) { if (wt < 0.5) { a0 = 1; a1 = 2; t = wt * 2.0; } else { a0 = 2; a1 = 3; t = (wt - 0.5) * 2.0; } }
+    int r0 = (int(iHead.x + 0.5) * 4 + a0) * 2, r1 = (int(iHead.x + 0.5) * 4 + a1) * 2;
+    rp += mix(texelFetch(uMorph, ivec2(gl_VertexID, r0), 0).xyz, texelFetch(uMorph, ivec2(gl_VertexID, r1), 0).xyz, t);
+    rn = normalize(rn + mix(texelFetch(uMorph, ivec2(gl_VertexID, r0 + 1), 0).xyz, texelFetch(uMorph, ivec2(gl_VertexID, r1 + 1), 0).xyz, t));
+  }
+  vec3 p = mix((MN * vec4(rp, 1.0)).xyz, (MH * vec4(rp, 1.0)).xyz, aFW.y);
+  vec3 n = normalize(mix(mat3(MN) * rn, mat3(MH) * rn, aFW.y));
   // Onto the ground plane exactly as the body's VERT does it.
   vec3 F = vec3(cos(iClipA.w), sin(iClipA.w), 0.0);
   vec3 L = vec3(F.y, -F.x, 0.0);
   vec3 w = iPos.xyz + tumbleP((F * p.z + L * p.x + vec3(0.0, 0.0, p.y)) * iPos.w);
   vN = tumbleV(F * n.z + L * n.x + vec3(0.0, 0.0, n.y));
   vNv = mat3(uView) * vN;
-  vRest = aP;
+  vRest = rp;
   vWT = w;
   vToEye = -transpose(mat3(uView)) * uView[3].xyz - w;
   vSkin = iSkin; vHair = iHair; vLip = iLip; vLipstick = iLipstick; vIris = iIris;
   int f = int(aFW.x + 0.5);
-  float sel = f == 8 ? aFW.z : f == 7 ? smoothstep(0.1, 0.4, aN.z) : 0.0;
+  float sel = f == 8 ? aFW.z : f == 7 ? smoothstep(0.1, 0.4, rn.z) : 0.0;
   float code = iFace.z;
   vFace = vec4(mod(code, 32.0), iFace.w, floor(code / 32.0 + 0.001), aFW.x);
+  vOwn = iHead.z;
   vec4 clip = uViewProj * vec4(w, 1.0);
   gl_Position = outlined(w, vN, vToEye, iPos.w, clip);
   float ff = clamp((clip.w - uFogNear) / max(1e-3, uFogFar - uFogNear), 0.0, 1.0);
@@ -535,7 +587,10 @@ flat in vec3 vLipstick;
 flat in vec3 vIris;
 in vec4 vMisc;
 flat in vec4 vFace;
+flat in float vOwn;
 uniform sampler2D uAtlas;
+// People's own faces (face-worker.js), OWN_FACES.cols x rows half-size cells, rows bottom up.
+uniform sampler2D uOwn;
 uniform vec3 uFog;
 uniform vec3 uKeyDir;
 uniform float uDim;
@@ -598,6 +653,8 @@ void main() {
     1.0 / ${FACE_ATLAS.cols}.0, 1.0 / ${FACE_ATLAS.rows}.0);
   vec2 uv = clamp((r.xy - vec2(${f4(FACE.x0)}, ${f4(FACE.y0)})) / vec2(${f4(FACE.x1 - FACE.x0)}, ${f4(FACE.y1 - FACE.y0)}), 0.0, 1.0);
   vec4 m = texture(uAtlas, cell.xy + uv * cell.zw);
+  vec4 mo = texture(uOwn, (vec2(mod(vOwn, ${OWN_FACES.cols}.0), floor(vOwn / ${OWN_FACES.cols}.0 + 0.001)) + uv) / vec2(${OWN_FACES.cols}.0, ${OWN_FACES.rows}.0));
+  if (vOwn >= 0.0) m = mo;
   vec3 col = vSkin;
   float spec = 0.0, ao = 1.0;
   if (hair) {
@@ -765,7 +822,7 @@ export function createActorLayer(gl) {
     bones: HU('uBones'), atlas: HU('uAtlas'), viewProj: HU('uViewProj'), view: HU('uView'),
     fog: HU('uFog'), fogNear: HU('uFogNear'), fogFar: HU('uFogFar'), fogAmt: HU('uFogAmt'),
     out: HU('uOut'), outRes: HU('uOutRes'), outOn: HU('uOutOn'), outCol: HU('uOutCol'),
-    keyDir: HU('uKeyDir'), dim: HU('uDim'), hideHD: HU('uHideHD'),
+    keyDir: HU('uKeyDir'), dim: HU('uDim'), hideHD: HU('uHideHD'), morph: HU('uMorph'), morphOn: HU('uMorphOn'), own: HU('uOwn'),
     wlN: HU('uWLN'), wlP: HU('uWLP'), wlC: HU('uWLC'), wlR: HU('uWLR'),
   };
   // The wall's light grid (RENDER_TUNE.glCluster), which context.js binds through opts.lightGrid.
@@ -775,7 +832,7 @@ export function createActorLayer(gl) {
   // first instance, since WebGL2 has no base instance.
   const HINST = [
     [HA('iPos'), 4, 0], [HA('iClipA'), 4, 4], [HA('iClipB'), 4, 8], [HA('iSkin'), 3, 12], [HA('iHair'), 3, 15],
-    [HA('iLip'), 3, 18], [HA('iLipstick'), 3, 21], [HA('iIris'), 3, 24], [HA('iFace'), 4, 27], [HA('iTumble'), 4, 31],
+    [HA('iLip'), 3, 18], [HA('iLipstick'), 3, 21], [HA('iIris'), 3, 24], [HA('iFace'), 4, 27], [HA('iTumble'), 4, 31], [HA('iHead'), 4, 35],
   ].filter(([l]) => l >= 0);
   const hstream = makeVertexStream(gl, gl.createVertexArray(), HSTRIDE, [], HSTRIDE * 64);
   // A VAO per mesh: its own vertices and indices, and the instance attributes on the shared stream.
@@ -806,12 +863,76 @@ export function createActorLayer(gl) {
   const meshesAt = (lv) => headMeshes[lv] || (headMeshes[lv] = {
     // the face's normals lean onto its designed planes (form-normals.js faceLeaned), as every close-up head's do
     skull: headVao({ ...headMesh(lv), N: faceLeaned(headMesh(lv)) }), hair: Array.from({ length: HAIR_STYLES }, (_, s) => headVao(hairMesh(s, lv))),
+    morph: null, build: null,
   });
+  // A level's sculpts (head-morph.js), built a head at a time between frames: the finest level is about 250 ms
+  // whole. Until it's up the level draws everybody with the plain head, as before.
+  function morphAt(lv, M) {
+    if (!HEAD_MORPH.on) return null;
+    if (M.morph) return M.morph;
+    if (!M.build) {
+      M.build = headMorphBuilder(lv);
+      const tick = () => {
+        if (!M.build.step()) { setTimeout(tick, 0); return; }
+        const T = M.build.table, t = texture2D(MORPH_UNIT);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, T.w, T.rows, 0, gl.RGBA, gl.FLOAT, T.data);
+        filterBound(gl, { nearest: true });
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        M.morph = t;
+        HEAD_MORPH.built[lv] = true;
+      };
+      setTimeout(tick, 0);
+    }
+    return null;
+  }
   // The bones, a row a baked frame (ACTOR_HEAD_BONES), and the atlas. Until the atlas has loaded the
   // face is a one-texel stand-in that reads as plain skin: shade 1 (R × 1.5), no hair, lips or eyes.
   // The feed hands over an atlas when one has loaded, and again when the comic look flips it.
   let boneT = null, faceT = null;
   const faceFeed = createFaceAtlasFeed({ half: HALF_ATLAS });
+  // ── People's own faces (OWN_FACES): the painted cells are the module's (ownCells), a layer's texture holds the
+  // ones it's drawing ──
+  const OCW = FACE_ATLAS.cellW / 2, OCH = FACE_ATLAS.cellH / 2, NSLOT = OWN_FACES.cols * OWN_FACES.rows;
+  const ownSlot = new Map(), slotKey = new Array(NSLOT).fill(null), slotUsed = new Float64Array(NSLOT);
+  let ownT = null, ownMips = false, ownFrame = 0, ownPut = 0;
+  function ownTex() {
+    if (ownT) return ownT;
+    ownT = texture2D(OWN_UNIT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, OCW * OWN_FACES.cols, OCH * OWN_FACES.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    // cells on 32-texel boundaries (128 x 160), so mips 0 to 5 never mix two faces
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 5);
+    filterBound(gl, { mip: true });
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return ownT;
+  }
+  // A painted cell into the slot used longest ago (never one drawn this frame).
+  function ownPlace(key, cell) {
+    let s = -1, best = Infinity;
+    for (let i = 0; i < NSLOT; i++) { if (!slotKey[i]) { s = i; break; } if (slotUsed[i] < best && slotUsed[i] < ownFrame) { best = slotUsed[i]; s = i; } }
+    if (s < 0) return -1;
+    if (slotKey[s]) ownSlot.delete(slotKey[s]);
+    slotKey[s] = key; ownSlot.set(key, s); slotUsed[s] = ownFrame;
+    const t = ownTex();
+    gl.activeTexture(gl.TEXTURE0 + OWN_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, (s % OWN_FACES.cols) * OCW, Math.floor(s / OWN_FACES.cols) * OCH, OCW, OCH, gl.RGBA, gl.UNSIGNED_BYTE, cell);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    ownMips = true;
+    return s;
+  }
+  // This face's slot, or -1: placed from the painted cells (a few a frame), or asked of the worker.
+  function ownFaceSlot(F) {
+    if (HALF_ATLAS || ownFaces.broken || !OWN_FACES.on || !F || !F.own) return -1;
+    const key = F.ownKey + (faceFeed.ink ? '|i' : ''), s = ownSlot.get(key);
+    if (s !== undefined) { slotUsed[s] = ownFrame; return s; }
+    const cell = ownFaces.cells.get(key);
+    if (cell) return ownPut++ < 4 ? ownPlace(key, cell) : -1;
+    askOwnFace(key, F, !!faceFeed.ink);
+    return -1;
+  }
   function texture2D(unit) {
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -826,8 +947,7 @@ export function createActorLayer(gl) {
     boneT = { bk, t: null };
     boneT.t = texture2D(BONE_UNIT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ACTOR_HEAD_BONES.texels, bk.frames, 0, gl.RGBA, gl.FLOAT, bk.bones);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    filterBound(gl, { nearest: true });
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
     return boneT.t;
@@ -836,8 +956,7 @@ export function createActorLayer(gl) {
     if (!faceT) {
       faceT = texture2D(FACE_UNIT);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([170, 0, 0, 255]));
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      filterBound(gl, { nearest: true });
     }
     let img = null;
     try { img = faceFeed.poll(); } catch { img = null; }
@@ -853,8 +972,7 @@ export function createActorLayer(gl) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, FACE_ATLAS.maxLevel - (HALF_ATLAS ? 1 : 0));
         gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        filterBound(gl, { mip: true });
       } catch { /* the stand-in stays */ }
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
@@ -977,8 +1095,7 @@ export function createActorLayer(gl) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, bk.W, bk.H, 0, gl.RGBA, gl.HALF_FLOAT, data);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      filterBound(gl, { nearest: true });
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1052,6 +1169,7 @@ export function createActorLayer(gl) {
   // The near body has no head of its own, so every near record gets one here: the same position,
   // clips and phases as its body, and the face its outfit carries.
   function uploadHeads(recs, bake) {
+    ownFrame++; ownPut = 0;
     if (!bake.bones) return;
     hc.fill(0);
     for (const r of recs) if (!(r.lod && bake.far)) { hc[hb(r)]++; nh++; }
@@ -1074,6 +1192,9 @@ export function createActorLayer(gl) {
       hdata[o + 29] = (F ? F.layout : 0) + 32 * (b % HAIR_STYLES); hdata[o + 30] = F ? F.makeup : 0;
       const tb = r.tumble;
       hdata[o + 31] = tb ? tb[0] : 0; hdata[o + 32] = tb ? tb[1] : 0; hdata[o + 33] = tb ? tb[2] : 0; hdata[o + 34] = tb ? tb[3] : 0;
+      const hw = r.o.weight;
+      hdata[o + 35] = r.o.head >= 0 ? r.o.head : -1; hdata[o + 36] = hw === null || hw === undefined ? -1 : hw;
+      hdata[o + 37] = (r.hl | 0) <= 1 ? ownFaceSlot(F) : -1; hdata[o + 38] = 0;
     }
     hstream.write(hdata, nh * HSTRIDE);
   }
@@ -1085,7 +1206,11 @@ export function createActorLayer(gl) {
     // ⚠ BOTH FETCHED BEFORE EITHER IS BOUND: each can make or upload its texture, which changes the
     // active unit and leaves nothing bound on it. Called between an activeTexture and its bind, the
     // bones went to unit 0 and the heads collapsed to a point.
-    const bt = bonesFor(bk), ft = faceTex();
+    const bt = bonesFor(bk), ft = faceTex(), ot = ownFaces.broken || !OWN_FACES.on ? null : ownTex();
+    if (ot && ownMips) { gl.activeTexture(gl.TEXTURE0 + OWN_UNIT); gl.bindTexture(gl.TEXTURE_2D, ot); gl.generateMipmap(gl.TEXTURE_2D); ownMips = false; }
+    gl.activeTexture(gl.TEXTURE0 + OWN_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, ot);
+    gl.uniform1i(hloc.own, OWN_UNIT);
     gl.activeTexture(gl.TEXTURE0 + BONE_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, bt);
     gl.activeTexture(gl.TEXTURE0 + FACE_UNIT);
@@ -1104,8 +1229,13 @@ export function createActorLayer(gl) {
     for (let lv = 0; lv < HEAD_LEVELS.length; lv++) {
       const a = hat[lv * HAIR_STYLES], z = hat[(lv + 1) * HAIR_STYLES];
       if (z <= a) continue;
-      const M = meshesAt(lv);
+      const M = meshesAt(lv), mt = morphAt(lv, M);
+      gl.activeTexture(gl.TEXTURE0 + MORPH_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, mt);
+      gl.uniform1i(hloc.morph, MORPH_UNIT);
+      gl.uniform1f(hloc.morphOn, mt ? 1 : 0);
       run(M.skull, a, z - a);
+      gl.uniform1f(hloc.morphOn, 0);
       for (let s = 0; s < HAIR_STYLES; s++) {
         const b = lv * HAIR_STYLES + s;
         if (hat[b + 1] > hat[b]) run(M.hair[s], hat[b], hat[b + 1] - hat[b]);
@@ -1115,6 +1245,10 @@ export function createActorLayer(gl) {
     gl.activeTexture(gl.TEXTURE0 + BONE_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0 + FACE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0 + MORPH_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0 + OWN_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
     return tris;

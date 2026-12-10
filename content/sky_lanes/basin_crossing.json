@@ -5,7 +5,7 @@
   "band": "cruise",
   "ends": ["pad", "rim"],
   "points": [[897, 898], [905, 895], [935, 893], [965, 890]],
-  "slots": 4,
+  "slots": 8,
   "period_s": 200,
-  "classes": { "heli": 1, "wraith": 2, "merlin": 1 }
+  "classes": { "hedgehog": 1, "wraith": 2, "merlin": 1 }
 }

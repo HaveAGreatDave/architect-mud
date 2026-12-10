@@ -1,11 +1,11 @@
 {
-  "description": "",
+  "description": "A single bed on a metal frame, the mattress newer than the frame and the blankets older than both.",
   "flags": {
     "aliases": [
-      "mattress",
-      "bed"
+      "bed",
+      "single bed",
+      "mattress"
     ],
-    "gen": true,
     "interactions": [
       "lie",
       "sit"
@@ -16,7 +16,7 @@
     }
   },
   "id": "furn_restassured_u1_1_bed",
-  "name": "the mattress",
+  "name": "the single bed",
   "object_type": "furniture",
   "zone_id": "zone_restassured_u1_1"
 }

@@ -40,11 +40,13 @@ const LIFTS = {
   poleClimb: 'climbed up the pole, the legs round it',
   poleInvert: 'upside down on the pole, the legs up it',
   stumble: 'the right foot catches and comes up',
+  shelveCrate: 'the left foot picked up and stepped in under the stack for the push, and back after',
   coldStamp: 'stamping, each foot straight up and down',
   vatFloat: 'floating in the vat',
   sprawl: 'sprawled on the floor, the legs out',
   leanSmoke: 'leaning on a wall, the left foot up flat on it behind',
   dealerLean: 'leaning on a wall, the left foot up flat on it behind, its heel tapping',
+  dig: 'the right foot up on the shovel blade to drive it in',
   wireSparkLean: 'leaning on a wall as dealerLean does, the left foot up flat on it behind, while the hands touch the leads together',
 };
 // Not standing on the soles: seated, lying (sunbathing too), swimming, the walks, which have their own gates (actors.mjs,

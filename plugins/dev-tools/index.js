@@ -22,6 +22,7 @@ const CYD_OUTFIT_DEFAULT = [
   { itemId: 'item_finger_rings_set',         slot: 'accessory', layer: 2 },
   { itemId: 'item_onyx_malachite_bracelets', slot: 'accessory', layer: 2 },
   { itemId: 'item_cobalt_scarf',             slot: 'accessory', layer: 3 },
+  { itemId: 'item_black_hooded_jacket',      slot: 'torso',     layer: 3 },
 ];
 
 function loadOutfit() {

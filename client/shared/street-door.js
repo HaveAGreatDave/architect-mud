@@ -26,6 +26,11 @@ export const DOOR_KINDS = {
   // locked. The Cherry Pit's, and a bank's. Cut as an ordinary doorway, so inside it's a lock like any other; the
   // room adds `decor.leaves: { kind: 'vault' }` for gl/room-lock.js to draw it so (vaultLeaves)
   vault:     { leaves: 2, glass: false, auto: false, move: 'slide' },
+  // the plain hololock: the steel pair every flat's front door has (gl/room-lock.js), on the street. A raised plate a
+  // leaf, a kick plate, the amber hazard band at hand height and the lock's light down the meeting edge. Cut as an
+  // ordinary doorway, so inside it's the room's own steel pair, and its lock is the facade link's door row. Tunstall
+  // Buildings' is the first
+  hololock:  { leaves: 2, glass: false, auto: false, move: 'slide' },
   // the glass hololock: the hololock's pair in bulletproof glass. Steel jamb stiles, the lock's light down the meeting
   // edge, and laminated panes in bands whose ends step past the middle, so shut the two leaves' bands interleave like
   // fingers. Every glazed shop and lobby door. `crest: 'solenne'` is the Solenne's, with its sunrise etched across the pair
@@ -51,7 +56,7 @@ export function glassDoorOf(sd) {
   // a mechanical pair is opaque but slides, so the plan cuts it as a sliding door all the same
   if (!K || (!K.glass && kind !== 'mech')) return null;
   const hinge = K.move === 'hinge';
-  return { kind, w: Math.max(1.2, Math.min(3, Number(sd.w) || 1.8)), swing: hinge, hand: sd.hand === true, ...(sd.keypad ? { keypad: true } : {}), ...(sd.dark ? { dark: true } : {}), ...(HEX.test(sd.glass || '') ? { glass: sd.glass } : {}) };
+  return { kind, w: Math.max(1.2, Math.min(3, Number(sd.w) || 1.8)), swing: hinge, hand: sd.hand === true, ...(sd.keypad ? { keypad: true } : {}), ...(sd.dark ? { dark: true } : {}), ...(HEX.test(sd.glass || '') ? { glass: sd.glass } : {}), ...(sd.crest === 'solenne' || sd.crest === 'embassy' ? { crest: sd.crest } : {}) };
 }
 
 // How the door looks from the street, from the same flag: the glass's tint, the trim round each leaf, a monogram
@@ -86,8 +91,9 @@ export function streetDoorLook(sd) {
   };
   // the kind rides along only when it says something the plan's slide/swing don't (single, revolving)
   // a glass hololock's etched crest across the pair: 'solenne', the Solenne's sunrise
-  if (kind === 'glasslock' && sd.crest === 'solenne') L.crest = 'solenne';
-  if (kind === 'single' || kind === 'revolving' || kind === 'mech' || kind === 'vault' || kind === 'glasslock') L.kind = kind;
+  // and 'embassy', the Embassy Hotel's: dark bronze and gilt, under a fanlight (`fanlight: true`)
+  if (kind === 'glasslock' && (sd.crest === 'solenne' || sd.crest === 'embassy')) L.crest = sd.crest;
+  if (kind === 'single' || kind === 'revolving' || kind === 'mech' || kind === 'vault' || kind === 'hololock' || kind === 'glasslock') L.kind = kind;
   return Object.keys(L).length ? L : null;
 }
 

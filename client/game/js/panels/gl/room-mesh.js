@@ -71,7 +71,8 @@ const PALE_STONE = '#fffaf0';
 // A hotel pair's fanlight (street_door kind 'swing'): FAN tall over a 10 cm lintel at the door's head. Its glass, from
 // the lintel's top to the fanlight's head, where the room is tall enough for it and the bar over it.
 const FAN = 0.55;
-const fanOf = (o, DH, H) => (o.kind === 'front' && o.swing && o.door !== 'single' && DH + FAN + 0.2 <= H ? { y0: DH + 0.1, y1: DH + 0.1 + FAN } : null);
+const bronzeFront = (o) => o.kind === 'front' && ((o.swing && o.door !== 'single') || (o.slide && o.door === 'glasslock' && o.crest === 'embassy'));
+const fanOf = (o, DH, H) => (bronzeFront(o) && DH + FAN + 0.2 <= H ? { y0: DH + 0.1, y1: DH + 0.1 + FAN } : null);
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -417,7 +418,9 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     // slide; the leaves themselves are drawn apart (slideLeaves) so they can open as you come up to them
     // hinged hotel doors (street_door kind 'swing'): a bronze threshold, fluted bronze jambs, a lintel and over it a
     // fanlight of glass in bronze glazing bars; the leaves are drawn apart (slideLeaves) and swing in as you come up
-    if (o.kind === 'front' && o.swing && o.door !== 'single') {
+    // The Embassy's glass hololock (crest 'embassy') is framed the same: its bronze pair slides under the hotel's
+    // fanlight, so no operator box runs out over the wall either side
+    if (bronzeFront(o)) {
       const BZ = '#8a6a44', w = o.b - o.a;
       box(...span(o.a - 0.04, o.b + 0.04, -0.02, T), -0.02, 0.012, '#5a4630', 1.05, null, METAL);
       for (const [a, b] of [[o.a - 0.14, o.a], [o.b, o.b + 0.14]]) {
@@ -3908,8 +3911,9 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
         // street shows through; its thickness is a green line by each tongue, and the lock's light runs down them.
         // The Solenne's (crest 'solenne') is black lacquer and gold, with no lock light down the tongues and no green
         // edge on the glass: a gold hairline in each tongue, and the sunrise etched on the pair shows clear through
-        const sol = o.crest === 'solenne', GD = accent || '#c9a14a';
-        const ST = sol ? '#121215' : '#3a414c', DK = sol ? '#08080a' : '#1c2026', d0 = -0.1, d1 = -0.06, tw = Math.min(0.2, half * 0.2), stl = Math.min(0.16, half * 0.13);
+        // The Embassy's (crest 'embassy') is the Solenne's pair in dark bronze, its gilt hairlines brighter
+        const emb = o.crest === 'embassy', sol = o.crest === 'solenne' || emb, GD = emb ? '#d2ab5a' : accent || '#c9a14a';
+        const ST = emb ? '#5e4428' : sol ? '#121215' : '#3a414c', DK = emb ? '#2e2214' : sol ? '#08080a' : '#1c2026', d0 = -0.1, d1 = -0.06, tw = Math.min(0.2, half * 0.2), stl = Math.min(0.16, half * 0.13);
         const jamb = side < 0 ? o.a - 0.01 : o.b + 0.01, inner = side < 0 ? o.a + stl : o.b - stl;
         const w = (u0, u1, y0, y1, hex, k = 1.05, surf = MATTE, p0 = d0, p1 = d1) => onWall(K, L, o.wall, Math.min(u0, u1), Math.max(u0, u1), p0, p1, y0, y1, hex, k, null, surf);
         w(jamb, inner, 0.004, DH, ST); w(inner, m, DH - 0.1, DH, ST); w(inner, m, 0.004, 0.24, ST);
@@ -3927,7 +3931,7 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
           if (sol) w(inner, tip, ya, ya + 0.025, GD, 1.1, METAL, d1, d1 + 0.003);
           if (i === 2 && !sol) w(inner, tip, ya + bh * 0.42, ya + bh * 0.5, '#e0a020', 1, SATIN, -0.081, -0.079);
           // the pane: real glass on the see-through layer, a little green, riding with the leaf
-          if (K.glass) wallPane(K, L, o.wall, inner, tip, -0.08, ya + 0.025, yb, sol ? [0.74, 0.78, 0.8] : [0.62, 0.78, 0.74]);
+          if (K.glass) wallPane(K, L, o.wall, inner, tip, -0.08, ya + 0.025, yb, emb ? [0.72, 0.66, 0.56] : sol ? [0.74, 0.78, 0.8] : [0.62, 0.78, 0.74]);
         }
       } else if (o.lift || o.door === 'mech') {
         // a lift's bronze pair, or a mechanical street pair (kind 'mech') the same way in steel

@@ -110,14 +110,40 @@ function forecourtPaving(fo) {
 
 // ── THE SOLIDS ───────────────────────────────────────────────────────────────
 export function formalParkGeom(feature, K, fo) {
-  const { face, box, lathe, ringWall, tree, shrub, bench, spike, lod, night, jets, teams } = K;
+  const { face, box, lathe, ringWall, tree, shrub, bench, spike, leafMass, lod, night, jets, teams } = K;
   const lit = night > 0.3;
   const WATER = night ? [26, 50, 70] : [92, 148, 168];
   const JET = lit ? [150, 196, 240] : [214, 232, 240];
-  // A clipped yew cone in a square stone planter.
+  // A swept moulding round (x, y): `prof` is [[r, z], ...] walked with the stone on its LEFT (r out,
+  // z up), so it can turn back in over a coping and down an inside face, which a lathe can't. Each
+  // band's normal is turned away from a point just inside the stone. `n` 8 makes it octagonal.
+  const sweep = (x, y, prof, n, rgb, o = {}) => {
+    const ph = o.ph || 0;
+    for (let i = 0; i + 1 < prof.length; i++) {
+      const [r0, z0] = prof[i], [r1, z1] = prof[i + 1];
+      const dr = r1 - r0, dz = z1 - z0, dl = Math.hypot(dr, dz) || 1;
+      const ri = (r0 + r1) / 2 - dz / dl * 0.002, zi = (z0 + z1) / 2 + dr / dl * 0.002;
+      const col = o.cols ? o.cols[i] || rgb : rgb;
+      for (let k = 0; k < n; k++) {
+        const a0 = ph + k / n * Math.PI * 2, a1 = ph + (k + 1) / n * Math.PI * 2, am = (a0 + a1) / 2;
+        const P = (a, r, z) => [x + Math.cos(a) * r, y + Math.sin(a) * r, z];
+        const t = o.tone ? 0.94 + K.q(500 + k * 3 + i) * 0.1 : 1;
+        face([P(a0, r0, z0), P(a1, r0, z0), P(a1, r1, z1), P(a0, r1, z1)], [col[0] * t, col[1] * t, col[2] * t], P(am, ri * Math.cos(Math.PI / n), zi));
+      }
+    }
+  };
+  // A clipped yew cone in a moulded stone planter: a plinth, the box, a cornice, the soil, and the
+  // yew in tiers that a gardener's shears left a little uneven.
   const cone = (x, y, s = 1) => {
-    box(x, y, 0.04 * s, 0.04 * s, 0, 0.03 * s, 0, LIME_DK);
-    lathe(x, y, [[0.03 * s, 0.03 * s], [0.034 * s, 0.055 * s], [0, 0.19 * s]], lod ? 5 : 8, YEW, { jit: 0.18 });
+    box(x, y, 0.044 * s, 0.044 * s, 0, 0.006 * s, 0, LIME_DK);
+    box(x, y, 0.039 * s, 0.039 * s, 0.006 * s, 0.028 * s, 0, LIME);
+    box(x, y, 0.043 * s, 0.043 * s, 0.028 * s, 0.033 * s, 0, LIME_LT);
+    box(x, y, 0.036 * s, 0.036 * s, 0.033 * s, 0.034 * s, 0, [70, 54, 40]);
+    if (lod) { lathe(x, y, [[0.03 * s, 0.034 * s], [0.034 * s, 0.058 * s], [0, 0.19 * s]], 5, YEW, { jit: 0.18 }); return; }
+    const k = Math.round((x + 2) * 97 + (y + 2) * 61);
+    lathe(x, y, [[0.024 * s, 0.034 * s], [0.035 * s, 0.05 * s], [0.033 * s, 0.07 * s], [0.03 * s, 0.085 * s], [0.026 * s, 0.1 * s],
+      [0.024 * s, 0.112 * s], [0.019 * s, 0.13 * s], [0.016 * s, 0.142 * s], [0.01 * s, 0.163 * s], [0.004 * s, 0.182 * s], [0, 0.192 * s]],
+      12, YEW, { jit: 0.22, wob: 0.07, ws: k * 0.13, ph: k });
   };
   // A flat gilt diamond in a vertical plane, both faces: one ray of a sunburst. `ax` 0 is the plane
   // facing north and south, 1 the one facing east and west.
@@ -145,19 +171,45 @@ export function formalParkGeom(feature, K, fo) {
   // ⚠ THE WATER IS ITS OWN CALL. With `jets` (a clock in ms) only the moving water is built, every
   // frame and never cached; without it everything but the water is, once.
   if (jets != null) {
-    if (feature === 'fountain') fountainWater(jet, spike, jets / 1000, lod, lit ? { emis: 1 } : {}, JET);
+    // The water is self-lit day and night: lit as stone, a ribbon turned from the sun went slate grey.
+    if (feature === 'fountain') fountainWater(face, spike, jets / 1000, lod, { emis: 1 }, lit ? JET : [196 * (1 - night), 216 * (1 - 0.9 * night), 226 * (1 - 0.8 * night)]);
     else if (feature === 'forecourt') bannerCloth(face, focusOf(fo), jets / 1000, lod, teams);
     return;
   }
   switch (feature) {
     case 'fountain': {   // A stepped octagonal basin, two tiers, a gilt sun on top; yews and benches round it
-      ringWall(0, 0, 0.372, 0.345, 0, 0.018, 8, LIME_DK);
-      ringWall(0, 0, 0.345, 0.31, 0.018, 0.046, 8, LIME, { topRgb: LIME_LT, inRgb: LIME_DK, zIn: 0.02 });
-      lathe(0, 0, [[0.075, 0.02], [0.075, 0.05], [0.06, 0.05], [0.06, 0.075], [0.045, 0.075], [0.04, 0.11]], 8, LIME);
-      lathe(0, 0, [[0.04, 0.11], [0.118, 0.128], [0.134, 0.142]], 8, LIME, { capRgb: WATER });
-      lathe(0, 0, [[0.03, 0.142], [0.024, 0.2]], 8, LIME_LT);
-      lathe(0, 0, [[0.024, 0.2], [0.066, 0.212], [0.076, 0.222]], 8, LIME, { capRgb: WATER });
-      lathe(0, 0, [[0.016, 0.222], [0.011, 0.25], [0.017, 0.256], [0.006, 0.272]], lod ? 5 : 8, GILT);
+      // The basin: a chamfered plinth, a panelled wall, a bead under a coping that rolls over and
+      // drops inside to the water. ⚠ THE COPING'S TOP IS WHERE A PLAYER STANDS (parkTopAt) and the
+      // inner face goes below the water line (POND_WZ), so the water meets stone, not air.
+      if (lod) {
+        sweep(0, 0, [[0.38, 0], [0.38, 0.01], [0.366, 0.012], [0.366, 0.052], [0.312, 0.052], [0.312, 0.02]], 8, LIME,
+          { cols: [LIME_DK, LIME_DK, LIME, LIME_LT, LIME_DK] });
+      } else {
+        sweep(0, 0, [[0.386, 0], [0.386, 0.007], [0.374, 0.011], [0.366, 0.013], [0.366, 0.038], [0.373, 0.04], [0.378, 0.045],
+          [0.376, 0.05], [0.37, 0.054], [0.318, 0.054], [0.311, 0.05], [0.309, 0.044], [0.309, 0.02]], 8, LIME,
+          { tone: 1, cols: [LIME_DK, LIME_DK, LIME_DK, LIME, LIME_DK, LIME_LT, LIME_LT, LIME_LT, LIME_LT, LIME_LT, LIME, LIME_DK] });
+        // A raised panel on each face of the wall: a pale frame and a field a little proud of it.
+        for (let k = 0; k < 8; k++) {
+          const am = (k + 0.5) / 8 * Math.PI * 2, c = Math.cos(am), s = Math.sin(am), ap = 0.366 * Math.cos(Math.PI / 8) + 0.0015;
+          const P = (u, z, d = 0) => [c * (ap + d) - s * u, s * (ap + d) + c * u, z];
+          const w = 0.1, z0 = 0.018, z1 = 0.034;
+          face([P(-w, z0), P(w, z0), P(w, z1), P(-w, z1)], LIME_LT, [0, 0, 0.026]);
+          face([P(-w + 0.007, z0 + 0.003, 0.001), P(w - 0.007, z0 + 0.003, 0.001), P(w - 0.007, z1 - 0.003, 0.001), P(-w + 0.007, z1 - 0.003, 0.001)],
+            [LIME_DK[0] * 0.94, LIME_DK[1] * 0.94, LIME_DK[2] * 0.94], [0, 0, 0.026]);
+        }
+      }
+      const N = lod ? 8 : 20;
+      // The pedestal: a baluster on a square-cornered foot, standing in the water.
+      lathe(0, 0, [[0.082, 0.02], [0.082, 0.032], [0.072, 0.038], [0.064, 0.042], [0.064, 0.05], [0.052, 0.058], [0.043, 0.074],
+        [0.05, 0.09], [0.057, 0.1], [0.044, 0.106], [0.032, 0.112]], N, LIME, { jit: 0.05 });
+      // The great bowl: gadrooned underneath, a scalloped rolled lip, full to the brim.
+      lathe(0, 0, [[0.032, 0.112], [0.076, 0.117], [0.112, 0.127], [0.136, 0.139], [0.148, 0.147], [0.147, 0.153], [0.14, 0.156]],
+        lod ? 12 : 36, LIME, { capRgb: WATER, flute: 0.045, lobes: 12 });
+      lathe(0, 0, [[0.03, 0.156], [0.024, 0.166], [0.018, 0.184], [0.016, 0.192], [0.024, 0.198], [0.019, 0.21]], N, LIME_LT);
+      // The upper bowl, and a gilt finial with the sun on it.
+      lathe(0, 0, [[0.019, 0.21], [0.046, 0.214], [0.07, 0.222], [0.082, 0.23], [0.081, 0.235], [0.075, 0.237]],
+        lod ? 10 : 30, LIME, { capRgb: WATER, flute: 0.05, lobes: 10 });
+      lathe(0, 0, [[0.014, 0.237], [0.018, 0.245], [0.011, 0.253], [0.014, 0.262], [0.008, 0.272], [0.004, 0.282], [0, 0.284]], lod ? 6 : 12, GILT);
       sunburst(0, 0, 0.3, 0.06);
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) cone(sx * 0.42, sy * 0.42);
       bench(0.445, 0, Math.PI);
@@ -205,11 +257,26 @@ export function formalParkGeom(feature, K, fo) {
       const LEAF = [70, 118, 60], FLOWER = [168, 128, 206];
       for (const sx of [-1, 1]) for (let i = 0, n = lod ? 3 : 6; i < n; i++) {
         const y = -0.42 + (i + K.q(300 + i + (sx > 0 ? 10 : 0)) * 0.6) * 0.84 / n, x = sx * (PX - 0.02 + K.q(320 + i) * 0.05);
-        lathe(x, y, [[0.03, 0.205], [0.045, 0.218], [0.03, 0.236], [0, 0.242]], lod ? 5 : 7, LEAF, { jit: 0.24, under: 1, ph: i });
-        if (lod) continue;
-        for (let j = 0; j < 3; j++) {
-          const hx = x + (K.q(340 + i * 3 + j) - 0.5) * 0.06, hy = y + (K.q(360 + i * 3 + j) - 0.5) * 0.06;
-          spike(hx, hy, 0.007, 0.206, hx, hy, 0.135 + K.q(380 + i * 3 + j) * 0.03, FLOWER, { jit: 0.15 });
+        if (lod) { lathe(x, y, [[0.03, 0.205], [0.045, 0.218], [0.03, 0.236], [0, 0.242]], 5, LEAF, { jit: 0.24, under: 1, ph: i }); continue; }
+        leafMass(x, y, 0.203, 0.046, 0.042, LEAF, 330 + i * 7 + (sx > 0 ? 3 : 0), { under: 1, lobes: 2, tufts: 10 });
+        // Racemes: each a hanging bunch, fat and pale where it starts and a deep purple at its tip.
+        for (let j = 0; j < 7; j++) {
+          const kq = 340 + i * 5 + j + (sx > 0 ? 40 : 0), hx = x + (K.q(kq) - 0.5) * 0.07, hy = y + (K.q(kq + 100) - 0.5) * 0.07;
+          const L = 0.04 + K.q(kq + 200) * 0.035, sw = (K.q(kq + 300) - 0.5) * 0.006;
+          for (let g = 0; g < 3; g++) {
+            const za = 0.205 - L * g / 3, zb = 0.205 - L * (g + 1) / 3, d = 0.88 - g * 0.16;
+            spike(hx + sw * g / 3, hy, 0.0055 * (1 - g * 0.28), za, hx + sw * (g + 1) / 3, hy, zb, [FLOWER[0] * d, FLOWER[1] * (d - 0.06), FLOWER[2] * (d + 0.04)], { jit: 0.15 });
+          }
+        }
+      }
+      // Lavender along both edges of the walk: a grey-green mound and its flower spikes standing out of it.
+      if (!lod) for (const sx of [-1, 1]) for (let i = 0; i < 12; i++) {
+        const lx = sx * 0.14, ly = -0.43 + i * 0.078, kq = 600 + i + (sx > 0 ? 20 : 0);
+        lathe(lx, ly, [[0.016, 0], [0.021, 0.006], [0.019, 0.012], [0.012, 0.017], [0, 0.019]], 9, [112, 136, 98], { jit: 0.16, wob: 0.06, ws: kq * 0.7 });
+        for (let j = 0; j < 11; j++) {
+          const a = j * 2.39996 + K.q(kq) * 3, r = 0.016 * Math.sqrt((j + 0.5) / 11), h = 0.027 + K.q(kq + j * 11) * 0.008 - r * 0.3;
+          spike(lx + Math.cos(a) * r * 0.8, ly + Math.sin(a) * r * 0.8, 0.0022, 0.012, lx + Math.cos(a) * r * 1.15, ly + Math.sin(a) * r * 1.15, h,
+            j % 2 ? [150, 124, 190] : [126, 100, 170], { jit: 0.12 });
         }
       }
       bench(0.098, 0, Math.PI);
@@ -347,17 +414,17 @@ function bannerCloth(face, f, t, lod, teams) {
 
 // ── THE FOUNTAIN'S WATER, AT TIME `t` SECONDS ─────────────────────────────────
 // The rim jets arch in to the basin in a chase round the ring, each rising and falling on its own
-// beat, with blobs of water running down the arc; the tiers' sheets swell and thin. A pure function
+// beat, with slugs of water running down the arc; both bowls overflow in curtains. A pure function
 // of the clock, so every viewer sees the same water.
-function fountainWater(jet, spike, t, lod, o, JET) {
+function fountainWater(face, spike, t, lod, o, JET) {
   const TAU = Math.PI * 2;
   for (let i = 0; i < 8; i++) {
     const a = (i + 0.5) / 8 * TAU, c = Math.cos(a), s = Math.sin(a);
     // The chase: a slow swell round the ring, and the whole ring breathing a little faster.
     const lift = 0.62 + 0.26 * Math.sin(t * 1.3 - i * TAU / 8) + 0.12 * Math.sin(t * 3.1);
-    const r0 = 0.3, r1 = 0.3 - 0.14 * (0.7 + 0.3 * lift), z0 = 0.046, z1 = 0.032, H = 0.17 * lift;
+    const r0 = 0.304, r1 = 0.304 - 0.13 * (0.7 + 0.3 * lift), z0 = 0.05, z1 = 0.032, H = 0.17 * lift;
     const at = (u) => { const r = r0 + (r1 - r0) * u; return [c * r, s * r, z0 + (z1 - z0) * u + 4 * H * u * (1 - u)]; };
-    const N = lod ? 2 : 5;
+    const N = lod ? 2 : 8;
     for (let k = 0; k < N; k++) {
       const [x0, y0, za] = at(k / N), [x1, y1, zb] = at((k + 1) / N);
       spike(x0, y0, 0.0055 * (1 - k / N * 0.5), za, x1, y1, zb, JET, o);
@@ -370,11 +437,35 @@ function fountainWater(jet, spike, t, lod, o, JET) {
     }
     const sp = (t * 2.2 + i * 0.37) % 1, [lx, ly] = at(1);
     spike(lx, ly, 0.006, z1, lx + c * 0.02 * sp, ly + s * 0.02 * sp, z1 + 0.035 * Math.sin(sp * Math.PI), JET, o);
-    // The tiers' sheets, swelling and thinning.
-    const w = 1 + 0.25 * Math.sin(t * 2.4 + i);
-    jet(c * 0.076, s * 0.076, 0.222, c * 0.1 * w, s * 0.1 * w, 0.205, c * 0.118 * w, s * 0.118 * w, 0.145, 0.004);
-    jet(c * 0.134, s * 0.134, 0.142, c * 0.155 * w, s * 0.155 * w, 0.11, c * 0.17 * w, s * 0.17 * w, 0.032, 0.004);
   }
+  // The bowls overflow all the way round: a curtain off each lip, falling away on a parabola and
+  // flaring as it drops, with ripples running down it and streaks of white where it thins. Outward
+  // faces only, which is all anybody sees of a sheet of falling water.
+  const SEG = lod ? 10 : 28, BANDS = lod ? 2 : 4;
+  const curtain = (rl, zl, zb, out, ph) => {
+    const pos = (a, u) => {
+      const sw = 1 + 0.12 * Math.sin(t * 2.4 + a * 3 + ph);
+      const r = rl + out * sw * u * (0.55 + 0.45 * u) + 0.0025 * Math.sin(a * 7 + t * 5.3 - u * 9 + ph);
+      return [Math.cos(a) * r, Math.sin(a) * r, zl - (zl - zb) * u * u];
+    };
+    // ⚠ RIBBONS, NOT A SKIRT: a whole ring of opaque faces is a pale dome over the bowl and the
+    // stone behind it. Each ribbon is under half its slot and breaks up before it lands, at its own
+    // length, so the pedestal shows through the falling water.
+    for (let k = 0; k < SEG; k++) {
+      const hk = Math.sin(k * 12.9898 + ph * 78.233) * 43758.5453, rk = hk - Math.floor(hk);
+      const mid = (k + 0.5) / SEG * TAU, half = TAU / SEG * (0.1 + 0.14 * rk);
+      const a0 = mid - half, a1 = mid + half;
+      const reach = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.9 + k * 2.3 + ph));
+      for (let j = 0; j < BANDS; j++) {
+        const u0 = j / BANDS * reach, u1 = (j + 1) / BANDS * reach;
+        const streak = 0.5 + 0.5 * Math.sin(k * 2.7 + j * 1.3 + t * 3.7 + ph);
+        const col = [JET[0] * (0.86 + 0.14 * streak), JET[1] * (0.9 + 0.1 * streak), JET[2]];
+        face([pos(a0, u0), pos(a1, u0), pos(a1, u1), pos(a0, u1)], col, [0, 0, zl - (zl - zb) * (u0 + u1) / 2], o);
+      }
+    }
+  };
+  curtain(0.083, 0.236, 0.157, 0.034, 0);
+  curtain(0.149, 0.154, 0.026, 0.05, 1.7);
 }
 
 // ── THE GROUND ───────────────────────────────────────────────────────────────
@@ -389,7 +480,7 @@ export function formalParkPaint(feature, P, fo) {
       poly(oct(0.47), FLAG, A);
       for (let i = 0; i < 8; i++) {
         const a = (i + 0.5) / 8 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), w = 0.004;
-        poly([[c * 0.37 - s * w, s * 0.37 + c * w], [c * 0.47 - s * w, s * 0.47 + c * w], [c * 0.47 + s * w, s * 0.47 - c * w], [c * 0.37 + s * w, s * 0.37 - c * w]], JOINT, A * 0.8);
+        poly([[c * 0.39 - s * w, s * 0.39 + c * w], [c * 0.47 - s * w, s * 0.47 + c * w], [c * 0.47 + s * w, s * 0.47 - c * w], [c * 0.39 + s * w, s * 0.39 - c * w]], JOINT, A * 0.8);
       }
       // The water, deeper toward the middle, and the white water where the jets come down.
       const wz = P.waterZ;
@@ -397,7 +488,7 @@ export function formalParkPaint(feature, P, fo) {
       poly(oct(0.25), night ? [14, 34, 52] : [56, 112, 140], A * 0.8, wz);
       const t = (P.now || 0) * 0.002;
       for (let i = 0; i < 16; i++) {
-        const a0 = i / 16 * Math.PI * 2, a1 = (i + 1) / 16 * Math.PI * 2, r0 = 0.15, r1 = 0.185 + Math.sin(t + i * 1.7) * 0.008;
+        const a0 = i / 16 * Math.PI * 2, a1 = (i + 1) / 16 * Math.PI * 2, r0 = 0.178, r1 = 0.214 + Math.sin(t + i * 1.7) * 0.008;
         poly([[Math.cos(a0) * r0, Math.sin(a0) * r0], [Math.cos(a1) * r0, Math.sin(a1) * r0], [Math.cos(a1) * r1, Math.sin(a1) * r1], [Math.cos(a0) * r1, Math.sin(a0) * r1]],
           night ? [120, 160, 200] : [224, 238, 242], A * 0.55, wz + 0.0003);
       }

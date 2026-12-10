@@ -9,7 +9,7 @@
   "id": "door_shoddy_zone_district_920_904_in",
   "is_locked": 0,
   "is_open": 0,
-  "lock_state": "locked",
+  "lock_state": "unlocked",
   "name": null,
   "tags": {
     "lock:shoplock": {

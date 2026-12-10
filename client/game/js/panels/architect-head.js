@@ -280,7 +280,7 @@ function caption(text, dur = 0, gloss = []) {
         const hit = g > 0.05 && Math.random() < 0.28 * g;
         w.textContent = hit ? Array.from(w.dataset.real, (c) => (Math.random() < 0.6 ? GLYPHS[(Math.random() * GLYPHS.length) | 0] : c)).join('') : w.dataset.real;
       }
-      capEl.style.transform = g > 0.05 ? 'translateX(' + ((Math.random() - 0.5) * 14 * g).toFixed(1) + 'px)' : '';
+      capEl.style.transform = g > 0.05 ? 'translateX(calc(-50% + ' + ((Math.random() - 0.5) * 14 * g).toFixed(1) + 'px))' : '';
     }
     // the hidden words change slowly (every ~0.6 s), never a fast flicker
     if (n++ % 10) return;

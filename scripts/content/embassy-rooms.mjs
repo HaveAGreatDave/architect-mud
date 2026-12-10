@@ -163,7 +163,7 @@ const PLACE = {
   // between them (npc flags.post); its stools are one run of six (room-layout.js 'stools')
   furniture_embassy_bar_counter: { look: { arche: 'surface', form: 'bar', dims: [5.4, 0.72, 1.12], dress: 'saloon' }, spot: { at: [-3.9, 1.6], turn: 180 } },
   furniture_embassy_stools: { look: { arche: 'seat', form: 'stools', dims: [4.8, 0.45, 0.78] }, spot: { at: [-3.9, 2.42], turn: 0 } },
-  furniture_1783065860962: { spot: { wall: 'front', along: 1.6 } },
+  furn_embassy_lobby_tv: { spot: { wall: 'front', along: 0 } },
   // the card table: a racetrack for six, the dealer's end to the north, four chairs round the other three sides,
   // a little north of the room's middle so there's room to walk between it and the desk, and east of the stairs
   furn_embassy_poker_table: { look: { arche: 'table', form: 'poker', dims: [2.3, 1.25, 0.78], dress: 'saloon' }, spot: { at: [5.0, 7.3], turn: 180 } },

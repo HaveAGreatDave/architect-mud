@@ -1,7 +1,7 @@
-// Ctrl+R starts and stops a screen recording, sound included. The take is
+// Ctrl+F12 starts and stops a screen recording, sound included. The take is
 // recorded as WebM and sent to the dev server, which runs ffmpeg and saves an
 // MP4 under recordings/ (server/dev-record.js). Dev only: on any host but this
-// machine Ctrl+R still reloads.
+// machine Ctrl+F12 does nothing.
 
 import { loadSettings } from '../../shared/settings.js';
 
@@ -61,7 +61,7 @@ async function start() {
   stream.getVideoTracks()[0].addEventListener('ended', stop);
   mr.start(1000);
   rec = { mr, stream };
-  showBadge('● REC ' + (h === '2160' ? '4K' : h + 'p') + '  Ctrl+R to stop', true);
+  showBadge('● REC ' + (h === '2160' ? '4K' : h + 'p') + '  Ctrl+F12 to stop', true);
 }
 
 function stop() {
@@ -90,7 +90,7 @@ async function upload(chunks, h) {
 export function installRecorder() {
   if (!LOCAL || !navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined') return;
   window.addEventListener('keydown', (e) => {
-    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.code !== 'KeyR') return;
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.code !== 'F12') return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;

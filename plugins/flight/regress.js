@@ -389,8 +389,9 @@ async function regressBody({ run, check, getPlayer }) {
         check(`${z.name} has cars to sell`, here.length > 0 && here.every(t => dealerStockOf(z).includes(segmentOf(t))),
           here.map(t => t.id).join(',') || 'EMPTY: no aircraft_types row carries data.segment ' + z.flags.dealer_stock);
         const room = getZone(z.flags.hangar_interior_zone);
+        // Walked in like any room: no hangar_interior, which would open the full-screen hangar on entry.
         check(`${z.name} is a room you walk into, and it names its field`,
-          !!room && room.flags?.is_interior === true && room.flags?.hangar_ramp === z.id && room.flags?.hangar_interior === true, room?.id || 'no hangar_interior_zone');
+          !!room && room.flags?.is_interior === true && room.flags?.hangar_ramp === z.id && room.flags?.hangar_interior !== true, room?.id || 'no hangar_interior_zone');
         check(`${z.name} sells and hires, to VTOLs only`, airfieldOf(z)?.dealer === true && airfieldOf(z)?.rental === true && vtolOnlyField(z));
       }
     }

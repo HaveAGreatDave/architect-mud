@@ -116,7 +116,7 @@ function recordingGL() {
   const sd = g.wrote.get('uSnowCol');
   ok(Array.isArray(sd) && sd[0] > 0.8, 'ground.js left the last frame\'s snow colour on a frame that handed none (got ' + JSON.stringify(sd) + ').');
   const gsrc = await (await import('node:fs')).promises.readFile('client/game/js/panels/gl/ground.js', 'utf8');
-  ok(/mix\(uSnowCol,\s*uFog,\s*gfog\)/.test(gsrc), 'ground.js no longer lays road snow as uSnowCol hazed by gfog, so it either skips the night or stays crisp in the fog.');
+  ok(/mix\(uSnowCol,\s*uFog,\s*gfog\)/.test(gsrc) || (/\bsc\s*=\s*uSnowCol\b/.test(gsrc) && /mix\(sc,\s*uFog,\s*gfog\)/.test(gsrc)),'ground.js no longer lays road snow as uSnowCol hazed by gfog, so it either skips the night or stays crisp in the fog.');
   const msrc = await (await import('node:fs')).promises.readFile('client/game/js/panels/gl/context.js', 'utf8');
   ok(/litK \*= 1\.0 - snowW;/.test(msrc), 'context.js lets snow count as a lit window again: a 0.9 albedo is over the night dim\'s 0.55 guess, so every snowy roof keeps its daylight white at midnight.');
 }

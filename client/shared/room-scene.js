@@ -13,6 +13,7 @@
 //     marks: { crates: { at: [u, v], yaw, pose } },        // the room's own frame, metres; yaw in degrees, 0 faces +v
 //     cameras: { door: { at: [u, v], h } },
 //     beats: [ { id, shot, say: { role, lines }, hold, act: { role: act }, face: { role: mood },
+//                (face may be [[seconds into the beat, mood], ...]; say may carry `mood`, the voice's)
 //                look: { role: role | 'none' }, to: { role: mark }, turn: { role: role | degrees }, text } ] }
 //
 // `@you` is wherever you are when it starts, facing into the room. `to` walks a role to another mark across the beat
@@ -105,9 +106,14 @@ export function scenePoses(doc, marks, tl, t) {
   for (const [r, p] of Object.entries(out)) {
     const act = it?.beat.act?.[r];
     p.act = act && !p.walking ? actNamed(act) || act : '';
-    p.actAt = it ? Math.max(0, t - it.t0) : 0;
-    const mood = it?.beat.face?.[r];
-    p.mood = isMood(mood) && mood !== 'neutral' ? mood : '';
+    // the same act on the beats before this one carries on through the cut rather than starting again, so one lift
+    // can be seen from three cameras
+    let from = cur;
+    while (act && from > 0 && tl[from - 1].beat.act?.[r] === act) from--;
+    p.actAt = it ? Math.max(0, t - tl[from].t0) : 0;
+    // a face is a mood, or a list of [seconds into the beat, mood] that changes through it, each eased in
+    const mf = faceAt(it?.beat.face?.[r], it ? t - it.t0 : 0);
+    p.mood = mf.m; p.moodI = mf.i;
     // who they look at: the beat's say, else whoever's talking, and the one talking looks at who they're talking to
     // (you, if you're in it; else the first other role)
     const others = Object.keys(out).filter((x) => x !== r), you = others.find((x) => doc.roles[x]?.you);
@@ -115,6 +121,23 @@ export function scenePoses(doc, marks, tl, t) {
     p.look = look && look !== 'none' && out[look] ? look : '';
   }
   return out;
+}
+
+const FACE_EASE_S = 0.35;
+function faceAt(f, into) {
+  if (Array.isArray(f)) {
+    let m = '', since = into;
+    for (const [at, mood] of f) if (into >= at) { m = mood; since = into - at; }
+    return isMood(m) && m !== 'neutral' ? { m, i: Math.min(1, 0.25 + since / FACE_EASE_S) } : { m: '', i: 0 };
+  }
+  return isMood(f) && f !== 'neutral' ? { m: f, i: 1 } : { m: '', i: 0 };
+}
+// the mood a beat's speaker says their line in: the say's own `mood`, else the first face the beat gives them
+export function sayMood(beat) {
+  const r = beat?.say?.role, own = beat?.say?.mood;
+  if (isMood(own)) return own;
+  const f = beat?.face?.[r], m = Array.isArray(f) ? f[0]?.[1] : f;
+  return isMood(m) && m !== 'neutral' ? m : null;
 }
 
 // A set for sequence.js's shotCamera: the room's size and the roles where they stand now, each on a mark of its own
@@ -167,7 +190,8 @@ export function checkScene(doc) {
     if (b.say && roles[b.say.role]?.you) out.push(`beat ${id}: you never speak in a scene`);
     for (const [r, m] of Object.entries(b.to || {})) { if (!roles[r]) out.push(`beat ${id}: ${r} walks but isn't a role`); if (!marks[m]) out.push(`beat ${id}: ${r} walks to ${m}, which isn't a mark`); }
     for (const [r, a] of Object.entries(b.act || {})) { if (!roles[r]) out.push(`beat ${id}: ${r} acts but isn't a role`); if (!actNamed(a)) out.push(`beat ${id}: ${r}'s act ${a} isn't one`); }
-    for (const [r, f] of Object.entries(b.face || {})) if (!isMood(f)) out.push(`beat ${id}: ${r}'s face ${f} isn't a mood`);
+    for (const [r, f] of Object.entries(b.face || {})) for (const m of Array.isArray(f) ? f.map((x) => x?.[1]) : [f]) if (!isMood(m)) out.push(`beat ${id}: ${r}'s face ${m} isn't a mood`);
+    if (b.say?.mood && !isMood(b.say.mood)) out.push(`beat ${id}: the line's mood ${b.say.mood} isn't one`);
     for (const [r, a] of Object.entries(b.turn || {})) if (typeof a !== 'number' && !roles[a]) out.push(`beat ${id}: ${r} turns to ${a}, who isn't a role`);
   }
   return out;

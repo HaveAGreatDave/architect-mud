@@ -71,7 +71,7 @@ them has to be changed in both places.
 ## Near the eye
 
 `parkSolidsGL` asks parkGeom for a tile's faces with `hero` set when the tile is within
-`heroTreeFar` (6) tiles of the eye. Then `tree()` lists each tree on `out.trees` instead of drawing
+`heroTreeFar` (14) tiles of the eye. Then `tree()` lists each tree on `out.trees` instead of drawing
 it, and `heroTreeRec` turns each one into a record. A tree within `heroTreeNear` (3) tiles draws the
 near level, and one further out the far level. Past 6 tiles the tile draws the old trees as before.
 The layer draws at most `NEAR_MAX` (24) near trees, the nearest, and the rest at the far level.
@@ -118,9 +118,9 @@ The mirror (`noInk`) and the plain look draw the lit pass alone.
 - **Shadows of the moving crown.** The crown's shadow is a still disc in the street-furniture map. A
   dappled, moving shadow would need the tree layer drawn into that map.
 - **Snow and wet** on the leaves: the billboards and the ground take `snowBB`; the trees don't yet.
-- **The old tree past 6 tiles** doesn't sway, so a tree crossing `heroTreeFar` swaps its look. A
-  third level (a few dozen leaf cards on the far level's boughs) would close that.
-- **Species.** All four variants are the same broadleaf. A plane tree, a birch and a weeping willow
-  (the pond's willow is still the old `spike` fronds) would each be a growth recipe in the kit.
+- **The old tree past 14 tiles** doesn't sway, but the park draw range mostly ends before that.
+- **Species.** The four variants are four crowns (`SPECIES` in tree-kit.js): an oak, a lime, a
+  flat-topped plane and a poplar. They share one branching recipe; a birch or a weeping willow (the
+  pond's willow is still the old `spike` fronds) would need a recipe of its own.
 - **The clock wraps hourly.** The shader's time is the wall clock mod 3,600 s, so once an hour the
   swing jumps by a frame's worth.

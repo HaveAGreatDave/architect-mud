@@ -69,6 +69,8 @@ function surfaceTile(zone) {
 // push, so nobody ever sees a stale frame; it exists to collapse simultaneous viewers, not to
 // slow the feed down.
 const TALLY_MS = 400;
+// A walker's own position counts while it's fresh and near the tile the server has them on (plugins/aerialmap's numbers).
+const FOOT_FRESH_MS = 5000, FOOT_REACH = 4;
 
 // Somebody who hangs about on the street: `flags.loafs` says so either way, else no job to go to and either the
 // unemployed type or a personality (server/engine/npc-personality.js) with no work in it.
@@ -103,7 +105,13 @@ function tally() {
     if (!p || p.posture === 'flying') continue;
     const z = surfaceTile(world.zones.get(p.current_zone));
     if (!z) continue;
-    out.push({ id: pid, t: token(pid), x: z.grid_x, y: z.grid_y, f: p.biological_sex === 'female', g: p.biological_sex ? playerFigure(lookOfPlayer(p)) : null });
+    // Somebody walking GLASS on foot is where their eye is (`_footPos`, plugins/aerialmap from freelook-view.js footPos),
+    // to the centimetre and facing their way, not the middle of the tile the server keeps them on. `p` marks them a
+    // player so the view stands them exactly there and leaves the street's own wandering to the NPCs.
+    const fp = p._onFoot ? p._footPos : null;
+    const live = fp && now - fp.t < FOOT_FRESH_MS && Math.max(Math.abs(fp.x - z.grid_x), Math.abs(fp.y - z.grid_y)) <= FOOT_REACH;
+    out.push({ id: pid, t: token(pid), x: live ? fp.x : z.grid_x, y: live ? fp.y : z.grid_y, h: live && Number.isFinite(fp.hdg) ? fp.hdg : null, p: 1,
+      f: p.biological_sex === 'female', g: p.biological_sex ? playerFigure(lookOfPlayer(p)) : null });
   }
   _tally = out; _tallyAt = now;
   return out;
@@ -130,6 +138,7 @@ export function streetActors(cx, cy, radius, excludeId = null) {
     if (a.g) o.g = a.g;
     if (a.b) o.b = a.b;
     if (a.l) o.l = 1;
+    if (a.p) { o.p = 1; if (a.h != null) o.h = Math.round(a.h); }
     // somebody minding a spot (a street dealer's `post`) takes each viewer their own way: a stare for a stranger, a nod
     // for somebody they know. Asked per viewer, only for the few on a post.
     if (a.b && a.b.k === 'post' && excludeId) {
@@ -140,6 +149,12 @@ export function streetActors(cx, cy, radius, excludeId = null) {
     out.push(o);
   }
   return out;
+}
+
+// The players on foot near (cx, cy), the same records as streetActors: what the 1 s walker push sends (plugins/freelook),
+// since a player moves every second and the 15 s crowd push would have them glide a tile behind.
+export function streetWalkers(cx, cy, radius, excludeId = null) {
+  return streetActors(cx, cy, radius, excludeId).filter((a) => a.p);
 }
 
 // Test seam: drop the shared tally so a regress case can move an NPC and read the result back

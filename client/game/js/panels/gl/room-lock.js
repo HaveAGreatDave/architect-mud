@@ -191,7 +191,12 @@ export function buildLocks(L, ways, locks) {
     const o = k.annex ? annexWay(L.spec, k.inside, k.to) : ways.find((x) => x.to === k.to && !x.annex);
     if (!o) { panels.push(null); return; }
     const F = frameOf(L, o), m = (o.a + o.b) / 2, half = (o.b - o.a) / 2, hue = lockHue(k);
-    const { R, c, pad } = readerFrame(L, o, F);
+    const { R, c: c0, pad } = readerFrame(L, o, F);
+    // CLEAR OF THE ROOM'S DRESSING. On a panelled wall (`decor.walls.y1`, the dado's rail) the reader and its card go
+    // up onto the plain wall over the rail, not across the panels; and beside a glass street door (`glass`) they stand a
+    // little further out, clear of its broad jamb (the Embassy's bronze, the glass hololock's steel stile)
+    const rail = +L.spec?.decor?.walls?.y1 || 0, ry = pad ? 0 : Math.max(0, rail + 0.12 - 1.08);
+    const c = k.glass && R === F && !pad ? c0 + (c0 > m ? 0.12 : -0.12) : c0;
     // a hand-opened glass pair (`glass`, room-stage.js): the street door draws its own leaves, so this is the reader alone
     if (k.glass) { /* no leaves */ } else if (isVaultWay(L.spec)) vaultLeaves(L, F, o, { DH, hue, k, way, leaves });
     else if (look) {
@@ -232,12 +237,12 @@ export function buildLocks(L, ways, locks) {
       fb(c - 0.085, c + 0.085, -0.03, -0.01, 1.47, 1.5, STEEL);
       fb(c - 0.02, c + 0.02, -0.032, -0.03, 1.48, 1.49, k.lock === false ? '#37d6ff' : hue, 1.7, MAT.EMISSIVE);
     } else {
-    fb(c - 0.075, c + 0.075, -0.035, 0, 1.14, 1.5, STEEL_DARK);
-    fb(c - 0.06, c + 0.06, -0.042, -0.035, 1.2, 1.44, PLATE);
-    fb(c - 0.035, c + 0.035, -0.047, -0.042, 1.3, 1.37, k.lock === false ? '#37d6ff' : hue, 1.7, MAT.EMISSIVE);
+    fb(c - 0.075, c + 0.075, -0.035, 0, 1.14 + ry, 1.5 + ry, STEEL_DARK);
+    fb(c - 0.06, c + 0.06, -0.042, -0.035, 1.2 + ry, 1.44 + ry, PLATE);
+    fb(c - 0.035, c + 0.035, -0.047, -0.042, 1.3 + ry, 1.37 + ry, k.lock === false ? '#37d6ff' : hue, 1.7, MAT.EMISSIVE);
     // the two emitters the hologram hangs between
-    fb(c - 0.085, c + 0.085, -0.075, -0.03, 1.5, 1.525, STEEL);
-    fb(c - 0.085, c + 0.085, -0.075, -0.03, 1.115, 1.14, STEEL);
+    fb(c - 0.085, c + 0.085, -0.075, -0.03, 1.5 + ry, 1.525 + ry, STEEL);
+    fb(c - 0.085, c + 0.085, -0.075, -0.03, 1.115 + ry, 1.14 + ry, STEEL);
     }
     // [top left, top right, bottom right, bottom left] of a panel `w` wide and `h` tall, its middle at
     // (along, y), `off` into the room
@@ -247,14 +252,14 @@ export function buildLocks(L, ways, locks) {
     panels.push({
       to: k.to,
       // the reader's card, and the wider board the bypass is played on, hung in front of the door itself
-      card: pad ? quad(R, c, 1.27, 0.15, 0.36, PAD_OFF) : quad(R, c, 1.38, 0.45, 0.6, HOLO_OFF),
+      card: pad ? quad(R, c, 1.27, 0.15, 0.36, PAD_OFF) : quad(R, c, 1.38 + ry, 0.45, 0.6, HOLO_OFF),
       pad: !!pad,
       board: quad(F, m, 1.42, Math.min(1.1, (o.b - o.a) + 0.24), 0.66, 0.3),
       at: stand,          // where you'd stand to use it, [u, v]
       door,               // just inside the doorway, [u, v]
       span: [o.a, o.b],   // the doorway along its wall, and `local` puts a spot [u, v] in its frame as [along, p]
       local: F.local,
-      mid: pad ? R.world(c, -PAD_OFF, 1.27) : R.world(c, -HOLO_OFF, 1.38),
+      mid: pad ? R.world(c, -PAD_OFF, 1.27) : R.world(c, -HOLO_OFF, 1.38 + ry),
       // the way the card faces: off the wall, into the room. It's read from that side only.
       face: (() => { const a = R.world(c, 0, 0), b = R.world(c, -1, 0); return [b[0] - a[0], b[2] - a[2]]; })(),
     });

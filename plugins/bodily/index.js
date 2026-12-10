@@ -27,7 +27,7 @@ import { registerInputMatcher } from '../../server/engine/plugins.js';
 import { isOwnedZone } from '../../server/engine/zone-filth.js';
 import './help.js';
 import { sendToPlayer, sendToZone, teachVerb } from '../../server/engine/messaging.js';
-import { coolSweat, coolSewerGrime, markWashed, checkFilthy } from '../../server/engine/hygiene.js';
+import { coolSweat, coolSewerGrime, coolDirt, markWashed, checkFilthy } from '../../server/engine/hygiene.js';
 import { adjustRelation } from '../../server/engine/relations.js';
 import { pick } from '../../server/engine/util.js';
 import { applyTopical } from '../../server/engine/topical.js';
@@ -324,6 +324,7 @@ schedule('1m', async () => {
     // isn't digestion. In memory, no write (engine hygiene owns the meter).
     coolSweat(player);
     coolSewerGrime(player);
+    coolDirt(player);
     // Slow cadence on purpose: the filth latch must not live on the smell path.
     checkFilthy(player);
     if (player.sleeping) continue;

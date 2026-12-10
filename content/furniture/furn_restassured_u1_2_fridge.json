@@ -1,0 +1,20 @@
+{
+  "description": "A fridge the size of a suitcase under the worktop, humming. The freezer box has iced shut.",
+  "flags": {
+    "aliases": [
+      "fridge",
+      "refrigerator"
+    ],
+    "appliance_grade": "consumer",
+    "container": 15000,
+    "interactions": [
+      "lean"
+    ],
+    "preserves": "refrigerated"
+  },
+  "id": "furn_restassured_u1_2_fridge",
+  "name": "the fridge",
+  "object_type": "container",
+  "power_draw_kw": 0.1,
+  "zone_id": "zone_restassured_u1_2"
+}

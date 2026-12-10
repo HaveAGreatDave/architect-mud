@@ -471,10 +471,14 @@ void main() {
       float hf = clamp((p.z - uBase) / (uTop - uBase), 0.0, 1.0);
       // The storm tint follows how much of this sample is the cumulonimbus or the nimbus, low down:
       // its upper tower and anvil stand in sunlight and are white, the base under them is slate.
-      float grim = max(cs.y, cs.w * 0.7) * (1.0 - ice) * (1.0 - smoothstep(0.35, 0.8, hf) * 0.7);
+      // ⚠ UNDER A FULL SHEET THE STORM TINT IS MUTED. Overcast is one grey deck seen from below; a
+      // nimbus cell inside it at full slate read as a black blob in an even sky. With the sheet on,
+      // the cell only darkens the deck a little.
+      float even = 1.0 - 0.75 * clamp(max(uSheet, uSheetOld), 0.0, 1.0);
+      float grim = max(cs.y, cs.w * 0.7) * (1.0 - ice) * (1.0 - smoothstep(0.35, 0.8, hf) * 0.7) * even;
       vec3 bc = mix(uBaseCol, uStormBase, grim), lc = mix(uLitCol, uStormLit, grim);
       // A nimbostratus is so deep that its base sees little of the sky above it.
-      bc *= 1.0 - 0.3 * cs.w * (1.0 - hf) * (1.0 - ice);
+      bc *= 1.0 - 0.3 * cs.w * (1.0 - hf) * (1.0 - ice) * even;
       // Ice is whiter in the shade too: thin, so the sky shows through it.
       bc = mix(bc, lc, ice * 0.5);
       // Sky light from above, apart from the sun: the base is the shade tint, the top half way to

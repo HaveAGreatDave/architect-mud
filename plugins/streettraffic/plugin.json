@@ -1,0 +1,11 @@
+{
+  "name": "streettraffic",
+  "version": "1.0.0",
+  "description": "The hover cars on the street kit's licensed lane (client/shared/street-traffic.js) hit walkers standing in it. Once a second it sweeps each GLASS walker's spot (_footPos, from aerialmap) against the same arithmetic cars GLASS draws, and a car that went through them strikes them by its speed. The cars never stop for a walker; they do wait and honk behind a player's vehicle (read from the map.position hook), then hop over it. RAM only: no table, no query, nothing sent but the lines.",
+  "after": ["aerialmap"],
+  "commands": [],
+  "hooks": [],
+  "events": { "emits": ["street.hit"], "consumes": [] },
+  "ticks": ["1s"],
+  "dependencies": ["aerialmap"]
+}

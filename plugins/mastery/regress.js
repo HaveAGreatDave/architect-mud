@@ -7,6 +7,8 @@
  * is applied on read instead of written into the number, and it is the thing
  * that would be unrecoverable if anyone ever "simplified" it.
  */
+import { ENEMY_BEAT_MS } from '../../server/engine/stance.js';
+import { getTunable } from '../../server/engine/tunables.js';
 import {
   DISCIPLINES, storedRank, setRank, raiseRank, adjustRead, getRead, MAX_READ_ROWS, _test,
 } from './state.js';
@@ -460,7 +462,7 @@ export default async function regress({ run, check, getPlayer }) {
 
   // The deadline comes from the ENGINE's schedule, not a wall clock.
   check('the deadline is derived from the enemy\'s own attack interval',
-    win.expiresAt > target.lastAttack && win.expiresAt <= target.lastAttack + 4000);
+    win.expiresAt > target.lastAttack && win.expiresAt <= target.lastAttack + getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS));
 
   check('a forged or stale token resolves nothing',
     resolveWindow(W, 'rw_not_a_real_token', 'BLOCK') === null);
@@ -497,7 +499,7 @@ export default async function regress({ run, check, getPlayer }) {
 
   // The unwinnable-window guard.
   check('an interval too short to react to refuses to arm rather than shipping a reflex test',
-    armWindow({ ...W, _composure: 4, _readWindow: null }, { ...target, lastAttack: Date.now() - 3900 }) === null);
+    armWindow({ ...W, _composure: 4, _readWindow: null }, { ...target, lastAttack: Date.now() - getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS) + 100 }) === null);
 
   // The tells ARE the puzzle: every answer must have its own, or the board is a
   // coin flip with decoration and a player can never get better at it.

@@ -823,6 +823,23 @@ void main() {
     vec3 v = normalize(uEye - vPos);
     if (dot(n, v) < 0.0) n = -n;
     float night = uMarkP.x, day = 1.0 - night;
+    // ── A PARK FACE'S GRAIN ──
+    // Park faces carry their own tile's metres in vLocal (parkRec's lp); nothing else on -2 does, so
+    // a zero vLocal is the signal mast and takes none. Three octaves of noise projected on the face's
+    // main axis break up the flat colour: weathering on stone, the light through a leaf mass, the
+    // grain of a slat. Each octave fades out before it's finer than a pixel, or it shimmers.
+    if (vTex == -2 && dot(vLocal, vLocal) > 0.0) {
+      vec3 an = abs(n);
+      vec2 gp = an.z > max(an.x, an.y) ? vLocal.xy : (an.x > an.y ? vLocal.yz : vLocal.xz);
+      float gpx = max(length(fwidth(vLocal)), 1e-4);
+      float g = 0.0, gw = 0.0, gf = 2.3, ga = 0.5;
+      for (int o = 0; o < 3; o++) {
+        float keep = 1.0 - smoothstep(0.18, 0.45, gpx * gf);
+        g += (vnoise(gp * gf + float(o) * 17.3) - 0.5) * ga * keep; gw += ga;
+        gf *= 3.1; ga *= 0.62;
+      }
+      c *= 1.0 + 0.42 * g / gw;
+    }
     if (vTex >= -4) {
       float nl = max(0.0, dot(n, uMarkL)), sky = 0.5 + 0.5 * n.z;
       // the sun's strength here, through the city's shadow (kitSunVis): every sun term below, light, highlight and glint, takes it

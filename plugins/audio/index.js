@@ -199,12 +199,8 @@ on('player.login', ({ id }) => {
   }
 });
 
-// The first wake in the clone vat, once per character (plugins/prologue). Whatever the
-// `prologue.woke` route names plays through once, and only where the Room Stage is drawing
-// (the client drops it otherwise): it's scored for the 3D room.
-on('prologue.woke', ({ actor }) => {
-  if (actor?.id) triggerEventRoute('prologue.woke', null, actor.id, { once: true, only3d: true });
-});
+// The first wake in the clone vat (plugins/prologue) plays no music: the vat is meant to be
+// quiet. The `prologue.woke` route stays in content but nothing fires it.
 
 on('player.logout', ({ id }) => {
   themePlaying.delete(id);

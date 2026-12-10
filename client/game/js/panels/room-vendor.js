@@ -24,6 +24,17 @@ const REACH = 2.6;
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const C = (hex, k = 1) => lin(hex).map((c) => c * k);
 const hexOk = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
+// is (x, y) inside the convex quad q (four projected corners in order, either winding)
+const inQuad = (q, x, y) => {
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], c = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+    if (c === 0) continue;
+    if (sign && Math.sign(c) !== sign) return false;
+    sign = Math.sign(c);
+  }
+  return true;
+};
 
 // where things are on the front, metres in the machine's frame: X to your right as you face it, Y up, Z out of its front
 const WIN = { x0: -0.44, x1: 0.2, y0: 0.72, y1: 1.5 };
@@ -384,19 +395,31 @@ export function createRoomVendor({ project }) {
       if (!s) continue;
       const slide = anim(s.slide, performance.now(), SLIDE_MS) * SLIDE, F = frameOf(p, slide), hd = p.d / 2, all = acts(p), menu = p.vend?.menu || [];
       const pitch = (BTN.x1 - BTN.x0) / Math.max(1, menu.length);
-      const targets = menu.map((m, i) => ({ c: [BTN.x0 + (i + 0.5) * pitch, BTN.y, hd + 0.02], r: 0.04, act: all.find((a) => a.item === m.item) }));
+      const targets = menu.map((m, i) => ({ c: [BTN.x0 + (i + 0.5) * pitch, BTN.y, hd + 0.02], act: all.find((a) => a.item === m.item) }));
       if (p.vend?.out) {
         const hw = Math.min(0.5, p.w / 2), zw = -hd - 0.02, F0 = frameOf(p, 0);
         const plugAt = p.vend.plugged === false ? [hw + 0.16, 0.03, zw + 0.32] : [SOCKET[0], SOCKET[1], zw + 0.045];
         const c = project(F0.W(...plugAt), w, h), e = project(F0.W(plugAt[0] + 0.06, plugAt[1], plugAt[2]), w, h);
         if (c && e) { const d = Math.hypot(c.x - x, c.y - y), r = Math.max(12, Math.hypot(e.x - c.x, e.y - c.y)); if (d < r && (!best || d < best.d)) best = { d, piece: p, act: all[0] }; }
       }
+      // a button takes its whole cell of the row, from under the cap up through its label on the strip, so aiming
+      // anywhere on it presses that one (the cap alone is a few centimetres, and a miss fell through to the card)
+      const y0 = BTN.y - BTN.h / 2 - 0.02, y1 = STRIP.y1, z = hd + 0.01;
       for (const t of targets) {
         if (!t.act) continue;
-        const c = project(F.W(...t.c), w, h), e = project(F.W(t.c[0] + t.r, t.c[1], t.c[2]), w, h);
-        if (!c || !e) continue;
-        const d = Math.hypot(c.x - x, c.y - y), r = Math.max(8, Math.hypot(e.x - c.x, e.y - c.y));
-        if (d < r && (!best || d < best.d)) best = { d, piece: p, act: t.act };
+        const x0 = t.c[0] - pitch / 2, x1 = t.c[0] + pitch / 2;
+        const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([a, b]) => project(F.W(a, b, z), w, h));
+        if (q.some((k) => !k) || !inQuad(q, x, y)) continue;
+        const c = project(F.W(...t.c), w, h), d = c ? Math.hypot(c.x - x, c.y - y) : 0;
+        if (!best || d < best.d) best = { d, piece: p, act: t.act };
+      }
+      // anywhere else on its front: pull it out from the wall, or push it back (vendorActs' nudge), so the plug
+      // behind it can be reached; a button or the plug under the pointer wins
+      if (!best) {
+        const fw = Math.min(0.5, p.w / 2), fh = Math.min(1.95, p.h), fz = hd + 0.01;
+        const q = [[-fw, 0], [fw, 0], [fw, fh], [-fw, fh]].map(([a, b]) => project(F.W(a, b, fz), w, h));
+        const nudge = all.find((a) => a.verb === 'nudge');
+        if (nudge && q.every(Boolean) && inQuad(q, x, y)) best = { d: Infinity, piece: p, act: nudge };
       }
     }
     return best;

@@ -1,0 +1,18 @@
+{
+  "description": "A flat-pack wardrobe that has been put together at least twice, the second time with fewer screws.",
+  "flags": {
+    "aliases": [
+      "wardrobe",
+      "closet"
+    ],
+    "container": 70000,
+    "interactions": [
+      "lean"
+    ],
+    "wardrobe": true
+  },
+  "id": "furn_restassured_u3_5_wardrobe",
+  "name": "the wardrobe",
+  "object_type": "container",
+  "zone_id": "zone_restassured_u3_5"
+}

@@ -7,33 +7,27 @@
     "interactions": [
       "watch"
     ],
-    "look": {
-      "arche": "screen",
-      "dims": [
-        1.5,
-        0.1,
-        0.86
-      ],
-      "form": "flat"
-    },
+    "item_id": "item_furn_syntron_tv",
     "owner_npc": "npc_embassy_barkeep",
     "spot": {
-      "along": 2,
+      "along": 3.5,
       "wall": "front"
     },
     "spot_staff": true,
     "tuned_channel": 7,
     "tv": true,
-    "tv_dial_freq": 7
+    "tv_dial_freq": 7,
+    "tv_skin": "flatscreen",
+    "wealth": "poor"
   },
   "hp": null,
   "hp_max": null,
-  "id": "furniture_1783065860962",
+  "id": "furn_embassy_lobby_tv",
   "light_type": null,
   "lumen_output": null,
   "name": "shoddy television",
   "object_type": "furniture",
-  "power_draw_kw": 5,
+  "power_draw_kw": 0.06,
   "price": 0,
   "zone_id": "zone_residential_lobby"
 }

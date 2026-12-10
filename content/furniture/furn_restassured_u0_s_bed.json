@@ -1,11 +1,11 @@
 {
-  "description": "",
+  "description": "A double bed with a headboard of padded vinyl split along one seam.",
   "flags": {
     "aliases": [
-      "mattress",
-      "bed"
+      "bed",
+      "double bed",
+      "mattress"
     ],
-    "gen": true,
     "interactions": [
       "lie",
       "sit"
@@ -16,7 +16,7 @@
     }
   },
   "id": "furn_restassured_u0_s_bed",
-  "name": "the mattress",
+  "name": "the bed",
   "object_type": "furniture",
   "zone_id": "zone_restassured_u0_s"
 }

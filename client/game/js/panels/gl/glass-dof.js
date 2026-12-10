@@ -14,6 +14,12 @@ let fixM = 0, fixW = 1;
 // `look` 0..1: how squarely you're looking at the subject. The lens is strong on it only while you look at it, and lets
 // go as you look away, so the rest of the room never goes soft just because the subject is in the corner of your eye.
 export function setGlassFocus(m, look = 1) { fixM = m > 0 ? m : 0; fixW = fixM ? Math.max(0, Math.min(1, look)) : 1; }
+// Photo mode's lens (client/game/js/photo-mode.js): on anywhere in GLASS, street included, with the focus distance in
+// metres (0: autofocus) and the blur set by hand. It outranks the subject's hold above. `at` is the point of the
+// picture the autofocus reads, [u, v] from the bottom left (null: the middle), set by right-clicking in photo mode.
+const photo = { on: false, m: 0, k: 1, at: null };
+export function setPhotoLens(on, m = 0, k = 1, at = null) { photo.on = !!on; photo.m = m > 0 ? m : 0; photo.k = Math.max(0, k); photo.at = on && at ? at : null; }
+export function photoLensOn() { return photo.on; }
 export function createGlassDof(gl, { phone = false } = {}) {
   let FOCUS, LENS;
   try {
@@ -54,8 +60,8 @@ export function createGlassDof(gl, { phone = false } = {}) {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ft[0]);
       gl.uniform1i(FOCUS.u('uDepth'), 0); gl.uniform1i(FOCUS.u('uPrev'), 1);
       gl.uniform1f(FOCUS.u('uNear'), near); gl.uniform1f(FOCUS.u('uFar'), far);
-      gl.uniform1f(FOCUS.u('uRate'), 1 - Math.exp(-dt * 5));
-      gl.uniform1f(FOCUS.u('uFix'), fixM); gl.uniform2f(FOCUS.u('uAt'), 0.5, 0.5);
+      gl.uniform1f(FOCUS.u('uRate'), photo.on && photo.m ? 1 : 1 - Math.exp(-dt * 5));
+      gl.uniform1f(FOCUS.u('uFix'), photo.on ? photo.m : fixM); gl.uniform2f(FOCUS.u('uAt'), photo.at ? photo.at[0] : 0.5, photo.at ? photo.at[1] : 0.5);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       ft.reverse(); ff.reverse();
       out.bind();
@@ -67,12 +73,13 @@ export function createGlassDof(gl, { phone = false } = {}) {
       gl.uniform1f(LENS.u('uNear'), near); gl.uniform1f(LENS.u('uFar'), far);
       const k = H / 900;
       // held on a subject the blur is capped low: the background eases off, it doesn't smear
-      const cap = fixM ? 5 * fixW : 18;
-      gl.uniform1f(LENS.u('uK'), 20 * k * strength * fixW); gl.uniform1f(LENS.u('uMax'), Math.min(phone ? 10 : cap, 16 * k, cap));
+      const cap = photo.on ? 24 : fixM ? 5 * fixW : 18;
+      if (photo.on) { gl.uniform1f(LENS.u('uK'), 20 * k * photo.k); gl.uniform1f(LENS.u('uMax'), Math.min(24 * k, cap)); }
+      else { gl.uniform1f(LENS.u('uK'), 20 * k * strength * fixW); gl.uniform1f(LENS.u('uMax'), Math.min(phone ? 10 : cap, 16 * k, cap)); }
       gl.uniform1i(LENS.u('uTaps'), phone ? 20 : 40);
       gl.uniform2f(LENS.u('uTx'), 1 / W, 1 / H);
       // (nothing within arm's reach blurs: your own hand and what's in it are always sharp)
-      gl.uniform2f(LENS.u('uBand'), 0, 0); gl.uniform1f(LENS.u('uSharp'), 0.85);
+      gl.uniform2f(LENS.u('uBand'), 0, 0); gl.uniform1f(LENS.u('uSharp'), photo.on ? 0 : 0.85);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
       for (const u of [2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }

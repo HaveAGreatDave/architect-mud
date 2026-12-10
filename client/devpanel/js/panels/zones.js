@@ -382,7 +382,7 @@ const BUILDING_TYPES = [
 // (checkboxes / dropdowns). The Zone Tags picker excludes them so a key is
 // never editable in two places at once.
 const ZONE_STRUCTURED_KEYS = ['is_apartment', 'is_building', 'building_name',
-  'building_type', 'world_exit_zone', 'is_interior', 'scavenging_table_id'];
+  'building_type', 'world_exit_zone', 'is_interior', 'scavenging_table_id', 'scavenging_layers'];
 
 // --- Zone tag picker (mirrors the furniture picker; reuses itemTagWidget /
 // readItemTag from items.js). Tags are flat keys in zones.flags filtered to
@@ -875,6 +875,13 @@ async function zoneEditForm(rec, isNew) {
         ${scavOptions}
       </select>
     </div>
+    <div class="field"><label>Dig Layers (under the scavenging table, top down; players <code>dig</code> them with a shovel)</label>
+      ${[0, 1, 2].map(i => {
+        const cur = (flags.scavenging_layers || [])[i]?.table_id || '';
+        const opts = (Array.isArray(scavTables) ? scavTables : []).map(t => `<option value="${t.id}" ${t.id===cur?'selected':''}>${t.name} (${t.entry_count} items)</option>`).join('');
+        return `<select class="f-scav-layer" data-i="${i}" style="margin-bottom:4px"><option value="">— layer ${i + 1}: none —</option>${opts}</select>`;
+      }).join('')}
+    </div>
     ${(() => {
       const tagNames = Object.keys(flags).filter(n =>
         TAG_CATALOG[n] && tagAppliesTo(TAG_CATALOG[n], 'zone') && !ZONE_STRUCTURED_KEYS.includes(n));
@@ -992,6 +999,9 @@ async function saveZone(existing) {
   setOrDelete('world_exit_zone', document.getElementById('f-world_exit_zone')?.value.trim());
   setOrDelete('is_interior', document.getElementById('f-is_interior').checked);
   setOrDelete('scavenging_table_id', document.getElementById('f-scavenging_table_id')?.value);
+  // Dig layers keep their order; an empty slot is skipped, so layer 3 alone becomes layer 1.
+  const digLayers = [...document.querySelectorAll('.f-scav-layer')].map(sel => sel.value).filter(Boolean).map(table_id => ({ table_id, tool: 'shovel' }));
+  setOrDelete('scavenging_layers', digLayers.length ? digLayers : null);
   // Re-derive picker-managed zone tags from the tag rows. Structured keys above
   // are excluded from the picker; unknown/legacy keys pass through untouched.
   for (const [name, def] of Object.entries(TAG_CATALOG)) {

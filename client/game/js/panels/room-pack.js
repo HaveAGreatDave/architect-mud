@@ -434,6 +434,7 @@ export function createPack({ host, silent, cmd, take, spray, onToggle = null, tu
     },
     // the inventory changed some other way (`inventory_dirty`, a `use`): ask again, once, if it's open
     dirty() { if (open) { waiting = false; fetchPack(); } },
+    isOpen: () => !!open,
     say,
     key,
     destroy() { el.remove(); host.classList.remove('rp-open'); },

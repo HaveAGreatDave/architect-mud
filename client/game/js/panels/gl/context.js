@@ -15,7 +15,7 @@ import { createFogVolLayer } from './fog-vol.js';
 import { createDecalLayer } from './decals.js';
 import { createStrokeLayer } from './strokes.js';
 import { createInteriorLayer, INTERIOR_LIGHT } from './interiors.js';
-import { createGlassDof } from './glass-dof.js';
+import { createGlassDof, photoLensOn } from './glass-dof.js';
 import { roomDofOn } from './room-dof.js';
 import { createPanoLayer } from './pano.js';
 import { INTERIOR_TUNE } from '../glass/interiors-near.js';
@@ -555,13 +555,14 @@ vec3 glassSrgb(vec3 c);
 // One light on a wall: the lamp lift, the wash and the wet lobe. The body is the loop body this used
 // to be, with uLightP[i], uLightRaw[i], uLightC[i], uLightR[i], uLightLR[i] as P, raw, C, R, LR.
 // Its reach is the larger of R and LR, which is the disc gl/lightgrid.js bins it by (mass mode).
-void massLight(vec3 P, vec3 raw, vec3 C, float R, float LR, vec3 n, vec3 Vw, float wetW, inout vec3 lamp, inout vec3 base) {
+// rawD is raw as a display colour: the grid path has it as stored, so it isn't decoded and encoded again.
+void massLight(vec3 P, vec3 raw, vec3 rawD, vec3 C, float R, float LR, vec3 n, vec3 Vw, float wetW, inout vec3 lamp, inout vec3 base) {
   vec3 d = P - vWorld;
   float dist = length(d);
   float la = clamp(1.0 - dist / max(0.001, LR), 0.0, 1.0);
   // The lift's weight was tuned on display colours, so it reads them back at level 2.
   // White lift: a neon sign colours its own glass, not the wall round it.
-  lamp += vec3(dot(uLinIn > 0.5 ? glassSrgb(raw) : raw, vec3(0.299, 0.587, 0.114))) * (la * la * max(0.0, (dot(n, d / max(0.001, dist)) + 0.5) / 1.5));
+  if (la > 0.0) lamp += vec3(dot(rawD, vec3(0.299, 0.587, 0.114))) * (la * la * max(0.0, (dot(n, d / max(0.001, dist)) + 0.5) / 1.5));
   float att = clamp(1.0 - dist / max(0.001, R), 0.0, 1.0);
   if (att <= 0.0) return;
   // ⚠ WRAPPED, AND MEASURED INTO IT RATHER THAN CHOSEN. Straight lambert is the obvious term and
@@ -1326,9 +1327,16 @@ void main() {
     for (uint k = 0u; k < hc.y; k++) {
       int li = lgAt(hc.x + k);
       vec4 P = lgP(li), X = lgX(li), Y = lgY(li);
-      vec3 raw = lgC(li).rgb, C = X.rgb;
+      vec4 LC = lgC(li);
+      // A cell lists every light whose reach touches it, but most miss this pixel. Out of reach of
+      // the lift, the wash and the sign's patch, the light adds nothing, so skip it before the
+      // colour decodes (six pows a light): the grid loop was most of the wall's cost at night.
+      float far2 = max(max(X.w, Y.x), LC.w);
+      vec3 dl = P.xyz - vWorld;
+      if (dot(dl, dl) >= far2 * far2) continue;
+      vec3 raw = LC.rgb, C = X.rgb;
       if (uLinIn > 0.5) { raw = glassLin(raw); C = glassLin(C); }
-      massLight(P.xyz, raw, C, X.w, Y.x, n, Vw, wetW, lamp, base);
+      massLight(P.xyz, raw, LC.rgb, C, X.w, Y.x, n, Vw, wetW, lamp, base);
       // ── A SIGN'S OWN LIGHT ON ITS OWN WALL (LIGHT_TUNE.sign, stage A2) ──────────────────────
       //
       // Not the wall wash: that was a broad field over the whole facade and was cut six times for
@@ -1337,7 +1345,7 @@ void main() {
       // wall's undimmed colour, so a sign can tint the bricks it hangs on and never light them past
       // daylight. Grid path only: the slot path would need another uniform array, and the uniform
       // budget is what caps the slots at all (see MAX_LIGHTS).
-      float SR = lgC(li).w;
+      float SR = LC.w;
       if (uSignLift > 0.0 && SR > 0.0) {
         vec3 sd = P.xyz - vWorld;
         float sdist = length(sd);
@@ -1348,7 +1356,7 @@ void main() {
   } else {
     for (int i = 0; i < GLASS_MAX_LIGHTS; i++) {
       if (i >= uNLight) break;
-      massLight(uLightP[i], uLightRaw[i], uLightC[i], uLightR[i], uLightLR[i], n, Vw, wetW, lamp, base);
+      massLight(uLightP[i], uLightRaw[i], uLinIn > 0.5 ? glassSrgb(uLightRaw[i]) : uLightRaw[i], uLightC[i], uLightR[i], uLightLR[i], n, Vw, wetW, lamp, base);
     }
   }
   // A lift toward the undimmed wall is a mix, so at level 2 it runs on display values (see the overlays).
@@ -2339,9 +2347,13 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   function composite(opts = {}) {
     // A linear target is encoded back to display values at the end of the composite.
     // inside a room, ROOM's lens over the frame (gl/glass-dof.js), its planes in metres through the room's scale
-    const tpm = rooms && rooms.inside && rooms.ready.length && INTERIOR_LIGHT.dof && roomDofOn() ? rooms.tilesPerMetre : 0;
+    const inRoom = rooms && rooms.inside && rooms.ready.length;
+    // photo mode's lens works on the street too, where a tile is TILE_M metres
+    const tpm = photoLensOn() ? (inRoom ? rooms.tilesPerMetre : 1 / TILE_M)
+      : inRoom && INTERIOR_LIGHT.dof && roomDofOn() ? rooms.tilesPerMetre : 0;
     if (tpm > 0 && glassDof === undefined) glassDof = createGlassDof(gl);
-    const dof = tpm > 0 && glassDof ? { apply: (s, d, w, h) => glassDof.apply(s, d, w, h, { near: roomNear / tpm, far: FAR / tpm, strength: INTERIOR_LIGHT.dof }) } : null;
+    const near = inRoom ? roomNear : NEAR;
+    const dof = tpm > 0 && glassDof ? { apply: (s, d, w, h) => glassDof.apply(s, d, w, h, { near: near / tpm, far: FAR / tpm, strength: INTERIOR_LIGHT.dof || 1 }) } : null;
     return hdr ? hdr.composite({ ...opts, linear: targetLive ? LIN.out : 0, dof }) : null;
   }
 

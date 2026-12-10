@@ -7,7 +7,7 @@
   "ambient_theme": "urban",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A hover car and a hover bike stand on turntables behind the glass, with room to walk round them. Another car is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.",
+  "description": "A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A Brakk Wolverine and a Brakk Hedgehog stand on turntables behind the glass. Another Wolverine is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.",
   "exits": {
     "north": "zone_dealer_marrow_showroom",
     "south": "zone_district_912_909"
@@ -25,8 +25,7 @@
     "is_building": true,
     "region_id": "region_coldwater",
     "sign_trade": "HOVER CARS",
-    "world_exit_zone": "zone_district_912_909",
-    "delivers_to": "zone_seam_914_908"
+    "world_exit_zone": "zone_district_912_909"
   },
   "grid_x": 912,
   "grid_y": 908,

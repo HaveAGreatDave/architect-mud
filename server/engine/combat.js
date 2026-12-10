@@ -10,7 +10,8 @@ import { getEquippedWeapon } from './inventory.js';
 import { wear, WEAR_EVENTS, conditionPenalty, announceWear } from './durability.js';
 import { strain } from './strain.js';
 import { fireDamageToPlayer, fireDamageToEnemy, dominantDamageType } from './damage-events.js';
-import { BASE_ATTACK_MS, hitBonus, defenseBonus, swingInterval, consumeDodge, swingVerb, missLine } from './stance.js';
+import { BEAT_GAP_MS } from '../../client/shared/fight-beat.js';
+import { BASE_ATTACK_MS, ENEMY_BEAT_MS, BEAT_DAMAGE_SCALE, hitBonus, defenseBonus, swingInterval, consumeDodge, swingVerb, missLine } from './stance.js';
 import { knockOut, isOut } from './unconscious.js';
 import { applyEffect, mobSupportsEffect } from './effects.js';
 import { sendToPlayer } from './messaging.js';
@@ -89,6 +90,12 @@ export function setCooldown(playerId, action, durationMs = null) {
   const cds = playerCooldowns.get(playerId) || {};
   cds[action] = { at: Date.now(), dur: durationMs ?? COOLDOWNS[action] ?? 1000 };
   playerCooldowns.set(playerId, cds);
+}
+
+// How long since this player's last swing started its cooldown (Infinity if never). The enemy beat reads it.
+export function sinceLastSwing(playerId) {
+  const e = playerCooldowns.get(playerId)?.attack;
+  return e ? Date.now() - e.at : Infinity;
 }
 
 export function getCooldownRemaining(playerId, action) {
@@ -353,6 +360,11 @@ function rollSwing() {
 function randInt(min, max) {
   const lo = Math.min(min, max), hi = Math.max(min, max);
   return Math.floor(Math.random() * (hi - lo + 1)) + lo;
+}
+// A damage roll, scaled for the slow beat: fewer, heavier blows, so a fight lasts as long as it did at the
+// old 3.5 s / 4 s cadence (stance.js BEAT_DAMAGE_SCALE, tunable `beat_damage_scale`).
+function beatRoll(min, max) {
+  return Math.max(1, Math.round(randInt(min, max) * getTunable('beat_damage_scale', BEAT_DAMAGE_SCALE)));
 }
 
 // A power attack's 1.5x cost is charged UP FRONT, as a wind-up, the moment `pow`
@@ -695,6 +707,45 @@ export function aimedWeights(player, base) {
   for (const k of Object.keys(src)) out[k] = (Number(src[k]) || 0) * AIM_RESIDUAL;
   out[part] = total * AIM_FOCUS;
   return out;
+}
+
+// ── Aim odds: what a called shot at each part comes to, for the picker ──────
+//
+// The street fight's part picker (client fight-feel.js, through the injury plugin's `aimodds`) shows, for every part
+// of the locked enemy, the chance a swing lands AND lands there. It's the swing's own sums, read without rolling: the
+// same terms playerAttackEnemy adds up (skill, stance, the enemy's dodge, the aim cost, an over-grade weapon, a flier,
+// the dark), then the exact spread of 2d8 − 2d8, then the aimed part's share of where a hit lands (aimedWeights).
+// Only the per-swing `swing.hitMod` a contributor may add is left out: it isn't known until the swing begins.
+const SWING_PMF = (() => {   // P(2d8 − 2d8 = k), k in −14..14
+  const one = new Map();
+  for (let a = 1; a <= 8; a++) for (let b = 1; b <= 8; b++) one.set(a + b, (one.get(a + b) || 0) + 1 / 64);
+  const out = new Map();
+  for (const [x, px] of one) for (const [y, py] of one) out.set(x - y, (out.get(x - y) || 0) + px * py);
+  return out;
+})();
+export function hitChanceFor(base) {
+  let p = 0;
+  for (const [k, pk] of SWING_PMF) if (base + k >= 0) p += pk;
+  return p;
+}
+export async function aimOdds(player, enemy, weaponStats, attackSkill) {
+  await ensureTunables();
+  const enemyDodge = Math.max(0, (enemy.dodge ?? 1) + (Number(enemy._injuryDodgeMod) || 0));
+  const unskilled = underskilledPenalty(weaponStats, attackSkill);
+  const flight = flightCombatPenalty(enemy, weaponStats, attackSkill);
+  const dark = Math.min(0, await darknessHitPenalty(enemy.zoneId, player));
+  const base = attackSkill + hitBonus(player) - enemyDodge + (unskilled?.hitMod || 0) + (flight?.hitMod || 0) + dark;
+  const weights = enemyBodyPartWeights(enemy) || getTunable('body_part_weights', DEFAULT_BODY_PART_WEIGHTS);
+  const total = Object.values(weights).reduce((a, v) => a + (Number(v) || 0), 0) || 1;
+  const auto = hitChanceFor(base);
+  // a part it's lost (plugins/streetfoes `_missing`) can't be aimed at
+  const parts = Object.keys(weights).filter((part) => !enemy._missing?.[part]).map((part) => {
+    const shape = { _aimPart: part };
+    const hit = hitChanceFor(base + aimHitPenalty(shape, attackSkill));
+    const w = aimedWeights(shape, weights), wt = Object.values(w).reduce((a, v) => a + (Number(v) || 0), 0) || 1;
+    return { part, hit, land: hit * (Number(w[part]) || 0) / wt, autoLand: auto * (Number(weights[part]) || 0) / total };
+  });
+  return { auto, parts, aim: player._aimPart || null };
 }
 
 // ── Buckshot: one blast, several impacts ─────────────────────────────────────
@@ -1063,7 +1114,7 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
   const damage_min = weaponStats?.damage_min || 2;
   const damage_max = weaponStats?.damage_max || 5;
   const damageType = weaponStats?.damage_type || 'kinetic';
-  let damage = randInt(damage_min, damage_max);
+  let damage = beatRoll(damage_min, damage_max);
   damage = Math.max(1, Math.round(damage * weaponScale(player)));
   // Water eats the blow before it lands — you cannot get speed behind a bat and
   // a blade has nothing to bite. Applied to the ROLL, before crit and the head
@@ -1305,8 +1356,14 @@ export async function enemyAttackPlayer(enemy, player) {
   if (getZoneProtection(player.current_zone)) return null;
   const now = Date.now();
   await ensureTunables();
-  const attackInterval = getTunable('enemy_attack_interval_ms', 4000);
+  // A wounded leg throws its footing off and slows its swing; a blow to the head leaves it dazed and it loses its
+  // turn. The injury plugin keeps both plain fields (plugins/injury/enemy.js), as it keeps _injuryHitMod.
+  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS) + (Number(enemy._injurySwingMs) || 0);
   if (now - enemy.lastAttack < attackInterval) return null;
+  if (enemy._dazedUntil > now) return null;
+  // Alternate the beats: never swing in the moment after the player's own blow resolved, so the two never blur
+  // into one. The swing waits for the next tick past the gap; the player's blow had its moment alone.
+  if (sinceLastSwing(player.id) < BEAT_GAP_MS) return null;
   const isFirstStrike = enemy.lastAttack === 0;
   enemy.lastAttack = now;
   foeBeat(enemy, 'atk');
@@ -1361,7 +1418,7 @@ export async function enemyAttackPlayer(enemy, player) {
   // Each component is rolled ONCE and its damage split across the groups, rather
   // than re-rolled per group — otherwise a spread weapon would quietly deal more
   // total damage than the same weapon firing a slug.
-  const rolls = components.map(c => ({ c, shares: splitSpread(randInt(c.min, c.max), groups) }));
+  const rolls = components.map(c => ({ c, shares: splitSpread(beatRoll(c.min, c.max), groups) }));
 
   // The old TODO here wanted head-crit-to-stun "once a turn-skip mechanic
   // exists". It exists now (applyStun) — and it is deliberately NOT used on this
@@ -1555,7 +1612,7 @@ export async function flushDirtyResources() {
 export async function applyStrikeToPlayer(player, { min, max, damageType = 'kinetic' }) {
   await ensureTunables();
   const part = rollBodyPart(targetWeights(player));
-  const raw = scaleForType(randInt(min, max), player, damageType);
+  const raw = scaleForType(beatRoll(min, max), player, damageType);
   const soaked = playerPartSoak(player, part, damageType);
   let damage = raw;
   if (part === 'head') damage = Math.floor(damage * getTunable('head_damage_multiplier', 1.5));
@@ -1589,7 +1646,7 @@ export async function applyStrikeToEnemy(player, enemy, { min, max, damageType =
   if (!enemy || enemy.hp <= 0) return null;
 
   const part = rollBodyPart(enemyBodyPartWeights(enemy));
-  const raw = scaleForType(randInt(min, max), enemy, damageType);
+  const raw = scaleForType(beatRoll(min, max), enemy, damageType);
   const soaked = enemyPartSoak(enemy, part, damageType);
   let damage = raw;
   if (part === 'head') damage = Math.floor(damage * getTunable('head_damage_multiplier', 1.5));
@@ -1682,7 +1739,7 @@ export async function pvpSwing(attacker, defender) {
   // Scaled on rawRoll, which is also what pvpBase (the injury score) is built
   // from — a fumigant in somebody's face is unpleasant and not disabling.
   const rawRoll = scaleForType(
-    Math.max(1, Math.round(randInt(damage_min, damage_max) * weaponScale(attacker))),
+    Math.max(1, Math.round(beatRoll(damage_min, damage_max) * weaponScale(attacker))),
     defender, damageType);
   let damage = rawRoll;
   if (critical) damage = Math.floor(damage * getTunable('crit_multiplier', 1.5));
@@ -1805,7 +1862,7 @@ export async function playerAttackNpc(player, npcId, weaponStats) {
   const damage_min = weaponStats?.damage_min || 2;
   const damage_max = weaponStats?.damage_max || 5;
   const damageType = weaponStats?.damage_type || 'kinetic';
-  let damage = randInt(damage_min, damage_max);
+  let damage = beatRoll(damage_min, damage_max);
   if (critical) damage = Math.floor(damage * getTunable('crit_multiplier', 1.5));
   if (power) damage = Math.floor(damage * POW_DAMAGE_MULT);
   const part = rollBodyPart(aimedWeights(player, null));
@@ -1858,7 +1915,7 @@ export async function enemyAttackNpc(enemy, npc) {
   if (!npc || npc._dead) return null;
   const now = Date.now();
   await ensureTunables();
-  const attackInterval = getTunable('enemy_attack_interval_ms', 4000);
+  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
   if (now - enemy.lastAttack < attackInterval) return null;
   enemy.lastAttack = now;
 
@@ -1875,7 +1932,7 @@ export async function enemyAttackNpc(enemy, npc) {
   const headMult = part === 'head' ? getTunable('head_damage_multiplier', 1.5) : 1;
   let total = 0;
   for (const c of components) {
-    let amt = randInt(c.min, c.max);
+    let amt = beatRoll(c.min, c.max);
     if (critical) amt = Math.floor(amt * getTunable('crit_multiplier', 1.5));
     total += Math.floor(amt * headMult);
   }
@@ -1907,7 +1964,7 @@ export async function enemyAttackEnemy(attacker, defender) {
   if (!defender || defender._dead) return null;
   const now = Date.now();
   await ensureTunables();
-  const attackInterval = getTunable('enemy_attack_interval_ms', 4000);
+  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
   if (now - attacker.lastAttack < attackInterval) return null;
   attacker.lastAttack = now;
 
@@ -1924,7 +1981,7 @@ export async function enemyAttackEnemy(attacker, defender) {
   const headMult = part === 'head' ? getTunable('head_damage_multiplier', 1.5) : 1;
   let total = 0;
   for (const c of components) {
-    let amt = randInt(c.min, c.max);
+    let amt = beatRoll(c.min, c.max);
     if (critical) amt = Math.floor(amt * getTunable('crit_multiplier', 1.5));
     total += Math.floor(amt * headMult);
   }
@@ -1953,7 +2010,7 @@ export async function npcAttackPlayer(npc, player) {
   if (getZoneProtection(player.current_zone)) return null;   // quantum forcefield repels NPC blows too
   const now = Date.now();
   await ensureTunables();
-  const attackInterval = getTunable('enemy_attack_interval_ms', 4000);
+  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
   if (now - (npc._lastAttack || 0) < attackInterval) return null;
   npc._lastAttack = now;
 
@@ -1977,7 +2034,7 @@ export async function npcAttackPlayer(npc, player) {
   const headMult = part === 'head' ? getTunable('head_damage_multiplier', 1.5) : 1;
   let total = 0;
   for (const c of weaponArr) {
-    let amt = scaleForType(randInt(Number(c.min) || 1, Number(c.max) || 3), player, c.type);
+    let amt = scaleForType(beatRoll(Number(c.min) || 1, Number(c.max) || 3), player, c.type);
     if (critical) amt = Math.floor(amt * getTunable('crit_multiplier', 1.5));
     total += Math.max(0, Math.floor(amt * headMult) - playerPartSoak(player, part, c.type));
   }
@@ -2013,7 +2070,7 @@ export async function npcAttackNpc(attacker, defender, { floorHp = 0 } = {}) {
   if (getZoneProtection(defender.zone_id)) return null;   // forcefield stops this too
   const now = Date.now();
   await ensureTunables();
-  const attackInterval = getTunable('enemy_attack_interval_ms', 4000);
+  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
   if (now - (attacker._lastAttack || 0) < attackInterval) return null;
   attacker._lastAttack = now;
 
@@ -2033,7 +2090,7 @@ export async function npcAttackNpc(attacker, defender, { floorHp = 0 } = {}) {
   const headMult = part === 'head' ? getTunable('head_damage_multiplier', 1.5) : 1;
   let total = 0;
   for (const c of weaponArr) {
-    let amt = randInt(Number(c.min) || 1, Number(c.max) || 3);
+    let amt = beatRoll(Number(c.min) || 1, Number(c.max) || 3);
     if (critical) amt = Math.floor(amt * getTunable('crit_multiplier', 1.5));
     total += Math.floor(amt * headMult);
   }
@@ -2096,7 +2153,7 @@ export async function npcAttackEnemy(npc, enemy, { credit = null } = {}) {
   if (getZoneProtection(enemy.zoneId)) return null;   // forcefield stops an ally too
   const now = Date.now();
   await ensureTunables();
-  const attackInterval = getTunable('enemy_attack_interval_ms', 4000);
+  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
   if (now - (npc._lastAttack || 0) < attackInterval) return null;
   npc._lastAttack = now;
 
@@ -2118,7 +2175,7 @@ export async function npcAttackEnemy(npc, enemy, { credit = null } = {}) {
   let total = 0;
   let rawTotal = 0;
   for (const c of weaponArr) {
-    let amt = scaleForType(randInt(Number(c.min) || 1, Number(c.max) || 3), enemy, c.type);
+    let amt = scaleForType(beatRoll(Number(c.min) || 1, Number(c.max) || 3), enemy, c.type);
     if (critical) amt = Math.floor(amt * getTunable('crit_multiplier', 1.5));
     const swung = Math.floor(amt * headMult);
     const soaked = enemyPartSoak(enemy, part, c.type);
@@ -2200,7 +2257,7 @@ export async function pvpSwingSleeping(attacker, defender) {
   const partLabel = partLabelOf(part);
   const headMult = part === 'head' ? getTunable('head_damage_multiplier', 1.5) : 1;
 
-  let damage = randInt(damage_min, damage_max);
+  let damage = beatRoll(damage_min, damage_max);
   if (critical) damage = Math.floor(damage * getTunable('crit_multiplier', 1.5));
   if (power) damage = Math.floor(damage * POW_DAMAGE_MULT);
   damage = Math.floor(damage * headMult);

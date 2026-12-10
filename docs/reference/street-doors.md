@@ -65,7 +65,7 @@ seen through the door and not beside it.
 
 | Key | What it does |
 |---|---|
-| `kind` | `sliding`, `swing`, `single`, `revolving`, `plain` or `grille` (below). No kind is `plain`, or `grille` with `bars` |
+| `kind` | `sliding`, `swing`, `single`, `revolving`, `plain`, `grille` or `hololock` (below). No kind is `plain`, or `grille` with `bars` |
 | `w` | The door's width in metres, 1.2 to 3: the opening the plan cuts in the room's wall, and the street door's width when the model has no doorway |
 | `h` | The head in metres, when the model has no doorway to read it from |
 | `cx` | Tiles along the front: which of the model's doorways it is, or where it stands when the model has none |
@@ -104,6 +104,7 @@ the model's doorway. Then run `node scripts/shapes/street-doors.mjs`.
 | `plain` | one painted leaf with a light in it | as you come up | Voltage, the Shed |
 | `grille` | a steel cage that is the door | as you come up | the works |
 | `glasslock` | the glass hololock: a sliding pair in bulletproof glass, below | as you come up, unless locked | every glazed shop and lobby door: O'Toole's, Ration Nine, the Solenne |
+| `hololock` | the plain steel hololock pair, the one a flat's door is indoors, below | as you come up, unless locked | Tunstall Buildings |
 
 ## The glass hololock (2026-12-06)
 
@@ -126,6 +127,14 @@ seam so each leaf takes its half as it opens, and a gilt plate lettered SOLENNE 
 which projects it onto the leaves' plane, with a `layer` for what stands in front of what. The gate draws every kind
 shut, half and fully open, day and night, with and without the room behind it.
 
+## The steel hololock (2026-12-08)
+
+`hololock` is the steel pair every locked flat door is indoors (`gl/room-lock.js`), on the street: grey steel slabs with a
+raised plate, a kick plate, the amber hazard band at hand height and the lock's light in the seam, red locked and teal not.
+It has no glass, so the plan cuts it as an ordinary doorway and the room draws its own steel pair inside. It's
+`hololockPair` in `glass/street-doors.js`. Give the street link a hololock door row too, or there's no lock behind the
+light: Tunstall Buildings' is `door_basic_zone_district_900_905_in`, left unlocked so people can come in to ask about a flat.
+
 ## Seen from any side (2026-12-05)
 
 A door is still decals, but every part of it is now solid:
@@ -134,6 +143,8 @@ A door is still decals, but every part of it is now solid:
 - **A thickness on everything.** `boxer(pt, sees, Q)` draws a bar in a leaf's own frame as a box: the edges that face the eye, shaded by which way they face, then the face toward the eye. The sliding pair's frames, the mechanical pair, the painted leaf (each piece of wood round its light, so the light has a reveal), its beading, hinge knuckles and lever, the grille's bars and a `fit: 'room'` door's jambs and head are all boxes, so no door goes to a line edge-on.
 - **Glass that reads as glass.** `glassPane` lays two faint sky-lit streaks over a pane, brighter by day, so a clear door shows it's there and stays see-through. A painted leaf's light, the grille's gaps and every glass leaf show the room (or, from inside, the street).
 - **A threshold** under every door: a metal sill plate a couple of centimetres proud, from just inside the leaves to the face of the reveal.
+
+- **From inside, the lobby's doorway frames it (2026-12-08).** The cull for a far or behind-the-eye door measures from the doorway, not the tile's middle, which is behind you in the lobby: every street door had gone from inside. Seen from the room side, the leaves aren't pulled toward the eye, stand 7 cm out into the wall's depth (`IN_BACK`) and run down to the street, so the lobby's own wall and floor frame them where the model's doorway differs from the room's (the Clone Facility's is 1.87 m wide on a 0.57 m plinth, its lobby's 1.4 m at street level).
 
 Arriving by the room button now stands you 1.6 m in from the door (`owClearOfDoor` in freelook-view.js), clear of a leaf that swings in.
 

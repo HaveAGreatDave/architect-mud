@@ -55,10 +55,22 @@ let hintTimer = 0;
 // event and nothing here can swallow one.
 const WAKERS = ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup'];
 
+// ⚠ TWO STATES: WANTED AND SHOWN. `want` is the player's: on at the button, off only when THEY leave (Esc,
+// the hint, the button again, the browser's own fullscreen key). `on` is the page's layout. A seat closing
+// takes the layout down (`exitBigScreen`), never the want or the browser's fullscreen, and the next seat to
+// bind its button puts the layout back. Walking through a door, boarding a cab or a view re-opening is one
+// seat handing over to the next, and that used to throw the player out of fullscreen every time.
 let on = false;
+let want = false;
+let lastSeat = null;                 // the button of the seat that bound most recently
+let settleTimer = 0;
+let hintShown = false;               // the Esc paragraph is read once per big screen, not once per seat
 let ownsFullscreen = false;          // did WE ask the browser for it? — see dropFullscreen
 let hintEl = null;
 let idleTimer = 0, lastInput = 0;
+// A seat's close and the next seat's open come in either order and up to a few frames apart, so a
+// close waits this long and then asks whether a seat is still up before it gives the page back.
+const SETTLE_MS = 400;
 
 // The buttons that put you in here, so their lit state can follow the mode however it is left.
 // A WeakSet would not do: this iterates.
@@ -89,7 +101,7 @@ function askFullscreen() {
     // ⚠ AND ONLY IF THE MODE IS STILL ON WHEN IT RESOLVES. The request is asynchronous and Esc is
     // not: leave inside the same beat and the grant lands on a mode that has already exited, which
     // leaves a claim on a fullscreen nobody is in for the next enter to try to release.
-    if (p && p.then) p.then(() => { if (on) ownsFullscreen = true; }, () => {});
+    if (p && p.then) p.then(() => { if (want) ownsFullscreen = true; }, () => {});
     else ownsFullscreen = true;
   } catch { /* refused — the class does the work on its own */ }
 }
@@ -103,10 +115,17 @@ function dropFullscreen() {
 }
 
 function onFullscreenChange() {
-  if (!on || !ownsFullscreen) return;
+  if (!want || !ownsFullscreen) return;
   if (document.fullscreenElement || document.webkitFullscreenElement) return;
   ownsFullscreen = false;   // the browser took it back; there is nothing left to exit
-  exitBigScreen();
+  leaveBigScreen();
+  setStep(true);            // that was the player's Esc too, so it steps down like ours
+}
+
+function listenFullscreen(yes) {
+  const f = yes ? 'addEventListener' : 'removeEventListener';
+  document[f]('fullscreenchange', onFullscreenChange);
+  document[f]('webkitfullscreenchange', onFullscreenChange);
 }
 
 // ── ESC ──────────────────────────────────────────────────────────────────────
@@ -131,7 +150,27 @@ function onKey(e) {
   if (activeModal()) return;
   e.preventDefault();
   e.stopPropagation();
-  exitBigScreen();
+  leaveBigScreen();
+}
+
+// ── THE STEP DOWN ────────────────────────────────────────────────────────────
+// Unused since 2026-12-09: Esc now goes straight back to the page as it was (David's call). The
+// step's CSS and these helpers stay, cleared by show() and exitBigScreen(), in case it returns.
+const STEP = 'bigscreen-step';
+function onStepKey(e) {
+  if (e.key !== 'Escape' || e.defaultPrevented || activeModal()) return;
+  // Esc in the command box is the box's own key (clearing it), not ours.
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && t.value) return;
+  e.preventDefault();
+  e.stopPropagation();
+  setStep(false);
+}
+function setStep(yes) {
+  if (yes === document.body.classList.contains(STEP)) return;
+  document.body.classList.toggle(STEP, yes);
+  window[yes ? 'addEventListener' : 'removeEventListener']('keydown', onStepKey, true);
+  window.dispatchEvent(new Event('resize'));
 }
 
 // ── THE ONE THING LEFT ON THE GLASS ──────────────────────────────────────────
@@ -148,7 +187,7 @@ function ensureHint() {
   hintEl = document.createElement('button');
   hintEl.type = 'button';
   hintEl.id = 'bigscreen-hint';
-  hintEl.addEventListener('click', () => exitBigScreen());
+  hintEl.addEventListener('click', () => leaveBigScreen());
   document.body.appendChild(hintEl);
   return hintEl;
 }
@@ -184,25 +223,30 @@ const IDLE_OPTS = { passive: true, capture: true };
 function syncButtons() {
   for (const b of [...buttons]) {
     if (!b.isConnected) { buttons.delete(b); continue; }
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.classList.toggle('on', want);
+    b.setAttribute('aria-pressed', want ? 'true' : 'false');
   }
 }
 
-export function enterBigScreen() {
+// The layout on: the page's chrome goes and the seat fills the window.
+function show() {
   if (on) return;
   on = true;
+  setStep(false);
   document.body.classList.add(ON);
   ensureStyles();
   ensureHint().textContent = hintText();
   window.addEventListener('keydown', onKey, true);
-  document.addEventListener('fullscreenchange', onFullscreenChange);
-  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   for (const ev of WAKERS) window.addEventListener(ev, onInput, IDLE_OPTS);
   wake();
   if (hintTimer) clearTimeout(hintTimer);
-  hintTimer = hintText().startsWith('Esc') ? setTimeout(() => { hintTimer = 0; if (on) document.body.classList.add(HINT_DONE); }, HINT_MS) : 0;
-  askFullscreen();
+  hintTimer = 0;
+  if (hintText().startsWith('Esc')) {
+    // back from a seat hand-over: the paragraph was read when big screen opened
+    if (hintShown) document.body.classList.add(HINT_DONE);
+    else hintTimer = setTimeout(() => { hintTimer = 0; if (on) document.body.classList.add(HINT_DONE); }, HINT_MS);
+  }
+  hintShown = true;
   syncButtons();
   // The pane has just changed size by a lot. Every windshield canvas sizes itself off its own CSS
   // box once a frame and needs nothing — but the widgets beside them (the helm wheel, a minimap)
@@ -210,35 +254,79 @@ export function enterBigScreen() {
   window.dispatchEvent(new Event('resize'));
 }
 
-export function exitBigScreen() {
+// The layout off: the page comes back. The want and the browser's fullscreen are left as they are.
+function hide() {
   if (!on) return;
   on = false;
   document.body.classList.remove(ON, IDLE, HINT_DONE);
   if (hintTimer) clearTimeout(hintTimer);
   hintTimer = 0;
   window.removeEventListener('keydown', onKey, true);
-  document.removeEventListener('fullscreenchange', onFullscreenChange);
-  document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
   for (const ev of WAKERS) window.removeEventListener(ev, onInput, IDLE_OPTS);
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = 0;
   hintEl?.remove();
-  dropFullscreen();
   syncButtons();
   window.dispatchEvent(new Event('resize'));
 }
 
-export function toggleBigScreen() { if (on) exitBigScreen(); else enterBigScreen(); }
+function settle() {
+  settleTimer = 0;
+  if (want && lastSeat?.isConnected) show(); else hide();
+}
+
+// The player's way in: the button.
+export function enterBigScreen() {
+  if (want && on) return;
+  want = true;
+  listenFullscreen(true);
+  if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; }
+  show();
+  askFullscreen();
+  syncButtons();
+}
+
+// The player's way out (Esc, the hint, the button, the browser's own key): the layout, the want and
+// the browser's fullscreen all go.
+export function leaveBigScreen() {
+  if (!want && !on) return;
+  want = false;
+  hintShown = false;
+  if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; }
+  listenFullscreen(false);
+  hide();
+  dropFullscreen();
+  syncButtons();
+}
+
+// A seat closing (seat-ladder.js clearSeatRungs, the cockpit skin with no view up). It gives the page
+// back only if no other seat has bound in the meantime, and keeps the want and the browser's
+// fullscreen either way, so the next seat opens big. Never strands: with no seat, the page is back.
+export function exitBigScreen() {
+  setStep(false);   // with no seat the step down would strand the page without its panels
+  if (!on && !want) return;
+  if (!settleTimer) settleTimer = setTimeout(settle, SETTLE_MS);
+}
+
+export function isBigScreenWanted() { return want; }
+
+export function toggleBigScreen() { if (want) leaveBigScreen(); else enterBigScreen(); }
 
 // What a seat calls on its own button. The lit state is kept here rather than by the seat, because
 // the mode can also be left by Esc, by the browser's own fullscreen key and by the seat closing —
 // three things a button that lit itself on click would be wrong about.
-export function bindBigScreenButton(btn) {
+// A seat binding its button is the seat coming up, so a big screen the player still wants comes back
+// with it. `seat: false` is for a button that lives on the page rather than in a seat (the cockpit skin's).
+export function bindBigScreenButton(btn, { seat = true } = {}) {
   if (!btn) return;
   buttons.add(btn);
-  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', want ? 'true' : 'false');
+  btn.classList.toggle('on', want);
   btn.addEventListener('click', (e) => { e.preventDefault(); toggleBigScreen(); });
+  if (seat) {
+    lastSeat = btn;
+    if (want) show();
+  }
 }
 
 // The glyph and the tooltip, in one place, so five corners cannot disagree about what the control

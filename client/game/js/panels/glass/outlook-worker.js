@@ -2,35 +2,14 @@
 // milliseconds and on the main thread froze the room for all of them, so the frame rate flipped between
 // 60 and 15. Here it paints on its own canvas and posts each paint back as a bitmap, and the room never waits.
 //
-// ⚠ windshield.js EXPECTS A PAGE, SO IT GETS A SMALL ONE. Nearly all it asks of `document` is to make canvases,
-// and an OffscreenCanvas does that. The rest answers as an empty page. These go in before the renderer is
-// imported, because it looks when it loads. A feature that needs the real page has to arrive by message.
+// ⚠ windshield.js EXPECTS A PAGE, SO IT GETS A SMALL ONE (fake-page.js), set before the renderer is imported.
 // ⚠ ONE FRAME AT A TIME. Each `frame` is answered with `painted`, and the page sends the next only then, so
 // this always paints the newest camera and never works through a backlog.
 
 import { eyeBase, facadePaint, viewOf } from '../room-view.js';
+import { aPage, asElement } from './fake-page.js';
 
 const ID = 'gl-outlook-canvas';
-const quiet = () => ({ add() {}, remove() {}, contains: () => false, toggle() {} });
-const part = () => ({ style: {}, classList: quiet(), appendChild() {}, remove() {}, setAttribute() {}, getAttribute: () => null, addEventListener() {}, querySelector: () => null });
-function asElement(c) {
-  Object.assign(c, { style: {}, classList: quiet(), setAttribute() {}, getAttribute: () => null, remove() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: c.width, height: c.height }) });
-  Object.defineProperty(c, 'clientWidth', { get: () => c.width });
-  Object.defineProperty(c, 'clientHeight', { get: () => c.height });
-  return c;
-}
-function aPage(canvas) {
-  self.window = self;
-  self.devicePixelRatio = 1;
-  self.matchMedia = () => ({ matches: false, addEventListener() {} });
-  self.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-  self.getComputedStyle = () => ({ getPropertyValue: () => '' });
-  self.document = {
-    visibilityState: 'visible', hidden: false, head: part(), body: part(), documentElement: part(), fonts: self.fonts || null,
-    addEventListener() {}, removeEventListener() {}, getElementById: (id) => (id === ID ? canvas : null), querySelector: () => null, querySelectorAll: () => [],
-    createElement: (t) => (t === 'canvas' ? asElement(new OffscreenCanvas(1, 1)) : part()), createElementNS: part,
-  };
-}
 
 let G = null, msg = null, base = null, main = null, warming = null;
 
@@ -38,7 +17,7 @@ let G = null, msg = null, base = null, main = null, warming = null;
 function warm() {
   if (warming) return warming;
   main = asElement(new OffscreenCanvas(1, 1));
-  aPage(main);
+  aPage({ [ID]: main });
   warming = (async () => {
     G = await import('../windshield.js');
     await (await import('../gl/install.js')).installGL?.();

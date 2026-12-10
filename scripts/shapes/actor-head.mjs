@@ -16,6 +16,8 @@
 // frame of every clip the new neck's foot stays inside the coat's collar, and the head stays out of
 // the coat.
 import { headMesh, hairMesh, hairlineAt, HEAD_LEVELS, HAIR_STYLES, HEAD_FEAT, headLevelFor, NECK_FOOT } from '../../client/game/js/panels/actor-head.js';
+import { headMorphTable, morphedPoint } from '../../client/game/js/panels/head-morph.js';
+import { SCULPT_HEADS, weightedFace } from '../../client/game/js/panels/actor-head.js';
 import { actorBake, actorBind, ACTOR_HEAD_BONES, ACTOR_MAT, ACTOR_BONE } from '../../client/game/js/panels/actor3d.js';
 
 const REPORT = process.argv.includes('--report');
@@ -261,6 +263,28 @@ else {
   report(`collar: ${feet.map((f) => f.length).join(' / ')} foot points a level held under ${coatTop.toFixed(3)}; ${skin0.length} jaw and ear points kept out of the coat`);
   if (out) problems.push(`${out} points of the new neck's foot show outside the coat's collar (first in ${where})`);
   if (inCoat) problems.push(`${inCoat} points of the head go into the coat (first in ${where})`);
+}
+
+// The crowd's sculpted heads (head-morph.js): every sculpt keeps the plain head's vertices at each level, the
+// morph lands on the sculpted head at each weight it holds, and the neck and the crown under the hair don't move.
+{
+  let worst = 0, moved = 0;
+  for (let lv = 0; lv < HEAD_LEVELS.length; lv++) {
+    const base = headMesh(lv), nv = base.P.length / 3;
+    try { headMorphTable(lv); } catch (e) { problems.push(e.message); continue; }
+    SCULPT_HEADS.forEach((style, h) => [null, 0, 0.5, 1].forEach((w) => {
+      const m = headMesh(lv, weightedFace(style, w));
+      for (let v = 0; v < nv; v++) {
+        const p = morphedPoint(lv, h, w, v), keep = base.F[v] === HEAD_FEAT.neck;
+        const d = keep ? 0 : Math.hypot(p[0] - m.P[v * 3], p[1] - m.P[v * 3 + 1], p[2] - m.P[v * 3 + 2]);
+        worst = Math.max(worst, d);
+        if ((keep || base.P[v * 3 + 1] > 1.69) && Math.hypot(p[0] - base.P[v * 3], p[1] - base.P[v * 3 + 1], p[2] - base.P[v * 3 + 2]) > 1e-4) moved++;
+      }
+    }));
+  }
+  report(`sculpt morphs: worst ${(worst * 1000).toFixed(4)} mm off the sculpted head at a held weight`);
+  if (worst > 1e-5) problems.push(`the crowd's sculpt morph misses its head by ${(worst * 1000).toFixed(3)} mm`);
+  if (moved) problems.push(`${moved} neck or crown points move under a sculpt morph: the collars and hair shells are fitted to the plain head`);
 }
 
 if (problems.length) {

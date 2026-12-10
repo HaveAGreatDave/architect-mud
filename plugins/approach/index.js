@@ -99,8 +99,10 @@ export function whoApproaches(player, zoneId, { now = Date.now(), npcs = null, z
   if (!here.length) return null;
   const z = zone || getZone(zoneId);
 
-  // Their home, and you don't live here.
-  const residents = here.filter((n) => n.home_zone === zoneId);
+  // Their home, and you don't live here. A street or open ground isn't anybody's
+  // home to defend, even when a vagrant's home_zone is the tile they sleep on.
+  const outdoors = !!(z?.flags?.terrain || z?.flags?.street_life);
+  const residents = outdoors ? [] : here.filter((n) => n.home_zone === zoneId);
   if (residents.length && !ownsZone(zoneId, player.id) && !player.flags?.guest_of?.includes?.(zoneId)) {
     if (now - (forced.get(zoneId) || 0) < 10 * 60_000) return null;    // burglary has it
     if (now - (lastHome.get(`${player.id}|${zoneId}`) || 0) < HOME_COOLDOWN_MS) return null;
@@ -115,7 +117,7 @@ export function whoApproaches(player, zoneId, { now = Date.now(), npcs = null, z
   // Out in public: somebody who knows you, isn't working, and hasn't said hello lately.
   let best = null;
   for (const n of here) {
-    if (n.home_zone === zoneId) continue;
+    if (n.home_zone === zoneId && !outdoors) continue;
     if (ON_DUTY.has(n.flags?.personality) || isNpcAtWork(n)) continue;
     const rel = getRelation(player, n.id);
     if (!relationAtLeast(rel, 'known')) continue;

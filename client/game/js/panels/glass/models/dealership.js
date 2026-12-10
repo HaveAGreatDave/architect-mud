@@ -25,11 +25,10 @@
 import {
   DETAIL_LIFT, FACE_EPS, SHAPE_SINK, SIGN_WORD, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum,
   drawRing, emitFlat, emitSurfaceText, emitWire, faceYaw, flatsDropped, glowPool, helideck,
-  marqueeBand, massDropped, nearOrMesh, reserveSignBand, rgb,
+  markDoorway, marqueeBand, massDropped, nearOrMesh, reserveSignBand, rgb,
 } from '../../windshield.js';
 import { aircraftFaces, faceBaseRgb, liveryPalette, standFaces } from '../../aircraft3d.js';
-import { drawEntrance } from '../entrance.js';
-import { DEALER_BAYS, DEALER_PLAN, dealerBay, dealerCar, dealerEmblem, dealerPylonCar } from '../../../../../shared/dealer-display.js';
+import { DEALER_FEATURE, DEALER_MAKERS, DEALER_PLAN, dealerBay, dealerCar, dealerEmblem, dealerPylonCar } from '../../../../../shared/dealer-display.js';
 
 const TILE_M = DEALER_PLAN.tileM;
 // The plan, in tile units.
@@ -42,6 +41,9 @@ const D = {
   TABLE_R: DEALER_PLAN.tableR,
   PAD_R: 0.17,
   MAST: [-0.300, 0.290], MAST_TOP: 0.500,
+  // the lift head on the roof, over the shaft the showroom's lift car runs in (the car stands behind the core's
+  // face at the room's `in` door, 2.1 m east of the middle), with its doors onto the Sky Pad
+  LIFT: [0.117, -0.274], LIFT_HX: 0.068, LIFT_HY: 0.064, LIFT_TOP: 0.180,
 };
 // The turntables behind the glass: where, and which way each car's nose points (the shared plan).
 const TABLES = DEALER_PLAN.tables;
@@ -188,11 +190,19 @@ export const DEALERSHIP_ARMS = {
       drawRing(ctx, cam, px, py, FLOOR + 0.0112, D.TABLE_R * 0.92, 24, `rgba(${line[0]},${line[1]},${line[2]},${night ? 0.95 : 0.7})`, 2, alpha);
       displayCar(ctx, cam, W3, dealerCar(bay), tx, ty, FLOOR + 0.0105, t.nose, 0, alpha, dn, 1.12);
       if (night) glowPool(ctx, cam, px, py, FLOOR + 0.06, '255,250,236', 16, alpha * 0.34 * dn);
-      // The maker's plate on the core, behind its car: a dark plate, a bar in the maker's colour, its letter.
-      const bx = clamp(tx, XW + 0.09, XI - 0.09), z0 = 0.185, z1 = 0.245, hw = 0.062, yP = YC + FACE_EPS * 2;
+    }
+    // The featured maker's badge on the core behind the bays (DEALER_FEATURE): a black plate with its emblem in
+    // chrome and its name beside it, lit after dark. The showroom in ROOM hangs the same badge in the same place.
+    { const bx = (TABLES.a.at[0] + TABLES.b.at[0]) / 2, yP = YC + FACE_EPS * 2, z0 = 0.165, z1 = 0.255, hw = 0.105;
       pane('f', yP, bx - hw, bx + hw, z0, z1, [14, 15, 18], [20, 22, 26], 1, 1.3);
-      pane('f', yP + FACE_EPS, bx - hw * 0.84, bx + hw * 0.84, z0 + 0.006, z0 + 0.012, line.map((v) => v * 0.8), line, 1, 1.6);
-      if (frontVis) word('f', yP + FACE_EPS * 2, bx - hw * 0.8, bx + hw * 0.8, z0 + 0.016, z1 - 0.006, bay.maker.toUpperCase(), '#f0f2f4', true);
+      const k = (z1 - z0) * 0.40, ex = bx - hw + k * 1.25, ez = (z0 + z1) / 2, pieces = dealerEmblem(DEALER_FEATURE);
+      const MARK_DAY = [196, 204, 214], MARK_LIT = [236, 244, 255], FIELD_DAY = [14, 15, 18], FIELD_LIT = [20, 22, 26];
+      pieces.forEach((piece, n) => {
+        const mark = piece.tone !== 'field', off = yP + FACE_EPS * (1 + 2 * n / pieces.length);
+        const pts = piece.p.map(([u, v]) => [ex + u * k, off, ez + v * k]);
+        for (let j = 1; j + 1 < pts.length; j += 2) flat([pts[0], pts[j], pts[j + 1], ...(pts[j + 2] ? [pts[j + 2]] : [])], [0, 1, 0], mark ? MARK_DAY : FIELD_DAY, mark ? MARK_LIT : FIELD_LIT, 1, mark ? 1.8 : 1.6);
+      });
+      if (frontVis) word('f', yP + FACE_EPS * 3, ex + k * 1.35, bx + hw - 0.01, ez - k * 0.55, ez + k * 0.55, DEALER_FEATURE.toUpperCase(), '#eef2f6', true);
     }
 
     // 4) THE GLASS. Thin sheets with their own alpha, so the room shows through them; a head rail
@@ -209,10 +219,20 @@ export const DEALERSHIP_ARMS = {
       pane('w', XW - FACE_EPS * 2, YC, YF, z, z + 0.006, STEEL_RGB.map((v) => v * 0.55), null, 1, 1.4);
     }
 
-    // 5) THE DOOR, a glass pair in the front under the slab's overhang, the showroom lit behind it.
-    drawEntrance(ctx, cam, F, W3, E, seed, night, alpha, {
-      x: D.DOOR_X, y: YF, w: D.DOOR_W, z0: FLOOR, top: D.DOOR_TOP, leaves: 2, frameW: 0.006, depth: 0.008,
-      frame: [84, 92, 100], lobby: { day: [74, 88, 98], night: [206, 216, 222] }, lamp: '236,244,255', mat: true, step: false, frontVis });
+    // 5) THE DOOR, a pair of clear glass leaves in the front under the slab's overhang, the showroom behind them.
+    //    ⚠ NO LOBBY CARD. drawEntrance backs its doorway with a flat of the lobby's colour, and the street door on
+    //    foot opened onto it: a board standing in the doorway. Here the doorway is glass like the rest of the
+    //    front, so with its leaves slid back there is nothing in it but the room.
+    { const x0 = D.DOOR_X - D.DOOR_W, x1 = D.DOOR_X + D.DOOR_W, top = D.DOOR_TOP, yD = YF + FACE_EPS * 1.5;
+      markDoorway(F, D.DOOR_X, YF, D.DOOR_W, FLOOR, top, YF + 0.008);
+      pane('f', yD, x0, x1, top, top + 0.008, STEEL_RGB.map((v) => v * 0.55), null, 1, 1.4);       // the head rail
+      for (const [a, b] of [[x0, D.DOOR_X - 0.001], [D.DOOR_X + 0.001, x1]]) {
+        pane('f', yD, a, b, FLOOR, top, [118, 150, 166], [150, 176, 190], 0.12, 1.3);              // the leaf's glass
+        pane('f', yD + FACE_EPS, a, b, FLOOR, FLOOR + 0.006, STEEL_RGB.map((v) => v * 0.6), null, 1, 1.5);   // its bottom rail
+      }
+      if (!SHAPE_SINK) emitWire(ctx, cam, W3(D.DOOR_X, yD + FACE_EPS, FLOOR), W3(D.DOOR_X, yD + FACE_EPS, top), 1.4, 'rgba(120,130,140,0.95)', alpha, { pull: 0.02 });
+      if (night) { const [gx, gy] = F(D.DOOR_X, YF + 0.02); glowPool(ctx, cam, gx, gy, top, '236,244,255', 8, alpha * 0.35 * dn); }
+    }
 
     // 6) THE SIGN FASCIA. The name once, on the street front, with the trade under it (`tradeSub`);
     //    four maker badges in a row left of it; the trade again round the corner; and a light line
@@ -220,7 +240,7 @@ export const DEALERSHIP_ARMS = {
     const SGN = 0.17, SGN_X = 0.245, sgnZ = (ROOF + FASCIA) / 2, sgnRoom = { floor: ROOF, wallTop: FASCIA, wall: SGN };
     reserveSignBand(SGN, sgnZ, sgnRoom);
     if (frontVis) { const [sx, sy] = F(SGN_X, EDGE + 0.004 - SGN); marqueeBand(ctx, cam, sx, sy, E, SGN, sgnZ, m.neon || '#e8f4ff', night, alpha, undefined, sgnRoom); }
-    DEALER_BAYS.forEach((bay, i) => {
+    DEALER_MAKERS.forEach((maker, i) => {
       const bx = -0.375 + i * 0.094, hw = 0.038, z0 = ROOF + 0.02, z1 = FASCIA - 0.02, yE = EDGE + FACE_EPS;
       pane('f', yE, bx - hw, bx + hw, z0, z1, [10, 11, 14], [14, 16, 20], 1, 1.3);
       // the maker's emblem (dealer-display.js) in gold leaf on the black plate: quads, so it's mesh and lit after dark
@@ -228,7 +248,7 @@ export const DEALERSHIP_ARMS = {
       // Pieces come back to front on one plane, so each stands a hair off the one before. The device is
       // gold; a field piece is the plate's black, so it cuts lines and windows into the gold under it.
       const GOLD_DAY = [196, 152, 62], GOLD_LIT = [255, 212, 120], PLATE_DAY = [10, 11, 14], PLATE_LIT = [14, 16, 20];
-      const pieces = dealerEmblem(bay.maker);
+      const pieces = dealerEmblem(maker);
       pieces.forEach((piece, n) => {
         const mark = piece.tone !== 'field', off = FACE_EPS * (1 + 2 * n / pieces.length);
         const pts = piece.p.map(([u, v]) => [bx + u * k, yE + off, zc + v * k]);
@@ -246,11 +266,16 @@ export const DEALERSHIP_ARMS = {
       emitWire(ctx, cam, W3(-EDGE + 0.004, YB, CEIL - 0.002), W3(-EDGE + 0.004, EDGE, CEIL - 0.002), 2, css, alpha, opt);
     }
 
-    // 7) THE ROOF. The pad in the middle of the tile (see the ⚠ at the top), the lift head that
-    //    brings a car up to it, and a condenser.
+    // 7) THE ROOF: the Sky Pad. The pad in the middle of the tile (see the ⚠ at the top), the lift head over the
+    //    showroom's lift shaft with its glass doors onto the pad, and a condenser. The Sky Pad in ROOM
+    //    (zone_dealer_marrow_pad) is this roof from the lift head's face to the sign band, clear of the mast.
     helideck(ctx, cam, dx, dy, ROOF + 0.001, D.PAD_R, '214,236,255', '236,239,243', night, alpha, now, seed, yaw);
-    box(0.30, -0.33, 0.085, 0.075, ROOF, ROOF + 0.085, CORE, true, 30);                        // the lift head
-    pane('f', -0.33 + 0.075 + FACE_EPS, 0.235, 0.365, ROOF + 0.008, ROOF + 0.07, [64, 80, 92], [220, 236, 248], 1, 1.2);   // its door, facing the pad
+    { const [lx, ly] = D.LIFT, hx = D.LIFT_HX, hy = D.LIFT_HY, yF = ly + hy + FACE_EPS;
+      box(lx, ly, hx, hy, ROOF, D.LIFT_TOP, CORE, true, 30);                                     // the lift head
+      pane('f', yF, lx - 0.034, lx + 0.034, ROOF + 0.002, ROOF + 0.122, [64, 80, 92], [220, 236, 248], 1, 1.2);     // its doors, facing the pad
+      pane('f', yF + FACE_EPS, lx - 0.0012, lx + 0.0012, ROOF + 0.002, ROOF + 0.122, [30, 32, 36], null, 1, 1.4);   // where the leaves meet
+      pane('f', yF + FACE_EPS, lx - 0.02, lx + 0.02, ROOF + 0.13, ROOF + 0.142, [30, 36, 44], [168, 220, 255], 1, 1.4);   // the lit band over them
+    }
     box(-0.30, -0.35, 0.05, 0.035, ROOF, ROOF + 0.03, 'ty_wh_metal', true, 31);                 // the condenser
     box(-0.02, -0.40, 0.012, 0.012, ROOF, ROOF + 0.11, STEEL, true, 32);                        // the windsock's post
 
@@ -283,9 +308,10 @@ export const DEALERSHIP_ARMS = {
       box(XW - 0.014, -0.225, 0.012, 0.018, 0, 0.085, 'ty_door', true, 50);
       pane('w', XW - 0.026 - FACE_EPS, -0.238, -0.212, 0.060, 0.066, [70, 150, 170], [120, 236, 255], 1, 1.4);
     }
-    // 10) THE BACK: the lift shaft's door, a staff door with a lamp over it, and two high windows.
+    // 10) THE BACK: the lift shaft's service door (behind the shaft, D.LIFT), a staff door with a lamp over it,
+    //     and two high windows.
     { const yF = YB - FACE_EPS;
-      pane('b', yF, 0.22, 0.38, FLOOR, 0.15, [70, 76, 84], null, 1, 1.2);
+      pane('b', yF, D.LIFT[0] - 0.05, D.LIFT[0] + 0.05, FLOOR, 0.15, [70, 76, 84], null, 1, 1.2);
       pane('b', yF, -0.10, -0.045, FLOOR, 0.125, [56, 62, 70], null, 1, 1.2);
       for (const x of [-0.34, -0.22]) pane('b', yF, x - 0.045, x + 0.045, 0.20, 0.25, [52, 66, 76], [226, 238, 246], 1, 1.2);
       if (night) { const [gx, gy] = F(-0.072, YB - 0.02); glowPool(ctx, cam, gx, gy, 0.14, '236,244,255', 8, alpha * 0.4 * dn); }

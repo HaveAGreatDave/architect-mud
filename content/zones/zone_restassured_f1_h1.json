@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A corridor between the landing and the flats, a door either side and one bulb over it. A fire extinguisher hangs on its bracket, its tag last signed four years ago.",
   "exits": {
     "east": "zone_restassured_room_b",
     "north": "zone_restassured_f1",
@@ -8,7 +8,7 @@
     "west": "zone_restassured_u1_1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -70,6 +70,6 @@
   "grid_z": 1,
   "id": "zone_restassured_f1_h1",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, First Floor Hall",
+  "name": "Tunstall Buildings, First Floor Hall",
   "parent_zone": "zone_district_900_905"
 }

@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The big bedsit on the top floor, over the north end. A single bed, a wardrobe, a chair, a kitchen corner, and a television on the floor facing a cushion. The window looks out over the roofs to the north.",
   "exits": {
     "west": "zone_restassured_f3"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 90,
+    "rent_cost": 30,
     "room": {
       "d": 7.02,
       "decor": {
@@ -132,6 +132,6 @@
   "grid_z": 3,
   "id": "zone_restassured_u3_3",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 3.3",
+  "name": "Tunstall Buildings, Flat 3.3",
   "parent_zone": "zone_district_900_905"
 }

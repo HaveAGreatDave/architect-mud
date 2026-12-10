@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A corridor with a door either side and a smell of somebody's dinner that changes by the hour.",
   "exits": {
     "east": "zone_restassured_u3_4",
     "north": "zone_restassured_f3",
@@ -8,7 +8,7 @@
     "west": "zone_restassured_u3_1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -70,6 +70,6 @@
   "grid_z": 3,
   "id": "zone_restassured_f3_h1",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Third Floor Hall",
+  "name": "Tunstall Buildings, Third Floor Hall",
   "parent_zone": "zone_district_900_905"
 }

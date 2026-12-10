@@ -117,11 +117,12 @@ const say = (name, text, queue, effort = 0, mood = null) => {
 
 // A line voiced and nothing else: no bubble, no subtitle. A cutscene (room-scene.js) captions its own lines, and the
 // mouth still moves to it, since `npc:voice` goes out as for any line. `sex` as voiceLine takes it.
-export function sayAloud(name, text, sex = null) {
+// `mood` ({ m, i }) is how it's said, the voice's (delivery.js VOICE_MOODS).
+export function sayAloud(name, text, sex = null, mood = null) {
   knowSex(name, sex);
   const t = String(text || '').trim();
   if (!name || !t) return null;
-  const res = say(name, t, false);
+  const res = say(name, t, false, effortFromLine(t, null), mood);
   speakingTill(name, (res ? res.delay + res.duration : t.length * PER_CHAR_S) * 1000);
   return res;
 }

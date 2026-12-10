@@ -159,7 +159,7 @@ async function roomsAgain(fx) {
   const byTile = new Map();
   for (const r of fx.interiors) if (!byTile.has(r.gx + ',' + r.gy)) byTile.set(r.gx + ',' + r.gy, []);
   for (const r of fx.interiors) byTile.get(r.gx + ',' + r.gy).push(r);
-  const rooms = [];
+  const rooms = [], src = new Map();   // `src`: what each room was made from, as freelook-view.js keepInteriors keeps it
   for (const recorded of byTile.values()) {
     const data = await (await fetch('/api/building-rooms?zone=' + encodeURIComponent(recorded[0].zone))).json().catch(() => null);
     if (!data?.rooms?.length) continue;
@@ -167,8 +167,9 @@ async function roomsAgain(fx) {
     const pair = recorded.map((r) => [r, plain.find((p) => p.key === r.key)]).find(([, p]) => p);
     const shift = pair ? [pair[0].M[12] - pair[1].M[12], pair[0].M[13] - pair[1].M[13]] : null;
     rooms.push(...(shift && (shift[0] || shift[1]) ? interiorRoomsOf(data, { shift }) : plain));
+    for (const r of data.rooms) src.set(r.key || r.zone, { tile: data.tile, place: !!data.place, vessel: false, shift, room: r, on: true, level: 1, drawn: false });
   }
-  return { ...fx, recordedRooms: fx.interiors.length, interiors: rooms.map(noteAsks) };
+  return { ...fx, recordedRooms: fx.interiors.length, interiors: rooms.map(noteAsks), interiorSrc: src };
 }
 
 export async function benchRoute(name, opts = {}) {
@@ -181,6 +182,7 @@ export async function benchRoute(name, opts = {}) {
   // GLASS Lite's chunks load by fetch, and the run below is one synchronous loop that no fetch can finish
   // inside: without this a fresh page's Lite run drew every building from its arm.
   const liteOk = await liteReady([...new Set(views.map((v) => v.mapCenter.x + ',' + v.mapCenter.y))].map((k) => k.split(',').map(Number)));
+  if (opts.worker) return benchWorker(name, route, views, tiles, fixture, { W, H, quiet, liteOk, opts });
   const { uninstall } = rig(W, H);
   const asked = fixture?.interiors?.length ? await warmRooms(() => pinned(() => { for (const v of views) paintWindshield(ID, v); }), fixture.interiors) : 0;
   roomAsk.boxed.clear();
@@ -195,7 +197,9 @@ export async function benchRoute(name, opts = {}) {
     const cpu = [];
     setWindshieldProfiler(true, { arms: !!opts.arms });
     for (const v of views) {
-      await new Promise((r) => setTimeout(r, 0));
+      // `raf: true` yields to the next animation frame, as the game paints, so the GPU process has the vsync
+      // interval to catch up; the default task yield lets the CPU run ahead of it. rAF stops in a hidden tab.
+      await new Promise((r) => (opts.raf ? requestAnimationFrame(() => r()) : setTimeout(r, 0)));
       // `rows: []`: each frame's phases (and, with window.__glPT set, the GL view's methods as `gl.<name>`) pushed onto
       // it, so a slow frame can be told from a fast one
       const tally = () => { const t = { ...perfSnapshot().t }, g = globalThis.__glPT; if (g) for (const k in g) t['gl.' + k] = typeof g[k] === 'number' ? g[k] : g[k]?.ms ?? 0; return t; };
@@ -236,7 +240,7 @@ export async function benchRoute(name, opts = {}) {
   const n = views.length;
   const per = (k) => +((run.snap.t[k] || 0) / n).toFixed(3);
   const out = {
-    route: name, seat: route.seat, live: !!opts.live, people: route.people || 0, hour: route.hour, weather: route.weather || 'clear', frames: n, windows: tiles.size, W, H,
+    route: name, seat: route.seat, live: !!opts.live, raf: !!(opts.live && opts.raf), people: route.people || 0, hour: route.hour, weather: route.weather || 'clear', frames: n, windows: tiles.size, W, H,
     // CPU ms for the whole paint, GL submission included; percentiles over the drive.
     cpu: spreadOf(run.cpu),
     // GPU ms for everything the paint issued on the world's context; null with no timer extension
@@ -269,6 +273,59 @@ export async function benchRoute(name, opts = {}) {
     if (out.passes) console.table([out.passes]);
   }
   return out;
+  }
+}
+
+// `worker: true`: THE SAME DRIVE PAINTED BY THE STREET'S WORKER (glass/foot-host.js, docs/proposals/glass-worker.md), on
+// the real clock, one view an animation frame as the game hands them over. The worker paints the newest view on its own
+// thread, so a slow paint drops views rather than holding the page. Read back: `page`, the page's cost a frame (the
+// hand-off), `gaps`, the page's frame-to-frame time, and `worker`, how many frames it painted in the timed drive and its
+// ms each. No GPU timings, passes or shot: the worker's GL context isn't the page's. `warmMs` (default 8000) is how long
+// the drive loops before timing, while the worker builds the city.
+async function benchWorker(name, route, views, tiles, fixture, { W, H, quiet, liteOk, opts }) {
+  const lazy = await import('/client/game/js/panels/windshield-lazy.js');
+  await lazy.loadWindshield();
+  const host = await import('/client/game/js/panels/glass/foot-host.js');
+  const { uninstall } = rig(W, H);
+  // the host hands a clone of the canvas over and puts another in its place; districtcost.js keeps this one, so it goes
+  // back under the id after, or the next page run would paint on a canvas that isn't in the page
+  const own = document.getElementById(ID);
+  const was = RENDER_TUNE.footWorker, wasNow = RENDER_TUNE.footPaintNow;
+  RENDER_TUNE.footWorker = 1;
+  // `paintNow: false`: the worker paints at its next animation frame instead of as a camera arrives (foot-worker.js paintSoon)
+  RENDER_TUNE.footPaintNow = opts.paintNow === false ? 0 : 1;
+  const st = { id: ID, foot: true, interiorSrc: fixture?.interiorSrc || null, interiorSrcVer: 1 };
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  try {
+    const warmUntil = performance.now() + (opts.warmMs ?? 8000);
+    for (let i = 0; performance.now() < warmUntil || i < views.length; i++) { await frame(); host.paintFoot(st, views[i % views.length]); }
+    host.footWorkerStats(ID);
+    const page = [], gaps = [];
+    let last = performance.now(), took = 0;
+    const t0 = performance.now();
+    for (const v of views) {
+      await frame();
+      const a = performance.now();
+      gaps.push(a - last); last = a;
+      if (host.paintFoot(st, v)) took++;
+      page.push(performance.now() - a);
+    }
+    const secs = (performance.now() - t0) / 1000;
+    const wk = host.footWorkerStats(ID);
+    const out = { route: name, seat: route.seat, worker: true, frames: views.length, windows: tiles.size, W, H, secs: +secs.toFixed(2),
+      tookByWorker: took, page: spreadOf(page), gaps: spreadOf(gaps),
+      painted: { n: wk?.n ?? 0, ms: wk?.ms ?? null, p50: wk?.p50 ?? null, max: wk?.max ?? null, lat: wk?.lat ?? null, perSec: wk ? +(wk.n / secs).toFixed(1) : 0, failed: wk?.failed ?? null, dropped: wk?.dropped ?? [] },
+      lite: RENDER_TUNE.glassLite > 0 ? (liteOk ? 'ready' : 'timed out') : 'off',
+      rooms: fixture ? { recorded: fixture.recordedRooms || 0, made: fixture.interiorSrc?.size || 0 } : undefined };
+    if (!quiet) console.table([{ route: name, frames: out.frames, painted: out.painted.n, workerMs: out.painted.ms, page50: out.page?.p50, gap50: out.gaps?.p50, gap99: out.gaps?.p99 }]);
+    return out;
+  } finally {
+    host.disposeFoot(ID);
+    const now = document.getElementById(ID);
+    if (own && now && now !== own) now.replaceWith(own);
+    RENDER_TUNE.footWorker = was;
+    RENDER_TUNE.footPaintNow = wasNow;
+    uninstall();
   }
 }
 

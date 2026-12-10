@@ -5,7 +5,7 @@
   "band": "low",
   "ends": ["pad", "pad"],
   "points": [[912, 908], [918, 906], [926, 903]],
-  "slots": 3,
+  "slots": 6,
   "period_s": 110,
-  "classes": { "merlin": 1, "wraith": 1, "wolverine": 1, "hornet": 1 }
+  "classes": { "merlin": 1, "wraith": 1, "wolverine": 1, "hornet": 1, "hedgehog": 1 }
 }

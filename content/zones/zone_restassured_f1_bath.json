@@ -1,11 +1,11 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The first floor's bathroom, shared by the five flats on it: a toilet, a basin, and a shower with a curtain on a sagging rail. A rota is pinned to the back of the door, and nobody's name on it is ticked.",
   "exits": {
     "east": "zone_restassured_f1"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -94,6 +94,6 @@
   "grid_z": 1,
   "id": "zone_restassured_f1_bath",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, First Floor Bathroom",
+  "name": "Tunstall Buildings, First Floor Bathroom",
   "parent_zone": "zone_district_900_905"
 }

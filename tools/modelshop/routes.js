@@ -24,6 +24,7 @@ export const ROUTES = {
   // map window, the 73 buildings' rooms drawn in the street, the 107 people where they stood, the weather and
   // sea fields (which decide the reflection), roads, regions and the canvas size. The hour and weather are the
   // recording's. To record it again, see the fixture's `note`; a new recording is a new route name.
+  'marrow-foot-look': { seat: 'foot', from: [917, 909], heading: 270, tiles: 6, hour: 13, people: 110, look: 30, why: 'the crowd walk, glancing 30° either way as it goes: what a turn costs the occlusion' },
   'marrow-foot-game': { seat: 'foot', from: [917, 909], heading: 270, tiles: 6, hour: 21.8, weather: 'cloudy', fixture: 'marrow-foot-game', why: 'the street on foot as the game paints it' },
 };
 
@@ -99,6 +100,7 @@ export function routePeople(route, tiles, cells) {
 // The camera along the tiles at the seat's speed: one { x, y, heading } a frame, x and y in tiles.
 // Heading follows the leg it's on and turns over the last half tile before a corner, so a turn
 // sweeps the frustum the way a real one does.
+const LOOK_FRAMES = 40;
 export function routeFrames(route, tiles) {
   const step = SPEED[route.seat] || SPEED.cab;
   const legs = [];
@@ -119,5 +121,8 @@ export function routeFrames(route, tiles) {
     }
     frames.push({ x: L.ax + (L.bx - L.ax) * f, y: L.ay + (L.by - L.ay) * f, heading: h });
   }
+  // `look: deg`: the walker glances left and right as they go, deg either way over LOOK_FRAMES frames, about 4.7° a
+  // frame at the fastest for 30, so a turn's cost shows (foot-occlusion.md, gpuOccTurn)
+  if (route.look) frames.forEach((fr, i) => { fr.heading = (fr.heading + route.look * Math.sin((i * 2 * Math.PI) / LOOK_FRAMES) + 360) % 360; });
   return frames;
 }

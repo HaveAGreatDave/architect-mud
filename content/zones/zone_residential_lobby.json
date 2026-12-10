@@ -8,7 +8,7 @@
   "description": "Pink marble underfoot, dulled to the colour of old soap. The reception desk faces the street door under five clocks stopped at the same minute, a key on every hook behind it, and EMBASSY glowing over the lot. A spiral stair in walnut and brass turns up through the middle of the room and on through every floor. Past it, Lowry's bar runs along the east wall under COCKTAILS in pink neon, and a card table sits under a green lamp with a television high on the wall where every seat can see it. A leather sofa and two wing chairs sit on a worn rug by the door. The lamps are low. Everything is dusted. Nothing is fixed.",
   "exits": {
     "down": "zone_residential_lobby_z-1_1782105292491",
-    "east": "zone_embassy_lobby_bathroom",
+    "east": "zone_embassy_kitchen",
     "up": "zone_embassy_floor_2nd",
     "west": "zone_district_920_904"
   },
@@ -432,10 +432,11 @@
         "w": 1.1
       },
       "street_door": {
+        "crest": "embassy",
         "fanlight": true,
         "glass": "#7f97a0",
         "hand": true,
-        "kind": "swing",
+        "kind": "glasslock",
         "monogram": "E",
         "runner": "#7a1e2a",
         "trim": "#8a6a44",

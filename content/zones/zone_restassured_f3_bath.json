@@ -1,11 +1,11 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The top floor's bathroom. A bottle of shampoo stands on the shower's ledge with a name written on it in marker, and it's still full.",
   "exits": {
     "east": "zone_restassured_f3"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -94,6 +94,6 @@
   "grid_z": 3,
   "id": "zone_restassured_f3_bath",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Third Floor Bathroom",
+  "name": "Tunstall Buildings, Third Floor Bathroom",
   "parent_zone": "zone_district_900_905"
 }

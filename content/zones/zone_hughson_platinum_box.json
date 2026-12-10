@@ -11,6 +11,23 @@
     "is_building": true,
     "is_interior": true,
     "open_all_hours": true,
+    "room": {
+      "balcony": false,
+      "d": 3.5,
+      "doors": {
+        "south": 0
+      },
+      "face": 0,
+      "ground": "carpet",
+      "h": 3.4,
+      "studio": false,
+      "tone": {
+        "ceiling": "#c4beb0",
+        "trim": "#5a5248",
+        "wall": "#b8b4a6"
+      },
+      "w": 5
+    },
     "stands": {
       "sections": [
         {

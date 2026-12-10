@@ -54,6 +54,10 @@
   },
   "id": "region_coldwater",
   "name": "Coldwater",
+  "photo_card": {
+    "from": "from Coldwater Basin",
+    "greeting": "Season's Greetings"
+  },
   "street_gradient": {
     "dirt_districts": [
       "slum"

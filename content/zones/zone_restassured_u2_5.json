@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A corner bedsit over the lane: two windows, a single bed, a wardrobe and a kitchen corner. The fridge has a magnet on it from a takeaway that shut years ago. A television sits on the chair, so the bed is the only seat.",
   "exits": {
     "west": "zone_restassured_f2_h2"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 80,
+    "rent_cost": 32,
     "room": {
       "d": 7.02,
       "decor": {
@@ -118,6 +118,6 @@
   "grid_z": 2,
   "id": "zone_restassured_u2_5",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 2.5",
+  "name": "Tunstall Buildings, Flat 2.5",
   "parent_zone": "zone_district_900_905"
 }

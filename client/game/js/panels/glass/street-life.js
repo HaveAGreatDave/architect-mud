@@ -205,6 +205,7 @@ export function streetLifeGroups(geo, win, actors, now) {
     L.seen = true;
     L.grp = null;
     if (h.gone || now - h.t0 < h.ms) continue;   // leaving, or still walking a leg
+    if (h.pl) continue;                           // a player stands where they are (windshield.js walkerSync)
     const rx = Math.round(h.bx - win.wcx) + win.R, ry = Math.round(h.by - win.wcy) + win.R;
     const row = win.map[ry], cell = row && row[rx];
     if (!cell || cell.kind === 'air') continue;

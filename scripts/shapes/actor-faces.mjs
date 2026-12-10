@@ -19,7 +19,8 @@
 // plain one only in the shade channel, only by darkening, and must carry its lines where they go.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
-import { paintFaceAtlas } from '../../tools/modelshop/face-masks.mjs';
+import { paintFaceAtlas, paintFaceMasks } from '../../client/game/js/panels/face-masks.js';
+import { FACE_ART, faceArtForLayout, decodePng as decodeArt } from '../../client/game/js/panels/face-art.js';
 import { FACE_ATLAS, FACE_LAYOUTS, faceCell, actorFace, faceHair, FACE_COLOURS } from '../../client/game/js/panels/actor-faces.js';
 import { FACE } from '../../client/game/js/panels/actor-head.js';
 
@@ -83,9 +84,13 @@ function decodePng(buf) {
 
 // ── Paint ───────────────────────────────────────────────────────────────────────────────────────────
 const { cols, rows, cellW, cellH, w, h, maxLevel } = FACE_ATLAS;
+// the drawn faces (scripts/shapes/face-art.mjs bakes them) stand in for the layouts that match one
+const ART = decodeArt(new Uint8Array(readFileSync(asset(FACE_ART.src))), (z) => new Uint8Array(inflateSync(z)));
+// the layouts that take a drawing: inked already, so the same cell in both atlases
+const DRAWN = new Set(FACE_LAYOUTS.map((L, i) => (faceArtForLayout(L, i) >= 0 ? i : -1)).filter((i) => i >= 0));
 const ATLASES = [
-  { name: 'plain', ...paintFaceAtlas(), FULL: asset(FACE_ATLAS.src), HALF: asset(FACE_ATLAS.half), src: FACE_ATLAS.src, halfSrc: FACE_ATLAS.half },
-  { name: 'inked', ...paintFaceAtlas({ ink: true }), FULL: asset(FACE_ATLAS.ink), HALF: asset(FACE_ATLAS.inkHalf), src: FACE_ATLAS.ink, halfSrc: FACE_ATLAS.inkHalf },
+  { name: 'plain', ...paintFaceAtlas({ art: ART }), FULL: asset(FACE_ATLAS.src), HALF: asset(FACE_ATLAS.half), src: FACE_ATLAS.src, halfSrc: FACE_ATLAS.half },
+  { name: 'inked', ...paintFaceAtlas({ ink: true, art: ART }), FULL: asset(FACE_ATLAS.ink), HALF: asset(FACE_ATLAS.inkHalf), src: FACE_ATLAS.ink, halfSrc: FACE_ATLAS.inkHalf },
 ];
 if (WRITE) {
   for (const { full, half, FULL, HALF, src, halfSrc } of ATLASES) {
@@ -130,7 +135,8 @@ for (const atlas of ATLASES) {
 full = atlas.full; tag = atlas.name === 'plain' ? '' : ` (${atlas.name})`;
 FACE_LAYOUTS.forEach((L, i) => {
   for (const s of [1, -1]) if (at(i, s * FACE.irisX, FACE.eyeY, A) > 40) problems.push(`layout ${i}${tag}: the ${s > 0 ? 'left' : 'right'} eye isn't open`);
-  if (at(i, 0, 1.559, B) < 200 || at(i, 0, 1.572, B) < 200) problems.push(`layout ${i}${tag}: no lips`);
+  // a drawn face (face-art.js) has its own lips, thinner on some, so it needs lip somewhere across the mouth
+  if (DRAWN.has(i) ? Math.max(at(i, 0, 1.559, B), at(i, 0, 1.565, B), at(i, 0, 1.572, B)) < 128 : at(i, 0, 1.559, B) < 200 || at(i, 0, 1.572, B) < 200) problems.push(`layout ${i}${tag}: no lips`);
   for (const s of [1, -1]) {
     let g = 0;
     for (let y = 1.65; y <= 1.664; y += 0.0005) g = Math.max(g, at(i, s * 0.03, y, G));
@@ -183,7 +189,7 @@ FACE_LAYOUTS.forEach((L, i) => {
       for (const sx of [1, -1]) {
         const p = dark(P, i, sx * x, y), k = dark(I, i, sx * x, y);
         report(`  layout ${i}: ${what} ${sx > 0 ? 'L' : 'R'} ${p} -> ${k} dark texels`);
-        if (k < p + 12) problems.push(`layout ${i} (inked): no ink on the ${sx > 0 ? 'left' : 'right'} ${what} (${p} dark texels plain, ${k} inked)`);
+        if (k < p + 12 && !DRAWN.has(i)) problems.push(`layout ${i} (inked): no ink on the ${sx > 0 ? 'left' : 'right'} ${what} (${p} dark texels plain, ${k} inked)`);
       }
     }
   });
@@ -208,6 +214,21 @@ FACE_LAYOUTS.forEach((L, i) => {
   const young = FACE_LAYOUTS.findIndex((L) => L.age < 0.3), old = FACE_LAYOUTS.findIndex((L) => L.age > 0.9);
   if (faceHair([30, 20, 15], young).some((c, k) => c !== [30, 20, 15][k])) problems.push('a young face greys the hair');
   if (!(faceHair([30, 20, 15], old)[0] > 90)) problems.push('an old face leaves the hair dark');
+}
+
+// A person's own face (face-masks.js `own`, face-worker.js): a moustache puts hair on the upper lip and none on
+// the chin, a soft face's tilted opening still holds the iris the shader draws at its fixed place, and the
+// same person paints the same cell twice.
+{
+  const cw = FACE_ATLAS.cellW, at = (x, y) => (Math.round((FACE.y1 - y) / (FACE.y1 - FACE.y0) * FACE_ATLAS.cellH) * cw + Math.round((x - FACE.x0) / (FACE.x1 - FACE.x0) * cw)) * 4;
+  const hairNear = (m, x, y) => { let h = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) h = Math.max(h, m[at(x, y) + (dy * cw + dx) * 4 + 1]); return h; };
+  const mo = paintFaceMasks({ ...FACE_LAYOUTS[0], own: { brow: 1, mouth: 1, stubble: 0, beardA: [0, 0, 1, 0] } });
+  if (!(hairNear(mo, 0.012, 1.5775) > 100)) problems.push('an own face with a moustache has no hair on the upper lip');
+  if (hairNear(mo, 0, 1.535) > 30) problems.push('an own face with only a moustache has hair on the chin');
+  const soft = paintFaceMasks({ ...FACE_LAYOUTS[5], own: { brow: 0.5, mouth: 0.95, soft: 1 } });
+  for (const s of [1, -1]) if (!(soft[at(s * FACE.irisX, FACE.eyeY + 0.0003) + 3] < 128)) problems.push('a soft own face eye opening misses the iris');
+  const again = paintFaceMasks({ ...FACE_LAYOUTS[0], own: { brow: 1, mouth: 1, stubble: 0, beardA: [0, 0, 1, 0] } });
+  if (again.some((v, i) => v !== mo[i])) problems.push('an own face paints differently the second time');
 }
 
 if (problems.length) {

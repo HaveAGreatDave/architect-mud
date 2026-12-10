@@ -54,6 +54,13 @@ const ACTS = [
   ['tap', /\btaps? a foot\b/],
   ['roll', new RegExp(`\\brolls? ${P} neck\\b`)],
   ['smoke', /\b(smokes?|cigarettes?|cigars?|lights? up|lights? a|drags? on|takes? a drag|vapes?|blows? smoke|ashes)\b/],
+  // a drunk (plugins/patrons): before 'drink' and 'pour', so "throws up the drink" is sick, and a fight before 'grab'
+  ['retch', /\b(throws? up|is sick|vomits?|retch(es)?|heaves?|chunders?|spews?|brings? it all back up)\b/],
+  ['punch', /\b(swings? (at|for)|throws? a punch|punch(es)?|clocks?|lamps?|takes? a swing)\b/],
+  ['reel', /\b(reels?|takes? (it|the punch|one) on the (jaw|chin|nose)|staggers? back)\b/],
+  ['squareup', /\b(squares? up|puts? (his|her|their|its) fists up|gets? in [^.]{0,30}face|shoves?)\b/],
+  ['stumble', /\b(trips?|stumbles?|staggers?|lurches?|falls? over)\b/],
+  ['sway', /\b(sways? on (his|her|their|its) (feet|stool|seat)|weaves?|wobbles?|lolls?)\b/],
   // behind a bar (plugins/bartender's lines): before 'drink', since "pours a drink" isn't drinking one
   ['pint', /\b(pulls? (you |him |her |them )?(a|another|two|three) (pint|half|beer)s?|draws? (a|another) (pint|beer))\b/],
   ['mix', /\b(shakes? (up )?(a |the |another |your )?(cocktail|martini|shaker|tin|drink)s?|mix(es)? (a|the|you|another|up)|muddles?|strains? (it|the|a))\b/],
@@ -64,10 +71,11 @@ const ACTS = [
   ['drink', new RegExp(`\\b(drinks?|sips?|swigs?|gulps?|takes? a pull|knocks? back|nurses? ${P}|downs ${P})\\b`)],
   ['eat', /\b(eats?|chews?|bites? into|munch(es)?|nibbles?|wolfs?|takes? a bite)\b/],
   ['wipe', /\b(wipes?|scrubs?|mops?|dusts?|cleans?)\b/],
+  // a stockman (actor3d.js shelveCrate): a crate up onto a stack
+  ['shelve', /\b(stacks?|lifts?|shelves?|heaves?) (a|the|another) (crate|box)\b/],
   ['wash', /\b(rinses?|wash(es)?|runs? the tap|fills? a glass)\b/],
   ['stir', /\b(stirs?|fries|cooks?|chops?|seasons?|flips? the)\b/],
   // what a show's stage directions ask for (data/scripts/*.bsm): bigger than anything a barman does
-  ['stumble', /\b(trips?|stumbles?|staggers?|lurches?|falls? over)\b/],
   ['spread', new RegExp(`\\b(spreads? ${P} arms|arms (wide|out)|throws? ${P} arms (wide|out|open))\\b`)],
   ['holdup', /\b(holds? (it |them )?(up|aloft)|aloft|produces?|brandish(es)?)\b/],
   ['toss', /\b(throws?|toss(es|ing)?|flings?|hurls?|chucks?|slops?|fires? in|drops? (a|the|it|his|her|their) )/],

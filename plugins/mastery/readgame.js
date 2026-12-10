@@ -27,6 +27,7 @@
 import { textRender } from '../../server/engine/minigame.js';
 import { effectiveSkill } from '../../server/engine/skills.js';
 import { getTunable } from '../../server/engine/tunables.js';
+import { ENEMY_BEAT_MS } from '../../server/engine/stance.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { getComposure, spendComposure } from './composure.js';
 import { effectiveRank } from './purity.js';
@@ -73,7 +74,7 @@ export function canArm(player, enemy, now = Date.now()) {
  * deliberately does NOT await: it kicks the payload off and returns.
  */
 export function armWindow(player, enemy, now = Date.now()) {
-  const interval = getTunable('enemy_attack_interval_ms', 4000);
+  const interval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
   const deadline = (enemy.lastAttack || now) + interval - JITTER_MS;
   const ttl = deadline - now;
   if (ttl < MIN_WINDOW_MS) return null;      // unwinnable — refuse rather than ship it

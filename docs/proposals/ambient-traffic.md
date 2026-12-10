@@ -1,6 +1,6 @@
 # Ambient traffic: hover cars and aircraft that fly past
 
-**Status: phase 1 built (2026-12-08, uncommitted): the sky lanes, drawn and heard from the free camera on foot, the truck cab and the boats, and a line in the text game. The cockpit, hits and shots (phase 2) and the streets (phase 3) are design.**
+**Status: phase 1 built (2026-12-08, uncommitted): the sky lanes, drawn and heard from the free camera on foot, the truck cab and the boats, and a line in the text game. Phase 3 built (2026-12-09, uncommitted): hover cars on the street kit's licensed lane, and they hit walkers standing in it. The cockpit, hits and shots in the sky (phase 2) are design.**
 
 The city's sky is empty unless a player is flying. This proposal puts a light, steady trickle of
 hover cars and small craft over Coldwater: three to eight in view at a time, more at the rush hours
@@ -126,6 +126,16 @@ Car parks and the dealership's lot become pads, so parked cars come and go. This
 purpose: a street car shares space with players on foot, so getting hit there needs more care than
 in the sky.
 
+### As built (phase 3)
+
+- `client/shared/street-traffic.js`: `streetSlot` is one car, `streetTrafficNear` the cars near a spot, `streetHitAt` whether a car's box went through a point between two moments. Cruise 13 m/s, down to 4 over the 22 m either side of a zebra, read off a time-against-distance table so it's still a function of the clock. Each way keeps 1 m right of the centreline, 3 ft up. A lane's end is where its street turns off the kit, so a car never appears there: it comes down onto the lane out of the sky along the street's line, from 350 ft 150 m out, and climbs off the far end the same way, steeply at first to clear the corner buildings. Only a car down on the lane (`onLane`) can hit anybody. The hour is floored inside it, so a client with a fractional hour and the server agree on which cars are there.
+- `content/street_lanes/`: 26 `gen_*` lanes written by `scripts/content/street-lanes-from-map.mjs` from the map snapshot, one per straight run of paved kit tiles at least four long, crossings on the middle tile of each block as `kitPlace` has them. Baked by `bake-street-lanes.mjs` into `client/shared/street-lanes.js`. Re-run both after the streets change; hand-written lanes (not `gen_*`) are left alone.
+- GLASS: `panels/sky-feed.js` adds up to ten street cars within 12 tiles to the same contacts as the sky cars.
+- Collisions: `plugins/streettraffic`, once a second, sweeps each GLASS walker's `_footPos` against the last second of cars. A car never stops: one light strike at a crawl, up to three heavy ones at cruise, death through `handlePlayerDeath`, `street.hit` fired. One hit per 6 s.
+- Player vehicles: a street car never stops for somebody on foot, but it waits behind a player's rig, or a car or aircraft on the ground (`streetHold`). It eases to a stop 8 m back, honks every 2.5 s, and after 5 s hops over at twice its speed until it's back where its clock says. The hold is a function of the car's clock position and the vehicle's, with no memory, so the server works it out from the same `map.position` answers and never hits a walker with a car that's waiting or hopping. GLASS reads vehicles from the contacts (and the truck cab's own rig); the horn is `HONK` in `seat-audio.js`, positioned where the car is.
+- Gate: `scripts/shapes/street-traffic.mjs`.
+- Not yet: a car held right at a short lane's end can still vanish about 270 ft up when its pass runs out, the text game's line, and the two-wide streets drive as two separate lanes.
+
 ## Later still
 
 - **Named drivers.** A slot can belong to an NPC: `npc-day.js` already makes a person's day a function
@@ -148,9 +158,10 @@ in the sky.
 - `client/shared/sky-traffic.js`: `skySlot(lane, slot, now, hour)` is one car, `skyTrafficNear(lanes, x, y, range, now, hour, cap)` the cars in view, nearest first. The density curve, the cruise speeds and the bands are tables at its top.
 - `content/sky_lanes/`: six lanes (Marrow run, Solenne commute, Threshold shuttle, Basin crossing, the through route and the north-south commute). The Solenne commute goes to Regional, not the Stacked Deck: the two pads are two tiles apart, shorter than a climb.
 - `client/game/js/panels/sky-feed.js`: `withSkyTraffic(list, x, y, hour)` adds the cars to a view's contacts in the shape a contact track's `frame()` gives. The free camera, the truck cab and the boats call it. world-feed.js stays import-free.
-- **Sound is the existing fly-by.** GLASS hands every contact to `seatAudioFrame`, which voices the nearest with the class's `flybyCue` at priority 1, so the cars needed no audio code.
+- **Only hover cars and hover bikes fly the lanes** (2026-12-09): the Merlin, Wraith, Wolverine, Hornet and the Brakk Hedgehog. No aircraft. The bake refuses any other class and `pickClass` skips one.
+- **Sound is the existing fly-by.** GLASS hands every contact to `seatAudioFrame`, which voices the nearest five with the class's own `flybyCue` at priority 1, positioned, so SIREN's panner bends the pitch as each one passes. The Hedgehog has its own: two small fans beating high over a pulsed motor snarl.
 - **The text line** is `skyLine` in `server/engine/commands/describe.js`, beside the birds: a car within two tiles of an outdoor street tile, overhead or on its pad.
-- **The gate** is `scripts/shapes/sky-traffic.mjs` (in the shapes group): the bake is fresh, rush hour averages 3 to 8 cars in view (4.6 as built) and 03:00 under 2 (0.3), a car is the same twice, never jumps, lands only at a pad, and a GLASS frame over Higher Purchase collects geometry for the cars.
+- **The gate** is `scripts/shapes/sky-traffic.mjs` (in the shapes group): the bake is fresh, rush hour averages 6 to 16 cars in view and 03:00 under 4 (doubled 2026-12-09, up to 16 drawn at once), a car is the same twice, never jumps, lands only at a pad, and a GLASS frame over Higher Purchase collects geometry for the cars.
 
 Not yet: the cockpit (its contacts arrive in `flightSimContacts` and are read in several places), a nav-light-only tier for phones and far cars, and a check in the live game in the browser.
 

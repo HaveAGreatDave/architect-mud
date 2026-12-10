@@ -94,7 +94,7 @@ function build() {
     els.big = Object.assign(document.createElement('button'), { id: 'osx-big-btn', type: 'button', textContent: BIGSCREEN_GLYPH, title: 'Full screen (Esc leaves)' });
     els.big.setAttribute('aria-label', 'Full screen');
     fb.before(els.big);
-    bindBigScreenButton(els.big);
+    bindBigScreenButton(els.big, { seat: false });
   }
 
   // In full screen, a corner button takes the chassis away: the view runs edge to edge.

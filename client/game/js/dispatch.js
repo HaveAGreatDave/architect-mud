@@ -68,7 +68,7 @@ import { openCab, closeCab, cabContext, cabGalley, isCabActive } from './panels/
 import { openBoat, closeBoat, boatSetWorld, isBoatActive } from './panels/lazy-views.js';
 import { openPodracer, closePodracer, podracerSetWorld, isPodracerActive, isPodracerDepotActive, openPodracerDepot, closePodracerDepot, closePodracerBay } from './panels/lazy-views.js';
 import { openMarina, closeMarina, marinaSetData, isMarinaActive, openMarinaService, closeMarinaService } from './panels/lazy-views.js';
-import { freelookPlumbing, freelookHere, freelookTickets, openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetFoes, freelookCombatBeat, freelookEngage, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookPiece, freelookInteriors, freelookBoard, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
+import { freelookPlumbing, freelookHere, freelookTickets, openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetWalkers, freelookSeen, freelookPeek, freelookSetFoes, freelookCombatBeat, freelookEngage, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookPiece, freelookInteriors, freelookBoard, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
 import { noteFirework, noteAAState, noteAAFire, noteVenueLit, noteVenueRoof, noteVenuePlay, notePadLift } from './panels/world-feed.js';
 import { airHorn, loadTv } from './panels/lazy-views.js';
 import { openTruckDepot, closeTruckDepot, closeBayService, isTruckDepotActive } from './panels/lazy-views.js';
@@ -102,6 +102,7 @@ import { noteBirdStrikes } from './panels/bird-strikes.js';
 import { onFeedbackOk, onFeedbackErr, rememberClientError } from './feedback-telemetry.js';
 import { primeStage } from './panels/tv-stage.js';
 import { setFestive } from '../../shared/festive.js';
+import { setPhotoCard } from './photo-mode.js';
 
 // The fight HUD on foot (panels/foot-combat.js), loaded the first time an enemy in the street has seen you.
 let _footCombat = null;
@@ -447,6 +448,23 @@ function heard(html, scene = false) {
 // a card table's felt that came in while GLASS was taking its room (poker_update)
 let lastRoomView = null;
 // rooms asked for again as `room world` after the street view couldn't take them (room_view): one try each
+// The loading screen between the login and the first 3-D view: the server's freelook_open, the street view's module
+// and its own veil take a few seconds, and the panes sat empty under the chrome all that time. This veil covers the
+// window from auth_success and goes the moment any view's own veil is up (it carries on from there), the street view
+// is live, or after BOOT_VEIL_MS whatever happened (a room that stays as text).
+const BOOT_VEIL_MS = 15000;
+function bootVeil() {
+  const pre = preVeil('world-boot', { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, { ttl: BOOT_VEIL_MS });
+  if (!pre) return;
+  const t0 = performance.now();
+  const watch = () => {
+    if (!pre.isConnected) return;
+    const other = [...document.querySelectorAll('[id$="-veil"]')].some((v) => v.id !== 'world-boot-veil');
+    if (other || freelookVeiled() || isFreelookActive() || performance.now() - t0 > BOOT_VEIL_MS) { dropPreVeil('world-boot'); return; }
+    setTimeout(watch, 120);
+  };
+  setTimeout(watch, 120);
+}
 const worldAsked = new Set();   // { zone, car } of the last room_view (room_view, freelook-view.js freelookTakeRoom)
 let pokerPending = null, pokerOpening = false;
 // how long after logging in the room's people start compiling, clear of the login's own loading
@@ -648,6 +666,7 @@ const handlers = {
       // ROOM's own module is no longer warmed here (gl-core.md phase 6): rooms are walked in GLASS, and the Stage loads
       // only if one falls through to it (room_view), so a login doesn't make a spare room context nobody uses
       setTimeout(() => { import('./panels/gl/figure-hd.js').then((m) => m.warmFigure()).catch(() => {}); }, FIGURE_WARM_MS);
+      bootVeil();
     }
     // Push this device's Extra Lore preference — the server keeps the per-player
     // flag, but the Settings toggle is local, so re-assert it each login.
@@ -793,7 +812,7 @@ const handlers = {
       const el = appendHtml(msg.message, msg.killed ? 'loot' : 'combat');
       _footCombat?.then((m) => m.footCombatMsg(msg, state.player)).catch(() => {});
       // your swing, for your body on foot: not a stance change, a dodge or a flee wait (those carry noRefresh/progressMs)
-      if (!msg.noRefresh && !msg.progressMs && isFreelookActive()) freelookCombatBeat('swing', { crit: !!msg.crit, killed: !!msg.killed, text: msg.message });
+      if (!msg.noRefresh && !msg.progressMs && isFreelookActive()) freelookCombatBeat('swing', { crit: !!msg.crit, killed: !!msg.killed, text: msg.message, dmg: 'dmg' in msg ? msg.dmg : undefined });
       if (msg.killed && msg.corpseLink) appendHtml(`${msg.corpseLink}`, 'loot');
       // Timed combat lines (a dodge window, the wait for the next flee attempt)
       // carry their own countdown bar, the same way a butchering emote does.
@@ -816,6 +835,9 @@ const handlers = {
     _footCombat?.then((m) => m.footCombatHurt(msg)).catch(() => {});
     if (state.player && msg.player_update) { Object.assign(state.player, msg.player_update); updateVitals(state.player); }
   },
+
+  // the street fight's part picker: the odds of each called shot (plugins/injury aimodds, panels/fight-feel.js)
+  aim_odds: (msg) => { import('./panels/fight-feel.js').then((m) => m.fightFeelOdds(msg)).catch(() => {}); },
 
   combat_miss: (msg) => { appendHtml(msg.message, 'system'); if (isFreelookActive()) freelookCombatBeat('dodge'); _footCombat?.then((m) => m.footCombatSlip()).catch(() => {}); },
 
@@ -906,6 +928,8 @@ const handlers = {
   tv_off:   ()    => { if (isTvOpen()) shutdownTvPanel(); },
   // the city's holiday dressing on or off (plugins/admin/festive.js); GLASS reads it each frame
   festive:  (msg) => setFestive(msg.on),
+  // photo mode's greeting card words, from the region's photo_card content (plugins/admin/festive.js)
+  photo_card: (msg) => setPhotoCard(msg.card),
   tv_overlay: (msg) => {
     for (const v of tvViewsForChannel(msg.channelId)) v.applyOverlay(msg.overlay);
   },
@@ -1707,7 +1731,8 @@ const handlers = {
   room_catalog: (msg) => { if (freelookArrange('catalog', msg)) return; },
   // the arrange mode's Posters menu (plugins/roomstage arrangeSheetStock)
   room_sheet_stock: (msg) => { if (freelookArrange('stock', msg)) return; },
-  room_people: (msg) => { if (msg.club) setClubHouse(!!msg.club.house); if (freelookPeople(msg)) return; },
+  room_people: (msg) => { const own = freelookPeople(msg); if (!own && freelookPeek(msg)) return; if (msg.club) setClubHouse(!!msg.club.house); },   // (a club you see into from outside doesn't put your lights up)
+  room_seen: (msg) => { freelookSeen(msg.zones); },   // the rooms you can see into (plugins/roomstage sightSweep)
   // a move on a chess table in the room (plugins/gametable `room.boards`)
   room_board: (msg) => { if (freelookBoard(msg)) return; },
   // the Pack (room-pack.js), in a room or on the street on foot: what you carry and wear, as plugins/roomstage pack.js sends it
@@ -1989,6 +2014,13 @@ const handlers = {
   },
   // Fishing from an anchored boat: one message type with a phase (docs/proposals/boat-fishing.md §5b).
   boatfish: (msg) => { loadBoatFish().then((m) => m.onBoatFishMessage(msg)).catch((e) => console.error('[boatfish]', e?.message)); },
+  // Scavenging: the overlay's picture, and the dug ground for the 3-D views (plugins/scavenging).
+  scavenge_state: (msg) => {
+    import('./panels/scavenge-panel.js').then((m) => m.onScavengeState(msg)).catch((e) => console.error('[scavenge]', e?.message));
+    window.dispatchEvent(new CustomEvent('scavenge:state', { detail: msg }));
+  },
+  scavenge_here: (msg) => { window.dispatchEvent(new CustomEvent('scavenge:here', { detail: { zoneId: msg.zoneId, can: !!msg.can } })); },
+  scavenge_ground: (msg) => { window.dispatchEvent(new CustomEvent('scavenge:ground', { detail: { zoneId: msg.zoneId, dug: msg.dug } })); },
   architect_head: (msg) => { import('./panels/architect-head.js').then((m) => m.architectHead(msg)).catch((e) => console.error('[architect-head]', e?.message)); },
   pipe_shutter: (msg) => { import('./panels/architect-head.js').then((m) => m.pipeShutter(msg)).catch((e) => console.error('[architect-head]', e?.message)); },
   tv_words: (msg) => { import('./panels/tv-words.js').then((m) => m.tvWords(msg)).catch((e) => console.error('[tv-words]', e?.message)); },
@@ -2102,7 +2134,7 @@ const handlers = {
   // a fight starting on foot: its opening shot (plugins/streetfoes engageIntro, panels/fight-intro.js)
   street_engage: (msg) => { if (isFreelookActive()) freelookEngage(msg); },
   freelook_sky: (msg) => { if (isFreelookActive()) { freelookSetSky(msg.sky); if (msg.actors !== undefined) freelookSetActors(msg.actors); freelookSetHere(msg.here); } },
-  freelook_contacts: (msg) => { if (isFreelookActive()) freelookSetContacts(msg.contacts); },   // what is moving in front of the camera
+  freelook_contacts: (msg) => { if (isFreelookActive()) { freelookSetContacts(msg.contacts); freelookSetWalkers(msg.walkers); } },   // what is moving in front of the camera
   map_peers: (msg) => setAerialPeers(msg.peers),   // you and your party to the metre, for the aerial minimap (plugins/aerialmap)
   helm_sky: (msg) => { if (!isHelmActive()) return; helmSetSky(msg.sky); if (msg.actors !== undefined) helmSetFar({ actors: msg.actors }); },   // live sim weather field, streamed like the flight sim's
   helm_contacts: (msg) => { if (isHelmActive()) helmSetContacts(msg.contacts); },   // planes over the Basin, drawn in the chase view

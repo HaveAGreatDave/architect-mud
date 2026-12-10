@@ -3,8 +3,7 @@
     "mat4": 1
   },
   "client/game/js/panels/gl/actors.js": {
-    "createShader": 1,
-    "minFilter": 4
+    "createShader": 1
   },
   "client/game/js/panels/gl/approach.js": {
     "createShader": 1,

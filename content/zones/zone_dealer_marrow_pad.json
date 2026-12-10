@@ -1,0 +1,66 @@
+{
+  "ambient_events": [
+    "The pad lights breathe a slow pale blue.",
+    "The windsock behind the lift head snaps round and goes slack.",
+    "Somebody down on the corner points up at the car on the pylon."
+  ],
+  "ambient_theme": "urban",
+  "bg_color": "#161a20",
+  "color": "#d6e8ff",
+  "description": "The roof of Higher Purchase: a pale deck with a landing circle in the middle, ringed in lamps, and a glass rail round the edge. The car on the pylon hangs out over the corner past the rail. Cars bought downstairs are parked here. The lift down to the showroom is <b>in</b>.",
+  "exits": {
+    "in": "zone_dealer_marrow_lift"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "Higher Purchase",
+    "floor": "stone",
+    "hangar_ramp": "zone_district_912_908",
+    "is_building": true,
+    "is_interior": true,
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 11,
+      "decor": {
+        "downlights": false,
+        "pad": {
+          "at": [
+            1.5,
+            7.4
+          ],
+          "hex": "#eef0f2",
+          "lamp": "#d6ecff",
+          "line": "#e8c020",
+          "r": 3
+        },
+        "rug": false
+      },
+      "doors": {
+        "in": 0.6
+      },
+      "face": 180,
+      "finish": "fine",
+      "ground": "stone",
+      "h": 3,
+      "open": true,
+      "parapet": 1.1,
+      "slab": 0.54,
+      "studio": false,
+      "tone": {
+        "trim": "#aab2ba",
+        "wall": "#2b2e34"
+      },
+      "w": 12.2,
+      "windowless": true
+    },
+    "world_exit_zone": "zone_district_912_908"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_dealer_marrow_pad",
+  "map_id": "map_int_dealer_marrow",
+  "name": "Higher Purchase Sky Pad",
+  "parent_zone": "zone_district_912_908"
+}

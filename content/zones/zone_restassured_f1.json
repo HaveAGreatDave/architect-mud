@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "The first-floor landing: a strip of runner, a window at the end, and the stairs going on up. A sign on the wall says QUIET AFTER TEN in Dilys's hand, underlined twice.",
   "exits": {
     "down": "zone_restassured_hall",
     "east": "zone_restassured_room_a",
@@ -9,7 +9,7 @@
     "west": "zone_restassured_f1_bath"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_building": true,
     "is_interior": true,
@@ -91,6 +91,6 @@
   "grid_z": 1,
   "id": "zone_restassured_f1",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, First Floor Landing",
+  "name": "Tunstall Buildings, First Floor Landing",
   "parent_zone": "zone_district_900_905"
 }

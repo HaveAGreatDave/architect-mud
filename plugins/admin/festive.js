@@ -6,7 +6,7 @@
 import { on } from '../../server/engine/events.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
-import { getAllLivePlayers } from '../../server/engine/world.js';
+import { getAllLivePlayers, getAllRegions, getLivePlayer, getZone, regionForZone } from '../../server/engine/world.js';
 import { logActivity } from '../../server/models/db.js';
 
 let active = false;
@@ -14,6 +14,16 @@ let active = false;
 getFlag('world', 'festive').then((v) => { active = v === 'true'; }).catch(() => {});
 
 on('player.login', ({ id } = {}) => { if (id && active) sendToPlayer(id, { type: 'festive', on: true }); });
+
+// Photo mode's greeting card (client/game/js/photo-mode.js) takes its words from the region's
+// `photo_card` content: the player's own region, or the first region that has one. Interiors
+// carry no region, hence the fallback. RAM only, once per login.
+on('player.login', ({ id } = {}) => {
+  if (!id) return;
+  const own = regionForZone(getZone(getLivePlayer(id)?.current_zone))?.photo_card;
+  const card = own || getAllRegions().find((r) => r.photo_card)?.photo_card;
+  if (card) sendToPlayer(id, { type: 'photo_card', card });
+});
 
 export function festiveView() { return { active }; }
 

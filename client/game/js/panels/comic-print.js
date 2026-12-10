@@ -348,21 +348,26 @@ export function freezeLayout(w, h, cx, cy, subject = null, dir = null) {
 export function paintFreeze(g, w, h, cx, cy, word, t, o = {}) {
   const k = Math.min(w, h) / 600, short = Math.min(w, h), seed = o.seed ?? 11;
   if (!(cx >= 0 && cx <= w && cy >= 0 && cy <= h)) { cx = w / 2; cy = h / 2; }
+  // `clean` (the street fight, street-comic.js): GLASS already draws the comic look, so the picture is left clear: no dot
+  // screen in the corners, no negative frame, a short flash, a small shake and lighter focus lines. Only the burst and
+  // the word go on top.
+  const clean = !!o.clean;
   // the shake: hard at the hit, gone by COMIC.shake
-  const sh = t < COMIC.shake ? (1 - t / COMIC.shake) * short * COMIC.shakeBy : 0;
+  const sh = t < COMIC.shake ? (1 - t / COMIC.shake) * short * COMIC.shakeBy * (clean ? 0.35 : 1) : 0;
   const jx = sh * Math.sin(t * 97), jy = sh * Math.cos(t * 131);
   g.save();
   g.translate(jx, jy);
   // the held frame, printed, a little over-size so the shake never shows an edge
   if (o.print && o.print.width) {
-    const s = Math.max(w / o.print.width, h / o.print.height) * 1.03;
+    const s = Math.max(w / o.print.width, h / o.print.height) * (clean ? 1.01 : 1.03);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.drawImage(o.print, (w - o.print.width * s) / 2, (h - o.print.height * s) / 2, o.print.width * s, o.print.height * s);
   }
   // the dot screen in the corners, over the picture
   g.save();
   g.globalAlpha = 0.5 * ease(t / 0.2);
   const F = freezeLayout(w, h, cx, cy, o.subject, o.dir), [fx, fy] = F.fc;
-  const R = Math.hypot(Math.max(fx, w - fx), Math.max(fy, h - fy)), step = Math.max(7, 11 * k);
+  const R = Math.hypot(Math.max(fx, w - fx), Math.max(fy, h - fy)), step = clean ? Infinity : Math.max(7, 11 * k);   // clean: no screen
   g.fillStyle = INK;
   for (let y = step / 2, row = 0; y < h; y += step, row++) {
     for (let x = step / 2 + (row % 2) * step / 2; x < w; x += step) {
@@ -371,14 +376,16 @@ export function paintFreeze(g, w, h, cx, cy, word, t, o = {}) {
     }
   }
   g.restore();
+  if (clean) { g.save(); g.globalAlpha = 0.3; }
   focusLines(g, w, h, fx, fy, F.clear, ease(t / 0.15), seed);
+  if (clean) g.restore();
   if (o.dir) streaks(g, cx, cy, o.dir, short * 0.42, k, seed + 5);
   // the balloon, beside the ball on the far side from the player
   paintBurst(g, F.burst.x, F.burst.y, F.burst.R, pop(t / COMIC.pop), seed + 9, o.inks);
   g.restore();
   // the flash, then the negative
-  if (t < COMIC.flash) { g.fillStyle = `rgba(255,255,255,${0.9 * (1 - t / COMIC.flash)})`; g.fillRect(0, 0, w, h); }
-  else if (t < COMIC.flash + COMIC.negative) {
+  if (t < COMIC.flash) { g.fillStyle = `rgba(255,255,255,${(clean ? 0.5 : 0.9) * (1 - t / COMIC.flash)})`; g.fillRect(0, 0, w, h); }
+  else if (!clean && t < COMIC.flash + COMIC.negative) {
     g.save(); g.globalCompositeOperation = 'difference'; g.fillStyle = WHITE; g.fillRect(0, 0, w, h); g.restore();
   }
   // the word, in the corner clearest of the player and the burst, landing as the burst does
@@ -475,6 +482,7 @@ export function paintPage(g, w, h, shots, word, words, t, o = {}) {
     if (img && img.width) {
       // the shot to cover the panel, cropped from its middle
       sc = Math.max(P.w / img.width, P.h / img.height); ox = -img.width * sc / 2; oy = -img.height * sc / 2;
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       g.drawImage(img, ox, oy, img.width * sc, img.height * sc);
     } else { g.fillStyle = '#2a2622'; g.fillRect(-P.w / 2, -P.h / 2, P.w, P.h); }
     // the moment's panel: its burst on the ball, under the frame
@@ -626,6 +634,7 @@ export function paintStory(g, w, h, frames, word, words, t, o = {}) {
     let sc = 1, ox = 0, oy = 0;
     if (img && img.width) {
       sc = Math.max(P.w / img.width, P.h / img.height); ox = -img.width * sc / 2; oy = -img.height * sc / 2;
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       g.drawImage(img, ox, oy, img.width * sc, img.height * sc);
     } else { g.fillStyle = '#2a2622'; g.fillRect(-P.w / 2, -P.h / 2, P.w, P.h); }
     // the action: its burst on the moment, under the frame; the narration's edge; the word's corner

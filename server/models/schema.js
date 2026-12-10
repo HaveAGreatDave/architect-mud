@@ -190,6 +190,9 @@ export const SCHEMA_SQL = `
   -- east: <last column that carries any> }.
   -- NULL is a region with no holograms (holoAdsFor in plugins/flight/state.js).
   ALTER TABLE regions ADD COLUMN IF NOT EXISTS holo_ads JSONB;
+  -- The words on photo mode's greeting card (client/game/js/photo-mode.js): { greeting, from }.
+  -- A player is sent their region's card at login, or the first region that has one. NULL: no card.
+  ALTER TABLE regions ADD COLUMN IF NOT EXISTS photo_card JSONB;
 
   -- EVERYTHING THE BUILD RESOLVED, one row per zone. TRUNCATEd and rebuilt by the
   -- derive pass of content:import (docs/proposals/map-pipeline-spec.md §2.1) —
@@ -1285,6 +1288,7 @@ export const SCHEMA_SQL = `
   ALTER TABLE world_clock ADD COLUMN IF NOT EXISTS weather_override_backup JSONB;
   ALTER TABLE world_clock ADD COLUMN IF NOT EXISTS lightning_kills JSONB NOT NULL DEFAULT '[]';
   ALTER TABLE world_clock ADD COLUMN IF NOT EXISTS time_scale REAL NOT NULL DEFAULT 1;
+  ALTER TABLE world_clock ADD COLUMN IF NOT EXISTS ground JSONB;
 
   CREATE TABLE IF NOT EXISTS climate_profiles (
     id TEXT PRIMARY KEY,

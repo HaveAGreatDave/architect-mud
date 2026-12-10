@@ -276,6 +276,7 @@ function severityForForecast0(weatherType, tempC, windKph) {
 const field = {
   systems: [],        // moving cells (below)
   baseCloud: 0,       // ambient cloudiness floor from weatherType
+  basePrecip: 0,      // map-wide snow rate (blizzard only)
   date: null,         // the game date the field was seeded for (drives hero-event scheduling)
   precipType: 'rain', // what the day's precip cells drop (rain/snow) — read by the rainbow gate
   baseSeverity: 0,    // day-level extreme-weather severity floor from forecast[0]
@@ -943,7 +944,10 @@ const CELL_R_MIN = 20, CELL_R_RANGE = 17;   // tiles — restores the pre-expans
 // what the counts always meant, so they scale with the area they are scattered over. Cells landing
 // on the void between regions are not waste — they drift, and weather arriving from off the edge of
 // the land is the point.
-const CELL_REF_AREA = 92 * 51;              // the map the counts were tuned on (Coldwater alone)
+const CELL_REF_AREA = 92 * 51;
+// The blizzard's map-wide snow rate. Each tile reads 80-120% of it, re-rolled every ten
+// minutes, and about one tile in twenty gets a lull with nothing falling.
+const BLIZZARD_FLOOR = 0.6;              // the map the counts were tuned on (Coldwater alone)
 
 // Build the day's systems from forecast[0]. count/intensity scale with weather
 // type + precipChance; positions/velocities are seeded so the layout and the
@@ -988,8 +992,11 @@ function systemsForForecast(weatherType, precipChance, tempC, windKph, bounds, r
   // so forcing Max Storm made most of the world LESS cloudy — the opposite of what the button
   // is for. A precipitating sky is overcast by definition; a storm is more so. The cells still
   // decide where it thickens on top of this, and severity still comes from them alone.
-  let baseCloud = 0, cloudCells = 0, precipCells = 0, stormCells = 0;
-  if (weatherType === 'clear')                  { cloudCells = rand() < 0.5 ? 1 : 0; }
+  let baseCloud = 0, basePrecip = 0, cloudCells = 0, precipCells = 0, stormCells = 0;
+  // A blizzard is the one day with a map-wide fall: snow on nearly every tile at a steady
+  // BLIZZARD_FLOOR, with extra cells thickening it where they pass. Rain keeps no floor.
+  if (weatherType === 'blizzard')               { baseCloud = 0.9; basePrecip = BLIZZARD_FLOOR; cloudCells = 2; precipCells = 3; }
+  else if (weatherType === 'clear')                  { cloudCells = rand() < 0.5 ? 1 : 0; }
   else if (weatherType === 'fog' || weatherType === 'haze') { baseCloud = 0.3; cloudCells = 1; }
   else if (weatherType === 'cloudy')            { baseCloud = 0.4; cloudCells = 2 + Math.floor(rand() * 2); }
   else if (weatherType === 'overcast')          { baseCloud = 0.7; cloudCells = 2 + Math.floor(rand() * 3); }
@@ -1004,7 +1011,7 @@ function systemsForForecast(weatherType, precipChance, tempC, windKph, bounds, r
   // The day's prevailing wind — the one that drifts every cell — so the same wind can drive the
   // flight sim's HUD wind arrow + turbulence, not a separate per-hour formula. Angle is in grid
   // (x,y) space (baseVx/baseVy); windKph is the forecast speed the drift already scales with.
-  return { systems, baseCloud, wind: { angle: windAngle, kph: windKph } };
+  return { systems, baseCloud, basePrecip, wind: { angle: windAngle, kph: windKph } };
 }
 
 function seedField(date, forecast0, bounds) {
@@ -1013,10 +1020,11 @@ function seedField(date, forecast0, bounds) {
   const tempC        = forecast0?.tempC ?? 12;
   const precipChance = forecast0?.precipChance ?? 0.05;
   const windKph      = forecast0?.windKph ?? null;
-  const { systems, baseCloud, wind } = systemsForForecast(weatherType, precipChance, tempC, windKph, bounds, rand);
+  const { systems, baseCloud, basePrecip, wind } = systemsForForecast(weatherType, precipChance, tempC, windKph, bounds, rand);
   field.date         = toDateString(date);   // the day whose hero event is due
   field.systems      = systems;
   field.baseCloud    = baseCloud;
+  field.basePrecip   = basePrecip || 0;
   field.baseSeverity = severityForForecast0(weatherType, tempC, windKph);
   field.precipType   = precipTypeForFieldTemp(tempC);   // what the day's cells are dropping — a rainbow needs it to be rain
   field.bounds       = bounds;
@@ -1086,6 +1094,12 @@ function sampleWeatherAt(gx, gy) {
     // it drifts. Applied after dryness so a region that is both drier and acidic
     // rains less often, and burns when it does.
     if (bias.acid && precipRate > 0 && wetCell && wetCell.seed < bias.acid) precipType = 'acid';
+  }
+  if (field.basePrecip > 0) {
+    const n = Math.sin(gx * 12.9898 + gy * 78.233 + Math.floor(Date.now() / 600000) * 3.17) * 43758.5453;
+    const r = n - Math.floor(n);
+    const floor = r < 0.05 ? 0 : field.basePrecip * (0.8 + 0.4 * r);
+    if (floor > precipRate) { precipRate = floor; precipType = 'snow'; }
   }
   precipRate *= eventPrecipScale();
   // Local severity: the day-level floor (lifted by any named event), intensified

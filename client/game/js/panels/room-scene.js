@@ -8,7 +8,7 @@
 // over the bodies it was going to draw, draws you from `you` and holds your walking. Escape skips it.
 
 import { loadCss } from '../../../shared/dom.js';
-import { sceneMarks, sceneTimeline, sceneLength, scenePoses, sceneShot } from '../../../shared/room-scene.js';
+import { sceneMarks, sceneTimeline, sceneLength, scenePoses, sceneShot, sayMood } from '../../../shared/room-scene.js';
 import { roomYaw } from '../../../shared/room-layout.js';
 import { actClip, clipOnce, clipDur } from './gl/room-people.js';
 import { sayAloud } from './npc-bubbles.js';
@@ -98,7 +98,7 @@ function enterBeat(S, i) {
   S.who.textContent = who.name ? `${who.name}` : '';
   S.line.textContent = it.text;
   S.el.classList.add('said');
-  const res = who.name && !who.you ? sayAloud(who.name, it.text, who.sex || null) : null;
+  const mood = sayMood(it.beat), res = who.name && !who.you ? sayAloud(who.name, it.text, who.sex || null, mood ? { m: mood, i: 0.9 } : null) : null;
   const need = res ? (res.delay || 0) + (res.duration || 0) + 0.35 : 0;
   if (need > it.dur) {
     const more = need - it.dur;
@@ -151,7 +151,9 @@ function bodyPatch(L, p, poses) {
       out.phase = once ? Math.min(0.999, p.actAt / once) : (p.actAt / clipDur(clip)) % 1;
     }
   }
-  if (p.mood) out.mood = { m: p.mood, i: 1 };
+  if (p.mood) out.mood = { m: p.mood, i: p.moodI ?? 1 };
+  // (a body in a scene: what it sets down stays put till the scene's over, gl/room-people.js crateInRoom)
+  out.scene = true;
   const q = p.look && poses[p.look];
   if (q) { out.watch = L.world(q.at[0], q.at[1], q.pose === 'sit' ? SIT_EYE_M : EYE_M); out.watchHold = true; }
   return out;

@@ -172,9 +172,10 @@ const VENDOR_CLOSE_WHINE = [
 // ⚠ The day keys and block arithmetic are shared with the dev panel (client/shared/work-schedule.js).
 const DAY_KEYS = WS_DAY_KEYS;
 
-// Zones an NPC advances toward its workplace per wander tick while commuting.
-// >1 keeps far-flung workers from spending most of the morning in transit.
-const COMMUTE_STEPS_PER_TICK = 4;
+// Zones an NPC advances toward its workplace per wander tick while commuting. One a tick is a
+// walking pace (a tile in 15 s is about 1.2 m/s); four had people racing through buildings and up
+// stairs. A long commute is paid for by leaving earlier (commuteLeadMinutes), never by hurrying.
+const COMMUTE_STEPS_PER_TICK = 1;
 
 // npcWanderTick's cadence (gameLoop.js), needed to turn a path length into game-minutes. Change both together.
 const NPC_TICK_SECONDS = 15;
@@ -182,6 +183,28 @@ const NPC_TICK_SECONDS = 15;
 // state.timeScale game-minutes per real minute, so the conversion to the
 // game-minutes the schedule is written in happens at the call site.
 export const COMMUTE_TILES_PER_REAL_MIN = COMMUTE_STEPS_PER_TICK * (60 / NPC_TICK_SECONDS);
+
+// Game minutes to set off before a shift from where the NPC stands: the walk at commuting pace plus
+// half again, at least 5. Only asked inside LEAD_LOOK_MIN of a shift, so the path search stays rare.
+const LEAD_LOOK_MIN = 240;
+function commuteLeadMinutes(entity, toRaw) {
+  const to = resolveLanding(toRaw);
+  const here = entityZone(entity);
+  if (!to || here === to) return 0;
+  const path = findPath(here, to, entity);
+  if (!path || path.length < 2) return 0;
+  const walk = ((path.length - 1) / COMMUTE_TILES_PER_REAL_MIN) * (getEnvironmentState().timeScale || 1);
+  return Math.ceil(walk + Math.max(5, walk * 0.5));
+}
+// Is a shift `gapMin` game minutes off close enough to set off now? Once set off, stays set off
+// until the shift starts, so an early arrival doesn't turn round and walk home.
+function setOffEarly(entity, ai, gapMin, workZone) {
+  if (gapMin == null || gapMin <= 0 || gapMin > LEAD_LOOK_MIN || !workZone) { if (ai) ai.setOff = false; return false; }
+  if (ai?.setOff) return true;
+  if (gapMin > commuteLeadMinutes(entity, workZone)) return false;
+  if (ai) ai.setOff = true;
+  return true;
+}
 
 // Game minutes a late NPC still bothers turning up. Only for arrive_by params with no schedule behind them.
 const LATE_CATCHUP_GRACE_MINUTES = 240;
@@ -395,7 +418,7 @@ function getNextShiftWakeMs(entity) {
   const env = getEnvironmentState();
   const nowMinutes = env.minutes;             // game minute-of-day, 0..1439
   const todayIdx = env.dayOfWeek % 7;         // ISO 1=Mon…7=Sun → 0=Sun…6=Sat (DAY_KEYS)
-  const WAKE_LEAD_MIN = 60;                    // wake one game-hour before the shift
+  const WAKE_LEAD_MIN = 120;                   // wake two game-hours before the shift: time to walk in at a stroll
   // Mirrors STAFF_CALL_LEAD_REAL_MIN in plugins/broadcast plus a few minutes (the engine must not import a plugin).
   const STUDIO_CALL_LEAD_REAL_MIN = 15;
   const MIN_GAP_MIN = 2;                       // ignore shifts essentially upon us
@@ -1645,7 +1668,8 @@ async function execAction(node, entity, ctx) {
     case 'CHECK_WORK': {
       const studioZone = entity.studio_zone_id || getNpcStudioZone(entity.id);
       if (!studioZone) return 'haveLife';
-      return isNpcScheduledNow(entity.id) ? 'goToWork' : 'haveLife';
+      if (isNpcScheduledNow(entity.id)) { if (ai) ai.setOff = false; return 'goToWork'; }
+      return setOffEarly(entity, ai, npcNextShiftInMins(entity.id), studioZone) ? 'goToWork' : 'haveLife';
     }
 
     // BROADCAST_SAY is registered by the broadcast plugin via registerAIAction.
@@ -1777,6 +1801,9 @@ async function execAction(node, entity, ctx) {
       // the plugin's pure read of the world, so once it stops saying so the ordinary roll comes back.
       const homeward = !!entity.home_zone && gatherHookSync('npc.homeward', { npc: entity, zoneId }).length > 0;
       if (homeward && ai._lifeActivity !== 'home') ai._lifeActivity = null;
+      // A plugin can keep somebody where they are for now (`npc.lingering`, sync: a patron on a stool with
+      // a drink in front of them, plugins/patrons). Nothing is rolled while it says so.
+      if (!homeward && gatherHookSync('npc.lingering', { npc: entity, zoneId }).length) break;
       // Roll a random activity if none is set or we've arrived at the destination
       if (!ai._lifeActivity || (!ai.patrolPath.length && zoneId === ai.patrolTarget)) {
         ai._lifeActivity = homeward || Math.random() < 0.5 ? 'home' : 'patrol';
@@ -1789,6 +1816,10 @@ async function execAction(node, entity, ctx) {
       } else {
         // patrol: pick a destination zone.
         // Unemployed NPCs with a haunt_zone (or haunt_zones array) prefer their hang-out spot 70% of the time.
+        // A night out (`npc.outing`, sync): a plugin may name a venue, a bar or a lounge, to go and sit in.
+        const outing = !ai.patrolTarget && !homeward
+          ? gatherHookSync('npc.outing', { npc: entity, zoneId, anchorOf: worldAnchorOf })[0] : null;
+        if (outing?.zone && outing.zone !== zoneId) ai.patrolTarget = outing.zone;
         if (!ai.patrolTarget) {
           const hauntZone = entity.npc_type === 'unemployed'
             ? (Array.isArray(entity.flags?.haunt_zones) && entity.flags.haunt_zones.length
@@ -1871,7 +1902,13 @@ async function execAction(node, entity, ctx) {
       if (working) {
         if (!entity.work_zone_id) return 'haveLife';
         ai.vendor_was_working = true;
+        ai.setOff = false;
         return 'goToWork';
+      }
+      // A shift coming up: leave in time to stroll there.
+      if (!ai.vendor_was_working && entity.work_zone_id) {
+        const h = hoursUntilOpen(entity);
+        if (setOffEarly(entity, ai, h == null ? null : h * 60, entity.work_zone_id)) return 'goToWork';
       }
 
       // Shift just ended

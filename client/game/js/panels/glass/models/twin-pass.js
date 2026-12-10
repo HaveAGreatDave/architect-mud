@@ -350,9 +350,10 @@ export const TWIN_PASS_ARMS = {
         const z1 = h * 0.418 + zs, z0 = h * 0.36 + zs;
         tcFlat(ctx, cam, W3, [[fh * (u - 0.12), ys, z1], [fh * (u + 0.12), ys, z1], [fh * (u + 0.07), ys, z0], [fh * (u - 0.07), ys, z0]], [0, 1, 0], RUN, 'plain', alpha, dn);
       }
-      const [stx, sty] = F(0, yF + fh * 0.045);
-      draw3DBoxAt(ctx, cam, stx, sty, fh * 0.22, 0, h * 0.012, 'ty_otoole_stone', seed + 60, night, alpha, true, yaw, fh * 0.045);
-      tcFlat(ctx, cam, W3, [[-fh * 0.1, yF + fh * 0.015, h * 0.0122], [fh * 0.1, yF + fh * 0.015, h * 0.0122], [fh * 0.1, yF + fh * 0.075, h * 0.0122], [-fh * 0.1, yF + fh * 0.075, h * 0.0122]], [0, 0, 1], [224, 214, 188], 'stone', alpha, dn); }
+      // the threshold: a stone slab laid flush in the pavement, worn paler in the middle. Flat, not a box, so
+      // nothing stands proud of the door and you walk straight up to it.
+      tcFlat(ctx, cam, W3, [[-fh * 0.22, yF + 0.001, 0.003], [fh * 0.22, yF + 0.001, 0.003], [fh * 0.22, yF + fh * 0.10, 0.003], [-fh * 0.22, yF + fh * 0.10, 0.003]], [0, 0, 1], STONE, 'stone', alpha, dn);
+      tcFlat(ctx, cam, W3, [[-fh * 0.1, yF + fh * 0.015, 0.0035], [fh * 0.1, yF + fh * 0.015, 0.0035], [fh * 0.1, yF + fh * 0.075, 0.0035], [-fh * 0.1, yF + fh * 0.075, 0.0035]], [0, 0, 1], [224, 214, 188], 'stone', alpha, dn); }
     // 2) THE PARAPET, stepped three times up to the middle, brick with a stone coping on each step.
     const steps = [[0.90, top + h * 0.04], [0.60, top + h * 0.09], [0.30, top + h * 0.24]];
     for (const [i, [w, z1]] of steps.entries()) {
@@ -460,10 +461,10 @@ export const TWIN_PASS_ARMS = {
       const x0 = fh * (u - 0.13), x1 = fh * (u + 0.13), z0 = h * 0.44 + zs, z1 = h * 0.58 + zs, yg = yf + 0.001;
       tcFlat(ctx, cam, W3, [[x0 - fh * 0.015, yf, z1 + h * 0.01], [x1 + fh * 0.015, yf, z1 + h * 0.01], [x1 + fh * 0.015, yf, z0 - h * 0.012], [x0 - fh * 0.015, yf, z0 - h * 0.012]], [0, 1, 0], STONE, 'stone', alpha, dn);
       const on = frac(seed * 0.37 + i * 0.29 + row * 0.53) < 0.6 ? dn : dn * 0.15;
-      tcGlow(ctx, cam, W3, [[x0, yg, z1], [x1, yg, z1], [x1, yg, z0], [x0, yg, z0]], [0, 1, 0], [56, 66, 74], [236, 190, 128], on, alpha);
+      tcGlow(ctx, cam, W3, [[x0, yg, z1], [x1, yg, z1], [x1, yg, z0], [x0, yg, z0]], [0, 1, 0], [160, 124, 88], [236, 190, 128], on, alpha);   // the flat's light brown walls through the glass
       // the sky in the glass: a pale diagonal sheen across the upper sash, gone after dark
       { const k = Math.max(0, 1 - dn / 0.6);   // drawn by night too, gone to the dark glass, so day and night pair by index
-        tcGlow(ctx, cam, W3, [[x0 + fh * 0.03, yg + 0.0005, z1], [x0 + fh * 0.11, yg + 0.0005, z1], [x0 + fh * 0.04, yg + 0.0005, z0 + (z1 - z0) * 0.45], [x0, yg + 0.0005, z0 + (z1 - z0) * 0.45]], [0, 1, 0], [110 + 40 * k, 128 + 40 * k, 142 + 40 * k], [56, 66, 74], dn, alpha); }
+        tcGlow(ctx, cam, W3, [[x0 + fh * 0.03, yg + 0.0005, z1], [x0 + fh * 0.11, yg + 0.0005, z1], [x0 + fh * 0.04, yg + 0.0005, z0 + (z1 - z0) * 0.45], [x0, yg + 0.0005, z0 + (z1 - z0) * 0.45]], [0, 1, 0], [180 + 30 * k, 152 + 30 * k, 118 + 30 * k], [160, 124, 88], dn, alpha); }
       // curtains, gathered to each side and tied back, one colour per room
       const cc = CURTAIN[(i + row + Math.floor(seed)) % 3];
       for (const sd of [-1, 1]) {
@@ -506,7 +507,7 @@ export const TWIN_PASS_ARMS = {
       const yb = yF + fh * 0.10, ym = (yF + yb) / 2, xm = (x0 + x1) / 2;
       const box = (u, v, hw, za, zb, p, hd, sd = 0, turn = 0) => { const [bx, by] = F(u, v); draw3DBoxAt(ctx, cam, bx, by, hw, za, zb, p, seed + 50 + sd, night, alpha, true, yaw + turn, hd); };
       // the back of the bay: the shop seen through it, warm after dark, with the trade in gilt
-      tcGlow(ctx, cam, W3, [[x0, yf + 0.001, zt], [x1, yf + 0.001, zt], [x1, yf + 0.001, z0], [x0, yf + 0.001, z0]], [0, 1, 0], [74, 58, 42], WARM_N, 0.2 + 0.8 * dn, alpha);
+      tcGlow(ctx, cam, W3, [[x0, yf + 0.001, zt], [x1, yf + 0.001, zt], [x1, yf + 0.001, z0], [x0, yf + 0.001, z0]], [0, 1, 0], [134, 48, 40], WARM_N, 0.2 + 0.8 * dn, alpha);   // the shop's red walls through the glass
       if (frontVis) {
         const yy = yf + 0.003 + FACE_EPS, za = zt - h * 0.012, zb = zt - h * 0.042, xa = x0 + fh * 0.03, xb = x1 - fh * 0.03;
         const tex = bakeSignText(wi ? 'LAMPS & CELLS' : 'BOOTS & COATS', '#e8c46a', 0, false, true, true, { font: 'deco' });
@@ -565,7 +566,7 @@ export const TWIN_PASS_ARMS = {
       markDoorway(F, 0, y, x1, 0, zt, y + 0.002);   // the street door fills this leaf, not a doorway of its own
       tcFlat(ctx, cam, W3, [[x0 - fh * 0.04, y, zt + h * 0.065], [x1 + fh * 0.04, y, zt + h * 0.065], [x1 + fh * 0.04, y, 0.002], [x0 - fh * 0.04, y, 0.002]], [0, 1, 0], STONE, 'stone', alpha, dn);
       tcFlat(ctx, cam, W3, [[x0, y + 0.001, zt], [x1, y + 0.001, zt], [x1, y + 0.001, 0.002], [x0, y + 0.001, 0.002]], [0, 1, 0], [98, 66, 40], 'timber', alpha, dn);
-      tcGlow(ctx, cam, W3, [[x0 + fh * 0.05, y + 0.002, zt - h * 0.02], [x1 - fh * 0.05, y + 0.002, zt - h * 0.02], [x1 - fh * 0.05, y + 0.002, h * 0.13], [x0 + fh * 0.05, y + 0.002, h * 0.13]], [0, 1, 0], WARM_D, WARM_N, 0.3 + 0.7 * dn, alpha);
+      tcGlow(ctx, cam, W3, [[x0 + fh * 0.05, y + 0.002, zt - h * 0.02], [x1 - fh * 0.05, y + 0.002, zt - h * 0.02], [x1 - fh * 0.05, y + 0.002, h * 0.13], [x0 + fh * 0.05, y + 0.002, h * 0.13]], [0, 1, 0], [134, 48, 40], WARM_N, 0.3 + 0.7 * dn, alpha);
       const cx = 0, cz = zt + h * 0.004, R = fh * 0.15, rays = 7;   // a quad per ray: a lone triangle is dropped by the flat path
       for (let i = 0; i < rays; i++) {   // the fan, lit from inside, in seven glazed rays
         const a0 = Math.PI * i / rays, a1 = Math.PI * (i + 1) / rays;
@@ -573,8 +574,6 @@ export const TWIN_PASS_ARMS = {
         if (near) emitWire(ctx, cam, W3(cx, y + 0.002, cz), W3(cx + Math.cos(a0) * R, y + 0.002, cz + Math.sin(a0) * R * (h / fh) * 0.35), 1, 'rgba(150,120,64,0.95)', alpha, { pull: 0.01 });
       }
       const [gx, gy] = F(0, y + fh * 0.06); glowPool(ctx, cam, gx, gy, zt * 0.6, '255,206,140', 10, alpha * (0.15 + 0.35 * dn), { air: true }); }
-    // 9) A STONE STEP the width of the door, worn in the middle.
-    { const [sx0, sy0] = F(0, yF + fh * 0.06); draw3DBoxAt(ctx, cam, sx0, sy0, fh * 0.22, 0, h * 0.012, 'ty_otoole_stone', seed + 12, night, alpha, true, yaw, fh * 0.05); }
     // 10) THE AWNINGS: green and cream striped canvas over both plate windows, rolled out, with a
     //     scalloped valance. What makes the front look open from across the street.
     for (const [a0, b0] of [[-0.82, -0.34], [0.34, 0.82]]) {

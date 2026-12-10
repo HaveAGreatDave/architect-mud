@@ -1,23 +1,20 @@
 {
   "ambient_events": [
-    "The car hums sideways for a moment, then up."
+    "The car hums up the shaft and settles."
   ],
   "ambient_theme": "indoors",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "A glass lift car with a brushed steel floor and two buttons: G for the showroom and R for the roof pad of Marrow Street Parking next door, where the cars wait. Step <b>out</b> when the doors open.",
+  "description": "A glass lift car with a brushed steel floor and two buttons: G for the showroom and R for the Sky Pad on the roof, where the cars wait. Step <b>out</b> when the doors open.",
   "exits": {
     "out": "zone_dealer_marrow_showroom",
     "up": [
-      "zone_sdeck_pad"
+      "zone_dealer_marrow_pad"
     ]
   },
   "flags": {
     "building_name": "Higher Purchase",
-    "is_interior": true,
-    "floor": "metal",
     "elevator": true,
-    "hide_exits": true,
     "elevator_floors": [
       {
         "label": "Ground floor: Showroom",
@@ -25,20 +22,23 @@
         "zone": "zone_dealer_marrow_showroom"
       },
       {
-        "label": "Marrow Street Parking, roof pad",
-        "n": 6,
-        "zone": "zone_sdeck_pad"
+        "label": "Roof: Sky Pad",
+        "n": 2,
+        "zone": "zone_dealer_marrow_pad"
       }
     ],
+    "floor": "metal",
+    "hide_exits": true,
+    "is_interior": true,
     "room": {
       "balcony": false,
       "car": {
-        "panel": "#1a1d22",
+        "glow": "#a8dcff",
         "metal": "#aab2ba",
         "metal_dark": "#2b2e34",
-        "trim": "#d6e8ff",
         "mirror": "#2a2e34",
-        "glow": "#a8dcff"
+        "panel": "#1a1d22",
+        "trim": "#d6e8ff"
       },
       "d": 2.2,
       "face": 180,

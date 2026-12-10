@@ -42,6 +42,9 @@ export const NAMED_MODELS = {
   halcyontowers:                  { type: 'luxtower',  pal: 'ty_halcyon',  neon: '#39f0ff' },
   embassyhotelbar:                { type: 'embassy',   pal: 'ty_embassy',  neon: '#ff4a9a' },
   chromecourt:                    { type: 'chrome',    pal: 'ty_chrome' },
+  // Cheap flats on Lever Lane (was Rest Assured), drawn in metres off client/shared/tunstall-plan.js so its
+  // windows are its rooms' panes; the kit's windows and sign weren't (glass/models/yards.js `tunstall`).
+  tunstallbuildings:              { type: 'tunstall',  pal: 'ty_oc_brick', noKit: true },
   themeridianlobby:               { type: 'meridian',  pal: 'ty_meridian', penthouse: true },
   precinct9:                      { type: 'police',    pal: 'ty_police' },
   // ⚠ THE MAIN TO SECOND HELPINGS IS DRAWN BY THIS BUILDING'S ARM, with its plan in tiles rather

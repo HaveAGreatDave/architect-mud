@@ -79,7 +79,7 @@ function stand(n, lod, night) {
     const a = i / n * Math.PI * 2 + 0.3, r = n === 1 ? 0 : 0.38 + (i % 2) * 0.12;
     const L = LEAF[i % LEAF.length];
     out.push({ tree: 1, x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0, s: (0.92 + (i * 0.37 % 1) * 0.24) / TILE_M, h: i * 2.1, ph: (i * 0.618) % 1,
-      v: i % TREE_VARIANTS, leaf: L.map((c) => c / 255), dim: 1 - 0.58 * night, a: 1, lod, d: 0 });
+      v: i % TREE_VARIANTS, wil: q.has('willow') ? 1 : 0, leaf: (q.has('willow') ? [104, 140, 66] : L).map((c) => c / 255), dim: 1 - 0.58 * night, a: 1, lod, d: 0 });
   }
   return out;
 }

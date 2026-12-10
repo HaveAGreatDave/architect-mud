@@ -1,0 +1,20 @@
+{
+  "description": "A small kitchen table with a folded beer mat under one leg.",
+  "flags": {
+    "aliases": [
+      "table",
+      "kitchen table"
+    ],
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "table",
+      "form": "dining"
+    }
+  },
+  "id": "furn_restassured_u0_n_table",
+  "name": "the kitchen table",
+  "object_type": "furniture",
+  "zone_id": "zone_restassured_u0_n"
+}

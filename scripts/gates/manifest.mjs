@@ -67,6 +67,7 @@ export const GROUPS = [
       'scripts/client/automation-smoke.mjs',
       'scripts/client/bootscreen-smoke.mjs',
       'scripts/client/freelook-smoke.mjs',
+      'scripts/client/foot-worker-smoke.mjs',   // the street on foot's worker: what the host posts, when the page takes it back
       'scripts/client/helm-smoke.mjs',   // the helm seat mounts, paints the chase pose, steers and comes down
       'scripts/client/bigscreen-smoke.mjs',
       'scripts/client/seatkeys-smoke.mjs',
@@ -167,15 +168,18 @@ export const GROUPS = [
       'scripts/shapes/room-stand.mjs',   // a depot's stand: each kind called up comes out into its box, blocks the walker and offers its key beside it
       'scripts/shapes/bake-depot-shed.mjs --check',   // the truck shed ROOM draws (client/shared/depot-shed.js) is GLASS's shed as it is now
       'scripts/shapes/chem-stage-smoke.mjs', // the Chem Stage: every stage scores a good hand well and a bad one badly; heap, slosh and each stage's pieces build
-      'scripts/shapes/actor-head.mjs',
+      { run: 'scripts/shapes/actor-head.mjs', budget: 90, why: 'The head at every level, and since 2026-12-09 every crowd sculpt morph checked against its sculpted head at each held weight: 69 s of CPU alone locally. Make it cheaper by building each sculpted head once per level and reusing it across the weights' },
       'scripts/shapes/fan-vat.mjs',  // the stands' fans: both levels baked sound, on the ground, the face on the head, the mouth opening, no claws
       { run: 'scripts/shapes/figure.mjs', budget: 90, why: 'The close-up figure: every cut and hair style sound, the crowd\'s coat its coat. 57 s wall locally and 60.9 s of CPU alone on CI (2026-11-25), over by a hair since the figure gained cuts and hair styles. Make it cheaper by building each body once and sharing it across the hair and cut checks' },
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
+      'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
+      'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN
       'scripts/shapes/actor-feet.mjs', // every standing clip, dancers too: a foot on the floor doesn't slide, and none hovers unless it's meant to
       'scripts/shapes/actor-moments.mjs', // every moment a person's day asks for is a clip, the day is pure, and nobody is stuck in one humour
       'scripts/shapes/pole-fit.mjs',   // a dancer at her pole: no part of her through it, pressed to it where the clip means, her hands round it
       'scripts/cats/cat-smoke.mjs',  // the cat kit: every Cattery cat carved in every pose, on the floor, skinned without tearing
       'scripts/shapes/actor-faces.mjs',   // without --write it only reads files
+      'scripts/shapes/face-art.mjs',      // the drawn faces' masks are the drawing's, each fitted to the head's eyes and mouth
       'scripts/shapes/cloth.mjs',
       'scripts/shapes/slumpaint.mjs',
       'scripts/shapes/tagspace.mjs',
@@ -232,6 +236,7 @@ export const GROUPS = [
       'scripts/gl/core-lint.mjs',        // no new copy of what gl/core holds (ACES, matrices, shader compile), ratcheted per file
       'scripts/gl/shader-size.mjs',      // no big shader program grows past its budget after its includes are spliced in
       'scripts/gl/detail-smoke.mjs',     // the material detail's layers tile and keep their mean; every GLASS family has a row
+      'scripts/gl/occ-turn.mjs',         // an occlusion answer held through a turn hides nothing past its own screen edge
       'scripts/shapes/gllampshadow.mjs', // which lamps get a shadow map, and where each looks
       'scripts/shapes/anchored.mjs',
       'scripts/shapes/buried.mjs',       // no window, balcony or fire escape left inside the building's own mass
@@ -256,6 +261,7 @@ export const GROUPS = [
       'scripts/shapes/skyline.mjs',
       'scripts/shapes/falcondive.mjs',
       'scripts/shapes/sky-traffic.mjs',
+      'scripts/shapes/street-traffic.mjs',   // street cars: fresh bake, on streets, pure, slower at the zebra, on their own half
       'scripts/shapes/boarddepth.mjs',
       'scripts/shapes/puddle.mjs',
       'scripts/shapes/roadpaint.mjs',

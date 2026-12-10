@@ -1,0 +1,21 @@
+{
+  "description": "A stainless steel sink with one tap that runs cold and then, after a while, less cold.",
+  "flags": {
+    "aliases": [
+      "sink",
+      "kitchen sink",
+      "tap"
+    ],
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "form": "kitchen"
+    },
+    "water_source": true
+  },
+  "id": "furn_restassured_u3_4_sink",
+  "name": "the kitchen sink",
+  "object_type": "sink",
+  "zone_id": "zone_restassured_u3_4"
+}

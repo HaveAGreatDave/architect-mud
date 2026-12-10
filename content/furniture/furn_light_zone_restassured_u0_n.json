@@ -1,0 +1,18 @@
+{
+  "description": "A bulb in a paper shade gone the colour of tea.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_restassured_u0_n",
+  "light_type": "lamp",
+  "lumen_output": 800,
+  "name": "the paper shade",
+  "object_type": "light",
+  "power_draw_kw": null,
+  "price": 30,
+  "zone_id": "zone_restassured_u0_n"
+}

@@ -37,7 +37,7 @@
     "writes a time in the ledger, blots it, and closes the book on the pen",
     "\"I do not ask and I do not tell. Those are the same rule from two directions.\""
   ],
-  "description": "A small, upright woman behind a counter cut into a parlour wall, with a ledger open at today and a pen on a string. She has run rooms here long enough to have stopped being curious about anybody, which the people who take the rooms correctly understand as the service being offered.",
+  "description": "A small, upright woman behind a counter cut into a parlour wall, with a ledger open at today and a pen on a string. She has let the flats here long enough to have stopped being curious about anybody, which the people who take them correctly understand as the service being offered.",
   "dialogue_tree": {
     "bye": {
       "options": [],

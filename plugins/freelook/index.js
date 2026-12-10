@@ -46,7 +46,7 @@ import { hasTag } from '../../server/engine/tags.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { on } from '../../server/engine/events.js';
 import { mapWindow, skyState, FLIGHT_RADIUS, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear } from '../flight/state.js';
-import { streetActors, token } from '../../server/engine/street-actors.js';
+import { streetActors, streetWalkers, token } from '../../server/engine/street-actors.js';
 import { streetDoorsNear, buildingRoomsNear, placeRooms, PLACE_AT, buildingOfRoom, streetDoorOf } from '../roomstage/index.js';
 
 // The same roster the fireworks command takes, and deliberately not the narrower `role === 'admin'`
@@ -122,7 +122,7 @@ function viewPayload(gx, gy, stand, pid = null) {
   // Everybody standing in that window, so the street under the camera is not empty.
   // ⚠ AND WHAT A COCKPIT IS SENT, SO THE CAMERA SEES WHAT A PILOT DOES: the highway past the window,
   // the region's colour grade, and everything moving (kept current by pushContacts below).
-  return { type: 'freelook_open', gx, gy, map, skyline: skylineNear(gx, gy, RADIUS), sky: skyState(gx, gy), actors: streetActors(gx, gy, RADIUS), stand,
+  return { type: 'freelook_open', gx, gy, map, skyline: skylineNear(gx, gy, RADIUS), sky: skyState(gx, gy), actors: streetActors(gx, gy, RADIUS, pid), stand,
     roads: farRoadsNear(gx, gy, FAR_ROAD_R), regions: nearbyRegions(gx, gy), contacts: worldContactsNear(gx, gy, RADIUS),
     // on foot: the street door of each building you can walk into (plugins/roomstage), which the client makes
     // solid everywhere else
@@ -155,6 +155,9 @@ function drainsNear(gx, gy, r) {
 function doorsWithLocks(doors, player) {
   return doors.map((d) => {
     const fd = d.fid ? frontDoorOf(getZone(d.fid)) : null;
+    // `held`: the door row stands open (`open <dir> door`, or Open on its hologram), so its leaves stand open for
+    // everybody until somebody closes it; shut, only F or a person going through opens it
+    if (fd && fd.hp > 0 && fd.is_open && fd.lock_state !== 'locked') return { ...d, held: true };
     if (!fd || !(fd.hp > 0) || fd.lock_state !== 'locked') return d;
     // `hack` and `noun` are what the Stage's own locks carry (roomstage locksOf), so the card at a street door offers
     // the same buttons as one inside: Unlock, and Hack where the lock can be hacked and isn't yours
@@ -427,7 +430,7 @@ function pushLive() {
   for (const [pid, at] of [...viewers]) {
     if (!getLivePlayer(pid)) { viewers.delete(pid); continue; }
     // The people ride the sky's clock: an NPC steps a tile every 15 s, and the client walks them between.
-    sendToPlayer(pid, { type: 'freelook_sky', sky: skyState(at.gx, at.gy), actors: streetActors(at.gx, at.gy, RADIUS), ...(at.foot ? { here: hereFor(getLivePlayer(pid)) } : {}) });
+    sendToPlayer(pid, { type: 'freelook_sky', sky: skyState(at.gx, at.gy), actors: streetActors(at.gx, at.gy, RADIUS, pid), ...(at.foot ? { here: hereFor(getLivePlayer(pid)) } : {}) });
   }
 }
 schedule('15s', pushLive);
@@ -441,10 +444,15 @@ function pushContacts() {
   if (!viewers.size) return;
   for (const [pid, at] of viewers) {
     const contacts = worldContactsNear(at.gx, at.gy, RADIUS);
+    // and the other players on foot round you, where each really is, at the same 1 s (streetWalkers): the 15 s crowd
+    // push would have them a tile behind. Sent only when it changed, an empty list included, which clears them.
+    const walkers = streetWalkers(at.gx, at.gy, RADIUS, pid), wsig = JSON.stringify(walkers);
+    const wnew = wsig !== (at.wsig || '[]');
+    at.wsig = wsig;
     // One empty list clears the picture; a second one says nothing new, so an empty sky costs nothing.
-    if (!contacts.length && at.quiet) continue;
+    if (!contacts.length && at.quiet && !wnew) continue;
     at.quiet = !contacts.length;
-    sendToPlayer(pid, { type: 'freelook_contacts', contacts });
+    sendToPlayer(pid, { type: 'freelook_contacts', contacts, ...(wnew ? { walkers } : {}) });
   }
 }
 schedule('1s', pushContacts);
@@ -608,7 +616,7 @@ function streetLockChanged({ door }) {
     if (p) sendToPlayer(pid, { type: 'freelook_doors', doors: doorsWithLocks(streetDoorsNear(v.gx, v.gy, RADIUS), p) });
   }
 }
-on('door.sfx', ({ door, cue }) => { if (cue === 'lock' || cue === 'unlock') streetLockChanged({ door }); });
+on('door.sfx', ({ door, cue }) => { if (cue === 'lock' || cue === 'unlock' || cue === 'open' || cue === 'close') streetLockChanged({ door }); });
 on('hololock.breached', streetLockChanged);
 
 // THE 3-D VIEW IS THE AUTHORITY ON FOOT. `footstep <gx> <gy>`, sent silently by the street view when the eye crosses

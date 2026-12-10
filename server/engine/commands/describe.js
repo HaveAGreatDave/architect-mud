@@ -1296,9 +1296,9 @@ function gooseLine(zone) {
 // the cars from (client/shared/sky-traffic.js), so the sentence and the picture name the same car.
 // Outdoors only, and only what's near enough to hear: overhead, or on a pad beside you.
 const SKY_NAMES = { merlin: "Corvane Merlin", wraith: "Castellan Wraith", wolverine: "Brakk Wolverine", hornet: "Vex Hornet",
-	heli: "helicopter", prop: "light aircraft", ultralight: "ultralight" };
+	hedgehog: "Brakk Hedgehog" };
 const SKY_PASS = { merlin: "whines over", wraith: "slides over", wolverine: "roars over", hornet: "buzzes over",
-	heli: "clatters over", prop: "drones over", ultralight: "putters over" };
+	hedgehog: "snarls over" };
 const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 function skyLine(zone) {
 	const gx = zone?.grid_x, gy = zone?.grid_y;

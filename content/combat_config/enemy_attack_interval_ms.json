@@ -1,0 +1,6 @@
+{
+  "category": "combat",
+  "key": "enemy_attack_interval_ms",
+  "label": "Enemy swing interval (ms)",
+  "value": 5500
+}

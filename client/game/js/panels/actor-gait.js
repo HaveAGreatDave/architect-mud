@@ -30,6 +30,7 @@ const BASE = {
   width: 0.065,    // ankle out from the midline
   give: 0.975,     // the stance leg's reach as a share of its length: under 1 keeps a soft knee
   crouch: 0,       // the hips held this much lower
+  split: 0,        // the right foot this far ahead and the left as far back (a still stance's stagger)
   bounce: 0,       // an extra lift of the hips at mid-stance
   strike: 9,       // toe up at heel strike
   push: 20,        // toe down at toe-off
@@ -80,7 +81,7 @@ export const GAITS = {
   // wide and rocking side to side, arms off the body, toes out
   Heavy: { step: 0.51, duty: 0.61, width: 0.1, lift: 0.04, give: 0.975, sway: 0.058, list: 1.4, bend: 5.5, yaw: 3, roll: 3, lean: 1, arm: 11, elbow: 18, abduct: 0.22, across: 0, toeOut: 7, strike: 7, push: 14 },
   // crouched and slow, high soft steps landing on the ball, hands up in front
-  Sneak: { step: 0.39, duty: 0.7, lift: 0.085, crouch: 0.16, give: 0.96, strike: -6, push: 10, tilt: 10, yaw: 3, list: 1, sway: 0.03, lean: 17, roll: 3, bend: 1, head: -14, arm: 4, elbow: 70, elbowSwing: 6, abduct: 0.16, across: 10, toeOut: 3 },
+  Sneak: { step: 0.39, duty: 0.7, width: 0.1, lift: 0.085, crouch: 0.16, give: 0.96, strike: -6, push: 10, tilt: 10, yaw: 3, list: 1, sway: 0.03, lean: 17, roll: 3, bend: 1, head: -14, arm: 4, elbow: 70, elbowSwing: 6, abduct: 0.16, across: 10, toeOut: 3 },
   // the right leg hurts: a short quick stance on it, the trunk lurched over it, the hip hitched to swing it
   Limp: { step: 0.49, duty: 0.62, limp: 1, list: 1.5, arm: 12, elbow: 20, lean: 3, strike: 6, push: 11 },
   // drunk: wide, uneven, swaying off line, arms out for balance, the head heavy
@@ -209,7 +210,7 @@ export function gaitClips(K) {
     const swing = q < D ? 0 : Math.sin(Math.PI * (q - D) / (1 - D));
     // (sideways the ankles go out to SIDE_WIDTH, no further: a gait already that wide keeps its own)
     const lx = side * (G.width + T.side * Math.max(0, SIDE_WIDTH - G.width) + circ + wob) + z * T.sb + Math.sin(h) * roll;
-    const lz = z * T.cb + side * T.split + T.cross * swing + Math.cos(h) * roll;
+    const lz = z * T.cb + side * (T.split + G.split) + T.cross * swing + Math.cos(h) * roll;
     const ch = Math.cos(T.h), sh = Math.sin(T.h);
     return { x: lx * ch + lz * sh, y: ay + lift, z: -lx * sh + lz * ch, e, w, lift };
   }
@@ -242,8 +243,14 @@ export function gaitClips(K) {
     return lo;
   }
 
-  function pose(G, p, dir = 0) {
-    const P = newPose(), T = gaitDir(dir);
+  // `sk` is STRIDE WARPING (docs/proposals/animation-blending.md step 4): the step shortened for somebody going slower
+  // than the gait's own pace, with the swing foot lifted a little less. Never lengthened: past the authored step most
+  // gaits' legs run out of reach and the planted foot slides (scripts/shapes/gaits.mjs). A limp's warped clock and a
+  // run's flight don't take it either (`fixedStride`). The cadence is the rest: the phase follows the
+  // distance walked, so a shorter step comes quicker.
+  function pose(G0, p, dir = 0, sk = 1) {
+    const G = sk === 1 ? G0 : { ...G0, lift: G0.lift * (0.5 + 0.5 * sk) };
+    const P = newPose(), T0 = gaitDir(dir), T = sk === 1 ? T0 : { ...T0, k: T0.k * sk };
     // the clock: a limp hurries the right stance, a drunk's steps come unevenly
     const k = 0.18 * G.limp + 0.05 * G.stagger;
     const pr = warp(p, k), pl = (warp(p, k) + 0.5) % 1;
@@ -333,14 +340,15 @@ export function gaitClips(K) {
     return P;
   }
 
-  // Crouched and stood still (C on foot, with nobody walking): the sneak's build and carriage held still, nothing swinging.
+  // Crouched and stood still (C on foot, with nobody walking): the sneak's build and carriage held still, nothing swinging,
+  // the feet set wide and one ahead of the other, as somebody squatting keeps their balance.
   // A pose of the gait's own, so the crouch and the creep are one height and one stance.
-  const CROUCH = { ...BASE, ...GAITS.Sneak, step: 0.0005, lift: 0, strike: 0, push: 0, yaw: 0, list: 0, sway: 0.004, roll: 0, bend: 0, arm: 0, elbowSwing: 0, settle: 0, tiltSwing: 0, bounce: 0, wrist: 0, whip: 0, width: 0.11, toeOut: 12 };
+  const CROUCH = { ...BASE, ...GAITS.Sneak, step: 0.0005, lift: 0, strike: 0, push: 0, yaw: 0, list: 0, sway: 0.004, roll: 0, bend: 0, arm: 0, elbowSwing: 0, settle: 0, tiltSwing: 0, bounce: 0, wrist: 0, whip: 0, width: 0.15, split: 0.11, toeOut: 14 };
   const crouch = { name: 'crouch', dur: 4, fn: (p) => pose(CROUCH, p) };
   return [crouch, ...GAIT_NAMES.map((n) => {
     const G = { ...BASE, ...GAITS[n] };
     // a slower gait's nominal cycle is longer; in the game the phase follows the distance walked
-    return { name: 'walk' + n, dur: 1.1 * (G.step / BASE.step) * (G.duty / BASE.duty), fn: (p) => pose(G, p), dirFn: (p, a) => pose(G, p, a), walk: true, ...(G.fly ? { fly: true } : {}) };
+    return { name: 'walk' + n, dur: 1.1 * (G.step / BASE.step) * (G.duty / BASE.duty), fn: (p) => pose(G, p), dirFn: (p, a, sk = 1) => pose(G, p, a, sk), walk: true, ...(G.limp || G.fly ? { fixedStride: true } : {}), ...(G.fly ? { fly: true } : {}) };
   })];
 }
 

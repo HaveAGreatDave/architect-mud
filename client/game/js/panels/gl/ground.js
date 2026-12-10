@@ -326,6 +326,7 @@ uniform float uSnow;
 // skips it. It was a constant 0.9 white: at midnight that's about nine times the tarmac and three
 // times the snow on the verge, so a snowy night turned every road in view into a lit white sheet.
 uniform vec3 uSnowCol;
+uniform vec3 uPrintLight;   // a boot print's light: toward it, and its rake (printLight in this file)
 
 // ── WHEEL TRACKS CUT INTO IT ───────────────────────────────────────────────────────────────────
 //
@@ -550,14 +551,56 @@ vec3 lidMark(vec2 gp, float fp) {
 // ⚠ AND IT CONSERVES INK AT RANGE, the rule gl/strokes.js states for a sub-pixel wire and
 // roadCoverage repeats for a distant road: a mark thinner than the pixel it lands in is drawn
 // faint rather than by a coin toss, or a track a long way off is a crawling dotted line.
-// A footprint (w 2..3, its heading the fraction of a turn past 2): one boot sole, an oval pressed
-// into the snow at A.xy, faded by A.z. It joins nothing, so the run test below skips it.
-float printCut(vec4 A, vec2 gp, float fp) {
-  float a = (A.w - 2.0) * 6.2831853;
-  vec2 d = gp - A.xy, f = vec2(sin(a), cos(a));
-  vec2 q = vec2(dot(d, f) / 0.0090, (d.x * f.y - d.y * f.x) / 0.0034);
-  float r = length(q), e = fp / 0.0034 + 0.05;
-  return (1.0 - smoothstep(1.0 - e, 1.0 + e, r)) * A.z * min(1.0, 0.0034 / max(fp, 1e-5)) * 0.9;
+// A footprint (w 2..3, its heading the fraction of a turn past 2; z its fade, negative for the
+// left foot). ⚠ IT PRESSES THE SNOW, IT DOES NOT CUT IT. trackCut skips prints: a boot packs the
+// cover down rather than taking it off, so the print stays snow, a shade darker, and its relief is
+// shaded off the slope of a height field: a sole of two smooth-unioned ellipses (ball and heel,
+// with the arch pinched on the inside), lugs across the tread near the eye, and a lip of snow
+// pushed up round the rim. Units below are W, the half-width of the sole, in tiles.
+const float PR_W = 0.0036;
+float printSdf(vec2 q, float side) {
+  vec2 c1 = vec2(0.85, -0.14 * side), r1 = vec2(1.85, 1.0);
+  vec2 c2 = vec2(-1.75, 0.06 * side), r2 = vec2(0.92, 0.78);
+  float a = (length((q - c1) / r1) - 1.0) * 1.0;
+  float b = (length((q - c2) / r2) - 1.0) * 0.8;
+  float k = 0.35, h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+float printH(vec2 q, float side, float tread) {
+  float s = printSdf(q, side);
+  float inside = 1.0 - smoothstep(-0.35, 0.12, s);
+  float lug = tread * 0.22 * smoothstep(0.2, 0.7, sin(q.x * 6.5)) * (1.0 - smoothstep(-0.45, -0.15, s));
+  return -inside + lug + 0.28 * exp(-((s - 0.32) * (s - 0.32)) / 0.07);
+}
+// x: how packed the snow is here (0-1), y: the relief's light, signed.
+// lit: xy toward the light (the sun, the moon at night), z how hard its low angle rakes the relief.
+vec2 printMark(vec2 gp, float fp, vec3 lit) {
+  if (uNTrack < 1) return vec2(0.0);
+  if (gp.x < uTrackBox.x || gp.y < uTrackBox.y || gp.x > uTrackBox.z || gp.y > uTrackBox.w) return vec2(0.0);
+  float ink = min(1.0, PR_W / max(fp, 1e-5));
+  float tread = 1.0 - smoothstep(0.12, 0.4, fp / PR_W);
+  float relief = 1.0 - smoothstep(0.35, 1.2, fp / PR_W);
+  float e = max(fp / PR_W, 0.1);
+  vec2 Lw = normalize(lit.xy + vec2(1e-5, 0.0));
+  vec2 m = vec2(0.0);
+  for (int i = 0; i < MAX_TRACK; i++) {
+    if (i >= uNTrack) break;
+    vec4 A = uTrack[i];
+    if (A.w < 1.5) continue;
+    vec2 d = gp - A.xy;
+    if (dot(d, d) > 16.0 * PR_W * PR_W) continue;
+    float a = (A.w - 2.0) * 6.2831853;
+    vec2 f = vec2(sin(a), cos(a)), rt = vec2(f.y, -f.x);
+    vec2 q = vec2(dot(d, f), dot(d, rt)) / PR_W;
+    float side = A.z < 0.0 ? -1.0 : 1.0, fade = abs(A.z);
+    float s = printSdf(q, side);
+    float press = (1.0 - smoothstep(-0.15, 0.15, s)) * fade * ink;
+    vec2 L = vec2(dot(Lw, f), dot(Lw, rt)) * e;
+    float sl = (printH(q + L, side, tread) - printH(q - L, side, tread)) / (2.0 * e);
+    m.x = max(m.x, press);
+    m.y += sl * 0.55 * lit.z * fade * ink * relief;
+  }
+  return vec2(clamp(m.x, 0.0, 1.0), clamp(m.y, -0.7, 0.7));
 }
 float trackCut(vec2 gp, float fp) {
   if (uNTrack < 1) return 0.0;
@@ -570,7 +613,7 @@ float trackCut(vec2 gp, float fp) {
   for (int i = 0; i < MAX_TRACK; i++) {
     if (i >= uNTrack) break;
     vec4 A = uTrack[i];
-    if (A.w > 1.5) { best = max(best, printCut(A, gp, fp)); continue; }
+    if (A.w > 1.5) continue;              // a footprint: printMark presses it, nothing is cut
     if (A.w < 0.5 || i + 1 >= uNTrack) continue;              // last point of a run: it joins nothing
     vec4 B = uTrack[i + 1];
     vec2 ab = B.xy - A.xy;
@@ -979,6 +1022,7 @@ void main() {
   // line where four channels meet, and no one wheel path), and only a surface that is not
   // carriageway at all takes the even cover.
   float snowW = 0.0;
+  vec2 pm = vec2(0.0);   // a boot print here: packed, and its relief (printMark)
   if (uSnow > 0.001) {
     // Off the carriageway — pavement, verge, apron — snow simply lies, broken only by the drift
     // field so an edge is ragged rather than ruled.
@@ -1038,7 +1082,11 @@ void main() {
     // What a tyre does is take the snow OFF, so the fragment falls all the way back through the mix
     // at the bottom of main() and hands back the road that is actually there: its own palette, its
     // wetness, the water standing in it and the light landing on it.
-    if (uNTrack > 0) snowW *= 1.0 - trackCut(vWorld.xy, max(fwidth(vWorld.x), fwidth(vWorld.y)) * 0.5);
+    if (uNTrack > 0) {
+      float tfp = max(fwidth(vWorld.x), fwidth(vWorld.y)) * 0.5;
+      snowW *= 1.0 - trackCut(vWorld.xy, tfp);
+      pm = printMark(vWorld.xy, tfp, uPrintLight);
+    }
     snowW = clamp(snowW, 0.0, 1.0);
   }
 
@@ -1541,7 +1589,8 @@ void main() {
   // by the same weight before it lands, height fog included, or a snowy street stays crisp at the
   // end of a road that has already dissolved.
   if (snowW > 0.001) {
-    c = mix(c, mix(uSnowCol, uFog, gfog), snowW);
+    vec3 sc = uSnowCol * (1.0 - 0.13 * pm.x) * (1.0 + pm.y);
+    c = mix(c, mix(sc, uFog, gfog), snowW);
   }
   // ── AND THE POOL A LAMP THROWS ON IT ───────────────────────────────────────
   //
@@ -1654,6 +1703,15 @@ void main() {
 
 
 // A quad is `{ p: [[x,y,z] x4], rgb: [0-255 x3] }` in the map window's frame, the same as the mass mesh.
+// The light a boot print in the snow is shaded by, the same rule the floor's printMark call
+// states in GLSL: the sun while it is up, raking harder the lower it is; the moon at night; and a
+// faint fixed key under neither, for the street lamps. [x, y toward it, strength].
+function printLight(o) {
+  const se = o.sunElev || 0, me = o.moonElev || 0;
+  if (se > 0.05 && o.sunDir) return [o.sunDir[0], o.sunDir[1], 1.5 - 1.05 * Math.min(1, se)];
+  if (me > 0.05 && o.moonDir) return [o.moonDir[0], o.moonDir[1], 0.6];
+  return [-0.62, -0.62, 0.35];
+}
 export function createGroundLayer(gl) {
   const prog = layerProgram(gl, VERT, FRAG, 'ground');
 
@@ -1691,6 +1749,7 @@ export function createGroundLayer(gl) {
     pond: gl.getUniformLocation(prog, 'uPond'),
     snow: gl.getUniformLocation(prog, 'uSnow'),
     snowCol: gl.getUniformLocation(prog, 'uSnowCol'),
+    printLight: gl.getUniformLocation(prog, 'uPrintLight'),
     nTrack: gl.getUniformLocation(prog, 'uNTrack'),
     track: gl.getUniformLocation(prog, 'uTrack'),
     trackHalf: gl.getUniformLocation(prog, 'uTrackHalf'),
@@ -1933,6 +1992,7 @@ export function createGroundLayer(gl) {
     // The frame's snow colour, night included (see 'uSnowCol').
     const sc = opts.snowCol || SNOW_DAY;
     gl.uniform3f(loc.snowCol, sc[0], sc[1], sc[2]);
+    { const pl = printLight(opts); gl.uniform3f(loc.printLight, pl[0], pl[1], pl[2]); }
     // ⚠ Written every frame, even with no tracks: a uniform keeps its last value, so the last
     // path would stay carved in the snow.
     {

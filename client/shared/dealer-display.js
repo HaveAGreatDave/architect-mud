@@ -2,7 +2,7 @@
 //
 // One table for every place a dealership shows its cars: the GLASS arm (`vtol_dealer` in
 // client/game/js/panels/glass/models/dealership.js: two turntables behind the glass and the car
-// on the pylon) and the showroom in ROOM (`flags.room.display`, drawn by panels/room-hoist.js). The makers
+// on the pylon) and the showroom in ROOM (`flags.room.display`, drawn by panels/room-display.js). The makers
 // and their cars are docs/proposals/hover-cars.md; the building is docs/proposals/vtol-dealership.md.
 //
 // Nothing here is a price or a stock list. What a dealership sells is every `aircraft_types` row
@@ -26,13 +26,19 @@ export const DEALER_CARS = {
 
 // Two bays by the front glass, one car and one bike, so the back of the floor is clear for the
 // kiosk and the lift. `line` is the maker's light line (its cabin's, hover-cars.md), which is the
-// colour of its badge and of the ring round its turntable.
+// colour of its badge and of the ring round its turntable. Both are Brakk's this season: the
+// Wolverine and the Hedgehog, under one Brakk badge on the wall behind them (DEALER_FEATURE).
 export const DEALER_BAYS = [
-  { where: 'a', maker: 'Corvane', mark: 'C', line: [168, 150, 255], car: 'merlin' },
-  { where: 'b', maker: 'Brakk',  mark: 'B', line: [214, 232, 255], car: 'hedgehog' },
+  { where: 'a', maker: 'Brakk', mark: 'B', line: [214, 232, 255], car: 'wolverine' },
+  { where: 'b', maker: 'Brakk', mark: 'B', line: [214, 232, 255], car: 'hedgehog' },
 ];
 // The car on the pylon outside: whichever the dealership is showing off.
-export const DEALER_PYLON = 'merlin';
+export const DEALER_PYLON = 'wolverine';
+// The maker the floor is given over to: its badge goes up large on the wall behind the bays, in the
+// GLASS arm and in ROOM (the showroom's `decor.signs`), and its name under it.
+export const DEALER_FEATURE = 'Brakk';
+// Every maker the dealership sells, in the order the sign band shows their badges.
+export const DEALER_MAKERS = ['Corvane', 'Castellan', 'Brakk', 'Vex'];
 
 // THE SHOWROOM'S PLAN, in tile units (about 18 m), in the arm's own frame: +y is the street the door
 // is on, +x the party wall. The arm builds its glass box from it, and scripts/content/vtol-dealership.mjs

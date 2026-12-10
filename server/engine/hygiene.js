@@ -41,6 +41,7 @@ export const CONTAMINANT_SMELLS = {
   // Wearing a drink somebody threw at you. Weaker than solvent and stronger
   // than grease, because everyone in the room knows exactly what it means.
   booze:     { text: 'spilled liquor, gone warm and sweet in the cloth',     strength: 5, source: 'chem' },
+  dirt:      { text: "turned earth, ground into somebody's knees and cuffs", strength: 3, source: 'earth' },
   fuel:      { text: 'raw fuel, and it\'s on somebody\'s clothes',           strength: 8, source: 'chem' },
 };
 
@@ -86,6 +87,29 @@ export function coolSewerGrime(player) {
   if (!player?._sewerGrime) return;
   player._sewerGrime = Math.max(0, player._sewerGrime - SEWER_GRIME_COOL_PER_MIN);
   if (!player._sewerGrime) delete player._sewerGrime;
+}
+
+// ── Dirt ─────────────────────────────────────────────────────────────────────
+//
+// Same shape again: runtime-only (`player._dirt`, 0–100). Every scavenge attempt
+// adds some (a dig more than a rummage, plugins/scavenging), so an hour on your
+// knees in the rubble shows. It cools slowly on the 1m tick (it's on you, not in
+// the air) and rinses off on `markWashed`. Past DIRT_STAIN the scavenging plugin
+// also works it into your clothes as a `dirt` stain, which only laundry lifts.
+export const DIRT_MAX = 100;
+export const DIRT_STAIN = 60;
+const DIRT_COOL_PER_MIN = 2;
+
+export function addDirt(player, amount) {
+  if (!player || !amount) return 0;
+  player._dirt = Math.min(DIRT_MAX, (player._dirt || 0) + amount);
+  return player._dirt;
+}
+
+export function coolDirt(player) {
+  if (!player?._dirt) return;
+  player._dirt = Math.max(0, player._dirt - DIRT_COOL_PER_MIN);
+  if (!player._dirt) delete player._dirt;
 }
 
 // ── Time since a proper wash ─────────────────────────────────────────────────
@@ -141,7 +165,7 @@ export function laundryFactor(player) {
 // wash, a swim in water that isn't worse than you are.
 export async function markWashed(player, { sweat = true } = {}) {
   if (!player?.id) return;
-  if (sweat) { delete player._sweat; delete player._sewerGrime; }
+  if (sweat) { delete player._sweat; delete player._sewerGrime; delete player._dirt; }
   player._hygieneSince = Date.now();
   await setFlag('player', WASH_FLAG, String(Date.now()), player).catch(() => {});
   checkImmaculate(player);
@@ -232,6 +256,7 @@ export function npcWashAtHome(npc) {
   npc._laundrySince = now;
   delete npc._sweat;
   delete npc._sewerGrime;
+  delete npc._dirt;
   if (npc.clothing_contamination) npc.clothing_contamination = {};
   if (npc.covered_in_blood) npc.covered_in_blood = 0;
   const ad = npc.appearance_data;
@@ -287,6 +312,7 @@ export function hygieneOf(creature) {
 
   const sweat = creature._sweat || 0;
   const sewerGrime = creature._sewerGrime || 0;
+  const dirt = creature._dirt || 0;
   const grime = grimeFactor(creature);
   const laundry = laundryFactor(creature);
 
@@ -298,11 +324,12 @@ export function hygieneOf(creature) {
   score -= Math.max(0, sources.length - 1) * 5;
   score -= Math.round((sweat / SWEAT_MAX) * 15);
   score -= Math.round((sewerGrime / SEWER_GRIME_MAX) * 15);
+  score -= Math.round((dirt / DIRT_MAX) * 12);
   score -= Math.round(grime * 25);
   score -= Math.round(laundry * 15);
   score = Math.max(0, Math.min(100, score));
 
-  return { score, band: hygieneBand(score), sources, sweat, sewerGrime, grime, laundry };
+  return { score, band: hygieneBand(score), sources, sweat, sewerGrime, dirt, grime, laundry };
 }
 
 // Smell contributions for the creatures in a room. Sync, query-free — called
@@ -314,7 +341,7 @@ export function creatureFilthSmells(creatures, viewer, acuity = 0) {
   const out = [];
   const best = new Map(); // type → strongest contribution seen
   for (const c of creatures) {
-    const { sources, sweat, sewerGrime, grime, laundry } = hygieneOf(c);
+    const { sources, sweat, sewerGrime, dirt, grime, laundry } = hygieneOf(c);
     if (laundry > 0.6 || (acuity >= 1 && laundry > 0.3)) {
       const prev = best.get('_laundry');
       const strength = Math.min(6, 2 + Math.round(laundry * 4));
@@ -343,6 +370,11 @@ export function creatureFilthSmells(creatures, viewer, acuity = 0) {
         best.set('_sewer', { text: 'the drains: grease-skinned water, still wet on somebody', strength, source: 'sewer' });
       }
     }
+    if (dirt > 50 || (acuity >= 1 && dirt > 25)) {
+      const prev = best.get('_dirt');
+      const strength = Math.min(5, 1 + Math.round(dirt / 25));
+      if (!prev || strength > prev.strength) best.set('_dirt', { text: 'turned earth, fresh on somebody', strength, source: 'earth' });
+    }
     if (grime > 0.5 || (acuity >= 1 && grime > 0.2)) {
       const prev = best.get('_grime');
       const strength = Math.min(8, 3 + Math.round(grime * 4));
@@ -365,11 +397,12 @@ export function creatureFilthSmells(creatures, viewer, acuity = 0) {
 // from the room pass because the wording is second-person and because you never
 // need the MIS gate on yourself (you opted in or the state can't exist).
 export function bodyOdourSelf(player) {
-  const { band, sources, sweat, sewerGrime, grime } = hygieneOf(player);
-  if (!sources.length && sweat < 30 && sewerGrime < 30 && grime < 0.3) return null;
+  const { band, sources, sweat, sewerGrime, dirt, grime } = hygieneOf(player);
+  if (!sources.length && sweat < 30 && sewerGrime < 30 && dirt < 30 && grime < 0.3) return null;
   const bits = sources.map(s => s.source).filter(Boolean);
   if (sweat >= 30) bits.push('sweat');
   if (sewerGrime >= 30) bits.push('the drains');
+  if (dirt >= 30) bits.push('wet earth');
   if (grime >= 0.3) bits.push('yourself, unwashed');
   if (!bits.length) return null;
   return `You smell ${band === 'biohazard' ? 'like a crime scene' : `of ${bits.join(', ')}`}.`;

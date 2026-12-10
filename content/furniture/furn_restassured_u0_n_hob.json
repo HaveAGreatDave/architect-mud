@@ -1,19 +1,20 @@
 {
-  "description": "",
+  "description": "A small electric cooker with four rings and an oven door held shut by its own weight.",
   "flags": {
     "aliases": [
+      "cooker",
+      "hob",
+      "rings",
       "stove",
-      "camping stove",
-      "hob"
+      "oven"
     ],
-    "gen": true,
     "interactions": [
       "lean"
     ],
     "stove_tier": "low"
   },
   "id": "furn_restassured_u0_n_hob",
-  "name": "the camping stove",
+  "name": "the cooker",
   "object_type": "fixture",
   "power_draw_kw": 0.3,
   "zone_id": "zone_restassured_u0_n"

@@ -8,10 +8,11 @@
 // This module is that call, and it is the only place that knows both halves: it hands the GL pass
 // the renderer's own mesh capture, its own baked textures and its own palette, so nothing here has
 // an opinion about what a building is made of.
-import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLParkTrees, installGLCloth, installGLClouds, installGLCloudVol, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, RENDER_TUNE } from '../windshield.js';
-import { glWorldPass, glCloudPass, glCloudVolPass, glInteriorPass, glDisposeScene, glSkyPass } from './world.js';
+import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLParkTrees, installGLCloth, installGLClouds, installGLCloudVol, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, glGpuFrame, RENDER_TUNE } from '../windshield.js';
+import { glSceneGL, glWorldPass, glCloudPass, glCloudVolPass, glInteriorPass, glDisposeScene, glSkyPass } from './world.js';
 import { liteView, liteFacesFor } from './lite.js';
 import { NEAR, FAR } from './camera.js';
+import { timing } from './core/timer.js';
 import { MAX_LIGHTS, MAX_MATERIALS } from './context.js';   // the uniform budgets the light pass and the material table ask for   // the clip range the matrix is built with — see the depth-buffer note in glCapabilities
 
 // What the last GL frame actually drew. A diagnostic rather than state: reading pixels back off a
@@ -130,6 +131,39 @@ function glDone(opts, t0) {
   // An average over about ten frames; a first frame or a stall of half a second isn't a cost to plan on.
   if (dt < 500) GL_COST.set(id, c == null ? dt : c * 0.9 + dt * 0.1);
 }
+// ── THE WORLD PASS'S GPU TIME, FOR THE RESOLUTION DIAL ──────────────────────
+// One TIME_ELAPSED query round the world pass, read when it's ready (a few frames late, never waited on) and
+// handed to windshield.js as a running average (glGpuFrame). The dial reads it to tell a frame the GPU holds up
+// from one the CPU does. ⚠ Only one TIME_ELAPSED query may be open at a time, so none while a bench times its
+// passes (gl/core/timer.js). ⚠ The context is asked for only after the pass has made it, never first, or this
+// would create it with the default attributes (glSceneGL hands over the scene's own). No extension (Firefox) and the dial behaves as it did.
+const GPU_Q = new Map();   // view id -> { gl, ext, ms, pend }
+function gpuFrameBegin(id) {
+  const s = GPU_Q.get(id);
+  if (!s || !s.ext || timing()) return null;
+  const gl = s.gl;
+  if (glSceneGL(id) !== gl) { GPU_Q.delete(id); return null; }   // the context was lost or the view rebuilt
+  if (s.pend) {
+    if (!gl.getQueryParameter(s.pend, gl.QUERY_RESULT_AVAILABLE)) return null;   // last one not back yet: skip a frame
+    const disjoint = gl.getParameter(s.ext.GPU_DISJOINT_EXT);
+    const ms = gl.getQueryParameter(s.pend, gl.QUERY_RESULT) / 1e6;
+    gl.deleteQuery(s.pend); s.pend = null;
+    if (!disjoint && ms > 0 && ms < 500) { s.ms = s.ms ? s.ms * 0.85 + ms * 0.15 : ms; glGpuFrame(id, s.ms); }
+  }
+  const q = gl.createQuery();
+  gl.beginQuery(s.ext.TIME_ELAPSED_EXT, q);
+  return q;
+}
+function gpuFrameEnd(id, q) {
+  const s = GPU_Q.get(id);
+  if (q) { if (s) { s.gl.endQuery(s.ext.TIME_ELAPSED_EXT); s.pend = q; } return; }
+  if (s) return;
+  const gl = glSceneGL(id);
+  if (!gl) return;
+  let ext = null;
+  try { ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch { ext = null; }
+  GPU_Q.set(id, { gl, ext, ms: 0, pend: null });
+}
 function paletteMap() {
   if (!palette) palette = new Map(wallPaletteInfo().map((p) => [p.key, p.rgb]));
   return palette;
@@ -176,6 +210,9 @@ export function installGL(hostFor) {
     const dir = L.dir || [L.sx, L.sy];
     const u = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
     const t0 = performance.now(), late = frameLate(opts, t0);
+    let gq = null;
+    try { gq = RENDER_TUNE.resGpu !== 0 ? gpuFrameBegin(opts.id || host.id || 'ws') : null; } catch { gq = null; }
+    try {
     lastStats = glWorldPass(opts.id || host.id || 'ws', host, cells, cam, {
       captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, palette: paletteMap(),
       // What the grid is doing to a tile's building, ANSWERED BY WINDSHIELD.JS. The mapping from
@@ -404,6 +441,9 @@ export function installGL(hostFor) {
       },
       frameLate: late,
     });
+    } finally {
+      try { if (RENDER_TUNE.resGpu !== 0) gpuFrameEnd(opts.id || host.id || 'ws', gq); } catch { /* the timer is advisory */ }
+    }
     glDone(opts, t0);
     return lastStats;
   }, { bayOut: true });   // its uploadSolids and bayCasterSplit read bayGroup's out-of-line groups

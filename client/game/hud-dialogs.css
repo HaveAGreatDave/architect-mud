@@ -1,0 +1,382 @@
+/* HUD dialogs: the dialogue and shop panel, the list dialog, the trade window and the small confirm/quantity
+   boxes, drawn in the quick-say line's look (js/panels/quick-say.css): a clipped-corner plate on the glass, the
+   accent frame and glow, a tag chip for the title and square cyan keys. Under the Cockpit skin they take its
+   instrument strip instead: two rings, scanlines and the OSIRIS faces. Every colour is the theme's.
+   Loaded after styles.css; `html` on the list dialog outranks the sheet listdialog.js injects. */
+
+#dialogue-box, html #list-dialog-panel, #trade-box, .qty-dialog {
+	--hud-cut: 14px;
+	background: color-mix(in srgb, var(--bg, #05050a) 82%, transparent);
+	backdrop-filter: blur(5px);
+	border: 0; border-radius: 0;
+	box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4),
+		inset 0 0 22px color-mix(in srgb, var(--accent, #ff2ec4) 14%, transparent),
+		0 0 22px color-mix(in srgb, var(--accent, #ff2ec4) 22%, transparent);
+	clip-path: polygon(var(--hud-cut) 0, 100% 0, 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, 0 100%, 0 var(--hud-cut));
+}
+.qty-dialog { --hud-cut: 10px; }
+
+/* Titles are the tag chip */
+#dialogue-npc-name, html #list-dialog-panel .ld-head h2 {
+	display: inline-block; padding: 4px 9px; line-height: 1;
+	font: 700 clamp(.7rem, 1.5vh, .85rem)/1 ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase;
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4);
+}
+#dialogue-box[data-mood='hostile'] #dialogue-npc-name { color: var(--bg, #05050a); background: var(--red, #ff3b5c); }
+#dialogue-box[data-mood='cold'] #dialogue-npc-name { color: var(--bg, #05050a); background: var(--text-dim, #888); }
+#dialogue-header { margin-bottom: 8px; }
+html #list-dialog-panel .ld-head { border-bottom: 1px solid color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent); }
+
+/* The speech well: a recess in the plate, ruled in the accent */
+#dialogue-box:not(.shop-mode) #dialogue-text {
+	background: color-mix(in srgb, var(--bg, #05050a) 70%, transparent);
+	border: 0; border-radius: 0;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 35%, transparent), inset 0 2px 12px rgba(0, 0, 0, .7);
+}
+
+/* Keys: close buttons are the line's square cyan keys */
+#dialogue-close, html #list-dialog-panel .ld-close {
+	width: 24px; height: 24px; padding: 0; border: 0; border-radius: 0; display: grid; place-items: center;
+	font: 700 .85rem/1 ui-monospace, monospace; cursor: pointer;
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent);
+}
+#dialogue-close:hover, #dialogue-close:focus-visible, html #list-dialog-panel .ld-close:hover, html #list-dialog-panel .ld-close:focus-visible {
+	color: var(--bg, #05050a); background: var(--cyan, #28e5ff); outline: 0;
+}
+
+/* Rows and options: flat bars with a left lamp that lights on hover */
+.dialogue-opt, html #list-dialog-panel .ld-row, html #list-dialog-panel .ld-multi,
+.qty-dialog-ok, .qty-dialog-cancel, .qty-dialog-pick, #trade-box button {
+	border: 0; border-radius: 0;
+	background: color-mix(in srgb, var(--bg2, #0d0d16) 70%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 22%, transparent), inset 2px 0 0 color-mix(in srgb, var(--cyan, #28e5ff) 45%, transparent);
+	transition: background .1s, color .1s, box-shadow .1s;
+}
+.dialogue-opt:hover, .dialogue-opt:focus-visible, html #list-dialog-panel .ld-row:hover, html #list-dialog-panel .ld-row:focus-visible,
+.qty-dialog-ok:hover, .qty-dialog-pick:hover, #trade-box button:hover {
+	color: var(--cyan, #28e5ff); outline: 0;
+	background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent), inset 3px 0 0 var(--cyan, #28e5ff);
+}
+.dialogue-opt-hostile, .qty-dialog-cancel:hover {
+	color: var(--red, #ff3b5c);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red, #ff3b5c) 45%, transparent), inset 3px 0 0 var(--red, #ff3b5c);
+}
+.dialogue-opt-hostile:hover {
+	color: #fff; background: color-mix(in srgb, var(--red, #ff3b5c) 16%, transparent);
+	box-shadow: inset 0 0 0 1px var(--red, #ff3b5c), inset 3px 0 0 var(--red, #ff3b5c);
+}
+#dialogue-parley-input, .qty-dialog-input, #trade-box input {
+	border: 0; border-radius: 0; color: var(--text, #e8e8f5); caret-color: var(--cyan, #28e5ff);
+	background: color-mix(in srgb, var(--bg, #05050a) 70%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent);
+}
+#dialogue-parley-input:focus, .qty-dialog-input:focus, #trade-box input:focus {
+	outline: 0; box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4), 0 0 8px color-mix(in srgb, var(--accent, #ff2ec4) 30%, transparent);
+}
+
+/* ── The Cockpit: the line's instrument strip, on every dialog ── */
+html[data-skin="osiris"] #dialogue-box, html[data-skin="osiris"] #list-dialog-panel,
+html[data-skin="osiris"] #trade-box, html[data-skin="osiris"] .qty-dialog {
+	background:
+		repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan, #28e5ff) 5%, transparent) 0 1px, transparent 1px 3px),
+		linear-gradient(180deg, color-mix(in srgb, var(--bg2, #0d0d16) 92%, transparent), color-mix(in srgb, var(--bg, #05050a) 94%, transparent));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent),
+		inset 0 0 0 3px var(--bg, #05050a),
+		inset 0 0 0 4px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent),
+		0 0 26px color-mix(in srgb, var(--accent, #ff2ec4) 22%, transparent);
+	clip-path: polygon(var(--hud-cut) 0, calc(100% - var(--hud-cut)) 0, 100% var(--hud-cut), 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, var(--hud-cut) 100%, 0 calc(100% - var(--hud-cut)), 0 var(--hud-cut));
+}
+html[data-skin="osiris"] #dialogue-npc-name, html[data-skin="osiris"] #list-dialog-panel .ld-head h2 {
+	position: relative; padding: 4px 10px 4px 20px;
+	font-family: "Orbitron", ui-monospace, monospace; font-size: .68rem;
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent);
+}
+html[data-skin="osiris"] #dialogue-npc-name::before, html[data-skin="osiris"] #list-dialog-panel .ld-head h2::before {
+	content: ""; position: absolute; left: 7px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%;
+	background: var(--accent, #ff2ec4); box-shadow: 0 0 6px var(--accent, #ff2ec4); animation: hud-lamp 1s steps(2) infinite;
+}
+html[data-skin="osiris"] #dialogue-box[data-mood='hostile'] #dialogue-npc-name { color: var(--red, #ff3b5c); background: color-mix(in srgb, var(--red, #ff3b5c) 12%, transparent); box-shadow: inset 0 0 0 1px var(--red, #ff3b5c); }
+html[data-skin="osiris"] #dialogue-box[data-mood='cold'] #dialogue-npc-name { color: var(--text-dim, #888); }
+html[data-skin="osiris"] #dialogue-box:not(.shop-mode) #dialogue-text {
+	font-family: "Share Tech Mono", ui-monospace, monospace; letter-spacing: .02em; color: var(--cyan, #28e5ff);
+}
+html[data-skin="osiris"] .dialogue-opt, html[data-skin="osiris"] #list-dialog-panel .ld-row,
+html[data-skin="osiris"] #dialogue-close, html[data-skin="osiris"] #list-dialog-panel .ld-close,
+html[data-skin="osiris"] .qty-dialog-ok, html[data-skin="osiris"] .qty-dialog-cancel, html[data-skin="osiris"] .qty-dialog-pick,
+html[data-skin="osiris"] #trade-box button {
+	font-family: "Share Tech Mono", ui-monospace, monospace;
+	clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+html[data-skin="osiris"] #dialogue-close, html[data-skin="osiris"] #list-dialog-panel .ld-close {
+	color: var(--accent, #ff2ec4); background: color-mix(in srgb, var(--accent, #ff2ec4) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+}
+html[data-skin="osiris"] #dialogue-close:hover, html[data-skin="osiris"] #list-dialog-panel .ld-close:hover { color: var(--bg, #05050a); background: var(--accent, #ff2ec4); }
+@keyframes hud-lamp { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) {
+	html[data-skin="osiris"] #dialogue-npc-name::before, html[data-skin="osiris"] #list-dialog-panel .ld-head h2::before { animation: none; }
+}
+/* the list dialog's close key says "Close", so it's a key with a word on it, not a square */
+html #list-dialog-panel .ld-close { width: auto; padding: 0 10px; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+
+/* ── Depots and vehicle panels: the depot shell (truck, hangar, podracer, marina), its vehicle cards and the
+   truck and hangar tabs. Their sheets load after this one, so every rule here is prefixed `html body`.
+   The shell's bevel tokens go flat: a HUD plate has no moulded plastic. ── */
+html body .ds-root, html body #td-root, html body #td-svc, html body .hb-scope {
+	--ds-bevel-hi: transparent; --ds-bevel-lo: transparent; --td-bevel-hi: transparent; --td-bevel-lo: transparent;
+	--hb-bevel-hi: transparent; --hb-bevel-lo: transparent;
+	--ds-surf: color-mix(in srgb, var(--bg2, #0d0d16) 70%, transparent);
+	--ds-surf-lo: color-mix(in srgb, var(--bg, #05050a) 70%, transparent);
+	--ds-surf-mid: color-mix(in srgb, var(--bg2, #0d0d16) 80%, transparent);
+	--td-surf: var(--ds-surf); --td-surf-lo: var(--ds-surf-lo); --td-surf-mid: var(--ds-surf-mid);
+}
+html body .ds-counter {
+	--hud-cut: 16px; border: 0; border-radius: 0;
+	background: color-mix(in srgb, var(--bg, #05050a) 84%, transparent);
+	backdrop-filter: blur(5px);
+	box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4),
+		inset 0 0 26px color-mix(in srgb, var(--accent, #ff2ec4) 12%, transparent);
+	clip-path: polygon(var(--hud-cut) 0, 100% 0, 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, 0 100%, 0 var(--hud-cut));
+}
+html body .ds-counter::before { background-image: none; }
+html body .ds-head {
+	background: transparent; backdrop-filter: none; box-shadow: none;
+	border-bottom: 1px solid color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent);
+}
+html body .ds-title b {
+	display: inline-block; padding: 4px 9px; line-height: 1; font: 700 .78rem/1 ui-monospace, monospace; letter-spacing: .14em;
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4); text-shadow: none;
+}
+html body .ds-foot { border-top: 1px solid color-mix(in srgb, var(--accent, #ff2ec4) 30%, transparent); background: transparent; box-shadow: none; }
+/* Panels, lots and cards: the speech well's recess */
+html body .ds-panel, html body .td-lot, html body .hb-scope .hb-card, html body .vc-card {
+	border: 0; border-radius: 0; background: color-mix(in srgb, var(--bg, #05050a) 60%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 30%, transparent);
+}
+html body .td-lot:hover, html body .vc-card:hover { filter: none; box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4), 0 0 10px color-mix(in srgb, var(--accent, #ff2ec4) 25%, transparent); }
+html body .vc-wrap.sel .vc-card { outline: 0; box-shadow: inset 0 0 0 1px var(--cyan, #28e5ff), inset 3px 0 0 var(--cyan, #28e5ff), 0 0 12px color-mix(in srgb, var(--cyan, #28e5ff) 30%, transparent); }
+/* Buttons: the line's keys */
+html body .ds-btn, html body .td-act, html body .td-tb, html body .hb-scope .hb-btn {
+	border: 0; border-radius: 0; color: var(--text, #e8e8f5);
+	background: color-mix(in srgb, var(--bg2, #0d0d16) 70%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 30%, transparent), inset 2px 0 0 color-mix(in srgb, var(--cyan, #28e5ff) 50%, transparent);
+}
+html body .ds-btn:hover:not(:disabled), html body .td-act:hover:not(:disabled), html body .td-tb:hover, html body .hb-scope .hb-btn:hover:not(:disabled) {
+	filter: none; color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent), inset 3px 0 0 var(--cyan, #28e5ff);
+}
+html body .ds-btn.primary, html body .td-act.primary, html body .hb-scope .hb-btn.primary {
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4); box-shadow: 0 0 10px color-mix(in srgb, var(--accent, #ff2ec4) 35%, transparent);
+}
+/* Tabs: a lit one is the tag chip */
+html body .ds-tab { border-radius: 0; }
+html body .ds-tab.on { color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4); box-shadow: none; }
+html body .td-seg { border: 0; border-radius: 0; background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 30%, transparent); }
+
+/* The Cockpit: the same instrument strip as the dialogs */
+html[data-skin="osiris"] body .ds-counter {
+	background:
+		repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan, #28e5ff) 5%, transparent) 0 1px, transparent 1px 3px),
+		linear-gradient(180deg, color-mix(in srgb, var(--bg2, #0d0d16) 92%, transparent), color-mix(in srgb, var(--bg, #05050a) 94%, transparent));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent),
+		inset 0 0 0 3px var(--bg, #05050a),
+		inset 0 0 0 4px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+	clip-path: polygon(var(--hud-cut) 0, calc(100% - var(--hud-cut)) 0, 100% var(--hud-cut), 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, var(--hud-cut) 100%, 0 calc(100% - var(--hud-cut)), 0 var(--hud-cut));
+}
+html[data-skin="osiris"] body .ds-title b {
+	font-family: "Orbitron", ui-monospace, monospace; font-size: .68rem;
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent);
+}
+html[data-skin="osiris"] body .ds-root { font-family: "Share Tech Mono", ui-monospace, monospace; }
+html[data-skin="osiris"] body .ds-btn, html[data-skin="osiris"] body .td-act, html[data-skin="osiris"] body .hb-scope .hb-btn {
+	clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
+/* ── Seat HUDs: the helm console, the boat and its fishing HUD, and the spray can. Only the plates, chips
+   and keys change; the drawn instruments (dials, scopes, the wheel, the ignition, the lens) keep their own
+   faces. Their sheets load after this one, so rules are prefixed `html body`. ── */
+/* plates: a readout or card sitting on the glass */
+html body .helm-chip, html body .helm-readout, html body .bf-read, html body .bf-fight, html body .bf-card, html body #sp-root {
+	--hud-cut: 9px; border: 0; border-radius: 0;
+	background: color-mix(in srgb, var(--bg, #05050a) 80%, transparent);
+	backdrop-filter: blur(4px);
+	box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4), inset 0 0 16px color-mix(in srgb, var(--accent, #ff2ec4) 14%, transparent),
+		0 0 14px color-mix(in srgb, var(--accent, #ff2ec4) 18%, transparent);
+	clip-path: polygon(var(--hud-cut) 0, 100% 0, 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, 0 100%, 0 var(--hud-cut));
+}
+html body .helm-readout { --hud-cut: 6px; }
+html body #sp-root { --hud-cut: 16px; animation: none; }
+/* the helm's wings: the same frosted plate, flattened, keeping their raked shape */
+html body .helm-left {
+	background: color-mix(in srgb, var(--bg, #05050a) 78%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 55%, transparent), inset 0 0 18px color-mix(in srgb, var(--accent, #ff2ec4) 12%, transparent);
+}
+/* the boat's and the helm's own name: the tag chip */
+html body .helm-placard .n {
+	padding: 4px 9px; font: 700 .72rem/1 ui-monospace, monospace; letter-spacing: .14em;
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4);
+}
+html body .helm-placard .n small { color: inherit; opacity: .7; }
+html body .boat-read { color: var(--cyan, #28e5ff); }
+html body .bf-hud { --bf-accent: var(--accent, #ff2ec4); --bf-ink: var(--text, #e8e8f5); }
+/* the spray can's picker takes the theme accent in place of its own green */
+html body #sp-root {
+	--hb-atm-accent: var(--accent, #ff2ec4); --hb-surf: transparent; --hb-surf-lo: transparent; --hb-surf-mid: transparent;
+	--hb-bevel-hi: transparent; --hb-bevel-lo: transparent; --sp-edge: color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent);
+	--tos-fg: var(--text, #e8e8f5); --tos-fg-dim: var(--text-dim, #9aa); --tos-fg-dim2: color-mix(in srgb, var(--text-dim, #9aa) 70%, transparent);
+}
+html body #sp-root .sp-brand {
+	display: inline-block; padding: 4px 9px; letter-spacing: .14em; text-shadow: none;
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4);
+}
+html body #sp-root .sp-stage, html body #sp-root .sp-wall, html body #sp-root .sp-face, html body #sp-root .sp-input { border-radius: 0; }
+html body #sp-root .sp-input { border: 0; background: color-mix(in srgb, var(--bg, #05050a) 70%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent); }
+html body #sp-root .sp-input:focus { box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4), 0 0 8px color-mix(in srgb, var(--accent, #ff2ec4) 30%, transparent); }
+html body #spray-session { --ss-ink: var(--accent, #ff2ec4); }
+html body #spray-session .ss-head b {
+	padding: 3px 8px; letter-spacing: .14em; text-shadow: none; color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4);
+}
+/* keys: the line's square cyan keys */
+html body .helm-icon, html body .boat-chip, html body .bf-btn, html body #sp-root .sp-btn {
+	border: 0; border-radius: 0; color: var(--cyan, #28e5ff);
+	background: color-mix(in srgb, var(--bg, #05050a) 70%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 45%, transparent);
+}
+html body .helm-icon:hover, html body .boat-chip:hover, html body .bf-btn:hover, html body #sp-root .sp-btn:hover:not(:disabled) {
+	filter: none; color: var(--bg, #05050a); background: var(--cyan, #28e5ff);
+}
+html body .helm-icon.on, html body .boat-chip.on, html body .boat-nos.on, html body #sp-root .sp-btn.sp-active, html body #sp-root .sp-btn.sp-go {
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4); box-shadow: 0 0 10px color-mix(in srgb, var(--accent, #ff2ec4) 35%, transparent);
+}
+html body .helm-icon.exit { color: var(--red, #ff3b5c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red, #ff3b5c) 50%, transparent); }
+html body .helm-icon.exit:hover { color: #fff; background: var(--red, #ff3b5c); }
+html body .boat-push { color: var(--yellow, #ffd27a); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yellow, #ffd27a) 50%, transparent); }
+
+/* The Cockpit: two rings, scanlines and the OSIRIS faces */
+html[data-skin="osiris"] body .helm-chip, html[data-skin="osiris"] body .helm-readout, html[data-skin="osiris"] body .bf-read,
+html[data-skin="osiris"] body .bf-fight, html[data-skin="osiris"] body .bf-card, html[data-skin="osiris"] body #sp-root {
+	background:
+		repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan, #28e5ff) 5%, transparent) 0 1px, transparent 1px 3px),
+		linear-gradient(180deg, color-mix(in srgb, var(--bg2, #0d0d16) 90%, transparent), color-mix(in srgb, var(--bg, #05050a) 92%, transparent));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent),
+		inset 0 0 0 3px var(--bg, #05050a), inset 0 0 0 4px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+	clip-path: polygon(var(--hud-cut) 0, calc(100% - var(--hud-cut)) 0, 100% var(--hud-cut), 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, var(--hud-cut) 100%, 0 calc(100% - var(--hud-cut)), 0 var(--hud-cut));
+}
+html[data-skin="osiris"] body .helm-placard .n, html[data-skin="osiris"] body #sp-root .sp-brand, html[data-skin="osiris"] body #spray-session .ss-head b {
+	font-family: "Orbitron", ui-monospace, monospace;
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent);
+}
+html[data-skin="osiris"] body .helm-icon, html[data-skin="osiris"] body .boat-chip, html[data-skin="osiris"] body .bf-btn, html[data-skin="osiris"] body #sp-root .sp-btn {
+	font-family: "Share Tech Mono", ui-monospace, monospace;
+	color: var(--accent, #ff2ec4); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+	clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+html[data-skin="osiris"] body .helm-icon:hover, html[data-skin="osiris"] body .boat-chip:hover, html[data-skin="osiris"] body .bf-btn:hover,
+html[data-skin="osiris"] body #sp-root .sp-btn:hover:not(:disabled) { color: var(--bg, #05050a); background: var(--accent, #ff2ec4); }
+/* a lit key keeps dark ink on the accent, in both skins */
+html body .helm-icon.on, html body .boat-chip.on, html body .boat-nos.on, html body #sp-root .sp-btn.sp-active, html body #sp-root .sp-btn.sp-go,
+html[data-skin="osiris"] body .helm-icon.on, html[data-skin="osiris"] body .boat-chip.on, html[data-skin="osiris"] body .boat-nos.on,
+html[data-skin="osiris"] body #sp-root .sp-btn.sp-active, html[data-skin="osiris"] body #sp-root .sp-btn.sp-go {
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4); text-shadow: none;
+}
+
+/* ── The Pack (room-pack.css) and the wardrobe (styles.css #wardrobe-*). The Pack's frame is see-through
+   where you stand (.rp-dollbox) and each other part paints --rp-bg, so the plate's frame is drawn on an
+   ::after over everything instead of on the box, or the parts would cover it. ── */
+html body .rp-host .rp {
+	--hud-cut: 16px; --rp-bg: color-mix(in srgb, var(--bg, #05050a) 84%, transparent);
+	border: 0; border-radius: 0; box-shadow: none;
+	clip-path: polygon(var(--hud-cut) 0, 100% 0, 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, 0 100%, 0 var(--hud-cut));
+}
+html body .rp-host .rp::after {
+	content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+	box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4), inset 0 0 22px color-mix(in srgb, var(--accent, #ff2ec4) 14%, transparent);
+}
+html body .rp-host .rp-head { border-bottom: 1px solid color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent); }
+html body .rp-host .rp-dollbox { border-right: 1px solid color-mix(in srgb, var(--accent, #ff2ec4) 30%, transparent); }
+html body .rp-host .rp-title {
+	padding: 4px 9px; line-height: 1; font: 700 .78rem/1 ui-monospace, monospace; letter-spacing: .14em;
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4);
+}
+html body .rp-host .rp-bar { border-radius: 0; border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent); }
+html body .rp-host .rp-tile {
+	border: 0; border-radius: 0; background: color-mix(in srgb, var(--bg2, #0d0d16) 70%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 20%, transparent), inset 3px 0 0 var(--rp-col);
+}
+html body .rp-host .rp-tile:hover { background: color-mix(in srgb, var(--cyan, #28e5ff) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent), inset 3px 0 0 var(--rp-col); }
+html body .rp-host .rp-tile.sel { background: color-mix(in srgb, var(--accent, #ff2ec4) 12%, transparent); box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4), inset 3px 0 0 var(--rp-col); }
+
+/* the wardrobe: the plate in place of the cyan double doors */
+html body #wardrobe-box {
+	--hud-cut: 16px; border: 0; border-radius: 0;
+	background: color-mix(in srgb, var(--bg, #05050a) 84%, transparent); backdrop-filter: blur(5px);
+	box-shadow: inset 0 0 0 1px var(--accent, #ff2ec4), inset 0 0 24px color-mix(in srgb, var(--accent, #ff2ec4) 12%, transparent),
+		0 0 22px color-mix(in srgb, var(--accent, #ff2ec4) 20%, transparent);
+	clip-path: polygon(var(--hud-cut) 0, 100% 0, 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, 0 100%, 0 var(--hud-cut));
+}
+html body #wardrobe-box::before { content: none; }
+html body #wardrobe-header { border-bottom: 1px solid color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent); }
+html body #wardrobe-header h2 {
+	padding: 4px 9px; line-height: 1; font: 700 .78rem/1 ui-monospace, monospace; letter-spacing: .14em; text-shadow: none;
+	color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4);
+}
+html body #wardrobe-doll-col { border-right-color: color-mix(in srgb, var(--accent, #ff2ec4) 30%, transparent); }
+html body .wdr-outfit, html body .wdr-garment {
+	border: 0; border-radius: 0; background: color-mix(in srgb, var(--bg2, #0d0d16) 70%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 20%, transparent), inset 2px 0 0 color-mix(in srgb, var(--cyan, #28e5ff) 50%, transparent);
+}
+html body .wdr-outfit:hover, html body .wdr-garment:hover {
+	transform: none; background: color-mix(in srgb, var(--cyan, #28e5ff) 10%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent), inset 3px 0 0 var(--cyan, #28e5ff);
+}
+html body #wardrobe-outfit-name { border: 0; border-radius: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 40%, transparent); }
+
+/* keys: the close buttons are the square cyan keys, the rest the flat bars */
+html body .rp-host .rp-x, html body #wardrobe-close {
+	border: 0; border-radius: 0; color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent);
+}
+html body .rp-host .rp-x:hover, html body #wardrobe-close:hover { color: var(--bg, #05050a); background: var(--cyan, #28e5ff); }
+html body .rp-host .rp-dollacts button, html body .rp-host .rp-act, html body .rp-host .rp-tabs button, html body .wdr-wear-now, html body #wardrobe-wearing {
+	border: 0; border-radius: 0; color: var(--text, #e8e8f5); background: color-mix(in srgb, var(--bg2, #0d0d16) 70%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 30%, transparent);
+}
+html body .rp-host .rp-dollacts button:hover:not(:disabled), html body .rp-host .rp-act:hover, html body .rp-host .rp-tabs button:hover,
+html body .wdr-wear-now:hover:not(:disabled), html body #wardrobe-wearing:hover {
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent);
+}
+html body .rp-host .rp-tabs button.on { color: var(--accent-ink, #0a0a0a); background: var(--accent, #ff2ec4); box-shadow: none; }
+html body #wardrobe-undress { border: 0; border-radius: 0; color: var(--orange, #ff9a3c); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange, #ff9a3c) 50%, transparent); }
+
+/* The Cockpit */
+html[data-skin="osiris"] body .rp-host .rp::after {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent), inset 0 0 0 3px var(--bg, #05050a),
+		inset 0 0 0 4px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+}
+html[data-skin="osiris"] body #wardrobe-box {
+	background:
+		repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan, #28e5ff) 5%, transparent) 0 1px, transparent 1px 3px),
+		linear-gradient(180deg, color-mix(in srgb, var(--bg2, #0d0d16) 92%, transparent), color-mix(in srgb, var(--bg, #05050a) 94%, transparent));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 55%, transparent), inset 0 0 0 3px var(--bg, #05050a),
+		inset 0 0 0 4px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+}
+html[data-skin="osiris"] body .rp-host .rp, html[data-skin="osiris"] body #wardrobe-box {
+	clip-path: polygon(var(--hud-cut) 0, calc(100% - var(--hud-cut)) 0, 100% var(--hud-cut), 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, var(--hud-cut) 100%, 0 calc(100% - var(--hud-cut)), 0 var(--hud-cut));
+}
+html[data-skin="osiris"] body .rp-host .rp-title, html[data-skin="osiris"] body #wardrobe-header h2 {
+	font-family: "Orbitron", ui-monospace, monospace; font-size: .68rem;
+	color: var(--cyan, #28e5ff); background: color-mix(in srgb, var(--cyan, #28e5ff) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan, #28e5ff) 60%, transparent);
+}
+html[data-skin="osiris"] body .rp-host .rp-x, html[data-skin="osiris"] body #wardrobe-close {
+	color: var(--accent, #ff2ec4); background: color-mix(in srgb, var(--accent, #ff2ec4) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff2ec4) 60%, transparent);
+	clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+html[data-skin="osiris"] body .rp-host .rp-x:hover, html[data-skin="osiris"] body #wardrobe-close:hover { color: var(--bg, #05050a); background: var(--accent, #ff2ec4); }

@@ -1,6 +1,8 @@
-/* The fight HUD on foot (foot-combat.js): bottom centre over the street, above the foot dock. A slanted
-   brawler's plate: the enemy's name and health on top, what just happened under it, then the stances and
-   the moves as keycaps. A lit button is what you have on; a pulse is a press on its way; a shake is a refusal. */
+/* The fight HUD on foot (foot-combat.js): bottom centre over the street, above the foot dock. A comic panel:
+   heavy ink border, a hard offset shadow, halftone dots in the accent, the enemy's name on a caption tab, a
+   chunky inked health bar, a yellow caption box for what just happened, then the stances and moves as inked
+   keycaps. The blows pop as onomatopoeia in a jagged burst. Colours come from the theme (--accent), with the
+   comic gold and ink fixed. A lit button is what you have on; a pulse is a press on its way; a shake is a refusal. */
 @font-face { font-family: 'FC Anton'; src: url('/shared/fonts/anton.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'FC Bowlby'; src: url('/shared/fonts/bowlby-one-sc.woff2') format('woff2'); font-display: swap; }
 
@@ -8,67 +10,83 @@
   --fc-hot: var(--accent, #e0302a);
   --fc-gold: #ffd23a;
   --fc-ink: #0b0b0d;
-  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+  --fc-paper: #f4ecd8;
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%) rotate(-0.6deg);
   z-index: 60; width: min(460px, calc(100vw - 32px));
-  padding: 10px 14px 12px;
+  padding: 12px 14px 12px;
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--fc-hot) 18%, transparent), transparent 40%),
-    color-mix(in srgb, var(--fc-ink) 88%, transparent);
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-  border-top: 3px solid var(--fc-hot);
-  color: #eee; font: 12px/1.3 var(--mono, monospace);
-  display: flex; flex-direction: column; gap: 7px; pointer-events: auto;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+    radial-gradient(circle, color-mix(in srgb, var(--fc-hot) 45%, transparent) 1.2px, transparent 1.6px) 0 0 / 6px 6px,
+    linear-gradient(180deg, color-mix(in srgb, var(--fc-hot) 22%, var(--fc-ink)), var(--fc-ink) 55%);
+  border: 3px solid var(--fc-ink);
+  outline: 2px solid var(--fc-paper); outline-offset: -6px;
+  border-radius: 4px 10px 4px 12px / 10px 4px 12px 4px;
+  color: var(--fc-paper); font: 12px/1.3 var(--mono, monospace);
+  display: flex; flex-direction: column; gap: 8px; pointer-events: auto;
+  box-shadow: 6px 6px 0 var(--fc-ink), 6px 6px 0 2px color-mix(in srgb, var(--fc-hot) 70%, transparent);
 }
 #foot-combat[hidden] { display: none; }
 
-/* the enemy */
-#foot-combat .fc-foe { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 3px 8px; }
-#foot-combat .fc-name { font: 22px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.04em; text-transform: uppercase;
-  text-shadow: 2px 2px 0 var(--fc-ink); }
-#foot-combat .fc-state { font-size: 10px; letter-spacing: 0.12em; opacity: 0.75; }
-#foot-combat .fc-state.hot { color: #ff5a4a; font-weight: bold; opacity: 1; animation: fc-blink 1s steps(2) infinite; }
-#foot-combat .fc-hp { grid-column: 1 / -1; position: relative; height: 10px; background: #222;
-  transform: skewX(-18deg); border: 1px solid #000; overflow: hidden; }
+/* the enemy: name on a caption tab, health as an inked bar */
+#foot-combat .fc-foe { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 5px 8px; }
+#foot-combat .fc-name { justify-self: start; font: 22px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--fc-ink); background: var(--fc-paper); padding: 3px 10px 2px;
+  border: 2px solid var(--fc-ink); transform: rotate(-2deg) translateY(-2px); box-shadow: 3px 3px 0 var(--fc-hot); }
+#foot-combat .fc-state { font: 11px/1 'FC Bowlby', Impact, sans-serif; letter-spacing: 0.1em; opacity: 0.8; }
+#foot-combat .fc-state.hot { color: var(--fc-ink); background: var(--fc-hot); padding: 2px 6px; border: 2px solid var(--fc-ink);
+  opacity: 1; animation: fc-blink 1s steps(2) infinite; }
+#foot-combat .fc-hp { grid-column: 1 / -1; position: relative; height: 14px; background: #2a2622;
+  transform: skewX(-18deg); border: 3px solid var(--fc-ink); box-shadow: 3px 3px 0 var(--fc-ink); overflow: hidden; }
 #foot-combat .fc-hp-lag, #foot-combat .fc-hp-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
-#foot-combat .fc-hp-lag { background: #fff6; transition: width 0.6s ease-in; }
-#foot-combat .fc-hp-fill { background: linear-gradient(180deg, #ff6a3d, var(--fc-hot)); transition: width 0.12s; }
+#foot-combat .fc-hp-lag { background: var(--fc-paper); transition: width 0.6s ease-in; }
+#foot-combat .fc-hp-fill {
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.35) 1px, transparent 1.4px) 0 0 / 4px 4px,
+    linear-gradient(180deg, color-mix(in srgb, var(--fc-hot) 60%, #fff) 0 30%, var(--fc-hot) 30%);
+  border-right: 3px solid var(--fc-ink); transition: width 0.12s; }
 
-/* what just happened */
-#foot-combat .fc-status { height: 16px; font: 15px/16px 'FC Anton', Impact, sans-serif; letter-spacing: 0.1em;
-  text-align: center; opacity: 0; transition: opacity 0.25s; }
+/* what just happened: a yellow caption box */
+#foot-combat .fc-status { align-self: center; min-height: 18px; padding: 0 10px;
+  font: 15px/18px 'FC Anton', Impact, sans-serif; letter-spacing: 0.1em; text-transform: uppercase;
+  text-align: center; color: var(--fc-ink); background: var(--fc-gold); border: 2px solid var(--fc-ink);
+  box-shadow: 3px 3px 0 var(--fc-ink); opacity: 0; transition: opacity 0.25s; }
 #foot-combat .fc-status.show { opacity: 1; animation: fc-slam 0.25s ease-out; }
-#foot-combat .fc-status.go { color: var(--fc-gold); }
-#foot-combat .fc-status.bad { color: #ff5a4a; }
+#foot-combat .fc-status.go { background: var(--fc-gold); }
+#foot-combat .fc-status.bad { background: var(--fc-hot); color: var(--fc-paper); }
 
-/* buttons: keycaps */
-#foot-combat .fc-stances, #foot-combat .fc-acts { display: flex; gap: 4px; }
+/* buttons: inked keycaps */
+#foot-combat .fc-stances, #foot-combat .fc-acts { display: flex; gap: 6px; }
 #foot-combat button {
   flex: 1 1 0; position: relative; overflow: hidden; padding: 6px 4px 5px;
-  background: linear-gradient(180deg, #2a2a30, #17171b); color: #ccc;
-  border: 1px solid #000; border-bottom: 3px solid #000; border-radius: 3px;
-  font: 13px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
-  transition: transform 0.06s, background 0.15s, color 0.15s;
+  background: var(--fc-paper); color: var(--fc-ink);
+  border: 2px solid var(--fc-ink); border-radius: 3px; box-shadow: 3px 3px 0 var(--fc-ink);
+  font: 14px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  transition: transform 0.06s, box-shadow 0.06s, background 0.15s, color 0.15s;
 }
-#foot-combat .fc-stances button { font-size: 11px; padding: 4px 2px; }
-#foot-combat button:hover:not(:disabled) { color: #fff; background: linear-gradient(180deg, #3a3a42, #1f1f25); }
-#foot-combat button:active:not(:disabled) { transform: translateY(2px); border-bottom-width: 1px; }
-#foot-combat button:disabled { opacity: 0.3; cursor: default; }
+#foot-combat .fc-stances button { font-size: 11px; padding: 4px 2px; background: #d8cfba; }
+#foot-combat button:hover:not(:disabled) { background: #fff; transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--fc-ink); }
+#foot-combat button:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--fc-ink); }
+#foot-combat button:disabled { opacity: 0.35; cursor: default; }
 /* what you have on: solid, with a marker, not just a tint */
 #foot-combat button.on, #foot-combat button.armed {
-  background: linear-gradient(180deg, var(--fc-gold), #e0a300); color: var(--fc-ink);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--fc-gold) 70%, transparent);
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.18) 1px, transparent 1.4px) 0 0 / 4px 4px,
+    var(--fc-gold);
+  color: var(--fc-ink); box-shadow: 3px 3px 0 var(--fc-hot);
 }
 #foot-combat button.on::before { content: '▶ '; }
 #foot-combat button.armed { animation: fc-armed 0.5s ease-in-out infinite alternate; }
 #foot-combat button.sent { animation: fc-sent 0.35s ease-out; }
-#foot-combat button.refused { animation: fc-shake 0.35s ease-out; color: #ff5a4a; }
-#foot-combat .fc-attack { flex-grow: 1.6; background: linear-gradient(180deg, #ff4a3a, #a81810); color: #fff; }
-#foot-combat .fc-attack:hover:not(:disabled) { background: linear-gradient(180deg, #ff6a5a, #c02018); }
+#foot-combat button.refused { animation: fc-shake 0.35s ease-out; background: var(--fc-hot); color: var(--fc-paper); }
+#foot-combat .fc-attack { flex-grow: 1.6; font-size: 17px; color: var(--fc-paper);
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.22) 1px, transparent 1.4px) 0 0 / 4px 4px,
+    var(--fc-hot);
+  -webkit-text-stroke: 1px var(--fc-ink); paint-order: stroke fill; text-shadow: 2px 2px 0 var(--fc-ink); }
+#foot-combat .fc-attack:hover:not(:disabled) { background: color-mix(in srgb, var(--fc-hot) 80%, #fff); }
 /* the move cooldown sweeps out of Power and Dodge; the flee wait fills under Flee */
-#foot-combat .fc-cd { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #9ab; pointer-events: none; }
-#foot-combat button.cooling { color: #aaa; background: linear-gradient(180deg, #24242a, #141418); }
-#foot-combat .fc-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--fc-gold); }
+#foot-combat .fc-cd { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--fc-ink); pointer-events: none; }
+#foot-combat button.cooling { color: #7a7266; background: #bfb6a2; }
+#foot-combat .fc-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--fc-hot); }
 
 /* Struck on foot: the edges of the view flash red (freelook-view.js freelookCombatBeat), harder for a critical. */
 .fc-hurt { position: absolute; inset: 0; pointer-events: none; z-index: 30; opacity: 0;
@@ -77,6 +95,39 @@
 .fc-hurt.go { animation: fc-hurt 0.45s ease-out both; }
 @keyframes fc-hurt { from { opacity: 1; } to { opacity: 0; } }
 
+/* The blow felt (freelookCombatBeat): the view punches in on a swing that lands, knocks sideways when you're hit. */
+.fc-jolt { animation: fc-jolt 0.22s ease-out; }
+.fc-jolt-hard { animation: fc-jolt-hard 0.34s ease-out; }
+.fc-knock { animation: fc-knock 0.3s ease-out; }
+.fc-knock-hard { animation: fc-knock-hard 0.42s ease-out; }
+@keyframes fc-jolt { 30% { scale: 1.012; translate: 0 2px; } }
+@keyframes fc-jolt-hard { 20% { scale: 1.03; translate: 0 4px; rotate: 0.4deg; } 50% { scale: 1.01; rotate: -0.2deg; } }
+@keyframes fc-knock { 20% { translate: -7px 3px; rotate: -0.5deg; } 50% { translate: 4px -1px; } 75% { translate: -2px 0; } }
+@keyframes fc-knock-hard { 15% { translate: -16px 6px; rotate: -1.4deg; scale: 0.99; } 40% { translate: 10px -3px; rotate: 0.7deg; }
+  65% { translate: -5px 1px; } 85% { translate: 2px 0; } }
+
+/* THE STANCE AURA (freelook-view.js stanceAura): the edges of the view in your stance's colour while a fight's on.
+   Berserk throbs red like a pulse, aggressive burns orange, normal is nothing, cautious is a cold steady blue frame,
+   pacifist a soft pale glow. The colour is what you read; the motion is how hot it runs. */
+.fc-aura { position: absolute; inset: 0; pointer-events: none; z-index: 29; opacity: 0; transition: opacity 0.4s;
+  --fc-aura: transparent; box-shadow: inset 0 0 70px 6px var(--fc-aura); }
+.fc-aura[data-stance="berserk"] { --fc-aura: rgba(210, 16, 8, 0.7); opacity: 1;
+  box-shadow: inset 0 0 120px 24px var(--fc-aura); animation: fc-aura-beat 0.75s ease-in-out infinite; }
+.fc-aura[data-stance="aggressive"] { --fc-aura: rgba(255, 120, 20, 0.5); opacity: 1;
+  box-shadow: inset 0 0 90px 12px var(--fc-aura); animation: fc-aura-burn 1.6s ease-in-out infinite alternate; }
+.fc-aura[data-stance="cautious"] { --fc-aura: rgba(60, 150, 255, 0.45); opacity: 1;
+  box-shadow: inset 0 0 50px 4px var(--fc-aura), inset 0 0 0 2px rgba(120, 190, 255, 0.35); }
+.fc-aura[data-stance="pacifist"] { --fc-aura: rgba(220, 240, 255, 0.4); opacity: 1;
+  box-shadow: inset 0 0 110px 10px var(--fc-aura); animation: fc-aura-burn 3.4s ease-in-out infinite alternate; }
+@keyframes fc-aura-beat { 0%, 100% { opacity: 0.55; } 12% { opacity: 1; } 24% { opacity: 0.7; } 36% { opacity: 0.95; } }
+@keyframes fc-aura-burn { from { opacity: 0.6; } to { opacity: 1; } }
+
+/* the HUD's stance row carries the same colour, so the button you have on matches the edges of the view */
+#foot-combat [data-stance="berserk"].on { background: linear-gradient(180deg, #ff4a3a, #a81810); color: #fff; }
+#foot-combat [data-stance="aggressive"].on { background: linear-gradient(180deg, #ffa040, #d05a10); }
+#foot-combat [data-stance="cautious"].on { background: linear-gradient(180deg, #7ab8ff, #2a6ad0); color: #fff; }
+#foot-combat [data-stance="pacifist"].on { background: linear-gradient(180deg, #f4f8ff, #b8c8d8); }
+
 /* A body you're stood by (foot-combat.js body()): the fight rows give way to Loot and Butcher. */
 #foot-combat .fc-body { display: none; align-items: center; gap: 6px; }
 #foot-combat .fc-body-n { flex: 1 1 auto; font: 18px/1 'FC Anton', Impact, sans-serif; text-transform: uppercase; }
@@ -84,21 +135,32 @@
 #foot-combat.looting .fc-foe, #foot-combat.looting .fc-stances, #foot-combat.looting .fc-acts,
 #foot-combat.looting .fc-status { display: none; }
 
-/* ── POPS: the blows, Yakuza style ── */
+/* ── POPS: the blows as comic onomatopoeia in a jagged burst ── */
 #fc-pops { position: fixed; inset: 0; pointer-events: none; z-index: 61; }
 .fc-pop { position: absolute; left: 50%; top: 42%; display: flex; flex-direction: column; align-items: center;
-  transform: translate(calc(-50% + var(--jx)), calc(-50% + var(--jy)));
-  font: 46px/1 'FC Anton', Impact, sans-serif; color: #fff; font-style: italic;
-  -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 3px 3px 0 #000;
-  animation: fc-pop 1s cubic-bezier(.2, 1.6, .4, 1) both; }
+  transform: translate(calc(-50% + var(--jx)), calc(-50% + var(--jy))) rotate(-6deg);
+  font: 46px/1 'FC Bowlby', 'FC Anton', Impact, sans-serif; color: #fff; font-style: italic; text-transform: uppercase;
+  -webkit-text-stroke: 3px #0b0b0d; paint-order: stroke fill; text-shadow: 4px 4px 0 #0b0b0d;
+  animation: fc-pop 1s cubic-bezier(.2, 1.6, .4, 1) both; isolation: isolate; }
+/* the burst behind the word */
+.fc-pop::before { content: ''; position: absolute; inset: -38% -26%; z-index: -1;
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.2) 1.4px, transparent 1.8px) 0 0 / 7px 7px,
+    var(--fc-burst, #fff2a8);
+  clip-path: polygon(50% 0, 59% 22%, 80% 6%, 74% 30%, 100% 24%, 82% 45%, 100% 62%, 76% 64%, 86% 92%,
+    62% 76%, 50% 100%, 40% 77%, 14% 94%, 24% 66%, 0 64%, 18% 46%, 0 26%, 26% 30%, 20% 6%, 41% 22%);
+  filter: drop-shadow(0 0 0 #0b0b0d) drop-shadow(3px 3px 0 #0b0b0d); }
+.fc-pop.word::before { display: none; }
 .fc-pop-tag { font: 16px/1 'FC Bowlby', Impact, sans-serif; font-style: normal; letter-spacing: 0.08em;
-  -webkit-text-stroke: 1px #000; margin-bottom: 2px; }
-.fc-pop.pow { color: #ffb03a; }
-.fc-pop.crit { font-size: 76px; color: var(--fc-gold, #ffd23a); animation-duration: 1.5s; }
-.fc-pop.crit .fc-pop-tag { font-size: 24px; color: #fff; background: #d0201a; padding: 3px 8px; transform: rotate(-4deg); }
-.fc-pop.ko { font-size: 70px; color: #fff; animation-duration: 1.5s; }
-.fc-pop.ko .fc-pop-tag { font-size: 34px; color: var(--fc-gold, #ffd23a); }
-.fc-pop.in { top: 70%; color: #ff4a3a; font-size: 38px; }
+  -webkit-text-stroke: 1px #000; margin-bottom: 2px; color: #0b0b0d; background: #fff; padding: 2px 6px;
+  border: 2px solid #0b0b0d; -webkit-text-stroke: 0; text-shadow: none; }
+.fc-pop.pow { color: #ffb03a; --fc-burst: #fff; }
+.fc-pop.crit { font-size: 76px; color: var(--fc-gold, #ffd23a); --fc-burst: #d0201a; animation-duration: 1.5s; }
+.fc-pop.crit .fc-pop-tag { font-size: 24px; color: #fff; background: #0b0b0d; padding: 3px 8px; transform: rotate(-4deg); }
+.fc-pop.ko { font-size: 70px; color: #fff; --fc-burst: #0b0b0d; animation-duration: 1.5s; }
+.fc-pop.ko::before { background: radial-gradient(circle, rgba(255, 210, 58, 0.35) 1.4px, transparent 1.8px) 0 0 / 7px 7px, #0b0b0d; }
+.fc-pop.ko .fc-pop-tag { font-size: 34px; color: #0b0b0d; background: var(--fc-gold, #ffd23a); }
+.fc-pop.in { top: 70%; color: #fff; --fc-burst: #ff4a3a; font-size: 38px; transform: translate(calc(-50% + var(--jx)), calc(-50% + var(--jy))) rotate(5deg); }
 .fc-pop.in.crit { font-size: 56px; }
 .fc-pop.word { font-size: 30px; color: #bcd; letter-spacing: 0.08em; }
 @keyframes fc-pop {
@@ -111,10 +173,11 @@
 body.fc-shake #foot-combat, body.fc-shake #fc-pops { animation: fc-shake 0.3s; }
 
 @keyframes fc-blink { 50% { opacity: 0.7; } }
-@keyframes fc-slam { from { transform: scale(1.4); opacity: 0; } }
-@keyframes fc-sent { 0% { box-shadow: 0 0 0 0 #fff8; } 100% { box-shadow: 0 0 0 8px #fff0; } }
-@keyframes fc-armed { to { box-shadow: 0 0 22px var(--fc-gold, #ffd23a); } }
+@keyframes fc-slam { from { transform: scale(1.4) rotate(-4deg); opacity: 0; } }
+@keyframes fc-sent { 0% { box-shadow: 3px 3px 0 #0b0b0d, 0 0 0 0 #fff8; } 100% { box-shadow: 3px 3px 0 #0b0b0d, 0 0 0 8px #fff0; } }
+@keyframes fc-armed { to { box-shadow: 3px 3px 0 var(--fc-hot), 0 0 18px var(--fc-gold, #ffd23a); } }
 @keyframes fc-shake { 20% { translate: -5px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 3px 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .fc-pop, #foot-combat button.armed, #foot-combat .fc-state.hot, body.fc-shake #foot-combat { animation: none !important; }
+  .fc-pop, #foot-combat button.armed, #foot-combat .fc-state.hot, body.fc-shake #foot-combat,
+  .fc-aura, .fc-jolt, .fc-jolt-hard, .fc-knock, .fc-knock-hard { animation: none !important; }
 }

@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A bedsit across the building's north end, the biggest on the floor and the same rent as the rest. A single bed, a wardrobe, a chair and a kitchen corner take up half of it. The other half is floor.",
   "exits": {
     "west": "zone_restassured_f2"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 80,
+    "rent_cost": 32,
     "room": {
       "d": 7.02,
       "decor": {
@@ -132,6 +132,6 @@
   "grid_z": 2,
   "id": "zone_restassured_u2_3",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 2.3",
+  "name": "Tunstall Buildings, Flat 2.3",
   "parent_zone": "zone_district_900_905"
 }

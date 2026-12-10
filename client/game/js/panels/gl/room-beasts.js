@@ -26,6 +26,7 @@ import { catLife, catPerchOf, catPerches, catAtChores, catSettle, catMeets, catM
 import { meetGeom, meetPlace, meetPhase } from './cat-meet.js';
 import { roomPath, roomNearFree, roomFree, onFoot, doorwaysOf, openingInside, facing } from '../../../../shared/room-layout.js';
 import { SecondOrder, SecondOrderAngle } from '../../../../shared/second-order.js';
+import { INERTIA, Inertializer, flatNums, unflatNums } from '../../../../shared/inertia.js';
 
 // ── cats ───────────────────────────────────────────────────────────────────────────────────────────
 // Each of the four poses a clip is carved from (stand, sit, loaf, curl) is carved once in a worker (gl/cat-bake.js) at
@@ -648,6 +649,7 @@ export function catsFrame(L, beasts, o) {
         A.trans = fb && fb !== base && GETUP[fb + '>' + base] && bakes[fb] && useClip !== 'leap' && A.lastF.clip !== 'leap'
           ? { from: A.lastF, fromBase: fb, t: 0, ...GETUP[fb + '>' + base], ...(moving ? { dur: GETUP[fb + '>' + base].dur * 0.6 } : {}) } : null;
         A.fk = fk;
+        A.sw = true;
       }
       if (A.trans) {
         A.trans.t += dt;
@@ -659,6 +661,19 @@ export function catsFrame(L, beasts, o) {
         else A.drawBake = null;
         if (k >= 1) { A.trans = null; A.drawBake = null; }
       } else A.drawBake = null;
+      // INERTIALIZED (client/shared/inertia.js): within a carve, a change of clip, into or out of a leap included, is
+      // the new clip alone with the gap from the old one laid on it and sprung away, so he keeps his speed through it.
+      // A change whose frame isn't shaped like the last (another carve's) falls back to the get-up or the fade.
+      if (INERTIA.on) {
+        A.inert ||= new Inertializer(null);
+        const fr = { pose: f.pose, mo: f.mo }, x = flatNums(fr), ts = now / 1000;
+        const sw = !!A.sw && !A.trans, ok = !sw || A.inert.can(x.length, ts, x.sig);
+        if (ok) {
+          const y = A.inert.feed(x, ts, sw, FADE_S * 0.35, x.sig), o = unflatNums(fr, y);
+          f.pose = o.pose; f.mo = o.mo; A.fade = null;
+        } else A.inert.reset();
+      }
+      A.sw = false;
       if (A.fade) {
         A.fade.t += dt;
         const k = smooth01(A.fade.t / FADE_S);

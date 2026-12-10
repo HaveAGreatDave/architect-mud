@@ -29,7 +29,7 @@ const AE = () => (typeof window !== 'undefined' ? window.AudioEngine : null);
 
 const M_PER_TILE = TILE_M;      // the ruler, 17.86 m a tile
 const FT_TO_TILES = FT_M / M_PER_TILE;
-const CONTACT_MAX = 3;
+const CONTACT_MAX = 5;
 const CONTACT_RANGE = 30;       // tiles
 const UPDATE_MS = 33;
 const STALE_MS = 700;           // no paint for this long and the seat has gone
@@ -88,7 +88,25 @@ export function voiceOf(c) {
   return 'prop';
 }
 
-const S = { owner: null, ownerAt: 0, lastAt: 0, sentAt: 0, ox: 0, oy: 0, live: false, voices: new Map(), dog: null };
+const S = { owner: null, ownerAt: 0, lastAt: 0, sentAt: 0, ox: 0, oy: 0, live: false, voices: new Map(), dog: null, honks: new Map() };
+
+// A street car held up behind a player's vehicle honks (client/shared/street-traffic.js streetHold):
+// its `honk` key changes once per honk. A hover car's horn: two flat square notes a third apart, short.
+const HONK = { duration: 0.55, layers: [440, 554].flatMap((f) => [
+  { waveform: 'square', freq: f, filter: { type: 'bandpass', freq: f * 2.2, q: 0.8 }, adsr: { a: 0.01, d: 0.05, s: 0.85, r: 0.08 }, gain: 0.16 },
+  { waveform: 'sawtooth', freq: f * 2, filter: { type: 'lowpass', freq: f * 5, q: 0.7 }, adsr: { a: 0.01, d: 0.06, s: 0.5, r: 0.08 }, gain: 0.05 },
+]) };
+function honks(ae, list) {
+  const seen = new Set();
+  for (const c of list) {
+    if (!c || !c.honk || c.id == null) continue;
+    seen.add(c.id);
+    if (S.honks.get(c.id) === c.honk) continue;
+    S.honks.set(c.id, c.honk);
+    try { ae.playSfx?.({ config: HONK }, 1, { position: contactPos(c), ref: 1.5, rolloff: 1, maxDistance: 20 }); } catch { /* no audio */ }
+  }
+  for (const id of [...S.honks.keys()]) if (!seen.has(id)) S.honks.delete(id);
+}
 
 // A contact's position in the frame, in tiles.
 function contactPos(c) {
@@ -136,6 +154,7 @@ export function seatAudioFrame(id, vw, now = performance.now()) {
   // The nearest few contacts with an id, in range.
   const want = new Map();
   const list = Array.isArray(vw.contacts) ? vw.contacts : [];
+  honks(ae, list);
   const near = [];
   for (const c of list) {
     if (!c || c.id == null) continue;

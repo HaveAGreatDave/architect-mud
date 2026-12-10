@@ -78,7 +78,7 @@
 }
 :root[data-skin="osiris"][data-sidebar="right"] #main { grid-template-columns: 1fr 252px; }
 /* Big screen hides the sidebar (body.nosidebar): one column, or the room sits in the sidebar's 252px */
-:root[data-skin="osiris"] body:is(.nosidebar, .cine-intro, .bigscreen) #main { grid-template-columns: minmax(0, 1fr); }
+:root[data-skin="osiris"] body:is(.nosidebar, .cine-intro, .bigscreen, .bigscreen-step) #main { grid-template-columns: minmax(0, 1fr); }
 /* The intro's film page (body.cine-intro) hides the sidebar and the log too: the monitor takes the window */
 :root[data-skin="osiris"] body.cine-intro #output-container { grid-column: 1; }
 :root[data-skin="osiris"] body.cine-intro #osx-seam { display: none; }
@@ -109,7 +109,7 @@
 }
 :root[data-skin="osiris"] #bottom-input-wrap { order: 4; }
 /* A seat, a depot or big screen folds the log away; the room monitor takes the column. */
-:root[data-skin="osiris"] body:is(.seat-fullscreen, .seat-hidepanel, .ds-fullscreen, .ds-hidepanel, .fsim-external, .bigscreen) #osx-seam { display: none; }
+:root[data-skin="osiris"] body:is(.seat-fullscreen, .seat-hidepanel, .ds-fullscreen, .ds-hidepanel, .fsim-external, .bigscreen, .bigscreen-step) #osx-seam { display: none; }
 /* The log rung: one monitor, the log, and nothing else. */
 :root[data-skin="osiris"] #output-container.log-rung #output { flex: 1 1 auto; }
 :root[data-skin="osiris"] #output-container.log-rung #osx-seam { display: none; }
@@ -130,7 +130,7 @@
 :root[data-skin="osiris"][data-osx-view="wide"] #output-container:not(.log-rung) > #area-pane { grid-column: 2; grid-row: 1; }
 :root[data-skin="osiris"][data-osx-view="wide"] #output-container:not(.log-rung) > #bottom-input-wrap { grid-column: 1 / -1; grid-row: 2; }
 :root[data-skin="osiris"][data-osx-view="wide"] #osx-seam { display: none; }
-:root[data-skin="osiris"][data-osx-view="wide"] body:is(.seat-fullscreen, .seat-hidepanel, .ds-fullscreen, .ds-hidepanel, .fsim-external, .bigscreen) #output-container:not(.log-rung) > #area-pane { grid-column: 1 / -1; }
+:root[data-skin="osiris"][data-osx-view="wide"] body:is(.seat-fullscreen, .seat-hidepanel, .ds-fullscreen, .ds-hidepanel, .fsim-external, .bigscreen, .bigscreen-step) #output-container:not(.log-rung) > #area-pane { grid-column: 1 / -1; }
 
 /* The seam between the log and the room: drag it to share the column out. */
 #osx-seam {

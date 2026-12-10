@@ -1,4 +1,4 @@
-// SKY TRAFFIC: hover cars and small craft flying the sky lanes (docs/proposals/ambient-traffic.md).
+// SKY TRAFFIC: hover cars and hover bikes flying the sky lanes (docs/proposals/ambient-traffic.md).
 //
 // A car is arithmetic, like a flock in birds.js: where it is, which car it is, its paint and which
 // way it's going are a pure function of its lane, its slot and the wall clock. Nothing is stored or
@@ -13,6 +13,7 @@
 // Not to be confused with client/shared/traffic.js, which is the street signals' phase.
 import { LIVERIES } from './liveries.js';
 import { TILE_M, FT_M } from './world-scale.js';
+import { isHoverCraft } from './hover-bikes.js';
 
 export const SKY_M_PER_TILE = TILE_M;         // the world's own metres per tile
 
@@ -22,7 +23,7 @@ export const SKY_BANDS = { low: 300, cruise: 750, high: 2000 };
 
 // Cruise speed by class, m/s. A Hornet is quicker than a Wolverine; a light aircraft cruises fast
 // and never lands on a city pad, so lanes only give it to rim-to-rim runs.
-export const SKY_SPEED = { merlin: 42, wraith: 44, wolverine: 38, hornet: 48, prop: 62, heli: 46, ultralight: 26 };
+export const SKY_SPEED = { merlin: 42, wraith: 44, wolverine: 38, hornet: 48, hedgehog: 50 };
 
 // How much of a lane's traffic flies at each game hour, 0..1. Rush hours at 08 and 18, a floor in
 // the small hours. One curve for every lane; a lane's own `busy` scales it.
@@ -86,14 +87,18 @@ function along(lane, g, s) {
   return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, hdg: (hdg + 360) % 360, turn };
 }
 
-// Which class flies a pass: the lane's weights, drawn from u in 0..1.
+// Which class flies a pass: the lane's weights, drawn from u in 0..1. Only hover cars and hover
+// bikes fly the lanes; a class that isn't one (an aircraft) is skipped, so a lane can't put a
+// plane over the city.
 function pickClass(lane, u) {
-  const w = lane.classes || { merlin: 1 };
+  const w = lane.classes || {};
+  const ks = Object.keys(w).filter((k) => isHoverCraft(k) && w[k] > 0);
+  if (!ks.length) return 'merlin';
   let sum = 0;
-  for (const k in w) sum += w[k];
+  for (const k of ks) sum += w[k];
   let acc = 0;
-  for (const k in w) { acc += w[k] / sum; if (u < acc) return k; }
-  return Object.keys(w)[0];
+  for (const k of ks) { acc += w[k] / sum; if (u < acc) return k; }
+  return ks[ks.length - 1];
 }
 
 const LIVERY_BY_MODEL = new Map();

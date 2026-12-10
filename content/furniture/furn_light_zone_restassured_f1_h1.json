@@ -1,0 +1,18 @@
+{
+  "description": "A bulb in a wire cage on a timer that gives you about as long as the stairs take.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_restassured_f1_h1",
+  "light_type": "lamp",
+  "lumen_output": 600,
+  "name": "the caged bulb",
+  "object_type": "light",
+  "power_draw_kw": null,
+  "price": 30,
+  "zone_id": "zone_restassured_f1_h1"
+}

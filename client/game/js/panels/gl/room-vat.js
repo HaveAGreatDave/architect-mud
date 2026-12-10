@@ -14,7 +14,7 @@
 // ⚠ WITHOUT EXT_color_buffer_float, AND ON A PHONE, NOTHING IS SIMULATED. The same march runs on procedural noise
 // (`uSim` 0) and there are no particles. The march has ONE call site (the D3D inline crash: a big function inlined
 // several times killed the GPU process).
-import { layerProgram } from './programs.js';
+import { layerProgram, declareProgram } from './programs.js';
 import { drawsFloat } from './core/texture.js';
 import { linRgb } from './colour.js';
 
@@ -549,6 +549,10 @@ void main() {
   o = vec4(col, edge);
 }`;
 
+// The hall's programs are the 'vat' scene's, compiled ahead in a room with a pipe into the vats (pipe-slide.js
+// warmPipeShaders), so the browser has them when the hall first draws its vats instead of compiling twelve cold.
+for (const [vs, fs] of [[VOL_VS, VOL_FS], [GEAR_VS, GEAR_FS], [PASS_VS, MASK_FS], [PASS_VS, CURL_FS], [PASS_VS, ADV_V_FS], [PASS_VS, ADV_S_FS], [PASS_VS, DIV_FS], [PASS_VS, JAC_FS], [PASS_VS, PROJ_FS], [PASS_VS, PART_FS], [PART_VS, PART_DRAW_FS], [PASS_VS, WAVE_FS]]) declareProgram(vs, fs, null, { scenes: ['vat'] });
+
 const hexRgb = (hex, d) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return d; const n = parseInt(m[1], 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
 export function createVatLayer(gl, { phone = false } = {}) {
@@ -1024,7 +1028,7 @@ export function createVatLayer(gl, { phone = false } = {}) {
         // turned on what it's watching, lit red while it's locked on someone and cyan the rest of the time
         if (rig.cam) {
           const { ang, look, iris = 0, hunt = 0 } = rig.cam, rc = [body[0], body[1] - 0.25, body[2]], rr = [Math.cos(ang), 0, Math.sin(ang)];
-          const trolley = add3(rc, rr, 0.34), pod = add3(add3(rc, rr, 0.5), [0, 1, 0], -0.03);
+          const trolley = add3(rc, rr, 0.34), pod = add3(add3(rc, rr, 0.5), [0, 1, 0], -0.03 - (rig.cam.drop || 0));   // (drop: let down on its stalk to look you in the eye, room-vatcycle.js frame)
           ball(trolley, 0.045, AMBERG, 1.2);
           rodTo(trolley, pod, 0.026, CHROME);
           ball(pod, 0.12, JOINT);

@@ -84,6 +84,7 @@ import { polesOf, POLE_RANK, POLE_BACK } from '../../client/shared/club-stage.js
 import { clubNight, rotaPosts } from '../../client/shared/club-rota.js';
 import { workingAt } from '../../client/shared/work-schedule.js';
 import { schedule } from '../../server/engine/scheduler.js';
+import { roomsThroughWindows } from './sight.js';
 import { zoneOwnerId } from '../../server/engine/zone-filth.js';
 import { mapWindow, FLIGHT_RADIUS, skylineNear, farBlocksNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear, fieldsNear, skyState } from '../flight/state.js';
 // The storey from which a window's view gets the city past the map window (farBlocksNear).
@@ -396,12 +397,16 @@ function nextDoor(zoneId) {
   if (bld) for (const d of bld.plan.doors) if ((d.kind === 'door' || (d.kind === 'stairs' && d.flight)) && d.to) { if (d.from === zoneId) out.add(d.to); else if (d.to === zoneId) out.add(d.from); }
   return [...out];
 }
-// Everybody who sees into a room: those with it open and those next door to it.
+// Everybody who sees into a room: those with it open, those next door to it, and those on the street in front of one of
+// its windows (peeks, the sight sweep below).
 function watchersOf(zoneId) {
   const ids = new Set(viewers.get(zoneId) || []);
   for (const z of nextDoor(zoneId)) for (const id of viewers.get(z) || []) ids.add(id);
+  for (const id of peeks.get(zoneId) || []) ids.add(id);
   return ids;
 }
+// zoneId -> Set of player ids on foot outside who can see into it through a window (sight.js)
+const peeks = new Map();
 
 // The pieces of a flat, and of its en-suite when it has one. A piece in the en-suite carries `annex`
 // and its spot is in the en-suite's own frame.
@@ -708,7 +713,9 @@ function peopleIn(zoneId, pieces) {
       const a = acts.of(pl.id);
       // on a press bench mid-set (plugins/weightbench `lift`): lying on it, pressing, with the bench's own plates
       const press = pressOf(pl, pieces);
-      out.push({ id: pl.id, name: pl.handle || pl.name, posture: press ? 'lying' : pl.posture || 'standing', on: press ? press.id : pl.sittingOn ? byName.get(pl.sittingOn) || null : null, ...(press ? { clip: 'liePress', ...(press.dress === 'concrete' ? { bar: 'concrete' } : {}) } : {}), sex: pl.biological_sex, look: lookOfPlayer(pl), worn: pl._wornLook || [], ...mark,
+      // scavenging (plugins/scavenging): stood, with the clip told: a shovel digs, bare hands go through it on one knee
+      const scav = !press && pl.posture === 'scavenging' ? { clip: pl.scavengeState?.tool ? 'dig' : 'scavenge' } : null;
+      out.push({ id: pl.id, name: pl.handle || pl.name, posture: press ? 'lying' : scav ? 'standing' : pl.posture || 'standing', on: press ? press.id : pl.sittingOn ? byName.get(pl.sittingOn) || null : null, ...(press ? { clip: 'liePress', ...(press.dress === 'concrete' ? { bar: 'concrete' } : {}) } : {}), ...(scav || {}), sex: pl.biological_sex, look: lookOfPlayer(pl), worn: pl._wornLook || [], ...mark,
         ...(w && w.zone === zoneId ? { at: w.at, yaw: w.yaw, seat: w.seat } : {}), ...(a ? { act: a.act, hold: a.hold, beat: a.beat } : {}) });
     }
     for (const n of getZoneNpcs(id)) {
@@ -911,7 +918,9 @@ const lockDoorOf = (zoneId, o) => doorOnLink(zoneId, o.dir, o.to) || (o.kind ===
 function lockedWays(zoneId, spec) {
   const out = [];
   for (const o of doorwaysOf(spec || {})) {
-    if (o.slide) continue;
+    // a glass street door is a lock like any other when it's a glass hololock (street-door.js 'glasslock'): its reader
+    // and hologram stand by it inside (`glass` on the lock, so gl/room-lock.js draws no steel leaves over the glass)
+    if (o.slide && !(o.kind === 'front' && o.door === 'glasslock')) continue;
     // ⚠ AN OPEN WALL (`whole`) OR THE WAY INTO THIS ROOM'S OWN WING HAS NO DOOR. The wing's exits are this room's
     // (world.js applyWings), so the kitchen's open wall east into a flat's hall looked up the kitchen's `east`, which is
     // now the bedroom door, and hung its hololock and steel leaves across the open L.
@@ -960,14 +969,14 @@ async function locksOf(player, zoneId, spec) {
     let o = way;
     if (shop) {
       const to = getZone(o.to), hours = tradingHoursLine(shop), mine = livesHere(player, to);
-      return { to: o.to, dir: o.dir, door: `shop:${o.to}`, open: false, lock: true, shop: true, locked: !mine, yours: mine, pass: mine, hack: false,
+      return { to: o.to, dir: o.dir, door: `shop:${o.to}`, ...(o.slide ? { glass: true } : {}), open: false, lock: true, shop: true, locked: !mine, yours: mine, pass: mine, hack: false,
         owner: shopPlaceName(to) || to?.name || '', hours: hours || '', reopens: shutOnPresenceOnly(shop) ? `${shop.name} isn't in yet.` : `Opens again ${reopensPhrase(shop)}.` };
     }
     // the en-suite's door is worked from whichever side you're on: from inside it's `out` to the flat
     const inside = !!o.annex && player.current_zone === o.to;
     if (inside) o = { ...o, dir: 'out', to: zoneId };
     const from = inside ? player.current_zone : zoneId;
-    const open = !!door.is_open, owner = o.annex ? null : await unitOwner(zoneId, o), base = { to: o.to, dir: o.dir, door: door.id, open, ...(owner ? { owner } : {}), ...(o.annex ? { annex: true, inside } : {}), ...(wing ? { wing } : {}) };
+    const open = !!door.is_open, owner = o.annex ? null : await unitOwner(zoneId, o), base = { to: o.to, dir: o.dir, door: door.id, open, ...(o.slide ? { glass: true } : {}), ...(owner ? { owner } : {}), ...(o.annex ? { annex: true, inside } : {}), ...(wing ? { wing } : {}) };
     if (!tag) return { ...base, lock: false, locked: false, yours: false, pass: true, hack: false };
     const locked = door.lock_state === 'locked';
     const auth = await checkLockAuth(tag, door, player), staff = ['admin', 'dev'].includes(player.role);
@@ -1027,7 +1036,8 @@ schedule('2s', () => {
 
 // Whether a room's set is on: a resident watching it (npc-life.js), or a venue's sets (`flags.tv_public`: a concourse's,
 // a bar's), which are on whenever anybody's in the room to see them
-const setOn = (zoneId) => life.tvOf(zoneId) || getZoneFurniture(zoneId).some((f) => f.flags?.tv_public === true);
+const setOn = (zoneId) => life.tvOf(zoneId) || getZoneFurniture(zoneId).some((f) => f.flags?.tv_public === true)
+  || gatherHookSync('room.tvOn', zoneId).some(Boolean); // a patron put the lounge's set on (plugins/patrons)
 async function viewPayload(player, zoneId, spec, { stamp = true, locks = true } = {}) {
   const zone = getZone(zoneId);
   // a room in a building carries its doorways, which the client cuts and walks through, and the rooms
@@ -1144,8 +1154,9 @@ on('npc.moved', ({ npc, from, to }) => {
 });
 
 // Who's in the room, to everybody with it open, and to anybody next door to it (they see in).
-async function sendPeople(zoneId) {
-  const set = watchersOf(zoneId);
+// `only`: send to that one viewer (somebody who's just come to see into the room), not everybody watching it.
+async function sendPeople(zoneId, only = null) {
+  const set = only ? new Set([only]) : watchersOf(zoneId);
   if (!set.size) return;
   const spec = stageSpec(zoneId);
   if (!spec) return;
@@ -1194,6 +1205,52 @@ function wearSweep() {
   }
 }
 schedule('5s', wearSweep);
+
+// ── WHAT EACH PLAYER IN GLASS CAN SEE INTO ───────────────────────────────────────────────────────────────────────────
+// GLASS draws the rooms round you, and the people in one go only to whoever can see them (docs/proposals/one-world-
+// interiors.md): your own room's come with `room_view`; this says which OTHER rooms' people you're sent, `room_seen`,
+// so the client keeps exactly those and lets the rest go. They are the rooms a doorway away from yours (nextDoor) and,
+// out on the street, the rooms whose windows you're standing in front of (sight.js). RAM only, once a second, and a
+// player's list is sent only when it changes; anybody newly able to see into a room is sent its people at once.
+const seenSent = new Map();   // pid -> { key: 'zone|zone', at } last sent
+const SEEN_RESEND_MS = 10000;   // sent again this often though unchanged, so a view opened afresh learns it
+const SIGHT_R = 1;            // tiles round you whose buildings' windows are tried
+function seenFrom(p) {
+  const out = new Set();
+  const here = p.current_zone && mainOf(p.current_zone);
+  if (here && viewers.get(here)?.has(p.id)) for (const z of nextDoor(here)) out.add(z);
+  const fp = p._onFoot ? p._footPos : null, z = getZone(p.current_zone);
+  if (fp && Date.now() - fp.t < 5000 && z?.map_id === 'map_world' && !(z.grid_z)) {
+    for (const id of roomsThroughWindows(buildingRoomsNear(Math.round(fp.x), Math.round(fp.y), SIGHT_R), fp.x, fp.y)) out.add(id);
+  }
+  out.delete(here);
+  return out;
+}
+function sightSweep() {
+  for (const set of peeks.values()) set.clear();
+  const fresh = [];
+  for (const p of world.players.values()) {
+    if (!p?.id) continue;
+    const seen = p._onFoot || viewers.get(p.current_zone && mainOf(p.current_zone))?.has(p.id) ? seenFrom(p) : new Set();
+    for (const zid of seen) {
+      // (a room next door already counts them as a watcher; a window doesn't)
+      let set = peeks.get(zid);
+      if (!set) peeks.set(zid, (set = new Set()));
+      set.add(p.id);
+    }
+    const key = [...seen].sort().join('|'), was = seenSent.get(p.id), now = Date.now();
+    if (key === (was?.key ?? '') && (!key || now - was.at < SEEN_RESEND_MS)) continue;
+    // (a resend sends their people again too, for a view that started over)
+    const resend = !!was && key === was.key, before = new Set(was?.key ? was.key.split('|') : []);
+    if (key) seenSent.set(p.id, { key, at: now }); else seenSent.delete(p.id);
+    sendToPlayer(p.id, { type: 'room_seen', zones: [...seen] });
+    for (const zid of seen) if (resend || !before.has(zid)) fresh.push([zid, p.id]);
+  }
+  for (const [zid, set] of [...peeks]) if (!set.size) peeks.delete(zid);
+  for (const id of [...seenSent.keys()]) if (!getLivePlayer(id)) seenSent.delete(id);
+  for (const [zid, pid] of fresh) sendPeople(zid, pid).catch(() => {});
+}
+schedule('1s', () => { if (world.players.size) sightSweep(); });
 const tvMoved = (playerId) => { for (const [zoneId, set] of viewers) if (set.has(playerId)) life.tvChanged(zoneId); };
 on('tv.watch', ({ playerId }) => { watching.add(playerId); tvMoved(playerId); });
 on('tv.unwatch', ({ playerId }) => { watching.delete(playerId); tvMoved(playerId); });
@@ -1964,4 +2021,4 @@ export const hooks = {
   'container.view': ({ view }) => { const moved = noteView(view); if (moved.length) sendFills(moved); },
 };
 
-export const _test = { setSyncFiles: (on) => { syncFiles = !!on; }, adminHere, noteMove, movesOf, acts,powerOf, occasionOf, dressedAs, wearSweep, buildingOfRoom, clearBuildings, stageSpec, nextDoor, watchersOf, tellAvail, told, life, watching, viewers, where, roomPieces, specOf, viewPayload, locksOf, lockSweep, peopleIn, beastsIn, resolveSpot, parseArrange, annexOf, mainOf, outlookOf, outlookPayload };
+export const _test = { seenFrom, sightSweep, peeks, setSyncFiles: (on) => { syncFiles = !!on; }, adminHere, noteMove, movesOf, acts,powerOf, occasionOf, dressedAs, wearSweep, buildingOfRoom, clearBuildings, stageSpec, nextDoor, watchersOf, tellAvail, told, life, watching, viewers, where, roomPieces, specOf, viewPayload, locksOf, lockSweep, peopleIn, beastsIn, resolveSpot, parseArrange, annexOf, mainOf, outlookOf, outlookPayload };

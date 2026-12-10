@@ -99,7 +99,9 @@ A lift car (`flags.elevator`, plugins/elevator) is a room you stand in. The plan
 top: the car is placed once, where the ground floor's doors reach it, and then each stop in
 `flags.elevator_floors`, lowest first, whose landing comes back by a plain `in`, stands across the car's
 wall at its own height. That height is `LIFT_STOREY` (3.6 m) a floor number, and never lower than the top
-of everything already placed, so a double-height penthouse can't run into the floor above. Each floor's
+of everything already placed, so a double-height penthouse can't run into the floor above. A roof deck
+(`flags.room.open`) stands on the roof slab over that top, `flags.room.slab` metres thick (0.2 if it doesn't say), or
+its floor fights the ceiling below it (Higher Purchase's Sky Pad, 2026-12-09). Each floor's
 own doors are then walked as the ground floor's were. The landing's back wall faces the car, so its
 `face` decides which side of the car its doors open on. Solenne's car is a through car, the lobby on its
 front and every upper floor on its back, because each landing's other three walls are flats.

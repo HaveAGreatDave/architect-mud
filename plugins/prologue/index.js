@@ -1814,7 +1814,7 @@ function wakeInVat(actor, skip = 0) {
     // vat with the camera in it, dressed by the gantry, stood out of its front. firstClothing's words run on the same
     // clock (gameLoop.js VAT_ASSIMILATE_MS, VAT_DRESS_MS).
     emit('vat.emerging', { actor, zone: actor.current_zone, t0: Date.now() - skip, hold, soak });
-    // the wake's music (plugins/audio plays whatever the 'prologue.woke' route names)
+    // the first wake (nothing plays music on it; the vat is quiet)
     emit('prologue.woke', { actor });
   }
 }

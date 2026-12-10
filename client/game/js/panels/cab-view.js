@@ -3415,7 +3415,7 @@ function frame(now) {
 // 'sizeMul', which reaches the draw, ground anchor and occlusion together.
 function contactsFor(st) {
   const ax = st.sim.x, ay = st.sim.y;
-  const out = withSkyTraffic(st.contactTrack ? st.contactTrack.frame(ax, ay, { roadRig: ROAD_RIG_MUL }) : [], ax, ay, st.hour);
+  const out = withSkyTraffic(st.contactTrack ? st.contactTrack.frame(ax, ay, { roadRig: ROAD_RIG_MUL }) : [], ax, ay, st.hour, 16, true);   // the street cars wait behind the rig
   for (const c of st.trailers || []) {
     const dx = c.x - ax, dy = c.y - ay;
     // A box rests on the tarmac.

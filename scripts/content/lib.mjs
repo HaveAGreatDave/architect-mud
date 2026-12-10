@@ -364,7 +364,7 @@ export function isRuntimeResidueId(table, id) {
 // `animation_clips` is Deadball's clip library, one keyed motion a file, baked by
 // scripts/shapes/bake-clips.mjs into client/game/js/panels/diamond/clips.js and gated by
 // shapes/anim-smoke.mjs.
-export const NON_TABLE_DIRS = new Set(['map', 'building_models', 'vehicle_models', 'fauna_models', 'item_models', 'liveries', 'animation_clips', 'sky_lanes']);
+export const NON_TABLE_DIRS = new Set(['map', 'building_models', 'vehicle_models', 'fauna_models', 'item_models', 'liveries', 'animation_clips', 'sky_lanes', 'street_lanes']);
 
 // ── Asset refs ──────────────────────────────────────────────────────────────
 //

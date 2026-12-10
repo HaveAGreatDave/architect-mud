@@ -184,6 +184,8 @@ export function forecourtDriveSmoke(...a) { return (_m || _cold('forecourtDriveS
 export function freeCam(...a) { return (_m || _cold('freeCam')).freeCam(...a); }
 export function freeCamState(...a) { return (_m || _cold('freeCamState')).freeCamState(...a); }
 export function glDecision(...a) { return (_m || _cold('glDecision')).glDecision(...a); }
+export function glGpuFrame(...a) { return (_m || _cold('glGpuFrame')).glGpuFrame(...a); }
+export function glGpuFrameMs(...a) { return (_m || _cold('glGpuFrameMs')).glGpuFrameMs(...a); }
 export function glLastError(...a) { return (_m || _cold('glLastError')).glLastError(...a); }
 export function glLightState(...a) { return (_m || _cold('glLightState')).glLightState(...a); }
 export function glPowerForCell(...a) { return (_m || _cold('glPowerForCell')).glPowerForCell(...a); }
@@ -244,6 +246,7 @@ export function modelFaceAt(...a) { return (_m || _cold('modelFaceAt')).modelFac
 export function modelSolid(...a) { return (_m || _cold('modelSolid')).modelSolid(...a); }
 export function modelTopAt(...a) { return (_m || _cold('modelTopAt')).modelTopAt(...a); }
 export function modelTopZAt(...a) { return (_m || _cold('modelTopZAt')).modelTopZAt(...a); }
+export function modelWallAt(...a) { return (_m || _cold('modelWallAt')).modelWallAt(...a); }
 export function moonArc(...a) { return (_m || _cold('moonArc')).moonArc(...a); }
 export function moonFaceSprite(...a) { return (_m || _cold('moonFaceSprite')).moonFaceSprite(...a); }
 export function motionTopCss(...a) { return (_m || _cold('motionTopCss')).motionTopCss(...a); }

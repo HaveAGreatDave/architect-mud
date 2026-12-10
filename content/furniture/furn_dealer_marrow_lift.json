@@ -1,10 +1,10 @@
 {
-  "description": "A steel door in the back wall, wide enough for a car, with PAD lit over it. It takes a car from the floor to the roof and brings one down for service.",
+  "description": "A glass lift in the back wall with SKY PAD over it. It goes up to the roof, where the cars you buy are parked.",
   "flags": {
-    "aliases": "lift,car lift,lift door,pad"
+    "aliases": "lift,glass lift,lift door,elevator,sky pad,pad"
   },
   "id": "furn_dealer_marrow_lift",
-  "name": "the car lift",
+  "name": "the lift",
   "object_type": "decoration",
   "zone_id": "zone_dealer_marrow_showroom"
 }

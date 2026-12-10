@@ -1,16 +1,16 @@
 {
   "ambient_theme": "indoors",
-  "description": "",
+  "description": "A corner bedsit with two windows on the lane. The bed, the wardrobe and the kitchen corner are where the room says they go, because there's nowhere else for them. A strip of draught excluder runs along the bottom of the door.",
   "exits": {
     "west": "zone_restassured_f1_h2"
   },
   "flags": {
-    "building_name": "Rest Assured",
+    "building_name": "Tunstall Buildings",
     "building_type": "residential",
     "is_apartment": true,
     "is_building": true,
     "is_interior": true,
-    "rent_cost": 70,
+    "rent_cost": 35,
     "room": {
       "d": 7.02,
       "decor": {
@@ -118,6 +118,6 @@
   "grid_z": 1,
   "id": "zone_restassured_u1_5",
   "map_id": "map_int_restassured",
-  "name": "Rest Assured, Room 1.5",
+  "name": "Tunstall Buildings, Flat 1.5",
   "parent_zone": "zone_district_900_905"
 }

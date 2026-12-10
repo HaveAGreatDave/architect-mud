@@ -26,7 +26,7 @@
 
 import { figurePeople, figureLooks } from './room-people.js';
 import { cpuMark } from './core/timer.js';
-import { FIGURE_CROWN } from '../figure.js';
+import { FIGURE_CROWN, FIGURE_BONE } from '../figure.js';
 import { figureAhead } from '../figure-ahead.js';
 import { figureQueue } from './figure-queue.js';
 import { viewProjMatrix, multiply, eyePos } from './camera.js';
@@ -58,6 +58,10 @@ const PHONE = (() => {
   } catch { return false; }
 })();
 // What the last frames did, for a bench: candidates, drawn close up, and the CPU spent posing them.
+// YOUR BODY AS IT WAS LAST DRAWN (freelook-view.js owHeldSelfRec): the posed record and the body it was posed from,
+// so what's in your hand is hung on the very hand that's drawn, not on a second body posed apart that never quite
+// matched it (the X-90 floated off the fingers and shook, David, 2026-12-08). `t` is when it was posed.
+export const streetSelf = { rec: null, body: null, t: 0 };
 export const streetHdStats = { cand: 0, drawn: 0, poseMs: 0, ready: false, tallest: 0 };
 // From the console: __streetHD.tune.px = 120 to bring people close up sooner, .on = 0 for the crowd alone.
 globalThis.__streetHD = { tune: STREET_HD, stats: streetHdStats };
@@ -99,6 +103,21 @@ export function leanRows(rows, lean, body) {
     }
   }
 }
+// YOUR HEAD IS THE CAMERA (`pin` on your record, freelook-view.js fpSelf: climbing into the pipe). The posed body,
+// after every turn, lean and stature scale, is moved whole so its eyes are at the camera's eye (`eye`, this frame's),
+// or `back` metres behind it along the way the body faces; `k` how much of the way (0 leaves it where it was put). So
+// however the climb places the body or the clip moves the head, the head can't come away from the camera.
+// ⚠ BIND_EYE is the point between the eyes in the figure's bind pose (FIGURE_BONES: the head joint at 1.53).
+const BIND_EYE = [0, 1.61, 0.08];
+export function pinRows(rows, pin, hd, eye) {
+  const k = Math.max(0, Math.min(1, pin.k ?? 1)), o = FIGURE_BONE.head * 12;
+  if (!(k > 0) || !(o + 12 <= rows.length)) return;
+  const e = [0, 1, 2].map((i) => rows[o + i * 4] * BIND_EYE[0] + rows[o + i * 4 + 1] * BIND_EYE[1] + rows[o + i * 4 + 2] * BIND_EYE[2] + rows[o + i * 4 + 3]);
+  // (the crowd's forward is (cos hd, sin hd) in tiles, which this frame lays out as (x, -, z))
+  const b = pin.back || 0, T = [eye[0] - Math.cos(hd) * b, eye[1], eye[2] - Math.sin(hd) * b];
+  const d = [(T[0] - e[0]) * k, (T[1] - e[1]) * k, (T[2] - e[2]) * k];
+  for (let q = 0; q + 12 <= rows.length; q += 12) { rows[q + 3] += d[0]; rows[q + 7] += d[1]; rows[q + 11] += d[2]; }
+}
 export function createStreetHD(gl) {
   let fig = null;
   // (with the censor's panels: the vat hall's sleepers, drawn through this layer in one-world, are bare, drawRoom)
@@ -131,7 +150,7 @@ export function createStreetHD(gl) {
     // whatever your size, the far LOD or STREET_HD.on: the crowd's copy of you is hidden even while your figure builds.
     if (!STREET_HD.on) {
       held.clear(); streetHdStats.cand = 0;
-      for (const r of actorRecs) if (r.self && r.o && r.o.hd && r.o.hd.id) { r.close = 1; layer(); if (lookReady(r.o.hd)) chosen.push(r); }
+      for (const r of actorRecs) if (r.self && r.o && r.o.hd && r.o.hd.id) { r.close = 1; layer(); if (lookReady(r.o.hd, true)) chosen.push(r); }
       return chosen.length;
     }
     const cand = [];
@@ -141,7 +160,7 @@ export function createStreetHD(gl) {
       if (r.px > top) top = r.px;
       // (and the layer's programs start compiling the moment you're in the list, not once your look is built: the two
       // run side by side, so the In Between's wireframe you is there when the arrival looks down at it)
-      if (id && r.self) { r.close = 1; cand.push(r); layer(); continue; }
+      if (id && r.self) { r.close = 1; cand.push(r); layer(); lookReady(r.o.hd, true); continue; }
       if (!id || r.lod || !(r.px > 0)) continue;
       // somebody knocked flying: limb by limb here whatever their size (street-ragdoll.js), first in the queue;
       // with no bones to bring (the whole-body tumble), the crowd's body draws them
@@ -168,12 +187,12 @@ export function createStreetHD(gl) {
   // level a few metres off doesn't build on the page either. Kept per id: a look is fixed by the id and the feed's
   // `s` and `g`, and a changed `g` is a new object, so it's asked again.
   const readyFor = new Map();
-  function lookReady(L) {
+  function lookReady(L, first = false) {
     const was = readyFor.get(L.id);
     if (was && was.L === L && was.ok) return true;
     const keys = figureLooks({ id: L.id, sex: L.sex, figure: L.figure, wear: L.wear || null, sculpt: true });
     let ok = true;
-    for (const k of keys) if (!figureAhead(k)) ok = false;
+    for (const k of keys) if (!figureAhead(k, first)) ok = false;
     readyFor.set(L.id, { L, ok });
     return ok;
   }
@@ -228,6 +247,8 @@ export function createStreetHD(gl) {
         // which way their walk goes off the way they face, and their shoulders off their hips (you, walking backwards
         // or sideways: freelook-view.js extSelf)
         ...(r.dir ? { dir: r.dir } : {}), ...(r.twist ? { twist: r.twist } : {}), ...(r.snap ? { snap: true } : {}),
+        // a hand sent out to something (`reach.local`, in the body's own frame: you taking the X-90)
+        ...(r.reach ? { reach: r.reach } : {}),
         // what the hands are doing over whatever the legs are (actor3d.js armsOver): walking while you hold something
         ...(r.arms ? { arms: r.arms } : {}),
         ...regard(r, L.id, now),
@@ -248,7 +269,10 @@ export function createStreetHD(gl) {
     const gore = XM ? XM.xrayGore() : 'off';
     const { severable, sever, jointsOf, xrayBatches, throwLimb, limbAt, limbBatch, rinkToTiles, AM } = XM || {};
     // the lean of somebody short of a leg (windshield.js foeLimp): the whole posed body turned about its feet
+    const me = chosen.findIndex((r) => r.self);
+    if (me >= 0 && recs[me]?.rows) { streetSelf.rec = recs[me]; streetSelf.body = bodies[me]; streetSelf.t = now; }
     for (let i = 0; i < recs.length; i++) if (chosen[i].lean && recs[i]?.rows) leanRows(recs[i].rows, chosen[i].lean, bodies[i]);
+    if (me >= 0 && chosen[me].pin && recs[me]?.rows) pinRows(recs[me].rows, chosen[me].pin, chosen[me].hd || 0, env.eye);
     const k = s / 3.2808, off = [env.A[0] / k, -env.A[1] / k, env.A[2] / k];   // the anchor in the rink frame (street-xray.js rinkToTiles)
     const Mr = XM ? rinkToTiles(env.A, s) : null;
     const seenLimbs = new Set();
