@@ -644,6 +644,7 @@ export function bakeFaceAO(faces, solid) {
     // ⚠ A CURVED SKIN OVER A STEPPED ENVELOPE IS INSIDE ITS OWN SOLID. The Coliseum's dome is laid
     // over boxes that top out at the highest point under them, so most of it sat inside and baked
     // dark in a grid of the boxes' edges. Its faces say so (`noAO`) and stay open.
+    if (f.ownAO) { f.ao = f.ownAO; continue; }               // a statue brings its own, baked with its mesh
     if (f.noAO || !anyNear(f)) { f.ao = null; continue; }   // fills `near` with the segments in range
     const n = f.n && (f.n[0] || f.n[1] || f.n[2]) ? f.n : [0, 0, 1];
     // ⚠ The seed axis must not be parallel to n, or every sample collapses to a uniform grey.
@@ -819,7 +820,7 @@ function tileMesh(deps, it) {
         rgbN: nStore,
         uv: faceUVs(f),
         // Edge distances for the shading bevel, paid once per model.
-        edge: faceEdges(f),
+        edge: f.vn ? null : faceEdges(f),   // a sculpture's triangles aren't its edges
         // A wall the kit glazed for real samples its palette's bare bake (`markBareWalls`).
         texKey: f.pal ? (f.kind === 'roof' ? 'r:' : 'w:') + f.pal + (f.bare && f.kind !== 'roof' ? TEX_BARE : '') : null,
         // Material family, resolved per model like `texKey`.

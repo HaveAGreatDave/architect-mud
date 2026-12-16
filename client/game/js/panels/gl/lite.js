@@ -64,14 +64,14 @@ function finishFaces(faces) {
   let r = 0, g = 0, b = 0, n = 0, top = -1e9;
   for (const f of faces) {
     f.uv = faceUVs(f);
-    f.edge = faceEdges(f);
+    f.edge = f.vn ? null : faceEdges(f);
     for (const p of f.p) if (p[2] > top) top = p[2];
     if (f.kind === 'wall' && f.rgb) { r += f.rgb[0]; g += f.rgb[1]; b += f.rgb[2]; n++; }
   }
   if (n) faces.avgRgb = [r / n, g / n, b / n];
   if (top > -1e8) faces.topZ = top;
   // The coarse set for RENDER_TUNE.liteLod: the same faces less the small ones. See LITE_LOD_AREA.
-  const lod = faces.filter((f) => faceArea(f.p) >= LITE_LOD_AREA);
+  const lod = faces.filter((f) => f.vn || faceArea(f.p) >= LITE_LOD_AREA);
   lod.avgRgb = faces.avgRgb; lod.topZ = faces.topZ;
   faces.lod = lod.length < faces.length ? lod : faces;
 }

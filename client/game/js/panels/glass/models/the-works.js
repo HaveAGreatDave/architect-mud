@@ -21,6 +21,8 @@
 // ⚠ NOTHING HERE MOVES. GLASS 2 keeps a tile's mesh, so the crane, the hammers and the fans stand
 // still; what moves is smoke, steam and light, which are drawn every frame.
 import { blockKit } from '../block-kit.js';
+import { sculpture } from '../sculpture.js';
+import { HEPHAESTUS_FACE, HEPHAESTUS_NORMAL, HEPHAESTUS_PAINTS, HEPHAESTUS_POS, HEPHAESTUS_SKY } from '../../../../../shared/hephaestus-statue.js';
 import { armLivePart, facePt } from '../../windshield.js';
 import { GANTRY, MAINS, WORKS } from '../../../../../shared/works-plan.js';
 
@@ -38,6 +40,19 @@ const FURNACE_DAY = [150, 62, 22], FURNACE_NIGHT = [244, 104, 16];
 const SODIUM = '255,176,84', SODIUM_RGB = [255, 196, 120];
 const BRONZE = [104, 74, 44], BRONZE_DK = [62, 44, 28], VERD = [86, 140, 120];
 const RUST = [96, 58, 36], STAIN = [64, 58, 52], COPPER_RGB = [70, 118, 100];
+// Hephaestus: bronze sooted by the stacks and going green, a granite rock, an
+// iron anvil and sledge, and brass where a century of hands have rubbed for luck (the anvil's face, his toes).
+const SMITH = { POS: HEPHAESTUS_POS, NORMAL: HEPHAESTUS_NORMAL, SKY: HEPHAESTUS_SKY, FACE: HEPHAESTUS_FACE, PAINTS: HEPHAESTUS_PAINTS };
+const SMITH_PAINT = {
+  bronze: { c: [104, 78, 48], fam: 'brass' }, rock: { c: [112, 106, 98], fam: 'plain' },
+  dark: { c: [58, 56, 54], fam: 'struct' }, iron: { c: [76, 74, 72], fam: 'struct' },
+  haft: { c: [84, 60, 38], fam: 'plain' }, brass: { c: [206, 164, 92], fam: 'brass' },
+};
+// What holds him, for the shape: rock, legs and stump, anvil and tongs, trunk, shoulders, head and arm, hammer.
+const SMITH_HULL = [
+  [-0.52, 0.525, -0.51, 0.395, 0, 0.12], [-0.45, 0.505, -0.505, 0.345, 0.12, 0.5], [-0.305, 0.4, -0.54, 0.545, 0.5, 0.88],
+  [-0.275, 0.37, -0.255, 0.5, 0.88, 1.2], [-0.25, 0.345, -0.32, 0.345, 1.2, 1.45], [-0.12, 0.39, -0.56, 0.24, 1.45, 1.68], [0.12, 0.29, -0.545, -0.05, 1.68, 2.014],
+];
 // `night` is the arm's dusk-to-dark fraction (0 by day, 1 at night), so a lit face mixes by it.
 const lit = (k, day, night, dn) => day.map((c, i) => (c + (night[i] - c) * Math.max(0, Math.min(1, +dn || 0))) * k);
 
@@ -344,52 +359,22 @@ export const WORKS_ARMS = {
     if (night) { pool(S.MID, ED - 0.12, 0.3, SODIUM, 12, 0.55, true); pool(S.MID, ED - 0.1, 0.02, SODIUM, 18, 0.28, true); }
 
     // ── HEPHAESTUS in the forecourt: the smith in bronze gone green, on a stepped granite pedestal,
-    // facing up the yard at whoever's coming in, his hammer up and his other hand on the anvil.
-    // Drawn by the door tile (the Slagworks row keeps its reach). ──
+    // facing up the yard at whoever's coming in, his hammer up and the work held to the anvil in his
+    // tongs. The figure is a bake (glass/sculpture.js), reduced from the Modelshop's reference by
+    // tools/mesh-gen/statues/hephaestus.py. Drawn by the door tile (the Slagworks row keeps its reach). ──
     if (m.bc === 1 && m.br === 0) {
       const SU = S.MID, SV = S.STATUE_V, Z = 0.2;
-      box(SU - 0.15, SU + 0.15, SV - 0.15, SV + 0.15, 0, 0.012, SW_DK, true, 300, true);           // the paving round it
-      box(SU - 0.125, SU + 0.125, SV - 0.125, SV + 0.125, 0.012, 0.035, SW_DK, true, 301, true);
-      box(SU - 0.105, SU + 0.105, SV - 0.105, SV + 0.105, 0.035, 0.165, SW_CONC, true, 302, true);  // the die
-      box(SU - 0.115, SU + 0.115, SV - 0.115, SV + 0.115, 0.165, 0.18, SW_DK, true, 303, true);      // the cornice
-      box(SU - 0.095, SU + 0.095, SV - 0.095, SV + 0.095, 0.18, Z, SW_CONC, true, 304, true);
-      box(SU - 0.116, SU + 0.116, SV - 0.116, SV + 0.116, 0.155, 0.162, COPPER, true, 305, true);    // a copper band under it
-      engrave(K, SV - 0.105, SU - 0.08, SU + 0.08, 0.065, 0.14, ['HEPHAESTUS', 'SMITH OF THE GODS'], { own: true, indent: [0, 0.012], ink: 'rgb(238,204,128)' });
-      // the figure, in bronze, heroic size: legs apart, the leather apron, a broad chest, the beard.
-      // Built at a person's proportions and scaled by `g`, so it can be resized in one place.
-      const g = 1.6, U = (d) => SU + d * g, V = (d) => SV + d * g, H = (d) => Z + d * g;
-      // Sooted black by the stacks, a little green coming through; brass where the luck is rubbed on.
-      const HB = 'ty_hf_bronze', RUB = 'ty_hf_brass', BR = drumStyle([56, 60, 52]), BRK = drumStyle([48, 50, 44]);
-      drum(U(-0.02), V(0.004), H(0), H(0.1), 0.014 * g, 0.017 * g, 8, BRK, null, HB, true);
-      drum(U(0.018), V(-0.014), H(0), H(0.1), 0.014 * g, 0.017 * g, 8, BRK, null, HB, true);
-      drum(SU, SV, H(0.09), H(0.125), 0.03 * g, 0.033 * g, 10, BR, null, HB, true);              // hips
-      drum(SU, SV, H(0.125), H(0.205), 0.031 * g, 0.045 * g, 10, BR, null, HB, true);           // chest
-      box(U(-0.048), U(0.048), V(-0.017), V(0.017), H(0.19), H(0.212), HB, true, 310, true);      // shoulders
-      drum(SU, SV, H(0.212), H(0.226), 0.011 * g, 0.011 * g, 8, BR, null, HB, true);            // neck
-      sphere(SU, V(-0.003), H(0.242), 0.019 * g, [56, 60, 52], HB, true, 5);
-      box(U(-0.012), U(0.012), V(-0.024), V(-0.012), H(0.212), H(0.236), HB, true, 311, true);    // the beard
-      box(U(-0.034), U(0.034), V(-0.036), V(-0.03), H(0.06), H(0.17), HB, true, 312, true);       // the apron
-      // the right arm up, the hammer over his head. ⚠ LIMBS ARE DRUMS, NOT STRUTS: a strut is a run
-      // of short tilted boxes, and on a near-vertical arm they stepped apart into floating cubes.
-      drum(U(0.05), V(-0.004), H(0.17), H(0.27), 0.015 * g, 0.013 * g, 8, BR, null, HB, true);   // the upper arm, raised
-      drum(U(0.054), V(-0.008), H(0.26), H(0.35), 0.013 * g, 0.011 * g, 8, BR, null, HB, true);  // the forearm
-      sphere(U(0.054), V(-0.008), H(0.355), 0.013 * g, [56, 60, 52], HB, true, 4);               // the fist
-      drum(U(0.054), V(-0.008), H(0.33), H(0.43), 0.0055 * g, 0.0055 * g, 6, BRK, null, HB, true);   // the haft, through his fist
-      box(U(0.024), U(0.084), V(-0.024), V(0.008), H(0.415), H(0.45), HB, true, 319, true);          // the head, across the top
-      // the left arm down, the hand on the anvil beside him
-      drum(U(-0.052), V(-0.01), H(0.11), H(0.21), 0.012 * g, 0.015 * g, 8, BR, null, HB, true);
-      sphere(U(-0.056), V(-0.024), H(0.108), 0.012 * g, [56, 60, 52], HB, true, 4);
-      const AU = U(-0.058), AV = V(-0.035);
-      box(AU - 0.02 * g, AU + 0.02 * g, AV - 0.012 * g, AV + 0.012 * g, H(0), H(0.025), HB, true, 323, true);
-      box(AU - 0.01 * g, AU + 0.01 * g, AV - 0.008 * g, AV + 0.008 * g, H(0.025), H(0.05), HB, true, 324, true);
-      box(AU - 0.028 * g, AU + 0.024 * g, AV - 0.013 * g, AV + 0.013 * g, H(0.05), H(0.07), RUB, true, 325, true);   // the anvil's face, rubbed bright
-      seg([AU - 0.028 * g, AV], [AU - 0.05 * g, AV], 0.012 * g, H(0.054), H(0.068), RUB, true, 326, true);   // the horn, the same
-      // the forward foot's toe and the knee above it, worn to brass by a century of hands
-      box(U(0.006), U(0.032), V(-0.038), V(-0.018), H(0), H(0.014), RUB, true, 327, true);
-      box(U(0.008), U(0.03), V(-0.034), V(-0.026), H(0.045), H(0.07), RUB, true, 328, true);
+      box(SU - 0.215, SU + 0.215, SV - 0.215, SV + 0.215, 0, 0.012, SW_DK, true, 300, true);           // the paving round it
+      box(SU - 0.19, SU + 0.19, SV - 0.19, SV + 0.19, 0.012, 0.035, SW_DK, true, 301, true);
+      box(SU - 0.165, SU + 0.165, SV - 0.165, SV + 0.165, 0.035, 0.165, SW_CONC, true, 302, true);      // the die
+      box(SU - 0.178, SU + 0.178, SV - 0.178, SV + 0.178, 0.165, 0.18, SW_DK, true, 303, true);         // the cornice
+      box(SU - 0.168, SU + 0.168, SV - 0.168, SV + 0.168, 0.18, Z, SW_CONC, true, 304, true);
+      box(SU - 0.179, SU + 0.179, SV - 0.179, SV + 0.179, 0.155, 0.162, COPPER, true, 305, true);       // a copper band under it
+      engrave(K, SV - 0.165, SU - 0.125, SU + 0.125, 0.06, 0.142, ['HEPHAESTUS', 'SMITH OF THE GODS'], { own: true, indent: [0.02, 0.035], ink: 'rgb(238,204,128)' });
+      sculpture(K, SMITH, { u: SU - 0.017, v: SV, z: Z - 0.002, k: 0.3 }, SMITH_PAINT, SMITH_HULL, E);
       // the green the rain has run down him, and the floods on him after dark
-      for (const o2 of [-0.04, 0.03, 0.06]) rect('n', SV - 0.105, SU + o2, SU + o2 + 0.006, 0.06, 0.155, VERD.map((c) => c * 0.8), { own: true });
-      for (const [lu, lv] of [[SU - 0.16, SV - 0.17], [SU + 0.16, SV - 0.17]]) {
+      for (const o2 of [-0.152, 0.146, 0.156]) rect('n', SV - 0.165, SU + o2, SU + o2 + 0.006, 0.04, 0.155, VERD.map((c) => c * 0.8), { own: true });
+      for (const [lu, lv] of [[SU - 0.2, SV - 0.25], [SU + 0.2, SV - 0.25]]) {
         box(lu - 0.012, lu + 0.012, lv - 0.012, lv + 0.012, 0, 0.025, STEEL, true, 330, true);
         blink(lu, lv, 0.03, '255,220,170', 331 + (lu > SU ? 1 : 0), 1.1, true);
       }

@@ -1880,7 +1880,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // ⚠ Degenerate faces carry a [0, 0, 0] normal (truthy), and normalize() of it is NaN, which
       // paints the surface black. Catch zero length, not just a missing normal.
       const nn = f.n;
-      const n = (nn && (nn[0] || nn[1] || nn[2])) ? nn : [0, 0, 1];
+      const n0 = (nn && (nn[0] || nn[1] || nn[2])) ? nn : [0, 0, 1], vn = f.vn || null;   // vn: a sculpted face's own normal a vertex (glass/sculpture.js)
       // The face's UV mapped into its atlas rect (untextured: one texel). ⚠ The rect is per tile, so
       // the group goes with it: a blacked-out block and a lit one share face objects.
       const uv = f.uv || null, rc = (rectOf ? rectOf(f, grp) : f.rect) || [0, 0, 0, 0];
@@ -1901,7 +1901,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       for (let i = 1; i + 1 < f.p.length; i++) {
         for (let e = 0; e < 3; e++) {
           const k = e === 0 ? 0 : i + e - 1;
-          const p = f.p[k], t = uv ? uv[k] : null;
+          const p = f.p[k], t = uv ? uv[k] : null, n = vn ? vn[k] : n0;
           const wx = p[0] + ox, wy = p[1] + oy, wz = p[2];
           if (wx < gx0) gx0 = wx; if (wx > gx1) gx1 = wx;
           if (wy < gy0) gy0 = wy; if (wy > gy1) gy1 = wy;
@@ -1915,7 +1915,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
             data[o + 8] = u0 + du * (t ? t[0] : 0); data[o + 9] = v0 + dv * (t ? t[1] : 0);
             data[o + 10] = ed ? ed[k * 4] : 1e6; data[o + 11] = ed ? ed[k * 4 + 1] : 1e6;
             data[o + 12] = ed ? ed[k * 4 + 2] : 1e6; data[o + 13] = ed ? ed[k * 4 + 3] : 1e6;
-            const rmp = (z1 - p[2]) / dz;
+            const rmp = vn ? 0.3 : (z1 - p[2]) / dz;   // a sculpture takes one value: the ramp would shade every triangle by itself
             PV.u16[h + 28] = Math.round((rmp < 0 ? 0 : rmp > 1 ? 1 : rmp) * 65535);
             PV.u8[b + 58] = un8(f.ao ? f.ao[k] : 1); PV.u8[b + 59] = 0;
             // ⚠ The atlas array's layer rides in the material, as in the float layout below; without it every packed wall
@@ -1928,7 +1928,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           data[o + 3] = n[0]; data[o + 4] = n[1]; data[o + 5] = n[2];
           data[o + 6] = cr; data[o + 7] = cg; data[o + 8] = cb;
           data[o + 9] = u0 + du * (t ? t[0] : 0); data[o + 10] = v0 + dv * (t ? t[1] : 0);
-          data[o + 11] = (z1 - p[2]) / dz;
+          data[o + 11] = vn ? 0.3 : (z1 - p[2]) / dz;
           data[o + 12] = fa;
           data[o + 13] = flat;
           data[o + 14] = jit;
