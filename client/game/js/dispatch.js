@@ -49,12 +49,12 @@ import { openListDialog, closeListDialog, initListDialog } from './panels/listdi
 import { openTabletPanel, closeTabletPanel, tabletQuestUpdate, noteQuestLog, openTabletToSpecter, openTabletToReel, openTabletSpecterInstall, refreshTabletGearIfOpen, openTabletToMap, refreshTabletMapIfOpen, openTabletTvPanel } from './panels/lazy-views.js';
 import { openVoidwalkStaging, appendVoidwalkChat } from './panels/voidwalk-staging.js';
 import { mountChess3D, mountPoker3D } from './panels/lazy-views.js';
-import { openAlarmPanel } from './panels/alarmpanel.js';
-import { openTextAlarm, isTextAlarmActive } from './panels/textalarm.js';
-import { openTextSynth, isTextSynthActive } from './panels/textsynth.js';
+import {
+  openAlarmPanel, openTextAlarm, isTextAlarmActive, openTextSynth, isTextSynthActive, openConcealKeypad,
+  openEmergencyConsole, closeEmergencyConsole, openTextCockpit, updateTextCockpit, closeTextCockpit, isTextCockpitActive,
+} from './panels/lazy-views.js';
 import { openTextRead, isTextReadActive } from './panels/textread.js';
 import { openReadWindow } from './panels/readwindow.js';
-import { openEmergencyConsole, closeEmergencyConsole } from './panels/ebconsole.js';
 import { openPsychometry } from './panels/psychometry.js';
 import { abortMacros, receiveMacros } from './panels/smartbar-macros.js';
 import { pullConfig, receiveConfig } from './configsync.js';
@@ -62,7 +62,6 @@ import { setTabletAccess, showTabletOffer } from './panels/smartbar.js';
 import { offerInterfaceTour, startInterfaceTour, startTabletTour, consumeTourHandoff } from './panels/tour.js';
 import { playIntroCinematic } from './panels/lazy-views.js';
 import { updateCockpit, closeCockpit, holdForDoors, cabinAudio, openTargeting, openFlightSim, flightSimContext, flightSimGps, drakeSubmerged, drakeChampagne, flightBurst, flightSimContacts, flightSimHopper, flightSimAirHit, flightSimKill, flightSimAaTracer, flightSimAirThreat, flightSimFireworks, isFlightSimActive, isCockpitHudActive, resumeFlightAfterLogin } from './panels/lazy-views.js';
-import { openTextCockpit, updateTextCockpit, closeTextCockpit, isTextCockpitActive } from './panels/textcockpit.js';
 import { openHelm, closeHelm, isHelmActive, helmSetSky, helmSetWorld, helmSetContacts, helmSetFar, helmEndTransit, helmBeginTransit } from './panels/lazy-views.js';
 import { openCab, closeCab, cabContext, cabGalley, isCabActive } from './panels/lazy-views.js';
 import { openBoat, closeBoat, boatSetWorld, isBoatActive } from './panels/lazy-views.js';
@@ -74,7 +73,6 @@ import { airHorn, loadTv } from './panels/lazy-views.js';
 import { openTruckDepot, closeTruckDepot, closeBayService, isTruckDepotActive } from './panels/lazy-views.js';
 import { setDrugFx, clearDrugFx } from './panels/flight-drugfx.js';
 import { applyDrugFx } from './panels/drug-screen-fx.js';
-import { openConcealKeypad } from './panels/keypad.js';
 import { openSprayCan, updateSprayShelf } from './panels/lazy-views.js';
 import { openSpliceSelect, openSpliceStages, applySplicePreview } from './panels/lazy-views.js';
 import { showSpliceReport } from './panels/spliceReport.js';
@@ -87,7 +85,7 @@ import { showConfirmDialog, showAmountDialog, showClaimDialog } from './panels/c
 import { openSiftPanel, closeSiftPanel } from './panels/sift-select.js';
 import { showArrestNotice } from './panels/arrest.js';
 import { openApprehendPrompt } from './panels/apprehend.js';
-import { wardenAlarm } from './panels/warden-view.js';
+import { wardenAlarm } from './panels/warden-alarms.js';
 import { openConcealSearch } from './panels/conceal.js';
 import { updateTrade, closeTrade } from './panels/trade.js';
 import { openHangarBay, openCharterScreen, closeHangarBay, isHangarBayActive } from './panels/lazy-views.js';
@@ -1561,7 +1559,7 @@ const handlers = {
   },
   arrest_notice: (msg) => { showArrestNotice(msg); },
   apprehend_prompt: (msg) => { openApprehendPrompt(msg); },
-  // a WARDEN plate camera's alarm (plugins/patrol): the pole near you locks on and strobes (panels/warden-view.js)
+  // a WARDEN plate camera's alarm (plugins/patrol): the pole near you locks on and strobes (panels/warden-alarms.js, drawn by warden-view.js)
   warden_alarm: (msg) => { wardenAlarm(msg); },
   conceal_search: (msg) => { openConcealSearch(msg); },
 
@@ -2360,7 +2358,7 @@ const handlers = {
       onResult: ({ won }) => sendCmdSilent(`${resolveCmd} ${msg.alarmId} ${won ? 1 : 0}`),
     };
     if (autoResolved(msg, args.onResult)) return;
-    if (msg.render === 'text' && openTextAlarm(args)) return;
+    if (msg.render === 'text') { openTextAlarm(args, () => openAlarmPanel(args)); return; }
     openAlarmPanel(args);
   },
 
@@ -2406,11 +2404,14 @@ const handlers = {
           sendCmdSilent(`synthresolve ${msg.recipeId} ${score} ${msg.nonce || ''}`); // nonce: server rejects a resolve that wasn't armed
         },
       };
-      if (msg.render === 'text' && openTextSynth(args)) return;
       // the visual rung plays a form with a chain at the Chem Stage (docs/proposals/chem-stage.md); the
       // rest, the dev feel-test and a client with no WebGL2 get the 2-D bench
-      if (msg.kind !== 'test' && chainFor(args.family, args.form)) { openChemStageOr({ ...args, grade: msg.grade, color: msg.color }, () => openSynthMinigame(args)); return; }
-      openSynthMinigame(args);
+      const visual = () => {
+        if (msg.kind !== 'test' && chainFor(args.family, args.form)) { openChemStageOr({ ...args, grade: msg.grade, color: msg.color }, () => openSynthMinigame(args)); return; }
+        openSynthMinigame(args);
+      };
+      if (msg.render === 'text') { openTextSynth(args, visual); return; }
+      visual();
     }
   },
 

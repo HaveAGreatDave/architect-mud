@@ -1,26 +1,19 @@
 // The WARDEN plate cameras in GLASS (docs/proposals/specter-patrols.md): each pole near the eye, posed this frame as
 // records for gl/street-beasts.js (the pieces are gl/warden-model.js). It scans from the clock (client/shared/warden.js),
 // follows the walker when its window says so, and on the server's `warden_alarm` locks on, strobes red and blue and
-// sounds its two-tone alarm from the pole.
+// sounds its two-tone alarm from the pole (the alarms are warden-alarms.js's, which dispatch.js fills).
 import { WARDEN_SITES } from '../../../shared/warden-sites.js';
 import { WARDEN, wardenScan, wardenTrackWindow, wardenAim } from '../../../shared/warden.js';
 import { TILE_M } from '../../../shared/world-scale.js';
 import { WARDEN_DIM as D } from './gl/warden-model.js';
+import { wardenAlarms as alarms } from './warden-alarms.js';
 
 const VIEW_M = 100;          // poles further than this from the eye aren't drawn
 const LENS_M = 45;           // the lens is its own draw, so only near enough to see it move
 const TRACK_NEAR_M = 22;     // a walker this close to a pole may be picked up
 const HEAR_M = 90;           // the alarm is heard this far
 const TURN = 3.2;            // how fast the head turns to a target, radians a second
-const alarms = new Map();    // site id -> { until (performance.now ms), px, py }
 const state = new Map();     // site id -> { pan, tilt, zoom, t, track: { win, from } | null, horn }
-
-// plugins/patrol `warden_alarm`: { id, px, py, s }
-export function wardenAlarm(msg) {
-  if (!msg?.id) return;
-  const a = alarms.get(msg.id) || {};
-  alarms.set(msg.id, { ...a, until: performance.now() + 1000 * (msg.s || WARDEN.ALARM_S), px: +msg.px, py: +msg.py });
-}
 
 const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 function ease(cur, want, k) { return cur + wrap(want - cur) * k; }

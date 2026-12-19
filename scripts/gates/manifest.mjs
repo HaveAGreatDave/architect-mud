@@ -63,6 +63,7 @@ export const GROUPS = [
     // machines behave headless.
     gates: [
       'scripts/client/parse-smoke.mjs',
+      'scripts/client/boot-graph.mjs',   // what the server preloads on every cold load, minified and brotli'd, under a ceiling
       'scripts/client/bake-lazy-view.mjs --check',   // with --check it only reads files
       'scripts/client/automation-smoke.mjs',
       'scripts/client/bootscreen-smoke.mjs',

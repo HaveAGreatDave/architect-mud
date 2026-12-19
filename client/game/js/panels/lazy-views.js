@@ -14,7 +14,9 @@
 //
 // ⚠ Don't add a static import of a heavy view to a core file. It pulls the view
 // and everything under it back into the boot graph, and the server preloads the
-// whole static graph (server/modulegraph.js). Import it from here.
+// whole static graph (server/modulegraph.js). Import it from here. The same goes
+// for a rare message's panel: scripts/client/boot-graph.mjs holds the boot graph
+// under a ceiling and names the import chain of whatever pushed it over.
 
 import { recordQuestLog } from './quest-log.js';
 import { loadClassicScript } from '../classic-script.js';
@@ -361,6 +363,12 @@ export const openTextBombRig = openOr(tDemo, 'openTextBombRig');
 export const openTextBombDefuse = openOr(tDemo, 'openTextBombDefuse');
 export const openTextSignal = openOr(tSignal, 'openTextSignal');
 export const openTextFishing = openOr(tFish, 'openTextFishing');
+// The alarm and the cook. Each is a skin over its graphical board's game (alarmgame.js,
+// synthlab.js), so loading the rung fetches the game, not the canvas.
+const tAlarm = panel('textalarm', () => import('./textalarm.js'));
+const tSynth = panel('textsynth', () => import('./textsynth.js'));
+export const openTextAlarm = openOr(tAlarm, 'openTextAlarm');
+export const openTextSynth = openOr(tSynth, 'openTextSynth');
 export const isTextBreachActive = () => !!tBreach.get()?.isTextBreachActive();
 export const isTextNullActive = () => !!tNull.get()?.isTextNullActive();
 export const isTextCalibrationActive = () => !!tCal.get()?.isTextCalibrationActive();
@@ -369,9 +377,11 @@ export const isTextVaultActive = () => !!tVault.get()?.isTextVaultActive();
 export const isTextDemolitionActive = () => !!tDemo.get()?.isTextDemolitionActive();
 export const isTextSignalActive = () => !!tSignal.get()?.isTextSignalActive();
 export const isTextFishingActive = () => !!tFish.get()?.isTextFishingActive();
+export const isTextAlarmActive = () => !!tAlarm.get()?.isTextAlarmActive();
+export const isTextSynthActive = () => !!tSynth.get()?.isTextSynthActive();
 // One handler for main.js's setMinigameCommandHandler: the first loaded rung that takes
 // the word. Order as it was when main.js chained them.
-const TEXT_RUNGS = [tBreach, tHolo, tLogHolo, tVault, tSignal, tFish, tCal, tNull, tDemo];
+const TEXT_RUNGS = [tBreach, tHolo, tLogHolo, tVault, tSignal, tFish, tCal, tNull, tDemo, tAlarm, tSynth];
 export function textRungCommand(word) {
   for (const L of TEXT_RUNGS) if (L.get()?.command(word)) return true;
   return false;
@@ -399,6 +409,20 @@ export const openFishing = call(fishing, 'openFishing');
 export const armFishFight = call(fishing, 'armFishFight');   // the text rung's fish is in fishing.js too
 export const openSynthMinigame = call(synth, 'openSynthMinigame');
 export const openCookMenu = call(synth, 'openCookMenu');
+const alarm = panel('alarmpanel', () => import('./alarmpanel.js'));
+export const openAlarmPanel = call(alarm, 'openAlarmPanel');
+const keypad = panel('keypad', () => import('./keypad.js'));
+export const openConcealKeypad = call(keypad, 'openConcealKeypad');
+const ebconsole = panel('ebconsole', () => import('./ebconsole.js'));
+export const openEmergencyConsole = call(ebconsole, 'openEmergencyConsole');
+export const closeEmergencyConsole = ifLoaded(ebconsole, 'closeEmergencyConsole');
+// The flight's text rung. An update loads it: a login mid-flight gets its first packet with
+// no open before it, and updateTextCockpit opens the board itself.
+const tCockpit = panel('textcockpit', () => import('./textcockpit.js'));
+export const openTextCockpit = call(tCockpit, 'openTextCockpit');
+export const updateTextCockpit = call(tCockpit, 'updateTextCockpit');
+export const closeTextCockpit = ifLoaded(tCockpit, 'closeTextCockpit');
+export const isTextCockpitActive = () => !!tCockpit.get()?.isTextCockpitActive();
 
 // The casino and the card machines.
 const cardpack = panel('cardpack', () => import('./cardpack.js'));
