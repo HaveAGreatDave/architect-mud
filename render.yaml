@@ -43,6 +43,14 @@ services:
             sync: false # paste your Neon URL in the Render dashboard
           - key: NODE_ENV
             value: production
+          # glibc gives each thread its own malloc arena and keeps what they free. The
+          # brotli and zlib work on the threadpool left ~240 MB of native memory outside
+          # the JS heap, putting Node at ~460 MB of the free instance's 512. Two arenas
+          # held it at ~320 MB, and the worst loop stall fell from 8.4 s to 2.9 s
+          # (emulated at 0.1 CPU / 512 MB, 2026-12-20). Must be set before Node starts,
+          # so it lives here, not in npm start, which also runs on Windows.
+          - key: MALLOC_ARENA_MAX
+            value: "2"
           - key: RENDER_EXTERNAL_URL
             sync: false # paste your full Render URL e.g. architect-mud.onrender.com
           # Base URL baked into the verify/reset links the mailer sends. Unset, it
