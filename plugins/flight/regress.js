@@ -2109,7 +2109,7 @@ async function regressBody({ run, check, getPlayer }) {
     let sx = null, sy = null, hits = 0, interiorNpc = null;
     for (const npc of world.npcs.values()) {
       const z = world.zones.get(npc.zone_id);
-      if (!z) continue;
+      if (!z || npc._aboard || npc._charterHeld) continue;   // a rider isn't on the street, and the feed drops them
       if (z.map_id === 'map_world' && (z.grid_z ?? 0) === 0 && z.grid_x != null) {
         if (sx == null) { sx = z.grid_x; sy = z.grid_y; }
         if (z.grid_x === sx && z.grid_y === sy) hits++;
@@ -2117,9 +2117,14 @@ async function regressBody({ run, check, getPlayer }) {
     }
     if (sx != null) {
       _resetActorTally();
+      // Players on foot are in the feed too, this suite's own among them, so they count as occupants.
+      const walkers = [...world.players.values()].filter((q) => {
+        const z = q && q.posture !== 'flying' && world.zones.get(q.current_zone);
+        return z && z.map_id === 'map_world' && (z.grid_z ?? 0) === 0 && z.grid_x === sx && z.grid_y === sy;
+      }).length;
       const near = streetActors(sx, sy, 4);
       const onTile = near.filter(a => a.x === sx && a.y === sy);
-      check('street actors: the feed is 1:1 with the tile occupancy', onTile.length === hits, `feed=${onTile.length} world=${hits}`);
+      check('street actors: the feed is 1:1 with the tile occupancy', onTile.length === hits + walkers, `feed=${onTile.length} npcs=${hits} players=${walkers}`);
       check('street actors: every entry carries a token and absolute coords',
         near.every(a => typeof a.t === 'string' && a.t.length > 0 && Number.isInteger(a.x) && Number.isInteger(a.y)));
       check('street actors: the window is square and honoured',

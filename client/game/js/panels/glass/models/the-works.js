@@ -395,7 +395,7 @@ export const WORKS_ARMS = {
       box(SU - 0.178, SU + 0.178, SV - 0.178, SV + 0.178, 0.165, 0.18, SW_DK, true, 303, true);         // the cornice
       box(SU - 0.168, SU + 0.168, SV - 0.168, SV + 0.168, 0.18, Z, SW_CONC, true, 304, true);
       box(SU - 0.179, SU + 0.179, SV - 0.179, SV + 0.179, 0.155, 0.162, COPPER, true, 305, true);       // a copper band under it
-      engrave(K, SV - 0.165, SU - 0.125, SU + 0.125, 0.06, 0.142, ['HEPHAESTUS', 'SMITH OF THE GODS'], { own: true, indent: [0.02, 0.035] });
+      engrave(K, SV - 0.165, SU - 0.125, SU + 0.125, 0.06, 0.142, ['HEPHAESTUS', 'SMITH OF THE GODS'], { own: true, indent: [0.02, 0.035], ink: 'rgb(238,204,128)' });
       sculpture(K, SMITH, { u: SU - 0.017, v: SV, z: Z - 0.002, k: 0.3 }, SMITH_PAINT, SMITH_HULL, E);
       // the green the rain has run down him, and the floods on him after dark
       for (const o2 of [-0.152, 0.146, 0.156]) rect('n', SV - 0.165, SU + o2, SU + o2 + 0.006, 0.04, 0.155, VERD.map((c) => c * 0.8), { own: true });
