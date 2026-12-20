@@ -4251,7 +4251,9 @@ export default async function regress({ check, run, getPlayer }) {
       // taken from their names so a player is the same in every game.
       const { handOf, battingSide } = await import('./sports/baseball.js');
       check('gameday: every payload names its sport', gds.every(g => g.sport === 'baseball'), [...new Set(gds.map(g => g.sport))].join(','));
-      check('gameday: every payload says how long its line holds', gds.every(g => Number.isFinite(g.hold) && g.hold >= 5000), gds.map(g => g.hold).slice(0, 6).join(','));
+      // at least the pacer's own floor: a short line between speakers holds 1.5 s since 2026-12-18
+      const { HOLD_MIN_MS } = await import('./sports/baseball-pacing.js');
+      check('gameday: every payload says how long its line holds', gds.every(g => Number.isFinite(g.hold) && g.hold >= HOLD_MIN_MS), gds.map(g => g.hold).slice(0, 6).join(','));
       check('gameday: an at-bat carries the batter\'s side and the pitcher\'s arm',
         atbats.every(g => /^[LR]$/.test(g.bats) && /^[LR]$/.test(g.throws)), JSON.stringify(atbats.find(g => !/^[LR]$/.test(g.bats) || !/^[LR]$/.test(g.throws)) || {}).slice(0, 120));
       check('gameday: …the same for a name every time', atbats.every(g => g.throws === handOf(g.pitcher).throws && g.bats === battingSide(g.batter, g.pitcher)), 'handedness drifted');
