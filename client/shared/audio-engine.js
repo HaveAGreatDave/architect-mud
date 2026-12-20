@@ -3983,6 +3983,8 @@ return out;
       qLow:        0.5,    // how deep a yes/no question's low accent (L*) goes before the rise; 1 was the depth before 2026-11-28
       contHold:    1.0,    // a comma's nucleus holds up instead of half-falling (pitchAt); 0 is the old half-fall
       hardOnset:   1.0,    // the glottal catch on a vowel-initial word (see hardOnset); 0 fades every vowel in
+      hardSchwa:   0,      // that catch on the article "a" (a lone unstressed schwa) as a share of hardOnset; at 1 the catch and its creak ate a 45 ms "a" and Whisper dropped it at 29% of line starts
+      resyl:       0,      // the word gap between a consonant and a vowel-initial word, as a share of its length; at 1 "in a" held its /n/ through the gap and was heard as "in the"
       finalAsp:    0.4,    // a stop's aspiration when no vowel follows (word-final, before a consonant or a pause), as a multiple; a long bright breath there reads as /t/ (with vcTrans, NIGEL's Whisper word error 20.2% to 18.7%, 2026-12-06)
       burstVel:    2.5,    // a velar burst's level, as a multiple of its bg: at 1 a /k/ sat 26 dB under its vowel and read as /t/ (with burstLab and velBd, NIGEL's Whisper word error 18.7% to 15.5%, 2026-12-06)
       burstLab:    1.5,    // a labial burst's level, likewise
@@ -4000,6 +4002,7 @@ return out;
       secondary:   1.0,    // the lexicon's secondary stress ('~'): full length, a little louder and pressed, no accent; 0 drops it as before
       attack:      1.0,    // a vowel after a released stop comes in at 4 ms, not 12; 0 is the old ramp
       lenite:      1.0,    // running-speech voicing: /h/ breathy-voiced and /ð/ mostly voice between voiced sounds, the flap a tap not a closure; 0 is each sound as said alone
+      juncture:    1.0,    // a word that ends on an obstruent holds its own sound through the word gap (a fricative its hiss, a stop its silence); 0 is the old 0.45 of voice there, which said "stuffed chair" as "stuff-uh chair" and "days a" as "days the"
       // Intonation and rhythm against VCTK's North American readers (oracle-teacher.md, "Intonation
       // and rhythm"). glide, downstep, nucFall and stressLen at 1, declFront and preHead at 0, give the
       // rules as they were before 2026-11-24.
@@ -5553,6 +5556,9 @@ return out;
       if (p.t === 'P' && code !== '_' && ctx.pause) dur *= ctx.pause;
       if (p.t === 'P' && ctx.gap) dur *= 1 + (ctx.gap - 1) * (ctx.nat ?? 1);
       if (p.t !== 'P' && ctx.quick) dur *= 1 + (0.78 - 1) * (ctx.nat ?? 1);   // a filler, said quick
+      // A word that starts on a vowel takes the consonant before it as its onset ("in a" said
+      // "i-na"), so the word gap there is cut to TUNING.resyl of its length (docs/proposals/oracle-clarity.md).
+      if (code === '_' && TUNING.resyl !== 1 && ctx.nxt && ctx.nxt.t === 'V' && PH[ctx.prevCode] && 'NFSL'.includes(PH[ctx.prevCode].t)) dur *= TUNING.resyl;
       return dur;
     }
 
@@ -7020,7 +7026,9 @@ return out;
           // accent ("I *am*", "*and* then"), and lightly across a hiatus ("the apple").
           // Voicing snaps on instead of fading in, after a short closure mid-phrase, with a
           // few creaky pulses. Taken out of the vowel's own time, so the timing is unmoved.
-          const hard = p.t === 'V' && !p.ownLiq ? hardOnset(i, stressed) * TUNING.hardOnset * nat : 0;
+          let hard = p.t === 'V' && !p.ownLiq ? hardOnset(i, stressed) * TUNING.hardOnset * nat : 0;
+          // the article "a", a lone unstressed schwa, is too short to carry a catch and its creak
+          if (hard > 0 && !stressed && code === 'AX' && nxt && nxt.t === 'P') hard *= TUNING.hardSchwa;
           if (hard > 0) {
             // a closure only after a break (1); mid-phrase (under 1) the voicing snaps on
             // from where it is, never through zero, or each catch is a seam between words
@@ -7258,7 +7266,16 @@ return out;
           // neither, and the next vowel came in like a splice: after a sonorant the voice
           // broke voicing at 48% of vowel-initial words to David's 10%.
           const linked = junctureOnly && TUNING.lenite > 0 && prevP && (prevP.t === 'V' || prevP.t === 'N' || prevP.t === 'L');
-          if (!linked) {
+          // After an obstruent the gap holds that sound too (TUNING.juncture): a fricative keeps
+          // its hiss, a voiceless stop its silence, and a voiced stop's release lets go of the
+          // voice. The old relaxed voice (0.45, no hiss, the tract at the consonant's locus) put
+          // a short vowel after every such word: Whisper heard "stuffed chair" as "stuff cares"
+          // and "days a" as "days the". Holding the obstruent took 3 to 4 points of word error off
+          // the gate set's rolled voices and 11 off the fitted one (docs/proposals/oracle-clarity.md).
+          const heldObs = junctureOnly && !linked && TUNING.juncture > 0 && prevP && (prevP.t === 'F' || prevP.t === 'S');
+          if (heldObs) {
+            if (prevP.t === 'S' && prevP.vd) voiced.gain.setTargetAtTime(0, t, 0.012);
+          } else if (!linked) {
             voiced.gain.setTargetAtTime(junctureOnly ? 0.45 : 0, t, junctureOnly ? 0.012 : 0.02);
             // tapered like a final fricative, or it sighs across the boundary
             noiseG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);

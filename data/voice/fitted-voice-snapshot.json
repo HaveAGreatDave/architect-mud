@@ -1,50 +1,50 @@
 [
  {
   "text": "She left her keys on the back seat of the cab.",
-  "len": 3.184,
-  "f0": 86,
-  "fall": 3.12
+  "len": 3.139,
+  "f0": 87,
+  "fall": 3.1
  },
  {
   "text": "A thick fog rolled in off the water before dawn.",
-  "len": 3.053,
-  "f0": 84.2,
-  "fall": 1.36
+  "len": 3.003,
+  "f0": 84.8,
+  "fall": 1.27
  },
  {
   "text": "Put the big box down by the garage door.",
   "len": 2.893,
-  "f0": 83.3,
-  "fall": 2.66
+  "f0": 82.5,
+  "fall": 3.02
  },
  {
   "text": "It's cold out there, isn't it?",
-  "len": 2.4,
-  "f0": 93.4,
-  "fall": 2.62
+  "len": 2.315,
+  "f0": 94.5,
+  "fall": 2.68
  },
  {
   "text": "Four girls pulled the real oil from the pool.",
-  "len": 2.859,
+  "len": 2.84,
   "f0": 86,
-  "fall": 5.09
+  "fall": 5.24
  },
  {
   "text": "And then, without a word, he was gone.",
-  "len": 2.453,
-  "f0": 93.4,
-  "fall": 2.14
+  "len": 2.429,
+  "f0": 95.6,
+  "fall": 1.75
  },
  {
   "text": "We bought apples, pears, plums and grapes.",
-  "len": 3.333,
-  "f0": 83.3,
-  "fall": 3.45
+  "len": 3.299,
+  "f0": 86.3,
+  "fall": 2.96
  },
  {
   "text": "The storm came in the afternoon. At first it was only a darker strip of cloud over the hills.",
-  "len": 6.04,
-  "f0": 89.6,
-  "fall": 2.24
+  "len": 5.899,
+  "f0": 90.9,
+  "fall": 1.86
  }
 ]
