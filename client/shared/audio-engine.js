@@ -3983,8 +3983,8 @@ return out;
       qLow:        0.5,    // how deep a yes/no question's low accent (L*) goes before the rise; 1 was the depth before 2026-11-28
       contHold:    1.0,    // a comma's nucleus holds up instead of half-falling (pitchAt); 0 is the old half-fall
       hardOnset:   1.0,    // the glottal catch on a vowel-initial word (see hardOnset); 0 fades every vowel in
-      hardSchwa:   1.0,    // that catch on an unstressed schwa ("a", "about") as a share of hardOnset
-      resyl:       1.0,    // the word gap between a consonant and a vowel-initial word, as a share of its length
+      hardSchwa:   0,      // that catch on the article "a" (a lone unstressed schwa) as a share of hardOnset; at 1 the catch and its creak ate a 45 ms "a" and Whisper dropped it at 29% of line starts
+      resyl:       0,      // the word gap between a consonant and a vowel-initial word, as a share of its length; at 1 "in a" held its /n/ through the gap and was heard as "in the"
       finalAsp:    0.4,    // a stop's aspiration when no vowel follows (word-final, before a consonant or a pause), as a multiple; a long bright breath there reads as /t/ (with vcTrans, NIGEL's Whisper word error 20.2% to 18.7%, 2026-12-06)
       burstVel:    2.5,    // a velar burst's level, as a multiple of its bg: at 1 a /k/ sat 26 dB under its vowel and read as /t/ (with burstLab and velBd, NIGEL's Whisper word error 18.7% to 15.5%, 2026-12-06)
       burstLab:    1.5,    // a labial burst's level, likewise
@@ -7027,8 +7027,8 @@ return out;
           // Voicing snaps on instead of fading in, after a short closure mid-phrase, with a
           // few creaky pulses. Taken out of the vowel's own time, so the timing is unmoved.
           let hard = p.t === 'V' && !p.ownLiq ? hardOnset(i, stressed) * TUNING.hardOnset * nat : 0;
-          // an unstressed schwa ("a", "about") is too short to carry a catch and its creak
-          if (hard > 0 && !stressed && code === 'AX') hard *= TUNING.hardSchwa;
+          // the article "a", a lone unstressed schwa, is too short to carry a catch and its creak
+          if (hard > 0 && !stressed && code === 'AX' && nxt && nxt.t === 'P') hard *= TUNING.hardSchwa;
           if (hard > 0) {
             // a closure only after a break (1); mid-phrase (under 1) the voicing snaps on
             // from where it is, never through zero, or each catch is a seam between words
