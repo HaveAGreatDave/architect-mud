@@ -112,7 +112,13 @@ On the fitted voice alone (int8, before the word gap), its own `durs` cost 9 poi
 After the word gap and the article the rolled voices sit near 27% to eSpeak's 19 to 21%. By word and by sound, against eSpeak on the same lines:
 
 - **"a"** is missed 37% of the time to eSpeak's 25%, down from 54%. Most of what's left is at a line start, where it's still dropped 12 times of 76 or heard as "the" 10 times.
-- **Words with /dʒ/, and words starting with /ʃ/**, are missed about twice as often as eSpeak's (37% to 15%, and 35% to 10%): "jail" as "gail", "ship" as "city".
+- **Words with /dʒ/, and words starting with /ʃ/**, are missed about twice as often as eSpeak's (37% to 15%, and 32% to 10%). Looked at and paused on 2026-12-20, with these findings:
+  - The spectra aren't it. ORACLE's /ʃ/ and /dʒ/ peak at 2.7 to 3.8 kHz with a centroid near 4 kHz, as eSpeak's do, and /s/ sits near 6 kHz.
+  - Many "/ʃ/ word" misses are the word-final /p/: "ship" as "sick", "shape" as "shake", "shipped" as "shook". A labial's F2 barely moves after a front vowel, so its burst carries it, and it's weak (about 0.03 of `af` against 0.05 for /k/ or /t/). Raising `burstLab` to 3 made /p/ worse (+0.24 pooled).
+  - A word-final /dʒ/ is heard as a nasal or "t-s": "luggage" as "login", "hinge" as "hint", "age" as "dates". Two causes found. `jhRun` asks only that the sound before be voiced, so a final /dʒ/ after a vowel gets `jhVoice` (4.2 × VFRIC) under its hiss; requiring a voiced sound after too changed little (-0.09, /dʒ/ missed 37% to 33%). And the frication of every voiced affricate runs through `murmur`, voicing a closed tract with F1 only, which is a nasal's sound. eSpeak's final /dʒ/ is a silent closure, then about 100 ms of plain hiss.
+  - A line-initial /dʒ/ ("jammed" as "meant", "bent", "planned", "dead") gets a 50 ms voice bar before its release. English seldom voices the closure of /b d g dʒ/ after a pause or a voiceless sound.
+  - Louder /dʒ/ hiss (×1.6) did nothing, and the consonant controller isn't the cause: off, or with its `af` factor off, it read +0.5 and +0.7, both within noise.
+  - Not yet measured when paused: no closure voicing after a pause or a voiceless sound, and no murmur under a /dʒ/ that isn't between voiced sounds.
 - **"it", "at", "that" and "with"**, mostly before a consonant. A glottal /t/ there wasn't it: turning `glottalT` off changed nothing (-0.4, -1.4 to +0.6, int8, before the word gap).
 
 ## Papers and tools
