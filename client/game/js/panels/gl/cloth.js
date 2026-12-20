@@ -18,6 +18,7 @@
 // and a piece of paint out of the atlas windshield.js bakes (graffiti, or the flag's device).
 import { viewProjMatrix } from './camera.js';
 import { makeVertexStream } from './stream.js';
+import { handCaptureId, handCapture, playTex, texOf } from './stream-tape.js';
 import { TOON_GLSL } from './toon.js';
 import { clothBake, CLOTH_KINDS, CLOTH_BANDS, CLOTH_FRAMES } from '../cloth3d.js';
 import { declareProgram, layerProgram } from './programs.js';
@@ -268,6 +269,7 @@ void main() {
 
 
 export function createClothLayer(gl) {
+  const CAP = handCaptureId('cloth', gl), PACKER = gl.__packer === true;
   const prog = layerProgram(gl, VERT, FRAG, 'cloth');
   const A = (n) => gl.getAttribLocation(prog, n);
   const U = (n) => gl.getUniformLocation(prog, n);
@@ -388,10 +390,15 @@ export function createClothLayer(gl) {
    * whichever record carries them.
    */
   function upload(recs) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
     n = 0;
     for (const k in meshes) meshes[k].n = 0;
     if (!recs || !recs.length) return 0;
-    for (const r of recs) { if (CLOTH_KINDS.includes(r.kind)) meshFor(r.kind).n++; if (r.light) light = r.light; if (r.atlas) atlasFrom(r.atlas); }
+    // the frame's atlas is sent once, after the meshes (the last record's to carry one: it's one atlas a frame), so
+    // the drawing half (`take`) builds the meshes and then plays the atlas in the order a straight upload sent them
+    let atlas = null;
+    for (const r of recs) { if (CLOTH_KINDS.includes(r.kind)) meshFor(r.kind).n++; if (r.light) light = r.light; if (r.atlas) atlas = r.atlas; }
+    if (atlas) { if (PACKER) gl.__packRec(1); try { atlasFrom(atlas); } finally { if (PACKER) gl.__packRec(0); } }
     for (const k in meshes) {
       const M = meshes[k];
       if (M.data.length < M.n * STRIDE) M.data = new Float32Array(Math.max(M.n * STRIDE, M.data.length * 2));
@@ -434,6 +441,7 @@ export function createClothLayer(gl) {
 
   const wlP = new Float32Array(36), wlC = new Float32Array(36), wlR = new Float32Array(12);
   function draw(cam, cssH, opts = {}) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     if (!n) return 0;
     gl.useProgram(prog); applyLinOut(gl, prog);
     gl.uniformMatrix4fv(loc.viewProj, false, opts.vp || viewProjMatrix(cam, cssH, opts.near, opts.far));
@@ -504,7 +512,19 @@ export function createClothLayer(gl) {
   // The tents into the ink lines' depth prepass (gl/ssao.js), with that pass's own matrix.
   const drawDepth = (vp, cam) => draw(cam, 0, { vp, depthOnly: true });
 
-  return { upload, draw, drawDepth, get instances() { return n; } };
+  // The hand-over (glass-120.md phase 5 step 5): a mesh is built from its kind alone, so the drawing half builds its
+  // own (in the build's order) and is handed each kind's instances, the frame's light and the tag atlas's texture work.
+  const hand = () => ({ n, light, kinds: Object.keys(meshes).map((k) => [k, meshes[k].n, meshes[k].stream.drain()]),
+    tx: PACKER ? gl.__texDrain() : null, tag: [tagVer, tagGrid, tagAspect, tagTex ? tagTex.id : null] });
+  function take(h) {
+    for (const [k] of h.kinds) meshFor(k);
+    playTex(gl, h.tx);
+    for (const [k, cnt, ops] of h.kinds) { const M = meshes[k]; M.stream.play(ops); M.n = cnt; }
+    n = h.n; light = h.light;
+    [tagVer, tagGrid, tagAspect] = h.tag;
+    if (h.tag[3] != null) tagTex = texOf(gl, h.tag[3]);
+  }
+  return { upload, draw, drawDepth, hand, take, get instances() { return n; } };
 }
 
 declareProgram(VERT, FRAG);

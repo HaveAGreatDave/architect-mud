@@ -8,7 +8,7 @@ import { faceAway,
   drawSmoke, emitSurfaceText, emitWire, faceYaw, glowPool, markDoorway, nearOrMesh, rgb, windFlag,
 } from '../../windshield.js';
 import { flatOut } from './downtown.js';
-import { paintLayers, settCanvas } from '../../club-crest.js';
+import { paintCrest, settCanvas, crestPicture, crestPicsIn } from '../../club-crest.js';
 import { CPHL_CRESTS } from '../../../../../shared/cphl-crests.js';
 import { GOOSE_PARTS, GOOSE_CHEVRONS, GOOSE_EYE, GOOSE_FACE, GOOSE_T } from '../../../../../shared/goose-emblem.js';
 
@@ -105,7 +105,8 @@ function shieldPath(g, m) {
   g.closePath();
 }
 function shieldTex(club, lvl) {
-  const key = `${club.name}|${lvl}`;
+  crestPicture(club.crest?.img?.small);   // start it loading; the shield is painted again once it has
+  const key = `${club.name}|${lvl}|${crestPicsIn()}`;
   if (_shields.has(key)) return _shields.get(key);
   let c = null;
   if (typeof document !== 'undefined') {
@@ -122,10 +123,8 @@ function shieldTex(club, lvl) {
       shieldPath(g, 1); g.fillStyle = gilt; g.fill();
       shieldPath(g, 6); g.fillStyle = tartan ? cols[0] : cols[1] || cols[0]; g.fill();
       shieldPath(g, 12); g.fillStyle = tartan || cols[0]; g.fill();
-      const box = club.crest?.box || 100, S = W * (tartan ? 0.62 : 0.72);
-      g.save(); g.translate(W / 2 - S / 2, H * 0.42 - S / 2); g.scale(S / box, S / box);
-      paintLayers(g, club.crest?.layers, club, club.crest?.settUnit || 0.12);
-      g.restore();
+      const S = W * (tartan ? 0.62 : 0.72);
+      paintCrest(g, club, W / 2, H * 0.42, S, { small: true });
       shieldPath(g, 1); g.lineWidth = 2; g.strokeStyle = 'rgba(30,20,8,0.9)'; g.stroke();
       if (lvl < 1) {
         g.globalCompositeOperation = 'source-atop';

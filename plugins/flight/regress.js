@@ -12,7 +12,7 @@ import { LIVERIES } from '../../client/shared/liveries.js';
 import { LIVERY_MODELS } from '../../client/shared/livery-schema.js';
 import { liveriesFor, liveryById, unlockedLiveries, aircraftLiveryModel } from '../../client/shared/livery-sets.js';
 import { crashSeverity, collateralBill, isSeverelyImpaired } from './collateral.js';
-import { boundUnpoweredClimb, hangarTileFor, toDeg, gearRetracts } from './state.js';
+import { boundUnpoweredClimb, hangarTileFor, toDeg, gearRetracts, parkedCraftNear } from './state.js';
 import { thermalLift } from '../../client/shared/thermals.js';
 import { sellAircraft, cancelRental, flushAirborne, pushHangarBay, _liveryTest, _setRideMs } from './hangars.js';
 import { standAt } from '../../server/engine/vehicle-stand.js';
@@ -38,7 +38,7 @@ import { prefersTextTravel, textTravelTick, TEXT_TRAVEL_FLAG } from './textmode.
 import { startTextPilot, stopTextPilot, textPilotTick, landingGrade, statusLines, panelPayload, logRungWarnings, cmdTextLand, _test as tpTest } from './textpilot.js';
 import { query } from '../../server/models/db.js';
 import { world } from '../../server/engine/world.js';
-import { isOpenTile, parkedIn } from '../../server/engine/vehicle-access.js';
+import { isOpenTile, parkedIn, noteParked, noteGone } from '../../server/engine/vehicle-access.js';
 import { parkAt, underglowOf, dealerStockOf } from './state.js';
 import { unindexAircraft, indexAircraft } from './access.js';
 import { scuttleDamage } from './scuttle.js';
@@ -2425,6 +2425,28 @@ async function regressBody({ run, check, getPlayer }) {
       p.aircraftId = savedAc;
       await query('DELETE FROM player_inventory WHERE item_id=$1', [FOOD]).catch(() => {});
       await query('DELETE FROM items WHERE id=$1', [FOOD]).catch(() => {});
+    }
+  }
+
+  // ── A hover bike parked on the street, for the view on foot (state.js parkedCraftNear) ─────────
+  // RAM only: the open-tile index's entry with `at` is a still, empty contact, and only her owner (or anybody, unlocked)
+  // gets the typed verb that climbs in. A plane parked in the open isn't drawn on foot.
+  {
+    const zones = [...world.zones.values()];
+    const open = zones.find((z) => isOpenTile(z.id) && z.grid_x != null && z.grid_y != null);
+    if (open) {
+      const bike = 'aircraft_regress_parked_bike', plane = 'aircraft_regress_parked_plane', x = open.grid_x, y = open.grid_y;
+      try {
+        noteParked(open.id, { kind: 'aircraft', id: bike, name: 'REGR', ownerId: 'regress_owner', locked: true, at: { x, y, hdg: '90', cls: 'swift', cd: null } });
+        noteParked(open.id, { kind: 'aircraft', id: plane, name: 'REGP', ownerId: 'regress_owner', locked: true, at: { x, y, hdg: '0', cls: 'prop', cd: null } });
+        const mine = parkedCraftNear(x, y, 2, 'regress_owner'), theirs = parkedCraftNear(x, y, 2, 'regress_stranger');
+        const b = mine.find((c) => c.id === bike);
+        check('parked bike: drawn on foot, still, empty, where she stands', !!b && b.parked && b.empty && b.onGround && b.ias === 0 && b.hdg === 90 && b.x === x && b.y === y, JSON.stringify(b));
+        check('…with the verb that climbs in for her owner', b?.board === `embark ${bike}`);
+        check('…and none for a stranger while she is locked', !!theirs.find((c) => c.id === bike) && !theirs.find((c) => c.id === bike).board);
+        check('…and a plane parked in the open is not drawn on foot', !mine.some((c) => c.id === plane));
+        check('…and nothing out of range', !parkedCraftNear(x + 9, y, 2, 'regress_owner').some((c) => c.id === bike));
+      } finally { noteGone('aircraft', bike); noteGone('aircraft', plane); }
     }
   }
 

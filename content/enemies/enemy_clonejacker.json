@@ -91,6 +91,7 @@
   "dodge": 0,
   "faction": null,
   "flags": {
+    "voice": "person",
     "attack_sfx": "electric",
     "attacks_npcs": false,
     "battle_cries": [
@@ -100,7 +101,13 @@
       "\"Nothing personal, sprat. It’s a volume business.\"",
       "$enemy grins a grin missing several key components."
     ],
-    "first_strike_delay_ms": 9000
+    "first_strike_delay_ms": 9000,
+    "hurt_cries": [
+      "Ow! That one comes out of your cut.",
+      "Hey! I was being gentle!",
+      "Fine, the hard way, then.",
+      "That was my good arm, you animal."
+    ]
   },
   "hit": 1,
   "hp_max": 16,

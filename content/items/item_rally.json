@@ -1,0 +1,21 @@
+{
+  "description": null,
+  "flags": {
+    "prefill": {
+      "drug_id": "drug_rally",
+      "fluid_amount": 12,
+      "fluid_type": "drug"
+    }
+  },
+  "id": "item_rally",
+  "name": "Rally pen",
+  "tags": {
+    "description": "A yellow auto-injector pen. It says RALLY! on the side, and the small print on the back says one pen per hour. Press it against your thigh to get your wind back.",
+    "drug": true,
+    "fillable": 12,
+    "unique": true
+  },
+  "type": "consumable",
+  "value": 45,
+  "weight": 20
+}

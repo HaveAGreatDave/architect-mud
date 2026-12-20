@@ -14,6 +14,7 @@
 // texels between 0.004 and 0.5 (a goose's rim; a contact's canopy glass, nav glow and exhaust).
 // The colour pass is unchanged and a 'colorMask'-off draw lays depth first. ⚠ With no batch asking,
 // the prepass doesn't run at all, so the flag's '0' is provably the old renderer.
+import { handCaptureId, handCapture, playTex, texOf } from './stream-tape.js';
 import { viewProjMatrix, mat4f } from './camera.js';
 import { makeVertexStream } from './stream.js';
 import { declareProgram, layerProgram } from './programs.js';
@@ -205,6 +206,7 @@ const MAX_TEX = 256;
 // species, the world anchor, the quad's size in SCREEN PIXELS, and where inside that quad the
 // anchor sits (ax across from the left, ay down from the top, both in pixels).
 export function createBillboardLayer(gl) {
+  const CAP = handCaptureId('billboards', gl), PACKER = gl.__packer === true;
   const prog = layerProgram(gl, VERT, FRAG, 'billboard');
 
   const loc = {
@@ -299,7 +301,13 @@ export function createBillboardLayer(gl) {
     }
   }
 
+  // On a packing GL the upload's texture work is recorded for the hand (gl/stream-tape.js `__packRec`).
   function upload(list) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
+    if (PACKER) gl.__packRec(1);
+    try { return uploadIn(list); } finally { if (PACKER) gl.__packRec(0); }
+  }
+  function uploadIn(list) {
     const byKey = new Map();
     for (const b of list) {
       if (!b || !b.img || !(b.w > 0) || !(b.h > 0)) continue;
@@ -376,6 +384,7 @@ export function createBillboardLayer(gl) {
   const wlP = new Float32Array(36), wlC = new Float32Array(36), wlR = new Float32Array(12);
   const wl = {};
   function draw(cam, W, H, cssH, fog, snow, lights, wind) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     if (!batches.length) return 0;
     gl.useProgram(prog); applyLinOut(gl, prog);
     // ⚠ SET ON EVERY DRAW. The lights arrive in the map-window frame the mass is built in; this
@@ -466,7 +475,15 @@ export function createBillboardLayer(gl) {
     return n;
   }
 
-  return { upload, draw, get textures() { return texes.size; } };
+  // The hand-over (glass-120.md phase 5 step 5): see gl/decals.js.
+  const hand = () => ({ tx: PACKER ? gl.__texDrain() : null, s: stream.drain(),
+    b: batches.map((b) => [b.tex.id, b.first, b.count, b.depth ? 1 : 0, b.snow, b.sway]) });
+  function take(h) {
+    playTex(gl, h.tx);
+    stream.play(h.s);
+    batches = h.b.map(([t, first, count, depth, snow, sway]) => ({ tex: texOf(gl, t), first, count, depth: !!depth, snow, sway }));
+  }
+  return { upload, draw, hand, take, get textures() { return texes.size; } };
 }
 
 declareProgram(VERT, FRAG);

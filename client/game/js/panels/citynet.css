@@ -69,8 +69,16 @@
   font-size: clamp(8px, min(2.9cqw, 2.9cqh), 24px); line-height: 1.12;
   text-shadow: 0 0 4px rgba(165, 161, 255, 0.7);
 }
+/* a WARDEN feed's picture (warden-shot.js), laid over the rows the board left for it */
+#citynet .cn-cam { position: absolute; image-rendering: pixelated; pointer-events: none; }
 #citynet .cn-cursor { animation: cn-blink 1s steps(1) infinite; }
 @keyframes cn-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   #citynet .cn-cursor, #citynet .cn-glass::after { animation: none; }
 }
+
+/* on the monitor in the room (citynet-glass.js): nothing over the pane, the keys still come here */
+#citynet[data-world] { display: none; }
+/* F2 at a computer in the room: the console over the whole window */
+#citynet[data-world][data-full] { display: block; left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 9000; background: #000; }
+#citynet canvas.cn-full { display: block; width: 100%; height: 100%; }

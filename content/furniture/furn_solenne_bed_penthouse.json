@@ -1,5 +1,5 @@
 {
-  "description": "An emperor bed floating on a raised platform beneath the north glass, dressed in linen so fine it barely creases. You could hold court from it.",
+  "description": "An emperor bed on a low platform, its head against the walnut. The linen is so fine it barely creases. One side has been slept in. The other side has a stack of scripts on it.",
   "flags": {
     "interactions": [
       "lie",
@@ -8,11 +8,15 @@
     "look": {
       "arche": "bed",
       "dims": [
-        3.6,
-        2.7,
+        3.2,
+        2.25,
         0.62
       ],
       "form": "platform"
+    },
+    "spot": {
+      "along": 0,
+      "wall": "back"
     }
   },
   "hp": null,

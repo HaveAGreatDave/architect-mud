@@ -439,7 +439,13 @@ vec3 shAurora(vec2 p, float t) {
   return col;
 }
 
+// With SHUT_PLAIN defined, every scene is the plain two-colour fall. The five scenes are 24 of the 28 s a cold
+// Direct3D compile of GLASS's rooms takes, and only a room with a lit display shows one, so gl/interiors.js draws with
+// the plain program and swaps to the full one when a room needs it (scenesWanted).
 vec3 shScene(vec2 p, float t) {
+#ifdef SHUT_PLAIN
+  return mix(uShutB, uShutA, smoothstep(-0.6, 0.6, p.y));
+#endif
   int k = int(uShut.z + 0.5);
   if (k == 1) return shSpace(p, t);
   if (k == 2) return shWater(p, t);

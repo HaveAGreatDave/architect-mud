@@ -35,6 +35,12 @@ const NOT_SENT = {
       + 'through whole); the world pass takes the same number off opts.floor.dunkFog instead.',
   blue: 'read by glCloudVolPass, whose opts come straight from GL_CLOUD_VOL_HOOK (install.js passes them '
       + 'through whole); the world pass reads glBlueNoise instead.',
+  held: 'read by glCloudVolPass (a world held in the canvas, RENDER_TUNE.overGL), whose opts come straight from '
+      + 'GL_CLOUD_VOL_HOOK; the world pass is never handed one.',
+  keep: 'read by glCloudVolPass, same route: the frame left in the canvas for the grades (RENDER_TUNE.gradeGL).',
+  glPack: 'set by glWorldPass itself on the build scene of a split frame (RENDER_TUNE.splitHand), never by windshield.',
+  takeFrom: 'set by glWorldPass itself: the build scene the drawn scene takes its hand from (splitHand 1 to 3).',
+  handFrame: 'set by glWorldPass itself on a frame that takes a hand (splitHand), never by windshield.',
 };
 
 // The second object literal argument to glWorldPass(...): the first is the deps bundle.

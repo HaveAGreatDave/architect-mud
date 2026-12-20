@@ -8,7 +8,7 @@
 import {
   DETAIL_LIFT, FACE_EPS, MESH_SINK, NEON_ART, RENDER_TUNE, SHAPE_SINK, SIGN_BOARD_OUT, STROKE_SINK,
   TAG_WALL_MARGIN, TUNE, WALL_COL, bakeSignText, bakeTagText, bracketCol, clamp, dRand, detailQuad,
-  dripStain, emitLightRunner, emitSurfaceText, faceY, glowPool, hexRgb, markDoorway, mix, nearOrMesh, powerNight,
+  dripStain, emitLightRunner, emitSurfaceText, emitSurfaceTextAt, faceY, glowPool, hexRgb, markDoorway, mix, nearOrMesh, powerNight,
   rgb, signLabel, tagHandFor, tagWordFor, texCanvas, wallSpanAt,
 } from '../windshield.js';
 import { DETAIL_SCHEMA } from '../../../../shared/building-model-schema.js';
@@ -118,6 +118,19 @@ function neonDim(hex, k) {
   return `rgb(${Math.round(((n >> 16) & 255) * k)},${Math.round(((n >> 8) & 255) * k)},${Math.round((n & 255) * k)})`;
 }
 
+// ── PAINT ON A WALL, FROM ITS WORLD CORNERS ─────────────────────────────────────────────────────
+// `pts` are four model-local corners (TL,TR,BR,BL as it's read). ⚠ NO CORNER GATE: these parts used
+// to project the corners and drop the whole picture once any of them came within `f` 0.065 of the
+// eye, so a tag, a neon picture or a papered window vanished as its near end swung past you while
+// the rest was still on screen. emitSurfaceTextAt needs no round trip through `unproj` and the decal
+// layer clips at the near plane per pixel. `proj` clamps `f` at 0.06, so only a picture with every
+// corner at the clamp, wholly behind the eye, is left out.
+function wallDecal(c, pts, tex, alpha, lift, deep) {
+  const wq = pts.map(([lx, ly, lz]) => { const [wx, wy] = c.F(lx, ly); return [wx, wy, lz]; });
+  if (!wq.some((p) => { const q = c.cam.proj(p[0], p[1], p[2]); return q && q.f > 0.061; })) return;
+  emitSurfaceTextAt(c.ctx, c.cam, wq, tex, alpha, lift, deep);
+}
+
 export const AUTHORED_DETAIL = {
   // A neon picture on stand-off rails. The rails are metal and go in the mesh; the glass is a baked
   // canvas mapped onto the wall exactly as sign lettering is, so it takes the same fit and bloom.
@@ -133,8 +146,7 @@ export const AUTHORED_DETAIL = {
     if (!tex) return;
     const yT = y + out * SIGN_BOARD_OUT * 0.6;
     const pts = [[c.lx - half, yT, z + hh], [c.lx + half, yT, z + hh], [c.lx + half, yT, z - hh], [c.lx - half, yT, z - hh]];
-    const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, z2); });
-    if (w.every((q) => q.f > 0.065)) emitSurfaceText(c.ctx, c.cam, w, tex, false, c.alpha, DETAIL_LIFT * 2, false, FACE_EPS * 2);
+    wallDecal(c, pts, tex, c.alpha, DETAIL_LIFT * 2, FACE_EPS * 2);
   },
 
   // ── `flashWindow`: A WINDOW PAPERED WITH TATTOO FLASH ────────────────────────────────────────
@@ -155,8 +167,7 @@ export const AUTHORED_DETAIL = {
     if (!tex) return;
     const yT = y + out * FACE_EPS * 3;
     const pts = [[c.lx - half, yT, z + hh], [c.lx + half, yT, z + hh], [c.lx + half, yT, z - hh], [c.lx - half, yT, z - hh]];
-    const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, z2); });
-    if (w.every((q) => q.f > 0.065)) emitSurfaceText(c.ctx, c.cam, w, tex, false, c.alpha, DETAIL_LIFT * 2, false, FACE_EPS * 2);
+    wallDecal(c, pts, tex, c.alpha, DETAIL_LIFT * 2, FACE_EPS * 2);
   },
 
   // A pipe: two flat strips at right angles, which reads as a round pipe from any angle a wall is
@@ -819,13 +830,11 @@ export const AUTHORED_DETAIL = {
       cx = clamp(cx, span.lo + TAG_WALL_MARGIN + w, span.hi - TAG_WALL_MARGIN - w);
     }
     const y = faceY(c.ly);
-    const pts = [[cx - w, y, z + hh], [cx + w, y, z + hh], [cx + w, y, z - hh], [cx - w, y, z - hh]]
-      .map(([lx, ly, lz]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, lz); });
-    if (!pts.every((q) => q && q.f > 0.065)) return;
+    const pts = [[cx - w, y, z + hh], [cx + w, y, z + hh], [cx + w, y, z - hh], [cx - w, y, z - hh]];
     // ⚠ `onCanvas` IS FALSE AND `pull` IS THE DEFAULT HAIR — the same call `drawWallTags` makes, for
     // the same reason. There is no board under a tag: the paint is on the wall, the wall is in the
     // mesh, and the lettering only has to clear its own brickwork by a tie-breaker.
-    emitSurfaceText(c.ctx, c.cam, pts, tex, false, c.alpha * 0.94, DETAIL_LIFT, false, FACE_EPS);
+    wallDecal(c, pts, tex, c.alpha * 0.94, DETAIL_LIFT, FACE_EPS);
   },
   // Dirt on a wall with nothing making it. `dripStain` is the whole drawer: this part exists so a
   // face can be stained without a grille being invented to stain it — see the schema entry.

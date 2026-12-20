@@ -13,6 +13,14 @@ const CSS = await loadCss(new URL('./street-tags.css', import.meta.url));
 const POW_WORDS = ['POW!', 'WHAM!', 'THUD!', 'BAM!', 'SMACK!'];
 export const STREET_TAGS = { reachM: 14, aboveEyeM: 0.5, max: 8, foeReachM: 24, foeAboveM: 0.3 };
 
+// A point `ahead` and `side` of the camera on the ground and `up` from it, on the picture in focal lengths off its middle
+// (right, up), or null behind it. GLASS's own sum (windshield.js makeCam's proj): the tilt turns the depth too, so a point
+// off to the side of a camera looking down lands where it's drawn.
+function tagAt(eye, ahead, side, up) {
+  const p = eye.pitch || 0, c = Math.cos(p), s = Math.sin(p), f = ahead * c + up * s;
+  return f > 1e-4 ? [side / f, (up * c - ahead * s) / f] : null;
+}
+
 // `root` the view's root, `pick(t)` called with a street token when its tag is clicked.
 export function createStreetTags(root, pick) {
   if (CSS && !document.getElementById('street-tags-css')) {
@@ -39,7 +47,10 @@ export function createStreetTags(root, pick) {
     // streetFoeSpots): [{ t, x, y, top, n, hp, hm, st, tg }], each an enemy's name, its health and a '!' while it's
     // coming at you, over its head, seen further off than a person's name.
     // `self` is you seen from outside ({ x, y, z, clip }, absolute tiles) or null in first person.
-    tick(here, spots, eye, focal, active, foes = null, self = null) {
+    // `eye` is the camera the picture is drawn from, which in third person stands behind you; `eyeZ` your own eyes' height.
+    // `lock` the enemy the fight panel is showing: its name and health are there, so its tag keeps only what it says and
+    // the blows on it. Anybody else fighting you keeps a bare health bar.
+    tick(here, spots, eye, focal, active, foes = null, self = null, { lock = null, eyeZ = null } = {}) {
       const W = root.clientWidth, H = root.clientHeight, keep = new Set();
       let selfShown = false;
       if (mine && mine.until > performance.now() && self && eye && W && H && focal > 0) {
@@ -65,11 +76,9 @@ export function createStreetTags(root, pick) {
           if (d > reach || d < 1e-4) continue;
           const ahead = dx * fx + dy * fy;
           if (ahead <= d * 0.2) continue;
-          const side = dx * -fy + dy * fx, sx = W / 2 + focal * (side / ahead);
-          const up = m2tf(q.top + STREET_TAGS.foeAboveM) - (eye.z || 0);
-          const el = Math.atan2(up, d) - (eye.pitch || 0);
-          if (Math.abs(el) > 1.3) continue;
-          const sy = H / 2 - focal * Math.tan(el);
+          const at = tagAt(eye, ahead, dx * -fy + dy * fx, m2tf(q.top + STREET_TAGS.foeAboveM) - (eye.z || 0));
+          if (!at) continue;
+          const sx = W / 2 + focal * at[0], sy = H / 2 - focal * at[1];
           if (sx < -60 || sx > W + 60 || sy < -30 || sy > H + 30) continue;
           const key = 'foe:' + q.t;
           let tag = tags.get(key);
@@ -84,6 +93,8 @@ export function createStreetTags(root, pick) {
           // the '!' pops when it sees you (CSS animation, restarted by the class going on)
           tag.classList.toggle('coming', coming);
           tag.classList.toggle('fighting', fighting);
+          tag.classList.toggle('locked', fighting && q.t === lock);
+          tag.classList.toggle('bare', fighting && q.t !== lock);
           // what it shouted as it saw you, in a speech balloon over it while it's fresh (plugins/streetfoes CRY_MS)
           const say = tag.querySelector('.st-say');
           if ((q.cy || '') !== (say.dataset.t || '')) { say.dataset.t = q.cy || ''; say.textContent = q.cy || ''; say.classList.toggle('on', !!q.cy); }
@@ -101,7 +112,7 @@ export function createStreetTags(root, pick) {
         }
       }
       if (here?.size && eye && W && H && focal > 0) {
-        const yaw = eye.yaw * Math.PI / 180, fx = Math.sin(yaw), fy = -Math.cos(yaw), reach = m2tf(STREET_TAGS.reachM), up = m2tf(STREET_TAGS.aboveEyeM);
+        const yaw = eye.yaw * Math.PI / 180, fx = Math.sin(yaw), fy = -Math.cos(yaw), reach = m2tf(STREET_TAGS.reachM);
         const near = [];
         for (const q of spots) {
           const who = here.get(q.t);
@@ -114,10 +125,9 @@ export function createStreetTags(root, pick) {
         }
         near.sort((a, b) => a.d - b.d);
         for (const { q, who, d, ahead, side } of near.slice(0, STREET_TAGS.max)) {
-          const sx = W / 2 + focal * (side / ahead);
-          const el = Math.atan2(up, d) - (eye.pitch || 0);
-          if (Math.abs(el) > 1.3) continue;
-          const sy = H / 2 - focal * Math.tan(el);
+          const at = tagAt(eye, ahead, side, m2tf(STREET_TAGS.aboveEyeM) + (eyeZ ?? (eye.z || 0)) - (eye.z || 0));
+          if (!at) continue;
+          const sx = W / 2 + focal * at[0], sy = H / 2 - focal * at[1];
           if (sx < -40 || sx > W + 40 || sy < -20 || sy > H + 20) continue;
           let tag = tags.get(q.t);
           if (!tag) {

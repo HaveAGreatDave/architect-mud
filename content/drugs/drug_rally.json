@@ -1,0 +1,70 @@
+{
+  "addiction_chance": 0.05,
+  "description": "An over-the-counter stamina pen. You get your wind back now and pay for it a few minutes later.",
+  "duration_seconds": 240,
+  "effects": {
+    "diuretic": 1.3,
+    "instant": {
+      "hunger": -4,
+      "stamina": 45
+    },
+    "onset_message": "<span class=\"msg-system\">Your chest opens up and your legs stop burning.</span>",
+    "onset_seconds": 0,
+    "overdose": {
+      "lethal": true,
+      "message": "The box said one pen per hour. Your heart stops arguing with it."
+    },
+    "phases": {
+      "comedown_message": "<span class=\"msg-system\">The pen wears off. You're more tired than before you used it.</span>",
+      "comedown_mods": {
+        "stamina_max": -20
+      },
+      "comedown_scale": 1,
+      "comedown_seconds": 180,
+      "comeup_scale": 1,
+      "comeup_seconds": 0,
+      "end_message": "<span class=\"msg-system\">Your legs feel like your own again.</span>",
+      "peak_mods": {
+        "stamina_regen_per_sec": 0.5
+      },
+      "peak_seconds": 60
+    },
+    "take_line": "You press {name} against your thigh. It clicks and stings.",
+    "tolerance": {
+      "gain_per_dose": 0.1,
+      "max_reduction": 0.6,
+      "recovery_per_sec": 0.00002
+    },
+    "withdrawal": {
+      "message": "Stairs are hard work again.",
+      "mods": {
+        "stat_endurance": -1
+      },
+      "onset_seconds": 1800,
+      "stages": {
+        "easing": "You can climb stairs again without needing a pen.",
+        "onset": "You get out of breath faster than you used to.",
+        "peak": "You keep thinking about the pen in your pocket when you climb a hill.",
+        "rising": "Walking anywhere uphill leaves you breathing hard.",
+        "tail": "Your wind is back to normal."
+      }
+    }
+  },
+  "flags": {
+    "color": "#e8c35f",
+    "drug_class": "stimulant",
+    "drug_family": "stimulant",
+    "form": "liquid",
+    "injectable": true,
+    "matter": {
+      "clarity": 0.95,
+      "viscosity": 0.1
+    },
+    "taken": "inject"
+  },
+  "id": "drug_rally",
+  "item_id": "item_rally",
+  "name": "Rally",
+  "overdose_threshold": 4,
+  "withdrawal_effects": {}
+}

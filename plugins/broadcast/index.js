@@ -32,7 +32,7 @@ import { skylineAround } from '../../server/engine/skyline.js';
 import { HOCKEY, rivalOf, healSlot, reprintSlots, rosterFor } from './sports/hockey.js';
 import { bindingOf, whereabouts, seasonLine } from './sports/league-npcs.js';
 import { finalPackage, packageText } from './sports/final-package.js';
-import { deskSegment, deskOverlay, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor } from './sequences.js';
+import { deskSegment, deskOverlay, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor, skinForShow } from './sequences.js';
 import { applyDress, dressSet } from '../../client/shared/stage-dress.js';
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { factsAt, watchOf, boothCuts, pickBoothCut, cutFacts } from './sports/facts.js';
@@ -448,6 +448,8 @@ function stageFor(channelId) {
   // and a late viewer gets the stage as it's dressed now
   const own = String(bid || '').split(':')[0];
   if (!(set?.broadcasts || []).includes(own) && _dressesStage(graph)) set = volumeSet(graphicsCache) || set;
+  // a show on the room's own set (nobody made one for it) still gets its own colours and name
+  set = skinForShow(set, { broadcast: bid, name: item?.broadcastName || '' });
   const dressed = state.graphBlackboard?.dress;
   if (set && dressed?.bid === bid) set = dressSet(set, dressed.dress);
   const screens = state.graphBlackboard?.screens;
@@ -9248,8 +9250,12 @@ function nodeHoldMs(node) {
       if (d.holdMs != null) return d.holdMs;
       const text = typeof d.text === 'string' ? d.text : '';
       if (!text) return 8000;                          // e.g. runtime camera snapshot — sane default
-      const voiceMs = Math.min(text.length * 75, 30000);
-      return Math.max(2200, voiceMs + 900);
+      // 2026-12-10: tightened from 75 ms/char + 900 ms, which left a long silence after
+      // every line for the ordinary voice (the fit is to the SLOWEST narrator). A slow
+      // read now runs over and the TV's queue holds the next line behind it, which still
+      // leaves the client's own beat (lineGapMs, ~180 ms) between lines: a little air.
+      const voiceMs = Math.min(text.length * 64, 30000);
+      return Math.max(1800, voiceMs + 450);
     }
   }
 }

@@ -87,7 +87,7 @@ export const WEATHER_BEDS = {
   rain: bed('wx_amb_rain', all(stand(RAIN_STAND), rec('rain_light', -19), rec('rain_street', -23), rec('rain_awning', -29), PATTER(7011, 0.05), RUNOFF(7013, 0.06)), [DRIP], 2.4),
   rain_heavy: bed('wx_amb_rain_heavy', all(stand(RAIN_STAND), rec('rain_heavy', -17), rec('rain_yards', -21), PATTER(7021, 0.07), RUNOFF(7023, 0.1), ROAR(7025, 0.12)), [DRIP, GURGLE], 2.2),
   // a storm is the downpour with the wind in it
-  storm: bed('wx_amb_storm', all(stand(RAIN_STAND), rec('rain_thunder', -18), rec('rain_windy', -20), rec('wind', -25), ROAR(7031, 0.16), BODY(7033, 0.1), WHISTLE(7035, 0.03)), [GURGLE, GUST_REC(1)], 3.6),
+  storm: bed('wx_amb_storm', all(stand(RAIN_STAND), rec('rain_heavy', -18), rec('rain_windy', -20), rec('wind', -25), ROAR(7031, 0.16), BODY(7033, 0.1), WHISTLE(7035, 0.03)), [GURGLE, GUST_REC(1)], 3.6),
   sleet: bed('wx_amb_sleet', all(stand([
     noise(7041, 'white', { type: 'bandpass', freq: 5200, q: 0.8 }, 0.5, null, { a: 1, d: 0, s: 1, r: 1 }),
     noise(7042, 'white', { type: 'highpass', freq: 3000, q: 0.6 }, 0.22, null, { a: 1, d: 0, s: 0.6, r: 1 }),

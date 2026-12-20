@@ -2,7 +2,8 @@
 // Walkers are out of the zone roll; an enemy sees a walker inside NOTICE_M and not outside it; getting away inside the
 // grace time sends it home with no target; staying close starts the fight; a kill keeps the body for its fall.
 import { world, setLivePlayer, removeLivePlayer, zoneAtTile, isStreetLanding, removeEnemyInstance, fallenEnemies } from '../../server/engine/world.js';
-import { zoneAggroAllowed } from '../../server/engine/combat.js';
+import { zoneAggroAllowed, setCooldown } from '../../server/engine/combat.js';
+import { fleeGate, cmdFlee, disengage } from '../weapon/index.js';
 import { TILE_M } from '../../client/shared/world-scale.js';
 import { _test, STREETFOE_TUNE as T } from './index.js';
 
@@ -72,18 +73,11 @@ export default async function regress({ check }) {
     check('let it reach you and it fights', s.state === 'engaged' && e.targetId === PID, `${s.state} ${e.targetId}`);
     check('an engaged walker is in its pool', zoneAggroAllowed(e, walker) === true);
 
-    // the opening shot: sent once as it engages, not again inside the gap; its line from engage_lines, else narrated
-    check('engaging sends the opening shot', _test.introAt.has(PID));
-    e.lastAttack = 0;
-    check('not twice in one fight', _test.engageIntro(e, walker) === null);
-    check('one joining during the shot holds its swing too', e.lastAttack > Date.now(), String(e.lastAttack));
-    _test.introAt.delete(PID); e.flags = { engage_lines: ['Come on then, $player.'] };
-    let I = _test.engageIntro(e, walker);
-    check('an engage line is said aloud', I?.said === true && I.line === 'Come on then, Walker.' && I.foes.includes(I.lead), JSON.stringify(I));
-    _test.introAt.delete(PID); e.flags = { battle_cries: ['$enemy growls at $player.'] };
-    I = _test.engageIntro(e, walker);
-    check('the gang holds its first swing for the shot', e.lastAttack > Date.now(), String(e.lastAttack - Date.now()));
-    check('with nothing to say, a cry is narrated', I?.said === false && I.line === 'Test Thug growls at Walker.', JSON.stringify(I));
+    // its engage line: said aloud as it engages, once a walker in the gap, and never holding back its swing
+    _test.engagedAt.delete(PID); e.flags = { engage_lines: ['Come on then, $player.'] }; e.lastAttack = 0;
+    check('an engage line is said aloud', _test.engageLine(e, walker) === 'Come on then, Walker.' && s.cry?.text === 'Come on then, Walker.', JSON.stringify(s.cry));
+    check('not twice in the gap', _test.engageLine(e, walker) === null);
+    check('the line holds nobody\'s swing', e.lastAttack === 0, String(e.lastAttack));
     e.flags = {}; if (s.cry) s.cry = null;
 
     // reach and facing (the swing seam): stood 1 m off facing it, a swing is plain; 6 m off it finds air; turned away it has your back
@@ -145,7 +139,7 @@ export default async function regress({ check }) {
     fallenEnemies.delete(EID);
     _test.bodies.delete(EID);
     _test.sent.delete(PID);
-    _test.introAt.delete(PID);
+    _test.engagedAt.delete(PID);
     removeLivePlayer(PID);
   }
 
@@ -171,8 +165,99 @@ export default async function regress({ check }) {
     world.enemies.delete(LID);
     for (const z of world.zones.values()) z.enemies?.delete(LID);
     _test.sent.delete(PID);
-    _test.introAt.delete(PID);
+    _test.engagedAt.delete(PID);
     removeLivePlayer(PID);
+  }
+  // one on you: of three, the one you're fighting; the rest hold, one steps in for a swing, and a switch calls another
+  {
+    const tw = { id: PID, handle: 'Walker', current_zone: Z.id, _onFoot: true, _footPos: { x: Z.grid_x, y: Z.grid_y, hdg: 0, t: Date.now() } };
+    setLivePlayer(PID, tw);
+    const ids = ['ei_tok_a', 'ei_tok_b', 'ei_tok_c'];
+    const es = ids.map((id) => ({ instanceId: id, templateId: 'test', name: id, hp: 10, hp_max: 10, zoneId: Z.id, behavior: 'aggressive', flags: {}, targetId: PID, lastAttack: 0 }));
+    try {
+      const now = Date.now();
+      for (const o of es) { world.enemies.set(o.instanceId, o); Z.enemies.add(o.instanceId); const os = _test.streetOf(o); os.state = 'engaged'; os.who = PID; }
+      es.forEach((o, i) => { o._street.waitFrom = now - 100 + i; });
+      const step = (at) => es.map((o) => _test.tokenStep(o, o._street, tw, at));
+      check('one of three is on you', JSON.stringify(step(now)) === '[true,false,false]', JSON.stringify(es.map((o) => o._street.tok)));
+      check('the rest hold their swings', es[1].lastAttack > now - 5000 && es[2].lastAttack > now - 5000, String(es[2].lastAttack - now));
+      es[0].lastAttack = now + 10;
+      check('it stays on you after it has swung', step(now + 20)[0] === true);
+      _test.assistAt.set(PID, now + 30);
+      const st = step(now + 40);
+      check('one of the rest steps in', st[0] && st.filter(Boolean).length === 2, JSON.stringify(st));
+      check('and is sent as stepping in', _test.foesFor(tw).filter((f) => f.b.as).length === 1);
+      const as = es.find((o) => o._street.tok && !o._street.tok.main);
+      check('with time to see it coming', as.lastAttack + 5500 - (now + 40) > 2000, String(as.lastAttack - now));
+      as.lastAttack = now + 3000;
+      step(now + 3010);
+      check('one swing and it goes back', !as._street.tok);
+      tw.combatTargetId = 'ei_tok_c';
+      const sw = step(now + 3020);
+      check('turn on another and that one comes to you', sw[2] && !sw[0], JSON.stringify(sw));
+      es[2]._dazedUntil = now + 9000;
+      check('the one you are hitting stays in reach while it is dazed', step(now + 3030)[2] === true);
+      const edge = _test.onTile({ x: Z.grid_x + 0.8, y: Z.grid_y }, tw);
+      check('nobody circles off the tile', Math.round(edge.x) === Z.grid_x, JSON.stringify(edge));
+
+      // held on the tile while they're on you; a step over the edge is refused and starts nothing; flee breaks it
+      check('the fight holds you on its tile', _test.holdOf(tw)?.gx === Z.grid_x && _test.holdOf(tw)?.gy === Z.grid_y);
+      tw._fleeIntent = null;
+      const veto = await fleeGate({ player: tw, direction: 'east', opts: { footTo: 'x' } });
+      check('a step over the edge is refused, and is no flee attempt', veto?.block === true && !tw._fleeIntent);
+      setCooldown(PID, 'attack', 60000);
+      const wait = await cmdFlee('', tw, () => {});
+      check('flee on foot waits for your next cycle, and picks no exit', wait?.act === 'flee' && tw._fleeIntent?.direction === null, JSON.stringify(wait));
+      tw._fleeIntent = null; setCooldown(PID, 'attack', 0);
+      disengage(tw);   // a roll that worked (attemptFlee)
+      check('a flee that works lets go of you where you stand', _test.holdOf(tw) === null && tw.current_zone === Z.id && !tw.combatTargetId, JSON.stringify(es.map((o) => o.targetId)));
+      check('and they stand off', es.every((o) => o._street.state === 'broken'), es.map((o) => o._street.state).join());
+      tw._footPos = { x: es[0]._street.x, y: es[0]._street.y, hdg: 0, t: Date.now() };
+      const later = Date.now() + _test.BROKEN.stunMs + 10;
+      for (const o of es) _test.stepEnemy(o, later);
+      for (const o of es) _test.stepEnemy(o, later + 10);
+      check('and leave you alone while you walk out', es.every((o) => !o.targetId && o._street.state !== 'spotted'), es.map((o) => o._street.state).join());
+      _test.stepEnemy(es[0], Date.now() + _test.BROKEN.calmMs + 10);
+      check('but not for ever', es[0]._street.state === 'spotted', es[0]._street.state);
+    } finally {
+      for (const id of ids) { world.enemies.delete(id); for (const z of world.zones.values()) z.enemies?.delete(id); }
+      removeLivePlayer(PID);
+    }
+  }
+  // spread out: three that start in one spot come at you from their own sides and never stand in each other
+  {
+    const sb = _test.spreadBearings;
+    const three = sb([0, 0, 0]);
+    const gaps = (a) => { const s = a.map((x) => ((x % 360) + 360) % 360).sort((p, q) => p - q); return s.map((x, i) => (i ? x - s[i - 1] : x + 360 - s[s.length - 1])); };
+    check('three bearings on one line are pushed apart', Math.min(...gaps(three)) >= 99, JSON.stringify(three));
+    const two = sb([10, 20]);
+    check('two keep their order and part evenly', two[0] < 15 && two[1] > 15 && Math.abs((two[1] - two[0]) - 100) < 1, JSON.stringify(two));
+    check('one on its own goes straight in', sb([42])[0] === 42);
+    const sw = { id: PID, handle: 'Walker', current_zone: Z.id, _onFoot: true, _footPos: { x: Z.grid_x, y: Z.grid_y, hdg: 0, t: Date.now() } };
+    setLivePlayer(PID, sw);
+    const ids = ['ei_spread_a', 'ei_spread_b', 'ei_spread_c'];
+    const es = ids.map((id) => ({ instanceId: id, templateId: 'test', name: id, hp: 10, hp_max: 10, zoneId: Z.id, behavior: 'aggressive', flags: {}, targetId: null, lastAttack: 0 }));
+    try {
+      let now = Date.now();
+      for (const o of es) {
+        world.enemies.set(o.instanceId, o); Z.enemies.add(o.instanceId);
+        const os = _test.streetOf(o);
+        os.x = Z.grid_x + m(6); os.y = Z.grid_y; os.home = { x: os.x, y: os.y, gx: Z.grid_x, gy: Z.grid_y };
+        os.state = 'spotted'; os.who = PID; os.since = now;
+      }
+      const apart = () => Math.min(...es.flatMap((a, i) => es.slice(i + 1).map((b) => Math.hypot(a._street.x - b._street.x, a._street.y - b._street.y) * TILE_M)));
+      const bear = () => es.map((o) => Math.atan2(o._street.x - Z.grid_x, Z.grid_y - o._street.y) * 180 / Math.PI);
+      for (let t = 0; t < 3; t++) { now += 1000; for (const o of es) _test.stepEnemy(o, now); }
+      check('coming in, they have already fanned out', Math.min(...gaps(bear())) > 30, JSON.stringify(bear()));
+      for (let t = 0; t < 15; t++) { now += 1000; for (const o of es) _test.stepEnemy(o, now); }
+      check('all three are on you', es.every((o) => o._street.state === 'engaged'), es.map((o) => o._street.state).join());
+      check('from three sides', Math.min(...gaps(bear())) > 70, JSON.stringify(bear()));
+      check('and none stands in another', apart() >= _test.SPREAD.apartM - 0.05, apart().toFixed(2));
+    } finally {
+      for (const id of ids) { world.enemies.delete(id); for (const z of world.zones.values()) z.enemies?.delete(id); }
+      _test.assistAt.delete(PID); _test.engagedAt.delete(PID);
+      removeLivePlayer(PID);
+    }
   }
   // the Clonejackers' alley: every spot inside the leash of the zone they spawn on
   for (const z of world.zones.values()) for (const [, cfg] of Object.entries(z.flags?.foe_lurk || {})) for (const sp of cfg.spots || []) {

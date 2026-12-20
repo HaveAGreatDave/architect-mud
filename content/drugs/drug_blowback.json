@@ -1,0 +1,76 @@
+{
+  "addiction_chance": 0.25,
+  "description": "Rally pens cooked down and recut by people who thought the dose was too low. It works much faster, and you pay for it harder.",
+  "duration_seconds": 300,
+  "effects": {
+    "comeon_message": "<span class=\"msg-system\">Your heart kicks hard, twice.</span>",
+    "diuretic": 1.7,
+    "instant": {
+      "hunger": -8,
+      "sanity": -3,
+      "stamina": 80
+    },
+    "onset_message": "<span class=\"msg-system\">You could run through a wall. You're breathing like you already did.</span>",
+    "onset_seconds": 0,
+    "overdose": {
+      "lethal": true,
+      "message": "Your heart beats too fast to do any good, and then it stops."
+    },
+    "phases": {
+      "comedown_message": "<span class=\"msg-system\">It wears off all at once. Your arms feel heavy.</span>",
+      "comedown_mods": {
+        "hp_max": -10,
+        "stamina_max": -35,
+        "stat_endurance": -2
+      },
+      "comedown_scale": 1,
+      "comedown_seconds": 240,
+      "comeup_scale": 1,
+      "comeup_seconds": 0,
+      "end_message": "<span class=\"msg-system\">Your heart slows down to normal. Your body still aches.</span>",
+      "peak_mods": {
+        "stamina_regen_per_sec": 1,
+        "stat_brawn": 1
+      },
+      "peak_seconds": 60
+    },
+    "take_line": "You jab {name} in through your clothes and push the plunger down.",
+    "tolerance": {
+      "gain_per_dose": 0.15,
+      "max_reduction": 0.7,
+      "recovery_per_sec": 0.000011
+    },
+    "withdrawal": {
+      "message": "You're tired, and you know what would fix it.",
+      "mods": {
+        "stat_endurance": -2,
+        "stat_reflexes": -1
+      },
+      "onset_seconds": 1200,
+      "stages": {
+        "easing": "Getting tired is just getting tired again.",
+        "onset": "You get out of breath walking across a room.",
+        "peak": "You can't do anything without stopping for breath.",
+        "rising": "Your legs ache and your chest feels tight.",
+        "tail": "Your wind is mostly back."
+      }
+    }
+  },
+  "flags": {
+    "color": "#e8735f",
+    "drug_class": "stimulant",
+    "drug_family": "stimulant",
+    "form": "liquid",
+    "injectable": true,
+    "matter": {
+      "clarity": 0.6,
+      "viscosity": 0.2
+    },
+    "taken": "inject"
+  },
+  "id": "drug_blowback",
+  "item_id": "item_blowback",
+  "name": "Blowback",
+  "overdose_threshold": 2,
+  "withdrawal_effects": {}
+}

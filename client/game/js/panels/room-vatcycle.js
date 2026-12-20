@@ -16,13 +16,14 @@
 //   9.0 s          (after the prologue's slide only: `soak`) the clock waits while you hang in the full vat, looking up and
 //                  out through the goo (vat-goo-lens.js draws it over your view)
 //   9.4 to 11.0 s  the drain takes the fluid; the body stands up out of it, shivering
-//  11.0 to 11.8 s  the glass revolves open
+//  10.7 to 11.3 s  the glass revolves open, all the way before the hold: it stopped half open for the whole hello, its edge across you
 //  11.3 s          (a first clone only: `hold`) the clock waits again while NIGEL says hello and acts it out (helloArm)
 //  11.1 to 15.9 s  the gantry swings out on its boom to the vat and dresses the body: four arms at it with cloth fired out of
 //                  the nozzle and caught, wrapping it round, two fetching and handing over, one holding a garment up like a waiter,
 //                  one waving the body off toward the street at the end
 //  13.2 s          dressed
-//  16.6 s          done: the body steps out to where the server stood it
+//  13.5 to 15.3 s  lifted out over the lip and set down a metre in front of the vat, where the server stood it
+//  16.6 s          done: your eyes are your own again (the arrival is watched from outside until then: shotOf)
 //  18.6 to 19.6 s  the glass closes behind it
 //
 // With nobody arriving the gantry idles at its parking mark: its arms breathe, its turret drifts, and every so often
@@ -35,7 +36,7 @@ import { SecondOrder } from '../../../shared/second-order.js';
 // body to tube: the body comes down the tube, two seconds after the trigger. Everything after is the old cycle, 5 s on.
 // the soak's stop (plugins/prologue VAT_SOAK_AT): late in the float, the plunge's bob and splash settled, the vat full
 const SOAK_AT = 9000;
-export const VAT_CYCLE = { gush: [0, 2600], fill: [700, 3400], full: 0.9, trigger: 3500, body: 5000, tube: 7400, float: 9400, drained: 11000, open: [11000, 11800], dressStart: 11100, dressed: 13200, done: 16600, close: [18600, 19600], keep: 20600 };
+export const VAT_CYCLE = { gush: [0, 2600], fill: [700, 3400], full: 0.9, trigger: 3500, body: 5000, tube: 7400, float: 9400, drained: 11000, open: [10700, 11300], dressStart: 11100, dressed: 13200, done: 16600, close: [18600, 19600], keep: 20600 };
 // the dressing's keyframes below were written for a cycle 7.6 s shorter; they're played this much later
 const SHIFT = 7600;
 // the three slugs of fluid down the tube: when each sets off, as a share of the gush
@@ -63,6 +64,10 @@ function splash() {
     bubble(130, 0.35, 0.2), bubble(210, 0.5, 0.15), bubble(170, 0.62, 0.14), bubble(260, 0.8, 0.1), bubble(190, 1.0, 0.08),
   ], 0.7);
 }
+
+// a body as it comes out of the vat, before the gantry dresses it: the figure with nothing on. freelook-view.js
+// owVatReadyTick builds your own this way before the arrival is let start, so it has to match bodies() below
+export const vatBare = (figure) => ({ ...(figure || {}), hat: '', scarf: '', slung: '', wear: { top: false, legs: false, shoes: false }, gear: false });
 
 // when NIGEL starts each line of its hello, ms into the hold (plugins/prologue GANTRY_HELLO)
 const HELLO_LINES = [0, 2800, 5600];
@@ -506,7 +511,7 @@ export function createVatCycle() {
     for (const body of list) {
       const a = arrivals.find((x) => x.who === body.id), b = a && bayOf(S, a.piece), at = a ? atOf(a, now) : 0;
       if (!a || !b || at >= VAT_CYCLE.done) { out.push(body); continue; }
-      const bare = at < VAT_CYCLE.dressed ? { sculpt: true, figure: { ...(body.figure || {}), wear: { top: false, legs: false, shoes: false }, gear: false } } : {};
+      const bare = at < VAT_CYCLE.dressed ? { sculpt: true, figure: vatBare(body.figure) } : {};
       const yaw = Math.atan2(-b.front[0], -b.front[2]) + Math.PI;
       if (at < VAT_CYCLE.tube) {
         // in the tube: seen only on the last drop, feet first, straight down the glass into the vat
@@ -519,7 +524,9 @@ export function createVatCycle() {
       const fluid = at < VAT_CYCLE.drained - 600;
       // just in, it plunges deep under the surface and bobs back up
       const sink = at < VAT_CYCLE.tube + 1300 ? 0.5 * Math.sin((at - VAT_CYCLE.tube) / 1300 * Math.PI) * Math.exp(-(at - VAT_CYCLE.tube) / 900) : 0;
-      out.push({ ...body, at: [b.p.u, b.p.v], seat: null, on: null, pose: 'stand', lift: 0.36 - sink + (fluid ? 0.05 * Math.sin(now * 0.004) : 0),
+      // dressed, NIGEL lifts you out over the lip and sets you down in front of it, where stepOut stands you
+      const gone = smooth(VAT_CYCLE.dressed + 300, VAT_CYCLE.done - 1300, at);
+      out.push({ ...body, at: [b.p.u + b.fu * gone, b.p.v + b.fv * gone], seat: null, on: null, pose: 'stand', lift: 0.36 * (1 - gone) + 0.1 * Math.sin(Math.PI * gone) - sink + (fluid ? 0.05 * Math.sin(now * 0.004) : 0),
         yaw, clip: fluid ? 'vatFloat' : at < VAT_CYCLE.dressed ? 'shiver' : 'idle', phase: undefined, ...bare });
     }
     return out;
@@ -529,10 +536,9 @@ export function createVatCycle() {
   // From the drain to being set down your gaze goes up to NIGEL's camera pod (selfPod) as he dresses you, a little
   // under it so his hands are in the picture too, following it through a spring so his saccades don't shake you.
   // `nigel` says how far it's on, `front` is the vat's front (for standing your body under the eye: freelook-view.js).
-  // `opts.third` (no view asks for it now: you stay in your own eyes, David 2026-12-08): the camera steps out of the vat
-  // while the gantry dresses you, to watch from in front and to one side, and back to your eyes as you're set down
-  const THIRD = [VAT_CYCLE.drained - 600, VAT_CYCLE.drained + 300, VAT_CYCLE.done - 1600, VAT_CYCLE.done - 500];
-  function cam(now, S, seat, opts = {}) {
+  // `shot` is the same arrival from outside, which is what's shown (David, 2026-12-15; it was your own eyes the whole
+  // way from 2026-12-08): see shotOf. Your eyes are still worked out under it, since that's where you're handed back.
+  function cam(now, S, seat) {
     const a = arrivals.find((x) => x.self && atOf(x, now) < VAT_CYCLE.done);
     if (!a) return null;
     const b = bayOf(S, a.piece);
@@ -569,17 +575,61 @@ export function createVatCycle() {
       let dyw = Math.atan2(dx, dz) - yaw; dyw = Math.atan2(Math.sin(dyw), Math.cos(dyw));
       yawS = yaw + dyw * nk; pitchS = pitch + (Math.atan2(dy, Math.hypot(dx, dz)) - 0.14 - pitch) * nk;
     }
-    const k = opts.third ? smooth(THIRD[0], THIRD[1], at) * (1 - smooth(THIRD[2], THIRD[3], at)) : 0;
-    if (k <= 0) return { ...seat, eye, yaw: yawS, pitch: pitchS, goo, nigel: nk, front: f, at };
-    // out in front of the glass, off to one side and up a little, looking back at you in the vat and the arms at you
-    const sd = [f[2], 0, -f[0]], look = [B[0], B[1] + 1.15, B[2]];
-    const drift = 0.25 * Math.sin(at * 0.0007);
-    const ow = [B[0] + f[0] * 2.7 + sd[0] * (0.9 + drift), B[1] + 1.85, B[2] + f[2] * 2.7 + sd[2] * (0.9 + drift)];
-    const e2 = eye.map((x, i) => x + (ow[i] - x) * k);
-    const dx = look[0] - e2[0], dy = look[1] - e2[1], dz = look[2] - e2[2];
-    const yaw2 = Math.atan2(dx, dz), pitch2 = Math.atan2(dy, Math.hypot(dx, dz));
-    let dyaw = yaw2 - yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-    return { ...seat, eye: e2, yaw: yaw + dyaw * k, pitch: pitch + (pitch2 - pitch) * k, third: k > 0.02, goo: k > 0.5 ? null : goo };
+    return { ...seat, eye, yaw: yawS, pitch: pitchS, goo, nigel: nk, front: f, at, shot: shotOf(a, b, at, now, S) };
+  }
+
+  // ── THE ARRIVAL FROM OUTSIDE ─────────────────────────────────────────────────────────────────────────
+  // A camera in the hall with you and NIGEL both in the picture. First the vat: the fluid, and you in it behind the glass,
+  // moving in slowly. As the drain runs out and he swings in, it eases back and round to the two of you side on, your face
+  // to it, and keeps drifting round while he says hello and dresses you. Set down out of the front, it comes in to your
+  // own eyes. `k` is how far it's still outside (1 to 0), `near` true once it's close enough to be inside your head.
+  const SHOT_BACK = [VAT_CYCLE.done - 1300, VAT_CYCLE.done - 100];
+  // the pull out of your eyes after the slide, ms on the wall clock from the soak's start (it holds the cycle's clock):
+  // a beat looking up through the goo as the ride's dissolve finishes, then out through the glass by the soak's end
+  const SHOT_PULL = [500, 3300];
+  function shotOf(a, b, at, now, S) {
+    const site = a.site === undefined ? (a.site = siteShot(b, S)) : a.site;
+    if (!site) return null;
+    // Off the pipe slide (a.soak) it starts at your eyes in the fluid, the ride's last shot from inside the vat, and
+    // pulls back out through the glass while you soak: the ride dissolves into it (pipe-slide.js close), so there's no cut
+    const pull = a.soak ? smooth(SOAK_AT + SHOT_PULL[0], SOAK_AT + SHOT_PULL[1], now - a.t0) : 1;
+    const k = (1 - smooth(SHOT_BACK[0], SHOT_BACK[1], at)) * pull;
+    if (k <= 0 && pull >= 1) return null;
+    const B = b.base, two = smooth(VAT_CYCLE.drained - 900, VAT_CYCLE.drained + 250, at), out = smooth(VAT_CYCLE.dressed - 600, VAT_CYCLE.done - 1500, at);
+    // the drift runs on the wall clock, so it never stops while the cycle's own clock waits for the hello
+    const t = (now - a.t0) / 1000, sw = Math.sin(t * 0.16 - 0.9) * 0.09;
+    const pos = (ang, d, y) => { const c = Math.cos(ang), s = Math.sin(ang), f = b.front; return [site.mid[0] + (f[0] * c - f[2] * s) * d, B[1] + y, site.mid[2] + (f[2] * c + f[0] * s) * d]; };
+    // the vat alone: lower, nearer and further round to its front, and up at the tube while there's nobody in it yet
+    const s = clamp01((at - VAT_CYCLE.body) / (VAT_CYCLE.tube - VAT_CYCLE.body));
+    const lookUp = 1.15 + 1.1 * (1 - s * s), in_ = 0.35 * smooth(0, VAT_CYCLE.drained, at);
+    const e1 = pos(site.ang - site.side * 0.3 + sw, site.d - in_, 1.15 + 0.25 * (1 - s)), l1 = [B[0], B[1] + lookUp, B[2]];
+    const e2 = pos(site.ang + sw, site.d, 1.6), l2 = [site.mid[0], B[1] + 1.62 - 0.24 * out, site.mid[2]];
+    return { eye: lerp(e1, e2, two), look: lerp(l1, l2, two), fov: 50 + 6 * two + 8 * out, k };   // wider and lower as you're set down, or your feet go under the bar and the captions
+  }
+  // where it stands: round the point between the vat and NIGEL, on whichever side has room for it and a clear sight of
+  // both, side on enough that he isn't in front of you and forward enough to see your face. Null when nowhere does
+  function siteShot(b, S) {
+    const g = S.mesh?.gantries?.[0], L = S.L;
+    if (!g || !L?.local || !L.spec) return null;
+    const B = b.base, f = b.front, park = g.c, side = nrm([park[0] - B[0], 0, park[2] - B[2]]), N = add(B, nrm(add(f, side, 0.35)), 1.35);
+    const mid = lerp(B, N, 0.5);
+    const posts = (S.mesh.vats || []).filter((v) => String(v.id) !== String(b.v.id)).map((v) => [v.c[0], v.c[2], (v.r || 0.55) + 0.12]);
+    const clear = (p, q, pad) => posts.every(([x, z, r]) => {
+      const dx = q[0] - p[0], dz = q[2] - p[2], l2 = dx * dx + dz * dz || 1, u = clamp01(((x - p[0]) * dx + (z - p[2]) * dz) / l2);
+      return Math.hypot(p[0] + dx * u - x, p[2] + dz * u - z) > r + pad;
+    });
+    let best = null;
+    for (const sd of [1, -1]) for (let deg = 45; deg <= 100; deg += 5) for (const d of [3.6, 3.2, 2.8, 2.4]) {
+      const ang = sd * deg * Math.PI / 180, c = Math.cos(ang), s = Math.sin(ang);
+      const E = [mid[0] + (f[0] * c - f[2] * s) * d, B[1] + 1.6, mid[2] + (f[2] * c + f[0] * s) * d], q = L.local(E);
+      if (Math.abs(q[0]) > L.spec.w / 2 - 0.5 || q[1] < 0.5 || q[1] > L.spec.d - 0.5) continue;
+      if (posts.some(([x, z, r]) => Math.hypot(E[0] - x, E[2] - z) < r + 0.35) || !clear(E, B, 0) || !clear(E, N, 0)) continue;
+      const u = nrm([B[0] - E[0], 0, B[2] - E[2]]), w = nrm([N[0] - E[0], 0, N[2] - E[2]]);
+      const apart = Math.acos(Math.max(-1, Math.min(1, dot(u, w)))) * 180 / Math.PI;
+      const score = Math.min(apart, 24) / 24 - Math.abs(deg - 65) / 90 - Math.abs(d - 3.2) * 0.35;
+      if (!best || score > best.score) best = { score, ang, side: sd, d, mid };
+    }
+    return best;
   }
 
   /** Your arrival done: where to stand when the camera's handed back, just out of the vat's front. Once. */

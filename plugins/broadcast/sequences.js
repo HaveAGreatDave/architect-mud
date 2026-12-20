@@ -28,6 +28,35 @@ export function volumeSet(graphics) {
   return null;
 }
 
+// A show on a set nobody made for it (the room's default, a booth template) gets its own skin, so two
+// shows in one room don't look the same: an accent hue from the show's id, the walls, floor and desk
+// tinted towards it, and the show's own name on the brand. The same show always gets the same colours.
+// A set made for this show (`broadcasts` names it) is left alone, and so is the volume stage.
+function hsl(h, s, l) {
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return '#' + [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+export function skinForShow(set, { broadcast = null, name = '' } = {}) {
+  const own = broadcast ? String(broadcast).split(':')[0] : '';
+  if (!set || !own || set.volume || (set.broadcasts || []).includes(own)) return set;
+  let x = 2166136261;
+  for (const ch of own) x = Math.imul(x ^ ch.charCodeAt(0), 16777619);
+  x ^= x >>> 16; x = Math.imul(x, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16;
+  const u = x >>> 0, hue = u % 360, warm = (u >>> 9) % 3;   // 0 dark, 1 mid, 2 lighter room
+  const L = [0.07, 0.11, 0.16][warm];
+  const accent = hsl(hue, 0.85, 0.58), wallHue = (hue + 180 + ((u >>> 12) % 60) - 30) % 360;
+  const palette = {
+    ...(set.palette || {}),
+    accent,
+    wall: hsl(wallHue, 0.35, L + 0.04), floor: hsl(hue, 0.25, L), ceiling: hsl(hue, 0.2, L * 0.6),
+    trim: hsl(hue, 0.3, L + 0.02), riser: hsl(hue, 0.4, L + 0.05),
+    desk: hsl(hue, 0.45, L + 0.08), deskTop: hsl(hue, 0.25, 0.78), chair: hsl(wallHue, 0.25, L + 0.06),
+  };
+  const brand = { ...(set.brand || {}), colour: accent, ...(name ? { name: String(name).toUpperCase() } : {}) };
+  return { ...set, id: `${set.id}~${own}`, palette, brand };
+}
+
 // A scripted show's direction track: the sequence that `airs` the broadcast (build-studio-show.mjs writes
 // one from the script, and the Broadcast Studio polishes it). The live stage follows its beats line by line
 // and falls back to reading the script for any line it doesn't have (sequence-player.js liveLine). Null if none.

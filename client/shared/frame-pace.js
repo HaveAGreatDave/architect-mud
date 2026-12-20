@@ -2,9 +2,10 @@
 // `requestAnimationFrame`, so capping the page's frame rate is done once, here, by standing in for it.
 //
 //   'vsync'    the browser's own: one frame a screen refresh. Nothing is wrapped.
-//   '60', '30' at most that many frames a second. Frames are still taken on a refresh, so a 60 Hz
+//   '120', '60', '30'
+//              at most that many frames a second. Frames are still taken on a refresh, so a 60 Hz
 //              screen at '30' gets every second one; on a 144 Hz screen '60' alternates two and
-//              three refreshes and averages 60.
+//              three refreshes and averages 60, and '120' skips about one refresh in six.
 //   'off'      no governor: a frame is called as soon as the last one's callbacks have run (a 0 ms
 //              timer), so the paint runs as fast as the CPU allows. ⚠ A browser can't switch vsync
 //              off: what reaches the screen is still shown on its refresh. This is for reading the
@@ -24,11 +25,11 @@ let last = 0;                   // the time the last capped frame was handed out
 export function frameCap() { return mode; }
 
 export function setFrameCap(m) {
-  m = m === '60' || m === '30' || m === 'off' ? m : 'vsync';
+  m = m === '120' || m === '60' || m === '30' || m === 'off' ? m : 'vsync';
   if (m === mode) return mode;
   if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return mode;
   mode = m;
-  interval = m === '60' ? 1000 / 60 : m === '30' ? 1000 / 30 : 0;
+  interval = m === '120' ? 1000 / 120 : m === '60' ? 1000 / 60 : m === '30' ? 1000 / 30 : 0;
   // A pump scheduled under the old mode may be a timer the new one doesn't wait on, or a frame
   // that never comes; start the new mode's own. An extra pump only hands out an empty queue.
   pending = false;

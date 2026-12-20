@@ -23,8 +23,9 @@ and the pad. The GLASS arm (`solenne` in glass/models/downtown.js) draws from it
 fitted to it by `scripts/content/solenne-plates-fit.mjs`. Change a number there and refit, or the two part.
 
 A slab's lip past the glass is 0.2 to 0.6 m on a turned band, too little to stand on, so it's the model's alone. The
-premium floors' decks (`BALCONIES`) are 2.4 m and walkable where a room says `balcony: true`: so far Residence 24's
-lounge (south) and its room upstairs (north). A room with no studio plan puts its balcony door in the middle of the front.
+premium floors' decks (`BALCONIES`) are 2.4 m and walkable where a room says `balcony`: Residence 24's lounge (south)
+and its room upstairs (north), and the penthouse's four floors (28 south, 29 to 31 north). A walked floor is listed in
+`WALKED` there too, so the model leaves its own rail off; bake after changing it. A room with no studio plan puts its balcony door in the middle of the front.
 
 ## Sizes
 
@@ -64,7 +65,21 @@ Floors 7, 9, 11 to 13, 15, 17 and 19 are drawn but have no rooms; the lift doesn
 Every flat kept its zone id, so its lease, its residents, Cyd's cat and the Cachet went with it, and took its new
 floor's label: 38-B is now Residence 24. A whole-floor flat's things were shared out between its rooms: the kitchen,
 the table, the bar and the cat's bowls stay in the flat (whose zone holds the lease), the bed and desk went to the east
-room, and the sitting room upstairs. The penthouse's bed is on its third floor.
+room, and the sitting room upstairs. The penthouse's bed is in its east room.
+
+## The penthouse
+
+John Akerson's, and `scripts/content/solenne-penthouse.mjs` owns its stairs above 28, its finishes and where everything
+stands. 28 is the kitchen, the long table and the bar, with the bedroom and his desk in the east room; 29 is the lounge;
+30 is the screening room, with no glass to the east so the daylight stays off the screen; 31 is set up for parties.
+
+- **The flights from 29 and 30 run along the back wall.** The plates fit put the foot of the one to 30 behind the well
+  of the one from 28, shut in by both rails, so nobody could get onto it (2026-12-15). building-stage.mjs now fails a
+  stair that can't be reached on foot from the room's other ways in.
+- **No sunken pit.** Every spot on 29 has a room under it, and a pit hung through the bedroom's ceiling.
+- **`flags.room.storey` is the lift's floor**, 28 to 31. It said 39 from when the tower was taller.
+- A deck room also draws its building's face over and under itself. Where a flight joins two floors it doesn't
+  (`flown`, gl/room-mesh.js), or each deck's face stood across the glass of the floor below.
 
 ## The private landings
 
@@ -89,12 +104,12 @@ observatory telescope is a vantage with `stars`: hold C for the constellations (
    at its storey, its furniture placed and reachable) and writes nothing if one fails. It refuses to run twice.
 2. `node scripts/content/solenne-plates-grid.mjs` sets the map grid so zone_edges agrees with the exits, and moves 16
    and 18's old connections and hololocks to their new landings.
-3. `npm run shapes:bake`, `npm run lite:bake`, then shapes:smoke, the Lite smoke, perch, interiors-smoke, building-stage
+3. `node scripts/content/solenne-penthouse.mjs` puts the penthouse back as it is. It's safe to run again.
+4. `npm run shapes:bake`, `npm run lite:bake`, then shapes:smoke, the Lite smoke, perch, interiors-smoke, building-stage
    and content:lint.
 
 ## Still to do
 
-- Furnish the east rooms and the upstairs rooms properly; most have only what was moved into them, and the penthouse's
-  fourth floor is empty.
+- Furnish the east rooms and the upstairs rooms of the other flats properly; most have only what was moved into them.
 - Richmond Row's red corner block near the top, in the Solenne's champagne and gold, if wanted.
 - A map icon for the new shape.

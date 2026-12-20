@@ -184,6 +184,31 @@ function panelLeaf(L, F, o, { DH, look, hingeAt, inward, way, to }) {
  * Returns { leaves, fixed, panels }: `leaves` for liftDoorBatch, each with `way` (its lock's index);
  * `fixed` the vertices that don't move; `panels[i]` where lock i's hologram hangs.
  */
+// THE PROMPT'S RING ROUND A DOORWAY (panels/oneworld-prompt.js, gl/interiors.js drawOutlines 'ring'): opening `o` of
+// layout `L` traced up one jamb, across the head and down the other, a hair proud of the wall and its architrave on this
+// room's side. A zero-width loop: each edge's inner vertices carry no normal and its outer ones the way out of the
+// doorway in the wall's plane, so the ink shader widens it to the line's own pixel width, the furniture's. One batch in
+// the room's frame.
+// ⚠ A STREET DOOR'S RING STANDS PROUD OF ITS FRAME. A front doorway (`kind: 'front'`, gl/room-mesh.js) is dressed out
+// from the wall: lacquer jambs, a bronze surround, an automatic pair's operator box 16 cm deep over the opening. A ring
+// on the wall ran behind all of them and showed only in pieces, so on a front it's laid just in front of the deepest: the operator box's on an automatic pair, the jambs' on any other.
+export function doorRing(L, o) {
+  const F = frameOf(L, o), DH = Math.min(2.05, L.h - 0.3), P = o.kind !== 'front' ? -0.035 : o.slide && o.door !== 'single' ? -0.175 : -0.07;
+  const pt = (a, y) => F.world(a, P, y);
+  const sub = (p, q) => { const x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+  const outA = sub(pt(o.a - 1, 0), pt(o.a, 0)), outB = sub(pt(o.b + 1, 0), pt(o.b, 0)), up = [0, 1, 0];
+  const diag = (n) => { const x = n[0] + up[0], y = n[1] + up[1], z = n[2] + up[2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+  const Z = [0, 0, 0], data = [];
+  const v = (p, n) => data.push(p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, 1, 1, 1, 0);
+  // a strip from p to q pushed out along n, and a corner's wedge at c between n0 and n1
+  const strip = (p, q, n) => { v(p, Z); v(q, Z); v(q, n); v(p, Z); v(q, n); v(p, n); };
+  const wedge = (c, n0, n1) => { const d = diag(n0); v(c, Z); v(c, n0); v(c, d); v(c, Z); v(c, d); v(c, n1); };
+  const a0 = pt(o.a, 0), a1 = pt(o.a, DH), b1 = pt(o.b, DH), b0 = pt(o.b, 0);
+  strip(a0, a1, outA); strip(a1, b1, up); strip(b1, b0, outB);
+  wedge(a1, outA, up); wedge(b1, outB, up);
+  return { data: new Float32Array(data), n: data.length / STRIDE };
+}
+
 export function buildLocks(L, ways, locks) {
   const DH = Math.min(2.05, L.h - 0.3); // the doorway's height in room-mesh.js; the two must agree
   const leaves = [], panels = [], fixedK = kitFor(L), look = panelDoorOf(L.spec);
@@ -195,7 +220,7 @@ export function buildLocks(L, ways, locks) {
     // CLEAR OF THE ROOM'S DRESSING. On a panelled wall (`decor.walls.y1`, the dado's rail) the reader and its card go
     // up onto the plain wall over the rail, not across the panels; and beside a glass street door (`glass`) they stand a
     // little further out, clear of its broad jamb (the Embassy's bronze, the glass hololock's steel stile)
-    const rail = +L.spec?.decor?.walls?.y1 || 0, ry = pad ? 0 : Math.max(0, rail + 0.12 - 1.08);
+    const rail = +L.spec?.decor?.walls?.y1 || 0, ry = pad || rail > 1.4 ? 0 : Math.max(0, rail + 0.12 - 1.08);   // a rail up near the ceiling isn't a dado: the reader stays at hand height
     const c = k.glass && R === F && !pad ? c0 + (c0 > m ? 0.12 : -0.12) : c0;
     // a hand-opened glass pair (`glass`, room-stage.js): the street door draws its own leaves, so this is the reader alone
     if (k.glass) { /* no leaves */ } else if (isVaultWay(L.spec)) vaultLeaves(L, F, o, { DH, hue, k, way, leaves });

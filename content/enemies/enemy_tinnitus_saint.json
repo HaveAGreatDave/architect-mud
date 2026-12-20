@@ -292,6 +292,7 @@
   "dodge": 3,
   "faction": "choir",
   "flags": {
+    "voice": "mutant",
     "battle_cries": [
       "$enemy tilts its cone-cluster toward $player, listening.",
       "$enemy's wires twitch in time to a rhythm only it can hear."

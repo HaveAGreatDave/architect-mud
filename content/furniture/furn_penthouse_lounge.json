@@ -1,9 +1,9 @@
 {
-  "description": "A square pit let into the stone floor, two steps down, lined on one side with a long banquette in undyed wool.",
+  "description": "A long sofa in undyed wool with its back to the window. It faces the fire.",
   "flags": {
     "aliases": [
       "lounge",
-      "pit",
+      "sofa",
       "banquette",
       "seating"
     ],
@@ -14,18 +14,19 @@
     "look": {
       "arche": "sofa",
       "dims": [
-        4.6,
+        3.5,
         1,
         0.72
       ],
+      "fabric": "#cfc6b4",
       "form": "sofa"
     },
     "spot": {
       "at": [
-        0,
-        5.8
+        3.3,
+        2.5
       ],
-      "turn": 0
+      "turn": 180
     }
   },
   "hp": null,
@@ -33,7 +34,7 @@
   "id": "furn_penthouse_lounge",
   "light_type": null,
   "lumen_output": null,
-  "name": "sunken lounge",
+  "name": "long sofa",
   "object_type": "furniture",
   "power_draw_kw": null,
   "price": 0,

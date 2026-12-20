@@ -1,0 +1,21 @@
+{
+  "description": null,
+  "flags": {
+    "prefill": {
+      "drug_id": "drug_blowback",
+      "fluid_amount": 12,
+      "fluid_type": "drug"
+    }
+  },
+  "id": "item_blowback",
+  "name": "Blowback",
+  "tags": {
+    "description": "A reused Rally pen with the label scraped off and the plunger taped down. The liquid inside is cloudy and the wrong colour.",
+    "drug": true,
+    "fillable": 12,
+    "unique": true
+  },
+  "type": "consumable",
+  "value": 90,
+  "weight": 20
+}

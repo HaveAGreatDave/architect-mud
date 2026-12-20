@@ -109,6 +109,7 @@
   "dodge": 3,
   "faction": null,
   "flags": {
+    "voice": "beast",
     "battle_cries": [
       "$enemy surges out of the shallows in a sheet of brown water.",
       "$enemy opens a mouth that goes on considerably further than it should.",

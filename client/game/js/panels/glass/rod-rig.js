@@ -80,14 +80,17 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
     // The hull's height is drawn VS times its plan, and the man sits in it: below the seat he takes
     // the same stretch (his shins reach the sole), above it none (a stretched man reads as a giant).
     const h0 = G.thwartTop ? G.thwartTop(G.helm.f) : G.helm.z - 0.78 / mpu;
-    toWorld = (p) => {
+    // `into`: an array to write the point into and hand back, in place of a new one (pushBody's, per vertex)
+    toWorld = (p, _local, into) => {
       const y = p[1] <= SEAT ? p[1] : SEAT + (p[1] - SEAT) / VS;
       const f = G.helm.f + (p[2] * cb + p[0] * sb) * FT / mpu;
       const g = G.helm.g + (p[2] * sb - p[0] * cb) * FT / mpu;
       const h = h0 + (y - SEAT) * FT / mpu;
       const f1 = f * cp - h * sp, h1 = f * sp + h * cp;
       const g2 = g * cr + h1 * sr, h2 = -g * sr + h1 * cr;
-      return [(H.ox || 0) + S * (f1 * fwdX + g2 * rgtX), (H.oy || 0) + S * (f1 * fwdY + g2 * rgtY), H.baseWz + S * VS * h2];
+      const o = into || [0, 0, 0];
+      o[0] = (H.ox || 0) + S * (f1 * fwdX + g2 * rgtX); o[1] = (H.oy || 0) + S * (f1 * fwdY + g2 * rgtY); o[2] = H.baseWz + S * VS * h2;
+      return o;
     };
     // The same map as one matrix from the rig's METRES, for your own figure (angler.js anglerFigure): a matrix can't
     // stretch below the seat and not above it, so the whole of you takes the above-the-seat map (unstretched).
@@ -111,16 +114,19 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
       return out;
     };
     const L = [0, 0, 0];
-    toWorld = (p, local) => {
-      const q = local || toLocal(p, L);
-      return [q[0] * S * ch + q[1] * S * sh, q[0] * S * sh - q[1] * S * ch, ez + q[2] * S];
+    toWorld = (p, local, into) => {
+      const q = local || toLocal(p, L), o = into || [0, 0, 0];
+      o[0] = q[0] * S * ch + q[1] * S * sh; o[1] = q[0] * S * sh - q[1] * S * ch; o[2] = ez + q[2] * S;
+      return o;
     };
   }
 
   // ── the angler and his rod ───────────────────────────────────────────────────────────────────
   let tip = null, butt = null;
   if (AN && R.anim) {
-    const P = onGrips(AN.anglerPose(R.anim, now), R.pilot && G.grips, G, AN);
+    // A bike's rider rides (bikeRidePose); a boat's man sits his clip, with the skiff pilot's hands on the tiller.
+    const ride = R.pilot && G.grips && G.pegs;
+    const P = ride ? bikeRidePose(G, AN, now, R) : onGrips(AN.anglerPose(R.anim, now), R.pilot && G.grips, G, AN);
     let sol = null, B = null;
     // From the seat you see the rod and line and no body: David found the arms on their own weird
     // (2026-10-27). The pose still drives the rod, so it casts and bends as the chase view's man does.
@@ -129,8 +135,14 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
     let me = null;
     if (env.sink && chase && R.self && figM) {
       sol = AN.solveAngler(P);
+      // On the bars both fists are closed round the grips (the hand shapes read J.grip*).
+      // Each grip runs inboard from its hand (the left hand is +x in the rig), so the knuckles face forward, thumbs in;
+      // without a direction rig.js boneFrames threw here every frame and you were never drawn.
+      if (ride) { sol.J.gripL = true; sol.J.gripR = true; sol.J.gdirL = [-1, 0, 0]; sol.J.gdirR = [1, 0, 0]; }
       figureQueue.want = true;
       me = AN.anglerFigure(R.self, sol, now);
+      // From your own saddle the eye is in your head: the figure is cut at the neck, as on foot (freelook FP_BODY).
+      if (me && R.fp) me = { ...me, noHead: FP_HEAD_CUT };
       if (me && figureQueue.ready) {
         // figM is camera-relative, as toWorld is; the people pass draws in map-window tiles, which are
         // that plus the window's sub-tile offset (the hull's ship matrix and pushBody add it too).
@@ -142,6 +154,9 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
       }
       else me = null;
     }
+    if (me && R.fp) env.drewFigure = true;
+    // From the seat with no figure yet, the bike's own mesh arms (riderArms) stand in, not a whole stand-in body.
+    if (R.fp && !me) return;
     if (!me && env.sink && chase) { B = AN.anglerBody(R.look || {}, 2); sol = AN.skinAngler(B, P, false); }
     else if (!sol) sol = AN.solveAngler(P);
     // The line pulls the rod toward the water out in front of him, and to the side the fish runs.
@@ -475,6 +490,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 // skinned normal by a width held to CEL.inkPx on screen, and back along its own view ray. Moving a
 // point along the ray doesn't move it on the screen, so the hull lies behind the body everywhere
 // the body covers it and shows only past his edge, as the rink's clip-depth bias does on the GPU.
+const BODY_WV = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], BODY_IN = [0, 0, 0], BODY_Q = [0, 0, 0];
 function pushBody(sink, B, chase, toWorld, toLocal, cam, v, now, pool = POOL) {
   if (!chase) return;
   const ox = cam.ox || 0, oy = cam.oy || 0;
@@ -502,14 +518,17 @@ function pushBody(sink, B, chase, toWorld, toLocal, cam, v, now, pool = POOL) {
       pushT = Math.max(inkFt * 4, 0.3) * tilesPerFt;
     }
   }
-  const Wv = new Array(3);
+  // ⚠ SCRATCH POINTS, NOT AN ARRAY A VERTEX (2026-12-18): a rider seen from the street (somebody else's boat or bike) is
+  // drawn every frame, and two arrays a vertex of him were 24 MB of garbage a second in the street's build worker.
+  const Wv = BODY_WV, IN = BODY_IN, Q = BODY_Q;
   const inkRGB = ink.col.map((c) => Math.round(c * 255));
   let k = 0, ki = 0;
   for (let t = 0; t < B.tris; t++) {
     const v0 = t * 3;
     for (let j = 0; j < 3; j++) {
       const i = (v0 + j) * 3;
-      Wv[j] = toWorld([out[i], out[i + 1], out[i + 2]]);
+      IN[0] = out[i]; IN[1] = out[i + 1]; IN[2] = out[i + 2];
+      toWorld(IN, null, Wv[j]);
     }
     // A folded bone (an open hand while it grips, a fist while it doesn't) is a point: skip it.
     const a = Wv[0], b = Wv[1], c = Wv[2];
@@ -545,7 +564,8 @@ function pushBody(sink, B, chase, toWorld, toLocal, cam, v, now, pool = POOL) {
     for (let j = 0; j < 3; j++) {
       const i = (v0 + j) * 3, n0 = nout[i], n1 = nout[i + 1], n2 = nout[i + 2];
       if (!(n0 || n1 || n2)) { ok = false; break; }   // a folded bone's vertex has no normal, and no ink
-      const Q = toWorld([out[i] + n0 * inkFt, out[i + 1] + n1 * inkFt, out[i + 2] + n2 * inkFt]);
+      IN[0] = out[i] + n0 * inkFt; IN[1] = out[i + 1] + n1 * inkFt; IN[2] = out[i + 2] + n2 * inkFt;
+      toWorld(IN, null, Q);
       let rx = Q[0] - ex, ry = Q[1] - ey, rz = Q[2] - ez;
       const rl = Math.hypot(rx, ry, rz) || 1;
       q.p[j][0] = Q[0] + rx / rl * pushT + ox; q.p[j][1] = Q[1] + ry / rl * pushT + oy; q.p[j][2] = Q[2] + rz / rl * pushT;
@@ -564,12 +584,49 @@ function pushBody(sink, B, chase, toWorld, toLocal, cam, v, now, pool = POOL) {
 // placed exactly as drawAircraftModel places her. He wears one of four looks off her id (anglerBody
 // keeps a built body per look, so a look per boat would build one per boat). Each has its own sitting clip, started on a
 // clock of its own so a pair of boats don't breathe in step, and its own record pool.
-// A pilothouse hides whoever's at the wheel, so a covered boat never reaches here.
+// A pilothouse hides whoever's at the wheel, so a covered boat never reaches here. A hull that
+// carries `self` (your own hover bike) seats YOUR figure (angler.js anglerFigure) instead of a crew look.
 const CREWS = new Map();   // contact id -> { anim, pool, seen }
 // A bike's rider holds the bars, not the seated angler's rod: each wrist goes just behind its grip,
 // the hand forward along it and the palm down. The grip is in the bike's mesh units (hover-bikes.js
 // `grips`); the rig is in feet, x his left, y up from the sole with the saddle at SEAT_FT, z his front,
 // which is toWorld above run backwards.
+// Where the neck is cut from your own saddle, metres up the standing figure (freelook-view.js FP_BODY.cut).
+const FP_HEAD_CUT = 1.5;
+// ── RIDING A HOVER BIKE ─────────────────────────────────────────────────────────────────────────
+// Astride the saddle, not sat on a thwart: hips square on the cushion and tipped forward, back bent
+// over the tank, head up to see past the bars, knees out round the hull, the balls of the feet on the
+// pegs and both fists closed on the grips with the elbows out and soft. The grips and pegs are the
+// bike's own (hover-bikes.js `rider`), in mesh units; the rig is in feet, x his left, y up from the
+// sole with the saddle top at SEAT_FT, z his front. It breathes, and the head turns a little into the
+// bars' steer and holds itself nearer level than the bike when it leans.
+export function bikeRidePose(G, A, now, R = {}) {
+  const k = G.helm.mPerUnit / A.FT_M, top = G.thwartTop ? G.thwartTop(G.helm.f) : G.helm.z;
+  const at = (q) => [Math.abs(q.g) * k, A.SEAT_FT + (q.h - top) * k, (q.f - G.helm.f) * k];
+  const gr = at(G.grips), pg = at(G.pegs);
+  const t = now / 1000, br = Math.sin(t * 1.7), steer = Math.max(-1, Math.min(1, R.steer || 0));
+  // How far he has to reach decides how far he folds: a long reach takes the back down toward the tank.
+  const reach = Math.max(0, Math.min(1, (gr[2] - 1.0) / 1.4));
+  const P = {
+    pelvis: [0, A.SEAT_FT + 0.36, -0.08], pitch: 10 + 10 * reach, twist: 0, roll: 0,
+    spine: [10 + 8 * reach + 0.6 * br, steer * 3, 0], chest: [8 + 6 * reach + 0.8 * br, steer * 4, 0],
+    neck: [-12 - 8 * reach, steer * 6, 0], head: [-10 - 6 * reach, steer * 10, 0],
+  };
+  for (const [S, sg] of [['L', 1], ['R', -1]]) {
+    // the ball of the foot on the peg: the ankle a little up and back of it, the toe forward, down and out
+    P['ank' + S] = [sg * (pg[0] + 0.05), pg[1] + 0.32, pg[2] - 0.34];
+    P['toe' + S] = [sg * 0.22, -0.3, 0.93];
+    P['knee' + S] = [sg * 0.42, 0.28, 0.86];
+    P['plant' + S] = false;
+    // the fist round the grip: the wrist just behind and above it, the hand along the grip's line
+    P['wr' + S] = [sg * (gr[0] - 0.06), gr[1] + 0.06, gr[2] - 0.2];
+    P['hand' + S] = [sg * 0.25, -0.28, 0.93];
+    P['palm' + S] = [sg * -0.15, -0.98, 0.1];
+    P['elb' + S] = [sg * 0.85, -0.42, -0.3];
+    P['clear' + S] = 0;
+  }
+  return P;
+}
 export function onGrips(P, grips, G, A) {
   if (!grips) return P;
   const k = G.helm.mPerUnit / A.FT_M, top = G.thwartTop ? G.thwartTop(G.helm.f) : G.helm.z;
@@ -585,9 +642,11 @@ export function onGrips(P, grips, G, A) {
   }
   return Q;
 }
+// Returns true when it drew YOUR figure from your own saddle (`fp`), so the bike's mesh arms stand down.
 export function drawBoatCrews(ctx, cam, v, now, sink, hulls) {
-  if (!hulls || !hulls.length) { if (CREWS.size) CREWS.clear(); return; }
-  if (!AN) { loadAngler(); return; }
+  if (!hulls || !hulls.length) { if (CREWS.size) CREWS.clear(); return false; }
+  if (!AN) { loadAngler(); return false; }
+  let drewOwn = false;
   for (const h of hulls) {
     let C = CREWS.get(h.id);
     if (!C) {
@@ -597,9 +656,14 @@ export function drawBoatCrews(ctx, cam, v, now, sink, hulls) {
     }
     C.seen = now;
     const vv = { external: true, mapCenter: v.mapCenter || { x: 0, y: 0 }, mapOffset: v.mapOffset, cls: h.cls, hour: v.hour,
-      rod: { typeId: h.cls, bearing: 0, anim: C.anim, look: C.look, pilot: true, geom: h.geom || null } };
-    drawRodRig(ctx, cam, vv, now, { sink, hull: h, pool: C.pool });
+      rod: { typeId: h.cls, bearing: 0, anim: C.anim, look: C.look, pilot: true, geom: h.geom || null, self: h.self || null, fp: !!h.fp, steer: h.steer || 0 } };
+    const env = { sink, hull: h, pool: C.pool, drewFigure: false };
+    const mark = sink.length;
+    drawRodRig(ctx, cam, vv, now, env);
+    if (h.carry && sink.length > mark) h.carry(sink.splice(mark));   // whoever's on it goes with it between builds (windshield.js crewCarry)
+    if (h.fp && env.drewFigure) drewOwn = true;
   }
   // A boat that's gone keeps nothing.
   for (const [id, C] of CREWS) if (C.seen !== now) CREWS.delete(id);
+  return drewOwn;
 }

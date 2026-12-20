@@ -45,7 +45,11 @@ export function architectHead(msg) {
   // the final pitch fall is halved (nucFallK). Each sentence's reading comes from the server as `reads`.
   const voice = { f0: 76, fshift: 0.9, speed: 1.15, ring: 0, oq: 0.65, jitter: 0.003, breath: 0, lilt: 0.26, decl: 0.08,
     drive: 0, growl: 0, growl2: 0, natural: 1, mic: 0.6, bright: 1, hpcDb: 20, lowHz: 160, lowDb: 7, verb: 0.3,
-    stressLen: 1.4, pause: 1.6, loudFall: 1, postNuc: 0.5, nucFallK: 0.5 };
+    stressLen: 0.6, pause: 1.6, loudFall: 1, postNuc: 0.5, nucFallK: 0.5,
+    vowels: { AE: { f: [740, 1720, 2420] } }, cons: { P: { asp: 80 } } };
+  // Diction (David, 2026-12-17: "plan" came out "plen", and long lines mumbled). `stressLen` was 1.4, which cut every
+  // unstressed vowel to half its length; 0.6 gives the small words theirs back. AE opens wider (F1 was 660) and P has
+  // more breath after it, and the vast layer sits further under. Chosen with Whisper's likelihood of the script.
   const reads = Array.isArray(msg.reads) ? msg.reads : [];
   const glosses = Array.isArray(msg.gloss) ? msg.gloss : [];
   // Two layers (David's pick by ear, 2026-12-03): the voice made vast, its tract held 300 cents down, in a big stone
@@ -53,7 +57,7 @@ export function architectHead(msg) {
   // ORACLE's 'layers' renders both from one timing, so they never drift apart.
   // The vast layer is the enigma: the tract 300 cents down with a little ring, grit and a sub-harmonic, in the stone
   // room, sitting under the clear one so it's felt rather than followed.
-  const vast = { voice: { ...voice, ring: 0.2, drive: 0.1, growl: 0.05, growl2: 0.04 }, reverb: 0.8, gain: 0.55, mods: [{ id: 'big', type: 'seq', steps: [-1], rate: 1, to: [{ param: 'formant', amount: 300 }] }] };
+  const vast = { voice: { ...voice, ring: 0.2, drive: 0.1, growl: 0.05, growl2: 0.04 }, reverb: 0.35, gain: 0.2, mods: VAST_MODS };
   const clear = (v) => [{ voice: { ...v, ring: 0, drive: 0, growl: 0, growl2: 0 }, reverb: 0.08, gain: 1, mods: [] }];
   // One sentence at a time, queued with a pause between them, so it doesn't run its sentences together;
   // each is captioned at the foot of the screen while it's said.
@@ -99,7 +103,7 @@ export function architectHead(msg) {
       // A serious reading (2026-12-03): no snicker after the first sentence; only the last laugh, as it goes.
       if ((last || read?.laugh) && read?.laugh !== false) {
         let lr = null;
-        if (last && laughMs) { freeAt = cackle(voice, freeAt, laughMs); return; }
+        if (last && laughMs) { cackle(voice, freeAt, laughMs); return; }
         const ltext = 'Heh heh.';
         try { lr = window.AudioEngine?.speak?.(ltext, { channel: 'scene', seed: 'architect', voice: { ...voice, lilt: 0.3, speed: 1.15 }, queue: true, gapMs: 150, vary: 1, excite: 0.1, delivery: { gain: 0.6, whisper: 0.35, fshift: 1, mul: {}, add: {} }, reverb: 0.6, space: 'stone' }); } catch { /* no audio */ }
         const la = lr ? performance.now() + (+lr.delay || 0) * 1000 : freeAt + 150, ld = lr ? (+lr.duration || 0) * 1000 : 900;
@@ -116,45 +120,50 @@ const BELLS = Object.freeze({ id: 'architect_head_bells', recording: '/assets/mu
 function bellsIn() { try { window.AudioEngine?.fadeTo?.(BELLS, 3); } catch { /* no audio */ } }
 function bellsOut(sec) { try { window.AudioEngine?.fadeOutMusic?.(Math.max(1, sec), BELLS.id); } catch { /* no audio */ } }
 
-// THE LAST LAUGH: after its last line it laughs, slow and heavy, and it goes back up laughing, each burst slower,
-// deeper, quieter and more echo than the last, sinking below hearing as the ceiling has it. The head starts up as the
-// laugh starts and takes the whole laugh to go (speech.end, speech.up). Returns when the voice runs out.
-// A laugh as a person does one (2026-12-04): a low chuckle through the nose, a run that builds to the open
-// cackle, a breath in, a second run, then it trails off in ever shorter, lower, slower runs. Run-on words
-// ("hahaha") so the pulses come at a laugh's own rate, not a sentence's. `p` is pitch, `g` loudness, `s` speed
-// against the voice; the sinking (darker, more echo) still comes from f, the burst's place in the whole.
-const CACKLE = [
-  { t: 'Heh heh heh.', p: 0.95, g: 0.55, s: 1.25, w: 0.3 },
-  { t: 'Hahahaha!', p: 1.12, g: 1, s: 1.45, w: 0.05 },
-  { t: 'Hahahahaha!', p: 1.2, g: 1, s: 1.5, w: 0.05 },
-  { t: 'Ahh.', p: 0.9, g: 0.35, s: 0.9, w: 0.7 },
-  { t: 'Hahahaha...', p: 1.0, g: 0.8, s: 1.35, w: 0.1 },
-  { t: 'Hahaha...', p: 0.85, g: 0.55, s: 1.15, w: 0.15 },
-  { t: 'Haha...', p: 0.72, g: 0.35, s: 0.95, w: 0.2 },
-  { t: 'Ha.', p: 0.6, g: 0.2, s: 0.8, w: 0.25 },
-];
+const VAST_MODS = [{ id: 'big', type: 'seq', steps: [-1], rate: 1, to: [{ param: 'formant', amount: 300 }] }];   // the vast layer's tract, 300 cents down
+
+// THE LAST LAUGH (maniacal, David 2026-12-17): it starts as a chuckle it can't hold in, climbs run over run to a shriek,
+// gasps, goes off again harder, and breaks down into a low cackle as the ceiling has it. The head starts up as the laugh
+// starts. Run-on words ("hahaha") so the pulses come at a laugh's own rate, not a sentence's. `p` is pitch against the
+// voice, `rise` how far a run climbs (0 to 1), `g` loudness, `s` speed, `w` breath, `x` how hard it's thrown, `gap` the
+// ms before it. The vast layer sits under it as it does under the words.
+export const CACKLE = Object.freeze([
+  { t: 'Heh heh heh.', p: 1, rise: 0, g: 0.9, s: 0.95, w: 0.25, x: 0.1, gap: 160 },
+  { t: 'Hehehehehe!', p: 1.2, rise: 0.25, g: 1, s: 0.95, w: 0.12, x: 0.3, gap: 90 },
+  { t: 'Hahahahaha!', p: 1.5, rise: 0.35, g: 1, s: 1, w: 0.04, x: 0.5, gap: 60 },
+  { t: 'HAHAHAHAHAHA!', p: 1.75, rise: 0.4, g: 1.1, s: 0.95, w: 0.02, x: 0.7, gap: 50 },
+  { t: 'Hah.', p: 1.3, rise: 0.3, g: 1.2, s: 1, w: 1, x: 0, gap: 60 },                  // the gasp
+  { t: 'Hahahahahahaha!', p: 1.95, rise: 0.3, g: 1.1, s: 1.08, w: 0.03, x: 0.8, gap: 40 },
+  { t: 'HA! HA! HA!', p: 1.35, rise: 0, g: 1.15, s: 0.9, w: 0.02, x: 0.6, gap: 120 },      // each one barked
+  { t: 'Hahahahaha...', p: 1.1, rise: 0, g: 1, s: 0.95, w: 0.1, x: 0.3, gap: 200 },
+  { t: 'Hehehehe...', p: 0.9, rise: 0, g: 0.8, s: 0.85, w: 0.2, x: 0.1, gap: 260 },
+  { t: 'Heh heh.', p: 0.75, rise: 0, g: 0.5, s: 0.75, w: 0.3, x: 0, gap: 340 },
+]);
+// One burst's speak() options; `voice` is the speech's own.
+export function cackleOpts(voice, b, k) {
+  const f = k / (CACKLE.length - 1);              // 0 at the first burst, 1 at the last
+  const v = { ...voice, f0: voice.f0 * b.p, lilt: 0.35, decl: b.rise ? -b.rise : 0.25, speed: voice.speed * b.s, breath: 0.4 * b.w, jitter: 0.012, pause: 0.6 };
+  return { channel: 'scene', seed: 'architect', queue: true, gapMs: b.gap, vary: 0.8, voice: { ...v, ring: 0.2, drive: 0.15, growl: 0.06 + 0.06 * f, growl2: 0.05 },
+    excite: b.x, delivery: { gain: b.g, whisper: b.w, fshift: 1, mul: {}, add: {} }, reverb: 0.5 + 0.4 * f, space: 'stone',
+    layers: [{ voice: v, reverb: 0.1 + 0.3 * f, gain: 1, mods: [] }], mods: VAST_MODS };
+}
+// ⚠ One burst is queued at a time, as the one before it is ending: the voice channel holds three waiting lines and drops
+// the rest without a word (QUEUE_MAX), so queueing the lot at once played the first three and lost everything after.
 function cackle(voice, freeAt, laughMs) {
   const cur = speech;
-  if (!cur) return freeAt;
-  let start = 0, endAt = freeAt;
-  CACKLE.forEach((b, k) => {
-    const f = k / (CACKLE.length - 1);            // 0 at the first burst, 1 at the last
+  if (!cur) return;
+  const burst = (k, free) => {
+    if ((speech && speech !== cur) || k >= CACKLE.length) return;   // (speech is null once the head is gone, and it's still laughing)
+    const b = CACKLE[k];
     let lr = null;
-    try {
-      lr = window.AudioEngine?.speak?.(b.t, { channel: 'scene', seed: 'architect', queue: true, gapMs: k === 3 ? 120 : 160 + 180 * f, vary: 0.8,
-        voice: { ...voice, f0: voice.f0 * b.p, fshift: voice.fshift * (1 - 0.1 * f), lilt: 0.35, decl: 0.4, speed: voice.speed * b.s * 0.8, growl: 0.03 + 0.07 * f, breath: b.w, jitter: 0.01 },
-        excite: k === 1 || k === 2 ? 0.45 : 0.25 - 0.2 * f,
-        delivery: { gain: Math.max(0.03, b.g * (1 - 0.6 * f)), whisper: b.w, fshift: 1, mul: {}, add: {} },
-        reverb: 0.55 + 0.4 * f, space: 'stone' });
-    } catch { /* no audio */ }
+    try { lr = window.AudioEngine?.speak?.(b.t, cackleOpts(voice, b, k)); } catch { /* no audio */ }
     const now = performance.now();
-    const la = lr ? now + (+lr.delay || 0) * 1000 : Math.max(now, endAt + 120), ld = lr ? (+lr.duration || 0) * 1000 : laughMs / CACKLE.length;
-    if (!k) start = la;
-    laughs.push({ a: la, b: la + ld, s: Math.max(0.35, b.g), jaw: b.g > 0.4 });   // the mouth thrown wide on the big runs
-    endAt = la + ld;
-  });
-  if (speech === cur) { cur.end = Math.max(0, start - cur.t0); cur.up = 2200; }   // a quick rise: the cackle trails after it, not the head after the cackle
-  return endAt;
+    const la = lr ? now + (+lr.delay || 0) * 1000 : Math.max(now, free + b.gap), ld = lr ? (+lr.duration || 0) * 1000 : laughMs / CACKLE.length;
+    if (!k) { cur.end = Math.max(0, la - cur.t0); cur.up = 2200; }   // a quick rise: the cackle trails after it, not the head after the cackle
+    laughs.push({ a: la, b: la + ld, s: Math.max(0.35, Math.min(1, b.g)), jaw: b.g > 0.4 });   // the mouth thrown wide on the big runs
+    setTimeout(() => burst(k + 1, la + ld), Math.max(0, la + ld - 250 - now));
+  };
+  burst(0, freeAt);
 }
 
 const SENTENCE_GAP_MS = 650, CAPTION_HOLD_MS = 4000;

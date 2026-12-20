@@ -97,14 +97,17 @@ export function precipRateFromChance(chance) {
 // basePrecip), and the roll gates every tile, so on a blizzard day it never stops: at the
 // day's 60% it switched the whole storm off about one tick in two.
 function dayPrecipChance() {
+  if (!PRECIP_FORECAST_TYPES.has(state.weatherType)) return 0;
   if (state.weatherType === 'blizzard') return 1;
   return state.forecast[0]?.precipChance ?? 0.05;
 }
 
 // Roll for precipitation and set current state immediately.
 // precipChance is 0–1. Called on day advance, recalculate, and weather override.
+// ⚠ A DRY DAY NEVER ROLLS. Rain falls only under a cell and a clear, cloudy or foggy day seeds none,
+// so a win there rained on nobody and still made the headline say rain under a clear sky.
 export function rollAndSetCurrentPrecip(weatherType, tempC, precipChance) {
-  const chance = precipChance ?? 0.05;
+  const chance = PRECIP_FORECAST_TYPES.has(weatherType) ? precipChance ?? 0.05 : 0;
   if (Math.random() < chance) {
     const precipType = (weatherType === 'snow' || weatherType === 'blizzard') ? 'snow'
       : tempC <= 1 ? 'snow' : 'rain';
@@ -1336,9 +1339,16 @@ async function tick24h(fromCatchup = false) {
   state.season = seasonForDate(state.date);
   state.lastTick24h = Date.now();
 
+  // A forced rain chance is for the day it was forced on. Kept past midnight, the next restart put it
+  // on whatever day it then was. The override itself stays, so a gale can still be reset.
+  if (state.weatherOverrideBackup?.forcedPrecipChance !== undefined) {
+    const { forcedPrecipChance: _spent, ...backup } = state.weatherOverrideBackup;
+    state.weatherOverrideBackup = backup;
+  }
+
   await query(
-    `UPDATE world_clock SET game_date = $1, day_of_week = $2, season = $3, last_tick_24h = now() WHERE id = 1`,
-    [state.date, state.dayOfWeek, state.season]
+    `UPDATE world_clock SET game_date = $1, day_of_week = $2, season = $3, last_tick_24h = now(), weather_override_backup = $4 WHERE id = 1`,
+    [state.date, state.dayOfWeek, state.season, state.weatherOverrideBackup ? JSON.stringify(state.weatherOverrideBackup) : null]
   );
 
   // Weather plugin advances the forecast and updates state.weatherType/tempC

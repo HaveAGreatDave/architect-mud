@@ -589,7 +589,11 @@ await loadLibrary();
 const first = new URLSearchParams(location.search).get('clip');
 const pick = library.find((c) => c.doc.id === first) || library[0];
 if (pick) { $('clip').value = pick.doc.id; open(pick.doc); }
-if (new URLSearchParams(location.search).get('figure') === '1') { $('figbody').checked = true; figureBody(true); }
+// the box follows the switch's default (on), and ?figure=0 or ?figure=1 overrides it
+const figAsked = new URLSearchParams(location.search).get('figure');
+if (figAsked != null) PARK_FIGURES.on = figAsked === '1' ? 1 : 0;
+$('figbody').checked = !!PARK_FIGURES.on;
+if (PARK_FIGURES.on) figureBody(true);
 // for a look from a script: which clip is open, the playhead, the camera (an orbit's az, el and
 // dist round its focus, or a broadcast shot by name), the renderer, `still` and `shoot`
 window.__lab = { get doc() { return doc; }, get t() { return t; }, set t(v) { seek(v); draw(); }, set laps(v) { laps = v; draw(); }, view, cam, still, shoot, get renderer() { return R; } };

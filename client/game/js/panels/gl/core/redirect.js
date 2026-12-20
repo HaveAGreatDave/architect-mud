@@ -9,10 +9,13 @@
 // with `rawGl`, or the redirected view would compile its scene's programs a second time on the same context.
 // ⚠ NEVER LOSE THE CONTEXT FROM HERE. It belongs to the host; the renderer drops only what it made.
 
+import { WRAP_EPOCH } from './callcount.js';
+
 export const rawGl = (gl) => (gl && gl.__raw) || gl;
 
 export function redirectGl(gl, out) {
   const bound = new Map();
+  let epoch = WRAP_EPOCH;
   const bind = (target, fb) => gl.bindFramebuffer(target, fb === null ? (out()?.fbo ?? null) : fb);
   return new Proxy(gl, {
     get(t, k) {
@@ -22,6 +25,7 @@ export function redirectGl(gl, out) {
       if (k === 'drawingBufferHeight') return out()?.h ?? t.drawingBufferHeight;
       const v = t[k];
       if (typeof v !== 'function') return v;
+      if (epoch !== WRAP_EPOCH) { bound.clear(); epoch = WRAP_EPOCH; }   // a bench wrapped the methods (callcount.js)
       let f = bound.get(k);
       if (!f) bound.set(k, (f = v.bind(t)));
       return f;

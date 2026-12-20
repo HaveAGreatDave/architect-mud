@@ -20,7 +20,7 @@
 	--stem: 1.2em;
 }
 /* the glass panels: a tab with a cut corner, a hairline in the theme's accent, a brighter rule along the foot */
-.ow-pk :is(.pkt-pot, .pkt-stack, .pkt-mid) {
+.ow-pk :is(.pkt-pot, .pkt-stack, .pkt-mid, .pkt-offer) {
 	translate: -50% calc(-100% - var(--stem)); padding: 0.55em 0.85em 0.7em; clip-path: var(--pk-tab);
 	background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--pk-a) 6%, transparent) 0 1px, transparent 1px 3px),
 		linear-gradient(180deg, var(--pk-bg), color-mix(in srgb, var(--pk-a) 16%, var(--pk-bg)));
@@ -45,7 +45,7 @@
 }
 @keyframes pkt-breathe { 50% { filter: brightness(1.25); } }
 .ow-pk .pkt-k { color: var(--pk-dim); font-size: 0.8em; letter-spacing: 0.18em; }
-.ow-pk .pkt-mid { flex-direction: row; gap: 0.5em; }
+.ow-pk .pkt-mid { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 0.5em; }
 .ow-pk .pkt-muck { translate: calc(-100% - var(--stem)) -50%; }
 .ow-pk .pkt-muck::after { left: auto; right: calc(-1 * var(--stem)); bottom: 50%; width: var(--stem); height: 1px; background: linear-gradient(90deg, var(--pk-a), transparent); }
 /* your cards: a viewfinder laid over them that you click to turn them up, the hand read off them under it, on the
@@ -99,6 +99,13 @@
 .ow-pk .pkt[data-dock]::after { display: none; }
 .ow-pk .pkt-stack[data-dock] { min-width: 10em; }
 .ow-pk .pkt-gap { height: 0.4em; }
+/* the table's options when you sit down (room-poker-hud.js offerBar, and waiting for players): in the middle of the
+   picture, one under another, Not now or Hide at the foot */
+.ow-pk .pkt[data-dock="offer"] { left: 50%; right: auto; top: 50%; bottom: auto; translate: -50% -50%; max-width: 70cqw; }
+.ow-pk .pkt-offer { min-width: 16em; gap: 0.45em; padding: 0.8em 1em 0.9em; }
+.ow-pk .pkt-offer .pkt-b { width: 100%; }
+.ow-pk .pkt-offer .pkt-b[data-shut] { margin-top: 0.3em; }
+.ow-pk .pkt-offer-h { max-width: 20em; margin-bottom: 0.25em; text-align: center; font: 600 1em/1.35 var(--cy-head); text-transform: none; letter-spacing: 0.02em; color: var(--pk-text); }
 /* the cards strip: the board and your own two, at the top middle of the picture, read without looking down at the felt */
 .ow-pk .pkt[data-dock="cards"] {
 	left: 50%; right: auto; top: 0.8em; bottom: auto; translate: -50% 0; max-width: 96cqw;
@@ -149,7 +156,7 @@
 .ow-pk .pkh-mine { cursor: pointer; touch-action: none; user-select: none; }
 .ow-pk .pkh-hand { font-size: 0.75em; color: var(--pk-a); min-height: 1.2em; text-transform: none; letter-spacing: 0.04em; }
 @media (max-width: 600px) { .ow-pk .pkt[data-dock="cards"] { font-size: 0.8em; gap: 0.6em; } }
-@media (prefers-reduced-motion: reduce) { .ow-pk :is(.pkt-pot, .pkt-stack, .pkt-mid) { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ow-pk :is(.pkt-pot, .pkt-stack, .pkt-mid, .pkt-offer) { animation: none !important; } }
 /* in GLASS (.ow-pk, freelook-view.js owPokerTick) the layer wears the quiet skin: the theme's mono face at
    the text game's sizes */
 .ow-pk { position: absolute; inset: 0; pointer-events: none; --cy-head: var(--font-mono); --cy-lbl: var(--font-mono); --cy-mono: var(--font-mono); }

@@ -21,10 +21,10 @@
 // the baked atlas (actor-faces.js) tinted per person. A record's `hl` is its head level (headLevelFor);
 // one instanced draw per level for the skulls and one per level and hair style for the hair, drawn
 // from one instance buffer sorted that way. docs/proposals/street-figure-heads.md is the plan.
-import { HOUSE } from './house-style.js';
+import { HOUSE, TURN_INK } from './house-style.js';
 import { viewProjMatrix, viewMatrix } from './camera.js';
 import { makeVertexStream } from './stream.js';
-import { actorBakeReady, actorSilhouette, actorOutfitReady, ACTOR_HEAD_BONES } from '../actor3d.js';
+import { ACTOR_BAKE, actorBakeReady, actorBakeReset, actorBakeStep, actorSilhouette, actorOutfitReady, ACTOR_HEAD_BONES } from '../actor3d.js';
 import { headMesh, hairMesh, HEAD_LEVELS, HAIR_STYLES, FACE, HAIRLINE_GLSL } from '../actor-head.js';
 import { faceLeaned } from '../form-normals.js';
 import { headMorphBuilder } from '../head-morph.js';
@@ -61,16 +61,26 @@ const POS_UNIT = 20, NRM_UNIT = 21;
 // `mat` 1 lights each garment as what it's made of (satin, leather, vinyl, metal; see envAt), 0 lights
 // everything as cloth. Flip either from the console to compare.
 const ACTOR_LOOK = { on: 1, mat: 1 };
+// A record's turn in a fight for the ink pass (OUTLINE_GLSL): 1 yours, 2 theirs, 0 the house line (at rest, or none)
+const turnSel = (t) => (t === 'you' ? 1 : t === 'them' ? 2 : 0);
+const INK_COLS = new Float32Array(9);
 
 // THE OUTLINE (always on: every figure has the house line, whatever the comic setting). The figure is
 // drawn twice, first in ink: each vertex set back along the eye's ray by uOut.w metres and pushed out
 // along its normal by uOut.x metres on the screen, held between uOut.y and uOut.z pixels, so the line
 // shows round the edge and the lit figure covers the inside. As gl/figure-hd.js does it for the
 // close-up figure; uOut.x 0 is the lit pass.
+// WHOSE TURN IN A FIGHT (docs/proposals/fight-timeline.md, house-style.js TURN_INK): a record's turn rides in spare bits
+// of an attribute it already has (the body's iLit.z past the materials' nine, the head's iHead.w), and on the ink pass
+// the vertex shader puts the line's colour in a colour varying the ink pass doesn't otherwise read (vColor, vSkin), so
+// there's no new attribute (the program is at WebGL's sixteen) and no new varying. uTurnCol: the house ink, yours,
+// theirs; the acting line is uTurnWide times as wide.
 const OUTLINE_GLSL = `
 uniform vec4 uOut;
 uniform vec2 uOutRes;
-vec4 outlined(vec3 w, vec3 nw, vec3 toEye, float k, vec4 clip) {
+uniform vec3 uTurnCol[3];
+uniform float uTurnWide;
+vec4 outlined(vec3 w, vec3 nw, vec3 toEye, float k, vec4 clip, int turn) {
   if (uOut.x <= 0.0) return clip;
   vec3 wb = w - normalize(toEye) * uOut.w * k;
   vec4 c = uViewProj * vec4(wb, 1.0), cn = uViewProj * vec4(wb + normalize(nw) * uOut.x * k, 1.0);
@@ -78,7 +88,7 @@ vec4 outlined(vec3 w, vec3 nw, vec3 toEye, float k, vec4 clip) {
   vec2 d = (cn.xy / max(cn.w, 1e-3) - c.xy / c.w) * uOutRes * 0.5;
   float L = length(d);
   vec2 dir = L > 1e-4 ? d / L : vec2(0.0);
-  c.xy += dir * clamp(L, uOut.y, uOut.z) / (uOutRes * 0.5) * c.w;
+  c.xy += dir * clamp(L, uOut.y, uOut.z) * (turn > 0 ? uTurnWide : 1.0) / (uOutRes * 0.5) * c.w;
   return c;
 }`;
 const VERT = `#version 300 es
@@ -192,6 +202,7 @@ void main() {
   // The garment's material, three bits apiece for coat, trousers and shoes. Skin and hair are 0.
   int pk = int(iLit.z + 0.5);
   vMk = m == 1 ? pk & 7 : m == 2 ? (pk >> 3) & 7 : m == 3 ? (pk >> 6) & 7 : 0;
+  int turn = min((pk >> 9) & 3, 2);
   // For the reflections: the normal in the mesh's own frame (to pick a weave's plane), the position
   // in metres (the weave's bump is in metres), and the way back to the eye. The view matrix is a
   // rotation and a translation, so the eye is minus the translation turned back.
@@ -201,10 +212,11 @@ void main() {
   vToEye = -transpose(mat3(uView)) * uView[3].xyz - w;
   vColor = m == 0 ? iSkin : m == 1 ? iCoat : m == 2 ? iLegs : m == 3 ? iShoe
          : m == 4 ? iHair : m == 5 ? vec3(0.035) : iSkin * vec3(0.78, 0.55, 0.55);
+  if (uOut.x > 0.0) vColor = uTurnCol[turn];   // the ink pass: the line's colour (OUTLINE_GLSL)
   vLum = abs(iLit.x);
   vAlpha = iLit.y;
   vec4 clip = uViewProj * vec4(w, 1.0);
-  gl_Position = outlined(w, vN, vToEye, iPos.w, clip);
+  gl_Position = outlined(w, vN, vToEye, iPos.w, clip, turn);
   float ff = clamp((clip.w - uFogNear) / max(1e-3, uFogFar - uFogNear), 0.0, 1.0);
   vFog = ff * ff * uFogAmt;
 }`;
@@ -290,7 +302,7 @@ vec3 bump(vec3 n, vec3 p, float h) {
 uniform float uOutOn;
 uniform vec3 uOutCol;
 void main() {
-  if (uOutOn > 0.5) { if (vAlpha <= 0.002) discard; outColor = vec4(mix(uOutCol, uFog, vFog) * vAlpha, vAlpha); return; }
+  if (uOutOn > 0.5) { if (vAlpha <= 0.002) discard; outColor = vec4(mix(vColor, uFog, vFog) * vAlpha, vAlpha); return; }
   if (vAlpha <= 0.002) discard;
   vec3 n = normalize(vN);
   vec3 col = vColor;
@@ -438,7 +450,8 @@ const BONE_UNIT = 22, FACE_UNIT = 23, INK_UNIT = 27, MORPH_UNIT = 26, OWN_UNIT =
 export const OWN_FACES = { on: true, cols: 8, rows: 8, inFlight: 2, keep: 160, painted: 0, failed: 0 };
 if (typeof globalThis !== 'undefined') globalThis.__ownFaces = OWN_FACES;
 // The painted cells, kept for every layer by key (oldest out past `keep`), and the worker that paints them.
-const ownFaces = { cells: new Map(), asked: new Set(), worker: null, broken: typeof Worker !== 'function' };
+// The worker is ended once it's had nothing to paint for a while, and made again for the next face.
+const ownFaces = { cells: new Map(), asked: new Set(), worker: null, rest: 0, broken: typeof Worker !== 'function' };
 function askOwnFace(key, F, ink) {
   if (ownFaces.asked.has(key) || ownFaces.asked.size >= OWN_FACES.inFlight) return;
   if (!ownFaces.worker) {
@@ -448,6 +461,8 @@ function askOwnFace(key, F, ink) {
       ownFaces.worker.onmessage = (e) => {
         const { key: k, cell, error } = e.data || {};
         ownFaces.asked.delete(k);
+        clearTimeout(ownFaces.rest);
+        ownFaces.rest = setTimeout(() => { if (!ownFaces.asked.size && ownFaces.worker) { ownFaces.worker.terminate(); ownFaces.worker = null; } }, 20000);
         if (error || !cell) { OWN_FACES.failed++; return; }
         ownFaces.cells.set(k, cell);
         if (ownFaces.cells.size > OWN_FACES.keep) ownFaces.cells.delete(ownFaces.cells.keys().next().value);
@@ -563,8 +578,10 @@ void main() {
   float code = iFace.z;
   vFace = vec4(mod(code, 32.0), iFace.w, floor(code / 32.0 + 0.001), aFW.x);
   vOwn = iHead.z;
+  int turn = clamp(int(iHead.w + 0.5), 0, 2);
+  if (uOut.x > 0.0) vSkin = uTurnCol[turn];   // the ink pass: the line's colour (OUTLINE_GLSL)
   vec4 clip = uViewProj * vec4(w, 1.0);
-  gl_Position = outlined(w, vN, vToEye, iPos.w, clip);
+  gl_Position = outlined(w, vN, vToEye, iPos.w, clip, turn);
   float ff = clamp((clip.w - uFogNear) / max(1e-3, uFogFar - uFogNear), 0.0, 1.0);
   vMisc = vec4(sel, ff * ff * uFogAmt, abs(iFace.x), iFace.y);
 }`;
@@ -634,7 +651,7 @@ vec3 hairAt(vec3 r, float psi, int style, float seed, float fine) {
 uniform float uOutOn;
 uniform vec3 uOutCol;
 void main() {
-  if (uOutOn > 0.5) { float a = vMisc.w; if (a <= 0.002) discard; outColor = vec4(mix(uOutCol, uFog, vMisc.y) * a, a); return; }
+  if (uOutOn > 0.5) { float a = vMisc.w; if (a <= 0.002) discard; outColor = vec4(mix(vSkin, uFog, vMisc.y) * a, a); return; }
   float alpha = vMisc.w;
   if (alpha <= 0.002) discard;
   vec3 r = vRest;
@@ -767,6 +784,9 @@ function compile(gl, type, src, label) {
   return s;
 }
 
+// The crowd draw's redundant GL calls left out (glass-120.md, the render worker): 0 sets every uniform, texture and
+// pointer on every mesh and run, as before, for an A/B.
+export const ACTOR_CALLS = { lean: 1 };
 export function createActorLayer(gl) {
   // Prewarmed with the context when it can be (programs.js); built here otherwise.
   let prog = takeWarm(gl, VERT, FRAG);
@@ -793,6 +813,7 @@ export function createActorLayer(gl) {
     keyDir: gl.getUniformLocation(prog, 'uKeyDir'),
     view: gl.getUniformLocation(prog, 'uView'),
     out: gl.getUniformLocation(prog, 'uOut'), outRes: gl.getUniformLocation(prog, 'uOutRes'), outOn: gl.getUniformLocation(prog, 'uOutOn'), outCol: gl.getUniformLocation(prog, 'uOutCol'),
+    inkCol: gl.getUniformLocation(prog, 'uTurnCol'), inkWide: gl.getUniformLocation(prog, 'uTurnWide'),
     look: gl.getUniformLocation(prog, 'uLook'),
     hideHD: gl.getUniformLocation(prog, 'uHideHD'),
     matOn: gl.getUniformLocation(prog, 'uMat'),
@@ -821,7 +842,7 @@ export function createActorLayer(gl) {
     p: HA('aP'), n: HA('aN'), fw: HA('aFW'),
     bones: HU('uBones'), atlas: HU('uAtlas'), viewProj: HU('uViewProj'), view: HU('uView'),
     fog: HU('uFog'), fogNear: HU('uFogNear'), fogFar: HU('uFogFar'), fogAmt: HU('uFogAmt'),
-    out: HU('uOut'), outRes: HU('uOutRes'), outOn: HU('uOutOn'), outCol: HU('uOutCol'),
+    out: HU('uOut'), outRes: HU('uOutRes'), outOn: HU('uOutOn'), outCol: HU('uOutCol'), inkCol: HU('uTurnCol'), inkWide: HU('uTurnWide'),
     keyDir: HU('uKeyDir'), dim: HU('uDim'), hideHD: HU('uHideHD'), morph: HU('uMorph'), morphOn: HU('uMorphOn'), own: HU('uOwn'),
     wlN: HU('uWLN'), wlP: HU('uWLP'), wlC: HU('uWLC'), wlR: HU('uWLR'),
   };
@@ -1001,7 +1022,7 @@ export function createActorLayer(gl) {
   const meshes = new Map();
   let curBake = null, skelT = null;
   function dropMeshes() {
-    for (const M of meshes.values()) { if (!M.skin) { gl.deleteTexture(M.posT); gl.deleteTexture(M.nrmT); } gl.deleteVertexArray(M.vao); }
+    for (const M of meshes.values()) { for (const b of M.bufs || []) gl.deleteBuffer(b); if (!M.skin) { gl.deleteTexture(M.posT); gl.deleteTexture(M.nrmT); } gl.deleteVertexArray(M.vao); }
     meshes.clear();
     if (skelT) { gl.deleteTexture(skelT); skelT = null; }
   }
@@ -1015,26 +1036,29 @@ export function createActorLayer(gl) {
     gl.activeTexture(gl.TEXTURE0);
     return skelT;
   }
-  const attr = (l, data, k) => {
+  const attr = (bufs, l, data, k) => {
     if (l < 0) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    const b = gl.createBuffer(); bufs.push(b);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(l);
     gl.vertexAttribPointer(l, k, gl.FLOAT, false, k * 4, 0);
   };
   // An outfit body (actor3d.js actorOutfitBody): its bind mesh goes up once, and it plays the bake's clips
-  // through skelTex. Kept by the body's own object, which actor3d.js keeps by the outfit's shape.
-  function outfitMeshFor(ob) {
+  // through skelTex. Kept by the body's own object, which actor3d.js keeps by the outfit's shape. A silhouette with no
+  // baked frames (ACTOR_BAKE.skin) is the same mesh in the same layout, near or far: `own` is whether it's their outfit,
+  // which wears its own colours.
+  function outfitMeshFor(ob, own = true) {
     if (meshes.has(ob)) return meshes.get(ob);
-    const vao = gl.createVertexArray();
+    const vao = gl.createVertexArray(), bufs = [];
     gl.bindVertexArray(vao);
-    attr(loc.mat, ob.mb, 4); attr(loc.bodyV, ob.body, 4); attr(loc.rest, ob.p, 3);
-    attr(loc.nrm, ob.n, 3);
-    const ib = gl.createBuffer();
+    attr(bufs, loc.mat, ob.mb, 4); attr(bufs, loc.bodyV, ob.body, 4); attr(bufs, loc.rest, ob.p, 3);
+    attr(bufs, loc.nrm, ob.n, 3);
+    const ib = gl.createBuffer(); bufs.push(ib);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ob.i, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    const M = { ...instanced(vao), count: ob.i.length, skin: true, bk: curBake, ob };
+    const M = { ...instanced(vao), count: ob.i.length, skin: true, own, top: own ? 0 : ob.top, bk: curBake, ob, bufs };
     meshes.set(ob, M);
     return M;
   }
@@ -1052,6 +1076,7 @@ export function createActorLayer(gl) {
   }
   function meshFor(bk) {
     if (meshes.has(bk)) return meshes.get(bk);
+    if (bk.skinned) return outfitMeshFor(bk, false);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const mb = gl.createBuffer();
@@ -1065,7 +1090,7 @@ export function createActorLayer(gl) {
     // The rest shape: the idle clip's first frame, a static coordinate the fragment shader hangs
     // seams and grime on. A body without a preview gets a constant, which leaves the detail inert.
     if (loc.rest >= 0) {
-      const i0 = bk.clips.idle.row0 * bk.nv * 3;
+      const i0 = (bk.clips.idle.row0 - (bk.previewRow || 0)) * bk.nv * 3;
       if (bk.preview && bk.preview.length >= i0 + bk.nv * 3) {
         const rb = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, rb);
@@ -1104,6 +1129,9 @@ export function createActorLayer(gl) {
     };
     const M = { vao, stream, count: bk.idx.length, posT: tex(POS_UNIT, bk.pos), nrmT: tex(NRM_UNIT, bk.nrm), bk,
       data: new Float32Array(STRIDE * 64), n: 0 };
+    // on the GPU now, and nothing else on this thread reads them: 60 MB a body, 250 MB with everybody's in
+    // (the bake itself is its first body over again, so it holds the same arrays)
+    if (ACTOR_BAKE.release) for (const o of [bk, ...(curBake && curBake.sils && curBake.sils[0] === bk ? [curBake] : [])]) o.pos = o.nrm = o.preview = null;
     meshes.set(bk, M);
     return M;
   }
@@ -1120,7 +1148,10 @@ export function createActorLayer(gl) {
   function upload(recs) {
     n = 0; nh = 0;
     for (const M of meshes.values()) M.n = 0;
-    const bake = actorBakeReady();
+    let bake = actorBakeReady();
+    // a fresh layer (its context was lost) over a bake whose frames were let go: baked again, and nobody till it's back
+    if (ACTOR_BAKE.release && bake !== curBake && bake && !bake.skinned && (bake.sils || [bake]).some((S) => !S.pos || (S.far && !S.far.pos))) { actorBakeReset(); bake = null; }
+    if (ACTOR_BAKE.release && !bake && recs && recs.length) bake = actorBakeStep(2);
     if (bake !== curBake) { dropMeshes(); curBake = bake; }
     if (smoke || (bake && recs && recs.length)) { const S = smokeLayer(); if (S) S.upload(bake && recs && recs.length ? recs : null, bake); }
     if (!bake || !recs || !recs.length) return 0;
@@ -1148,11 +1179,12 @@ export function createActorLayer(gl) {
       data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z || 0; data[o + 3] = r.s;
       data[o + 4] = A.row0; data[o + 5] = A.len; data[o + 6] = r.ph || 0; data[o + 7] = r.hd || 0;
       data[o + 8] = Bc ? Bc.row0 : 0; data[o + 9] = Bc ? Bc.len : 1; data[o + 10] = r.ph2 || 0; data[o + 11] = Bc ? (r.mix || 0) : 0;
-      c(o + 12, (M.skin && r.o.coatOwn) || r.o.coat); c(o + 15, (M.skin && r.o.legsOwn) || r.o.legs); c(o + 18, r.o.skin); c(o + 21, r.o.hair); c(o + 24, r.o.shoes);
+      c(o + 12, (M.own && r.o.coatOwn) || r.o.coat); c(o + 15, (M.own && r.o.legsOwn) || r.o.legs); c(o + 18, r.o.skin); c(o + 21, r.o.hair); c(o + 24, r.o.shoes);
       // drawn close up by gl/street-hd.js: the brightness goes negative, for uHideHD
       data[o + 27] = (r.lum == null ? 1 : r.lum) * (r.close ? -1 : 1); data[o + 28] = r.a == null ? 1 : r.a;
       const mt = r.o.mat;
-      data[o + 29] = mt ? (mt[0] & 7) + (mt[1] & 7) * 8 + (mt[2] & 7) * 64 : 0;
+      // the materials in nine bits, then whose turn it is in a fight (turnSel) in the next two (OUTLINE_GLSL)
+      data[o + 29] = (mt ? (mt[0] & 7) + (mt[1] & 7) * 8 + (mt[2] & 7) * 64 : 0) + turnSel(r.turn) * 512;
       const bd = r.o.body;
       data[o + 30] = bd ? bd[0] : 0; data[o + 31] = bd ? bd[1] : 0; data[o + 32] = bd ? bd[2] : 0; data[o + 33] = bd ? bd[3] : 0;
       const tb = r.tumble;
@@ -1194,7 +1226,7 @@ export function createActorLayer(gl) {
       hdata[o + 31] = tb ? tb[0] : 0; hdata[o + 32] = tb ? tb[1] : 0; hdata[o + 33] = tb ? tb[2] : 0; hdata[o + 34] = tb ? tb[3] : 0;
       const hw = r.o.weight;
       hdata[o + 35] = r.o.head >= 0 ? r.o.head : -1; hdata[o + 36] = hw === null || hw === undefined ? -1 : hw;
-      hdata[o + 37] = (r.hl | 0) <= 1 ? ownFaceSlot(F) : -1; hdata[o + 38] = 0;
+      hdata[o + 37] = (r.hl | 0) <= 1 ? ownFaceSlot(F) : -1; hdata[o + 38] = turnSel(r.turn);
     }
     hstream.write(hdata, nh * HSTRIDE);
   }
@@ -1221,8 +1253,14 @@ export function createActorLayer(gl) {
     let tris = 0;
     const run = (m, first, count) => {
       gl.bindVertexArray(m.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, hstream.buf);
-      for (const [l, k, off] of HINST) gl.vertexAttribPointer(l, k, gl.FLOAT, false, S, (first * HSTRIDE + off) * 4);
+      // ⚠ THE VAO KEEPS ITS POINTERS (ACTOR_CALLS.lean): eleven instance attributes re-pointed on every run was about
+      // 390 calls a pass, and between two uploads they point where they pointed. Again when the run's first instance or
+      // the stream's buffer changes.
+      if (!(ACTOR_CALLS.lean > 0) || m.pFirst !== first || m.pBuf !== hstream.buf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, hstream.buf);
+        for (const [l, k, off] of HINST) gl.vertexAttribPointer(l, k, gl.FLOAT, false, S, (first * HSTRIDE + off) * 4);
+        m.pFirst = first; m.pBuf = hstream.buf;
+      }
       gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, count);
       tris += (m.count / 3) * count;
     };
@@ -1290,6 +1328,9 @@ export function createActorLayer(gl) {
       gl.uniform2f(U.outRes, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.uniform1f(U.outOn, outlining ? 1 : 0);
       gl.uniform3fv(U.outCol, HOUSE.ink);
+      INK_COLS.set(HOUSE.ink, 0); INK_COLS.set(TURN_INK.you, 3); INK_COLS.set(TURN_INK.them, 6);
+      gl.uniform3fv(U.inkCol, INK_COLS);
+      gl.uniform1f(U.inkWide, TURN_INK.k);
     };
     let outlining = false;
     uniforms(loc);
@@ -1305,24 +1346,29 @@ export function createActorLayer(gl) {
     if (opts.depthOnly) { gl.disable(gl.BLEND); gl.colorMask(false, false, false, false); }
     let tris = 0;
     const bodies = () => {
+      // ⚠ A VALUE SET ONCE A PASS, NOT ONCE A MESH (ACTOR_CALLS.lean): the outfit bodies share a bake, so their four
+      // uniforms and their skeleton texture are the same mesh after mesh, and every GL call from a worker is a
+      // command-buffer entry. Set when it differs from the last one set in this pass; each pass starts unknown.
+      const lean = ACTOR_CALLS.lean > 0;
+      let uS = NaN, uW = NaN, uR = NaN, uT = NaN, tP, tN;
       for (const mesh of meshes.values()) {
         if (!mesh.n) continue;
         // (fetched before the bind: making it moves the active unit)
         const st = mesh.skin ? skelTex() : null;
         if (mesh.skin && !st) continue;
-        gl.uniform1i(loc.skinOn, mesh.skin ? 1 : 0);
-        gl.uniform1i(loc.w, mesh.bk.W);
-        gl.uniform1i(loc.rows, mesh.bk.rows);
-        gl.uniform1f(loc.top, mesh.bk.top || 1.7);
-        gl.activeTexture(gl.TEXTURE0 + POS_UNIT);
-        gl.bindTexture(gl.TEXTURE_2D, mesh.skin ? st : mesh.posT);
-        gl.activeTexture(gl.TEXTURE0 + NRM_UNIT);
-        gl.bindTexture(gl.TEXTURE_2D, mesh.nrmT);
+        const sk = mesh.skin ? 1 : 0, W = mesh.bk.W, R = mesh.bk.rows, T = mesh.top || mesh.bk.top || 1.7, P = mesh.skin ? st : mesh.posT;
+        if (!lean || sk !== uS) { gl.uniform1i(loc.skinOn, sk); uS = sk; }
+        if (!lean || W !== uW) { gl.uniform1i(loc.w, W); uW = W; }
+        if (!lean || R !== uR) { gl.uniform1i(loc.rows, R); uR = R; }
+        if (!lean || T !== uT) { gl.uniform1f(loc.top, T); uT = T; }
+        if (!lean || P !== tP) { gl.activeTexture(gl.TEXTURE0 + POS_UNIT); gl.bindTexture(gl.TEXTURE_2D, P); tP = P; }
+        if (!lean || mesh.nrmT !== tN) { gl.activeTexture(gl.TEXTURE0 + NRM_UNIT); gl.bindTexture(gl.TEXTURE_2D, mesh.nrmT); tN = mesh.nrmT; }
         gl.bindVertexArray(mesh.vao);
         gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0, mesh.n);
         tris += (mesh.count / 3) * mesh.n;
       }
       gl.bindVertexArray(null);
+      gl.activeTexture(gl.TEXTURE0 + NRM_UNIT);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.activeTexture(gl.TEXTURE0 + POS_UNIT);
       gl.bindTexture(gl.TEXTURE_2D, null);

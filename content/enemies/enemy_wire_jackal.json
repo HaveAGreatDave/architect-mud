@@ -88,6 +88,7 @@
   "dodge": 4,
   "faction": null,
   "flags": {
+    "voice": "beast",
     "leash_radius": 8
   },
   "hit": 5,

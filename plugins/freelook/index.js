@@ -45,9 +45,9 @@ import { playerControlsDoor, getLockTagPublic, lockCanHack, lockNoun } from '../
 import { hasTag } from '../../server/engine/tags.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { on } from '../../server/engine/events.js';
-import { mapWindow, skyState, FLIGHT_RADIUS, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear } from '../flight/state.js';
+import { mapWindow, skyState, FLIGHT_RADIUS, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear, parkedCraftNear } from '../flight/state.js';
 import { streetActors, streetWalkers, token } from '../../server/engine/street-actors.js';
-import { streetDoorsNear, buildingRoomsNear, placeRooms, PLACE_AT, buildingOfRoom, streetDoorOf } from '../roomstage/index.js';
+import { streetDoorsNear, buildingRoomsNear, withDoors, placeRooms, PLACE_AT, buildingOfRoom, streetDoorOf } from '../roomstage/index.js';
 
 // The same roster the fireworks command takes, and deliberately not the narrower `role === 'admin'`
 // the helm console uses: the helm steers a boat and this looks at a wall, so the people who build
@@ -123,7 +123,7 @@ function viewPayload(gx, gy, stand, pid = null) {
   // ⚠ AND WHAT A COCKPIT IS SENT, SO THE CAMERA SEES WHAT A PILOT DOES: the highway past the window,
   // the region's colour grade, and everything moving (kept current by pushContacts below).
   return { type: 'freelook_open', gx, gy, map, skyline: skylineNear(gx, gy, RADIUS), sky: skyState(gx, gy), actors: streetActors(gx, gy, RADIUS, pid), stand,
-    roads: farRoadsNear(gx, gy, FAR_ROAD_R), regions: nearbyRegions(gx, gy), contacts: worldContactsNear(gx, gy, RADIUS),
+    roads: farRoadsNear(gx, gy, FAR_ROAD_R), regions: nearbyRegions(gx, gy), contacts: [...worldContactsNear(gx, gy, RADIUS), ...parkedCraftNear(gx, gy, RADIUS, pid)],
     // on foot: the street door of each building you can walk into (plugins/roomstage), which the client makes
     // solid everywhere else
     ...(stand?.foot ? { drains: drainsNear(gx, gy, RADIUS), doors: doorsWithLocks(streetDoorsNear(gx, gy, RADIUS), getLivePlayer(pid)), here: hereFor(getLivePlayer(pid)), ...interiorsFor(gx, gy, pid) } : {}) };
@@ -157,7 +157,9 @@ function doorsWithLocks(doors, player) {
     const fd = d.fid ? frontDoorOf(getZone(d.fid)) : null;
     // `held`: the door row stands open (`open <dir> door`, or Open on its hologram), so its leaves stand open for
     // everybody until somebody closes it; shut, only F or a person going through opens it
-    if (fd && fd.hp > 0 && fd.is_open && fd.lock_state !== 'locked') return { ...d, held: true };
+    // ⚠ NOT A SHOP THAT'S ONLY TRADING (`_openForTrade`, plugins/commerce workDoor). Its row is open all day, so every
+    // open shop's leaves stood slid into the jambs and the Embassy looked as if it had no doors (David, 2026-12-16)
+    if (fd && fd.hp > 0 && fd.is_open && !fd._openForTrade && fd.lock_state !== 'locked') return { ...d, held: true };
     if (!fd || !(fd.hp > 0) || fd.lock_state !== 'locked') return d;
     // `hack` and `noun` are what the Stage's own locks carry (roomstage locksOf), so the card at a street door offers
     // the same buttons as one inside: Unlock, and Hack where the lock can be hacked and isn't yours
@@ -212,7 +214,7 @@ function interiorsFor(gx, gy, pid) {
     sent.add(keyOf(b));
   }
   roomsSent.set(pid, sent);
-  return { interiors: fresh };
+  return { interiors: fresh.map(withDoors) };
 }
 
 // ── A VANTAGE: THE SAME CAMERA, BOLTED DOWN ──────────────────────────────────
@@ -443,15 +445,19 @@ schedule('15s', pushLive);
 function pushContacts() {
   if (!viewers.size) return;
   for (const [pid, at] of viewers) {
-    const contacts = worldContactsNear(at.gx, at.gy, RADIUS);
+    const moving = worldContactsNear(at.gx, at.gy, RADIUS);
+    // and the hover cars and bikes parked round you (parkedCraftNear), which stand still: they alone don't make a
+    // push, only a change in which are there does
+    const parked = parkedCraftNear(at.gx, at.gy, RADIUS, pid), psig = parked.map((c) => c.id + (c.board ? '+' : '')).join();
+    const contacts = parked.length ? [...moving, ...parked] : moving;
     // and the other players on foot round you, where each really is, at the same 1 s (streetWalkers): the 15 s crowd
     // push would have them a tile behind. Sent only when it changed, an empty list included, which clears them.
     const walkers = streetWalkers(at.gx, at.gy, RADIUS, pid), wsig = JSON.stringify(walkers);
     const wnew = wsig !== (at.wsig || '[]');
     at.wsig = wsig;
     // One empty list clears the picture; a second one says nothing new, so an empty sky costs nothing.
-    if (!contacts.length && at.quiet && !wnew) continue;
-    at.quiet = !contacts.length;
+    if (!moving.length && at.quiet && !wnew && psig === (at.psig || '')) continue;
+    at.quiet = !moving.length; at.psig = psig;
     sendToPlayer(pid, { type: 'freelook_contacts', contacts, ...(wnew ? { walkers } : {}) });
   }
 }
@@ -487,6 +493,10 @@ function openOnFoot(player, zoneId, facadeId = null) {
   const [ox, oy] = STEP_OF[out] || [0, 0];
   const stand = { foot: true, x: -ox * 0.36, y: -oy * 0.36, yaw: YAW_OF[out] ?? 0, leash: 0, label: z.name || 'STREET', step };
   player._onFoot = true;
+  // ⚠ AND THAT'S WHERE YOU ARE TILL THE VIEW SAYS OTHERWISE (`foot_pos`, plugins/aerialmap). The last spot reported was
+  // from before you went indoors, so for the second or two till the next one a typed way out had you stood there, and
+  // if it was in the middle of the road a hover car ran you down on the pavement (plugins/streettraffic, 2026-12-15).
+  player._footPos = { x: step.gx + stand.x, y: step.gy + stand.y, hdg: stand.yaw, t: Date.now() };
   sendToPlayer(player.id, viewPayload(step.gx, step.gy, stand, player.id));
   viewers.set(player.id, { gx: step.gx, gy: step.gy, foot: true });
   return true;
@@ -500,11 +510,12 @@ on('roomstage.streetwarm', ({ player, zone, facade }) => {
   const [ox, oy] = STEP_OF[out] || [0, 0];
   sendToPlayer(player.id, { ...viewPayload(step.gx, step.gy, { foot: true, x: -ox * 0.36, y: -oy * 0.36, yaw: YAW_OF[out] ?? 0, leash: 0, label: z.name || 'STREET', step }, player.id), prewarm: true });
 });
-// The room button on a street tile (plugins/roomstage): a toggle, the street on foot where you stand.
-on('roomstage.onfoot', ({ player, zone, close }) => {
+// The room button on a street tile (plugins/roomstage): a toggle, the street on foot where you stand. `open` never
+// shuts it (stepping off a hover craft, plugins/flight): the row kept from before you got on is sent again.
+on('roomstage.onfoot', ({ player, zone, close, open }) => {
   const p = player?.id ? getLivePlayer(player.id) : null;
   if (!p) return;
-  if (viewers.get(p.id)?.foot) { viewers.delete(p.id); roomsSent.delete(p.id); lastFootAt.delete(p.id); p._onFoot = false; sendToPlayer(p.id, { type: 'freelook_close' }); return; }
+  if (viewers.get(p.id)?.foot && !open) { viewers.delete(p.id); roomsSent.delete(p.id); lastFootAt.delete(p.id); p._onFoot = false; sendToPlayer(p.id, { type: 'freelook_close' }); return; }
   if (close) return;
   if (!openOnFoot(p, zone)) sendToPlayer(p.id, { type: 'error', message: "There's no 3-D view of this spot." });
 });
@@ -563,7 +574,7 @@ on('elevator.boarded', ({ player }) => {
   const sent = roomsSent.get(p.id) || new Set();
   for (const k of sent) if (k === tile || k.startsWith(tile + '@')) sent.delete(k);
   sent.add(tile + '@' + mine[0].band); roomsSent.set(p.id, sent);
-  sendToPlayer(p.id, { type: 'freelook_interiors', interiors: mine });
+  sendToPlayer(p.id, { type: 'freelook_interiors', interiors: mine.map(withDoors) });
 });
 on('zone.entered', ({ actor, zone, opts }) => {
   const v = actor?.id ? viewers.get(actor.id) : null;
@@ -576,6 +587,12 @@ on('zone.entered', ({ actor, zone, opts }) => {
     if (Math.max(Math.abs(step.gx - v.gx), Math.abs(step.gy - v.gy)) > RADIUS / 2) {
       sendToPlayer(p.id, { ...viewPayload(step.gx, step.gy, { foot: true }, p.id), recentre: true });
       v.gx = step.gx; v.gy = step.gy;
+    } else {
+      // ⚠ THE ROOMS GO BY WHERE YOU ARE, NOT BY THE WINDOW. They went only with a new window, so a few tiles from its
+      // middle you stood at a door whose rooms had never been sent: a flat slab in the doorway, for as long as you stood
+      // there (the Meridian and the Lucky Bastard, 2026-12-16). Each building still goes once (roomsSent).
+      const near = interiorsFor(step.gx, step.gy, p.id);
+      if (near.interiors) sendToPlayer(p.id, { type: 'freelook_interiors', ...near });
     }
     sendToPlayer(p.id, { type: 'freelook_step', ...step, here: hereFor(p), ...(opts?.footTo ? {} : { moved: true }) });
     return;
@@ -680,4 +697,4 @@ export const specializedActions = [
 
 // The viewer set is the only state this plugin owns — handed to the regress suite so it can assert
 // that opening registers and closing does not leave a row behind.
-export const _test = { viewers, RADIUS, ROLES, openOnFoot, footStep, standBlock, vantageIn, VANTAGE_DEFAULTS, viewPayload, underTiles, underAnnexes, drainTiles };
+export const _test = { viewers, RADIUS, ROLES, openOnFoot, footStep, standBlock, vantageIn, VANTAGE_DEFAULTS, viewPayload, underTiles, underAnnexes, drainTiles, doorsWithLocks };

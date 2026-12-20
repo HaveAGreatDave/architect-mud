@@ -17,7 +17,7 @@
 import { makeVertexStream } from './stream.js';
 import { declareProgram, prewarmPrograms, layerProgram } from './programs.js';
 import { INK_VS, INK_FS } from './ink.js';
-import { comicOn, inkOf, HOUSE } from './house-style.js';
+import { comicOn, inkOf, HOUSE, worldLightOn, turnInkOf } from './house-style.js';
 import { STRIDE } from './ballpark-mesh.js';
 import { ROOM_LIGHT_GLSL } from './room-light.js';
 import { createFigureLayer } from './figure-hd.js';
@@ -32,7 +32,7 @@ import { createRoomPost, ROOM_POST } from './room-post.js';
 import { createVatLayer } from './room-vat.js';
 import { createBentLayer } from './room-bent.js';
 import { createVoidLayer } from './room-void.js';
-import { showGain, clubHouseLevel } from './club-show.js';
+import { showGain, clubHouseLevel, showClock } from './club-show.js';
 import { watchLoss } from './core/lost.js';
 import { redirectGl } from './core/redirect.js';
 import { msaaTarget, target as coreTarget } from './core/target.js';
@@ -1084,7 +1084,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
         // a club's rig (gl/room-mesh.js clubRig): each lamp its own colour, and some of them moving
         const tinted = lamps.some((q) => q.tint), lampTint = buf.lampTint.fill(1);
         if (tinted || lamps.some((q) => q.fx)) {
-          const t = (light.now ?? performance.now()) / 1000;
+          const t = light.now != null ? light.now / 1000 : showClock();   // (a caller's own clock, a replay's, or the show's wall clock)
           lamps.forEach((q, i) => {
             if (q.tint) lampTint.set(q.tint, i * 3);
             const fx = q.fx;
@@ -1134,7 +1134,8 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
             + (lamps.some((q) => q.fx?.show) ? 0.16 * clubHouseLevel() : 0);
           gl.uniform3f(P.u('uAmb'), amb * (0.9 + 0.1 * sky[0]), amb * (0.92 + 0.08 * sky[1]), amb);
           gl.uniform1f(P.u('uExpo'), 1.15);
-          gl.uniform1f(P.u('uComic'), comic ? 1 : 0);
+          // the room's comic light follows worldLightOn; 'comic' (the ink) stays comicOn's
+          gl.uniform1f(P.u('uComic'), worldLightOn() ? 1 : 0);
           gl.uniform2f(P.u('uRes'), rw, rh);
           gl.uniform1i(P.u('uStageGlowN'), stageGlowN);
           gl.uniform1i(P.u('uVatN'), vatL ? vatL.n : 0);
@@ -1261,7 +1262,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
             gl.uniform3fv(P.u('uCol'), HOUSE.ink);
             gl.uniform3f(P.u('uKey'), 0, 1, 0);
             gl.uniform1f(P.u('uWeigh'), HOUSE.weigh);
-          });
+          }, figures.some((r) => r.turn) ? { base: HOUSE.ink, of: (r) => turnInkOf(r.turn) } : null);   // a fight's turn (house-style.js)
 
           fig.draw(vp, figures, (P) => setLight(P, eye, w, h));
           // the opaque room's depth, then everything lit on it shades only what's in front

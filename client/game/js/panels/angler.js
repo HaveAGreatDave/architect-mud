@@ -176,7 +176,7 @@ export function skinAngler(B, P, armsOnly = false) {
     }
     sum = sum || 1;
     out[v * 3] = ox / sum; out[v * 3 + 1] = oy / sum; out[v * 3 + 2] = oz / sum;
-    const ml = Math.hypot(mx, my, mz);
+    const ml = Math.sqrt(mx * mx + my * my + mz * mz);   // (not Math.hypot: a boxed number a vertex where it isn't inlined)
     if (ml > 1e-6) { nout[v * 3] = mx / ml; nout[v * 3 + 1] = my / ml; nout[v * 3 + 2] = mz / ml; }
     else { nout[v * 3] = 0; nout[v * 3 + 1] = 0; nout[v * 3 + 2] = 0; }
   }
@@ -222,11 +222,13 @@ const loadFigure = () => fmP || (fmP = Promise.all([import('../../../shared/play
 const _figs = new Map();
 function figureOfSelf(self) {
   const items = self.items || [], sex = self.sex === 'female' ? 'female' : 'male';
-  const sig = items.map((x) => x.id).join(',') + '|' + JSON.stringify(self.look || null) + '|' + sex + '|' + self.you;
+  const sig = items.map((x) => x.id).join(',') + '|' + JSON.stringify(self.look || null) + '|' + JSON.stringify(self.figure || null) + '|' + sex + '|' + self.you;
   let F = _figs.get(sig);
   if (F) return F;
-  const base = FM.pf.playerFigure(self.look || {}) || {};
-  const fig = { ...base, ...FM.pd.figureWorn(items, { sex, skin: base.skin || null }) };
+  // An NPC rider (a ridden sky lane, client/shared/sky-traffic.js) brings a settled figure, clothes and all, as
+  // `figure`; a player brings a MORPHEX body (`look`) and what they're wearing (`items`).
+  const base = self.figure ? null : FM.pf.playerFigure(self.look || {}) || {};
+  const fig = self.figure ? { ...self.figure } : { ...base, ...FM.pd.figureWorn(items, { sex, skin: base.skin || null }) };
   const hd = FM.people.streetLook(String(self.you || 'you'), sex === 'female', fig).hd;
   const rec = FM.people.figureLook({ id: self.you || hd.id, sex, sculpt: true, figure: hd.figure, wear: hd.wear || null }, 'hd');
   F = { rec: rec && { ...rec, clean: false, sway: [0, 0, 0], jiggle: null, seatJ: null }, fit: { weight: fig.weight ?? 0.5, build: 'average' }, rows: null, grip: { L: false, R: false } };

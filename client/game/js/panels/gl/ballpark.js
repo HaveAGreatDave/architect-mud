@@ -56,6 +56,7 @@ import { bodyKey } from '../diamond/cast.js';
 // the view loads this module lazily and takes the cast from it, so the 2-D path never fetches it
 export { castOf } from '../diamond/cast.js';
 import { paintKitAtlas, paintLogos, paintLeather, paintWood, paintMask, kitsFor } from '../diamond/kits.js';
+import { crestPicsIn } from '../club-crest.js';
 import { FACE_ATLAS } from '../actor-faces.js';
 import { FACE_PAINT_GLSL } from './face-paint.js';
 import { HAIRLINE_GLSL } from '../actor-head.js';
@@ -81,6 +82,7 @@ import { boothLayout, buildBooth, paintBoothTexture } from './booth-mesh.js';
 import { timeMethods } from './core/timer.js';
 import { ACES_GLSL, OETF_GLSL } from './core/glsl/tone.js';
 import { watchLoss } from './core/lost.js';
+import { anisoTop } from './core/texture-array.js';
 
 const FACE = '"Arial Narrow", "Roboto Condensed", Arial, sans-serif';
 
@@ -939,8 +941,9 @@ void main() {
 const CURTAIN_VS = `#version 300 es
 layout(location = 0) in vec3 aPos; layout(location = 1) in vec2 aUV; layout(location = 2) in float aAlpha; layout(location = 3) in float aRed;
 uniform mat4 uVP;
-out vec2 vUV; out float vAlpha; out float vRed;
-void main() { vUV = aUV; vAlpha = aAlpha; vRed = aRed; gl_Position = uVP * vec4(aPos, 1.0); }`;
+out vec2 vUV; out float vAlpha; out float vRed; out vec3 vOpt; out vec3 vCol;
+// the wall's own bands and rain, no strike rim, and the field rather than a flat quad (gl/curtain.js)
+void main() { vUV = aUV; vAlpha = aAlpha; vRed = aRed; vOpt = vec3(10.0, 5.0, -1.0); vCol = vec3(-1.0); gl_Position = uVP * vec4(aPos, 1.0); }`;
 
 for (const [vs, fs] of [[LIT_VS, LIT_FS], [SKIN_VS, LIT_FS], [SKIN_DEPTH_VS, DEPTH_FS], [STATIC_DEPTH_VS, DEPTH_FS], [CROWD_VS, CROWD_FS], [CARD_VS, CARD_FS], [FULL_VS, SKY_FS], [FULL_VS, FINAL_FS], [FULL_VS, OVERLAY_FS], [CURTAIN_VS, CURTAIN_FRAG], [SKIN_INK_VS, INK_FS]]) declareProgram(vs, fs, null, { scenes: ['park'] });
 
@@ -1250,7 +1253,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
     // ── textures ──────────────────────────────────────────────────────────────
     const T2 = gl.TEXTURE_2D;
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-    const maxAniso = aniso ? gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
+    const maxAniso = aniso ? anisoTop(gl) : 1;
     // A colour texture is sRGB, so sampling it gives linear light; a data texture isn't.
     function texture(src, { srgb = true, repeat = true, premul = false, af = 8 } = {}) {
       const t = gl.createTexture();
@@ -1607,7 +1610,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(b.data.buffer, 0, b.n * S), gl.STATIC_DRAW);
       for (const [l, n, off] of SKIN_ATTRS) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, S, off); }
-      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, false, S, STRIDE * 4);
+      gl.enableVertexAttribArray(5); gl.vertexAttribIPointer(5, 4, gl.UNSIGNED_BYTE, S, STRIDE * 4);
       gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, true, S, STRIDE * 4 + 4);
       gl.bindVertexArray(null);
       return { vao, buf, n: b.n };
@@ -1676,7 +1679,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
       // what each side wears (its club's kit, or the house kit): the caps' badges and the bodies'
       // colours follow it, so a club's kit arriving mid-game repaints and rebuilds its side
       const wear = kitsFor(teams);
-      const lk = `${teams?.home}|${teams?.away}|${wear.home.sig}|${wear.away.sig}`;
+      const lk = `${teams?.home}|${teams?.away}|${wear.home.sig}|${wear.away.sig}|${crestPicsIn()}`;
       if (lk !== logoKey) {
         logoKey = lk;
         if (TEX.logo) gl.deleteTexture(TEX.logo);

@@ -8,8 +8,8 @@
 // This module is that call, and it is the only place that knows both halves: it hands the GL pass
 // the renderer's own mesh capture, its own baked textures and its own palette, so nothing here has
 // an opinion about what a building is made of.
-import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLParkTrees, installGLCloth, installGLClouds, installGLCloudVol, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, glGpuFrame, RENDER_TUNE } from '../windshield.js';
-import { glSceneGL, glWorldPass, glCloudPass, glCloudVolPass, glInteriorPass, glDisposeScene, glSkyPass } from './world.js';
+import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLParkTrees, installGLCloth, installGLClouds, installGLCloudVol, installGLOver, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, glGpuFrame, RENDER_TUNE } from '../windshield.js';
+import { glSceneGL, glWorldPass, glCloudPass, glCloudVolPass, glOverPass, glInteriorPass, glDisposeScene, glSkyPass } from './world.js';
 import { liteView, liteFacesFor } from './lite.js';
 import { NEAR, FAR } from './camera.js';
 import { timing } from './core/timer.js';
@@ -239,6 +239,8 @@ export function installGL(hostFor) {
       sprites: opts.sprites, glLights: opts.glLights, glAO: opts.glAO, glBakedAo: opts.glBakedAo, msaa: opts.msaa, glTransfer: opts.glTransfer,
       // FXAA — allowlisted, per the note above, or it is inert.
       glFxaa: opts.glFxaa, cssW: opts.cssW, cssH: opts.cssH,
+      // A banked seat's overscan (see glWorldPass): the frame grows to cover the rotated corners.
+      overscan: opts.overscan,
       // The material page (RENDER_TUNE.glMatPage), allowlisted like everything else here or it is inert.
       glMatPage: opts.glMatPage,
       // The mass buffer kept tile by tile across a recentre (RENDER_TUNE.massKeep; world.js, context.js uploadKept).
@@ -247,6 +249,8 @@ export function installGL(hostFor) {
       glAtlasArray: opts.glAtlasArray,
       // Stage 3: the reflection cube and the GGX highlight, and the sky the cube renders.
       glEnvCube: opts.glEnvCube, glGGX: opts.glGGX, glSkySH: opts.glSkySH, glEnvPrefilter: opts.glEnvPrefilter, glPackVert: opts.glPackVert, envSky: opts.envSky,
+      // The street round your own vehicle, in its paint (gl/car-probe.js).
+      glCarProbe: opts.glCarProbe, glCarProbeRes: opts.glCarProbeRes, glCarProbeMass: opts.glCarProbeMass, glCarProbeGain: opts.glCarProbeGain,
       // Stage 4: the surface page and its gain.
       glSurfPage: opts.glSurfPage, glHeightGain: opts.glHeightGain,
       // ⚠ AND `glWet` HAS TO BE HERE. This object is an ALLOWLIST, not a spread — two features have
@@ -261,12 +265,16 @@ export function installGL(hostFor) {
       interiorLater: opts.interiorLater,
       // GLASS Lite: a baked building's faces come from the bake (deps.bakedFaces, gl/lite.js).
       lite: opts.lite, liteR: opts.liteR, liteC: opts.liteC, liteLod: opts.liteLod,
+      // a building's simple LOD past the far ring (world.js farFaces)
+      farLod: opts.farLod, farLodArea: opts.farLodArea,
       // ⚠ AND THE SNOW, WHICH REACHES THREE SHADERS AND WOULD GO QUIET IN ALL THREE. Eleventh
       // entry on the list this file keeps: the depth is integrated in windshield.js, the floor,
       // the ground and the mass each declare a uniform for it and each branch on it — and with
       // this line missing all three take 0, every branch is skipped on a uniform, and the world
       // stays green through a blizzard with the slider at 1 and `snowForce` pinned to 1.
       glSnow: opts.glSnow, glSnow3d: opts.glSnow3d, snowWind: opts.snowWind,
+      // The lightning's channels, laid out in windshield.js boltSink; dropped here no bolt is drawn in the world.
+      bolts: opts.bolts,
       // ⚠ AND THIS ONE HAS TO BE HERE TOO — see the ⚠ on `glWet` above and `npm run gl:opts`. The
       // rain reaching the buildings is worth nothing if it is dropped one hop short of the shader.
       glWetWall: opts.glWetWall,
@@ -291,8 +299,8 @@ export function installGL(hostFor) {
       glGroundBias: opts.glGroundBias,
       glRipple: opts.glRipple,
       glRain: opts.glRain,
-      glRain3d: opts.glRain3d,
-      glVolFog: opts.glVolFog,
+      glRain3d: opts.glRain3d, rainAir: opts.rainAir, dryRooms: opts.dryRooms,
+      glVolFog: opts.glVolFog, glVolFogHalf: opts.glVolFogHalf,
       // ⚠ AND THIS ONE, which is the same paragraph again. The glint is the one term that makes a
       // wet road at night BRIGHTER anywhere; dropped here it reports 0.00% brighter at every
       // strength, which is indistinguishable from the road it was written to fix.
@@ -309,7 +317,7 @@ export function installGL(hostFor) {
       // the smear it has always used. So there is no missing picture to notice, only a feature that
       // appears to have been a no-op. `glLastFrame().mirror` reading 0 with the tune at 1 is the
       // tell, and it is reported for exactly this reason.
-      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorInside: opts.glMirrorInside, glMirrorSlack: opts.glMirrorSlack, glMirrorSplit: opts.glMirrorSplit, glInteriorCut: opts.glInteriorCut,
+      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorInside: opts.glMirrorInside, glMirrorSlack: opts.glMirrorSlack, glMirrorReproj: opts.glMirrorReproj, glMirrorReprojEvery: opts.glMirrorReprojEvery, glMirrorHandDefer: opts.glMirrorHandDefer, glMirrorCull: opts.glMirrorCull, glMirrorReach: opts.glMirrorReach, glMassStatic: opts.glMassStatic, glArenaPage: opts.glArenaPage, retainMs: opts.retainMs, retainReuse: opts.retainReuse, glMirrorSplit: opts.glMirrorSplit, glInteriorCut: opts.glInteriorCut,
       glMetalRefl: opts.glMetalRefl,
       // ⚠ AND SO DO THESE TWO, for the same reason and with the same failure. A material response
       // wired at the windshield end and dropped here reports 0.0% of wall pixels moved at every
@@ -330,7 +338,7 @@ export function installGL(hostFor) {
       // Sixth: the occlusion readback off that prepass (gl/occ-readback.js, RENDER_TUNE.gpuOcc).
       gpuOcc: opts.gpuOcc,
       // The cel look, banded light and ink lines (RENDER_TUNE.glToon, glInk).
-      glToon: opts.glToon, glToonBands: opts.glToonBands, glInk: opts.glInk, glInkPx: opts.glInkPx, glInkFar: opts.glInkFar,
+      glToon: opts.glToon, glPeopleToon: opts.glPeopleToon, glToonBands: opts.glToonBands, glInk: opts.glInk, glInkPx: opts.glInkPx, glInkFar: opts.glInkFar,
       // ⚠ AND THIS ONE. Sixth. Dropped here, the working light count silently falls back to the
       // compiled ceiling — which is not "nothing happens", it is the OPPOSITE of nothing: every
       // frame runs the full thirty-two slots and the knob that exists to hold that down does not.
@@ -338,7 +346,7 @@ export function installGL(hostFor) {
       // The light grid (gl/lightgrid.js). Dropped here, the road silently stays on its six.
       glCluster: opts.glCluster,
       // Temporal anti-aliasing (gl/taa.js). Dropped here, the split never happens and nothing says so.
-      glTaa: opts.glTaa,
+      glTaa: opts.glTaa, glTaau: opts.glTaau, glTaaSharpen: opts.glTaaSharpen,
       // Blue noise for SSAO, the fog, the clouds and the dither (gl/core/bluenoise.js). Dropped here, it's silently off.
       glBlueNoise: opts.glBlueNoise,
       // ⚠ AND THIS ONE. It fails in the quietest way on the whole list: the near plane falls back
@@ -361,7 +369,7 @@ export function installGL(hostFor) {
       // the shadow on the pavement come from one source rather than two.
       glShadow: opts.glShadow, glShadowNear: opts.glShadowNear, sun: opts.sun,
       // What stands in the street, on its own near map (gl/propshadow.js). Dropped here it is off.
-      glPropShadow: opts.glPropShadow, glPropEvery: opts.glPropEvery, glLampEvery: opts.glLampEvery,
+      glPropShadow: opts.glPropShadow, glFigShadow: opts.glFigShadow, glPropEvery: opts.glPropEvery, glLampEvery: opts.glLampEvery,
       glCloudShadow: opts.glCloudShadow,
       glSunShafts: opts.glSunShafts,
       // ...and under the street lamps (gl/lampshadow.js). Dropped here it is off.
@@ -392,6 +400,14 @@ export function installGL(hostFor) {
       // fallback, and the water goes on showing one flat colour with every uniform correct and the
       // capture running every frame for nobody — the numbered failure this file keeps a list of.
       skyStrip: opts.skyStrip,
+      // The layers under the world (gl/under.js). Dropped here, `under` comes back 0 and the windshield paints them in
+      // 2-D, the picture as it was: a quiet failure, and `under` on glLastFrame() is the number that says so.
+      under: opts.under || null,
+      // the picture kept in the canvas for the layers over it (windshield.js RENDER_TUNE.overGL); dropped, it's pasted at once
+      hold: !!opts.hold,
+      skyHeld: !!opts.skyHeld,
+      // the strip taken in GL from that sky (gl/sky-strip.js): { band, h } in the 2-D canvas's device rows
+      skyStripGL: opts.skyStripGL || null,
       floor: opts.floor, now: opts.now,
       // ⚠ AND THE SNOW ON THE SCATTER, WHICH IS THIS FILE'S NUMBERED FAILURE WAITING TO HAPPEN
       // AGAIN. Dropped here, `uSnow` on the billboard layer stays 0 for ever: the tune key exists,
@@ -437,9 +453,22 @@ export function installGL(hostFor) {
         // and which moves as you drive past it.
         envUp: opts.fog ? u(opts.fog.col) : u(L.sky),
         envDn: u(L.shadow),
-        hazeFar: opts.far, hazeNear: opts.far == null ? null : opts.far - (opts.haze || 0),
+        // the mass dissolves at the far ring (windshield.js MASS_FAR, RENDER_TUNE.massFar), which is `far` unless a tune keeps it
+        hazeFar: opts.massFar || opts.far, hazeNear: (opts.massFar || opts.far) == null ? null : (opts.massFar || opts.far) - (opts.haze || 0),
       },
       frameLate: late,
+      // 'build' or 'redraw' with RENDER_TUNE.splitFrame, else undefined (world.js mapReuse, context.js splitFrame)
+      splitFrame: opts.splitFrame,
+      // and a build done on a packing scene and handed to the drawn one (RENDER_TUNE.splitHand, world.js glWorldPass)
+      splitHand: opts.splitHand,
+      // the drawing side of a build worker (splitHand 5): a frame drawn from posted hands, and the hands it takes. ⚠ Left
+      // off this list on 2026-12-12, the render worker drew every frame as a scene of its own with no cells and took no
+      // hand, so the city was missing from it whole while the build worker's hands said it was all there
+      remote: opts.remote, handIn: opts.handIn,
+      // who's moved since the hand was built, and your own body this frame (context.js liveActors)
+      live: opts.live || null,
+      // the model's own door left out where a street door stands (glass/street-doors.js streetDoorCuts)
+      doorCuts: opts.doorCuts || null,
     });
     } finally {
       try { if (RENDER_TUNE.resGpu !== 0) gpuFrameEnd(opts.id || host.id || 'ws', gq); } catch { /* the timer is advisory */ }
@@ -470,11 +499,13 @@ export function installGL(hostFor) {
   // perfectly and every context it opens is held until the page is closed; see the note on
   // disposeWindshield for what that costs and how it was measured.
   installGLDispose((id) => glDisposeScene(id));
+  // A held world handed over with what was recorded over it (windshield.js overRelease, RENDER_TUNE.overGL).
+  installGLOver((id, over, grade) => glOverPass(id || (hostFor && hostFor() || {}).id || 'ws', over, grade));
   // The sky, at the FIRST moment of the frame — before the world pass, into the same canvas.
   installGLSky((s) => { try { return glSkyPass(s.id || (hostFor && hostFor() || {}).id || 'ws', s); } catch (e) { console.warn('[glSky]', e); RENDER_TUNE.glSky = 0; return null; } });
   // The cabin, at the third moment: after the world and the deck are blitted and the bank undone.
   installGLInterior((cam, opts) => glInteriorPass(opts.id || (hostFor && hostFor() || {}).id || 'ws', cam, opts));
-  return () => { installGLWorld(null); installGLFaunaInstancing(false); installGLParkTrees(false); installGLActorMesh(false); installGLCloth(false); installGLClouds(null); installGLCloudVol(null);installGLInterior(null); installGLDispose(null); installGLSky(null); };
+  return () => { installGLWorld(null); installGLFaunaInstancing(false); installGLParkTrees(false); installGLActorMesh(false); installGLCloth(false); installGLClouds(null); installGLCloudVol(null); installGLOver(null);installGLInterior(null); installGLDispose(null); installGLSky(null); };
 }
 
 export { RENDER_TUNE };

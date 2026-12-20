@@ -6,7 +6,7 @@
 // --cur-arrow and --cur-hand (each a whole cursor value with its system fallback). Every stylesheet
 // rule that says 'cursor: pointer' or 'cursor: default' is pointed at those, including sheets a
 // lazy panel adds later. 'grab' gets an open hand to match (--cur-grab), set inline or in a sheet.
-// Crosshair, grabbing, text, none and the rest are left alone: a game view that picks its own cursor keeps it.
+// 'grabbing' gets the closed hand (--cur-grabbing). Crosshair, text, none and the rest are left alone: a game view that picks its own cursor keeps it.
 
 const root = document.documentElement;
 
@@ -107,6 +107,24 @@ function grabSvg(m, edge, accent) {
     `<path d="M8.8 16.7 L20 16.7" stroke="#fff" stroke-width="0.4" opacity="0.6" stroke-linecap="round"/></svg>`;
 }
 
+// the closed hand for 'grabbing': the fingers curled down over the palm, knuckles up, thumb tucked along the side
+const FIST = 'M6.8 20.6 L4.6 16.6 C4 15.5 4.4 14.3 5.5 13.9 C6.4 13.6 7.2 14 7.6 14.7 L7.8 15 ' +
+  'L7.8 10.2 C7.8 9.2 8.5 8.5 9.4 8.5 C10.3 8.5 11 9.2 11 10.2 L11 9.4 C11 8.5 11.7 7.8 12.6 7.8 ' +
+  'C13.5 7.8 14.2 8.5 14.2 9.4 L14.2 9.8 C14.2 8.9 14.9 8.2 15.8 8.2 C16.7 8.2 17.4 8.9 17.4 9.8 L17.4 10.6 ' +
+  'C17.4 9.8 18 9.2 18.8 9.2 C19.6 9.2 20.2 9.8 20.2 10.6 L20.2 16 C20.2 19.4 18 22 14.8 22 L10 22 ' +
+  'C8.6 22 7.6 21.6 6.8 20.6 Z';
+
+function fistSvg(m, edge, accent) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">` + defs(m, edge) +
+    part(FIST, m, edge) +
+    `<path d="M8.6 9.4 C9 9.1 9.7 9.2 9.9 9.7 L9.9 11.4 L8.6 11.4 Z" fill="url(#s)"/>` +
+    `<path d="M12 8.8 C12.4 8.5 13 8.6 13.2 9 L13.2 10.6 L12 10.6 Z" fill="url(#s)" opacity="0.7"/>` +
+    // the curled fingers' seams, and the same accent band across the back of the hand
+    `<path d="M11 10.2 L11 12.6 M14.2 9.8 L14.2 12.6 M17.4 10.6 L17.4 12.6" stroke="${edge}" stroke-width="0.9" opacity="0.7" stroke-linecap="round"/>` +
+    `<path d="M8.8 15.8 L19.4 15.8" stroke="${accent}" stroke-width="1.4" stroke-linecap="round"/>` +
+    `<path d="M9 15.3 L19 15.3" stroke="#fff" stroke-width="0.4" opacity="0.6" stroke-linecap="round"/></svg>`;
+}
+
 let _key = '';
 function paint() {
   const cs = getComputedStyle(root);
@@ -126,6 +144,7 @@ function paint() {
   // the pointer is the same metal with a faint lean toward the accent, so it reads as live
   root.style.setProperty('--cur-hand', `${enc(handSvg(metal(mix(t, a, 0.15), a), edge, accent))} 9 3, pointer`);
   root.style.setProperty('--cur-grab', `${enc(grabSvg(metal(mix(t, a, 0.15), a), edge, accent))} 12 12, grab`);
+  root.style.setProperty('--cur-grabbing', `${enc(fistSvg(metal(mix(t, a, 0.15), a), edge, accent))} 12 12, grabbing`);
 }
 
 // Most views set 'grab' inline (el.style.cursor = 'grab'), which no stylesheet rewrite reaches, so the
@@ -133,7 +152,7 @@ function paint() {
 function patchInlineGrab() {
   const P = CSSStyleDeclaration.prototype, d = Object.getOwnPropertyDescriptor(P, 'cursor');
   if (!d?.set || !d.configurable) return;
-  Object.defineProperty(P, 'cursor', { ...d, set(v) { d.set.call(this, v === 'grab' ? 'var(--cur-grab)' : v); } });
+  Object.defineProperty(P, 'cursor', { ...d, set(v) { d.set.call(this, v === 'grab' ? 'var(--cur-grab)' : v === 'grabbing' ? 'var(--cur-grabbing)' : v); } });
 }
 
 // Points every 'cursor: pointer' / 'cursor: default' rule at the themed cursors.
@@ -144,8 +163,8 @@ function rewriteRules(rules) {
     const st = r.style;
     if (!st) continue;
     const c = st.getPropertyValue('cursor').trim();
-    if (c !== 'pointer' && c !== 'default' && c !== 'grab') continue;
-    st.setProperty('cursor', c === 'pointer' ? 'var(--cur-hand)' : c === 'grab' ? 'var(--cur-grab)' : 'var(--cur-arrow)', st.getPropertyPriority('cursor'));
+    if (c !== 'pointer' && c !== 'default' && c !== 'grab' && c !== 'grabbing') continue;
+    st.setProperty('cursor', c === 'pointer' ? 'var(--cur-hand)' : c === 'grab' ? 'var(--cur-grab)' : c === 'grabbing' ? 'var(--cur-grabbing)' : 'var(--cur-arrow)', st.getPropertyPriority('cursor'));
   }
 }
 function rewriteSheets() {

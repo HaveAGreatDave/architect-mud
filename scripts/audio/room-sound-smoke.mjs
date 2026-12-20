@@ -64,12 +64,12 @@ step(CALM, { near: 1 });
 check('when the rain stops the bed goes quiet', live.get('window:room-rain') === 0);
 for (let i = 0; i < 30; i++) step(CALM, { near: 1 });
 check('and after a while it gives its voice back', !live.has('window:room-rain'));
-step({ ...WET, thunder: { seed: 7, dist: 1, bearing: 1.2 } }, { near: 1 });
+step({ ...WET, claps: [{ seed: 7, dist: 1, bearing: 1.2 }] }, { near: 1 });
 await new Promise((res) => setTimeout(res, 450));
 check('the thunder follows the flash', shots.some((s) => s.id === 'room-thunder'), JSON.stringify(shots));
 const before = shots.length;
-step({ ...WET, thunder: { seed: 7, dist: 1, bearing: 1.2 } }, { near: 1 });
-step({ ...WET, thunder: { seed: 8, dist: 40, bearing: 0.2 } }, { near: 1 });
+// every strike queued since the last mix is heard, not only the latest
+step({ ...WET, claps: [{ seed: 8, dist: 2, bearing: 0.2 }, { seed: 9, dist: 3, bearing: 0.4 }] }, { near: 1 });
 S.stop();
 check('stop takes every bed with it', live.size === 0, JSON.stringify([...live]));
 await new Promise((res) => setTimeout(res, 300));

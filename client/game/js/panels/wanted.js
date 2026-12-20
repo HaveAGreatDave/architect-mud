@@ -68,6 +68,47 @@ function frame(now) {
 }
 function ensureLoop() { if (!raf && flame) raf = requestAnimationFrame(frame); }
 
+// ── on the picture ───────────────────────────────────────────────────────────
+// While a 3-D view fills the room pane (GLASS on foot, a seat), the pill sits at the top of the picture,
+// centred under the view's own chips; in text, at the top right of the room pane. Either way it's off the
+// header strip, where it covered the player's name and, in the Cockpit skin, the header's own buttons.
+// The pane moves and resizes under it, so it's placed again every PLACE_MS while it's showing; nothing
+// runs while you're clean. A phone keeps its corner (the compact rule in styles.css).
+const PLACE_MS = 500, VIEW_MIN = [320, 200], VIEW_INSET = 40, PANE_INSET = 10, PANE_MIN = 360;
+let placeTimer = 0;
+// { r, view }: the 3-D picture's box (view true), else the room pane's, else null
+function spotFor() {
+  if (document.documentElement.getAttribute('data-density') === 'compact') return null;
+  const pane = document.getElementById('area-pane');
+  if (!pane) return null;
+  for (const c of pane.getElementsByTagName('canvas')) {
+    const r = c.getBoundingClientRect();
+    if (r.width >= VIEW_MIN[0] && r.height >= VIEW_MIN[1]) return { r, view: true };
+  }
+  const r = pane.getBoundingClientRect();
+  return r.width >= PANE_MIN && r.height > 0 ? { r, view: false } : null;
+}
+function place() {
+  const el = document.getElementById('wanted-hud');
+  if (!el) return;
+  const at = el.classList.contains('active') ? spotFor() : null;
+  if (at) {
+    const { r } = at;
+    el.classList.add('wanted-onview');
+    // the pill is centred on its left (translateX(-50%)), so the right-hand place is half its width in
+    el.style.top = `${Math.round(r.top + (at.view ? VIEW_INSET : PANE_INSET))}px`;
+    el.style.left = `${Math.round(at.view ? r.left + r.width / 2 : r.right - el.offsetWidth / 2 - 14)}px`;
+  } else if (el.classList.contains('wanted-onview')) {
+    el.classList.remove('wanted-onview');
+    el.style.top = ''; el.style.left = '';
+  }
+}
+function placeLoop(on) {
+  if (on && !placeTimer) placeTimer = setInterval(place, PLACE_MS);
+  if (!on && placeTimer) { clearInterval(placeTimer); placeTimer = 0; }
+  place();
+}
+
 // ── stars + visibility ───────────────────────────────────────────────────────
 function renderStars() {
   if (!flame) return;
@@ -90,8 +131,10 @@ function updateVisibility() {
     el.classList.add('active');
     renderStars();
     ensureLoop();
+    placeLoop(true);
   } else {
     el.classList.remove('active', 'wanted-pulse');
+    placeLoop(false);
   }
 }
 
@@ -122,6 +165,7 @@ export function initWantedHud() {
   stars = 0; heat = 0;
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
   el.classList.remove('active', 'wanted-pulse');
+  placeLoop(false);
 }
 
 // Current wanted level (0–5, half-steps) — read by the optional "Wanted" custom

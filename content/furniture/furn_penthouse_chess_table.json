@@ -7,6 +7,24 @@
       "board",
       "chess"
     ],
+    "game_config": {
+      "minBet": 0,
+      "moveTimerSecs": 180,
+      "practice": {
+        "chair": "furn_penthouse_chess_chair_host",
+        "home": [
+          "zone_solenne_penthouse",
+          "zone_solenne_penthouse_2",
+          "zone_solenne_penthouse_3",
+          "zone_solenne_penthouse_4",
+          "zone_solenne_penthouse_bath",
+          "zone_solenne_penthouse_e"
+        ],
+        "npc": "npc_john_akerson",
+        "tier": "known"
+      },
+      "rematchDelaySecs": 20
+    },
     "game_table_id": "gametable_akerson_chess",
     "interactions": [
       "examine"
@@ -16,9 +34,16 @@
       "dims": [
         0.9,
         0.9,
-        0.74
+        0.64
       ],
       "form": "games"
+    },
+    "spot": {
+      "at": [
+        -3.4,
+        1.5
+      ],
+      "turn": -90
     }
   },
   "hp": null,

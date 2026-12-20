@@ -1,0 +1,27 @@
+{
+  "description": "A bar stool in black leather, one of three. This one still has a paper tag on the footrest.",
+  "flags": {
+    "aliases": [
+      "stool"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "stool"
+    },
+    "spot": {
+      "at": [
+        -4.6,
+        5.05
+      ],
+      "turn": 180
+    }
+  },
+  "id": "furn_penthouse_party_stool_1",
+  "name": "bar stool",
+  "object_type": "furniture",
+  "price": 400,
+  "zone_id": "zone_solenne_penthouse_4"
+}

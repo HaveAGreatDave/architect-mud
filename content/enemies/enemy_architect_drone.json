@@ -95,6 +95,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "none",
     "architect_aligned": true,
     "attacks_npcs": false,
     "battle_cries": [

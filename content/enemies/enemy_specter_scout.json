@@ -40,12 +40,19 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy chirps twice and holds its light on you.",
       "$enemy says, flat and loud, \"Remain where you are.\""
     ],
     "flies": true,
+    "hurt_cries": [
+      "Damage to city property. Logged.",
+      "Assault on a SPECTER unit.",
+      "Your face has been recorded.",
+      "Requesting assistance."
+    ],
     "patrol_eye": true
   },
   "hit": 1,

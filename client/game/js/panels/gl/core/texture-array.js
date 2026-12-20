@@ -20,6 +20,19 @@ function aniso(gl) {
   return ANISO.get(gl);
 }
 
+// The device's anisotropy limit, asked once a context. ⚠ NOT gl.getParameter EACH TIME: Chrome keeps the core limits
+// (MAX_TEXTURE_SIZE and the like) on the page, but an extension's limit is a round trip to the GPU process that waits
+// behind everything queued. It took 114 to 234 ms a call while the city's atlas pages were made (glass-120.md, 2026-12-12).
+// Kept by canvas, which a context and every tracked proxy of it (core/track.js) share. createGLView asks as it makes the
+// context, while nothing is queued yet, so the one round trip is cheap.
+const ANISO_TOP = new WeakMap();
+export function anisoTop(gl) {
+  const k = gl.canvas || gl;
+  let v = ANISO_TOP.get(k);
+  if (v === undefined) { const ext = aniso(gl); v = ext ? gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1 : 1; ANISO_TOP.set(k, v); }
+  return v;
+}
+
 export const maxLayers = (gl) => gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) || 256;
 
 // `format` is the sized internal format (RGBA8 unless asked; SRGB8_ALPHA8 for a page that's sRGB).
@@ -38,7 +51,7 @@ export function layerArray(gl, { w, h, layers, format = null, mips = true, mag =
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const ext = mips ? aniso(gl) : null;
   if (ext && maxAniso > 1) {
-    const top = gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
+    const top = anisoTop(gl);
     gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(maxAniso, top));
   }
   // Bytes, mips included, for the caller's accounting (4 a texel for the 8-bit formats used here).

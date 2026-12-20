@@ -11,7 +11,7 @@
 // `ROLL`, a whole number of the clock's slots.
 
 import { airTraffic } from '../../../shared/window-sky.js';
-import { strikesAfter } from '../../../shared/strike-feed.js';
+import { strikesAfter, claimThunder, THUNDER_HEARD_TILES } from '../../../shared/strike-feed.js';
 import { growBolt, boltBright, boltSeed } from '../../../shared/lightning.js';
 import { FLIGHT_EYE_H, FLIGHT_CLIMB_LIFT, FLIGHT_HEIGHT_FT } from '../../../shared/flight-height.js';
 import { TILE_M, FT_M } from '../../../shared/world-scale.js';
@@ -29,13 +29,13 @@ const ftOf = (z) => Math.max(0, (z - FLIGHT_EYE_H) / FLIGHT_CLIMB_LIFT) ** 2 * F
 const ease = (a, b, k) => a + (b - a) * Math.min(1, k);
 
 // How near a real strike has to be to light the room, and for how long, in seconds.
-const STRIKE_SEEN_TILES = 50, STRIKE_LIT_S = 1.1;
+const STRIKE_SEEN_TILES = THUNDER_HEARD_TILES, STRIKE_LIT_S = 1.1;   // seen as far as it's heard
 
 export function createRoomWindow() {
   let at = null;            // { gx, gy, eyeZ, eyeX, eyeY, fields }
   let word = 'clear', wantRain = 0, wantSnow = 0, windKph = 0, windDir = 220, storm = 0;
   let rain = 0, snow = 0, wet = 0, wind = 0, cover = 0.1, seaShare = 0, lastT = 0, strikeSeq = 0, strike = null, bolt = null, told = false;
-  const hear = { rain: 0, snow: 0, wind: 0, storm: 0, thunder: null, sea: 0, flights: [] };
+  const hear = { rain: 0, snow: 0, wind: 0, storm: 0, thunder: null, claps: [], sea: 0, flights: [] };   // claps: every strike not yet heard
   let flightsAt = 0;
 
   function weather(sky) {
@@ -94,6 +94,7 @@ export function createRoomWindow() {
   // The strike lighting the sky now: its picture is painted once, when it starts.
   function boltAt(t) {
     if (!at) { bolt = null; strike = null; hear.thunder = null; return null; }
+    claimThunder('room');   // room-sound.js plays this view's thunder
     for (const s of strikesAfter(strikeSeq)) {
       strikeSeq = s.seq;
       const dist = Math.hypot(s.gx - at.gx, s.gy - at.gy);
@@ -102,6 +103,7 @@ export function createRoomWindow() {
       strike = { seed, dist, at: s.at / 1000, bearing: Math.atan2(s.gx - at.gx, at.gy - s.gy) };
       bolt = growBolt(seed, { gens: 2, segs: 6 });
       hear.thunder = strike;
+      if (hear.claps.length < 8) hear.claps.push(strike);
     }
     if (!strike) return null;
     const age = t - strike.at;

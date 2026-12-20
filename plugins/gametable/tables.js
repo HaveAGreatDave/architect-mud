@@ -26,8 +26,13 @@ export async function loadAllTables() {
     query('SELECT * FROM game_tables'),
     query("SELECT id, zone_id, name, flags FROM furniture WHERE flags ? 'game_table_id' AND NOT (flags ? 'seat_idx')").catch(() => ({ rows: [] })),
   ]);
+  // ⚠ A TABLE'S RULES ARE ON ITS FURNITURE (`flags.game_config`: the stakes, the clock, its regular), so they ship with
+  // content/. A row's own config, the dev panel's edits, wins key by key.
+  const authored = new Map(pieces.map((p) => [p.flags?.game_table_id, p.flags?.game_config || {}]));
   for (const row of rows) {
     if (activeTables.has(row.id)) continue;
+    const own = typeof row.config === 'string' ? JSON.parse(row.config) : row.config;
+    row.config = { ...(authored.get(row.id) || {}), ...(own || {}) };
     const Klass = tableClassFor(row.game_type);
     new Klass(row);
   }
@@ -39,7 +44,7 @@ export async function loadAllTables() {
     const id = p.flags?.game_table_id;
     if (!id || activeTables.has(id)) continue;
     const gameType = p.flags?.look?.form === 'games' ? 'chess' : 'holdem';
-    new (tableClassFor(gameType))({ id, zone_id: p.zone_id, name: p.name || 'card table', game_type: gameType, config: {}, state: {}, phase: 'WaitingForPlayers' });
+    new (tableClassFor(gameType))({ id, zone_id: p.zone_id, name: p.name || 'card table', game_type: gameType, config: { ...(p.flags.game_config || {}) }, state: {}, phase: 'WaitingForPlayers' });
   }
 }
 

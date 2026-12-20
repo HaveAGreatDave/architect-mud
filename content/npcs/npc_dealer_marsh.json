@@ -204,6 +204,11 @@
       "price": 175
     },
     {
+      "item_id": "item_blowback",
+      "min_trust": 25,
+      "price": 110
+    },
+    {
       "item_id": "item_blotter",
       "min_trust": 45,
       "price": 185

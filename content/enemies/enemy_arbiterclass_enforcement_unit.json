@@ -91,6 +91,7 @@
   "dodge": 10,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": false,
     "battle_cries": [
       "\"COMPLY.\"",
@@ -106,7 +107,13 @@
       "\"YOU ARE IN VIOLATION.\"",
       "\"FORCE ESCALATION AUTHORIZED.\""
     ],
-    "first_strike_delay_ms": 0
+    "first_strike_delay_ms": 0,
+    "hurt_cries": [
+      "Damage noted.",
+      "Non-compliance escalated.",
+      "Chassis breach. Continuing.",
+      "That is an offence."
+    ]
   },
   "hit": 10,
   "hp_max": 100,

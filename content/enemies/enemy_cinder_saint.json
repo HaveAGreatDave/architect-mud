@@ -114,6 +114,7 @@
   "dodge": 4,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy turns toward $player, and the air between you gets a great deal warmer.",

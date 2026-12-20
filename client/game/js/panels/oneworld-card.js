@@ -39,7 +39,10 @@ export function pokerActs(piece, seats = [], { sat = false, you = null, pieces =
 // What the card lists for a piece: the Stage's lines less the ones only the Stage can work yet. Sat on it, Get up comes
 // first and there's no sitting down again, as on the Stage (room-stage.js actsOf). Pure.
 export const GET_UP = { verb: 'stand', label: 'Get up', cmd: 'stand' };
-export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad = false, you = null, pieces = [], tickets = [] } = {}) {
+// A computer desk (plugins/citynet): Use, first, so F sits you at it. The server offers it too (furniture.acts); this
+// keeps it there on a client whose server hasn't the hook yet, and for the chair beside it (`desk`).
+const useActOf = (desk) => ({ verb: 'use', label: 'Use the computer', cmd: `use ${String(desk.name || 'computer').toLowerCase()}` });
+export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad = false, you = null, pieces = [], tickets = [], desk = null } = {}) {
   // a vending machine: its flavours and its plug, each a typed verb (room-acts.js vendorActs), as the Stage's card has them
   if (piece.form === 'vendor' && piece.vend) return vendorActs(piece);
   const pk = pokerActs(piece, seats, { sat, you, pieces });
@@ -52,7 +55,10 @@ export function glassActs(piece, seats = [], { sat = false, tvOn = null, keypad 
   if (piece.turned && !acts.some((a) => a.verb === 'workspace')) acts = [{ verb: 'workspace', label: 'Cook', cmd: 'workspace chembench' }, ...acts];
   // a stadium seat door: the tickets you hold for its sections first, each seating you, as on the Stage (plugins/stands)
   if (piece.door) acts = [...ticketActs(tickets, piece.door), ...acts];
+  if (piece.form === 'pcdesk') acts = [useActOf(piece), ...acts.filter((a) => a.verb !== 'use')];
   if (piece.keypad && keypad) { const pad = { verb: 'keypad', label: 'Use the keypad', cmd: `keypad ${piece.name}` }; acts = piece.turned ? [...acts, pad] : [pad, ...acts]; }
+  // sat in the chair at a computer desk, the computer comes first: F uses it, and Get up is next
+  if (sat && desk) return [useActOf(desk), GET_UP, ...acts.filter((a) => a.verb !== 'sit' && a.verb !== 'lie')];
   return sat ? [GET_UP, ...acts.filter((a) => a.verb !== 'sit' && a.verb !== 'lie')] : acts;
 }
 
@@ -85,7 +91,7 @@ export function facedPiece(L, pieces, at, ahead) {
 // The locked doorway you're stood at and facing (room_view's `locks`), as the Stage's lock aim has it: within reach of
 // the step just inside it (2.3 m, room-lock.js REACH) and more or less in front of you. Pure.
 const LOCK_REACH_M = 2.3, LOCK_FACING = 0.45;
-export function facedLock(L, locks, at, ahead) {
+export function facedLock(L, locks, at, ahead, out = null) {
   if (!L || !at || !ahead || !locks?.length) return null;
   const du = ahead[0] - at[0], dv = ahead[1] - at[1], n = Math.hypot(du, dv);
   if (!n) return null;
@@ -100,7 +106,7 @@ export function facedLock(L, locks, at, ahead) {
     if (!p || k.glass) continue;
     const pu = p[0] - at[0], pv = p[1] - at[1], d = Math.hypot(pu, pv);
     if (d > reach || (d && (pu * du + pv * dv) / (d * n) < LOCK_FACING)) continue;
-    if (d < score) { score = d; best = k; }
+    if (d < score) { score = d; best = k; if (out) out.facing = d ? (pu * du + pv * dv) / (d * n) : 1; }
   }
   return best;
 }
@@ -118,14 +124,18 @@ export function createOneWorldCard(root, onAct) {
   el.innerHTML = '<b class="ow-card-name"></b><div class="ow-card-acts"></div>';
   root.appendChild(el);
   const nameEl = el.querySelector('.ow-card-name'), actsEl = el.querySelector('.ow-card-acts');
-  let acts = [], key = '', shown = null;
+  let acts = [], up = null, key = '', shown = null;
   const run = (a) => { if (a) onAct(a, shown); return !!a; };
-  actsEl.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) run(acts[Number(b.dataset.i)]); });
+  actsEl.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) run(b.dataset.i === 'up' ? up : acts[Number(b.dataset.i)]); });
   return {
     show(piece, seats = [], opts = {}) {
-      acts = piece ? opts.acts || glassActs(piece, seats, opts) : [];
+      const all = piece ? opts.acts || glassActs(piece, seats, opts) : [];
+      // ⚠ SAT, GET UP IS 1, NOT F: F is for what you're facing from the chair (a set to switch on), and Get up is
+      // always the last line, keyed 1 (freelook-view.js footKey takes 1 while you're sat, card or no card)
+      up = all.find((a) => a.verb === 'stand') || null;
+      acts = all.filter((a) => a !== up);
       // a door's card shows even with nothing to press (a shop shut for the night): its name says it
-      const k = piece && (acts.length || piece.lock) ? piece.id + acts.map((a) => a.verb + ':' + a.label).join() : '';
+      const k = piece && (all.length || piece.lock) ? piece.id + all.map((a) => a.verb + ':' + a.label).join() : '';
       shown = k ? piece : null;
       if (k === key) return;
       // the floating brackets (oneworld-prompt.js) mark the target; the card names it and lists every line it offers
@@ -133,17 +143,19 @@ export function createOneWorldCard(root, onAct) {
       // replay the slide-in for each new target
       if (k) { el.classList.remove('ow-card-in'); void el.offsetWidth; el.classList.add('ow-card-in'); }
       nameEl.textContent = k ? piece.name || '' : '';
-      actsEl.innerHTML = acts.slice(0, 9).map((a, i) => `<button type="button" data-i="${i}"><kbd>${i ? i + 1 : 'F'}</kbd>${esc(a.label)}</button>`).join('');
+      actsEl.innerHTML = acts.slice(0, 8).map((a, i) => `<button type="button" data-i="${i}"><kbd>${i ? i + 1 : 'F'}</kbd>${esc(a.label)}</button>`).join('')
+        + (up ? `<button type="button" data-i="up"><kbd>1</kbd>${esc(up.label)}</button>` : '');
     },
     key(k) {
       if (!key) return false;
       if (k === 'f') return run(acts[0]);
+      if (k === '1') return run(up);
       if (/^[2-9]$/.test(k)) return run(acts[Number(k) - 1]);
       return false;
     },
     up: () => !!key,
     // what's on the card and what F does to it (oneworld-prompt.js marks it)
-    target: () => (key && shown ? { piece: shown, act: acts[0] || null } : null),
+    target: () => (key && shown && acts[0] ? { piece: shown, act: acts[0] } : null),
     remove() { el.remove(); },
   };
 }

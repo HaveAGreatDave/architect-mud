@@ -266,7 +266,7 @@ function wireSeam(oc, seam) {
   let y0 = 0, h0 = 0;
   const move = (e) => {
     const max = oc.getBoundingClientRect().height - 220;
-    const h = Math.max(80, Math.min(max, h0 + e.clientY - y0));
+    const h = Math.max(80, Math.min(max, h0 - (e.clientY - y0)));
     oc.style.setProperty('--osx-log-h', Math.round(h) + 'px');
   };
   const up = () => {

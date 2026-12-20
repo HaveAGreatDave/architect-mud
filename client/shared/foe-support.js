@@ -8,13 +8,13 @@
 
 // four legs (the 'four' group): its "arms" are its forelegs
 export const FOUR_LEGGED = new Set(['enemy_gutter_hound', 'enemy_feral_dog', 'enemy_wire_jackal', 'enemy_gutter_cat',
-  'enemy_sewer_rat', 'enemy_slag_rat', 'enemy_rust_bull', 'enemy_thorn_harrow']);
+  'enemy_sewer_rat', 'enemy_slag_rat', 'enemy_rust_bull', 'enemy_thorn_harrow', 'enemy_wanted_patrol_drone']);
 // fliers: their arms are wings, and what they stand on is the air
 export const WINGED = new Set(['enemy_sewer_bat', 'enemy_ashfall_drifter']);
 // no legs at all: long things, heaps, and the machines that roll or hover
 export const LEGLESS = new Set(['enemy_drain_snake', 'enemy_cable_eel', 'enemy_meltwater_lamprey', 'enemy_sump_leech',
   'enemy_harbor_lurker', 'enemy_bay_leviathan', 'enemy_sewer_slime', 'enemy_tar_horror', 'enemy_under_midden',
-  'enemy_choke_swarm', 'enemy_sump_gulper', 'enemy_architect_drone', 'enemy_maint_drone', 'enemy_wanted_patrol_drone']);
+  'enemy_choke_swarm', 'enemy_sump_gulper', 'enemy_architect_drone', 'enemy_maint_drone']);
 
 // Parts that can come off in a fight without killing it (the head only comes off a killing blow)
 export const LOSABLE = new Set(['left_arm', 'right_arm', 'left_leg', 'right_leg', 'left_legs', 'right_legs', 'tail']);

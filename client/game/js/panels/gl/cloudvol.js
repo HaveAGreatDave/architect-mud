@@ -814,7 +814,8 @@ export function createCloudVolume(gl) {
   // ⚠ THE GRID IS SNAPPED TO THE WORLD, NOT THE CAMERA. Centred on the eye, every texel (1.75 tiles)
   // slid under the clouds as you moved and their edges resampled, so a cloud's outline swam with
   // the camera. The bake is centred on the world texel nearest the eye; 'uCoverOff' carries the gap.
-  function bakeCover(cells, offX, offY, cum = 0.5, wind = null) {
+  function bakeCover(cells, offX, offY, cum = 0.5, wind = null, fast = 1) {
+    if (fast > 0) return bakeCoverFast(cells, offX, offY, cum, wind);
     coverData.fill(0);
     // Clear air carries the day's heap, so a cloud's filtered edge keeps its own genus.
     const h0 = Math.round(255 * Math.max(0, Math.min(1, cum)));
@@ -854,6 +855,49 @@ export function createCloudVolume(gl) {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, COVER_N, COVER_N, gl.RGBA, gl.UNSIGNED_BYTE, coverData);
   }
 
+  // bakeCover with the same bytes for less (RENDER_TUNE.cloudCoverFast, docs/proposals/glass-120.md). A cell's box is
+  // about four times the front inside it, and every texel of the box took a Math.hypot, which V8 makes slow: 2.6 ms a
+  // bake on Marrow on foot. A texel is tested squared first, with a margin far wider than the rounding of either side,
+  // so only those inside take the root, and the root is Math.sqrt. No byte differed from bakeCover's on 2,000 random
+  // bakes of 5 to 64 cells; 4x faster. No object or array per cell.
+  function bakeCoverFast(cells, offX, offY, cum, wind) {
+    coverData.fill(0);
+    const h0 = Math.round(255 * Math.max(0, Math.min(1, cum)));
+    for (let k = 2; k < coverData.length; k += 4) coverData[k] = h0;
+    const step = (2 * COVER_RANGE) / COVER_N;
+    for (let ci = 0; ci < cells.length; ci++) {
+      const c0 = cells[ci];
+      const inten = Math.max(0, Math.min(1, c0.i));
+      if (inten <= 0.02) continue;
+      const cx = c0.x - offX, cy = c0.y - offY;
+      const cb = Math.round(255 * (c0.cb ?? (c0.storm ? 1 : 0)));
+      const heap = Math.round(255 * Math.max(0, Math.min(1, c0.heap ?? cum)));
+      const rain = Math.round(255 * (c0.rain ?? (c0.storm ? 1 : 0)));
+      const r = c0.r * 1.05;
+      const mx = c0.vx != null ? c0.vx : wind ? wind[0] : 1, my = c0.vx != null ? c0.vy : wind ? wind[1] : 0;
+      const ml = Math.hypot(mx, my) || 1, fu = mx / ml, fv = my / ml;
+      const x0 = Math.max(0, Math.floor((cx - r * FRONT_ASPECT + COVER_RANGE) / step)), x1 = Math.min(COVER_N - 1, Math.ceil((cx + r * FRONT_ASPECT + COVER_RANGE) / step));
+      const y0 = Math.max(0, Math.floor((cy - r * FRONT_ASPECT + COVER_RANGE) / step)), y1 = Math.min(COVER_N - 1, Math.ceil((cy + r * FRONT_ASPECT + COVER_RANGE) / step));
+      const rr = r * r * (1 + 1e-9);
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y + 0.5) * step - COVER_RANGE - cy;
+        for (let x = x0; x <= x1; x++) {
+          const dx = (x + 0.5) * step - COVER_RANGE - cx;
+          const a = (dx * fu + dy * fv) * FRONT_ASPECT, b = (dy * fu - dx * fv) / FRONT_ASPECT, q = a * a + b * b;
+          if (q >= rr) continue;
+          const d = Math.sqrt(q) / r;
+          if (d >= 1) continue;
+          const e = d < 0.55 ? 1 : 1 - (d - 0.55) / 0.45;
+          const k = (x + COVER_N * y) * 4;
+          const v = Math.round(255 * inten * e * e * (3 - 2 * e));
+          if (v > coverData[k]) { coverData[k] = v; coverData[k + 1] = cb; coverData[k + 2] = heap; coverData[k + 3] = rain; }
+        }
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, coverTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, COVER_N, COVER_N, gl.RGBA, gl.UNSIGNED_BYTE, coverData);
+  }
+
   let frame = 0;
   // The last coverage bake's inputs (see the ⚠ in draw), or null.
   let coverKept = null;
@@ -880,7 +924,10 @@ export function createCloudVolume(gl) {
     const every = opts.coverEvery == null ? COVER_EVERY : opts.coverEvery;
     const gx = Math.round(ox0 / cstep), gy = Math.round(oy0 / cstep);
     const K = coverKept;
-    let still = !!(K && every > 1 && K.n < every - 1 && K.gx === gx && K.gy === gy && K.cum === cum
+    // With RENDER_TUNE.splitFrame (glass-120.md phase 5 step 3) a bake that's come of age is done on a frame that
+    // builds, one frame early, never on a redraw: drawn every fourth frame it was phase-locked onto one kind.
+    const age = opts.splitFrame === 'build' ? every - 2 : every - 1;
+    let still = !!(K && every > 1 && K.n < age && K.gx === gx && K.gy === gy && K.cum === cum
       && K.wx === (wd0 ? wd0[0] : 0) && K.wy === (wd0 ? wd0[1] : 0) && K.w.length === vol.cells.length);
     for (let i = 0; still && i < vol.cells.length; i++) {
       const c = vol.cells[i], k = K.w[i];
@@ -890,15 +937,16 @@ export function createCloudVolume(gl) {
     // `globalThis.__coverWhy = {}` counts why a frame baked
     const WHY = globalThis.__coverWhy;
     if (WHY && K && !still) {
-      const c = vol.cells, why = !(every > 1) ? 'off' : K.n >= every - 1 ? 'age' : K.gx !== gx || K.gy !== gy ? 'grid' : K.cum !== cum ? 'cum'
+      const c = vol.cells, why = !(every > 1) ? 'off' : K.n >= age ? 'age' : K.gx !== gx || K.gy !== gy ? 'grid' : K.cum !== cum ? 'cum'
         : K.wx !== (wd0 ? wd0[0] : 0) || K.wy !== (wd0 ? wd0[1] : 0) ? 'wind' : K.w.length !== c.length ? 'count'
         : c.some((q, i) => Math.abs(q.x + ox0 - K.w[i].x) > COVER_SLACK || Math.abs(q.y + oy0 - K.w[i].y) > COVER_SLACK) ? 'moved'
-        : c.some((q, i) => Math.abs(q.i - K.w[i].i) > COVER_I_SLACK) ? 'intensity' : 'other';
+        : c.some((q, i) => Math.abs(q.i - K.w[i].i) > COVER_I_SLACK) ? 'intensity'
+        : ['r', 'storm', 'cb', 'heap', 'rain', 'vx', 'vy'].find((f) => c.some((q, i) => q[f] !== K.w[i][f])) || 'other';
       WHY[why] = (WHY[why] || 0) + 1;
     }
     if (still) K.n++;
     else {
-      cpuMark('cloudvol:cover', () => bakeCover(vol.cells, coverOff[0], coverOff[1], cum, vol.wind));
+      cpuMark('cloudvol:cover', () => bakeCover(vol.cells, coverOff[0], coverOff[1], cum, vol.wind, opts.coverFast == null ? 1 : opts.coverFast));
       coverKept = { n: 0, gx, gy, cum, wx: wd0 ? wd0[0] : 0, wy: wd0 ? wd0[1] : 0,
         w: vol.cells.map((c) => ({ x: c.x + ox0, y: c.y + oy0, r: c.r, i: c.i, storm: c.storm, cb: c.cb, heap: c.heap, rain: c.rain, vx: c.vx, vy: c.vy })) };
     }

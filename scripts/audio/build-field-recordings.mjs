@@ -2,6 +2,7 @@
 //
 //   node scripts/audio/build-field-recordings.mjs --fetch   download the originals (checks each is CC0)
 //   node scripts/audio/build-field-recordings.mjs           build content/audio_samples + the table
+//   ... --only a,b                                          fetch or build just those keys; the rest stay as they are
 //
 // Every source is a Freesound sound under CC0 1.0. `--fetch` reads each sound's page and refuses one
 // whose licence isn't CC0, then saves Freesound's HQ preview MP3 into .cache/field-recordings/ (not in
@@ -43,6 +44,13 @@ export const SOURCES = [
   { key: 'rain_thunder', user: 'FlatHill', id: 237729, title: 'Rain and Thunder 4', kind: 'bed', len: 30, rms: -21, steady: false },
   { key: 'thunder_a',    user: 'lennyboy', id: 244053, title: 'Thunder.ogg', kind: 'shot', max: 9 },
   { key: 'thunder_b',    user: 'netaj', id: 193170, title: 'thunder', kind: 'shot', max: 6 },
+  { key: 'thunder_c',    user: 'hifijohn', id: 254142, title: 'thunder!', kind: 'shot', max: 10 },
+  { key: 'thunder_d',    user: 'hifijohn', id: 404842, title: 'thunder', kind: 'shot', max: 10 },
+  { key: 'thunder_e',    user: 'DaniloSFX', id: 672776, title: 'Thunder Clap', kind: 'shot', max: 10 },
+  { key: 'thunder_f',    user: 'roboroo', id: 436794, title: 'Thunder Clap2', kind: 'shot', max: 5 },
+  { key: 'thunder_g',    user: 'roboroo', id: 436790, title: 'Thunder Clap', kind: 'shot', max: 6 },
+  { key: 'thunder_far_a', user: 'Pingel', id: 2689, title: 'th_loud.wav', kind: 'shot', max: 10 },
+  { key: 'thunder_far_b', user: 'BeatArchive', id: 417330, title: 'Thunder short intro', kind: 'shot', max: 10 },
   { key: 'wind',         user: 'nithala', id: 525292, title: 'wind.wav', kind: 'bed', len: 22, rms: -23 },
   { key: 'blizzard',     user: 'cobratronik', id: 117136, title: 'Wind__Artic__Cold.wav', kind: 'bed', len: 24, rms: -21 },
   { key: 'hail',         user: 'MLaudio', id: 521375, title: 'hail_rain.wav', kind: 'bed', len: 14, rms: -22 },
@@ -106,6 +114,18 @@ export const SOURCES = [
   // a clone hall's vats: bubbles rising through growth medium, and the tank's steady bubbling under them
   { key: 'bubbles', user: 'calebrankin', id: 529383, title: 'Bubbles In Water', kind: 'calls', n: 10, max: 2.5 },
   { key: 'tank_bubbling', user: '7778', id: 197805, title: 'Indoor Nice Fish Tank Ambiance..wav', kind: 'bed', len: 24, rms: -27 },
+  // the pipe into the vat (client/game/js/panels/pipe-slide.js): the water round you, the falls' wind, the steel
+  // you're thrown against, the goo, the splash and what you hear under it
+  { key: 'pipe_water', user: 'eardeer', id: 443868, title: 'water_running_pipe_loop.wav', kind: 'bed', len: 22, rms: -22 },
+  { key: 'pipe_flow', user: 'JackRabbott', id: 700254, title: 'Water Pipe Flow 210914-006.wav', kind: 'bed', len: 24, rms: -23 },
+  { key: 'wind_tunnel', user: 'Electroviolence', id: 234537, title: 'Wind Tunnel', kind: 'bed', len: 30, rms: -21 },
+  { key: 'underwater', user: 'Fission9', id: 504641, title: 'Underwater Ambience', kind: 'bed', len: 30, rms: -24 },
+  { key: 'pipe_thud', user: 'kyles', id: 455808, title: 'metal pipe or sign sheet hit thud soft resonate.flac', kind: 'calls', n: 8, max: 2.5 },
+  { key: 'pipe_bang', user: 'DanJFilms', id: 687242, title: 'Multiple Pipe Banging Metal Hit Sound Effects', kind: 'calls', n: 8, max: 2 },
+  // the slaps run into each other, so each is a hand cut from its onset (a 9 dB rise in 0.1 s)
+  { key: 'slime_slap', user: 'greenlinker', id: 794272, title: 'Slime slapping', kind: 'calls', cuts: [[0.8, 0.45], [1.68, 0.45], [2.68, 0.45], [3.7, 0.45], [4.62, 0.45], [6.06, 0.45], [8.36, 0.45], [13.82, 0.45], [16.4, 0.45], [17.36, 0.45]] },
+  { key: 'splash_big', user: 'felix.blume', id: 434978, title: 'Water Splash', kind: 'shot', max: 4 },
+  { key: 'dive_under', user: 'gyzhor', id: 67882, title: 'dive_mixdown.wav', kind: 'shot', max: 9 },
   { key: 'cat_meow',        user: 'tuberatanka', id: 110011, title: 'cat meow', kind: 'calls', n: 6, max: 1.6 },
   { key: 'cat_meow_small',  user: 'PolterKaist', id: 795848, title: 'Small Cat Meow', kind: 'calls', n: 4, max: 1.4 },
   { key: 'cat_meow_short',  user: 'skymary', id: 412017, title: 'cat meow short', kind: 'calls', n: 4, max: 1.2 },
@@ -211,14 +231,40 @@ export const SOURCES = [
   { key: 'zap_tesla', user: 'el_boss', id: 853286, title: 'Tesla Tower Zap - Electric Zap Short - Game SFX', kind: 'shot', max: 1.5 },
   { key: 'zap_shock', user: 'BigKahuna360', id: 160421, title: 'Electrical Shock (Zap).wav', kind: 'shot', max: 2 },
   { key: 'zap_short', user: 'michael_grinnell', id: 512471, title: 'Electric zap.wav', kind: 'shot', max: 0.5 },
+  // a fight's bodies, under the synth's crack (client/shared/combat-sfx.js): what a blow lands on, and the fall
+  { key: 'combat_punch', user: 'nicktermer', id: 259544, title: 'punch with splats.wav', kind: 'calls', n: 4, max: 0.6, min: 0.02 },
+  { key: 'combat_punch_b', user: 'uEffects', id: 208791, title: 'Punch Sounds', kind: 'calls', n: 6, max: 0.6, min: 0.02 },
+  { key: 'combat_blunt', user: 'TheFilmLook', id: 365574, title: 'Blunt Force Trauma (Clean and Juicy)', kind: 'calls', n: 8, max: 0.6, min: 0.02 },
+  { key: 'combat_stab', user: 'nicktermer', id: 259542, title: 'stabs.wav', kind: 'calls', n: 8, max: 0.6, min: 0.02 },
+  { key: 'combat_slash', user: 'sillygrizzlies', id: 635049, title: 'Flesh Stabs and Slashes 2', kind: 'calls', n: 8, max: 0.6, min: 0.02 },
+  { key: 'combat_bone', user: 'ericnorcross81', id: 574752, title: 'Bone Breaks (celery snaps)', kind: 'calls', n: 8, max: 0.5, min: 0.02, gap: 0.06 },
+  { key: 'combat_fall', user: 'Project_Trident', id: 128103, title: 'Wooden Floor Body Slams', kind: 'calls', n: 8, max: 1.2, gap: 0.2 },
+  // a fight's voices, from whoever is hit (client/shared/combat-sfx.js VOICES): grunts, pain and the last cry
+  { key: 'voice_man_grunt', user: 'InfrawaveSound', id: 524558, title: 'Various male grunts.wav', kind: 'calls', n: 12, max: 0.4, min: 0.03 },
+  { key: 'voice_man_pain', user: 'rockittt', id: 442288, title: 'male pain sound effects.wav', kind: 'calls', n: 10, max: 0.7, min: 0.1 },
+  { key: 'voice_man_death', user: 'unfa', id: 610998, title: 'Medium Male Pain Grunts', kind: 'calls', n: 8, max: 1.2 },
+  { key: 'voice_woman_pain', user: 'pseudonymian', id: 573096, title: 'A female voice in agony', kind: 'calls', n: 8, max: 0.85, min: 0.1 },
+  { key: 'voice_woman_death', user: 'megmcduffee', id: 393488, title: 'Multiple Female Screams', kind: 'calls', n: 6, max: 2 },
+  { key: 'voice_mutant_pain', user: 'LucasDuff', id: 673811, title: 'Creature Reeling From an Attack', kind: 'calls', n: 4, max: 1 },
+  { key: 'voice_mutant_groan', user: 'jasonLON', id: 125405, title: 'Monster Groans, Grunts, Slobbers.aif', kind: 'calls', n: 8, max: 1, min: 0.3 },
+  { key: 'voice_mutant_death', user: 'qubodup', id: 813270, title: "Creature's Last Breath", kind: 'calls', n: 8, max: 0.8 },
+  { key: 'voice_mutant_scream', user: 'scorpion67890', id: 396797, title: 'Mutant Scream', kind: 'shot', max: 1.4 },
+  { key: 'voice_beast_yelp', user: 'samueljustice00', id: 157285, title: 'ANIMAL_PUG_DOG_YELP_MOAN_CRY_MONSTER_CREATURE_H4N_NTG3_20120528.wav', kind: 'calls', n: 8, max: 0.5, min: 0.05 },
+  { key: 'voice_beast_cry', user: 'jocelynlopez', id: 635114, title: 'dog crying.wav', kind: 'calls', n: 3, max: 1.1 },
+  { key: 'voice_vermin_squeak', user: 'Reitanna', id: 217767, title: 'ratty squeaks.wav', kind: 'calls', n: 10, max: 0.35 },
+  { key: 'voice_vermin_shriek', user: 'LandeAudio', id: 574107, title: 'Creature - Rat - Vocalizations', kind: 'calls', n: 8, max: 0.7, min: 0.2 },
+  // the original Wilhelm scream (Sunset Editorial reel S38-01, released CC0 by Craig Smith from the USC archive), cut
+  // by qubodup: a rare death cry, kept rare so it stays a joke
+  { key: 'voice_wilhelm', user: 'qubodup', id: 813308, title: 'Wilhelm Scream', kind: 'shot', max: 1.5 },
 ];
 export const pageOf = (s) => `https://freesound.org/people/${s.user}/sounds/${s.id}/`;
 export const sampleId = (key) => `smp_field_${key}`;
 
 // ── fetch ─────────────────────────────────────────────────────────────────────────────────────
-async function fetchAll() {
+async function fetchAll(only = null) {
   mkdirSync(CACHE, { recursive: true });
   for (const s of SOURCES) {
+    if (only && !only.has(s.key)) continue;
     const out = join(CACHE, s.key + '.mp3');
     if (existsSync(out)) continue;
     const html = await (await fetch(pageOf(s), { headers: { 'User-Agent': 'Mozilla/5.0' } })).text();
@@ -456,10 +502,13 @@ async function buildOne(s) {
   return { mp3, meta, dur: r3(back.length / RATE), dly };
 }
 
-async function build() {
+// `only`: the keys to build; every other recording keeps its row and its line in the table as they are
+async function build(only = null) {
   const table = {};
   let total = 0;
+  const kept = only ? (await import(pathToFileURL(join(ROOT, 'client/shared/field-recordings.js')).href + '?' + Date.now())).FIELD : {};
   for (const s of SOURCES) {
+    if (only && !only.has(s.key)) { if (kept[s.key]) table[s.key] = kept[s.key]; continue; }
     const { mp3, meta, dur, dly } = await buildOne(s);
     const id = sampleId(s.key);
     const row = {
@@ -518,7 +567,9 @@ export const fieldIds = (keys) => (keys || Object.keys(FIELD)).map((k) => FIELD[
 
 // run, not imported (field-smoke and the docs read SOURCES)
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.includes('--fetch')) await fetchAll();
-  else await build();
+  // --only a,b: fetch or build just those recordings
+  const oi = process.argv.indexOf('--only'), only = oi > 0 ? new Set(process.argv[oi + 1].split(',')) : null;
+  if (process.argv.includes('--fetch')) await fetchAll(only);
+  else await build(only);
   process.exit(0);   // the WASM decoder holds the event loop open
 }

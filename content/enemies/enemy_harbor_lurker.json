@@ -96,7 +96,9 @@
   "description": "A long, pale thing grown fat on the bay's runoff: part eel, part something that used to have legs. It hangs just under the surface and takes what strays too near the edge.",
   "dodge": 4,
   "faction": null,
-  "flags": {},
+  "flags": {
+    "voice": "none"
+  },
   "hit": 5,
   "hp_max": 20,
   "id": "enemy_harbor_lurker",

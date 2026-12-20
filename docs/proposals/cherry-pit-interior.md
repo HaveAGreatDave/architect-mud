@@ -101,6 +101,17 @@ gap is the dancers' way on.
   each cherry, a light bar over the leaf, a strobe head in the middle that doubles as the house
   light, a magenta wash that wanders the floor, a mirror ball and the bar's lamp. The lamps play
   the cue sheet in `gl/club-show.js`.
+- **The dark, the strobe and the haze** (2026-12-18). The room is darker: its ambient is
+  `CLUB_DARK` in `gl/club-show.js`, a low wine red rather than grey, since the rig's six lamps are
+  the renderer's limit. The washes and the stage glow never drop below `FLOOR`, so a dancer and the
+  punters still see each other. The strobe only fires in a burst at the hit of a strobe phrase
+  (`strobePhrase`, about one phrase in three, so a burst every minute and a half on average). Music
+  times the flashes inside a burst and never fires one outside it. A hazer hangs beside each round
+  stage's halo (`stagesRig`, `K.fogs`). They puff through the build of every strobe phrase and some
+  others (`hazeAt`), so a burst lands on fresh fog. `gl/room-haze.js` marches the haze through the
+  room's box against the frame's depth, lit by the rig's lamps as lit that frame. The spots stand as
+  cones and the strobe lights the whole room's air. The show runs on the wall clock (`showClock`),
+  never the page's, so everybody in the room is on the same beat and sees the same burst.
 
 ## The rota
 

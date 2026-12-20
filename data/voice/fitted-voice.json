@@ -264,10 +264,10 @@
     "nf": 3255
    },
    "K": {
-    "asp": 49.2
+    "asp": 62
    },
    "P": {
-    "asp": 11.1
+    "asp": 45
    },
    "T": {
     "asp": 53.8
@@ -592,7 +592,10 @@
   "termK": 1.22,
   "creakDrop": 0.25,
   "closeK": 1.6,
-  "stressLen": 0.7
+  "stressLen": 0.7,
+  "polyStress": 0.3,
+  "durVary": 1,
+  "wordClass": 1.5
  },
  "timbre": {
   "date": "2026-11-28",
@@ -635,6 +638,8 @@
   "rhythm": "finalU 1.5 on an unstressed last vowel: David 1.67x over his unstressed vowels, the voice had 1.27x",
   "closeK": "1.6, with every vowel in durs at 0.85 of its old value: a /p t k/ closure ran 48 ms to David's 81 and the voice spent the time on its vowels (stressed 1.22 times his); now 78 ms, 38.7% of speaking time vowel to his 37.5, 5.75 vowels a second to his 6.02 (tools/voice-fit/out/closure.mjs, measure-rhythm.mjs)",
   "unaccDb": "4.6 (was 3.4), with TUNING.wordUnst 3.5: the small words sit 4.6 dB under, an unstressed syllable of a stressed word 1.1. In-word stressed over unstressed 2.7 dB to David's 2.7 (it was 4.7), the line's accented over unaccented 4.5 to his 4.4 (tools/voice-fit/out/stresscues.mjs)",
-  "stressLen": "0.7 on TUNING.stressLen's 1.8: in-word length ratio about 1.55 to his 1.33 (it was 1.68). 0.45 reached 1.45 but evened the rhythm (VarcoV 45 to 41.7, his 65), so it was backed off"
+  "stressLen": "0.7 on TUNING.stressLen's 1.8: in-word length ratio about 1.55 to his 1.33 (it was 1.68). 0.45 reached 1.45 but evened the rhythm (VarcoV 45 to 41.7, his 65), so it was backed off",
+  "durations": "2026-12-18, Part 3 re-aligned by MFA: where the DTW and MFA alignments agree his VarcoV is about 51, the voice 42. polyStress 0.3: his stressed vowel in a longer word is 0.73 of a one-syllable word's, the voice had 0.91; now within 4% of his. durVary 1: his vowels keep about 23% (log) of their length unexplained by context, the voice 10%; 1.5 matched it but David heard it as a bit loose, so 1. VarcoV 42 to about 46. wordClass 1.5: content-word vowels against function words 1.52 to 1.64 (his 1.69), every word class within 4%, VarcoV 47 to 48, pace 5.83 to 5.75 syllables a second (his 5.86).",
+  "vot": "2026-12-18: /p/ asp 11.1 to 45 and /k/ 49.2 to 62. Voice onset time from the burst to three voiced frames, the same way on both: David /p/ 30 ms (MFA) or 50 (DTW), /t/ 30 or 40, /k/ 70; the voice was 10, 40 and 60, now 30, 40 and 60-70. The old fit measured /p/ at 23 ms, likely missing the weak labial burst"
  }
 }

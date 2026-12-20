@@ -1,0 +1,26 @@
+{
+  "altitude_ceiling": 2,
+  "cargo_capacity": 4,
+  "class": "swift",
+  "cruise_speed": 3,
+  "data": {
+    "feel": "A race fairing over one lift ring and a thruster pack. The quickest thing in the showroom, it leans hard, and there's room under the seat for a pair of gloves.",
+    "maker": "Corvane Aerospace",
+    "segment": "hover_bike"
+  },
+  "engines": 1,
+  "fuel_burn_base": 1.2,
+  "fuel_capacity": 420,
+  "fuel_type": "charge",
+  "handling": 3,
+  "hardpoints": 0,
+  "hull_hp": 7,
+  "id": "ac_swift",
+  "max_takeoff_weight": 50,
+  "name": "Swift",
+  "noise": 3,
+  "price_buy": 13500,
+  "price_rent_hourly": 180,
+  "seats": 1,
+  "takeoff_mode": "vtol"
+}

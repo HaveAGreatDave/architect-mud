@@ -33,6 +33,12 @@ import { DT, G, skaterRig, skaterFeet, goalieRig, bladeWorld, bladeLocal, keepOu
 // `pocket(c)`, when given, is where the blade that's DRAWN has the puck (the rig's blade,
 // which reaches for the puck): through a wind-up or a deke the puck rides that, so it's on
 // the stick the viewer sees and not on a pattern a foot away from it.
+// A shove landing on him (rig.js `hit`): pushed along the line from the man shoving, at `t`, chest high
+function shoveOn(by, on, t, k) {
+  const dx = on.x - by.x, dy = on.y - by.y, d = Math.hypot(dx, dy) || 1;
+  on.hit = { at: t, d: [dx / d, dy / d, 0], k };
+}
+
 export function dribble(c, pk, T, dt, rand = Math.random, pocket = null) {
   const sp = hyp(c.vx || 0, c.vy || 0);
   const shooting = !!SHOTS[c.act];
@@ -176,7 +182,9 @@ export function makeBody(kind, side, slot, seed) {
     jerseyUp: 0, react: 0, reactSide: 0, duck: 0, rag: null, blend: null, stance: 0, guard: false, grab: null, foe: null, target: null,
     bleeding: 0, blood: 0, missing: {}, active: true, scripted: false, carrying: false,
     name: '', num: 0, skin: SKINS[(r() * SKINS.length) | 0], hair: HAIRS[(r() * HAIRS.length) | 0],
-    faceGear: r() < 0.35 ? 'visor' : 'cage', cutAt: 0, lastFoot: null, sprayAt: 0, dark: 0,
+    // (today's league: about 85% in a visor, 10% veterans bare-faced, 5% in a cage; one draw, as it always was, so the
+    // random sequence after it doesn't move)
+    faceGear: ((q) => (q < 0.85 ? 'visor' : q < 0.95 ? 'bare' : 'cage'))(r()), cutAt: 0, lastFoot: null, sprayAt: 0, dark: 0,
     // goalies only
     bfly: 0, gloveW: 0, gloveTarget: null, netSide: side,
     // EVERY FIELD A BODY GETS LATER, DECLARED HERE IN ONE ORDER. The sim, the director and the
@@ -199,6 +207,7 @@ export function makeBody(kind, side, slot, seed) {
     // more of a hitter he is. Contact trades momentum by it (`separate`, `battles`), and a big
     // man gets going and carves a little slower. From the seed, so no roll is moved.
     mass: 0.86 + 0.2 * ratingsFor(seed).check + ((seed * 37) % 11) / 100, pinAt: undefined, hitAt: undefined,
+    hit: undefined, run: undefined, boxed: undefined, crew: undefined, punchMiss: undefined, _hd: undefined, _ch: undefined, _jT: undefined, _still: undefined,
   };
 }
 
@@ -245,7 +254,16 @@ export function createWorld(ice, seedKey) {
   for (let i = 0; i < 2; i++) { const o = makeBody('official', 'o', i, hash(`off${i}${seedKey}`)); o.stick = false; o.maxV = 18; W.officials.push(o); }
 
   const skaters = () => [...W.team.a, ...W.team.h].filter((b) => b.active);
-  const bodies = () => [...skaters(), W.goalie.a, W.goalie.h, ...W.officials, ...W.extras].filter((b) => b && b.active);
+  // (a new list each time, since callers keep one; one pass, as it's asked for several times a step)
+  const bodies = () => {
+    const out = [], add = (b) => { if (b && b.active) out.push(b); };
+    for (const b of W.team.a) add(b);
+    for (const b of W.team.h) add(b);
+    add(W.goalie.a); add(W.goalie.h);
+    for (const b of W.officials) add(b);
+    for (const b of W.extras) add(b);
+    return out;
+  };
   W.skaters = skaters;
   W.bodies = bodies;
   // (a man sat in the penalty box is drawn but isn't one of the men on the ice: director.js)
@@ -794,10 +812,17 @@ export function createWorld(ice, seedKey) {
   W.bloodOnGlass = (x, z, r) => { if (x > PANEL_X0 && x < RL - PANEL_X0) W.glassBlood.push({ x, z: clamp(z, BOARD_H + 0.5, GLASS_H - 0.4), r, seed: (x * 31 + z * 7) | 0 }); if (W.glassBlood.length > 30) W.glassBlood.shift(); };
 
   // ── bodies ─────────────────────────────────────────────────────────────────
+  // A dropped stick starts where his was: the debris is drawn about its middle, along its
+  // heading, so it's the middle of the shaft (butt J[18] to heel J[19]) aimed down the shaft.
+  // Not a hand: J[9] is the top hand on a left shot and the free one on a right shot.
+  const stickAt = (J, b, turn) => J[18] && J[19]
+    ? [V.lerp(J[18], J[19], 0.5), Math.atan2(J[19][1] - J[18][1], J[19][0] - J[18][0])]
+    : [J[9] || J[6], b.h + turn];
   W.knock = (b, impU, impL) => {
     const J = b.kind === 'goalie' ? goalieRig(b, W.t) : skaterRig(b, W.t);
     if (b.stick && b.kind !== 'goalie') {
-      W.addDebris('stick', J[9] || J[6], [b.vx * 0.5 + impU[0] * 0.2, b.vy * 0.5 + impU[1] * 0.2, 9], b.h + 1.3, 11, b.side);
+      const [at, rot] = stickAt(J, b, 1.3);
+      W.addDebris('stick', at, [b.vx * 0.5 + impU[0] * 0.2, b.vy * 0.5 + impU[1] * 0.2, 9], rot, 11, b.side);
       b.stick = false;
     }
     if (W.puck.carrier === b) W.loose(b.vx * 0.5 + impU[0] * 0.3, b.vy * 0.5 + impU[1] * 0.3);
@@ -826,7 +851,7 @@ export function createWorld(ice, seedKey) {
   };
   W.dropGloves = (b, helmetToo) => {
     const J = skaterRig(b, W.t);
-    if (b.stick) W.addDebris('stick', J[9], [Math.cos(b.h + 2) * 4, Math.sin(b.h + 2) * 4, 3], b.h + 1.2, 4, b.side);
+    if (b.stick) { const [at, rot] = stickAt(J, b, 1.2); W.addDebris('stick', at, [Math.cos(b.h + 2) * 4, Math.sin(b.h + 2) * 4, 3], rot, 4, b.side); }
     W.addDebris('glove', J[6], [Math.cos(b.h + 1) * 3, Math.sin(b.h + 1) * 3, 2], b.h, 5, b.side);
     W.addDebris('glove', J[9], [Math.cos(b.h - 1) * 3, Math.sin(b.h - 1) * 3, 2], b.h + 2, -5, b.side);
     if (helmetToo) { b.helmet = false; W.addDebris('helmet', J[3], [Math.cos(b.h + 2.5) * 5, Math.sin(b.h + 2.5) * 5, 6], 0, 7, b.side); }
@@ -1257,7 +1282,7 @@ export function createWorld(ice, seedKey) {
         for (const o of W.team[side === 'a' ? 'h' : 'a']) if (o.active && !o.rag && o !== carrier && hyp(o.x - nx, o.y - ny) < 8) { fx = o; break; }
         if (fx) {
           const gx = gOwn - fx.x, gy = MID_Y - fx.y, gl = hyp(gx, gy) || 1;
-          if (hyp(fx.x - m.x, fx.y - m.y) < 3.6 && W.t > (m.chkAt || 0)) { m.chkAt = W.t + 1.1 + (m.seed % 4) * 0.15; W.act(m, 'shove', 0.5); fx.react = Math.max(fx.react || 0, 0.3); }
+          if (hyp(fx.x - m.x, fx.y - m.y) < 3.6 && W.t > (m.chkAt || 0)) { m.chkAt = W.t + 1.1 + (m.seed % 4) * 0.15; W.act(m, 'shove', 0.5); fx.react = Math.max(fx.react || 0, 0.3); shoveOn(m, fx, W.t + 0.22, 0.5); }
           return { tx: fx.x + gx / gl * 2.6, ty: fx.y + gy / gl * 2.6, mv: 16, face: Math.atan2(fx.y - m.y, fx.x - m.x) };
         }
         return { tx: nx, ty: ny, mv: 18, face: Math.atan2(py - m.y, px - m.x) };
@@ -1690,6 +1715,28 @@ export function createWorld(ice, seedKey) {
         W.schedule(releaseAt('dump'), () => { if (W.puck.carrier === carrier) W.dumpTo(carrier, offGoal(side) + dir * 4, cy, 64); });
         return;
       }
+      // HE SHOOTS. In their zone, in shooting range and not off at a bad angle, a man puts it on
+      // net rather than move it again. Only the sim's shots are on goal, so this one misses: wide
+      // of a post, or into a man of theirs in the lane. It's an attempt, not a shot on goal, so
+      // the booth's count stays true. A side behind (W.down) or with the numbers shoots more.
+      {
+        const gx = offGoal(side), dGoal = hyp(gx - carrier.x, MID_Y - carrier.y);
+        const angle = Math.abs(carrier.y - MID_Y) / Math.max(1, Math.abs(gx - carrier.x));
+        const behindDown = (W.down?.[side] ?? 0) > 0;
+        if (zone && dGoal < (isDef(carrier) ? 62 : 42) && dGoal > 12 && angle < 0.6 && Math.abs(carrier.y - MID_Y) < 20 && (gx - carrier.x) * dir > 10 && !W.puckScripted && !W.script && !carrier.scripted
+          && rand() < (isDef(carrier) ? 0.3 : 0.45) + (behindDown ? 0.2 : 0)) {
+          const T = isDef(carrier) ? (rand() < 0.5 ? 'slap' : 'wrist') : (rand() < 0.6 ? 'wrist' : 'snap');
+          const sd = rand() < 0.5 ? 1 : -1, ty = MID_Y + sd * (NET_HALF + 2.2 + rand() * 3.5);
+          W.act(carrier, T, SHOTS[T].dur);
+          W.schedule(releaseAt(T), () => {
+            if (W.puck.carrier !== carrier || W.allowGoal || W.puckScripted || W.script || carrier.scripted) return;
+            W.shoot(carrier, [gx + dir * 2, ty, 0.3 + rand() * 1.2], T === 'slap' ? 88 : 72, T);
+            W.sfx('shot', { type: T });
+            W.emit('attempt', { from: carrier, staged: false });
+          });
+          return;
+        }
+      }
       // A SIDE A MAN SHORT CLEARS IT. Icing isn't called on them, so pressed in his own end a
       // man on the kill fires it the length of the ice and they get a change of shape.
       const short = W.mates(side).length < W.mates(side === 'a' ? 'h' : 'a').length;
@@ -1713,6 +1760,13 @@ export function createWorld(ice, seedKey) {
       const ownEnd = (carrier.x - RL / 2) * dir < -10;
       const atLine = !zone && (offBlue(side) - carrier.x) * dir < 28 && (carrier.vx || 0) * dir > 6;
       const stoodUp = opp.some((o) => !o.rag && hyp(o.x - carrier.x, o.y - carrier.y) < 16 && (o.x - carrier.x) * dir > 2);
+      // A SIDE BEHIND PUSHES, and so does a side with the numbers going the other way. Behind on
+      // the scoreboard (W.down, from the director) or on an odd-man rush (more of ours than theirs
+      // between him and their net), nothing goes back the way he came outside his own end: no
+      // drop, no regroup to the red line. They go to the net.
+      const ahead = (q) => (q.x - carrier.x) * dir > -2 && (offGoal(side) - q.x) * dir > 0;
+      const oddMan = !ownEnd && team.filter((m) => !m.rag && ahead(m)).length + 1 > opp.filter((o) => !o.rag && o.kind === 'skater' && ahead(o)).length;
+      const urgent = !W.script && !W.puckScripted && ((W.down?.[side] ?? 0) > 0 || oddMan);
       let best = null, bs = -1e9, bcall = null;
       for (const m of team) {
         const open = Math.min(20, ...opp.map((o) => hyp(o.x - m.x, o.y - m.y)));
@@ -1723,16 +1777,22 @@ export function createWorld(ice, seedKey) {
         if (d < (trail ? 5 : 8) || d > (stretch ? 110 : 70)) continue;
         // (never to a man over their line, or going over it, with the puck outside it: offside)
         if (!W.calls.zone[side] && (W.overLine(m) || (m.run && (m.run.x - offBlue(side)) * dir > 1))) continue;
+        // (and in their zone, never back out over the line: the play works toward their net)
+        if (zone && (m.x - offBlue(side)) * dir < 2) continue;
+        // (nor, moving up the ice, a long one back the way he came unless he's pressed)
+        if (!zone && !press && fwd < -12 && (carrier.vx || 0) * dir > 4) continue;
+        if (urgent && !ownEnd && fwd < -8) continue;
         const call = stretch ? 'stretch' : trail && atLine && stoodUp ? 'drop'
           : zone && !isDef(m) && hyp(m.x - offGoal(side), m.y - MID_Y) < 30 && (offGoal(side) - m.x) * dir > 3 ? 'slot' : null;
         const lm = laneMargin(carrier, m, call === 'stretch' ? 86 : 70, opp).margin;
         let sc = open * 1.2 + rand() * 4 - (lm < 0 ? 22 : lm < 0.3 ? (0.3 - lm) * 45 : 0) * (1.2 - 0.4 * prt);
-        if (zone) sc += (isDef(m) && !isDef(carrier) ? 9 : 0) + (isDef(m) && isDef(carrier) ? 4 : 0) + (!isDef(m) && isDef(carrier) && Math.abs(m.x - offGoal(side)) < 30 ? 6 : 0)
-          + (call === 'slot' && lm > 0.3 && open > 8 ? 12 : 0);
-        else sc += clamp(fwd, -20, 25) * 0.4 + (m.slot === 0 || m.slot === 2 ? 4 : 0)
+        // (in the zone the puck goes toward the net: low and to the slot, the point only as an outlet)
+        if (zone) sc += (isDef(m) && !isDef(carrier) ? 2 : 0) + (isDef(m) && isDef(carrier) ? 2 : 0) + (!isDef(m) && Math.abs(m.x - offGoal(side)) < 30 ? 7 : 0)
+          + clamp(fwd, -15, 20) * 0.35 + (call === 'slot' && lm > 0.3 && open > 8 ? 16 : 0);
+        else sc += clamp(fwd, -20, 25) * (fwd < 0 ? 0.9 : 0.4) + (m.slot === 0 || m.slot === 2 ? 4 : 0)
           // (a stretch springs a man, and a good passer looks for it first)
           + (call === 'stretch' && lm > 0.3 && open > 10 ? 6 + 8 * prt : 0)
-          + (call === 'drop' ? 14 : 0);
+          + (call === 'drop' ? 14 : 0) + (urgent ? clamp(fwd, 0, 30) * 0.5 : 0);
         if (sc > bs) { bs = sc; best = m; bcall = call; }
       }
       // HEMMED IN, HE GETS IT OUT. In his own end with two of theirs on him (or one, and he's
@@ -1896,7 +1956,7 @@ export function createWorld(ice, seedKey) {
       const n = m.chkN = (m.chkN || 0) + 1, k = BATTLE[(n + m.seed) % BATTLE.length];
       m.chkAt = W.t + 0.45 + ((m.seed + n * 7) % 5) * 0.08;
       if (k === 'shove') {
-        m.target = foe; foe.react = Math.max(foe.react || 0, 0.35);
+        m.target = foe; foe.react = Math.max(foe.react || 0, 0.35); shoveOn(m, foe, W.t + 0.22, 0.6);
         if (foe.y < 7 || foe.y > RW - 7 || foe.x < 14 || foe.x > RL - 14) { W.boardShake = Math.max(W.boardShake, 0.25); W.sfx('boards', { x: foe.x, y: foe.y, speed: 8 }); }
       } else W.sfx(k === 'sweep' ? 'sweep' : 'stick', { x: m.x });
       W.act(m, k, k === 'shove' ? 0.5 : 0.4);

@@ -1,0 +1,27 @@
+{
+  "description": "Glass shelves of bottles, lit from behind. They're arranged by colour. The seals are still on nearly all of them.",
+  "flags": {
+    "aliases": [
+      "bottles",
+      "shelves"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        3.2,
+        0.46,
+        2.3
+      ],
+      "form": "barwall"
+    },
+    "spot": {
+      "along": -3.6,
+      "wall": "back"
+    }
+  },
+  "id": "furn_penthouse_party_backbar",
+  "name": "back bar",
+  "object_type": "decoration",
+  "price": 0,
+  "zone_id": "zone_solenne_penthouse_4"
+}

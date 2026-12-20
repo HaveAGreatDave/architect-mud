@@ -99,6 +99,7 @@
   "dodge": 4,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy rushes $player in a horrible skittering burst.",

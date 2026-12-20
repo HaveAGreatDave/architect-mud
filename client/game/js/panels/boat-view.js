@@ -386,7 +386,6 @@ export function openBoat(ctx = {}) {
     + '<button class="boat-chip boat-ext" type="button" title="external / helm view (V)">◎ EXT</button>'
     + '<button class="boat-chip boat-ride" type="button" title="helm camera motion: full / soft / steady (N), the boat still rides the full sea">RIDE FULL</button>'
     + '<button class="boat-chip boat-help-btn" type="button" title="controls (?)">?</button>'
-    + '<button class="boat-chip boat-hidebtn" type="button" title="hide the text panel, keep the command bar">⊟</button>'
     + `<button class="boat-chip boat-big" type="button" title="${BIGSCREEN_TITLE}">${BIGSCREEN_GLYPH}</button>`
     + '<button class="boat-chip boat-x" type="button" title="step off (ESC)">✕</button>'
     + '</div>'
@@ -528,9 +527,7 @@ export function openBoat(ctx = {}) {
   st.berthEl?.addEventListener?.('click', (e) => { if (e.target.closest?.('[data-berth-act]')) berthAct(); });
   st.svcOpen = () => !!root.querySelector?.('#mar-svc.open');
   bindBigScreenButton(root.querySelector?.('.boat-big'));
-  // ⊟: the log folds away and the command bar stays. The seat opens that way, like every vehicle.
-  const hideBtn = root.querySelector?.('.boat-hidebtn');
-  bindSeatRungs({ hide: hideBtn });   // ⊟, opening folded (seat-ladder.js)
+  bindSeatRungs();   // the log folds away and the command bar stays (seat-ladder.js)
   root.querySelector?.('.boat-x')?.addEventListener('click', () => toggleOut());
   root.querySelectorAll?.('.boat-hold')?.forEach?.((b) => {
     const k = b.dataset.key;

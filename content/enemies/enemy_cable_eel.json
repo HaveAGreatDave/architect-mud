@@ -83,6 +83,7 @@
   "dodge": 3,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy coils and lunges at $player, jaws wide.",

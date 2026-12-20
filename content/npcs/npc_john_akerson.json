@@ -302,51 +302,221 @@
       "lost": [
         "That's fine. That's absolutely fine. I wasn't trying.",
         "Get out of my chair. Actually, stay there, I'm getting up.",
-        "You got lucky and you know it."
+        "You got lucky and you know it.",
+        "Again. Sit down, we're playing again. No. Tomorrow."
       ],
       "won": [
         "Good game. Mostly for me.",
-        "That's how it's done. Write it down."
+        "That's how it's done. Write it down.",
+        "Same again? I've got all night.",
+        "You nearly had me. You didn't, but nearly."
       ],
       "sore": [
         "No. I don't want to play you right now.",
         "You've had your fun. Leave me alone for a bit."
       ],
+      "drawYes": [
+        "Fine. A draw. I had you, though.",
+        "Yeah, all right. Nobody won. Tell people that."
+      ],
+      "drawNo": [
+        "A draw? No. I want to win this.",
+        "No. Play it out."
+      ],
       "yourBlunder": [
         "Oh, you didn't mean that. You did? Wonderful.",
         "Thank you. Genuinely. That's a gift.",
-        "I'm going to pretend I didn't see that. No I'm not."
+        "I'm going to pretend I didn't see that. No I'm not.",
+        "Are you sure? Too late, you let go of it.",
+        "Oh no. Oh, that's bad for you.",
+        "I had a whole plan. I don't need it now."
       ],
       "yourGoodMove": [
         "Hm. Okay. Who taught you that?",
         "That's annoying. That's a good move and it's annoying.",
-        "Don't look pleased. It's rude."
+        "Don't look pleased. It's rude.",
+        "Right. Didn't see that. Don't tell anyone.",
+        "Okay, that one hurt.",
+        "Huh. You've played before."
       ],
       "giveCheck": [
         "Check. Say it with me.",
-        "Check. Take your time, you've earned the panic."
+        "Check. Take your time, you've earned the panic.",
+        "Check. You might want to move him.",
+        "That's check, by the way."
       ],
       "inCheck": [
         "Yes, I see it. I'm not blind.",
-        "Check. Fine. Rude, but fine."
+        "Check. Fine. Rude, but fine.",
+        "Okay, okay. He's moving.",
+        "Check, sure. It doesn't mean anything yet."
       ],
       "myCapture": [
         "I'll have that.",
         "Mine now. Don't sulk.",
-        "That was never really yours."
+        "That was never really yours.",
+        "Thanks for the {piece}.",
+        "You weren't using that {piece}, were you?",
+        "One {piece}. Lovely."
       ],
       "lostPiece": [
         "I was done with it anyway.",
         "That's a sacrifice. You wouldn't understand.",
-        "Fine. Take it. See if I care."
+        "Fine. Take it. See if I care.",
+        "I liked that {piece}.",
+        "You can have the {piece}. I've got others.",
+        "Enjoy the {piece}. It won't help."
       ],
       "winning": [
         "You can resign, you know. Nobody's filming.",
-        "This is going very well. For me, I mean."
+        "This is going very well. For me, I mean.",
+        "I'm not saying it's over. I'm just thinking it.",
+        "How are you feeling over there? You look warm.",
+        "Do you want a drink? You look like you want a drink."
       ],
       "losing": [
         "This position's cursed. I'm not losing, the board is.",
-        "Stop humming. You're not humming? Well, stop thinking so loudly."
+        "Stop humming. You're not humming? Well, stop thinking so loudly.",
+        "It's fine. I play better when I'm behind.",
+        "I'm letting you get comfortable.",
+        "Don't smile. I can see you smiling."
+      ],
+      "giveCheckAgain": [
+        "Check again. He gets about, your king.",
+        "And again. Check.",
+        "Check. I could do this all night."
+      ],
+      "inCheckAgain": [
+        "Again? Leave him alone.",
+        "You keep doing that. It's not working.",
+        "Yes. Check. I know how it works."
+      ],
+      "tookQueen": [
+        "There she goes. Say goodbye to her.",
+        "Your queen. I've got your queen. Look at that.",
+        "That was your queen. Did you know that was your queen?"
+      ],
+      "lostQueen": [
+        "No. No, no. That's my queen.",
+        "You took my queen. In my own house.",
+        "Okay. I don't need her. Plenty of people win without one."
+      ],
+      "iPromote": [
+        "That's a queen now. He worked hard for that.",
+        "New queen. I love this bit."
+      ],
+      "youPromote": [
+        "I should have dealt with him ages ago.",
+        "Great, you've got another one."
+      ],
+      "comeback": [
+        "Look at that. I'm winning again.",
+        "You had me, and you let me go. I'd be furious.",
+        "See? I told you it was fine."
+      ],
+      "slipped": [
+        "Hang on. I was winning a minute ago.",
+        "How did that happen? I was miles ahead.",
+        "Forget how it looked before. That doesn't count."
+      ],
+      "trade": [
+        "Fair swap.",
+        "One each. Fine.",
+        "You take mine, I take yours. Very grown up."
+      ],
+      "iCastle": [
+        "Tucked away. Try and get him now.",
+        "I castle. You should always castle."
+      ],
+      "youCastle": [
+        "Hiding already?",
+        "Sensible. Boring, but sensible.",
+        "He won't be safe there either."
+      ],
+      "openKing": [
+        "King's pawn. Everybody does king's pawn.",
+        "Straight down the middle. Good, I like a fight."
+      ],
+      "openQueen": [
+        "Queen's pawn. This is going to be a long one, isn't it?",
+        "Oh, you're one of those. Fine."
+      ],
+      "openOdd": [
+        "What's that? Is that a thing?",
+        "Interesting. I don't mean good.",
+        "Nobody opens with that. Do they?"
+      ],
+      "myOpening": [
+        "There. Your turn.",
+        "I always do this one. It works."
+      ],
+      "eyeQueen": [
+        "I'd look at your queen, if I were you.",
+        "Your queen's not very happy there.",
+        "Is she all right there, your queen?"
+      ],
+      "eyePiece": [
+        "I like the look of that {piece}.",
+        "Nobody's looking after your {piece}.",
+        "See your {piece} on {square}? I do."
+      ],
+      "endgame": [
+        "Not many of us left.",
+        "Right, this is where it gets serious.",
+        "Nearly empty, that board. I like it like this."
+      ],
+      "ahead": [
+        "I'm a bit better here, I think.",
+        "This is nice. I'm enjoying this.",
+        "I wouldn't swap sides with you."
+      ],
+      "behind": [
+        "Hm. I don't love this.",
+        "Give me a second. No, I'm fine.",
+        "You're a bit better than I thought. A bit."
+      ],
+      "even": [
+        "Close, this.",
+        "Nothing in it yet.",
+        "You're quiet. Are you always this quiet?",
+        "Nice view, isn't it? Don't look at it. Play.",
+        "I should get a better chair for that side. Is it all right?"
+      ],
+      "slow": [
+        "Take your time. I mean it. I've got nowhere to be.",
+        "It's you, by the way.",
+        "Any of them will do. They're all bad."
+      ],
+      "verySlow": [
+        "Are you still playing? I can't tell.",
+        "I could have done a whole show by now.",
+        "Just pick one. It's a game, not a wedding."
+      ],
+      "yourClock": [
+        "You're nearly out of time.",
+        "Clock. Look at the clock.",
+        "Quick, before it goes for you."
+      ],
+      "wonMate": [
+        "Mate. That's mate. Don't get up, I want to enjoy it.",
+        "That's checkmate. Shake my hand.",
+        "Mate. I saw that six moves ago. Four. I saw it."
+      ],
+      "wonResign": [
+        "Good choice. I'd have done the same.",
+        "You're giving up? I was just getting going."
+      ],
+      "wonForfeit": [
+        "You ran out of time. I still count it.",
+        "That's the clock. I win. I'd have won anyway."
+      ],
+      "lostMate": [
+        "Is that mate? Let me look. No, hang on. That's mate.",
+        "Mate. At my own table. Wonderful."
+      ],
+      "drawn": [
+        "A draw. So we both lose.",
+        "Nobody won. I was closer, though."
       ]
     },
     "chess_lore": [
@@ -518,6 +688,10 @@
       ]
     },
     "chess_persona": {
+      "engine": "stockfish",
+      "elo": 1200,
+      "slip": 0.075,
+      "book": "john_akerson",
       "depth": 3,
       "quiesce": 3,
       "budget": 30000,
@@ -527,7 +701,7 @@
   },
   "home_activities": [
     "pours two fingers of something amber and pointedly doesn't offer you any",
-    "\"Thirty-ninth floor. You can't hear the city scream from up here. Thirty-eight floors of other people's noise, and all of it underneath me.\"",
+    "\"Thirty-first floor, upstairs. You can't hear the city from up there. Thirty floors of other people's noise, and all of it underneath me.\"",
     "sprawls back on the emperor bed and scrolls last night's ratings on a floating screen, smirking",
     "practises a monologue punchline to the window, nails it, and toasts his own reflection",
     "\"I've interviewed presidents, killers, and one very rude AI. Sit down before you embarrass us both.\"",

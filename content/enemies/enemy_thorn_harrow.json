@@ -49,6 +49,7 @@
   "dodge": 11,
   "faction": "ideology_wildblood",
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "The Road Harrow rises onto two points and stays there.",

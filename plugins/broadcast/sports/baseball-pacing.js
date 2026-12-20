@@ -5,16 +5,23 @@
 // and then stood still, and a line of chatter held the park still for a whole hold of its own.
 // That was the freeze between at-bats.
 //
-// Now a line holds for about as long as it takes to hear (95 ms a character, the read-aloud
-// voice's pace, as hockey's do), and each play is timed by the park's own clock
+// Now a line holds for about as long as it takes to hear (64 ms a character and 0.7 s, fitted to
+// Chip and Dusty's reads on air: it covers 97% of lines with a short turn between speakers), and
+// each play is timed by the park's own clock
 // (client/game/js/panels/diamond/timing.js, the numbers the 3-D park stages by): the call ends no
 // sooner than the play lands (`landBy`) and the call's been said, and the next payload waits for
 // what the park does after the landing (`afterLand`: a home run's trot and replay, the field
 // walking back). What's left of each plate appearance belongs to the booth (baseball-booth.js),
 // whose lines are optional: a slot too short for all of them loses the least needed first,
-// spread through the game rather than off its end, and a slot with room to spare is filled by
-// scaling every hold, so the booth leaves a little more air between its lines rather than a hole
-// after them. A two-man exchange is dropped whole or kept whole.
+// spread through the game rather than off its end. A two-man exchange is dropped whole or kept
+// whole.
+//
+// A slot with room to spare gives it to the plays, never to the gaps between speakers. It used to
+// scale every hold, up to three times: at the live clock 35 of a game's 59 minutes were silence
+// after a line, the call held 23 s with Dusty's answer after it, and two lines of talk had 1.6 s
+// between them (2026-12-18). Now each play's share goes on the last line of its group: the park
+// spends the first 60% of the span on the pitches (timing.js budgetOf) and the call comes on the
+// landing, the answer straight after it, and the quiet falls while the park resets for the next man.
 //
 // A payload's `hold` (written by index.js for a sport with `holdSpansGap`) is the time to the
 // next payload, booth lines and all, so the park keeps playing through the talk.
@@ -22,8 +29,8 @@
 // Pure: same lines in, same holds out, on every server.
 import { landBy, afterLand } from '../../../client/game/js/panels/diamond/timing.js';
 
-const MS_PER_CHAR = 95, HOLD_BASE_MS = 900;
-export const HOLD_MIN_MS = 3000, HOLD_MAX_MS = 24000;
+const MS_PER_CHAR = 64, HOLD_BASE_MS = 700;
+export const HOLD_MIN_MS = 1500, HOLD_MAX_MS = 24000;
 
 // What's said, without a speaker's "Name says" wrapper.
 const spoken = (text) => { const s = String(text || '').trim(); const m = /^(.+?) says, "([\s\S]*)"$/.exec(s); return m ? m[2] : s; };
@@ -84,7 +91,7 @@ function settle(n, pre, call, post, get, set, floorOf, tick) {
 // `lines` are the game's say nodes in air order. A booth line's `_opt` is { p, g }: its
 // priority (lower goes first) and its group (a two-man exchange shares one). Returns
 // { holds: Map(node -> ms), dropped: Set(node) }.
-export function paceCalls(lines, fillMs, tickMs, { maxScale = 3 } = {}) {
+export function paceCalls(lines, fillMs, tickMs) {
   const nat = new Map(lines.map((n) => [n, holdFor(n.text, n.graphic)]));
   // the call's natural hold makes up what the talk before it leaves of the play's time; again
   // once the cut has thinned the talk
@@ -97,6 +104,7 @@ export function paceCalls(lines, fillMs, tickMs, { maxScale = 3 } = {}) {
   };
   boost(lines);
   const sum = (list) => list.reduce((a, n) => a + nat.get(n), 0);
+  const sum2 = (m) => [...m.values()].reduce((a, b) => a + b, 0);
   const dropped = new Set();
   let live = lines;
   let over = sum(live) - fillMs;
@@ -119,15 +127,14 @@ export function paceCalls(lines, fillMs, tickMs, { maxScale = 3 } = {}) {
     boost(live);
   }
   const total = Math.max(1, sum(live));
-  const scale = Math.min(maxScale, Math.max(0.7, fillMs / total));
-  const q = (ms) => Math.max(tickMs, Math.floor(ms / tickMs) * tickMs);
-  const floor = (m) => q(holdFor(m.text, m.graphic));
-  const holds = new Map(live.map((n) => [n, q(nat.get(n) * scale)]));
-  // Settle each play against its real time to the next payload. The talk before the call goes
-  // no longer than the play takes to land, its lines cut back to their floor from the last, and
-  // the call holds long enough for the rest, taking it from the talk after the call. Moving time
-  // inside one payload's span leaves the span, and so the pitches' budget, as it was.
-  for (const { i, c, end } of playGroups(live)) {
+  // a hold is a whole tick, rounded up so a line isn't cut short of its read; over the slot after
+  // the cut, every hold is squeezed, to no less than 0.9 of it (the TV queues a line that runs over)
+  const up = (ms) => Math.max(tickMs, Math.ceil(ms / tickMs) * tickMs);
+  const squeeze = Math.min(1, Math.max(0.9, fillMs / total));
+  const floor = (m) => up(holdFor(m.text, m.graphic) * squeeze);
+  const holds = new Map(live.map((n) => [n, up(nat.get(n) * squeeze)]));
+  const groups = playGroups(live);
+  const settleAll = () => { for (const { i, c, end } of groups) {
     const pre = live.slice(i, c), post = live.slice(c + 1, end);
     // talk that would run past the landing is cut back to its floor, last lines first
     const preMs = () => pre.reduce((a, m) => a + holds.get(m), 0);
@@ -137,6 +144,16 @@ export function paceCalls(lines, fillMs, tickMs, { maxScale = 3 } = {}) {
       holds.set(m, holds.get(m) - spare); holds.set(live[c], holds.get(live[c]) + spare);
     }
     settle(live[i], pre, live[c], post, (m) => holds.get(m), (m, v) => holds.set(m, v), floor, tickMs);
+  } };
+  settleAll();
+  // What's left of the slot goes to the plays, a like share each on the last line of its group
+  // (after the call and the answer to it). The span grows, so the park lands later and settling
+  // again moves what the call now needs from that last line to the call: the pitches take it.
+  const left = fillMs - sum2(holds);
+  if (left >= tickMs && groups.length) {
+    const ticks = Math.floor(left / tickMs), each = Math.floor(ticks / groups.length), extra = ticks - each * groups.length;
+    groups.forEach(({ end }, k) => { const last = live[end - 1]; holds.set(last, holds.get(last) + (each + (k < extra ? 1 : 0)) * tickMs); });
+    settleAll();
   }
   return { holds, dropped };
 }

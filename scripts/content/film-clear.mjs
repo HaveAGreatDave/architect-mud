@@ -7,7 +7,9 @@ import { filmPose, FILM_FLY_AT, FILM_LOGO } from '../../client/game/js/panels/fi
 import { TILE_M } from '../../client/shared/world-scale.js';
 
 const DIR = new URL('../../client/game/assets/lite/', import.meta.url);
-const MARGIN = 3 / TILE_M;   // 3 m, in tiles
+// 8 m, in tiles: below the roofs the route keeps to the middle of the street, and Coldwater's are 16 to 18 m between the
+// fronts, so 8 m is half a street; nearer than that the lens is in the facade's detail, and it reads as a clip
+const MARGIN = 8 / TILE_M;
 const boxes = [];
 for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.bin'))) {
   for (const t of decodeChunk(fs.readFileSync(new URL(f, DIR))).tiles) {
@@ -17,10 +19,11 @@ for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.bin'))) {
   }
 }
 // the door the film is played from (the clone facility's way out) only shapes the first keys; the route is fixed
-const A = { dx: 921, dy: 912, fx: 0, fy: 1, sx: 0, sy: 1, cx: 908, cy: 909, eye: 0.09, name: 'first_out' };
+const A = { dx: 919.6, dy: 903, fx: 1, fy: 0, sx: 0, sy: 1, cx: 908, cy: 909, eye: 0.09, name: 'first_out' };
 let bad = 0, close = Infinity;
-// from take-off to the last key (the title's end); after it the camera drops back to your eyes at the door
-for (let t = FILM_FLY_AT + 1; t < FILM_LOGO.gone; t += 0.05) {
+// from the take-off, straight up out of the street, to the last key (the title's end); after it the camera drops back
+// to your eyes at the door
+for (let t = FILM_FLY_AT; t < FILM_LOGO.gone; t += 0.05) {
   const P = filmPose(A, t);
   if (P.done) break;
   const [x, y, z] = P.p;

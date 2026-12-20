@@ -197,6 +197,11 @@
               "fill": "#1d55d8"
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/basin-blue-birds-cap.png",
+            "full": "/assets/crests/deadball/basin-blue-birds-full.png",
+            "small": "/assets/crests/deadball/basin-blue-birds-emblem.png"
+          },
           "layers": [
             {
               "d": "M96 50L95.6 56L94.4 61.9L92.5 67.6L89.8 73L86.5 78L82.5 82.5L78 86.5L73 89.8L67.6 92.5L61.9 94.4L56 95.6L50 96L44 95.6L38.1 94.4L32.4 92.5L27 89.8L22 86.5L17.5 82.5L13.5 78L10.2 73L7.5 67.6L5.6 61.9L4.4 56L4 50L4.4 44L5.6 38.1L7.5 32.4L10.2 27L13.5 22L17.5 17.5L22 13.5L27 10.2L32.4 7.5L38.1 5.6L44 4.4L50 4L56 4.4L61.9 5.6L67.6 7.5L73 10.2L78 13.5L82.5 17.5L86.5 22L89.8 27L92.5 32.4L94.4 38.1L95.6 44Z",
@@ -626,6 +631,11 @@
               "sw": 8
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/boomtown-bombers-cap.png",
+            "full": "/assets/crests/deadball/boomtown-bombers-full.png",
+            "small": "/assets/crests/deadball/boomtown-bombers-emblem.png"
+          },
           "layers": [
             {
               "d": "M97 50L96.6 56.1L95.4 62.2L93.4 68L90.7 73.5L87.3 78.6L83.2 83.2L78.6 87.3L73.5 90.7L68 93.4L62.2 95.4L56.1 96.6L50 97L43.9 96.6L37.8 95.4L32 93.4L26.5 90.7L21.4 87.3L16.8 83.2L12.7 78.6L9.3 73.5L6.6 68L4.6 62.2L3.4 56.1L3 50L3.4 43.9L4.6 37.8L6.6 32L9.3 26.5L12.7 21.4L16.8 16.8L21.4 12.7L26.5 9.3L32 6.6L37.8 4.6L43.9 3.4L50 3L56.1 3.4L62.2 4.6L68 6.6L73.5 9.3L78.6 12.7L83.2 16.8L87.3 21.4L90.7 26.5L93.4 32L95.4 37.8L96.6 43.9Z",
@@ -967,6 +977,11 @@
               "fill": "#151113"
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/coldwater-crows-cap.png",
+            "full": "/assets/crests/deadball/coldwater-crows-full.png",
+            "small": "/assets/crests/deadball/coldwater-crows-emblem.png"
+          },
           "layers": [
             {
               "d": "M7 47L7.1 43.6L7.5 40.3L8.2 37L9.1 33.7L10.3 30.5L11.7 27.5L13.3 24.5L15.2 21.7L17.3 19.1L19.6 16.6L22.1 14.3L24.7 12.2L27.5 10.3L30.5 8.7L33.5 7.3L36.7 6.1L40 5.2L43.3 4.5L46.6 4.1L50 4L53.4 4.1L56.7 4.5L60 5.2L63.3 6.1L66.5 7.3L69.5 8.7L72.5 10.3L75.3 12.2L77.9 14.3L80.4 16.6L82.7 19.1L84.8 21.7L86.7 24.5L88.3 27.5L89.7 30.5L90.9 33.7L91.8 37L92.5 40.3L92.9 43.6L93 47L93 86L92.8 90.8L92 93L90.8 94.8L89 96L86.8 96.8L84 97L16 97L13.3 96.8L11 96L9.3 94.8L8 93L7.3 90.8L7 88Z",
@@ -1315,6 +1330,11 @@
               "fill": "#f4f4f0"
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/docks-district-dolphins-cap.png",
+            "full": "/assets/crests/deadball/docks-district-dolphins-full.png",
+            "small": "/assets/crests/deadball/docks-district-dolphins-emblem.png"
+          },
           "layers": [
             {
               "d": "M97 50L96.6 56.1L95.4 62.2L93.4 68L90.7 73.5L87.3 78.6L83.2 83.2L78.6 87.3L73.5 90.7L68 93.4L62.2 95.4L56.1 96.6L50 97L43.9 96.6L37.8 95.4L32 93.4L26.5 90.7L21.4 87.3L16.8 83.2L12.7 78.6L9.3 73.5L6.6 68L4.6 62.2L3.4 56.1L3 50L3.4 43.9L4.6 37.8L6.6 32L9.3 26.5L12.7 21.4L16.8 16.8L21.4 12.7L26.5 9.3L32 6.6L37.8 4.6L43.9 3.4L50 3L56.1 3.4L62.2 4.6L68 6.6L73.5 9.3L78.6 12.7L83.2 16.8L87.3 21.4L90.7 26.5L93.4 32L95.4 37.8L96.6 43.9Z",
@@ -1611,6 +1631,11 @@
               "fill": "#efe6d2"
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/marquee-mastodons-cap.png",
+            "full": "/assets/crests/deadball/marquee-mastodons-full.png",
+            "small": "/assets/crests/deadball/marquee-mastodons-emblem.png"
+          },
           "layers": [
             {
               "d": "M98 50L97.6 56.3L96.4 62.4L94.3 68.4L91.6 74L88.1 79.2L83.9 83.9L79.2 88.1L74 91.6L68.4 94.3L62.4 96.4L56.3 97.6L50 98L43.7 97.6L37.6 96.4L31.6 94.3L26 91.6L20.8 88.1L16.1 83.9L11.9 79.2L8.4 74L5.7 68.4L3.6 62.4L2.4 56.3L2 50L2.4 43.7L3.6 37.6L5.7 31.6L8.4 26L11.9 20.8L16.1 16.1L20.8 11.9L26 8.4L31.6 5.7L37.6 3.6L43.7 2.4L50 2L56.3 2.4L62.4 3.6L68.4 5.7L74 8.4L79.2 11.9L83.9 16.1L88.1 20.8L91.6 26L94.3 31.6L96.4 37.6L97.6 43.7Z",
@@ -1978,6 +2003,11 @@
               "fill": "#bd3039"
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/rustpile-red-sox-cap.png",
+            "full": "/assets/crests/deadball/rustpile-red-sox-full.png",
+            "small": "/assets/crests/deadball/rustpile-red-sox-emblem.png"
+          },
           "layers": [
             {
               "d": "M91 50L96.9 52.8L96 59.4L89.6 60.6L85.5 70.5L89.2 75.9L85.2 81.2L79 79L70.5 85.5L71 92L64.9 94.6L60.6 89.6L50 91L47.2 96.9L40.6 96L39.4 89.6L29.5 85.5L24.1 89.2L18.8 85.2L21 79L14.5 70.5L8 71L5.4 64.9L10.4 60.6L9 50L3.1 47.2L4 40.6L10.4 39.4L14.5 29.5L10.8 24.1L14.8 18.8L21 21L29.5 14.5L29 8L35.1 5.4L39.4 10.4L50 9L52.8 3.1L59.4 4L60.6 10.4L70.5 14.5L75.9 10.8L81.2 14.8L79 21L85.5 29.5L92 29L94.6 35.1L89.6 39.4Z",
@@ -2288,6 +2318,11 @@
               "sw": 5
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/westside-white-sox-cap.png",
+            "full": "/assets/crests/deadball/westside-white-sox-full.png",
+            "small": "/assets/crests/deadball/westside-white-sox-emblem.png"
+          },
           "layers": [
             {
               "d": "M97 50L96.6 56.1L95.4 62.2L93.4 68L90.7 73.5L87.3 78.6L83.2 83.2L78.6 87.3L73.5 90.7L68 93.4L62.2 95.4L56.1 96.6L50 97L43.9 96.6L37.8 95.4L32 93.4L26.5 90.7L21.4 87.3L16.8 83.2L12.7 78.6L9.3 73.5L6.6 68L4.6 62.2L3.4 56.1L3 50L3.4 43.9L4.6 37.8L6.6 32L9.3 26.5L12.7 21.4L16.8 16.8L21.4 12.7L26.5 9.3L32 6.6L37.8 4.6L43.9 3.4L50 3L56.1 3.4L62.2 4.6L68 6.6L73.5 9.3L78.6 12.7L83.2 16.8L87.3 21.4L90.7 26.5L93.4 32L95.4 37.8L96.6 43.9Z",
@@ -2662,6 +2697,11 @@
               "fill": "#ffcd00"
             }
           ],
+          "img": {
+            "cap": "/assets/crests/deadball/yards-yellowjackets-cap.png",
+            "full": "/assets/crests/deadball/yards-yellowjackets-full.png",
+            "small": "/assets/crests/deadball/yards-yellowjackets-emblem.png"
+          },
           "layers": [
             {
               "d": "M91.6 74L50 98L8.4 74L8.4 26L50 2L91.6 26Z",

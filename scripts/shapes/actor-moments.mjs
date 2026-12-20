@@ -3,7 +3,9 @@
 // (The clips' feet are actor-feet.mjs's, which checks every standing clip.)
 import { npcDay, momentAt, phaseOf } from '../../client/shared/npc-day.js';
 import { MOMENT_MOVES, MOMENT_STAND_ONLY, momentClip } from '../../client/game/js/panels/actor-moments.js';
-import { ACTOR_ROOM_CLIPS } from '../../client/game/js/panels/actor3d.js';
+import { ACTOR_ROOM_CLIPS, ACTOR_CLIPS, actorSkinAt } from '../../client/game/js/panels/actor3d.js';
+import { finishArms, phoneDraw, keepArms, heldFrame, CLIP_HANDS } from '../../client/game/js/panels/gl/figure-reach.js';
+import { FIGURE_BONE as BN } from '../../client/game/js/panels/figure.js';
 
 let fails = 0;
 const fail = (m) => { fails++; console.error('FAIL', m); };
@@ -43,4 +45,34 @@ for (const p of ['small', 'waking', 'morning', 'midday', 'afternoon', 'evening',
 const share = moments / slots;
 if (share < 0.1 || share > 0.4) fail(`moments are ${(share * 100).toFixed(1)}% of slots`);
 if (phaseOf(3) !== 'small' || phaseOf(12, 'shop') !== 'working') fail('phaseOf');
+
+// A PHONE COMES OUT OF A POCKET AND GOES BACK IN ONE (gl/figure-reach.js phoneDraw), in every clip that has one: none in
+// the hand to start with, first and last seen at the hip, out in between, and the hand never jumps. The body is held
+// still (one idle or sat pose under the phone's own clip is the caller's blend, room-people.js), so this is the reach's.
+const at = (m, p) => [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+const durs = new Map([...ACTOR_CLIPS, ...ACTOR_ROOM_CLIPS].map((c) => [c.name, c.dur || 6]));
+for (const [clip, spec] of Object.entries(CLIP_HANDS)) {
+  if (!spec?.phone) continue;
+  if (!durs.has(clip)) { fail(`${clip} has a phone and isn't a clip`); continue; }
+  const L = spec.side || 'R', s = L === 'L' ? 1 : -1, rest = clip.startsWith('sit') ? 'sit' : clip.startsWith('lie') ? 'lieBack' : 'idle';
+  const dur = durs.get(clip), p0 = spec.win ? Math.max(0, spec.win[0] - 0.02) : 0, on = spec.win ? (spec.win[1] - p0) * dur : 3, id = 'gate-' + clip;
+  let was = null, worst = 0, first = null, last = null, out = false;
+  for (let i = 0; i <= (on + 2.4) * 60; i++) {
+    const t = i / 60 - 0.5, go = t >= 0 && t < on, c = go ? clip : rest, p = go ? (p0 + t / dur) % 1 : 0;
+    const draw = phoneDraw(id, c, p, t) || false, a = finishArms(actorSkinAt(c, p), { clip: c, phase: p, t, id, draw });
+    keepArms(id, a.S);
+    const hand = at(a.S[BN['hand' + L]], heldFrame('phone', s).c), hip = at(a.S[BN['thigh' + L]], [s * 0.172, 0.925, 0.05]);
+    const off = Math.hypot(...hand.map((v, k) => v - hip[k])), holds = a.hold[L] === 'phone';
+    if (i === 0 && holds) fail(`${clip}: a phone in the hand before it's been got out`);
+    if (holds) { first ??= off; last = off; if (draw.q >= 1) out = true; }
+    // (off the chest: a change of clip cuts here from one body to another, which the caller blends)
+    const C = a.S[BN.chest], d = hand.map((v, k) => v - C[12 + k]), near = [0, 4, 8].map((o) => C[o] * d[0] + C[o + 1] * d[1] + C[o + 2] * d[2]);
+    if (was && holds) worst = Math.max(worst, Math.hypot(...near.map((v, k) => v - was[k])) * 60);
+    was = holds ? near : null;
+  }
+  if (!out) fail(`${clip}: the phone never got all the way out`);
+  if (!(first < 0.12)) fail(`${clip}: the phone turned up ${(first * 100).toFixed(0)} cm from the pocket`);
+  if (!(last < 0.12)) fail(`${clip}: the phone went ${(last * 100).toFixed(0)} cm from the pocket`);
+  if (worst > 4.5) fail(`${clip}: the hand with the phone went at ${worst.toFixed(1)} m/s`);
+}
 if (fails) { console.error(`actor-moments: ${fails} failure(s)`); process.exit(1); }

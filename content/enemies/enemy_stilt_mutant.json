@@ -84,6 +84,7 @@
   "dodge": 4,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy scissors sideways out of the dark at $player.",

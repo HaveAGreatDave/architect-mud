@@ -12,10 +12,9 @@
 	background:
 		repeating-linear-gradient(0deg, rgba(255, 214, 140, 0.07) 0 1px, transparent 1px 4px),
 		radial-gradient(130% 70% at 50% 100%, rgba(255, 186, 80, 0.30), transparent 70%),
-		linear-gradient(180deg, rgba(40, 26, 8, 0.22), rgba(60, 38, 10, 0.40));
+		linear-gradient(180deg, rgba(26, 17, 6, 0.84), rgba(38, 24, 7, 0.88));   /* nearly solid: it's drawn in the car with nothing to blur what's behind it, and the brass trim ran through the floors' names */
 	clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%, 0 16px);
 	animation: rlh-hum 4.2s ease-in-out infinite;
-	-webkit-backdrop-filter: blur(1.5px) saturate(1.2); backdrop-filter: blur(1.5px) saturate(1.2);
 }
 @keyframes rlh-hum { 0%, 100% { opacity: 0.93; } 46% { opacity: 1; } 48% { opacity: 0.84; } 50% { opacity: 1; } }
 /* the gold frame: a hairline with brackets at the corners, and a slow light running down it */

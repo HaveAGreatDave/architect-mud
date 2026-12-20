@@ -46,7 +46,8 @@ room does, `none` otherwise, and `stored` when its facade is on `map_set_aside`.
 
 The gate is [scripts/content/building-stage.mjs](../../scripts/content/building-stage.mjs), in the
 content group. It fails a ready building with a bent door inside its walk, or a walk with no front
-door, and checks its own rules on a made-up building first. `--report` prints readiness; `<map id>`
+door, or a stair that can't be reached on foot from the room's other ways in (rooms that were already like that are
+listed in `SHUT_BEFORE`; fix one and take it off), and checks its own rules on a made-up building first. `--report` prints readiness; `<map id>`
 prints one building. On 2026-11-08: 259 buildings, 940 rooms, 157 with a spec; 7 ready (Voltage
 walks 2 rooms, the rest 1), 12 partial, 12 stored. The two bent doors in the city are both in the
 Ascendant Spire, which isn't ready.

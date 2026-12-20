@@ -25,7 +25,7 @@
 import { headMesh, hairMesh, weightedFace, HEAD_FEAT, HAIRLINE_GLSL } from '../actor-head.js';
 import { faceLeaned } from '../form-normals.js';
 import { FACE_GLSL } from '../actor-faces.js';
-import { FACE_PAINT_GLSL } from './face-paint.js';
+import { FACE_PAINT_EXPR_GLSL } from './face-paint.js';
 import { createFaceAtlasFeed } from './face-atlas.js';
 import { figureLightOf, HOUSE } from './house-style.js';
 import { CEL, CEL_GLSL } from './cel-figure.js';
@@ -45,10 +45,21 @@ uniform mat4 uVP;
 uniform vec2 uShake;
 uniform mat4 uM;
 uniform float uFaceUp;
+uniform vec2 uMouth;        // his mouth (rink/faces.js rinkExpr): open, grin (+) or teeth bared (-)
 out vec3 vW; out vec3 vN; out vec3 vR; out vec2 vUV; out float vAux; out float vFront;
 flat out int vF;
 void main() {
   vec3 q = aP;
+  // THE JAW DROPS (gl/figure-hd.js mouthMorph's): everything on the front of the face under the mouth line goes down and
+  // a little back as his mouth opens, and the corners spread with a grin or bared teeth. The paint reads the head
+  // where it was (vR), so the painted dark of his mouth (face-paint.js paintManFaceX) stretches open with it.
+  if (abs(aF - ${HEAD_FEAT.skin}.0) < 0.5 && (uMouth.x > 0.0 || uMouth.y != 0.0)) {
+    float m = smoothstep(0.02, 0.055, q.z) * (1.0 - smoothstep(0.055, 0.08, abs(q.x))) * smoothstep(1.505, 1.525, q.y) * (1.0 - smoothstep(1.6, 1.625, q.y));
+    float op = max(uMouth.x, 0.35 * max(-uMouth.y, 0.0)), j = smoothstep(1.5665, 1.548, q.y), lip = exp(-pow(q.x / 0.04, 2.0) - pow((q.y - 1.565) / 0.018, 2.0));
+    q.y -= op * 0.017 * j * m;
+    q.z -= op * 0.004 * j * m;
+    q.x *= 1.0 + 0.14 * abs(uMouth.y) * lip * m;
+  }
   if (abs(aF - ${HEAD_FEAT.skin}.0) < 0.5 && q.y < 1.64) q.y += uFaceUp * smoothstep(1.64, 1.588, q.y);
   vec4 w = uM * vec4(q, 1.0);
   vW = w.xyz; vN = mat3(uM) * aN; vR = aP; vUV = aUV; vAux = aX; vFront = aN.z; vF = int(aF + 0.5);
@@ -78,6 +89,8 @@ uniform float uCel; uniform vec3 uCelInk; uniform float uCelGap;
 uniform float uPaint;
 uniform float uFacial;
 uniform float uBlink;
+uniform vec4 uExpr;         // his face (rink/faces.js rinkExpr): brows knit, lifted, lids, corners down
+uniform vec2 uMouth;        // and his mouth: open, grin (+) or teeth bared (-)
 out vec4 outColor;
 const vec3 L = vec3(${KEY.join(', ')});
 ${CEL_GLSL}
@@ -90,7 +103,7 @@ float vnoise(vec3 p) {
 }
 float vn3(vec3 p) { return vnoise(p); }
 ${FACE_GLSL}
-${FACE_PAINT_GLSL}
+${FACE_PAINT_EXPR_GLSL}
 ${HAIRLINE_GLSL}
 // The hair's colour at a point, for the shell and the scalp under its edge alike (the lab's).
 vec3 hairAt(vec3 r, float psi) {
@@ -122,7 +135,7 @@ void main() {
     // the face where the skull faces forward, the scalp under the hairline, the shadow under the jaw
     float wt = smoothstep(0.1, 0.4, vFront);
     // (the paint works in linear colour, and this shader in the picture's own)
-    if (uPaint > 0.5) col = pow(paintManFace(r, pow(uSkin, vec3(2.2)), pow(uHair, vec3(2.2)), pow(uIris, vec3(2.2)), uFacial, uBlink), vec3(1.0 / 2.2));
+    if (uPaint > 0.5) col = pow(paintManFaceX(r, pow(uSkin, vec3(2.2)), pow(uHair, vec3(2.2)), pow(uIris, vec3(2.2)), uFacial, uBlink, uExpr, uMouth), vec3(1.0 / 2.2));
     else {
       vec3 fc = faceColour(texture(uFace, uCell.xy + clamp(vUV, 0.0, 1.0) * uCell.zw), r, uSkin, uHair, uLip, uLip, 0.0, uIris, wet);
       col = mix(uSkin, fc, wt);
@@ -282,7 +295,10 @@ export function createRinkHeads(gl, prog, doc) {
       gl.uniform1f(P.u('uFaceUp'), f.paint ? FACE_UP : 0);
       // a blink every few seconds, off his seed and the clock
       const every = 3.2 + (f.seed % 3.4), at = (now + f.seed) % every;
-      gl.uniform1f(P.u('uBlink'), f.paint && at < 0.16 ? Math.sin((at / 0.16) * Math.PI) : 0);
+      const ex = h.ex;
+      gl.uniform1f(P.u('uBlink'), f.paint ? Math.max(at < 0.16 ? Math.sin((at / 0.16) * Math.PI) : 0, ex ? ex[6] : 0) : 0);
+      gl.uniform4f(P.u('uExpr'), ex ? ex[0] : 0, ex ? ex[1] : 0, ex ? ex[2] : 0, ex ? ex[3] : 0);
+      gl.uniform2f(P.u('uMouth'), ex ? ex[4] : 0, ex ? ex[5] : 0);
       const fs = f.paint ? weightedFace(f.shape, f.weight) : 'comic';
       for (const m of [mesh('head', lv, 0, fs), mesh('hair', lv, h.hs ?? f.style, f.paint ? 'sculpt' : 'comic')]) {
         gl.bindVertexArray(m.vao);

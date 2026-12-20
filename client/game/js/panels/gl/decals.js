@@ -16,12 +16,21 @@
 import { viewProjMatrix, mat4f, eyePos } from './camera.js';
 import { makeVertexStream } from './stream.js';
 import { createArena } from './retain.js';
+import { handCaptureId, handCapture, playTex, texOf } from './stream-tape.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 
 // pos3, uv2, alpha1, emit1, seed1, cen3, pull1, tint (4 bytes in one slot), flags1 (cull, nearest),
 // cell (4 uint16 in two slots)
 const STRIDE = 16;
+// ⚠ THIS FRAME'S DECALS ARE INDEXED (`idx`, docs/proposals/glass-120.md phase 2, 2026-12-12). A quad was six vertices,
+// its two shared corners written twice. Now it's four, and a static index buffer of 0 1 2 0 2 3 a quad draws them, so a
+// third less to write and send. A range's first and count stay in the same units (six a quad), read as indices
+// instead of vertices, so the batching and the multi-draw are unchanged. Each triangle's last vertex is the one it was
+// (BR, then BL), so the flat values are too. Decals aren't instanced, because each corner has its own position and UV
+// and WebGL2 has no base instance to start a batch's instances at. Kept groups stay six vertices a quad. 0 is the old
+// path; scripts/perf/sprite-inst.mjs holds the two equal, and the fakes that don't draw elements set it to 0.
+export const DECAL_TUNE = { idx: 1 };
 // ── ⚠ ARTWORK SHARES PAGES (RENDER_TUNE.glDecalAtlas) ────────────────────────────────────────────
 //
 // What the tint batch left was about 80 textures a frame, each its own draw and bind (twice for the
@@ -454,7 +463,9 @@ function keySeed(key) {
   }
   return v;
 }
-export function createDecalLayer(gl) {
+// `o.pages` false: every artwork a texture of its own, for a layer with a handful (context.js liveCars).
+export function createDecalLayer(gl, o = {}) {
+  const CAP = handCaptureId('decals', gl), PACKER = gl.__packer === true;
   const prog = layerProgram(gl, VERT, FRAG, 'decal');
 
   const loc = {
@@ -493,6 +504,19 @@ export function createDecalLayer(gl) {
     [loc.tint, 4, 48, gl.UNSIGNED_BYTE, true], [loc.cullA, 1, 52], [loc.cell, 4, 56, gl.UNSIGNED_SHORT, false]];
   const stream = makeVertexStream(gl, vao, STRIDE, ATTRS, 1024);
   let data = new Float32Array(0);
+  // the index buffer (DECAL_TUNE.idx), bound in the stream's VAO and grown to the frame's quads, never shrunk
+  const ibuf = gl.createBuffer();
+  let iquads = 0, idx = false;
+  function indexFor(quads) {
+    if (quads <= iquads) return;
+    iquads = Math.max(quads, iquads * 2, 1024);
+    const I = new Uint32Array(iquads * 6);
+    for (let q = 0, v = 0, i = 0; q < iquads; q++, v += 4) { I[i++] = v; I[i++] = v + 1; I[i++] = v + 2; I[i++] = v; I[i++] = v + 2; I[i++] = v + 3; }
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+  }
   // Where each artwork is: key → `{ tex, x, y, w, h, near, page }`, its cell in texels. `own` holds
   // the ones with a texture apiece (the switch at 0, artwork too big for a page, or no room left on
   // one: `spill`), `onPage` the ones on a page. See the ⚠ on glDecalAtlas at the top.
@@ -520,7 +544,9 @@ export function createDecalLayer(gl) {
   const cellFor = (a) => (a.tint ? whiteOf() : cellOf(a.key));
   // Many draws with the same state in one call, where the browser has it (Chrome does); see keptRun.
   const md = gl.getExtension('WEBGL_multi_draw');
-  let mdF = new Int32Array(64), mdC = new Int32Array(64), mdK = 0;
+  // the indexed call on its own: a stand-in GL (the gates' fake) can carry the arrays one without it
+  const mdE = !!(md && typeof md.multiDrawElementsWEBGL === 'function');
+  let mdF = new Int32Array(64), mdC = new Int32Array(64), mdK = 0, mdO = new Int32Array(64);
   // A range for the next `multi()`, joined to the last one when it starts where that one ended.
   function range(at, n) {
     if (mdK && mdF[mdK - 1] + mdC[mdK - 1] === at) { mdC[mdK - 1] += n; return; }
@@ -530,10 +556,16 @@ export function createDecalLayer(gl) {
   // Draw what `range` collected off `tex`, on the VAO already bound. A texture already bound isn't
   // bound again.
   let bound = null;
-  function multi(tex) {
+  // `elems`: the frame's own stream drawn indexed (DECAL_TUNE.idx), each range's first an index, in bytes for the call
+  function multi(tex, elems = false) {
     if (!mdK) return;
     if (tex !== bound) { gl.bindTexture(gl.TEXTURE_2D, tex); bound = tex; binds++; }
-    if (md && mdK > 1) md.multiDrawArraysWEBGL(gl.TRIANGLES, mdF, 0, mdC, 0, mdK);
+    if (elems) {
+      if (mdO.length < mdK) mdO = new Int32Array(mdF.length);
+      for (let i = 0; i < mdK; i++) mdO[i] = mdF[i] * 4;
+      if (mdE && mdK > 1) md.multiDrawElementsWEBGL(gl.TRIANGLES, mdC, 0, gl.UNSIGNED_INT, mdO, 0, mdK);
+      else for (let i = 0; i < mdK; i++) gl.drawElements(gl.TRIANGLES, mdC[i], gl.UNSIGNED_INT, mdO[i]);
+    } else if (md && mdK > 1) md.multiDrawArraysWEBGL(gl.TRIANGLES, mdF, 0, mdC, 0, mdK);
     else for (let i = 0; i < mdK; i++) gl.drawArrays(gl.TRIANGLES, mdF[i], mdC[i]);
     mdK = 0;
   }
@@ -655,6 +687,7 @@ export function createDecalLayer(gl) {
   // ⚠ TALLEST FIRST, THEN BY KEY, so two layers given the same artwork pack it the same way, whatever
   // order it arrived in: perf:retain compares a retained layer with a plain one byte for byte.
   function prepare(need, on) {
+    if (o.pages === false) on = false;
     frame++;
     const miss = [];
     for (const [k, d] of need) {
@@ -716,17 +749,25 @@ export function createDecalLayer(gl) {
       S[s] = c.x; S[s + 1] = c.y; S[s + 2] = c.w; S[s + 3] = c.h;
       o += STRIDE;
     };
+    if (PUT4) { put(TL, 0, 0); put(TR, 1, 0); put(BR, 1, 1); put(BL, 0, 1); return o; }
     put(TL, 0, 0); put(TR, 1, 0); put(BR, 1, 1);
     put(TL, 0, 0); put(BR, 1, 1); put(BL, 0, 1);
     return o;
   }
-  let uD = null, U = null, S = null;
+  let uD = null, U = null, S = null, PUT4 = false;
   // `groups` are retained ones (gl/retain.js): `{ recs, ox, oy }`. Each is split into one entry per
   // texture and kind (solid or not), as the frame's own list is batched, and each entry is drawn as its
   // own range with its own texture: `spans`, not `runs`. A group's tinted records are one entry.
   const arena = createArena(gl, STRIDE, ATTRS);
   const KEYS = new WeakMap();
+  // On a packing GL the upload's texture work is recorded for the hand (gl/stream-tape.js `__packRec`).
+  let lastQuads = 0;
   function upload(list, ox = 0, oy = 0, groups = null) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
+    if (PACKER) gl.__packRec(1);
+    try { return uploadIn(list, ox, oy, groups); } finally { if (PACKER) gl.__packRec(0); }
+  }
+  function uploadIn(list, ox, oy, groups) {
     // The switch rides on the list (DECAL_SINK.atlas, RENDER_TUNE.glDecalAtlas); a list without it is on.
     const on = !list || list.atlas !== 0;
     const kept = [];
@@ -804,8 +845,12 @@ export function createDecalLayer(gl) {
     arena.retain(gEntries);
     let quads = 0;
     for (const a of byKey.values()) quads += a.items.length + a.deep.length;
-    const verts = quads * 6;
+    idx = DECAL_TUNE.idx !== 0;
+    lastQuads = quads;
+    if (idx) indexFor(quads);
+    const verts = quads * (idx ? 4 : 6);
     if (data.length < verts * STRIDE) data = new Float32Array(Math.max(verts * STRIDE, 1024));
+    PUT4 = idx;
     batches = []; tintRuns = [];
     let o = 0, first = 0;
     for (const a of byKey.values()) {
@@ -825,6 +870,7 @@ export function createDecalLayer(gl) {
       for (const d of a.deep) o = putDecal(data, o, d, sd, ox, oy, c);
       if (a.deep.length) { const n = a.deep.length * 6; batches.push({ tex, first, count: n, solid: true }); first += n; }
     }
+    PUT4 = false;
     stream.write(data, verts * STRIDE);
     return quads;
   }
@@ -834,6 +880,7 @@ export function createDecalLayer(gl) {
   // flat white — the same mistake EMISSIVE_GAIN shipped at 3 and had to be walked back from. The
   // headroom to hold it is the float target, so the caller only ever sends a gain when there is one.
   function draw(cam, H, emitGain = 0, neon = null, lit = null) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     const kept = arena.spans;
     binds = 0;
     if (!batches.length && !kept.length) return 0;
@@ -893,7 +940,8 @@ export function createDecalLayer(gl) {
     { const e = eyePos(cam); gl.uniform3f(loc.eye, e[0], e[1], e[2]); }
     // Whether this camera reflects the world — see the ⚠ on `uFlip`. Read off the camera itself so
     // a caller cannot hand over a mirrored matrix and forget to say so.
-    gl.uniform1f(loc.flip, cam.mirrorZ == null ? 0 : 1);
+    // A street-probe face (gl/car-probe.js) is a mirror image too, and says so with `flipWinding`.
+    gl.uniform1f(loc.flip, cam.mirrorZ == null && !cam.flipWinding ? 0 : 1);
     gl.uniform1i(loc.tex, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
@@ -925,15 +973,15 @@ export function createDecalLayer(gl) {
       gl.depthMask(true);
       keptRun(true);
       for (const [f, c] of tintRuns) range(f, c);
-      multi(whiteOf().tex);
+      multi(whiteOf().tex, idx);
       // The solid batches on one texture in a row are one call, the plain ones between skipped.
       let tex0 = null;
       for (const b of batches) {
         if (!b.solid) continue;
-        if (b.tex !== tex0) { multi(tex0); tex0 = b.tex; }
+        if (b.tex !== tex0) { multi(tex0, idx); tex0 = b.tex; }
         range(b.first, b.count);
       }
-      multi(tex0);
+      multi(tex0, idx);
       gl.depthMask(false);
       gl.colorMask(true, true, true, true);
     }
@@ -941,11 +989,11 @@ export function createDecalLayer(gl) {
     // Batches lie end to end in the buffer, so a row of them on one texture is one range.
     let n = keptRun(false), tex0 = null;
     for (const b of batches) {
-      if (b.tex !== tex0) { multi(tex0); tex0 = b.tex; }
+      if (b.tex !== tex0) { multi(tex0, idx); tex0 = b.tex; }
       range(b.first, b.count);
       n += b.count / 6;
     }
-    multi(tex0);
+    multi(tex0, idx);
     gl.bindVertexArray(null);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthMask(true);
@@ -960,8 +1008,27 @@ export function createDecalLayer(gl) {
   // figure a bench could read was the one that does not. 'textures' beside it is how much artwork
   // is resident, on pages or not; 'own' is how near the textures of their own are to MAX_TEX, which
   // is where it stops merely filling and starts evicting something every frame.
+  // The hand-over (glass-120.md phase 5 step 5): see gl/sprites.js. The textures go by the build's id: the hand
+  // carries the upload's texture work (`tx`, with its images beside it) and the drawing half plays it first.
+  const hand = () => ({
+    tx: PACKER ? gl.__texDrain() : null, ar: arena.hand(),
+    parts: arena.spans.map((sp) => { const a = sp.g.part; return [a.tint ? 1 : 0, a.solid ? 1 : 0, a.runs, a.cell ? a.cell.tex.id : null]; }),
+    s: stream.drain(), b: batches.map((b) => [b.tex.id, b.first, b.count, b.solid ? 1 : 0]),
+    tintRuns, idx, quads: lastQuads, white: white ? white.tex.id : null,
+  });
+  function take(h) {
+    playTex(gl, h.tx);
+    arena.take(h.ar);
+    arena.spans.forEach((sp, i) => { const [t, s, runs, x] = h.parts[i]; sp.g = { part: { tint: !!t, solid: !!s, runs, cell: x == null ? null : { tex: texOf(gl, x) } } }; });
+    idx = h.idx; lastQuads = h.quads;
+    if (idx) indexFor(h.quads);
+    stream.play(h.s);
+    batches = h.b.map(([t, first, count, solid]) => ({ tex: texOf(gl, t), first, count, solid: !!solid }));
+    tintRuns = h.tintRuns;
+    if (h.white != null) white = { tex: texOf(gl, h.white), x: 0, y: 0, w: 1, h: 1, near: false, page: null };
+  }
   return {
-    upload, draw,
+    upload, draw, hand, take,
     get textures() { return own.size + onPage.size; }, get own() { return own.size; }, get pages() { return pages.length; },
     get batches() { return binds; }, get minted() { return MINTED; },
   };

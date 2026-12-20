@@ -19,6 +19,10 @@
 //      mark that forgets to list its tile leaves the GL sheet stale while the 2-D one is
 //      right. Each kind of mark is checked against the tile it lands in.
 //
+//   8. THE STICK STANDS ON THE BLADE'S LINE. A kitted figure's stick (gl/arena-stick.js), every skater through a
+//      stretch of play, each level, curve and shot: its blade's bottom edge on the heel-to-toe line, its toe on the
+//      toe, the shaft round the line the hands hold, finite and inside its budget.
+//
 // And with no WebGL2 to be had, `createArenaRenderer` returns null rather than throwing,
 // which is how the view knows to draw in 2-D.
 //
@@ -589,6 +593,106 @@ body(skaters[8], 'skater missing his head', null, BUD);
   check('the gates build, shut, half open and open, finite', [shut, open, half].every((e) => e.b.n > 0 && e.t.n > 0 && finite(e.b) && finite(e.t)));
   check('shut, the left gate stays in its wall', shut.minX > -0.4 && shut.maxX < 0.4, `${shut.minX.toFixed(2)}..${shut.maxX.toFixed(2)}`);
   check('open, it swings out off the ice and never onto it', open.minX < -3.5 && open.maxX < 0.4, `${open.minX.toFixed(2)}..${open.maxX.toFixed(2)}`);
+}
+
+// ── 8. the stick (gl/arena-stick.js) ────────────────────────────────────────────
+// A kitted figure's stick, built from the rig's butt, heel and toe through a stretch of play, every skater, each
+// level, each curve and both shots. The play reads only the blade, so its bottom edge lies on the heel-to-toe line
+// (off it sideways by no more than the curve's cup), it starts at the heel and its farthest point along the line is
+// the toe; nothing of it goes below the line or past either end; the shaft stays round the butt-to-heel line the
+// hands close round; every float is finite and each level inside its budget.
+{
+  const S = await import(R + 'gl/arena-stick.js');
+  check('the stick writes the arena\'s vertex layout', S.STICK_STRIDE === M.STRIDE);
+  const BUD_STICK = [150, 800, 2600], combos = [];
+  for (const curve of Object.keys(S.STICK_CURVES)) for (const hand of ['L', 'R']) combos.push([curve, hand]);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const b = M.createBatch();
+  const W2 = createWorld(createIce(document), 'arena-smoke-stick');
+  createDirector(W2, {});
+  let builds = 0, notFinite = 0, overBudget = '', offLine = 0, offLineWorst = 0, heelOff = 0, toeOff = 0, outBox = 0, outBoxWorst = '', shaftOff = 0, shaftWorst = 0, k = 0;
+  const shaftMax = Math.hypot(1.4 * 1.2, 1.4 * 0.86) * M.STICK_R + 0.03;
+  for (let step = 0; step < 1440; step++) {
+    W2.step(DT);
+    if (step % 12) continue;
+    for (const man of W2.bodies()) {
+      if (man.kind !== 'skater') continue;
+      const J = W2.rigOf(man);
+      if (!J[18] || !J[19] || !J[20]) continue;
+      const [curve, hand] = combos[k++ % combos.length], look = S.stickLook({ ...bodyOpts(W2, man), hand }, curve), cv = S.STICK_CURVES[curve];
+      const bl = S.stickBlade(J[18], J[19], J[20], look);
+      if (!bl) continue;
+      // the bottom edge: from the heel, on the line, out to the toe
+      if (Math.hypot(...sub(bl.pts.find((p) => Math.abs(dot(sub(p, J[19]), bl.bl)) < 1e-9) || [1e9, 0, 0], J[19])) > 1e-6) heelOff++;
+      let far = -1e9;
+      for (const p of bl.pts) {
+        const d = sub(p, J[19]), s = dot(d, bl.bl), t = dot(d, bl.bu), n = dot(d, bl.nf);
+        far = Math.max(far, s);
+        if (s >= 0 && s <= 0.8 * bl.L && (Math.abs(t) > 1e-6 || n > 1e-6 || n < -cv.depth - 1e-6)) { offLine++; offLineWorst = Math.max(offLineWorst, Math.abs(t), -n - cv.depth); }
+      }
+      if (Math.abs(far - bl.L) > 1e-6) toeOff++;
+      for (const det of [0, 1, 2]) {
+        M.reset(b);
+        const r = S.buildStick(b, J[18], J[19], J[20], look, det, { r: M.STICK_R });
+        builds++;
+        if (!r || !finite(b)) { notFinite++; continue; }
+        if (b.n / 3 > BUD_STICK[det]) overBudget = `${curve} det${det}: ${b.n / 3} tris`;
+        // the blade's every vertex inside its box: from the heel's back to the toe, on or above the line
+        for (let i = r.blade[0]; i < r.blade[1]; i++) {
+          const o = i * M.STRIDE, d = sub([b.data[o], b.data[o + 1], b.data[o + 2]], J[19]), s = dot(d, bl.bl), t = dot(d, bl.bu), n = dot(d, bl.nf);
+          if (s < bl.sB - 0.01 || s > bl.L + 0.005 || t < -0.005 || t > cv.hT + 0.02 || Math.abs(n) > cv.depth + cv.open * cv.hT + 0.03) { outBox++; outBoxWorst = `s ${s.toFixed(3)} t ${t.toFixed(3)} n ${n.toFixed(3)}`; }
+        }
+        // the shaft round the line the hands hold (the end cap's middle is on it)
+        const ax = sub(J[19], J[18]), Lx = Math.hypot(...ax), u = ax.map((v) => v / Lx);
+        for (let i = r.from; i < r.blade[0]; i++) {
+          const o = i * M.STRIDE, d = sub([b.data[o], b.data[o + 1], b.data[o + 2]], J[18]), a = dot(d, u), off = Math.hypot(d[0] - u[0] * a, d[1] - u[1] * a, d[2] - u[2] * a);
+          if (off > shaftMax) { shaftOff++; shaftWorst = Math.max(shaftWorst, off); }
+        }
+      }
+      // loaded through a shot, bowed through the rig's bend: still sound
+      if (J.meta && J.meta.bend) { M.reset(b); builds++; if (!S.buildStick(b, J[18], J[19], J[20], look, 2, { r: M.STICK_R, bend: J.meta.bend }) || !finite(b)) notFinite++; }
+    }
+  }
+  check('the stick: built through a stretch of play', builds > 1500, `${builds}`);
+  check('the stick: every float finite', notFinite === 0, `${notFinite} of ${builds}`);
+  check('the stick: each level inside its budget', !overBudget, overBudget);
+  check('the stick: the blade starts at the heel', heelOff === 0, `${heelOff}`);
+  check('the stick: the blade\'s bottom edge is on the heel-to-toe line, cupped no further than its curve', offLine === 0, `${offLine} points, worst ${offLineWorst.toFixed(4)} ft`);
+  check('the stick: the blade reaches the toe and no further', toeOff === 0, `${toeOff}`);
+  check('the stick: nothing of the blade below the line or past its ends', outBox === 0, `${outBox}: ${outBoxWorst}`);
+  check('the stick: the shaft stays round the butt-to-heel line', shaftOff === 0, `${shaftOff}, worst ${shaftWorst.toFixed(3)} ft`);
+
+  // a left shot and a right shot: the same blade cupped the other way, the forehand face the cupped one
+  {
+    const J = W2.rigOf(W2.bodies().find((x) => x.kind === 'skater' && W2.rigOf(x)[20]));
+    const o = bodyOpts(W2, W2.bodies()[0]), lb = S.stickBlade(J[18], J[19], J[20], S.stickLook({ ...o, hand: 'L' }, 'mid')), rb = S.stickBlade(J[18], J[19], J[20], S.stickLook({ ...o, hand: 'R' }, 'mid'));
+    const mid = (bl) => bl.pts.reduce((m, p) => (Math.abs(dot(sub(p, J[19]), bl.bl) - bl.L / 2) < Math.abs(dot(sub(m, J[19]), bl.bl) - bl.L / 2) ? p : m));
+    const side = (bl, p) => dot(sub(p, J[19]), cross(bl.bl, bl.bu));
+    check('the stick: a right shot\'s blade is a left shot\'s mirrored', dot(lb.nf, rb.nf) < -0.999 && side(lb, mid(lb)) < -0.03 && side(rb, mid(rb)) > 0.03, `${side(lb, mid(lb)).toFixed(3)} / ${side(rb, mid(rb)).toFixed(3)}`);
+  }
+  // points that can't make a stick make none, and a blade stood straight up the shaft still builds
+  {
+    M.reset(b);
+    const h = [100, 40, 0.06];
+    check('the stick: no blade (toe on the heel) builds nothing', S.buildStick(b, [101, 41, 4], h, h, S.stickLook({ name: 'x' }), 2) === null && b.n === 0);
+    check('the stick: a point that isn\'t a number builds nothing', S.buildStick(b, [NaN, 41, 4], h, [101, 40, 0.06], S.stickLook({ name: 'x' }), 2) === null && b.n === 0);
+    const up = S.buildStick(b, [100, 40, 4.8], h, [100.1, 40, 1], S.stickLook({ name: 'x' }), 2);
+    check('the stick: a blade along its own shaft builds, finite', !!up && b.n > 0 && finite(b));
+  }
+  // round a kitted figure the body builds this stick and nothing else of the old one
+  {
+    const man = skaters[0], J = W.rigOf(man), d = M.createBatch(), t = M.createBatch(), s = M.createBatch();
+    for (const det of [0, 1, 2]) {
+      M.reset(d); M.reset(t); M.reset(s);
+      const o = { ...bodyOpts(W, man), detail: det, slot: SLOT, figure: 'kit' };
+      M.buildBody(d, t, J, o);
+      S.buildStick(s, J[18], J[19], J[20], S.stickLook(o), det, { r: M.STICK_R, bend: J.meta && J.meta.bend });
+      let found = false;
+      for (let i = 0; i + s.n <= d.n && !found; i++) if (d.data[i * M.STRIDE] === s.data[0] && d.data[i * M.STRIDE + 1] === s.data[1] && d.data[i * M.STRIDE + 2] === s.data[2]) found = true;
+      check(`the stick: a kitted figure carries it, det${det}`, finite(d) && s.n > 0 && found);
+    }
+  }
 }
 
 console.log(`arena smoke: ${passes}/${passes + failures} passed`);

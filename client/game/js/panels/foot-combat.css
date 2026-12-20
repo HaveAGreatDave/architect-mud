@@ -1,92 +1,179 @@
-/* The fight HUD on foot (foot-combat.js): bottom centre over the street, above the foot dock. A comic panel:
-   heavy ink border, a hard offset shadow, halftone dots in the accent, the enemy's name on a caption tab, a
-   chunky inked health bar, a yellow caption box for what just happened, then the stances and moves as inked
-   keycaps. The blows pop as onomatopoeia in a jagged burst. Colours come from the theme (--accent), with the
-   comic gold and ink fixed. A lit button is what you have on; a pulse is a press on its way; a shake is a refusal. */
+/* The fight panel (foot-combat.js), inside the view (.fl-root, which clips it): bottom centre over the picture,
+   above the foot dock, never over the sidebar, the log or the input.
+
+   AN INSTRUMENT PANEL IN BRUSHED STEEL, to sit with the cockpit (osiris.css, docs/reference/osiris.md) and its depot
+   and seat panels (2026-12-18; it was a comic panel before). A steel plate with a fine grain, bevelled edges and a
+   screw in each corner; the tape and the enemy's readout behind recessed dark glass; health as a lit segment bar;
+   the keys as engraved steel keycaps whose legend lights in the accent when it's what your next beat does. The steel
+   is the theme's: the cockpit's own --osx-steel when it's on, else the same sum from --bg3, so a light theme gets
+   light steel. On the tape you're yellow and they're red whatever the theme (docs/proposals/fight-timeline.md).
+   When the next blow on you is a heavy one (combat.js beatTape 'heavy'), Brace and Dodge light amber as the answer
+   (.heavy-next, .answer). The blows and their damage are drawn on the fight overlay (fight-fx.js). The cockpit adds
+   only where the panel docks (osiris.css). */
 @font-face { font-family: 'FC Anton'; src: url('/shared/fonts/anton.woff2') format('woff2'); font-display: swap; }
-@font-face { font-family: 'FC Bowlby'; src: url('/shared/fonts/bowlby-one-sc.woff2') format('woff2'); font-display: swap; }
 
 #foot-combat {
   --fc-hot: var(--accent, #e0302a);
   --fc-gold: #ffd23a;
+  --fc-amber: #ffb02e;
   --fc-ink: #0b0b0d;
-  --fc-paper: #f4ecd8;
-  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%) rotate(-0.6deg);
-  z-index: 60; width: min(460px, calc(100vw - 32px));
-  padding: 12px 14px 12px;
+  --fc-you: #ffd23a;
+  --fc-them: #ff3b2f;
+  --fc-steel: var(--osx-steel, color-mix(in srgb, var(--bg3, #2c3138) 55%, #2a3038));
+  --fc-steel-hi: color-mix(in srgb, var(--fc-steel) 80%, #fff 20%);
+  --fc-steel-lo: color-mix(in srgb, var(--fc-steel) 62%, #000 38%);
+  --fc-edge: color-mix(in srgb, var(--fc-steel) 28%, #000);
+  --fc-glass: color-mix(in srgb, var(--bg, #0c0e11) 70%, #000);
+  --fc-lcd: var(--osx-ac, var(--accent, #e0302a));
+  --fc-legend: color-mix(in srgb, var(--text, #d8dde2) 78%, var(--fc-steel));
+  --fc-font: var(--osx-head, "Oxanium", var(--font-mono, monospace));
+  position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%);
+  z-index: 40; width: min(480px, calc(100% - 32px));
+  padding: 14px 16px 13px;
   background:
-    radial-gradient(circle, color-mix(in srgb, var(--fc-hot) 45%, transparent) 1.2px, transparent 1.6px) 0 0 / 6px 6px,
-    linear-gradient(180deg, color-mix(in srgb, var(--fc-hot) 22%, var(--fc-ink)), var(--fc-ink) 55%);
-  border: 3px solid var(--fc-ink);
-  outline: 2px solid var(--fc-paper); outline-offset: -6px;
-  border-radius: 4px 10px 4px 12px / 10px 4px 12px 4px;
-  color: var(--fc-paper); font: 12px/1.3 var(--mono, monospace);
+    /* the brushed grain, fine and vertical, over a cool sheen across the plate */
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 7px),
+    linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.07) 38%, transparent 52%),
+    linear-gradient(180deg, var(--fc-steel-hi), var(--fc-steel) 45%, var(--fc-steel-lo));
+  border: 1px solid var(--fc-edge); border-radius: 7px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -2px 0 rgba(0, 0, 0, 0.35),
+    inset 1px 0 0 rgba(255, 255, 255, 0.08), inset -1px 0 0 rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(0, 0, 0, 0.45), 0 10px 28px rgba(0, 0, 0, 0.6);
+  color: var(--fc-legend); font: 12px/1.3 var(--fc-font);
   display: flex; flex-direction: column; gap: 8px; pointer-events: auto;
-  box-shadow: 6px 6px 0 var(--fc-ink), 6px 6px 0 2px color-mix(in srgb, var(--fc-hot) 70%, transparent);
 }
 #foot-combat[hidden] { display: none; }
+/* a screw in each corner: slotted heads set into the plate */
+#foot-combat::before, #foot-combat::after {
+  content: ''; position: absolute; left: 5px; right: 5px; height: 8px; pointer-events: none;
+  --fc-screw: radial-gradient(circle at 40% 35%, var(--fc-steel-hi), var(--fc-steel-lo) 70%, var(--fc-edge) 72%, transparent 76%);
+  --fc-slot: linear-gradient(45deg, transparent 44%, rgba(0, 0, 0, 0.7) 44% 58%, transparent 58%);
+  background: var(--fc-slot) left / 8px 8px no-repeat, var(--fc-screw) left / 8px 8px no-repeat,
+    var(--fc-slot) right / 8px 8px no-repeat, var(--fc-screw) right / 8px 8px no-repeat;
+}
+#foot-combat::before { top: 4px; }
+#foot-combat::after { bottom: 4px; }
 
-/* the enemy: name on a caption tab, health as an inked bar */
-#foot-combat .fc-foe { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 5px 8px; }
-#foot-combat .fc-name { justify-self: start; font: 22px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.04em;
-  text-transform: uppercase; color: var(--fc-ink); background: var(--fc-paper); padding: 3px 10px 2px;
-  border: 2px solid var(--fc-ink); transform: rotate(-2deg) translateY(-2px); box-shadow: 3px 3px 0 var(--fc-hot); }
-#foot-combat .fc-state { font: 11px/1 'FC Bowlby', Impact, sans-serif; letter-spacing: 0.1em; opacity: 0.8; }
-#foot-combat .fc-state.hot { color: var(--fc-ink); background: var(--fc-hot); padding: 2px 6px; border: 2px solid var(--fc-ink);
-  opacity: 1; animation: fc-blink 1s steps(2) infinite; }
-#foot-combat .fc-hp { grid-column: 1 / -1; position: relative; height: 14px; background: #2a2622;
-  transform: skewX(-18deg); border: 3px solid var(--fc-ink); box-shadow: 3px 3px 0 var(--fc-ink); overflow: hidden; }
+/* recessed glass: the tape and the enemy's readout sit behind it */
+#foot-combat .fc-tape, #foot-combat .fc-foe {
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, var(--fc-lcd) 10%, var(--fc-glass)), var(--fc-glass) 70%);
+  border: 1px solid var(--fc-edge); border-radius: 4px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.05), 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* THE TAPE: NOW at the left, everyone riding toward it. Yours yellow, theirs red; the one acting next is the largest;
+   your token glows while there's still time to choose. A waiting or dazed enemy is drawn small and grey. */
+#foot-combat .fc-tape { position: relative; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; }
+#foot-combat .fc-now { flex: none; font: 700 10px/1 var(--fc-font); letter-spacing: 0.16em; color: var(--fc-ink);
+  background: linear-gradient(var(--fc-steel-hi), var(--fc-steel)); padding: 4px 6px 3px; border: 1px solid var(--fc-edge); border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); z-index: 2; }
+#foot-combat .fc-track { position: relative; flex: 1; height: 100%; margin-left: 8px;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 7 - 1px), color-mix(in srgb, var(--fc-lcd) 22%, transparent) calc(100% / 7 - 1px) calc(100% / 7));
+  border-bottom: 1px solid color-mix(in srgb, var(--fc-lcd) 35%, transparent); }
+#foot-combat .fc-tok { position: absolute; bottom: 2px; transform: translateX(-50%); display: flex; flex-direction: column;
+  align-items: center; gap: 1px; transition: left 0.08s linear; pointer-events: none; }
+#foot-combat .fc-tok i { font: 700 12px/1 var(--fc-font); font-style: normal; min-width: 17px; height: 15px;
+  display: grid; place-items: center; border: 1px solid var(--fc-ink); border-radius: 50%; background: var(--fc-them); color: var(--fc-ink);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--fc-them) 60%, transparent); }
+#foot-combat .fc-tok b { font: 600 9px/1 var(--fc-font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fc-them); white-space: nowrap; }
+#foot-combat .fc-tok.you { z-index: 1; }
+#foot-combat .fc-tok.you i { background: var(--fc-you); width: 10px; min-width: 10px; height: 10px; box-shadow: 0 0 8px color-mix(in srgb, var(--fc-you) 60%, transparent); }
+#foot-combat .fc-tok.you b { font-size: 10px; color: var(--fc-you); }
+#foot-combat .fc-tok.you.choose i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc-you) 45%, transparent), 0 0 10px var(--fc-you); }
+#foot-combat .fc-tok.next { scale: 1.35; transform-origin: 50% 100%; }
+#foot-combat .fc-tok.i-wait i, #foot-combat .fc-tok.i-dazed i, #foot-combat .fc-tok.i-down i { background: #6e7680; box-shadow: none; scale: 0.8; }
+#foot-combat .fc-tok.i-wait b, #foot-combat .fc-tok.i-dazed b, #foot-combat .fc-tok.i-down b { color: #8a939c; }
+#foot-combat .fc-tok.i-dazed i { background: var(--fc-gold); }
+/* a heavy blow (an enemy's every third, or another player's power swing): a bigger mark in amber, ringed */
+#foot-combat .fc-tok.i-heavy i { scale: 1.3; background: var(--fc-amber); box-shadow: 0 0 0 2px var(--fc-ink), 0 0 0 3px var(--fc-them), 0 0 12px var(--fc-amber); }
+#foot-combat .fc-tok.i-heavy b { color: var(--fc-amber); }
+#foot-combat .fc-tok.i-guard i { background: #6c8aa8; }
+
+/* the enemy: name in the readout's lit face, your stance's badge, health as a segment bar, the aim under it */
+#foot-combat .fc-foe { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px 8px; padding: 7px 9px 8px; }
+#foot-combat .fc-name { justify-self: start; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 17px/1 var(--osx-mark, var(--fc-font)); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--fc-lcd); text-shadow: 0 0 8px color-mix(in srgb, var(--fc-lcd) 55%, transparent); }
+#foot-combat .fc-state { font: 600 9px/1 var(--fc-font); letter-spacing: 0.2em; color: color-mix(in srgb, var(--fc-legend) 70%, transparent); }
+#foot-combat .fc-state.hot { color: var(--fc-them); padding: 3px 5px 2px; border: 1px solid color-mix(in srgb, var(--fc-them) 60%, transparent); border-radius: 2px;
+  text-shadow: 0 0 6px var(--fc-them); animation: fc-blink 1s steps(2) infinite; }
+#foot-combat .fc-hp { grid-column: 1 / -1; position: relative; height: 10px; border-radius: 2px; overflow: hidden;
+  background: color-mix(in srgb, var(--fc-glass) 70%, #000); border: 1px solid var(--fc-edge); box-shadow: inset 0 1px 3px #000; }
 #foot-combat .fc-hp-lag, #foot-combat .fc-hp-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
-#foot-combat .fc-hp-lag { background: var(--fc-paper); transition: width 0.6s ease-in; }
+#foot-combat .fc-hp-lag { background: color-mix(in srgb, var(--fc-them) 35%, transparent); transition: width 0.6s ease-in; }
 #foot-combat .fc-hp-fill {
+  /* lit segments, the gaps cut in */
   background:
-    radial-gradient(circle, rgba(0, 0, 0, 0.35) 1px, transparent 1.4px) 0 0 / 4px 4px,
-    linear-gradient(180deg, color-mix(in srgb, var(--fc-hot) 60%, #fff) 0 30%, var(--fc-hot) 30%);
-  border-right: 3px solid var(--fc-ink); transition: width 0.12s; }
+    repeating-linear-gradient(90deg, transparent 0 7px, rgba(0, 0, 0, 0.75) 7px 9px),
+    linear-gradient(180deg, color-mix(in srgb, var(--fc-them) 55%, #fff) 0 35%, var(--fc-them) 35%);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--fc-them) 70%, transparent); transition: width 0.12s; }
+#foot-combat .fc-aim { grid-column: 1 / -1; font: 600 10px/1 var(--fc-font); letter-spacing: 0.14em; text-transform: uppercase; min-height: 10px;
+  color: color-mix(in srgb, var(--fc-lcd) 75%, var(--fc-legend)); }
+#foot-combat .fc-aim:empty { display: none; }
+#foot-combat .fc-aim.dazed { color: var(--fc-gold); }
 
-/* what just happened: a yellow caption box */
-#foot-combat .fc-status { align-self: center; min-height: 18px; padding: 0 10px;
-  font: 15px/18px 'FC Anton', Impact, sans-serif; letter-spacing: 0.1em; text-transform: uppercase;
-  text-align: center; color: var(--fc-ink); background: var(--fc-gold); border: 2px solid var(--fc-ink);
-  box-shadow: 3px 3px 0 var(--fc-ink); opacity: 0; transition: opacity 0.25s; }
-#foot-combat .fc-status.show { opacity: 1; animation: fc-slam 0.25s ease-out; }
-#foot-combat .fc-status.go { background: var(--fc-gold); }
-#foot-combat .fc-status.bad { background: var(--fc-hot); color: var(--fc-paper); }
+/* what just happened: an annunciator lamp under the readout */
+#foot-combat .fc-status { align-self: center; min-height: 18px; padding: 0 12px; border-radius: 3px;
+  font: 700 11px/18px var(--fc-font); letter-spacing: 0.2em; text-transform: uppercase; text-align: center;
+  color: var(--fc-lcd); background: var(--fc-glass); border: 1px solid var(--fc-edge);
+  box-shadow: inset 0 1px 3px #000, 0 1px 0 rgba(255, 255, 255, 0.12); text-shadow: 0 0 6px currentColor;
+  opacity: 0; transition: opacity 0.25s; }
+#foot-combat .fc-status.show { opacity: 1; }
+#foot-combat .fc-status.go { color: var(--fc-you); }
+#foot-combat .fc-status.bad { color: var(--fc-them); }
+#foot-combat .fc-status.warn { color: var(--fc-amber); border-color: color-mix(in srgb, var(--fc-amber) 50%, var(--fc-edge)); }
 
-/* buttons: inked keycaps */
+/* the keys: engraved steel caps, as the cockpit's deck */
 #foot-combat .fc-stances, #foot-combat .fc-acts { display: flex; gap: 6px; }
+#foot-combat .fc-stances[hidden] { display: none; }
 #foot-combat button {
-  flex: 1 1 0; position: relative; overflow: hidden; padding: 6px 4px 5px;
-  background: var(--fc-paper); color: var(--fc-ink);
-  border: 2px solid var(--fc-ink); border-radius: 3px; box-shadow: 3px 3px 0 var(--fc-ink);
-  font: 14px/1 'FC Anton', Impact, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
-  transition: transform 0.06s, box-shadow 0.06s, background 0.15s, color 0.15s;
-}
-#foot-combat .fc-stances button { font-size: 11px; padding: 4px 2px; background: #d8cfba; }
-#foot-combat button:hover:not(:disabled) { background: #fff; transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--fc-ink); }
-#foot-combat button:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--fc-ink); }
-#foot-combat button:disabled { opacity: 0.35; cursor: default; }
-/* what you have on: solid, with a marker, not just a tint */
-#foot-combat button.on, #foot-combat button.armed {
+  flex: 1 1 0; position: relative; overflow: hidden; padding: 9px 4px 8px;
   background:
-    radial-gradient(circle, rgba(0, 0, 0, 0.18) 1px, transparent 1.4px) 0 0 / 4px 4px,
-    var(--fc-gold);
-  color: var(--fc-ink); box-shadow: 3px 3px 0 var(--fc-hot);
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 3px),
+    linear-gradient(var(--fc-steel-hi), var(--fc-steel-lo));
+  color: var(--fc-legend);
+  border: 1px solid var(--fc-edge); border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000), 0 4px 6px rgba(0, 0, 0, 0.4);
+  font: 700 11px/1 var(--fc-font); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+  /* the legend engraved: a dark cut with a lit lip under it */
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.18), 0 -1px 0 rgba(0, 0, 0, 0.6);
+  transition: transform 0.06s, box-shadow 0.06s, color 0.15s;
 }
-#foot-combat button.on::before { content: '▶ '; }
+#foot-combat .fc-stances button { font-size: 9px; padding: 6px 2px 5px; }
+#foot-combat button:hover:not(:disabled) { color: var(--text-bright, #fff); }
+#foot-combat button:active:not(:disabled) { transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 1px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
+#foot-combat button:disabled { opacity: 0.4; cursor: default; }
+/* what you have on, and what your next beat does: the legend lit, a lamp strip along the cap's foot */
+#foot-combat :is(button.on, button.slot, button.armed) {
+  color: var(--fc-lcd); text-shadow: 0 0 8px color-mix(in srgb, var(--fc-lcd) 70%, transparent);
+  box-shadow: inset 0 -3px 0 var(--fc-lcd), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000),
+    0 0 12px color-mix(in srgb, var(--fc-lcd) 45%, transparent);
+}
+#foot-combat button.on::before, #foot-combat button.slot::before { content: '▸ '; }
 #foot-combat button.armed { animation: fc-armed 0.5s ease-in-out infinite alternate; }
 #foot-combat button.sent { animation: fc-sent 0.35s ease-out; }
-#foot-combat button.refused { animation: fc-shake 0.35s ease-out; background: var(--fc-hot); color: var(--fc-paper); }
-#foot-combat .fc-attack { flex-grow: 1.6; font-size: 17px; color: var(--fc-paper);
-  background:
-    radial-gradient(circle, rgba(0, 0, 0, 0.22) 1px, transparent 1.4px) 0 0 / 4px 4px,
-    var(--fc-hot);
-  -webkit-text-stroke: 1px var(--fc-ink); paint-order: stroke fill; text-shadow: 2px 2px 0 var(--fc-ink); }
-#foot-combat .fc-attack:hover:not(:disabled) { background: color-mix(in srgb, var(--fc-hot) 80%, #fff); }
-/* the move cooldown sweeps out of Power and Dodge; the flee wait fills under Flee */
-#foot-combat .fc-cd { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--fc-ink); pointer-events: none; }
-#foot-combat button.cooling { color: #7a7266; background: #bfb6a2; }
-#foot-combat .fc-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--fc-hot); }
+#foot-combat button.refused { animation: fc-shake 0.35s ease-out; color: var(--fc-them); }
+/* Attack is the big key, with a red guard strip: it's what a fight left alone does */
+#foot-combat .fc-attack { flex-grow: 1.6; font-size: 13px; color: var(--text-bright, #fff);
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--fc-them) 70%, #000), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000), 0 4px 6px rgba(0, 0, 0, 0.4); }
+#foot-combat .fc-stop, #foot-combat .fc-flee { flex-grow: 0.8; font-size: 10px; }
+/* a heavy blow coming: Brace and Dodge are the answer, lit amber with a lamp in the corner */
+#foot-combat button.answer:not(.cooling) { color: var(--fc-amber); text-shadow: 0 0 8px color-mix(in srgb, var(--fc-amber) 70%, transparent);
+  box-shadow: inset 0 -3px 0 var(--fc-amber), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000), 0 0 14px color-mix(in srgb, var(--fc-amber) 55%, transparent);
+  animation: fc-answer 0.6s ease-in-out infinite alternate; }
+#foot-combat button.answer:not(.cooling)::after { content: '!!'; position: absolute; right: 4px; top: 2px; font-size: 8px; letter-spacing: 0; }
+/* full heat: Power is the heat action (street-panache.js) */
+#foot-combat.heat-full [data-cmd="pow"] { color: var(--fc-amber); box-shadow: inset 0 -3px 0 var(--fc-amber), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); animation: fc-armed 0.5s ease-in-out infinite alternate; }
+#foot-combat.heat-full [data-cmd="pow"]::after { content: 'HEAT'; position: absolute; right: 3px; top: 2px; font-size: 7px; letter-spacing: 0.1em; }
+/* the move cooldown sweeps out of Power, Dodge and Brace; the flee wait fills under Flee */
+#foot-combat .fc-cd { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--fc-lcd); box-shadow: 0 0 6px var(--fc-lcd); pointer-events: none; }
+#foot-combat button.cooling { color: color-mix(in srgb, var(--fc-legend) 45%, transparent); }
+#foot-combat .fc-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--fc-you); }
 
 /* Struck on foot: the edges of the view flash red (freelook-view.js freelookCombatBeat), harder for a critical. */
 .fc-hurt { position: absolute; inset: 0; pointer-events: none; z-index: 30; opacity: 0;
@@ -106,78 +193,61 @@
 @keyframes fc-knock-hard { 15% { translate: -16px 6px; rotate: -1.4deg; scale: 0.99; } 40% { translate: 10px -3px; rotate: 0.7deg; }
   65% { translate: -5px 1px; } 85% { translate: 2px 0; } }
 
-/* THE STANCE AURA (freelook-view.js stanceAura): the edges of the view in your stance's colour while a fight's on.
-   Berserk throbs red like a pulse, aggressive burns orange, normal is nothing, cautious is a cold steady blue frame,
-   pacifist a soft pale glow. The colour is what you read; the motion is how hot it runs. */
-.fc-aura { position: absolute; inset: 0; pointer-events: none; z-index: 29; opacity: 0; transition: opacity 0.4s;
-  --fc-aura: transparent; box-shadow: inset 0 0 70px 6px var(--fc-aura); }
-.fc-aura[data-stance="berserk"] { --fc-aura: rgba(210, 16, 8, 0.7); opacity: 1;
-  box-shadow: inset 0 0 120px 24px var(--fc-aura); animation: fc-aura-beat 0.75s ease-in-out infinite; }
-.fc-aura[data-stance="aggressive"] { --fc-aura: rgba(255, 120, 20, 0.5); opacity: 1;
-  box-shadow: inset 0 0 90px 12px var(--fc-aura); animation: fc-aura-burn 1.6s ease-in-out infinite alternate; }
-.fc-aura[data-stance="cautious"] { --fc-aura: rgba(60, 150, 255, 0.45); opacity: 1;
-  box-shadow: inset 0 0 50px 4px var(--fc-aura), inset 0 0 0 2px rgba(120, 190, 255, 0.35); }
-.fc-aura[data-stance="pacifist"] { --fc-aura: rgba(220, 240, 255, 0.4); opacity: 1;
-  box-shadow: inset 0 0 110px 10px var(--fc-aura); animation: fc-aura-burn 3.4s ease-in-out infinite alternate; }
-@keyframes fc-aura-beat { 0%, 100% { opacity: 0.55; } 12% { opacity: 1; } 24% { opacity: 0.7; } 36% { opacity: 0.95; } }
-@keyframes fc-aura-burn { from { opacity: 0.6; } to { opacity: 1; } }
-
-/* the HUD's stance row carries the same colour, so the button you have on matches the edges of the view */
-#foot-combat [data-stance="berserk"].on { background: linear-gradient(180deg, #ff4a3a, #a81810); color: #fff; }
-#foot-combat [data-stance="aggressive"].on { background: linear-gradient(180deg, #ffa040, #d05a10); }
-#foot-combat [data-stance="cautious"].on { background: linear-gradient(180deg, #7ab8ff, #2a6ad0); color: #fff; }
-#foot-combat [data-stance="pacifist"].on { background: linear-gradient(180deg, #f4f8ff, #b8c8d8); }
+/* Your stance, as the badge's legend and its lamp: berserk red, aggressive orange, normal plain, cautious blue,
+   pacifist pale. (It used to burn round the edges of the view; the panel says it now, and the view stays clear.) */
+#foot-combat .fc-stance-badge { flex: none; padding: 5px 8px 4px; font-size: 9px; }
+#foot-combat [data-stance="berserk"]:is(.on, .fc-stance-badge) { color: #ff5a4a; box-shadow: inset 0 -3px 0 #ff5a4a, 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
+#foot-combat [data-stance="aggressive"]:is(.on, .fc-stance-badge) { color: #ffa040; box-shadow: inset 0 -3px 0 #ffa040, 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
+#foot-combat [data-stance="cautious"]:is(.on, .fc-stance-badge) { color: #7ab8ff; box-shadow: inset 0 -3px 0 #7ab8ff, 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
+#foot-combat [data-stance="pacifist"]:is(.on, .fc-stance-badge) { color: #e8f0ff; box-shadow: inset 0 -3px 0 #e8f0ff, 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
 
 /* A body you're stood by (foot-combat.js body()): the fight rows give way to Loot and Butcher. */
 #foot-combat .fc-body { display: none; align-items: center; gap: 6px; }
-#foot-combat .fc-body-n { flex: 1 1 auto; font: 18px/1 'FC Anton', Impact, sans-serif; text-transform: uppercase; }
+#foot-combat .fc-body-n { flex: 1 1 auto; font: 600 14px/1 var(--fc-font); letter-spacing: 0.12em; text-transform: uppercase; }
 #foot-combat.looting .fc-body { display: flex; }
-#foot-combat.looting .fc-foe, #foot-combat.looting .fc-stances, #foot-combat.looting .fc-acts,
-#foot-combat.looting .fc-status { display: none; }
+#foot-combat.looting :is(.fc-tape, .fc-foe, .fc-stances, .fc-acts, .fc-status, .fc-heat-row) { display: none; }
 
-/* ── POPS: the blows as comic onomatopoeia in a jagged burst ── */
-#fc-pops { position: fixed; inset: 0; pointer-events: none; z-index: 61; }
-.fc-pop { position: absolute; left: 50%; top: 42%; display: flex; flex-direction: column; align-items: center;
-  transform: translate(calc(-50% + var(--jx)), calc(-50% + var(--jy))) rotate(-6deg);
-  font: 46px/1 'FC Bowlby', 'FC Anton', Impact, sans-serif; color: #fff; font-style: italic; text-transform: uppercase;
-  -webkit-text-stroke: 3px #0b0b0d; paint-order: stroke fill; text-shadow: 4px 4px 0 #0b0b0d;
-  animation: fc-pop 1s cubic-bezier(.2, 1.6, .4, 1) both; isolation: isolate; }
-/* the burst behind the word */
-.fc-pop::before { content: ''; position: absolute; inset: -38% -26%; z-index: -1;
-  background:
-    radial-gradient(circle, rgba(0, 0, 0, 0.2) 1.4px, transparent 1.8px) 0 0 / 7px 7px,
-    var(--fc-burst, #fff2a8);
-  clip-path: polygon(50% 0, 59% 22%, 80% 6%, 74% 30%, 100% 24%, 82% 45%, 100% 62%, 76% 64%, 86% 92%,
-    62% 76%, 50% 100%, 40% 77%, 14% 94%, 24% 66%, 0 64%, 18% 46%, 0 26%, 26% 30%, 20% 6%, 41% 22%);
-  filter: drop-shadow(0 0 0 #0b0b0d) drop-shadow(3px 3px 0 #0b0b0d); }
-.fc-pop.word::before { display: none; }
-.fc-pop-tag { font: 16px/1 'FC Bowlby', Impact, sans-serif; font-style: normal; letter-spacing: 0.08em;
-  -webkit-text-stroke: 1px #000; margin-bottom: 2px; color: #0b0b0d; background: #fff; padding: 2px 6px;
-  border: 2px solid #0b0b0d; -webkit-text-stroke: 0; text-shadow: none; }
-.fc-pop.pow { color: #ffb03a; --fc-burst: #fff; }
-.fc-pop.crit { font-size: 76px; color: var(--fc-gold, #ffd23a); --fc-burst: #d0201a; animation-duration: 1.5s; }
-.fc-pop.crit .fc-pop-tag { font-size: 24px; color: #fff; background: #0b0b0d; padding: 3px 8px; transform: rotate(-4deg); }
-.fc-pop.ko { font-size: 70px; color: #fff; --fc-burst: #0b0b0d; animation-duration: 1.5s; }
-.fc-pop.ko::before { background: radial-gradient(circle, rgba(255, 210, 58, 0.35) 1.4px, transparent 1.8px) 0 0 / 7px 7px, #0b0b0d; }
-.fc-pop.ko .fc-pop-tag { font-size: 34px; color: #0b0b0d; background: var(--fc-gold, #ffd23a); }
-.fc-pop.in { top: 70%; color: #fff; --fc-burst: #ff4a3a; font-size: 38px; transform: translate(calc(-50% + var(--jx)), calc(-50% + var(--jy))) rotate(5deg); }
-.fc-pop.in.crit { font-size: 56px; }
-.fc-pop.word { font-size: 30px; color: #bcd; letter-spacing: 0.08em; }
-@keyframes fc-pop {
-  0% { opacity: 0; scale: 2.2; }
-  12% { opacity: 1; scale: 0.92; }
-  20% { scale: 1; }
-  75% { opacity: 1; translate: 0 -18px; }
-  100% { opacity: 0; translate: 0 -40px; }
-}
-body.fc-shake #foot-combat, body.fc-shake #fc-pops { animation: fc-shake 0.3s; }
+/* heat and the combo, one row under the keys: a recessed gauge */
+#foot-combat .fc-heat-row { display: flex; align-items: center; gap: 8px; }
+#foot-combat .fc-heat-row .fc-heat { flex: 1; border-color: var(--fc-edge); background: var(--fc-glass); border-radius: 2px; box-shadow: inset 0 1px 3px #000; }
+#foot-combat .fc-combo { flex: none; font: 600 10px/1 var(--fc-font); letter-spacing: 0.14em; opacity: 0; transition: opacity 0.2s; }
+#foot-combat .fc-combo b { font: 700 15px/1 var(--fc-font); color: var(--fc-gold); text-shadow: 0 0 8px color-mix(in srgb, var(--fc-gold) 60%, transparent); display: inline-block; }
+#foot-combat .fc-combo.on { opacity: 1; }
+#foot-combat .fc-combo.on.go b { animation: sp-pop 0.25s cubic-bezier(.2, 1.8, .4, 1) both; }
 
-@keyframes fc-blink { 50% { opacity: 0.7; } }
-@keyframes fc-slam { from { transform: scale(1.4) rotate(-4deg); opacity: 0; } }
-@keyframes fc-sent { 0% { box-shadow: 3px 3px 0 #0b0b0d, 0 0 0 0 #fff8; } 100% { box-shadow: 3px 3px 0 #0b0b0d, 0 0 0 8px #fff0; } }
-@keyframes fc-armed { to { box-shadow: 3px 3px 0 var(--fc-hot), 0 0 18px var(--fc-gold, #ffd23a); } }
+@keyframes fc-blink { 50% { opacity: 0.6; } }
+@keyframes fc-sent { 0% { filter: brightness(1.5); } 100% { filter: none; } }
+@keyframes fc-armed { to { box-shadow: inset 0 -3px 0 var(--fc-lcd), 0 3px 0 #000, 0 0 18px var(--fc-lcd); } }
+@keyframes fc-answer { to { box-shadow: inset 0 -3px 0 var(--fc-amber), 0 3px 0 #000, 0 0 22px var(--fc-amber); } }
 @keyframes fc-shake { 20% { translate: -5px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 3px 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .fc-pop, #foot-combat button.armed, #foot-combat .fc-state.hot, body.fc-shake #foot-combat,
-  .fc-aura, .fc-jolt, .fc-jolt-hard, .fc-knock, .fc-knock-hard { animation: none !important; }
+  #foot-combat button.armed, #foot-combat button.answer, #foot-combat .fc-state.hot,
+  #foot-combat.heat-full [data-cmd="pow"], #foot-combat .fc-combo b,
+  .fc-jolt, .fc-jolt-hard, .fc-knock, .fc-knock-hard { animation: none !important; }
+  #foot-combat .fc-tok { transition: none; }
 }
+
+/* the belt: up to four small steel caps hung off the panel's right edge, so the panel keeps its size.
+   A red strip is health, gold stamina, both split; the number is how many you have, the corner the key. */
+#foot-combat .fc-belt { position: absolute; left: calc(100% + 10px); bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+#foot-combat .fc-belt[hidden] { display: none; }
+#foot-combat .fc-take { flex: none; width: 54px; height: 42px; padding: 13px 2px 6px; font-size: 9px; letter-spacing: 0.04em; }
+#foot-combat .fc-take.hp { box-shadow: inset 0 -3px 0 var(--fc-them), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
+#foot-combat .fc-take.sta { box-shadow: inset 0 -3px 0 var(--fc-gold), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
+#foot-combat .fc-take.both { box-shadow: inset 27px -3px 0 -24px var(--fc-them), inset -27px -3px 0 -24px var(--fc-gold), 0 3px 0 color-mix(in srgb, var(--fc-edge) 80%, #000); }
+#foot-combat .fc-take-k { position: absolute; left: 4px; top: 3px; font: 9px/1 var(--fc-font); opacity: 0.6; }
+#foot-combat .fc-take-n { position: absolute; right: 4px; top: 3px; font: 700 10px/1 var(--fc-font); color: var(--fc-lcd); }
+#foot-combat .fc-take.cooling { opacity: 0.55; }
+#foot-combat .fc-take .fc-cd { height: 100%; background: rgba(0, 0, 0, 0.4); box-shadow: none; }
+/* no room at the side in a narrow view (foot-combat.js sets .narrow off the view's width, not the window's: in the
+   cockpit the view is a monitor beside the log; NARROW_PX): a row over the panel instead */
+#foot-combat.narrow .fc-belt { left: auto; right: 0; bottom: calc(100% + 8px); flex-direction: row; }
+
+/* A PHONE (the compact flag, docs/reference/mobile-layout.md): the tape, the enemy and three keys, in the bottom right
+   clear of the walking ring (freecam.js) on the left. The stance badge stays; the rest is a verb you can type. */
+html[data-density="compact"] #foot-combat { left: auto; right: 8px; bottom: 46px; transform: none; width: min(300px, calc(100% - 176px));
+  min-width: 220px; padding: 10px 10px; gap: 5px; }
+html[data-density="compact"] #foot-combat :is(.fc-stances, .fc-belt, .fc-heat-row, .fc-aim, .fc-state,
+  [data-cmd="aim"], .fc-flee, .fc-stop) { display: none; }
+html[data-density="compact"] #foot-combat .fc-name { font-size: 14px; }
+html[data-density="compact"] #foot-combat button { padding: 10px 4px 9px; }

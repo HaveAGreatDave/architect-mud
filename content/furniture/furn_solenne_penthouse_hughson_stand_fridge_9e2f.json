@@ -1,8 +1,9 @@
 {
-  "description": "A tall glass-fronted fridge behind the counter, full of cans and kegs, humming. Taped to the door: Staff do not drink the stock. Under it, in a different hand: much.",
+  "description": "A tall glass-fronted fridge behind the bar. The top half is wine and the bottom half is champagne that guests have brought him. He hasn't opened any of the champagne.",
   "flags": {
     "aliases": [
       "fridge",
+      "wine fridge",
       "beer fridge",
       "cooler"
     ],
@@ -21,7 +22,7 @@
   "id": "furn_solenne_penthouse_hughson_stand_fridge_9e2f",
   "light_type": "lamp",
   "lumen_output": null,
-  "name": "the beer fridge",
+  "name": "wine fridge",
   "object_type": "furniture",
   "power_draw_kw": null,
   "price": 0,

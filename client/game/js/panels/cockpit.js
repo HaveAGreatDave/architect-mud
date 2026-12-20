@@ -14,7 +14,9 @@ import { flightHeight, altitudeTiles } from '../../../shared/flight-height.js';
 const MERLIN_SEAT_EYE = 0.083, MERLIN_EYE_BLEND_FT = 30;
 // A hover bike's rider sits higher over the road than a car's driver: the bike floats on its discs
 // and the eye is a seated rider's over the saddle, which puts the bars about half a metre under it.
+// A bike's row can set its own (hover-bikes.js seatEye): the Swift's rider is tucked lower.
 const BIKE_SEAT_EYE = 0.11;
+const bikeEye = (cls) => hoverBike(cls)?.seatEye ?? BIKE_SEAT_EYE;
 function merlinEye(s, seat = MERLIN_SEAT_EYE) {
   const agl = Math.max(0, s.altitude - (s.groundFt || 0));
   if (agl >= MERLIN_EYE_BLEND_FT) return {};
@@ -32,6 +34,7 @@ import { navHomeHTML, drawNavHome } from './nav-home.js';   // the HOME arrow on
 import { drakeWaterFrame, judgeWaterTouchdown, seaRough, drakeFeetAnim, BOAT_MAX_KT, SUB_MAX_KT } from './drake-water.js';   // the Drake on the water: hull landings, boat and sub modes
 import { depthMAt } from './seabed-scene.js';
 import { loadCss } from '../../../shared/dom.js';
+import { coverBoarding } from './board-cover.js';   // the street held over the pane while the cockpit builds
 
 // Fetched at module load so ensureFlightSimStyles / ensureHudStyles can apply them synchronously.
 const FSIM_CSS = await loadCss(new URL('./cockpit-fsim.css', import.meta.url));
@@ -73,7 +76,7 @@ import { DRAKE_WHEEL } from '../../../shared/interior-drake.js';
 import { HUD_TINTS, HUD_TINT_ORDER, HUD_WHEEL, hudTint, isHudHex } from '../../../shared/interior-cockpit-kit.js';
 import { newMenu, menuTurn, menuPick, menuTick, menuOpen, MENU_HOLD_MS } from '../../../shared/merlin-menu.js';
 import { isHoverCar, hoverCar } from '../../../shared/hover-cars.js';
-import { isHoverCraft, hoverCraft, isHoverBike } from '../../../shared/hover-bikes.js';
+import { isHoverCraft, hoverCraft, isHoverBike, hoverBike } from '../../../shared/hover-bikes.js';
 import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, stepMerlin, merlinRoad, merlinGlance, merlinPark, merlinParkable, MR } from './merlin-modes.js';
 // The HUD's colour, the pilot's choice per aircraft type, kept in this browser (a convenience, not state).
 const HUD_TINT_KEY = (craft) => 'fsim.hudTint.' + (craft || 'any');
@@ -182,6 +185,9 @@ const mouseStick = createMouseStick({ key: 'k', read: () => [_fsim?.input?.ailer
 let stickUnbind = null;
 // ⚠ Toast on the arm state, never the key: focus loss and lock loss release it too.
 mouseStick.onArm((on) => fsimToast(on ? STICK_HINT_ON : STICK_HINT_OFF));
+// The craft that never take the mouse stick: their K is their own key (the Drake's convert, a hover car's or bike's
+// start and HOVER), and a bike is steered and leant on the keys.
+const stickless = (F) => !!F && (!!F.dk || isHoverCraft(F.cls));
 
 function updatePaxViewTag() {
   const tag = document.getElementById('ck-pax-viewtag'); if (!tag) return;
@@ -452,7 +458,6 @@ function mountPassenger(s) {
     <div class="ck-pax-window">${windshieldHTML('ck-ws', 'CABIN WINDOW')}
       <button class="ck-pax-bigbtn" id="ck-pax-bigbtn" title="${esc(BIGSCREEN_TITLE)}" tabindex="-1">${BIGSCREEN_GLYPH}</button>
       <button class="ck-pax-fsbtn" id="ck-pax-fsbtn" title="fullscreen" tabindex="-1">⛶</button>
-      <button class="ck-pax-hidebtn" id="ck-pax-hidebtn" title="hide the text panel, more window" tabindex="-1">⊟</button>
       <div class="ck-pax-viewtag" id="ck-pax-viewtag"></div>
       <div class="ck-pax-cockpit" id="ck-pax-cockpit">
         <div class="ck-pax-yoke">${YOKE_SVG}</div>
@@ -474,13 +479,12 @@ function mountPassenger(s) {
   wirePaxChrome();
 }
 
-// Fullscreen / hide-panel buttons. Keyboard ownership goes through seat-keys.js; don't rebind it here.
+// The fullscreen button. Keyboard ownership goes through seat-keys.js; don't rebind it here.
 function wirePaxChrome() {
   const root = document.getElementById('ck-hud-root'); if (!root) return;
   const fsBtn = document.getElementById('ck-pax-fsbtn');
-  const hideBtn = document.getElementById('ck-pax-hidebtn');
   bindBigScreenButton(document.getElementById('ck-pax-bigbtn'));
-  bindSeatRungs({ hide: hideBtn, fs: fsBtn, stop: true });   // ⊟ and ⛶, opening on ⊟ (seat-ladder.js)
+  bindSeatRungs({ fs: fsBtn, stop: true });   // seat-ladder.js
   claimSeatKeyboard(root, { label: 'CABIN' });
 }
 
@@ -1369,6 +1373,19 @@ function dkEase(D, k) {
 // the wings tuck in whatever the lever says. The wing brake scales by the spread so it can't fight a fold.
 function drakeAnim(D) { const wings = smooth01(D.conv / 0.6) * (1 - smooth01(D.floatVis || 0)), ft = drakeFeetAnim(D); return { wings, rotorFold: Math.max(smooth01((D.conv - 0.4) / 0.6), smooth01(D.floatVis || 0)), ramp: D.ramp, boat: smooth01(D.floatVis || 0), ...ft, brake: ft.brake * wings }; }
 
+// ⚠ NO PAINT TILL THE LITE BAKE ROUND HER HAS LOADED, as the street on foot waits (freelook-view.js, gl/lite.js
+// liteReady). On desktop the street's bake is the worker's, so the page had none when you got in: the first real
+// frame asked for it, ran for seconds, and by the next a building had waited out liteWait and ran its arm. Both
+// frames built all 1,473 buildings in the window that way, about 20 s each (2026-12-19). Held here, under the veil
+// and the street board-cover.js keeps up, for up to LITE_HOLD_MS; then it paints as before.
+const LITE_HOLD_MS = 8000;
+function liteHold(F) {
+  if (!(RENDER_TUNE.gl && RENDER_TUNE.glassLite > 0)) return;
+  const h = F.liteHold = { t0: performance.now(), done: false };
+  import('./gl/lite.js').then((m) => m.liteReady([[F.pos.x, F.pos.y]], LITE_HOLD_MS)).catch(() => {}).then(() => { h.done = true; });
+}
+const liteHolding = (F) => !!F.liteHold && !F.liteHold.done && performance.now() - F.liteHold.t0 < LITE_HOLD_MS;
+
 export function openFlightSim(opts = {}) {
   closeFlightSim();
   closeCockpit();
@@ -1458,6 +1475,7 @@ export function openFlightSim(opts = {}) {
     F.roofDeparted = false;
   }
   _fsim = F;
+  liteHold(F);
   // ⚠ Without pane:claimed a phone keeps the pane shut. See docs/reference/mobile-layout.md.
   document.body.classList.add('fsim-active');
   window.dispatchEvent(new Event('pane:claimed'));
@@ -1492,7 +1510,7 @@ export function openFlightSim(opts = {}) {
       <div class="dkx-trim" id="dkx-trim" title="trim: drag up for nose down, down for nose up"><span class="dkx-trim-val" id="dkx-trim-val">0</span><div class="dkx-trim-drum" id="dkx-trim-drum"><div class="dkx-trim-ridges" id="dkx-trim-ridges"></div></div><div class="dkx-trim-mark" id="dkx-trim-mark"></div><span class="dkx-thr-lbl">TRIM</span></div></div>
     </div>`;
   const html = `<div id="fsim-root" class="fsim${skin ? ' fsim-theme-' + skin.id : ''}${TYPES[opts.craftType]?.convert ? ' fsim-dkx' : ''}">
-    <div class="fsim-view">${adminBtn}${windshieldHTML('fsim-ws', 'FWD VIEW · ' + esc((opts.deviceName || P.name).toUpperCase()))}<div class="fsim-lamp" id="fsim-lamp">⚠ STALL</div><div class="fsim-heat" id="fsim-heat"><span class="fsim-heat-txt" id="fsim-heat-txt"></span><button class="fsim-coolbtn" id="fsim-coolbtn" tabindex="-1" title="coolant flush, drops engine temp sharply (limited per flight)">❄ COOLANT <b id="fsim-cool-n"></b></button></div><div class="fsim-dive" id="fsim-dive" style="opacity:0"></div><div class="fsim-killfeed" id="fsim-killfeed"></div><div class="fsim-toast" id="fsim-toast"></div><div class="fsim-ckride" id="fsim-ckride"></div><div class="fsim-tour" id="fsim-tour"></div><div class="fsim-viewtag" id="fsim-viewtag"></div><div class="fsim-fuel" id="fsim-fuel"><span class="fsim-fuel-ic">⛽</span><span class="fsim-fuel-pct" id="fsim-fuel-pct">--%</span><button class="fsim-refuel" id="fsim-refuel" title="refuel at this field" tabindex="-1">REFUEL</button></div><div class="fsim-reticle" id="fsim-reticle"><svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="12" fill="none" stroke="#ff6a3a" stroke-width="1"/><line x1="17" y1="1" x2="17" y2="7" stroke="#ff6a3a"/><line x1="17" y1="27" x2="17" y2="33" stroke="#ff6a3a"/><line x1="1" y1="17" x2="7" y2="17" stroke="#ff6a3a"/><line x1="27" y1="17" x2="33" y2="17" stroke="#ff6a3a"/><circle cx="17" cy="17" r="1.5" fill="#ff6a3a"/></svg></div><div class="fsim-weap" id="fsim-weap"><button class="fsim-weap-arm" id="fsim-arm" tabindex="-1">◈ SAFE</button><button class="fsim-weap-arm" id="fsim-wpn" tabindex="-1" title="weapon select, 1 guns / 2 missiles">GUN</button><button class="fsim-weap-fire" id="fsim-fire" tabindex="-1">FIRE</button><span class="fsim-weap-pips" id="fsim-weap-pips"></span><button class="fsim-weap-arm" id="fsim-flarebtn" tabindex="-1" title="countermeasures (X)">FLARE</button><button class="fsim-weap-arm" id="fsim-bombbtn" tabindex="-1" title="select the bomb rack (3), opens the dive sight" style="display:none">◎ BOMBS</button><button class="fsim-weap-arm" id="fsim-divebtn" tabindex="-1" title="dive computer (B), pushes over to the attack angle, then flies the pull-out at the release" style="display:none">⤵ DIVE</button></div><div class="fsim-spray-mist" id="fsim-spray"></div><div class="fsim-sprayrig" id="fsim-sprayrig" aria-hidden="true"><svg viewBox="0 0 200 96" preserveAspectRatio="xMidYMid meet"><line class="sr-boom" x1="14" y1="42" x2="186" y2="42"/><g class="sr-noz"><line x1="30" y1="42" x2="30" y2="47"/><line x1="54" y1="42" x2="54" y2="47"/><line x1="78" y1="42" x2="78" y2="47"/><line x1="122" y1="42" x2="122" y2="47"/><line x1="146" y1="42" x2="146" y2="47"/><line x1="170" y1="42" x2="170" y2="47"/></g><rect class="sr-hopper" x="80" y="16" width="40" height="26" rx="3"/><line class="sr-hatch" x1="86" y1="24" x2="114" y2="24"/><rect class="sr-door sr-door-l" x="80" y="42" width="20" height="6" rx="1.5"/><rect class="sr-door sr-door-r" x="100" y="42" width="20" height="6" rx="1.5"/><g class="sr-spray"><line class="sr-drop" x1="30" y1="48" x2="30" y2="58" style="animation-delay:.30s"/><line class="sr-drop" x1="54" y1="48" x2="54" y2="58" style="animation-delay:.42s"/><line class="sr-drop" x1="90" y1="50" x2="90" y2="60" style="animation-delay:.26s"/><line class="sr-drop" x1="100" y1="50" x2="100" y2="60" style="animation-delay:.36s"/><line class="sr-drop" x1="110" y1="50" x2="110" y2="60" style="animation-delay:.30s"/><line class="sr-drop" x1="122" y1="48" x2="122" y2="58" style="animation-delay:.46s"/><line class="sr-drop" x1="146" y1="48" x2="146" y2="58" style="animation-delay:.34s"/><line class="sr-drop" x1="170" y1="48" x2="170" y2="58" style="animation-delay:.40s"/></g></svg><span class="sr-tag">◊ BOOMS OPEN</span></div><button class="fsim-spraybtn" id="fsim-spraybtn" tabindex="-1" title="crop-duster, open the spray booms on a LOW pass" style="display:none">◊ SPRAY</button><button class="fsim-hopbtn" id="fsim-hopbtn" tabindex="-1" title="load the chemical hopper, pour a container in on the ground" style="display:none">⬗ HOPPER</button><div class="fsim-hop" id="fsim-hop"></div><button class="fsim-abortbtn" id="fsim-abortbtn" title="abort the flight, a recovery crew tows the aircraft back to a field and bills you">⤫ ABORT</button><button class="fsim-disembarkbtn" id="fsim-disembarkbtn" title="climb out of the aircraft (on the ground only)">⏏ DISEMBARK</button><button class="fsim-doorbtn" id="fsim-doorbtn" tabindex="-1" title="open or shut the doors (on the ground only)">⇿ DOORS</button><button class="fsim-getout" id="fsim-getout" tabindex="-1" title="climb out through the open door">⏏ GET OUT</button><button class="fsim-fsbtn" id="fsim-fsbtn" title="fullscreen">⛶</button><button class="fsim-bigbtn" id="fsim-bigbtn" title="${esc(BIGSCREEN_TITLE)}">${BIGSCREEN_GLYPH}</button><button class="fsim-viewbtn" id="fsim-viewbtn" title="external / cockpit view (V)">◎ EXT</button><button class="fsim-orbitreset" id="fsim-orbitreset" title="reset orbit camera to behind the craft">⟲</button><button class="fsim-glassbtn on" id="fsim-glassbtn" title="show / hide the 2-D instrument panel">▤</button><button class="fsim-hidebtn" id="fsim-hidebtn" title="hide the text panel, more outside view">⊟</button><button class="fsim-tunebtn" id="fsim-tunebtn" title="render tuning">⚙</button><div class="fsim-tune" id="fsim-tune" style="display:none"></div><div class="fsim-extg" id="fsim-extg"><div class="fsim-extg-row"><span class="fsim-extg-lbl">IAS</span><b id="fsim-extg-ias">0</b><span class="fsim-extg-u">kt</span></div><div class="fsim-extg-row"><span class="fsim-extg-lbl">ALT</span><b id="fsim-extg-alt">0</b><span class="fsim-extg-u">ft</span></div></div><div class="fsim-sub" id="fsim-sub" style="display:none"><div class="fsim-subgauge" aria-hidden="true"><div class="fsim-subscale" id="fsim-subscale"><div class="fsim-subrating" id="fsim-subrating"></div><div class="fsim-subfloor" id="fsim-subfloor"></div><div class="fsim-subnow" id="fsim-subnow"><span id="fsim-subnowtxt"></span></div></div><div class="fsim-subtanks" title="ballast"><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-l"></div></div><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-r"></div></div></div></div><div class="fsim-subcol"><button class="fsim-subbtn" id="fsim-subdive" tabindex="-1" title="flood the ballast and dive, or blow it and surface. Under water the stick flies the depth (PgDn / PgUp step it)">⬇ DIVE</button><span class="fsim-subbal" id="fsim-subbal"></span><span class="fsim-subread" id="fsim-subread"></span></div></div>${PEDALS_HTML}${TYPES[opts.craftType]?.convert ? DKX_HTML : ''}</div>
+    <div class="fsim-view">${adminBtn}${windshieldHTML('fsim-ws', 'FWD VIEW · ' + esc((opts.deviceName || P.name).toUpperCase()))}<div class="fsim-lamp" id="fsim-lamp">⚠ STALL</div><div class="fsim-heat" id="fsim-heat"><span class="fsim-heat-txt" id="fsim-heat-txt"></span><button class="fsim-coolbtn" id="fsim-coolbtn" tabindex="-1" title="coolant flush, drops engine temp sharply (limited per flight)">❄ COOLANT <b id="fsim-cool-n"></b></button></div><div class="fsim-dive" id="fsim-dive" style="opacity:0"></div><div class="fsim-killfeed" id="fsim-killfeed"></div><div class="fsim-toast" id="fsim-toast"></div><div class="fsim-ckride" id="fsim-ckride"></div><div class="fsim-tour" id="fsim-tour"></div><div class="fsim-viewtag" id="fsim-viewtag"></div><div class="fsim-fuel" id="fsim-fuel"><span class="fsim-fuel-ic">⛽</span><span class="fsim-fuel-pct" id="fsim-fuel-pct">--%</span><button class="fsim-refuel" id="fsim-refuel" title="refuel at this field" tabindex="-1">REFUEL</button></div><div class="fsim-reticle" id="fsim-reticle"><svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="12" fill="none" stroke="#ff6a3a" stroke-width="1"/><line x1="17" y1="1" x2="17" y2="7" stroke="#ff6a3a"/><line x1="17" y1="27" x2="17" y2="33" stroke="#ff6a3a"/><line x1="1" y1="17" x2="7" y2="17" stroke="#ff6a3a"/><line x1="27" y1="17" x2="33" y2="17" stroke="#ff6a3a"/><circle cx="17" cy="17" r="1.5" fill="#ff6a3a"/></svg></div><div class="fsim-weap" id="fsim-weap"><button class="fsim-weap-arm" id="fsim-arm" tabindex="-1">◈ SAFE</button><button class="fsim-weap-arm" id="fsim-wpn" tabindex="-1" title="weapon select, 1 guns / 2 missiles">GUN</button><button class="fsim-weap-fire" id="fsim-fire" tabindex="-1">FIRE</button><span class="fsim-weap-pips" id="fsim-weap-pips"></span><button class="fsim-weap-arm" id="fsim-flarebtn" tabindex="-1" title="countermeasures (X)">FLARE</button><button class="fsim-weap-arm" id="fsim-bombbtn" tabindex="-1" title="select the bomb rack (3), opens the dive sight" style="display:none">◎ BOMBS</button><button class="fsim-weap-arm" id="fsim-divebtn" tabindex="-1" title="dive computer (B), pushes over to the attack angle, then flies the pull-out at the release" style="display:none">⤵ DIVE</button></div><div class="fsim-spray-mist" id="fsim-spray"></div><div class="fsim-sprayrig" id="fsim-sprayrig" aria-hidden="true"><svg viewBox="0 0 200 96" preserveAspectRatio="xMidYMid meet"><line class="sr-boom" x1="14" y1="42" x2="186" y2="42"/><g class="sr-noz"><line x1="30" y1="42" x2="30" y2="47"/><line x1="54" y1="42" x2="54" y2="47"/><line x1="78" y1="42" x2="78" y2="47"/><line x1="122" y1="42" x2="122" y2="47"/><line x1="146" y1="42" x2="146" y2="47"/><line x1="170" y1="42" x2="170" y2="47"/></g><rect class="sr-hopper" x="80" y="16" width="40" height="26" rx="3"/><line class="sr-hatch" x1="86" y1="24" x2="114" y2="24"/><rect class="sr-door sr-door-l" x="80" y="42" width="20" height="6" rx="1.5"/><rect class="sr-door sr-door-r" x="100" y="42" width="20" height="6" rx="1.5"/><g class="sr-spray"><line class="sr-drop" x1="30" y1="48" x2="30" y2="58" style="animation-delay:.30s"/><line class="sr-drop" x1="54" y1="48" x2="54" y2="58" style="animation-delay:.42s"/><line class="sr-drop" x1="90" y1="50" x2="90" y2="60" style="animation-delay:.26s"/><line class="sr-drop" x1="100" y1="50" x2="100" y2="60" style="animation-delay:.36s"/><line class="sr-drop" x1="110" y1="50" x2="110" y2="60" style="animation-delay:.30s"/><line class="sr-drop" x1="122" y1="48" x2="122" y2="58" style="animation-delay:.46s"/><line class="sr-drop" x1="146" y1="48" x2="146" y2="58" style="animation-delay:.34s"/><line class="sr-drop" x1="170" y1="48" x2="170" y2="58" style="animation-delay:.40s"/></g></svg><span class="sr-tag">◊ BOOMS OPEN</span></div><button class="fsim-spraybtn" id="fsim-spraybtn" tabindex="-1" title="crop-duster, open the spray booms on a LOW pass" style="display:none">◊ SPRAY</button><button class="fsim-hopbtn" id="fsim-hopbtn" tabindex="-1" title="load the chemical hopper, pour a container in on the ground" style="display:none">⬗ HOPPER</button><div class="fsim-hop" id="fsim-hop"></div><button class="fsim-abortbtn" id="fsim-abortbtn" title="abort the flight, a recovery crew tows the aircraft back to a field and bills you">⤫ ABORT</button><button class="fsim-disembarkbtn" id="fsim-disembarkbtn" title="climb out of the aircraft (on the ground only)">⏏ DISEMBARK</button><button class="fsim-doorbtn" id="fsim-doorbtn" tabindex="-1" title="open or shut the doors (on the ground only)">⇿ DOORS</button><button class="fsim-getout" id="fsim-getout" tabindex="-1" title="climb out through the open door">⏏ GET OUT</button><button class="fsim-fsbtn" id="fsim-fsbtn" title="fullscreen">⛶</button><button class="fsim-bigbtn" id="fsim-bigbtn" title="${esc(BIGSCREEN_TITLE)}">${BIGSCREEN_GLYPH}</button><button class="fsim-viewbtn" id="fsim-viewbtn" title="external / cockpit view (V)">◎ EXT</button><button class="fsim-orbitreset" id="fsim-orbitreset" title="reset orbit camera to behind the craft">⟲</button><button class="fsim-glassbtn on" id="fsim-glassbtn" title="show / hide the 2-D instrument panel">▤</button><button class="fsim-tunebtn" id="fsim-tunebtn" title="render tuning">⚙</button><div class="fsim-tune" id="fsim-tune" style="display:none"></div><div class="fsim-extg" id="fsim-extg"><div class="fsim-extg-row"><span class="fsim-extg-lbl">IAS</span><b id="fsim-extg-ias">0</b><span class="fsim-extg-u">kt</span></div><div class="fsim-extg-row"><span class="fsim-extg-lbl">ALT</span><b id="fsim-extg-alt">0</b><span class="fsim-extg-u">ft</span></div></div><div class="fsim-sub" id="fsim-sub" style="display:none"><div class="fsim-subgauge" aria-hidden="true"><div class="fsim-subscale" id="fsim-subscale"><div class="fsim-subrating" id="fsim-subrating"></div><div class="fsim-subfloor" id="fsim-subfloor"></div><div class="fsim-subnow" id="fsim-subnow"><span id="fsim-subnowtxt"></span></div></div><div class="fsim-subtanks" title="ballast"><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-l"></div></div><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-r"></div></div></div></div><div class="fsim-subcol"><button class="fsim-subbtn" id="fsim-subdive" tabindex="-1" title="flood the ballast and dive, or blow it and surface. Under water the stick flies the depth (PgDn / PgUp step it)">⬇ DIVE</button><span class="fsim-subbal" id="fsim-subbal"></span><span class="fsim-subread" id="fsim-subread"></span></div></div>${PEDALS_HTML}${TYPES[opts.craftType]?.convert ? DKX_HTML : ''}</div>
     <div class="fsim-glass">
       <div class="fsim-pfd"><canvas id="fsim-pfd"></canvas></div>
       <div class="fsim-gauges"><canvas id="fsim-gauges"></canvas></div>
@@ -1562,6 +1580,9 @@ export function openFlightSim(opts = {}) {
       </div>
     </div>
   </div>`;
+  // Boarding from the street on foot: the street's last frame stays up and fades onto the cockpit once it's drawing,
+  // in place of the seat's loading veil (board-cover.js). Off the street there's nothing to copy and the veil shows.
+  coverBoarding('fsim-ws', { alive: () => _fsim === F });
   setAreaPane(html);
   const root = document.getElementById('fsim-root');
   if (!root) { _fsim = null; return; }
@@ -2109,7 +2130,9 @@ export function openFlightSim(opts = {}) {
     if (freeCam.onKey(k, true)) { e.preventDefault(); return; }
     if (freeCam.active) return;   // detached: the airframe hears nothing
     // Mouse stick: after the free-camera check, since the camera owns the mouse while it's out.
-    if (mouseStick.onKey(k, true, e.repeat)) { e.preventDefault(); return; }
+    // ⚠ Not on a craft whose K is its own (the Drake's convert, a hover car's or bike's start and HOVER): the stick took
+    // the key first, so K never started a bike and the mouse tilted it instead. A bike leans on A and D.
+    if (!stickless(F) && mouseStick.onKey(k, true, e.repeat)) { e.preventDefault(); return; }
     if ((k === 'pagedown' || k === 'pageup') && F.dk) { e.preventDefault(); subDepthKey(k === 'pagedown' ? 1 : -1); return; }
     // ← → ↓ : hold to look left, right and behind; ↑ is ahead. (They were the bank hold until
     // 2026-11-17; A/D roll the stick now. bank-hold.js stays for a control that wants it.)
@@ -2144,7 +2167,12 @@ export function openFlightSim(opts = {}) {
       // ⚠ I is the ignition on every aircraft: the 2-D rows (and ⏻) open folded.
       case 'i': if (!e.repeat) F.ckMaster?.(); break;
       // The Drake's own keys.
-      case 'k': if (!e.repeat) { if (F.dk) drakeConvert(); else if (F.mr) merlinHover(F, fsimToast); } break;   // the Merlin's HOVER
+      // K also starts a hover bike or car whose engine is off, as it starts a boat; once running it's HOVER.
+      case 'k': if (!e.repeat) {
+        if (F.dk) drakeConvert();
+        else if (isHoverCraft(F.cls) && !F.engineOn) F.ckMaster?.();
+        else if (F.mr) merlinHover(F, fsimToast);
+      } break;
       case 'l': if (!e.repeat) { if (F.dk) drakeMode(2); else if (F.mr) merlinLock(F, fsimToast, (x, y) => mapCellAt(F, x, y)); } break;   // BOAT, or the Merlin's LOCK
       case 'u': if (!e.repeat && F.mr) { F.mr.pit = !F.mr.pit; fsimToast(F.mr.pit ? 'PIT: limiter on, ' + MR.PIT_KT + ' kt' : 'PIT: limiter off'); } break;
       case 't': if (!e.repeat && F.dk) drakeQuackDown(); break;
@@ -2469,14 +2497,15 @@ export function openFlightSim(opts = {}) {
     F.doorWant = !F.doorWant;
     fsimToast(F.doorWant ? '⇿ DOORS OPEN' : '⇿ DOORS SHUT');
   });
-  add(q('#fsim-getout'), 'click', () => { sendCmdSilent('disembark'); fsimToast('⏏ CLIMBING OUT…'); });
+  // (a bike's GET OFF is the disembark button's own press, which sets her down off the cushion first)
+  add(q('#fsim-getout'), 'click', () => { if (isHoverBike(F.cls)) { disembarkBtn?.click(); return; } sendCmdSilent('disembark'); fsimToast('⏏ CLIMBING OUT…'); });
 
 
   // bigscreen.js owns the state; Esc and the browser can leave it without this button.
   bindBigScreenButton(q('#fsim-bigbtn'));
 
-  // ⊟ and ⛶, opening on ⊟ (seat-ladder.js)
-  bindSeatRungs({ hide: q('#fsim-hidebtn'), fs: q('#fsim-fsbtn') });
+  // the log folds while the seat is up; ⛶ takes the command box too (seat-ladder.js)
+  bindSeatRungs({ fs: q('#fsim-fsbtn') });
 
   // The 2-D instrument rows. Folded by default, so the seat opens with the view filling the pane.
   const glassBtn = q('#fsim-glassbtn');
@@ -2666,7 +2695,7 @@ export function openFlightSim(opts = {}) {
       return [name + ' THROTTLE', `${Math.round(leverOf(F, i) * 100)}% · drag to set this engine alone`];
     };
     const DK_TIP = {
-      'ck:master': () => ['ENGINE', F.engineOn ? 'running · click to shut down (on the ground, stopped)' : 'off · click or press I to start'],
+      'ck:master': () => ['ENGINE', F.engineOn ? 'running · click to shut down (on the ground, stopped)' : isHoverCraft(F.cls) ? 'off · click or press I or K to start' : 'off · click or press I to start'],
       'ck:land': () => ['LANDING LIGHTS', onOff(!!F.landingLight)],
       'ck:taxi': () => ['TAXI LIGHTS', `on the landing-light circuit · ${onOff(!!F.landingLight)}`],
       'ck:panel': () => ['PANEL LIGHTS', `instrument lighting · ${onOff(!!F.nightLight)}`],
@@ -3463,6 +3492,8 @@ function fsimFrameBody(now) {
   // ⚠ Opened after the early returns above, or each cinematic frame leaks an unclosed perf entry.
   perfBegin('frame');
 
+  // (the stick is the module's, so one armed in the last seat is let go here)
+  if (mouseStick.armed && stickless(F)) mouseStick.setArmed(false);
   mouseStick.step(dt);
   // Yoke springs to centre when released. ⚠ An armed stick counts as a hand on it, or the spring fights the mouse.
   const stickOn = mouseStick.armed && !F.yokeDrag;
@@ -3946,8 +3977,12 @@ function fsimFrameBody(now) {
   if (dt > 0) F.turnRate = lerpN(F.turnRate || 0, dHdg / dt, Math.min(1, dt * 4));
   // A hover bike leans into a turn the way a motorbike does, as far as the turn needs (tan lean = speed
   // x turn rate / g, capped at 40 degrees). It's the look and the rider's view only: the sim never sees it.
+  // A and D lean it as well, so the bike goes over as you press, before the turn has built: the key's lean grows with
+  // speed and the deeper of the two is taken. The mouse never leans it (stickless).
   if (isHoverBike(F.cls) && dt > 0) {
-    const want = Math.atan((r.airspeed || 0) * 0.5144 * (F.turnRate || 0) * Math.PI / 180 / 9.81) * 180 / Math.PI;
+    const turn = Math.atan((r.airspeed || 0) * 0.5144 * (F.turnRate || 0) * Math.PI / 180 / 9.81) * 180 / Math.PI;
+    const key = clampNum(F.input.aileron || 0, -1, 1) * 32 * clampNum((r.airspeed || 0) / 15, 0, 1);
+    const want = Math.abs(key) > Math.abs(turn) ? key : turn;
     F.lean = lerpN(F.lean || 0, clampNum(want, -40, 40), Math.min(1, dt * 5));
   }
 
@@ -4052,6 +4087,14 @@ function fsimFrameBody(now) {
     document.getElementById('fsim-doorbtn')?.classList.toggle('on', merlinParkable(F));
     document.getElementById('fsim-getout')?.classList.toggle('on', !!s.onGround && (F.doorAnim || 0) > 0.85);
   }
+  // A bike has no doors: with the engine off and her stopped, GET OFF stands where a car's GET OUT does.
+  if (isHoverBike(F.cls)) {
+    const go = document.getElementById('fsim-getout');
+    if (go) {
+      if (!go.dataset.bike) { go.dataset.bike = '1'; go.textContent = '⏏ GET OFF'; go.title = 'climb off the bike'; }
+      go.classList.toggle('on', !F.engineOn && merlinParkable(F));
+    }
+  }
 
   // Glideslope guide near the departure runway, fixed-wing only.
   const rwDist = Math.hypot(F.rwOrigin.x - F.pos.x, F.rwOrigin.y - F.pos.y);
@@ -4074,8 +4117,8 @@ function fsimFrameBody(now) {
       // A ground contact pins to groundZ 0; airborne ones use the altitude delta.
       const brk = surfaceBreakup(c.surfaces);
       const cv = c.onGround
-        ? { id: c.id, dx, dy, groundZ: 0, altDiff: 0, ias: (c.ias || 0) / KT_MS, rng, bore, reg: c.reg, hullPct: c.hullPct, cls: c.cls, armed: c.armed, hdg: c.hdg, bank: c.bank, pitch: c.pitch, livery: c.livery, ...(c.livery?.variant && c.livery.variant !== 'stock' ? { variant: c.livery.variant } : {}), firing: c.firing, breakup: brk, anim: c.anim || null, gearAnim: c.gear }
-        : { id: c.id, dx, dy, altDiff: (c.alt || 0) - s.altitude, rng, bore, reg: c.reg, hullPct: c.hullPct, cls: c.cls, armed: c.armed, hdg: c.hdg, bank: c.bank, pitch: c.pitch, livery: c.livery, ...(c.livery?.variant && c.livery.variant !== 'stock' ? { variant: c.livery.variant } : {}), firing: c.firing, breakup: brk, anim: c.anim || null, gearAnim: c.gear };
+        ? { id: c.id, dx, dy, groundZ: 0, altDiff: 0, ias: (c.ias || 0) / KT_MS, rng, bore, reg: c.reg, hullPct: c.hullPct, cls: c.cls, armed: c.armed, hdg: c.hdg, bank: c.bank, pitch: c.pitch, livery: c.livery, ...(c.livery?.variant && c.livery.variant !== 'stock' ? { variant: c.livery.variant } : {}), firing: c.firing, breakup: brk, anim: c.anim || null, gearAnim: c.gear, rider: c.rider || null }
+        : { id: c.id, dx, dy, altDiff: (c.alt || 0) - s.altitude, rng, bore, reg: c.reg, hullPct: c.hullPct, cls: c.cls, armed: c.armed, hdg: c.hdg, bank: c.bank, pitch: c.pitch, livery: c.livery, ...(c.livery?.variant && c.livery.variant !== 'stock' ? { variant: c.livery.variant } : {}), firing: c.firing, breakup: brk, anim: c.anim || null, gearAnim: c.gear, rider: c.rider || null };
       contactView.push(cv);
       if (bore < bestBore) { bestBore = bore; designated = cv; }
     }
@@ -4276,10 +4319,18 @@ function fsimFrameBody(now) {
     const q = diveQuality(s);
     bombsight = { dx: bx - F.pos.x, dy: by - F.pos.y, q, ready: q > 0 && F.bombs > 0 && F.armed };
   }
-  paintWindshield('fsim-ws', {
+  // Behind the veil (and the street held over it, board-cover.js) until the Lite bake round her is in: see liteHold.
+  if (!liteHolding(F)) paintWindshield('fsim-ws', {
     // The seat's zoom (Z, the wheel): a focal multiplier, so the cabin and the world zoom together.
     // `lensZoom` tells the renderer that this fovMul is a zoom, so the people and trees grow with it.
-    ...(F.zoom > 1.001 && !F.external ? { fovMul: F.zoom, lensZoom: F.zoom } : {}),
+    // A bike's BOOST widens the seat's field with the flame (hover-bikes.js boostLook.fov), so the street
+    // rushes at you; it isn't a zoom, so it's in fovMul and not lensZoom.
+    ...(() => {
+      const z = F.zoom > 1.001 && !F.external ? F.zoom : 1;
+      const look = F.mr && !F.external ? hoverCraft(F.cls)?.boostLook : null;
+      const bf = look?.fov ? 1 - (1 - look.fov) * clampNum(F.mr.flame || 0, 0, 1) : 1;
+      return z * bf !== 1 ? { fovMul: z * bf, ...(z > 1 ? { lensZoom: z } : {}) } : {};
+    })(),
     gates: gateView,
     bursts: burstView,
     drops: dropView,
@@ -4287,6 +4338,7 @@ function fsimFrameBody(now) {
     pitch: d.pitch + (F.dk?.onWater && F.dk.ride ? F.dk.ride.pitch : 0) + (F.dk?.flarePitch || 0), bank: d.bank + (F.dk?.onWater && F.dk.ride ? F.dk.ride.roll : 0) + (F.lean || 0),
     // ⚠ The flight deck is anchored to the airframe heading, never the eye's, or it turns with your head.
     ownHdg: s.heading,
+    riderSelf: F.rider || null,
     stick: { x: clampNum(F.input.aileron || 0, -1, 1), y: clampNum(F.input.elevator || 0, -1, 1) },
     trim: F.input.trim || 0,
     gunConv: F.dk ? drakeConv() : null,
@@ -4301,12 +4353,12 @@ function fsimFrameBody(now) {
     // The Merlin low down sees from its own seat: half a metre of cushion and a metre of seat is
     // about 1.5 m (0.083 tiles; a 1.75 m pedestrian is 0.097), under the street lights, not the
     // aircraft's 4 m ground eye. It eases back to the aircraft eye by 30 ft over the ground.
-    ...(F.mr ? merlinEye(s, isHoverBike(F.cls) ? BIKE_SEAT_EYE : MERLIN_SEAT_EYE) : {}),
+    ...(F.mr ? merlinEye(s, isHoverBike(F.cls) ? bikeEye(F.cls) : MERLIN_SEAT_EYE) : {}),
     // A hover bike has no cabin: the rider sees the whole bike under them (its arms are in its mesh,
-    // drawn only from here), the saddle slid under the eye (hedgehog.mjs: 0.12 model units aft of the
-    // origin), the bike carried at the seat's eye whatever the height, and a near plane close enough
-    // for the bars. interior-hedgehog.js adds the HUD pod.
-    ...(isHoverBike(F.cls) ? { seatModel: 'body', seatSlide: 0.12, seatEye: BIKE_SEAT_EYE, nearMax: 0.01 } : {}),
+    // drawn only from here), the saddle slid under the eye (its row's seatSlide in hover-bikes.js, about the
+    // saddle's station), the bike carried at the seat's eye whatever the height, and a near plane close enough
+    // for the bars. Its interior file (interior-hedgehog.js, interior-swift.js) adds the HUD pod.
+    ...(isHoverBike(F.cls) ? { seatModel: 'body', seatSlide: hoverBike(F.cls).seatSlide ?? 0.12, seatEye: bikeEye(F.cls), nearMax: 0.01 } : {}),
     ias: Math.round(r.airspeed), alt: Math.round(r.altitude), vsi: Math.round(s.vs), vne: P.vne, vs0: P.vs0,
     // The HUD's flight symbols (drawHud): the roll scale and the bank hold's bug, the turn trend on
     // the heading tape, load factor and slip. `hudBank` is the smoothed bank WITHOUT the sea's roll:
@@ -4470,7 +4522,9 @@ function fsimFrameBody(now) {
 
   // Impact shake decays; stall buffet is sustained and warns before the horn.
   const buffet = (F.s && !F.s.onGround) ? (F.s.buffet || 0) : 0;
-  const shakeAmt = Math.max(F.shake || 0, buffet * 2.8);
+  // A bike's BOOST rumbles the seat while it burns (hover-bikes.js boostLook.shake).
+  const boostShake = F.mr?.boostOn ? (hoverCraft(F.cls)?.boostLook?.shake || 0) * clampNum(F.mr.flame || 0, 0.5, 1.6) : 0;
+  const shakeAmt = Math.max(F.shake || 0, buffet * 2.8, boostShake);
   if (shakeAmt > 0.2) {
     const m = shakeAmt;
     root.style.transform = `translate(${(Math.random() * 2 - 1) * m}px, ${(Math.random() * 2 - 1) * m}px)`;
@@ -4984,6 +5038,8 @@ export function flightSimContext(msg) {
   const F = _fsim; if (!F || !msg) return;
   if (msg.fuel != null) F.fuel = msg.fuel;
   if (msg.fuelCap != null) F.fuelCap = msg.fuelCap;
+  // You, dressed, for a hover bike's rider in the chase view (plugins/flight sendFlightSim).
+  if (msg.rider) F.rider = msg.rider;
   // ⚠ Map and centre update together. Interned so GLASS keeps its per-building caches (map-intern.js).
   if (msg.map) { F.map = internMap(F.map, F.mapCenter?.x, F.mapCenter?.y, msg.map, msg.mapX, msg.mapY); if (msg.mapX != null) F.mapCenter = { x: msg.mapX, y: msg.mapY }; }
   if (msg.skyline) F.skyline = msg.skyline;

@@ -485,6 +485,12 @@ export function createFreeCam() {
       st.fovMax = Math.max(FOV_MAX, max); st.fovWant = null;
       st.fov = clamp(start, FOV_MIN, st.fovMax);
     },
+    // Ease the lens to `f` (the fly-in's own easing); the wheel or a pinch takes it back at once.
+    lensTo(f) {
+      if (!st.on || !(f > 0)) return false;
+      st.fovWant = clamp(f, FOV_MIN, st.fovMax);
+      return true;
+    },
     zoomBy(f) {
       if (!st.on || !(f > 0)) return false;
       st.fovWant = null;
@@ -964,6 +970,8 @@ export function bindFreeCamPointer(el, cam, opts = {}) {
   // drag near the edge set off the rim turn. Touch has its own scheme (bindFreeCamTouch) and the
   // handlers below hand it every touch pointer before they look at anything else.
   const touch = bindFreeCamTouch(el, cam, opts);
+  // `opts.still()` true: the mouse is wanted for something else (the men on a chessboard) and aims nothing here
+  const still = () => !!opts.still?.();
   const isTouch = (e) => e.pointerType === 'touch' || touch.owns(e.pointerId);
   const locked = () => document.pointerLockElement === el;
   // ⚠ CAN THIS DOCUMENT LOCK THE POINTER AT ALL? Everything below that treats a click as "take the
@@ -1022,6 +1030,7 @@ export function bindFreeCamPointer(el, cam, opts = {}) {
   const down = (e) => {
     if (!cam.active || touch.isUi(e.target)) return;
     if (isTouch(e)) { if (touch.down(e)) mine(e); return; }
+    if (still()) return;
     mine(e);
     // ⚠ THE CLICK THAT TAKES THE POINTER MOVES NOTHING. Esc hands the mouse back without stowing the
     // camera (that is Esc's job, not this feature's), so clicking to get the lock again is a thing
@@ -1080,6 +1089,7 @@ export function bindFreeCamPointer(el, cam, opts = {}) {
   const move = (e) => {
     if (!cam.active) return;
     if (isTouch(e)) { if (touch.move(e)) mine(e); return; }
+    if (still()) { last = null; cam.setLookPush?.(0, 0); return; }
     // ⚠ A FREE MOUSE IS A CURSOR AND AIMS NOTHING. That is the entire point of handing it back: with
     // the look still live, crossing the glass to reach a button swings the shot on the way, which is
     // the awkwardness this was built to remove. A DRAG is the exception, because a held button is an

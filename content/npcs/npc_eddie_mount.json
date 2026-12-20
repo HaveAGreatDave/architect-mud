@@ -1,0 +1,161 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "\"Wind's coming off the water. That's two seconds at the turn, easy.\"",
+    "wipes a smear off the Swift's screen with the hem of his T-shirt",
+    "\"Don't touch the screen. Everybody touches the screen.\"",
+    "checks his time on his tablet, frowns, and checks it again",
+    "\"They want a photo for the window. I keep telling them the bike is the photo.\""
+  ],
+  "description": "A stocky man in an orange T-shirt and dark cargo trousers, leaning on a red hover bike as if somebody might take it. His gloves stay on. He races, and he'll tell you his best time before you ask.",
+  "dialogue_tree": {
+    "bike": {
+      "options": [
+        {
+          "label": "What do you race?",
+          "next": "race"
+        },
+        {
+          "label": "See you.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Corvane Swift. The frame's stock. Nothing else is.\" He taps the thruster pack. \"Don't tell the dealer.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"Yeah. Mind how you go.\""
+    },
+    "race": {
+      "options": [
+        {
+          "label": "Nice bike.",
+          "next": "bike"
+        },
+        {
+          "label": "See you.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Time trials. Out over the Basin to the edge and back, against the clock.\" He shrugs. \"Higher Purchase pays for the discs, so I park where they can see me.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What do you race?",
+          "next": "race"
+        },
+        {
+          "label": "Nice bike.",
+          "next": "bike"
+        },
+        {
+          "label": "See you.",
+          "next": "bye"
+        }
+      ],
+      "text": [
+        "He looks up from the bike. \"Alright.\"",
+        "\"Mind the paint.\" He doesn't look up."
+      ],
+      "text_by_relation": {
+        "familiar": "\"Alright, mate.\" He moves over so you can see the dash. \"Four minutes ten this morning. Four ten.\"",
+        "first": "\"Eddie. Eddie Mount.\" He wipes his glove on his trousers before he offers it. \"That's the Swift. Don't lean on it.\"",
+        "known": "\"You again.\" He nods at the bike. \"Still faster than yours.\""
+      }
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "an orange T-shirt",
+      "dark cargo trousers",
+      "black riding gloves",
+      "laced black boots"
+    ],
+    "figure": {
+      "age": 0,
+      "beard": 0.55,
+      "boots": false,
+      "build": "average",
+      "cut": "tee",
+      "fabric_legs": "canvas",
+      "gear": {
+        "belt": true,
+        "gloves": "full",
+        "pads": false,
+        "pouch": false,
+        "strap": false
+      },
+      "hair": [
+        112,
+        80,
+        52
+      ],
+      "hair_style": 0,
+      "hat": false,
+      "height": 1.76,
+      "iris": [
+        92,
+        116,
+        136
+      ],
+      "legs": [
+        36,
+        36,
+        38
+      ],
+      "scarf": false,
+      "shoes": [
+        24,
+        22,
+        22
+      ],
+      "skin": [
+        228,
+        184,
+        154
+      ],
+      "top": [
+        226,
+        112,
+        32
+      ],
+      "weight": 0.9,
+      "muscle": 0.3
+    },
+    "loafs": true,
+    "personality": "chatty",
+    "sky_rider": {
+      "lane": "eddie_run",
+      "off": "{name} pulls {his} helmet on, swings a leg over the {bike} and lifts off the pad. He's over the rooftops before the dust settles.",
+      "on": "The {bike} drops out of the sky onto its pad. {name} pulls {his} helmet off and checks {his} time.",
+      "ride": {
+        "hat": "moto",
+        "hat_col": [
+          104,
+          108,
+          114
+        ]
+      }
+    }
+  },
+  "home_activities": [],
+  "home_zone": "zone_district_912_909",
+  "hp": 30,
+  "hp_max": 30,
+  "id": "npc_eddie_mount",
+  "name": "Eddie Mount",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_stock_size": 10,
+  "vendor_shop_name": null,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

@@ -2,5 +2,5 @@
 // layers and tools that import from here keep working; new code imports from core/program.js.
 export {
   declareProgram, prewarmPrograms, prewarmDone, warmScenes, takeWarm, compileShader,
-  layerProgram, layerProgramAsync, startProgram, programsSettled, buildProgram, warmThrowaway,
+  layerProgram, layerProgramAsync, holdCompile, startProgram, programsSettled, buildProgram, warmThrowaway,
 } from './core/program.js';

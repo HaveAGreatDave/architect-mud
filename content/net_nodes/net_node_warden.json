@@ -1,0 +1,36 @@
+{
+  "data": {
+    "baud": 1200,
+    "boards": [
+      {
+        "name": "FIELD NOTES",
+        "posts": [
+          {
+            "body": "Reminder to all field techs. This line is for pole diagnostics only. Do not give the number out or write it on anything. Change the default login when the budget allows.",
+            "from": "WARDEN OPS",
+            "subject": "THIS LINE"
+          }
+        ]
+      }
+    ],
+    "cameras": "warden",
+    "files": [
+      {
+        "name": "README.TXT",
+        "text": "WARDEN maintenance port. Each pole answers here with its status and a frame of what it sees. Guest access is for field techs on the street without a login. Do not leave guest access on."
+      }
+    ],
+    "goodbye": "Session logged. Have a safe shift.",
+    "sysop": "WARDEN OPS",
+    "welcome": [
+      "",
+      "WARDEN FIELD MAINTENANCE",
+      "SPECTER-PD  AUTHORISED USE",
+      "Guest access enabled."
+    ]
+  },
+  "id": "net_node_warden",
+  "kind": "board",
+  "name": "WARDEN Maintenance",
+  "number": "555-0911"
+}

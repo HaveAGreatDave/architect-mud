@@ -5,12 +5,12 @@
 - Attack **target resolution**.
 - The **player swing**, including kill handling and corpse + loot creation.
 - **Sleep-kills.**
-- Combat **stances** (`fight`) and the `pow` / `dodge` moves.
+- Combat **stances** (`fight`) and your turn's choice: `pow`, `dodge` and `brace` set what your next beat does ([fight-timeline.md](../../docs/proposals/fight-timeline.md)).
 - The **contested-flee move gate**.
 
 ## Commands
 - `fight` — set your stance.
-- `pow` / `power` · `dodge` — the moves.
+- `pow` / `power` · `dodge` · `brace` — your next beat: a power swing (it repeats), a dodge, or a brace (the next blow does half).
 - `flee` — contested; the move gate is here.
 - `kamehameha` · `seppuku` — the joke ones, which are also real.
 

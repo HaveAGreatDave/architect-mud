@@ -162,27 +162,29 @@ export function atlasJob(tiles, maxSize = Infinity) {
 
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  // (painted by the CPU, 'willReadFrequently': thousands of little blits from little canvases, read once, to upload)
+  const CPU = { willReadFrequently: true };
+  const ctx = canvas.getContext('2d', CPU);
   ctx.imageSmoothingEnabled = false;
 
   let matCanvas = null, mctx = null, surfCanvas = null, sctx = null, nightCanvas = null, nctx = null;
   if (tiles.some((t) => t.night)) {
     nightCanvas = document.createElement('canvas');
     nightCanvas.width = W; nightCanvas.height = H;
-    nctx = nightCanvas.getContext('2d');
+    nctx = nightCanvas.getContext('2d', CPU);
     nctx.imageSmoothingEnabled = false;
   }
   if (tiles.some((t) => t.mat)) {
     matCanvas = document.createElement('canvas');
     matCanvas.width = W; matCanvas.height = H;
-    mctx = matCanvas.getContext('2d');
+    mctx = matCanvas.getContext('2d', CPU);
     mctx.imageSmoothingEnabled = false;
   }
   // And the surface page (height and roughness, RENDER_TUNE.glSurfPage), the same way.
   if (tiles.some((t) => t.surf)) {
     surfCanvas = document.createElement('canvas');
     surfCanvas.width = W; surfCanvas.height = H;
-    sctx = surfCanvas.getContext('2d');
+    sctx = surfCanvas.getContext('2d', CPU);
     sctx.imageSmoothingEnabled = false;
   }
 

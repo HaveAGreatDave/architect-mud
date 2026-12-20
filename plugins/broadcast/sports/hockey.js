@@ -57,6 +57,13 @@ const GAP_MIN = 18, GAP_MAX = 54;          // seconds of clock between chances
 const PP_GOAL_MULT = 2.6;                  // a power play is worth ~2.6x on the chance
 const SH_GOAL_MULT = 0.22;                 // shorthanded goals are a rare tail
 const EN_GOAL_MULT = 3.4;                  // shooting at an unguarded cage
+// v11: who gets the next chance. `quality` per point of shooting rating between the clubs,
+// `run` per point of momentum without the score (goals and hits lately), `trailing` per goal
+// behind (the side ahead sits back a little, as it does in the NHL). Tuned on 600 games with
+// the real rosters to ~5.6 goals a game, ~28% of games won by three or more (the NHL's
+// 25-30%), the side behind outshooting the side ahead a little, as it does in the NHL.
+const V11_SHARE = { quality: 0.8, run: 0.06, trailing: 0.06 };
+const V11_GOAL_MULT = 0.62;                // v11's goal weight; 7.9 goals a game was too many
 const DELAYED_GOAL_MULT = 1.35;            // six on five while the arm is up (v9)
 const PENALTY_CHANCE = 0.055;              // per chance-gap
 const FIGHT_CHANCE = 0.030;                // per chance-gap; suppressed during a PP
@@ -378,6 +385,9 @@ export function playDesc(b) {
 const TOUCH_V1 = [0.30, 0.50, 0.68, 0.84], TOUCH_V7 = [0.44, 0.60, 0.73, 0.87];
 export function synthPossession(seed, kind, side, version = 1) {
   const TW = Number(version) >= 7 ? TOUCH_V7 : TOUCH_V1;
+  // v11: the rush only goes forward, toward their net. No pass back out to the point and no
+  // touch further from the net than the last: a side in their zone shoots.
+  const forward = Number(version) >= 11;
   const rand = sportsRng(seed);
   const dir = side === 0 ? 1 : -1;
   const startX = side === 0 ? 0.22 : 0.78, netX = side === 0 ? 0.955 : 0.045;
@@ -413,7 +423,8 @@ export function synthPossession(seed, kind, side, version = 1) {
     // in the order they were made, so the chain's carriers (which the game's own dice read,
     // in `describeRush`) are what they were and no result changes.
     const prev = nodes[i - 1], depth = (q) => (side === 0 ? q.p[0] : 1 - q.p[0]), toX = (u) => (side === 0 ? u : 1 - u);
-    if (ev === 'pass' && i >= 3 && r < 0.14 && ['pass', 'cycle', 'deke'].includes(prev.ev)) {
+    if (forward) { if (depth({ p: [x] }) < depth(prev) + 0.02) x = toX(Math.min(0.85, depth(prev) + 0.02 + k * 0.05)); }
+    else if (ev === 'pass' && i >= 3 && r < 0.14 && ['pass', 'cycle', 'deke'].includes(prev.ev)) {
       if (depth(prev) < 0.76) prev.p[0] = toX(0.76 + (1 - k) * 0.12);
       x = toX(0.635 + k * 0.04);
       y = w < 0.5 ? 0.2 + w * 0.2 : 0.7 + (w - 0.5) * 0.2;
@@ -767,6 +778,13 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
   const v9 = Number(opts.version) >= 9;
   // v10 keeps a man who's serving out of every pick (onIce).
   const v10 = Number(opts.version) >= 10;
+  // v11 gives the puck to the side that's carrying the game. Before it every chance went to
+  // either club on a coin flip, so a side losing 0-3 had as many shots as the side beating
+  // it and just missed them. Now the better shooting club, and the one with the run of play
+  // (recent goals and hits), has more of the chances, up to 70%, and v11 scores fewer goals
+  // (V11_GOAL_MULT).
+  // The same one roll is spent, so the stream after it lines up.
+  const v11 = Number(opts.version) >= 11;
   // A final is the game that matters most; the caller says so (sportsGameForSlot).
   const important = !!opts.important;
   let brawled = false;
@@ -855,7 +873,7 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
   // multiplies exactly, so older versions roll the same numbers.
   function rollChance(strength, att, def, extra = 1) {
     const base = strength === 'pp' ? PP_GOAL_MULT : strength === 'sh' ? SH_GOAL_MULT : strength === 'en' ? EN_GOAL_MULT : 1;
-    const mult = base * extra * ((att?.profile?.shooting ?? 1) / (def?.profile?.goaltending ?? 1));
+    const mult = base * extra * (v11 ? V11_GOAL_MULT : 1) * ((att?.profile?.shooting ?? 1) / (def?.profile?.goaltending ?? 1));
     let total = 0;
     const weights = CHANCE_TABLE.map(o => { const w = o.kind === 'goal' ? o.w * mult : o.w; total += w; return w; });
     let roll = rand() * total;
@@ -963,6 +981,14 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
       else if (x.type === 'boards') m += x.hitterTeam === t.name ? 0.35 : -0.35;
     }
     return m + (t.score - (t === away ? home : away).score) * 0.2;
+  }
+  // v11: the share of the next chance that's the away side's.
+  function attackShare() {
+    const run = (t) => momentumOf(t) - (t.score - (t === away ? home : away).score) * 0.2;
+    const q = ((away.profile?.shooting ?? 1) - (home.profile?.shooting ?? 1)) * V11_SHARE.quality;
+    const m = (run(away) - run(home)) * V11_SHARE.run;
+    const sc = (home.score - away.score) * V11_SHARE.trailing;
+    return Math.max(0.3, Math.min(0.7, 0.5 + q + m + sc));
   }
   function fightV3(att, def, at, a, b) {
     rand();                                   // v1's coin, spent so the stream lines up
@@ -1131,7 +1157,7 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
         }
       }
 
-      const attackAway = rand() < 0.5;
+      const attackAway = rand() < (v11 ? attackShare() : 0.5);
       const att = attackAway ? away : home, def = attackAway ? home : away;
       if (!live(att).length || !live(def).length) break;
 
@@ -1439,7 +1465,7 @@ export const HOCKEY = {
   // v2 reprints a dead man (reprintSlots); broadcast records the slot it plays from.
   // v3 plays fights by the fighters and the game's momentum (simFightV3); v4 fights harder;
   // v5 has open-ice cross-checks and slashes.
-  simVersions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  simVersions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   section: 'period',
   sectionPlural: 'periods',
   simGame,

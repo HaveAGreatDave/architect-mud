@@ -7,8 +7,9 @@
 // the engine's own lock gate.
 //
 // The hologram is a page, bent onto four points of the room each frame (`matrix3d` from the corners the
-// renderer projects), so its words are sharp at any distance and its buttons are real buttons. It isn't hidden
-// by what stands in front of it, which is what a hologram does anyway.
+// renderer projects), so its buttons are real buttons. What you see of it is a photograph of that page drawn in the
+// room with the room's depth (room-holo.js, `decals` below), so whatever stands in front of it covers it a pixel at a
+// time; the page itself is unseen and takes the clicks. Only the bypass board is the page you see.
 //
 // ⚠ THE BYPASS IS hololock.js's OWN GAME WITH THE DRAWING SWAPPED (its skin seam, as texthololock.js uses):
 // same pins, same sweep, same miss penalty, same result through the same `hackresolve`. Nothing here may
@@ -20,6 +21,7 @@ import { lockActs, DOOR_WORD } from '../../../shared/room-locks.js';
 import { buildLocks, lockHue } from './gl/room-lock.js';
 import { liftDoorBatch } from './gl/room-mesh.js';
 import { comicOn } from './gl/house-style.js';
+import { createHolo, holoQuad, holoWorks, trackHot } from './room-holo.js';
 
 const CSS = await loadCss(new URL('./room-lock.css', import.meta.url));
 export function ensureStyles() {
@@ -32,6 +34,8 @@ export function ensureStyles() {
     if (document.fonts && typeof FontFace !== 'undefined') new FontFace('Permanent Marker', `url(${new URL('../../../shared/fonts/permanent-marker.woff2', import.meta.url)})`).load().then((f) => document.fonts.add(f), () => {});
   } catch { /* the fallback face */ }
 }
+export const lockSheet = () => CSS;
+export const LOCK_FONTS = [['Bungee', 'bungee'], ['Permanent Marker', 'permanent-marker']];
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // the page each hologram is laid out at, px: the reader's card, and the board the bypass is played on
@@ -112,6 +116,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
   layer.className = 'rl-layer';
   host.appendChild(layer);
   let L = null, list = [], geo = null, panels = [], shut = [], pushed = [], bolted = [], lastT = 0, dirty = true;
+  const hot = trackHot(layer);
   let game = null, sayT = 0, tried = null, acted = null;
 
   const cardHtml = (k) => `<div class="rl-head"><b>${k.lock === false ? 'DOOR' : 'HOLOLOCK'}</b><span>${esc(WORD[k.dir] || k.dir)} door</span></div>
@@ -218,12 +223,41 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
     if (text) sayT = setTimeout(() => { el.hidden = true; }, 6000);
   }
 
+  // A panel: its page in a wrapper that's clear while its photograph is what you see
+  function newPanel() {
+    const pn = { el: document.createElement('div'), wrap: document.createElement('div') };
+    pn.wrap.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+    pn.wrap.appendChild(pn.el); layer.appendChild(pn.wrap);
+    pn.holo = createHolo({ el: pn.el, css: CSS, fonts: LOCK_FONTS, size: () => (pn.g?.pad ? PAD : CARD) });
+    return pn;
+  }
+  const dropPanel = (pn) => { pn.holo.stop(); pn.wrap.remove(); };
+  // The panels as decals for the room (gl/interiors.js `holo`), in its own frame: every one there is, however far and
+  // whatever's in front of it, since the room's depth is what hides it.
+  function decals(now, sharp = true) {
+    const out = [];
+    for (const pn of panels) {
+      const board = game?.pn === pn;
+      pn.wrap.style.opacity = board || !holoWorks() ? '' : '0';
+      if (board) continue;
+      pn.holo.tick(now, sharp);
+      if (!holoWorks() || !pn.holo.ready) continue;
+      const f = pn.g.face, l = Math.hypot(f[0], f[1]) || 1, n = [f[0] / l, 0, f[1] / l];
+      const d = pn.decal || (pn.decal = { key: 'holo:' + pn.lock.door + ':' + pn.lock.to, src: pn.holo.canvas, oneSided: true, holo: 1 });
+      if (pn.quadOf !== pn.g || pn.quadAt !== pn.holo.dims) { pn.quadOf = pn.g; pn.quadAt = pn.holo.dims; d.quad = holoQuad(pn.g.card, pn.holo.dims, n); d.n = n; }
+      if (pn.holo.fresh) d.fresh = true;
+      out.push(d);
+    }
+    return out;
+  }
+
   // The room's locks, new or changed. `via`: the room you came in from, whose door is open behind you.
   // `fresh`: a room you've just come into, whose doors start shut; false keeps each door where it is.
   function load(layout, locks, { via = null, fresh = true, override = null } = {}) {
     if (!L) fresh = true;
     const was = new Map(panels.map((p) => [p.lock.to, p]));
     L = layout;
+    const list0 = fresh ? [] : list;
     list = (locks || []).filter((k) => k && k.to && k.dir);
     const ways = doorwaysOf(L.spec);
     geo = buildLocks(L, ways, list);
@@ -233,10 +267,10 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
       const g = geo.panels[i];
       if (!g) return;
       const old = fresh ? null : was.get(k.to);
-      const pn = old || { el: document.createElement('div') };
+      const pn = old || newPanel();
       const before = old ? stateOf(old.lock) : null, prevLock = old?.lock;
       Object.assign(pn, { lock: k, g, way: i });
-      if (!old) { layer.appendChild(pn.el); pn.el.addEventListener('click', (e) => { const w = e.target.closest('[data-w]'); if (w) { const a = bathActs(pn.lock)[w.dataset.w]; if (a) run(pn, a); return; } const p = e.target.closest('.rl-pad-key'); if (p) { padKey(pn, p.dataset.k); return; } const b = e.target.closest('.rl-act'); if (b) run(pn, lockActs(pn.lock)[Number(b.dataset.i)]); }); }
+      if (!old) { pn.el.addEventListener('click', (e) => { const w = e.target.closest('[data-w]'); if (w) { const a = bathActs(pn.lock)[w.dataset.w]; if (a) run(pn, a); return; } const p = e.target.closest('.rl-pad-key'); if (p) { padKey(pn, p.dataset.k); return; } const b = e.target.closest('.rl-act'); if (b) run(pn, lockActs(pn.lock)[Number(b.dataset.i)]); }); }
       if (game?.pn !== pn) paint(pn);
       // the lock gave, or took: say so on it
       if (before && before !== stateOf(k)) {
@@ -254,15 +288,17 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
       }
       next.push(pn);
     });
-    for (const p of was.values()) if (!next.includes(p)) p.el.remove();
+    for (const p of was.values()) if (!next.includes(p)) dropPanel(p);
     panels = next;
-    const keep = shut;
+    const keep = new Map(list0.map((k, i) => [k.to, [shut[i], pushed[i], bolted[i]]]));
     // a room you've just come into shows each door as it stands, with no slide. The one you walked through is
     // open behind you and swings shut a moment later, unless somebody has left it standing open.
-    const now = performance.now(), behind = (k) => fresh && via && k.to === via;
-    if (fresh) bolted = [];
-    shut = list.map((k, i) => (!fresh && keep[i] !== undefined ? keep[i] : k.open || behind(k) ? 0 : 1));
-    pushed = list.map((k, i) => (behind(k) ? now + BEHIND_MS : fresh ? 0 : pushed[i] || 0));
+    const now = performance.now(), behind = (k) => !!via && k.to === via;
+    // ⚠ KEPT BY WHERE THE DOOR GOES, NOT ITS PLACE IN THE LIST, which grows as you come in: seen from the room next door
+    // a room's list leaves out the door between the two
+    shut = list.map((k) => (behind(k) ? 0 : keep.get(k.to)?.[0] ?? (k.open ? 0 : 1)));
+    pushed = list.map((k) => (behind(k) ? now + BEHIND_MS : keep.get(k.to)?.[1] || 0));
+    bolted = list.map((k) => keep.get(k.to)?.[2]);
     dirty = true;
   }
 
@@ -479,22 +515,42 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
       // depth can't hide it: a flat's front door is down a hall beside the en-suite, and its card showed through
       // the bathroom and its door from anywhere in the room.
       const here = L.local(eye) || at;   // from the camera, which in GLASS can stand back behind you (freelook-view.js owCardEye)
-      // nor through anything standing in front of it: each corner and the middle, eye to card
-      const E = L.local(eye), pts3 = [pn.g.mid, ...(board ? pn.g.board : pn.g.card)].map((p) => L.local(p));
-      const seen = (!here || (roomSees(L, here, pn.g.door, vis) && roomSees(L, here, pts3[0], vis))) && !pts3.some((p) => piecesBlock(L, E, p) || (!board && peopleBlock(bodies, E, p)));
+      // (what stands in front of it is a button's own business, coverButtons: the picture's depth hides the card)
+      const E = L.local(eye), mid = L.local(pn.g.mid);
+      const seen = (!here || (roomSees(L, here, pn.g.door, vis) && roomSees(L, here, mid, vis))) ;
       if (front && seen && q.every(Boolean) && dist < SEEN) {
         let pts = q.map((p) => [p.x, p.y]);
         // seen the other way round (the wall's `along` runs right to left from here): turn it to read
         const area = pts.reduce((s, p, i) => { const n = pts[(i + 1) % 4]; return s + p[0] * n[1] - n[0] * p[1]; }, 0);
-        if (area < 0) pts = [pts[1], pts[0], pts[3], pts[2]];
+        pn.flip = area < 0;
+        if (pn.flip) pts = [pts[1], pts[0], pts[3], pts[2]];
         const tall = Math.hypot(pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]);
         if (tall > 22 && pts.every((p) => Math.abs(p[0]) < 6 * w + 2000 && Math.abs(p[1]) < 6 * h + 2000)) m = quadMatrix(size[0], size[1], pts);
       }
       if (!m) { if (!pn.hidden) { pn.el.style.display = 'none'; pn.hidden = true; } continue; }
       if (pn.hidden !== false) { pn.el.style.display = ''; pn.hidden = false; }
       pn.el.style.transform = m;
-      const near = dist < REACH + 1.2;
+      // near is measured from where you stand, as F's card is (oneworld-card.js facedLock): from the camera, which in
+      // GLASS stands back behind you, the buttons hid (rl-far) at a door F still worked, and a click went through them
+      const near = (at ? Math.hypot(at[0] - pn.g.door[0], at[1] - pn.g.door[1]) : dist) < REACH + 1.2;
       if (pn.near !== near) { pn.near = near; pn.el.classList.toggle('rl-far', !near); }
+      if (near && !board) coverButtons(pn, E, bodies);
+    }
+  }
+  // A BUTTON WITH SOMEBODY IN FRONT OF IT can't be pressed: the click goes to them, since they're what you see there
+  function coverButtons(pn, E, bodies) {
+    const now = performance.now();
+    if (!E || now - (pn.coverAt || 0) < 120) return;
+    pn.coverAt = now;
+    const [w, h] = pn.g.pad ? PAD : CARD, [a, b, , d] = pn.g.card;
+    // the page reads left to right for whoever's in front, which may be against the corners' own order (draw)
+    const flip = pn.flip;
+    for (const btn of pn.el.querySelectorAll('button')) {
+      let x = btn.offsetLeft + btn.offsetWidth / 2, y = btn.offsetTop + btn.offsetHeight / 2;
+      for (let q = btn.offsetParent; q && q !== pn.el; q = q.offsetParent) { x += q.offsetLeft; y += q.offsetTop; }
+      const s = flip ? 1 - x / w : x / w, t = y / h, p = L.local([0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * s + (d[i] - a[i]) * t));
+      const hid = !!p && (piecesBlock(L, E, p) || peopleBlock(bodies, E, p)), to = hid ? 'none' : '';
+      if (btn.style.pointerEvents !== to) btn.style.pointerEvents = to;
     }
   }
 
@@ -513,9 +569,11 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
   }
 
   return {
-    load, slide, enter, fence, pass, bump, aim, run: runFor, said, hack, key, draw, hide, play,
+    load, slide, decals, hot: hot.set, enter, fence, pass, bump, aim, run: runFor, said, hack, key, draw, hide, play,
     get hacking() { return !!game; },
+    // you've left the room it's in: a bypass ends, as walking off it does
+    leave() { endGame(); hide(); },
     get count() { return list.length; },
-    stop() { endGame(); clearTimeout(sayT); clearTimeout(tried?.t); layer.remove(); },
+    stop() { endGame(); for (const p of panels) p.holo.stop(); hot.stop(); clearTimeout(sayT); clearTimeout(tried?.t); layer.remove(); },
   };
 }

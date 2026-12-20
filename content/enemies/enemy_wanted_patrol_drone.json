@@ -89,10 +89,12 @@
   "butcher_difficulty": 5,
   "butcher_table": [],
   "death_message": "The drone sparks, folds its legs, and goes dark.",
-  "description": "A knee-high robot dog in fleet white over gunmetal legs, with a strobing blue eye and a stun lance. Faster than you are.",
+  "description": "A robot dog the size of a big shepherd, fleet white plate over gunmetal legs. Its eye strobes blue, its jaw is a shock clamp, and a stun lance rides its shoulder. It comes at you faster than you can run.",
   "dodge": 6,
   "faction": "police",
-  "flags": {},
+  "flags": {
+    "voice": "none"
+  },
   "hit": 4,
   "hp_max": 30,
   "id": "enemy_wanted_patrol_drone",

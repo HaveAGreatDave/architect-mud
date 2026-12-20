@@ -12,6 +12,7 @@
 
 import { grid, ellipsoid, cylinder, box, rod, lin, MAT } from './ballpark-mesh.js';
 import { footballRing, footballRed } from '../../../../shared/football-helmet.js';
+import { LEATHER_HELMET, leatherRim, leatherPoint, leatherOpen, leatherBrowTh } from '../../../../shared/leather-helmet.js';
 import { RECIPE_MATS, recipeSize, validateRecipe } from '../../../../shared/item-recipe.js';
 import { ITEM_RECIPES } from '../../../../shared/item-recipes.js';
 
@@ -81,6 +82,51 @@ const MODELS = {
     box(b, [-0.02, 0.034, 0.0018], [0.007, 0.006, 0.0004], 0, C('#d8b040'), MAT.METAL);
     box(b, [0.008, 0.016, 0.0018], [0.028, 0.002, 0.0004], 0, C('#9ab0d0'), MAT.MATTE);
     return [0.045, 0.058, 0.01, 0];
+  },
+  // an old leather football helmet: the figure's own (figure.js leatherHelmet), white patchwork wedges from a button
+  // on the crown (client/shared/leather-helmet.js), a padded roll round the face, dark stitching down every seam,
+  // vent holes on the ear flaps and the chin strap hanging under them
+  leatherhelmet(b) {
+    // the shell's centre stood high enough that the chin strap hangs clear of the floor
+    const cy = 0.165, H = { ...LEATHER_HELMET, c: [0, cy, 0], brow: LEATHER_HELMET.brow - LEATHER_HELMET.c[1] + cy };
+    const per = 6, np = H.panels, nu = np * per, nv = 16, mid = H.c, W1 = C('#e2ddcd'), W2 = C('#cec5b0'), THREAD = C('#3a322c');
+    const pt = (j, k) => { const ph = ((k % nu) / nu) * TAU; return leatherPoint((j / nv) * leatherRim(ph, H), ph, 1, H); };
+    for (let k = 0; k < nu; k++) {
+      const keep = [];
+      for (let j = 0; j < nv; j++) { const q = [pt(j, k), pt(j, k + 1), pt(j + 1, k), pt(j + 1, k + 1)]; keep.push(!leatherOpen([0, 1, 2].map((c) => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4), H)); }
+      const col = H.alt[Math.floor(k / per)] ? W2 : W1;
+      let j = 0;
+      while (j < nv) {
+        if (!keep[j]) { j++; continue; }
+        let e = j; while (e < nv && keep[e]) e++;
+        grid(b, e - j + 1, 2, (i, c) => pt(j + i, k + c), { wrap: false, col, mat: MAT.LEATHER, centre: mid });
+        j = e;
+      }
+    }
+    ellipsoid(b, leatherPoint(0, 0, 1, H), [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.013, 0.006, 0.013], 5, 10, W1, MAT.LEATHER);
+    const line = (pts, r, col) => { for (let i = 1; i < pts.length; i++) rod(b, pts[i - 1], pts[i], r, col, MAT.LEATHER); };
+    // the roll round the face and the piping round the rest of the rim
+    const thB = leatherBrowTh(H), F = H.face, roll = [], pipe = [];
+    for (let i = 0; i <= 4; i++) { const r = leatherRim(-F, H); roll.push(leatherPoint(r + (thB - r) * (i / 4), -F, 1.03, H)); }
+    for (let i = 1; i < 12; i++) roll.push(leatherPoint(thB, -F + (2 * F * i) / 12, 1.035, H));
+    for (let i = 0; i <= 4; i++) { const r = leatherRim(F, H); roll.push(leatherPoint(thB + (r - thB) * (i / 4), F, 1.03, H)); }
+    line(roll, 0.008, W2);
+    for (let i = 0; i <= 30; i++) { const ph = F + ((TAU - 2 * F) * i) / 30; pipe.push(leatherPoint(leatherRim(ph, H) * 0.995, ph, 1.01, H)); }
+    line(pipe, 0.004, W1);
+    // the stitching down every seam, broken at the face
+    for (let s = 0; s < np; s++) {
+      const ph = (s / np) * TAU, R = leatherRim(ph, H), run = [];
+      for (let i = 1; i <= 10; i++) { const p = leatherPoint((i / 10) * R * 0.99, ph, 1.012, H); if (leatherOpen(p, H)) break; run.push(p); }
+      line(run, 0.0017, THREAD);
+    }
+    // the vent holes, and the chin strap from the foot of each flap
+    for (const sd of [-1, 1]) {
+      const ph = (sd * Math.PI) / 2, R = leatherRim(ph, H);
+      for (const [dt, dp] of [[-0.06, 0], [0.04, -0.1], [0.04, 0.1]]) ellipsoid(b, leatherPoint(R * 0.86 + dt, ph + sd * dp, 1.012, H), [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.0034, 0.0034, 0.0034], 4, 6, THREAD, MAT.MATTE);
+    }
+    const R2 = leatherRim(Math.PI / 2, H), fx = Math.sin(R2) * H.r[0], fy = H.c[1] + Math.cos(R2) * H.r[1];
+    line([[-fx, fy + 0.004, 0.004], [-0.06, fy - 0.024, 0.044], [-0.03, fy - 0.042, 0.08], [0, fy - 0.046, 0.088], [0.03, fy - 0.042, 0.08], [0.06, fy - 0.024, 0.044], [fx, fy + 0.004, 0.004]], 0.0035, C('#4a3a2e'));
+    return [0.14, cy + H.r[1] + 0.01, 0.15, 0];
   },
   // vacuum rations, foil bricks in a stack
   ration(b) {

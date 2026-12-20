@@ -9,7 +9,7 @@
 // - THE RESURFACER, which room-machine.js stands on its piece and drives out at the break, through the gate.
 //
 // ⚠ NOTHING HERE NAMES A BUILDING. A second game on THOMAS authors its own rooms and gets these as they are.
-import { paintCrest } from './club-crest.js';
+import { paintCrest, crestPicsIn } from './club-crest.js';
 import { facing } from '../../../shared/room-layout.js';
 import { createRoomMachine } from './room-machine.js';
 import { createRoomRink } from './room-rink.js';
@@ -125,6 +125,8 @@ export function createRoomStadium({ R, host }) {
       const hw = p.w / 2, hd = p.d / 2, h = p.h;
       if (p.form === 'seatdoor') { const ow = Math.max(0.9, p.w - 0.5), oh = h - 0.55; put(`sign:${p.id}`, p, -ow / 2, ow / 2, oh + 0.07, h - 0.07, hd + 0.053, { kind: 'lightbox', text: p.label || 'Seats', sub: p.sub || '' }); }
       else if (p.form === 'boxoffice') { const top = h - 0.42; put(`sign:${p.id}`, p, -hw + 0.04, hw - 0.04, top + 0.12, h - 0.04, hd + 0.003, { kind: 'lightbox', text: p.label || 'Tickets', sub: p.sub || '' }); }
+      // a cashier's cage's fascia (gl/room-casino.js cashCage), lacquer under its words in gilt
+      else if (p.form === 'cashcage') put(`sign:${p.id}`, p, -hw + 0.08, hw - 0.08, h - 0.3, h - 0.05, hd - 0.014, { kind: 'gilt', text: p.label || 'Cashier', sub: p.sub || '' });
       else if (p.form === 'smokebooth') put(`sign:${p.id}`, p, -hw + 0.04, hw - 0.04, h - 0.4, h - 0.12, hd + 0.012, { kind: 'lightbox', text: p.label || 'Tobacco', sub: p.sub || '' });
       else if (p.form === 'packs') put(`sign:${p.id}`, p, -hw + 0.04, hw - 0.04, h - 0.27, h - 0.05, hd + 0.003, { kind: 'neon', text: p.label || 'Cards' });
       else if (p.form === 'trophy') { const { ph } = trophyCup(p); put(`sign:${p.id}`, p, -0.3, 0.3, ph * 0.5, ph * 0.5 + 0.16, hd - 0.035, { kind: 'gilt', text: p.label || 'The Cup', sub: p.sub || '' }); }
@@ -156,7 +158,7 @@ export function createRoomStadium({ R, host }) {
     champGlows = rinkLight();
     for (const p of L?.placed || []) {
       if (p.form === 'banner' && p.club?.name) {
-        const key = `banner:${p.id}:${p.club.name}`;
+        const key = `banner:${p.id}:${p.club.name}:${crestPicsIn()}`;
         let pic = champCache.get(key);
         if (!pic) { pic = { cv: paintBanner(p.club, styleOf(L.spec)) }; champCache.set(key, pic); }
         // the cloth from the top of its point to under the rod (gl/room-stadium.js), a hair proud of it
@@ -165,7 +167,7 @@ export function createRoomStadium({ R, host }) {
         continue;
       }
       if (p.form !== 'champion' || !p.champ?.name) continue;
-      const key = `champ:${p.id}:${p.champ.name}:${p.champ.season || ''}`;
+      const key = `champ:${p.id}:${p.champ.name}:${p.champ.season || ''}:${crestPicsIn()}`;
       let pic = champCache.get(key);
       if (!pic) { pic = paintChampion(p.champ, styleOf(L.spec)); champCache.set(key, pic); }
       const hw = p.w / 2, q = faceQuad(L, p, -hw + 0.06, hw - 0.06, 0.41, p.h - 0.06, p.d / 2 + 0.006);

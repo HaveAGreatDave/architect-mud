@@ -1,12 +1,19 @@
 {
-  "description": "A tall cabinet machine, its face a scarred sheet of glass under three glyph reels and a fat chrome lever worn mirror-bright. Neon pipes trace the words LUCKY SEVEN down each side, half the tubes dead. A cracked sticker on the coin tray reads MUST BE ALIVE TO WIN. Feed it credits and pull.",
+  "description": "A tall deco cabinet in red lacquer edged in brass, LUCKY SEVEN lit across its glass over a sunburst. The bulbs round the glass never stop chasing. A small brass plate on the tray reads MUST BE ALIVE TO WIN.",
   "flags": {
+    "aliases": [
+      "lucky seven",
+      "lucky",
+      "seven"
+    ],
     "interactions": [
       "spin"
     ],
     "look": {
       "arche": "prop",
+      "body": "#7a0e1c",
       "form": "slots",
+      "glow": "#ff4a5a",
       "label": "Lucky Seven"
     },
     "slot_default": 10,
@@ -15,8 +22,8 @@
     "slot_min": 5,
     "spot": {
       "at": [
-        -6.25,
-        3.4
+        -6.62,
+        2.2
       ],
       "turn": 90
     }

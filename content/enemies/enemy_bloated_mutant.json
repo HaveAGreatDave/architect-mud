@@ -80,6 +80,7 @@
   "dodge": 0,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy turns its swollen mass toward $player and moans.",

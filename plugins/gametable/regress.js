@@ -580,6 +580,62 @@ async function chessRegress(check) {
   check("challenge: away from home, they can't be asked", practice.regularHome(prac) === null);
   reg.zone_id = was;
 
+  // ── what the room is sent, the furniture's config, Stockfish and its fallback ──
+  const playFrom = (fen, ...mvs) => { const g = new ChessGame({ startFen: fen }); g.startGame([{ seatIdx: 0, playerId: 'w', handle: 'W' }, { seatIdx: 1, playerId: 'b', handle: 'B' }]); for (const m of mvs) { const r = g.handleMove(g.getCurrentActor().playerId, m); if (!r.ok) throw new Error(`${m}: ${r.error}`); } return g; };
+  const castle = playFrom('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1').legalMap();
+  check('board: castling is among the king\'s squares', castle.e1?.includes('g1') && castle.e1?.includes('c1'), JSON.stringify(castle.e1));
+  const ep = playFrom('4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1', 'd7d5');
+  check('board: a pawn may take in passing', ep.legalMap().e5?.includes('d6'), JSON.stringify(ep.legalMap().e5));
+  ep.handleMove('w', 'e5d6');
+  check('board: and the pawn it passed is counted as taken', ep.taken().w.join('') === 'p', JSON.stringify(ep.taken()));
+  const pr = playFrom('1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1');
+  check('board: a promotion square is listed once', pr.legalMap().a7?.join() === [...new Set(pr.legalMap().a7)].join() && pr.legalMap().a7?.includes('b8'), JSON.stringify(pr.legalMap().a7));
+  pr.handleMove('w', 'a7b8q');
+  check("board: a promoted pawn isn't counted as taken, the rook is", pr.taken().w.join('') === 'r' && !pr.taken().b.length, JSON.stringify(pr.taken()));
+  check('board: the move log gives an engine its promotions', pr.uciMoves().join() === 'a7b8q', pr.uciMoves().join());
+
+  const { query } = await import('../../server/models/db.js');
+  const { rows: authored } = await query("SELECT flags FROM furniture WHERE flags ? 'game_config' AND flags ? 'game_table_id' AND NOT (flags ? 'seat_idx')");
+  check("tables: a board's rules come from its furniture", authored.length > 0 && authored.every((f) => {
+    const t = activeTables.get(f.flags.game_table_id);
+    return t && Object.keys(f.flags.game_config).every((k) => t.config[k] !== undefined);
+  }), JSON.stringify(authored.map((f) => f.flags.game_table_id)));
+
+  const { chooseBotMove } = await import('./bot-chess.js');
+  const sf = await import('./stockfish.js');
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', fish = { persona: { engine: 'stockfish', elo: 1600, depth: 1, blunder: 0 } };
+  const legalIn = (g, m) => !!m && g.legalMap()[m.slice(0, 2)]?.includes(m.slice(2, 4));
+  if (sf.stockfishInstalled()) {
+    const g = playFrom(START, 'e2e4'), m = await sf.bestMove({ fen: g.startFen, moves: g.uciMoves(), elo: 1600, nodes: 2000 });
+    check('stockfish: answers with a legal move', legalIn(g, m), String(m));
+    const over = playFrom(START), asked = chooseBotMove(over, fish);
+    over.resign('w');
+    check('stockfish: an answer for a game that ended is dropped', (await asked) === null);
+    if (sf._test.pid()) process.kill(sf._test.pid());
+    sf._test.stop();
+  }
+  const { bookMove, slipChance } = await import('./bot-chess.js');
+  check('stockfish: only an Elo under its floor slips', slipChance(1600) === 0 && slipChance(1320) === 0 && slipChance(1200) > 0 && slipChance(1000) > slipChance(1200));
+  const { rows: booked } = await query("SELECT id, flags->'chess_persona'->>'book' AS book FROM npcs WHERE flags->'chess_persona' ? 'book'");
+  check('chess book: every persona that names one has it', booked.every((n) => legalIn(playFrom(START), bookMove(playFrom(START), n.book))), JSON.stringify(booked));
+  check('chess book: past the end of it, or with no such book, it has nothing', bookMove(playFrom('8/8/8/4k3/8/4K3/8/7R w - - 0 1'), 'john_akerson') === null && bookMove(playFrom(START), '../x') === null);
+  const g2 = playFrom(START), m2 = await chooseBotMove(g2, fish);
+  check('stockfish: there or not, the opponent moves', legalIn(g2, m2), String(m2));
+  sf._test.stop(); sf._test.retryNow();
+
+  // what the regular has to say about a move (chess-practice.js talkOf), the loudest thing first
+  {
+    const keys = (fen, mv, myColor, mine, seen = {}) => {
+      const g = playFrom(fen), before = g.position, r = g.handleMove(g.getCurrentActor().playerId, mv);
+      if (!r.ok) throw new Error(`${mv}: ${r.error}`);
+      return practice.talkOf({ move: r.move, before, after: g.position, mine, myColor, history: g.history, seen }).out.map((o) => o.key);
+    };
+    const open = keys(START, 'e2e4', 'b', false), q = keys('3qk3/8/8/8/8/8/8/3QK3 w - - 0 1', 'd1d8', 'w', true), c = keys('r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1', 'e1g1', 'b', false);
+    check('talk: your opening is remarked on', open.includes('openKing'), open.join());
+    check('talk: taking your queen comes before anything else', q[0] === 'tookQueen' && q.includes('giveCheck'), q.join());
+    check('talk: so is castling', c.includes('youCastle'), c.join());
+  }
+
   activeTables.delete(prac.id);
   world.players.delete(stranger.id); world.players.delete(friend.id);
   world.npcs.delete(reg.id); world.zones.delete(ZONE);

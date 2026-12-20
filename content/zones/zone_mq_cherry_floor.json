@@ -23,7 +23,15 @@
     "is_interior": true,
     "music": {
       "gain": 0.7,
-      "src": "/assets/music/cherry-pit-industrial-blues.opus"
+      "tracks": [
+        {
+          "src": "/assets/music/cherry-pit-industrial-blues.opus"
+        },
+        {
+          "gain": 0.83,
+          "src": "/assets/music/cherry-pit-stripbar2.opus"
+        }
+      ]
     },
     "room": {
       "balcony": false,

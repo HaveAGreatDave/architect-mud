@@ -160,6 +160,8 @@ import { carcassProfile } from './interior-carcass.js';
 import { podracerProfile } from './interior-podracer.js';
 // The Hedgehog: no cabin, a rider on the bike's own model (interior-hedgehog.js).
 import { hedgehogProfile } from './interior-hedgehog.js';
+// The Swift: the same, on Corvane's sport bike (interior-swift.js).
+import { swiftProfile } from './interior-swift.js';
 // An open boat's seat (interior-skiff.js): no room, the inside of the hull. One per hull, kept.
 import { skiffProfile } from './interior-skiff.js';
 const OPEN_BOAT_PROFILES = {};
@@ -418,6 +420,8 @@ export const SHELL_PROFILES = {
   get podracer() { return craftProfile('podracer', podracerProfile); },
   // The Hedgehog: you sit on the bike. Arms on the grips and a HUD pod; the bike is its own mesh.
   get hedgehog() { return craftProfile('hedgehog', hedgehogProfile); },
+  // The Swift: you sit on the bike, tucked; its readings on the mesh's own dash pod.
+  get swift() { return craftProfile('swift', swiftProfile); },
   // ⚠ A CESSNA 172 NOW, NOT AN OPEN ULTRALIGHT: the airframe became a closed cabin (mesh_ultralight
   // .json), so the seat did too. Side by side, the pilot on the left, a centre strip in the
   // windscreen, a door each side with the window in it; the fit-out is interior-mayfly.js.
@@ -487,6 +491,7 @@ export const SHELL_CLASS = {
   wraith: 'wraith',       // a coachbuilt tourer's cabin with a wood wheel (interior-wraith.js)
   podracer: 'podracer',   // an open tub on two cables (interior-podracer.js)
   hedgehog: 'hedgehog',   // a hover bike: the rider on the model (interior-hedgehog.js)
+  swift: 'swift',         // Corvane's sport bike, the same way (interior-swift.js)
 };
 
 // ⚠ `armed` SPLITS THE HELICOPTERS: the Dragonfly and the Viper are both class `heli`, and the

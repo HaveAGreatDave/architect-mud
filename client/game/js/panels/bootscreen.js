@@ -200,10 +200,9 @@ function typeOut(body, text, ms) {
 	});
 }
 
-/** The border's loading stripes, on while the drive reads. */
-function stripes(overlay, on) {
-	if (on) overlay.classList.add('boot-loading');
-	else overlay.classList.remove('boot-loading');
+/** The border stays in the theme's colours; the multicolour loading stripes are off. */
+function stripes(overlay) {
+	overlay.classList.remove('boot-loading');
 }
 
 /**

@@ -243,6 +243,13 @@ export const GRIPS = {
   // a dancer's pole (gl/room-fittings.js stage and runway, 24 mm round; actor-pole.js POLE): a full power grip round it,
   // the bar straight across the palm, long both ways. gl/figure-reach.js polePlan turns the hand so this lies on the pole.
   pole: round(0.024, 0.062, -0.2, 0.2, { tilt: 0.04 }),
+  // a fighter's weapon (fight-strike.js WEAPONS, drawn by gl/room-held.js weapon): a full fist round the handle, the
+  // blade or the club's head out past the thumb (+x); a gun's grip held the same, its barrel off the top along the hand
+  w_knife: round(0.014, 0.062, -0.07, 0.05, { tilt: 0.08 }),
+  w_sword: round(0.015, 0.062, -0.1, 0.06, { tilt: 0.08 }),
+  w_club: round(0.017, 0.062, -0.18, 0.07, { tilt: 0.08 }),
+  w_pistol: round(0.014, 0.062, -0.05, 0.05, { tilt: 0.3 }),
+  w_rifle: round(0.016, 0.062, -0.05, 0.05, { tilt: 0.3 }),
   pipe: round(0.006, 0.062, -0.06, 0.07, { tilt: 0.3, open: [-0.1, 0.1, 0.1] }),
   lighter: { ...round(0.011, 0.06, -0.03, 0.03, { tilt: 0.1 }), parts: [{ box: [0.03, 0.006, 0.011] }] },
   food: { ...round(0.026, 0.06, -0.045, 0.05, { tilt: 0.25 }), parts: [{ ell: [0.05, 0.026, 0.028], at: [0.003, 0, 0] }] },

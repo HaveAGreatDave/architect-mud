@@ -95,6 +95,7 @@
   "dodge": 3,
   "faction": "ideology_ascendants",
   "flags": {
+    "voice": "person",
     "attacks_npcs": false,
     "battle_cries": [
       "\"Recovering company property.\"",
@@ -107,6 +108,12 @@
     "chase_speed_s": 5,
     "first_strike_delay_ms": 2000,
     "flee_skill": 3,
+    "hurt_cries": [
+      "That will be reflected in your file.",
+      "Assault on a company agent. Noted.",
+      "You have just voided your coverage.",
+      "Ow. Christ. That was unnecessary."
+    ],
     "leash_radius": -1
   },
   "hit": 3,

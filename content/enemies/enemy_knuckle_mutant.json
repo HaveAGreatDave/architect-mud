@@ -82,6 +82,7 @@
   "dodge": 0,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy plants both fists and drags itself at $player.",

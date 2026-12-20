@@ -60,25 +60,47 @@ function cpuTimed(C, name, fn) {
 // A CPU-only mark inside a pass (its stages), under `__passCpu` like the passes; no GPU query.
 export function cpuMark(name, fn) {
   const C = globalThis.__passCpu;
+  if (NAMES) return named(name, () => (C ? cpuTimed(C, name, fn) : fn()));
   return C ? cpuTimed(C, name, fn) : fn();
+}
+
+// ── THE PASS NOW RUNNING, FOR WHOEVER COUNTS (callcount.js, glass-120.md phase 0) ──
+// While `passNames(true)` holds, every timed pass and cpuMark pushes its name, and `passName()` is the innermost.
+// Off, it's one null check a pass.
+let NAMES = null;
+export function passNames(on) { NAMES = on ? [] : null; }
+export const passName = () => (NAMES && NAMES.length ? NAMES[NAMES.length - 1] : null);
+function named(name, fn) {
+  const N = NAMES;
+  N.push(name);
+  try { return fn(); } finally { N.pop(); }
 }
 export function timerFor(gl) {
   let ext;
   return function timed(name, fn) {
+    if (NAMES) return named(name, () => timedIn(name, fn));
+    return timedIn(name, fn);
+  };
+  function timedIn(name, fn) {
     const C = globalThis.__passCpu;
     if (C) return cpuTimed(C, name, () => gpuTimed(name, fn));
     return gpuTimed(name, fn);
-  };
+  }
   function gpuTimed(name, fn) {
     const T = PASS_T;
     if (!T) return fn();
     if (ext === undefined) ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     if (!ext) return fn();
-    const open = (n) => { const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); T.list.push([n, q, gl, ext]); };
-    const top = T.stack[T.stack.length - 1], outer = top && top[1] === gl ? top[0] : null;
-    if (outer) gl.endQuery(ext.TIME_ELAPSED_EXT);
+    // ⚠ THE QUERY OPEN ON THIS CONTEXT, NOT THE PASS ON TOP. A pass on another context can sit between two on this one
+    // (the render worker's whole-frame 'rest', glass-120.md), and asking only the top opened a second query here while
+    // one was open: GL_INVALID_OPERATION, and the worker gave the street back. Keyed by the context itself: a redirected
+    // view of it (core/redirect.js) is another object on the same context, and ROOM's passes hold one.
+    const O = T.open || (T.open = new Map()), K = gl.__raw || gl;
+    const open = (n) => { const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); T.list.push([n, q, gl, ext]); O.set(K, n); };
+    const outer = O.get(K) || null;
+    if (outer) { gl.endQuery(ext.TIME_ELAPSED_EXT); O.delete(K); }
     T.stack.push([name, gl]); open(name);
-    try { return fn(); } finally { gl.endQuery(ext.TIME_ELAPSED_EXT); T.stack.pop(); if (outer) open(outer); }
+    try { return fn(); } finally { gl.endQuery(ext.TIME_ELAPSED_EXT); O.delete(K); T.stack.pop(); if (outer) open(outer); }
   }
 }
 
@@ -90,7 +112,7 @@ export function timeMethods(gl, api, pairs) {
   for (const [k, name] of pairs) {
     const f = api[k];
     if (typeof f !== 'function') continue;
-    api[k] = (a, b, c, d, e, g) => (PASS_T || globalThis.__passCpu ? timed(name, () => f.call(api, a, b, c, d, e, g)) : f.call(api, a, b, c, d, e, g));
+    api[k] = (a, b, c, d, e, g) => (PASS_T || NAMES || globalThis.__passCpu ? timed(name, () => f.call(api, a, b, c, d, e, g)) : f.call(api, a, b, c, d, e, g));
   }
   return api;
 }

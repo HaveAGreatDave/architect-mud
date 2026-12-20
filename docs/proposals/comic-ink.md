@@ -288,17 +288,22 @@ Where it is: `celKey` (gl/cel-figure.js), so the rink's men and heads; the park'
 
 ## Coverage
 
-What each view takes of the look, after the rink. "Own" is the view's own light.
+What each view takes of the look. "Own" is the view's own light.
+
+Since 2026-12-12 (David) the comic look shades people only. Everything else keeps its own light and takes the ink alone: the buildings, the ground and the hillshade, the alleys, the street kit and marks, the cloth, rooms walked in GLASS, the kitchen, lab and sequence views, the spray can and the vehicles. `HOUSE.worldShade` and `HOUSE.vehicleShade` in [gl/house-style.js](../../client/game/js/panels/gl/house-style.js) put them back. The city's bands (`glToon`) are off under the comic look, the street crowd keeps its own (`glPeopleToon`), and rooms and the spray can ask `worldLightOn`. The close-up figure and the street's near people are drawn in two tones whatever the setting, as they were.
 
 | View | Ink | Bands | Painted shade | Edge line, hatching | Weighted line | Inked textures | Screen pass |
 |---|---|---|---|---|---|---|---|
 | Park players | ✓ | ✓ | ✓ | ✓ | ✓ | kits | ✓ |
 | Rink skaters | ✓ | ✓ | ✓ | ✓ | ✓ | sweaters | ✓ (not the last rung) |
 | Angler | ✓ | ✓ | ✓ | no | no | no | no |
-| Kitchen | ✓ | ✓ | own | no | no | no | no |
-| Street people, buildings | ✓ | ✓ | own grey | no | no | no | city (not phones) |
-| Vehicles ([V1](vehicle-comic.md#v1-as-built), [V2](vehicle-comic.md#v2-as-built)) | ✓ | ✓ | ✓ | no | the own ship | no | city (not phones) |
-| Cockpits ([V5](vehicle-comic.md#v5-as-built)) | ✓ | ✓ | ✓ | ✓ | no (thin, even) | painted wear | no |
+| Kitchen, lab, sequence views (own light since 2026-12-12) | ✓ | own | own | no | no | no | no |
+| Rooms walked in GLASS (own light since 2026-12-12) | ✓ | own | own | no | no | no | room ink |
+| Street crowd | ✓ | ✓ | own grey | no | no | no | city (not phones) |
+| Buildings, ground, alleys, street kit (own light since 2026-12-12) | ✓ | own | own | no | no | no | city (not phones) |
+| Spray can (own light since 2026-12-12) | ✓ | own | own | no | no | no | no |
+| Vehicles ([V2](vehicle-comic.md#v2-as-built); own shading since 2026-12-12) | ✓ | own | own | no | the own ship | no | city (not phones) |
+| Cockpits ([V5](vehicle-comic.md#v5-as-built); own shading since 2026-12-12) | ✓ | own | own | lines only | no (thin, even) | no | no |
 
 Bringing the vehicles and the cockpits up to the figures is scoped in
 [vehicle-comic.md](vehicle-comic.md) (design).

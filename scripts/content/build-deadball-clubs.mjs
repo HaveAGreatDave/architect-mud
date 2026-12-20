@@ -1181,6 +1181,19 @@ const CLUBS = {
   },
 };
 
+// ── the painted crests ──────────────────────────────────────────────────────────
+// Each club also has painted pictures of its logo under client/game/assets/crests/deadball/,
+// named from the club: <slug>-full.png, <slug>-emblem.png and <slug>-cap.png. club-crest.js
+// draws the picture where it has one and the vector layers above until it has loaded, or if it
+// never does. Square, transparent, the logo centred.
+for (const [name, c] of Object.entries(CLUBS)) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const at = (k) => `/assets/crests/deadball/${slug}-${k}.png`;
+  const img = { full: at('full'), small: at('emblem') };
+  if (c.crest.cap) img.cap = at('cap');
+  if (fs.existsSync(path.join(ROOT, 'client/game', img.full))) c.crest.img = img;
+}
+
 // ── write ───────────────────────────────────────────────────────────────────────
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isMain) {

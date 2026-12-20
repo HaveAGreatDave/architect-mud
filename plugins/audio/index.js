@@ -10,6 +10,7 @@ import { sendToZone, sendToPlayer, getBroadcast } from '../../server/engine/mess
 import { on, emit } from '../../server/engine/events.js';
 import { registerDamageObserver } from '../../server/engine/damage-events.js';
 import { shockCue } from '../../client/shared/electric-sfx.js';
+import { fallCue, deathCryCue, VOICES, WILHELM_ODDS } from '../../client/shared/combat-sfx.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { propagateAudio, getWeatherLeakGain, getWeatherLeakSource, setRoomSpaceResolver } from '../../server/engine/sounds.js';
 import { getZonePrecip, getWindKph, getZoneWindKph, getZonePowerStatus, activeWeatherEvent, isIndoorZone, getGameHour } from '../../server/engine/environment.js';
@@ -18,6 +19,7 @@ import { getZonePrecip, getWindKph, getZoneWindKph, getZonePowerStatus, activeWe
 // that no longer match the walk. `plugins/pinch` borrows it for the same reason.
 import { stepCadenceMs } from '../pacing/index.js';
 import { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, cityGainFor, isCityNight, windTierFor } from './soundscape.js';
+import { PRECIP_SEEN_RATE } from '../../client/shared/precip-look.js';
 
 // ── In-memory library cache (loaded from DB at boot, refreshed after CRUD) ──
 
@@ -236,11 +238,17 @@ on('zone.entered', ({ actor, zone: zoneId }) => {
   // A recorded track (`flags.music`: { src, gain, loop_start }) beats the tracker theme. `src`
   // is a URL the client fetches itself, a .qoa under /assets/music/ (scripts/audio/qoa-encode.mjs)
   // or any format the browser decodes, so the message carries a path, not the audio.
+  // `tracks` ([{ src, gain }]) instead of `src` is a playlist: the client plays them one after another in a shuffled
+  // order (makeRecordingPlayer). Its id is the whole list, so walking between rooms that share it doesn't restart it.
   const rec = zone?.flags?.music;
-  if (rec?.src) {
-    const id = `rec:${rec.src}`;
+  const tracks = Array.isArray(rec?.tracks) ? rec.tracks.filter((t) => t?.src) : [];
+  if (rec?.src || tracks.length) {
+    const list = tracks.length ? tracks : [{ src: rec.src }];
+    const id = `rec:${list.map((t) => t.src).join('|')}`;
     if (pid) themePlaying.set(pid, id);
-    sendToZone(zoneId, { type: 'audio_music', def: { id, name: id, recording: rec.src, gain: rec.gain ?? 1, loopStart: rec.loop_start || 0 } });
+    sendToZone(zoneId, { type: 'audio_music', def: { id, name: id, recording: list[0].src,
+      recordings: list.length > 1 ? list.map((t) => ({ src: t.src, gain: t.gain ?? 1 })) : undefined,
+      gain: rec.gain ?? 1, loopStart: rec.loop_start || 0 } });
     emit('audio.music.changed', { zoneId, songId: id });
     return;
   }
@@ -304,9 +312,9 @@ function critBoost(def) {
 const COMBAT_WEAPON = {
   // A blade in a body IS a chop on wet meat. The generator was written for a
   // kitchen and the physics did not change on the way out of it.
-  blades:   { action: 'chop', material: 'wet_meat' },
-  clubs:    { action: 'impact', surface: 'none', weight: 0.85 },
-  fists:    { action: 'impact', surface: 'none', weight: 0.22 },
+  blades:   { action: 'chop', material: 'wet_meat', body: ['blade'] },
+  clubs:    { action: 'impact', surface: 'none', weight: 0.85, body: ['blunt'] },
+  fists:    { action: 'impact', surface: 'none', weight: 0.22, body: ['punch'] },
   firearms: { action: 'gunshot' },
   // Acid, flamers, the science shelf. `sizzle` is grim here and also correct.
   //
@@ -318,8 +326,8 @@ const COMBAT_WEAPON = {
   science:  { action: 'sizzle', material: 'wet_meat', duration: 0.26 },
 };
 const COMBAT_TYPE = {
-  edged:     { action: 'chop', material: 'wet_meat' },
-  kinetic:   { action: 'impact', surface: 'none', weight: 0.6 },
+  edged:     { action: 'chop', material: 'wet_meat', body: ['blade'] },
+  kinetic:   { action: 'impact', surface: 'none', weight: 0.6, body: ['punch'] },
   energy:    { action: 'sizzle', material: 'wet_meat', duration: 0.26 },
   fire:      { action: 'sizzle', material: 'fat', duration: 0.34 },
   chemical:  { action: 'sizzle', material: 'liquid', duration: 0.3 },
@@ -340,10 +348,49 @@ const combatIntensity = (damage, critical) =>
 function combatCue(base, { part, damage, critical }) {
   const cue = { ...base, intensity: combatIntensity(damage, critical) };
   if (cue.action === 'chop' && part === 'head') cue.material = 'bone';
+  // `body`: the recordings under the synth's crack (client/shared/combat-sfx.js). A head hit with an edge, or a
+  // blunt crit, adds a bone snap to the meat.
+  if (cue.body) {
+    const snap = (cue.action === 'chop' && part === 'head') || (cue.action === 'impact' && critical);
+    cue.body = snap ? [...cue.body, 'bone'] : [...cue.body];
+  }
   // Nothing authored says how big a gun is, and nothing needs to: damage already
   // separates a holdout from something shoulder-fired.
   if (cue.action === 'gunshot') cue.calibre = Math.max(0, Math.min(1, ((Number(damage) || 0) - 4) / 30));
   return cue;
+}
+
+// THE VOICE of whoever is hit (client/shared/combat-sfx.js VOICES). An enemy's is `flags.voice` on its type, and
+// 'person' is a man or a woman by the instance; a player's is their biological_sex. No voice, no sound: drones,
+// slimes and swarms have none. Not every blow, and not twice within PAIN_GAP_MS from the same body, or a fight is
+// all noise; a crit always gets one. RAM only: the WeakMap goes with the instance.
+const PAIN_GAP_MS = 3000;
+const lastCry = new WeakMap();
+function voiceOfEnemy(enemy) {
+  const v = enemy?.flags?.voice;
+  if (v === 'person') {
+    let h = 2166136261;
+    for (const c of String(enemy.instanceId ?? enemy.id ?? enemy.name ?? '')) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return ((h ^ (h >>> 15)) & 1) ? 'woman' : 'man';
+  }
+  return VOICES[v] ? v : null;
+}
+const voiceOfPlayer = (player) => (player?.biological_sex === 'female' ? 'woman' : 'man');
+function painVoice(who, kind, intensity, critical) {
+  if (!kind || !who || typeof who !== 'object') return null;
+  const now = Date.now();
+  if (now - (lastCry.get(who) || 0) < PAIN_GAP_MS) return null;
+  // 15% on a glancing blow up to 65% on a heavy one (intensity runs 0.3 to 1)
+  if (!critical && Math.random() > 0.15 + 0.5 * Math.max(0, (intensity - 0.3) / 0.7)) return null;
+  lastCry.set(who, now);
+  return `${kind}:${critical || intensity >= 0.6 ? 'pain' : 'grunt'}`;
+}
+// A last cry, or now and then the Wilhelm scream from a man
+function deathCry(to, kind, send = sendToZone) {
+  if (!to || !kind) return;
+  const mood = kind === 'man' && Math.random() < 1 / WILHELM_ODDS ? 'wilhelm' : 'death';
+  const def = deathCryCue(kind, (Math.random() * 0xffffffff) >>> 0, mood);
+  if (def) send(to, { type: 'audio_sfx', def });
 }
 
 function combatSfx(zoneId, params) {
@@ -351,7 +398,7 @@ function combatSfx(zoneId, params) {
   sendToZone(zoneId, { type: 'audio_sfx_proc', params: { ...params, seed: (Math.random() * 0xffffffff) >>> 0 } });
 }
 
-on('enemy.attacked', ({ actor, critical, hit, damage, part, weapon }) => {
+on('enemy.attacked', ({ actor, enemy, critical, hit, damage, part, weapon }) => {
   const zoneId = actor?.current_zone;
   if (!zoneId) return;
   // The authored override still wins, and still only on a crit — that route
@@ -367,7 +414,9 @@ on('enemy.attacked', ({ actor, critical, hit, damage, part, weapon }) => {
     return;
   }
   const base = COMBAT_WEAPON[weapon] || COMBAT_WEAPON.fists;
-  combatSfx(zoneId, combatCue(base, { part, damage, critical }));
+  const cue = combatCue(base, { part, damage, critical });
+  const voice = painVoice(enemy, voiceOfEnemy(enemy), cue.intensity, critical);
+  combatSfx(zoneId, voice ? { ...cue, voice } : cue);
   // A crit keeps its authored flourish ON TOP of the material sound, rather than
   // instead of it — the swing still landed on the same body.
   if (critical) {
@@ -393,7 +442,9 @@ registerDamageObserver((player, hit) => {
   if (!COMBAT_SOURCES.has(hit?.source)) return;
   const base = COMBAT_TYPE[hit.type];
   if (!base) return;   // radiation, or a type nobody has voiced yet
-  combatSfx(player?.current_zone, combatCue(base, hit));
+  const cue = combatCue(base, hit);
+  const voice = painVoice(player, voiceOfPlayer(player), cue.intensity, hit.critical);
+  combatSfx(player?.current_zone, voice ? { ...cue, voice } : cue);
   // a live weapon (an enemy's flags.attack_sfx) is heard on top of the blow it lands
   if (hit.sfx === 'electric' && player?.current_zone) sendToZone(player.current_zone, { type: 'audio_sfx', def: shockCue((Math.random() * 0xffffffff) >>> 0, combatIntensity(hit.damage, hit.critical)) });
 }, 'audio');
@@ -401,15 +452,18 @@ registerDamageObserver((player, hit) => {
 // Test surface. The tables are the whole system, and the thing that goes wrong
 // with a table like this is not that it is wrong — it is that the world grows a
 // new weapon_skill or damage_type and nothing here finds out.
-export const _combat = { COMBAT_WEAPON, COMBAT_TYPE, COMBAT_SOURCES, combatCue, combatIntensity };
+export const _combat = { COMBAT_WEAPON, COMBAT_TYPE, COMBAT_SOURCES, combatCue, combatIntensity, voiceOfEnemy, voiceOfPlayer, painVoice };
 
-on('enemy.killed', ({ actor }) => {
+on('enemy.killed', ({ actor, enemy }) => {
   const zoneId = actor?.current_zone;
   if (!zoneId) return;
   if (!triggerEventRoute('enemy.killed', zoneId, actor?.id)) {
     const def = sfxByName('combat_death');
     if (def) sendToZone(zoneId, { type: 'audio_sfx', def });
   }
+  // its last cry, then the body going down a beat after the blow (a recorded fall over a synth thud)
+  deathCry(zoneId, voiceOfEnemy(enemy));
+  sendToZone(zoneId, { type: 'audio_sfx', def: fallCue((Math.random() * 0xffffffff) >>> 0, 0.7) });
   if (actor?.current_zone) emit('audio.sfx.triggered', { zoneId: actor.current_zone });
 });
 
@@ -418,6 +472,8 @@ on('player.death', ({ player }) => {
     const def = sfxByName('combat_death');
     if (def && player?.id) sendToPlayer(player.id, { type: 'audio_sfx', def });
   }
+  // your own last cry; you're already at the vat, so it's yours alone
+  if (player?.id) deathCry(player.id, voiceOfPlayer(player), sendToPlayer);
   // Death yanks you to the clone vat without firing zone.entered, so the ambient
   // loops (music + weather + industrial bed) from the zone you died in would
   // keep droning in the new one. current_zone is already the respawn zone by the
@@ -1161,7 +1217,9 @@ on('movement.step', ({ actor, zone, intensity }) => {
   // land as the settle of arriving somewhere. Stopping is what makes the tail
   // audible, which is exactly when a listener needs to know they have arrived.
   const cadence = stepCadenceMs(actor);
-  const series = { count: 4, interval: Math.max(90, Math.round(cadence / 2)), key: 'step' };
+  // (capped at a walking footfall: a street step is seconds long now, plugins/pacing foot transit, and four steps
+  // spread across three seconds aren't footsteps)
+  const series = { count: 4, interval: Math.max(90, Math.min(450, Math.round(cadence / 2))), key: 'step' };
 
   sendToPlayer(actor.id, { type: 'audio_sfx_proc', tier: FULL, gain: OWN_STEP_GAIN * duck, params, series });
   sendToZone(zone, { type: 'audio_sfx_proc', tier: FULL, gain: OTHERS_STEP_GAIN * duck, params, series }, actor.id);
@@ -1376,7 +1434,8 @@ function cityBedFor(outdoorZoneId, wet) {
 
 // The beds a given tile should be running, as { def, gain } per slot (or null).
 function desiredBedsFor({ zoneId, precipType, active, precipRate, windKph }, prevPrecipId = null, cityZoneId = zoneId, prevWindId = null) {
-  const precipDef = active ? weatherAmbientDef(precipType, precipRate, prevPrecipId) : null;
+  // heard only when it's drawn: the same floor the overlay and GLASS use
+  const precipDef = active && precipRate >= PRECIP_SEEN_RATE ? weatherAmbientDef(precipType, precipRate, prevPrecipId) : null;
   const windDef   = (windKph >= WIND_MIN_KPH - 4) ? weatherAmbientDef('wind', windKph, prevWindId) : null;
   return {
     precip: precipDef ? { def: precipDef, gain: precipGainFor(precipRate) } : null,

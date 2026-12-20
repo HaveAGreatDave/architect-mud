@@ -21,6 +21,7 @@
  * the swing seam's `soakBonus`, and the cache is never touched at all.
  */
 import { effectiveRank } from './purity.js';
+import { queuePowerAttack } from '../../server/engine/combat.js';
 
 // ── stances ─────────────────────────────────────────────────────────────────
 
@@ -126,7 +127,7 @@ export const TECHNIQUES = Object.freeze({
       // The counter goes down the ORDINARY swing path — the engine's own power
       // flag — so soak, body parts, crits, injury and loot-on-death all apply.
       // Never write enemy.hp from here.
-      ctx.player._powQueued = true;
+      queuePowerAttack(ctx.player);
       return 'timed';
     },
     fail: 'You commit to the read, and the read is wrong. It lands.',

@@ -12,7 +12,7 @@
 //
 // ⚠ NEVER WAITS. No readPixels into memory, no clientWaitSync with a timeout. An answer that hasn't come is no answer.
 // ⚠ PHASE 1 SKIPS NOTHING. Callers count with it (windshield.js gpuOccCensus); culling is phase 2.
-import { compileShader } from './programs.js';
+import { compileShader, prewarmDone } from './programs.js';
 import { texture2D } from './core/texture.js';
 
 export const OCC_GW = 64, OCC_GH = 40;
@@ -54,10 +54,16 @@ void main() {
   outColor = vec4(r, g, b, 255.0) / 255.0;
 }`;
 
+// ⚠ A FEW ANSWERS A SECOND, NOT ONE A FRAME. Every getBufferSubData is a blocking round trip to Chrome's GPU process,
+// which answers only once it has worked through everything queued before it, so a read each frame waited on the whole
+// frame: 16 s of main thread in 80 s at the Clone Facility, and 41 s of the login before it (2026-12-10). An answer is
+// asked for every OCC_EVERY_MS and read only once it's OCC_RIPE_MS old, by when its fence is long done and the read is
+// a copy. The answers were already a frame or more late, and the windshield checks how far the eye has gone since.
+const OCC_EVERY_MS = 200, OCC_RIPE_MS = 100;
 export function createOccReadback(gl) {
   let prog = null, uDepth, uSrc, uGrid, vao = null, tex = null, fbo = null, failed = false;
   const slots = Array.from({ length: SLOTS }, () => ({ buf: null, fence: null, meta: null }));
-  let latest = null, asked = 0, got = 0;
+  let latest = null, asked = 0, got = 0, lastAsk = -Infinity, settled = false;
 
   function setup() {
     if (prog || failed) return !!prog;
@@ -92,7 +98,13 @@ export function createOccReadback(gl) {
     // answer: what frame `vp` is in (the window's centre), so a caller can move a box into it.
     // Leaves the framebuffer, viewport, program and VAO unbound; the caller rebinds what it needs.
     request(depthTex, DW, DH, vp, meta) {
-      if (!depthTex || !(DW > 0 && DH > 0) || !setup()) return false;
+      if (!depthTex || !(DW > 0 && DH > 0)) return false;
+      const now = performance.now();
+      if (now - lastAsk < OCC_EVERY_MS) return false;
+      // ⚠ NOTHING ASKED WHILE THE SCENE'S SHADERS COMPILE. The GPU process is busy then, and a read waits for it: 27 s of
+      // a warm-cache login at the Clone Facility (2026-12-10). Occlusion only saves drawing, so it starts once they're done.
+      if (!settled) { if (!prewarmDone(gl)) { lastAsk = now; return false; } settled = true; }
+      if (!setup()) return false;
       const s = slots.find((q) => !q.fence);
       if (!s) return false;   // all three still in flight: skip this frame rather than wait
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -110,7 +122,8 @@ export function createOccReadback(gl) {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       s.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();   // a fence never flushed never signals
-      s.meta = { vp: Float32Array.from(vp), at: ++asked, ...meta };
+      s.meta = { vp: Float32Array.from(vp), at: ++asked, t: now, ...meta };
+      lastAsk = now;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return true;
     },
@@ -120,11 +133,17 @@ export function createOccReadback(gl) {
       // again unread, and Chrome then drops the shadow copy it keeps for a fenced READ buffer ("written, then fenced,
       // but written again before being read back"), so the next read waited on the GPU: Residence 24 painted at 167 ms
       // a frame (2026-12-07). The older answer is read and thrown away; 10 KB each.
+      // ⚠ OLDEST FIRST, AND STOP AT THE FIRST STILL OUT. Each clientWaitSync is a round trip to Chrome's GPU process,
+      // and asking all three every frame was 3.9 s of main thread in 70 s at the Clone Facility (2026-12-10). Fences
+      // signal in the order they were made, so once one isn't done no later one is.
       let best = null, bestPx = null;
-      for (const s of slots) {
-        if (!s.fence) continue;
+      const ripe = performance.now() - OCC_RIPE_MS;
+      const out = slots.filter((s) => s.fence).sort((p, q) => p.meta.at - q.meta.at);
+      if (!out.length || out[0].meta.t > ripe) return latest;
+      for (const s of out) {
+        if (s.meta.t > ripe) break;
         const st = gl.clientWaitSync(s.fence, 0, 0);
-        if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) continue;
+        if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) break;
         gl.deleteSync(s.fence); s.fence = null;
         const px = new Uint8Array(OCC_GW * OCC_GH * 4);
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, s.buf);

@@ -114,6 +114,7 @@
   "dodge": 6,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy steps over a boulder without appearing to notice it was there.",

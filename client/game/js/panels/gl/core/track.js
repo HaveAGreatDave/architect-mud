@@ -8,6 +8,8 @@
 // ⚠ A PROGRAM TAKEN FROM THE WARM POOL was made by the prewarm on the raw context, so it isn't recorded; it's one
 // program per declared shader per context, and the next scene on the context takes it again.
 
+import { WRAP_EPOCH } from './callcount.js';
+
 const MAKES = {
   createBuffer: 'deleteBuffer', createTexture: 'deleteTexture', createFramebuffer: 'deleteFramebuffer',
   createRenderbuffer: 'deleteRenderbuffer', createVertexArray: 'deleteVertexArray', createProgram: 'deleteProgram',
@@ -17,9 +19,11 @@ const MAKES = {
 export function trackGl(gl) {
   const made = new Map();   // object → delete method
   const bound = new Map();
+  let epoch = WRAP_EPOCH;
   const proxy = new Proxy(gl, {
     get(t, k) {
       if (k === '__raw') return t;
+      if (epoch !== WRAP_EPOCH) { bound.clear(); epoch = WRAP_EPOCH; }   // a bench wrapped the methods (callcount.js)
       let f = bound.get(k);
       if (f) return f;
       const v = t[k];

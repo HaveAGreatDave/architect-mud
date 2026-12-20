@@ -24,7 +24,7 @@ The city net, phase 1 of [docs/proposals/city-net.md](../../docs/proposals/city-
 
 ## Data
 
-- `flags.terminal` on a furniture row: `{ drive: <net_nodes id>, line: true|false }`.
+- `flags.terminal` on a furniture row: `{ drive: <net_nodes id>, line: true|false, boot_pass }`. With `boot_pass` the machine asks for a password before it boots: the factory one the first time, then one each player sets for themselves, kept as a hash in the player flag `net_pass:<furniture id>`.
 - `net_nodes` rows (`content/net_nodes/`), `kind` `board` or `drive`. A board has `number`, and `data.welcome`, `data.sysop`, `data.boards[].posts[]` and `data.files[]`. A drive has `data.files[]` (a file may be `locked`), `data.password` and `data.hint`.
 - The nodes are read off the checkout at boot (`bootSource: 'files'`). Nothing here queries the database.
 - A session is RAM only and ends on logout or leaving the room.

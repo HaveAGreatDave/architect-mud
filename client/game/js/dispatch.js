@@ -12,7 +12,8 @@ import { setVerbs } from './complete.js';
 import { renderMinimap, setAerialPeers, aerialRewatch, setRoadWindow, setGpsRoute, setRunState, startAutoWalk, resumeAutoWalkIfArmed, setAutoWalkPersist, isAutoWalking, isManualAutoWalkInProgress, cancelAutoWalk, autoWalkBlocked, resolveAutoWalkPicker, armAutoWalkPrompt, notifyElevatorDoors } from './panels/minimap.js';
 import { updateEnvironmentHUD, updateZoneTempHUD, refreshZoneVisibility, signalPowerOut, isFxIndoors, setEnvUnreal } from './panels/environment.js';
 import { setWeatherEventFx, setFireworksGlow, launchFirework, isWeatherFxSuppressed } from './panels/weather-fx.js';
-import { noteStrike } from '../../shared/strike-feed.js';
+import { noteStrike, thunderClaimed } from '../../shared/strike-feed.js';
+import { thunderFor } from './thunder.js';
 import { receiveClubs } from './panels/club-crest.js';
 import { receiveVenue } from './panels/venue.js';
 import { setDreamFx } from './panels/environment.js';
@@ -60,7 +61,7 @@ import { abortMacros, receiveMacros } from './panels/smartbar-macros.js';
 import { pullConfig, receiveConfig } from './configsync.js';
 import { setTabletAccess, showTabletOffer } from './panels/smartbar.js';
 import { offerInterfaceTour, startInterfaceTour, startTabletTour, consumeTourHandoff } from './panels/tour.js';
-import { playIntroCinematic } from './panels/lazy-views.js';
+import { playIntroCinematic, abortIntroCinematic } from './panels/lazy-views.js';
 import { updateCockpit, closeCockpit, holdForDoors, cabinAudio, openTargeting, openFlightSim, flightSimContext, flightSimGps, drakeSubmerged, drakeChampagne, flightBurst, flightSimContacts, flightSimHopper, flightSimAirHit, flightSimKill, flightSimAaTracer, flightSimAirThreat, flightSimFireworks, isFlightSimActive, isCockpitHudActive, resumeFlightAfterLogin } from './panels/lazy-views.js';
 import { openTextCockpit, updateTextCockpit, closeTextCockpit, isTextCockpitActive } from './panels/textcockpit.js';
 import { openHelm, closeHelm, isHelmActive, helmSetSky, helmSetWorld, helmSetContacts, helmSetFar, helmEndTransit, helmBeginTransit } from './panels/lazy-views.js';
@@ -68,7 +69,7 @@ import { openCab, closeCab, cabContext, cabGalley, isCabActive } from './panels/
 import { openBoat, closeBoat, boatSetWorld, isBoatActive } from './panels/lazy-views.js';
 import { openPodracer, closePodracer, podracerSetWorld, isPodracerActive, isPodracerDepotActive, openPodracerDepot, closePodracerDepot, closePodracerBay } from './panels/lazy-views.js';
 import { openMarina, closeMarina, marinaSetData, isMarinaActive, openMarinaService, closeMarinaService } from './panels/lazy-views.js';
-import { freelookPlumbing, freelookHere, freelookTickets, openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetWalkers, freelookSeen, freelookPeek, freelookSetFoes, freelookCombatBeat, freelookEngage, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookPiece, freelookInteriors, freelookBoard, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
+import { freelookNear, freelookPlumbing, freelookHere, freelookTickets, openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetWalkers, freelookSeen, freelookPeek, freelookSetFoes, freelookCombatBeat, freelookTape, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookVatPending, freelookPiece, freelookInteriors, freelookBoard, freelookSlotSpin, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
 import { noteFirework, noteAAState, noteAAFire, noteVenueLit, noteVenueRoof, noteVenuePlay, notePadLift } from './panels/world-feed.js';
 import { airHorn, loadTv } from './panels/lazy-views.js';
 import { openTruckDepot, closeTruckDepot, closeBayService, isTruckDepotActive } from './panels/lazy-views.js';
@@ -282,6 +283,26 @@ function playWelcomeVoice(handle, player) {
 // whatever per-event gain the server already set. (Poker SFX have their own
 // softening in poker-sfx.js.)
 const GAME_SFX_GAIN = 0.6;
+// The fight's recordings (client/shared/combat-sfx.js), loaded with the first fight: the module, then its samples.
+let _combatSfx = null, _combatSfxAsked = false;
+function loadCombatSfx() {
+  if (_combatSfxAsked) return;
+  _combatSfxAsked = true;
+  import('../../shared/combat-sfx.js').then((m) => {
+    _combatSfx = m;
+    window.AudioEngine?.preloadSamples?.(m.combatSampleIds())?.catch?.(() => {});
+    // your own voice, the one you'll hear most (biological_sex, as appearance.js reads it)
+    preloadVoice(state.player?.biological_sex === 'female' ? 'woman' : 'man');
+  }).catch(() => { _combatSfxAsked = false; });
+}
+// A voice's recordings (man, woman, mutant...) are fetched the first time that voice is heard in a fight, all its
+// moods together, so its next grunt and its last cry play: about 30 to 130 KB each, and a fight only meets a few.
+const _voiceAsked = new Set();
+function preloadVoice(kind) {
+  if (!_combatSfx || !kind || _voiceAsked.has(kind)) return;
+  _voiceAsked.add(kind);
+  window.AudioEngine?.preloadSamples?.(_combatSfx.voiceSampleIds(kind))?.catch?.(() => {});
+}
 
 // The public-address chime: a falling major third (E5 to C5) on struck metal,
 // band-limited like the horn it comes out of.
@@ -468,7 +489,8 @@ function bootVeil() {
 const worldAsked = new Set();   // { zone, car } of the last room_view (room_view, freelook-view.js freelookTakeRoom)
 let pokerPending = null, pokerOpening = false;
 // how long after logging in the room's people start compiling, clear of the login's own loading
-const FIGURE_WARM_MS = 15000;
+// (at once on a PC with threads to spare, where it compiles beside the city's and not instead of it)
+const FIGURE_WARM_MS = (globalThis.navigator?.hardwareConcurrency || 2) >= 8 ? 500 : 15000;
 // The Room Stage (panels/room-stage.js) is no longer loaded in the game (2026-12-08): rooms are walked in GLASS or
 // read as text. Only the Room Lab on the Modelshop opens it.
 // ⚠ THE VEIL AT THE PRESS. 'room' (typed, or the d-pad's Room button) showed nothing until the server's room_view had
@@ -665,6 +687,8 @@ const handlers = {
     if (!wasReconnect && state.player.displayRung !== 'textgames' && state.player.displayRung !== 'log') {
       // ROOM's own module is no longer warmed here (gl-core.md phase 6): rooms are walked in GLASS, and the Stage loads
       // only if one falls through to it (room_view), so a login doesn't make a spare room context nobody uses
+      // (the desktop login screen has usually started it already, login-city.js pageLoads, and warmFigure is shared;
+      // this is the start for a phone, a skipped login screen or no WebGL there)
       setTimeout(() => { import('./panels/gl/figure-hd.js').then((m) => m.warmFigure()).catch(() => {}); }, FIGURE_WARM_MS);
       bootVeil();
     }
@@ -812,7 +836,7 @@ const handlers = {
       const el = appendHtml(msg.message, msg.killed ? 'loot' : 'combat');
       _footCombat?.then((m) => m.footCombatMsg(msg, state.player)).catch(() => {});
       // your swing, for your body on foot: not a stance change, a dodge or a flee wait (those carry noRefresh/progressMs)
-      if (!msg.noRefresh && !msg.progressMs && isFreelookActive()) freelookCombatBeat('swing', { crit: !!msg.crit, killed: !!msg.killed, text: msg.message, dmg: 'dmg' in msg ? msg.dmg : undefined });
+      if (!msg.noRefresh && !msg.progressMs && isFreelookActive()) freelookCombatBeat('swing', { crit: !!msg.crit, killed: !!msg.killed, text: msg.message, dmg: 'dmg' in msg ? msg.dmg : undefined, part: msg.part || null, pow: !!msg.power, counter: !!msg.counter });
       if (msg.killed && msg.corpseLink) appendHtml(`${msg.corpseLink}`, 'loot');
       // Timed combat lines (a dodge window, the wait for the next flee attempt)
       // carry their own countdown bar, the same way a butchering emote does.
@@ -831,7 +855,7 @@ const handlers = {
 
   combat_incoming: (msg) => {
     appendHtml(msg.message, 'combat-incoming');
-    if (isFreelookActive()) freelookCombatBeat('hit', { crit: !!msg.crit });
+    if (isFreelookActive()) freelookCombatBeat('hit', { crit: !!msg.crit, dmg: msg.dmg ?? null, heavy: !!msg.heavy, staggered: !!msg.staggered });
     _footCombat?.then((m) => m.footCombatHurt(msg)).catch(() => {});
     if (state.player && msg.player_update) { Object.assign(state.player, msg.player_update); updateVitals(state.player); }
   },
@@ -839,9 +863,20 @@ const handlers = {
   // the street fight's part picker: the odds of each called shot (plugins/injury aimodds, panels/fight-feel.js)
   aim_odds: (msg) => { import('./panels/fight-feel.js').then((m) => m.fightFeelOdds(msg)).catch(() => {}); },
 
-  combat_miss: (msg) => { appendHtml(msg.message, 'system'); if (isFreelookActive()) freelookCombatBeat('dodge'); _footCombat?.then((m) => m.footCombatSlip()).catch(() => {}); },
+  // the fight's tape (combat.js beatTape): who acts next and what they mean to do; a choice of yours comes back as one
+  // (`chose`). In the view it's the panel's tape (foot-combat.js); with no view, a line over the input (fight-tape.js).
+  fight_beat: (msg) => {
+    loadCombatSfx();   // the fight's recorded bodies, fetched as it starts rather than on its first blow
+    const inView = isFreelookActive();
+    import('./fight-tape.js').then((m) => m.fightTape(msg, { inView })).catch(() => {});
+    if (inView) (_footCombat ||= import('./panels/foot-combat.js')).then((m) => m.footCombatBeat(msg, state.player)).catch(() => {});
+    if (inView) freelookTape(msg);   // a room's fight has no street record: the tape says you're in one (freelook-view.js)
+  },
+
+  combat_miss: (msg) => { appendHtml(msg.message, 'system'); if (isFreelookActive()) freelookCombatBeat('dodge', { heavy: !!msg.heavy, opening: !!msg.opening }); _footCombat?.then((m) => m.footCombatSlip()).catch(() => {}); },
 
   player_death: (msg) => {
+    import('./fight-tape.js').then((m) => m.fightTapeHide()).catch(() => {});
     if (isFreelookActive()) freelookCombatBeat('die', { text: msg.message });
     _footCombat?.then((m) => m.footCombatHide()).catch(() => {});
     appendHtml(msg.message, 'death');
@@ -962,6 +997,8 @@ const handlers = {
   // `msg.mode === 'log'` is the bottom rung of Display Mode: same beats, same
   // music, no picture — the server decides, because it owns the rung.
   intro_cinematic: (msg) => { playIntroCinematic(() => sendCmdSilent('introdone'), msg?.skyline, msg?.shore, { mode: msg?.mode }); },
+  // `skipintro` (local servers only): the cold open goes at once, if it's up
+  intro_abort: () => { abortIntroCinematic(); },
   // Whether the player owns a tablet at all. Only the prologue ever says no — its
   // corridor has no device in it, and the clone vat on the far side issues one.
   tablet_access: (msg) => { setTabletAccess(msg?.has !== false); },
@@ -1465,7 +1502,7 @@ const handlers = {
   'weather_event': (msg) => { setWeatherEventFx(msg.eventType, msg.phase); setRainbowSky(msg.eventType, msg.phase); },
   // The page-wide flash is for the text and room views. A 3D view draws the strike itself, where it fell.
   'lightning': () => { if (!isWeatherFxSuppressed()) triggerLightningFlash(); },
-  'lightning_strike': (msg) => { noteStrike(msg); },
+  'lightning_strike': (msg) => { noteStrike(msg); if (!thunderClaimed()) thunderFor(msg); },
 
   output: (msg) => {
     // A GPS auto-walk that hit a numbered exit picker answers it itself (matching
@@ -1562,7 +1599,8 @@ const handlers = {
   arrest_notice: (msg) => { showArrestNotice(msg); },
   apprehend_prompt: (msg) => { openApprehendPrompt(msg); },
   // a WARDEN plate camera's alarm (plugins/patrol): the pole near you locks on and strobes (panels/warden-view.js)
-  warden_alarm: (msg) => { wardenAlarm(msg); },
+  // the street on foot paints in a worker with its own copy of the poles, so it's told too (foot-host.js)
+  warden_alarm: (msg) => { wardenAlarm(msg); import('./panels/glass/foot-host.js').then((m) => m.footWardenAlarm(msg)).catch(() => {}); },
   conceal_search: (msg) => { openConcealSearch(msg); },
 
   // The rattle-can (plugins/graffiti `spray`) — per-letter paint over the shared
@@ -1740,6 +1778,8 @@ const handlers = {
   // how the locks on the room's doorways stand now (panels/room-lock.js)
   // a lock changed: the Stage's room, or the room you're walking in GLASS (freelook-view.js freelookLocks)
   room_locks: (msg) => { if (freelookLocks(msg)) return; },
+  // and the doors of the rooms round it, which you see through its doorways
+  room_near: (msg) => { freelookNear(msg); },
   // a body coming down a tube to a release vat (plugins/roomstage, on a respawn): the Vat Hall plays it
   room_vat: (msg) => { if (freelookVat(msg)) return; },
   // the shutters over a room's glass and the scene on them, changed from its control panel (plugins/envcontrol)
@@ -1788,7 +1828,8 @@ const handlers = {
   // record instead, so a burst of pulls doesn't bury everything else.
   slots_spin: (msg) => {
     const visual = msg.render !== 'log';
-    if (visual) openSlotsPanel(msg);
+    // at a machine in a room walked in GLASS, the machine itself is the show (gl/room-slots.js)
+    if (visual && !freelookSlotSpin(msg)) openSlotsPanel(msg);
     const line = visual ? (msg.logLine || msg.message) : msg.message;
     if (line) appendHtml(line, 'loot');
   },
@@ -2024,7 +2065,8 @@ const handlers = {
   architect_head: (msg) => { import('./panels/architect-head.js').then((m) => m.architectHead(msg)).catch((e) => console.error('[architect-head]', e?.message)); },
   pipe_shutter: (msg) => { import('./panels/architect-head.js').then((m) => m.pipeShutter(msg)).catch((e) => console.error('[architect-head]', e?.message)); },
   tv_words: (msg) => { import('./panels/tv-words.js').then((m) => m.tvWords(msg)).catch((e) => console.error('[tv-words]', e?.message)); },
-  pipe_slide: (msg) => { import('./panels/pipe-slide.js').then((m) => m.playPipeSlide(msg)).catch((e) => console.error('[pipe-slide]', e?.message)); },
+  // the ride holds at its end till your arrival's on screen in the vat hall under it (`until`), then dissolves into it
+  pipe_slide: (msg) => { const until = freelookVatPending(msg); import('./panels/pipe-slide.js').then((m) => m.playPipeSlide(until ? { ...msg, until } : msg)).catch((e) => console.error('[pipe-slide]', e?.message)); },
   carousel_ride: (msg) => { import('./panels/carousel-ride.js').then((m) => m.playCarouselRide(msg)).catch((e) => console.error('[carousel]', e?.message)); },
 
   // ── Flight (cockpit HUD + takeoff/landing minigames) ─────────────────────
@@ -2063,6 +2105,8 @@ const handlers = {
     // the street outside a lobby sent ahead (`prewarm`, plugins/freelook) was built behind the Room Stage; GLASS
     // has the street already, so it's dropped
     if (msg.prewarm) return;
+    // where this device stands, for the next login's preload (login-city.js lastTile)
+    if (Number.isFinite(msg.gx) && Number.isFinite(msg.gy)) { try { localStorage.setItem('architect_last_tile', JSON.stringify({ x: msg.gx, y: msg.gy })); } catch { /* private mode */ } }
     // ⚠ A SEAT KEEPS THE PANE, AND THE REFUSAL IS THE USEFUL ANSWER. All three vehicle views write
     // straight into #area-content and keep a rAF loop, a camera and a pile of listeners against it;
     // mounting over one would leave a cab painting into a canvas that is no longer in the document
@@ -2090,7 +2134,7 @@ const handlers = {
       return;
     }
     closeTruckDepot();
-    const open = () => openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand || null, recentre: !!msg.recentre,
+    const open = () => openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand || null, recentre: !!msg.recentre, roomNext: !!msg.worldin,
       onMove: (dir) => sendCmdSilent(dir),
       roads: msg.roads, regions: msg.regions, contacts: msg.contacts, doors: msg.doors, drains: msg.drains, interiors: msg.interiors,
       onRecenter: (x, y) => sendCmdSilent('freelook ' + x + ' ' + y + ' follow'),
@@ -2130,9 +2174,7 @@ const handlers = {
   freelook_close: (msg) => { _footCombat?.then((m) => m.footCombatHide()).catch(() => {}); if (msg?.indoors && freelookInside()) return; if (msg?.indoors) parkFreelook(); else closeFreelook({ byPlayer: true }); closeUnderLook(); sendCmdSilent('look'); },
   freelook_step: (msg) => { freelookStep(msg); },
   freelook_doors: (msg) => { freelookDoors(msg); },
-  street_foes: (msg) => { if (isFreelookActive()) freelookSetFoes(msg.foes, msg.fighters, msg.now, msg.you); footCombatFoes(msg.foes); },
-  // a fight starting on foot: its opening shot (plugins/streetfoes engageIntro, panels/fight-intro.js)
-  street_engage: (msg) => { if (isFreelookActive()) freelookEngage(msg); },
+  street_foes: (msg) => { if (isFreelookActive()) freelookSetFoes(msg.foes, msg.fighters, msg.now, msg.you, msg.hold ?? null); footCombatFoes(msg.foes); },
   freelook_sky: (msg) => { if (isFreelookActive()) { freelookSetSky(msg.sky); if (msg.actors !== undefined) freelookSetActors(msg.actors); freelookSetHere(msg.here); } },
   freelook_contacts: (msg) => { if (isFreelookActive()) { freelookSetContacts(msg.contacts); freelookSetWalkers(msg.walkers); } },   // what is moving in front of the camera
   map_peers: (msg) => setAerialPeers(msg.peers),   // you and your party to the metre, for the aerial minimap (plugins/aerialmap)
@@ -2491,7 +2533,15 @@ const handlers = {
     // the table has them (MODE_LIMIT in procedural-sfx.js).
     const play = p => {
       const def = window.ProceduralSFX?.buildCookingCue({ ...p, detail });
+      // a blow's recorded body under the synth's crack (combat-sfx.js), once that module is in; until then the synth alone
+      if (def && p.body) { if (_combatSfx) _combatSfx.withCombatBody(def, p); else loadCombatSfx(); }
       if (def) window.AudioEngine?.playSfx(def, (msg.gain ?? 1) * GAME_SFX_GAIN);
+      // whoever was hit grunting or crying out: a cue of its own, so a voice not yet fetched can't hold back the body
+      if (p.voice && _combatSfx) {
+        preloadVoice(String(p.voice).split(':')[0]);
+        const v = _combatSfx.combatVoiceCue(p);
+        if (v) window.AudioEngine?.playSfx(v, (msg.gain ?? 1) * GAME_SFX_GAIN);
+      }
     };
     if (msg.series) { playSeries(msg.series, msg.params || {}, play); return; }
     play(msg.params || {});

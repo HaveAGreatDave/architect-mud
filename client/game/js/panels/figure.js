@@ -28,7 +28,11 @@
 import { neckFlare, headMesh, hairMesh, skullPoint, facePoint, hairlineAt, spline, weightedFace, hdFace, EYE, NECK, NECK_SCULPT, SCULPT_HEADS, HAIRLINE_SCULPT, FACE, ZC, HAIR_STYLES, skulletHair, softFace, tunedFace, FACE_STYLES } from './actor-head.js';
 import { misScales, shapeScales } from '../../../shared/morphex-catalog.js';
 import { formNormals, faceDesigned } from './form-normals.js';
+import { FIGURE_KITS, kitTab } from './figure-kits.js';
 import { footballRing, footballRed } from '../../../shared/football-helmet.js';
+import { LEATHER_HELMET, leatherRim, leatherPoint, leatherOpen, leatherBrowTh } from '../../../shared/leather-helmet.js';
+import { REF_K, REF_TORSO, REF_ARM, REF_LEG } from './figure-body-ref.js';
+import { REF_TORSO as REF_TORSO_W, REF_ARM as REF_ARM_W, REF_LEG as REF_LEG_W } from './figure-body-ref-woman.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -252,7 +256,9 @@ export const FIG_PIECE = { torso: 0, sleeve: 1, boot: 2, belt: 3, strap: 4, pouc
   // its carbon fibre: a twill weave under a clear coat (the attendant's waist)
   carbon: 45,
   // the weapon you're carrying, strapped on (slungMesh): bare metal, the grip's wrap, and blued steel or a scabbard
-  slungMetal: 46, slungGrip: 47, slungDark: 48 };
+  slungMetal: 46, slungGrip: 47, slungDark: 48,
+  // a kit's (figure-kits.js): a sock, a hard shell (a skate's boot and holder, a helmet), and a skate's steel
+  sock: 49, shell: 50, steel: 51 };
 // The gear a person can wear, each optional (figureGear picks it off the outfit's rand).
 export const FIGURE_GEAR = ['belt', 'strap', 'pouch', 'pads', 'gloves'];
 
@@ -735,6 +741,10 @@ export const FIGURE_HATS = {
   bucket: { crown: [[0, 1.72, -0.008], [0.096, 0.062, 0.104], 3], brim: [[0, 1.666, -0.006], [0.13, 0.012, 0.136], 2.4] },
   hardhat: { crown: [[0, 1.722, -0.006], [0.106, 0.072, 0.116], 2.2], brim: [[0, 1.682, 0.004], [0.124, 0.006, 0.142], 2.2] },
   flatcap: { crown: [[0, 1.718, 0.0], [0.1, 0.04, 0.116], 2.4], brim: [[0, 1.69, 0.09], [0.072, 0.006, 0.05], 2.2] },
+  // a Santa hat: a red cone off the head that flops over to the back and one side (`cone`, [x, y, z, r] along it),
+  // a white fur band round the brow and a white bobble on the end, in the hat's under colour (hat_under)
+  // the hair is cut back under the fur band's lower edge all round, so only sideburns (and what hangs below at the back) show
+  santa: { under: true, cut: () => 1.655, santa: { band: [[0, 1.678, -0.006], [0.112, 0.02, 0.122], 2.4], cone: [[0, 1.685, -0.008, 0.106], [0.004, 1.74, -0.02, 0.088], [0.018, 1.79, -0.04, 0.064], [0.058, 1.822, -0.072, 0.042], [0.108, 1.814, -0.096, 0.027], [0.148, 1.776, -0.1, 0.016], [0.164, 1.74, -0.096, 0.008]], bobble: [[0.166, 1.722, -0.094], 0.03] } },
   // a ballplayer's cap or batting helmet, which the ballpark draws itself off the same skull (gl/ballplayer-mesh.js
   // cap, helmet): nothing of its own here, only the hair cut back under its band, so only what hangs below shows.
   // Never rolled (gl/room-people.js HATS)
@@ -745,6 +755,19 @@ export const FIGURE_HATS = {
   // a football helmet: a shell over the whole head down past the ears to the jaw, open over the face, with a
   // face mask of bars in front of it (footballHelmet). Not a hard hat with a brim, David 2026-12-02
   football: { under: true, football: { c: [0, 1.668, -0.012], r: [0.122, 0.14, 0.138] }, cut: () => 1.56 },
+  // a hover bike rider's open-face helmet (motoHelmet): a smooth shell over the crown and down over the ears to the
+  // jaw, open from the brow down at the front, with a dark lip round the opening, ear cups, a chin strap and a red
+  // light on the crown's front. The shell is the hat's colour; the trim is the frames' slot and the light the salvage
+  // slot (room-people.js colours both). Worn only on the bike (Eddie Mount's lane, client/shared/sky-traffic.js).
+  // an old leather football helmet in white patchwork (leatherHelmet): a soft shell close over the skull, down to the
+  // nape behind and over the ears as flaps, open over the face, no cage. The hair is cut back under it
+  leather: { under: true, leather: LEATHER_HELMET, cut: (a) => (Math.abs(a) < 1.2 ? 1.656 : 1.565) },
+  moto: { under: true, moto: { c: [0, 1.672, -0.012], r: [0.13, 0.146, 0.146], th: 0.74, brow: 1.664, face: 0.78 }, cut: (a) => (Math.abs(a) < 1.2 ? 1.66 : 1.57) },
+  // a player's helmet (shellHelmet): a hard shell open from the brow, down over the temples to the ears and lower
+  // behind, ridged and vented, with ear loops and a chin strap. Its visor or cage is the sport's own (figure-kits.js).
+  // Fitted as a pro's is, the shell and its liner about 2.2 cm off the skull (the sculpted skull is 0.079 m to each
+  // side, 0.111 m behind and tops out at 1.755 m): David asked for it smaller and closer, 2026-12-18
+  shell: { under: true, shell: { c: [0, 1.64, -0.005], r: [0.103, 0.137, 0.13], brow: 1.652, ear: 1.588, nape: 1.566 }, cut: (a) => (Math.abs(a) < 1.2 ? 1.655 : 1.58) },
 };
 // The ballpark's cap band round the head (gl/ballplayer-mesh.js capBand: `a` 0 in front, pi behind), in the head's
 // rest space, and the locks cut back under it: a triangle with any corner over the band goes, or that corner comes
@@ -888,6 +911,17 @@ Object.assign(FIGURE_CUTS, {
     sleeve: { cuff: 0.878, ease: 0.009, drape: 0.15, open: 0.003 },
     collar: { y0: 1.444, y1: 1.475, ease: 0.006, flare: 0.006, open: 0.03, slot: 'shirt' },
     shoulder: 0.012, front: 'sportcoat',
+  },
+  // a game sweater worn over pads (a kit's `cut`, figure-kits.js): cut big and boxy to go over the shoulder pads, hanging
+  // straight off the caps and untucked over the top of the pants, the sleeves wide to the glove's cuff, a low ribbed
+  // collar; its `legs` are the padded pants, wide and boxy from above the hip bones to just over the knee, belling at
+  // the hem (`bell`)
+  padded: {
+    top: { hem: 0.83, neck: 1.452, ease: 0.026, hug: 0, drape: 0.42, flare: 0.016 },
+    sleeve: { cuff: 0.95, ease: 0.02, drape: 0.26, open: 0.014 },
+    collar: { y0: 1.444, y1: 1.462, ease: 0.007, flare: 0.002, open: 0.03 },
+    shoulder: 0.012,
+    legs: { waist: 1.09, hem: 0.575, ease: 0.012, hug: 0.35, drape: 0.22, bell: 0.016, bellTop: 0.74, seatDrape: 1, seatFoot: 0.78 },
   },
 });
 export const FIGURE_UNDER_CUTS = ['briefs', 'boyshorts', 'bodysuit', 'baselayer', 'strapwrap', 'boxers', 'bikini', 'longline', 'slip', 'cutout', 'hexsuit', 'stagelace', 'stagehex'];
@@ -1130,11 +1164,21 @@ function limbSection(T, X, side) {
 }
 function partPoint(part, y, phi) {
   const S = part.at(y), c = Math.cos(phi), s = Math.sin(phi);
-  const n = s >= 0 ? S.nf : S.nb, rz = s >= 0 ? S.zf : S.zb;
-  const ex = S.rx * se(c, n), ez = rz * se(s, n);
-  // the section's normal, near enough: the gradient of the ellipse through the point
-  let nx = ex / (S.rx * S.rx), nz = ez / (rz * rz);
-  const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+  let ex, ez, nx, nz;
+  if (S.u) {
+    // a measured section (the fitted body): its unit shape at angle φ, scaled by the section's width, front and back
+    const f = ((((phi % TAU) + TAU) % TAU) / TAU) * REF_K, i = Math.floor(f) % REF_K, j = (i + 1) % REF_K, w = f - Math.floor(f), U = S.u;
+    const ux = U[2 * i] + (U[2 * j] - U[2 * i]) * w, uz = U[2 * i + 1] + (U[2 * j + 1] - U[2 * i + 1]) * w;
+    ex = S.rx * ux; ez = (uz >= 0 ? S.zf : S.zb) * uz;
+    const tx = S.rx * (U[2 * j] - U[2 * i]), tz = (uz >= 0 ? S.zf : S.zb) * (U[2 * j + 1] - U[2 * i + 1]), tl = Math.hypot(tx, tz) || 1;
+    nx = tz / tl; nz = -tx / tl;
+  } else {
+    const n = s >= 0 ? S.nf : S.nb, rz = s >= 0 ? S.zf : S.zb;
+    ex = S.rx * se(c, n); ez = rz * se(s, n);
+    // the section's normal, near enough: the gradient of the ellipse through the point
+    nx = ex / (S.rx * S.rx); nz = ez / (rz * rz);
+    const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+  }
   const px = S.cx + (part.side ? part.side * ex : ex), pz = S.cz + ez;
   const d = part.relief ? part.relief(px, y, c, s) : 0;
   return [px + (part.side ? part.side * nx : nx) * d, y, pz + nz * d];
@@ -1146,6 +1190,84 @@ const PARTS = {
   legL: { name: 'legL', at: limbSection(T_LEG, LEG_X, 1), lo: T_LEG.lo, hi: T_LEG.hi, side: 1, relief: (x, y, c, s) => legRelief(y, c, s) },
   legR: { name: 'legR', at: limbSection(T_LEG, LEG_X, -1), lo: T_LEG.lo, hi: T_LEG.hi, side: -1, relief: (x, y, c, s) => legRelief(y, c, s) },
 };
+
+// ── The fitted body (docs/proposals/hd-figure.md, "The fitted body") ─────────────────────────────────
+// The male torso, arms and legs measured off a reference body mesh by scripts/shapes/body-fit.mjs, on our
+// joints. `FIGURE_TUNE.anatomy` puts the sculpted figure on it (the default); at 0 every figure is the old body.
+// A measured section is its unit shape `u` (REF_K points, x over its half-width and z over its front or back)
+// with the usual rx, zf, zb as its scale, so a build, a weight or a mighty arm still widens it as it did.
+// The fitted body (figure-body-ref.js), on by default since 2026-12-15. A page goes back to the old body with globalThis.__figureAnatomy = 0
+// before figure.js loads (the Figure Lab, a gate), and a dev's own browser with localStorage 'figure.anatomy' = '0'
+// (then reload). A worker reads neither: the key it's posted says which body (figure-ahead.js).
+const anatAsked = () => { if (globalThis.__figureAnatomy != null) return globalThis.__figureAnatomy ? 1 : 0; try { return globalThis.localStorage?.getItem('figure.anatomy') === '0' ? 0 : 1; } catch { return 1; } };
+export const FIGURE_TUNE = { anatomy: anatAsked() };
+const anatomyOn = () => !!FIGURE_TUNE.anatomy;
+function refTable(rows, head) {
+  const asc = rows[0][0] < rows[rows.length - 1][0] ? rows : rows.slice().reverse();
+  const R = asc.map((row) => {
+    const r = row.slice(1 + head), xs = [], zs = [];
+    for (let k = 0; k < REF_K; k++) { const a = (k / REF_K) * TAU; xs.push(r[k] * Math.cos(a)); zs.push(r[k] * Math.sin(a)); }
+    const rx = Math.max(...xs.map(Math.abs)), zf = Math.max(...zs), zb = -Math.min(...zs), u = new Float32Array(2 * REF_K);
+    for (let k = 0; k < REF_K; k++) { u[2 * k] = xs[k] / rx; u[2 * k + 1] = zs[k] / (zs[k] >= 0 ? zf : zb); }
+    return { y: row[0], h: row.slice(1, 1 + head), rx, zf, zb, u };
+  });
+  const lo = R[0].y, hi = R[R.length - 1].y;
+  return { lo, hi, at: (y) => {
+    const yy = Math.max(lo, Math.min(hi, y));
+    let i = 0;
+    while (i < R.length - 2 && R[i + 1].y < yy) i++;
+    const a = R[i], b = R[i + 1], t = (yy - a.y) / (b.y - a.y || 1), m = (p, q) => p + (q - p) * t, u = new Float32Array(2 * REF_K);
+    for (let k = 0; k < u.length; k++) u[k] = m(a.u[k], b.u[k]);
+    return { h: a.h.map((v, k) => m(v, b.h[k])), rx: m(a.rx, b.rx), zf: m(a.zf, b.zf), zb: m(a.zb, b.zb), u };
+  } };
+}
+const REF_T = { torso: refTable(REF_TORSO, 1), arm: refTable(REF_ARM, 2), leg: refTable(REF_LEG, 2) };
+// The woman's, from her own reference (body-fit.mjs --body woman), her breasts taken off: the build's bust puts them
+// back. Her rings run over the man's heights, so every build keeps the same rings (the street's bake pairs a man's
+// body with a woman's vertex for vertex).
+const REF_TW = { torso: refTable(REF_TORSO_W, 1), arm: refTable(REF_ARM_W, 2), leg: refTable(REF_LEG_W, 2) };
+// Each body's own: its table, its armpit on ours (the shoulder's cut is placed off it), and whether the seat is taken
+// in (the man's reference's glutes stood a swayback; hers are a woman's).
+// (`slope`: where the shoulder's plane starts to come in toward the neck. From 1.43, under the lowered trapezius, the
+// torso's top ran 1 cm under the deltoid's round beside it, a dip between the neck's slope and the shoulder, a coat
+// hanger from the front, David 2026-12-14.)
+const FIT_BODY = {
+  man: { T: REF_T, armpit: 1.225, pit: 0.165 + 0.016, seat: true, pecs: 1, slope: 1.44, round: 1 },
+  woman: { T: REF_TW, armpit: 1.285, pit: 0.152, seat: false, pecs: 0, slope: 1.44 },
+};
+// where the fitted torso stops at the shoulder, from the middle: the shoulder joint's plane, a little inside it
+const SHOULDER_PLANE = 0.165;
+// The seat, brought in: the reference's glutes stand 5 to 6 cm further back than a man's and with its chest made the
+// figure stand in a swayback, its weight behind its heels (David, 2026-12-13). The torso's back and the thigh's back
+// under it are taken in together, so the glutes still overhang the thigh.
+const SEAT = (y) => 1 - 0.2 * gx(y - 0.9, 0.07);
+const SEAT_LEG = (y) => 1 - 0.1 * smooth(0.6, 0.8, y);
+// (and the rest of it is a fold under each cheek, deepest on the inside of the thigh's back and gone on its outside:
+// taken in all round, the thigh's back stood in from the seat's whole lower edge, a shelf straight across the back,
+// David 2026-12-14. c > 0 is the thigh's outside.)
+// (The fitted body's kneecap is a cap, not a band: the old one spans most of the knee's front, s > 0.6, and from the
+// front it read as a band round the knee, David 2026-12-14. This takes it off and puts back one about 5 cm across.)
+const KNEECAP = (y, s) => (0.007 * smooth(0.86, 0.99, s) * gx(y - 0.515, 0.026) - 0.008 * smooth(0.6, 0.95, s) * gx(y - 0.515, 0.022));
+const SEAT_FOLD = (y, c, s) => -0.022 * smooth(0.6, 0.8, y) * smooth(0.15, 0.65, -s) * smooth(0.45, -0.35, c);
+// The definition the reference's shape doesn't carry, finer than its mesh: the lines, and the pectorals' mass, which
+// the reference has too little of for the old arm's size (David, 2026-12-13): a plate out to the armpit, fullest low
+// and outside, with a shelf at its fold (1.25 in the middle, rising to the armpit) and thinning up to the collarbone.
+// m is the muscle level, 1 at the middle weight: the lean and the heavy have the reference's chest without the plate.
+// A woman's is 0: her chest is the bust's.
+function anatomyTorsoRelief(x, y, c, s, m = 1) {
+  const ax = Math.abs(x), F = smooth(0.12, 0.6, s), K = smooth(0.12, 0.6, -s);
+  let d = 0;
+  const fold = 1.247 + 0.6 * Math.max(0, ax - 0.09);                                       // rising to the armpit
+  d += F * 0.011 * m * smooth(0.008, 0.03, ax) * gx(ax - 0.085, 0.055) * (1 - smooth(0.1, 0.155, ax)) * smooth(fold - 0.019, fold + 0.019, y) * (1 - smooth(1.3, 1.43, y)) * (1 + 0.4 * gx(y - 1.285, 0.025));
+  d -= F * 0.0025 * gx(x, 0.01) * gx(y - 1.3, 0.06);                                     // the sternum
+  d -= F * 0.004 * gx(x, 0.014) * gx(y - 1.472, 0.01);                                   // the notch
+  d -= F * 0.0018 * gx(x, 0.007) * smooth(0.98, 1.03, y) * (1 - smooth(1.2, 1.24, y));   // the line down the abdominals
+  for (const yi of [1.172, 1.118, 1.066]) d -= F * 0.0012 * gx(y - yi, 0.006) * (1 - smooth(0.05, 0.07, ax));
+  d -= F * 0.007 * gx(x, 0.0065) * gx(y - 1.045, 0.008);                                 // the navel
+  d -= K * 0.004 * gx(x, 0.011) * smooth(0.93, 0.98, y) * (1 - smooth(1.42, 1.46, y));   // the spine
+  return d;
+}
+
 
 // The sculpted figure's weight: one scale from 0 to 1 across three bodies, each its own set of
 // stations rather than a stretched copy of one. 0 is the ectomorph: narrow shoulders and hips, a flat
@@ -1210,13 +1332,92 @@ export function somaOf(w) {
 }
 const mixT = (S, part) => { const a = SOMA_T[S.A][part], b = SOMA_T[S.B][part]; return { lo: a.lo, hi: a.hi, at: (y) => { const p = a.at(y), q = b.at(y); return p.map((v, i) => v + (q[i] - v) * S.t); } }; };
 // A weight's parts, before the sculpted figure's own proportions go on.
-function somaParts(w) {
+function somaParts(w, fem = false) { return anatomyOn() ? refSomaParts(w, fem) : somaPartsOld(w); }
+function somaPartsOld(w) {
   const S = somaOf(w), T = mixT(S, 'torso'), A = mixT(S, 'arm'), L = mixT(S, 'leg'), K = S.muscle;
   const limb = (P, t, X, rel) => ({ ...P, at: limbSection(t, X, P.side), relief: (x, y, c, s) => rel(y, c, s) * K });
   return { S, parts: {
     torso: { ...PARTS.torso, at: (y) => { const [hw, zf, zb, cz] = T.at(y); return { cx: 0, cz, rx: hw, zf, zb, nf: S.round, nb: S.round - 0.1 }; } },
     armL: limb(PARTS.armL, A, ARM_X, armRelief), armR: limb(PARTS.armR, A, ARM_X, armRelief),
     legL: limb(PARTS.legL, L, LEG_X, legRelief), legR: limb(PARTS.legR, L, LEG_X, legRelief),
+  } };
+}
+// One section part way to another, as measured sections: an old one's superellipse turned into the same unit shape
+function sectionU(S) {
+  if (S.u) return S.u;
+  const u = new Float32Array(2 * REF_K);
+  for (let k = 0; k < REF_K; k++) { const a = (k / REF_K) * TAU, c = Math.cos(a), sn = Math.sin(a), n = sn >= 0 ? S.nf : S.nb; u[2 * k] = se(c, n); u[2 * k + 1] = se(sn, n); }
+  return u;
+}
+function lerpSection(A, B, t) {
+  const ua = sectionU(A), ub = sectionU(B), u = new Float32Array(ua.length), l = (a, b) => a + (b - a) * t;
+  for (let i = 0; i < u.length; i++) u[i] = l(ua[i], ub[i]);
+  return { cx: l(A.cx, B.cx), cz: l(A.cz, B.cz), rx: l(A.rx, B.rx), zf: l(A.zf, B.zf), zb: l(A.zb, B.zb), u };
+}
+// The fitted body at a weight. The reference is the mesomorph; a thinner or heavier body is the fitted one
+// scaled, height by height, by what the old tables made of that body against their own mesomorph, so the
+// shape is the reference's and the weight's proportions are what they were.
+function refSomaParts(w, fem = false) {
+  const S = somaOf(w), T = mixT(S, 'torso'), A = mixT(S, 'arm'), L = mixT(S, 'leg'), MT = SOMA_T.meso, B = FIT_BODY[fem ? 'woman' : 'man'], RT = B.T, AP = B.armpit;
+  const ratio = (mix, meso, y) => { const yy = Math.max(meso.lo, Math.min(meso.hi, y)), p = mix.at(yy), q = meso.at(yy); return p.map((v, i) => [v, q[i]]); };
+  const torso = { ...PARTS.torso, lo: REF_T.torso.lo, hi: REF_T.torso.hi, relief: (x, y, c, s) => anatomyTorsoRelief(x, y, c, s, B.pecs),
+    at: (y) => { const R = RT.torso.at(y), [[hw, mhw], [zf, mzf], [zb, mzb], [cz, mcz]] = ratio(T, MT.torso, y);
+      // (its last few centimetres go in under the thighs, which come out of it whole: level with them, its bottom
+      // edge showed as a hem round the hips and under the seat. Below 0.875 the thigh is the outside, by 2.5 cm at the
+      // edge.)
+      const dive = 1 - 0.15 * smooth(0.89, REF_T.torso.lo, y);
+      const F = { cx: 0, cz: R.h[0] + (cz - mcz), rx: R.rx * hw / mhw * dive, zf: R.zf * zf / mzf * dive, zb: R.zb * zb / mzb * (1 - (1 - dive) / 3) * (B.seat ? SEAT(y) : 1), u: R.u };
+      // Above the armpit the torso stops at the shoulder joint's plane, its edge rounded (a soft minimum), and over
+      // the top it follows the trapezius down from the neck to the deltoid. The deltoid is the old arm's dome, which
+      // caps it. (Level slices of the reference's deltoid, as the torso's own round, read as a plate over the arm,
+      // David 2026-12-13; the old arm's dome is the better shoulder.)
+      // (Below the armpit, from 1.1 m, the same limit stands a little wider and sharper, and scales with the build: the
+      // reference's slices there still carry slivers of the arm where it meets the lats, which stood out under the
+      // armpit as spikes. Over the shoulder it doesn't scale, since the arm's joint doesn't move with the build.)
+      // (The side and the trapezius's slope meet in a round, not a corner, which stood up as a tab over the deltoid
+      // with the arm raised.)
+      // (It starts from the body's own width under the armpit, `pit`: a woman's side is narrower than the shoulder's
+      // plane, and a plane that started wider let her side step out 2 cm in one centimetre at the armpit.)
+      const cut = smooth(AP - 0.125, AP - 0.075, y), hi = smooth(AP - 0.045, AP + 0.065, y);
+      if (cut > 0) {
+        const kw = 1 + (Math.min(1.15, hw / mhw) - 1) * (1 - hi), P1 = B.pit + (SHOULDER_PLANE - B.pit) * hi, P2 = SHOULDER_PLANE - (y - (B.slope ?? 1.43)) * 1.9, plane = -0.012 * Math.log(Math.exp(-P1 / 0.012) + Math.exp(-P2 / 0.012)) * kw, sk = 0.006 + 0.004 * hi, uu = new Float32Array(F.u), rc = (B.round ?? 0) * smooth(AP + 0.02, AP + 0.07, y);
+        // (and its front corner is rounded against the plane from the armpit up: the reference's front runs straight
+        // out to the plane there, and under the armpit it's round, so the chest's side stepped out 8 mm in 6 at the
+        // fold, a ledge under each armpit, David 2026-12-14)
+        for (let k = 0; k < uu.length; k += 2) { const x = Math.abs(F.rx * uu[k]); if (x < 0.05) continue; const uz = Math.min(1, Math.max(0, uu[k + 1])), pl = plane - rc * 0.012 * smooth(0.25, 0.85, uz), xs = -sk * Math.log(Math.exp(-x / sk) + Math.exp(-pl / sk)); uu[k] *= 1 + ((Math.min(x, xs) / x) - 1) * cut; }
+        F.u = uu;
+      }
+      // the top comes in to our neck, which is built over it: the reference's own neck is a column a size up
+      // (It closes to just inside the neck by 1.49 m, under the neck's flare, as the old torso does. Reaching the
+      // neck's size only at its top ring, 1.51, it stood 2 cm outside the neck from 1.46 up, a collar round it with
+      // an inked shelf on top, David 2026-12-14.)
+      const h = smooth(1.435, 1.48, y);
+      if (h <= 0) return F;
+      const N = neckAt(y, NECK_SCULPT * S.neck * 0.84), u = new Float32Array(F.u.length);
+      for (let k = 0; k < u.length; k += 2) { const a = (k / 2 / REF_K) * TAU; u[k] = F.u[k] + (Math.cos(a) - F.u[k]) * h; u[k + 1] = F.u[k + 1] + (Math.sin(a) - F.u[k + 1]) * h; }
+      return { cx: 0, cz: F.cz + (N.cz - F.cz) * h, rx: F.rx + (Math.min(F.rx, N.rx) - F.rx) * h, zf: F.zf + (Math.min(F.zf, N.rz) - F.zf) * h, zb: F.zb + (Math.min(F.zb, N.rz) - F.zb) * h, u }; } };
+  // The arm and the leg are the reference's only where they meet the torso: the shoulder down to mid-upper-arm, the
+  // hip down to mid-thigh. Below that they're the old arm and leg, sections and relief, which carry the muscles,
+  // the elbow, the knee, the calf, the wrist and the ankle that the reference mesh smooths into tubes (David,
+  // 2026-12-13: the fitted arms were "way too tubular", the ankles and wrists stood off the hand and foot). `fitW`
+  // is how much of the fitted section a height takes, read again by partsFor for the relief.
+  const O = somaPartsOld(w).parts;
+  const limb = (P, mix, meso, ref, X) => (y) => { const R = ref.at(y), [[rx, mrx], [zf, mzf], [zb, mzb], [cx, mcx], [cz, mcz]] = ratio(mix, meso, y);
+    return { cx: P.side * (X + R.h[0] + (cx - mcx)), cz: R.h[1] + (cz - mcz), rx: R.rx * rx / mrx, zf: R.zf * zf / mzf, zb: R.zb * zb / mzb, u: R.u }; };
+  const joined = (P, OP, fit, fitW) => ({ ...OP, lo: OP.lo, hi: P.hi, fitW,
+    at: (y) => { const f = fitW(y); if (f <= 0) return OP.at(y); const F = fit(y); return f >= 1 ? { ...F, fit: 1 } : { ...lerpSection(OP.at(Math.min(y, OP.hi)), F, f), fit: f }; } });
+  // (the arm is the old one all the way up: its dome is the deltoid, which caps the torso's shoulder)
+  const LEG_FIT = (y) => smooth(0.46, 0.84, y);
+  const arm = (P, OP) => OP;
+  // (A narrow side under the armpit meets the shoulder's plane above it in a step, since the reference's armpit is
+  // where its arm joins: so over the armpit the sides ease from the one under it to the one above, over 10 cm; the front and back
+  // are left alone, or the bust's chest flattened to a shelf.)
+  if (B.pit < 0.17) { const raw = torso.at, y0 = AP - 0.015, y1 = AP + 0.085; torso.at = (y) => { const F = raw(y); if (y <= y0 || y >= y1) return F; const A = raw(y0), ua = sectionU(A), uf = sectionU(F), u = new Float32Array(uf), t = smooth(y0, y1, y); for (let k = 0; k < u.length; k += 2) u[k] = (A.rx * ua[k] * (1 - t) + F.rx * uf[k] * t) / F.rx; return { ...F, u }; }; }
+  const leg = (P, OP) => joined({ hi: REF_T.leg.hi }, OP, limb(P, L, MT.leg, RT.leg, LEG_X), LEG_FIT);
+  return { S, parts: {
+    torso,
+    armL: arm(PARTS.armL, O.armL), armR: arm(PARTS.armR, O.armR),
+    legL: leg(PARTS.legL, O.legL), legR: leg(PARTS.legR, O.legR),
   } };
 }
 // The bones an ectomorph shows and the folds an endomorph carries, as relief on the torso.
@@ -1353,6 +1554,9 @@ function torsoW(x, y) {
   // (0.34 from 1.33: an arm swung forward, as one hangs from a body bent over, left the torso's shoulder behind and the
   // arm's round stood off it as a lobe, David 2026-12-02. More of the outer shoulder goes with the arm, from lower down.)
   w = mixW(w, L ? B.uarmL : B.uarmR, 0.55 * smooth(0.12, 0.195, ax) * smooth(1.27, 1.40, y));
+  // (the fitted body's torso carries the deltoid's round on out past the joint, over the arm's own top: that's the
+  // arm's, all but a little, or a lifted arm leaves the round behind it as a shell)
+  if (anatomyOn()) w = mixW(w, L ? B.uarmL : B.uarmR, 0.85 * smooth(0.185, 0.235, ax) * smooth(1.25, 1.33, y));
   w = mixW(w, L ? B.thighL : B.thighR, 0.5 * smooth(0.95, 0.83, y) * Math.min(1, ax / 0.04));
   return w;
 }
@@ -1606,6 +1810,173 @@ function clothMesh(rings, spec, level, wf, slot) {
   }
   stitchRings(part, R);
   return part;
+}
+
+// ── Kits (figure-kits.js) ─────────────────────────────────────────────────────────────────────────
+// A kit's pad as a cloth spec: a layer standing off what's under it by its tables, `side` 1 for the left limb and -1
+// for the right (0 on the torso, where `out` is either way). The cloth over it hulls it; drawn only if it `show`s.
+function kitPadSpec(pad, part, P, side) {
+  const torso = pad.on === 'torso';
+  return {
+    name: pad.name + (side > 0 ? 'L' : side < 0 ? 'R' : ''), kind: torso ? 'torso' : pad.on, aux: FIG_PIECE.pad,
+    y0: P && !torso ? Math.min(pad.y0, P.hi - 0.003) : pad.y0, y1: pad.y1,
+    wraps: () => [part],
+    centre: torso ? (y) => [0, torsoSection(Math.max(T_TORSO.lo, Math.min(T_TORSO.hi, y))).cz] : (y) => { const S = P.at(y); return [S.cx, S.cz]; },
+    ease: (y) => kitTab(pad.base, y), hug: 0.6, drape: 99,
+    easeDir: (y, d) => {
+      const o = torso ? Math.abs(d[0]) : Math.max(0, side * d[0]), i = torso ? 0 : Math.max(0, -side * d[0]);
+      return Math.max(0, d[1]) * kitTab(pad.front, y) + Math.max(0, -d[1]) * kitTab(pad.back, y) + o * kitTab(pad.out, y) + i * kitTab(pad.inn, y);
+    },
+  };
+}
+// The centre and half-extents (x, z) of a part's outermost layer at `y`, or null.
+function layerBox(layers, q, y) {
+  const r = ringOf(layers, q, y);
+  if (!r) return null;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of r) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+  return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2, z0, z1 };
+}
+// A skate (a kit's `skate`), rigid on the foot, over whatever the leg wears (it reads the leg's outermost layer, so
+// build it after the socks): the boot from heel to toe cap, its shaft up round the ankle to a padded collar, the felt
+// tongue standing up out of it, the tendon guard flaring back behind the heel, the laces up the front, the holder's
+// two pillars and its arched rail, and the steel in it, rockered toward both ends, its edge at `ice`. In the shoes'
+// slot (the boot), the salvage slot (the holder), the frames' (the steel and the eyelets) and the horn slot (the
+// tongue, the guard and the laces).
+const SKATE_BOOT = [
+  // z, half-width, sole, top: the heel cup, the ankle pocket, the instep and the toe cap
+  [-0.08, 0.022, 0.034, 0.082], [-0.072, 0.034, 0.018, 0.118], [-0.052, 0.043, 0.012, 0.142], [-0.02, 0.047, 0.012, 0.15],
+  [0.02, 0.048, 0.012, 0.132], [0.06, 0.049, 0.012, 0.102], [0.1, 0.05, 0.012, 0.08], [0.14, 0.048, 0.013, 0.066],
+  [0.17, 0.043, 0.015, 0.056], [0.19, 0.035, 0.019, 0.048], [0.204, 0.02, 0.025, 0.042],
+];
+// z, centre height, half-width, half-height: the holder's rail, deep at its two pillars and arched between them
+const SKATE_HOLDER = [
+  [-0.09, -0.047, 0.004, 0.003], [-0.082, -0.044, 0.007, 0.008], [-0.062, -0.034, 0.0085, 0.018], [-0.036, -0.03, 0.0085, 0.021],
+  [-0.012, -0.038, 0.0065, 0.012], [0.03, -0.042, 0.006, 0.008], [0.072, -0.038, 0.0065, 0.012], [0.112, -0.03, 0.0085, 0.02],
+  [0.15, -0.032, 0.0085, 0.017], [0.186, -0.04, 0.007, 0.01], [0.202, -0.045, 0.004, 0.004],
+];
+function skateParts(s, Lv, layers, KS) {
+  const L = s > 0 ? 'L' : 'R', hd = Lv.name === 'hd', close = !!Lv.skin, x = s * 0.095, foot = B['foot' + L], shin = B['shin' + L];
+  const rigid = [[foot, 1]], upW = (y) => { const t = 0.85 * smooth(0.1, 0.26, y); return t > 0 ? [[foot, 1 - t], [shin, t]] : rigid; };
+  const nu = hd ? 20 : close ? 12 : 8, lerpT = (T, z, i) => { for (let k = 1; k < T.length; k++) if (z <= T[k][0]) { const a = T[k - 1], b = T[k], t = (z - a[0]) / (b[0] - a[0]); return a[i] + (b[i] - a[i]) * t; } return T[T.length - 1][i]; };
+  const boot = newPart('skate' + L, FIG_SLOT.shoes), hold = newPart('holder' + L, FIG_SLOT.salvage), steel = newPart('steel' + L, FIG_SLOT.specs), felt = newPart('tongue' + L, FIG_SLOT.horn);
+  // the boot, heel to toe
+  loftInto(boot, SKATE_BOOT.map(([z, w, yb, yt]) => [[x, (yb + yt) / 2, z], [w, (yt - yb) / 2], 3]), [1, 0, 0], [0, 0, 1], nu, rigid, FIG_PIECE.shell);
+  // the shaft, round the leg as it is at each height and a little clear of it, flaring to the padded collar
+  const box = (y) => layerBox(layers, 'leg' + L, y) || { cx: x, cz: -0.012, rx: 0.04, rz: 0.05, z0: -0.062, z1: 0.038 };
+  const top = KS.collar, sh = [], ys0 = [0.09, 0.13, 0.17, 0.21, top - 0.012, top, top + 0.008];
+  for (const y of ys0) {
+    const b = box(Math.min(y, top)), clear = 0.009 + 0.006 * smooth(top - 0.04, top, y) - (y > top ? 0.008 : 0);
+    sh.push([[b.cx, y, b.cz - 0.004], [Math.max(b.rx + clear, 0.038), Math.max(b.rz + clear + 0.004, 0.05)], 2.4]);
+  }
+  const shaft = newPart('shaft' + L, FIG_SLOT.shoes);
+  loftIntoW(shaft, sh, [1, 0, 0], [0, 1, 0], nu, upW, FIG_PIECE.shell);
+  // the tongue: from the instep up over the front of the shin, standing proud of the collar and turned forward
+  const front = (y) => { const b = box(Math.min(y, top + 0.04)); return [b.cx, b.z1]; };
+  const tg = [[0.1, 0.0], [0.16, 0.0], [0.22, 0.0], [top, 0.002], [top + 0.035, 0.006], [top + 0.052, 0.018]].map(([y, dz]) => { const [cx, zf] = front(y); return [[cx, y, zf + 0.012 + dz], [0.031 - 0.004 * smooth(top, top + 0.05, y), 0.0065], 4]; });
+  loftIntoW(felt, tg, [1, 0, 0], [0, 1, 0], hd ? 12 : 8, upW, FIG_PIECE.cuff);
+  // the tendon guard, up the back from the heel and flaring away from the leg at its top
+  const back = (y) => box(Math.min(y, top)).z0;
+  const tdn = [0.16, 0.2, top, top + 0.04, top + 0.07].map((y) => [[x, y, back(y) - 0.008 - 0.032 * smooth(top - 0.02, top + 0.07, y)], [0.022 - 0.006 * smooth(0.2, top + 0.07, y), 0.005], 4]);
+  loftIntoW(felt, tdn, [1, 0, 0], [0, 1, 0], hd ? 10 : 6, upW, FIG_PIECE.cuff);
+  // the holder's rail and web, and its two pillars up into the sole
+  loftInto(hold, SKATE_HOLDER.map(([z, yc, w, h]) => [[x, yc, z], [w, h], 2.6]), [1, 0, 0], [0, 0, 1], hd ? 10 : 6, rigid, FIG_PIECE.shell);
+  for (const [z, top0] of [[-0.046, 0.013], [0.128, 0.014]]) loftInto(hold, [[[x, top0, z], [0.034, 0.03], 2.4], [[x, -0.004, z + 0.002], [0.016, 0.024], 2.4], [[x, -0.03, z + 0.003], [0.008, 0.022], 2.4]], [1, 0, 0], [0, -1, 0], hd ? 12 : 8, rigid, FIG_PIECE.shell);
+  // the steel: its top inside the rail, its edge on the ice under the ball of the foot, rockered up toward both ends
+  const ice = KS.ice, rock = (z) => ice + 0.013 * Math.pow(Math.min(1, Math.abs(z - 0.055) / 0.15), 3.2) + (z > 0.17 ? 0.04 * (z - 0.17) : 0);
+  const zs = []; for (let i = 0; i <= (hd ? 16 : 8); i++) zs.push(-0.092 + (0.29 * i) / (hd ? 16 : 8));
+  loftInto(steel, zs.map((z) => { const b = rock(z), t = -0.047; return [[x, (t + b) / 2, z], [0.0018, Math.max(0.001, (t - b) / 2)], 7]; }), [1, 0, 0], [0, 0, 1], hd ? 8 : 6, rigid, FIG_PIECE.steel);
+  const out = [boot, shaft, hold, steel, felt];
+  // close up: the eyelets and the laces criss-crossed between them, down the instep and up the front of the shaft
+  if (close) {
+    const lace = newPart('laces' + L, FIG_SLOT.horn), eye = newPart('eyelets' + L, FIG_SLOT.specs), rows = [];
+    for (const z of [0.115, 0.085, 0.055, 0.025]) rows.push([z, lerpT(SKATE_BOOT, z, 3) + 0.001, 0.022 - 0.06 * (z - 0.025)]);
+    for (const y of [0.145, 0.17, 0.195, 0.22]) { const [, zf] = front(y); rows.push([zf + 0.004, y, 0.026]); }
+    const pts = rows.map(([z, y, w]) => [[x - w, y, z], [x + w, y, z]]);
+    for (let i = 0; i < pts.length; i++) {
+      for (const p of pts[i]) blobInto(eye, p, [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.0032, 0.0032, 0.0032], hd ? 6 : 4, hd ? 4 : 3, 2, upW(p[1]), FIG_PIECE.steel);
+      if (i + 1 < pts.length) for (const [a, b] of [[0, 1], [1, 0]]) {
+        const p = pts[i][a], q = pts[i + 1][b], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 0.0035, (p[2] + q[2]) / 2 + 0.0035];
+        tubeAlong(lace, [p, m, q], [0.0021, 0.0024, 0.0021], hd ? 5 : 4, upW(m[1]), [0, 0, 1], 1, FIG_PIECE.cuff);
+      }
+    }
+    out.push(lace, eye);
+  }
+  for (const M of out) orient(M);
+  return out;
+}
+// loftInto with a weight for each section by its height (wf(y)), for gear that runs up a bending joint.
+function loftIntoW(M, sections, ax, d, nu, wf, aux) {
+  const n0 = M.P.length / 3;
+  loftInto(M, sections, ax, d, nu, [[0, 1]], aux);
+  for (let v = n0; v < M.P.length / 3; v++) M.Wt[v] = wf(M.P[v * 3 + 1]);
+}
+// A glove's gauntlet and back (a kit's `glove`): the cuff, open at the top, from over the wrist a good way up the
+// forearm, wider than the arm so the sleeve goes into it, rolled at its rim; and a padded plate over the back of the
+// hand. The hand itself is built bigger (handScaleOf) and painted the glove's leather (gl/figure-hd.js gloves).
+function gloveParts(s, Lv, KG, hk) {
+  const L = s > 0 ? 'L' : 'R', hd = Lv.name === 'hd', cols = hd ? 18 : 10, hand = B['hand' + L], farm = B['farm' + L];
+  const wf = (y) => { const t = smooth(0.85, 0.96, y); return t > 0 ? [[hand, 1 - t], [farm, t]] : [[hand, 1]]; };
+  const [y0, y1] = KG.cuff, cx = s * ARM_X, cz = -0.004;
+  const cuff = newPart('cuff' + L, FIG_SLOT.pad), rim = newPart('cuffRim' + L, FIG_SLOT.gear);
+  // radii across (x) and front to back (z) up the cuff, then the lip turned in at the top
+  const RS = [[y0, 0.036, 0.042], [y0 + 0.03, 0.045, 0.049], [y0 + 0.08, 0.05, 0.054], [y1 - 0.02, 0.054, 0.058], [y1, 0.056, 0.06], [y1 - 0.004, 0.05, 0.054], [y1 - 0.02, 0.045, 0.05]];
+  const R = RS.map(([y, rx, rz]) => { const ring = []; for (let k = 0; k < cols; k++) { const a = (k / cols) * TAU; ring.push(addV(cuff, [cx + Math.cos(a) * rx * hk / 1.24, y, cz + Math.sin(a) * rz * hk / 1.24], wf(y), FIG_PIECE.pad)); } return ring; });
+  stitchRings(cuff, R);
+  // the roll round the rim
+  const path = []; for (let k = 0; k <= cols; k++) { const a = (k / cols) * TAU; path.push([cx + Math.cos(a) * 0.0555 * hk / 1.24, y1 - 0.001, cz + Math.sin(a) * 0.0595 * hk / 1.24]); }
+  tubeAlong(rim, path, path.map(() => 0.0055), hd ? 8 : 5, wf(y1), [0, 1, 0], 1, FIG_PIECE.cuff);
+  const out = [cuff, rim];
+  // the back of the hand: a padded plate in two rolls, the knuckle roll below the back roll
+  if (KG.back && Lv.skin) {
+    const bk = newPart('gloveBack' + L, FIG_SLOT.pad), k = hk / 1.24, W = [[hand, 1]];
+    blobInto(bk, [s * (ARM_X + 0.017 * k), 0.84 - 0.045 * k, -0.004], [s, 0, 0], [0, 1, 0], [0, 0, 1], [0.012 * k, 0.036 * k, 0.04 * k], hd ? 14 : 8, hd ? 8 : 5, 3, W, FIG_PIECE.pad);
+    blobInto(bk, [s * (ARM_X + 0.016 * k), 0.84 - 0.102 * k, -0.004], [s, 0, 0], [0, 1, 0], [0, 0, 1], [0.012 * k, 0.016 * k, 0.043 * k], hd ? 14 : 8, hd ? 6 : 4, 3, W, FIG_PIECE.pad);
+    out.push(bk);
+  }
+  for (const M of out) orient(M);
+  return out;
+}
+// A player's helmet (FIGURE_HATS shell): a shell over the skull open from the brow at the front, down over the
+// temples to the ears and lower behind, with the ridges of its two halves standing up off the crown, dark vents
+// between them, a thick rim, the ear loops and the chin strap. The visor or cage is the arena's (gl/arena-mesh.js).
+// The shell in the hat's slot, the vents, loops and strap in the cloak's (room-people.js colours both). Rigid on the head.
+function shellHelmet(H, Lv) {
+  const hd = Lv.name === 'hd', nu = hd ? 56 : 28, nv = hd ? 16 : 9, wt = [[B.head, 1]], [cx, cy, cz] = H.c, [rx, ry, rz] = H.r;
+  const S = newPart('hat', FIG_SLOT.hat), D = newPart('hatTrim', FIG_SLOT.cloak);
+  const rimY = (ph) => { const a = Math.abs(ph); return H.brow - (H.brow - H.ear) * smooth(0.5, 1.2, a) - (H.ear - H.nape) * smooth(1.9, 2.9, a); };
+  // the halves' ridges: one down the middle and one each side over the crown, fading toward the rim
+  const ridge = (ph, th) => { let r = 0; for (const p0 of [0, 0.62, -0.62, 2.4, -2.4]) r += Math.exp(-(((ph - p0) / 0.11) ** 2)); return 0.0045 * r * smooth(1.25, 0.35, th); };
+  const at = (th, ph, k = 1) => { const g = k + ridge(ph, th) / ry; return [cx + Math.sin(th) * Math.sin(ph) * rx * g, cy + Math.cos(th) * ry * g, cz + Math.sin(th) * Math.cos(ph) * rz * g]; };
+  const thRim = (ph) => Math.acos(Math.max(-1, Math.min(1, (rimY(ph) - cy) / ry)));
+  const top = addV(S, at(0, 0), wt, FIG_PIECE.hat), R = [];
+  for (let j = 1; j <= nv; j++) { const ring = []; for (let k = 0; k < nu; k++) { const ph = (k / nu) * TAU - Math.PI, th = (j / nv) * thRim(ph); ring.push(addV(S, at(th, ph), wt, FIG_PIECE.hat)); } R.push(ring); }
+  // the rim: rolled under by its thickness and back up inside the shell
+  const lip = [[1.0, -0.004], [0.93, -0.002], [0.9, 0.02]];
+  for (const [k, dy] of lip) { const ring = []; for (let i = 0; i < nu; i++) { const ph = (i / nu) * TAU - Math.PI, p = at(thRim(ph), ph, k); ring.push(addV(S, [cx + (p[0] - cx), p[1] + dy, cz + (p[2] - cz)], wt, FIG_PIECE.hat)); } R.push(ring); }
+  capFan(S, R[0], top, true);
+  stitchRings(S, R);
+  // the vents: dark slots let into the shell between the ridges, front to back
+  const vent = (ph, th0, th1, w) => {
+    const th = (th0 + th1) / 2, c = at(th, ph, 1.0), u = norm3([c[0] - cx, c[1] - cy, c[2] - cz]);
+    const a2 = at(th1, ph), a1 = at(th0, ph), along = norm3([a2[0] - a1[0], a2[1] - a1[1], a2[2] - a1[2]]), acr = norm3(cross(u, along));
+    blobInto(D, c, acr, along, u, [w, Math.hypot(a2[0] - a1[0], a2[1] - a1[1], a2[2] - a1[2]) / 2, 0.0022], hd ? 10 : 6, hd ? 4 : 3, 4, wt, FIG_PIECE.hat);
+  };
+  for (const sd of [1, -1]) { vent(sd * 0.31, 0.32, 0.72, 0.008); vent(sd * 0.95, 0.55, 0.9, 0.007); vent(sd * 2.75, 0.5, 0.85, 0.007); }
+  if (Lv.skin) {
+    // the shell's half-width at the ear
+    const rxE = rx * Math.sqrt(Math.max(0, 1 - ((H.ear - cy) / ry) ** 2));
+    for (const sd of [1, -1]) {
+      // the ear loop, round the ear at the shell's edge
+      const lp = []; for (let i = 0; i <= (hd ? 14 : 8); i++) { const a = Math.PI * 0.15 + (Math.PI * 1.7 * i) / (hd ? 14 : 8); lp.push([sd * (rxE + 0.004), H.ear - 0.004 - Math.sin(a) * 0.027, cz + 0.004 + Math.cos(a) * 0.024]); }
+      tubeAlong(D, lp, lp.map(() => 0.0045), hd ? 6 : 4, wt, [sd, 0, 0], 1, FIG_PIECE.hat);
+      // the chin strap, from the front of the loop down under the jaw to the clip
+      const st = [[sd * (rxE - 0.002), H.ear - 0.012, cz + 0.026], [sd * 0.088, 1.512, 0.04], [sd * 0.058, 1.468, 0.058], [sd * 0.016, 1.452, 0.066]];
+      tubeAlong(D, st, st.map(() => 0.004), hd ? 6 : 4, wt, [0, 0, 1], 0.45, FIG_PIECE.hat);
+    }
+  }
+  orient(S); orient(D);
+  return [S, D];
 }
 
 // The body's own lofts.
@@ -2167,9 +2538,9 @@ export function thumbJointsOf(k = 1) {
 // the hand's scale (buildFigure's hk) for a key, so room-people.js can find the prop on it
 // 0.99 at an average build, about 19 cm from the wrist to the middle fingertip with the longer palm (HAND_PALM;
 // 1.1 of the old hand read as mitts: it was wider as well as longer); a figure with a bust takes 0.9 of that
-export function handScaleOf({ build = 'average', weight = null, body = null, bust = null } = {}, side = 1) {
+export function handScaleOf({ build = 'average', weight = null, body = null, bust = null, kit = '' } = {}, side = 1) {
   const BK = buildOf(build), SW = weight !== null && weight !== undefined ? somaOf(weight) : null;
-  return 0.99 * (bust > 0 ? 0.9 : 1) * Math.sqrt(BK.arm) * (SW ? SW.hand : 1) * (body?.mighty === (side > 0 ? 'L' : 'R') ? 1.12 : 1);
+  return 0.99 * (bust > 0 ? 0.9 : 1) * Math.sqrt(BK.arm) * (SW ? SW.hand : 1) * (body?.mighty === (side > 0 ? 'L' : 'R') ? 1.12 : 1) * (FIGURE_KITS[kit]?.glove?.k || 1);
 }
 export const propUpright = (name) => !!UPRIGHT[name];
 function propMesh(name, side, level, k) {
@@ -3171,9 +3542,10 @@ function bustGeo(d, g = 1) {
   return { k, sag, m, cx, cy, w, wo: w * (1.15 - 0.1 * m), wi: w * (0.88 + 0.32 * m), up: (0.066 + 0.042 * k + 0.03 * sag) * sc, lo: (0.05 + 0.028 * k + 0.05 * sag) * sc };
 }
 // Where the nipple sits: forward of the bust's centre, so a little below it and to the outer side, lower as it hangs.
-export function bustApex(bust, weight = null) {
-  // no bust: on the pectoral, at its fullest (torsoRelief's lobe, 1.302), a little outside its middle
-  if (!(bust > 0.05)) return [0.094, 1.3];
+export function bustApex(bust, weight = null, anat = FIGURE_TUNE.anatomy) {
+  // no bust: on the pectoral, at its fullest (torsoRelief's lobe, 1.302), a little outside its middle; on the fitted
+  // body, over the pectoral's lower half, its fullest 1.29 and its fold 1.25 (figure-body-ref.js)
+  if (!(bust > 0.05)) return anat ? [0.097, 1.283] : [0.094, 1.3];
   const g = weight === null ? 1 : somaOf(weight).bust, B = bustGeo(bustOf(bust), g);
   return [B.cx + 0.3 * B.wo, B.cy - (0.22 + 0.25 * B.sag) * B.lo];
 }
@@ -3220,15 +3592,35 @@ const cleftLine = (ax, y) => 0.006 * gx(ax, 0.006) * smooth(0.806, 0.822, y) * s
 // a narrow cleft, on the torso's front and under the crotch, on the packed front columns. Static: nothing drives it.
 const vulvaForm = (x, y, lk = 1) => { const ax = Math.abs(x), Y = smooth(0.806, 0.814, y) * smooth(0.846, 0.83, y); return Y * (0.0045 * lk * gx(ax - 0.008 * lk, 0.006 * lk) - 0.005 * gx(ax, 0.0022)); };
 // `def` is muscle definition, 0 to 1 (null is 1): it scales the torso's and the arms' muscle relief, so the arms' bulge too.
+// `mass` is how much muscle, 0 to 1 (null, or 0.5, is the weight's own): the upper arm, forearm and deltoid, the
+// thighs and calves, and on the fitted body the pectorals and the trapezius, grow or shrink with it. `def` is tone,
+// `mass` the amount.
 // The legs keep theirs: their size is the build's and the weight's, not how defined the muscle is.
-function partsFor(body, sculpt = false, build = 'average', weight = null, bust = null, butt = null, groin = '', domed = sculpt, def = null, shape = '', labiaK = 1) {
+// A build's parts, each keeping the last height it was asked for. A ring asks for its section once a point, all at the one
+// height, and a fitted section is several lerps deep, so the same one was worked out 64 times over. `at` is a pure function
+// of the height; nothing may write to the section it gives back. The memory is the build's own, as GIRDLE changes by build.
+function heldAt(at) {
+  let y0 = NaN, S = null;
+  return (y) => { if (y !== y0) { S = at(y); y0 = y; } return S; };
+}
+function heldParts(...a) {
+  const out = {};
+  for (const [k, P] of Object.entries(partsFor(...a))) out[k] = { ...P, at: heldAt(P.at) };
+  return out;
+}
+function partsFor(body, sculpt = false, build = 'average', weight = null, bust = null, butt = null, groin = '', domed = sculpt, def = null, shape = '', labiaK = 1, mass = null) {
   let out = PARTS;
   if (sculpt) {
-    const Bd0 = shapedBuild(buildOf(build), shape), Bd = bust === null ? Bd0 : { ...Bd0, bust: bustOf(bust) }, seatK = butt === null ? (Bd0.hips > 1 ? buttOf(0.5) : 0) : buttOf(butt), W = weight === null ? null : somaParts(weight), S = W?.S, PS = W?.parts || PARTS;
+    const Bd0 = shapedBuild(buildOf(build), shape), Bd = bust === null ? Bd0 : { ...Bd0, bust: bustOf(bust) }, FEM = buildOf(build).bust > 0, seatK = (butt === null ? (Bd0.hips > 1 ? buttOf(0.5) : 0) : buttOf(butt)) - (anatomyOn() && FEM ? buttOf(0.5) : 0), W = weight === null ? null : somaParts(weight, FEM), S = W?.S, PS = W?.parts || (anatomyOn() ? refSomaParts(0.5, FEM).parts : PARTS), ANAT = anatomyOn();
+    // (the fitted woman's table is a woman already: her build's proportions go on as they stand against the woman
+    // build's, and her seat, which the reference has, as it stands against the woman's own)
+    // (the fitted woman's groin: the line, rising from the groin to the hip, where her thighs go in under her torso)
+    const FEM_GROIN = ANAT ? (x, y) => y - ((FEM ? 0.83 : 0.815) + 0.55 * Math.max(0, Math.abs(x) - 0.03)) : null;
+    const BF = ANAT && FEM ? SCULPT_BUILDS.woman : null, rel = (k, v) => (BF ? v / (BF[k] ?? 1) : v), relT = (v) => (BF ? v - (BF.thigh || 0) : v);
     const waistK = 1 + (Bd.waist - 1) * (S ? S.waist : 1), bustK = S ? S.bust : 1;
     // the seat goes with the thighs: big thighs carry a big seat, slim ones a small one, so it runs into the leg
     const thighK = Math.max(0.45, Math.min(1.6, (Bd.leg || 1) * (1 + 6 * ((W?.S.thigh || 0) + (Bd.thigh || 0)))) ** 2);
-    const widthK = spline([[0.8, Bd.hips], [0.93, Bd.hips], [1.12, waistK], [1.33, Bd.chest], [1.46, 1 + (Bd.chest - 1) * 0.5]]);
+    const widthK = BF ? spline([[0.8, rel('hips', Bd.hips)], [0.93, rel('hips', Bd.hips)], [1.12, waistK / (BF.waist ?? 1)], [1.33, rel('chest', Bd.chest)], [1.46, 1 + (rel('chest', Bd.chest) - 1) * 0.5]]) : spline([[0.8, Bd.hips], [0.93, Bd.hips], [1.12, waistK], [1.33, Bd.chest], [1.46, 1 + (Bd.chest - 1) * 0.5]]);
     // the sculpted figure's proportions, on the same joints: the upper arm slimmed, but not the deltoid
     // over it, which comes back to full size above the armpit so it caps the torso's shoulder corner
     // and is the shoulder's outline, instead of a knob hung under a square shoulder
@@ -3237,11 +3629,29 @@ function partsFor(body, sculpt = false, build = 'average', weight = null, bust =
     // pointing up on a raised arm. Now the upper arm keeps nearly its size (`upper` on a build thickens it without
     // the hands), the deltoid is a little narrower with half the relief, and the two run into each other over about
     // 12 cm, as the muscle does down to where it ties in.)
-    const DEF = def === null ? 1 : Math.max(0, Math.min(1, def));
+    const DEF = def === null ? 1 : Math.max(0, Math.min(1, def)), MK = mass === null ? 0 : (Math.max(0, Math.min(1, mass)) - 0.5) * 2;
     const ARM_SHAPE = { slim: 0.03, fill: 0.1, delt: 0.045, relief: 0.3, zf: 0.06, zb: 0.03 };
-    const arm = (P) => ({ ...P, relief: (x, y, c, s) => DEF * P.relief(x, y, c, s) * (1 - ARM_SHAPE.relief * gx(y - 1.37, 0.05) * smooth(-0.5, 0.2, c)), at: (y) => { const S = P.at(y), up = smooth(1.16, 1.34, y) * (1 - 0.85 * smooth(1.3, 1.385, y)), ku = (1 + (Bd.upper || 0) * smooth(1.12, 1.18, y) * smooth(1.35, 1.3, y)) * (1 + (Bd.fore || 0) * gx(y - 1.03, 0.07)), k = (1 - ARM_SHAPE.slim * up) * (1 + ARM_SHAPE.fill * gx(y - 1.3, 0.055)) * (1 - 0.14 * (1 - (Bd.delt ?? 1)) * gx(y - 1.36, 0.06)) * (1 - ARM_SHAPE.delt * gx(y - 1.372, 0.03)) * ku, kz = (1 - 0.03 * up + 0.015 * gx(y - 1.385, 0.03)) * ku, dk = gx(y - 1.375, 0.05) * (W ? Math.min(1, 0.35 + 0.4 * W.S.muscle) : 1) * (Bd.delt ?? 1); return { ...S, cz: S.cz + 0.006 * dk, rx: S.rx * k * Bd.arm, zf: S.zf * (kz + ARM_SHAPE.zf * dk) * Bd.arm, zb: S.zb * (kz + ARM_SHAPE.zb * dk) * Bd.arm, cx: S.cx - P.side * ((0.012 - (Bd.sh || 0) - (W?.S.sh || 0)) * smooth(1.2, 1.38, y) ) }; } });
+    // the fitted body's arm is the reference's: only a build's own proportions go on it
+    const armOld = (P) => ({ ...P, relief: (x, y, c, s) => DEF * P.relief(x, y, c, s) * (1 - ARM_SHAPE.relief * gx(y - 1.37, 0.05) * smooth(-0.5, 0.2, c)), at: (y) => { const S = P.at(y), up = smooth(1.16, 1.34, y) * (1 - 0.85 * smooth(1.3, 1.385, y)), ku = (1 + (Bd.upper || 0) * smooth(1.12, 1.18, y) * smooth(1.35, 1.3, y)) * (1 + (Bd.fore || 0) * gx(y - 1.03, 0.07)), k = (1 - ARM_SHAPE.slim * up) * (1 + ARM_SHAPE.fill * gx(y - 1.3, 0.055)) * (1 - 0.14 * (1 - (Bd.delt ?? 1)) * gx(y - 1.36, 0.06)) * (1 - ARM_SHAPE.delt * gx(y - 1.372, 0.03)) * ku, kz = (1 - 0.03 * up + 0.015 * gx(y - 1.385, 0.03)) * ku, dk = gx(y - 1.375, 0.05) * (W ? Math.min(1, 0.35 + 0.4 * W.S.muscle) : 1) * (Bd.delt ?? 1); return { ...S, cz: S.cz + 0.006 * dk, rx: S.rx * k * Bd.arm, zf: S.zf * (kz + ARM_SHAPE.zf * dk) * Bd.arm, zb: S.zb * (kz + ARM_SHAPE.zb * dk) * Bd.arm, cx: S.cx - P.side * ((0.012 - (Bd.sh || 0) - (W?.S.sh || 0)) * smooth(1.2, 1.38, y) ) }; } });
+    // (the fitted body's arm is the old one, deltoid and all: only its torso and thighs are the reference's)
+    // (A fitted woman's upper arm is slimmed to her reference's: the old woman's stood 20% wider and 35% deeper
+    // front to back than it, a bodybuilder's beside her, David 2026-12-14. The forearm and the deltoid's round
+    // already matched, so the band runs from above the elbow to under the deltoid, and the biceps and triceps
+    // relief eases with it.)
+    // (scaled by the muscle level, since a lean woman's arm is thin already)
+    const slimK = W ? Math.min(1, W.S.muscle / SOMA.meso.muscle) : 1, slimBand = (y) => slimK * smooth(1.1, 1.18, y) * smooth(1.37, 1.31, y);
+    // (The man's the same: his biceps stood 20% wider and 15% deeper than his reference's, a cartoon's arm, David
+    // 2026-12-14.)
+    const SL = FEM ? [0.07, 0.15, 0.4] : [0.12, 0.13, 0.35];
+    const armBase = ANAT ? (P) => { const A = armOld(P); return { ...A, relief: (x, y, c, s) => A.relief(x, y, c, s) * (1 - SL[2] * slimBand(y)), at: (y) => { const S = A.at(y), b = slimBand(y); return b <= 0 ? S : { ...S, rx: S.rx * (1 - SL[0] * b), zf: S.zf * (1 - SL[1] * b), zb: S.zb * (1 - SL[1] * b) }; } }; } : armOld;
+    // (`mass`: the upper arm, the forearm and the deltoid grow or shrink with it, and the biceps' and triceps' relief)
+    // (Muscle grows the arm by less than it takes away: at 1 the upper arm and the biceps' relief were a cartoon's,
+    // David 2026-12-14, since the old arm at the middle amount is already a strong man's.)
+    const AU = MK > 0 ? 0.07 : 0.26, AD = MK > 0 ? 0.05 : 0.16, AF = MK > 0 ? 0.05 : 0.12, AR = MK > 0 ? 0.25 : 0.7;
+    const arm = MK === 0 ? armBase : (P) => { const A = armBase(P); return { ...A, relief: (x, y, c, s) => A.relief(x, y, c, s) * Math.max(0.2, 1 + AR * MK * smooth(0.95, 1.1, y)), at: (y) => { const S = A.at(y), k = 1 + MK * (AU * smooth(1.1, 1.18, y) * smooth(1.37, 1.31, y) + AF * gx(y - 1.0, 0.08) + AD * gx(y - 1.375, 0.035)); return { ...S, rx: S.rx * k, zf: S.zf * k, zb: S.zb * k }; } }; };
     // the deltoid's round: above the armpit the arm closes as a dome, leaning in over the shoulder joint,
     // so it caps the torso's corner instead of standing beside it on a flat ring
+    // (the fitted body's shoulder is the torso's over the top: the arm's round closes under it)
     const DELT = 1.366, DTOP = PARTS.armL.hi + 0.028;
     const dome = (P) => ({ ...P, hi: DELT + (DTOP - DELT) * 0.97, cap: DTOP, at: (y) => {
       if (y <= DELT) return P.at(y);
@@ -3253,8 +3663,45 @@ function partsFor(body, sculpt = false, build = 'average', weight = null, bust =
     // (the seat runs on down the back of each leg: the torso's last ring is at 0.858, and with the seat stopping there
     // its round met the thigh in a corner, David 2026-12-02. The cleft is the torso's own, so the leg's inner side,
     // past the cleft, isn't pushed out.)
-    const legSeat = seatK > 0 ? (x, y, s) => smooth(0.12, 0.6, -s) * seatK * thighK * bustK * seatDome(Math.abs(x), y, bustK) * smooth(0.01, 0.04, Math.abs(x)) * smooth(0.93, 0.86, y) : null; /* x1.45: the leg's own back sits in from the torso's, so the same push left a cut under the seat (David's red line, 2026-12-02) */ // (the leg runs up inside the torso to 0.975: carrying the seat there too, it came out through the torso as a point)
-    const leg = (P) => ({ ...P, ...(legSeat ? { relief: (x, y, c, s) => P.relief(x, y, c, s) + legSeat(x, y, s) } : {}), at: (y) => { const S = P.at(y), k = 1 + 0.05 * gx(y - 0.37, 0.07) - 0.05 * gx(y - 0.49, 0.03) - 0.04 * gx(y - 0.17, 0.05), q = k * (1 + (Bd.leg - 1) * smooth(0.12, 0.42, y)); return { ...S, rx: S.rx * q, zf: S.zf * q, zb: S.zb * q, cx: S.cx + P.side * ((W?.S.thigh || 0) + (Bd.thigh || 0)) * smooth(0.45, 0.85, y) }; } });
+    const legSeat = seatK !== 0 ? (x, y, s) => smooth(0.12, 0.6, -s) * seatK * thighK * bustK * seatDome(Math.abs(x), y, bustK) * smooth(0.01, 0.04, Math.abs(x)) * smooth(0.93, 0.86, y) : null; /* x1.45: the leg's own back sits in from the torso's, so the same push left a cut under the seat (David's red line, 2026-12-02) */ // (the leg runs up inside the torso to 0.975: carrying the seat there too, it came out through the torso as a point)
+    // (the fitted body's knee is a little fuller, and its pinch shallower and longer: under the fitted thigh the old
+    // knee's flare into it was steep, and with the pinch it read as a band round the knee, a doll's joint, 2026-12-14)
+    const legOld = (P) => ({ ...P, ...(legSeat ? { relief: (x, y, c, s) => P.relief(x, y, c, s) + legSeat(x, y, s) } : {}), at: (y) => { const S = P.at(y), k = 1 + 0.05 * gx(y - 0.37, 0.07) - (ANAT ? 0.02 : 0.05) * gx(y - 0.49, ANAT ? 0.05 : 0.03) + (ANAT ? 0.09 * gx(y - 0.53, 0.06) : 0) - 0.04 * gx(y - 0.17, 0.05), q = k * (1 + (Bd.leg - 1) * smooth(0.12, 0.42, y)); return { ...S, rx: S.rx * q, zf: S.zf * q, zb: S.zb * q, cx: S.cx + P.side * ((W?.S.thigh || 0) + (Bd.thigh || 0)) * smooth(0.45, 0.85, y) }; } });
+    // (the fitted thigh is the reference's at the middle weight, so a weight's thigh offset counts from the middle
+    // weight's own: counted from nothing, as the old leg's is, the thighs were 3 cm in from the hips at 0.86)
+    const MESO_THIGH = somaOf(0.5).thigh || 0;
+    // (the fitted body's leg is the old one below mid-thigh: the knee, the calf and the ankle onto the foot are the
+    // old leg's; the thigh is the reference's, with half the old leg's relief on it for its muscles)
+    // (and the thigh's top is set under the hip, whatever the build and weight do to each: the outside of the thigh
+    // half a centimetre outside the torso's side at 0.86, eased in from mid-thigh, so a wide hip doesn't stand out over
+    // a thigh as a skirt's hem, nor a lean one's thigh stand off its narrow hip)
+    const HIP_Y = 0.86, CAP_Y = 0.8, KNEE_Y = 0.5, torsoSide = (y) => PS.torso.at(y).rx * widthK(y);
+    const leg = (P) => { const OL = legOld(P); let shift = null, hipOut = 0, kneeOut = 0; const fitted = (y) => {
+      const S = P.at(y), f = S.fit || 0;
+      if (f <= 0) return OL.at(y);
+      // (and goes in under the torso above 0.88, where the two were the same surface to the millimetre and fought)
+      // (its back goes in under the seat from the fold up, so the glutes overhang the thigh rather than the thigh's top
+      // standing out of them as a shelf)
+      const q = (1 + (rel('leg', Bd.leg) - 1) * smooth(0.12, 0.42, y)) * (1 - 0.03 * smooth(0.875, 0.925, y)), F = { ...S, rx: S.rx * q, zf: S.zf * q, zb: S.zb * q * (1 - 0.12 * smooth(0.79, 0.85, y)) * (FEM ? 1 : SEAT_LEG(y)), cx: S.cx + P.side * ((W?.S.thigh ?? MESO_THIGH) - MESO_THIGH + relT(Bd.thigh || 0)) * smooth(0.45, 0.85, y) };
+      return f >= 1 ? F : lerpSection(OL.at(y), F, f); };
+      // (a woman's thigh fronts and torso front crossed at one height all the way across, a hem: her thigh's front
+      // goes in under the torso above a line rising from the groin to the hip, so they meet in the groin's V)
+      // (A shallow crossing showed as a jagged line, so the torso's front is also taken in under the line, where the
+      // thighs hide it: the two stand a centimetre apart either side of it and cross steeply, on it. FEM_GROIN.)
+      const tuck = FEM_GROIN ? (x, y, s) => smooth(-0.35, 0.25, s) * 0.02 * smooth(-0.004, 0.012, FEM_GROIN(x, y)) * (1 - smooth(0.95, 1.0, y)) : null;
+      const at = (y) => {
+        if (shift === null) { const H = fitted(HIP_Y), K = OL.at(KNEE_Y); shift = torsoSide(HIP_Y) + 0.005 - (Math.abs(H.cx) + H.rx); kneeOut = Math.abs(K.cx) + K.rx; }
+        const S = fitted(y), e = shift * smooth(0.55, HIP_Y, y), T = e === 0 ? S : { ...S, cx: S.cx + P.side * 0.7 * e, rx: S.rx + 0.3 * e };
+        // (the outside of the thigh runs down from the hip to the knee in one line, bowed out a little for the
+        // vastus: the reference's thigh is a size up on ours and the old knee a size down, so between them the
+        // thigh stood out past the hip as a balloon, David 2026-12-14. Only its outside comes in; the inside stays.)
+        // (It starts under the torso's hem, from the thigh's own width there: drawn from the hip's, it took the thigh's
+        // top in under the hem, which stood out over it as a ledge.)
+        if (y >= CAP_Y || y <= KNEE_Y) return T;
+        if (hipOut === 0) { hipOut = -1; const A = at(CAP_Y); hipOut = Math.abs(A.cx) + A.rx; }
+        const t = (CAP_Y - y) / (CAP_Y - KNEE_Y), cap = hipOut - (hipOut - kneeOut) * t ** 1.7 + 0.006 * Math.sin(Math.PI * t), d = Math.abs(T.cx) + T.rx - cap;
+        return d <= 0 ? T : { ...T, cx: T.cx - P.side * d / 2, rx: T.rx - d / 2 }; };
+      return !ANAT ? OL : { ...P, relief: (x, y, c, s) => (1 - 0.5 * (P.fitW ? P.fitW(y) : 1)) * OL.relief(x, y, c, s) - (tuck ? tuck(x, y, s) : 0) + (FEM ? 0 : SEAT_FOLD(y, c, s)) + KNEECAP(y, s), at }; };
     // (2026-11-21: the torso's own shoulder ended at 15 cm and fell away steeply, leaving the deltoid's round to be
     // the shoulder. Arms down that held; an arm raised took the round with it and left a notch between the neck's
     // slope and the deltoid. So the top rings are wider: the slope from the neck runs out to the joint under the
@@ -3263,11 +3710,22 @@ function partsFor(body, sculpt = false, build = 'average', weight = null, bust =
     // her arm, front and back, so the arm's round sat on the slope as a lobe with a dip beside it. `yokeW` widens her
     // top rings on its own (her `yoke` still shapes the round), and `shFill` fills the torso's outer corners at the
     // shoulder, more behind than in front, out to where the arm's surface is.)
+    // The trapezius: the reference's stood 2 to 3 cm higher between the neck and the shoulder than the old body's, a
+    // bodybuilder's, on men and women alike (David 2026-12-14). So over the top the fitted torso's rows are drawn from
+    // a little higher up, which lowers the slope, by 2 cm at the middle amount of muscle; a lot of muscle (`mass` 1)
+    // has the reference's, and little has it 3 cm down. The top ring, where the neck meets it, doesn't move, and the
+    // drop eases out over the top 5 cm (held at the top ring instead, the torso stood round the neck as a collar).
+    // (The seat rounds under into the fold over its last 5 cm, to the thigh's back: its bottom ring stood 2 cm behind
+    // the thigh, the glutes ending in a flat underside, a shelf from the side and a line across the back, David
+    // 2026-12-14. The quarter circle is the round of the cheek's underside.)
+    const UNDER = FEM ? 0.24 : 0.16, underSeat = (y) => { const t = (y - PS.torso.lo) / 0.055; return UNDER === 0 || t >= 1 ? 1 : 1 - UNDER * (1 - Math.sqrt(Math.max(0, 1 - (1 - Math.max(0, t)) ** 2))); };
+    const TRAP = 0.02 - (MK > 0 ? 0.02 : 0.012) * MK, trapY = (y) => (y <= 1.4 ? y : Math.min(PS.torso.hi, y + TRAP * smooth(1.4, 1.47, y) * (1 - smooth(PS.torso.hi - 0.05, PS.torso.hi, y))));
     const torso = { ...PS.torso,
       // only the chest is held in under the arms: an endomorph's belly goes out past them
-      at: (y) => { const S = PS.torso.at(y), k = widthK(y), d = Math.sqrt(k), rx = S.rx * (1 - 0.055 * gx(y - 1.4, 0.05)) * (1 - 0.02 * smooth(1.385, 1.435, y)) * (1 + (Bd.yokeW ?? Bd.yoke ?? 1) * (0.32 * smooth(1.4, 1.432, y) + 0.3 * smooth(1.45, 1.462, y))) * (1 - 0.09 * gx(y - 1.375, 0.04)) * k; return { ...S, rx: y > 1.3 || !W ? Math.min(rx, 0.205) : rx, zf: S.zf * d, zb: S.zb * d, nf: S.nf - 0.3 * gx(y - 1.39, 0.04), nb: S.nb - 0.25 * gx(y - 1.39, 0.04) }; },
-      relief: (x, y, c, s) => { const F = smooth(0.12, 0.6, s), K = smooth(0.12, 0.6, -s), ax = Math.abs(x); return (torsoRelief(x, y, c, s) * DEF + (1 - DEF) * seatRelief(x, y, s)) * (S ? S.muscle : 1) + (S ? somaRelief(S, x, y, c, s) : 0) + (Bd.shFill ?? 0) * gx(y - 1.385, 0.045) * smooth(0.55, 0.9, Math.abs(c)) * (0.55 + 0.45 * smooth(0, 0.5, -s)) + F * ((Bd.belly || 0) * gx(x, 0.13) * gx(y - 1.09, 0.1) + (Bd.bust || 0) * Math.max(1, bustK) * bustDome(ax, y, Bd.bust || 0, bustK)) + K * seatK * thighK * bustK * seatDome(ax, y, bustK) + (groin === 'm' && !domed ? F * groinForm(x, y) : 0) + (groin === 'f' ? (F + K * smooth(0.836, 0.818, y)) * vulvaForm(x, y, labiaK) : 0) - K * cleftLine(ax, y); } };
-    out = { ...PARTS, torso, armL: domed ? dome(arm(PS.armL)) : arm(PS.armL), armR: domed ? dome(arm(PS.armR)) : arm(PS.armR), legL: leg(PS.legL), legR: leg(PS.legR) };
+      at: ANAT ? (y) => { const S = PS.torso.at(trapY(y)), k = widthK(y), d = Math.sqrt(k); return { ...S, rx: S.rx * k, zf: S.zf * d, zb: S.zb * d * underSeat(y) }; } : (y) => { const S = PS.torso.at(y), k = widthK(y), d = Math.sqrt(k), rx = S.rx * (1 - 0.055 * gx(y - 1.4, 0.05)) * (1 - 0.02 * smooth(1.385, 1.435, y)) * (1 + (Bd.yokeW ?? Bd.yoke ?? 1) * (0.32 * smooth(1.4, 1.432, y) + 0.3 * smooth(1.45, 1.462, y))) * (1 - 0.09 * gx(y - 1.375, 0.04)) * k; return { ...S, rx: y > 1.3 || !W ? Math.min(rx, 0.205) : rx, zf: S.zf * d, zb: S.zb * d, nf: S.nf - 0.3 * gx(y - 1.39, 0.04), nb: S.nb - 0.25 * gx(y - 1.39, 0.04) }; },
+      relief: (x, y, c, s) => { const F = smooth(0.12, 0.6, s), K = smooth(0.12, 0.6, -s), ax = Math.abs(x); return (ANAT ? anatomyTorsoRelief(x, y, c, s, FEM ? 0 : (W ? Math.min(1.3, W.S.muscle / SOMA.meso.muscle) : 1) * Math.max(0, 1 + MK)) * (0.4 + 0.6 * DEF) : (torsoRelief(x, y, c, s) * DEF + (1 - DEF) * seatRelief(x, y, s)) * (S ? S.muscle : 1)) + (S ? somaRelief(S, x, y, c, s) : 0) + (ANAT ? 0 : Bd.shFill ?? 0) * gx(y - 1.385, 0.045) * smooth(0.55, 0.9, Math.abs(c)) * (0.55 + 0.45 * smooth(0, 0.5, -s)) + F * ((Bd.belly || 0) * gx(x, 0.13) * gx(y - 1.09, 0.1) + (Bd.bust || 0) * Math.max(1, bustK) * bustDome(ax, y, Bd.bust || 0, bustK)) + K * seatK * thighK * bustK * seatDome(ax, y, bustK) + (groin === 'm' && !domed ? F * groinForm(x, y) : 0) + (groin === 'f' ? (F + K * smooth(0.836, 0.818, y)) * vulvaForm(x, y, labiaK) : 0) - K * cleftLine(ax, y) - (FEM_GROIN ? F * 0.012 * smooth(0.004, -0.014, FEM_GROIN(x, y)) * smooth(0.02, 0.05, ax) : 0); } };
+    const legM = MK === 0 ? leg : (P) => { const L = leg(P); return { ...L, at: (y) => { const S = L.at(y), k = 1 + 0.08 * MK * smooth(0.1, 0.3, y) * (1 - smooth(0.72, 0.84, y)); return { ...S, rx: S.rx * k, zf: S.zf * k, zb: S.zb * k }; } }; }; // (`mass`: the thighs and calves, eased out below the hip so the groin and the seat don't move)
+    out = { ...PARTS, torso, armL: domed ? dome(arm(PS.armL)) : arm(PS.armL), armR: domed ? dome(arm(PS.armR)) : arm(PS.armR), legL: legM(PS.legL), legR: legM(PS.legR) };
   }
   if (!body?.mighty) return out;
   const k = 'arm' + body.mighty, P = out[k];
@@ -3953,6 +4411,118 @@ function footballHelmet(F, Lv) {
   orient(Mk);
   return [S, red, Mk];
 }
+// The leather helmet (FIGURE_HATS leather, client/shared/leather-helmet.js), as on its item card (gl/item-models.js
+// leatherhelmet): wedges of leather from a button on the crown down to the rim, each in the hat's slot or, where the
+// table says `alt`, the salvage slot (room-people.js makes it a second white), so the two whites patch it. A padded
+// roll round the face opening in the second white, a thin piping round the rest of the rim, and in the frames' slot
+// (dark thread) the stitching down every seam, the vent holes on the ear flaps and the chin strap. Rigid on the head bone.
+function leatherHelmet(H, Lv) {
+  const hd = Lv.name === 'hd', per = hd ? 6 : 3, np = H.panels, nu = np * per, nv = hd ? 14 : 8, wt = [[B.head, 1]], TAU = Math.PI * 2;
+  const S = newPart('hat', FIG_SLOT.hat), P = newPart('hatStripe', FIG_SLOT.salvage), parts = [S, P];
+  const phOf = (k) => ((k % nu) / nu) * TAU;
+  const pt = (j, k) => leatherPoint((j / nv) * leatherRim(phOf(k), H), phOf(k), 1, H);
+  // each part's own vertices, made as its quads need them (the crown is one point)
+  const ids = [new Map(), new Map()];
+  const V = (w, j, k) => {
+    k = j === 0 ? 0 : k % nu;
+    const key = j * nu + k; let i = ids[w].get(key);
+    if (i === undefined) { i = addV(parts[w], pt(j, k), wt, FIG_PIECE.hat); ids[w].set(key, i); }
+    return i;
+  };
+  for (let k = 0; k < nu; k++) {
+    const w = H.alt[Math.floor(k / per) % np] ? 1 : 0, M = parts[w], k1 = k + 1;
+    for (let j = 0; j < nv; j++) {
+      const q = [pt(j, k), pt(j, k1), pt(j + 1, k), pt(j + 1, k1)], m = [0, 1, 2].map((c) => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4);
+      if (leatherOpen(m, H)) continue;
+      if (j === 0) { M.I.push(V(w, 0, 0), V(w, 1, k1), V(w, 1, k)); continue; }
+      M.I.push(V(w, j, k), V(w, j, k1), V(w, j + 1, k), V(w, j, k1), V(w, j + 1, k1), V(w, j + 1, k));
+    }
+  }
+  // the crown's button
+  blobInto(S, leatherPoint(0, 0, 1.0, H), [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.013, 0.006, 0.013], hd ? 12 : 6, hd ? 5 : 3, 2, wt, FIG_PIECE.hat);
+  // the padded roll round the face: up each side of the opening from the rim and across the brow
+  const thB = leatherBrowTh(H), F = H.face, seg = hd ? 16 : 8, roll = [];
+  for (let i = 0; i <= 4; i++) { const r = leatherRim(-F, H); roll.push(leatherPoint(r + (thB - r) * (i / 4), -F, 1.03, H)); }
+  for (let i = 1; i < seg; i++) roll.push(leatherPoint(thB, -F + (2 * F * i) / seg, 1.035, H));
+  for (let i = 0; i <= 4; i++) { const r = leatherRim(F, H); roll.push(leatherPoint(thB + (r - thB) * (i / 4), F, 1.03, H)); }
+  tubeAlong(P, roll, roll.map((p, i) => (i > 4 && i < roll.length - 5 ? 0.0085 : 0.006)), hd ? 8 : 5, wt, [0, 1, 0], 1, FIG_PIECE.hat);
+  // the piping round the rest of the rim, behind from one side of the face to the other
+  const pipe = [], ps = hd ? 40 : 20;
+  for (let i = 0; i <= ps; i++) { const ph = F + ((TAU - 2 * F) * i) / ps; pipe.push(leatherPoint(leatherRim(ph, H) * 0.995, ph, 1.01, H)); }
+  tubeAlong(S, pipe, pipe.map(() => 0.004), hd ? 6 : 4, wt, [0, 1, 0], 1, FIG_PIECE.hat);
+  orient(S); orient(P);
+  // the stitching down every seam from the crown to the rim, broken where the face is open
+  const Mk = newPart('mask', FIG_SLOT.specs), sn = hd ? 12 : 6;
+  for (let b = 0; b < np; b++) {
+    const ph = (b / np) * TAU, R = leatherRim(ph, H), run = [];
+    for (let i = 1; i <= sn; i++) {
+      const p = leatherPoint((i / sn) * R * 0.99, ph, 1.012, H);
+      if (leatherOpen(p, H)) break;
+      run.push(p);
+    }
+    if (run.length > 1) tubeAlong(Mk, run, run.map(() => 0.0017), 4, wt, [0, 1, 0], 1, FIG_PIECE.hat);
+  }
+  // the vent holes on each ear flap, three in a triangle
+  for (const sd of [-1, 1]) {
+    const ph = (sd * Math.PI) / 2, R = leatherRim(ph, H);
+    for (const [dt, dp] of [[-0.06, 0], [0.04, -0.1], [0.04, 0.1]]) {
+      blobInto(Mk, leatherPoint(R * 0.86 + dt, ph + sd * dp, 1.012, H), [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.0032, 0.0032, 0.0032], hd ? 6 : 4, hd ? 4 : 3, 2, wt, FIG_PIECE.hat);
+    }
+  }
+  // the chin strap, from the foot of each flap down round the jaw
+  const fx = Math.sin(leatherRim(Math.PI / 2, H)) * H.r[0], fy = H.c[1] + Math.cos(leatherRim(Math.PI / 2, H)) * H.r[1], cz = H.c[2];
+  const strap = [[-fx, fy + 0.004, cz + 0.004], [-0.06, fy - 0.024, cz + 0.044], [-0.03, fy - 0.042, cz + 0.08], [0, fy - 0.046, cz + 0.088],
+    [0.03, fy - 0.042, cz + 0.08], [0.06, fy - 0.024, cz + 0.044], [fx, fy + 0.004, cz + 0.004]];
+  tubeAlong(Mk, strap, strap.map(() => 0.0035), 5, wt, [0, 0, 1], 0.5, FIG_PIECE.strap);
+  orient(Mk);
+  return [S, P, Mk];
+}
+// The bike helmet (FIGURE_HATS moto): an ellipsoid shell from the crown down to `th` x pi, with the face cut out of
+// its front below `brow` and within `face` radians of straight ahead. The trim, in the frames' slot, is a lip round
+// the opening, an ear cup over each ear and a strap under the jaw; the light, in the salvage slot, sits on the crown's
+// front. Rigid on the head bone, as the football helmet is.
+function motoHelmet(F, Lv) {
+  const hd = Lv.name === 'hd', nu = hd ? 40 : 20, nv = hd ? 14 : 8, wt = [[B.head, 1]];
+  const [cx, cy, cz] = F.c, [rx, ry, rz] = F.r, TH = Math.PI * F.th;
+  const at = (th, ph, k = 1) => [cx + Math.sin(th) * Math.sin(ph) * rx * k, cy + Math.cos(th) * ry * k, cz + Math.sin(th) * Math.cos(ph) * rz * k];
+  const open = (p) => p[1] < F.brow && p[2] > cz && Math.abs(Math.atan2(p[0], p[2] - cz)) < F.face;
+  const S = newPart('hat', FIG_SLOT.hat), top = addV(S, at(0, 0), wt, FIG_PIECE.hat), R = [];
+  for (let j = 1; j <= nv; j++) { const th = (j / nv) * TH, row = []; for (let k = 0; k < nu; k++) row.push(addV(S, at(th, (k / nu) * Math.PI * 2), wt, FIG_PIECE.hat)); R.push(row); }
+  const PT = (i) => [S.P[i * 3], S.P[i * 3 + 1], S.P[i * 3 + 2]];
+  for (let k = 0; k < nu; k++) {
+    const k1 = (k + 1) % nu;
+    S.I.push(top, R[0][k1], R[0][k]);
+    for (let j = 0; j < nv - 1; j++) {
+      const q = [R[j][k], R[j][k1], R[j + 1][k], R[j + 1][k1]].map(PT), m = [0, 1, 2].map((c) => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4);
+      if (open(m)) continue;
+      S.I.push(R[j][k], R[j][k1], R[j + 1][k], R[j][k1], R[j + 1][k1], R[j + 1][k]);
+    }
+  }
+  orient(S);
+  // the trim: the lip along the brow and down each side of the opening to the shell's rim, standing a little proud
+  const Mk = newPart('mask', FIG_SLOT.specs), seg = hd ? 16 : 8, lip = 0.0075;
+  const thAt = (y) => Math.acos(Math.max(-1, Math.min(1, (y - cy) / ry)));
+  const rim = TH, thB = thAt(F.brow), lipPts = [];
+  for (let i = 0; i <= 4; i++) lipPts.push(at(rim + (thB - rim) * (i / 4), -F.face, 1.03));
+  for (let i = 1; i < seg; i++) lipPts.push(at(thB, -F.face + (2 * F.face * i) / seg, 1.03));
+  for (let i = 0; i <= 4; i++) lipPts.push(at(thB + (rim - thB) * (i / 4), F.face, 1.03));
+  tubeAlong(Mk, lipPts, lipPts.map(() => lip), hd ? 8 : 5, wt, [0, 1, 0], 1, FIG_PIECE.hat);
+  // the ear cups, flattened domes on the shell's sides over the ears
+  for (const sd of [-1, 1]) {
+    const c = at(Math.PI * 0.6, sd * Math.PI * 0.5, 1.0);
+    blobInto(Mk, [c[0] + sd * 0.006, c[1], c[2] + 0.004], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.016, 0.042, 0.036], hd ? 16 : 8, hd ? 8 : 5, 2.4, wt, FIG_PIECE.hat);
+  }
+  // the chin strap, from under each ear cup down round the jaw
+  const y0 = cy + Math.cos(TH) * ry, strap = [[-0.072, y0 + 0.004, cz + 0.02], [-0.06, y0 - 0.03, cz + 0.05], [-0.03, y0 - 0.048, cz + 0.075], [0, y0 - 0.052, cz + 0.08],
+    [0.03, y0 - 0.048, cz + 0.075], [0.06, y0 - 0.03, cz + 0.05], [0.072, y0 + 0.004, cz + 0.02]];
+  tubeAlong(Mk, strap, strap.map(() => 0.004), 5, wt, [0, 0, 1], 0.5, FIG_PIECE.strap);
+  orient(Mk);
+  // the light on the crown's front: a small rounded block standing off the shell
+  const red = newPart('hatStripe', FIG_SLOT.salvage), lc = at(Math.PI * 0.24, 0, 1.02);
+  blobInto(red, lc, [1, 0, 0], [0, Math.cos(Math.PI * 0.24), -Math.sin(Math.PI * 0.24)], [0, Math.sin(Math.PI * 0.24), Math.cos(Math.PI * 0.24)], [0.022, 0.009, 0.011], hd ? 12 : 6, hd ? 6 : 4, 3, wt, FIG_PIECE.hat);
+  orient(red);
+  return [S, Mk, red];
+}
 // A cap's peak (FIGURE_HATS `bill`): rooted round the crown's front at the bill's height, reaching `out` past it at
 // the middle and nothing at the ends, so its outline is a crescent; the sides curved down (`bend`), the whole tipped
 // down a little (`tilt`). Each ring across it is a closed loop, top surface then underside (FIG_PIECE.billUnder,
@@ -4189,31 +4759,67 @@ function teethMesh(Lv, layers) {
 // where `parts` is [{ name, slot, start, count }] over I (triangles as index ranges), and `cards` is
 // the range of I that is hair cards, which the ink skips. Indices are UNSIGNED_SHORT.
 const _cache = new Map();
+// ⚠ LET GO WHEN NOBODY'S ASKED FOR THEM. Every passer-by is a figure of their own, a megabyte or two, and this kept
+// each one ever seen, on every thread that draws people: a walk through a busy district ran the tab out of memory
+// (2026-12-16). Over `keep` of them, the ones unasked for `idleMs` go as a new one comes in, longest unused first.
+// One let go is only built again (figure-ahead.js, off the thread), and whoever wears it is in the crowd meanwhile.
+export const FIGURE_KEEP = { keep: 48, idleMs: 45000 };
+const _usedAt = new Map();
+const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+function kept(key) { const F = _cache.get(key); if (F) _usedAt.set(key, clock()); return F; }
+function keep(key, F) {
+  const now = clock();
+  _cache.set(key, F); _usedAt.set(key, now);
+  if (_cache.size > FIGURE_KEEP.keep) {
+    const old = [..._usedAt].filter(([, t]) => now - t > FIGURE_KEEP.idleMs).sort((a, b) => a[1] - b[1]);
+    for (const [k] of old) { if (_cache.size <= FIGURE_KEEP.keep) break; _cache.delete(k); _usedAt.delete(k); }
+  }
+  return F;
+}
+// How many are kept, for a bench and the gate.
+export const figuresKept = () => _cache.size;
+// All of them, let go: a worker that has sent off what it made of them (actor-outfit-worker.js).
+export function figuresForget() { _cache.clear(); _usedAt.clear(); }
 // The key a built figure is kept under, for a renderer that keeps meshes per figure too.
 // `gear` is which of FIGURE_GEAR they wear; the belt is on unless it says otherwise, and the gloves are
 // paint, so they aren't in the mesh's key.
 // Whether a figure has been built (here, or handed in by figure-ahead.js), without building it.
-export const figureBuilt = (k) => _cache.has(figureKey(k));
+// (asking counts as use, so anybody near enough to be asked after is kept)
+export const figureBuilt = (k) => !!kept(figureKey(k));
 // A figure built in figure-worker.js, kept as if it had been built here; the one already here wins.
-export function figureAdopt(k, F) { const key = figureKey(k); if (!_cache.has(key)) _cache.set(key, F); return _cache.get(key); }
+export function figureAdopt(k, F) { const key = figureKey(k); return kept(key) || keep(key, F); }
 // The worker's own copy, let go once it's been posted to the page, so the worker doesn't keep a second city of people.
-export function figureForget(k) { _cache.delete(figureKey(k)); }
+export function figureForget(k) { const key = figureKey(k); _cache.delete(key); _usedAt.delete(key); }
 const GEAR_LETTER = { belt: 'b', strap: 's', pouch: 'p', pads: 'k' };
 const gearCode = (g) => Object.entries(GEAR_LETTER).map(([k, c]) => ((k === 'belt' ? g?.belt !== false : !!g?.[k]) ? c : '')).join('');
 // `sculpt` is the revised figure (docs/proposals/sculpted-figure.md), on the close-up levels only.
-export const figureKey = ({ cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0 } = {}) => `${cut}|${style}|${level}|${wear ? JSON.stringify(wear) : ''}|${gearCode(gear)}|${bodyCode(body)}${sculpt ? '|s' + head + build + (weight === null ? '' : '|w' + weight) + (beard ? '|b' + beard : '') + (prop ? '|p' + prop : '') + (bust === null ? '' : '|B' + bust) + (butt === null ? '' : '|T' + butt) + (def === null ? '' : '|D' + def) + (groin ? '|g' + groin : '') + (spikes ? '|k' + spikes : '') : ''}${bottoms ? '|o' + bottoms : ''}${hat ? '|h' + hat : ''}${scarf ? '|f' + scarf : ''}${specs ? '|e' : ''}${chain ? '|c' : ''}${fan ? '|n' + fan : ''}${boots ? '|t' + boots : ''}${apron ? '|a' + apron : ''}${faceHd ? '|F' : ''}${sculpt && tune ? '|u' + tune : ''}${sculpt && mis ? '|x' + mis : ''}${sculpt && shape ? '|y' + shape : ''}${slung ? '|W' + slung : ''}${tear ? '|r' + tear : ''}`;
+export const figureKey = ({ cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0, anat = null, kit = '' } = {}) => `${cut}|${style}|${level}|${wear ? JSON.stringify(wear) : ''}|${gearCode(gear)}|${bodyCode(body)}${sculpt ? '|s' + head + build + (weight === null ? '' : '|w' + weight) + (beard ? '|b' + beard : '') + (prop ? '|p' + prop : '') + (bust === null ? '' : '|B' + bust) + (butt === null ? '' : '|T' + butt) + (def === null ? '' : '|D' + def) + (mass === null ? '' : '|M' + mass) + (groin ? '|g' + groin : '') + (spikes ? '|k' + spikes : '') : ''}${bottoms ? '|o' + bottoms : ''}${hat ? '|h' + hat : ''}${scarf ? '|f' + scarf : ''}${specs ? '|e' : ''}${chain ? '|c' : ''}${fan ? '|n' + fan : ''}${boots ? '|t' + boots : ''}${apron ? '|a' + apron : ''}${faceHd ? '|F' : ''}${sculpt && tune ? '|u' + tune : ''}${sculpt && (anat ?? FIGURE_TUNE.anatomy) ? '|A' : ''}${sculpt && mis ? '|x' + mis : ''}${sculpt && shape ? '|y' + shape : ''}${slung ? '|W' + slung : ''}${tear ? '|r' + tear : ''}${kit && FIGURE_KITS[kit] ? '|K' + kit : ''}`;
 const SCULPT_DY = { hd: { torso: 0.018, arm: 0.02, leg: 0.024, foot: 0.016 }, lite: { torso: 0.023, arm: 0.025, leg: 0.03, foot: 0.024 } };
-export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt: sculptAsked = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0 } = {}) {
-  const key = figureKey({ cut, style, level, wear, gear, body, sculpt: sculptAsked, head, build, weight, beard, prop, bust, butt, def, groin, bottoms, hat, scarf, spikes, specs, chain, fan, boots, apron, faceHd, tune, mis, slung, shape, tear });
-  if (_cache.has(key)) return _cache.get(key);
+// Whether a key is drawn on the fitted body: asked for (its own `anat`, else FIGURE_TUNE), sculpted, and a man's build
+export const fittedBody = (key) => !!((key?.anat ?? FIGURE_TUNE.anatomy) && key?.sculpt);
+// `anat` (1 or 0) builds the fitted body or the old one whatever FIGURE_TUNE says, so one page can show both, and a
+// worker, which has its own FIGURE_TUNE, builds what it's asked for
+export function buildFigure(opts = {}) {
+  // (a man's build is fitted from his reference and a woman's from hers: FIT_BODY)
+  const A0 = FIGURE_TUNE.anatomy, a = fittedBody(opts) ? 1 : 0;  // only a sculpted figure: the plain street coat keeps the old body's skinning
+  FIGURE_TUNE.anatomy = a;
+  try { return buildFigureNow({ ...opts, anat: a }); } finally { FIGURE_TUNE.anatomy = A0; }
+}
+function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt: sculptAsked = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0, anat = null } = {}) {
+  const key = figureKey({ kit, cut, style, level, wear, gear, body, sculpt: sculptAsked, head, build, weight, beard, prop, bust, butt, def, mass, groin, bottoms, hat, scarf, spikes, specs, chain, fan, boots, apron, faceHd, tune, mis, slung, shape, tear, anat });
+  const was = kept(key);
+  if (was) return was;
   // a MORPHEX cut is drawn by the sculpted figure only; any other level draws the street style it's nearest
   if (HAIR_CUTS[style] && !(sculptAsked && FIGURE_LEVELS[level].skin)) style = cutBase(style);
   const sculpt = sculptAsked && FIGURE_LEVELS[level].skin, BK = sculpt ? buildOf(build) : SCULPT_BUILDS.average, SW = sculpt && weight !== null ? somaOf(weight) : null, NKb = BK.neck * (SW ? SW.neck : 1), NK = sculpt ? NECK_SCULPT * NKb : 1, FS0 = sculpt ? weightedFace(tunedFace(SCULPT_HEADS[head] || 'sculpt', tune), weight) : 'comic', FS = sculpt && faceHd && level === 'hd' ? hdFace(FS0) : FS0;
+  // (the fitted body is lofted at the same density: three times the triangles moved the surface by a fraction of a millimetre)
   const Lv = sculpt ? { ...FIGURE_LEVELS[level], dy: SCULPT_DY[level] } : FIGURE_LEVELS[level];
   GIRDLE = !!Lv.skin;
   const C0 = FIGURE_CUTS[cut] || FIGURE_CUTS.coat, C = sculpt ? sculptCut(C0, SW ? SW.fat : 0) : C0, code = gearCode(gear);
   const G = { belt: code.includes('b'), strap: code.includes('s') && Lv.skin, pouch: code.includes('p') && Lv.skin, pads: code.includes('k') && Lv.skin };
   const on = { top: true, legs: true, shoes: true, ...(wear || {}) };
+  // a sport's kit (figure-kits.js): its pads under the cut, socks, skates, gloves
+  const KIT = FIGURE_KITS[kit] || null;
   const TR0 = sculpt ? { ...TROUSERS, hug: 0.5, ease: 0.011, seatDrape: 3, seatFoot: 0.8 } : TROUSERS;
   // underwear cuts its trousers short (a cut's `legs`)
   const BT = !C.legs && C.top.hem >= 0.81 ? FIGURE_BOTTOMS[bottoms] || null : null;
@@ -4228,7 +4834,7 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
   const flat = boots === 'sandal_flat' && sculpt && !!Lv.fingers, sandal = (boots === 'sandal' && sculpt && !!Lv.fingers) || flat;
   const TR = C.legs ? { ...TR0, ...C.legs } : BT ? { ...TR0, ...BT.legs } : TR0, legHem = over ? (low ? 0.072 : 0.085) : TR.hem, legWaist = TR.waist;
   // the street's levels have no sculpted head or paint, but they can take its body, for actor3d.js's body offsets
-  const shaped = sculptAsked && !sculpt && weight !== null, PT = partsFor(body, sculpt || shaped, build, weight, sculpt ? bust : null, sculpt ? butt : null, sculpt ? groin : '', sculpt && level === 'hd', sculpt ? def : null, sculpt ? shape : '', sculpt && groin === 'f' ? misScales(mis).labia : 1), BD = Lv.skin ? body || {} : {};
+  const shaped = sculptAsked && !sculpt && weight !== null, PT = heldParts(body, sculpt || shaped, build, weight, sculpt ? bust : null, sculpt ? butt : null, sculpt ? groin : '', sculpt && level === 'hd', sculpt ? def : null, sculpt ? shape : '', sculpt && groin === 'f' ? misScales(mis).labia : 1, sculpt ? mass : null), BD = Lv.skin ? body || {} : {};
   SPINDLY = !!BD.spindly;
   const slotOf = (name, dflt) => (name === 'shirt' ? FIG_SLOT.shirt : name === 'cloak' ? FIG_SLOT.cloak : dflt);
   const parts = [];
@@ -4243,7 +4849,7 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
       const L = s > 0 ? 'L' : 'R', P = PT['leg' + L];
       // a leg's cloth is hidden above a coat's hem, so it starts just above it
       const top = skirt ? Math.min(P.hi, C.top.hem + 0.03) : P.hi;
-      const spec = { name: 'trouser' + L, kind: 'leg', aux: FIG_PIECE.trouser, y0: top, y1: legHem, wraps: () => ['leg' + L], centre: (y) => { const S = P.at(y); return [S.cx, S.cz]; }, ease: () => TR.ease, hug: TR.hug, drape: TR.drape };
+      const spec = { name: 'trouser' + L, kind: 'leg', aux: FIG_PIECE.trouser, y0: top, y1: legHem, wraps: () => ['leg' + L], centre: (y) => { const S = P.at(y); return [S.cx, S.cz]; }, ease: (y) => TR.ease + (TR.bell || 0) * smooth(TR.bellTop ?? 0.8, legHem, y), hug: TR.hug, drape: TR.drape };
       const rings = clothRings(layers, spec, Lv);
       const part = clothMesh(rings, spec, Lv, (x, y) => legW(L)(y), FIG_SLOT.legs);
       parts.push(part);
@@ -4263,7 +4869,9 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
       cov('torso', 0, legWaist - 0.012);
     }
   } };
-  const shoes = () => { if (on.shoes) {
+  const shoes = () => { if (on.shoes && KIT?.skate) {
+    for (const s of [1, -1]) { const L = s > 0 ? 'L' : 'R'; parts.push(...skateParts(s, Lv, layers, KIT.skate)); cov('foot' + L, -1, 2); cov('leg' + L, -1, KIT.skate.collar - 0.01); }
+  } else if (on.shoes) {
     const bootTop = sculpt && !softFace(FS0) ? BOOT.top : BOOT.tall;
     for (const s of [1, -1]) {
       const L = s > 0 ? 'L' : 'R', P = PT['leg' + L];
@@ -4286,6 +4894,26 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
       }
     }
   } };
+  // a kit's pads, each a layer for the cloth over it to hull (drawn only where it shows), then its socks over the shin
+  // guards, before the cut's own clothes go on over them
+  if (KIT) {
+    for (const pad of KIT.pads || []) for (const s of pad.on === 'torso' ? [0] : [1, -1]) {
+      const L = s > 0 ? 'L' : 'R', q = pad.on === 'torso' ? 'torso' : pad.on + L, P = PT[q];
+      if (!P) continue;
+      const sp = kitPadSpec(pad, q, P, s), rings = clothRings(layers, sp, Lv);
+      if (pad.show) parts.push(clothMesh(rings, sp, { ...Lv, hem: false }, pad.on === 'torso' ? torsoW : pad.on === 'arm' ? (sculpt ? armWS(L) : (x, y) => armW(L)(y)) : (x, y) => legW(L)(y), FIG_SLOT.pad));
+      layers[q].push(clothLayer(rings));
+    }
+    const K = KIT.sock;
+    if (K && on.legs) for (const s of [1, -1]) {
+      const L = s > 0 ? 'L' : 'R', P = PT['leg' + L];
+      const sp = { name: 'sock' + L, kind: 'leg', aux: FIG_PIECE.sock, y0: Math.min(K.top, P.hi - 0.003), y1: K.foot, wraps: () => ['leg' + L], centre: (y) => { const S = P.at(y); return [S.cx, S.cz]; }, ease: () => K.ease, hug: K.hug, drape: 99 };
+      const rings = clothRings(layers, sp, Lv);
+      parts.push(clothMesh(rings, sp, { ...Lv, hem: false }, (x, y) => legW(L)(y), FIG_SLOT.shirt));
+      layers['leg' + L].push(clothLayer(rings));
+      cov('leg' + L, -1, K.top - 0.01);
+    }
+  }
   if (over) { shoes(); trousers(); } else { trousers(); shoes(); }
   // a skirt over the briefs, from the waist, round the legs below the crotch as a coat's hem is
   if (on.legs && BT?.skirt && Lv.skin) {
@@ -4449,6 +5077,20 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
   const HT = Lv.skin && FIGURE_HATS[hat];
   if (HT && HT.football) {
     parts.push(...footballHelmet(HT.football, Lv));
+  } else if (HT && HT.leather) {
+    parts.push(...leatherHelmet(HT.leather, Lv));
+  } else if (HT && HT.moto) {
+    parts.push(...motoHelmet(HT.moto, Lv));
+  } else if (HT && HT.shell) {
+    parts.push(...shellHelmet(HT.shell, Lv));
+  } else if (HT && HT.santa) {
+    // the cone in the hat's colour (FIG_PIECE.hat), the band and bobble as a cap's underside (FIG_PIECE.billUnder: hat_under)
+    const S = HT.santa, M = newPart('hat', FIG_SLOT.hat), hd = Lv.name === 'hd', wt = [[B.head, 1]];
+    tubeAlong(M, S.cone.map((q) => q.slice(0, 3)), S.cone.map((q) => q[3]), hd ? 20 : 10, wt, [0, 0, 1], 1, FIG_PIECE.hat);
+    blobInto(M, S.band[0], [1, 0, 0], [0, 1, 0], [0, 0, 1], S.band[1], hd ? 24 : 12, hd ? 8 : 5, S.band[2], wt, FIG_PIECE.billUnder);
+    const r = S.bobble[1];
+    blobInto(M, S.bobble[0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [r, r, r], hd ? 12 : 8, hd ? 8 : 5, 2, wt, FIG_PIECE.billUnder);
+    parts.push(M);
   } else if (HT && HT.fit) {
     parts.push(hatShell(HT, Lv));
     if (HT.bill) parts.push(hatBill(HT, Lv));
@@ -4518,9 +5160,10 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
   }
   // the hands, always skin; the mighty arm's bigger, and clawed if they're clawed
   for (const s of [1, -1]) {
-    const hk = sculpt ? handScaleOf({ build, weight, body, bust }, s) : HAND_K * (BD.mighty === (s > 0 ? 'L' : 'R') ? 1.12 : 1);
+    const hk = sculpt ? handScaleOf({ build, weight, body, bust, kit }, s) : HAND_K * (BD.mighty === (s > 0 ? 'L' : 'R') ? 1.12 : 1) * (KIT?.glove?.k || 1);
     const hand = handMesh(s, Lv, hk, sculpt);
     parts.push(hand);
+    if (KIT?.glove) parts.push(...gloveParts(s, Lv, KIT.glove, hk));
     // what this hand holds (prop is 'L:cigarette;R:scotch'), close up only
     const held = sculpt && Lv.fingers ? propsOf(prop)[s > 0 ? 'L' : 'R'] : '';
     if (held && PROPS[held]) parts.push(propMesh(held, s, Lv, hk));
@@ -4558,7 +5201,7 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
     // a small rounded nipple standing off it, each a blob half sunk in the torso at the bust's apex (bustApex, where
     // the shader paints the areola's tone), so the paint lands on the relief. A man's are smaller and flatter.
     if (sculpt && groin && (Lv.name === 'hd' || Lv.name === 'lite')) {   // (players' and NPCs' alike, at both close levels, so nobody a few steps off goes flat)
-      const [x0, y0] = bustApex(bust, weight), soft = groin === 'f', bk = soft ? Math.min(1, Math.max(0, bust ?? 0.5)) : 0;
+      const [x0, y0] = bustApex(bust, weight, anatomyOn()), soft = groin === 'f', bk = soft ? Math.min(1, Math.max(0, bust ?? 0.5)) : 0;
       // the player's own sizes from the MORPHEX's mature sliders (`mis`, morphex-catalog.js misTune); 1 is the figure's own
       const MK = misScales(mis);
       // the torso's front surface at (x, y): the nearest few front vertices in x,y, weighted by distance
@@ -4765,8 +5408,7 @@ export function buildFigure({ cut = 'coat', style = 0, level = 'hd', wear = null
     const d = norm3([out.P[v * 3], out.P[v * 3 + 1] - LOCK_C[1], out.P[v * 3 + 2] - LOCK_C[2]]), n = norm3([d[0] * 0.75 + out.N[v * 3] * 0.25, d[1] * 0.75 + out.N[v * 3 + 1] * 0.25, d[2] * 0.75 + out.N[v * 3 + 2] * 0.25]);
     out.NF.set(n, v * 3);
   }
-  _cache.set(key, out);
-  return out;
+  return keep(key, out);
 }
 
 // A part without the vertices no triangle uses any more (the skin under the clothes).

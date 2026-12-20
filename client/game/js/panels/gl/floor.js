@@ -29,6 +29,7 @@ import { SEA_DETAIL_GLSL, SEA_DETAIL_AMT, bindSeaDetail } from './sea-detail.js'
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
 import { TOON_GLSL } from './toon.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
+import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 
 // A screen-filling triangle rather than a quad: no diagonal seam, one fewer vertex, and the
@@ -66,6 +67,10 @@ uniform float uPropTexel;
 uniform float uPropBias;
 uniform float uPropGround;
 ${PROP_SHADOW_GLSL}
+// the people near you on their own fine map (gl/figshadow.js); uFigGround is as dark as uPropGround
+uniform highp sampler2D uFigMap; uniform mat4 uFigVP; uniform float uFigOn; uniform float uFigTexel; uniform float uFigBias;
+uniform float uFigGround;
+${FIG_SHADOW_GLSL}
 uniform float uDpr;        // gl_FragCoord is in device pixels; everything above is in CSS
 uniform float uViewH;
 // The TAA jitter (camera.js JITTER) in device pixels, 0 when it's off. See the ⚠ at the top of main.
@@ -1727,7 +1732,12 @@ void main() {
   }
 
   // Before the fog, so a post's shadow recedes into the haze with the road it lies on.
-  if (uPropOn > 0.0) col *= lf(1.0 - propShadow(vec3(wx, wy, 0.0)) * uPropGround);
+  // the darker of the prop map and the people's fine map, never both (gl/figshadow.js)
+  if (uPropOn > 0.0 || uFigOn > 0.0) {
+    float shA = uPropOn > 0.0 ? propShadow(vec3(wx, wy, 0.0)) * uPropGround : 0.0;
+    if (uFigOn > 0.0) shA = max(shA, figShadow(vec3(wx, wy, 0.0)) * uFigGround);
+    col *= lf(1.0 - shA);
+  }
   // N64 distance fog, last and uniformly over every material, so the far field recedes into the
   // sky. A squared ramp: a crisp foreground thickening into the far.
   // ⚠ ONE MIX FOR BOTH, because they are two things the light has to get through and what
@@ -1819,7 +1829,8 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const vnoiseLoc = noiseTex ? gl.getUniformLocation(prog, 'uVNoise') : null;
 
   const U = (n) => gl.getUniformLocation(prog, n);
-  const PL = { propGround: U('uPropGround') };
+  const PL = { propGround: U('uPropGround'), figGround: U('uFigGround') };
+  for (const n of FIG_SHADOW_UNIFORMS) PL[n] = U(n);
   for (const n of PROP_SHADOW_UNIFORMS) PL[n] = U(n);
   const loc = {
     EH: U('uEH'), pitch: U('uPitch'), horizonY: U('uHorizonY'), depth: U('uDepth'), cx: U('uCx'), halfW: U('uHalfW'),
@@ -1905,9 +1916,11 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.uniform1f(loc.cx, s.cx); gl.uniform1f(loc.halfW, s.halfW); gl.uniform1f(loc.LAT, s.LAT);
     gl.uniform1f(loc.sinh, s.sinh); gl.uniform1f(loc.cosh, s.cosh);
     gl.uniform2f(loc.A, s.ax, s.ay);
-    gl.uniform1f(loc.dpr, s.dpr || 1); gl.uniform1f(loc.viewH, s.viewH);
+    // RENDER_TUNE.glTaau: drawn smaller than the canvas, a device pixel of gl_FragCoord is that much more of the frame
+    const sk = s.viewH > 0 ? gl.drawingBufferHeight / s.viewH : 1;
+    gl.uniform1f(loc.dpr, (s.dpr || 1) * sk); gl.uniform1f(loc.viewH, s.viewH * sk);
     // NDC to device pixels over the drawing buffer, the size world.js's jitterFor was given.
-    gl.uniform2f(loc.jitPx, JITTER.x * gl.canvas.width * 0.5, JITTER.y * gl.canvas.height * 0.5);
+    gl.uniform2f(loc.jitPx, JITTER.x * gl.drawingBufferWidth * 0.5, JITTER.y * gl.drawingBufferHeight * 0.5);
     gl.uniform1i(loc.mh, s.n); gl.uniform1f(loc.R, s.R);
     gl.uniform3f(loc.hor, s.hor[0], s.hor[1], s.hor[2]);
     gl.uniform1f(loc.hz, s.hz); gl.uniform1f(loc.hazeMax, s.hazeMax); gl.uniform1f(loc.nm, s.nm);
@@ -2085,6 +2098,9 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     // Unit 9, clear of the LUTs (0-2) and the wild map (7). Every draw, on or off.
     bindPropShadow(gl, PL, 9, s.prop || null);
     gl.uniform1f(PL.propGround, s.prop ? s.prop.ground : 0);
+    // Unit 10, past the prop map's 9. Every draw, on or off.
+    bindFigShadow(gl, PL, 10, s.fig || null);
+    if (PL.figGround) gl.uniform1f(PL.figGround, s.fig ? s.fig.ground : 0);
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);

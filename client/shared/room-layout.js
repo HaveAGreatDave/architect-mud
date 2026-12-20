@@ -169,7 +169,7 @@ export const WASH_FORMS = Object.freeze(['basin', 'vanity']);
 export const FORMS = Object.freeze({
   seat: ['stool', 'chair', 'armchair', 'office', 'stools', 'wingback', 'artiststool'], bench: ['bench', 'booth', 'banquette', 'slab', 'podbooth'], sofa: ['sofa', 'cot', 'lounger', 'chesterfield', 'tattoochair'], bed: ['bed', 'pod', 'platform', 'mattress', 'pressbench'],
   screen: ['flat', 'crt', 'slab'], cold: ['fridge', 'double', 'chest', 'column'], hob: ['cooktop', 'range', 'microwave', 'seam', 'induction'],
-  surface: ['counter', 'module', 'corner', 'desk', 'rail', 'barwall', 'chemwall', 'bar', 'stage', 'runway', 'roundstage', 'catwalk', 'leafstage', 'knot', 'stagesteps', 'reception', 'console', 'treadmill', 'pool', 'pcdesk', 'tradecounter', 'boxoffice', 'grill'], small: ['heater', 'box', 'plinth', 'telescope', 'lacquer', 'boombox', 'smoketable', 'hookah', 'petbowl', 'littertray'], prop: ['cabinet', 'piano', 'fountain', 'catstatue', 'lantern', 'rug', 'bonsai', 'vat', 'tank', 'morphex', 'holosign', 'gearpod', 'pipe_mouth', 'vatrack', 'manifold', 'gantry', 'jukebox', 'easel', 'packs', 'trophy', 'champion', 'seatdoor', 'resurfacer', 'turnstile', 'balustrade', 'towelrail', 'pigeonholes', 'trolley', 'pullup', 'banner', 'smokebooth', 'vendor', 'awning', 'slots', 'inkstation'], fireplace: ['hearth', 'firetrough'],
+  surface: ['counter', 'module', 'corner', 'desk', 'rail', 'barwall', 'chemwall', 'bar', 'stage', 'runway', 'roundstage', 'catwalk', 'leafstage', 'knot', 'stagesteps', 'reception', 'console', 'treadmill', 'pool', 'pcdesk', 'tradecounter', 'boxoffice', 'grill', 'cashcage', 'sportsbook'], small: ['heater', 'box', 'plinth', 'telescope', 'lacquer', 'boombox', 'smoketable', 'hookah', 'petbowl', 'littertray'], prop: ['cabinet', 'piano', 'fountain', 'catstatue', 'lantern', 'rug', 'bonsai', 'vat', 'tank', 'morphex', 'holosign', 'gearpod', 'pipe_mouth', 'vatrack', 'manifold', 'gantry', 'jukebox', 'easel', 'packs', 'trophy', 'champion', 'seatdoor', 'resurfacer', 'turnstile', 'balustrade', 'towelrail', 'pigeonholes', 'trolley', 'pullup', 'banner', 'smokebooth', 'vendor', 'awning', 'slots', 'inkstation'], fireplace: ['hearth', 'firetrough'],
   urinal: ['urinal', 'urinaltrough'], stall: ['cubicle'],
   wardrobe: ['wardrobe', 'valet', 'mirrorwall'], cabinet: ['cupboard', 'vitrine', 'humidor', 'rack'], store: ['shelves', 'locker', 'crate', 'weights', 'bookcase', 'racking', 'drawers'],
   sink: ['kitchen', 'basin', 'trough', 'vanity'], toilet: ['pan', 'hung'], shower: ['stall', 'wetroom', 'bath', 'soak', 'gang'],
@@ -242,9 +242,9 @@ const FORM_DIMS = { chest: [1.3, 0.72, 0.88], double: [1.3, 0.75, 2.0], range: [
   // a club's, a gym's and a roof deck's (gl/room-decor.js): a sun lounger, a bench press, a treadmill, a raised pool,
   // a telescope on its tripod, an upright piano, a dumbbell rack, a chess table and a fire trough
   lounger: [1.95, 0.72, 0.75], pressbench: [1.3, 1.75, 1.2], treadmill: [0.85, 1.9, 1.4], pool: [3, 2, 0.5], telescope: [0.6, 0.6, 1.55],
-  // a casino's slot machine (gl/room-stadium.js slots)
-  slots: [0.72, 0.7, 1.85],
-  piano: [1.5, 0.65, 1.25], weights: [1.6, 0.6, 0.95], games: [0.8, 0.8, 0.74], poker: [2.5, 1.45, 0.78], firetrough: [2, 0.6, 0.45],
+  // a casino's (gl/room-casino.js): a slot machine, a cashier's cage, a sports book's counter
+  slots: [0.76, 0.72, 2.12], cashcage: [3.0, 0.9, 2.8], sportsbook: [3.6, 0.95, 1.15],
+  piano: [1.5, 0.65, 1.25], weights: [1.6, 0.6, 0.95], games: [0.8, 0.8, 0.64], poker: [2.5, 1.45, 0.78], firetrough: [2, 0.6, 0.45],
   // a calm flat's (gl/room-decor.js): a slate wall fountain, a paper floor lantern, a bonsai on its stand
   fountain: [0.8, 0.36, 1.15], catstatue: [0.62, 0.5, 1.25], lantern: [0.42, 0.42, 1.4], bonsai: [0.62, 0.42, 0.95],
   // a painter's (gl/room-decor.js): a studio easel with a canvas on its ledge; a timber bookcase (gl/room-fittings.js)
@@ -1500,7 +1500,7 @@ export function crowdSpot(L, taken, seed, { ideal = 1.5 } = {}) {
 }
 // What people queue at: a box office, a trade counter, a reception desk. The line forms in front of it, where a
 // clerk posted to it faces (index.js deskPostOf stands them behind).
-export const LINE_FORMS = Object.freeze(['boxoffice', 'tradecounter', 'reception', 'grill']);
+export const LINE_FORMS = Object.freeze(['boxoffice', 'tradecounter', 'reception', 'grill', 'cashcage', 'sportsbook']);
 export const linePoints = (L) => L.placed.filter((p) => LINE_FORMS.includes(p.form) && !p.annex && !inAnnex(L, p.v, p.u));
 // The places in a line at piece `p`, front first, up to `n`: one behind another 80 cm apart, turning along a wall or
 // round whatever it meets rather than stopping, each facing the one in front. [{ at, yaw }]
@@ -2459,7 +2459,7 @@ export function spotFits(spec, others, p, spot, { byHand = false } = {}) {
 // A stacked spot is { on: <base id>, x, turn? }: `x` metres along the base's width from its middle, `turn` a quarter
 // turn on top of the base's own. roomLayout already stands such a piece on its base's top; these say what may go
 // where, for the client's drag and the server's check alike.
-const STACK_NOT = new Set(['treadmill', 'pool', 'stage', 'runway', ...CLUB_STAGES, 'podbooth', 'rail', 'grill', 'barwall', 'chemwall', 'console', 'boxoffice']);
+const STACK_NOT = new Set(['treadmill', 'pool', 'stage', 'runway', ...CLUB_STAGES, 'podbooth', 'rail', 'grill', 'barwall', 'chemwall', 'console', 'boxoffice', 'cashcage', 'sportsbook']);
 export const stackBase = (p) => !!p && !p.spot?.on && !pieceHangs(p) && !p.flat && !STACK_NOT.has(p.form)
   && (p.arche === 'table' || p.arche === 'surface' || p.arche === 'store' || p.arche === 'cabinet');
 export const stackable = (p) => !!p && !pieceHangs(p) && !p.flat && p.form !== 'rug' && p.form !== 'awning'

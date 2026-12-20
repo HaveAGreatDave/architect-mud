@@ -23,19 +23,32 @@ function prewarmStage() {
 }
 if (typeof window !== 'undefined') setTimeout(prewarmStage, 5000);
 
-// A ROOM WITH A TV IN IT WARMS EVERY PICTURE THE SET CAN SHOW, under the loading veil: the stage's room programs, the
-// ballpark's and the rink's, each compiled in a throwaway context (KHR_parallel_shader_compile, polled, so the page
-// doesn't block) for the real one to find in the browser's shader cache. Once per page. The veils over a room ask
-// tvWarmHolds() and wait for it, up to `capMs`, so the first press of 3-D or the first game comes up at once.
+// A ROOM WITH A TV IN IT WARMS EVERY PICTURE THE SET CAN SHOW: the stage's room programs, the ballpark's and the
+// rink's, each compiled in a throwaway context (KHR_parallel_shader_compile, polled, so the page doesn't block) for the
+// real one to find in the browser's shader cache. Once per page. The veils over a room ask tvWarmHolds().
+// ⚠ THE LOADING SCREEN WAITS FOR THE PEOPLE ONLY. It waited for all of it, and logging in to a room with a set held the
+// screen from 4.6 to 14.1 s, the room built and the street's own programs queued behind a ballpark nobody had switched
+// on (2026-12-17). The set's pictures start once no veil is up, one after another, and are in a few seconds later.
+const veilsGone = () => new Promise((done) => {
+  const look = () => (document.querySelector('.ws-veil') ? setTimeout(look, 500) : done());
+  look();
+});
 let _tvWarm = null, _tvWarmed = false, _tvWarmAt = 0;
 export function warmTvPictures() {
   if (_tvWarm || typeof window === 'undefined' || typeof window.WebGL2RenderingContext !== 'function') return _tvWarm;
   _tvWarmAt = performance.now();
-  _tvWarm = Promise.all([
-    import('./sequence-player.js').then(() => import('./gl/programs.js')).then(({ warmScenes }) => warmScenes(['room'])),
-    import('./gameday-grandstand.js').then((m) => m.warmGrandstand()),
-    import('./gl/arena.js').then((m) => m.warmArena()),
-  ].map((p) => p.catch(() => false))).then(() => { _tvWarmed = true; });
+  // ⚠ THE PEOPLE FIRST, THEN THE TWO SPORTS. The figure's programs are in the rink's list too, so its warm-up compiled
+  // them a second time beside warmFigure's, and the ballpark's took the driver's threads with them: the people standing
+  // in the room waited behind a game nobody had switched on.
+  const people = import('./gl/figure-hd.js').then((m) => m.warmFigure()).catch(() => false);
+  _tvWarm = people.then(() => { _tvWarmed = true; });
+  const each = [
+    () => import('./sequence-player.js').then(() => import('./gl/programs.js')).then(({ warmScenes }) => warmScenes(['room'])),
+    () => import('./gameday-grandstand.js').then((m) => m.warmGrandstand()),
+    () => import('./gl/arena.js').then((m) => m.warmArena()),
+  ];
+  let next = people.then(veilsGone);
+  for (const f of each) next = next.then(f).catch(() => false);
   // and the people on the last channel's set, so switching on doesn't wait behind the slate while they build
   const ch = lastStageChannel();
   if (ch) import('../net.js').then(({ sendRaw }) => sendRaw({ type: 'tv_stage', channel: ch })).catch(() => {});
@@ -225,22 +238,27 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       if (wasSet !== setKey) coverSnow(gen, msg.slate || null);
       p.liveStart({ set: msg.set, people: msg.people || [], supers: !!msg.news, track: msg.track || null, episode: `${key}|${new Date().toDateString()}`, data: { ...facts, show: msg.programName || '' } });
     },
-    // a line as the TV shows it: somebody saying something, or the announcer
+    // whether a show is on the 3-D set now
+    live() { return !!(key && player); },
+    // a line as the TV shows it: somebody saying something, or a direction. Returns true for a direction,
+    // which the picture performs and tv.js neither shows nor reads.
     line(text, style) {
-      if (!key || !player) return;
-      if (style && style !== 'raw' && style !== 'narrate' && style !== 'emote') return;
+      if (!key || !player) return false;
+      if (style && style !== 'raw' && style !== 'narrate' && style !== 'emote') return false;
       const t = plain(text), m = SAYS.exec(t);
       if (m) {
         dropCard();
         if (onStranger && !player.liveKnows(m[1].trim())) onStranger(m[1].trim());
-        player.liveLine(m[1].trim(), m[2].trim()); caption?.(m[1].trim(), m[2].trim()); return;
+        player.liveLine(m[1].trim(), m[2].trim()); caption?.(m[1].trim(), m[2].trim()); return false;
       }
-      if (!t) return;
+      if (!t) return true;
       // "Neil slams his fist on the table." is Neil doing it, not the announcer saying it
-      if (player.liveAct(t)) { dropCard(); caption?.('', t); return; }
-      // the announcer's line straight after a card describes it, so it's read over it; the one after isn't
+      if (player.liveAct(t)) { dropCard(); return true; }
+      // A line with no speaker is direction for an actor or the camera ("Gil walks on.", "Silence."): it keeps
+      // the picture going on the set, but nobody says it and it isn't captioned.
       if (cardEl) { if (cardRead) dropCard(); else cardRead = true; }
-      player.liveLine('', t); caption?.('', t);
+      player.liveLine('', t);
+      return true;
     },
     // a narrator line that's only the camera ("The camera pulls back."): tv.js shows and reads none of it, and
     // the picture does what it says

@@ -2,6 +2,33 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "modelshop-traffic-audio",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5563"
+      ],
+      "port": 5563
+    },
+    {
+      "name": "modelshop-anatomy",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5537"
+      ],
+      "port": 5537
+    },
+    {
+      "name": "modelshop-glass120",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5512"
+      ],
+      "port": 5512
+    },
+    {
       "name": "modelshop-headmorph",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -790,6 +817,69 @@
         "5611"
       ],
       "port": 5611
+    },
+    {
+      "name": "modelshop-k9",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5633"
+      ],
+      "port": 5633
+    },
+    {
+      "name": "modelshop-eddie",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5533"
+      ],
+      "port": 5533
+    },
+    {
+      "name": "modelshop-casino",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5671"
+      ],
+      "port": 5671
+    },
+    {
+      "name": "modelshop-slums",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5527"
+      ],
+      "port": 5527
+    },
+    {
+      "name": "modelshop-bikeboost",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5719"
+      ],
+      "port": 5719
+    },
+    {
+      "name": "modelshop-parkfig",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5571"
+      ],
+      "port": 5571
+    },
+    {
+      "name": "modelshop-run",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5597"
+      ],
+      "port": 5597
     }
   ]
 }

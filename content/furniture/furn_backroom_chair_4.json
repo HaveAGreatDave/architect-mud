@@ -1,5 +1,5 @@
 {
-  "description": "A worn club chair, the leather gone soft and warm from decades of players who came for the quiet game. Sink in, and Margo will read you in.",
+  "description": "A club chair in green leather, low and deep, its arms worn pale by people who came for the quiet game. Sit down and Margo deals you in.",
   "flags": {
     "game_table_id": "gametable_neonvig_oldschool",
     "interactions": [
@@ -8,8 +8,8 @@
     "seat_idx": 3,
     "spot": {
       "at": [
-        0.85,
-        6.5
+        -0.35,
+        5.6
       ],
       "turn": 90
     }

@@ -29,6 +29,8 @@ import { TILE_M } from '../../client/shared/world-scale.js';
 import { foeSpot } from '../../client/shared/foe-spot.js';
 import { WARDEN_SITES } from '../../client/shared/warden-sites.js';
 import { WARDEN, wardenTrackWindow } from '../../client/shared/warden.js';
+import { foeToken } from '../../client/shared/foe-spot.js';
+import { token as personToken } from '../../client/shared/person-token.js';
 
 export const PATROL_TUNE = {
   SPEED_MS: { enemy_wanted_patrol_drone: 1.9, enemy_specter_scout: 2.6, default: 1.25 },   // walking pace, m/s
@@ -37,6 +39,10 @@ export const PATROL_TUNE = {
   SHAKE_P: 0.35,                    // the chance an officer starts one on a tile with somebody to pick on
   HOLD_GAME_MS: 24 * 3600_000,      // a haul-in sits in Holding a game day
   ROUGH_HP: 0.35,                   // what a rough-up takes off an NPC's hp
+  // the blows of a rough-up (and the one before a haul), seconds before the end: each is the officer's swing, which
+  // GLASS lands on the NPC (windshield.js drawStreetFoes `sk`); the last, at the end, puts them down
+  ROUGH_BLOWS_S: { rough: [7, 4.8, 2.6], haul: [2.6] },
+  DOWN_S: 14,                       // how long a beaten NPC stays down on the pavement before getting up
   STANDING: { assist: [3, -3], intervene: [-5, 3] },   // [specter, street] for each
   LET_SLIDE: 40,                    // SPECTER standing at which they let you get in the way without a charge
   ALARM_LINE_MS: 8000,              // one alarm line per pole per this long
@@ -154,6 +160,9 @@ function nextTile(beat, gx, gy, prev) {
 function stepUnit(e, beat, now) {
   const s = e._street, P = e._patrol;
   if (!s || !P) return;
+  // sent to a crime (plugins/surveillance pulls a unit off its beat): surveillance and streetfoes have it now, and the
+  // pursuit's end removes it, when the beat staffs a fresh one
+  if (e.flags?.hunter) return;
   // a fight or an arrest is somebody else's: streetfoes runs a fight; once it's walked home and stood down, patrol again
   if (e.targetId) return;
   if (s.state === 'idle' || s.state === 'return') { if (s.state === 'idle') { s.state = 'patrol'; s.since = now; } else return; }
@@ -237,8 +246,10 @@ function arrived(e, beat, now) {
   startShakedown(e, npcs[Math.floor(Math.random() * npcs.length)], pickKind(beat.shakedown.kinds), now);
 }
 export function startShakedown(e, npc, kind, now = Date.now()) {
-  const sd = { unit: e.instanceId, npc: npc.id, kind, zone: e.zoneId, ends: now + T.SHAKEDOWN_S * 1000 };
+  const sd = { unit: e.instanceId, npc: npc.id, kind, zone: e.zoneId, t0: now, ends: now + T.SHAKEDOWN_S * 1000, hits: 0 };
   shakedowns.set(e.zoneId, sd);
+  // who it's working on, for the street: plugins/streetfoes sends it as the record's `sk`
+  e._shake = { t: personToken(npc.id), k: kind };
   e._patrol.waitUntil = sd.ends;
   setNpcMood(npc, 'afraid', { i: 0.9, secs: T.SHAKEDOWN_S + 30, force: true });
   sendToZone(e.zoneId, { type: 'ambient', message: SHAKE_TEXT.start[kind](e.name, npc.name) });
@@ -251,9 +262,14 @@ function finish(sd, kind = sd.kind) {
   shakedowns.delete(sd.zone);
   const e = world.enemies.get(sd.unit), npc = world.npcs.get(sd.npc);
   if (e?._patrol) e._patrol.waitUntil = 0;
-  if (!npc || npc._dead) return;
+  if (!npc || npc._dead) { if (e) e._shake = null; return; }
   const o = e?.name || 'The officer';
-  if (kind === 'rough' || kind === 'haul') { if (e) foeBeat(e, 'atk'); }
+  if (kind === 'rough' || kind === 'haul') {
+    // the last blow, and the NPC goes down on the pavement under it (streetPose `down`); the officer still has them
+    // in its sights until the blow has landed, then walks on
+    if (e) { e._shake = { t: personToken(npc.id), k: kind }; foeBeat(e, 'atk'); setTimeout(() => { if (e._shake?.t === personToken(npc.id)) e._shake = null; }, 2500); }
+    if (kind === 'rough') downed.set(npc.id, { at: Date.now(), by: e ? foeToken(e.instanceId) : null, until: Date.now() + T.DOWN_S * 1000 });
+  } else if (e) e._shake = null;
   sendToZone(sd.zone, { type: 'ambient', message: SHAKE_TEXT.done[kind](o, npc.name) });
   if (kind === 'search') setNpcMood(npc, 'annoyed', { i: 0.8, secs: 600, force: true });
   if (kind === 'rough') {
@@ -283,9 +299,27 @@ function shakedownsDue(now) {
   for (const sd of [...shakedowns.values()]) {
     const e = world.enemies.get(sd.unit);
     // the officer is gone or busy with somebody: it's off
-    if (!e || e._dead || e.targetId || e.zoneId !== sd.zone) { shakedowns.delete(sd.zone); continue; }
-    if (now >= sd.ends) finish(sd);
+    if (!e || e._dead || e.targetId || e.zoneId !== sd.zone) { shakedowns.delete(sd.zone); if (e) e._shake = null; continue; }
+    if (now >= sd.ends) { finish(sd); continue; }
+    // a blow due: the officer swings (foeBeat), and GLASS lands it on the NPC
+    const due = T.ROUGH_BLOWS_S[sd.kind] || [];
+    if (sd.hits < due.length && now >= sd.ends - due[sd.hits] * 1000) { sd.hits++; sd.lastHit = now; foeBeat(e, 'atk'); }
   }
+  for (const [id, d] of downed) if (now >= d.until) downed.delete(id);
+}
+// NPCs a rough-up put down, by id: { at, by, until } (RAM; DOWN_S)
+const downed = new Map();
+// How the NPC being shaken down stands in GLASS (server/engine/street-actors.js `npc.streetPose`): `by` the officer's
+// street token, `kind`, `t` ms since it started, `n` the blows so far, `down` once a rough-up has put them down.
+export function shakePose(npc, now = Date.now()) {
+  if (!npc) return undefined;
+  const d = downed.get(npc.id);
+  if (d && now < d.until) return { k: 'shake', by: d.by, kind: 'rough', down: 1, t: now - d.at };
+  for (const sd of shakedowns.values()) {
+    if (sd.npc !== npc.id) continue;
+    return { k: 'shake', by: foeToken(sd.unit), kind: sd.kind, t: now - sd.t0, n: sd.hits };
+  }
+  return undefined;
 }
 
 // SPECTER standing and street rep, each -100..100, as player flags
@@ -318,6 +352,7 @@ async function cmdIntervene(args, raw, player) {
   const o = e?.name || 'the officer';
   shakedowns.delete(sd.zone);
   if (e?._patrol) e._patrol.waitUntil = 0;
+  if (e) e._shake = null;
   if (npc) { setNpcMood(npc, 'surprised', { i: 0.7, secs: 120, force: true }); adjustRelation(player, npc.id, { warmth: 15, reason: 'stood up to SPECTER for them' }); }
   const standing = Number(await getFlag('player', 'specter_standing', player)) || 0;
   sendToZone(player.current_zone, { type: 'ambient', message: `${player.handle} gets between ${o} and ${npc?.name || 'them'}. ${npc?.name || 'They'} take the chance and get clear.` }, player.id);
@@ -340,7 +375,7 @@ function alarm(site, p, now = Date.now()) {
   for (const q of getZonePlayers(site.zone) || []) sendToPlayer(q.id, msg);
   if (now - (alarmSaid.get(site.id) || 0) > T.ALARM_LINE_MS) {
     alarmSaid.set(site.id, now);
-    sendToZone(site.zone, { type: 'ambient', message: `The WARDEN on the corner shrieks and strobes red and blue, its lens locked on ${p.handle}.` });
+    sendToZone(site.zone, { type: 'ambient', message: `The WARDEN on the corner whoops and flashes red, its lens locked on ${p.handle}.` });
   }
 }
 async function wardenSweep(now) {
@@ -391,7 +426,8 @@ on('zone.entered', onEntered);
 on('crime.witnessed', onWitnessed);
 
 export const commands = { assist: cmdAssist, intervene: cmdIntervene };
+export const hooks = { 'npc.streetPose': (npc) => shakePose(npc) };
 
-export const _test = { beats, units, shakedowns, held, spawnUnit, stepUnit, finish, nextTile, template, WARDEN_AT, alarm, onEntered, releaseDue, T };
+export const _test = { beats, units, shakedowns, held, downed, shakePose, shakedownsDue, spawnUnit, stepUnit, finish, nextTile, template, WARDEN_AT, alarm, onEntered, releaseDue, T };
 
 console.log('[patrol] Plugin loaded.');

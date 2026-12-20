@@ -304,6 +304,90 @@ Started 2026-11-21 against [the NPC model target sheet](../reference/concept-art
 
 Not there yet: the sheet's people are about half a head taller in proportion (a smaller head on longer legs), which the shared skeleton and the face paint's fixed coordinates make a larger job; and a raised arm still creases where it meets the chest. Two fixes for the crease were tried and dropped on 2026-12-01: sharing the arm's inner face with the chest, and a helper bone turned halfway about the shoulder joint. Both swung the arm's underside out as a fin. A helper bone needs its pivot at the base of the armpit, not the shoulder joint.
 
+## The fitted body
+
+**Status: the man's and the woman's built, and the game's default since 2026-12-15 (`FIGURE_TUNE.anatomy`).**
+
+The old body was wrong round the shoulders, and the cause was its structure. The torso was one loft narrowing to a cap at the neck, with no slope from the neck out to the point of the shoulder, and the arm was a separate tube capped at its top with the deltoid laid on it. So the shoulder read as a cylinder pushed into a barrel.
+
+The fitted body takes the man's torso and thighs from a 3-D reference instead of from station tables. His arms, hands, knees, calves and feet are the old body's: the reference's arms were smooth tubes and its ankles wider than the old feet, so the fitted versions read worse than what they replaced. David drew the reference sheet, and Hunyuan3D made a mesh of it (`tools/mesh-gen/out/image_2026-12-13_205033819/mesh.glb`; references aren't in git). [body-fit.mjs](../../scripts/shapes/body-fit.mjs) slices that mesh and writes [figure-body-ref.js](../../client/game/js/panels/figure-body-ref.js), a generated table: never edit it by hand, re-run the script. How it fits:
+
+- The mesh is put on our skeleton, not the other way round. Its crotch and shoulder joint go where `FIGURE_BONES` has them, its widths take the stature's scale, and its depth is lined up at the hips and at the shoulders, with the torso sheared between them.
+- Each row is a closed outline sampled at 64 angles (`REF_K`), not a superellipse. The torso is sliced level. Each arm is sliced square to its own upper arm and forearm (the reference stands in an A-pose), and each leg level, tracked from the knee so a hand beside the thigh isn't taken for it.
+- Over the shoulder the reference's arms are let down about their joints first, so the torso's rows there take in the arm's top. Under the armpit the slices carry slivers of the arm where it meets the lats; each angle there is held to the row just below, the hold let go by 1.30 m.
+- Below the armpit the arm hangs free in the A-pose and nothing is cut, so the lats and flanks keep the torso's whole width.
+
+In figure.js a measured row is a section with a unit shape `u`, scaled by `rx`, `zf` and `zb`. What figure.js does to it:
+
+- **The shoulder.** The torso stops at the shoulder joint's plane (`SHOULDER_PLANE`, 0.165 m from the middle) with a rounded edge, falling away with the trapezius above 1.43 m, and the old arm's dome is the deltoid that caps it. The reference's own deltoid, as level slices of the torso, read as a plate over the arm. Below the armpit the same limit stands a little wider and scales with the build, so the lean man's torso doesn't step out to meet it.
+- **The chest.** The pectorals are built up as relief (`anatomyTorsoRelief`) for the arms' size, with the fold at 1.25 m rising to the armpit, and they scale with the muscle level, so the lean and the heavy man don't wear them.
+- **The seat.** The reference's glutes stood 5 to 6 cm further back than a man's, and with the chest made him stand in a swayback, his weight behind his heels. The torso's back and the thigh's back under it are taken in together (`SEAT`, `SEAT_LEG`), and the glutes still overhang the thigh.
+- **The hips.** The torso's last few centimetres go in under the thighs (`dive`), and each thigh's top goes in under the torso above 0.88 m, so neither edge shows as a hem. A weight's thigh offset counts from the middle weight's, since the fitted thigh is the reference's at the middle weight.
+- **The limbs.** Each is the old part below a join and the fitted one above it, the sections mixed across the join (`lerpSection`): the leg at 0.56 to 0.70 m, its relief kept at half above. The arm is the old one throughout. So the builds, the weights and the mighty arm still scale it: `refSomaParts` multiplies each row by the old tables' ratio to the mesomorph at that height. It's lofted at the old body's density, about 23,500 triangles bare. Until 2026-12-15 the hd level was three times finer, which moved the surface by a median of 0.2 to 0.6 mm.
+
+What hangs off the body:
+
+- **Skinning.** The torso's round over the deltoid, out past the joint, goes 85% with the upper arm, or a lifted arm leaves it behind as a shell. Arms raised, out and cheering hold.
+- **Clothes** hull the body as before.
+- **The paint** (figure-hd.js) was laid out on the old body in metres. The fitted body's landmarks are within a centimetre or two of the old ones, because both are on one skeleton: the navel at 1.05, the shoulder blades 1.25 to 1.42. The pectoral's fold is 2 cm lower (1.25), so on the fitted body (`uAnat`, from `fittedBody(key)`) its line and the crease under a soft chest move down, and a man's nipple sits at (0.097, 1.283) on the fitted pectoral (`bustApex`).
+- **The head and face** are untouched; the torso's top blends into the neck from 1.445.
+
+### The woman
+
+Her torso and thighs come from her own reference (`tools/mesh-gen/out/image_2026-12-13_213011382/mesh.glb`), through the same script: `node scripts/shapes/body-fit.mjs --body woman` writes [figure-body-ref-woman.js](../../client/game/js/panels/figure-body-ref-woman.js), and with no `--body` it writes both. Her `BODIES` row in the script holds her landmarks on the mesh, her arm's angle (30.5° against his 25.3°) and her own armpit hold. Her rows run over the man's heights, so every build keeps one ring count and the street's bake pairs a man's body with a woman's vertex for vertex. Her arms, hands, knees, calves and feet are the old woman's, as his are the old man's. What's different about her (`FIT_BODY` in figure.js):
+
+- **Her bust is taken off the table and put back by the build.** The reference's breasts are one size, and a woman's bust is sized per person (`bustOf`). So the script holds her chest across the bust's band (1.20 to 1.44 m) to the line between the rows under and over it, bowed out a little, and `bustDome` adds the person's bust on top as before.
+- **Her proportions are counted against the woman build's**, since her table is a woman already: a build's hips, chest, waist, leg and thigh go on as they stand against `SCULPT_BUILDS.woman`'s, and her seat as it stands against the woman's own (`buttOf(0.5)`). So `woman` is the reference, and `hourglass` narrows her waist and widens her hips from there.
+- **Her upper arm is slimmed to her reference's.** The old woman's stood 20% wider and 35% deeper front to back, a bodybuilder's beside the reference. Between the elbow and the deltoid it's taken in (7% across, 15% front to back) and its muscle relief eased, by the muscle level, so a lean woman's thin arm isn't thinned again. Her forearm and deltoid already matched. The man's biceps stood 20% wider and 15% deeper than his reference's, so his upper arm is slimmed the same way (12% across, 13% front to back, relief 35%).
+- **No pectorals and no seat taken in.** Her chest is the bust's, and her reference's glutes are a woman's, so `SEAT` and `SEAT_LEG` are the man's only.
+- **The armpit.** Her side under the armpit is narrower than the shoulder's plane, so the plane starts from her own width there (`pit`, 0.152 against his 0.181) and widens to the joint, and the sides of the section ease from the one under the armpit to the one over it across 10 cm. Without that, her side stepped out 2 cm in one centimetre at the armpit. Only the sides ease: easing the whole section flattened the chest under a heavy woman's bust into a shelf.
+- **The hips.** Each thigh's top is set under the hip, its outside half a centimetre outside the torso's side at 0.86 m, eased in from mid-thigh, so a wide hip doesn't stand over the thigh as a skirt's hem. This runs for the man too. Her thigh fronts and belly crossed at one height all the way across, which read as a jagged hem. So both go in under a line rising from the groin to the hip (`FEM_GROIN`): the thigh's front above it, the torso's front below it where the thighs hide it. They cross steeply on that line, the groin's V.
+
+The shoulder's top, where the trapezius's slope meets the side's plane, is a round for both now, not a corner.
+
+### The trapezius and the amount of muscle
+
+Both references stood 2 to 3 cm higher between the neck and the shoulder than the old body: a bodybuilder's trapezius, which most people don't have. So over the top (from 1.40 m) the fitted torso's rows are drawn from a little higher up (`trapY`), which lowers the slope by 2 cm at the middle amount of muscle, close to the old body's line. The top ring, where the neck meets it, doesn't move.
+
+How much muscle a person has is its own setting, `mass` (0 to 1 on the figure's key; leave it unset and the weight decides, the same as 0.5). It's separate from `def`, which is tone: how sharply the muscles are drawn. `mass` changes:
+
+- the upper arm, the deltoid and the forearm, and the biceps' and triceps' relief: down by 26%, 16% and 12% at 0, but up by only 7%, 5% and 5% at 1, since the arm at the middle amount is already a strong one and more was a cartoon's (David 2026-12-14);
+- the thighs and calves by 8%, eased out below the hip so the groin and the seat don't move;
+- on the fitted body, the pectorals (none at 0, twice at 1) and the trapezius (the reference's at 1, 3 cm down at 0).
+
+A MORPHEX character's muscle setting drives both: `bodyShape` writes `muscle` (tone) and `mass` (amount) from it, and room-people.js passes `body.mass` to the key as it does `body.muscle` to `def`. In the Figure Lab, **tone** is the old muscle slider and **muscle** is the new one.
+
+The torso's top closes to just inside the neck by 1.49 m, under the neck's flare, as the old torso does. It used to reach the neck's size only at its top ring (1.51 m), so from 1.46 m up it stood 2 cm outside the neck: a collar with an inked shelf on top, which showed once the trapezius came down.
+
+To look at it:
+
+- **Figure Lab:** **fitted** draws it, and **old / fitted** draws one person twice, old on the left and fitted on the right. **reference beside** stands the mesh itself to the right, at our stature.
+- **The game:** it's what everybody is drawn on. For the old body, set `localStorage['figure.anatomy'] = '0'` and reload. Workers are told which body in the key they're posted.
+
+[figure-fitted.mjs](../../scripts/shapes/figure-fitted.mjs) gates it, for each body. Every build at both ends of weight, dressed and bare, builds sound, and its key says it's fitted while the old key is untouched. The built torso stays within 1.5 cm of its own table below the armpit, and the man's front too. The torso stops inside the arm's deltoid. The glutes overhang the thigh. The torso's side doesn't step out more than 1.25 cm in a centimetre from 1.15 to 1.38 m at any weight; the lean woman's armpit is the closest, at 1.2. Both ends of `mass` build sound and keep the shoulder capped, and the key carries it.
+
+### The seams, refined
+
+On 2026-12-14 David found the fitted bodies' joins worse than the old body's. Looked at plain-shaded beside the references, each had a cause:
+
+- **The armpit's ledge.** [body-fit.mjs](../../scripts/shapes/body-fit.mjs) slices the reference as posed below the shoulder and with its arms let down above it, and it switched at one row (1.30 m on the man). The ring jumped 3 cm in at the front and back of the side there, a groove under each armpit, front and back. The two slicings now cross over 5 cm.
+- **The thigh's balloon.** The reference's thigh is a size up on ours and the old knee a size down, and the thigh went from one to the other in 14 cm, standing out past the hip at mid-thigh. It now blends over 0.46 to 0.84 m. Below 0.8 m its outside runs in one line to the knee, bowed out 6 mm for the vastus; only its outside comes in.
+- **The seat's shelf.** The seat's bottom ring stood 2 cm behind the thigh, so the glutes ended in a flat underside. Over its last 5.5 cm the torso's back now rounds under to the thigh, in a quarter circle (`underSeat`: 16% of its depth on the man, 24% on the woman).
+  - The man's thigh used to be taken in all round the back under the seat. That's now mostly a fold under each cheek (`SEAT_FOLD`), deepest on the inside of the thigh's back and gone on its outside. Taken in all round, it made a line straight across the back.
+- **The groin.** The man's thighs now go in under his torso above the line rising from the groin to the hip, as the woman's do, so they meet in the groin's V rather than a hem.
+- **The knee.** The old kneecap spans most of the knee's front, which read as a band round it from the front. On the fitted body it's swapped for one about 5 cm across (`KNEECAP`). The knee is 9% fuller, and the old ring pinch at 0.49 m is shallower and longer.
+- **The shoulder line.** Under the lowered trapezius the torso's top ran 1 cm under the deltoid's round beside it, a coat hanger. The shoulder's plane now starts coming in toward the neck at 1.44 m (`FIT_BODY.slope`), and the line falls evenly from the neck to the deltoid. On the man the chest's front corner is also rounded 1.2 cm in against the plane above the armpit (`FIT_BODY.round`).
+- **The neck.** The torso and the neck ran within a millimetre of each other at the neck's base and crossed at a shallow angle, so the ink showed through as a black wedge from three-quarters. The torso now closes to 0.84 of the neck's size by 1.48 m, inside it by 4 mm or more.
+
+Still to do:
+
+- the jagged line where the thighs cross the torso along the groin's V, on both bodies, seen close;
+- the chest meeting the deltoid in a straight vertical crease from the front: they're separate surfaces;
+- the old arm's top standing as a small tab over the shoulder in a T-pose, on the old body as on the fitted;
+- checking `lite`, `crowd` and `far` by eye against the fitted surface;
+- the growth bones' bases on the chest (extra arms, wings, stalks), not yet looked at on the fitted body;
+- deleting the old station path.
+
 ## Open questions
 
 - **The street's own close-ups.** Answered by [street-people-ladder.md](street-people-ladder.md): the nearest few people on the street are drawn with this figure (gl/street-hd.js), posed on the CPU by `figurePeople` for now, and the crowd is dressed from the same look.

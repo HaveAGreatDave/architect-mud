@@ -6,8 +6,8 @@ import { tickPanic } from './panic.js';
 import { getZoneRadiation } from './zone-tags.js';
 import { randomUUID } from 'crypto';
 import { propagateSound } from './sounds.js';
-import { zoneAggroAllowed, enemyAttackPlayer, enemyAttackNpc, npcAttackNpc, npcAttackPlayer, isOnCooldown, clearCooldown, pvpSwing, formatBattleCry, getPlayerCombat, flushDirtyResources, applyStrikeToEnemy } from './combat.js';
-import { setStance, DEFAULT_STANCE } from './stance.js';
+import { zoneAggroAllowed, enemyAttackPlayer, enemyAttackNpc, npcAttackNpc, npcAttackPlayer, isOnCooldown, clearCooldown, pvpSwing, formatBattleCry, getPlayerCombat, flushDirtyResources, applyStrikeToEnemy, beatHeldMs, takeBeatAct, sendFightBeat, pvpHeldMs, pvpLead } from './combat.js';
+import { setStance, DEFAULT_STANCE, clearNextAct } from './stance.js';
 import { setFlag } from './flags.js';
 import { tickEntityAI, moveEntity, ensureBehaviourGraph } from './ai-behaviour.js';
 import { npcBanterTick } from './npc-banter.js';
@@ -148,6 +148,127 @@ async function forceNpcWorkRecheck() {
   }
 }
 
+// ── A player's beat (docs/proposals/fight-timeline.md) ───────────────────────
+// The tick finds a beat due within it and a timer lands it on time, so your blow comes when your cycle says and
+// the tape never lies by up to a tick. A beat never lands inside the gap after a blow on you (beatHeldMs). Before
+// it swings, the beat spends your action slot (takeBeatAct): a dodge or a brace takes the beat instead of a swing.
+const BEAT_TICK_MS = 1000;
+function beatDue(player, again, heldOf = beatHeldMs) {
+  const held = heldOf(player);
+  if (held <= 0) return true;
+  if (held <= BEAT_TICK_MS && !player._beatPending) {
+    player._beatPending = true;
+    setTimeout(() => {
+      player._beatPending = false;
+      if (getLivePlayer(player.id) === player) again(player);
+    }, held + 1);
+  }
+  return false;
+}
+// The beat went on a dodge or a brace: its line, and the tape.
+function beatNotSwung(player, beat) {
+  broadcastFn?.(null, beat.reply, null, player.id);
+  sendFightBeat(player);
+}
+
+function beatOnEnemy(player) {
+  const playerCombat = getPlayerCombat();
+  if (!playerCombat || !player.combatTargetId) return;
+  if (player._fleeIntent) return;   // breaking away: the next cycle is the flee attempt's (tick), not a swing's
+  const combatEnemy = world.enemies.get(player.combatTargetId);
+  if (!combatEnemy || combatEnemy.zoneId !== player.current_zone) {
+    player.combatTargetId = null;
+    return;
+  }
+  // Auto-attack never finishes an unconscious body. Standing over one and
+  // killing it has to be a thing you TYPE — it is charged as `execution` at
+  // 5 stars, and a crime that severe must never be committed by a background
+  // tick on your behalf. This is also what makes a mid-fight knockout visible
+  // at all rather than being undone a second later.
+  if (isOut(combatEnemy)) {
+    player.combatTargetId = null;
+    return;
+  }
+  if (!beatDue(player, beatOnEnemy)) return;
+  const beat = takeBeatAct(player);
+  if (!beat.swing) return beatNotSwung(player, beat);
+  playerCombat.resolveAttack(player, combatEnemy, broadcastFn)
+    .then(atkResult => {
+      if (atkResult?.type === 'combat') {
+        broadcastFn?.(null, { ...atkResult, auto: true }, null, player.id);
+      } else {
+        // Target gone (killed by another player, etc.) — stop
+        player.combatTargetId = null;
+      }
+      sendFightBeat(player);
+    })
+    .catch(() => {});
+}
+
+// PvP (docs/proposals/fight-timeline.md): the first to swing leads, the other's blows land at the midpoint of the
+// leader's cycle (combat.js pvpHeldMs), and each beat spends the action slot as a fight with an enemy does.
+function beatOnPlayer(player) {
+  if (!player.pvpTargetId) return;
+  const pvpTarget = getLivePlayer(player.pvpTargetId);
+  if (!pvpTarget || pvpTarget.current_zone !== player.current_zone) {
+    if (pvpTarget) {
+      pvpTarget.pvpTargetId = null;
+      pvpTarget._pvpPhase = null;
+      broadcastFn?.(null, { type: 'output', message: `${player.handle} has left. Combat ends.` }, null, pvpTarget.id);
+      sendFightBeat(pvpTarget);
+    }
+    player._pvpPhase = null;
+    broadcastFn?.(null, { type: 'output', message: 'Your opponent has left. Combat ends.' }, null, player.id);
+    player.pvpTargetId = null;
+    sendFightBeat(player);
+    return;
+  }
+  if (!beatDue(player, beatOnPlayer, (p) => pvpHeldMs(p, pvpTarget))) return;
+  const beat = takeBeatAct(player);
+  if (!beat.swing) { beatNotSwung(player, beat); sendFightBeat(pvpTarget); return; }
+  pvpLead(player, pvpTarget);
+  pvpSwing(player, pvpTarget).then(async result => {
+    if (!result) return;
+    pvpTarget._lastBlowOnAt = Date.now();   // its own next beat keeps the gap after this blow (beatHeldMs)
+    // Same rule as the PvE handler above: any hit attempt clears any
+    // non-standing posture, not just sitting.
+    if (forceStand(pvpTarget, 'attacked')) {
+      broadcastFn?.(null, { type: 'output', message: `You scramble to your feet as the attack comes in!` }, null, pvpTarget.id);
+    }
+    broadcastFn?.(null, { type: 'combat', message: result.attackerMsg, auto: true, crit: !!result.critical, killed: !!result.killed, dmg: result.hit === false ? 0 : (result.damage ?? null), part: result.part || null, power: !!result.power }, null, player.id);
+    broadcastFn?.(null, { type: 'combat_incoming', message: result.defenderMsg, crit: !!result.critical, dmg: result.hit === false ? null : (result.damage ?? null), player_update: { hp: result.defenderHp, hp_max: result.defenderHpMax } }, null, pvpTarget.id);
+    if (result.killed) {
+      player.pvpTargetId = null;
+      pvpTarget.pvpTargetId = null;
+      player._pvpPhase = pvpTarget._pvpPhase = null;   // a new fight between them starts a new order
+      await handlePlayerDeath(pvpTarget, player);
+    }
+    sendFightBeat(player); sendFightBeat(pvpTarget);
+  }).catch(() => {});
+}
+
+function beatOnNpc(player) {
+  const playerCombat = getPlayerCombat();
+  if (!playerCombat || !player.npcCombatTargetId) return;
+  const npc = world.npcs.get(player.npcCombatTargetId);
+  if (!npc || npc._dead || npc.zone_id !== player.current_zone) {
+    player.npcCombatTargetId = null;
+    return;
+  }
+  if (!beatDue(player, beatOnNpc)) return;
+  const beat = takeBeatAct(player);
+  if (!beat.swing) return beatNotSwung(player, beat);
+  playerCombat.resolveAttackNpc(player, npc, broadcastFn)
+    .then(atkResult => {
+      if (atkResult?.type === 'combat') {
+        broadcastFn?.(null, { ...atkResult, auto: true }, null, player.id);
+      } else {
+        player.npcCombatTargetId = null;
+      }
+    })
+    .catch(() => {});
+}
+
 async function tick() {
   // Idle gate: everything below is player-scoped (enemy AI only matters with a
   // player in-zone, auto-attack/NPC-retaliation need a live target, status/drug
@@ -258,7 +379,7 @@ async function tick() {
         if (result.hit) {
           target.hp = Math.max(0, target.hp - result.damage);
           target._resDirty = true; // coalesced into the 1s flushDirtyResources write
-          broadcastFn?.(null, { type:'combat_incoming', message:result.message, crit: !!result.critical, dmg: result.damage ?? null, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
+          broadcastFn?.(null, { type:'combat_incoming', message:result.message, crit: !!result.critical, heavy: !!result.heavy, staggered: !!result.staggered, dmg: result.damage ?? null, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
           if (target.hp <= 0) {
             // TAKEN ALIVE. A police manhunt unit (`_takesAlive`, set by
             // surveillance at ≥4★) beats you unconscious instead of killing you.
@@ -281,7 +402,7 @@ async function tick() {
           const currentTargetAlive = currentCombatEnemy && currentCombatEnemy.zoneId === target.current_zone;
           if (!currentTargetAlive && !((target.disengagedUntil || 0) > Date.now())) target.combatTargetId = enemy.instanceId;
         } else {
-          broadcastFn?.(null, { type:'combat_miss', message:result.message }, null, enemy.targetId);
+          broadcastFn?.(null, { type:'combat_miss', message:result.message, heavy: !!result.heavy, opening: !!result.opening }, null, enemy.targetId);
         }
       }).catch(() => {});
     }
@@ -304,36 +425,10 @@ async function tick() {
   // map, which is the normal case.
   tickPanic();
 
-  // Player auto-attack: sustain combat against combatTargetId each tick
-  for (const [playerId, player] of world.players) {
+  // Player auto-attack: sustain combat against combatTargetId (beatOnEnemy, below the tick)
+  for (const [, player] of world.players) {
     if (!playerCombat) break;
-    if (!player.combatTargetId) continue;
-    const combatEnemy = world.enemies.get(player.combatTargetId);
-    if (!combatEnemy || combatEnemy.zoneId !== player.current_zone) {
-      player.combatTargetId = null;
-      continue;
-    }
-    // Auto-attack never finishes an unconscious body. Standing over one and
-    // killing it has to be a thing you TYPE — it is charged as `execution` at
-    // 5 stars, and a crime that severe must never be committed by a background
-    // tick on your behalf. This is also what makes a mid-fight knockout visible
-    // at all rather than being undone a second later.
-    if (isOut(combatEnemy)) {
-      player.combatTargetId = null;
-      continue;
-    }
-    if (!isOnCooldown(playerId, 'attack')) {
-      playerCombat.resolveAttack(player, combatEnemy, broadcastFn)
-        .then(atkResult => {
-          if (atkResult?.type === 'combat') {
-            broadcastFn?.(null, { ...atkResult, auto: true }, null, playerId);
-          } else {
-            // Target gone (killed by another player, etc.) — stop
-            player.combatTargetId = null;
-          }
-        })
-        .catch(() => {});
-    }
+    beatOnEnemy(player);
   }
 
   // Contested flee: a player who tried to walk out of a fight has an intent
@@ -345,36 +440,8 @@ async function tick() {
     playerCombat.tickFleeIntent(player).catch(() => {});
   }
 
-  // PvP auto-attack: sustain combat between players each tick
-  for (const [playerId, player] of world.players) {
-    if (!player.pvpTargetId) continue;
-    const pvpTarget = getLivePlayer(player.pvpTargetId);
-    if (!pvpTarget || pvpTarget.current_zone !== player.current_zone) {
-      if (pvpTarget) {
-        pvpTarget.pvpTargetId = null;
-        broadcastFn?.(null, { type: 'output', message: `${player.handle} has left. Combat ends.` }, null, pvpTarget.id);
-      }
-      broadcastFn?.(null, { type: 'output', message: 'Your opponent has left. Combat ends.' }, null, playerId);
-      player.pvpTargetId = null;
-      continue;
-    }
-    if (isOnCooldown(playerId, 'attack')) continue;
-    pvpSwing(player, pvpTarget).then(async result => {
-      if (!result) return;
-      // Same rule as the PvE handler above: any hit attempt clears any
-      // non-standing posture, not just sitting.
-      if (forceStand(pvpTarget, 'attacked')) {
-        broadcastFn?.(null, { type: 'output', message: `You scramble to your feet as the attack comes in!` }, null, pvpTarget.id);
-      }
-      broadcastFn?.(null, { type: 'combat', message: result.attackerMsg, auto: true }, null, playerId);
-      broadcastFn?.(null, { type: 'combat_incoming', message: result.defenderMsg, player_update: { hp: result.defenderHp, hp_max: result.defenderHpMax } }, null, pvpTarget.id);
-      if (result.killed) {
-        player.pvpTargetId = null;
-        pvpTarget.pvpTargetId = null;
-        await handlePlayerDeath(pvpTarget, player);
-      }
-    }).catch(() => {});
-  }
+  // PvP auto-attack: sustain combat between players each tick, on the beat (beatOnPlayer)
+  for (const [, player] of world.players) if (player.pvpTargetId) beatOnPlayer(player);
 
   // One-sided auto-attack against offline sleeping players
   for (const [playerId, player] of world.players) {
@@ -384,26 +451,10 @@ async function tick() {
     playerCombat.offlineSleepSwing(player, player.offlinePvpTargetId, broadcastFn).catch(() => {});
   }
 
-  // Player auto-attack against NPC
-  for (const [playerId, player] of world.players) {
+  // Player auto-attack against NPC (beatOnNpc, below the tick)
+  for (const [, player] of world.players) {
     if (!playerCombat) break;
-    if (!player.npcCombatTargetId) continue;
-    const npc = world.npcs.get(player.npcCombatTargetId);
-    if (!npc || npc._dead || npc.zone_id !== player.current_zone) {
-      player.npcCombatTargetId = null;
-      continue;
-    }
-    if (!isOnCooldown(playerId, 'attack')) {
-      playerCombat.resolveAttackNpc(player, npc, broadcastFn)
-        .then(atkResult => {
-          if (atkResult?.type === 'combat') {
-            broadcastFn?.(null, { ...atkResult, auto: true }, null, playerId);
-          } else {
-            player.npcCombatTargetId = null;
-          }
-        })
-        .catch(() => {});
-    }
+    beatOnNpc(player);
   }
 
   // NPC retaliation against players — and, since NPCs can now target each other,
@@ -440,7 +491,7 @@ async function tick() {
       if (result.hit) {
         target.hp = Math.max(0, target.hp - result.damage);
         target._resDirty = true; // coalesced into the 1s flushDirtyResources write
-        broadcastFn?.(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, dmg: result.damage ?? null, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
+        broadcastFn?.(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, heavy: !!result.heavy, staggered: !!result.staggered, dmg: result.damage ?? null, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
         if (target.hp <= 0) {
           await handlePlayerDeath(target, null, { type: 'combat', label: `Killed by ${npc.name}` });
         } else if (!target.npcCombatTargetId && !((target.disengagedUntil || 0) > Date.now())) {
@@ -452,7 +503,7 @@ async function tick() {
           emit('npc.aggressed', { npc, target });
         }
       } else {
-        broadcastFn?.(null, { type: 'combat_miss', message: result.message }, null, target.id);
+        broadcastFn?.(null, { type: 'combat_miss', message: result.message, heavy: !!result.heavy, opening: !!result.opening }, null, target.id);
       }
     }).catch(() => {});
   }
@@ -871,6 +922,10 @@ export async function handlePlayerDeath(player, killer, cause = null) {
   setFlag('player', 'combat_stance', DEFAULT_STANCE, player).catch(() => {});
   player._dodgeUntil = 0;
   player._powQueued = false;
+  player._braceUntil = 0;
+  clearNextAct(player);   // the action slot (fight-timeline): a new life starts on a plain attack
+  player._lastBlowOnAt = 0;
+  player._beatSlot = null;
   player._fleeIntent = null;
   // Whatever had hold of you doesn't, on the other side of a respawn.
   player._grabbedBy = null;
@@ -1143,6 +1198,25 @@ async function ionStormTick() {
   }
 }
 
+// ── A storm's swells and lulls ───────────────────────────────────────────────
+// A storm doesn't strike at one steady rate: it builds to a run of strikes, goes
+// quiet, and builds again. `stormActivity` is that swell for the ground at
+// (x, y) now, about 1 on average (0.2 in a lull, 1.8 at a peak), from two slow
+// waves whose phase is the 12-tile block it's in, so neighbouring streets swell
+// together and the far side of a cell doesn't. Pure function of place and clock,
+// no state. It scales how often strikes come; `strikeIntensity` gives each one
+// its own brightness, brighter through a swell, so no two flashes look the same.
+// The kill odds stay on the cell's own intensity, so the danger doesn't move.
+export function stormActivity(x, y, t = Date.now() / 1000) {
+  const bx = Math.floor(x / 12), by = Math.floor(y / 12);
+  const ph = ((Math.imul(bx, 73856093) ^ Math.imul(by, 19349663)) >>> 0) / 4294967296 * 6.2832;
+  const u = 0.6 * Math.sin(t * 6.2832 / 170 + ph) + 0.4 * Math.sin(t * 6.2832 / 53 + ph * 2.3);
+  return Math.max(0.2, Math.min(1.8, 1 + 0.85 * u));
+}
+export function strikeIntensity(base, act, r = Math.random()) {
+  return Math.max(0.15, Math.min(1, base * (0.45 + 0.35 * act) * (0.6 + 0.8 * r)));
+}
+
 async function stormTick() {
   await ionStormTick();
   const { weatherType } = getEnvironmentState();
@@ -1156,11 +1230,12 @@ async function stormTick() {
     // flash (and kill) more often. Field disabled → uniform 0.5 (old behaviour).
     const intensity = getZoneStormIntensity(zoneId);
     if (intensity <= 0) continue;
-    if (Math.random() > intensity / 6) continue;   // 5s tick: 1/6 the 30s odds → same per-minute rate
+    const act = stormActivity(zone.grid_x ?? 0, zone.grid_y ?? 0);
+    if (Math.random() > intensity * act / 6) continue;   // 5s tick: 1/6 the 30s odds → same per-minute rate, swelling and easing
 
     // Flash the ground players + emit the world-coord strike the flight sim renders.
     broadcastFn?.(zoneId, { type: 'lightning' });
-    emit('weather.lightningStrike', { gx: zone.grid_x, gy: zone.grid_y, intensity });
+    emit('weather.lightningStrike', { gx: zone.grid_x, gy: zone.grid_y, intensity: strikeIntensity(intensity, act) });
 
     // Very rare: one player in the zone gets struck by lightning, scaled by
     // local storm intensity (1 in 500 per flash at a cell core).
@@ -1198,12 +1273,14 @@ async function stormTick() {
   const snap = getWeatherFieldSnapshot();
   for (const cell of snap?.systems || []) {
     if (cell.type !== 'storm') continue;
-    const expected = cell.intensity * 1.2;   // ~1 strike / 4s per cell at full intensity
+    const act = stormActivity(cell.x, cell.y);
+    const expected = cell.intensity * 1.2 * act;   // ~1 strike / 4s per cell at full intensity, swelling and easing
     const n = Math.floor(expected) + (Math.random() < expected % 1 ? 1 : 0);
-    for (let i = 0; i < Math.min(n, 4); i++) {
+    for (let i = 0; i < Math.min(n, 6); i++) {
       const rr = Math.sqrt(Math.random()) * cell.radius * 0.9, th = Math.random() * 6.2832;
       const gx = cell.x + Math.cos(th) * rr, gy = cell.y + Math.sin(th) * rr;
-      setTimeout(() => emit('weather.lightningStrike', { gx, gy, intensity: cell.intensity }), Math.random() * 4500);
+      const si = strikeIntensity(cell.intensity, act);
+      setTimeout(() => emit('weather.lightningStrike', { gx, gy, intensity: si }), Math.random() * 4500);
     }
   }
 }

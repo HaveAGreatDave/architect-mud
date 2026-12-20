@@ -1084,6 +1084,29 @@ over a synth stand-in, the bigger recordings on a crit. The same file's `sparkCu
 plays from a Clonejacker's hands as its `wireSpark` idle touches the leads (`wireSparkSound` in
 windshield.js), once per touch and only within 22 m.
 
+**Recorded bodies.** A blow is the synth's crack with a CC0 recording of what it lands on under it, from
+[combat-sfx.js](../client/shared/combat-sfx.js). Each table row names its `body` classes (`punch` for fists and
+`kinetic`, `blunt` for clubs, `blade` for blades and `edged`), and `combatCue` adds `bone` to an edge to the head or
+a blunt crit. The client's `audio_sfx_proc` handler appends a take of each class as a `sample` layer
+(`withCombatBody`). The take, its playback rate and its filter come from the cue's seed and intensity: a heavy
+blow is louder, brighter and lower. The synth layers always play; a take plays once its recording has decoded,
+and the recordings are fetched on a player's first `fight_beat`. Firearms and the `sizzle` rows have no body yet.
+A take's gain is capped at 0.85, since a punch is nearly all transient and levelling one to loudness would put it
+over full scale; with the crack on top the worst peak measured is 0.95. A kill plays `fallCue`, a recorded body
+hitting the floor 0.35 s after the blow, over a synth thud that stands in until it loads.
+
+**Voices.** Whoever is hit may grunt or cry out, and whoever dies gives a last cry, from CC0 recordings in
+`VOICES` ([combat-sfx.js](../client/shared/combat-sfx.js)): a man, a woman, a mutant, a beast, a cat and vermin, each
+with grunt, pain and death moods. An enemy's voice is `flags.voice` on its type ([flags-keys.md](flags-keys.md)):
+`person` is a man or a woman by the enemy, and `none` (drones, slimes, swarms, insects, eels) is silent. A player's
+is their `biological_sex`. The audio plugin decides on the server, so the room hears the same thing: a cry comes on
+15% of glancing blows up to 65% of heavy ones, always on a crit, never twice in 3 s from one body, and a heavy blow
+or a crit is `pain` where a light one is a `grunt`. It rides the blow's parameters as `voice: 'kind:mood'`, and the
+client plays it as a cue of its own, since a cue's recordings play only when all of them have loaded. A kill sends
+`deathCryCue` before the fall; your own death plays yours to you alone. About one man in 250 dies with the original
+Wilhelm scream, which Craig Smith released CC0 with the Sunset Editorial library. A voice's recordings load the
+first time it's heard in a fight; your own voice loads with the bodies.
+
 Deliberately **not** separate generators: `fry_crackle` is `sizzle` at high heat; `whisk` is `stir`
 with high-frequency movement; metal/ceramic/wood resonance are `impact` with a surface. Reuse over
 proliferation is the whole design.
@@ -1271,8 +1294,8 @@ worked. It is the one cue in this tier deliberately mixed **above** the others.
 
 ## Field recordings
 
-**Status: built.** The weather, the shore, the birds, a pet cat and the two sports' crowds play real recordings:
-86 CC0 recordings from Freesound, credited in [bibliography.md](reference/bibliography.md#field-recordings). Each is a row in
+**Status: built.** The weather, the shore, the birds, a pet cat, the two sports' crowds and a fight's blows play real
+CC0 recordings from Freesound, credited in [bibliography.md](reference/bibliography.md#field-recordings). Each is a row in
 `content/audio_samples` (`smp_field_<key>`), a mono 22,050 Hz 48 kbps MP3, and the table cues read is
 [field-recordings.js](../client/shared/field-recordings.js).
 
@@ -1303,6 +1326,7 @@ Recordings are played as they are: the SNES crush in `loadSample` doesn't touch 
 | A seat's thunder | two recorded claps added to the three it already had | [engine-audio.js](../client/game/js/panels/engine-audio.js) |
 | A room walked in GLASS | rain recorded from indoors, wind and thunder, placed at the nearest window or balcony door, with the listener turned with the camera; the birds and the surf round the building, just outside that opening and leaning toward where they are | [room-sfx.js](../client/shared/room-sfx.js), [room-sound.js](../client/game/js/panels/room-sound.js), [room-outdoors.js](../client/game/js/panels/room-outdoors.js) |
 | A pet cat in a room | 38 `cat_*` recordings: meows (hello, asking, hungry, cross, old), purrs, trills, chirps and chatter at birds, hisses and growls, grooming, snoring, claws on the floor and a post, landings and zoomies. Each clip names its own (gl/cat-clips.js `sound`): a bed under it and calls at moments, played where the cat is. Eating, drinking, lapping and the litter tray are built and wait for the bowl and the tray | [room-cat-sound.js](../client/game/js/panels/room-cat-sound.js), [cat-clips.js](../client/game/js/panels/gl/cat-clips.js) |
+| A fight | the body under each blow: punches, blunt hits, stabs and slashes, a bone snap on a head hit or a blunt crit (`combat_*`), and a body hitting the floor at a kill, all under the synth's crack, and the grunts, pain and last cries of whoever is hit (`voice_*`, `VOICES`) ([Combat](#combat)) | [combat-sfx.js](../client/shared/combat-sfx.js), `audio_sfx_proc` in [dispatch.js](../client/game/js/dispatch.js) |
 | The CPhL rink and the Grandstand | the crowd: the arena and the park loop under their beds (`crowd_arena`, `crowd_park`), and the cheer, goal, roar and boos play a cut each over their synthesis, which stands in until the recording loads. Every cut is by hand, from stretches measured clear of PA music and single voices ([systems-hockey-sound.md](systems-hockey-sound.md), K) | [hockey-sfx.js](../client/shared/hockey-sfx.js) (handed the table by [gameday-rink.js](../client/game/js/panels/gameday-rink.js)), [deadball-sfx.js](../client/shared/deadball-sfx.js) |
 
 The peregrine has no CC0 recording and keeps its FM call.

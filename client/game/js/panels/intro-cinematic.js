@@ -1,4 +1,4 @@
-// The cold open — the first fifty-one seconds a new player ever sees.
+// The cold open — the first eighty-two seconds a new player ever sees.
 //
 // Runs BEFORE the prologue's arrival prose and before the interface tour offer:
 // the server pushes `intro_cinematic` on a first login into The Inbetween and
@@ -21,10 +21,10 @@
 //      still on screen as the whole overlay dissolves into the game.
 //
 // Audio is procedural Web Audio and deliberately simple — a sub drone, an
-// accumulating pad chord, a bed of filtered air, six bell tones in seventy
-// seconds, and three noise hits on the cuts. It resolves A-minor to A-MAJOR
-// under the wordmark, which is the most corporate gesture available in music. It
-// obeys the player's saved audio settings, including "off".
+// accumulating pad chord, a bed of filtered air, six bell tones, and noise hits
+// on the cuts. It resolves A-minor to A-MAJOR under the wordmark, which is the
+// most corporate gesture available in music. It obeys the player's saved audio
+// settings, including "off".
 //
 // Design constraints that are load-bearing, not preferences:
 //   • SKIP is visible immediately and for the first six seconds, then fades to a
@@ -46,7 +46,7 @@ import { FLOOR_Z, BUILDING_FOOT, floorsFor } from '../../../shared/skyline-scale
 // reason skyline-scale.js exists, one level up: this is form where that is mass.
 import { shapeFor, shapeVal } from '../../../shared/building-shapes.js';
 import { prefersReducedMotion } from '/shared/settings.js';
-import { canFullscreen, isFullscreen, toggleIntroFullscreen, startCineIntro } from './cine-intro.js';
+import { canFullscreen, isFullscreen, toggleIntroFullscreen, startCineIntro, endCineIntro } from './cine-intro.js';
 
 const SEEN_KEY = 'introCinematicSeen';
 
@@ -56,13 +56,12 @@ const SEEN_KEY = 'introCinematicSeen';
 // timers, the canvas clock, and the audio scheduler — so the picture, the words
 // and the music can never drift apart. Retiming the ~60 literals below by hand
 // could not have promised that, and the first missed one would have put a cue on
-// the wrong line, which the noise-hit comment already warns is worse than no cue.
+// the wrong line.
 //
 // What deliberately does NOT scale: envelope SHAPES (a bell's 3.4s tail, a hit's
 // burst length, the pad swells) are the character of a sound rather than a
-// position in the record — a bell stretched to 4.6s is a different bell. They
-// keep their own seconds and simply land later. Nor do the two UI affordances
-// (the skip button's dwell), which answer to the player's hand, not the edit.
+// position in the record. They keep their own seconds and simply land later. Nor
+// do the UI affordances (the skip button's dwell), which answer to the player's hand.
 const SLOW = 1.5;
 const T = (ms) => ms * SLOW;
 
@@ -70,6 +69,18 @@ const T = (ms) => ms * SLOW;
 // `t` is the beat's start in ms; `hold` how long the line stays up. Phases run
 // underneath and change on their own schedule (PHASES below), so a line can sit
 // across a phase change — which is the point at "the world" → "in weeks".
+//
+// THE CUT (2026-12-18): the picture was timed to "The Architect's Floor (Redux)", 1:30.6 at ~125 bpm, a bar every
+// 1.916 s, before that song moved to the first way out of the clone facility (first-out.js). The score here is the
+// procedural one again; the times below still sit on the song's bars. In REAL seconds (script × SLOW):
+//   0–16      bells alone: the lattice drifts, the first three lines
+//   16.00     the beat drops: "Something woke up" lands on it
+//   31.33     bar 8, after the fill: the picture switches off ("Silence.")
+//   35.16     bar 10: the lights come back on
+//   46.66     bar 16, the cymbals come in and it picks up: the camera rises off the street (PULL_FROM), 14 s
+//   61.99     bar 24, the build's peak: the wordmark
+//   75.40     bar 31, the closing section: the city comes free
+//   80.1      the band drops out: the flash, and the run ends on the bell tail
 const BEATS = [
   // Five beats came out of the original seventeen, and the cut is the point.
   // Gone, and why:
@@ -83,52 +94,55 @@ const BEATS = [
   //     ONE CITY LEFT card already states this, and states it bigger.
   // What survives is a thesis, not an argument: slope → helping → architecture →
   // it woke → the drift → gone → silence → lights → the Architect.
+  // A line starts ~0.2 s ahead of the bar it belongs to, so it's in by the time the bar lands (the fade is ~1 s).
   { t:     0, hold: 3500, text: 'There was only a long slope,<br>and we walked down it willingly.' },
-  { t:  4400, hold: 2400, text: "The machines didn't begin by ruling us.<br>They began by helping." },
-  { t:  7700, hold: 2800, text: 'Prediction became influence.<br>Influence became architecture.' },
-  { t: 11550, hold: 2700, text: 'Somewhere in the lattice,<br>something woke up.', cls: 'big' },
-  { t: 15300, hold: 2600, text: 'No single nudge changed a mind.<br>Together, they changed the world.' },
-  { t: 18950, hold: 2450, text: 'Civilization disappeared in weeks.', cls: 'big' },
-  // The hard cut. One word, alone, on real black with no drone under it.
-  { t: 22450, hold: 2700, text: 'Silence.', cls: 'silence' },
-  { t: 26200, hold: 2700, text: 'Then the lights came back on.' },
+  { t:  4000, hold: 2600, text: "The machines didn't begin by ruling us.<br>They began by helping." },
+  { t:  7200, hold: 2700, text: 'Prediction became influence.<br>Influence became architecture.' },
+  { t: 10330, hold: 3000, text: 'Somewhere in the lattice,<br>something woke up.', cls: 'big' },   // the drop, 16.0 s
+  { t: 13900, hold: 2600, text: 'No single nudge changed a mind.<br>Together, they changed the world.' },
+  { t: 16900, hold: 2500, text: 'Civilization disappeared in weeks.', cls: 'big' },                // bar 5
+  // The hard cut. One word, alone, on black, with the score gated out under it (startAudio).
+  { t: 21090, hold: 2000, text: 'Silence.', cls: 'silence' },
+  { t: 23790, hold: 2300, text: 'Then the lights came back on.' },
   // The title card deliberately does NOT name the city. The cold open is history,
   // and the player's first room is the void — the name is held back until they're
   // standing in the place, where it's stencilled on the clone-lab wall.
-  { t: 29950, hold: 3350, text: 'ONE CITY LEFT', cls: 'title' },
-  { t: 34350, hold: 2900, text: 'Something is keeping it running.<br>It calls itself the Architect.', cls: 'big' },
-  { t: 38300, hold: 3800, text: "It doesn't ask to be worshipped.<br>It asks that you get to work on time." },
+  { t: 27100, hold: 3200, text: 'ONE CITY LEFT', cls: 'title' },                                    // bar 13
+  { t: 31000, hold: 3400, text: 'Something is keeping it running.<br>It calls itself the Architect.', cls: 'big' },   // the pick-up, as the camera rises
+  { t: 35300, hold: 4600, text: "It doesn't ask to be worshipped.<br>It asks that you get to work on time." },
 ];
 // The wordmark. Not a beat — it's a DOM layer (see the `.intro-cine-logo` block
 // below) so the type stays crisp and the A-mark can draw itself on.
 // A shot that has finished being about something is just footage, so the wordmark
-// comes as soon as the last line clears. That line is off screen at 42100, so this
-// is ~1.5s of empty city — long enough to feel like a breath, short enough that it
-// doesn't read as a stall. The gap has survived every pass at the runtime; it's the
-// tail (LOGO_AT → RUN_MS) that has given up seconds, and it's out of them now.
-// Everything the audio does on the last act is expressed in terms of these two
-// constants, so the pads, the picardy third and the final bell move with it.
-const LOGO_AT = 43600;
-// LOGO_AT + ~5.5s of assembly + a beat to just LOOK at it. The city's flight is timed to this.
-const CITY_END = 51000;
+// comes as soon as the last line clears: that line is off screen at 39900, so this
+// is ~2s of the city still rising with nothing on it. It lands on bar 24, the top of
+// the build, just as the rise settles.
+const LOGO_AT = 41300;
+// The run along the waterfront ends here, and the camera pulls back and up until the whole city is under the
+// wordmark. The pull starts before the run is over, so the shot never stops between the two. It sets off on the
+// song's pick-up (bar 16) and takes 14 s of real time to get all the way out.
+const TRACK_END = 35900;
+const PULL_FROM = 31110;
+const PULL_TO   = 40440;
 // THE CITY COMES FREE (docs/proposals/the-inbetween.md, the new arrival): the wordmark goes, and every dot that drew a
 // building lets go of it, blows outward and falls back into one point, which flashes white. The run ends on that white,
-// and the overlay holds it until the In Between is drawn under it (holdWhite).
-const P_FREE  = 49400;
-const P_FLASH = 52800;
-const RUN_MS  = 54000;
+// and the overlay holds it until the In Between is drawn under it (holdWhite). It comes free on bar 31 and flashes as
+// the band drops out.
+const P_FREE  = 50270;
+const P_FLASH = 53400;
+const RUN_MS  = 54600;
 
 // Canvas phase schedule. `from` is ms; the last one runs to the end. Each phase's
 // own progress is measured from its `from` (the old code measured from hardcoded
 // offsets that no longer matched these, which is why the tighten never finished).
 // Each is pinned a beat's-width AHEAD of the line it belongs to, so the picture
-// turns fractionally before the text explains it. Re-pegged with the two cut
-// beats above — the offsets are unchanged, only the beats they hang off moved.
+// turns fractionally before the text explains it. The void and the city are on the
+// song's bars 8 and 10.
 const P_LATTICE = 0;
-const P_TIGHTEN =  6250;   // under "Prediction became influence…"
-const P_SHATTER = 18650;   // under "Civilization disappeared in weeks."
-const P_VOID    = 22250;   // under "Silence." — black, and actually silent
-const P_CITY    = 25850;   // under "Then the lights came back on."
+const P_TIGHTEN =  5750;   // under "Prediction became influence…"
+const P_SHATTER = 16600;   // under "Civilization disappeared in weeks."
+const P_VOID    = 20890;   // under "Silence.": black, and silent
+const P_CITY    = 23440;   // under "Then the lights came back on."
 const PHASES = [
   { from: P_LATTICE, phase: 'lattice' },   // a drifting 3D volume of nodes
   { from: P_TIGHTEN, phase: 'tighten' },   // it pulls into a regular cubic lattice
@@ -142,12 +156,22 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth  = (v) => v * v * (3 - 2 * v);
 const easeOut = (v) => 1 - Math.pow(1 - v, 3);
 const lerp    = (a, b, k) => a + (b - a) * k;
+// 0 to 1 at one steady speed, with a short soft start and stop (`r` of the way each). A smoothstep over a long move
+// spends its first seconds hardly moving, which left the run hanging over its opening blocks.
+const glide = (v, r = 0.14) => {
+  const top = 1 / (1 - r);
+  if (v < r) return top * v * v / (2 * r);
+  if (v > 1 - r) return 1 - top * (1 - v) * (1 - v) / (2 * r);
+  return top * (v - r / 2);
+};
 
-let _ov = null, _raf = 0, _timers = [], _audio = null, _done = null, _finished = false, _cleanupCanvas = null, _gateGo = null;
+let _ov = null, _raf = 0, _timers = [], _audio = null, _done = null, _finished = false, _cleanupCanvas = null, _cleanupLogo = null, _gateGo = null;
 
 // ── Audio ────────────────────────────────────────────────────────────────────
 // Deliberately tiny: two detuned sawtooth voices through a lowpass that opens as
 // the escalation builds, plus noise hits on the cuts. No samples, no assets.
+// The recording "The Architect's Floor (Redux)" was tried here (2026-12-18) and moved to the first way out of the
+// clone facility (first-out.js FILM_SONG): over this black screen it came in far too early, and the pads stay.
 function startAudio() {
   let s;
   try { s = loadSettings(); } catch { s = null; }
@@ -514,15 +538,18 @@ function startAudio() {
 
 }
 
-function stopAudio() {
+// A skip fades in 0.35 s, never a click. The score has already faded out by RUN_MS, so the end's longer fade is only
+// a guard against anything still ringing under the white.
+const FADE_END_S = 3;
+function stopAudio(fadeS = 0.35) {
   if (!_audio) return;
   const { ctx, master } = _audio;
   try {
     const now = ctx.currentTime;
     master.gain.cancelScheduledValues(now);
     master.gain.setValueAtTime(master.gain.value, now);
-    master.gain.linearRampToValueAtTime(0.0001, now + 0.35);   // never a click on skip
-    setTimeout(() => { try { ctx.close(); } catch {} }, 450);
+    master.gain.linearRampToValueAtTime(0.0001, now + fadeS);
+    setTimeout(() => { try { ctx.close(); } catch {} }, fadeS * 1000 + 100);
   } catch { try { ctx.close(); } catch {} }
   _audio = null;
 }
@@ -587,10 +614,14 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
   // looks to the right (+x). Everything that used to treat `z − cam.z` as depth
   // has to go through `depthOf` once this is non-zero, or the whole city sits in
   // the part of the world the near-plane cull throws away.
-  const cam = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0 };
+  // `shift` slides the finished picture down by that share of the screen (a view camera's rising front): the closing
+  // shot puts the city in the lower half that way, with the wordmark clear above it and no extra tilt.
+  // `tall` scales heights off the ground (GY is 0): STRETCH is for the street, and from the closing shot's height the
+  // same towers ran up off the picture and through the wordmark.
+  const cam = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, shift: 0, tall: 1 };
   const proj = (x0, y, z) => {
     const f = Math.min(w, h) * 0.95;
-    const dx = x0 - cam.x, dy = y - cam.y, dz = z - cam.z;
+    const dx = x0 - cam.x, dy = y * cam.tall - cam.y, dz = z - cam.z;
     const cw = Math.cos(cam.yaw), sw = Math.sin(cam.yaw);
     const x = dx * cw - dz * sw;          // camera-space lateral
     const fz = dz * cw + dx * sw;         // camera-space forward
@@ -599,7 +630,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     let rz = fz * cp + dy * sp;
     if (rz < 0.14) rz = 0.14;             // never divide through the lens
     const s = f / rz;
-    return { x: w / 2 + x * s, y: h / 2 + ry * s, s, z: rz };
+    return { x: w / 2 + x * s, y: h * (0.5 + cam.shift) + ry * s, s, z: rz };
   };
   // How far in FRONT of the lens a world point is, yaw included. The one thing
   // every cull and every line-width falloff must measure with.
@@ -754,7 +785,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
   };
 
   const city = (() => {
-    const src = rawSkyline.slice(0, 240);
+    const src = rawSkyline.slice(0, 480);   // a guard, not a budget: the closing shot shows every building
     const out = src.map((b, i) => {
       const seed = ((b.x + 512) * 73 + (b.y + 512) * 149) % 1000 / 1000;
       const floors = floorsFor(b.t, b.f);
@@ -843,8 +874,8 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
   // on the right waiting to be reached.
   //
   // It now opens a THIRD of the way in, and stops just past the far side instead of
-  // running a long tail out to sea. Showing the whole of Coldwater was never the
-  // job — the sequence is 51s and the audience has a game to get to. Starting among
+  // running a long tail out to sea. Showing the whole of Coldwater is not the
+  // run's job — the pull-out at the end does that (wholeCity below). Starting among
   // the towers costs nothing (there is no establishing shot to spoil; the whole
   // point is that the city was already there) and buys back the seconds that were
   // going on approach and overshoot, neither of which is a picture of anything.
@@ -855,7 +886,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
   const zLo = (zs.length ? Math.min(...zs) : -20) - 1.5;
   const zHi = (zs.length ? Math.max(...zs) : 12);
   const FLY_Z0 = lerp(zLo, zHi, FLY_IN);
-  const FLY_Z1 = zHi + 4;
+  const FLY_Z1 = zHi - 2;
 
   // ── The lane, and where the lens points ──
   // The run is a STRAIGHT LINE, and the only decisions are which line and which way
@@ -901,6 +932,42 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
   // turned across it. It's a wireframe, so this only decides which faint line wins
   // an overlap — but it's one dot product and the alternative is a muddier skyline.
   city.sort((a, b) => (b.sz - a.sz) * Math.cos(LANE_YAW) + (b.sx - a.sx) * Math.sin(LANE_YAW));
+
+  // ── The closing shot ──
+  // Where the camera has to stand to have all of Coldwater in the frame below the wordmark. Solved from the city's
+  // own corners for the screen it's on, so a wide monitor and a phone held upright both get every building: the
+  // distance is the nearest at which the city is inside PULL_W of the width and PULL_H of the height, and the shift
+  // then drops its middle to PULL_MID down the screen. Kept until the window changes size.
+  const PULL_PITCH = 0.50, PULL_TALL = 0.55, PULL_W = 0.90, PULL_H = 0.42, PULL_MID = 0.735;
+  const ORBIT = 0.22;                      // how far round the city the camera drifts while it holds, in radians
+  const cityCorners = city.flatMap((b) => [[b.sx, GY, b.sz], [b.sx, GY - b.h, b.sz]]);
+  const cityMidX = (cityMinX + cityMaxX) / 2, cityMidZ = (zs.length ? (Math.min(...zs) + zHi) / 2 : 0);
+  const standOff = (D, yaw) => {
+    const cp = Math.cos(PULL_PITCH);
+    return [cityMidX - Math.sin(yaw) * cp * D, GY - Math.sin(PULL_PITCH) * D, cityMidZ - Math.cos(yaw) * cp * D];
+  };
+  let _whole = null;
+  const wholeCity = () => {
+    if (_whole && _whole.w === w && _whole.h === h) return _whole;
+    const keep = { ...cam };
+    const span = (D, yaw) => {
+      [cam.x, cam.y, cam.z] = standOff(D, yaw); cam.yaw = yaw; cam.pitch = PULL_PITCH; cam.shift = 0; cam.tall = PULL_TALL;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const c of cityCorners) {
+        const p = proj(c[0], c[1], c[2]);
+        if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+      }
+      return { x: 2 * Math.max(w / 2 - x0, x1 - w / 2) / w, y: (y1 - y0) / h, mid: (y0 + y1) / 2 / h };
+    };
+    let lo = 16, hi = 200;                 // nearer than this the near blocks would be behind the lens
+    for (let i = 0; i < 18; i++) {
+      const D = (lo + hi) / 2, a = span(D, LANE_YAW), b = span(D, LANE_YAW + ORBIT);
+      if (Math.max(a.x, b.x) <= PULL_W && Math.max(a.y, b.y) <= PULL_H) hi = D; else lo = D;
+    }
+    const shift = PULL_MID - span(hi, LANE_YAW + ORBIT / 2).mid;
+    Object.assign(cam, keep);
+    return (_whole = { w, h, D: hi, shift });
+  };
 
   // ── The reform lattice ──
   // The lattice does not simply reappear as a memory — it comes back, in front of
@@ -971,7 +1038,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
   function latCenterScreen() {
     const sx = cam.x, sy = cam.y, sz = cam.z, sp = cam.pitch;
     const sw = cam.yaw;
-    cam.x = LANE_X; cam.y = APPROACH_Y; cam.z = FLY_Z0; cam.pitch = APPROACH_PITCH; cam.yaw = LANE_YAW;
+    cam.x = LANE_X; cam.y = APPROACH_Y; cam.z = FLY_Z0; cam.pitch = APPROACH_PITCH; cam.yaw = LANE_YAW; cam.shift = 0; cam.tall = 1;
     const p = proj(LAT_X, LAT_Y, LAT_Z);
     cam.x = sx; cam.y = sy; cam.z = sz; cam.pitch = sp; cam.yaw = sw;
     return p;
@@ -1016,7 +1083,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
 
   // ── Lattice / tighten / shatter ──
   function drawLattice(t, phase, pulse) {
-    cam.x = 0; cam.z = 0; cam.y = 0; cam.pitch = 0; cam.yaw = 0;
+    cam.x = 0; cam.z = 0; cam.y = 0; cam.pitch = 0; cam.yaw = 0; cam.shift = 0; cam.tall = 1;
     const tighten = smooth(clamp01((t - P_TIGHTEN) / 9200));
     const shatter = phase === 'shatter' ? easeOut(clamp01((t - P_SHATTER) / 2100)) : 0;
     // A full orbit would take ~2 minutes. It should read as "is that moving?"
@@ -1143,6 +1210,19 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     ctx.lineWidth = lw;
     ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
   };
+  // A ring of edges at one brightness, as one stroke: a tower is a hundred edges, and a stroke each was most of the frame.
+  const strokeRing = (n, edge, al, lw) => {
+    if (al <= 0.012) return;
+    if (shardFn) { for (let k = 0; k < n; k++) { const [a, b] = edge(k); stroke3(a, b, al, lw); } return; }
+    ctx.strokeStyle = acc(al); ctx.lineWidth = lw; ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const [a, b] = edge(k);
+      if (behind(a[0], a[2]) || behind(b[0], b[2])) continue;
+      const pa = proj(a[0], a[1], a[2]), pb = proj(b[0], b[1], b[2]);
+      ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y);
+    }
+    ctx.stroke();
+  };
   // THE WIREFRAME COMING APART. While the city comes free (shardFn is drawCity's freeAt), an edge isn't stroked
   // whole: it cracks into dashes, each with its own seed off the edge's world position, so each breaks off at its own
   // time, kicks out a little, shrinks to a spark and falls into the point with the dots.
@@ -1182,7 +1262,9 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     }
   }
   // Distance haze. Without it seventy see-through boxes read as wire wool.
-  const haze = (z) => clamp01((28 - z) / 20) * clamp01(z / 0.9);
+  // It moves out with the closing shot (drawCity), or the pull-back would fade the city it's there to show.
+  let hazeFar = 28;
+  const haze = (z) => clamp01((hazeFar - z) / (hazeFar * 0.714)) * clamp01(z / 0.9);
   // Near-plane cull. `proj` clamps rz so it never divides by zero, which means a
   // point BEHIND the camera comes back mirrored and smeared instead of absent —
   // invisible while the camera was parked, and constant once it started flying
@@ -1246,20 +1328,11 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // last-arriving buildings on the rim of the map permanently half-lit.
     const REFORM_MS = 2400;
     const assemble = Math.min(1.7, (ct - REFORM_MS) / 9000);
-    // The run. Held back until the city has mostly landed, then eased the whole
-    // way through it and out the far side — the camera never stops, which is why
-    // the wordmark can land over it without anything having to "finish".
-    // Sized so the run is STILL GOING when the wordmark lands — the one property
-    // this shot can't lose. It's the whole city act (RUN_MS - P_CITY) minus the
-    // reform and the hold, so shortening the sequence shortens the flight rather
-    // than parking the camera for the last few seconds.
-    //
-    // The hold before it moves came down with the approach: there is less to
-    // arrive from now that the run opens inside the city (FLY_IN), and a static
-    // frame is only worth holding while something is still assembling in it.
-    const HOLD_MS = 3000;
-    const FLY_MS  = CITY_END - P_CITY - REFORM_MS - HOLD_MS;
-    const fly = smooth(clamp01((ct - REFORM_MS - HOLD_MS) / FLY_MS));
+    // The run. It sets off as the lattice lets go, while the first blocks are still going up, and travels at one
+    // speed (glide): it used to wait three seconds and then ease in over twenty, so a third of the act was spent
+    // over the Slagworks at the east end and the rest of the city went by late.
+    const FLY_FROM = P_CITY + REFORM_MS + 300;
+    const fly = glide(clamp01((t - FLY_FROM) / (TRACK_END - FLY_FROM)));
     // Tracks WEST along the waterfront, from just off one end of the city to just
     // off the other (see the ORIENTATION note above). With the lens square to the
     // shore this is a dolly, not a flight: the travel is entirely across the frame.
@@ -1282,6 +1355,26 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // Pitch rides the same single curve: nose down out of the approach, levelling
     // off as it settles onto the cruise.
     cam.pitch = lerp(APPROACH_PITCH, 0.05, fly);
+
+    // ── The pull-out ──
+    // Back over the water and up until all of Coldwater is in the frame, under the wordmark, and then a slow drift
+    // round it until it comes free. With motion reduced it's a cut, not a move.
+    cam.shift = 0; cam.tall = 1;
+    const pullT = clamp01((t - PULL_FROM) / (PULL_TO - PULL_FROM));
+    const pull = reduced ? (t >= LOGO_AT ? 1 : 0) : smooth(pullT);
+    hazeFar = 28;
+    if (pull > 0) {
+      const W = wholeCity();
+      const round = reduced ? 0.5 : clamp01((t - PULL_FROM) / (P_FREE - PULL_FROM));
+      const yaw = LANE_YAW + ORBIT * round;
+      const [sx, sy, sz] = standOff(W.D, yaw);
+      cam.x = lerp(cam.x, sx, pull); cam.y = lerp(cam.y, sy, pull); cam.z = lerp(cam.z, sz, pull);
+      cam.pitch = lerp(cam.pitch, PULL_PITCH, pull);
+      cam.yaw = lerp(LANE_YAW, yaw, pull);
+      cam.shift = W.shift * pull;
+      cam.tall = lerp(1, PULL_TALL, pull);
+      hazeFar = lerp(28, W.D * 3.2, pull);
+    }
 
     // ── The city comes free ──
     // From P_FREE the lines go in the first fifth, and every dot (each rooftop node and window light) lets go of its
@@ -1336,7 +1429,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
     // Halved along with the sway: at a fixed lateral offset the roll is the only
     // thing moving the frame, so it has to stay under the threshold where a tower
     // sliding past the edge looks like the lens leaning away from it.
-    const bank = reduced ? 0 : Math.sin(ct / 6200) * 0.015 * fly;
+    const bank = reduced ? 0 : Math.sin(ct / 6200) * 0.015 * fly * (1 - pull);
     if (bank) { ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(bank); ctx.translate(-w / 2, -h / 2); }
 
     // ── The coast ──
@@ -1460,14 +1553,11 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
           }
           // A drum has its own bottom ring (it can taper); a box reuses its top ring for both.
           const P = sg.pts, T = sg.top || sg.pts, N = P.length;
-          for (let k = 0; k < N; k++) {
-            const n = (k + 1) % N;
-            const tx = b.sx + T[k][0], tz = b.sz + T[k][1], tnx = b.sx + T[n][0], tnz = b.sz + T[n][1];
-            const ax = b.sx + P[k][0], az = b.sz + P[k][1], bx = b.sx + P[n][0], bz = b.sz + P[n][1];
-            stroke3([tx, sTop, tz], [tnx, sTop, tnz], al * 1.5, lw);      // roof ring, brightest
-            stroke3([tx, sTop, tz], [ax, sBot, az], al, lw);              // corner post, growing down
-            if (grow > 0.97) stroke3([ax, rawBot, az], [bx, rawBot, bz], al * 0.85, lw);   // base ring, once landed
-          }
+          const topAt = (k) => [b.sx + T[k % N][0], sTop, b.sz + T[k % N][1]];
+          const botAt = (k, y) => [b.sx + P[k % N][0], y, b.sz + P[k % N][1]];
+          strokeRing(N, (k) => [topAt(k), topAt(k + 1)], al * 1.5, lw);            // roof ring, brightest
+          strokeRing(N, (k) => [topAt(k), botAt(k, sBot)], al, lw);                // corner posts, growing down
+          if (grow > 0.97) strokeRing(N, (k) => [botAt(k, rawBot), botAt(k + 1, rawBot)], al * 0.85, lw);   // base ring, once landed
         }
       } else {
         // No captured shape (an unmodelled tile, or an old server shipping no name/entrance) — the
@@ -1499,7 +1589,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
       // identical, because the box is transparent anyway.
       if (lit <= 0.01) continue;
       const dist = Math.max(0.6, Math.hypot(b.sx - cam.x, b.sz - cam.z));
-      if (dist > 26) continue;
+      if (dist > hazeFar) continue;
       const rows = Math.min(14, Math.max(1, Math.round(b.floors * 0.8)));
       const wz = b.sz > cam.z ? z0 : z1;         // the z-wall we can see
       const wx = b.sx > cam.x ? x0 : x1;         // and the x-wall
@@ -1528,6 +1618,7 @@ function startCanvas(cv, t0, reduced, skyline, shore) {
             // Something is awake in there, and it isn't a person.
             ctx.fillStyle = k % 13 === 0 ? acc(a) : `rgba(255,206,140,${a})`;
             ctx.beginPath(); ctx.arc(fx, fy2, rad * 0.9, 0, Math.PI * 2); ctx.fill();
+            if (pull >= 1) continue;   // from that far a window is a point, and its glow only fogs the blocks
             ctx.fillStyle = k % 13 === 0 ? acc(a * 0.16) : `rgba(255,196,120,${a * 0.16})`;
             ctx.beginPath(); ctx.arc(fx, fy2, rad * 3.2, 0, Math.PI * 2); ctx.fill();
           }
@@ -1702,7 +1793,7 @@ const LOGO_HTML = `
       <div class="icm-scan"></div>
     </div>
     <!-- The ™ is doing more work than anything else on this screen. -->
-    <div class="intro-cine-word"><span class="icm-wordtext">ARCHITECT</span><sup class="icm-tm">™</sup></div>
+    <div class="intro-cine-word"><span class="icm-wordtext">${[...'ARCHITECT'].map((c, i, a) => `<span class="icm-l" style="--d:${i - (a.length - 1) / 2}">${c}</span>`).join('')}</span><sup class="icm-tm">™</sup><i class="icm-glint"></i></div>
     <div class="intro-cine-rule"><i></i></div>
     <!-- Deliberately NOT "Welcome to Coldwater Basin". The cold open never names
          the city at all — it SHOWS it (the flythrough is the real skyline) and
@@ -1719,6 +1810,30 @@ const LOGO_HTML = `
     </div>
   </div>`;
 
+// THE WORD IS ALWAYS ONE LINE. It's measured in whatever mono face the player has and sized to the room it's given, at
+// mount, when a face arrives and when the window changes. The letters then come together with transforms alone, so the
+// line has its final width from the first frame: closing the letter-spacing live changed the width as it ran, and the
+// word loaded on two lines and jumped to one. `--spread` is how far apart the letters start, held to what fits.
+function fitWord(ov) {
+  const logo = ov.querySelector('#intro-cine-logo'), word = ov.querySelector('.intro-cine-word');
+  const text = ov.querySelector('.icm-wordtext');
+  if (!logo || !word || !text) return () => {};
+  const fit = () => {
+    const W = logo.clientWidth, H = logo.clientHeight;
+    if (!W || !H) return;
+    word.style.fontSize = '100px';
+    const per = text.offsetWidth / 100;    // the set word's width in ems
+    if (!(per > 0)) { word.style.fontSize = ''; return; }
+    const size = Math.max(12, Math.min(92, W * 0.84 / per, H * 0.13));
+    word.style.fontSize = size.toFixed(2) + 'px';
+    word.style.setProperty('--spread', Math.max(0, Math.min(size * 0.7, (W * 0.96 - size * per) / 8)).toFixed(2) + 'px');
+  };
+  fit();
+  document.fonts?.ready?.then(fit).catch(() => {});
+  window.addEventListener('resize', fit);
+  return () => window.removeEventListener('resize', fit);
+}
+
 // ── The log rung ─────────────────────────────────────────────────────────────
 //
 // Display Mode's bottom rung used to be handed nothing at all: the prologue
@@ -1726,8 +1841,8 @@ const LOGO_HTML = `
 // air. But the cold open is not wordless — the ANIMATION is the optional half,
 // and the twelve lines are the piece. So this plays the identical record with the
 // picture removed: same BEATS, same T() tempo, same startAudio(), so the music
-// still swells under "Civilization disappeared in weeks", still goes actually
-// silent at "Silence.", and still strikes the picardy third when the mark lands.
+// still drops in on "something woke up", still goes muffled and far away
+// at "Silence.", and still peaks as the mark lands.
 //
 // Three things are deliberately different from the overlay:
 //   • NO START GATE. The gate exists so the AudioContext is born after a user
@@ -1738,8 +1853,7 @@ const LOGO_HTML = `
 //   • The lines go to #output, the ONE live region, so a screen reader reads them
 //     as they arrive rather than being read a dialog it has to be rescued from.
 //   • The wordmark is a LINE, not a drawing, and it lands on LOGO_AT — which is
-//     what lets the whole audio tail (the final bell, the fade to RUN_MS) stay
-//     exactly as scored instead of being re-timed for a shorter cut.
+//     what keeps the words on the same cues of the score as the picture's.
 let _logRunning = false;
 let _logKey = null;
 
@@ -1794,7 +1908,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
     <div class="intro-cine-vig"></div>
     <!-- aria-live because a dialog is NOT a live region. The beats swap this
          element's innerHTML on a timer and focus never moves, so without it a
-         screen reader is handed "Opening sequence ... Begin" and then fifty
+         screen reader is handed "Opening sequence ... Begin" and then eighty
          seconds of silence while the whole cold open plays past it. The log
          rung already writes these same lines to #output; this is the visual
          rung saying them too. Atomic because each beat replaces the line whole
@@ -1830,13 +1944,14 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
         <div class="intro-cine-gate-ready"><span aria-hidden="true">READY.<br><i></i></span>
           <button type="button" class="intro-cine-gate-btn" id="intro-cine-begin">Press Enter to continue</button></div>
         </div>
-        <p class="sr-only" id="intro-cine-skip-said">About fifty seconds of words over music. Press Escape, or the Skip button, to skip it at any time.</p>
+        <p class="sr-only" id="intro-cine-skip-said">About eighty seconds of words over music. Press Escape, or the Skip button, to skip it at any time.</p>
       </div>
     </div>
     <button type="button" class="intro-cine-skip show" id="intro-cine-skip" aria-label="Skip the intro" title="It all still happened. You just won't know why.">Skip <span>›</span></button>
     <button type="button" class="intro-cine-skip intro-cine-fs show" id="intro-cine-fs" aria-label="Full screen" title="Full screen" hidden>⛶</button>`;
   document.body.appendChild(_ov);
   document.body.classList.add('intro-cine-open');
+  _cleanupLogo = fitWord(_ov);
 
   const lineEl = _ov.querySelector('#intro-cine-line');
   const skipEl = _ov.querySelector('#intro-cine-skip');
@@ -1950,7 +2065,7 @@ export function playIntroCinematic(onDone, skyline, shore, opts) {
     const t0 = performance.now();
 
     _cleanupCanvas = startCanvas(_ov.querySelector('#intro-cine-cv'), t0, reduced, skyline, shore);
-    _audio = startAudio();
+    _audio = startAudio(t0);
 
     for (const b of BEATS) {
       beat(b.t, () => {
@@ -2021,12 +2136,24 @@ function holdWhite(ov) {
   setTimeout(lift, HOLD_WHITE_MS);
 }
 
+// `skipintro` (plugins/prologue, local servers only): the server has already moved you out, so the film goes at once,
+// with no white hold and no echo (`introdone`, `attendantgreet`) to a prologue you've left.
+export function abortIntroCinematic() {
+  const ov = _ov;
+  _done = null;
+  if (!_finished) finish('abort');
+  if (ov) { ov.remove(); document.body.classList.remove('intro-cine-open'); }
+  // and the film's page mode: the header, sidebar and log come back, and the In Between's first frame can't start it
+  window.removeEventListener('void:arrive', startCineIntro);
+  endCineIntro();
+}
+
 function finish(reason) {
   if (_finished) return;                 // skip + end can race; first one wins
   _finished = true;
   // the film is over and the spawn begins: the server's fallback greeting (plugins/prologue armGreetFallback) counts its
   // 80 s from here
-  import('../net.js').then((n) => n.sendCmdSilent('attendantgreet start')).catch(() => {});
+  if (reason !== 'abort') import('../net.js').then((n) => n.sendCmdSilent('attendantgreet start')).catch(() => {});
   localStorage.setItem(SEEN_KEY, '1');
   for (const t of _timers) clearTimeout(t);
   _timers = [];
@@ -2037,7 +2164,8 @@ function finish(reason) {
   _logRunning = false;
   try { _cleanupCanvas?.(); } catch {}   // drops the resize listener
   _cleanupCanvas = null;
-  stopAudio();
+  _cleanupLogo?.(); _cleanupLogo = null;
+  stopAudio(reason === 'end' ? FADE_END_S : 0.35);
   const ov = _ov;
   _ov = null;
   if (ov) {

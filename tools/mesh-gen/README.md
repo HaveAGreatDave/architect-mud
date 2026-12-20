@@ -10,6 +10,8 @@ python tools/mesh-gen/generate.py photo.png --name corner-shop
 
 That writes `out/corner-shop/` with the mesh, the source picture, the matted picture the model saw (`cond.png`) and `meta.json`, and the Reference page lists it straight away. `out/` is ignored by git. A picture of one object on a plain background works best; the background is removed for you. Any other generator's `.glb` or `.obj` works too: put it in a folder under `out/`, or open, drop or paste it on the Reference page.
 
+`statues/` holds the scripts that turn one reference into a statue in the game: `hephaestus.py` (the Slagworks) builds a full-density version in `out/`, then the reduced one in `client/shared/`. `--low` only redoes the reduction.
+
 Use only your own concept art or CC0 pictures: a reference is only as clean as its source.
 
 ## Engines

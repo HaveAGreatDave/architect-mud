@@ -27,6 +27,7 @@
 // ⚠ NO BACKTICKS IN COMMENTS: the shaders here are template literals.
 import { viewProjMatrix, eyePos } from './camera.js';
 import { layerProgram } from './programs.js';
+import { handCaptureId, handCapture } from './stream-tape.js';
 import { texture2D } from './core/texture.js';
 import { HOUSE } from './house-style.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
@@ -44,18 +45,27 @@ const UNIT = 23;
 // in view: that frame grew four far trees and a near one (118 to 187 ms) and the next three a near one each (50 to 80
 // ms). growTree is pure, so the worker's tree is the one the page would grow. Until one arrives the layer grows it
 // here as before, and where there's no module worker (a gate under Node) it always does. Keyed lod * 16 + variant.
-const GROWN = new Map();
-(function growAhead() {
-  if (typeof Worker !== 'function' || typeof window === 'undefined') return;
+// ⚠ THEY AREN'T KEPT. All twelve are 32 MB, and every thread with the renderer in it held them for good (the page, the
+// street's worker and its build worker: about 100 MB). A tree goes once its mesh is on the GPU; the build worker, which
+// sends a packing GL nothing, keeps only their counts (self.__packThread); and the page, whose scene is let go while the
+// street's worker draws, drops what it hasn't built after GROWN_MS. A layer made with none to hand asks for them again.
+const GROWN = new Map(), GROWN_MS = 60000;
+let growing = false;
+const PACK_THREAD = typeof self !== 'undefined' && self.__packThread === true;
+const ON_PAGE = typeof WorkerGlobalScope === 'undefined';
+function growAhead() {
+  if (growing || GROWN.size || typeof Worker !== 'function' || typeof window === 'undefined') return;
+  growing = true;
   try {
     const w = new Worker(new URL('./tree-worker.js', import.meta.url), { type: 'module' });
     let n = 0;
-    const done = () => w.terminate();
-    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(data.lod * 16 + data.v, data.t); if (++n >= 2 * (WILLOW_VARIANT + 1)) done(); };
+    const done = () => { growing = false; w.terminate(); if (ON_PAGE) setTimeout(() => GROWN.clear(), GROWN_MS); };
+    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(data.lod * 16 + data.v, PACK_THREAD ? { ...data.t, data: null, piv: null } : data.t); if (++n >= 2 * (WILLOW_VARIANT + 1)) done(); };
     w.onerror = (e) => { e.preventDefault?.(); done(); };
     w.postMessage(0);
-  } catch { /* no module workers here: grown on the page */ }
-})();
+  } catch { growing = false; /* no module workers here: grown on the page */ }
+}
+growAhead();
 // THE COMIC LINE: a bunch's outline between these many px of a 900-wide picture (a little under HOUSE.px, as a
 // crown is all edge), set this far behind the tree in tiles (35 cm), and the faint line on each leaf as a share of ink.
 const INK_PX = [1.6, 4.2], INK_BACK = 0.35 / TILE_M, LEAF_LINE = 0.4;
@@ -219,6 +229,9 @@ export const PARK_TREES_GLSL = { VERT, FRAG };
 
 /** The layer. `gl` is a WebGL2 context. */
 export function createParkTreeLayer(gl) {
+  const CAP = handCaptureId('trees', gl), PACKER = gl.__packer === true;
+  // the hand-over's record of this upload: the meshes built, in order, and each live mesh's instance floats
+  let builtLog = [], sentLog = [], unbound = false;
   const prog = layerProgram(gl, VERT, FRAG, 'park trees');
   const A = (n) => gl.getAttribLocation(prog, n);
   const loc = {
@@ -230,13 +243,16 @@ export function createParkTreeLayer(gl) {
     inkCol: gl.getUniformLocation(prog, 'uInkCol'), leafLine: gl.getUniformLocation(prog, 'uLeafLine'),
     snow: gl.getUniformLocation(prog, 'uSnow'), snowCol: gl.getUniformLocation(prog, 'uSnowCol'),
   };
+  if (!GROWN.size) growAhead();
   // meshes[lod][variant]: null until grown
   const meshes = [new Array(WILLOW_VARIANT + 1).fill(null), new Array(WILLOW_VARIANT + 1).fill(null)];   // after the broadleaves, the holiday fir (r.fir) and the pond's willow (r.wil)
   let data = new Float32Array(ISTRIDE * 64);
   let live = [], instances = 0, wind = null;
 
   function build(variant, lod) {
+    if (PACKER) builtLog.push([variant, lod]);
     const t = GROWN.get(lod * 16 + variant) || growTree(variant, lod);
+    if (!PACK_THREAD) GROWN.delete(lod * 16 + variant);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const vb = gl.createBuffer();
@@ -259,10 +275,10 @@ export function createParkTreeLayer(gl) {
     const tex = texture2D(gl, { w: t.branches, h: 3, format: gl.RGBA32F, base: gl.RGBA, type: gl.FLOAT, filter: gl.NEAREST, data: t.piv });
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
-    return { vao, vb, ib, cap: 0, tex, verts: t.verts, w: t.branches, n: 0, list: [], leaves: t.leaves };
+    return { vao, vb, ib, cap: 0, tex, verts: t.verts, w: t.branches, n: 0, list: [], leaves: t.leaves, v: variant, lod };
   }
   // the far meshes all at once (they're cheap), then the near ones: every one the worker has grown, and at most one
-  // grown here a frame
+  // grown here a frame if it never will
   // the holiday fir, only once one is asked for: both levels together, so a bulb never hangs off a missing bough
   function ensureFir() {
     if (!meshes[1][FIR_VARIANT]) meshes[1][FIR_VARIANT] = build(FIR_VARIANT, 1);
@@ -279,14 +295,22 @@ export function createParkTreeLayer(gl) {
     for (let v = 0; v < TREE_VARIANTS; v++) {
       if (meshes[0][v]) continue;
       const ready = GROWN.has(v);
-      if (!ready && grew) continue;
+      if (!ready && (grew || growing)) continue;   // (the worker's growing them: the far one stands in till it lands)
       if (!ready) grew = true;
       meshes[0][v] = build(v, 0);
     }
   }
 
   /** This frame's tree records, and the frame's wind ({ dx, dy, s, t } or null for still air). */
+  // a live mesh's instances to the GPU, the same way from an upload and from a hand
+  function sendInst(m, d, floats) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.ib);
+    if (floats > m.cap) { m.cap = Math.max(floats, m.cap * 2, ISTRIDE * 16); gl.bufferData(gl.ARRAY_BUFFER, m.cap * 4, gl.DYNAMIC_DRAW); }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, floats);
+  }
   function upload(recs, w) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
+    unbound = false;
     for (const m of live) { m.n = 0; m.list.length = 0; }
     live = []; instances = 0;
     wind = w || null;
@@ -318,16 +342,16 @@ export function createParkTreeLayer(gl) {
         data[o + 8] = L[0]; data[o + 9] = L[1]; data[o + 10] = L[2]; data[o + 11] = r.dim == null ? 1 : r.dim;
         o += ISTRIDE;
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER, m.ib);
-      if (floats > m.cap) { m.cap = Math.max(floats, m.cap * 2, ISTRIDE * 16); gl.bufferData(gl.ARRAY_BUFFER, m.cap * 4, gl.DYNAMIC_DRAW); }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, floats);
+      if (PACKER) sentLog.push([m.lod, m.v, m.n, data.slice(0, floats)]);
+      sendInst(m, data, floats);
       instances += m.n;
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null); unbound = true;
     return instances;
   }
 
   function draw(cam, cssH, opts = {}) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     if (!instances) return 0;
     gl.useProgram(prog); applyLinOut(gl, prog);
     gl.uniformMatrix4fv(loc.vp, false, opts.vp || viewProjMatrix(cam, cssH, opts.near, opts.far));
@@ -381,5 +405,16 @@ export function createParkTreeLayer(gl) {
     return tris;
   }
 
-  return { upload, draw, count: () => instances, grown: () => meshes.map((l) => l.filter(Boolean).length) };
+  // The hand-over (glass-120.md phase 5 step 5): a mesh is grown from its variant and level alone, so the drawing half
+  // builds the ones the build did, in its order, and sends each live mesh's instances as the upload did.
+  const hand = () => { const h = { built: builtLog, sent: sentLog, wind, instances, unbound }; builtLog = []; sentLog = []; return h; };
+  function take(h) {
+    for (const m of live) { m.n = 0; m.list.length = 0; }
+    live = []; instances = 0; wind = h.wind;
+    for (const [v, lod] of h.built) meshes[lod][v] = build(v, lod);
+    for (const [lod, v, cnt, d] of h.sent) { const m = meshes[lod][v]; m.n = cnt; live.push(m); sendInst(m, d, d.length); }
+    if (h.unbound) gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    instances = h.instances;
+  }
+  return { upload, draw, hand, take, count: () => instances, grown: () => meshes.map((l) => l.filter(Boolean).length) };
 }

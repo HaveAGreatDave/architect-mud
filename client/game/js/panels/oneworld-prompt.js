@@ -1,7 +1,11 @@
-// ONE WORLD · THE PROMPT (freelook-view.js). On foot in GLASS, a light pair of brackets ( ) round whatever F works on
-// right now: the piece or person the card is on (oneworld-card.js), or the street door you're close enough to go in by.
-// The first few times you meet each kind of thing, a line under the brackets says the key: "F to sit", "F to talk".
-// After that only the brackets stay. The count is kept per character in the browser.
+// ONE WORLD · THE PROMPT (freelook-view.js). On foot in GLASS, what F works on right now (the piece or person the card
+// is on, oneworld-card.js, or the street door you're close enough to go in by) is outlined in GLASS
+// (gl/house-style.js PROMPT_INK, freelook-view.js owPromptOutline). The first few times you meet each kind of thing, a
+// line under it says the key: "F to sit", "F to talk". After that nothing is drawn here. The count is kept per
+// character in the browser.
+//
+// ⚠ NO BRACKETS. A light pair of ( ) round the target was the mark until the outline took over (2026-12-17); they
+// were taken out everywhere on 2026-12-18, so don't bring them back for the things the outline doesn't cover.
 //
 // It decides nothing. What it marks is what the card and footDoor already picked, and F does what it always did.
 // Placed by bearing and elevation off the free camera, as the nametags are (street-tags.js).
@@ -10,7 +14,8 @@ import { loadCss } from '../../../shared/dom.js';
 const CSS = await loadCss(new URL('./oneworld-prompt.css', import.meta.url));
 
 // How many separate meetings with a kind of thing get the line, and the key it names.
-export const PROMPT = { teach: 3, key: 'F' };
+export const PROMPT = { teach: 3, key: 'F', style: 'outline' };
+if (typeof globalThis !== 'undefined') globalThis.__owPrompt = PROMPT;   // to flip between the two from the console
 
 // What the line says for the first thing F does. Anything not here is its label, lower-cased. Pure.
 const SAY = { sit: 'sit', lie: 'lie down', sleep: 'sleep', open: 'open', talk: 'talk', unlock: 'unlock', knock: 'knock', door: 'go in', watch: 'watch' };
@@ -32,7 +37,7 @@ export function createOneWorldPrompt(root) {
   }
   const el = document.createElement('div');
   el.className = 'ow-prompt'; el.hidden = true;
-  el.innerHTML = '<i class="ow-br ow-br-l"></i><i class="ow-br ow-br-r"></i><span class="ow-prompt-say"></span>';
+  el.innerHTML = '<span class="ow-prompt-say"></span>';
   root.appendChild(el);
   const sayEl = el.querySelector('.ow-prompt-say');
   let who = null, seen = {}, meet = '', teaching = false;
@@ -58,11 +63,11 @@ export function createOneWorldPrompt(root) {
         if (teaching) { seen[kind] = n + 1; writeSeen(who, seen); }
         sayEl.textContent = teaching ? promptLine(t.act) : '';
       }
-      // the brackets close in as it gets further off, never smaller than a fingertip
+      // only the key line is drawn, and only while it's teaching
+      if (!teaching) { el.hidden = true; return; }
       const size = Math.max(28, Math.min(140, focal * (t.w || 0.06) / Math.max(d, 1e-4)));
       el.style.setProperty('--ow-size', size.toFixed(0) + 'px');
       el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
-      el.classList.toggle('teach', teaching);
       el.hidden = false;
     },
     // F was pressed on the thing it marks: that kind is learnt, so the line doesn't come back for it

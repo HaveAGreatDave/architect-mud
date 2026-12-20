@@ -3,6 +3,8 @@
 // 1. The street lanes bake is fresh and every lane is well formed (bake-street-lanes.mjs --check).
 // 2. Every tile a lane runs over is a road in the map snapshot, so no car drives through a building.
 // 3. The same (lane, slot, time) gives the same car twice, and a car never jumps between frames.
+// 3b. Its motion has no steps at 60 fps, free or waiting behind a vehicle (traffic-smooth.mjs), and it
+//    lands: nose well up, falling under 0.5 m/s as it touches, dust flying, then level on the road.
 // 4. A car is slower over its zebra than on the open lane.
 // 5. A car on the lane is always on its own right-hand half of the 4 m lane.
 // 5b. No car appears or vanishes near the ground: a pass starts and ends up over the roofs.
@@ -12,8 +14,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { STREET_LANES } from '../../client/shared/street-lanes.js';
-import { streetSlot, STREET } from '../../client/shared/street-traffic.js';
-import { TILE_M } from '../../client/shared/world-scale.js';
+import { streetSlot, streetHold, STREET } from '../../client/shared/street-traffic.js';
+import { TILE_M, FT_M } from '../../client/shared/world-scale.js';
+import { worstSteps, stepFails, FRAME_MS, LIMITS } from './traffic-smooth.mjs';
+import { stepDust, eachDust, dustCount, resetDust, DUST } from '../../client/game/js/panels/glass/hover-dust.js';
 
 const fails = [];
 const fail = (m) => fails.push(m);
@@ -42,7 +46,7 @@ for (const l of STREET_LANES) {
       if (JSON.stringify(c) !== JSON.stringify(streetSlot(l, i, DAY0 + t, 8))) { fail(`${l.id} slot ${i}: two answers for one moment`); break; }
       if (c && prev && c.id === prev.id) {
         const m = Math.hypot(c.x - prev.x, c.y - prev.y) * TILE_M;
-        if (m > STREET.CRUISE * 0.1 + 0.5) { fail(`${l.id} slot ${i}: jumped ${m.toFixed(1)} m in 100 ms`); break; }
+        if (m > STREET.AIR_V * 0.1 + 0.1) { fail(`${l.id} slot ${i}: jumped ${m.toFixed(1)} m in 100 ms`); break; }
       }
       if (t > 0 && c && (!prev || prev.id !== c.id) && c.alt < STREET.AIR_FT * 0.9) { fail(`${l.id} slot ${i}: a car appeared at ${c.alt} ft`); break; }
       if (prev && (!c || c.id !== prev.id) && prev.alt < STREET.AIR_FT * 0.9) { fail(`${l.id} slot ${i}: a car vanished at ${prev.alt} ft`); break; }
@@ -57,6 +61,47 @@ for (const l of STREET_LANES) {
     }
   }
   if (slowZ < Infinity && slowZ >= fastOpen) fail(`${l.id}: no slower over the zebra (${slowZ} vs ${fastOpen} m/s)`);
+}
+// ── 3b. SMOOTH, AND IT LANDS ──
+for (const l of STREET_LANES) {
+  const span = 3 * l.period_s * 1000;
+  for (const f of stepFails(worstSteps((t) => streetSlot(l, 0, t, 8), DAY0, DAY0 + span))) fail(`${l.id}: ${f}`);
+  // A vehicle parked half way along the lane. The climb's limit is wider: on a four-tile lane a car it held up
+  // is still catching up as it lifts off the end, and takes the same climb half as fast again. 1.9, not 1.8,
+  // since it brakes over 26 m rather than 12 (HOLD.EASE_M) and has that much more to make up.
+  const [a, b] = [l.points[0], l.points[l.points.length - 1]], rig = [{ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }];
+  for (const f of stepFails(worstSteps((t) => streetHold(streetSlot(l, 0, t, 8), rig), DAY0, DAY0 + span), { ...LIMITS, climb: 1.9 })) fail(`${l.id}, waiting: ${f}`);
+  let prev = null, rear = 0, landed = 0;
+  for (let t = DAY0; t < DAY0 + span; t += FRAME_MS) {
+    const c = streetSlot(l, 0, t, 8);
+    if (c?.arriving) rear = prev?.id === c.id || c.air > 100 ? Math.max(rear, c.pitch) : NaN;   // NaN: the walk began half way down
+    if (c && prev && prev.id === c.id && prev.arriving && !c.arriving) {
+      landed++;
+      const fall = (prev.alt - c.alt) * FT_M / (FRAME_MS / 1000);
+      if (rear < 12) fail(`${l.id}: it only reared back ${rear.toFixed(1)} degrees to land`);
+      if (fall > 0.5) fail(`${l.id}: it hit the road at ${fall.toFixed(2)} m/s`);
+      if (!(c.wash > 0.8)) fail(`${l.id}: no dust as it touched (wash ${c.wash.toFixed(2)})`);
+      const s = streetSlot(l, 0, t + 3500, 8);
+      if (s && s.id === c.id && s.onLane && s.air === 0 && Math.abs(s.alt - STREET.RIDE_FT) > 0.2) fail(`${l.id}: still bobbing at ${s.alt.toFixed(2)} ft 3.5 s after it landed`);
+      rear = 0;
+    }
+    prev = c;
+  }
+  if (!landed) fail(`${l.id}: no car landed on it in three periods`);
+}
+// The dust: thrown by a landing, left where it was thrown, gone a few seconds later, never past its cap.
+{
+  resetDust();
+  let most = 0, t = 1000;
+  for (; t < 4000; t += FRAME_MS) { stepDust([0, 1, 2, 3, 4, 5].map((i) => ({ id: 'c' + i, x: 10 + i, y: 10, wash: 1, dry: true })), t); most = Math.max(most, dustCount()); }
+  if (most < 100 || most > DUST.max) fail(`the dust had ${most} pieces at most; it should be 100 to ${DUST.max}`);
+  let bad = 0;
+  const ok = (...v) => { if (!v.every(Number.isFinite)) bad++; };
+  eachDust(t, [3, 1], { puff: ok, grit: ok, scrap: (q, rgb, a) => ok(a, ...q.flat(), ...q.map((k) => (k[2] > 0 ? 1 : NaN))) });
+  if (bad) fail(`${bad} pieces of dust had no place, or were under the road`);
+  for (const end = t + 7000; t < end; t += FRAME_MS) stepDust([], t);
+  if (dustCount()) fail(`${dustCount()} pieces of dust never settled`);
+  resetDust();
 }
 function segDist(a, b, x, y) {
   const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;

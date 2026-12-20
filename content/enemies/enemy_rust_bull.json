@@ -136,6 +136,7 @@
   "dodge": 3,
   "faction": null,
   "flags": {
+    "voice": "beast",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy scrapes a foreleg through the hardpan and throws up a rooster-tail of grit.",

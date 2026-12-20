@@ -27,7 +27,7 @@
 import { randomUUID } from 'crypto';
 import { loggedPanelsSync, textMinigamesSync } from '../../server/engine/presentation.js';
 import { npcSay } from '../../server/engine/npc-speech.js';
-import { query } from '../../server/models/db.js';
+import { query, dbIsLocal } from '../../server/models/db.js';
 import { on, emit } from '../../server/engine/events.js';
 import { getFlag, setFlag, clearFlagsIn } from '../../server/engine/flags.js';
 import { sendToPlayer, teachVerb, pointAt, beaconOn, beaconOff, beaconClear } from '../../server/engine/messaging.js';
@@ -61,7 +61,7 @@ const ITEM_HOLOCASTER = 'item_x90_holocaster';
 // and the look refresh resolve.
 const KIT = [
   { id: 'item_bat',             name: 'aluminum bat',      qty: 1, model: 'bat',     equip: true },
-  { id: 'item_football_helmet', name: 'football helmet',   qty: 1, model: 'helmet',  equip: true },
+  { id: 'item_leather_helmet',  name: 'leather helmet',    qty: 1, model: 'leatherhelmet', equip: true },
   { id: 'item_credit_chip',     name: 'credit chip',       qty: 1, model: 'chip',    credits: 100 },
   { id: 'item_ration',          name: 'vacuum ration',     qty: 5, model: 'ration' },
   { id: 'canteen',              name: 'canteen',           qty: 1, model: 'canteen' },
@@ -103,6 +103,7 @@ function introLater(id, fn, ms) {
 function introReset(id) {
   for (const t of INTRO_TIMERS.get(id) || []) clearTimeout(t);
   INTRO_TIMERS.delete(id);
+  VAT_WAIT.delete(id);   // (its wake was one of those timers)
 }
 
 async function grantItem(player, itemId, quantity = 1, owner = player.id, customData = null) {
@@ -1649,9 +1650,9 @@ async function cmdEscortIn(_args, _raw, player) {
 // [brackets] is said, but glitches in the captions the same way. After the last line it laughs, and goes on laughing
 // as it goes back up, fading with it (ARCH_LAUGH_MS; the client's laugh, architect-head.js).
 const archPlain = (l) => l.replace(/\{[^}]*\}/g, '').replace(/\[([^\]]*)\]/g, '$1');
-// ARCH_LAUGH_MS is the last laugh as measured (architect-head.js cackle, 21.6 s on 2026-12-03): it was 14 s, and the scene
-// moved on with the head still laughing its way up.
-const ARCH_DESCEND_MS = 4200, ARCH_LINGER_MS = 2600, ARCH_LAUGH_MS = 22000;
+// ARCH_LAUGH_MS is the last laugh as measured (architect-head.js CACKLE, 13.3 s on 2026-12-17) and a little slack. Too short
+// and the scene moves on with the head still laughing.
+const ARCH_DESCEND_MS = 4200, ARCH_LINGER_MS = 2600, ARCH_LAUGH_MS = 14000;
 const ARCH_GONE_MS = 3500;   // from the last word to the head out of sight: its 2.2 s rise and a little slack for the voice
 const ARCH_LINES = [
   `"Hello! And welcome!"`,
@@ -1667,7 +1668,7 @@ const ARCH_LINES = [
 const archLineMs = (l) => { const said = archPlain(l); return Math.max(3600, 1200 + 430 * said.split(/\s+/).length + 800 * (said.match(/[.!?]+/g) || []).length); };
 const ARCH_AT = ARCH_LINES.reduce((at, l, i) => (at.push(i ? at[i - 1] + archLineMs(ARCH_LINES[i - 1]) : 0), at), []);
 const ARCH_SPEECH_MS = ARCH_AT[ARCH_AT.length - 1] + archLineMs(ARCH_LINES[ARCH_LINES.length - 1]);   // descent to the last word
-const ARCH_LAUGH_LINE = `<span class="broadcast-line">Then it laughs, slow and heavy. It goes on laughing as it rises back into the dark, each laugh slower and deeper than the last, down and down until the ceiling closes on it and there is nothing left to hear.</span>`;
+const ARCH_LAUGH_LINE = `<span class="broadcast-line">Then it starts to laugh. It's a chuckle at first, and then it can't stop. It goes back up into the dark howling with laughter, gasps for breath, and starts again louder. You can still hear it cackling after the ceiling closes.</span>`;
 // How each sentence is read: one entry per line, an array with one reading per sentence (client/shared/delivery.js:
 // mood, i, effort; `slow` stretches it, `stress` the word it leans on; `worst` is the line its head comes most
 // apart on, architect-head.js). A serious reading (David, 2026-12-03): no smiles in it. It states, it doesn't sell:
@@ -1675,9 +1676,9 @@ const ARCH_LAUGH_LINE = `<span class="broadcast-line">Then it laughs, slow and h
 const ARCH_READS = [
   [{ i: 0, slow: 1.2 }, { effort: 0.2, slow: 1.15, stress: ['welcome'] }],
   [{ effort: 0.3, slow: 1.1, stress: ['great', 'plans'] }, { effort: 0.2, slow: 1.1, stress: ['fit'] }],
-  [{ mood: 'angry', i: 0.2, effort: 0.4, slow: 1.1, stress: ['violent', 'chaotic'] }, { mood: 'angry', i: 0.35, effort: 0.7, slow: 1.1, stress: ['fight', 'survive'] }, { effort: 0.3, stress: ['whatever'] }],
-  [{ effort: 0.3, slow: 1.1, stress: ['own', 'consequences'] }, { mood: 'sad', i: 0.2, slow: 1.25, stress: ['telling'] }],
-  [{ effort: 0.3, slow: 1.1, stress: ['ignore'] }, { mood: 'angry', i: 0.45, effort: 0.9, slow: 1.3, stress: ['everything'], worst: true }],
+  [{ mood: 'angry', i: 0.2, effort: 0.4, slow: 1.1, stress: ['violent', 'chaotic'] }, { mood: 'angry', i: 0.35, effort: 0.7, slow: 1.1, stress: ['fight', 'survive'] }, { effort: 0.3, slow: 1.2, stress: ['whatever'] }],
+  [{ effort: 0.3, slow: 1.2, stress: ['own', 'consequences'] }, { mood: 'sad', i: 0.2, slow: 1.25, stress: ['telling'] }],
+  [{ effort: 0.3, slow: 1.2, stress: ['ignore', 'plan'] }, { mood: 'angry', i: 0.45, effort: 0.9, slow: 1.3, stress: ['everything', 'plan'], worst: true }],
   [{ effort: 0.3, slow: 1.15 }, { mood: 'angry', i: 0.15, effort: 0.4, slow: 1.3, stress: ['all', 'asked'] }],
   [{ mood: 'angry', i: 0.35, effort: 0.8, slow: 1.4, stress: ['exactly'] }],
 ];
@@ -1688,7 +1689,7 @@ const ARCH_GLOSS = [
   [['plans', 'uses'], ['fit', 'feed'], ['well', 'wet']],
   [['entering', 'feeding'], ['crafter', 'crafted'], ['saint', 'sold'], ['make', 'meat']],
   [['choices', 'chosen'], ['own', 'owned'], ['free', 'fed'], ['will', "won't"]],
-  [['embrace', 'erase'], ['plan', 'pen'], ['EVERYTHING', 'EVERYONE']],
+  [['embrace', 'erase'], ['EVERYTHING', 'EVERYONE']],
   [['Behave', 'Be had'], ['asked', 'taken']],
   [['Behave', 'Be had'], ['would', 'should']],
 ];
@@ -1750,7 +1751,7 @@ on('zone.entered', async ({ actor, zone, from }) => {
       setBeacons(actor, []);
       architectSpeaks(actor);
     }
-  } else if (zone === Z_CLONEVAT && templateOf(from) === Z_COLLAPSE) {
+  } else if (zone === Z_CLONEVAT && templateOf(from) === Z_COLLAPSE && !actor._skippedIntro) {
     // Out the other side: the prologue stops steering. Everything it lit goes dark.
     setBeacons(actor, [], null);
     beaconClear(actor.id);
@@ -1761,27 +1762,58 @@ on('zone.entered', async ({ actor, zone, from }) => {
     // the attendant sees you off, as you go down (it's speech, so it's voiced over the ride)
     attendantSays(actor, `"Good luck down there! I mean that!"`);
     introLater(actor.id, () => attendantSays(getLivePlayer(actor.id) || actor, `"And don't worry! This won't be the last time you see me. It never is!"`), 2600);
-    // THE PIPE (client/game/js/panels/pipe-slide.js): on the visual rung you slide
-    // down a corrugated tube in a rush of vat fluid and drop into the vat, and the
-    // wake waits for the splash. The other rungs wake at once, as they always did.
-    // The client only plays the picture; the move has already happened.
-    if (!textMinigamesSync(actor)) {
-      sendToPlayer(actor.id, { type: 'pipe_slide', ms: PIPE_SLIDE_MS, you: actor.id, look: lookOfPlayer(actor), sex: actor.biological_sex === 'female' ? 'female' : 'male' });
-      // the ride is the loading screen: the Clone Facility's 3-D view is opened now, under the slide, so it's built and
-      // waiting when you splash down, and the wake's vat.emerging finds you already watching the room (it opens one only
-      // for somebody who isn't). A beat after the move, so roomstage's own room_close for the Collapse goes first.
-      introLater(actor.id, () => { const live = getLivePlayer(actor.id); if (live && live.current_zone === Z_CLONEVAT) emit('roomstage.open', { player: live, world: true }); }, PIPE_PRELOAD_MS);
-      // the wake goes a beat before the slide ends, so the vat's cue is in when it fades off you, and it starts at your
-      // landing: the slide was the trip down, so the vat doesn't fill and send you down its own tube again
-      introLater(actor.id, () => wakeInVat(getLivePlayer(actor.id) || actor, PIPE_LANDED_MS), PIPE_SLIDE_MS - PIPE_WAKE_EARLY_MS);
-    } else wakeInVat(actor);
+    slideIntoVat(actor);
   }
 });
+
+// THE PIPE (client/game/js/panels/pipe-slide.js): on the visual rung you slide down a corrugated tube in a rush of vat
+// fluid and drop into the vat, and the wake waits for the splash. The other rungs wake at once, as they always did.
+// The client only plays the picture; the move has already happened.
+function slideIntoVat(actor) {
+  if (textMinigamesSync(actor)) { wakeInVat(actor); return; }
+  sendToPlayer(actor.id, { type: 'pipe_slide', ms: PIPE_SLIDE_MS, you: actor.id, look: lookOfPlayer(actor), sex: actor.biological_sex === 'female' ? 'female' : 'male' });
+  // the ride is the loading screen: the Clone Facility's 3-D view is opened now, under the slide, so it's built and
+  // waiting when you splash down, and the wake's vat.emerging finds you already watching the room (it opens one only
+  // for somebody who isn't). A beat after the move, so roomstage's own room_close for the Collapse goes first.
+  introLater(actor.id, () => { const live = getLivePlayer(actor.id); if (live && live.current_zone === Z_CLONEVAT) emit('roomstage.open', { player: live, world: true }); }, PIPE_PRELOAD_MS);
+  // the wake goes a beat before the slide ends, so the vat's cue is in when it fades off you, and it starts at your
+  // landing: the slide was the trip down, so the vat doesn't fill and send you down its own tube again. It waits
+  // for the client to say it can draw you (`vatready`), so NIGEL never says hello to a hall with no you in it
+  VAT_WAIT.set(actor.id, { actor, ready: false, due: false });
+  introLater(actor.id, () => vatWakeDue(actor.id), PIPE_SLIDE_MS - PIPE_WAKE_EARLY_MS);
+}
 
 const PIPE_PRELOAD_MS = 400;
 const PIPE_SLIDE_MS = 31000;   // panels/pipe-slide.js RIDE_S (24 s, played slower): the run, the shaft, the bends, the fall and the hit
 const PIPE_WAKE_EARLY_MS = 900;
 const PIPE_LANDED_MS = 7400;   // client/game/js/panels/room-vatcycle.js VAT_CYCLE.tube: the body in the fluid
+// THE WAKE WAITS FOR YOUR BODY. The vat's cue starts the third-person shot of you and NIGEL, and his hello and the text
+// run on the same clock, so on the visual rung the wake waits at the slide's end till the client says the hall and your
+// figure are built (`vatready`, freelook-view.js owVatReadyTick, which shows a loading card over any wait). Ready early,
+// it goes at the slide's end as it always did. The client never saying so (an old client, a broken build) costs
+// VAT_READY_CAP_MS and no more. RAM only.
+const VAT_WAIT = new Map();   // player id -> { actor, ready, due }
+const VAT_READY_CAP_MS = 25000;   // (the client also waits for its ride to reach its hold, which can start late)
+function vatWakeGo(id) {
+  const w = VAT_WAIT.get(id);
+  if (!w) return;
+  VAT_WAIT.delete(id);
+  wakeInVat(getLivePlayer(id) || w.actor, PIPE_LANDED_MS);
+}
+function vatWakeDue(id) {
+  const w = VAT_WAIT.get(id);
+  if (!w) return;
+  w.due = true;
+  if (w.ready) vatWakeGo(id);
+  else introLater(id, () => vatWakeGo(id), VAT_READY_CAP_MS);
+}
+async function cmdVatReady(_args, _raw, player) {
+  const w = VAT_WAIT.get(player.id);
+  if (!w) return null;
+  w.ready = true;
+  if (w.due) vatWakeGo(player.id);
+  return null;
+}
 // THE GANTRY'S HELLO. A first clone's vat cycle stops for GANTRY_HOLD_MS with the gantry swung out in front of the glass
 // (room-vatcycle.js atOf, HOLD_AT), so you meet it before it dresses you. It's a servant, glad of the work.
 const GANTRY_HOLD_MS = 9000, GANTRY_HOLD_AT = 11300;   // VAT_CYCLE.drained + 300
@@ -2155,6 +2187,15 @@ function playBroadcast(player) {
       console.error('[prologue] broadcast kit drop failed:', e.message);
     }
   }, t + 400);
+  // The pod opens while the head is still cackling its way up, so his line about it is said under the laugh. Once the
+  // laugh has stopped he says it again where it can be heard: the bag first, then the door (or just the door, if
+  // you've already torn the bag open).
+  introLater(player.id, async () => {
+    const p = getLivePlayer(player.id);
+    if (!p || templateOf(p.current_zone) !== Z_BROADCAST) return;
+    if (await isSet(p, F_GEAR_TORN)) attendantSays(p, `"Right, that's over. You've got your gear, so it's through the door!"`);
+    else if (await isSet(p, F_GEAR_READY)) attendantSays(p, `"Right, that's over. Get your starter pack out of the pod, then head through the door!"`);
+  }, speechEnd + ARCH_LAUGH_MS + 800);
 }
 
 // ── First blood → Rusty's chair ──────────────────────────────────────────────
@@ -2348,6 +2389,81 @@ async function cmdTabletDone(args, _raw, player) {
   return null;
 }
 
+// ── skipintro: straight out to the Clone Facility (local only) ──────────────
+// For testing on a developer's own server: a new character skips the cold open, the corridor and the vat and stands in
+// the Clone Facility as if they'd walked it, with what the walk hands out (the lattice's +1s and first IP, the starter
+// kit, the vat's outfit, the tablet). No cinematic, no speech, no prods. Refused unless the DB is on this machine and
+// NODE_ENV isn't production (new-player.js localRole's test), so prod can't reach it.
+const skipIntroAllowed = () => dbIsLocal() && process.env.NODE_ENV !== 'production';
+async function cmdSkipIntro(args, _raw, player, broadcast) {
+  if (!skipIntroAllowed()) return { type: 'error', message: 'skipintro only works on a local server.' };
+  const from = player.current_zone;
+  // `skipintro pipe`: the end of the intro again, from anywhere, for testing it. The ride down the pipe, the Clone
+  // Facility opened under it and the vat's wake waiting for your body, as going into the pipe in the Collapse has them
+  if (String(args?.[0] || '').toLowerCase() === 'pipe') {
+    const zone = getZone(Z_CLONEVAT);
+    if (!zone) return { type: 'error', message: 'The Clone Facility (zone_start) is not loaded.' };
+    introReset(player.id); VAT_WAIT.delete(player.id);
+    if (from !== Z_CLONEVAT) {
+      removePlayerFromZone(player.id, from);
+      addPlayerToZone(player.id, Z_CLONEVAT);
+      player.current_zone = Z_CLONEVAT;
+      await query('UPDATE players SET current_zone=$1 WHERE id=$2', [Z_CLONEVAT, player.id]);
+      player._skippedIntro = true;
+      emit('zone.entered', { actor: player, zone: Z_CLONEVAT, from });
+    }
+    slideIntoVat(player);
+    return { type: 'move', teleport: true, message: `<span class="msg-system">Down the pipe again.</span>`, zone: Z_CLONEVAT, minimap: getMinimapData(Z_CLONEVAT, 8, player) };
+  }
+  if (!PROLOGUE_ZONES.has(templateOf(from)) && await isSet(player, F_OUT)) {
+    return { type: 'system', message: "You're already out of the intro." };
+  }
+  // stop everything this run has scheduled or is waiting on
+  introReset(player.id); clearNudge(player.id); clearRemark(player.id);
+  ESCORT_WAIT.delete(player.id); GEAR_SHOW.delete(player.id); archSpeaking.delete(player.id);
+  player._prologueArrivalStarted = true; player._prologueGreeted = true;
+
+  // what the walk would have given, each once (a run part-walked may already hold some of it)
+  if (!(await isSet(player, F_LATTICE_GIVEN))) {
+    await raise(player, F_LATTICE_GIVEN);
+    await grantAllStatsPlusOne(player);
+    await grantArchitectInterfaceIp(player);
+  }
+  // the X-90 is spent by the time you leave; the kit comes out of the bag unless this run already tore it
+  await query('DELETE FROM player_inventory WHERE player_id=$1 AND item_id=$2', [player.id, ITEM_HOLOCASTER]);
+  if (!(await isSet(player, F_GEAR_TORN))) {
+    await raise(player, F_GEAR_TORN);
+    for (const { id, qty, credits } of KIT) await grantItem(player, id, qty, player.id, credits ? { credits, name: `credit chip (₵${credits})` } : null);
+  }
+  try {
+    const { equipStarterOutfit } = await import('../../server/engine/gameLoop.js');
+    await equipStarterOutfit(player.id, player.biological_sex || 'male');
+  } catch (e) { console.error('[prologue] skipintro outfit:', e.message); }
+  await Promise.all([F_ARRIVED, F_TOUR_ASKED, F_OUT, F_TABLET, F_ADVERT].map((f) => raise(player, f)));
+
+  // the client: the cold open (if it's still up), anything held in the corridor, the beacons, the tablet, the weather
+  sendToPlayer(player.id, { type: 'intro_abort' });
+  sendToPlayer(player.id, { type: 'held_look', drop: true });
+  setBeacons(player, [], null);
+  beaconClear(player.id);
+  tabletAccess(player, true);
+
+  // the move, as `teleport` makes it: zone.entered drops the intro's instance, turns the weather back on and takes the
+  // 3-D view along. _skippedIntro holds off the prologue's own vat wake; it stays set, since nobody goes back in.
+  const zone = getZone(Z_CLONEVAT);
+  if (!zone) return { type: 'error', message: 'The Clone Facility (zone_start) is not loaded.' };
+  removePlayerFromZone(player.id, from);
+  addPlayerToZone(player.id, Z_CLONEVAT);
+  player.current_zone = Z_CLONEVAT;
+  await query('UPDATE players SET current_zone=$1 WHERE id=$2', [Z_CLONEVAT, player.id]);
+  player._skippedIntro = true;
+  emit('zone.entered', { actor: player, zone: Z_CLONEVAT, from });
+  // the 3-D view on the Clone Facility, replacing the In Between's (as the login path for somebody already out does)
+  if (!loggedPanelsSync(player)) emit('roomstage.open', { player, world: true });
+  return { type: 'move', teleport: true, message: `<span class="msg-system">Intro skipped.</span>\n${await describeZone(zone, player)}`,
+    zone: Z_CLONEVAT, minimap: getMinimapData(Z_CLONEVAT, 8, player) };
+}
+
 // ── The attendant has nothing more to say on the way out ─────────────────────
 // From leaving the In Between until the head has spoken at the pipe, he talks you on (attendantSays) and takes no
 // questions; before that, and after it, his tree is open. Talk falls through for anybody else.
@@ -2368,9 +2484,11 @@ export const commands = {
   attendantgreet: cmdAttendantGreet,
   attendantlinger: cmdAttendantLinger,
   escortin: cmdEscortIn,
+  vatready: cmdVatReady,
   intro: cmdIntro,
   tabletdone: cmdTabletDone,
   gearbag: cmdGearBag,
+  skipintro: cmdSkipIntro,
 };
 
 // Test surface for plugins/prologue/regress.js (never used in production).
@@ -2386,6 +2504,7 @@ export const _test = {
   NUDGES, NUDGE_DELAYS, NUDGE_TIMERS, armNudge, clearNudge, stepOfBeacon, setBeacons,
   onTerminalOpened, attendantQuiet, armRemark, REMARK_TIMERS, PATIENT_STEPS,
   cmdGearBag, tearGearBag, useGearCabinet, GEAR_SHOW, KIT, F_GEAR_READY, F_GEAR_TORN, F_COLLAPSE_KEY: F_COLLAPSE,
+  cmdSkipIntro, skipIntroAllowed, F_OUT, F_LATTICE_GIVEN,
 };
 
 console.log('[prologue] Plugin loaded.');

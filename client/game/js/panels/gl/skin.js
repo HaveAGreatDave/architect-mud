@@ -29,7 +29,9 @@ export const PALETTE_W = BONES.length * SKIN_TEXELS;   // texels a row
 // The vertex shader's half. Attributes 5 and 6 are the bone indices and weights (bytes, the
 // weights normalised); `uBones` is the palette and `uBoneRow` this draw's player.
 export const SKIN_GLSL = `
-layout(location = 5) in vec4 aBones;
+// (whole numbers, as figure-hd.js aBonesU says why)
+layout(location = 5) in uvec4 aBonesU;
+#define aBones vec4(aBonesU)
 layout(location = 6) in vec4 aWeights;
 uniform highp sampler2D uBones;
 uniform int uBoneRow;

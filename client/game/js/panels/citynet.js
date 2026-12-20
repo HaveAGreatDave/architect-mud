@@ -5,15 +5,41 @@
 import { loadCss } from '../../../shared/dom.js';
 import { sendCmdQuiet } from '../net.js';
 import { paintDesktop } from './gl/room-screens.js';
+import { wardenShot, stopShot } from './warden-shot.js';
 
 const CSS = await loadCss(new URL('./citynet.css', import.meta.url));
 
 let root = null;        // the overlay
-let mode = null;        // 'desktop' | 'shell' | 'node'
+let mode = null;        // 'desktop' | 'lock' (the boot password) | 'shell' | 'node'
 let input = 'text';     // 'text' (a typed line) | 'password' | 'key' (a board's one-key menus)
 let buf = '';           // what's typed on the prompt line
 let lines = [];
 let busy = false;       // an alt-tab or a handshake is playing; keys wait
+let cam = null;         // a WARDEN feed on the screen: the board's 'cam' (plugins/citynet/cameras.js), painted by warden-shot.js
+let camTimer = 0;       // over the pane (no room in GLASS), the picture's own repaint
+// the feed's picture now, once the board's text has come down as far as its rows
+function camPic() {
+  if (!cam || mode !== 'node' || lines.length <= cam.row) return null;
+  const canvas = wardenShot(cam);
+  return canvas ? { canvas, row: cam.row, rows: cam.rows } : null;
+}
+function setCam(c) {
+  cam = c || null;
+  if (!cam) { stopShot(); clearInterval(camTimer); camTimer = 0; return; }
+  if (!camTimer) camTimer = setInterval(paneCam, 250);
+}
+// over the pane: the picture on a canvas laid over the <pre>, at its rows
+function paneCam() {
+  if (!root || world || cart) return;
+  const pre = root.querySelector('.cn-text'), pic = camPic();
+  let cv = root.querySelector('canvas.cn-cam');
+  if (!pre || !pic) { cv?.remove(); return; }
+  if (!cv) { cv = document.createElement('canvas'); cv.className = 'cn-cam'; cv.width = 320; cv.height = 200; pre.parentElement.appendChild(cv); }
+  const lh = parseFloat(getComputedStyle(pre).lineHeight) || 16, pr = pre.getBoundingClientRect(), gr = pre.parentElement.getBoundingClientRect();
+  const h = pic.rows * lh, w = Math.min(pr.width, h * 1.6), top = pic.row - Math.max(0, lines.length - 25);
+  Object.assign(cv.style, { left: (pr.left - gr.left + (pr.width - w) / 2) + 'px', top: (pr.top - gr.top + top * lh) + 'px', width: w + 'px', height: h + 'px' });
+  cv.getContext('2d').drawImage(pic.canvas, 0, 0);
+}
 let follow = null;
 
 function ensureStyles() {
@@ -32,11 +58,78 @@ function place() {
   Object.assign(root.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
 }
 
-function mount() {
+// ── On the monitor in the room ──────────────────────────────────────────────
+// With the room walked in GLASS the screen is drawn on the computer's own monitor (citynet-glass.js), not over
+// the pane, so the mouse still looks round the room while the keys go to the machine.
+let world = null;       // { page, timer, state } while the screen is on the monitor
+let glassMod = null, screensMod = null, flMod = null;
+async function worldMode() {
+  try {
+    const fl = flMod = await import('./freelook-view.js');
+    if (!fl.isFreelookActive?.()) return false;
+    [glassMod, screensMod] = await Promise.all([import('./citynet-glass.js'), import('./gl/room-screens.js')]);
+    return true;
+  } catch { return false; }
+}
+const HINT = 'F2 FULL SCREEN   ESC POWER OFF   HOLD Q/E TO LOOK ROUND';
+function worldPaint() {
+  if (!world || !glassMod) return;
+  const now = performance.now();
+  const state = { ...world.state, pic: camPic(), power: now - world.on, hint: world.full ? 'F2 BACK TO THE ROOM   ESC POWER OFF' : HINT };
+  // full screen: painted at the display's own resolution (device pixels), letterboxed; the monitor keeps its last frame
+  if (world.full && root) {
+    let v = root.querySelector('canvas.cn-full');
+    if (!v) { root.innerHTML = ''; v = document.createElement('canvas'); v.className = 'cn-full'; root.appendChild(v); }
+    const dpr = window.devicePixelRatio || 1, W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
+    if (v.width !== W || v.height !== H) { v.width = W; v.height = H; }
+    const k = Math.max(1, Math.floor(Math.min(W / 1260, H / 540) * 4) / 4);
+    const c = glassMod.paintScreen(state, now, k), g = v.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.drawImage(c, Math.round((W - c.width) / 2), Math.round((H - c.height) / 2));
+    return;
+  }
+  screensMod.setLiveScreen(world.page, glassMod.paintScreen(state, now));
+}
+// Whether the console opens full screen: F2 at a computer flips it, and it's remembered on this device
+const FULL_KEY = 'citynetFull';
+const fullPref = () => { try { return localStorage.getItem(FULL_KEY) === '1'; } catch { return false; } };
+// F2: the console over your whole screen, or back on the monitor in the room
+function toggleFull() {
+  if (!world || !root) return;
+  world.full = !world.full;
+  try { localStorage.setItem(FULL_KEY, world.full ? '1' : '0'); } catch { /* this session only */ }
+  if (world.full) root.dataset.full = '1'; else { delete root.dataset.full; root.innerHTML = ''; }
+}
+function setWorld(state) { if (world) world.state = state; }
+function leaveWorld() {
+  flMod?.freelookTerminal?.(null); endSpin();
+  window.removeEventListener('keyup', onKeyUp, true);
+  clearInterval(world.timer); screensMod?.setLiveScreen(world.page, null);
+  const was = world.state; world = null;
+  delete root.dataset.world;
+  window.dispatchEvent(new Event('pane:claimed'));
+  if (was.mode === 'desktop') drawDesktop(lastIcons);
+  else if (!cart) drawCrt();
+}
+
+async function mount(page, furn) {
   ensureStyles();
+  if (root) return;
+  const inWorld = await worldMode();
   if (root) return;
   root = document.createElement('div');
   root.id = 'citynet';
+  if (inWorld) {
+    root.dataset.world = '1';
+    world = { page: page || 'desktop', state: { mode: 'shell', lines: [] }, on: performance.now(), full: false, timer: setInterval(worldPaint, 33) };
+    // a monitor GLASS isn't drawing (no picture on it, a room it can't take, textures off) would leave the machine
+    // invisible: give it a moment, then put the screen back over the pane
+    setTimeout(() => { if (world && root && !world.full && !screensMod.liveScreenDrawn(world.page)) leaveWorld(); }, 1500);
+    // the camera sits down in front of the screen (freelook-view.js freelookTerminal)
+    flMod.freelookTerminal?.(furn);
+    if (fullPref()) { world.full = true; root.dataset.full = '1'; }
+    window.addEventListener('keyup', onKeyUp, true);
+  }
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Computer screen');
   document.body.appendChild(root);
@@ -45,7 +138,7 @@ function mount() {
   follow.observe(document.getElementById('area-pane') || document.body);
   window.addEventListener('resize', place);
   window.addEventListener('keydown', onKey, true);
-  window.dispatchEvent(new Event('pane:claimed'));
+  if (!world) window.dispatchEvent(new Event('pane:claimed'));
 }
 
 export function closeNet() {
@@ -53,9 +146,12 @@ export function closeNet() {
   window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('resize', place);
   clearInterval(streamTimer); streaming = false;
+  setCam(null);
   call?.stop(); call = null;
+  cart?.stop(); cart = null;
   follow?.disconnect(); follow = null;
   root.remove(); root = null; mode = null; buf = ''; busy = false;
+  if (world) { flMod?.freelookTerminal?.(null); endSpin(); window.removeEventListener('keyup', onKeyUp, true); clearInterval(world.timer); screensMod?.setLiveScreen(world.page, null); world = null; return; }
   window.dispatchEvent(new Event('pane:released'));
 }
 
@@ -74,6 +170,8 @@ function clock() {
 }
 
 function drawDesktop(icons) {
+  setWorld({ mode: 'desktop', icons });
+  if (world) return;
   root.className = 'cn-desk';
   root.innerHTML = `
     <div class="cn-icons">${icons.map(i => `
@@ -100,6 +198,7 @@ function openIcon(id) {
 
 // The Claude window, then alt-tab: the switcher with its two cards, then the desktop.
 async function altTab(back = false) {
+  if (world) return drawDesktop(lastIcons);
   busy = true;
   const shot = paintDesktop(document, 'claude');
   shot.className = 'cn-claude';
@@ -124,9 +223,14 @@ function drawCrt(done = true) {
   if (!root) return;
   root.className = 'cn-crt';
   const shown = (input === 'password' ? '*'.repeat(buf.length) : buf).slice(-39);   // a long line scrolls under the cursor
-  const prompt = input === 'key' ? '' : esc(shown.toUpperCase());
+  const raw = input === 'key' ? '' : shown.toUpperCase();
+  const prompt = esc(raw);
+  const on = done && !streaming;
+  setWorld({ mode: 'shell', title: mode === 'node' ? 'TERMINAL · ON LINE ' + baud : 'TERMINAL', lines: [...lines, on ? raw : ''], cursor: [Math.min(39, on ? raw.length : 0), Math.min(24, lines.length)] });
+  if (world) return;
   root.innerHTML = `<div class="cn-glass"><pre class="cn-text">${lines.map(esc).join('\n')}
 ${done && !streaming ? prompt : ''}<span class="cn-cursor">█</span></pre></div>`;
+  if (cam) paneCam();
 }
 
 // ── The modem ────────────────────────────────────────────────────────────────
@@ -191,7 +295,8 @@ let baud = 2400;        // the line's speed while connected
 export async function openNet(msg) {
   if (msg.closed || msg.mode === 'closed') return closeNet();
   const fresh = !root;
-  mount();
+  await mount(msg.page, msg.furn);
+  if (!root) return;
   if (msg.mode === 'desktop') {
     lastIcons = msg.icons || [];
     mode = 'desktop';
@@ -208,6 +313,7 @@ export async function openNet(msg) {
     if (msg.mode === 'node') { lines = [...lines, `CONNECT ${msg.link?.baud || ''}`.trim()]; drawCrt(); await wait(900); if (!root) return; lines = []; }
   }
   mode = msg.mode; input = msg.input || 'text'; buf = '';
+  setCam(mode === 'node' ? msg.cam : null);
   if (msg.link?.baud) baud = msg.link.baud;
   // a board's page, or the last words before the carrier drops, come down the line
   if (mode === 'node' || was === 'node' || msg.dial) {
@@ -216,12 +322,60 @@ export async function openNet(msg) {
   }
   lines = msg.lines || [];
   drawCrt();
+  if (msg.live && !cart) startCart(msg.live);
+}
+
+// ── Live programs ────────────────────────────────────────────────────────────
+// A game that runs in real time on the glass (citynet-carts.js). It has every key until it ends;
+// then its score goes back as a line, and the shell takes over again.
+let cart = null;
+async function startCart(live) {
+  const { runCart } = await import('./citynet-carts.js');
+  if (!root || cart) return;
+  root.classList.add('cn-live');
+  cart = runCart(live.id, live.seed, {
+    best: live.best,
+    paint(rows) { lines = rows; setWorld({ mode: 'shell', title: live.id.toUpperCase(), lines: rows, cursor: null }); if (root && !world) { root.className = 'cn-crt cn-live'; root.innerHTML = `<div class="cn-glass"><pre class="cn-text">${rows.map(esc).join('\n')}</pre></div>`; } },
+    done(score) { cart = null; if (root) send('__end ' + Math.max(0, Math.floor(score || 0))); },
+  });
+}
+
+// ── Q and E: tap to type, hold to look round ─────────────────────────────────
+// At a computer in a room walked in GLASS, the keys are the machine's. A Q or E held past a beat turns your head
+// instead (freelook-view.js freelookSpin), and the letter it typed comes off the line again.
+const HOLD_MS = 180;
+let spin = null;         // { k, timer, on, typed }
+function endSpin() { if (!spin) return; clearTimeout(spin.timer); if (spin.on) flMod?.freelookSpin?.(spin.k, false); spin = null; }
+function onKeyUp(e) {
+  const k = (e.key || '').toLowerCase();
+  if (spin && spin.k === k) { const was = spin.on, tap = spin.tap; endSpin(); if (was) { e.preventDefault(); e.stopPropagation(); } else tap?.(); }
+}
+function startSpin(k, typed, tap = null) {
+  endSpin();
+  spin = { k, typed, tap, on: false, timer: setTimeout(() => {
+    if (!spin || spin.k !== k) return;
+    spin.on = true;
+    if (spin.typed && buf.endsWith(spin.typed)) { buf = buf.slice(0, -1); drawCrt(); }
+    flMod?.freelookSpin?.(k, true);
+  }, HOLD_MS) };
 }
 
 function onKey(e) {
   if (!root) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const lk = (e.key || '').toLowerCase();
+  if (world && e.key === 'F2') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) toggleFull(); return; }
+  if (world?.full) endSpin();
+  if (world && !world.full && !cart && !busy && (lk === 'q' || lk === 'e')) {
+    if (e.repeat || spin?.on) { e.preventDefault(); e.stopPropagation(); return; }
+    // on the desktop the letters mean nothing, so they only ever look
+    if (mode === 'desktop') { startSpin(lk, null); e.preventDefault(); e.stopPropagation(); return; }
+    // a board's one-key menus (Q is back): the key goes when you let go of it, unless you held it to look
+    if (mode === 'node' && input === 'key') { startSpin(lk, null, () => send(lk)); e.preventDefault(); e.stopPropagation(); return; }
+    startSpin(lk, e.key);
+  }
   if (busy) { e.preventDefault(); e.stopPropagation(); return; }
+  if (cart) { cart.key(e.key); e.preventDefault(); e.stopPropagation(); return; }
   if (mode === 'desktop') {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); send('off'); }
     else if (e.key === 'Enter' && !e.target.closest?.('.cn-icon')) { e.preventDefault(); e.stopPropagation(); send('open terminal'); }
@@ -236,7 +390,8 @@ function onKey(e) {
     e.preventDefault(); e.stopPropagation();
     return;
   }
-  if (k === 'Escape') { if (mode === 'node') { buf = ''; send(''); } else send('exit'); }
+  // at the boot lock every line is a password, so Escape sends the one word no password can be
+  if (k === 'Escape') { if (mode === 'node') { buf = ''; send(''); } else send(mode === 'lock' ? '__off' : 'exit'); }
   else if (k === 'Enter') { if (buf.trim()) { send(buf); buf = ''; } }
   else if (k === 'Backspace') { buf = buf.slice(0, -1); drawCrt(); }
   else if (k.length === 1 && buf.length < (mode === 'node' ? 240 : 38)) { buf += k; drawCrt(); }

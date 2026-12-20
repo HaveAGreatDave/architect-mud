@@ -5,7 +5,8 @@
 // when its walk has a bent door or no way out to the street, or when its plan can't be drawn: a room
 // that isn't square to the compass, a diagonal door, a door offset past the end of its wall, a room
 // reached two ways landing in two places, two rooms on the same floor space, or a flight of stairs that doesn't
-// fit in its room or whose well isn't in the floor above. The plan must also come
+// fit in its room or whose well isn't in the floor above. So does a flight nobody can get to: its landing has to be
+// reachable on foot from the room's other ways in, with the room empty. The plan must also come
 // out the same whatever order the content is read in.
 //
 // A building that isn't ready is reported, never failed: most of the city is text, and that's fine.
@@ -15,7 +16,8 @@
 //   node scripts/content/building-stage.mjs <map id>     one building's graph and plan, with the plan drawn
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildingGraph, buildingDefects, buildingLayout, placeFrom, roomOpenings, zoneSpecOf } from '../../client/shared/building-graph.js';
+import { buildingGraph, buildingDefects, buildingLayout, placeFrom, roomOpenings, buildingView, zoneSpecOf } from '../../client/shared/building-graph.js';
+import { roomLayout, stairsOf, doorwaysOf, openingInside, roomNearFree, roomPath } from '../../client/shared/room-layout.js';
 
 const C = path.resolve(process.cwd(), 'content');
 const read = (dir) => {
@@ -141,6 +143,32 @@ if (one) {
   process.exit(0);
 }
 
+// A STAIR YOU CAN SEE AND CAN'T REACH. Two flights can each fit and still shut each other in: the Solenne penthouse's
+// flight to its third floor had its foot behind the well of the one you came up by. From off the end of each flight
+// there has to be a way on foot to every other way in. Furniture is room-check.mjs's business, so the room's empty.
+// The rooms that were already like it when the rule came in (2026-12-15). Fix one and take it off; never add one.
+const SHUT_BEFORE = new Set(['zone_mq_precinct_holding', 'zone_restassured_f1', 'zone_restassured_f2', 'zone_restassured_f3', 'zone_solenne_hall_40',
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `zone_yards_tenement_f${n}`)]);
+function shutStairs(spec, id) {
+  const L = roomLayout(spec, []), S = L.spec, out = [];
+  const ways = [...stairsOf(S), ...doorwaysOf(S).filter((o) => !o.annex && o.dir)];
+  const at = ways.map((o) => { const p = openingInside(L, o).at; return roomNearFree(L, p[0], p[1], 0.8); });
+  ways.forEach((o, i) => {
+    if (o.kind !== 'stair') return;
+    const cut = ways.filter((q, j) => j !== i && !(at[i] && at[j] && roomPath(L, at[i], at[j])));
+    if (cut.length) out.push({ kind: 'stair_shut_in', zone: id, dir: o.dir, to: o.to, note: `no way on foot to it from ${cut.map((q) => q.dir).join(', ')}` });
+  });
+  return out;
+}
+{
+  // the rule itself: a flight up behind the well of the flight below is shut in, and one in the open isn't
+  const mk = (foot) => shutStairs({ w: 13, d: 7.7, h: 3.6, unit: 'm', door: [5.2, 6.1], window: [-1, 1, 1, 2], windows: [], openings: [
+    { kind: 'stair', wall: 'floor', dir: 'down', to: 'lo', foot: [-5.85, 8.27], climb: [0, -1], w: 1.1, rise: 3.6, n: 19, going: 0.27, len: 4.86, hole: 2.16, cross: 2.76, head: [-5.85, 3.41], y0: -3.6 },
+    { kind: 'stair', wall: 'ceiling', dir: 'up', to: 'hi', foot, climb: foot[0] < 0 ? [1, 0] : [-1, 0], w: 1.1, rise: 3.6, n: 19, going: 0.27, len: 4.86, hole: 2.16, cross: 2.76, head: [foot[0] + (foot[0] < 0 ? 4.86 : -4.86), foot[1]], y0: 0 }] }, 'made_up');
+  rule(mk([-5.5, 6.97]).length > 0, 'a flight with its foot behind another\'s well is passed as reachable');
+  rule(!mk([0.5, 7.05]).length, 'a flight with its foot in the open is failed as shut in');
+}
+
 const all = [...graph.values()];
 // the same plan whatever order the files are read in
 const backward = buildingGraph({ zones: [...zones].reverse(), maps: [...maps].reverse(), specOf });
@@ -150,6 +178,12 @@ for (const b of all) {
   if (b.readiness === 'ready') {
     const L = planOf(b);
     defects.push(...L.problems);
+    if (!L.problems.length) for (const id of Object.keys(L.rooms)) {
+      const s0 = specOf(byId.get(id)), v = s0 && buildingView({ b, plan: L }, id, s0, { specOf: (z) => specOf(byId.get(z)) })?.spec;
+      const shut = v && stairsOf(v).length ? shutStairs(v, id) : [];
+      if (!SHUT_BEFORE.has(id)) defects.push(...shut);
+      else if (!shut.length) defects.push({ kind: 'stair_fixed', zone: id, dir: '', to: '', note: 'every stair can be reached now, so take it off SHUT_BEFORE' });
+    }
     const R = buildingLayout(backward.get(b.id), { zones: [...zones].reverse(), specOf });
     if (JSON.stringify(L) !== JSON.stringify(R)) defects.push({ kind: 'unstable', note: 'the plan changes with the order the content is read in' });
   }

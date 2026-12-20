@@ -129,6 +129,7 @@
   "dodge": 8,
   "faction": null,
   "flags": {
+    "voice": "none",
     "battle_cries": [
       "$enemy banks overhead, and the ash under $player goes briefly dark.",
       "$enemy screams once, thin and far off, and starts to drop.",

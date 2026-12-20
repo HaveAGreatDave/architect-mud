@@ -633,7 +633,8 @@ export function boneFrames(sol, out = new Float32Array(BONES.length * FRAME_FLOA
     limb(BONE['forearm' + S], J['el' + S], J['wr' + S], J['epole' + S], backC);
     if (J['grip' + S]) {
       hide(BONE['hand' + S]);
-      const c = J['hand' + S], d = J.batDir, bk = across(sub(J['wr' + S], c), d, backC);
+      // (`gdir`: a fist round something of its own, a hover bike's grip, which runs inboard from each hand, not up a bat)
+      const c = J['hand' + S], d = J['gdir' + S] || J.batDir, bk = across(sub(J['wr' + S], c), d, backC);
       put(BONE['fist' + S], cross(d, bk), d, bk, c);
     } else {
       const Y = J['hdir' + S], Z = across(J['palm' + S], Y, backC);

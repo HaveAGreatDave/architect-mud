@@ -250,21 +250,26 @@ function sel(key, map) {
   return `<label>${key[0].toUpperCase() + key.slice(1)}<select data-k="${key}">${Object.entries(map).map(([v, t]) =>
     `<option value="${v}"${opt[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
 }
-const slide = (key, label) => `<label>${label}<input type="range" min="0" max="1" step="0.05" data-k="${key}" value="${opt[key]}"></label>`;
-const tick = (key, label) => `<label class="pm-tick"><input type="checkbox" data-k="${key}"${opt[key] ? ' checked' : ''}> ${label}</label>`;
+const pct = (v) => Math.round(v * 100) + '%';
+const slide = (key, label) => `<label class="pm-slide"><span>${label}<output data-o="${key}">${pct(opt[key])}</output></span><input type="range" min="0" max="1" step="0.05" data-k="${key}" value="${opt[key]}" style="--v:${pct(opt[key])}"></label>`;
+const tick = (key, label) => `<label class="pm-tick"><input type="checkbox" data-k="${key}"${opt[key] ? ' checked' : ''}><i></i>${label}</label>`;
+const group = (title, body) => `<section class="pm-group"><h3>${title}</h3>${body}</section>`;
 
 function open(shot) {
   raw = shot; cssOnce();
-  ui = document.createElement('div'); ui.id = 'photo-mode';
+  ui = document.createElement('div'); ui.id = 'photo-mode'; escLock();
   const gradeNames = Object.fromEntries(Object.keys(GRADES).map((k) => [k, k[0].toUpperCase() + k.slice(1)]));
   ui.innerHTML = `<div class="pm-stage"><canvas class="pm-view"></canvas></div>
-    <aside class="pm-side"><h2>Photo mode</h2>
-      ${sel('border', BORDERS)}${sel('grade', gradeNames)}
-      ${slide('vignette', 'Vignette')}${slide('grain', 'Film grain')}${slide('bloom', 'Bloom')}${slide('aberration', 'Lens fringe')}
-      ${tick('letterbox', 'Letterbox 2.39:1')}${tick('scanlines', 'Scanlines')}${tick('snow', 'Snow (festive border)')}
-      <label>Caption<input type="text" data-k="caption" maxlength="40" value="${opt.caption.replace(/"/g, '&quot;')}" placeholder="Instant and film borders"></label>
-      <div class="pm-buttons"><button data-a="save">Save PNG</button><button data-a="copy">Copy</button><button data-a="retake">Retake</button><button data-a="close">Close</button></div>
-      <p class="pm-hint">F12 or Esc closes. Retake goes back to the camera. Ctrl+F12 records video.</p></aside>`;
+    <aside class="pm-side"><header><h2>Photo</h2><span class="pm-meta">${shot.width}&times;${shot.height}</span></header>
+      <div class="pm-scroll">
+      ${group('Frame', sel('border', BORDERS) + tick('letterbox', 'Letterbox 2.39:1'))}
+      ${group('Grade', sel('grade', gradeNames))}
+      ${group('Lens', slide('vignette', 'Vignette') + slide('grain', 'Film grain') + slide('bloom', 'Bloom') + slide('aberration', 'Lens fringe') + tick('scanlines', 'Scanlines') + tick('snow', 'Snow (festive border)'))}
+      ${group('Caption', `<label><input type="text" data-k="caption" maxlength="40" value="${opt.caption.replace(/"/g, '&quot;')}" placeholder="Instant and film borders"></label>`)}
+      </div>
+      <footer><button class="pm-primary" data-a="save">Save PNG</button>
+      <div class="pm-buttons"><button data-a="copy">Copy</button><button data-a="retake">Retake</button><button data-a="close">Close</button></div>
+      <p class="pm-hint"><kbd>Esc</kbd> close &middot; <kbd>Ctrl</kbd><kbd>F12</kbd> video</p></footer></aside>`;
   document.body.appendChild(ui);
   const view = ui.querySelector('.pm-view');
   let timer = 0;
@@ -273,6 +278,7 @@ function open(shot) {
   ui.addEventListener('input', (e) => {
     const k = e.target.dataset.k; if (!k) return;
     opt[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value;
+    if (e.target.type === 'range') { e.target.style.setProperty('--v', pct(opt[k])); const o = ui.querySelector(`output[data-o="${k}"]`); if (o) o.textContent = pct(opt[k]); }
     redraw();
   });
   ui.addEventListener('keydown', (e) => e.stopPropagation());
@@ -287,7 +293,28 @@ function open(shot) {
   draw();
 }
 
-function close() { ui?.remove(); ui = null; raw = null; }
+function close() { ui?.remove(); ui = null; raw = null; escLock(); }
+
+// ⚠ IN REAL FULLSCREEN ESC IS THE BROWSER'S KEY: it leaves fullscreen and the page never sees the
+// press, so Esc threw you out of fullscreen and left the pose running. While photo mode is up it
+// asks for the Escape key (the Keyboard Lock API, Chromium only, and active only in fullscreen),
+// so one press ends the pose or shuts the editor and fullscreen stays; holding Esc still leaves
+// fullscreen, as the browser says. Where the API is missing or refused, nothing changes.
+// The release waits a moment because shoot() ends the pose and opens the editor across an await,
+// and letting go between them would flash the browser's "hold Esc" note again.
+let escHeld = false, escTimer = 0;
+function escLock() {
+  const kb = navigator.keyboard;
+  if (!kb?.lock) return;
+  clearTimeout(escTimer);
+  if (pose || ui) {
+    if (escHeld) return;
+    escHeld = true;
+    kb.lock(['Escape']).catch(() => { escHeld = false; });
+    return;
+  }
+  escTimer = setTimeout(() => { if (!pose && !ui && escHeld) { escHeld = false; kb.unlock(); } }, 150);
+}
 
 // ---- posing: the free camera and the lens, before the shot ------------------
 
@@ -304,15 +331,45 @@ const FOCUS_STEPS = [0, 0.5, 0.7, 1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32, 45,
 
 async function lensApi() { try { return await import('./panels/gl/glass-dof.js'); } catch { return null; } }
 
+const cell = (label, val, on = true) => `<div class="pm-cell${on ? '' : ' off'}"><small>${label}</small><b>${val}</b></div>`;
+const keys = (ks, what) => `<span>${ks.map((k) => `<kbd>${k}</kbd>`).join('')} ${what}</span>`;
 function paintHud() {
   if (!pose) return;
-  const f = FOCUS_STEPS[pose.focus], cam = pose.cam ? 'WASD, mouse, wheel move the camera · ' : '';
+  const f = FOCUS_STEPS[pose.focus];
   pose.hud.style.display = pose.hideHud ? 'none' : '';
-  pose.hud.innerHTML = `<b>PHOTO</b> ${cam}<span>[ ]</span> focus <i>${pose.lens ? (f ? f + ' m' : pose.at ? 'on the point' : 'auto') : 'off'}</i>`
-    + ` · <span>right-click</span> focus there`
-    + ` · <span>- =</span> blur <i>${pose.blur.toFixed(1)}</i> · <span>0</span> lens ${pose.lens ? 'on' : 'off'}`
-    + (pose.cam ? ` · <span>P</span> pose <i>${POSES[pose.pose][1]}</i>` : '')
-    + ` · <span>H</span> hide this · <span>Enter</span>/<span>F12</span> take · <span>Esc</span> cancel`;
+  pose.frame.style.display = pose.hideHud ? 'none' : '';
+  pose.frame.classList.toggle('lens', pose.lens);
+  pose.hud.innerHTML = `<div class="pm-read">`
+    + (pose.cam ? cell('Zoom', (pose.cam.view()?.fov || 1).toFixed(1) + '&times;') : '')
+    + cell('Focus', pose.lens ? (f ? f + ' m' : pose.at ? 'point' : 'auto') : '&mdash;', pose.lens)
+    + cell('Blur', pose.blur.toFixed(1), pose.lens)
+    + cell('Lens', pose.lens ? 'on' : 'off', pose.lens)
+    + (pose.cam ? cell('Pose', POSES[pose.pose][1]) : '')
+    + `</div><div class="pm-keys">`
+    + (pose.cam ? keys(['W', 'A', 'S', 'D'], 'move') + keys(['Z', 'X'], 'zoom') : '')
+    + keys(['[', ']'], 'focus') + keys(['RMB'], 'focus here') + keys(['-', '='], 'blur') + keys(['0'], 'lens')
+    + (pose.cam ? keys(['P'], 'pose') : '') + keys(['H'], 'hide')
+    + `</div><div class="pm-go">${keys(['Enter'], 'take')}${keys(['Esc'], 'cancel')}</div>`;
+}
+
+// the pose list: every pose as a button down the left, the current one lit; P / Shift+P step the same list
+function setPose(i) {
+  if (!pose?.cam) return;
+  pose.pose = (i + POSES.length) % POSES.length; window.__photoPose = POSES[pose.pose][0];
+  paintPoses(); paintHud();
+}
+function paintPoses() {
+  const box = pose?.poses; if (!box) return;
+  box.style.display = pose.hideHud ? 'none' : '';
+  box.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === pose.pose));
+  box.querySelector('button.on')?.scrollIntoView({ block: 'nearest' });
+}
+function buildPoses() {
+  const box = document.createElement('div'); box.id = 'pm-poses';
+  box.innerHTML = '<b>POSE</b>' + POSES.map(([, label], i) => `<button type="button" data-i="${i}">${label}</button>`).join('');
+  box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { setPose(+b.dataset.i); b.blur(); } });
+  for (const t of ['pointerdown', 'mousedown', 'wheel']) box.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+  document.body.appendChild(box); return box;
 }
 
 async function applyLens() {
@@ -322,7 +379,8 @@ async function applyLens() {
 
 async function startPose() {
   cssOnce(); loadFonts();
-  pose = { pose: 0, cam: null, unbind: null, hud: document.createElement('div'), lens: false, focus: 0, blur: 1, hideHud: false, at: null, unclick: null };
+  pose = { pose: 0, cam: null, unbind: null, hud: document.createElement('div'), frame: document.createElement('div'), lens: false, focus: 0, blur: 1, hideHud: false, at: null, unclick: null };
+  escLock();
   // right-click on the picture: the autofocus reads that point instead of the middle, and racks to whatever is there
   const onCtx = (e) => {
     const c = e.target;
@@ -338,6 +396,7 @@ async function startPose() {
   window.addEventListener('contextmenu', onCtx, true);
   pose.unclick = () => window.removeEventListener('contextmenu', onCtx, true);
   pose.hud.id = 'pm-hud'; document.body.appendChild(pose.hud);
+  pose.frame.id = 'pm-frame'; pose.frame.innerHTML = '<i></i><i></i><i></i><i></i><em></em><span>&#9679; PHOTO</span>'; document.body.appendChild(pose.frame);
   document.documentElement.classList.add('pm-posing');
   // a free camera where the one-world view is up (freelook-view.js window.__photoFreelook)
   if (window.__photoFreelook && window.__photoView?.()) {
@@ -347,7 +406,20 @@ async function startPose() {
       cam.open({ x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch });
       const el = document.querySelector('.ws-wrap') || document.querySelector('canvas');
       const took = pose && window.__photoFreelook(cam);
-      if (took) { pose.cam = cam; if (took !== 'foot') pose.unbind = fc.bindFreeCamPointer(el, cam); }
+      if (took) {
+        pose.cam = cam; cam.setLens(Math.pow(1.1, 22), 1);   // a long lens for photos, about 8x
+        const unp = took !== 'foot' ? fc.bindFreeCamPointer(el, cam) : null;
+        // the wheel zooms the lens (Shift+wheel dollies), on foot too, where the pointer isn't bound
+        const onWheel = (e) => {
+          if (!pose?.cam || !(e.target instanceof Element) || e.target.closest('#pm-hud, #pm-poses')) return;
+          e.preventDefault(); e.stopPropagation();
+          if (e.shiftKey) pose.cam.dolly(Math.sign(e.deltaY)); else pose.cam.zoom(Math.sign(e.deltaY));
+          paintHud();
+        };
+        window.addEventListener('wheel', onWheel, { capture: true, passive: false });
+        pose.unbind = () => { unp?.(); window.removeEventListener('wheel', onWheel, true); };
+        pose.poses = buildPoses(); paintPoses();
+      }
     } catch (e) { console.warn('[photo] no free camera:', e.message || e); }
   }
   paintHud();
@@ -355,8 +427,8 @@ async function startPose() {
 
 async function endPose() {
   if (!pose) return;
-  const p = pose; pose = null; window.__photoPose = null;
-  p.unclick?.(); p.hud.remove(); document.documentElement.classList.remove('pm-posing');
+  const p = pose; pose = null; window.__photoPose = null; escLock();
+  p.unclick?.(); p.hud.remove(); p.frame.remove(); p.poses?.remove(); document.documentElement.classList.remove('pm-posing');
   if (p.cam) { try { p.unbind?.(); } catch {} p.cam.close(); window.__photoFreelook?.(null); }
   const L = await lensApi(); L?.setPhotoLens(false);
 }
@@ -368,8 +440,9 @@ function poseKey(e) {
   if (k === '[' || k === ']') { if (!pose.lens) pose.lens = true; pose.focus = Math.max(0, Math.min(FOCUS_STEPS.length - 1, pose.focus + (k === ']' ? 1 : -1))); if (pose.focus) pose.at = null; }
   else if (k === '-' || k === '=' || k === '+') { if (!pose.lens) pose.lens = true; pose.blur = Math.max(0.2, Math.min(4, +(pose.blur + (k === '-' ? -0.2 : 0.2)).toFixed(1))); }
   else if (k === '0') { pose.lens = !pose.lens; if (!pose.lens) pose.at = null; }
-  else if (k === 'h' || k === 'H') { pose.hideHud = !pose.hideHud; }
-  else if ((k === 'p' || k === 'P') && pose.cam) { pose.pose = (pose.pose + (e.shiftKey ? POSES.length - 1 : 1)) % POSES.length; window.__photoPose = POSES[pose.pose][0]; paintHud(); return true; }
+  else if (k === 'h' || k === 'H') { pose.hideHud = !pose.hideHud; paintPoses(); }
+  else if ((k === 'z' || k === 'Z' || k === 'x' || k === 'X') && pose.cam) { pose.cam.zoom(k === 'z' || k === 'Z' ? -1 : 1); paintHud(); return true; }
+  else if ((k === 'p' || k === 'P') && pose.cam) { setPose(pose.pose + (e.shiftKey ? -1 : 1)); return true; }
   else return false;
   applyLens(); paintHud();
   return true;
@@ -379,7 +452,7 @@ let busy = false;
 async function shoot() {
   if (busy) return; busy = true;
   try {
-    if (pose) pose.hud.style.display = 'none';
+    if (pose) { pose.hud.style.display = 'none'; pose.frame.style.display = 'none'; if (pose.poses) pose.poses.style.display = 'none'; }
     const shot = await capture();
     await endPose();
     open(shot);

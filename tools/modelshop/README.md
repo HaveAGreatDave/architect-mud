@@ -1769,6 +1769,31 @@ builds from: the tape, the rust and the stain in it should show up as colour or 
 
 Only the card studio draws item models so far. ROOM's held items and the dropped-item props don't read them yet.
 
+## The Rink Lab: Cluster Puck's players on the figure
+
+`/rink-lab.html` draws the rink's players as the close-up figure on the rink's own rig
+([docs/proposals/cluster-puck-players-v2.md](../../docs/proposals/cluster-puck-players-v2.md), phase 0).
+It runs the rink's sim on the page and hangs the man you pick on his 21 joints with
+[rink/figure-rig.js](../../client/game/js/panels/rink/figure-rig.js), the rig drawn over him in red with
+the stick in orange, so you can see whether the figure lands where the rig puts him. Its code is in
+[rink-lab.js](rink-lab.js).
+
+- **Scene:** a game with its director, a man knocked flat, or one action forced on a man standing still
+  in the middle of the ice (every shot, check, punch and goalie save the rig knows), replayed.
+- **Man**, **level** (`hd` or `lite`), **everyone** (every man on the ice as the figure), and **rig** to
+  hide the lines.
+- **Arena** draws the same world with the game's own arena renderer and broadcast camera, the skaters as
+  figures while **figure** is ticked (phase 1, `RINK_FIGURES.on`). From the console, `__rink.W.cam.mode =
+  'closeup'` with `__rink.W.cam.focus` set to a man brings the camera in on him. Drag to orbit, wheel to zoom; `?scene=slap&man=3` opens on one.
+- **The status line** says whether each hand is on the stick, which way round each grips it, and how far
+  each wrist is turned on its forearm.
+- **Reference** stands a 3-D reference from the Reference page (`tools/mesh-gen/out`) beside him at his
+  height, turned his way: **turn** for a mesh that faces another way, **mirror** for one who shoots the other
+  way, **over him** to lay it over him half see-through. `?ref=<name>&turn=90&mirror=1` opens with one.
+- He wears his club's kit and the gear, and holds the figure's stick (drawn in tan), which keeps the rig's
+  blade and swings the butt to where a player carries it. The gate,
+  [rink-figure-rig.mjs](../../scripts/shapes/rink-figure-rig.mjs), checks the sums.
+
 ## The Pose Lab: Deadball's clips
 
 `/pose-lab.html` keys the clips the 3-D ballpark's players move by

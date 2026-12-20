@@ -98,19 +98,18 @@ function dashOf(P) {
 // What's on the board, by x. The driver's two big dials and the warning lamps between them; under
 // them the four drive buttons; the HUD knob to the right; the centre stack of small dials round the
 // chart, with the four toggles under it.
-const V_UP = 0.132, V_LO = 0.038;
+const V_UP = 0.132, V_LO = 0.038, V_DRIVE = 0.064;   // the drive row sits a little higher, over the left lift stalk's knob
 const BIG = [{ id: 'speed', x: -0.092, name: 'KNOTS' }, { id: 'height', x: 0.092, name: 'FEET' }];
 const SMALL = (xC) => [{ id: 'charge', x: xC + 0.105, name: 'CHARGE' }, { id: 'fans', x: xC - 0.105, name: 'FANS' }, { id: 'lift', x: xC - 0.175, name: 'LIFT' }];
-const DRIVE = [
-  { id: 'hover', name: 'HOVER', x: -0.108 }, { id: 'lock', name: 'LOCK', x: -0.036 },
-  { id: 'boost', name: 'BOOST', x: 0.036 }, { id: 'pit', name: 'PIT', x: 0.108 },
-];
-const TOGGLES = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.09 + i * 0.06 }));
+// Both rows sit on the centre plate left of the wheel: anywhere in front of the driver the rim hides
+// them (scripts/shapes/cockpit-hovercar-lib.mjs (f) holds it).
+const DRIVE = (xC) => [['hover', 'HOVER'], ['lock', 'LOCK'], ['boost', 'BOOST'], ['pit', 'PIT']].map(([id, name], i) => ({ id, name, x: xC - 0.112 + i * 0.038 }));
+const TOGGLES = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.264 + i * 0.038 }));
 const HUD_X = 0.19, CHART = { hw: 0.05, hh: 0.044 };
 
 function wraithHotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), D = dashOf(P), xC = P.xCentre, out = [];
-  for (const d of DRIVE) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, V_LO).pt(0, 0, 0.012), r: 0.022, kind: 'click' });
+  for (const d of DRIVE(xC)) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, V_DRIVE).pt(0, 0, 0.012), r: 0.022, kind: 'click' });
   for (const t of TOGGLES(xC)) out.push({ id: 'ck:' + t.id, p: D.at(K, t.x, V_LO).pt(0, 0.004, 0.016), r: 0.02, kind: 'click' });
   out.push(gpsHotspot(D.at(K, xC, V_UP, 0.008), 0, 0, 0.046));
   out.push({ id: 'ck:hud', p: D.at(K, HUD_X, 0.075).pt(0, 0, 0.022), r: 0.024, kind: 'click' });
@@ -247,12 +246,13 @@ function wraithFit(P, live, push) {
     // Under the board: a hide knee roll, and the two struts it hangs off.
     for (const x of [xC - 0.3, xC + 0.3]) K.rod(D.F.P(D.sOf(x), 0.02, -0.03), [x, DASH.yMid - 0.02, zF + 0.03], 0.016, 'dash', 0.05, T.woodDk, 0, 8);
     // The glovebox in front of the passenger: a walnut door in a brass frame, a lock, the car's name.
-    const Pg = D.at(K, 2 * xC - 0.02, 0.1, 0.004);
-    Pg.rect(-0.13, -0.062, 0.13, 0.062, T.woodLt, 0, 0.001);
-    for (const [a0, b0, a1, b1] of [[-0.132, -0.064, 0.132, -0.06], [-0.132, 0.06, 0.132, 0.064], [-0.132, -0.064, -0.128, 0.064], [0.128, -0.064, 0.132, 0.064]]) Pg.rect(a0, b0, a1, b1, T.brass, 0.05, 0.002);
-    Pg.disc(0.105, 0, 0.009, T.brass, 0.05, 0.003, 12);
-    Pg.rect(0.1035, -0.005, 0.1065, 0.005, T.bezelBlk, 0, 0.004);
-    fancyText(Pg, 'WRAITH', -0.02, 0.0, 0.018, T.brass, S.panel ? 0.25 : 0.05, 0.003, F_BADGE, 0.15);
+    // It sits high, over the toggles and the drive buttons.
+    const Pg = D.at(K, 2 * xC + 0.005, 0.118, 0.004);
+    Pg.rect(-0.062, -0.046, 0.062, 0.046, T.woodLt, 0, 0.001);
+    for (const [a0, b0, a1, b1] of [[-0.064, -0.048, 0.064, -0.044], [-0.064, 0.044, 0.064, 0.048], [-0.064, -0.048, -0.06, 0.048], [0.06, -0.048, 0.064, 0.048]]) Pg.rect(a0, b0, a1, b1, T.brass, 0.05, 0.002);
+    Pg.disc(0.046, 0, 0.007, T.brass, 0.05, 0.003, 12);
+    Pg.rect(0.0447, -0.004, 0.0473, 0.004, T.bezelBlk, 0, 0.004);
+    fancyText(Pg, 'WRAITH', -0.012, 0.0, 0.011, T.brass, S.panel ? 0.25 : 0.05, 0.003, F_BADGE, 0.15);
     // The vents: two brass-ringed eyeballs at the board's ends.
     for (const x of [D.xL + 0.07, D.xR - 0.045]) {
       const Pv = D.at(K, x, 0.15, 0.004);
@@ -261,12 +261,13 @@ function wraithFit(P, live, push) {
       Pv.annulus(0, 0, 0.022, 0.027, T.brass, 0.05, 0.004, 20);
     }
     // The dials' and switches' lettering and the brass plates the switches stand in.
-    const Pd = D.at(K, 0, V_LO, 0.004);
-    Pd.rect(-0.146, -0.031, 0.146, 0.031, T.brassDk, 0.03, 0.0005);
-    Pd.rect(-0.143, -0.028, 0.143, 0.028, T.bezelBlk, 0, 0.001);
-    const Pt = D.at(K, xC, V_LO, 0.004);
-    Pt.rect(-0.128, -0.031, 0.128, 0.031, T.brassDk, 0.03, 0.0005);
-    Pt.rect(-0.125, -0.028, 0.125, 0.028, T.bezelBlk, 0, 0.001);
+    // The plate under the toggles and the drive buttons, left of the wheel: a short piece under each,
+    // laid on the board's own curve, since one flat plate that long sinks into it at the ends.
+    for (const c of [...TOGGLES(xC).map((t) => ({ x: t.x, v: V_LO })), ...DRIVE(xC).map((d) => ({ x: d.x, v: V_DRIVE }))]) {
+      const Pt = D.at(K, c.x, c.v, 0.004);
+      Pt.rect(-0.02, -0.031, 0.02, 0.031, T.brassDk, 0.03, 0.0005);
+      Pt.rect(-0.02, -0.028, 0.02, 0.028, T.bezelBlk, 0, 0.001);
+    }
   });
 
   // ── THE DRIVER'S DIALS ──
@@ -309,7 +310,7 @@ function wraithFit(P, live, push) {
     const root = Pn.pt(0, 0.004, 0.002), tip = Pn.pt(0, 0.004 + Math.sin(th) * 0.02, 0.006 + Math.cos(th) * 0.022 - (pressed ? 0.002 : 0));
     K.rod(root, tip, 0.0035, 'dash', 0.4, T.brass, 0, 8);
     K.rod(tip, add(tip, mul(norm(sub(tip, root)), 0.006)), 0.0052, 'dash', 0.4, T.brass, 0, 8);
-    Pn.fitText(t.name, 0, -0.019, 0.052, 0.0088, on ? T.ink : T.ink.map((c) => c * 0.7), inkK, 0.003);
+    Pn.fitText(t.name, 0, -0.019, 0.034, 0.0072, on ? T.ink : T.ink.map((c) => c * 0.7), inkK, 0.003);
     if (t.id === 'master') Pn.disc(0, 0.024, 0.003, on ? T.red : [60, 20, 18], on ? 1 : 0, 0.003, 8);
     const flash = pressPulse('ln:tgf:' + t.id, on);
     if (flash > 0.02) Pn.annulus(0, 0.004, 0.013, 0.016, HALO, flash, 0.004, 18);
@@ -317,15 +318,15 @@ function wraithFit(P, live, push) {
   // ── THE DRIVE BUTTONS: four round pushes in brass rings, each lit in its own colour ──
   {
     const L = driveLights(R, live), cols = { hover: T.marker, lock: KC.green, boost: T.red, pit: KC.blue };
-    for (const d of DRIVE) {
+    for (const d of DRIVE(xC)) {
       const id = 'ck:' + d.id, pressed = !!live && live.press === id, hov = !!live && live.hover === id;
       const glow = eased('ln:glow:' + d.id, L[d.id], 10), dip = eased('ln:dip:' + d.id, pressed ? 0.001 : 0.005, 30), near = eased('ln:near:' + d.id, hov ? 1 : 0, 14);
-      const Pn = D.at(K, d.x, V_LO, 0.005), rgb = cols[d.id];
+      const Pn = D.at(K, d.x, V_DRIVE, 0.005), rgb = cols[d.id];
       Pn.annulus(0, 0, 0.0175, 0.021, T.brass, 0.05 + near * 0.5, 0.001, 22);
       K.rod(Pn.pt(0, 0, 0.001), Pn.pt(0, 0, dip), 0.017, 'dash', 0.3, T.bezelBlk, 0, 20);
       const Kc = K.panel(Pn.pt(0, 0, dip), [1, 0, 0], D.F.up(D.curve(D.sOf(d.x))), 'dash', 0.3);
       Kc.annulus(0, 0, 0.0128, 0.0155, glow > 0.02 ? rgb : rgb.map((c) => c * 0.2), lit ? glow * 0.95 + 0.05 : 0, 0.0006, 22);
-      Kc.fitText(d.name, 0, 0, 0.023, 0.0062, T.ink, inkK, 0.001);
+      Kc.fitText(d.name, 0, 0, 0.024, 0.0062, T.ink, inkK, 0.001);
       const flash = pressPulse('ln:key:' + d.id, L[d.id] > 0);
       if (flash > 0.02) Pn.annulus(0, 0, 0.022, 0.026, HALO, flash, 0.004, 22);
       // BOOST's heat: an arc round its ring from the bottom, amber, then red past three quarters.

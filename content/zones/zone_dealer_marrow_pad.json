@@ -52,7 +52,18 @@
         "wall": "#2b2e34"
       },
       "w": 12.2,
-      "windowless": true
+      "windowless": true,
+      "stand": {
+        "kind": "aircraft",
+        "at": [
+          1.5,
+          7.4
+        ],
+        "face": "front",
+        "len": 5.2,
+        "wid": 3,
+        "from": "below"
+      }
     },
     "world_exit_zone": "zone_district_912_908"
   },

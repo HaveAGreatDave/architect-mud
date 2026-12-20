@@ -52,7 +52,7 @@ export function weatherView() {
 // "set the temperature" doesn't also reset the condition.
 export async function setWeather(player, { weatherType, tempC, precipPct, windKph } = {}) {
   const now = weatherView();
-  const type = (weatherType || now.weatherType || '').toLowerCase();
+  let type = (weatherType || now.weatherType || '').toLowerCase();
   if (!WEATHER_TYPES.includes(type)) return { ok: false, error: `Unknown weather "${weatherType}". Options: ${WEATHER_TYPES.join(', ')}.` };
   // A cell drops snow only at 1 °C or below (precipTypeForFieldTemp), so "set blizzard" on a mild
   // day kept the warm temperature and rained: one snowy push, then every tile sampled rain.
@@ -63,6 +63,9 @@ export async function setWeather(player, { weatherType, tempC, precipPct, windKp
   if (!Number.isFinite(t) || t < -60 || t > 60) return { ok: false, error: 'Temperature must be between -60 and 60 °C.' };
   // Picking a condition without a chance means "make it do that": rain at 100%, clear at 0%.
   // Keeping today's chance (often 5-30%) made "set rain" a coin flip that usually came up dry.
+  // Asking for rain alone on a dry day makes it a wet one: a dry day has no cloud to rain from.
+  const wetter = !weatherType && Number(precipPct) > 0 && !PRECIP_FORECAST_TYPES.has(type);
+  if (wetter) type = t <= 1 ? 'snow' : 'rain';
   const wet = PRECIP_FORECAST_TYPES.has(type);
   const p = precipPct !== undefined ? Number(precipPct) : weatherType ? (wet ? 100 : 0) : now.precipPct;
   if (!Number.isFinite(p) || p < 0 || p > 100) return { ok: false, error: 'Precipitation chance must be 0 to 100.' };
@@ -72,7 +75,7 @@ export async function setWeather(player, { weatherType, tempC, precipPct, windKp
   // Rain only falls under a cell, and the reseed scatters them across the whole map. Put one over
   // whoever pressed the button, so they see the change they asked for.
   let overhead = false;
-  if (weatherType && wet && p > 0) {
+  if ((weatherType || wetter) && wet && p > 0) {
     const at = powerAnchorOf(getZone(player.current_zone));
     overhead = !!at && bringWetCellOver(at.x, at.y);
     if (overhead) pushZoneWeatherNow();

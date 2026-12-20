@@ -54,6 +54,7 @@
   <button id="prev" title="previous (←)">‹</button>
   <select id="who"></select>
   <button id="next" title="next (→)">›</button>
+  <select id="clip" title="A rigged beast's clips (gl/k9-rig.js)" hidden></select>
   <label class="tick"><input type="checkbox" id="spin"> turntable</label>
   <label class="tick"><input type="checkbox" id="anim" checked> animate</label>
   <label class="tick" title="A person beside it, for size"><input type="checkbox" id="person" checked> person for scale</label>
@@ -116,6 +117,18 @@ canvas.addEventListener('pointermove', (e) => { if (!drag) return; cam.yaw = dra
 canvas.addEventListener('pointerup', () => { drag = null; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(0.4, Math.min(80, cam.dist * (e.deltaY > 0 ? 1.08 : 1 / 1.08))); }, { passive: false });
 
+// a rigged beast's clips (a recipe's `rig`, gl/k9-rig.js): a gait walked on the spot at its pace, a once clip
+// played and held a second before it plays again. `?clip=run` opens on one.
+const RIG_SHOW = [['idle', 'idle (on its beat)'], ['menace', 'menace (it has seen you)'], ['walk', 'walk'], ['walk!', 'walk, after you'], ['run', 'run'], ['attack', 'attack'], ['die', 'die']];
+const RIG_PACE = { walk: 1.6, run: 5.5 };
+function rigOpt(rcp, t) {
+  const v = $('clip').value || 'menace', alert = v !== 'idle' && v !== 'walk', clip = v.replace('!', ''), C = rcp.rig.clips[clip];
+  if (!C) return undefined;
+  const x = C.stride ? t * RIG_PACE[clip] / C.stride : C.dur ? Math.min(1, (t % (C.dur + 1)) / C.dur) : t;
+  return { clip, x, alert };
+}
+for (const [v, label] of RIG_SHOW) $('clip').append(new Option(label, v));
+$('clip').value = q.get('clip') || 'menace';
 // a beast's model at t, cached when it's still
 const still = new Map();
 function beastModel(id, t) {
@@ -123,7 +136,7 @@ function beastModel(id, t) {
   if (!rcp?.build) return null;
   if (t === null && still.has(id)) return still.get(id);
   const M = beastMesh();
-  try { rcp.build(M, t ?? 0); } catch (e) { console.error(id, e); }
+  try { rcp.build(M, t ?? 0, rcp.rig && t !== null ? rigOpt(rcp, t) : undefined); } catch (e) { console.error(id, e); }
   if (t === null) still.set(id, M);
   return M;
 }
@@ -202,6 +215,7 @@ function draw(now = performance.now()) {
   const tags = [];
   if (mode() === 'one') {
     const id = $('who').value, rcp = BESTIARY[id];
+    $('clip').hidden = !rcp?.rig;
     if (shown !== id) {
       shown = id; info(id);
       const s = sizeOf(id), big = Math.max(s[1], s[0] * 1.6, s[2] * 1.4);

@@ -402,6 +402,21 @@ and the hangar door on `d`, the server's distance from the player's body. The on
 the door's timer and the window's clock are gone. A strike over 65 tiles off draws nothing, and the
 page-wide `lightning` flash stays out of a view that has claimed the pane with `suppressWeatherFx`.
 
+**Thunder is the strike's, and only the strike's** *(built 2026-12-12)*. Every strike within
+`THUNDER_HEARD_TILES` (50) of the ear claps once, after the delay its distance gives (`thunderDelay`),
+from a pool of recorded claps picked near or far by distance (`THUNDER_NEAR`, `THUNDER_FAR` in
+strike-feed.js). A view with its own ear calls `claimThunder(who)` each frame and plays the clap
+itself: the room window through room-sound.js (`'room'`, rooms and the street on foot), the
+windscreen (`'glass'`, quiet while a room has claimed), the hangar door (`'hangar'`). With no claim,
+[client/game/js/thunder.js](../client/game/js/thunder.js) plays it from the body's `d`. Nothing plays
+thunder on a cadence: the cockpit's storm-proximity claps, the storm bed's recorded thunder and the
+`weather.thunder` sample routes are gone. The routed text line still follows a zone's own strike.
+
+**Rain heard is rain seen.** The street's rain bed, the overlay and GLASS's curtain all start at
+`PRECIP_SEEN_RATE` (precip-look.js), and
+the canopy bed plays the rain the windscreen samples at the aircraft (`setCanopyPrecip`). The one
+exception is kept on purpose: a dry street beside a shower hears it, quieter, from the next tile.
+
 The Deadball broadcast keeps its own clock (`boltsBetween`), so every TV strikes the same bolt, and
 the 2-D `weather-fx` ion storm overlay keeps its own random arcs. Neither is a GLASS world view.
 
@@ -450,7 +465,7 @@ wider tree and altitude works without a second number.
 ### ⚠ And it was drawn underneath every grade that could flatten it
 
 A channel is painted very nearly white, and additive white cannot clip past 255 before a wash. It
-was drawn inside the world block, and after it ran: `applyStormGrade`, the fog wash, the G-grey, and
+was drawn inside the world block, and after it ran: `applyStormGrade` (now `stormGradeOps`, painted by `paintGrade`), the fog wash, the G-grey, and
 the truck's own headlamps-off wash at `rgba(6,8,14,0.62)` **over the whole world**. Measured out of a
 real cab frame with `__glBoltLum()`, the hottest pixel in the channel reached a luminance of **102
 against a night sky of 15** — a pale grey wire. It is **255** with the draw moved after them.

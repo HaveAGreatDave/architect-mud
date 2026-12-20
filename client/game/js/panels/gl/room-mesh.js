@@ -21,6 +21,7 @@ import { createBatch, MAT, STRIDE } from './ballpark-mesh.js';
 import { cachetWing, cachetInner, cachetPad } from '../../../../shared/room-layout.js';
 import { facing, COUNTER_H, doorwaysOf, liftButtons, liftPanelAt, hallOf, stairsOf, wellBoxes, spiralCut, flightAt, flightDir, STAIR, cutRects } from '../../../../shared/room-layout.js';
 import { drawStadiumForm } from './room-stadium.js';
+import { drawCasinoForm, paintDecoCarpet, CARPET_M } from './room-casino.js';
 import { drawDepotShed } from './room-depot.js';
 import { hullWalls, hullFloor, drawHullShell } from './room-hull.js';   // a room that isn't a box (spec.hull)
 import { hullHalf } from '../../../../shared/room-layout.js';
@@ -39,7 +40,7 @@ export { FITTED_FORMS };
 // once across itself, so it has no repeat.
 export const ROOM_TEXTURES = Object.freeze({ roomPlant: 2.4, roomPlantCeiling: 2.4, roomPanel: 2.4, roomBoards: 1.8, roomPlaster: 3.6, roomCeiling: 2.4, roomWeave: 0.45, roomSteel: 0.9,
   roomWood: 1.1, roomConcrete: 1.6, roomTile: 0.9, roomCanvas: 0.8, roomTicking: 0.6, roomOak: 1.15, roomPlasterFine: 3.0, roomStone: 2.0, roomMarble: 2.4, roomTerrazzo: 1.4, roomWool: 0.7, roomFacade: 3.4, roomBrick: 1.3,
-  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2, roomNoir: 2.0, roomTufted: 1.2, roomCoffer: 1.6 });
+  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2, roomNoir: 2.0, roomTufted: 1.2, roomCoffer: 1.6, roomDecoCarpet: CARPET_M });
 export const ROOM_RUG = 'roomRug';
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE, EMISSIVE } = MAT;
@@ -879,6 +880,24 @@ function coldDoor(K, F, p, x0, x1, y0, y1, zf, frozen) {
       x += 0.06 + r() * 0.02;
     }
   }
+}
+
+// ONE PIECE ALONE, for the prompt's outline (panels/oneworld-prompt.js, gl/interiors.js drawOutlines): piece `id` of
+// layout `L` drawn into a kit of its own, its solids and textured faces as one batch in the room's frame, as buildRoom
+// draws it. Only the shape matters, so the light isn't baked. Null if there's no such piece, or it won't draw alone.
+export function pieceOutline(L, id) {
+  const p = (L?.placed || []).find((q) => String(q.id) === String(id));
+  if (!p) return null;
+  const K = roomKit(L, (_, __, col) => col, { textures: ROOM_TEXTURES, cell: 0.4, glow: GLOW });
+  K.fine = L.spec?.finish === 'fine'; K.L = L; K.screens = []; K.dials = []; K.vats = []; K.gantries = []; K.bent = []; K.lampOn = true; K.drawn = false; K.lamps = []; K.fogs = [];
+  try { K.lift(p.y0 || 0); drawPiece(K, cachetInner(p)); } catch { return null; }
+  const bs = [K.solid, ...K.textured.values()].filter((b) => b.n);
+  const n = bs.reduce((a, b) => a + b.n, 0);
+  if (!n) return null;
+  const out = { data: new Float32Array(n * STRIDE), n };
+  let at = 0;
+  for (const b of bs) { out.data.set(b.data.subarray(0, b.n * STRIDE), at); at += b.n * STRIDE; }
+  return out;
 }
 
 // AN OPEN FRIDGE'S DOORS: the piece drawn once with K.mark, the parts after a `swing` mark cut out of the
@@ -1988,8 +2007,11 @@ function drawBalcony(K, { hu, H, T, DH, fine, trim, top, out, holes = [] }) {
   const f = ROOM_TEXTURES.roomFacade, v = -T - 0.006, xl = glazed('left') || wrap ? -hu - T : -hu - T - side, xr = glazed('right') || wrap ? hu + T : hu + T + side, up = L.spec.crown ? H + 0.2 : H + 13;
   const fc = C(out.hex, out.glass ? out.k : 1.05), fs = out.glass ? GLOSS : MATTE;
   const face = (a, b, y0, y1) => { const ps = [[b, v, y0], [a, v, y0], [a, v, y1], [b, v, y1]]; quad(TB(out.face), ps, nrmOf(0, 0, -1), fc, fs, ps.map((q) => [(q[0] - u0g) / f, q[2] / f]), false); };
-  face(xl, xr, -36, -0.2);
-  if (up > H + 0.2) face(xl, xr, H + 0.2, up);
+  // ⚠ NOT OVER OR UNDER A FLOOR A FLIGHT JOINS TO THIS ONE: that floor is drawn as itself, and on the Solenne penthouse,
+  // with a deck on each of its floors, this face stood across the glass of the next as a flat blue wall (2026-12-15)
+  const flights = stairsOf(L.spec), flown = (w) => flights.some((o) => o.wall === w);
+  if (!flown('floor')) face(xl, xr, -36, -0.2);
+  if (up > H + 0.2 && !flown('ceiling')) face(xl, xr, H + 0.2, up);
   if (xl < -hu - T) face(xl, -hu - T, -0.2, H + 0.2);
   if (xr > hu + T) face(hu + T, xr, -0.2, H + 0.2);
   // the block's other faces, a centimetre off the walls behind them, each side cut round its glass
@@ -2084,7 +2106,8 @@ function drawPane(K, q, { hu, D, trim, fine }) {
     for (const x of xs) pbox(x - 0.03, x + 0.03, y0, y1, out, -0.02, frame, 1, null, SATIN);
     // on the Solenne's front (its street door's crest) each frame carries a strip of it on its street face, as
     // GLASS's model of the front does, so from the street the glass is framed in gold and not lost in the dark
-    const acc = q.wall === 'front' && sd?.crest === 'solenne' && (L.spec.tone?.accent || '#c9a14a');
+    // (off since 2026-12-12: David wanted the frames black, and GLASS's model of the front is black to match)
+    const acc = false;
     if (acc) {
       for (const x of xs) pbox(x - 0.014, x + 0.014, y0, y1, out - 0.006, out, acc, 1.15, null, METAL);
       pbox(-half, half, y1 + 0.03, y1 + 0.06, out - 0.006, out, acc, 1.15, null, METAL);
@@ -2596,6 +2619,8 @@ function drawPiece(K, p) {
   // a flat's control panel (plugins/envcontrol) lays out as a hung cabinet and is drawn as itself
   if (p.dress === 'envctl' && drawEnvPanel(K, F, p)) return;
   if (drawDecorForm(K, F, p)) return;
+  // a casino's: a slot machine, a cashier's cage, a sports book and its odds boards
+  if (drawCasinoForm(K, F, p)) return;
   // a stadium's: a box office, a card machine, the Cup's case, a seat door, the restrooms
   if (drawStadiumForm(K, F, p)) return;
   // what stands in a studio's kitchen takes its fronts and worktop from the kitchen (spec.kitchen)
@@ -3159,6 +3184,8 @@ export function paintRoomTexture(doc, key, seed = 1) {
   // a computer's monitor: the page its row names (gl/room-screens.js)
   // a Persian rug: the Platinum Box's silk one
   if (key === 'roomPersian') return paintBoothTexture(doc, 'boothRug');
+  // a gaming floor's deco carpet (gl/room-casino.js)
+  if (key === 'roomDecoCarpet') return paintDecoCarpet(doc);
   // a building's face round a balcony, in its own material with its windows (outsideOf)
   if (key.startsWith('roomPunched|')) return paintPunched(doc, key.slice('roomPunched|'.length));
   if (key.startsWith('roomScreen|')) return paintDesktop(doc, key.slice('roomScreen|'.length));

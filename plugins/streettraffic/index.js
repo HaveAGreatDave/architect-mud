@@ -1,11 +1,12 @@
-// streettraffic: the hover cars on the street kit's licensed lane hit people standing in it
-// (docs/proposals/ambient-traffic.md, phase 3).
+// streettraffic: the hover cars on the street kit's licensed lane stop for people standing in it, or hit
+// them (docs/proposals/ambient-traffic.md, phase 3).
 //
 // The cars are arithmetic (client/shared/street-traffic.js): GLASS draws them and this asks the same
-// function where each was over the last second. Nothing is stored, sent or queried. Once a second,
-// for each walker in GLASS (`_footPos`, plugins/aerialmap), it sweeps the cars past their spot; a car
-// that went through them hits them, harder the faster it was going. The car never stops: the lane is
-// licensed and you were standing in it.
+// function where each was over the last second. Nothing is sent or queried. Once a second, for the
+// walkers in GLASS (`_footPos`, plugins/aerialmap), it sweeps the cars near them. A car that sees somebody
+// in its lane in time stops short and honks (streetHold); one they stepped out in front of brakes as hard
+// as it can, and if it still reaches them it hits them, harder the faster it's still going. What each car
+// is doing about it (its follower) is the one thing kept, in RAM, from one second to the next.
 import { world, getZone } from '../../server/engine/world.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { sendToPlayer, sendToZone } from '../../server/engine/messaging.js';
@@ -15,21 +16,25 @@ import { getGameHour } from '../../server/engine/environment.js';
 import { emit } from '../../server/engine/events.js';
 import { gatherHookSync } from '../../server/engine/plugins.js';
 import { STREET_LANES } from '../../client/shared/street-lanes.js';
-import { streetHitAt, STREET } from '../../client/shared/street-traffic.js';
+import { streetSweep, STREET } from '../../client/shared/street-traffic.js';
 import { hitPlan } from './plan.js';
 
 const TICK_MS = 1000;
 const COOLDOWN_MS = 6000;          // one hit, then the car's gone past and the next can't be the same one
 const lastHit = new Map();          // pid -> ms
+const follow = new Map();           // car id -> its follower (street-traffic.js streetHold)
+const told = new Map();             // 'car|pid' -> ms, so a car that's pulled up for you says so once
 
 const CAR_NAME = { merlin: 'a Merlin', wraith: 'a Wraith', wolverine: 'a Wolverine', hornet: 'a Hornet', hedgehog: 'a Hedgehog' };
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
 function lines(car, v, parts) {
-  const what = CAR_NAME[car.cls] || 'a hover car';
+  const what = cap(CAR_NAME[car.cls] || 'a hover car');
   const where = parts.length ? ` It got your ${parts.join(' and your ')}.` : '';
   return v < STREET.SLOW + 1
-    ? `${what[0].toUpperCase() + what.slice(1)} nudges you off the lane at a crawl and doesn't stop.${where}`
-    : `${what[0].toUpperCase() + what.slice(1)} comes down the lane and straight through you. The driver doesn't stop.${where}`;
+    ? `${what} brakes too late and shoves you off the lane.${where}`
+    : `${what} stands on its brakes too late and goes through you.${where}`;
 }
+const heldLine = (car) => `${cap(CAR_NAME[car.cls] || 'a hover car')} pulls up a few metres short of you and leans on the horn.`;
 
 // Where a walker is, if they're in GLASS on a world street tile. The report only comes when they move,
 // so a stale one still counts while it's on the tile the server has them on.
@@ -81,14 +86,24 @@ function vehicles() {
 
 async function tick() {
   const now = Date.now(), hour = getGameHour();
-  let veh = null;
+  const walkers = [];
   for (const p of world.players.values()) {
     const at = walkerSpot(p);
     if (!at || (p.hp ?? 1) <= 0) continue;
+    walkers.push({ x: at.x, y: at.y, id: p.id, p });
+  }
+  if (!walkers.length) { follow.clear(); return; }
+  const { hits, held } = streetSweep(STREET_LANES, walkers, now - TICK_MS, now, hour, vehicles(), follow);
+  for (const { walker, car } of held) {
+    const k = car.id + '|' + walker.id;
+    if (!walker || told.has(k)) continue;
+    told.set(k, now);
+    sendToPlayer(walker.id, { type: 'system', message: `<span class="text-amber">${heldLine(car)}</span>` });
+  }
+  for (const [k, at] of told) if (now - at > 120e3) told.delete(k);
+  for (const hit of hits) {
+    const p = hit.walker.p;
     if (now - (lastHit.get(p.id) || 0) < COOLDOWN_MS) continue;
-    veh ??= vehicles();
-    const hit = streetHitAt(STREET_LANES, at.x, at.y, now - TICK_MS, now, hour, 0.35, veh);
-    if (!hit) continue;
     lastHit.set(p.id, now);
     await strike(p, hit);
   }
@@ -96,4 +111,4 @@ async function tick() {
 
 schedule('1s', () => tick().catch((e) => console.error('[streettraffic]', e)));
 
-export const _test = { tick, walkerSpot, lastHit, vehicles };
+export const _test = { tick, walkerSpot, lastHit, vehicles, follow };

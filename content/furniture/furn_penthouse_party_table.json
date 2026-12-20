@@ -1,0 +1,29 @@
+{
+  "description": "A low marble table with a guest book on it. It has four names in it. One of them is his.",
+  "flags": {
+    "aliases": [
+      "table",
+      "guest book",
+      "book"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "form": "cocktail"
+    },
+    "spot": {
+      "at": [
+        2.9,
+        2.8
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_penthouse_party_table",
+  "name": "marble table",
+  "object_type": "furniture",
+  "price": 900,
+  "zone_id": "zone_solenne_penthouse_4"
+}

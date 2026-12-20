@@ -14,11 +14,13 @@
 //
 // Every point here is in bind space (figure.js: metres, Y up, facing +Z, the left hand on +X, the arms hanging).
 
-import { FIGURE_BONE as BN, handScaleOf, fingerTipsOf, bustApex, bustOf, handDown } from '../figure.js';
+import { FIGURE_BONE as BN, handScaleOf, fingerTipsOf, bustApex, bustOf, handDown, fittedBody } from '../figure.js';
 import { mixShape, shapeOfGrip, handsUniforms, pinchOf, HAND_SHAPES, handPose, bendPoint, POSE_THUMB, idleHand, clawedHand } from './figure-hands.js';
 import { gripOf, GRIPS, fromLocal, thumbOnto, thumbPad, PHONE_SIZE } from './figure-grips.js';
 import { POLE as POLE_AT } from '../actor-pole.js';
+import { momentWin } from '../actor-moments.js';
 import { dishOf } from '../../../../shared/home-meals.js';
+import { strikeOf, blowsAt, gunWeight, strikeLen, impactKick, WEAPONS, weaponOfClip, recoilAt } from '../fight-strike.js';
 
 // ── What can be held: where it sits in the hand and the end of it that goes to the mouth (or the arm) ──────────────
 // In the hand's own frame from the wrist: `a` across toward the palm, `d` down along the fingers, `f` forward toward
@@ -60,6 +62,9 @@ export const HELD = Object.freeze({
   note: { len: 0.054, back: 0.014, r: 0.001 }, wad: { len: 0.054, back: 0.014, r: 0.004 }, card: { len: 0.074, back: 0.014, r: 0.001 },
   deck: { len: 0.044, back: 0.044, r: 0.008 }, pad: { len: 0.075, back: 0.075, r: 0.004 },
   book: { len: 0.09, back: 0.09, r: 0.012 }, remote: { len: 0.1, back: 0.07, r: 0.011 }, controller: { len: 0.06, back: 0.06, r: 0.02 },
+  // a fighter's weapon (fight-strike.js WEAPONS), along the grip's x from the fist out past the thumb to its head
+  w_knife: { len: 0.2, back: 0.07, r: 0.014 }, w_sword: { len: 0.85, back: 0.13, r: 0.015 }, w_club: { len: 0.6, back: 0.2, r: 0.017 },
+  w_pistol: { len: 0.06, back: 0.06, r: 0.014 }, w_rifle: { len: 0.06, back: 0.06, r: 0.016 },
   x90: { len: 0.095, back: 0.095, r: 0.012 }, x90Open: { len: 0.095, back: 0.095, r: 0.012 },
 });
 const AXES = { a: (s) => [-s, 0, 0], d: () => [0, -1, 0], f: () => [0, 0, 1] };
@@ -106,6 +111,10 @@ const HUFF = { L: H('rag', { at: 'palm', goal: 'mouthL', tw: 0.3 }), R: H('rag',
 const PHONE = { L: H('point'), R: H('cup', { hold: 'phone' }), phone: 'look' };
 const CALL = { L: H('relax'), R: H('cup', { hold: 'phone' }), phone: 'ear' };
 const SCROLL = { R: H('cup', { hold: 'phone' }), phone: 'thumb' };
+// a clip that has a phone out for only part of itself: `win` is which part of its phase, `side` the hand (phoneDraw)
+const glance = (side, win) => ({ [side]: H('cup', { hold: 'phone' }), phone: 'thumb', side, win });
+// the dealer's look at his (actor3d.js dealerUpper's `ph`, 21.5 s into his 32)
+const DEALER_PHONE = glance('R', [21.3 / 32, 25.9 / 32]);
 // a note held out or up to a dancer
 const TIP = { R: H('pinch', { hold: 'note' }) };
 const POLE = Object.freeze({ pole: true });
@@ -153,6 +162,8 @@ export const CLIP_HANDS = Object.freeze({
   dig: { L: H('fist', { hold: 'shovel' }), R: H('fist') },
   liePress: { L: H('fist', { hold: 'bar' }), R: H('fist', { hold: 'bar' }) },
   phoneScroll: SCROLL, sitScroll: SCROLL,
+  dealerLean: DEALER_PHONE, dealerStand: DEALER_PHONE,
+  ...Object.fromEntries(['mo.', 'sitMo.'].flatMap((m) => ['L', 'R'].flatMap((s) => [1, 2, 3].map((z) => [m + 'phone.' + s + z, glance(s, momentWin(z))])))),
   panicPhone: CALL, sitPanicPhone: CALL,
   // writing on a pad held at the waist; counting a wad of notes, the right thumb going through them
   write: { L: H('flat', { hold: 'pad', tw: 1.25 }), R: H('tool', { hold: 'pen' }), write: true },
@@ -422,7 +433,7 @@ function elbowOff(M, s, L) {
 // A few passes, since clearing the upper arm moves the forearm; each turn is capped so a bad pose can't fling an arm.
 const ARM_R = { u: 0.045, f: 0.038 }, CHEST_Z = 0.1, CLEAR_MAX = 0.35;
 function bustShape(key) {
-  const d = bustOf(key.bust), [ax, ay] = bustApex(key.bust, key.weight ?? null), w = 0.052 + 0.24 * d;
+  const d = bustOf(key.bust), [ax, ay] = bustApex(key.bust, key.weight ?? null, fittedBody(key)), w = 0.052 + 0.24 * d;
   return { ax, ay, w, h: w * 1.05, d };
 }
 // a body-space point into the chest's bind space (the bone's matrix is rigid)
@@ -596,6 +607,7 @@ const headWays = (M) => { const h = M[BN.head]; return { up: unit([h[4], h[5], h
 // The right hand round it; the left's index on the glass (`look`), or the right thumb going (`thumb`). What the
 // thumb or the finger does comes off the person's id and the clock: a run of scrolls up the screen, a few taps, and
 // a rest, over and over.
+const LOOK_LOW = -0.66;
 function phoneFrame(M, how) {
   const { up, fwd, side } = headWays(M), eye = at(M[BN.head], EYES);
   if (how === 'ear') {
@@ -605,8 +617,12 @@ function phoneFrame(M, how) {
     const top = unit(add(mul(up, 0.45), mul(fwd, -0.9)));
     return frame(add(add(ear, mul(side, -0.024)), mul(top, -0.058)), top, side);
   }
-  const gaze = unit(add(fwd, mul(up, -0.38)));
-  return frame(add(eye, mul(gaze, 0.31)), up, mul(gaze, -1));
+  let gaze = unit(add(fwd, mul(up, -0.38)));
+  // a glance up the room leaves the phone where it was: however high the face goes, it's held no higher than this off
+  // an upright chest (lying down it's over the face, wherever that points)
+  const c = M[BN.chest], cu = unit([c[4], c[5], c[6]]), rise = dot(gaze, cu);
+  if (cu[1] > 0.5 && rise > LOOK_LOW) { const flat = unit(sub(gaze, mul(cu, rise))); gaze = add(mul(flat, Math.sqrt(1 - LOOK_LOW * LOOK_LOW)), mul(cu, LOOK_LOW)); }
+  return frame(add(eye, mul(gaze, 0.31)), unit(sub(up, mul(gaze, dot(up, gaze)))), mul(gaze, -1));
 }
 // what a finger or thumb is doing on the glass at time t: where on it (u up the screen, v across, -1..1) and how
 // far off it (m)
@@ -651,37 +667,122 @@ function thumbOnGlass(g, u, v, h) {
   }
   return out;
 }
-function phonePlan(M, spec, out, { t, id, keyOf }) {
-  const how = spec.phone, gR = gripOf('phone', -1, keyOf(-1));
-  const G = phoneFrame(M, how === 'ear' ? 'ear' : 'look');
-  // every phone clip holds it up throughout, so the hand goes all the way
-  const want = handFor(gR, G), w = 1;
-  // on a call the arm's folded tight and the elbow hangs down, forward and out
-  out.tw.R = placeHand(M, -1, 'R', want, w, how === 'ear' ? [-0.45, -0.7, 0.55] : null);
-  out.hold.R = 'phone';
-  let pose = gR.pose;
-  const touch = screenTouch(t, id);
-  const onGlass = (u, v, h) => fromLocal(G, [u * PHONE_SIZE.H * 0.42, PHONE_SIZE.T / 2 + h, v * PHONE_SIZE.W * 0.4]);
-  if (how === 'thumb' || (how === 'look' && hashOf(id, 9) < 0.35)) {
-    // the right thumb on the glass, over the half of it nearer the hand
-    pose = thumbOnGlass(gR, -0.1 + touch.u * 0.55, 0.1 + touch.v * 0.4, touch.h);
-    out.shapes.L = 'relax';
-  } else if (how === 'look' || how === 'ear') {
-    // the right thumb resting on the edge by the hand, off the glass the other finger's using (on a call, the same)
-    pose = thumbOnGlass(gR, -0.05, 1.1, 0);
+// ── Out of the pocket and back ──
+// A phone isn't there one frame and gone the next. When a clip wants one the hand goes to the hip pocket, comes out
+// with it and takes it up to where it's looked at, the screen lighting on the way; when the clip's done with it, the
+// same the other way, over whatever they do next. `q` is how far along that is: 0 nothing, 1 the phone in use.
+const DRAW_S = 1.35, STOW_S = 1.15;
+// along q: the hand's at the pocket by IN, the phone's in it from GOT, and it starts up at OUT
+const Q_IN = 0.36, Q_GOT = 0.42, Q_OUT = 0.46;
+const draws = new Map();
+// Where somebody's phone is at time `t`: { q, side, how }, or null when it's put away. `clip` and `phase` are what's
+// playing, `props` what their own mesh has in each hand, and `busy` says the hands are wanted for something else now.
+// Everybody drawn is kept, so the first phone out comes from the pocket too; somebody first seen already on theirs
+// has it out.
+export function phoneDraw(id, clip, phase, t, { busy = false, props = {} } = {}) {
+  const spec = clipHands(clip), p = ((phase % 1) + 1) % 1, side = spec?.side || 'R';
+  const want = !!spec?.phone && !busy && (!spec.win || (p >= spec.win[0] && p < spec.win[1] && !props[side]));
+  let e = draws.get(id);
+  if (!e || t < e.t || t - e.t > 1) {
+    if (!e && draws.size > 512) for (const [k, v] of draws) if (t - v.t > 10 || t < v.t) draws.delete(k);
+    draws.set(id, e = { q: want ? 1 : 0, side, how: spec?.phone || null, t });
   }
-  if (how === 'look' && hashOf(id, 9) >= 0.35) {
+  const dt = t - e.t;
+  e.t = t;
+  // a clip with something else for the hands to do has them at once
+  if (busy || (spec && !spec.phone) || weaponOfClip(clip)) e.q = 0;
+  if (e.q === 0 && want) { e.side = side; e.how = spec.phone; }
+  // (the other hand's phone goes away before this one's comes out)
+  const go = want && e.side === side;
+  if (go) e.how = spec.phone;
+  const slow = e.how === 'ear' ? 1.25 : 1;   // (it's further up to the ear)
+  e.q = go ? Math.min(1, e.q + dt / (DRAW_S * slow)) : Math.max(0, e.q - dt / (STOW_S * slow));
+  // where the arm set out from, kept till it's at the pocket (phonePlan)
+  if (e.q === 0 || e.q >= Q_IN) e.from = null;
+  else if (go && !e.from && e.arms) e.from = armKept(e.arms, e.side);
+  return e.q > 0 ? { q: e.q, side: e.side, how: e.how, from: e.from, away: !go, kept: e } : null;
+}
+// Each body's arms as last drawn (its finished bones), so a reach for the pocket sets out from where the hand was and
+// not from where the phone's own clip is already lifting it
+export function keepArms(id, M) {
+  const e = draws.get(id);
+  if (!e || e.q > 0) return;
+  const a = (e.arms ||= new Float32Array(96));
+  ARM_KEPT.forEach((b, i) => a.set(M[b], i * 16));
+}
+const ARM_KEPT = [BN.uarmL, BN.farmL, BN.handL, BN.uarmR, BN.farmR, BN.handR];
+function armKept(a, L) {
+  const s = L === 'L' ? 1 : -1, o = L === 'L' ? 0 : 48, m = (i) => a.slice(o + i * 16, o + i * 16 + 16);
+  return { hand: m(2), elbow: sub(at(m(1), jointOf(s, 'E')), at(m(0), jointOf(s, 'S'))) };
+}
+// The hand matrix with the palm in the trouser pocket on side s: the hand as it hangs, carried by the thigh, so sat
+// down the fingers lie along the lap. `deep` (m) is how far down it is.
+function pocketHand(M, s, L, k, deep) {
+  const palm = handPoint(s, PALM, k), to = [s * 0.172, 0.925 - deep, 0.05];
+  return mulM(M[BN['thigh' + L]], Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, to[0] - palm[0], to[1] - palm[1], to[2] - palm[2], 1));
+}
+// which way the elbow is off the shoulder
+const elbowDir = (M, s, L) => sub(at(M[BN['farm' + L]], jointOf(s, 'E')), at(M[BN['uarm' + L]], jointOf(s, 'S')));
+function phonePlan(M, { q, side: L, how, from: set = null, away = false, kept = null }, out, { t, id, keyOf }) {
+  const s = L === 'L' ? 1 : -1, g = gripOf('phone', s, keyOf(s));
+  // going away it leaves from where it was held (against the chest), not after a head that's already looked up
+  let G = phoneFrame(M, how === 'ear' ? 'ear' : 'look');
+  if (away && kept?.held) { const m = mulM(M[BN.chest], kept.held), v = (i) => [m[i], m[i + 1], m[i + 2]]; G = { X: v(0), Y: v(4), Z: v(8), o: v(12) }; }
+  else if (kept) kept.held = mulM(invRigid(M[BN.chest]), frameMat(G));
+  const want = handFor(g, G);
+  // on a call the arm's folded tight and the elbow hangs down, forward and out
+  const elbow = how === 'ear' ? [s * 0.45, -0.7, 0.55] : null, own = out.shapes[L], other = L === 'L' ? 'R' : 'L';
+  // how far the hand's gone to the pocket, up from it, and settled to using the thing
+  const u1 = ease(q / Q_IN), u2 = ease((q - Q_OUT) / (1 - Q_OUT)), ready = ease((q - 0.85) / 0.15);
+  if (q >= 1) out.tw[L] = placeHand(M, s, L, want, 1, elbow);
+  else {
+    const clipE = elbowDir(M, s, L), deep = 0.035 * (1 - Math.min(1, Math.abs(q - Q_GOT) / 0.1));
+    out.tw[L] = set ? placeHand(M, s, L, set.hand, 1, set.elbow) : 0;
+    // reaching in, the elbow goes back and out
+    out.tw[L] += placeHand(M, s, L, pocketHand(M, s, L, keyOf(s), deep), u1, lerp3(set ? set.elbow : clipE, [s * 0.14, -0.2, -0.2], u1));
+    if (u2 > 0) out.tw[L] += placeHand(M, s, L, want, u2, lerp3(elbowDir(M, s, L), elbow ? mul(elbow, 0.3) : clipE, u2));
+    // (to the ear the arm folds right up: the wrist goes straight through the middle of it, or it's bent back past what
+    // a wrist does and flips over as limitWrist has it)
+    if (u2 > 0 && u2 < 1 && elbow) {
+      // and it goes round in front of the chest, which is in the straight way from the hip to the ear
+      const C = M[BN.chest], b = 4 * u2 * (1 - u2), W = jointOf(s, 'W');
+      const clear = add(mul(unit([C[8], C[9], C[10]]), 0.2 * b), mul(unit([C[0], C[1], C[2]]), s * 0.09 * b));
+      reachTo(M, s, L, W, add(at(M[BN['hand' + L]], W), clear), lerp3(elbowDir(M, s, L), [s * 0.25, -0.3, -0.05], b));
+      out.tw[L] += placeHand(M, s, L, M[BN['farm' + L]], Math.min(1, 0.8 * 4 * u2 * (1 - u2)), elbowDir(M, s, L));
+    }
+  }
+  const got = q > Q_GOT;
+  if (got) {
+    out.hold[L] = 'phone';
+    out.hold.wake = ease((q - 0.72) / 0.16);
+    // in the pocket it lies along the fingers, out of sight behind the hand, and it's turned up in them on the way out
+    out.hold.turn = -s * (Math.PI / 2) * (1 - ease((q - Q_OUT - 0.04) / 0.26));
+  }
+  let pose = g.pose;
+  const touch = screenTouch(t, id), hand = -s;   // (v runs toward the hand that holds it)
+  const onGlass = (u, v, h) => fromLocal(G, [u * PHONE_SIZE.H * 0.42, PHONE_SIZE.T / 2 + h, v * PHONE_SIZE.W * 0.4]);
+  const point = how === 'look' && hashOf(id, 9) >= 0.35;
+  if (ready > 0) {
+    // the thumb on the glass, over the half of it nearer the hand; or resting on the edge by the hand, off the glass
+    // the other finger's using (on a call, the same)
+    pose = how === 'ear' || point ? thumbOnGlass(g, -0.05, hand * 1.1, 0) : thumbOnGlass(g, -0.1 + touch.u * 0.55, hand * (0.1 + touch.v * 0.4), touch.h);
+    if (ready < 1) pose = mixShape({ j: g.pose }, { j: pose }, ready).j;
+  }
+  if (point && ready > 0) {
     // the left index's tip onto the glass, pointing into it
     const kL = keyOf(1), tipL = bendPoint(fingerTipsOf(1, kL)[0], 1, 0, 0.999, 'point', kL), goal = onGlass(touch.u, touch.v, touch.h + 0.008);
-    const iw = w * (1 - 0.15 * Math.max(0, touch.h - 0.01) / 0.01);
+    const iw = ready * (1 - 0.15 * Math.max(0, touch.h - 0.01) / 0.01);
     // the finger comes up to the glass from below and the left, tipped in to it, the hand under the phone
     const from = add(add(add(goal, mul(G.X, -0.07)), mul(G.Y, 0.03)), mul(G.Z, -0.03));
     aimFinger(M, 1, 'L', tipL, from, goal, iw);
-    for (let i = 0; i < 2; i++) reachTo(M, 1, 'L', tipL, goal);
-    out.shapes.L = 'point';
+    const now = at(M[BN.handL], tipL), to = ready < 1 ? lerp3(now, goal, ready) : goal;
+    for (let i = 0; i < 2; i++) reachTo(M, 1, 'L', tipL, to);
   }
-  out.shapes.R = { j: pose };
-  out.on.R = w;
+  if (how !== 'thumb' || s < 0) out.shapes[other] = mixShape(out.shapes[other] || 'relax', point ? 'point' : 'relax', ready);
+  // open going in, and closed round it by the time it's out
+  const round = ease((q - Q_GOT + 0.02) / 0.14);
+  out.shapes[L] = round >= 1 ? { j: pose } : mixShape(mixShape(own || 'relax', 'flat', u1), { j: pose }, round);
+  out.on[L] = u1;
 }
 // turn a hand at the wrist so the line from its wrist to `tip` (bind) points from `from` to `goal`
 function aimFinger(M, s, L, tip, from, goal, k) {
@@ -1055,6 +1156,169 @@ function thumbFlick(pose, t, seed) {
   return { j: P };
 }
 
+// ── A blow landing (fight-strike.js) ─────────────────────────────────────────────────────────────────────────────
+// What lands, in the hand's frame: the front of a fist's first knuckles, a claw's fingertips, the palm's face
+const KNUCKLES = [0.012, 0.095, 0], CLAW_TIPS = [0.025, 0.165, 0.005];
+const STRIKE_SHAPE = { fist: 'fist', weapon: 'fist', palm: 'spread', claw: 'claw' };
+// A blow's reach: for each blow on at the clip's phase, the hand that throws it (both, for a shove, a maul or a bat)
+// solved shoulder, elbow, wrist so what lands arrives on the goal, `w` of the way from where the clip has it. Two hands
+// on one body land a hand's breadth either side of the goal; two on a weapon's handle, one above the other. A blade or
+// a club in the hand lands its head (weaponBlow); a gun's barrel is laid on the goal (aimGun, gunHand). A miss goes past
+// the goal and across.
+function strikeArms(M, st, { shapes, reached, on, keyOf, hold = {} }) {
+  const S = strikeOf(st.clip);
+  if (S.gun) {
+    // (each shot's kick lets the aim go a little, so the clip's own throw of the hands shows, and flashes the muzzle)
+    const rc = recoilAt(st.clip, st.ph), gw = gunWeight(st.ph) * 0.9 * (1 - 0.55 * rc);
+    aimGun(M, st.goal, gw);
+    if (WEAPONS[hold.R]?.gun) { gunHand(M, hold.R, st.goal, gw, keyOf(-1)); if (rc > 0.45) hold.flash = rc; }
+    return;
+  }
+  // a blade or a club drawn in the right hand (not a gun, which hits with what's in the fist): its head is what lands
+  const wk = WEAPONS[hold.R] && !WEAPONS[hold.R].gun ? hold.R : null;
+  for (const { blow, w } of blowsAt(st.clip, st.ph)) {
+    if (wk && blow.end === 'weapon') {
+      weaponBlow(M, heldFrame(wk, -1, keyOf(-1)), st, w, reached, blow.side === 'LR' || !!S.two);
+      on.R = Math.max(on.R, w);
+      if (reached.L) on.L = Math.max(on.L, w);
+      continue;
+    }
+    for (const L of blow.side === 'LR' ? ['L', 'R'] : [blow.side]) {
+      const s = L === 'L' ? 1 : -1, k = keyOf(s), sh = STRIKE_SHAPE[blow.end];
+      if (sh) shapes[L] = mixShape(shapes[L] || 'relax', sh, Math.min(1, w * 2));
+      const pt = handPoint(s, blow.end === 'palm' ? PALM : blow.end === 'claw' ? CLAW_TIPS : KNUCKLES, k);
+      const Sh = at(M[BN['uarm' + L]], jointOf(s, 'S'));
+      let goal = st.goal;
+      const len0 = strikeLen(blow);
+      if (len0 > 0) goal = add(goal, mul(unit(sub(Sh, goal)), len0));
+      if (blow.side === 'LR') goal = blow.end === 'weapon' ? add(goal, L === 'L' ? mul(unit(sub(Sh, goal)), 0.1) : [0, 0, 0]) : add(goal, [s * 0.11, -0.03, 0]);
+      if (st.miss) goal = add(goal, [blow.side === 'LR' ? 0 : -s * 0.2, -0.06, 0.24]);
+      const from = at(M[BN['hand' + L]], pt), to = lerp3(from, goal, w);
+      // (the knuckles stand off the wrist, so each reach moves where they are: a few passes to settle them on it)
+      for (let i = 0; i < 3; i++) reachTo(M, s, L, pt, to);
+      reached[L] = { pt, to };
+      on[L] = Math.max(on[L], w);
+    }
+  }
+}
+// A blade's or a club's head put on the goal by the right hand that holds it. The head comes in the way the clip itself
+// carries it at that moment, bent toward the line from the shoulder to the goal; the grip is put one weapon's length
+// back from the goal along that way, the wrist turned to point the weapon at the goal as far as it goes (limitWrist), and
+// what's still between the head and the goal taken up by moving the grip, a few times over. A second hand on the handle
+// (a bat, a two-handed cleave) closes on it below the first. `w` how far on the blow is.
+function weaponBlow(M, fr, st, w, reached, two) {
+  const m0 = M[BN.handR], c0 = at(m0, fr.c), tip0 = at(m0, fr.tip), Sh = at(M[BN.uarmR], jointOf(-1, 'S'));
+  const aim = st.miss ? add(st.goal, [0, -0.06, 0.3]) : st.goal, L0 = len(sub(fr.tip, fr.c));
+  const D = unit(add(mul(unit(sub(tip0, c0)), 0.6), unit(sub(aim, Sh))));
+  const goal = lerp3(tip0, aim, w);
+  let G = lerp3(c0, sub(aim, mul(D, L0)), w);
+  for (let i = 0; i < 6; i++) {
+    reachTo(M, -1, 'R', fr.c, G); reachTo(M, -1, 'R', fr.c, G);
+    aimHand(M, -1, 'R', fr, goal, w);
+    limitWrist(M, -1, 'R');
+    G = add(G, sub(goal, at(M[BN.handR], fr.tip)));
+  }
+  reachTo(M, -1, 'R', fr.c, G); reachTo(M, -1, 'R', fr.c, G);
+  reached.R = { pt: fr.c, to: G };
+  if (two) {
+    const mR = M[BN.handR], c = at(mR, fr.c), back = unit(sub(c, at(mR, fr.tip)));
+    const gL = add(c, mul(back, 0.1)), ptL = handPoint(1, KNUCKLES, 1), fromL = at(M[BN.handL], ptL), toL = lerp3(fromL, gL, w);
+    for (let i = 0; i < 3; i++) reachTo(M, 1, 'L', ptL, toL);
+    reached.L = { pt: ptL, to: toL };
+  }
+}
+// A drawn gun's barrel (gl/room-held.js weaponProp: along the hand, square to the grip) turned onto the goal at the
+// wrist, then rolled about itself to stand the grip up under it, `w` of the way, within what the wrist allows.
+function gunHand(M, kind, goal, w, k) {
+  if (!(w > 0)) return;
+  const fr = heldFrame(kind, -1, k), F = fr.F, f0 = handPoint(-1, [0.03, 0.065, 0], k), f1 = handPoint(-1, [0.03, 0.11, 0], k);
+  let u = unit(sub(f1, f0));
+  u = unit(sub(u, mul(F.X, dot(u, F.X))));
+  aimHand(M, -1, 'R', { c: fr.c, tip: add(fr.c, mul(u, 0.3)) }, goal, w);
+  // the roll: the grip's own way (thumb end, its x) brought round the barrel toward straight up
+  const m = M[BN.handR], c = at(m, fr.c), b = unit(sub(at(m, add(fr.c, u)), c)), gx = unit(sub(at(m, add(fr.c, F.X)), c));
+  const up = sub([0, 1, 0], mul(b, b[1]));
+  if (len(up) > 1e-3) {
+    const want = unit(up), gp = unit(sub(gx, mul(b, dot(gx, b)))), ang = Math.atan2(dot(cross(gp, want), b), dot(gp, want));
+    turnBones(M, [BN.handR], axisTurn(b, ang * w), c);
+  }
+  limitWrist(M, -1, 'R');
+  // what the wrist couldn't do (a long gun's stock wants more than it gives), the whole arm does about the shoulder,
+  // the other hand kept on the gun (aimGun's way)
+  const Sr = at(M[BN.uarmR], jointOf(-1, 'S'));
+  for (let i = 0; i < 2; i++) {
+    const mm = M[BN.handR], cc = at(mm, fr.c), cur = unit(sub(at(mm, add(fr.c, u)), cc)), want = unit(sub(goal, cc));
+    const ax = cross(cur, want), sn = len(ax);
+    if (sn < 1e-5) break;
+    const R = axisTurn(mul(ax, 1 / sn), Math.atan2(sn, dot(cur, want)) * w);
+    const WL = at(M[BN.handL], jointOf(1, 'W')), WL2 = add(Sr, [0, 1, 2].map((r) => dot(R[r], sub(WL, Sr))));
+    turnBones(M, [BN.uarmR, BN.farmR, BN.handR], R, Sr);
+    const R0 = Float32Array.from(M[BN.handL]);
+    reachTo(M, 1, 'L', jointOf(1, 'W'), WL2);
+    M[BN.handL] = keepTurn(R0, at(M[BN.handL], jointOf(1, 'W')), jointOf(1, 'W'));
+  }
+}
+// the way a drawn gun's barrel runs, in the hand's own (bind) space, and its muzzle's root (the grip's middle)
+export function barrelOf(kind, k = 1) {
+  const fr = heldFrame(kind, -1, k), F = fr.F, f0 = handPoint(-1, [0.03, 0.065, 0], k), f1 = handPoint(-1, [0.03, 0.11, 0], k);
+  const u = unit(sub(f1, f0));
+  return { c: fr.c, u: unit(sub(u, mul(F.X, dot(u, F.X)))) };
+}
+// A gun put on the target: the gun hand's arm turned about its shoulder till the line from the shoulder through the
+// wrist runs at the goal, `w` of the way, and the other hand kept on the gun by reaching for where the same turn takes
+// its wrist (a pistol held in both hands; a long gun's hand under the barrel).
+function aimGun(M, goal, w) {
+  if (!(w > 0)) return;
+  const Sr = at(M[BN.uarmR], jointOf(-1, 'S')), Wr = at(M[BN.handR], jointOf(-1, 'W'));
+  const cur = unit(sub(Wr, Sr)), want = unit(sub(goal, Sr)), ax = cross(cur, want), sn = len(ax);
+  if (sn < 1e-5) return;
+  const R = axisTurn(mul(ax, 1 / sn), Math.atan2(sn, dot(cur, want)) * w);
+  const WL = at(M[BN.handL], jointOf(1, 'W')), WL2 = add(Sr, [0, 1, 2].map((r) => dot(R[r], sub(WL, Sr))));
+  turnBones(M, [BN.uarmR, BN.farmR, BN.handR], R, Sr);
+  const R0 = Float32Array.from(M[BN.handL]);
+  reachTo(M, 1, 'L', jointOf(1, 'W'), WL2);
+  M[BN.handL] = keepTurn(R0, at(M[BN.handL], jointOf(1, 'W')), jointOf(1, 'W'));
+}
+
+// ── A blow taken (fight-strike.js impactKick) ───────────────────────────────────────────────────────────────────────
+// The body a blow lands on, knocked along the blow's line from where it was hit, over whatever clip it's playing. `imp`
+// { dir (the blow's way, the body's own frame), part, k (1, more for a critical), tau (seconds since it landed) }.
+// The head snaps back off the neck with the chest giving a little; a body blow pushes the middle back and folds the
+// chest and head forward over it; an arm is knocked back at the shoulder; a leg takes the hips forward over it. Each is
+// a turn of the bones above a joint about it, so the clip's own shape rides on top. Gives new bones, or S as it was.
+const J_SPINE = [0, 1.05, 0], J_CHEST = [0, 1.22, 0], J_NECK = [0, 1.43, -0.005];
+const ABOVE_SPINE = [BN.spine, BN.chest, BN.neck, BN.head, BN.uarmL, BN.farmL, BN.handL, BN.uarmR, BN.farmR, BN.handR];
+const ABOVE_CHEST = ABOVE_SPINE.slice(1), ABOVE_NECK = [BN.neck, BN.head];
+export function impactBones(S, imp) {
+  const A = impactKick(imp?.tau) * (imp?.k ?? 1);
+  if (!(Math.abs(A) > 1e-3)) return S;
+  const dl = Math.hypot(imp.dir[0], imp.dir[2]);
+  if (dl < 1e-4) return S;
+  // a turn about this tips what's above the joint along the blow (up toward the blow's way)
+  const ax = unit(cross([0, 1, 0], [imp.dir[0] / dl, 0, imp.dir[2] / dl]));
+  const M = Array.from(S);
+  const tip = (bones, bone, joint, ang) => { if (M[bone]) turnBones(M, bones, axisTurn(ax, ang), at(M[bone], joint)); };
+  const part = imp.part || 'torso';
+  if (part === 'head') {
+    tip(ABOVE_CHEST, BN.chest, J_CHEST, 0.1 * A);
+    tip(ABOVE_NECK, BN.neck, J_NECK, 0.42 * A);
+  } else if (part === 'left_arm' || part === 'right_arm') {
+    const L = part === 'left_arm' ? 'L' : 'R', s = L === 'L' ? 1 : -1;
+    tip(ABOVE_CHEST, BN.chest, J_CHEST, 0.08 * A);
+    // the arm swung at the shoulder so its hand goes the blow's way, wherever the clip has it
+    const Sh = at(M[BN['uarm' + L]], jointOf(s, 'S')), arm = sub(at(M[BN['hand' + L]], jointOf(s, 'W')), Sh);
+    const aa = cross(arm, [imp.dir[0] / dl, 0, imp.dir[2] / dl]), al = len(aa);
+    if (al > 1e-4) turnBones(M, [BN['uarm' + L], BN['farm' + L], BN['hand' + L]], axisTurn(mul(aa, 1 / al), 0.55 * A), Sh);
+  } else if (part === 'left_leg' || part === 'right_leg' || part === 'feet') {
+    tip(ABOVE_SPINE, BN.spine, J_SPINE, -0.14 * A);
+  } else {
+    tip(ABOVE_SPINE, BN.spine, J_SPINE, 0.2 * A);
+    tip(ABOVE_CHEST, BN.chest, J_CHEST, -0.32 * A);
+    tip(ABOVE_NECK, BN.neck, J_NECK, -0.12 * A);
+  }
+  return M;
+}
+
 // Finish a pose. `S` the posed bones (4×4s, bind into the body's space; not changed), `clip` what's playing, `key`
 // the figure's key (its build and weight set the hand's size), `grip` the old [L, R, L index, R index] for any clip
 // this table doesn't know, `props` what the figure's own mesh has in each hand ({ L: 'cigarette' }), and `holds`
@@ -1062,31 +1326,33 @@ function thumbFlick(pose, t, seed) {
 // and `lift` how far its seat raises it, `table` the height of the top of the table it's eaten at (metres, or null); `t` the clock and `id` who it is, for the hands' own motions. Gives the
 // bones, gl/figure-hd.js's hand uniforms, what's in each hand for gl/room-held.js (`hold`, by side, and how far each
 // hand has arrived, `on`), and, eating, where the plate is (`plate`, body space) and whether the knife's been put down.
+// `draw`: where their phone is between the pocket and the hand (phoneDraw), or false for none; left out, a phone clip has it out.
 // `pole`: she's at a dancer's pole, where it is in her frame (actor-pole.js POLE), whatever the clip: any hand near it holds it.
-export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, aim = null, mood = null, pole = null, phase = 0, stature = 1 } = {}) {
-  const spec = clipHands(clip), shapes = {}, tw = { L: 0, R: 0 }, hold = { L: null, R: null }, on = { L: 0, R: 0 }, gripHold = { L: null, R: null };
+export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, aim = null, mood = null, pole = null, phase = 0, stature = 1, strike = null, draw = null } = {}) {
+  const spec = clipHands(clip), phone = draw || (spec?.phone && !spec.win && draw !== false ? { q: 1, side: 'R', how: spec.phone } : null), shapes = {}, tw = { L: 0, R: 0 }, hold = { L: null, R: null }, on = { L: 0, R: 0 }, gripHold = { L: null, R: null };
   const keyOf = (s) => handScaleOf(key, s);
   let M = S;
   const out = { shapes, tw, hold, on, plate: null, knifeDown: false }, reached = { L: null, R: null };
   // how near the clip brings the right palm to the mouth: when a bite is taken
   const biteOf = () => { const [gb, gp] = GOALS.mouth, d = len(sub(at(S[BN.handR], handPoint(-1, PALM, keyOf(-1))), at(S[gb], gp))); return ease((0.24 - d) / 0.11); };
   for (const [L, s] of [['L', 1], ['R', -1]]) {
-    const h = spec?.[L], k = keyOf(s);
+    const h = spec?.phone ? null : spec?.[L], k = keyOf(s);   // (a phone's hands are phonePlan's)
     // a glass the figure holds in its own mesh is gripped round; its cigarette is between the fingers
     const own = props[L], base = own ? (own === 'cigarette' ? 'cig' : 'cup') : null;
     // a clip that says nothing of its hands leaves them as this person's own, at rest, moved by the mood, or as its
     // gesture shapes them over that (GESTURE_HANDS)
-    shapes[L] = h ? h.grip : base || (grip ? shapeOfGrip(grip, s) : gestureHand(clip, L, id, mood, s, t));
-    hold[L] = holds[L] || (own ? null : h?.hold || null);
+    shapes[L] = h ? h.grip : base || (grip && !spec?.phone ? shapeOfGrip(grip, s) : gestureHand(clip, L, id, mood, s, t));
+    // a fighter's weapon is named by the clip (a weapon guard or a weapon's attack: fight-strike.js weaponOfClip)
+    hold[L] = holds[L] || (own ? null : h?.hold || (L === 'R' ? weaponOfClip(clip) : null) || null);
     // sat with a drink and nothing said of what: a mug, a can or a bottle, by who they are
     if (L === 'R' && spec?.cup && !holds.R && !own) hold.R = ['mug', 'bottle', 'can', 'mug'][Math.floor(hashOf(id, 31) * 4)];
     const g = hold[L] && GRIPS[hold[L]] ? gripOf(hold[L], s, k) : null;
     if (g) { shapes[L] = { j: g.pose }; gripHold[L] = g.hold; }
   }
   // the clips whose hands are placed by what they hold
-  if (spec?.phone) {
+  if (phone) {
     M = Array.from(S);
-    phonePlan(M, spec, out, { t, id, keyOf });
+    phonePlan(M, phone, out, { t, id, keyOf });
   } else if (spec?.meal && meal) {
     M = Array.from(S);
     mealPlan(M, out, { t, id, keyOf, meal: typeof meal === 'object' ? meal : null, lift, bite: biteOf(), table });
@@ -1101,7 +1367,7 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   } else {
     for (const [L, s] of [['L', 1], ['R', -1]]) {
       const h = spec?.[L], k = keyOf(s);
-      if (!h) continue;
+      if (!h || spec.phone) continue;
       if (M === S) M = Array.from(S);
       if (h.thumb === 'flick') shapes[L] = thumbFlick(HAND_SHAPES.relax, t, id);
       if (!h.goal) { twistHand(M, s, L, h.tw || 0); tw[L] = h.tw || 0; on[L] = 1; continue; }
@@ -1173,6 +1439,12 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
       }
       on[L] = 1;
     }
+  }
+  // a blow thrown at somebody (`strike`: { goal (bind space), clip, ph, miss }, fight-strike.js): the fist, the open
+  // hand or the claw solved onto them through the blow's window; a gun's arms put on them for the whole clip
+  if (strike && strike.goal && strikeOf(strike.clip)) {
+    if (M === S) M = Array.from(S);
+    strikeArms(M, strike, { shapes, reached, on, keyOf, hold });
   }
   // a grip worked out afresh this frame (a meal's tools, the phone) carries its own contact cylinder
   for (const [L, s] of [['L', 1], ['R', -1]]) if (hold[L] && GRIPS[hold[L]] && !gripHold[L]) gripHold[L] = gripOf(hold[L], s, keyOf(s)).hold;

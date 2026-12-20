@@ -9,12 +9,19 @@
 //
 // A record (windshield.js pushes it into the fauna sink with `beast` set; gl/context.js splits it out):
 //   { beast: 1, tp, x, y, z (tiles, the window's frame), hd (radians, the way it faces, as atan2(dy, dx)), k (size),
-//     a (alpha), lum, lx, ly (the sun's way), p: { lunge, rear, roll, sink, jolt, side } (metres and radians) }
+//     a (alpha), lum, lx, ly (the sun's way), p: { lunge, rear, roll, sink, jolt, side } (metres and radians),
+//     bones (a rigged kind only) }
+//
+// A RIGGED KIND (a recipe with `rig`, as the K9's in gl/k9-rig.js) is built once standing with each piece tagged by its
+// bone (`build(M, 0, { bind: true })`), the bone's index carried in the vertex's first uv. Its record carries `bones`,
+// one 4×4 a bone (bind to posed, column-major, at most RIG_MAX), and the vertex shader poses it, so its legs walk and
+// its jaw opens at the cost of one uniform upload. What its rig decides is windshield.js rigPose's.
 import { createBatch, STRIDE } from './ballpark-mesh.js';
 import { viewProjMatrix, multiply } from './camera.js';
-import { linearOut, applyLinOut } from './colour.js';
+import { linearOut, applyLinOut, LIN, linRgb } from './colour.js';
 import { layerProgram } from './programs.js';
 import { m2t } from '../../../../shared/world-scale.js';
+import { HOUSE, turnInkOf } from './house-style.js';
 // the X-ray (gl/street-xray.js, with the rink's mesh code), loaded the first time a beast dies or loses a limb
 let XR = null, _xrP = null;
 const xrNow = () => { if (!XR && !_xrP) _xrP = import('./street-xray.js').then((m) => { XR = m; }).catch(() => { _xrP = null; }); return XR; };
@@ -25,19 +32,53 @@ let KIT = null, _kitP = null;
 export function streetKit() {
   // the WARDEN pole's pieces (warden-model.js) are built and drawn the same way as a bestiary entry
   if (!KIT && !_kitP) _kitP = Promise.all([import('./bestiary.js'), import('./beast-kit.js'), import('./warden-model.js')])
-    .then(([b, k, w]) => { KIT = { BESTIARY: { ...w.WARDEN_PROPS, ...b.BESTIARY }, stretchRows: b.stretchRows, beastMesh: k.beastMesh, toBatch: k.toBatch, placeAt: k.placeAt, extentOf: k.extentOf, boneXf: k.boneXf }; })
+    .then(([b, k, w]) => { KIT = { BESTIARY: { ...w.WARDEN_PROPS, ...b.BESTIARY }, stretchRows: b.stretchRows, beastMesh: k.beastMesh, toBatch: k.toBatch, toBatchRows: k.toBatchRows, placeAt: k.placeAt, extentOf: k.extentOf, boneXf: k.boneXf }; })
     .catch((e) => { console.warn('street-beasts: kit', e); KIT = null; });
   return KIT;
 }
 
+export const RIG_MAX = 32;
+// THE INK (2026-12-17): the line round a beast, as round the close-up figure beside it (gl/street-hd.js: the house ink,
+// uInk.x metres of push held between HOUSE.px pixels of a 900-high picture). The same mesh drawn first with uInkOn: each
+// vertex pushed out along its normal on the screen, and set uBackT tiles further along the eye's ray, so the body covers
+// it and the line shows round its edge. Clip z is uZ.x · w + uZ.y for a perspective camera (clipZOf); with any other,
+// uZ.x is −1e9 and the push is uInk.w of the depth. A fur shell gets no line (ink.js says why).
 const VS = `#version 300 es
-in vec3 aPos; in vec3 aNor; in vec3 aCol; in float aMat;
+in vec3 aPos; in vec3 aNor; in vec3 aCol; in float aMat; in float aBone;
 uniform mat4 uVP; uniform mat4 uModel;
+uniform int uRig; uniform mat4 uBones[${RIG_MAX}];
+uniform highp int uInkOn; uniform vec4 uInk; uniform vec2 uRes; uniform vec2 uZ; uniform float uBackT;
 out vec3 vNor; out vec3 vCol; flat out float vMat; out vec3 vLocal;
 void main() {
-  vNor = mat3(uModel) * aNor; vCol = aCol; vMat = aMat; vLocal = aPos;
-  gl_Position = uVP * uModel * vec4(aPos, 1.0);
+  vec4 p = vec4(aPos, 1.0); vec3 n = aNor;
+  if (uRig == 1) { mat4 B = uBones[clamp(int(aBone + 0.5), 0, ${RIG_MAX - 1})]; p = B * p; n = mat3(B) * n; }
+  vNor = mat3(uModel) * n; vCol = aCol; vMat = aMat; vLocal = aPos;
+  vec4 c = uVP * uModel * p;
+  if (uInkOn == 1) {
+    if (aMat > 49.5 && aMat < 65.5) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+    float nl = dot(n, n);
+    if (nl > 0.01 && c.w > 0.0) {
+      vec4 cn = uVP * uModel * vec4(p.xyz + n * inversesqrt(nl) * uInk.x, 1.0);
+      vec2 d = (cn.xy / max(cn.w, 1e-3) - c.xy / c.w) * uRes * 0.5;
+      float L = length(d);
+      if (L > 1e-4) c.xy += d / L * clamp(L, uInk.y, uInk.z) / (uRes * 0.5) * c.w;
+    }
+    // never pushed across the near plane (ink.js says why)
+    if (c.w > 0.0 && c.z + c.w >= 0.0) c.z = uZ.x > -1e8 ? (uZ.x + uZ.y / (c.w + uBackT)) * c.w : c.z + uInk.w * c.w;
+  }
+  gl_Position = c;
 }`;
+// clip z as a function of clip w for this view-projection (column-major): [a, b] with z = a·w + b, or [−1e9, 0] when the
+// camera isn't a plain perspective one (an ortho camera, or a mirror's slanted near plane)
+function clipZOf(m) {
+  const w = [m[3], m[7], m[11]], i = [0, 1, 2].reduce((b, k) => (Math.abs(w[k]) > Math.abs(w[b]) ? k : b), 0);
+  if (Math.abs(w[i]) < 1e-9) return [-1e9, 0];
+  const a = [m[2], m[6], m[10]][i] / w[i];
+  const off = Math.abs(m[2] - a * m[3]) + Math.abs(m[6] - a * m[7]) + Math.abs(m[10] - a * m[11]);
+  if (off > 1e-5 * (Math.abs(m[2]) + Math.abs(m[6]) + Math.abs(m[10]) + 1e-9)) return [-1e9, 0];
+  return [a, m[14] - a * m[15]];
+}
+const INK_BACK_M = 0.04;   // how far behind itself the line is set, metres
 const FS = linearOut(`#version 300 es
 precision highp float;
 in vec3 vNor; in vec3 vCol; flat in float vMat; in vec3 vLocal;
@@ -45,12 +86,16 @@ uniform vec3 uSun; uniform float uLum; uniform float uA;
 // cuts (a limb off, CUT below): up to four boxes in the beast's own metres. uKeep 0 drops what's in them (the body),
 // 1 keeps only what's in the first (the piece that came off). uGhost: the X-ray's shell, a flat blue added on.
 uniform int uCutN; uniform vec3 uLo[4]; uniform vec3 uHi[4]; uniform int uKeep; uniform float uGhost;
+// highp: the vertex shader reads uInkOn too, and an int is highp there and mediump here by default, which won't link
+uniform highp int uInkOn; uniform vec3 uInkCol;
 out vec4 outColor;
 bool inBox(int i) { return all(greaterThanEqual(vLocal, uLo[i])) && all(lessThanEqual(vLocal, uHi[i])); }
 vec3 toSrgb(vec3 c) { c = max(c, vec3(0.0)); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 void main() {
   if (uKeep == 1) { if (!inBox(0)) discard; }
   else for (int i = 0; i < 4; i++) { if (i < uCutN && inBox(i)) discard; }
+  // the ink is the house's, as the figure's (street-hd.js uCol), and the cuts above take it with the body
+  if (uInkOn == 1) { outColor = vec4(uInkCol, 1.0); return; }
   if (uGhost > 0.0) { outColor = vec4(vec3(0.2, 0.62, 0.78) * 0.22 * uGhost, 0.0); return; }
   vec3 n = normalize(vNor);
   // the house's bands: a lit side, a mid and a shadow, with a little of the sky in the shadow
@@ -158,6 +203,7 @@ export function createStreetBeasts(gl) {
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, F, 12);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, F, 32);
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, F, 44);
+    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, F, 24);   // a rigged kind's bone (its uv)
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
@@ -165,8 +211,9 @@ export function createStreetBeasts(gl) {
   function program() {
     if (prog || dead) return prog;
     try {
-      const p = layerProgram(gl, VS, FS, 'street-beasts', [[0, 'aPos'], [1, 'aNor'], [2, 'aCol'], [3, 'aMat']]);
-      for (const k of ['uVP', 'uModel', 'uSun', 'uLum', 'uA', 'uCutN', 'uKeep', 'uGhost']) u[k] = gl.getUniformLocation(p, k);
+      const p = layerProgram(gl, VS, FS, 'street-beasts', [[0, 'aPos'], [1, 'aNor'], [2, 'aCol'], [3, 'aMat'], [4, 'aBone']]);
+      for (const k of ['uVP', 'uModel', 'uSun', 'uLum', 'uA', 'uCutN', 'uKeep', 'uGhost', 'uRig', 'uInkOn', 'uInk', 'uRes', 'uZ', 'uBackT', 'uInkCol']) u[k] = gl.getUniformLocation(p, k);
+      u.uBones = gl.getUniformLocation(p, 'uBones');
       u.uLo = gl.getUniformLocation(p, 'uLo'); u.uHi = gl.getUniformLocation(p, 'uHi');
       prog = p;
     } catch (e) { dead = true; console.warn('street-beasts: shader', e); }
@@ -183,17 +230,19 @@ export function createStreetBeasts(gl) {
     try {
       const rcp = BESTIARY[tp];
       if (rcp && rcp.build) {
-        const M = beastMesh();
-        rcp.build(M, 0);
+        const M = beastMesh(), rig = rcp.rig && rcp.rig.n <= RIG_MAX ? rcp.rig : null;
+        rcp.build(M, 0, rig ? { bind: true } : undefined);
         const b = createBatch(8192);
         toBatch(b, M, placeAt([0, 0, 0], [0, 0, 1]));
+        // a rigged kind's bones into the uv slot (this shader reads no uv); untagged pieces ride the first bone
+        if (rig) for (let i = 0; i < b.n; i++) b.data[i * STRIDE + 6] = Math.max(0, M.B[i]);
         const [lo, hi] = extentOf(M);
         const vao = gl.createVertexArray(), buf = gl.createBuffer();
         setup(vao, buf);
         gl.bindBuffer(gl.ARRAY_BUFFER, buf);
         gl.bufferData(gl.ARRAY_BUFFER, b.data.subarray(0, b.n * STRIDE), gl.STATIC_DRAW);
         gl.bindBuffer(gl.ARRAY_BUFFER, null);
-        K = { vao, buf, n: b.n, lo, hi, group: rcp.group || '', hc: Math.max(0.05, (hi[1] + lo[1]) / 2), len: Math.max(0.2, hi[2] - lo[2]), wide: Math.max(0.1, hi[0] - lo[0]) };
+        K = { vao, buf, n: b.n, lo, hi, group: rcp.group || '', rig: rig ? rig.n : 0, hc: Math.max(0.05, (hi[1] + lo[1]) / 2), len: Math.max(0.2, hi[2] - lo[2]), wide: Math.max(0.1, hi[0] - lo[0]) };
       }
     } catch (e) { console.warn('street-beasts:', tp, e); K = null; }
     kinds.set(tp, K);
@@ -204,6 +253,37 @@ export function createStreetBeasts(gl) {
   const xrayOut = [];
   let xl = null;
   // the cut boxes into the shader: [lo, hi] each, at most four
+  // a record's bones on (a rigged kind with them), or off
+  function setRig(K, bones) {
+    const on = !!(K && K.rig && bones && bones.length >= K.rig * 16);
+    gl.uniform1i(u.uRig, on ? 1 : 0);
+    if (on) gl.uniformMatrix4fv(u.uBones, false, bones.length > RIG_MAX * 16 ? bones.subarray(0, RIG_MAX * 16) : bones);
+  }
+  // the ink's uniforms for this frame's camera and picture; inked() draws the bound mesh's line, then turns it off
+  function inkSetup(VP) {
+    const H = gl.drawingBufferHeight, k = H / 900, z = clipZOf(VP);
+    gl.uniform2f(u.uRes, gl.drawingBufferWidth, H);
+    gl.uniform4f(u.uInk, 0.01, HOUSE.px[0] * k, HOUSE.px[1] * k, 0.0004);
+    gl.uniform2f(u.uZ, z[0], z[1]);
+    gl.uniform1f(u.uBackT, m2t(INK_BACK_M));
+    gl.uniform3fv(u.uInkCol, LIN.out ? linRgb(HOUSE.ink) : HOUSE.ink);
+    gl.uniform1i(u.uInkOn, 0);
+    inkNow = HOUSE.ink;
+  }
+  function inked(n) {
+    gl.uniform1i(u.uInkOn, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, n);
+    gl.uniform1i(u.uInkOn, 0);
+  }
+  // whose turn it is in a fight (house-style.js turnInkOf): the record's line colour, the house ink otherwise. The
+  // width stays the house's: a beast's line is pushed out along its normals, not widened per pixel.
+  let inkNow = null;
+  function inkFor(r) {
+    const T = turnInkOf(r.turn), c = T ? T.col : HOUSE.ink;
+    if (c === inkNow) return;
+    inkNow = c;
+    gl.uniform3fv(u.uInkCol, LIN.out ? linRgb(c) : c);
+  }
   function setCuts(boxes, keep) {
     const b = boxes.filter(Boolean).slice(0, 4), lo = new Float32Array(12), hi = new Float32Array(12);
     b.forEach(([l, h], i) => { lo.set(l, i * 3); hi.set(h, i * 3); });
@@ -253,6 +333,7 @@ export function createStreetBeasts(gl) {
       gl.useProgram(prog); applyLinOut(gl, prog);
       gl.uniformMatrix4fv(u.uVP, false, new Float32Array(VP));
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.CULL_FACE);
+      inkSetup(VP);
       let n = 0;
       const now = performance.now(), X = recs.some((r) => r.lost || r.death) ? xrNow() : null, gore = X ? X.xrayGore() : 'off';
       const xrays = [], ghosts = [], pieces = [];
@@ -267,6 +348,7 @@ export function createStreetBeasts(gl) {
         gl.uniform1f(u.uLum, r.lum == null ? 1 : r.lum);
         gl.uniform1f(u.uA, a);
         const M = modelOf(r, K);
+        inkFor(r);
         // what's off it: lost in the fight, and a critical killing blow's (CUT); each piece thrown once
         const cuts = gore === 'off' ? [] : (r.lost || []).filter(([p, at]) => now >= at && cutBox(K, p)).map(([p, at]) => ({ part: p, at }));
         if (gore !== 'off' && r.death && r.death.crit && cutBox(K, r.death.part) && !cuts.some((c) => c.part === r.death.part)) cuts.push({ part: r.death.part, at: r.death.at });
@@ -285,18 +367,22 @@ export function createStreetBeasts(gl) {
           beastSkeleton(XR.AM, XR.AM.reset(out.solid), K, r.death.part, (since - 220) / 1000 * 0.35, gore, r.id || r.tp);
           XR.AM.reset(out.glow);
           xrays.push({ solid: out.solid, glow: out.glow, k, M });
-          ghosts.push({ K, M, k, cuts });
+          ghosts.push({ K, M, k, cuts, bones: r.bones });
           continue;
         }
         gl.uniformMatrix4fv(u.uModel, false, new Float32Array(M));
+        setRig(K, r.bones);
         gl.bindVertexArray(K.vao);
+        // a fading beast keeps no line: drawn under a see-through body it would show as a dark shape
+        if (a >= 0.98) inked(K.n);
         gl.drawArrays(gl.TRIANGLES, 0, K.n);
         n++;
       }
       for (const key of flying.keys()) if (!seen.has(key)) flying.delete(key);
       // the pieces: the same mesh, only what's inside its box, flying from where it came off
       if (pieces.length) {
-        gl.disable(gl.BLEND); gl.uniform1f(u.uA, 1); gl.uniform1i(u.uKeep, 1);
+        gl.disable(gl.BLEND); gl.uniform1f(u.uA, 1); gl.uniform1i(u.uKeep, 1); setRig(null);
+        inkFor({});   // a piece off a body is out of the fight: the house line
         for (const P of pieces) {
           const K = kind(P.F.tp);
           if (!K) continue;
@@ -304,6 +390,7 @@ export function createStreetBeasts(gl) {
           gl.uniform3f(u.uSun, P.sun[0], P.sun[1], P.sun[2]); gl.uniform1f(u.uLum, P.lum == null ? 1 : P.lum);
           gl.uniformMatrix4fv(u.uModel, false, new Float32Array(pieceModel(P.F, K, P.wx, P.wy, now)));
           gl.bindVertexArray(K.vao);
+          inked(K.n);
           gl.drawArrays(gl.TRIANGLES, 0, K.n);
         }
         gl.uniform1i(u.uKeep, 0);
@@ -317,12 +404,12 @@ export function createStreetBeasts(gl) {
         gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         for (const G of ghosts) {
           setCuts(G.cuts.map((c) => cutBox(G.K, c.part)), 0);
-          gl.uniform1f(u.uGhost, G.k);
+          gl.uniform1f(u.uGhost, G.k); setRig(G.K, G.bones);
           gl.uniformMatrix4fv(u.uModel, false, new Float32Array(G.M));
           gl.bindVertexArray(G.K.vao);
           gl.drawArrays(gl.TRIANGLES, 0, G.K.n);
         }
-        gl.uniform1f(u.uGhost, 0); setCuts([], 0);
+        gl.uniform1f(u.uGhost, 0); setCuts([], 0); setRig(null);
         gl.enable(gl.DEPTH_TEST);
       }
       gl.bindVertexArray(null);
@@ -337,7 +424,7 @@ export function createStreetBeasts(gl) {
       gl.useProgram(prog); applyLinOut(gl, prog);
       gl.uniformMatrix4fv(u.uVP, false, new Float32Array(VP));
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-      gl.uniform1f(u.uA, 1);
+      gl.uniform1f(u.uA, 1); setRig(null);
       gl.bindVertexArray(dyn.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, dyn.buf);
       let n = 0;

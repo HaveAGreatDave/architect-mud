@@ -100,10 +100,17 @@
   "dodge": 4,
   "faction": "police",
   "flags": {
+    "voice": "person",
     "engage_lines": [
       "Subject located. Containing.",
       "Hold still. This goes better for both of us.",
       "You're under arrest. The rest is paperwork."
+    ],
+    "hurt_cries": [
+      "Officer hit! Officer hit!",
+      "Stop resisting!",
+      "You're only making it worse.",
+      "Ah! Get down on the ground!"
     ]
   },
   "hit": 6,

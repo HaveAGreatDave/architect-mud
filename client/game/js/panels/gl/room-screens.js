@@ -13,6 +13,28 @@ export function setScreenHour(h) { if (Number.isFinite(h)) screenHour = ((h % 24
 const greeting = h => h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : h >= 17 && h < 22 ? 'Good evening' : 'Hello, night owl';
 const clockText = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
 
+// A LIVE PAGE: a computer in use (the city net, panels/citynet.js) paints its screen onto a canvas and hands it here
+// under the monitor's page, and GLASS draws that canvas on every monitor showing the page in place of its still
+// picture (gl/interiors.js matTexture), re-uploaded when `ver` moves. null puts the still back.
+const LIVE = new Map();   // 'roomScreen|<page>' -> { canvas, ver }
+export function setLiveScreen(page, canvas) {
+  const key = 'roomScreen|' + (page || 'desktop');
+  if (!canvas) { LIVE.delete(key); return; }
+  const was = LIVE.get(key);
+  LIVE.set(key, { canvas, ver: (was?.ver || 0) + 1, drawn: was?.drawn || 0 });
+}
+// whether GLASS has put the page on a monitor yet (gl/interiors.js marks it), so a screen nobody can see falls back
+export const liveScreenDrawn = (page) => (LIVE.get('roomScreen|' + (page || 'desktop'))?.drawn || 0) > 0;
+export const liveScreen = (key) => LIVE.get(key) || null;
+// the live pages as they stand, for the street's worker (glass/foot-host.js), and that thread's copy of them: `list` is
+// [[key, { canvas, ver }]], a page not on it put back to its still
+export const liveScreens = () => LIVE;
+export function takeLiveScreens(list) {
+  const on = new Set();
+  for (const [key, s] of list) { on.add(key); const was = LIVE.get(key); if (!was || was.ver !== s.ver) LIVE.set(key, { ...s, drawn: was?.drawn || 0 }); }
+  for (const key of [...LIVE.keys()]) if (!on.has(key)) LIVE.delete(key);
+}
+
 export function paintDesktop(doc, page) {
   const c = doc.createElement('canvas');
   c.width = CW; c.height = CH;
@@ -23,6 +45,30 @@ export function paintDesktop(doc, page) {
 }
 
 const PAGES = {
+  // a Commodore at its boot lock: the light blue border, the blue screen, the banner and a password prompt with
+  // the cursor waiting. The colours are the live screen's (citynet-glass.js), so using it doesn't change the look.
+  basic(g) {
+    const BLUE = '#3e31a2', LIGHT = '#c4c0ff', BORDER = '#7c70da';
+    g.fillStyle = BORDER; g.fillRect(0, 0, W, H);
+    // the 40 by 25 screen, 16:10, centred with the border filling the wide panel's sides
+    const sh = H - 56, sw = sh * 1.6, sx = (W - sw) / 2, sy = 28;
+    g.fillStyle = BLUE; g.fillRect(sx, sy, sw, sh);
+    const cw = sw / 40, ch = sh / 25, fs = Math.round(ch * 1.02), natural = fs * 0.6;
+    g.font = `900 ${fs}px "Courier New", monospace`; g.textBaseline = 'top';
+    g.fillStyle = LIGHT; g.shadowColor = LIGHT; g.shadowBlur = 4;
+    const rows = ['', '    **** COLDWATER BASIC V2 ****', '', ' 64K RAM SYSTEM  38911 BASIC BYTES FREE', '', 'PASSWORD?'];
+    rows.forEach((l, i) => {
+      for (let c = 0; c < l.length; c++) {
+        if (l[c] === ' ') continue;
+        g.save(); g.translate(sx + c * cw, sy + i * ch + 1); g.scale(cw / natural * 0.92, 1); g.fillText(l[c], 0, 0); g.restore();
+      }
+    });
+    g.shadowBlur = 0;
+    g.fillRect(sx, sy + rows.length * ch, cw, ch);
+    // scanlines, faint
+    g.fillStyle = 'rgba(0,0,0,0.14)';
+    for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
+  },
   // a dark desktop: a gradient, a taskbar, a clock
   desktop(g) {
     const grd = g.createLinearGradient(0, 0, W, H);

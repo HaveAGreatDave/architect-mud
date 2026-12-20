@@ -1,0 +1,45 @@
+{
+  "at": "2026-12-12T00:00:00.000Z",
+  "note": "glass-120.md phase 0 baseline. __benchRoute('marrow-foot-game', { W: 1920, H: 1080, live: true }) on the Modelshop (port 5512), GLASS Lite on and ready, the Browser pane hidden, so live means a task yield between frames, not rAF. ⚠ The machine was at 62% CPU from other sessions: compare runs taken back to back on one page, not against this file's absolute numbers. `cpu` is the second (warm) run on a fresh page; the first (cold) read p50 21.3, p95 57.8, p99 182. `calls` is a third run with { calls: true } (gl/core/callcount.js), whose own cpu reads high because every GL call is wrapped. u8 and u16 are the share of frames under 8.33 and 16.67 ms. No GPU times: a live run takes none.",
+  "device": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2070 SUPER (0x00001E84) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (NVIDIA)",
+    "dpr": 1,
+    "cores": 12
+  },
+  "tune": { "glassLite": 1, "footWorker": 0 },
+  "reps": 1,
+  "routes": {
+    "marrow-foot-game": {
+      "route": "marrow-foot-game", "seat": "foot", "hour": 21.8, "weather": "cloudy", "live": true, "frames": 301, "W": 1920, "H": 1080,
+      "cpu": { "p50": 19.6, "p95": 31.3, "p99": 46.8, "max": 161.1, "u8": 0, "u16": 0.027 },
+      "phases": { "build": 7.574, "arms": 4.427, "sweep": 1.589, "occlude": 0.005, "gl": 9.219, "ground": 0.104 },
+      "allPhases": { "m:postworld": 18.119, "world:gl": 9.219, "gl:hook": 9.174, "world:build": 7.574, "world:arms": 4.427, "m:preworld": 2.274, "world:sweep": 1.589, "world:street": 1.517, "sweep:tiles": 1.432, "world:flush": 0.639, "street:kit": 0.536, "surfaces": 0.439, "street:actors": 0.432, "street:signals": 0.335, "clouds": 0.333, "m:e_wx": 0.225, "street:lamps": 0.208, "m:d_skydraw": 0.201, "m:a_gov": 0.168, "m:sky": 0.134 },
+      "rooms": { "recorded": 73, "drawn": 80, "asked": 27, "boxes": 0 },
+      "heapMB": 1728.2,
+      "lite": "ready",
+      "calls": {
+        "total": { "draws": 483, "verts": 3117639, "programs": 46.7, "fbos": 32.8, "upB": 2642461, "upN": 33.2, "texB": 722321 },
+        "byPass": {
+          "solids:solids": { "draws": 0, "upB": 973415, "upN": 1.4 },
+          "ground": { "draws": 12.1, "upB": 392518, "upN": 2, "texB": 131072 },
+          "strokes": { "draws": 25.4, "verts": 30492, "upB": 352809, "upN": 1 },
+          "sprites": { "draws": 13.2, "verts": 9402, "upB": 327832, "upN": 1, "fbos": 5 },
+          "billboards": { "draws": 21.4, "upB": 5900, "texB": 317752 },
+          "mirror": { "draws": 81.5, "verts": 388996, "programs": 3.7, "upB": 266474 },
+          "hd:ink": { "draws": 1.4, "verts": 184743, "upB": 140556 },
+          "water": { "draws": 3, "verts": 610239, "programs": 3, "texB": 131072 },
+          "decals": { "draws": 120.7, "verts": 4762, "upB": 110309 },
+          "hd:draw": { "draws": 5.4, "verts": 184743, "programs": 2.3, "texB": 62706 },
+          "lampshadow": { "draws": 10.5, "verts": 87207, "upB": 34251 },
+          "actors": { "draws": 39.1, "verts": 381634, "programs": 6 },
+          "solids": { "draws": 50.8, "verts": 425149, "programs": 3 },
+          "fade": { "draws": 33.2, "verts": 73819 },
+          "ssao": { "draws": 22.2, "verts": 270252, "programs": 3, "fbos": 4 },
+          "mass": { "draws": 20.2, "verts": 270246, "fbos": 1 },
+          "hdr": { "draws": 9.3, "programs": 9.3, "fbos": 14.5 }
+        }
+      }
+    }
+  }
+}

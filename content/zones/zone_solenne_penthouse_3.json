@@ -1,8 +1,12 @@
 {
+  "ambient_events": [
+    "The screen shows four seconds of a monologue, stops, and goes back to the start of it.",
+    "Something in the tape shelves settles by a millimetre."
+  ],
   "ambient_theme": "indoors",
   "bg_color": "#2f3a47",
   "color": "#efe4cd",
-  "description": "The penthouse's thirtieth floor, glass on three sides, the city level with you. The stair goes <b>up</b> and <b>down</b>.",
+  "description": "The screening room. A screen the size of a car covers the east wall, with a leather sofa in front of it. Shelves of old tapes stand beside it. On the west side is the desk from the first year of the show, with the glass and the city behind it. The stairs go <b>up</b> and <b>down</b>.",
   "exits": {
     "down": "zone_solenne_penthouse_2",
     "up": "zone_solenne_penthouse_4"
@@ -14,45 +18,96 @@
     "is_interior": true,
     "private_to": "zone_solenne_penthouse",
     "room": {
-      "balcony": false,
+      "balcony": {
+        "d": 2.4
+      },
       "d": 7.7,
+      "decor": {
+        "ceiling": {
+          "band": 0.42,
+          "drop": 0.16,
+          "hex": "#2a2420",
+          "kind": "cove",
+          "trim": "#b8913e"
+        },
+        "plants": [
+          [
+            -6.05,
+            0.5,
+            1.1
+          ]
+        ],
+        "rug": {
+          "at": [
+            3.1,
+            3
+          ],
+          "d": 4.2,
+          "style": "wool",
+          "w": 4
+        },
+        "salon": [
+          {
+            "at": -0.5,
+            "h": 1.5,
+            "seed": 11,
+            "w": 1.7,
+            "wall": "back",
+            "y": 1.75
+          }
+        ],
+        "walls": [
+          {
+            "hex": "#4a3020",
+            "kind": "walnut",
+            "on": [
+              "back",
+              "left",
+              "right"
+            ],
+            "pitch": 1.1,
+            "trim": "#b8913e"
+          }
+        ]
+      },
       "doors": {
         "down": [
-          -0.64,
-          6.97
+          -4.36,
+          7.05
         ]
       },
       "face": 0,
       "finish": "fine",
       "glass": [
         "front",
-        "right",
         "left"
       ],
       "ground": "stone",
       "h": 3.6,
-      "pit": {
-        "at": [
-          -3,
-          3,
-          3.2,
-          8.4
-        ],
-        "depth": 0.42,
-        "step": 0.42
-      },
       "stair": {
         "at": [
-          -0.04,
-          5.77
+          0.7,
+          7.05
         ],
-        "climb": "left",
+        "climb": "right",
         "w": 1.1
       },
-      "storey": 39,
+      "storey": 30,
       "storeys": 32,
       "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#efeae0",
+        "trim": "#17130f",
+        "wall": "#4a4038"
+      },
       "w": 13
+    },
+    "window": {
+      "description": "Glass down the west side and along the north. The east wall is solid, because the daylight was getting on the screen.",
+      "light": 0.9,
+      "name": "the west glass",
+      "visibility": 0.9
     }
   },
   "grid_x": -1,

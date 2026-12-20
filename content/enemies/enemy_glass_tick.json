@@ -88,6 +88,7 @@
   "dodge": 5,
   "faction": null,
   "flags": {
+    "voice": "none",
     "battle_cries": [
       "$enemy shifts underfoot, and the ground turns out to have been a mouth.",
       "$enemy scrapes a slow half-circle on the rock, keeping its shell between you and it.",

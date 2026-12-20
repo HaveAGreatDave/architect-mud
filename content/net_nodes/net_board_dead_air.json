@@ -19,6 +19,11 @@
             "body": "Your modem's fine, Kettle. That noise is your actual kettle.",
             "from": "GRIDROT",
             "subject": "RE: WHISTLE"
+          },
+          {
+            "body": "Found a number scrawled inside the junction box on Marrow Street. 555-0911. It's the camera poles' service line and somebody left guest access on. You can see what every pole sees. Don't do anything stupid with it, and don't call it from home.",
+            "from": "GRIDROT",
+            "subject": "POLES"
           }
         ]
       },
@@ -65,6 +70,26 @@
       {
         "name": "PADLANDER",
         "program": "padlander"
+      },
+      {
+        "name": "SNAKE",
+        "program": "snake"
+      },
+      {
+        "name": "CYCLES",
+        "program": "cycles"
+      },
+      {
+        "name": "ROCKS",
+        "program": "rocks"
+      },
+      {
+        "name": "DOCTOR",
+        "program": "doctor"
+      },
+      {
+        "name": "GAMES.TXT",
+        "text": "New in the file area. SNAKE by Kilobyte, arrow keys or WASD. CYCLES, you against the machine, and the machine cheats less than you think. ROCKS, for when the Curtain is having a day. DOCTOR will listen to you. It won't help."
       }
     ],
     "goodbye": "Thanks for calling Dead Air. Hang up properly.",

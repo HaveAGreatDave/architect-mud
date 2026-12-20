@@ -55,7 +55,7 @@ for (const axis of ['ns', 'ew']) {
       // One car about every 80 m of lane at the rush, each way.
       slots: Math.max(2, Math.round(tiles.length * 18 / 80)),
       period_s: Math.round(tiles.length * 18 / 13 + 40),
-      classes: { merlin: 2, wraith: 1, wolverine: 2, hornet: 2 },
+      classes: { merlin: 2, wraith: 1, wolverine: 2, hornet: 2, hedgehog: 1 },
     });
   }
 }

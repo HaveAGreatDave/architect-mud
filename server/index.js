@@ -75,6 +75,7 @@ import { startGameLoop } from "./engine/gameLoop.js";
 import { zoneAudience } from "./engine/delivery.js";
 import { modulePreloadTags, staticModuleGraph } from "./modulegraph.js";
 import { handleDevRecord } from "./dev-record.js";
+import { handleDevChat } from "./dev-chat.js";
 import { loadPlugins, fireHook, getRegisteredCommands, getPluginDevPanels } from "./engine/plugins.js";
 import { emit } from "./engine/events.js";
 import { getNetXp, maxHpForEndurance, maxStaminaForEndurance, flushSkillIp, flushAllSkillIp } from "./engine/ip.js";
@@ -632,7 +633,7 @@ const HTML_CSP_REPORT_ONLY = [
 	"font-src 'self' data: https://fonts.gstatic.com",
 	"img-src 'self' data: blob:",
 	"media-src 'self' data: blob:",
-	"connect-src 'self' ws: wss: https://cloud.umami.is https://api-gateway.umami.dev https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
+	"connect-src 'self' blob: ws: wss: https://cloud.umami.is https://api-gateway.umami.dev https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
 	"worker-src 'self' blob:",
 	"frame-src https://discord.com https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
 	"object-src 'none'",
@@ -664,12 +665,16 @@ const httpServer = createServer(async (req, res) => {
 				status: "ok",
 				players: clients.size,
 				uptime: process.uptime(),
+				// the deploy's commit, which the build cache keys on (client/game/sw.js); null on a local server,
+				// which turns that cache off
+				build: process.env.RENDER_GIT_COMMIT || null,
 			}),
 		);
 		return;
 	}
 
 	if (await handleDevRecord(req, res)) return;
+	if (await handleDevChat(req, res)) return;
 
 	if (url.startsWith("/api/")) {
 		let body = {};

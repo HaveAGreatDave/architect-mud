@@ -153,6 +153,9 @@ await loadMisSettings();
   if (!VERBOSE) console.log = (...a) => { if (!(typeof a[0] === 'string' && BOOT_CHATTER.test(a[0]))) log(...a); };
   try { await loadPlugins(); } finally { console.log = log; }
 }
+// Foot transit (plugins/pacing, docs/proposals/foot-transit.md) holds a street step for seconds before it lands. The
+// suite's moves have to land at once, so it's off here; pacing's own regress turns it on for its checks.
+(await import('../plugins/pacing/index.js'))._test.setTransit(false);
 startBudget();
 
 // ── Layer 1: manifest contract sweep ─────────────────────────────────────────

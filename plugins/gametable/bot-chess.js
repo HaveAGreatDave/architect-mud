@@ -12,8 +12,10 @@
 //   3. It holds no world state. Given a ChessGame it returns a move string —
 //      the same string a player could have typed.
 
-import { generateMoves, applyMove, inCheck, toAlgebraic, typeOf, colorOf, PIECE_VALUE }
+import { readFileSync } from 'node:fs';
+import { generateMoves, applyMove, inCheck, toAlgebraic, typeOf, colorOf, toFen, PIECE_VALUE }
   from './games/chess.js';
+import { bestMove } from './stockfish.js';
 
 const NODE_BUDGET = 12_000; // hard ceiling per move; ~40ms on this hardware
 
@@ -225,6 +227,54 @@ export function decideBotMove(game, seat) {
     }
   }
   return asCoord(best || moves[0]);
+}
+
+// A position as an opening book files it: the first four FEN fields, so a transposition finds the same entry.
+export const bookKey = (pos) => toFen(pos).split(' ').slice(0, 4).join(' ');
+
+// What a persona's `book` plays here, or null off the end of it. A book is data/chess-books/<name>.json, positions a
+// real player has met against how often they chose each move (scripts/chess/build-book.mjs), picked by those odds.
+const books = new Map();
+export function bookMove(game, name) {
+  if (!/^[a-z0-9_]+$/.test(name || '')) return null;
+  if (!books.has(name)) {
+    let b = {};
+    try { b = JSON.parse(readFileSync(new URL(`../../data/chess-books/${name}.json`, import.meta.url), 'utf8')); }
+    catch (e) { console.warn(`[chess] no opening book "${name}": ${e.message}`); }
+    books.set(name, b);
+  }
+  const at = Object.entries(books.get(name)[bookKey(game.position)] || {});
+  let r = Math.random() * at.reduce((a, [, n]) => a + n, 0);
+  const mv = at.find(([, n]) => (r -= n) < 0)?.[0];
+  return mv && generateMoves(game.position).some((m) => asCoord(m) === mv) ? mv : null;
+}
+
+// Stockfish's own scale stops at 1320. Under that it plays at 1320 and, this often, slips: the move that looks best
+// with no thought for the reply. Fitted to matches of 400 games (scripts/chess/elo-match.mjs): 5% of moves cost
+// 120 Elo and 10% cost 160.
+const ENGINE_FLOOR = 1320;
+const SLIP = { persona: { depth: 1, blunder: 0 } };
+export function slipChance(elo) {
+  const under = ENGINE_FLOOR - (Number(elo) || ENGINE_FLOOR);
+  return under <= 0 ? 0 : Math.min(0.6, 0.05 * (under / 120) ** 2);
+}
+
+// The move for `seat`, from whichever engine its persona names. A `book` is played first, while it lasts. Then
+// `engine: 'stockfish'` plays at `elo` (up to 3190; slipChance is how it gets under 1320) over `nodes`, in its own
+// process (stockfish.js); with no answer from it, or one that isn't legal, this file's own search moves instead, so a
+// game never stalls on it. Anybody else gets that search straight away.
+export async function chooseBotMove(game, seat) {
+  const p = seat?.persona;
+  const known = p?.book && !game.isOver() ? bookMove(game, p.book) : null;
+  if (known) return known;
+  if (p?.engine === 'stockfish' && !game.isOver()) {
+    if (Math.random() < (p.slip ?? slipChance(p.elo))) return decideBotMove(game, SLIP);
+    const at = game.history.length;
+    const mv = await bestMove({ fen: game.startFen, moves: game.uciMoves(), elo: p.elo, nodes: p.nodes });
+    if (game.isOver() || game.history.length !== at) return null;   // the game moved on while it thought
+    if (mv && generateMoves(game.position).some((m) => asCoord(m) === mv)) return mv;
+  }
+  return decideBotMove(game, seat);
 }
 
 function asCoord(move) {

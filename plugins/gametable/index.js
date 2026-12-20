@@ -307,10 +307,12 @@ function zoneHasTV(zoneId) {
 
 async function watchTV(args, raw, player, broadcast) {
   // Switching to the TV without leaving the room shouldn't leave you a live
-  // poker spectator/seat holder — otherwise pushPaneAll keeps blasting the
-  // poker pane over the TV view on every dealer quip or opponent action.
+  // poker spectator, or pushPaneAll keeps blasting the poker pane over
+  // the TV view on every dealer quip or opponent action.
+  // ⚠ ONLY A SPECTATOR: a player in a hand who switches the set on from their chair (F on it in GLASS) keeps their
+  // seat and chips. Leaving the table cashed them out mid-hand.
   const t = tableForPlayer(player);
-  if (t) await t.leaveTable(player.id).catch(e => console.error('[gametable] leave-on-watch-tv:', e.message));
+  if (t && t.seatedIndex(player.id) < 0) await t.leaveTable(player.id).catch(e => console.error('[gametable] leave-on-watch-tv:', e.message));
 
   const bc = await import('../broadcast/index.js').catch(() => null);
   if (bc?.commands?.watch) return bc.commands.watch(args, raw, player, broadcast);
@@ -332,7 +334,17 @@ async function cmdWatchRouter(args, raw, player, broadcast) {
     return watchFurniture(args, raw, player, broadcast);
   }
 
-  const first = (args[0] || '').toLowerCase();
+  // ⚠ THE ROOM'S CARD SENDS `watch on <the set's name>` (client/shared/room-acts.js): the "on" and the set's own name
+  // matched neither list, so F on a casino's TV asked "the table or the television?". A piece named outright decides it.
+  const words = args.map((w) => String(w).toLowerCase()).filter((w) => !['on', 'at', 'the', 'a'].includes(w));
+  const named = words.join(' ');
+  if (named) {
+    const furn = getZoneFurniture(player.current_zone).find((f) => (f.name || '').toLowerCase() === named)
+      || getZoneFurniture(player.current_zone).find((f) => (f.name || '').toLowerCase().includes(named));
+    if (furn?.flags?.broadcast_receiver) return watchTV(args, raw, player, broadcast);
+    if (furn?.flags?.game_table_id != null || table.name.toLowerCase() === named) return cmdWatch([], raw, player);
+  }
+  const first = words[0] || '';
   if (POKER_WORDS.includes(first)) return cmdWatch([], raw, player);
   if (TV_WORDS.includes(first))    return watchTV(args, raw, player, broadcast);
 

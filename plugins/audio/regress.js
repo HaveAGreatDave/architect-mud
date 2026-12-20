@@ -76,6 +76,55 @@ export default async ({ check }) => {
     check('a shared strike is not voiced as combat', !_combat.COMBAT_SOURCES.has('strike'));
     check('…but a creature, an NPC and another player are',
       ['enemy', 'npc', 'pvp'].every(s => _combat.COMBAT_SOURCES.has(s)));
+
+    // The recorded bodies under the synth (client/shared/combat-sfx.js). A class the tables name that the client
+    // doesn't know is a blow that silently keeps only its synth.
+    const C = await import('../../client/shared/combat-sfx.js');
+    const named = [...new Set(cues.flatMap(c => c.body || []))];
+    const unknown = named.filter(b => !C.combatBodyLayer(b, 1, 0.5));
+    check('every body class a combat table names plays a recording', named.length > 0 && unknown.length === 0, unknown.join(', '));
+    const blow = (p) => C.withCombatBody(P.buildCookingCue(p), p);
+    const headCut = _combat.combatCue(_combat.COMBAT_WEAPON.blades, { part: 'head', damage: 10 });
+    check('an edge to the head adds a bone snap to the meat', headCut.body.join() === 'blade,bone', headCut.body.join());
+    check('a blunt crit adds a bone snap', _combat.combatCue(_combat.COMBAT_WEAPON.clubs, { damage: 10, critical: true }).body.includes('bone'));
+    check('…and an ordinary punch is just the punch', _combat.combatCue(_combat.COMBAT_WEAPON.fists, { damage: 5 }).body.join() === 'punch');
+    check('the table row is not changed by a head hit', _combat.COMBAT_WEAPON.blades.body.join() === 'blade');
+    const punch = blow({ action: 'impact', surface: 'none', weight: 0.22, intensity: 0.6, seed: 9, body: ['punch'] });
+    const synthOnly = P.buildCookingCue({ action: 'impact', surface: 'none', weight: 0.22, intensity: 0.6, seed: 9 });
+    const taken = punch.config.layers.filter(l => l.sample);
+    check('a blow keeps its synth and gains one take', taken.length === 1 && punch.config.layers.length === synthOnly.config.layers.length + 1);
+    check('…which plays to its end', punch.config.duration >= taken[0].length / taken[0].rate - 1e-9);
+    check('the same seed picks the same take', JSON.stringify(blow({ action: 'chop', material: 'wet_meat', intensity: 0.5, seed: 41, body: ['blade', 'bone'] }).config.layers)
+      === JSON.stringify(blow({ action: 'chop', material: 'wet_meat', intensity: 0.5, seed: 41, body: ['blade', 'bone'] }).config.layers));
+    const loud = [];
+    for (const b of Object.keys(C.COMBAT_BODY)) for (let s = 0; s < 40; s++) { const l = C.combatBodyLayer(b, s, 1); if (!(l.gain <= 0.85)) loud.push(`${b}/${s}`); }
+    check('no take is pushed past full scale', loud.length === 0, loud.slice(0, 5).join(', '));
+    const fall = C.fallCue(5, 0.7).config.layers;
+    check('a fall is a recording over a synth stand-in', fall.some(l => l.sample) && fall.some(l => l.alt));
+
+    // The voices. Every voice plays every mood (a mood it lacks falls back), and every enemy type says which voice
+    // it has: a new type without one is silent by accident, so it fails here.
+    const deadVoice = [];
+    for (const k of Object.keys(C.VOICES)) for (const m of C.VOICE_MOODS) if (!C.voiceLayer(k, m, 3, 0.5)) deadVoice.push(`${k}:${m}`);
+    check('every voice has every mood', deadVoice.length === 0, deadVoice.join(', '));
+    check('the Wilhelm scream is in the table', C.deathCryCue('man', 1, 'wilhelm')?.config.layers[0].sample === 'smp_field_voice_wilhelm');
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const dir = new URL('../../content/enemies/', import.meta.url);
+    const noVoice = readdirSync(dir).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(new URL(f, dir), 'utf8')))
+      .filter(e => !(['person', 'none'].includes(e.flags?.voice) || C.VOICES[e.flags?.voice])).map(e => e.id);
+    check('every enemy type names its voice', noVoice.length === 0, noVoice.slice(0, 6).join(', '));
+    check('a drone has no voice', _combat.voiceOfEnemy({ flags: { voice: 'none' } }) === null);
+    const people = new Set(Array.from({ length: 12 }, (_, n) => _combat.voiceOfEnemy({ instanceId: `scav-${n}`, flags: { voice: 'person' } })));
+    check('a person is a man or a woman, by the enemy', people.has('man') && people.has('woman') && people.size === 2, [...people].join());
+    check('a player cries out in their own voice', _combat.voiceOfPlayer({ biological_sex: 'female' }) === 'woman' && _combat.voiceOfPlayer({}) === 'man');
+    const foe = {};
+    check('a crit always gets a cry', _combat.painVoice(foe, 'mutant', 0.5, true) === 'mutant:pain');
+    check('…but not twice in a few seconds from one body', _combat.painVoice(foe, 'mutant', 1, true) === null);
+    check('a light blow grunts, a heavy one hurts',
+      (() => { for (let n = 0; n < 200; n++) { const v = _combat.painVoice({}, 'man', 0.4, false); if (v) return v === 'man:grunt'; } return false; })());
+    const cry = C.combatVoiceCue({ voice: 'beast:pain', seed: 8, intensity: 0.7 });
+    check('a voice on a blow is a cue of its own', cry?.config.layers.length === 1 && cry.config.layers[0].sample && cry.config.layers[0].gain <= 1);
+    check('an unknown voice is silence, not an error', C.combatVoiceCue({ voice: 'robot:pain' }) === null && C.deathCryCue('none') === null);
   }
 
   check('a generator is a power device', isPowerDevice({ object_type: 'generator', hp_max: 100 }));

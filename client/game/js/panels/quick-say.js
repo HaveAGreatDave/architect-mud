@@ -4,7 +4,8 @@
 // The voice, the bubble over your head and the subtitles for those who can't see you are the ordinary
 // `say` path (dispatch.js `say` -> npc-bubbles.js heard); nothing here decides anything.
 // The ☰ button (or Tab in the line) shows a compact log above it: the last lines of #output, copied and kept
-// live while it's open. The choice is remembered.
+// live while it's open. It's up unless you turned it off, since the log itself is folded away under a 3-D view
+// (seat-ladder.js). The choice is remembered.
 
 import { loadCss } from '../../../shared/dom.js';
 import { seatUp } from './seat-keys.js';
@@ -14,7 +15,7 @@ import { sendCmd } from '../net.js';
 const CSS = await loadCss(new URL('./quick-say.css', import.meta.url));
 let box = null, input = null, mirror = null, logEl = null, logObs = null;
 const LOG_LINES = 10, LOG_KEY = 'quickSayLog';
-const logWanted = () => { try { return localStorage.getItem(LOG_KEY) === '1'; } catch { return false; } };
+const logWanted = () => { try { return localStorage.getItem(LOG_KEY) !== '0'; } catch { return true; } };
 const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function paint() {
   const m = /^(\s*)(\S+)([\s\S]*)$/.exec(input.value);

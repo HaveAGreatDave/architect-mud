@@ -91,6 +91,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "person",
     "attacks_npcs": false,
     "battle_cries": [
       "\"This is my patch. Find your own.\"",
@@ -99,7 +100,13 @@
       "\"Everything here's already spoken for.\"",
       "$enemy backs up a step, blade out, watching $player."
     ],
-    "first_strike_delay_ms": 9000
+    "first_strike_delay_ms": 9000,
+    "hurt_cries": [
+      "Ow! It's only scrap!",
+      "Fine! Take it! Take the lot!",
+      "You broke something. You broke something.",
+      "Stop it!"
+    ]
   },
   "hit": 1,
   "hp_max": 22,

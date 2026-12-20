@@ -1,0 +1,24 @@
+/* The chess table's strip (room-chess-hud.js): one line along the top of the picture while you're playing, in the
+   player's theme. It stays off the board, which is the middle and the foot of the view from the chair. */
+.ow-chess { position: absolute; inset: 0; z-index: 5; pointer-events: none; container-type: size; }
+.ow-chess .och {
+	position: absolute; left: 50%; top: 58px; translate: -50% 0; width: max-content; max-width: calc(100% - 1.5em); pointer-events: auto;
+	display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4em 1.1em; padding: 0.5em 0.9em;
+	font: 1em/1.25 var(--cy-lbl, inherit); font-size: clamp(12px, 2.1cqmin, 17px); color: var(--text-bright, var(--text, #e6fbff));
+	background: color-mix(in srgb, var(--bg, #02060b) 84%, transparent); border: 1px solid color-mix(in srgb, var(--accent, #00f0ff) 55%, transparent);
+}
+.ow-chess .och[hidden] { display: none; }
+.ow-chess .och-say { display: flex; gap: 0.7em; align-items: baseline; }
+.ow-chess .och-say.mine b { color: var(--accent, #00f0ff); }
+.ow-chess .och i { font-style: normal; }
+.ow-chess .och i.hot, .ow-chess .och .low { color: var(--red, #ff4d6d); }
+.ow-chess .och-side { color: var(--text-dim, #8fb8c8); }
+.ow-chess .och-side em { font-style: normal; font-variant-numeric: tabular-nums; margin-left: 0.6em; }
+.ow-chess .och-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em; align-items: center; }
+.ow-chess .och button {
+	font: inherit; color: inherit; cursor: pointer; white-space: nowrap; padding: 0.25em 0.75em; background: transparent;
+	border: 1px solid color-mix(in srgb, var(--accent, #00f0ff) 45%, transparent);
+}
+.ow-chess .och button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--accent, #00f0ff) 22%, transparent); }
+.ow-chess .och button.go { border-color: var(--green, #2bff88); }
+.ow-chess .och button.hot { border-color: var(--red, #ff4d6d); color: var(--red, #ff4d6d); }

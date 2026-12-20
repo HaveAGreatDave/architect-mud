@@ -5,13 +5,17 @@
 //    hours and stay under 4 at 03:00.
 // 3. The same (lane, slot, time) gives the same car twice: the function is pure.
 // 4. A car moves smoothly: no jump over 120 m between frames 100 ms apart.
-// 5. A pad end puts the car on the ground and a rim end never does.
+// 4b. Its motion has no steps at 60 fps (traffic-smooth.mjs).
+// 5. A pad end puts the car on the ground and a rim end never does. A car never vanishes in view:
+//    its last sighting is on a pad or past the rim run, outside the 26-tile window.
 // 6. GLASS draws them: a frame over the city with the cars in its contacts collects a card or
 //    geometry for every one, and doesn't throw.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SKY_LANES } from '../../client/shared/sky-lanes.js';
 import { skyTrafficNear, skySlot, SKY_M_PER_TILE } from '../../client/shared/sky-traffic.js';
+
+import { worstSteps, stepFails } from './traffic-smooth.mjs';
 
 const fails = [];
 const fail = (m) => fails.push(m);
@@ -23,7 +27,7 @@ const SPOTS = [[912, 908], [918, 910], [905, 905]], RANGE = 26;
 const DAY0 = Date.UTC(2026, 11, 8);
 function meanInView(hour) {
   let sum = 0, n = 0;
-  for (const [x, y] of SPOTS) for (let t = 0; t < 3600e3; t += 15e3) { sum += skyTrafficNear(SKY_LANES, x, y, RANGE, DAY0 + t, hour, 99).length; n++; }
+  for (const [x, y] of SPOTS) for (let t = 0; t < 3600e3; t += 15e3) { sum += skyTrafficNear(SKY_LANES, x, y, RANGE, DAY0 + t, hour, 99, 0).length; n++; }
   return sum / n;
 }
 const rush = (meanInView(8) + meanInView(18)) / 2, small = meanInView(3);
@@ -32,10 +36,11 @@ if (small > 4) fail(`03:00 averages ${small.toFixed(2)} cars in view; it should 
 
 for (const lane of SKY_LANES) {
   const ground = { pad: false };
-  let rimGround = false;
+  let rimGround = false, popped = null;
+  const P = lane.points, rimEnds = [0, 1].filter((e) => lane.ends[e] !== 'pad').map((e) => (e ? P[P.length - 1] : P[0]));
   for (let i = 0; i < lane.slots; i++) {
     let prev = null;
-    for (let t = 0; t < 2 * lane.period_s * 1000; t += 100) {
+    for (let t = 0; t < 4 * lane.period_s * 1000; t += 100) {
       const now = DAY0 + t, c = skySlot(lane, i, now, 8);
       const again = skySlot(lane, i, now, 8);
       if (JSON.stringify(c) !== JSON.stringify(again)) { fail(`${lane.id} slot ${i}: two answers for one moment`); break; }
@@ -49,9 +54,17 @@ for (const lane of SKY_LANES) {
         const nearEnd = d0 < d1 ? 0 : 1;
         if (lane.ends[nearEnd] === 'pad') ground.pad = true; else rimGround = true;
       }
+      // Gone (or swapped for another car): the last sighting has to be well past a rim end, out of
+      // the window a view draws. A pad never loses a car.
+      if (prev && (!c || c.id !== prev.id) && !popped) {
+        const out = rimEnds.some((p) => Math.hypot(prev.x - p[0], prev.y - p[1]) >= 26);
+        if (!out) popped = `slot ${i} vanished at ${prev.x.toFixed(1)},${prev.y.toFixed(1)}${prev.onGround ? ' on the ground' : ''}`;
+      }
       prev = c;
     }
   }
+  for (const i of [0, lane.slots - 1]) for (const f of stepFails(worstSteps((t) => skySlot(lane, i, t, 8), DAY0, DAY0 + 4 * lane.period_s * 1000))) fail(`${lane.id} slot ${i}: ${f}`);
+  if (popped) fail(`${lane.id}: a car ${popped}, in view`);
   if (lane.ends.includes('pad') && !ground.pad) fail(`${lane.id}: no car ever sat on its pad`);
   if (rimGround) fail(`${lane.id}: a car came down at a rim end`);
 }

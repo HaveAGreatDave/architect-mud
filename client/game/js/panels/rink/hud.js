@@ -5,6 +5,7 @@
 
 import { paintCrest } from '../club-crest.js';
 import { TAU, clamp } from './util.js';
+import { rinkExpr } from './faces.js';
 import { drawComic } from './comic.js';
 import { drawKenComic } from './ken-comic.js';
 
@@ -40,7 +41,11 @@ export const kitOf = (W, b) => (b.kind === 'official' ? OFFICIAL_KIT : b.crew ? 
 export function bodyOpts(W, b) {
   return { kit: kitOf(W, b), goalie: b.kind === 'goalie', kind: b.kind, seed: b.seed, num: b.num, name: b.name, skin: b.skin, hair: b.hair,
     gloves: b.gloves !== false, helmet: b.helmet !== false, jerseyUp: b.jerseyUp || 0, react: b.react || 0, blood: b.blood || 0,
-    face: b.faceGear, missing: b.missing || {} };
+    face: b.faceGear, missing: b.missing || {},
+    // which way he shoots, for his stick's curve (gl/arena-stick.js)
+    hand: b.hand,
+    // his face, moving (faces.js rinkExpr); a replay's stand-in carries the one recorded with it
+    expr: b.expr || rinkExpr(W, b) };
 }
 
 // ── between steps ───────────────────────────────────────────────────────────

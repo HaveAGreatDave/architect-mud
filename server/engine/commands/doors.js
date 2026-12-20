@@ -177,6 +177,7 @@ async function updateDoor(door, changes) {
   // once a person has locked this door, it is their lock, and the walk-out-anyway
   // leniency the move gate grants an auto-locked shop no longer applies.
   if (changes.lock_state !== undefined) door._autoLockedInside = null;
+  if (changes.is_open !== undefined) door._openForTrade = false;   // opened or shut by hand now, not by the shop's hours
   setDoorCache(door.id, door);
   if (changes.lock_state === 'locked' || changes.lock_state === 'unlocked') await syncApartmentLock(door, changes.lock_state);
 }

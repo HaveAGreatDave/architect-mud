@@ -211,3 +211,7 @@ opts in via a **Scavenging Table** dropdown in the zone editor.
 Per-zone stock/state is derived by the engine and is **not** authored here.
 Still deferred: promoting `zones.flags.scavenging_table_id` to a
 real column, and a FK on `scavenging_table_items.item_id`.
+
+## Buried things
+
+On every spadeful at depth 1, before the loot table, `runAttempt` gathers `dig.provider` (`{ player, zoneId, depth, margin }`, margin against difficulty 4). The first `{ found, message }` ends the dig. The deaddrop plugin uses it for buried stash boxes (`bury`).

@@ -9,6 +9,7 @@ import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
 import { roomLayout, layRows } from '../../../shared/room-layout.js';
 import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG } from './gl/room-mesh.js';
 import { roomBox, meanColour, linearHex, INTERIOR_LIGHT } from './gl/interiors.js';
+import { ROOM_CHUNK } from './gl/room-chunk.js';   // the worker sorts a room's parts into runs when asked
 import { bakedStill } from './lobby-still.js';
 import { roomToGlass, roomOrigin } from './room-view.js';
 import { roomBounds, roomPanes, roomOutWalls, roomDoorQuads } from './glass/interiors-near.js';
@@ -78,7 +79,8 @@ const tintOf = (key, seed) => {
 // and its panes ('glass'), for the shutters and blinds a control panel lowers over them (gl/interiors.js draws a room's
 // glass only under those): left out, the panel printed its line and nothing came down (2026-12-07)
 // (`bent`: a balcony rail's panes, which gl/interiors.js draws bending what's behind them, gl/room-bent.js)
-const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent', 'swing'];
+// (`fogs`: a club's hazers, { p, dir } in the room's frame, gl/room-club.js, for gl/room-haze.js)
+const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent', 'swing', 'fogs'];
 // and a clone vat hall's (gl/room-decor.js `vat` and `gantry`): its glass, its vats and its gantries, for the vats' fluid,
 // machines and sleepers drawn in GLASS as on the Stage (gl/interiors.js, one-world phase F)
 const VAT_FIELDS = [...MESH_FIELDS, 'glass', 'vats', 'gantries'];
@@ -89,14 +91,18 @@ const BUILT_KEEP = 32;
 // the one mesh worker, shared with the Room Stage (room-mesh-pool.js)
 const workerUp = meshWorkerUp;
 const ask = (msg) => askMeshWorker(msg).then(({ mesh, bitmap, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return null; } return mesh || bitmap; });
+// a material's picture and its mean colour, both from the worker (room-mesh-worker.js meanOf), so the page never reads
+// a picture back: { bitmap, mean }, either null when the worker couldn't
+const askTex = (msg) => askMeshWorker(msg).then(({ bitmap, mean, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return { bitmap: null, mean: null }; } return { bitmap: bitmap || null, mean: mean || null }; });
+const NO_TEX = { bitmap: null, mean: null };
 // a material's mean colour, its picture painted in the worker (a sign's lettering may be in a font only the page has)
 const tintKey = (key, seed) => (key === ROOM_RUG ? key + seed : key);
 async function tintAhead(key, seed) {
   const k = tintKey(key, seed);
   if (tints.has(k)) return;
   const s = key === ROOM_RUG ? seed : 1;
-  const bmp = key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' ? null : await ask({ texture: key, seed: s });
-  if (!tints.has(k)) tints.set(k, meanColour(bmp || paintRoomTexture(document, key, s)));
+  const { bitmap: bmp, mean } = key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' ? NO_TEX : await askTex({ texture: key, seed: s });
+  if (!tints.has(k)) tints.set(k, mean || meanColour(bmp || paintRoomTexture(document, key, s)));
   bmp?.close?.();
 }
 // THE MATERIALS' PICTURES (docs/proposals/material-detail.md phase 1, INTERIOR_LIGHT.tex): the painted picture itself, for
@@ -117,10 +123,10 @@ async function picAhead(key, seed) {
   picWaiting.add(k);
   try {
     const s = key === ROOM_RUG ? seed : 1;
-    const bmp = key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' || !workerUp() ? null : await ask({ texture: key, seed: s });
+    const { bitmap: bmp, mean } = key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' || !workerUp() ? NO_TEX : await askTex({ texture: key, seed: s });
     const src = bmp || (typeof document !== 'undefined' ? paintRoomTexture(document, key, s) : null);
     if (!src) return;
-    if (!tints.has(k)) tints.set(k, meanColour(src));
+    if (!tints.has(k)) tints.set(k, mean || meanColour(src));
     keepPic(k, src);
   } catch (e) { console.warn('[interiors] a material would not paint:', key, e?.message); }
   finally { picWaiting.delete(k); }
@@ -165,8 +171,12 @@ const waiting = new Set();
 // ⚠ HELD BY BYTES AS WELL AS BY COUNT. 32 hallways are nothing and 32 furnished lobbies weren't: a room's mesh is
 // whatever its pieces make it. Past BUILT_BYTES of typed arrays the oldest go, but never the newest BUILT_MIN, so the
 // rooms round you always stand (2026-11-25).
-const BUILT_BYTES = 160 * 1024 * 1024, BUILT_MIN = 8;
-const sizes = new Map();
+// ⚠ AND NEVER ONE THAT'S BEING USED. Round the Clone Facility the rooms are about 290 MB (its vat hall alone is 81), so
+// each one kept threw out another that was asked for again the next frame: the mesh worker built the hall about once a
+// second for as long as you stood in it, a room was missing meanwhile, and the loading screen, which waits for them
+// all, ran out its 25 s (2026-12-15). One asked for in the last USED_MS stays, past both limits, up to USED_MAX of them.
+const BUILT_BYTES = 160 * 1024 * 1024, BUILT_MIN = 8, USED_MS = 5000, USED_MAX = 64;
+const sizes = new Map(), asked = new Map();   // zone|lamp|seed -> its bytes, and when meshReady last wanted it
 let builtBytes = 0;
 function bytesOf(m) {
   const seen = new Set();
@@ -182,11 +192,22 @@ function bytesOf(m) {
   return n;
 }
 const drop = (k) => { builtBytes -= sizes.get(k) || 0; sizes.delete(k); built.delete(k); };
+// the oldest nobody has wanted lately, or null when they're all in use
+function spare() {
+  const t = performance.now() - USED_MS;
+  for (const k of built.keys()) if (!((asked.get(k) || 0) > t)) return k;
+  return null;
+}
 const keep = (k, m) => {
   drop(k);
   const n = m ? bytesOf(m) : 0;
   built.set(k, m); sizes.set(k, n); builtBytes += n;
-  while (built.size > BUILT_KEEP || (builtBytes > BUILT_BYTES && built.size > BUILT_MIN)) drop(built.keys().next().value);
+  while (built.size > BUILT_KEEP || (builtBytes > BUILT_BYTES && built.size > BUILT_MIN)) {
+    const old = spare() ?? (built.size > USED_MAX ? built.keys().next().value : null);
+    if (old == null || old === k) break;
+    drop(old);
+  }
+  for (const a of asked.keys()) if (!built.has(a) && !waiting.has(a)) asked.delete(a);
 };
 
 // `data` is /api/building-rooms (or the plugin's equivalent): { tile: { x, y }, rooms: [{ zone, spec, rows or pieces, frame }] }.
@@ -223,7 +244,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
     const want = (k, ps, o = opts) => {
       if (built.has(k) || !workerUp() || waiting.has(k)) return;
       waiting.add(k);
-      ask({ spec: r.spec, pieces: ps, opts: o, fields })
+      ask({ spec: r.spec, pieces: ps, opts: o, fields, chunk: ROOM_CHUNK.on && ROOM_CHUNK.worker ? [ROOM_CHUNK.min, ROOM_CHUNK.cells] : null, measure: ROOM_CHUNK.worker && INTERIOR_LIGHT.measureKeep !== 0 })
         .then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => (noteMaterial(t), ahead(t, seed)))); keep(k, m || null); })
         .catch((e) => { console.warn('[interiors] a room would not build off the thread:', r.zone, e?.message); keep(k, null); })
         .finally(() => waiting.delete(k));
@@ -240,6 +261,8 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       // a place's room (plugins/roomstage placeRooms, docs/proposals/the-inbetween.md): laid out as a vessel's, on its own
       // patch of empty ground, and never moved after (freelook-view.js owVesselTick leaves it alone)
       place: !!data.place,
+      // how the doors in it stood when it was sent, and a lift car's panel at this landing (plugins/roomstage withDoors)
+      doors: r.doors || null, lift: r.lift || null,
       box: roomBounds(L, M, data.tile.x, data.tile.y),
       panes: roomPanes(r.spec, L, M),
       outWalls: roomOutWalls(L.spec || r.spec, L, M),
@@ -252,6 +275,8 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       // whether its whole mesh can be had this frame; if not, it's asked for and the room stays a box meanwhile
       meshReady() {
         if (over) return true;
+        asked.set(bk, performance.now());
+        if (cur() !== bk) asked.set(cur(), performance.now());
         if (hid) want(hid.bk, hid.pieces, hid.opts);
         // a mesh still drawn goes to the back of the line, so the cache lets go of the ones nobody's asked for (keep)
         if (built.has(bk)) { const m = built.get(bk); built.delete(bk); built.set(bk, m); }
@@ -271,24 +296,34 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       // a live part (swingNow, freelook-view.js owFridgeTick)
       hideMesh(ids, busy = null, swinging = null) {
         const set = new Set((ids || []).map(String));
-        if (!set.size && busy == null && swinging == null) { hid = null; return; }
+        if (!set.size && busy == null && swinging == null) { hid = null; this.hideLive = null; return; }
         const key = [...set].sort().join(',') + (busy != null ? '+busy:' + busy : '') + (swinging != null ? '+swing:' + swinging : '');
         if (hid?.key === key) return;
         const ps = pieces.filter((p) => !set.has(String(p.id))), o = { ...opts, ...(busy != null ? { busy } : {}), ...(swinging != null ? { swinging } : {}) };
         hid = { key, bk: bk + '|hide:' + key, pieces: ps, opts: o };
+        this.hideLive = { ids: [...set], busy, swinging };   // (what was asked, for the street's worker to ask of its own copy: foot-worker.js putLive)
         if (!workerUp() && !built.has(hid.bk)) keep(hid.bk, buildRoom(roomLayout(r.spec, ps), o));
         else want(hid.bk, ps, o);
       },
       // a mesh the host built itself, drawn instead of the room's own till it's taken off (null): the arrange mode's
       // room with its walls down (freelook-view.js owArrangeStart). Each one set is its own copy in the layer.
       override(m) { over = m || null; if (over) overN++; },
-      meshTag: () => { if (over) return '|arr:' + overN; const k = cur(); return k === bk ? '' : hid && k === hid.bk ? '|hide:' + hid.key : '|was:' + k; },
+      // ⚠ THE TAG NAMES THE MESH ITSELF (its cache key: lamp, pieces, drapes), never just the room. The layer keeps a room's
+      // GPU copy long after it's out of sight (INTERIOR_LIGHT.keepMB), and a room built again for a moved chair or a
+      // switched lamp came back under the same key, so the old copy went on being drawn (2026-12-15).
+      meshTag: () => (over ? '|arr:' + overN : '|' + cur()),
       baseKey: () => (built.has(bk) ? bk : cur()),
       // the doors hideMesh's `swinging` took out, once the mesh without them is the one drawn (null till then)
       swingNow: () => (hid && cur() === hid.bk ? built.get(hid.bk)?.swing || null : null),
       // its lamps once its whole mesh is built ({ p, k } in the room's frame, gl/room-mesh.js), lit or not; none in the
       // en-suite, which the layer doesn't light
       lampsNow: () => (on ? (built.get(cur())?.lamps || []).filter((l) => !l.annex) : []),
+      // its hazers once its whole mesh is built (gl/room-club.js K.fogs), with the room's plan for gl/room-haze.js to
+      // march in: `L` its layout's axes and size (metres, y up, as the mesh), or null in a room with none
+      hazeNow: () => {
+        const f = built.get(cur())?.fogs;
+        return f && f.length ? { fogs: f, plan: { r: L.r, f: L.f, at: L.at, floor: L.floor || 0, w: L.w, d: L.d, h: L.h } } : null;
+      },
       // its sets' screens ({ id, quad } in the room's frame, gl/room-mesh.js), for a pointer on the picture
       // its windows' panes ({ p, n, a, b, k } in the room's frame, gl/room-mesh.js windows), for the day through them as the Stage lights it
       // its en-suite (flags.room.annex): the one lamp in it and its box on the ground in the room's frame, a little past

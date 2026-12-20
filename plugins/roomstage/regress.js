@@ -3,14 +3,14 @@
 // seats and stations, the `room` verb's gating, the position relay and `arrange`. Every row it makes is in a
 // throwaway zone and removed in the finally.
 import { emit, on, off } from '../../server/engine/events.js';
-import { world, setApartmentCache, getZoneFurniture, deleteFurnitureWhere, insertFurniture, deleteFurniture, setDoorCache, deleteDoorCache, doorOnLink } from '../../server/engine/world.js';
+import { world, getZone, setApartmentCache, getZoneFurniture, deleteFurnitureWhere, insertFurniture, deleteFurniture, setDoorCache, deleteDoorCache, doorOnLink } from '../../server/engine/world.js';
 import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
 import { getItem, getItemCache } from '../../server/engine/items-cache.js';
 import { giveItemById } from '../../server/engine/inventory.js';
 import { query } from '../../server/models/db.js';
 import { layRows, seatsClash, archetypeOf, roomLayout, resolveSpot, dimsOf, roomFree, onFoot, roomNearFree, roomPath, seatApproach, rowDrawn, coverOf, formOf, roomSpecOf, FLAT_ROOM, openingCrossed, openingInside, placeSpot, spotFits, cleanSpot, pieceHangs, stairSpecOf, flightOf, flightAt, climbPace } from '../../client/shared/room-layout.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
-import { _test, buildingRoomsNear } from './index.js';
+import { _test, buildingRoomsNear, withDoors } from './index.js';
 import { roomsThroughWindows, windowsOf } from './sight.js';
 import { m2t } from '../../client/shared/world-scale.js';
 import { pieceActs } from '../../client/shared/room-acts.js';
@@ -445,14 +445,14 @@ export default async function regress({ run, check, getPlayer }) {
     const noStage = [...world.zones.values()].filter((z) => z.flags?.is_apartment && !_test.specOf(z.id)).map((z) => z.id);
     check('every flat in the world has a Stage', !noStage.length, noStage.slice(0, 5).join(' '));
     const crown = _test.specOf('zone_solenne_penthouse');
-    // since the plates refit (solenne-plates.md) the penthouse is four floors: the bar on the first, the lounge pit
+    // since the plates refit (solenne-plates.md) the penthouse is four floors: the bar on the first, the lounge
     // and the fire on the second
     check('the Solenne Penthouse has a Stage, with its spa behind it', crown?.w > 0 &&
        crown?.annex?.zone === 'zone_solenne_penthouse_bath', JSON.stringify(crown)?.slice(0, 200));
     const first = await _test.roomPieces('zone_solenne_penthouse', crown), floor1 = roomLayout(crown, first);
     const den = _test.specOf('zone_solenne_penthouse_2');
     const lounge = await _test.roomPieces('zone_solenne_penthouse_2', den), down = roomLayout(den, lounge);
-    check('its lounge is down in the pit and its bar and fire are on the floor', down.placed.find((x) => x.id === 'furn_penthouse_lounge')?.y0 === -den.pit?.depth && floor1.placed.some((x) => x.form === 'bar') && !floor1.placed.find((x) => x.form === 'bar')?.y0 && down.placed.find((x) => x.id === 'furn_penthouse_fireplace')?.form === 'hearth', JSON.stringify(down.placed.map((x) => [x.id, x.y0])).slice(0, 300));
+    check('its lounge has no pit, since the bedroom is under it, and its bar and fire are on the floor', !den.pit && down.placed.some((x) => x.id === 'furn_penthouse_lounge' && !x.y0) && floor1.placed.some((x) => x.form === 'bar') && !floor1.placed.find((x) => x.form === 'bar')?.y0 && down.placed.find((x) => x.id === 'furn_penthouse_fireplace')?.form === 'hearth', JSON.stringify(down.placed.map((x) => [x.id, x.y0])).slice(0, 300));
 
     p.current_zone = APT;
     world.zones.get(APT).players.add(p.id);
@@ -815,6 +815,7 @@ export default async function regress({ run, check, getPlayer }) {
         const street = sent.find((m) => m.type === 'freelook_open');
         check('out of the street door the room holds for the street, not the text', sent.some((m) => m.type === 'room_close' && m.street), JSON.stringify(sent.map((m) => m.type)));
         check('the street opens on foot in front of the door, facing away from it', p.current_zone === STREET && street?.stand?.foot && street.gx === 915 && street.gy === 909 && street.stand.yaw === 180 && street.stand.y < 0, JSON.stringify([p.current_zone, street?.stand]));
+        check('and the server has you on that doorstep, not where you last stood in the road', Math.abs(p._footPos?.x - 915 - street?.stand?.x) < 0.01 && Math.abs(p._footPos?.y - 909 - street?.stand?.y) < 0.01, JSON.stringify(p._footPos));
         check("the street comes with the building's door: its facade's tile, the edge it's on and its width", street?.doors?.some((d) => d.gx === 915 && d.gy === 908 && d.edge === 'south' && d.w > 1 && d.slide), JSON.stringify(street?.doors));
         sent.length = 0;
         await run('north');
@@ -1027,8 +1028,24 @@ export default async function regress({ run, check, getPlayer }) {
   // the same distance inside the wall's line (so behind it, in the building), or across the city, no.
   {
     const bundles = buildingRoomsNear(915, 905, 12);
+    {
+      // the doors of the rooms round yours (nearDoors), so a door you can see from here is drawn and not a bare hole
+      const HALL = 'zone_solenne_hall_24', near = getZone(HALL) ? await _test.nearDoors(HALL) : null, all = Object.entries(near || {});
+      check('near doors: the rooms round yours say how their doors stand, and yours isn\'t among them', !near || (all.length > 0 && !near[HALL] && all.every(([, l]) => l.length && l.every((k) => k.to && k.dir && typeof k.open === 'boolean' && k.yours === false))), JSON.stringify(all.slice(0, 2)));
+      const own = near ? new Set(_test.stageSpec(HALL).openings.map((o) => o.to)) : new Set();
+      check('near doors: a door of your own room isn\'t sent again from its other side', !all.some(([z, l]) => own.has(z) && l.some((k) => k.to === HALL)), JSON.stringify(all.filter(([z]) => own.has(z))));
+      // (across every building near, since the first one found may have no door on a lock or a latch in it)
+      const sentOut = bundles.filter((b) => b.rooms).map(withDoors), carrying = sentOut.flatMap((b) => b.rooms).filter((r) => r.doors);
+      check('near doors: rooms sent to the street carry their doors, and the kept copy isn\'t written to', carrying.length > 0 && carrying.every((r) => r.doors.length && r.doors.every((k) => k.to && k.yours === false)) && !bundles.some((b) => (b.rooms || []).some((r) => r.doors)), `${carrying.length} rooms with doors in ${bundles.length} buildings`);
+      const cars = bundles.flatMap((b) => b.rooms || []).filter((r) => r.stop);
+      check('a lift car goes to the client with its panel, from outside it too', cars.every((r) => r.lift?.floors?.length), cars.filter((r) => !r.lift?.floors?.length).map((r) => r.key).slice(0, 4).join(', '));
+    }
     let hit = null;
     for (const b of bundles) for (const rm of b.rooms || []) { const w = !hit && !b.vessel && !rm.stop && windowsOf(rm)[0]; if (w) hit = { b, rm, w }; }
+    // the street window's rooms carry what isn't furniture too (index.js loosePieces): plants, the rug, the movable decor
+    const full = bundles.flatMap((b) => b.rooms || []).filter((rm) => rm.spec?.decorPieces?.length);
+    check('rooms near: a room goes with its movable decor, not only its furniture', full.length > 0 && full.every((rm) => rm.pieces.some((p) => isDecorId(p.id))),
+      full.length ? full.filter((rm) => !rm.pieces.some((p) => isDecorId(p.id))).map((rm) => rm.zone).slice(0, 4).join(', ') : 'no room near has any');
     check('sight: some room near the middle of Coldwater has a street window', !!hit, String(bundles.length));
     if (hit) {
       const { b, rm, w } = hit, mx = b.tile.x + (w.a[0] + w.b[0]) / 2, my = b.tile.y + (w.a[1] + w.b[1]) / 2, k = m2t(3);

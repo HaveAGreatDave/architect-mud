@@ -1137,6 +1137,9 @@ function getWeatherFieldSnapshot(gx = null, gy = null) {
     // consumes exactly this snapshot and opened its own sampler at zero to match.
     baseCloud: Math.max(field.baseCloud, eventCloudFloor()),
     precipScale: eventPrecipScale(),
+    // The blizzard's map-wide snow, the same floor sampleWeatherAt opens at. Without it the
+    // client's sampler saw only the cells and stopped the flakes between them.
+    basePrecip: field.basePrecip,
     wind: field.wind,
     regionBias: field.regionBoxes.map(b => ({ id: b.id, temp: b.temp, dryness: b.dryness, acid: b.acid })),
     systems: field.systems.map(s => ({

@@ -95,6 +95,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy surfaces without a sound, already close to $player.",

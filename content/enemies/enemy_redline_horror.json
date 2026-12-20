@@ -91,6 +91,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy drags its load-bearing limbs across the bone with a wet scrape.",

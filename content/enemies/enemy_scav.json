@@ -91,6 +91,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "person",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy sways, blade dragging low through dust.",
@@ -104,7 +105,13 @@
       "\"I lost track again.\"",
       "\"Which one of you is real?\""
     ],
-    "first_strike_delay_ms": 1000
+    "first_strike_delay_ms": 1000,
+    "hurt_cries": [
+      "Ah! Leave me alone!",
+      "I've got nothing! Nothing!",
+      "Please, it hurts...",
+      "Get off! Get off me!"
+    ]
   },
   "hit": 1,
   "hp_max": 30,

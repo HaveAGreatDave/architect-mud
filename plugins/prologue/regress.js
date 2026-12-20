@@ -496,7 +496,7 @@ export default async function regress({ check }) {
     const open = await useGearCabinet(['cabinet'], '', gp);
     check('use cabinet tears the bag', open?.type === 'gearbag_open' && open.items.length === KIT.length && open.i === 0);
     check('every piece names a 3D model', open.items.every((it) => typeof it.model === 'string' && it.name));
-    check('the bat and the helmet can be equipped', open.items.filter((it) => it.equip).map((it) => it.name).join() === 'aluminum bat,football helmet');
+    check('the bat and the helmet can be equipped', open.items.filter((it) => it.equip).map((it) => it.name).join() === 'aluminum bat,leather helmet');
     check('the tear raises its flag', await isSet(gp, F_GEAR_TORN));
     const { rows } = await query('SELECT item_id, quantity FROM player_inventory WHERE player_id=$1', [p.id]);
     check('the whole kit is in the pack', KIT.every((k) => rows.some((r) => r.item_id === k.id && Number(r.quantity) === k.qty)), rows.map((r) => r.item_id).join());
@@ -528,6 +528,50 @@ export default async function regress({ check }) {
     await clearFlag('player', F_ARCH_SPOKE, p).catch(() => {});
     for (const st of PATIENT_STEPS) { armRemark(p, st); check(`no nagging on the ${st} step`, !REMARK_TIMERS.has(p.id)); }
     armRemark(p, 'terminal'); check('the terminal step still nudges', REMARK_TIMERS.has(p.id)); armRemark(p, null);
+  }
+
+  // ── skipintro: straight out to the Clone Facility, on a local server only ──
+  {
+    const { cmdSkipIntro, skipIntroAllowed, F_OUT, F_TABLET, KIT } = _test;
+    const { removePlayerFromZone, addPlayerToZone } = await import('../../server/engine/world.js');
+    const sid = `prologue_skip_${process.pid}`;
+    const wipe = async () => {
+      for (const t of ['player_inventory', 'player_flags', 'player_skills']) await query(`DELETE FROM ${t} WHERE player_id=$1`, [sid]).catch(() => {});
+      await query('DELETE FROM players WHERE id=$1', [sid]).catch(() => {});
+    };
+    await wipe();
+    await query("INSERT INTO players (id, username, handle, password_hash, current_zone) VALUES ($1,$1,$2,'x',$3)", [sid, `Skip${process.pid}`, Z_INBETWEEN]);
+    const sp = { id: sid, handle: `Skip${process.pid}`, biological_sex: 'male', stat_brawn: 0, stat_reflexes: 0, stat_endurance: 0, stat_brains: 0, stat_cool: 0, stat_senses: 0, hp: 10, hp_max: 10 };
+    sp.current_zone = enterInstance(sp, Z_INBETWEEN);
+    addPlayerToZone(sid, sp.current_zone);
+    const from = sp.current_zone;
+    try {
+      const r = await cmdSkipIntro([], 'skipintro', sp, () => {});
+      if (!skipIntroAllowed()) {
+        check('skipintro: refused off a local server', r?.type === 'error' && sp.current_zone === from);
+      } else {
+        check('skipintro: moves you to the Clone Facility', r?.type === 'move' && r.zone === Z_CLONEVAT && sp.current_zone === Z_CLONEVAT, JSON.stringify(r?.zone));
+        const { rows: [row] } = await query('SELECT current_zone, stat_brawn FROM players WHERE id=$1', [sid]);
+        check('skipintro: the row says so too', row?.current_zone === Z_CLONEVAT);
+        check("skipintro: you get the lattice's +1s", row?.stat_brawn === 1 && sp.stat_brawn === 1);
+        const flagsSet = await Promise.all([F_OUT, F_TABLET, F_TOUR_ASKED].map((f) => isSet(sp, f)));
+        check('skipintro: out, tablet issued, tour asked', flagsSet.every(Boolean), JSON.stringify(flagsSet));
+        const { rows: inv } = await query('SELECT item_id FROM player_inventory WHERE player_id=$1', [sid]);
+        const ids = new Set(inv.map((x) => x.item_id));
+        check('skipintro: the starter kit is in your pack', KIT.every((k) => ids.has(k.id)), [...ids].join(','));
+        check('skipintro: no X-90 left over', !ids.has(ITEM_HOLOCASTER));
+        await new Promise((res) => setTimeout(res, 5));
+        check("skipintro: the intro's instance is dropped", !getZone(from));
+        const again = await cmdSkipIntro([], 'skipintro', sp, () => {});
+        check('skipintro: a second time says you are already out', again?.type === 'system' && /already/.test(again.message));
+        const { rows: [n] } = await query('SELECT COUNT(*)::int AS n FROM player_inventory WHERE player_id=$1 AND item_id=$2', [sid, KIT[0].id]);
+        check('skipintro: a second time grants nothing', n?.n === 1);
+      }
+    } finally {
+      removePlayerFromZone(sid, sp.current_zone);
+      dropInstances(sid);
+      await wipe();
+    }
   }
 
   // ── Cleanup ────────────────────────────────────────────────────────────────

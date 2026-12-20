@@ -236,7 +236,28 @@ export function kitWalk(h, X, Y, zRaw, now, win, frugal) {
   // `face` (the door they wait at, the rail, out of the car) rather than the way they last walked.
   const mx = s.x - x0, my = s.y - y0, moving = Math.hypot(mx, my) > 1e-5;
   const f = !moving && face ? face : [mx, my];
-  return { x: s.x, y: s.y, z: s.z, moving, dx: f[0], dy: f[1] };
+  // Not riding the lifts: step round a lift tower on its lane side rather than through it. Drawn only, so
+  // the line they keep and the routes stay as they were.
+  const [ox, oy] = s.br ? [s.x, s.y] : dodgeTower(win, s.x, s.y);
+  return { x: ox, y: oy, z: s.z, moving, dx: f[0], dy: f[1] };
+}
+
+// Where (X, Y) is drawn so it never stands inside a footbridge's lift tower: past either end of the tower
+// it's left alone, and alongside it they're eased out to the lane side of its wall, the walkway side.
+const TOWER_CLEAR = M(0.45), TOWER_EASE = M(1.6);
+function dodgeTower(win, X, Y) {
+  const r = regionAt(win, X, Y);
+  if (!r || r.kind !== 's' || !r.place.bridge) return [X, Y];
+  const ns = r.place.axis === 'ns', s = r.side;
+  const u = (ns ? Y - r.cy : X - r.cx) - BRIDGE_U, v = ns ? X - r.cx : Y - r.cy;
+  const tv = kitTowerV(r.place, s);
+  const vMax = tv - s * (M(KIT_M.TOWER_W / 2) + TOWER_CLEAR);   // the line just clear of the tower's lane face
+  if (s * v <= s * vMax || s * v >= s * tv + M(KIT_M.TOWER_W / 2)) return [X, Y];   // clear of it, or behind it
+  const du = Math.abs(u) - (M(KIT_M.TOWER_L / 2) + TOWER_CLEAR);
+  if (du >= TOWER_EASE) return [X, Y];
+  const k = du <= 0 ? 1 : 1 - du / TOWER_EASE, e = k * k * (3 - 2 * k);
+  const v2 = v + (vMax - v) * e;
+  return ns ? [r.cx + v2, Y] : [X, r.cy + v2];
 }
 
 // ── THE LIFTS, RIDDEN ────────────────────────────────────────────────────────

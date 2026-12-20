@@ -3,6 +3,14 @@
 > **Status: V1 and V2 built (2026-11-03), V5 built (2026-11-07); V3, V4 and V6 are design.** See
 > [V1, as built](#v1-as-built), [V2, as built](#v2-as-built) and [V5, as built](#v5-as-built). The
 > preview concepts are a live page in Dave's artifacts, "Vehicle Comic Ink".
+>
+> **Since 2026-12-12 Comic only inks a vehicle.** David wanted the cars and bikes to keep their own
+> shading and take the strokes alone, so `HOUSE.vehicleShade` in gl/house-style.js is false: a
+> vehicle's faces (`veh` on the record, carried on the texture code as `VEH_TEX` in gl/solids.js)
+> skip V1's two tones, the cel bands and the hard glint, and the flake still sparkles; a cockpit gets
+> none of V5's bands, hatching or wear (`cabinComicOf` is null). V2's outline and V5's cockpit lines
+> are unchanged. Alleys, the street kit and marks in the same layer keep the look. Setting
+> `vehicleShade` back to true restores V1 and V5 as written below.
 
 ## Why
 

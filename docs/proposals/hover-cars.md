@@ -227,3 +227,48 @@ car's own metres, so it rides with the body.
 
 Most of the showroom sets now name a show coat (Rosso is candy, Bianco is pearl, Nero is flake, Plum is
 chameleon, and so on).
+
+### The street in the paint (as built, 2026-12-12)
+
+Until this build a coat reflected a sky made up in the shader, so at night on a neon street a candy car
+showed nothing of the street. Now every vehicle's coat and chrome read the sky cube, and your own
+vehicle's coat, glass and chrome read the street as well.
+
+- **The sky cube, every vehicle.** `skyAt` in `gl/solids.js` samples the city's prefiltered sky cube
+  (`gl/envcube.js`, the one the mass shader reads) at a level picked by roughness: a mirror metal or a
+  gloss coat near the top of the chain, satin lower down, a flat plate far down. With `glEnvCube` 0 it
+  falls back to the old gradient. Anybody else's vehicle stops here.
+- **The street probe, your own vehicle only** (`RENDER_TUNE.glCarProbe`, `gl/car-probe.js`). It's a
+  64-texel cube round your vehicle, a metre up, holding the near city's masses, signs, lamps and
+  sprites. One face is drawn each frame, round robin over five faces (never the one looking down: the
+  road isn't in the mass draw), so it's whole every five frames. It draws through the main pass's own
+  buffers after they're uploaded, so nothing is sent twice. The coat reads it the next frame. A face is
+  a fixed view-projection on the camera (`cam.fixedVP`, read by `viewProjMatrix`) and decals flip
+  winding as the mirror's do, because a cube face is mirror-handed to GLASS's camera.
+- **How the coat takes it.** The street covers the sky it stands in front of (its alpha), so a front
+  darkens the paint behind it. Then the clear coat adds it on top: Schlick from a floor of 8%, so it's
+  sharp at a grazing angle and the base and flake show face on. The probe holds display values, and a
+  tube stored at 1.0 is lost at a few percent, so the bright texels are expanded back (an inverse tone
+  curve, up to x7 at full) and the dark fronts aren't. Metal mixes the street in with its sky; glass
+  takes it in its Fresnel. Flake, metallic and (faintly) candy spark the colour of a bright texel a
+  flake is tipped toward; dull fronts don't spark. Pearl and chameleon take their light from what the
+  coat sees, street included.
+- **Not in a cabin**, and not under Comic's glints (they go to zero as before). With Comic on the coat
+  still reads; the street is a tone in it, not a glint.
+- **Switches.** `glCarProbe` 1 on, 0 off; off on `PHONE_TIER`. `glCarProbeRes` texels a face (64);
+  `glCarProbeMass` 0 leaves the buildings out and draws only what's lit; `glCarProbeGain` (4) is how
+  bright the street reads in the coat. 1.6 was too faint to see at night on Marrow Street, and 8 blew
+  the bonnet out white.
+- **What it costs.** Measured 2026-12-12 in the Modelshop (RTX 2070 SUPER, 960×540, Full, a Wraith
+  parked on Marrow Street at 917,909 at 23:00, the chase camera, 30 frames a run). GPU, from the pass
+  timer: the probe 0.91 and 0.98 ms a frame with the buildings in, 0.17 ms with `glCarProbeMass` 0; the
+  solids pass that reads both cubes 0.9 to 1.1 ms with the probe on or off. CPU, from `__passCpu`: 0.17 ms
+  a frame. The probe draws the map window's whole mass into a 64-texel face, which is why it's about a
+  third of the main mass pass; a cull to a radius round the car is the first saving if it's ever needed.
+  `__benchRoute('marrow-cab')`, Lite, probe on against off: CPU p50 33.1 against 32.8 ms, GPU 7.2
+  against 6.7, the same within noise: the cab seat draws no outside of your vehicle, so the probe never
+  runs there (`probeFace` -1). Watch the wall clock in a harness: a cube readback (`probePeak(true)`)
+  waits for the GPU and makes a probe run look 10 ms dearer than it is.
+- **Limits.** No road in it (the down face is never drawn), so a door that looks down at the street
+  shows the sky cube there, not the lane lines. Display-range light, so a lamp is expanded, not
+  measured. One face a frame, so at speed the far side of the cube is up to four frames old.

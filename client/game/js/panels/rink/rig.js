@@ -136,6 +136,41 @@ export function bladeWorld(s, T, carrying) {
 
 // (m is -1 for a mirrored man: v flips going into his space and coming back out of it)
 const toLocalFn = (s, m = 1) => { const ch = Math.cos(s.h), sn = Math.sin(s.h); return (X, Y, Z) => { const dx = X - s.x, dy = Y - s.y; return [dx * ch + dy * sn, (-dx * sn + dy * ch) * m, Z]; }; };
+// ── BLOWS THAT LAND ON HIM ──────────────────────────────────────────────────
+// The street's strike IK (fight-strike.js, gl/figure-reach.js) in the rink's terms. A fist goes to where the other
+// man's head IS, as his rig last drew it (`_hd`, world feet, kept by every full rig), not to a point over his skates;
+// an uppercut to under his chin, a miss past the side of it. And a blow that lands (`s.hit`: { at, d, k }, set by the
+// director or the sim when it lands) knocks his head along the fist's line, `d` world, and it springs back with one
+// overshoot (hitKick). The slower rocked-back posture is still `react`.
+const FRESH_S = 0.3;
+// the other man's head (or chest, `part` 1), in this man's body space, or null when his rig hasn't been drawn lately
+export function partOf(o, T, part = 3) {
+  const w = o && (part === 1 ? o._ch : o._hd);
+  return w && o._jT != null && Math.abs(T - o._jT) < FRESH_S ? w : null;
+}
+// how far a blow has him knocked along it, `tau` seconds after it lands: up in 50 ms, back through rest once, gone by 0.6 s
+export function hitKick(tau) {
+  if (!(tau >= 0) || tau > 0.6) return 0;
+  if (tau < 0.05) return Math.sin((tau / 0.05) * Math.PI / 2);
+  const u = tau - 0.05;
+  return Math.exp(-u * 7) * Math.cos(u * 11);
+}
+// the blow on him in his own body space: { d (unit, local), k (its weight times the kick) }, or null
+function hitOn(s, T, toLocal) {
+  const H = s.hit;
+  if (!H) return null;
+  const kick = hitKick(T - H.at);
+  if (!kick) return null;
+  const d = toLocal(s.x + H.d[0], s.y + H.d[1], H.d[2] || 0);
+  return { d, k: kick * (H.k || 1) };
+}
+// where a fist is aimed: the other man's head (an uppercut under his chin), a miss past the side of it
+function fistAt(s, T, toLocal, act, fallZ) {
+  const f = s.foe, w = partOf(f, T);
+  let t = w ? toLocal(w[0], w[1], w[2] - (act === 'uppercut' ? 0.4 : 0)) : toLocal(f.x, f.y, fallZ);
+  if (s.punchMiss) t = V.add(t, [0.35, (act === 'punchL' || act === 'jab' ? 1 : -1) * 0.75, 0.15]);
+  return t;
+}
 const toWorld = (s, loc, m = 1) => { const ch = Math.cos(s.h), sn = Math.sin(s.h); return loc.map((p) => (p ? [s.x + p[0] * ch - p[1] * m * sn, s.y + p[0] * sn + p[1] * m * ch, p[2]] : null)); };
 const dirWorld = (s, d, m = 1) => { const ch = Math.cos(s.h), sn = Math.sin(s.h); return [d[0] * ch - d[1] * m * sn, d[0] * sn + d[1] * m * ch, d[2]]; };
 // roll about the body's forward axis, pivoting at the ice: leaning into a turn
@@ -181,14 +216,17 @@ function clearChest(p, T, pad) {
 // pose's hand as it can be, within the arm's reach, outside the sweater, on the top hand's side,
 // and in front of his hips. A coarse ring, then refined, so the grip moves smoothly with the pose.
 // `T` is his torso (torsoOf); every cost is in feet squared.
-const GRIP_RING = 32;
+const GRIP_RING = 32, GRIP_DZ = [-0.9, -0.6, -0.3, 0, 0.3], RING_C = new Float64Array(GRIP_RING), RING_S = new Float64Array(GRIP_RING);
 // (a blade lifted as high as a lift or a saucer takes it is fitted the same way; above that, a
 // wind-up's or a slash's, the hand goes straight along the shaft to the grip the action asks for)
 const GRIP_HIGH = 1.6;
-function gripCost(p, R0, shR, T, blade) {
-  const d = V.sub(p, T.pel), side = V.dot(d, T.S), fwd = V.dot(d, T.F);
-  let c = V.dot(V.sub(p, R0), V.sub(p, R0));
-  const r = V.len(V.sub(p, shR));
+// (in plain numbers, not vectors: it's asked about 180 times a man a step)
+function gripCost(px, py, pz, R0, shR, T, blade) {
+  const O = T.pel, S = T.S, F = T.F, dx = px - O[0], dy = py - O[1], dz = pz - O[2];
+  const side = dx * S[0] + dy * S[1] + dz * S[2], fwd = dx * F[0] + dy * F[1] + dz * F[2];
+  const ex = px - R0[0], ey = py - R0[1], ez = pz - R0[2];
+  let c = ex * ex + ey * ey + ez * ez;
+  const r = hyp3(px - shR[0], py - shR[1], pz - shR[2]);
   // ⚠ Out of reach is out. A grip past it has fitStick bring the blade in to the hand, and the sim
   // carries the puck in the drawn blade's pocket (sim.js pocketOf), so a stretch here moves the puck.
   if (r > ARM) c += 1e3 + 40 * (r - ARM) * (r - ARM);
@@ -202,23 +240,29 @@ function gripCost(p, R0, shR, T, blade) {
   // the top hand on its own side (his right: S points to his left)
   if (side > -0.15) c += 3 * (side + 0.15) * (side + 0.15);
   // and the shaft lying the way a stick lies, not stood up beside him like a flagpole
-  const rise = p[2] - blade[2] - 0.84 * STICK;
+  const rise = pz - blade[2] - 0.84 * STICK;
   if (rise > 0) c += 5 * rise * rise;
   return c;
 }
 function gripOnIce(R0, blade0, shR, T) {
-  const at = (a, z) => { const dz = z - blade0[2], h = Math.sqrt(Math.max(0.04, STICK * STICK - dz * dz)); return [blade0[0] + h * Math.cos(a), blade0[1] + h * Math.sin(a), z]; };
+  const span = (z) => { const dz = z - blade0[2]; return Math.sqrt(Math.max(0.04, STICK * STICK - dz * dz)); };
+  const at = (a, z) => { const h = span(z); return [blade0[0] + h * Math.cos(a), blade0[1] + h * Math.sin(a), z]; };
+  const costAt = (a, z) => { const h = span(z); return gripCost(blade0[0] + h * Math.cos(a), blade0[1] + h * Math.sin(a), z, R0, shR, T, blade0); };
   const a0 = Math.atan2(R0[1] - blade0[1], R0[0] - blade0[0]);
   let best = Infinity, ba = a0, bz = R0[2];
-  for (const dz of [-0.9, -0.6, -0.3, 0, 0.3]) for (let i = 0; i < GRIP_RING; i++) {
-    const a = a0 + (i / GRIP_RING) * TAU, z = R0[2] + dz, c = gripCost(at(a, z), R0, shR, T, blade0);
-    if (c < best) { best = c; ba = a; bz = z; }
+  for (let i = 0; i < GRIP_RING; i++) { const a = a0 + (i / GRIP_RING) * TAU; RING_C[i] = Math.cos(a); RING_S[i] = Math.sin(a); }
+  for (const dz of GRIP_DZ) {
+    const z = R0[2] + dz, h = span(z);
+    for (let i = 0; i < GRIP_RING; i++) {
+      const c = gripCost(blade0[0] + h * RING_C[i], blade0[1] + h * RING_S[i], z, R0, shR, T, blade0);
+      if (c < best) { best = c; ba = a0 + (i / GRIP_RING) * TAU; bz = z; }
+    }
   }
   // refined by halving steps round the best, in angle and height together
   let sa = TAU / GRIP_RING, sz = 0.15;
   for (let it = 0; it < 6; it++) {
     for (const [da, dz] of [[sa, 0], [-sa, 0], [0, sz], [0, -sz]]) {
-      const z = clamp(bz + dz, R0[2] - 1.0, R0[2] + 0.4), c = gripCost(at(ba + da, z), R0, shR, T, blade0);
+      const z = clamp(bz + dz, R0[2] - 1.0, R0[2] + 0.4), c = costAt(ba + da, z);
       if (c < best) { best = c; ba += da; bz = z; }
     }
     sa *= 0.5; sz *= 0.5;
@@ -479,7 +523,7 @@ function standRig(s, T, feet) {
   const rest = s.idle && !act && !official && s.stick && !carrying && !s.guard ? smooth(T - s.idle.t, 1.6, 2.6) * (1 - smooth(sp, 5, 8)) : 0;
   if (rest) { crouch += 0.32 * rest; lean += 0.6 * rest; pitch = lerp(pitch, 0.2, rest); bob *= 1 - rest; }
   if (s.guard) { crouch = Math.max(s.crouch, 0.18); lean = 0.12 + 0.2 * crouch; tilt = 0; pitch = 0; shiftV = 0; bob = 0; twist = 0; }
-  let pk = 0;
+  let pk = 0, lunge = 0;
   if (act === 'punchR' || act === 'punchL' || act === 'jab' || act === 'uppercut' || act === 'hook') {
     // (a right and a hook are cocked first, the shoulder turned away, then thrown through;
     // a jab just goes)
@@ -491,8 +535,13 @@ function standRig(s, T, feet) {
     const side = act === 'punchL' || act === 'jab' ? -1 : 1;
     const turn = act === 'hook' ? 0.9 : act === 'punchR' ? 0.7 : 0.55;
     twist += side * (turn * Math.max(0, pk)) - (act === 'hook' ? 0.5 : 0.3) * Math.max(0, -pk);
-    // he puts his weight into it
+    // he puts his weight into it, and more when the head he's after is past his arm: he leans in until it isn't
     lean += 0.22 * Math.max(0, pk) - 0.08 * Math.max(0, -pk);
+    // and what the lean can't make up, his hips come forward for (`lunge`, feet; his skates stay where they are)
+    if (s.foe && pk > 0) {
+      const t = fistAt(s, T, toLocal, act, 5.35), need = hyp(t[0], t[1]) - 2.0 * Math.sin(lean) - 2.1;
+      if (need > 0) { const dl = Math.min(0.35, need * 0.5); lean += dl * pk; lunge = Math.min(1.1, Math.max(0, need - 2.0 * (Math.sin(lean) - Math.sin(lean - dl * pk)) - 0.1)) * pk; }
+    }
     if (act === 'uppercut') crouch += 0.3 * Math.max(0, -pk) - 0.1 * Math.max(0, pk);
   }
   // a yank on the sweater: he sits back and drags the other man's head down
@@ -503,6 +552,11 @@ function standRig(s, T, feet) {
   lean -= 0.65 * s.react;
   // a punch turns his head away from the side it came from
   twist -= (s.reactSide || 0) * 0.45 * s.react;
+  // the blow itself, along its line (hitOn): his head goes with it (below), and in a fight his shoulders too.
+  // ⚠ Out of a fight only the head: the shoulders carry the hands, the hands the stick, and the drawn blade carries
+  // the puck, so a shove that turned them changed the play (rink-smoke 289).
+  const HB = feet ? null : hitOn(s, T, toLocal);
+  if (HB && (s.guard || !s.stick)) { lean -= HB.d[0] * 0.2 * HB.k; twist += HB.d[1] * 0.35 * HB.k; }
   shiftV = lerp(shiftV, wShift, envL);
   if (s.look) {
     const l = toLocal(s.look[0], s.look[1], s.look[2] ?? 1);
@@ -513,13 +567,14 @@ function standRig(s, T, feet) {
 
   // ── upper body, upright ──────────────────────────────────────────────────
   const zp = 3.45 - 0.64 * crouch - bob;
-  const pelvis = [0, shiftV, zp];
+  const pelvis = [lunge, shiftV, zp];
   const lsd = [Math.sin(lean), 0, Math.cos(lean)];
   const chest = V.add(pelvis, V.mul(lsd, 1.1)), neck = V.add(pelvis, V.mul(lsd, 2.0));
   // the head rides level: it takes back most of the hip drop and the sideways rock
   const hl = lean * 0.45 - (act === 'slumped' ? 0.6 : 0) + Math.max(-0.3, pitch * 0.35);
   // neck craned, head up and ahead of the shoulders, which is how a skater looks up the ice
-  const head = V.add(neck, [Math.sin(hl) * 0.55 + 0.14 * Math.min(1, lean) - s.react * 0.32, Math.sin(yaw) * 0.06 - shiftV * 0.4, Math.cos(hl) * 0.55 + s.react * 0.05 + bob * 0.6]);
+  let head = V.add(neck, [Math.sin(hl) * 0.55 + 0.14 * Math.min(1, lean) - s.react * 0.32, Math.sin(yaw) * 0.06 - shiftV * 0.4, Math.cos(hl) * 0.55 + s.react * 0.05 + bob * 0.6]);
+  if (HB) head = V.add(head, V.mul(HB.d, 0.5 * HB.k));
   const shL = V.add(neck, rotZ([-0.05, 0.84, -0.24], twist)), shR = V.add(neck, rotZ([-0.05, -0.84, -0.24], twist));
   const hipL = V.add(pelvis, rotZ([0, 0.44, -0.05], -twist * 0.5)), hipR = V.add(pelvis, rotZ([0, -0.44, -0.05], -twist * 0.5));
 
@@ -641,8 +696,9 @@ function standRig(s, T, feet) {
       L[0] -= 0.28 * Math.max(0, work); L[2] -= 0.18 * Math.max(0, -work);
     }
     if (pk && s.foe) {
-      const tgt = toLocal(s.foe.x, s.foe.y, act === 'uppercut' ? 5.0 : 5.35);
-      const left = act === 'punchL' || act === 'jab', k = act === 'jab' ? pk * 0.8 : pk;
+      const tgt = fistAt(s, T, toLocal, act, act === 'uppercut' ? 5.0 : 5.35);
+      // (a jab that misses stops short; one that lands gets there)
+      const left = act === 'punchL' || act === 'jab', k = act === 'jab' && s.punchMiss ? pk * 0.8 : pk;
       if (left) L = pk >= 0 ? V.lerp(L, tgt, k) : L;
       else if (act === 'hook') {
         // round the outside: out wide at shoulder height, then in at the side of his head
@@ -673,9 +729,10 @@ function standRig(s, T, feet) {
     if (act === 'washout') { const k = bump(Math.min(1, at * 1.3)); L = V.lerp(L, [0.6, 2.0, zp + 1.2], k); R = V.lerp(R, [0.6, -2.0, zp + 1.2], k); }
   }
   // a shove with the stick is a cross-check: both hands on it, the shaft across his chest
-  if ((act === 'shove' || act === 'crosscheck') && s.target && s.stick) { const t = s.target; L = toLocal(t.x, t.y, 4.4); L[1] += 0.4; R = toLocal(t.x, t.y, 4.3); R[1] -= 0.4; held = 'across'; stickFit = null; }
+  // (on his chest as his rig last drew it, where there is one)
+  if ((act === 'shove' || act === 'crosscheck') && s.target && s.stick) { const t = s.target, c = partOf(t, T, 1), C = c ? toLocal(c[0], c[1], c[2] + 0.2) : toLocal(t.x, t.y, 4.4); L = V.add(C, [0, 0.4, 0]); R = V.add(C, [0, -0.4, -0.1]); held = 'across'; stickFit = null; }
   if (s.grab || act === 'pull' || act === 'yank' || act === 'hug' || act === 'shove' || act === 'crosscheck' || act === 'break' || (s.tussle && !carrying)) { L = reach(shL, L, 0.86); R = reach(shR, R, act === 'pull' || act === 'hug' ? 0.86 : 0.95); }
-  else if (s.guard) { L = reach(shL, L, 0.8); R = reach(shR, R, pk > 0.6 ? 0.98 : 0.8); }
+  else if (s.guard) { const lp = pk > 0.6 && (act === 'punchL' || act === 'jab'), rp = pk > 0.6 && !lp; L = reach(shL, L, lp ? 0.98 : 0.8); R = reach(shR, R, rp ? 0.98 : 0.8); }
   // (a quarter of a second to get anywhere, unless it's an action, quicker; a shot, a deke or a
   // punch is its own path and only smoothed at the joins)
   const handRate = shot || deke || pk ? 45 : act ? 22 : 11;
@@ -795,6 +852,8 @@ function standRig(s, T, feet) {
   let out = toWorld(s, [rPel, rChest, rNeck, rHead, rShL, rElL, rHL, rShR, rElR, rHR, rHipL, legs[0][0], legs[0][1], rHipR, legs[1][0], legs[1][1], legs[0][2], legs[1][2], butt, heel, toe], m);
   if (m < 0) out = SWAP.map((i) => out[i]);                 // back out of the mirror: his left is his left
   out.meta = { look: dirWorld(s, roll(lookDir(yaw + twist * 0.8, pitch), tilt), m), bend: bend ? toWorld(s, [bend], m)[0] : null, oneHanded };
+  // where his head and chest are, for a fist or a shove coming at him (partOf)
+  s._hd = out[3]; s._ch = out[1]; s._jT = T;
   return out;
 }
 
@@ -888,7 +947,8 @@ export function goalieRig(g, T) {
   if (g.bfT !== T) { g.bfE = bf; g.bfT = T; }
   let zp = lerp(2.3, 1.3, bf);
   let lean = 0.42 + 0.1 * bf, tilt = 0, twist = 0;
-  if (fighting) { lean = 0.18 + 0.3 * hay - 0.25 * tauntK - 0.4 * (g.react || 0); twist = 0.75 * hay; }
+  const GB = fighting ? hitOn(g, T, toLocal) : null;
+  if (fighting) { lean = 0.18 + 0.3 * hay - 0.25 * tauntK - 0.4 * (g.react || 0) - (GB ? GB.d[0] * 0.2 * GB.k : 0); twist = 0.75 * hay + (GB ? GB.d[1] * 0.35 * GB.k : 0); }
   let yaw = 0, pitch = -0.2;
   if (g.track) { const l = toLocal(g.track[0], g.track[1], g.track[2] ?? 0.2); yaw = clamp(Math.atan2(l[1], l[0]), -1.1, 1.1); pitch = clamp(Math.atan2(l[2] - 4.6, hyp(l[0], l[1])), -0.9, 0.4); }
   if (act === 'cover') { lean += 0.75 * Math.min(1, at * 2); pitch = -1.0; }
@@ -903,7 +963,8 @@ export function goalieRig(g, T) {
   if (tpush) { twist = 0; zp += 0.15; }
   const pelvis = [0, 0, zp], sd = [Math.sin(lean), 0, Math.cos(lean)];
   const chest = V.add(pelvis, V.mul(sd, 1.0)), neck = V.add(pelvis, V.mul(sd, 1.8));
-  const head = V.add(neck, [0.18 - (act === 'slump' ? 0.25 : 0) + Math.min(0, pitch) * 0.12, Math.sin(yaw) * 0.08, 0.55 - (act === 'slump' ? 0.12 : 0)]);
+  let head = V.add(neck, [0.18 - (act === 'slump' ? 0.25 : 0) + Math.min(0, pitch) * 0.12, Math.sin(yaw) * 0.08, 0.55 - (act === 'slump' ? 0.12 : 0)]);
+  if (GB) head = V.add(head, V.mul(GB.d, 0.5 * GB.k));
   const shL = V.add(neck, rotZ([0, 1.08, -0.25], twist)), shR = V.add(neck, rotZ([0, -1.08, -0.25], twist));
   const hipL = [0, 0.55, zp - 0.05], hipR = [0, -0.55, zp - 0.05];
 
@@ -938,7 +999,7 @@ export function goalieRig(g, T) {
     if (g.grab) { L = toLocal(g.grab.x, g.grab.y, 4.9); L[1] += 0.4; L[0] -= 0.3 * Math.max(0, Math.sin(T * 6.1 + g.seed)); }
     const punch = act === 'punchR' || act === 'punchL' || act === 'jab' || act === 'uppercut' || act === 'hook';
     if (punch) {
-      const tgt = toLocal(g.foe.x, g.foe.y, act === 'uppercut' ? 5.0 : 5.4);
+      const tgt = fistAt(g, T, toLocal, act, act === 'uppercut' ? 5.0 : 5.4);
       if (act === 'jab') { const k = at < 0.4 ? easeOut(at / 0.4) : 1 - easeIO((at - 0.4) / 0.6); L = V.lerp(L, tgt, k); }
       else {
         // a haymaker: drawn back behind his head, held a beat, then thrown through him
@@ -1041,6 +1102,7 @@ export function goalieRig(g, T) {
     look: dirWorld(g, roll(lookDir(yaw, pitch), tilt)),
     bottle: act === 'drink' && at > 0.15 && at < 0.85 ? toWorld(g, [V.add(L, [0.25, 0, 0.1])])[0] : null,
   };
+  g._hd = out[3]; g._ch = out[1]; g._jT = T;
   return out;
 }
 

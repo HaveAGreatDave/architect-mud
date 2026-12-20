@@ -99,6 +99,19 @@ function createView(el, kind) {
   });
   // a paged list turns with a swipe across it or the mouse wheel over it, as well as its arrows
   let swipe = null;
+  // ⚠ PRESSED BY THE CROSSHAIR (room-envctl.js), with the mouse locked to the view: there's no cursor, so a press at a
+  // point on the screen is sent to what's under it, and the dimmer, which has nothing to drag it, goes to that point
+  v.pressAt = (t, x, y) => {
+    let at = 0;
+    const see = (e) => { at = e.offsetX; };
+    t.addEventListener('click', see, { once: true, capture: true });
+    t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    t.removeEventListener('click', see, true);
+    if (!t.classList.contains('envctl-dimmer')) return;
+    const k = Math.max(0, Math.min(1, (at - 13) / Math.max(1, t.clientWidth - 26)));   // (the thumb is 26 px wide)
+    t.value = String(Math.round((k * 100) / 5) * 5);
+    for (const n of ['input', 'change']) t.dispatchEvent(new Event(n, { bubbles: true }));
+  };
   el.addEventListener('pointerdown', (e) => { const p = e.target.closest('[data-pages]'); swipe = p && !e.target.closest('.envctl-dimmer,.envctl-wheel') ? { key: p.dataset.pages, x: e.clientX, y: e.clientY } : null; });
   el.addEventListener('pointerup', (e) => {
     if (!swipe) return;
@@ -411,7 +424,7 @@ export function feedPixels(px, w, h) {
   g.font = '11px ui-monospace, Consolas, monospace'; g.fillStyle = 'rgba(220,255,230,0.85)';
   g.fillText(`CAM 1  ${new Date().toLocaleTimeString([], { hour12: false })}`, 8, 15);
   feedAt = performance.now();
-  for (const v of [win, wall]) if (showing(v)) putFeed(v.el);
+  for (const v of [win, wall]) if (showing(v)) { putFeed(v.el); v.onPicture?.(); }
 }
 function putFeed(root) {
   if (!feedPic) return;

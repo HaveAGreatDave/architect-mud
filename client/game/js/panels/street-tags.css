@@ -42,3 +42,7 @@
    until you wake in the Clone Facility. Speech balloons and a foe's health bar stay. */
 html[data-intro] .st-tag:not(.st-foe):not(.st-self),
 html[data-intro] .st-tag.st-foe .st-n { display: none; }
+/* in a fight: the locked enemy's name and health are on the panel, and the others keep a bare health bar */
+.st-tag.st-foe.locked, .st-tag.st-foe.bare { background: none; border-color: transparent; box-shadow: none; }
+.st-foe.locked .st-n, .st-foe.bare .st-n, .st-foe.locked .st-hp { display: none; }
+.st-foe.bare .st-hp { width: 46px; height: 5px; background: #111; border: 1px solid #111; }

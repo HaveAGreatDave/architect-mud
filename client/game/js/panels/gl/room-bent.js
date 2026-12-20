@@ -1,7 +1,7 @@
 // Glass that bends what's behind it: a balcony's premium rail panes (gl/room-mesh.js drawBalcony records them on the
 // mesh as `bent`). The same trick as the clone vats' glass (gl/room-vat.js, GEAR_FS mode 2): the room as drawn so far
 // is copied just before, over the panes' box on the screen, and each pane reads that copy shifted, a little more at
-// a glancing angle, with a slow waviness in it as rolled glass has, red and blue pulled apart a hair at the edges, a
+// a glancing angle, with a slow waviness in it as rolled glass has (no colour split: that read as a rainbow), a
 // blue tint and a bright rim. Opaque: it writes the room behind it itself, so the panes are left out of the blended glass.
 //
 // Each pane is { p: [4 world points, bottom-left, bottom-right, top-right, top-left], n: world normal, tint: [r, g, b] }.
@@ -29,13 +29,13 @@ void main() {
   float gz = 1.0 - abs(dot(n, v)), fr = 0.04 + 0.96 * pow(gz, 4.0);
   // the shift: the pane's thickness pushed back along its normal, onto the screen, more at a glancing look
   vec4 a0 = uVP * vec4(vW, 1.0), a1 = uVP * vec4(vW - n * 0.08, 1.0);
-  vec2 off = (a1.xy / a1.w - a0.xy / a0.w) * 0.5 * (0.6 + 2.0 * gz);
+  vec2 off = (a1.xy / a1.w - a0.xy / a0.w) * 0.5 * (0.35 + 1.1 * gz);
   // rolled glass: long slow waves along the pane and a finer ripple up it
-  vec2 wav = vec2(sin(vUV.x * 4.1 + sin(vUV.y * 2.1) * 1.6) * 0.009 + sin(vUV.x * 19.0 + vUV.y * 7.0) * 0.0025,
-                  sin(vUV.y * 8.0 + vUV.x * 3.1) * 0.006);
+  vec2 wav = vec2(sin(vUV.x * 4.1 + sin(vUV.y * 2.1) * 1.6) * 0.005 + sin(vUV.x * 19.0 + vUV.y * 7.0) * 0.0012,
+                  sin(vUV.y * 8.0 + vUV.x * 3.1) * 0.0032);
   vec2 uv = gl_FragCoord.xy / uRes + off + wav;
-  vec2 ca = (off + wav) * 0.9 + vec2(0.0015);
-  vec3 bg = vec3(texture(uScene, uv + ca).r, texture(uScene, uv).g, texture(uScene, uv - ca).b);
+  // one sample for all three channels: no colour split, so no rainbow fringes
+  vec3 bg = texture(uScene, uv).rgb;
   // a polished edge: brighter in a band at each end and along the top and bottom of the pane
   float edge = max(smoothstep(0.04, 0.0, vUV.y), smoothstep(0.96, 1.0, vUV.y));
   // a long soft highlight that slides as you move, as off a pane in the sun

@@ -11,6 +11,9 @@
 import { openScene, PLACES } from './scene.mjs';
 import { internMap } from '../../client/game/js/panels/map-intern.js';
 const { createGLView } = await import(new URL('../../client/game/js/panels/gl/context.js', import.meta.url).href);
+const { SPRITE_TUNE } = await import(new URL('../../client/game/js/panels/gl/sprites.js', import.meta.url).href);
+const { STROKE_TUNE } = await import(new URL('../../client/game/js/panels/gl/strokes.js', import.meta.url).href);
+const { DECAL_TUNE } = await import(new URL('../../client/game/js/panels/gl/decals.js', import.meta.url).href);
 
 function fakeView() {
   let vao = null, ab = null;
@@ -105,6 +108,9 @@ if (flyArg >= 0) {
   // a float32 rounding the 1e-5 comparison here can't take. scripts/perf/retain-world-check.mjs proves
   // the shift; the records are the same either way, only whether a recentre hands back a new array differs.
   scene.ws.RENDER_TUNE.retainWorld = 0;
+  // And this frame's lights and strokes drawn instanced and its decals indexed (SPRITE_TUNE.inst, STROKE_TUNE.inst, DECAL_TUNE.idx), which this fake doesn't expand: a live
+  // light would draw nothing here and a kept one six vertices. scripts/perf/sprite-inst.mjs holds the two paths equal.
+  SPRITE_TUNE.inst = 0; STROKE_TUNE.inst = 0; DECAL_TUNE.idx = 0;
   // TUNEALL=k=v,... on both flights: a switch whose kept draw has to match its own live draw (marksGPU).
   if (process.env.TUNEALL) for (const kv of process.env.TUNEALL.split(',')) { const [k, v] = kv.split('='); scene.ws.RENDER_TUNE[k] = Number(v); }
   // STEP=33 flies at an apparent 30 fps, where the scene governor steps the tune down.

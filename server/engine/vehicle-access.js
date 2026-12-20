@@ -49,7 +49,8 @@ export function noteTaken(player, { kind, id, ownerId, zoneId, name }) {
 const byZone = new Map();
 const where = new Map();   // 'kind:id' → zoneId
 
-/** `v` is { kind, id, name, ownerId, locked, cmd }; `cmd` is the verb that climbs in. */
+/** `v` is { kind, id, name, ownerId, locked, cmd, at? }; `cmd` is the verb that climbs in, `at` where on the map it
+ *  stands, for the views that draw it (parkedNear). */
 export function noteParked(zoneId, v) {
   const key = v.kind + ':' + v.id;
   noteGone(v.kind, v.id);
@@ -73,6 +74,15 @@ export function noteLock(kind, id, locked) {
 }
 /** Everything parked on this tile, from RAM. */
 export function parkedIn(zoneId) { return [...(byZone.get(zoneId)?.values() || [])]; }
+/** Everything parked within `range` tiles (Chebyshev) of (x, y) that said where it stands (`at`: { x, y, ... }), for
+ *  a view that draws them: the street on foot (plugins/freelook). Walks the index, which holds only what's parked. */
+export function parkedNear(x, y, range) {
+  const out = [];
+  for (const m of byZone.values()) for (const v of m.values()) {
+    if (v.at && Math.max(Math.abs(v.at.x - x), Math.abs(v.at.y - y)) <= range) out.push(v);
+  }
+  return out;
+}
 export function _resetParked() { byZone.clear(); where.clear(); }
 
 /** The room description's line. Sync, from the index only. */

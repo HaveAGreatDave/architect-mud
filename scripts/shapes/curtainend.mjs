@@ -155,19 +155,26 @@ for (const [cur, [ax, ay]] of Object.entries(ENDS)) {
   const glCanvas = globalThis.document.createElement('canvas');
   glCanvas.width = CW; glCanvas.height = CH;
   const glWas = ws.RENDER_TUNE.gl, floorWas = ws.RENDER_TUNE.glFloor;
-  let seen = 0;
+  let seen = 0, ends = 0;
   ws.RENDER_TUNE.gl = 1; ws.RENDER_TUNE.glFloor = 1;
   // ⚠ THE HOOK HAS TO HAND BACK A CANVAS. Anything else is the no-WebGL2 path, which puts the flag
   // to 0 and finishes in 2-D — and the tally then answers for the other renderer.
-  ws.installGLWorld((cells, cam, o) => { seen = (o.curtain || []).length; return { faces: 1, canvas: glCanvas }; });
+  // The wall's own segments; a free end's field (its `bands`) and lit mouth (a flat quad, `q`) go to the same layer.
+  ws.installGLWorld((cells, cam, o) => {
+    const c = o.curtain || [];
+    seen = c.filter((s) => !s.q && s.bands == null).length; ends = c.length - seen;
+    return { faces: 1, canvas: glCanvas };
+  });
   const segs = (farBiome) => { const v = view(scene(farBiome)); ws.paintWindshield('__ce', v); seen = 0; ws.paintWindshield('__ce', v); return seen; };
-  const onLand = segs('parkland');
+  const onLand = segs('parkland'), endsOnLand = ends;
   const onWater = segs('water');
   ws.installGLWorld(null);
   ws.RENDER_TUNE.gl = glWas; ws.RENDER_TUNE.glFloor = floorWas;
 
   check('a run on dry land reaches the Curtain layer', onLand === 5,
     `${onLand} of 5 segments — the scene holds no wall, so the water case below would prove nothing`);
+  check('the free ends\' field and lit mouth reach the Curtain layer too, not the canvas', endsOnLand > 0,
+    `${endsOnLand} pieces of the ends in the layer: curtainPanel and litQuad painted in 2-D, under the world's paste`);
   check('and a run that ends on WATER reaches it too', onWater === onLand,
     `${onWater} against ${onLand} on land — the sweep is skipping the sea tile with the open water, `
     + 'so the wall stops short of the shore and the tile behind it loses its emitter');

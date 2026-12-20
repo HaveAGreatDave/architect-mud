@@ -30,4 +30,6 @@ export function lockActs(k) {
 // Whether walking into the doorway gets you through: a door standing open does, and a shut one that'll let you (`pass`:
 // the step opens it, as in the room text); any other shut door doesn't, and a bathroom's never opens for a step. The
 // Stage's `enter` (panels/room-lock.js) says the same, with its leaves.
-export const lockLetsThrough = (k) => !k || !!k.glass || !!k.open || (!!k.pass && !k.annex);
+// ⚠ FROM INSIDE A BATHROOM, WALKING OUT OPENS IT (`inside`): only from outside does a shut one hold you, for privacy.
+// Held from inside too, you were shut in the Hostel Takeover's bathroom with no way out but the card (2026-12-10).
+export const lockLetsThrough = (k) => !k || !!k.glass || !!k.open || (!!k.pass && (!k.annex || !!k.inside));

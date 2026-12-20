@@ -526,3 +526,31 @@ Every new tile carries three ambient lines from its kind (lane, camp, market, dr
 
 **Still deliberately absent:** no verb, no interior and no quest. The Old School is the obvious
 place for one (Dupree Onwuachi taught school in Coldwater), and it's left for whoever wants it.
+
+## Life in the camps (built 2026-12-12)
+
+**Fewer, bigger tents.** A camp tile has four to seven shelters, a third larger than before
+(`CAMP_SCALE`), where it had nine to sixteen small ones. Near to, each gets a porch
+(`campPorch` in windshield.js): an awning on two poles over the mouth on most, a pallet for a
+doorstep, a crate to sit on, and a stove pipe through some ridges, lit at night when the tent is.
+`campReach` counts the porch, so the Curtain fold still keeps it out of the field.
+
+**Nobody walks through a tent.** Drawing a camp writes where its shelters, porches and drums
+stand (`CAMP_FOOT`, by tile seed), and every street actor on a camp tile, NPC or enemy, is pushed
+out of them each frame (`campClear`). Players aren't pushed: they're where the server has them.
+
+**What the jobless do there.** Somebody who hangs about (street-actors.js `loafs`) on a camp
+tile or the slum's own dirt has four more plans in glass/street-life.js: standing round a fire
+drum warming their hands (`slumWarm`), down on one knee asking (`slumBeg`), their habit's tell,
+and the shakes (`slumShiver`). The clips are in actor3d.js `CLIPS`.
+
+**Habits.** About two in three of the slum's jobless have one, by id (client/shared/slum-life.js,
+`flags.habit` on the NPC to set it or `'none'`): drink (`slumSwig`, a bottle), opiates (`slumNod`,
+folding forward and jerking up), stimulants (`slumItch`, scratching and looking round) or sick
+(`slumShiver`). The server sends it on the street feed's `l` (1 hangs about, 2 and up with a
+habit), so what GLASS shows and what they say are one habit.
+
+**What they say.** In a slum zone (`flags.district` `slum`, or a camp) a loafer's off-duty
+chitchat comes from server/engine/slum-talk.js instead of their personality's pool: about seventy
+general lines, day and night pools, twelve lines for each habit weighted to a third of the draw,
+and two made-up lines in every draw (a want, what's in the way, a shrug), so the bag never runs dry.

@@ -204,30 +204,32 @@ export const WORK_WEAR = {
   },
   // A dancer arrives in her own clothes and changes at the club. Every set starts with a cover-up, so the first
   // tip takes something off that isn't the costume (plugins/strippers peels from the outside in), and ends with
-  // the last thing to go, so these carry their own underwear. `figure` is the Room Stage's look while she's on:
+  // the last thing to go, so these carry their own underwear. `figure` is the look in GLASS while she's on:
   // `cut` the cover-up as it's drawn, `under` the set it comes off to show (client/shared/undress.js undressKey).
+  // The house uniform under the cover-up is a bikini (2026-12-18), a different one on every variant; the men's are briefs.
+  // ⚠ A DANCER'S `flags.work_variant` IS AN INDEX INTO THIS LIST: add at the end, never reorder.
   dancer: { change: 'work',
     female: [
-      v(['a short black satin robe', 'a black lace bra', 'a black lace thong'], { cut: 'stagerobe', under: 'stagelace', top: BLACK, shirt: [255, 60, 110], shoes: BLACK, fabric_shoes: 'leather' }),
-      v(['a red PVC trench coat', 'a red PVC bra with silver rings at the straps', 'red PVC hotpants'], { cut: 'trench', under: 'bikini', top: [176, 18, 34], shirt: [220, 220, 230], shoes: [150, 14, 28], fabric_top: 'rubber', fabric_shoes: 'rubber' }),
-      v(['a cropped silk kimono', 'a black latex catsuit zipped to the sternum', 'a black thong'], { cut: 'stagerobe', under: 'bodysuit', top: BLACK, shirt: [120, 120, 130], shoes: BLACK, fabric_top: 'rubber', fabric_shoes: 'rubber' }),
-      v(['a white feathered cape', 'a silver sequinned bra', 'a silver sequinned G-string'], { cut: 'stagerobe', under: 'bikini', top: [200, 200, 215], shirt: WHITE, shoes: [200, 200, 215] }),
-      v(['a fringed suede waistcoat', 'a gingham bikini top tied at the front', 'denim cut-off hotpants', 'a white thong'], { cut: 'vest', under: 'bikini', top: [222, 128, 160], shirt: WHITE, shoes: [98, 66, 42], fabric_shoes: 'leather' }),
-      v(['a clear vinyl raincoat', 'a neon green mesh crop top', 'neon green briefs with a lit seam'], { cut: 'mac', under: 'stagehex', top: [120, 255, 120], shirt: [120, 255, 220], shoes: WHITE }),
-      v(['a long black opera coat', 'a red satin corset laced up the back', 'black silk knickers'], { cut: 'overcoat', under: 'corset', top: [160, 22, 30], shirt: BLACK, shoes: BLACK, fabric_shoes: 'leather' }),
-      v(['a cropped leather jacket', 'a black fishnet bodystocking', 'a black thong'], { cut: 'cropjacket', under: 'hexsuit', top: BLACK, shirt: [255, 60, 110], shoes: BLACK, fabric_shoes: 'leather' }),
-      v(['a gold lamé bomber', 'a gold lamé bandeau', 'gold lamé hotpants'], { cut: 'bomber', under: 'bikini', top: [220, 180, 60], shirt: [255, 230, 150], shoes: [200, 160, 50] }),
-      v(['a long leather duster', 'a black leather harness over a lace bra', 'black leather briefs'], { cut: 'duster', under: 'strapwrap', top: BLACK, shirt: [150, 14, 28], shoes: BLACK, fabric_top: 'leather', fabric_shoes: 'leather' }),
-      v(['a silver puffer jacket', 'a holographic triangle bikini top', 'holographic high-cut briefs'], { cut: 'parka', under: 'bikini', top: [176, 180, 186], shirt: [150, 220, 255], shoes: WHITE }),
-      v(['a white faux-fur jacket', 'a white cutout bodysuit lit along every edge', 'a white thong'], { cut: 'jacket', under: 'cutout', top: WHITE, shirt: [150, 220, 255], shoes: WHITE }),
-      v(['a pink satin dressing gown', 'a pink lace slip', 'pink lace briefs'], { cut: 'robe', under: 'slip', top: [222, 128, 160], shirt: [255, 200, 210], shoes: [255, 200, 210] }),
-      v(['a white PVC nurse\'s dress with a red cross on the hip', 'a white lace bra', 'a white thong'], { cut: 'dress', under: 'bikini', top: WHITE, shirt: [200, 20, 30], shoes: WHITE, fabric_top: 'rubber' }),
-      v(['a toy police cap and a black PVC playsuit with BAD COP on the back', 'a black lace bra', 'a black thong'], { cut: 'bodysuit', under: 'bikini', top: BLACK, shirt: [60, 90, 200], shoes: BLACK, hat: 'cap', hat_col: BLACK, fabric_top: 'rubber' }),
-      v(['a teal silk kimono', 'a teal hex-mesh longline bra', 'teal high-waisted briefs'], { cut: 'stagerobe', under: 'longline', top: [30, 112, 116], shirt: [120, 255, 220], shoes: BLACK }),
-      v(['a floor-length black gown slit to the hip', 'a black plunge bra', 'a black thong'], { cut: 'gown', under: 'plunge', top: BLACK, shirt: [220, 180, 60], shoes: BLACK }),
-      v(['a white cotton duster', 'white strap-wrap bands round the chest', 'white strap-wrap bands round the hips'], { cut: 'duster', under: 'strapwrap', top: [226, 222, 212], shirt: [214, 108, 32], shoes: WHITE }),
-      v(['a tearaway tuxedo jacket', 'a black sequinned bra under a white bow tie', 'black satin hotpants'], { cut: 'blazer', under: 'bikini', top: BLACK, shirt: WHITE, shoes: BLACK, fabric_shoes: 'leather' }),
-      v(['a purple velvet robe', 'a purple sequinned bralette', 'a purple sequinned thong'], { cut: 'stagerobe', under: 'stagelace', top: [96, 48, 120], shirt: [200, 150, 255], shoes: [96, 48, 120] }),
+      v(['a short black satin robe', 'a black sequinned triangle bikini top', 'a black sequinned bikini thong'], { cut: 'stagerobe', under: 'bikini', top: BLACK, shirt: [40, 40, 48], shoes: BLACK, fabric_shoes: 'leather' }),
+      v(['a red PVC trench coat', 'a red PVC bikini top with silver rings at the straps', 'red PVC bikini briefs with silver rings at the hips'], { cut: 'trench', under: 'bikini', top: [176, 18, 34], shirt: [200, 20, 36], shoes: [150, 14, 28], fabric_top: 'rubber', fabric_shoes: 'rubber' }),
+      v(['a cropped silk kimono', 'a black latex bikini top', 'black latex bikini briefs'], { cut: 'stagerobe', under: 'bikini', top: BLACK, shirt: [30, 30, 34], shoes: BLACK, fabric_top: 'rubber', fabric_shoes: 'rubber' }),
+      v(['a white feathered cape', 'a silver sequinned bikini top', 'a silver sequinned bikini G-string'], { cut: 'stagerobe', under: 'bikini', top: [200, 200, 215], shirt: [210, 212, 222], shoes: [200, 200, 215] }),
+      v(['a fringed suede waistcoat', 'a gingham bikini top tied at the front', 'gingham bikini briefs tied at the hips'], { cut: 'vest', under: 'bikini', top: [222, 128, 160], shirt: [230, 150, 170], shoes: [98, 66, 42], fabric_shoes: 'leather' }),
+      v(['a clear vinyl raincoat', 'a neon green bikini top with a lit seam', 'neon green bikini briefs with a lit seam'], { cut: 'mac', under: 'bikini', top: [120, 255, 120], shirt: [120, 255, 150], shoes: WHITE }),
+      v(['a long black opera coat', 'a red satin bikini top printed with little black cherries', 'a red satin bikini thong printed to match'], { cut: 'overcoat', under: 'bikini', top: [160, 22, 30], shirt: [196, 20, 40], shoes: BLACK, fabric_shoes: 'leather' }),
+      v(['a cropped leather jacket', 'a black fishnet bikini top', 'a black fishnet bikini thong'], { cut: 'cropjacket', under: 'bikini', top: BLACK, shirt: [24, 22, 26], shoes: BLACK, fabric_shoes: 'leather' }),
+      v(['a gold lamé bomber', 'a gold lamé bandeau bikini top', 'gold lamé bikini briefs'], { cut: 'bomber', under: 'bikini', top: [220, 180, 60], shirt: [255, 210, 110], shoes: [200, 160, 50] }),
+      v(['a long leather duster', 'a black leather bikini top on a harness', 'black leather bikini briefs'], { cut: 'duster', under: 'bikini', top: BLACK, shirt: [40, 30, 30], shoes: BLACK, fabric_top: 'leather', fabric_shoes: 'leather' }),
+      v(['a silver puffer jacket', 'a holographic triangle bikini top', 'holographic high-cut bikini briefs'], { cut: 'parka', under: 'bikini', top: [176, 180, 186], shirt: [150, 220, 255], shoes: WHITE }),
+      v(['a white faux-fur jacket', 'a white bikini top lit along every edge', 'a white bikini thong lit along its edges'], { cut: 'jacket', under: 'bikini', top: WHITE, shirt: [235, 240, 255], shoes: WHITE }),
+      v(['a pink satin dressing gown', 'a pink lace bikini top', 'pink lace bikini briefs'], { cut: 'robe', under: 'bikini', top: [222, 128, 160], shirt: [255, 190, 205], shoes: [255, 200, 210] }),
+      v(['a white PVC nurse\'s dress with a red cross on the hip', 'a white PVC bikini top with a red cross on one cup', 'a white PVC bikini thong'], { cut: 'dress', under: 'bikini', top: WHITE, shirt: [240, 240, 244], shoes: WHITE, fabric_top: 'rubber' }),
+      v(['a toy police cap and a black PVC playsuit with BAD COP on the back', 'a black PVC bikini top with a toy badge pinned on', 'a black PVC bikini thong'], { cut: 'bodysuit', under: 'bikini', top: BLACK, shirt: [30, 34, 60], shoes: BLACK, hat: 'cap', hat_col: BLACK, fabric_top: 'rubber' }),
+      v(['a teal silk kimono', 'a teal metallic bikini top', 'teal metallic high-waisted bikini briefs'], { cut: 'stagerobe', under: 'bikini', top: [30, 112, 116], shirt: [60, 200, 190], shoes: BLACK }),
+      v(['a floor-length black gown slit to the hip', 'a black velvet bikini top with a gold clasp', 'a black velvet bikini thong'], { cut: 'gown', under: 'bikini', top: BLACK, shirt: [36, 28, 30], shoes: BLACK }),
+      v(['a white cotton duster', 'a leopard-print bikini top', 'leopard-print bikini briefs'], { cut: 'duster', under: 'bikini', top: [226, 222, 212], shirt: [214, 160, 80], shoes: WHITE }),
+      v(['a tearaway tuxedo jacket', 'a black sequinned bikini top under a white bow tie', 'black satin bikini briefs'], { cut: 'blazer', under: 'bikini', top: BLACK, shirt: [30, 30, 36], shoes: BLACK, fabric_shoes: 'leather' }),
+      v(['a purple velvet robe', 'a purple sequinned bikini top', 'a purple sequinned bikini thong'], { cut: 'stagerobe', under: 'bikini', top: [96, 48, 120], shirt: [170, 110, 230], shoes: [96, 48, 120] }),
     ],
     male: [
       v(['a firefighter\'s turnout coat', 'yellow tearaway trousers on red braces', 'red briefs'], { cut: 'coat', under: 'boxers', top: [222, 190, 50], shirt: [168, 36, 34], shoes: BLACK }),

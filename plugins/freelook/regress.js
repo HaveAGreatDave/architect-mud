@@ -4,7 +4,7 @@
 // It is the three things that are silent when they are wrong: the clearance gate, where the camera
 // decides to open, and whether closing leaves a row behind in the viewer set — a leak there is a
 // tick pushing sky at somebody who shut the view an hour ago, and nothing anywhere would say so.
-import { getAllZones, getZone, getZoneFurniture, zoneAtTile, propsOf, world } from '../../server/engine/world.js';
+import { getAllZones, getZone, getZoneFurniture, zoneAtTile, frontDoorOf, propsOf, world } from '../../server/engine/world.js';
 import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
 import { emit } from '../../server/engine/events.js';
 import { hasTag } from '../../server/engine/tags.js';
@@ -190,6 +190,18 @@ export default async function regress({ run, check, getPlayer }) {
         sent.length = 0;
         emit('zone.entered', { actor: p, zone: p.current_zone, from: A.id, opts: {} });
         check('footstep: a move the view didn\'t make (typed, the minimap, GPS) is sent as moved, so the view follows', steps()[0]?.moved === true, JSON.stringify(steps()));
+        // ⚠ the rooms behind a door come with the step that brings you near it, not only with a new window: the window's
+        // middle is ten tiles off here, as after a walk up the street (the slab in the Solenne's doorway, 2026-12-16)
+        const front = at(920, 908);
+        if (front) {
+          const rooms = () => sent.filter((m) => m.type === 'freelook_interiors').flatMap((m) => m.interiors).filter((b) => b.tile.x === 919 && b.tile.y === 908);
+          _test.viewers.set(p.id, { gx: 910, gy: 908, foot: true }); put(front.id); sent.length = 0;
+          emit('zone.entered', { actor: p, zone: front.id, from: A.id, opts: { footTo: front.id } });
+          check('footstep: the Meridian\'s rooms come as you walk up to it, with no new window', rooms().length === 1 && rooms()[0].rooms.length > 0, JSON.stringify(sent.map((m) => m.type)));
+          sent.length = 0;
+          emit('zone.entered', { actor: p, zone: front.id, from: A.id, opts: { footTo: front.id } });
+          check('footstep: …and only once', rooms().length === 0);
+        }
         // a reconnect dropped the viewer row while the street view stayed open: the next step is taken up, not ignored
         _test.viewers.delete(p.id); put(A.id); sent.length = 0;
         await commands.footstep([String(A.grid_x), String(A.grid_y)], '', p);
@@ -213,6 +225,18 @@ export default async function regress({ run, check, getPlayer }) {
     if (other) check('here: somebody on another tile is not', !here.some((q) => q.t === token(other.id)), other.id);
   }
   check('here: indoors, nobody on the street is named', !interior || hereFor({ id: '__here_probe', current_zone: interior.id }).length === 0);
+
+  // A trading shop's door row is open all day; its leaves on the street still stand shut until somebody opens it.
+  const lobby = getZone('zone_residential_lobby'), front = lobby && [...world.zones.values()].find((z) => frontDoorOf(z)?.target_zone === lobby.id);
+  if (front) {
+    const fd = frontDoorOf(front), was = { is_open: fd.is_open, lock_state: fd.lock_state, _openForTrade: fd._openForTrade };
+    const held = () => !!_test.doorsWithLocks([{ fid: front.id }], getPlayer())[0].held;
+    Object.assign(fd, { is_open: 1, lock_state: 'unlocked', _openForTrade: true });
+    check('street doors: a door open only for trade is drawn shut', !held());
+    fd._openForTrade = false;
+    check('street doors: a door opened by hand stands open', held());
+    Object.assign(fd, was);
+  } else check('street doors: the Embassy has a front door to test', false, 'none found');
 
   // ── The Under ──
   // GLASS draws nothing below the street, so `freelook under` ships the tile graph instead. An

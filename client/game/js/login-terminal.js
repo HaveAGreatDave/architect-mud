@@ -47,6 +47,10 @@ function cockpitChosen() {
   try { return JSON.parse(localStorage.getItem('architect_settings') || '{}').skin === 'osiris'; } catch { return false; }
 }
 
+function worldWanted() {
+  try { return !/^(textgames|log)$/.test(localStorage.getItem('architect_display_rung_pref') || ''); } catch { return true; }
+}
+
 function wanted() {
   if (!cockpitChosen()) return false;
   if (new URLSearchParams(location.search).has('classic')) return false;
@@ -96,6 +100,11 @@ function playerLines(sky) {
 const unpend = () => document.documentElement.removeAttribute('data-lt-pending');
 
 export function initLoginTerminal() {
+  // ⚠ THE WORLD WARMS BEHIND EVERY LOGIN SCREEN, NOT ONLY THE TERMINAL'S. GLASS's shaders, the room programs, the
+  // people's minute-long figure compile and the Lite chunks round where this device last stood (login-city.js
+  // pageLoads) used to start only under the cockpit skin's terminal, so the classic form's players compiled all of it
+  // after they were in the world. Not on the text rungs, which draw none of it.
+  if (worldWanted()) import('./login-city.js').then((m) => m.preloadLoginCity()).catch(() => {});
   if (!wanted()) { unpend(); return; }
   document.documentElement.setAttribute('data-lt-claimed', '');   // stops index.html's fallback timer
   remembered = $('auth-username')?.value.trim() || '';
@@ -110,15 +119,15 @@ async function start() {
   if (!$('lt-style')) document.head.append(Object.assign(document.createElement('style'), { id: 'lt-style', textContent: css }));
 
   const ui = document.createElement('div');
-  ui.className = 'lt-root';
+  ui.className = 'lt-root lt-city-off';   // the city monitor starts switched off
   ui.innerHTML = `
     <div class="lt-desk">
     <div class="lt-head" aria-hidden="true"><i class="lt-grille"></i><i class="lt-lamp on"></i><i class="lt-lamp"></i><span>ARCHITECT</span><i class="lt-lamp"></i><i class="lt-lamp on"></i><i class="lt-grille"></i></div>
-    <div class="lt-mon lt-mon-city" aria-hidden="true">
-      <i class="lt-bolt"></i><i class="lt-bolt"></i><i class="lt-bolt"></i><i class="lt-bolt"></i>
-      <div class="lt-plate"><span>CH-1 // COLDWATER</span><span class="lt-live"><b>●</b> LIVE</span></div>
-      <div class="lt-glass lt-city"><div class="lt-screen lt-cityscr"><canvas class="lt-static" width="160" height="120"></canvas><div class="lt-tag">SEARCHING…</div><div class="lt-camboot" aria-hidden="true" hidden><div class="lt-cb-bars"></div><pre class="lt-cb-txt"></pre></div></div></div>
-      <div class="lt-badge"><span>BASIN·VU <em>14</em></span><i class="lt-pled"></i></div>
+    <div class="lt-mon lt-mon-city">
+      <i class="lt-bolt" aria-hidden="true"></i><i class="lt-bolt" aria-hidden="true"></i><i class="lt-bolt" aria-hidden="true"></i><i class="lt-bolt" aria-hidden="true"></i>
+      <div class="lt-plate" aria-hidden="true"><span>CH-1 // COLDWATER</span><span class="lt-live"><b>●</b> LIVE</span></div>
+      <div class="lt-glass lt-city" aria-hidden="true"><div class="lt-screen lt-cityscr"><canvas class="lt-static" width="160" height="120"></canvas><div class="lt-tag">SEARCHING…</div><div class="lt-camboot" aria-hidden="true" hidden><div class="lt-cb-bars"></div><pre class="lt-cb-txt"></pre></div></div></div>
+      <div class="lt-badge"><span aria-hidden="true">BASIN·VU <em>14</em></span><button type="button" class="lt-sw lt-monsw" data-sw="mon" role="switch" aria-checked="false" aria-label="City monitor power"><span class="lt-lbl">POWER</span><span class="lt-tog"><i></i></span><i class="lt-pled"></i></button></div>
     </div>
     <div class="lt-mon lt-mon-term">
       <i class="lt-bolt" aria-hidden="true"></i><i class="lt-bolt" aria-hidden="true"></i><i class="lt-bolt" aria-hidden="true"></i><i class="lt-bolt" aria-hidden="true"></i>
@@ -156,7 +165,7 @@ READY.
       </form>
       <div class="lt-hint" id="lt-hint" hidden>
         <div class="lt-keys">
-          <button type="button" data-cmd="guest" data-key="F1"><kbd>F1</kbd>GUEST</button><button type="button" data-cmd="register" data-key="F3"><kbd>F3</kbd>REGISTER</button><button type="button" data-cmd="forgot" data-key="F5"><kbd>F5</kbd>FORGOT PW</button><button type="button" data-cmd="classic" data-key="F7"><kbd>F7</kbd>CLASSIC</button>
+          <button type="button" data-cmd="guest" data-key="F1"><kbd>F1</kbd>GUEST</button><button type="button" data-cmd="register" data-key="F3"><kbd>F3</kbd>REGISTER</button><button type="button" data-cmd="forgot" data-key="F5"><kbd>F5</kbd>FORGOT PW</button><button type="button" data-cmd="classic" data-key="F7"><kbd>F7</kbd>CLASSIC</button><button type="button" data-cmd="remember" data-key="F8" aria-pressed="false"><kbd>F8</kbd>REMEMBER: <span class="lt-rem">OFF</span></button>
         </div>
         <button type="button" class="lt-savedkey"><kbd>↓</kbd> SAVED LOGINS</button>
       </div>
@@ -185,8 +194,13 @@ READY.
 
   // The desk's state (its switches and knob are wired below), and the prompt's, declared up
   // here because a switch can be thrown while the welcome is still typing.
-  // It starts warm: PWR and LINK on, AUX on and FULL off, 1200 baud. Throw PWR off and on for the cold boot.
-  const desk = { pwr: true, link: true, aux: true, full: !!document.fullscreenElement, baud: 1 };
+  // It starts warm: PWR and LINK on, AUX on and FULL off, 9600 baud. Throw PWR off and on for the cold boot.
+  // `mon` is the city monitor's own switch, on its bezel; it starts off, and the tube is lit only with PWR on too.
+  const desk = { mon: false, pwr: true, link: true, aux: true, full: !!document.fullscreenElement, baud: 3 };
+  const cityLit = () => desk.pwr && desk.mon;
+  // The camera draws nothing for a dark tube. Set before startLoginCity below, since it outlives a logout.
+  const pauseCity = () => import('./login-city.js').then((m) => m.pauseLoginCity(!cityLit())).catch(() => {});
+  pauseCity();
   const BAUDS = [300, 1200, 2400, 9600];
   const SPEED = [0.3, 0.65, 1, 2.6];   // how much faster than the scripted speed each rate types
   const baudRate = () => SPEED[desk.baud];
@@ -270,7 +284,7 @@ READY.
   };
   const snow = () => {
     if (!staticOn || !ui.isConnected) return;
-    if (desk.pwr) {
+    if (cityLit()) {
       const d = noise.data;
       for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
       sctx.putImageData(noise, 0, 0);
@@ -282,13 +296,13 @@ READY.
     staticEl.hidden = !on;
     if (on && !staticOn) { staticOn = true; snow(); }
     staticOn = on;
-    sound.hiss(on && desk.pwr ? 1 - strength : 0);
+    sound.hiss(on && cityLit() ? 1 - strength : 0);
   };
   setStatic(true);
   // The picture fades up the way a tuned-in signal does: a few false starts, then it holds.
   // Pulling the link mid-way stops it where it is.
   async function acquire() {
-    if (!cityUp || !desk.link || !desk.pwr || !online) return;
+    if (!cityUp || !desk.link || !cityLit() || !online) return;
     const me = ++tuning;
     city.classList.add('lt-tuning');
     tag.textContent = 'SEARCHING\u2026';
@@ -297,7 +311,7 @@ READY.
       if (me !== tuning) return;
       strength = k;
       city.style.setProperty('--lt-sig', k);
-      sound.hiss(desk.pwr ? 1 - k : 0);
+      sound.hiss(cityLit() ? 1 - k : 0);
       if (ms) await new Promise((r) => setTimeout(r, ms));
     }
     city.classList.remove('lt-tuning');
@@ -377,10 +391,10 @@ READY.
       if (quiet && fineWas !== 'LOCK') locked++;
       const at = (v) => ((v - lo) / (hi - lo)).toFixed(4);
       needle.style.setProperty('--at', at(fine));
-      const live = desk.pwr && desk.link && air != null;
+      const live = cityLit() && desk.link && air != null;
       blip.classList.toggle('on', live);
       if (live) { blip.style.setProperty('--at', at(air)); blip.style.setProperty('--near', near.toFixed(2)); }
-      band.classList.toggle('lt-tuned', quiet && desk.pwr && desk.link);
+      band.classList.toggle('lt-tuned', quiet && cityLit() && desk.link);
       // The hint shows while there's a signal to find, until the first time it's found.
       band.classList.toggle('lt-hinting', live && !locked);
       // The tubes warm one after another as the needle closes on the fault, all three at the lock.
@@ -388,17 +402,17 @@ READY.
       // A whisper of hiss while a fault is on the air, quieter as the needle closes in.
       if (!staticOn) sound.hiss(live && desk.pwr ? 0.3 * (1 - near) : 0);
       const text = quiet ? 'LOCK' : fine.toFixed(1);
-      if (quiet && fineWas !== 'LOCK' && desk.pwr) sound.clunk(true);
+      if (quiet && fineWas !== 'LOCK' && cityLit()) sound.clunk(true);
       freqEl.textContent = fineWas = text;
       freqEl.style.setProperty('--lt-near', near.toFixed(2));
       freqEl.classList.toggle('lt-lock', quiet);
       // The arrow lamps: which way to turn FINE for the fault on the air. Dark when locked or there's nothing to find.
-      const show = desk.pwr && desk.link;
+      const show = cityLit() && desk.link;
       dirUp.classList.toggle('on', show && dir > 0);
       dirDn.classList.toggle('on', show && dir < 0);
       // Once the picture is in, the SIG bars read how close the knob is to the fault's frequency:
       // a bar or two far off, full at the lock. Never fewer than one lit, so it still reads unaligned.
-      if (desk.pwr && desk.link && !staticOn) meter(quiet ? 1 : Math.max(1 / sigLeds.length, 0.1 + 0.8 * near));
+      if (cityLit() && desk.link && !staticOn) meter(quiet ? 1 : Math.max(1 / sigLeds.length, 0.1 + 0.8 * near));
       fknob.setAttribute('aria-label', `Fine tune: ${fine.toFixed(1)}${quiet ? ', locked' : ''}`);
     }).catch(() => {});
   };
@@ -540,7 +554,7 @@ READY.
     sound.hiss(0);
     const shake = desk.pwr ? sound.handshake() : 0;
     if (!await s.pause(Math.max(950, shake * 1000))) return;
-    sound.hiss(staticOn && desk.pwr ? 1 - strength : 0);
+    sound.hiss(staticOn && cityLit() ? 1 - strength : 0);
     s.line('CONNECT ' + BAUDS[desk.baud]);
     if (!await s.pause(300)) return;
     s.line('CARRIER DETECTED ON TTY1.');
@@ -663,21 +677,38 @@ READY.
     camHide();
   }
 
+  const showMon = () => { ui.classList.toggle('lt-city-off', !desk.mon); cityScr.classList.remove('lt-cut'); };
   const flip = {
+    // The city monitor's own switch. With PWR off it only moves, and the desk's power-up reads where it was left.
+    mon(on) {
+      if (!desk.pwr) return;
+      camGen++; camHide(); cityScr.classList.remove('lt-cb-hold', 'lt-was-off');
+      showMon();
+      pauseCity();
+      sound.power(on);
+      if (!on) { tuning++; cityScr.classList.add('lt-cut'); sound.hiss(0); meter(0); return; }
+      cityScr.classList.add('lt-was-off');
+      cityScr.addEventListener('animationend', () => cityScr.classList.remove('lt-was-off'), { once: true });
+      // The tube comes up on static, then tunes in if the camera and the line are there.
+      dropSignal(!desk.link ? 'NO CARRIER' : cityUp || acquiring ? 'SEARCHING…' : 'NO SIGNAL');
+      acquire();
+    },
     pwr(on) {
       online = false;
       if (on) dropSignal(desk.link ? 'SEARCHING…' : 'NO CARRIER');
       ui.classList.remove('lt-cold');
-      camBoot(on);
+      if (on) showMon();
+      if (desk.mon) camBoot(on);
       for (const el of ui.querySelectorAll('.lt-screen')) {
+        if (el === cityScr && !desk.mon) continue;   // switched off at its own bezel: it stays dark
         el.classList.toggle('lt-was-off', on);
         if (on) el.addEventListener('animationend', () => el.classList.remove('lt-was-off'), { once: true });
       }
       ui.classList.toggle('lt-pwr-off', !on);
-      import('./login-city.js').then((m) => m.pauseLoginCity(!on)).catch(() => {});
+      pauseCity();
       sound.power(on);
-      sound.hiss(on && staticOn ? 1 - strength : 0);
-      if (!on) meter(0); else if (!staticOn) meter(1);
+      sound.hiss(cityLit() && staticOn ? 1 - strength : 0);
+      if (!cityLit()) meter(0); else if (!staticOn) meter(1);
       if (on) { seqKind = 'boot'; reboot(); } else stopSeq();
       show404();
     },
@@ -714,14 +745,14 @@ READY.
       flip[k](desk[k]);
     });
   }
-  // The warm start: the machine's on and the line's up, so the welcome types and the city camera
-  // tunes in by itself once its picture is ready (cityReady → acquire). The cold boot is still
+  // The warm start: the machine's on and the line's up, so the welcome types. The city
+  // monitor waits for its own switch, then tunes in once its picture is ready (cityReady → acquire). The cold boot is still
   // there: throw PWR off and on again.
   show404();
   if (!cityUp) dropSignal('SEARCHING…');
 
   // Sound starts on the first key or click (a browser won't play before one).
-  const unlock = () => { sound.unlockSound(); sound.hiss(staticOn && desk.pwr ? 1 - strength : 0); };
+  const unlock = () => { sound.unlockSound(); sound.hiss(staticOn && cityLit() ? 1 - strength : 0); };
   addEventListener('pointerdown', unlock, { once: true });
   addEventListener('keydown', unlock, { once: true });
 
@@ -834,10 +865,24 @@ READY.
   });
 
   // The keys under the prompt run the same words as typing them at login:.
-  // F1, F3, F5 and F7 press them, as a C64 menu took its options; only at the login prompt, so F5
+  // F1, F3, F5, F7 and F8 press them, as a C64 menu took its options; only at the login prompt, so F5
   // still reloads everywhere else.
   const keys = ui.querySelectorAll('.lt-keys button');
-  for (const b of keys) b.addEventListener('click', () => { if (!busy && atLogin()) onUser(b.dataset.cmd); });
+  // F8 is the classic form's Remember me box, shown as ON/OFF: the terminal submits that form, so
+  // the box is what decides whether this browser keeps a sign-in token (remember.js).
+  const remBox = $('auth-remember');
+  const remKey = ui.querySelector('.lt-keys [data-cmd="remember"]');
+  const drawRem = () => {
+    const on = !!remBox?.checked;
+    remKey.setAttribute('aria-pressed', String(on));
+    remKey.querySelector('.lt-rem').textContent = on ? 'ON' : 'OFF';
+  };
+  drawRem();
+  for (const b of keys) b.addEventListener('click', () => {
+    if (busy || !atLogin()) return;
+    if (b.dataset.cmd === 'remember') { if (remBox) remBox.checked = !remBox.checked; drawRem(); return; }
+    onUser(b.dataset.cmd);
+  });
   const fkey = (e) => {
     if (!ui.isConnected) { removeEventListener('keydown', fkey); return; }
     const b = [...keys].find((k) => k.dataset.key === e.key);

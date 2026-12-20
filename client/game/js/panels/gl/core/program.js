@@ -105,7 +105,8 @@ export function prewarmPrograms(gl, scene = 'glass') {
   let warm = WARM.get(rawOf(gl));
   if (!warm) WARM.set(rawOf(gl), (warm = new Map()));
   const mine = [...DECLARED].filter(([key, d]) => d.scenes.has(scene) && !warm.has(key));
-  for (const [key, { vs, fs, bind }] of [...mine.filter(([, d]) => !d.late), ...mine.filter(([, d]) => d.late)]) warm.set(key, startProgram(gl, vs, fs, bind));
+  // (a `late` one compiling elsewhere is left to whoever asks for it, below: holdCompile)
+  for (const [key, { vs, fs, bind }] of [...mine.filter(([, d]) => !d.late), ...mine.filter(([key, d]) => d.late && !heldNow(key))]) warm.set(key, startProgram(gl, vs, fs, bind));
   return mine.length;
 }
 
@@ -128,7 +129,10 @@ export function prewarmDone(gl, scene = null) {
 // the extension or a document, where there's nothing to poll. Once per set of scenes per page.
 const WARMING = new Map();
 const WARM_GIVE_UP_MS = 5 * 60 * 1000;
-export function warmScenes(scenes, doc = globalThis.document) {
+// a canvas to warm on: the page's, or in a worker, which has no document of its own, an OffscreenCanvas
+const WARM_DOC = () => (typeof Window === 'undefined' && typeof WorkerGlobalScope !== 'undefined' && typeof OffscreenCanvas === 'function'
+  ? { createElement: () => new OffscreenCanvas(1, 1) } : globalThis.document);
+export function warmScenes(scenes, doc = WARM_DOC()) {
   const k = scenes.join('+');
   let w = WARMING.get(k);
   if (w) return w;
@@ -167,8 +171,22 @@ export function takeWarm(gl, vs, fs, bind = null) {
   return prog;
 }
 
+// ⚠ EVERY CONTEXT TURNS ON WEBGL_multi_draw BEFORE ITS FIRST PROGRAM, whether it draws with it or not. The browser's
+// shader cache is keyed on it: the same sources in a context that has it and one that hasn't are two entries, and each
+// compiles from nothing (1,623 ms against 150 ms from the cache; no other extension or context attribute we use
+// matters, measured in Chrome on Direct3D 11, 2026-12-15). GLASS turned it on partway through its first frame, so
+// every program it linked after that, the figure's four included, missed everything the warm-ups had compiled for it.
+const KEYED = new WeakSet();
+function cacheKey(gl) {
+  const raw = rawOf(gl);
+  if (KEYED.has(raw)) return;
+  KEYED.add(raw);
+  try { gl.getExtension('WEBGL_multi_draw'); } catch { /* without it there's one key anyway */ }
+}
+
 // One shader, compiled. Throws with the driver's log, prefixed by `label`.
 export function compileShader(gl, type, src, label) {
+  cacheKey(gl);
   const sh = gl.createShader(type);
   gl.shaderSource(sh, compactGlsl(src));
   gl.compileShader(sh);
@@ -191,6 +209,26 @@ export function layerProgram(gl, vs, fs, label, bind = null) {
   });
 }
 
+// ⚠ A HUGE PROGRAM COMPILES ONCE, NOT ONCE A CONTEXT. The browser's shader cache only has a program after its first
+// compile is over, so a second context that starts the same sources meanwhile compiles them from nothing beside it.
+// The close-up figure's four went three times at once (the rink's warm-up, the figure's and GLASS's own): the room was
+// up at 53 s with an empty cache and its people at 108 s (2026-12-15). So whoever compiles one first holds it here, and
+// layerProgramAsync and prewarmPrograms leave it alone until it's let go, when it's a cache hit. The hold runs out by
+// itself after `ms`, so a warm-up that dies can't keep anybody out of the picture. Returns the release.
+const HELD = new Map();   // key → when the hold runs out (performance.now())
+const heldNow = (key) => {
+  const t = HELD.get(key);
+  if (t === undefined) return false;
+  if (performance.now() < t) return true;
+  HELD.delete(key);
+  return false;
+};
+export function holdCompile(vs, fs, ms = 180000, bind = null) {
+  const key = keyOf(vs, fs, bind);
+  HELD.set(key, performance.now() + ms);
+  return () => HELD.delete(key);
+}
+
 // A layer's program that never makes the caller wait. `ready()` is false while the driver is still
 // compiling (KHR_parallel_shader_compile's COMPLETION_STATUS), then true once linked, after which `p` is
 // the program; a failed link logs once and stays not ready. Without the extension it links as
@@ -200,12 +238,15 @@ export function layerProgram(gl, vs, fs, label, bind = null) {
 // (an empty driver cache), which players saw as the room crashing.
 export function layerProgramAsync(gl, vs, fs, label, bind = null) {
   const ext = gl.getExtension('KHR_parallel_shader_compile');
-  const prog = takeWarm(gl, vs, fs, bind) || startProgram(gl, vs, fs, bind);
+  // (`p` is null while somebody else is compiling it: holdCompile)
+  const start = () => takeWarm(gl, vs, fs, bind) || (heldNow(keyOf(vs, fs, bind)) ? null : startProgram(gl, vs, fs, bind));
+  let prog = start();
   let state = 0;   // 0 compiling, 1 ready, -1 failed
   return {
     get p() { return prog; },
     ready() {
       if (state) return state > 0;
+      if (!prog && !(prog = start())) return false;
       if (ext && !gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR)) return false;
       if (gl.getProgramParameter(prog, gl.LINK_STATUS)) { state = 1; return true; }
       if (!gl.isContextLost()) console.warn('[gl] ' + label + ' link:', gl.getProgramInfoLog(prog));
@@ -218,6 +259,7 @@ export function layerProgramAsync(gl, vs, fs, label, bind = null) {
 // Compile and link, asking nothing. The shaders are flagged for deletion once attached, so they go
 // with the program; till then getAttachedShaders still finds them for buildProgram's compile log.
 export function startProgram(gl, vs, fs, bind = null) {
+  cacheKey(gl);
   const prog = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const sh = gl.createShader(type);

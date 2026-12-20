@@ -1,6 +1,8 @@
 # gametable
 
-**Purpose** — multiplayer card tables. Texas Hold'em is the first game; the framework is built to take more.
+**Purpose** — multiplayer game tables: Texas Hold'em and [chess](../../docs/systems-chess.md). The framework is built to take more.
+
+Chess can be played by Stockfish, which runs on the server in its own process. `npm run chess:engine` fetches it; without it, the built-in search plays.
 
 ## Commands
 **Table:** `join` · `seat` · `leave` · `spectate` · `watch` · `table` · `board` · `pot` · `players`

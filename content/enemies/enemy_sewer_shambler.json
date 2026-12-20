@@ -82,6 +82,7 @@
   "dodge": 0,
   "faction": null,
   "flags": {
+    "voice": "man",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy groans and plods toward $player.",

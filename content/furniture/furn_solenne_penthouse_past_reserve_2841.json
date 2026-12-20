@@ -1,7 +1,13 @@
 {
-  "description": "About four hundred objects on shelving under the portico steps, each bagged, numbered and carded in the index. It's a better archive of the period than the Hall of Records keeps, and nobody official has been down here to find out.",
+  "description": "A crate of letters and parcels sent in by viewers. Somebody has sorted them into three bundles marked NICE, STRANGE and POLICE. Only the first one has been opened.",
   "flags": {
-    "aliases": "reserve,collection,archive,shelves,store",
+    "aliases": [
+      "crate",
+      "fan mail",
+      "mail",
+      "letters",
+      "parcels"
+    ],
     "interactions": [
       "examine",
       "open"
@@ -17,7 +23,7 @@
   "id": "furn_solenne_penthouse_past_reserve_2841",
   "light_type": null,
   "lumen_output": null,
-  "name": "the reserve collection",
+  "name": "crate of fan mail",
   "object_type": "container",
   "power_draw_kw": null,
   "price": 0,

@@ -248,6 +248,32 @@ Sluijter & van Heuven (1996) showed that in Dutch and English a stressed syllabl
 
 In-word: ×1.53, +0.40 semitones, +2.6 dB; the line's contrast 4.4 dB. Where measure-stress hears a word's strongest syllable off the dictionary's went from 5% to 17% (his 27%, some of it alignment noise). The A/B is `oracle-word-stress-ab.wav`.
 
+## Rhythm and voicing (2026-12-18)
+
+Measured on Part 3, re-aligned with MFA (the setup is in oracle-teacher.md) as well as the old DTW alignment.
+
+**Rhythm.** The old figure, VarcoV 65 against the voice's 43, was mostly alignment noise. Taking the two alignments' covariance as the true variance, David's VarcoV is about 51. After a regression on stress, accent, position and neighbours, his vowel lengths still vary ±23% where the voice's varied ±10%, and that spread has three parts: each phrase's pace (±10%), each word (±8%), and syllables in one word trading time with each other (±19%, neighbours correlated -0.36). His stressed vowel also shortens in a longer word (0.73 of a one-syllable word's; the voice's 0.91). Two rules:
+
+- `polyStress` (TUNING 0; the fitted voice 0.3) shortens a primary-stressed vowel per further syllable in its word. Its ratio against David went from 0.87 to 1.04.
+- `durVary` (TUNING 0; the fitted voice 1) is `durVaryShape`: the three parts above, hashed off the phrase's phones so a line says the same every time, mean-corrected so the pace doesn't move. At 1.5 the spread matched his (±23.6%) but David heard it as loose, so the voice has 1.0. VarcoV is now 44.7, and `estimateDuration` still matches the schedule (median 1.013).
+
+**Voicing.** The voice broke voicing in more places than David did (29 unvoiced runs per 100 phones to his 23) and for less time (median 60 ms to his 100): each gap was cut in two by voicing where his ran through.
+
+- `vlLead` (0.02 s, every voice): the voice goes off before a voiceless obstruent that follows a vowel or sonorant, as the folds part before the tongue closes. The first third of a stop was voiced on 50% of frames, his 25%; now 23%. Fricatives went from 43% to 17% (his 14%).
+- `edgeDevoice` (1, every voice): /v ð z ʒ/ devoice after a voiceless sound or a pause and before a pause; /l r w j m n/ start voiceless after a voiceless consonant in their word, with the breath carried on; /b d g/ lose the voice bar before a voiceless sound; and a word juncture after a voiceless sound no longer raises the voice for a moment. Unvoiced share, David / before / after: /l r/ after a voiceless consonant 41 / 7 / 44, /w j/ 46 / 3 / 41, a voiced fricative after a voiceless sound 81 / 2 / 91, after a pause 71 / 0 / 78, before a pause 95 / 29 / 86, /b d g/ before a voiceless sound 49 / 17 / 41. Nasals moved least (42 / 3 / 14). Runs are now 26 per 100 phones, median 80 ms.
+
+The A/Bs are `oracle-rhythm-ab.wav` and `oracle-voicing-ab.wav`.
+
+**Word class.** David's content-word vowels ran 1.69 times his function words', the voice's 1.52, and the gap covered a content word's unstressed syllables as much as its stressed ones, so `stressLen` was the wrong lever (it barely moved the function words and shortened unstressed syllables further). `wordClass` (TUNING 0; the fitted voice 1.5) lengthens a content word's vowels 6% and shortens a function word's 5% per unit; a content word is one whose phones carry a stress mark (`strongFrom`). At 1.5 it's 1.64, every word class is within 4% of his, VarcoV 48, and the pace 5.75 syllables a second (his 5.86).
+
+**/p/ and /k/.** Voice onset time read the same way on both sides, from the burst (a 15 dB jump over the closure, 2 ms frames) to three voiced frames in a row: David's /p/ 30 ms by MFA and 50 by DTW, /t/ 30 and 40, /k/ 70 in both. The voice's /p/ was 10, because the fit in oracle-next.md item 4 had set its `asp` to 11.1 against /t/'s 53.8 (probably missing his weak labial burst and timing from the vowel). The fitted voice's `cons` now has /p/ at 45 and /k/ at 62: 30, 40 and 60-70 ms.
+
+**Every voice (2026-12-18).** `durVary` 1, `polyStress` 0.3 and `wordClass` 1.5 are TUNING's defaults, so every character has them, as David asked; all three go through `ev`, so a voice at natural 0 stays even. Every character reads 1.3 to 1.4% slower. timing-smoke checks its rules with `durVary` off (each compares two lines, which the variation gives their own pace) and the estimate with it on; worklet-smoke reads its vowel spread and its /z/ buzz with the three off. The A/B is `oracle-characters-rhythm-ab.wav`.
+
+**Measured and left.** The melody's middle spread (2.49 semitones a line to his 2.95) isn't a gap: where the two alignments agree, his vowels' true spread around the line's trend is 1.1 semitones unaccented and 1.3 accented, no more than the voice's, and the rest is the tracker on a real recording. The line-final vowel is 84 ms in the voice and 101 or 68 in him by the two alignments. Vowels after a voiceless consonant measure more unvoiced in him (24-30% of frames to 11%), but the voice counts a stop's aspiration as the stop's and an aligner gives some of it to the vowel, so the VOT above is the like-for-like measure. Nasals after a voiceless sound are 7 tokens in Part 3, mostly a glottalised /t/ across a word.
+
+**Comma endings: not a real gap.** The audit read a comma's last vowel as ending at +4.1 semitones to David's +0.5. Per line, it's seven commas, with two tracker octave errors and several frames with no pitch; the median moves by 2 semitones when one line changes. A knob scaling the comma's boundary tone was tried and taken out. It needs more commas in the corpus before it can be tuned.
+
 ## The others, compared
 
 | System | Kind | Its source | Its tune | What to take |

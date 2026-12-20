@@ -80,6 +80,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy's optic locks onto $player and pulses from amber to red.",

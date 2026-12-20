@@ -51,6 +51,15 @@ export default async function regress({ check, getPlayer }) {
     // A concealed container nobody opted in is somebody else's business.
     check('a concealed container without the opt-in is NOT a cache',
       !_test.isCache(row({ container: 8000, concealed: true })));
+
+    // ── Buried: dig only ─────────────────────────────────────────────────────
+    const buried = row({ dead_drop: true, dead_drop_placed: true, concealed: true, buried: true, buried_capacity: 4000 });
+    check('a buried box is NOT a cache to search', !_test.isCache(buried));
+    check('a buried box reads as buried', _test.isBuried(buried));
+    check('a box in the open is not buried', !_test.isBuried(row({ dead_drop: true, dead_drop_placed: true, container: 4000, concealed: true })));
+    check('bury needs a first dig layer', _test.canBuryIn({ flags: { scavenging_layers: [{ table_id: 't' }] } })
+      && !_test.canBuryIn({ flags: {} }) && !_test.canBuryIn({ flags: { scavenging_layers: [{}] } }));
+    check('the dig provider ignores depth 2', (await _test.digForCaches({ player: p, zoneId: p.current_zone, depth: 2, margin: 99 })) === null);
     // ⚠ object_type: 'container' is not flags.container. A row like this would be
     // found and then could not be opened, because plugins/container gates `open` on
     // the FLAG — which reads as a bug in `search`, not as a mis-authored row.

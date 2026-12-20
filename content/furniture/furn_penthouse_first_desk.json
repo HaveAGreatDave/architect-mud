@@ -1,0 +1,35 @@
+{
+  "description": "The desk from the first year of the show. From the front it's walnut. The back is plywood, with gaffer tape holding one leg on and a joke written on the underside of the top. The network threw it out and he paid a man to go and get it back.",
+  "flags": {
+    "aliases": [
+      "desk",
+      "first desk",
+      "old desk"
+    ],
+    "interactions": [
+      "lean",
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.9,
+        0.8,
+        0.76
+      ],
+      "form": "desk"
+    },
+    "spot": {
+      "at": [
+        -3.2,
+        2
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_penthouse_first_desk",
+  "name": "the first desk",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_solenne_penthouse_3"
+}

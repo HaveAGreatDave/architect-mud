@@ -2360,14 +2360,14 @@ const TOS_OPT_GROUPS = [
   { key: 'weatherFx', page: 'Graphics', label: 'Weather FX', opts: [
     { v: 'on', t: 'Weather FX On', g: '🌧️' }, { v: 'off', t: 'Off', g: '🚫' } ] },
   // Cel shading for the 3-D views (main.js _applyCelShade). GLASS 2 only. Comic is the house
-  // style (gl/house-style.js): every view, heavier ink.
+  // style (gl/house-style.js): every view, heavier ink, and two tones on people only (HOUSE.worldShade).
   { key: 'celShade', page: 'Graphics', label: 'Cel Shading', opts: [
     { v: 'off', t: 'Off: the city as it is lit now', g: '◐' },
     { v: 'on', t: 'On: flat light and ink outlines', g: '✎' },
-    { v: 'comic', t: 'Comic: two tones and heavy ink, everywhere', g: '✒' } ] },
+    { v: 'comic', t: 'Comic: heavy ink everywhere, two-tone people', g: '✒' } ] },
   // How the light falls under the cel look (main.js _applyCelShade, gl/house-style.js comicLightOn).
   { key: 'shadowStyle', page: 'Graphics', label: 'Shadows', opts: [
-    { v: 'comic', t: 'Comic: painted two-tone shadows', g: '▙' },
+    { v: 'comic', t: 'Comic: painted two-tone shadows on people', g: '▙' },
     { v: 'real', t: 'Traditional: smooth light, soft shadows, ink kept', g: '◑' } ] },
   // Depth of field in the walk-round rooms (gl/room-dof.js): focuses on what's in the middle of the view.
   { key: 'roomDof', page: 'Graphics', label: 'Depth of Field', opts: [
@@ -2414,19 +2414,21 @@ const TOS_OPT_GROUPS = [
 const TOS_GFX_GROUPS = [
   { key: 'frameCap', label: 'Frame Rate', why: 'Every 3-D view. Uncapped paints as fast as it can; the screen still shows it on its refresh', opts: [
     { v: 'vsync', t: 'Vsync: one frame a screen refresh', g: 'Vsync' },
+    { v: '120', t: 'At most 120 frames a second, for a fast screen', g: '120' },
     { v: '60', t: 'At most 60 frames a second', g: '60' },
     { v: '30', t: 'At most 30 frames a second: smoother on a slow machine, easier on a battery', g: '30' },
     { v: 'off', t: 'Uncapped: no governor, for reading the paint rate on the perf meter', g: 'Uncapped' } ] },
   { key: 'gfxAa', label: 'Anti-aliasing', why: 'Smooths jagged edges. FXAA softens lettering a little', opts: [
-    { v: 'auto', t: 'Automatic: MSAA, off on a phone', g: 'Auto' },
+    { v: 'auto', t: 'Automatic: MSAA, and on a computer drawn at two-thirds and rebuilt over time, sharpened; off on a phone', g: 'Auto' },
     { v: 'off', t: 'Off', g: 'Off' },
     { v: 'msaa', t: 'MSAA: geometry edges', g: 'MSAA' },
     { v: 'fxaa', t: 'FXAA: a post filter over the whole frame', g: 'FXAA' },
     { v: 'both', t: 'MSAA and FXAA', g: 'Both' },
-    { v: 'taa', t: 'TAA: temporal, takes the shimmer off fine detail, reads softer', g: 'TAA' } ] },
+    { v: 'taa', t: 'TAA: temporal, takes the shimmer off fine detail, reads softer', g: 'TAA' },
+    { v: 'taau', t: 'Upscaled: drawn at two-thirds and rebuilt over time, sharpened. Faster; signs stay sharp', g: 'Up' } ] },
   { key: 'gfxRes', label: 'Resolution', why: 'The city’s pixels against the screen’s. Automatic drops it when a frame is slow', opts: [
     { v: 'auto', t: 'Automatic', g: 'Auto' },
-    { v: 'full', t: 'Full: every screen pixel', g: '100%' },
+    { v: 'full', t: 'Full: every screen pixel, no upscaling', g: '100%' },
     { v: '75', t: 'Three quarters', g: '75%' },
     { v: '50', t: 'Half', g: '50%' } ] },
   { key: 'gfxRefl', label: 'Reflections', why: 'The city in wet roads and the sea: the whole scene drawn twice', opts: [
@@ -2445,6 +2447,28 @@ const TOS_GFX_GROUPS = [
   { key: 'gfxGovern', label: 'Adaptive Detail', why: 'Pulls the draw distance in when frames run slow', opts: [
     { v: 'auto', t: 'Automatic: on', g: 'Auto' }, { v: 'on', t: 'On', g: 'On' }, { v: 'off', t: 'Off: fixed distances, for measuring', g: 'Off' } ] },
 ];
+// Settings → Graphics → Quality: one press sets every row a preset names. Nothing is stored for the preset
+// itself: the row lights whichever one the settings match, so changing a row below reads as Custom.
+// Cel shading and the shadow style aren't in here: they're the look, not the quality.
+// Medium is the defaults, so it also undoes the other two.
+const TOS_GFX_PRESETS = [
+  { v: 'low', g: 'Low', t: 'Low: highest frame rate', set: { glass: 'lite', roomDof: 'off', weatherFx: 'off', frameCap: 'vsync', gfxAa: 'taau', gfxRes: '50',
+    gfxRefl: 'off', gfxSunShadow: 'off', gfxAo: 'off', gfxBloom: 'off', gfxClouds: 'off', gfxGovern: 'on' },
+    phone: { gfxAa: 'off' } },     // the upscaling needs the float target, which a phone doesn't have
+  { v: 'medium', g: 'Medium', t: 'Medium: balanced, what this device gets by default', set: { glass: 'auto', roomDof: 'on', weatherFx: 'on', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto',
+    gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto' } },
+  { v: 'high', g: 'High', t: 'High: best picture, needs a strong graphics card', set: { glass: 'full', roomDof: 'on', weatherFx: 'on', frameCap: 'vsync', gfxAa: 'msaa', gfxRes: 'full',
+    gfxRefl: 'full', gfxSunShadow: 'on', gfxAo: 'on', gfxBloom: 'on', gfxClouds: 'on', gfxGovern: 'off' },
+    phone: { gfxRes: 'auto' } },   // every pixel of a phone's screen is about four times what it draws now
+];
+const tosPresetSet = (p) => ({ ...p.set, ...(tosIsMobile() ? p.phone : null) });
+function tosPresetRow(s) {
+  const medium = TOS_GFX_PRESETS[1].set;   // a key never stored reads as its default
+  const now = TOS_GFX_PRESETS.find(p => Object.entries(tosPresetSet(p)).every(([k, v]) => String(s[k] ?? medium[k]) === v));
+  const pills = TOS_GFX_PRESETS.map(p =>
+    `<div class="tos-opt${p === now ? ' selected' : ''}" data-gfx-preset="${esc(p.v)}" title="${esc(p.t)}">${esc(p.g)}</div>`).join('');
+  return `<div class="tos-set-row"><span class="tos-set-label">Quality<span class="tos-set-val">${esc(now ? now.t : 'Custom: your own mix of the settings below')}</span></span><div class="tos-opts">${pills}</div></div>`;
+}
 // A pill row with a line under its label saying what it does.
 function tosGfxRow(gp, value) {
   const pills = gp.opts.map(o =>
@@ -2616,10 +2640,10 @@ function renderTabletSettings(d) {
   const layoutRows = TOS_OPT_GROUPS
     .filter(gp => !gp.page && !A11Y_OPTIONS.some(a => a.key === gp.key) && (!gp.mobileOnly || tosIsMobile()) && (!gp.desktopOnly || !tosIsMobile()))
     .map(gp => tosPillRow(gp.label, gp.key, s[gp.key], gp.opts)).join('');
-  // Graphics: the look first (the renderer at the top, then cel shading, shadows, depth of field, weather),
+  // Graphics: the Quality presets, then the look (the renderer at the top, then cel shading, shadows, depth of field, weather),
   // then the frame rate and GLASS's performance options.
   const lookOrder = ['glass', 'celShade', 'shadowStyle', 'roomDof', 'weatherFx'];
-  const gfxRows = TOS_OPT_GROUPS.filter(gp => gp.page === 'Graphics')
+  const gfxRows = tosPresetRow(s) + TOS_OPT_GROUPS.filter(gp => gp.page === 'Graphics')
     .sort((a, b) => lookOrder.indexOf(a.key) - lookOrder.indexOf(b.key))
     .map(gp => tosPillRow(gp.label, gp.key, s[gp.key], gp.opts)).join('') +
     TOS_GFX_GROUPS.map(gp => tosGfxRow(gp, s[gp.key] || gp.opts[0].v)).join('');
@@ -7083,11 +7107,16 @@ function wireTabletSettings() {
     el.addEventListener('click', () => {
       const o = benchLoad(), k = el.getAttribute('data-bench-key'), v = el.getAttribute('data-bench-val');
       if (v === '') delete o[k]; else o[k] = Number(v);
-      benchSave(o); sfx(TOS_SELECT_DEF); render();
+      benchSave(o); sfx(TOS_SELECT_DEF);
+      // Move the highlight in place: a full render() puts the page back at the top.
+      el.parentElement.querySelectorAll('[data-bench-key]').forEach(p => p.classList.toggle('selected', p === el));
     });
   });
   _overlay.querySelectorAll('[data-bench-reset]').forEach(el => {
-    el.addEventListener('click', () => { benchSave({}); sfx(TOS_SELECT_DEF); render(); });
+    el.addEventListener('click', () => {
+      benchSave({}); sfx(TOS_SELECT_DEF);
+      _overlay.querySelectorAll('[data-bench-key]').forEach(p => p.classList.toggle('selected', p.getAttribute('data-bench-val') === ''));
+    });
   });
   _overlay.querySelectorAll('[data-set-page]').forEach(el => {
     el.addEventListener('click', () => {
@@ -7402,6 +7431,17 @@ function wireTabletSettings() {
     s.audio = { ...DEFAULT_AUDIO_SETTINGS };
     commit(s);
     render();
+  });
+  _overlay.querySelectorAll('[data-gfx-preset]').forEach(el => {
+    el.addEventListener('click', () => {
+      const p = TOS_GFX_PRESETS.find(q => q.v === el.getAttribute('data-gfx-preset'));
+      if (!p) return;
+      sfx(TOS_SELECT_DEF);
+      const s = loadSettings();
+      Object.assign(s, tosPresetSet(p));
+      commit(s);
+      render();
+    });
   });
   // Graphics back to Automatic: the frame cap and GLASS's options. The look rows (renderer, cel shading) are taste and stay.
   _overlay.querySelector('[data-reset-gfx]')?.addEventListener('click', () => {

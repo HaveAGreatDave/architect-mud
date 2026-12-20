@@ -1,7 +1,7 @@
 {
-  "total": 166763,
-  "perModel": 5315,
-  "worstKey": "named:themeridianlobby",
+  "total": 171921,
+  "perModel": 5884,
+  "worstKey": "type:slagworks",
   "seeds": 6,
   "note": "MEAN faces over 6 seeds, not one. npm run gl:mesh -- --write re-blesses this. Say why in the commit."
 }

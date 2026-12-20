@@ -171,6 +171,7 @@ import { BLUE_NOISE_GLSL } from './core/glsl/bluenoise.js';
 import { ACES_GLSL } from './core/glsl/tone.js';
 import { createTAA } from './taa.js';
 import { target as coreTarget } from './core/target.js';
+import { texture2D } from './core/texture.js';
 
 
 function link(gl, fsrc) {
@@ -232,6 +233,14 @@ void main() {
   outColor = (lB < lMin || lB > lMax) ? a : b;
 }`;
 
+// The scene's depth stretched to the output's size for the layers after an upscaling split (see `split`): the nearest
+// small pixel's, never a blend of two, which would be a surface that isn't there.
+const DEPTH_UP_FRAG = `#version 300 es
+precision highp float;
+uniform highp sampler2D uDepth;
+uniform vec2 uScale;
+void main() { gl_FragDepth = texelFetch(uDepth, min(ivec2(gl_FragCoord.xy * uScale), textureSize(uDepth, 0) - 1), 0).r; }`;
+
 export function createHDRLayer(gl) {
   // ⚠ WITHOUT THIS EXTENSION RGBA16F IS NOT COLOUR-RENDERABLE, and the framebuffer simply comes
   // back incomplete. It is core-adjacent and near-universal on anything that runs WebGL2 at all,
@@ -263,9 +272,17 @@ export function createHDRLayer(gl) {
     fxaaSrc: fxaa ? gl.getUniformLocation(fxaa, 'uSrc') : null,
     fxaaTexel: fxaa ? gl.getUniformLocation(fxaa, 'uTexel') : null,
   };
+  // Made the first time a frame upscales.
+  let depthUp = null;
   const emptyVao = gl.createVertexArray();
 
   let W = 0, H = 0, samples = 0, most = 4;
+  // ── TEMPORAL UPSCALING (RENDER_TUNE.glTaau, glass-120.md "Temporal upscaling") ──
+  // IW x IH is the size the scene is drawn at: W x H, or smaller when `bind` is given an inner size. The multisampled
+  // target is IW x IH, and so are `low` (its resolved colour and depth, which the TAA reads). `resolved`, the bloom,
+  // the history and the late layers stay W x H: the split rebuilds the full-size picture in the temporal resolve
+  // (gl/taa.js upscale), and the signs, sprites and wires drawn after it are drawn at full size.
+  let IW = 0, IH = 0, low = null;
   let msFbo = null, msColor = null, msDepth = null, resolved = null;
   let ldr = null;     // the graded eight-bit frame FXAA reads; built on first use
   let chain = [];      // per octave: { bright, a, b }
@@ -285,13 +302,14 @@ export function createHDRLayer(gl) {
     }
     if (post) { gl.deleteFramebuffer(post.fbo); gl.deleteTexture(post.depth); }
     if (soft) { gl.deleteFramebuffer(soft.fbo); gl.deleteTexture(soft.tex); }
-    msFbo = msColor = msDepth = resolved = ldr = post = soft = null; chain = []; W = H = 0;
+    if (low) { low.color.dispose(); gl.deleteFramebuffer(low.fbo); gl.deleteTexture(low.depth); }
+    msFbo = msColor = msDepth = resolved = ldr = post = soft = low = null; chain = []; W = H = IW = IH = 0;
   }
 
-  function resize(w, h, cap = 4) {
-    if (w === W && h === H && cap === most && msFbo) return true;
+  function resize(w, h, cap = 4, iw = w, ih = h) {
+    if (w === W && h === H && iw === IW && ih === IH && cap === most && msFbo) return true;
     dispose();
-    W = w; H = h; most = cap;
+    W = w; H = h; IW = iw; IH = ih; most = cap;
     // The device's own best sample count for this format, capped — four is where the returns on a
     // building edge stop being visible and the bandwidth keeps going up. A caller can ask for fewer
     // (`cap`, 0 for none), as the ballpark's tiers do.
@@ -300,12 +318,12 @@ export function createHDRLayer(gl) {
 
     msColor = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, msColor);
-    if (samples > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA16F, w, h);
-    else gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA16F, w, h);
+    if (samples > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA16F, iw, ih);
+    else gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA16F, iw, ih);
     msDepth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, msDepth);
-    if (samples > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
-    else gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    if (samples > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, iw, ih);
+    else gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, iw, ih);
     msFbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msColor);
@@ -316,6 +334,21 @@ export function createHDRLayer(gl) {
 
     resolved = target(gl, w, h, gl.RGBA16F);
     if (!resolved) { dispose(); return false; }
+    if (iw !== w || ih !== h) {
+      // the scene resolved at its own size, colour and depth, for the temporal resolve to read (and the late
+      // layers' full-size depth to be scaled from)
+      const color = coreTarget(gl, { w: iw, h: ih, float: true });
+      const depth = texture2D(gl, { w: iw, h: ih, depth: true });
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      if (color) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color.tex, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+      const okL = !!color && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!okL) { if (color) color.dispose(); gl.deleteFramebuffer(fbo); gl.deleteTexture(depth); dispose(); return false; }
+      low = { color, depth, fbo };
+    }
     for (const div of OCTAVES) {
       const bw = Math.max(1, Math.floor(w / div)), bh = Math.max(1, Math.floor(h / div));
       const c = { bright: target(gl, bw, bh, gl.RGBA16F), a: target(gl, bw, bh, gl.RGBA16F), b: target(gl, bw, bh, gl.RGBA16F) };
@@ -329,13 +362,48 @@ export function createHDRLayer(gl) {
   // pass clears colour and depth itself and the cloud pass deliberately clears only colour, and
   // that difference is what lets the deck test against the city's depth. Clearing here would
   // quietly delete the second half of that.
-  function bind(w, h, cap = 4) {
-    if (!resize(w, h, cap)) { bound = false; return false; }
+  // `inner` ([w, h], smaller than w x h) draws the scene at that size for the temporal upscale (see IW above); the
+  // caller has to split (`split`) before the late layers, or composite scales the scene up plainly.
+  function bind(w, h, cap = 4, inner = null) {
+    const iw = inner ? Math.max(1, Math.min(w, inner[0] | 0)) : w, ih = inner ? Math.max(1, Math.min(h, inner[1] | 0)) : h;
+    if (!resize(w, h, cap, iw, ih)) { bound = false; return false; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo);
-    gl.viewport(0, 0, w, h);
+    gl.viewport(0, 0, iw, ih);
     bound = true;
     splitDone = false;
     return true;
+  }
+
+  // ⚠ NEVER BLIT A DEPTH BUFFER TO ANOTHER SIZE. On ANGLE's D3D11 (Chrome and Opera on Windows) a stretched depth blit
+  // raises no error and doesn't stretch: it copies the small picture unscaled into the bottom left corner and leaves the
+  // rest at "nothing there". Every sign, glow and wire was tested against that, so the street's lights shone through a
+  // room's walls and the room's lens took the picture for the far distance (2026-12-15, glass-notes.md).
+  // Cleared first and drawn with whatever depth test is set (less, or less or equal), so the test needn't be put back.
+  function stretchDepth() {
+    if (!depthUp) {
+      const prog = link(gl, DEPTH_UP_FRAG);
+      depthUp = { prog, depth: prog && gl.getUniformLocation(prog, 'uDepth'), scale: prog && gl.getUniformLocation(prog, 'uScale') };
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, post.fbo);
+    gl.viewport(0, 0, W, H);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (depthUp.prog) {
+      gl.enable(gl.DEPTH_TEST);
+      gl.colorMask(false, false, false, false);
+      gl.useProgram(depthUp.prog);
+      gl.bindVertexArray(emptyVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, low.depth);
+      gl.uniform1i(depthUp.depth, 0);
+      gl.uniform2f(depthUp.scale, IW / W, IH / H);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.colorMask(true, true, true, true);
+      gl.disable(gl.DEPTH_TEST);
+    }
+    gl.depthMask(false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   // ── THE TAA SPLIT (RENDER_TUNE.glTaa) ──────────────────────────────────────────────────────
@@ -373,17 +441,41 @@ export function createHDRLayer(gl) {
       if (!ok) { gl.deleteFramebuffer(fbo); gl.deleteTexture(depth); taa = null; return false; }
       post = { fbo, depth };
     }
-    resolveScene();
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, post.fbo);
-    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    const out = taa.run(resolved.tex, post.depth, W, H, o);
+    let out;
+    if (low) {
+      // upscaling: the scene's colour and depth resolved at their own size, the temporal resolve rebuilding the full
+      // size from them, and the late layers' depth scaled up from the scene's (stretchDepth)
+      resolveScene();
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, low.fbo);
+      gl.blitFramebuffer(0, 0, IW, IH, 0, 0, IW, IH, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      stretchDepth();
+      out = taa.run(low.color.tex, low.depth, W, H, { ...o, inW: IW, inH: IH });
+    } else {
+      resolveScene();
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, post.fbo);
+      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      out = taa.run(resolved.tex, post.depth, W, H, o);
+    }
     if (out) {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, out.fbo);
+      // the resolve's output onto the resolved colour: sharpened (taa.js sharpen, `o.sharpen`), or copied as it is
+      if (!(o.sharpen > 0 && taa.sharpen(out.tex, resolved.fbo, W, H, o.sharpen))) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, out.fbo);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolved.fbo);
+        gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      }
+    } else if (low) {
+      // no resolve this frame: the scene scaled up plainly, so the frame is still whole
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, low.color.fbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolved.fbo);
-      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.blitFramebuffer(0, 0, IW, IH, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     }
@@ -407,11 +499,13 @@ export function createHDRLayer(gl) {
   function depthCopy() {
     if (!bound) return null;
     const src = splitDone && post ? post.fbo : msFbo;
-    if (!soft || soft.w !== W || soft.h !== H) {
+    // before an upscaling split the scene is IW x IH; the copy is that size (a multisampled blit can't scale)
+    const cw = splitDone ? W : IW, ch = splitDone ? H : IH;
+    if (!soft || soft.w !== cw || soft.h !== ch) {
       if (soft) { gl.deleteFramebuffer(soft.fbo); gl.deleteTexture(soft.tex); soft = null; }
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, W, H);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, cw, ch);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -423,11 +517,12 @@ export function createHDRLayer(gl) {
       const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
       gl.bindFramebuffer(gl.FRAMEBUFFER, src);
       if (!ok) { gl.deleteFramebuffer(fbo); gl.deleteTexture(tex); return null; }
-      soft = { fbo, tex, w: W, h: H };
+      if (soft) { gl.deleteFramebuffer(soft.fbo); gl.deleteTexture(soft.tex); }
+      soft = { fbo, tex, w: cw, h: ch };
     }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, soft.fbo);
-    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.blitFramebuffer(0, 0, cw, ch, 0, 0, cw, ch, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, src);
@@ -453,8 +548,17 @@ export function createHDRLayer(gl) {
 
     // 1. Multisample resolve. ⚠ NEAREST and matching rectangles: a resolve blit is not a scale.
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, low ? low.color.fbo : resolved.fbo);
+    gl.blitFramebuffer(0, 0, IW, IH, 0, 0, IW, IH, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  }
+  // A scene drawn smaller that never reached a split: scaled up plainly, so the composite still has a whole frame.
+  function upscalePlain() {
+    if (!low) return;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, low.color.fbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolved.fbo);
-    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.blitFramebuffer(0, 0, IW, IH, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
   }
@@ -500,7 +604,7 @@ export function createHDRLayer(gl) {
     bound = false;
     // After a TAA split the resolved colour already holds the frame, with the late layers on it.
     if (splitDone) { splitDone = false; gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(emptyVao); }
-    else resolveScene();
+    else { resolveScene(); upscalePlain(); }
     const bloomOn = opts.bloom > 0;
     gl.activeTexture(gl.TEXTURE0);
     if (bloomOn) gatherBloom(opts);
@@ -516,6 +620,10 @@ export function createHDRLayer(gl) {
       aa = !!ldr;
     }
     use(comp, aa ? ldr.fbo : null, W, H);
+    // `over`: the canvas already holds the layers under the world (gl/under.js), and the world, premultiplied with
+    // a transparent sky, goes over them, on the write that reaches the canvas (the grade's, or FXAA's below)
+    const over = !!opts.over;
+    if (over && !aa) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex); gl.uniform1i(u.compScene, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomOn ? chain[0].b.tex : resolved.tex); gl.uniform1i(u.compB0, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, bloomOn ? chain[1].b.tex : resolved.tex); gl.uniform1i(u.compB1, 2);
@@ -531,11 +639,13 @@ export function createHDRLayer(gl) {
       // 5. FXAA onto the canvas. ⚠ The source is NEAREST-agnostic: the taps sit on texel centres or
       // between them on purpose, and the target's LINEAR filter is what the sub-pixel taps need.
       use(fxaa, null, W, H);
+      if (over) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, ldr.tex); gl.uniform1i(u.fxaaSrc, 0);
       gl.uniform2f(u.fxaaTexel, 1 / W, 1 / H);
       fullscreen();
     }
 
+    if (over) gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     // ⚠ AND THE STATE GOES BACK, which is the mistake the occlusion pass shipped once: leave the
     // depth mask closed and the NEXT pass into this canvas — the cloud deck, on the same depth
@@ -555,7 +665,7 @@ export function createHDRLayer(gl) {
     if (!bound) return null;
     bound = false;
     if (splitDone) { splitDone = false; gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(emptyVao); }
-    else resolveScene();
+    else { resolveScene(); upscalePlain(); }
     const bloomOn = opts.bloom > 0;
     gl.activeTexture(gl.TEXTURE0);
     if (bloomOn) gatherBloom(opts);
@@ -598,6 +708,8 @@ export function createHDRLayer(gl) {
   }
 
   return { bind, split, depthCopy, composite, resolve, peak, dispose, get size() { return [W, H]; }, get samples() { return samples; },
+    // the size the scene is drawing at: [IW, IH] before an upscaling split, [W, H] after it or without one
+    get drawSize() { return bound && !splitDone ? [IW, IH] : [W, H]; },
     // The framebuffer the scene is drawing into while bound, so a pass that has to rebind it after
     // drawing somewhere else can say so without asking the driver (see cloudvol.js). After a TAA
     // split that is the single-sample one the late layers draw into.

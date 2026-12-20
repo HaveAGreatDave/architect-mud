@@ -103,6 +103,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy comes off the wall at $player in a rush of stink.",

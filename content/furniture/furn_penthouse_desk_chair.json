@@ -1,0 +1,28 @@
+{
+  "description": "A black office chair, set a little higher than it needs to be.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "office chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "office"
+    },
+    "spot": {
+      "at": [
+        -0.4,
+        2.65
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_penthouse_desk_chair",
+  "name": "desk chair",
+  "object_type": "furniture",
+  "price": 900,
+  "zone_id": "zone_solenne_penthouse_e"
+}

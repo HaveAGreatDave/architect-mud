@@ -94,10 +94,17 @@
   "dodge": 3,
   "faction": "police",
   "flags": {
+    "voice": "person",
     "engage_lines": [
       "SPECTER-PD. Hands where I can see them.",
       "Dispatch, I've got one. Yeah, the stupid kind.",
       "Stop resisting. You're not resisting? Start, it's quicker."
+    ],
+    "hurt_cries": [
+      "Ow! I need backup here!",
+      "Assaulting an officer! Down on the ground!",
+      "Christ, that hurt.",
+      "Drop it! Drop it now!"
     ]
   },
   "hit": 4,

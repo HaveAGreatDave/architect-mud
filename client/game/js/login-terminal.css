@@ -17,6 +17,8 @@
 	--lt-etch: color-mix(in srgb, var(--text) 72%, var(--lt-steel));
 	--lt-head: "Oxanium", var(--font-mono, monospace);
 	--lt-on: var(--green, #5f5);
+	/* A tube with no power: the grey-green phosphor behind dark glass, palest where the room's light lands. */
+	--lt-dead: radial-gradient(95% 90% at 42% 36%, #3b423e, #262c29 48%, #121614 82%, #0a0c0b);
 	/* The tube's dark corners and inner shadow: black on a dark theme, the page colour darkened on a light one. */
 	--lt-shade: #000;
 	/* flex-start with the desk's margin:auto, never align-items:center: a centred child taller
@@ -124,7 +126,7 @@
 	40% { transform: scale(1, 0.01); filter: brightness(3); }
 	100% { transform: scale(1, 1); filter: brightness(1); }
 }
-.lt-pwr-off .lt-glass { background: #020203; }
+.lt-pwr-off .lt-glass { background: var(--lt-dead); }
 /* Opened with the power off: the tube is already dark, so it doesn't play the collapse. */
 .lt-cold .lt-screen { animation: none; }
 
@@ -161,7 +163,7 @@
 	--lt-c64-ink: var(--text);
 	padding: 7% 8%; background: var(--lt-c64-border);
 }
-.lt-pwr-off .lt-term { background: #020203; }
+.lt-pwr-off .lt-term { background: var(--lt-dead); }
 .lt-c64 {
 	position: relative; z-index: 1; height: 100%; overflow-y: auto; scrollbar-width: none; padding: 12px 14px;
 	border-radius: 6% / 8%; filter: url(#lt-bulge);
@@ -491,7 +493,7 @@
 }
 @keyframes lt-load { to { background-position: 0 44px; } }
 .lt-crt-off .lt-term.lt-loading, .lt-pwr-off .lt-term.lt-loading { animation: none; background: var(--lt-c64-border); }
-.lt-pwr-off .lt-term.lt-loading { background: #020203; }
+.lt-pwr-off .lt-term.lt-loading { background: var(--lt-dead); }
 
 /* ── Light ─────────────────────────────────────────────────────────────────────────────────
    A soft sheen across every plate from the top left, where the tubes' glare comes from, and a
@@ -526,7 +528,7 @@
 
 /* Each monitor's maker's badge and its power LED, under the tube. */
 .lt-badge { display: flex; align-items: center; justify-content: space-between; padding: 2px 18px 0; }
-.lt-badge span {
+.lt-badge > span {
 	font: 700 0.75rem/1 "Orbitron", var(--lt-head); letter-spacing: 3px; padding: 4px 8px; border-radius: 2px;
 	color: color-mix(in srgb, var(--lt-steel) 30%, #fff);
 	background: linear-gradient(180deg, #2a2d31, #111315);
@@ -682,3 +684,21 @@
 .lt-floor { position: absolute; left: 15%; right: 15%; bottom: -12vh; height: 28vh;
 	background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%); }
 @media (prefers-reduced-motion: reduce) { .lt-blinds { display: none; } }
+
+/* ── The city monitor's own power switch (flip.mon in login-terminal.js), off when the desk opens ───── */
+.lt-monsw { flex-direction: row; gap: 12px; }
+.lt-monsw .lt-pled { margin-left: 2px; }
+.lt-city-off .lt-city { background: var(--lt-dead); }
+.lt-city-off .lt-cityscr { opacity: 0; animation: none; transition: none; }
+.lt-city-off .lt-cityscr.lt-cut { animation: lt-collapse 0.42s ease-in forwards; }
+/* No raster on a dead tube, so no scanlines. */
+.lt-city-off .lt-city::after, .lt-pwr-off .lt-glass::after { display: none; }
+.lt-city-off .lt-mon-city .lt-pled { background: radial-gradient(circle at 40% 35%, #444, #000); box-shadow: 0 0 0 2px var(--lt-steel-lo); }
+.lt-city-off .lt-live b { color: color-mix(in srgb, var(--red) 25%, #000); animation: none; }
+/* The SIG panel reads this monitor's signal, so it's dark with it. */
+.lt-city-off .lt-freq { color: transparent; text-shadow: none; }
+.lt-city-off .lt-scale { filter: brightness(0.18) saturate(0.4); }
+.lt-city-off :is(.lt-needle, .lt-blip) { visibility: hidden; }
+.lt-city-off .lt-tubes i { --t: 0; }
+.lt-city-off .lt-tune .lt-acq { visibility: hidden; animation: none; }
+@media (prefers-reduced-motion: reduce) { .lt-city-off .lt-cityscr.lt-cut { animation: none; } }

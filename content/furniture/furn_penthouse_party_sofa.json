@@ -1,0 +1,35 @@
+{
+  "description": "A long white sofa facing the north glass. It would show a stain from across the room, and there aren't any.",
+  "flags": {
+    "aliases": [
+      "sofa",
+      "couch"
+    ],
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        3,
+        0.95,
+        0.72
+      ],
+      "fabric": "#d8d2c4",
+      "form": "sofa"
+    },
+    "spot": {
+      "at": [
+        2.9,
+        4
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_penthouse_party_sofa",
+  "name": "white sofa",
+  "object_type": "furniture",
+  "price": 2400,
+  "zone_id": "zone_solenne_penthouse_4"
+}

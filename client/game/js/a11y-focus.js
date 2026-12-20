@@ -451,7 +451,9 @@ export function initA11yFocus() {
         if (!wasActive.isConnected || wasActive !== _active) return;
         const cs = (() => { try { return getComputedStyle(wasActive); } catch { return null; } })();
         if (cs && cs.display === 'none') return;
-        const btn = findCloseControl([...wasActive.querySelectorAll('button,[role="button"],a,span,div,[data-a11y-close]')]);
+        // The 3D view's ✕ is never Escape's: Escape there is for the dialogs inside the view, and O closes it.
+        const btn = findCloseControl([...wasActive.querySelectorAll('button,[role="button"],a,span,div,[data-a11y-close]')]
+          .filter((n) => !n.closest('.fl-root')));
         // No close control is a real answer: some panels are a decision you have
         // to make. Never force it.
         try { btn?.click(); } catch { /* the panel's own handler threw; not ours to fix */ }

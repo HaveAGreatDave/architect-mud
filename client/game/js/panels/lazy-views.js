@@ -250,7 +250,7 @@ export const freelookSetSky = ifLoaded(freelook, 'freelookSetSky');
 export const freelookSetActors = ifLoaded(freelook, 'freelookSetActors');
 export const freelookSetFoes = ifLoaded(freelook, 'freelookSetFoes');
 export const freelookCombatBeat = ifLoaded(freelook, 'freelookCombatBeat');
-export const freelookEngage = ifLoaded(freelook, 'freelookEngage');
+export const freelookTape = ifLoaded(freelook, 'freelookTape');
 export const freelookSetHere = ifLoaded(freelook, 'freelookSetHere');
 export const freelookSetContacts = ifLoaded(freelook, 'freelookSetContacts');
 export const freelookSetWalkers = ifLoaded(freelook, 'freelookSetWalkers');
@@ -262,6 +262,7 @@ export const freelookDoors = ifLoaded(freelook, 'freelookDoors');
 export const freelookTakeRoom = ifLoaded(freelook, 'freelookTakeRoom', false);
 export const freelookInside = ifLoaded(freelook, 'freelookInside', false);
 export const freelookLocks = ifLoaded(freelook, 'freelookLocks', false);
+export const freelookNear = ifLoaded(freelook, 'freelookNear', false);
 export const freelookRide = ifLoaded(freelook, 'freelookRide', false);
 export const freelookLockHack = ifLoaded(freelook, 'freelookLockHack', false);
 export const freelookGlass = ifLoaded(freelook, 'freelookGlass', false);
@@ -276,6 +277,7 @@ export const freelookGreeted = ifLoaded(freelook, 'freelookGreeted', false);
 export const freelookAttFx = ifLoaded(freelook, 'freelookAttFx', false);
 export const freelookHeldLook = ifLoaded(freelook, 'freelookHeldLook', false);
 export const freelookVat = ifLoaded(freelook, 'freelookVat', false);
+export const freelookVatPending = ifLoaded(freelook, 'freelookVatPending', undefined);   // the pipe slide's begun: the vat's wake waits for your body
 export const freelookCanTake = ifLoaded(freelook, 'freelookCanTake', false);
 export const freelookComing = ifLoaded(freelook, 'freelookComing', false);
 export const freelookOutlook = ifLoaded(freelook, 'freelookOutlook', undefined);   // the view out's faces inside one world (sixty-fps.md); dropped while the street view isn't loaded, and the city draws
@@ -288,6 +290,7 @@ export const freelookScene = ifLoaded(freelook, 'freelookScene', false);
 export const freelookPiece = ifLoaded(freelook, 'freelookPiece', false);
 export const freelookInteriors = ifLoaded(freelook, 'freelookInteriors', false);
 export const freelookBoard = ifLoaded(freelook, 'freelookBoard', false);
+export const freelookSlotSpin = ifLoaded(freelook, 'freelookSlotSpin', false);
 export const freelookPokerPane = ifLoaded(freelook, 'freelookPokerPane', false);
 export const freelookPack = ifLoaded(freelook, 'freelookPack');
 export const freelookPackDirty = ifLoaded(freelook, 'freelookPackDirty');
@@ -303,6 +306,7 @@ export const mountPoker3D = call(poker3d, 'mountPoker3D');
 
 const intro = lazy('intro-cinematic', () => import('./intro-cinematic.js'), { glass: false });
 export const playIntroCinematic = call(intro, 'playIntroCinematic');
+export const abortIntroCinematic = ifLoaded(intro, 'abortIntroCinematic');
 
 const splice = lazy('splicelab', () => import('./splicelab.js'), { glass: false });
 export const applySplicePreview = ifLoaded(splice, 'applySplicePreview');

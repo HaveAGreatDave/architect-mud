@@ -6,7 +6,7 @@
   "ambient_theme": "indoors",
   "bg_color": "#2f3a47",
   "color": "#efe4cd",
-  "description": "The penthouse's first floor: the kitchen in black stone, the long table, the bar. Glass down the west side and along the south, and a stair in the corner going <b>up</b> three more floors. The hall is <b>east</b>.",
+  "description": "The penthouse's first floor. A black stone kitchen runs down one side, with a long table beside it and a bar at the south end. Glass runs down the west side and along the south. The hall is <b>east</b>, the bathroom is <b>in</b>, and the stair by the west glass goes <b>up</b> three more floors.",
   "exits": {
     "east": "zone_solenne_penthouse_hall",
     "in": "zone_solenne_penthouse_bath",
@@ -19,8 +19,32 @@
     "is_interior": true,
     "rest_multiplier": 2,
     "room": {
-      "balcony": false,
+      "balcony": {
+        "d": 2.4
+      },
       "d": 10.86,
+      "decor": {
+        "ceiling": {
+          "band": 0.42,
+          "drop": 0.16,
+          "hex": "#efeae0",
+          "kind": "cove",
+          "trim": "#b8913e"
+        },
+        "rug": false,
+        "walls": [
+          {
+            "hex": "#4a3020",
+            "kind": "walnut",
+            "on": [
+              "left",
+              "back"
+            ],
+            "pitch": 1.1,
+            "trim": "#b8913e"
+          }
+        ]
+      },
       "doors": {
         "east": 4.5
       },
@@ -37,16 +61,6 @@
       ],
       "ground": "stone",
       "h": 3.6,
-      "pit": {
-        "at": [
-          -3,
-          3,
-          3.2,
-          8.4
-        ],
-        "depth": 0.42,
-        "step": 0.42
-      },
       "stair": {
         "at": [
           1.86,
@@ -55,9 +69,15 @@
         "climb": "back",
         "w": 1.1
       },
-      "storey": 39,
+      "storey": 28,
       "storeys": 32,
       "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#efeae0",
+        "trim": "#17130f",
+        "wall": "#d8d2c6"
+      },
       "w": 5.02
     },
     "window": {

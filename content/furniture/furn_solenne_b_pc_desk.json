@@ -1,5 +1,5 @@
 {
-  "description": "An L of smoked black glass on steel in the corner where the two windows meet. A black tower on one end glows through its glass side. The monitor is as wide as a door and has Claude open on it, the cursor waiting.",
+  "description": "An L of smoked black glass on steel in the corner where the two windows meet. A black tower on one end glows through its glass side. The monitor is as wide as a door and shows an old Commodore screen in two blues, asking for a password.",
   "flags": {
     "aliases": "desk",
     "interactions": [
@@ -8,7 +8,7 @@
     "look": {
       "arche": "surface",
       "form": "pcdesk",
-      "screen": "claude"
+      "screen": "basic"
     },
     "spot": {
       "along": -1.59,
@@ -16,6 +16,7 @@
     },
     "spot_staff": true,
     "terminal": {
+      "boot_pass": "1234",
       "drive": "net_drive_cyd",
       "line": true
     }

@@ -58,6 +58,9 @@ const BASE = {
   whip: 0.14,      // the arm comes forward quicker than it goes back
   wrist: 1,        // how loose the hands are: they trail the forearm's swing
   fly: 0,          // a run's rise off the ground while both feet are up (metres); 0 for anything that walks
+  kick: 0.8,       // how early in the swing the foot is highest (the swing's time to this power): lower, the heel comes up sooner
+  cycle: 0,        // seconds a stride as authored, where the step's length doesn't say (a run); 0 works it out from the step
+  spring: 0,       // 1: the hips don't vault over the stance leg; they ride level through it, as low as its ends allow (a run)
 };
 
 // Each gait is the base with a few numbers changed. The names are the clips' ('walk' + the key).
@@ -104,8 +107,14 @@ export const GAITS = {
   Proud: { step: 0.6, duty: 0.61, lift: 0.045, strike: 8, push: 18, yaw: 3.5, list: 1.6, sway: 0.018, lean: -3, roll: 2, bend: 0.6, head: -7, arm: 9, elbow: 12, elbowSwing: 6, abduct: 0.09, across: 1, toeOut: 8, settle: 0.5, tiltSwing: 0.4, wrist: 0.5 },
   // a run, as Shift has you: each foot down little more than a third of the stride, so both are off the ground between
   // steps; the hips sink into each landing (bounce, negative) and lift in the air, the knee stays bent, the heel kicks up
-  // behind, the body leans into it and the arms drive from bent elbows. Its step is the longest any gait has.
+  // behind, the body leans into it and the arms drive from bent elbows. Its step is longer than any walk's.
   Run: { step: 0.9, duty: 0.38, ahead: 0.38, lift: 0.17, give: 0.95, crouch: 0.03, bounce: -0.035, fly: 0.045, strike: 4, push: 30, tilt: 9, yaw: 7, list: 2.4, sway: 0.012, lean: 8, roll: 8, bend: 1, head: 2, arm: 36, elbow: 86, elbowSwing: 16, abduct: 0.12, across: 12, settle: 2, tiltSwing: 0.6, lag: 0.025, whip: 0.08, wrist: 0.4, phase: 0.02 },
+  // somebody running after somebody, at about 4.5 m/s (SPECTER-PD sent to a crime, plugins/streetfoes respondStep): a
+  // stride near three metres at about 180 steps a minute, a short contact and a long flight. A walk's hips vault over
+  // the stance leg, which on steps this long bobs them up and down like a giant's stroll, so these ride level and low
+  // through the stance (`spring`), the knee giving under them, and rise in the air. Leaning in, the elbows bent and
+  // driving, the heel kicked up behind, the left arm swinging a little shorter than the right.
+  Chase: { step: 1.4, duty: 0.29, cycle: 0.62, ahead: 0.36, lift: 0.42, kick: 0.55, give: 0.97, bounce: -0.025, fly: 0.015, spring: 1, strike: 3, push: 50, tilt: 8, yaw: 8, list: 2.6, sway: 0.014, lean: 7, roll: 9, bend: 1.4, head: 1, arm: 38, elbow: 84, elbowSwing: 20, abduct: 0.13, across: 13, settle: 2.2, tiltSwing: 0.7, lag: 0.03, whip: 0.1, wrist: 0.5, phase: 0.025 },
   // too much energy for a walk: up off every step, the arms swinging to the chest
   Bouncy: { step: 0.63, duty: 0.55, lift: 0.085, bounce: 0.03, strike: 5, push: 32, yaw: 5.5, roll: 6, lean: 1.5, head: -4, arm: 29, elbow: 30, elbowSwing: 30, abduct: 0.12, across: 6, phase: 0.05, settle: 1.8, wrist: 1.8, whip: 0.2 },
   // a few drinks in: the line wanders and the steps come a little uneven, but they're still walking
@@ -116,6 +125,9 @@ export const GAITS = {
   Waddle: { step: 0.4, duty: 0.6, width: 0.11, lift: 0.035, sway: 0.06, list: 0.8, bend: 7, yaw: 5, roll: 2, lean: 0, head: -1, arm: 9, elbow: 24, elbowSwing: 6, abduct: 0.26, across: 0, toeOut: 17, strike: 4, push: 12, settle: 1.4 },
 };
 export const GAIT_NAMES = Object.keys(GAITS);
+// The run a crowd runs (actor3d.js bakes it as `run`, and the close-up figure plays this for a `run`): somebody sent
+// after somebody, SPECTER-PD on a call (glass/street-gait.js)
+export const RUN_GAIT = 'walkChase';
 
 // WHICH WAY THE WALK GOES. `a` is the way they're going against the way they face, radians, positive toward the
 // figure's left: 0 ahead, π backwards, ±π/2 sideways. The hips take the whole of a shallow diagonal, up to
@@ -174,7 +186,7 @@ export function gaitClips(K) {
       z = (2 * s3 - 3 * s2 + 1) * -zb + (s3 - 2 * s2 + s) * m + (-2 * s3 + 3 * s2) * zf + (s3 - s2) * m;
       // the knee leads: the foot comes up fast behind and lowers slowly in front
       const clear = hurt ? G.lift * 0.7 : G.lift;
-      lift = clear * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.8)), 1.3);
+      lift = clear * Math.pow(Math.sin(Math.PI * Math.pow(s, G.kick)), 1.3);
       Pu = G.push * (1 - smooth(0, 0.3, s)); S = G.strike * smooth(0.55, 1, s);
       w = smooth(0.7, 1, s);   // loaded by the time it lands, so the hips don't drop a step at the strike
       // a run's leaves the body gradually as it comes up, so the hips rise off it into the air rather than jumping
@@ -243,6 +255,12 @@ export function gaitClips(K) {
     return lo;
   }
 
+  // where through a stance a spring gait's hips are held under the leg's reach
+  const SPRING_U = [0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 0.97];
+  // the hips' wave for a spring gait at the right foot's phase `pr`: 0 at mid-stance, (1 - cos) / 2 up to 1 in the middle
+  // of the flight, twice a cycle; the sink below where the stance ends and the rise above it
+  const springWave = (G, pr) => { const v = (1 - Math.cos(2 * TAU * (pr - G.duty / 2))) / 2, sink = -G.bounce; return -sink + (sink + G.fly) * v; };
+
   // `sk` is STRIDE WARPING (docs/proposals/animation-blending.md step 4): the step shortened for somebody going slower
   // than the gait's own pace, with the swing foot lifted a little less. Never lengthened: past the authored step most
   // gaits' legs run out of reach and the planted foot slides (scripts/shapes/gaits.mjs). A limp's warped clock and a
@@ -285,7 +303,18 @@ export function gaitClips(K) {
       const down = (q) => 1 - smooth(G.duty, G.duty + 0.03, q) * (1 - smooth(0.97, 1, q));
       air = G.fly * (1 - down(pr)) * (1 - down(pl)) * Math.max(0, Math.cos(2 * TAU * (pr - (G.duty + 0.5) / 2)));
     }
-    P.root[1] = Math.min(0.02, lo) - G.crouch + mid + air;
+    // A spring gait's hips (a run's) don't vault over the stance leg. They're held no higher than it reaches at the ends of
+    // its stance, the far ends of the step (each foot's reach sampled through its stance where this pose's hips are),
+    // and go up and down on one smooth wave a step: lowest in the middle of the stance, the knee giving under the
+    // landing (`bounce`, negative), and highest in the middle of the flight, `fly` over where they left the ground.
+    // Measured runners rise only a centimetre or two in the air and sink five or so on the leg; the wave is that, and at
+    // the ends of the stance it's under the reach as long as fly is under about three fifths of the sink (`springWave`).
+    let base = Math.min(0.02, lo), wave = mid + air;
+    if (G.spring) {
+      for (const [sd, b] of [[-1, 'R'], [1, 'L']]) for (const u of SPRING_U) base = Math.min(base, need({ ...foot(G, u * G.duty, sd, false, T), w: 1 }, b));
+      wave = springWave(G, pr);
+    }
+    P.root[1] = base - G.crouch + wave;
     // the trunk: leans in, the shoulders turn against the hips, bends back over the stance leg against the
     // pelvis's drop; a limp lurches it over the hurt leg while it's loaded
     const lurch = G.limp * 7 * bump(pr, 0.28, 0.14);
@@ -348,7 +377,7 @@ export function gaitClips(K) {
   return [crouch, ...GAIT_NAMES.map((n) => {
     const G = { ...BASE, ...GAITS[n] };
     // a slower gait's nominal cycle is longer; in the game the phase follows the distance walked
-    return { name: 'walk' + n, dur: 1.1 * (G.step / BASE.step) * (G.duty / BASE.duty), fn: (p) => pose(G, p), dirFn: (p, a, sk = 1) => pose(G, p, a, sk), walk: true, ...(G.limp || G.fly ? { fixedStride: true } : {}), ...(G.fly ? { fly: true } : {}) };
+    return { name: 'walk' + n, dur: G.cycle || 1.1 * (G.step / BASE.step) * (G.duty / BASE.duty), fn: (p) => pose(G, p), dirFn: (p, a, sk = 1) => pose(G, p, a, sk), walk: true, ...(G.limp || G.fly ? { fixedStride: true } : {}), ...(G.fly ? { fly: true } : {}), ...(G.spring ? { lifts: true } : {}) };
   })];
 }
 

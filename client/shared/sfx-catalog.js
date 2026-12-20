@@ -1042,6 +1042,35 @@
     // button, closing the panel. Deliberately generic and deliberately tiny: a
     // distinct sound per control would make the machine chatty, and a UI cue that
     // reuses itself is one a player stops hearing and starts feeling.
+    // A slot machine on the casino floor (gl/room-slots.js, played by freelook-view.js owSlotTick)
+    // The lever: a ratchet of six clicks as it goes down, then the clunk of the catch letting the reels go.
+    { id: 'slots-lever', name: 'Slots: lever pulled', group: 'slots', category: 'sfx', priority: 5,
+      config: { duration: 0.42, layers: [
+        ...[0, 0.026, 0.05, 0.072, 0.093, 0.112].map((delay, i) => ({ waveform: 'noise', noiseMix: 1, delay, filter: { type: 'bandpass', freq: 3200 - i * 180, q: 6 }, adsr: { a: 0.001, d: 0.012, s: 0, r: 0.01 }, gain: 0.16 })),
+        { waveform: 'triangle', freq: 150, delay: 0.16, pitchBend: { to: 70, time: 0.08 }, adsr: { a: 0.001, d: 0.1, s: 0, r: 0.06 }, gain: 0.42 },
+        { waveform: 'noise', noiseMix: 1, delay: 0.16, filter: { type: 'lowpass', freq: 1400, q: 1 }, adsr: { a: 0.001, d: 0.04, s: 0, r: 0.03 }, gain: 0.2 } ] } },
+    // A reel stopping: a short damped thunk and the click of the detent.
+    { id: 'slots-reel-stop', name: 'Slots: reel stops', group: 'slots', category: 'sfx', priority: 4,
+      config: { duration: 0.18, layers: [
+        { waveform: 'triangle', freq: 190, pitchBend: { to: 110, time: 0.05 }, adsr: { a: 0.001, d: 0.07, s: 0, r: 0.04 }, gain: 0.32 },
+        { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 2400, q: 4 }, adsr: { a: 0.001, d: 0.018, s: 0, r: 0.015 }, gain: 0.12 } ] } },
+    // A win: coins dropping into the tray, each a bright clink with two inharmonic partials.
+    { id: 'slots-coins', name: 'Slots: coins in the tray', group: 'slots', category: 'sfx', priority: 6,
+      config: { duration: 1.5, layers: [
+        [0.0, 3150], [0.07, 3480], [0.15, 2980], [0.21, 3620], [0.3, 3260], [0.36, 3050], [0.45, 3540], [0.53, 3190], [0.62, 3400], [0.74, 3080], [0.88, 3320], [1.02, 3600],
+      ].flatMap(([delay, freq]) => ([
+        { waveform: 'sine', freq, delay, adsr: { a: 0.001, d: 0.09, s: 0, r: 0.08 }, gain: 0.06 },
+        { waveform: 'sine', freq: freq * 1.52, delay, adsr: { a: 0.001, d: 0.05, s: 0, r: 0.05 }, gain: 0.035 },
+      ])) } },
+    // A jackpot: the bell over the machine, struck again and again, two notes a third apart.
+    { id: 'slots-jackpot', name: 'Slots: jackpot bell', group: 'slots', category: 'sfx', priority: 8,
+      config: { duration: 2.6, layers: [
+        [0, 880], [0.18, 1108.7], [0.36, 880], [0.54, 1108.7], [0.72, 880], [0.9, 1108.7], [1.08, 880], [1.26, 1108.7],
+      ].flatMap(([delay, freq]) => ([
+        { waveform: 'sine', freq, delay, adsr: { a: 0.002, d: 0.5, s: 0, r: 0.6 }, gain: 0.09 },
+        { waveform: 'sine', freq: freq * 2.76, delay, adsr: { a: 0.002, d: 0.22, s: 0, r: 0.3 }, gain: 0.04 },
+      ])) } },
+
     { id: 'cards-ui', name: 'Cards — panel tick', group: 'cards', category: 'sfx', priority: 3,
       config: { duration: 0.1, layers: [
         { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 2600, q: 3.5 }, adsr: { a: 0.001, d: 0.025, s: 0, r: 0.02 }, gain: 0.09 },

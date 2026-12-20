@@ -72,7 +72,8 @@ function obox(b, F, [x, y, z], [hx, hy, hz], cols, mat) {
 }
 
 // ── A phone ──────────────────────────────────────────────────────────────────────────────────────────────────────
-// A slab in a case, the screen on its face (the grip's y), its top along x. What's on it is picked per person and
+// A phone in its case, the screen on its face (the grip's y), its top along x: a rounded body with a lip round the
+// glass, buttons, a charging slot, and its cameras on the back in one of three makes. What's on it is picked per person and
 // moves on every few seconds, so a room of people on their phones isn't one screen copied: a feed scrolling, a chat,
 // a video, a map, a game, a call, a page of text, or the lock screen.
 const CASES = ['#1c1d22', '#2a3550', '#6a2a2a', '#d8d4cc', '#3a5a3a', '#c86a9a'].map(C);
@@ -92,20 +93,94 @@ const hash = (n) => { let h = n * 2654435761 >>> 0; h ^= h >>> 13; h = Math.imul
 function plate(b, F, x, y, z, h, w, col, mat) {
   face(b, P(F, x - h / 2, y, z - w / 2), P(F, x - h / 2, y, z + w / 2), P(F, x + h / 2, y, z + w / 2), P(F, x + h / 2, y, z - w / 2), F.Y, col, mat);
 }
-function drawPhone(b, F, seed) {
-  const { H, W, T } = PHONE_SIZE;
-  obox(b, F, [0, 0, 0], [H / 2, T / 2, W / 2], CASES[seed % CASES.length], MAT.SATIN);
-  // what's on it now: the glass, then rows of whatever the app shows, scrolling when it's a feed
+// The outline of a rounded slab, `h` along and `w` across (halves) with corners of radius r, as [x, z, nx, nz] round it.
+const CORNER = 4;
+const outline = (h, w, r) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sz], q) => Array.from({ length: CORNER + 1 }, (_, i) => {
+  const a = (q + i / CORNER) * Math.PI / 2, nx = Math.cos(a), nz = Math.sin(a);
+  return [sx * (h - r) + nx * r, sz * (w - r) + nz * r, nx, nz];
+}));
+// one of those filled in at height y, facing up (`up` 1) or down (-1), its middle at (x, z)
+function slab(b, F, ring, x, y, z, up, col, mat) {
+  const n = mul(F.Y, up), m = P(F, x, y, z), at = (q) => P(F, x + q[0], y, z + q[1]);
+  for (let i = 0; i < ring.length; i++) {
+    const p = at(ring[i]), q = at(ring[(i + 1) % ring.length]);
+    vtx(b, m, n, [0, 0], col, mat); vtx(b, up > 0 ? q : p, n, [0, 0], col, mat); vtx(b, up > 0 ? p : q, n, [0, 0], col, mat);
+  }
+}
+// the side between two of them, `lo` at y0 and `hi` at y1; `lean` tips its shading up (1) or down (-1) on a bevel
+function band(b, F, lo, y0, hi, y1, lean, col, mat, x = 0, z = 0) {
+  const at = (q, y) => P(F, x + q[0], y, z + q[1]), nor = (q) => unit(add(add(mul(F.X, q[2]), mul(F.Z, q[3])), mul(F.Y, lean)));
+  for (let i = 0; i < lo.length; i++) {
+    const k = (i + 1) % lo.length, A = at(lo[i], y0), B = at(lo[k], y0), D = at(hi[i], y1), E = at(hi[k], y1), na = nor(lo[i]), nb = nor(lo[k]);
+    vtx(b, A, na, [0, 0], col, mat); vtx(b, D, na, [0, 0], col, mat); vtx(b, E, nb, [0, 0], col, mat);
+    vtx(b, A, na, [0, 0], col, mat); vtx(b, E, nb, [0, 0], col, mat); vtx(b, B, nb, [0, 0], col, mat);
+  }
+}
+const PH = (() => {
+  const { H, W } = PHONE_SIZE, h = H / 2, w = W / 2, r = 0.0105;
+  return {
+    edge: outline(h, w, r), back: outline(h - 0.0022, w - 0.0022, r - 0.0018), lip: outline(h - 0.0009, w - 0.0009, r - 0.0007),
+    glass: outline(h - 0.0022, w - 0.0022, r - 0.0018), screen: outline(h - 0.0048, w - 0.0042, r - 0.004),
+    island: outline(0.0155, 0.0155, 0.0055), bar: outline(0.0085, w - 0.007, 0.0055), pill: outline(0.02, 0.0085, 0.0084), hole: outline(0.0018, 0.0018, 0.0017),
+  };
+})();
+const BLACK = C('#0b0c0f'), LENS = C('#14202e'), RING = C('#8d929a'), FLASH = C('#f4ead0'), BEZEL = C('#050506'), CRACK = [0.8, 0.85, 0.9];
+const STICKERS = ['#e8c020', '#d8385a', '#3ac0a8', '#f0f0ea'].map(C);
+// a lens on the back: a steel ring stood off it and dark glass in the middle
+function lens(b, F, x, y, z, r) {
+  lathe(b, P(F, x, y, z), P(F, x, y - 0.0011, z), [[0, r], [1, r], [1, r * 0.74]], RING, MAT.METAL, 10);
+  lathe(b, P(F, x, y - 0.0007, z), P(F, x, y - 0.0009, z), [[0, r * 0.76], [1, 0.0001]], LENS, MAT.GLOSS, 10);
+}
+// `wake` (0..1) is how lit the screen is: dark out of the pocket, and on by the time it's up (gl/figure-reach.js phoneDraw)
+export function drawPhone(b, F, seed, wake = 1) {
+  const { H, W, T } = PHONE_SIZE, t = T / 2, own = hash(seed * 17 + 3), col = CASES[seed % CASES.length];
+  // the case: its back, a bevel, the side and the lip that stands round the glass
+  slab(b, F, PH.back, 0, -t, 0, -1, col, MAT.SATIN);
+  band(b, F, PH.back, -t, PH.edge, -t + 0.002, -0.9, col, MAT.SATIN);
+  band(b, F, PH.edge, -t + 0.002, PH.edge, t - 0.0012, 0, col, MAT.SATIN);
+  band(b, F, PH.edge, t - 0.0012, PH.lip, t, 0.9, col, MAT.SATIN);
+  band(b, F, PH.lip, t, PH.glass, t - 0.0002, 1, col, MAT.SATIN);
+  // the buttons down one side, the charging slot and the speaker holes in the foot
+  for (const [x, l] of [[0.026, 0.0055], [0.008, 0.0045], [-0.004, 0.0045]]) obox(b, F, [x, 0, -W / 2 - 0.0003], [l, 0.0012, 0.0007], RING, MAT.METAL);
+  obox(b, F, [-H / 2 - 0.0001, 0, 0], [0.0003, 0.0011, 0.0042], BLACK, MAT.GLOSS);
+  for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) obox(b, F, [-H / 2 - 0.0001, 0, sd * (0.0095 + i * 0.0026)], [0.0003, 0.0007, 0.0007], BLACK, MAT.GLOSS);
+  // the cameras, one of three makes: a square island in the corner, a bar right across, or a pill down one side
+  const make = own % 3, up = 0.0014, yb = -t - up;
+  const [ring, cx, cz, eyes] = make === 0 ? [PH.island, H / 2 - 0.0215, W / 2 - 0.0215, [[0.0065, 0.0065, 0.0052], [-0.0065, 0.0065, 0.0052], [0, -0.0075, 0.0052]]]
+    : make === 1 ? [PH.bar, H / 2 - 0.024, 0, [[0, 0.013, 0.0058], [0, -0.001, 0.0058]]]
+      : [PH.pill, H / 2 - 0.028, W / 2 - 0.0155, [[0.0105, 0, 0.006], [-0.0055, 0, 0.006]]];
+  const isl = make === 1 ? BLACK : mul(col, 0.72);
+  band(b, F, ring, yb, ring, -t, 0, isl, MAT.SATIN, cx, cz); slab(b, F, ring, cx, yb, cz, -1, isl, make === 1 ? MAT.GLOSS : MAT.SATIN);
+  for (const [x, z, r] of eyes) lens(b, F, cx + x, yb, cz + z, r);
+  const [fx, fz] = make === 0 ? [-0.0105, -0.0105] : make === 1 ? [0, -0.015] : [-0.0155, 0];
+  lathe(b, P(F, cx + fx, yb, cz + fz), P(F, cx + fx, yb - 0.0003, cz + fz), [[0, 0.0019], [1, 0.0019], [1, 0.0001]], FLASH, MAT.SATIN, 8);
+  // a sticker on the back of one in three
+  if (own % 9 < 3) slab(b, F, PH.island, -0.03, -t - 0.0002, own % 2 ? 0.006 : -0.005, -1, STICKERS[(own >>> 4) % STICKERS.length], MAT.SATIN);
+  // the glass to its edges, and the picture under it
+  slab(b, F, PH.glass, 0, t - 0.0002, 0, 1, BEZEL, MAT.GLOSS);
   const tick = Math.floor(performance.now() / SCREEN_MS), h = hash(seed * 31 + tick), sc = SCREENS[(hash(seed) + (h % 5 === 0 ? tick : 0)) % SCREENS.length];
-  const y0 = T / 2 + 0.0004;
-  plate(b, F, 0, y0, 0, H * 0.92, W * 0.88, sc.bg, UNLIT);
-  const rows = sc.kind === 'lock' || sc.kind === 'call' ? 2 : sc.kind === 'video' || sc.kind === 'game' ? 3 : 6;
-  const scroll = sc.kind === 'feed' || sc.kind === 'text' ? ((performance.now() / 1000) * 0.4 + (seed % 7)) % 1 : 0;
-  for (let r = 0; r < rows; r++) {
-    const g = hash(h + r * 7), x = 0.38 - ((r + 0.5 + scroll) % rows) * (0.76 / rows), wide = 0.35 + (g % 50) / 100;
-    const z = sc.kind === 'chat' ? (g % 2 ? -0.18 : 0.18) : sc.kind === 'lock' ? 0 : -0.4 + wide / 2;
-    const tall = sc.kind === 'video' || sc.kind === 'game' ? 0.18 : sc.kind === 'lock' && !r ? 0.12 : 0.05;
-    plate(b, F, x * H, y0 + 0.0004 * (1 + (r % 2)), z * W, H * tall, W * 0.88 * (sc.kind === 'video' ? 0.9 : wide), sc.rows[r % 2], UNLIT);
+  const y0 = t + 0.0002, lit = (c) => mul(c, wake);
+  if (wake > 0.02) {
+    slab(b, F, PH.screen, 0, y0, 0, 1, lit(sc.bg), UNLIT);
+    const rows = sc.kind === 'lock' || sc.kind === 'call' ? 2 : sc.kind === 'video' || sc.kind === 'game' ? 3 : 6;
+    const scroll = sc.kind === 'feed' || sc.kind === 'text' ? ((performance.now() / 1000) * 0.4 + (seed % 7)) % 1 : 0;
+    for (let r = 0; r < rows; r++) {
+      const g = hash(h + r * 7), x = 0.38 - ((r + 0.5 + scroll) % rows) * (0.76 / rows), wide = 0.35 + (g % 50) / 100;
+      const z = sc.kind === 'chat' ? (g % 2 ? -0.18 : 0.18) : sc.kind === 'lock' ? 0 : -0.4 + wide / 2;
+      const tall = sc.kind === 'video' || sc.kind === 'game' ? 0.18 : sc.kind === 'lock' && !r ? 0.12 : 0.05;
+      // (kept on the glass, whatever its width)
+      const across = W * 0.88 * (sc.kind === 'video' ? 0.9 : wide), room = W / 2 - 0.0055 - across / 2;
+      plate(b, F, x * H, y0 + 0.0002 * (1 + (r % 2)), Math.max(-room, Math.min(room, z * W)), H * tall, across, lit(sc.rows[r % 2]), UNLIT);
+    }
+    // the clock and the battery along the top
+    for (const [z, w] of [[-0.3, 0.14], [0.32, 0.1]]) plate(b, F, H * 0.445, y0 + 0.0004, z * W, 0.0022, W * w, lit(sc.rows[1]), UNLIT);
+  }
+  // the front camera in its hole, and on one in six the glass is cracked from a corner
+  slab(b, F, PH.hole, H * 0.445, y0 + 0.0006, 0, 1, BLACK, MAT.GLOSS);
+  if (own % 6 === 0) for (let i = 0; i < 4; i++) {
+    const a = Math.PI + 0.25 + i * 0.36, l = 0.018 + ((own >>> i) % 5) * 0.006, o = [H / 2 - 0.008, W / 2 - 0.007], d = [Math.cos(a), -Math.abs(Math.sin(a))];
+    const q = (k, sd) => P(F, o[0] + d[0] * l * k - d[1] * sd, y0 + 0.0007, o[1] + d[1] * l * k + d[0] * sd);
+    face(b, q(0, 0.0003), q(1, 0.0001), q(1, -0.0001), q(0, -0.0003), F.Y, mul(CRACK, 0.35 + 0.4 * wake), UNLIT);
   }
 }
 
@@ -142,7 +217,7 @@ function drawCutlery(b, F, kind) {
 }
 
 // One thing in one hand. `end` and `tip` are its two ends in the room, `c` where it's held, `F` its whole frame.
-function draw(b, kind, { c, tip, end, F }, seed) {
+function draw(b, kind, { c, tip, end, F }, seed, wake = 1) {
   if (kind === 'bottle') {
     const brown = seed % 2 ? GLASS_B : GLASS_G;
     // the body from the base, the shoulder, the neck to the lip, and the cap's rim
@@ -249,7 +324,7 @@ function draw(b, kind, { c, tip, end, F }, seed) {
     const d = unit(sub(tip, end)), U = unit(cross(d, [0, 1, 0]));
     ellipsoid(b, c, [U, cross(d, U), d], [0.045, 0.04, 0.014], 5, 9, RAG, MAT.CLOTH);
   } else if (kind === 'phone' && F) {
-    drawPhone(b, F, seed);
+    drawPhone(b, F, seed, wake);
   } else if (kind === 'lighter' && F) {
     obox(b, F, [0, 0, 0], [0.03, 0.006, 0.011], LIGHTER, MAT.GLOSS);
     obox(b, F, [0.033, 0, 0], [0.004, 0.005, 0.008], STEEL, MAT.METAL);
@@ -375,6 +450,87 @@ function armyCrate(b, cr) {
   obox(b, F, [0, 0, d - 0.004], [w * 0.55, 0.035, 0.006], STENCIL, MAT.MATTE);
 }
 
+// ── A fighter's weapon (fight-strike.js WEAPONS, gl/figure-grips.js w_*) ─────────────────────────────────────────────
+// `F` the grip's frame in the room: x along the handle out past the thumb, y off the palm, z across. `fwd` the way the
+// hand runs from the wrist to the knuckles, which a gun's barrel follows. Sized to fight-strike.js's lengths, so the
+// head drawn is the head that lands.
+const W_STEEL = C('#c8ccd2'), W_EDGE = C('#eef0f2'), W_HANDLE = C('#1e1a18'), W_WRAP = C('#3a2a1e'), W_BRASS = C('#a8843a');
+const W_CLUB = C('#2a2522'), W_TAPE = C('#141414'), W_GUN = C('#1b1c1f'), W_GUN_HI = C('#3a3d42'), W_STOCK = C('#4a3424');
+export function weaponProp(b, kind, F, fwd, flash = 0) {
+  if (kind === 'w_knife') {
+    lathe(b, P(F, -0.07, 0, 0), P(F, 0.045, 0, 0), [[0, 0.011], [0.15, 0.014], [0.85, 0.014], [1, 0.013]], W_HANDLE, MAT.SATIN, 8);
+    obox(b, F, [0.05, 0, 0], [0.006, 0.008, 0.02], W_STEEL, MAT.METAL);
+    obox(b, F, [0.115, 0, 0.002], [0.06, 0.0016, 0.012], W_STEEL, MAT.METAL);
+    obox(b, F, [0.185, 0, -0.002], [0.017, 0.0014, 0.007], W_EDGE, MAT.METAL);
+  } else if (kind === 'w_sword') {
+    lathe(b, P(F, -0.12, 0, 0), P(F, 0.05, 0, 0), [[0, 0.012], [0.1, 0.015], [0.9, 0.015], [1, 0.013]], W_WRAP, MAT.MATTE, 8);
+    ellipsoid(b, P(F, -0.13, 0, 0), [F.X, F.Y, F.Z], [0.018, 0.018, 0.018], 6, 8, W_BRASS, MAT.METAL);
+    obox(b, F, [0.06, 0, 0], [0.01, 0.012, 0.09], W_BRASS, MAT.METAL);
+    obox(b, F, [0.42, 0, 0], [0.35, 0.0022, 0.019], W_STEEL, MAT.METAL);
+    obox(b, F, [0.81, 0, 0], [0.04, 0.002, 0.011], W_EDGE, MAT.METAL);
+  } else if (kind === 'w_club') {
+    lathe(b, P(F, -0.2, 0, 0), P(F, 0.6, 0, 0), [[0, 0.02], [0.02, 0.016], [0.35, 0.017], [0.75, 0.028], [0.97, 0.031], [1, 0.02]], W_CLUB, MAT.SATIN, 10);
+    lathe(b, P(F, -0.17, 0, 0), P(F, 0.06, 0, 0), [[0, 0.0185], [1, 0.0185]], W_TAPE, MAT.MATTE, 10);
+  } else if (kind === 'w_pistol' || kind === 'w_rifle') {
+    // the barrel's way: along the hand, square to the grip
+    const d = fwd ? sub(fwd, mul(F.X, fwd[0] * F.X[0] + fwd[1] * F.X[1] + fwd[2] * F.X[2])) : F.Z, u = unit(d);
+    const G = (x) => ({ o: add(P(F, 0.065, 0, 0), mul(u, x)), X: u, Y: F.X, Z: unit(cross(u, F.X)) });
+    obox(b, F, [0, 0, 0], [0.055, 0.012, 0.016], W_GUN, MAT.SATIN);
+    const muzzle = kind === 'w_pistol' ? G(0.17) : G(0.63);
+    if (kind === 'w_pistol') {
+      obox(b, G(0.055), [0, 0, 0], [0.105, 0.016, 0.012], W_GUN_HI, MAT.METAL);
+      lathe(b, P(G(0.16), 0, 0, 0), P(G(0.17), 0, 0, 0), [[0, 0.006], [1, 0.006]], W_GUN, MAT.METAL, 8);
+    } else {
+      obox(b, G(0.06), [0, 0.005, 0], [0.19, 0.032, 0.021], W_GUN, MAT.SATIN);
+      obox(b, G(0.1), [0, -0.06, 0], [0.022, 0.045, 0.012], W_GUN_HI, MAT.METAL);
+      lathe(b, P(G(0.25), 0, 0.01, 0), P(G(0.62), 0, 0.01, 0), [[0, 0.011], [0.9, 0.009], [1, 0.012]], W_GUN_HI, MAT.METAL, 8);
+      obox(b, G(-0.27), [0, -0.02, 0], [0.15, 0.038, 0.018], W_STOCK, MAT.SATIN);
+    }
+    // the shot: a flash off the muzzle, a hot core out along the barrel and four petals round it, unlit
+    if (flash > 0) {
+      const f = flash, Mz = { ...muzzle, o: P(muzzle, kind === 'w_pistol' ? 0 : 0, kind === 'w_pistol' ? 0 : 0.01, 0) };
+      const CORE = [4.2 * f, 3.4 * f, 1.6 * f], PETAL = [3.2 * f, 1.6 * f, 0.4 * f];
+      ellipsoid(b, P(Mz, 0.06 * f, 0, 0), [Mz.X, Mz.Y, Mz.Z], [0.07 * f, 0.022 * f, 0.022 * f], 5, 8, CORE, UNLIT);
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 + 0.4, y = Math.cos(a), z = Math.sin(a);
+        ellipsoid(b, P(Mz, 0.025, 0.035 * y * f, 0.035 * z * f), [Mz.X, Mz.Y, Mz.Z], [0.015 * f, 0.03 * f * Math.abs(y) + 0.006, 0.03 * f * Math.abs(z) + 0.006], 3, 6, PETAL, UNLIT);
+      }
+    }
+  }
+}
+
+// a phone's frame turned in the hand about its own face (gl/figure-reach.js phonePlan: along the fingers in the pocket)
+const turned = (F, a) => { if (!a) return F; const c = Math.cos(a), s = Math.sin(a); return { o: F.o, X: add(mul(F.X, c), mul(F.Z, s)), Y: F.Y, Z: add(mul(F.Z, c), mul(F.X, -s)) }; };
+// Into `b`: the phones in `recs`' hands, `bodies` one for one with them, for the street, which draws no other held thing
+// but a weapon. Gives how many there were.
+export function phoneProps(b, bodies, recs) {
+  let n = 0;
+  recs.forEach((rec, i) => {
+    if (!rec?.hold || !rec.rows || !rec.key?.sculpt) return;
+    for (const [L, s] of [['L', 1], ['R', -1]]) {
+      if (rec.hold[L] !== 'phone') continue;
+      drawPhone(b, turned(frameOnBone(rec, FIGURE_BONE['hand' + L], heldFrame('phone', s, handScaleOf(rec.key, s)).F), rec.hold.turn), seedOf(bodies[i]), rec.hold.wake ?? 1);
+      n++;
+    }
+  });
+  return n;
+}
+// Into `b`: only the weapons in `recs`' hands (gl/street-hd.js: the street draws nothing else anybody holds). Gives
+// how many hands had one.
+export function weaponProps(b, recs) {
+  let n = 0;
+  for (const rec of recs) {
+    if (!rec?.hold || !rec.rows || !rec.key) continue;
+    for (const [L, s] of [['L', 1], ['R', -1]]) {
+      const kind = rec.hold[L];
+      if (!kind || !kind.startsWith('w_')) continue;
+      const wf = heldFrame(kind, s, handScaleOf(rec.key, s));
+      if (wf?.F) { weaponProp(b, kind, frameOnBone(rec, FIGURE_BONE['hand' + L], wf.F), palmOf(rec, L)?.fwd, L === 'R' ? rec.hold.flash || 0 : 0); n++; }
+    }
+  }
+  return n;
+}
+
 // Into `b`: what each body holds that nothing else draws. `bodies` as room-stage.js hands figurePeople and `recs`
 // what that gave back, one for one; each record's `hold` (gl/figure-reach.js finishArms) names what's in each hand.
 export function heldProps(b, bodies, recs) {
@@ -389,10 +545,15 @@ export function heldProps(b, bodies, recs) {
     for (const [L, s] of [['L', 1], ['R', -1]]) {
       const kind = rec.hold[L];
       if (!kind) continue;
+      if (kind.startsWith('w_')) {
+        const wf = heldFrame(kind, s, handScaleOf(rec.key, s));
+        if (wf?.F) weaponProp(b, kind, frameOnBone(rec, FIGURE_BONE['hand' + L], wf.F), palmOf(rec, L)?.fwd, L === 'R' ? rec.hold.flash || 0 : 0);
+        continue;
+      }
       const fr = heldFrame(kind, s, handScaleOf(rec.key, s), kind === 'pill' ? 'pinch' : 'cup');
       if (!fr) continue;
       const bone = FIGURE_BONE['hand' + L], Q = (p) => onBone(rec, bone, p);
-      draw(b, kind, { c: Q(fr.c), tip: Q(fr.tip), end: Q(fr.end), F: fr.F ? frameOnBone(rec, bone, fr.F) : null }, seedOf(body));
+      draw(b, kind, { c: Q(fr.c), tip: Q(fr.tip), end: Q(fr.end), F: fr.F ? turned(frameOnBone(rec, bone, fr.F), kind === 'phone' ? rec.hold.turn : 0) : null }, seedOf(body), rec.hold.wake ?? 1);
     }
   });
   return b;

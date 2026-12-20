@@ -1,0 +1,33 @@
+{
+  "description": "A long table in black walnut with four chairs. One end has rings from a coffee cup and a script with most of the lines crossed out. The other three places are clean.",
+  "flags": {
+    "aliases": [
+      "table",
+      "long table"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        1.9,
+        0.85,
+        0.76
+      ],
+      "form": "dining"
+    },
+    "spot": {
+      "at": [
+        -0.25,
+        5.2
+      ],
+      "turn": 90
+    }
+  },
+  "id": "furn_penthouse_dining_table",
+  "name": "dining table",
+  "object_type": "furniture",
+  "price": 3600,
+  "zone_id": "zone_solenne_penthouse"
+}

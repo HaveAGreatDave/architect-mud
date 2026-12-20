@@ -22,6 +22,7 @@ import { registerActivity } from '../../server/engine/activity-tick.js';
 import { effectiveSkill, awardSkillUse } from '../../server/engine/skills.js';
 import { sendToPlayer, sendToZone } from '../../server/engine/messaging.js';
 import { on, emit } from '../../server/engine/events.js';
+import { gatherHook } from '../../server/engine/plugins.js';
 import { setPosture, forceStand } from '../../server/engine/posture.js';
 import { escAttr } from '../../server/engine/text.js';
 import { loadZoneStock } from '../../server/engine/zone-stock.js';
@@ -181,6 +182,22 @@ async function runAttempt(player, st, nowMs) {
     out(player.id, `You've got nothing to dig with. You need ${TOOLS[layer.tool].noun}.`);
     stopScavenging(player.id, st.zoneId, player.handle);
     return;
+  }
+
+  // Something somebody put in the first dig layer (a buried dead drop) comes before
+  // the loot table, and before "this ground has given up everything", since a dug-out
+  // tile can still have a box in it. Providers read this spadeful's margin against
+  // scavenging difficulty 4, the same roll `search` hands its providers.
+  if (layer.depth === 1) {
+    const swing = roll2d8() - roll2d8();
+    const eff = await effectiveSkill(player, 'scavenging');
+    const hits = (await gatherHook('dig.provider', { player, zoneId: st.zoneId, depth: 1, margin: eff - 4 + swing }).catch(() => [])).filter((h) => h?.found);
+    if (hits.length) {
+      soil(player, true);
+      out(player.id, hits[0].message);
+      stopScavenging(player.id, st.zoneId, player.handle, { result: 'found', found: 'something buried', dug: true });
+      return;
+    }
   }
 
   const loaded = await loadZoneStock(layer.key, layer.table_id);

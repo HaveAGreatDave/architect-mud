@@ -74,6 +74,38 @@ for (const c of FIGURE_CIVIL_CUTS) {
 }
 for (let s = 0; s < ACTOR_SILHOUETTES.length; s++) if (!seen.has(s)) problems.push(`no street cut wears the ${ACTOR_SILHOUETTES[s].name} silhouette, so its bake is wasted`);
 
+// What the game draws is the same bodies skinned from the first one's bones, with no baked frames (ACTOR_BAKE.skin):
+// every near body's points land where the whole bake has them, and nobody's height changes.
+{
+  const wasSkin = ACTOR_BAKE.skin;
+  actorBakeReset(); ACTOR_BAKE.skin = true;
+  const t1 = performance.now(), sk = actorBake(), nb = sk.skel.length / 12 / sk.frames;
+  report(`the skinned bake took ${(performance.now() - t1).toFixed(0)} ms`);
+  let kept = 0;
+  for (const S of sk.sils) for (const b of [S, S.far]) for (const v of Object.values(b)) if (ArrayBuffer.isView(v)) kept += v.byteLength;
+  report(`${(kept / 1e6).toFixed(1)} MB in the skinned bake`);
+  if (kept > 6e6) problems.push(`the skinned bake is ${(kept / 1e6).toFixed(1)} MB; it's meant to be a couple`);
+  for (const [s, S] of sk.sils.entries()) {
+    const full = bk.sils[s], name = ACTOR_SILHOUETTES[s].name;
+    for (const [a, b, w] of [[S, full, 'near'], [S.far, full.far, 'far']]) {
+      if (a.nv !== b.nv || Math.abs(a.top - b.top) > 1e-5) problems.push(`${name} ${w}, skinned, has ${a.nv} points and stands ${a.top}; baked, ${b.nv} and ${b.top}`);
+      if (a.pos || a.preview) problems.push(`${name} ${w}, skinned, still carries its baked frames`);
+    }
+    let worst = 0;
+    for (let f = 0; f < sk.frames; f += 7) for (let v = 0; v < S.nv; v++) for (let r = 0; r < 3; r++) {
+      let q = 0;
+      for (const [bone, w] of [[S.mb[v * 4 + 1], S.mb[v * 4 + 3]], [S.mb[v * 4 + 2], 1 - S.mb[v * 4 + 3]]]) {
+        const o = (f * nb + bone) * 12 + r * 4;
+        q += w * (sk.skel[o] * S.p[v * 3] + sk.skel[o + 1] * S.p[v * 3 + 1] + sk.skel[o + 2] * S.p[v * 3 + 2] + sk.skel[o + 3]);
+      }
+      worst = Math.max(worst, Math.abs(q - full.preview[(f * S.nv + v) * 3 + r]));
+    }
+    report(`${name}: skinned within ${(worst * 1000).toFixed(3)} mm of its baked frames`);
+    if (!(worst < 1e-3)) problems.push(`${name}, skinned, is ${(worst * 1000).toFixed(1)} mm off its baked frames`);
+  }
+  ACTOR_BAKE.skin = wasSkin;
+}
+
 ACTOR_BAKE.hd = false;
 if (actorSilhouette('trench') !== 0) problems.push('with the switch off a cut still picks a silhouette other than the coat');
 ACTOR_BAKE.hd = wasOn;

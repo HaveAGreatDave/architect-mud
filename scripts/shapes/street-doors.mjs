@@ -97,6 +97,24 @@ for (const r of rooms) {
 }
 if (!rooms.length) fail('no room in content/ has flags.room.street_door');
 
+// ── 2b. and the buildings whose entry room says nothing about its street door ────────────────────────
+// The server gives those a door too (plugins/roomstage streetDoorsNear: 'plain', or by the room's own opening), so one
+// whose doorway finds no wall is a door nobody can see.
+const all = new Map();
+for (const f of fs.readdirSync(zdir)) if (f.endsWith('.json')) { const z = JSON.parse(fs.readFileSync(path.join(zdir, f), 'utf8')); all.set(z.id, z); }
+const maps = fs.readdirSync(path.join(ROOT, 'content', 'maps')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'maps', f), 'utf8')));
+const { walkPlans, zoneSpecOf } = await import('../../client/shared/building-graph.js');
+for (const b of new Set(walkPlans({ zones: all, maps, specOf: (z) => zoneSpecOf(all, z) }).values())) {
+  const e = all.get(b.b.entry), f = all.get(facadeOf.get(e?.id) || '');
+  if (!e || e.flags?.room?.street_door || f?.map_id !== 'map_world') continue;
+  const E = EDGE[String(f.flags?.entrance || '').toLowerCase()], cell = world.cells[f.grid_x + ',' + f.grid_y];
+  if (!E || !cell) { fits.push(`${e.id}: facade ${f.id} has no entrance or no snapshot cell (npm run snapshot:flight)`); continue; }
+  if (cell.mark === 'bay') { fits.push(`${e.id}: a depot's shed, whose own roller door is the door (freelook-view.js bayWalk)`); continue; }
+  const g = measureDoorway(f.grid_x, f.grid_y, cell, E, 1.2, W.groundObstructionAt, METRE, 0, W.doorBayAt(f.grid_x, f.grid_y, cell, 0), 0);
+  fits.push(`${e.id.padEnd(28)} undeclared ${g.fit.padEnd(5)} ${((2 * g.half) / METRE).toFixed(2)} m wide, ${((g.top - g.sill) / METRE).toFixed(2)} m high`);
+  if (!g.leaves) fail(`${e.id}: says nothing of its street door, and its doorway at ${f.grid_x},${f.grid_y} found no wall, so the door is drawn nowhere`);
+}
+
 // ── 3. every kind draws ─────────────────────────────────────────────────────────────────────────────
 const ctx = stubCanvas('street-doors').getContext('2d');
 let bad = 0, drawn = 0;

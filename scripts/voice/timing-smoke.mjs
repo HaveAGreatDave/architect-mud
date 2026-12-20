@@ -66,6 +66,9 @@ function speak(text, voice = {}) {
   const segs = trace.slice(0, -1).map((e, i) => ({ ...e, len: trace[i + 1].at - e.at }));
   return { segs, end: trace[trace.length - 1] };
 }
+// Each rule below is checked by comparing two lines, and durVary gives every line and word its own
+// pace (hashed off its phones), so it's off until the estimate check, which runs with it on.
+const VARY = A.voiceTuning.durVary; A.voiceTuning.durVary = 0;
 // The length of the n-th vowel `code` in a line (the last one for n = -1).
 const vowel = (r, code, n = 0) => { const v = r.segs.filter(s => s.p === code); return v.at(n)?.len ?? NaN; };
 
@@ -158,6 +161,7 @@ const vowel = (r, code, n = 0) => { const v = r.segs.filter(s => s.p === code); 
   check('an unstressed vowel is shorter than the same vowel stressed', plain < stressed - 0.01, `stressed run ${ms(stressed)}, unstressed ${ms(plain)}`);
 }
 
+A.voiceTuning.durVary = VARY;
 // ── The estimate matches the schedule ───────────────────────────────────────────
 for (const text of [
   'bead', 'We took the road.',

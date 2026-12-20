@@ -48,6 +48,7 @@ import { on } from '../../server/engine/events.js';
 import { sendToPlayer, getBroadcast } from '../../server/engine/messaging.js';
 import { getLivePlayer, getZone, renderOf } from '../../server/engine/world.js';
 import { cmdMove } from '../../server/engine/commands/movement.js';
+import { FOOT_STEP_MS } from '../../client/shared/world-scale.js';
 
 const WALK_COOLDOWN_MS   = 900;   // spam throttle; normal reading pace never hits it
 const RUN_COOLDOWN_MS    = 700;   // player.running cadence — must stay under the client's
@@ -102,7 +103,39 @@ export function stepCadenceMs(player) {
   return cadenceMs(player);
 }
 
+// ── FOOT TRANSIT (docs/proposals/foot-transit.md) ──
+// On the open world grid a tile is 18 m of street, and a step takes FOOT_STEP_MS whichever view you play in: a
+// typed step WAITS that long and then lands (you're still in the room you left until it does), and a GLASS walker
+// takes as long to cover the ground. Rooms indoors keep the old cooldown after the step. `TRANSIT` is the switch
+// regress turns off for the core suite, whose checks drive back-to-back moves and read where they landed at once.
+let TRANSIT = true;
+function onStreet(zone) {
+  return !!zone && zone.map_id === 'map_world' && (zone.grid_z ?? 0) === 0;
+}
+function gearOf(player) {
+  if (player._sprinting) return 'sprint';
+  return player.running && staminaOf(player) >= RUN_STEP_STAMINA ? 'run' : 'walk';
+}
+// A road doesn't speed up a pedestrian, but rough ground (speed_mult under 1) still slows one.
+function footMs(player, zone) {
+  const k = Math.min(1, roadSpeedFactor(zone) || 1);
+  return Math.round(FOOT_STEP_MS[gearOf(player)] / k);
+}
+// The step in progress, as the street draws it: where from, which way, when it set off and how long it takes.
+// The length is fixed when it sets off: running out of stamina mid-step doesn't stretch it.
+function startTransit(player, direction) {
+  const zone = getZone(player.current_zone);
+  player._transit = { from: player.current_zone, dir: direction, t0: Date.now(), dur: footMs(player, zone), gear: gearOf(player) };
+  return player._transit;
+}
+export function transitOf(player) {
+  const t = player?._transit;
+  return t && t.from === player.current_zone ? t : null;
+}
+
 function cadenceMs(player) {
+  const zone = getZone(player.current_zone);
+  if (TRANSIT && onStreet(zone)) return footMs(player, zone);
   // walk < run < sprint. Sprint wins if both flags are set (it's the faster gear).
   const canRun = player.running && staminaOf(player) >= RUN_STEP_STAMINA;
   const base = player._sprinting ? SPRINT_COOLDOWN_MS
@@ -112,6 +145,8 @@ function cadenceMs(player) {
 }
 
 function nextReadyAt(player) {
+  const t = transitOf(player);
+  if (t) return t.t0 + t.dur;
   return (player._lastStepAt || 0) + cadenceMs(player);
 }
 
@@ -128,6 +163,7 @@ function scheduleDrain(player) {
 // respawn, an admin teleport — makes every remaining step a walk somebody never
 // asked for, in a room they were not standing in when they asked.
 function dropQueue(player) {
+  player._transit = null;
   player._moveQueue = [];
   player._moveQueueZone = null;
 }
@@ -159,8 +195,12 @@ async function drainOne(player) {
   if (result?.type === 'error') { dropQueue(player); return; }
   // Wherever that step landed us is where the NEXT one is expected to start from.
   player._moveQueueZone = player.current_zone;
-  if (player._moveQueue.length) scheduleDrain(player);
-  else player._moveQueueZone = null;
+  player._transit = null;
+  if (player._moveQueue.length) {
+    // the next step on the street sets off now, from here
+    if (TRANSIT && onStreet(getZone(player.current_zone))) startTransit(player, player._moveQueue[0].direction);
+    scheduleDrain(player);
+  } else player._moveQueueZone = null;
 }
 
 // --- Layer 1: walk cadence — queue a too-fast step instead of rejecting it ---
@@ -170,6 +210,17 @@ export function cadenceGate({ player, direction, opts }) {
   // On foot in GLASS the camera's own walking speed is the pace (plugins/freelook `footstep`). A queued step there
   // arrived seconds after the view had walked on, and the view took the silence as a refusal and pulled you back.
   if (opts?.footTo) return;
+  // On the street a step from a standstill sets off now and lands when its transit is done.
+  if (TRANSIT && onStreet(getZone(player.current_zone)) && !player._moveQueue?.length && !transitOf(player)) {
+    if (player._moveTimer) { clearTimeout(player._moveTimer); player._moveTimer = null; }
+    player._moveQueueZone = player.current_zone;
+    player._moveQueue = [{ direction, opts: opts ? { ...opts } : {} }];
+    const t = startTransit(player, direction);
+    scheduleDrain(player);
+    const verb = t.gear === 'sprint' ? 'sprint' : t.gear === 'run' ? 'run' : 'head';
+    sendToPlayer(player.id, { type: 'output', message: `You ${verb} ${direction}.` });
+    return { block: true, silent: true };
+  }
   if (Date.now() >= nextReadyAt(player)) return;      // cadence elapsed — go now
 
   player._moveQueue = player._moveQueue || [];
@@ -246,5 +297,9 @@ export const _test = {
     if (player._moveTimer) { clearTimeout(player._moveTimer); player._moveTimer = null; }
     player._moveQueue = [];
     player._moveQueueZone = null;
+    player._transit = null;
   },
+  // The core suite turns foot transit off (its moves must land at once); pacing's own suite turns it on for its checks.
+  setTransit(on) { TRANSIT = !!on; },
+  onStreet, footMs, transitOf,
 };

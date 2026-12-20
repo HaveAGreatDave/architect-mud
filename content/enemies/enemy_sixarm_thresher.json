@@ -132,6 +132,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy opens all six arms at once, and there's no good way to look at that.",

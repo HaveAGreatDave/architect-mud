@@ -91,6 +91,7 @@
   "dodge": 4,
   "faction": null,
   "flags": {
+    "voice": "person",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy taps the bar twice against the road, patient about it.",
@@ -103,7 +104,13 @@
       "\"Doors open. That's the whole of what doors do.\""
     ],
     "first_strike_delay_ms": 1200,
-    "hijacker": true
+    "hijacker": true,
+    "hurt_cries": [
+      "Okay. Okay, that one I felt.",
+      "You want the bar? Come get it.",
+      "Ah, you rotten...",
+      "Should have just let me have the door."
+    ]
   },
   "hit": 5,
   "hp_max": 55,

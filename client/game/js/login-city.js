@@ -113,9 +113,24 @@ export function preloadLoginCity() {
   return true;
 }
 
+// Where this device last stood in the street view (dispatch.js freelook_open writes it). Most logins wake where the
+// last one left off, so the Lite chunks round it load behind the login too, and the first street paint finds them.
+// Null on a first visit, or with no storage: only the cameras' own spot loads.
+
+function lastTile() {
+  try {
+    const t = JSON.parse(localStorage.getItem('architect_last_tile') || 'null');
+    return t && Number.isFinite(t.x) && Number.isFinite(t.y) ? [t.x, t.y] : null;
+  } catch { return null; }
+}
+// The text rungs never draw a person, so they never compile the figure (dispatch.js auth_success's rule, read here from
+// the rung this device last logged in on, net.js rememberDisplayRung).
+const drawsPeople = () => { try { return !/^(textgames|log)$/.test(localStorage.getItem('architect_display_rung_pref') || ''); } catch { return true; } };
+
 function pageLoads() {
   if (loads) return loads;
   const lite = import('./panels/gl/lite.js');
+  const home = lastTile();
   loads = Promise.all([
     import('./panels/windshield.js'),
     import('./panels/gl/install.js'),
@@ -133,9 +148,16 @@ function pageLoads() {
   // Then, once the camera has what it needs, what walking in the city needs: the room programs compiled (the same
   // warm, by the same key, that freelook-view.js waits on before its first paint on foot), the interiors code and its
   // mesh workers started, and the materials this browser's rooms used painted. Nothing here holds the camera.
+  // ⚠ THE PEOPLE'S SHADER STARTS HERE, NOT 15 s AFTER THE LOGIN. Through Direct3D a cold compile of the figure
+  // (gl/figure-hd.js warmFigure) is over a minute, and it only began FIGURE_WARM_MS after auth_success, so a room's
+  // people turned up a minute or more after you were in it. Started once the room programs are queued, it compiles
+  // on the driver's threads while the player types; warmFigure is shared, so auth_success's later call reuses it.
   loads.then(() => {
-    import('./panels/gl/programs.js').then((p) => p.warmScenes(['glass', 'room'])).catch(() => {});
+    const room = import('./panels/gl/programs.js').then((p) => p.warmScenes(['glass', 'room'])).catch(() => {});
     import('./panels/room-interiors.js').then((m) => m.prepaintMaterials()).catch(() => {});
+    if (drawsPeople()) room.then(() => import('./panels/gl/figure-hd.js')).then((m) => m.warmFigure()).catch(() => {});
+    // the street round where this device last stood, after the cameras' own, so it never holds the picture up
+    if (home) lite.then((m) => m.liteReady([home], 60000)).catch(() => {});
   }).catch(() => {});
   return loads;
 }

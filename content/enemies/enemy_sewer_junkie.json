@@ -96,6 +96,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "person",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy laughs at nothing and swings the pipe at $player.",
@@ -107,7 +108,13 @@
       "Don't take it personal. I don't take anything personal.",
       "Got any? No? Then you got something else."
     ],
-    "first_strike_delay_ms": 6000
+    "first_strike_delay_ms": 6000,
+    "hurt_cries": [
+      "Didn't feel it! Didn't feel it!",
+      "Ow, ow, ow, OW.",
+      "Hey, that was rude.",
+      "Ha! Do it again!"
+    ]
   },
   "hit": 3,
   "hp_max": 22,

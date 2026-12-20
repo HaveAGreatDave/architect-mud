@@ -82,6 +82,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "none",
     "battle_cries": [
       "$enemy grinds its worn brushes at $player.",
       "$enemy pivots toward $player with a squeal of bearings.",

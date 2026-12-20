@@ -47,6 +47,16 @@ function xrayBone(p, style, fatal, victim) {
   return pick[Math.floor(r() * pick.length)];
 }
 // and the one a fight breaks, from what the booth says it did to him
+// A punch landing (rig.js `hit`): the line it knocks his head along, world, by the kind of punch. A straight one
+// drives it back along the line between them, a hook across it from the thrower's right, an uppercut up; the rig
+// springs it back (hitKick). `k` its weight.
+export function blowOn(th, vi, kindAct, t, k = 1) {
+  const dx = vi.x - th.x, dy = vi.y - th.y, d = Math.hypot(dx, dy) || 1, fx = dx / d, fy = dy / d, lx = -fy, ly = fx;
+  const [a, b, up] = kindAct === 'hook' ? [0.35, 0.95, 0.1] : kindAct === 'uppercut' ? [0.45, 0, 0.9]
+    : kindAct === 'punchR' ? [0.9, 0.35, 0.05] : [0.9, -0.3, 0.05];
+  const n = Math.hypot(a, b, up) || 1;
+  vi.hit = { at: t, d: [(fx * a + lx * b) / n, (fy * a + ly * b) / n, up / n], k };
+}
 function fightBone(wound) {
   const w = String(wound || '');
   return /jaw/.test(w) ? 'jaw' : /hand/.test(w) ? 'humerusR' : 'skull';
@@ -63,7 +73,7 @@ import { CREW } from '../../../../shared/stadium.js';
 // Ken Raven walks to the machine, climbs on and drives it out of the bay (plugins/stands/crew.js) before it
 // comes through the gate: the one machine, never one parked in the bay and another on the ice.
 const CREW_OUT_S = (CREW.walk + CREW.climb + CREW.drive) / 1000;
-import { clubOf } from '../club-crest.js';
+import { clubOf, crestPicsIn } from '../club-crest.js';
 
 // What each outcome is called on screen. The broadcast regress checks every save kind the
 // sim can emit has an entry here.
@@ -195,7 +205,7 @@ export function createDirector(W, opts = {}) {
     // centre ice: the Cup's paint on Cup final night, both finalists' crests and which inaugural
     // Cup it is (rink/centre-ice.js); the league's otherwise. Repainted when any of that changes.
     if (Number.isFinite(p.cupNo)) D.cupNo = p.cupNo;
-    const iceKey = W.final ? `${pair}|${dressed}|${D.cupNo || ''}|${p.final || ''}` : '';
+    const iceKey = W.final ? `${pair}|${dressed}|${D.cupNo || ''}|${p.final || ''}|${crestPicsIn()}` : '';
     if (iceKey !== D.iceFor && W.ice?.dress) {
       D.iceFor = iceKey;
       W.ice.dress(W.final ? {
@@ -998,14 +1008,14 @@ export function createDirector(W, opts = {}) {
           const qc = insideRink(qx, qy, 6); if (qc) { qx = qc.x; qy = qc.y; }
           from.tx = inFront(qx); from.ty = qy; from.maxV = 22; from.through = W.t + 0.1;
         };
-        // A drop called on a man who isn't behind him yet: he carries on up the ice, a second at
+        // A drop called on a man who isn't behind him yet: he carries on up the ice, a second and a half at
         // most, until the man's come up behind him, and leaves it then. (Played straight off, a
         // drop the booth called was a pass forward two times in three.)
         let held = 0;
         const wind = () => {
           if (leg !== pass) return;
           const play = passPlay(from, tb, call, r), pkind = play.pose;
-          if (call === 'drop' && pkind !== 'drop' && held < 1) { held += 0.1; driveOn(); at(B, 0.1, wind); return; }
+          if (call === 'drop' && pkind !== 'drop' && held < 1.6) { held += 0.1; driveOn(); at(B, 0.1, wind); return; }
           // (a backhand: he turns his shoulder so the man's off his backhand side, his stick's
           // other side, and plays it from there; he faces his own way again once it's gone)
           const turned = call === 'backhand' && stickSideOf(from, tb.x, tb.y) > -4;
@@ -2795,12 +2805,14 @@ export function createDirector(W, opts = {}) {
     function punch(th, vi, landed, kindAct, last) {
       if (vi.rag || th.rag) return;
       const dur = kindAct === 'uppercut' || kindAct === 'hook' ? 0.55 : kindAct === 'punchR' ? 0.44 : 0.36;
+      th.punchMiss = !landed;
       W.act(th, kindAct, dur);
       W.schedule(dur * (kindAct === 'uppercut' ? 0.6 : kindAct === 'hook' ? 0.62 : kindAct === 'punchR' ? 0.42 : 0.36), () => {
         if (D.beat !== B || vi.rag) return;
         const dir = Math.sign(vi.x - th.x) || 1;
         if (!landed) { vi.duck = 1; W.sfx('punchMiss'); W.sfx('fightGrunt', { big: false }); return; }
         vi.react = 1; vi.reactSide = kindAct === 'punchL' || kindAct === 'jab' ? -1 : 1;
+        blowOn(th, vi, kindAct, W.t, last ? 1.6 : kindAct === 'uppercut' || kindAct === 'hook' ? 1.3 : 1);
         vi.blood = Math.min(1, (vi.blood || 0) + 0.22); th.blood = Math.min(1, (th.blood || 0) + 0.06);
         // a face that's taken a few starts to run
         if (vi.blood > 0.6) vi.bleeding = Math.max(vi.bleeding || 0, 1.5);
@@ -3002,10 +3014,12 @@ export function createDirector(W, opts = {}) {
       const kindAct = ACT[e.type] || 'punchR';
       // (a goalie's are haymakers: slow, wound up from behind his head)
       const dur = f.goalies ? (kindAct === 'jab' ? 0.55 : 0.8) : kindAct === 'uppercut' || kindAct === 'hook' ? 0.55 : 0.4;
+      th.punchMiss = !e.landed;
       W.act(th, kindAct, dur);
       W.schedule(dur * (f.goalies && kindAct !== 'jab' ? 0.55 : 0.45), () => {
         if (D.beat !== B || vi.rag) return;
         if (!e.landed) { vi.duck = 1; W.sfx('punchMiss'); return; }
+        blowOn(th, vi, kindAct, W.t, last ? 1.6 : 1.1);
         hitFx(th, vi, kindAct, last, f);
       });
     };
@@ -3831,6 +3845,8 @@ export function createDirector(W, opts = {}) {
     // (a hit's clip starts 3.2 s before it lands, and it lands within a second of its line: the
     // skate along the wall before that is never shown, and was most of the recording)
     D.recordFrom = p.type === 'boards' || p.type === 'slash' || p.type === 'death' ? (D.arrived ?? W.t) + Math.max(0, (cueOf(p, 'impact') ?? 0) - 4.4) : 0;
+    // the score, for the play between beats: a side behind plays with urgency (sim.js `down`)
+    if (Number.isFinite(p.awayScore) && Number.isFinite(p.homeScore)) W.down = { a: p.homeScore - p.awayScore, h: p.awayScore - p.homeScore };
     dress(p);
     // a man whose minutes are up comes out of the box; at the period's end they all go off
     if (D.box.length) releaseBox(p, p.type === 'intermission');

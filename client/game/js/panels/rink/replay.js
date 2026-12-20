@@ -23,6 +23,7 @@
 // (`clearView`).
 
 import { lerp } from './util.js';
+import { rinkExpr } from './faces.js';
 import { PANELS } from './geo.js';
 import { XRAY_FOCUS } from '../gl/arena-xray.js';
 import { COMIC } from '../comic-print.js';
@@ -81,7 +82,7 @@ export function createReplay(W) {
       bodies: W.bodies().map((b) => ({
         seed: b.seed, kind: b.kind, side: b.side, num: b.num, name: b.name, skin: b.skin, hair: b.hair,
         gloves: b.gloves, helmet: b.helmet, jerseyUp: b.jerseyUp || 0, react: b.react || 0, blood: b.blood || 0,
-        faceGear: b.faceGear, missing: { ...(b.missing || {}) }, x: b.x, y: b.y,
+        faceGear: b.faceGear, missing: { ...(b.missing || {}) }, x: b.x, y: b.y, expr: rinkExpr(W, b),
         rag: b.rag ? { pts: [{ x: b.rag.pts[0].x, y: b.rag.pts[0].y }] } : null,
         J: copyJ(W.rigOf(b)),
       })),

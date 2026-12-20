@@ -195,7 +195,7 @@ const KINDS = {
   head: [
     [/\b(balaclava)\b/, 'balaclava'], [/\b(helmet|bump cap)\b/, 'helmet'], [/\b(hood)\b/, 'hood'], [/\b(veil)\b/, 'veil'],
     [/\b(domino)\b/, 'domino'], [/\bmask\b/, 'facemask'], [/\b(ear defenders|earmuffs)\b/, 'muffs'], [/\b(bucket hat|sun hat)\b/, 'bucket'],
-    [/\b(watch cap|beanie|toque)\b/, 'beanie'], [/\b(cap)\b/, 'cap'], [/\b(hair)\b/, 'hairpiece'], [/\b(iris|eye|lens)\b/, 'eyering'], [/\bhat\b/, 'bucket'],
+    [/\b(santa|christmas) hat\b/, 'santa'], [/\b(watch cap|beanie|toque)\b/, 'beanie'], [/\b(cap)\b/, 'cap'], [/\b(hair)\b/, 'hairpiece'], [/\b(iris|eye|lens)\b/, 'eyering'], [/\bhat\b/, 'bucket'],
   ],
   accessory: [
     [/\b(knee ?pads?|knee ?guards?)\b/, 'kneepads'], [/\b(scarf|gaiter|snood)\b/, 'scarf'], [/\b(collar|choker)\b/, 'collar'], [/\b(chain|necklace|pendant)\b/, 'chain'],
@@ -254,7 +254,7 @@ const TORSO_CUT = {
 const TORSO_OUTER = ['longcoat', 'slicker', 'coat', 'jumpsuit', 'gown', 'suit', 'jacket', 'hoodie', 'sweater', 'vest', 'apron', 'shirt', 'tee', 'crop', 'undershirt', 'binder', 'harness', 'bra'];
 const OPEN_FRONT = new Set(['longcoat', 'slicker', 'coat', 'suit', 'jacket', 'vest']);
 const LEG_BOTTOMS = { shorts: 'shorts', micro: 'cutoffs', skirt: 'aline', boxers: 'cutoffs', briefs: 'cutoffs' };
-const HAT = { cap: 'cap', beanie: 'beanie', helmet: 'hardhat', bucket: 'bucket' };
+const HAT = { santa: 'santa', cap: 'cap', beanie: 'beanie', helmet: 'hardhat', bucket: 'bucket' };
 const FABRIC = { denim: 'denim', knit: 'knit', plate: 'canvas' };
 const UNDIES = [214, 208, 198];
 const fabricOf = (it, g) => (g.mat === 'gloss' ? (/leather|suede/.test(String(it.name).toLowerCase()) ? 'leather' : 'rubber') : FABRIC[g.mat] || 'plain');
@@ -304,9 +304,15 @@ export function figureWorn(items, { sex = 'male', skin = null } = {}) {
   if (ft) out.fabric_shoes = fabricOf(ft.it, ft.g);
   const hd = top('head').find((x) => HAT[x.g.kind]);
   // (a football helmet is its own shape, the full shell with a face cage, not a hard hat)
-  if (hd) out.hat = hd.g.kind === 'helmet' && /\bfootball\b/i.test(String(hd.it.name || '')) ? 'football' : HAT[hd.g.kind];
+  // (and a bike or riding helmet the open-face shell a hover bike rider wears, and a leather one the old soft
+  // football helmet in patchwork, with no cage: figure.js leatherHelmet)
+  if (hd) out.hat = hd.g.kind === 'helmet' && /\bleather\b/i.test(String(hd.it.name || '')) ? 'leather'
+    : hd.g.kind === 'helmet' && /\bfootball\b/i.test(String(hd.it.name || '')) ? 'football'
+    : hd.g.kind === 'helmet' && /\b(bike|motorbike|motorcycle|moto|riding|racing)\b/i.test(String(hd.it.name || '')) ? 'moto' : HAT[hd.g.kind];
   // a hat that says its colour (wear_look.col), and a football helmet always, is its own colour, not the shoes'
-  if (hd && (hd.it.look?.col || out.hat === 'football')) out.hat_col = hd.g.col;
+  if (hd && (hd.it.look?.col || out.hat === 'football' || out.hat === 'moto' || out.hat === 'leather')) out.hat_col = hd.g.col;
+  // a Santa hat is always red with white fur, whatever its name says
+  if (out.hat === 'santa') { out.hat_col = [178, 24, 30]; out.hat_under = [238, 236, 230]; }
   // a scarf wrapped round the neck with both ends down the front, in its own colour (the figure's shirt slot,
   // which nothing shows on a closed top; under an open front the shirt keeps it); a chain in its own (the
   // glasses' frame slot)
@@ -524,6 +530,14 @@ function garmentShapes(B, it, g) {
       if (g.kind === 'bucket') out.push(shape(smooth([[hx - rx - 12, brow + 8], [hx, brow - 3], [hx + rx + 12, brow + 8], [hx, brow + 4]]), mix(c, [0, 0, 0], 0.1), { front: true }));
       if (g.kind === 'beanie') out.push(detail(line([[hx - rx - 1, brow - 4], [hx + rx + 1, brow - 5]]), { w: 1.2, front: true }));
       if (g.kind === 'helmet') out.push(detail(`M${f1(hx - rx - 3)},${f1(brow)}Q${f1(hx)},${f1(brow - 7)} ${f1(hx + rx + 3)},${f1(brow)}`, { w: 2, front: true }));
+      break;
+    }
+    case 'santa': {
+      // a red cone flopped over to one side, a white fur band and a white bobble on the end
+      const [hx, hy] = B.head, [rx, ry] = B.headR, brow = hy - 8, red = [178, 24, 30], fur = [238, 236, 230];
+      out.push(shape(smooth([[hx - rx - 1, brow], [hx - rx * 0.6, hy - ry - 6], [hx + rx * 0.3, hy - ry - 14], [hx + rx + 10, hy - ry - 6], [hx + rx + 14, hy - ry + 4], [hx + rx + 6, hy - ry - 2], [hx + rx + 1, brow]]), red, { front: true }));
+      out.push(shape(smooth([[hx - rx - 3, brow + 3], [hx - rx - 3, brow - 4], [hx + rx + 3, brow - 5], [hx + rx + 3, brow + 2]]), fur, { front: true }));
+      out.push(shape(smooth([[hx + rx + 10, hy - ry + 2], [hx + rx + 14, hy - ry - 1], [hx + rx + 18, hy - ry + 3], [hx + rx + 14, hy - ry + 7]]), fur, { front: true }));
       break;
     }
     case 'hood': case 'balaclava': out.push(hoodShape(B, c, g.mat, g.kind === 'balaclava')); break;

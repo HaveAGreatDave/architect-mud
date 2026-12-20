@@ -3,6 +3,7 @@
 // ⚠ Depth-write on, unlike the other layers: a building hides the road and the road hides the floor.
 // A replayed road tile arrives as a block written once and, with groundKeep, kept on the GPU; the rest
 // is streamed every frame. See docs/reference/glass-notes.md#ground-buffer-caching-groundgpu-groundkeep
+import { handCaptureId, handCapture } from './stream-tape.js';
 import { viewProjMatrix, mat4f } from './camera.js';
 import { makeVertexStream } from './stream.js';
 import { createArena } from './retain.js';
@@ -10,7 +11,9 @@ import { HEIGHT_FOG_GLSL, LIGHT_SHAFT_GLSL } from './fog.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { linearOut, applyLinOut, LIN, LIN_IN_GLSL } from './colour.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
+import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
+import { REFL_REPROJ_GLSL, bindReflReproj } from './mirror.js';
 import { LAMP_SHADOW_GLSL, LAMP_SHADOW_UNIFORMS, bindLampShadow } from './lampshadow.js';
 import { CLOUD_SHADOW_GLSL, CLOUD_SHADOW_UNIFORMS, bindCloudShadow } from './cloudshadow.js';
 import { LIGHTGRID_TUNE, LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, createLightGridTextures, bindNoLightGrid, makeGroundGrid, buildGroundGrid } from './lightgrid.js';
@@ -705,6 +708,7 @@ uniform sampler2D uRefl;
 uniform float uReflOn;
 uniform float uReflGain;
 uniform vec2  uReflVP;
+${REFL_REPROJ_GLSL}
 uniform float uTime;            // seconds, the frame's own clock — see the ripple below
 uniform float uRipple;          // how far the water bends what it reflects, in PIXELS of the canvas
 uniform float uRain;            // how hard it's raining here now, 0-1: the drops landing in the puddles (the rings below)
@@ -734,6 +738,10 @@ uniform float uPropTexel;
 uniform float uPropBias;
 uniform float uPropGround;
 ${PROP_SHADOW_GLSL}
+// the people near you on their own fine map (gl/figshadow.js); uFigGround is as dark as uPropGround
+uniform highp sampler2D uFigMap; uniform mat4 uFigVP; uniform float uFigOn; uniform float uFigTexel; uniform float uFigBias;
+uniform float uFigGround;
+${FIG_SHADOW_GLSL}
 // The weather's shadow (gl/cloudshadow.js, RENDER_TUNE.glCloudShadow); uCloudOn is as dark as a
 // hull gets, times the knob. uOver is 1 while the hulls themselves draw (range 3), which fade under
 // a cloud: no direct sun, no hard shadow.
@@ -948,7 +956,12 @@ void main() {
   if (uSurface > 0.5) surf *= uNightDim;
   // Greyer as well as darker after dark, as the walls are (context.js); the pools add colour back.
   if (uSurface > 0.5) surf = mix(surf, vec3(dot(surf, vec3(0.299, 0.587, 0.114))), clamp((1.0 - uNightDim) * 1.1, 0.0, 0.85));
-  if (uSurface > 0.5 && uPropOn > 0.0) surf *= 1.0 - propShadow(vWorld) * uPropGround;
+  // the darker of the two, never both: the prop map holds the same people at its own coarse texel
+  if (uSurface > 0.5 && (uPropOn > 0.0 || uFigOn > 0.0)) {
+    float shA = uPropOn > 0.0 ? propShadow(vWorld) * uPropGround : 0.0;
+    if (uFigOn > 0.0) shA = max(shA, figShadow(vWorld) * uFigGround);
+    surf *= 1.0 - shA;
+  }
   // ⚠ NOT ON THE HULLS' OWN COLOUR (uOver): they fade below instead, or a building's shadow under a
   // cloud would be the cloud's darkness twice.
   float cloudK = uCloudOn > 0.0 ? cloudShadow(vWorld) : 0.0;
@@ -1400,7 +1413,7 @@ void main() {
     // UV is a bend that doubles when somebody halves the resolution dial, which is a look that
     // changes with the performance settings. Both axes use the same divisor, or the ripple is
     // squashed on whichever axis the canvas is longer.
-    vec2 ruv = gl_FragCoord.xy / uReflVP;
+    vec2 ruv = reflUV(gl_FragCoord.xy / uReflVP);   // a kept mirror read where it was drawn (gl/mirror.js)
     if (uRipple > 0.0 && pud > 0.01) {
       vec2 q = (vWorld.xy + uWc) * 2.7;
       float w1 = sin(q.x * 1.9 + uTime * 1.7) * cos(q.y * 2.3 - uTime * 1.3);
@@ -1713,6 +1726,7 @@ function printLight(o) {
   return [-0.62, -0.62, 0.35];
 }
 export function createGroundLayer(gl) {
+  const CAP = handCaptureId('ground', gl);
   const prog = layerProgram(gl, VERT, FRAG, 'ground');
 
   const loc = {
@@ -1774,6 +1788,7 @@ export function createGroundLayer(gl) {
     reflOn: gl.getUniformLocation(prog, 'uReflOn'),
     reflGain: gl.getUniformLocation(prog, 'uReflGain'),
     reflVP: gl.getUniformLocation(prog, 'uReflVP'),
+    reflH: gl.getUniformLocation(prog, 'uReflH'), reflRe: gl.getUniformLocation(prog, 'uReflRe'),
     sky: gl.getUniformLocation(prog, 'uSky'),
     skyOn: gl.getUniformLocation(prog, 'uSkyOn'),
     time: gl.getUniformLocation(prog, 'uTime'),
@@ -1802,6 +1817,8 @@ export function createGroundLayer(gl) {
   for (const n of LIGHTGRID_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
   for (const n of PROP_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
   loc.propGround = gl.getUniformLocation(prog, 'uPropGround');
+  for (const n of FIG_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
+  loc.figGround = gl.getUniformLocation(prog, 'uFigGround');
   for (const n of CLOUD_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
   loc.over = gl.getUniformLocation(prog, 'uOver');
   for (const n of LAMP_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
@@ -1824,8 +1841,11 @@ export function createGroundLayer(gl) {
   // (shadows). Reversed, a shadow stops falling across the beam.
   // ⚠ Paint writes no depth: markings are coplanar at ROAD_EPS and flicker if they do.
   function upload(quads) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
     const base = [], paint = [], add = [], over = [];
     const L4 = [base, paint, add, over];
+    const GT = globalThis.__groundTally;
+    if (GT) GT['(uploads)'] = (GT['(uploads)'] || 0) + 1;
     gtU = quads.gt || null;
     keepOn = !!(gtU && gtU.keep);
     for (const g of groupsK) g.length = 0;
@@ -1847,6 +1867,8 @@ export function createGroundLayer(gl) {
         continue;
       }
       L4[rangeOf(q)].push(q);
+      // `globalThis.__groundTally = {}`: the streamed (not kept) quads' vertices, by their keys
+      if (GT) { const k = Object.keys(q).filter((x) => x[0] !== '_').sort().join(','); GT[k] = (GT[k] || 0) + (q.p.length - 2) * 3; }
     }
     const nB = tris(base), nP = tris(paint), nA = tris(add);
     splitA = nB; splitP = nB + nP; splitB = splitP + nA;
@@ -1899,6 +1921,7 @@ export function createGroundLayer(gl) {
   }
   const keptVerts = () => (keepOn && arenas ? arenas[0].verts + arenas[1].verts + arenas[2].verts + arenas[3].verts : 0);
   function draw(cam, H, opts = {}) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     if (!count && !keptVerts()) return 0;
     // RENDER_TUNE.glLinear 2: the shader's output is already linear. Float target only (LIN.out), so
     // the mirror pass, which binds an 8-bit buffer with LIN.out at 0, stays on display values.
@@ -2019,6 +2042,7 @@ export function createGroundLayer(gl) {
     }
     gl.uniform1f(loc.pudRoad, opts.pudRoad == null ? 1 : opts.pudRoad);
     gl.uniform2f(loc.reflVP, opts.vpW || 1, opts.vpH || 1);
+    bindReflReproj(gl, loc.reflH, loc.reflRe, on ? opts.reflH : null);
     gl.uniform1f(loc.time, opts.time || 0);
     gl.uniform1f(loc.ripple, on ? (opts.ripple > 0 ? opts.ripple : 0) : 0);
     gl.uniform1f(loc.rain, on ? Math.min(1, opts.rain > 0 ? opts.rain : 0) : 0);
@@ -2047,6 +2071,9 @@ export function createGroundLayer(gl) {
     // Unit 6, past the light grid's 3 to 5. Every draw, on or off: a uniform holds its last value.
     bindPropShadow(gl, loc, 6, opts.prop || null);
     gl.uniform1f(loc.propGround, opts.prop ? opts.prop.ground : 0);
+    // Unit 13, past the relief's 12. Every draw, on or off.
+    bindFigShadow(gl, loc, 13, opts.fig || null);
+    if (loc.figGround) gl.uniform1f(loc.figGround, opts.fig ? opts.fig.ground : 0);
     // Units 7 to 10. Every draw, on or off, for the prop map's reason.
     bindLampShadow(gl, loc, 7, opts.lamp || null);
     // Unit 11, past the lamp maps' 7 to 10.
@@ -2104,7 +2131,14 @@ export function createGroundLayer(gl) {
   }
 
   // `grid` is the last frame's light-grid stats, or null when the grid was off or had nothing to bin.
-  return { upload, draw, get quads() { return count / 6; }, get grid() { return gridStats; } };
+  // The hand-over (glass-120.md phase 5 step 5): see gl/sprites.js. The stream, then the arenas, as the upload writes them.
+  const hand = () => ({ s: stream.drain(), ar: arenas ? arenas.map((a) => a.hand()) : null, count, splitA, splitP, splitB, bx0, by0, bx1, by1, keepOn, gtU });
+  function take(h) {
+    stream.play(h.s);
+    if (h.ar) { if (!arenas) arenas = [0, 1, 2, 3].map(() => createArena(gl, STRIDE, ATTRS)); h.ar.forEach((a, k) => arenas[k].take(a)); }
+    ({ count, splitA, splitP, splitB, bx0, by0, bx1, by1, keepOn, gtU } = h);
+  }
+  return { upload, draw, hand, take, get quads() { return count / 6; }, get grid() { return gridStats; } };
 }
 
 declareProgram(VERT, FRAG);

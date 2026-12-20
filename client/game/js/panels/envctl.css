@@ -300,3 +300,7 @@
 .envctl.envctl-window { display: flex; flex-direction: column; overflow: hidden; }
 .envctl.envctl-window[hidden] { display: none; }
 .envctl-window .envctl-page { overflow: auto; min-height: 0; }
+
+/* what's on the wall is photographed into the room's picture as it changes (room-holo.js), so nothing on it breathes or
+   blinks for ever: a photograph would catch it faded out and stay that way */
+.envctl-wall .envctl-sleep-hint, .envctl-wall .envctl-live { animation: none; opacity: 0.8; }

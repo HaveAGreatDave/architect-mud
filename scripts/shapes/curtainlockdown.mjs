@@ -61,7 +61,10 @@ const check = (name, ok, detail = '') => { if (!ok) fails.push(`${name}${detail 
     const v = view(scene(cld));
     try { for (let i = 0; i < 2; i++) { seg = null; ws.paintWindshield('__cl', v); } }
     catch (e) { return { threw: e.stack || String(e) }; }
-    return { n: seg ? seg.length : 0, red: seg ? seg.filter((s) => s.red).length : 0 };
+    // The field's segments carry `red`; a lit quad (litQuad's `q`: a free end's mouth, a bastion's lamps) carries its
+    // colour, which lockdown has already turned to the alarm's. `cold`: the lit quads still in the open wall's blue.
+    const field = seg ? seg.filter((s) => !s.q) : [], lit = seg ? seg.filter((s) => s.q) : [];
+    return { n: field.length, red: field.filter((s) => s.red).length, lit: lit.length, cold: lit.filter((s) => s.rgb[2] > s.rgb[0]).length };
   };
   const open = frame(undefined), shut = frame(1);
   ws.installGLWorld(null);
@@ -73,6 +76,7 @@ const check = (name, ok, detail = '') => { if (!ok) fails.push(`${name}${detail 
     check('the scene holds a wall', open.n > 0, `${open.n} segments`);
     check('an open wall is not red', open.red === 0, `${open.red} red of ${open.n}`);
     check('a locked-down wall is red, every segment', shut.n > 0 && shut.red === shut.n, `${shut.red} red of ${shut.n}`);
+    check('and its lit quads in the alarm\'s colours, none in the open wall\'s blue', shut.cold === 0, `${shut.cold} blue of ${shut.lit}`);
   }
 }
 

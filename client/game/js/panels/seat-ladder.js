@@ -1,7 +1,8 @@
 // THE SEAT LADDER: how much of the page a view in #area-pane takes.
 //
-// ◧ hides the sidebar, ⊟ folds the scrollback and keeps the command box, ⛶ folds both, ⤢ is big
-// screen (bigscreen.js). ⊟ and ⛶ are the body classes `seat-hidepanel` and `seat-fullscreen`,
+// ◧ hides the sidebar, ⛶ folds the command box, ⤢ is big screen (bigscreen.js). The log and a 3-D view
+// never share the column: a view up always folds the log, and the quick-say box on ` shows a small copy of it
+// (quick-say.js). With the command box and without it are the body classes `seat-hidepanel` and `seat-fullscreen`,
 // laid out once in styles.css; a seat's own stylesheet adds what its root does under them
 // (`body.seat-fullscreen .cab-wrap`). One view is up at a time, so the classes are the page's, and
 // closing the view takes them down.
@@ -15,26 +16,24 @@ import { bindBigScreenButton, exitBigScreen, setSidebarHidden, bindSidebarButton
 
 export const SEAT_HIDE = 'seat-hidepanel', SEAT_FULL = 'seat-fullscreen';
 
-// The four buttons, each with `cls` plus its own class (seat-side, seat-hide, seat-fs, seat-big).
+// The three buttons, each with `cls` plus its own class (seat-side, seat-fs, seat-big).
 export function seatLadderHTML(cls) {
   return `<button class="${cls} seat-side" type="button" title="${SIDEBAR_TITLE}">${SIDEBAR_GLYPH}</button>`
-    + `<button class="${cls} seat-hide" type="button" title="hide the text panel, more picture">⊟</button>`
-    + `<button class="${cls} seat-fs" type="button" title="fullscreen, the log and the command box too">⛶</button>`
+    + `<button class="${cls} seat-fs" type="button" title="fullscreen, hides the command box too">⛶</button>`
     + `<button class="${cls} seat-big" type="button" title="${BIGSCREEN_TITLE}">${BIGSCREEN_GLYPH}</button>`;
 }
 
-// ⊟ and ⛶ on the seat's own buttons (either may be missing). The two exclude each other. Opens on
-// `start`: 'hide' (⊟, every seat's default: the view is the point, the command box one key away),
-// 'full' (⛶) or 'none'. `stop` keeps a click from reaching a seat that listens on its root.
-export function bindSeatRungs({ hide, fs, start = 'hide', stop = false } = {}) {
+// ⛶ on the seat's own button (a seat may have none). Opens on `start`: 'hide' (the log folded, the
+// command box kept) or 'full' (both folded). There's no rung with the log up. `stop` keeps a
+// click from reaching a seat that listens on its root.
+export function bindSeatRungs({ fs, start = 'hide', stop = false } = {}) {
+  boundAt = performance.now();
   const set = (which) => {
     const b = document.body.classList;
     b.toggle(SEAT_HIDE, which === 'hide'); b.toggle(SEAT_FULL, which === 'full');
-    hide?.classList.toggle('on', which === 'hide');
     fs?.classList.toggle('on', which === 'full');
   };
-  hide?.addEventListener('click', (e) => { if (stop) e.stopPropagation(); set(document.body.classList.contains(SEAT_HIDE) ? 'none' : 'hide'); });
-  fs?.addEventListener('click', (e) => { if (stop) e.stopPropagation(); set(document.body.classList.contains(SEAT_FULL) ? 'none' : 'full'); });
+  fs?.addEventListener('click', (e) => { if (stop) e.stopPropagation(); set(document.body.classList.contains(SEAT_FULL) ? 'hide' : 'full'); });
   set(start);
   return set;
 }
@@ -48,7 +47,7 @@ export function bindSeatLadder(root, { start = 'hide' } = {}) {
   window.dispatchEvent(new Event('pane:claimed'));
   bindBigScreenButton(root.querySelector('.seat-big'));
   bindSidebarButton(root.querySelector('.seat-side'));
-  return bindSeatRungs({ hide: root.querySelector('.seat-hide'), fs: root.querySelector('.seat-fs'), start });
+  return bindSeatRungs({ fs: root.querySelector('.seat-fs'), start });
 }
 
 // A view that's about to hand the pane to another (the Room Stage to the street outside its door, and
@@ -58,14 +57,22 @@ const KEEP_MS = 4000;
 let kept = null;
 export function keepSeatRung() {
   const b = document.body.classList;
-  kept = { which: b.contains(SEAT_FULL) ? 'full' : b.contains(SEAT_HIDE) ? 'hide' : 'none', t: performance.now() };
+  kept = { which: b.contains(SEAT_FULL) ? 'full' : 'hide', t: performance.now() };
 }
 
-// ⊟ and ⛶ off, and big screen's layout with them unless the next seat is already up; the player's big
+// The log and the command box back, and big screen's layout with them unless the next seat is already up; the player's big
 // screen and the browser's fullscreen stay for the next seat (bigscreen.js). A seat that hides the
 // sidebar uses releaseSeatLadder.
+// ⚠ One seat's close can come just after the next one's open, and would put the log back beside the new
+// view. So when a seat bound a moment ago, look again once things settle and fold it if a view is up.
+const LATE_MS = 1500, SETTLE_MS = 400;
+let boundAt = -Infinity;
 export function clearSeatRungs() {
-  document.body.classList.remove(SEAT_HIDE, SEAT_FULL);
+  const b = document.body.classList;
+  b.remove(SEAT_HIDE, SEAT_FULL);
+  if (performance.now() - boundAt < LATE_MS) setTimeout(() => {
+    if (document.querySelector('#area-content :is(.ws-wrap, .ul-root)') && !b.contains(SEAT_FULL)) b.add(SEAT_HIDE);
+  }, SETTLE_MS);
   exitBigScreen();
 }
 

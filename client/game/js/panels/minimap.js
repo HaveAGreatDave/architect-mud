@@ -130,7 +130,11 @@ const RUN_STEP_MS  = 380;          // running on a road (server 350)
 // Off-road we conservatively floor to the walk pace (server cooldown ~700ms there).
 // Each pace sits just above the server's step cooldown for that gear and ground (pacing:
 // walk 900, run 700, both halved on a road), so auto-walk goes as fast as the server lets it.
+// On the street the server holds each step for its transit (plugins/pacing, docs/proposals/foot-transit.md) and the walk
+// is confirmation-driven, so the next hop goes out as soon as the last one lands.
 function autoWalkDelay() {
+  const here = (_lastMinimapNodes || []).find(n => n.is_current);
+  if (here && here.map_id === 'map_world' && !(here.grid_z > 0 || here.grid_z < 0)) return 60;
   const sta = state.player?.stamina ?? 100;
   const cur = (_lastMinimapNodes || []).find(n => n.is_current);
   const onRoad = cur?.terrain === 'road' || (Array.isArray(cur?.artery) && cur.artery.length > 0);

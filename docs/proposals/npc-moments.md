@@ -1,6 +1,6 @@
 # NPC moments
 
-**Status:** phases 1 to 3 built; phase 4 (text tells, props, the crowd) is design.
+**Status:** phases 1 to 3 and the phone built; the rest of phase 4 (text tells, other props, the crowd) is design.
 
 People in a room don't just cycle idles. Now and then they do something small: a yawn, a look at the watch, a hand round the back of the neck, a stretch. What they do, how often and how big depends on where they are in their day and who they are.
 
@@ -27,6 +27,15 @@ Twenty moves, each in two sides and three sizes, standing (`mo.<move>.<side><siz
 
 `idlePlan` takes the day. A slot that's a moment plays its clip once from the start of the slot and holds at rest after it; the rest of the slots are as they always were. `figurePeople` only builds a day when the caller passes `hour` and `now`; rooms walked in GLASS do, so other screens (the street, cards, sequences) are unchanged.
 
+### The phone: `gl/figure-reach.js` and `gl/room-held.js`
+
+Every clip with a phone in it (the glance, standing, sitting and lying on it, a call, the dealer's look at his) takes it out of the hip pocket and puts it back. `phoneDraw` keeps where each person's is between the pocket (0) and in use (1), 1.35 s out and 1.15 s back, and `phonePlan` places the arm from that. The way back plays over whatever clip comes next. A clip that needs the hands (a drink, a blow, a pole) has them at once and the phone is dropped. Somebody first seen already on their phone has it out.
+
+- A clip that has it out for only part of itself gives a `win` (its phase) and a `side` in `CLIP_HANDS`. The moments' come from `momentWin`.
+- The reach starts from where the hand was last drawn (`keepArms`), because the phone's own clip is already lifting the arm.
+- In the pocket it lies along the fingers (`hold.turn`), hidden by the hand. The screen lights on the way up (`hold.wake`).
+- The phone is `drawPhone`: case colour, one of three camera layouts, a sticker or a cracked screen, all off the person's id. `phoneProps` draws it on the street's close-up people. The baked crowd body has none.
+
 ### On cue: `plugins/roomstage/npc-life.js`
 
 - `npc.moment { npc, move, side, size, delay }` from any plugin plays a moment now. It goes out on the person as `moment: { m, t0 }` and the client plays it from `t0` over the idle, for 7 seconds at most. A clip the server already gave them (eating, a ritual) wins.
@@ -36,11 +45,11 @@ Twenty moves, each in two sides and three sizes, standing (`mo.<move>.<side><siz
 
 - A move name is checked on the server against `MOMENT_MOVE` in npc-life.js. Add a move to that list and `MOMENT_MOVES` together.
 - Moves are angles on a right arm; the left mirrors the twist and the abduction. A target that misses by a few centimetres still reads, one through the head doesn't: look at it in the Figure Lab (`doing` lists every `mo.` clip).
-- `scripts/shapes/actor-moments.mjs` checks every move has its clips, the day is pure, and nobody sits in one humour for hours. `actor-feet.mjs` checks the feet of every standing moment.
+- `scripts/shapes/actor-moments.mjs` checks every move has its clips, the day is pure, nobody sits in one humour for hours, and a phone only appears and goes at the pocket. `actor-feet.mjs` checks the feet of every standing moment.
 
 ## Phase 4 (design)
 
 - **Text tells:** what they're doing, read by `look`, through the `moodTell` pattern.
-- **Props:** a prop is part of the figure's key, so a cup for five seconds would rebuild the figure twice. It needs a prop bound to the hand outside the key.
+- **Other props:** a prop in the figure's own mesh is part of the figure's key, so a cup for five seconds would rebuild the figure twice. Draw it as the phone is: named in `CLIP_HANDS`, drawn by `gl/room-held.js`.
 - **The crowd:** street crowd and far figures play baked clips. Bake a few common moves (phone, look) into the crowd if they're missed.
 - **The server's routine:** goToWork and endShift don't reach the client. Sending the day would let the end of a shift show (the watch, a stretch).

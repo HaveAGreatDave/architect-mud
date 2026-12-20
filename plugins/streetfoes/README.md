@@ -11,7 +11,7 @@ Each enemy on a surface tile within `VIEW_TILES` of a walker gets `enemy._street
 | State | What it does | Leaves when |
 |---|---|---|
 | `idle` | Stands in its guard (`threat` clip). | A walker comes within `NOTICE_M`, or looks straight at it (within `STARE_DEG` of their heading) from inside `STARE_M` for `STARE_MS` → `spotted`. Either only if it can see them: the line between them mustn't cross the middle of a building tile (`canSee`). Enemies on its tile that aren't busy are spotted with it. |
-| `spotted` | Says its battle cry and walks at you at `SPEED_MS`. | You're past `LOSE_M` within `GRACE_MS` → `return`. It reaches `ENGAGE_M`, or the grace runs out with you still in reach → `engaged`. |
+| `spotted` | Says its battle cry and walks at you at `SPEED_MS`, or runs at its `RUN_MS` if it has one (the K9 gallops at 5.5 m/s). | You're past `LOSE_M` within `GRACE_MS` → `return`. It reaches `ENGAGE_M`, or the grace runs out with you still in reach → `engaged`. |
 | `engaged` | `targetId` is set; `gameLoop`'s tick does the fighting. | Its target clears (you fled or left) → `return`. |
 | `return` | Walks home at `HOME_SPEED_MS`. | It's home → `idle`. |
 
@@ -72,8 +72,10 @@ The tick decides every swing. Through the swing seam (`registerSwingContributor`
   - One of them may phone SPECTER: sirens in the distance and a `police.dispatch` event, which gossip hears. **No patrol comes.** SPECTER only sends one after a player suspect, and this suspect is an enemy.
   - Law, a vendor at work and anyone flagged `fearless` stay put.
 - **A gang.** Enemies that spot you together fight together, led by the toughest of them.
-  - The first to reach you comes straight in.
-  - The others take places round you: your back quarters first, then behind you, where `BACK_HIT` pays them.
+  - Each comes at you from its own side and keeps it (`SPREAD`, `spreadBearings`). The pack's bearings round you are pushed at least 100° apart, or as far as there's room for, in the order they're already in, so none walks through another. Each walks round to its side no faster than its step, so a gang fans out as it comes in instead of arriving single file.
+  - On its own, one comes straight in, as before.
+  - The one stepping in for a swing goes for your nearer back quarter, where `BACK_HIT` pays it. The ones waiting their turn pace to and fro on their part of the circle.
+  - No two stand in each other: after every step, any two closer than 1.2 m (`SPREAD.apartM`) each give half the difference (`keepApart`).
   - When the leader falls, each of the rest may break (`GANG.breakP`) and run (`rout`) for 5 s before going home.
 - **Bodies.** A killed enemy lies where it fell for as long as its corpse exists (`corpse_<instance id>`). Within 2.5 m of it, the HUD offers Loot and Butcher (`loot <corpse>`, `butcher <corpse>`). A body that never gets a corpse fades after its fall.
 
@@ -101,14 +103,9 @@ The tick decides every swing. Through the swing seam (`registerSwingContributor`
 - **The combo:** blows landed in a row, counted from 2. A hit on you or a miss ends it.
 - **FIGHT OVER:** 2.5 s after the last enemy on you is down or gone, a stamp with how many you put down, the time and your best combo.
 
-## The opening shot
+## The engage line
 
-As a fight starts on foot (`spotted` turns `engaged`, or a walker swings first), `engageIntro` sends the walker `street_engage`: `{ lead, name, line, said, foes, at }`, the speaker's street token and name, its line, whether it's said aloud or narrated, and the gang's tokens. `client/game/js/panels/fight-intro.js`, played by `freelook-view.js` `freelookEngage`, takes the camera for 5.4 s: out of your eyes and back over your shoulder, round to the side to show the whole fight, in on the speaker as its line goes up between letterbox bars, and home to your eyes facing it. Walking is held and Escape cuts it short. Every enemy in it plays a taunt on the close-up figure (`introFoeClip`; the speaker points), and you stand in your guard.
-
-- **One per fight:** not while another enemy is already on the walker, and not again inside `INTRO.gapMs` (45 s).
-- **The line:** the speaker's `flags.engage_lines`, else a quoted line from its `battle_cries`, else the same off anyone else in the gang, else a narrated cry as a caption. Never the line it shouted on sight. Said aloud, it's also its balloon (`cy`) and a line in the text.
-- **Nobody swings during it:** each of the gang's `lastAttack` is pushed on so its first swing comes `INTRO.holdMs` (6.2 s) after the fight starts, just after the shot ends (it never runs past 6 s). The tick's own interval does the holding, and the view's wind-up reads the same number.
-- **Off:** `localStorage.fightIntro = '0'` skips the shot (no Settings switch yet). The gang still squares up for the 6.2 s, since the server can't tell.
+As a fight starts on foot (`spotted` turns `engaged`, or a walker swings first), an enemy with `flags.engage_lines` says one aloud (`engageLine`): over its head as its balloon (`cy`) and as a line in the text. Once a walker in 45 s, so a gang doesn't all talk at once. Nothing waits on it: the camera stays on you and the first swing comes on the beat. (Until 2026-12-18 a fight opened with a 5.4 s camera shot that held the gang's first swing; David took it out as unnecessary.)
 
 ## Players fight in the same poses
 
@@ -149,3 +146,11 @@ A critical you land, a critical landed on you, a kill and your own death each ho
 ## Verbs
 
 None. The fight is the weapon plugin's `attack`, `fight`, `pow`, `dodge`, `flee` and `stop`.
+
+## One on you, and the hold
+
+One enemy is your opponent at a time and the rest wait on a circle round you, each on its own side (`opponentOf`, `tokenStep`, `packSpot`); one steps in for a single swing now and
+then. While anything is on you, `street_foes` carries `hold: { gx, gy }`, the tile you can't leave till you `flee`. The
+`fight.broken` event (plugins/weapon) puts whoever was on you in the `broken` state: they stand off, go home, and leave you
+alone for `BROKEN.calmMs`. Records carry `me` (you're swinging at it), `mn` (it's the one on you) and `as` (stepping in). The
+whole of it is in [fight-feel.md](../../docs/proposals/fight-feel.md#one-on-you-and-held-till-you-flee-2026-12-16).

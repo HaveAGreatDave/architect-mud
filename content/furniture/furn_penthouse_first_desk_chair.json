@@ -1,0 +1,28 @@
+{
+  "description": "The chair that goes with the old desk. It squeaks when you lean back, which is why they replaced it.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "squeaky chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "office"
+    },
+    "spot": {
+      "at": [
+        -3.2,
+        2.95
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_penthouse_first_desk_chair",
+  "name": "host's chair",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_solenne_penthouse_3"
+}

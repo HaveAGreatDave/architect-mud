@@ -27,6 +27,10 @@
       {
         "name": "GUESS",
         "program": "guess"
+      },
+      {
+        "name": "SLUMLORD",
+        "program": "slumlord"
       }
     ],
     "hint": "Who eats first in this house?",

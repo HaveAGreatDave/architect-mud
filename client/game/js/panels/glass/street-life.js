@@ -39,8 +39,8 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 // Every number the planner uses. Distances are in tiles (a tile is about 18 m, so 0.01 is 18 cm),
 // speeds in tiles a second and times in seconds. Exported so the console can change them live.
 export const LIFE = {
-  stroll: 0.045,      // an amble along the pavement, 0.8 m/s against the walk's 1.2
-  shuffle: 0.035,     // stepping into a ring, or to the wall
+  stroll: 0.055,      // an amble along the pavement, a little under the walk's pace: much slower and the walk clip drags
+  shuffle: 0.055,     // stepping into a ring, or to the wall
   along: 0.44,        // how far from the tile's centre along the street somebody may stand
   kerbGap: 0.02,      // how far a body's centre keeps from the kerb edge of the band (WALK_HW in geo)
   wallGap: 0.017,     // and from the building edge of it
@@ -62,7 +62,21 @@ export const LIFE = {
   loafLean: 3,        // how much likelier the wall is
   loafLie: 3,         // the weight of lying about, where the ground's rough (`roughLie`)
   roughLie: 3,        // a pavement this run down (the cell's `sc`, 0 chrome to 4 the slum's dirt) is somewhere to lie
+  // in the slums (a camp tile, or a pavement at the slum's dirt), somebody with no job has the slum's own plans
+  slumWarm: 4,        // the weight of going to stand at a fire drum, where the tile has one
+  slumBeg: 2,         // down on one knee with a hand out
+  slumHabit: 5,       // the weight of their own habit's tell (SLUM_HABITS)
+  slumShake: 1,       // and of shaking with it, whatever the habit (the habit's other half)
+  drumGap: 0.05,      // how far past a drum's own reach somebody warming their hands stands
 };
+
+// What somebody's habit looks like from across the street (docs/systems-survival.md has the drugs themselves):
+// drink is a bottle, the opiates are the nod, the stimulants are the itch, and the ones without enough of anything
+// shake. Off their seed, so the same person has the same habit on every client and every night.
+// The habit itself is the server's (client/shared/slum-life.js), on the feed's `l`, so what they do here and what
+// they say are one habit; this is only which clip shows it.
+const HABIT_CLIP = { drink: 'slumSwig', opiate: 'slumNod', stim: 'slumItch', sick: 'slumShiver' };
+const slumHabitOf = (l) => { const h = l >= 2 ? ['drink', 'opiate', 'stim', 'sick'][l - 2] : null; return h ? [h, HABIT_CLIP[h]] : null; };
 
 // What somebody on their own may do, by the kind of ground they're on, with a weight each. `wall`
 // needs a building on the far side of the pavement. The same kind never comes up twice running.
@@ -169,6 +183,9 @@ function frameFor(geo, win, h, t, L, cell, rx, ry) {
     // rough enough to lie about on: open ground (a yard, a gap between buildings), a road with no pavement, or a
     // pavement as run down as the slum's
     k.rough = k.kind === 'open' || k.kind === 'fixed' || (typeof cell.sc === 'number' && cell.sc >= LIFE.roughLie);
+    // the slums: a camp, or the slum's own dirt (sc 4); the tile's world coordinates, for its drums (geo.campFoot)
+    k.slum = cell.mark === 'camp' || (typeof cell.sc === 'number' && cell.sc >= 4);
+    k.gx = (rx - win.R) + win.wcx; k.gy = (ry - win.R) + win.wcy;
     if (k.inn) k.base = curtainSide(geo, k.inn, k.base[0], k.base[1]);
     L.k = k; L.cell = cell;
   }
@@ -277,6 +294,15 @@ function nextPlan(geo, L, k, t, now) {
   const list = PLANS[k.kind].filter(([kind, , need]) => kind !== L.last && (!need || k[need]) && (kind !== 'smoke' || lit));
   // somebody with nowhere to be may lie about where the ground's rough enough
   if (L.loaf && k.rough && L.last !== 'lie') list.push(['lie', LIFE.loafLie]);
+  // and in the slums, the slum's own: the fire, asking, and their habit
+  const habit = L.loaf && k.slum ? slumHabitOf(L.loaf) : null;
+  const drums = L.loaf && k.slum && geo.campFoot ? (geo.campFoot(k.gx, k.gy) || []).filter((d) => d[3] === 'd') : [];
+  if (L.loaf && k.slum) {
+    if (drums.length && L.last !== 'warm') list.push(['warm', LIFE.slumWarm]);
+    if (L.last !== 'beg') list.push(['beg', LIFE.slumBeg]);
+    if (habit && L.last !== 'habit') list.push(['habit', LIFE.slumHabit]);
+    if (habit && L.last !== 'shake') list.push(['shake', LIFE.slumShake]);
+  }
   // with one going, the wall's twice as inviting, and to somebody with nowhere to be, more again
   const weight = (kind, wt) => (kind === 'lean' ? wt * (lit ? 2 : 1) * (L.loaf ? LIFE.loafLean : 1) : wt);
   let w = 0;
@@ -351,6 +377,15 @@ function nextPlan(geo, L, k, t, now) {
     if (plan.face == null) plan.face = R(3) * TAU;
     plan.clip = 'sunbathe'; plan.until = now + dur(60, 240);
   }
+  // The slum's plans. A drum: a spot round it of their own, facing it, so three at one fire stand round it.
+  if (kind === 'warm') {
+    const d = drums[Math.floor(R(2) * drums.length) % drums.length], a = mixN(L.seed, 71) * TAU + (R(3) - 0.5) * 0.8, r = d[2] + LIFE.drumGap;
+    plan.tx = d[0] + Math.cos(a) * r; plan.ty = d[1] + Math.sin(a) * r; plan.face = a + Math.PI;
+    plan.speed = LIFE.stroll; plan.clip = 'slumWarm';
+    plan.until = now + 1000 * Math.hypot(plan.tx - L.sx, plan.ty - L.sy) / LIFE.stroll + dur(30, 120);
+  } else if (kind === 'beg') { plan.clip = 'slumBeg'; plan.until = now + dur(30, 90); if (plan.face == null) plan.face = R(3) * TAU; }
+  else if (kind === 'habit') { plan.clip = habit[1]; plan.until = now + dur(20, 75); }
+  else if (kind === 'shake') { plan.clip = 'slumShiver'; plan.until = now + dur(10, 30); }
   if (kind === 'phone') { plan.clip = 'phone'; plan.until = now + dur(8, 20); }
   else if (kind === 'wait') { plan.clip = 'wait'; plan.until = now + dur(10, 20); }
   else if (kind === 'smoke' && plan.clip !== 'leanSmoke') { plan.clip = 'smoke'; plan.until = now + dur(12, 24); }
@@ -389,7 +424,7 @@ export function streetLifeStep(geo, win, h, t, cell, rx, ry, walking, legT, now)
   L.post = post;
   // somebody with no job (the server's `l`); taking one or losing one starts them afresh
   if (!!h.l !== !!L.loaf) L.plan = null;
-  L.loaf = !!h.l;
+  L.loaf = h.l || 0;   // 1 hangs about, 2 and up with a habit too (slumHabitOf)
   const k = frameFor(geo, win, h, t, L, cell, rx, ry);
   const dt = L.t ? clamp((now - L.t) / 1000, 0, 0.25) : 0;
   L.t = now; L.seen = true;

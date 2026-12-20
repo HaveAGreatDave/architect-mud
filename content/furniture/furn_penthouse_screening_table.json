@@ -1,0 +1,28 @@
+{
+  "description": "A black lacquer table with a brass rim. There's a notepad on it with a list of times, down to the second, and a word by each one. Most of the words are \"slow\".",
+  "flags": {
+    "aliases": [
+      "table",
+      "notepad"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "form": "cocktail"
+    },
+    "spot": {
+      "at": [
+        3.35,
+        3
+      ],
+      "turn": 90
+    }
+  },
+  "id": "furn_penthouse_screening_table",
+  "name": "low table",
+  "object_type": "furniture",
+  "price": 700,
+  "zone_id": "zone_solenne_penthouse_3"
+}

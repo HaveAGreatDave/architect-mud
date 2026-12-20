@@ -70,8 +70,10 @@ export function noteStandHand(playerId, bayId, list, shop = null) {
 }
 export const forgetStandHand = (playerId) => hands.delete(playerId);
 
-export function raiseStand(bayId, ownerId, v) {
-  stands.set(bayId, { kind: v.kind, id: v.id, name: v.name, look: v.look || null, ownerId, since: Date.now() });
+// `settled`: it was already standing there when you came in (a car waiting on its pad), so its move is over
+export function raiseStand(bayId, ownerId, v, { settled = false } = {}) {
+  const back = settled ? (KINDS.get(v.kind)?.moveMs || MOVE_MS) + 1000 : 0;
+  stands.set(bayId, { kind: v.kind, id: v.id, name: v.name, look: v.look || null, ownerId, since: Date.now() - back });
   emit('room.vehiclesChanged', { zoneId: bayId });
 }
 

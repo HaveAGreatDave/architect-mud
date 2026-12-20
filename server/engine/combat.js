@@ -10,8 +10,9 @@ import { getEquippedWeapon } from './inventory.js';
 import { wear, WEAR_EVENTS, conditionPenalty, announceWear } from './durability.js';
 import { strain } from './strain.js';
 import { fireDamageToPlayer, fireDamageToEnemy, dominantDamageType } from './damage-events.js';
-import { BEAT_GAP_MS } from '../../client/shared/fight-beat.js';
-import { BASE_ATTACK_MS, ENEMY_BEAT_MS, BEAT_DAMAGE_SCALE, hitBonus, defenseBonus, swingInterval, consumeDodge, swingVerb, missLine } from './stance.js';
+import { BEAT_GAP_MS, foeSlotAt } from '../../client/shared/fight-beat.js';
+import { token as personToken } from '../../client/shared/person-token.js';
+import { BASE_ATTACK_MS, ENEMY_BEAT_MS, BEAT_DAMAGE_SCALE, BRACE_DAMAGE, hitBonus, defenseBonus, swingInterval, spendSwingStamina, consumeDodge, consumeBrace, swingVerb, missLine, nextAct, spendNextAct, armDodge, armBrace, getStance, HEAVY_DAMAGE, HEAVY_HIT, DODGE_HEAVY, heavyNext, countBlow, armOpening, takeOpening } from './stance.js';
 import { knockOut, isOut } from './unconscious.js';
 import { applyEffect, mobSupportsEffect } from './effects.js';
 import { sendToPlayer } from './messaging.js';
@@ -67,7 +68,7 @@ export function getPlayerCombat() { return playerCombat; }
 
 const COOLDOWNS = {
   attack: BASE_ATTACK_MS,   // the BASE swing — stance shifts it, see setCooldown's override
-  use_item: 2500,
+  use_item: 12000,          // in a fight only: one thing taken per this long (takeInFight)
   shove: 60000,
   stance: 60000,            // `fight <stance>` — locks you into your choice
   combat_move: 10000,       // shared by `pow` and `dodge`: one window, pick offense or defense
@@ -110,6 +111,260 @@ export function getCooldownRemaining(playerId, action) {
 export function clearCooldown(playerId, action) {
   const cds = playerCooldowns.get(playerId);
   if (cds) delete cds[action];
+}
+
+// ── THE ORDER OF BLOWS ───────────────────────────────────────────────────────
+// docs/proposals/fight-timeline.md. Your attack cooldown is your cycle, from one of your beats to the next. The one
+// on you acts at its midpoint (fight-beat.js foeSlotAt), never on its own clock, so the order is always you, them,
+// you, and two blows never land together. One slot a cycle: of everything targeting you, the one most overdue on its
+// own clock takes it, and the rest wait.
+//
+// Overdue is credit, as fight-beat.js foeTakesSlot sums it: time since its last swing over its own interval, plus
+// what was left over from the last slot it took (`_beatCarry`, below one, kept only while lastAttack is the swing it
+// was left by: plugins/streetfoes holds a waiting enemy by moving lastAttack, and that resets it). One of 1 or more is
+// ready. An enemy slower than you passes now and then; one as fast or faster takes every slot it wins.
+//
+// A blow lands when the slot says, not on the next tick: the tick that falls within a tick of the slot decides it,
+// and the winner's swing waits out the rest (enemyAttackPlayer). Off the beat (your cooldown ran out a tick ago and
+// more: you aren't swinging), an enemy swings on its own clock as before, never inside BEAT_GAP_MS of your swing or of
+// another blow on you. Your own beats are held the same way (beatHeldMs): never inside BEAT_GAP_MS of a blow on you.
+//
+// A foe is an enemy (instanceId, targetId, lastAttack) or an NPC fighting you (id, _combatTargetId, _lastAttack): both
+// take the same slot and the same tape (foeId/foeLast below). RAM only: player._beatSlot (this cycle's slot: { key,
+// at, owner }), player._lastBlowOnAt, and on the foe _beatCarry/_carryAt.
+const BEAT_TICK_MS = 1000;   // gameLoop.js's combat tick
+const BEAT_DECIDE_MS = BEAT_TICK_MS + 150;
+const enemyIntervalMs = (e) => getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS) + (Number(e._injurySwingMs) || 0);
+const isReadyCredit = (c) => c >= 1 - 1e-9;
+const isNpcFoe = (f) => !f?.instanceId;
+export const foeId = (f) => f?.instanceId ?? f?.id;
+const foeLast = (f) => (isNpcFoe(f) ? f._lastAttack : f.lastAttack) || 0;
+// The one this player has chosen to fight, enemy or NPC.
+const foeChosen = (player, f) => foeId(f) === (isNpcFoe(f) ? player.npcCombatTargetId : player.combatTargetId);
+// Everything fighting this player where they stand: enemies targeting them, and NPCs whose fight is with them.
+export function foesOn(player) {
+  const out = getZoneEnemies(player.current_zone).filter((e) => e.targetId === player.id && !e._dead);
+  for (const n of getZoneNpcs(player.current_zone)) if (n._combatTargetId === player.id && !n._dead) out.push(n);
+  return out;
+}
+
+// Your current cycle, off the attack cooldown; null when you aren't on the beat.
+export function beatCycle(playerId, now = Date.now()) {
+  const e = playerCooldowns.get(playerId)?.attack;
+  if (!e || now > e.at + e.dur + BEAT_TICK_MS) return null;
+  return { at: e.at, ms: e.dur, next: e.at + e.dur };
+}
+
+// An enemy's credit at time t: how ready it is on its own clock, 1 being one swing's worth.
+export function enemyCreditAt(e, t) {
+  const E = enemyIntervalMs(e);
+  const last = foeLast(e);
+  const carry = e._carryAt === last ? (e._beatCarry || 0) : 0;
+  if (!last) return 1 + carry;
+  return carry + Math.max(0, t - last) / (E > 0 ? E : 1);
+}
+
+// This cycle's slot for a player, made the first time it's asked for in the cycle.
+function slotFor(player, now) {
+  const c = beatCycle(player.id, now);
+  if (!c) return null;
+  let S = player._beatSlot;
+  if (!S || S.key !== c.at) S = player._beatSlot = { key: c.at, at: foeSlotAt(c.at, c.ms), next: c.next, owner: undefined, done: false };
+  return S;
+}
+
+// Who takes the slot: of everything targeting the player and able to swing at that moment, the most overdue with a
+// whole swing's credit; a tie goes to the one the player is fighting. Null owner: nobody's ready (WAIT).
+function decideSlot(player, S) {
+  let best = null, bestC = -Infinity;
+  for (const e of foesOn(player)) {
+    if (isOut(e) || isStunned(e) || (e._dazedUntil || 0) > S.at) continue;
+    const c = enemyCreditAt(e, S.at);
+    if (!isReadyCredit(c)) continue;
+    const better = c > bestC + 1e-9 || (Math.abs(c - bestC) <= 1e-9 && foeChosen(player, e));
+    if (better) { best = e; bestC = c; }
+  }
+  S.owner = best ? foeId(best) : null;
+  S.ownerCredit = best ? bestC : 0;
+  sendFightBeat(player);   // decided: the tape says who swings (or that nobody does)
+}
+
+// What the order says about this enemy swinging at this player now: { wait } ms until its blow may land (0 = now),
+// or null (not its turn). Pure apart from deciding the cycle's slot once.
+export function enemyBlowWait(enemy, player, now = Date.now()) {
+  const S = slotFor(player, now);
+  if (!S) {
+    // off the beat: its own clock, clear of your swing and of the last blow on you
+    if (now - foeLast(enemy) < enemyIntervalMs(enemy)) return null;
+    if (sinceLastSwing(player.id) < BEAT_GAP_MS) return null;
+    if (now - (player._lastBlowOnAt || 0) < BEAT_GAP_MS) return null;
+    return { wait: 0 };
+  }
+  if (S.done) return null;
+  if (now < S.at - BEAT_DECIDE_MS) return null;
+  // a slot no tick reached before your next beat's gap has lapsed
+  if (now > S.next - BEAT_GAP_MS) { S.done = true; return null; }
+  if (S.owner === undefined) decideSlot(player, S);
+  if (S.owner !== foeId(enemy)) return null;
+  return { wait: Math.max(0, S.at - now), slot: S };
+}
+
+// The blow taken: the slot spent, the enemy's credit left over, and when a blow last came at the player.
+function spendBlow(enemy, player, S, now) {
+  if (S) {
+    S.done = true;
+    const left = enemyCreditAt(enemy, now) - 1;
+    enemy._beatCarry = Math.max(0, Math.min(left, 1 - 1e-6));
+  } else enemy._beatCarry = 0;
+  enemy._carryAt = now;   // the caller sets lastAttack (an NPC's _lastAttack) = now just after
+  player._lastBlowOnAt = now;
+}
+
+// How long a player's own beat must still wait: the attack cooldown, and the gap after the last blow on them.
+export function beatHeldMs(player, now = Date.now()) {
+  return Math.max(getCooldownRemaining(player.id, 'attack'), (player._lastBlowOnAt || 0) + BEAT_GAP_MS - now, 0);
+}
+
+// ── PvP ON THE BEAT (docs/proposals/fight-timeline.md "The beat") ─────────────────────────────────────────────────────
+// Two players: whoever swings first leads, and the other's blows land at the midpoint of the leader's cycle, as an
+// enemy's do (foeSlotAt). Each keeps their own interval: the follower takes the first midpoint they're ready for and
+// haven't swung on, so one slower than the leader passes a midpoint now and then, and one faster is held to one blow a
+// cycle. The leader's beats are held only by the gap after a blow (beatHeldMs). RAM only: player._pvpPhase
+// { with, lead }, on both, made on the pair's first blow; it counts only while they target each other.
+// Only while they're still fighting each other: once either stops (stop, flee, a death, leaving), the next fight
+// between them starts a new order, whoever cleared pvpTargetId.
+export function pvpPhase(player, opp) {
+  const P = player._pvpPhase;
+  if (player.pvpTargetId !== opp.id || opp.pvpTargetId !== player.id) return null;
+  return P && P.with === opp.id && opp._pvpPhase?.with === player.id ? P : null;
+}
+// The first blow between them: its striker leads.
+export function pvpLead(attacker, defender) {
+  if (pvpPhase(attacker, defender)) return;
+  attacker._pvpPhase = { with: defender.id, lead: attacker.id };
+  defender._pvpPhase = { with: attacker.id, lead: attacker.id };
+}
+// How long this player's next PvP blow must still wait: their own beat, and as the follower the next midpoint.
+// `last` is when this player last swung (absolute ms), read off their cooldown unless given.
+export function pvpHeldMs(player, opp, now = Date.now(), last = Date.now() - sinceLastSwing(player.id)) {
+  const own = beatHeldMs(player, now), P = pvpPhase(player, opp);
+  if (!P || P.lead === player.id) return own;
+  const c = beatCycle(opp.id, now);
+  if (!c) return own;
+  const ready = now + own;
+  let m = foeSlotAt(c.at, c.ms);
+  for (let i = 0; i < 8 && (m < ready - BEAT_TICK_MS / 2 || m <= last + BEAT_TICK_MS / 2); i++) m += c.ms;
+  return Math.max(own, m - now);
+}
+// What the other player sees of a player's next action: a plain swing, heavy or guard, never the part they aim at.
+const pvpIntent = (p) => {
+  const a = p._nextAct || 'attack';
+  return a === 'pow' ? 'heavy' : a === 'dodge' || a === 'brace' ? 'guard' : 'swing';
+};
+
+// The tape (fight_beat): when your next blow lands and what it is, and for everything on you when its next blow is due
+// and what it means to do. The slot isn't decided here (only enemyBlowWait decides), so an undecided cycle is
+// predicted with the same sums. intent: swing | heavy (its next blow is a heavy one: stance.js heavyNext) | wait (not
+// ready) | dazed | down (out or stunned).
+export function beatTape(player, now = Date.now()) {
+  const c = beatCycle(player.id, now);
+  // in PvP the other player: you're held to their beat as they are to yours (pvpHeldMs)
+  const opp = player.pvpTargetId ? getLivePlayer(player.pvpTargetId) : null;
+  const vs = opp && opp.current_zone === player.current_zone && !opp.dead ? opp : null;
+  const you = { at: now + (vs ? pvpHeldMs(player, vs, now) : beatHeldMs(player, now)), act: nextAct(player), ready: !isOnCooldown(player.id, 'combat_move') };
+  const foes = [];
+  // id is their handle, so the panel's Attack key (`attack <id>`) names them; `pc` marks a player, and `tk` is their
+  // street token (person-token.js), so the street can ink their figure when it's their turn
+  if (vs) foes.push({ id: vs.handle, name: vs.handle, at: now + pvpHeldMs(vs, player, now), intent: pvpIntent(vs), pc: 1, tk: personToken(vs.id),
+    hp: Math.max(0, vs.hp ?? 0), hm: vs.hp_max ?? vs.hp ?? 1, on: 1 });
+  const mine = foesOn(player);
+  if (!mine.length) return { you, foes, cycle: c ? c.ms : 0 };
+  const S = c ? slotFor(player, now) : null;
+  // the slot this tape is about: this cycle's if it's still to come, else the next one's (your next beat + half)
+  let slotAt = S && !S.done ? S.at : (c ? foeSlotAt(c.next, swingInterval(player)) : 0);
+  let owner = S && !S.done ? S.owner : undefined;
+  if (c && owner === undefined) {
+    let best = null, bestC = -Infinity;
+    for (const e of mine) {
+      if (isOut(e) || isStunned(e) || (e._dazedUntil || 0) > slotAt) continue;
+      const cr = enemyCreditAt(e, slotAt);
+      if (!isReadyCredit(cr)) continue;
+      if (cr > bestC + 1e-9 || (Math.abs(cr - bestC) <= 1e-9 && foeChosen(player, e))) { best = e; bestC = cr; }
+    }
+    owner = best ? foeId(best) : null;
+  }
+  for (const e of mine) {
+    const down = isOut(e) || isStunned(e);
+    const dazed = !down && (e._dazedUntil || 0) > (c ? slotAt : now);
+    let at, intent;
+    if (c) {
+      at = slotAt;
+      intent = down ? 'down' : dazed ? 'dazed' : foeId(e) === owner ? (heavyNext(e) ? 'heavy' : 'swing') : 'wait';
+    } else {
+      at = Math.max(now, foeLast(e) + enemyIntervalMs(e), (player._lastBlowOnAt || 0) + BEAT_GAP_MS);
+      intent = down ? 'down' : dazed ? 'dazed' : heavyNext(e) ? 'heavy' : 'swing';
+    }
+    // its health too: in a room no street record carries it, so the fight panel draws its bar from this (foot-combat.js)
+    // an NPC's health is its own (npc.hp/hp_max, kept in RAM by the npc combat path); `np` marks one
+    const hm = isNpcFoe(e) ? (e.hp_max ?? 20) : (e.hp_max ?? e.hp ?? 1);
+    foes.push({ id: foeId(e), name: e.name, at, intent, hp: Math.max(0, e.hp ?? (isNpcFoe(e) ? hm : 0)), hm,
+      ...(isNpcFoe(e) ? { np: 1 } : {}), ...(foeChosen(player, e) ? { on: 1 } : {}) });
+  }
+  // the one acting next first, then the one you're fighting, then the rest
+  const acts = (f) => f.intent === 'swing' || f.intent === 'heavy';
+  foes.sort((a, b) => acts(b) - acts(a) || (b.on || 0) - (a.on || 0) || a.at - b.at);
+  return { you, foes, cycle: c ? c.ms : 0 };
+}
+
+// When this enemy's next blow on this player lands, off the tape; one that isn't on it (not targeting them, not in
+// their zone) goes by its own clock, as an enemy off the beat does.
+export function nextBlowAt(enemy, player, now = Date.now()) {
+  const id = foeId(enemy);
+  const f = player?.current_zone ? beatTape(player, now).foes.find((x) => x.id === id) : null;
+  return f ? f.at : Math.max(now, (foeLast(enemy || {}) || now) + enemyIntervalMs(enemy || {}));
+}
+
+// Sent to the player whenever the tape changes: a blow, a slot decided, a choice made. Never on the tick.
+export function sendFightBeat(player) {
+  if (!player?.id) return;
+  const tape = beatTape(player);
+  sendToPlayer(player.id, { type: 'fight_beat', now: Date.now(), ...tape });
+}
+
+// YOUR BEAT: what your action slot (stance.js nextAct) does with it. The auto-attack loops call this just before they
+// swing, and a verb calls it when you choose off the beat (nothing on cooldown, so your beat is now).
+//   attack → a swing.  pow → a power swing when you're set for one (combat_move), else a plain one, and it stays chosen.
+//   dodge / brace → the window opens and the beat goes on it, no swing; then back to attack. Not set: a plain swing.
+// Returns { swing: true } or { swing: false, reply } (the line for the player; the zone has been told).
+export function takeBeatAct(player) {
+  const act = spendNextAct(player);
+  const set = !isOnCooldown(player.id, 'combat_move');
+  const stance = getStance(player);
+  if (act === 'pow') {
+    if (set && stance !== 'pacifist' && !player._powQueued) {
+      queuePowerAttack(player, { beat: true });
+      setCooldown(player.id, 'combat_move');
+    }
+    return { swing: true };
+  }
+  if ((act === 'dodge' && set && stance !== 'berserk') || (act === 'brace' && set)) {
+    if (act === 'dodge') armDodge(player); else armBrace(player);
+    setCooldown(player.id, 'combat_move');
+    setCooldown(player.id, 'attack', swingInterval(player));
+    const name = player.handle || player.name;
+    sendZone(player.current_zone, act === 'dodge' ? `${name} gives ground, light on their feet.` : `${name} sets their feet behind their guard.`, player.id);
+    return {
+      swing: false,
+      reply: {
+        type: 'combat', noRefresh: true, act, progressMs: swingInterval(player),
+        message: act === 'dodge' ? 'You give ground, weight on the balls of your feet.' : 'You set your feet and tuck in behind your guard.',
+      },
+    };
+  }
+  return { swing: true };
+}
+function sendZone(zoneId, message, exceptId) {
+  for (const p of getZonePlayers(zoneId)) if (p.id !== exceptId) sendToPlayer(p.id, { type: 'zone_event', message });
 }
 
 // ── The swing seam ───────────────────────────────────────────────────────────
@@ -222,6 +477,26 @@ export function attackersOf(player) {
 
 // The toughest thing currently on you — the one you have to slip. Null when
 // nobody is attacking, which is the "movement is free" case.
+// In a fight means you have a target or something has you as its target.
+export function inFight(player) {
+  return !!player.combatTargetId || attackersOf(player).length > 0;
+}
+
+// Taking something mid-fight (eat, drink, use, a drug): it costs your swing,
+// which starts over at the full stance interval, and you can only do it once per
+// COOLDOWNS.use_item. Returns an error reply when refused, else null (charged).
+// Out of a fight it's free and returns null.
+export function takeInFight(player) {
+  if (!inFight(player)) return null;
+  if (isOnCooldown(player.id, 'use_item')) {
+    const s = Math.ceil(getCooldownRemaining(player.id, 'use_item') / 1000);
+    return { type: 'error', message: `You've only just taken something. Give it ${s}s.` };
+  }
+  setCooldown(player.id, 'use_item');
+  setCooldown(player.id, 'attack', swingInterval(player));
+  return null;
+}
+
 export function toughestAttacker(player) {
   const all = attackersOf(player);
   if (!all.length) return null;
@@ -367,14 +642,10 @@ function beatRoll(min, max) {
   return Math.max(1, Math.round(randInt(min, max) * getTunable('beat_damage_scale', BEAT_DAMAGE_SCALE)));
 }
 
-// A power attack's 1.5x cost is charged UP FRONT, as a wind-up, the moment `pow`
-// is typed — it RESETS the swing timer rather than waiting for it. That's the
-// whole shape of the move: you throw away whatever progress the current swing
-// had and commit to a longer one.
-//
-// Which is why the swing that eventually lands charges only the plain stance
-// interval (below): charging 1.5x again on the way out would make the move cost
-// 3x a swing instead of 1.5x.
+// A power attack costs 1.5x a swing. Chosen for your beat (docs/proposals/fight-timeline.md), it lands ON the beat
+// and the 1.5x is the cycle after it: the swing that spends a beat-queued power sets the longer cooldown (below), so
+// the one on you gets its slot halfway through that longer cycle. A power a technique hands you (plugins/mastery)
+// costs nothing extra.
 export function powWindupMs(player) {
   return Math.round(swingInterval(player) * POW_SWING_MULT);
 }
@@ -387,10 +658,12 @@ export function powWindupMs(player) {
 // It must be consumed rather than read, because resolveAttack rebuilds
 // weaponStats from scratch on EVERY swing including auto-attack ticks: a flag
 // that merely persisted would turn the whole auto-attack loop into power attacks.
-export function queuePowerAttack(player) { player._powQueued = true; }
+// `{ beat: true }` is the beat's own power (takeBeatAct), which charges its 1.5x as the cycle after the swing.
+export function queuePowerAttack(player, { beat = false } = {}) { player._powQueued = beat ? 'beat' : true; }
 export function hasPowerQueued(player) { return !!player._powQueued; }
+// The flag as it was (true, or 'beat' for the beat's own power, which costs the longer cycle), then cleared.
 function takePower(player) {
-  const queued = !!player._powQueued;
+  const queued = player._powQueued || false;
   player._powQueued = false;
   return queued;
 }
@@ -434,17 +707,33 @@ function playerMissLine(player, targetName, power) {
 
 // The defender half of every incoming swing against a player: their dodge term
 // (skill + stance defense + any live dodge-move bonus) and whether this swing is
-// the one that spends their dodge window.
+// the one that spends their dodge or brace window.
 //
 // Order matters — defenseBonus() must be read BEFORE consumeDodge() clears the
 // window, or the move you just spent wouldn't apply to the swing that spent it.
-// Consuming also lifts the attack lock that `dodge` set, so the 5s "you cannot
-// attack" ends with the window rather than outliving it.
+//
+// A dodge or a brace is taken on your beat in place of a swing (takeBeatAct), so it holds no attack lock and spending
+// it lifts none: your next beat comes when your cycle says (docs/proposals/fight-timeline.md). Lifting the cooldown
+// here used to let your swing land in the instant after the blow that spent it.
 async function playerDefence(player) {
   const dodgeTerm = (await effectiveSkill(player, 'dodge')) + defenseBonus(player);
   const dodged = consumeDodge(player);
-  if (dodged) clearCooldown(player.id, 'attack');
-  return { dodgeTerm, dodged };
+  const braced = consumeBrace(player);
+  return { dodgeTerm, dodged, braced };
+}
+const BRACED_TAG = ' <span class="dodge-tag">(braced)</span>';
+// HEAVY BLOWS (stance.js): how one reads in the log, what a brace does to it, and the counter a dodge earns
+const HEAVY_TAG = '<span class="crit-tag-in">HEAVY</span> ';
+const STAGGER_TAG = ' <span class="dodge-tag">(braced: it staggers, and loses its next turn)</span>';
+const COUNTER_TAG = '<span class="pow-tag">COUNTER</span> ';
+const OPENING_TAG = ' <span class="dodge-tag">Opening: your next blow is a counter.</span>';
+const heavySlipLine = (name) => `You read ${name}'s big wind-up and slip it clean.`;
+// A foe (an enemy or an NPC) staggered on your guard loses its next turn: `_dazedUntil`, the field a dazing wound sets
+// (plugins/injury), merged the same way, past its next slot on your beat. The tape shows it dazed.
+function staggerFoe(foe, player) {
+  foe._dazedUntil = Math.max(foe._dazedUntil || 0, Date.now() + swingInterval(player) + 600);
+  sendFightBeat(player);
+  return true;
 }
 
 // A spent dodge window decorates the incoming line rather than adding one of its
@@ -1044,7 +1333,10 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
     return { success: false, message: 'Your weapon is full of water. It coughs, and does nothing at all.' };
   }
 
-  const power = takePower(player);
+  const powQ = takePower(player);
+  const power = !!powQ;
+  // the opening a dodge left (stance.js takeOpening): this swing is the counter
+  const counter = takeOpening(player);
   // Ruined fins, wings or legs cost a creature its evasion — the injury plugin
   // maintains `_injuryDodgeMod` from `grants.dodge` on the parts that provide it.
   // Floored at 0: a wrecked thing is easy to hit, never impossible to miss.
@@ -1078,11 +1370,12 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
   // delete it by writing a non-number over the field.
   const darkTerm = Math.min(0, Number.isFinite(swing?.darkness) ? swing.darkness : darkness);
   const margin = (attackSkill + hitBonus(player) - enemyDodge) + aimCost + (unskilled?.hitMod || 0)
-    + (flight?.hitMod || 0) + (swing?.hitMod || 0) + rollSwing() + darkTerm;
+    + (flight?.hitMod || 0) + (swing?.hitMod || 0) + (counter?.hit || 0) + rollSwing() + darkTerm;
   const hit = margin >= 0;
 
   // Water drags the swing out on top of the stance interval.
-  setCooldown(player.id, 'attack', swingInterval(player) + (water?.swingExtraMs || 0));
+  setCooldown(player.id, 'attack', Math.round(swingInterval(player) * (powQ === 'beat' ? POW_SWING_MULT : 1)) + (water?.swingExtraMs || 0));
+  spendSwingStamina(player);
   foeBeat(player, 'atk');   // the swing, hit or miss, for a 3D view of you (plugins/streetfoes)
 
   if (!hit) {
@@ -1097,7 +1390,7 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
       margin,
       power,
       // Say WHY, or a run of misses reads as bad luck instead of a wrong tool.
-      message: playerMissLine(player, enemy.name, power)
+      message: (counter ? COUNTER_TAG : '') + playerMissLine(player, enemy.name, power)
         + (flight?.hitMod < 0 ? ` <span class="dmg-type">It's above you. You need reach, or something that shoots.</span>` : '')
         + swingLines(swing),
       enemyId: enemyInstanceId,
@@ -1126,6 +1419,7 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
   damage = scaleForType(damage, enemy, damageType);
   if (critical) damage = Math.floor(damage * critMultiplier);
   if (power) damage = Math.floor(damage * POW_DAMAGE_MULT);
+  if (counter) damage = Math.max(1, Math.round(damage * counter.k));
   if (swing && swing.damageScale !== 1) damage = Math.max(1, Math.round(damage * swing.damageScale));
 
   // Buckshot lands as several impacts; everything else is a single one, which
@@ -1303,7 +1597,9 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
       damage,
       margin,
       power,
-      message: `${playerHitLine(player, enemy.name, partLabel, damage, damageType, critical, power, execution)}. ${enemy.death_message}${arcLine(arcLinks)}${swingLines(swing)}`,
+      part,   // where it landed (impacts[0]), for the fight's damage caption (fight-fx.js)
+      counter: !!counter,
+      message: `${counter ? COUNTER_TAG : ''}${playerHitLine(player, enemy.name, partLabel, damage, damageType, critical, power, execution)}. ${enemy.death_message}${arcLine(arcLinks)}${swingLines(swing)}`,
       loot,
       arcKills,
       enemyId: enemyInstanceId,
@@ -1320,7 +1616,9 @@ export async function playerAttackEnemy(player, enemyInstanceId, weaponStats) {
     damage,
     margin,
     power,
-    message: `${playerHitLine(player, enemy.name, partLabel, damage, damageType, critical, power, execution)}${critical ? '!' : '.'}${statusHit === 'stunned' ? (enemy.flags?.flies ? ' <span class="crit-tag">GROUNDED</span>' : ' <span class="crit-tag">STUNNED</span>') : ''}${enemyHpTag(enemy)}${arcLine(arcLinks)}${swingLines(swing)}`,
+    part,   // where it landed (impacts[0]), for the fight's damage caption (fight-fx.js)
+    counter: !!counter,
+    message: `${counter ? COUNTER_TAG : ''}${playerHitLine(player, enemy.name, partLabel, damage, damageType, critical, power, execution)}${critical ? '!' : '.'}${statusHit === 'stunned' ? (enemy.flags?.flies ? ' <span class="crit-tag">GROUNDED</span>' : ' <span class="crit-tag">STUNNED</span>') : ''}${enemyHpTag(enemy)}${arcLine(arcLinks)}${swingLines(swing)}`,
     arcKills,
     enemyId: enemyInstanceId,
     enemyHp: enemy.hp,
@@ -1354,24 +1652,42 @@ export async function enemyAttackPlayer(enemy, player) {
   // is mounted and dismounted. A logout drops it with the object, which is correct.
   if (player?._inCab) return null;
   if (getZoneProtection(player.current_zone)) return null;
-  const now = Date.now();
   await ensureTunables();
-  // A wounded leg throws its footing off and slows its swing; a blow to the head leaves it dazed and it loses its
-  // turn. The injury plugin keeps both plain fields (plugins/injury/enemy.js), as it keeps _injuryHitMod.
-  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS) + (Number(enemy._injurySwingMs) || 0);
-  if (now - enemy.lastAttack < attackInterval) return null;
-  if (enemy._dazedUntil > now) return null;
-  // Alternate the beats: never swing in the moment after the player's own blow resolved, so the two never blur
-  // into one. The swing waits for the next tick past the gap; the player's blow had its moment alone.
-  if (sinceLastSwing(player.id) < BEAT_GAP_MS) return null;
+  // A wounded leg slows its swing (its interval, in enemyIntervalMs); a blow to the head leaves it dazed and it loses
+  // its turn. The injury plugin keeps both plain fields (plugins/injury/enemy.js), as it keeps _injuryHitMod.
+  if ((enemy._dazedUntil || 0) > Date.now()) return null;
+  // THE ORDER OF BLOWS (above, by clearCooldown): whether it's this enemy's turn, and when its blow lands. A blow
+  // that's due within the tick waits out the rest HERE, so both callers (gameLoop's enemy loop and the VINE ATTACK
+  // node) land it on time without knowing.
+  const turn = enemyBlowWait(enemy, player);
+  if (!turn) return null;
+  if (turn.wait > 0) {
+    if (enemy._blowPending) return null;
+    enemy._blowPending = true;
+    try { await new Promise((r) => setTimeout(r, turn.wait)); } finally { enemy._blowPending = false; }
+    // the world moved on while it waited: it still has to be able to swing at the same player, where they are
+    if (isOut(enemy) || isStunned(enemy) || enemy._dead || !(enemy.hp > 0) || enemy.targetId !== player.id
+      || enemy.zoneId !== player.current_zone || (enemy._dazedUntil || 0) > Date.now() || player._inCab || !(player.hp > 0)) {
+      if (turn.slot) turn.slot.done = true;
+      return null;
+    }
+  }
+  const now = Date.now();
   const isFirstStrike = enemy.lastAttack === 0;
+  spendBlow(enemy, player, turn.slot, now);
   enemy.lastAttack = now;
+  // a heavy one (stance.js heavyNext): the tape has said so since it became this enemy's next blow
+  const heavy = countBlow(enemy);
   foeBeat(enemy, 'atk');
+  sendFightBeat(player);   // the tape moves on: this blow's gone, the next one's due
 
   // Wounded arms degrade a mob's swing exactly as they degrade a player's — the
   // half of §8b that makes aiming at a limb a TACTIC rather than just flavour.
-  const enemyHit = (enemy.hit ?? 1) + (Number(enemy._injuryHitMod) || 0);
-  const { dodgeTerm, dodged } = await playerDefence(player);
+  const enemyHit = (enemy.hit ?? 1) + (Number(enemy._injuryHitMod) || 0) + (heavy ? HEAVY_HIT : 0);
+  const def = await playerDefence(player);
+  const { dodged, braced } = def;
+  // a dodge armed for a heavy one reads its big wind-up
+  const dodgeTerm = def.dodgeTerm + (heavy && dodged ? DODGE_HEAVY : 0);
   const swing = beginSwing({
     kind: 'incoming', player, enemy, enemyHit, dodgeTerm, dodged,
     hitMod: 0, soakBonus: 0, negate: false, negateLine: null, lines: [],
@@ -1398,8 +1714,10 @@ export async function enemyAttackPlayer(enemy, player) {
     // ordinary miss text would read as luck, and the whole point of stepping
     // inside a strike is that it wasn't.
     const missLine = swing?.negateLine
-      || (dodged ? dodgedMissLine(enemy.name) : `${enemy.name} attacks you and misses.`);
-    return { hit: false, message: `${cry}${missLine}${swingLines(swing)}` };
+      || (dodged ? (heavy ? heavySlipLine(enemy.name) : dodgedMissLine(enemy.name)) : `${enemy.name} ${heavy ? 'swings heavy at you and misses' : 'attacks you and misses'}.`);
+    // a blow your dodge made miss leaves an opening: your next swing is a counter (takeOpening)
+    if (dodged) armOpening(player, heavy);
+    return { hit: false, heavy, opening: dodged, message: `${cry}${missLine}${dodged ? OPENING_TAG : ''}${swingLines(swing)}` };
   }
 
   const critThreshold = getTunable('crit_threshold', 8);
@@ -1444,7 +1762,7 @@ export async function enemyAttackPlayer(enemy, player) {
       // Per COMPONENT, and scaled on `raw` rather than on `amt`, because `raw`
       // is also what feeds gBase and therefore the injury seam. Scaling only the
       // damage would leave a resisted blow wounding as hard as an effective one.
-      const raw = scaleForType(shares[g] ?? 0, player, c.type);
+      const raw = scaleForType(shares[g] ?? 0, player, c.type) * (braced ? BRACE_DAMAGE : 1) * (heavy ? HEAVY_DAMAGE : 1);
       if (raw <= 0) continue;
       let amt = raw;
       if (critical) amt = Math.floor(amt * critMultiplier);
@@ -1474,6 +1792,8 @@ export async function enemyAttackPlayer(enemy, player) {
 
   const damage = Math.max(1, total);
   endSwing(swing, { hit, margin, damage, impacts, critical });
+  // a heavy one taken on a brace: it's spent itself on your guard and loses its next turn
+  const staggered = heavy && braced && staggerFoe(enemy, player);
   for (const im of impacts) {
     if (im.damage <= 0) continue;
     fireDamageToPlayer(player, {
@@ -1520,13 +1840,16 @@ export async function enemyAttackPlayer(enemy, player) {
     ? ` <span class="dmg-type">The air around it's wrong. (+${radDose} rad)</span>`
     : '';
 
+  const heavyTag = heavy ? HEAVY_TAG : '', braceTag = staggered ? STAGGER_TAG : braced ? BRACED_TAG : '';
   return {
     hit: true,
     damage,
     critical,
+    heavy,
+    staggered,
     message: critical
-      ? `${cry}<span class="crit-tag-in">CRITICAL!</span> ${enemy.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>!${dodged ? DODGE_BROKEN : ''}${radTag}${statusTag}${selfHp}`
-      : `${cry}${enemy.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>.${dodged ? DODGE_BROKEN : ''}${radTag}${statusTag}${selfHp}${swingLines(swing)}`,
+      ? `${cry}${heavyTag}<span class="crit-tag-in">CRITICAL!</span> ${enemy.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>!${dodged ? DODGE_BROKEN : ''}${braceTag}${radTag}${statusTag}${selfHp}`
+      : `${cry}${heavyTag}${enemy.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>.${dodged ? DODGE_BROKEN : ''}${braceTag}${radTag}${statusTag}${selfHp}${swingLines(swing)}`,
   };
 }
 
@@ -1702,8 +2025,10 @@ function resolveEnemyLoot(enemy) {
 export async function pvpSwing(attacker, defender) {
   if ((defender.hp ?? defender.hp_max ?? 100) <= 0) return null;
   if (isOnCooldown(attacker.id, 'attack')) return null;
-  const power = takePower(attacker);
-  setCooldown(attacker.id, 'attack', swingInterval(attacker));
+  // a power swing taken on the beat (takeBeatAct) costs its longer recovery, as it does against an enemy
+  const powQ = attacker._powQueued, power = takePower(attacker);
+  setCooldown(attacker.id, 'attack', Math.round(swingInterval(attacker) * (powQ === 'beat' ? POW_SWING_MULT : 1)));
+  spendSwingStamina(attacker);
   await ensureTunables();
 
   const equipped = await getEquippedWeapon(attacker);
@@ -1714,7 +2039,7 @@ export async function pvpSwing(attacker, defender) {
   const damage_max = dmg.max ?? 4;
 
   const attackSkill = await effectiveSkill(attacker, weaponSkill);
-  const { dodgeTerm, dodged } = await playerDefence(defender);
+  const { dodgeTerm, dodged, braced } = await playerDefence(defender);
   // Aiming costs the same in PvP as it does against a mob. Without this the
   // penalty applied only to `playerAttackEnemy`, so calling a head shot at
   // another player was free — all of the payoff, none of the price.
@@ -1759,12 +2084,12 @@ export async function pvpSwing(attacker, defender) {
 
   splitSpread(damage, groups).forEach((share, i) => {
     const p = groups > 1 ? rollBodyPart(aimedWeights(attacker, targetWeights(defender))) : part;
-    let amt = share;
+    let amt = braced ? Math.floor(share * BRACE_DAMAGE) : share;
     if (p === 'head') amt = Math.floor(amt * headMultiplier);
     const soak = playerPartSoak(defender, p, damageType);
     const landed = Math.max(groups > 1 ? 0 : 1, amt - soak);
     landedTotal += landed;
-    impacts.push({ part: p, damage: landed, baseDamage: Math.max(0, (baseShares[i] ?? 0) - soak) });
+    impacts.push({ part: p, damage: landed, baseDamage: Math.max(0, Math.floor((baseShares[i] ?? 0) * (braced ? BRACE_DAMAGE : 1)) - soak) });
     wearStruckArmor(defender, p);
   });
 
@@ -1817,10 +2142,10 @@ export async function pvpSwing(attacker, defender) {
 
   const attackerMsg = `${playerHitLine(attacker, defender.handle, partLabel, damage, damageType, critical, power, execution)}${critical ? '!' : '.'}`;
   const defenderMsg = critical
-    ? `<span class="crit-tag-in">CRITICAL!</span> ${attacker.handle} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageType}</span>!${dodged ? DODGE_BROKEN : ''}${defHpTag}`
-    : `${attacker.handle} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageType}</span>.${dodged ? DODGE_BROKEN : ''}${defHpTag}`;
+    ? `<span class="crit-tag-in">CRITICAL!</span> ${attacker.handle} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageType}</span>!${dodged ? DODGE_BROKEN : ''}${braced ? BRACED_TAG : ''}${defHpTag}`
+    : `${attacker.handle} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageType}</span>.${dodged ? DODGE_BROKEN : ''}${braced ? BRACED_TAG : ''}${defHpTag}`;
 
-  return { hit: true, killed, damage, attackerMsg, defenderMsg, defenderHp: defender.hp, defenderHpMax: defHpMax };
+  return { hit: true, killed, damage, critical, part, power, attackerMsg, defenderMsg, defenderHp: defender.hp, defenderHpMax: defHpMax };
 }
 
 // Player attacks an NPC. NPCs have no armor (0 soak). Returns same shape as playerAttackEnemy.
@@ -1845,17 +2170,20 @@ export async function playerAttackNpc(player, npcId, weaponStats) {
   // await effectiveSkill. A mob is only ever gated while a player is actively
   // attacking it, so by then this has always been stamped by a real swing.
   player._lastAttackSkill = attackSkill;
-  const power = takePower(player);
+  const powQ = takePower(player);
+  const power = !!powQ;
+  const counter = takeOpening(player);   // the opening a dodge left: this swing is the counter
   const npcDodge = npc.flags?.dodge ?? 1;
   // Aim costs the same here as everywhere else. Without this the penalty applied
   // to mobs and players but not NPCs, so `aim head` was free against a person.
   const aimCost = aimHitPenalty(player, attackSkill);
-  const margin = (attackSkill + hitBonus(player) - npcDodge) + aimCost + rollSwing() + await darknessHitPenalty(npc.zone_id, player);
+  const margin = (attackSkill + hitBonus(player) - npcDodge) + aimCost + (counter?.hit || 0) + rollSwing() + await darknessHitPenalty(npc.zone_id, player);
   const hit = margin >= 0;
-  setCooldown(player.id, 'attack', swingInterval(player));
+  setCooldown(player.id, 'attack', Math.round(swingInterval(player) * (powQ === 'beat' ? POW_SWING_MULT : 1)));
+  spendSwingStamina(player);
 
   if (!hit) {
-    return { success: true, hit: false, margin, npcId, power, message: playerMissLine(player, npc.name, power) };
+    return { success: true, hit: false, margin, npcId, power, message: (counter ? COUNTER_TAG : '') + playerMissLine(player, npc.name, power) };
   }
 
   const critical = margin >= getTunable('crit_threshold', 8);
@@ -1865,6 +2193,7 @@ export async function playerAttackNpc(player, npcId, weaponStats) {
   let damage = beatRoll(damage_min, damage_max);
   if (critical) damage = Math.floor(damage * getTunable('crit_multiplier', 1.5));
   if (power) damage = Math.floor(damage * POW_DAMAGE_MULT);
+  if (counter) damage = Math.max(1, Math.round(damage * counter.k));
   const part = rollBodyPart(aimedWeights(player, null));
   if (part === 'head') damage = Math.floor(damage * getTunable('head_damage_multiplier', 1.5));
   damage = Math.max(1, damage);
@@ -1897,7 +2226,7 @@ export async function playerAttackNpc(player, npcId, weaponStats) {
     if (zone) zone.npcs.delete(npcId);
     return {
       success: true, hit: true, killed: true, critical, damage, margin, npcId, npcSpeech, power,
-      message: `${playerHitLine(player, npc.name, partLabel, damage, damageType, critical, power, execution)}. They crumple.`,
+      message: `${counter ? COUNTER_TAG : ''}${playerHitLine(player, npc.name, partLabel, damage, damageType, critical, power, execution)}. They crumple.`,
     };
   }
 
@@ -1906,7 +2235,8 @@ export async function playerAttackNpc(player, npcId, weaponStats) {
   return {
     success: true, hit: true, killed: false, critical, damage, margin, npcId, npcSpeech, power,
     npcHp: npc.hp, npcHpMax: npc.hp_max ?? 20,
-    message: `${playerHitLine(player, npc.name, partLabel, damage, damageType, critical, power, execution)}${critical ? '!' : '.'}${hpTag}`,
+    counter: !!counter,
+    message: `${counter ? COUNTER_TAG : ''}${playerHitLine(player, npc.name, partLabel, damage, damageType, critical, power, execution)}${critical ? '!' : '.'}${hpTag}`,
   };
 }
 
@@ -2008,21 +2338,42 @@ export async function enemyAttackEnemy(attacker, defender) {
 export async function npcAttackPlayer(npc, player) {
   if (npc._dead) return null;
   if (getZoneProtection(player.current_zone)) return null;   // quantum forcefield repels NPC blows too
-  const now = Date.now();
+  if (player?._inCab) return null;
   await ensureTunables();
-  const attackInterval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
-  if (now - (npc._lastAttack || 0) < attackInterval) return null;
+  if (isOut(npc) || isStunned(npc) || (npc._dazedUntil || 0) > Date.now()) return null;
+  // THE ORDER OF BLOWS: an NPC fighting you takes the same slot as an enemy (enemyBlowWait), at the midpoint of your
+  // cycle, and waits out the rest of the tick here.
+  const turn = enemyBlowWait(npc, player);
+  if (!turn) return null;
+  if (turn.wait > 0) {
+    if (npc._blowPending) return null;
+    npc._blowPending = true;
+    try { await new Promise((r) => setTimeout(r, turn.wait)); } finally { npc._blowPending = false; }
+    if (npc._dead || npc._combatTargetId !== player.id || npc.zone_id !== player.current_zone || isOut(npc) || isStunned(npc)
+      || player._inCab || !(player.hp > 0) || getZoneProtection(player.current_zone)) {
+      if (turn.slot) turn.slot.done = true;
+      return null;
+    }
+  }
+  const now = Date.now();
+  spendBlow(npc, player, turn.slot, now);
   npc._lastAttack = now;
+  const heavy = countBlow(npc);   // a heavy one, as an enemy's (stance.js heavyNext)
+  sendFightBeat(player);   // the tape moves on: this blow's gone, the next one's due
 
-  const npcHit = npc.flags?.hit ?? 1;
-  const { dodgeTerm, dodged } = await playerDefence(player);
+  const npcHit = (npc.flags?.hit ?? 1) + (heavy ? HEAVY_HIT : 0);
+  const def = await playerDefence(player);
+  const { dodged, braced } = def;
+  const dodgeTerm = def.dodgeTerm + (heavy && dodged ? DODGE_HEAVY : 0);
   const margin = (npcHit - dodgeTerm) + rollSwing() + await darknessHitPenalty(npc.zone_id);
   const hit = margin >= 0;
 
   if (!hit) {
     // Evading trains Dodge — the closer the call, the better you learn (abs margin).
     await awardSkillUse(player.id, 'dodge', margin);
-    return { hit: false, message: dodged ? dodgedMissLine(npc.name) : `${npc.name} attacks you and misses.` };
+    if (dodged) armOpening(player, heavy);
+    const line = dodged ? (heavy ? heavySlipLine(npc.name) : dodgedMissLine(npc.name)) : `${npc.name} ${heavy ? 'swings heavy at you and misses' : 'attacks you and misses'}.`;
+    return { hit: false, heavy, opening: dodged, message: line + (dodged ? OPENING_TAG : '') };
   }
 
   const critical = margin >= getTunable('crit_threshold', 8);
@@ -2034,18 +2385,20 @@ export async function npcAttackPlayer(npc, player) {
   const headMult = part === 'head' ? getTunable('head_damage_multiplier', 1.5) : 1;
   let total = 0;
   for (const c of weaponArr) {
-    let amt = scaleForType(beatRoll(Number(c.min) || 1, Number(c.max) || 3), player, c.type);
+    let amt = scaleForType(beatRoll(Number(c.min) || 1, Number(c.max) || 3), player, c.type) * (braced ? BRACE_DAMAGE : 1) * (heavy ? HEAVY_DAMAGE : 1);
     if (critical) amt = Math.floor(amt * getTunable('crit_multiplier', 1.5));
     total += Math.max(0, Math.floor(amt * headMult) - playerPartSoak(player, part, c.type));
   }
   const damage = Math.max(1, total);
   const partLabel = partLabelOf(part);
+  const staggered = heavy && braced && staggerFoe(npc, player);
+  const heavyTag = heavy ? HEAVY_TAG : '', braceTag = staggered ? STAGGER_TAG : braced ? BRACED_TAG : '';
 
   return {
-    hit: true, damage, critical,
+    hit: true, damage, critical, heavy, staggered,
     message: critical
-      ? `<span class="crit-tag-in">CRITICAL!</span> ${npc.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>!${dodged ? DODGE_BROKEN : ''}${selfHpTag(player.hp - damage, player.hp_max)}`
-      : `${npc.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>.${dodged ? DODGE_BROKEN : ''}${selfHpTag(player.hp - damage, player.hp_max)}`,
+      ? `${heavyTag}<span class="crit-tag-in">CRITICAL!</span> ${npc.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>!${dodged ? DODGE_BROKEN : ''}${braceTag}${selfHpTag(player.hp - damage, player.hp_max)}`
+      : `${heavyTag}${npc.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>.${dodged ? DODGE_BROKEN : ''}${braceTag}${selfHpTag(player.hp - damage, player.hp_max)}`,
   };
 }
 
@@ -2244,6 +2597,7 @@ export async function pvpSwingSleeping(attacker, defender) {
   // spent rather than left armed to fire on some later, unrelated swing.
   const power = takePower(attacker);
   setCooldown(attacker.id, 'attack', swingInterval(attacker));
+  spendSwingStamina(attacker);
   await ensureTunables();
 
   const equipped = await getEquippedWeapon(attacker);

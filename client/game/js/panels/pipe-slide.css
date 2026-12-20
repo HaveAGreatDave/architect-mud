@@ -2,4 +2,6 @@
 .ps-overlay canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ps-overlay.ps-in { opacity: 0; }
 .ps-overlay.ps-out { opacity: 0; pointer-events: none; }
+/* into the vat hall's first shot (pipe-slide.js close(true)): slower, and eased, so the one picture turns into the other */
+.ps-overlay.ps-dissolve { transition: opacity 1.4s cubic-bezier(0.45, 0, 0.35, 1); }
 .ps-skip { position: absolute; right: 18px; bottom: 14px; font: 11px/1 monospace; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(190, 255, 200, 0.45); }

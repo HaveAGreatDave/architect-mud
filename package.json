@@ -7,6 +7,8 @@
     "predev": "node scripts/kill-orphans.js && node scripts/content/check-stale.mjs --import",
     "dev": "node scripts/dev.mjs",
     "start": "node server/index.js",
+    "postinstall": "node scripts/chess/fetch-stockfish.mjs",
+    "chess:engine": "node scripts/chess/fetch-stockfish.mjs",
     "kill:orphans": "node scripts/kill-orphans.js",
     "pretest:regress": "node scripts/gates/run.mjs",
     "test:regress": "node tests/regress.js",

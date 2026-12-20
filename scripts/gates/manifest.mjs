@@ -156,6 +156,7 @@ export const GROUPS = [
       'scripts/shapes/vehicle-materials.mjs',
       'scripts/shapes/liveries.mjs',
       'scripts/shapes/actors.mjs',
+      'scripts/shapes/pack-quiet.mjs',   // a layer the build's hand leaves out records nothing on its thread: the cloud deck's tape once grew 1 MB a second
       'scripts/shapes/actors-hd.mjs',    // the street cut down from the close-up figure (ACTOR_BAKE.hd, off until stage 6): four silhouettes on budget and on one ground
       'scripts/client/precip-look-smoke.mjs', // the shared rain/snow look: sizes, colour by light, the 2D painters
       'scripts/client/room-window-smoke.mjs', // flights and lightning are pure functions of the clock; the shot masks find sky, sea and open ground
@@ -171,6 +172,7 @@ export const GROUPS = [
       { run: 'scripts/shapes/actor-head.mjs', budget: 90, why: 'The head at every level, and since 2026-12-09 every crowd sculpt morph checked against its sculpted head at each held weight: 69 s of CPU alone locally. Make it cheaper by building each sculpted head once per level and reusing it across the weights' },
       'scripts/shapes/fan-vat.mjs',  // the stands' fans: both levels baked sound, on the ground, the face on the head, the mouth opening, no claws
       { run: 'scripts/shapes/figure.mjs', budget: 90, why: 'The close-up figure: every cut and hair style sound, the crowd\'s coat its coat. 57 s wall locally and 60.9 s of CPU alone on CI (2026-11-25), over by a hair since the figure gained cuts and hair styles. Make it cheaper by building each body once and sharing it across the hair and cut checks' },
+      'scripts/shapes/figure-fitted.mjs', // the fitted body (FIGURE_TUNE.anatomy, on): sound at every man's build, follows figure-body-ref.js, women and the old key untouched
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
       'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN
@@ -235,6 +237,7 @@ export const GROUPS = [
       'scripts/perf/baseline-schema.mjs', // each device baseline parses and names only routes that exist, as they are now
       'scripts/gl/core-lint.mjs',        // no new copy of what gl/core holds (ACES, matrices, shader compile), ratcheted per file
       'scripts/gl/shader-size.mjs',      // no big shader program grows past its budget after its includes are spliced in
+      'scripts/gl/shader-inline.mjs',    // the costly functions of the city's and the rooms' shaders are pasted in once, not at every call (what a cold compile costs)
       'scripts/gl/detail-smoke.mjs',     // the material detail's layers tile and keep their mean; every GLASS family has a row
       'scripts/gl/occ-turn.mjs',         // an occlusion answer held through a turn hides nothing past its own screen edge
       'scripts/shapes/gllampshadow.mjs', // which lamps get a shadow map, and where each looks
@@ -257,15 +260,18 @@ export const GROUPS = [
       'scripts/fish/smoke.mjs',          // fish.js is pure, every catch is raw_fish, schools swim true and every marina has fish
       'scripts/fish/sonar-smoke.mjs',    // every mark on the sounder is a fish the server would bite on, and it never names one
       'scripts/fish/fight-sim.mjs',      // the reel's fight, played by a simulated angler: an easy fish is easy and a sturgeon isn't
+      'scripts/fight/beat-sim.mjs',      // the order of blows (fight-beat.js): you then them, never together, never two of theirs in a row
       'scripts/shapes/perch.mjs',
       'scripts/shapes/skyline.mjs',
       'scripts/shapes/falcondive.mjs',
       'scripts/shapes/sky-traffic.mjs',
       'scripts/shapes/street-traffic.mjs',   // street cars: fresh bake, on streets, pure, slower at the zebra, on their own half
+      'scripts/shapes/cars-live.mjs',   // a car's hull, lamps and shadow move on every frame the street's worker draws, not at the build's rate
       'scripts/shapes/boarddepth.mjs',
       'scripts/shapes/puddle.mjs',
       'scripts/shapes/roadpaint.mjs',
       'scripts/shapes/lamptone.mjs',
+      'scripts/shapes/street-gait.mjs',   // people on the pavement walk at a pace or stand: no slow motion, nobody frozen mid-step
       'scripts/shapes/street-kit.mjs',   // Coldwater Streets: the lane, walkways and bollards at the brief's numbers
       'scripts/shapes/kit-coplanar.mjs',   // the street kit's bridges: no two faces z-fight in one plane
       'scripts/shapes/street-systems.mjs',   // Coldwater Streets: the strip, the kiosk and the room text keep the doc's decisions
@@ -331,9 +337,11 @@ export const GROUPS = [
       'scripts/shapes/groundcontact.mjs',
       'scripts/shapes/yacht.mjs',
       'scripts/shapes/chess3d-smoke.mjs',
+      'scripts/shapes/room-chess-smoke.mjs',
       // one game each, side by side (see the file)
       'scripts/shapes/rink-smoke.mjs 37',
       'scripts/shapes/rink-smoke.mjs 289',
+      'scripts/shapes/rink-strike.mjs',     // Rinkside's punches land on the head they're thrown at, misses go past, blows knock and settle, a shove leaves the stick alone
       'scripts/shapes/rink-rules.mjs',      // Rinkside's linesman: offside with the tag-up, hybrid icing, the dots they go to
       'scripts/shapes/rink-onair.mjs',      // a sim v8 game timed as it airs: every shot on its line, every putback finds the puck still at the net
       'scripts/shapes/rink-delayed.mjs',     // sim v9's delayed penalty end to end, and the calls' graphics: the arm, PP and SH named, the box, the lower thirds
@@ -345,14 +353,23 @@ export const GROUPS = [
       'scripts/shapes/ballpark-smoke.mjs',   // Deadball's 3-D park: the park from venue data, the shots' matrices against the pinhole, the board, the 2-D fallback
       'scripts/shapes/cityscape-smoke.mjs',  // the city round it: the set composed from the content tree's skyline, every building placed and shaped, the streets from their arms
       'scripts/lite/smoke.mjs',              // GLASS Lite: the baked city (client/game/assets/lite/) is what the arms draw now; re-run npm run lite:bake after editing an arm
+      'scripts/shapes/far-plumes.mjs',       // a stack's smoke where its arm doesn't run (the Lite bake, the far ring, hidden behind the fronts): the bake and farPlumesOf agree
       'scripts/map/floorplan-smoke.mjs',     // the interior minimap's floor plans (client/game/assets/plan/floors.json) match content/; npm run floorplan:bake
       'scripts/map/plan-smoke.mjs',          // the aerial minimap's plan (client/game/assets/plan/) was baked from the Lite files in the tree; npm run plan:bake
       'scripts/perf/lite-retain.mjs',        // GLASS Lite's signs, lights and masts kept on the GPU draw what the same records draw sent plain, and keep emitTile's two promises
+      'scripts/perf/retain-age-check.mjs',   // the kept groups' stores forget by the clock, so a slow builder doesn't hold half a minute of dead groups (RENDER_TUNE.retainMs)
+      'scripts/perf/retain-reuse-check.mjs', // the solids' paged arena takes new groups into the gaps the old ones left and never copies what it keeps (RENDER_TUNE.retainReuse)
       'scripts/perf/retain-world-check.mjs', // a recentre leaves the solids' retained groups and the kept casters where their records are (retainWorld)
+      'scripts/perf/sprite-inst.mjs',        // this frame's lights and strokes instanced and decals indexed reach the shader exactly as six vertices each did (SPRITE_TUNE/STROKE_TUNE.inst, DECAL_TUNE.idx)
+      'scripts/perf/split-check.mjs',        // a frame that only redraws draws the last build's records from the eye where it is, and builds past the guard (RENDER_TUNE.splitFrame, glass-120.md phase 5 step 3)
+      'scripts/perf/hand-check.mjs',         // a drawing layer fed by a packing one through a clone calls GL as a straight layer does, upload and draw, over a Marrow walk (glass-120.md phase 5 step 5)
+      'scripts/perf/guard-check.mjs',        // a build with the guard band culls nothing a redraw inside the band would see, fixed and following the eye, on Lite (RENDER_TUNE.splitGuard, glass-120.md phase 5 step 4)
       'scripts/shapes/anim-smoke.mjs',       // Deadball's players skinned: the rig's frames, four weights a vertex, every pose on the posed build's surface, the hands on the bat
       'scripts/shapes/figure-rig.mjs',       // Deadball's players as the close-up figure: every clip's joints and head land where the rig put them, no row mirrored, the budget, hair under the cap
+      'scripts/shapes/rink-figure-rig.mjs',  // Cluster Puck's players as the close-up figure: a game and every action, the knees, ankles and elbows on the rig's, hands round the shaft, the arena's head, no row mirrored, no grip flicker
       'scripts/shapes/stalk-cables.mjs',     // the eye arms' cables: each along the top of its own arm and in its own lane to the neck port, touching nothing
       'scripts/shapes/hands.mjs',            // the close-up figure's hands: fingers fold at the mesh's joints at every scale, no shape tears the skin, the pinch meets, no grip inside what it holds, the hand's length
+      'scripts/shapes/strike-ik.mjs',        // a fight's blows land: every attack clip's fist, palm or claw solved onto the target at the clip's contact, a gun put on it, an impact knocks the part hit and settles
       'scripts/shapes/glove-flex.mjs',       // a fielder's glove opens before a catch and shuts on it (diamond/glove-flex.js): at rest exactly as built, the heel on the hand
       // Deadball staged in 3-D: each pitch at its spot, every clip on the ball, every ball in play's gloves, throws and call at first, the line held to the landing (one game each, side by side)
       { run: 'scripts/shapes/diamond-smoke.mjs 16', budget: 90, why: '33 s of main-thread CPU alone (2026-11-05), past the 30 s that survives the slowest runner seen. The time is the animation solver (diamond/anim.js, rig.js) posing every body at each of 476,000 checks, which is what the gate tests, and the poses read world state that moves between checks, so they cannot be shared' },

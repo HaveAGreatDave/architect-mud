@@ -1,8 +1,12 @@
 {
+  "ambient_events": [
+    "The gas fire burns at exactly the same height it did a minute ago.",
+    "A helicopter goes past at eye level. Nobody in it looks in."
+  ],
   "ambient_theme": "indoors",
   "bg_color": "#2f3a47",
   "color": "#efe4cd",
-  "description": "The penthouse's twenty-ninth floor, glass on three sides, the city level with you. The stair goes <b>up</b> and <b>down</b>.",
+  "description": "The lounge, with the city level with you on three sides. Two long sofas stand on a Persian rug in front of a basalt fire. A chess table stands by the west window. One stair goes <b>down</b> to the kitchen and another goes <b>up</b> along the back wall.",
   "exits": {
     "down": "zone_solenne_penthouse",
     "up": "zone_solenne_penthouse_3"
@@ -14,8 +18,47 @@
     "is_interior": true,
     "private_to": "zone_solenne_penthouse",
     "room": {
-      "balcony": false,
+      "balcony": {
+        "d": 2.4
+      },
       "d": 7.7,
+      "decor": {
+        "ceiling": {
+          "band": 0.42,
+          "drop": 0.16,
+          "hex": "#efeae0",
+          "kind": "cove",
+          "trim": "#b8913e"
+        },
+        "plants": [
+          [
+            6.05,
+            0.5,
+            1.15
+          ]
+        ],
+        "rug": {
+          "at": [
+            3.2,
+            3.7
+          ],
+          "d": 4.2,
+          "style": "persian",
+          "w": 5
+        },
+        "walls": [
+          {
+            "hex": "#ece6da",
+            "kind": "limestone",
+            "on": [
+              "back",
+              "left",
+              "right"
+            ],
+            "trim": "#b8913e"
+          }
+        ]
+      },
       "doors": {
         "down": [
           -5.85,
@@ -31,28 +74,30 @@
       ],
       "ground": "stone",
       "h": 3.6,
-      "pit": {
-        "at": [
-          -3,
-          3,
-          3.2,
-          8.4
-        ],
-        "depth": 0.42,
-        "step": 0.42
-      },
       "stair": {
         "at": [
-          -5.5,
-          6.97
+          0.5,
+          7.05
         ],
-        "climb": "right",
+        "climb": "left",
         "w": 1.1
       },
-      "storey": 39,
+      "storey": 29,
       "storeys": 32,
       "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#efeae0",
+        "trim": "#17130f",
+        "wall": "#d8d2c6"
+      },
       "w": 13
+    },
+    "window": {
+      "description": "Glass on three sides, floor to ceiling. The gardens are straight down and the rest of Coldwater goes off in every direction, mostly lit.",
+      "light": 0.9,
+      "name": "the north glass",
+      "visibility": 0.9
     }
   },
   "grid_x": -1,

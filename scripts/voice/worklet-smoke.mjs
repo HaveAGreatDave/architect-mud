@@ -277,7 +277,10 @@ function cycles(text, extra) {
     for (let i = 0; i + 1 < r.trace.length; i++) if (['AX', 'IY', 'EH', 'AA', 'IH', 'UW'].includes(r.trace[i].p)) v.push(r.trace[i + 1].at - r.trace[i].at);
     return Math.max(...v) / Math.min(...v);
   };
-  const s1 = spread(render('The architecture of a television.')), s0 = spread(render('The architecture of a television.', { voice: { natural: 0 } }));
+  // (polyStress and durVary off: the line is all long words, whose stressed vowels polyStress
+  // shortens on purpose, and the check is about the stress and phrase rules natural 0 evens)
+  const even = { polyStress: 0, durVary: 0 };
+  const s1 = spread(render('The architecture of a television.', { voice: even })), s0 = spread(render('The architecture of a television.', { voice: { ...even, natural: 0 } }));
   check('natural 0 evens vowel lengths out', s0 < s1, `longest/shortest ${s1.toFixed(2)} at 1, ${s0.toFixed(2)} at 0`);
 }
 
@@ -435,7 +438,10 @@ function cycles(text, extra) {
   check('/f/ is mostly flat', f && f.ff > f.fb * 3, f && `fb ${f.fb.toFixed(3)} ff ${f.ff.toFixed(3)}`);
   check('/ʃ/ is between', sh && sh.ff > s.ff * 4 && sh.ff < f.ff, sh && `ff ${sh.ff.toFixed(3)}`);
   // Under voicing, the noise is pulsed at F0: a /z/'s hiss carries the period in its
-  // envelope, at natural 1 and not at natural 0, and a voiceless /s/ doesn't.
+  // envelope, at natural 1 and not at natural 0, and a voiceless /s/ doesn't. Between vowels:
+  // a /z/ before a pause is mostly devoiced (TUNING.edgeDevoice), as English's is. With the duration
+  // rules off: the reading swings 0.13 to 0.28 as a few ms move the window against the periods.
+  const still = { durVary: 0, wordClass: 0, polyStress: 0 };
   const modAtF0 = (r, ph) => {
     const seg = r.trace.filter(e => e.p === ph).pop(), next = r.trace[r.trace.indexOf(seg) + 1];
     if (!seg || !next) return NaN;
@@ -447,7 +453,7 @@ function cycles(text, extra) {
     for (let i = 0; i < e.length; i++) { a += e[i] * Math.cos(w * i); b -= e[i] * Math.sin(w * i); m += e[i]; }
     return Math.hypot(a, b) / m;
   };
-  const z1 = modAtF0(render('A buzz.'), 'Z'), z0 = modAtF0(render('A buzz.', { voice: { natural: 0 } }), 'Z'), s1 = modAtF0(s.r, 'S');
+  const z1 = modAtF0(render('A busy day.', { voice: still }), 'Z'), z0 = modAtF0(render('A busy day.', { voice: { natural: 0 } }), 'Z'), s1 = modAtF0(s.r, 'S');
   check('a voiced fricative buzzes: its hiss is pulsed at F0', z1 > 2 * z0 && z1 > 3 * s1,
     `F0 modulation: /z/ ${z1.toFixed(3)}, /z/ at natural 0 ${z0.toFixed(3)}, /s/ ${s1.toFixed(3)}`);
 }

@@ -61,15 +61,25 @@ const ATKS = {
 };
 
 export const weaponClassOf = (weapon) => CLASS_OF[weapon] || 'fists';
+// Down on one knee with a gun (`low`: crouched, or fighting cautiously: kneelsToShoot): the guard and the shots have a
+// kneeling clip each (actor3d.js kneelShots), and a gun's close-in blows (the whip, the butt) are left out, since
+// they're thrown standing.
+const KNEEL = { guardPistol: 'guardPistolKneel', guardRifle: 'guardRifleKneel', atkShoot: 'atkShootKneel', atkShootRapid: 'atkShootRapidKneel',
+  atkShootAimed: 'atkShootAimedKneel', atkRifleShot: 'atkRifleShotKneel', atkRifleBurst: 'atkRifleBurstKneel' };
+const kneels = (weapon) => weapon === 'guardPistol' || weapon === 'guardRifle';
+// whether somebody else fighting with a gun is drawn kneeling: the cautious stance takes a knee
+export const kneelsToShoot = (stance, weapon) => kneels(weapon) && stanceOk(stance) === 'cautious';
 // The guard to stand in. `has(name)` says whether a clip exists, so an unknown weapon falls back to the fists.
-export function fightGuard(stance, weapon, has = () => true) {
+export function fightGuard(stance, weapon, has = () => true, low = false) {
+  if (low && kneels(weapon) && has(KNEEL[weapon])) return KNEEL[weapon];
   const s = stanceOk(stance);
   if (weapon && CLASS_OF[weapon]) { const g = weapon + SUFFIX[s]; return has(g) ? g : weapon; }
   if (weapon && has(weapon)) return weapon;
   return FIST_GUARD[s];
 }
 // The n-th swing of a fight: the stance's list for that weapon, round and round.
-export function fightAttack(stance, weapon, n) {
-  const list = ATKS[weaponClassOf(weapon)][stanceOk(stance)];
+export function fightAttack(stance, weapon, n, low = false) {
+  let list = ATKS[weaponClassOf(weapon)][stanceOk(stance)];
+  if (low && kneels(weapon)) { const shots = list.filter((c) => KNEEL[c]); list = (shots.length ? shots : list).map((c) => KNEEL[c] || c); }
   return list[((n % list.length) + list.length) % list.length];
 }

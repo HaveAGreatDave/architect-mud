@@ -7,11 +7,18 @@
     "look": {
       "arche": "table",
       "dims": [
-        1.8,
-        0.9,
+        1.4,
+        0.8,
         0.36
       ],
       "form": "coffee"
+    },
+    "spot": {
+      "at": [
+        3.6,
+        4.2
+      ],
+      "turn": 0
     }
   },
   "hp": null,

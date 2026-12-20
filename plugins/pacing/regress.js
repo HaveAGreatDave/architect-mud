@@ -7,6 +7,8 @@
  * fires mid-suite.
  */
 import { cadenceGate, _test } from './index.js';
+import { world } from '../../server/engine/world.js';
+import { FOOT_STEP_MS } from '../../client/shared/world-scale.js';
 
 export default async function regress({ run, check, getPlayer }) {
   const p = getPlayer();
@@ -72,6 +74,39 @@ export default async function regress({ run, check, getPlayer }) {
   p.stamina = _test.WINDED_RECOVER;
   r = await run('sprint on');
   check('sprint allowed once recovered from winded', p._sprinting === true && p._winded === false, r?.message);
+
+  // ── Foot transit: on the street a step sets off now and lands after FOOT_STEP_MS ──
+  // Only the gate is driven, against a borrowed street tile; nothing drains, so the player never really moves.
+  const street = [...world.zones.values()].find((z) => _test.onStreet(z));
+  check('there is a street tile to walk', !!street);
+  if (street) {
+    const zoneWas = p.current_zone, runWas = p.running;
+    _test.setTransit(true);
+    try {
+      _test.cancelQueue(p);
+      Object.assign(p, { current_zone: street.id, _sprinting: false, running: false, _lastStepAt: 0 });
+      const before = Date.now();
+      v = cadenceGate({ player: p, direction: 'north', opts: {} });
+      const t = _test.transitOf(p);
+      check('a street step from a standstill waits, silently', v?.block === true && v?.silent === true, JSON.stringify(v));
+      check('it sets off a transit north', t?.dir === 'north' && t.t0 >= before, JSON.stringify(t));
+      check('a walk takes at least FOOT_STEP_MS.walk (rough ground takes longer)', t?.dur >= FOOT_STEP_MS.walk, String(t?.dur));
+      check('the step is queued to land', p._moveQueue?.length === 1);
+      v = cadenceGate({ player: p, direction: 'east', opts: {} });
+      check('a step typed mid-transit queues behind it', v?.silent === true && p._moveQueue?.length === 2);
+      check("a GLASS footstep isn't held", cadenceGate({ player: p, direction: 'east', opts: { footTo: 'x' } }) === undefined);
+      _test.cancelQueue(p);
+      p._sprinting = true;
+      cadenceGate({ player: p, direction: 'north', opts: {} });
+      check('a sprint is quicker than a walk', _test.transitOf(p)?.gear === 'sprint' && _test.transitOf(p).dur < FOOT_STEP_MS.walk, JSON.stringify(_test.transitOf(p)));
+      const road = { ...street, flags: { ...street.flags, artery: ['x'] } };
+      check("a road doesn't speed up a pedestrian", _test.footMs({ _sprinting: false }, road) === FOOT_STEP_MS.walk);
+    } finally {
+      _test.cancelQueue(p);
+      _test.setTransit(false);
+      p.current_zone = zoneWas; p.running = runWas;
+    }
+  }
 
   _test.cancelQueue(p);
   Object.assign(p, { _sprinting: saved.sprinting, _winded: saved.winded, _lastStepAt: saved.last, stamina: saved.stamina });

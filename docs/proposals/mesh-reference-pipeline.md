@@ -26,6 +26,11 @@ LATO.2 says it needs about 8 GB of VRAM, which is the whole of an 8 GB card. Clo
 
 ## Phase 2: hero props as mesh JSON (design)
 
+One statue was done by hand ahead of this: Hephaestus at the Slagworks (`tools/mesh-gen/statues/hephaestus.py`, drawn by `glass/sculpture.js`). Two things it taught:
+
+- Decimating a generated mesh directly wastes triangles on walls inside it. Resample what shows from outside, rebuild one closed surface (screened Poisson), then reduce that.
+- Generated hands, feet and tools are mush. They were modelled in the script and the reference's own taken out.
+
 - `scripts/shapes/import-mesh.mjs` takes a reference, cleans and decimates it to a triangle budget, bands its colours to the palette for the comic ink, and writes the same mesh JSON the vehicles use.
 - It also writes a simple hull (a few boxes or prisms) into `SHAPE_SINK`, so the prop gets collision, occlusion and LOD and the Lite bake picks it up.
 - Props go through the vehicles' gates (`meshes.mjs` holds them exact, `shapes:smoke` runs them), with a size and triangle budget each.

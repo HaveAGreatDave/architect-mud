@@ -3,6 +3,7 @@ import { formatTemp } from '../../../shared/settings.js';
 import { setWeatherFx, setDrugFieldFx as aimDrugSlot, setWeatherFxLight } from './weather-fx.js';
 import { lightAt } from '../../../shared/sky-keys.js';
 import { doyOf } from '../../../shared/moon.js';
+import { PRECIP_SEEN_RATE } from '../../../shared/precip-look.js';
 import { moonPhaseOf } from '../../../shared/moon.js';
 
 // ── THE RENDERER HAS TO BE TOLD WHAT MONTH IT IS ──────────────────────────────
@@ -184,7 +185,8 @@ function resolveWeatherFx() {
   // that's a thing the corridor is DOING, not the city leaking in.
   if (envUnreal) return { effect: 'none', intensity: 0, windKph: 0 };
   if (fxIndoor) return { effect: 'none', intensity: 0, windKph: envWindKph || 0 };
-  const pt = fxPrecipType;
+  // a trace too thin to draw isn't drawn, as it isn't heard (PRECIP_SEEN_RATE)
+  const pt = fxPrecipRate > 0 && fxPrecipRate < PRECIP_SEEN_RATE ? 'none' : fxPrecipType;
   if (pt === 'rain' || pt === 'sleet' || pt === 'thunderstorm' || pt === 'storm' || pt === 'acid')
     return { effect: 'rain', intensity: fxPrecipRate || 0.5, windKph: envWindKph || 0 };  // acid renders as rain; the green tint is the event overlay
   if (pt === 'snow' || pt === 'blizzard')

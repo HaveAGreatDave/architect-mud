@@ -418,6 +418,7 @@ export function paintLogos(doc, teams) {
     if (crest && Array.isArray(crest.layers)) {
       const marks = Array.isArray(crest.cap) && crest.cap.length ? crest.cap : null, box = crest.box || 100;
       embroider(doc, g, cx, 0, S, (m) => {
+        if (paintCrest(m, K.club, S / 2, S / 2, S * 0.92, { cap: true })) return;   // its painted cap mark, once loaded
         if (marks) { m.translate(S * 0.04, S * 0.04); m.scale((S * 0.92) / box, (S * 0.92) / box); paintLayers(m, marks, K.club, crest.settUnit || 0.12); }
         else paintCrest(m, K.club, S / 2, S / 2, S * 0.9, { small: true });
       }, capEdge, 5);

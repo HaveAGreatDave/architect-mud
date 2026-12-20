@@ -96,7 +96,9 @@
   "description": "A slow-heaving mass of accreted tar, bone, and swallowed machinery that hauls itself up out of the seeps to feed. It's patient, nearly mindless, and very hard to convince to let go.",
   "dodge": 1,
   "faction": null,
-  "flags": {},
+  "flags": {
+    "voice": "none"
+  },
   "hit": 4,
   "hp_max": 42,
   "id": "enemy_tar_horror",

@@ -1,13 +1,14 @@
 // Weapon plugin regression — the admin `kamehameha` verb's routing + role gate,
-// plus the combat-upgrade surface: stances, the pow/dodge moves, and the
+// plus the combat-upgrade surface: stances, your turn's choice (pow/dodge/brace), the order of blows, and the
 // contested-flee move gate.
 // (The core attack/kill/corpse mechanics are exercised by the main dispatch suite
 // in tests/regress.js; this guards the verbs this plugin owns.)
 import { getRegisteredMoveGates } from '../../server/engine/movement-gates.js';
-import { getStance, swingInterval, STANCES, isDodging } from '../../server/engine/stance.js';
-import { setCooldown, isOnCooldown, getCooldownRemaining, hasPowerQueued, toughestAttacker, applyStrikeToEnemy } from '../../server/engine/combat.js';
+import { getStance, swingInterval, STANCES, isDodging, isBracing, spendSwingStamina, nextAct, setNextAct, clearNextAct, countBlow, heavyNext, armBrace, armDodge, takeOpening } from '../../server/engine/stance.js';
+import { setCooldown, isOnCooldown, getCooldownRemaining, hasPowerQueued, toughestAttacker, applyStrikeToEnemy, takeBeatAct, enemyBlowWait, beatTape, beatHeldMs, clearCooldown, pvpLead, pvpPhase, pvpHeldMs, enemyAttackPlayer } from '../../server/engine/combat.js';
+import { foeSlotAt, BEAT_GAP_MS } from '../../client/shared/fight-beat.js';
 import { applyEffect, tickMobEffects, mobStatusLabels, mobSupportsEffect } from '../../server/engine/effects.js';
-import { world, removeEnemyInstance, getZone } from '../../server/engine/world.js';
+import { world, removeEnemyInstance, getZone, setLivePlayer, removeLivePlayer } from '../../server/engine/world.js';
 import { query } from '../../server/models/db.js';
 
 export default async function regress({ run, check, getPlayer }) {
@@ -55,6 +56,26 @@ export default async function regress({ run, check, getPlayer }) {
     if (swingInterval(p) !== ms) { intervalsOk = false; intervalDetail += `${id}=${swingInterval(p)}!=${ms} `; }
   }
   check('stance swing intervals', intervalsOk, intervalDetail);
+  // Stamina: berserk costs most, pacifist gives a little back, and a winded swing is slower.
+  p.stamina_max = 100;
+  p.combat_stance = 'berserk'; p.stamina = 50; spendSwingStamina(p);
+  check('berserk swing costs 6 stamina', p.stamina === 44, String(p.stamina));
+  p.combat_stance = 'pacifist'; spendSwingStamina(p);
+  check('pacifist swing gives 1 back', p.stamina === 45, String(p.stamina));
+  p.combat_stance = 'normal'; p.stamina = 0;
+  check('empty stamina swings 50% slower', swingInterval(p) === 7500, String(swingInterval(p)));
+  p.stamina = 100;
+  {
+    const { takeInFight, isOnCooldown, getCooldownRemaining } = await import('../../server/engine/combat.js');
+    const was = p.combatTargetId; p.combatTargetId = 'regress_foe';
+    clearCd('use_item'); clearCd('attack');
+    const first = takeInFight(p);
+    check('taking something mid-fight is allowed once', first === null, JSON.stringify(first));
+    check('...and costs the swing', isOnCooldown(p.id, 'attack') && getCooldownRemaining(p.id, 'attack') > 4000, String(getCooldownRemaining(p.id, 'attack')));
+    const second = takeInFight(p);
+    check('a second take inside 12s is refused', second?.type === 'error' && /only just taken/.test(second.message || ''), JSON.stringify(second));
+    p.combatTargetId = was; clearCd('use_item'); clearCd('attack');
+  }
   check('every stance has a modifier row', Object.keys(expected).every(id => STANCES[id]), Object.keys(STANCES).join(','));
 
   // ── pow / dodge ────────────────────────────────────────────────────────────
@@ -68,20 +89,36 @@ export default async function regress({ run, check, getPlayer }) {
   const dodgeBerserk = await run('dodge');
   check('dodge refused in berserk', dodgeBerserk?.type === 'error' && /too far gone/i.test(dodgeBerserk.message || ''), dodgeBerserk?.message);
 
-  // `pow` is a wind-up, NOT a swing: it must fire while the attack cooldown is
-  // running (in sustained combat it almost always is — the gameLoop swings the
-  // instant it lifts), and it RESETS the swing timer to 1.5x the stance interval.
+  // ── Your turn: the action slot (docs/proposals/fight-timeline.md) ──────────
+  // pow / dodge / brace CHOOSE what your next beat does; the beat (combat.js takeBeatAct) spends it.
   p.combat_stance = 'normal';
+  p._powQueued = false; clearNextAct(p);       // nothing carried in from an earlier suite
   p.combatTargetId = 'regress_fake_target';
   clearCd('combat_move');
-  setCooldown(p.id, 'attack', 3000);            // mid-swing, as during auto-attack
+  setCooldown(p.id, 'attack', 3000);            // mid-cycle, as during auto-attack
   const powMid = await run('pow');
-  check('pow works while the swing timer is running', powMid?.type === 'combat' && /wind up/i.test(powMid.message || ''), `${powMid?.type} ${powMid?.message}`);
-  check('pow arms the one-shot flag', hasPowerQueued(p), 'flag not armed');
-  // the swing (5000 base) × 1.5, replacing the 3000 that was left — the timer reset,
-  // it did not wait out the old one.
-  const remaining = getCooldownRemaining(p.id, 'attack');
-  check('pow resets the swing timer to the wind-up', remaining > 3000 + 1000 && remaining <= Math.round(swingInterval(p) * 1.5), `${remaining}ms`);
+  check('pow mid-cycle is a choice: the reply is the tape', powMid?.type === 'fight_beat' && powMid.chose === 'pow', `${powMid?.type} ${powMid?.chose}`);
+  check('pow is in the slot', nextAct(p) === 'pow', nextAct(p));
+  check('choosing leaves the cycle alone', getCooldownRemaining(p.id, 'attack') <= 3000, `${getCooldownRemaining(p.id, 'attack')}ms`);
+  check('choosing arms nothing yet', !hasPowerQueued(p), 'flag armed early');
+  // the beat: set for it, so a power swing, and pow stays chosen
+  clearCd('attack');
+  let beat = takeBeatAct(p);
+  check('the beat with pow chosen swings', beat.swing === true, JSON.stringify(beat));
+  check('...a power swing (flag armed for the beat)', p._powQueued === 'beat', String(p._powQueued));
+  check('...and pow stays chosen (it repeats)', nextAct(p) === 'pow', nextAct(p));
+  // the next beat inside the 10 s window: a plain swing, still pow chosen
+  p._powQueued = false;
+  beat = takeBeatAct(p);
+  check('pow not set yet: a plain swing', beat.swing === true && !p._powQueued, `${JSON.stringify(beat)} ${p._powQueued}`);
+  check('...pow still chosen', nextAct(p) === 'pow', nextAct(p));
+
+  // `attack` puts the slot back
+  clearCd('combat_move'); clearCd('attack');
+  setNextAct(p, 'attack');
+  check('attack is the default act', nextAct(p) === 'attack');
+  clearNextAct(p);
+  check('a cleared slot reads attack', nextAct(p) === 'attack');
 
   p._powQueued = false;
   p.combatTargetId = null;
@@ -89,19 +126,192 @@ export default async function regress({ run, check, getPlayer }) {
 
   const powNoTarget = await run('pow');
   check('pow with no target is refused', powNoTarget?.type === 'error' && /Power attack what/.test(powNoTarget.message || ''), powNoTarget?.message);
+  check('...and chooses nothing', nextAct(p) === 'attack', nextAct(p));
 
-  // The shared 10s window: dodge burns it, so pow can't follow.
+  // dodge off the beat (no swing running, out of a fight): your beat is now
   clearCd('combat_move'); clearCd('attack');
   const dodged = await run('dodge');
-  check('dodge arms the window', dodged?.type === 'combat' && isDodging(p), `${dodged?.type} dodging=${isDodging(p)}`);
-  check('dodge locks attacking', isOnCooldown(p.id, 'attack'), 'attack cooldown not set');
-  const powAfterDodge = await run('pow');
-  check('pow shares the dodge cooldown', powAfterDodge?.type === 'error' && /not set for it yet/i.test(powAfterDodge.message || ''), powAfterDodge?.message);
+  check('dodge off the beat opens the window at once', dodged?.type === 'combat' && dodged.act === 'dodge' && isDodging(p), `${dodged?.type} dodging=${isDodging(p)}`);
+  check('...the beat went on it (a cycle with no swing)', isOnCooldown(p.id, 'attack'), 'attack cooldown not set');
+  check('...and the slot is back on attack', nextAct(p) === 'attack', nextAct(p));
+  const powAfterDodge = await run('brace');
+  check('brace shares the dodge window', powAfterDodge?.type === 'error' && /not set for it yet/i.test(powAfterDodge.message || ''), powAfterDodge?.message);
   const dodgeAgain = await run('dodge');
   check("dodge can't be re-armed inside the window", dodgeAgain?.type === 'error', dodgeAgain?.message);
 
+  // dodge chosen mid-fight: it waits for the beat, takes it, and falls back to attack
   p._dodgeUntil = 0;
+  p.combatTargetId = 'regress_fake_target';
+  clearCd('combat_move');
+  setCooldown(p.id, 'attack', 3000);
+  const braceMid = await run('brace');
+  check('brace mid-cycle is a choice', braceMid?.type === 'fight_beat' && braceMid.chose === 'brace' && !isBracing(p), `${braceMid?.type} bracing=${isBracing(p)}`);
+  clearCd('attack');
+  beat = takeBeatAct(p);
+  check('the beat with brace chosen does not swing', beat.swing === false && beat.reply?.act === 'brace', JSON.stringify(beat));
+  check('...the brace is up', isBracing(p) && !isDodging(p), `bracing=${isBracing(p)}`);
+  check('...and it falls back to attack', nextAct(p) === 'attack', nextAct(p));
+  // a dodge chosen but not set by its beat swings plainly instead, and falls back
+  p._braceUntil = 0;
+  setNextAct(p, 'dodge');
+  clearCd('attack');                             // combat_move still running from the brace
+  beat = takeBeatAct(p);
+  check('a guard not set by its beat: a plain swing', beat.swing === true && !isDodging(p), JSON.stringify(beat));
+  check('...and back to attack', nextAct(p) === 'attack', nextAct(p));
+
+  p._dodgeUntil = 0; p._braceUntil = 0;
+  p.combatTargetId = null;
+  clearNextAct(p);
   clearCd('combat_move'); clearCd('attack');
+
+  // ── The order of blows (combat.js enemyBlowWait) ───────────────────────────
+  // Your cycle sets the order: the one on you acts at its midpoint, never on its own clock; one slot a cycle, to the
+  // most overdue; nothing lands inside the gap after a blow on you.
+  {
+    const ids = [`regress_beat_a_${process.pid}`, `regress_beat_b_${process.pid}`];
+    const zone = world.zones.get(p.current_zone);
+    try {
+      const now = Date.now();
+      for (const [i, id] of ids.entries()) {
+        world.enemies.set(id, { instanceId: id, templateId: 'regress_beat_mob', name: `beat dummy ${i}`, zoneId: p.current_zone,
+          hp: 10, hp_max: 10, hit: 1, dodge: 1, targetId: p.id, lastAttack: now - 6000 - i * 2000, behavior: 'passive' });
+        zone?.enemies.add(id);
+      }
+      const [a, b] = ids.map((id) => world.enemies.get(id));
+      p._beatSlot = null; p._lastBlowOnAt = 0;
+      setCooldown(p.id, 'attack', 5000);         // your beat just now: a 5 s cycle
+      const slotAt = foeSlotAt(Date.now(), 5000);
+      check('far from the slot, nobody swings', enemyBlowWait(a, p) === null && enemyBlowWait(b, p) === null);
+      // a tick inside the slot's window decides it
+      const t = slotAt - 500;
+      const wa = enemyBlowWait(a, p, t), wb = enemyBlowWait(b, p, t);
+      check('one slot a cycle: exactly one takes it', (wa ? 1 : 0) + (wb ? 1 : 0) === 1, `${JSON.stringify(wa)} ${JSON.stringify(wb)}`);
+      check('...the most overdue', !!wb && !wa, `a=${JSON.stringify(wa)} b=${JSON.stringify(wb)}`);
+      check('...landing on the midpoint, timed to the ms', wb && Math.abs(wb.wait - 500) <= 1, JSON.stringify(wb));
+      const tape = beatTape(p, t);
+      check('the tape names the one swinging next', tape.foes[0]?.id === b.instanceId && tape.foes[0].intent === 'swing' && tape.foes[0].at === wb?.slot?.at, JSON.stringify(tape.foes));
+      check('...and the other waits', tape.foes.find((f) => f.id === a.instanceId)?.intent === 'wait', JSON.stringify(tape.foes));
+      // a blow on you holds your own beat for the gap
+      p._lastBlowOnAt = Date.now();
+      clearCooldown(p.id, 'attack');
+      check('your beat waits out the gap after a blow on you', beatHeldMs(p) > BEAT_GAP_MS - 100, String(beatHeldMs(p)));
+      // off the beat (no cycle): its own clock, clear of the last blow on you
+      p._lastBlowOnAt = 0;
+      check('off the beat, a ready enemy swings now', enemyBlowWait(a, p)?.wait === 0, JSON.stringify(enemyBlowWait(a, p)));
+      p._lastBlowOnAt = Date.now();
+      check('...but never inside the gap after a blow on you', enemyBlowWait(a, p) === null);
+    } finally {
+      for (const id of ids) removeEnemyInstance(id);
+      p._beatSlot = null; p._lastBlowOnAt = 0;
+      clearCooldown(p.id, 'attack');
+    }
+  }
+
+  // ── Heavy blows, and what Dodge and Brace are for (stance.js heavyNext) ──────
+  // Every third blow a foe takes is heavy, on the tape a turn ahead; a brace staggers it (it loses its next turn), and
+  // a blow a dodge makes miss leaves a counter. Driven off the beat, through enemyAttackPlayer itself.
+  {
+    const id = `regress_heavy_${process.pid}`;
+    const zone = world.zones.get(p.current_zone);
+    try {
+      const fresh = { instanceId: id, flags: {} };
+      const seen = [];
+      for (let i = 0; i < 6; i++) seen.push(countBlow(fresh));
+      check('every third blow is heavy, never the first', !seen[0] && seen.filter(Boolean).length === 2 && seen.indexOf(true) <= 2, JSON.stringify(seen));
+      check('flags.heavy_every 0: never heavy', !heavyNext({ instanceId: id, flags: { heavy_every: 0 }, _blowN: 2 }));
+      world.enemies.set(id, { instanceId: id, templateId: 'regress_heavy_mob', name: 'heavy dummy', zoneId: p.current_zone,
+        hp: 10, hp_max: 10, hit: 60, dodge: 1, targetId: p.id, lastAttack: Date.now() - 20000, behavior: 'passive', flags: { heavy_every: 2 }, _blowN: 1 });
+      zone?.enemies.add(id);
+      const e = world.enemies.get(id);
+      p._beatSlot = null; p._lastBlowOnAt = 0; clearCooldown(p.id, 'attack');
+      check('the tape shows its next blow as heavy', beatTape(p).foes.find((f) => f.id === id)?.intent === 'heavy', JSON.stringify(beatTape(p).foes));
+      armBrace(p);
+      const r = await enemyAttackPlayer(e, p);
+      check('a heavy blow on a brace lands heavy and staggers it', r?.hit === true && r.heavy === true && r.staggered === true, JSON.stringify(r && { hit: r.hit, heavy: r.heavy, staggered: r.staggered }));
+      check('...it loses its next turn', (e._dazedUntil || 0) > Date.now() + swingInterval(p) && beatTape(p).foes.find((f) => f.id === id)?.intent === 'dazed', String((e._dazedUntil || 0) - Date.now()));
+      check('...and its count moved on: the next is plain', !heavyNext(e));
+      // a dodge that makes it miss: the opening, and the counter it leaves
+      e._dazedUntil = 0; e.hit = -60; e._blowN = 1; e.lastAttack = Date.now() - 20000;
+      p._lastBlowOnAt = 0; p._opening = null;
+      armDodge(p);
+      const m = await enemyAttackPlayer(e, p);
+      check('a blow a dodge makes miss leaves an opening', m?.hit === false && m.opening === true && m.heavy === true, JSON.stringify(m && { hit: m.hit, opening: m.opening, heavy: m.heavy }));
+      const o = takeOpening(p);
+      check('...a heavy one\'s counter is the bigger one, spent once', o?.heavy === true && o.k > 1.5 && takeOpening(p) === null, JSON.stringify(o));
+    } finally {
+      removeEnemyInstance(id);
+      p._beatSlot = null; p._lastBlowOnAt = 0; p._opening = null; p._dodgeUntil = 0; p._braceUntil = 0;
+      clearCooldown(p.id, 'attack');
+    }
+  }
+
+  // ── An NPC fighting you takes the same slot (combat.js foesOn) ───────────────
+  {
+    const eid = `regress_beat_e_${process.pid}`, nid = `regress_beat_npc_${process.pid}`;
+    const zone = world.zones.get(p.current_zone);
+    try {
+      const now = Date.now();
+      world.enemies.set(eid, { instanceId: eid, templateId: 'regress_beat_mob', name: 'beat dummy', zoneId: p.current_zone,
+        hp: 10, hp_max: 10, hit: 1, dodge: 1, targetId: p.id, lastAttack: now - 6000, behavior: 'passive' });
+      zone?.enemies.add(eid);
+      world.npcs.set(nid, { id: nid, name: 'Regress Brawler', zone_id: p.current_zone, flags: {}, hp: 12, hp_max: 20,
+        _combatTargetId: p.id, _lastAttack: now - 9000 });
+      zone?.npcs.add(nid);
+      p._beatSlot = null; p._lastBlowOnAt = 0;
+      setCooldown(p.id, 'attack', 5000);
+      const t = foeSlotAt(Date.now(), 5000) - 500;
+      const e = world.enemies.get(eid), n = world.npcs.get(nid);
+      const we = enemyBlowWait(e, p, t), wn = enemyBlowWait(n, p, t);
+      check('an NPC on you shares the one slot with an enemy', (we ? 1 : 0) + (wn ? 1 : 0) === 1, `${JSON.stringify(we)} ${JSON.stringify(wn)}`);
+      check('...the more overdue NPC takes it', !!wn && !we, `e=${JSON.stringify(we)} n=${JSON.stringify(wn)}`);
+      const r = beatTape(p, t).foes.find((f) => f.id === nid);
+      check('the tape carries the NPC, marked a person, with its health', r?.np === 1 && r.intent === 'swing' && r.hp === 12 && r.hm === 20, JSON.stringify(r));
+      check('...and the enemy waits', beatTape(p, t).foes.find((f) => f.id === eid)?.intent === 'wait');
+    } finally {
+      removeEnemyInstance(eid);
+      world.npcs.delete(nid); zone?.npcs.delete(nid);
+      p._beatSlot = null; p._lastBlowOnAt = 0;
+      clearCooldown(p.id, 'attack');
+    }
+  }
+
+  // ── PvP on the beat (combat.js pvpHeldMs) ───────────────────────────────────
+  // The first to swing leads; the other's blows land at the midpoint of the leader's cycle, one a cycle; the tape
+  // shows each the other's next act as a plain swing, heavy or guard.
+  {
+    const q = { id: `regress_pvp_${process.pid}`, handle: 'Regress Rival', current_zone: p.current_zone, hp: 30, hp_max: 40 };
+    const was = p.pvpTargetId;
+    try {
+      setLivePlayer(q.id, q);
+      p.pvpTargetId = q.id; q.pvpTargetId = p.id;
+      p._lastBlowOnAt = 0; q._lastBlowOnAt = 0;
+      check('no order before the first blow', pvpPhase(p, q) === null);
+      pvpLead(p, q);
+      setCooldown(p.id, 'attack', 5000);        // p swung just now: p leads
+      check('the first to swing leads, for both', pvpPhase(p, q)?.lead === p.id && pvpPhase(q, p)?.lead === p.id);
+      check('the leader is held only by their own beat', Math.abs(pvpHeldMs(p, q) - beatHeldMs(p)) <= 1, `${pvpHeldMs(p, q)} ${beatHeldMs(p)}`);
+      const mid = foeSlotAt(Date.now(), 5000) - Date.now();
+      check('the follower lands at the midpoint of the leader cycle', Math.abs(pvpHeldMs(q, p) - mid) <= 20, `${pvpHeldMs(q, p)} vs ${mid}`);
+      // the follower already swung on this midpoint: the next is a cycle on
+      const t0 = Date.now(), atMid = t0 + mid;
+      check('...and one blow a cycle: having taken this midpoint, the follower waits for the next', pvpHeldMs(q, p, t0, atMid) >= mid + 5000 - 20, String(pvpHeldMs(q, p, t0, atMid)));
+      setNextAct(q, 'pow');
+      const tape = beatTape(p);
+      const r = tape.foes.find((f) => f.pc);
+      check('the tape has the other player on it', r?.name === 'Regress Rival' && r.on === 1 && r.hp === 30 && r.hm === 40, JSON.stringify(r));
+      check('...their heavy swing shown as heavy, no part', r?.intent === 'heavy' && !('part' in r), JSON.stringify(r));
+      setNextAct(q, 'brace');
+      check('...a guard as guard', beatTape(p).foes.find((f) => f.pc)?.intent === 'guard');
+      check('...and your own blow timed as the leader', Math.abs(tape.you.at - Date.now() - beatHeldMs(p)) <= 30, `${tape.you.at - Date.now()} ${beatHeldMs(p)}`);
+      q.pvpTargetId = null;
+      check('the order ends when either stops', pvpPhase(p, q) === null);
+    } finally {
+      removeLivePlayer(q.id);
+      p.pvpTargetId = was ?? null; p._pvpPhase = null; p._lastBlowOnAt = 0;
+      clearNextAct(q);
+      clearCooldown(p.id, 'attack'); clearCooldown(q.id, 'attack');
+    }
+  }
 
   // ── Contested flee ─────────────────────────────────────────────────────────
   check('flee move gate registered', getRegisteredMoveGates().includes('weapon:flee'), getRegisteredMoveGates().join(','));

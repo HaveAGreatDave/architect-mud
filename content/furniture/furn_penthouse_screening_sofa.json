@@ -1,0 +1,30 @@
+{
+  "description": "A black leather chesterfield facing the screen. The middle has gone soft. Both ends are still like new.",
+  "flags": {
+    "aliases": [
+      "sofa",
+      "couch"
+    ],
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "sofa",
+      "fabric": "#2a1c16",
+      "form": "chesterfield"
+    },
+    "spot": {
+      "at": [
+        2.1,
+        3
+      ],
+      "turn": 90
+    }
+  },
+  "id": "furn_penthouse_screening_sofa",
+  "name": "chesterfield",
+  "object_type": "furniture",
+  "price": 2800,
+  "zone_id": "zone_solenne_penthouse_3"
+}

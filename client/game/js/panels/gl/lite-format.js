@@ -13,7 +13,8 @@
 //     own font metrics.
 //
 // Layout: 'GLT1', the header's byte length (u32), the header as JSON, padding to 4 bytes, then the
-// faces (FACE_BYTES each) and the vertices (VERT_BYTES each). Positions are int16 against a scale per
+// faces (FACE_BYTES each), the vertices (VERT_BYTES each), and three bytes of normal for every corner
+// of a face that carries its own (`vn`, a statue's), in the faces' order. Positions are int16 against a scale per
 // tile, so a building a tile wide is held to about 3e-5 of a tile.
 //
 // Pure: no DOM, no WebGL, so the bake and the gate run it in Node.
@@ -66,6 +67,7 @@ export function encodeChunk({ cx, cy, tiles, arts }) {
   }
   const faceBuf = new DataView(new ArrayBuffer(nf * FACE_BYTES)), vertBuf = new DataView(new ArrayBuffer(nv * VERT_BYTES));
   let fo = 0, vo = 0, fi = 0, vi = 0;
+  const normals = [];
   const head = [];
   for (const t of tiles) {
     let m = 0;
@@ -84,7 +86,7 @@ export function encodeChunk({ cx, cy, tiles, arts }) {
       faceBuf.setUint8(fo + 3, f.mat | 0);
       faceBuf.setUint16(fo + 4, f.texKey ? ix(tex, texIx, f.texKey) : NO_TEX, true);
       faceBuf.setUint8(fo + 6, f.p.length);
-      faceBuf.setUint8(fo + 7, (rgbN ? 1 : 0) | (f.ao ? 2 : 0));
+      faceBuf.setUint8(fo + 7, (rgbN ? 1 : 0) | (f.ao ? 2 : 0) | (f.vn ? 4 : 0));
       faceBuf.setInt8(fo + 8, q8(n[0])); faceBuf.setInt8(fo + 9, q8(n[1])); faceBuf.setInt8(fo + 10, q8(n[2]));
       faceBuf.setUint8(fo + 12, u8(rgb[0])); faceBuf.setUint8(fo + 13, u8(rgb[1])); faceBuf.setUint8(fo + 14, u8(rgb[2]));
       if (rgbN) { faceBuf.setUint8(fo + 15, u8(rgbN[0])); faceBuf.setUint8(fo + 16, u8(rgbN[1])); faceBuf.setUint8(fo + 17, u8(rgbN[2])); }
@@ -92,18 +94,20 @@ export function encodeChunk({ cx, cy, tiles, arts }) {
       f.p.forEach((p, k) => {
         vertBuf.setInt16(vo, Math.round(p[0] / s), true); vertBuf.setInt16(vo + 2, Math.round(p[1] / s), true); vertBuf.setInt16(vo + 4, Math.round(p[2] / s), true);
         vertBuf.setUint8(vo + 6, f.ao ? u8((f.ao[k] == null ? 1 : f.ao[k]) * 255) : 255);
+        if (f.vn) normals.push(q8(f.vn[k][0]), q8(f.vn[k][1]), q8(f.vn[k][2]));
         vo += VERT_BYTES; vi++;
       });
     }
   }
   const json = new TextEncoder().encode(JSON.stringify({ v: 1, cx, cy, n: LITE_CHUNK, tex, kinds, arts, tiles: head, nf, nv }));
   const pad = (4 - ((8 + json.length) % 4)) % 4;
-  const out = new Uint8Array(8 + json.length + pad + faceBuf.byteLength + vertBuf.byteLength);
+  const out = new Uint8Array(8 + json.length + pad + faceBuf.byteLength + vertBuf.byteLength + normals.length);
   const dv = new DataView(out.buffer);
   dv.setUint32(0, MAGIC, true); dv.setUint32(4, json.length, true);
   out.set(json, 8);
   out.set(new Uint8Array(faceBuf.buffer), 8 + json.length + pad);
   out.set(new Uint8Array(vertBuf.buffer), 8 + json.length + pad + faceBuf.byteLength);
+  out.set(Int8Array.from(normals), 8 + json.length + pad + faceBuf.byteLength + vertBuf.byteLength);
   return out;
 }
 
@@ -124,6 +128,7 @@ export function decodeChunk(buf, finish = null) {
   const head = chunkHeader(u);
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   const F = head.bodyAt, V = F + head.nf * FACE_BYTES;
+  let no = V + head.nv * VERT_BYTES;   // the sculpted faces' normals, read in order
   const tiles = head.tiles.map((t) => {
     const faces = [];
     let vo = V + t.v0 * VERT_BYTES;
@@ -147,6 +152,7 @@ export function decodeChunk(buf, finish = null) {
       if (flatB !== 255) f.flat = flatB === 2 ? 2 : !!flatB;
       if (alphaB !== 255) f.alpha = alphaB / 254;
       if (ao) f.ao = ao;
+      if (flags & 4) f.vn = p.map(() => { no += 3; return [dv.getInt8(no - 3) / 127, dv.getInt8(no - 2) / 127, dv.getInt8(no - 1) / 127]; });
       faces.push(f);
     }
     if (finish) finish(faces);

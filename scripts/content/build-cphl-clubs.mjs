@@ -1526,6 +1526,19 @@ export const CLUBS = {
   },
 };
 
+// ── the painted crests ──────────────────────────────────────────────────────────
+// Each club also has painted pictures of its logo under client/game/assets/crests/cphl/,
+// named from the club: <slug>-full.png, <slug>-emblem.png. club-crest.js
+// draws the picture where it has one and the vector layers above until it has loaded, or if it
+// never does. Square, transparent, the logo centred.
+for (const [name, c] of Object.entries(CLUBS)) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const at = (k) => `/assets/crests/cphl/${slug}-${k}.png`;
+  const img = { full: at('full'), small: at('emblem') };
+  
+  if (fs.existsSync(path.join(ROOT, 'client/game', img.full))) c.crest.img = img;
+}
+
 // ── the copy GLASS draws ────────────────────────────────────────────────────────
 // Golden Goose Gardens carries a shield for every club on its east stand
 // (client/game/js/panels/glass/models/ashway.js). The renderer runs with no server and never sees
@@ -1539,6 +1552,7 @@ function crestsModule(teams) {
     const c = CLUBS[name], small = Array.isArray(c.crest.small) && c.crest.small.length ? c.crest.small : c.crest.layers;
     const row = { name, colours: c.colours, crest: { box: c.crest.box || 100, layers: small } };
     if (c.sett) { row.sett = c.sett; if (c.crest.settUnit) row.crest.settUnit = c.crest.settUnit; }
+    if (c.crest.img) row.crest.img = { small: c.crest.img.small };
     return `  ${JSON.stringify(row)},`;
   });
   return [

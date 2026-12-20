@@ -14,7 +14,14 @@
       "arche": "seat",
       "form": "chair"
     },
-    "seat_idx": 1
+    "seat_idx": 1,
+    "spot": {
+      "at": [
+        -2.68,
+        1.5
+      ],
+      "turn": -90
+    }
   },
   "hp": null,
   "hp_max": null,

@@ -7,12 +7,13 @@
     ],
     "look": {
       "arche": "seat",
+      "fabric": "#8a4a22",
       "form": "armchair"
     },
     "spot": {
       "at": [
-        5.15,
-        2.95
+        5.95,
+        5
       ],
       "turn": -90
     }

@@ -8,11 +8,19 @@
     "look": {
       "arche": "sofa",
       "dims": [
-        3,
+        2.1,
         0.95,
         0.72
       ],
+      "fabric": "#6c6a66",
       "form": "sofa"
+    },
+    "spot": {
+      "at": [
+        1.95,
+        4.25
+      ],
+      "turn": 90
     }
   },
   "hp": null,

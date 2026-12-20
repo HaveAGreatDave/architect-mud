@@ -135,7 +135,24 @@ export function sceneFrame(now, L, aspect = 1.6) {
     if (who.you) you = { id: who.id, ...patch };
     else bodies.set(who.id, patch);
   }
-  return { cam, bodies, you, beat: it.beat, t: S.t };
+  return { cam, bodies, you, beat: it.beat, t: S.t, focus: sceneFocus(it, poses, cam) };
+}
+
+// Where the lens holds this frame, [u, y, v] in the room's frame at the subject's eyes: whoever's speaking, else who
+// the shot is on, else the one of the cast nearest the middle of the picture. The autofocus reads the middle, which
+// in a two-shot is the wall between them, so the people went soft.
+function sceneFocus(it, poses, cam) {
+  const eyeOf = (p) => p && [p.at[0], p.pose === 'sit' ? SIT_EYE_M : EYE_M, p.at[1]];
+  if (it.text && poses[it.role]) return eyeOf(poses[it.role]);
+  for (const r of [].concat(it.beat.shot?.on || [])) if (poses[r]) return eyeOf(poses[r]);
+  const f = [cam.look[0] - cam.eye[0], cam.look[1] - cam.eye[1], cam.look[2] - cam.eye[2]], fl = Math.hypot(...f) || 1;
+  let best = null, bk = 0.5;
+  for (const p of Object.values(poses)) {
+    const e = eyeOf(p), d = [e[0] - cam.eye[0], e[1] - cam.eye[1], e[2] - cam.eye[2]], dl = Math.hypot(...d) || 1;
+    const k = (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / (dl * fl);
+    if (k > bk) { bk = k; best = e; }
+  }
+  return best;
 }
 
 // A role's pose as a body's fields: where they stand, the way they face (the world's yaw, as the figure takes it), the

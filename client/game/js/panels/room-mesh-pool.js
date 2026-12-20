@@ -12,7 +12,12 @@ const POOL = (() => {
   const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   return phone ? 1 : Math.max(1, Math.min(3, cores - 3));
 })();
-let worker = null, asked = 0;   // null: not made yet; false: off; else an array of { w, n }
+// ⚠ AND LET GO WHEN THERE'S NOTHING TO BUILD. Each is a thread with the whole mesher compiled into it, 20 MB or so with
+// nothing in hand, on the page and again in the street's worker. They're made as jobs need them, one that's had no job
+// for IDLE_MS is ended, and one stays so the next door doesn't wait on a worker starting.
+const IDLE_MS = 20000, IDLE_KEEP = 1;
+let sweep = 0;
+let worker = null, asked = 0;   // null: not made yet; false: off; else an array of { w, n, at }
 const waits = new Map();
 function off(e) {
   console.warn('[room] mesh worker off, building on the page:', e?.message || e);
@@ -22,19 +27,30 @@ function off(e) {
   for (const w of waits.values()) w.done({ error: 'worker' });
   waits.clear();
 }
+function add() {
+  const x = { w: new Worker(new URL('./room-mesh-worker.js', import.meta.url), { type: 'module' }), n: 0, at: performance.now() };
+  x.w.onmessage = ({ data }) => { const w = waits.get(data.id); if (w) { waits.delete(data.id); w.x.n--; w.x.at = performance.now(); w.done(data); idle(); } };
+  x.w.onerror = off;
+  worker.push(x);
+  return x;
+}
+function idle() {
+  if (sweep || !Array.isArray(worker) || worker.length <= IDLE_KEEP) return;
+  sweep = setTimeout(() => {
+    sweep = 0;
+    if (!Array.isArray(worker)) return;
+    const t = performance.now() - IDLE_MS;
+    for (let i = worker.length - 1; i >= 0 && worker.length > IDLE_KEEP; i--) if (!worker[i].n && worker[i].at <= t) worker.splice(i, 1)[0].w.terminate();
+    idle();
+  }, IDLE_MS);
+}
 export function meshWorkerUp() {
   if (worker === false) return false;
   if (worker) return true;
   try {
     if (typeof Worker !== 'function' || typeof document === 'undefined') { worker = false; return false; }
-    const pool = [];
-    for (let i = 0; i < POOL; i++) {
-      const x = { w: new Worker(new URL('./room-mesh-worker.js', import.meta.url), { type: 'module' }), n: 0 };
-      x.w.onmessage = ({ data }) => { const w = waits.get(data.id); if (w) { waits.delete(data.id); w.x.n--; w.done(data); } };
-      x.w.onerror = off;
-      pool.push(x);
-    }
-    worker = pool;
+    worker = [];
+    add();
     return true;
   } catch { worker = false; return false; }
 }
@@ -45,6 +61,8 @@ export function askMeshWorker(msg) {
     if (!Array.isArray(worker)) { done({ error: 'worker' }); return; }
     let x = worker[0];
     for (const y of worker) if (y.n < x.n) x = y;
+    // everybody's busy: another, while the pool has room
+    if (x.n && worker.length < POOL) { try { x = add(); } catch { /* the ones there are take it */ } }
     const id = ++asked;
     x.n++;
     waits.set(id, { done, x });

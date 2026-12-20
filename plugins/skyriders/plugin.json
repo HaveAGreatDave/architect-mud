@@ -1,0 +1,9 @@
+{
+  "name": "skyriders",
+  "version": "1.0.0",
+  "description": "An NPC who rides their own bike on a sky lane (content/sky_lanes/, a lane with `rider`). While the bike is parked on its pad they stand by it in their home zone; from lift-off until it's back down they're on it, taken out of the world as a charter pilot is (`_aboard`), and the room hears them go and come back. When is sky-traffic.js skyRiderOut, the same clock GLASS draws the bike from.",
+  "commands": [],
+  "hooks": [],
+  "ticks": ["5s"],
+  "extensionPoints": ["npcs.flags.sky_rider"]
+}

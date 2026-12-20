@@ -95,6 +95,7 @@
   "dodge": 1,
   "faction": "ideology_ascendants",
   "flags": {
+    "voice": "person",
     "attacks_npcs": false,
     "battle_cries": [
       "\"That’s a formal warning.\"",
@@ -104,7 +105,13 @@
       "\"I am escalating this to Retention.\"",
       "\"Immediate compliance is expected.\""
     ],
-    "first_strike_delay_ms": 1000
+    "first_strike_delay_ms": 1000,
+    "hurt_cries": [
+      "That is a second warning.",
+      "You hit a supervisor. You hit a supervisor!",
+      "I will need your full name for this.",
+      "Ah! My hand!"
+    ]
   },
   "hit": 1,
   "hp_max": 55,

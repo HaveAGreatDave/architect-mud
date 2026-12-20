@@ -96,6 +96,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "beast",
     "battle_cries": [
       "$enemy coils, ready to spring at $player.",
       "$enemy circles, silently eyeing up $player.",

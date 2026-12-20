@@ -32,6 +32,13 @@ function turned(c, x, z, ax, az) {
   return c.K.frame(o[0], o[1], du / l, dv / l);
 }
 
+// Where a pcdesk's screen is, in its piece's frame (x across, z out of the front, y up): its middle and the way it
+// faces. The city net's chair camera (freelook-view.js owTermCam) frames it from here.
+export function pcdeskScreen(p) {
+  const hw = p.w / 2, hd = p.d / 2, y0 = p.h + 0.13;
+  return { x: hw - 0.4, z: -hd + 0.4, y: y0 + 0.195, face: [-Math.SQRT1_2, Math.SQRT1_2], w: 0.9 };
+}
+
 function pcdesk(c) {
   const { F, p, K } = c, { pbox } = F, hw = p.w / 2, hd = p.d / 2, h = p.h, D = PCDESK_RUN, t = 0.035;
   const top = '#141518';
@@ -54,21 +61,37 @@ function pcdesk(c) {
 
   // the monitor, on the corner's diagonal, looking at the square the L holds
   const mx = hw - 0.4, mz = -hd + 0.4, M = turned(c, mx, mz, -1, 1);
-  const W = 0.9, y0 = h + 0.13, y1 = y0 + 0.39;
-  // the stand: a flat foot, a post, the panel's back
-  M.pbox(-0.16, 0.16, h, h + 0.012, -0.16, 0.04, '#222327', 1, null, METAL);
-  M.pbox(-0.03, 0.03, h + 0.012, y0 + 0.16, -0.12, -0.08, '#2a2b30', 1, null, METAL);
-  M.pbox(-W / 2, W / 2, y0 - 0.012, y1 + 0.012, -0.045, -0.012, '#0e0f12', 1, null, SATIN);
-  M.pbox(-0.12, 0.12, y0 + 0.08, y1 - 0.08, -0.08, -0.045, '#141518', 1, null, SATIN);
-  // the bezel round the glass, a thin chin, and a lit dot on it
-  M.pbox(-W / 2, W / 2, y0 - 0.012, y1 + 0.012, -0.012, 0, '#09090b', 1, null, GLOSS);
-  M.pbox(-W / 2 + 0.045, -W / 2 + 0.05, y0 - 0.008, y0 - 0.004, 0, 0.002, '#ffffff', LIT);
+  // a widescreen CRT in black: a deep glossy shell that tapers to the neck at the back, a swivel foot, a recessed
+  // tube behind a thick bezel, a satin chin with a lit line and a red power light. The glass sits in the bezel's
+  // well, so the picture reads as a tube, not a panel. (Its middle is where the city net's chair camera aims:
+  // pcdeskScreen below.)
+  const W = 0.9, y0 = h + 0.13, y1 = y0 + 0.39, BZ = 0.05, INK = '#0a0a0c', SHELL = '#121216';
+  // the swivel: a low round foot and a short neck under the shell
+  M.pbox(-0.22, 0.22, h, h + 0.018, -0.34, -0.02, '#18181c', 1, null, SATIN);
+  M.pbox(-0.14, 0.14, h + 0.018, y0 - BZ - 0.03, -0.28, -0.08, '#1d1d22', 1, null, METAL);
+  // the shell: the front frame round the tube, then three steps back to the neck, each smaller
+  M.pbox(-W / 2 - BZ, W / 2 + BZ, y0 - BZ - 0.03, y1 + BZ, -0.1, -0.012, SHELL, 1, null, GLOSS);
+  M.pbox(-W / 2 + 0.02, W / 2 - 0.02, y0 - 0.02, y1 + 0.02, -0.24, -0.1, SHELL, 1, null, GLOSS);
+  M.pbox(-W / 2 + 0.12, W / 2 - 0.12, y0 + 0.04, y1 - 0.03, -0.36, -0.24, SHELL, 1, null, SATIN);
+  M.pbox(-0.16, 0.16, y0 + 0.1, y1 - 0.1, -0.44, -0.36, '#0e0e11', 1, null, SATIN);
+  // vents along the top of the back, a faint warm glow through them
+  for (let i = 0; i < 7; i++) M.pbox(-W / 2 + 0.16 + i * 0.1, -W / 2 + 0.2 + i * 0.1, y1 + 0.02, y1 + 0.022, -0.22, -0.12, '#3a1f14', LIT * 0.7);
+  // the bezel: four bars standing proud of the glass, gloss black, and a thin chrome line just inside them
+  M.pbox(-W / 2 - BZ, W / 2 + BZ, y1, y1 + BZ, -0.012, 0.03, INK, 1, null, GLOSS);
+  M.pbox(-W / 2 - BZ, W / 2 + BZ, y0 - BZ - 0.03, y0, -0.012, 0.03, INK, 1, null, SATIN);
+  M.pbox(-W / 2 - BZ, -W / 2, y0, y1, -0.012, 0.03, INK, 1, null, GLOSS);
+  M.pbox(W / 2, W / 2 + BZ, y0, y1, -0.012, 0.03, INK, 1, null, GLOSS);
+  M.pbox(-W / 2 - 0.004, W / 2 + 0.004, y1, y1 + 0.004, 0.026, 0.032, '#9a9aa4', 1, null, METAL);
+  M.pbox(-W / 2 - 0.004, W / 2 + 0.004, y0 - 0.004, y0, 0.026, 0.032, '#9a9aa4', 1, null, METAL);
+  // the chin: a lit line across it and the power light at the right
+  M.pbox(-W / 2 + 0.1, W / 2 - 0.2, y0 - 0.05, y0 - 0.046, 0.03, 0.033, RGB[1], LIT);
+  M.pbox(-W / 2 + 0.03, -W / 2 + 0.045, y0 - 0.055, y0 - 0.04, 0.03, 0.034, '#ff2a1a', LIT);
   // the picture: the page the row names, lit, edge to edge inside the bezel
-  const sx = W / 2 - 0.008, s0 = y0 + 0.004, s1 = y1 - 0.004, z = 0.0015;
+  const sx = W / 2 - 0.008, s0 = y0 + 0.004, s1 = y1 - 0.004, z = 0.004;
   const key = 'roomScreen|' + (p.screen || 'desktop');
   K.quad(K.TB(key), [M.P(-sx, s0, z), M.P(sx, s0, z), M.P(sx, s1, z), M.P(-sx, s1, z)], M.N(0, 0, 1), K.C('#ffffff', 0.92), K.E, [[1, 1], [0, 1], [0, 0], [1, 0]], true);
   // a glow off the screen onto the glass under it
-  M.pbox(-sx * 0.9, sx * 0.9, h + 0.0005, h + 0.001, 0.02, 0.22, '#3a3240', 1, null, GLOSS);
+  M.pbox(-sx * 0.9, sx * 0.9, h + 0.0005, h + 0.001, 0.04, 0.24, '#3a3240', 1, null, GLOSS);
 
   // the mat, the keyboard on it with a lit line under it, the mouse beside it
   const kx = 0, kz = 0.34;

@@ -28,6 +28,7 @@ import { drawSaloonDecor, dressCardTable, saloonCtx } from './room-saloon.js';
 import { drawHotelDecor, drawHotelForm, twinSconce } from './room-hotel.js';
 import { drawSquatDecor } from './room-squat.js';
 import { drawFutureDecor } from './room-future.js';
+import { drawCasinoDecor } from './room-casino.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, MATTE, LEATHER } = MAT;
 // the codes gl/room-renderer.js reads for a light's own face, as room-mesh.js has them (GLOW, LAMP)
@@ -175,7 +176,8 @@ function brick(K, L, runs, c, { hex, top, H, accent, tex = 'roomBrick', surf = M
 function ceiling(K, L, c, { H, accent, lampOn }) {
   if (c.kind === 'barrel') return barrel(K, L, c, { H });
   const hu = L.w / 2, D = L.d, hex = hex6(c.hex, '#2a2522'), gold = hex6(c.trim, accent || GOLD), band = num(c.band, 0.55, 0.2, 1.5), drop = num(c.drop, 0.3, 0.1, 0.8);
-  const glow = lampOn ? '#ffe2b0' : '#8a7a60', gk = lampOn ? 1.7 : 0.9;
+  // `glow` tints the light in the cove (a gaming floor's is pink, after its sign)
+  const glow = lampOn ? hex6(c.glow, '#ffe2b0') : '#8a7a60', gk = lampOn ? 1.7 : 0.9;
   // the cove: a soffit round the edge, its inner lip gold, a warm light washing up out of the gap behind it
   const yS = H - drop;
   for (const [u0, u1, v0, v1] of [[-hu, hu, 0, band], [-hu, hu, D - band, D], [-hu, -hu + band, band, D - band], [hu - band, hu, band, D - band]]) {
@@ -846,6 +848,8 @@ export function drawDecor(K, L, ctx) {
   drawSquatDecor(K, L, dc, ctx);
   // a new-built room's: lines of light, holograms, lit floor panels, smoked panels, a reactor core (gl/room-future.js)
   drawFutureDecor(K, L, dc, ctx);
+  // a gaming floor's carpets (gl/room-casino.js)
+  drawCasinoDecor(K, L, dc);
 }
 
 // ── A working building's dressing (a clone facility, a plant room) ───────────────────────────────────

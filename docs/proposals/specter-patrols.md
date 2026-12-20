@@ -1,6 +1,6 @@
 # SPECTER-PD on patrol
 
-**Status:** phase 1 built: the beats, the units on the street (officers, troopers, K9s, scout drones), shakedowns, `assist` and `intervene`, the WARDEN poles in GLASS with their scan, tracking and alarm. The ambient-only units in GLASS and the Precinct feed board (phase 2) are design. What ships is [plugins/patrol/README.md](../../plugins/patrol/README.md).
+**Status:** phase 1 built: the beats, the units on the street (officers, troopers, K9s, scout drones), shakedowns, `assist` and `intervene`, the WARDEN poles in GLASS with their amber scan, tracking and red alarm, and a response to a crime that walks in, with Surrender, Engage or Flee when it reaches you. The ambient-only units in GLASS and the Precinct feed board (phase 2) are design. What ships is [plugins/patrol/README.md](../../plugins/patrol/README.md).
 
 SPECTER-PD units walk the streets at all hours, not only when somebody is wanted. Humanoid officers from Precinct 9 work Old Coldwater and the slums, searching and roughing up the locals. K9 robo-dogs and flying scout drones work the west half of Coldwater. WARDEN cameras stand on poles at the main-street junctions. A patrol ignores you unless you have stars; with stars it tries to arrest you, and you can submit, fight or run.
 
@@ -62,24 +62,30 @@ The camera head pans and tilts on the pole, and its lens telescopes in and out. 
 
 | State | What it does | Where it comes from |
 |---|---|---|
-| **Scan** | Sweeps the junction slowly from side to side, pausing at the ends; the lens racks in and out as it pauses; a small status light blinks green-white every couple of seconds | The clock and the device id, so every client sees the same sweep with no messages |
+| **Scan** | Sweeps the junction slowly from side to side, pausing at the ends; the lens racks in and out as it pauses; an amber scan lamp under the lens, dim, throws a patch of amber light on the pavement where it's looking, so the sweep reads from down the street | The clock and the device id, so every client sees the same sweep with no messages |
 | **Track** | Now and then it locks onto a player walking past: the head follows them, the lens zooms in, and the status light goes steady amber. It lets go after a few seconds or when they leave the tile | A client choice for a player with no stars, made from the device id, the player id and the clock so everyone sees the same camera follow the same person. It's look only, with no gameplay effect. A wanted player in view is always tracked |
-| **Alarm** | Red and blue strobes, a two-tone alarm from the pole, and the head stays locked on the suspect | The server, when this camera witnesses a crime or sees a wanted player. A beat names the device and the target, and the alarm stops after about 10 s or when the target is out of sight |
+| **Alarm** | The beacon on top flashes red (two quick flashes and a gap), the scan lamp turns red, a small rising whoop sounds from the pole every 0.9 s, and the head stays locked on the suspect | The server, when this camera witnesses a crime or sees a wanted player. A beat names the device and the target, and the alarm stops after about 10 s or when the target is out of sight |
 
-- In text: "The WARDEN on the corner swivels to follow you, its lens whirring out." when tracked, and "The WARDEN on the corner shrieks and strobes red and blue." on an alarm. Both are said only to players on the tile, and the tracking line at most once per visit.
-- The alarm sound is a SIREN cue played at the pole's position and falling off with distance, on the sfx bus.
+- In text: "The WARDEN on the corner swivels to follow you, its lens whirring out." when tracked, and "The WARDEN on the corner whoops and flashes red." on an alarm. Both are said only to players on the tile, and the tracking line at most once per visit.
+- The alarm sound is a SIREN cue played at the pole's position and falling off with distance, on the sfx bus. The page plays it (warden-view.js `hornLoop`), never the paint: on foot the street is painted in a worker with no audio, and the page passes each `warden_alarm` on to that worker and its build thread (foot-host.js `footWardenAlarm`), which pose the poles there.
 - The head and lens are separate pieces of the model, moved each frame (pan, tilt and lens length); only the pole and the box are static mesh.
+
+## The response (built 2026-12-18)
+
+What a camera or an officer sees becomes stars in plugins/surveillance, and the stars send units. They don't appear at the scene: a patrol unit nearby is pulled off its beat first, and the rest start six to eight streets out and run in, so a walker sees them come round the corner. Mostly officers; a K9 comes with them on a quarter of pursuits up to three stars, never alone. Near enough, an officer offers Surrender, Engage or Flee. The numbers and the rules are in [systems-surveillance.md](../systems-surveillance.md) ("The response walks in", "Apprehend").
+
+An officer sent on foot runs, at 4.5 m/s (`STREETFOE_TUNE.RESPOND_MS` in plugins/streetfoes), so the pursuit gives an officer a tile every 4 s whether the suspect's on foot or not (`ON_FOOT_CHASE_S`), and a K9 still covers two tiles to its one. The run is the `Chase` gait in [actor-gait.js](../../client/game/js/panels/actor-gait.js): a stride near three metres at about 195 steps a minute, both feet off the ground between steps, the hips riding level and low through each stance and lifting in the air. The crowd's body plays it baked as `run` (actor3d.js, stood on its own floor so it leaves the ground) and the close-up figure plays the gait itself, so the two take the same steps. [glass/street-gait.js](../../client/game/js/panels/glass/street-gait.js) moves the officer at the pace the server moves it, measured between its once-a-second steps, and switches to the run above 2.3 m/s and back to the walk under 1.8 m/s, so it sets off walking, breaks into a run and pulls up to a walk before it stops. Every change of clip is inertialized in the close-up figure and crossfaded in the crowd's, as any other. Gates: `gaits.mjs` (the planted foot), `actors.mjs` (the bake's run, its stride and its time in the air), `actor-blend.mjs` (into and out of the run) and `street-gait.mjs` (an even pace, one start, no flicker).
 
 ## In 3D
 
 | Unit | Model | Work |
 |---|---|---|
 | Patrol Officer, Trooper, Heavy, Arbiter | `bestiary.js` (built) | Draw them in the street layer as people, not foes, when they're on patrol; walk, idle, search and baton clips |
-| K9 | `enemy_wanted_patrol_drone` (built) | Gait on the beast-kit legs; sniff and point clips |
+| K9 | `enemy_wanted_patrol_drone` (built) | A big shepherd's size, rigid parts on 27 bones posed on the GPU (`gl/k9-rig.js`): idle scan and sniff, menace, a stalking walk, a gallop, the pounce and the collapse |
 | Scout drone | the Architect Scout Drone's hexagon (`enemy_architect_drone`, built) as a new `enemy_specter_scout` in the `police` family | Repaint in fleet white and gunmetal with a red and blue strobe and a searchlight cone; bob and bank; flies at rooftop height. The Architect's own black-and-gold drone stays its own and rare |
-| WARDEN pole | new street-furniture piece | Pole, black box and solar panel as static mesh; a pan-and-tilt head with a telescoping lens, a status light and a red and blue light bar that move each frame (see "How a WARDEN behaves"); LOD to a line far off |
+| WARDEN pole | new street-furniture piece | Pole, black box and solar panel as static mesh; a pan-and-tilt head with a telescoping lens, a status light, an amber scan lamp with its patch on the pavement, and a red beacon that move each frame (see "How a WARDEN behaves"); LOD to a line far off |
 
-Shakedown clips play on both figures: the officer's search or swing, the NPC's hands-up or fall. The phone keeps the ambient units out, as it does street life.
+Shakedown clips play on both figures (built). The NPC stands an arm's length off the officer, facing it: hands up for a search, cowering for a rough-up. A rough-up's blows (`ROUGH_BLOWS_S`) are the officer's baton and fists, solved onto the NPC by the same strike IK as a fight (fight-strike.js). Each lands on the NPC's figure as a hit with the part knocked along the blow, and the last puts them down on the pavement for `DOWN_S`. The server sends the officer's target as `sk` on its foe record and the NPC's state as a `shake` street pose; the contact time is worked out in the view. The phone keeps the ambient units out, as it does street life.
 
 ## Phase 2: the Precinct board
 

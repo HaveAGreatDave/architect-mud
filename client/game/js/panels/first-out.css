@@ -16,12 +16,14 @@
 .film-bars::before { top: 0; }
 .film-bars::after { bottom: 0; }
 
-/* the word: three copies stacked, red and cyan split wide and closing onto the white */
+/* the word: three copies stacked, red and cyan split wide and closing onto the white. Always one line: it never wraps
+   (the client's word-break is inherited) and its size leaves room for the widest it's spread, at --film-k 0 */
 .film-logo-word {
   position: relative; display: grid; font-family: 'Film Orbitron', 'Michroma', sans-serif; font-weight: 900;
-  font-size: clamp(48px, 11vw, 190px); line-height: 1;
-  letter-spacing: calc((1 - var(--film-k)) * 0.5em + 0.14em);
-  padding-left: calc((1 - var(--film-k)) * 0.5em + 0.14em);
+  font-size: min(7.6vw, 150px); line-height: 1;
+  white-space: nowrap; word-break: normal; overflow-wrap: normal;
+  letter-spacing: calc((1 - var(--film-k)) * 0.18em + 0.14em);
+  padding-left: calc((1 - var(--film-k)) * 0.18em + 0.14em);
   transform: scale(calc(1.12 - var(--film-k) * 0.12));
   filter: blur(calc((1 - var(--film-k)) * 6px));
 }

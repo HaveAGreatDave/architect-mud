@@ -1,8 +1,9 @@
 # Chess — as built
 
-**STATUS: BUILT.** Full legal chess on a two-seat table, a canvas-rendered 3D neon board in
-the area pane that you can orbit around, an ASCII board in the log, and an alpha-beta
-opponent. Lives in
+**STATUS: BUILT.** Full legal chess on a two-seat table. In a room walked in GLASS you play on the
+room's own board ([below](#playing-on-a-rooms-own-board-as-built)); elsewhere it's a canvas-rendered 3D neon
+board in the area pane, or an ASCII board in the log. The opponent is Stockfish where the NPC asks for it, or
+our own alpha-beta search. Lives in
 `plugins/gametable/` alongside poker, sharing one seat/persistence layer.
 
 You can sit down alone: `summon` calls a `flags.chess_player` NPC over to take the chair
@@ -405,6 +406,31 @@ Three rules shape it:
 Mate scores include the depth so mate-in-one beats mate-in-three; without that term the bot
 sees them as identical and can shuffle forever.
 
+### Stockfish (`stockfish.js`)
+
+An NPC whose `flags.chess_persona` says `engine: 'stockfish'` with an `elo` plays by Stockfish, and John Akerson
+does, at 1200. `chooseBotMove` asks it and falls back to the search above if it isn't installed, fails to start, takes
+too long or answers with something illegal, so a game never stalls. An answer that comes after the game has ended or
+moved on is dropped.
+
+- **It's a separate process.** One child is started at the first move asked for, searches one position at a time, and
+  stops after a few idle minutes. A search is limited by nodes as well as time. The event loop's p99 delay was the
+  same with it thinking as with nobody playing (19 ms and 21 ms, measured 2026-12-15).
+- **It's GPL-3.0, so it's never committed and never served.** `npm run chess:engine` (and `postinstall`) fetches it into
+  `vendor/stockfish/`, which git ignores. Don't import it, bundle it or send it to a browser.
+- **A solo game doesn't use it.** A regular playing themselves stays on our own search.
+- **Under 1320 it slips.** Stockfish's own Elo scale stops there, so a lower `elo` plays at 1320 and now and then makes
+  the move that looks best with no thought for the reply (`slipChance`). `slip` on the persona sets that rate by hand.
+- **Measure, don't guess.** `node scripts/chess/elo-match.mjs '<persona json>'` plays a persona against Stockfish at a
+  known Elo. Akerson came out at 1188 over 800 games (95%: 1162 to 1213, 2026-12-16). The number is on Stockfish's scale, not Chess.com's.
+
+**An opening book.** `chess_persona.book` names a file in `data/chess-books/`: positions a real player has met, and how
+often they chose each move there. It's played first, by those odds, until the game leaves it. Akerson's is built from the
+real John Akerson's public Chess.com games since January 2025, at his suggestion: the Vienna as White, the Caro-Kann and
+the Slav as Black. It holds positions and counts, no names. Refresh it with
+`node scripts/chess/build-book.mjs john_akerson john_akerson --since 2025-01`. A book changes a persona's strength (his is
+worth about 50 Elo, so his `slip` is 0.075 and not the 0.05 that 1200 gives), so measure again after.
+
 ### Getting it into a chair
 
 The search above was written long before anything could seat it. What seats it now is
@@ -471,8 +497,8 @@ position stays up for `rematchDelaySecs` before the board resets.
 | Lift button + both connection files | `zone_solenne_elevator.json`, `content/connections/conn_solenne_*_salon*.json` |
 | Table + two club chairs (`flags.game_table_id`, `flags.seat_idx`) | `content/furniture/furn_solenne_chess_*.json` |
 | Lamps + power | `furn_light_zone_solenne_salon.json`, `content/power_zones/zone_solenne_salon.json` |
-| Akerson's table + chairs in the penthouse | `content/furniture/furn_penthouse_chess_*.json`, row from `scripts/seed-akerson-chess.mjs` |
-| The `game_tables` row | `scripts/seed-solenne-chess.mjs` — **runtime-classed, so NOT carried by `content:import`** |
+| Akerson's table + chairs in the penthouse | `content/furniture/furn_penthouse_chess_*.json` |
+| A table's rules (stake, clock, regular) | `flags.game_config` on the table's furniture. A `game_tables` row, where there is one, wins key by key; the two seed scripts aren't needed any more |
 
 The room is a residents' games salon off the Solenne's elevator, panelled in walnut and lit
 like held whisky. Named in the same wry-financial register as the building's other
@@ -485,7 +511,7 @@ says nothing asks for. Set it to 0 for a free game.
 ### A table with a regular (`chess-practice.js`)
 
 A table's config can name a regular: `practice: { npc, chair, tier }`. John Akerson's board in
-the Solenne penthouse is the one that does (`scripts/seed-akerson-chess.mjs`, `minBet: 0`).
+the Solenne penthouse is the one to copy (`flags.game_config`, `minBet: 0`).
 
 - **Alone, they play themselves.** While nobody is seated and the regular is in the room, awake
   and off shift, they sit in `chair` (a furniture id) and play both sides, a move every 9 to 22
@@ -503,7 +529,8 @@ the Solenne penthouse is the one that does (`scripts/seed-akerson-chess.mjs`, `m
   client builds the room again with it. `gl/room-chess.js` lays the position out in Staunton
   pieces on the `games` form: turned profiles in a tournament set's proportions, the knight's
   head cut from a side profile. White sits at the table's front, a1 is dark, and the queen starts
-  on her own colour. The Room Lab draws the opening on any such table, or `?board=` (64
+  on her own colour. `turned` on the board puts White's end at the back instead: the regular's chair is the far one, so
+  the set is turned round whenever White sits there, settled once a game. The Room Lab draws the opening on any such table, or `?board=` (64
   characters, rank 8 first).
 
 Rebuilding the room on each move is the simple way and costs a frame; at one move every
@@ -541,6 +568,23 @@ In GLASS the press is taken in `freelook-view.js owChessPress` before the cat's,
 `room.chessExtra`, and `room_board` reaches the room through `freelookBoard`. On the Stage it was the pointer handlers
 in `room-stage.js` and the props layer.
 
+- **The men.** `boardOf` sends `legal`, every square each man may go to, so the one in your hand lights his squares and
+  a drop anywhere else puts him back without asking the server. A man's body counts as his square, since from a chair he
+  stands in front of the ones behind. Men taken stand beside the board at the taker's right hand, a king in check has a
+  red ring and a beaten one is laid down.
+- **The chair.** Sitting at a `games` table leans your eye over it and narrows the lens till the board fills the picture
+  (`owSit`). A chess table is 0.64 m high so every square shows.
+- **The table's cameras.** V, or View on the strip, goes round your seat, over the board, and from the side
+  (`CHESS_CAMS`). You can play from any of them.
+- **Turning the view** during a game takes a middle-button drag (`owChessLook`): from your chair it looks round, on a
+  table camera it goes round the board. Otherwise the mouse moves nothing but the cursor. A finger still drags the view.
+- **The strip** (`room-chess-hud.js`): whose move, your clock, check, the result, and View, Offer draw, Resign and Get
+  up. The last three are the typed verbs. F gets up too.
+- **On a phone or a narrow window** the camera's touch layer owns the glass, so `bindChessTouch` has to bind first.
+  `owProject` loads its own projection; when it borrowed the thermostat's, presses in a room without one did nothing.
+
+`scripts/shapes/room-chess-smoke.mjs` plays every kind of move through the hand.
+
 ## A table's regular as the only opponent
 
 A board with a `practice` regular (chess-practice.js) is theirs. `summon` there calls nobody else, and only while the
@@ -552,22 +596,27 @@ they're elsewhere at home, and says their answer. An asked game skips the `tier`
 Beat them and they take it badly: angry for 15 minutes (`setNpcMood`), less warm toward you (`practice.sore`,
 default 12 warmth), and they won't play you again till the 15 minutes are up. Beating you makes them smug. Their
 words are `chess_lines.challenged`, `challengedAway`, `busy`, `sore`, `won` and `lost`; ChessTable emits
-`chess.finished` with the result for this. John Akerson's board (`scripts/seed-akerson-chess.mjs`, which reads the
-table's room off its furniture file) is the first.
+`chess.finished` with the result for this. John Akerson's board is the first.
 
 ## A regular's play, talk and hands (as built)
 
 **Strength.** A persona may carry `quiesce` (plies of captures played out past the search's horizon), `budget` (nodes,
 up to 60,000) and `ms` (a time cap, up to a second; node cost varies tenfold with the position). With `quiesce` the
 root keeps its best score as alpha. The stock personas carry none of these and play as before. Akerson's
-`flags.chess_persona` is depth 3, `quiesce` 3, 30,000 nodes, 300 ms, a 3% blunder: over 12 games against `hustler`
+`flags.chess_persona` also names Stockfish (above); what follows is what he falls back on and plays himself with: depth 3, `quiesce` 3, 30,000 nodes, 300 ms, a 3% blunder: over 12 games against `hustler`
 he won 10, lost 1 and drew 1, about 120 ms a move.
 
 **Talk.** ChessTable emits `chess.moved` (the table, the mover, the move, the position before and after). The regular
 sizes up each move with `quickEval` (bot-chess.js: material and placement with the captures on offer played out, so a
 hung piece counts as lost) from their own side, and says a line from `chess_lines`: `yourBlunder` or `yourGoodMove` on
 a swing of 220 either way off your move, `giveCheck`/`inCheck`, `myCapture`/`lostPiece`, `winning`/`losing` past 350.
-At most one line every 14 seconds, and the quieter keys are skipped about half the time. Their mood follows: smug
+`talkOf` (pure) lists everything worth saying, loudest first, and the first key with lines is used: also
+`tookQueen`/`lostQueen`, `iPromote`/`youPromote`, `giveCheckAgain`/`inCheckAgain`, `comeback`, `slipped`, `trade`,
+`iCastle`/`youCastle`, `openKing`/`openQueen`/`openOdd`, `myOpening`, `eyeQueen`/`eyePiece`, `endgame`, `ahead`,
+`behind` and `even`. While he waits on you there's `slow`, `verySlow` and `yourClock`, and at the end `wonMate`,
+`wonResign`, `wonForfeit`, `lostMate` and `drawn`. A line may carry `{piece}` and `{square}`, and none comes round again
+till its key has run out. At most one line every 9 seconds, and the quieter keys are skipped about half the time.
+Ambient small talk (plugins/ambient-life) leaves him alone during a game. Their mood follows: smug
 when well up, annoyed when well down.
 
 **Hands.** A computer player's move is played out by their hand before the board shows it
@@ -576,4 +625,6 @@ carried in a low arc (0.85 s) and set down (the server's board shown), and the a
 is worked out each frame from the board and the clock, and the arm gets there by the figure's own two-bone reach
 (`reach` in `figure-reach.js finishArms`, a room point turned into bind space by `room-people.js reachOf`). In GLASS,
 whoever plays at a live board is drawn as the close-up figure (`closeupAlso` in `oneworld-people.js`) so they have
-hands. A square past arm's length is reached for as far as the arm goes; nothing leans the body in yet.
+hands. A capture is two carries, the taken man first; castling is king then rook; a solo game is played the same way.
+He looks at you most of the time and at the board when it's his move (`owChessWatch`), and sits with his feet under the
+table (`sitTable`). A square past arm's length is reached for as far as the arm goes; nothing leans the body in yet.

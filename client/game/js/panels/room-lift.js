@@ -6,10 +6,12 @@
 // Stage's, which shuts the doors and sends it.
 //
 // The hologram is a page bent onto four points of the car each frame (`quadMatrix`), so its buttons are real
-// buttons laid out by the browser's own grid.
+// buttons laid out by the browser's own grid. What you see is its photograph, drawn in the car with the car's depth
+// (room-holo.js, `decals` below); the page is unseen and takes the clicks.
 
 import { liftButtons, liftPanelAt } from '../../../shared/room-layout.js';
-import { quadMatrix, ensureStyles } from './room-lock.js';
+import { quadMatrix, ensureStyles, lockSheet } from './room-lock.js';
+import { createHolo, holoQuad, holoWorks, trackHot } from './room-holo.js';
 import { comicOn } from './gl/house-style.js';
 import { loadCss } from '../../../shared/dom.js';
 
@@ -39,6 +41,7 @@ const PAGE_W = 400, M_PER_PX = 0.0015;
 // how far the hologram hangs off the wall, metres
 const HOLO_OFF = 0.17;
 
+let LIFTS = 0;   // a panel's picture is its own (gl/interiors.js decalTexture keys by name)
 /**
  * The panel of one open Stage. `project(p, w, h)` is the renderer's; `press(n)` asks for floor n.
  */
@@ -51,6 +54,7 @@ export function createRoomLift({ host, project, press }) {
   const el = document.createElement('div');
   layer.appendChild(el);
   el.style.display = 'none';
+  const hot = trackHot(layer), holo = createHolo({ el, css: lockSheet() + SHEET, fonts: FACES, size: () => size });
   el.addEventListener('click', (e) => { const b = e.target.closest('.rlh-fl'); if (b) press(Number(b.dataset.n)); });
   let bs = [], brand = '', skin = '', quad = null, size = [PAGE_W, 400], at = 1, comic = null, shown = null, hidden = true, card = null;
 
@@ -94,7 +98,7 @@ export function createRoomLift({ host, project, press }) {
 
   // The car's panel, new or on a new floor. A room with no lift has none. `S` is the car's spec with its `lift`;
   // `remote` when the car is the room next door (seen from its landing): drawn the same, but not yours to press.
-  let away = false;
+  let away = false, face = [0, 0, 1];
   function load(L, S = L?.spec, remote = false) {
     const p = S?.lift ? liftPanelAt(S) : null;
     bs = p ? liftButtons(S) : [];
@@ -109,6 +113,8 @@ export function createRoomLift({ host, project, press }) {
     else { el.style.removeProperty('--glow'); el.style.removeProperty('--ink'); }
     paint();
     const wm = size[0] * M_PER_PX, hm = size[1] * M_PER_PX, y = Math.max(p.y, 0.45 + hm / 2), u = p.u - HOLO_OFF;
+    const f0 = L.world(u, p.v, y), f1 = L.world(u - 1, p.v, y);   // off the right-hand wall, into the car
+    face = [f1[0] - f0[0], 0, f1[2] - f0[2]];
     quad = [L.world(u, p.v - wm / 2, y + hm / 2), L.world(u, p.v + wm / 2, y + hm / 2), L.world(u, p.v + wm / 2, y - hm / 2), L.world(u, p.v - wm / 2, y - hm / 2)];
   }
 
@@ -118,7 +124,12 @@ export function createRoomLift({ host, project, press }) {
   function draw(w, h, floor, ride) {
     // the car next door: its panel is a page over the picture, so nothing in the picture hides it, and from the
     // landing it showed through the shaft wall. You press it from inside the car, so it shows only from there.
-    if (!quad || away) { if (!hidden) { el.style.display = 'none'; hidden = true; } return; }
+    if (!quad || away) { if (quad) readout(floor, ride); if (!hidden) { el.style.display = 'none'; hidden = true; } return; }
+    readout(floor, ride);
+    drawAt(w, h);
+  }
+  // what it says: the floor, the way it's going, and the key lit
+  function readout(floor, ride) {
     if (comic !== comicOn()) paint();
     const going = ride ? Math.sign(ride.to - ride.from) : 0, key = `${floor}:${going}:${ride?.to ?? ''}`;
     if (key !== shown) {
@@ -140,6 +151,8 @@ export function createRoomLift({ host, project, press }) {
         b.classList.toggle('rl-here', !ride && Number(b.dataset.n) === floor);
       }
     }
+  }
+  function drawAt(w, h) {
     const q = quad.map((p) => project(p, w, h));
     let m = null;
     if (q.every(Boolean)) {
@@ -154,9 +167,24 @@ export function createRoomLift({ host, project, press }) {
     el.style.transform = m;
   }
 
+  // The panel as a decal for the car (gl/interiors.js `holo`), in its own frame
+  let decal = null, decalOf = null, decalAt = null;
+  function decals(now) {
+    layer.style.opacity = holoWorks() ? '0' : '';
+    if (!quad) return [];
+    holo.tick(now);
+    if (!holoWorks() || !holo.ready) return [];
+    if (decalOf !== quad || decalAt !== holo.dims) {
+      decalOf = quad; decalAt = holo.dims;
+      decal = { key: 'holo:lift' + (++LIFTS), src: holo.canvas, oneSided: true, holo: 1, quad: holoQuad(quad, holo.dims, face), n: face };
+    }
+    if (holo.fresh) decal.fresh = true;
+    return [decal];
+  }
+
   // The panel as the Stage's card ({ id, name, lift, liftActs }), for F and the number keys, or null in a room
   // with no lift. A car is small enough that you're always at it.
   const aim = () => (quad && !away ? card || (card = { id: 'lift:panel', name: 'Lift', lift: true, liftActs: bs.map((b) => ({ verb: 'floor', label: b.tag, n: b.n })) }) : null);
 
-  return { load, draw, aim, get on() { return !!quad; }, stop() { layer.remove(); } };
+  return { load, draw, decals, aim, hot: hot.set, get on() { return !!quad; }, stop() { holo.stop(); hot.stop(); layer.remove(); } };
 }

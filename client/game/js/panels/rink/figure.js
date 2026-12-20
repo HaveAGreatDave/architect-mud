@@ -95,7 +95,7 @@ function perp(u) {
 }
 
 // o: { kit, goalie, num, name, skin, hair, camPos, stick, gloves, helmet, jerseyUp, react,
-//      blood (0..1 on the sweater), face: 'cage' | 'visor', style: 'full' | 'refl' }
+//      blood (0..1 on the sweater), face: 'cage' | 'visor' | 'bare', style: 'full' | 'refl' }
 export function drawBody(ctx, P, J, o) {
   const pr = J.map((j) => (j ? P(j[0], j[1], j[2]) : null));
   for (let i = 0; i < 18; i++) if (!pr[i]) return;
@@ -679,7 +679,7 @@ export function drawSevered(ctx, P, l, o) {
     // it rolls: the face goes round with it
     const fx = Math.cos(l.rot) * r * 0.55, fy = Math.sin(l.rot) * r * 0.3;
     ctx.fillStyle = o.skin; ctx.beginPath(); ctx.ellipse(c.x + fx, c.y + fy, r * 0.45, r * 0.5, 0, 0, TAU); ctx.fill();
-    if (o.face !== 'visor') { ctx.strokeStyle = '#c6ccd2'; ctx.lineWidth = Math.max(0.6, 0.04 * c.s); ctx.beginPath(); for (let k = -2; k <= 2; k++) { ctx.moveTo(c.x + fx + k * r * 0.16, c.y + fy - r * 0.45); ctx.lineTo(c.x + fx + k * r * 0.14, c.y + fy + r * 0.45); } ctx.stroke(); }
+    if (o.face !== 'visor' && o.face !== 'bare') { ctx.strokeStyle = '#c6ccd2'; ctx.lineWidth = Math.max(0.6, 0.04 * c.s); ctx.beginPath(); for (let k = -2; k <= 2; k++) { ctx.moveTo(c.x + fx + k * r * 0.16, c.y + fy - r * 0.45); ctx.lineTo(c.x + fx + k * r * 0.14, c.y + fy + r * 0.45); } ctx.stroke(); }
     raw({ x: c.x - fx * 0.9, y: c.y - fy * 0.9 + r * 0.6, s: c.s }, 0.2);
     return;
   }

@@ -230,11 +230,24 @@ existing **Arbiters** (`plugins/emergency/index.js`). All in the "Wanted system"
     nothing. The Long Watch bunker (`zone_lw_commons` &c.) uses this to stay hidden from the machine.
     Distinct from `lawless` (which lets a crime be *seen* but earns no heat) — `unsurveilled` means it
     is never seen at all.
-- **Escalation ladder** (`TIERS`, full roster per star): ★1 Patrol Officer · ★2 +Patrol Drone ·
+- **Escalation ladder** (`TIERS`, full roster per star): ★1 Patrol Officer · ★2 ×2 Patrol Officer ·
   ★3 ×2 Enforcement Trooper · ★4 Heavy Enforcer +Trooper · ★5 **Arbiters** (reuses
-  `enemy_arbiterclass_enforcement_unit`). Tiers 1–4 are new enemy templates.
+  `enemy_arbiterclass_enforcement_unit`). Tiers 1–4 are new enemy templates. People, mostly: `rosterFor`
+  rolls once per pursuit, and on `K9_P` (25%) of ★1–3 pursuits a K9 comes too (at ★2 in the second
+  officer's place). A dog never comes alone and never does the arresting: one that reaches you first
+  stands you off (`k9Holds`) until an officer gets there.
+- **The response walks in** (2026-12-18). Nobody appears at the scene. For each unit the roster wants, a
+  patrol unit of that kind on its beat within `PULL_HOPS` (6) street tiles of the scene is sent first
+  (it leaves its beat; the pursuit's end removes it and the beat staffs a fresh one), and otherwise a new
+  unit starts `STAGE_HOPS` (6 to 8) street tiles out and runs in, so somebody on foot sees it come round
+  the corner. They start `STAGE_LEAD_MS` (24 s) inside `responseDelayMs` to make up the distance. On foot,
+  plugins/streetfoes draws a sent unit (`flags.hunter`) covering the street to the tile the pursuit put it
+  on (`respond`), then walking up to the suspect and standing there (`detain`); an officer has to be within
+  `APPREHEND_REACH_M` (4 m) to put a hand on you. An officer runs the street (the crowd's `run` clip, 4.5 m/s,
+  [specter-patrols.md](proposals/specter-patrols.md) "The response"), so it takes a tile every 4 s
+  (`ON_FOOT_CHASE_S` after somebody on foot, the same otherwise); a K9 gallops a tile every 2 s either way.
 - **Pursuit = search from the scene** (`searchAndPursue`, 2026-07-03; was teleport-redeploy) — units
-  muster at the **crime scene** (`s.crimeZone`, the zone where the pursuit began) and then *hunt*: each
+  head for the **crime scene** (`s.crimeZone`, the zone where the pursuit began) and then *hunt*: each
   4s `wantedTick`, a hunter either engages (same zone as the suspect → `targetId` set, `WANTED_HUNTER_GRAPH`
   cries once then attacks) or takes **one search step** — usually a `findPath` step toward the suspect's
   current zone, but `HUNT_RANDOM` (0.35) of the time (or when there's no path) a random-neighbour wander.
@@ -259,7 +272,9 @@ existing **Arbiters** (`plugins/emergency/index.js`). All in the "Wanted system"
   (`sendToZone` sirens + `police.dispatch` event — the seam for real AI patrol routing later).
   Players `submit` a crime-tagged datachip to a cop for a credit bounty.
 - **HUD**: server pushes `wanted_level`; client renders a neon ★-bar
-  ([`wanted.js`](../client/game/js/panels/wanted.js)) that pulses + stings on escalation.
+  ([`wanted.js`](../client/game/js/panels/wanted.js)) that pulses + stings on escalation. While a 3-D view fills
+  the room pane (GLASS on foot, a seat) the bar sits on the picture, top centre under the view's own chips, and is
+  placed again every half second while it shows; a phone keeps its corner.
 - **Deviations**: disguise-clear deferred (needs the appearance system); "murder" = killing a *player*
   (only `player.death` fires).
 
@@ -306,10 +321,13 @@ are panic.js's.
 ### Apprehend — non-lethal detention (≤3.5★)
 
 At `APPREHEND_MAX` (3.5★) or below, hunters **detain rather than kill**: on contact the client gets
-an `apprehend_prompt` with a reflex-scaled submit-or-run window (`reflexWindowMs`), resolved by the
-`apprehendresolve` command. **`submit`** dispatches `{type:'ARREST'}` into the jail plugin (live
-booking, no death); **`run`** (or timeout) adds +2★ (`resisting_arrest`-style escalation) and the
-hunt continues. Checkpoints and other systems can trigger the same flow via the **`APPREHEND`**
+an `apprehend_prompt` with a reflex-scaled window (`reflexWindowMs`: 8 s at Reflexes 0 to 12 s at 10) and three choices, resolved by
+the `apprehendresolve` command. **Surrender** (`submit`, and the timeout) dispatches `{type:'ARREST'}`
+into the jail plugin (live booking, no death); **Flee** (`run`) adds +2★ and the hunt continues;
+**Engage** (`engage`) adds +1★ for resisting arrest and sets `s.engaged`: the arresting officer and every
+unit on the tile take the suspect as their target and fight, taking them alive if they put them down (the
+manhunt branch, as at ★4), and no officer offers to take them quietly again until that response is over
+(`despawnHunters` clears it). Checkpoints and other systems can trigger the same flow via the **`APPREHEND`**
 action. Above 3.5★ the response is lethal as described above.
 
 ### Police make you on sight (2026-07-25)
@@ -628,4 +646,4 @@ oversight.
 
 ## Patrols and WARDENs
 
-SPECTER-PD units on patrol ([plugins/patrol](../plugins/patrol/README.md)) are enemies flagged `police`, so `copInZone` counts them as badges and `policeSpot` arrests through them; a scout drone is `patrol_eye`, which `isWitnessed` counts as eyes but not a badge. The WARDEN plate cameras are `security_devices` of kind `warden` on the police network, counted in `CAM_KINDS`. A K9 hunting a suspect steps every 2 s, an officer every 4 s (`spawnHunter`).
+SPECTER-PD units on patrol ([plugins/patrol](../plugins/patrol/README.md)) are enemies flagged `police`, so `copInZone` counts them as badges and `policeSpot` arrests through them; a scout drone is `patrol_eye`, which `isWitnessed` counts as eyes but not a badge. The WARDEN plate cameras are `security_devices` of kind `warden` on the police network, counted in `CAM_KINDS`. A K9 hunting a suspect steps every 2 s, an officer every 4 s, on foot or not (`searchAndPursue`). A unit sent after a crime may be one of these, pulled off its beat (`patrolToPull`).

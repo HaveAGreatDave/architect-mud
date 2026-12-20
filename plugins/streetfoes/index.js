@@ -10,7 +10,7 @@
 // zone; the gate below takes walkers out of that pool, so the only way into a fight on foot is an enemy that walked up to
 // you here, or you swinging first. A walker an enemy has engaged stays in its pool, so its graph keeps them.
 import { world, getLivePlayer, getZone, zoneAtTile, isStreetLanding, fallenEnemies, moveEnemyToZone, onFoeBeat } from '../../server/engine/world.js';
-import { registerAggroGate, registerSwingContributor, formatBattleCry } from '../../server/engine/combat.js';
+import { registerAggroGate, registerSwingContributor, formatBattleCry, attackersOf, beatTape } from '../../server/engine/combat.js';
 import { ensureTunables, getTunable } from '../../server/engine/tunables.js';
 import { ENEMY_BEAT_MS } from '../../server/engine/stance.js';
 import { moveEntity } from '../../server/engine/ai-behaviour.js';
@@ -35,6 +35,14 @@ export const STREETFOE_TUNE = {
   ENGAGE_M: 2.5,      // this close and it's a fight
   GRACE_MS: 3000,     // how long you have to get away once it's seen you
   SPEED_MS: 1.7,      // its walk at you, metres a second
+  RUN_MS: { enemy_wanted_patrol_drone: 5.5 },   // what runs at you instead (a K9 gallops), metres a second
+  // a unit SPECTER sent (respondStep): how fast it covers the street to the tile the pursuit has put it on, metres a
+  // second. An officer runs (glass/street-gait.js RUNNING, the crowd's `run` clip), so surveillance paces its pursuit
+  // at a tile every 4 s while the suspect is on foot (ON_FOOT_CHASE_S); a dog gallops a tile every 2 s, under the K9
+  // recipe's topSpeed
+  RESPOND_MS: { enemy_wanted_patrol_drone: 9, default: 4.5 },
+  RESPOND_SNAP_TILES: 2.5,  // further behind its tile than this (it came into view mid-way) and it's put there
+  DETAIN_M: 2.2,            // it walks up to this far from the suspect and stands
   HOME_SPEED_MS: 1.1, // its walk home
   LEASH_TILES: 1,     // how far from its own tile it will follow
   VIEW_TILES: 6,      // how far a walker's view gets enemies
@@ -48,6 +56,8 @@ export const STREETFOE_TUNE = {
   STARE_MS: 2500,     // for this long, and it takes it personally
 };
 const T = STREETFOE_TUNE;
+// how fast it comes at you: its run if it has one (RUN_MS), else the walk
+const paceOf = (e, walk = T.SPEED_MS) => Math.max(walk, T.RUN_MS[e.templateId] || 0);
 const STEP_S = 1;     // the tick ('1s')
 
 const canNotice = (e) => e.behavior === 'aggressive' || e.behavior === 'territorial' || !!e.behaviour_graph?._start;
@@ -115,6 +125,7 @@ const say = (e, msg) => getBroadcast()?.(e.zoneId, { type: 'zone_event', message
 
 function setState(e, s, state, who = s.who) {
   s.state = state; s.since = Date.now(); s.who = who;
+  if (state !== 'engaged') { s.tok = null; s.waitFrom = null; }   // ONE ON YOU: a new fight queues afresh
 }
 
 // One step toward (tx, ty) at `speed` m/s, held on walkable tiles and inside the leash; it changes zone as it crosses.
@@ -178,52 +189,21 @@ function spot(e, s, p, now, quiet = false) {
   say(e, cry ? formatBattleCry(e.name, cry.replace(/\$enemy/g, e.name).replace(/\$player/g, p.handle || 'you')) : `${e.name} has seen ${p.handle || 'you'} and is coming over.`);
 }
 
-// ── THE FIGHT'S OPENING SHOT ────────────────────────────────────────────────────────────────────────────────────────
-// The moment a fight starts on foot, the walker's view takes the camera off them for a few seconds (freelook-view.js
-// with fight-intro.js): out from behind them, round to the side to show who they're fighting, in on one of the enemies
-// as it says its line, and back to their eyes. This picks who's in the shot and the line, and sends `street_engage`.
-// The gang squares up while it plays: their first swing is put back to INTRO.holdMs (through `lastAttack`, which the
-// tick's own interval reads), so nobody's hit while the camera's away. The view winds the swing up as it comes home.
-// One per fight: not when another enemy is already on them, and not again inside INTRO.gapMs.
-// The line, best first: the speaker's `flags.engage_lines`, a quoted (spoken) line from its `battle_cries`, the same off
-// another of the gang, and last a narrated cry as a caption (a dog doesn't talk). Never the line it shouted on sight.
-export const INTRO = { gapMs: 45000, gangM: 12, holdMs: 6200 };   // holdMs: the shot (5.4 s) and its longest run on a slow frame rate (fight-intro.js INTRO_MAX_S)
-const introAt = new Map();   // pid -> when their last opening shot was sent
-const spoken = (c) => /^\s*["“]/.test(c);
-const fill = (c, e, p) => c.replace(/\$enemy/g, e.name).replace(/\$player/g, p.handle || 'you');
-function introLine(e, p) {
-  const shouted = e._street?.cry?.text || '';
-  const own = Array.isArray(e.flags?.engage_lines) ? e.flags.engage_lines.filter(Boolean) : [];
-  const cries = (Array.isArray(e.flags?.battle_cries) ? e.flags.battle_cries : []).filter((c) => fill(c, e, p).replace(/<[^>]*>/g, '') !== shouted);
-  const said = own.length ? own : cries.filter(spoken);
-  if (said.length) return { text: fill(said[Math.floor(Math.random() * said.length)], e, p).replace(/<[^>]*>/g, '').replace(/^\s*["“]|["”]\s*$/g, ''), said: true };
-  const told = cries.filter((c) => !spoken(c));
-  if (told.length) return { text: fill(told[Math.floor(Math.random() * told.length)], e, p).replace(/<[^>]*>/g, ''), said: false };
-  return null;
-}
-export function engageIntro(e, p, now = Date.now()) {
-  if (!p?._onFoot || !e?._street) return null;
-  const last = introAt.get(p.id) || 0;
-  // one that joins while the shot's still on holds its swing with the rest
-  if (now - last < INTRO.holdMs) { e.lastAttack = Math.max(e.lastAttack || 0, last + INTRO.holdMs - SWING_MS()); return null; }
-  if (now - last < INTRO.gapMs) return null;
-  for (const o of world.enemies.values()) if (o !== e && !o._dead && o._street?.state === 'engaged' && o._street.who === p.id) return null;
-  // the gang: everyone on the street that's seen this walker and is near the one that's started it
-  const gang = [...world.enemies.values()].filter((o) => !o._dead && o._street && (o === e
-    || ((o._street.who === p.id || o.targetId === p.id) && mOf(o._street, e._street) < INTRO.gangM)));
-  const lead = gang.find((o) => e._street.gang && o.instanceId === e._street.gang) || e;
-  // the speaker: the leader if it has a spoken line, else anybody in the gang who has one, else the leader narrated
-  let who = lead, line = introLine(lead, p);
-  if (!line?.said) for (const o of gang) { const l = introLine(o, p); if (l?.said) { who = o; line = l; break; } }
-  if (!line) line = { text: `${lead.name} comes at you.`, said: false };
-  introAt.set(p.id, now);
-  // said aloud: over its head too (street-tags.js reads `cy`), and in the text for anyone reading the log
-  if (line.said) { who._street.cry = { text: line.text, at: now }; say(who, formatBattleCry(who.name, `"${line.text}"`)); }
-  const msg = { type: 'street_engage', lead: foeToken(who.instanceId), name: who.name, line: line.text, said: line.said,
-    foes: gang.map((o) => foeToken(o.instanceId)), at: now };
-  for (const o of gang) o.lastAttack = Math.max(o.lastAttack || 0, now + INTRO.holdMs - SWING_MS());
-  sendToPlayer(p.id, msg);
-  return msg;
+// ── WHAT IT SAYS AS IT COMES AT YOU ─────────────────────────────────────────────────────────────────────────────────
+// As a fight starts on foot, an enemy with `flags.engage_lines` says one aloud: over its head (street-tags.js reads
+// `cry`) and in the log. Once a walker in ENGAGE_GAP_MS, so a gang doesn't all talk at once. Nothing waits on it: the
+// camera stays on you and the first swing comes on the beat (the opening shot that held it was taken out 2026-12-18).
+const ENGAGE_GAP_MS = 45000;
+const engagedAt = new Map();   // pid -> when an enemy last said its engage line to them
+function engageLine(e, p, now = Date.now()) {
+  const lines = Array.isArray(e?.flags?.engage_lines) ? e.flags.engage_lines.filter(Boolean) : [];
+  if (!lines.length || !p?.id || !e._street || now - (engagedAt.get(p.id) || 0) < ENGAGE_GAP_MS) return null;
+  engagedAt.set(p.id, now);
+  const text = lines[Math.floor(Math.random() * lines.length)].replace(/\$enemy/g, e.name).replace(/\$player/g, p.handle || 'you')
+    .replace(/<[^>]*>/g, '').replace(/^\s*["“]|["”]\s*$/g, '');
+  e._street.cry = { text, at: now };
+  say(e, formatBattleCry(e.name, `"${text}"`));
+  return text;
 }
 
 // ── THE STREET REACTS ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -301,23 +281,185 @@ function loseLimb(e, part, now = Date.now()) {
 }
 
 // ── A GANG ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-// Enemies that saw you together fight together: the first of them on you comes straight in and holds your front, and
-// each of the others takes a place round you, the first two at your back quarters and the next behind you, where the
-// facing rule (BACK_HIT) pays them. When the one that leads them falls, each of the rest may break (GANG.breakP) and
-// run (`rout`) for GANG.routMs before it comes back to its spot.
-const GANG = { slots: [0, 130, -130, 180, 70, -70], breakP: 0.6, routMs: 5000 };
-function flankSpot(e, s, p, at) {
-  const mates = [...world.enemies.values()].filter((o) => o._street && o._street.state === 'engaged' && o._street.who === p.id && !o._dead)
-    .sort((a, b) => (a.instanceId < b.instanceId ? -1 : 1));
-  const i = Math.max(0, mates.indexOf(e));
-  const r = (T.ENGAGE_M * 0.8) / TILE_M;
-  if (i === 0 || !Number.isFinite(p._footPos?.hdg)) {
-    // straight in, to arm's length on the line it's on
-    const dx = s.x - at.x, dy = s.y - at.y, d = Math.hypot(dx, dy) || 1;
-    return { x: at.x + dx / d * r, y: at.y + dy / d * r };
+// Enemies that saw you together fight together: they come at you from their own sides and take places round you
+// (SPREAD OUT below), and the one stepping in for a swing goes for your back quarter, where the facing rule (BACK_HIT)
+// pays it. When the one that leads them falls, each of the rest may break (GANG.breakP) and run (`rout`) for
+// GANG.routMs before it comes back to its spot.
+const GANG = { breakP: 0.6, routMs: 5000 };
+const matesOf = (p) => [...world.enemies.values()].filter((o) => o._street && o._street.state === 'engaged' && o._street.who === p.id && !o._dead);
+
+// ── THE FIGHT HOLDS YOU ────────────────────────────────────────────────────────────────────
+// While anything is on you, you can't leave the tile you're fighting on: the view draws its edge and stops you at it
+// (freelook-view.js fightHold), and plugins/weapon's move gate refuses the step if one gets through. `flee` rolls to
+// break the fight; won, it lets go of you and the edge opens. Null when you're free to go.
+function holdOf(p) {
+  if (!p?._onFoot || !attackersOf(p).length) return null;
+  const z = getZone(p.current_zone);
+  return surface(z) ? { gx: z.grid_x, gy: z.grid_y } : null;
+}
+// Broken away from (plugins/weapon disengage): each enemy that was on you stands off for BROKEN.stunMs, then goes home,
+// and won't come for you again inside BROKEN.calmMs, which is your time to walk out of the tile.
+const BROKEN = { stunMs: 2500, calmMs: 10000 };
+on('fight.broken', ({ player }) => {
+  const now = Date.now();
+  for (const e of world.enemies.values()) {
+    const s = e._street;
+    if (!s || e._dead || s.who !== player.id) continue;
+    setState(e, s, 'broken', null);
+    s.calm = { who: player.id, until: now + BROKEN.calmMs };
+    s.stare = null;
   }
-  const a = (p._footPos.hdg + GANG.slots[i % GANG.slots.length]) * Math.PI / 180;
-  return { x: at.x + Math.sin(a) * r, y: at.y - Math.cos(a) * r };
+  pushNow(player.id);
+});
+const calmOf = (s, pid, now) => !!s.calm && s.calm.who === pid && now < s.calm.until;
+
+// ── ONE ON YOU ───────────────────────────────────────────────────────────────────────────────────────────────────
+// However many are on you, one is your opponent: the one you're fighting (`combatTargetId`), and with none, the one that's
+// waited longest. It stays on you till it's dead, you turn on another, or (if you aren't fighting it) it's dazed. It used
+// to go in turns, so whoever you were hitting backed out of your reach halfway through. The rest hold their swing
+// (through `lastAttack`) and wait on a circle TOKENS.waitM out. Every TOKENS.assistMs one of them steps
+// in for a single swing, TOKENS.leadMs after it starts, and the view says so (`as`).
+export const TOKENS = { assistMs: [11000, 17000], leadMs: 2600, assistMaxMs: 8000, waitM: 4.5 };
+const assistAt = new Map();   // pid -> when one of the rest may next step in
+const assistGap = () => TOKENS.assistMs[0] + Math.random() * (TOKENS.assistMs[1] - TOKENS.assistMs[0]);
+const dazed = (e, now) => e._dazedUntil > now;
+function opponentOf(p, mates, now) {
+  const yours = mates.find((o) => o.instanceId === p.combatTargetId);
+  if (yours) return yours;
+  const was = mates.find((o) => o._street.tok?.main && !dazed(o, now));
+  if (was) return was;
+  const up = mates.filter((o) => !dazed(o, now));
+  return (up.length ? up : mates).slice().sort((a, b) => (a._street.waitFrom || 0) - (b._street.waitFrom || 0))[0] || null;
+}
+// its next swing no sooner than the time it takes to come in, so it's seen coming
+const comeIn = (e, now) => { e.lastAttack = Math.max(e.lastAttack || 0, now - SWING_MS() + TOKENS.leadMs); };
+function tokenStep(e, s, p, now) {
+  const mates = matesOf(p);
+  if (opponentOf(p, mates, now) === e) {
+    if (!s.tok?.main) {
+      if (s.waitFrom != null) comeIn(e, now);   // called in off the circle
+      s.tok = { main: true };
+    }
+    s.waitFrom = null;
+    if (mates.length < 2) assistAt.delete(p.id);   // on your own with it: the next gang starts its count afresh
+    return true;
+  }
+  if (s.tok?.main) { s.tok = null; s.waitFrom = now; }
+  // stepped in: back to the circle once it's swung, or is dazed, or couldn't get to you
+  if (s.tok && (e.lastAttack > s.tok.at || dazed(e, now) || now - s.tok.since > TOKENS.assistMaxMs)) { s.tok = null; s.waitFrom = now; }
+  if (!s.tok && !dazed(e, now)) {
+    if (!assistAt.has(p.id)) assistAt.set(p.id, now + assistGap());
+    const next = mates.filter((o) => !o._street.tok && !dazed(o, now)).sort((a, b) => (a._street.waitFrom || 0) - (b._street.waitFrom || 0))[0];
+    if (now >= assistAt.get(p.id) && next === e && !mates.some((o) => o._street.tok && !o._street.tok.main)) {
+      assistAt.set(p.id, now + assistGap());
+      comeIn(e, now);
+      s.tok = { at: e.lastAttack, since: now };
+    }
+  }
+  if (!s.tok) {
+    s.waitFrom ??= now;
+    // hold its swing past the next tick of the combat loop
+    const hold = now - SWING_MS() + STEP_S * 1000 + 500;
+    if ((e.lastAttack || 0) < hold) e.lastAttack = hold;
+  }
+  return !!s.tok;
+}
+
+// ── SPREAD OUT ──────────────────────────────────────────────────────────────────────────────────────────────────────
+// Everything coming at one walker or on them (the pack) comes from its own side and never stands in another. Each has a
+// bearing round the walker (degrees, 0 = north: x = sin, y = -cos), and the pack's bearings are pushed apart till
+// neighbours are SPREAD.gapDeg apart, or as far as there's room for (spreadBearings). They keep the order they're
+// already in round you, so none walks through another to get to its side. Each walks its bearing round to where it's
+// going (ringPoint), no more than its step sideways a tick, so a gang fans out as it comes in, not single file. Where
+// each wants to be:
+//   · coming at you, and the one on you: where it is now (on its own, that's straight in, as it always was)
+//   · stepping in for a swing: your nearer back quarter, where BACK_HIT pays it
+//   · waiting its turn: where it is, pacing to and fro on the circle (SPREAD.swayDegS, over SPREAD.swayMs)
+// After every step any two closer than SPREAD.apartM each give half the difference (keepApart).
+export const SPREAD = { gapDeg: 100, apartM: 1.2, swayDegS: 16, swayMs: 9000, passes: 12, backDeg: 130 };
+const packOf = (p) => [...world.enemies.values()].filter((o) => o._street && !o._dead && o._street.who === p.id
+  && (o._street.state === 'engaged' || o._street.state === 'spotted'));
+const wrap180 = (a) => ((a % 360) + 540) % 360 - 180;
+const bearingOf = (s, at) => Math.atan2(s.x - at.x, at.y - s.y) * 180 / Math.PI;
+// Each wanted bearing, pushed apart round the circle in the order they're in. Returns them in the same order as `want`.
+export function spreadBearings(want, gapDeg = SPREAD.gapDeg) {
+  const n = want.length;
+  if (n < 2) return want.slice();
+  const gap = Math.min(gapDeg, 360 / n * 0.95);
+  const norm = want.map((a) => ((a % 360) + 360) % 360);
+  const order = norm.map((_, i) => i).sort((i, j) => norm[i] - norm[j] || i - j);
+  const a = order.map((i) => norm[i]);
+  for (let pass = 0; pass < SPREAD.passes; pass++) {
+    let moved = false;
+    for (let k = 0; k < n; k++) {
+      const k2 = (k + 1) % n, g = a[k2] - a[k] + (k2 === 0 ? 360 : 0);   // the last to the first goes round the back
+      if (g < gap - 0.01) { const push = (gap - g) / 2; a[k] -= push; a[k2] += push; moved = true; }
+    }
+    if (!moved) break;
+  }
+  const out = new Array(n);
+  order.forEach((i, k) => { out[i] = a[k]; });
+  return out;
+}
+const phaseOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 628) / 100; };
+const spreadAt = new WeakMap();   // player -> { t, slots: instanceId -> bearing }, worked out once a tick for the pack
+function slotOf(e, p, at, now) {
+  let c = spreadAt.get(p);
+  if (!c || now - c.t > 400 || !c.slots.has(e.instanceId)) {
+    const pack = packOf(p).sort((a, b) => (a.instanceId < b.instanceId ? -1 : 1));
+    const hdg = p._footPos?.hdg;
+    const want = pack.map((o) => {
+      const os = o._street, cur = bearingOf(os, at);
+      if (os.state === 'spotted' || os.tok?.main) return cur;
+      if (os.tok) {
+        if (!Number.isFinite(hdg)) return cur;
+        const l = hdg - SPREAD.backDeg, r = hdg + SPREAD.backDeg;
+        return Math.abs(wrap180(l - cur)) < Math.abs(wrap180(r - cur)) ? l : r;
+      }
+      return cur + SPREAD.swayDegS * STEP_S * Math.cos(2 * Math.PI * now / SPREAD.swayMs + phaseOf(o.instanceId));
+    });
+    const got = spreadBearings(want);
+    c = { t: now, slots: new Map(pack.map((o, i) => [o.instanceId, got[i]])) };
+    spreadAt.set(p, c);
+  }
+  return c.slots.get(e.instanceId) ?? bearingOf(e._street, at);
+}
+// Where to head this tick for a place `rM` metres out on bearing `deg`: in toward it, and round toward its bearing by
+// no more than one step's walk, so it goes round you, not through you.
+function ringPoint(s, at, deg, rM, stepM) {
+  const d = Math.hypot(s.x - at.x, s.y - at.y) * TILE_M, cur = bearingOf(s, at), want = wrap180(deg - cur);
+  const most = d > 0.3 ? stepM / d * 180 / Math.PI : 180;
+  const b = (cur + Math.sign(want) * Math.min(Math.abs(want), most)) * Math.PI / 180;
+  const r = (d > rM ? Math.max(rM, d - stepM) : rM) / TILE_M;
+  return { x: at.x + Math.sin(b) * r, y: at.y - Math.cos(b) * r };
+}
+// Where it stands in the fight: in close if it's on you or stepping in, out on the circle if it's waiting.
+function packSpot(e, s, p, at, close, now) {
+  return ringPoint(s, at, slotOf(e, p, at, now), close ? T.ENGAGE_M * 0.8 : TOKENS.waitM, paceOf(e) * STEP_S);
+}
+// Nobody stands in anybody: closer than SPREAD.apartM to another of the pack, it gives half the difference (the other
+// gives the rest on its own step). It stays on its tile.
+function keepApart(e, s, p) {
+  const min = SPREAD.apartM / TILE_M, gx = Math.round(s.x), gy = Math.round(s.y);
+  for (const o of packOf(p)) {
+    if (o === e) continue;
+    const os = o._street;
+    let dx = s.x - os.x, dy = s.y - os.y, d = Math.hypot(dx, dy);
+    if (d >= min) continue;
+    if (d < 1e-6) { const a = phaseOf(e.instanceId); dx = Math.cos(a); dy = Math.sin(a); d = 1; }
+    const push = (min - Math.min(d, min)) / 2, nx = s.x + dx / (d || 1) * push, ny = s.y + dy / (d || 1) * push;
+    if (Math.round(nx) !== gx || Math.round(ny) !== gy) continue;
+    s.x = nx; s.y = ny;
+  }
+}
+// Wherever it means to stand, it stands on your tile: one that circled over the edge was in another zone, and the tick
+// drops a target in another zone, so it fell out of the fight and came back a few seconds later.
+const IN_TILE = 0.46;
+function onTile(to, p) {
+  const z = getZone(p.current_zone);
+  if (!surface(z)) return to;
+  const k = (v, g) => Math.max(g - IN_TILE, Math.min(g + IN_TILE, v));
+  return { x: k(to.x, z.grid_x), y: k(to.y, z.grid_y) };
 }
 // Its leader down: each of the rest may run.
 function leaderFell(lead) {
@@ -334,16 +476,43 @@ function leaderFell(lead) {
   if (ran) say(lead, ran > 1 ? `With ${lead.name} down, the rest of them scatter.` : `With ${lead.name} down, one of them turns and runs.`);
 }
 
+// RESPONDING: a unit SPECTER sent after a suspect (plugins/surveillance `flags.hunter`). Its tile is the pursuit's
+// (the CHASE node moves it zone by zone); here it covers the street to that tile at a run, so a walker sees it come,
+// and on the suspect's tile walks up to them and stands ('detain') while the arrest plays out. It notices nobody else.
+// A target (they chose to fight, or it's a manhunt) puts it back on the ordinary fight path.
+function respondStep(e, s, now) {
+  const z = getZone(e.zoneId);
+  if (!surface(z)) return;
+  const sus = getLivePlayer(e.flags?.suspect_id), at = sus && sus.current_zone === e.zoneId ? walkerAt(sus) : null;
+  const o = foeSpot(e.instanceId + e.zoneId);
+  let tx = z.grid_x + o.ox, ty = z.grid_y + o.oy, stop = 0;
+  if (at && sus._onFoot) { tx = at.x; ty = at.y; stop = T.DETAIN_M / TILE_M; }
+  const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
+  if (d > T.RESPOND_SNAP_TILES) { s.x = z.grid_x + o.ox; s.y = z.grid_y + o.oy; }
+  else if (d > stop) {
+    const v = (T.RESPOND_MS[e.templateId] || T.RESPOND_MS.default) * STEP_S / TILE_M, step = Math.min(d - stop, v);
+    s.x += dx / d * step; s.y += dy / d * step;
+  }
+  s.home = { x: s.x, y: s.y, gx: z.grid_x, gy: z.grid_y };
+  const state = at && sus._onFoot && d <= stop + 0.05 ? 'detain' : 'respond';
+  if (s.state !== state) setState(e, s, state, at ? sus.id : null);
+}
+
 export function stepEnemy(e, now = Date.now()) {
   if (e._dead) return;
   const s = streetOf(e);
   if (!s) return;
+  if (e.flags?.hunter && !e.targetId) { respondStep(e, s, now); return; }
   if (s.state === 'rout') {
     // running from whoever it was fighting, until it's been long enough, then home
     const p = getLivePlayer(s.routFrom), at = p && walkerAt(p);
     if (now - s.since > GANG.routMs || !at) { setState(e, s, 'return', null); return; }
     const dx = s.x - at.x, dy = s.y - at.y, d = Math.hypot(dx, dy) || 1;
-    stepToward(e, s, s.x + dx / d, s.y + dy / d, T.SPEED_MS * 1.4);
+    stepToward(e, s, s.x + dx / d, s.y + dy / d, paceOf(e, T.SPEED_MS * 1.4));
+    return;
+  }
+  if (s.state === 'broken') {
+    if (now - s.since > BROKEN.stunMs) setState(e, s, 'return', null);
     return;
   }
   if (s.state === 'engaged') {
@@ -351,19 +520,21 @@ export function stepEnemy(e, now = Date.now()) {
       // the tick is fighting; it keeps coming at you, so a step back buys one swing and no more
       const p = getLivePlayer(s.who), at = p?._onFoot && walkerAt(p);
       if (at) {
-        const to = flankSpot(e, s, p, at);
-        if (mOf(to, s) > 0.6) stepToward(e, s, to.x, to.y, T.SPEED_MS);
+        const to = onTile(packSpot(e, s, p, at, tokenStep(e, s, p, now), now), p);
+        if (mOf(to, s) > 0.6) stepToward(e, s, to.x, to.y, paceOf(e));
+        keepApart(e, s, p);
       }
       return;
     }
     setState(e, s, 'return', null);
   }
   // a fight somebody else started (a walker swung first): its target is who it's engaged with
-  if (e.targetId && getLivePlayer(e.targetId)?._onFoot) { engageIntro(e, getLivePlayer(e.targetId), now); setState(e, s, 'engaged', e.targetId); return; }
+  if (e.targetId && getLivePlayer(e.targetId)?._onFoot) { engageLine(e, getLivePlayer(e.targetId), now); setState(e, s, 'engaged', e.targetId); return; }
   const near = walkersNear(s);
   if (s.state === 'idle' || s.state === 'return') {
     // only the walkers it can see (canSee): nobody is threatened through a wall
-    const seenNear = near.filter((w) => canSee(s, w.at));
+    // (nor one it's just been shaken off by, for a while)
+    const seenNear = near.filter((w) => !calmOf(s, w.p.id, now) && canSee(s, w.at));
     if (canNotice(e)) {
       const seen = seenNear.find((w) => mOf(w.at, s) < noticeOf(s)) || (s.state === 'idle' ? stareOf(e, s, seenNear, now) : null);
       if (seen) {
@@ -375,7 +546,7 @@ export function stepEnemy(e, now = Date.now()) {
           const o = world.enemies.get(id);
           if (!o || o === e || o.targetId || !canNotice(o)) continue;
           const os = streetOf(o);
-          if (os && (os.state === 'idle' || os.state === 'return') && mOf(os, s) < T.NOTICE_M) { spot(o, os, seen.p, now, true); gang.push(o); }
+          if (os && (os.state === 'idle' || os.state === 'return') && !calmOf(os, seen.p.id, now) && mOf(os, s) < T.NOTICE_M) { spot(o, os, seen.p, now, true); gang.push(o); }
         }
         const lead = gang.reduce((a, b) => ((b.hp_max || 0) > (a.hp_max || 0) ? b : a));
         for (const g of gang) g._street.gang = gang.length > 1 ? lead.instanceId : null;
@@ -401,16 +572,19 @@ export function stepEnemy(e, now = Date.now()) {
     if (d <= T.ENGAGE_M || late) {
       // it has to be on your tile to swing (the tick drops a target in another zone)
       if (e.zoneId !== p.current_zone) {
-        stepToward(e, s, at.x, at.y, T.SPEED_MS);
+        stepToward(e, s, at.x, at.y, paceOf(e));
         if (e.zoneId !== p.current_zone) return;
       }
-      engageIntro(e, p, now);
+      engageLine(e, p, now);
       setState(e, s, 'engaged', p.id);
       bystanders(e, p, now);
       e.targetId = p.id; e.aggroedAt = now;
       return;
     }
-    stepToward(e, s, at.x, at.y, T.SPEED_MS);
+    // in from its own side (SPREAD OUT), not in a line behind the one in front
+    const to = ringPoint(s, at, slotOf(e, p, at, now), T.ENGAGE_M * 0.8, paceOf(e) * STEP_S);
+    stepToward(e, s, to.x, to.y, paceOf(e));
+    keepApart(e, s, p);
   }
 }
 
@@ -419,7 +593,7 @@ export function stepEnemy(e, now = Date.now()) {
 let _tun = false;
 const SWING_MS = () => { if (!_tun) { _tun = true; ensureTunables().catch(() => {}); } return getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS); };
 const CRY_MS = 3500;
-function foeRecord(e, s, pid, dead) {
+function foeRecord(e, s, pid, dead, mine = null, due = null) {
   const b = e._beat && (!s.beat || e._beat.at > s.beat.at) ? e._beat : s.beat || null;
   return {
     t: foeToken(e.instanceId), x: Math.round(s.x), y: Math.round(s.y),
@@ -432,9 +606,14 @@ function foeRecord(e, s, pid, dead) {
       ...(s.cry && Date.now() - s.cry.at < CRY_MS && !dead ? { cy: s.cry.text } : {}), ...(s.gang && s.gang === e.instanceId ? { ld: 1 } : {}),
       // lurking at home, the way it faces with its back to the wall (radians, 0 east): the view leans it there
       ...(s.lurk && s.state === 'idle' && !dead ? { ln: +s.lurk.face.toFixed(3) } : {}),
+      // a patrol officer working somebody over (plugins/patrol `_shake`): their street token, so the view lands its blows on them
+      ...(e._shake && !dead ? { sk: e._shake.t } : {}),
       n: e.name, hp: Math.max(0, e.hp ?? 0), hm: e.hp_max ?? e.hp ?? 1, tg: e.targetId === pid ? 1 : 0, id: e.instanceId,
-      // when its next swing is due (server ms), while it's fighting you: the view winds it up before it lands
-      ...(e.targetId === pid && !dead && e.lastAttack ? { nx: Math.max(e.lastAttack + SWING_MS() + (e._injurySwingMs || 0), e._dazedUntil || 0) } : {}),
+      // the one you're swinging at (the view's lock follows it), the one that's on you, and one stepping in for a swing
+      ...(mine === e.instanceId && !dead ? { me: 1 } : {}), ...(s.tok && !dead && e.targetId === pid ? (s.tok.main ? { mn: 1 } : { as: 1 }) : {}),
+      // when its next blow is due (server ms), while it's fighting you, off the order of blows (combat.js beatTape): the
+      // view winds it up before it lands. Only the one whose turn it is gets one; the rest wait their turn on the tape.
+      ...(e.targetId === pid && !dead && due?.has(e.instanceId) ? { nx: due.get(e.instanceId) } : {}),
       // dazed or down (plugins/injury): the view and the lock say so
       ...(e._dazedUntil > Date.now() && !dead ? { dz: 1 } : {}) },
   };
@@ -444,12 +623,15 @@ export function foesFor(p) {
   if (!at) return [];
   const out = [];
   const near = (s) => Math.abs(s.x - at.x) <= T.VIEW_TILES && Math.abs(s.y - at.y) <= T.VIEW_TILES;
+  // the tape, read once for the walker and only if something's fighting them: who swings next, and when
+  let due;
+  const dueOf = () => due || (due = new Map(beatTape(p).foes.filter((f) => f.intent === 'swing' || f.intent === 'heavy').map((f) => [f.id, f.at])));
   for (const e of world.enemies.values()) {
     if (e._dead) continue;
     const z = getZone(e.zoneId);
     if (!surface(z) || Math.abs(z.grid_x - at.x) > T.VIEW_TILES + 1 || Math.abs(z.grid_y - at.y) > T.VIEW_TILES + 1) continue;
     const s = streetOf(e);
-    if (s && near(s)) out.push(foeRecord(e, s, p.id, false));
+    if (s && near(s)) out.push(foeRecord(e, s, p.id, false, p.combatTargetId, dueOf()));
   }
   for (const { e } of bodiesNow(Date.now()).values()) if (e._street && near(e._street)) {
     const rec = foeRecord(e, e._street, p.id, true), c = corpseOf(e);
@@ -528,12 +710,12 @@ registerSwingContributor(swingCheck, 'streetfoes');
 
 const sent = new Map();   // pid -> signature of the last push
 function push(p, force = false) {
-  const foes = foesFor(p), fighters = fightersFor(p), you = guardOfWalker(p);
-  const sig = JSON.stringify([foes, fighters, you]);
+  const foes = foesFor(p), fighters = fightersFor(p), you = guardOfWalker(p), hold = holdOf(p);
+  const sig = JSON.stringify([foes, fighters, you, hold]);
   if (!force && sent.get(p.id) === sig) return;
   sent.set(p.id, sig);
   // `you`: the guard your own body stands in for your weapon (freelook-view.js selfFightClip), null for fists
-  sendToPlayer(p.id, { type: 'street_foes', foes, fighters, you, now: Date.now() });
+  sendToPlayer(p.id, { type: 'street_foes', foes, fighters, you, hold, now: Date.now() });
 }
 
 export function tick(now = Date.now()) {
@@ -556,7 +738,7 @@ schedule('1s', tick);
 // A beat (a swing, a hit, a death) goes out at once rather than on the next second.
 export function pushNow(pid) { const p = getLivePlayer(pid); if (p?._onFoot) push(p); }
 on('foot.pos', ({ playerId }) => pushNow(playerId));
-on('player.logout', ({ id } = {}) => sent.delete(id));
+on('player.logout', ({ id } = {}) => { sent.delete(id); assistAt.delete(id); });
 onFoeBeat((e) => {
   // a critical that didn't kill may take a limb off
   const B = e._beat;
@@ -578,4 +760,4 @@ onFoeBeat((e) => {
 
 export const hooks = {};
 export const commands = {};
-export const _test = { lurkFor, stepEnemy, foesFor, streetOf, sent, swingCheck, loseLimb, mobilityOf, bodies, bystanders, shaken, leaderFell, BYSTANDER, GANG, introAt, engageIntro, guardOfWalker };
+export const _test = { holdOf, onTile, assistAt, BROKEN, tokenStep, TOKENS, lurkFor, stepEnemy, foesFor, streetOf, sent, swingCheck, loseLimb, mobilityOf, bodies, bystanders, shaken, leaderFell, BYSTANDER, GANG, SPREAD, spreadBearings, packOf, engagedAt, engageLine, guardOfWalker };

@@ -18,9 +18,9 @@ import { momentClip, MOMENT_STAND_ONLY, MOMENT_GAZE } from '../actor-moments.js'
 import { actorBake, actorOutfit, actorSkinAt, actorSkinMix, actorSkinBlend, actorClipFace, actorStrideM, actorWalkSpeed, STRIDE_K, ACTOR_CLIPS, ACTOR_IDLES, ACTOR_IDLE_SLOT, ACTOR_ON_BEAT, DANCE_BEAT, ACTOR_ACTS, ACTOR_MAT, ACTOR_ROOM_CLIPS, ACTOR_PAIR_ACTS } from '../actor3d.js';
 import { softHead, SOFT_HEADS, HARD_HEADS } from '../actor-head.js';
 import { occlusionOf } from '../figure-occlusion.js';
-import { gaitFor } from '../actor-gait.js';
+import { gaitFor, RUN_GAIT } from '../actor-gait.js';
 import { cloudOf as poleCloudOf, POLE } from '../actor-pole.js';
-import { buildFigure, figureBuilt, figureKey, cutIsDress, figureGear, figureFabric, mutationLook, wildMutations, somaOf, FIGURE_FACIAL, FIG_SLOT, FIG_FABRIC, FIGURE_CUTS, bustApex, FIGURE_XBONES, EYE_STALKS, FIGURE_BONE_COUNT, FIGURE_BONES, FIGURE_BONE, SCULPT_BUILDS, FIGURE_CROWN, propKey, propsOf, propBind, propUpright, handScaleOf, cutPaint, FIGURE_BOTTOMS, hairLoose, CUTS_OF_BASE, cutBase } from '../figure.js';
+import { buildFigure, figureBuilt, figureKey, cutIsDress, figureGear, figureFabric, mutationLook, wildMutations, somaOf, FIGURE_FACIAL, FIG_SLOT, FIG_FABRIC, FIGURE_CUTS, bustApex, FIGURE_XBONES, EYE_STALKS, FIGURE_BONE_COUNT, FIGURE_BONES, FIGURE_BONE, SCULPT_BUILDS, FIGURE_CROWN, fittedBody, propKey, propsOf, propBind, propUpright, handScaleOf, cutPaint, FIGURE_BOTTOMS, hairLoose, CUTS_OF_BASE, cutBase } from '../figure.js';
 // a sculpted body's height as a scale on the standing figure: flags.figure.height (or the Lab's pick) in metres to the crown,
 // else the build's own (a woman's is 1.64 m, the figure is built at the man's 1.75 m)
 // Crates set down in a scene, by body id: [{ c, X, Y, Z }] in the room, kept while the scene lasts.
@@ -44,7 +44,7 @@ import { createBatch, vtx, lin, MAT } from './ballpark-mesh.js';
 import { multiply } from './core/mat4.js';
 import { FT_M } from '../../../../shared/world-scale.js';
 import { servoWhirr, shutterClick } from '../../../../shared/stalk-sfx.js';
-import { finishArms } from './figure-reach.js';
+import { finishArms, phoneDraw, keepArms, impactBones } from './figure-reach.js';
 import { MOTION_STYLE, motionOn, stepOf, deadPhase } from '../motion-style.js';
 import { INERTIA, Inertializer } from '../../../../shared/inertia.js';
 import { LAYERS, layerState, stepLayers, applyLayers } from '../actor-layers.js';
@@ -53,7 +53,7 @@ import { expressionOf, easeExpression } from '../../../../shared/expressions.js'
 import { faceEffort } from '../../../../shared/delivery.js';
 import { feelBand, wearFor } from '../../../../shared/comfort.js';
 import { undressKey } from '../../../../shared/undress.js';
-import { doorwaysOf, pieceBoxes, pieceHangs, HUNG_AT } from '../../../../shared/room-layout.js';
+import { doorwaysOf, pieceBoxes, pieceHangs, HUNG_AT, facing } from '../../../../shared/room-layout.js';
 
 let bake = null;
 // The body, baked once and kept; null until asked for (it takes a few hundred milliseconds).
@@ -211,6 +211,11 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   // a football helmet's face mask is in the frames' slot too: the card's white metal (gl/item-models.js helmet)
   // and its red crown is in the salvage slot (figure.js footballHelmet), the card's red
   if (fg?.hat === 'football') { put(FIG_SLOT.specs, c([232, 232, 234]), MAT.METAL ?? MAT.GLOSS); put(FIG_SLOT.salvage, c([196, 52, 36]), MAT.SATIN); }
+  // a bike helmet's lip, ear cups and strap are black rubber, and the light on its crown a lit red (figure.js motoHelmet)
+  // a leather helmet is leather, its odd panels a darker cream in the salvage slot and its stitching dark thread in
+  // the frames' slot (figure.js leatherHelmet)
+  if (fg?.hat === 'leather') { put(FIG_SLOT.hat, c(fg.hat_col || [226, 221, 205]), MAT.LEATHER); put(FIG_SLOT.salvage, c([206, 197, 176]), MAT.LEATHER); put(FIG_SLOT.specs, c([58, 50, 44]), MAT.CLOTH); }
+  if (fg?.hat === 'moto') { put(FIG_SLOT.specs, c([22, 22, 24]), MAT.SATIN); put(FIG_SLOT.salvage, c([236, 40, 34]), MAT.GLOSS); }
   // a rolled style, and on a close-up half the time one of the cuts that stands in for it (figure.js CUTS_OF_BASE), so
   // the street, which draws the cut as its base, still dresses them alike
   const base0 = soft ? pickOf([3, 3, 1, 4], 55) : f.face?.hairStyle ?? 0, alt = CUTS_OF_BASE[base0] || [base0];
@@ -1022,7 +1027,7 @@ const TEMP_SHARE = [0.3, 0.85];
 // a slot the pair spends together is theirs (pairClip), the rest each their own.
 // `day` (client/shared/npc-day.js npcDay) makes some slots a moment (actor-moments.js): a yawn, the watch, a stretch,
 // as often and as big as where they are in their day says. Without it the slots are as they always were.
-const MOMENT_KINDS = { stand: false, sit: true, sitHome: true, bar: false, shop: false, guard: false, rough: false, punter: false, sitPunter: true };
+const MOMENT_KINDS = { stand: false, sit: true, sitTable: true, sitHome: true, bar: false, shop: false, guard: false, rough: false, punter: false, sitPunter: true };
 function idlePlan(id, kind, t, feel = 0, pair = null, day = null) {
   const p0 = idlePlanOwn(id, kind, t, feel, pair);
   if (!day || !(kind in MOMENT_KINDS)) return p0;
@@ -1070,7 +1075,7 @@ const onBeatClip = (c) => { const d = CLIP_DUR[c]; if (!d) return false; const n
 
 function idlePlanOwn(id, kind, t, feel = 0, pair = null) {
   const own = ACTOR_IDLES[kind] || ACTOR_IDLES.stand, slot = ACTOR_IDLE_SLOT[kind] || IDLE_SLOT, R = rand(id), RP = pair ? rand(pair.key) : R;
-  const band = feel && !NO_TEMP.has(kind) ? feelBand(feel) : 0, temp = band ? ACTOR_IDLES[(kind === 'sit' || kind === 'sitHome' ? TEMP_SIT : TEMP_IDLES)[band]] : null;
+  const band = feel && !NO_TEMP.has(kind) ? feelBand(feel) : 0, temp = band ? ACTOR_IDLES[(kind === 'sit' || kind === 'sitHome' || kind === 'sitTable' ? TEMP_SIT : TEMP_IDLES)[band]] : null;
   const share = TEMP_SHARE[0] + (TEMP_SHARE[1] - TEMP_SHARE[0]) * Math.abs(feel);
   if (ACTOR_ON_BEAT.has(kind)) t = danceTime(t, id);
   const u = (t + (ACTOR_ON_BEAT.has(kind) ? Math.floor(R(6) * 8) * 4 * DANCE_BEAT : RP(6) * slot)) / slot, n = Math.floor(u), f = u - n;
@@ -1109,6 +1114,19 @@ function pairClip(pair, i) {
 // A seat at home: a sofa, an armchair, a bed sat on. People there get the home acts (ACTOR_IDLES.sitHome).
 // (room-layout.js names a sofa's or an armchair's places 'sofa' and a bed's or a couch's lying place 'lie')
 const HOME_SEAT = /^(sofa|lie)$/;
+// Whether somebody's knees are under a table: sat within KNEES_M of the edge of one tall enough to sit at. They keep both
+// legs down (ACTOR_IDLES.sitTable): a leg crossed or an ankle on a knee came up through the top.
+const KNEES_M = 0.55, TABLE_MIN_M = 0.5;
+function atTable(L, body) {
+  if (!body.at || !L?.placed) return false;
+  const k = L.spec?.unit === 'ft' ? 1 / FT_M : 1;
+  return L.placed.some((p) => {
+    if (p.arche !== 'table' || p.form === 'coffee' || !(p.h >= TABLE_MIN_M * k)) return false;
+    const [fu, fv] = facing(p.turn || 0), du = body.at[0] - p.u, dv = body.at[1] - p.v;
+    const x = Math.abs(-fv * du + fu * dv) - p.w / 2, z = Math.abs(fu * du + fv * dv) - p.d / 2;
+    return Math.hypot(Math.max(0, x), Math.max(0, z)) < KNEES_M * k;
+  });
+}
 const homeSeat = (body) => HOME_SEAT.test(String(body.seat?.kind || ''));
 // Who is sat beside whom: seated, awake, idle people within PAIR_REACH metres of each other facing the same way,
 // each the other's nearest, so three on a sofa make one pair and one on their own. `side` is where the other one
@@ -1182,6 +1200,20 @@ export const figureLooks = (body) => ['hd', 'lite'].map((lv) => lookOf(body.id, 
 // `eye` is the camera, and lets a close-up figure drop to the lite one with distance.
 // `hour` (the game's) and `now` (ms) give each person their day (npc-day.js), and with it their moments; a caller that
 // leaves them out gets the slots as they always were.
+// A ROOM'S CLOSE-UP PEOPLE AS THE INTERIORS LAYER DRAWS THEM (gl/interiors.js `figLive.recs`): the bodies posed, and
+// what a body says of its own drawing put on its record (your head cut away seen from inside it; the podium's wireframe
+// printed up to a height). The page's owFigTick and the street's worker (glass/foot-worker.js roomFigs) both make them
+// here, so a room's people are drawn alike whichever thread paints it (glass-120.md "Rooms on the worker").
+export function roomFigRecs(L, shown, t) {
+  const recs = shown.length ? figurePeople(L, shown, t, { level: 'hd' }) : [];
+  recs.forEach((q, i) => {
+    if (q && shown[i].noHead) q.noHead = shown[i].noHead;
+    // whose turn it is in a fight (house-style.js turnInkOf, freelook-view.js owTurns): the line's colour and the wash
+    if (q && shown[i].turn) { q.turn = shown[i].turn; q.dim = !!shown[i].dim; }
+    if (q && shown[i].outline) { q.outline = true; q.outlineForm = 1; q.printAt = shown[i].printAt ?? 99; q.printUp = !!shown[i].printUp; q.armK = shown[i].armK || null; }
+  });
+  return recs;
+}
 export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null, hour = null, now = null } = {}) {
   const out = [], pairs = pairsOf(L, bodies);
   for (const body of bodies) {
@@ -1198,17 +1230,19 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     if (body.weight !== undefined && body.weight !== '') o = { ...o, key: { ...o.key, weight: Math.round(body.weight * 10) / 10 } };
     if (o.key.sculpt && body.bust != null) o = { ...o, key: { ...o.key, bust: Math.round(body.bust * 10) / 10 } };
     if (o.key.sculpt && body.muscle != null) o = { ...o, key: { ...o.key, def: Math.round(body.muscle * 10) / 10 } };
+    if (o.key.sculpt && body.mass != null) o = { ...o, key: { ...o.key, mass: Math.round(body.mass * 10) / 10 } };
     if (o.key.sculpt && body.butt != null) o = { ...o, key: { ...o.key, butt: Math.round(body.butt * 10) / 10 } };
     // garments off (client/shared/undress.js): the Room Stage says how many, as each comes off in the hands
     if (o.key.sculpt && body.undress?.off > 0) o = { ...o, key: undressKey(o.key, body.undress.layers, body.undress.off, { soft: o.key.bust != null || body.sex === 'female', mature: !!globalThis.__figureMature }) };
     // `clip` is the stage's when they're walking or talking; a walk's phase is how far they've come
     // a walk is walked in their own gait (actor-gait.js gaitFor): told, or from their mood, age, weight and habit
     const lying = body.pose === 'lie', told = body.clip || (body.pose === 'sit' ? 'sit' : lying ? 'lieBack' : 'idle');
-    const clip = told === 'walk' ? gaitFor({ ...body, age: o.age, weight: o.key.weight }, rand(body.id)(88)) : told, dur = CLIP_DUR[clip] || 4;
+    // (a crowd's `run`, the street's baked run, is the run gait it was baked from: the same steps, close up)
+    const clip = told === 'walk' ? gaitFor({ ...body, age: o.age, weight: o.key.weight }, rand(body.id)(88)) : told === 'run' ? RUN_GAIT : told, dur = CLIP_DUR[clip] || 4;
     // with nothing to do, what they're doing comes off their id and the clock: from what suits how they are, asleep
     // or out cold, or at the work they're at (`manner`, plugins/roomstage)
     const home = homeSeat(body);
-    const kind = lying ? body.rest || (home ? 'lieHome' : 'lie') : body.pose === 'sit' ? (body.rest === 'sleep' ? 'sitSleep' : body.rest === 'out' ? 'sitOut' : body.manner === 'punter' ? 'sitPunter' : home ? 'sitHome' : 'sit') : body.manner || body.figure?.manner || 'stand';
+    const kind = lying ? body.rest || (home ? 'lieHome' : 'lie') : body.pose === 'sit' ? (body.rest === 'sleep' ? 'sitSleep' : body.rest === 'out' ? 'sitOut' : body.manner === 'punter' ? 'sitPunter' : home ? 'sitHome' : atTable(L, body) ? 'sitTable' : 'sit') : body.manner || body.figure?.manner || 'stand';
     const idle = !body.clip && body.phase === undefined && (body.pose === 'sit' || body.pose === 'stand' || lying);
     // on air (a TV set's people, sequence-player.js) nobody takes a moment: no phone, no watch, no look away
     const day = idle && !body.onAir && hour != null && now != null && body.id != null && !body.rest ? npcDay(String(body.id), now, hour, body.manner || '') : null;
@@ -1349,7 +1383,9 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // the head goes where the eyes go, and turns to whoever's watching when they come close
     // a mood carries the head its own way and sends the eyes somewhere (expressions.js headP to gazeY)
     const gazeM = X ? [gaze[0] + 0.5 * (X.gazeX || 0), gaze[1] + 0.3 * (X.gazeY || 0)] : gaze, att = X ? [0.3 * (X.headP || 0), 0.3 * (X.headY || 0), 0.3 * (X.headR || 0)] : null;
-    const { S: S1a, eyes } = lying || ragged ? { S: S0, eyes: gazeM } : lookAround(S0, body, kind, O, AX, AY, AZ, eye, gazeM, t, att);
+    const { S: S1l, eyes } = lying || ragged ? { S: S0, eyes: gazeM } : lookAround(S0, body, kind, O, AX, AY, AZ, eye, gazeM, t, att);
+    // a blow just taken (`impact`, fight-strike.js): the part hit knocked along the blow's line, over the clip and the look
+    const S1a = body.impact && !lying && !ragged ? impactBones(S1l, impactOf(body.impact, AX, AY, AZ)) : S1l;
     // the collarbones, from where the arms point (every close-up body is weighted to them)
     const S1 = shoulderGirdle(S1a);
     // the grown bones, off the posed ones (only a mutated body has anything on them)
@@ -1359,8 +1395,11 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const S2 = lens ? stalkBones(S2g, body, t, R0(67), O, AX, AY, AZ, statureK(o.key, body), lens) : S2g;
     // the hands, and the arms finished so what's in a hand arrives at the mouth, the nose or the arm (gl/figure-reach.js)
     const playing = mx ? (mx.k > 0.5 ? mx.b : mx.a) : cur ? cur.c : clip;
-    const arms = finishArms(S2, { clip: playing, key: o.key, grip: holding(body.fingers ? flexGrip(body.fingers, t, R0(68)) : GRIP_LIVE[playing] ? GRIP_LIVE[playing](t, +body.phase || 0) : gripOf(playing), o.key.prop), props: propsOf(o.key.prop || ''), holds: body.holds || {}, meal: body.meal || false, t, id: body.id, lift: body.lift || 0, table: Array.isArray(body.meal?.at) && L.world ? L.world(0, 0, body.meal.at[2])[1] - L.world(0, 0, 0)[1] : null, reach: reachOf(body, O, AX, AY, AZ), aim: body.aim?.local ? { side: body.aim.side, goal: body.aim.local, k: body.aim.k, out: body.aim.out } : null, mood: body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out ? null : body.mood || null, pole: poleAt, phase: cur ? Math.min(0.999, Math.max(0, cur.p)) : 0, stature: poleHk });
+    // a phone comes out of a pocket and goes back in one (phoneDraw), unless the hands are wanted for something now
+    const draw = phoneDraw(fid, playing, cur ? cur.p : 0, t, { busy: ragged || atPoleNow || !!(body.strike || body.aim || body.reach?.k > 0 || body.holds?.L || body.holds?.R), props: propsOf(o.key.prop || '') }) || false;
+    const arms = finishArms(S2, { draw, clip: playing, key: o.key, grip: holding(body.fingers ? flexGrip(body.fingers, t, R0(68)) : GRIP_LIVE[playing] ? GRIP_LIVE[playing](t, +body.phase || 0) : gripOf(playing), o.key.prop), props: propsOf(o.key.prop || ''), holds: body.holds || {}, meal: body.meal || false, t, id: body.id, lift: body.lift || 0, table: Array.isArray(body.meal?.at) && L.world ? L.world(0, 0, body.meal.at[2])[1] - L.world(0, 0, 0)[1] : null, reach: reachOf(body, O, AX, AY, AZ), strike: strikeOfBody(body, O, AX, AY, AZ, statureK(o.key, body)), aim: body.aim?.local ? { side: body.aim.side, goal: body.aim.local, k: body.aim.k, out: body.aim.out } : null, mood: body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out ? null : body.mood || null, pole: poleAt, phase: cur ? Math.min(0.999, Math.max(0, cur.p)) : 0, stature: poleHk });
     const S = arms.S;
+    keepArms(fid, S);
     { const lk = +(body.limb || body.figure?.limb || 1); if (lk > 1.001 && lk < 1.3) longLimbs(S, lk); }
     // stood on the floor: the lowest sole point at zero, as the bake drops its frames. Lying, the feet are where
     // placeOf puts them, and a knee drawn up mustn't slide the whole body up the bed
@@ -1464,7 +1503,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // a long coat's or skirt's panels: four springs round it, each hung off its thigh, and a link below each for the
     // hem, so a stride kicks the front, the back trails, and a stop swings it all on past the legs (figure-hd.js coatSway)
     const coat = coatOf(o.key, body.id, S0, drop, O, AX, AY, AZ, t, here);
-    const nip = o.key.sculpt ? [...bustApex(o.key.bust ?? (softHead(o.key.head) ? 0.35 : 0), o.key.weight ?? null), ...nipK(o.key.mis)] : null;
+    const nip = o.key.sculpt ? [...bustApex(o.key.bust ?? (softHead(o.key.head) ? 0.35 : 0), o.key.weight ?? null, fittedBody(o.key)), ...nipK(o.key.mis)] : null;
     // (a chrome figure, flags.figure.chrome, is mirror on any screen: a plain scene here, which GLASS fills in with what it reflects)
     // her pole in the room for the shader's press ([x, z, r, foot, top], gl/figure-hd.js uPole)
     const poleRec = atPoleNow ? [O[0] + AZ[0] * POLE.z, O[2] + AZ[2] * POLE.z, POLE.r, O[1] - 0.02, O[1] + POLE.top] : null;
@@ -1480,7 +1519,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
 export function figureLook(body, level = 'hd') {
   let o = lookOf(body.id, level, body.dress || '', !!body.sculpt, body.sex || '', body.figure || null, body.wear || null);
   if (body.facial) { const fl = facialLook(body.facial), fv = o.faceV.slice(); fv[2] = fl.stubble; o = { ...o, faceV: fv, beardA: fl.beardA, beardB: fl.beardB, key: { ...o.key, beard: fl.beardMesh } }; }
-  const nip = o.key.sculpt ? [...bustApex(o.key.bust ?? 0, o.key.weight ?? null), ...nipK(o.key.mis)] : null;
+  const nip = o.key.sculpt ? [...bustApex(o.key.bust ?? 0, o.key.weight ?? null, fittedBody(o.key)), ...nipK(o.key.mis)] : null;
   return { key: o.key, nip, print: o.print, badge: o.badge || 0, badgeClub: o.badgeClub, hatF: o.hatF, hatU: o.hatU, scarfC: o.scarfC, col: o.col, surf: o.surf, fab: o.fab, mut: o.mut || 0, mutCol: o.mutCol, tat: o.tat || 0, tatArt: o.tatArt || 0, tatCol: o.tatCol, grit: o.grit || 0, face: o.face, lip: o.lip, lipstick: o.lipstick, iris: o.iris, faceV: o.faceV, age: o.age, smile: o.smile, trim: o.trim, tie: o.tie,
     expr: null, sneer: 0, beardA: o.beardA, beardB: o.beardB, mouthA: [0, 0, 0], mouthB: [0, 0, 0], blink: 0, faceUp: faceUpOf(o.key), chinLong: chinLongOf(o.key), realEye: o.key.sculpt && o.key.level === 'hd', gaze: [0, 0],
     gloves: o.gloves, glove: o.glove, neck: o.neck, slit: o.slit, wild: o.wild, mark: o.mark, markCol: o.markCol, wrapCol: o.wrapCol };
@@ -1875,6 +1914,19 @@ function lookAround(S, body, kind, O, AX, AY, AZ, eye, gaze, t, att = null) {
 // ahead, actor3d.js's), laid on its back along the piece when it's lying.
 // A hand sent to a point in the room ('reach': { side, w (a world point, as L.world gives), k }), a chessman picked up
 // (gl/room-chess-play.js): the point in the figure's bind space, through the frame placeOf stood them in.
+// A blow thrown (`strike`: { w, clip, ph, miss }, `w` the point it lands on in the room's frame): the point in the body's
+// own bind space for gl/figure-reach.js strikeArms. The body's stood scaled by its stature about the floor under it.
+function strikeOfBody(body, O, AX, AY, AZ, hk = 1) {
+  const r = body.strike;
+  if (!r || !Array.isArray(r.w)) return null;
+  const d = [r.w[0] - O[0], r.w[1] - O[1], r.w[2] - O[2]], dot = (a) => (a[0] * d[0] + a[1] * d[1] + a[2] * d[2]) / (hk || 1);
+  return { goal: [dot(AX), dot(AY), dot(AZ)], clip: r.clip, ph: +r.ph || 0, miss: !!r.miss };
+}
+// A blow taken (`impact`: { dir (room frame), part, k, tau }): its way in the body's own frame
+function impactOf(imp, AX, AY, AZ) {
+  const d = imp.dir || [0, 0, 0], dot = (a) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+  return { dir: [dot(AX), dot(AY), dot(AZ)], part: imp.part, k: imp.k ?? 1, tau: imp.tau };
+}
 function reachOf(body, O, AX, AY, AZ) {
   const r = body.reach;
   if (!r || !(r.k > 0)) return null;

@@ -77,6 +77,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy humps its whole length up out of the water toward $player.",

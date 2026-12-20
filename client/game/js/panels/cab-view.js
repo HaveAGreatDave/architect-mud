@@ -136,7 +136,7 @@ const CONTROLS = [
   ['T / GALLEY', "What's in the cab to eat or drink, with your food and water bars over it. Every row runs the ordinary eat or drink command, so it does exactly what typing would. This is a flap, not a second way to eat."],
   ['D', 'Damage. Four bars: engine, wheels, body, and the trailer if you have one. The strip in the corner is always there; this opens it out.'],
   ['N', "Nav marks. The red chevrons that point at traffic you can't see and the mark on your waypoint, off, and the glass is just the road. Remembered. The free camera hides them regardless, because they point the way the TRUCK is facing and it isn't on the truck."],
-  ['⊟ / ⛶ / ⤢', "Three rungs of the same ladder. Hide the text panel for more road; fullscreen takes the command box with it; big screen takes the whole page, no sidebar, no panels, nothing on the glass but the road. Esc comes back from the last one."],
+  ['⛶ / ⤢', "Two rungs of the same ladder. Fullscreen hides the command box; big screen takes the whole page, no sidebar, no panels, nothing on the glass but the road. Esc comes back from the last one."],
 ];
 
 // Damage HUD words; the numbers and bands are the server's (damage.js). Each note names the consequence.
@@ -429,12 +429,11 @@ export function openCab(ctx = {}) {
              can get lost on. Same glyph the flight sim's orbit reset uses. -->
         <button class="cab-cbtn cab-orbitreset" title="point the camera back down the road" hidden>⟲</button>
         <button class="cab-cbtn cab-helpbtn" title="controls (?)">?</button>
-        <!-- HIDE-PANEL, THEN FULLSCREEN, THEN BIG SCREEN, in that order — they're one ladder and
+        <!-- FULLSCREEN, THEN BIG SCREEN, in that order — they're one ladder and
              it should read as one, with the biggest rung at the end of the row nearest the corner.
-             ⊟ takes the log, ⛶ takes the command box with it, ⤢ takes the whole page: no sidebar,
+             The log is always folded in here. ⛶ takes the command box, ⤢ takes the whole page: no sidebar,
              no header, and nothing on the glass but the road. Esc comes back from that one; it's
              the only rung that isn't its own toggle, because in it the button is gone. -->
-        <button class="cab-cbtn cab-hidebtn" title="hide the text panel, more road">⊟</button>
         <button class="cab-cbtn cab-fsbtn" title="fullscreen">⛶</button>
         <button class="cab-cbtn cab-bigbtn" title="${BIGSCREEN_TITLE}">${BIGSCREEN_GLYPH}</button>
       </div>
@@ -2031,11 +2030,10 @@ export function openCab(ctx = {}) {
 
   // ── THE VIEW CHROME ────────────────────────────────────────────────────────
   const fsBtn = container.querySelector('.cab-fsbtn');
-  const hideBtn = container.querySelector('.cab-hidebtn');
   const viewBtn = container.querySelector('.cab-viewbtn');
-  // Big screen is a separate layer, so ⛶ and ⊟ keep their state; bigscreen.js keeps its lit state.
+  // Big screen is a separate layer, so ⛶ keeps its state; bigscreen.js keeps its lit state.
   bindBigScreenButton(container.querySelector('.cab-bigbtn'));
-  bindSeatRungs({ hide: hideBtn, fs: fsBtn });   // ⊟ and ⛶, opening on ⊟ (seat-ladder.js)
+  bindSeatRungs({ fs: fsBtn });   // seat-ladder.js
   window.dispatchEvent(new Event('pane:claimed'));   // a phone keeps #area-pane collapsed until told
   // The external view is the renderer's existing chase camera. ⚠ The rig must never become a world
   // object (the collision probe would hit it); it's the renderer's own-ship.

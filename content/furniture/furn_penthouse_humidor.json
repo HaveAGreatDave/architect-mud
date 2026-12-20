@@ -14,6 +14,10 @@
       ],
       "form": "humidor"
     },
+    "spot": {
+      "along": 6.1,
+      "wall": "right"
+    },
     "vend_cooldown_s": 5,
     "vend_line": "The slot takes your card, the lock lets go with a breath of cool air, and you lift a cigar off the rack. Behind the glass, the carriage slides another into its place.",
     "vend_price": 40,

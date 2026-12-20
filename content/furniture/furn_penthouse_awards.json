@@ -1,0 +1,35 @@
+{
+  "description": "A glass case with one award in it, for Best Late Programme. It was made with room for three. The lights in it are still pointed at all three places.",
+  "flags": {
+    "aliases": [
+      "award",
+      "trophy",
+      "case",
+      "awards"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.9,
+        0.9,
+        2
+      ],
+      "form": "trophy"
+    },
+    "spot": {
+      "at": [
+        -2.9,
+        4.6
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_penthouse_awards",
+  "name": "award case",
+  "object_type": "decoration",
+  "price": 0,
+  "zone_id": "zone_solenne_penthouse_2"
+}

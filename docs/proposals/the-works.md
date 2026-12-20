@@ -175,9 +175,14 @@ none of them is written on a wall. The signs carry the companies:
   ⚠ A lit face has to be at least 0.12 brighter by night than by day (luma), or GLASS's shader takes it for a
   wall and dims it grey; the rule is a comment above `FURNACE_DAY`. ⚠ The panes roll off the bay's place, never
   `night`, so the day and night captures match face for face.
-- **The statue of Hephaestus** in the forecourt (bc 1, br 0): a bronze smith at his anvil on a stepped plinth
-  engraved with his name and "Smith of the Gods", lit by two floods. He's sooted dark (`ty_hf_bronze`) except where
-  people rub him for luck: the anvil's face, the horn, his toe and his knee are bright brass (`ty_hf_brass`).
+- **The statue of Hephaestus** in the forecourt (bc 1, br 0): a bearded smith in a draped tunic, hammer up, holding
+  the work to his anvil in tongs, on a rock and a stepped plinth engraved with his name and "Smith of the Gods", lit
+  by two floods. He's weathered bronze except where people rub him for luck: the anvil's face and horn and his
+  front toes are bright brass. Since 2026-12-15 the figure is a baked mesh of about 7,300 triangles
+  (`client/shared/hephaestus-statue.js`), reduced from the Modelshop reference by
+  `tools/mesh-gen/statues/hephaestus.py` and laid down by `glass/sculpture.js`. Edit the script, never the bake, then
+  run `npm run shapes:bake` and `npm run lite:bake`. ⚠ `SMITH_HULL` in the arm has to hold the whole figure, or
+  `gl:mesh` fails.
 - **Three stacks** with soot bands, plinths and ladders, each venting a column of smoke (below), and two ladle
   cranes over the yards either side.
 

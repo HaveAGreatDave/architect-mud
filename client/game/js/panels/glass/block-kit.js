@@ -199,7 +199,7 @@ export function blockKit(a, bc, br, facing = 'north', size = [3, 2]) {
     markDoorway(F, lx, ly, hw, 0, head);
   }
 
-  return { X0, X1, Y0, Y1, owns, near, L, P, box, seg, strut, drum, drumStyle, sphere, face, rect, archWin, sunburst, words, pool, smoke, plume, blink, wire, door, night, now, seed };
+  return { X0, X1, Y0, Y1, owns, near, L, Lr, P, box, seg, strut, drum, drumStyle, sphere, face, rect, archWin, sunburst, words, pool, smoke, plume, blink, wire, door, night, now, seed };
 }
 
 // A row's facing, as the coliseum's: the entrance's direction in block coordinates (v is south).

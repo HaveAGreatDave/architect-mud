@@ -12,6 +12,8 @@
 import { createFreeCam, freeCamHint, bindFreeCamPointer, bindFreeCamIdle } from './freecam.js';
 import { buildUnder, confine, nearestNode, STRIDE, ANNEX_Z } from './under-scene.js';
 import { loadCss } from '../../../shared/dom.js';
+import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
+import { claimSeatKeyboard, endSeatKeyboard } from './seat-keys.js';
 import { hostGL } from './gl/core/host.js';
 import { presentTarget } from './gl/core/present.js';
 import { msaaTarget, target as glTarget } from './gl/core/target.js';
@@ -267,6 +269,8 @@ export function openUnderLook(ctx = {}) {
   freeCam.rebase(start.x - (ctx.gx || 0), start.y - (ctx.gy || 0));
 
   st = { root, mount, gl, freeCam, alive: true, raf: 0, last: performance.now(), head: 1, ghost: false, onExit: ctx.onExit || (() => {}), teardown: [] };
+  bindSeatRungs();   // the log folds away, as under every 3-D view (seat-ladder.js)
+  claimSeatKeyboard(root, { label: 'UNDER' });   // and ` opens the quick-say box
   const lampBtn = root.querySelector('[data-lamp]'), ghostBtn = root.querySelector('[data-ghost]');
   const syncBtns = () => { lampBtn.classList.toggle('on', st.head > 0); ghostBtn.classList.toggle('on', st.ghost); };
   syncBtns();
@@ -383,6 +387,8 @@ export function closeUnderLook() {
   cancelAnimationFrame(s.raf);
   for (const f of s.teardown) { try { f(); } catch { /* keep tearing down */ } }
   try { s.freeCam.close(); } catch { /* */ }
+  endSeatKeyboard(s.root);
+  clearSeatRungs();
   if (s.mount) s.mount.innerHTML = '';
 }
 

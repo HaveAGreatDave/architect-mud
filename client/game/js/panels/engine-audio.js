@@ -12,7 +12,7 @@
 // clunks, and gust thumps. All guarded — silent if the audio engine isn't up.
 
 import { TRUCK_HORNS } from '../../../shared/truck-horns.js';
-import { seatLive } from './seat-audio.js';
+import { THUNDER_NEAR, THUNDER_FAR, THUNDER_NEAR_TILES } from '../../../shared/strike-feed.js';
 function AE() { return window.AudioEngine; }
 
 // Per-class engine character.
@@ -27,8 +27,8 @@ const CLASS_AUDIO = {
   wreck:      { idle: [47, 73],  power: [100, 150], wave: 'sawtooth', nm: 0.6, wind: 1.0, detune: 1 },
 };
 // A class with no voice of its own yet borrows one: the Hedgehog runs the Wolverine's Brakk freight
-// motors until its own (docs/proposals/hover-bikes.md, phase 4).
-const VOICE_BORROW = { hedgehog: 'wolverine' };
+// motors and the Swift the Merlin's Corvane fans until their own (docs/proposals/hover-bikes.md, phase 4).
+const VOICE_BORROW = { hedgehog: 'wolverine', swift: 'merlin' };
 const voiceCls = (cls) => VOICE_BORROW[cls] || cls;
 const prof = (cls) => CLASS_AUDIO[voiceCls(cls)] || CLASS_AUDIO.prop;
 
@@ -130,7 +130,8 @@ const voiceOf = (cls) => FE_VOICE[voiceCls(cls)] || FE_VOICE.prop;
 // FLYBY_LOUD is how loud each class is, as the distance in tiles at which it's at full level
 // (`ref`) and the distance past which it isn't worth a voice (`hear`). A heavy is heard right
 // across a district; an ultralight barely over the next roof.
-const FLYBY_CLASS = { grasshopper: 'ultralight', drake: 'prop', jet: 'heavy' };
+// The Swift going over is a bike, so it takes the Hedgehog's pass until it has its own.
+const FLYBY_CLASS = { grasshopper: 'ultralight', drake: 'prop', jet: 'heavy', swift: 'hedgehog' };
 export const FLYBY_LOUD = {
   ultralight: { ref: 1.0, hear: 22 }, wreck: { ref: 1.8, hear: 30 }, prop: { ref: 2.2, hear: 36 },
   locust: { ref: 2.6, hear: 40 }, divebomber: { ref: 3.2, hear: 48 }, heli: { ref: 5.0, hear: 70 },
@@ -146,6 +147,9 @@ export const flybyClass = (cls) => {
   if (c === 'hedgehog') return c;
   return c === 'heli' || FE_VOICE[c] && c !== 'truck' ? c : null;
 };
+// A fan-lift craft's fan numbers (FE_VOICE's `fan`), or null: for the street traffic's road voices
+// (traffic-audio.js), which are the same fans at a lower throttle.
+export const hoverFanOf = (cls) => FE_VOICE[FLYBY_CLASS[cls] || cls]?.fan || null;
 export function flybyCue(cls, { muffled = false } = {}) {
   const c = flybyClass(cls) || 'prop', A = { a: 0.9, d: 0, s: 1, r: 1.2 };
   if (c === 'heli') {
@@ -544,57 +548,38 @@ function localWeatherKey(sky) {
   if (here.precipRate > 0) return k === 'storm' ? 'storm' : (here.precipType === 'snow' ? 'snow' : 'rain');
   return k === 'rain' || k === 'storm' || k === 'snow' ? null : k;
 }
-let curWeather = null, _lastThunder = 0;
+let curWeather = null;
 
-// Recorded thunder claps — the same samples the ground weather plays on `weather.thunder`
-// (thunder4/5/6). Far cleaner than a synthesized noise burst, which read as static hiss.
-// snes_bits:0 bypasses AudioEngine's retro bit-crush so the recording stays crisp.
-const THUNDER_SAMPLES = [
-  'smp_357d0dd8-6e28-44c8-8db9-33ede3ca6e79',   // thunder4
-  'smp_457b9e5f-a133-4351-bd19-deedb2e96fd4',   // thunder5
-  'smp_94055023-841c-4346-8f75-ba4b85a28eee',   // thunder6
-  'smp_field_thunder_a',                         // field recordings (client/shared/field-recordings.js)
-  'smp_field_thunder_b',
-];
-// `position` (seatSpot in seat-audio.js) places the clap in a GLASS seat. The caller's gain already
-// says how far off it is, so the panner only gives it a direction: no rolloff, no doppler.
-export function playThunderSample(gain = 0.6, position = null) {
+// A recorded clap `dist` tiles off, near or far by the distance (client/shared/strike-feed.js).
+// `position` (seatSpot in seat-audio.js) places it in a GLASS seat; the gain already says how far
+// off it is, so the panner only gives it a direction: no rolloff, no doppler.
+export function playThunderSample(gain = 0.6, position = null, dist = 0) {
   const ae = AE(); if (!ae?.playSample) return;
-  const id = THUNDER_SAMPLES[(Math.random() * THUNDER_SAMPLES.length) | 0];
+  const pool = dist < THUNDER_NEAR_TILES ? THUNDER_NEAR : THUNDER_FAR;
+  const id = 'smp_field_' + pool[(Math.random() * pool.length) | 0];
   const at = position ? { position, rolloff: 0, doppler: false } : {};
   try { ae.playSample({ id, snes_bits: 0, category: 'ambient', priority: 4, config: { gain: 1 } }, { gain, ...at }); } catch {}
 }
 
-// Proximity of the aircraft to the nearest storm cell of the live weather field: 1 inside the
-// cell, falling to 0 by ~STORM_FALLOFF tiles beyond its edge. Drives thunder cadence + volume so
-// only storms actually near the plane rumble (distant cells stay silent). `near` is 0 if we have no
-// field / position (the old always-on ambient cadence is retired in favour of this). `at` is where
-// the clap comes from, relative to the aircraft in tiles: the nearest storm cell's edge on our
-// side, or somewhere a few tiles off when we're inside it.
-const STORM_FALLOFF = 45;
-function stormNearest(s) {
-  const cells = s?.sky?.field?.cells; const ax = s?.acX, ay = s?.acY;
-  if (!cells || !cells.length || ax == null || ay == null) return { near: 0, at: null };
-  let near = 0, at = null;
-  for (const c of cells) {
-    if (c.type !== 'storm') continue;
-    const d = Math.hypot(c.x - ax, c.y - ay), edge = d - (c.r || 0);
-    const n = edge <= 0 ? 1 : Math.max(0, 1 - edge / STORM_FALLOFF);
-    if (n > near) {
-      near = n;
-      if (edge > 0) at = [(c.x - ax) * edge / d, (c.y - ay) * edge / d, 0];
-      else { const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 5; at = [Math.cos(a) * r, Math.sin(a) * r, 0]; }
-    }
-  }
-  return { near, at };
+// What the windscreen is drawing falling past the canopy, set each frame by windshield.js from the
+// weather it samples at the aircraft. The canopy bed plays what's drawn: rain you can hear is rain
+// you can see. Stale after a second (no windscreen up), when the bed falls back to the body's tile.
+let _seen = null;
+export function setCanopyPrecip(rate, type, storm) { _seen = { rate, type, storm, at: Date.now() }; }
+function seenWeatherKey(sky) {
+  if (!_seen || Date.now() - _seen.at > 1000) return localWeatherKey(sky);
+  if (!(_seen.rate > 0.02)) return null;
+  if (_seen.type === 'snow' || _seen.type === 'sleet') return 'snow';
+  return _seen.storm > 0.3 ? 'storm' : 'rain';
 }
+
 // `s` = the cockpit state: { sky, airborne, spd, atmos:{windKt,turb} }. The bed is driven by
 // the SAME sampled atmosphere the flight model uses — so the precip hiss swells with the gusts
 // you feel and intensifies with airspeed (more weather hitting the canopy). Unified atmosphere.
 function applyWeather(s) {
   const ae = AE(); if (!ae) return;
   const sky = s?.sky, airborne = !!s?.airborne;
-  const key = airborne ? localWeatherKey(sky) : null;
+  const key = airborne ? seenWeatherKey(sky) : null;
   if (key !== curWeather) {
     if (curWeather) { ae.setLoopGain?.('flt-weather', 0, 0.7); setTimeout(() => { try { ae.stopLoop('flt-weather'); } catch {} }, 800); }
     curWeather = key;
@@ -605,18 +590,7 @@ function applyWeather(s) {
     const windN = Math.min(1, (atmos.windKt || sky?.wind || 0) / 40);   // gust-inclusive → the bed pulses with gusts
     const spdN = Math.min(1, (s.spd || 0) / 200);                        // faster = more precip on the canopy
     ae.setLoopGain?.('flt-weather', Math.min(0.95, (0.24 + windN * 0.5 + spdN * 0.3) * WEATHER_LOOP[key].vol), 0.6);
-    // Thunder — a recorded clap, but ONLY when a storm cell is near the aircraft (closer ⇒ more
-    // frequent + louder). No fixed cadence: distant storms stay silent, and a min-interval keeps
-    // claps from clustering. Replaces the old always-on synthesized rumble that sounded like static.
-    if (key === 'storm') {
-      const { near, at } = stormNearest(s);
-      const nowMs = Date.now();
-      if (near > 0.08 && nowMs - _lastThunder > 2600 && Math.random() < 0.04 + near * 0.15) {
-        _lastThunder = nowMs;
-        // placed only while a seat is painting; the clap is relative to the aircraft either way
-        playThunderSample(0.3 + near * 0.6, at && seatLive() ? at : null);
-      }
-    }
+    // No thunder here: the cockpit hears the server's strikes (windshield.js), each one once.
   }
 }
 

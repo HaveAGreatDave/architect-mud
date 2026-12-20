@@ -46,6 +46,7 @@
   "dodge": 14,
   "faction": "ideology_wildblood",
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "The Field Cull adjusts its circuit by about four feet and continues.",

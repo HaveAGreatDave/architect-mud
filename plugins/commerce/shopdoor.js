@@ -296,6 +296,7 @@ function workDoor(zone, shut) {
   if (!door || door.hp <= 0) return false;    // a door off its hinges cannot be locked
   if (shut) {
     door.is_open = 0;
+    door._openForTrade = false;
     door.lock_state = 'locked';
     // The shop floor is the inside. Somebody caught in it at closing can still
     // walk out, and a resident of the building can still walk in: the engine's
@@ -309,6 +310,7 @@ function workDoor(zone, shut) {
     // business") and leaves the door open behind the vendor; without this the
     // boot reconcile would open a shop whose door still reads `closed` on examine.
     door.is_open = 1;
+    door._openForTrade = true;   // open for business, not propped open: the street still draws its leaves shut (plugins/freelook doorsWithLocks)
     door._autoLockedInside = null;
   }
   setDoorCache(door.id, door);

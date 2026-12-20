@@ -9,14 +9,28 @@
 import { roomLayout } from '../../../shared/room-layout.js';
 import { buildRoom, paintRoomTexture } from './gl/room-mesh.js';
 import { STRIDE } from './gl/ballpark-mesh.js';
+import { chunkBatch } from './gl/room-chunk.js';
+import { measureProbe, measureMirrors } from './gl/interiors-probe.js';
 
 // A material's picture (paintRoomTexture) is 5 to 35 ms of 2-D painting; on the page it ran as you turned round
 // the room you'd just walked into. Here it's painted on an OffscreenCanvas and sent back as an ImageBitmap.
 const offDoc = { createElement: () => new OffscreenCanvas(1, 1) };
+// The picture's mean colour, linear, as gl/interiors.js meanColour works it out. Read back here, on this thread: on the
+// page the readback waited on Chrome's GPU process, which while shaders compile is busy for seconds, and it was 25 s of
+// main thread on a login at the Clone Facility (2026-12-10). Null when it can't, and the page works it out as before.
+function meanOf(canvas) {
+  try {
+    const x = new OffscreenCanvas(4, 4).getContext('2d', { willReadFrequently: true });
+    x.drawImage(canvas, 0, 0, 4, 4);
+    const px = x.getImageData(0, 0, 4, 4).data, s = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) s[k] += px[i + k];
+    return s.map((v) => Math.pow(v / 16 / 255, 2.2));
+  } catch { return null; }
+}
 
-self.onmessage = ({ data: { id, spec, pieces, opts, fields, texture, seed } }) => {
+self.onmessage = ({ data: { id, spec, pieces, opts, fields, texture, seed, chunk, measure } }) => {
   if (texture) {
-    try { const bitmap = paintRoomTexture(offDoc, texture, seed).transferToImageBitmap(); self.postMessage({ id, bitmap }, [bitmap]); }
+    try { const c = paintRoomTexture(offDoc, texture, seed), mean = meanOf(c), bitmap = c.transferToImageBitmap(); self.postMessage({ id, bitmap, mean }, [bitmap]); }
     catch (err) { self.postMessage({ id, error: String(err?.stack || err) }); }
     return;
   }
@@ -30,6 +44,20 @@ self.onmessage = ({ data: { id, spec, pieces, opts, fields, texture, seed } }) =
       if (!b?.data) continue;
       if (b.data.length > b.n * STRIDE) b.data = b.data.slice(0, b.n * STRIDE);
       move.push(b.data.buffer);
+    }
+    // `measure`: the room's probe and mirrors (gl/interiors-probe.js) over its solid and textured parts, in the order
+    // room-interiors.js `parts` hands them to gl/interiors.js, kept on the solid batch with how many parts it covers;
+    // read off the batches' own data, before any sort
+    if (measure && out.solid) {
+      const solid = [out.solid, ...(out.textured ? out.textured.values() : [])].filter((b) => b && b.n > 0);
+      if (solid[0] === out.solid) out.solid.measure = { n: solid.length, probeAt: measureProbe(solid), mirrors: measureMirrors(solid) };
+    }
+    // `chunk` [min, cells]: the solid and textured parts sorted into runs here (gl/room-chunk.js), their boxes on the batch as `runs`
+    if (chunk) for (const b of [out.solid, ...(out.textured ? out.textured.values() : [])]) {
+      if (!b?.data) continue;
+      const C = chunkBatch(b, chunk[0], chunk[1]);
+      // in place of the batch's own data, not beside it: both were kept, which was every room's mesh in memory twice
+      if (C) { const i = move.indexOf(b.data.buffer); b.data = C.data; b.runs = C.ranges; if (i >= 0) move[i] = C.data.buffer; else move.push(C.data.buffer); }
     }
     self.postMessage({ id, mesh: out }, move);
   } catch (err) {

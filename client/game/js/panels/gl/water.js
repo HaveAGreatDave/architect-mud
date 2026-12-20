@@ -25,6 +25,7 @@ import { createSeaFoam } from './sea-foam.js';
 import { createSeaLip } from './sea-lip.js';
 import { BREAK_GLSL } from '../../../../shared/sea-breakers.js';
 import { linearOut, applyLinOut } from './colour.js';
+import { REFL_REPROJ_GLSL, bindReflReproj } from './mirror.js';
 
 // ⚠ THE SAME SIX AS THE SHADER'S OWN 'NEON_MAX', AND THEY HAVE TO AGREE — the GLSL one is inside a
 // template literal and cannot read this, which is the arrangement floor.js's MAX_WET already has.
@@ -411,6 +412,7 @@ uniform float uReflGain;   // 0..32, where 32 is as hard as Fresnel says it shou
 uniform float uReflBend;   // how far the wave normal drags the lookup, in PIXELS
 uniform float uSkyOn;
 uniform vec2  uReflVP;
+${REFL_REPROJ_GLSL}
 uniform vec3  uSkyTop;
 uniform vec3  uSkyHor;
 uniform vec2  uWindDir;   // where the wind is going, for the spindrift streaks
@@ -656,7 +658,7 @@ void main() {
   // reflection that disagreed with its own specular. Divided by the viewport so the amplitude is
   // pixels: a constant in UV is a bend that doubles when somebody halves the resolution dial.
   if (uReflOn > 0.5) {
-    vec2 ruv = gl_FragCoord.xy / uReflVP + N.xy * (uReflBend / uReflVP.y);
+    vec2 ruv = reflUV(gl_FragCoord.xy / uReflVP) + N.xy * (uReflBend / uReflVP.y);   // a kept mirror read where it was drawn (gl/mirror.js)
     vec4 im = texture(uRefl, ruv);
     // ⚠ AND WHERE THERE IS NO CITY OVERHEAD, THE WATER IS LOOKING AT THE SKY. The buffer holds the
     // city and nothing else and is cleared transparent, so open water would reflect NOTHING and
@@ -1073,7 +1075,7 @@ export function createWaterLayer(gl) {
     under: U('uUnder'), underD: U('uUnderD'), underExt: U('uUnderExt'),
     wind: U('uWind'), state: U('uState'), foam: U('uFoam'), tear: U('uTear'), wakeAmp: U('uWakeAmp'), windDir: U('uWindDir'),
     refl: U('uRefl'), sky: U('uSky'), rain: U('uRain'), reflOn: U('uReflOn'), reflGain: U('uReflGain'),
-    reflBend: U('uReflBend'), skyOn: U('uSkyOn'), reflVP: U('uReflVP'), skyTop: U('uSkyTop'), skyHor: U('uSkyHor'),
+    reflBend: U('uReflBend'), skyOn: U('uSkyOn'), reflVP: U('uReflVP'), reflH: U('uReflH'), reflRe: U('uReflRe'), skyTop: U('uSkyTop'), skyHor: U('uSkyHor'),
     nWake: U('uNWake'), wakeP: U('uWakeP'), wakeS: U('uWakeS'), hullP: U('uHullP'), hullS: U('uHullS'),
     nWash: U('uNWash'), washP: U('uWashP'), washAmp: U('uWashAmp'),
     lut0: U('uLut0'), mh: U('uMh'), r: U('uR'),
@@ -1299,6 +1301,7 @@ export function createWaterLayer(gl) {
     gl.uniform1f(loc.reflGain, s.seaRefl || 0);
     gl.uniform1f(loc.reflBend, s.seaReflBend == null ? 26 : s.seaReflBend);
     gl.uniform2f(loc.reflVP, R.w || 1, R.h || 1);
+    bindReflReproj(gl, loc.reflH, loc.reflRe, on ? R.H || null : null);
     const st = s.skyTop || [0.35, 0.5, 0.7], sh = s.skyHorCol || s.hor || [0.6, 0.7, 0.8];
     gl.uniform3f(loc.skyTop, st[0], st[1], st[2]);
     gl.uniform3f(loc.skyHor, sh[0], sh[1], sh[2]);

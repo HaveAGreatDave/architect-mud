@@ -18,9 +18,10 @@ import { wakeFromDream } from '../../server/engine/dreamscape.js';
 import { query, logActivity } from '../../server/models/db.js';
 import { getZoneEnemies, getZonePlayers, getZoneNpcs, getLivePlayer, getZone, createCorpse } from '../../server/engine/world.js';
 import { setFlag } from '../../server/engine/flags.js';
-import { playerAttackEnemy, playerAttackNpc, isOnCooldown, getCooldownRemaining, setCooldown, pvpSwingSleeping, registerPlayerCombat, killEnemyInstance, killNpcInstance, queuePowerAttack, powWindupMs, toughestAttacker, playerFleeRoll } from '../../server/engine/combat.js';
+import { npcSay } from '../../server/engine/npc-speech.js';
+import { playerAttackEnemy, playerAttackNpc, isOnCooldown, getCooldownRemaining, setCooldown, pvpSwingSleeping, registerPlayerCombat, killEnemyInstance, killNpcInstance, toughestAttacker, playerFleeRoll, beatHeldMs, pvpHeldMs, takeBeatAct, beatTape, inFight } from '../../server/engine/combat.js';
 import { naturalWeaponStats } from '../../server/engine/mutations.js';
-import { STANCES, getStance, setStance, isStance, swingInterval, armDodge, isDodging, stanceSummary, stanceTell, DODGE_WINDOW_MS } from '../../server/engine/stance.js';
+import { STANCES, getStance, setStance, isStance, swingInterval, isDodging, isBracing, stanceSummary, stanceTell, setNextAct, nextAct } from '../../server/engine/stance.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { sendToPlayer, getBroadcast } from '../../server/engine/messaging.js';
 import { allExits } from '../../server/engine/exits.js';
@@ -230,6 +231,7 @@ export async function resolveAttack(player, target, broadcast) {
 		);
 		result.corpseLink = corpseLink;
 	} else {
+		if (result.hit !== false) hurtCry(target, player.current_zone, broadcast);
 		broadcast(
 			player.current_zone,
 			{
@@ -246,14 +248,34 @@ export async function resolveAttack(player, target, broadcast) {
 		killed: result.killed || false,
 		crit: !!result.critical,   // a critical, for a 3D view's freeze frame (panels/street-comic.js)
 		dmg: Number.isFinite(result.damage) ? result.damage : null,   // the fight HUD's damage number (foot-combat.js)
+		power: !!result.power,     // a power swing: the HUD tags it and starts the move cooldown (foot-combat.js)
+		counter: !!result.counter, // the counter a dodge opened (stance.js takeOpening): the overlay says so (fight-feel.js)
+		part: result.part || null, // where the blow landed (head, torso, ...): the damage caption names it (fight-fx.js)
 		corpseLink: result.corpseLink || null,
 	};
 }
 
+// A hit line goes out as a speech line (npcSay), so the client's bubbles voice it in ORACLE.
 function broadcastNpcSpeech(npc, speech, zoneId, broadcast) {
 	if (!speech) return;
 	const verb = speech.shout ? 'shouts' : 'says';
-	broadcast(zoneId, { type: 'zone_event', message: `${npc.name} ${verb}, "${speech.line}"` });
+	broadcast(zoneId, npcSay(npc, `"${speech.line}"`, { kind: 'battle', verb }));
+}
+
+// An enemy that has a human voice says something when it's hurt: `flags.hurt_cries` on its type,
+// one list per type. A type without the list (animals, drones that only hum) stays quiet. Not every
+// hit, and not twice in a few seconds from the same one, or a fight is all talk. RAM only.
+const HURT_CHANCE = 0.4, HURT_GAP_MS = 6000;
+function hurtCry(enemy, zoneId, broadcast) {
+	const pool = enemy?.flags?.hurt_cries;
+	if (!Array.isArray(pool) || !pool.length) return;
+	const now = Date.now();
+	if (now - (enemy._hurtCryAt || 0) < HURT_GAP_MS || Math.random() > HURT_CHANCE) return;
+	enemy._hurtCryAt = now;
+	const line = String(pool[Math.floor(Math.random() * pool.length)]).trim();
+	const letters = line.replace(/[^A-Za-z]/g, '');
+	const verb = letters.length > 3 && letters === letters.toUpperCase() ? 'shouts' : 'says';
+	broadcast(zoneId, npcSay(enemy.name, `"${line.replace(/^"|"$/g, '')}"`, { kind: 'battle', verb }));
 }
 
 export async function resolveAttackNpc(player, npc, broadcast) {
@@ -282,8 +304,11 @@ export async function resolveAttackNpc(player, npc, broadcast) {
 	return { type: "combat", message: result.message, killed: result.killed || false };
 }
 
-export async function cmdAttack(targetStr, player, broadcast) {
+export async function cmdAttack(targetStr, player, broadcast, { keepAct = false } = {}) {
 	if (!targetStr) return { type: "error", message: "Attack what?" };
+	// Typing attack is choosing it for your turn (fight-timeline); `pow <target>` comes through here and keeps its own.
+	if (!keepAct) setNextAct(player, 'attack');
+	player._fleeIntent = null;   // you've turned back to the fight: the next cycle is a swing, not the way out (gameLoop)
 	// Initiating an attack interrupts any activity posture (sitting, butchering,
 	// scavenging, …) — posture is the orchestrator; the activity plugins' ticks
 	// see the posture change and discard their own state.
@@ -299,13 +324,17 @@ export async function cmdAttack(targetStr, player, broadcast) {
 
 	if (result.type !== 'none') {
 		const target = result.candidate;
-		if (isOnCooldown(player.id, 'attack')) {
+		// Not your turn yet (your swing's cooldown, or the gap after a blow on you): the target's set and your beat
+		// swings at it when it comes, never in the instant after theirs.
+		if (beatHeldMs(player) > 0) {
 			player.combatTargetId = target.instanceId;
 			player.npcCombatTargetId = null;
 			return { type: "output", message: `Switching target to ${target.name}.` };
 		}
 		player.combatTargetId = target.instanceId;
 		player.npcCombatTargetId = null;
+		const beat = takeBeatAct(player);
+		if (!beat.swing) return beat.reply;
 		return resolveAttack(player, target, broadcast);
 	}
 
@@ -325,13 +354,15 @@ export async function cmdAttack(targetStr, player, broadcast) {
 		}
 		if (npcr.type === 'match') {
 			const targetNpc = npcr.candidate;
-			if (isOnCooldown(player.id, 'attack')) {
+			if (beatHeldMs(player) > 0) {
 				player.npcCombatTargetId = targetNpc.id;
 				player.combatTargetId = null;
 				return { type: "output", message: `Switching target to ${targetNpc.name}.` };
 			}
 			player.npcCombatTargetId = targetNpc.id;
 			player.combatTargetId = null;
+			const beat = takeBeatAct(player);
+			if (!beat.swing) return beat.reply;
 			return resolveAttackNpc(player, targetNpc, broadcast);
 		}
 	}
@@ -372,8 +403,8 @@ export async function cmdAttack(targetStr, player, broadcast) {
 
 	// Live player: engage mutual auto-attack — pvpSwing handles all actual hits.
 	if (targetIsLive) {
-		if (player.pvpTargetId === targetPlayer.id)
-			return { type: "output", message: `You're already fighting ${targetPlayer.handle}.` };
+		// already fighting them: that's choosing Attack for your turn, and the reply is the tape (fight-timeline)
+		if (player.pvpTargetId === targetPlayer.id) return chose(player, 'attack');
 		if (isOnCooldown(player.id, 'attack'))
 			return { type: "error", message: `You're still recovering. (${(getCooldownRemaining(player.id, 'attack') / 1000).toFixed(1)}s)` };
 		player.pvpTargetId = targetPlayer.id;
@@ -597,86 +628,78 @@ export async function cmdFight(arg, player, broadcast) {
 	return stanceReply(player, stanceLine(player));
 }
 
-// ── Power attack ─────────────────────────────────────────────────────────────
-// `pow` is a WIND-UP, not a swing. It arms the one-shot power flag and **resets
-// the swing timer** to 1.5x the stance interval — you throw away whatever
-// progress your current swing had and commit to a longer one. The blow itself
-// then lands through the ordinary auto-attack path, so target resolution,
-// corpse/loot handling, and skill training are all the same code.
+// ── Your turn: pow, dodge, brace ─────────────────────────────────────────────
+// docs/proposals/fight-timeline.md. Each one CHOOSES what your next beat does (the action slot, stance.js
+// setNextAct); the beat spends it (combat.js takeBeatAct). Choosing prints nothing in the log: the reply is the tape
+// (fight_beat), which says what's coming. Off the beat (nothing on cooldown, so your beat is now) it's taken at once.
 //
-// It deliberately does NOT require being off the attack cooldown. In sustained
-// combat that cooldown is almost always running (the gameLoop swings the instant
-// it lifts), so gating on it made the move very nearly unreachable.
+//   pow    stays chosen: a power swing whenever you're set for one (combat_move), a plain one between. Costs 1.5x a
+//          swing, as the cycle after it, so the one on you gets its turn halfway through that.
+//   dodge  one beat: +5 defense until the next blow on you or the window ends, no swing. Then back to attack.
+//   brace  one beat: the next blow that lands on you does half, no swing. Then back to attack.
 //
-// Blocked in pacifist: you can still fight, you just can't commit to a haymaker.
+// pow is refused in pacifist (you're covering up, not committing) and dodge in berserk (too far gone to give ground);
+// a stance changed after choosing is checked again on the beat.
+const NOT_SET = (player) => `You're not set for it yet. (${(getCooldownRemaining(player.id, 'combat_move') / 1000).toFixed(1)}s)`;
+
+// The reply to a choice: the tape, with what you chose. A choice whose beat is now runs it and replies with that.
+function chose(player, act) {
+	return { type: 'fight_beat', now: Date.now(), chose: act, ...beatTape(player) };
+}
+function inAnyFight(player) {
+	return !!(player.combatTargetId || player.npcCombatTargetId || player.pvpTargetId || player.offlinePvpTargetId) || inFight(player);
+}
+
 export async function cmdPow(targetStr, player, broadcast) {
 	if (getStance(player) === 'pacifist') {
 		return { type: 'error', message: "Not from a pacifist stance: you're covering up, not committing." };
 	}
-	if (isOnCooldown(player.id, 'combat_move')) {
-		return { type: 'error', message: `You're not set for it yet. (${(getCooldownRemaining(player.id, 'combat_move') / 1000).toFixed(1)}s)` };
-	}
-
-	// A named target routes through cmdAttack's SIFT resolution and engagement
-	// rules rather than duplicating them; bare `pow` just re-aims whatever you're
-	// already fighting.
 	const target = (targetStr || '').trim();
-	let engaged = null;
-	if (target) {
-		engaged = await cmdAttack(target, player, broadcast);
-		if (engaged?.type === 'error') return engaged;   // bad target — nothing spent
-		if (engaged?.killed) return engaged;             // it died on the way in; no wind-up to hold
-	} else if (!player.combatTargetId && !player.npcCombatTargetId && !player.pvpTargetId && !player.offlinePvpTargetId) {
+	if (!target && !player.combatTargetId && !player.npcCombatTargetId && !player.pvpTargetId && !player.offlinePvpTargetId) {
 		return { type: 'error', message: 'Power attack what?' };
 	}
-
-	queuePowerAttack(player);
-	setCooldown(player.id, 'combat_move');
-	const windup = powWindupMs(player);
-	setCooldown(player.id, 'attack', windup);
-
-	// Winding up is visible — an opponent gets a beat to react to it.
+	setNextAct(player, 'pow');
+	// A named target routes through cmdAttack's SIFT resolution and engagement rules rather than duplicating them,
+	// and swings at once if it's your beat (a power swing, if you're set).
+	if (target) {
+		const engaged = await cmdAttack(target, player, broadcast, { keepAct: true });
+		if (engaged?.type === 'error') { setNextAct(player, 'attack'); return engaged; }   // bad target: nothing chosen
+		if (engaged?.type === 'combat' || engaged?.killed) return engaged;              // it swung (and maybe killed)
+	}
+	// Winding up is visible: an opponent gets a beat to react to it.
 	broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} winds up for a heavy blow.` }, player.id);
-
-	// Engaging a new target produces its own line; send it first so the pane reads
-	// in order, then hand back the wind-up as this command's reply.
-	if (engaged) sendToPlayer(player.id, engaged);
-	return {
-		type: 'combat',
-		noRefresh: true,
-		progressMs: windup,
-		act: 'pow',   // the fight HUD lights Power until the swing lands
-		message: `You wind up for a <span class="pow-tag">POWER</span> swing.`,
-	};
+	return chose(player, 'pow');
 }
 
-// ── Dodge ────────────────────────────────────────────────────────────────────
-// +5 defense for 5s or until the next swing at you, whichever lands first. The
-// "you cannot attack for the duration" half is enforced by setting the ATTACK
-// cooldown to the same window — cmdAttack then refuses with its existing
-// "still recovering" line and all four gameLoop auto-attack loops skip on their
-// own, so this needs no new guard anywhere in the tick.
-export async function cmdDodge(player, broadcast) {
-	if (getStance(player) === 'berserk') {
+// How long until your next beat: in PvP the midpoint of the leader's cycle holds it too (combat.js pvpHeldMs).
+function beatHeldFor(player) {
+	const o = player.pvpTargetId ? getLivePlayer(player.pvpTargetId) : null;
+	return o && o.current_zone === player.current_zone ? pvpHeldMs(player, o) : beatHeldMs(player);
+}
+
+async function chooseGuard(player, act) {
+	if (act === 'dodge' && getStance(player) === 'berserk') {
 		return { type: 'error', message: "You're too far gone to give ground." };
 	}
-	if (isDodging(player)) return { type: 'error', message: "You're already giving ground." };
-	if (isOnCooldown(player.id, 'combat_move')) {
-		return { type: 'error', message: `You're not set for it yet. (${(getCooldownRemaining(player.id, 'combat_move') / 1000).toFixed(1)}s)` };
+	if (act === 'dodge' ? isDodging(player) : isBracing(player)) {
+		return { type: 'error', message: act === 'dodge' ? "You're already giving ground." : "You're already braced." };
 	}
-
-	armDodge(player);
-	setCooldown(player.id, 'combat_move');
-	setCooldown(player.id, 'attack', DODGE_WINDOW_MS);
-	broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} gives ground, light on their feet.` }, player.id);
-	return {
-		type: 'combat',
-		noRefresh: true,
-		progressMs: DODGE_WINDOW_MS,
-		act: 'dodge',
-		message: 'You give ground, weight on the balls of your feet.',
-	};
+	// One beat's worth: it has to be ready by the beat it's for, or it would be a swing you didn't choose.
+	const held = beatHeldFor(player);
+	if (getCooldownRemaining(player.id, 'combat_move') > held) {
+		return { type: 'error', message: NOT_SET(player) };
+	}
+	setNextAct(player, act);
+	// Off the beat (no swing running), or out of a fight where no beat is coming: your beat is now.
+	if (held <= 0 || !inAnyFight(player)) {
+		const beat = takeBeatAct(player);
+		if (!beat.swing) return beat.reply;
+		return { type: 'error', message: NOT_SET(player) };
+	}
+	return chose(player, act);
 }
+export async function cmdDodge(player) { return chooseGuard(player, 'dodge'); }
+export async function cmdBrace(player) { return chooseGuard(player, 'brace'); }
 
 // ── Contested flee ───────────────────────────────────────────────────────────
 // Walking out of a fight used to be free and instant. Now an attempt costs a
@@ -698,14 +721,27 @@ function fleeFailClause(name) {
 	return FLEE_FAIL_CLAUSES[Math.floor(Math.random() * FLEE_FAIL_CLAUSES.length)](name);
 }
 
+// On foot in the street (not in a room walked in GLASS, where a way out is still an exit).
+const onStreet = (p) => !!p._onFoot && getZone(p.current_zone)?.map_id === 'map_world';
+
 // One break-away attempt. Burns the attack cycle regardless of outcome — the
 // attempt is what costs, not the success. Returns true if the move may proceed.
 async function attemptFlee(player, direction, attacker) {
 	const broadcast = getBroadcast();
 	setCooldown(player.id, 'attack', swingInterval(player));
+	const way = direction ? `break ${direction}` : 'break away';
 
 	if (await playerFleeRoll(player, attacker.hit)) {
 		player._fleeIntent = null;
+		setNextAct(player, 'attack');   // out of it: nothing chosen carries into the next fight (fight-timeline)
+		if (onStreet(player)) {
+			// ON FOOT THE ROLL BREAKS THE FIGHT, it doesn't move you: whatever was on you lets go, the tile's edge opens,
+			// and you walk out yourself (plugins/streetfoes holds you inside it till then).
+			disengage(player);
+			sendToPlayer(player.id, { type: 'combat', noRefresh: true, act: 'free', message: 'You shake them off. The way out is open: go.' });
+			broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} breaks out of the fight.` }, player.id);
+			return true;
+		}
 		sendToPlayer(player.id, { type: 'combat', noRefresh: true, message: `You break ${direction}!` });
 		broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} breaks away to the ${direction}.` }, player.id);
 		return true;
@@ -716,10 +752,22 @@ async function attemptFlee(player, direction, attacker) {
 		type: 'combat',
 		noRefresh: true,
 		progressMs: swingInterval(player),
-		message: `You try to break ${direction}: <span class="flee-fail">${fleeFailClause(attacker.name)}</span>`,
+		...(onStreet(player) ? { act: 'flee' } : {}),
+		message: `You try to ${way}: <span class="flee-fail">${fleeFailClause(attacker.name)}</span>`,
 	});
 	broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} tries to break away: ${attacker.name} cuts them off.` }, player.id);
 	return false;
+}
+
+// The fight let go of: everything on you drops you, and you drop it. The street's enemies stand off for a few seconds
+// (plugins/streetfoes hears `fight.broken`), so the way out they've just lost isn't shut again on the next tick.
+export function disengage(player) {
+	for (const e of getZoneEnemies(player.current_zone)) if (e.targetId === player.id) { e.targetId = null; e.aggroedAt = null; }
+	for (const n of getZoneNpcs(player.current_zone)) if (n._combatTargetId === player.id) n._combatTargetId = null;
+	for (const q of getZonePlayers(player.current_zone)) if (q.pvpTargetId === player.id) q.pvpTargetId = null;
+	player.combatTargetId = null; player.npcCombatTargetId = null; player.pvpTargetId = null; player.offlinePvpTargetId = null;
+	player.disengagedUntil = Date.now() + 6000;
+	emit('fight.broken', { player });
 }
 
 function armFleeIntent(player, direction) {
@@ -736,6 +784,9 @@ export async function fleeGate({ player, direction, opts }) {
 	if (opts?.bypassEncumbrance || opts?.fleeing) return;   // system moves, and our own retry
 	const attacker = toughestAttacker(player);
 	if (!attacker) { clearFleeIntent(player); return; }      // nobody on you — walking away is free
+	// A step over the tile's edge on foot isn't an attempt to flee: the view holds you inside it while you're in a fight,
+	// so this is only a step that crossed with the fight starting. It costs you nothing; `flee` is how you get out.
+	if (opts?.footTo && onStreet(player)) return { block: true, silent: true };
 
 	// The attempt costs an attack cycle, so it has to wait for one. Remember
 	// where you were headed and let the gameLoop retry when the cycle comes up.
@@ -762,18 +813,22 @@ registerMoveGate(fleeGate, 'weapon:flee');
 export async function tickFleeIntent(player) {
 	const intent = player?._fleeIntent;
 	if (!intent) return;
-	if (Date.now() - intent.at > FLEE_INTENT_TTL_MS) { clearFleeIntent(player); return; }
+	if (Date.now() - intent.at > FLEE_INTENT_TTL_MS) {
+		clearFleeIntent(player);
+		if (onStreet(player) && toughestAttacker(player)) sendToPlayer(player.id, { type: 'combat', noRefresh: true, act: 'stay', message: "There's no gap. You turn back to the fight." });
+		return;
+	}
 	if (isOnCooldown(player.id, 'attack')) return;
 
 	const attacker = toughestAttacker(player);
 	// The fight ended while you were trying to leave — you asked to go, so go.
 	if (!attacker) {
 		clearFleeIntent(player);
-		return completeFlee(player, intent.direction);
+		return intent.direction ? completeFlee(player, intent.direction) : undefined;
 	}
 	if (await attemptFlee(player, intent.direction, attacker)) {
 		clearFleeIntent(player);
-		return completeFlee(player, intent.direction);
+		return intent.direction ? completeFlee(player, intent.direction) : undefined;
 	}
 }
 
@@ -790,6 +845,17 @@ async function completeFlee(player, direction) {
 // something. Bare `flee` picks a random exit.
 export async function cmdFlee(arg, player, broadcast) {
 	let direction = (arg || '').trim().toLowerCase();
+	// On foot in the street, bare `flee` is the roll to break the fight, where you stand (attemptFlee). No exit is picked.
+	if (!direction && onStreet(player)) {
+		const attacker = toughestAttacker(player);
+		if (!attacker) return { type: 'output', message: "Nothing's holding you here." };
+		if (isOnCooldown(player.id, 'attack')) {
+			armFleeIntent(player, null);
+			return { type: 'combat', noRefresh: true, act: 'flee', progressMs: getCooldownRemaining(player.id, 'attack'), message: 'You break off, looking for a gap.' };
+		}
+		await attemptFlee(player, null, attacker);
+		return null;
+	}
 	if (!direction) {
 		const exits = allExits(getZone(player.current_zone));
 		if (!exits.length) return { type: 'error', message: "There's nowhere to run." };
@@ -868,6 +934,7 @@ export const commands = {
 	pow: (args, raw, player, broadcast) => cmdPow(args.join(' '), player, broadcast),
 	power: (args, raw, player, broadcast) => cmdPow(args.join(' '), player, broadcast),
 	dodge: (args, raw, player, broadcast) => cmdDodge(player, broadcast),
+	brace: (args, raw, player, broadcast) => cmdBrace(player, broadcast),
 	flee: (args, raw, player, broadcast) => cmdFlee(args.join(' '), player, broadcast),
 };
 

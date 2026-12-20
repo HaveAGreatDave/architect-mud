@@ -12,7 +12,12 @@
 //
 //   air, road   the heli row and the road row in flight-model.js TYPES
 //   lengthM     nose to tail, metres
-//   nozzle      null: a bike has no pusher, so no boost flame
+//   nozzle      null: a bike has no pusher
+//   nozzles     where a bike with a thruster pack throws its boost flame (windshield.js drawMerlinBoost):
+//               each mouth [f, g, h] in the mesh's units and its `bore`, off the concept's BARRELS and
+//               NOZ.f1. `blur` puts the heat blur behind that one. Unset: no flame, as the Hedgehog.
+//   boostLook   how hard the boost shows: `flame` scales the flame's length and width, `fov` is the
+//               seat's field at full boost (under 1 widens it, cockpit.js), `shake` a rumble in pixels.
 //   washM       the discs' footprint over water, metres
 //   acc, rgb    the 2-D panel's accent: the maker's light line
 //   doors       null: there are none
@@ -22,19 +27,36 @@
 //   grips       the middle of the right grip in the same units (the left mirrors it), where that figure's
 //               hands close: hoverbike-lib.mjs riderArms' fist, off the concept's BARS
 //               (f - back * 1.12, half * 1.06, h + rise + 0.011). Change BARS, change this.
+//   pegs        the middle of the right footpeg's tread (the left mirrors it): the concept's PEGS. The rider's
+//               feet go there (glass/rod-rig.js bikeRidePose). Change PEGS, change this.
+//   seatSlide   how far forward the bike is slid under the eye in the seat, in the mesh's units: about the
+//               saddle's station, so the eye is over the saddle (cockpit.js). The rider figure slides with it.
+//   seatEye     the eye over the ground in the seat, in tiles (cockpit.js); unset is the Hedgehog's 0.11.
+//               Both put the eye in the rider's head (glass/rod-rig.js draws you there, cut at the neck): the
+//               two bikes' were measured off the figure's head on 2026-12-18. Move the grips or pegs, measure again.
 import { HOVER_CARS } from './hover-cars.js';
 
 export const HOVER_BIKES = {
   hedgehog: { id: 'hedgehog', name: 'Hedgehog', maker: 'brakk', air: 'hedgehog', road: 'hedgehog_road', lengthM: 3.0,
     nozzle: null, bore: 0, washM: 3.2, acc: '#d6e8ff', rgb: [214, 232, 255], doors: null, bike: true,
-    rider: { f: -0.13, top: 0.12, mPerUnit: 2.78, grips: { f: 0.064, g: 0.18, h: 0.281 } } },
+    rider: { f: -0.13, top: 0.12, mPerUnit: 2.78, grips: { f: 0.064, g: 0.18, h: 0.281 }, pegs: { f: -0.03, g: 0.175, h: -0.03 } }, seatSlide: 0.01, seatEye: 0.087 },
+  // Corvane's sport bike: a lower saddle, the bars forward and low, the rearsets high (swift.mjs BARS, PEGS).
+  swift: { id: 'swift', name: 'Swift', maker: 'corvane', air: 'swift', road: 'swift_road', lengthM: 2.7,
+    nozzle: null, bore: 0, washM: 2.8, acc: '#a896ff', rgb: [168, 150, 255], doors: null, bike: true,
+    rider: { f: -0.12, top: 0.126, mPerUnit: 2.78, grips: { f: 0.176, g: 0.12, h: 0.179 }, pegs: { f: -0.13, g: 0.125, h: -0.035 } }, seatSlide: -0.02, seatEye: 0.08,
+    // The tail pack's four nozzles (swift.mjs BARRELS, NOZ.f1), the upper pair carrying the heat blur.
+    nozzles: [
+      { at: [-0.458, 0.1, -0.035], bore: 0.036, blur: true }, { at: [-0.458, -0.1, -0.035], bore: 0.036, blur: true },
+      { at: [-0.458, 0.098, -0.125], bore: 0.029 }, { at: [-0.458, -0.098, -0.125], bore: 0.029 },
+    ],
+    boostLook: { flame: 2.6, fov: 0.8, shake: 2.2 } },
 };
 
 export const HOVER_BIKE_IDS = Object.keys(HOVER_BIKES);
 // The rider's seat as the boats' rig reads a hull (boat-house.js boatGeom): the helm and the thwart's top.
 export function bikeRiderGeom(cls) {
   const r = hoverBike(cls)?.rider;
-  return r ? { helm: { f: r.f, g: 0, z: r.top, mPerUnit: r.mPerUnit }, thwartTop: () => r.top, grips: r.grips || null } : null;
+  return r ? { helm: { f: r.f, g: 0, z: r.top, mPerUnit: r.mPerUnit }, thwartTop: () => r.top, grips: r.grips || null, pegs: r.pegs || null } : null;
 }
 export const isHoverBike = (cls) => Object.prototype.hasOwnProperty.call(HOVER_BIKES, cls);
 export const hoverBike = (cls) => (isHoverBike(cls) ? HOVER_BIKES[cls] : null);

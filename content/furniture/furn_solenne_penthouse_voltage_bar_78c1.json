@@ -1,6 +1,11 @@
 {
-  "description": "A single ribbon of backlit ice runs the length of the far wall, lit from within so every glass on it glows from beneath. Rue works behind it like a mixing desk. LEAN on it and wait; it won't take long.",
+  "description": "A bar in black stone with a strip of light let into the front, so every glass on it glows from underneath. There's nobody behind it. He makes his own, and he makes them strong.",
   "flags": {
+    "aliases": [
+      "bar",
+      "counter",
+      "ice-ribbon bar"
+    ],
     "bar_counter": true,
     "interactions": [
       "lean"
@@ -23,7 +28,7 @@
   "id": "furn_solenne_penthouse_voltage_bar_78c1",
   "light_type": null,
   "lumen_output": null,
-  "name": "ice-ribbon bar",
+  "name": "black stone bar",
   "object_type": "fixture",
   "power_draw_kw": null,
   "price": 0,

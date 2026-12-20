@@ -1,0 +1,28 @@
+{
+  "description": "A low leather armchair, one of a pair on either side of the marble table.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#2a1c16",
+      "form": "armchair"
+    },
+    "spot": {
+      "at": [
+        1.1,
+        2.2
+      ],
+      "turn": 65
+    }
+  },
+  "id": "furn_penthouse_party_chair_1",
+  "name": "armchair",
+  "object_type": "furniture",
+  "price": 1200,
+  "zone_id": "zone_solenne_penthouse_4"
+}

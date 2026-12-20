@@ -1,7 +1,8 @@
-/* The hitstop (fight-feel.js stopFrame): when your blow lands, the picture holds hard and inks up for a moment. */
-.ff-stop canvas:not(.fight-feel) { filter: contrast(1.3) saturate(1.35) brightness(1.06); }
-.ff-stop-hard canvas:not(.fight-feel) { filter: contrast(1.6) saturate(1.6) brightness(1.12) grayscale(0.15); }
-.ff-stop .fight-feel, .ff-stop-hard .fight-feel { filter: none; }
+/* The hitstop (fight-feel.js stopFrame), on a critical or a kill: the picture goes to its negative for one beat, then
+   to stark ink under the impact frame's halftone (fight-fx.js drawImpact), then back. The overlay itself is untouched. */
+.ff-neg canvas:not(.fight-feel) { filter: invert(1) grayscale(1) contrast(2.2); }
+.ff-ink canvas:not(.fight-feel) { filter: grayscale(1) contrast(3.4) brightness(0.82); }
+.ff-neg .fight-feel, .ff-ink .fight-feel { filter: none; }
 
 /* The part picker (fight-feel.js openPicker, T): a comic panel of the locked enemy's body, each part a button with the
    chance a swing lands there and what wounding it does. Yellow is yours: the part you're aiming at is lit yellow. */

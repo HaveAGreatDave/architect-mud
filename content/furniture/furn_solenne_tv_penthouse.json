@@ -1,5 +1,5 @@
 {
-  "description": "A wall-spanning micro-LED panel in a frameless machined-titanium mount, edge-to-edge black glass that vanishes into the room when it's dark and detonates into colour when it's not. It costs more than the apartments below it, and it was installed for a man who watches himself on it.",
+  "description": "A black glass screen three and a half metres wide, flush with the wall. It cost more than most of the flats below it. It's paused on last night's show, on a shot of him.",
   "flags": {
     "broadcast_device_type": "tv",
     "broadcast_receiver": true,
@@ -15,6 +15,10 @@
       ],
       "form": "flat"
     },
+    "spot": {
+      "along": 3,
+      "wall": "right"
+    },
     "tv": true,
     "tv_dial_freq": 7,
     "tv_skin": "flatscreen"
@@ -28,5 +32,5 @@
   "object_type": "furniture",
   "power_draw_kw": 5,
   "price": 45000,
-  "zone_id": "zone_solenne_penthouse_2"
+  "zone_id": "zone_solenne_penthouse_3"
 }

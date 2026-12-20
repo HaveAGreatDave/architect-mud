@@ -7,12 +7,14 @@
 //   · HEAT. A meter that fills as you land blows (HEAT.hit) and slip swings (HEAT.slip) and drains when you're hit
 //     (HEAT.hurt). Full, the HUD offers a HEAT ACTION: it's the power attack (\`pow\`, plugins/weapon), and the blow
 //     that lands after it is frozen as a comic panel with its move's name (street-comic.js 'heat').
-//   · THE COMBO. Blows landed in a row without being hit, counted up by the HUD, gone when you're hit or miss.
+//   · THE COMBO. Blows landed in a row without being hit, counted up in the HUD beside the heat, gone when you're hit
+//     or miss.
 //   · FIGHT OVER. When the last one on you is down or gone, a stamp with what you put down, how long it took and your
 //     best combo.
 //
 // Fed by foot-combat.js: the enemies each push (whose beats say what your blows did: a 'hit' on one fighting you is
-// your blow landing, a 'dodge' your swing missing), and your own beats (hurt, slip).
+// your blow landing, a 'dodge' your swing missing), and your own beats (hurt, slip). The card and the stamp are drawn
+// inside the view, with the fight panel (docs/proposals/fight-timeline.md: nothing covers the rest of the screen).
 import { loadCss } from '../../../shared/dom.js';
 
 const CSS = await loadCss(new URL('./street-panache.css', import.meta.url));
@@ -49,18 +51,26 @@ function build(host) {
   }
   root = document.createElement('div');
   root.className = 'sp-root';
+  root.setAttribute('aria-hidden', 'true');
   root.innerHTML = '<div class="sp-card"><b class="sp-card-n"></b><i class="sp-card-t"></i><span class="sp-card-x"></span></div>'
-    + '<div class="sp-combo"><b></b><i>HITS</i></div><div class="sp-over"><b>FIGHT OVER</b><span></span></div>';
+    + '<div class="sp-over"><b>FIGHT OVER</b><span></span></div>';
   (host || document.body).appendChild(root);
-  comboEl = root.querySelector('.sp-combo');
 }
-// The heat bar lives in the HUD (foot-combat.js puts its element here)
-export function panacheHeatBar(el, fire) { heatEl = el; onHeat = fire; paintHeat(); }
+// The view the card and the stamp are drawn in (foot-combat.js hands over the one it's mounted in).
+export function panacheHost(host) {
+  if (!root) build(host);
+  else if (host && root.parentNode !== host) host.appendChild(root);
+}
+// The heat bar and the combo live in the HUD (foot-combat.js puts its elements here)
+export function panacheHeatBar(el, fire, combo = null) { heatEl = el; onHeat = fire; if (combo) comboEl = combo; paintHeat(); showCombo(); }
+export const panacheHeatFull = () => heat >= HEAT.full;
 function paintHeat() {
   if (!heatEl) return;
   heatEl.style.setProperty('--heat', String(Math.min(1, heat / HEAT.full)));
   heatEl.classList.toggle('full', heat >= HEAT.full);
   heatEl.classList.toggle('armed', armed);
+  // full, the Power key is the heat action (foot-combat.css #foot-combat.heat-full)
+  heatEl.closest('#foot-combat')?.classList.toggle('heat-full', heat >= HEAT.full);
 }
 function bump(n) { heat = Math.max(0, Math.min(HEAT.full, heat + n)); paintHeat(); }
 function pop(el) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }

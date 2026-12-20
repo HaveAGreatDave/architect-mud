@@ -185,3 +185,8 @@ export function paintFlash2D(ctx, { x = 0, y = 0, w, h, flash }) {
   ctx.fillStyle = rgba(FLASH_RGB, Math.min(0.72, flash * 0.72));
   ctx.fillRect(x, y, w, h);
 }
+
+// The rate below which nothing is drawn falling and nothing is heard falling: the street's rain bed
+// (plugins/audio), the overlay (environment.js) and GLASS's curtain (precipGate in windshield.js, which
+// starts at 0.04) all start here, so rain you can hear is rain you can see.
+export const PRECIP_SEEN_RATE = 0.05;

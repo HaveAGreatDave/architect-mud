@@ -429,7 +429,7 @@
 .fsim-trim-val.set{ color:var(--yellow,#ffb43a); text-shadow:0 0 5px var(--yellow,#ffb43a); }
 /* ⚠ THE CORNER ROW IS RIGHT-ANCHORED AND HAND-SPACED, so a button's slot is its own 'right'
    plus its own width and adding one means moving every button inboard of it. The row, from the
-   corner: ⚙ 8, ⤢ 36, ⛶ 64, ⊟ 92, ◎ EXT 120 (52 wide, so it runs to 172), ⟲ 178. The ladder
+   corner: ⚙ 8, ⤢ 36, ⛶ 64, ▤ 92, ◎ EXT 120 (52 wide, so it runs to 172), ⟲ 178. The ladder
    reads outward — the biggest rung nearest the corner — which is why big screen sits above
    fullscreen rather than at the far end of the row. */
 .fsim-tunebtn{ position:absolute; top:6px; right:8px; z-index:4; background:rgba(6,12,18,.82); border:1px solid #35586e; color:#eef6ff; text-shadow:0 1px 2px rgba(0,0,0,.75);
@@ -440,9 +440,6 @@
 .fsim-fsbtn{ position:absolute; top:6px; right:64px; z-index:4; background:rgba(6,12,18,.82); border:1px solid #35586e; color:#eef6ff; text-shadow:0 1px 2px rgba(0,0,0,.75);
   border-radius:6px; width:24px; height:22px; font-size:13px; line-height:1; cursor:pointer; }
 .fsim-fsbtn.on{ background:var(--cy); color:#05141f; border-color:var(--cy); }
-.fsim-hidebtn{ position:absolute; top:6px; right:92px; z-index:4; background:rgba(6,12,18,.82); border:1px solid #35586e; color:#eef6ff; text-shadow:0 1px 2px rgba(0,0,0,.75);
-  border-radius:6px; width:24px; height:22px; font-size:12px; line-height:1; cursor:pointer; }
-.fsim-hidebtn.on{ background:var(--cy); color:#05141f; border-color:var(--cy); }
 /* Abort button — top-left, red so it reads as an exit hatch, not a normal control. */
 .fsim-abortbtn{ position:absolute; top:6px; left:8px; z-index:6; height:22px; padding:0 8px; border-radius:5px; font-size:10px; letter-spacing:1px; line-height:20px; cursor:pointer;
   background:rgba(40,10,10,.72); border:1px solid #7a3a3a; color:#ff8a5b; }
@@ -1032,7 +1029,7 @@ body.fsim-freecam .fsim-extg{ display:none !important; }
    ⚠ AND THE A-PILLARS, the same half of `.ws-frame` the cab and the wheelhouse drop (the
    reasoning is written out in cab-view.js): the pillars are glazing and go, the bezel and the
    vignette are the lens and stay. `.ws-label` is the aircraft's name, which is a caption. */
-body.fsim-freecam .fsim-view > *:not(.ws-wrap):not(.fsim-toast):not(.fsim-fsbtn):not(.fsim-bigbtn):not(.fsim-viewbtn):not(.fsim-orbitreset):not(.fsim-hidebtn):not(.fsim-tunebtn):not(.fsim-tune){ display:none !important; }
+body.fsim-freecam .fsim-view > *:not(.ws-wrap):not(.fsim-toast):not(.fsim-fsbtn):not(.fsim-bigbtn):not(.fsim-viewbtn):not(.fsim-orbitreset):not(.fsim-tunebtn):not(.fsim-tune){ display:none !important; }
 body.fsim-freecam .ws-label, body.fsim-freecam .ws-frame::after{ display:none; }
 /* ── AND THEN THE CORNER, ON A TIMER ────────────────────────────────────────
    See bindFreeCamIdle in freecam.js. ◎ is the way back, so the row cannot simply go: it fades
@@ -1043,11 +1040,11 @@ body.fsim-freecam .ws-label, body.fsim-freecam .ws-frame::after{ display:none; }
    ⚠ THE TUNING PANEL IS NOT ON IT. A slider you are dragging is one you stop to look at, and a
    settings panel that faded while you read it would be the mode fighting the player. */
 body.fsim-freecam .fsim-fsbtn, body.fsim-freecam .fsim-bigbtn, body.fsim-freecam .fsim-viewbtn,
-body.fsim-freecam .fsim-orbitreset, body.fsim-freecam .fsim-hidebtn,
+body.fsim-freecam .fsim-orbitreset,
 body.fsim-freecam .fsim-tunebtn{ transition:opacity .5s ease; }
 body.fsim-freecam.freecam-idle .fsim-fsbtn, body.fsim-freecam.freecam-idle .fsim-bigbtn,
 body.fsim-freecam.freecam-idle .fsim-viewbtn,
-body.fsim-freecam.freecam-idle .fsim-orbitreset, body.fsim-freecam.freecam-idle .fsim-hidebtn,
+body.fsim-freecam.freecam-idle .fsim-orbitreset,
 body.fsim-freecam.freecam-idle .fsim-tunebtn{ opacity:0; pointer-events:none; }
 
 /* ── BIG SCREEN: THE SAME QUESTION, A SHORTER ANSWER ───────────────────────
@@ -1073,7 +1070,7 @@ body.fsim-noglass:not(.fsim-external) .fsim > *:not(.fsim-view),
 body.fsim-noglass .fsim.fsim-dkx > *:not(.fsim-view){ display:none !important; }
 body.fsim-noglass .fsim-view{ flex:1 1 auto; height:auto; min-height:0; }
 body.fsim-noglass .fsim{ flex:1 1 auto; min-height:0; }
-.fsim-glassbtn{ position:absolute; top:6px; right:120px; z-index:4; background:rgba(6,12,18,.82); border:1px solid #35586e; color:#eef6ff; font:inherit; font-size:11px; padding:1px 6px; border-radius:3px; cursor:pointer; }
+.fsim-glassbtn{ position:absolute; top:6px; right:92px; z-index:4; background:rgba(6,12,18,.82); border:1px solid #35586e; color:#eef6ff; font:inherit; font-size:11px; padding:1px 6px; border-radius:3px; cursor:pointer; }
 .fsim-glassbtn.on{ background:var(--cy); color:#05141f; border-color:var(--cy); }
 /* The Drake's external-view controls: walnut, gold and a carbon racing wheel, bottom centre. */
 .dkx{ display:none; position:absolute; left:50%; bottom:10px; transform:translateX(-50%); z-index:5; align-items:flex-end; gap:10px;

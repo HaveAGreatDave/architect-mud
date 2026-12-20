@@ -179,6 +179,85 @@ function renderer() {
   return `GLASS${t.gl ? '3' : ' (2-D)'} · ${room}${GL_TIER ? ' · ' + GL_TIER + ' tier' : ''} · clouds: ${cloud}`;
 }
 
+// The street worker's line (glass/foot-worker.js `top`, sent about once a second while the meter asks for it with the
+// tune key `workerTop`): its costliest steps a frame on its own thread, in ms, and its last error, so a screenshot of the
+// meter says where a slow street's time goes and whether something on that thread is failing.
+function workerLine(now) {
+  // a meter left on from last time was shown before the renderer loaded: ask again once it has
+  if (window.__wsTune && !window.__wsTune.workerTop) window.__wsTune.workerTop = 1;
+  const t = window.__footTop;
+  // a room the worker could take but for a part only the page can draw (glass/foot-host.js roomPageWhy)
+  if (window.__footWhy) return `<br><span style="color:#c9d1d9">page paints: the room has ${String(window.__footWhy).replace(/[<>&]/g, ' ')}</span>`;
+  // the street on the page because the worker is starting or failed (glass/foot-host.js `__footState`)
+  if (window.__footState) return `<br><span style="color:#e6b45a">${String(window.__footState).replace(/[<>&]/g, ' ')}</span>`;
+  if (!t || now - (t.got || 0) > 3000) {
+    // the worker is painting (its frames carry the pacing) but its report hasn't come: say so, with what was asked of it
+    if (window.__footPaceAt && now - window.__footPaceAt < 2000) return `<br><span style="color:#e6b45a">worker paints, no report from it${t ? ' for ' + Math.round((now - (t.got || 0)) / 1000) + ' s' : ' yet'} (workerTop ${window.__wsTune ? window.__wsTune.workerTop : 'no tune'})</span>`;
+    return '';
+  }
+  const top = (t.top || []).map(([k, v]) => `${k} ${v}`).join(' · ');
+  // how its frames were made (foot-worker.js topReport `split`): redrawn from the build worker's hands, or built on the
+  // worker itself, and the commonest reasons it built
+  const S = t.split, esc = (x) => String(x).replace(/[<>&]/g, ' ');
+  const splitTxt = !S ? '' : S.err ? `<br><span style="color:#e0605a">split report failed: ${esc(S.err)}</span>` : !(S.on && S.on[0] > 0)
+    ? `<br><span style="color:#e6b45a">split off (splitFrame ${S.on[0]}, splitHand ${S.on[1]}) · build worker ${esc(S.bw)}</span>`
+    : `<br><span style="color:${S.frames && S.redraws / S.frames < 0.5 ? '#e6b45a' : '#c9d1d9'}">split: ${S.frames ? Math.min(100, Math.round(100 * S.redraws / S.frames)) : 0}% redrawn`
+      + (S.past ? ` (${S.past} past guard)` : '') + ` · hands ${S.hands}/s`
+      + (S.none ? ` (${S.none} empty${S.noneWhy && S.noneWhy.length ? ': ' + S.noneWhy.map(([k, v]) => esc(k) + ' ' + v).join(', ') : ''})` : '') + ` · build worker ${esc(S.bw)}`
+      + (S.why && S.why.length ? ` · built: ${S.why.map(([k, v]) => esc(k) + ' ' + v).join(', ')}` : '') + '</span>';
+  // where the paint goes by windshield's own phases (foot-worker.js topReport `phases`; inclusive, a parent holds its children)
+  const ph = t.phases && t.phases.length ? `<br><span style="color:#9aa4ad">worker phases: ${t.phases.map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</span>` : '';
+  return `<br><span style="color:#c9d1d9">worker: ${top || 'nothing timed'}</span>` + ph + splitTxt
+    + (t.errN ? `<br><span style="color:#e0605a">worker errors ${t.errN}: ${String(t.err || '').replace(/[<>&]/g, ' ').slice(0, 90)}</span>` : '');
+}
+
+// The page line, while the page paints the street or a room (not the worker): where the frame's time goes besides the
+// paint. `frame` is the page's whole frame callback, `ticks` the rooms' per-frame work with its three costliest
+// (freelook-view.js __footPerf), `gpu` the GPU's time in GLASS's timed passes (gl/core/timer.js, where the browser
+// allows the timer), `long` the main thread's long tasks a second. A frame far longer than `frame` and `gpu` is spent
+// somewhere else on the page. Read once a second; the profiler and the timer run only while the meter is up.
+let pageAt = 0, pageTxt = '', TIMER = null, gpuMs = null, longMs = 0, longObs = null;
+function pageStop() {
+  if (window.__footPerf) window.__footPerf(false);
+  if (TIMER && TIMER !== 'loading') TIMER.passTimer(false);
+  if (longObs) { longObs.disconnect(); longObs = null; }
+  pageAt = 0; pageTxt = ''; gpuMs = null;
+}
+let pagePaints0 = null;
+function pageLine(now) {
+  // ⚠ SHOWN WHILE THE WORKER PAINTS TOO: the page's frame is the main thread's (its ticks, its long tasks, and any paint
+  // it still does under or beside the worker), and that's what sets the frame rate the meter's top line reads. With the
+  // worker on it was hidden, and a page at 100 ms a frame beside a worker at 13 showed nothing (David, 2026-12-15).
+  const workerOn = !!(window.__footTop && now - (window.__footTop.got || 0) < 3000);
+  if (!window.__footPerf || !(workerOn || (window.__wsPaints != null && now - (window.__wsPaintAt || 0) < 1000))) return '';
+  if (now - pageAt < 1000) return pageTxt;
+  const pp = window.__wsPaints || 0, pageN = pagePaints0 == null ? 0 : pp - pagePaints0;
+  pagePaints0 = pp;
+  if (!longObs && typeof PerformanceObserver === 'function') {
+    try { longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) longMs += e.duration; }); longObs.observe({ entryTypes: ['longtask'] }); } catch { longObs = null; }
+  }
+  if (!TIMER) { TIMER = 'loading'; import('./panels/gl/core/timer.js').then((m) => { TIMER = m; m.passTimer(true); }, () => { TIMER = null; }); }
+  const first = !pageAt, secs = first ? 1 : (now - pageAt) / 1000;
+  pageAt = now;
+  const r = window.__footPerf();
+  window.__footPerf(true);
+  const frames = r && r.n ? r.n : 0;
+  if (TIMER && TIMER !== 'loading') {
+    const prev = TIMER.passTimer(true);
+    if (prev && frames) TIMER.passTimes(prev).then((o) => { gpuMs = o ? Object.values(o).reduce((a, b) => a + b, 0) / frames : null; }, () => { gpuMs = null; });
+  }
+  const long = longMs / secs; longMs = 0;
+  if (first || !frames) { pageTxt = ''; return ''; }
+  const top = (r.top || []).slice(0, 3).map(([k, v]) => `${k.replace(/^ow|Tick$/g, '')} ${v.toFixed(1)}`).join(' · ');
+  pageTxt = `<br><span style="color:#c9d1d9">page: frame ${r.frame.toFixed(1)} · ticks ${r.ticks.toFixed(1)}${top ? ' (' + top + ')' : ''} · paint ${r.paint.toFixed(1)}`
+    + (workerOn ? ` · page paints ${Math.round(pageN / secs)}/s` : '')
+    + (gpuMs != null ? ` · gpu ${gpuMs.toFixed(1)}` : '') + ` · long ${Math.round(long)} ms/s</span>`;
+  return pageTxt;
+}
+
+// A diagnostic line that throws says so in its place, rather than stopping the meter's text where it stood.
+function safeLine(f, now) { try { return f(now); } catch (e) { return `<br><span style="color:#e0605a">${f.name}: ${String(e && e.message || e).replace(/[<>&]/g, ' ').slice(0, 80)}</span>`; } }
+
 // The seat line: the paint's CPU time over its last 30 paints and the dials. Empty with no seat up.
 function seatLine(now) {
   if (!seatN || now - seatLastAt > 1000) return '';
@@ -189,7 +268,11 @@ function seatLine(now) {
   return `<br>paint ${(sum / k).toFixed(1)} ms · worst ${worst.toFixed(0)}`
     + (d.resStep != null ? ` · res ${d.resStep}` : '')
     + (d.gov != null ? ` · gov ${d.gov.toFixed(2)}` : '')
-    + (d.pace > 1 ? ` · ÷${d.pace}` : '');
+    + (d.pace > 1 ? ` · ÷${d.pace}` : '')
+    // the street worker's pacing (glass/foot-worker.js PACE): every k-th refresh of the screen, or unpaced
+    // (only while the worker is painting: a page-painted frame has no pacing, and its Hz was read as undefined)
+    + (window.__footPace && now - (window.__footPaceAt || 0) < 2000 && window.__footPace[1] > 0
+      ? (window.__footPace[0] > 0 ? ` · even ÷${window.__footPace[0]} of ${window.__footPace[1]} Hz` : ` · unpaced, ${window.__footPace[1]} Hz`) : '');
 }
 
 // ⚠ WHILE A 3-D SEAT IS PAINTING, THE METER COUNTS ITS PAINTS, NOT THE PAGE'S REFRESHES. The
@@ -229,6 +312,8 @@ function frame(now) {
     txt.innerHTML = `<b style="color:#fff;font-size:13px">${(1000 / Math.max(cur, 0.01)).toFixed(0)} fps</b>`
       + `  ${cur.toFixed(1)} ms<br>avg ${(1000 / avg).toFixed(0)} · 1% low ${(1000 / worst).toFixed(0)} · worst ${sorted[n - 1].toFixed(0)} ms`
       + seatLine(now)
+      + safeLine(workerLine, now)
+      + safeLine(pageLine, now)
       + `<br><span style="color:#8a94a0">${renderer()}</span>`;
   }
 
@@ -265,9 +350,15 @@ export function setFpsMeter(on) {
     if (!el) build();
     el.style.display = '';
     if (!raf) { last = performance.now(); n = 0; head = 0; textAt = 0; raf = requestAnimationFrame(frame); }
+    // the street worker's own costs on the meter (workerLine), copied to the worker with the rest of the tune
+    if (window.__wsTune) window.__wsTune.workerTop = 1;
+    window.__footMeter = true;
   } else {
     if (el) el.style.display = 'none';
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (window.__wsTune) window.__wsTune.workerTop = 0;
+    window.__footMeter = false;
+    pageStop();
   }
   write(STORE, on ? '1' : '0');
 }

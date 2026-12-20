@@ -114,7 +114,9 @@ export function runCockpitGate(o) {
       ok(Math.abs(sig(shellFaces(P, mr(m), { rich: true })) - base) > 1e-6, name + ': nothing in the cabin shows it');
     }
   }
-  const near = (faces, c, r) => faces.filter((f) => f.p.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < r));
+  // (a copy: a needle's faces are moved in place by the next build, so a reading kept by reference becomes the next one,
+  // and these checks passed only when an eased value had moved on the clock in between)
+  const near = (faces, c, r) => freezeFaces(faces.filter((f) => f.p.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < r)));
   const grip = (id, live) => P.hotspots(live).find((h) => h.id === id)?.p;
   for (const [k, a, b] of [['stickX', -1, 1], ['stickY', -1, 1]]) {
     const c = grip('yoke', { ...REST, [k]: a });
@@ -171,6 +173,15 @@ export function runCockpitGate(o) {
     };
     // The door pulls are on the doors beside you, reached by turning your head, so they're exempt.
     for (const h of P.hotspots({ ...REST })) if (h.kind === 'click' && h.id !== 'ck:door') ok(inView(h.p), h.id + ' is outside the forward view (' + h.p.map((v) => v.toFixed(2)).join(', ') + ')');
+    // And nothing stands between the eye and a click control: HOVER and LOCK once sat on the board
+    // straight behind the wheel's rim, where the driver couldn't see them.
+    const still = freezeFaces(shellFaces(P, REST, { rich: true }));
+    for (const h of P.hotspots({ ...REST })) {
+      // The lift paddles are on the column behind the rim, reached through the wheel, so they're exempt.
+      if (h.kind !== 'click' || h.id === 'ck:door' || h.id.startsWith('ck:pad')) continue;
+      const L = Math.hypot(...h.p), t = castFrom(still, [0, 0, 0], h.p.map((v) => v / L));
+      ok(!(t && t < L - 0.012), h.id + ' is hidden behind something ' + (t * 100).toFixed(0) + ' cm from the eye (the wheel?)');
+    }
     const forward = (live) => shellFaces(P, live, { rich: true }).filter((f) => f.p.every(inView) && f.p.every((q) => q[1] > 0.3));
     for (const [k, a, b] of [['stickX', -1, 1], ['stickY', -1, 1], ['throttle', 0, 1], ['rudder', -1, 1]]) {
       ok(Math.abs(sig(forward({ ...REST, powered: true, [k]: a })) - sig(forward({ ...REST, powered: true, [k]: b }))) > 1e-6, k + ': nothing in the forward view shows it moving');

@@ -82,6 +82,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "man",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy cracks his knuckles and walks straight at $player.",
@@ -92,7 +93,13 @@
       "Slow day. Thanks for coming.",
       "I've been hit by better than you. This morning."
     ],
-    "first_strike_delay_ms": 6000
+    "first_strike_delay_ms": 6000,
+    "hurt_cries": [
+      "Ha! Is that it?",
+      "Ooh, that one stung.",
+      "You'll pay for that.",
+      "Right. Now I am cross."
+    ]
   },
   "hit": 4,
   "hp_max": 48,

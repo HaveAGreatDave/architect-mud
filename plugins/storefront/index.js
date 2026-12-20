@@ -996,6 +996,7 @@ function applyShutterState(zoneId, closed) {
   for (const door of shutterDoorsFor(zoneId)) {
     door.lock_state = closed ? 'locked' : 'unlocked';
     door.is_open = closed ? 0 : 1;
+    door._openForTrade = !closed;   // the shutter's up, the door behind it isn't propped open
     setDoorCache(door.id, door);
   }
 }

@@ -109,10 +109,17 @@
   "dodge": 2,
   "faction": "police",
   "flags": {
+    "voice": "man",
     "engage_lines": [
       "Please remain where you are.",
       "Target acquired. Sorry about this.",
       "Citizen, step back. Not you. You stay."
+    ],
+    "hurt_cries": [
+      "Is that all?",
+      "That's going on your charge sheet.",
+      "Nice try.",
+      "You just added ten years."
     ]
   },
   "hit": 7,

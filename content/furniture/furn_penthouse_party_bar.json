@@ -1,0 +1,29 @@
+{
+  "description": "A walnut bar long enough for two bartenders. There's a tray of twelve clean glasses on it, upside down, and a thin line of dust round each one.",
+  "flags": {
+    "aliases": [
+      "bar",
+      "counter"
+    ],
+    "bar_counter": true,
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "bar"
+    },
+    "spot": {
+      "at": [
+        -3.6,
+        5.75
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_penthouse_party_bar",
+  "name": "long bar",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_solenne_penthouse_4"
+}

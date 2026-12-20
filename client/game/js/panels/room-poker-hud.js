@@ -31,7 +31,7 @@ export function createPokerHud({ host, state, send, project, overhead = true }) 
   if (CSS && !document.getElementById('poker-hud-css')) {
     const s = document.createElement('style'); s.id = 'poker-hud-css'; s.textContent = CSS; document.head.appendChild(s);
   }
-  let barEl = null, barSig = '', betAmt = 0, mine = null, top = false;
+  let barEl = null, barSig = '', betAmt = 0, mine = null, top = false, offerShut = false;
   let peek = { held: false, on: false }, peekDown = 0, peekK = 0, peekT = 0;
   const cardTxt = (c) => (c ? `${String(c.rank).replace('T', '10')}${SUIT_GLYPH[c.suit] || ''}` : '');
   // how big a bet the sizer offers: the least it may be and the most (all you have)
@@ -81,16 +81,78 @@ export function createPokerHud({ host, state, send, project, overhead = true }) 
   }
   // whether you're sat in a hand at the table, so the table's keys are live
   const seated = () => { const { board: st, you, sat } = state(); const me = meOf(st, you); return !!(st && sat && me && !me.away); };
+  const B = (label, cmd, cls = '') => `<button type="button" class="pkt-b ${cls}" data-cmd="${esc(cmd)}">${label}</button>`;
+  // the options' own way to put them away (Not now, Hide): nothing is sent, they only go
+  const SHUT = (label) => `<button type="button" class="pkt-b cold" data-shut>${label}</button>`;
   const RANK_TXT = (c) => String(c.rank).replace('T', '10');
   // a card in the HUD: the index in two corners and the suit big in the middle, red for hearts and diamonds
   const hudCard = (c, cls = '') => `<i class="pkh-c${c.suit === 'h' || c.suit === 'd' ? ' red' : ''} ${cls}"><b>${esc(RANK_TXT(c))}<s>${SUIT_GLYPH[c.suit] || ''}</s></b><u>${SUIT_GLYPH[c.suit] || ''}</u><b class="far">${esc(RANK_TXT(c))}<s>${SUIT_GLYPH[c.suit] || ''}</s></b></i>`;
+  // the layer the holograms hang in, made once
+  function ensureBar() {
+    if (!barEl) {
+      barEl = document.createElement('div');
+      barEl.className = 'rs-pkt';
+      barEl.addEventListener('click', (e) => {
+        if (overhead && e.target.closest('[data-top]')) { top = !top; bar(); return; }
+        if (e.target.closest('[data-shut]')) { offerShut = true; bar(); return; }
+        const btn = e.target.closest('[data-cmd],[data-size]');
+        if (!btn) return;
+        if (btn.dataset.cmd) send(btn.dataset.cmd); else sizeBet(btn.dataset.size);
+      });
+      // the slider sizes the bet as you drag it
+      barEl.addEventListener('input', (e) => {
+        if (!e.target.matches('.pkt-slide input')) return;
+        betAmt = +e.target.value;
+        syncBet();
+      });
+      // the wheel over your stack sizes the bet, a big blind a notch
+      barEl.addEventListener('wheel', (e) => {
+        if (!e.target.closest('.pkt-stack')) return;
+        e.preventDefault(); e.stopPropagation();
+        sizeBet(e.deltaY < 0 ? 'up' : 'dn');
+      }, { passive: false });
+      // your cards: click to turn them up until you click again, or hold to look and let go to put them down
+      barEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.pkt')) e.stopPropagation();
+        if (!e.target.closest('[data-peek]')) return;
+        e.stopPropagation();
+        peekPress();
+      });
+      barEl.addEventListener('pointerup', peekRelease);
+      barEl.addEventListener('pointerleave', peekRelease, true);
+      barEl.addEventListener('pointercancel', peekRelease, true);
+      host.append(barEl);
+    }
+  }
+  // SAT AT THE TABLE AND NOT IN THE GAME: what you can do about it, in the middle of the picture, and Not now. Deal me
+  // in sits you in this same chair again (plugins/interactions maybeSitAtPoker: a game chair buys you in), so the server
+  // says what stopped it (the buy-in) if it can't.
+  function offerBar(st, chair) {
+    ensureBar();
+    const sig = ['offer', chair, st.dealer || '', st.bb, st.seats?.filter(Boolean).length].join('|');
+    if (sig !== barSig) {
+      barSig = sig;
+      const n = st.seats?.filter(Boolean).length || 0, of = st.seats?.length || 0;
+      barEl.innerHTML = `<div class="pkt pkt-offer" data-dock="offer"><span class="pkt-k">TEXAS HOLD'EM · BIG BLIND ₵${(st.bb || 10).toLocaleString()}</span>
+        <b class="pkt-offer-h">${n ? `${n} of ${of} seats taken` : 'Nobody playing'}${st.dealer ? ` · ${esc(st.dealer)} dealing` : ' · no dealer'}</b>
+        ${B('Deal me in', `sit ${chair}`, 'gold')}${B(st.dealer ? 'Send the dealer off' : 'Call the dealer', 'calldealer')}${SHUT('Not now')}</div>`;
+      barEl.classList.remove('acting');
+    }
+    barEl.hidden = false;
+  }
   function bar(off = false) {
-    const { board, you, sat } = state();
+    const { board, you, sat, chair = null } = state();
     const st = !off && board;
     if (!st) { if (barEl) barEl.hidden = true; barSig = ''; return; }
     const me = meOf(st, you), live = st.phase === 'InProgress';
-    // nothing over the picture until you're in the game: F on the table from your chair deals you in
-    // and nothing while you're up from the table either: the HUD is only for someone sitting at it
+    // up from the table, the options come back the next time you sit
+    if (!sat) offerShut = false;
+    // sat in one of this table's chairs but not dealt in (the buy-in was short, or you cashed out to just sit): the
+    // options, until Not now. F on the felt from the chair deals you in all the same (oneworld-card.js pokerActs).
+    const atChair = sat && chair != null && Object.values(st.chairs || {}).some((id) => String(id) === String(chair));
+    if (!me && atChair && !offerShut) { offerBar(st, chair); return; }
+    // nothing over the picture until you're in the game, and nothing while you're up from the table either: the HUD is
+    // only for someone sitting at it
     if (!me || me.away || !sat) { if (barEl) barEl.hidden = true; barSig = ''; return; }
     const open = st.seats?.some((s) => !s), bots = st.seats?.filter((s) => s?.bot).length || 0;
     const cards = mine, felt = st.board || [];
@@ -99,45 +161,12 @@ export function createPokerHud({ host, state, send, project, overhead = true }) 
     const R = acting ? betRange(st, me) : null;
     if (R) betAmt = Math.max(R.least, Math.min(R.most, betAmt || R.least));
     const verb = (st.toMatch || 0) > 0 ? 'raise' : 'bet';
-    const B = (label, cmd, cls = '') => `<button type="button" class="pkt-b ${cls}" data-cmd="${esc(cmd)}">${label}</button>`;
     const street = st.street ? st.street.toUpperCase() : st.phase === 'HandComplete' ? 'SHOWDOWN' : 'WAITING';
     const nOpen = st.seats?.filter((s) => !s).length || 0;
-    const sig = [street, !!me.away, st.pot, me.chips, me.bet, acting, owe, JSON.stringify(cards), JSON.stringify(felt), open, nOpen, bots, !!st.dealer, R?.least, R?.most, peek.on, top].join('|');
+    const sig = [offerShut, street, !!me.away, st.pot, me.chips, me.bet, acting, owe, JSON.stringify(cards), JSON.stringify(felt), open, nOpen, bots, !!st.dealer, R?.least, R?.most, peek.on, top].join('|');
     if (sig !== barSig) {
       barSig = sig;
-      if (!barEl) {
-        barEl = document.createElement('div');
-        barEl.className = 'rs-pkt';
-        barEl.addEventListener('click', (e) => {
-          if (overhead && e.target.closest('[data-top]')) { top = !top; bar(); return; }
-          const btn = e.target.closest('[data-cmd],[data-size]');
-          if (!btn) return;
-          if (btn.dataset.cmd) send(btn.dataset.cmd); else sizeBet(btn.dataset.size);
-        });
-        // the slider sizes the bet as you drag it
-        barEl.addEventListener('input', (e) => {
-          if (!e.target.matches('.pkt-slide input')) return;
-          betAmt = +e.target.value;
-          syncBet();
-        });
-        // the wheel over your stack sizes the bet, a big blind a notch
-        barEl.addEventListener('wheel', (e) => {
-          if (!e.target.closest('.pkt-stack')) return;
-          e.preventDefault(); e.stopPropagation();
-          sizeBet(e.deltaY < 0 ? 'up' : 'dn');
-        }, { passive: false });
-        // your cards: click to turn them up until you click again, or hold to look and let go to put them down
-        barEl.addEventListener('pointerdown', (e) => {
-          if (e.target.closest('.pkt')) e.stopPropagation();
-          if (!e.target.closest('[data-peek]')) return;
-          e.stopPropagation();
-          peekPress();
-        });
-        barEl.addEventListener('pointerup', peekRelease);
-        barEl.addEventListener('pointerleave', peekRelease, true);
-        barEl.addEventListener('pointercancel', peekRelease, true);
-        host.append(barEl);
-      }
+      ensureBar();
       const made = (c) => !!cards && inHand(hand, c) && (hand.rank > 0 || cards.includes(c));
       const handLine = hand ? `<b>${esc(hand.name)}</b>${cards ? `<i>${cards.map(cardTxt).join(' ')}${felt.some(made) ? ' + ' + felt.filter(made).map(cardTxt).join(' ') : ''}</i>` : ''}`
         : `<b>${live ? 'Your cards' : 'Waiting for the deal'}</b>`;
@@ -178,7 +207,15 @@ export function createPokerHud({ host, state, send, project, overhead = true }) 
       }
       if (!live) {
         const host2 = `${open ? B('Deal in AI', 'summon', 'gold') : ''}${bots ? B('Bot out', 'evict') : ''}${B(st.dealer ? 'Send dealer off' : 'Call dealer', 'calldealer')}`;
-        parts.push(`<div class="pkt pkt-mid" data-dock="top">${host2}</div>`);
+        // ⚠ WAITING FOR A GAME, THE OPTIONS ARE IN THE MIDDLE OF THE PICTURE when you sit down, with Hide: a row of small
+        // tabs in the corner was all there was, and nobody found the dealer or the AI. Hidden, and between hands, they're
+        // that row again.
+        const seated = st.seats?.filter(Boolean).length || 0;
+        if (st.phase === 'WaitingForPlayers' && !offerShut) {
+          parts.push(`<div class="pkt pkt-offer" data-dock="offer"><span class="pkt-k">WAITING FOR PLAYERS · ${seated} OF ${st.seats?.length || 0} SEATS</span>
+            <b class="pkt-offer-h">${st.dealer ? `${esc(st.dealer)} is dealing` : 'No dealer at the table'}${open ? '. Deal in AI players to make up a game' : ''}</b>
+            ${host2}${SHUT('Hide')}</div>`);
+        } else parts.push(`<div class="pkt pkt-mid" data-dock="top">${host2}</div>`);
       }
       barEl.innerHTML = parts.join('');
       barEl.classList.toggle('acting', acting);

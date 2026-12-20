@@ -52,3 +52,6 @@ logs/*
 
 # Ctrl+R screen recordings (server/dev-record.js)
 recordings/
+
+# Stockfish for the chess tables (scripts/chess/fetch-stockfish.mjs): GPL-3.0, fetched, never committed
+vendor/stockfish/

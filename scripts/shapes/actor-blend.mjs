@@ -11,7 +11,7 @@
 //   node scripts/shapes/actor-blend.mjs --report   # every pair's numbers
 //
 // No DOM, no GL: the clips are posed with actorSkinAt and read through its `post` hook, before skinning.
-import { actorSkinAt, ACTOR_ROOM_CLIPS } from '../../client/game/js/panels/actor3d.js';
+import { actorSkinAt, ACTOR_ROOM_CLIPS, ACTOR_CLIPS } from '../../client/game/js/panels/actor3d.js';
 import { Inertializer, flatNums, unflatNums, INERTIA } from '../../client/shared/inertia.js';
 
 const REPORT = process.argv.includes('--report');
@@ -31,7 +31,13 @@ const clips = ACTOR_ROOM_CLIPS.filter((c) => !c.once && c.dur > 0);
 const pick = clips.filter((_, i) => i % Math.max(1, Math.floor(clips.length / 14)) === 0).slice(0, 14);
 INERTIA.on = true;
 let pairs = 0;
-for (const a of pick) for (const b of pick) {
+// and into and out of the run, which an officer sent to a crime breaks into from a walk and stops from to stand
+// (glass/street-gait.js, actor-gait.js RUN_GAIT): walking, running, standing, squared up, and back
+const named = (n) => clips.find((c) => c.name === n) || ACTOR_CLIPS.find((c) => c.name === n);
+const RUN_PAIRS = [['walkEasy', 'walkChase'], ['walkChase', 'walkEasy'], ['walkChase', 'idle'], ['idle', 'walkChase'], ['walkBrisk', 'walkChase'], ['walkChase', 'talkPlanted']]
+  .map(([a, b]) => [named(a), named(b)]).filter(([a, b]) => a && b);
+if (RUN_PAIRS.length < 6) fail.push('the run pairs name a clip that isn\'t there');
+for (const [a, b] of [...pick.flatMap((a) => pick.map((b) => [a, b])), ...RUN_PAIRS]) {
   if (a === b) continue;
   pairs++;
   const I = new Inertializer((i) => i < nr);

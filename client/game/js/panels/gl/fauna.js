@@ -26,6 +26,7 @@
 // same path: their gallop is the sixteen beat rows, exactly as a wingbeat is.
 import { viewProjMatrix } from './camera.js';
 import { makeVertexStream } from './stream.js';
+import { handCaptureId, handCapture } from './stream-tape.js';
 import { faunaPoseSlot, faunaPoseBake, FAUNA_BEAT_STEPS, FAUNA_GLIDE_ROW, FAUNA_PECK_ROW } from '../fauna3d.js';
 import { zRow, NEAR } from './camera.js';
 import { LIGHT_PULL } from './sprites.js';
@@ -481,6 +482,8 @@ function tierSpan(r, bound) {
 
 
 export function createFaunaLayer(gl) {
+  const CAP = handCaptureId('fauna', gl), PACKER = gl.__packer === true;
+  let madeLog = [];   // the groups an upload made, in order, for the hand
 
   // ⚠ A UNIFORM IS SENT ONLY WHEN IT CHANGES. Every cloud in a frame shares the camera, the species' ladder, the scare and the ink, and they were being sent again for each cloud and each program. A program keeps its uniforms between draws, so
   // the last value sent to each location is remembered here and an identical one is not sent again.
@@ -523,6 +526,7 @@ export function createFaunaLayer(gl) {
 
   function groupFor(kind, id, state, flare, gear, far, key) {
     if (groups.has(key)) return groups.get(key);
+    if (PACKER) madeLog.push([kind, id, state, flare, gear, far, key]);
     const bake = faunaPoseBake(kind, id, state, flare, gear, far);
     if (!bake || bake.verts > maxTex) { groups.set(key, null); return null; }
     const vao = gl.createVertexArray();
@@ -547,7 +551,7 @@ export function createFaunaLayer(gl) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const g = { vao, stream, tex, col, verts: bake.verts, rows: bake.rows, n: 0, list: [], cloudVao: null };
+    const g = { vao, stream, tex, col, verts: bake.verts, rows: bake.rows, n: 0, list: [], cloudVao: null, key };
     groups.set(key, g);
     return g;
   }
@@ -557,6 +561,7 @@ export function createFaunaLayer(gl) {
    * heading, pitch, roll, scale, a } — the arguments faunaWorldFaces would have been given.
    */
   function upload(recs) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
     for (const g of live) { g.n = 0; g.list.length = 0; }
     live = [];
     instances = 0; skipped = 0;
@@ -587,6 +592,7 @@ export function createFaunaLayer(gl) {
   }
 
   function draw(cam, cssH, opts = {}) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     if (!instances) return 0;
     gl.useProgram(prog); applyLinOut(gl, prog);
     gl.uniformMatrix4fv(loc.viewProj, false, viewProjMatrix(cam, cssH, opts.near, opts.far));
@@ -805,8 +811,19 @@ export function createFaunaLayer(gl) {
     return drawn;
   }
 
+  // The hand-over (glass-120.md phase 5 step 5): a group is built from its pose alone, so the drawing half makes the
+  // ones the build made, in its order, and plays each live group's instances. The starlings' groups are made by
+  // whichever half draws them.
+  const hand = () => { const h = { made: madeLog, live: live.map((g) => [g.key, g.n, g.stream.drain()]), instances, skipped }; madeLog = []; return h; };
+  function take(h) {
+    for (const g of live) { g.n = 0; g.list.length = 0; }
+    live = [];
+    for (const a of h.made) groupFor(...a);
+    for (const [key, cnt, ops] of h.live) { const g = groups.get(key); g.stream.play(ops); g.n = cnt; live.push(g); }
+    instances = h.instances; skipped = h.skipped;
+  }
   return {
-    upload, draw, drawClouds,
+    upload, draw, drawClouds, hand, take,
     get instances() { return instances; },
     get skipped() { return skipped; },
     get groups() { return groups.size; },

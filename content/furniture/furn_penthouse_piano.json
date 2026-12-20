@@ -1,0 +1,27 @@
+{
+  "description": "An upright piano in walnut, tuned every month. The band leader from the show plays it when he's here. Akerson knows one song, and only the left hand.",
+  "flags": {
+    "aliases": [
+      "piano"
+    ],
+    "instrument": "piano",
+    "interactions": [
+      "examine",
+      "play"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "piano",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 1,
+      "wall": "back"
+    }
+  },
+  "id": "furn_penthouse_piano",
+  "name": "walnut piano",
+  "object_type": "furniture",
+  "price": 5200,
+  "zone_id": "zone_solenne_penthouse_4"
+}

@@ -150,6 +150,21 @@ differs, the same way `use` belongs to both the ATM and the TV. ⚠ It could not
 command: `deploy` as a global verb is the generator's, and a plugin command silently beats
 a specialized action.
 
+## Buried drops
+
+`bury`, carrying a shovel (`digging_tool`), on a tile whose ground has a first dig layer
+(`flags.scavenging_layers[0]`), puts the stash box that's out in the room, or the one you
+carry, a spade down. The row keeps its contents; `flags.container` moves to
+`buried_capacity` and `flags.buried` is set, so while it's buried `search` can't find it,
+`open` can't open it and `recover` can't lift it.
+
+⚠ **Only `dig` finds it.** Scavenging gathers `dig.provider` on every spadeful at depth 1,
+before its loot table. The burier is made a knower and hits on the first spadeful; a
+stranger rolls the spadeful's margin against `STRANGER_BAR` once per swept window, the
+same wall and the same memory as `search`. A hit unearths it into an ordinary placed
+cache. Still one cache per room, buried or not, and the stale sweep treats it like any
+other placed box.
+
 ## The courier (phase 4)
 
 **A cache is never conjured.** An authored drop does not spring into existence when a

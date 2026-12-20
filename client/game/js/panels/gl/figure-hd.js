@@ -16,19 +16,20 @@
 //
 // ⚠ NO FACE CULLING, as in room-renderer.js: the cloth is one-sided and is seen from both sides.
 
-import { buildFigure, figureKey, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
+import { buildFigure, FIGURE_KEEP, figureKey, fittedBody, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
 import { paintTattooAtlas, TAT_CELL, TAT_COLS, TAT_ROWS } from '../../../../shared/tattoo-art.js';
 import { drawsFloat, filterBound, texture2D } from './core/texture.js';
+import { anisoTop } from './core/texture-array.js';
 import { FACE_GLSL, FACE_ATLAS } from '../actor-faces.js';
 import { FACE, HAIRLINE_GLSL, eyeAdjust } from '../actor-head.js';
 const NO_EYE = [0, 1, 1, 0];
 import { createFaceAtlasFeed } from './face-atlas.js';
 import { clubOf, clubsRev, paintCrest } from '../club-crest.js';
-import { declareProgram, layerProgramAsync } from './programs.js';
+import { declareProgram, layerProgramAsync, holdCompile } from './programs.js';
 import { VNOISE3_N, bindValueNoise3 } from './core/valuenoise.js';
 import { ROOM_LIGHT_GLSL } from './room-light.js';
 import { occlusionOf } from '../figure-occlusion.js';
-import { HOUSE } from './house-style.js';
+import { HOUSE, dimCol } from './house-style.js';
 import { handsOfGrip, FINGER_GLSL, HAND_WRIST, handKOf } from './figure-hands.js';
 
 export const FIG_BONE_ROWS = FIGURE_BONE_COUNT * 12;
@@ -36,6 +37,15 @@ export const FIG_BONE_ROWS = FIGURE_BONE_COUNT * 12;
 const FRONT_KIND = { buttons: 1, zip: 2, pocket: 3, vest: 4, tunic: 5, suit: 6, open: 7, sportcoat: 16, cassock: 8, shirt: 9, seam: 10, straps: 11, holo: 12, hex: 13, lace: 14, cutout: 15, patch: 17 };
 const NB = FIGURE_BONE_COUNT * 3;
 const TAT_C = new Float32Array([0.004, 0.004, 0.006]);
+// A record's colours: its own, or, set `dim` (a fighter not acting while another does: gl/street-hd.js, house-style.js
+// dimCol), a washed-out copy kept per colour array, never the look's own array changed
+const DIMMED = new WeakMap();
+const colOf = (r) => {
+  if (!r.dim || !r.col) return r.col;
+  let d = DIMMED.get(r.col);
+  if (!d) { d = dimCol(r.col); DIMMED.set(r.col, d); }
+  return d;
+};
 const NO_FAB = new Float32Array(20), MUT_C = new Float32Array([0.05, 0.3, 0.32]), NO_HAT = new Float32Array([-1, -1, -1]);
 // uMut's bit for a clawed hand (past figure.js MUT_PAINT's, which stop at 32768): its claws are its nails
 const CLAWED = 65536;
@@ -62,7 +72,7 @@ function tattooTexture(gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const an = gl.getExtension('EXT_texture_filter_anisotropic');
-  if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, anisoTop(gl)));
   _tatTex.set(gl, t);
   return t;
 }
@@ -86,7 +96,7 @@ function crestTexture(gl, c) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   // the crown curves away from the eye, so the crest is seen at a slant: filter it along the slant, or it smears
   const an = gl.getExtension('EXT_texture_filter_anisotropic');
-  if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, anisoTop(gl)));
   m.set(key, t);
   return t;
 }
@@ -95,7 +105,10 @@ const NO_WINK = new Float32Array(2);
 const f4 = (v) => v.toFixed(4);
 
 const SKIN_VS_GLSL = `
-layout(location = 3) in vec4 aBones;
+// whole numbers, read as whole numbers: bytes fed to a float input make Direct3D compile the vertex shader again at its
+// first draw, with the whole browser waiting (0.7 s for each of the figure's four programs, glass-120.md)
+layout(location = 3) in uvec4 aBonesU;
+#define aBones vec4(aBonesU)
 layout(location = 4) in vec4 aWeights;
 uniform vec4 uBone[${NB}];
 // YOUR OWN BODY IN FIRST PERSON (freelook-view.js fpSelf): above this rest height, in metres, nothing is drawn, nor
@@ -570,7 +583,10 @@ uniform sampler2D uAtlas;
 // his jersey's cell, and his side's trousers, socks and sleeves (gl/ballplayer-mesh.js kitCell, KIT_PANTS...)
 uniform sampler2D uKit;
 uniform sampler2D uLogo;     // and the park's logo atlas, for the club's patch on the left sleeve (uKitPatch its cell, -1 none)
-uniform float uKitOn, uKitPatch;   // uKitOn: 1 his kit off the atlas, 0.3 clean but plain (an umpire, the crew), 0 a street figure
+uniform float uKitOn, uKitPatch;
+// 0 Deadball's kit, tucked in (kitJerseyV); 1 a sweater's (a kit's 'padded' cut, figure-kits.js): the sweater
+// untucked from the collar to its hem, the sleeves to the glove's cuff, the pants from the waist to the knee, socks
+uniform float uKitForm;   // uKitOn: 1 his kit off the atlas, 0.3 clean but plain (an umpire, the crew), 0 a street figure
 uniform vec4 uKitCell, uKitPants, uKitSock, uKitSleeve;
 uniform vec4 uFace;          // layout, makeup, hair style, a seed
 uniform vec3 uLip;
@@ -729,6 +745,7 @@ uniform vec2 uGaze;          // where it's looking, in its own radii
 uniform vec4 uBeardA;        // solid facial hair (figure.js FIGURE_FACIAL): cheeks, chin, moustache, sideburns
 uniform vec3 uBeardB;        // and soul patch, jaw strap, the bars joining moustache to chin
 uniform float uDef;          // muscle definition, 0 to 1: the torso's and arms' lines (figure.js partsFor 'def')
+uniform float uAnat;         // 1 on the fitted body (figure.js fittedBody): its pectoral's fold is 2 cm lower
 uniform vec3 uSoma;          // what a body's weight shows on bare skin: muscle, ribs, fat (figure.js somaOf)
 out vec4 outColor;
 ${ROOM_LIGHT_GLSL}
@@ -1394,7 +1411,8 @@ void paintBody(int piece, vec3 r, inout vec3 base) {
   } else if (r.z >= 0.0) {
     if (uFaceV.w < 0.5) {
       // the pectorals' lower edge, rounding up into the armpit, and the breastbone between them
-      FQ(vec2(0.006, 1.3), vec2(0.16, 1.325), -0.04, 0.0021, 0.028, M);
+      float pd = -0.02 * uAnat;
+      FQ(vec2(0.006, 1.3 + pd), vec2(0.16, 1.325 + pd), -0.04, 0.0021, 0.028, M);
       FQ(vec2(0.0, 1.29), vec2(0.0, 1.408), 0.0, 0.0012, 0.0, 0.8 * M);
     }
     // the abdominals: down the middle, the lines across, the outer edge with its shadow, the V into the hips
@@ -1414,7 +1432,7 @@ void paintBody(int piece, vec3 r, inout vec3 base) {
     FQ(vec2(0.094, 1.0), vec2(0.126, 1.05), 0.005, 0.0011, 0.007, 0.85 * Rb);
     // a soft body: the crease under the chest, the navel sunk in the belly, the roll at the side
     // (on a bust it follows the bust's fold down, uNeck.w, and softens as the fold's own shadow takes over)
-    { float fy = uNeck.w > 0.0 ? uNip.y - 0.035 - 0.045 * uNeck.w : 1.232; if (uFaceV.w < 0.5 || uNeck.w > 0.0) FQ(vec2(0.014, fy), vec2(0.178, fy + 0.013), -0.03, 0.0016, 0.024, 0.9 * Z * (1.0 - 0.5 * uNeck.w)); }
+    { float fy = uNeck.w > 0.0 ? uNip.y - 0.035 - 0.045 * uNeck.w : 1.232 - 0.02 * uAnat; if (uFaceV.w < 0.5 || uNeck.w > 0.0) FQ(vec2(0.014, fy), vec2(0.178, fy + 0.013), -0.03, 0.0016, 0.024, 0.9 * Z * (1.0 - 0.5 * uNeck.w)); }
     FQ(vec2(0.145, 1.13), vec2(0.225, 1.105), -0.01, 0.0015, 0.02, 0.9 * Z);
   } else {
     // the back: the spine's channel, the shoulder blades, and a soft back's rolls
@@ -2053,7 +2071,7 @@ bool kitCloth(int s, int piece, vec3 r, inout vec3 base, inout vec3 n) {
   float side = r.x >= 0.0 ? 1.0 : -1.0;
   if ((s == ${FIG_SLOT.top} || s == ${FIG_SLOT.collar}) && piece != ${FIG_PIECE.sleeve}) {
     float u = fract(0.25 + atan(r.x, r.z + 0.012) / TAU);
-    vec2 uvT = kitIn(uKitCell, vec2(u, kitJerseyV(r.y)));
+    vec2 uvT = kitIn(uKitCell, vec2(u, uKitForm > 0.5 ? clamp((1.462 - r.y) / 0.65, 0.0, 1.0) : kitJerseyV(r.y)));
     base = texture(uKit, uvT).rgb;
     // the lettering stands off the cloth as tackle twill, as the park's own players' does (gl/ballpark.js uTwill):
     // the atlas's brightness taken as height, its slope tilting the normal, only while a texel is bigger than a
@@ -2070,13 +2088,13 @@ bool kitCloth(int s, int piece, vec3 r, inout vec3 base, inout vec3 n) {
     }
     // the buttons down the placket
     vec2 b = vec2(r.x - 0.004, mod(r.y - 1.07, 0.058) - 0.029);
-    base = mix(base, base * 0.55 + 0.32, step(0.0, r.z) * step(1.07, r.y) * step(r.y, 1.42) * (1.0 - smoothstep(0.0036, 0.0046, length(b))));
+    if (uKitForm < 0.5) base = mix(base, base * 0.55 + 0.32, step(0.0, r.z) * step(1.07, r.y) * step(r.y, 1.42) * (1.0 - smoothstep(0.0036, 0.0046, length(b))));
     return true;
   }
   if (s == ${FIG_SLOT.top}) {
     float a = atan(side * (r.x - side * ${(0.195).toFixed(3)}), r.z + 0.01) / TAU;
     float u = (side > 0.0 ? 0.5 : 0.0) + 0.5 * fract(a + 0.25);
-    base = texture(uKit, kitIn(uKitSleeve, vec2(u, 0.4 + 0.6 * (1.39 - r.y) / 0.18))).rgb;
+    base = texture(uKit, kitIn(uKitSleeve, vec2(u, uKitForm > 0.5 ? (1.45 - r.y) / 0.5 : 0.4 + 0.6 * (1.39 - r.y) / 0.18))).rgb;
     // the club's patch, on the outside of the left arm just under the shoulder, about three inches square, its
     // left edge toward his front (ballplayer-mesh.js sleevePatch: 1.08 radians round the arm)
     if (side > 0.0 && uKitPatch > -0.5) {
@@ -2089,6 +2107,11 @@ bool kitCloth(int s, int piece, vec3 r, inout vec3 base, inout vec3 n) {
     return true;
   }
   float lu = fract(atan(side * (r.x - side * ${(0.095).toFixed(3)}), r.z) / TAU);
+  if (uKitForm > 0.5) {
+    if (piece == ${FIG_PIECE.sock}) { base = texture(uKit, kitIn(uKitSock, vec2(lu, (0.68 - r.y) / 0.51))).rgb; return true; }
+    if (s == ${FIG_SLOT.legs}) { base = texture(uKit, kitIn(uKitPants, vec2(lu, (1.09 - r.y) / 0.515))).rgb; return true; }
+    return false;
+  }
   if (s == ${FIG_SLOT.legs}) {
     float v = r.y > 0.49 ? 0.74 * (1.005 - r.y) / 0.515 : 0.74 + 0.26 * (0.49 - r.y) / 0.42;
     base = texture(uKit, kitIn(uKitPants, vec2(lu, v))).rgb;
@@ -3611,7 +3634,7 @@ declareProgram(INK_VS, INK_FS, null, { scenes: FIGURE_SCENES });
 // lit shader through FXC): over a minute cold, about 2 s from the cache in any later context. Nothing waits on
 // it, and it's done once per page. Without KHR_parallel_shader_compile the link would block the page, so it's
 // skipped, and the room compiles them as it always did. Resolves true once they've linked.
-const WARM_POLL_MS = 2000, WARM_GIVE_UP_MS = 10 * 60 * 1000;
+const WARM_POLL_MS = 250, WARM_GIVE_UP_MS = 10 * 60 * 1000;
 let warming = null;
 // the chrome mirror's cube (uChromeCube): a unit no other GLASS layer binds (gl/interiors.js, solids.js, actors.js list theirs)
 export const CHROME_CUBE_UNIT = 17;
@@ -3623,11 +3646,17 @@ export function warmFigure() {
     const gl = canvas.getContext('webgl2');
     if (!gl || !gl.getExtension('KHR_parallel_shader_compile')) { done(false); return; }
     const progs = [[VS, QUICK_FS], [VS, FS_CLOTH], [VS, FS_BARE], [VS, FS_FACE], [VS, FS_FEAT], [INK_VS, INK_FS]].map(([vs, fs]) => layerProgramAsync(gl, vs, fs, 'figure warm-up'));
+    // ⚠ NOBODY ELSE COMPILES THE BIG FOUR MEANWHILE (core/program.js holdCompile): GLASS's own layer, a TV's and the
+    // rink's each started them again from nothing, three compiles at a time, and everybody's came in later for it.
+    // Each is let go as it lands.
+    const free = [FS_CLOTH, FS_BARE, FS_FACE, FS_FEAT].map((fs) => holdCompile(VS, fs));
     const t0 = performance.now();
-    const finish = (ok) => { gl.getExtension('WEBGL_lose_context')?.loseContext(); done(ok); };
+    const finish = (ok) => { for (const f of free) f(); gl.getExtension('WEBGL_lose_context')?.loseContext(); done(ok); };
     const poll = () => {
-      if (gl.isContextLost()) { done(false); return; }
-      if (progs.every((p) => p.ready())) { finish(true); return; }
+      if (gl.isContextLost()) { for (const f of free) f(); done(false); return; }
+      const in_ = progs.map((p) => p.ready());
+      for (let i = 0; i < 4; i++) if (in_[i + 1]) free[i]();
+      if (in_.every(Boolean)) { finish(true); return; }
       // a failed link stays not ready (and has said so in the console), so this gives up rather than poll for ever
       if (performance.now() - t0 > WARM_GIVE_UP_MS) { finish(false); return; }
       setTimeout(poll, WARM_POLL_MS);
@@ -3671,10 +3700,35 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   // `quick`: never link the lit programs at all, for a short-lived context (pipe-body.js) where linking them in the
   // background stalls the GPU process, and every other canvas with it, for most of a minute
   const NEVER = { p: null, ready: () => false, u: () => null };
+  // ── A UNIFORM GOES TO THE GPU ONLY WHEN IT CHANGED ───────────────────────────────────────────────
+  // pose() set about 40 uniforms per figure per pass, most of them the same default every time, and in Chrome each
+  // is a validated call into the command buffer: the figures' uniform calls were the largest single cost of a frame
+  // at the Clone Facility after the vehicles (2026-12-10). Each program keeps the last value it was sent per name
+  // (`P.c`), and a call with the same numbers is skipped. ⚠ EVERY WRITE OF A NAME CACHED HERE GOES THROUGH THESE,
+  // or the cache says a value the program doesn't hold: uChrome is set from three places, all of them here.
+  const T4 = [0, 0, 0, 0];
+  const sameAs = (P, n, v, k) => {
+    const c = P.c || (P.c = new Map());
+    let o = c.get(n);
+    if (o && o.length === k) { let i = 0; while (i < k && o[i] === v[i]) i++; if (i === k) return true; }
+    else c.set(n, o = new Array(k));
+    for (let i = 0; i < k; i++) o[i] = v[i];
+    return false;
+  };
+  const s1 = (P, n, x) => { const L = P.u(n); if (L) { T4[0] = x; if (!sameAs(P, n, T4, 1)) gl.uniform1f(L, x); } };
+  const s2 = (P, n, a, b) => { const L = P.u(n); if (L) { T4[0] = a; T4[1] = b; if (!sameAs(P, n, T4, 2)) gl.uniform2f(L, a, b); } };
+  const s3 = (P, n, a, b, c) => { const L = P.u(n); if (L) { T4[0] = a; T4[1] = b; T4[2] = c; if (!sameAs(P, n, T4, 3)) gl.uniform3f(L, a, b, c); } };
+  const s4 = (P, n, a, b, c, d) => { const L = P.u(n); if (L) { T4[0] = a; T4[1] = b; T4[2] = c; T4[3] = d; if (!sameAs(P, n, T4, 4)) gl.uniform4f(L, a, b, c, d); } };
+  const sv = (P, n, v, w) => { const L = P.u(n); if (L && !sameAs(P, n, v, v.length)) (w === 2 ? gl.uniform2fv : w === 3 ? gl.uniform3fv : gl.uniform4fv).call(gl, L, v); };
   const QUICK = prog(VS, QUICK_FS, 'figure stand-in'), LITC = quick ? { ...NEVER } : prog(VS, fast ? FS_CLOTH : FIG_MATH(FS_CLOTH), 'figure lit clothes'), LITB = quick ? { ...NEVER } : prog(VS, fast ? FS_BARE : FIG_MATH(FS_BARE), 'figure lit body'), LITF = quick ? { ...NEVER } : prog(VS, fast ? FS_FACE : FIG_MATH(FS_FACE), 'figure lit face'), LITH = quick ? { ...NEVER } : prog(VS, fast ? FS_FEAT : FIG_MATH(FS_FEAT), 'figure lit features'), INK = prog(INK_VS, INK_FS, 'figure ink');
   // the bare body first, then the clothes, then the head's with the hair cards last, which blend over what's behind them
   LITF.part = 0; LITC.part = 1; LITB.part = 2; LITH.part = 3;
-  const LITS = [LITB, LITC, LITF, LITH], LIT = { ready: () => LITS.every((P) => P.ready()) };
+  const LITS = [LITB, LITC, LITF, LITH], LIT = { ready: () => {
+    // (every one is asked, not only up to the first that isn't in: asking is what starts one that was held)
+    let ok = true;
+    for (const P of LITS) if (!P.ready()) ok = false;
+    return ok;
+  } };
   // the censor's panel, for a caller that draws it (`panels`): until it has linked, the skin's own mosaic stands in
   const CENSOR = panels ? prog(CENSOR_VS, CENSOR_FS, 'figure censor') : null;
   const panelsOn = () => !!CENSOR && CENSOR.ready();
@@ -3713,34 +3767,34 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   // the vertex shader's uniforms, which the body, its stand-in and its ink share: the bones, the cloth, the face's moves
   function pose(P, r) {
     const D = FIGURE_CUTS[r.key.cut] || FIGURE_CUTS.coat, sw = r.sway || [0, 0, 0], jg = r.jiggle || [0, 0, 0], sj = r.seatJ || [0, 0, 0], H = r.hands || handsOfGrip(r.grip);
-    gl.uniform4fv(P.u('uBone'), r.rows);
-    gl.uniform1f(P.u('uNoHead'), r.noHead || 0);
+    sv(P, 'uBone', r.rows, 4);
+    s1(P, 'uNoHead', r.noHead || 0);
     // her pole, in the room ([x, z, r, foot, top]), or none
-    { const q = r.pole; gl.uniform4f(P.u('uPole'), q ? q[0] : 0, q ? q[1] : 0, q ? q[2] : 0, q ? 1 : 0); gl.uniform2f(P.u('uPoleY'), q ? q[3] : 0, q ? q[4] : 0); }
+    { const q = r.pole; s4(P, 'uPole', q ? q[0] : 0, q ? q[1] : 0, q ? q[2] : 0, q ? 1 : 0); s2(P, 'uPoleY', q ? q[3] : 0, q ? q[4] : 0); }
     // a chrome figure's head is the faceless egg in every program that shares this vertex shader (stand-in, depth/shadow, lit, ink), so its shadow and depth match
-    gl.uniform1f(P.u('uChrome'), r.chrome ? 1 : 0);
-    gl.uniform4f(P.u('uDrape'), D.top.hem < 0.81 ? 1 : 0, D.front === 'open' ? 1 : 0, D.top.hem, r.floor ?? -10);
-    gl.uniform3f(P.u('uSway'), sw[0], sw[1], sw[2]);
-    { const C = r.coat; gl.uniform4f(P.u('uCoatK'), C ? 1 : 0, (performance.now() / 1000) % 1000, C ? C.hem : 0, 0); if (C) { gl.uniform3fv(P.u('uCoat'), C.s); gl.uniform3fv(P.u('uCoatH'), C.h); } }
-    gl.uniform4f(P.u('uBust'), jg[0], jg[1], jg[2], r.jiggle ? r.key.bust || 0 : 0);
-    gl.uniform4f(P.u('uSeat'), sj[0], sj[1], sj[2], r.seatJ ? r.key.butt || 0 : 0);
-    gl.uniform1f(P.u('uSqueeze'), r.squeeze || 0);
+    s1(P, 'uChrome', r.chrome ? 1 : 0);
+    s4(P, 'uDrape', D.top.hem < 0.81 ? 1 : 0, D.front === 'open' ? 1 : 0, D.top.hem, r.floor ?? -10);
+    s3(P, 'uSway', sw[0], sw[1], sw[2]);
+    { const C = r.coat; s4(P, 'uCoatK', C ? 1 : 0, (performance.now() / 1000) % 1000, C ? C.hem : 0, 0); if (C) { sv(P, 'uCoat', C.s, 3); sv(P, 'uCoatH', C.h, 3); } }
+    s4(P, 'uBust', jg[0], jg[1], jg[2], r.jiggle ? r.key.bust || 0 : 0);
+    s4(P, 'uSeat', sj[0], sj[1], sj[2], r.seatJ ? r.key.butt || 0 : 0);
+    s1(P, 'uSqueeze', r.squeeze || 0);
     const gj = r.groinJ || [0, 0, 0];
-    gl.uniform4f(P.u('uGroin'), gj[0], gj[1], gj[2], r.groinJ ? 1 : 0);
-    const hj = r.hairJ || NO_HAIR; gl.uniform4f(P.u('uHair'), hj[0], hj[1], hj[2], r.hairJ ? hairLoose(r.key.style, r.key.beard) : 0);
-    { const h2 = r.hairJ2 || hj, h3 = r.hairJ3 || h2, h4 = r.hairJ4 || h3; gl.uniform3f(P.u('uHair2'), h2[0], h2[1], h2[2]); gl.uniform3f(P.u('uHair3'), h3[0], h3[1], h3[2]); gl.uniform3f(P.u('uHair4'), h4[0], h4[1], h4[2]); }
-    gl.uniform4fv(P.u('uHandL'), H.L); gl.uniform4fv(P.u('uHandR'), H.R); gl.uniform4fv(P.u('uHandX'), H.handX);
-    gl.uniform4fv(P.u('uHandK'), handKFor(r.key));
-    gl.uniform4fv(P.u('uHoldL'), H.holdL || NO_HOLD); gl.uniform4fv(P.u('uHoldR'), H.holdR || NO_HOLD);
-    gl.uniform1f(P.u('uOpenW'), D.openW || 1);
-    gl.uniform4fv(P.u('uFlex'), r.flex || NO_FLEX);
-    gl.uniform3fv(P.u('uMouthA'), r.mouthA || [0, 0, 0]);
-    gl.uniform1f(P.u('uBlink'), r.blink || 0);
-    gl.uniform2fv(P.u('uWink'), r.wink || NO_WINK);
-    gl.uniform1f(P.u('uBlink2'), r.blink2 || 0);
-    gl.uniform1f(P.u('uFaceUp'), r.faceUp || 0);
-    gl.uniform1f(P.u('uChinLong'), r.chinLong || 0);
-    gl.uniform4fv(P.u('uRigA'), r.rigA || NO_EXPR); gl.uniform4fv(P.u('uRigB'), r.rigB || NO_EXPR); gl.uniform4fv(P.u('uRigC'), r.rigC || NO_EXPR);
+    s4(P, 'uGroin', gj[0], gj[1], gj[2], r.groinJ ? 1 : 0);
+    const hj = r.hairJ || NO_HAIR; s4(P, 'uHair', hj[0], hj[1], hj[2], r.hairJ ? hairLoose(r.key.style, r.key.beard) : 0);
+    { const h2 = r.hairJ2 || hj, h3 = r.hairJ3 || h2, h4 = r.hairJ4 || h3; s3(P, 'uHair2', h2[0], h2[1], h2[2]); s3(P, 'uHair3', h3[0], h3[1], h3[2]); s3(P, 'uHair4', h4[0], h4[1], h4[2]); }
+    sv(P, 'uHandL', H.L, 4); sv(P, 'uHandR', H.R, 4); sv(P, 'uHandX', H.handX, 4);
+    sv(P, 'uHandK', handKFor(r.key), 4);
+    sv(P, 'uHoldL', H.holdL || NO_HOLD, 4); sv(P, 'uHoldR', H.holdR || NO_HOLD, 4);
+    s1(P, 'uOpenW', D.openW || 1);
+    sv(P, 'uFlex', r.flex || NO_FLEX, 4);
+    sv(P, 'uMouthA', r.mouthA || [0, 0, 0], 3);
+    s1(P, 'uBlink', r.blink || 0);
+    sv(P, 'uWink', r.wink || NO_WINK, 2);
+    s1(P, 'uBlink2', r.blink2 || 0);
+    s1(P, 'uFaceUp', r.faceUp || 0);
+    s1(P, 'uChinLong', r.chinLong || 0);
+    sv(P, 'uRigA', r.rigA || NO_EXPR, 4); sv(P, 'uRigB', r.rigB || NO_EXPR, 4); sv(P, 'uRigC', r.rigC || NO_EXPR, 4);
   }
   const meshes = new Map();
   // how shut in each vertex is (figure-occlusion.js), baked once a figure and kept on it: here, where the mesh
@@ -3750,7 +3804,14 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   function meshOf(key) {
     const k = figureKey(key);
     let m = meshes.get(k);
-    if (m) return m;
+    const now = performance.now();
+    if (m) { m.at = now; return m; }
+    // the ones nobody's worn for a while leave the GPU as a new one comes in, as figure.js lets its own copies go
+    if (meshes.size >= FIGURE_KEEP.keep) for (const [k2, o] of meshes) {
+      if (now - o.at < FIGURE_KEEP.idleMs) continue;
+      gl.deleteVertexArray(o.vao); for (const b of o.bufs) gl.deleteBuffer(b); gl.deleteBuffer(o.ib);
+      meshes.delete(k2);
+    }
     const F = buildFigure(key);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -3759,7 +3820,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, size, type, normalized, 0, 0);
+      if (loc === 3) gl.vertexAttribIPointer(loc, size, type, 0, 0); else gl.vertexAttribPointer(loc, size, type, normalized, 0, 0);
       return b;
     };
     const bufs = [buf(F.P, 0, 3), buf(F.N, 1, 3), buf(F.UV, 2, 2), buf(F.B, 3, 4, gl.UNSIGNED_BYTE), buf(F.W, 4, 4), buf(new Float32Array(F.S), 5, 1), buf(F.A, 6, 1), buf(F.NF || F.N, 7, 3), buf(occlusion(F), 8, 1), buf(F.NI || new Float32Array(F.P.length), 9, 3)];
@@ -3780,7 +3841,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
     gl.bindVertexArray(null);
     // (16-bit indices, or 32 for a figure past 65,535 vertices)
     const wide = I instanceof Uint32Array;
-    m = { vao, bufs, ib, n: F.I.length, cards, opaque, runs, nt: F.nt, it: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, isz: wide ? 4 : 2 };
+    m = { at: now, vao, bufs, ib, n: F.I.length, cards, opaque, runs, nt: F.nt, it: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, isz: wide ? 4 : 2 };
     meshes.set(k, m);
     return m;
   }
@@ -3946,23 +4007,28 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
       gl.bindVertexArray(null);
       return true;
     },
-    ink(vp, recs, set) {
+    // `turn` (optional): { base, of(r) } for a fight's turn ink (house-style.js turnInkOf): `of` gives a record's line
+    // as { col, k } in the output's colour, or null for `base`, the ink `set` put on. One uniform a person, no new draw.
+    ink(vp, recs, set, turn = null) {
       if (!recs.length || !INK.ready() || !body()) return;
       gl.useProgram(INK.p);
       gl.uniformMatrix4fv(INK.u('uVP'), false, vp);
       set(INK);
+      let inkWas = null;
       for (const r of recs) {
+        const T = turn ? turn.of(r) : null, ic = T ? T.col : turn ? turn.base : null;
+        if (ic && ic !== inkWas) { gl.uniform3fv(INK.u('uCol'), ic); inkWas = ic; }
         const m = meshOf(keyOf(r));
         pose(INK, r);
         // a chrome figure's line follows its faceless head (FACELESS_GLSL); an outline of light has none
-        gl.uniform1f(INK.u('uChrome'), r.chrome ? 1 : 0);
+        s1(INK, 'uChrome', r.chrome ? 1 : 0);
         if (r.outline) continue;
         // a figure still printing in is inked as far as it's filled in, the line climbing with the chrome (the lit
         // shader's own fill front, uWake: hs)
         const wk = r.wake ?? 1, ps = Math.max(0, Math.min(1, (Math.min(1, wk / 0.15) - 0.3) / 0.7));
         gl.uniform1f(INK.u('uInkCut'), wk < 0.15 ? 100 - 0.05 + ps * ps * (3 - 2 * ps) * 2.75 : 0);
         // the sculpted figure's forms and paint carry the drawing, so its outline is lighter
-        gl.uniform1f(INK.u('uInkK'), r.key.sculpt ? 0.72 : 1);
+        gl.uniform1f(INK.u('uInkK'), (r.key.sculpt ? 0.72 : 1) * (T ? T.k : 1));
         gl.bindVertexArray(m.vao);
         gl.drawElements(gl.TRIANGLES, m.opaque, m.it, 0);
       }
@@ -3981,9 +4047,11 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
           // the stand-in has no print front (uWake), so a figure still printing in isn't drawn by it at all: drawn
           // whole, he blinked into view before the print began (the In Between's attendant, David 2026-12-01)
           if ((r.wake ?? 1) < 0.15) continue;
+          // nor has it the skin's own mosaic, so nobody bare is drawn by it before the censor's panels can cover them
+          if (CENSOR && !panelsOn() && !globalThis.__figureMature && (r.key.wear?.top === false || r.key.wear?.legs === false)) continue;
           const m = meshOf(keyOf(r));
           pose(QUICK, r);
-          gl.uniform3fv(QUICK.u('uCol'), r.col);
+          gl.uniform3fv(QUICK.u('uCol'), colOf(r));
           gl.uniform1fv(QUICK.u('uSurf'), r.surf);
           gl.bindVertexArray(m.vao);
           // the hair cards come last, and the stand-in has none
@@ -4015,6 +4083,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         const K = r.kit;
         gl.uniform1f(LIT.u('uKitOn'), K ? 1 : r.clean ? 0.3 : 0);
         gl.uniform1f(LIT.u('uKitPatch'), K && K.patch != null ? K.patch : -1);
+        gl.uniform1f(LIT.u('uKitForm'), K && K.form ? 1 : 0);
         if (K) { gl.uniform4fv(LIT.u('uKitCell'), K.cell); gl.uniform4fv(LIT.u('uKitPants'), K.pants); gl.uniform4fv(LIT.u('uKitSock'), K.socks); gl.uniform4fv(LIT.u('uKitSleeve'), K.sleeves); }
         gl.uniform1f(LIT.u('uPrint'), { wolves: 0, plain: 1, redstar: 2, reaper: 3 }[r.print || 'wolves'] ?? 0);
         // a club's crest goes on unit 4, while the club's drawing is held; until then the cap is plain
@@ -4024,7 +4093,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform3fv(LIT.u('uScarf'), r.scarfC || NO_HAT);
         gl.uniform3fv(LIT.u('uHatF'), r.hatF || NO_HAT);
         gl.uniform3fv(LIT.u('uHatU'), r.hatU || NO_HAT);
-        gl.uniform3fv(LIT.u('uCol'), r.col);
+        gl.uniform3fv(LIT.u('uCol'), colOf(r));
         gl.uniform1fv(LIT.u('uSurf'), r.surf);
         gl.uniform1fv(LIT.u('uFab'), r.fab || NO_FAB);
         // a long coat's or skirt's folds for the paint (hangFolds), off its key
@@ -4065,7 +4134,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform1f(LIT.u('uLaserY'), r.outline ? r.printAt ?? 99 : 99);
         gl.uniform1f(LIT.u('uPrintUp'), r.outline && r.printUp ? 1 : 0);
         gl.uniform2f(LIT.u('uArmK'), r.outline && r.armK ? r.armK[0] : 1, r.outline && r.armK ? r.armK[1] : 1);
-        { const M = r.chrome; gl.uniform1f(LIT.u('uChrome'), M ? 1 : 0);
+        { const M = r.chrome; s1(LIT, 'uChrome', M ? 1 : 0);
           if (M) { gl.uniform4fv(LIT.u('uChromeYou'), M.you || NO_CAP); gl.uniform4fv(LIT.u('uChromeObj'), M.obj || NO_CAP); gl.uniform2f(LIT.u('uChromeH'), M.youH || 1.75, M.objH || 2); gl.uniform3fv(LIT.u('uChromeYouC'), M.youC || [0.12, 0.14, 0.18]); gl.uniform1f(LIT.u('uChromeDark'), M.dark || 0); gl.uniform1f(LIT.u('uChromeT'), M.t || 0);
             const Bd = M.cube ? null : M.body; gl.uniform1f(LIT.u('uChromeSegN'), Bd ? Bd.n : 0);
             if (Bd?.n) { gl.uniform4fv(LIT.u('uChromeSegA'), Bd.A); gl.uniform4fv(LIT.u('uChromeSegB'), Bd.B); gl.uniform3fv(LIT.u('uChromeSegC'), Bd.C); }
@@ -4093,6 +4162,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform3fv(LIT.u('uBeardB'), r.beardB || [0, 0, 0]);
         const So = r.key.sculpt && r.key.weight !== null && r.key.weight !== undefined ? somaOf(r.key.weight) : null;
         gl.uniform1f(LIT.u('uDef'), r.key.sculpt && r.key.def != null ? r.key.def : 1);
+        gl.uniform1f(LIT.u('uAnat'), fittedBody(r.key) ? 1 : 0);
         gl.uniform3f(LIT.u('uSoma'), So ? Math.max(0, Math.min(1, (So.muscle - 0.55) / 1.15)) : 0, So ? So.ribs : 0, So ? So.fat : 0);
         gl.uniform3fv(LIT.u('uTrim'), r.trim || [0.02, 0.02, 0.02]);
         gl.uniform3fv(LIT.u('uTie'), r.tie || [-1, -1, -1]);

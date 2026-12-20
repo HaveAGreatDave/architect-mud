@@ -395,8 +395,8 @@ once fired. `rollWeaponStatus()` is that missing reader, rolled on every landed
 hit in `playerAttackEnemy` and `pvpSwing`.
 
 **`stunned`** did not exist either. Rather than invent a turn-skip mechanic (the
-thing `combat.js` has a standing TODO about), it reuses the one `dodge` already
-proved: **lock the attack cooldown**. `cmdAttack` then refuses with its existing
+thing `combat.js` has a standing TODO about), it reuses what `dodge` did before the
+order of blows: **lock the attack cooldown**. `cmdAttack` then refuses with its existing
 "still recovering" line and all four auto-attack loops skip on their own — no new
 guard anywhere in the tick. Two shapes, because readiness lives in two places:
 
@@ -537,19 +537,59 @@ Footing, flanking and the cost of moving in 3D are the next phases, not built.
 otherwise berserk would have no downside, since you'd tap out the moment it hurt. Bare `fight`
 reprints your current stance without burning the cooldown.
 
-| Stance | Hit | Speed | Defense | Swing | `pow` cost |
-|---|---|---|---|---|---|
-| berserk | −3 | −1000 ms | −2 | **4000 ms** | 6000 ms |
-| aggressive | +1 | −500 ms | −2 | **4500 ms** | 6750 ms |
-| normal | 0 | 0 | 0 | **5000 ms** | 7500 ms |
-| cautious | +2 | +500 ms | +1 | **5500 ms** | 8250 ms |
-| pacifist | −1 | +1000 ms | +4 | **6000 ms** | *blocked* |
+| Stance | Hit | Speed | Defense | Swing | `pow` cost | Stamina a swing |
+|---|---|---|---|---|---|---|
+| berserk | −3 | −1000 ms | −2 | **4000 ms** | 6000 ms | 6 |
+| aggressive | +1 | −500 ms | −2 | **4500 ms** | 6750 ms | 4 |
+| normal | 0 | 0 | 0 | **5000 ms** | 7500 ms | 2 |
+| cautious | +2 | +500 ms | +1 | **5500 ms** | 8250 ms | 1 |
+| pacifist | −1 | +1000 ms | +4 | **6000 ms** | *blocked* | gives 1 back |
+
+**Stamina (2026-12-10).** Every swing, hit or miss, against an enemy, an NPC or a player, costs stamina by stance
+(`STANCE_STAMINA` in `fight-beat.js`, spent by `spendSwingStamina` in `stance.js` after the swing's cooldown is set).
+Below a quarter of your max you're winded and the swing slows, up to 50% longer at empty (`windedMult`, read by
+`swingInterval` and by the client's wind-up). Passive regen only runs while you're idle, so a fight doesn't refill you: berserk
+from full is about 13 swings (under a minute) before you're winded, and pacifist is the way to get some back mid-fight. RAM only;
+the spend sets `_resDirty` for combat's batched flush.
+
+**Taking something mid-fight (2026-12-10).** In a fight (you have a target, or something has you as its target:
+`inFight` in combat.js), eating, drinking, using a consumable or taking a drug goes through `takeInFight`: it
+restarts your swing at the full stance interval, and you can take one thing per 12 s (`COOLDOWNS.use_item`).
+Out of a fight it's free. A credit chip isn't taken, so it's never charged.
+
+On foot the fight HUD carries a **belt** (`foot-combat.js`): up to four things that help mid-fight hang as small
+keycaps off the panel's right edge (a row above it in a view under 720 px wide), taken with a click or keys 1 to 4. The
+inventory payload marks them (`fight`: `hp`, `sta` or `both`, from `fightUse` in commands/inventory.js: restores,
+or a drug's instant or peak HP and stamina). A press sends `use <item id>`; the count dropping on the next
+inventory is the answer, and the belt greys and sweeps for the 12 s. Nothing to take, no belt.
 
 **The slow beat (2026-12-09).** The swing timers went from 3.5 s (you) and 4 s (enemies) to 5 s and 5.5 s, and
 every damage roll is multiplied by `beat_damage_scale` (tunable, default 1.4), so a fight takes about as long in
 fewer, heavier blows. The numbers live in one table, `client/shared/fight-beat.js`, which `stance.js` and the client's
 wind-ups (`fight-feel.js`) both read. What a fight looks like on foot is in
 [proposals/fight-feel.md](proposals/fight-feel.md).
+
+**The order of blows (2026-12-17, [proposals/fight-timeline.md](proposals/fight-timeline.md)).** Your attack cooldown
+is your cycle. The one on you acts at its midpoint (`foeSlotAt` in `fight-beat.js`), so the order is always you, them,
+you, and two blows never land together. One slot a cycle: of everything targeting you, the most overdue on its own
+clock takes it (credit: time since its last swing over its interval, plus what was left over last time), and an enemy
+slower than you passes now and then. A blow lands when the slot says, not on the next tick: the tick within a tick of
+the slot decides it, and `enemyAttackPlayer` waits out the rest; your own beat is timed the same way by the game loop
+(`beatDue`), and never lands inside `BEAT_GAP_MS` of a blow on you (`beatHeldMs`). Off the beat (you aren't swinging),
+an enemy swings on its own clock, clear of your last swing and the last blow on you. `beatTape` says who acts next and
+when, for the `fight_beat` message, the street's wind-ups (`nx`) and mastery's read window (`nextBlowAt`). An NPC
+fighting you (`npc._combatTargetId`) is in the same order since 2026-12-18: `foesOn` lists enemies and NPCs on you,
+the one slot goes to the most overdue of either, and `npcAttackPlayer` waits for its turn as `enemyAttackPlayer` does.
+RAM only: `player._beatSlot`, `player._lastBlowOnAt`, and `_beatCarry`/`_carryAt` on the enemy or NPC.
+
+**PvP on the beat (2026-12-17).** Between two players the first to swing leads (`pvpLead`), and the other's blows land at
+the midpoint of the leader's cycle (`pvpHeldMs`), one a cycle: a follower slower than the leader passes a midpoint now
+and then, and a faster one is held to the leader's pace. The leader's own beats wait only for the gap after a blow. The
+game loop's `beatOnPlayer` lands each on time through `beatDue` and spends the action slot as a fight with an enemy does,
+so `pow`, `dodge` and `brace` work in PvP, and a power swing costs its 1.5x recovery there too. The order counts only
+while the two target each other (`pvpPhase`); after either stops, the next fight between them starts a new one. Each
+sees the other on the tape with their health, as `swing`, `heavy` (they chose Power) or `guard` (Dodge or Brace), never
+where they're aiming. `attack <them>` while already fighting them chooses Attack. RAM only: `player._pvpPhase`.
 
 `speed` is a flat **millisecond delta on the swing timer**, not a multiplier and not a per-weapon
 term — **there is still no weapon speed in the engine**. `swingInterval(player)` (`stance.js`) is the
@@ -568,10 +608,46 @@ leaning in or sitting back, berserk rocking fast, pacifist with the weapon lower
 its own attacks: a two-handed `atkBatSwing` and `atkBatPoke`; `atkStab`, `atkSlash` and berserk's
 `atkStabOver`; `atkCut`, `atkThrust` and berserk's `atkCleave`; `atkShoot`, `atkShootRapid`,
 cautious's `atkShootAimed` and `atkPistolWhip`; `atkRifleShot`, `atkRifleBurst` and `atkButtStroke`.
-The bake packs one texture row a frame so the 1,472 frames fit WebGL2's 2048. A critical on you plays `hitHard` instead of `hit`. While a fight's on, the edges of
-the view carry the stance's colour (`.fc-aura` in `foot-combat.css`: berserk a red pulse, aggressive
-orange, cautious a cold blue frame, pacifist pale, normal nothing), and the view jolts on a blow you land
-and knocks sideways on one you take, harder for a crit. Reduced motion stops the jolts and the pulse; the colour stays.
+The bake packs one texture row a frame so the 1,472 frames fit WebGL2's 2048. A critical on you plays `hitHard` instead of `hit`. Your stance is a
+badge on the fight panel in its colour (berserk red, aggressive orange, cautious blue, pacifist pale, normal paper),
+which opens the stance row; the coloured frame round the view it replaced is gone (fight-timeline.md). The view jolts
+on a blow you land and knocks sideways on one you take, harder for a crit. Reduced motion stops the jolts.
+
+**The fight panel (2026-12-17).** `foot-combat.js` mounts one panel inside the GLASS view (`.fl-root`), never fixed to
+the window, so it can't cover the sidebar, the log or the input; the encounter
+card and FIGHT OVER stamp (`street-panache.js`) go in with it. Along its top is the tape from `fight_beat`: NOW at the
+left, you in yellow and each enemy in red sliding toward it, the one acting next the largest, your token lit while
+there's still time to choose. Under it the enemy, your stance badge and the aim, then Attack, Power, Dodge and Brace
+with the one your next beat takes lit (the action slot), Flee and Stop, and heat and the combo in one row. Full heat
+turns Power into the heat action. Since 2026-12-18 it's brushed steel in both skins (`foot-combat.css`, from the cockpit's
+`--osx-steel`), with Brace and Dodge lit amber when the next blow on you is a heavy. The cockpit skin docks it to the
+bottom of the monitor (`osiris.css`) and stacks it in a monitor under 720 px; a phone keeps the tape, the enemy and three keys, clear of the
+walking ring. With no view, the tape is the text line over the input (`js/fight-tape.js`).
+
+**Whose turn, in the picture (2026-12-17).** The close-up figure's outline says it: an enemy winding up or striking at
+you is outlined red, you winding up or swinging yellow, both thicker than the house line; at rest your line carries
+your stance's tint (orange berserk to cream pacifist, all in the yellow family), and while somebody acts, the enemies
+on you that aren't acting are drawn a little washed out. Fight clips are drawn on twos (12 a second) with the blow's
+contact held a moment, a wind-up gets into its load fast and holds it until the blow, and each blow leaves a smear
+on the overlay: yours yellow, theirs red. The colours are `TURN_INK` in `gl/house-style.js`; the timing is
+`fight-strike.js` `FIGHT_STEP`.
+
+**The impact (2026-12-17).** How a blow looks when it lands is `panels/fight-fx.js`, drawn on the fight overlay at the
+blow's contact frame. Every blow gets its sound word slammed onto the part it struck: a white-hot core and shock ring,
+tapered speed lines and sparks, the word extruded in the blow's colour with a split-colour ghost for its first beat. A
+critical, yours or one on you, gets the impact frame over the whole view (a kill doesn't since 2026-12-18: it got in the way): the picture turns to its negative
+for one frame and then to stark ink (`fight-feel.css` `ff-neg`, `ff-ink`), under a halftone in the blow's colour with
+ink focus lines closing in, and an inked border. Impact frames are at least 700 ms
+apart, and reduced motion drops the flash and the movement. The damage is a slanted plate stamped beside the word, with a
+tab saying where it landed (the swing's `combat` message carries `part`), CRITICAL or POWER; blows on you stamp a red
+plate low on the side they came from. A miss gets its word and no number. These replace the panel's old pops.
+
+**In a room (2026-12-17).** A fight in a room walked in GLASS gets the same panel, tape and overlay. A room's enemies
+come from the zone's own tick, not plugins/streetfoes, so no `street_foes` record reaches the client there; the tape
+does instead. The panel builds its enemy from the tape's entry (the one you're fighting, else the one acting next) and
+hides when the tape empties or goes quiet for 15 s; your body takes its guard and winds up off it; the overlay draws its
+bursts, smears and the hurt edge inside, and since a room's enemy has no street spot, the "!" of the one about to swing
+is drawn high in the middle of the view with its name (`fight-feel.js` `tapeTell`).
 
 Stance persists across sessions in `player_flags.combat_stance`, but is read from the **live player
 object** (`player.combat_stance`) on every roll — `getFlag()` is a DB round trip and can never live in
@@ -581,34 +657,57 @@ Stance also swaps the **verb** on your swing lines (`tear into` / `drive into` /
 `clip`) and the miss line. Only the verb clause changes — the damage/part/type spans are byte-identical
 across stances, so the client CSS and the `combat` dispatch handler need no stance awareness.
 
-## Active moves — `pow` and `dodge`
+## Your turn: `pow`, `dodge` and `brace`
 
-Both draw on **one shared 10 s `combat_move` cooldown**: every 10 seconds you pick offense or defense,
-not both.
+Each **chooses what your next beat does**: the action slot (`stance.js` `nextAct`/`setNextAct`, `player._nextAct`,
+written only through that API). The beat spends it (`combat.js` `takeBeatAct`, called by the auto-attack loops just
+before they swing). Choosing prints nothing in the log: the reply is the tape (`fight_beat` with `chose`). Off the beat
+(nothing on cooldown) your beat is now, and the choice is taken at once. `attack` puts the slot back; `stop` and death
+clear it. All three draw on **one shared 10 s `combat_move` cooldown**.
 
-- **`pow` / `power` `[target]`** — 250 % damage. It is a **wind-up, not a swing**: it arms the flag
-  and **resets the swing timer** to 1.5× the stance interval, discarding whatever progress the
-  current swing had. The blow then lands through the ordinary auto-attack path. Blocked in
-  `pacifist`. Bare `pow` re-aims your current target; a named target routes through `cmdAttack`'s
-  SIFT resolution rather than duplicating it. The multiplier lands after crit and before the head
-  bonus and soak. A crit and a pow render **one** `CRITICAL POWER` badge, never two.
+- **`pow` / `power` `[target]`**: 250 % damage. **It stays chosen**: every beat you're set for one (`combat_move`
+  ready) is a power swing, and the beats between are plain. It lands on the beat and costs 1.5× a swing as the cycle
+  after it (`queuePowerAttack(player, { beat: true })` marks the flag `'beat'`, and the swing that spends it sets the
+  longer cooldown), so the one on you gets its slot halfway through that. Blocked in `pacifist`. Bare `pow` keeps your
+  target; a named one routes through `cmdAttack`'s SIFT resolution. The multiplier lands after crit and before the
+  head bonus and soak. A crit and a pow render **one** `CRITICAL POWER` badge, never two.
+- **`dodge`**: one beat: +5 defense for 5 s **or until the next attack attempt against you resolves**, and the beat
+  goes on it, no swing. Then the slot goes back to attack. Blocked in `berserk`.
+- **`brace`**: one beat: the next blow that lands on you does half (`BRACE_DAMAGE`, applied to the roll before soak,
+  so the wound is halved too), for the same window. The sure half of defence where dodge is the chance. Arming one of
+  dodge and brace ends the other.
 
-  It deliberately does **not** require being off the attack cooldown. In sustained combat that
-  cooldown is almost always running — the gameLoop swings the instant it lifts — so gating on it
-  made the move very nearly unreachable. The 1.5× is charged **once**, up front as the wind-up
-  (`powWindupMs`); the swing that eventually lands charges only the plain stance interval, or the
-  move would cost 3× a swing instead of 1.5×.
-- **`dodge`** — +5 defense for 5 s **or until the next attack attempt against you resolves**,
-  whichever lands first. Blocked in `berserk`. The "you cannot attack for the duration" half is
-  enforced by setting the *attack* cooldown to the same 5 s window, so `cmdAttack` refuses with its
-  existing "still recovering" line and all four gameLoop auto-attack loops skip on their own — no new
-  guard anywhere in the tick. Consuming the window early lifts that attack lock with it.
+### Heavy blows, the stagger and the counter (2026-12-18)
 
-`pow` is a **one-shot flag** (`player._powQueued`), armed by the plugin and consumed by the engine
-swing functions — and consumed *after* every early return, so a swing that never happened doesn't eat
-the move. It must be consumed rather than read: `resolveAttack` rebuilds `weaponStats` on every swing
-including auto-attack ticks, so a flag that merely persisted would turn the whole auto-attack loop
-into power attacks.
+So Dodge and Brace are worth picking now and then, an enemy's or NPC's **every third blow is a heavy** (`stance.js`
+`HEAVY_EVERY` 3; per foe `flags.heavy_every`, 0 for never). `heavyNext(foe)` says whether the next one is, and
+`beatTape` puts it on the tape as intent `heavy`, so it's known a beat ahead. `countBlow(foe)` counts it as it's
+thrown (`foe._blowN`, RAM, written only there); the count starts at an offset from the foe's id, so a fight never
+opens on a heavy and two foes don't heavy together.
+
+| | Ordinary blow | Heavy |
+|---|---|---|
+| To hit | `enemy.hit` | +1 (`HEAVY_HIT`) |
+| Damage | the roll | ×1.8 (`HEAVY_DAMAGE`), before brace and soak |
+| Against a dodge | +5 defence | +5, and 4 more (`DODGE_HEAVY`) |
+| Lands on a brace | half damage | half damage, and the foe is **staggered** |
+
+- **The stagger** (`combat.js` `staggerFoe`): the foe loses its next turn. It's `_dazedUntil`, merged with
+  `Math.max` as plugins/injury writes it, to one of your swing intervals plus 600 ms, so the tape shows `dazed`.
+- **The opening** (`armOpening`/`takeOpening`, `player._opening`, RAM, written only through those): any blow your
+  dodge makes miss arms it for 8 s, and your next swing spends it as a **counter**: +2 to hit and ×1.3 damage, ×1.6
+  off a heavy (`COUNTER`), after power and before soak. `clearNextAct` drops it. The line is tagged COUNTER.
+- The messages carry it: `combat_incoming` has `heavy` and `staggered`, `combat_miss` has `heavy` and `opening`,
+  and your swing's `combat` has `counter`. The overlay says HEAVY, BRACED, STAGGER, OPENING and COUNTER
+  (`fight-feel.js`).
+
+A dodge or brace that isn't set by its beat (the `combat_move` cooldown still running) is refused when you choose it;
+one that a stance change made illegal is a plain swing on the beat. Spending a window lifts no lock: your next beat
+comes when your cycle says.
+
+`_powQueued` is still the **one-shot flag** the swing consumes (`takePower`), after every early return, so a swing
+that never happened doesn't eat the move. A technique's free power (plugins/mastery) sets it with plain
+`queuePowerAttack(player)` and costs nothing extra.
 
 ## Contested flee
 
@@ -634,6 +733,11 @@ The `flee [direction]` verb (the one the client smartbar has advertised all alon
 server-side until now) just routes into ordinary movement — the gate is what makes it cost something.
 Bare `flee` picks a random exit.
 
+**On foot in the street** bare `flee` picks none: the roll breaks the fight where you stand (`disengage`, which fires
+`fight.broken`), and you walk out yourself. Until it works you're held on the tile, and a step over its edge is refused
+without costing you a roll. While an attempt is pending you don't auto-attack, in text or on foot; `attack` drops it.
+See [fight-feel.md](proposals/fight-feel.md#one-on-you-and-held-till-you-flee-2026-12-16).
+
 **Mob side** — the same contest, enforced in **`moveEntity`** (`ai-behaviour.js`), the single writer
 for every enemy/NPC tile change. It lives there rather than in the AI's `FLEE` node because gating
 only FLEE would leave `ROAM`, `PATROL`, and the commute paths free to stroll a wounded enemy out of
@@ -653,20 +757,19 @@ is actively attacking it, so the value is always present by then.
 ## Cooldowns
 
 In-memory per-player map (`combat.js`). The **duration is stamped at set time** rather than looked up
-at read time, because the attack cooldown is now per-player and variable (stance speed, pow's 1.5×,
-the dodge lock) while the ~8 `isOnCooldown(id,'attack')` readers across `gameLoop.js` and the weapon
+at read time, because the attack cooldown is now per-player and variable (stance speed, a power swing's 1.5×)
+while the ~8 `isOnCooldown(id,'attack')` readers across `gameLoop.js` and the weapon
 plugin have no stance in hand — changing the writer keeps every reader untouched.
 
 | Action | Cooldown |
 |--------|----------|
-| `attack` | 5000 ms **base**, ± stance speed (4000–6000); reset to ×1.5 by a `pow` wind-up, = 5000 while dodging |
+| `attack` | 5000 ms **base**, ± stance speed (4000–6000); ×1.5 after a beat's power swing. It's your cycle: the one on you acts at its midpoint |
 | `use_item` | 2500 ms |
 | `shove` | 60000 ms |
 | `stance` | 60000 ms |
-| `combat_move` | 10000 ms (shared by `pow` and `dodge`) |
+| `combat_move` | 10000 ms (shared by `pow`, `dodge` and `brace`, started on the beat that spends one) |
 
-`clearCooldown(playerId, action)` ends one early — used when a dodge window is spent before its 5 s
-runs out. Attacking while on cooldown returns a "still recovering" message. Cooldowns live in process
+`clearCooldown(playerId, action)` ends one early. Attacking while on cooldown returns a "still recovering" message. Cooldowns live in process
 memory only; they reset on server restart. (The old dead `COOLDOWNS.flee = 4000` entry was removed —
 it had no readers, and fleeing now costs an attack cycle rather than its own timer.)
 
@@ -731,7 +834,7 @@ enemy behaviour:
 1. **Acquire:** an untargeted `aggressive`/`territorial` enemy picks a random player in its zone.
 2. **First-strike delay:** if the enemy's `flags.first_strike_delay_ms` is set, it hesitates that
    long after aggro before its first swing (flavour for skittish/lumbering enemies).
-3. **Attack pacing:** `enemyAttackPlayer` only swings if `now − lastAttack >= enemy_attack_interval_ms` (tunable, default 5500 ms). The old `stat_agi`-derived interval is gone. It also waits while the player's own swing is under `BEAT_GAP_MS` (1600 ms) old, so the exchange alternates: you, them, you.
+3. **Attack pacing:** `enemyAttackPlayer` swings when the order of blows says (`enemyBlowWait`, above under the slow beat): at the midpoint of the player's cycle, one of whatever's on them per cycle, the most overdue against `enemy_attack_interval_ms` (tunable, default 5500 ms); off the beat, on its own clock, never inside `BEAT_GAP_MS` (1600 ms) of the player's swing or the last blow on them. The old `stat_agi`-derived interval is gone.
 4. **Auto-retaliate:** if the player survives and is off attack-cooldown, they automatically swing back
    at the attacker.
 
@@ -844,6 +947,15 @@ you the run, not your progress.
 
 The server→client protocol has no schema; this is the contract for the combat/loot messages.
 
+**`fight_beat`** (`combat.js` `sendFightBeat`, sent when the tape changes: your beat, a blow on you, a slot decided,
+a choice): `{ now, cycle, you: { at, act, ready }, foes: [{ id, name, at, intent, hp, hm, on? }] }`. Times are server
+ms; `intent` is `swing`, `heavy` (its next blow is a heavy), `wait`, `dazed` or `down`, and for another player (`pc: 1`, id their handle) `swing`, `heavy`
+or `guard`, with their street token `tk`; `np: 1` marks an NPC; `hp`/`hm` are the foe's health and its most; `on` marks the one
+you're fighting; the one acting next comes first. A choice's reply is one with `chose`. The client counts it down as a
+line over the input (`js/fight-tape.js`) where no 3-D view draws the fight; in the view the panel draws it and lights
+the chosen key (`footCombatBeat`). In a room it's the only word of the fight: the panel's enemy and health, your guard
+and the overlay all come off it there (`freelookTape`), and outdoors so does a fight with another player.
+
 **Canonical vitals rule:** any message that mutates player vitals carries them in a nested
 `player_update` object, and the client applies it uniformly via
 `Object.assign(state.player, msg.player_update)`. Do **not** send flat top-level vitals fields
@@ -853,7 +965,8 @@ was realigned to `player_update: { hp, hp_max }`. Follow the canonical shape for
 **The output pane must not get denser.** Auto-attack already prints a line every 2.5–4.5 s, so
 stance, `pow`, `dodge`, and flee were built to **never add a line**. They decorate a line that already
 exists, replace the swing line for that cycle, or live in the HUD. This works because all of them
-consume your attack cycle — a flee attempt or a `pow` prints *instead of* the swing you'd have had.
+consume your attack cycle: a flee attempt, a dodge or a brace prints *instead of* the swing you'd have had, and
+choosing one prints nothing: the reply is the tape (`fight_beat`).
 Three fields on `combat` carry it:
 
 - **`player_update`** — the `combat` handler applies it the same way `combat_incoming` does. Stance

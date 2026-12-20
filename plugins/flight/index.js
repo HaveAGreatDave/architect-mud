@@ -18,7 +18,7 @@ import { adjustCredits } from '../../server/engine/economy.js';
 import { effectiveSkill, awardSkillUse, skillCheck } from '../../server/engine/skills.js';
 import { grantSkillIp } from '../../server/engine/ip.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
-import { registerStandKind, standKindDef, standTaken, standVehicles } from '../../server/engine/vehicle-stand.js';
+import { registerStandKind, standKindDef, standTaken, standVehicles, standAt, raiseStand } from '../../server/engine/vehicle-stand.js';
 import { registerZoneReloadHook } from '../../server/engine/world.js';
 import { invalidateCoordIndex, crewedAircraft, standTileFor, clearHangarTiles, hangarHeading, gearRetracts } from './state.js';
 
@@ -53,7 +53,8 @@ import './hvac.js';   // registers a running cockpit as a climate-controlled cab
 import { boardCompanions } from './companions.js';
 import { describeExterior, rampColorWord, conspicuousnessMult, normalizeLivery } from './livery.js';
 import { aircraftLiveryModel } from '../../client/shared/livery-sets.js';
-import { isHoverCraft } from '../../client/shared/hover-bikes.js';
+import { isHoverCraft, isHoverBike } from '../../client/shared/hover-bikes.js';
+import { packOf } from '../roomstage/pack.js';
 import { districtBiome } from './biomes.js';
 import { rollHazards, commands as hazardCommands } from './hazards.js';
 import { commands as drakeStoreCommands } from './drake-stores.js';
@@ -538,13 +539,16 @@ async function cmdDisembark(args, raw, player, broadcast) {
   if (live.row.airborne) return { type: 'emote', message: "You can't step out: you're in the air." };
   const name = live.type.name;
   const wasWalkable = isWalkableCabin(live);
+  // A hover bike parked empty shows nobody on its saddle.
+  if (player.seat === 'pilot') live._rider = null;
   // Shutting down and climbing out of the pilot's seat parks her: an owned craft's latch goes on,
   // whoever was flying her (a stranger who took her leaves her locked against the next one), and
   // the open-tile index learns where she stands. One write, through persist().
   if (player.seat === 'pilot' && isPrivateCraft(live.row) && !live.row.is_wreck) {
     live.row.custom_data = { ...(live.row.custom_data || {}), locked: true };
     await persist(live).catch(() => {});
-    indexAircraft(live.row, live.type.name);
+    // where she stands, to the metre the client flew her to, so the street on foot draws her there (parkedCraftNear)
+    indexAircraft(live.row, live.type.name, { x: live.fx ?? live.row.grid_x ?? 0, y: live.fy ?? live.row.grid_y ?? 0, hdg: live.row.heading, cls: live.type.class, cd: live.row.custom_data || null });
   }
   detach(player);   // for a walkable cabin, this also steps the player out onto the parked ramp
   // A remaining pilot's cabin readout updates as riders leave.
@@ -554,12 +558,19 @@ async function cmdDisembark(args, raw, player, broadcast) {
   // your own craft in) → drop straight onto the hangar floor, same as walking in.
   const inHangarBay = getZone(player.current_zone)?.flags?.hangar_interior;
   if (inHangarBay) await pushHangarBay(player);
-  // Out of a Merlin: you step out under the open gull wing onto the street on foot in GLASS (plugins/freelook
-  // answers `roomstage.onfoot`). Sent once the client has shown the doors swing and shut the cockpit
-  // (cockpit.js holdForDoors, 950 ms), or the cockpit's close lands on top of the street view.
-  if (isHoverCraft(live.type?.class) && !inHangarBay && getZone(player.current_zone)?.map_id === 'map_world' && !loggedPanelsSync(player)) {
-    const pid = player.id, zone = player.current_zone;
-    setTimeout(() => { const p = getLivePlayer(pid); if (p && p.current_zone === zone && !p.aircraftId) emit('roomstage.onfoot', { player: p, zone }); }, 1200);
+  // Off a hover car or bike you're on foot in GLASS where you stopped, as you were before you got on: on the street
+  // (plugins/freelook answers `roomstage.onfoot`, `open` so a street view still open from before you got on is sent
+  // again, not shut), or in the room you're in, the showroom or a hangar (plugins/roomstage answers `roomstage.open`).
+  // Sent once the client has shown the doors swing and shut the cockpit (cockpit.js holdForDoors, 950 ms), or the
+  // cockpit's close lands on top of the view.
+  if (isHoverCraft(live.type?.class) && !inHangarBay && !loggedPanelsSync(player)) {
+    const pid = player.id, zone = player.current_zone, street = getZone(zone)?.map_id === 'map_world';
+    setTimeout(() => {
+      const p = getLivePlayer(pid);
+      if (!p || p.current_zone !== zone || p.aircraftId) return;
+      if (street) emit('roomstage.onfoot', { player: p, zone, open: true });
+      else emit('roomstage.open', { player: p, world: true });
+    }, 1200);
   }
   // Walkable cabin: detach relocated us onto the ramp — render that room so the client
   // leaves the cabin cleanly (there was no cockpit HUD whose close would trigger it).
@@ -1153,6 +1164,20 @@ function sendFlightSim(player, live) {
     sprayer: !!(live.type.data && live.type.data.spray),   // ag-plane crop-duster (Locust): shows the SPRAY control
     cargoCap: live.type.cargo_capacity || 0, cargoKg: ctx.cargo,
   });
+  // A hover bike's rider is in plain sight from the chase view, so it's you, dressed as the Pack dresses
+  // you (the boat helm's `self`, plugins/powerboat/helm.js): worn rows only. One read at boarding, never on
+  // the tick, and after the open so the seat never waits on it; it rides a flight_ctx the cockpit already reads.
+  if (isHoverBike(live.type.class)) {
+    packOf(player).then((pack) => {
+      if (!pack) return;
+      // Only what the figure reads (player-figure.js figureWorn): it rides every contact push, so it's kept small.
+      const rider = { you: pack.you, sex: pack.sex, look: pack.look,
+        items: pack.items.filter((x) => x.worn).map((x) => ({ id: x.id, slot: x.slot, layer: x.layer, look: x.look, worn: true })) };
+      // Kept on the craft too, so anybody else who sees the bike sees who's on it (state.js airContact).
+      if (player.seat === 'pilot' || !live._rider) live._rider = rider;
+      sendToPlayer(player.id, { type: 'flight_ctx', rider });
+    }).catch(() => {});
+  }
 }
 
 // Where the pilot's GPU murmurations really are against their shared centres: `flocksync sp:ax,ay dx dy dz …`.
@@ -2130,7 +2155,15 @@ async function describeAirfield(zone, player) {
 // bay panel instead of making them type `hangar`. Walking back out (to anywhere,
 // not just the ramp) closes it client-side; re-entering re-opens fresh.
 on('zone.entered', async ({ actor, zone: zoneId, from }) => {
-  if (getZone(zoneId)?.flags?.hangar_interior) { await pushHangarBay(actor); return; }
+  const z = getZone(zoneId);
+  if (z?.flags?.hangar_interior) { await pushHangarBay(actor); return; }
+  // AN OPEN PAD WITH A STAND (the dealer's Sky Pad): your car parked at this field is already standing on it when you
+  // walk out, not kept below to be called up. One query, on entering that room only; the floor is one car's, so a
+  // stand already taken is left alone.
+  if (z?.flags?.room?.stand?.kind === 'aircraft' && z.flags.hangar_ramp && actor && !actor.aircraftId && !standAt(zoneId)) {
+    const mine = await standKindDef('aircraft').list(actor).catch(() => []);
+    if (mine?.length && !standAt(zoneId)) raiseStand(zoneId, actor.id, { kind: 'aircraft', ...mine[mine.length - 1] }, { settled: true });
+  }
   if (from && getZone(from)?.flags?.hangar_interior) sendToPlayer(actor.id, { type: 'hangar_close' });
 });
 

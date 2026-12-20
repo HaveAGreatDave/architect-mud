@@ -11,6 +11,9 @@ The rule that runs through the list is the one [house-voice.md](house-voice.md) 
 | HellMOO | The whole lineage: text-driven, real-time, brutal and funny. Full-loot PvP, a world on a clock, the six grounded stat names, real-time cooldowns, corps, the gym that turns XP into stats, slapstick violence. Its `hellcore.db` LambdaMOO textdump was read as the basis for combat and stats. Hang all seven hero posters and they spell HELLMOO. | [design.md](../design.md), [goals.md](../goals.md), [story.md](../story.md), [hellmoo-combat-reference.md](hellmoo-combat-reference.md), [posters](../../plugins/posters/README.md) |
 | Fallout 1, 2 and New Vegas | The house voice: a plain literal default, rationed stings, documents that tell the story, warm radio hosts. Fallout 2's examine texts are the length benchmark, and the `docs:prose` irony lint is calibrated on them. | [house-voice.md](house-voice.md) |
 | Yakuza (Like a Dragon) | The street brawl: enemies standing about who see you and come over, and give up if you get away quickly; the encounter card naming the leader; a heat meter that fills as you fight and pays out a named finishing move; a combo count; and FIGHT OVER. The finisher's names are our own. | [streetfoes](../../plugins/streetfoes/README.md) |
+| Grandia and Grandia II | The fight timeline: everyone on one tape moving toward their turn, a choice made partway along that happens when the turn comes. | [fight-timeline.md](../proposals/fight-timeline.md) |
+| Slay the Spire | Enemy intent: the tape shows what each fighter will do next, and it never lies. | [fight-timeline.md](../proposals/fight-timeline.md) |
+| Darkest Dungeon | A blow drawn as a few held poses rather than smooth animation. | [fight-timeline.md](../proposals/fight-timeline.md) |
 | GTA IV and V | City media, street barks and talk while the player is busy, with the volume turned down. The 0-5 star wanted level. | [house-voice.md](house-voice.md), [systems-surveillance.md](../systems-surveillance.md) |
 | Borderlands | The comic ink look over the whole game: a screen-space outline, ink painted into textures, sharpened shadows. | [comic-ink.md](../proposals/comic-ink.md) |
 | One Richmond Row, London, Ontario | The Solenne's shape: a straight tower whose floor slabs jog side to side in bands, so it reads as twisting without tapering. | [solenne-plates.md](../proposals/solenne-plates.md) |
@@ -28,6 +31,7 @@ The rule that runs through the list is the one [house-voice.md](house-voice.md) 
 
 | Work | What Architect takes | Where |
 |---|---|---|
+| Spider-Man: Into the Spider-Verse | Animation on twos: a fight's poses held for two frames each, so each drawing reads. | [fight-timeline.md](../proposals/fight-timeline.md) |
 | South Park | The simple comic faces on the broadcast stage. | [broadcast-3d.md](../proposals/broadcast-3d.md) |
 | The Fifth Element (1997) | The close-up figure's strap-wrap underwear: pale bands round the body with skin between, and bright braces. The idea only, not the costume. | [hd-figure.md](../proposals/hd-figure.md) |
 | Preston Blair, *Cartoon Animation* | The animator's mouth chart: a handful of shapes standing for all the sounds, which is what lip sync's `MOUTHS` are. | [sculpted-figure.md](../proposals/sculpted-figure.md) |
@@ -93,6 +97,19 @@ The Cluster Puck rink's between-plays game (`client/game/js/panels/rink/sim.js`)
 | [Hockey-Graphs, Tactalytics: neutral zone decisions](https://hockey-graphs.com/2016/08/03/tactalytics-using-data-to-inform-tactical-neutral-zone-decisions/) | Carried entries make two to five times the shots dumps do. A carrier with room in front keeps it. |
 | [Seattle Kraken, puck possession](https://www.nhl.com/kraken/news/seattle-kraken-analytics-with-alison-puck-possession-328682096) | Forwards have it about 27 s a game in the zone, so a touch is a second or two. The carrier's `nextPass`. |
 | [Radke et al., passing lanes (LINHAC 2022)](https://cs.uwaterloo.ca/~brecht/papers/passing-linhac-2022.pdf) | Defencemen pass to forwards far more than to their partner. The D-to-D bonus in the pass score. |
+
+### Hockey gear
+
+What the CPhL's players wear on the close-up figure ([cluster-puck-players-v2.md](../proposals/cluster-puck-players-v2.md)). The NHL's own rulebook was too big to fetch, so its numbers come through the summaries below. Pad standoffs are typical ranges, not published ones.
+
+| Source | What it gives |
+|---|---|
+| [IIHF goaltender equipment measurement standard, 2018-22](https://www.swehockey.se/media/geljr2iw/iihf-goaltender-equipment-measurement-standards-extract-iihf-rule-book-2018-2022.pdf) | A goalie's pads 28 cm wide, the blocker, the catcher's cuff, the chest protector's caps and clavicles. |
+| [NHL.com, chest and arm pad rules for goalies (2018)](https://nhl.com/news/nhl-nhlpa-add-chest-arm-pad-rules-for-goalies-300172856) | How far a goalie's caps and floaters may stand off him. |
+| [Getting to know the NHL rulebook: uniforms](https://www.wingingitinmotown.com/getting-to-know-the-nhl-rulebook-uniforms/) and [hockey sticks](https://www.wingingitinmotown.com/getting-to-know-the-nhl-rulebook-hockey-sticks/) | Sleeves into the glove cuff, the visor rule, a stick's length and blade. |
+| [Wikipedia, Tuck rule (ice hockey)](https://en.wikipedia.org/wiki/Tuck_rule_(ice_hockey)) | No tuck since 2013-14: the jersey hangs over the pants. |
+| [Ice Warehouse sizing guides: shin guards, pants, gloves, skate holders](https://www.icewarehouse.com/lc/pants/how-to-size-an-ice-hockey-pant.html) | Where each piece starts and ends on the body, and a holder's length for a pro's size. |
+| [Wikipedia, NHL uniform](https://en.wikipedia.org/wiki/NHL_uniform) and [Hockey jersey](https://en.wikipedia.org/wiki/Hockey_jersey) | Dark at home, white away; the nameplate, numbers, crest and captain's letter. |
 
 ### Aurora
 
@@ -283,6 +300,13 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [Rain and Thunder 4](https://freesound.org/people/FlatHill/sounds/237729/) | FlatHill | `rain_thunder`, loop |
 | [Thunder.ogg](https://freesound.org/people/lennyboy/sounds/244053/) | lennyboy | `thunder_a`, one-shot |
 | [thunder](https://freesound.org/people/netaj/sounds/193170/) | netaj | `thunder_b`, one-shot |
+| [thunder!](https://freesound.org/people/hifijohn/sounds/254142/) | hifijohn | `thunder_c`, one-shot |
+| [thunder](https://freesound.org/people/hifijohn/sounds/404842/) | hifijohn | `thunder_d`, one-shot |
+| [Thunder Clap](https://freesound.org/people/DaniloSFX/sounds/672776/) | DaniloSFX | `thunder_e`, one-shot |
+| [Thunder Clap2](https://freesound.org/people/roboroo/sounds/436794/) | roboroo | `thunder_f`, one-shot |
+| [Thunder Clap](https://freesound.org/people/roboroo/sounds/436790/) | roboroo | `thunder_g`, one-shot |
+| [th_loud.wav](https://freesound.org/people/Pingel/sounds/2689/) | Pingel | `thunder_far_a`, one-shot |
+| [Thunder short intro](https://freesound.org/people/BeatArchive/sounds/417330/) | BeatArchive | `thunder_far_b`, one-shot |
 | [wind.wav](https://freesound.org/people/nithala/sounds/525292/) | nithala | `wind`, loop |
 | [Wind__Artic__Cold.wav](https://freesound.org/people/cobratronik/sounds/117136/) | cobratronik | `blizzard`, loop |
 | [hail_rain.wav](https://freesound.org/people/MLaudio/sounds/521375/) | MLaudio | `hail`, loop |
@@ -328,6 +352,15 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [Vulture](https://freesound.org/people/AntumDeluge/sounds/188041/) | AntumDeluge | `vulture`, calls |
 | [Bubbles In Water](https://freesound.org/people/calebrankin/sounds/529383/) | calebrankin | `bubbles`, calls (the clone hall's vats) |
 | [Indoor Nice Fish Tank Ambiance](https://freesound.org/people/7778/sounds/197805/) | 7778 | `tank_bubbling`, bed (the clone hall) |
+| [water_running_pipe_loop.wav](https://freesound.org/people/eardeer/sounds/443868/) | eardeer | `pipe_water`, loop (the pipe into the vat) |
+| [Water Pipe Flow 210914-006.wav](https://freesound.org/people/JackRabbott/sounds/700254/) | JackRabbott | `pipe_flow`, loop (the pipe into the vat) |
+| [Wind Tunnel](https://freesound.org/people/Electroviolence/sounds/234537/) | Electroviolence | `wind_tunnel`, loop (the pipe's falls) |
+| [Underwater Ambience](https://freesound.org/people/Fission9/sounds/504641/) | Fission9 | `underwater`, loop (under the vat) |
+| [metal pipe or sign sheet hit thud soft resonate.flac](https://freesound.org/people/kyles/sounds/455808/) | kyles | `pipe_thud`, calls (the pipe's ribs) |
+| [Multiple Pipe Banging Metal Hit Sound Effects](https://freesound.org/people/DanJFilms/sounds/687242/) | DanJFilms | `pipe_bang`, calls (the pipe's junctions) |
+| [Slime slapping](https://freesound.org/people/greenlinker/sounds/794272/) | greenlinker | `slime_slap`, calls (the goo in the pipe) |
+| [Water Splash](https://freesound.org/people/felix.blume/sounds/434978/) | felix.blume | `splash_big`, one-shot (the splash into the vat) |
+| [dive_mixdown.wav](https://freesound.org/people/gyzhor/sounds/67882/) | gyzhor | `dive_under`, one-shot (going under in the vat) |
 | [cat meow](https://freesound.org/people/tuberatanka/sounds/110011/) | tuberatanka | `cat_meow`, calls |
 | [Small Cat Meow](https://freesound.org/people/PolterKaist/sounds/795848/) | PolterKaist | `cat_meow_small`, calls |
 | [cat meow short](https://freesound.org/people/skymary/sounds/412017/) | skymary | `cat_meow_short`, calls |
@@ -394,6 +427,27 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [Tesla Tower Zap - Electric Zap Short - Game SFX](https://freesound.org/people/el_boss/sounds/853286/) | el_boss | `zap_tesla`, one-shot |
 | [Electrical Shock (Zap).wav](https://freesound.org/people/BigKahuna360/sounds/160421/) | BigKahuna360 | `zap_shock`, one-shot |
 | [Electric zap.wav](https://freesound.org/people/michael_grinnell/sounds/512471/) | michael_grinnell | `zap_short`, one-shot |
+| [punch with splats.wav](https://freesound.org/people/nicktermer/sounds/259544/) | nicktermer | `combat_punch`, calls |
+| [Punch Sounds](https://freesound.org/people/uEffects/sounds/208791/) | uEffects | `combat_punch_b`, calls |
+| [Blunt Force Trauma (Clean and Juicy)](https://freesound.org/people/TheFilmLook/sounds/365574/) | TheFilmLook | `combat_blunt`, calls |
+| [stabs.wav](https://freesound.org/people/nicktermer/sounds/259542/) | nicktermer | `combat_stab`, calls |
+| [Flesh Stabs and Slashes 2](https://freesound.org/people/sillygrizzlies/sounds/635049/) | sillygrizzlies | `combat_slash`, calls |
+| [Bone Breaks (celery snaps)](https://freesound.org/people/ericnorcross81/sounds/574752/) | ericnorcross81 | `combat_bone`, calls |
+| [Wooden Floor Body Slams](https://freesound.org/people/Project_Trident/sounds/128103/) | Project_Trident | `combat_fall`, calls |
+| [Various male grunts.wav](https://freesound.org/people/InfrawaveSound/sounds/524558/) | InfrawaveSound | `voice_man_grunt`, calls |
+| [male pain sound effects.wav](https://freesound.org/people/rockittt/sounds/442288/) | rockittt | `voice_man_pain`, calls |
+| [Medium Male Pain Grunts](https://freesound.org/people/unfa/sounds/610998/) | unfa | `voice_man_death`, calls |
+| [A female voice in agony](https://freesound.org/people/pseudonymian/sounds/573096/) | pseudonymian | `voice_woman_pain`, calls |
+| [Multiple Female Screams](https://freesound.org/people/megmcduffee/sounds/393488/) | megmcduffee | `voice_woman_death`, calls |
+| [Creature Reeling From an Attack](https://freesound.org/people/LucasDuff/sounds/673811/) | LucasDuff | `voice_mutant_pain`, calls |
+| [Monster Groans, Grunts, Slobbers.aif](https://freesound.org/people/jasonLON/sounds/125405/) | jasonLON | `voice_mutant_groan`, calls |
+| [Creature's Last Breath](https://freesound.org/people/qubodup/sounds/813270/) | qubodup | `voice_mutant_death`, calls |
+| [Mutant Scream](https://freesound.org/people/scorpion67890/sounds/396797/) | scorpion67890 | `voice_mutant_scream`, one-shot |
+| [ANIMAL_PUG_DOG_YELP_MOAN_CRY_MONSTER_CREATURE_H4N_NTG3_20120528.wav](https://freesound.org/people/samueljustice00/sounds/157285/) | samueljustice00 | `voice_beast_yelp`, calls |
+| [dog crying.wav](https://freesound.org/people/jocelynlopez/sounds/635114/) | jocelynlopez | `voice_beast_cry`, calls |
+| [ratty squeaks.wav](https://freesound.org/people/Reitanna/sounds/217767/) | Reitanna | `voice_vermin_squeak`, calls |
+| [Creature - Rat - Vocalizations](https://freesound.org/people/LandeAudio/sounds/574107/) | LandeAudio | `voice_vermin_shriek`, calls |
+| [Wilhelm Scream](https://freesound.org/people/qubodup/sounds/813308/) | qubodup | `voice_wilhelm`, one-shot, cut from Craig Smith's CC0 transfer of the original Sunset Editorial reel S38-01 ([source](https://freesound.org/people/craigsmith/sounds/675810/), [how it was found](https://blog.freesound.org/?p=1515)) |
 
 ### Crowd recordings
 

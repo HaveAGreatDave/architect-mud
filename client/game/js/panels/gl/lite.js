@@ -64,16 +64,33 @@ function finishFaces(faces) {
   let r = 0, g = 0, b = 0, n = 0, top = -1e9;
   for (const f of faces) {
     f.uv = faceUVs(f);
-    f.edge = faceEdges(f);
+    f.edge = f.vn ? null : faceEdges(f);
     for (const p of f.p) if (p[2] > top) top = p[2];
     if (f.kind === 'wall' && f.rgb) { r += f.rgb[0]; g += f.rgb[1]; b += f.rgb[2]; n++; }
   }
   if (n) faces.avgRgb = [r / n, g / n, b / n];
   if (top > -1e8) faces.topZ = top;
   // The coarse set for RENDER_TUNE.liteLod: the same faces less the small ones. See LITE_LOD_AREA.
-  const lod = faces.filter((f) => faceArea(f.p) >= LITE_LOD_AREA);
+  const lod = faces.filter((f) => f.vn || faceArea(f.p) >= LITE_LOD_AREA);
   lod.avgRgb = faces.avgRgb; lod.topZ = faces.topZ;
   faces.lod = lod.length < faces.length ? lod : faces;
+}
+
+// Every tile's faces finished (finishFaces), FINISH_SLICE_MS of them a task, yielding between (loadChunk's note).
+const FINISH_SLICE_MS = 6;
+function finishSliced(list) {
+  let i = 0;
+  return new Promise((done) => {
+    const step = () => {
+      const t0 = performance.now();
+      while (i < list.length) {
+        finishFaces(list[i++].faces);
+        if (performance.now() - t0 > FINISH_SLICE_MS) break;
+      }
+      if (i < list.length) setTimeout(step, 0); else done();
+    };
+    step();
+  });
 }
 
 // ⚠ A FACE UNDER THIS MANY SQUARE TILES IS LEFT OUT PAST THE LOD RING. Measured over the whole bake
@@ -105,15 +122,23 @@ function loadChunk(cx, cy) {
   inflight++;
   fetch(new URL(chunkName(cx, cy), BASE)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).then((buf) => {
     const t0 = performance.now();
-    const dc = decodeChunk(buf, finishFaces);
+    const dc = decodeChunk(buf);
     ch.arts = dc.arts;
-    for (const t of dc.tiles) {
-      t.ck = ck;
-      ch.tiles.set(t.x + ',' + t.y, t);
-      tiles.set(t.x + ',' + t.y, t);
-    }
-    ch.state = 'ready';
-    stats.chunks++; stats.tiles += dc.tiles.length; stats.decodeMs += performance.now() - t0;
+    stats.decodeMs += performance.now() - t0;
+    // ⚠ FINISHED A FEW MILLISECONDS AT A TIME, NOT IN ONE GO. A city chunk is about 70,000 faces: 105 ms to decode
+    // and 200 ms more for their UVs, bevels and LOD (finishFaces), one 300 ms task, and a walk into a new chunk froze
+    // a frame for it. No tile takes over ~17 ms, so the tiles are finished in slices of FINISH_SLICE_MS between tasks
+    // and the chunk is ready after the last. A worker was measured and lost: cloning the decoded faces back to the
+    // page is 520 ms, more than the work. Under the DOM stub (no setTimeout pacing needed) it's the same loop.
+    return finishSliced(dc.tiles).then(() => {
+      for (const t of dc.tiles) {
+        t.ck = ck;
+        ch.tiles.set(t.x + ',' + t.y, t);
+        tiles.set(t.x + ',' + t.y, t);
+      }
+      ch.state = 'ready';
+      stats.chunks++; stats.tiles += dc.tiles.length;
+    });
   }).catch((e) => {
     ch.state = 'failed'; ch.retryAt = performance.now() + backoff(ch.tries++); stats.failed++;
     console.warn('[glass lite] chunk ' + ck + ' did not load (try ' + ch.tries + '), retrying:', e && e.message || e);
@@ -354,8 +379,13 @@ export function liteView(wcx, wcy) {
 // CPU headless and an 87 MB mass buffer (sixty-fps.md, first sight). A chunk is waited for at most
 // `waitMs` from the first time it's asked about, so a fetch that fails or a slow link still gets the
 // city drawn from its arms. A tile in no chunk the bake has (open country) is never pending.
+// ⚠ `now` IS THE FRAME'S START, NOT THE CLOCK AT THE ASK (windshield.js passes it, RENDER_TUNE.liteWaitFrame). A
+// cold first frame can run for seconds before its mass list asks (a worker's first fauna build was 2.75 s), and
+// counted on the clock the wait had run out by then, so every building in the window ran its arm (glass-120.md
+// "The slow first build, inside"). Counted from the frame's start, a chunk first asked about in a frame stays
+// waited for through the whole of that frame.
 const pendingSince = new Map();   // 'cx,cy' (or 'index') → when it was first asked about
-export function litePending(wx, wy, waitMs) {
+export function litePending(wx, wy, waitMs, now = performance.now()) {
   if (!(waitMs > 0)) return false;
   let key;
   if (indexState !== 'ready') key = 'index';
@@ -366,11 +396,22 @@ export function litePending(wx, wy, waitMs) {
     const ch = chunks.get(key);
     if (ch && ch.state === 'ready') return false;
   }
-  const now = performance.now(), t0 = pendingSince.get(key);
+  const t0 = pendingSince.get(key);
   if (t0 === undefined) { pendingSince.set(key, now); return true; }
   return now - t0 < waitMs;
 }
 liteView.pending = litePending;
+
+// Is the bake still on its way for this thread: the index, or any chunk fetched and not yet in. The loading veil holds
+// while it is (glass/foot-host.js footReady), so a street isn't shown with its buildings still to come.
+export function liteBusy() {
+  // (an index never asked for, with Lite off, or one that failed and waits to be asked again, isn't on its way)
+  if (indexState === 'loading') return true;
+  if (indexState !== 'ready') return false;
+  if (inflight > 0) return true;
+  for (const ch of chunks.values()) if (ch.state === 'loading') return true;
+  return false;
+}
 
 // gl/world.js `tileMesh` asks this on a Lite frame: the tile's baked faces, or null to capture.
 // A build key with every decimal to six places. The bake runs in Node and the frame in a browser,

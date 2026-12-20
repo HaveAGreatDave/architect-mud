@@ -1,0 +1,25 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_leather_helmet",
+  "name": "leather helmet",
+  "tags": {
+    "armor_soak": {
+      "edged": 1,
+      "kinetic": 3
+    },
+    "bulkiness": 1,
+    "description": "An old leather football helmet in white patchwork, the same scraps as the vat suit. Ear flaps, a chin strap and stitching on every seam. Something between your skull and the ground, but not much.",
+    "gets_wet": true,
+    "insulation": 2,
+    "layer": "armor",
+    "slot": "head",
+    "wear_look": {
+      "col": "#e2ddcd",
+      "fabric": "leather"
+    }
+  },
+  "type": "clothing",
+  "value": 40,
+  "weight": 500
+}

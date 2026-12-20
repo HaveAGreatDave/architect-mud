@@ -1027,9 +1027,21 @@ as before. Each line holds about as long as it takes to say; the play is timed b
 clock ([diamond/timing.js](../client/game/js/panels/diamond/timing.js): `landBy`, `afterLand`), so the
 call ends no sooner than the play lands and the next payload waits for what the park does after it,
 a home run's trot and replay included. The booth's lines are optional: a short slot loses the least
-needed first, spread through the game, and a long one scales every hold. At the live 3:1 clock a
-plate appearance averages about 36 s; at 1:1 about 100. Before this every line held the slot's even
-share (22 s at 3:1), and the park stood still for most of it. That was the freeze between at-bats.
+needed first, spread through the game. At the live 3:1 clock a plate appearance averages about
+36 s; at 1:1 about 100. Before this every line held the slot's even share (22 s at 3:1), and the park
+stood still for most of it. That was the freeze between at-bats.
+
+A line holds 64 ms a character and 0.7 s (fitted to Chip's and Dusty's reads on air, 97% of lines
+inside it), and a long slot's spare time goes to the plays, never to the gaps between speakers: each
+play gets a like share on the last line of its group, so the park pitches through the first 60% of
+the span, the call comes on the landing, the answer straight after it, and the quiet falls while the
+park resets. Until 2026-12-18 a long slot scaled every hold, up to three times: at the live clock 35
+of a game's 59 minutes were silence after a line, a call held 23 s with Dusty's answer after it, and
+two lines of talk stood 1.6 s apart. Now the answer follows the call by a median 0.8 s, two lines of
+talk stand 1.2 s apart, and since the booth's budget per plate appearance is counted in the same
+holds it says more: 535 lines a game to 392. At 1:1 the slot is still mostly silence, now after each
+play rather than between lines: the park's pitches top out at 34 s, and the booth runs out of
+things to say. Fixing that is more booth talk, not pacing.
 
 A play that puts a man in scoring position and leaves him there gets a line after it (`risp`): a
 hit, a productive out, a steal or a ball that got by. Late in a close one he's the tying or the

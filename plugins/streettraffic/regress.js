@@ -2,7 +2,7 @@
 // A walker stood where a street car is going to be gets hit, a walker on the walkway doesn't, and the
 // damage grows with the car's speed.
 import { STREET_LANES } from '../../client/shared/street-lanes.js';
-import { streetSlot, streetHitAt, streetHold, STREET } from '../../client/shared/street-traffic.js';
+import { streetSlot, streetHitAt, streetHold, streetSweep, STREET } from '../../client/shared/street-traffic.js';
 import { TILE_M } from '../../client/shared/world-scale.js';
 import { hitPlan } from './plan.js';
 
@@ -57,6 +57,44 @@ export default async function regress({ check }) {
     check('it hops over in the end', hopped);
     check('it never jumps while held or hopping', jump < 3, jump.toFixed(2) + ' m in 100 ms');
     check('a waiting car hits nobody', !walkerHit);
+  }
+  // Somebody on foot in the lane: seen in time, the car stops short and nobody's hit; stepping out right in
+  // front of it, it brakes as hard as it can and still hits them, slower than it was going.
+  let cruise = null, cruiseAt = 0;
+  for (let t = t0; t < t0 + 600e3 && !cruise; t += 2000) for (const l of STREET_LANES) {
+    for (let i = 0; i < l.slots && !cruise; i++) { const c = streetSlot(l, i, t, 8); if (c && c.onLane && c.ias > STREET.CRUISE - 0.5) { cruise = c; cruiseAt = t; } }
+    if (cruise) break;
+  }
+  check('a street car at cruise', !!cruise);
+  if (cruise) {
+    const car = cruise, at = cruiseAt;
+    const l = STREET_LANES.find((ln) => car.id.startsWith('st_' + ln.id + '_'));
+    const r = car.hdg * Math.PI / 180;
+    const walkerAt = (m) => ({ id: 'w', x: car.x + Math.sin(r) * m / TILE_M, y: car.y - Math.cos(r) * m / TILE_M });
+    const sweep = (m) => {
+      const follow = new Map(), w = walkerAt(m);
+      // the car's follower has been running on its clock while they waited on the walkway, 6 m to its right
+      streetSweep([l], [{ ...w, x: w.x + Math.cos(r) * 6 / TILE_M, y: w.y + Math.sin(r) * 6 / TILE_M }], at - 2000, at - 50, 8, [], follow);
+      const out = { hits: [], held: [] };
+      for (let t = at; t < at + 10e3; t += 1000) {
+        const s = streetSweep([l], [w], t, t + 1000, 8, [], follow);
+        out.hits.push(...s.hits); out.held.push(...s.held);
+      }
+      return out;
+    };
+    const far = sweep(40);
+    check('a car stops for a walker it sees in time', far.held.some((h) => h.car.id === car.id) && !far.hits.some((h) => h.car.id === car.id));
+    const close = sweep(5).hits.find((h) => h.car.id === car.id);
+    check('a walker who steps out under its nose is hit', !!close);
+    if (close) check('it had braked first', close.v < car.ias - 1, close.v.toFixed(1) + ' m/s');
+    // the honk while it waits, and the hard braking, are keys the client plays once each
+    const follow = new Map(), w = { ...walkerAt(12), walker: 1 };
+    let brake = null;
+    for (let t = at - 1000; t < at + 4000; t += 50) {
+      const c = streetHold(streetSlot(l, +car.id.split('_').slice(-2)[0], t, 8), t < at ? [] : [w], follow, t);
+      if (c?.brake) brake = c.brake;
+    }
+    check('a car that can\'t stop in time is braking hard', !!brake);
   }
   const slow = hitPlan(STREET.SLOW), fast = hitPlan(STREET.CRUISE);
   check('a crawl hits once and lightly', slow.hits === 1 && slow.max < fast.max);

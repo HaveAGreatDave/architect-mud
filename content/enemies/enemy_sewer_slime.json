@@ -68,6 +68,7 @@
   "dodge": 0,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy pours toward $player with mindless patience.",

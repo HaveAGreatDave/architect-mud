@@ -25,8 +25,8 @@ import { setPosture, getPosture } from '../../server/engine/posture.js';
 import { isNpcAsleep, isVendorWorkTime } from '../../server/engine/ai-behaviour.js';
 import { getEnvironmentState } from '../../server/engine/environment.js';
 import { getRelation, relationAtLeast, adjustRelation } from '../../server/engine/relations.js';
-import { ChessGame, START_FEN, parseFen, typeOf, colorOf, toAlgebraic, inCheck } from './games/chess.js';
-import { decideBotMove, chessBotId, quickEval } from './bot-chess.js';
+import { ChessGame, START_FEN, PIECE_NAMES, parseFen, typeOf, colorOf, toAlgebraic, inCheck, isAttacked, onBoard } from './games/chess.js';
+import { decideBotMove, chessBotId, isChessBotId, quickEval } from './bot-chess.js';
 
 const MOVE_MS = [9_000, 22_000];     // how long the regular looks at the board between moves
 const NEXT_GAME_MS = 45_000;         // the finished position stays up this long
@@ -122,12 +122,36 @@ export function boardOf(table) {
   const g = table.game || table._practice?.game || null;
   if (!g) return { board: START_BOARD, turn: 'w', last: null, practice: false };
   const last = g.lastMove();
+  const real = !!table.game, me = practiceOf(table)?.npc || null;
+  // the person behind a seat the server runs, or null: whose hand moves that man
+  const npcOf = (c) => { if (!real) return me; const id = g.seats.find((s) => s.color === c)?.playerId; return isChessBotId(id) ? id.slice('chessbot:'.length) : null; };
+  const until = real ? table._turnTimer?.until : null, res = g.result;
+  const name = (c) => g.seats.find((s) => s.color === c)?.handle || '';
+  // the set faces whoever's White. The regular's chair is the far one, so it's turned round when White sits there;
+  // settled once a game, or it'd spin when somebody gets up
+  if (real && g.turned == null) {
+    const w = g.seats.find((s) => s.color === 'w')?.playerId, far = practiceOf(table);
+    const chair = far?.chair && getZoneFurniture(table.zoneId).find((f) => f.id === far.chair)?.name;
+    g.turned = !!far && (w === chessBotId(far.npc) || (!!chair && getLivePlayer(w)?.sittingOn === chair));
+  }
   // who plays which side, so the Room Stage lets its player pick up their own men (gl/room-chess-play.js)
   const side = (c) => (table.game ? g.seats.find((s) => s.color === c)?.playerId ?? null : null);
   return {
     board: boardString(g.position), turn: g.turn, white: side('w'), black: side('b'), over: g.isOver(),
     last: last && last.from != null ? [toAlgebraic(last.from), toAlgebraic(last.to)] : null,
-    practice: !table.game,
+    practice: !real, turned: real && g.turned,
+    mover: last ? npcOf(last.color) : null,                  // who made the last move, if the server runs them
+    npcs: [...new Set([npcOf('w'), npcOf('b')].filter(Boolean))],
+    taken: (({ w, b }) => ({ w: w.join(''), b: b.join('') }))(g.taken()),
+    check: !res && g.inCheck(),
+    // the king that's down: mated, or tipped over by a resignation
+    fallen: res?.winnerColor && (res.reason === 'checkmate' || res.reason === 'resignation') ? (res.winnerColor === 'w' ? 'b' : 'w') : null,
+    // and what somebody playing needs on screen; nobody plays a practice game
+    ...(real ? {
+      legal: g.legalMap(), names: { w: name('w'), b: name('b') },
+      left: until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : null,
+      offer: table._drawOffer?.byPlayerId || null, result: res ? { winner: res.winnerColor || null, line: g.resultLine() } : null,
+    } : {}),
   };
 }
 
@@ -148,10 +172,20 @@ function lore(npc) {
   return lines[Math.floor(Math.random() * lines.length)];
 }
 
-function line(npc, key, fallback) {
+// One of their lines for `key`, or `fallback`. They go through the whole pool before any line comes round again, and
+// the last one said is never the next. `{piece}` and `{square}` in a line are filled from `fill`.
+const bags = new Map();   // `${npc.id}:${key}` → the lines still to say
+function line(npc, key, fallback, fill = null) {
   const pool = npc.flags?.chess_lines?.[key];
-  if (Array.isArray(pool) && pool.length) return pool[Math.floor(Math.random() * pool.length)];
-  return fallback;
+  let said = fallback;
+  if (Array.isArray(pool) && pool.length) {
+    const id = `${npc.id}:${key}`, was = bags.get(id);
+    const bag = was?.left.length && was.pool === pool.length ? was : { pool: pool.length, last: was?.last, left: pool.length > 1 ? pool.filter((l) => l !== was?.last) : [...pool] };
+    said = bag.left.splice(Math.floor(Math.random() * bag.left.length), 1)[0];
+    bag.last = said;
+    bags.set(id, bag);
+  }
+  return said && fill ? said.replace(/\{(\w+)\}/g, (m, k) => fill[k] ?? m) : said;
 }
 
 // ── how they take a result ────────────────────────────────────────────────────────────────────
@@ -165,10 +199,12 @@ on('chess.finished', ({ table, result, seats }) => {
   const npc = world.npcs.get(p.npc);
   if (!me || !npc) return;
   const them = seats.filter((s) => !s.isBot).map((s) => getLivePlayer(s.playerId)).filter(Boolean);
-  if (!result.winnerColor) return; // a draw: nothing to say
+  // how it ended has its own lines, over the plain won and lost
+  const how = { checkmate: 'Mate', resignation: 'Resign', forfeit: 'Forfeit' }[result.reason] || '';
+  if (!result.winnerColor) { say(table, npc, line(npc, 'drawn', null)); return; }
   if (result.winnerColor === me.color) {
     setNpcMood(npc, 'smug', { i: 0.7, secs: 300 });
-    say(table, npc, line(npc, 'won', 'Good game. Mostly for me.'));
+    say(table, npc, line(npc, `won${how}`, null) || line(npc, 'won', 'Good game. Mostly for me.'));
     return;
   }
   setNpcMood(npc, 'angry', { i: 0.9, secs: SORE_MS / 1000, force: true });
@@ -177,50 +213,112 @@ on('chess.finished', ({ table, result, seats }) => {
     adjustRelation(pl, npc.id, { warmth: -(Number(p.sore) || 12), reason: 'chess:beat' });
     (P.sore ||= new Map()).set(pl.id, Date.now() + SORE_MS);
   }
-  say(table, npc, line(npc, 'lost', "Fine. Fine. That's fine."));
+  say(table, npc, line(npc, `lost${how}`, null) || line(npc, 'lost', "Fine. Fine. That's fine."));
+});
+
+on('chess.drawAnswered', ({ table, playerId, accepted }) => {
+  const p = practiceOf(table), npc = p && world.npcs.get(p.npc);
+  if (!npc || playerId !== chessBotId(npc.id)) return;
+  say(table, npc, accepted ? line(npc, 'drawYes', 'Fine. A draw.') : line(npc, 'drawNo', 'No. Play on.'));
 });
 
 // ── talking through a game ────────────────────────────────────────────────────────────────────
 // While they play somebody, the regular says what they think of the move just made: the position scored from their
 // side before and after it (bot-chess.js evaluate, centipawns), and what the move was. A big swing their way off your
 // move is your blunder; a big swing against them off yours is a good move of yours; their own capture, a check either
-// way, and being well up or well down each have their own lines (`chess_lines.<key>`). They don't talk every move: at
-// most one line in COMMENT_GAP_MS, and the quiet stretches are random. Their mood follows how it's going.
-const COMMENT_GAP_MS = 14_000;
-const SWING = 220, WAY_UP = 350;
+// way, and being well up or well down each have their own lines (`chess_lines.<key>`). So do the opening, castling, a
+// queen going, a trade, a pawn promoted, a piece of yours they've their eye on, the last few men, and a game that turns
+// round. A key with no lines falls to the next thing worth saying. They don't talk every move: at most one line in
+// COMMENT_GAP_MS, and the quiet stretches are random. Their mood follows how it's going.
+const COMMENT_GAP_MS = 9_000;
+const SWING = 220, WAY_UP = 350, EVEN = 80, FEW_MEN = 12;
+const SLOW_MS = [35_000, 80_000], CLOCK_MS = 30_000;   // when they remark on how long you're taking, and on your clock
+// the most valuable man of `color` (queen, rook) standing attacked, as a letter, or null
+function underEye(pos, color) {
+  let best = null;
+  for (let sq = 0; sq < 128; sq++) {
+    const p = onBoard(sq) && pos.board[sq];
+    if (!p || colorOf(p) !== color || !/[qr]/.test(typeOf(p)) || !isAttacked(pos, sq, color === 'w' ? 'b' : 'w')) continue;
+    if (typeOf(p) === 'q') return { t: 'q', sq };
+    best ||= { t: 'r', sq };
+  }
+  return best;
+}
+// What the move just made gives them to talk about, most telling first: [key, fill] each, `fill` for the line's
+// {piece} and {square}. `loud` ones are always worth saying. Pure: exported for the tests.
+export function talkOf({ move, before, after, mine, myColor, history = [], seen = {} }) {
+  const sign = myColor === 'w' ? 1 : -1, was = quickEval(before) * sign, now = quickEval(after) * sign, swing = now - was;
+  const check = inCheck(after, after.turn), cap = move.captured ? typeOf(move.captured) : null, n = history.length;
+  const men = after.board.filter((p, i) => p && onBoard(i)).length, out = [];
+  const at = { square: toAlgebraic(move.to), piece: PIECE_NAMES[cap || typeOf(move.piece || '') || ''] || 'piece' };
+  const add = (key, loud = false, fill = at) => out.push({ key, loud, fill });
+  const last = history[n - 2];
+  if (cap === 'q') add(mine ? 'tookQueen' : 'lostQueen', true);
+  if (move.promotion) add(mine ? 'iPromote' : 'youPromote', true);
+  if (!mine && swing >= SWING) add('yourBlunder', true);
+  if (!mine && swing <= -SWING) add('yourGoodMove', true);
+  if (check && (mine ? seen.checks : seen.checked) > 1) add(mine ? 'giveCheckAgain' : 'inCheckAgain', true);
+  if (check) add(mine ? 'giveCheck' : 'inCheck', true);
+  if (seen.low <= -WAY_UP && now >= EVEN) add('comeback', true);
+  if (seen.high >= WAY_UP && now <= -EVEN) add('slipped', true);
+  if (cap && last?.cap && last.to === move.to) add('trade');
+  if (cap) add(mine ? 'myCapture' : 'lostPiece');
+  if (/[kq]/.test(move.flags || '')) add(mine ? 'iCastle' : 'youCastle', true);
+  if (n === 1 && !mine) add({ e4: 'openKing', d4: 'openQueen' }[at.square] || 'openOdd', true);
+  else if (n <= 2 && mine) add('myOpening', true);
+  const eye = mine ? underEye(after, myColor === 'w' ? 'b' : 'w') : null;
+  if (eye) add(eye.t === 'q' ? 'eyeQueen' : 'eyePiece', false, { piece: PIECE_NAMES[eye.t], square: toAlgebraic(eye.sq) });
+  if (men <= FEW_MEN && !seen.ending) add('endgame', true);
+  if (now >= WAY_UP) add('winning');
+  else if (now <= -WAY_UP) add('losing');
+  else if (now >= EVEN) add('ahead');
+  else if (now <= -EVEN) add('behind');
+  else add('even');
+  return { out, now, check };
+}
 on('chess.moved', ({ table, playerId, move, before, after }) => {
   const p = practiceOf(table);
   if (!p || !table.game || !move || !before || !after) return;
   const botId = chessBotId(p.npc), me = table.game.seatByPlayer(botId);
   const npc = world.npcs.get(p.npc);
   if (!me || !npc || table.game.isOver()) return;
-  const sign = me.color === 'w' ? 1 : -1;
-  const was = quickEval(before) * sign, now = quickEval(after) * sign, swing = now - was;
   const mine = playerId === botId;
-  const check = inCheck(after, after.turn);
-  // what happened, most telling first
-  let key = null;
-  if (!mine && swing >= SWING) key = 'yourBlunder';
-  else if (!mine && swing <= -SWING) key = 'yourGoodMove';
-  else if (check) key = mine ? 'giveCheck' : 'inCheck';
-  else if (mine && move.captured) key = 'myCapture';
-  else if (!mine && move.captured) key = 'lostPiece';
-  else if (now >= WAY_UP) key = 'winning';
-  else if (now <= -WAY_UP) key = 'losing';
-  if (!key) return;
+  const P = table._practice ||= { game: null, nextMove: 0, nextLore: Date.now() + rand(LORE_MS), refused: new Set(), sitting: false };
+  // what they remember of this game: how good and how bad it's been, and the checks
+  const T = P.talk?.game === table.game ? P.talk : (P.talk = { game: table.game, low: 0, high: 0, checks: 0, checked: 0, ending: false });
+  if (inCheck(after, after.turn)) T[mine ? 'checks' : 'checked']++;
+  const { out, now } = talkOf({ move, before, after, mine, myColor: me.color, history: table.game.history, seen: T });
+  T.low = Math.min(T.low, now); T.high = Math.max(T.high, now);
+  // their move is in: the wait for yours starts
+  P.waiting = mine ? { since: Date.now(), n: 0, clock: false } : null;
   // the mood follows the board, said or not
   if (now >= WAY_UP) setNpcMood(npc, 'smug', { i: 0.6, secs: 120 });
   else if (now <= -WAY_UP) setNpcMood(npc, 'annoyed', { i: 0.7, secs: 120 });
-  const P = table._practice ||= { game: null, nextMove: 0, nextLore: Date.now() + rand(LORE_MS), refused: new Set(), sitting: false };
-  const t = Date.now();
-  const loud = key === 'yourBlunder' || key === 'yourGoodMove' || check;
-  if (t < (P.saidAt || 0) + COMMENT_GAP_MS) return;
-  if (!loud && Math.random() < 0.45) return;
-  const said = line(npc, key, null);
-  if (!said) return;
+  const t = Date.now(), has = (k) => npc.flags?.chess_lines?.[k]?.length;
+  const pick = out.find((x) => has(x.key));
+  if (!pick || t < (P.saidAt || 0) + COMMENT_GAP_MS) return;
+  if (!pick.loud && Math.random() < 0.45) return;
+  if (pick.key === 'endgame') T.ending = true;
+  // said once the turn back is used up, so a line that has turned the game round isn't said again next move
+  if (pick.key === 'comeback') T.low = 0;
+  if (pick.key === 'slipped') T.high = 0;
   P.saidAt = t;
-  say(table, npc, said);
+  say(table, npc, line(npc, pick.key, null, pick.fill));
 });
+
+// Your turn, and you're taking your time over it: a remark at each of SLOW_MS, and one when your clock's nearly gone.
+function waitingOn(table, npc, P, now) {
+  const W = P.waiting;
+  if (!W || !table.game || table.game.isOver() || now < (P.saidAt || 0) + COMMENT_GAP_MS) return;
+  const left = table._turnTimer?.until ? table._turnTimer.until - now : Infinity;
+  let key = null;
+  if (!W.clock && left < CLOCK_MS) { W.clock = true; key = 'yourClock'; }
+  else if (W.n < SLOW_MS.length && now - W.since > SLOW_MS[W.n]) { W.n++; key = W.n > 1 ? 'verySlow' : 'slow'; }
+  const said = key && line(npc, key, null);
+  if (!said) return;
+  P.saidAt = now;
+  say(table, npc, said);
+}
 
 // ── sitting ───────────────────────────────────────────────────────────────────────────────────
 
@@ -283,7 +381,14 @@ export function practiceTick(table, now = Date.now()) {
   // the refusals are forgotten once they get up
   for (const id of [...P.refused]) if (table.seatedIndex(id) < 0) P.refused.delete(id);
 
-  if (theyPlay) { sitDown(table, npc); P.sitting = true; return; }
+  if (theyPlay) {
+    sitDown(table, npc);
+    P.sitting = true;
+    // counted as having just spoken, so ambient-life's small talk ("Can I help you?") leaves them to the game
+    if (npc._ai) npc._ai.lastSay = now;
+    waitingOn(table, npc, P, now);
+    return;
+  }
 
   // the practice game itself, from their own chair
   sitDown(table, npc);

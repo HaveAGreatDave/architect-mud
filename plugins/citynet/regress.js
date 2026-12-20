@@ -5,6 +5,8 @@ import { _test } from './index.js';
 import { wrap, push, COLS, ROWS } from './screen.js';
 import { memoryStore } from './store.js';
 import { buildCall, standardFor } from '../../client/shared/modem-sound.js';
+import { PROGRAMS } from './programs.js';
+import { CART_IDS } from '../../client/game/js/panels/citynet-carts.js';
 
 export default async function regress({ run, check }) {
   const { step, view, newSession, pickTerminal, shellVerb, nodes, byNumber } = _test;
@@ -219,6 +221,45 @@ export default async function regress({ run, check }) {
     check('no disk, no INSERT', nobody.buf.some(l => l.includes("HAVEN'T GOT A DISK")) && !nobody.disk);
   }
 
+  // ── The other programs ────────────────────────────────────────────────────
+  {
+    const P = PROGRAMS;
+    const doc = P.doctor.start(3);
+    check('DOCTOR turns your words round', P.doctor.input(doc.state, 'I feel my cat hates me').lines[0] === 'WHY DO YOU FEEL YOUR CAT HATES YOU?');
+    check('DOCTOR ends on bye', P.doctor.input(doc.state, 'bye').done);
+    const sl = P.slumlord.start(5); let o = null;
+    for (let i = 0; i < 30 && !o?.done; i++) { P.slumlord.input(sl.state, '0'); o = P.slumlord.input(sl.state, '0'); }
+    check('SLUMLORD with no repairs loses the block', o?.done && o.lines.some(l => l.includes('BANK HAS THE BLOCK')));
+    // a live program runs on the screen; only its score comes back, and the best is kept
+    const lf = newSession(pc, 'zone_x', { id: 'p_live', store: memoryStore() });
+    await step(lf, 'open terminal');
+    lf.mem = { name: 'SNAKE', program: 'snake' };
+    await step(lf, 'run');
+    check('RUN of a live program tells the screen', view(lf).live?.id === 'snake' && Number.isFinite(view(lf).live.seed));
+    await step(lf, '__end 120');
+    check('its end comes back as a score', !lf.run && lf.buf.some(l => l === 'SNAKE: 120 POINTS.') && !lf.buf.some(l => /__END/.test(l)));
+    lf.mem = { name: 'SNAKE', program: 'snake' }; await step(lf, 'run'); await step(lf, '__end 40');
+    check('the best score stays on the machine', lf.best.snake === 120 && lf.buf.some(l => l === 'BEST SO FAR: 120.') && view(lf).live == null);
+    check('every live program has a cart on the screen', Object.entries(P).filter(([, v]) => v.live).every(([k]) => CART_IDS.includes(k)));
+    // the WARDEN maintenance line: a directory of the poles and a feed from any one, read off the live world
+    const wc = newSession(pc, 'zone_x', { id: 'p_cam', store: memoryStore() });
+    await step(wc, 'open terminal'); await step(wc, 'dial 555-0911'); await step(wc, 'guest');
+    check('the WARDEN line offers its cameras', wc.mode === 'node' && wc.buf.some((l) => l.includes('[4] CAMERAS')));
+    await step(wc, '4');
+    check('[4] lists the poles a page at a time', wc.buf.some((l) => l.startsWith('WARDEN DIRECTORY')) && wc.buf.filter((l) => /^\[\d\] /.test(l)).length === 9);
+    await step(wc, '1');
+    check('a pole shows its feed', wc.menu.at === 'cam' && wc.buf.some((l) => /^WARDEN \d+-\d+/.test(l)) && wc.buf.some((l) => l.startsWith('LOOKING ')));
+    check('a feed opens at the lowest resolution', wc.menu.enh === 0 && wc.buf.some((l) => l.includes('RES 320X200')) && wc.buf.some((l) => l.includes('[E] ENHANCE')));
+    for (let i = 0; i < 5; i++) await step(wc, 'e');
+    check('E steps the resolution up and stops at full', wc.menu.enh === 3 && wc.buf.some((l) => l.includes('RES FULL')) && !wc.buf.some((l) => l.includes('[E] ENHANCE')));
+    await step(wc, 'n');
+    check('N steps to the next pole', wc.menu.cam === 1);
+    check('the next pole starts low again', wc.menu.enh === 0);
+    await step(wc, 'q'); await step(wc, 'q');
+    check('Q backs out to the board', wc.menu.at === 'main');
+    check('Dead Air has the number', nodes.get('net_board_dead_air').boards[0].posts.some((p) => p.body.includes('555-0911')));
+  }
+
   // ── The modem's call (client/shared/modem-sound.js) ───────────────────────
   // The call is the standards' own timings, so it must never get quick, and it must hold the
   // tones it claims. Goertzel over a quarter second finds how much of one frequency is there.
@@ -243,6 +284,43 @@ export default async function regress({ run, check }) {
   check('the samples stay in range', [c3, c24, c34].every(c => c.samples.every(v => Math.abs(v) <= 1)));
   const busy = buildCall({ busy: true });
   check('a busy line ends BUSY and never connects', busy.events.at(-1).say === 'BUSY' && !busy.events.some(e => /^CONNECT/.test(e.say)));
+
+  // ── The boot lock ──────────────────────────────────────────────────────────
+  {
+    const locked = { ...pc, id: 'furn_locked', flags: { terminal: { drive: 'net_drive_cyd', line: true, boot_pass: '1234' } } };
+    const st = memoryStore();
+    const k = newSession(locked, 'zone_x', { id: 'p_lock', store: st });
+    await _test.powerOn(k);
+    check('a locked machine asks for a password first', k.mode === 'lock' && k.buf.at(-1) === 'PASSWORD?' && view(k).input === 'password');
+    check('the first time it shows the factory password', k.buf.some(l => l.includes('FACTORY PASSWORD: 1234')));
+    await step(k, '9999');
+    check('a wrong password is refused', k.mode === 'lock' && k.buf.includes('?ACCESS DENIED  ERROR'));
+    await step(k, '1234');
+    check('the factory password asks for a new one', k.mode === 'lock' && k.awaiting === 'set');
+    await step(k, '12');
+    check('a short new password is refused', k.awaiting === 'set');
+    await step(k, '1234');
+    check('the factory password is refused as the new one', k.awaiting === 'set');
+    await step(k, 'scrappy'); await step(k, 'scrapy');
+    check("a second typing that doesn't match starts again", k.awaiting === 'set');
+    await step(k, 'scrappy'); await step(k, 'scrappy');
+    check('a matching pair sets it and boots the shell', k.mode === 'shell' && k.buf.includes('PASSWORD SET.') && k.buf.at(-1) === 'READY.');
+    const k2 = newSession(locked, 'zone_x', { id: 'p_lock', store: st });
+    await _test.powerOn(k2);
+    check('next time there is no factory hint', k2.mode === 'lock' && !k2.buf.some(l => l.includes('FACTORY')));
+    await step(k2, '1234');
+    check('the factory password no longer opens it', k2.mode === 'lock');
+    await step(k2, 'scrappy');
+    check('their own password boots it', k2.mode === 'shell');
+    const k3 = newSession(locked, 'zone_x', { id: 'p_other', store: st });
+    await _test.powerOn(k3);
+    check("another player's machine starts at the factory password", k3.buf.some(l => l.includes('FACTORY PASSWORD')));
+    await step(k3, '__off');
+    check('Escape at the lock powers it off', k3.mode === 'closed');
+    const open = newSession(pc, 'zone_x', { id: 'p_open', store: st });
+    await _test.powerOn(open);
+    check('a machine with no boot_pass boots straight to the shell', open.mode === 'shell');
+  }
 
   // ── The verbs through dispatch ─────────────────────────────────────────────
   const r = await run('net dir');

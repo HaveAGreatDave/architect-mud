@@ -2321,6 +2321,29 @@ body.rainbow-sky.rainbow-triple .weather-event {
 	user-select: none;
 }
 
+/* The fight's tape over the input (js/fight-tape.js): who acts next and when. Yellow is you and red is them,
+   whatever the theme (docs/proposals/fight-timeline.md). */
+#fight-tape {
+	border-top: 1px solid var(--border);
+	padding: 4px 16px;
+	background: var(--bg2);
+	font-family: var(--font-mono);
+	font-size: 0.8rem;
+	color: var(--text-dim);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	flex-shrink: 0;
+}
+#fight-tape[hidden] { display: none; }
+#fight-tape b { font-weight: 600; }
+#fight-tape .ft-you { color: var(--yellow); }
+#fight-tape .ft-swing, #fight-tape .ft-heavy { color: var(--red); }
+#fight-tape .ft-heavy b { text-decoration: underline; }
+#fight-tape .ft-guard { color: var(--text-dim); font-style: italic; }
+#fight-tape .ft-wait, #fight-tape .ft-down, #fight-tape .ft-dazed { color: var(--text-dim); }
+#fight-tape .ft-sep { color: var(--border); }
+
 #cmd-input {
 	flex: 1;
 	background: transparent;
@@ -15699,10 +15722,10 @@ body.esp-active #output {
 .sr-sealed { font-size: 0.625rem; color: #5fd0e0; margin: 10px 2px 0; line-height: 1.5; }
 .sr-sealed b { color: #8fe6f0; }
 
-/* Apprehend prompt — the submit-or-run countdown when a cop grabs you (≤3.5★). */
+/* Apprehend prompt — surrender, engage or flee, on a countdown, when a cop grabs you (≤3.5★). */
 .apprehend-window {
 	position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%);
-	z-index: 9800; width: 340px; padding: 18px 20px 16px;   /* must-answer layer — see #auth-screen */
+	z-index: 9800; width: min(380px, calc(100vw - 24px)); padding: 18px 20px 16px;   /* must-answer layer — see #auth-screen */
 	background: rgba(14, 5, 5, 0.96); border: 1px solid var(--red); border-radius: 6px;
 	box-shadow: 0 0 0 1px rgba(255, 60, 60, 0.25), 0 10px 40px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 40, 40, 0.25);
 	font-family: var(--font-mono); text-align: center;
@@ -15728,6 +15751,8 @@ body.esp-active #output {
 }
 .apprehend-submit { background: var(--bg3); color: var(--text); border-color: var(--border); }
 .apprehend-submit:hover { border-color: var(--text-dim); }
+.apprehend-engage { background: #2a0a0e; color: #ff5a64; border-color: #8a1a26; }
+.apprehend-engage:hover { background: #3a0e14; }
 .apprehend-run { background: #3a1410; color: #ff8a5a; border-color: #7a3016; }
 .apprehend-run:hover { background: #4a1a12; }
 .apprehend-hint { margin-top: 10px; font-size: 0.5625rem; letter-spacing: 1px; color: var(--text-dim); }
@@ -16197,6 +16222,9 @@ body.dfx-on.dfx-jitter #output-container {
 	       box-shadow: 0 0 14px var(--accent), inset 0 0 8px var(--accent-dim); }
 }
 #wanted-hud.wanted-pulse { animation: wanted-pulse .5s ease-out; }
+/* On the 3-D picture (wanted.js place): top-centre of the view, `top` and `left` set from the view's box.
+   Darker behind, since it's over the city rather than the header. */
+#wanted-hud.wanted-onview { background: rgba(6, 2, 8, .82); }
 /* On a phone the centred pill sat over the handle, the credits and the top of the
    vitals strip. It takes the logo's corner instead, stars only: the stars are the
    readout, and the word is what the logo space can't spare. Its own pulse, because
@@ -18099,11 +18127,11 @@ body.intro-cine-open { overflow: hidden; }
 /* ── The wordmark ───────────────────────────────────────────────────────────
    The last eight seconds of the cold open. It sits over the city (which keeps
    running underneath) behind its own radial scrim, so the skyline is still
-   faintly there — the brand is standing in front of the thing it built.
+   there under it — the brand is standing over the thing it built.
 
    Every part arrives on its own beat: the scrim, then the A drawing itself on
-   stroke by stroke, then its nodes, then the wordmark's tracking closing from
-   wide to set, then the rule wiping out from the middle, then the welcome, then
+   stroke by stroke, then its nodes, then the wordmark's letters coming together
+   from wide to set, then the rule wiping out from the middle, then the welcome, then
    the small print. Sequenced with delays rather than one fade, because a logo
    that assembles reads as designed and a logo that fades in reads as an image. */
 .intro-cine-logo {
@@ -18114,13 +18142,20 @@ body.intro-cine-open { overflow: hidden; }
 	align-items: center;
 	justify-content: center;
 	gap: 0;
+	/* The mark has the upper half and the whole city has the lower (intro-cinematic.js PULL_MID), so the
+	   scrim is dark behind the type and gone by the rooftops. */
+	padding: 3vh 0 48vh;
+	box-sizing: border-box;
 	opacity: 0;
 	pointer-events: none;
 	color: var(--accent, #35e0c8);
-	background: radial-gradient(ellipse at center, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.80) 46%, rgba(0,0,0,0.92) 100%);
+	background: linear-gradient(180deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.72) 38%, rgba(0,0,0,0) 60%);
 	transition: opacity 1400ms ease;
 }
 .intro-cine-logo.in { opacity: 1; }
+/* The vignette would black out both ends of the city in the closing shot. */
+.intro-cine-vig { transition: opacity 2400ms ease; }
+#intro-cinematic:has(.intro-cine-logo.in) .intro-cine-vig { opacity: 0.25; }
 /* Scanlines over the scrim, the login screen's CRT, faint enough that the city
    still shows through. Static: painted once, never animated. */
 .intro-cine-logo::before {
@@ -18137,8 +18172,8 @@ body.intro-cine-open { overflow: hidden; }
 .intro-cine-logo > * { position: relative; z-index: 1; }
 .intro-cine-markwrap {
 	position: relative;
-	width: clamp(84px, 11vw, 132px);
-	margin-bottom: clamp(16px, 2.4vw, 26px);
+	width: clamp(44px, min(11vw, 15vh), 132px);
+	margin-bottom: clamp(8px, min(2.4vw, 2.6vh), 26px);
 	overflow: hidden;          /* clips the scan bar to the mark */
 	line-height: 0;
 }
@@ -18236,55 +18271,68 @@ body.intro-cine-open { overflow: hidden; }
 @keyframes icm-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes icm-node { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
 
+/* Always one line: intro-cinematic.js fitWord sizes it to the screen (the size here is only what it
+   starts from), and nothing that animates changes its width. */
 .intro-cine-word {
-	font-family: var(--font-mono, 'Courier New', monospace);
-	font-size: clamp(14px, 5.4vw, 62px);
-	white-space: nowrap;   /* never wraps, even at the opening 0.95em tracking (~15em wide) */
-	font-weight: 400;
-	color: #f2f8f7;
-	letter-spacing: 0.62em;
-	text-indent: 0.62em;    /* balances the trailing letter-space so it stays centred */
-	opacity: 0;
-	text-shadow: 0 0 40px rgba(0,0,0,0.9);
-	line-height: 1.1;
 	position: relative;
-	overflow: hidden;
+	font-family: var(--font-mono, 'Courier New', monospace);
+	font-size: min(5vw, 62px);
+	font-weight: 400;
+	line-height: 1.15;
+	white-space: nowrap;
+	color: #f2f8f7;
 }
-/* One pass of light across the set word, after the tracking has closed. */
-.intro-cine-word::after {
+.icm-wordtext { display: inline-flex; flex-wrap: nowrap; gap: 0.32em; }
+.icm-l { display: inline-block; opacity: 0; text-shadow: 0 0 40px rgba(0,0,0,0.9); }
+/* The letters arrive spread out and out of register, from the middle of the word to its ends, and
+   close up to the set word (the word being COMPOSED). --d is a letter's place from the middle, -4 to 4. */
+.intro-cine-logo.in .icm-l {
+	animation: icm-letter 1500ms cubic-bezier(.16,.8,.24,1) both;
+	animation-delay: calc(1650ms + max(var(--d), -1 * var(--d)) * 95ms);
+}
+@keyframes icm-letter {
+	0%   { opacity: 0; transform: translateX(calc(var(--d) * var(--spread, 0px))) scaleY(2.1);
+	       text-shadow: -0.16em 0 0 #ff2e6e, 0.16em 0 0 #4ea8ff; color: var(--accent, #35e0c8); }
+	45%  { opacity: 1; text-shadow: -0.07em 0 0 rgba(255,46,110,0.7), 0.07em 0 0 rgba(78,168,255,0.7); }
+	100% { opacity: 1; transform: none; text-shadow: 0 0 0 rgba(255,46,110,0), 0 0 0 rgba(78,168,255,0); color: #f2f8f7; }
+}
+/* The set word strikes once, as a tube catching, when the last letter is home. */
+.intro-cine-logo.in .icm-wordtext { animation: icm-strike 1100ms ease-out 3250ms both; }
+@keyframes icm-strike {
+	0%   { filter: none; }
+	12%  { filter: brightness(1.5) drop-shadow(0 0 18px var(--accent, #35e0c8)); }
+	22%  { filter: brightness(0.75); }
+	34%  { filter: brightness(1.35) drop-shadow(0 0 26px var(--accent, #35e0c8)); }
+	100% { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent, #35e0c8) 45%, transparent)); }
+}
+/* One pass of light across the set word, after the letters have closed. In a box of its own, clipped to the word. */
+.icm-glint { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.icm-glint::after {
 	content: '';
 	position: absolute;
 	top: 0; bottom: 0;
 	left: -40%;
 	width: 40%;
-	pointer-events: none;
 	mix-blend-mode: screen;
 	opacity: 0;
 	background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--accent, #35e0c8) 40%, rgba(255,255,255,0.5)), transparent);
 }
-.intro-cine-logo.in .intro-cine-word::after { animation: icm-sweep 1100ms cubic-bezier(.4,0,.3,1) 3650ms both; }
+.intro-cine-logo.in .icm-glint::after { animation: icm-sweep 1100ms cubic-bezier(.4,0,.3,1) 3750ms both; }
 @keyframes icm-sweep {
 	0%   { transform: translateX(0);    opacity: 0; }
 	15%  { opacity: 1; }
 	85%  { opacity: 1; }
 	100% { transform: translateX(350%); opacity: 0; }
 }
-/* Two movements at once: the tracking closes from wide to set (the word being
-   COMPOSED), and a hard-edged wipe uncovers it left to right (the word being
-   PRINTED). Either alone is a fade; together it reads as manufacture. */
-.intro-cine-logo.in .intro-cine-word { animation: icm-word 1900ms cubic-bezier(.16,.8,.24,1) 1650ms both; }
-@keyframes icm-word {
-	from { opacity: 0; letter-spacing: 0.95em; text-indent: 0.95em; filter: blur(3px); clip-path: inset(0 100% 0 0); }
-	60%  { opacity: 1; }
-	to   { opacity: 1; letter-spacing: 0.32em; text-indent: 0.32em; filter: blur(0); clip-path: inset(0 0 0 0); }
-}
 /* The trademark. Last thing on screen, smallest thing on screen, and the single
-   most corporate object in the entire cold open. */
+   most corporate object in the entire cold open. Hung off the word's end, so the word itself stays centred. */
 .icm-tm {
 	font-size: 0.26em;
 	letter-spacing: 0;
-	vertical-align: super;
-	margin-left: -0.22em;
+	position: absolute;
+	left: 100%; top: 0.5em;
+	margin-left: 0.4em;
+	line-height: 1;
 	opacity: 0;
 	color: var(--accent, #35e0c8);
 }
@@ -18296,7 +18344,7 @@ body.intro-cine-open { overflow: hidden; }
 	position: relative;
 	width: min(380px, 54vw);
 	height: 1px;
-	margin: clamp(14px, 2vw, 22px) 0 clamp(12px, 1.8vw, 18px);
+	margin: clamp(7px, min(2vw, 2vh), 22px) 0 clamp(6px, min(1.8vw, 1.8vh), 18px);
 	background: rgba(200, 214, 212, 0.14);
 	overflow: visible;
 }
@@ -18355,7 +18403,7 @@ body.intro-cine-open { overflow: hidden; }
 	font-size: min(10.5px, max(8.5px, 1vw), 1.9vw);
 	letter-spacing: 0.22em;
 	white-space: nowrap;
-	margin-top: clamp(12px, 1.8vw, 18px);
+	margin-top: clamp(6px, min(1.8vw, 1.8vh), 18px);
 	color: rgba(222,234,232,0.78);
 	text-shadow: 0 0 6px rgba(0,0,0,0.8);
 	opacity: 0;
@@ -18387,10 +18435,6 @@ body.intro-cine-open { overflow: hidden; }
 .intro-cine-logo.in .intro-cine-fine    { animation: icm-rise 1400ms ease 4100ms both; }
 @keyframes icm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-@media (max-width: 700px) {
-	.intro-cine-word { font-size: clamp(14px, 5.8vw, 34px); }
-}
-
 @media (prefers-reduced-motion: reduce) {
 	#intro-cinematic, #intro-cinematic.closing { animation-duration: 300ms; }
 	.intro-cine-line { transition: opacity 500ms ease; transform: none; }
@@ -18407,16 +18451,15 @@ body.intro-cine-open { overflow: hidden; }
 	.intro-cine-logo.in .icm-scan,
 	.intro-cine-logo.in .icm-pulse { animation: none; opacity: 0; }
 	.intro-cine-logo.in .icm-nodes circle { animation: none; opacity: 1; }
-	.intro-cine-logo.in .intro-cine-word {
-		animation: none; opacity: 1; letter-spacing: 0.32em; text-indent: 0.32em; clip-path: none;
-	}
+	.intro-cine-logo.in .icm-l { animation: none; opacity: 1; }
+	.intro-cine-logo.in .icm-wordtext { animation: none; }
 	.intro-cine-logo.in .icm-tm { animation: none; opacity: 1; }
 	.intro-cine-logo.in .intro-cine-rule i { animation: none; transform: scaleX(1); }
 	.intro-cine-logo.in .intro-cine-welcome,
 	.intro-cine-logo.in .intro-cine-fine { animation: none; opacity: 1; transform: none; }
 	.intro-cine-logo.in .icm-fine-a { animation: none; opacity: 1; }
 	.intro-cine-logo.in .icm-fine-b { animation: none; opacity: 0; }
-	.intro-cine-logo.in .intro-cine-word::after,
+	.intro-cine-logo.in .icm-glint::after,
 	.intro-cine-logo.in .intro-cine-rule::after { animation: none; opacity: 0; }
 }
 
@@ -20838,6 +20881,9 @@ input[aria-invalid="true"]::placeholder { color: var(--red); opacity: 0.8; }
 /* going in off the street: the ring on the black while the room loads (freelook-view.js coverPane) */
 .fl-loading { width: 34px; height: 34px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); border-top-color: var(--accent); animation: fl-spin 0.8s linear infinite; }
 @keyframes fl-spin { to { transform: rotate(360deg); } }
+/* off the pipe slide, under it: the wait for the vat hall and your body before the wake (freelook-view.js owVatReadyTick) */
+.fl-vatwait { position: fixed; inset: 0; z-index: 9005; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; transition: opacity 0.5s ease-out; }
+.fl-vatwait span { font: 11px/1 var(--font-mono); letter-spacing: 0.25em; color: color-mix(in srgb, var(--accent) 70%, transparent); }
 
 /* Credits chip (client/game/js/credits-float.js): every spend floats its cost off
    the counter, every refused spend says it couldn't be afforded. */

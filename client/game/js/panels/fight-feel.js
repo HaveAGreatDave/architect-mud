@@ -1,14 +1,16 @@
 // FIGHT FEEL: what a street fight on foot looks like from behind your own eyes (2026-12-09). Four things, drawn on
-// one 2-D overlay over GLASS in the comic manner:
+// one 2-D overlay over GLASS in the comic manner, and the timing of the fifth, your own body's swing:
 //
-// 1. THE LOCK. One enemy is yours: the nearest one fighting you is taken on its own, and Tab (Shift+Tab back) moves the
-//    lock along the others. Inked corner brackets frame it, with its name and two beat rings under it: yellow fills
-//    toward your next swing, red toward its. Your Attack button names it (foot-combat.js target), and while a blow
-//    winds up the camera eases round onto it, so the fist has something to land on.
-// 2. YOUR FISTS. Two inked fists low in the frame (bare-handed only; a held weapon keeps its own guard). A swing
-//    winds up BEFORE the server's answer, off the beat it predicts (client/shared/fight-beat.js) or the press, holds
-//    cocked, and the answer throws it: a hit drives into the locked enemy and stops dead for a hitstop, a miss
-//    overreaches.
+// 1. THE LOCK. One enemy is yours: the one you're fighting, as the server has it (`me`), or the one that's on you (`mn`).
+//    Tab (Shift+Tab back) turns on another: it's your target on the server too, and it's the one that comes to you. GLASS
+//    draws a ring at its feet that fills red toward its next swing (fightLockRing); its name, health, the aim and both
+//    swings are on the panel (fightPanel, foot-combat.js). The camera keeps it in front of you, so A and D circle it;
+//    turn the view yourself and it lets you, for CAM_REST_MS.
+// 2. YOUR SWING. Your own body throws it, in GLASS: no fists are drawn here (they were, until 2026-12-12). A swing
+//    winds up BEFORE the server's answer, off the beat it predicts (client/shared/fight-beat.js) or the press
+//    (fightWindAt: freelook-view.js holds your attack clip at its load), and the answer throws it. Your arm is solved
+//    onto the locked enemy and lands at the clip's contact (fight-strike.js); this overlay holds the picture for the
+//    hitstop and inks the impact then, not when the answer came.
 // 3. WHOSE BLOW. Yours are yellow, theirs are red, everywhere. A blow you land bursts yellow on the enemy with a
 //    sound word; a blow on you bursts red on the side it came from, and only that edge of the view goes red.
 // 4. THE TELL. An enemy's next swing is known (plugins/streetfoes `nx`, freelook-view.js `nxL`), so a red "!" grows
@@ -17,10 +19,11 @@
 // 5. CALLED SHOTS. T opens the part picker on the lock (a comic panel of its body, VATS-style but in real time: the fight
 //    goes on). Each part shows the chance a swing lands THERE with that aim, from the server's own sums (plugins/injury
 //    `aimodds`), and what wounding it does: DAZE the head, CRIPPLE a leg, WEAKEN an arm. Click one (or its number) to
-//    send `aim <part>`; Centre mass is `aim auto`. The bracket keeps the aim, and your fist goes for that part.
+//    send `aim <part>`; Centre mass is `aim auto`. The panel keeps the aim, and your fist goes for that part.
 //
 // It decides nothing: the server rolls every blow, and a predicted wind-up the server doesn't answer just relaxes.
 import { prefersReducedMotion } from '../../../shared/settings.js';
+import { drawHitWord, HIT_MS, drawImpact, impactMs, impactDots, drawCaption, captionMs, PAL } from './fight-fx.js';
 // the network is loaded when a command is sent, not with this module, as freelook-view.js does: the smokes load this
 // under Node, where net.js can't resolve
 const sendCmd = (c) => import('../net.js').then((m) => m.sendCmd(c)).catch(() => {});
@@ -32,20 +35,29 @@ const CSS = await loadCss(new URL('./fight-feel.css', import.meta.url));
 import { m2t } from '../../../shared/world-scale.js';
 
 const TELL_MS = 850;                 // how long before an enemy's swing its "!" shows
-const YOU = '#ffd23a', YOU2 = '#ff8a1c', THEM = '#ff3b2f', THEM2 = '#7a1410', INK = '#111', PAPER = '#f4ecd8';
-const SKIN = '#e0a47a', SKIN2 = '#b5734f', SLEEVE = '#2b2f3a', SLEEVE2 = '#191c23';
+const YOU = '#ffd23a', THEM = '#ff3b2f', INK = '#111', PAPER = '#f4ecd8';
 const WORDS = { hit: ['POW!', 'THUD!', 'WHAM!', 'SMACK!'], crit: ['CRACK!', 'KRAK!', 'THWACK!'], kill: ['K.O.!'],
-  miss: ['WHIFF'], hurt: ['OOF!', 'UNGH!', 'WHUMP!'], hurtCrit: ['KRUNCH!', 'GAAH!'], dodge: ['SLIP!'] };
+  miss: ['WHIFF'], hurt: ['OOF!', 'UNGH!', 'WHUMP!'], hurtCrit: ['KRUNCH!', 'GAAH!'], dodge: ['SLIP!'],
+  counter: ['COUNTER!'], heavy: ['WHUMPH!', 'KRUMP!'], stagger: ['STAGGER!'], opening: ['OPENING!'] };
 const WORD = (px) => `${Math.round(px)}px Bungee, "Arial Black", Impact, sans-serif`;
 const TAG = (px) => `${Math.round(px)}px "FC Anton", Impact, sans-serif`;
 const ease = { out: (t) => 1 - (1 - t) ** 4, io: (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2) };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const pick = (list, n) => list[Math.abs(n) % list.length];
 
+let tabAt = -1e9;                      // when Tab last moved the lock: it's believed over the server's for TAB_MS
+let camSet = null, camRest = 0;        // the heading the lock last left the camera at, and when it may turn it again
+const TAB_MS = 1500, CAM_REST_MS = 1500, CAM_DEAD = 4, CAM_RATE = 140;   // degrees, degrees a second
 let foes = [], lockT = null, lastFrame = 0, seq = 1;
 let swingAt = 0;                       // when your last swing resolved (performance.now), for the next one's wind-up
-let fist = { ph: 'guard', t0: 0, hand: 1, kind: 'jab', hit: true, crit: false, kill: false };
-let bursts = [];                       // { at, x, y, word, own, size, seed } x,y a share of the screen
+let wind = 0, windFor = -1;            // when a wind-up began (performance.now), 0 with none; the swing it was predicted off
+let land = null;                       // your blow on its way: { at, hit, hard } (fightFeelBeat), till it lands
+let bursts = [];                       // { at, x, y, ix, iy, word, own, size, seed } shares of the screen (fight-fx.js)
+let captions = [];                     // { at, kind, n, tag, crit, ko, pow, seed, x, y } the damage (fight-fx.js)
+let impacts = [];                      // { at, own, ko, seed, x, y, dots } a critical's or a kill's frame (fight-fx.js)
+let impactAt = -1e9;                   // when the last impact frame began: they're spaced IMPACT_GAP_MS apart
+const IMPACT_GAP_MS = 700;             // never more than one full-picture flash in this long (photosensitivity)
+const PART_TAG = { head: 'HEAD', torso: 'BODY', left_arm: 'LEFT ARM', right_arm: 'RIGHT ARM', left_leg: 'LEFT LEG', right_leg: 'RIGHT LEG', feet: 'FEET' };
 let hurtSide = null;                   // { at, side: -1|1, crit }
 let lastImpact = null;                 // { x, y, at } a share of the screen: the comic panel frames it
 
@@ -55,8 +67,12 @@ let picker = null, pickerFor = null, oddsAsked = 0, oddsFor = null, lastHost = n
 export function fightLockToken() { return lockT; }
 export function fightLockedFoe() { return live().find((f) => f.t === lockT)?.b || null; }
 export function fightLastImpact() { return lastImpact; }
+// When your wind-up began (performance.now), or 0: freelook-view.js holds your attack clip at its load from then
+export function fightWindAt() { return wind; }
+// The part you've called (`aim <part>`), or null for centre mass
+export function fightAimPart() { return aimPart; }
 
-// The server's odds (dispatch.js 'aim_odds'): kept for the bracket's tag, and the picker repainted if it's open.
+// The server's odds (dispatch.js 'aim_odds'): kept for the panel, and the picker repainted if it's open.
 export function fightFeelOdds(msg) {
   if (!msg) return;
   aimPart = msg.aim || null;
@@ -89,11 +105,18 @@ function openPicker() {
   askOdds();
 }
 function closePicker() { picker?.remove(); picker = null; pickerFor = null; }
+// The fight panel's Aim key (foot-combat.js), as T: the picker opened or shut. False with no enemy locked to pick on.
+export function fightFeelAim() {
+  if (picker) { closePicker(); return true; }
+  if (!fightLockedFoe()) return false;
+  openPicker();
+  return !!picker;
+}
 function choose(part) {
   aimPart = part === 'auto' ? null : part;
   sendCmd(`aim ${part === 'auto' ? 'auto' : String(part).replace(/_/g, ' ')}`);
   closePicker();
-  setTimeout(askOdds, 250);   // the bracket's tag shows the new odds
+  setTimeout(askOdds, 250);   // the panel shows the new odds
 }
 function pickerParts() {
   const f = fightLockedFoe();
@@ -116,41 +139,84 @@ function paintPicker() {
 
 const live = () => foes.filter((f) => f && f.b && f.b.st !== 'dead' && (f.b.tg || f.b.st === 'spotted' || f.b.st === 'engaged'));
 
-// The enemies in view (freelook-view.js freelookSetFoes): keep the lock on one that's still up, else take the nearest
-// one fighting you.
+// The enemies in view (freelook-view.js freelookSetFoes). The lock is the server's: the one you're swinging at, else the
+// one that's on you, so the ring, the panel and your fists are always about the same enemy. A Tab stands till it answers.
 export function fightFeelFoes(list) {
   foes = list || [];
   const L = live();
   if (lockT && !L.some((f) => f.t === lockT)) lockT = null;
-  if (!lockT) { const on = L.filter((f) => f.b.tg); lockT = (on[0] || null)?.t ?? null; }
+  if (lockT && performance.now() - tabAt < TAB_MS) return;
+  lockT = (L.find((f) => f.b.me) || L.find((f) => f.b.mn) || L.find((f) => f.t === lockT) || L.find((f) => f.b.tg) || null)?.t ?? null;
+}
+
+// The ring GLASS draws at the lock's feet (windshield.js drawFoeRing): its token, and how far on its next swing is
+export function fightLockRing(now) {
+  const f = live().find((q) => q.t === lockT);
+  return f ? { t: lockT, p: f.b.tg && f.b.nxL ? swingMsLeft(f, now) : 0 } : null;
+}
+// What the panel shows of the lock: the two swings (0 to 1, null when there's none coming), the aim and its odds, dazed
+export function fightPanel(now = performance.now()) {
+  const f = live().find((q) => q.t === lockT);
+  if (!f) return null;
+  const P = pickerParts(), q = aimPart && P ? P.find((x) => x.part === aimPart) : null;
+  const pct = aimPart ? q?.land : odds && odds.id === f.b.id ? odds.auto : null;
+  return {
+    mine: swingAt && f.b.tg ? clamp01((now - swingAt) / swingMsFor(beat.stance, beat.winded)) : null,
+    theirs: f.b.tg && f.b.nxL && !f.b.dz ? swingMsLeft(f, now) : null,
+    aim: aimPart ? String(q?.label || aimPart.replace(/_/g, ' ')) : 'Centre mass', odds: pct ?? null, dazed: !!f.b.dz,
+  };
+}
+let beat = { stance: 'normal', winded: 1 };
+
+// YOUR NEXT BLOW, OFF THE TAPE (a `fight_beat`, combat.js beatTape, via foot-combat.js): when your beat comes on this
+// clock and what it does. The wind-up starts from it (a power swing's sooner: POW_WIND_MS), and only with no tape heard
+// lately does the old guess off your last swing stand in. A beat that's a dodge or a brace doesn't wind up at all.
+let tapeYou = null;
+const TAPE_FRESH_MS = 12000, POW_WIND_MS = 800, WIND_LATE_MS = 600;
+export function fightFeelTape(you) {
+  const now = performance.now();
+  tapeYou = you && you.at ? { at: now + (you.at - Date.now()), act: you.act || 'attack', heard: now } : null;
 }
 
 // A press of Attack (foot-combat.js): the wind-up starts now, before the server says anything.
 export function fightFeelPress() { windUp(performance.now()); }
 
 function windUp(now) {
-  if (fist.ph === 'guard' || fist.ph === 'recover') fist = { ...fist, ph: 'wind', t0: now };
+  if (!wind && !land) wind = now;
 }
 
-// A beat from the server (freelook-view.js freelookCombatBeat). `o.dmg` is your blow's damage (0 a miss).
+// A beat from the server (freelook-view.js freelookCombatBeat). `o.dmg` is your blow's damage (0 a miss), `o.contactMs`
+// how long till your body's blow lands (fight-strike.js contactPh).
 export function fightFeelBeat(kind, o = {}) {
   const now = performance.now(), n = seq++;
   if (kind === 'swing') {
     swingAt = now;
     if (picker || aimPart) setTimeout(askOdds, 400);   // a wound changes the odds
-    const hit = o.dmg == null ? true : o.dmg > 0;
-    const hand = fist.ph === 'wind' ? fist.hand : 1 - fist.hand;
-    // a beat with no wind-up still gets a short one, squeezed into the strike
-    fist = { ph: 'strike', t0: now, hand, kind: aimPart === 'head' ? 'upper' : /leg|feet/.test(aimPart || '') ? 'low' : pick(['jab', 'cross', 'hook'], n), hit, crit: !!o.crit, kill: !!o.killed, short: fist.ph !== 'wind' };
-    const f = fightLockedFoe();
-    const word = o.killed ? pick(WORDS.kill, n) : !hit ? pick(WORDS.miss, n) : o.crit ? pick(WORDS.crit, n) : pick(WORDS.hit, n);
+    const hit = o.dmg == null ? true : o.dmg > 0, lands = now + Math.max(0, o.contactMs || 0);
+    wind = 0;
+    // a critical gets the impact frame; a kill doesn't (2026-12-18: its comic panel got in the way): the word and the caption carry it
+    land = { at: lands, hit, hard: !!o.crit && !o.killed, ko: false, seed: n };
+    const f = fightLockedFoe(), part = o.part || aimPart;
+    const word = o.killed ? pick(WORDS.kill, n) : !hit ? pick(WORDS.miss, n) : o.counter ? WORDS.counter[0] : o.crit ? pick(WORDS.crit, n) : pick(WORDS.hit, n);
     // placed when it lands (frame), on the locked enemy or the middle of the picture
-    bursts.push({ at: now + STRIKE_MS, word, own: true, part: aimPart, miss: !hit, size: o.killed ? 1.5 : o.crit ? 1.3 : hit ? 1 : 0.6, seed: n, foe: f ? lockT : null, x: 0.5, y: 0.45 });
+    bursts.push({ at: lands, word, own: true, part, miss: !hit, size: o.killed ? 1.5 : o.crit ? 1.3 : hit ? 1 : 0.6, seed: n, foe: f ? lockT : null, x: 0.5, y: 0.45 });
+    // the damage, stamped beside it, with where it landed (a critical or a power swing says so instead; a kill's word
+    // already says K.O.). A miss has its word and no number.
+    if (hit && (o.dmg != null || o.killed)) captions.push({ at: lands, kind: 'out', n: o.dmg > 0 ? String(o.dmg) : 'KO', crit: !!o.crit, ko: !!o.killed, pow: !!o.pow,
+      tag: !o.killed && o.crit ? 'CRITICAL' : !o.killed && o.counter ? 'COUNTER' : !o.killed && o.pow ? 'POWER' : PART_TAG[part] || '', seed: n, foe: f ? lockT : null, part });
   } else if (kind === 'hit' || kind === 'die') {
     hurtSide = { at: now, side: o.side ?? null, crit: !!o.crit || kind === 'die' };
-    bursts.push({ at: now, word: pick(o.crit ? WORDS.hurtCrit : WORDS.hurt, n), own: false, size: o.crit ? 1.3 : 1, seed: n, hurt: true, x: 0.5, y: 0.42 });
+    // its blow's smear, in its colour, from whoever's on you toward you (placed when drawn: drawSmears)
+    smears.push({ at: now, own: false, foe: (live().find((f) => f.t === lockT && f.b.tg) || live().find((f) => f.b.tg))?.t || null, side: (n & 1) ? 1 : -1, hard: !!o.crit });
+    // a heavy blow taken on your brace: the word is the stagger, yours, since you earned it
+    bursts.push(o.staggered ? { at: now, word: WORDS.stagger[0], own: true, size: 1.1, seed: n, x: 0.5, y: 0.34 }
+      : { at: now, word: pick(o.crit ? WORDS.hurtCrit : o.heavy ? WORDS.heavy : WORDS.hurt, n), own: false, size: o.crit || o.heavy ? 1.3 : 1, seed: n, hurt: true, x: 0.5, y: 0.42 });
+    if (o.dmg > 0) captions.push({ at: now, kind: 'in', n: `-${o.dmg}`, crit: !!o.crit || !!o.heavy, tag: o.crit ? 'CRITICAL' : o.staggered ? 'BRACED' : o.heavy ? 'HEAVY' : 'YOU', seed: n, hurt: true });
+    // a critical on you, or your death: the picture's impact frame in their colour, round the middle of the view
+    if (o.crit || kind === 'die') impactFrame({ at: now, own: false, ko: kind === 'die', seed: n, hurt: true });
   } else if (kind === 'dodge') {
-    bursts.push({ at: now, word: WORDS.dodge[0], own: true, size: 0.7, seed: n, x: 0.5, y: 0.6 });
+    // a slip your dodge made: an opening, and your next swing is the counter (combat.js takeOpening)
+    bursts.push({ at: now, word: o.opening ? WORDS.opening[0] : WORDS.dodge[0], own: true, size: o.opening ? (o.heavy ? 1.2 : 0.95) : 0.7, seed: n, x: 0.5, y: 0.6 });
   }
 }
 
@@ -181,29 +247,60 @@ if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
   // in order round you, left to right as you look
   const order = L.map((f) => ({ t: f.t, a: f._bear ?? 0 })).sort((p, q) => p.a - q.a);
   const i = order.findIndex((q) => q.t === lockT);
-  lockT = order[(i + (e.shiftKey ? -1 : 1) + order.length) % order.length].t;
+  lockOn(order[(i + (e.shiftKey ? -1 : 1) + order.length) % order.length].t);
 }, true);
+// The lock moved to `next` (Tab, or a click on it): in the fight already, you turn on it there too (never on one that
+// hasn't come at you yet: that would start it)
+function lockOn(next) {
+  if (next === lockT) return;
+  lockT = next; tabAt = performance.now(); camRest = 0;
+  const b = live().find((f) => f.t === next)?.b;
+  if (b?.tg && b.id) sendCmdSilent(`attack ${b.id}`);
+}
+// A CLICK ON AN ENEMY TARGETS IT (freelook-view.js: the cursor, or the crosshair under mouse look). `x`, `y` are
+// client pixels. True when it hit one, and the click is spent; false, and it goes on to whatever else a click does.
+// The box is the one the overlay draws the target marker round, a little wider, and the nearest middle wins.
+export function fightFeelPick(x, y) {
+  if (!cv || performance.now() - lastFrame > 500) return false;
+  const B = cv.getBoundingClientRect(), px = x - B.left, py = y - B.top;
+  let best = null, bd = Infinity;
+  for (const f of live()) {
+    const s = f._scr;
+    if (!s) continue;
+    const hw = Math.max(18, s.h * 0.34), cx = s.x, cy = s.y + s.h * 0.5;
+    if (Math.abs(px - cx) > hw || py < s.y - s.h * 0.12 || py > s.y + s.h * 1.05) continue;
+    const d = Math.hypot((px - cx) / hw, (py - cy) / s.h);
+    if (d < bd) { bd = d; best = f; }
+  }
+  if (!best) return false;
+  lockOn(best.t);
+  return true;
+}
 
 // ── the frame ───────────────────────────────────────────────────────────────────────────────────────────────────────
-const STRIKE_MS = 110, HOLD_MS = 90, MISS_MS = 220, RECOVER_MS = 280, WIND_MAX_MS = 2400;
+const WIND_MAX_MS = 2400;
 let cv = null, lastNow = 0;
 
 // Every frame on foot, straight after GLASS drew (freelook-view.js). `c`:
 //   host     the element the overlay sits in (the view's .ws-wrap)
-//   view     the camera ({ x, y, z, yaw, pitch }, tiles from the window centre gx,gy; yaw in degrees)
+//   cam      the camera the picture was drawn from, as `view` (in third person it stands behind you)
+//   view     your own eyes ({ x, y, z, yaw, pitch }, tiles from the window centre gx,gy; yaw in degrees)
 //   gx, gy   the window centre in absolute tiles
 //   ground   the ground under you (tiles)
 //   project  (x, y, z) in window tiles → { x, y } a share of the picture, or null behind the eye
 //   where    token → { x, y } absolute tiles where the enemy is drawn this frame, or null (its server spot is used)
 //   aim      (yaw, pitch) turns the camera
 //   stance   your combat stance
-//   bare     true when you hold no weapon (the fists are drawn)
-//   on       false to clear the overlay (not on foot, a cutscene, inside the fight's opening shot)
+//   winded   your swing's stretch for low stamina (fight-beat.js windedMult)
+//   on       false to clear the overlay (not on foot, a cutscene)
+//   tape     who's on you off the tape ({ id, name, intent, at } on this clock), or null. One with no street spot (a
+//            room's enemy, another player) has its swing called by tapeTell, and the fight counts as on
 export function fightFeelFrame(c) {
   const now = performance.now(), dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
   lastNow = now;
-  const L = live(), engaged = L.some((f) => f.b.tg);
-  if (!c || !c.on || !c.host || (!engaged && fist.ph === 'guard' && !bursts.length && !hurtSide)) { hide(); return; }
+  const L = live(), engaged = L.some((f) => f.b.tg) || !!c?.tape?.some((f) => f.intent !== 'down');
+  if (c) beat = { stance: c.stance, winded: c.winded };
+  if (!c || !c.on || !c.host || (!engaged && !wind && !land && !bursts.length && !hurtSide && !smears.length && !captions.length && !impacts.length)) { camSet = null; hide(); return; }
   lastFrame = now;
   if (!cv || cv.parentNode !== c.host) {
     cv?.remove();
@@ -224,102 +321,154 @@ export function fightFeelFrame(c) {
   g.clearRect(0, 0, w, h);
   const calm = prefersReducedMotion();
 
-  // where each enemy is on the picture, and its bearing (for Tab's order and the edge arrows)
-  const v = c.view, eyeZ = v.z, gz = c.ground ?? 0;
+  // where each enemy is on the picture, its bearing from you (for Tab's order and the camera) and from the camera (for
+  // the arrows at the edge of the screen)
+  const v = c.view, e = c.cam || v, gz = c.ground ?? 0;
+  const bear = (o, x, y) => wrap(Math.atan2(x - o.x, -(y - o.y)) * 180 / Math.PI - o.yaw);
   for (const f of L) {
     const at = c.where?.(f.t), x = (at ? at.x : f.b.px) - c.gx, y = (at ? at.y : f.b.py) - c.gy;
-    f._bear = wrap(Math.atan2(x - v.x, -(y - v.y)) * 180 / Math.PI - v.yaw);
-    const foot = c.project(x, y, gz), head = c.project(x, y, gz + m2t(1.85));
-    f._scr = foot && head && Math.abs(f._bear) < 80 ? { x: foot.x * w, y: head.y * h, h: Math.max(8, (foot.y - head.y) * h) } : null;
+    f._bear = bear(v, x, y); f._side = bear(e, x, y);
+    const foot = c.project(x, y, gz), head = c.project(x, y, gz + m2t(at?.top || 1.85));
+    f._scr = foot && head && head.x > 0 && head.x < 1 ? { x: head.x * w, y: head.y * h, h: Math.max(8, (foot.y - head.y) * h) } : null;
   }
   const lock = L.find((f) => f.t === lockT) || null;
   lastHost = c.host;
   if (picker && (!lock || pickerFor !== lockT)) closePicker();
   if (picker && picker.parentNode !== c.host) c.host.appendChild(picker);
-  // the odds for the bracket's aim tag: on a new lock, and every few seconds while you're fighting it
+  // the odds for the panel's aim line: on a new lock, and every few seconds while you're fighting it
   if (lock && lock.b.id && (oddsFor !== lockT || (engaged && now - oddsAsked > 4000))) { oddsFor = lockT; askOdds(); }
 
-  // your next swing, predicted: wind up WINDUP_MS before it's due
-  if (engaged && swingAt && fist.ph === 'guard' && now > swingAt + swingMsFor(c.stance) - WINDUP_MS) windUp(now);
-  if (fist.ph === 'wind' && now - fist.t0 > WIND_MAX_MS) fist = { ...fist, ph: 'recover', t0: now };
+  // your next swing: off the tape, wound up WINDUP_MS before it (POW_WIND_MS for a power swing); with no tape, guessed
+  // off your last swing (once a swing: a wind-up that ran out isn't started again off the same one)
+  const tY = tapeYou && now - tapeYou.heard < TAPE_FRESH_MS ? tapeYou : null;
+  if (engaged && tY) {
+    const swings = tY.act === 'attack' || tY.act === 'pow', lead = tY.act === 'pow' ? POW_WIND_MS : WINDUP_MS;
+    if (swings && windFor !== tY.at && now > tY.at - lead && now < tY.at + WIND_LATE_MS) { windFor = tY.at; windUp(now); }
+  } else if (engaged && swingAt && windFor !== swingAt && now > swingAt + swingMsFor(c.stance, c.winded) - WINDUP_MS) { windFor = swingAt; windUp(now); }
+  if (wind && now - wind > WIND_MAX_MS) wind = 0;
+  if (!engaged && wind) wind = 0;
 
-  // the camera eases onto the lock while a blow is on its way
-  if (lock && !calm && c.aim && (fist.ph === 'wind' || fist.ph === 'strike') && Math.abs(lock._bear) < 70) {
-    c.aim(v.yaw + lock._bear * Math.min(1, dt * 5), v.pitch);
+  // THE CAMERA KEEPS THE ONE YOU'RE FIGHTING IN FRONT OF YOU, smoothly and all the time, so walking sideways circles it.
+  // It used to turn only as each swing wound up, a swerve every five seconds. Turned by hand, it's left alone a while. One
+  // behind you isn't swung round to on its own (the arrow points at it); Tab onto it and it is.
+  if (camSet != null && Math.abs(wrap(v.yaw - camSet)) > 0.3) camRest = now + CAM_REST_MS;
+  let yaw = v.yaw;
+  if (lock && lock.b.tg && !calm && c.aim && now > camRest && (Math.abs(lock._bear) < 100 || now - tabAt < 2500)) {
+    const off = Math.abs(lock._bear) - CAM_DEAD;
+    if (off > 0) { yaw += Math.sign(lock._bear) * Math.min(off * (1 - Math.exp(-dt * 3.5)), CAM_RATE * dt); c.aim(yaw, v.pitch); }
   }
+  camSet = yaw;
 
+  if (lock && lock._scr) lockMark(g, lock, now, calm);
   for (const f of L) tell(g, w, h, f, now, f === lock);
-  if (lock) bracket(g, w, h, lock, now, c.stance);
+  if (c.tape) tapeTell(g, w, h, now, c.tape, L);
+  if (lock && !lock._scr) edgeArrow(g, w, h, lock._side, PAPER, '');
   hurtEdge(g, w, h, now, L);
-  drawBursts(g, w, h, now, L);   // under the fist, so the fist reads as the thing landing
-  if (c.bare) fists(g, w, h, lock, now, c.host, calm);
+  // your blow landing (fight-strike.js contact): the picture held a moment, inked lines out from where it struck
+  if (land && now >= land.at) {
+    {
+      // the smear: the blow's path as one inked arc in your colour, from your side of the picture to where it landed
+      // (past it and across on a miss)
+      const to = lock && lock._scr ? partPoint(lock._scr, aimPart) : { x: w * 0.5, y: h * 0.46 };
+      const side = (seq & 1) ? 1 : -1;
+      smears.push({ at: now, own: true, x0: w * (0.5 + side * 0.16), y0: h * 0.94, x1: land.hit ? to.x : to.x - side * w * 0.12, y1: land.hit ? to.y : to.y - h * 0.06, side, hard: land.hard });
+    }
+    if (land.hit) {
+      const at = lock && lock._scr ? partPoint(lock._scr, aimPart) : { x: w * 0.5, y: h * 0.46 };
+      lastImpact = { x: at.x / w, y: at.y / h, at: now };
+      // a critical or a kill: the impact frame, and the picture under it inked (stopFrame)
+      if (land.hard) impactFrame({ at: now, own: true, ko: land.ko, seed: land.seed, x: at.x, y: at.y });
+    }
+    land = null;
+  }
+  // the frame of a critical or a kill under everything; the smear, the word and the damage over it
+  impacts = impacts.filter((f) => now - f.at < impactMs(f));
+  for (const f of impacts) {
+    if (f.x == null) { const s = hurtSide?.side ?? 0; f.x = w * (0.5 + s * 0.3); f.y = h * 0.45; }
+    if (!f.dots || f.dw !== w || f.dh !== h) { f.dots = impactDots(w, h, f.x, f.y, (f.own ? PAL.you : PAL.them).main); f.dw = w; f.dh = h; }
+    if (!f.inked) { f.inked = true; if (!calm) stopFrame(c.host, f.ko); }
+    drawImpact(g, f, now - f.at, w, h, calm);
+  }
+  drawSmears(g, w, h, now, L);
+  drawBursts(g, w, h, now, L, calm);
+  drawCaptions(g, w, h, now, L, calm);
+}
+// A critical's or a kill's frame, unless one began under IMPACT_GAP_MS ago (then the word and the caption carry it)
+function impactFrame(f) {
+  if (f.at - impactAt < IMPACT_GAP_MS) return;
+  impactAt = f.at; impacts.push(f);
 }
 
 function hide() { if (cv) { cv.remove(); cv = null; } closePicker(); }
 const wrap = (d) => ((d + 540) % 360) - 180;
 
-// ── the lock: corner brackets, the name, the two beat rings ─────────────────────────────────────────────────────────
-function bracket(g, w, h, f, now, stance) {
-  const s = f._scr;
-  if (!s) { edgeArrow(g, w, h, f._bear, PAPER, ''); return; }
-  const bh = s.h * 1.1, bw = bh * 0.55, x0 = s.x - bw / 2, y0 = s.y - bh * 0.06, k = Math.max(10, Math.min(bw, bh) * 0.22);
-  const hot = f.b.nxL && f.b.nxL - now > 0 && f.b.nxL - now < TELL_MS;
-  const col = hot ? THEM : PAPER, lw = Math.max(3, bh * 0.018);
-  g.lineCap = 'square';
-  for (const [cx, cy, dx, dy] of [[x0, y0, 1, 1], [x0 + bw, y0, -1, 1], [x0, y0 + bh, 1, -1], [x0 + bw, y0 + bh, -1, -1]]) {
-    g.beginPath(); g.moveTo(cx, cy + dy * k); g.lineTo(cx, cy); g.lineTo(cx + dx * k, cy);
-    g.strokeStyle = INK; g.lineWidth = lw + 4; g.stroke();
-    g.strokeStyle = col; g.lineWidth = lw; g.stroke();
-  }
-  // the name on a caption tab
-  const fs = Math.max(12, Math.min(22, bh * 0.08)), name = String(f.b.n || '').toUpperCase();
-  g.font = TAG(fs);
-  const tw = g.measureText(name).width + fs;
-  g.save(); g.translate(s.x, y0 - fs * 0.9); g.rotate(-0.03);
-  g.fillStyle = INK; g.fillRect(-tw / 2 + 3, -fs * 0.7 + 3, tw, fs * 1.35);
-  g.fillStyle = PAPER; g.fillRect(-tw / 2, -fs * 0.7, tw, fs * 1.35);
-  g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(-tw / 2, -fs * 0.7, tw, fs * 1.35);
-  g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, 0, 0);
-  // its health under the name
-  const pct = clamp01((f.b.hp || 0) / (f.b.hm || 1));
-  g.fillStyle = INK; g.fillRect(-tw / 2, fs * 0.72, tw, 6);
-  g.fillStyle = THEM; g.fillRect(-tw / 2 + 1, fs * 0.72 + 1, (tw - 2) * pct, 4);
-  g.restore();
-  // what you're aiming at, and its odds; dazed or down, it says so
-  const P = pickerParts(), q = aimPart && P ? P.find((x) => x.part === aimPart) : null;
-  const tag = aimPart ? `AIM: ${String(q?.label || aimPart.replace(/_/g, ' ')).toUpperCase()}${q ? ` ${q.land}%` : ''}` : `CENTRE MASS${odds && odds.id === f.b.id ? ` ${odds.auto}%` : ''}`;
-  g.font = TAG(Math.max(11, fs * 0.7)); g.textAlign = 'center'; g.textBaseline = 'top';
-  g.lineWidth = 3; g.strokeStyle = INK; g.strokeText(tag, s.x, y0 + 4); g.fillStyle = aimPart ? YOU : PAPER; g.fillText(tag, s.x, y0 + 4);
-  if (f.b.dz) { g.font = WORD(Math.max(14, fs)); g.strokeText('DAZED', s.x, y0 + bh * 0.35); g.fillStyle = YOU; g.fillText('DAZED', s.x, y0 + bh * 0.35); }
-  g.textAlign = 'start'; g.textBaseline = 'alphabetic';
-  // the beat rings: yours fills to your next swing, its to its next
-  const r = Math.max(7, Math.min(14, bw * 0.12)), yR = y0 + bh + r * 2;
-  const mine = swingAt ? clamp01((now - swingAt) / swingMsFor(stance)) : 0;
-  const due = f.b.nxL ? swingMsLeft(f, now) : null;
-  ring(g, s.x - r * 1.6, yR, r, mine, YOU, 'YOU');
-  if (due != null) ring(g, s.x + r * 1.6, yR, r, due, THEM, 'THEM');
-}
 function swingMsLeft(f, now) { const left = f.b.nxL - now; return left <= 0 ? 1 : clamp01(1 - left / ENEMY_BEAT_MS); }
-function ring(g, x, y, r, p, col, label = '') {
-  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = 'rgba(17,17,17,0.75)'; g.fill();
-  g.beginPath(); g.moveTo(x, y); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.closePath(); g.fillStyle = col; g.fill();
-  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke();
-  if (label) { g.font = TAG(r * 0.9); g.textAlign = 'center'; g.textBaseline = 'top'; g.lineWidth = 3; g.strokeText(label, x, y + r + 2); g.fillStyle = col; g.fillText(label, x, y + r + 2); }
-}
-
 // ── the tell: a red "!" growing over an enemy about to swing ────────────────────────────────────────────────────────
 function tell(g, w, h, f, now, locked) {
   if (!f.b.tg || !f.b.nxL) return;
-  const left = f.b.nxL - now;
+  const left = f.b.nxL - now, s = f._scr;
+  // one stepping in off the circle for a swing of its own is called before its "!" comes
+  if (f.b.as && left > TELL_MS) {
+    if (!s) { edgeArrow(g, w, h, f._side, YOU, ''); return; }
+    const fs = Math.max(13, Math.min(24, s.h * 0.1));
+    g.font = TAG(fs); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 4; g.strokeStyle = INK; g.strokeText('STEPPING IN', s.x, s.y - fs * 1.6); g.fillStyle = YOU; g.fillText('STEPPING IN', s.x, s.y - fs * 1.6);
+    return;
+  }
   if (left <= 0 || left > TELL_MS) return;
-  const p = 1 - left / TELL_MS, s = f._scr;
-  if (!s) { edgeArrow(g, w, h, f._bear, THEM, '!'); return; }
+  const p = 1 - left / TELL_MS;
+  if (!s) { edgeArrow(g, w, h, f._side, THEM, '!'); return; }
   const R = Math.max(14, s.h * 0.12) * (0.6 + 0.6 * ease.out(p)) * (locked ? 1 : 0.8);
-  const y = s.y - R * (locked ? 2.4 : 1.4);
+  const y = s.y - R * 1.4;
   burstShape(g, s.x, y, R, 10, 0.6, f.t.length + 3, left < 180 ? '#fff' : THEM, INK);
   g.font = WORD(R * 1.3); g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = Math.max(3, R * 0.16); g.strokeStyle = INK; g.strokeText('!', s.x, y + R * 0.06);
   g.fillStyle = left < 180 ? THEM : '#fff'; g.fillText('!', s.x, y + R * 0.06);
+}
+
+// The tell for one the overlay can't place (a room's enemy, which has no street spot): its "!" high in the middle of the
+// picture with its name under it, over the same TELL_MS. One that is placed has its own tell above it already.
+function tapeTell(g, w, h, now, tape, L) {
+  // an enemy's swing, or another player's swing or heavy one (PvP; a heavy one shows two)
+  const f = tape.filter((q) => (q.intent === 'swing' || q.intent === 'heavy') && !L.some((p) => p.b?.id === q.id)).sort((a, b) => a.at - b.at)[0];
+  if (!f) return;
+  const left = f.at - now;
+  if (left <= 0 || left > TELL_MS) return;
+  const p = 1 - left / TELL_MS, R = Math.min(w, h) * 0.05 * (0.6 + 0.6 * ease.out(p)), x = w * 0.5, y = h * 0.16;
+  burstShape(g, x, y, R, 10, 0.6, String(f.id).length + 3, left < 180 ? '#fff' : THEM, INK);
+  g.font = WORD(R * 1.3); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const mark = f.intent === 'heavy' ? '!!' : '!';
+  g.lineWidth = Math.max(3, R * 0.16); g.strokeStyle = INK; g.strokeText(mark, x, y + R * 0.06);
+  g.fillStyle = left < 180 ? THEM : '#fff'; g.fillText(mark, x, y + R * 0.06);
+  const fs = Math.max(12, R * 0.5);
+  g.font = TAG(fs); g.lineWidth = 4; g.strokeText(String(f.name || '').toUpperCase(), x, y + R * 1.5);
+  g.fillStyle = THEM; g.fillText(String(f.name || '').toUpperCase(), x, y + R * 1.5);
+}
+
+// ── the target: corner brackets round the one you're locked on to and its name under its feet, in your colour ─────────
+// They snap in from wider when the lock moves (a click or Tab), so you see which one took it.
+function lockMark(g, f, now, calm) {
+  const s = f._scr, pop = calm ? 0 : clamp01(1 - (now - tabAt) / 260), k = 1 + 0.45 * ease.out(pop);
+  const cx = s.x, cy = s.y + s.h * 0.5, hw = Math.max(16, s.h * 0.3) * k, hh = s.h * 0.58 * k, L = Math.max(9, Math.min(hw, hh) * 0.42);
+  g.save();
+  g.lineCap = 'square'; g.lineJoin = 'miter';
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = cx + sx * hw, y = cy + sy * hh;
+    g.beginPath(); g.moveTo(x - sx * L, y); g.lineTo(x, y); g.lineTo(x, y - sy * L);
+    g.lineWidth = 6; g.strokeStyle = INK; g.stroke();
+    g.lineWidth = 2.5; g.strokeStyle = YOU; g.stroke();
+  }
+  const name = String(f.b.n || '').toUpperCase();
+  if (name) {
+    const fs = Math.max(11, Math.min(17, s.h * 0.075)), y = cy + hh + fs * 1.1;
+    g.font = TAG(fs); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = g.measureText(name).width;
+    g.beginPath(); g.moveTo(cx - tw / 2 - fs * 1.2, y); g.lineTo(cx - tw / 2 - fs * 0.55, y - fs * 0.35); g.lineTo(cx - tw / 2 - fs * 0.55, y + fs * 0.35); g.closePath();
+    g.fillStyle = YOU; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+    g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(name, cx, y);
+    g.fillStyle = YOU; g.fillText(name, cx, y);
+  }
+  g.restore();
 }
 
 // an arrow at the edge of the picture toward something off it
@@ -332,137 +481,21 @@ function edgeArrow(g, w, h, bear, col, mark) {
   if (mark) { g.font = WORD(22); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(mark, x, y - 30); g.fillStyle = col; g.fillText(mark, x, y - 30); }
 }
 
-// ── your fists ──────────────────────────────────────────────────────────────────────────────────────────────────────
-function fists(g, w, h, lock, now, host, calm) {
-  const S = h * 0.22, bob = Math.sin(now / 420) * h * 0.006;
-  const guard = (hand) => ({ x: w * (hand ? 0.71 : 0.29), y: h * 0.99 + bob * (hand ? 1 : -1), r: hand ? -0.25 : 0.25, k: 1 });
-  const aim = lock && lock._scr ? partPoint(lock._scr, aimPart) : { x: w * 0.5, y: h * 0.46 };
-  const F = fist, e = now - F.t0;
-  let P = guard(F.hand);
-  const cocked = (hand) => ({ x: w * (hand ? 0.78 : 0.22), y: h * 1.1, r: hand ? -0.6 : 0.6, k: 1.08 });
-  const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, r: a.r + (b.r - a.r) * t, k: a.k + (b.k - a.k) * t });
-  const hitPt = { x: aim.x, y: aim.y, r: 0, k: 0.62 };
-  let lines = 0;
-  if (F.ph === 'wind') {
-    const t = ease.out(clamp01(e / WINDUP_MS)), c = cocked(F.hand);
-    P = lerp(guard(F.hand), c, t);
-    if (t >= 1 && !calm) { P.x += Math.sin(now / 23) * 1.5; P.y += Math.cos(now / 29) * 1.5; }   // held cocked, shaking
-  } else if (F.ph === 'strike') {
-    const t = clamp01(e / STRIKE_MS), from = F.short ? guard(F.hand) : cocked(F.hand);
-    const to = F.hit ? hitPt : { x: aim.x + (aim.x - w / 2) * 0.3 + (F.hand ? -1 : 1) * w * 0.1, y: aim.y + h * 0.08, r: 0, k: 0.46 };
-    const te = ease.out(t);
-    P = lerp(from, to, te);
-    if (F.kind === 'hook') P.x += Math.sin(te * Math.PI) * w * 0.12 * (F.hand ? 1 : -1);
-    if (F.kind === 'upper') { P.y += Math.sin(te * Math.PI) * h * 0.12; P.r += (F.hand ? 1 : -1) * 0.3 * (1 - te); }
-    if (F.kind === 'low') P.y -= Math.sin(te * Math.PI) * h * 0.06;
-    lines = 1 - t * 0.3;
-    if (t >= 1) {
-      F.ph = F.hit ? 'hold' : 'miss'; F.t0 = now; F.from = P;
-      if (F.hit) { lastImpact = { x: aim.x / w, y: aim.y / h, at: now }; if (!calm) stopFrame(host, F.crit || F.kill); }
-    }
-  } else if (F.ph === 'hold') {
-    P = { ...hitPt, x: hitPt.x + (calm ? 0 : (Math.random() - 0.5) * 6), y: hitPt.y + (calm ? 0 : (Math.random() - 0.5) * 6) };
-    impactLines(g, aim.x, aim.y, Math.min(w, h) * 0.32, now);
-    if (e > HOLD_MS * (F.crit || F.kill ? 1.8 : 1)) { F.ph = 'recover'; F.t0 = now; F.from = P; }
-  } else if (F.ph === 'miss') {
-    const t = ease.out(clamp01(e / MISS_MS));
-    const to = { x: aim.x + (F.hand ? -1 : 1) * w * 0.16, y: aim.y + h * 0.2, r: (F.hand ? 1 : -1) * 0.5, k: 0.5 };
-    P = lerp(F.from || hitPt, to, t);
-    if (e > MISS_MS) { F.ph = 'recover'; F.t0 = now; F.from = P; }
-  } else if (F.ph === 'recover') {
-    const t = ease.io(clamp01(e / RECOVER_MS));
-    P = lerp(F.from || guard(F.hand), guard(F.hand), t);
-    if (e > RECOVER_MS) fist = { ...F, ph: 'guard', from: null };
-  }
-  // the other hand up in guard, a little higher while the blow goes
-  const busy = F.ph !== 'guard';
-  const O = guard(1 - F.hand); if (busy) { O.y -= h * 0.05; O.r *= 1.6; }
-  drawFist(g, O, S, 1 - F.hand, h, w);
-  if (lines) speedLines(g, P, S * P.k, w, h, lines);
-  drawFist(g, P, S, F.hand, h, w);
-}
-
 // Where on the locked enemy's frame a called part is (its screen box: x centre, y top, h height)
 const PART_AT = { head: [0, 0.08], torso: [0, 0.32], left_arm: [0.22, 0.3], right_arm: [-0.22, 0.3], left_leg: [0.1, 0.72], right_leg: [-0.1, 0.72], feet: [0, 0.95] };
 function partPoint(sc, part) {
   const at = PART_AT[part] || PART_AT.torso;
   return { x: sc.x + at[0] * sc.h, y: sc.y + at[1] * sc.h };
 }
-function drawFist(g, P, S, hand, h, w) {
-  const s = S * P.k, side = hand ? 1 : -1;
-  // the forearm in its sleeve, in perspective: from the wrist back to your shoulder off the bottom corner
-  const wx = P.x - Math.sin(P.r) * s * 0.12, wy = P.y + Math.cos(P.r) * s * 0.12;
-  const sx = w * (hand ? 0.86 : 0.14), sy = h * 1.25, dx = sx - wx, dy = sy - wy, n = Math.hypot(dx, dy) || 1, nx = -dy / n, ny = dx / n;
-  const a = s * 0.36, b = S * 0.62;
-  const arm = () => { g.beginPath(); g.moveTo(wx + nx * a, wy + ny * a); g.lineTo(sx + nx * b, sy + ny * b); g.lineTo(sx - nx * b, sy - ny * b); g.lineTo(wx - nx * a, wy - ny * a); g.closePath(); };
-  arm(); g.fillStyle = SLEEVE; g.fill();
-  g.save(); g.clip();
-  g.beginPath(); g.moveTo(wx, wy); g.lineTo(sx, sy); g.lineTo(sx - side * nx * b * 1.2, sy - side * ny * b * 1.2); g.lineTo(wx - side * nx * a * 1.2, wy - side * ny * a * 1.2); g.closePath();
-  g.fillStyle = SLEEVE2; g.fill();
-  g.restore();
-  arm(); g.strokeStyle = INK; g.lineWidth = Math.max(2.5, s * 0.045); g.lineJoin = 'round'; g.stroke();
-  g.save();
-  g.translate(P.x, P.y); g.rotate(P.r);
-  const ink = Math.max(2.5, s * 0.045);
-  g.lineJoin = 'round';
-  // the cuff
-  g.beginPath(); g.rect(-s * 0.4, s * 0.02, s * 0.8, s * 0.16); g.fillStyle = SLEEVE2; g.fill(); g.stroke();
-  // the fist: a block of four knuckles
-  const fw = s * 0.82, fh = s * 0.62;
-  // the knuckles, a row of bumps along the top, under the block so only their crowns show
-  for (let i = 0; i < 4; i++) {
-    g.beginPath(); g.arc(-fw / 2 + fw * (i + 0.5) / 4, -fh + fw * 0.05, fw / 8.2, 0, Math.PI * 2);
-    g.fillStyle = i < 2 === side > 0 ? SKIN : SKIN2; g.fill(); g.strokeStyle = INK; g.lineWidth = ink; g.stroke();
-  }
-  g.beginPath();
-  roundRect(g, -fw / 2, -fh, fw, fh, s * 0.16);
-  g.fillStyle = SKIN; g.fill();
-  g.save(); g.clip();
-  g.fillStyle = SKIN2; g.fillRect(side > 0 ? fw * 0.05 : -fw / 2, -fh, fw * 0.45, fh);
-  // hatching on the shadow
-  g.strokeStyle = 'rgba(17,17,17,0.45)'; g.lineWidth = Math.max(1, s * 0.012);
-  for (let i = 0; i < 6; i++) { const x = (side > 0 ? fw * 0.12 : -fw * 0.45) + i * fw * 0.06; g.beginPath(); g.moveTo(x, -fh * 0.15); g.lineTo(x + fw * 0.08, -fh * 0.55); g.stroke(); }
-  g.restore();
-  g.strokeStyle = INK; g.lineWidth = ink; g.stroke();
-  // the knuckles and the fingers' folds
-  for (let i = 0; i < 4; i++) {
-    const x = -fw / 2 + fw * (i + 0.5) / 4;
-    if (i) { g.beginPath(); g.moveTo(-fw / 2 + fw * i / 4, -fh * 0.92); g.lineTo(-fw / 2 + fw * i / 4, -fh * 0.42); g.lineWidth = ink * 0.55; g.stroke(); }
-  }
-  // the thumb across the front
-  g.beginPath(); roundRect(g, -fw * 0.42 * side - (side > 0 ? 0 : fw * 0.5) + (side > 0 ? -fw * 0.08 : fw * 0.08), -fh * 0.42, fw * 0.5, fh * 0.26, s * 0.08);
-  g.fillStyle = SKIN; g.fill(); g.lineWidth = ink * 0.8; g.stroke();
-  g.restore();
-}
-function roundRect(g, x, y, w, h, r) {
-  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
-}
-function speedLines(g, P, s, w, h, a) {
-  g.save(); g.globalAlpha = 0.7 * a; g.strokeStyle = '#fff'; g.lineCap = 'round';
-  for (let i = 0; i < 7; i++) {
-    const o = (i - 3) * s * 0.14, L = s * (0.9 + (i % 3) * 0.35);
-    const dx = P.x - w / 2, dy = P.y - h, n = Math.hypot(dx, dy) || 1, ux = -dx / n, uy = -dy / n;
-    const x0 = P.x - uy * o + ux * s * 0.5, y0 = P.y + ux * o + uy * s * 0.5;
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + ux * L, y0 + uy * L);
-    g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke();
-  }
-  g.restore();
-}
-function impactLines(g, x, y, R, now) {
-  g.save(); g.strokeStyle = INK; g.lineCap = 'round';
-  for (let i = 0; i < 18; i++) {
-    const a = i / 18 * Math.PI * 2 + (now % 97) / 300, r0 = R * (0.35 + ((i * 37) % 7) / 40), r1 = R * (0.8 + ((i * 13) % 5) / 20);
-    g.lineWidth = 2 + (i % 3); g.beginPath(); g.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); g.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); g.stroke();
-  }
-  g.restore();
-}
-// The hitstop: the picture holds hard for a moment, inked up (fight-feel class on the host; freelook's own jolt plays after)
-function stopFrame(host, hard) {
+// The hitstop, on a critical or a kill (fight-feel.css, on the host): the picture goes to its negative for one beat,
+// then to stark ink under the impact frame's halftone, then back.
+const NEG_MS = 55;
+function stopFrame(host, ko) {
   if (!host) return;
-  host.classList.remove('ff-stop', 'ff-stop-hard'); void host.offsetWidth;
-  const cls = hard ? 'ff-stop-hard' : 'ff-stop';
-  host.classList.add(cls);
-  setTimeout(() => host.classList.remove(cls), hard ? 170 : 100);
+  host.classList.remove('ff-neg', 'ff-ink'); void host.offsetWidth;
+  host.classList.add('ff-neg');
+  setTimeout(() => { host.classList.remove('ff-neg'); host.classList.add('ff-ink'); }, NEG_MS);
+  setTimeout(() => host.classList.remove('ff-ink'), ko ? 330 : 240);
 }
 
 // ── blows on you: the edge they came from goes red ──────────────────────────────────────────────────────────────────
@@ -471,30 +504,78 @@ function hurtEdge(g, w, h, now, L) {
   const e = now - hurtSide.at, dur = hurtSide.crit ? 700 : 480;
   if (e > dur) { hurtSide = null; return; }
   // from the side of whoever's on you (the lock if it's fighting you, else the first that is)
-  if (hurtSide.side == null) { const by = L.find((f) => f.t === lockT && f.b.tg) || L.find((f) => f.b.tg); hurtSide.side = by ? (Math.abs(by._bear) < 25 ? 0 : Math.sign(by._bear)) : 0; }
+  if (hurtSide.side == null) { const by = L.find((f) => f.t === lockT && f.b.tg) || L.find((f) => f.b.tg); hurtSide.side = by ? (Math.abs(by._side) < 25 ? 0 : Math.sign(by._side)) : 0; }
   const a = 1 - e / dur, side = hurtSide.side, d = Math.max(w, h) * (hurtSide.crit ? 0.42 : 0.3);
   const grad = side === 0 ? g.createLinearGradient(0, 0, 0, d) : side < 0 ? g.createLinearGradient(0, 0, d, 0) : g.createLinearGradient(w, 0, w - d, 0);
   grad.addColorStop(0, `rgba(220,20,10,${0.85 * a})`); grad.addColorStop(1, 'rgba(220,20,10,0)');
   g.fillStyle = grad;
   if (side === 0) g.fillRect(0, 0, w, d); else g.fillRect(side < 0 ? 0 : w - d, 0, d, h);
   for (const b of bursts) if (b.hurt && b.at === hurtSide.at) { b.x = side < 0 ? 0.2 : side > 0 ? 0.8 : 0.5; b.y = side === 0 ? 0.22 : 0.42; }
+  for (const k of captions) if (k.hurt && k.at === hurtSide.at && k.x == null) { k.x = w * (0.5 + side * 0.24); k.y = h * 0.7; }
 }
 
-// ── sound words in bursts: yellow yours, red theirs ─────────────────────────────────────────────────────────────────
-function drawBursts(g, w, h, now, L) {
-  bursts = bursts.filter((b) => now - b.at < 700);
+// ── the smear: a blow's path as one inked arc, on its contact frame (docs/proposals/fight-timeline.md) ──────────────────
+// Yours yellow from your side of the picture to where it landed, theirs red from them toward you. A crescent: two curves
+// between the same ends, bowed by different amounts, so it's thick in the middle and comes to a point at each end. It's
+// gone in SMEAR_MS, wiping from its start toward where it landed.
+let smears = [];
+const SMEAR_MS = 150;
+function drawSmears(g, w, h, now, L) {
+  smears = smears.filter((m) => now - m.at < SMEAR_MS);
+  for (const m of smears) {
+    if (!m.own && m.x0 == null) {
+      const f = m.foe && L.find((q) => q.t === m.foe);
+      if (f && f._scr) { m.x0 = f._scr.x + m.side * f._scr.h * 0.2; m.y0 = f._scr.y + f._scr.h * 0.3; }
+      else { m.x0 = w * (0.5 + m.side * 0.3); m.y0 = h * 0.35; }
+      m.x1 = w * (0.5 - m.side * 0.05); m.y1 = h * 0.62;
+    }
+    const t = (now - m.at) / SMEAR_MS, dx = m.x1 - m.x0, dy = m.y1 - m.y0, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len * m.side, ny = dx / len * m.side, bow = len * (m.hard ? 0.34 : 0.26);
+    // the start wipes toward the end as it goes
+    const s0 = Math.min(0.9, t * 1.1), sx = m.x0 + dx * s0, sy = m.y0 + dy * s0, mx = (sx + m.x1) / 2, my = (sy + m.y1) / 2;
+    const k = 1 - s0;
+    g.save();
+    g.globalAlpha = 1 - t * t;
+    g.beginPath();
+    g.moveTo(sx, sy);
+    g.quadraticCurveTo(mx + nx * bow * k, my + ny * bow * k, m.x1, m.y1);
+    g.quadraticCurveTo(mx + nx * bow * k * 0.45, my + ny * bow * k * 0.45, sx, sy);
+    g.closePath();
+    g.fillStyle = m.own ? YOU : THEM; g.fill();
+    g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
+    g.restore();
+  }
+}
+
+// ── the sound words: yellow yours, red theirs (fight-fx.js drawHitWord) ────────────────────────────────────────────
+// Yours lands on the part it struck (ix,iy) with the word above and beside it; theirs on the side they hit you from.
+function drawBursts(g, w, h, now, L, calm) {
+  bursts = bursts.filter((b) => now - b.at < HIT_MS);
   for (const b of bursts) {
     const e = now - b.at;
     if (e < 0) continue;
-    if (b.foe && !b.placed) { const f = L.find((q) => q.t === b.foe); if (f && f._scr) { const pt = partPoint(f._scr, b.part); b.x = pt.x / w + 0.04; b.y = (pt.y - f._scr.h * 0.2) / h; } b.placed = true; }
-    const t = e / 700, pop = t < 0.15 ? ease.out(t / 0.15) * 1.15 : 1.15 - 0.15 * Math.min(1, (t - 0.15) / 0.2);
-    const R = Math.min(w, h) * 0.085 * b.size * pop, x = b.x * w, y = b.y * h - (b.miss ? 0 : t * h * 0.03);
-    g.save(); g.globalAlpha = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1; g.translate(x, y); g.rotate(((b.seed % 5) - 2) * 0.05);
-    if (!b.miss) burstShape(g, 0, 0, R * 1.5, 14, 0.62, b.seed, b.own ? YOU : THEM, INK, b.own ? YOU2 : THEM2);
-    g.font = WORD(R * (b.miss ? 0.7 : 0.75)); g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineJoin = 'round'; g.lineWidth = Math.max(4, R * 0.14); g.strokeStyle = INK; g.strokeText(b.word, 0, 0);
-    g.fillStyle = b.miss ? PAPER : '#fff'; g.fillText(b.word, 0, 0);
-    g.restore();
+    if (b.foe && !b.placed) {
+      const f = L.find((q) => q.t === b.foe);
+      if (f && f._scr) { const pt = partPoint(f._scr, b.part); b.ix = pt.x / w; b.iy = pt.y / h; b.x = pt.x / w + 0.04; b.y = (pt.y - f._scr.h * 0.22) / h; }
+      b.placed = true;
+    }
+    drawHitWord(g, { ...b, x: b.x * w, y: b.y * h, ix: (b.ix ?? b.x) * w, iy: (b.iy ?? b.y + 0.04) * h }, e, w, h, calm);
+  }
+}
+// ── the damage, stamped (fight-fx.js drawCaption): yours below and right of the word, theirs low on their side ───
+function drawCaptions(g, w, h, now, L, calm) {
+  captions = captions.filter((k) => now - k.at < captionMs(k));
+  for (const k of captions) {
+    const e = now - k.at;
+    if (e < 0) continue;
+    if (k.x == null && !k.hurt) {
+      const f = k.foe && L.find((q) => q.t === k.foe);
+      const m = Math.min(w, h) * (k.crit || k.ko ? 1.3 : 1);
+      if (f && f._scr) { const pt = partPoint(f._scr, k.part); k.x = pt.x + m * 0.17; k.y = pt.y + m * 0.08; }
+      else { k.x = w * 0.5 + m * 0.17; k.y = h * 0.45 + m * 0.1; }
+    }
+    if (k.x == null) { k.x = w * 0.5; k.y = h * 0.7; }
+    drawCaption(g, k, e, w, h, calm);
   }
 }
 function burstShape(g, x, y, R, n, inner, seed, fill, ink, core) {

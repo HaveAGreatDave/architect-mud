@@ -17,7 +17,7 @@ import { capMap } from '../../../shared/cap-map.js';
 import { actorFace, faceHair, faceLip, FACE_LAYOUTS } from './actor-faces.js';
 import { buildFigure, figureCut, figureSole, FIGURE_BONES, FIGURE_BONE, FIGURE_CUTS, FIG_SLOT } from './figure.js';
 import { simplifyMesh } from './mesh-simplify.js';
-import { gaitClips, gaitDir } from './actor-gait.js';
+import { gaitClips, gaitDir, RUN_GAIT } from './actor-gait.js';
 import { poleSolver, POLE } from './actor-pole.js';
 import { planter } from './actor-plant.js';
 import { moodClips, MOOD_ACTS, MOOD_IDLES } from './actor-moods.js';
@@ -242,7 +242,14 @@ const SLOT_MAT = { [FIG_SLOT.skin]: SKIN, [FIG_SLOT.top]: COAT, [FIG_SLOT.collar
 //
 // On since 2026-11-08, ahead of the rooms' sculpted figure (sculpted-figure.md stage 6). False goes back
 // to the coarse coat for everybody. Flip it before the bake starts, or call actorBakeReset after.
-export const ACTOR_BAKE = { hd: true };
+// `light` is a thread that never draws anybody (the build worker): its bake is the bodies' heights and their clips'
+// rows alone. `release` is a thread with one GL that draws them (the foot worker): each body's frames are let go once
+// they're on the GPU, and baked again if that context is ever lost (gl/actors.js meshFor).
+// `skin` is what the game draws, set in the bake's worker: no baked frames at all, each body as its bind mesh, played
+// through the first one's bone matrices (`skel`) as an outfit body is. The frames were 60 MB a body in memory and the
+// same again on every GL context, about 640 MB in all with two contexts up; this is 2 MB. Off, the whole bake, which the
+// gates and the Modelshop measure.
+export const ACTOR_BAKE = { hd: true, light: false, release: false, skin: false };
 export const ACTOR_SILHOUETTES = [
   { name: 'coat', cut: 'coat' },
   { name: 'jacket', cut: 'jacket' },
@@ -4236,6 +4243,32 @@ function rifleShots(p, at, size = 1) {
 }
 function atkRifleShotPose(p) { return rifleShots(p, [0.2]); }
 function atkRifleBurstPose(p) { return rifleShots(p, [0.12, 0.26, 0.4, 0.54], 0.7); }
+// ── Firing from one knee: the same guns, down on the right knee (kneelOne) with the left knee up, the body square to
+// the target over it. A shot's kick rocks the shoulders back over the knee instead of the feet. The arms are the
+// standing ones'; gl/figure-reach.js aimGun and gunHand put the barrel on what's shot at either way.
+function kneelShots(p, at, gun, { size = 1, aim = 0, hold = 0 } = {}) {
+  const k = at.length ? Math.max(...at.map((a) => kick(p, a))) * size : 0, s1 = Math.sin(TAU * p);
+  const P = stance(p, false);
+  setR(P, 'pelvis', 0, (gun === 'rifle' ? -14 : -6) * DEG, 2 * DEG);
+  kneelOne(P, (4 + 1.5 * s1 * hold) * DEG, { dx: -0.02 });
+  setR(P, 'spine', (8 - 8 * k) * DEG, (gun === 'rifle' ? -4 : 4) * DEG, 0);
+  setR(P, 'chest', (5 - 4 * k + 1.2 * s1 * hold) * DEG, (gun === 'rifle' ? -6 : 6) * DEG, 0);
+  if (gun === 'rifle') {
+    armAt(P, 'R', armMix(RIFLE_R, [-96, 4, -1.3, -132, -6], k)); armAt(P, 'L', armMix(RIFLE_L, [-114, -44, 0.1, -30, 0], k));
+    setR(P, 'neck', 14 * DEG, 10 * DEG, 0); setR(P, 'head', (10 + aim - 8 * k) * DEG, 8 * DEG, 10 * DEG);
+  } else {
+    armAt(P, 'R', armMix(PISTOL_R, [-118, 24, -0.08, -30, 0], k)); armAt(P, 'L', armMix(PISTOL_L, [-112, -34, 0.1, -52, 4], k));
+    setR(P, 'neck', (12 + aim) * DEG, 4 * DEG, 0); setR(P, 'head', (10 + aim - 8 * k) * DEG, 0, 0);
+  }
+  return P;
+}
+function guardPistolKneelPose(p) { return kneelShots(p, [], 'pistol', { hold: 1 }); }
+function guardRifleKneelPose(p) { return kneelShots(p, [], 'rifle', { hold: 1 }); }
+function atkShootKneelPose(p) { return kneelShots(p, [0.2], 'pistol'); }
+function atkShootRapidKneelPose(p) { return kneelShots(p, [0.1, 0.32, 0.54], 'pistol', { size: 0.85 }); }
+function atkShootAimedKneelPose(p) { return kneelShots(p, [0.55], 'pistol', { aim: 6 * smooth(0, 0.4, p) }); }
+function atkRifleShotKneelPose(p) { return kneelShots(p, [0.2], 'rifle', { size: 0.8 }); }
+function atkRifleBurstKneelPose(p) { return kneelShots(p, [0.12, 0.26, 0.4, 0.54], 'rifle', { size: 0.55 }); }
 // The butt stroke: the stock swung round and forward into a face, the left hand pushing the barrel through.
 function atkButtStrokePose(p) {
   const back = env(p, 0.0, 0.26, 0.4), hit = env(p, 0.32, 0.48, 0.86);
@@ -4362,6 +4395,67 @@ function digPose(p) {
   return P;
 }
 
+// ── The slums (docs/proposals/old-coldwater.md, glass/street-life.js SLUM_PLANS): what life with nothing looks like on
+// the street. Nobody in these is doing anything; that's the point of them. ──
+// Warming the hands over a fire drum: hunched forward, both hands out low over it, rubbing them now and then.
+function slumWarmPose(p) {
+  const P = stance(p), rub = held(p, 0.3, 0.55) * Math.sin(6 * TAU * p), s1 = Math.sin(TAU * p);
+  setR(P, 'spine', (12 + 2 * s1) * DEG, 0, 0); setR(P, 'chest', 8 * DEG, 0, 0);
+  arm(P, 'L', -46 + 6 * rub, -30, 0.08 - 0.06 * rub, -58, 18);
+  arm(P, 'R', -46 - 6 * rub, 30, -0.08 + 0.06 * rub, -58, 18);
+  setR(P, 'neck', 8 * DEG, 0, 0); setR(P, 'head', (14 + 3 * s1) * DEG, 6 * DEG * Math.sin(TAU * p * 0.5), 0);
+  return P;
+}
+// On the nod, standing: the trunk folds slowly forward over most of a cycle, the head going down with it, and then
+// the jerk back up. The arms hang dead.
+function slumNodPose(p) {
+  const P = stance(p), down = smooth(0.05, 0.78, p) * (1 - smooth(0.8, 0.84, p)), jerk = bump(p, 0.82, 0.015);
+  setR(P, 'spine', (6 + 30 * down - 10 * jerk) * DEG, 0, 4 * DEG * down);
+  setR(P, 'chest', (4 + 16 * down) * DEG, 0, 3 * DEG * down);
+  armTo(P, 'L', 'hangL'); armTo(P, 'R', 'hangR');
+  setR(P, 'uarmL', (-2 + 20 * down) * DEG, 0, 0.07); setR(P, 'uarmR', (-2 + 20 * down) * DEG, 0, -0.07);
+  setR(P, 'neck', (10 + 26 * down) * DEG, 0, 0); setR(P, 'head', (8 + 24 * down - 20 * jerk) * DEG, 0, 6 * DEG * down);
+  return P;
+}
+// Twitchy: scratching the left forearm hard and fast, looking down at it, then round over the shoulder, and back to it.
+function slumItchPose(p) {
+  const P = stance(p), go = held(p, 0.05, 0.6), w = Math.sin(14 * TAU * p) * go, look = bump(p, 0.75, 0.05);
+  arm(P, 'L', -38, -40, 0.12, -84, -10);
+  arm(P, 'R', -30 + 6 * w, 46, -0.02, -96 + 8 * w, -14 + 10 * w);
+  setR(P, 'spine', 6 * DEG, 0, 0);
+  setR(P, 'neck', (16 - 18 * look) * DEG, 30 * DEG * look, 0); setR(P, 'head', (20 - 26 * look) * DEG, 36 * DEG * look, 0);
+  return P;
+}
+// Asking: down on one knee by the way through, the right hand held out cupped and the head down, looking up as
+// somebody comes past.
+function slumBegPose(p) {
+  const P = stance(p, false), up = bump(p, 0.4, 0.07) + bump(p, 0.85, 0.05);
+  kneelOne(P, 4 * DEG, { dx: -0.02 });
+  setR(P, 'spine', 14 * DEG, 0, 0); setR(P, 'chest', 6 * DEG, 0, 0);
+  arm(P, 'R', -54 + 6 * up, 24, -0.04, -26, -24);
+  arm(P, 'L', -40, -24, 0.1, -50, -14);
+  setR(P, 'neck', (22 - 20 * up) * DEG, 0, 0); setR(P, 'head', (24 - 30 * up) * DEG, 0, 0);
+  return P;
+}
+// A swig from a bottle, then a long while with it hanging off the fingers, then another.
+function slumSwigPose(p) {
+  const q = (p * 1.6) % 1;
+  const P = drinkPose(q < 0.6 ? q / 0.6 : 0);
+  setR(P, 'spine', 4 * DEG, 0, 3 * DEG);
+  return P;
+}
+// Withdrawal, or the cold: the arms wrapped round the body, a fast shake through the shoulders, a slow rock.
+function slumShiverPose(p) {
+  const P = stance(p), sh = Math.sin(23 * TAU * p), rock = Math.sin(2 * TAU * p);
+  armTo(P, 'L', 'claspL'); armTo(P, 'R', 'claspR');
+  setR(P, 'handL', 0, 0, 4 * DEG * sh); setR(P, 'handR', 0, 0, -4 * DEG * sh);
+  setR(P, 'spine', (8 + 4 * rock) * DEG, 0, 0); setR(P, 'chest', (6 + 1.2 * sh) * DEG, 1.5 * DEG * sh, 0);
+  setR(P, 'neck', 14 * DEG, 0, 0); setR(P, 'head', (12 + 1.5 * sh) * DEG, 8 * DEG * rock, 0);
+  return P;
+}
+
+// The crowd's run is ROOM's run gait (actor-gait.js RUN_GAIT), baked: set once the gaits are built, below.
+let runGait = null;
 // Frames per clip and seconds per cycle. The walk's cycle time is only its nominal pace: in the game
 // its phase follows the distance walked (see actorStrideM), so it is never read as a clock.
 // The standing clips are slow, so they bake few frames; the shader blends between neighbours.
@@ -4433,12 +4527,30 @@ const CLIPS = [
   { name: 'atkPistolWhip', frames: 20, dur: 0.95, fn: atkPistolWhipPose },
   { name: 'atkRifleShot', frames: 16, dur: 0.7, fn: atkRifleShotPose },
   { name: 'atkRifleBurst', frames: 24, dur: 0.9, fn: atkRifleBurstPose },
+  { name: 'guardPistolKneel', frames: 16, dur: 2.4, fn: guardPistolKneelPose },
+  { name: 'guardRifleKneel', frames: 16, dur: 2.6, fn: guardRifleKneelPose },
+  { name: 'atkShootKneel', frames: 16, dur: 0.6, fn: atkShootKneelPose },
+  { name: 'atkShootRapidKneel', frames: 24, dur: 0.9, fn: atkShootRapidKneelPose },
+  { name: 'atkShootAimedKneel', frames: 20, dur: 1.3, fn: atkShootAimedKneelPose },
+  { name: 'atkRifleShotKneel', frames: 16, dur: 0.7, fn: atkRifleShotKneelPose },
+  { name: 'atkRifleBurstKneel', frames: 24, dur: 0.9, fn: atkRifleBurstKneelPose },
   { name: 'atkButtStroke', frames: 20, dur: 1.0, fn: atkButtStrokePose },
   // and every weapon guard in each stance (guardClubBerserk ... guardRiflePacifist)
   ...WEAPON_STANCE_CLIPS,
   // scavenging (plugins/scavenging): by hand on one knee, and with a shovel
   { name: 'scavenge', frames: 24, dur: 6.0, fn: scavengePose },
   { name: 'dig', frames: 32, dur: 2.8, fn: digPose },
+  // the slums (glass/street-life.js SLUM_PLANS): at the fire drum, on the nod, itching, asking, a bottle, shaking
+  { name: 'slumWarm', frames: 24, dur: 6.0, fn: slumWarmPose },
+  { name: 'slumNod', frames: 24, dur: 9.0, fn: slumNodPose },
+  { name: 'slumItch', frames: 32, dur: 5.0, fn: slumItchPose },
+  { name: 'slumBeg', frames: 16, dur: 8.0, fn: slumBegPose },
+  { name: 'slumSwig', frames: 24, dur: 10.0, fn: slumSwigPose },
+  { name: 'slumShiver', frames: 32, dur: 4.0, fn: slumShiverPose },
+  // Running after somebody (SPECTER-PD on a call, glass/street-gait.js): ROOM's run gait as it is, so the crowd's body
+  // and the close-up figure take the same steps; it leaves the floor between them (`fly`) and is stood on its own floor,
+  // not its lowest sole (`lifts`, clipAir). Its phase is the distance run, as the walk's is.
+  { name: 'run', frames: 24, dur: 0.62, fn: (p) => runGait.fn(p), walk: true, fly: true, lifts: true },
 ];
 export const ACTOR_CLIPS = CLIPS.map(({ name, frames, dur }) => ({ name, frames, dur }));
 // The clips that walk, whose phase is the distance walked over actorStrideM(name) rather than the clock.
@@ -4608,6 +4720,9 @@ export const ACTOR_IDLES = {
     ['idleHips', 1.2], ['idleSway', 1.5], ['idleClasp', 1.2], ['idleLookUp', 0.7], ['idleSwing', 0.6], ['idleShrug', 0.4], ['idleCough', 0.4], ['idleWipe', 0.4], ['idleCollar', 0.5], ...MOOD_IDLES.stand],
   sit: [['sitRest', 4], ['sitSprawl', 1.5], ['sitBack', 2.5], ['sitCross', 2], ['sitCrossR', 2], ['sitAnkles', 1.5], ['sitTuck', 1], ['sitClasp', 1], ['sitLean', 0.8], ['sitFold', 1.5], ['sitPhone', 1], ['sitRead', 0.6],
     ['sitScratch', 0.5], ['sitNeck', 0.5], ['sitWatch', 0.5], ['sitStretch', 0.4], ['sitYawn', 0.4], ['sitRub', 0.4], ...MOOD_IDLES.sit],
+  // with a table over their knees (gl/room-people.js atTable): nothing that brings a leg up, which went through the top
+  sitTable: [['sitRest', 4], ['sitAnkles', 2], ['sitTuck', 1.5], ['sitClasp', 1.5], ['sitLean', 1], ['sitFold', 2],
+    ['sitScratch', 0.5], ['sitNeck', 0.5], ['sitWatch', 0.5], ['sitYawn', 0.3], ['sitRub', 0.4]],
   // on a sofa or an armchair (gl/room-people.js HOME_SEAT): the same, and the things people do at home
   sitHome: [['sitRest', 3], ['sitSprawl', 1.5], ['sitBack', 2], ['sitCross', 2], ['sitCrossR', 2], ['sitAnkles', 2], ['sitTuck', 1], ['sitPhone', 1.5], ['sitScroll', 1],
     ['sitMug', 2], ['sitCan', 1.5], ['sitBook', 1.5], ['sitRemote', 2], ['sitGame', 1.2], ['sitFold', 1], ['sitYawn', 0.4], ['sitStretch', 0.4]],
@@ -4694,6 +4809,7 @@ function wideKnees(P) {
 }
 // ROOM's gaits (actor-gait.js): walks solved by IK from where the feet go, each with its own stride
 ROOM_CLIPS.push(...gaitClips({ newPose, setR, zeroR, fk: fkLegs, B, BONES, REST, bump, smooth, TAU, DEG, aimFoot }));
+runGait = ROOM_CLIPS.find((c) => c.name === RUN_GAIT);
 // panic, and more to idle at (actor-moods.js); its seated ones are already sitOf's, so they get their Wide below
 ROOM_CLIPS.push(...moodClips({ stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet: IDLE_FEET, poses: { pockets: pocketsPose, wait: waitPose } }));
 // moments through the day (actor-moments.js, client/shared/npc-day.js): gl/room-people.js plays one in an idle slot
@@ -4779,6 +4895,31 @@ function rootOf(fn, a, S, fly = false) {
   for (let i = 0; i < S; i++) surge[i + 1] = surge[i] + v[i] - mean;
   const avg = surge.reduce((x, y) => x + y, 0) / (S + 1);
   return { stride: mean * S, surge: (p) => { const x = p * S, i = Math.floor(x), t = x - i; return surge[i] + (surge[Math.min(S, i + 1)] - surge[i]) * t - avg; } };
+}
+// A clip that leaves the floor (`lifts`: a run, actor-gait.js `spring`): how far its lowest sole is over the clip's own
+// floor at phase `ph`, metres, off a table of AIR_N poses made the first time it's asked. A body is stood on its lowest
+// sole (the bake's frames, gl/room-people.js), which put a runner's feet back on the ground in the air and dropped the
+// whole body a few centimetres at every flight instead of lifting it; this is what to stand it that much higher.
+const AIR_N = 64;
+function clipAir(clip, ph) {
+  if (!clip.airT) {
+    const SOLE = figureSole().map(([z, y]) => [y - REST[B.footL][1], z]), BALL = BONES[B.toeL][2], T = new Float64Array(AIR_N + 1);
+    for (let i = 0; i < AIR_N; i++) {
+      const W = fk(clip.fn(i / AIR_N));
+      let lo = Infinity;
+      for (const [f, t] of [[B.footL, B.toeL], [B.footR, B.toeR]]) for (const [y, z] of SOLE) {
+        const [M, py, pz] = z > BALL[2] ? [W[t], y - BALL[1], z - BALL[2]] : [W[f], y, z];
+        lo = Math.min(lo, M[5] * py + M[9] * pz + M[13]);
+      }
+      T[i] = lo;
+    }
+    const floor = Math.min(...T.subarray(0, AIR_N));
+    for (let i = 0; i < AIR_N; i++) T[i] -= floor;
+    T[AIR_N] = T[0];
+    clip.airT = T;
+  }
+  const x = (((ph % 1) + 1) % 1) * AIR_N, i = Math.floor(x), u = x - i;
+  return clip.airT[i] + (clip.airT[Math.min(AIR_N, i + 1)] - clip.airT[i]) * u;
 }
 // A gait walked another way than ahead (clip.dirFn, actor-gait.js): its root solved in eight headings, each the first
 // time it's asked for (a few milliseconds), and a heading between two mixed from them.
@@ -4888,12 +5029,14 @@ function bakeBegin(lod = 0, head = true, sil = 0, ground = null) {
     for (let v = 0; v < F.w.length; v++) if (F.b0[v] === B.head && F.b1[v] === B.head) c.push(F.p[v * 3], F.p[v * 3 + 1], F.p[v * 3 + 2]);
     crown = new Float64Array(c);
   }
+  const lean = !!(ACTOR_BAKE.skin && ACTOR_BAKE.hd), lead = !lod && !sil;
   return {
+    lean, lead,
     lod, sil, nv, nt: M.i.length / 3, W, rows, H, frames, top: 0, ci: 0, f: 0, F: 0, clips: {}, crown,
     ground: ground || new Float32Array(frames), ownGround: !ground,
-    pos: new Uint16Array(W * H * 4), nrm: new Uint16Array(W * H * 4), preview: new Float32Array(nv * frames * 3),
-    bones: lod ? null : new Float32Array(frames * ACTOR_HEAD_BONES.texels * 4),
-    skel: lod ? null : new Float32Array(frames * BONES.length * 12),
+    pos: lean ? null : new Uint16Array(W * H * 4), nrm: lean ? null : new Uint16Array(W * H * 4), preview: lean ? null : new Float32Array(nv * frames * 3),
+    bones: lod || (lean && !lead) ? null : new Float32Array(frames * ACTOR_HEAD_BONES.texels * 4),
+    skel: lod || (lean && !lead) ? null : new Float32Array(frames * BONES.length * 12),
     P: new Float32Array(nv * 3), Nn: new Float32Array(nv * 3), mat: new Float32Array(M.m), body: Float32Array.from({ length: nv * 4 }, (_, i) => M.body[i] || 0),
     rp: new Float64Array(M.p), rw: new Float64Array(M.w), b0: new Uint8Array(M.b0), b1: new Uint8Array(M.b1), ix: new Uint16Array(M.i),
   };
@@ -4901,6 +5044,8 @@ function bakeBegin(lod = 0, head = true, sil = 0, ground = null) {
 function bakeFrame(J) {
   const clip = CLIPS[J.ci], len = clipFrames(clip, J.lod);
   if (J.f === 0) J.clips[clip.name] = { row0: J.F, len, dur: clip.dur };
+  // a skinned body past the first is posed for the idle alone, which its `top` is measured off
+  if (J.lean && !J.lead && clip.name !== 'idle') { J.F += len; J.f = 0; J.ci++; return J.ci >= CLIPS.length; }
   const { nv, W, rows, P, Nn, rp, rw, b0, b1, ix, pos, nrm } = J;
   const ph = J.f / len, pose = clip.fn(ph);
   if (clip.surge) pose.root[2] += clip.surge(ph);
@@ -4917,6 +5062,8 @@ function bakeFrame(J) {
   }
   // Height: whichever foot is lowest touches the ground. The walk's bob comes out of this. A
   // silhouette after the first stands on the first one's ground, so the heads fit it too.
+  // (a run's in the air between steps: it stands that much over it, clipAir)
+  if (clip.lifts) minY -= clipAir(clip, ph);
   if (J.ownGround) J.ground[J.F] = minY; else minY = J.ground[J.F];
   const idle = clip.name === 'idle';
   for (let v = 0; v < nv; v++) { const y = (P[v * 3 + 1] -= minY); if (idle && y > J.top) J.top = y; }
@@ -4924,8 +5071,8 @@ function bakeFrame(J) {
     const h = S[B.head], C = J.crown;
     for (let i = 0; i < C.length; i += 3) { const y = h[1] * C[i] + h[5] * C[i + 1] + h[9] * C[i + 2] + h[13] - minY; if (y > J.top) J.top = y; }
   }
-  Nn.fill(0);
-  for (let t = 0; t < ix.length; t += 3) {
+  if (!J.lean) Nn.fill(0);
+  if (!J.lean) for (let t = 0; t < ix.length; t += 3) {
     const i0 = ix[t] * 3, i1 = ix[t + 1] * 3, i2 = ix[t + 2] * 3;
     const ux = P[i1] - P[i0], uy = P[i1 + 1] - P[i0 + 1], uz = P[i1 + 2] - P[i0 + 2];
     const vx = P[i2] - P[i0], vy = P[i2 + 1] - P[i0 + 1], vz = P[i2 + 2] - P[i0 + 2];
@@ -4935,13 +5082,13 @@ function bakeFrame(J) {
     Nn[i2] += nx; Nn[i2 + 1] += ny; Nn[i2 + 2] += nz;
   }
   const F = J.F;
-  for (let v = 0; v < nv; v++) {
+  if (!J.lean) for (let v = 0; v < nv; v++) {
     const o = ((F * rows + Math.floor(v / W)) * W + (v % W)) * 4;
     const nx = Nn[v * 3], ny = Nn[v * 3 + 1], nz = Nn[v * 3 + 2], l = Math.hypot(nx, ny, nz) || 1;
     pos[o] = toHalf(P[v * 3]); pos[o + 1] = toHalf(P[v * 3 + 1]); pos[o + 2] = toHalf(P[v * 3 + 2]); pos[o + 3] = 0x3c00;
     nrm[o] = toHalf(nx / l); nrm[o + 1] = toHalf(ny / l); nrm[o + 2] = toHalf(nz / l); nrm[o + 3] = 0;
   }
-  J.preview.set(P, F * nv * 3);
+  if (!J.lean) J.preview.set(P, F * nv * 3);
   if (J.bones) {
     for (const [bone, at] of [[B.head, ACTOR_HEAD_BONES.head], [B.neck, ACTOR_HEAD_BONES.neck], [B.handR, ACTOR_HEAD_BONES.handR]]) {
       const m = S[bone], o = (F * ACTOR_HEAD_BONES.texels + at) * 4;
@@ -4965,7 +5112,25 @@ function bakeFrame(J) {
   if (++J.f >= len) { J.f = 0; J.ci++; }
   return J.ci >= CLIPS.length;
 }
-const bakeOut = (J) => ({ nv: J.nv, nt: J.nt, W: J.W, rows: J.rows, H: J.H, frames: J.frames, pos: J.pos, nrm: J.nrm,
+// A skinned body's bind mesh, laid out as actorOutfitBody's: positions, normals (area-weighted, as a frame's are), the
+// material with two bones and a weight, the bodies' four numbers.
+function bindOut(J) {
+  const { nv, rp, rw, b0, b1, ix } = J, p = Float32Array.from(rp), n = new Float32Array(nv * 3), mb = new Float32Array(nv * 4);
+  for (let t = 0; t < ix.length; t += 3) {
+    const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const o of [a, b, c]) { n[o] += x; n[o + 1] += y; n[o + 2] += z; }
+  }
+  for (let v = 0; v < nv; v++) {
+    const o = v * 3, l = Math.hypot(n[o], n[o + 1], n[o + 2]) || 1;
+    n[o] /= l; n[o + 1] /= l; n[o + 2] /= l;
+    mb[v * 4] = J.mat[v]; mb[v * 4 + 1] = b0[v]; mb[v * 4 + 2] = b1[v]; mb[v * 4 + 3] = rw[v];
+  }
+  return { nv, nt: J.nt, W: J.W, rows: J.rows, H: J.H, frames: J.frames, skinned: true, p, n, mb, body: J.body, i: ix,
+    top: J.top, clips: J.clips, bones: J.bones, skel: J.skel, sil: J.sil, ground: J.ground };
+}
+const bakeOut = (J) => (J.lean ? bindOut(J) : { nv: J.nv, nt: J.nt, W: J.W, rows: J.rows, H: J.H, frames: J.frames, pos: J.pos, nrm: J.nrm,
   mat: J.mat, body: J.body, idx: J.ix, top: J.top, clips: J.clips, preview: J.preview, bones: J.bones, skel: J.skel, sil: J.sil, ground: J.ground });
 // The next job: each silhouette's near body (without its head) and then its far one. `_done` holds
 // the finished ones in that order.
@@ -4989,7 +5154,7 @@ function bakeInWorker() {
     _worker = w;
     w.onmessage = (e) => { if (e.data && e.data.bake && _worker === w) _bake = e.data.bake; w.terminate(); };
     w.onerror = () => { w.terminate(); if (_worker === w) _worker = false; };
-    w.postMessage({ hd: ACTOR_BAKE.hd });
+    w.postMessage({ hd: ACTOR_BAKE.hd, light: ACTOR_BAKE.light, skin: true });
     return true;
   } catch { _worker = false; return false; }
 }
@@ -5193,7 +5358,10 @@ export function actorSkinMix(a, pa, b, pb, k, opt = null) {
 // What a clip does to the face at `phase`: { open, round, shut }, or null if nothing.
 export function actorClipFace(name, phase) {
   const c = ROOM_CLIPS.find((x) => x.name === name);
-  return c?.face ? c.face(((phase % 1) + 1) % 1) : null;
+  if (!c) return null;
+  const ph = ((phase % 1) + 1) % 1, f = c.face ? c.face(ph) : null;
+  // a clip that leaves the floor says how high (gl/room-people.js stands it that much over its lowest sole)
+  return c.lifts ? { ...(f || {}), air: Math.max(f?.air || 0, clipAir(c, ph)) } : f;
 }
 
 // The body unposed, in bind space, with each vertex's two bones and the first one's weight: for the
@@ -5253,9 +5421,12 @@ export function actorOutfitBody(shape, tris = OUTFIT_BODY.tris) {
 // wears one waiting is drawn in their silhouette until it's back. Without a worker (Node, the gates) it's
 // built where it's asked for.
 const _outfits = new Map(), _outfitWant = [];
-let _outfitWorker = null, _outfitBusy = '';
+let _outfitWorker = null, _outfitBusy = '', _outfitRest = 0, _outfitRetryAt = 0, _outfitFails = 0;
 function outfitNext() {
-  if (_outfitBusy || !_outfitWant.length) return;
+  if (_outfitBusy) return;
+  // nothing to build for a while: the thread ends, and the next outfit nobody's worn makes another
+  clearTimeout(_outfitRest);
+  if (!_outfitWant.length) { _outfitRest = setTimeout(() => { if (!_outfitBusy && _outfitWorker) { _outfitWorker.terminate(); _outfitWorker = null; } }, 20000); return; }
   const sh = _outfitWant.shift(), k = outfitKey(sh);
   if (_outfits.has(k)) return outfitNext();
   _outfitBusy = k;
@@ -5265,17 +5436,28 @@ export function actorOutfitReady(shape) {
   if (!OUTFIT_BODY.on || !shape) return null;
   const k = outfitKey(shape), got = _outfits.get(k);
   if (got !== undefined) return got;
-  if (_outfitWorker === null) {
+  // ⚠ A WORKER THAT FAILS IN A BROWSER NEVER HANDS THE BUILDS TO THE PAGE (2026-12-19). It fell back to building
+  // every outfit body here, about a second each and up to `keep` of them, so one failed fetch (the dev server
+  // restarting as the worker loaded) froze the first step out of the Clone Facility for 20 s. Now the people wait
+  // in their silhouettes and the worker is tried again a little later; only Node (no document) builds in place.
+  const browser = typeof document !== 'undefined';
+  if (_outfitWorker === null && Date.now() >= _outfitRetryAt) {
     try {
-      if (typeof Worker !== 'function' || typeof document === 'undefined') throw 0;
+      if (typeof Worker !== 'function' || !browser) throw 0;
       const w = new Worker(new URL('./actor-outfit-worker.js', import.meta.url), { type: 'module' });
       w.onmessage = (e) => { const b = e.data && e.data.body; _outfits.set(_outfitBusy, b || null); _outfitBusy = ''; outfitNext(); };
-      w.onerror = () => { w.terminate(); _outfitWorker = false; };
+      w.onerror = () => {
+        w.terminate();
+        if (_outfitWorker === w) _outfitWorker = ++_outfitFails < 4 ? null : false;
+        _outfitRetryAt = Date.now() + 10000 * _outfitFails;
+        _outfitBusy = ''; _outfitWant.length = 0;   // asked for again by whoever still wears them
+      };
       _outfitWorker = w;
     } catch { _outfitWorker = false; }
   }
   if (_outfits.size >= OUTFIT_BODY.keep) return null;
-  if (_outfitWorker === false) { let b = null; try { b = actorOutfitBody(shape); } catch { /* the silhouette keeps them */ } _outfits.set(k, b); return b; }
+  if (_outfitWorker === false && !browser) { let b = null; try { b = actorOutfitBody(shape); } catch { /* the silhouette keeps them */ } _outfits.set(k, b); return b; }
+  if (!_outfitWorker) return null;
   if (_outfitBusy !== k && !_outfitWant.some((s) => outfitKey(s) === k)) _outfitWant.push(shape);
   outfitNext();
   return null;

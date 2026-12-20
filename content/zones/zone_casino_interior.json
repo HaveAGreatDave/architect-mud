@@ -1,238 +1,437 @@
 {
   "ambient_events": [
-    "A slot machine somewhere sings a jackpot no one won.",
-    "The cashier counts a strap of chips behind the bars without once looking up.",
-    "Somewhere a lever cranks down and three reels blur, then stop dead. A groan. Another credit gone.",
-    "A machine two rows over pays out in a clatter of coin, and every head in the room turns for a half-second of hope.",
-    "The neon over the door stutters, buzzes, and holds: a dying sign refusing to quit.",
-    "A woman in too much makeup works the slot row, laughing at jokes nobody's telling, watching for a wallet left open.",
-    "Two men have a low, ugly conversation by the cage. One of them isn't asking.",
-    "Security walks a sobbing man toward the back door with a hand on his neck. Nobody watches. Everybody watches.",
-    "Someone's been sick in the corner by the machines; a bored attendant throws sawdust on it and wanders off.",
-    "A cocktail waitress with dead eyes and a chrome tray threads the tables, comping drinks to whoever's losing fastest.",
-    "A hustler fans a deck for a stranger, all teeth and warmth, already counting the man's credits.",
-    "Someone whispers a number, a debt, a marker, a due date, and the air goes a half-degree colder.",
-    "The carpet gives a faint wet sound underfoot near the high table. Best not to look down.",
-    "A payphone by the restrooms rings, and rings, and stops. A moment later it starts again."
+    "A machine on the slot floor rings for a jackpot, and every head turns to see whose it isn't.",
+    "The cashier counts a strap of chips behind the bronze grille without once looking up.",
+    "A lever cranks down somewhere on the left, three reels spin, and somebody says a word their mother wouldn't like.",
+    "Coins pour into a tray. The man at the machine doesn't smile. He feeds it another credit.",
+    "A waiter in a white jacket threads the floor with a tray of drinks for whoever's losing fastest.",
+    "The game on the big screen goes to a replay, and the chairs in front of the book groan together.",
+    "A price on the book's board ticks down a few cents. Somebody in a wingback swears at it.",
+    "Two men in good suits have a quiet word by the cage. One of them isn't asking.",
+    "Security walks a man to the door with a hand on his elbow. He's still explaining his system.",
+    "Somebody at the felt calls Margo a cheat. She deals him another card anyway.",
+    "A woman in sequins works the slot floor, laughing at jokes nobody's telling, watching for a wallet left open.",
+    "The bulbs round every machine chase each other in the same direction, forever, and none of them ever catches up."
   ],
   "ambient_theme": "indoors",
   "bg_color": "#2a2620",
   "color": "#d8c8a0",
-  "description": "A low, windowless room in dying neon and old smoke, over a paisley carpet that hides blood and ash. Slot machines line one wall. The cashier's cage and the bookie's window are barred into the back, with the odds chalked up beside it. It smells of spilled liquor and ozone. Behind the machines, a door with no handle. Under a green-shaded lamp by the cage, an old woman deals a hand-shuffled game and calls every card aloud.",
+  "description": "A long room in oxblood and green marble under a black coffered ceiling, pink light in the cove and a chandelier over the door. Slot machines in lacquer and brass stand down the left, Margo's felt is in the middle, and the cashier's cage and the book are at the back, the book under a big screen with leather chairs in front of it. It smells of cigars and other people's money.",
   "exits": {
     "north": "zone_district_921_910"
   },
   "flags": {
     "building_name": "The Lucky Bastard",
     "claimable_asset": "casino",
-    "floor": "boards",
+    "floor": "stone",
     "is_building": true,
     "is_interior": true,
     "room": {
       "balcony": false,
       "d": 13,
       "decor": {
+        "art": [
+          {
+            "at": 3.7,
+            "h": 1.3,
+            "seed": 13,
+            "w": 2.2,
+            "wall": "right",
+            "y": 2.55
+          },
+          {
+            "at": -4.6,
+            "h": 1.1,
+            "seed": 5,
+            "w": 1.3,
+            "wall": "front",
+            "y": 2.45
+          },
+          {
+            "at": 4.6,
+            "h": 1.1,
+            "seed": 21,
+            "w": 1.3,
+            "wall": "front",
+            "y": 2.45
+          },
+          {
+            "at": 9.4,
+            "h": 1.5,
+            "seed": 34,
+            "w": 2.4,
+            "wall": "left",
+            "y": 2.45
+          },
+          {
+            "at": 8.6,
+            "h": 1.4,
+            "seed": 47,
+            "w": 1.6,
+            "wall": "right",
+            "y": 2.45
+          }
+        ],
+        "carpets": [
+          {
+            "rect": [
+              -6.92,
+              -1.8,
+              1.55,
+              6.9
+            ]
+          },
+          {
+            "rect": [
+              -0.75,
+              3.15,
+              3.9,
+              7.3
+            ]
+          },
+          {
+            "rect": [
+              -0.2,
+              6.2,
+              7.75,
+              10.35
+            ]
+          },
+          {
+            "rect": [
+              4.9,
+              6.92,
+              1.2,
+              6.2
+            ]
+          }
+        ],
+        "ceiling": {
+          "band": 0.7,
+          "cell": 2.2,
+          "drop": 0.3,
+          "glow": "#ff5aa0",
+          "hex": "#0c0a0b",
+          "kind": "coffer",
+          "trim": "#c9a14a"
+        },
+        "columnHex": "#121012",
+        "columns": [
+          [
+            -3.33,
+            1.88,
+            0.16
+          ],
+          [
+            -3.33,
+            4.22,
+            0.16
+          ],
+          [
+            -2.1,
+            1,
+            0.24
+          ],
+          [
+            2.1,
+            1,
+            0.24
+          ]
+        ],
         "doors": [
           {
-            "at": -5.5,
+            "at": -4,
             "finish": "steel",
             "w": 1,
             "wall": "back"
           }
         ],
-        "fans": [
-          [
+        "floor": {
+          "border": "#121012",
+          "field": "#121012",
+          "inset": 0.35,
+          "line": "#c9a14a",
+          "medallion": [
             0,
-            4.5,
-            0.7
+            2.6,
+            1.3
           ],
-          [
-            0,
-            9,
-            0.7
-          ]
-        ],
-        "litter": [
+          "ray": "#c9a14a",
+          "rays": 18,
+          "star": "sunburst",
+          "w": 0.22
+        },
+        "frieze": {
+          "h": 0.26,
+          "hex": "#0c0a0b",
+          "line": "#c9a14a",
+          "on": [
+            "front",
+            "left",
+            "right"
+          ],
+          "y": 3.72
+        },
+        "lights": [
           {
             "at": [
-              -4.6,
-              4.6
+              0,
+              2.6
             ],
-            "n": 22,
-            "r": [
-              0.8,
-              1.8
-            ],
-            "seed": 3
+            "drop": 1.5,
+            "k": 1.7,
+            "kind": "tiers",
+            "r": 0.75,
+            "tiers": 4
           },
           {
             "at": [
-              2.4,
-              6.5
+              3,
+              9.1
             ],
-            "n": 14,
-            "r": [
-              1.8,
-              1.4
-            ],
-            "seed": 9
-          }
-        ],
-        "neon": [
-          {
-            "at": 1.5,
-            "h": 0.36,
-            "hex": "#ff3e8a",
-            "lamp": 0.25,
-            "text": "THE LUCKY BASTARD",
-            "wall": "back",
-            "y": 3.7
+            "drop": 1.2,
+            "k": 1.4,
+            "kind": "tiers",
+            "r": 0.55,
+            "tiers": 3
           },
           {
-            "at": 4.6,
-            "h": 0.3,
-            "hex": "#ffc24a",
-            "lamp": 0.15,
-            "text": "SLOTS",
-            "wall": "left",
-            "y": 3.2
-          }
-        ],
-        "payphone": [
+            "at": [
+              -3.33,
+              3.05
+            ],
+            "drop": 1,
+            "k": 1.3,
+            "kind": "tiers",
+            "r": 0.45,
+            "tiers": 2
+          },
           {
-            "at": 2.2,
-            "note": "OUT OF ORDER",
-            "wall": "right",
-            "y": 1.5
+            "at": [
+              -4,
+              9.2
+            ],
+            "drop": 1,
+            "k": 1.3,
+            "kind": "tiers",
+            "r": 0.45,
+            "tiers": 2
+          },
+          {
+            "at": [
+              5.6,
+              3.7
+            ],
+            "drop": 1,
+            "k": 1.3,
+            "kind": "tiers",
+            "r": 0.45,
+            "tiers": 2
           }
         ],
         "pendants": [
           {
             "at": [
-              2.4,
-              6.5
+              1.2,
+              5.6
             ],
-            "k": 0.8,
+            "k": 0.9,
             "kind": "card",
-            "len": 1.6,
+            "len": 1.8,
             "tint": [
               0.95,
               1.12,
               0.85
             ],
             "y": 1.75
-          },
-          {
-            "at": [
-              -3,
-              3
+          }
+        ],
+        "pilasters": {
+          "hex": "#141012",
+          "points": [
+            [
+              "front",
+              -2.2
             ],
-            "k": 0.4,
-            "kind": "school",
-            "tint": [
-              1.15,
-              0.85,
-              0.75
+            [
+              "front",
+              2.2
             ],
-            "y": 3.2
-          },
-          {
-            "at": [
-              -3,
-              9
+            [
+              "front",
+              -5.4
             ],
-            "k": 0.4,
-            "kind": "school",
-            "tint": [
-              1.15,
-              0.85,
-              0.75
+            [
+              "front",
+              5.4
             ],
-            "y": 3.2
-          },
-          {
-            "at": [
-              4.5,
+            [
+              "left",
+              7.2
+            ],
+            [
+              "left",
+              11.6
+            ],
+            [
+              "right",
+              6.3
+            ],
+            [
+              "right",
+              9.6
+            ],
+            [
+              "right",
+              12.2
+            ]
+          ],
+          "trim": "#c9a14a",
+          "w": 0.36,
+          "y1": 3.7
+        },
+        "plants": [
+          [
+            -6.4,
+            0.6,
+            1.2
+          ],
+          [
+            6.4,
+            0.6,
+            1.2
+          ],
+          [
+            6.45,
+            10.8,
+            1.1
+          ]
+        ],
+        "runner": {
+          "along": "v",
+          "border": "#c9a14a",
+          "hex": "#7a0e1c",
+          "span": [
+            0.3,
+            1.32
+          ],
+          "w": 2.6
+        },
+        "sconces": {
+          "kind": "fan",
+          "points": [
+            [
+              "front",
+              -3.8
+            ],
+            [
+              "front",
+              3.8
+            ],
+            [
+              "left",
+              8.2
+            ],
+            [
+              "right",
+              7.9
+            ],
+            [
+              "right",
               11
             ],
-            "k": 0.4,
-            "kind": "school",
-            "tint": [
-              1.15,
-              0.92,
-              0.7
+            [
+              "back",
+              -1.4
             ],
-            "y": 3.2
-          }
-        ],
-        "salon": [
-          {
-            "at": 6,
-            "h": 1,
-            "seed": 13,
-            "w": 1.6,
-            "wall": "right",
-            "y": 2.5
-          }
-        ],
+            [
+              "back",
+              -6.3
+            ]
+          ],
+          "y": 2.4
+        },
         "signs": [
           {
-            "along": -5.5,
-            "h": 0.12,
+            "along": 0,
+            "font": "Monoton",
+            "h": 0.26,
+            "hex": "#ff3e8a",
+            "style": "neon",
+            "text": "The Lucky Bastard",
+            "wall": "front",
+            "y": 3.55
+          },
+          {
+            "along": 3.55,
+            "font": "Limelight",
+            "h": 0.3,
+            "hex": "#ffc24a",
+            "style": "channel",
+            "text": "Slots",
+            "wall": "left",
+            "y": 3.25
+          },
+          {
+            "along": -4,
+            "h": 0.1,
             "hex": "#f2efe4",
-            "plate": true,
             "plateHex": "#5a1414",
-            "text": "STAFF ONLY",
+            "style": "plate",
+            "text": "Staff only",
             "wall": "back",
-            "y": 2.5
+            "y": 2.45
           },
           {
-            "along": -1.5,
-            "h": 0.14,
+            "along": -1.4,
+            "h": 0.07,
             "hex": "#161206",
-            "plate": true,
             "plateHex": "#c8a050",
-            "text": "NO MARKERS",
+            "style": "enamel",
+            "text": "The house takes no markers",
             "wall": "back",
-            "y": 3.05
+            "y": 1.75
           },
           {
-            "along": 9.5,
-            "h": 0.12,
+            "along": 11.9,
+            "h": 0.08,
             "hex": "#161206",
-            "plate": true,
             "plateHex": "#c8a050",
-            "text": "HOUSE KEEPS 7%",
+            "style": "enamel",
+            "text": "House keeps 7%",
             "wall": "right",
-            "y": 2.6
+            "y": 1.75
           }
         ],
         "walls": {
-          "hex": "#5a2e3c",
-          "kind": "walnut",
-          "rail": 1.1,
-          "trim": "#8a7a4a",
-          "y1": 1.1
+          "hex": "#1f4a3a",
+          "kind": "marble",
+          "pitch": 1.1,
+          "trim": "#c9a14a",
+          "y1": 1.25
         }
       },
       "doors": {
         "north": 0
       },
       "face": 0,
+      "ground": "marble",
       "h": 4.5,
       "street_door": {
-        "fanlight": true,
-        "glass": "#7a4a5a",
+        "glass": "#6a3a4a",
         "kind": "swing",
-        "trim": "#8a7a4a",
-        "w": 2
+        "monogram": "LB",
+        "runner": "#7a0e1c",
+        "trim": "#c9a14a",
+        "w": 3
       },
       "studio": false,
       "tone": {
-        "ceiling": "#2a2024",
-        "floor": "#3a2a22",
-        "trim": "#8a7a4a",
-        "wall": "#4a2a36"
+        "accent": "#c9a14a",
+        "ceiling": "#0c0a0b",
+        "floor": "#e4dccb",
+        "trim": "#c9a14a",
+        "wall": "#4a0e18"
       },
       "w": 14,
       "windowless": true

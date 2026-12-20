@@ -465,7 +465,8 @@ function driveCurveOf(d) {
   let anyDrive = 0, anyGrowl = 0, unstarted = 0, unstopped = 0;
   for (const seed of seeds) {
     nodes = [];
-    const res = A.speak('testing one two three', { seed });
+    // off the TV: there every voice drops its rolled drive and growl (tvNatural, held below)
+    const res = A.speak('testing one two three', { seed, channel: 'npc' });
     check(`${seed}: speaks and reports a duration`, res && res.duration > 0, JSON.stringify(res));
     const oscs = nodes.filter(n => n.kind === 'osc');
     // ⚠ EVERY SOURCE MUST BE STARTED AND STOPPED. The voice collects its
@@ -487,6 +488,13 @@ function driveCurveOf(d) {
   }
   check('every oscillator the voice builds is started', unstarted === 0, `${unstarted} left unstarted`);
   check('…and stopped, so a cancelled line leaves nothing running', unstopped === 0, `${unstopped} left unstopped`);
+  // On the TV nobody is driven or growls, whatever they rolled (audio-engine.js tvNatural).
+  for (const seed of seeds) {
+    nodes = [];
+    A.speak('testing one two three', { seed, channel: 'tv' });
+    check(`${seed}: on the TV, no drive and no growl`,
+      !nodes.some(n => n.kind === 'shaper') && nodes.filter(n => n.kind === 'osc').length === 3);
+  }
   check('some voices are driven and some are clean', anyDrive > 0 && anyDrive < seeds.length, `${anyDrive}/${seeds.length}`);
 
   // The traits have to be RARE. A trait every voice has marks nobody out, which

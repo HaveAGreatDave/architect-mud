@@ -34,6 +34,8 @@ const A = {
 };
 const mirror = (a) => [a[0], -a[1], -a[2], a[3]];
 const SIZES = [0.55, 0.8, 1];
+/** A moment's hold, [start, end] of its phase, by size 1..3: a small one is over sooner, a big one holds. */
+export const momentWin = (size) => [0.12, 0.12 + 0.34 + 0.3 * SIZES[size - 1]];
 
 export function momentClips(h) {
   const { stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet } = h;
@@ -95,7 +97,7 @@ export function momentClips(h) {
       armK(P, s, 'downR', 'hipR', Math.max(hip1, hip2), -10 + 20 * pat); armK(P, other(s), 'downR', chest ? 'chestR' : 'hipR', Math.max(chest, 0.6 * hip2), -10 + 20 * pat);
       setR(P, 'neck', 10 * DEG * a * (hip1 + hip2), 0, 0); setR(P, 'head', 12 * DEG * a * Math.max(hip1, hip2, chest), sg(s) * 8 * DEG * hip1, 0);
     },
-    // a phone out for a glance, the thumb going, and away
+    // a phone out for a glance, the thumb going, and away (gl/figure-reach.js takes it out of the pocket and back)
     phone(P, p, s, a, [w0, w1]) {
       const k = held(p, w0, w1), flick = Math.max(0, Math.sin(5 * TAU * p)) * k;
       armK(P, s, 'downR', 'phoneR', k, -18 + 6 * flick); rest(P, other(s));
@@ -196,8 +198,7 @@ export function momentClips(h) {
   for (const [move, fn] of Object.entries(MOVES)) {
     for (const side of ['R', 'L']) {
       SIZES.forEach((amp, i) => {
-        // a small one is over sooner; a big one holds
-        const win = [0.12, 0.12 + 0.34 + 0.3 * amp];
+        const win = momentWin(i + 1);
         const pose = (p) => { const P = stance(p); fn(P, p, side, amp, win); return P; };
         const face = FACE[move] ? (p) => FACE[move](p, win) : undefined;
         const name = `${move}.${side}${i + 1}`;

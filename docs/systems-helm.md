@@ -38,8 +38,8 @@ Every verb gates on the `echelon_bridge` zone flag.
   `SAIL_MS_PER_TILE_COURSE = 5000`.
 - **Console shell:** `client/game/js/panels/helm-mode.js` (`openHelm()`, brass/glass
   dash, telegraph, NAV scope; `isHelmActive()` gates room renders like
-  `isFlightSimActive()`). Carries the shared seat ladder (`seat-ladder.js`): **⊟** collapses
-  just the scrollback log, **⛶** fullscreens (log + command bar hidden), **⤢** is big screen.
+  `isFlightSimActive()`). Carries the shared seat ladder (`seat-ladder.js`): the
+  scrollback log is always folded, **⛶** hides the command bar too, **⤢** is big screen.
   The console, chips and placard stay hidden while the loading screen is up (`helm-loading`).
   **⌖** puts the eye on her bridge (`helm-bridge`): the wheelhouse is drawn round you
   (interior-shell's `bridge`), her own hull is skipped (`ownHull`), the console and readout

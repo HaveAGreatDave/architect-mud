@@ -1,0 +1,47 @@
+{
+  "description": "A screen as wide as a car on the wall over the book, between the two odds boards, showing whatever game the book is taking money on. The picture is very good. The results are the same.",
+  "flags": {
+    "aliases": [
+      "tv",
+      "television",
+      "screen",
+      "big screen",
+      "set"
+    ],
+    "broadcast_device_type": "tv",
+    "broadcast_receiver": true,
+    "channel_default": 7,
+    "interactions": [
+      "watch"
+    ],
+    "look": {
+      "arche": "screen",
+      "dims": [
+        3,
+        0.08,
+        1.69
+      ],
+      "form": "flat"
+    },
+    "spot": {
+      "along": 3,
+      "turn": 0,
+      "wall": "back",
+      "y": 3.1
+    },
+    "tuned_channel": 7,
+    "tv": true,
+    "tv_dial_freq": 7,
+    "tv_public": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_casino_book_screen",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the big screen",
+  "object_type": "tv",
+  "power_draw_kw": 0.4,
+  "price": 0,
+  "zone_id": "zone_casino_interior"
+}

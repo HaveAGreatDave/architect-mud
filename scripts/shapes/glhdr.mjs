@@ -140,6 +140,10 @@ const keepHue = (c) => {
   if (!/float k = clamp\(\(m - 1\.0\) \/ 1\.5, 0\.0, 1\.0\);/.test(src) || !src.includes('k * k * 0.7')) {
     problems.push('hdr.js keepHue no longer matches the copy tested here — edit the two together');
   }
+  // a depth buffer blitted to another size comes back unscaled on ANGLE's D3D11, with no error (hdr.js stretchDepth)
+  for (const m of src.matchAll(/blitFramebuffer\(0, 0, (\w+), (\w+), 0, 0, (\w+), (\w+), gl\.DEPTH_BUFFER_BIT/g)) {
+    if (m[1] !== m[3] || m[2] !== m[4]) problems.push(`hdr.js blits a depth buffer to another size (${m[1]}x${m[2]} to ${m[3]}x${m[4]}): stretch it with a shader`);
+  }
   console.log('  · the shader still carries the same five coefficients and the same lerp');
 }
 

@@ -103,6 +103,7 @@
   "dodge": 4,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy comes down off the pipes in one long silent drop toward $player.",

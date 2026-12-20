@@ -1,5 +1,5 @@
 {
-  "description": "A modest oval of green felt, hand-worn, ringed by four club chairs under one low lamp. No chip readers, no screens: a hand-shuffled deck squared at the dealer's end and a brass tray of chips going dull. Cards are dealt by hand and called aloud, so you can play it blind and keep the thread.",
+  "description": "Margo's table: an oval of green felt in a walnut rail with a brass edge, under one green lamp. No chip readers and no screens, a deck she shuffles by hand and calls aloud, so you can play it blind and keep the thread.",
   "flags": {
     "game_table_id": "gametable_neonvig_oldschool",
     "interactions": [
@@ -16,8 +16,8 @@
     },
     "spot": {
       "at": [
-        2.4,
-        6.5
+        1.2,
+        5.6
       ],
       "turn": 0
     }

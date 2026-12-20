@@ -20,6 +20,7 @@ import { maskColours, OFFICIAL_KIT, MEDIC_KIT, CREW_KIT } from '../rink/hud.js';
 import { FLANK, cupColour, kenWave, LIVERY_W, LIVERY_H } from '../rink/livery.js';
 import { CUP_DESIGNS } from '../../../../shared/cup-design.js';
 import { GOOSE_PARTS, GOOSE_T, GOOSE_H } from '../../../../shared/goose-emblem.js';
+import { buildStick, stickLook } from './arena-stick.js';
 
 export const STRIDE = 13;
 
@@ -42,6 +43,9 @@ export const HEAD_AT = [0.02, -0.03];
 // and the brim's height, which the cage and the visor hang from. ⚠ The arena smoke measures every
 // haircut against this shell: move one number and run it.
 export const HELM_C = [-0.02, 0.08], HELM_OPEN = 0.45, HELM_BROW = 0.15, BRIM_U = 0.12;
+// The stick's shaft where the hands go round a kitted figure, its radius in feet: a pro shaft is about an inch by
+// three quarters. rink/figure-rig.js closes the figure's fist round it (rinkGripHold).
+export const STICK_R = 0.037;
 // How far in front of the head joint the cage and the visor stand at height `u`: off the face,
 // pulled in toward the chin, and in to the shell at the brim.
 export function faceRad(R, u) {
@@ -62,6 +66,8 @@ export function headRecord(C, Fh, Sd, Uh, o, lv = 1, blood = 0, helmet = false) 
   const T = V.sub(C, V.add(V.add(V.mul(X, HEAD_A[0]), V.mul(Y, HEAD_A[1] + (face.paint ? FACE_UP : 0))), V.mul(Z, HEAD_A[2])));
   return {
     M: new Float32Array([X[0], X[1], X[2], 0, Y[0], Y[1], Y[2], 0, Z[0], Z[1], Z[2], 0, T[0], T[1], T[2], 1]),
+    // his face, moving (rink/faces.js rinkExpr), for gl/arena-heads.js's paint
+    ex: o.expr || null,
     lv, face, blood, hs: helmet && face.style === QUIFF ? 0 : helmet && o.goalie && face.style === LONG ? TOUSLED : face.style,
   };
 }
@@ -632,6 +638,12 @@ export function buildBody(b, bt, J, o) {
   const tl = V.len(V.sub(J[2], J[0]));
   const stump = (C, n, r) => { disc(b, C, n, r, RAW, 10, 0.06); if (det) disc(b, V.add(C, V.mul(n, 0.035)), n, r * 0.35, BONE, 8, 0.02); };
   const lseg = hi ? 18 : det ? 10 : 6, plain = K === OFFICIAL_KIT || K === MEDIC_KIT || K === CREW_KIT;
+  // `o.figure`: his body, arms, legs and head are the close-up figure (gl/arena-figures.js), so only the gear round
+  // it is built here: the skates, the gloves, the helmet with its cage or visor, and the stick. A skater only.
+  const fig = !!o.figure && !gk;
+  // `o.figure` 'kit': the figure wears its own skates, gloves and helmet shell too (figure-kits.js), so only the cage or
+  // visor and the stick are built here
+  const kitFig = fig && o.figure === 'kit';
 
   // legs
   for (const [hip, kn, an, toe, side] of [[10, 11, 12, 16, 1], [13, 14, 15, 17, -1]]) {
@@ -642,6 +654,7 @@ export function buildBody(b, bt, J, o) {
       stump(J[kn], V.norm(V.sub(J[kn], J[hip])), 0.24);
       continue;
     }
+    if (kitFig) continue;
     // the skate in the foot's own frame (rink/util.js): lifted with the foot, rolled onto its
     // edge with the shin. Standing, these are the old fixed heights.
     const fr = footFrame(A, T, J[kn]), at = fr.at;
@@ -657,6 +670,7 @@ export function buildBody(b, bt, J, o) {
       box(b, at(0.14, 0, -0.31), at(0.2, 0, -0.03), 0.1, 0.03, mix(BOOT, 0.25), fr.X);
       box(b, at(-0.28, 0, -0.23), at(-0.31, 0, 0.07), 0.06, 0.025, mix(BOOT, 0.15), fr.X);
     }
+    if (fig) continue;
     if (gk) {
       // THE PADS ARE BOARDS, NOT TUBES: flat-faced, about eleven inches wide, from the skate to
       // above the knee, with the knee stack on top and the club's colour in bars across the face.
@@ -688,8 +702,8 @@ export function buildBody(b, bt, J, o) {
       }
     }
   }
-  tube(b, J[10], J[13], gk ? 0.6 : plain ? 0.5 : 0.56, gk ? 0.6 : plain ? 0.5 : 0.56, pants, seg);
-  if (!gk) tube(b, V.add(V.lerp(J[10], J[13], 0.5), V.add(V.mul(F, -0.2), [0, 0, 0.02])), V.add(V.lerp(J[10], J[13], 0.5), V.add(V.mul(F, -0.17), [0, 0, -0.38])), plain ? 0.33 : 0.4, plain ? 0.3 : 0.36, pants, seg);
+  if (!fig) tube(b, J[10], J[13], gk ? 0.6 : plain ? 0.5 : 0.56, gk ? 0.6 : plain ? 0.5 : 0.56, pants, seg);
+  if (!gk && !fig) tube(b, V.add(V.lerp(J[10], J[13], 0.5), V.add(V.mul(F, -0.2), [0, 0, 0.02])), V.add(V.lerp(J[10], J[13], 0.5), V.add(V.mul(F, -0.17), [0, 0, -0.38])), plain ? 0.33 : 0.4, plain ? 0.3 : 0.36, pants, seg);
 
   // torso
   const ju = o.jerseyUp || 0;
@@ -703,10 +717,10 @@ export function buildBody(b, bt, J, o) {
     rings[ci] = { ...rings[ci], rs: lerp(0.5, 0.62, k), rf: lerp(0.34, 0.5, k) };
     rings.push({ c: V.add(J[3], [0, 0, 0.25 * k]), S: Ss, F, rs: 0.55 * k + 0.1, rf: 0.5 * k + 0.1, f: 1.25 });
   }
-  loft(bt, rings, [1, 1, 1, 1], o.slot || null, hi ? 30 : det ? 16 : 12, hi ? 2.4 : 2);
+  if (!fig) loft(bt, rings, [1, 1, 1, 1], o.slot || null, hi ? 30 : det ? 16 : 12, hi ? 2.4 : 2);
   // a hockey sweater's laced neck: the V cut down the front of the collar, and close up the lace
   // across it, on the sweater's surface (SK_RINGS through the top of the chest)
-  if (det && !gk && !plain && ju <= 0.3) {
+  if (det && !gk && !plain && !fig && ju <= 0.3) {
     const out = hi ? 0.03 : 0.015, top = V.add(V.add(J[0], V.mul(U, 1.0 * tl)), V.mul(F, 0.38 + out)), bot = V.add(V.add(J[0], V.mul(U, 0.85 * tl)), V.mul(F, 0.51 + out));
     for (const sd of [1, -1]) box(b, V.add(top, V.mul(Ss, sd * 0.13)), bot, 0.024, 0.012, mix(jersey, -0.55), F);
     if (hi) for (const k of [0.25, 0.5, 0.75]) { const p = V.add(V.lerp(top, bot, k), V.mul(F, 0.01)), w = 0.13 * (1 - k); box(b, V.add(p, V.mul(Ss, w)), V.sub(p, V.mul(Ss, w)), 0.016, 0.012, trim, F); }
@@ -720,13 +734,15 @@ export function buildBody(b, bt, J, o) {
     const wrist = V.sub(H, V.mul(dir, gk ? 0.15 : 0.2));
     // the shoulder pad under the sweater: a cap over the joint, tucked in under the sweater's
     // own shoulder so it rounds it off rather than standing out of it as a ball
-    ellipsoid(b, V.add(V.add(S, V.mul(U, 0.02)), V.mul(Ss, -side * 0.04)), Ss, F, U, [0.37 * ar, 0.36 * ar, 0.3 * ar], jersey, hi ? 16 : det ? 10 : 8, hi ? 10 : det ? 6 : 5);
-    const AP = [V.add(S, V.mul(U, 0.04)), E, wrist], slv = fine(SLEEVE).map(([u, rs, rf, off]) => [u, rs * ar, rf * ar, off]);
-    if (missing[side > 0 ? 'armL' : 'armR'] && !gk) { loft(b, limbRings(AP, Ss, F, slv.filter((q) => q[0] <= 1)), jersey, null, lseg); stump(V.add(E, V.mul(dir, 0.15)), dir, 0.2); continue; }
-    loft(b, limbRings(AP, Ss, F, slv), jersey, null, lseg);
-    const fore = V.len(V.sub(wrist, E)) || 1, cuffBand = (at, w, col) => loft(b, limbRings(AP, Ss, F, profSpan(slv, 1 + at - w / fore / 2, 1 + at + w / fore / 2), 1.04), col, null, lseg);
-    if (K.sleeve) { for (const sb of K.sleeve) cuffBand(sb.at, sb.w, rgb(sb.col)); }
-    else if (!K.stripes) { cuffBand(0.3, 0.1, trim); cuffBand(0.48, 0.06, trim); }
+    if (!fig) {
+      ellipsoid(b, V.add(V.add(S, V.mul(U, 0.02)), V.mul(Ss, -side * 0.04)), Ss, F, U, [0.37 * ar, 0.36 * ar, 0.3 * ar], jersey, hi ? 16 : det ? 10 : 8, hi ? 10 : det ? 6 : 5);
+      const AP = [V.add(S, V.mul(U, 0.04)), E, wrist], slv = fine(SLEEVE).map(([u, rs, rf, off]) => [u, rs * ar, rf * ar, off]);
+      if (missing[side > 0 ? 'armL' : 'armR'] && !gk) { loft(b, limbRings(AP, Ss, F, slv.filter((q) => q[0] <= 1)), jersey, null, lseg); stump(V.add(E, V.mul(dir, 0.15)), dir, 0.2); continue; }
+      loft(b, limbRings(AP, Ss, F, slv), jersey, null, lseg);
+      const fore = V.len(V.sub(wrist, E)) || 1, cuffBand = (at, w, col) => loft(b, limbRings(AP, Ss, F, profSpan(slv, 1 + at - w / fore / 2, 1 + at + w / fore / 2), 1.04), col, null, lseg);
+      if (K.sleeve) { for (const sb of K.sleeve) cuffBand(sb.at, sb.w, rgb(sb.col)); }
+      else if (!K.stripes) { cuffBand(0.3, 0.1, trim); cuffBand(0.48, 0.06, trim); }
+    }
     if (gk && side > 0 && o.gloves !== false) {
       // the trapper: the cuff, the round pocket, the deep mitt
       const tc = V.add(H, V.mul(dir, 0.15));
@@ -736,7 +752,7 @@ export function buildBody(b, bt, J, o) {
     } else if (gk && o.gloves !== false) {
       const up = V.norm(V.sub(U, V.mul(F, V.dot(U, F))));
       boxAxes(b, V.add(H, V.mul(F, 0.12)), V.cross(F, up), up, F, 0.38, 0.58, 0.06, rgb('#eceef1'));
-    } else if (o.gloves !== false) {
+    } else if (o.gloves !== false && !kitFig) {
       // a hockey glove: the gauntlet flaring open toward the elbow, a trim band round it,
       // the padded back of the hand with its finger rolls, and the thumb
       const cuff0 = V.sub(wrist, V.mul(dir, 0.36)), palm = V.add(H, V.mul(dir, 0.15));
@@ -760,7 +776,7 @@ export function buildBody(b, bt, J, o) {
           ellipsoid(b, V.add(V.lerp(wrist, palm, 0.45), V.mul(p2, -0.1)), p1, p2, dir, [0.19, 0.06, hl * 0.8], mix(glove, 0.35), 10, 4);
         }
       }
-    } else {
+    } else if (!fig) {
       tube(b, wrist, H, 0.15, 0.14, skin, seg);
       box(b, V.sub(H, V.mul(dir, 0.05)), V.add(H, V.mul(dir, 0.22)), 0.15, 0.13, skin);
     }
@@ -770,27 +786,31 @@ export function buildBody(b, bt, J, o) {
   const Hc = J[3];
   if (missing.head) stump(J[2], U, 0.24);
   else if (ju <= 0.3) {
-    tube(b, J[2], V.add(Hc, V.mul(U, -0.28)), 0.2, 0.19, o.helmet === false ? skin : rgb('#202228'), seg);
+    if (!fig) tube(b, J[2], V.add(Hc, V.mul(U, -0.28)), 0.2, 0.19, o.helmet === false ? skin : rgb('#202228'), seg);
     const look = J.meta && J.meta.look ? V.norm(J.meta.look) : V.norm([F[0], F[1], F[2] * 0.4 - 0.05]);
     const Fh = look, Sd = V.norm(V.cross([0, 0, 1], Fh)), Uh = V.cross(Fh, Sd);
-    const R = gk ? 0.52 : 0.46;
+    // (the figure's own shell is fitted close to his skull, figure.js FIGURE_HATS shell, so the cage or visor hung from
+    // it is drawn round a smaller head)
+    const R = gk ? 0.52 : kitFig ? 0.41 : 0.46;
     // The shell's middle. It sits forward and up of the head joint so the generator's brow and
     // crown and four of its five haircuts clear it (a quiff is drawn cropped, headRecord), and
     // the cage and the visor hang from its brim.
     const C0 = V.frame(Hc, Fh, HELM_C[0], Uh, HELM_C[1]);
     // a bloody nose and mouth when he's been hit, or is bleeding
     const bloody = (o.react || 0) > 0.15 || (o.blood || 0) > 0.25;
-    // the generator's head as a record, or the old face poking forward of the shell
-    if (o.heads) o.heads.push(headRecord(V.frame(Hc, Fh, HEAD_AT[0], Uh, HEAD_AT[1]), Fh, Sd, Uh, o, o.headLv ?? 1, bloody ? Math.min(1, 0.55 + (o.blood || 0)) : 0, o.helmet !== false));
+    // the generator's head as a record, or the old face poking forward of the shell (the figure has its own)
+    if (fig) { /* the figure's head is in the shell */ } else if (o.heads) o.heads.push(headRecord(V.frame(Hc, Fh, HEAD_AT[0], Uh, HEAD_AT[1]), Fh, Sd, Uh, o, o.headLv ?? 1, bloody ? Math.min(1, 0.55 + (o.blood || 0)) : 0, o.helmet !== false));
     else ellipsoid(b, V.frame(Hc, Fh, 0.16, Uh, -0.2), Fh, Sd, Uh, [0.3, 0.3, 0.36], skin, det ? 10 : 7, det ? 7 : 5);
     if (o.helmet === false) {
-      if (!o.heads) {
+      if (!o.heads && !fig) {
         sphere(b, Hc, R * 0.86, skin, det ? 10 : 7, det ? 7 : 5);
         ellipsoid(b, V.frame(Hc, Fh, -0.08, Uh, 0.1), Fh, Sd, Uh, [R * 0.88, R * 0.9, R * 0.74], rgb(o.hair || '#2a1c14'), det ? 10 : 7, 5);
       }
     } else if (o.heads && gk) {
       buildMask(b, bt, Hc, Fh, Sd, Uh, o, det);
-    } else if (o.heads) {
+    } else if (kitFig) {
+      // the figure's own shell (figure.js shellHelmet)
+    } else if (o.heads || fig) {
       // open at the face, the generator's head inside it, the dark liner showing round the
       // opening
       helmetShell(b, C0, Fh, Sd, Uh, [R, R, R * 0.92], helmet, hi ? 24 : det ? 16 : 10, hi ? 14 : det ? 10 : 6, HELM_OPEN, HELM_BROW);
@@ -799,7 +819,7 @@ export function buildBody(b, bt, J, o) {
       ellipsoid(b, C0, Fh, Sd, Uh, [R, R, R * 0.92], helmet, det ? 14 : 8, det ? 9 : 5);
     }
     if (o.helmet !== false) {
-      if (det && !gk) {
+      if (det && !gk && !kitFig) {
         // the ridge over the crown, the ear guards over the ears, the strap under the chin
         ellipsoid(b, V.frame(C0, Fh, -0.02, Uh, R * 0.86), Fh, Sd, Uh, [R * 0.8, R * 0.22, R * 0.12], mix(helmet, 0.1), 10, 4);
         for (const sd of [1, -1]) disc(b, V.frame(Hc, Fh, -0.01, Sd, sd * R * 0.93, Uh, -0.09), V.mul(Sd, sd), 0.17, mix(helmet, -0.15), 10, 0.06);
@@ -807,12 +827,12 @@ export function buildBody(b, bt, J, o) {
       }
     }
     if (det) {
-      if (!o.heads) {
+      if (!o.heads && !fig) {
         for (const sd of [0.13, -0.13]) sphere(b, V.frame(Hc, Fh, 0.43, Sd, sd, Uh, -0.16), 0.04, EYE, 6, 4);
         sphere(b, V.frame(Hc, Fh, 0.47, Uh, -0.3), 0.07, mix(skin, -0.12), 6, 4);
         if (bloody) box(b, V.frame(Hc, Fh, 0.46, Uh, -0.34), V.frame(Hc, Fh, 0.42, Uh, -0.62), 0.03, 0.02, rgb('#96080e'));
       }
-      if (o.helmet !== false && o.face !== 'visor' && !(gk && o.heads)) {
+      if (o.helmet !== false && o.face !== 'visor' && o.face !== 'bare' && !(gk && o.heads)) {
         // the cage: bars over the face, in the head's frame, clipped to the brim at the top
         const col = gk ? CAGE_GK : CAGE;
         const pt = (ang, u) => { const rad = faceRad(R, u); return V.frame(Hc, Fh, Math.cos(ang) * rad, Sd, Math.sin(ang) * rad, Uh, u); };
@@ -825,21 +845,33 @@ export function buildBody(b, bt, J, o) {
 
   // stick
   if (J[18] && J[19] && J[20]) {
-    const stick0 = b.n, bend = J.meta && J.meta.bend;
-    if (bend) { tube(b, J[18], bend, 0.07, 0.065, STICK, 6); tube(b, bend, J[19], 0.065, gk ? 0.09 : 0.06, STICK, 6); }
-    else tube(b, J[18], J[19], 0.07, gk ? 0.09 : 0.06, STICK, 6);
-    tube(b, J[18], V.lerp(J[18], J[19], 0.06), 0.08, 0.077, TAPE, 6);
+    // round a kitted figure the stick is the figure's, its butt swung out to his reach (rink/figure-rig.js figureButt,
+    // which his figure's rows set on J this frame)
+    const BT = kitFig && J.figStick ? J.figStick.butt : J[18];
+    const stick0 = b.n, bend = !BT || BT === J[18] ? J.meta && J.meta.bend : null;
+    // a figure carries a real stick (gl/arena-stick.js), its shaft the one his fist closes round: a composite shaft
+    // tapering into a cupped, taped blade that stands on the heel-to-toe line, his own curve the right way for his
+    // shot; the comic line only close up. The old body keeps the old stick, which its mitts were made for.
+    if (fig && buildStick(b, BT, J[19], J[20], stickLook(o), det, { r: STICK_R, bend, ink: hi })) { /* built */ } else {
+    // round a kitted figure the shaft is a pro's (rink/figure-rig.js STICK_R), which his fist closes round; the old
+    // body's mitts wanted it thicker
+    const r0 = kitFig ? STICK_R : 0.07, r1 = kitFig ? STICK_R * 0.93 : 0.065, rH = gk ? 0.09 : kitFig ? STICK_R * 0.9 : 0.06;
+    if (bend) { tube(b, BT, bend, r0, r1, STICK, 6); tube(b, bend, J[19], r1, rH, STICK, 6); }
+    else tube(b, BT, J[19], r0, rH, STICK, 6);
+    // the knob's tape, a little proud of the shaft
+    tube(b, BT, V.lerp(BT, J[19], 0.06), kitFig ? STICK_R * 1.25 : 0.08, kitFig ? STICK_R * 1.08 : 0.077, TAPE, 6);
     // the blade, curved: straight from the heel, then bending toward the toe. It lies in the
     // shaft's plane (blade and shaft are one piece), so it tips with the stick instead of
     // standing bolt upright whatever the stick is doing.
     const mid = V.lerp(J[19], J[20], 0.55), bl = V.sub(J[20], J[19]), nrm = V.norm([-bl[1], bl[0], 0]);
     const toe = V.add(J[20], V.mul(nrm, 0.12));
-    const blU = V.norm(bl), shU = V.norm(V.sub(J[18], J[19])), upR = V.sub(shU, V.mul(blU, V.dot(shU, blU)));
+    const blU = V.norm(bl), shU = V.norm(V.sub(BT, J[19])), upR = V.sub(shU, V.mul(blU, V.dot(shU, blU)));
     const bu = V.len(upR) > 0.2 ? V.norm(upR) : [0, 0, 1], o13 = V.mul(bu, 0.13), o12 = V.mul(bu, 0.12), o125 = V.mul(bu, 0.125);
     box(b, V.add(J[19], o13), V.add(mid, o13), 0.03, 0.13, STICK, bu);
     box(b, V.add(mid, o13), V.add(toe, o12), 0.03, 0.12, STICK, bu);
     if (det) { box(b, V.add(V.lerp(J[19], J[20], 0.15), o13), V.add(mid, o13), 0.034, 0.12, TAPE, bu); box(b, V.add(mid, o13), V.add(V.lerp(mid, toe, 0.7), o125), 0.034, 0.115, TAPE, bu); }
     noInk(b, stick0);
+    }
   }
   if (J.meta && J.meta.bottle) tube(b, J.meta.bottle, V.add(J.meta.bottle, [0, 0, -0.75]), 0.12, 0.13, rgb('#468cdc'), 8);
 }

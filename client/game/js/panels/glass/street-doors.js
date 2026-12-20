@@ -34,6 +34,7 @@ const IN_BACK = (2 * LEAF_TH) / TILE_M;
 import { emitDecoFill } from '../windshield.js';
 import { DOOR_KINDS } from '../../../../shared/street-door.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
+import { promptInkNow } from '../gl/house-style.js';
 
 // The kind to draw: the server's, else what the old door record said (a glass pair that slides or swings, or a
 // plain leaf with or without its grille).
@@ -45,6 +46,55 @@ function kindOf(d) {
 }
 
 const DOOR_FAR = 3;   // tiles from the eye, about 54 m: past it a Stage door is the model's own (drawStreetDoors)
+// ── THE MODEL'S OWN DOOR, LEFT OUT WHERE THIS ONE STANDS ──
+// (David, 2026-12-12) The backing and the leaves covered the model's still door, but its glazing, lobby and leaves
+// still showed round them and through them as you came up. So every door this file draws takes a box out of the
+// building's mass in the facade shader (gl/context.js uDoorA..C): the doorway's width, sill to head, from just behind
+// its back plane to just out past its leaves' plane. The surround outside the opening stays the model's. Past
+// DOOR_FAR, or a door with the model's own leaves (`look.own`), the model's door is the door and nothing is cut.
+// In the frame the corners here are in; at most DOOR_CUT_MAX, nearest first.
+export const DOOR_CUT_MAX = 4;
+const CUT_IN = 0.012, CUT_OUT = 0.008;   // tiles behind the back plane and out past the leaves' (about 22 cm and 14 cm)
+export function streetDoorCuts(cam, v) {
+  const doors = v.streetDoors;
+  if (!doors || !doors.length || !v.mapCenter) return null;
+  const ox = v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0), oy = v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0);
+  const eye = Number.isFinite(cam.fx) && Number.isFinite(cam.EH) ? [cam.fx - (cam.back || 0) * (cam.sinh || 0), cam.fy + (cam.back || 0) * (cam.cosh || 0), cam.EH] : null;
+  const out = [];
+  for (const d of doors) {
+    const E = d.E;
+    if (!E || !(d.half > 0.01) || !(d.top > 0.01) || d.look?.own) continue;
+    const cx = d.cx || 0, x = d.x - ox, y = d.y - oy, mx = x + cx * E[1] + d.plane * E[0], my = y - cx * E[0] + d.plane * E[1];
+    let r = 0;
+    if (eye) { const mz = ((d.sill || 0) + d.top) / 2; r = (mx - eye[0]) ** 2 + (my - eye[1]) ** 2 + (mz - eye[2]) ** 2; if (r > DOOR_FAR * DOOR_FAR) continue;
+      // one behind you takes nobody's place: at most DOOR_CUT_MAX are cut
+      if (cam.rawF && cam.rawF(mx, my, mz) < -2 * d.half) continue; }
+    const back = Math.min(d.back ?? d.plane, d.plane);
+    // a: the tile's middle and the way its front faces; b: along (middle, half), out (from, to); c: sill, head
+    out.push({ r, a: [x, y, E[0], E[1]], b: [cx, d.half, back - CUT_IN, d.plane + CUT_OUT], c: [(d.sill || 0) - 0.002, d.top] });
+  }
+  if (!out.length) return null;
+  out.sort((p, q) => p.r - q.r);
+  return out.slice(0, DOOR_CUT_MAX);
+}
+// ── WHICH DOORS SHOW THEIR ROOMS ──
+// The doorways the GPU draws the rooms through (gl/interiors.js drawPortals), as a Set of tiles, or null. `has(tile)`:
+// whether that building has rooms here to draw.
+// ⚠ ONE ANSWER FOR THREE ASKERS: the portals (windshield.js streetPortals), the leaves' backing below, and the street's
+// build worker, which holds no rooms and bakes the leaves into its picture. It used to ask its own empty list, so it
+// painted the backing, a slab of plain colour, over every doorway that had a room drawn behind it (2026-12-16). Only a
+// door the model's own has been cut out for (streetDoorCuts) can be seen through, and only this near: past it a
+// building's rooms are flat boxes, so the doorway keeps its dim backing behind the leaves.
+export const DOOR_ROOM_FAR = 1.8;
+export function doorRooms(cam, v, has) {
+  const ox = v.mapCenter ? v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0) : 0, oy = v.mapCenter ? v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0) : 0;
+  const out = new Set();
+  for (const c of streetDoorCuts(cam, v) || []) {
+    const tile = Math.round(c.a[0] + ox) + ',' + Math.round(c.a[1] + oy);
+    if (c.r <= DOOR_ROOM_FAR * DOOR_ROOM_FAR && has(tile)) out.add(tile);
+  }
+  return out.size ? out : null;
+}
 export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
   const doors = v.streetDoors;
   if (!doors || !doors.length || !v.mapCenter) return;
@@ -71,8 +121,10 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
       if (ddx * ddx + ddy * ddy + ddz * ddz > DOOR_FAR * DOOR_FAR) continue;
       if (cam.rawF && cam.rawF(mx, my, mz) < -2 * half) continue;
     }
-    // the model's own door and its animation stand (flags.room.street_door.own: the clone arm's)
-    if (d.look?.own) continue;
+    // the model's own door and its animation stand (flags.room.street_door.own: the clone arm's); a door sent for the
+    // prompt's ring alone (`ring`) is the model's too, and gets only the ring (promptRing, below)
+    const ringOnly = !!d.ring || !!d.look?.own;
+    if (ringOnly && !d.hl) continue;
     const kind = kindOf(d), K = DOOR_KINDS[kind], L = d.look || null;
     const cx = d.cx || 0;
     // the model's own frame: y out of the front, x along it (windshield.js facePt), about the doorway's middle
@@ -115,6 +167,7 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
       if (out) emitDecoFill(ctx, cam, out, fill, alpha, pull, 'streetdoor', true, ramp, skin);
     };
     const open = Math.max(0, Math.min(1, d.open || 0)), z0 = sill + H * SILL, z1 = sill + H * HEAD;
+    if (ringOnly) { promptRing(d, at, dl.plane, half, sill, top, Q, eye, now); continue; }
 
     // ── 2. WHAT FILLS THE OPENING ─────────────────────────────────────────────────────────────
     // The room through the doorway where the GPU draws it; else the lobby as last seen from here (lobby-still.js),
@@ -184,6 +237,7 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     else if (K.move === 'slide') slidingPair(D);
     else if (K.glass) hingedGlass(D, K.leaves);
     else paintedLeaf(D, kind === 'grille');
+    if (d.hl) promptRing(d, at, dl.plane, half, sill, top, Q, eye, now);
   }
 }
 
@@ -540,6 +594,21 @@ function revolving({ d, Q, at, half, top, z0, z1, open, pane, trim, now, eye }) 
 // A polygon cut to the part in front of the eye by NEAR_CUT tiles (the camera's own forward depth, cam.rawF, which is
 // linear in position, so a crossing is found by interpolation), or null when none of it is. Off foot, as it was.
 const NEAR_CUT = 0.0035;
+// THE PROMPT'S RING (panels/oneworld-prompt.js PROMPT.style 'outline'): a pale line up the jambs and across the head,
+// just outside the doorway, on the door F works on (`hl`, freelook-view.js owPromptOutline). As wide as the furniture's
+// line in rooms (gl/house-style.js PROMPT_INK): about two pixels whatever the distance (RING_RAD is a pixel and a bit at
+// the street's field of view, times two), so its width in tiles grows with the distance from the eye. In front of the leaves (`layer`), breathing as the brackets did.
+const RING_RAD = 0.004, RING_MIN = 0.012 / TILE_M, RING_LAYER = 9;
+function promptRing(d, at, plane, half, sill, top, Q, eye, now) {
+  const m = at(0, plane, (sill + top) / 2);
+  const dist = eye ? Math.hypot(m[0] - eye[0], m[1] - eye[1], m[2] - eye[2]) : 0.2;
+  const w = Math.max(RING_MIN, dist * RING_RAD), c = promptInkNow(now / 1000);
+  const fill = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+  const R = (x0, x1, z0, z1) => Q([at(x0, plane, z1), at(x1, plane, z1), at(x1, plane, z0), at(x0, plane, z0)], fill, 1, RING_LAYER);
+  R(-half - w, -half, sill, top + w);
+  R(half, half + w, sill, top + w);
+  R(-half, half, top, top + w);
+}
 function clipNear(cam, pts) {
   if (!(cam.nearMax > 0) || !cam.rawF) return pts;
   const f = pts.map((p) => cam.rawF(p[0], p[1], p[2]) - NEAR_CUT);

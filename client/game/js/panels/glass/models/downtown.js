@@ -695,9 +695,10 @@ function palaisBladeText(ctx, cam, k, s, label, dn, alpha) {
 // The Lucky Bastard's plan, in tile units (half a tile is 0.5). The rooms fit this, not the other way.
 export const LB = {
   hw: 0.42, hd: 0.40, front: 0.40, plinth: 0.03, body: 0.30, set1: 0.36, set1HW: 0.34, set2: 0.41, set2HW: 0.24,
-  piers: [-0.40, -0.27, -0.14, 0.14, 0.27, 0.40], doorW: 0.06, doorTop: 0.10,
-  marqHW: 0.15, marqOut: 0.10, marqZ0: 0.118, marqZ1: 0.148,
-  pylonHW: 0.07, pylonD: 0.02, pylonTop: 0.66, signZ0: 0.22,
+  // the doors are a 3 m pair 3.1 m high (doorW is half the width), the marquee over them on its chains
+  piers: [-0.40, -0.27, -0.14, 0.14, 0.27, 0.40], doorW: 0.084, doorTop: 0.175,
+  marqHW: 0.16, marqOut: 0.10, marqZ0: 0.198, marqZ1: 0.232,
+  pylonHW: 0.07, pylonD: 0.02, pylonTop: 0.68, signZ0: 0.295,
   // the blade off the corner pier at x −0.40: its board is bladeOut long and stands z0..z1, with a round top
   // bladeOut/2 high over that (casino-neon.js's BLADE_ASPECT is that face's width over its height)
   bladeX: -0.40, bladeT: 0.006, bladeOut: 0.08, bladeZ0: 0.10, bladeZ1: 0.32,
@@ -1111,16 +1112,17 @@ export const DOWNTOWN_ARMS = {
       const FRAME_LIFT = 0.036;
       // The lobby's glass front as the room draws it (room-mesh.js drawPane, kind 'curtain'): clear glass in seven
       // bays between thin black mullions, a black head and sill, the doors in the middle bay.
-      // The lobby's glass front as the room draws it: clear glass between gold frames (the trim of the street door
+      // The lobby's glass front as the room draws it: clear glass between black frames (the trim of the street door
       // and of the lobby's own curtain wall), every bay the street door's width and height, the door in the middle one.
-      const glass = night ? 'rgba(236,196,138,0.94)' : 'rgba(34,42,48,0.97)', gold = night ? 'rgb(214,176,92)' : 'rgb(201,162,74)';
+      const glass = night ? 'rgba(236,196,138,0.94)' : 'rgba(34,42,48,0.97)';
       const g1 = doorZ;
       markDoorway(F, 0, entY, dh, 0, doorZ, yDr);
       Pq(-gx, gx, 0, g1, glass, 0);
       // ⚠ The frames stand 12 cm proud of the glass as real sections (a face and its returns), not flats pulled
       // FRAME_LIFT toward the eye: a lifted flat shears into gold slivers across the glass when you stand close at
       // an angle. Flats, not boxes, because the bay count follows podW and a box would be recorded as a segment.
-      const mw = podW * 0.008, fd = 0.12 / TILE_M, side2 = night ? 'rgb(150,120,60)' : 'rgb(128,100,44)';
+      // the frames are black (David, 2026-12-12), as the lobby's own curtain wall draws them (room-mesh.js 'curtain')
+      const mw = podW * 0.008, fd = 0.12 / TILE_M, side2 = night ? 'rgb(16,16,18)' : 'rgb(12,12,14)', frameC = night ? 'rgb(30,30,33)' : 'rgb(23,24,27)';
       // ⚠ FRAME_LIFT, past the portal's pull: at DETAIL_LIFT the lobby drawn through the glass covered every frame and
       // the front read as one sheet of glass. The pull moves only depth, never where a corner lands on the screen.
       const Q = (a, fill) => emitFlat(ctx, cam, a, fill, alpha, { lift: FRAME_LIFT });
@@ -1129,7 +1131,7 @@ export const DOWNTOWN_ARMS = {
         Q([L(x1, z0, 0), L(x1, z1, 0), L(x1, z1, -fd), L(x1, z0, -fd)], side2);
         Q([L(x0, z1, 0), L(x1, z1, 0), L(x1, z1, -fd), L(x0, z1, -fd)], side2);               // top and soffit
         Q([L(x0, z0, 0), L(x1, z0, 0), L(x1, z0, -fd), L(x0, z0, -fd)], side2);
-        Q([L(x0, z1, -fd), L(x1, z1, -fd), L(x1, z0, -fd), L(x0, z0, -fd)], gold); };       // the face
+        Q([L(x0, z1, -fd), L(x1, z1, -fd), L(x1, z0, -fd), L(x0, z0, -fd)], frameC); };       // the face
       for (let i = -side; i <= side + 1; i++) { const x = (2 * i - 1) * dh;
         if (i === 0 || i === 1) continue;                                                       // the door's jambs are the street door's own
         Bx(x - mw, x + mw, 0, g1); }
@@ -2488,11 +2490,11 @@ export const DOWNTOWN_ARMS = {
     for (const s of [-0.7, -0.24, 0.24, 0.7]) { const [lx, ly] = F(s * fh, fh * 0.9); blinkLight(ctx, cam, lx, ly, h * 0.92, '255,210,90', now, seed + s * 9, alpha, 1.7); }   // chasing marquee bulbs
     glowPool(ctx, cam, dx, dy, h * 0.86, '255,62,138', 22, alpha * (night ? 0.4 : 0.2));           // neon wash
   },
-  // THE LUCKY BASTARD (docs/proposals/lucky-bastard.md): a 1930s picture-palace front gone to seed.
+  // THE LUCKY BASTARD (docs/proposals/lucky-bastard.md): a 1930s picture-palace front, kept up.
   // Plum render over the old mass, stepped back twice; a cream faience front of fluted piers with a
   // pylon up the middle carrying the name in tube; a sunburst over the doors; a brass marquee on
-  // chains with a lightbox band and a row of bulbs, two of them gone. The render is coming off
-  // (matStucco on `ty_vig`), the faience is yellow and missing tiles, and the B has been out for years.
+  // chains with a lightbox band and a row of bulbs, every one of them lit. The doors are a tall bronze
+  // and glass pair, wide enough to walk in two abreast, with a red carpet out over the pavement.
   // ⚠ Sized from `LB`, never fh/h, so the rooms fitted to it don't move when the tile's seed does.
   neonvig(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {
     const k = palaisKit(ctx, cam, F, W3, E, 0, seed, night, alpha), { B, dn } = k;
@@ -2510,18 +2512,16 @@ export const DOWNTOWN_ARMS = {
     B(0, py - LB.pylonD, LB.pylonHW - 0.016, LB.pylonD - 0.01, LB.pylonTop, LB.pylonTop + 0.03, FA, 8);
     B(0, py - LB.pylonD, LB.pylonHW - 0.032, LB.pylonD - 0.02, LB.pylonTop + 0.03, LB.pylonTop + 0.05, FA, 9);
     B(0, py - LB.pylonD, 0.004, 0.004, LB.pylonTop + 0.05, LB.pylonTop + 0.11, BR, 10, false);
-    // 3) THE PIERS across the front, fluted, each with a stepped cap; the third lost its cap.
+    // 3) THE PIERS across the front, fluted, each with a stepped cap.
     LB.piers.forEach((x, j) => {
       B(x, Y + 0.008, 0.016, 0.008, LB.plinth, LB.body + 0.02, FA, 20 + j);
-      if (j !== 2) {
-        B(x, Y + 0.008, 0.012, 0.006, LB.body + 0.02, LB.body + 0.04, FA, 30 + j);
-        B(x, Y + 0.008, 0.007, 0.004, LB.body + 0.04, LB.body + 0.055, FA, 40 + j);
-      }
+      B(x, Y + 0.008, 0.012, 0.006, LB.body + 0.02, LB.body + 0.04, FA, 30 + j);
+      B(x, Y + 0.008, 0.007, 0.004, LB.body + 0.04, LB.body + 0.055, FA, 40 + j);
     });
     // 4) THE DOORS, the marquee over them on its two chains, and the pylon's own canopy posts.
     drawEntrance(ctx, cam, F, W3, E, seed + 50, night, alpha, {
       x: 0, y: Y, w: LB.doorW, top: LB.doorTop, leaves: 2, frameW: 0.008, depth: 0.012,
-      frame: [120, 104, 66], lobby: { day: [80, 46, 52], night: [255, 170, 150] },
+      frame: [176, 138, 70], lobby: { day: [96, 40, 46], night: [255, 196, 150] },
       lamp: '255,200,150', step: true, frontVis });
     B(0, Y + LB.marqOut / 2, LB.marqHW, LB.marqOut / 2, LB.marqZ0, LB.marqZ1, BR, 60);
     // the blade, and its round head in three steps
@@ -2534,19 +2534,24 @@ export const DOWNTOWN_ARMS = {
     for (const s of [-1, 1]) emitWire(ctx, cam, W3(s * (LB.marqHW - 0.02), Y + LB.marqOut - 0.004, LB.marqZ1), W3(s * (LB.marqHW - 0.05), Y + 0.002, LB.marqZ1 + 0.06), 1.4, 'rgba(60,58,46,0.95)', alpha, { pull: DECO_PULL });
     // the flutes: a dark reed down each pier
     LB.piers.forEach((x) => { for (const o of [-0.006, 0.006]) k.paint([[x + o - 0.0015, Y + 0.0165, LB.body + 0.015], [x + o + 0.0015, Y + 0.0165, LB.body + 0.015], [x + o + 0.0015, Y + 0.0165, LB.plinth + 0.01], [x + o - 0.0015, Y + 0.0165, LB.plinth + 0.01]], out, [120, 108, 84]); });
-    // the bays between piers: faience panels with a gilt chevron, the odd tile gone to the brick
+    // the bays between piers: faience panels with a gilt chevron
     const bays = [];
     for (let j = 0; j + 1 < LB.piers.length; j++) if (j !== 2) bays.push([LB.piers[j] + 0.016, LB.piers[j + 1] - 0.016]);
     bays.forEach(([x0, x1], j) => {
       const cx = (x0 + x1) / 2, w = (x1 - x0) / 2;
       k.paint([[x0, Y + 0.001, LB.body - 0.03], [x1, Y + 0.001, LB.body - 0.03], [x1, Y + 0.001, LB.marqZ0], [x0, Y + 0.001, LB.marqZ0]], out, [164, 150, 120]);
-      for (const z of [LB.body - 0.06, LB.marqZ0 + 0.06]) k.paint([[cx - w * 0.6, Y + 0.002, z + 0.025], [cx + w * 0.6, Y + 0.002, z + 0.025], [cx, Y + 0.002, z]], out, [176, 136, 66]);
-      const lost = frac(Math.sin(seed * 0.71 + j * 9.3) * 4375.85);
-      const tx = x0 + w * 2 * lost * 0.7, tz = LB.marqZ0 + 0.02 + lost * 0.08;
-      k.paint([[tx, Y + 0.003, tz + 0.022], [tx + 0.02, Y + 0.003, tz + 0.022], [tx + 0.02, Y + 0.003, tz], [tx, Y + 0.003, tz]], out, [92, 58, 44]);
-      // a rust stain run down from the cornice
-      k.paint([[cx + w * 0.3, Y + 0.0025, LB.body - 0.032], [cx + w * 0.38, Y + 0.0025, LB.body - 0.032], [cx + w * 0.36, Y + 0.0025, LB.body - 0.13], [cx + w * 0.33, Y + 0.0025, LB.body - 0.13]], out, [110, 84, 56]);
+      for (const z of [LB.body - 0.06, LB.marqZ0 + 0.04]) k.paint([[cx - w * 0.6, Y + 0.002, z + 0.025], [cx + w * 0.6, Y + 0.002, z + 0.025], [cx, Y + 0.002, z]], out, [196, 156, 76]);
+      // a gilt lozenge in the middle of the panel
+      const zm = (LB.body - 0.03 + LB.marqZ0) / 2, r = Math.min(w * 0.35, 0.02);
+      k.paint([[cx, Y + 0.002, zm + r * 1.4], [cx + r, Y + 0.002, zm], [cx, Y + 0.002, zm - r * 1.4], [cx - r, Y + 0.002, zm]], out, [196, 156, 76]);
     });
+    // below the marquee, between the doors and the inner piers: bronze-framed poster cases, lit after dark
+    for (const s of [-1, 1]) {
+      const x0 = s * (LB.doorW + 0.016), x1 = s * (LB.piers[3] - 0.022), z0 = 0.05, z1 = LB.marqZ0 - 0.03;
+      k.paint([[x0, Y + 0.0012, z1], [x1, Y + 0.0012, z1], [x1, Y + 0.0012, z0], [x0, Y + 0.0012, z0]], out, [150, 112, 56]);
+      const i0 = x0 + s * 0.005, i1 = x1 - s * 0.005, lit = dn > 0.3 ? [255, 214, 170] : [92, 30, 40];
+      k.paint([[i0, Y + 0.0018, z1 - 0.006], [i1, Y + 0.0018, z1 - 0.006], [i1, Y + 0.0018, z0 + 0.006], [i0, Y + 0.0018, z0 + 0.006]], out, lit);
+    }
     // 5) THE SUNBURST between the marquee and the pylon's foot: gilt rays round a half-sun.
     { const cz = LB.marqZ1 + 0.004, R = 0.055, N = 9;
       for (let i = 0; i < N; i++) {
@@ -2554,11 +2559,10 @@ export const DOWNTOWN_ARMS = {
         const c = i % 2 ? [176, 140, 70] : [70, 58, 40];
         k.paint([[0, Y + 0.0015 + LB.pylonD * 2, cz], [Math.cos(a1) * R * 0.98, Y + 0.0015 + LB.pylonD * 2, cz + Math.sin(a1) * R], [Math.cos(am) * R, Y + 0.0015 + LB.pylonD * 2, cz + Math.sin(am) * R * 1.05], [Math.cos(a0) * R * 0.98, Y + 0.0015 + LB.pylonD * 2, cz + Math.sin(a0) * R]], out, c);
       } }
-    // 6) THE NAME up the pylon. The B is out for good; the C catches about one second in seven.
+    // 6) THE NAME up the pylon, every tube lit.
     const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return cam.proj(wx, wy, z); };
     if (frontVis) {
-      const t = now / 1000, stutter = frac(t / 7 + seed * 0.13) < 0.14 && frac(t * 9) < 0.5;
-      const tex = bakeNeonArt('casino.luckybastard', dn > 0.3 ? 1 : 0, stutter ? 'B:0,L:2' : 'B:0', 1 / 3);
+      const tex = bakeNeonArt('casino.luckybastard', dn > 0.3 ? 1 : 0, '', 1 / 3);
       const yy = py + LB.pylonD + 0.002, hw = LB.pylonHW - 0.01, z0 = LB.signZ0, z1 = z0 + hw * 2 * 3;
       const q = [P(-hw, yy, z1), P(hw, yy, z1), P(hw, yy, z0), P(-hw, yy, z0)];
       if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
@@ -2578,13 +2582,12 @@ export const DOWNTOWN_ARMS = {
       const mh = LB.marqHW - 0.005, bq = [P(-mh, my, mz1), P(mh, my, mz1), P(mh, my, mz0), P(-mh, my, mz0)];
       if (band && bq.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, bq, band, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
     }
-    // 7) THE BULBS: a row chasing under the marquee's lip, and up the pylon's edges. Two are dead.
-    for (let i = 0; i < 11; i++) {
-      if (i === 3 || i === 8) continue;
-      const [bx, by] = F(-LB.marqHW + 0.01 + i * (LB.marqHW * 2 - 0.02) / 10, Y + LB.marqOut);
+    // 7) THE BULBS: a row chasing under the marquee's lip, and up the pylon's edges.
+    for (let i = 0; i < 13; i++) {
+      const [bx, by] = F(-LB.marqHW + 0.01 + i * (LB.marqHW * 2 - 0.02) / 12, Y + LB.marqOut);
       blinkLight(ctx, cam, bx, by, LB.marqZ0 - 0.003, '255,214,120', now, seed + i * 3, alpha, 1.5);
     }
-    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+    for (const s of [-1, 1]) for (let i = 0; i < 7; i++) {
       const [bx, by] = F(s * (LB.pylonHW + 0.004), py + LB.pylonD);
       blinkLight(ctx, cam, bx, by, LB.signZ0 + i * 0.05, '255,214,120', now, seed + 40 + i * 5 + s, alpha, 1.3);
     }
@@ -2599,7 +2602,7 @@ export const DOWNTOWN_ARMS = {
       const [gx, gy] = F(LB.bladeX, Y + 0.016 + LB.bladeOut / 2);
       glowPool(ctx, cam, gx, gy, (LB.bladeZ0 + LB.bladeZ1) / 2, '255,62,138', 12, alpha * 0.35 * dn, { air: true });
     }
-    k.paint([[-LB.hw, Y + 0.001, LB.plinth], [LB.hw, Y + 0.001, LB.plinth], [LB.hw, Y + 0.001, LB.plinth - 0.006], [-LB.hw, Y + 0.001, LB.plinth - 0.006]], out, [150, 132, 92]);   // the brass kick-strip, gone green
+    k.paint([[-LB.hw, Y + 0.001, LB.plinth], [LB.hw, Y + 0.001, LB.plinth], [LB.hw, Y + 0.001, LB.plinth - 0.006], [-LB.hw, Y + 0.001, LB.plinth - 0.006]], out, [196, 156, 76]);   // the brass kick-strip, polished
   },
   reefer(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // Coldline Reefer Depot: a compressor plant, a rank of reefers and an ammonia stack
     const blockTop = h * 0.52;

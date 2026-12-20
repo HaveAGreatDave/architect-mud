@@ -43,6 +43,19 @@ instead of hitting a wall of errors. System-driven relocations
   the rest of the queue. Exempt for `opts.bypassEncumbrance` and drained
   (`opts._pacingDrain`) steps.
 
+### Foot transit on the street
+On the open world grid (`map_world`, z 0) a step waits before it lands instead of after
+(docs/proposals/foot-transit.md). A step from a standstill starts a transit
+(`player._transit`, `{ from, dir, t0, dur, gear }`), says "You head north." and is queued
+to land at `t0 + dur`; until then you're still in the room you left. `dur` is
+`FOOT_STEP_MS` in `client/shared/world-scale.js` (walk 3 s, run 2 s, sprint 1.2 s), fixed
+when the step sets off. A road doesn't shorten it; rough ground (`speed_mult` under 1)
+lengthens it. A GLASS footstep (`opts.footTo`) isn't held: the walker has already
+covered the ground at the same pace. `server/engine/street-actors.js` sends a walker in
+transit at the tile they're heading to with `d`, the ms left, so GLASS walks them there.
+Indoors the old cooldown after the step still applies. The core regress suite turns
+transit off (`_test.setTransit(false)`), since its moves must land at once.
+
 ### A queued step belongs to the room it was queued in
 The queue is intent about *one place*: "from where I am now, go north." So the drain
 refuses to run it anywhere else, and drops the whole queue when:
@@ -64,11 +77,13 @@ refuses to run it anywhere else, and drops the whole queue when:
 - `player._moveQueueZone` — the zone the queue was opened in; the drain drops the queue
   if the player is somewhere else by the time it fires
 - `player._moveTimer` — the armed drain timeout handle (or null)
+- `player._transit`: the street step in progress, or null
 
 ## Tunables (module consts in `index.js`)
 
 `WALK_COOLDOWN_MS=900`, `SPRINT_COOLDOWN_MS=350`, `SPRINT_COST=8`,
-`SPRINT_FLOOR=15`, `WINDED_RECOVER=40`, `MAX_QUEUE=12`, `ROAD_SPEEDUP=2`.
+`SPRINT_FLOOR=15`, `WINDED_RECOVER=40`, `MAX_QUEUE=12`, `ROAD_SPEEDUP=2` (indoors only).
+The street's step times are `FOOT_STEP_MS` in `client/shared/world-scale.js`.
 
 ## Dependencies
 

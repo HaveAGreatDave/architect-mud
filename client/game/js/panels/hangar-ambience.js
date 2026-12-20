@@ -15,7 +15,9 @@
 
 import { isWeatherFxEnabled } from './weather-fx.js';
 import { growBolt } from '../../../shared/lightning.js';
-import { strikesAfter } from '../../../shared/strike-feed.js';
+import { strikesAfter, claimThunder, THUNDER_HEARD_TILES } from '../../../shared/strike-feed.js';
+import { thunderDelay } from '../../../shared/window-sky.js';
+import { playThunderAt } from '../thunder.js';
 
 const AE = () => window.AudioEngine;
 const LOOP_ID = 'hb-weather';
@@ -56,7 +58,7 @@ let lastT = 0;          // performance.now()/1000 at the previous update
 let flash = 0;          // full-door lightning flash 0..1, decays each frame
 let bolt = null;        // { seg:[[x,y]…] in 0..1 door space, born, dur } while alive
 let strikeSeq = 0;      // the last real strike looked at (client/shared/strike-feed.js)
-const DOOR_SEEN_TILES = 50;   // how near a strike has to be to show in the doorway
+const DOOR_SEEN_TILES = THUNDER_HEARD_TILES;   // how near a strike has to be to show in the doorway
 
 // A strike in the doorway. The channel itself is the shared tree from
 // client/shared/lightning.js — the same one the canopy and the windscreen draw, because a storm
@@ -75,17 +77,9 @@ function makeBolt() {
   return bolt;
 }
 
-// A thunderclap — a low rolling rumble over a noise crack, delayed a beat behind
-// the flash (sound lags light) and softened for distance. Same voice family the
-// windshield uses for near strikes.
-function playThunder(intensity) {
-  const ae = AE();
-  if (!ae || !ae.playSfx) return;
-  const near = clamp01(intensity);
-  const delay = 220 + (1 - near) * 900;
-  setTimeout(() => { try { ae.playSfx({ config: { duration: 1.2 + (1 - near) * 1.0, layers: [
-    { waveform: 'noise', noiseMix: 1, filter: { type: 'highpass', freq: 300 + near * 700, q: 0.7 }, adsr: { a: 0.003, d: 0.16 + (1 - near) * 0.22, s: 0.06, r: 0.3 }, gain: 0.11 + near * 0.14 },
-    { waveform: 'sine', freq: 52, pitchBend: { to: 28, time: 1.1 }, filter: { type: 'lowpass', freq: 230, q: 1 }, adsr: { a: 0.02, d: 1.1, s: 0.16, r: 0.5 }, gain: 0.13 } ] } }); } catch {} }, delay);
+// A recorded clap, the time after the flash its distance says (sound lags light).
+function playThunder(d) {
+  setTimeout(() => playThunderAt(d, {}, 0.8), thunderDelay(d) * 1000);
 }
 
 // Advance the ambient bed toward the target weather, cross-fading on change and
@@ -123,13 +117,14 @@ export function updateHangarAmbience(sky, active) {
 
   // Lightning: only the server's strikes, within sight of where you're standing. Each lights the
   // door and calls thunder; one that stays in the cloud lights the door and draws no channel.
+  claimThunder('hangar');   // the door hears them; thunder.js stays quiet
   for (const s of strikesAfter(strikeSeq)) {
     strikeSeq = s.seq;
     if (s.d == null || s.d >= DOOR_SEEN_TILES) continue;
     const intensity = clamp01(1 - s.d / DOOR_SEEN_TILES);
     if (!s.cc) bolt = makeBolt();
     flash = Math.max(flash, 0.35 + 0.65 * intensity);
-    playThunder(intensity);
+    playThunder(s.d);
   }
   flash = Math.max(0, flash - dt * 3.2);
   if (bolt && performance.now() - bolt.born > bolt.dur) bolt = null;

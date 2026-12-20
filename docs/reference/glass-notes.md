@@ -35,6 +35,11 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [What's left on the canvas](#whats-left-on-the-canvas)
 - [GLASS 1 is the plain fallback (2026-10-17)](#glass-1-is-the-plain-fallback-2026-10-17)
 - [GLASS Lite (`RENDER_TUNE.glassLite`, 2026-11-09)](#glass-lite-render_tuneglasslite-2026-11-09)
+- [The far ring (`RENDER_TUNE.massFar`, 2026-12-18)](#the-far-ring-render_tunemassfar-2026-12-18)
+- [What the street's build worker keeps (2026-12-18)](#what-the-streets-build-worker-keeps-2026-12-18)
+- [A buffer drawn often is `STATIC_DRAW` (`RENDER_TUNE.glMassStatic`, 2026-12-13)](#a-buffer-drawn-often-is-static_draw-render_tuneglmassstatic-2026-12-13)
+- [A cache counted in frames is counted in builds (`RENDER_TUNE.retainMs`, 2026-12-15)](#a-cache-counted-in-frames-is-counted-in-builds-render_tuneretainms-2026-12-15)
+- [Rooms are painted by the street's worker (`RENDER_TUNE.footWorkerInside`, 2026-12-15)](#rooms-are-painted-by-the-streets-worker-render_tunefootworkerinside-2026-12-15)
 - [Per-pass GPU time (`__glPassMs()`)](#per-pass-gpu-time-__glpassms)
 - [The mass culled to the view (`RENDER_TUNE.glMassCull`)](#the-mass-culled-to-the-view-render_tuneglmasscull)
 - [The dusk blended on the GPU (`RENDER_TUNE.glDuskGPU`)](#the-dusk-blended-on-the-gpu-render_tuneglduskgpu)
@@ -188,6 +193,8 @@ Since 2026-12-08 GLASS is the only renderer for rooms. Every room you walk into 
 
 **The city from a high floor.** Above 12 m of eye height (`OW_PANO_MIN_M`) the city through the glass isn't drawn live: glass/outlook.js paints it six times on its own thread (glass/outlook-worker.js), the room's front, right, back, left, down and up, and gl/pano.js draws those faces behind the room, each corrected for the step you've taken since it was painted. `owPanoFrame` tells it where you're looking, so the faces you look through are repainted first. Lower down a pavement a few metres off can't be a picture, so GLASS draws the real city. It was the Room Stage's window view until 2026-12-08, and moved under glass/ then.
 
+⚠ **Only when the page paints the room (2026-12-18).** The faces are ImageBitmaps on an object that holds the room, which can't be posted, so the street worker (`footWorkerInside`) drops `pano` from its view for good and draws the real city through the glass. The outlook kept painting about twenty faces a second that nothing showed. In Residence 24 that was a third copy of the city: 460 to 860 MB of heap, about 700 MB of textures and buffers and 2,800 canvases. Stopping it took the renderer process from 4.0-4.7 GB to 3.2-3.4 GB and the GPU process from about 4.5 GB to 2.5 GB, and the worker's paint went from 9.5 to 8.3 ms at 60 fps (`scripts/perf/mem-probe.mjs`). `owPanoWanted` is `!footWorkerWanted`: the outlook starts when the worker fails or doesn't take the room, and stops when it does.
+
 **Trying a room.** The Room Lab on the Modelshop (`/room-lab.html?zone=…`) walks any room in `content/` in GLASS with no server, and `__interiors({ zone })` on the Modelshop's front page draws a building's rooms as a still. `npm run oneworld:coverage` counts the rooms GLASS takes, and `scripts/client/interiors-smoke.mjs` holds the sums and the wiring.
 
 ## Big screen and seat layout
@@ -204,9 +211,9 @@ Since 2026-12-08 GLASS is the only renderer for rooms. Every room you walk into 
 
 ### Two axes
 
-- ⊟ and ⛶ fold the column (log, then command box). `body.nosidebar` removes the 240px sidebar. They compose: a free-look pane goes 1007 → 1039 px wide at ⛶ and 1039 → 1280 px with the sidebar off.
+- A 3-D view always folds the log (`seat-hidepanel`); there's no split and no ⊟ button, and the quick-say box on <kbd>`</kbd> shows a small copy of the log. ⛶ folds the command box too. `body.nosidebar` removes the 240px sidebar. They compose: a free-look pane goes 1007 → 1039 px wide at ⛶ and 1039 → 1280 px with the sidebar off.
 - `nosidebar` is cleared when the seat closes, like big screen. The base UI has no sidebar switch, so a player left with it on would have no way back.
-- Free look has ⊟/⛶ too. `#area-pane` is capped at `min(65%, --pane-cap)`, so free look needs the room as much as any seat.
+- Free look has ⛶ too. `#area-pane` is capped at `min(65%, --pane-cap)`, and a seat lifts that cap.
 
 ### Gate rule for close paths
 
@@ -546,7 +553,7 @@ GLASS 1 Basic draws a building as its biggest box, which isn't a usable picture 
   - In the GL pass, `tileMesh` takes a tile's faces from the bake (`deps.bakedFaces`) when the building's type, name and build key all match. Anything else is captured as before.
   - In `drawWorldObjects`, a baked building tile isn't an item: no arm runs, and its signs, lights and masts are pushed into the sinks. Each record is built once and moved by the camera offset in place each frame. The signs are shed past `lodNear` and the window lights past `glBloomFar`, as an arm sheds them. Strokes are kept at every range: a lattice mast is thin strokes, and shed it took The Beacon's lattice away from the helm.
   - Since 2026-11-11 a tile at full strength goes into the sinks as retained groups (`emitTile`'s `G`, gl/retain.js), as a kept arm's records do, so the sprite, stroke and decal layers write it once per map window rather than every frame. A tile fading in the haze is still streamed. Two traps, both from the arena re-placing the groups it keeps from their live records with the offset it last saw for each. A record may move only with the one array it's grouped in, so the ranges are disjoint arrays (`groupsOf`: the lettering past `lodNear` and the lit signs kept at night; the window glows past `glBloomFar` and the beacons). And a fading tile streams copies (`fadeOf`), never the live records. Civic cab, noon: strokes 861 → 482 KB a frame, sprites 349 → 234, decals 319 → 262, and those three layers' CPU 3.9 → 2.7 ms (best of five). What's left is mostly fading tiles (22 of 64 there) and the street kit's ink. Frozen-clock frames match the streamed ones to 5/255. Gate: `node scripts/perf/lite-retain.mjs` (in `shapes:smoke`) paints Lite frames headless, recentring the window and swinging the camera through the haze band, and checks the layers draw the same triangles with Lite's groups as with its records sent plain, and that no record is in two group arrays or both grouped and streamed. The triangles alone caught a stale fade only once in 120 frames, because it shows only when an arena re-places at the wrong moment; the structural check catches it every time. Mutation-tested 3 of 3: a fading tile streaming its live records, overlapping decal arrays, and the window's `ox` at 0. The sprite split at `glBloomFar` is beyond a cab's window, so the gate doesn't reach it.
-  - A sky beam or a stack's smoke is baked as its `LIVE_RECORD` and redrawn each frame with the live clock (`liteLiveDraw`), so it still sweeps and drifts.
+  - A sky beam, a stack's smoke or a works' plume is baked as its `LIVE_RECORD` and redrawn each frame with the live clock (`liteLiveDraw`), so it still sweeps and drifts. The plume (`drawPlume`) was missing until 2026-12-18, so a baked works never smoked on Lite; it's drawn under the tile's power, so a blacked-out works stops.
   - A building whose arm changes with the clock in any other way is marked animated (`an`) by the bake, which runs it at three moments as the kept-arm test does. Fifteen are, The Beacon, The Spire and the airport tower among them. Their arms run each frame for everything but the mesh.
   - The occluder, the street people, the geese and the hounds are skipped.
 - **Every seat.** Lite lives in the world pass every seat shares, so the cab and its mirror, the cockpit, the boat, the helm and bridge, the podracer, the hangar bay and free look all take it. Checked in the Modelshop over the real map at 20:30: boat 214 of 214 buildings from the bake, helm 287 of 296, podracer 240 of 244, free look 287 of 296 (the misses were a stale cached chunk, drawn by their arms). The room outlook paints on a worker with no GL hook, so it never takes Lite.
@@ -565,6 +572,64 @@ GLASS 1 Basic draws a building as its biggest box, which isn't a usable picture 
 - ⚠ **A sign's quad is fitted to its texture twice.** The bake's DOM stub measures text at 20 px a character, so the bake keeps the raw board (`rc`) and the device fits it to the texture it bakes (`liteFitQuad`).
 - ⚠ **The bake follows the map snapshot, which can lag content.** A tile the snapshot is behind on is drawn by its own arm, so it costs speed, never a wrong building. Re-run `scripts/snapshot-flight-world.mjs` (it needs the local database), then `npm run lite:bake`.
 - **Gate:** `node scripts/lite/smoke.mjs` (in `shapes:smoke`) bakes again in memory and fails when the result isn't the committed files, so an arm edited since the last bake fails the push. It compares bytes first and then decoded values within a few least-significant bits, because V8 versions disagree in the last bits. Mutation-tested 2 of 2: a vertex moved in a chunk, and a chunk missing from the index.
+
+## The far ring (`RENDER_TUNE.massFar`, 2026-12-18)
+
+On foot `farMax` is 14 tiles, and past it a building ran no arm and its mass dissolved, though the GL pass had uploaded the mass of the whole 73-tile window. The Slagworks' smoke and the blocks behind a street went at 14 tiles.
+
+- **`massFar`** (a view key; `FOOT_TUNE` and room-view.js `TUNE` set 30, `RENDER_TUNE` 0, which is off). Past `FAR` and up to `massFar` a building keeps its mass, dissolving over the haze band at `massFar` instead of at `FAR` (gl/install.js `hazeFar`). No arm runs there, so no signs or lights.
+- **`farLod`** (26 tiles from the window's centre) and **`farLodArea`** (3e-3). Past `farLod` a tile keeps only its faces of that area or more, and every lit face (gl/world.js `farFaces`). In the Lite bake that keeps 45% of the triangles and 98% of the surface. A tile's group key carries an `F` there, so it rebuilds as it crosses. The bake stores whole buildings (`captureTileMesh` calls `tileMeshAll`).
+- **`farPlumes`** (1). A works' plume is drawn where its arm doesn't run: in the far ring, faded with its mass (`farRingAlpha`), and for a building hidden behind the fronts (`off` from `gpuArmHidden`, or a Lite tile `gpuHidden`), whose column stands over the roofs in front. Each tile's plumes are recorded once by running its arm in a capture with `drawPlume` only noting where (`farPlumesOf`, `PLUME_REC`), within 1.5 ms of a sweep. Only a block building's tile is captured (a registry row with `bc`, glass/block-kit.js), the one kind of arm with a `plume`. A capture inside a mesh capture is ignored: the arm runs probes 8 tiles off, and the first record had 31 plumes a stack.
+- ⚠ The outlook's view from a balcony room (room-view.js `BALCONY_TUNE`) has `farMax` 16 and `massFar` 30. It had `farMax` 30, arms out to 30 tiles, on a worker with 2,800 canvases.
+- **Gate:** `node scripts/shapes/far-plumes.mjs` (in `shapes:smoke`): the snapshot has stacks, `farPlumesOf` finds each, and it agrees with the bake tile by tile.
+
+## What the street's build worker keeps (2026-12-18)
+
+The street on foot is built on its own worker (glass/foot-build-worker.js), and every cache in windshield.js and gl/ lives there for the whole walk. Several were keyed on something that lives as long as the map (a cell, a tile's x) and never let go, so the worker's heap grew with every street walked: 684 MB after a collection on Windrow Lane on Full. After these, 430 to 460 MB on the same walk and in Residence 24, and 333 to 350 MB in Residence 24 after the second pass below. Standing there the worker now allocates about 150 MB a second, from 300, its heap peaks at 600 to 680 MB committed, from about 900, and the tab's private memory is 2.2 to 2.9 GB, from 2.8 to 3.3. Find the holders with `node scripts/perf/mem-probe.mjs serve` and its `/holders?t=<thread>`.
+
+- **The mesh cache** (gl/world.js `meshCache`): one set of faces for every building tile built, since `meshParams` carries the tile's x. Each window build stamps what it uses (`MESH_GEN`), and past 200 sets one no build has used in 3 builds goes (`meshSweep`). `__glMeshCache()` in the worker counts them.
+- **The skyline's faces** (`SKY_FACES`): a WeakMap on the cells array, and old windows' arrays stay alive, so it kept 11 windows' faces, 99 MB. Now the last 3 arrays.
+- **The kept groups' map** (gl/solids.js `retain`): its key is the records array, so a stale entry kept its faces. With the paged arena it was only let go when a new group found no gap: 2,400 entries and 121 MB. Every 30 frames the stale ones go. ⚠ And the key is held weakly (`weakKeyMap`): a group is only found again by its array, so once its maker drops the array it can't come back. Held by a Map's key, those dead groups were 930 entries and 50 MB for the 3 seconds `RETAIN_TUNE.ms` keeps them.
+- **The vehicles' kept faces** (`CONTACT_RECS`): about 0.5 MB a car, and pruned only past 64. Now past 8, any car not seen for 5 seconds goes.
+- **The street kit's sets** (`KIT_SETS`): a WeakMap on the cell. Now a Map; a pass stamps the sets of the tiles in its window, and past 200 one unstamped for 240 passes goes.
+- **The parks** (`PARK_RECS`, `PARK_GEOM`): keyed on the alpha in fiftieths and the night band, so a park fading through the haze left a set at each step, about 0.6 MB a set. A tile now keeps the two sets it drew last, and both maps drop the one longest unused (128 and 48). The two sets share their points (`parkRec`'s `_on` on the geometry's face), since on one tile they differ only in alpha.
+- **The kept mass** (gl/context.js `uploadKept`): a packing view kept a Float32Array of every vertex in the window, 54 MB, to send a grown buffer whole. It keeps none now. A freed range is zeroed on the GPU (`'Z'`), a new group packed on its own (`'S'`), and a grown buffer copied over on the GPU (`'G'`, `massGrow`). A view that draws its own build keeps the copy.
+- ⚠ **Garbage is most of it.** Standing still in Residence 24 the worker allocated about 300 MB a second, and V8 let its heap reach about 1 GB between full collections whatever was live. Fixed so far:
+  - The sun in a vehicle's key was in ten-thousandths (`qSun`, hundredths now), which rebuilt every car in the sky every second or two.
+  - A car's pose was stepped every 3 degrees and held to 2, so a car bobbing and banking down its lane was built again 2 or 3 times a second. Heading is now in 5 degrees held to 4, pitch and bank in 6 held to 5. A car is still placed at its exact pose by the matrix; `__contactKeepCheck` puts the light's error at 4 levels of 255.
+  - A car built for the GPU alone skips the canvas half of each face (`lean` in drawAircraftModel).
+  - A car in the sky casting into the prop and lamp shadow maps was walked face by face, 3,000 to 5,000 faces, six times a frame: 230 MB a second, the boxed numbers of a walk V8 wouldn't keep optimised. A placed group's castable faces are now kept as a flat list per records array (gl/propshadow.js `placedSoup`) and moved by one loop of typed arrays. A group placed only once is walked the same typed way without a list (`placeRecs`).
+  - A starling flock's course table sampled 157 instants each build. It's now on a fixed grid, and the course keeps its samples (`courseMemo`): about one new sample a build.
+  - The rainbow's march made an object at every step (`sampleWeatherInto`). The hand's copy made a path string at every value (`handPlain`). A rider seen from the street made two arrays a vertex (rod-rig.js `pushBody`). The decal lift made two closures a decal.
+
+  - Standing still, the street was built back to back, about 16 times a second at 55 ms each, for a picture that hardly changed. With the eye where it was at the last build, the next waits till `RENDER_TUNE.footStillMs` (120) after the last began (glass/foot-worker.js `askBuild`): about 8 builds a second, and half the garbage. A moving or turning eye, a Lite bake still loading or a fresh start isn't held. People and vehicles move on between builds on the drawing thread; birds and the street's signals step at 8 a second while you're still. ⚠ The walkers are carried on `ahead` ms past their hand (gl/context.js `liveActors`), 180 by default, and a held hand is up to 300 ms old as the next lands, so the redraw sends 180 plus the hold, or the walkers stood still for a few frames in 1 in 25.
+
+  What survives into the old generation is now about 17 MB a second, about one build's output a build. The rest is short-lived numbers boxed where a helper isn't inlined, and it dies young. Profile with the probe's `/cdp?t=<thread>` and `HeapProfiler.startSampling` (`includeObjectsCollectedByMinorGC: false` for the old generation alone). ⚠ V8 lets a heap commit about twice what's live before a full collection, so after the garbage it's the live set that sets the tab's memory.
+
+## A cache counted in frames is counted in builds (`RENDER_TUNE.retainMs`, 2026-12-15)
+
+On the street on foot the world is built on a worker, 3 to 10 times a second, and drawn on another at the screen's rate. Anything the build keeps "for the last N frames" is kept for N builds, which is many times longer than it was when every frame built. The kept groups' 120 frames became half a minute, the solids' store reached 750 MB, and one clean-up froze the drawing for half a second. Age a cache by the clock. `scripts/perf/retain-age-check.mjs` holds the kept groups' stores to it.
+
+⚠ And a paged store doesn't get packed. Copying what's kept into fresh pages put up to 99 MB on the GPU in one frame and froze the picture for up to a second in the game. `gl/solids.js room1` puts new groups into the gaps old ones left (`RENDER_TUNE.retainReuse`); `scripts/perf/retain-reuse-check.mjs` fails on a single copy.
+
+## Rooms are painted by the street's worker (`RENDER_TUNE.footWorkerInside`, 2026-12-15)
+
+On foot, indoors and out, the worker paints and the page doesn't, unless `roomPageWhy` (glass/foot-host.js) names a part of the room only the page can draw; the fps meter says which. [glass-120.md](../proposals/glass-120.md) ("Rooms on the worker, on by default") has the numbers. Four things to know before adding to a room:
+
+- ⚠ **A switch on `window` doesn't reach the worker.** Its window is its own. A renderer switch read as `window.__something` has to be in `WINDOW_FLAGS` (glass/foot-host.js), or the worker draws without it: the street lost its comic ink whenever the worker painted it.
+- ⚠ **A new live field on a room has to be carried.** Plain data goes in `ROOM_LIVE`; something drawn from a canvas goes through glass/room-carry.js, by number. Anything else needs a line in `roomPageWhy`, or the part is missing with nothing to say so.
+- ⚠ **Place what's laid over the picture with `glInteriorProject` or `glInteriorVP`.** They answer with the worker's matrix while it paints (gl/remote-vp.js). The page's own is stale by then.
+- ⚠ **A room's copy on the graphics card is filed under its mesh, not its name** (`meshTag`, room-interiors.js). Copies are kept after they stop being drawn, so a key that doesn't change with the mesh brings the old room back.
+
+`scripts/client/foot-worker-smoke.mjs` holds all four but the second.
+
+## A buffer drawn often is `STATIC_DRAW` (`RENDER_TUNE.glMassStatic`, 2026-12-13)
+
+ANGLE on D3D11, which is how Chrome draws WebGL on Windows, keeps a `DYNAMIC_DRAW` buffer where the GPU reads it slowly. The kept mass was made dynamic because it's patched by range, and every pass that drew it (the main view, the reflection, SSAO's depth, the sun's map) paid: at 1080p on Marrow a held frame's GPU went from 27 ms to 20 at the median when it was made `STATIC_DRAW`. `bufferSubData` works the same on a static buffer.
+
+- The hint matters for a big buffer drawn several times a frame. The retained arenas and the rooms' meshes showed no difference, so they keep `DYNAMIC_DRAW`; a per-frame stream stays dynamic.
+- ⚠ A write into a buffer is paid for at its next draw, by everything that draw reads, static or dynamic (2026-12-14). 200 KB written into a 48 MB dynamic buffer then drawn whole cost 7.6 ms of GPU; into a static one the cost grows with the buffer even when the draw reads only a little of it. So a large buffer that's written in pieces and drawn whole is split into pages, each its own buffer (gl/stream.js `makePagedStream`, the solids' kept groups at `RENDER_TUNE.glArenaPage` 2 MB). See [glass-120.md](../proposals/glass-120.md#paging-the-arena-2026-12-14-glarenapage).
+- One run per setting can't measure a change like this: a GPU timer counts the GPU's time whoever used it, and the same pass read 2.1 ms in one run and 4.3 in another. Use the route bench's `abGpu` mode (`tools/modelshop/route.js`), which holds one view and alternates the settings. See [glass-120.md](../proposals/glass-120.md#the-mass-buffers-hint-2026-12-13).
 
 ## Per-pass GPU time (`__glPassMs()`)
 
@@ -768,7 +833,7 @@ A stroke's screen width can be expressed in a vertex shader: `client/game/js/pan
 Heavy rain seen from a distance: `drawRainColumns` in windshield.js hangs soft grey strokes (`tag: 'raincolumn'`) from the cloud base to the ground across the heavy core of each precip or storm cell, with the foot raked downwind. It's armed beside the world rainbow and spent in the world pass with the sinks open. Being on the depth buffer, a building in front hides a column and a far one is a thin stripe on the horizon.
 
 - Only while something is falling (`field.falling`), never snow, and only for a cell whose strength times `precipScale` clears `RAIN_COL_MIN`.
-- Nothing within `RAIN_COL_NEAR` (4 tiles) of the eye, because the canopy's curtain is the rain there, and nothing past 70 tiles.
+- Nothing within `RAIN_COL_NEAR` (4 tiles) of the eye, because the drops in the air (gl/rain.js) are the rain there, and nothing past 70 tiles.
 - The 2-D virga in `drawVolumetricClouds` is painted over the finished city, so it skips any cell drawn as a column (`RAIN_COL_CELLS`).
 - It has to be darker than the sky. The first cut was a mid grey at 0.15 a band: every stroke drew and none showed against a storm overcast.
 - Many overlapping bands, not a few spaced ones; spaced out they read as a row of pillars.
@@ -1964,7 +2029,7 @@ The channel starts at the cloud deck. `topZ` was `max(3.5, cam.EH + 1.5)` agains
 
 ## Lightning draw order
 
-Additive white can't exceed 255 before a wash, and the channel was drawn inside the world block with `applyStormGrade`, the fog wash, the G-grey and the truck's headlamps-off wash (`rgba(6,8,14,0.62)` over the whole world) all after it. In a real cab frame the hottest channel pixel reached luminance 102 against a night sky of 15. Drawn after them it's 255.
+Additive white can't exceed 255 before a wash, and the channel was drawn inside the world block with `applyStormGrade` (now `stormGradeOps`, painted by `paintGrade`), the fog wash, the G-grey and the truck's headlamps-off wash (`rgba(6,8,14,0.62)` over the whole world) all after it. In a real cab frame the hottest channel pixel reached luminance 102 against a night sky of 15. Drawn after them it's 255.
 
 The headlamps wash exists so a driver without lights can't see far, but lightning is visible without headlamps. The flood was already drawn after the grade, so the strike's light escaped the murk while its channel didn't. Both are now one block after every grade and still under the glass (cab trim, windscreen post, dash and water on the pane are in front of you). The flood goes first and the channel over it, or the channel loses half its contrast to its own light.
 
@@ -2234,6 +2299,9 @@ face atlas, 24–25 cloth.
   stands, which clip they play and which way they face come from `glass/street-life.js`, not
   `vergeOffset`, and a gait reads the drawn position. A gate that expects everybody idle at the kerb
   spot facing along the street must turn it off first, as part 3 of `actors.mjs` does.
+- **Nobody on the pavement creeps.** A walk clip's phase is distance covered, so a slow walker plays it in
+  slow motion and a stopped one freezes mid-step. `glass/street-gait.js` has people walk at a pace or stand,
+  and times a leg by the ground it covers on screen. `scripts/shapes/street-gait.mjs` holds it.
 - **Birds have no CPU face path.** `pushFauna` always sends an instance record on GL frames. A gate
   that measures bird geometry expands records with `faunaRecordFaces` (fauna3d.js), the transform
   the shader mirrors.
@@ -2523,9 +2591,16 @@ GLASS 2 has no per-vertex emission channel, and that's a measured result. One wa
 
 What's actually missing isn't reachable per vertex: the lit windows still shaded like brickwork are in a facade's atlas texture, where the window grid and the wall share one textured mass face. Fixing that needs a per-texel emissive mask (a second atlas page), a float target to go brighter than white, and a bloom kernel to spread it.
 
-## Volumetric fog (`RENDER_TUNE.glVolFog`, off)
+## Volumetric fog (`RENDER_TUNE.glVolFog`, on)
 
-gl/fog-vol.js marches every pixel's ray to the first building in the SSAO prepass's depth (or the ground plane, which isn't in that buffer), adding the light the air scatters toward you at each of 20 steps: the sky's glow, and the 16 strongest of the frame's lights by their night-weighted `lamp` colour. It needs `glSsao` on, and draws nothing without that depth. Thickness is the street haze (`fogGround`), the rain falling now and a floor. Built 2026-11-30 and seen only in the Modelshop's street, which renders as day, so the glow round a lamp at night hasn't been judged. Try it with `__wsTune.glVolFog = 1`. Trap: like the rain, it must leave the destination's alpha alone (`blendFuncSeparate(ONE, SRC_ALPHA, ZERO, ONE)`), or the sky behind the GL buffer goes solid.
+gl/fog-vol.js marches every pixel's ray to the first thing it hits, in 20 steps, adding the light the air scatters toward you: the horizon's colour this frame (brighter toward the sun by day), and the 16 strongest of the frame's lights by their night-weighted `lamp` colour. The fog lies in banks that thin with height, stay put in the world and drift on the breeze.
+
+- **Thickness is `fogDensity`**: the street haze (`fogGround`) squared over a clear sky's, plus the rain falling now. Fog is about 0.21 a tile, ash 0.1, a storm 0.08, rain 0.05. A clear day is under `FOG_LEAST` and the pass doesn't run; a clear night keeps a little for the lamps' glow.
+- **The colour is never fixed.** Until 2026-12-15 it was 0.05 grey with a density floor of 0.08, so every weather put the same dim mask over the city from seven tiles out.
+- **It stops at the frame's own depth** (`hdr.depthCopy`), so people and cars near you stay clear of the fog behind them, and a room you're in stays clear. Without the float target it falls back to the SSAO prepass's depth, the buildings alone. It needs `glSsao` on either way, for the matrix.
+- **It's laid over as premultiplied colour**, alpha included, so it covers the sky behind the GL buffer by as much as it's thick.
+
+To judge it in the Modelshop: `__street({ x: 917, y: 909, heading: 90, seat: 'free', weather: 'fog' })`, painted a dozen times so the shaders finish compiling.
 
 ## Building shadows on the street kit
 
@@ -2534,3 +2609,17 @@ The kit's lane and walkways are drawn by the solids layer, in the marks' branch,
 ## Rain on the sea
 
 While it rains (`glRain`, the rate falling now), drops pock the sea near the eye: the puddles' rings (gl/ground.js), added to the sea's slope before `N` is built in gl/water.js, so the reflection, the highlight and the glitter all show them. Gone past about 1.6 tiles, where a ring is under a pixel and the chop already reads as rough. The rate rides on the floor's state (`rain` in world.js drawWater). Checked with `__glSeaShot` and both clocks pinned: rain on against off changes the sea's band and nothing else.
+
+## The GPU process is shared
+
+Chrome has one GPU process for every page, worker and 2-D canvas, so a slow job in one stops them all (glass-120.md, "The browser stands still while a shader compiles" and "The browser's 2-D canvases"). The traps:
+
+- Never ask a program's link status, attributes or uniforms until it's finished compiling: `layerProgramAsync` or `warmScenes` (gl/core/program.js).
+- A costly GLSL function gets one call site, in a loop. `scripts/gl/shader-inline.mjs` holds the ones that were fixed.
+- Whole-number attributes go in as `uvec4` with `vertexAttribIPointer`, or Direct3D compiles the program again at the first draw.
+- A canvas `filter` applies to each fill. Draw the shape sharp, then blur it with one `drawImage`.
+- A small canvas painted a few pixels at a time, and only ever uploaded, takes `willReadFrequently: true`. A large one doesn't.
+- A program is only shared between contexts once its first compile has finished, so a big one is compiled in one place and waited for (`holdCompile`). The cache key includes whether `WEBGL_multi_draw` is on, so every context turns it on before its first program (`cacheKey`).
+- Never blit a depth buffer to another size. On Windows it raises no error and copies it unscaled into the bottom left corner. Draw it with a shader that writes `gl_FragDepth` (`stretchDepth` in gl/hdr.js).
+- A decal's `fresh` means one upload, and gl/interiors.js clears it.
+- A cache with a limit must never drop what was asked for this second, or it rebuilds it for ever.

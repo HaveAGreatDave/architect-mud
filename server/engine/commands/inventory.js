@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { query, withTransaction } from '../../models/db.js';
-import { useDrug, getDrugCache } from '../drugs.js';
+import { useDrug, getDrugCache, drugForItem } from '../drugs.js';
 import { hasTag, tagValue, hasFlag, isStackable, TAG_CATALOG } from '../tags.js';
 import { foodLoad, applyThirst } from '../bodily.js';
 import { satiationLine, slakeLine, portionLine } from '../appetite.js';
@@ -14,6 +14,7 @@ import { fireSpecializedAction } from '../specializedActions.js';
 import { itemVerbs, consumeVerb } from '../itemActions.js';
 import { computeSellUnitPrice } from '../vendor.js';
 import { resolveCorpseOrPlayer, buildLootView, lootReply } from './combat.js';
+import { takeInFight } from '../combat.js';
 import { titleCaseName } from '../text.js';
 import { getItem } from '../items-cache.js';
 import { fireHook, gatherHook } from '../plugins.js';
@@ -284,6 +285,7 @@ async function cmdInventory(player) {
     // Derived fields for the client item-detail panel (see equipment.js showItemDetail).
     item.sell_value = computeSellUnitPrice(item.value, player.stat_cool);
     item.actions = itemVerbs(item);
+    item.fight = fightUse(item);
   }
   const weight = await computeCarriedWeight(player);
   const cap = carryCapacity(player);
@@ -704,6 +706,22 @@ export async function finishConsume(player, itemRowId, broadcast, extraOpts = {}
 // `route` is the verb that delivered the dose (use/inject/eat/drink/smoke). It rides
 // into useDrug, which owns the route→onset/intensity law and degrades an unsupported
 // route to neutral, so callers can pass their verb without checking the drug.
+// What an item does for you in a fight, for the fight HUD's quick belt (client foot-combat.js):
+// 'hp', 'sta' or 'both', or null for anything that doesn't help mid-fight. Sync: tags and
+// the drug cache only.
+function fightUse(item) {
+  const t = item.tags || {};
+  let hp = !!(t.consumable && (t.restore_hp || t.heal_over_time));
+  let sta = !!(t.consumable && t.restore_stamina);
+  const d = drugForItem(item.item_id);
+  if (d) {
+    const e = d.effects || {}, i = e.instant || {}, pk = e.phases?.peak_mods || {};
+    if (i.hp > 0 || pk.hp_max > 0 || pk.hp_regen_per_sec > 0) hp = true;
+    if (i.stamina > 0 || pk.stamina_regen_per_sec >= 1) sta = true;
+  }
+  return hp && sta ? 'both' : hp ? 'hp' : sta ? 'sta' : null;
+}
+
 async function cmdUse(targetStr, player, broadcast, route = 'use') {
   if (!targetStr) return { type:'error', message:'Use what?' };
 
@@ -722,6 +740,9 @@ async function cmdUse(targetStr, player, broadcast, route = 'use') {
     const cd = parseCustomData(item.custom_data);
     // Sealed in a climate crate — frozen and search-proof until you break the seal.
     if (cd && cd.packaged) return { type: 'error', message: `That's sealed in a climate crate. <span class="text-dim">unseal</span> it first.` };
+    // Mid-fight, taking it costs your swing and is once per 12s.
+    const fightNo = takeInFight(player);
+    if (fightNo) return fightNo;
     const opts = buildDrugOpts(cd, item, route);
     // Timed consumption: beer/cigarettes/joints are consumed over several seconds
     // with the effect landing at the end. The consume plugin owns the sequencing —
@@ -754,6 +775,12 @@ async function cmdUse(targetStr, player, broadcast, route = 'use') {
   const takenBy = consumeVerb(item);
   if (route !== 'use' && route !== takenBy) {
     return { type:'error', message:`You don't ${route} that. Try <span class="text-dim">${takenBy}</span>.` };
+  }
+  // Mid-fight, taking it costs your swing and is once per 12s (combat.js takeInFight).
+  // A credit chip isn't taken, so it's free.
+  if (t.consumable) {
+    const fightNo = takeInFight(player);
+    if (fightNo) return fightNo;
   }
 
   // SPOILED: LOOK BEFORE YOU SWALLOW. The first try puts the food under your

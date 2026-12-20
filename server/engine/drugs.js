@@ -969,6 +969,7 @@ const DIURETIC_DEHYDRATION = 5;  // thirst removed per +1.0 of diuretic factor
 function applyEffects(player, effects, message, diuretic = 1) {
   const statUpdates = {};
   if (effects.hp) statUpdates.hp = Math.max(0, Math.min(player.hp_max, player.hp + effects.hp));
+  if (effects.stamina) { const max = player.stamina_max ?? 100; statUpdates.stamina = Math.max(0, Math.min(max, (player.stamina ?? max) + effects.stamina)); }
   // Through the funnel first (so a loss is resisted and the change is observable),
   // then read back what landed — the persistence path below is untouched.
   if (effects.sanity) { adjustSanity(player, effects.sanity, 'drug'); statUpdates.sanity = player.sanity; }

@@ -1,0 +1,30 @@
+{
+  "description": "A high-backed leather chair turned to the east glass, with a brass lamp beside it. There's a pair of reading glasses down the side of the cushion. He'll say they aren't his.",
+  "flags": {
+    "aliases": [
+      "wingback",
+      "chair",
+      "armchair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#2a1c16",
+      "form": "wingback"
+    },
+    "spot": {
+      "at": [
+        1,
+        4.6
+      ],
+      "turn": -90
+    }
+  },
+  "id": "furn_penthouse_reading_chair",
+  "name": "reading chair",
+  "object_type": "furniture",
+  "price": 1600,
+  "zone_id": "zone_solenne_penthouse_e"
+}

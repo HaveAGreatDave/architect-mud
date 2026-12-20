@@ -54,7 +54,7 @@ if (W * rows < nv) problems.push(`${W}×${rows} texels a frame can't hold ${nv} 
 if (nv >= 65536) problems.push(`${nv} vertices won't index with UNSIGNED_SHORT`);
 if (bk.pos.length !== W * H * 4 || bk.nrm.length !== W * H * 4) problems.push('a pose texture is not W×H×4 halves');
 // walk, idle and wave for the pass itself; the rest are what glass/street-life.js stands people in.
-for (const name of ['walk', 'idle', 'wave', 'talk', 'listen', 'wait', 'phone', 'smoke', 'leanSmoke', 'leanWall', 'walkSmoke']) if (!clips[name]) problems.push(`the bake has no ${name} clip`);
+for (const name of ['walk', 'idle', 'wave', 'talk', 'listen', 'wait', 'phone', 'smoke', 'leanSmoke', 'leanWall', 'walkSmoke', 'run']) if (!clips[name]) problems.push(`the bake has no ${name} clip`);
 // A smoker's clips bring the cigarette's filter (gl/actor-smoke.js, fixed on the right hand) to the lips once a cycle,
 // or the ember never brightens and the drag reads as a wave at the face.
 {
@@ -70,10 +70,13 @@ if (!(top > 1.65 && top < 1.9)) problems.push(`the figure stands ${top.toFixed(3
 
 const at = (F, v) => [preview[(F * nv + v) * 3], preview[(F * nv + v) * 3 + 1], preview[(F * nv + v) * 3 + 2]];
 let nan = 0, worstGround = 0;
+// (the run's frames in the air are the exception, and the slip check below holds it to being off the ground then; its
+// lowest point is never under the ground)
+const inAir = (F) => clips.run && F >= clips.run.row0 && F < clips.run.row0 + clips.run.len;
 for (let F = 0; F < frames; F++) {
   let lo = Infinity;
   for (let v = 0; v < nv; v++) { const p = at(F, v); if (!p.every(Number.isFinite)) nan++; if (p[1] < lo) lo = p[1]; }
-  worstGround = Math.max(worstGround, Math.abs(lo));
+  worstGround = Math.max(worstGround, inAir(F) ? Math.max(0, -lo) : Math.abs(lo));
 }
 if (nan) problems.push(`${nan} baked positions are not finite`);
 if (worstGround > 1e-4) problems.push(`a frame's lowest point is ${worstGround.toFixed(4)} m off the ground; a foot should always be on it`);
@@ -130,10 +133,14 @@ for (const [name, c] of Object.entries(clips)) {
 // Planted feet: move the walk forward at one stride a cycle and follow the sole vertices that are on
 // the ground in two frames running. Those are the foot that's down, and they should hardly move.
 // (Following "whatever is lowest" instead measures the heel handing over to the toe, not a slide.)
-{
-  const stride = actorStrideM(), c = clips.walk;
-  if (!(stride > 0.9 && stride < 1.8)) problems.push(`the walk's stride is ${stride.toFixed(3)} m; a person's is about 1.2 to 1.5`);
-  let slip = 0;
+// The run too (actor-gait.js RUN_GAIT, baked): its stride is a runner's, near three metres, and between steps it's in
+// the air, where no sole is near the ground and nothing's measured; a bake that stood it on its lowest sole there would
+// have it on the ground the whole cycle.
+for (const [name, lo, hi, says] of [['walk', 0.9, 1.8, 'a person\'s walk is about 1.2 to 1.5'], ['run', 2.2, 3.4, 'a 4.5 m/s run\'s is about 2.6 to 3.2']]) {
+  const stride = actorStrideM(name), c = clips[name];
+  if (!c) continue;
+  if (!(stride > lo && stride < hi)) problems.push(`the ${name}'s stride is ${stride.toFixed(3)} m; ${says}`);
+  let slip = 0, air = 0;
   for (let f = 0; f < c.len - 1; f++) {
     const moves = [];
     for (let v = 0; v < nv; v++) {
@@ -141,10 +148,12 @@ for (const [name, c] of Object.entries(clips)) {
       if (a[1] < 0.006 && b[1] < 0.006) moves.push(Math.abs((b[2] + stride * (f + 1) / c.len) - (a[2] + stride * f / c.len)));
     }
     if (moves.length >= 3) { moves.sort((x, y) => x - y); slip = Math.max(slip, moves[moves.length >> 1] * c.len / c.dur); }
+    else air++;
   }
   const pace = stride / c.dur;
-  report(`walk: stride ${stride.toFixed(3)} m, pace ${pace.toFixed(2)} m/s, worst contact slip ${slip.toFixed(3)} m/s`);
-  if (slip > pace * 0.15) problems.push(`${label}: a planted foot slides at ${slip.toFixed(2)} m/s against a ${pace.toFixed(2)} m/s walk; the root solve is off`);
+  report(`${name}: stride ${stride.toFixed(3)} m, pace ${pace.toFixed(2)} m/s, worst contact slip ${slip.toFixed(3)} m/s, ${air} of ${c.len - 1} frames off the ground`);
+  if (slip > pace * 0.15) problems.push(`${label}: a planted foot slides at ${slip.toFixed(2)} m/s against a ${pace.toFixed(2)} m/s ${name}; the root solve is off`);
+  if (name === 'run' && !(air >= 2)) problems.push(`${label}: the run is never off the ground (${air} frames); it's stood on its lowest sole, not its floor (actor3d.js clipAir)`);
 }
 }
 
@@ -216,6 +225,30 @@ for (const [name, c] of Object.entries(clips)) {
     if (street.hd.id !== '#' + token(id)) problems.push(`${id}: the close-up level would draw ${street.hd.id}, not the token's look`);
   }
   report(`one look: ${cases.length} people dressed alike on the street and in a room`);
+}
+
+// ── 2c. Sat down, your eyes are clear of your own neck ──────────────────────────────────────────────
+// In first person you're drawn from the neck down under an eye seat-eye.js places off the seat. Whatever your height
+// and whichever way you look, it has to be outside the cut neck, over it, and about where the posed eyes are.
+{
+  const { figurePeople } = await import('../../client/game/js/panels/gl/room-people.js');
+  const { skinPoint } = await import('../../client/game/js/panels/gl/skin.js');
+  const { seatEyeOff, eyeInHead, headMid } = await import('../../client/game/js/panels/seat-eye.js');
+  const L = { world: (a, b, h) => [a, h, b], r: [1, 0, 0], f: [0, 0, 1], baseAt: () => 0 }, SEAT_Y = 1.18;   // room-layout.js's seat eye
+  let n = 0;
+  for (const sex of ['male', 'female']) for (const height of [1.6, 1.776, 1.95]) for (const phase of [0, 0.25, 0.5, 0.75]) {
+    const q = figurePeople(L, [{ id: 'sat', sculpt: true, sex, figure: { height }, at: [0, 0], yaw: 0, pose: 'stand', clip: 'sit', phase, snap: true }], 1 + phase, { level: 'hd' })[0];
+    const neck = skinPoint(q.rows, [3, 0, 0, 0], [1, 0, 0, 0], [0, 1.5, 0]), head = headMid(q.rows);
+    if (Math.abs(head[1] - neck[1] - 0.12) > 0.06) problems.push(`the head's middle reads ${(head[1] - neck[1]).toFixed(2)} m over the neck; seat-eye.js has the wrong bone`);
+    if (!eyeInHead(q.rows, head, 0.1) || eyeInHead(q.rows, [head[0], head[1], head[2] - 0.6], 0.4)) problems.push('eyeInHead can\'t tell inside the head from 0.6 m behind it');
+    // the figure faces +z here, which is hd 90 degrees in tiles (x, z as tile x, tile y): yaw 180 looks ahead
+    for (let yaw = 0; yaw < 360; yaw += 45) {
+      const d = seatEyeOff(Math.PI / 2, yaw, height / 1.776), e = [d[0], SEAT_Y + d[2], d[1]]; n++;
+      const out = Math.hypot(e[0] - neck[0], e[2] - neck[2]), up = e[1] - neck[1];
+      if (out < 0.15 || up < 0.04 || up > 0.16) problems.push(`sat at ${height} m looking ${yaw - 180} off ahead, the eye is ${out.toFixed(2)} m out from the cut neck and ${up.toFixed(2)} over it`);
+    }
+  }
+  report(`seated eyes: ${n} heights, phases and ways of looking, all clear of the neck`);
 }
 
 // ── 3. The sweep ────────────────────────────────────────────────────────────────────────────────────

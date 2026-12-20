@@ -17,6 +17,7 @@ import { sendToPlayer } from '../../server/engine/messaging.js';
 import { push, rule, wrap, COLS } from './screen.js';
 import { dbStore } from './store.js';
 import { PROGRAMS } from './programs.js';
+import { camerasOf, paintDirectory, paintFeed, PAGE as CAM_PAGE, ENHANCE_MAX } from './cameras.js';
 import { isGuest } from '../../server/engine/guest.js';
 
 const NODES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../content/net_nodes');
@@ -64,8 +65,10 @@ const sessions = new Map();       // playerId -> session
 export function newSession(furn, zone, who = {}) {
   const t = furn.flags.terminal || {};
   return {
-    furnId: furn.id, name: furn.name, zone,
-    playerId: who.id || null, guest: !!who.guest, store: who.store || dbStore,
+    furnId: furn.id, name: furn.name, zone, page: furn.flags.look?.screen || 'desktop',
+    playerId: who.id || null, player: who.player || null, guest: !!who.guest, store: who.store || dbStore,
+    // a machine with `boot_pass` asks for a password before it boots (powerOn)
+    lock: t.boot_pass != null ? String(t.boot_pass) : null,
     handle: null, posts: [], inbox: [], prompt: null, disk: null, mem: null, run: null,
     drive: nodes.get(t.drive) || { files: [] },
     line: t.line !== false,
@@ -83,17 +86,19 @@ const ICONS = [
 ];
 
 export function view(s, extra = {}) {
-  if (s.mode === 'closed') return { type: 'net_screen', mode: 'closed', closed: true, ...extra };
+  if (s.mode === 'closed') return { type: 'net_screen', mode: 'closed', closed: true, page: s.page, furn: s.furnId, ...extra };
   if (s.mode === 'desktop') {
     return {
-      type: 'net_screen', mode: 'desktop', title: s.name, icons: ICONS, ...extra,
+      type: 'net_screen', mode: 'desktop', title: s.name, page: s.page, furn: s.furnId, icons: ICONS, ...extra,
       lines: ['The desktop. Icons: ' + ICONS.map(i => i.label).join(', ') + '.', 'Type net open terminal, or net off to leave the computer.'],
     };
   }
   return {
-    type: 'net_screen', mode: s.mode, title: s.mode === 'node' ? s.node.name : 'TERMINAL',
-    lines: s.buf.slice(), input: s.awaiting === 'password' || s.prompt?.secret ? 'password' : s.mode === 'shell' || s.prompt ? 'text' : 'key',
-    ...(s.mode === 'node' || s.dialled ? { link: s.link } : {}), ...extra,
+    type: 'net_screen', mode: s.mode, title: s.mode === 'node' ? s.node.name : 'TERMINAL', page: s.page, furn: s.furnId,
+    lines: s.buf.slice(), input: s.mode === 'lock' || s.awaiting === 'password' || s.prompt?.secret ? 'password' : s.mode === 'shell' || s.prompt ? 'text' : 'key',
+    ...(s.mode === 'node' || s.dialled ? { link: s.link } : {}),
+    ...(s.mode === 'node' && s.cam ? { cam: s.cam } : {}),
+    ...(s.run?.prog.live ? { live: { id: s.run.id, seed: s.run.seed, best: s.best?.[s.run.id] || 0 } } : {}), ...extra,
   };
 }
 
@@ -131,13 +136,65 @@ const kind = f => (f.program ? 'PRG' : 'SEQ');
 // what a file becomes when it's copied: its words or its program, never the lock it had
 const copyOf = f => (f.program ? { name: f.name.toUpperCase(), program: f.program } : { name: f.name.toUpperCase(), text: String(f.text || '').slice(0, TEXT_MAX) });
 
-function bootShell(s) {
-  s.mode = 'shell'; s.buf = [];
+function banner(s) {
   push(s.buf, '    **** COLDWATER BASIC V2 ****');
   push(s.buf, ' 64K RAM SYSTEM  38911 BASIC BYTES FREE');
   push(s.buf, '');
+}
+
+function bootShell(s, note = null) {
+  s.mode = 'shell'; s.buf = []; s.awaiting = null;
+  banner(s);
+  if (note) push(s.buf, note);
   push(s.buf, 'TYPE HELP FOR COMMANDS.');
   ready(s);
+}
+
+// ── The boot lock ────────────────────────────────────────────────────────────
+// A terminal with `boot_pass` asks for a password before it boots. Each player keeps their own for
+// each machine (the flag `net_pass:<furniture id>`, a scrypt hash), so nobody locks anybody else out.
+// The first time, it's the factory one, `boot_pass` itself (1234 on Cyd's), and getting it right
+// asks for a new one, twice.
+const PASS_MIN = 4, PASS_MAX = 16;
+const OFF = '__off';      // Escape at the lock, which no password can be
+
+async function powerOn(s) {
+  if (!s.lock) return bootShell(s);
+  s.passHash = await s.store.machinePass(s.player || { id: s.playerId }, s.furnId);
+  s.mode = 'lock'; s.buf = []; s.awaiting = 'boot'; s.newPass = null;
+  banner(s);
+  if (!s.passHash) push(s.buf, `FIRST START. FACTORY PASSWORD: ${s.lock}`);
+  push(s.buf, 'PASSWORD?');
+}
+
+async function unlock(s, line) {
+  if (line.trim() === OFF) { s.mode = 'closed'; s.buf = []; return; }
+  const said = line.trim();
+  if (!said) return;
+  push(s.buf, '*'.repeat(Math.min(PASS_MAX, said.length)));
+  if (s.awaiting === 'boot') {
+    const ok = s.passHash ? await checkPass(said, s.passHash) : said === s.lock;
+    if (!ok) { push(s.buf, '?ACCESS DENIED  ERROR'); push(s.buf, 'PASSWORD?'); return; }
+    if (s.passHash) return bootShell(s);
+    s.awaiting = 'set';
+    push(s.buf, 'FACTORY PASSWORD. SET YOUR OWN.');
+    push(s.buf, `NEW PASSWORD? (${PASS_MIN} TO ${PASS_MAX})`);
+    return;
+  }
+  if (s.awaiting === 'set') {
+    if (said.length < PASS_MIN || said.length > PASS_MAX || said.startsWith('__')) { push(s.buf, `?${PASS_MIN} TO ${PASS_MAX} CHARACTERS  ERROR`); push(s.buf, 'NEW PASSWORD?'); return; }
+    if (said === s.lock) { push(s.buf, "?THAT'S THE FACTORY ONE  ERROR"); push(s.buf, 'NEW PASSWORD?'); return; }
+    s.newPass = said; s.awaiting = 'again';
+    push(s.buf, 'AGAIN?');
+    return;
+  }
+  if (s.awaiting === 'again') {
+    if (said !== s.newPass) { s.newPass = null; s.awaiting = 'set'; push(s.buf, "?DIDN'T MATCH  ERROR"); push(s.buf, 'NEW PASSWORD?'); return; }
+    s.passHash = await hashPass(said);
+    s.newPass = null;
+    await s.store.setMachinePass(s.player || { id: s.playerId }, s.furnId, s.passHash);
+    return bootShell(s, 'PASSWORD SET.');
+  }
 }
 
 function listing(s, title, files, free) {
@@ -212,7 +269,7 @@ async function shell(s, line) {
       if (!s.mem) return err(s, 'NO PROGRAM');
       if (!prog) return err(s, 'NOT A PROGRAM');
       const started = prog.start(s.seed ?? Math.floor(Math.random() * 2 ** 31));
-      s.run = { prog, state: started.state };
+      s.run = { prog, state: started.state, id: s.mem.program, seed: started.state.seed ?? Math.floor(Math.random() * 2 ** 31) };
       for (const l of started.lines) push(s.buf, l);
       return;
     }
@@ -260,7 +317,8 @@ async function shell(s, line) {
       s.disk = null; push(s.buf, 'DISK OUT.');
       return ready(s);
     case 'clear': s.buf = []; return ready(s);
-    case 'exit': s.mode = 'desktop'; s.buf = []; return;
+    // a computer used from the room boots straight to the console, so EXIT powers it off (the desktop is parked)
+    case 'exit': s.mode = s.direct ? 'closed' : 'desktop'; s.buf = []; return;
     case 'login':
       if (!s.drive.password) { push(s.buf, 'NO PASSWORD SET.'); return ready(s); }
       if (s.unlocked) { push(s.buf, 'ALREADY LOGGED IN.'); return ready(s); }
@@ -274,10 +332,17 @@ async function shell(s, line) {
 
 // A running program takes every line until it ends, or until RUN/STOP (typed STOP, or Escape).
 function program(s, line) {
-  push(s.buf, line);
+  if (!/^__end\b/.test(line)) push(s.buf, line);
   if (/^(stop|break|exit)$/i.test(line.trim())) { s.run = null; push(s.buf, 'BREAK'); return ready(s); }
   const out = s.run.prog.input(s.run.state, line);
   for (const l of out.lines || []) push(s.buf, l);
+  // a live program's best score stays on the machine until you get up
+  if (out.score != null) {
+    s.best ??= {};
+    const was = s.best[s.run.id] || 0;
+    if (out.score > was) { s.best[s.run.id] = out.score; if (was) push(s.buf, 'A NEW BEST.'); }
+    else push(s.buf, `BEST SO FAR: ${was}.`);
+  }
   if (out.done) { s.run = null; ready(s); }
 }
 
@@ -361,7 +426,7 @@ const lastPost = new Map();       // playerId -> ms
 
 function paintNode(s) {
   const n = s.node, m = s.menu;
-  s.buf = [];
+  s.buf = []; s.cam = null;
   const head = ` ${n.name.toUpperCase()} `;
   push(s.buf, head.padStart(Math.floor((COLS + head.length) / 2), '=').padEnd(COLS, '='));
   if (m.at === 'logon') {
@@ -372,7 +437,12 @@ function paintNode(s) {
     push(s.buf, s.handle ? `ON AS ${s.handle}.` : 'ON AS A GUEST. READ ONLY.');
     push(s.buf, rule());
     push(s.buf, `[1] BOARDS  [2] FILES  [3] MAIL${s.handle ? '' : '  [L] LOG ON'}`);
+    if (camerasOf(n)) push(s.buf, '[4] CAMERAS');
     push(s.buf, '[G] GOODBYE');
+  } else if (m.at === 'cams') {
+    paintDirectory(s.buf, camerasOf(n), m.camPage || 0);
+  } else if (m.at === 'cam') {
+    s.cam = paintFeed(s.buf, camerasOf(n)[m.cam], Date.now(), m.enh || 0);
   } else if (m.at === 'boards') {
     (n.boards || []).forEach((b, i) => push(s.buf, `[${i + 1}] ${b.name}  (${postsOn(s, i).length})`));
     push(s.buf, rule());
@@ -520,7 +590,7 @@ async function board(s, line) {
   const k = line.trim().toLowerCase();
   const m = s.menu, n = s.node;
   if (k === 'g' || k === 'goodbye' || k === 'bye') return hangup(s);
-  const back = { logon: 'main', boards: 'main', files: 'main', mail: 'main', board: 'boards', post: 'board', file: 'files', letter: 'mail' };
+  const back = { cams: 'main', cam: 'cams', logon: 'main', boards: 'main', files: 'main', mail: 'main', board: 'boards', post: 'board', file: 'files', letter: 'mail' };
   if (k === 'q' || k === 'back') { if (back[m.at]) m.at = back[m.at]; return paintNode(s); }
   const num = Number(k) - 1;
   if (m.at === 'main') {
@@ -528,7 +598,13 @@ async function board(s, line) {
     else if (k === '2') m.at = 'files';
     else if (k === '3') { if (!canWrite(s)) return; m.at = 'mail'; }
     else if (k === 'l' && !s.handle) { m.at = 'logon'; return ask(s, 'logon', LOGON_ASK); }
+    else if (k === '4' && camerasOf(n)) { m.at = 'cams'; m.camPage = 0; }
   }
+  else if (m.at === 'cams' && k === 'n') { const pages = Math.ceil(camerasOf(n).length / CAM_PAGE); m.camPage = ((m.camPage || 0) + 1) % pages; }
+  else if (m.at === 'cams' && num >= 0 && num < CAM_PAGE && camerasOf(n)[(m.camPage || 0) * CAM_PAGE + num]) { m.at = 'cam'; m.enh = 0; m.cam = (m.camPage || 0) * CAM_PAGE + num; }
+  else if (m.at === 'cam' && k === 'n') { m.cam = (m.cam + 1) % camerasOf(n).length; m.enh = 0; }
+  // ENHANCE: one step sharper, up to full
+  else if (m.at === 'cam' && k === 'e') m.enh = Math.min(ENHANCE_MAX, (m.enh || 0) + 1);
   else if (m.at === 'boards' && n.boards?.[num]) { m.at = 'board'; m.board = num; }
   else if (m.at === 'board' && k === 'p') {
     if (!canWrite(s)) return;
@@ -559,10 +635,11 @@ export async function step(s, raw) {
   s.dialled = false;
   if (s.mode === 'desktop') {
     const w = line.trim().toLowerCase().replace(/^(open|run|click|start)\s+/, '');
-    if (w === 'terminal' || w === 'term') return bootShell(s);
+    if (w === 'terminal' || w === 'term') return powerOn(s);
     if (w === 'off' || w === 'exit' || w === 'quit') { s.mode = 'closed'; return; }
     return;
   }
+  if (s.mode === 'lock') return unlock(s, line);
   if (s.mode === 'shell') {
     if (s.awaiting === 'password') return password(s, line);
     if (s.run) return program(s, line);
@@ -594,8 +671,11 @@ function reply(player, s) {
 async function cmdUse(args, raw, player) {
   const t = pickTerminal(getZoneFurniture(player.current_zone), args.join(' '));
   if (!t) return undefined;           // not a computer: the engine's `use` and the others keep the verb
-  const s = newSession(t, player.current_zone, { id: player.id, guest: isGuest(player) });
+  const s = newSession(t, player.current_zone, { id: player.id, player, guest: isGuest(player) });
   sessions.set(player.id, s);
+  // straight to the console: the Claude window and the desktop are parked (their code stays for later)
+  s.direct = true;
+  await serial(s, () => powerOn(s));
   return { ...view(s), boot: true, mainMsg: `You sit at the ${t.name} and wake the screen.` };
 }
 
@@ -609,6 +689,7 @@ async function cmdNet(args, raw, player) {
 async function cmdDial(args, raw, player) {
   const s = current(player);
   if (!s) return { type: 'error', message: 'You need a computer with a phone line to dial.' };
+  if (s.mode === 'lock') return { type: 'error', message: 'The computer wants its password first.' };
   await serial(s, async () => {
     if (s.mode === 'desktop') bootShell(s);
     if (s.mode === 'node') hangup(s, true);
@@ -638,4 +719,9 @@ export const specializedActions = [
 
 export const commands = { net: cmdNet, dial: cmdDial, hangup: cmdHangup };
 
-export const _test = { nodes, byNumber, sessions, step, view, newSession, pickTerminal, shellVerb, indexNodes, bootShell, loadNodes, lastPost, hashPass, checkPass, linesInUse, parseArg };
+// In a room walked in GLASS a computer offers Use on its card, so F sits you at it
+export const hooks = {
+  'furniture.acts': (f) => (f?.flags?.terminal ? [{ verb: 'use', cmd: `use ${String(f.name || 'computer').toLowerCase()}` }] : undefined),
+};
+
+export const _test = { nodes, byNumber, sessions, step, view, newSession, pickTerminal, shellVerb, indexNodes, bootShell, powerOn, loadNodes, lastPost, hashPass, checkPass, linesInUse, parseArg };

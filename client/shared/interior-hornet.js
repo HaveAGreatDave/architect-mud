@@ -88,7 +88,7 @@ function dashOf(P) {
 // The eight keys, left to right: the four circuits, then the four drive keys.
 const V_KEY = 0.054;
 const KEYS = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN'], ['hover', 'HOVER'], ['lock', 'LOCK'], ['boost', 'BOOST'], ['pit', 'PIT']]
-  .map(([id, name], i) => ({ id, name, x: xC + (i - 3.5) * 0.05, drive: i > 3 }));
+  .map(([id, name], i) => ({ id, name, x: xC - 0.18 + (i - 3.5) * 0.05, drive: i > 3 }));   // left of the wheel's rim, which hides anything in front of the driver
 const HUD = { x: 0.165, v: 0.054 };
 // The dial: on a pod on the tray in the middle of the car, turned to the driver.
 const DIAL = { y: 0.8, zOver: 0.12, rad: 0.085, r: norm([0.94, 0.342, 0]), u: [0, 0, 1] };
@@ -240,8 +240,8 @@ function hornetFit(P, live, push) {
     for (let i = 1; i < rows.length; i++) K.face([rows[i - 1][0], rows[i - 1][1], rows[i][1], rows[i][0]], [0, 0, 1], 'dash', -0.15, i % 2 ? T.mat : T.matEdge);
     for (const x of [xC - 0.3, xC + 0.3]) K.rod(D.F.P(D.sOf(x), 0.02, -0.03), [x, DASH.yMid - 0.02, zF + 0.03], 0.016, 'dash', 0.1, T.grey, 0, 6);
     // The car's name moulded into the strip on the passenger's side, and a round vent at each end.
-    const Pn = D.at(K, 2 * xC - 0.12, 0.054, 0.004);
-    fancyText(Pn, 'HORNET', 0, 0, 0.026, T.accent, 0.15, 0.002, F_SOFT, 0.14);
+    const Pn = D.at(K, D.xL + 0.135, 0.054, 0.004);   // between the vent and the keys
+    fancyText(Pn, 'HORNET', 0, 0, 0.017, T.accent, 0.15, 0.002, F_SOFT, 0.14);
     for (const x of [D.xL + 0.05, D.xR - 0.045]) {
       const Pv = D.at(K, x, 0.058, 0.004);
       Pv.disc(0, 0, 0.026, T.dark, 0, 0.0005, 18);

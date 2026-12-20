@@ -1,0 +1,29 @@
+{
+  "description": "Every episode of the show on tape, in order, with the date on each spine in the same handwriting. There's one gap, in the second year, with a blank card standing in it.",
+  "flags": {
+    "aliases": [
+      "tapes",
+      "archive",
+      "shelves",
+      "bookcase"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "form": "bookcase",
+      "wear": 0.04,
+      "wood": "#3a2418"
+    },
+    "spot": {
+      "along": 5.8,
+      "wall": "right"
+    }
+  },
+  "id": "furn_penthouse_tape_shelves",
+  "name": "tape shelves",
+  "object_type": "furniture",
+  "price": 1400,
+  "zone_id": "zone_solenne_penthouse_3"
+}

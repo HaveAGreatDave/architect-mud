@@ -25,6 +25,7 @@ import { glLastFrame } from '/client/game/js/panels/gl/install.js';
 import { glPassTimer, glPassTimes } from '/client/game/js/panels/gl/context.js';
 import { liteReady } from '/client/game/js/panels/gl/lite.js';
 import { glBakeBudget } from '/client/game/js/panels/gl/world.js';
+import { glCallCount, callTotals } from '/client/game/js/panels/gl/core/callcount.js';
 import { world, SEATS, rig, gpuClock, pinned } from './districtcost.js';
 import { ROUTES, routeTiles, routeFrames, routePeople } from './routes.js';
 import { FPS_EYE, FOOT_NEAR, FOOT_TUNE } from '/client/game/js/panels/foot-tune.js';
@@ -33,9 +34,16 @@ import { interiorRoomsOf } from '/client/game/js/panels/room-interiors.js';
 const ID = '__where';   // districtcost.js's canvas: one WebGL2 context for the whole session
 
 const pct = (sorted, p) => (sorted.length ? +sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(2) : null);
+const callsPer = (t, n) => {
+  const per = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, +(v / n).toFixed(k.endsWith('Ms') ? 3 : 1)]));
+  const byPass = Object.entries(t).map(([k, r]) => [k, per(r)]).sort((a, b) => (b[1].upB + b[1].texB) - (a[1].upB + a[1].texB) || b[1].draws - a[1].draws);
+  return { total: per(callTotals(t)), byPass: Object.fromEntries(byPass) };
+};
 const spreadOf = (list) => {
   const s = [...list].sort((a, b) => a - b);
-  return s.length ? { p50: pct(s, 0.5), p95: pct(s, 0.95), p99: pct(s, 0.99), max: +s[s.length - 1].toFixed(2) } : null;
+  // u8 and u16: the share of frames under 8.33 ms (120 Hz) and 16.67 ms (60 Hz), glass-120.md
+  const under = (ms) => +(s.filter((x) => x < ms).length / s.length).toFixed(3);
+  return s.length ? { p50: pct(s, 0.5), p95: pct(s, 0.95), p99: pct(s, 0.99), max: +s[s.length - 1].toFixed(2), u8: under(1000 / 120), u16: under(1000 / 60) } : null;
 };
 
 // What the numbers were measured on.
@@ -86,7 +94,10 @@ function viewsFor(name, w, opts) {
   const fx = opts.fixture;
   if (route.seat === 'foot' && fx) {
     const foot = { ...base, external: true, hideOwnShip: true, deckOverhead: true, heading: 0, height: 0, speed: 0, airport: 'default',
-      tune: FOOT_TUNE, nearMax: FOOT_NEAR, hour: fx.hour, moon: fx.moon, weather: fx.weather, wxField: fx.field, wxGround: fx.ground,
+      // `weather: 'rain'` (and `hour: 12`) on the bench: the recorded street under other weather or at another hour, for the
+      // layers only some weather draws (glass-120.md phase 5 step 2); the recorded field goes with a changed weather
+      tune: FOOT_TUNE, nearMax: FOOT_NEAR, hour: opts.hour ?? fx.hour, moon: fx.moon, weather: opts.weather || fx.weather,
+      wxField: opts.weather ? null : fx.field, wxGround: opts.weather ? null : fx.ground,
       event: fx.event, skyline: fx.skyline, roads: fx.roads, regions: fx.regions, actors: fx.actors,
       interiorRooms: fx.interiors && fx.interiors.length ? fx.interiors : null, interiorInside: false,
       map: fx.map, mapCenter: { x: fx.gx, y: fx.gy }, mapOffset: { x: 0, y: 0 }, acX: fx.gx, acY: fx.gy };
@@ -172,13 +183,17 @@ async function roomsAgain(fx) {
   return { ...fx, recordedRooms: fx.interiors.length, interiors: rooms.map(noteAsks), interiorSrc: src };
 }
 
+// A timed frame's paint, by name, so profileRoute can tell the timed frames' samples from the warm passes'.
+function timedPaint(v) { paintWindshield(ID, v); }
 export async function benchRoute(name, opts = {}) {
   if (!ROUTES[name]) { console.warn('__benchRoute: no route ' + name + '; one of ' + Object.keys(ROUTES).join(', ')); return null; }
   // A recorded route's canvas is the game's, unless the caller asks for another.
   const fixture = ROUTES[name].fixture ? await loadFixture(ROUTES[name].fixture) : null;
   const { W = fixture?.cssW || 640, H = fixture?.cssH || 360, quiet = false } = opts;
   const w = await world();
-  const { route, views, tiles } = viewsFor(name, w, { ...opts, fixture });
+  const { route, views: views0, tiles } = viewsFor(name, w, { ...opts, fixture });
+  // `viewAdd(view)`: keys laid over every view, on both paths (a test's people in a room: glass-120.md "Rooms on the worker")
+  const views = typeof opts.viewAdd === 'function' ? views0.map((v) => ({ ...v, ...opts.viewAdd(v) })) : views0;
   // GLASS Lite's chunks load by fetch, and the run below is one synchronous loop that no fetch can finish
   // inside: without this a fresh page's Lite run drew every building from its arm.
   const liteOk = await liteReady([...new Set(views.map((v) => v.mapCenter.x + ',' + v.mapCenter.y))].map((k) => k.split(',').map(Number)));
@@ -196,6 +211,7 @@ export async function benchRoute(name, opts = {}) {
     if (opts.bake) glBakeBudget(opts.bake);
     const cpu = [];
     setWindshieldProfiler(true, { arms: !!opts.arms });
+    if (opts.calls) glCallCount(true);
     for (const v of views) {
       // `raf: true` yields to the next animation frame, as the game paints, so the GPU process has the vsync
       // interval to catch up; the default task yield lets the CPU run ahead of it. rAF stops in a hidden tab.
@@ -204,14 +220,80 @@ export async function benchRoute(name, opts = {}) {
       // it, so a slow frame can be told from a fast one
       const tally = () => { const t = { ...perfSnapshot().t }, g = globalThis.__glPT; if (g) for (const k in g) t['gl.' + k] = typeof g[k] === 'number' ? g[k] : g[k]?.ms ?? 0; return t; };
       const t0 = performance.now(), p0 = opts.rows ? tally() : null;
-      paintWindshield(ID, v);
+      timedPaint(v);
       cpu.push(performance.now() - t0);
       if (p0) { const t = tally(), d = { ms: +cpu[cpu.length - 1].toFixed(2), x: v.mapCenter.x, y: v.mapCenter.y }; for (const k in t) { const x = t[k] - (p0[k] || 0); if (x > 0.05) d[k] = +x.toFixed(2); } opts.rows.push(d); }
     }
     const snap = perfSnapshot();
     setWindshieldProfiler(false);
+    const calls = opts.calls ? glCallCount(false) : null;
     if (opts.bake) glBakeBudget(0);
-    return finish({ clock: null, cpu, snap, passT: null });
+    // `shot: i`: the route's view i painted a few more times and the canvas read back as a JPEG data URL (`shot` on
+    // the result), to put two settings side by side (glass-120.md phase 5 step 2, the 2-D rain on foot)
+    // `shots: [fn, ...]` with `shot: i`: each fn called (a setting changed), then the view painted and read back as a PNG
+    // into `shots`, so two settings are compared on one warmed page in the same run
+    let shot = null, shots = null;
+    const grabShot = async (type) => {
+      // `from: j`: view j painted just before each paint of the shot's view, so with RENDER_TUNE.splitFrame the shot is a
+      // redraw of view j's build seen from view i (glass-120.md phase 5 step 3)
+      // `shotFrames` (8): how many paints a shot gets first; a temporal resolve needs more to settle (glass-120.md TAAU)
+      for (let i = 0; i < (opts.shotFrames || 8); i++) { await new Promise((r) => requestAnimationFrame(() => r())); pinned(() => { if (opts.from != null && views[opts.from]) paintWindshield(ID, views[opts.from]); paintWindshield(ID, views[opts.shot]); }); }
+      try { return document.getElementById(ID)?.toDataURL(type, 0.85) || null; } catch (e) { return 'error: ' + (e?.message || e); }
+    };
+    if (opts.shot != null && views[opts.shot]) {
+      // the clocks held still across the set, so two shots differ by the setting and not by the crowd and the sky moving
+      if (opts.shots) {
+        shots = [];
+        const pn = performance.now, dn = Date.now, t = pn.call(performance), d = dn();
+        performance.now = () => t; Date.now = () => d;
+        try { for (const fn of opts.shots) { fn(); shots.push(await grabShot('image/png')); } }
+        finally { performance.now = pn; Date.now = dn; }
+      }
+      else if (!opts.abGpu) shot = await grabShot('image/jpeg');
+    }
+    // `abGpu: { sets: [fn, ...], rounds, per }` with `shot: i`: the GPU cost of settings, compared on one held view (glass-120.md,
+    // the mirror's cost). The clocks are held so every frame is the same picture; each round calls each set's fn (a setting
+    // changed), paints `settle` frames (4; more for a setting that rebuilds the view), then times `per` frames by pass. Rounds alternate the sets, so a slow drift in
+    // the GPU's clock or in the browser's own work falls on every set alike. A GPU timer counts the GPU's time whoever
+    // used it, so one run per setting can't tell a 1 ms change apart; this can.
+    let ab = null;
+    if (opts.shot != null && views[opts.shot] && opts.abGpu) {
+      const { sets, rounds = 6, per = 24, settle = 4 } = opts.abGpu;
+      const TM = await import('/client/game/js/panels/gl/core/timer.js');
+      ab = sets.map(() => ({ frames: [], sum: {} }));
+      const pn = performance.now, dn = Date.now, t = pn.call(performance), d = dn();
+      performance.now = () => t; Date.now = () => d;
+      const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+      const paint = () => pinned(() => paintWindshield(ID, views[opts.shot]));
+      try {
+        for (let r = 0; r < rounds; r++) for (let si = 0; si < sets.length; si++) {
+          sets[si]();
+          for (let i = 0; i < settle; i++) { await raf(); paint(); }
+          for (let i = 0; i < per; i++) {
+            await raf();
+            const gl = glLastFrame()?.canvas?.getContext('webgl2');
+            TM.passTimer(true);
+            let col = null;
+            try { if (gl) TM.timerFor(gl)('rest', paint); else paint(); } finally { col = TM.passTimer(false); }
+            const o = await TM.passTimes(col);
+            if (!o) { ab[si].miss = (ab[si].miss || 0) + 1; continue; }
+            let tot = 0;
+            for (const k in o) { ab[si].sum[k] = (ab[si].sum[k] || 0) + o[k]; tot += o[k]; }
+            ab[si].frames.push(tot);
+          }
+        }
+      } finally { performance.now = pn; Date.now = dn; }
+      ab = ab.map((a) => {
+        const n = a.frames.length, f = a.frames.slice().sort((x, y) => x - y);
+        return { miss: a.miss, n, p50: n ? +f[n >> 1].toFixed(3) : null, mean: n ? +(f.reduce((x, y) => x + y, 0) / n).toFixed(3) : null,
+          passes: Object.entries(a.sum).map(([k, v]) => [k, +(v / Math.max(1, n)).toFixed(3)]).sort((x, y) => y[1] - x[1]).slice(0, 24) };
+      });
+    }
+    const out = await finish({ clock: null, cpu, snap, passT: null, calls });
+    if (shot) out.shot = shot;
+    if (shots) out.shots = shots;
+    if (ab) out.ab = ab;
+    return out;
   }
   return finish(pinned(() => {
     setWindshieldProfiler(false);
@@ -219,19 +301,21 @@ export async function benchRoute(name, opts = {}) {
     const clock = opts.gpu === false ? null : gpuClock();
     const cpu = [];
     setWindshieldProfiler(true, { arms: !!opts.arms });
+    if (opts.calls) glCallCount(true);
     for (const v of views) {
       const t0 = performance.now();
-      if (clock) clock.time(() => paintWindshield(ID, v)); else paintWindshield(ID, v);
+      if (clock) clock.time(() => timedPaint(v)); else timedPaint(v);
       cpu.push(performance.now() - t0);
     }
     const snap = perfSnapshot();
     setWindshieldProfiler(false);
+    const calls = opts.calls ? glCallCount(false) : null;
     let passT = null;
     if (opts.passes !== false) {
       glPassTimer(true);
       try { for (const v of views) paintWindshield(ID, v); } finally { passT = glPassTimer(false); }
     }
-    return { clock, cpu, snap, passT };
+    return { clock, cpu, snap, passT, calls };
   }));
 
   async function finish(run) {
@@ -260,12 +344,37 @@ export async function benchRoute(name, opts = {}) {
     // a recorded route: the rooms the game had, how many were made again here, how many the frames asked to draw whole, and how many of those the timed run still drew as boxes
     rooms: fixture ? { recorded: fixture.recordedRooms || 0, drawn: (fixture.interiors || []).length, asked: asked, boxes: roomAsk.boxed.size } : undefined,
     heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
+    // `calls: true`: what the frame asked of the driver (gl/core/callcount.js), a frame: draws, vertices drawn,
+    // programs and framebuffers bound, buffer bytes and calls sent (upB, upN) and texture bytes (texB), in all
+    // and by pass, the most bytes first. ⚠ The count wraps every call, so don't read `cpu` from the same run.
+    calls: run.calls ? callsPer(run.calls, n) : undefined,
   };
   // `shot: true`: one frame from the middle of the route, painted again and read back in the same task, as a data URL
   if (opts.shot) {
     pinned(() => paintWindshield(ID, views[views.length >> 1]));
     const c = document.getElementById('__where') || (glLastFrame() || {}).canvas;
     if (c) { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); out.shot = o.toDataURL('image/jpeg', 0.85); }
+  }
+  // `pixels: [0.25, 0.5, …]`: those frames of the route read back raw, for a pixel comparison of two switches
+  // (out.pixels[i] is the RGBA bytes). ⚠ ON A FROZEN CLOCK (performance.now and Date.now), or two runs differ by the
+  // clouds, birds and water that moved between them, and each view painted `pixelPaints` times (default 40) first: the
+  // cloud march keeps 85% of its last frame, so the history from the route's previous view takes that long to fade
+  // below a level. Compare with a tolerance of a level or two all the same.
+  if (opts.pixels) {
+    out.pixels = [];
+    const pn = performance.now, dn = Date.now, T = 1e7;
+    performance.now = () => T; Date.now = () => 1.7e12;
+    try {
+      for (const at of opts.pixels) {
+        const v = views[Math.min(views.length - 1, Math.max(0, Math.round(at * (views.length - 1))))];
+        for (let i = 0; i < (opts.pixelPaints || 40); i++) pinned(() => paintWindshield(ID, v));
+        const c = document.getElementById('__where') || (glLastFrame() || {}).canvas;
+        if (!c) { out.pixels.push(null); continue; }
+        const o = document.createElement('canvas'); o.width = c.width; o.height = c.height;
+        const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0);
+        out.pixels.push(g.getImageData(0, 0, c.width, c.height).data);
+      }
+    } finally { performance.now = pn; Date.now = dn; }
   }
   uninstall();
   if (!quiet) {
@@ -311,10 +420,51 @@ async function benchWorker(name, route, views, tiles, fixture, { W, H, quiet, li
       page.push(performance.now() - a);
     }
     const secs = (performance.now() - t0) / 1000;
+    // `swap: n`: n hand-overs to the page and back (20 frames each way, the page taking the street as indoors does),
+    // with the page's paint times on each: a cold page builds the city (glass-120.md phase 5 step 1, foot-host.js keepPage)
+    let swaps = null;
+    if (opts.swap > 0) {
+      swaps = [];
+      for (let k = 0; k < opts.swap; k++) {
+        st.inside = { zone: 'bench' };
+        const ms = [];
+        for (let i = 0; i < 20; i++) { await frame(); const a = performance.now(); host.paintFoot(st, views[i % views.length]); ms.push(performance.now() - a); }
+        st.inside = null;
+        for (let i = 0; i < 20; i++) { await frame(); host.paintFoot(st, views[i % views.length]); }
+        swaps.push({ first: +ms[0].toFixed(1), worst: +Math.max(...ms).toFixed(1), all: +ms.reduce((a, b) => a + b, 0).toFixed(1) });
+      }
+    }
+    // `feedback: true`: a second of the worker's frames under gl/core/callcount.js's feedback watch, every draw that
+    // samples a texture its own framebuffer has attached (the black first-person street of 2026-12-10)
+    let feedback = null;
+    if (opts.feedback && window.__glassWorker) {
+      await window.__glassWorker.call('__glFeedback', true);
+      for (let i = 0; i < 60; i++) { await frame(); host.paintFoot(st, views[i % views.length]); }
+      feedback = await window.__glassWorker.call('__glFeedback', false);
+    }
+    // `ask: ['__footErrors', ...]`: the worker's own console tools, called before it goes, their answers by name
+    const asked = {};
+    for (const name of opts.ask || []) { try { asked[name] = await window.__glassWorker.call(name); } catch (e) { asked[name] = { error: String(e?.message || e) }; } }
+    // `grab: true`: the worker's last frame read back (foot-host.js footLastFrame), with the share of it that's black,
+    // for the first-person street that came up black in the worker (glass-worker.md, 2026-12-10)
+    let grab = null;
+    if (opts.grab) {
+      const wrap = document.getElementById(ID)?.parentNode || document.body;
+      let c = null;
+      for (let i = 0; i < 120 && !c; i++) { await frame(); host.paintFoot(st, views[views.length - 1]); c = host.footLastFrame(st, wrap, true); }
+      if (c) {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let dark = 0, sum = 0;
+        for (let k = 0; k < d.length; k += 4) { const l = (d[k] + d[k + 1] + d[k + 2]) / 3; sum += l; if (l < 6) dark++; }
+        const n = d.length / 4;
+        grab = { w: c.width, h: c.height, mean: +(sum / n).toFixed(1), black: +(dark / n).toFixed(3), shot: c.toDataURL('image/jpeg', 0.8) };
+      }
+    }
     const wk = host.footWorkerStats(ID);
     const out = { route: name, seat: route.seat, worker: true, frames: views.length, windows: tiles.size, W, H, secs: +secs.toFixed(2),
       tookByWorker: took, page: spreadOf(page), gaps: spreadOf(gaps),
       painted: { n: wk?.n ?? 0, ms: wk?.ms ?? null, p50: wk?.p50 ?? null, max: wk?.max ?? null, lat: wk?.lat ?? null, perSec: wk ? +(wk.n / secs).toFixed(1) : 0, failed: wk?.failed ?? null, dropped: wk?.dropped ?? [] },
+      grab, feedback, asked, swaps,
       lite: RENDER_TUNE.glassLite > 0 ? (liteOk ? 'ready' : 'timed out') : 'off',
       rooms: fixture ? { recorded: fixture.recordedRooms || 0, made: fixture.interiorSrc?.size || 0 } : undefined };
     if (!quiet) console.table([{ route: name, frames: out.frames, painted: out.painted.n, workerMs: out.painted.ms, page50: out.page?.p50, gap50: out.gaps?.p50, gap99: out.gaps?.p99 }]);
@@ -348,4 +498,40 @@ export async function benchRoutes(opts = {}) {
   return out;
 }
 
-if (typeof window !== 'undefined') { window.__benchRoute = benchRoute; window.__benchRoutes = benchRoutes; window.__benchDevice = device; }
+// `__profileRoute(name, opts, runs = 3)`: the route run `runs` times under the JS Self-Profiling API, and where the
+// frames' main-thread time went, by function, in ms a frame: `self` (in the function itself) and `incl` (in it or
+// anything it called), the most first (docs/proposals/glass-120.md). Needs the page served with
+// 'Document-Policy: js-profiling', which the Modelshop sends. ⚠ CHROME SAMPLES EVERY 10 MS ON WINDOWS whatever it's
+// asked, so one run is about 1,300 samples and a function under 0.3 ms a frame is noise: three runs is the least to
+// read. A GL call shows as its own name with no file (bufferSubData), and the collector as nothing at all.
+export async function profileRoute(name, opts = {}, runs = 3) {
+  if (typeof Profiler === 'undefined') { console.warn('__profileRoute: no Profiler; the page needs Document-Policy: js-profiling'); return null; }
+  const P = new Profiler({ sampleInterval: 1, maxBufferSize: 1000000 });
+  let frames = 0, cpu = null;
+  for (let i = 0; i < runs; i++) { const r = await benchRoute(name, { ...opts, quiet: true }); if (!r) break; frames += r.frames; cpu = r.cpu; }
+  const tr = await P.stop();
+  const label = (i) => { const f = tr.frames[i]; return (f.name || '(anon)') + ' ' + (f.resourceId != null ? tr.resources[f.resourceId].split('/').pop() : '') + ':' + (f.line || 0); };
+  // ⚠ ONLY THE TIMED FRAMES' SAMPLES. A route paints every view in its warm passes too (warmRooms, the pinned warm-up),
+  // two or three paints for each timed one, so samples over the whole run divided by the timed frames read two or three
+  // times too high. A sample counts when it's under `paintWindshield` and not under `pinned` or `warmRooms`, the two warm
+  // passes. ⚠ NOT BY `timedPaint` ALONE: TurboFan inlines it into benchRoute, and the profiler doesn't report an inlined
+  // frame, so that rule found a third of each frame.
+  const self = new Map(), incl = new Map();
+  for (const s of tr.samples) {
+    if (s.stackId == null) continue;
+    let paint = false, warm = false;
+    for (let id = s.stackId; id != null; id = tr.stacks[id].parentId) {
+      const nm = tr.frames[tr.stacks[id].frameId].name;
+      if (nm === 'paintWindshield' || nm === 'timedPaint') paint = true; else if (nm === 'pinned' || nm === 'warmRooms') { warm = true; break; }
+    }
+    if (!paint || warm) continue;
+    let id = s.stackId;
+    const top = label(tr.stacks[id].frameId); self.set(top, (self.get(top) || 0) + 1);
+    const seen = new Set();
+    while (id != null) { const k = label(tr.stacks[id].frameId); if (!seen.has(k)) { seen.add(k); incl.set(k, (incl.get(k) || 0) + 1); } id = tr.stacks[id].parentId; }
+  }
+  const ms = (m, top) => [...m].sort((a, b) => b[1] - a[1]).slice(0, top).map(([k, v]) => [+(v * 10 / Math.max(1, frames)).toFixed(2), k]);
+  return { route: name, frames, samples: tr.samples.length, cpu, self: ms(self, 80), incl: ms(incl, 250) };
+}
+
+if (typeof window !== 'undefined') { window.__benchRoute = benchRoute; window.__benchRoutes = benchRoutes; window.__benchDevice = device; window.__profileRoute = profileRoute; }

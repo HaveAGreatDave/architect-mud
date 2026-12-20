@@ -14,6 +14,8 @@ import { dispatchAction } from './actions.js';
 import { isNpcScheduledNow, getNpcStudioZone, isZoneWatched, npcNextShiftInMins } from './broadcast-bridge.js';
 import { getShopperForNpc, closeShopSession, didBuyThisSession } from './vendor-session.js';
 import { getNpcChitchat, getNpcHomeActivities } from './npc-personality.js';
+import { slumLines } from './slum-talk.js';
+import { loafs } from './street-actors.js';
 import { setPosture, forceStand, getPosture } from './posture.js';
 import { gatherHookSync } from './plugins.js';
 import { npcWashAtHome } from './hygiene.js';
@@ -622,6 +624,12 @@ setWorkWear({ onDuty: isNpcDressedForWork, hasJob: (n) => npcHasShift(n) || !!(n
 function pickChitchatLine(entity, mode) {
   // Work or life pool by on-shift state unless forced. NPC override, else archetype; enemies use their own or null.
   const m = mode || (isNpcAtWork(entity) ? 'work' : 'life');
+  // somebody with no job, off the clock in the slums, talks about the slums (slum-talk.js)
+  if (m === 'life' && !isEnemy(entity) && loafs(entity)) {
+    const h = getEnvironmentState().hour ?? 12;
+    const slum = slumLines(entity, world.zones.get(entity.zone_id), h < 6 || h >= 20);
+    if (slum) return pickFresh(entity, slum, 'slum');
+  }
   const lines = getNpcChitchat(entity, m) || (Array.isArray(entity.chitchat) ? entity.chitchat : []);
   if (lines.length) return pickFresh(entity, lines, m);
   return null; // SAY case falls back to the literal smoking line when this returns null
@@ -962,6 +970,7 @@ export function moveEntity(entity, newZoneId, broadcast, query, opts = {}) {
       if (shopDoor && shopDoor.hp > 0 && npcAutoLockable(shopDoor)) {
         if (arrivingAtWork && shopDoor.lock_state === 'locked') {
           shopDoor.lock_state = null;
+          shopDoor._openForTrade = true;   // as plugins/commerce workDoor: trading, not propped open
           markAutoLock(shopDoor, null);
           setDoorCache(shopDoor.id, shopDoor);
           broadcast(newZoneId, { type: 'zone_event', message: `${entity.name} unlocks the shop and opens up for business.` });

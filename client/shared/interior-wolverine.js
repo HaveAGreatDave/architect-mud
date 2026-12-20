@@ -102,13 +102,15 @@ function dashOf(P) {
 }
 // What's on the board, by x and v. The ribbon speedometer across the top in front of the driver;
 // under it the height counter, the two bar gauges and the warnings; the drive buttons in a block of
-// four to the left of the wheel; the chart and the rockers in the middle; the HUD knob on the right.
+// four left of the chart; the chart and the rockers in the middle; the HUD knob on the right.
 const RIBBON = { v: 0.172, hw: 0.125, hh: 0.02, max: 240 };
-const DRIVE = [
-  { id: 'hover', name: 'HOVER', x: -0.214, v: 0.142 }, { id: 'lock', name: 'LOCK', x: -0.16, v: 0.142 },
-  { id: 'boost', name: 'BOOST', x: -0.214, v: 0.086 }, { id: 'pit', name: 'PIT', x: -0.16, v: 0.086 },
+// The block sits left of the chart, clear of the wheel: in front of the driver the rim hides it
+// (scripts/shapes/cockpit-hovercar-lib.mjs (f) holds it).
+const DRIVE = (xC) => [
+  { id: 'hover', name: 'HOVER', x: xC - 0.14, v: 0.142 }, { id: 'lock', name: 'LOCK', x: xC - 0.086, v: 0.142 },
+  { id: 'boost', name: 'BOOST', x: xC - 0.14, v: 0.086 }, { id: 'pit', name: 'PIT', x: xC - 0.086, v: 0.086 },
 ];
-const ROCKERS = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.112 + i * 0.054 }));
+const ROCKERS = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.17 + i * 0.054 }));
 const V_ROCK = 0.052, V_CHART = 0.15, CHART = { hw: 0.056, hh: 0.042 }, HUD = { x: 0.2, v: 0.1 };
 // The tachometer on top of the dash, leaning back at the driver.
 function tachAt(P) {
@@ -119,7 +121,7 @@ function tachAt(P) {
 
 function wolverineHotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), D = dashOf(P), xC = P.xCentre, out = [];
-  for (const d of DRIVE) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, d.v).pt(0, 0, 0.012), r: 0.023, kind: 'click' });
+  for (const d of DRIVE(xC)) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, d.v).pt(0, 0, 0.012), r: 0.023, kind: 'click' });
   for (const t of ROCKERS(xC)) out.push({ id: 'ck:' + t.id, p: D.at(K, t.x, V_ROCK).pt(0, 0, 0.012), r: 0.021, kind: 'click' });
   out.push(gpsHotspot(D.at(K, xC, V_CHART, 0.008), 0, 0, 0.046));
   out.push({ id: 'ck:hud', p: D.at(K, HUD.x, HUD.v).pt(0, 0, 0.026), r: 0.026, kind: 'click' });
@@ -349,7 +351,7 @@ function wolverineFit(P, live, push) {
   // ── THE DRIVE BUTTONS: four square pushes in a block, each edged in its own colour ──
   {
     const L = driveLights(R, live), cols = { hover: T.marker, lock: KC.green, boost: T.red, pit: KC.blue };
-    for (const d of DRIVE) {
+    for (const d of DRIVE(xC)) {
       const id = 'ck:' + d.id, pressed = !!live && live.press === id, hov = !!live && live.hover === id;
       const glow = eased('bu:glow:' + d.id, L[d.id], 10), dip = eased('bu:dip:' + d.id, pressed ? 0.0015 : 0.006, 30), near = eased('bu:near:' + d.id, hov ? 1 : 0, 14);
       const Pn = D.at(K, d.x, d.v, 0.004), rgb = cols[d.id], c = D.curve(D.sOf(d.x)), U = D.F.up(c);

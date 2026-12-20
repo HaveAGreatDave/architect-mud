@@ -463,7 +463,7 @@ export class ChessGame {
     this.position = parseFen(this.startFen);
     // seats: [{ seatIdx, playerId, handle, color }] — index 0 is White.
     this.seats = [];
-    // Move log: [{ san, fen, color }] — fen is the position AFTER the move, and
+    // Move log: [{ san, fen, color, from, to, cap?, promo? }] — fen is the position AFTER the move, and
     // is what the repetition test counts.
     this.history = [];
     this.result = null; // { over, winnerColor, reason, drawn }
@@ -522,7 +522,8 @@ export class ChessGame {
 
     const san = moveToSan(this.position, move, moves);
     this.position = applyMove(this.position, move);
-    this.history.push({ san, fen: toFen(this.position), color: seat.color, from: move.from, to: move.to });
+    this.history.push({ san, fen: toFen(this.position), color: seat.color, from: move.from, to: move.to,
+      ...(move.captured ? { cap: typeOf(move.captured) } : {}), ...(move.promotion ? { promo: move.promotion } : {}) });
     this.drawOfferedBy = null; // a move declines any outstanding offer
 
     const events = [];
@@ -689,6 +690,30 @@ export class ChessGame {
       }
     }
     return out;
+  }
+
+  // The men each side has taken, in the order they went: what stands beside the board (gl/room-chess.js). Off the move
+  // log, so a promoted pawn isn't counted as one that was taken, as captured()'s counting does.
+  taken() {
+    const out = { w: [], b: [] };
+    for (const h of this.history) if (h.cap) out[h.color].push(h.cap);
+    return out;
+  }
+
+  // Where each man of the side to move may go: { e2: ['e3', 'e4'] }.
+  legalMap() {
+    const out = {};
+    if (this.result) return out;
+    for (const m of generateMoves(this.position)) {
+      const to = toAlgebraic(m.to), list = (out[toAlgebraic(m.from)] ||= []);
+      if (!list.includes(to)) list.push(to);   // a promotion is four moves to one square
+    }
+    return out;
+  }
+
+  // The game as an engine wants it: its starting position and every move since, as coordinates.
+  uciMoves() {
+    return this.history.map((h) => `${toAlgebraic(h.from)}${toAlgebraic(h.to)}${h.promo || ''}`);
   }
 
   // Material balance in centipawns, positive = White ahead.

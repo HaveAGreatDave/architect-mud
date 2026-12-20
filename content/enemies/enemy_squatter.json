@@ -91,6 +91,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "person",
     "attacks_npcs": false,
     "battle_cries": [
       "\"This is my block. Move on.\"",
@@ -99,7 +100,13 @@
       "\"Nothing here for you. Go.\"",
       "$enemy backs into the doorway, pipe raised at $player."
     ],
-    "first_strike_delay_ms": 8000
+    "first_strike_delay_ms": 8000,
+    "hurt_cries": [
+      "Get out of my house!",
+      "Ow! I live here!",
+      "I'm not going anywhere!",
+      "Somebody help!"
+    ]
   },
   "hit": 1,
   "hp_max": 22,

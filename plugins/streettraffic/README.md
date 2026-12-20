@@ -14,7 +14,7 @@ phase 3 of [docs/proposals/ambient-traffic.md](../../docs/proposals/ambient-traf
   has them on, `streetHitAt` sweeps every car over the last second past their spot. A car whose box
   went through them hits them: one light strike at a zebra crawl, up to three heavy ones at cruise.
 - Cars come down onto a lane out of the sky past its end and climb off the far end; only one down on the lane hits.
-- A car never stops for a walker. It does wait behind a player's vehicle (the `map.position` hook: a rig, or a car or aircraft on the ground), honking, then hops over it; a waiting or hopping car hits nobody, the same sums GLASS does.
+- A car stops for a walker in its path if it sees them in time, and for a player's vehicle anywhere across the lane (the `map.position` hook: a rig, or a car or aircraft on the ground), honking, then hops over. One that somebody steps out in front of brakes as hard as it can and may still hit them, slower (`streetSweep`, each car's follower kept in RAM a few seconds). A stopped or hopping car hits nobody, the same sums GLASS does. A car that pulls up for a player tells them once.
 - A hit that kills goes through `handlePlayerDeath`.
 - Fires `street.hit` with the player, the car's id and class, its speed and whether it killed.
 - One hit per walker per 6 s.

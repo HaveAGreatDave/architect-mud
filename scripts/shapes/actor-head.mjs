@@ -227,17 +227,57 @@ else {
   // under the collar and within the coat's wall. Rays go upward, so they never reach the cut at
   // 1.3 m; three of them vote, in case one grazes an edge.
   const RAYS = [[0.57, 0.62, 0.54], [-0.63, 0.55, 0.55], [0.05, 0.6, -0.8]];
-  const enclosed = (p, F) => {
+  // The frame's triangles are posed once for all its points, each as a corner and two edges, and for each ray the parts
+  // of `hit` that don't depend on the point are kept with them. A third ray is only cast when the first two disagree.
+  const nT = yoke.length / 3 + lipEdges.length, TRI = new Float64Array(nT * 9), RAY = RAYS.map(() => new Float64Array(nT * 4));
+  let posed = -1;
+  const pose = (F) => {
     const at = (v) => P3(preview, F * nv + v), c = [0, 0, 0];
     for (const v of lip) { const q = at(v); c[0] += q[0] / lip.length; c[1] += q[1] / lip.length; c[2] += q[2] / lip.length; }
-    let odd = 0;
-    for (const d of RAYS) {
-      let n = 0;
-      for (let t = 0; t < yoke.length; t += 3) if (hit(p, d, at(yoke[t]), at(yoke[t + 1]), at(yoke[t + 2])) > 0) n++;
-      for (const [a, b] of lipEdges) if (hit(p, d, c, at(a), at(b)) > 0) n++;
-      odd += n % 2;
+    for (let i = 0; i < nT; i++) {
+      const t = i * 3, e = i - yoke.length / 3;
+      const a = e < 0 ? at(yoke[t]) : c, b = at(e < 0 ? yoke[t + 1] : lipEdges[e][0]), g = at(e < 0 ? yoke[t + 2] : lipEdges[e][1]);
+      const e1 = sub(b, a), e2 = sub(g, a);
+      TRI.set(a, i * 9); TRI.set(e1, i * 9 + 3); TRI.set(e2, i * 9 + 6);
+      RAYS.forEach((d, k) => { const q = cross(d, e2); RAY[k].set(q, i * 4); RAY[k][i * 4 + 3] = dot(e1, q); });
     }
-    return odd >= 2;
+    posed = F;
+  };
+  const oddAlong = (p, k) => {
+    const d = RAYS[k], R = RAY[k];
+    let n = 0;
+    for (let i = 0; i < nT; i++) {
+      const r = i * 4, t = i * 9, det = R[r + 3];
+      if (Math.abs(det) < 1e-12) continue;
+      const sx = p[0] - TRI[t], sy = p[1] - TRI[t + 1], sz = p[2] - TRI[t + 2], u = (sx * R[r] + sy * R[r + 1] + sz * R[r + 2]) / det;
+      if (u < 0 || u > 1) continue;
+      const ax = TRI[t + 3], ay = TRI[t + 4], az = TRI[t + 5], qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax;
+      const v = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
+      if (v < 0 || u + v > 1) continue;
+      if ((TRI[t + 6] * qx + TRI[t + 7] * qy + TRI[t + 8] * qz) / det > 1e-7) n++;
+    }
+    return n % 2;
+  };
+  const enclosed = (p, F) => {
+    if (posed !== F) pose(F);
+    const a = oddAlong(p, 0), b = oddAlong(p, 1);
+    return (a === b ? a : oddAlong(p, 2)) === 1;
+  };
+  // A miss by the rays is checked by the whole coat's winding number about the point (near 1 inside, near 0 out). The
+  // rays go up in the world, and a body lying down (sunbathe, die) lets them out through the cut at 1.3 m.
+  const within = (p, F) => {
+    const at = (v) => P3(preview, F * nv + v).map((e, i) => e - p[i]), c = [0, 0, 0];
+    for (const v of lip) { const q = at(v); for (let k = 0; k < 3; k++) c[k] += q[k] / lip.length; }
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(a[0], a[1], a[2]);
+    const angle = (a, b, d) => {
+      const la = len(a), lb = len(b), ld = len(d);
+      const det = a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) + a[2] * (b[0] * d[1] - b[1] * d[0]);
+      return 2 * Math.atan2(det, la * lb * ld + dot(a, b) * ld + dot(b, d) * la + dot(a, d) * lb);
+    };
+    let sum = 0;
+    for (let t = 0; t < coat.length; t += 3) sum += angle(at(coat[t]), at(coat[t + 1]), at(coat[t + 2]));
+    for (const [a, b] of lipEdges) sum += angle(c, at(b), at(a));
+    return sum / (4 * Math.PI) > 0.5;
   };
   // The neck's foot, below the coat's lowest collar point, at every level; it rides the neck bone.
   // The head, skull and ears, at L0; it rides the head bone. Checked on every other frame.
@@ -251,13 +291,13 @@ else {
   // The test itself: the neck joint, inside the collar, is enclosed; a point beside the shoulder isn't.
   for (const [p, want, what] of [[[0, 1.44, -0.01], true, 'the neck joint'], [[0.3, 1.44, -0.01], false, 'a point 0.3 m out'],
     [[0, 1.52, 0], false, 'a point above the collar']]) {
-    if (enclosed(ap(0, ACTOR_HEAD_BONES.neck, p), 0) !== want) problems.push(`the inside test gets ${what} wrong; the collar check below proves nothing`);
+    if (enclosed(ap(0, ACTOR_HEAD_BONES.neck, p), 0) !== want || within(ap(0, ACTOR_HEAD_BONES.neck, p), 0) !== want) problems.push(`the inside test gets ${what} wrong; the collar check below proves nothing`);
   }
   let out = 0, inCoat = 0, where = '';
   const clipAt = (F) => Object.entries(bk.clips).find(([, c]) => F >= c.row0 && F < c.row0 + c.len)?.[0];
   for (let F = 0; F < frames; F += 2) {
     const at = (p) => `${clipAt(F)} frame ${F}, bind point ${p.map((x) => x.toFixed(3)).join(', ')}`;
-    for (const lvFeet of feet) for (const p of lvFeet) if (!enclosed(ap(F, ACTOR_HEAD_BONES.neck, p), F)) { out++; where ||= at(p); }
+    for (const lvFeet of feet) for (const p of lvFeet) if (!enclosed(ap(F, ACTOR_HEAD_BONES.neck, p), F) && !within(ap(F, ACTOR_HEAD_BONES.neck, p), F)) { out++; where ||= at(p); }
     for (const p of skin0) if (enclosed(ap(F, ACTOR_HEAD_BONES.head, p), F)) { inCoat++; where ||= at(p); }
   }
   report(`collar: ${feet.map((f) => f.length).join(' / ')} foot points a level held under ${coatTop.toFixed(3)}; ${skin0.length} jaw and ear points kept out of the coat`);

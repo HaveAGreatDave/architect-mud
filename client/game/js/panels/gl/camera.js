@@ -202,7 +202,12 @@ export function projMatrix(cam, H, near = (cam && cam.near) || NEAR, far = FAR) 
 export { multiply };
 
 // The whole transform, world → clip.
+// ⚠ `cam.fixedVP` IS A CAMERA THAT'S ONLY A MATRIX: a face of the street probe (gl/car-probe.js), which looks along
+// an axis and rolls as the cube table says, which this yaw-and-pitch camera can't. The layers it's handed to ask
+// this function for their matrix and eyePos for the eye (the probe's middle in fx, fy, EH), so they draw through it
+// unchanged. No camera the frame makes carries it, so gl:parity's cameras get the product below as always.
 export function viewProjMatrix(cam, H, near, far) {
+  if (cam && cam.fixedVP) return cam.fixedVP;
   return multiply(projMatrix(cam, H, near, far), viewMatrix(cam));
 }
 

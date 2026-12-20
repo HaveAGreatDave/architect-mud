@@ -26,13 +26,13 @@
 .ck-pax-strip b { color:#eaf6ff; }
 .ck-pax-hint { text-align:center; font-size:9px; letter-spacing:1px; color:#4d6a76; padding:0 6px 4px; }
 .ck-pax-hint b { color:#7fae99; }
-/* Big screen / fullscreen / hide-panel — the cabin twin of the flight-sim ⤢ / ⛶ / ⊟ chrome,
+/* Big screen / fullscreen — the cabin twin of the flight-sim ⤢ / ⛶ chrome,
    in the same order: the biggest rung nearest the corner. */
-.ck-pax-bigbtn, .ck-pax-fsbtn, .ck-pax-hidebtn { position:absolute; top:8px; z-index:3; background:rgba(6,12,18,.7);
+.ck-pax-bigbtn, .ck-pax-fsbtn { position:absolute; top:8px; z-index:3; background:rgba(6,12,18,.7);
   border:1px solid #16303f; color:var(--acc); width:24px; height:24px; border-radius:5px; cursor:pointer;
   font-size:13px; line-height:1; display:flex; align-items:center; justify-content:center; padding:0; }
-.ck-pax-bigbtn { right:8px; } .ck-pax-fsbtn { right:36px; } .ck-pax-hidebtn { right:64px; }
-.ck-pax-bigbtn.on, .ck-pax-fsbtn.on, .ck-pax-hidebtn.on { background:var(--acc); color:#05141f; border-color:var(--acc); }
+.ck-pax-bigbtn { right:8px; } .ck-pax-fsbtn { right:36px; }
+.ck-pax-bigbtn.on, .ck-pax-fsbtn.on { background:var(--acc); color:#05141f; border-color:var(--acc); }
 /* Q/E look-direction tag — mirrors the pilot's own fsim-viewtag styling. */
 .ck-pax-viewtag { position:absolute; top:8px; left:50%; transform:translateX(-50%); font:10px monospace;
   letter-spacing:2px; color:#ffcf3e; background:rgba(6,12,18,0.6); border:1px solid rgba(255,207,62,0.4);
@@ -84,7 +84,7 @@
 @keyframes ck-glitch { 0%,90%,100%{opacity:1} 92%{opacity:0.72} 94%{opacity:1} 96%{opacity:0.85} }
 
 /* ── BIG SCREEN: THE WINDOW, AND NOTHING ELSE ─────────────────────────────
-   The third rung of the ⊟ / ⛶ ladder in the corner (js/panels/bigscreen.js): the page goes,
+   The rung above ⛶ in the corner (js/panels/bigscreen.js): the page goes,
    and so does everything this HUD draws round the glass. Both mounts put the window in its own
    wrapper — '.ck-pax-window' for a passenger, '.ck-canopy' for the pilot's charter view — with
    the titlebar, the instrument grid, the dial strip and the warning banner as its siblings, so

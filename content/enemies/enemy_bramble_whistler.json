@@ -101,6 +101,7 @@
   "dodge": 6,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "battle_cries": [
       "$enemy whistles, and for a moment it's only the wind.",
       "$enemy calls in a voice that's almost exactly somebody you know.",

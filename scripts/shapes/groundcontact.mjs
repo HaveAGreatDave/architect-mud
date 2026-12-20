@@ -58,11 +58,18 @@ globalThis.window.devicePixelRatio = 1;
 const glWas = ws.RENDER_TUNE.gl, floorWas = ws.RENDER_TUNE.glFloor, shipWas = ws.RENDER_TUNE.glShip;
 const problems = [];
 
+// ⚠ A KEPT VEHICLE IS IN NEITHER OF THE OLD PLACES. It's built once and sent as a group with a matrix that moves it
+// (windshield.js CONTACT_RECS, RENDER_TUNE.contactKeep), so its faces are in `o.bay`, where they were built. They're read
+// here where the matrix puts them, beside whatever still goes loose in `o.ship`.
+const placed = (bay) => ((bay && bay.groups) || []).filter((g) => g.xf && g.recs).flatMap((g) => {
+  const M = g.xf;
+  return g.recs.map((r) => ({ ...r, p: r.p.map((v) => [0, 1, 2].map((i) => M[i] * v[0] + M[4 + i] * v[1] + M[8 + i] * v[2] + M[12 + i])) }));
+});
 function collect(view, ship) {
   let seen = null;
   ws.RENDER_TUNE.gl = 1; ws.RENDER_TUNE.glFloor = 1; ws.RENDER_TUNE.glShip = ship;
   ws.installGLWorld((cells, cam, o) => {
-    seen = { ship: rigOnly(o.ship),
+    seen = { ship: [...rigOnly(o.ship), ...rigOnly(placed(o.bay))],
              cards: (o.scatter || []).filter((b) => /^ct:/.test(b.key)).map((b) => b.key),
              ox: cam.ox, oy: cam.oy };
     return null;

@@ -282,6 +282,27 @@ export function agitation(bx, by, ev, now, maxRoll = 1.3) {
 //
 // ⚠ IT ADVANCES THE CLOCK AND THEN RECORDS, and only when the clock moved. A dt of 0 returns before
 // anything is touched, so painting the same instant twice changes nothing.
+// A flock's `course` as a table a build hands over (glass-120.md phase 5 step 5): the centre sampled every `dt` ms
+// from `t0`, `p` the x, y, z of each. A course is a closure over the map, which can't be posted to another thread,
+// so the build samples it across the times a step asks it for (courseTable) and the step reads it back linearly.
+export const COURSE_SPAN = [-(CMD_N + 2) * CMD_DT * 1000, (CMD_N / 2 + 1) * CMD_DT * 1000];
+// ⚠ ON A FIXED GRID OF `dt` (2026-12-18): the table starts at the step at or before the span's start and takes one more
+// sample, so a build asks the course for the same instants as the build before it, less the oldest and plus the newest,
+// and a course that keeps its samples (windshield.js COURSE_MEMO) works out about one new one a build in place of 157.
+export function courseTable(fn, now, dt = 25) {
+  const t0 = Math.floor((now + COURSE_SPAN[0]) / dt) * dt, n = Math.ceil((COURSE_SPAN[1] - COURSE_SPAN[0]) / dt) + 2, p = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) { const c = fn(t0 + i * dt); if (!c) return null; p[i * 3] = c[0]; p[i * 3 + 1] = c[1]; p[i * 3 + 2] = c[2]; }
+  return { t0, dt, p };
+}
+function courseTableAt(T) {
+  const n = T.p.length / 3;
+  return (t) => {
+    let f = (t - T.t0) / T.dt;
+    if (!(f > 0)) f = 0; else if (f > n - 1) f = n - 1;
+    const i = Math.min(n - 2, Math.floor(f)), k = f - i, a = i * 3, b = a + 3;
+    return [T.p[a] + (T.p[b] - T.p[a]) * k, T.p[a + 1] + (T.p[b + 1] - T.p[a + 1]) * k, T.p[a + 2] + (T.p[b + 2] - T.p[a + 2]) * k];
+  };
+}
 export function flockFrame(c, cx, cy, cz, now, spread, opts = {}) {
   const dt = c.last == null ? 0 : clamp((now - c.last) / 1000, 0, DT_MAX);
   if (!c.hist) c.hist = [];
@@ -309,7 +330,7 @@ export function flockFrame(c, cx, cy, cz, now, spread, opts = {}) {
   };
   // ⚠ THE CENTRE AT ANY TIME: the caller's `course` function when it has one — the shared model, which
   // can answer for a moment ahead as readily as a moment behind — and otherwise the history above.
-  const pos = typeof opts.course === 'function' ? opts.course : at;
+  const pos = typeof opts.course === 'function' ? opts.course : opts.course && opts.course.p ? courseTableAt(opts.course) : at;
   const velAt = (T) => { const a = pos(T), b = pos(T - CMD_DT * 1000); return a && b ? [(a[0] - b[0]) / CMD_DT, (a[1] - b[1]) / CMD_DT, (a[2] - b[2]) / CMD_DT] : null; };
   const h0 = opts.heading ?? 0, s0 = MURMUR_RULES.speed;
   const vNow = velAt(now) || [Math.cos(h0) * s0, Math.sin(h0) * s0, 0];

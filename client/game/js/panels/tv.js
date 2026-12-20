@@ -529,6 +529,8 @@ export function createTvView(root, opts = {}) {
     let seed, speech;
     const m = /^(.+?) says, "([\s\S]*)"$/.exec(rawText);
     if (m) { seed = strip(m[1]); speech = strip(m[2]); }
+    // in 3-D a line with no speaker is direction the set performs (tv-stage.js line), so it isn't read
+    else if (_stage?.live?.()) return;
     else { seed = (dl?.speaker || el('station-name')?.textContent || 'broadcast').trim(); speech = strip(rawText); }
     if (!speech) return;
     // Track inter-line gaps as a fallback window (for broadcasts that don't send one).
@@ -2645,11 +2647,12 @@ export function createTvView(root, opts = {}) {
     // any other stage direction (a hush, back from the break) is acted, not shown or read
     if (dl?.cue) return;
     // The pregame open shows the booth's line along its bottom edge.
+    // in 3-D, a line with no speaker (an emote, somebody walking on) is direction: performed, never shown or read
+    if (spoken && style !== 'system' && _stage?.line(text, style) === true) return;
     if (spoken) {
       _lastSpoken = { text: new DOMParser().parseFromString(String(text), 'text/html').body.textContent, at: performance.now() };
       _pregameCaption(_lastSpoken.text);
       _hold?.caption(_lastSpoken.text);
-      _stage?.line(text, style);
       // a set across a room is too small to read, so its surface puts the line up itself (room-tv.js)
       opts.onLine?.(_lastSpoken.text, style);
     }

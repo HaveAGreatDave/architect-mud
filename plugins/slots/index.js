@@ -199,7 +199,7 @@ async function cmdSpin(args, raw, player, broadcast) {
   lastMachine.set(player.id, machine.id);
   // the reels in the room spin to this (gl/room-slots.js); the result is decided, the picture only shows it
   const prev = lastPull.get(machine.id);
-  lastPull.set(machine.id, { reels, spin: (prev?.spin || 0) + 1, at: Date.now(), mult: result.mult, jackpot: result.jackpot, by: player.id });
+  lastPull.set(machine.id, { reels, spin: (prev?.spin || 0) + 1, at: Date.now(), mult: result.mult, jackpot: result.jackpot, bet, win: winnings, by: player.id });
   emit('room.boardChanged', { zoneId: player.current_zone, furnitureId: machine.id });
 
   // Liveliness — a big win lights up the whole floor.

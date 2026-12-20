@@ -5,6 +5,7 @@
 // store held in memory.
 import { query } from '../../server/models/db.js';
 import { giveItemById } from '../../server/engine/inventory.js';
+import { getFlag, setFlag } from '../../server/engine/flags.js';
 
 const handles = new Map();     // playerId -> shown handle, or null when they have none
 const posts = new Map();       // nodeId -> [{ board, handle, subject, body, created_at }]
@@ -81,6 +82,15 @@ export const dbStore = {
       WHERE id = $1 AND player_id = $2 RETURNING id`, [rowId, playerId, JSON.stringify(disk)]);
     return u.rows[0]?.id ?? null;
   },
+  // A player's own password for a machine with a boot lock, as a hash: a player flag, read from the
+  // flags hydrated at login. null until they've set one.
+  async machinePass(player, furnId) {
+    if (!player?.id) return null;
+    return (await getFlag('player', 'net_pass:' + furnId, player)) || null;
+  },
+  async setMachinePass(player, furnId, hash) {
+    if (player?.id) await setFlag('player', 'net_pass:' + furnId, hash, player);
+  },
   forget(playerId) { handles.delete(playerId); },
 };
 
@@ -105,6 +115,9 @@ export function memoryStore() {
       if (d.quantity > 1) { d.quantity--; const n = { id: ++id, p, quantity: 1, disk }; this.disks.push(n); return n.id; }
       d.disk = disk; return d.id;
     },
+    machine: new Map(),
+    async machinePass(p, f) { return this.machine.get(p?.id + '|' + f) || null; },
+    async setMachinePass(p, f, hash) { this.machine.set(p?.id + '|' + f, hash); },
     forget() {},
   };
 }

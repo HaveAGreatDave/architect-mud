@@ -91,6 +91,7 @@
   "dodge": 5,
   "faction": null,
   "flags": {
+    "voice": "vermin",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy peels off the ceiling and wheels at $player.",

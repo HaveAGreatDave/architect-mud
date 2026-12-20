@@ -353,7 +353,6 @@ function studioRenderer() {
     const R = (lend && createRoomRenderer(canvas, { gl: lend })) || createRoomRenderer(canvas, {});
     if (!R) { canvas.remove(); return null; }
     if (R.gl) { const draw = R.render; R.render = (cam, light) => { const ok = draw(cam, light); if (ok && R.out) readTarget(R.gl, R.out, canvas); return ok; }; }
-    people.preparePeople();
     return { R, canvas, people, mesh, kit, best, deck };
   })();
   return studio;

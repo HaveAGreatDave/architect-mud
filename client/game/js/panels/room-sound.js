@@ -29,7 +29,7 @@ export function createRoomSound() {
   const cue = (id) => window.SFXCatalog?.get?.(id) || BUILTINS.find((d) => d.id === id);
   const live = new Map();   // bed id -> { gain, idleSince }
   const timers = new Set();
-  let nextMix = 0, thunder = -1, stopped = false;
+  let nextMix = 0, stopped = false;
 
   // ⚠ IN 3D, AT THE GLASS. Each bed and clap is placed at the nearest opening (room-stage.js's
   // earPose), so turning your back on the window turns the rain round with you. windowMix already
@@ -196,9 +196,8 @@ export function createRoomSound() {
       if (posed) setFlights(hear.flights, ear);
 
       // the thunder, the time after the flash that its distance says
-      const b = hear.thunder;
-      if (b && b.seed !== thunder) {
-        thunder = b.seed;
+      // every strike since the last mix, not just the latest: each one is heard
+      for (const b of hear.claps?.splice(0) || []) {
         const pan = Math.sin(b.bearing - ear.look), through = ear.annex ? 0.2 : 0.55 + 0.45 * Math.max(ear.open || 0, Math.exp(-ear.near / 5));
         // through the glass: a few metres outside the nearest opening, or panned to its bearing with no window
         const at = spot ? where(spot, 6) : { pan };

@@ -153,48 +153,6 @@ export function drawStadiumForm(K, F, p) {
       if (p.board?.book) bookBoard(K, F, p, lamp);
       return true;
     }
-    case 'slots': {
-      // a slot machine, the old deco kind: an enamel cabinet edged in chrome on a black plinth, a lit topper lettered
-      // with the machine's `label`, three reels behind a glass window with the pay line across them, a coin tray, and
-      // a pull handle on the right. A row's `look.wood` cases it in wood instead (the Widow Maker). The reels stand
-      // still here; the spin is the slots plugin's to say.
-      const body = p.wood ? { t: 'roomWood', c: p.wood } : null, enamel = p.wood || '#6a1424', lit = lamp ? 1.5 : 1;
-      pbox(-hw, hw, 0, 0.12, -hd, hd - 0.02, '#111114', 1, null, GLOSS);
-      pbox(-hw + 0.02, hw - 0.02, 0.12, h - 0.34, -hd, hd - 0.06, enamel, 1, body, p.wood ? SATIN : GLOSS);
-      for (const s of [-1, 1]) pbox(s < 0 ? -hw : hw - 0.03, s < 0 ? -hw + 0.03 : hw, 0.12, h - 0.34, -hd, hd - 0.04, CHROME, 1.05, null, METAL);
-      // the belly: a raked panel under the reels, with a chevron in brass
-      pbox(-hw + 0.05, hw - 0.05, 0.2, 0.78, hd - 0.08, hd - 0.04, '#2a1a14', 1, null, SATIN);
-      for (let i = 0; i < 3; i++) { const y = 0.36 + i * 0.12; pbox(-0.18 + i * 0.04, 0.18 - i * 0.04, y, y + 0.03, hd - 0.04, hd - 0.03, '#c8a050', 1.1, null, METAL); }
-      // the coin tray and the shelf over it
-      pbox(-hw + 0.1, hw - 0.1, 0.84, 0.88, hd - 0.06, hd + 0.12, CHROME, 1.05, null, METAL);
-      pbox(-0.16, 0.16, 0.24, 0.34, hd - 0.04, hd + 0.08, '#9aa0a6', 1.02, null, METAL);
-      pbox(-0.13, 0.13, 0.27, 0.33, hd + 0.02, hd + 0.081, '#0c0d0f', 1, null, MATTE);
-      // the reels: three lit drums behind the window, a symbol on each and the red pay line across
-      const ry0 = 0.98, ry1 = 1.3, rw = (w - 0.2) / 3, SYM = ['#d8202a', '#e8b42a', '#2a7ad8'];
-      pbox(-hw + 0.05, hw - 0.05, ry0 - 0.06, ry1 + 0.06, hd - 0.12, hd - 0.06, '#0c0c10', 1, null, MATTE);
-      for (let i = 0; i < 3; i++) {
-        const x0 = -hw + 0.1 + i * rw, x1 = x0 + rw - 0.02, xc = (x0 + x1) / 2;
-        pbox(x0, x1, ry0, ry1, hd - 0.12, hd - 0.1, lamp ? '#fbf4e4' : '#9a948a', lamp ? 1.3 : 1, null, lamp ? GLOW : MATTE);
-        pbox(xc - 0.035, xc + 0.035, (ry0 + ry1) / 2 - 0.045, (ry0 + ry1) / 2 + 0.045, hd - 0.1, hd - 0.094, SYM[(i + (p.seed || 0)) % 3], 1.2, null, GLOSS);
-      }
-      pbox(-hw + 0.06, hw - 0.06, (ry0 + ry1) / 2 - 0.006, (ry0 + ry1) / 2 + 0.006, hd - 0.09, hd - 0.086, '#ff2a3a', lamp ? 1.8 : 1, null, lamp ? GLOW : MATTE);
-      K.quad(K.glass, [P(-hw + 0.06, ry0 - 0.04, hd - 0.05), P(hw - 0.06, ry0 - 0.04, hd - 0.05), P(hw - 0.06, ry1 + 0.04, hd - 0.05), P(-hw + 0.06, ry1 + 0.04, hd - 0.05)], F.N(0, 0, 1), [0.82, 0.86, 0.9], GLOSS, null, true);
-      // the chrome bezel round the window
-      pbox(-hw + 0.04, hw - 0.04, ry1 + 0.06, ry1 + 0.1, -hd + 0.04, hd - 0.03, CHROME, 1.05, null, METAL);
-      pbox(-hw + 0.04, hw - 0.04, ry0 - 0.1, ry0 - 0.06, -hd + 0.04, hd - 0.03, CHROME, 1.05, null, METAL);
-      // the topper: a stepped crown, lit, with the machine's name
-      pbox(-hw, hw, h - 0.34, h - 0.3, -hd, hd - 0.04, CHROME, 1.05, null, METAL);
-      pbox(-hw + 0.02, hw - 0.02, h - 0.3, h - 0.06, -hd + 0.04, hd - 0.04, '#14101a', 1, null, SATIN);
-      pbox(-hw + 0.05, hw - 0.05, h - 0.27, h - 0.09, hd - 0.04, hd - 0.03, lamp ? '#ff4a8a' : '#4a2232', lit, null, lamp ? GLOW : MATTE);
-      pbox(-hw * 0.6, hw * 0.6, h - 0.06, h, -hd + 0.08, hd - 0.08, CHROME, 1.05, null, METAL);
-      lettering(K, F, p.label || 'Slots', 0, h - 0.18, hd - 0.026, fit(p.label || 'Slots', w - 0.16, 0.11), '#ffffff', lamp ? 1 : 0);
-      // the pull handle on the right: a chrome boss, the arm up from it and a red ball on top
-      const [bu, bv] = P(hw + 0.04, 0, hd - 0.3);
-      K.lathe(bu, bv, [[0, 1.0], [0.05, 1.0], [0.05, 1.1], [0, 1.1]], CHROME, 1.05, 12, METAL);
-      pbox(hw + 0.025, hw + 0.055, 1.05, 1.62, hd - 0.315, hd - 0.285, CHROME, 1.05, null, METAL);
-      K.ball(bu, bv, 1.66, 0.05, '#c8202a', 1.2, 10, GLOSS);
-      return true;
-    }
     case 'packs': {
       // a card machine: a deep steel cabinet, its front a lit window onto coils of foil packs in rows, a header
       // lettered CARDS, a keypad and a coin slot down the right, and a flap at the foot where the pack drops

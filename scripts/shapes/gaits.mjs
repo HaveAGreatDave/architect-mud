@@ -30,7 +30,8 @@ const DIRS = [Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI, -Math.PI / 2
 const SPEEDS = [0.7, 0.8, 0.9];
 function walk(name, dir, tag, sk = 1) {
   const stride = actorStrideM(name, dir, sk), ca = Math.cos(dir), sa = Math.sin(dir);
-  if (!(stride > (dir || sk < 1 ? 0.25 : 0.5) && stride < 2.3)) problems.push(`${tag}: a stride of ${stride.toFixed(2)} m`);
+  // (a run's is longer: about three metres at 4.5 m/s, most of it in the air)
+  if (!(stride > (dir || sk < 1 ? 0.25 : 0.5) && stride < (GAITS[name.slice(4)]?.fly ? 3.4 : 2.3))) problems.push(`${tag}: a stride of ${stride.toFixed(2)} m`);
   const frames = [];
   for (let i = 0; i <= N; i++) {
     const S = actorSkinAt(name, i / N, dir || sk !== 1 ? { dir, stride: sk } : null), pts = [];

@@ -1,0 +1,41 @@
+{
+  "description": "Midnight-blue lacquer with a crescent in brass on its door. It pays out about as often as you'd think.",
+  "flags": {
+    "aliases": [
+      "blue moon",
+      "blue",
+      "moon"
+    ],
+    "interactions": [
+      "spin"
+    ],
+    "look": {
+      "arche": "prop",
+      "body": "#1a2a6a",
+      "form": "slots",
+      "glow": "#8ab4ff",
+      "label": "Blue Moon"
+    },
+    "slot_default": 10,
+    "slot_machine": true,
+    "slot_max": 100,
+    "slot_min": 5,
+    "spot": {
+      "at": [
+        -3.7,
+        3.5
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_casino_slots_6",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "Blue Moon slot machine",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 900,
+  "zone_id": "zone_casino_interior"
+}

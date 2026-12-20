@@ -2,6 +2,11 @@
 //
 //   node scripts/perf/movecost.mjs [place] [seat] [--resend N] [--recentre] [--intern] [--frames N]
 //     [--turn deg] [--speed tiles] [--prof] [--why] [--rows] [--tune k=v,...] [--gl] [--heading deg] [--alloc]
+//     [--glhash] [--set name=value,...]
+//
+// `--glhash` (with --gl) prints one hash of every buffer write the fake GL took, by buffer and with the bytes sent,
+// so two runs that must make the same GL writes can be compared (one walk's are: scripts/perf/hand-check.mjs). `--set` sets
+// globalThis[name] before the first paint (a number, or true/false), for switches that aren't RENDER_TUNE keys.
 //
 // `--alloc` samples the heap over the settled frames (garbage included) and prints MB a frame and the
 // functions that allocate the most, as scripts/perf/alloc.mjs --detail does for its fixed scenes.
@@ -58,7 +63,8 @@ function fakeView() {
     createBuffer: () => ({}), createVertexArray: () => ({}), createTexture: () => ({}),
     bufferData: (t, size) => { if (t === 'ARRAY_BUFFER' && typeof size !== 'number' && size) written += size.length; },
     bufferSubData: (t, off, data, src = 0, len) => { if (t === 'ARRAY_BUFFER') written += len ?? data.length - src; },
-    drawArrays: () => { draws++; }, bindTexture: () => { binds++; },
+    // instanced and indexed draws count as one too (gl/sprites.js, strokes.js and decals.js, docs/proposals/glass-120.md phase 2)
+    drawArrays: () => { draws++; }, drawArraysInstanced: () => { draws++; }, drawElements: () => { draws++; }, bindTexture: () => { binds++; },
     getProgramParameter: () => true, getShaderParameter: () => true, getExtension: () => null, isContextLost: () => false,
     getUniformLocation: () => ({}), getAttribLocation: () => 1, getParameter: () => 0, checkFramebufferStatus: () => 'COMPLETE',
     getContextAttributes: () => ({}),
@@ -78,6 +84,18 @@ const scene = await openScene({ record: false });
 if (args.includes('--why')) scene.ws.armKeepWhy.on = true;
 let hook = null;
 const GLW = args.includes('--gl');
+for (const kv of (args.includes('--set') ? args[args.indexOf('--set') + 1] : '').split(',').filter(Boolean)) {
+  const [k, v] = kv.split('='); globalThis[k] = v === 'true' ? true : v === 'false' ? false : Number(v);
+}
+// --glhash: FNV-1a over every buffer write (the buffer's number, the call, its offsets, and the floats as bits)
+const GLHASH = args.includes('--glhash');
+let glH = 0x811c9dc5 >>> 0, glN = 0, bufN = 0;
+const bound = {};
+// and per buffer (`--glhash all` prints each buffer's: id, writes, hash), to find which buffer differs
+const perBuf = new Map();
+let curBuf = 0;
+const hmix = (x) => { glH = Math.imul(glH ^ (x >>> 0), 16777619) >>> 0; const e = perBuf.get(curBuf) || [0, 0x811c9dc5 >>> 0]; e[1] = Math.imul(e[1] ^ (x >>> 0), 16777619) >>> 0; perBuf.set(curBuf, e); };
+const hbytes = (data, src, n) => { const u = new Uint32Array(data.buffer, data.byteOffset + src * 4, n); for (let i = 0; i < n; i++) hmix(u[i]); };
 let glWritten = 0;
 // `--tally`: each buffer write charged to the first caller outside stream.js and retain.js, as file:function
 const byCaller = (n) => {
@@ -94,13 +112,18 @@ if (args.includes('--who')) {
   Array.prototype.push = function (...xs) {
     const q = xs[0];
     // `--who strokes`: stroke records ({ a, b, w }) instead, the streamed ones only (no world width `wr`)
-    const want = args[args.indexOf('--who') + 1] === 'strokes'
+    // `--who solids`: every solids record ({ p, rgb, a }, lit or not), the loose ones context.js streams (not a group)
+    const mode = args[args.indexOf('--who') + 1];
+    const want = mode === 'strokes'
       ? q && q.a && q.b && q.w !== undefined && !q.wr && Array.isArray(q.a)
+      : mode === 'solids' ? q && q.p && q.rgb && q.a !== undefined && Array.isArray(q.p)
       : q && q.p && q.rgb && q.a !== undefined && !q.n;
-    // strokes: where each record was first pushed, then counted when context.js streams it (`rest`, not a group)
-    if (want && xs.length === 1 && args[args.indexOf('--who') + 1] === 'strokes') {
+    // where each record was first pushed, then counted when context.js streams it (`rest`, not a group)
+    if (want && xs.length === 1 && (mode === 'strokes' || mode === 'solids')) {
       const O = globalThis.__whoOrigin || (globalThis.__whoOrigin = new WeakMap());
-      const st = (new Error().stack || '').split('\n').slice(2, 5).map((l) => (l.match(/[\w-]+\.js:\d+/) || [])[0]);
+      // `--who-depth N`: how many callers each origin names (3)
+      const depth = args.includes('--who-depth') ? +args[args.indexOf('--who-depth') + 1] || 3 : 3;
+      const st = (new Error().stack || '').split('\n').slice(2, 2 + Math.max(3, depth)).map((l) => (l.match(/[\w-]+\.js:\d+/) || [])[0]);
       if (!O.has(q)) O.set(q, st.join(' < '));
       else if (/^context\.js/.test(st[0] || '')) { const o = 'streamed from ' + O.get(q); globalThis.__whoTally[o] = (globalThis.__whoTally[o] || 0) + 1; }
       return push0.apply(this, xs);
@@ -115,10 +138,18 @@ if (args.includes('--who')) {
 if (GLW) {
   // The pass makes its own canvases through document.createElement, so they get the fake context too.
   const fns = {
-    createBuffer: () => ({}), createVertexArray: () => ({}), createTexture: () => ({}), createFramebuffer: () => ({}), createRenderbuffer: () => ({}),
+    bindBuffer: (t, b) => { bound[t] = b; },
+    copyBufferSubData: (rt, wt, ro, wo, n) => { if (GLHASH) { glN++; curBuf = bound[wt]?.id || 0; hmix(3); hmix(bound[rt]?.id || 0); hmix(bound[wt]?.id || 0); hmix(ro); hmix(wo); hmix(n); } },
+    createBuffer: () => ({ id: ++bufN }), createVertexArray: () => ({}), createTexture: () => ({}), createFramebuffer: () => ({}), createRenderbuffer: () => ({}),
     createShader: () => ({}), createProgram: () => ({}),
-    bufferData: (t, size) => { if (typeof size !== 'number' && size && size.length) { glWritten += size.length; byCaller(size.length); } },
-    bufferSubData: (t, off, data, src = 0, len) => { const n = len ?? (data.length - src); glWritten += n; byCaller(n); },
+    bufferData: (t, size) => {
+      if (GLHASH) { glN++; curBuf = bound[t]?.id || 0; hmix(1); hmix(bound[t]?.id || 0); if (typeof size === 'number') hmix(size); else if (size instanceof Float32Array) hbytes(size, 0, size.length); else if (size) hmix(size.byteLength || 0); }
+      if (typeof size !== 'number' && size && size.length) { glWritten += size.length; byCaller(size.length); }
+    },
+    bufferSubData: (t, off, data, src = 0, len) => {
+      const n = len ?? (data.length - src); glWritten += n; byCaller(n);
+      if (GLHASH && data instanceof Float32Array) { glN++; curBuf = bound[t]?.id || 0; hmix(2); hmix(bound[t]?.id || 0); hmix(off); hmix(n); hbytes(data, src, n); }
+    },
     getProgramParameter: () => true, getShaderParameter: () => true, getExtension: () => null, isContextLost: () => false,
     getUniformLocation: () => ({}), getAttribLocation: () => 1,
     // ⚠ THE NAME, NOT THE NUMBER: the proxy hands constants back as their names, so gl.FRAMEBUFFER_COMPLETE
@@ -223,6 +254,8 @@ for (let i = 0; i < FRAMES; i++) {
   const y = -(dist - k);
   if (PROF) scene.ws.setWindshieldProfiler(true, ROWS ? { arms: true } : {});
   if (PROF && ROWS) globalThis.__passCpu = {};   // the GL pass's own stages, as `cpu:<pass>` (gl/core/timer.js)
+  // `--glpt` with --rows: each GL view method's CPU this frame, as `gl.<name>` (gl/world.js times them under window.__glPT)
+  const GPT = ROWS && args.includes('--glpt') ? (globalThis.window.__glPT || (globalThis.window.__glPT = {})) : null, gpt0 = GPT ? { ...GPT } : null;
   const s0 = snap(), w0 = clock.now();
   // On foot the walker moves the free camera across the window, not the window's offset.
   const fc = v0.freeCam ? { freeCam: { ...v0.freeCam, yaw: H0 + i * TURN, ...(seat === 'foot' ? { y } : null) } } : null;
@@ -248,6 +281,7 @@ for (let i = 0; i < FRAMES; i++) {
   const ph = {}; if (PROF) { const S = scene.ws.perfSnapshot(), t = S.t; for (const k of PHASES) ph[k] = t[k] || 0; if (ROWS) for (const k in t) if (!(k in ph)) ph[k] = t[k];
     // with --rows, each building type's arm time this frame, as `arm:<type>` (the profiler's PERF.arm)
     if (ROWS) for (const k in S.arm) if (S.arm[k].ms > 0.5) ph['arm:' + k] = S.arm[k].ms; }
+  if (GPT) for (const k in GPT) { const ms = GPT[k] - (gpt0[k] || 0); if (ms > 0.02) ph['gl.' + k] = ms; }
   if (PROF && ROWS && globalThis.__passCpu) for (const [k, v] of Object.entries(globalThis.__passCpu)) { const ms = typeof v === 'number' ? v : v && (v.ms ?? v.t); if (ms > 0.5) ph['cpu:' + k] = ms; }
   const d = {}; for (const k in s1) d[k] = s1[k] - s0[k];
   rows.push({ i, paintMs, glMs, ...g, ...d, ...ph, nSp: o.sprites.length, nSt: o.strokes.length, nDe: o.decals.length, grp: (o.sprites.groups || []).length + (o.decals.groups || []).length + (o.strokes.groups || []).length });
@@ -281,6 +315,8 @@ console.log(`  kept arms over ${settled.length} frames: replayed ${sum('replayed
 if (args.includes('--why')) { for (const [t, r] of Object.entries(scene.ws.armKeepWhy.by)) { console.log('    ' + t + ' ' + JSON.stringify(r.why)); for (const d of r.diff) console.log('      ' + d); } const tally = {}; for (const r of Object.values(scene.ws.armKeepWhy.by)) for (const [w, n] of Object.entries(r.why)) tally[w] = (tally[w] || 0) + n; console.log('  why:', JSON.stringify(tally)); }
 { const p = settled.map((r) => r.paintMs).sort((a, b) => a - b), q = (x) => p[Math.floor(x * (p.length - 1))].toFixed(1);
   console.log(`  paint ms   p90 ${q(0.9)}  p99 ${q(0.99)}  total ${p.reduce((a, b) => a + b, 0).toFixed(0)}`); }
+if (GLHASH) console.log(`  glhash ${glH.toString(16)} over ${glN} buffer writes`);
+if (GLHASH && args[args.indexOf('--glhash') + 1] === 'all') for (const [id, e] of [...perBuf].sort((a, b) => a[0] - b[0])) console.log(`  buf ${id} ${e[1].toString(16)}`);
 if (PROF) console.log('  phases (median ms): ' + PHASES.map((k) => `${k} ${med(k).toFixed(2)}`).join(', '));
 if (globalThis.__solidsTally) {
   const T = globalThis.__solidsTally, n = T.frames || 1, per = (x) => Math.round((x || 0) / n);

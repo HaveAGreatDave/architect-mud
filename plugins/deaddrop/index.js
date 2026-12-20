@@ -35,7 +35,9 @@ import { registerAction } from '../../server/engine/actions.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { gatherHook } from '../../server/engine/plugins.js';
 import { bookCourier, courierTick, liveBookings } from './courier.js';
- import { deployCache, recoverCache, sweepStaleCaches, _test as placeTest } from './place.js';
+import { deployCache, recoverCache, sweepStaleCaches, buryCache, unearthCache, isBuried, _test as placeTest } from './place.js';
+import { getZone } from '../../server/engine/world.js';
+import { resolveInventoryItem } from '../../server/engine/inventory.js';
 
 // The bar a STRANGER's roll has to clear, as a margin over `scavenging` difficulty 4
 // (the one roll `search` makes for every provider). Compare concealment's 6, which
@@ -199,8 +201,44 @@ async function noteDisturbance({ container, player }) {
     `<span class="msg-system">Somebody has had this open since you were last here. Whoever it was put it back almost right.</span>` });
 }
 
+// ── Buried drops: the dig provider ───────────────────────────────────────────
+// Scavenging gathers `dig.provider` on every spadeful at the first dig layer, with
+// the spadeful's own margin. Same rules as the search provider: the knower finds it
+// on the first spadeful, a stranger has to clear STRANGER_BAR, and the swept window
+// is per cache per player and stamped on a miss, or a digger re-rolls every 5 s.
+// ⚠ Dig only: `search` never turns up a buried box (it has no `container` flag, so
+// isCache refuses it). A hit unearths the box into an ordinary placed cache.
+async function digForCaches({ player, zoneId, depth, margin }) {
+  if (depth !== 1) return null;
+  const cache = getZoneFurniture(zoneId).find(isBuried);
+  if (!cache) return null;
+  const knows = await knowsCache(player.id, cache.id);
+  if (!knows) {
+    if (isSwept(player.id, cache.id)) return null;
+    markSwept(player.id, cache.id);
+    if (margin < STRANGER_BAR) return null;
+  }
+  await unearthCache(cache);
+  if (!knows) emit('deaddrop.found', { actor: player, cacheId: cache.id, zoneId, buried: true });
+  return {
+    found: true,
+    message: knows
+      ? `The blade knocks on steel where you left it. You clear the dirt off the ${cache.name}.`
+      : `The blade hits something flat and hollow a spade down. You scrape the dirt off a ${cache.name} that somebody buried here.`,
+  };
+}
+
+async function cmdBury(args, raw, player, broadcast) {
+  if ((player.posture || 'standing') !== 'standing') return { type: 'error', message: 'You need to be on your feet to dig.' };
+  const hasShovel = !!(await resolveInventoryItem(player.id, { tag: 'digging_tool' }));
+  return buryCache({ player, zone: getZone(player.current_zone), broadcast, hasShovel, tell: tellPlayerAboutCache });
+}
+
+export const commands = { bury: cmdBury };
+
 export const hooks = {
   'search.provider': searchForCaches,
+  'dig.provider': digForCaches,
   'container.view': noteDisturbance,
 };
 
@@ -279,7 +317,7 @@ schedule('30s', async () => {
 
 export const _test = {
   STRANGER_BAR, SWEPT_MS, swept,
-  isCache, cachesIn, isSwept, markSwept, knownKey, searchForCaches, noteDisturbance,
+  isCache, cachesIn, isSwept, markSwept, knownKey, searchForCaches, noteDisturbance, digForCaches,
   ...placeTest,
 };
 

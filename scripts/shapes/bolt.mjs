@@ -304,7 +304,7 @@ const bolts = SEEDS.map((s) => growBolt(s));
   // function name.
   const src = fs.readFileSync('client/game/js/panels/windshield.js', 'utf8');
   const at = (needle, label) => {
-    // ⚠ indexOf, AND THE ANCHOR HAS TO BE THE CALL RATHER THAN THE NAME. `applyStormGrade` appears
+    // ⚠ indexOf, AND THE ANCHOR HAS TO BE THE CALL RATHER THAN THE NAME. `applyStormGrade` (now `stormGradeOps`, painted by `paintGrade`) appears
     // twice in raw source — the call up here and its own definition thirty thousand lines down — so
     // a lastIndexOf finds the definition, decides the grade runs after the draw, and reports the
     // ordering as broken on a file that is correct.
@@ -313,11 +313,12 @@ const bolts = SEEDS.map((s) => growBolt(s));
     return i;
   };
   const draw = at('drawLightning(ctx, boltCam', 'the channel draw');
-  const grade = at('applyStormGrade(ctx, W, H, horizonY, wsv,', 'the storm grade');
+  // the grades are one list of fills, painted (or run in GL, RENDER_TUNE.gradeGL) where this call is
+  const grade = at('paintGrade(ctx, gradeList)', 'the storm grade');
   const dark = at('(0.62 * dark).toFixed(3)', 'the headlamps-off wash');
   const glass = at('drawGlass(ctx, W, H, WX_EVENT_AS[wx]', 'the on-glass weather');
   if (draw > 0 && grade > 0 && dark > 0) {
-    if (draw < grade) fail.push('the channel is drawn BEFORE applyStormGrade — the grade collapses it to a grey wire');
+    if (draw < grade) fail.push('the channel is drawn BEFORE the storm grade — the grade collapses it to a grey wire');
     else if (draw < dark) fail.push('the channel is drawn BEFORE the headlamps-off wash — a strike gets dimmer because the driver forgot the lamps');
     else ok.push('the channel is drawn after the storm grade and after the headlamps-off wash');
   }

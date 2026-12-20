@@ -133,6 +133,61 @@ const under = [
   ...skids(0.4, -0.5, 0.12, -0.205, { posts: [[0.24, -0.16], [-0.27, -0.17]] }),
 ];
 
+// ── The close-up wear: bolts, vents, the fuel cap, mirrors, a hazard band, the plate, chipped edges ──
+// Brakk bolts its plate on rather than hiding the fixings, and an owned bike gets knocked about. All of it
+// is near detail only (the `near` group), so the far bike pays nothing for it.
+const bolt = (c, n, r = 0.0042) => discAt([c[0] + n[0] * 0.0012, c[1] + n[1] * 0.0012, c[2] + n[2] * 0.0012], r, n, 6, { paint: 'metal', sh: 0.95 });
+const chip = (c, n, w, h) => {   // a scuff to bare metal, a hair proud of the face it's on
+  const [nf, ng, nh] = n, o = 0.0009, p = [c[0] + nf * o, c[1] + ng * o, c[2] + nh * o];
+  const u = Math.abs(nh) > 0.5 ? [1, 0, 0] : [0, 0, 1], v = Math.abs(nh) > 0.5 ? [0, 1, 0] : (Math.abs(ng) > 0.5 ? [1, 0, 0] : [0, 1, 0]);
+  const at = (a, b) => [p[0] + u[0] * a + v[0] * b, p[1] + u[1] * a + v[1] * b, p[2] + u[2] * a + v[2] * b];
+  return faceOut([at(-h / 2, -w / 2), at(-h / 2, w / 2), at(h / 2, w / 2 * 0.7), at(h / 2, -w / 2 * 0.8)], n, { paint: 'chip', sh: 0.9 });
+};
+// The footpegs, where the rider's feet go (hover-bikes.js `rider.pegs` is the tread's middle; change both together):
+// a hinged steel bar each side off a bracket on the frame, a rubber tread on top.
+const PEGS = { f: -0.03, g: 0.175, h: -0.03 };
+const pegs = [1, -1].flatMap((s) => [
+  steel('peg bracket', [[PEGS.f, s * 0.1, PEGS.h + 0.035], [PEGS.f, s * 0.13, PEGS.h + 0.01], [PEGS.f, s * (PEGS.g - 0.035), PEGS.h - 0.004]], 0.007),
+  tube('footpeg', [[PEGS.f, s * (PEGS.g - 0.035), PEGS.h - 0.004], [PEGS.f, s * (PEGS.g + 0.035), PEGS.h - 0.004]], 0.009, { role: 'nacelle', paint: 'metal', sh: 0.8, sides: 8, ...FINE }),
+  poly('peg tread', boxAt([PEGS.f, s * PEGS.g, PEGS.h + 0.006], [0.022, 0.066, 0.006], { paint: 'rubber' }), FINE),
+]);
+const wear = [
+  // Bolts round each cheek plate, and down both edges of the spine plate.
+  poly('cheek bolts', [1, -1].flatMap((s) => [0.17, 0.22, 0.27, 0.32, 0.37].flatMap((f) => [0.036, 0.112].map((h) => bolt([f, s * 0.1521, h], [0, s, 0])))), FINE),
+  poly('spine bolts', [1, -1].flatMap((s) => [0.115, 0.18, 0.245, 0.31, 0.375].map((f) => bolt([f, s * 0.037, 0.1601], [0, 0, 1], 0.0036))), FINE),
+  // Three intake slots let into the spine ahead of the hump, and the fuel cap behind them.
+  poly('spine vents', [0.3, 0.325, 0.35].flatMap((f) => boxAt([f, 0, 0.1606], [0.009, 0.05, 0.0018], { paint: 'dark', sh: 0.3 })), FINE),
+  poly('fuel cap', [discAt([0.19, 0, 0.1612], 0.019, [0, 0, 1], 12, { paint: 'metal', sh: 0.9 }), discAt([0.19, 0, 0.1622], 0.011, [0, 0, 1], 10, { paint: 'dark', sh: 0.5 }),
+    ...boxAt([0.19, 0, 0.1632], [0.004, 0.018, 0.0024], { paint: 'metal' })], FINE),
+  // Bolts along the luggage box's sides and the housings' flanks.
+  poly('box bolts', [1, -1].flatMap((s) => [-0.5, -0.45, -0.4, -0.35, -0.3].flatMap((f) => [-0.012, 0.15].map((h) => bolt([f, s * 0.1301, h], [0, s, 0])))), FINE),
+  poly('housing bolts', [1, -1].flatMap((s) => [
+    ...[0.23, 0.29, 0.35, 0.41].map((f) => bolt([f, s * 0.1301, -0.12], [0, s, 0], 0.0036)),
+    ...[-0.48, -0.42, -0.36, -0.3].map((f) => bolt([f, s * 0.1501, -0.125], [0, s, 0], 0.0036)),
+  ]), FINE),
+  // The back of the box: a hazard band in chevrons across its foot, and the plate under the tail light.
+  poly('hazard band', Array.from({ length: 10 }, (_, k) => {
+    const g0 = -0.11 + k * 0.022, g1 = g0 + 0.022, x = bf - 0.0035, dg = 0.008;
+    return faceOut([[x, g0, 0.012], [x, g1, 0.012], [x, g1 + dg, 0.036], [x, g0 + dg, 0.036]], [-1, 0, 0], { paint: k % 2 ? 'dark' : 'hazard', sh: 0.8 });
+  }), FINE),
+  poly('plate', [faceOut([[bf - 0.0035, -0.048, 0.046], [bf - 0.0035, 0.048, 0.046], [bf - 0.0035, 0.048, 0.088], [bf - 0.0035, -0.048, 0.088]], [-1, 0, 0], { paint: 'plateface', sh: 0.85 }),
+    ...[-0.038, 0.038].map((g) => bolt([bf - 0.004, g, 0.081], [-1, 0, 0], 0.003)),
+    // The registration as bars of stencil, which reads as lettering at a bike's distance.
+    ...[-0.03, -0.018, -0.006, 0.01, 0.022, 0.034].map((g) => faceOut([[bf - 0.0045, g - 0.004, 0.054], [bf - 0.0045, g + 0.004, 0.054], [bf - 0.0045, g + 0.004, 0.072], [bf - 0.0045, g - 0.004, 0.072]], [-1, 0, 0], { paint: 'dark', sh: 0.6 }))], FINE),
+  // Mirrors on stalks off the bars, far enough out to clear the rider's hands.
+  ...[1, -1].flatMap((s) => [
+    steel('mirror stalk', [[BARS.f - 0.02, s * 0.15, BARS.h + BARS.rise + 0.005], [BARS.f - 0.012, s * 0.178, BARS.h + BARS.rise + 0.025], [BARS.f - 0.008, s * 0.186, BARS.h + BARS.rise + 0.038]], 0.003),
+    poly('mirror', [...chamferBox([BARS.f - 0.004, s * 0.192, BARS.h + BARS.rise + 0.048], [0.009, 0.034, 0.02], 0.003, { paint: 'dark' }),
+      faceOut([[BARS.f - 0.0088, s * 0.177, BARS.h + BARS.rise + 0.04], [BARS.f - 0.0088, s * 0.207, BARS.h + BARS.rise + 0.04], [BARS.f - 0.0088, s * 0.207, BARS.h + BARS.rise + 0.056], [BARS.f - 0.0088, s * 0.177, BARS.h + BARS.rise + 0.056]], [-1, 0, 0], { paint: 'mirror', sh: 1 })], FINE),
+  ]),
+  // Paint knocked off where a boot, a kerb and a garage wall have had it.
+  poly('chips', [
+    ...[1, -1].flatMap((s) => [chip([0.372, s * 0.1525, 0.03], [0, s, 0], 0.016, 0.01), chip([0.19, s * 0.1525, 0.108], [0, s, 0], 0.022, 0.007)]),
+    chip([-0.29, 0.1305, 0.15], [0, 1, 0], 0.018, 0.009), chip([-0.47, -0.1305, -0.005], [0, -1, 0], 0.024, 0.008),
+    chip([0.4, 0.03, 0.1606], [0, 0, 1], 0.012, 0.018), chip([-0.36, -0.06, 0.1785], [0, 0, 1], 0.02, 0.01),
+  ], FINE),
+];
+
 // ── Far away: the same masses with none of the detail ─────────────────────────────
 const coarse = [poly('coarse', [
   ...chamferBox([0.22, 0, 0.09], [0.42, 0.26, 0.15], 0.03, { paint: 'hull' }), ...chamferBox(ENGINE.c, ENGINE.s, 0.03, { paint: 'dark' }),
@@ -165,7 +220,12 @@ finishBike({
     paints: {
       // Olive drab, worn. The plate is the same paint a shade darker, as it came from a different batch.
       hull: { rgb: [92, 98, 62], livery: 'base', mat: 'satin', tex: 'paint' },
-      plate: { rgb: [74, 80, 52], livery: 'trim', mat: 'satin', tex: 'paint' },
+      plate: { rgb: [74, 80, 52], livery: 'trim', mat: 'satin', tex: 'cast' },
+      // The close-up wear (above): paint chipped to the steel, the hazard band, the plate and the mirror glass.
+      chip: { rgb: [128, 126, 118], livery: 'fixed', mat: 'bare', tex: 'brushed' },
+      hazard: { rgb: [212, 164, 34], livery: 'fixed', mat: 'satin', tex: 'paint' },
+      plateface: { rgb: [214, 210, 192], livery: 'fixed', mat: 'satin', tex: 'paint' },
+      mirror: { rgb: [170, 186, 200], livery: 'fixed', mat: 'gloss' },
       dark: { rgb: [30, 32, 30], livery: 'fixed', mat: 'matte', tex: 'cast' },
       metal: { rgb: [150, 152, 150], livery: 'fixed', mat: 'bare', tex: 'brushed' },
       pipe: { rgb: [96, 86, 78], livery: 'fixed', mat: 'bare', tex: 'cast' },
@@ -179,7 +239,7 @@ finishBike({
       jacket: { rgb: [52, 56, 50], livery: 'fixed', mat: 'matte', tex: 'leather' },
       glove: { rgb: [36, 30, 26], livery: 'fixed', mat: 'satin', tex: 'leather' },
     },
-    parts: [group('near', [...hull, ...face, ...fender, ...intakes, ...middle, ...saddle, ...tail, ...under,
+    parts: [group('near', [...hull, ...face, ...fender, ...intakes, ...middle, ...saddle, ...tail, ...under, ...wear, ...pegs,
       ...bars(BARS)], FINE), ...coarse, riderArms(BARS)],
   },
 }, { lengthM: LENGTH_M, content: true });

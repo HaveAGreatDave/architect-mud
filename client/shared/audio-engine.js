@@ -2707,27 +2707,55 @@
     _recordingCache.set(url, p);
     return p;
   }
+  // A PLAYLIST (`def.recordings`, two or more { src, gain }, from a zone's `flags.music.tracks`): each track plays once
+  // through and then another, in a shuffled order that never plays one twice running, so a club isn't one song on
+  // a loop. `gain` is the track's own, under `def.gain`, to level tracks mastered at different loudness. A finished
+  // track's decoded buffer is let go (it's tens of megabytes) and decoded again when its turn comes round. One track
+  // is the old behaviour: looped, from `loopStart`.
   function makeRecordingPlayer(def, outputGain, opts = {}) {
     const c = ctx;
+    const list = Array.isArray(def.recordings) && def.recordings.length > 1 ? def.recordings : [{ src: def.recording, gain: 1 }];
+    const many = list.length > 1;
+    let order = [], at = -1, cur = null, played = 0;
+    const shuffle = () => {
+      const last = order[order.length - 1];
+      order = list.map((_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      if (order[0] === last) [order[0], order[order.length - 1]] = [order[order.length - 1], order[0]];
+      at = -1;
+    };
+    const nextTrack = () => { if (!many) return list[0]; if (at + 1 >= order.length) shuffle(); return list[order[++at]]; };
     let buf = null, src = null, startedAt = 0, offset = 0, stopped = false, paused = false;
     const level = c.createGain();
     level.gain.value = def.gain ?? 1;
     level.connect(outputGain);
+    const trackLevel = c.createGain();
+    trackLevel.connect(level);
+    const load = (t) => {
+      if (many && cur && cur.src !== t.src) _recordingCache.delete(cur.src);
+      cur = t; buf = null; offset = 0; played++;
+      trackLevel.gain.value = t.gain ?? 1;
+      loadRecording(t.src).then((b) => { if (cur === t) { buf = b; begin(); } }, (e) => console.warn('[audio] recording failed:', t.src, e.message));
+    };
     const begin = () => {
       if (stopped || paused || !buf) return;
-      src = c.createBufferSource();
-      src.buffer = buf;
-      src.loop = !opts.once;
-      if (def.loopStart) src.loopStart = def.loopStart;
-      src.connect(level);
-      src.onended = () => { if (!src.loop && !paused && !stopped) { stopped = true; opts.onEnd?.(); } };
+      const node = src = c.createBufferSource();
+      node.buffer = buf;
+      node.loop = !opts.once && !many;
+      if (def.loopStart && !many) node.loopStart = def.loopStart;
+      node.connect(trackLevel);
+      node.onended = () => {
+        if (node !== src || node.loop || paused || stopped) return;
+        if (many && !(opts.once && played >= list.length)) { src.disconnect(); src = null; load(nextTrack()); return; }
+        stopped = true; opts.onEnd?.();
+      };
       startedAt = c.currentTime - offset;
-      src.start(0, offset % buf.duration);
+      node.start(0, offset % buf.duration);
     };
     const halt = () => { if (src) { try { src.onended = null; src.stop(); } catch { /* not started */ } src.disconnect(); src = null; } };
     return {
       gainNode: outputGain,
-      start() { loadRecording(def.recording).then((b) => { buf = b; begin(); }, (e) => console.warn('[audio] recording failed:', def.recording, e.message)); },
+      start() { load(nextTrack()); },
       stop() { stopped = true; halt(); level.disconnect(); },
       pause() { if (!src || paused) return; offset = c.currentTime - startedAt; paused = true; halt(); },
       resume() { if (!paused) return; paused = false; begin(); },
@@ -3832,10 +3860,15 @@ return out;
       for (const [re, to] of CAN_SWAPS) t = t.replace(re, to);
       // A third of the commas get a hesitation, hashed off what comes before.
       t = t.replace(/([^,]{6,}),\s+(?!uh\b)/gi, (m, s) => (hashName(s) % 3 === 0 ? s + ', uh, ' : m));
-      return t
-        .replace(/,?\s*\b(?:right|you know|isn'?t it|don'?t you think|huh|yeah)\s*\?/gi, ', eh?')
-        .replace(/([a-z][^.!?]{12,}?)(\.(?=\s|$)|\s*$)/gi, (m, s, end) =>
-          (/\beh\W*$/i.test(s) || hashName(s) % 2 ? m : s + ', eh' + (end.trim() ? '.' : '')));
+      t = t.replace(/,?\s*\b(?:right|you know|isn'?t it|don'?t you think|huh|yeah)\s*\?/gi, ', eh?');
+      // At most one added "eh" per line, on about one statement in six, and none
+      // if the line already has one.
+      let added = /\beh\b/i.test(t);
+      return t.replace(/([a-z][^.!?]{12,}?)(\.(?=\s|$)|\s*$)/gi, (m, s, end) => {
+        if (added || hashName(s) % 6) return m;
+        added = true;
+        return s + ', eh' + (end.trim() ? '.' : '');
+      });
     }
 
     // 'nw': North West English (Manchester, Lancashire), fitted to James's recording.
@@ -3997,6 +4030,11 @@ return out;
       rhoticF3:    1.0,    // r-colour: F3 under 2.1 kHz rings narrower, and the formant controller leaves /ɝ/ and /r/'s F3 alone; 0 is off
       pitchFlow:   80,     // pitch with momentum (flowPitch, qTA), per second: higher follows the targets tighter; 0 is the plain approach. Worklet only. Every voice since 2026-11-28; fitted on David
       finalU:      1.5,    // an unstressed, unreduced last vowel's own phrase-final lengthening (segmentDuration), as `final` is 1 for Klatt's; a voice's `finalU` wins
+      edgeDevoice: 1,      // voiced sounds devoice at their edges: /v ð z ʒ/ after a voiceless sound or a pause and before a pause, /l r w j m n/ after a voiceless consonant in their word, /b d g/ before a voiceless sound; 0 is off
+      vlLead:      0.02,   // s: the voicing starts to go this long before a voiceless obstruent that follows a vowel or sonorant (vlOff); 0 is at its start
+      durVary:     1,      // how far each sound strays from its rule length, by phrase, word and syllable (durVaryShape); 1 is David's spread, 0 none; a voice's `durVary` wins
+      wordClass:   1.5,    // a content word's vowels lengthened and a function word's shortened (segmentDuration); a voice's `wordClass` wins; 0 is off. Every voice since 2026-12-18; fitted on David
+      polyStress:  0.3,    // a primary-stressed vowel's extra shortening per further syllable in its word (segmentDuration); a voice's `polyStress` wins; 0 is off
       secondary:   1.0,    // the lexicon's secondary stress ('~'): full length, a little louder and pressed, no accent; 0 drops it as before
       attack:      1.0,    // a vowel after a released stop comes in at 4 ms, not 12; 0 is the old ramp
       lenite:      1.0,    // running-speech voicing: /h/ breathy-voiced and /ð/ mostly voice between voiced sounds, the flap a tap not a closure; 0 is each sound as said alone
@@ -5017,9 +5055,8 @@ return out;
       },
       // Cluster Puck's play-by-play man: a tenor that rides up on a rush, quick
       // and pressed, the most lilt in the booth because hockey never stops; a
-      // tight voice with a little edge and no breath to spare. North West English ('nw'), David 2026-12-08.
+      // tight voice with a little edge and no breath to spare. Standard accent: 'nw' was too hard to follow at his pace (David 2026-12-10).
       'tug brennan': {
-        accent: 'nw',
         f0: 124, fshift: 1.0, speed: 1.87, ring: 0,
         oq: 0.56,
         jitter: 0.003, breath: 0.003,
@@ -5373,6 +5410,11 @@ return out;
       if (last >= 0 && fins[last] == null) out[last] = '';
       return out;
     }
+    // Whether the word from i on carries a stress mark: a content word does, a deaccented function word doesn't.
+    function strongFrom(phon, i) {
+      for (let j = i; j < phon.length && !isGap(phon[j]); j++) if (phon[j] === '*' || phon[j] === '!') return true;
+      return false;
+    }
     function sylFrom(phon, i) {
       let n = 0;
       for (let j = i; j < phon.length; j++) {
@@ -5461,6 +5503,47 @@ return out;
       close(phon.length);
       return out;
     }
+    // Per index: how far a sound strays from its rule length, as a factor; null when `k` is 0.
+    // David's vowels left about ±23% (log) of their length unexplained by any context the rules
+    // use, measured where two independent alignments agree (Part 3, DTW and MFA, 2026-12-18),
+    // against the voice's ±10%. It came in three parts: each phrase its own pace (±10%), each
+    // word a little (±8%), and inside a word one syllable taking time from the next (±19%, summing
+    // to nothing over the word, so the word keeps its length). `k` 1 is his. Hashed off the phrase's
+    // phones, so a line is said the same way every time and a phrase estimated alone matches.
+    const VARY_LINE = 0.10, VARY_WORD = 0.08, VARY_SYL = 0.19;
+    function durVaryShape(phon, k) {
+      if (!(k > 0)) return null;
+      const out = new Array(phon.length).fill(1);
+      const z = (seed, n) => {   // a standard normal from the hash, held to ±2.5
+        const a = ((hashName(seed + '|' + n) % 100000) + 0.5) / 100000, b = ((hashName(n + '|' + seed) % 100000) + 0.5) / 100000;
+        return Math.max(-2.5, Math.min(2.5, Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * b)));
+      };
+      // each factor over its mean (a log-normal's is exp(s²/2)), so the voice keeps its pace
+      const ln = s => Math.exp(-0.5 * (k * s) ** 2);
+      let from = 0;
+      const close = to => {
+        const seed = phon.slice(from, to).join(' ');
+        if (!seed) return;
+        const line = Math.exp(k * VARY_LINE * z(seed, 'line')) * ln(VARY_LINE);
+        let w = 0, v = 0, word = [];
+        const endWord = () => {
+          if (!word.length) return;
+          const wk = Math.exp(k * VARY_WORD * z(seed, 'w' + w)) * ln(VARY_WORD);
+          const vs = word.filter(j => VOWELS.has(phon[j]));
+          const zs = vs.map(j => z(seed, 'v' + (v++)));
+          const m = zs.length > 1 ? zs.reduce((s, x) => s + x, 0) / zs.length : 0;
+          const sc = zs.length > 1 ? Math.sqrt(zs.length / (zs.length - 1)) : 1;
+          for (const j of word) out[j] = line * wk;
+          vs.forEach((j, n) => { out[j] *= Math.exp(k * VARY_SYL * (zs[n] - m) * sc) * ln(VARY_SYL); });
+          word = []; w++;
+        };
+        for (let j = from; j < to; j++) { if (isGap(phon[j])) endWord(); else if (PH[phon[j]]) word.push(j); }
+        endWord();
+      };
+      for (let i = 0; i < phon.length; i++) if (isTerm(phon[i])) { close(i); from = i + 1; }
+      close(phon.length);
+      return out;
+    }
 
     // A sound's minimum as a share of its inherent length, per type, from the ratios in
     // Klatt's (1979) table: nasals barely compress, /h/ almost vanishes.
@@ -5506,6 +5589,14 @@ return out;
       }
       if (p.t === 'V') {
         dur *= ev(ctx.wordScale);
+        // A primary-stressed vowel shortens in a longer word where its unstressed neighbours don't:
+        // David's was 0.73 of a one-syllable word's and his stressed over unstressed in a word 1.24,
+        // the voice's 0.91 and 1.50 with `wordScale` alone (Part 3 by MFA, 2026-12-18).
+        if (ctx.polyStress > 0 && ctx.stress === 1 && ctx.wordSyl > 1) dur *= ev(1 / (1 + ctx.polyStress * Math.min(3, ctx.wordSyl - 1)));
+        // A content word's vowels, stressed or not, are longer than a function word's beyond what
+        // stress gives them: David's ran 1.69 times a function word's, the voice's 1.52 (Part 3 by
+        // MFA, 2026-12-18). Content longer and function shorter, so the pace holds.
+        if (ctx.wordClass > 0) dur *= ev(ctx.wordCon ? 1 + 0.06 * ctx.wordClass : 1 - 0.05 * ctx.wordClass);
         // AX is already reduced: don't shorten it again.
         const sl = TUNING.stressLen * (ctx.stressLen ?? 1);
         dur *= ev(ctx.stress === 2 ? 1 + (ctx.shout ? 1.15 : 0.65) * TUNING.emphasis
@@ -5542,6 +5633,8 @@ return out;
         if (ctx.aside) dur *= ev(0.9);
         // a performing voice's run at the nucleus (tempoShape)
         if (ctx.tempo && ctx.tempo !== 1) dur *= ctx.tempo;
+        // the token's own stray from its rule length (durVaryShape)
+        if (ctx.vary && ctx.vary !== 1) dur *= ev(ctx.vary);
       }
       // Klatt's incompressibility (1979): DUR = (INH - MIN) * k + MIN. Shortening rules
       // reach only the part above the minimum, so stacked rules (cluster, unstressed,
@@ -5623,9 +5716,9 @@ return out;
     // reimplement a rule here. `dl` is deliveryFor's result.
     function estimateDuration(phon, speed, shout, dl) {
       let t = 0.08, stress = 0, sec = false, prevCode = null, held = false, long = 0;
-      let wordScale = sylScale(sylFrom(phon, 0));
+      let wordSyl = sylFrom(phon, 0), wordScale = sylScale(wordSyl), wordCon = strongFrom(phon, 0);
       const fins = rhymeBreaks(phon), sfins = stressBreaks(phon, fins), gaps = pauseShape(phon), quick = quickShape(phon), feet = footSizes(phon), clips = sonorantClips(phon), shape = phraseShape(phon);
-      const tempo = tempoShape(phon, dl && dl.rush), rels = emphReleases(phon);
+      const tempo = tempoShape(phon, dl && dl.rush), rels = emphReleases(phon), vary = durVaryShape(phon, dl && dl.durVary);
       for (let i = 0; i < phon.length; i++) {
         const code = phon[i];
         if (code === '^') { held = true; continue; }
@@ -5636,8 +5729,8 @@ return out;
         const p = PH[code]; if (!p) continue;
         let j = i + 1; while (isMark(phon[j])) j++;
         const nxtCode = phon[j], nxt = PH[nxtCode];
-        if (p.t === 'P') wordScale = sylScale(sylFrom(phon, i + 1));
-        const ctx = { rel: rels[i], nxtCode, nxt, nxtStress: phon.slice(i + 1, j).some(c => c === '*' || c === '!'), prevCode, stress, sec, shout, wordScale, speed, held, hold: dl && dl.hold, pause: dl && dl.pause, durs: dl && dl.durs, final: dl && dl.final, finalU: dl && dl.finalU, finalCoda: dl && dl.finalCoda, stressLen: dl && dl.stressLen, long, longK: dl && dl.longK, nat: dl && dl.nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1 };
+        if (p.t === 'P') { wordSyl = sylFrom(phon, i + 1); wordScale = sylScale(wordSyl); wordCon = strongFrom(phon, i + 1); }
+        const ctx = { rel: rels[i], nxtCode, nxt, nxtStress: phon.slice(i + 1, j).some(c => c === '*' || c === '!'), prevCode, stress, sec, shout, wordScale, wordSyl, speed, held, hold: dl && dl.hold, pause: dl && dl.pause, durs: dl && dl.durs, final: dl && dl.final, finalU: dl && dl.finalU, polyStress: dl && dl.polyStress, wordCon, wordClass: dl && dl.wordClass, finalCoda: dl && dl.finalCoda, stressLen: dl && dl.stressLen, long, longK: dl && dl.longK, nat: dl && dl.nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1, vary: vary ? vary[i] : 1 };
         const dur = segmentDuration(p, code, ctx);
         long = 0;
         if (p.t === 'V') { stress = 0; sec = false; held = false; }
@@ -6192,6 +6285,11 @@ return out;
       if (!queued && !LAYER) cancel(chName);
       // `opt.voice` overrides the rolled parameters (the Voice Lab auditions with it).
       const V = blendVoice(Object.assign(voiceFromName(opt.seed || text, opt.sex), opt.voice || null), opt.blend);
+      // On the TV every voice gets the full natural treatment: none of the rolled synthetic
+      // character (grit, tremolo, sub-harmonic, buzz, ring mod, crush, stepped pitch), all of the
+      // human variation (David, 2026-12-10). The Voice Lab (`opt.voice`) still hears what it sets.
+      const tvNatural = chName === 'tv' && !opt.voice;
+      if (tvNatural) Object.assign(V, { natural: 1, steps: 0, drive: 0, growl: 0, growl2: 0, ring: 0, buzz: 0, rmod: 0, crush: 0 });
       // Every voice's timing unless it has its own (ROLL_DURS), and its last word's coda and
       // unstressed vowel, also from VCTK's readers (ORACLE's were 0.63 and 0.75 of theirs; about
       // 60% of each gap, as the aligner runs a final phone through its release; finalU 2 is its
@@ -6238,6 +6336,12 @@ return out;
       if (V.final != null) D.final = Math.max(0, Math.min(2, +V.final));
       // an unstressed last vowel's own scale (Turk and Shattuck-Hufnagel 2007): see segmentDuration
       D.finalU = Math.max(0, Math.min(2, +(V.finalU ?? TUNING.finalU)));
+      // the stressed vowel's own polysyllabic shortening (segmentDuration); 0 is none
+      D.polyStress = Math.max(0, Math.min(1, +(V.polyStress ?? TUNING.polyStress)));
+      // a content word's vowels against a function word's (segmentDuration); 0 is off
+      D.wordClass = Math.max(0, Math.min(2, +(V.wordClass ?? TUNING.wordClass)));
+      // how far each sound strays from its rule length (durVaryShape); 1 is David's, 0 none
+      D.durVary = Math.max(0, Math.min(2, +(V.durVary ?? TUNING.durVary)));
       // the final rhyme's consonants, apart from its vowel (segmentDuration); 1 is none
       D.finalCoda = Math.max(1, Math.min(2, +(V.finalCoda ?? 1)));
       D.closeK = Math.max(0.5, Math.min(3, +(V.closeK ?? TUNING.closeK)));
@@ -6380,6 +6484,15 @@ return out;
         voiceTail = crushOut;
       }
       // `level`: a named voice's own loudness, applied AFTER the compressors (before them they squash it straight back)
+      // TV leveller: every voice into one slow, deep compressor and out at one loudness, so a
+      // bright or mic'd voice no longer stands over a soft one. `level` still sits after it.
+      if (tvNatural) {
+        const pre = c.createGain(); pre.gain.value = 2;
+        const lv = c.createDynamicsCompressor();
+        lv.threshold.value = -30; lv.knee.value = 8; lv.ratio.value = 10; lv.attack.value = 0.01; lv.release.value = 0.3;
+        const mk = c.createGain(); mk.gain.value = 3.5;
+        voiceTail.connect(pre).connect(lv).connect(mk); voiceTail = mk;
+      }
       if (!ui && +V.level > 0 && +V.level !== 1) { const lv = c.createGain(); lv.gain.value = Math.max(0.25, Math.min(3, +V.level)); voiceTail.connect(lv); voiceTail = lv; }
       // `opt.position`: the finished voice goes through the seat panner before its bus, so
       // the horn's slaps come from the same place as the voice. No doppler: the worklet has
@@ -6850,13 +6963,22 @@ return out;
         return k >= 0 && PH[phon[k]] && PH[phon[k]].t === 'V' ? 0.5 : 0;
       }
 
-      let wordScale = sylScale(sylFrom(phon, 0));
+      let wordSyl = sylFrom(phon, 0), wordScale = sylScale(wordSyl), wordCon = strongFrom(phon, 0);
       const fins = rhymeBreaks(phon), sfins = stressBreaks(phon, fins), gaps = pauseShape(phon), quick = quickShape(phon), feet = footSizes(phon), clips = sonorantClips(phon), shape = phraseShape(phon);
       const inWord = inWordUnstressed(phon);
-      const tempo = tempoShape(phon, D.rush), rels = emphReleases(phon);
+      const tempo = tempoShape(phon, D.rush), rels = emphReleases(phon), vary = durVaryShape(phon, D.durVary);
       let curAside = false, inhales = 0, lastBreath = t0;   // the line starts on a breath
       const rounds = roundAhead(phon), sags = sagShape(phon);
       let pendingStress = 0, pendingSec = false, pendingHeld = false, pendingLong = 0, prevNasal = false, prevP = null, prevCode = null, prevStart = 0, pendingContrast = false, curContrast = false;
+      // How far before a voiceless obstruent the voicing starts to go, after a vowel or sonorant (TUNING.vlLead):
+      // the folds part before the tongue closes. Never more than a third of the sound before.
+      const vlOff = (at) => TUNING.vlLead > 0 && prevP && (prevP.t === 'V' || prevP.t === 'N' || prevP.t === 'L')
+        ? Math.min(TUNING.vlLead, Math.max(0, (at - prevStart) / 3)) : 0;
+      // Whether the sound at i is the last before a break (a pause or the line's end), and the next sound
+      // after it across a word juncture (soundAfter, a phone's PH row: not the outer nextSound, which gives its code).
+      const beforeBreak = (i) => { let j = i + 1; while (j < phon.length && isMark(phon[j])) j++; return j >= phon.length || isBreak(phon[j]); };
+      const soundAfter = (i) => { let j = i + 1; while (j < phon.length && (isMark(phon[j]) || phon[j] === '_')) j++; return PH[phon[j]] || null; };
+      const vlObs = (q) => !!q && (q.t === 'F' || q.t === 'S') && !q.vd;
       let pendingNuc = null, voicedEnd = null, lastVowelT = t0, lastVowelDur = 0, qNucT = null, qNucF = 0;
       const holdK = shoutLine ? Math.min(D.hold, 1.4) : D.hold;
 
@@ -6904,7 +7026,7 @@ return out;
         // This consonant's locus bent to its vowel (LOCUS_EQ): the one after it, else
         // the one before. The fixed locus for anything else.
         const lf = p.lf && locusEq(p.lf, nxt && nxt.t === 'V' ? nxt.f : prevP && prevP.t === 'V' ? prevP.f : null, TUNING.locusEq, V.locus);
-        const segCtx = { rel: rels[i], nxtCode, nxt, nxtStress: phon.slice(i + 1, nj).some(c => c === '*' || c === '!'), prevCode, stress: pendingStress, sec: pendingSec, shout: shoutLine, wordScale, speed, held: pendingHeld, hold: holdK, pause: (D.pause || 1) * (1 + PASSAGE.rate * passK), durs: D.durs, final: D.final, finalU: D.finalU, finalCoda: D.finalCoda, stressLen: D.stressLen, long, longK: D.longK, nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1 };
+        const segCtx = { rel: rels[i], nxtCode, nxt, nxtStress: phon.slice(i + 1, nj).some(c => c === '*' || c === '!'), prevCode, stress: pendingStress, sec: pendingSec, shout: shoutLine, wordScale, wordSyl, speed, held: pendingHeld, hold: holdK, pause: (D.pause || 1) * (1 + PASSAGE.rate * passK), durs: D.durs, final: D.final, finalU: D.finalU, polyStress: D.polyStress, wordCon, wordClass: D.wordClass, finalCoda: D.finalCoda, stressLen: D.stressLen, long, longK: D.longK, nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1, vary: vary ? vary[i] : 1 };
         curAside = shape.aside[i];
         curRound = rounds[i] && p.t !== 'V';
         let dur = segmentDuration(p, code, segCtx);
@@ -7041,6 +7163,20 @@ return out;
           noiseG.gain.setTargetAtTime(0, t, 0.010);
           const aspV = devoiced ? ASP_H * 0.8 : p.laugh ? ASP_H * 0.6 : ((V.breath * TUNING.breath + D.breath) * (1 + 1.5 * rx) + 0.004 * rx) * BREATH_K * nat;
           aspG.gain.setTargetAtTime(aspV + (ASP_H * (p.t === 'V' ? 1 : 0.6) - aspV) * whisperAmt, t, 0.01);
+          // A sonorant straight after a voiceless consonant in its word starts voiceless, the breath of the
+          // consonant running on through it ("play", "tree", "quick", "snow"): David's /l r w j m n/ there were
+          // unvoiced on 41-46% of their frames, the voice's 3-7% (TUNING.edgeDevoice). Less after a fricative,
+          // which has no aspiration to carry over.
+          if (TUNING.edgeDevoice > 0 && (p.t === 'N' || p.t === 'L') && vlObs(prevP) && !p.ownLiq) {
+            let j = i - 1; while (j >= 0 && isMark(phon[j])) j--;
+            if (j >= 0 && !isGap(phon[j])) {
+              const share = Math.min(0.8, (prevP.t === 'S' && prevCode !== 'TQ' ? 0.55 : 0.35) * (code === 'W' || code === 'Y' ? 1.5 : 1) * TUNING.edgeDevoice);
+              voiced.gain.setTargetAtTime(0, t, 0.004);
+              voiced.gain.setTargetAtTime(vg, t + dur * share, 0.012);
+              aspG.gain.setTargetAtTime(ASP_H * 0.5 * TUNING.aspiration, t, 0.004);
+              aspG.gain.setTargetAtTime(aspV, t + dur * share, 0.012);
+            }
+          }
           if (p.t === 'V') {
             const nuc = pendingNuc; pendingNuc = null;
             curContrast = pendingContrast; pendingContrast = false;
@@ -7146,7 +7282,7 @@ return out;
           const jhRun = p.stopFirst && p.vd && TUNING.vbar > 1 && voicedRun(phon, i, prevP);
           if (p.stopFirst) {
             if (p.vd) { murmur(t, lf); voiced.gain.setTargetAtTime(VBAR * (jhRun ? TUNING.vbar : 1), t, 0.006); }
-            else { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(0, t, 0.005); }
+            else { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(0, t - vlOff(t), 0.005); }
             noiseG.gain.setTargetAtTime(0, t, 0.005);
             t += AFFRICATE_CLOSURE;
           }
@@ -7166,15 +7302,29 @@ return out;
           // of its hiss than /ð/, or it came out louder and lower than his
           const isV = code === 'V';
           const afterPause = (() => { let j = i - 1; while (j >= 0 && isMark(phon[j])) j--; return j < 0 || isBreak(phon[j]); })();
-          const dhLen = TUNING.lenite > 0 && (code === 'DH' ? !afterPause : isV && voicedRun(phon, i, prevP));
+          // Edge devoicing (TUNING.edgeDevoice): a /v ð z ʒ/ after a voiceless sound or a pause comes in
+          // late, and before a pause goes early. David's were unvoiced on 81% of their frames after a
+          // voiceless sound ("at the"), 71% after a pause and 95% before one; the voice's 2, 0 and 29%.
+          const vlPrev = !afterPause && prevP && (prevP.t === 'F' || prevP.t === 'S') && !prevP.vd;
+          const edgeOn = TUNING.edgeDevoice > 0 && p.vd && !p.stopFirst && !(isLong(phon[i - 1]));
+          const devIn = edgeOn && (vlPrev || afterPause) ? Math.min(0.95, 0.85 * TUNING.edgeDevoice) : 0;
+          const devOut = edgeOn && beforeBreak(i) ? Math.min(0.95, 0.9 * TUNING.edgeDevoice) : 0;
+          const dhLen = TUNING.lenite > 0 && !(devIn > 0 && vlPrev) && !(devOut > 0) && (code === 'DH' ? !afterPause : isV && voicedRun(phon, i, prevP));
           if (dhLen) fam *= (1 - (isV ? 0.25 : 0.5) * TUNING.lenite) * (isV ? 1 : TUNING.dhHiss);
           noiseG.gain.setTargetAtTime(fam, t, p.stopFirst ? 0.002 : 0.014);
           // voiced fricative: weak voicing through a near-closed tract
           if (dhLen) { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(VFRIC + ((isV ? 0.18 : TUNING.dhVoice) - VFRIC) * TUNING.lenite, t, 0.010); }
-          else if (p.vd) { murmur(t, lf, 0.10); voiced.gain.setTargetAtTime(VFRIC * (jhRun ? TUNING.jhVoice : p.stopFirst ? 1 : TUNING.zVoice), t, 0.010); }
+          else if (p.vd) {
+            murmur(t, lf, 0.10);
+            const vf = VFRIC * (jhRun ? TUNING.jhVoice : p.stopFirst ? 1 : TUNING.zVoice);
+            const on = t + dur * devIn, off = t + dur * (1 - devOut);
+            if (devIn > 0) voiced.gain.setTargetAtTime(0, t - vlOff(t), 0.006);
+            if (on < off) voiced.gain.setTargetAtTime(vf, on, 0.010);
+            if (devOut > 0) voiced.gain.setTargetAtTime(0, Math.max(on, off), 0.008);
+          }
           else {
             if (lf) setF(t, lf, false, 0.012);   // place cue
-            voiced.gain.setTargetAtTime(0, t, 0.008);
+            voiced.gain.setTargetAtTime(0, t - vlOff(t), 0.008);
           }
           micro = p.vd ? 0.985 : 1.015;   // voiced obstruent drags F0 down, voiceless lifts it
           t += dur;
@@ -7209,8 +7359,13 @@ return out;
           // (6 ms under the vowels' minus 20 dB, the voice's 23 at the plain bar), and each dip
           // was a seam. (TUNING.vbar, a multiple of VBAR.)
           const vbar = p.vd && TUNING.vbar > 1 && voicedRun(phon, i, prevP) ? TUNING.vbar : 1;
-          if (p.vd) { murmur(t, lf); voiced.gain.setTargetAtTime(VBAR * vbar * Math.min(1, p.vd * 2.5), t, 0.006); }
-          else { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(0, t, 0.004); }
+          if (p.vd) {
+            murmur(t, lf); voiced.gain.setTargetAtTime(VBAR * vbar * Math.min(1, p.vd * 2.5), t, 0.006);
+            // before a voiceless sound the bar dies early ("good time"): David's /b d g/ there were
+            // unvoiced on 49% of their frames, the voice's 17% (TUNING.edgeDevoice)
+            if (TUNING.edgeDevoice > 0 && vlObs(soundAfter(i))) voiced.gain.setTargetAtTime(0, t + dur * 0.6 * (1 - 0.7 * Math.min(1, TUNING.edgeDevoice)), 0.006);
+          }
+          else { if (lf) setF(t, lf, false, 0.012); voiced.gain.setTargetAtTime(0, t - vlOff(t), 0.004); }
           // A /p t k/ closure is held longer (TUNING.closeK): David's silence ran 81 ms to the
           // voice's 48, which spent the time on the vowels and evened the rhythm out
           t += dur * 0.6 * (p.vd ? 1 : D.closeK);
@@ -7249,7 +7404,7 @@ return out;
           pendingStress = 0;
           // ⚠ A word juncture relaxes the voice, never cuts it (else robot gaps), and
           // keeps prevP/prevCode so coarticulation crosses it.
-          wordScale = sylScale(sylFrom(phon, i + 1));
+          wordSyl = sylFrom(phon, i + 1); wordScale = sylScale(wordSyl); wordCon = strongFrom(phon, i + 1);
           const junctureOnly = code === '_';
           // LINKING. After a word that ends on a vowel, nasal, liquid or glide, the juncture
           // holds that sound for its time and touches nothing: "barn and" runs on as one
@@ -7259,7 +7414,11 @@ return out;
           // broke voicing at 48% of vowel-initial words to David's 10%.
           const linked = junctureOnly && TUNING.lenite > 0 && prevP && (prevP.t === 'V' || prevP.t === 'N' || prevP.t === 'L');
           if (!linked) {
-            voiced.gain.setTargetAtTime(junctureOnly ? 0.45 : 0, t, junctureOnly ? 0.012 : 0.02);
+            // after a voiceless sound the voice is already off and stays off until the next word's
+            // own voicing: raising it here put a flicker of voice between "kept" and "the" that
+            // split the gap in two (TUNING.edgeDevoice)
+            const keepOff = TUNING.edgeDevoice > 0 && vlObs(prevP);
+            voiced.gain.setTargetAtTime(junctureOnly && !keepOff ? 0.45 : 0, t, junctureOnly ? 0.012 : 0.02);
             // tapered like a final fricative, or it sighs across the boundary
             noiseG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);
             aspG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);

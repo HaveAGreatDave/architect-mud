@@ -24,6 +24,7 @@
 // bake, one draw call for every wire in the city.
 import { viewProjMatrix, mat4f, zRow, NEAR, eyePos } from './camera.js';
 import { makeVertexStream } from './stream.js';
+import { handCaptureId, handCapture } from './stream-tape.js';
 import { createArena } from './retain.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
@@ -39,6 +40,13 @@ const WIRE_PULL = 0.05;
 // 16th float: `wr`, a width in WORLD units (tiles) sized by the vertex shader from its own depth, on
 // top of the pixel width. A stroke with one is camera-independent, so it can be retained (gl/retain.js).
 const STRIDE = 16;
+// ⚠ THIS FRAME'S STROKES ARE INSTANCED (`inst`, docs/proposals/glass-120.md phase 2, 2026-12-12), as gl/sprites.js
+// SPRITE_TUNE.inst is: one record of 14 floats a stroke (the same less side and end) and the corner from a static
+// buffer of six, so a sixth as much written and sent. Two instance streams, cores (the lit ones first, which is what
+// the depth prepass draws from instance 0) and haloes, since WebGL2 has no base instance. Kept groups stay six vertices
+// a stroke. 0 is the old path; scripts/perf/sprite-inst.mjs holds the two equal.
+export const STROKE_TUNE = { inst: 1 };
+const ISTRIDE = 14;
 
 const VERT = `#version 300 es
 in vec3 aA;
@@ -171,6 +179,7 @@ void main() {
 // and how many pixels of soft halo to lay round it (the 2-D renderer's `shadowBlur`, which is the
 // single most expensive thing it does and here is one more quad).
 export function createStrokeLayer(gl) {
+  const CAP = handCaptureId('strokes', gl);
   const prog = layerProgram(gl, VERT, FRAG, 'stroke');
 
   const loc = {
@@ -204,6 +213,21 @@ export function createStrokeLayer(gl) {
 
   // side, end — the four corners of the quad as two triangles.
   const CORNERS = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];
+  // the instanced path: the six corners in a static buffer, and a VAO and stream each for the cores and the haloes
+  const IATTRS = [[loc.a, 3, 0], [loc.b, 3, 12], [loc.style, 3, 24], [loc.color, 3, 36], [loc.pullA, 1, 48], [loc.world, 1, 52]];
+  const cornerBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CORNERS.flat()), gl.STATIC_DRAW);
+  const instOf = () => {
+    const v = gl.createVertexArray(), st = makeVertexStream(gl, v, ISTRIDE, IATTRS, 1024);
+    gl.bindVertexArray(v);
+    for (const [l] of IATTRS) if (l >= 0) gl.vertexAttribDivisor(l, 1);
+    if (loc.param >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf); gl.enableVertexAttribArray(loc.param); gl.vertexAttribPointer(loc.param, 2, gl.FLOAT, false, 8, 0); }
+    gl.bindVertexArray(null);
+    return { vao: v, st, data: new Float32Array(0), n: 0 };
+  };
+  const instCore = instOf(), instHalo = instOf();
+  let inst = false;   // this frame's strokes went the instanced way
 
   // `ox`/`oy`: see the sprite layer's upload.
   // `groups` are retained ones (gl/retain.js): `{ recs, ox, oy }`. Each keeps its glowing cores, its
@@ -240,6 +264,7 @@ export function createStrokeLayer(gl) {
     ? putStroke(d, o, st, Math.max(1, st.w || 1), st.feather == null ? 0.5 : st.feather, st.alpha == null ? 1 : st.alpha, ox, oy)
     : putStroke(d, o, st, Math.max(1, st.w || 1) + st.glow * 2, 1, (st.alpha == null ? 1 : st.alpha) * 0.38, ox, oy);
   function upload(list, ox = 0, oy = 0, groups = null) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
     const deepOn = !!(list && list.deep);
     const gLit = [], gCore = [], gHalo = [];
     if (groups) for (const G of groups) {
@@ -261,6 +286,11 @@ export function createStrokeLayer(gl) {
     core.unshift(...lit);
     split = core.length * 6;
     count = split + halo.length * 6;
+    inst = STROKE_TUNE.inst !== 0;
+    if (inst) {
+      instWrite(instCore, core, putCore, ox, oy); instWrite(instHalo, halo, putHalo, ox, oy);
+      return count / 6 + (arenaLit.verts + arenaCore.verts + arenaHalo.verts) / 6;
+    }
     if (data.length < count * STRIDE) data = new Float32Array(Math.max(count * STRIDE, 4096));
     let o = 0;
     for (const st of core) o = putCore(data, o, st, ox, oy);
@@ -268,12 +298,30 @@ export function createStrokeLayer(gl) {
     if (count) stream.write(data, count * STRIDE);
     return count / 6 + (arenaLit.verts + arenaCore.verts + arenaHalo.verts) / 6;
   }
+  // the instanced path's writes: `put` is putCore or putHalo, which call putStroke, here writing one instance (PUT_INST)
+  let PUT_INST = false;
+  function instWrite(I, list, put, ox, oy) {
+    I.n = list.length;
+    if (I.data.length < I.n * ISTRIDE) I.data = new Float32Array(Math.max(I.n * ISTRIDE * 1.5 | 0, 1024));
+    let o = 0;
+    PUT_INST = true;
+    try { for (const st of list) o = put(I.data, o, st, ox, oy); } finally { PUT_INST = false; }
+    if (I.n) I.st.write(I.data, I.n * ISTRIDE);
+  }
   // One stroke's quad into `d` at `o`; returns the next offset. `ox`/`oy`: see the sprite layer's upload.
   function putStroke(d, o, st, w, feather, alpha, ox, oy) {
     const wr = st.wr > 0 ? st.wr : 0;
     // indexed, not destructured: a destructure runs the iterator protocol, per stroke and per corner (perf, 2026-12-05)
     const C = st.rgb, cr = C ? C[0] / 255 : 1, cg = C ? C[1] / 255 : 1, cb = C ? C[2] / 255 : 1;
     const A = st.pl > 0 ? st.ra : st.a, B = st.pl > 0 ? st.rb : st.b, pl = st.pl > 0 ? st.pl : 0;
+    if (PUT_INST) {
+      d[o] = A[0] + ox; d[o + 1] = A[1] + oy; d[o + 2] = A[2];
+      d[o + 3] = B[0] + ox; d[o + 4] = B[1] + oy; d[o + 5] = B[2];
+      d[o + 6] = w; d[o + 7] = alpha; d[o + 8] = feather;
+      d[o + 9] = cr; d[o + 10] = cg; d[o + 11] = cb;
+      d[o + 12] = pl; d[o + 13] = wr;
+      return o + ISTRIDE;
+    }
     for (let ci = 0; ci < 6; ci++) {
       const side = CORNERS[ci][0], end = CORNERS[ci][1];
       d[o] = A[0] + ox; d[o + 1] = A[1] + oy; d[o + 2] = A[2];
@@ -292,6 +340,7 @@ export function createStrokeLayer(gl) {
   // frame's dpr; `cssH` is the CAMERA's own frame height, which is what the matrix is built from.
   // Same two-heights trap as the sprites.
   function draw(cam, W, H, cssH, cut = null) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     const rL = arenaLit.runs, rC = arenaCore.runs, rH = arenaHalo.runs;
     if (!count && !rL.length && !rC.length && !rH.length) return 0;
     const runs = (arena, rs) => { if (!rs.length) return; gl.bindVertexArray(arena.vao); for (const [a, n] of rs) gl.drawArrays(gl.TRIANGLES, a, n); gl.bindVertexArray(vao); };
@@ -319,22 +368,30 @@ export function createStrokeLayer(gl) {
       gl.depthFunc(gl.LEQUAL);
       gl.colorMask(false, false, false, false); gl.depthMask(true);
       runs(arenaLit, rL);
-      if (deep) gl.drawArrays(gl.TRIANGLES, 0, deep);
+      if (deep) { if (inst) { gl.bindVertexArray(instCore.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, deep / 6); gl.bindVertexArray(vao); } else gl.drawArrays(gl.TRIANGLES, 0, deep); }
       gl.depthMask(false); gl.colorMask(true, true, true, true);
     }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     runs(arenaLit, rL); runs(arenaCore, rC);
-    if (split) gl.drawArrays(gl.TRIANGLES, 0, split);
+    if (split) { if (inst) { gl.bindVertexArray(instCore.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, split / 6); gl.bindVertexArray(vao); } else gl.drawArrays(gl.TRIANGLES, 0, split); }
     gl.blendFunc(gl.ONE, gl.ONE);
     runs(arenaHalo, rH);
-    if (count > split) gl.drawArrays(gl.TRIANGLES, split, count - split);
+    if (count > split) { if (inst) { gl.bindVertexArray(instHalo.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, (count - split) / 6); } else gl.drawArrays(gl.TRIANGLES, split, count - split); }
     gl.bindVertexArray(null);
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return count / 6 + (arenaLit.verts + arenaCore.verts + arenaHalo.verts) / 6;
   }
 
-  return { upload, draw, get strokes() { return count / 6; } };
+  // The hand-over (glass-120.md phase 5 step 5): see gl/sprites.js. The writes in the upload's order.
+  const hand = () => ({ lit: arenaLit.hand(), core: arenaCore.hand(), halo: arenaHalo.hand(), c: instCore.st.drain(), h: instHalo.st.drain(), s: stream.drain(),
+    count, split, deep, inst, cn: instCore.n, hn: instHalo.n });
+  function take(h) {
+    arenaLit.take(h.lit); arenaCore.take(h.core); arenaHalo.take(h.halo);
+    instCore.st.play(h.c); instHalo.st.play(h.h); stream.play(h.s);
+    ({ count, split, deep, inst } = h); instCore.n = h.cn; instHalo.n = h.hn;
+  }
+  return { upload, draw, hand, take, get strokes() { return count / 6; } };
 }
 
 declareProgram(VERT, FRAG);

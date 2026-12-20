@@ -84,11 +84,18 @@
   "dodge": 3,
   "faction": null,
   "flags": {
+    "voice": "person",
     "engage_lines": [
       "Wrong street, friend.",
       "Nice jacket. Take it off slow.",
       "You lost? You're about to be.",
       "Pockets out. I'm not asking twice. I'm not really asking once."
+    ],
+    "hurt_cries": [
+      "You just made a big mistake.",
+      "Ah! You cut me!",
+      "My crew will hear about this.",
+      "That's it, you're dead."
     ]
   },
   "hit": 4,

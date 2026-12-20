@@ -346,6 +346,10 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/pose-lab.html') {
       return send(res, 200, await readFile(join(HERE, 'pose-lab.html')), 'text/html; charset=utf-8');
     }
+    // Cluster Puck's players as the close-up figure on the rink's own rig (rink-lab.js says how).
+    if (req.method === 'GET' && path === '/rink-lab.html') {
+      return send(res, 200, await readFile(join(HERE, 'rink-lab.html')), 'text/html; charset=utf-8');
+    }
     // The First Generation: Deadball's 32 expansion players in the close-up figure, in their club kit.
     if (req.method === 'GET' && path === '/first-gen-lab.html') {
       return send(res, 200, await readFile(join(HERE, 'first-gen-lab.html')), 'text/html; charset=utf-8');

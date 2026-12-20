@@ -269,6 +269,10 @@
       "price": 12
     },
     {
+      "item_id": "item_rally",
+      "price": 55
+    },
+    {
       "item_id": "item_field_splint",
       "price": 20
     },

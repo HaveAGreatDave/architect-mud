@@ -231,15 +231,125 @@ export function keptGroupsIn(kept, box, T = PROP_SHADOW_TUNE, wc = null, A = nul
 // checks a group still sits where it says before trusting it. Once per bay list a frame: the prop map
 // and the lamp maps both ask.
 const BAY_SPLIT = new WeakMap();
-// A placed group's records with their points through its matrix (column-major), for casting. Kept per records
-// array while the matrix is the same one: a car at rest or a gun that isn't slewing costs nothing.
-const PLACED = new WeakMap();
-function placedCasters(recs, M) {
-  const c = PLACED.get(recs);
-  if (c && c.M === M) return c.out;
-  const out = recs.map((q) => ({ ...q, p: q.p.map((p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]]) }));
-  PLACED.set(recs, { M, out });
-  return out;
+// How far a placed group's castable faces reach from the first one's first point, at rest: { c: [x, y, z], r }. Kept per
+// records array, which never changes. Null with nothing in it that casts.
+const REACH = new WeakMap();
+// `len`: the floats its fans take (placedSoup's length), `asked`: how many times it's been placed, so only a group that
+// comes back pays for its soup (a group made new every frame, a rider's body or a rebuilt car, is walked: placeRecs).
+function placedReach(recs) {
+  let e = REACH.get(recs);
+  if (e === undefined) {
+    e = null;
+    let r2 = 0, cx = 0, cy = 0, cz = 0, len = 0;
+    for (let j = 0; j < recs.length; j++) {
+      const q = recs[j];
+      if (!castable(q)) continue;
+      const P = q.p;
+      if (!e) { e = { c: P[0], r: 0, len: 0, asked: 0 }; cx = P[0][0]; cy = P[0][1]; cz = P[0][2]; }
+      len += (P.length - 2) * 9;
+      for (let k = 0; k < P.length; k++) { const v = P[k], dx = v[0] - cx, dy = v[1] - cy, dz = v[2] - cz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r2) r2 = d2; }
+    }
+    if (e) { e.r = Math.sqrt(r2); e.len = len; }
+    REACH.set(recs, e);
+  }
+  return e;
+}
+// ⚠ A PLACED GROUP'S TRIANGLES, AT REST, MADE ONCE PER RECORDS ARRAY (2026-12-18). A hover car in the sky is 3,000 to
+// 5,000 faces, and each was walked as an object (castable, the box, the ground test) for every map that asked, six times
+// a frame from Residence 24's balcony: 1.8 million vertices a second, and 240 MB of garbage a second in the street's
+// build worker, the boxed numbers of a walk V8 wouldn't keep optimised. Now the faces are this flat list, made once:
+// a group wholly in the box and clear of the ground moves the lot in one loop (placeSoup), and one across the box's
+// edge or near the ground is tested face by face on the same numbers (placeSoupCut). The records never change, as
+// REACH says and as the solids layer keeps them on the GPU by the same identity.
+// { tri, off, n }: the fans as xyz, where each face's fan starts (and one past the last), and how many faces.
+const SOUP = new WeakMap();
+function placedSoup(recs) {
+  let s = SOUP.get(recs);
+  if (s) return s;
+  let len = 0, n = 0;
+  for (const q of recs) if (castable(q)) { len += (q.p.length - 2) * 9; n++; }
+  const tri = new Float64Array(len), off = new Int32Array(n + 1);
+  let o = 0, f = 0;
+  for (const q of recs) {
+    if (!castable(q)) continue;
+    off[f++] = o;
+    const P = q.p, a = P[0];
+    for (let k = 1; k + 1 < P.length; k++) {
+      tri[o] = a[0]; tri[o + 1] = a[1]; tri[o + 2] = a[2];
+      const b = P[k], c = P[k + 1];
+      tri[o + 3] = b[0]; tri[o + 4] = b[1]; tri[o + 5] = b[2];
+      tri[o + 6] = c[0]; tri[o + 7] = c[1]; tri[o + 8] = c[2];
+      o += 9;
+    }
+  }
+  off[n] = o;
+  SOUP.set(recs, s = { tri, off, n });
+  return s;
+}
+// The faces of S whose first corner lands in the box and which have a corner at `flat` or above, through M into `d` from
+// `o`, as the walk did them one record at a time. Returns where it got to; CUT_N is how many faces went in.
+let CUT_N = 0;
+// The same off the records themselves, for a group placed once: no soup made for it.
+function placeRecs(d, o, recs, M, x0, y0, x1, y1, flat) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m4 = M[4], m5 = M[5], m6 = M[6], m8 = M[8], m9 = M[9], m10 = M[10], m12 = M[12], m13 = M[13], m14 = M[14];
+  let n = 0;
+  for (let j = 0; j < recs.length; j++) {
+    const r = recs[j];
+    if (!castable(r)) continue;
+    const P = r.p, a = P[0], np = P.length;
+    const ax = m0 * a[0] + m4 * a[1] + m8 * a[2] + m12, ay = m1 * a[0] + m5 * a[1] + m9 * a[2] + m13;
+    if (!(ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1)) continue;
+    let up = false;
+    for (let k = 0; k < np && !up; k++) { const v = P[k]; up = m2 * v[0] + m6 * v[1] + m10 * v[2] + m14 >= flat; }
+    if (!up) continue;
+    const az = m2 * a[0] + m6 * a[1] + m10 * a[2] + m14;
+    for (let k = 1; k + 1 < np; k++) {
+      d[o] = ax; d[o + 1] = ay; d[o + 2] = az; o += 3;
+      for (let i = k; i <= k + 1; i++) {
+        const v = P[i];
+        d[o] = m0 * v[0] + m4 * v[1] + m8 * v[2] + m12;
+        d[o + 1] = m1 * v[0] + m5 * v[1] + m9 * v[2] + m13;
+        d[o + 2] = m2 * v[0] + m6 * v[1] + m10 * v[2] + m14;
+        o += 3;
+      }
+    }
+    n++;
+  }
+  CUT_N = n;
+  return o;
+}
+function placeSoupCut(d, o, S, M, x0, y0, x1, y1, flat) {
+  const tri = S.tri, off = S.off;
+  const m0 = M[0], m1 = M[1], m2 = M[2], m4 = M[4], m5 = M[5], m6 = M[6], m8 = M[8], m9 = M[9], m10 = M[10], m12 = M[12], m13 = M[13], m14 = M[14];
+  let n = 0;
+  for (let f = 0; f < S.n; f++) {
+    const a = off[f], b = off[f + 1];
+    const ax = m0 * tri[a] + m4 * tri[a + 1] + m8 * tri[a + 2] + m12, ay = m1 * tri[a] + m5 * tri[a + 1] + m9 * tri[a + 2] + m13;
+    if (!(ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1)) continue;
+    let up = false;
+    for (let i = a; i < b && !up; i += 3) up = m2 * tri[i] + m6 * tri[i + 1] + m10 * tri[i + 2] + m14 >= flat;
+    if (!up) continue;
+    for (let i = a; i < b; i += 3) {
+      const x = tri[i], y = tri[i + 1], z = tri[i + 2];
+      d[o] = m0 * x + m4 * y + m8 * z + m12;
+      d[o + 1] = m1 * x + m5 * y + m9 * z + m13;
+      d[o + 2] = m2 * x + m6 * y + m10 * z + m14;
+      o += 3;
+    }
+    n++;
+  }
+  CUT_N = n;
+  return o;
+}
+// `tri` through M into `d` from `o`: a plain function of typed arrays, so it stays optimised whoever calls it.
+function placeSoup(d, o, tri, M) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m4 = M[4], m5 = M[5], m6 = M[6], m8 = M[8], m9 = M[9], m10 = M[10], m12 = M[12], m13 = M[13], m14 = M[14];
+  for (let i = 0, n = tri.length; i < n; i += 3) {
+    const x = tri[i], y = tri[i + 1], z = tri[i + 2];
+    d[o + i] = m0 * x + m4 * y + m8 * z + m12;
+    d[o + i + 1] = m1 * x + m5 * y + m9 * z + m13;
+    d[o + i + 2] = m2 * x + m6 * y + m10 * z + m14;
+  }
 }
 export function bayCasterSplit(bay) {
   const sets = (bay && bay.sets) || null;
@@ -251,12 +361,13 @@ export function bayCasterSplit(bay) {
   const loose = [], kept = sets ? sets.slice() : [];
   let gi = 0;
   // ⚠ A PLACED GROUP (bayGroup's xf: a lift car, a gun) IS AT REST IN ITS RECORDS and only the solids'
-  // shader moves it. Kept as a caster it would cast from rest, so it goes in loose, moved here.
+  // shader moves it. Kept as a caster it would cast from rest, so it goes in loose as one entry, its records
+  // and its matrix, and buildPropCasters moves each face as it writes it.
   // ⚠ A GROUP UNDER HALF ALPHA CASTS NOTHING, as `castable` drops a record under half: a fading signal mast is
   // its kept set at a group alpha (windshield.js signalMeshEmit), its records at 1.
   const take = (g) => {
     if (g.ka != null && g.ka < 0.5) return;
-    if (g.xf) { const P = placedCasters(g.recs, g.xf); for (let k = 0; k < P.length; k++) loose.push(P[k]); }
+    if (g.xf) loose.push({ placed: g.recs, M: g.xf });
     else kept.push(g.recs);
   };
   // A group marked `out` has no records in the list (windshield.js bayGroup), and its `at` can be the list's length.
@@ -286,7 +397,7 @@ export function bayCasterSplit(bay) {
 //   travel:  the light's travel direction, world, unit. null for a lamp (gl/lampshadow.js): one buffer
 //            serves several lamps on every side of a caster, so a slab is laid as an X of two, each
 //            square to the segment, and casts near its full width from any side.
-export function buildPropCasters(buf, box, { solids, kept, strokes, travel }, T = PROP_SHADOW_TUNE) {
+export function buildPropCasters(buf, box, { solids, kept, strokes, travel, figIds }, T = PROP_SHADOW_TUNE) {
   let d = buf.data, o = 0;
   const need = (n) => {
     if (o + n <= d.length) return;
@@ -316,13 +427,46 @@ export function buildPropCasters(buf, box, { solids, kept, strokes, travel }, T 
     quad(ax, ay, az, bx, by, bz, ey * uz - ez * uy, ez * ux - ex * uz, ex * uy - ey * ux, hw);
   };
   let nSolid = 0, nStroke = 0, nActor = 0;
+  // A placed group's faces, moved as they're written. ⚠ NO ARRAY IS MADE: a moving car's matrix is a new one every build,
+  // and copying every record and point of every car was 95 MB of garbage a second on Ironside Street (2026-12-16).
+  const placed = (recs, M) => {
+    const e = placedReach(recs);
+    if (!e) return;
+    const c = e.c, reach = e.r * Math.max(Math.hypot(M[0], M[1], M[2]), Math.hypot(M[4], M[5], M[6]), Math.hypot(M[8], M[9], M[10])) * 1.01;
+    const gx = M[0] * c[0] + M[4] * c[1] + M[8] * c[2] + M[12], gy = M[1] * c[0] + M[5] * c[1] + M[9] * c[2] + M[13];
+    if (gx + reach < box.x0 - 1 || gx - reach > box.x1 + 1 || gy + reach < box.y0 - 1 || gy - reach > box.y1 + 1) return;
+    // Wholly in the box and clear of the ground: every face passes both tests below, so the kept fans go in as they are.
+    // The bound is the matrix's Frobenius norm, which no stretch of it can beat (the column norm above can be beaten).
+    const F = Math.sqrt(M[0] * M[0] + M[1] * M[1] + M[2] * M[2] + M[4] * M[4] + M[5] * M[5] + M[6] * M[6] + M[8] * M[8] + M[9] * M[9] + M[10] * M[10]);
+    const RF = e.r * F * 1.01, gz = M[2] * c[0] + M[6] * c[1] + M[10] * c[2] + M[14];
+    need(e.len);
+    if (e.asked++ === 0) {
+      o = placeRecs(d, o, recs, M, box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1, T.flat);
+      nSolid += CUT_N;
+      return;
+    }
+    if (gx - RF >= box.x0 - 1 && gx + RF <= box.x1 + 1 && gy - RF >= box.y0 - 1 && gy + RF <= box.y1 + 1 && gz - RF >= T.flat) {
+      const S = placedSoup(recs);
+      need(S.tri.length);
+      placeSoup(d, o, S.tri, M);
+      o += S.tri.length; nSolid += S.n;
+      return;
+    }
+    const S = placedSoup(recs);
+    need(S.tri.length);
+    o = placeSoupCut(d, o, S, M, box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1, T.flat);
+    nSolid += CUT_N;
+  };
   const walk = (L) => {
     for (let i = 0; i < L.length; i++) {
       const q = L[i];
       if (!q) continue;
+      if (q.placed) { placed(q.placed, q.M); continue; }
       if (q.actor) {
         // ⚠ `s` IS TILES PER METRE (actors.js STRIDE), so a person is T.actorH of them tall.
         if (!(q.s > 0) || !inBox(box, q.x, q.y) || (q.a != null && q.a < 0.5)) continue;
+        // somebody drawn into this map with their own body (gl/figshadow.js, render's `figs`) casts no slab as well
+        if (figIds && q.o && q.o.hd && figIds.has(q.o.hd.id)) continue;
         const z = q.z || 0;
         slab(q.x, q.y, z, q.x, q.y, z + T.actorH * q.s, T.actorW * 0.5 * q.s);
         nActor++;
@@ -470,12 +614,14 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
     const travel = [vp[2] / tl, vp[6] / tl, vp[10] / tl];
     // The kept sets from the arena (keptGroupsIn), the rest built and sent as before.
     const keep = PROP_SHADOW_TUNE.keep >= 2;
-    const n = buildPropCasters(buf, box, { ...casters, kept: keep ? null : casters.kept, travel });
+    // the close-up people, with their own bodies (street-hd.js shadowCasters), in place of their slabs
+    const figs = casters.figs || null;
+    const n = buildPropCasters(buf, box, { ...casters, kept: keep ? null : casters.kept, travel, figIds: figs ? figs.ids : null });
     if (keep) keptAnchor(arena, anchor, casters.wc);
     const runs = keep ? arena.retain(keptGroupsIn(casters.kept, box, PROP_SHADOW_TUNE, casters.wc, anchor)) : null;
     const kv = runs ? arena.verts : 0;
     last = { ...n, kept: kv, box };
-    if (!n.verts && !kv) return null;
+    if (!n.verts && !kv && !figs) return null;
     if (n.verts) {
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       const bytes = n.verts * 12;
@@ -504,6 +650,7 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
     }
     if (n.verts) { gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLES, 0, n.verts); }
     gl.bindVertexArray(null);
+    if (figs) { try { figs.draw(vp); } catch { /* a figure that can't draw casts nothing this frame */ } }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(0, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

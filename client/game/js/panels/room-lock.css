@@ -26,7 +26,7 @@
 }
 /* a flicker, never so deep the words go: it was down to 0.8 */
 @keyframes rl-hum { 0%, 100% { opacity: 0.97; } 47% { opacity: 1; } 50% { opacity: 0.9; } 53% { opacity: 1; } }
-.fl-root .rl-holo.rl-far .rl-acts, .fl-root .rl-holo.rl-far .rl-note { visibility: hidden; }
+.fl-root .rl-holo.rl-far button { pointer-events: none; }
 .fl-root .rl-holo.rl-shake { animation: rl-shake 0.3s ease-out; }
 @keyframes rl-shake { 0%, 100% { translate: 0 0; } 20% { translate: -5px 0; } 45% { translate: 4px 0; } 70% { translate: -2px 0; } }
 
@@ -228,14 +228,14 @@ body:has(#dialogue-panel.active) .fl-root .rl-layer { display: none; }
 .fl-root .rl-pad-ent { font-size: 0.75rem; color: var(--rl-hue); }
 .fl-root .rl-pad .rl-acts { flex-direction: column; gap: 4px; }
 .fl-root .rl-pad .rl-act { justify-content: center; font-size: 0.8125rem; padding: 4px; }
-.fl-root .rl-holo.rl-pad.rl-far .rl-pad-keys { visibility: hidden; }
+
 /* a bathroom bolt: one big Open/Close, a small Lock/Unlock, no digits */
 .fl-root .rl-bath-big, .fl-root .rl-bath-small { pointer-events: auto; cursor: pointer; font: 700 1rem var(--font-mono, 'Courier New', monospace); color: #d8dde4; background: linear-gradient(#4a525e, #343a44); border: 1px solid #0c0e12; border-radius: 4px; box-shadow: 0 2px 0 #0c0e12; text-transform: uppercase; letter-spacing: 0.08em; }
 .fl-root .rl-bath-big { flex: 1; min-height: 96px; font-size: 1.25rem; color: var(--rl-hue); }
 .fl-root .rl-bath-small { align-self: center; min-width: 50%; min-height: 30px; font-size: 0.75rem; }
 .fl-root .rl-bath-big:active, .fl-root .rl-bath-small:active { translate: 0 2px; box-shadow: none; }
 .fl-root .rl-bath-big:disabled { cursor: default; opacity: 0.45; }
-.fl-root .rl-holo.rl-bath.rl-far .rl-bath-big, .fl-root .rl-holo.rl-bath.rl-far .rl-bath-small { visibility: hidden; }
+
 
 /* theme colours from the text game ([data-theme], client/shared/themes.css): locked is --red, hacking
    --cyan, overrides --orange, set --green; ink and paper are the theme's brightest text and its panel. */

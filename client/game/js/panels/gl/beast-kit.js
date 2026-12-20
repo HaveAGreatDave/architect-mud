@@ -473,6 +473,29 @@ export function toBatch(b, M, xf) {
   }
   if (M.lights.length) { b.lights ||= []; for (const l of M.lights) b.lights.push({ p: xf.p(l.p, l.bone), c: l.c, r: l.r * (xf.s || 1) }); }
 }
+// toBatch through a figure's bones (boneXf's sums) with no array made a vertex, for gear the street poses every frame
+// (gl/street-hd.js). The triangles only: the halos and lights are left out, which the street's gear pass never drew.
+export function toBatchRows(b, M, rows) {
+  const { P, N, C: Cl, M: Mt, B, U } = M, n = Mt.length, S = 12;
+  const need = (b.n + n) * S;
+  if (need > b.data.length) { const d = new Float32Array(Math.max(need, b.data.length * 2)); d.set(b.data.subarray(0, b.n * S)); b.data = d; }
+  const d = b.data;
+  let o = b.n * S;
+  for (let i = 0; i < n; i++, o += S) {
+    const k = i * 3, r = Math.max(0, B[i]) * 12, x = P[k], y = P[k + 1], z = P[k + 2], nx = N[k], ny = N[k + 1], nz = N[k + 2];
+    d[o] = rows[r] * x + rows[r + 1] * y + rows[r + 2] * z + rows[r + 3];
+    d[o + 1] = rows[r + 4] * x + rows[r + 5] * y + rows[r + 6] * z + rows[r + 7];
+    d[o + 2] = rows[r + 8] * x + rows[r + 9] * y + rows[r + 10] * z + rows[r + 11];
+    // the normal keeps its length: a short one marks an uninked piece (inkless)
+    const ax = rows[r] * nx + rows[r + 1] * ny + rows[r + 2] * nz, ay = rows[r + 4] * nx + rows[r + 5] * ny + rows[r + 6] * nz, az = rows[r + 8] * nx + rows[r + 9] * ny + rows[r + 10] * nz;
+    const L = Math.hypot(ax, ay, az), q = L > 0 ? Math.hypot(nx, ny, nz) / L : 0;
+    d[o + 3] = ax * q; d[o + 4] = ay * q; d[o + 5] = az * q;
+    d[o + 6] = U[i * 2] || 0; d[o + 7] = U[i * 2 + 1] || 0;
+    d[o + 8] = Cl[k]; d[o + 9] = Cl[k + 1]; d[o + 10] = Cl[k + 2];
+    d[o + 11] = Mt[i];
+  }
+  b.n += n;
+}
 /**
  * Something that glows: an unlit blob (pulsing with 'pulse'), a soft halo round it ('halo' its strength, 'haloR' its
  * size as a multiple of r) and a light on the body round it ('light' its reach in metres, 'lightK' its strength).

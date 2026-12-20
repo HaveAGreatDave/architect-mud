@@ -127,7 +127,7 @@ export const GRIP_HOLD = Object.freeze({ at: Object.freeze(GRIP_BIND.L.hole), di
 // Where the figure's wrist is for a hand on the bat (park feet): out from the handle toward Deadball's wrist, by the
 // figure's own reach from the handle. figureRows stretches the forearm to it; the gate holds the hand to it.
 export function gripWrist(sol, S) {
-  const { J, s } = sol, d = J.batDir, toW = sub(J['wr' + S], J['hand' + S]), cA = J['hand' + S].map((v, i) => v + d[i] * dot(toW, d));
+  const { J, s } = sol, d = J['gdir' + S] || J.batDir, toW = sub(J['wr' + S], J['hand' + S]), cA = J['hand' + S].map((v, i) => v + d[i] * dot(toW, d));
   const bk = norm(sub(J['wr' + S], cA)), r = GRIP_BIND[S].out * FT * (s || 1);
   return cA.map((v, i) => v + bk[i] * r);
 }
@@ -195,7 +195,8 @@ function rowsOnce(sol, frames, out, glove, grip) {
     limb('farm' + S, 'forearm' + S, J['el' + S], FIG_FRAME.farm, 'farm' + S, hd, RIG_LEN.farm);
     if (J['grip' + S]) {
       // round the bat: the grip's hole on the handle's axis, where it passes the wrist
-      const d = J.batDir, toW = sub(J['wr' + S], J['hand' + S]), cA = J['hand' + S].map((v, i) => v + d[i] * dot(toW, d));
+      // (`gdir`: this fist's own grip, a hover bike's bar, in place of the bat: rig.js boneFrames)
+      const d = J['gdir' + S] || J.batDir, toW = sub(J['wr' + S], J['hand' + S]), cA = J['hand' + S].map((v, i) => v + d[i] * dot(toW, d));
       // turned over (grip[S]), the thumb points to the knob: half a turn about the line to the wrist
       const bk = norm(sub(J['wr' + S], cA)), dd = grip?.[S] ? d.map((v) => -v) : d, Fd = [cross(dd, bk), dd, bk];
       // the handle's line in the hand on the bat's, the wrist's foot on it at cA

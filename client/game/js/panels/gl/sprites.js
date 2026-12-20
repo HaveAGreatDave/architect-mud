@@ -21,6 +21,7 @@
 // computes, handed over rather than re-derived.
 import { viewProjMatrix, mat4f, zRow, NEAR } from './camera.js';
 import { makeVertexStream } from './stream.js';
+import { handCaptureId, handCapture } from './stream-tape.js';
 import { createArena } from './retain.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
@@ -41,9 +42,19 @@ export const LIGHT_PULL = 0.05;   // exported: gl/fauna.js draws murmuration dot
 // keeps its full strength and only the part going into the surface fades. `on: false` is the old
 // hard edge, and so is any frame without the float target.
 export const SOFT_LIGHTS = { on: true, band: LIGHT_PULL };
+// ⚠ THIS FRAME'S LIGHTS ARE INSTANCED (`inst`, docs/proposals/glass-120.md phase 2, 2026-12-12). A light was six
+// vertices of 18 floats written on the CPU every frame, and only its corner changes between them. Now a light is one
+// record of 16 floats (ISTRIDE) and the corner comes from a static buffer of six, so the CPU writes a sixth as much.
+// The shader is the same one, and instances draw in order, so the pixels are the same. WebGL2 has no base instance,
+// so the over and the additive lights are two instance streams. The kept groups (the arenas) stay six vertices a
+// light, drawn by ranges. 0 is the old path; scripts/perf/armkeep-check.mjs sets 0, since its fake GL draws no
+// instances, and scripts/perf/sprite-inst.mjs checks the two agree vertex by vertex.
+export const SPRITE_TUNE = { inst: 1 };
 
 // centre 3, corner 2, radius 1, colour 3, alpha 1, hardness 1
 const STRIDE = 18;
+// an instance: the same less the corner
+const ISTRIDE = 16;
 
 const VERT = `#version 300 es
 in vec3 aCenter;
@@ -154,6 +165,7 @@ void main() {
 // A sprite is `{ x, y, z, r, rgb: [0-255 ×3], a, hard, add }` — the world point, the screen radius
 // in pixels, the colour, the alpha, which profile, and whether it adds light or lays it over.
 export function createSpriteLayer(gl) {
+  const CAP = handCaptureId('sprites', gl);
   const prog = layerProgram(gl, VERT, FRAG, 'sprite');
 
   const loc = {
@@ -184,6 +196,47 @@ export function createSpriteLayer(gl) {
   const stream = makeVertexStream(gl, vao, STRIDE, ATTRS, 4096);
   let data = new Float32Array(0);
   let count = 0, split = 0;
+  // the instanced path (SPRITE_TUNE.inst): one corner buffer, and a VAO and stream each for the over and the add lights
+  const IATTRS = [[loc.center, 3, 0], [loc.radius, 1, 12], [loc.color, 3, 16], [loc.alpha, 1, 28], [loc.hard, 1, 32], [loc.size, 4, 36], [loc.blink, 3, 52]];
+  const cornerBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+  const instOf = () => {
+    const v = gl.createVertexArray(), st = makeVertexStream(gl, v, ISTRIDE, IATTRS, 1024);
+    gl.bindVertexArray(v);
+    for (const [l] of IATTRS) if (l >= 0) gl.vertexAttribDivisor(l, 1);
+    if (loc.corner >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf); gl.enableVertexAttribArray(loc.corner); gl.vertexAttribPointer(loc.corner, 2, gl.FLOAT, false, 8, 0); }
+    gl.bindVertexArray(null);
+    return { vao: v, st, data: new Float32Array(0), n: 0 };
+  };
+  const instO = instOf(), instA = instOf();
+  // the lights that move between builds (windshield.js RENDER_TUNE.splitCars): a small pair of streams of their own, sent
+  // every frame and drawn after the build's. Made when there's first one to draw.
+  let liveO = null, liveA = null;
+  function live(list, ox = 0, oy = 0) {
+    if (!list || !list.length) { if (liveO) liveO.n = liveA.n = 0; return; }
+    if (!liveO) { liveO = instOf(); liveA = instOf(); }
+    instWrite(liveO, list.filter((s) => !s.add), ox, oy); instWrite(liveA, list.filter((s) => s.add), ox, oy);
+  }
+  let inst = false;   // this frame's lights went the instanced way
+  function putInst(d, o, s, ox, oy) {
+    const C = s.rgb, sz = s.sz, bl = s.bl;
+    d[o] = s.x + ox; d[o + 1] = s.y + oy; d[o + 2] = s.z;
+    d[o + 3] = s.r;
+    d[o + 4] = C ? C[0] / 255 : 1; d[o + 5] = C ? C[1] / 255 : 1; d[o + 6] = C ? C[2] / 255 : 1;
+    d[o + 7] = s.a;
+    d[o + 8] = +s.hard || 0;
+    if (sz) { d[o + 9] = sz[0]; d[o + 10] = sz[1]; d[o + 11] = sz[2]; d[o + 12] = sz[3]; } else { d[o + 9] = 0; d[o + 10] = 0; d[o + 11] = 0; d[o + 12] = 0; }
+    if (bl) { d[o + 13] = bl[0]; d[o + 14] = bl[1]; d[o + 15] = bl[2]; } else { d[o + 13] = 0; d[o + 14] = 0; d[o + 15] = 0; }
+    return o + ISTRIDE;
+  }
+  function instWrite(I, list, ox, oy) {
+    I.n = list.length;
+    if (I.data.length < I.n * ISTRIDE) I.data = new Float32Array(Math.max(I.n * ISTRIDE * 1.5 | 0, 1024));
+    let o = 0;
+    for (const s of list) o = putInst(I.data, o, s, ox, oy);
+    if (I.n) I.st.write(I.data, I.n * ISTRIDE);
+  }
 
   const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
 
@@ -201,6 +254,7 @@ export function createSpriteLayer(gl) {
   const KEYS = new WeakMap();
   let blinkT = 0;
   function upload(sprites, ox = 0, oy = 0, groups = null) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
     // The frame clock rides on the list (windshield sets SPRITE_SINK.now): blinkLight's argument,
     // now * 0.004, reduced mod pi here so the shader's float sin stays exact.
     blinkT = sprites && sprites.now != null ? (sprites.now * 0.004) % Math.PI : 0;
@@ -223,9 +277,14 @@ export function createSpriteLayer(gl) {
     arenaOver.retain(gOver); arenaAdd.retain(gAdd);
     const over = [], add = [];
     for (const s of sprites) (s.add ? add : over).push(s);
-    const all = over.concat(add);
     split = over.length * 6;
-    count = all.length * 6;
+    count = (over.length + add.length) * 6;
+    inst = SPRITE_TUNE.inst !== 0;
+    if (inst) {
+      instWrite(instO, over, ox, oy); instWrite(instA, add, ox, oy);
+      return count / 6 + (arenaOver.verts + arenaAdd.verts) / 6;
+    }
+    const all = over.concat(add);
     if (data.length < count * STRIDE) data = new Float32Array(Math.max(count * STRIDE, 4096));
     let o = 0;
     for (const s of all) o = putSprite(data, o, s, ox, oy);
@@ -263,8 +322,10 @@ export function createSpriteLayer(gl) {
   // device pixels. `cssH` is the CAMERA's own frame height, which is what the matrix is built from.
   // `depth` is the scene's depth texture for the soft edge, or null for the hard one.
   function draw(cam, W, H, cssH, intensity, depth = null) {
+    if (CAP) handCapture(CAP, 'draw', arguments);
     const rO = arenaOver.runs, rA = arenaAdd.runs;
-    if (!count && !rO.length && !rA.length) return 0;
+    const lO = liveO ? liveO.n : 0, lA = liveA ? liveA.n : 0;
+    if (!count && !rO.length && !rA.length && !lO && !lA) return 0;
     gl.useProgram(prog); applyLinOut(gl, prog);
     gl.uniformMatrix4fv(loc.viewProj, false, mat4f(viewProjMatrix(cam, cssH || H)));
     gl.uniform2f(loc.viewport, W, H);
@@ -289,13 +350,18 @@ export function createSpriteLayer(gl) {
     gl.uniform1f(loc.intensity, 1);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (rO.length) { gl.bindVertexArray(arenaOver.vao); for (const [a, n] of rO) gl.drawArrays(gl.TRIANGLES, a, n); }
-    gl.bindVertexArray(vao);
-    if (split) gl.drawArrays(gl.TRIANGLES, 0, split);
-    if (count > split || rA.length) {
+    if (inst) { if (instO.n) { gl.bindVertexArray(instO.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, instO.n); } }
+    else { gl.bindVertexArray(vao); if (split) gl.drawArrays(gl.TRIANGLES, 0, split); }
+    if (lO) { gl.bindVertexArray(liveO.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, lO); }
+    if (count > split || rA.length || lA) {
       gl.uniform1f(loc.intensity, intensity > 0 ? intensity : 1);
       gl.blendFunc(gl.ONE, gl.ONE);
       if (rA.length) { gl.bindVertexArray(arenaAdd.vao); for (const [a, n] of rA) gl.drawArrays(gl.TRIANGLES, a, n); gl.bindVertexArray(vao); }
-      if (count > split) gl.drawArrays(gl.TRIANGLES, split, count - split);
+      if (count > split) {
+        if (inst) { gl.bindVertexArray(instA.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, instA.n); }
+        else gl.drawArrays(gl.TRIANGLES, split, count - split);
+      }
+      if (lA) { gl.bindVertexArray(liveA.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, lA); }
     }
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE7);
@@ -306,7 +372,17 @@ export function createSpriteLayer(gl) {
     return count / 6 + (arenaOver.verts + arenaAdd.verts) / 6;
   }
 
-  return { upload, draw, get sprites() { return count / 6; } };
+  // The hand-over (glass-120.md phase 5 step 5): a layer made on a packing GL (gl/stream-tape.js makePackGL) uploads as
+  // ever and hands its streams' writes, in the order the upload made them, with what the draw reads; the drawing half
+  // takes them and draws as if it had uploaded.
+  const hand = () => ({ over: arenaOver.hand(), add: arenaAdd.hand(), o: instO.st.drain(), a: instA.st.drain(), s: stream.drain(),
+    count, split, inst, blinkT, on: instO.n, an: instA.n });
+  function take(h) {
+    arenaOver.take(h.over); arenaAdd.take(h.add);
+    instO.st.play(h.o); instA.st.play(h.a); stream.play(h.s);
+    ({ count, split, inst, blinkT } = h); instO.n = h.on; instA.n = h.an;
+  }
+  return { upload, draw, live, hand, take, get sprites() { return count / 6; } };
 }
 
 declareProgram(VERT, FRAG);

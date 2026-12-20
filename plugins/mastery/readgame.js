@@ -12,10 +12,10 @@
  * compromise dressed as fiction — it IS the fiction: you read the tell on the
  * exchange you just survived, and act on the next one.
  *
- * THE DEADLINE COMES FROM THE ENGINE'S OWN SCHEDULE, never a wall clock:
- * `enemy.lastAttack + enemy_attack_interval_ms`. A fixed `Date.now() + 2500`
- * drifts against that interval, and in a room with two enemies it would promise
- * a window the next claw closes early.
+ * THE DEADLINE COMES FROM THE ENGINE'S OWN SCHEDULE, never a wall clock: the
+ * order of blows (combat.js beatTape, docs/proposals/fight-timeline.md) says when
+ * this enemy's next blow lands. A fixed `Date.now() + 2500` drifts against it, and
+ * in a room with two enemies it would promise a window the next claw closes early.
  *
  * NO ANSWER IN TIME COSTS NOTHING. The Composure was already spent to arm it. A
  * penalty would make the minigame mandatory, and would punish the `log` rung for
@@ -26,8 +26,8 @@
  */
 import { textRender } from '../../server/engine/minigame.js';
 import { effectiveSkill } from '../../server/engine/skills.js';
-import { getTunable } from '../../server/engine/tunables.js';
-import { ENEMY_BEAT_MS } from '../../server/engine/stance.js';
+import { isDodging, isBracing } from '../../server/engine/stance.js';
+import { nextBlowAt } from '../../server/engine/combat.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { getComposure, spendComposure } from './composure.js';
 import { effectiveRank } from './purity.js';
@@ -63,9 +63,9 @@ export function canArm(player, enemy, now = Date.now()) {
   if (effectiveRank(player, 'combat') < 25) return false;
   if (!tierAtLeast(tierOn(player, enemy), 'pattern')) return false;
   if (getComposure(player) < ARM_COST) return false;
-  // A live dodge already IS the reaction slot. Two of them in the same beat
-  // would be two answers to one swing.
-  if (player._dodgeUntil && now < player._dodgeUntil) return false;
+  // A live dodge or brace already IS the reaction slot. Two of them in the same
+  // beat would be two answers to one swing.
+  if (isDodging(player) || isBracing(player)) return false;
   return true;
 }
 
@@ -74,8 +74,7 @@ export function canArm(player, enemy, now = Date.now()) {
  * deliberately does NOT await: it kicks the payload off and returns.
  */
 export function armWindow(player, enemy, now = Date.now()) {
-  const interval = getTunable('enemy_attack_interval_ms', ENEMY_BEAT_MS);
-  const deadline = (enemy.lastAttack || now) + interval - JITTER_MS;
+  const deadline = nextBlowAt(enemy, player, now) - JITTER_MS;
   const ttl = deadline - now;
   if (ttl < MIN_WINDOW_MS) return null;      // unwinnable — refuse rather than ship it
   if (!spendComposure(player, ARM_COST)) return null;

@@ -1,5 +1,5 @@
 {
-  "description": "A continuous cove of light rings the five-metre ceiling, lifting the whole crown of the tower into a soft glow against the glass.",
+  "description": "A cove of warm light runs round the edge of the ceiling, with nothing to show where it comes from.",
   "flags": {
     "is_light": true,
     "light_type": "overhead"

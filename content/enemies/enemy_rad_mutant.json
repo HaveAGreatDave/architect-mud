@@ -82,6 +82,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy emits wet ragged breathing.",

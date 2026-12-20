@@ -16,11 +16,13 @@
 // pass flips winding by reflecting about z.
 // ⚠ UPLOAD ONCE, DRAW TWICE: the reflection pass runs before the main one (see the prepass note in
 // world.js), so the buffer is filled before either. That's why upload and draw are separate calls.
+import { REFL_REPROJ_GLSL, bindReflReproj } from './mirror.js';
 import { viewProjMatrix, eyePos } from './camera.js';
 const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-import { makeVertexStream } from './stream.js';
-import { STALE_HIT } from './retain.js';
-import { declareProgram, layerProgram, compileShader } from './programs.js';
+import { makeVertexStream, makePagedStream } from './stream.js';
+import { makeStreamTape, playTape, handCaptureId, handCapture } from './stream-tape.js';
+import { STALE_HIT, RETAIN_TUNE, tooOld } from './retain.js';
+import { declareProgram, layerProgram, layerProgramAsync, compileShader } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, bindNoLightGrid } from './lightgrid.js';
 import { TOON_GLSL, TOON_INK_GLSL, TOON_INK_UNIFORMS, bindToonInk } from './toon.js';
@@ -29,12 +31,27 @@ import { vehicleLightOf, cabinComicOf } from './house-style.js';
 
 const INK_UNIT = 27;   // the ink lines' texture (gl/toon.js); clear of the cabin's 6 and 7 and the light grid's 8..10
 const KIT_SUN_UNIT = 19, KIT_SUN_N_UNIT = 16;   // and its near cascade (uKSunNT) on 16, which no other layer uses   // the city's sun map for the marks (uKSunT); no other layer uses 19
+const KIT_FIG_UNIT = 30;   // the people near you on their fine map (uFigMap, gl/figshadow.js); no other layer uses 30
 const KIT_REFL_UNIT = 18;   // the street's reflection buffer, for the kit's puddles (uKitReflT); no other layer uses 18
+const ENV_UNIT = 20, PROBE_UNIT = 21;   // the sky cube (uEnvCube) and the own ship's street probe (uProbe): cube units of their own
 const SHIP_LIGHT_DEFAULT = [0.55, 0.95, 0.45];   // windshield.js shipLightOf
 const STRIDE = 15;
 // `__solidsCull = false` in the console turns the retained groups' view cull off, to compare.
 const RENDER_CULL = { get on() { return globalThis.__solidsCull !== false; } };
 const RETAIN_COPY = { get on() { return globalThis.__retainCopy !== false; } };   // see retain's full rebuild
+// `globalThis.__solidsTape = true` sends the solids' writes through a tape and plays it at once (gl/stream-tape.js,
+// glass-120.md phase 5 step 5): the hand-over a build on another thread will make, checked on one thread.
+const TAPE = { get on() { return globalThis.__solidsTape === true; } };
+// `globalThis.__solidsTapeMs = { play: 0, floats: 0, n: 0 }` sums the time the tapes took to play (what the render thread
+// will pay) and the floats they carried
+function tapePlay(tape, stream) {
+  const T = globalThis.__solidsTapeMs, t0 = T ? performance.now() : 0;
+  playTape(tape.ops, stream);
+  if (T) { T.play += performance.now() - t0; T.floats += tape.floats; T.n++; }
+  // and into the bench's per-frame rows as `gl.tapePlay` (gl/world.js times its methods under window.__glPT)
+  const PT = globalThis.window && globalThis.window.__glPT;
+  if (PT && T) PT.tapePlay = (PT.tapePlay || 0) + performance.now() - t0;
+}
 const GROUP_ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);   // uGroupM for everything not placed   // pos3, colour3, alpha1, normal3, metal1, local3, tex1
 // ── THE CABIN VARIANT ────────────────────────────────────────────────────────
 // The interior layer is this layer with CABIN defined: 24 more floats a vertex, and the cockpit's
@@ -55,6 +72,10 @@ let PUT_X = 0, PUT_Y = 0;
 // handed to a call V8 doesn't inline is boxed: five heap numbers a vertex, the largest single allocation in the solids
 // pass off a balcony. writeQuad sets them once per record.
 const PV = new Float64Array(5);
+// A vehicle's face (`veh` on the record, drawAircraftModel) rides on its texture code, this much up: the shader peels it
+// off into vVeh, so the comic look can leave a vehicle's shading alone (house-style.js HOUSE.vehicleShade). Marks' codes
+// are negative and never carry it; every other code is under 64.
+const VEH_TEX = 256;
 function putVertex(d, o, v, nn, L, tx, C) {
   d[o] = v[0] + PUT_X; d[o + 1] = v[1] + PUT_Y; d[o + 2] = v[2];
   d[o + 3] = PV[0]; d[o + 4] = PV[1]; d[o + 5] = PV[2];
@@ -66,7 +87,8 @@ function putVertex(d, o, v, nn, L, tx, C) {
   if (L) { d[o + 11] = L[0]; d[o + 12] = L[1]; d[o + 13] = L[2]; d[o + 14] = tx; }
   // A face with no local point has no texture to draw, so its code is 0, except a mark's: those codes
   // are negative and are what the shader shades it by (marksGPU), with nothing to sample.
-  else { d[o + 11] = 0; d[o + 12] = 0; d[o + 13] = 0; d[o + 14] = tx < 0 ? tx : 0; }
+  // ...and a vehicle's flag (VEH_TEX) is kept with no texture under it, so the shader still knows the face is one.
+  else { d[o + 11] = 0; d[o + 12] = 0; d[o + 13] = 0; d[o + 14] = tx < 0 ? tx : tx >= VEH_TEX ? VEH_TEX : 0; }
   if (!C) return o + STRIDE;
   for (let i = 0; i < CAB; i++) d[o + STRIDE + i] = C[i];
   return o + STRIDE + CAB;
@@ -77,6 +99,7 @@ function putVertex(d, o, v, nn, L, tx, C) {
 // everything else passes 0 for `tex` and the texture block is skipped.
 
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
+import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 const VERT = `#version 300 es
 in vec3 aPos;
 in vec3 aColor;
@@ -126,6 +149,7 @@ centroid out vec3 vNL;   // the normal as uploaded: in the own ship's frame, the
 centroid out float vMetal;
 centroid out vec3 vLocal;
 flat out int vTex;
+flat out float vVeh;
 #ifdef CABIN
 in vec3 aCN; in vec4 aCA; in vec4 aCB; in vec4 aCC; in vec3 aR0; in vec3 aR1; in vec3 aMA;
 centroid out vec3 vCN; flat out vec4 vCA; flat out vec4 vCB; flat out vec4 vCC; flat out vec3 vR0; flat out vec3 vR1; flat out vec3 vMA;
@@ -165,7 +189,7 @@ void main() {
   vPos = wp.xyz; vN = mat3(uGroupM) * (uNMatOn > 0.5 ? uNMat * aNormal : mat3(uModel) * aNormal * uNScale); vMetal = aMetal;
   // floor, not a cast: a cast rounds toward zero, and the marks' codes are negative (see the marks in
   // the fragment shader). For every code of 0 or more the two are the same number.
-  vLocal = aLocal; vNL = aNormal; vTex = int(floor(aTex + 0.5));
+  vLocal = aLocal; vNL = aNormal; vVeh = aTex > 255.5 ? 1.0 : 0.0; vTex = int(floor(aTex - 256.0 * vVeh + 0.5));
 #ifdef CABIN
   vCN = aCN; vCA = aCA; vCB = aCB; vCC = aCC; vR0 = aR0; vR1 = aR1; vMA = aMA;
 #endif
@@ -187,6 +211,7 @@ centroid in vec3 vNL;
 centroid in float vMetal;
 centroid in vec3 vLocal;
 flat in int vTex;
+flat in float vVeh;
 uniform vec3 uFog;
 uniform vec3 uEye;
 uniform vec3 uSkyHor;
@@ -214,6 +239,7 @@ uniform vec4 uMarkW;
 // pixels, z its strength (0 is off, the puddles as they were), w how hard it's raining now (the rings); uKitT the
 // frame's clock in seconds.
 uniform sampler2D uKitReflT; uniform vec4 uKitRefl; uniform float uKitT;
+${REFL_REPROJ_GLSL}
 const float KIT_RAIN_CELL = 0.0224;   // tiles: about 40 cm of puddle to each drop (as gl/ground.js RAIN_CELL)
 // The city's sun map for the marks (draw's 'kitSun': context.js worldSun, the walls' far cascade): the street kit's lane
 // and walkways in the shadows of the buildings over them. The ground's shadow hulls are drawn under the kit and hidden
@@ -246,12 +272,16 @@ float kitSunMap(highp sampler2D m, mat4 vp, vec3 k, vec3 wp, out float cover) {
           + kitPcf(m, uv + vec2(-0.75, 0.75) * t, r, t) + kitPcf(m, uv + vec2(0.75, 0.75) * t, r, t);
   return 1.0 - (1.0 - s * 0.25) * inside;
 }
+// The people near you (gl/figshadow.js): their bodies' shadows on the lane and walkways, which the city's map can't hold.
+uniform highp sampler2D uFigMap; uniform mat4 uFigVP; uniform float uFigOn; uniform float uFigTexel; uniform float uFigBias;
+${FIG_SHADOW_GLSL}
 float kitSunVis(vec3 wp) {
-  if (uKSun.x < 0.5) return 1.0;
+  float fig = uFigOn > 0.0 ? 1.0 - figShadow(wp) : 1.0;
+  if (uKSun.x < 0.5) return fig;
   float cf, cn;
   float far = kitSunMap(uKSunT, uKSunVP, uKSun, wp, cf);
   float near = kitSunMap(uKSunNT, uKSunNVP, uKSunN, wp, cn);
-  return uKSunN.x > 0.5 ? mix(far, near, cn) : far;
+  return min(fig, uKSunN.x > 0.5 ? mix(far, near, cn) : far);
 }
 // The city's own lights, the same list the mass shader takes (world.js pickLights), and the night
 // outside them. Off (0 lights, dim 1) on every draw that does not hand them over.
@@ -282,6 +312,7 @@ ${TOON_INK_GLSL}
 // so 'on' and off draw as they did. Bound on every draw (see draw), so the cabin and the mirror get 0.
 uniform float uVComic;
 uniform vec3 uVShade;
+uniform float uVPlain;   // see draw
 ${COMIC_LIGHT_GLSL}
 out vec4 outColor;
 // ── THE CAUSTIC NET, AS REAL ONES BEHAVE ──────────────────────────────────────────────────────
@@ -336,20 +367,25 @@ vec3 envSoft(float rz) {
 // (fade), because a procedural pattern sampled below its own frequency is not a finer texture, it
 // is shimmer, and shimmer on a dashboard is the one thing worse than a flat one.
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// The four corners' h21 worked out side by side: h21's own sums, a third of the code where it's pasted in.
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+  vec4 x = fract((i.x + vec4(0.0, 1.0, 0.0, 1.0)) * 123.34), y = fract((i.y + vec4(0.0, 0.0, 1.0, 1.0)) * 456.21);
+  vec4 d = x * (x + 45.32) + y * (y + 45.32);
+  vec4 h = fract((x + d) * (y + d));
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 // What a mirror sees. Chrome reads as chrome only by the contrast in what it reflects, and envAt's
 // two gradients have none, so metal reflecting them read as grey paint. This adds a skyline of
 // distant land along the horizon that rises and falls with bearing, and soft cloud banks above it.
 // Bearing is taken from the unit vector, not atan, so there is no seam behind the eye. 'w' is the
 // horizon's half-width: wide for a flat plate (see the metal block), a pixel's spread for a curve.
-vec3 envRich(vec3 R, float w) {
+// 'sky' is the sky above the ridge (skyAt): the cube when there is one, so the clouds and the sun's glow
+// in it are the sky's own.
+vec3 envRich(vec3 R, float w, vec3 sky) {
   float rz = R.z;
   vec2 az = normalize(R.xy + vec2(1e-5));
   vec3 hot = mix(uSkyHor, vec3(1.0, 0.98, 0.925), 1.0 - uNight);
-  vec3 sky = mix(uSkyHor, uSkyTop, clamp(rz * 1.8, 0.0, 1.0));
   float cl = smoothstep(0.45, 0.8, vnoise(az * 3.0 + vec2(rz * 7.0, 11.0))) * smoothstep(0.03, 0.15, rz) * (1.0 - smoothstep(0.45, 0.85, rz));
   sky = mix(sky, hot, cl * 0.45);
   vec3 gnd = mix(uSkyHor * vec3(0.5, 0.5, 0.48), vec3(40.0, 44.0, 36.0) / 255.0 * (1.0 - uNight * 0.8), clamp(-rz * 3.0, 0.0, 1.0));
@@ -359,6 +395,28 @@ vec3 envRich(vec3 R, float w) {
   vec3 land = mix(gnd, uSkyHor, 0.3) * 0.62;
   return mix(env, land, smoothstep(w, -w, rz - ridge) * smoothstep(-w, w, rz));
 }
+// ── WHAT A COAT REFLECTS: THE SKY CUBE, AND YOUR OWN VEHICLE'S STREET PROBE ─────────────────────
+// uEnvCube is the frame's sky as a cube (gl/envcube.js, RENDER_TUNE.glEnvCube), the one the city's glass
+// reads, with uEnvMaxLod its coarsest level: a coat reads it at the level its roughness picks, as the
+// walls do. uProbe is the near street round your own vehicle (gl/car-probe.js, RENDER_TUNE.glCarProbe):
+// the city's mass, signs and lights drawn into a small cube one face a frame, premultiplied, clear where
+// nothing was drawn. Only the own ship's draw turns it on (uProbeOn); every other vehicle keeps the sky.
+// ⚠ BOTH ON UNITS OF THEIR OWN (20, 21), set once at link and bound on every draw to a cube or to null:
+// a cube sampler left on unit 0 beside a 2-D one is a draw error, sampled or not.
+uniform samplerCube uEnvCube; uniform float uEnvCubeOn; uniform float uEnvMaxLod;
+uniform samplerCube uProbe; uniform float uProbeOn; uniform float uProbeMaxLod; uniform float uProbeGain;
+// The sky along R at roughness a (0 a mirror, 1 matte), off the cube when there is one, else the gradient
+// envRich always used.
+vec3 skyAt(vec3 R, float a) {
+  if (uEnvCubeOn > 0.5) return textureLod(uEnvCube, R, a * uEnvMaxLod).rgb;
+  return mix(uSkyHor, uSkyTop, clamp(R.z * 1.8, 0.0, 1.0));
+}
+// The probe along R at roughness a, as light over the sky: rgb is what it holds, a how much of the sky it hides.
+vec4 probeAt(vec3 R, float a) {
+  if (uProbeOn < 0.5) return vec4(0.0);
+  vec4 p = textureLod(uProbe, R, a * uProbeMaxLod);
+  return vec4(p.rgb * uProbeGain, p.a);
+}
 // How much of a feature of freq cycles per metre survives at this pixel's footprint.
 float fade(float freq, float px) { return clamp(1.6 - px * freq * 2.2, 0.0, 1.0); }
 // A height field per material, 0..1, at uv (metres in the face's own plane). The value of the
@@ -366,59 +424,94 @@ float fade(float freq, float px) { return clamp(1.6 - px * freq * 2.2, 0.0, 1.0)
 // cockpit's light comes in through the glass, forward and above, so a pit is dark on its near
 // side and a ridge bright on its far one. That slope is what reads as texture; brightness alone
 // read as a faint tint and measured under two levels out of 255 on a dark panel.
+//
+// ⚠ ONE NOISE SITE. Direct3D pastes a function in at every call, and this one held 26 noise calls and was
+// called nine times: the program came to 327 KB of code and took 14 s to compile on a quiet machine, 35 to 47
+// with the rest of the city compiling beside it, which a first visit waited through. So every material names
+// its two noises as scales (texScale), they're read in one place, and 'texHeight' itself is called from one
+// loop (surfaceTex). scripts/gl/shader-inline.mjs holds the counts; measure with scripts/gl/compile-time.mjs.
+vec4 texScale(int kind) {
+  if (kind == 1) return vec4(420.0, 420.0, 90.0, 90.0);     // plastic
+  if (kind == 2) return vec4(160.0);                        // fabric (the second unused)
+  if (kind == 3) return vec4(180.0, 180.0, 40.0, 40.0);     // leather
+  if (kind == 4) return vec4(600.0, 600.0, 120.0, 120.0);   // rubber
+  if (kind == 5) return vec4(6.0, 900.0, 3.0, 140.0);       // brushed: long one way and fine the other
+  if (kind == 6) return vec4(380.0, 380.0, 70.0, 70.0);     // cast
+  if (kind == 7) return vec4(230.0, 230.0, 20.0, 120.0);    // paint
+  if (kind == 9) return vec4(700.0, 700.0, 90.0, 90.0);     // carpet
+  if (kind == 11) return vec4(160.0, 160.0, 3.0, 3.0);      // gelcoat
+  if (kind == 13) return vec4(900.0);                       // carbon (the second unused)
+  if (kind == 14) return vec4(1500.0, 1500.0, 230.0, 230.0);   // metal flake
+  if (kind == 15) return vec4(24.0);                        // tread plate (the second unused)
+  return vec4(1.0);
+}
 float texHeight(int kind, vec2 uv, float px) {
+  // wood's warp comes from a noise of its own, and the other two follow it, so its loop runs twice
+  bool wood = kind == 8;
+  vec4 k = texScale(kind);
+  vec2 a = wood ? vec2(uv.x * 1.1, uv.y * 5.0) : uv * k.xy, b = uv * k.zw;
+  float n[4];
+  n[0] = 0.5; n[1] = 0.5; n[2] = 0.5; n[3] = 0.5;
+  float wy = 0.0;
+  for (int i = 0; i < (wood ? 4 : 2); i++) {
+    n[i] = vnoise(a);
+    a = b;
+    if (wood) {
+      if (i == 0) wy = uv.y + (n[0] - 0.5) * 0.045 + sin(uv.x * 2.3 + uv.y * 7.0) * 0.005;
+      a = i == 0 ? vec2(uv.x * 0.8, wy * 3.0) : i == 1 ? vec2(uv.x * 1.5, wy * 16.0) : vec2(uv.x * 30.0, wy * 700.0);
+    }
+  }
+  float p = n[0], q = n[1];
   if (kind == 1) {        // moulded plastic: a fine stipple over a slow mottle
-    return 0.5 + (vnoise(uv * 420.0) - 0.5) * fade(420.0, px) + (vnoise(uv * 90.0) - 0.5) * 0.25 * fade(90.0, px);
+    return 0.5 + (p - 0.5) * fade(420.0, px) + (q - 0.5) * 0.25 * fade(90.0, px);
   } else if (kind == 2) { // fabric: warp and weft, and the pile between them
     float w = 0.5 + 0.5 * sin(uv.x * 1400.0) * sin(uv.y * 1400.0);
-    return mix(0.5, w, fade(700.0, px)) + (vnoise(uv * 160.0) - 0.5) * 0.7 * fade(160.0, px);
+    return mix(0.5, w, fade(700.0, px)) + (p - 0.5) * 0.7 * fade(160.0, px);
   } else if (kind == 3) { // leather: pebbled grain
-    float g = vnoise(uv * 180.0); g = 1.0 - abs(g * 2.0 - 1.0);
-    return 0.5 + (g - 0.5) * fade(180.0, px) + (vnoise(uv * 40.0) - 0.5) * 0.5 * fade(40.0, px);
+    float g = 1.0 - abs(p * 2.0 - 1.0);
+    return 0.5 + (g - 0.5) * fade(180.0, px) + (q - 0.5) * 0.5 * fade(40.0, px);
   } else if (kind == 4) { // rubber: a fine grit
-    return 0.5 + (vnoise(uv * 600.0) - 0.5) * fade(600.0, px) + (vnoise(uv * 120.0) - 0.5) * 0.4 * fade(120.0, px);
-  } else if (kind == 5) { // brushed metal: streaks, long one way and fine the other
-    return 0.5 + (vnoise(vec2(uv.x * 6.0, uv.y * 900.0)) - 0.5) * fade(900.0, px) + (vnoise(vec2(uv.x * 3.0, uv.y * 140.0)) - 0.5) * 0.7 * fade(140.0, px);
+    return 0.5 + (p - 0.5) * fade(600.0, px) + (q - 0.5) * 0.4 * fade(120.0, px);
+  } else if (kind == 5) { // brushed metal: streaks
+    return 0.5 + (p - 0.5) * fade(900.0, px) + (q - 0.5) * 0.7 * fade(140.0, px);
   } else if (kind == 6) { // cast / bare metal: sand-cast pits and a blotchy oxide
-    float pit = smoothstep(0.78, 0.9, vnoise(uv * 380.0));
-    return 0.6 - pit * 0.6 * fade(380.0, px) + (vnoise(uv * 70.0) - 0.5) * 0.35 * fade(70.0, px);
+    float pit = smoothstep(0.78, 0.9, p);
+    return 0.6 - pit * 0.6 * fade(380.0, px) + (q - 0.5) * 0.35 * fade(70.0, px);
   } else if (kind == 7) { // painted metal: orange peel and brush marks under the coat
-    return 0.5 + (vnoise(uv * 230.0) - 0.5) * 0.7 * fade(230.0, px) + (vnoise(vec2(uv.x * 20.0, uv.y * 120.0)) - 0.5) * 0.15 * fade(120.0, px);
-  } else if (kind == 8) { // wood: a PAINTED grain, like printed veneer — every feature runs ONE way
+    return 0.5 + (p - 0.5) * 0.7 * fade(230.0, px) + (q - 0.5) * 0.15 * fade(120.0, px);
+  } else if (wood) {      // wood: a PAINTED grain, like printed veneer — every feature runs ONE way
     // The old version crossed full-strength sine rings with noise stretched the other way and then
     // embossed both, which read as a woven tartan. Grain is long lines along uv.x that wander gently
     // across it: thin dark lines, broad lighter and darker bands, and pore streaks, all bent by one
     // warp so they stay parallel. No relief (texAmount), because paint is flat.
-    float wy = uv.y + (vnoise(vec2(uv.x * 1.1, uv.y * 5.0)) - 0.5) * 0.045 + sin(uv.x * 2.3 + uv.y * 7.0) * 0.005;
-    float ln = abs(fract(wy * 48.0 + vnoise(vec2(uv.x * 0.8, wy * 3.0)) * 2.0) - 0.5) * 2.0;
+    float ln = abs(fract(wy * 48.0 + n[1] * 2.0) - 0.5) * 2.0;
     float line = smoothstep(0.0, 0.28, ln);                 // 0 on a grain line, 1 between
-    float band = vnoise(vec2(uv.x * 1.5, wy * 16.0));        // broad light/dark stripes along the grain
-    float pore = vnoise(vec2(uv.x * 30.0, wy * 700.0));      // short dark streaks, long the grain way
-    return 0.5 + (line - 0.5) * 0.55 * fade(48.0, px) + (band - 0.5) * 0.9 * fade(16.0, px) + (pore - 0.5) * 0.35 * fade(700.0, px);
+    // n[2]: broad light/dark stripes along the grain; n[3]: short dark streaks, long the grain way
+    return 0.5 + (line - 0.5) * 0.55 * fade(48.0, px) + (n[2] - 0.5) * 0.9 * fade(16.0, px) + (n[3] - 0.5) * 0.35 * fade(700.0, px);
   } else if (kind == 11) { // gelcoat hull: orange peel, fairing ripples and faint laid-up panel seams
     float seam = smoothstep(0.02, 0.0, abs(fract(uv.x * 0.8) - 0.5) - 0.48);
-    return 0.5 + (vnoise(uv * 160.0) - 0.5) * 0.5 * fade(160.0, px) + (vnoise(uv * 3.0) - 0.5) * 0.9 * fade(3.0, px)
+    return 0.5 + (p - 0.5) * 0.5 * fade(160.0, px) + (q - 0.5) * 0.9 * fade(3.0, px)
          - seam * 0.5 * fade(40.0, px);
   } else if (kind == 9) { // carpet: a dense loop pile
-    return 0.5 + (vnoise(uv * 700.0) - 0.5) * fade(700.0, px) + (vnoise(uv * 90.0) - 0.5) * 0.5 * fade(90.0, px);
+    return 0.5 + (p - 0.5) * fade(700.0, px) + (q - 0.5) * 0.5 * fade(90.0, px);
   } else if (kind == 13) { // carbon: a 2x2 twill of 6 mm tows under lacquer, each tow rounded across
-    vec2 q = uv * 170.0;
-    float tw = mod(floor(q.x) + floor(q.y), 4.0) < 2.0 ? 1.0 : 0.0;
-    vec2 c = fract(q);
+    vec2 t = uv * 170.0;
+    float tw = mod(floor(t.x) + floor(t.y), 4.0) < 2.0 ? 1.0 : 0.0;
+    vec2 c = fract(t);
     float across = tw > 0.5 ? c.y : c.x;
     float tow = sin(across * 3.14159);
-    float h = 0.3 + 0.45 * tow + tw * 0.18 + (vnoise(uv * 900.0) - 0.5) * 0.08;
+    float h = 0.3 + 0.45 * tow + tw * 0.18 + (p - 0.5) * 0.08;
     return mix(0.5, h, fade(170.0, px));
   } else if (kind == 15) { // tread plate: raised lozenges, alternating, on 30 mm centres, over a dull oxide
-    vec2 q = uv * 33.0;
-    vec2 c = fract(q) - 0.5;
-    c = mod(floor(q.x) + floor(q.y), 2.0) < 1.0 ? c : vec2(c.y, -c.x);
-    float a = (c.x + c.y) * 0.7071, b = (c.x - c.y) * 0.7071;
-    float lug = 1.0 - smoothstep(0.75, 1.1, length(vec2(a / 0.36, b / 0.11)));
-    return 0.34 + mix(0.16, lug * 0.62, fade(33.0, px)) + (vnoise(uv * 24.0) - 0.5) * 0.3 * fade(24.0, px);
+    vec2 t = uv * 33.0;
+    vec2 c = fract(t) - 0.5;
+    c = mod(floor(t.x) + floor(t.y), 2.0) < 1.0 ? c : vec2(c.y, -c.x);
+    float u = (c.x + c.y) * 0.7071, v = (c.x - c.y) * 0.7071;
+    float lug = 1.0 - smoothstep(0.75, 1.1, length(vec2(u / 0.36, v / 0.11)));
+    return 0.34 + mix(0.16, lug * 0.62, fade(33.0, px)) + (p - 0.5) * 0.3 * fade(24.0, px);
   } else if (kind == 14) { // metal flake: a candy coat over flakes that catch the light one by one
-    float fl = smoothstep(0.8, 0.97, vnoise(uv * 1500.0)) * fade(1500.0, px);
-    float peel = (vnoise(uv * 230.0) - 0.5) * 0.4 * fade(230.0, px);
+    float fl = smoothstep(0.8, 0.97, p) * fade(1500.0, px);
+    float peel = (q - 0.5) * 0.4 * fade(230.0, px);
     return 0.45 + fl * 0.9 + peel;
   }
   return 0.5;
@@ -459,33 +552,36 @@ vec3 hsv2rgb(vec3 c) {
 // Returns a multiplier and an additive lift. ⚠ THE LIFT IS WHY A DARK SURFACE SHOWS ANYTHING: a
 // multiplier on a near-black panel moves it by a level or two, so part of the relief is added
 // rather than scaled — a textured black plastic is visibly textured in a real cockpit.
-vec2 surfaceTex(int kind, vec3 L) {
+//
+// Over 20 (a vehicle's skin, tex 21-29: kind + 20, from a mesh paint slot's tex) the same surfaces are blended
+// across three axis projections by the smoothed normal so they wrap a curve without a seam. The
+// cockpit's flat projection takes its frame from each face, so on a turbine every facet had its own
+// grain and its own relief and the casing came out a patchwork. No relief term here for that reason.
+//
+// Both are three reads of texHeight, so they share the one loop: the height and a step either way along the
+// light for a flat face, the three projections for a skin.
+vec2 surfaceTex(int tex, vec3 L, vec3 N) {
+  bool tri = tex > 20;
+  int kind = tri ? tex - 20 : tex;
+  float px = max(length(fwidth(L)), 1e-5);
+  vec3 w = pow(abs(N), vec3(4.0));
+  w /= max(w.x + w.y + w.z, 1e-5);
   vec3 n = normalize(cross(dFdx(L), dFdy(L)));
   vec3 t = normalize(cross(n, abs(n.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0)));
   vec3 b = cross(n, t);
   vec2 uv = vec2(dot(L, t), dot(L, b));
-  float px = max(length(fwidth(L)), 1e-5);
   // The light direction projected into the face: forward and up, the glass.
   vec3 Ld = normalize(vec3(0.1, 0.62, 0.78));
   vec2 ld = vec2(dot(Ld, t), dot(Ld, b));
   float ll = length(ld); ld = ll > 1e-3 ? ld / ll : vec2(0.0, 1.0);
   float e = max(px * 1.5, 0.0006);
-  float h = texHeight(kind, uv, px);
-  float slope = (texHeight(kind, uv + ld * e, px) - texHeight(kind, uv - ld * e, px));
+  vec3 h = vec3(0.5);
+  for (int i = 0; i < (kind > 0 ? 3 : 0); i++) {
+    vec2 at = tri ? (i == 0 ? L.yz : i == 1 ? L.xz : L.xy) : (i == 0 ? uv : i == 1 ? uv + ld * e : uv - ld * e);
+    h[i] = texHeight(kind, at, px);
+  }
   vec2 a = texAmount(kind);
-  float v = (h - 0.5) * a.x + slope * a.y;
-  return vec2(1.0 + v, v * 0.05);
-}
-// A vehicle's skin (tex 21-29: kind + 20, from a mesh paint slot's tex): the same surfaces, blended
-// across three axis projections by the smoothed normal so they wrap a curve without a seam. The
-// cockpit's flat projection takes its frame from each face, so on a turbine every facet had its own
-// grain and its own relief and the casing came out a patchwork. No relief term here for that reason.
-vec2 surfaceTexTri(int kind, vec3 L, vec3 N) {
-  vec3 w = pow(abs(N), vec3(4.0));
-  w /= max(w.x + w.y + w.z, 1e-5);
-  float px = max(length(fwidth(L)), 1e-5);
-  float h = w.x * texHeight(kind, L.yz, px) + w.y * texHeight(kind, L.xz, px) + w.z * texHeight(kind, L.xy, px);
-  float v = (h - 0.5) * texAmount(kind).x;
+  float v = tri ? (dot(w, h) - 0.5) * a.x : (h.x - 0.5) * a.x + (h.y - h.z) * a.y;
   return vec2(1.0 + v, v * 0.05);
 }
 // ── COPPER (tex 12): THE FISHERMAN'S CASTING ─────────────────────────────────
@@ -881,7 +977,7 @@ void main() {
           // because a ring under a pixel is noise; by distance rather than fwidth, as this is deep in branches).
           vec3 sky = env;
           if (uKitRefl.z > 0.0) {
-            vec2 ruv = gl_FragCoord.xy / uKitRefl.xy;
+            vec2 ruv = reflUV(gl_FragCoord.xy / uKitRefl.xy);   // a kept mirror read where it was drawn (gl/mirror.js)
             float near = 1.0 - smoothstep(0.5, 1.3, length(uEye - vPos));
             if (uKitRefl.w > 0.001 && pud > 0.01 && near > 0.001) {
               vec2 rp = (vPos.xy + uMarkW.xy) / KIT_RAIN_CELL, rd = vec2(0.0);
@@ -925,6 +1021,9 @@ void main() {
       c = clamp(c * (0.34 + 0.66 * max(0.0, dot(n, uMarkL2))) * (1.0 - 0.30 * uMarkP.y), 0.0, 1.0);
     }
   }
+  // Every textured face reads its surface here, once (surfaceTex above says why); each branch below uses it its own way.
+  vec2 skin = vec2(1.0, 0.0);
+  if (vTex > 0 && vTex != 10 && !cu) skin = surfaceTex(vTex, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0));
   if (vTex == 10) {
     // ── COCKPIT GLASS ─────────────────────────────────────────────────────────
     // Glass you look through, so it is nearly nothing straight on: what makes a pane apparent is
@@ -959,7 +1058,7 @@ void main() {
     // The gelcoat texture, then what the water does to it: a dark scum band and weed tint along the
     // waterline, runs of salt streaking down the topsides from the deck edge, and a wet sheen that
     // fades up the side from wherever the last wave reached.
-    vec2 tx = surfaceTex(11, vLocal); c = max(c * tx.x + tx.y, 0.0);
+    c = max(c * skin.x + skin.y, 0.0);
     float hz = vLocal.z;                                   // metres up her own side
     // ⚠ FEATURES THAT READ FROM THE CHASE CAMERA. The gelcoat's own detail is sized for a surface a
     // foot from the eye and fades out long before a hull fills a quarter of the screen, which left
@@ -1012,9 +1111,9 @@ void main() {
     // The cast surface, as a slope: what makes the sheen break up across a face instead of
     // sliding over it like a coat of lacquer.
     float e = max(px * 1.5, 0.004);
-    float h = cuHeight(uv, px);
-    float gx = (cuHeight(uv + vec2(e, 0.0), px) - cuHeight(uv - vec2(e, 0.0), px)) / (2.0 * e);
-    float gy = (cuHeight(uv + vec2(0.0, e), px) - cuHeight(uv - vec2(0.0, e), px)) / (2.0 * e);
+    float cuH[5];
+    for (int i = 0; i < (cu ? 5 : 0); i++) cuH[i] = cuHeight(uv + (i == 1 ? vec2(e, 0.0) : i == 2 ? vec2(-e, 0.0) : i == 3 ? vec2(0.0, e) : i == 4 ? vec2(0.0, -e) : vec2(0.0)), px);
+    float h = cuH[0], gx = (cuH[1] - cuH[2]) / (2.0 * e), gy = (cuH[3] - cuH[4]) / (2.0 * e);
     cuN = -(gx * tt + gy * bb) * 0.006;
     c *= 1.0 + (h - 0.5) * 0.10;
     // Runs on a wall (uv.x is horizontal there, so the streaks are long in z), pools on a ledge.
@@ -1025,9 +1124,9 @@ void main() {
     vec3 verd = vec3(0.34, 0.60, 0.50) * clamp(dot(c, vec3(0.299, 0.587, 0.114)) / 0.42, 0.25, 1.6);
     c = mix(c, verd, pat * 0.85);
     cuMet = 1.0 - pat * 0.9;
-  } else if (vTex > 20) { vec2 tx = surfaceTexTri(vTex - 20, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0)); c = max(c * tx.x + tx.y, 0.0); }
+  } else if (vTex > 20) { c = max(c * skin.x + skin.y, 0.0); }
   else if (vTex > 0) {
-    vec2 tx = surfaceTex(vTex, vLocal);
+    vec2 tx = skin;
 #ifdef CABIN
     // Comic: wood is painted its own way (cabWear), so its photographic grain goes altogether.
     if (uCabComic > 0.5) tx = vTex == 8 ? vec2(1.0, 0.0) : mix(vec2(1.0, 0.0), tx, uCabWear.w);
@@ -1054,33 +1153,35 @@ void main() {
   // to frame: 0.82 + 0.5 · max(0, n·sun) · strength, on the face's own normal, as the CPU baked it.
   // The light follows the sun's strength: hard sun drops the shade side to uLmL.x and wraps the lit
   // side round a curve; with no sun it is an even 0.82. See shipLightOf in windshield.js.
+  bool vPlain = uVPlain > 0.5 && vVeh > 0.5;
+  float vComic = vPlain ? 0.0 : uVComic, vToon = vPlain ? 0.0 : uToon;
   if (uLmOn > 0.5 && dot(vN, vN) > 0.01) {
     float nl = dot(normalize(vN), uLmSun), d = max(0.0, nl), wv = (nl * 0.5 + 0.5) * (nl * 0.5 + 0.5);
     float lmFloor = mix(0.82, uLmL.x, uLmK);
-    if (uVComic > 0.5) {
+    if (vComic > 0.5) {
       // Comic: the lit side at the key's lit share, the shadow at the shade floor, tinted as far as
       // the sun is strong (no sun, no shadow to paint).
       vec3 sh = mix(vec3(1.0), uVShade, ${COMIC.tint.toFixed(2)} * uLmK) * lmFloor * comicShadeK(nl);
       c *= mix(sh, vec3(lmFloor + uLmL.y * uLmK * ${COMIC.lit.toFixed(2)}), comicStep(nl));
     } else {
       // The cel look bands the ship's key, both its hard-sun and its wrapped curve, as the walls band theirs.
-      if (uToon > 0.0) { d = mix(d, toonBands(d, uToonBands), uToon); wv = mix(wv, toonBands(wv, uToonBands), uToon); }
+      if (vToon > 0.0) { d = mix(d, toonBands(d, uToonBands), vToon); wv = mix(wv, toonBands(wv, uToonBands), vToon); }
       c *= lmFloor + uLmL.y * mix(d, wv, uLmL.z) * uLmK;
     }
-  } else if (uToon > 0.0 && uSunK > 0.0 && dot(vN, vN) > 0.01 && vTex != 10 && !mk) {
+  } else if (vToon > 0.0 && uSunK > 0.0 && dot(vN, vN) > 0.01 && vTex != 10 && !mk) {
     // Every other vehicle's light is baked on the CPU ('rv'), smooth. The cel look swaps that smooth
     // key for a banded one: the face is divided by the walls' shade ramp at its own n.sun and
     // multiplied by the same ramp at the banded value, so a lit side and a shade side read as two tones.
     vec3 na = normalize(vN);
     if (dot(na, uEye - vPos) < 0.0) na = -na;
     float nd = dot(na, uSun), d = max(0.0, nd);
-    if (uVComic > 0.5) {
+    if (vComic > 0.5) {
       // Comic: the same division gives the paint back, and the comic light puts it in two tones.
       vec3 sh = mix(vec3(1.0), uVShade, ${COMIC.tint.toFixed(2)} * min(uSunK, 1.0)) * TOON_SHADE * comicShadeK(nd);
       c = c / mix(TOON_SHADE, 1.0, d) * mix(sh, vec3(1.0), comicStep(nd));
     } else {
       float ramp = mix(TOON_SHADE, 1.0, toonBands(d, uToonBands)) / mix(TOON_SHADE, 1.0, d);
-      c *= mix(1.0, ramp, uToon);
+      c *= mix(1.0, ramp, vToon);
     }
   }
   // ── THE COAT'S OWN LOOK (FINISH_CODE in client/shared/vehicle-materials.js) ─────────────────
@@ -1110,6 +1211,10 @@ void main() {
     vec3 base = c;
     float mx = max(max(base.r, base.g), base.b);
     vec3 hue = base / max(mx, 0.02);
+    // What the coat sees along the mirror ray, softened a little (the flakes and the mica scatter round
+    // it): the street round you over the sky. Its brightness is what lights pearl and chameleon.
+    vec4 pr0 = probeAt(R0, 0.3);
+    float seenL = dot(pr0.rgb + skyAt(R0, 0.3) * (1.0 - pr0.a), vec3(0.3333));
     if (fin == 6) {
       // ── GLASS ── a tinted pane is mostly a mirror at the edge and dark glass face on (Schlick,
       // F0 4%), with the world in it as sharp as the curve allows. A faint smear breaks the
@@ -1117,7 +1222,9 @@ void main() {
       // small hard spot in it, as it is in a windscreen, even on a flat pane.
       float sm = vnoise(vLocal.xy * 3.1 + vLocal.z * 1.7) * 0.6 + vnoise(vLocal.yz * 11.0) * 0.4;
       float F = 0.04 + 0.96 * pow(edge, 5.0);
-      vec3 env = envRich(R0, max(0.01, fwidth(R0.z) * 1.5));
+      vec3 env = envRich(R0, max(0.01, fwidth(R0.z) * 1.5), skyAt(R0, 0.0));
+      vec4 prG = probeAt(R0, 0.0);
+      env = prG.rgb + env * (1.0 - prG.a);
       vec3 deep = base * (0.55 + 0.25 * ndv) + vec3(0.004, 0.010, 0.014);
       c = mix(deep, env, clamp(F * (0.85 + 0.3 * sm) + 0.06, 0.0, 0.92));
       float sd = max(0.0, dot(R0, uSun));
@@ -1138,7 +1245,16 @@ void main() {
       float share = fin == 2 ? 0.7 : fin == 1 ? 0.5 : 0.25;
       float on = step(1.0 - share, h4);
       // The sun in a flake, and the bright part of the sky in some of the others, so it sparkles at night too.
-      float spark = (pow(fs, fin == 2 ? 40.0 : 70.0) * uSunK * 2.4 + smoothstep(0.55, 1.0, dot(envAt(fr.z), vec3(0.3333))) * 0.35) * on * vis;
+      // With the probe on, the street's own lights too, each flake its own colour: a flake tipped toward a
+      // sign glitters the sign's colour, which is what metal flake does under neon.
+      vec4 pf = probeAt(fr, 0.45);
+      float skyF = dot(skyAt(fr, 0.45) * (1.0 - pf.a), vec3(0.3333));
+      float spark = (pow(fs, fin == 2 ? 40.0 : 70.0) * uSunK * 2.4 + smoothstep(0.55, 1.0, skyF) * 0.35) * on * vis;
+      // ⚠ ONLY WHAT IS BRIGHT IN IT, the way the sky's spark above is: a flake that catches a dull front
+      // doesn't glitter, and every flake catching the probe whole made the coat a field of grey squares.
+      // Off the probe's display value, so the gain that brightens the coat's mirror doesn't swell the flakes.
+      vec3 pfv = pf.rgb / max(uProbeGain, 0.01);
+      vec3 neonSpark = pfv * smoothstep(0.45, 0.95, max(max(pfv.r, pfv.g), pfv.b)) * (on * vis * (fin == 2 ? 1.4 : fin == 1 ? 0.9 : 0.2));
       vec3 flakeCol = vec3(1.0);
       if (fin == 1 || fin == 2) {
         // Metallic flop: lighter and brighter where the flake faces you, darker toward the edge.
@@ -1161,7 +1277,7 @@ void main() {
         float hl = clamp(dot(normalize(uSun - d), n), 0.0, 1.0);
         // Mica scatters round the mirror direction rather than in it: a broad lobe and a tight one.
         float spec = (pow(hl, 8.0) * 0.8 + pow(hl, 40.0) * 0.6) * uSunK;
-        float sky = dot(envAt(R0.z), vec3(0.3333)) * (0.35 + 0.65 * edge);
+        float sky = seenL * (0.35 + 0.65 * edge);
         float on = clamp(spec + sky * 0.5, 0.0, 1.4);
         vec3 comp = vec3(1.0) - pc / max(max(max(pc.r, pc.g), pc.b), 0.02);
         comp = mix(vec3(1.0), 0.75 + 0.5 * comp, lum * 0.5);
@@ -1189,13 +1305,14 @@ void main() {
         float t = smoothstep(0.08, 0.92, edge) * 1.15;
         vec3 pig = hsv2rgb(vec3(fract(hb.x + dh * t), max(mix(hb.y, hf.y, min(t, 1.0)), 0.55), 1.0));
         float hl = clamp(dot(normalize(uSun - d), n), 0.0, 1.0);
-        float catchL = (pow(hl, 6.0) * 0.9 + pow(hl, 30.0) * 0.5) * uSunK + dot(envAt(R0.z), vec3(0.3333)) * 0.55;
+        float catchL = (pow(hl, 6.0) * 0.9 + pow(hl, 30.0) * 0.5) * uSunK + seenL * 0.55;
         vec3 lit = c / max(base, vec3(0.02));
         c = pig * (0.08 * lit + clamp(catchL, 0.0, 1.3) * 0.75) * mix(mx, 1.0, 0.5);
         finGlint = pig * spark * 0.7;
       }
+      finGlint += neonSpark;
     }
-    if (uVComic > 0.5) finGlint *= 0.0;
+    if (vComic > 0.5) finGlint *= 0.0;
   }
   if (abs(mtl) > 0.001) {
     vec3 n = normalize(vN);
@@ -1211,8 +1328,20 @@ void main() {
     // ⚠ NOT envRich, NOT EVEN AT A WIDE HORIZON: its clouds and skyline are a picture, and a flat plate
     // shows that picture whole, a square of sky over the gun (476d794fc did this; reverted).
     // A curve gets the horizon as sharp as its pixels allow, no sharper (shimmer).
-    vec3 env = flatPlate ? envSoft(R.z) : envRich(R, max(0.012, fwidth(R.z) * 1.5));
+    // The sky above the ridge comes off the cube (skyAt) at the level the face's roughness picks: a mirror
+    // metal or a gloss coat near the top, satin lower down. A flat plate reads it far down the chain, for the
+    // same reason it took envSoft: the small change in R across it reads as a sheen, not a switch.
+    float rough = mtl > 0.0 ? 0.12 : mix(0.4, 0.06, coatGloss(mtl));
+    vec3 env = flatPlate ? (uEnvCubeOn > 0.5 ? skyAt(R, 0.55) : envSoft(R.z)) : envRich(R, max(0.012, fwidth(R.z) * 1.5), skyAt(R, rough));
+    // And the street round your own vehicle (probeAt; nothing for anybody else's): the signs, lamps and
+    // fronts, as sharp as the surface is. ⚠ SHARP ON A FLAT PLATE TOO: the blur above is for a sky
+    // picture that is one colour across a plate; the street is not, and the eye's own perspective
+    // sweeps a plate's ray across a good piece of it, which is the neon sliding down a door.
+    // The street covers the sky it stands in front of (its alpha), so a front darkens the coat behind it.
+    vec4 prR = probeAt(R, rough);
+    env *= 1.0 - prR.a;
     float fres = pow(1.0 - clamp(abs(dn), 0.0, 1.0), 5.0);
+    if (mtl > 0.0) env += prR.rgb;
     if (mtl > 0.0) {
       // Tinted by the metal, but never below a floor: dark gun metal still reflects a good share of
       // the world, it only darkens it. Multiplied straight by a near-black it reflected nothing.
@@ -1238,6 +1367,19 @@ void main() {
       sheen = coatGloss(mtl) * 0.45 * f3 * f3; sheenCap = 0.7;
 #endif
       c = mix(c, env, clamp(-mtl * (0.25 + 0.75 * fres) + sheen, 0.0, sheenCap));
+#ifndef CABIN
+      // The clear coat as a mirror for the street, over everything under it: Schlick from a floor a
+      // little above glass's 4%, so the street reads sharp at a grazing angle and the base and flake
+      // show face on. Added, not mixed: a reflection is light on top of the paint.
+      // ⚠ THE PROBE IS DISPLAY LIGHT, NOT HDR. A neon tube is stored at 1.0, the same as white paint,
+      // and a few percent of that is lost on the coat (measured: a grey wash, no sign in it). So the
+      // bright texels are expanded back toward what they stand for (an inverse tone curve, x7 at full
+      // and next to nothing below half), which keeps the dark fronts out and puts the tubes, the
+      // lamps and the lit windows in the paint.
+      float pm = max(max(prR.r, prR.g), prR.b) / max(uProbeGain, 0.01);
+      pm *= pm;
+      c += prR.rgb * (1.0 + 6.0 * pm * pm) * coatGloss(mtl) * (0.08 + 0.92 * fres);
+#endif
     }
     // The sun in it: a tight hot core and a broad soft lobe around it, which is what makes polished
     // metal look wet. A flat plate gets the soft lobe only — the core on a plane lights the whole
@@ -1261,7 +1403,7 @@ void main() {
 #endif
     // Comic: a hard white shape where the highlight is bright, and nothing round it. A fixed edge,
     // not fwidth: this branch is per face (vMetal), not uniform.
-    if (uVComic > 0.5) glint = smoothstep(0.16, 0.2, glint);
+    if (vComic > 0.5) glint = smoothstep(0.16, 0.2, glint);
     c = mix(c, gc, clamp(glint, 0.0, 0.95));
   }
   c += finGlint;
@@ -1429,7 +1571,27 @@ const SHADOW_SIZE = 1024;
 // sinRoll, sinPitch } in the
 // window's tiles, or null. Module state, read by every solids layer's draw, set once a frame by the one view on foot.
 let VESSEL_CUT = null;
+// A Map whose keys are held weakly and which can still be walked: get/has/set/delete/clear/size and `for (const [k, v] of
+// m)`, which drops an entry whose key has been collected as it goes. `size` counts those until a walk passes them.
+// (the solids' retained groups, keyed by their records: see retain's ⚠ A GROUP IS KEPT BY ITS RECORDS ARRAY WEAKLY)
+export function weakKeyMap() {
+  let refs = new WeakMap();
+  const m = new Map();
+  return {
+    get(k) { const r = refs.get(k); return r ? m.get(r) : undefined; },
+    has(k) { const r = refs.get(k); return !!r && m.has(r); },
+    set(k, v) { let r = refs.get(k); if (!r) refs.set(k, r = new WeakRef(k)); m.set(r, v); return this; },
+    delete(k) { const r = refs.get(k); if (!r) return false; refs.delete(k); return m.delete(r); },
+    clear() { m.clear(); refs = new WeakMap(); },
+    get size() { return m.size; },
+    *[Symbol.iterator]() { for (const [r, v] of m) { const k = r.deref(); if (k === undefined) { m.delete(r); continue; } yield [k, v]; } },
+  };
+}
+
 export function setVesselCut(c) { VESSEL_CUT = c || null; }
+// RENDER_TUNE.smoothSolo (windshield.js sets it each frame): the smoothing memo leaves `alone` records out (smooth).
+let SMOOTH_SOLO = true;
+export function setSmoothSolo(v) { SMOOTH_SOLO = !!v; }
 let SMOOTH_SEQ = 0;   // see smooth(): the pass stamp every solids layer draws from
 
 // ── SMOOTHED NORMALS FOR THE METALS ──────────────────────────────────────────
@@ -1530,10 +1692,17 @@ export function smoothMetalSet(metals) { smoothNormals(metals); }
 // a set once and sends its faces with their normals as `bent`, which the stream then leaves as they are.
 export function flatMetalCode(m) { return m > 0 ? FLAT_TAG + m * FLAT_METAL : m < 0 ? -FLAT_TAG + m * FLAT_METAL : m; }
 
-export function createSolidsLayer(gl, opt = {}) {
+// The street layer's program, polled and never waited on (core/program.js layerProgramAsync). Building the layer the
+// first frame anything solid was near asked LINK_STATUS at once, and with a cold Direct3D shader cache that froze the
+// page 14 s on a login at the Clone Facility. Poll `ready()` and pass `p` to createSolidsLayer once it's true.
+export function solidsProgram(gl, opt = {}) {
+  return opt.cabin ? layerProgramAsync(gl, VERT_C, FRAG_C, 'solids') : layerProgramAsync(gl, VERT, FRAG, 'solids');
+}
+export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
+  const CAP = handCaptureId('solids', gl);
   const cabin = !!opt.cabin;
   const VS = cabin ? VERT_C : VERT, FS = cabin ? FRAG_C : FRAG, ST = cabin ? STRIDE + CAB : STRIDE;
-  const prog = layerProgram(gl, VS, FS, 'solids');
+  const prog = prebuilt || layerProgram(gl, VS, FS, 'solids');
   let lgLoc = null, tiLoc = null;
 
   const loc = {
@@ -1576,9 +1745,13 @@ export function createSolidsLayer(gl, opt = {}) {
     markN: gl.getUniformLocation(prog, 'uMarkN'),
     markW: gl.getUniformLocation(prog, 'uMarkW'),
     kSunT: gl.getUniformLocation(prog, 'uKSunT'), kSunVP: gl.getUniformLocation(prog, 'uKSunVP'), kSun: gl.getUniformLocation(prog, 'uKSun'),
+    ...Object.fromEntries(FIG_SHADOW_UNIFORMS.map((n) => [n, gl.getUniformLocation(prog, n)])),
     kSunNT: gl.getUniformLocation(prog, 'uKSunNT'), kSunNVP: gl.getUniformLocation(prog, 'uKSunNVP'), kSunN: gl.getUniformLocation(prog, 'uKSunN'),
     kitReflT: gl.getUniformLocation(prog, 'uKitReflT'), kitRefl: gl.getUniformLocation(prog, 'uKitRefl'), kitT: gl.getUniformLocation(prog, 'uKitT'),
+    reflH: gl.getUniformLocation(prog, 'uReflH'), reflRe: gl.getUniformLocation(prog, 'uReflRe'),
     vCutA: gl.getUniformLocation(prog, 'uVCutA'), vCutB: gl.getUniformLocation(prog, 'uVCutB'), vCutZ: gl.getUniformLocation(prog, 'uVCutZ'), vCutT: gl.getUniformLocation(prog, 'uVCutT'),
+    envCube: gl.getUniformLocation(prog, 'uEnvCube'), envCubeOn: gl.getUniformLocation(prog, 'uEnvCubeOn'), envMaxLod: gl.getUniformLocation(prog, 'uEnvMaxLod'),
+    probe: gl.getUniformLocation(prog, 'uProbe'), probeOn: gl.getUniformLocation(prog, 'uProbeOn'), probeMaxLod: gl.getUniformLocation(prog, 'uProbeMaxLod'), probeGain: gl.getUniformLocation(prog, 'uProbeGain'),
   };
   const wlP = new Float32Array(36), wlC = new Float32Array(36), wlR = new Float32Array(12);
 
@@ -1636,13 +1809,31 @@ export function createSolidsLayer(gl, opt = {}) {
   // is set equality.
   // The stamp comes off one module-wide sequence, so two layers can never share a value.
   let smoothedN = 0, smoothPass = -1;
+  // ⚠ AN `alone` RECORD DOESN'T COUNT TOWARD "THE SAME SET" (SMOOTH_SOLO, 2026-12-12). It brings its own normals
+  // (`bent`) and shares a corner with nothing, so nothing else's normals depend on it; but it's usually made fresh each
+  // frame (the statue's copper, a bastion's turning turret), and a fresh record in the set made the memo miss and
+  // smooth the gate locks' ~800 faces again every frame on Marrow on foot. It's left out of the test, and on a hit each
+  // is given what smoothNormals gives it: its metal code as sent and its own normals.
   function smooth(metals) {
-    let same = metals.length === smoothedN && metals.length > 0;
-    for (let i = 0; same && i < metals.length; i++) if (metals[i]._smoothed !== smoothPass) same = false;
+    const solo = SMOOTH_SOLO;
+    let n = 0, same = true;
+    for (let i = 0; i < metals.length; i++) {
+      const q = metals[i];
+      if (solo && q.alone && q.bent) continue;
+      n++;
+      if (q._smoothed !== smoothPass) same = false;
+    }
+    same = same && n === smoothedN && n > 0;
     smoothPass = ++SMOOTH_SEQ;
-    for (let i = 0; i < metals.length; i++) metals[i]._smoothed = smoothPass;
-    smoothedN = metals.length;
-    if (same) { for (const q of metals) if (q.env) env = q.env; return; }
+    for (let i = 0; i < metals.length; i++) { const q = metals[i]; if (!(solo && q.alone && q.bent)) q._smoothed = smoothPass; }
+    smoothedN = n;
+    if (same) {
+      for (const q of metals) {
+        if (solo && q.alone && q.bent) { if (q.m0 === undefined) q.m0 = q.m; q.m = q.m0; q.vn = q.bent; }
+        if (q.env) env = q.env;
+      }
+      return;
+    }
     const e = smoothNormals(metals);
     if (e) env = e;
   }
@@ -1702,7 +1893,7 @@ export function createSolidsLayer(gl, opt = {}) {
     const f2 = q.rgb2;
     if (f2) { r += 2 * (1 + (f2[0] | 0)); g += 2 * (1 + (f2[1] | 0)); b += 2 * (1 + (f2[2] | 0)); }
     // A show coat (FINISH_CODE) rides on the coat's strength, 8 per code down: see the shader's metIn.
-    const mk = (q.m || 0) < 0 && q.fin ? q.m - 8 * q.fin : (q.m || 0), tx = q.tex || 0;
+    const mk = (q.m || 0) < 0 && q.fin ? q.m - 8 * q.fin : (q.m || 0), tx = q.veh && !((q.tex || 0) < 0) ? (q.tex || 0) + VEH_TEX : q.tex || 0;
     const VN = q.vn, N0 = VN ? null : (q.amb ? q.n : null), LP = q.lp, C = cabin ? (q.cab || CAB_NONE) : null;
     const v0 = P[0], n0 = VN ? VN[0] : N0, l0 = LP ? LP[0] : null;
     PV[0] = r; PV[1] = g; PV[2] = b; PV[3] = qa; PV[4] = mk;
@@ -1738,8 +1929,62 @@ export function createSolidsLayer(gl, opt = {}) {
   // the world (moved in place by anything but the recentre) is written again. With no centre (`wc`
   // null, retainWorld 0) the centre is 0 and this is the old buffer.
   const RETAIN_REANCHOR = 48;
+  // ⚠ A GROUP IS KEPT BY ITS RECORDS ARRAY WEAKLY (2026-12-18). A group is only ever found again by that array, so once
+  // whatever made it lets it go (a beat of the street kit, a hover car rebuilt, a park's water) it can't come back, and
+  // held here by a Map's key it stayed for RETAIN_TUNE.ms with every record and point: 930 groups and 50 MB in the street's
+  // build worker from Residence 24's balcony. Now it goes at the next collection, and its range is a hole the next time
+  // the arena looks for room (room1). Read as a Map of [recs, entry]: a dead one is dropped as it's passed.
   const BOX_PAD = 0.05, BOX_PADZ = 3;   // tiles: a group's box margin in x, y and (for the ground's height) z
   let ret = null, retCX = 0, retCY = 0;
+  // ── THE HAND-OVER (glass-120.md phase 5 step 5) ─────────────────────────────────────────────────────────────
+  // A layer made on a packing GL (gl/stream-tape.js makePackGL) is the half a build on its own thread runs: its streams
+  // record their writes (makePackStream), and `hand()` gives them with the draw's state. A layer handed them
+  // (`take(h)`) plays them and takes the state: the half the render thread runs. Apart from that, `__solidsTape`
+  // sends this layer's own writes through a tape played at once, on one thread (scripts/perf/hand-check.mjs).
+  const PACKER = gl.__packer === true;
+  const taped = () => TAPE.on && !PACKER;
+  const tapeFor = (st) => makeStreamTape(st.capacity, st.floor);
+  const tapeDone = (t, st) => tapePlay(t, st);
+  const ensureRet = () => {
+    if (ret) return ret;
+    const rv = gl.createVertexArray();
+    // paged (setPage), each page its own buffer and VAO, or one buffer
+    const st = pageMB > 0 ? makePagedStream(gl, ST, attrs, Math.floor(pageMB * 262144 / ST), 1 << 16) : makeVertexStream(gl, rv, ST, attrs, 1 << 16);
+    return (ret = { vao: rv, stream: st, stage: new Float32Array(1 << 16), room: 0, used: 0, open: null, holes: [], map: weakKeyMap(), runs: [], n: 0, frame: 0, ax: 0, ay: 0 });
+  };
+  // What the draw reads that the upload set, as plain data (a postMessage clones it), and the tapes since the last hand.
+  const descOf = () => ({ count, filmAt, menv, env, kitFade, light, shadowDirty, attP, shipP, model, retCX, retCY,
+    ret: ret && { runs: ret.runs, n: ret.n, ax: ret.ax, ay: ret.ay, spans: (ret.spans || []).map((e) => ({ at: e.at, n: e.n, bx: e.bx, fade: e.fade, ka: e.ka, gx: e.gx })) } });
+  function hand() {
+    return { tapes: { ret: ret ? ret.stream.drain() : null, main: stream.drain() }, desc: descOf() };
+  }
+  function take(h) {
+    const D = h.desc;
+    // in the upload's order: the arena (retain) first, then the stream
+    // `globalThis.__takeLog = []` (a harness's): each taking's ms, the arena's ops and the loose stream's apart
+    const TL = globalThis.__takeLog, t0 = TL ? performance.now() : 0, g0 = TL && ret ? ret.stream.grows : 0;
+    if (h.tapes.ret) ensureRet().stream.play(h.tapes.ret);
+    const t1 = TL ? performance.now() : 0;
+    stream.play(h.tapes.main);
+    if (TL && TL.length < 4000) {
+      const sum = (ops) => { const o = {}; for (const q of ops || []) { const k = q[0], n = k === 'a' ? q[3] : k === 'v' ? q[1] : q[2]; o[k] = (o[k] || 0) + 1; o[k + 'KB'] = Math.round((o[k + 'KB'] || 0) + n * 4 / 1024); } return o; };
+      TL.push({ at: Math.round(t0), ret: +(t1 - t0).toFixed(1), main: +(performance.now() - t1).toFixed(1), r: sum(h.tapes.ret), m: sum(h.tapes.main), made: ret ? ret.stream.grows - g0 : 0, pages: ret ? ret.stream.pages : 0 });
+    }
+    ({ count, filmAt, menv, env, kitFade, light, shadowDirty, attP, shipP, model, retCX, retCY } = D);
+    if (D.ret) { const R = ensureRet(); R.runs = D.ret.runs; R.n = D.ret.n; R.ax = D.ret.ax; R.ay = D.ret.ay; R.spans = D.ret.spans; }
+    else if (ret) { ret.runs = []; ret.n = 0; ret.spans = []; }
+  }
+  // The placed groups moved without a build (windshield.js RENDER_TUNE.splitCars): `fn` is given the `car` a build put on a
+  // group's matrix and answers with where it is now, or null to leave it. Written in place, since the runs and the spans
+  // share the one array.
+  function moveGroups(fn) {
+    let n = 0;
+    if (ret && ret.spans) for (const s of ret.spans) {
+      const M = s.gx && s.gx.car ? fn(s.gx.car) : null;
+      if (M) { for (let i = 0; i < 16; i++) s.gx[i] = M[i]; n++; }
+    }
+    return n;
+  }
   // The first `nFade` groups are the street kit's tiles, which fade in the shader: their runs stay apart
   // from the rest, and carry a third entry.
   // `ga`: each group's alpha, drawn as uKitFade.w (windshield.js bayGroup's ka); null is 1 for all. A run never spans two.
@@ -1781,13 +2026,58 @@ export function createSolidsLayer(gl, opt = {}) {
       return true;
     });
   }
+  // ⚠ THE KEPT GROUPS' ARENA IN PAGES (RENDER_TUNE.glArenaPage, MB a page; 0 one buffer; glass-120.md "Paging the arena").
+  // On ANGLE's D3D11 a buffer written since its last draw is sent again whole when drawn, so a frame that kept one new
+  // group cost the GPU about 9 ms in this pass at 1080p; paged, it sends the pages written. A change of size drops the
+  // arena, so every kept group is written again (a packing layer's too, so the drawing half's tape fills its own).
+  let pageMB = 0;
+  function setPage(mb) {
+    mb = mb > 0 ? +mb : 0;
+    if (mb === pageMB) return;
+    pageMB = mb;
+    if (!ret) return;
+    if (ret.stream.dispose) ret.stream.dispose();
+    ret = null;
+  }
+  // ── ROOM FOR A NEW GROUP IN A PAGED ARENA (RENDER_TUNE.retainReuse; glass-120.md "The kept store never moves") ──
+  // ⚠ A FULL ARENA USED TO BE PACKED TIGHT: every kept group copied into pages made for it, in one frame. On Marrow in
+  // the real game that was 75 to 99 MB and 49 new pages, 70 ms of the street worker and then 0.7 to 1 s with no frame
+  // at all while the GPU took them (2026-12-15). A page is drawn by its runs, so a gap in it costs nothing, and the
+  // gaps are used again instead: `R.open` is the gap being filled, and when a group doesn't fit, the biggest gap there
+  // is, found by letting go of the groups gone stale and reading what's left between the others. Only with no gap does
+  // the arena grow, by a page. `R.used` is its end, `top` that end while a build is placing.
+  // A gap under an eighth of a page is left alone, or a build's few groups land in as many pages and each is sent again
+  // whole; unless the arena is over three times what's kept in it.
+  const reuseOn = () => pageMB > 0 && RETAIN_TUNE.reuse !== 0;
+  function room1(R, top, n, now, clock, keepFor) {
+    const PF = Math.max(3, Math.floor(Math.floor(pageMB * 262144 / ST) / 3) * 3) * ST;
+    const take1 = () => { const g = R.open, at = g[0]; g[0] += n; g[1] -= n; return at; };
+    if (R.open && R.open[1] >= n) return take1();
+    const pick = (least) => { const g = R.holes[0]; if (!g || g[1] < Math.max(n, least)) return false; R.open = R.holes.shift(); return true; };
+    if (pick(PF / 8)) return take1();
+    let live = 0;
+    const on = [];
+    for (const [recs, e] of R.map) { if (now - e.seen >= keepFor || tooOld(clock, e.t)) R.map.delete(recs); else { on.push(e); live += e.n * ST; } }
+    on.sort((a, b) => a.at - b.at);
+    R.holes = [];
+    let end = 0;
+    for (const e of on) { const at = e.at * ST; if (at > end) R.holes.push([end, at - end]); end = Math.max(end, at + e.n * ST); }
+    if (top.v > end) R.holes.push([end, top.v - end]);
+    R.holes.sort((a, b) => b[1] - a[1]);
+    if (pick(top.v > live * 3 + PF * 4 ? 0 : PF / 8)) return take1();
+    const more = Math.max(n, PF);
+    R.open = [top.v, more]; top.v += more;
+    return take1();
+  }
+  // one page's draw of a run (makePagedStream's `each`)
+  let pageVao = null;
+  const drawPage = (vao, first, count) => { if (vao !== pageVao) { gl.bindVertexArray(vao); pageVao = vao; } gl.drawArrays(gl.TRIANGLES, first, count); };
   function retain(groups, nFade = 0, wc = null, ga = null, gx = null) {
     if (!groups || !groups.length) { if (ret) { ret.runs = []; ret.n = 0; } return 0; }
-    if (!ret) {
-      const rv = gl.createVertexArray();
-      ret = { vao: rv, stream: makeVertexStream(gl, rv, ST, attrs, 1 << 16), stage: new Float32Array(1 << 16), room: 0, used: 0, map: new Map(), runs: [], n: 0, frame: 0, ax: 0, ay: 0 };
-    }
-    const R = ret, now = ++R.frame;
+    ensureRet();
+    const R = ret, now = ++R.frame, clock = performance.now();
+    // the arena's writes, straight to its stream or through a tape (TAPE)
+    const RS = taped() ? tapeFor(R.stream) : R.stream;
     const cx = wc ? wc[0] : 0, cy = wc ? wc[1] : 0;
     retCX = cx; retCY = cy;
     // Too far from the anchor for float32: every group is written again about this centre.
@@ -1799,7 +2089,7 @@ export function createSolidsLayer(gl, opt = {}) {
     // ⚠ NO CPU MIRROR (as gl/retain.js): placed into `S`, whose float 0 is the arena's float `base`, and uploaded.
     // A rebuild writes every kept group again from its records, so nothing already on the GPU is ever read back.
     let S = R.stage, base = 0;
-    const place = (recs, seen = now, ex = cx, ey = cy) => {
+    const place = (recs, seen = now, ex = cx, ey = cy, t = clock) => {
       if (R.map.has(recs)) return;
       const at = R.used;
       let w = at - base;
@@ -1816,7 +2106,7 @@ export function createSolidsLayer(gl, opt = {}) {
       // its box in the world (x, y) and in z, for the view cull in draw (cullRuns); the ground's height (uGzOn) and a
       // placement matrix move it in the shader, so z is padded and a placed group is never culled
       const bx = x0 <= x1 ? [x0 + ex - BOX_PAD, y0 + ey - BOX_PAD, z0 - BOX_PADZ, x1 + ex + BOX_PAD, y1 + ey + BOX_PAD, z1 + BOX_PADZ] : null;
-      R.map.set(recs, { at: at / ST, n: (w - at) / ST, seen, p0, x: p0 ? p0[0] + ex : 0, y: p0 ? p0[1] + ey : 0, bx });
+      R.map.set(recs, { at: at / ST, n: (w - at) / ST, seen, t, p0, x: p0 ? p0[0] + ex : 0, y: p0 ? p0[1] + ey : 0, bx });
       R.used = w;
     };
     let add = 0, quads = 0, hits = 0, miss = 0;
@@ -1827,7 +2117,7 @@ export function createSolidsLayer(gl, opt = {}) {
       // (its old range is a hole until the next rebuild, as a group no longer seen is).
       const had = !!e;
       if (e && e.p0 && (e.p0 !== recs[0].p[0] || Math.abs(e.p0[0] + cx - e.x) > 1e-6 || Math.abs(e.p0[1] + cy - e.y) > 1e-6)) { R.map.delete(recs); e = null; }
-      if (e) { e.seen = now; hits++; } else {
+      if (e) { e.seen = now; e.t = clock; hits++; } else {
         add += tris(recs) * ST; miss++;
         // (`__retainTally = { who: {} }`: the groups written again, by size, keys and whether the array was known)
         const W = globalThis.__retainTally?.who;
@@ -1836,9 +2126,28 @@ export function createSolidsLayer(gl, opt = {}) {
     }
     // `globalThis.__retainTally = {}` in the console sums, per frame, the groups found here and the ones written again
     const RT = globalThis.__retainTally;
-    if (RT) { RT.frames = (RT.frames || 0) + 1; RT.hits = (RT.hits || 0) + hits; RT.miss = (RT.miss || 0) + miss; RT.floats = (RT.floats || 0) + add; if (miss && (far || R.used + add > R.room)) RT.rebuild = (RT.rebuild || 0) + 1; }
+    if (RT) { RT.frames = (RT.frames || 0) + 1; RT.hits = (RT.hits || 0) + hits; RT.miss = (RT.miss || 0) + miss; RT.floats = (RT.floats || 0) + add; if (miss && (far || (R.used + add > R.room && !(reuseOn() && R.room)))) RT.rebuild = (RT.rebuild || 0) + 1; }
     if (miss) {
-      if (far || R.used + add > R.room) {
+      if (reuseOn() && !far && R.room) {
+        // the new groups packed one after another in the stage, each put where `room1` finds it; neighbours go as one write
+        if (add > R.stage.length && add <= (1 << 20)) R.stage = new Float32Array(Math.max(add, R.stage.length * 2));
+        S = add <= R.stage.length ? R.stage : new Float32Array(add);
+        const keepFor = hits < groups.length * STALE_HIT ? 1 : RETAIN_KEEP, top = { v: R.used }, puts = [];
+        let src = 0;
+        for (const recs of groups) {
+          if (R.map.has(recs)) continue;
+          const at = room1(R, top, tris(recs) * ST, now, clock, keepFor);
+          R.used = at; base = at - src;
+          place(recs);
+          const n = R.used - at, last = puts.length ? puts[puts.length - 1] : null;
+          if (last && last[1] + last[2] === at) last[2] += n; else if (n) puts.push([src, at, n]);
+          src += n;
+        }
+        R.used = top.v;
+        if (R.used > RS.capacity) RS.reserve(Math.max(R.used, RS.capacity * 2));
+        for (const [s, d, n] of puts) RS.writeAt(S, s, d, n);
+      } else if (far || R.used + add > R.room) {
+        R.open = null; R.holes = [];
         const keep = [];
         let need = add;
         // ⚠ A RECENTRE USED TO RE-KEY EVERY GROUP (armReplay and the kit handed back a new array, and
@@ -1846,56 +2155,58 @@ export function createSolidsLayer(gl, opt = {}) {
         // a cockpit's resend frame wrote every street tile twice. A frame that finds under a quarter of
         // its groups here keeps only its own. See STALE_HIT in gl/retain.js.
         const keepFor = hits < groups.length * STALE_HIT ? 1 : RETAIN_KEEP;
-        for (const [recs, e] of R.map) if (now - e.seen < keepFor) { keep.push([recs, e]); need += e.n * ST; }
-        if (need * 2 > R.room) R.room = Math.max(need * 2, R.room * 2, 1 << 16);
+        // (by the clock too, and the room comes back down with what's kept: see RETAIN_TUNE in gl/retain.js)
+        for (const [recs, e] of R.map) if (now - e.seen < keepFor && !tooOld(clock, e.t)) { keep.push([recs, e]); need += e.n * ST; }
+        if (RETAIN_TUNE.ms > 0) R.room = Math.max(need * 2, 1 << 16);
+        else if (need * 2 > R.room) R.room = Math.max(need * 2, R.room * 2, 1 << 16);
         // ⚠ THE KEPT GROUPS MOVED ON THE GPU, NOT WRITTEN AGAIN (`__retainCopy = false` in the console turns it off, 2026-12-07). A full arena was
         // rebuilt by packing every group kept from the last RETAIN_KEEP frames again from its records: 50 to 114 ms
         // on the frame it filled, four times in 800 frames of turning on Marrow on foot. Unless the anchor moves (`far`,
         // which changes every point written), what's kept is already on the GPU at the right values, so it's copied
         // into a scratch buffer packed tight, the arena regrown, and copied back; only this frame's new groups are packed.
-        if (!far && keep.length && RETAIN_COPY.on && gl.copyBufferSubData) {
+        if (!far && keep.length && RETAIN_COPY.on && R.stream.canCopy) {
           keep.sort((a, b) => a[1].at - b[1].at);
-          let keptF = 0;
-          for (const [, e] of keep) keptF += e.n * ST;
-          const B4 = ST * 4, src = R.stream.buf;
-          if (!R.tmp) R.tmp = { buf: gl.createBuffer(), cap: 0 };
-          gl.bindBuffer(gl.COPY_WRITE_BUFFER, R.tmp.buf);
-          if (R.tmp.cap < keptF) { R.tmp.cap = Math.max(keptF, R.tmp.cap * 2); gl.bufferData(gl.COPY_WRITE_BUFFER, R.tmp.cap * 4, gl.DYNAMIC_COPY); }
-          gl.bindBuffer(gl.COPY_READ_BUFFER, src);
+          // each kept group's move, in floats: from where it is to where it goes, packed tight from 0 (gl/stream.js compact)
           R.map.clear();
+          const moves = [];
           let w = 0;
           for (const [recs, e] of keep) {
-            gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, e.at * B4, w * 4, e.n * B4);
+            moves.push([e.at * ST, w, e.n * ST]);
             e.at = w / ST; R.map.set(recs, e); w += e.n * ST;
           }
-          R.stream.reserve(R.room);
-          gl.bindBuffer(gl.COPY_READ_BUFFER, R.tmp.buf);
-          gl.bindBuffer(gl.COPY_WRITE_BUFFER, src);
-          gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, w * 4);
-          gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+          RS.compact(moves, w, R.room);
           R.used = w;
           if (add > R.stage.length && add <= (1 << 20)) R.stage = new Float32Array(Math.max(add, R.stage.length * 2));
           S = add <= R.stage.length ? R.stage : new Float32Array(add); base = R.used;
           const at0 = R.used;
           for (const recs of groups) place(recs);
-          R.stream.writeAt(S, 0, at0, R.used - at0);
+          RS.writeAt(S, 0, at0, R.used - at0);
         } else {
         S = new Float32Array(need); base = 0;
         R.map.clear(); R.used = 0;
         // A full rebuild is where the anchor moves: to this centre.
         R.ax = cx; R.ay = cy;
-        for (const [recs, e] of keep) { if (e.p0) place(recs, e.seen, e.x - e.p0[0], e.y - e.p0[1]); else place(recs, e.seen); }
+        for (const [recs, e] of keep) { if (e.p0) place(recs, e.seen, e.x - e.p0[0], e.y - e.p0[1], e.t); else place(recs, e.seen, cx, cy, e.t); }
         for (const recs of groups) place(recs);
-        R.stream.reserve(R.room);
-        R.stream.write(S, R.used);
+        RS.reserve(R.room);
+        RS.write(S, R.used);
         }
       } else {
         if (add > R.stage.length && add <= (1 << 20)) R.stage = new Float32Array(Math.max(add, R.stage.length * 2));
         S = add <= R.stage.length ? R.stage : new Float32Array(add); base = R.used;
         const at0 = R.used;
         for (const recs of groups) place(recs);
-        R.stream.writeAt(S, 0, at0, R.used - at0);
+        RS.writeAt(S, 0, at0, R.used - at0);
       }
+    }
+    if (RS !== R.stream) tapeDone(RS, R.stream);
+    // ⚠ A GROUP GONE STALE LETS GO OF ITS RECORDS NOW (2026-12-18). The map's key is the records array, so an entry kept
+    // every face it was written from alive; and with a paged arena (retainReuse) the stale ones were only let go when a
+    // new group found no gap (room1). On a walk down Windrow Lane on Full that was 2,400 entries and 121 MB of records in
+    // the street's build worker. Every 30 frames what room1 would drop goes now; its range is a gap that room1 finds
+    // when it next reads them.
+    if (now % 30 === 0 && R.map.size > groups.length) {
+      for (const [recs, e] of R.map) if (now - e.seen >= RETAIN_KEEP || tooOld(clock, e.t)) R.map.delete(recs);
     }
     // This frame's ranges in buffer order, neighbours merged into one draw.
     const spans = groups.map((recs, i) => { const e = R.map.get(recs); e.fade = i < nFade; e.ka = ga ? ga[i] : 1; e.gx = gx ? gx[i] : null; return e; }).sort((a, b) => a.at - b.at);
@@ -1910,6 +2221,7 @@ export function createSolidsLayer(gl, opt = {}) {
   let kitFade = null;
   // `wc`: [x, y], the map window's centre in world tiles, for the retained groups (retainWorld); null is 0.
   function upload(quads, mdl = null, lt = null, att = null, ship = null, groups = null, fade = null, wc = null, ga = null, gx = null) {
+    if (CAP) handCapture(CAP, 'upload', arguments);
     attP = att; shipP = ship;
     light = lt; shadowDirty = !!(lt && lt.lightMat);
     kitFade = fade;
@@ -1950,8 +2262,10 @@ export function createSolidsLayer(gl, opt = {}) {
     if (incr) { slotQ.length = qi; slotO.length = qi; slotV.length = qi; if (full) prev.set(data.subarray(0, count * ST)); }
     else { slotQ.length = 0; slotO.length = 0; slotV.length = 0; }
     // A handful of scattered spans is cheaper as spans; past that the driver is better off with one.
-    if (full || dirty.length > 48) stream.write(data, count * ST);
-    else for (const [a, b] of dirty) stream.writeRange(data, a, b - a);
+    const up = taped() ? tapeFor(stream) : stream;
+    if (full || dirty.length > 48) up.write(data, count * ST);
+    else for (const [a, b] of dirty) up.writeRange(data, a, b - a);
+    if (up !== stream) tapeDone(up, stream);
     return quads.length + kept;
   }
 
@@ -2064,6 +2378,7 @@ export function createSolidsLayer(gl, opt = {}) {
   }
   let gzTag = null, gzTex = null;   // the ground's height planes (gl/ground-height.js)
   function draw(cam, cssH, opts = {}) {
+    if (CAP && !opts.depthOnly) handCapture(CAP, 'draw', arguments);
     const first = opts.film ? filmAt : 0, n = opts.film ? count - filmAt : filmAt;
     // `cull`: a matrix to drop the retained groups outside of (cullRuns); the draw's own matrix is untouched
     const runs = !opts.film && ret && ret.n ? (opts.cull && RENDER_CULL.on ? cullRuns(opts.cull) : ret.runs) : null;
@@ -2153,6 +2468,7 @@ export function createSolidsLayer(gl, opt = {}) {
     }
     gl.uniform4f(loc.kitRefl, KR ? KR.w || 1 : 1, KR ? KR.h || 1 : 1, KR ? Math.min(1, KR.gain || 0) : 0, KR ? Math.min(1, KR.rain || 0) : 0);
     gl.uniform1f(loc.kitT, KR ? KR.time || 0 : 0);
+    bindReflReproj(gl, loc.reflH, loc.reflRe, KR ? KR.H || null : null);
     // the city's sun map for the marks (context.js worldSun, 'kitSun'): the kit's lane in the buildings' shadows. Its own
     // unit, bound to null when there's none, for the reason over KIT_REFL_UNIT.
     const KS = M && opts.kitSun && opts.kitSun.tex ? opts.kitSun : null;
@@ -2169,6 +2485,25 @@ export function createSolidsLayer(gl, opt = {}) {
     }
     if (KN) gl.uniformMatrix4fv(loc.kSunNVP, false, KN.vp);
     gl.uniform3f(loc.kSunN, KN ? 1 : 0, KN ? KN.texel || 0 : 0, KN ? KN.bias || 0 : 0);
+    // the people's fine map, on its own unit and bound to null when there's none (M: the marks' pass only)
+    bindFigShadow(gl, loc, KIT_FIG_UNIT, M && opts.kitFig && opts.kitFig.tex ? opts.kitFig : null);
+    // The sky cube (context.js `skyCube`, the frame's envcube.js texture) for every coat and metal, and the street
+    // probe (gl/car-probe.js) for the own ship's alone. ⚠ Both bound on every draw, to a cube or to null, on units
+    // of their own, for the reason over KIT_REFL_UNIT; and never the probe while it's the target (car-probe.js
+    // draws no solids into it).
+    const EC = opts.envCube && opts.envCube.tex ? opts.envCube : null;
+    const PR = model && !cabin && opts.probe && opts.probe.tex ? opts.probe : null;
+    if (loc.envCube) {
+      gl.activeTexture(gl.TEXTURE0 + ENV_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, EC ? EC.tex : null);
+      gl.activeTexture(gl.TEXTURE0 + PROBE_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, PR ? PR.tex : null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(loc.envCube, ENV_UNIT); gl.uniform1i(loc.probe, PROBE_UNIT);
+    }
+    gl.uniform1f(loc.envCubeOn, EC ? 1 : 0);
+    gl.uniform1f(loc.envMaxLod, EC ? EC.maxLod : 0);
+    gl.uniform1f(loc.probeOn, PR ? 1 : 0);
+    gl.uniform1f(loc.probeMaxLod, PR ? PR.maxLod : 0);
+    gl.uniform1f(loc.probeGain, PR ? PR.gain : 0);
     gl.uniform1f(loc.waterZ, opts.water != null ? opts.water : -1e9);
     gl.uniform1f(loc.waterT, (performance.now() / 1000) % 1000);
     gl.uniform4f(loc.kitFade, 0, 0, 1e9, 1);
@@ -2193,12 +2528,16 @@ export function createSolidsLayer(gl, opt = {}) {
     gl.uniform1f(loc.wlWrap, opts.lightWrap || 0);
     gl.uniform1f(loc.wlFocus, opts.lightFocus || 2);
     // The cel look and the main pass's ink (gl/toon.js), bound on every draw, on or off.
-    if (!tiLoc) { tiLoc = {}; for (const u of [...TOON_INK_UNIFORMS, 'uVComic', 'uVShade']) tiLoc[u] = gl.getUniformLocation(prog, u); }
+    if (!tiLoc) { tiLoc = {}; for (const u of [...TOON_INK_UNIFORMS, 'uVComic', 'uVShade', 'uVPlain']) tiLoc[u] = gl.getUniformLocation(prog, u); }
     bindToonInk(gl, tiLoc, INK_UNIT, opts, opts.depthOnly ? null : opts.ink);
     // The comic look rides on the toon switch, so a draw without it (the cabin, the mirror) gets none.
     const VL = vehicleLightOf();
     gl.uniform1f(tiLoc.uVComic, opts.toon > 0 && !opts.depthOnly ? VL.comic : 0);
     gl.uniform3f(tiLoc.uVShade, VL.shade[0], VL.shade[1], VL.shade[2]);
+    // uVPlain: 1 while the comic look leaves a vehicle's own shading alone and only inks it (HOUSE.vehicleShade).
+    // A vehicle's face (vVeh, from VEH_TEX) then takes neither the comic light nor the cel bands, its glint stays
+    // soft and its flake still sparkles; the rest of this layer (alleys, the kit, marks) keeps the look.
+    gl.uniform1f(tiLoc.uVPlain, VL.plain ? 1 : 0);
     // ⚠ DEPTH-WRITE ON. This is a solid object: it has to hide what is behind it and be hidden by
     // what is in front, which is the whole point of moving it here. Off for film, and put back.
     gl.enable(gl.DEPTH_TEST);
@@ -2208,7 +2547,9 @@ export function createSolidsLayer(gl, opt = {}) {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (opts.depthOnly) { gl.disable(gl.BLEND); gl.colorMask(false, false, false, false); }
     if (runs) {
-      gl.bindVertexArray(ret.vao);
+      const paged = !!ret.stream.each;
+      if (!paged) gl.bindVertexArray(ret.vao);
+      pageVao = null;
       gl.uniform2f(loc.retShift, ret.ax - retCX, ret.ay - retCY);
       // `on`: what uKitFade holds now: 0 nothing, 1 the kit's band, 2 + ka a group's alpha as (0, 0, 1e9, ka).
       let on = 0;
@@ -2220,7 +2561,7 @@ export function createSolidsLayer(gl, opt = {}) {
           on = want;
           if (on === 1) gl.uniform4fv(loc.kitFade, kitFade.v); else gl.uniform4f(loc.kitFade, 0, 0, 1e9, on ? ka : 1);
         }
-        gl.drawArrays(gl.TRIANGLES, a, k);
+        if (paged) ret.stream.each(a, k, drawPage); else gl.drawArrays(gl.TRIANGLES, a, k);
       }
       if (on) gl.uniform4f(loc.kitFade, 0, 0, 1e9, 1);
       if (gm) gl.uniformMatrix4fv(loc.groupM, false, GROUP_ID);
@@ -2234,9 +2575,9 @@ export function createSolidsLayer(gl, opt = {}) {
   }
 
   // Into the ink lines' depth prepass (gl/ssao.js), with that pass's matrix: the solid range only.
-  const drawDepth = (vp, cam, cull) => draw(cam, 0, { vp, depthOnly: true, cull });
-  return { upload, draw, drawDepth, get faces() { return (count + (ret ? ret.n : 0)) / 3; } };
+  const drawDepth = (vp, cam, cull) => { if (CAP) handCapture(CAP, 'drawDepth', [vp, cam, cull]); return draw(cam, 0, { vp, depthOnly: true, cull }); };
+  return { upload, draw, drawDepth, hand, take, moveGroups, setPage, get faces() { return (count + (ret ? ret.n : 0)) / 3; } };
 }
 
 declareProgram(VERT, FRAG);
-declareProgram(VERT_C, FRAG_C);
+declareProgram(VERT_C, FRAG_C, null, { late: true });   // only a seat's cabin draws with it: after the city's, and never waited for by the street

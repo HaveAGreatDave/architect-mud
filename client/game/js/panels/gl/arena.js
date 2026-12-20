@@ -44,7 +44,7 @@ import { GATE_Y, GATE_HALF } from '../rink/zamboni.js';
 import { paintLivery } from '../rink/livery.js';
 import { goalLights } from '../rink/goal-lights.js';
 import { RINK_CROWD_VS, RINK_CROWD_FS, INST as CROWD_INST, buildBowl, crowdInstances, hideFor, nearR, nearDrop, seesRing, roarOf } from './arena-crowd.js';
-import { paintCrest, paintLayers, settCanvas } from '../club-crest.js';
+import { paintCrest, paintLayers, settCanvas, crestPicsIn } from '../club-crest.js';
 import { makeVertexStream } from './stream.js';
 import { INK_VS, INK_FS } from './ink.js';
 import { declareProgram, prewarmPrograms, buildProgram, warmThrowaway } from './core/program.js';
@@ -52,8 +52,10 @@ import { createMirrorLayer, MIRROR_SCALE } from './mirror.js';
 import { createRinkHeads, HEAD_VS, HEAD_FS, KEY } from './arena-heads.js';
 import { buildXray } from './arena-xray.js';
 import { createArenaKen, kenRig } from './arena-ken.js';
+import { createArenaFigures } from './arena-figures.js';
 import { createCrowdHD, CROWD_HD, crowdHdLine, rinkDress, rinkLook, rinkHeard } from './crowd-hd.js';
 import { watchLoss } from './core/lost.js';
+import { anisoTop } from './core/texture-array.js';
 import { target, msaaTarget } from './core/target.js';
 
 const FACE = '"Saira Condensed", "Arial Narrow", "Roboto Condensed", sans-serif';
@@ -357,6 +359,8 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
     let ken = null;
     try { ken = createArenaKen(gl); } catch (err) { console.warn('[rink] the close-up Ken is unavailable, drawing the old one:', err && err.message); }
     let kenOn = false;
+    // the players as the close-up figure (gl/arena-figures.js, RINK_FIGURES.on), on Ken's figure layer
+    const figs = createArenaFigures(() => (ken ? ken.layer : null));
     // THE ROOMS A VIEW IS DRAWN FROM (`api.cut`, panels/room-rink.js): up to four boxes [x0, y0, z0, x1, y1, z1] in the
     // sheet's feet, a ROOM room and the rooms one doorway off it. The view's eye is in one of them and the room is drawn
     // over this picture, which shows through its openings onto the ice. Nothing of the building inside a box is drawn
@@ -395,7 +399,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     const texAds = texture(shared.boards, { mip: true });
     const texIce = texture(ice.canvas, { mip: true });
-    if (aniso) { gl.bindTexture(T2, texIce); gl.texParameterf(T2, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
+    if (aniso) { gl.bindTexture(T2, texIce); gl.texParameterf(T2, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, anisoTop(gl))); }
     ice.dirtyAll = false; ice.dirty.fill(0);
     const texWet = texture(ice.wet);
     const texShadow = texture((() => {
@@ -533,7 +537,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
     function jerseySlot(o) {
       const K = o.kit;
       // (the look is in the key, so a flip to or from the comic look paints the sweater again)
-      return atlasSlot([K.clubName || '', K.jersey, K.trim, K.stripes ? 1 : 0, K.crest || '', o.num ?? '', o.name || '', Math.round((o.blood || 0) * 4), o.goalie ? 1 : 0, comicOn() ? 'ink' : ''].join('|'), () => paintJersey(o));
+      return atlasSlot([K.clubName || '', K.jersey, K.trim, K.stripes ? 1 : 0, K.crest || '', crestPicsIn(), o.num ?? '', o.name || '', Math.round((o.blood || 0) * 4), o.goalie ? 1 : 0, comicOn() ? 'ink' : ''].join('|'), () => paintJersey(o));
     }
     // a keeper's mask: a cell of the mask texture, the least recently used given up for a new one
     const maskCells = new Map();
@@ -841,6 +845,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
       propsN = d.n;
       // the men (and, with the comic look on, where each vertex of theirs is on him, for the hatching)
       const comic = comicOn();
+      figs.begin();
       for (const b of W.bodies()) {
         const o = bodyOpts(W, b);
         if (!o.kit) continue;
@@ -849,7 +854,9 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
         o.detail = !hp ? 0 : hp.s > 64 ? 2 : hp.s > 24 ? 1 : 0;
         // the head's level by its size on screen: a head is about 0.9 ft, so L0 from about 32 px
         o.heads = headsTo(); o.headLv = !hp ? 2 : hp.s > 36 ? 0 : hp.s > 9 ? 1 : 2;
-        o.slot = jerseySlot(o);
+        // the close-up figure, if it can take him (a man is about six of his own heads' feet tall)
+        try { o.figure = figs.take(W, b, J, o, hp ? hp.s * 6 : 0); } catch (err) { console.warn('[rink] figure:', err && err.message); o.figure = false; }
+        if (!o.figure) o.slot = jerseySlot(o);
         if (o.goalie) { o.maskSlot = maskSlot(o); o.maskBatch = B.masks; }
         const n0 = d.n;
         M.buildBody(d, B.jers, J, o);
@@ -1167,6 +1174,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
       useLit(vp, eye, shake, -1e9);
       draw(L.stat); draw(L.ads, texAds); draw(L.dyn); draw(L.jers, atlas); draw(L.masks, maskTex);
       if (heads) heads.draw(headList, vp, eye, shake, -1e9, 0, st);
+      figs.depth(gl, vp, shake);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return lineSsao.ink(D.tex, w, h, { fxn: proj[0], fyn: proj[5], cy0: proj[9], A: proj[10], B: proj[14] }, { step: ri.step });
     }
@@ -1248,6 +1256,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
         if (api.quality.reflBodies) drawFigures(); else { draw(L.dyn, null, 0, doorsN); celFor(true); draw(L.dyn, null, doorsN, propsN - doorsN); }
         celFor(true); draw(L.label, texLabel); celFor(false);
         if (heads && api.quality.reflBodies) heads.draw(headList, vpR, eyeR, shake, -0.05, W.mourning, st);
+        if (api.quality.reflBodies && figs.count) { st.draws += figs.draw(gl, vpR, eyeR, w, h, shake, { ink: false, mourn: W.mourning || 0 }); useLit(vpR, eyeR, shake, -0.05); }
         mirror.release(drawFb());
       }
 
@@ -1273,6 +1282,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
       useLit(vp, eye, shake, -1e9);
       draw(L.stat); draw(L.ads, texAds);
       drawFigures();
+      if (figs.count) { st.draws += figs.draw(gl, vp, eye, w, h, shake, { mourn: W.mourning || 0 }); useLit(vp, eye, shake, -1e9); }
       if (kenOn && !(cutN && W.zamboni && inCut(W.zamboni.x, W.zamboni.y, 3))) { ken.draw(vp, eye, w, h); useLit(vp, eye, shake, -1e9); }
       celFor(true); draw(L.label, texLabel); celFor(false);
       if (heads) heads.draw(headList, vp, eye, shake, -1e9, W.mourning, st);

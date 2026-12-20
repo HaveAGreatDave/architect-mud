@@ -30,15 +30,47 @@ export default async function regress({ check }) {
     for (let i = 0; i < 80 && e.zoneId === z0; i++) { e._patrol.waitUntil = 0; _test.stepUnit(e, foot, Date.now()); }
     check('it walks onto another beat tile', e.zoneId !== z0 && foot.set.has(`${Math.round(e._street.x)},${Math.round(e._street.y)}`));
 
+    // sent to a crime (plugins/surveillance pulls it): its beat lets it go, and streetfoes walks it to its tile
+    {
+      const { _test: SF } = await import('../streetfoes/index.js');
+      const { getZone } = await import('../../server/engine/world.js');
+      const at = { x: e._street.x, y: e._street.y };
+      e.flags = { ...e.flags, hunter: true, suspect_id: 'nobody' };
+      e._patrol.waitUntil = 0;
+      _test.stepUnit(e, foot, Date.now());
+      check('a unit sent to a crime is off its beat', e._street.x === at.x && e._street.y === at.y);
+      const z = getZone(e.zoneId);
+      e._street.x = z.grid_x + 1.2; e._street.y = z.grid_y;   // a tile and a bit behind where the pursuit has it
+      const d0 = Math.hypot(e._street.x - z.grid_x, e._street.y - z.grid_y);
+      SF.stepEnemy(e, Date.now());
+      const d1 = Math.hypot(e._street.x - z.grid_x, e._street.y - z.grid_y);
+      check('a sent unit walks the street toward its tile', d1 < d0 && e._street.state === 'respond', `${d0.toFixed(2)} -> ${d1.toFixed(2)} ${e._street.state}`);
+      e._street.x = z.grid_x + 5; SF.stepEnemy(e, Date.now());
+      check('one far behind is put on its tile', Math.abs(e._street.x - z.grid_x) < 0.6);
+      delete e.flags.hunter; e._street.state = 'patrol';
+    }
+
     // a shakedown: a stand-in NPC, roughed up
     const npc = { id: 'npc_patrol_test', name: 'Test Local', hp: 20, hp_max: 20, zone_id: e.zoneId, flags: {} };
     world.npcs.set(npc.id, npc);
     const { startShakedown } = await import('./index.js');
     const sd = startShakedown(e, npc, 'rough');
     check('a shakedown holds the officer', e._patrol.waitUntil >= sd.ends);
+    check('the officer names who it works on, for the street', e._shake && typeof e._shake.t === 'string' && e._shake.k === 'rough');
+    const p0 = _test.shakePose(npc);
+    check('the NPC stands in a shake pose naming the officer', p0?.k === 'shake' && typeof p0.by === 'string' && p0.kind === 'rough' && !p0.down, JSON.stringify(p0));
+    // the blows come on the schedule: each is the officer's swing
+    const blows = _test.T.ROUGH_BLOWS_S.rough.length;
+    let swings = 0;
+    for (let i = 0; i < blows + 2; i++) { const at0 = e._beat?.at; _test.shakedownsDue(sd.ends - 1000 + i); if (e._beat?.c === 'atk' && e._beat.at !== at0) swings++; e._beat = null; }
+    check('a rough-up swings its blows before the end', sd.hits === blows && swings === blows, `${sd.hits}/${swings}`);
     _test.finish(sd);
     check('a rough-up takes hp', npc.hp < 20 && npc.hp >= 1, String(npc.hp));
     check('the shakedown is over', !_test.shakedowns.has(e.zoneId));
+    const p1 = _test.shakePose(npc);
+    check('a rough-up puts them down on the pavement', p1?.k === 'shake' && p1.down === 1, JSON.stringify(p1));
+    check('they get up again', _test.shakePose(npc, Date.now() + _test.T.DOWN_S * 1000 + 10) === undefined);
+    _test.downed.delete(npc.id); e._shake = null;
     world.npcs.delete(npc.id);
   } finally {
     removeEnemyInstance(e.instanceId); _test.units.delete(e.instanceId);

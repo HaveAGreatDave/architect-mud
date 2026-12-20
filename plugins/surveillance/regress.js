@@ -7,7 +7,8 @@ import { getTimeScale } from '../../server/engine/gametime.js';
 import { query } from '../../server/models/db.js';
 import { setFlag } from '../../server/engine/flags.js';
 import { reloadItem } from '../../server/engine/items-cache.js';
-import { insertFurniture, deleteFurniture, getZone } from '../../server/engine/world.js';
+import { insertFurniture, deleteFurniture, getZone, world, spawnEnemySync, removeEnemyInstance, getLivePlayer } from '../../server/engine/world.js';
+import { _test as SV } from './index.js';
 
 export default async function regress({ run, check, getPlayer }) {
   const r = await run('wanted');
@@ -19,6 +20,54 @@ export default async function regress({ run, check, getPlayer }) {
   check('apprehendresolve no-ops with no prompt', ar?.type === 'noop', ar?.type);
   const ar2 = await run('apprehendresolve run');
   check('apprehendresolve run no-ops with no prompt', ar2?.type === 'noop', ar2?.type);
+  const ar3 = await run('apprehendresolve engage');
+  check('apprehendresolve engage no-ops with no prompt', ar3?.type === 'noop', ar3?.type);
+
+  // THE RESPONSE (docs/systems-surveillance.md "The response walks in"): people, a dog only sometimes and never
+  // alone, and nobody made at the scene
+  {
+    const lone = { stars: 1, k9: false }, dog1 = { stars: 1, k9: true }, dog2 = { stars: 2, k9: true }, dog5 = { stars: 5, k9: true };
+    const has = (r, t) => r.find(([x]) => x === t)?.[1] || 0;
+    check('a pursuit with no dog is people only', !has(SV.rosterFor(lone), SV.K9_TEMPLATE) && has(SV.rosterFor(lone), 'enemy_wanted_patrol_officer') === 1);
+    check('a dog comes with an officer, not alone', has(SV.rosterFor(dog1), SV.K9_TEMPLATE) === 1 && has(SV.rosterFor(dog1), 'enemy_wanted_patrol_officer') === 1);
+    check('at two stars the dog takes the second officer\'s place', has(SV.rosterFor(dog2), 'enemy_wanted_patrol_officer') === 1 && has(SV.TIERS[2], 'enemy_wanted_patrol_officer') === 2);
+    check('no dog with a manhunt', !has(SV.rosterFor(dog5), SV.K9_TEMPLATE));
+    const s0 = {}; SV.rosterFor({ ...s0, stars: 1 });
+    const scene = [...world.zones.values()].find((z) => z.map_id === 'map_world' && (z.grid_z ?? 0) === 0 && z.grid_x != null && !z.flags?.is_building && !z.flags?.building_type && SV.streetHops(z.id, 8).size > 60);
+    check('a street scene to stage from', !!scene);
+    if (scene) {
+      const dist = SV.streetHops(scene.id, 8), from = SV.stagingZone(dist, scene.id);
+      check('a new unit starts its walk STAGE_HOPS out, not at the scene', from !== scene.id && dist.get(from) >= SV.STAGE_HOPS[0] && dist.get(from) <= SV.STAGE_HOPS[1], `${from} ${dist.get(from)}`);
+      check('a scene off the street stages at itself', SV.stagingZone(new Map([['zone_x', 0]]), 'zone_x') === 'zone_x');
+    }
+    check('off foot, a unit on the tile is close enough', SV.closeOnFoot({ _street: { x: 0, y: 0 } }, { _onFoot: false }));
+    check('on foot, a unit across the tile isn\'t yet', !SV.closeOnFoot({ _street: { x: 900, y: 900 } }, { _onFoot: true, _footPos: { x: 900.6, y: 900 } }));
+    check('on foot, a unit at arm\'s length is', SV.closeOnFoot({ _street: { x: 900, y: 900 } }, { _onFoot: true, _footPos: { x: 900.1, y: 900 } }));
+  }
+
+  // ENGAGE: the officer and the units there turn on you, the stars go up, and no more offers to come quietly
+  {
+    const p = getPlayer(), live = getLivePlayer(p.id);
+    const { rows } = await query("SELECT * FROM enemies WHERE id='enemy_wanted_patrol_officer' LIMIT 1").catch(() => ({ rows: [] }));
+    if (live && rows[0] && live.current_zone) {
+      const cop = spawnEnemySync(rows[0], live.current_zone);
+      const s = SV.wantedState(p.id), was = s.stars;
+      s.stars = 1; s.hunters.add(cop.instanceId);
+      SV.apprehending.set(p.id, { untilTs: Date.now() + 5000, officer: cop.name, officerId: cop.instanceId, timer: null });
+      try {
+        await SV.resolveApprehension(p.id, 'engage');
+        check('engage: the officer takes you as its target', cop.targetId === p.id && cop._takesAlive === true, String(cop.targetId));
+        check('engage: resisting adds a star', s.stars === 2, String(s.stars));
+        check('engage: the response stays a fight', s.engaged === true);
+        SV.despawnHunters(s);
+        check('a fresh response comes to detain again', s.engaged === false && !world.enemies.get(cop.instanceId));
+      } finally {
+        removeEnemyInstance(cop.instanceId); SV.apprehending.delete(p.id);
+        s.stars = was; await setFlag('player', 'wanted', was, p).catch(() => {});
+        if (!was) SV.wantedRuntime.delete(p.id);
+      }
+    } else check('engage test has a live player and the officer template', false, `${!!live} ${!!rows[0]}`);
+  }
 
   // Self-defence: only the instigator wears the assault charge. An NPC throwing the
   // first punch (gameLoop's `npc.aggressed`) buys the victim a pass to swing back at

@@ -12,6 +12,12 @@ import { pathToFileURL } from 'node:url';
 import { openScene, PLACES } from './scene.mjs';
 const ctxUrl = new URL('../../client/game/js/panels/gl/context.js', import.meta.url);
 const { createGLView } = await import(ctxUrl.href);
+// This fake doesn't expand instanced draws, so this frame's lights, strokes and decals go the six-vertex way here (gl/sprites.js
+// SPRITE_TUNE.inst, gl/strokes.js STROKE_TUNE.inst, gl/decals.js DECAL_TUNE.idx); scripts/perf/sprite-inst.mjs holds the two paths equal.
+const { SPRITE_TUNE } = await import(new URL('../../client/game/js/panels/gl/sprites.js', import.meta.url).href);
+const { STROKE_TUNE } = await import(new URL('../../client/game/js/panels/gl/strokes.js', import.meta.url).href);
+const { DECAL_TUNE } = await import(new URL('../../client/game/js/panels/gl/decals.js', import.meta.url).href);
+SPRITE_TUNE.inst = 0; STROKE_TUNE.inst = 0; DECAL_TUNE.idx = 0;
 
 function fakeView() {
   let vao = null, ab = null;

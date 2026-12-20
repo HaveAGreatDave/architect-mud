@@ -165,3 +165,57 @@ export function createMirrorLayer(gl) {
     get size() { return [tw, th]; },
   };
 }
+
+// ── A KEPT MIRROR, READ WHERE IT WAS DRAWN (RENDER_TUNE.glMirrorReproj, glass-120.md phase 5) ──
+// Every reader samples the reflection at the fragment's own screen position, which is right only for the frame the
+// mirror was drawn in; a frame that keeps it while the camera moves reads it out of line. For a point on the mirror's
+// plane (z = 0), where it lay in the frame the mirror was drawn from is a projective map of where it lies now: one 3x3
+// homography, H = M_old · M_now⁻¹, where M is a view-projection's x, y and w rows at z = 0. A turn is then exact; a
+// step is off only by the parallax of what stands off the plane, as the flat mirror already is.
+// `planeHomography(vpOld, vpNow)` is H as a column-major mat3 on NDC.
+const rows3 = (m) => [m[0], m[4], m[12], m[1], m[5], m[13], m[3], m[7], m[15]];   // row-major 3x3 of a column-major mat4 at z = 0
+function inv3(a) {
+  const [a0, a1, a2, a3, a4, a5, a6, a7, a8] = a;
+  const c0 = a4 * a8 - a5 * a7, c1 = a5 * a6 - a3 * a8, c2 = a3 * a7 - a4 * a6;
+  const d = a0 * c0 + a1 * c1 + a2 * c2;
+  if (!(Math.abs(d) > 1e-12)) return null;
+  const k = 1 / d;
+  return [c0 * k, (a2 * a7 - a1 * a8) * k, (a1 * a5 - a2 * a4) * k,
+    c1 * k, (a0 * a8 - a2 * a6) * k, (a2 * a3 - a0 * a5) * k,
+    c2 * k, (a1 * a6 - a0 * a7) * k, (a0 * a4 - a1 * a3) * k];
+}
+// H, or null when the kept mirror can't serve this frame: the plane edge-on, or a point of this frame that sees the plane
+// (a 7 by 7 grid; one above the horizon sees sky, not the plane, and has nothing to read) landing outside the old frame
+// grown by `m` (uv units), where the reader would get the clamped edge.
+export function planeHomography(vpOld, vpNow, m = 0.03) {
+  const B = inv3(rows3(vpNow));
+  if (!B) return null;
+  const A = rows3(vpOld), H = new Float32Array(9);
+  // H = A · B, written column-major for uniformMatrix3fv
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) H[c * 3 + r] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c];
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
+    const x = -1 + i / 3, y = -1 + j / 3;
+    // the plane's point under this pixel, homogeneous: its w > 0 when it's in front of the eye
+    if (!(B[6] * x + B[7] * y + B[8] > 0)) continue;
+    const qx = H[0] * x + H[3] * y + H[6], qy = H[1] * x + H[4] * y + H[7], qw = H[2] * x + H[5] * y + H[8];
+    if (!(qw > 1e-9)) return null;
+    const u = (qx / qw) * 0.5 + 0.5, v = (qy / qw) * 0.5 + 0.5;
+    if (u < -m || u > 1 + m || v < -m || v > 1 + m) return null;
+  }
+  return H;
+}
+// The readers' side: their screen uv through H when the frame reads a kept mirror (uReflRe 1), else as it was.
+export const REFL_REPROJ_GLSL = `
+uniform mat3 uReflH;
+uniform float uReflRe;
+vec2 reflUV(vec2 uv) {
+  if (uReflRe < 0.5) return uv;
+  vec3 q = uReflH * vec3(uv * 2.0 - 1.0, 1.0);
+  return q.xy / q.z * 0.5 + 0.5;
+}
+`;
+const I3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+export function bindReflReproj(gl, locH, locRe, H) {
+  if (locH) gl.uniformMatrix3fv(locH, false, H || I3);
+  if (locRe) gl.uniform1f(locRe, H ? 1 : 0);
+}

@@ -1,0 +1,41 @@
+{
+  "description": "An amber cabinet with a horseshoe worked into the brass of its door, points up so the luck doesn't run out. The luck runs out anyway.",
+  "flags": {
+    "aliases": [
+      "golden horseshoe",
+      "golden",
+      "horseshoe"
+    ],
+    "interactions": [
+      "spin"
+    ],
+    "look": {
+      "arche": "prop",
+      "body": "#5a3a0e",
+      "form": "slots",
+      "glow": "#ffc23a",
+      "label": "Golden Horseshoe"
+    },
+    "slot_default": 10,
+    "slot_machine": true,
+    "slot_max": 100,
+    "slot_min": 5,
+    "spot": {
+      "at": [
+        -6.62,
+        4.9
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_casino_slots_4",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "Golden Horseshoe slot machine",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 900,
+  "zone_id": "zone_casino_interior"
+}

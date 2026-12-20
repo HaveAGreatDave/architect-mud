@@ -1,5 +1,5 @@
 {
-  "description": "A television in a wooden cabinet on a shelf high at the end of the bar, the sound down and the picture up. It stays on KSAB, channel 7.",
+  "description": "A television on the wall at the end of the kitchen, with the sound down. It stays on KSAB, channel 7, so he can see what they put on before him.",
   "flags": {
     "aliases": "set,tv,television,screen",
     "broadcast_device_type": "tv",
@@ -22,7 +22,7 @@
   "id": "furn_solenne_penthouse_mulcahy_set_8a15",
   "light_type": "lamp",
   "lumen_output": null,
-  "name": "the set over the bar",
+  "name": "kitchen television",
   "object_type": "tv",
   "power_draw_kw": 0.3,
   "price": 0,

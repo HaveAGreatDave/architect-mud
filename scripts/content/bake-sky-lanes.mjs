@@ -1,19 +1,39 @@
 // Bakes content/sky_lanes/*.json into client/shared/sky-lanes.js, the lanes the ambient sky traffic
 // flies (client/shared/sky-traffic.js, docs/proposals/ambient-traffic.md). The lanes are content and
-// never reach the database: GLASS, the text game and the server all import the baked module.
+// never reach the database: GLASS, the text game and the server all import the baked module. A ridden
+// lane's rider look is read from their NPC file, so re-bake after editing that NPC's figure too.
 //
 //   node scripts/content/bake-sky-lanes.mjs           write the module
 //   node scripts/content/bake-sky-lanes.mjs --check   fail if a lane is malformed or the bake is stale
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { token } from '../../client/shared/person-token.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIR = join(ROOT, 'content', 'sky_lanes');
 const OUT = join(ROOT, 'client', 'shared', 'sky-lanes.js');
 const BANDS = new Set(['low', 'cruise', 'high']);
 // Only hover cars and hover bikes fly the lanes: no aircraft over the city.
-const CLASSES = new Set(['merlin', 'wraith', 'wolverine', 'hornet', 'hedgehog']);
+const CLASSES = new Set(['merlin', 'wraith', 'wolverine', 'hornet', 'hedgehog', 'swift']);
+const NPCS = join(ROOT, 'content', 'npcs');
+
+// A ridden lane (`rider`: an NPC id) is one person's own bike. Their look is baked in off their file, so GLASS can
+// seat them on it with no round trip: their settled figure (`flags.figure`) with what they put on to ride over it
+// (`flags.sky_rider.ride`, a helmet), and their street token (person-token.js), which the figure rolls their face
+// off, so it's the face they have stood on the pavement. Their file must name the
+// lane back (`flags.sky_rider.lane`), which is how plugins/skyriders finds them to take them off the street while
+// they're out.
+function riderOf(id, lane, bad) {
+  const f = join(NPCS, `${id}.json`);
+  if (!existsSync(f)) { bad(`rider ${id} has no file in content/npcs`); return null; }
+  const n = JSON.parse(readFileSync(f, 'utf8'));
+  const sr = n.flags?.sky_rider;
+  if (sr?.lane !== lane.id) bad(`rider ${id} must carry flags.sky_rider.lane "${lane.id}"`);
+  if (lane.slots !== 1) bad('a ridden lane has one slot: the rider has one bike');
+  if (lane.ends?.[0] !== 'pad') bad('a ridden lane starts at a pad, where the bike stands between runs');
+  return { you: token(id), sex: n.sex === 'female' ? 'female' : 'male', figure: { ...(n.flags?.figure || {}), ...(sr?.ride || {}) } };
+}
 
 const errors = [];
 const lanes = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort().map((f) => {
@@ -28,6 +48,7 @@ const lanes = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort().map((f)
   for (const k of Object.keys(l.classes || {})) if (!CLASSES.has(k)) bad(`unknown class ${k}`);
 
   const { note, name, ...keep } = l;
+  if (l.rider != null) keep.rider = typeof l.rider === 'string' ? riderOf(l.rider, l, bad) : (bad('rider must be an NPC id'), null);
   return { ...keep, name };
 });
 

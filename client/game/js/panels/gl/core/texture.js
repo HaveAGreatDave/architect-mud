@@ -24,6 +24,20 @@ export function texture2D(gl, { w, h, depth = false, format = null, type = null,
   return t;
 }
 
+// A cube `size` texels a face with `levels` levels of immutable storage, trilinear down (linear with one level),
+// linear up, clamped: a reflection cube (gl/car-probe.js). Left unbound; the levels are the caller's to fill.
+export function textureCube(gl, { size, levels = 1, format = null } = {}) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
+  gl.texStorage2D(gl.TEXTURE_CUBE_MAP, levels, format || gl.RGBA8, size, size);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+  return t;
+}
+
 // A painted picture as a mipmapped texture: `src` is anything texImage2D takes (a canvas, an ImageBitmap). sRGB by
 // default, so a sample is linear; REPEAT for a material that tiles; anisotropic filtering where the device has it.
 // Null if the upload fails, with the texture deleted. Uploads to whichever unit is active.

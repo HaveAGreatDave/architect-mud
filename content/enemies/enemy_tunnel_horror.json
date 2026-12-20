@@ -94,6 +94,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy unfolds from the dark above $player with a dry rattle.",

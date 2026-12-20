@@ -16,7 +16,8 @@ const EYE_OUT = 0.42;
 // ⚠ glassLite 1: THE VIEW OUT IS ALWAYS GLASS LITE, whatever the player set for the street. On Full each building ran
 // its arm every paint, and off a Solenne balcony that was a 34 ms paint and 5 fps in the room. The bake is the same
 // buildings; nothing out of a window is near enough to tell the arm from it.
-const TUNE = { farMax: 16, lodNear: 8, lodFar: 14, decoFar: 8, glowFar: 11, shadowFar: 6, signFar: 6, perfDS: 0, glassLite: 1 };
+// massFar: past farMax the city is its mass alone, to 30 tiles (windshield.js RENDER_TUNE.massFar), not a backdrop.
+const TUNE = { farMax: 16, massFar: 30, lodNear: 8, lodFar: 14, decoFar: 8, glowFar: 11, shadowFar: 6, signFar: 6, perfDS: 0, glassLite: 1 };
 // ⚠ A BALCONY ROOM HAS A FIXED, CHEAPER LOD. Out on the deck there's no pane strip to cull to (room-stage.js lookOut),
 // so the whole width of the city is built every paint, with the room's own tower kept as well, and that's where a live
 // view got dear enough to give up and drop to the six faces for the rest of the session. The rings are closer in: past
@@ -24,11 +25,16 @@ const TUNE = { farMax: 16, lodNear: 8, lodFar: 14, decoFar: 8, glowFar: 11, shad
 // standing on the deck, so nothing pops as you step through the door. Fixed, like TUNE: the governor stays down.
 // farMax 30: a balcony high up sees far past 16 tiles, and there the streets and buildings stopped dead at the
 // skyline backdrop. The map window is FLIGHT_RADIUS (36), so 30 stays inside it.
+// ⚠ farMax 16 AND massFar 30 SINCE 2026-12-18. Every building out to 30 ran its arm for each of the outlook's ~20 paints
+// a second, and its worker held a third copy of the city's signs: about 2,800 canvases and 460 to 690 MB of heap in
+// Residence 24 (scripts/perf/mem-probe.mjs). Past 16 tiles a building is its mass now, kept to 30 by the far ring, as
+// it is from every room: the view out of the glass was never from the deck in one-world (the pano is drawn only under
+// a roof, freelook-view.js owRoofed), so the far signs it bought were seen through a window.
 // ⚠ HIGH UP (HIGH_M), NO STREET SHADOW MAPS AND NO STREET LIFE. The prop and lamp shadow maps follow the eye, and 30 m
 // up there's nothing near it to shadow, but their casters were rebuilt every paint: off a Solenne balcony that was 30
 // ms a paint against 21 without them (perf:move --room 38). People and birds that far down are a pixel or two.
 const HIGH_M = 30;
-const BALCONY_TUNE = { ...TUNE, farMax: 30, lodNear: 4, lodFar: 9, decoFar: 4, glowFar: 8, shadowFar: 3, signFar: 4 };
+const BALCONY_TUNE = { ...TUNE, farMax: 16, massFar: 30, lodNear: 4, lodFar: 9, decoFar: 4, glowFar: 8, shadowFar: 3, signFar: 4 };
 const HIGH = { glPropShadow: 0, glLampShadow: 0, liteLife: 0 };
 const TUNE_HIGH = { ...TUNE, ...HIGH }, BALCONY_HIGH = { ...BALCONY_TUNE, ...HIGH };
 

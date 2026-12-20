@@ -1,12 +1,15 @@
 // ROOM · THE CLONE HALL'S MONITORS. A monitoring tower (gl/room-decor.js 'vatrack') has three screens; this paints
 // what's on them, live, as decals over their glass: a trace that scrolls (a heartbeat, or a breath), a bar chart of
 // the vats' levels that drifts, and a column of vitals that tick over, each in the tower's greens, blues and amber,
-// with a scan-line raster, a phosphor glow and the glass's vignette. Ten frames a second; nothing here is read back.
+// with a scan-line raster, a phosphor glow and the glass's vignette. Ten frames a second each, a few screens a frame in
+// turn, and none you're behind: all eighteen at once was nine thousand canvas calls a second and a hitch ten times a
+// second. The grid, the raster and the vignette never change, so they're painted once a screen.
 import { facing } from '../../../shared/room-layout.js';
 
 const SCREENS = [[1.55, 2.1], [1.0, 1.5], [0.55, 0.95]];
 const TINTS = ['#38e8a0', '#5ad8ff', '#ffb43a'];
 const PX = 300;
+const EVERY = 100, A_FRAME = 4;   // ms between one screen's pictures, and the most screens painted in a frame
 // the seeded random room-decor.js uses for the tower, so each screen keeps the tint the tower was built with
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
@@ -22,34 +25,51 @@ export function createVitals(L) {
     SCREENS.forEach(([a, b], i) => {
       const x0 = hw - 0.065, z = hd - 0.044, w = (hw - 0.065) * 2, h = b - a;
       const c = document.createElement('canvas'); c.width = Math.round(w * PX); c.height = Math.round(h * PX);
+      c.getContext('2d', { willReadFrequently: true });   // painted by the CPU: it's small, and only ever uploaded
       list.push({ key: `vitals:${ti}:${i}`, kind: (i + ti) % 3, tint: TINTS[(i + Math.floor(r() * 3)) % 3], src: c, n, seed: ti * 7 + i,
-        quad: [W(x0, b - 0.005, z), W(-x0, b - 0.005, z), W(-x0, a + 0.005, z), W(x0, a + 0.005, z)], glow: 1.4, fresh: false, hist: [] });
+        quad: [W(x0, b - 0.005, z), W(-x0, b - 0.005, z), W(-x0, a + 0.005, z), W(x0, a + 0.005, z)], glow: 1.4, fresh: false, at: -Infinity });
     });
   });
-  let last = 0;
-  function tick(now) {
-    if (now - last < 100) return false;
-    last = now;
-    const t = now / 1000;
-    for (const d of list) { paint(d, t); d.fresh = true; }
-    return true;
+  let turn = 0;
+  // `eye` is where you stand in the room's frame, when it's known. Whoever draws a decal clears its `fresh`.
+  function tick(now, eye = null) {
+    let n = 0;
+    for (let i = 0; i < list.length && n < A_FRAME; i++) {
+      const d = list[(turn + i) % list.length];
+      if (now - d.at < EVERY) continue;
+      const o = d.quad[0];
+      if (eye && d.at > 0 && (eye[0] - o[0]) * d.n[0] + (eye[1] - o[1]) * d.n[1] + (eye[2] - o[2]) * d.n[2] <= 0) continue;
+      d.at = now; d.fresh = true; n++;
+      paint(d, now / 1000);
+      turn = (turn + i + 1) % list.length; i = -1;
+    }
+    return n > 0;
   }
-  function decals() {
-    const out = list.map((d) => ({ key: d.key, src: d.src, quad: d.quad, n: d.n, glow: d.glow, fresh: d.fresh }));
-    for (const d of list) d.fresh = false;
-    return out;
-  }
-  return { tick, decals };
+  return { tick, decals: () => list };
 }
 
-// one screen's frame
-function paint(d, t) {
-  const c = d.src, g = c.getContext('2d'), W = c.width, H = c.height, col = d.tint, s = d.seed;
+// what's under a screen's picture and over it, which never changes
+function fixed(W, H, col) {
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d', { willReadFrequently: true })]; };
   // the glass: near black with a faint cast of its colour, and a grid
+  const [under, g] = mk();
   g.fillStyle = '#020605'; g.fillRect(0, 0, W, H);
   g.strokeStyle = hexA(col, 0.09); g.lineWidth = 1;
   for (let x = 0; x < W; x += W / 10) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
   for (let y = 0; y < H; y += H / 6) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  // the raster, and the glass darker toward its edges
+  const [over, o] = mk();
+  o.fillStyle = 'rgba(0,0,0,0.28)';
+  for (let y = 0; y < H; y += 3) o.fillRect(0, y, W, 1);
+  const v = o.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)'); o.fillStyle = v; o.fillRect(0, 0, W, H);
+  return { under, over };
+}
+// one screen's frame
+function paint(d, t) {
+  const c = d.src, g = c.getContext('2d'), W = c.width, H = c.height, col = d.tint, s = d.seed;
+  const F = (d.fixed ||= fixed(W, H, col));
+  g.drawImage(F.under, 0, 0);
   g.save(); g.shadowColor = col; g.shadowBlur = 6; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
   g.font = `600 ${Math.round(H * 0.11)}px "Share Tech Mono", "Geist Mono", monospace`;
   if (d.kind === 0) {
@@ -84,10 +104,6 @@ function paint(d, t) {
     g.stroke();
   }
   g.restore();
-  // the raster, and the glass darker toward its edges
-  g.fillStyle = 'rgba(0,0,0,0.28)';
-  for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
-  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
-  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
+  g.drawImage(F.over, 0, 0);
 }
 const hexA = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;

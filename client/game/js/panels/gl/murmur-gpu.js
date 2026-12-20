@@ -25,7 +25,7 @@
 // cut a roost from 20,000 birds to 1,800 and jumped them into formation.
 // ⚠ NO CPU FALLBACK IN THE GAME (decided 2026-09-23): no float render target, no murmuration.
 import { flockFrame, seedPoints, scatterOf, MURMUR_RULES as R, MURMUR_MEASURED, WAVE_GROUPS, WAVE_JITTER, TRICKLE_POW } from '../murmur.js';
-import { compileShader, declareProgram } from './programs.js';
+import { declareProgram, layerProgramAsync } from './programs.js';
 
 const W = 64;                       // birds per texture row
 const UNIT0 = 8;                    // texture units 8-16: no other layer binds these during the sim
@@ -637,22 +637,13 @@ void main() {
 }`;
 }
 const FRAG = stepFrag();
-// ⚠ DECLARED, SO warmScenes COMPILES THEM AHEAD (gl/core/program.js). build() links all three with a LINK_STATUS the
-// first time a flock is drawn, and undeclared they were compiled from cold right then: 0.31 s in one frame of the
+// ⚠ DECLARED, SO warmScenes COMPILES THEM AHEAD (gl/core/program.js). build() used to link all three with a LINK_STATUS the
+// first time a flock was drawn, and undeclared they were compiled from cold right then: 0.31 s in one frame of the
 // street warmed behind a room, once its first roost's field was whole (sixty-fps.md step 2).
 declareProgram(VERT, FRAG);
 declareProgram(VERT_FILE, FRAG_FILE);
 declareProgram(VERT, FRAG_SAMPLE);
 
-
-function link(gl, vs, fs, label) {
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compileShader(gl, gl.VERTEX_SHADER, vs, label + ' vertex'));
-  gl.attachShader(prog, compileShader(gl, gl.FRAGMENT_SHADER, fs, label + ' fragment'));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(label + ' murmur link: ' + gl.getProgramInfoLog(prog));
-  return prog;
-}
 
 const STEP_UNIFORMS = ['uPos', 'uVel', 'uStat0', 'uStat1', 'uN', 'uDt', 'uSpeed', 'uSepR', 'uTurn',
   'uShow', 'uFadeK', 'uC', 'uCmd', 'uCmdDt', 'uRelay', 'uSide', 'uEnv', 'uEnvDir', 'uNoise', 'uScare', 'uAc0', 'uAcV0', 'uAc1', 'uAcV1', 'uShift', 'uFrozen', 'uProbe',
@@ -684,13 +675,19 @@ export function createMurmurGPU(gl) {
   const clouds = new Map();
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
 
+  // false until all three programs have compiled, polled: waited on, the first flock over the street stopped the whole
+  // browser for 1.5 s (glass-120.md). No flock is drawn till then.
+  // ⚠ ONE STOP IS LEFT: the step writes four targets, and D3D compiles a program again for those at its first draw.
+  let want = null;
   function build() {
+    want ||= [layerProgramAsync(gl, VERT, FRAG, 'murmur step'), layerProgramAsync(gl, VERT_FILE, FRAG_FILE, 'murmur grid'), layerProgramAsync(gl, VERT, FRAG_SAMPLE, 'murmur sample')];
+    if (!want.every((w) => w.ready())) return false;
     const u = (p, names) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
-    prog = link(gl, VERT, FRAG, 'step');
+    prog = want[0].p;
     loc = u(prog, [...STEP_UNIFORMS, 'uGrid', 'uGO', 'uInvH', 'uH', 'uRMax', 'uNbrA', 'uNbrB', 'uBrute', 'uLayers']);
-    fileProg = link(gl, VERT_FILE, FRAG_FILE, 'grid');
+    fileProg = want[1].p;
     floc = u(fileProg, ['uPos', 'uVel', 'uN', 'uGO', 'uInvH', 'uPrev', 'uLayer']);
-    sampProg = link(gl, VERT, FRAG_SAMPLE, 'sample');
+    sampProg = want[2].p;
     sloc = u(sampProg, ['uPos', 'uVel', 'uN']);
     vao = gl.createVertexArray();
     // ⚠ EVERY SAMPLER HAS ONE UNIT FOR THE LIFE OF THE PROGRAM, SO IT IS TOLD ONCE. Re-sending the unit
@@ -705,6 +702,7 @@ export function createMurmurGPU(gl) {
     u1i(sloc.uPos, UNIT0); u1i(sloc.uVel, UNIT0 + 1);
     gl.useProgram(null);
     occlusion = gl.ANY_SAMPLES_PASSED_CONSERVATIVE;
+    return true;
   }
 
   function tex(w, h, data, fmt = gl.RGBA32F) {
@@ -783,11 +781,14 @@ export function createMurmurGPU(gl) {
       vel[o + 3] = 1;                                     // visible, as seedPoints leaves it
       s0[o + 2] = p.rank;
       // the wingbeat offset is windshield.js's own, handed over as a function so its hash has one home
-      s0[o + 3] = rec.beatOff ? rec.beatOff(i) : 0;
+      // (or as an array a build handed over, glass-120.md phase 5 step 5)
+      s0[o + 3] = typeof rec.beatOff === 'function' ? rec.beatOff(i) : rec.beatOff ? rec.beatOff[i] : 0;
       s1[o] = sc[0]; s1[o + 1] = sc[1]; s1[o + 2] = sc[2];
       // where this bird stands when the flock is down: groundSpotParts, handed over as a function so
       // the placement has one home (client/shared/birds.js)
-      const g = rec.groundParts ? rec.groundParts(i) : null;
+      const G7 = typeof rec.groundParts === 'function' ? null : rec.groundParts;
+      const g = G7 ? (Number.isNaN(G7[i * 7]) ? null : { c: G7[i * 7], sn: G7[i * 7 + 1], q: G7[i * 7 + 2], s: G7[i * 7 + 3], jx: G7[i * 7 + 4], jy: G7[i * 7 + 5], s2: G7[i * 7 + 6] })
+        : rec.groundParts ? rec.groundParts(i) : null;
       if (g) { s2[o] = g.c; s2[o + 1] = g.sn; s2[o + 2] = g.q; s2[o + 3] = g.s; s3[o] = g.jx; s3[o + 1] = g.jy; s3[o + 2] = g.s2; }
     }
     const t = [tex(W, H, pos), tex(W, H, vel), tex(W, H, pos), tex(W, H, vel)];
@@ -988,7 +989,8 @@ export function createMurmurGPU(gl) {
   function bakePerch(C, P) {
     const s4 = new Float32Array(W * C.H * 4), s5 = new Float32Array(W * C.H * 4);
     for (let i = 0; i < C.n; i++) {
-      const q = P.parts(i), o = i * 4;
+      // (an array, seven numbers a bird, in a hand from another thread: context.js perchPlain)
+      const q = typeof P.parts === 'function' ? P.parts(i) : P.parts.subarray(i * 7, i * 7 + 7), o = i * 4;
       s4[o] = q[0]; s4[o + 1] = q[1]; s4[o + 2] = q[2]; s4[o + 3] = q[3];
       s5[o] = q[4]; s5[o + 1] = q[5]; s5[o + 2] = q[6];
     }
@@ -1042,7 +1044,7 @@ export function createMurmurGPU(gl) {
   }
 
   function stepInner(rec) {
-    if (!prog) build();
+    if (!prog && !build()) return null;
     if (!grid) grid = buildGrid();
     if (!grid.ok) return null;
     let C = clouds.get(rec.key);

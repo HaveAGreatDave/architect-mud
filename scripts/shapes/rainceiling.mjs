@@ -3,19 +3,16 @@
 //   node scripts/shapes/rainceiling.mjs
 //   node scripts/shapes/rainceiling.mjs --report    # the full table
 //
-// `drawWeather` is a full-screen particle curtain keyed off the day's weather STRING. It knew
+// Falling weather was once keyed off the day's weather STRING. It knew
 // nothing about altitude and nothing about where the cells are, so it fell in clear air on top of
 // an overcast and it fell over the half of the map with no cell above it. Both of those look
 // exactly like rain working, which is why the report that arrived was not "the weather is wrong" —
 // it was "it rains above the clouds".
 //
-// ⚠ COUNT THE CURTAIN, NOT THE FRAME. The obvious test is the delta in canvas calls between two
-// altitudes, and it measures almost anything else: the LOD sheds buildings, the cloud deck grows,
-// the ground raster changes size. The curtain identifies itself — rain and snow set `strokeStyle`
-// and `fillStyle` to their shared colours in this light, and ash and dust set it to
-// `rgba(200,140,90,…)` — so the instrument is a `set` trap on the context that counts those three
-// and nothing else. That is exact, and it is the only reading here that does not move when the
-// scene does.
+// ⚠ COUNT WHAT FALLS, NOT THE FRAME. Rain is drawn in the world by gl/rain.js, which there's no GL here to run, so it's
+// read as what that layer is handed: `lastRainAir().rate`. Snow, ash and dust are a 2-D curtain, which identifies
+// itself by its shared colours, so the instrument is a `set` trap on the context. The trap watches the rain's colours
+// too: in rain it has to count nothing, or the 2-D rain is back.
 //
 // ⚠ AND THE MUTATION CONTROL IS THE WHOLE VALUE OF IT. "No rain above the deck" is also what comes
 // back when a guard higher up returned early, when the field never reached the renderer, or when
@@ -79,16 +76,19 @@ globalThis.performance = { ...clock, now: () => 1e6 };
 const pixelWas = ws.RENDER_TUNE.pixel;
 ws.RENDER_TUNE.pixel = 16;
 
-// How much curtain one frame lays down. Painted twice — the first warms every lazy cache, and a
+const problems = [], rows = [];
+// How much falls in one frame: the curtain's draws, or for rain the rate gl/rain.js is handed. Painted twice — the first warms every lazy cache, and a
 // cache miss is canvas work that has nothing to do with the weather.
 const curtain = (view) => {
   ws.paintWindshield('__rain', view);
   const before = seen.drops;
   ws.paintWindshield('__rain', view);
-  return seen.drops - before;
+  const painted = seen.drops - before, rate = ws.lastRainAir().rate;
+  if (!(rate > 0)) return painted;   // the shower's own type decides: these cells rain on a snow or ash day too
+  if (painted) problems.push(`${view.weather}: ${painted} of 2-D rain painted over the view — rain is gl/rain.js's alone`);
+  return rate;
 };
 
-const problems = [], rows = [];
 const run = (tag, view, gate) => {
   ws.RENDER_TUNE.rainGate = gate;
   let n = 0;
@@ -159,6 +159,18 @@ for (const weather of ['rain', 'storm', 'snow']) {
   if (!(greyOff > 0)) problems.push(`${weather}: the control is dry too — with rainGate 0 the overcast frame drew ${greyOff}, so nothing here is measuring the cell`);
   if (idle > 0) problems.push(`${weather}: ${idle} of curtain drawn under a cell while the server says nothing is falling`);
   if (!(idleOff > 0)) problems.push(`${weather}: the control is dry too — with rainGate 0 the not-falling frame drew ${idleOff}, so nothing here is measuring \`falling\``);
+}
+
+// ── 4. A SKY WITH NO CELLS ──────────────────────────────────────────────────
+// A clear day can seed no cell at all. The word may still say rain (the city's headline), and with no
+// sample to ask, it rained everywhere under a clear sky (2026-12-16).
+for (const weather of ['rain', 'storm', 'snow']) {
+  const view = { cls: 'prop', phase: 'cruise', worldBlend: 1, map: SCENE, heading: 0, speed: 0.4, hour: 13,
+    weather, height: 0.06, wxField: { ...ONE_SHOWER, cells: [] }, acX: 100, acY: 100 };
+  const none = run(`${weather} with no cells`, view, 1), noneOff = run(`${weather} with no cells`, view, 0);
+  if (none === null || noneOff === null) continue;
+  if (none > 0) problems.push(`${weather}: ${none} of curtain drawn under a sky with no cells in it`);
+  if (!(noneOff > 0)) problems.push(`${weather}: the control is dry too — with rainGate 0 the no-cells frame drew ${noneOff}`);
 }
 
 ws.RENDER_TUNE.rainGate = 1;

@@ -9,8 +9,8 @@
 // park's own palette, so it moves with him and fits the skull it was grown for.
 //
 // A man is drawn this way only once his figure is built (figure-ahead.js builds them in a worker) and the
-// figure's shader has linked; until then the park draws his old body, so nobody blinks out. Off by default:
-// `__parkFigures.on = 1` in the console, or the Pose Lab's checkbox.
+// figure's shader has linked; until then the park draws his old body, so nobody blinks out. On by default since
+// 2026-12-18; `__parkFigures.on = 0` in the console, or the Pose Lab's checkbox, puts the old body back.
 //
 // The light is the room's (gl/room-light.js) told about the park: the low sun as a far lamp, the towers as
 // lamps, the sky as the ambient, and `uStreet` 3, which hands the park's float target linear, unmapped light
@@ -24,7 +24,7 @@ import { FT_M } from '../../../../shared/world-scale.js';
 // white kit at 2 pm level with the old body side on); `sun` the key by day.
 // `fans` is the exposure of the stands' close-up fans (gl/crowd-hd.js) against the players': the stands are lit
 // as the crowd's bake is, under the roof and back from the floods.
-export const PARK_FIGURES = { on: 0, sun: 1.6, tower: 5, amb: 2.5, expo: 1, hdPx: 260, fans: 0.55 };
+export const PARK_FIGURES = { on: 1, sun: 1.6, tower: 5, amb: 2.5, expo: 1, hdPx: 260, fans: 0.55 };
 // What the last frame did, for a bench: the shader linked, men posed, men drawn as the figure
 export const parkFigureStats = { ready: false, posed: 0, drawn: 0 };
 globalThis.__parkFigures = PARK_FIGURES;

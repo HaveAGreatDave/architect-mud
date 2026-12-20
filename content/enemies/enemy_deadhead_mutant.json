@@ -86,6 +86,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy turns its blind, overgrown head toward $player and knows exactly where you are.",

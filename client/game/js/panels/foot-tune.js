@@ -13,4 +13,7 @@ export const FOOT_NEAR = 0.3 * METRE;
 // a street whose own fronts hide most of that. So walking gets rings between the window view's (room-view.js
 // TUNE) and a cab's: the near street at full detail, the far city as the governor leaves it. The city past
 // 14 tiles is the skyline backdrop (farMax): perf:move --room 0 --gl --lite, turning, 41.7 ms a frame to 35.
-export const FOOT_TUNE = { lodNear: 12, decoFar: 12, glowFar: 11, shadowFar: 10, farMax: 14 };
+// ⚠ BUT THE BUILDINGS DON'T STOP THERE (massFar, 2026-12-18). Past 14 tiles a building runs no arm, so no signs or
+// lights, and its mass stays drawn to 30 as its simple LOD (windshield.js RENDER_TUNE.farLod), its stacks smoking:
+// the Slagworks' smoke went out of the sky at 14 tiles, and a street ended in a wall of haze.
+export const FOOT_TUNE = { lodNear: 12, decoFar: 12, glowFar: 11, shadowFar: 10, farMax: 14, massFar: 30 };

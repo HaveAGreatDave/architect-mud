@@ -1,6 +1,6 @@
 # The Cold Open & the CODEX (as built)
 
-Two halves of one thing: the ~75 seconds of backstory a new player is shown
+Two halves of one thing: the ~82 seconds of backstory a new player is shown
 before they can do anything, and the tablet app that holds the rest of it for
 whenever they want more.
 
@@ -29,11 +29,10 @@ prologue. `beginArrival` is claimed synchronously via
 rung is not skipped any more. The prologue sets `mode: 'log'` on the same push
 (`loggedPanelsSync`), and the client runs `playIntroLog()` instead of building the
 overlay: the identical `BEATS` on the identical `T()` tempo over the identical
-`startAudio()`, appended to `#output` — the one live region — so the score still
-swells under *"Civilization disappeared in weeks"*, still goes actually silent at
-*"Silence."*, and still strikes the picardy third at `LOGO_AT`, where the wordmark
-arrives as a line rather than a drawing. That last choice is what lets the audio
-tail stay exactly as scored: the log rung runs to the same `RUN_MS`, so
+`startAudio()`, appended to `#output` — the one live region — so the song still
+drops in on *"something woke up"*, still goes muffled at *"Silence."*, and still
+peaks at `LOGO_AT`, where the wordmark arrives as a line rather than a drawing.
+The log rung runs to the same `RUN_MS`, so
 `INTRO_FALLBACK_MS` and the arrival gating are unchanged. There is **no start
 gate** on this rung (a modal card is the visual furniture the rung exists to
 remove; the auth click is the gesture the AudioContext needs), and no duplicate
@@ -221,14 +220,28 @@ cut away (`.closing` is 1500 ms; `.closing.fast`, used only on a skip, is 380 ms
 `prefers-reduced-motion` drops every moving part and delivers the logo whole —
 including the mask-slip line, which simply never appears.
 
-**Audio** is procedural Web Audio built in the module and deliberately simple —
-sustained pads over a sub drone, a bed of looped filtered noise as room tone, six
-bell tones in seventy seconds, three noise hits on the cuts. The chord
-accumulates in A minor and **resolves to A major under the wordmark** (a picardy
-third: forty seconds of dread, resolved on cue, because the brand is arriving).
-It reads `loadSettings()` and does not start at all when audio or music is off,
-and it ramps to zero rather than stopping (no click on skip). The gain is
-scheduled to **actual silence** across the `Silence.` beat.
+**Audio** is one recording, *The Architect's Floor (Redux)*
+(`client/game/assets/music/the-architects-floor-redux.opus`, 1:30.6, about 125 bpm,
+a bar every 1.916 s; David, 2026-12-18), and **the whole film is cut to it**. The
+times are set from its bars, listed at THE SONG in `intro-cinematic.js`: the first
+three lines over the bells alone, *"something woke up"* on the drop at 16.0 s, the
+picture switching off on bar 8 and the lights on bar 10, the camera rising off the
+street for 14 s from the pick-up on bar 16 (46.7 s), the wordmark at the top of the
+build on bar 24, the city coming free on bar 31, and the flash as the band drops out
+at 80 s. It replaced the procedural score (pads over a sub drone, bells, noise hits,
+resolving to A major under the mark). The bytes are fetched while the gate is up and
+decoded after the click; a late decode starts the song that far in, so it stays on
+the picture's clock. Across `Silence.` the song is pushed down and muffled rather
+than cut, and the two CRT cues are still made in Web Audio over it. It reads
+`loadSettings()` and does not start at all when audio or music is off, plays at the
+music level, fades in 0.35 s on a skip (no click) and fades its bell tail out over
+3 s under the white at the end.
+
+**The closing shot.** The run along the waterfront ends at `TRACK_END`, and from `PULL_FROM` to `PULL_TO` the
+camera pulls back until every building is in the frame under the wordmark. `wholeCity()` solves the distance
+from the city's own corners for the window's shape, so a new district moves the camera by itself. The wordmark
+has the upper half of the screen and is always one line: `fitWord()` sizes it, and its letters move by transform
+only, because animating the letter-spacing changed its width and wrapped it onto two lines as it loaded.
 
 **Skip** is loud for six seconds, then recedes to a dim button that stays
 clickable forever. `Esc` / `Space` / `Enter` also end it. Clicking the field

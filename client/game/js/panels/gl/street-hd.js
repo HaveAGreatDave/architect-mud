@@ -25,15 +25,18 @@
 // draws them, so nobody blinks out while the 114k-character shader compiles.
 
 import { figurePeople, figureLooks } from './room-people.js';
+import { eyeInHead } from '../seat-eye.js';
 import { cpuMark } from './core/timer.js';
 import { FIGURE_CROWN, FIGURE_BONE } from '../figure.js';
 import { figureAhead } from '../figure-ahead.js';
 import { figureQueue } from './figure-queue.js';
 import { viewProjMatrix, multiply, eyePos } from './camera.js';
-import { HOUSE } from './house-style.js';
+import { HOUSE, turnInkOf } from './house-style.js';
 import { LIN, linRgb } from './colour.js';
 import { setRoomLight as roomLight } from './room-light-uniforms.js';
 import { createStreetBeasts, streetKit } from './street-beasts.js';   // an enemy's gear, skinned off its pose
+import { createBatch } from './ballpark-mesh.js';
+import { weaponProps, phoneProps } from './room-held.js';             // a fighter's weapon in the hand (fight-strike.js), and a phone
 // the X-ray and the limbs off (gl/street-xray.js), loaded the first time somebody dies or loses one: it brings the
 // rink's mesh code with it, which nobody else on the street needs
 let XR = null, _xrP = null;
@@ -48,6 +51,23 @@ const xrNow = () => { if (!XR && !_xrP) _xrP = import('./street-xray.js').then((
 export const STREET_HD = { on: 1, px: 100, off: 0.8, max: 16, hdPx: 0, nodM: 4, nodAgainMs: 45000 };
 // Which close-up level, by size on screen rather than the room's metres (FIGURE_LOD): the street's camera zooms, and
 // someone 10 m off through a long lens filled the frame at the lite level. `hdPx` up, back to lite under `off` of it.
+// A ROOM'S PEOPLE OUT OF VIEW AREN'T DRAWN: the vat hall has eighteen sleepers of the full figure, and all eighteen went
+// to the GPU whichever way you looked (9 ms of it, 2026-12-15). `inView` is a ball round the pelvis, big enough for
+// anybody laid out flat with their arms over their head and a line of ink on them, against the view's four sides and the
+// plane behind you. `VP` is the pass's own, so a mirror's and the probe's are tested against theirs.
+export const ROOM_CULL = { on: 1, r: 1.6 };
+export function inView(VP, r) {
+  const R = r.rows;
+  if (!R) return true;
+  const o = FIGURE_BONE.pelvis * 12, y = 0.95;
+  const p = [R[o + 1] * y + R[o + 3], R[o + 5] * y + R[o + 7], R[o + 9] * y + R[o + 11]];
+  const row = (i) => [VP[i], VP[i + 4], VP[i + 8], VP[i + 12]], X = row(0), Y = row(1), W = row(3);
+  const clear = (a, b, k) => {
+    const A = a[0] + b[0] * k, B = a[1] + b[1] * k, C = a[2] + b[2] * k, D = a[3] + b[3] * k;
+    return A * p[0] + B * p[1] + C * p[2] + D > -ROOM_CULL.r * Math.hypot(A, B, C);
+  };
+  return clear(W, X, 1) && clear(W, X, -1) && clear(W, Y, 1) && clear(W, Y, -1) && clear(W, X, 0);
+}
 // Phones keep the crowd: GLASS Lite already leaves street life out there (a low setting; 'full' opts out).
 const PHONE = (() => {
   try {
@@ -124,10 +144,28 @@ export function createStreetHD(gl) {
   const layer = () => fig || (figMod ? (fig = figMod.createFigureLayer(gl, { half: PHONE, panels: true })) : (loadFigure(), null));
   // who's close up, kept a frame to the next so the line has a margin (STREET_HD.off)
   const held = new Set(), hdHeld = new Set();
-  let chosen = [], recs = [], posedFor = -1, frame = 0;
+  let chosen = [], recs = [], stood = [], posedFor = -1, frame = 0;
   // an enemy's gear (gl/bestiary.js `gear`: a blade, a pipe, a gas mask, plates), built on its bones each frame from
   // the posed rows as the bestiary page builds it, and drawn after the bodies (`gear` on the crowd's record is its id)
-  let gearL = null, gearList = [];
+  let gearL = null, gearList = [], weaponBatch = null;
+  // Each recipe's kit is built once and kept (gearMesh), per state its `gearKey` names; only a recipe's `gearLive` part
+  // (a Clonejacker's sparks) is built each frame. Each body keeps its batch (gearPool), so a frame makes no buffer.
+  // Building the whole kit every frame ran a tab out of memory in a fight with three Clonejackers (2026-12-18).
+  const gearMeshes = new Map(), gearPool = [];
+  const GEAR_KEEP = 16;
+  function gearMesh(X, id, rcp, t, pose) {
+    const key = id + '|' + (rcp.gearKey ? rcp.gearKey(t, pose) : '');
+    let M = gearMeshes.get(key);
+    if (!M) {
+      const B = X.beastMesh();
+      rcp.gear(B, t, pose, rcp.gearLive ? 'still' : undefined);
+      // kept packed: a Clonejacker's kit is about 2 MB so, against 4 MB in the builder's own arrays
+      M = { P: Float32Array.from(B.P), N: Float32Array.from(B.N), C: Float32Array.from(B.C), U: Float32Array.from(B.U), M: Float32Array.from(B.M), B: Int16Array.from(B.B) };
+      if (gearMeshes.size >= GEAR_KEEP) gearMeshes.delete(gearMeshes.keys().next().value);
+    } else gearMeshes.delete(key);
+    gearMeshes.set(key, M);   // most recently used last
+    return M;
+  }
   // A kill seen through, and the limbs it takes off (gl/street-xray.js). `death` on the crowd's record is
   // { at (performance.now() of the fall), part, crit, seed }; for XRAY.ms from it the body is drawn as the rink's X-ray,
   // slowed (XRAY.slow), and a critical kill on a limb takes it off and throws it. The pieces lie where they land as long
@@ -143,6 +181,8 @@ export function createStreetHD(gl) {
   // whom to hide. Nearest first by how tall they are on the screen.
   function pick(actorRecs) {
     frame++;
+    // (a record can come round again, kept for the redraws, or from a build that marked it on its own thread)
+    for (const r of actorRecs) if (r.close) r.close = 0;
     streetHdStats.frames = frame;
     chosen = [];
     // phones too (at half resolution, createFigureLayer's `half`): nobody near you is the crowd's body
@@ -223,6 +263,7 @@ export function createStreetHD(gl) {
     const t0 = performance.now();
     const E = eyePos(cam), r0 = chosen[0], s = r0.s0 || r0.s;
     env.s = s;
+    env.E = [E[0], E[1]];
     env.A = [E[0], E[1], 0];
     env.eye = [0, E[2] / s, 0];
     const kl = Math.hypot(r0.lx || 0, r0.ly || 0, 0.35) || 1;
@@ -249,6 +290,10 @@ export function createStreetHD(gl) {
         ...(r.dir ? { dir: r.dir } : {}), ...(r.twist ? { twist: r.twist } : {}), ...(r.snap ? { snap: true } : {}),
         // a hand sent out to something (`reach.local`, in the body's own frame: you taking the X-90)
         ...(r.reach ? { reach: r.reach } : {}),
+        // a blow thrown at somebody, and one just taken (fight-strike.js): the point it lands on and the blow's way, from
+        // the street's tiles into this frame (x along tile x, up, z along tile y; metres off the anchor)
+        ...(r.strike ? { strike: { ...r.strike, w: [(r.strike.w[0] - env.A[0]) / s, (r.strike.w[2] - env.A[2]) / s, (r.strike.w[1] - env.A[1]) / s] } } : {}),
+        ...(r.impact ? { impact: { ...r.impact, dir: [r.impact.d[0], 0, r.impact.d[1]] } } : {}),
         // what the hands are doing over whatever the legs are (actor3d.js armsOver): walking while you hold something
         ...(r.arms ? { arms: r.arms } : {}),
         ...regard(r, L.id, now),
@@ -263,6 +308,16 @@ export function createStreetHD(gl) {
         height: L.figure && L.figure.height ? undefined : FIGURE_CROWN * ((r.s / s) || 1) };
     });
     recs = figurePeople(FRAME, bodies, now / 1000, { level: 'hd', eye: env.eye });
+    // whose turn it is in a fight (house-style.js turnInkOf): the actor's `turn` onto its figure, and while somebody acts,
+    // the enemies in the fight who aren't acting a little washed out (figure-hd.js colOf)
+    const acting = chosen.some((r) => r.turn === 'you' || r.turn === 'them');
+    for (let i = 0; i < recs.length; i++) {
+      const rec = recs[i];
+      if (!rec) continue;
+      rec.turn = chosen[i].turn || null;
+      rec.dim = acting && rec.turn === 'rest';
+    }
+    stood = bodies.map((b) => [b.at[0], b.at[1], b.lift || 0]);   // where each stands, which a posed record doesn't carry (shadowCasters)
     gearList = [];
     xrayItems = []; pieceList = [];
     const XM = chosen.some((r) => r.death || r.lost) ? xrNow() : null;
@@ -322,16 +377,24 @@ export function createStreetHD(gl) {
       if (rcp.stretch) X.stretchRows(rec.rows, rcp.stretch);
       if (!rcp.gear) continue;
       try {
-        const M = X.beastMesh();
         // what the body's doing, for gear that answers it (a Clonejacker's sparks at the touch)
-        rcp.gear(M, now / 1000, { clip: chosen[i].o.hd.clip, phase: chosen[i].o.hd.phase });
-        const b = { data: new Float32Array(Math.max(64, M.M.length * 3) * 12), n: 0 };
-        X.toBatch(b, M, X.boneXf(rec.rows));
+        const t = now / 1000, pose = { clip: chosen[i].o.hd.clip, phase: chosen[i].o.hd.phase };
+        const b = gearPool[gearList.length] || (gearPool[gearList.length] = { data: new Float32Array(4096 * 12), n: 0 });
+        b.n = 0;
+        X.toBatchRows(b, gearMesh(X, chosen[i].gear, rcp, t, pose), rec.rows);
+        if (rcp.gearLive) { const L = X.beastMesh(); rcp.gear(L, t, pose, 'live'); X.toBatchRows(b, L, rec.rows); }
         gearList.push({ batch: b, M: IDENT, sun: env.key, lum: 1 - 0.38 * env.night });
       } catch { /* a recipe that throws draws its wearer bare */ }
     }
+    // a fighter's weapon or a phone, in the hand that holds it (gl/figure-reach.js finishArms reads it off the clip)
+    const inHand = (h) => h === 'phone' || h?.startsWith?.('w_');
+    if (recs.some((q) => q?.hold && (inHand(q.hold.R) || inHand(q.hold.L)))) {
+      weaponBatch = weaponBatch || createBatch(4096); weaponBatch.n = 0;
+      if (weaponProps(weaponBatch, recs) + phoneProps(weaponBatch, bodies, recs)) gearList.push({ batch: weaponBatch, M: IDENT, sun: env.key, lum: 1 - 0.38 * env.night });
+    }
     // you, under your own eyes, from the neck down (freelook-view.js fpSelf, figure-hd.js uNoHead)
-    for (let i = 0; i < recs.length; i++) { const nh = chosen[i].o.hd.noHead; if (nh && recs[i]) recs[i].noHead = nh; if (chosen[i].o.hd.outline && recs[i]) { recs[i].outline = true; recs[i].outlineForm = chosen[i].o.hd.outlineForm ?? 1; recs[i].printAt = chosen[i].o.hd.printAt ?? 99; recs[i].printUp = !!chosen[i].o.hd.printUp; } }
+    // (`cutNear`, you seen from behind: only while the camera is that near the head as it's posed, at your height)
+    for (let i = 0; i < recs.length; i++) { const nh = chosen[i].o.hd.noHead, cn = chosen[i].o.hd.cutNear; if (nh && recs[i] && (!cn || (recs[i].rows && eyeInHead(recs[i].rows, env.eye, cn * Math.max(1, chosen[i].k || 1))))) recs[i].noHead = nh; if (chosen[i].o.hd.outline && recs[i]) { recs[i].outline = true; recs[i].outlineForm = chosen[i].o.hd.outlineForm ?? 1; recs[i].printAt = chosen[i].o.hd.printAt ?? 99; recs[i].printUp = !!chosen[i].o.hd.printUp; } }
     streetHdStats.poseMs = performance.now() - t0;
     return recs;
   }
@@ -388,6 +451,18 @@ export function createStreetHD(gl) {
     gl.uniform1f(P.u('uStreet'), LIN.out ? 2 : 1);
   }
 
+  // a fighter's line in the output's colour (house-style.js turnInkOf), one array a colour kept, so the ink pass sets
+  // its uniform only when the colour changes
+  const turnCache = new Map();
+  function turnLine(r) {
+    const T = turnInkOf(r.turn);
+    if (!T) return null;
+    const key = r.turn + (LIN.out ? '|lin' : '');
+    let c = turnCache.get(key);
+    if (!c) { c = { col: LIN.out ? linRgb(T.col) : T.col, k: T.k }; turnCache.set(key, c); }
+    return c;
+  }
+
   // A ROOM'S OWN LIGHT for somebody posed in it (drawRoom): gl/room-light-uniforms.js, which a cat in GLASS takes too
   const setRoomLight = (P, env, cssW, cssH) => roomLight(gl, P, env, cssW, cssH);
 
@@ -399,8 +474,15 @@ export function createStreetHD(gl) {
     // People posed in a ROOM's frame (figurePeople off its layout) drawn in the street's pass: the vat hall's sleepers
     // in one-world (gl/interiors.js). `VP` is the street's view-projection times the room's matrix, `env` the room's
     // light (setRoomLight). Their censor's panels are drawn by censorRoom, after whatever goes over them.
-    drawRoom(VP, R, env) {
-      if (!R?.length || !ready()) return false;
+    // ⚠ DRAWN BY THE STAND-IN TILL THE LIT FIGURE HAS LINKED (figure-hd.js `drawable`). With an empty shader cache
+    // that's most of a minute, and asking for the lit one left a vat hall with nobody in its vats the whole while.
+    // Whoever the crowd's body can stand in for isn't sent till then (freelook-view.js owFigTick).
+    drawRoom(VP, all, env) {
+      layer();
+      if (!all?.length || !fig?.drawable) return false;
+      const R = ROOM_CULL.on ? all.filter((r) => inView(VP, r)) : all;
+      streetHdStats.roomSent = all.length; streetHdStats.roomDrawn = R.length;
+      if (!R.length) return true;
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       const ink = LIN.out ? linRgb(HOUSE.ink) : HOUSE.ink;
@@ -415,7 +497,7 @@ export function createStreetHD(gl) {
         gl.uniform3fv(P.u('uCol'), ink);
         gl.uniform3f(P.u('uKey'), 0, 1, 0);
         gl.uniform1f(P.u('uWeigh'), HOUSE.weigh);
-      });
+      }, R.some((r) => r.turn) ? { base: ink, of: turnLine } : null);   // a fight in the room: whose turn (owTurns)
       fig.draw(VP, R, (P) => setRoomLight(P, env, w, h));
       gl.bindVertexArray(null);
       gl.activeTexture(gl.TEXTURE1);
@@ -425,12 +507,53 @@ export function createStreetHD(gl) {
     },
     // the panels over whoever drawRoom drew bare, last (figure-hd.js censor): the picture as it now stands, at its viewport
     censorRoom(VP, R, eye) {
-      if (!R?.length || !ready()) return 0;
+      if (!R?.length || !fig?.drawable) return 0;
       const v = gl.getParameter(gl.VIEWPORT);
       return fig.censor ? fig.censor(VP, R, eye, v[2], v[3]) : 0;
     },
     get ready() { return ready(); },
     get count() { return chosen.length; },
+    // The close-up people as sun casters (gl/figshadow.js, and the prop map in place of their slabs): last frame's
+    // poses, nearest the eye first, within `T.range` metres and `T.span` tiles. `eye` is this frame's eyePos; a
+    // recentre since the pose moves the window under them, so an eye more than half a tile from the posed one
+    // gives nothing this frame rather than a shadow a tile out. `box` is in the window's tiles, `ids` whose they are,
+    // and draw(vp) puts their bodies' depth into whatever framebuffer is bound, through the light's matrix `vp`.
+    shadowCasters(eye, T) {
+      if (!ready() || !recs.length || !env.E || !fig.depth) return null;
+      if (Math.hypot(eye[0] - env.E[0], eye[1] - env.E[1]) > 0.5) return null;
+      const { A, s } = env;
+      const near = [];
+      for (let i = 0; i < recs.length; i++) {
+        const r = recs[i], o = stood[i];
+        if (!r || !o || (r.wake ?? 1) < 0.15 || r.xrayed) continue;
+        const x = A[0] + o[0] * s, y = A[1] + o[1] * s, z = A[2] + o[2] * s;
+        const d = Math.hypot(x - eye[0], y - eye[1]) / s;
+        if (d <= T.range) near.push({ r, d, p: [x, y, z] });
+      }
+      near.sort((a, b) => a.d - b.d);
+      const keep = [];
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const q of near) {
+        if (keep.length >= T.max) break;
+        const nx0 = Math.min(x0, q.p[0]), nx1 = Math.max(x1, q.p[0]), ny0 = Math.min(y0, q.p[1]), ny1 = Math.max(y1, q.p[1]);
+        if (keep.length && Math.max(nx1 - nx0, ny1 - ny0) > T.span) continue;
+        x0 = nx0; x1 = nx1; y0 = ny0; y1 = ny1; keep.push(q);
+      }
+      if (!keep.length) return null;
+      const R = keep.map((q) => q.r);
+      const M = [s, 0, 0, 0, 0, 0, s, 0, 0, s, 0, 0, A[0], A[1], A[2], 1];
+      return {
+        n: R.length, pts: keep.map((q) => q.p), ids: new Set(R.map((r) => r.id)), s,
+        draw(vp) {
+          const cull = gl.isEnabled(gl.CULL_FACE);
+          gl.disable(gl.CULL_FACE);
+          let ok = false;
+          try { ok = fig.depth(multiply(vp, M), R); } finally { if (cull) gl.enable(gl.CULL_FACE); }
+          gl.bindVertexArray(null);
+          return ok;
+        },
+      };
+    },
     // The figures queued for this frame in frames of their own (gl/figure-queue.js: the angler on the skiff), drawn
     // as drawRoom draws a room's people, then the list emptied. Asking makes the layer, so the queuer learns `ready`.
     drawQueued(camAt, cssH, opts = {}) {
@@ -479,7 +602,7 @@ export function createStreetHD(gl) {
         gl.uniform3fv(P.u('uCol'), ink);
         gl.uniform3f(P.u('uKey'), 0, 1, 0);
         gl.uniform1f(P.u('uWeigh'), HOUSE.weigh);
-      }));
+      }, R.some((r) => r.turn) ? { base: ink, of: turnLine } : null));
       if (R.length) cpuMark('hd:draw', () => fig.draw(VP, R, (P) => setLight(P, opts.lights, w, h)));
       if (gearList.length) cpuMark('hd:gear', () => (gearL || (gearL = createStreetBeasts(gl))).drawBatches(gearList, VP));
       if (xrayItems.length || pieceList.length) cpuMark('hd:xray', () => (xrayL || (xrayL = XR.createStreetXray(gl))).draw(xrayItems, pieceList, VP0));

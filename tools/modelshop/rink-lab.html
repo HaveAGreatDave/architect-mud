@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rink Lab</title>
+<link rel="stylesheet" href="/nav.css">
+<script type="module" src="/nav.js"></script>
+<!--
+  THE RINK LAB: Cluster Puck's players as the close-up figure on the rink's own rig
+  (client/game/js/panels/rink/figure-rig.js, docs/proposals/cluster-puck-players-v2.md phase 0).
+  The page's code and its notes are in /rink-lab.js.
+-->
+<style>
+  :root { --bg: #0b0d14; --fg: #d8d4c8; --dim: #8a8678; --line: #23263a; --good: #7fd6a0; --warn: #e8c070; --bad: #ff7a6a; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 6px 10px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  header b { color: #e8c070; letter-spacing: 0.2em; }
+  label { color: var(--dim); white-space: nowrap; }
+  button, select, input { font: inherit; background: #141827; color: var(--fg); border: 1px solid #2c3150; border-radius: 3px; }
+  button { padding: 2px 8px; cursor: pointer; }
+  main { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #view { cursor: grab; }
+  #view:active { cursor: grabbing; }
+  #over { pointer-events: none; }
+  #arenaCv, #arenaHud { display: none; }
+  body.arena #arenaCv, body.arena #arenaHud { display: block; }
+  body.arena #view, body.arena #over { display: none; }
+  #status { position: absolute; left: 10px; bottom: 8px; color: var(--dim); white-space: pre; pointer-events: none; }
+  #status .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <b>RINK LAB</b>
+  <label>scene <select id="scene"></select></label>
+  <label>man <select id="man"></select></label>
+  <button id="play">pause</button>
+  <label>speed <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option></select></label>
+  <label>level <select id="level"><option>hd</option><option selected>lite</option></select></label>
+  <label><input type="checkbox" id="showFig" checked> figure</label>
+  <label><input type="checkbox" id="showRig" checked> rig</label>
+  <label><input type="checkbox" id="all"> everyone</label>
+  <label title="the shipping arena renderer (gl/arena.js) on this world, with the players as figures when 'figure' is ticked"><input type="checkbox" id="arena"> arena</label>
+  <button id="step">step</button>
+  <label title="a 3-D reference from the Reference page (tools/mesh-gen), stood beside him at his height and turned his way">reference <select id="ref"><option value="">none</option></select></label>
+  <label>turn <input type="range" id="refTurn" min="-180" max="180" step="5" value="0" style="width:90px"></label>
+  <label title="left for right, for a reference who shoots the other way"><input type="checkbox" id="refMirror"> mirror</label>
+  <label><input type="checkbox" id="refOver"> over him</label>
+  <label title="his stick's level of detail (gl/arena-stick.js): by the figure's level, or the arena's wide, near or close-up one">stick <select id="stickLv"><option value="">by level</option><option value="0">wide</option><option value="1">near</option><option value="2">close</option></select></label>
+  <label title="turn the camera round the middle of his blade"><input type="checkbox" id="stickCam"> on the blade</label>
+  <label title="his own curve, or one of the four">curve <select id="stickCurve"><option value="">his own</option><option>mid</option><option>midHeel</option><option>toe</option><option>heel</option></select></label>
+</header>
+<main>
+  <canvas id="view"></canvas>
+  <canvas id="over"></canvas>
+  <canvas id="arenaCv"></canvas>
+  <canvas id="arenaHud"></canvas>
+  <div id="status"></div>
+</main>
+<script type="module" src="/rink-lab.js"></script>
+</body>
+</html>

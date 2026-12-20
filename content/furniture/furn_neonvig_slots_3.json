@@ -1,14 +1,21 @@
 {
-  "description": "The oldest machine on the floor, mahogany-cased and hand-lettered THE WIDOW MAKER in flaking gold leaf. It smells of ozone and old cigarettes, and the lever takes both hands and a grudge. The story goes it once paid a jackpot so large the house was rebuilt around the debt. Feed it credits and pull.",
+  "description": "Black lacquer and gold, WIDOW MAKER in violet across the glass. The house put it at the end of the row where the regulars can find it and the new money can't.",
   "flags": {
+    "aliases": [
+      "widow maker",
+      "widow",
+      "maker"
+    ],
     "interactions": [
       "spin"
     ],
     "look": {
       "arche": "prop",
+      "body": "#141016",
       "form": "slots",
+      "glow": "#b04aff",
       "label": "Widow Maker",
-      "wood": "#5a2e1c"
+      "metal": "gold"
     },
     "slot_default": 10,
     "slot_machine": true,
@@ -16,8 +23,8 @@
     "slot_min": 5,
     "spot": {
       "at": [
-        -6.25,
-        5.8
+        -6.62,
+        4
       ],
       "turn": 90
     }

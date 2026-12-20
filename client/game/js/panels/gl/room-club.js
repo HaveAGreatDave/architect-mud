@@ -220,9 +220,13 @@ export const CLUB_FORMS = Object.freeze({ roundstage, catwalk, leafstage, knot, 
 // stage with a spot down its pole, a bar of green light along a leaf, a strobe over the floor between
 // them that is the house light when the show stops (gl/club-show.js), a wash that wanders the floor, a
 // mirror ball, neon round the walls and an amber lamp over the bar. Six lamps, the renderer's limit:
-// the round stages' first, then the leaf's, the strobe, the wash and the bar.
+// the round stages' first, then the leaf's, the strobe, the wash and the bar. And a hazer hung beside each
+// round stage's halo, its nozzle turned to the room: where each one is goes on K.fogs ({ p, dir } in the
+// room's frame) for gl/room-haze.js, which fills the room with what they put out (gl/club-show.js hazeAt).
+// (the neon at 1.0, the room darkened 2026-12-18: at 1.3 the walls' strips lit the room more than its rig did)
 export function stagesRig(K, L, { H, D, hu, lamps, lampOn, rod }) {
-  const { box, ball, lathe } = K, W = (u, v, y) => L.world(u, v, y), glow = lampOn ? 1.3 : 0.45, steel = '#2a2a2e';
+  const { box, ball, lathe } = K, W = (u, v, y) => L.world(u, v, y), glow = lampOn ? 1.0 : 0.4, steel = '#2a2a2e';
+  const fogs = K.fogs || (K.fogs = []);
   const rounds = L.placed.filter((p) => p.form === 'roundstage').slice(0, 2), leaf = L.placed.find((p) => p.form === 'leafstage');
   const bar = L.placed.find((p) => p.form === 'bar');
   const inFrame = (p, x, z) => { const [fu, fv] = facing(p.turn); return [p.u - fv * x + fu * z, p.v + fu * x + fv * z]; };
@@ -239,6 +243,16 @@ export function stagesRig(K, L, { H, D, hu, lamps, lampOn, rod }) {
     lathe(su, sv, [[0.1, H - 0.565], [0, H - 0.565]], '#fff0f4', lampOn ? 2.2 : 0.6, 14, GLOW);
     // (k 1.0: about a metre over her head; at 3.2 it blew her out to white, and 1.4 still washed the stage top out)
     lamps.push({ p: W(p.u, p.v, H - 0.7), annex: false, k: 1.0, tint: [1.2, 0.8, 0.95], fx: { show: 'spot', bpm: 124 } });
+    // the hazer, on the halo's other side from the spot: a black box on two drop rods over the ring, a nozzle turned
+    // to the room (-v, the front) and a little down, and a red light on its back that says it's on
+    const hu0 = p.u - R * 0.55, hv = p.v, hy = H - 0.3;
+    for (const du of [-0.12, 0.12]) rod([hu0 + du, hv, H], [hu0 + du, hv, hy + 0.08], 0.008, '#8a8c90', 1);
+    box(hu0 - 0.18, hu0 + 0.18, hv - 0.11, hv + 0.11, hy - 0.08, hy + 0.08, '#141416', 1, null, METAL);
+    box(hu0 - 0.16, hu0 + 0.16, hv - 0.115, hv - 0.11, hy - 0.06, hy + 0.06, '#0a0a0c', 1, null, METAL);
+    box(hu0 - 0.035, hu0 + 0.035, hv - 0.2, hv - 0.11, hy - 0.05, hy + 0.01, '#3a3a40', 1, null, METAL);
+    box(hu0 + 0.11, hu0 + 0.14, hv + 0.11, hv + 0.115, hy + 0.03, hy + 0.05, '#ff2030', lampOn ? 1.6 : 0.4, null, GLOW);
+    const nz = W(hu0, hv - 0.2, hy - 0.03), ahead = W(hu0, hv - 1.2, hy - 0.45);
+    fogs.push({ p: nz, dir: [ahead[0] - nz[0], ahead[1] - nz[1], ahead[2] - nz[2]] });
   }
   if (leaf) {
     // a bar of light along the leaf's midrib, hung on wires, and its lamp at the middle
@@ -278,7 +292,8 @@ export function stagesRig(K, L, { H, D, hu, lamps, lampOn, rod }) {
 // blue in turn (or spec.neon.fins), stopping short of doorways and of anything tall against the wall. `runs` are the walls'
 // solid stretches (gl/room-mesh.js solidRuns).
 export function drawFins(K, L, runs, { hu, D, H, lampOn }) {
-  const fins = L.spec.neon?.fins || ['#ff2a8a', '#3ad8ff'], tall = L.placed.filter((p) => p.wall && (p.h || 0) + (p.rise || 0) > 1.3), glow = lampOn ? 1.5 : 0.45;
+  // (1.1, darkened from 1.5 with the room, 2026-12-18)
+  const fins = L.spec.neon?.fins || ['#ff2a8a', '#3ad8ff'], tall = L.placed.filter((p) => p.wall && (p.h || 0) + (p.rise || 0) > 1.3), glow = lampOn ? 1.1 : 0.45;
   let i = 0;
   for (const wall of ['left', 'right', 'back']) for (const [a0, b0] of runs[wall] || []) {
     const lo = Math.max(a0, wall === 'back' ? -hu : 1.7) + 0.4, hi = Math.min(b0, wall === 'back' ? hu : D) - 0.4;

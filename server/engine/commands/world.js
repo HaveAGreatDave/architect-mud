@@ -1481,6 +1481,7 @@ const ADMIN_COMMANDS = [
   { verb:'purge',           args:'',                       desc:'Wipe your wanted stars + heat and combust every cop in the room.', roles:['admin'],                 cat:'World' },
   { verb:'sethome',         args:'<player> [zone|here]',   desc:"Force-set a player's home zone (default: your current zone).",     roles:['admin'],                 cat:'World' },
   { verb:'evict',           args:'<player or npc>',        desc:'End a tenant\'s lease and free the unit. Evicted NPCs move into the nearest vacant apartment.', roles:['admin'],       cat:'World' },
+  { verb:'skipintro',       args:'',                       desc:'Local servers only: skip the intro and stand in the Clone Facility with the starter kit and tablet.', roles:['admin','dev'], cat:'World' },
   { verb:'reincarnate',     args:'<player>',               desc:'Wipe a player to a brand-new account, dropped into The Inbetween. Irreversible.', roles:['admin'],       cat:'World' },
   { verb:'lettherebelight', args:'',                       desc:'Add a lit, powered overhead fixture to this room.',  roles:['admin','dev'],                        cat:'World' },
   { verb:'spawn',           args:'<item id> [zone|here]',  desc:'Spawn an item (default: your current zone).',        roles:['admin','dev'],                        cat:'Spawning' },

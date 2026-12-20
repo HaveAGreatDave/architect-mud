@@ -23,7 +23,7 @@ import { TableBase } from './table-base.js';
 import { ChessGame, fromAlgebraic, toAlgebraic, generateMoves } from './games/chess.js';
 import { renderChessPane } from './render-chess.js';
 import { narrateBoard, narrateMove, narrateResult, isChessTextMode } from './text-chess.js';
-import { chessBotId, isChessBotId, decideBotMove, CHESS_PERSONAS } from './bot-chess.js';
+import { chessBotId, isChessBotId, chooseBotMove, quickEval, CHESS_PERSONAS } from './bot-chess.js';
 
 const START_DELAY_MS = 4_000;   // beat between the second player sitting and the first move
 const DEFAULT_MOVE_SECS = 120;  // chess is a thinking game; the felt's 30s would be cruel
@@ -257,11 +257,14 @@ export class ChessTable extends TableBase {
     this._hostSay(`${whiteHandle} has White. ${blackHandle} has Black.`
       + (this.stake ? ` ₵ ${(this.stake * 2).toLocaleString()} on the board.` : ''));
     this.pushPaneAll();
-    emit('room.boardChanged', { zoneId: this.zoneId, tableId: this.id });
     narrateBoard(this);
     this._startTurnTimer();
+    this._boardChanged(); // after the clock starts: the room shows it
     this._lastPersist = 0; // force a persist on the next tick
   }
+
+  // The board as the room draws it has changed: the position, the clock, an offer, or how it ended.
+  _boardChanged() { emit('room.boardChanged', { zoneId: this.zoneId, tableId: this.id }); }
 
   // Play a move for a player. Returns { ok, error?, san? }.
   processMove(playerId, input) {
@@ -279,13 +282,12 @@ export class ChessTable extends TableBase {
     this._clearTurnTimer();
     for (const evt of result.events) this._hostSay(evt);
     this.pushPaneAll();
-    emit('room.boardChanged', { zoneId: this.zoneId, tableId: this.id });
     // the move itself, for anybody who has something to say about it (chess-practice.js) or a hand to move it with
     emit('chess.moved', { table: this, playerId, san: result.san, move: result.move, before, after: this.game.position });
     narrateMove(this, result.san);
 
     if (this.game.isOver()) this._finish();
-    else this._startTurnTimer();
+    else { this._startTurnTimer(); this._boardChanged(); }
 
     return result;
   }
@@ -304,7 +306,24 @@ export class ChessTable extends TableBase {
     this._hostSay(`${seat.handle} offers a draw.`);
     sendToPlayer(other.playerId, { type: 'output', message: `${seat.handle} offers a draw. \`acceptdraw\` or \`declinedraw\`.` });
     this.pushPaneAll();
+    this._boardChanged();
+    if (isChessBotId(other.playerId)) this._botAnswersDraw(other, playerId);
     return { ok: true, offeredTo: other.handle };
+  }
+
+  // An opponent the server runs looks at the board and answers. They take a draw when they're worse off, or when the
+  // game has gone on a long while with nothing in it.
+  _botAnswersDraw(bot, byPlayerId) {
+    const game = this.game;
+    setTimeout(() => {
+      if (this.game !== game || game.isOver() || this._drawOffer?.toPlayerId !== bot.playerId) return;
+      // quickEval is for the side to move
+      const score = quickEval(game.position) * (game.turn === bot.color ? 1 : -1);
+      const yes = score <= -120 || (game.history.length >= 80 && Math.abs(score) <= 60);
+      emit('chess.drawAnswered', { table: this, playerId: bot.playerId, accepted: yes });
+      this.respondDraw(bot.playerId, yes);
+      if (!yes) sendToPlayer(byPlayerId, { type: 'output', message: `${bot.handle} won't take a draw.` });
+    }, 1500).unref?.();
   }
 
   respondDraw(playerId, accept) {
@@ -316,6 +335,7 @@ export class ChessTable extends TableBase {
     if (!accept) {
       this._hostSay('Draw declined. Play on.');
       this.pushPaneAll();
+      this._boardChanged();
       return { ok: true, accepted: false };
     }
     this.game.agreeDraw();
@@ -354,6 +374,7 @@ export class ChessTable extends TableBase {
     const line = this.game.resultLine();
     this._hostSay(line);
     this.pushPaneAll();
+    this._boardChanged();
     narrateResult(this, line);
     // who won, for anybody who takes it personally (chess-practice.js: a table's regular)
     emit('chess.finished', { table: this, result: this.game.result, seats: this.game.seats });
@@ -367,6 +388,7 @@ export class ChessTable extends TableBase {
     this._startTimer = setTimeout(() => {
       this.game = null;
       this.bubbles = {};
+      this._boardChanged();
       this._checkAutoStart();
     }, (this.config.rematchDelaySecs || 12) * 1000);
   }
@@ -481,6 +503,7 @@ export class ChessTable extends TableBase {
       this._clearTurnTimer();
       this.phase = 'WaitingForPlayers';
       this.game = null;
+      this._boardChanged();
     }
   }
 
@@ -516,9 +539,10 @@ export class ChessTable extends TableBase {
       }
       sendToPlayer(pid, { type: 'output', message: '⚠ Clock ran out. Move now or you forfeit.' });
       this._startTurnTimer();
+      this._boardChanged();
     }, secs * 1000);
 
-    this._turnTimer = { warnHandle, foldHandle, playerId: pid };
+    this._turnTimer = { warnHandle, foldHandle, playerId: pid, until: Date.now() + secs * 1000 };
   }
 
   _scheduleBotMove(seat) {
@@ -526,13 +550,16 @@ export class ChessTable extends TableBase {
     // The pause scales a little with how sharp the opponent is, so a strong
     // hustler visibly thinks and a weak one slaps pieces down.
     const think = 700 + Math.floor(Math.random() * 1200) + (seat.persona?.depth || 2) * 300;
-    this._botMoveTimer = setTimeout(() => {
-      if (!this.game || this.phase !== 'InProgress') return;
-      const actor = this.game.getCurrentActor();
-      if (!actor || actor.playerId !== seat.playerId) return;
-      const move = decideBotMove(this.game, seat);
-      if (!move) return;
-      const res = this.processMove(seat.playerId, move);
+    this._botMoveTimer = setTimeout(async () => {
+      const game = this.game, at = game?.history.length;
+      // theirs to move, still, in the game they were asked about: asked again after the wait, because Stockfish
+      // answers from another process and the game can be resigned, left or over by then
+      const theirs = () => this.game === game && !!game && this.phase === 'InProgress'
+        && game.history.length === at && game.getCurrentActor()?.playerId === seat.playerId;
+      if (!theirs()) return;
+      const move = await chooseBotMove(game, seat).catch(() => null);
+      if (!theirs()) return;
+      const res = move ? this.processMove(seat.playerId, move) : { ok: false };
       if (!res.ok) {
         // Never leave the board stalled on a bot with no clock: play anything legal.
         const any = generateMoves(this.game.position)[0];

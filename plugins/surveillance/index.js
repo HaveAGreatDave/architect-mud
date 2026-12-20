@@ -14,11 +14,12 @@ import { loggedPanelsSync } from '../../server/engine/presentation.js';
 import { textRender } from '../../server/engine/minigame.js';
 import { query } from '../../server/models/db.js';
 import { adjustCredits } from '../../server/engine/economy.js';
-import { getZone, getZonePlayers, getZoneNpcs, getZoneEnemies, getLivePlayer, getAllLivePlayers, spawnEnemySync, removeEnemyInstance, hasActivePlayers, world, insertFurniture, updateFurniture, deleteFurniture, getFurnitureById, getZoneFurniture } from '../../server/engine/world.js';
+import { getZone, getZonePlayers, getZoneNpcs, getZoneEnemies, getLivePlayer, getAllLivePlayers, spawnEnemySync, removeEnemyInstance, hasActivePlayers, world, isStreetLanding, insertFurniture, updateFurniture, deleteFurniture, getFurnitureById, getZoneFurniture } from '../../server/engine/world.js';
 import { resolveInventoryItem, giveItemById } from '../../server/engine/inventory.js';
 // Pathing, stepping and neighbour lookups all left with `huntStep` — the search is
 // the engine's CHASE node now, so this plugin no longer moves anything itself.
-import { exitTargets } from '../../server/engine/exits.js';
+import { exitTargets, neighborZoneIds } from '../../server/engine/exits.js';
+import { TILE_M } from '../../client/shared/world-scale.js';
 import { skillCheck, awardSkillUse, effectiveSkill } from '../../server/engine/skills.js';
 import { hackDifficulty, breachMargin, hasHackDeck, damageHackDeck } from '../../server/engine/hack-gear.js';
 import { visibleIntoxication, drugForItem } from '../../server/engine/drugs.js';
@@ -1414,10 +1415,11 @@ const DECAY_MS = 60000;          // time unseen before a star drops
 const wantedRuntime = new Map(); // playerId -> { stars, lastCrimeTs, lastSeenTs, hunters:Set, deployedTier }
 
 // Escalation ladder — the FULL desired roster at each star level. ★5 reuses the
-// existing Arbiter enemy template (see plugins/emergency/index.js).
+// existing Arbiter enemy template (see plugins/emergency/index.js). People, mostly:
+// a K9 comes with them on K9_P of pursuits at ★1–3 (rosterFor), never alone.
 const TIERS = {
   1: [['enemy_wanted_patrol_officer', 1]],
-  2: [['enemy_wanted_patrol_officer', 1], ['enemy_wanted_patrol_drone', 1]],
+  2: [['enemy_wanted_patrol_officer', 2]],
   3: [['enemy_wanted_enforcement_trooper', 2]],
   4: [['enemy_wanted_heavy_enforcer', 1], ['enemy_wanted_enforcement_trooper', 1]],
   5: [['enemy_arbiterclass_enforcement_unit', 2]],
@@ -1432,6 +1434,81 @@ function responseDelayMs(stars) {
   if (stars >= 2) return 45000;
   if (stars >= 1) return 90000;
   return 180000;   // half-star heat — they'll get to it eventually
+}
+
+// HOW A RESPONSE ARRIVES (docs/proposals/specter-patrols.md, "The response"). Units
+// don't appear at the scene: a patrol officer on foot within PULL_HOPS street tiles
+// is sent first, and the rest start STAGE_HOPS tiles out and walk in, so a walker
+// sees them come round the corner. They start STAGE_LEAD_MS early to make up the walk.
+const K9_P = 0.25;               // the share of ★1–3 pursuits that bring a dog
+const STAGE_HOPS = [6, 8];       // where the walk-in starts, in street tiles from the scene
+const PULL_HOPS = 6;             // a patrol officer this close is sent before anybody new
+const STAGE_LEAD_MS = 24000;     // six tiles at an officer's 4 s a tile
+const APPREHEND_REACH_M = 4;     // on foot, an officer has to be this close to put a hand on you
+const ON_FOOT_CHASE_S = 4;       // an officer's tile while the suspect is on foot: a run (streetfoes RESPOND_MS, 4.5 m/s)
+
+// The roster this pursuit wants: the tier's, plus a K9 if this pursuit drew one
+// (rolled once, so the roster doesn't change its mind every tick). At ★2 the dog
+// takes the second officer's place.
+function rosterFor(s) {
+  const tier = Math.floor(s.stars), base = TIERS[tier] || [];
+  if (s.k9 == null) s.k9 = Math.random() < K9_P;
+  if (!s.k9 || tier < 1 || tier > 3) return base;
+  const out = base.map(([t, n]) => [t, tier === 2 && t === 'enemy_wanted_patrol_officer' ? 1 : n]);
+  return [...out, [K9_TEMPLATE, 1]];
+}
+
+// Street tiles out from a zone, breadth first over exits: Map(zoneId -> hops), up to
+// `max` hops. Only open street on the surface map: no buildings, no rooms.
+const onStreet = (z) => !!z && z.map_id === 'map_world' && (z.grid_z ?? 0) === 0 && z.grid_x != null
+  && !z.flags?.is_building && !z.flags?.building_type && isStreetLanding(z.id);
+function streetHops(fromId, max) {
+  const dist = new Map([[fromId, 0]]);
+  let ring = [fromId];
+  for (let h = 1; h <= max && ring.length; h++) {
+    const next = [];
+    for (const id of ring) {
+      const z = getZone(id);
+      if (!z) continue;
+      for (const nid of neighborZoneIds(z)) {
+        if (dist.has(nid) || !onStreet(getZone(nid))) continue;
+        dist.set(nid, h); next.push(nid);
+      }
+    }
+    ring = next;
+  }
+  return dist;
+}
+// Where a new unit starts its walk in: a street tile STAGE_HOPS out from the scene,
+// the furthest it can find if the street runs out sooner, the scene itself if it's
+// not on the street (a room, the Under).
+function stagingZone(dist, sceneId) {
+  let best = [], far = 0;
+  for (const [id, h] of dist) {
+    if (h > STAGE_HOPS[1]) continue;
+    if (h >= STAGE_HOPS[0]) { if (far < STAGE_HOPS[0]) best = []; far = STAGE_HOPS[0]; best.push(id); }
+    else if (far < STAGE_HOPS[0] && h >= far) { if (h > far) best = []; far = h; best.push(id); }
+  }
+  return far > 0 && best.length ? best[Math.floor(Math.random() * best.length)] : sceneId;
+}
+// A patrol unit (plugins/patrol) close enough to send, of a kind the roster wants:
+// on its beat, not in a fight or a shakedown, not already somebody's.
+function patrolToPull(dist, tpl) {
+  let best = null, bh = Infinity;
+  for (const e of world.enemies.values()) {
+    if (e.templateId !== tpl || !e.flags?.patrol || !e.flags?.police || e.flags.hunter) continue;
+    if (e._dead || (e.hp ?? 1) <= 0 || e.targetId || e._shake) continue;
+    const h = dist.get(e.zoneId);
+    if (h != null && h <= PULL_HOPS && h < bh) { best = e; bh = h; }
+  }
+  return best;
+}
+// On foot, whether a unit that has reached the suspect's tile is near enough to
+// touch them yet: it walks across the tile first (plugins/streetfoes `respond`).
+function closeOnFoot(e, p) {
+  const f = p?._footPos, st = e?._street;
+  if (!p?._onFoot || !f || !st) return true;
+  return Math.hypot(st.x - f.x, st.y - f.y) * TILE_M <= APPREHEND_REACH_M;
 }
 
 // Chance, per pursuit step, that a searching hunter wanders to a random adjacent
@@ -1493,6 +1570,7 @@ function sendWantedHud(playerId, stars) { sendToPlayer(playerId, { type: 'wanted
 function despawnHunters(s) {
   for (const iid of s.hunters) removeEnemyInstance(iid);
   s.hunters.clear();
+  s.engaged = false;   // a new response comes to detain again
 }
 
 // A crime counts if a LENS or a BADGE is watching: a live (un-jammed) camera, or an
@@ -1794,10 +1872,11 @@ const APPREHEND_MAX = 3.5;            // at or under this, they detain rather th
 const APPREHEND_COOLDOWN_MS = 8000;  // grace after a break-away before they can re-grab
 const apprehending = new Map();       // suspectId -> { untilTs, officer, timer }
 
-// Reflexes 0 → 1s to react, 10 → 5s. Quick hands buy you a real chance to run.
+// Reflexes 0 → 8 s to choose, 10 → 12 s, about 10 s for most people. Long enough to read the three choices and think;
+// quick hands still buy a little more.
 function reflexWindowMs(reflex) {
   const r = Math.max(0, Math.min(10, Number(reflex) || 0));
-  return Math.round(1000 + 400 * r);
+  return Math.round(8000 + 400 * r);
 }
 
 async function startApprehension(suspect, s, officer) {
@@ -1808,7 +1887,7 @@ async function startApprehension(suspect, s, officer) {
   const windowMs = reflexWindowMs(suspect.stat_reflexes);
   const graceMs = windowMs + 900;   // server safety net, fires just after the client auto-submits
   const timer = setTimeout(() => resolveApprehension(suspect.id, 'submit').catch(() => {}), graceMs);
-  apprehending.set(suspect.id, { untilTs: now + graceMs, officer: officer.name, timer });
+  apprehending.set(suspect.id, { untilTs: now + graceMs, officer: officer.name, officerId: officer.instanceId || officer.id, timer });
   sendToPlayer(suspect.id, { type: 'apprehend_prompt', officer: officer.name, seconds: Math.round(windowMs / 100) / 10, stars: s.stars });
   sendToZone(suspect.current_zone, { type: 'ambient', message: `${officer.name} moves in on ${suspect.handle}, cuffs out. "Hands where I can see them."` });
 }
@@ -1825,6 +1904,20 @@ async function resolveApprehension(suspectId, choice) {
     s.apprehendCooldownUntil = Date.now() + APPREHEND_COOLDOWN_MS;
     sendToPlayer(suspectId, { type: 'system', message: `<span class="text-red">You wrench free and bolt: boots pounding after you.</span>` });
     await raiseWanted(suspect, 2, 'fleeing a lawful detainment', suspect.current_zone);
+  } else if (choice === 'engage') {
+    // You fight it out here. Every unit on the tile comes at you, and they take you
+    // alive if they put you down (the manhunt branch of searchAndPursue), as at ★4.
+    s.engaged = true;
+    s.apprehendCooldownUntil = Date.now() + APPREHEND_COOLDOWN_MS;
+    sendToPlayer(suspectId, { type: 'system', message: `<span class="text-red">You shove ${ap.officer}'s hand off and square up.</span>` });
+    sendToZone(suspect.current_zone, { type: 'ambient', message: `${suspect.handle} shoves ${ap.officer} off and squares up. "Resisting! Take them down!"` }, suspectId);
+    await raiseWanted(suspect, 1, 'resisting arrest', suspect.current_zone);
+    const first = world.enemies.get(ap.officerId) || (getZoneNpcs(suspect.current_zone) || []).find((n) => n.id === ap.officerId);
+    if (first) turnOn(first, suspect);
+    for (const iid of s.hunters) {
+      const e = world.enemies.get(iid);
+      if (e && e.zoneId === suspect.current_zone) turnOn(e, suspect);
+    }
   } else {
     // Suppress any re-prompt while booking runs (the palm minigame can take a few
     // seconds; a teleport to the cell ends co-location right after).
@@ -1834,9 +1927,11 @@ async function resolveApprehension(suspectId, choice) {
   }
 }
 
-// apprehendresolve <run|submit> — silent; the client apprehend modal fires this.
+// apprehendresolve <run|engage|submit> — silent; the client apprehend modal fires this.
+// The panel says Flee, Engage and Surrender; `flee` and `fight` are taken as their words.
+const APPREHEND_CHOICE = { run: 'run', flee: 'run', engage: 'engage', fight: 'engage' };
 async function cmdApprehendResolve(args, raw, player) {
-  const choice = (args[0] || '').toLowerCase() === 'run' ? 'run' : 'submit';
+  const choice = APPREHEND_CHOICE[(args[0] || '').toLowerCase()] || 'submit';
   await resolveApprehension(player.id, choice);
   return { type: 'noop' };
 }
@@ -2676,9 +2771,9 @@ async function clearWanted(playerId, reason) {
 // The K9 (the four-legged patrol drone) runs you down at twice an officer's pace: outrunning a dog takes a vehicle,
 // water or a door (docs/proposals/specter-patrols.md).
 const K9_TEMPLATE = 'enemy_wanted_patrol_drone';
-function spawnHunter(template, zoneId, suspectId) {
-  const inst = spawnEnemySync(template, zoneId);
+function spawnHunter(template, zoneId, suspectId, inst = spawnEnemySync(template, zoneId)) {
   inst.behaviour_graph = WANTED_HUNTER_GRAPH;
+  inst.behavior = template.behavior || inst.behavior;
   inst.home_zone = zoneId;
   inst.flags = {
     ...(inst.flags || {}),
@@ -2695,7 +2790,7 @@ function spawnHunter(template, zoneId, suspectId) {
   };
   inst.targetId = null;         // acquired by searchAndPursue only once co-located
   inst.aggroedAt = null;
-  if (inst._ai) inst._ai.flags.cried = false;
+  if (inst._ai) { inst._ai.flags.cried = false; inst._ai.currentNode = null; inst._ai.waitUntil = null; }
   return inst.instanceId;
 }
 
@@ -2715,8 +2810,11 @@ async function policeSpot(suspect, s) {
   const cop = copInZone(suspect.current_zone);
   if (!cop) return false;
   s.lastSeenTs = Date.now();   // eyes on you — heat doesn't bleed off in front of a cop
+  if (s.engaged) { turnOn(cop, suspect); return true; }   // you chose to fight: no more offers to come quietly
   if (s.stars <= APPREHEND_MAX) {
-    await startApprehension(suspect, s, cop).catch(e => console.error('[surveillance] cop apprehend error:', e.message));
+    // a dog on its beat stands you off for an officer; an officer has to reach you first on foot
+    if (cop.templateId === K9_TEMPLATE) k9Holds(cop, suspect, s);
+    else if (closeOnFoot(cop, suspect)) await startApprehension(suspect, s, cop).catch(e => console.error('[surveillance] cop apprehend error:', e.message));
   } else if (Date.now() - (s.copCalledTs || 0) > COP_RADIO_MS) {
     s.copCalledTs = Date.now();
     sendToZone(suspect.current_zone, { type: 'ambient', message: `${cop.name} clocks ${suspect.handle}, steps back, and talks fast into a shoulder mic.` });
@@ -2743,24 +2841,39 @@ async function searchAndPursue(suspectId, s) {
     if (!world.enemies.get(iid)) s.hunters.delete(iid);
   }
 
-  // Maintain the roster for the current tier — reinforcements muster at the scene.
-  const spawnZone = s.crimeZone || zone;
+  // Maintain the roster for the current tier. Nobody appears at the scene: a patrol
+  // unit nearby is sent first, and the rest walk in from a few streets off.
+  const scene = s.crimeZone || zone;
   const haveByTpl = new Map();
   for (const iid of s.hunters) {
     const e = world.enemies.get(iid);
     if (e) haveByTpl.set(e.templateId, (haveByTpl.get(e.templateId) || 0) + 1);
   }
-  let deployed = false;
-  for (const [tpl, n] of (TIERS[Math.floor(s.stars)] || [])) {
+  let dist = null, deployed = 0;
+  const sceneName = getZone(scene)?.name || 'the scene';
+  for (const [tpl, n] of rosterFor(s)) {
     const have = haveByTpl.get(tpl) || 0;
     for (let i = have; i < n; i++) {
       const template = await getEnemyTemplate(tpl);
       if (!template) continue;   // template not seeded — skip tier gracefully
-      s.hunters.add(spawnHunter(template, spawnZone, suspectId));
-      deployed = true;
+      dist ||= streetHops(scene, Math.max(STAGE_HOPS[1], PULL_HOPS));
+      const pull = patrolToPull(dist, tpl);
+      if (pull) {
+        s.hunters.add(spawnHunter(template, pull.zoneId, suspectId, pull));
+        sendToZone(pull.zoneId, { type: 'ambient', message: tpl === K9_TEMPLATE
+          ? `${pull.name} stops dead, ears up, and takes off toward ${sceneName}.`
+          : `${pull.name}'s radio crackles. They answer it and set off at a run toward ${sceneName}.` });
+      } else {
+        const from = stagingZone(dist, scene);
+        s.hunters.add(spawnHunter(template, from, suspectId));
+        sendToZone(from, { type: 'ambient', message: tpl === K9_TEMPLATE
+          ? 'A SPECTER K9 comes round the corner at a lope, nose down, heading your way.'
+          : 'A SPECTER-PD officer comes round the corner at a jog, one hand on the radio.' });
+      }
+      deployed++;
     }
   }
-  if (deployed) sendToZone(spawnZone, { type: 'ambient', message: 'Boots and servos: a SPECTER-PD unit fans out from the scene, hunting.' });
+  if (deployed) sendToZone(scene, { type: 'ambient', message: 'Somewhere close, a siren whoops twice and cuts out. They know where to come.' });
 
   // Engage if co-located. The SEARCH itself is no longer driven from here — each
   // unit's own CHASE node walks it toward the suspect on the AI tick, so this loop
@@ -2771,6 +2884,10 @@ async function searchAndPursue(suspectId, s) {
     // Keep the suspect id fresh — a unit mustered for one pursuit can outlive the
     // star level that made it, and CHASE reads this flag every beat.
     if (e.flags?.suspect_id !== suspectId) e.flags = { ...(e.flags || {}), suspect_id: suspectId };
+    // its pace: an officer after somebody on foot runs the street in GLASS (plugins/streetfoes respondStep), so a
+    // tile takes as long as the run does; a dog gallops either way
+    const pace = e.templateId === K9_TEMPLATE ? 2 : suspect._onFoot ? ON_FOOT_CHASE_S : 4;
+    if (e.flags.chase_speed_s !== pace) e.flags.chase_speed_s = pace;
     if (e.zoneId !== zone) {
       // Not here yet: stay non-hostile so the graph does not swing at anyone on
       // the way, and let CHASE keep walking it in.
@@ -2778,11 +2895,15 @@ async function searchAndPursue(suspectId, s) {
       e.aggroedAt = null;
     }
     if (e.zoneId === zone) {
-      if (s.stars <= APPREHEND_MAX) {
+      if (s.stars <= APPREHEND_MAX && !s.engaged) {
         // Petty-to-serious heat: detain, don't kill. Keep the unit non-hostile
         // (no targetId → the hunter graph won't ATTACK) and run the arrest prompt.
         e.targetId = null;
         e.aggroedAt = null;
+        // On foot it walks over first; a dog holds you there for its officer and
+        // never does the arresting itself.
+        if (!closeOnFoot(e, suspect)) continue;
+        if (e.templateId === K9_TEMPLATE) { k9Holds(e, suspect, s); continue; }
         startApprehension(suspect, s, e).catch(err => console.error('[surveillance] apprehend error:', err.message));
       } else {
         // FULL MANHUNT (≥4★). They still come at you hard — but a manhunt unit
@@ -2799,6 +2920,25 @@ async function searchAndPursue(suspectId, s) {
       }
     }
   }
+}
+
+// A unit or a police NPC starts on a suspect who chose to fight: an enemy takes them
+// as its target and takes them alive; an NPC officer fights them (combat.js NPC path).
+function turnOn(unit, suspect) {
+  if (!unit || unit._dead) return;
+  if (world.enemies.get(unit.instanceId) === unit) {
+    if (unit.targetId === suspect.id) return;
+    unit.targetId = suspect.id; unit.aggroedAt = Date.now(); unit._takesAlive = true;
+  } else if (!unit._combatTargetId) unit._combatTargetId = suspect.id;
+}
+
+// A K9 that reaches you first stands you off until an officer gets there.
+const K9_HOLD_MS = 15000;
+function k9Holds(e, suspect, s) {
+  if (Date.now() - (s.k9HeldTs || 0) < K9_HOLD_MS) return;
+  s.k9HeldTs = Date.now();
+  s.lastSeenTs = Date.now();
+  sendToZone(suspect.current_zone, { type: 'ambient', message: `${e.name} plants itself in front of ${suspect.handle}, hackles up, growling low. Its eye flicks blue: it has called it in.` });
 }
 
 async function wantedTick() {
@@ -2840,7 +2980,8 @@ async function wantedTick() {
     s.standDown = 0;
     // a citizen's call gets its patrol out quicker than a camera's 1★ does
     const callDue = !!s.call && Date.now() >= s.call.patrolAt;
-    if (s.hunters.size === 0 && !callDue && Date.now() - (s.pursuitStartTs || s.lastCrimeTs) < responseDelayMs(s.stars)) continue;
+    // (units start STAGE_LEAD_MS early, since they walk the last few streets in)
+    if (s.hunters.size === 0 && !callDue && Date.now() - (s.pursuitStartTs || s.lastCrimeTs) < Math.max(0, responseDelayMs(s.stars) - STAGE_LEAD_MS)) continue;
     await searchAndPursue(pid, s);
   }
 }
@@ -3562,4 +3703,4 @@ console.log('[surveillance] Plugin loaded.');
 
 // The log-rung hub renderer is pure over a payload, so regress can assert it
 // without planting a camera.
-export const _test = { renderHubText };
+export const _test = { renderHubText, rosterFor, streetHops, stagingZone, patrolToPull, closeOnFoot, resolveApprehension, apprehending, wantedState, wantedRuntime, despawnHunters, K9_TEMPLATE, STAGE_HOPS, PULL_HOPS, TIERS };

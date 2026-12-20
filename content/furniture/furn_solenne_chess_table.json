@@ -1,6 +1,11 @@
 {
   "description": "A card table of quartered walnut with a board inlaid flush into the top: ebony and holly, each square a separate piece of wood, the grain running the same way across all sixty-four. The set beside it's weighted rosewood and boxwood, kings collared in tarnished silver. Worth more than the chairs.",
   "flags": {
+    "game_config": {
+      "minBet": 100,
+      "moveTimerSecs": 180,
+      "rematchDelaySecs": 15
+    },
     "game_table_id": "gametable_solenne_chess",
     "interactions": [
       "examine"

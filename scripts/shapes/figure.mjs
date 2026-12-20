@@ -11,7 +11,7 @@
 // and the crowd's body drifting from the close-up one it's sampled from, which is the promise that
 // a person seen from the cab has the silhouette they have across a room.
 import { readdirSync, readFileSync } from 'node:fs';
-import { buildFigure, figureSole, FIGURE_CUT_NAMES, FIGURE_BONES, FIGURE_BONE, FIG_SLOT, SCULPT_BUILDS, FIGURE_FACIAL } from '../../client/game/js/panels/figure.js';
+import { buildFigure, figureSole, FIGURE_CUT_NAMES, FIGURE_BONES, FIGURE_BONE, FIG_SLOT, SCULPT_BUILDS, FIGURE_FACIAL, FIGURE_KEEP, figureAdopt, figureBuilt, figuresKept, figuresForget } from '../../client/game/js/panels/figure.js';
 import { hairlineAt, headMesh, skullPoint, HAIR_STYLES, SCULPT_HEADS } from '../../client/game/js/panels/actor-head.js';
 import { ACTOR_IDLES, ACTOR_CLIPS, ACTOR_ROOM_CLIPS, ACTOR_BODIES, ACTOR_ACTS, actorSkinAt, actorSkinMix, actorOutfit } from '../../client/game/js/panels/actor3d.js';
 import { actOfLine, speakerOf, NPC_ACTS } from '../../client/shared/npc-acts.js';
@@ -302,6 +302,21 @@ for (const level of ['hd', 'lite']) {
   const s = figureSole();
   if (s.some(([, y]) => y < 0.004 - 1e-9)) problems.push('the shoe sole dips under the ground line');
   if (!s.some(([z, y]) => Math.abs(y - 0.004) < 1e-6 && z > 0 && z < 0.05)) problems.push('the shoe sole isn\'t flat on the ground under the ball');
+}
+
+// ── kept, but not for ever (FIGURE_KEEP) ──
+// Every body anybody passed was kept for the session, a few megabytes each, and the tab ran out (2026-12-16).
+{
+  const was = { ...FIGURE_KEEP };
+  figuresForget();
+  Object.assign(FIGURE_KEEP, { keep: 4, idleMs: -1 });
+  for (let i = 0; i < 12; i++) figureAdopt({ style: 900 + i }, { i });
+  if (figuresKept() > 4) problems.push('figures pile up: ' + figuresKept() + ' kept of 12, past a cap of 4');
+  if (!figureBuilt({ style: 911 })) problems.push('the newest figure was let go');
+  Object.assign(FIGURE_KEEP, { keep: 4, idleMs: 60000 });
+  for (let i = 20; i < 30; i++) figureAdopt({ style: 900 + i }, { i });
+  if (figuresKept() < 10) problems.push('figures still in use were let go');
+  figuresForget(); Object.assign(FIGURE_KEEP, was);
 }
 
 if (problems.length) {

@@ -86,6 +86,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy unfolds off the outfall, and it keeps unfolding, toward $player.",

@@ -2,6 +2,7 @@
 //
 // ⚠ It owns no geometry and no palette. Vertices come from `captureModelMesh` and colours from the
 // caller (`WALL_COL`); two definitions of what a building looks like is the failure to avoid.
+import { handCaptureId, handCapture } from './stream-tape.js';
 import { trackGl } from './core/track.js';
 import { viewProjMatrix, mat4f } from './camera.js';
 import { HEIGHT_FOG_GLSL, LIGHT_SHAFT_GLSL } from './fog.js';
@@ -11,10 +12,13 @@ import { createSpriteLayer, SOFT_LIGHTS } from './sprites.js';
 import { createCurtainLayer } from './curtain.js';
 import { createRainLayer } from './rain.js';
 import { createSnowLayer } from './snow.js';
-import { createFogVolLayer } from './fog-vol.js';
+import { createBoltLayer } from './bolts.js';
+import { createFogVolLayer, FOG_LEAST } from './fog-vol.js';
+import { createRoomHazeLayer } from './room-haze.js';   // a club's air, its hazers' fog lit by its rig
+import { CLUB_DARK, clubHouseLevel, showClock } from './club-show.js';
 import { createDecalLayer } from './decals.js';
 import { createStrokeLayer } from './strokes.js';
-import { createInteriorLayer, INTERIOR_LIGHT } from './interiors.js';
+import { createInteriorLayer, interiorProgram, INTERIOR_LIGHT } from './interiors.js';
 import { createGlassDof, photoLensOn } from './glass-dof.js';
 import { roomDofOn } from './room-dof.js';
 import { createPanoLayer } from './pano.js';
@@ -23,7 +27,7 @@ import { createBillboardLayer } from './billboards.js';
 import { createGroundLayer } from './ground.js';
 import { createVolcanoLayer } from './volcano.js';
 import { createDriftLayer } from './drift.js';
-import { createSolidsLayer } from './solids.js';
+import { createSolidsLayer, solidsProgram } from './solids.js';
 import { createVehicleInkLayer } from './vehicle-ink.js';
 import { comicOn } from './house-style.js';
 import { createFaunaLayer } from './fauna.js';
@@ -44,6 +48,7 @@ import { createCloudLayer } from './clouds.js';
 import { createCloudVolume } from './cloudvol.js';
 import { createShadowLayer, SHADOW_BIAS_TILES } from './shadow.js';
 import { createPropShadowLayer, PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
+import { createFigShadowLayer, figBox, FIG_SHADOW_TUNE } from './figshadow.js';
 import { createLampShadowLayer } from './lampshadow.js';
 import { CLOUD_SHADOW_GLSL, CLOUD_SHADOW_UNIFORMS, bindCloudShadow } from './cloudshadow.js';
 import { createSSAOLayer } from './ssao.js';
@@ -51,6 +56,7 @@ import { createOccReadback, occPublish } from './occ-readback.js';
 import { createHDRLayer } from './hdr.js';
 import { createMirrorLayer } from './mirror.js';
 import { createSkylineStrip } from './skyline.js';
+import { courseTable } from '../murmur.js';
 // SSAO inverts depth back to tiles with the same clip constants the vertices went through.
 import { NEAR, FAR, zRow } from './camera.js';
 import { declareProgram, prewarmPrograms, prewarmDone, layerProgram } from './programs.js';
@@ -58,6 +64,7 @@ import { passTimer, passTimes, timerFor, timeMethods, cpuMark } from './core/tim
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, createLightGridTextures, bindNoLightGrid, makeGroundGrid, buildGroundGrid } from './lightgrid.js';
 import { createEnvCube, ENV_MAX_LOD } from './envcube.js';
+import { createCarProbe, PROBE_NEAR } from './car-probe.js';
 import { DETAIL_GLSL } from './core/glsl/detail.js';
 import { grimeGlsl } from './core/glsl/grime.js';
 import { detailTextures } from './core/detail/detail.js';
@@ -66,7 +73,7 @@ import { TILE_M, STOREY_TILES } from '../../../../shared/world-scale.js';
 import { curtainGlsl } from './core/glsl/curtain.js';
 // The pages as texture arrays (RENDER_TUNE.glAtlasArray; glass-modern.md item 5).
 import { atlasArrayVert, atlasArrayFrag, LAYER_STEP } from './core/glsl/atlas-array.js';
-import { layerArray, blitLayers, finishLayers, mipLayers, maxLayers } from './core/texture-array.js';
+import { layerArray, blitLayers, finishLayers, mipLayers, maxLayers, anisoTop } from './core/texture-array.js';
 import { watchLoss } from './core/lost.js';
 // The material detail's array (docs/proposals/material-detail.md, RENDER_TUNE.glDetail), on the one unit this program
 // had left (0 to 7, the light grid's 8 to 10, the prop map's 11, the night page's 12, the near shadow's 13, the cloud
@@ -92,6 +99,8 @@ const DETAIL_UNIT = 15;
 const STRIDE_FULL = 25, STRIDE_PACKED = 18;
 let STRIDE = STRIDE_FULL;
 
+// the street doors' cuts, filled each draw (uDoorA)
+const DOOR_A = new Float32Array(16), DOOR_B = new Float32Array(16), DOOR_C = new Float32Array(12);
 // The material table's size (windshield.js's MAT_ORDER, with headroom).
 // ⚠ An index past this is undefined behaviour in GLSL ES, never a clamp: see `wallMaterialId`.
 export const MAX_MATERIALS = 24;
@@ -244,6 +253,10 @@ uniform float uFadePass;
 uniform vec4 uCutA;
 uniform vec4 uCutB;
 uniform vec3 uCutTile;   // .z: how far the building reaches from its tile's middle at this floor (roomCut reach)
+// a street door's doorway, out of the model (street-doors.js streetDoorCuts)
+uniform vec4 uDoorA[4];
+uniform vec4 uDoorB[4];
+uniform vec3 uDoorC[4];
 // The ground-to-air crossfade. The 2-D pass multiplies every world object by it and drops the
 // object entirely below 0.02, which is how the Mode-7 city gives way to the flat airport scene
 // as you settle onto the deck. The mass had no idea it existed and drew the real city at full
@@ -626,6 +639,12 @@ void main() {
     vec2 q = vWorld.xy - uCutA.xy, t = abs(vWorld.xy - uCutTile.xy);
     float s = sin(uCutA.z), c = cos(uCutA.z), u = c * q.x + s * q.y, v = c * q.y - s * q.x;
     if (abs(u) < uCutA.w && v < uCutB.x && vWorld.z > uCutB.y && vWorld.z < uCutB.z && t.x < uCutTile.z && t.y < uCutTile.z) discard;
+  }
+  for (int i = 0; i < 4; i++) {
+    if (uDoorC[i].z < 0.5) break;
+    vec2 q = vWorld.xy - uDoorA[i].xy, E = uDoorA[i].zw;
+    float o = dot(q, E);
+    if (abs(q.x*E.y - q.y*E.x - uDoorB[i].x) < uDoorB[i].y && o > uDoorB[i].z && o < uDoorB[i].w && vWorld.z > uDoorC[i].x && vWorld.z < uDoorC[i].y) discard;
   }
   // ⚠ THE FAR DISSOLVE IS SPLIT ACROSS TWO DRAWS, because the floor and the roads are drawn AFTER
   // this pass and test against its depth. A building at 20% opacity in the haze band still wrote
@@ -1485,6 +1504,34 @@ export function createGLView(canvas, opts = {}) {
   if (!raw) return null;
   const tracked = opts.shared ? trackGl(raw) : null;
   const gl = tracked ? tracked.gl : raw;
+  // a view on a packing GL is the build's half of the world pass (viewHand); scripts/perf/hand-check.mjs records the walk's mass calls
+  const PACKV = gl.__packer === true, CAPV = handCaptureId('view', gl);
+  // ⚠ EVERY LAYER WITH A STREAM THAT `viewHand` LEAVES OUT IS MADE THROUGH THIS. On the build's thread its writes would be
+  // recorded for a drawing half that never takes them, and pile up till the tab dies (gl/stream-tape.js __packQuiet).
+  const unhanded = (make) => { if (PACKV) gl.__packQuiet(true); try { return make(); } finally { if (PACKV) gl.__packQuiet(false); } };
+  // On a packing view, the setters a build calls with whole pages (the atlas's) are logged for the hand and called
+  // again by the drawing view's take, with the same arguments: a page is an image, which goes beside the hand.
+  let VLOG = PACKV ? [] : null;
+  // ── THE SIZE THE SCENE DRAWS AT (RENDER_TUNE.glTaau, glass-120.md "Temporal upscaling") ──
+  // RS is { w, h } while the scene draws smaller than the canvas, from the float target's bind to the TAA split, and
+  // null otherwise. VW/VH are the size every pass of this view draws at; the canvas's own is the output's.
+  // ⚠ THE CONTEXT REPORTS IT TOO. Dozens of layers size their outlines, pixel lines and their own viewports off
+  // gl.drawingBufferWidth/Height, so while RS is set this context's own getters answer RS, shadowing the prototype's.
+  // Nothing outside this view reads this context, and the GL implementation doesn't read the JS property.
+  let RS = null;
+  // the size the world pass drew at this frame (null at the canvas's): the cloud passes bind the target again after it,
+  // to test against the city's depth, and take the same size (they're soft; they scale up plainly in the composite)
+  let RSframe = null;
+  const VW = () => (RS ? RS.w : canvas.width), VH = () => (RS ? RS.h : canvas.height);
+  if (!PACKV && typeof WebGL2RenderingContext !== 'undefined') {
+    try {
+      const P = WebGL2RenderingContext.prototype, dw = Object.getOwnPropertyDescriptor(P, 'drawingBufferWidth'), dh = Object.getOwnPropertyDescriptor(P, 'drawingBufferHeight');
+      if (dw && dw.get && dh && dh.get) {
+        Object.defineProperty(gl, 'drawingBufferWidth', { configurable: true, get() { return RS ? RS.w : dw.get.call(raw); } });
+        Object.defineProperty(gl, 'drawingBufferHeight', { configurable: true, get() { return RS ? RS.h : dh.get.call(raw); } });
+      }
+    } catch { /* a context that won't take it: the layers read the canvas's size, and the view never draws smaller */ }
+  }
   // ⚠ A lost context is silent, and without preventDefault it's permanent. The pass checks `lost()`
   // each frame; see docs/reference/glass-notes.md#a-pass-that-didnt-draw.
   // ⚠ STICKY. After preventDefault the browser RESTORES the context, isContextLost() reads false
@@ -1506,8 +1553,12 @@ export function createGLView(canvas, opts = {}) {
       lastPasses: trail.map(([n, t, ms]) => `${n}@${Math.round(t - born)}+${ms.toFixed(1)}ms`) };
   } });
   const timed = timerFor(gl);   // the passes inside `draw` (shadow, ssao, ...), timed apart from it
-  // Every declared layer program starts compiling now, side by side, before anything asks for one.
+  // the anisotropy limit, asked while nothing is queued (core/texture-array.js anisoTop): later it waits behind a frame
+  anisoTop(gl);
+  // Every declared layer program starts compiling now, side by side, before anything asks for one; the city's own in
+  // the form this view draws it (atlasArray), or the other was compiled for nothing and the real one cold, waited on.
   prewarmPrograms(gl);
+  if (!(opts.atlasArray > 0)) prewarmPrograms(gl, 'glass-flat');
 
   // RENDER_TUNE.glAtlasArray: fixed for the view's life (world.js makes a new view when it changes),
   // since the pages' sampler types are in the program's source.
@@ -1533,6 +1584,9 @@ export function createGLView(canvas, opts = {}) {
     cutA: gl.getUniformLocation(prog, 'uCutA'),
     cutB: gl.getUniformLocation(prog, 'uCutB'),
     cutTile: gl.getUniformLocation(prog, 'uCutTile'),
+    doorA: gl.getUniformLocation(prog, 'uDoorA'),
+    doorB: gl.getUniformLocation(prog, 'uDoorB'),
+    doorC: gl.getUniformLocation(prog, 'uDoorC'),
     nb: gl.getUniformLocation(prog, 'uNB'),
     atlasN: gl.getUniformLocation(prog, 'uAtlasN'),
     atlasNOn: gl.getUniformLocation(prog, 'uAtlasNOn'),
@@ -1677,7 +1731,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   for (let i = 0; i < MAX_MATERIALS; i++) matTab[i * 4] = 1;
 
   const vao = gl.createVertexArray();
-  const buf = gl.createBuffer();
+  let buf = gl.createBuffer(), massBytes = 0;   // (massGrow swaps the buffer; massBytes is what it holds, on the drawing side)
   let count = 0;
   // ⚠ With the pages as arrays, a 2-D sampler left at its default unit 0 sits on the atlas's unit with
   // another type, and the draw fails. The ones draw() sets only sometimes are given their units here.
@@ -1709,6 +1763,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
 
   // One texture for the whole city (gl/atlas.js), so the skyline is one draw call.
   function setAtlas(canvas) {
+    if (VLOG) VLOG.push(['setAtlas', [canvas]]);
     if (!canvas) { hasAtlas = false; atlasW = atlasH = 0; return; }
     atlasW = canvas.width; atlasH = canvas.height;
     if (!atlasTex) atlasTex = gl.createTexture();
@@ -1727,6 +1782,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // The material page: the atlas's twin, same rects. ⚠ NEAREST, or a pane edge blurs into the wall.
   let matPageTex = null, hasMatPage = false;
   function setMatPage(canvas) {
+    if (VLOG) VLOG.push(['setMatPage', [canvas]]);
     if (!canvas) { hasMatPage = false; return; }
     if (!matPageTex) matPageTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, matPageTex);
@@ -1742,6 +1798,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // the atlas is (LINEAR down, NEAREST up), so the shader's blend is the canvas's blend.
   let nightTex = null, hasNightPage = false;
   function setNightPage(canvas) {
+    if (VLOG) VLOG.push(['setNightPage', [canvas]]);
     if (!canvas) { hasNightPage = false; return; }
     if (!nightTex) nightTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, nightTex);
@@ -1759,10 +1816,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   let frameRow = 0;
   // The sky as a cube for reflections (RENDER_TUNE.glEnvCube; gl/envcube.js), built on first use.
   let envCube = null;
+  // The cube the frame's main pass reflected, kept for the vehicles' coats (drawSolids); null with glEnvCube off.
+  let skyCube = null;
+  // The street round your own vehicle (RENDER_TUNE.glCarProbe; gl/car-probe.js), made the first time it's drawn.
+  let carProbe = null, probeOn = false;
   // The surface page: height and roughness (RENDER_TUNE.glSurfPage), uploaded like the material page.
   // ⚠ LINEAR, unlike the other two pages: NEAREST turns every joint into a one-texel cliff.
   let surfPageTex = null, hasSurfPage = false;
   function setSurfPage(canvas) {
+    if (VLOG) VLOG.push(['setSurfPage', [canvas]]);
     if (!canvas) { hasSurfPage = false; return; }
     if (!surfPageTex) surfPageTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, surfPageTex);
@@ -1787,6 +1849,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // `to` (glBakeBudget's spread, world.js): fill layers from..to only, with their own mips (mipLayers). The arrays
   // are made on the first call and kept by the next, as an append is.
   function setAtlasLayers(st, from = 0, atlas = null, to = Infinity) {
+    if (VLOG) VLOG.push(['setAtlasLayers', [st, from, atlas, to]]);
     if (!ARR) return false;
     if (!st || !atlas) { hasAtlas = hasMatPage = hasNightPage = hasSurfPage = false; atlasW = atlasH = 0; return !st; }
     const t0 = performance.now();
@@ -1846,6 +1909,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // RENDER_TUNE.glPackVert: the layout is chosen per view, and changing it drops the kept buffer.
   let packed = false;
   function setVertPack(on) {
+    if (CAPV) handCapture(CAPV, 'setVertPack', arguments);
     on = !!on;
     if (on === packed) return false;
     packed = on; STRIDE = on ? STRIDE_PACKED : STRIDE_FULL; kept = null;
@@ -1880,7 +1944,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // ⚠ Degenerate faces carry a [0, 0, 0] normal (truthy), and normalize() of it is NaN, which
       // paints the surface black. Catch zero length, not just a missing normal.
       const nn = f.n;
-      const n = (nn && (nn[0] || nn[1] || nn[2])) ? nn : [0, 0, 1];
+      const n0 = (nn && (nn[0] || nn[1] || nn[2])) ? nn : [0, 0, 1], vn = f.vn || null;   // vn: a sculpted face's own normal a vertex (glass/sculpture.js)
       // The face's UV mapped into its atlas rect (untextured: one texel). ⚠ The rect is per tile, so
       // the group goes with it: a blacked-out block and a lit one share face objects.
       const uv = f.uv || null, rc = (rectOf ? rectOf(f, grp) : f.rect) || [0, 0, 0, 0];
@@ -1901,7 +1965,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       for (let i = 1; i + 1 < f.p.length; i++) {
         for (let e = 0; e < 3; e++) {
           const k = e === 0 ? 0 : i + e - 1;
-          const p = f.p[k], t = uv ? uv[k] : null;
+          const p = f.p[k], t = uv ? uv[k] : null, n = vn ? vn[k] : n0;
           const wx = p[0] + ox, wy = p[1] + oy, wz = p[2];
           if (wx < gx0) gx0 = wx; if (wx > gx1) gx1 = wx;
           if (wy < gy0) gy0 = wy; if (wy > gy1) gy1 = wy;
@@ -1915,7 +1979,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
             data[o + 8] = u0 + du * (t ? t[0] : 0); data[o + 9] = v0 + dv * (t ? t[1] : 0);
             data[o + 10] = ed ? ed[k * 4] : 1e6; data[o + 11] = ed ? ed[k * 4 + 1] : 1e6;
             data[o + 12] = ed ? ed[k * 4 + 2] : 1e6; data[o + 13] = ed ? ed[k * 4 + 3] : 1e6;
-            const rmp = (z1 - p[2]) / dz;
+            const rmp = vn ? 0.3 : (z1 - p[2]) / dz;   // a sculpture takes one value: the ramp would shade every triangle by itself
             PV.u16[h + 28] = Math.round((rmp < 0 ? 0 : rmp > 1 ? 1 : rmp) * 65535);
             PV.u8[b + 58] = un8(f.ao ? f.ao[k] : 1); PV.u8[b + 59] = 0;
             // ⚠ The atlas array's layer rides in the material, as in the float layout below; without it every packed wall
@@ -1928,7 +1992,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           data[o + 3] = n[0]; data[o + 4] = n[1]; data[o + 5] = n[2];
           data[o + 6] = cr; data[o + 7] = cg; data[o + 8] = cb;
           data[o + 9] = u0 + du * (t ? t[0] : 0); data[o + 10] = v0 + dv * (t ? t[1] : 0);
-          data[o + 11] = (z1 - p[2]) / dz;
+          data[o + 11] = vn ? 0.3 : (z1 - p[2]) / dz;
           data[o + 12] = fa;
           data[o + 13] = flat;
           data[o + 14] = jit;
@@ -1950,9 +2014,36 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const vertsOf = (grp) => { let n = 0; for (const f of grp.faces) n += (f.p.length - 2) * 3; return n; };
   // The buffer, its layout and the attribute pointers, from `data`.
   function massLayout(data, usage) {
+    // A packing view (glass-120.md phase 5 step 5) records the write for massHand; the drawing view plays it here.
+    // (the array goes as it is when nothing here keeps it: a packing view's kept mass has no copy, see uploadKept)
+    if (PACKV) { massOps.push(['L', kept && kept.data === data ? data.slice() : data, usage === gl.STATIC_DRAW ? 0 : 1]); return; }
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+    gl.bufferData(gl.ARRAY_BUFFER, data, massStatic ? gl.STATIC_DRAW : usage);
+    massBytes = data.byteLength;
+    massAttribs();
+  }
+  // A bigger buffer with what the old one held copied over on the GPU, for a packing view's grown kept mass (uploadKept's
+  // 'G'): it keeps no copy of the mass to send whole.
+  function massGrow(bytes, usage) {
+    const nb = gl.createBuffer();
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, nb);
+    gl.bufferData(gl.COPY_WRITE_BUFFER, bytes, massStatic ? gl.STATIC_DRAW : usage);
+    if (massBytes > 0) {
+      gl.bindBuffer(gl.COPY_READ_BUFFER, buf);
+      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, Math.min(massBytes, bytes));
+      gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+    }
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+    gl.deleteBuffer(buf);
+    buf = nb; massBytes = bytes;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    massAttribs();
+  }
+  // The attribute pointers on the bound buffer, into the VAO, which is left unbound.
+  function massAttribs() {
     const S = STRIDE * 4;
     if (packed) {
       gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, S, 0);
@@ -1985,6 +2076,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     gl.bindVertexArray(null);
   }
   function uploadGroups(groups, rectOf, nb) {
+    if (CAPV) handCapture(CAPV, 'uploadGroups', arguments);
     kept = null;
     const NB = nb == null ? null : nb > 0 ? (nb < 1 ? nb : 1) : 0;   // null: the shader blends (glDuskGPU)
     let verts = 0;
@@ -2019,23 +2111,40 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // holes over FRAG_MAX repack from scratch.
   // ⚠ Draw order is slot order, not cell order; only coplanar faces and the faded band can tell.
   let kept = null;
+  // ⚠ THE KEPT MASS AS A STATIC BUFFER (RENDER_TUNE.glMassStatic, glass-120.md "The mass buffer's hint"). The kept mass
+  // is laid out once and patched by range, and was made DYNAMIC_DRAW for that. ANGLE on D3D11 keeps a dynamic buffer
+  // where the GPU reads it slowly: every pass that drew the mass (the main view, the reflection, SSAO's depth, the sun's)
+  // paid for it, about 10 ms of a 28 ms frame at 1080p. A static buffer takes the same range writes. 0 is the old hint.
+  let massStatic = 0;
+  function setMassHint(on) {
+    on = on > 0 ? 1 : 0;
+    if (on === massStatic) return;
+    massStatic = on;
+    if (kept && !PACKV) { if (kept.data) massLayout(kept.data, gl.DYNAMIC_DRAW); else if (massBytes > 0) massGrow(massBytes, gl.DYNAMIC_DRAW); }
+  }
   const FRAG_MAX = 0.35, KEPT_ROOM = 1.25;
   function uploadKept(groups, rectOf, nb, full) {
+    if (CAPV) handCapture(CAPV, 'uploadKept', arguments);
     const NB = nb == null ? null : nb > 0 ? (nb < 1 ? nb : 1) : 0;   // null: the shader blends (glDuskGPU)
     const K = kept;
     if (full || !K || K.nb !== NB) return keptFresh(groups, rectOf, NB);   // full when the atlas moved (world.js)
     const seen = new Set();
     for (const g of groups) seen.add(g.key);
-    const dirty = [];
+    // ⚠ THE KEPT MASS HAS NO COPY ON THE CPU (K.data null, 2026-12-18). It was a Float32Array of every vertex in the
+    // window, 54 MB on Full in the street's build worker, kept so a grown buffer could go up whole and a range be read
+    // from it. Now a freed range is zeroed on the GPU ('Z'), a new group packed on its own ('S'), and a grown buffer
+    // copied over on the GPU ('G', massGrow), sent at once or, on a packing view, played by the drawing one (massTake),
+    // so both make the same calls (scripts/perf/hand-check.mjs). Only a harness's `__massDebug` keeps the copy.
+    const M = !!K.data;
+    const dirty = [], zero = [], put = [];
     for (const [key, sl] of K.slots) {
       if (seen.has(key)) continue;
-      K.data.fill(0, sl.at * STRIDE, (sl.at + sl.n) * STRIDE);
-      dirty.push(sl.at, sl.n);
+      if (M) { K.data.fill(0, sl.at * STRIDE, (sl.at + sl.n) * STRIDE); dirty.push(sl.at, sl.n); } else zero.push(sl.at, sl.n);
       K.free.push([sl.at, sl.n]);
       K.slots.delete(key);
     }
     keptMerge(K);
-    let capV = K.data.length / STRIDE, regrown = false;
+    let capV = M ? K.data.length / STRIDE : K.cap, regrown = false;
     for (const g of groups) {
       if (K.slots.has(g.key)) continue;
       const n = vertsOf(g);
@@ -2053,25 +2162,40 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
         // 30-50 ms of the frame. The copy keeps every slot where it is, and the whole buffer goes up once.
         if (K.end + n > capV) {
           const cap2 = Math.ceil(Math.max(capV * 2, (K.end + n) * KEPT_ROOM));
-          const d2 = new Float32Array(cap2 * STRIDE);
-          d2.set(K.data);
-          K.data = d2; capV = cap2; regrown = true;
+          if (M) { const d2 = new Float32Array(cap2 * STRIDE); d2.set(K.data); K.data = d2; }
+          K.cap = capV = cap2; regrown = true;
         }
         at = K.end; K.end += n;
       }
-      packGroup(K.data, at * STRIDE, g, rectOf, NB);
+      if (M) { packGroup(K.data, at * STRIDE, g, rectOf, NB); dirty.push(at, n); }
+      else { const one = new Float32Array(n * STRIDE); packGroup(one, 0, g, rectOf, NB); put.push([at, one]); }
       K.slots.set(g.key, { at, n, x0: GB.x0, x1: GB.x1, y0: GB.y0, y1: GB.y1, z0: GB.z0, z1: GB.z1, jit: g.jit || 0 });
-      dirty.push(at, n);
     }
     keptMerge(K);
     let holes = 0;
     for (const fb of K.free) holes += fb[1];
     if (holes > FRAG_MAX * K.end) return keptFresh(groups, rectOf, NB);
+    if (!M) {
+      const op = PACKV ? (o) => massOps.push(o) : massOp;
+      if (regrown) op(['G', capV * STRIDE * 4, 1]);
+      if (zero.length || put.length) {
+        op(['B']);
+        for (let i = 0; i < zero.length; i += 2) if (zero[i + 1] > 0) op(['Z', zero[i], zero[i + 1]]);
+        for (const [at, one] of put) if (one.length) op(['S', at, one]);
+      }
+      keptFinish(K);
+      return count;
+    }
     if (regrown) { massLayout(K.data, gl.DYNAMIC_DRAW); keptFinish(K); return count; }
     if (!dirty.length) return count;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    for (let i = 0; i < dirty.length; i += 2) {
-      if (dirty[i + 1] > 0) gl.bufferSubData(gl.ARRAY_BUFFER, dirty[i] * STRIDE * 4, K.data, dirty[i] * STRIDE, dirty[i + 1] * STRIDE);
+    if (PACKV) {
+      massOps.push(['B']);
+      for (let i = 0; i < dirty.length; i += 2) if (dirty[i + 1] > 0) massOps.push(['S', dirty[i], K.data.slice(dirty[i] * STRIDE, (dirty[i] + dirty[i + 1]) * STRIDE)]);
+    } else {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      for (let i = 0; i < dirty.length; i += 2) {
+        if (dirty[i + 1] > 0) gl.bufferSubData(gl.ARRAY_BUFFER, dirty[i] * STRIDE * 4, K.data, dirty[i] * STRIDE, dirty[i + 1] * STRIDE);
+      }
     }
     keptFinish(K);
     return count;
@@ -2091,7 +2215,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     let verts = 0;
     for (const g of groups) verts += vertsOf(g);
     const data = new Float32Array(Math.ceil(verts * KEPT_ROOM + 1024) * STRIDE);
-    const K = { data, slots: new Map(), free: [], end: 0, nb: NB };
+    const K = { data: !PACKV && globalThis.__massDebug ? data : null, cap: data.length / STRIDE, slots: new Map(), free: [], end: 0, nb: NB };
     let o = 0;
     for (const g of groups) {
       const at = o / STRIDE;
@@ -2121,6 +2245,34 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     count = K.end;
     meshBuild++;
     bounds = rs.length ? { x0: bx0, x1: bx1, y0: by0, y1: by1, z0: Math.min(0, bz0), z1: bz1 } : null;
+  }
+  // The mass's hand-over (glass-120.md phase 5 step 5). On a packing GL (gl/stream-tape.js makePackGL) massLayout and
+  // uploadKept's ranges are recorded, not sent; `massHand` gives them with what the draw and the shadow maps read,
+  // and the drawing view's `massTake` sends them (the vertex layout follows `packed`, which both views are told).
+  let massOps = [], massZero = null;
+  // One of uploadKept's range ops, sent: 'G' grow, 'B' bind, 'Z' zero a range, 'S' write one.
+  function massOp(op) {
+    if (op[0] === 'G') massGrow(op[1], op[2] ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+    else if (op[0] === 'B') gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    else if (op[0] === 'Z') {
+      const n = op[2] * STRIDE;
+      if (!massZero || massZero.length < n) massZero = new Float32Array(Math.max(n, massZero ? massZero.length * 2 : 1 << 16));
+      gl.bufferSubData(gl.ARRAY_BUFFER, op[1] * STRIDE * 4, massZero, 0, n);
+    } else gl.bufferSubData(gl.ARRAY_BUFFER, op[1] * STRIDE * 4, op[2], 0, op[2].length);
+  }
+  function massHand() {
+    const ops = massOps; massOps = [];
+    return { ops, ranges, count, bounds, meshBuild, packed };
+  }
+  function massTake(h) {
+    // a harness's tally (`globalThis.__tapeStat`, gl/stream-tape.js): the mass's layouts ('mL#') and range writes ('mS#', 'mS' floats)
+    const TS = globalThis.__tapeStat;
+    if (TS) for (const op of h.ops) { if (op[0] === 'L') TS['mL#'] = (TS['mL#'] || 0) + 1; else if (op[0] === 'S') { TS['mS#'] = (TS['mS#'] || 0) + 1; TS.mS = (TS.mS || 0) + op[2].length; } }
+    for (const op of h.ops) {
+      if (op[0] === 'L') { if (packed !== h.packed) setVertPack(h.packed); massLayout(op[1], op[2] ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); }
+      else massOp(op);
+    }
+    ({ ranges, count, bounds, meshBuild } = h);
   }
   // The kept buffer's frame to the window's, set by world.js every frame (0 for uploadGroups).
   let massShift = [0, 0];
@@ -2225,13 +2377,43 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (!P || !P.sun) return null;
     if (!propLayer && !propTried) {
       propTried = true;
-      try { propLayer = createPropShadowLayer(gl); } catch { propLayer = null; }
+      try { propLayer = unhanded(() => createPropShadowLayer(gl)); } catch { propLayer = null; }
     }
     if (!propLayer) return null;
-    const r = timed('propshadow', () => propLayer.render(P.sun, P.eye, P.fwd, P.casters));
+    // the close-up people cast with their own bodies (gl/figshadow.js), here and on the fine map figPass draws
+    const C = figCast;
+    const r = timed('propshadow', () => propLayer.render(P.sun, P.eye, P.fwd, C ? { ...P.casters, figs: C } : P.casters));
     propFrame = r ? { ...r, wall: P.wall, ground: P.ground } : null;
     propLast = propFrame;
     return propFrame;
+  }
+
+  // ── AND THE PEOPLE NEAR YOU, ON A FINE MAP OF THEIR OWN ─────────────────────
+  // gl/figshadow.js, RENDER_TUNE.glFigShadow. `figCast` is this frame's casters (street-hd.js shadowCasters:
+  // last frame's close-up poses), asked for before propPass so the prop map draws the same bodies in place of
+  // their slabs. `figFrame` is what the ground, the floor and the street kit read; null is off.
+  let figLayer = null, figTried = false, figFrame = null, figCast = null;
+  function figCasters(opts) {
+    figCast = null;
+    const F = opts.figShadow;
+    if (!F || !F.sun || !shd) return null;
+    const C = shd.shadowCasters(F.eye, FIG_SHADOW_TUNE);
+    if (C) C.box = figBox(C.pts, C.s);
+    figCast = C && C.box ? C : null;
+    return figCast;
+  }
+  function figPass(opts) {
+    figFrame = null;
+    const F = opts.figShadow;
+    if (!F || !figCast) return null;
+    if (!figLayer && !figTried) {
+      figTried = true;
+      try { figLayer = createFigShadowLayer(gl); } catch { figLayer = null; }
+    }
+    if (!figLayer) return null;
+    const r = timed('figshadow', () => figLayer.render(F.sun, figCast));
+    figFrame = r ? { ...r, ground: F.ground } : null;
+    return figFrame;
   }
 
   // ── AND UNDER THE STREET LAMPS ──────────────────────────────────────────────
@@ -2247,7 +2429,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (!P || !P.lamps || !P.lamps.length) return null;
     if (!lampLayer && !lampTried) {
       lampTried = true;
-      try { lampLayer = createLampShadowLayer(gl); } catch { lampLayer = null; }
+      try { lampLayer = unhanded(() => createLampShadowLayer(gl)); } catch { lampLayer = null; }
     }
     if (!lampLayer) return null;
     lampFrame = timed('lampshadow', () => lampLayer.render(P.lamps, P.casters, P.k));
@@ -2329,7 +2511,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       hdrTried = true;                        // one attempt per view; a driver that refused once will refuse again
       try { hdr = createHDRLayer(gl); } catch { hdr = null; }
     }
-    if (!hdr || !hdr.bind(canvas.width, canvas.height)) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return false; }
+    if (!RS && RSframe) RS = RSframe;   // a pass after the world's, on its depth (see RSframe)
+    if (!hdr || !hdr.bind(canvas.width, canvas.height, 4, RS ? [RS.w, RS.h] : null)) { RS = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return false; }
     targetLive = true;
     // Linear light only ever lives in the float target (RENDER_TUNE.glLinear; see colour.js).
     LIN.out = opts.linear > 0 ? 1 : 0;
@@ -2341,10 +2524,11 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
 
   // The TAA split (RENDER_TUNE.glTaa): see `split` in hdr.js. False, with the frame left as it was,
   // when the float target isn't live or the resolve can't run.
-  function taaSplit(o) { return !!(hdr && targetLive && hdr.split && hdr.split(o)); }
+  function taaSplit(o) { const ok = !!(hdr && targetLive && hdr.split && hdr.split(o)); if (ok) RS = null; return ok; }
 
   // A no-op when the float path isn't live, so callers can call it unconditionally.
   function composite(opts = {}) {
+    RS = null;   // the frame's drawing is done; anything after draws at the canvas's size
     // A linear target is encoded back to display values at the end of the composite.
     // inside a room, ROOM's lens over the frame (gl/glass-dof.js), its planes in metres through the room's scale
     const inRoom = rooms && rooms.inside && rooms.ready.length;
@@ -2382,13 +2566,18 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ A COPY OF THE MATRIX, never mat4f's: that one is a shared scratch the next draw overwrites.
     if (!into && !fade) worldSun = sun ? { tex: sun.tex, vp: new Float32Array(sunVP(opts)), texel: sun.texel, bias: opts.sunShadow.bias } : null;
     // Not skipped with the mass: the road reads it too. The mirror draws without it.
+    if (!fade && !into) figCasters(opts);
     const prop = fade ? fadeKept.prop : into ? null : propPass(opts);
+    if (!fade && !into) figPass(opts);
     // The weather's shadow; the mirror draws without it, as without the prop map.
     const cloudSh = fade ? fadeKept.cloudSh : into ? null : (opts.cloudShadow || null);
     if (!fade && !into) lampPass(opts);
     // the newest occlusion answer whose readback has landed, for the windshield to ask next frame (never waits)
     if (!fade && !into && occRB) occPublish(opts.occId, occRB.poll());
-    const W = into ? into[0] : canvas.width, H = into ? into[1] : canvas.height;
+    // RENDER_TUNE.glTaau: the frame's own pass draws at `opts.taauIn` until the TAA split (RS above); the mirror and the
+    // fade pass take what's set
+    if (!into && !fade) RSframe = RS = opts.taauIn && opts.hdr > 0 && opts.taauIn[0] < canvas.width ? { w: opts.taauIn[0] | 0, h: opts.taauIn[1] | 0 } : null;
+    const W = into ? into[0] : VW(), H = into ? into[1] : VH();
     const occl = fade ? fadeKept.occl : into ? null : ssaoPass(cam, opts, W, H);
     const ssaoTex = occl ? occl.ao : null, inkTex = occl ? occl.ink : null;
     // the rooms read the same occlusion (gl/interiors.js uAoTex), the frame's own pass only
@@ -2399,6 +2588,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // Split only on the screen and only with a band (the mirror has no floor drawn after it).
     const split = !into && !fade && !!opts.fadeSplit && opts.hazeNear != null && !opts.skipMass && count > 0;
     if (!fade) fadeKept = split ? { envTex, sun, occl, prop, cloudSh } : null;
+    if (!fade && !into) skyCube = envTex;
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     // ⚠ No backface cull: buildings aren't closed (soffits, canopy undersides).
@@ -2434,6 +2624,11 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     gl.uniform4f(loc.cutA, cut ? cut.x : 0, cut ? cut.y : 0, cut ? cut.rad : 0, cut ? cut.half : 0);
     gl.uniform4f(loc.cutB, cut ? cut.back : 0, cut ? cut.z0 : 0, cut ? cut.z1 : 0, cut ? 1 : 0);
     gl.uniform3f(loc.cutTile, cut ? cut.tx : 0, cut ? cut.ty : 0, cut ? (cut.reach || 0.5) : 0.5);
+    // the model's own door where a street door stands (uDoorA): a fixed 4, the unused ones off
+    { const dc = opts.doorCuts || [], A = DOOR_A, B = DOOR_B, C = DOOR_C;
+      A.fill(0); B.fill(0); C.fill(0);
+      for (let i = 0; i < Math.min(4, dc.length); i++) { A.set(dc[i].a, i * 4); B.set(dc[i].b, i * 4); C.set([dc[i].c[0], dc[i].c[1], 1], i * 3); }
+      if (loc.doorA) { gl.uniform4fv(loc.doorA, A); gl.uniform4fv(loc.doorB, B); gl.uniform3fv(loc.doorC, C); } }
     const k = opts.keyDir || [-0.7, 0.35, -0.7];
     gl.uniform3f(loc.keyDir, k[0], k[1], k[2]);
     // ⚠ `shadow` is the vertex-light base colour and `sunShadow` is the sun. An object in `shadow`
@@ -2682,7 +2877,10 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // RENDER_TUNE.glMassCull: only the tiles whose box reaches the view. See viewRuns.
       // `cullBox` (gl/world.js interiorCut, NDC [x0, x1, y0, y1]): inside a room, the cull's frustum is narrowed to the
       // window's box, so a tile seen only past the walls isn't sent. The draw's own matrix is untouched.
-      const drawn = opts.massCull > 0 ? drawRuns(viewRuns(cropVP(shiftVP(vpA, massShift), opts.cullBox))) : (gl.drawArrays(gl.TRIANGLES, 0, count), count);
+      // `cullFar` (the mirror's reach): the tiles past it ahead of the eye aren't sent
+      const cullM = opts.cullFar > 0 ? viewProjMatrix(cam, opts.cssH || H, undefined, opts.cullFar) : vpA;
+      const runs = opts.massCull > 0 || opts.cullFar > 0 ? viewRuns(cropVP(shiftVP(cullM, massShift), opts.cullBox)) : null;
+      const drawn = runs ? drawRuns(runs) : (gl.drawArrays(gl.TRIANGLES, 0, count), count);
       if (!into) massDrawn = drawn;
     }
     gl.bindVertexArray(null);
@@ -2805,26 +3003,27 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // ⚠ Two heights: the matrix takes the camera's (CSS px), the viewport the canvas's (device px).
   function drawSprites(cam, list, cssH, intensity) {
     if ((!list || !list.length) && !sprites) return 0;
-    const L = spriteLayer(), w = windowFrame(cam), sp = splitGroups(list || [], w.ox, w.oy);
-    L.upload(sp.rest, w.ox, w.oy, sp.groups);
+    const L = spriteLayer(), w = windowFrame(cam);
+    if (!(REDRAW && upKeep.sprites) && !upThisFrame('sprites', list)) { const sp = splitGroups(list || [], w.ox, w.oy); L.upload(sp.rest, w.ox, w.oy, sp.groups); }
+    upKeep.sprites = true;
     // The scene's depth for the lights' soft edge (sprites.js). Null off the float target, and they draw hard-edged.
     const depth = hdr && targetLive && hdr.depthCopy && SOFT_LIGHTS.on ? hdr.depthCopy() : null;
-    return L.draw(w.cam, canvas.width, canvas.height, cssH, intensity, depth);
+    return L.draw(w.cam, VW(), VH(), cssH, intensity, depth);
   }
 
   // The cloud deck, a second pass over the same depth buffer (gl/clouds.js).
   let clouds = null;
-  const cloudLayer = () => (clouds || (clouds = createCloudLayer(gl)));
+  const cloudLayer = () => (clouds || (clouds = unhanded(() => createCloudLayer(gl))));
   function drawCloudDeck(cam, cards, cssH, opts = {}) {
     if (!cards || !cards.length) return 0;
     const L = cloudLayer();
     if (opts.noise) L.setNoise(opts.noise);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.viewport(0, 0, VW(), VH());
     // ⚠ Colour only: clearing depth puts every cloud in front of every tower.
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     L.upload(cards);
-    return L.draw(cam, canvas.width, canvas.height, cssH, opts);
+    return L.draw(cam, VW(), VH(), cssH, opts);
   }
 
   // The deck as a raymarched volume (RENDER_TUNE.glCloudVol; gl/cloudvol.js), replacing the cards.
@@ -2832,17 +3031,19 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   function drawCloudVolume(cam, vol, cssH, opts = {}) {
     if (!vol || !vol.cells || !vol.cells.length) return 0;
     if (!cloudVol) cloudVol = createCloudVolume(gl);
-    return cloudVol.draw(cam, canvas.width, canvas.height, cssH, vol, { ...opts, fb: hdr ? hdr.drawFbo : null });
+    return cloudVol.draw(cam, VW(), VH(), cssH, vol, { ...opts, fb: hdr ? hdr.drawFbo : null });
   }
 
   // The Curtain. Lazy.
   let curtain = null;
   const curtainLayer = () => (curtain || (curtain = createCurtainLayer(gl)));
   function drawCurtain(cam, list, cssH, now) {
-    if (!list || !list.length) return 0;
+    lens.curtain = list ? list.length : 0;
+    if (!lens.curtain && !(REDRAW && handLens && handLens.curtain)) return 0;
     const L = curtainLayer();
-    L.upload(list);
-    return L.draw(cam, cssH || canvas.height, now);
+    if (!(REDRAW && upKeep.curtain)) L.upload(list);
+    upKeep.curtain = true;
+    return L.draw(cam, cssH || VH(), now);
   }
 
   // The rain in the air in front of you (gl/rain.js), on the same depth buffer and after the city, so the city hides
@@ -2850,24 +3051,57 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   let rain = null;
   function drawRain(cam, cssH, o) {
     if (!(o && o.rate > 0.01) && !rain) return 0;
-    return (rain || (rain = createRainLayer(gl))).draw(cam, canvas.width / Math.max(1, canvas.height), cssH || canvas.height, o || {});
+    return (rain || (rain = createRainLayer(gl))).draw(cam, cssH || VH(), o || {});
   }
 
   // The snow in the air (gl/snow.js), rain's twin for flakes. Lazy, never made on a day it doesn't snow.
   let snowL = null;
   function drawSnow(cam, cssH, o) {
     if (!(o && o.rate > 0.01) && !snowL) return 0;
-    return (snowL || (snowL = createSnowLayer(gl))).draw(cam, canvas.width / Math.max(1, canvas.height), cssH || canvas.height, o || {});
+    return (snowL || (snowL = createSnowLayer(gl))).draw(cam, VW() / Math.max(1, VH()), cssH || VH(), o || {});
   }
 
-  // The fog in the air, lit by the street (gl/fog-vol.js, RENDER_TUNE.glVolFog): marched against the depth the SSAO
-  // prepass drew this frame, so it needs that pass to have run. Lazy, and never made while it's off.
+  // The lightning (gl/bolts.js), in the world on the same depth buffer, so the city hides the channel behind it.
+  let boltL = null;
+  function drawBolts(cam, cssH, list) {
+    if (!list || !list.length) return 0;
+    return (boltL || (boltL = unhanded(() => createBoltLayer(gl)))).draw(cam, cssH || VH(), list);
+  }
+
+  // The fog in the air, lit by the street (gl/fog-vol.js, RENDER_TUNE.glVolFog): marched against the scene's depth, with
+  // the matrix the SSAO prepass kept, so it needs that pass to have run. Lazy, and never made while it's off.
   let fogVol = null, fogTried = false;
   function drawFog(o) {
-    if (!(o && o.density > 0) || !fogFrame || !ssao || !ssao.depth) return 0;
+    if (!(o && o.density > FOG_LEAST) || !fogFrame) return 0;
+    // the whole scene's depth where the frame is on the float target (people, cars, the rooms you're in), else the mass's
+    const tex = hdr && targetLive && hdr.depthCopy ? hdr.depthCopy() : null;
+    const depth = tex ? { tex } : ssao && ssao.depth;
+    if (!depth) return 0;
     if (!fogVol && !fogTried) { fogTried = true; try { fogVol = createFogVolLayer(gl); } catch (e) { fogVol = null; console.warn('volumetric fog off:', e && e.message); } }
     if (!fogVol) return 0;
-    return fogVol.draw({ ...o, depth: ssao.depth, vp: fogFrame.vp, eye: fogFrame.eye });
+    return fogVol.draw({ ...o, depth, vp: fogFrame.vp, eye: fogFrame.eye });
+  }
+  // The haze in a club's air (gl/room-haze.js): the nearest ready room with hazers, marched in its own plan against the
+  // whole frame's depth and lit by its lamps as lit this frame. Needs the float target's depth (the rooms are in it); the
+  // mass's depth from the occlusion pass hasn't the rooms, so there's no haze without it. Lazy, as the street's fog is.
+  let hazeL = null, hazeTried = false;
+  function drawRoomHaze(o = {}) {
+    if (!rooms || !rooms.ready.length || !rooms.lastVp) return 0;
+    let e = null, best = Infinity;
+    for (const x of rooms.ready) {
+      if (!x.r.haze || !x.r.M) continue;
+      // nearest by the room's middle to the window's origin the eye is about (x.r.box: about the window's centre)
+      const b = x.r.box, d = b ? Math.hypot((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : 0;
+      if (d < best) { best = d; e = x; }
+    }
+    if (!e) return 0;
+    const tex = hdr && targetLive && hdr.depthCopy ? hdr.depthCopy() : null;
+    if (!tex) return 0;
+    if (!hazeL && !hazeTried) { hazeTried = true; try { hazeL = createRoomHazeLayer(gl); } catch (err) { hazeL = null; console.warn('room haze off:', err && err.message); } }
+    if (!hazeL) return 0;
+    const hl = clubHouseLevel(), T = CLUB_DARK.tint, a = CLUB_DARK.amb * 0.3;
+    const amb = [a * T[0] * (1 - hl) + 0.12 * hl, a * T[1] * (1 - hl) + 0.12 * hl, a * T[2] * (1 - hl) + 0.12 * hl];
+    return hazeL.draw({ depth: { tex }, vp: rooms.lastVp, o: rooms.lastO, room: e.r, lamps: rooms.lampsLive(e.r), amb, t: showClock(), ...o });
   }
 
   // Signage, on the same depth buffer. Lazy like the others.
@@ -2875,9 +3109,23 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const decalLayer = () => (decals || (decals = createDecalLayer(gl)));
   function drawDecals(cam, list, cssH, emitGain = 0, neon = null, lit = null) {
     if ((!list || !list.length) && !decals) return 0;
-    const L = decalLayer(), w = windowFrame(cam), sp = splitGroups(list || [], w.ox, w.oy);
-    L.upload(sp.rest, w.ox, w.oy, sp.groups);
-    return L.draw(w.cam, cssH || canvas.height, emitGain, neon, lit);
+    const L = decalLayer(), w = windowFrame(cam);
+    if (!(REDRAW && upKeep.decals) && !upThisFrame('decals', list)) { const sp = splitGroups(list || [], w.ox, w.oy); L.upload(sp.rest, w.ox, w.oy, sp.groups); }
+    upKeep.decals = true;
+    const n = L.draw(w.cam, cssH || VH(), emitGain, neon, lit);
+    return n + (carShadows ? carDecals.draw(w.cam, cssH || VH(), 0) : 0);
+  }
+  // ── THE CARS BETWEEN HANDS (RENDER_TUNE.splitCars, glass-120.md "Moving between hands") ──
+  // A vehicle's faces are the build's, placed by a matrix; its lamps and the shadow under it are this frame's own, so the
+  // three stay together. `C` is { carAt, lamps, shadows } on a redraw of a posted hand, else null. The shadows have a small
+  // decal layer of their own (a texture each, no pages), because the main one holds the build's and goes by its numbers.
+  let carDecals = null, carShadows = 0;
+  function liveCars(C, ox = 0, oy = 0) {
+    if (C && C.carAt) solidsLayer().moveGroups(C.carAt);
+    const lamps = C && C.lamps, sh = C && C.shadows;
+    if (sprites || (lamps && lamps.length)) spriteLayer().live(lamps, ox, oy);
+    carShadows = sh ? sh.length : 0;
+    if (carShadows) (carDecals || (carDecals = unhanded(() => createDecalLayer(gl, { pages: false })))).upload(sh, ox, oy);
   }
   // What that cost in BINDS, which is the figure that tracks the clock — see the ⚠ in decals.js.
   const decalCost = () => (decals ? { batches: decals.batches, textures: decals.textures, minted: decals.minted } : { batches: 0, textures: 0, minted: 0 });
@@ -2887,17 +3135,20 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const strokeLayer = () => (strokes || (strokes = createStrokeLayer(gl)));
   function drawStrokes(cam, list, cssH, cut = null) {
     if ((!list || !list.length) && !strokes) return 0;
-    const L = strokeLayer(), w = windowFrame(cam), sp = splitGroups(list || [], w.ox, w.oy);
-    L.upload(sp.rest, w.ox, w.oy, sp.groups);
-    return L.draw(w.cam, canvas.width, canvas.height, cssH, cut);
+    const L = strokeLayer(), w = windowFrame(cam);
+    if (!(REDRAW && upKeep.strokes)) { const sp = splitGroups(list || [], w.ox, w.oy); L.upload(sp.rest, w.ox, w.oy, sp.groups); }
+    upKeep.strokes = true;
+    return L.draw(w.cam, VW(), VH(), cssH, cut);
   }
 
   // The rooms inside the buildings near the eye (gl/interiors.js), lazy like the others. `light` is the frame's
   // night (0 day, 1 night) and sun; a room's own lamps arrive on each entry.
-  let rooms = null, roomAo = null, roomNear = NEAR, glassDof;
+  let rooms = null, roomsProg = null, roomAo = null, roomNear = NEAR, glassDof;
   function drawInteriors(cam, list, cssH, light = {}) {
     if ((!list || !list.length) && !rooms) return 0;
-    const L = rooms || (rooms = createInteriorLayer(gl)), w = windowFrame(cam);
+    // the layer waits for its program to finish compiling (interiors.js interiorProgram), never the page
+    if (!rooms) { roomsProg ||= interiorProgram(gl); if (!roomsProg.ready()) return 0; rooms = unhanded(() => createInteriorLayer(gl, roomsProg.p)); }
+    const L = rooms, w = windowFrame(cam);
     roomNear = (cam && cam.near) || NEAR;
     cpuMark('rooms:sync', () => L.sync(list, INTERIOR_TUNE.budget));
     L.inside = !!(list && list.inside);
@@ -2921,7 +3172,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // somebody posed in a room's own frame, drawn in that room by the street's close-up figure (the vat hall's sleepers,
   // gl/interiors.js vatDraw): its layer, its light, its censor's panels (gl/street-hd.js drawRoom)
   const roomFigures = {
-    draw: (VP, R, env) => streetHD().roomReady() && streetHD().drawRoom(VP, R, env),
+    draw: (VP, R, env) => streetHD().drawRoom(VP, R, env),
     censor: (VP, R, eye) => streetHD().censorRoom(VP, R, eye),
     cats: (VP, list, env) => (catl ? catl.draw(VP, list, env) : false),
   };
@@ -2936,10 +3187,12 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // How many billboard textures the cache holds (an overfull cache looks like corrupted artwork).
   const billboardTextures = () => (bbs ? bbs.textures : 0);
   function drawBillboards(cam, list, cssH, fog, snow, lights, wind) {
-    if (!list || !list.length) return 0;
+    lens.billboards = list ? list.length : 0;
+    if (!lens.billboards && !(REDRAW && handLens && handLens.billboards)) return 0;
     const L = bbLayer();
-    L.upload(list);
-    return L.draw(cam, canvas.width, canvas.height, cssH, fog, snow, lights, wind);
+    if (!(REDRAW && upKeep.billboards)) L.upload(list);
+    upKeep.billboards = true;
+    return L.draw(cam, VW(), VH(), cssH, fog, snow, lights, wind);
   }
 
   // The puddle reflection, a prepass: binds its own framebuffer and restores null, before `beginTarget`.
@@ -2958,8 +3211,10 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   }
   function drawMirrorInto(cam, opts = {}) {
     const sp = opts.sprites, dc = opts.decals, cl = opts.clouds;
+    const split = opts.split !== 0;
+    const keepD = REDRAW && upKeep.decals && split && !!decals, keepS = REDRAW && upKeep.sprites && split && !!sprites;
     // ⚠ The rig and the cloud deck count as something to reflect, not only lights and signs.
-    if (!(sp && sp.length) && !(dc && dc.length) && !(cl && cl.length) && !solidQuads) return null;
+    if (!(sp && sp.length) && !(dc && dc.length) && !(cl && cl.length) && !solidQuads && !keepD && !keepS) return null;
     let M;
     try { M = mirrorLayer(); } catch { return null; }
     if (!M.bind(canvas.width, canvas.height, opts.scale)) return null;
@@ -2968,44 +3223,47 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ The mesh is in map-window tiles, so it needs its own mirrored camera (the shifted `camAt`);
     // the plain one slides the reflection by the window offset. Both land on the same pixels.
     const mMassCam = opts.massCam ? { ...opts.massCam, mirrorZ: opts.plane || 0 } : mcam;
-    const cssH = opts.cssH || canvas.height;
+    const cssH = opts.cssH || VH();
     try {
       // ⚠ The mass goes first: it writes the depth signs and glows test against.
       // Optional (`glMirrorMass 0`), as the one costly part of this pass.
       const size = M.size;
       if (opts.mass !== 0 && count) {
-        draw(mMassCam, { ...(opts.massOpts || {}), intoTarget: size, cssH,
+        timed('mirror:mass', () => draw(mMassCam, { ...(opts.massOpts || {}), intoTarget: size, cssH,
           // ⚠ No shadows, SSAO or bloom in the water: all three describe the unreflected view.
-          sunShadow: null, ssao: 0, hdr: 0 });
+          sunShadow: null, ssao: 0, hdr: 0, cullFar: opts.reach > 0 ? opts.reach : 0 }));
       }
       // The rig, solid, with the mass. ⚠ It takes the mass camera (map-window tiles, like the mesh).
-      if (solidQuads || faunaInst || actorInst || clothInst || cloudList.length) drawSolids(mMassCam, cssH, { fog: opts.fog || null, actors: true, noInk: true });
+      if (solidQuads || faunaInst || actorInst || clothInst || cloudList.length) timed('mirror:solids', () => drawSolids(mMassCam, cssH, { fog: opts.fog || null, actors: true, noInk: true,
+        massCull: opts.cull > 0 || opts.reach > 0 ? 1 : 0, cullFar: opts.reach > 0 ? opts.reach : 0 }));
       // The cloud deck, so the puddle shows sky. ⚠ Plain mirrored camera (the cards are in `cam`'s
       // frame), after the mass, and the canvas's viewport: sizes become NDC offsets, so the half-size
       // buffer's own viewport would double every cloud.
       if (cl && cl.length) {
         const L = cloudLayer(), cs = opts.cloudState || {};
         if (cs.noise) L.setNoise(cs.noise);
-        L.upload(cl);
-        L.draw(mcam, canvas.width, canvas.height, cssH, cs);
+        timed('mirror:clouds', () => { L.upload(cl); L.draw(mcam, VW(), VH(), cssH, cs); });
       }
       // Signage, then lights over it, as in the frame.
       // ⚠ SPLIT AS THE MAIN PASS SPLITS THEM (sixty-fps.md, the mirror). Uploaded whole, every kept group of
       // decals and sprites was packed and sent again as stream on every mirror frame, and then the main pass sent
       // its own split: the mirror was the costliest pass on the CPU on Marrow on foot. Handed the same groups,
       // each layer finds them already on the GPU, and only the loose records go up twice. `mirrorSplit` 0 is the old way.
-      const split = opts.split !== 0;
-      if (dc && dc.length) {
+      if (keepD) { const w = windowFrame(mcam); decalLayer().draw(w.cam, cssH); }
+      else if (dc && dc.length) {
         const L = decalLayer();
-        if (split) { const w = windowFrame(mcam), s = splitGroups(dc, w.ox, w.oy); L.upload(s.rest, w.ox, w.oy, s.groups); L.draw(w.cam, cssH); }
+        upKeep.decals = false;
+        if (split) { const w = windowFrame(mcam), s = splitGroups(dc, w.ox, w.oy); L.upload(s.rest, w.ox, w.oy, s.groups); L.draw(w.cam, cssH); upNow.decals = { list: dc }; }
         else { L.upload(dc); L.draw(mcam, cssH); }
       }
       // ⚠ Intensity 1, not the emissive gain: this buffer is eight bits and the gain clips to white.
       // ⚠ The canvas's viewport, for the clouds' reason (2·R/viewport is an NDC offset).
-      if (sp && sp.length) {
+      if (keepS) { const w = windowFrame(mcam); spriteLayer().draw(w.cam, VW(), VH(), cssH, 1); }
+      else if (sp && sp.length) {
         const L = spriteLayer();
-        if (split) { const w = windowFrame(mcam), s = splitGroups(sp, w.ox, w.oy); L.upload(s.rest, w.ox, w.oy, s.groups); L.draw(w.cam, canvas.width, canvas.height, cssH, 1); }
-        else { L.upload(sp); L.draw(mcam, canvas.width, canvas.height, cssH, 1); }
+        upKeep.sprites = false;
+        if (split) { const w = windowFrame(mcam), s = splitGroups(sp, w.ox, w.oy); L.upload(s.rest, w.ox, w.oy, s.groups); L.draw(w.cam, VW(), VH(), cssH, 1); upNow.sprites = { list: sp }; }
+        else { L.upload(sp); L.draw(mcam, VW(), VH(), cssH, 1); }
       }
     } catch (e) {
       // ⚠ Warn once: a throw here looks exactly like a machine that can't do the pass.
@@ -3022,12 +3280,174 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // The road surface. Lazy like the others; a view over open water never compiles it.
   let grd = null;
   const groundLayer = () => (grd || (grd = createGroundLayer(gl)));
+
+  // ── THE VIEW'S HAND-OVER (glass-120.md phase 5 step 5) ──────────────────────────────────────────────────────
+  // A view made on a packing GL (gl/stream-tape.js makePackGL) runs the build's half of the world pass: what it
+  // uploads is recorded, layer by layer. `hand()` gives all of it as plain data and float arrays (a postMessage
+  // clones it and can transfer the arrays); a drawing view's `take(h)` plays it, and then draws as if it had uploaded,
+  // as a frame that only redraws does (splitFrame). Layers the build never made are null and left alone.
+  function viewHand() {
+    const calls = VLOG; if (VLOG) VLOG = [];
+    return { calls, mass: massHand(), solidQuads, solids: shp ? shp.hand() : null, sprites: sprites ? sprites.hand() : null,
+      strokes: strokes ? strokes.hand() : null, ground: grd ? grd.hand() : null, curtain: curtain ? curtain.hand() : null,
+      decals: decals ? decals.hand() : null, billboards: bbs ? bbs.hand() : null,
+      fauna: fnl ? fnl.hand() : null, faunaInst, cloth: cll ? cll.hand() : null, clothInst, trees: trl ? trl.hand() : null, treeInst,
+      // what the drawing side uploads itself, from the build's records (glass-120.md phase 5 step 5): the people, whose
+      // bodies and looks are built where they're drawn, the beasts, and the starlings, stepped on the GPU every frame
+      actors: actorRecs.slice(), beasts: beastRecs.slice(), clouds: solidsClouds && solidsClouds.map(cloudPlain), obst: takeObst(), lens: { ...lens } };
+  }
+  // the skyline goes as its baked strip, the bytes the build sent its texture
+  // A starling cloud as data: its course sampled into a table (murmur.js courseTable), and each bird's wingbeat offset
+  // and landing spot (functions over the flock) as arrays, made once per flock and size
+  const birdArrs = new Map();
+  // ⚠ AND WHERE EACH STANDS ON A LEDGE OR WIRE (`perch.parts`, on a flock down or leaving), seven numbers a bird, once per
+  // landing. Posted as the function it was, handPlain refused the whole hand, so while a flock sat on a roost near you no
+  // build reached the street's worker at all (2026-12-16).
+  const perchArrs = new Map();
+  function perchPlain(G, n) {
+    const p = G && G.perch;
+    if (!p || typeof p.parts !== 'function') return G;
+    const k = p.key + ':' + n;
+    let a = perchArrs.get(k);
+    if (!a) {
+      if (perchArrs.size > 64) perchArrs.clear();
+      a = new Float32Array(n * 7);
+      for (let i = 0; i < n; i++) { const q = p.parts(i); for (let j = 0; j < 7; j++) a[i * 7 + j] = q[j]; }
+      perchArrs.set(k, a);
+    }
+    return { ...G, perch: { ...p, parts: a } };
+  }
+  // The flocks' height map (rec.obst, about 320 KB) changes only when the map window moves: a hand carries it the
+  // first time it's seen (`obst`, by number) and the drawing side keeps it, so the sim's identity test still holds.
+  const obstNo = new WeakMap();
+  let obstN = 0, obstOut = null;
+  const obstKept = new Map();
+  function cloudPlain(r) {
+    const o = { ...r };
+    if (r.obst) {
+      let k = obstNo.get(r.obst);
+      if (k == null) { obstNo.set(r.obst, k = ++obstN); (obstOut || (obstOut = {}))[k] = r.obst; }
+      o.obst = { __obst: k };
+    }
+    if (typeof r.course === 'function') o.course = courseTable(r.course, r.now);
+    if (r.ground) o.ground = perchPlain(r.ground, r.n);
+    if (r.hold) o.hold = perchPlain(r.hold, r.n);
+    const k = r.key + ':' + r.n;
+    let A = birdArrs.get(k);
+    if (!A) {
+      if (birdArrs.size > 64) birdArrs.clear();
+      const beat = new Float32Array(r.n), ground = new Float32Array(r.n * 7).fill(NaN);
+      for (let i = 0; i < r.n; i++) {
+        if (typeof r.beatOff === 'function') beat[i] = r.beatOff(i);
+        const g = typeof r.groundParts === 'function' ? r.groundParts(i) : null;
+        if (g) ground.set([g.c, g.sn, g.q, g.s, g.jx, g.jy, g.s2], i * 7);
+      }
+      birdArrs.set(k, A = { beat: r.beatOff ? beat : null, ground: r.groundParts ? ground : null });
+    }
+    o.beatOff = A.beat; o.groundParts = A.ground;
+    return o;
+  }
+  function pickActors() {
+    if (actorRecs.length || shd) streetHD().pick(actorRecs);
+    const crowdRecs = actorRecs.some((r) => r.self && r.o?.hd?.outline) ? actorRecs.filter((r) => !(r.self && r.o?.hd?.outline)) : actorRecs;
+    actorInst = (crowdRecs.length || acl) ? actorLayer().upload(crowdRecs) : 0;
+  }
+  // ── THE PEOPLE BETWEEN HANDS (RENDER_TUNE.splitLive, glass-120.md "Moving between hands") ──
+  // A hand's people stand where they were when its build began, and it's drawn for as many frames as the next one takes,
+  // so they moved in steps of the build's rate, 10 to 30 a second, in a street drawn at 60 or more; and the camera
+  // walked out of your own body. Here each person is carried on from their last two hands: the way and the rate they
+  // were going, their step's phase and their turn with it, for LIVE.ahead ms at the most. Where a new hand puts them a
+  // little off from that, the difference is eased away instead of jumped. Your own body is this frame's, whole.
+  // Somebody seen once, or who has gone further in one hand than anybody walks, stands where the hand says.
+  // ⚠ A view whose builds are held while the eye is still (RENDER_TUNE.footStillMs) sends `ahead` longer by the hold: its
+  // newest hand is up to 300 ms old as the next lands, and at 180 the walkers stood still for a few frames in 1 in 25.
+  const LIVE = { ahead: 180, ease: 70, jump: 0.35 };
+  const liveWas = new Map();   // look id -> their last hand: where, when, and how fast
+  let tookActors = false, liveAt = 0;
+  const wrapPi = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, wrap1 = (p) => p - Math.round(p);
+  function liveActors({ self, at, now, ahead = LIVE.ahead }) {
+    if (tookActors && at && at !== liveAt) {
+      const seen = new Set();
+      for (const r of actorRecs) {
+        const id = !r.self && !r.rag && !r.limb && r.o?.hd?.id;
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const w = liveWas.get(id), q = { r, at, x: r.x, y: r.y, z: r.z || 0, hd: r.hd || 0, ph: r.ph || 0, clip: r.clip, vx: 0, vy: 0, vz: 0, vhd: 0, vph: 0, ex: 0, ey: 0, ez: 0, ehd: 0 };
+        const dt = w ? at - w.at : 0;
+        if (dt > 4 && dt < 600) {
+          const dx = q.x - w.x, dy = q.y - w.y;
+          if (Math.hypot(dx, dy) < LIVE.jump) {
+            q.vx = dx / dt; q.vy = dy / dt; q.vz = (q.z - w.z) / dt; q.vhd = wrapPi(q.hd - w.hd) / dt;
+            if (q.clip === w.clip) q.vph = wrap1(q.ph - w.ph) / dt;
+            // what was on screen for them last frame, against where this hand would put them now
+            const a = Math.min(ahead, Math.max(0, now - at));
+            if (w.sx !== undefined) { q.ex = w.sx - (q.x + q.vx * a); q.ey = w.sy - (q.y + q.vy * a); q.ez = w.sz - (q.z + q.vz * a); q.ehd = wrapPi(w.shd - (q.hd + q.vhd * a)); }
+            if (Math.hypot(q.ex, q.ey) > 0.1) q.ex = q.ey = q.ez = q.ehd = 0;
+          }
+        }
+        q.t0 = now;
+        liveWas.set(id, q);
+      }
+      for (const id of liveWas.keys()) if (!seen.has(id)) liveWas.delete(id);
+      liveAt = at;
+    }
+    tookActors = false;
+    for (const q of liveWas.values()) {
+      const r = q.r, a = Math.min(ahead, Math.max(0, now - q.at)), e = Math.exp(-Math.max(0, now - q.t0) / LIVE.ease);
+      r.x = q.sx = q.x + q.vx * a + q.ex * e; r.y = q.sy = q.y + q.vy * a + q.ey * e; r.z = q.sz = q.z + q.vz * a + q.ez * e;
+      r.hd = q.shd = q.hd + q.vhd * a + q.ehd * e;
+      const ph = q.ph + q.vph * a; r.ph = ph - Math.floor(ph);
+    }
+    if (self !== undefined) {
+      const i = actorRecs.findIndex((r) => r.self), was = actorRecs[i];
+      if (!self) { if (i >= 0) actorRecs.splice(i, 1); }
+      // (the light on you is the build's, and so is a blow of yours, aimed at where it drew who you hit)
+      else if (was) actorRecs[i] = { ...self, lum: was.lum, nl: was.nl, lx: was.lx, ly: was.ly, ...(was.strike && !self.strike ? { strike: was.strike } : {}) };
+      else actorRecs.push(self);
+    }
+    if (actorRecs.length || shd) pickActors();
+  }
+  function takeObst() { const o = obstOut; obstOut = null; return o; }
+  const VCALL = { setAtlas, setMatPage, setNightPage, setSurfPage, setAtlasLayers, skyBytes: (b) => skylineLayer().put(b) };
+  function viewTake(h) {
+    // each piece under its own name, so a bench (core/callcount.js) can say what a hand uploads by layer
+    if (h.calls) cpuMark('take:calls', () => { for (const [k, a] of h.calls) VCALL[k](...a); });
+    cpuMark('take:mass', () => massTake(h.mass));
+    if (h.solids) cpuMark('take:solids', () => solidsLayer().take(h.solids));
+    if (h.sprites) cpuMark('take:sprites', () => spriteLayer().take(h.sprites));
+    if (h.strokes) cpuMark('take:strokes', () => strokeLayer().take(h.strokes));
+    if (h.ground) cpuMark('take:ground', () => groundLayer().take(h.ground));
+    if (h.curtain) cpuMark('take:curtain', () => curtainLayer().take(h.curtain));
+    // decals first: the build's texture work is one log on its GL, and the first hand to drain it carries it all
+    if (h.decals) cpuMark('take:decals', () => decalLayer().take(h.decals));
+    if (h.billboards) cpuMark('take:billboards', () => bbLayer().take(h.billboards));
+    solidQuads = h.solidQuads;
+    if (h.fauna) cpuMark('take:fauna', () => faunaLayer().take(h.fauna));
+    faunaInst = h.faunaInst || 0;
+    if (h.cloth) cpuMark('take:cloth', () => clothLayer().take(h.cloth));
+    clothInst = h.clothInst || 0;
+    if (h.trees && !treeDead) cpuMark('take:trees', () => treeLayer().take(h.trees));
+    treeInst = treeDead ? 0 : h.treeInst || 0;
+    if (h.actors) {
+      actorRecs.length = 0; for (const r of h.actors) actorRecs.push(r);
+      beastRecs.length = 0; for (const r of h.beasts) beastRecs.push(r);
+      pickActors();
+      tookActors = true;
+    }
+    if (h.obst) for (const k in h.obst) { obstKept.set(+k, h.obst[k]); if (obstKept.size > 4) obstKept.delete(obstKept.keys().next().value); }
+    if (h.clouds) for (const c of h.clouds) if (c.obst && c.obst.__obst != null) c.obst = obstKept.get(c.obst.__obst) || null;
+    if (h.clouds !== undefined) solidsClouds = h.clouds;
+    // the hand is the build's main upload, so the redraws after it keep it as they keep a build's own
+    for (const k in upKeep) upKeep[k] = true;
+    handLens = h.lens || null;
+  }
   // The frame's painted sky as a 256x128 texture (`captureSkyStrip`), re-uploaded every frame.
   // ⚠ Set flip off explicitly: UNPACK_FLIP_Y_WEBGL is context-global, and a flipped sky still looks
   // like a smooth gradient. ⚠ CLAMP_TO_EDGE: grazing pixels sample at v = 1.0 exactly.
-  let skyStripTex = null;
+  let skyStripTex = null, skyStripSrc = null, skyStripVer = -1;
   function uploadSkyStrip(src) {
     if (!src) return null;
+    if (typeof WebGLTexture === 'function' && src instanceof WebGLTexture) return src;   // already on the GPU: taken from a sky held in GL (gl/sky-strip.js)
     if (!skyStripTex) {
       skyStripTex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, skyStripTex);
@@ -3036,30 +3456,41 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
+    // the same strip as last time (windshield.js keeps it while the view holds still, `ver`): not sent again
+    if (src === skyStripSrc && src.ver != null && src.ver === skyStripVer) return skyStripTex;
     try {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.bindTexture(gl.TEXTURE_2D, skyStripTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      skyStripSrc = src; skyStripVer = src.ver ?? -1;
     } catch { return null; }   // a tainted or zero-sized source is a road with a gradient in it, not a dead frame
     return skyStripTex;
   }
   // Mount Cinder up close (gl/volcano.js): the cone, its lava, its column and the cloaked camp.
   let vlc = null;
-  function drawVolcano(cam, v, cssH, opts) { return v ? (vlc || (vlc = createVolcanoLayer(gl))).draw(cam, v, cssH || canvas.height, opts) : 0; }
+  function drawVolcano(cam, v, cssH, opts) { return v ? (vlc || (vlc = createVolcanoLayer(gl))).draw(cam, v, cssH || VH(), opts) : 0; }
   // What the wind moves (gl/drift.js): tumbleweeds, dust sheets, dust devils.
   let dft = null;
-  function drawDrift(cam, d, cssH, opts) { return d && d.n ? (dft || (dft = createDriftLayer(gl))).draw(cam, d, cssH || canvas.height, opts) : 0; }
+  function drawDrift(cam, d, cssH, opts) { return d && d.n ? (dft || (dft = createDriftLayer(gl))).draw(cam, d, cssH || VH(), opts) : 0; }
   function drawGround(cam, quads, cssH, opts) {
-    if (!quads || !quads.length) return 0;
+    lens.ground = quads ? quads.length : 0;
+    if (!lens.ground && !(REDRAW && handLens && handLens.ground)) return 0;
     const L = groundLayer();
-    L.upload(quads);
-    if (opts) { opts.skyTex = uploadSkyStrip(opts.skyStrip); opts.prop = propFrame; opts.lamp = lampFrame; }
-    return L.draw(cam, cssH || canvas.height, opts);
+    // a frame that only redraws (splitFrame) draws the build's upload
+    if (!(REDRAW && upKeep.ground)) L.upload(quads);
+    upKeep.ground = true;
+    if (opts) { opts.skyTex = uploadSkyStrip(opts.skyStrip); opts.prop = propFrame; opts.fig = figFrame; opts.lamp = lampFrame; }
+    return L.draw(cam, cssH || VH(), opts);
   }
 
   // The vehicle you're in. ⚠ Uploaded once before the mirror prepass, drawn twice.
-  let shp = null;
-  const solidsLayer = () => (shp || (shp = createSolidsLayer(gl)));
+  let shp = null, shpProg = null;
+  let arenaPage = 0;
+  const solidsLayer = () => { if (!shp) { shp = createSolidsLayer(gl); shp.setPage(arenaPage); } return shp; };
+  // the solids' kept-group arena in pages of this many MB (RENDER_TUNE.glArenaPage; gl/solids.js setPage), 0 one buffer
+  function setArenaPage(mb) { arenaPage = mb > 0 ? +mb : 0; if (shp) shp.setPage(arenaPage); }
+  // true once the layer exists; until its program has compiled (solids.js solidsProgram) the street's solids draw nothing
+  const solidsReady = () => !!(shp || ((shpProg ||= solidsProgram(gl)).ready() && (shp = createSolidsLayer(gl, {}, shpProg.p))));
   let solidQuads = 0;
   // Rig and shed share one buffer; the counts come back separately so a diagnostic can tell them apart.
   // Birds may arrive in the same list as instance records (`.inst`, gl/fauna.js), split out here.
@@ -3069,7 +3500,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const instRecs = [];
   // People the same way (`.actor`, gl/actors.js).
   let acl = null;
-  const actorLayer = () => (acl || (acl = createActorLayer(gl)));
+  const actorLayer = () => (acl || (acl = unhanded(() => createActorLayer(gl))));
   let actorInst = 0;
   const actorRecs = [];
   // The park trees near the eye (gl/park-trees.js): records with 'tree' set, split out of the bay list here.
@@ -3094,7 +3525,37 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   let mg = null;
   const murmurGPU = () => (mg || (mg = createMurmurGPU(gl)));
   const cloudList = [];
+  // A frame that only redraws (RENDER_TUNE.splitFrame, glass-120.md phase 5 step 3) is handed the lists the build
+  // before it sent, untouched, so each layer keeps what it has on the GPU. `upKeep` says a layer's last upload was
+  // the frame's own main one: the mirror sends its own decals and sprites through the same layers and clears it.
+  // The starling clouds still step every frame: they're stepped on the GPU from the clock.
+  let REDRAW = false, solidsClouds = null;
+  const upKeep = { sprites: false, decals: false, strokes: false, ground: false, curtain: false, billboards: false };
+  // How long the lists were that the three layers drawing nothing from an empty list were last handed (`lens`), and
+  // on a scene drawn from hands, how long the build's were (`handLens`): its own lists may be empty while the layer
+  // draws the build's upload (glass-120.md phase 5 step 5).
+  const lens = { ground: 0, curtain: 0, billboards: 0 };
+  let handLens = null;
+  function splitFrame(kind) { REDRAW = kind === 'redraw'; if (kind === undefined) upNow.sprites = upNow.decals = null; }
+  // The mirror sends the frame's decals and sprites with the main pass's own window frame, so what it sent is what
+  // the main pass would send: the main pass doesn't send the same list again in the same frame (`upNow`). And on a
+  // redraw the mirror draws what the layer kept, as the main pass does, rather than send the build's list again.
+  // (cleared at each end and start of a pass with no frame kind, so it never outlives the pass that set it)
+  const upNow = { sprites: null, decals: null };
+  const upThisFrame = (k, list) => !!(upNow[k] && upNow[k].list === list);
+  function stepClouds(clouds) {
+    cloudList.length = 0;
+    if (clouds.length) {
+      const done = murmurGPU().stepAll(clouds, { w: VW(), h: VH() });
+      for (let i = 0; i < clouds.length; i++) {
+        const st = done[i] && mg.state(clouds[i].key);
+        if (st) cloudList.push({ rec: clouds[i], st });
+      }
+    }
+    if (mg && clouds.length) mg.sweep(clouds[0].now);
+  }
   function uploadSolids(lists) {
+    if (REDRAW && solidsClouds) { stepClouds(solidsClouds); return solidQuads; }
     const all = [];
     instRecs.length = 0;
     actorRecs.length = 0;
@@ -3144,14 +3605,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
         else (q.inst ? instRecs : all).push(q);      }
     }
     // every cloud of the frame stepped under one save of the GL state, not one each
-    if (clouds.length) {
-      const done = murmurGPU().stepAll(clouds, { w: canvas.width, h: canvas.height });
-      for (let i = 0; i < clouds.length; i++) {
-        const st = done[i] && mg.state(clouds[i].key);
-        if (st) cloudList.push({ rec: clouds[i], st });
-      }
-    }
-    if (mg && clouds.length) mg.sweep(clouds[0].now);
+    stepClouds(clouds);
+    solidsClouds = clouds;
     // `globalThis.__solidsTally = {}` in the console sums what each frame hands the layers, to find which grows
     const T = globalThis.__solidsTally;
     if (T) {
@@ -3160,17 +3615,37 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       T.inst = (T.inst || 0) + instRecs.length; T.actors = (T.actors || 0) + actorRecs.length; T.cloth = (T.cloth || 0) + clothRecs.length;
       // `__solidsTally = { sig: {} }`: the loose records by their keys, which says which drawer made them
       if (T.sig) for (const q of all) { const k = Object.keys(q).sort().join(','); T.sig[k] = (T.sig[k] || 0) + 1; }
+      // `__solidsTally = { who: {} }` with `globalThis.__whoOrigin`, a WeakMap a harness fills with where each record was
+      // first pushed: the loose records by their maker
+      if (T.who && globalThis.__whoOrigin) for (const q of all) { const k = globalThis.__whoOrigin.get(q) || '?'; T.who[k] = (T.who[k] || 0) + 1; }
+      // `__solidsTally = { lists: {} }`: the loose records by which list they came from (its index, `o` when its groups
+      // stand out of line), and each list's inline groups that weren't found where they say they stand (`miss`)
+      if (T.lists) {
+        const S = new Set(all);
+        lists.forEach((l, li) => {
+          if (!l || !l.length) return;
+          let c = 0; for (const q of l) if (S.has(q)) c++;
+          const k = li + (l.out ? 'o' : '') + (l.groups ? 'g' : '');
+          T.lists[k] = (T.lists[k] || 0) + c;
+          if (l.groups) for (const g of l.groups) if (!g.out && g.recs.length && !(l[g.at] === g.recs[0] && l[g.at + g.recs.length - 1] === g.recs[g.recs.length - 1])) { T.lists['miss' + li] = (T.lists['miss' + li] || 0) + g.recs.length; }
+        });
+      }
       // `__solidsTally = { dist: {} }`: the loose records by how far their first point is from the window's centre, in tiles
       if (T.dist) for (const q of all) { const p = q.p && q.p[0]; if (!p) continue; const d = Math.floor(Math.hypot(p[0], p[1]) / 4) * 4; const k = (q.film ? 'film ' : q.m0 !== undefined ? 'metal ' : 'other ') + d; T.dist[k] = (T.dist[k] || 0) + 1; }
     }
-    solidQuads = all.length || groups.length || shp ? cpuMark('solids:solids', () => solidsLayer().upload(all, null, null, null, null, groups, kitFade, wc, groupA, groupX)) : 0;
+    solidQuads = (all.length || groups.length || shp) && solidsReady() ? cpuMark('solids:solids', () => solidsLayer().upload(all, null, null, null, null, groups, kitFade, wc, groupA, groupX)) : 0;
     faunaInst = (instRecs.length || fnl) ? cpuMark('solids:fauna', () => faunaLayer().upload(instRecs)) : 0;
     // who's drawn close up is marked (r.hd) before the crowd uploads, so it can leave them out
+    // ⚠ NOT ON A PACKING GL: the hand carries the records and the drawing side picks and uploads them itself (viewTake).
+    // Doing it here too built every passer-by's figure and outfit a second time on the build worker, for nobody
+    if (PACKV) actorInst = 0;
+    else {
     if (actorRecs.length || shd) cpuMark('solids:hd', () => streetHD().pick(actorRecs));
     // you as a wireframe (a room's self_look 'outline', the In Between) are never the crowd's body: it can't draw the
     // wire, and stood in for you textured while the close-up figure's shader compiled (David, 2026-12-01)
     const crowdRecs = actorRecs.some((r) => r.self && r.o?.hd?.outline) ? actorRecs.filter((r) => !(r.self && r.o?.hd?.outline)) : actorRecs;
     actorInst = (crowdRecs.length || acl) ? cpuMark('solids:actors', () => actorLayer().upload(crowdRecs)) : 0;
+    }
     clothInst = (clothRecs.length || cll) ? cpuMark('solids:cloth', () => clothLayer().upload(clothRecs)) : 0;
     // ⚠ A failed compile turns the trees off for this context, as the ship's ink does; windshield.js then
     // never hears of it, so the tiles near you show no tree. Said once, in the console.
@@ -3183,14 +3658,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // The own ship, in its own frame: local points (`mp`) plus one placement matrix, so only moved
   // faces re-upload. `ship` is the normal matrix and sun term (solids.js).
   let shpOwn = null, ownQuads = 0;
-  const ownLayer = () => (shpOwn || (shpOwn = createSolidsLayer(gl)));
+  const ownLayer = () => (shpOwn || (shpOwn = unhanded(() => createSolidsLayer(gl))));
   // The comic look's lines on the own ship (gl/vehicle-ink.js), only while it's on. ⚠ A failed
   // compile turns the lines off for this context rather than taking GLASS 2 down with it.
-  let shpInk = null, inkDead = false;
+  let shpInk = null, inkDead = false, ownModelM = null;
   function uploadShip(list, model, ship) {
     ownQuads = list && list.length && model ? ownLayer().upload(list, model, null, null, ship) : 0;
+    ownModelM = ownQuads ? model : null;
     if (!inkDead && comicOn()) {
-      try { (shpInk || (shpInk = createVehicleInkLayer(gl))).upload(ownQuads ? list : null, model, ship); }
+      try { (shpInk || (shpInk = unhanded(() => createVehicleInkLayer(gl)))).upload(ownQuads ? list : null, model, ship); }
       catch (e) { inkDead = true; console.warn('vehicle ink off:', e.message); }
     }
     return ownQuads;
@@ -3201,38 +3677,93 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     opts.lightGrid = bindWallGrid;
     // the city's sun map, for the street kit and the marks (gl/solids.js kitSunVis); null when the sun pass didn't run
     if (opts.kitSun === undefined) opts.kitSun = worldSun;
+    // and the people near you on their fine map (gl/figshadow.js), on the kit's lane and walkways
+    if (opts.kitFig === undefined) opts.kitFig = figFrame;
     // and the near cascade, where it ran this frame, so the shadow at your feet is the fine map's (kitSunMap)
     if (opts.kitSunN === undefined) opts.kitSunN = worldSun && nearFrame ? { tex: nearFrame.tex, vp: new Float32Array(nearFrame.vp), texel: nearFrame.texel, bias: nearFrame.bias } : null;
+    // What the coats and metals reflect: the sky cube the main pass read, and for your own vehicle alone the street
+    // probe, once a face of it has been drawn (`carProbe` is world.js's gain, 0 off; solids.js probeAt).
+    opts.envCube = skyCube ? { tex: skyCube, maxLod: ENV_MAX_LOD } : null;
+    opts.probe = opts.carProbe > 0 && carProbe && carProbe.texture ? { tex: carProbe.texture, maxLod: carProbe.maxLod, gain: opts.carProbe } : null;
     // The translucent range alone (`film` in solids.js); birds are drawn by the solid call.
-    if (opts && opts.film) return (solidQuads ? solidsLayer().draw(cam, cssH || canvas.height, opts) : 0)
-      + (ownQuads ? ownLayer().draw(cam, cssH || canvas.height, opts) : 0);
+    if (opts && opts.film) return (solidQuads ? solidsLayer().draw(cam, cssH || VH(), opts) : 0)
+      + (ownQuads ? ownLayer().draw(cam, cssH || VH(), opts) : 0);
     // The main pass's ink lines, which the vehicles' and people's depth went into (ssaoPass).
     opts.ink = opts.noInk ? null : inkFrame;
     // the retained groups culled to the view, and inside a room to the window's box (solids.js cullRuns)
-    if (solidQuads && opts.massCull > 0 && !opts.vp) opts.cull = cropVP(viewProjMatrix(cam, cssH || canvas.height), opts.cullBox);
-    if (solidQuads) n += solidsLayer().draw(cam, cssH || canvas.height, opts || {});
-    if (ownQuads) n += ownLayer().draw(cam, cssH || canvas.height, opts || {});
-    // Its lines after it, in the main pass only: the mirror passes noInk, and the toon switch is off there.
-    if (ownQuads && shpInk && !inkDead && !opts.noInk && opts.toon > 0) shpInk.draw(cam, cssH || canvas.height, opts);
-    if (faunaInst) faunaLayer().draw(cam, cssH || canvas.height, opts || {});
-    if (treeInst) treeLayer().draw(cam, cssH || canvas.height, { ...opts, comic: comicOn(), res: [canvas.width, canvas.height] });
-    if (clothInst) clothLayer().draw(cam, cssH || canvas.height, { ...opts, ink: opts.noInk ? null : inkFrame });
+    // `cullFar` (the mirror's reach): groups past it ahead of the eye are culled too
+    if (solidQuads && opts.massCull > 0 && !opts.vp) opts.cull = cropVP(viewProjMatrix(cam, cssH || VH(), undefined, opts.cullFar > 0 ? opts.cullFar : undefined), opts.cullBox);
+    if (solidQuads) n += solidsLayer().draw(cam, cssH || VH(), opts || {});
+    if (ownQuads) n += ownLayer().draw(cam, cssH || VH(), opts || {});
+    // Its lines after it, in the main pass only (the mirror passes noInk), while the comic look is on. Not on the
+    // city's toon: Traditional shadows and HOUSE.worldShade both turn that off and keep the ink.
+    if (ownQuads && shpInk && !inkDead && !opts.noInk && comicOn()) shpInk.draw(cam, cssH || VH(), opts);
+    if (faunaInst) faunaLayer().draw(cam, cssH || VH(), opts || {});
+    if (treeInst) treeLayer().draw(cam, cssH || VH(), { ...opts, comic: comicOn(), res: [VW(), VH()] });
+    if (clothInst) clothLayer().draw(cam, cssH || VH(), { ...opts, ink: opts.noInk ? null : inkFrame });
     // People only for the mirror; the main pass draws them after the ground (drawActors).
-    if (actorInst && opts && opts.actors) actorLayer().draw(cam, cssH || canvas.height, opts);
-    if (cloudList.length) faunaLayer().drawClouds(cam, cssH || canvas.height, canvas.width, canvas.height, opts || {}, cloudList);
+    if (actorInst && opts && opts.actors) actorLayer().draw(cam, cssH || VH(), opts);
+    if (cloudList.length) faunaLayer().drawClouds(cam, cssH || VH(), VW(), VH(), opts || {}, cloudList);
     return n;
   }
+
+  // ── ONE FACE OF THE STREET ROUND YOUR OWN VEHICLE (RENDER_TUNE.glCarProbe; gl/car-probe.js) ─────────────────
+  // Called after the frame's lights and signs, so their layers still hold this frame's upload: each is drawn again
+  // through the face's matrix, as the puddle draws them (gl/mirror.js), with nothing sent twice. The mass first, with
+  // `o.mass` the main pass's options (null leaves the buildings out), so a sign behind a tower is behind it here.
+  // `o.res` texels a face; `o.spriteV` the sprites' viewport (world.js: the main canvas's width through its own lens,
+  // so a lamp is as big in the cube as it is on the screen); `o.neon` the decals' tube and flicker, as the main draw's.
+  // Off (and the coat back on the sky) with no own vehicle drawn. Returns the face drawn, or -1.
+  function drawCarProbe(o = {}) {
+    probeOn = false;
+    if (!ownQuads || !ownModelM) return -1;
+    let P;
+    try { P = carProbe || (carProbe = createCarProbe(gl)); } catch { return -1; }
+    const M = ownModelM;
+    // The vehicle's origin in the frame the buffers are in (the window's, as the ship's matrix is), a metre up so a
+    // car whose origin is on the road sees the street from its flanks, not its tyres.
+    const c = [M[12], M[13], M[14] + 1 / TILE_M];
+    const was = LIN.out;
+    LIN.out = 0;   // ⚠ eight bits of display values, as the mirror is (see drawMirror)
+    const tgt = frameTarget();
+    let F = null;
+    try {
+      F = P.face(o.res || 64, c);
+      if (!F) return -1;
+      // A camera that's only the face's matrix (camera.js fixedVP), with the eye at the probe for the layers that
+      // ask eyePos, and the mirror-image winding said (car-probe.js).
+      const pcam = { fixedVP: F.vp, fx: c[0], fy: c[1], EH: c[2], back: 0, sinh: 0, cosh: 1, near: PROBE_NEAR, flipWinding: true };
+      if (o.mass && count) {
+        draw(pcam, { ...o.mass, intoTarget: [F.size, F.size], cssH: F.size, eye: c,
+          sunShadow: null, ssao: 0, hdr: 0, scissorBox: null, cullBox: null, gpuOcc: 0, ink: 0 });
+      }
+      const V = o.spriteV || canvas.width;
+      if (decals) decals.draw(pcam, F.size, 0, o.neon || null, null);
+      if (sprites) sprites.draw(pcam, V, V, F.size, 1, null);
+      probeOn = true;
+    } catch (e) {
+      if (!drawCarProbe._warned) { drawCarProbe._warned = true; console.warn('[glass] the street probe threw; paint reflects the sky', e); }
+    } finally {
+      if (F) P.done(tgt.fb, tgt.w, tgt.h);
+      gl.depthMask(true);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      LIN.out = was;
+    }
+    return F ? F.f : -1;
+  }
+  // What the probe holds, for a bench (car-probe.js peak; a readPixels stall, so only on ask).
+  const carProbePeak = (raw) => (carProbe ? carProbe.peak(raw) : null);
 
   function drawActors(cam, cssH, opts) {
     opts = opts || {};
     opts.lightGrid = bindWallGrid;
     opts.ink = opts.noInk ? null : inkFrame;
     // the close-up level first; once it has drawn, the crowd leaves those people out of this pass
-    opts.hideHD = shd && shd.count ? shd.draw(cam, cssH || canvas.height, opts) : false;
+    opts.hideHD = shd && shd.count ? shd.draw(cam, cssH || VH(), opts) : false;
     // and anybody posed in a frame of their own this frame (gl/figure-queue.js: the angler on the skiff)
-    if (figureQueue.list.length || (figureQueue.want && !figureQueue.ready)) streetHD().drawQueued(cam, cssH || canvas.height, opts);
-    if (beastRecs.length) streetBeasts().draw(beastRecs, cam, cssH || canvas.height, opts);
-    return actorInst ? actorLayer().draw(cam, cssH || canvas.height, opts || {}) : 0;
+    if (figureQueue.list.length || (figureQueue.want && !figureQueue.ready)) streetHD().drawQueued(cam, cssH || VH(), opts);
+    if (beastRecs.length) streetBeasts().draw(beastRecs, cam, cssH || VH(), opts);
+    return actorInst ? actorLayer().draw(cam, cssH || VH(), opts || {}) : 0;
   }
 
   // The interior, a viewmodel pass: the cab sits inside the world's near plane, so it gets its own
@@ -3240,7 +3771,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // second instance of the solids layer, never a copy. See
   // docs/reference/glass-notes.md#the-interior-as-a-viewmodel-pass.
   let intQuads = 0, intl = null, worldSun = null;
-  const interiorLayer = () => (intl || (intl = createSolidsLayer(gl, { cabin: true })));
+  const interiorLayer = () => (intl || (intl = unhanded(() => createSolidsLayer(gl, { cabin: true }))));
   // `model`, when the interior sends one, is its local-to-world matrix: the faces arrive in the cab's own
   // frame and only the parts that moved are re-sent (see the incremental mode in solids.js).
   // `light` is the frame's cabin light (pushInteriorShell): the room is shaded per pixel from it.
@@ -3252,7 +3783,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     intQuads = list && list.length ? interiorLayer().upload(list, local, light, att) : 0;
     intInkOn = false;
     if (!intInkDead && comicOn() && intQuads && local) {
-      try { intInkOn = (intInk || (intInk = createVehicleInkLayer(gl, { cabin: true }))).upload(list, local, null, att) > 0; }
+      try { intInkOn = (intInk || (intInk = unhanded(() => createVehicleInkLayer(gl, { cabin: true })))).upload(list, local, null, att) > 0; }
       catch (e) { intInkDead = true; console.warn('cockpit ink off:', e.message); }
     }
     return intQuads;
@@ -3260,14 +3791,14 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // Drawn after the room and before the glass, so the panes lie over the lines as over the room.
   const drawInteriorInk = (cam, cssH) => { if (intInkOn && comicOn()) intInk.draw(cam, cssH, { near: INTERIOR_NEAR, far: INTERIOR_FAR }); };
   // What the main pass draws into (float target or canvas), so a pass can restore it without a getParameter.
-  const frameTarget = () => ({ fb: targetLive && hdr ? hdr.drawFbo : null, w: canvas.width, h: canvas.height });
+  const frameTarget = () => ({ fb: targetLive && hdr ? hdr.drawFbo : null, w: VW(), h: VH() });
   function drawInterior(cam, cssH, opts) {
     if (!intQuads) return 0;
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    const n = interiorLayer().draw(cam, cssH || canvas.height, { ...(opts || {}), near: INTERIOR_NEAR, far: INTERIOR_FAR, worldSun, target: frameTarget() });
-    drawInteriorInk(cam, cssH || canvas.height);
+    const n = interiorLayer().draw(cam, cssH || VH(), { ...(opts || {}), near: INTERIOR_NEAR, far: INTERIOR_FAR, worldSun, target: frameTarget() });
+    drawInteriorInk(cam, cssH || VH());
     // THE GLASS, after the room: see-through, tested against the room and writing no depth (film).
-    interiorLayer().draw(cam, cssH || canvas.height, { ...(opts || {}), near: INTERIOR_NEAR, far: INTERIOR_FAR, film: true });
+    interiorLayer().draw(cam, cssH || VH(), { ...(opts || {}), near: INTERIOR_NEAR, far: INTERIOR_FAR, film: true });
     return n;
   }
   // The room drawn after the world is blitted under the bank rotation, so it isn't rotated with it.
@@ -3276,15 +3807,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (!intQuads) return 0;
     LIN.out = 0;   // straight onto the canvas, which holds display values (colour.js)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.viewport(0, 0, VW(), VH());
     gl.disable(gl.SCISSOR_TEST);
     gl.colorMask(true, true, true, true);
     gl.depthMask(true);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const n = interiorLayer().draw(cam, cssH || canvas.height, { near: INTERIOR_NEAR, far: INTERIOR_FAR, under: aloneUnder, underD: aloneUnderD, worldSun, target: { fb: null, w: canvas.width, h: canvas.height } });
-    drawInteriorInk(cam, cssH || canvas.height);
-    interiorLayer().draw(cam, cssH || canvas.height, { near: INTERIOR_NEAR, far: INTERIOR_FAR, film: true, under: aloneUnder, underD: aloneUnderD });
+    const n = interiorLayer().draw(cam, cssH || VH(), { near: INTERIOR_NEAR, far: INTERIOR_FAR, under: aloneUnder, underD: aloneUnderD, worldSun, target: { fb: null, w: VW(), h: VH() } });
+    drawInteriorInk(cam, cssH || VH());
+    interiorLayer().draw(cam, cssH || VH(), { near: INTERIOR_NEAR, far: INTERIOR_FAR, film: true, under: aloneUnder, underD: aloneUnderD });
     return n;
   }
 
@@ -3295,7 +3826,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (flr && flr.noiseTex !== noiseTex) { flr.dispose(); flr = null; }
     return flr || (flr = createFloorLayer(gl, { noiseTex }));
   };
-  function drawFloor(state, near) { if (state) state.prop = propFrame; return state ? floorLayer(state.noiseTex !== false).draw(state, near) : 0; }
+  function drawFloor(state, near) { if (state) { state.prop = propFrame; state.fig = figFrame; } return state ? floorLayer(state.noiseTex !== false).draw(state, near) : 0; }
 
   // The displaced sea. Lazy. ⚠ It reads the floor's LUT (one answer for the coast), so it's drawn
   // after the floor.
@@ -3312,18 +3843,20 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
 
   // The underwater half (plugins/submersible; gl/seabed.js). Lazy.
   let sbd = null;
-  const seabedLayer = () => (sbd || (sbd = createSeabedLayer(gl)));
+  const seabedLayer = () => (sbd || (sbd = unhanded(() => createSeabedLayer(gl))));
   const drawSeabed = (cam, s, cssH, dpr, eye, t) => (s ? seabedLayer().drawBottom(cam, s, cssH, dpr, eye, t) : 0);
   const drawSeabedPoints = (cam, s, cssH, dpr) => (s ? seabedLayer().drawPoints(cam, s, cssH, dpr) : 0);
   // The fish under a stopped boat (gl/fish-shadows.js). Lazy: a seat that never stops never builds it.
   let fsh = null;
-  const drawFishShadows = (cam, s, cssH) => (s && s.n > 0 ? (fsh || (fsh = createFishShadowLayer(gl))).draw(cam, s, cssH) : 0);
+  const drawFishShadows = (cam, s, cssH) => (s && s.n > 0 ? (fsh || (fsh = unhanded(() => createFishShadowLayer(gl)))).draw(cam, s, cssH) : 0);
   // The window's cells and the eye in the mesh frame (gl/skyline.js). Called before draw, which reads it.
-  function setSkyline(cells, eye, facesOf) { try { skylineLayer().update(cells, eye, facesOf); } catch { /* no strip is the flat environment, which is the picture that shipped */ } }
+  function setSkyline(cells, eye, facesOf) { try { const b = skylineLayer().update(cells, eye, facesOf); if (VLOG && b) VLOG.push(['skyBytes', [b.slice()]]); } catch { /* no strip is the flat environment, which is the picture that shipped */ } }
   const api = { murmurGPU: () => mg, gl: raw, shared: !!tracked,
     // a shared context's scene going (world.js releaseScene): what this view made, and nothing else
-    dispose() { try { api.unwatch?.(); } catch { /* */ } tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawFog, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    // ⚠ AND THE MASS'S OWN COPY, 61 MB on foot: a closure somewhere outlives the view (a bench's global, a layer's draw),
+    // so letting go of the view never let go of this
+    dispose() { try { api.unwatch?.(); } catch { /* */ } kept = null; dbgData = null; massOps = []; tracked?.dispose(); },
+    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },
@@ -3349,9 +3882,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
 }
 // The view methods `glPassTimer` reports, by the name it reports them under. `draw` is the city's
 // main pass less the shadow and SSAO passes it runs inside itself.
-const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mirror'], ['composite', 'hdr'],
+const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mirror'], ['drawCarProbe', 'probe'], ['composite', 'hdr'],
   ['drawCloudVolume', 'cloudvol'], ['drawCloudDeck', 'clouds'], ['drawFloor', 'floor'], ['drawWater', 'water'],
   ['drawDecals', 'decals'], ['drawSprites', 'sprites'], ['drawStrokes', 'strokes'], ['drawBillboards', 'billboards'],
-  ['drawGround', 'ground'], ['drawSolids', 'solids'], ['drawActors', 'actors'], ['drawInterior', 'interior'], ['drawCurtain', 'curtain']];
+  ['drawGround', 'ground'], ['drawSolids', 'solids'], ['drawActors', 'actors'], ['drawInterior', 'interior'], ['drawInteriors', 'rooms'], ['drawCurtain', 'curtain'],
+  // what was left under 'rest' (glass-120.md "Naming the GPU passes"): the target's clear, the TAA split's resolve, the
+  // weather and the smaller layers
+  ['beginTarget', 'target'], ['taaSplit', 'taasplit'], ['drawRain', 'rain'], ['drawSnow', 'snow'], ['drawFog', 'fog'], ['drawRoomHaze', 'haze'], ['drawPano', 'pano'],
+  ['drawDrift', 'drift'], ['drawBolts', 'bolts'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
+  ['drawVolcano', 'volcano'], ['drawInteriorAlone', 'interior']];
 
-declareProgram(withLights(VERT), withLights(FRAG));
+declareProgram(atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)));
+declareProgram(withLights(VERT), withLights(FRAG), null, { scenes: ['glass-flat'] });   // RENDER_TUNE.glAtlasArray 0 (phones)

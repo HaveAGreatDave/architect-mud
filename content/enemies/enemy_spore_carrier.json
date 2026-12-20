@@ -91,6 +91,7 @@
   "dodge": 1,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy shakes itself and the air round $player goes yellow.",

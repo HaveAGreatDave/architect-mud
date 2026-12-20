@@ -82,6 +82,7 @@
   "dodge": 0,
   "faction": null,
   "flags": {
+    "voice": "none",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy skitters at $player’s ankles.",

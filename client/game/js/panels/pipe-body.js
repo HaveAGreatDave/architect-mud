@@ -72,7 +72,6 @@ export async function createPipeBody({ look, sex, you, width, height, gl = null 
   const R = (gl && createRoomRenderer(canvas, { quickFigures: true, gl })) || createRoomRenderer(canvas, { quickFigures: true });   // the lit figure's link would stall the GPU through the ride
   const handed = !!R?.gl;
   if (!R) { canvas.remove(); return null; }
-  people.preparePeople();
   R.setRoom(keyRoom(mesh, kit.GLOW), () => null);
   const female = sex === 'female';
   // in your underwear: the gantry dresses you after the vat, not before

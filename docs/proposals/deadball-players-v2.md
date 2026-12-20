@@ -1,6 +1,6 @@
 # Deadball's players, second edition
 
-**Status: phases 1 and 2 built (phase 1 2026-11-14, phase 2 2026-11-16), off by default until they've been looked at across a whole game; the rest is design.** The close-up figure hangs on Deadball's rig and draws in the park behind `PARK_FIGURES.on` (the Pose Lab's "figure body" box), in the club's kit, casting its own shadow, with the old body as its fallback (section 1). The decisions table records what David has settled.
+**Status: phases 1 and 2 built (phase 1 2026-11-14, phase 2 2026-11-16) and on by default since 2026-12-18; the rest is design.** The close-up figure hangs on Deadball's rig and draws in the park behind `PARK_FIGURES.on` (the Pose Lab's "figure body" box), in the club's kit, casting its own shadow, with the old body as its fallback (section 1). The decisions table records what David has settled.
 
 The players [deadball-glass2.md](deadball-glass2.md) put in the park are lofted tubes round Deadball's own rig. They play every clip, but up close they read as mannequins: hands are mitts, every batter gets ready the same way, every pitcher throws from one of three slots, and the First Generation's augments and mutations are blobs and rings in their order's colours. This plan rebuilds the players as athletes, with each man recognisable by the way he moves.
 

@@ -1,0 +1,27 @@
+{
+  "description": "A walnut bookcase. Two shelves are books by people who have been on the show, all signed to him. The rest are about chess, and those are the ones with broken spines.",
+  "flags": {
+    "aliases": [
+      "books",
+      "shelves"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "form": "bookcase",
+      "wear": 0.04,
+      "wood": "#5a3a26"
+    },
+    "spot": {
+      "along": 2.2,
+      "wall": "right"
+    }
+  },
+  "id": "furn_penthouse_bookcase",
+  "name": "bookcase",
+  "object_type": "furniture",
+  "price": 1400,
+  "zone_id": "zone_solenne_penthouse_e"
+}

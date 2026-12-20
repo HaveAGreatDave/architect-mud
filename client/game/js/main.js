@@ -81,6 +81,7 @@ import { isFlightSimActive } from "./panels/lazy-views.js";
 import { isHangarBayWalkActive } from "./panels/lazy-views.js";
 import { seatHoldsKeyboard } from "./panels/seat-keys.js";
 import { runBootScreen } from "./panels/bootscreen.js";
+import { watchLoadGrid } from "./panels/load-grid.js";
 import { installFpsMeter } from "./fps-meter.js";
 import { installThemedCursor } from "./themed-cursor.js";
 import { rememberedUser, hasAutoLogin, forgetRememberToken } from "./remember.js";
@@ -91,12 +92,37 @@ import { installRecorder } from "./recorder.js";
 installRecorder();   // Ctrl+F12: record the tab to recordings/*.mp4 via ffmpeg, dev only (recorder.js)
 import { installPhotoMode } from "./photo-mode.js";
 installPhotoMode();  // F12: cinematic screenshot mode, effects and borders (photo-mode.js)
+// F1: a note and a screenshot to the Claude session working on the game (tools/claude-chat). Only on this machine, and the
+// code is served by the dev server from outside client/, so a deployed build has neither the window nor the route.
+if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) import('/dev/claude/client.js').catch(() => {});
 
 // Started before anything else is wired, and deliberately NOT awaited: the POST
 // screen is an overlay over a client that is booting underneath it, so holding
 // the rest of main.js behind it would turn a cosmetic sequence into real load
 // time. It tears itself down when the socket is up (see net.js `game-connected`).
 runBootScreen();
+
+// The build cache (sw.js): this deploy's static files kept on the device, so the next visit loads them from disk
+// rather than asking the server about each one. Only where the server names its build (Render's commit); a local
+// server names none, and any worker left from a deployed build on this origin is taken off, so local edits always
+// show. After the page has loaded, so it never competes with the boot for the network.
+if ('serviceWorker' in navigator) {
+	window.addEventListener('load', () => {
+		fetch('/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+			if (j?.build) return navigator.serviceWorker.register('/sw.js');
+			return navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())));
+		}).catch(() => {});
+	}, { once: true });
+}
+
+// Between login and the first room the workspace is empty; cover it with the
+// grid loader the moment the login screen goes away.
+{
+	const auth = document.getElementById("auth-screen");
+	if (auth) new MutationObserver(() => {
+		if (auth.style.display === "none") watchLoadGrid();
+	}).observe(auth, { attributes: true, attributeFilter: ["style"] });
+}
 
 // Settings
 const settings = loadSettings();
@@ -178,8 +204,8 @@ window._applyDictation = setDictationMode;
 window._applyLogVoice = setLogReaderMode;
 window._applyLogVoiceRate = setLogReaderRate;
 // Cel shading (Settings → Cel Shading): 'off', 'on' (GLASS 2's banded light and ink lines on the
-// city, both halves at once) or 'comic' (the house style, gl/house-style.js: the city's cel look at
-// its numbers, and heavier ink round every figure in every view). windshield.js loads lazily, so the
+// city, both halves at once) or 'comic' (the house style, gl/house-style.js: the city's ink at its
+// numbers, two-tone light on people only, and heavier ink round every figure in every view). windshield.js loads lazily, so the
 // answer is left on window for it to pick up when it does, and handed to its `__setCelTune` when it
 // already has (the next frame shows it), which keeps the city's ink off on a phone. The figures'
 // views read `__houseComic` every frame.

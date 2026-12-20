@@ -1,8 +1,12 @@
 {
+  "ambient_events": [
+    "Footsteps cross the sky deck over your head and stop.",
+    "The ice machine behind the bar drops a fresh load for nobody."
+  ],
   "ambient_theme": "indoors",
   "bg_color": "#2f3a47",
   "color": "#efe4cd",
-  "description": "The top of the penthouse, thirty-one floors up: glass on three sides, the roof deck over your head and the whole Basin under you. The stair is <b>down</b>.",
+  "description": "The top of the penthouse, thirty-one floors up, with the roof deck overhead and the whole Basin below. It's set up for a party: a long bar, a piano, sofas turned to the north glass and a telescope in the corner. There's hardly a mark on any of it. The stair is <b>down</b>.",
   "exits": {
     "down": "zone_solenne_penthouse_3"
   },
@@ -13,12 +17,57 @@
     "is_interior": true,
     "private_to": "zone_solenne_penthouse",
     "room": {
-      "balcony": false,
+      "balcony": {
+        "d": 2.4
+      },
       "d": 7.7,
+      "decor": {
+        "ceiling": {
+          "band": 0.42,
+          "drop": 0.16,
+          "hex": "#efeae0",
+          "kind": "cove",
+          "trim": "#b8913e"
+        },
+        "plants": [
+          [
+            6.05,
+            0.5,
+            1.15
+          ],
+          [
+            -6.05,
+            4.2,
+            1
+          ]
+        ],
+        "rug": {
+          "at": [
+            2.9,
+            2.9
+          ],
+          "d": 3.6,
+          "style": "persian",
+          "w": 4.2
+        },
+        "walls": [
+          {
+            "hex": "#4a3020",
+            "kind": "walnut",
+            "on": [
+              "back",
+              "left",
+              "right"
+            ],
+            "pitch": 1.1,
+            "trim": "#b8913e"
+          }
+        ]
+      },
       "doors": {
         "down": [
-          -4.9,
-          5.77
+          5.56,
+          7.05
         ]
       },
       "face": 0,
@@ -30,20 +79,22 @@
       ],
       "ground": "stone",
       "h": 3.28,
-      "pit": {
-        "at": [
-          -3,
-          3,
-          3.2,
-          8.4
-        ],
-        "depth": 0.42,
-        "step": 0.42
-      },
-      "storey": 39,
+      "storey": 31,
       "storeys": 32,
       "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#efeae0",
+        "trim": "#17130f",
+        "wall": "#d8d2c6"
+      },
       "w": 13
+    },
+    "window": {
+      "description": "Glass on three sides at the top of the tower. You can see the bay, the Curtain and the hills past it, and on a clear night the lights of the aircraft waiting to land.",
+      "light": 0.9,
+      "name": "the north glass",
+      "visibility": 0.9
     }
   },
   "grid_x": -1,

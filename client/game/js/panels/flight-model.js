@@ -290,6 +290,40 @@ export const TYPES = {
     engineLag: 0.36, boostK: 0.8, pitKt: 16,
     vne: 140, cruise: 112, vs0: 12,
   },
+  // Swift: Corvane's sport bike (docs/proposals/hover-bikes.md). One lift ring and a thruster pack under a
+  // race fairing: the lightest thing on the list, the quickest roll and the highest top speed of the bikes,
+  // with less climb than the Hedgehog and a lower ceiling.
+  swift: {
+    name: 'Swift', heli: true, mass: 0.6,
+    vne: 224, cruise: 170, vs0: 12,
+    vr: 0, aoaCrit: 90, liftScale: 1,
+    pitchRate: 40, pitchTau: 0.22, rollRate: 80, rollTau: 0.2,
+    pitchStable: 0.9, rollStable: 1.0,
+    yawRate: 92,
+    engineLag: 0.32,
+    cyclicThrust: 6.6,
+    dragP: 0.0009,
+    liftMax: 2.5, hoverThrust: 1.0,
+    vsGain: 1100, vsGainUp: 2300, vsMax: 3000, vsTau: 0.65,
+    vrsVs: 900,
+    rollFric: 10,
+    ceiling: 16000,
+    // BOOST hits hard: the pitch push more than tripled, a straight-ahead shove that moves it flying
+    // level (a top near 280 kt), and 60% over vne in a dive.
+    boostK: 2.2, boostVne: 0.6, boostPush: 70,
+  },
+  // The Swift on the road: the hardest pull-away of the bikes and the highest top speed, steering a touch
+  // slower than the Hedgehog's.
+  swift_road: {
+    name: 'Swift (road)', road: true, mass: 0.6,
+    accel: 22, topSpeed: 130, dragP: 0.0011, rollFric: 1.2, brake: 38,
+    reverse: 5, reverseMax: 10,
+    steerRate: 104,
+    rideFt: 1.2,
+    // BOOST: three times the pull, a shove on top, and a top speed lifted to about 215 kt.
+    engineLag: 0.32, boostK: 2.2, boostPush: 30, pitKt: 16,
+    vne: 156, cruise: 130, vs0: 12,
+  },
   // Hornet: Vex's city car (docs/proposals/hover-cars.md). Light, short and upright: the quickest yaw
   // and the best climb in the class, a quick lever, and a tall blunt body that tops out early.
   hornet: {
@@ -651,8 +685,10 @@ function stepHeli(state, input, p, dt) {
 
   // 4. Horizontal accel: disc tilt, plus gravity when nose-low so a dive builds real speed.
   // BOOST (the Merlin): more push off the disc while it's held, and a little more speed before vne.
+  // `boostPush` (kt/s) shoves it straight ahead as well, so a boost moves it even flying level.
   const bst = input.boost ? (p.boostK || 0) : 0;
-  const accel = s.onGround ? 0 : (-s.pitch * (p.cyclicThrust || 2) * Nr) * (1 + bst) + clamp(-s.pitch, 0, 35) * 0.16;
+  const accel = s.onGround ? 0 : (-s.pitch * (p.cyclicThrust || 2) * Nr) * (1 + bst) + clamp(-s.pitch, 0, 35) * 0.16
+    + (input.boost ? (p.boostPush || 0) * Nr : 0);
   // Retractable gear (the Viper): the tuned top speed is gear up. Skids and fixed gear pass 0.
   const drag = p.dragP * (1 + clamp(input.gear || 0, 0, 1) * (p.gearDragFrac ?? 0)) * s.airspeed * Math.abs(s.airspeed);
   s.airspeed = clamp(s.airspeed + (accel - drag) * dt, -0.18 * p.cruise, p.vne * 1.03 * (1 + (input.boost ? p.boostVne || 0 : 0)));
@@ -734,6 +770,7 @@ function stepRoad(state, input, p, dt) {
   const bst = input.boost ? p.boostK : 0;
   const vmax = input.pit ? p.pitKt : p.topSpeed * (1 + bst * 0.3);
   let a = powered ? thr * p.accel * (1 + bst) * clamp(s.rpm / 0.7, 0, 1.2) : 0;
+  if (powered && input.boost && !input.pit) a += p.boostPush || 0;   // straight ahead, lever or not
   a -= p.dragP * s.airspeed * Math.abs(s.airspeed) + Math.sign(s.airspeed) * p.rollFric;
   if (brake > 0.05) {
     if (s.airspeed > 0.5) a -= brake * p.brake;

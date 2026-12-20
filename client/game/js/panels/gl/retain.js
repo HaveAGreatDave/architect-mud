@@ -20,6 +20,11 @@ import { makeVertexStream } from './stream.js';
 
 const KEEP = 120;
 export const STALE_HIT = 0.25;
+// ⚠ AND BY THE CLOCK, NOT ONLY BY FRAMES (RENDER_TUNE.retainMs; 0 = frames alone, as it was). A frame here is a build, and
+// on the build worker those come 3 to 5 a second, so "the last 120 frames" was half a minute of dead groups: the solids'
+// arena reached 500 MB on one bench walk and a rebuild copied 278 MB in a frame (glass-120.md, 2026-12-15).
+export const RETAIN_TUNE = { ms: 3000, reuse: 1 };
+export const tooOld = (t, at) => RETAIN_TUNE.ms > 0 && t - at > RETAIN_TUNE.ms;
 
 /**
  * @param {WebGL2RenderingContext} gl
@@ -45,28 +50,28 @@ export function createArena(gl, stride, attrs, floor = 1 << 15) {
    * Returns the vertex runs to draw, in buffer order, neighbours merged.
    */
   function retain(groups) {
-    const now = ++frame;
+    const now = ++frame, clock = performance.now();
     if (!groups || !groups.length) { runs = []; verts = 0; spans = []; return runs; }
     // Placed into `S`, whose float 0 is the arena's float `base`.
     let S = stage, base = 0;
-    const place = (g, seen) => {
+    const place = (g, seen, t = clock) => {
       if (map.has(g.key)) return;
       const at = used, w = g.write(S, at - base) + base;
-      map.set(g.key, { at: at / stride, n: (w - at) / stride, seen, g });
+      map.set(g.key, { at: at / stride, n: (w - at) / stride, seen, t, g });
       used = w;
     };
     let add = 0, hits = 0;
-    for (const g of groups) { const e = map.get(g.key); if (e) { e.seen = now; hits++; } else add += g.floats; }
+    for (const g of groups) { const e = map.get(g.key); if (e) { e.seen = now; e.t = clock; hits++; } else add += g.floats; }
     if (add) {
       if (used + add > room) {
         const keep = [];
         let need = add;
         const keepFor = hits < groups.length * STALE_HIT ? 1 : KEEP;
-        for (const e of map.values()) if (now - e.seen < keepFor) { keep.push(e); need += e.n * stride; }
+        for (const e of map.values()) if (now - e.seen < keepFor && !tooOld(clock, e.t)) { keep.push(e); need += e.n * stride; }
         if (need * 2 > room) room = Math.max(need * 2, room * 2, floor);
         S = new Float32Array(need); base = 0;
         map.clear(); used = 0;
-        for (const e of keep) place(e.g, e.seen);
+        for (const e of keep) place(e.g, e.seen, e.t);
         for (const g of groups) place(g, now);
         stream.reserve(room);
         stream.write(S, used);
@@ -98,5 +103,10 @@ export function createArena(gl, stride, attrs, floor = 1 << 15) {
   const reset = () => { map.clear(); used = 0; };
   // ⚠ STREAM.WRITE GROWS ONLY PAST ITS CAPACITY, so `room` is reserved before a rebuild's write: an append then
   // always lands inside what's allocated (writeAt refuses anything past it rather than writing short).
-  return { vao, retain, reset, get runs() { return runs; }, get verts() { return verts; }, get spans() { return spans; } };
+  // The hand-over (glass-120.md phase 5 step 5): an arena made on a packing GL (gl/stream-tape.js makePackGL) hands its
+  // stream's writes and what its draw reads; the drawing half's arena takes them. A span's group stays behind (it holds
+  // the records): a layer that draws by span hands what it needs of each group itself.
+  const hand = () => ({ ops: stream.drain ? stream.drain() : null, runs, verts, spans: spans.map((s) => [s.at, s.n]) });
+  const take = (h) => { stream.play(h.ops); runs = h.runs; verts = h.verts; spans = h.spans.map(([at, n]) => ({ at, n, g: null })); };
+  return { vao, retain, reset, hand, take, get runs() { return runs; }, get verts() { return verts; }, get spans() { return spans; } };
 }

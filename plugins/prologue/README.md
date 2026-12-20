@@ -74,6 +74,7 @@ goes on talking stops being a hint and becomes a nag.
 ## Commands
 - `tutorial` / `intro` — replay the tour.
 - `introdone` — the client's echo that the cold open has finished. **Load-bearing:** the prologue holds all arrival prose until it arrives.
+- `skipintro`: **local servers only** (the DB on this machine, `NODE_ENV` not production). Skips the cold open, the corridor and the vat: you get what the walk hands out (the lattice's +1s and first IP, the starter kit, the vat outfit, the tablet), the flags that say you're out, and a move to the Clone Facility. For testing; refused anywhere else. `skipintro pipe` plays the end of the intro again from anywhere, for a character already out too: the ride down the pipe, the Clone Facility opened under it, and NIGEL's arrival once the client says `vatready`.
 - `tabletdone` — the client's echo that the tablet walkthrough is over (finished, skipped, or the chip ignored). Releases the poster beat; a no-op outside the vat.
 
 ## Specialized actions

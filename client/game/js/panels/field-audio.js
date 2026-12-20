@@ -41,21 +41,28 @@ export const BIRD_FIELD = {
 // LUFS a call is levelled to (momentary max)
 const CALL_LUFS = -16;
 
-let _preloaded = false;
-function preload() {
-  if (_preloaded) return;
+// ⚠ FETCHED WHEN HEARD, NOT ALL AT THE FIRST FRAME. preload() used to ask for every bird call, surf ladder and
+// crash at once, the first time any of these ran: about 3 MB of recordings through /api/audio/samples (a database
+// read each) 1.7 s after a login, beside the city's own loading, for a player stood indoors in the In Between who
+// hears none of them. Now a species' calls load with its first call and the shore's set once a shore is in range.
+// A recording that isn't in yet plays its synth stand-in (audio-engine.js loadField), so nothing goes silent.
+const _asked = new Set();
+function preloadKeys(keys) {
   const ae = AE();
   if (!ae?.preloadSamples) return;
-  _preloaded = true;
-  const keys = new Set([...Object.values(BIRD_FIELD).flat(), ...Object.values(SHORE_FIELD).map((s) => s[0]), ...SURF_LADDER.map((s) => s[0]), ...QUAY_LADDER.map((s) => s[0]), ...SURF_CRASH.map((s) => s[0])]);
-  ae.preloadSamples(fieldIds([...keys].filter((k) => FIELD[k])));
+  const want = keys.filter((k) => FIELD[k] && !_asked.has(k));
+  if (!want.length) return;
+  for (const k of want) _asked.add(k);
+  ae.preloadSamples(fieldIds(want));
 }
+const SHORE_KEYS = () => [...Object.values(SHORE_FIELD).map((s) => s[0]), ...SURF_LADDER.map((s) => s[0]), ...QUAY_LADDER.map((s) => s[0]), ...SURF_CRASH.map((s) => s[0])];
+const preloadShore = () => preloadKeys(SHORE_KEYS());
 
 // A bird's cue with its layers replaced by a recorded call of its species. `seed` picks the
 // recording and the call, so the same burst picks the same one. Null for a species with no
 // recording: there's no synth stand-in.
 export function birdCue(cue, sp, seed = 0) {
-  preload();
+  preloadKeys(BIRD_FIELD[sp] || []);
   const keys = BIRD_FIELD[sp];
   if (!cue?.config || !keys?.length) return null;
   const h = Math.abs(seed | 0);
@@ -246,7 +253,7 @@ const SURF_ALT = { waveform: 'noise', noise: 'pink', noiseMix: 1, alt: true, fil
 export function shoreLayers(kind) {
   const s = SHORE_FIELD[kind], bed = s && fieldBed(s[0], s[1]);
   if (!bed) return null;
-  preload();
+  preloadShore();
   return [SURF_ALT, bed];
 }
 
@@ -293,7 +300,6 @@ export function shoreAudioFrame(map, R, wcx, wcy, eyeX, eyeY, sea = 0, now = per
   try { surfBreakFrame(wcx, wcy, sea, now); } catch { /* never load-bearing */ }
   if (now - SH.at < SHORE_MS) return;
   SH.at = now;
-  preload();
   const cell = (x, y) => map[y - wcy + R]?.[x - wcx + R] || null;
   const best = nearestShore(cell, eyeX, eyeY);
   if (!SH.best || !best || best.x !== SH.best.x || best.y !== SH.best.y) {
@@ -301,6 +307,7 @@ export function shoreAudioFrame(map, R, wcx, wcy, eyeX, eyeY, sea = 0, now = per
   }
   SH.best = best;
   if (!best) { if (SH.loops.size) stopShore(); return; }
+  preloadShore();   // a shore within earshot: its recordings (preloadKeys)
   const pos = seatSpot(best.x, best.y, 0);
   if (!pos) return;
   const shel = sea && typeof sea === 'object' && sea.shelterAt ? sea.shelterAt(best.x + 0.5 - wcx, best.y + 0.5 - wcy) : 1;

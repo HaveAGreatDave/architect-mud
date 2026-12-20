@@ -10,10 +10,11 @@
 // print, the body colour and the house colours. This file only knows how a label is laid out, so a
 // second brand is a content file, and a can with no label gets a plain one.
 //
-// Off the comic look (gl/house-style.js) it's lit smooth; on it, two bands and the house ink round it.
+// It's lit smooth, and the comic look (gl/house-style.js) adds the house ink round it; the two bands only
+// while HOUSE.worldShade is on (worldLightOn).
 // No WebGL, and `ok` is false: the session keeps its flat CSS can.
 
-import { HOUSE, comicOn } from './gl/house-style.js';
+import { HOUSE, comicOn, worldLightOn } from './gl/house-style.js';
 import { layerProgram } from './gl/core/program.js';
 
 // A can with no `can_label`: grey, with what it is on it and nothing else.
@@ -386,7 +387,7 @@ export function createCanView(canvas, rawLabel) {
     const comic = comicOn();
     gl.uniform3fv(U.uInk, HOUSE.ink);
     gl.uniform3fv(U.uShade, HOUSE.shade);
-    gl.uniform1f(U.uBands, comic ? 1 : 0);
+    gl.uniform1f(U.uBands, worldLightOn() ? 1 : 0);   // the ink below stays comicOn's
     // the house ink: the back faces, pushed out along their normals, in the ink
     if (comic) {
       gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);

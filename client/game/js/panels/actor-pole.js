@@ -45,6 +45,8 @@ const PART_OF = {
   uarmL: 'armL', farmL: 'armL', handL: 'armL', uarmR: 'armR', farmR: 'armR', handR: 'armR',
   thighL: 'legL', shinL: 'legL', footL: 'legL', toeL: 'legL', thighR: 'legR', shinR: 'legR', footR: 'legR', toeR: 'legR',
 };
+// the upper arms, and the shoulder joint in the bind pose with how far round it the deltoid's round reaches
+const UARM = [BONE_NAMES.indexOf('uarmL'), BONE_NAMES.indexOf('uarmR')], SHOULDER = { x: 0.195, y: 1.39, r: 0.06 };
 // hair cards swing in the shader, an eye and a lid are inside the head, a card is a badge: none is her surface
 const SKIP_SLOTS = new Set([FIG_SLOT.hair, FIG_SLOT.card, FIG_SLOT.eye, FIG_SLOT.lid]);
 // how far out from its bones each part reaches (its half-width, the widest way): a bone further from the pole than
@@ -83,7 +85,9 @@ export function cloudOf(F) {
       C.b[i * 4 + k] = b; C.w[i * 4 + k] = w;
       if (w > bw) { bw = w; best = b; }
     }
-    C.part[i] = POLE_PARTS.indexOf(PART_OF[BONE_NAMES[best]] || 'chest');
+    // the shoulder's round is the chest's to move: turning the arm about the joint under it doesn't take it anywhere
+    const round = (best === UARM[0] || best === UARM[1]) && Math.hypot(Math.abs(C.p[i * 3]) - SHOULDER.x, C.p[i * 3 + 1] - SHOULDER.y) < SHOULDER.r;
+    C.part[i] = POLE_PARTS.indexOf(round ? 'chest' : PART_OF[BONE_NAMES[best]] || 'chest');
     C.dom[i] = best;
   });
   _clouds.set(F, C);

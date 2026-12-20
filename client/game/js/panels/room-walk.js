@@ -22,7 +22,7 @@ import { FT_M } from '../../../shared/world-scale.js';
 
 const WALK = 5.5;          // feet a second
 const STAND = 5.4;         // eye height on your feet
-const SPRINT = 1.9;        // Shift: how much faster
+const SPRINT = 2.2;        // Shift: how much faster
 const CROUCH = 3.3;        // Ctrl or C: eye height crouched
 const CROUCH_PACE = 0.5;   // and how much slower
 

@@ -27,9 +27,42 @@ const _listeners = new Set();
 export function setClubs(sport, rev, clubs) {
   if (!sport || !clubs || typeof clubs !== 'object') return;
   _store.set(sport, { rev: String(rev || ''), clubs });
-  for (const fn of _listeners) { try { fn(sport); } catch { /* a listener's own problem */ } }
+  for (const c of Object.values(clubs)) for (const u of Object.values(c?.crest?.img || {})) crestPicture(u);
+  tell(sport);
 }
-export function clubsRev(sport) { return _store.get(sport)?.rev || ''; }
+function tell(sport) { for (const fn of _listeners) { try { fn(sport); } catch { /* a listener's own problem */ } } }
+// The revision a cached drawing of a crest should key on: the clubs', and how many of their
+// pictures have loaded since, so a texture painted from the vector fallback is painted again.
+export function clubsRev(sport) { return (_store.get(sport)?.rev || '') + (_picsIn ? `.${_picsIn}` : ''); }
+
+// ── painted crests ──────────────────────────────────────────────────────────────
+// A crest may carry pictures beside its layers: { img: { full, small, cap } }, URLs of square
+// transparent PNGs. A picture is drawn where it's loaded and the layers until then, or if it
+// never loads; when one arrives every onClubs listener hears, so a surface repaints.
+const _pics = new Map();           // url -> { img, ok }
+let _picsIn = 0;
+// How many crest pictures have loaded: a texture painted from crests keys on it, to repaint as they come.
+export function crestPicsIn() { return _picsIn; }
+export function crestPicture(url) {
+  if (!url || typeof Image === 'undefined') return null;
+  let p = _pics.get(url);
+  if (!p) {
+    p = { img: new Image(), ok: false };
+    _pics.set(url, p);
+    p.img.decoding = 'async';
+    p.img.onload = () => { p.ok = true; _picsIn++; for (const s of _store.keys()) tell(s); };
+    p.img.src = url;
+  }
+  return p.ok ? p.img : null;
+}
+// The picture a crest wants at this size: the cap's when asked, the emblem below SMALL_BELOW.
+function pictureUrl(crest, px, opts) {
+  const img = crest?.img;
+  if (!img) return '';
+  if (opts?.cap) return img.cap || '';
+  const small = opts?.small ?? (px < SMALL_BELOW);
+  return (small && img.small) || img.full || img.small || '';
+}
 export function clubOf(name, sport = 'hockey') {
   if (!name) return null;
   return _store.get(sport)?.clubs?.[name] || null;
@@ -161,6 +194,12 @@ export function crestSvg(club, size = 24, opts = {}) {
   const px = typeof size === 'number' ? size : (parseFloat(size) || 24);
   const css = typeof size === 'number' ? `${size}px` : size;
   const box = crest.box || 100;
+  const pic = pictureUrl(crest, px, opts);
+  if (pic) {
+    const cls = opts.cls ? ` ${esc(opts.cls)}` : '';
+    const title = opts.title ? `<title>${esc(opts.title)}</title>` : '';
+    return `<svg class="club-crest${cls}" viewBox="0 0 ${box} ${box}" width="${css}" height="${css}" aria-hidden="${opts.title ? 'false' : 'true'}" role="img">${title}<image href="${esc(pic)}" width="${box}" height="${box}" preserveAspectRatio="xMidYMid meet"/></svg>`;
+  }
   const layers = layersFor(crest, px, opts);
   let defs = '', pid = '';
   if (layers.some((l) => l.fill === 'sett') && club?.sett) {
@@ -197,6 +236,15 @@ const _settPat = new WeakMap();
 export function paintCrest(ctx, club, cx, cy, size, opts = {}) {
   const crest = club?.crest || club;
   if (!ctx || !crest || !Array.isArray(crest.layers) || typeof Path2D === 'undefined') return false;
+  const pic = crestPicture(pictureUrl(crest, size, opts));
+  if (pic && ctx.drawImage) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pic, cx - size / 2, cy - size / 2, size, size);
+    ctx.restore();
+    return true;
+  }
+  if (opts.cap) return false;
   const box = crest.box || 100;
   const k = size / box;
   ctx.save();

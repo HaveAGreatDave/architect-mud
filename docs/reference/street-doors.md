@@ -38,6 +38,11 @@ drawn over it as decals. Three things keep the model's door from showing round o
    screen, but in front of the backing in depth. A swung leaf behind the plane was hidden by whatever filled the
    opening.
 
+**Which doors show their rooms is one function**, `doorRooms` in `glass/street-doors.js` (2026-12-16): the portals, the
+backing and the street's build worker all ask it. The build worker holds no rooms, so it used to paint the backing over
+doorways that had a room behind them, and Hostel Takeover's open door was a slab of colour. It now goes by the `rooms`
+flag `doorLeaves` puts on each door. While a lobby's mesh isn't up yet, the doorway is filled with a soft dim.
+
 A door the model drew no doorway for (`fit: 'room'`) gets a frame of its own, jambs and a head in the trim colour, so
 it's set in the wall rather than floating on it.
 
@@ -155,6 +160,10 @@ Every street door opens as you come up to it unless the building's front door is
 the lock is on a home the player controls (`playerControlsDoor`), and `hack` and `noun` as roomstage `locksOf` gives
 a door indoors. A locked door stays shut and holds you. The move gate is still what decides who gets through, for
 players and NPCs alike (`ai-behaviour.js`: an NPC passes the front door of the building it lives or works in).
+
+A door somebody opened by hand (`open <dir> door`) is sent `held` and stands open until it's closed. A shop that's
+trading also has its row open, but with `_openForTrade` set (`plugins/commerce` `workDoor`), so it isn't `held` and its
+leaves are drawn shut.
 
 **The same controls as a door inside (2026-12-05).** Stood at a locked street door (`footDoorNear`, F's own test),
 `freelook-view.js streetLock` puts up the card a locked doorway has indoors, its lines from `shared/room-locks.js

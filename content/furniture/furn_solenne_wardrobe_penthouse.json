@@ -1,5 +1,5 @@
 {
-  "description": "Not a wardrobe so much as a small room with doors. Two walls of it: mirrored, back-lit, rails on silent runners that bring a section of your life forward when you touch the brass. The air is cedar and cold money. VALET BY POLARIS, BESPOKE SERIES, and something behind the panelling keeps a record.",
+  "description": "A wall of mirrored doors with lights behind them. Touch the brass and a rail slides forward with one part of his wardrobe on it. Most of it is the same black suit. It's a Polaris Bespoke, and it keeps a record of what you wore.",
   "flags": {
     "aliases": [
       "wardrobe",
@@ -11,6 +11,10 @@
     "interactions": [
       "lean"
     ],
+    "spot": {
+      "along": 7.4,
+      "wall": "right"
+    },
     "wardrobe": true
   },
   "hp": null,

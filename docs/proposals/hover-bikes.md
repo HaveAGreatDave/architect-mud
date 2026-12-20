@@ -1,6 +1,6 @@
 # Hover bikes: a class beside the hover cars
 
-**Status: phases 1 to 3 built and phase 4 started (2026-12-04): the Brakk Hedgehog's model, the class, its type row, its flight and road rows, its seat (the bike under you, your arms on the grips, a HUD pod), lean, the rider seen from outside, and its listing at Higher Purchase; its own voice and the dash lettering are design. The reference it was traced from is `tools/mesh-gen/out/hedgehog` (a rugged cruiser in olive armour plate); it's a tool input only and never ships.**
+**Status: phases 1 to 3 built and phase 4 started (2026-12-04): the Brakk Hedgehog's model, the class, its type row, its flight and road rows, its seat (the bike under you, your arms on the grips, a HUD pod), lean, the rider seen from outside, and its listing at Higher Purchase; its own voice and the dash lettering are design. The second bike, the Corvane Swift, is wired in the same way (2026-12-12, [The Swift](#the-swift)): its model, rows, seat and HUD are built, and its triangle count, its own voice and its rider from outside are still to check. Getting on and off in 3D, leaning on the keys and your own figure from the saddle are built (2026-12-18, [On and off it](#on-and-off-it)). The reference it was traced from is `tools/mesh-gen/out/hedgehog` (a rugged cruiser in olive armour plate); it's a tool input only and never ships.**
 
 A hover bike is a one-rider machine, smaller and cheaper than a hover car and more exposed. It
 borrows most of what the hover cars already have ([hover-cars.md](hover-cars.md)) and adds what an
@@ -30,14 +30,16 @@ open saddle needs.
 
 - The class list is `client/shared/hover-bikes.js`, beside `hover-cars.js`. Code asks
   `isHoverBike(cls)`, and anything both classes do asks `isHoverCraft(cls)` and reads the row with
-  `hoverCraft(cls)`. Code about the cars' doors, yaw jets, pusher, boost flame or cabin keeps asking
-  `isHoverCar`, so a bike never gets them.
+  `hoverCraft(cls)`. Code about the cars' doors, yaw jets, pusher or cabin keeps asking `isHoverCar`,
+  so a bike never gets them. The boost flame asks `isHoverCraft` and draws one jet per mouth in the row's
+  `nozzles`; a bike without them (the Hedgehog) shows none.
 - The model is `scripts/shapes/concepts/<id>.mjs`, built on `hoverbike-lib.mjs` (discs, skids, bars,
   bevelled plate) over the cars' `hovercar-lib.mjs`. It writes `content/vehicle_models/mesh_<id>.json`;
   never edit the mesh JSON, and run `npm run vehicles:bake` after the script.
 - The seat has no cabin. cockpit.js asks for `seatModel: 'body'`, and windshield.js draws the whole
-  mesh from the seat instead of only its posed pieces, slid by `seatSlide` so the saddle is under the
-  eye, and carried `seatEye` under the eye at any height so the bike doesn't stay on the road when
+  mesh from the seat instead of only its posed pieces, slid by the row's `seatSlide` so the eye is over
+  the saddle (or the tank, for a tucked rider), and carried the row's `seatEye` (0.11 tiles unless the
+  row says) under the eye at any height so the bike doesn't stay on the road when
   you climb. The seat's near plane comes in to 0.01 tiles (`nearMax`), or the bars, which are
   about half a metre off, are clipped.
 - The rider's arms are in the mesh, not the seat's shell: `riderArms` in `hoverbike-lib.mjs` builds
@@ -45,7 +47,15 @@ open saddle needs.
   from the bike's own seat. Only the mesh knows where its grips are, so the gloves can't drift off
   them, and outside the bike stands empty.
 - What the shell adds is the HUD pod on the bar clamp (`client/shared/interior-hedgehog.js`): speed,
-  height, heading, the mode word, and charge and hull bars. It has no controls; the keys fly it.
+  height, heading, the mode word, and charge and hull bars. Beside it is a console of three keys you click
+  from the seat, START, HOVER and BOOST, running the cars' own `ck:master`, `ck:hover` and `ck:boost`
+  (cockpit.js). They're told apart by shape (a round button, a pill, an arrow pointing ahead), colour (red,
+  cyan, orange) and symbol, with the name under each in the maker's face. The bike's `interior-<id>.js`
+  places and dresses the console (`keys`: `skin` 'brakk' or 'corvane'). Each
+  bike has its own `interior-<id>.js` built on `bikeSeatProfile` there, with its own pod, eye height and
+  the maker's ink. A pod on the bike's own mesh is drawn as its screen alone (`box: false`), fitted to
+  the mesh's face from the Modelshop's seat shot, and its lettering scaled (`text`) until
+  `cockpit-controls.mjs` passes it at 20 arcmin.
 
 ### What phase 2 wired
 
@@ -60,6 +70,15 @@ open saddle needs.
   height and the wash over water, and in the flight plugin underglow, stepping off on foot and a
   scrape on a wall.
 - Until phase 4 it borrows the Wolverine's voice (`VOICE_BORROW` in `engine-audio.js`).
+- Your own bike's rider is you (2026-12-12): on boarding, `sendFlightSim` sends your worn Pack rows as a
+  `flight_ctx` with `rider` (the boat helm's `self`), and the chase view seats your close-up figure
+  (angler.js `anglerFigure`) on the saddle. Somebody else's bike still shows a crew stand-in, since a
+  contact carries no look.
+- The lean no longer leaves bare corners: the city is pasted under the seat's bank rotation, so under
+  a bank the GL frame is rendered larger by `overscan` (windshield.js `_frameOverscan`, gl/world.js
+  `glWorldPass`) and pasted back offset. Every aircraft's bank gets the same fix.
+- Near detail (the `wear` parts in `hedgehog.mjs`): bolts on the plates, box and housings, spine vents
+  and a fuel cap, mirrors, a hazard band and plate on the box, and chips to bare steel.
 - From outside the rider is the boats' driver: `drawBoatCrews` (`glass/rod-rig.js`) seats the same
   figure on the saddle, placed by the row's `rider` in `hover-bikes.js` (`bikeRiderGeom`), for your
   own bike in the chase view and anybody else's near you. He leans with the bike.
@@ -68,6 +87,37 @@ open saddle needs.
   isn't sent.
 - Higher Purchase sells it: its tile's `dealer_stock` is `hover_car, hover_bike`.
 - Not yet: liveries (it flies in its factory olive), its own voice and the dash lettering (phase 4).
+
+## On and off it
+
+Built 2026-12-18, after David rode the Swift.
+
+- **The keys lean it, never the mouse.** The cockpit's mouse stick (`mousestick.js`, armed by K) took K
+  before the cockpit did, so on a hover craft or the Drake K armed the stick and the mouse tilted the bike.
+  cockpit.js `stickless` keeps the stick off every hover craft and the Drake, and lets one armed in the
+  last seat go. A and D lean a bike as you press, before the turn builds: the key's lean is up to 32
+  degrees, growing with speed to full at 15 kt, and the deeper of it and the turn's lean is drawn.
+- **GET OFF.** With the engine off and the bike stopped (`merlinParkable`), the button where a car has
+  GET OUT says GET OFF and presses the disembark button, which sets her down off the cushion first.
+- **Off it, you're on foot in GLASS.** cmdDisembark sends `roomstage.onfoot` with `open` (plugins/freelook:
+  `open` never shuts a street view kept from before you got on) on a street tile, and `roomstage.open` in a
+  room (the showroom, a hangar), 1.2 s after the cockpit's doors.
+- **Back on from the street.** The open-tile index (`vehicle-access.js`) holds where each parked hover craft
+  stands (`at`, from indexAircraft: the live craft's position when you get off, the row's tile after a
+  restart). The flight plugin's `parkedCraftNear` turns them into still, empty contacts, and the street on
+  foot gets them with the traffic (plugins/freelook `pushContacts`, sent only when which are there
+  changes). Within reach of one you may take, yours or unlocked, F says Get on (a car: Get in) and sends
+  `embark <id>` (freelook-view.js `craftNear`). Planes parked in the open aren't drawn on foot, and no
+  cockpit counts a parked bike as traffic.
+- **You on it, from the saddle.** The seat draws your own figure cut at the neck (rod-rig.js, `own-fp`):
+  your fists on the grips ahead, your arms over the tank when you look down. It hadn't drawn since it was
+  written: a fist on a grip needs a direction through it, and with no bat rig.js `boneFrames` threw every
+  frame inside the crews' catch. `J.gdirL`/`J.gdirR` give each fist its grip's line (inboard), read by
+  `boneFrames` and figure-rig.js before `J.batDir`. The figure rides `ownHullFrame`'s `ox`/`oy` now, so it
+  slides with the bike under the eye. Each bike's `seatEye` and `seatSlide` put the eye about 9 cm above
+  and 8 cm ahead of the figure's head joint, measured in the game; move the grips or pegs, measure again.
+- Not yet: your own bike from the chase view where it stands under the street kit's raised walkway (the
+  own-ship mask reports it clipped), and the floating stand-in arms on the showroom's display Hedgehog.
 
 ## The test bike
 
@@ -78,6 +128,39 @@ dark steel, the discs lit from below. About 3 m long.
 It's the **Brakk Hedgehog** (id `hedgehog`). Brakk makes freight lift fans and sells the Wolverine
 with its weld seams showing; the Hedgehog is the same idea on two discs, and a hog is a bike. Its
 light line is Brakk's arc white and its badge Brakk's bolted octagon.
+
+## The Swift
+
+The second bike is the **Corvane Swift** (id `swift`), a sport bike from the firm that makes the
+Merlin: a full fairing and smoked screen, a tank and a stepped seat in race red with a blue and white
+slash, the fork dropping into the hub of one repulsor ring, a thruster pack on the swingarm and a lift
+pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin's.
+
+- The model is `scripts/shapes/concepts/swift.mjs`, traced off a reference on the Reference page. The
+  picture has one ring with the fork in its hub and Hunyuan's mesh has two; it follows the picture.
+- `ac_swift.json`: one seat, segment `hover_bike`, 13,500 to buy, 180 an hour, the lightest hull of
+  the class and room for gloves. Higher Purchase lists it with no change, since it stocks the segment.
+- `swift` and `swift_road` in `flight-model.js`: the quickest roll and the highest top speed of the
+  bikes, less climb than the Hedgehog and a lower ceiling.
+- Its row in `hover-bikes.js` puts the rider tucked over the tank: `seatSlide` -0.02 and `seatEye` 0.08,
+  which put the eye in the rider figure's head (see [On and off it](#on-and-off-it)). `interior-swift.js` draws the readings on the mesh's dash
+  pod, and its keys on a carbon pod on the tank ahead of the filler cap (Corvane's skin: a smoked face, the
+  violet light line, flush glass keys, Michroma). The figure seen from outside reads the row's `rider`,
+  `grips` and `pegs`; that pose isn't checked yet.
+- Its BOOST hits far harder than the cars' (2026-12-18): `boostK` 2.2 in the air and on the road, and
+  `boostPush`, a straight-ahead shove in kt/s that moves it even flying level (70 in the air, 30 on the
+  road). Flying level from 120 kt it makes about 270 kt in six seconds; on the road it reaches about
+  215 kt in two. It throws a plasma flame from each of the tail pack's four nozzles (`nozzles` in its
+  row), 2.6 times the cars' length, and from the seat the field widens and the seat rumbles while it
+  burns (`boostLook`).
+- It's on the class lists the Hedgehog is on (`AIR_CLS`, `VEHICLE_CLASSES`, `TRUE_LEN`, `CONTINUOUS_TYPES`,
+  the outside voice) and borrows the Merlin's voice (`VOICE_BORROW`) and the Hedgehog's pass going over.
+- One sky lane flies it (2026-12-12): Eddie Mount's own, `eddie_run`, off a pad on Marrow Street outside
+  Higher Purchase, with him on it in an open-face helmet (figure.js `moto`). It's the first ridden lane
+  ([plugins/skyriders](../../plugins/skyriders/README.md)) and the first time the Swift's rider pose is seen
+  from outside on somebody else.
+- Not yet: cutting it down from 4,608 faces near (the Hedgehog has fewer), the street traffic lanes and the
+  general sky lanes, a showroom bay, its own voice.
 
 ## Phases
 

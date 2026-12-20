@@ -3,6 +3,8 @@ import { playerFigure, lookOfPlayer } from '../../client/shared/player-figure.js
 import { token } from '../../client/shared/person-token.js';
 import { npcFigure } from '../../client/shared/figure-text.js';
 import { gatherHookSync } from './plugins.js';
+import { DIR_OFFSET } from './directions.js';
+import { loafCode } from '../../client/shared/slum-life.js';
 
 /**
  * STREET ACTORS — who is standing on the open world grid, right now.
@@ -96,7 +98,7 @@ function tally() {
     try { b = gatherHookSync('npc.streetPose', npc)[0] || null; } catch { b = null; }
     // somebody with no job to be at: street life has them hang about, mostly against a wall with a smoke, and lying
     // about on rough ground (glass/street-life.js `loaf`)
-    const l = !b && !npc._combatTargetId && loafs(npc) ? 1 : 0;
+    const l = !b && !npc._combatTargetId && loafs(npc) ? loafCode(npc) : 0;   // 1, or 2 + their habit (slum-life.js)
     out.push({ id: npc.id, t: token(npc.id), x: z.grid_x, y: z.grid_y, f: npc.sex === 'female', g: npcFigure(npc), b, l });
   }
   for (const [pid, p] of world.players) {
@@ -110,7 +112,13 @@ function tally() {
     // player so the view stands them exactly there and leaves the street's own wandering to the NPCs.
     const fp = p._onFoot ? p._footPos : null;
     const live = fp && now - fp.t < FOOT_FRESH_MS && Math.max(Math.abs(fp.x - z.grid_x), Math.abs(fp.y - z.grid_y)) <= FOOT_REACH;
-    out.push({ id: pid, t: token(pid), x: live ? fp.x : z.grid_x, y: live ? fp.y : z.grid_y, h: live && Number.isFinite(fp.hdg) ? fp.hdg : null, p: 1,
+    // Somebody playing in text who has set off along the street (plugins/pacing `_transit`, docs/proposals/foot-transit.md)
+    // is sent at the tile they're walking to, with `d` the ms left, so the view walks them there and they arrive as the
+    // server lands the step. They're still in the tile they left until then, as far as anything else is concerned.
+    const tr = !live && p._transit && p._transit.from === p.current_zone ? p._transit : null;
+    const off = tr && DIR_OFFSET[tr.dir], d = off && (off[0] || off[1]) ? Math.max(0, tr.t0 + tr.dur - now) : 0;
+    const x = live ? fp.x : z.grid_x + (d ? off[0] : 0), y = live ? fp.y : z.grid_y + (d ? off[1] : 0);
+    out.push({ id: pid, t: token(pid), x, y, h: live && Number.isFinite(fp.hdg) ? fp.hdg : null, p: 1, d: d || null,
       f: p.biological_sex === 'female', g: p.biological_sex ? playerFigure(lookOfPlayer(p)) : null });
   }
   _tally = out; _tallyAt = now;
@@ -137,8 +145,8 @@ export function streetActors(cx, cy, radius, excludeId = null) {
     if (a.f) o.s = 1;
     if (a.g) o.g = a.g;
     if (a.b) o.b = a.b;
-    if (a.l) o.l = 1;
-    if (a.p) { o.p = 1; if (a.h != null) o.h = Math.round(a.h); }
+    if (a.l) o.l = a.l;
+    if (a.p) { o.p = 1; if (a.h != null) o.h = Math.round(a.h); if (a.d) o.d = a.d; }
     // somebody minding a spot (a street dealer's `post`) takes each viewer their own way: a stare for a stranger, a nod
     // for somebody they know. Asked per viewer, only for the few on a post.
     if (a.b && a.b.k === 'post' && excludeId) {

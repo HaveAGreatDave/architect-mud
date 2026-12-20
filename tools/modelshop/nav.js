@@ -56,6 +56,7 @@ const PAGES = [
   { ws: 'models', path: '/tree-lab.html', name: 'Trees', long: 'Tree Lab', icon: 'trees', blurb: 'The park trees grown leaf by leaf, in a wind you set' },
   { ws: 'people', path: '/figure-lab.html', name: 'Figures', icon: 'figures', blurb: 'Everybody as a person: the close-up figure or the street crowd' },
   { ws: 'people', path: '/pose-lab.html', name: 'Poses', icon: 'poses', blurb: "Deadball's clips keyed on the real rig, played in the 3-D park" },
+  { ws: 'people', path: '/rink-lab.html', name: 'Rink', long: 'Rink Lab', icon: 'poses', blurb: "Cluster Puck's players as the close-up figure on the rink's own rig" },
   { ws: 'people', path: '/first-gen-lab.html', name: '1st Gen', long: 'First Generation', icon: 'firstgen', blurb: 'The 32 Deadball expansion players in their club kit' },
   { ws: 'creatures', path: '/bestiary.html', name: 'Bestiary', icon: 'bestiary', blurb: "Every enemy and animal drawn to ROOM's standard" },
   { ws: 'creatures', path: '/cattery.html', name: 'Cattery', icon: 'cattery', blurb: 'The cat kit: every cat in each pose, with sliders to make a new one' },

@@ -13,6 +13,7 @@ import {
   shadeTo, glow, jointedLeg, socketEye, scaleEdge, veinAt, spotAt, PULSE, FILM, TRANSLUCENT, mark, vlen, furCoat, furOver,
 } from './beast-kit.js';
 import { houndLook } from './beast-looks.js';
+import { buildK9, K9_RIG } from './k9-rig.js';
 import { FIGURE_BONES, FIGURE_BONE } from '../figure.js';
 import { wireSparkK } from '../actor3d.js';
 
@@ -552,16 +553,21 @@ function birthTags(M, sd, seed) {
 }
 // a battery on the hip, sparking, its cable to the iron in the hand on `iron`'s side. Doing the trick (`trick`), both
 // hands are up, so the cables leave the battery in slack loops and their ends hang off the hands (trickLead)
-function hipBattery(M, sd, iron, t, trick = false) {
+function hipBattery(M, sd, iron, t, trick = false, part = 'all') {
   on(M, 'pelvis');
   const c = [sd * 0.165, 0.9, 0.07];
+  if (part !== 'live') {
   blob(M, c, [0.055, 0.05, 0.04], { e1: 0.2, e2: 0.2, col: '#4e4e44', mat: METAL, nu: 12, nv: 8 });
   blob(M, add(c, [0, 0.005, 0.041]), [0.035, 0.022, 0.003], { e1: 0.2, e2: 0.2, col: '#d8b020', nu: 8, nv: 4 });
   for (const dx of [-0.022, 0.022]) blob(M, add(c, [dx, 0.055, 0.0]), [0.008, 0.008, 0.008], { col: dx > 0 ? '#a02a20' : '#202020', mat: METAL, nu: 8, nv: 5 });
+  }
   // the sparks off a bad terminal, a new spray every tenth of a second
-  const k = Math.floor(t * 10), R = rng(97 + k), top = add(c, [0.022, 0.06, 0.01]);
-  glow(M, top, 0.008 + 0.006 * R(), '#fff27a', { halo: 0.8, haloR: 4, light: 0.25 });
-  for (let i = 0; i < 4; i++) spike(M, top, add(top, [(R() - 0.5) * 0.09, 0.02 + R() * 0.06, (R() - 0.3) * 0.07]), 0.002, { col: '#ffe060', mat: GLOW, ring: 3 });
+  if (part !== 'still') {
+    const k = Math.floor(t * 10), R = rng(97 + k), top = add(c, [0.022, 0.06, 0.01]);
+    glow(M, top, 0.008 + 0.006 * R(), '#fff27a', { halo: 0.8, haloR: 4, light: 0.25 });
+    for (let i = 0; i < 4; i++) spike(M, top, add(top, [(R() - 0.5) * 0.09, 0.02 + R() * 0.06, (R() - 0.3) * 0.07]), 0.002, { col: '#ffe060', mat: GLOW, ring: 3 });
+  }
+  if (part === 'live') return;
   // the cable up to the hand (it rides the hip, the hand's end hangs a little slack)
   const P = PALM(iron);
   if (trick) {
@@ -573,11 +579,13 @@ function hipBattery(M, sd, iron, t, trick = false) {
 // The trick (actor3d.js wireSpark): the iron's cable hanging off the back of its handle, the bare end of the battery's
 // other lead in the free hand, and at the touch (`k`, 0..1) a burst of sparks off both ends and a flash. A new spray
 // every twentieth of a second.
-function trickLead(M, sd, iron, t, k) {
+function trickLead(M, sd, iron, t, k, part = 'all') {
+  if (part !== 'live') {
   held(M, sd, [[0, 0, -0.06], [0, 0, 0.05]], 0.008, '#1e1e1c', { mat: SATIN, ring: 6 });
   held(M, sd, [[0, 0, 0.05], [0, 0.003, 0.085]], [0.0035, 0.002], '#d88a48', { mat: GLOSS, ring: 5 });
   for (const [s, col] of [[sd, '#1e1e1c'], [iron, '#7a2a20']]) held(M, s, [[0, 0, -0.06], [0, -0.03, -0.1], [0, -0.13, -0.08]], [0.006, 0.006, 0.006], { ring: 5, col, mat: SATIN });
-  if (!(k > 0.08)) return;
+  }
+  if (!(k > 0.08) || part === 'still') return;
   const R = rng(7 + Math.floor(t * 20));
   for (const [s, tip] of [[iron, [0, -0.005, 0.205]], [sd, [0, 0.003, 0.088]]]) {
     on(M, 'hand' + LR(s));
@@ -589,13 +597,16 @@ function trickLead(M, sd, iron, t, k) {
     }
   }
 }
-function solderingIron(M, sd, t) {
-  held(M, sd, [[0, 0, -0.05], [0, 0, 0.07]], [0.018, 0.015], '#7a4a2a', { mat: LEATHER });
-  held(M, sd, [[0, 0, 0.07], [0, 0, 0.1]], [0.012, 0.01], STEEL_DK);
-  held(M, sd, [[0, 0, 0.1], [0, -0.004, 0.2]], [0.006, 0.0025], '#9a9a94');
+function solderingIron(M, sd, t, part = 'all') {
+  if (part !== 'live') {
+    held(M, sd, [[0, 0, -0.05], [0, 0, 0.07]], [0.018, 0.015], '#7a4a2a', { mat: LEATHER });
+    held(M, sd, [[0, 0, 0.07], [0, 0, 0.1]], [0.012, 0.01], STEEL_DK);
+    held(M, sd, [[0, 0, 0.1], [0, -0.004, 0.2]], [0.006, 0.0025], '#9a9a94');
+  }
   on(M, 'hand' + LR(sd));
   const tip = add(PALM(sd), [0, -0.005, 0.205]);
-  glow(M, tip, 0.006, '#ffb040', { pulse: true, halo: 0.7, haloR: 4, light: 0.2 });
+  if (part !== 'live') glow(M, tip, 0.006, '#ffb040', { pulse: true, halo: 0.7, haloR: 4, light: 0.2 });
+  if (part === 'still') return;
   const R = rng(41 + Math.floor(t * 12));
   for (let i = 0; i < 3; i++) spike(M, tip, add(tip, [(R() - 0.5) * 0.05, R() * 0.04, R() * 0.04]), 0.0015, { col: '#fff080', mat: GLOW, ring: 3 });
 }
@@ -612,10 +623,21 @@ function pipeWrench(M, sd) {
   held(M, sd, [[0, 0.03, 0.26], [0, 0.07, 0.27], [0, 0.075, 0.24]], [0.014, 0.012, 0.01], STEEL_W, { flat: 0.6 });
   held(M, sd, [[0, 0.0, 0.22], [0, 0.03, 0.235]], 0.012, STEEL_DK, { ring: 10 });
 }
-function clonejacker(M, t, kind, pose) {
+// `part`: 'all' (the bestiary page), or the street's two halves (gl/street-hd.js): 'still', built once and kept for each
+// of CLONEJACKER_KEY's states, and 'live', the sparks, built each frame. Rebuilding the whole kit each frame was 45,000
+// vertices and a 6 MB buffer a body a frame, and a gang of them ran a tab out of memory (2026-12-18).
+const CLONEJACKER_KEY = (t, pose) => (/^wireSpark/.test(pose?.clip || '') ? 'trick' : '');
+function clonejacker(M, t, kind, pose, part = 'all') {
   const welder = kind === 'welder', scav = kind === 'scav';
   // the party trick (actor3d.js wireSpark): the wrench on the belt, a lead in that hand, sparks at the touch
   const trick = /^wireSpark/.test(pose?.clip || ''), k = trick ? wireSparkK(pose.phase || 0) : 0;
+  const iron = scav ? 1 : -1;
+  if (part === 'live') {
+    solderingIron(M, iron, t, 'live');
+    if (trick) trickLead(M, -iron, iron, t, k, 'live');
+    hipBattery(M, -1, iron, t, trick, 'live');
+    return;
+  }
   if (welder) weldingMask(M, t);
   else if (scav) paleGasMask(M);
   else { respirator(M); cupGoggles(M); }
@@ -628,12 +650,11 @@ function clonejacker(M, t, kind, pose) {
   }
   if (!scav) for (const sd of [1, -1]) plate(M, 'farm' + LR(sd), [sd * 0.197, 0.96, 0.025], [0.038, 0.085, 0.024], sd > 0 ? STEEL_W : '#5a5850', { n: [0, 0, 1], mat: METAL });
   // the iron in the right hand and the wrench in the left; the scav swaps hands and carries no wrench
-  const iron = scav ? 1 : -1;
-  solderingIron(M, iron, t);
-  if (trick) trickLead(M, -iron, iron, t, k);
+  solderingIron(M, iron, t, part);
+  if (trick) trickLead(M, -iron, iron, t, k, part);
   if (!scav && !trick) pipeWrench(M, 1);
   else if (!scav) beltWrench(M);
-  hipBattery(M, -1, iron, t, trick);
+  hipBattery(M, -1, iron, t, trick, part);
   birthTags(M, 1, welder ? 0 : scav ? 1 : 2);
 }
 
@@ -767,26 +788,26 @@ export const BESTIARY = {
   // carry the trade: a ragged duster, a rucksack, a battery on the hip feeding a live soldering iron, and the birth tags
   // they've cut off fresh clones hanging from their belts.
   enemy_clonejacker: fig({
-    group: 'people', clip: 'wireSpark', mood: 'angry', moodI: 0.5, height: 1.74, facial: 'stubble',
+    group: 'people', clip: 'wireSpark', mood: 'angry', moodI: 0.5, height: 1.74, facial: 'stubble', gearKey: CLONEJACKER_KEY, gearLive: true,
     variants: [
       {
         // the welder: a welding mask with a grin painted on, a pauldron, a pipe wrench
         figure: { cut: 'duster', top: rgb('#7a6a44'), shirt: rgb('#4a4232'), legs: rgb('#4a4030'), shoes: rgb('#2e241a'), skin: rgb('#b08468'), hair: rgb('#4a3420'), hair_style: 0, weight: 0.35, fabric_top: 'rag', fabric_legs: 'canvas', boots: 'steeltoe', gear: { belt: true, pouch: true, pads: true, gloves: 'full', strap: false } },
-        gear: (M, t, pose) => clonejacker(M, t, 'welder', pose),
+        gear: (M, t, pose, part) => clonejacker(M, t, 'welder', pose, part),
         note: 'A welding mask with a grin painted on it, a pauldron, a pipe wrench and a live soldering iron.',
       },
       {
         // the scav: a pale gas mask, a bandana, a bedroll on the pack and knee pads
         scarf: 'scarf',
         figure: { cut: 'duster', top: rgb('#8a7a58'), shirt: rgb('#5a4a36'), legs: rgb('#56544a'), shoes: rgb('#3a2c20'), skin: rgb('#c09478'), hair: rgb('#1c1612'), hair_style: 4, weight: 0.05, fabric_top: 'rag', fabric_legs: 'canvas', boots: 'steeltoe', gear: { belt: true, pouch: true, pads: true, gloves: true, strap: false } },
-        gear: (M, t, pose) => clonejacker(M, t, 'scav', pose),
+        gear: (M, t, pose, part) => clonejacker(M, t, 'scav', pose, part),
         note: 'A pale gas mask, a bandana, a bedroll on the pack and a soldering iron on a cable.',
       },
       {
         // between the two: goggles down over a respirator, a beanie, a wrench and an iron
         hat: 'beanie',
         figure: { cut: 'duster', top: rgb('#6a4e36'), shirt: rgb('#3e3a30'), legs: rgb('#3e3a34'), shoes: rgb('#241c16'), skin: rgb('#94684e'), hair: rgb('#2a1e16'), hair_style: 2, weight: 0.2, fabric_top: 'rag', fabric_legs: 'canvas', boots: 'steeltoe', gear: { belt: true, pouch: false, pads: false, gloves: true, strap: true } },
-        gear: (M, t, pose) => clonejacker(M, t, 'goggles', pose),
+        gear: (M, t, pose, part) => clonejacker(M, t, 'goggles', pose, part),
         note: 'Goggles down over a respirator, a beanie, a wrench and a soldering iron.',
       },
     ],
@@ -806,7 +827,8 @@ export const BESTIARY = {
 
   // ── the law, and the Architect's own
   enemy_wanted_patrol_officer: fig({
-    group: 'law', mood: 'annoyed', hat: 'cap',
+    // the sidearm is drawn in the hand and fired (`arms`: windshield.js drawStreetFoes, the pistol's clips)
+    group: 'law', mood: 'annoyed', hat: 'cap', arms: 'guardPistol',
     figure: { cut: 'uniform', top: rgb('#1e2a44'), legs: rgb('#1a2236'), shoes: rgb('#0e0e10'), skin: rgb('#a07a60'), hair: rgb('#201a14'), hair_style: 0, weight: 0.4 },
     gear: (M) => {
       plate(M, 'chest', [0, 1.29, 0.115], [0.155, 0.13, 0.03], '#2a3448', { n: [0, 0.1, 1] });
@@ -816,12 +838,12 @@ export const BESTIARY = {
       blob(M, [0.11, 1.44, 0.105], [0.004, 0.02, 0.004], { col: '#101214', nu: 6, nv: 4 });
       on(M, 'chest'); glow(M, [-0.09, 1.36, 0.15], [0.03, 0.01, 0.004], '#e8f4ff', { halo: 0.3, light: 0.2 });
       for (const [x, c] of [[-0.2, '#ff2e3a'], [0.2, '#2e7bff']]) { on(M, x > 0 ? 'uarmL' : 'uarmR'); glow(M, [x * 1.08, 1.42, 0.0], 0.012, c, { pulse: true, halo: 0.6, light: 0.3 }); }
-      pistol(M, -1);
     },
     note: 'Riot-lite armour over the uniform, a radio on the chest and the sidearm out.',
   }),
   enemy_wanted_enforcement_trooper: fig({
-    group: 'law', mood: 'neutral', height: 1.86,
+    // the carbine is in the hands, drawn and fired (`arms`), not slung
+    group: 'law', mood: 'neutral', height: 1.86, arms: 'guardRifle',
     figure: { cut: 'coverall', top: rgb('#1e2430'), legs: rgb('#1e2430'), shoes: rgb('#0c0c0e'), skin: rgb('#a07a60'), weight: 0.5 },
     gear: (M) => {
       const A = '#2c3442';
@@ -829,14 +851,10 @@ export const BESTIARY = {
       cuirass(M, A, { k: 1.05 });
       limbGuards(M, A, { knee: '#1a1e26' });
       on(M, 'chest');
-      // the carbine, slung across the chest
-      tube(M, [[-0.13, 1.06, 0.19], [0.0, 1.2, 0.2], [0.2, 1.42, 0.17]], [0.03, 0.028, 0.02], { ring: 6, flat: 0.6, up: [0, 0, 1], col: '#16181c', mat: SATIN });
-      tube(M, [[0.2, 1.42, 0.17], [0.3, 1.53, 0.15]], [0.009, 0.009], { ring: 8, col: '#2a2c30', mat: METAL });
-      blob(M, [0.02, 1.15, 0.24], [0.022, 0.05, 0.02], { col: '#16181c', axes: [[0.8, -0.6, 0], [0.6, 0.8, 0], [0, 0, 1]], nu: 10, nv: 6, e1: 0.4, e2: 0.4 });
       on(M, 'chest'); glow(M, [0, 1.38, 0.17], [0.04, 0.008, 0.004], '#5a9aff', { halo: 0.4, light: 0.2 });
       on(M, 'head'); glow(M, [0, EYE_Y + 0.005, 0.135], [0.07, 0.004, 0.004], '#6fd8ff', { halo: 0.35, haloR: 2, light: 0 });
     },
-    note: 'Full plate, the visor down, a carbine across the chest.',
+    note: 'Full plate, the visor down, a carbine up.',
   }),
   enemy_wanted_heavy_enforcer: fig({
     group: 'law', mood: 'neutral', height: 2.05,
@@ -1135,6 +1153,7 @@ export const BESTIARY = {
   enemy_thorn_cull: fig({
     group: 'thorn', mood: 'neutral', clip: 'stare', height: 2.0, stretch: { legs: 1.12 }, key: { wear: { top: false, legs: false, shoes: false } },
     figure: { skin: rgb('#4a2e26'), hair_style: 0, build: 'hunched', weight: 0, mutations: ['mut_wb_bio_armor', 'mut_bone_spurs'], mut_accent: rgb('#2a1a16') },
+    gearKey: (t) => Math.floor((t || 0) / 3) % 2,
     gear: (M, t) => {
       on(M, 'head');
       const R = rng(51), hostile = Math.floor((t || 0) / 3) % 2 === 1;
@@ -1957,25 +1976,13 @@ export const BESTIARY = {
       }
     },
   },
+  // the K9: a robot dog a big shepherd's size, rigid parts on bones (gl/k9-rig.js). The street poses it on the GPU
+  // every frame through `rig` (gl/street-beasts.js, windshield.js rigPose); here it's posed on the CPU. `ground`: it
+  // walks, though its id says drone. `topSpeed` (m/s) is as fast as the street lets it run to keep up with the server.
   enemy_wanted_patrol_drone: {
-    group: 'machine', fam: 'police', note: 'Fleet white over gunmetal legs, a strobing blue eye, a red and blue bar along its back and a stun lance with a white-hot tip.',
-    build: (M, t) => {
-      const white = '#d9dee6', gun = '#1e2733', y = 0.36, ph = Math.floor(t * 6) % 4;
-      blob(M, [0, y, 0], [0.12, 0.08, 0.26], { e1: 0.4, e2: 0.5, col: (d) => (d[1] < -0.2 ? C(gun) : Math.abs(d[2] + 0.2) < 0.06 ? C('#2a3a6a') : C(white)), mat: MAT.SATIN, nu: 20, nv: 10 });
-      blob(M, [0, y + 0.06, 0.3], [0.075, 0.06, 0.08], { e1: 0.5, e2: 0.5, col: white, mat: MAT.SATIN });
-      glow(M, [0, y + 0.065, 0.378], [0.036, 0.022, 0.012], ph < 2 ? '#9ad8ff' : '#2e7bff', { halo: ph < 2 ? 0.9 : 0.4, light: 0.6 });
-      glow(M, [0.04, y + 0.085, -0.05], [0.025, 0.012, 0.05], ph % 2 ? '#ff2e3a' : '#5a0a10', { halo: ph % 2 ? 0.7 : 0.1, light: ph % 2 ? 0.8 : 0 });
-      glow(M, [-0.04, y + 0.085, -0.05], [0.025, 0.012, 0.05], ph % 2 ? '#0a1a5a' : '#2e7bff', { halo: ph % 2 ? 0.1 : 0.7, light: ph % 2 ? 0 : 0.8 });
-      tube(M, [[0.09, y + 0.02, 0.25], [0.12, y + 0.0, 0.5], [0.12, y - 0.01, 0.72]], [0.012, 0.01, 0.008], { ring: 8, col: '#4a5260', mat: MAT.METAL });
-      glow(M, [0.12, y - 0.01, 0.735], 0.012, '#e8fbff', { halo: 0.9, haloR: 4, light: 0.5 });
-      for (let i = 0; i < 3; i++) spike(M, [0.12, y - 0.01, 0.73], [0.12 + (i - 1) * 0.03, y + Math.sin(t * 20 + i) * 0.03, 0.78], 0.003, { col: '#6fd8ff', mat: GLOW, ring: 4 });
-      for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-        const st = Math.sin(t * 4 + sx + sz * 2) * 0.03, hip = [sx * 0.11, y - 0.02, sz * 0.18], knee = [sx * 0.15, y - 0.12, sz * 0.18 + 0.08], hock = [sx * 0.15, 0.1, sz * 0.18 - 0.04 + st], foot = [sx * 0.15, 0.015, sz * 0.18 + st];
-        tube(M, [hip, knee, hock, foot], [0.03, 0.022, 0.016, 0.014], { ring: 10, col: gun, mat: MAT.METAL });
-        blob(M, knee, [0.026, 0.026, 0.026], { col: white, mat: MAT.SATIN, nu: 10, nv: 6 });
-        blob(M, foot, [0.025, 0.012, 0.032], { col: '#0e1014', mat: MAT.SATIN, nu: 10, nv: 5 });
-      }
-    },
+    group: 'machine', fam: 'police', ground: true, top: 1.3, rig: K9_RIG, topSpeed: 9,
+    note: "A robot dog a big shepherd's size in fleet white over gunmetal, posed on bones: it scans in servo snaps on patrol, drops low with its hackle plates up and its shock jaw buzzing when it sees you, gallops you down, and springs.",
+    build: (M, t, o) => buildK9(M, t, o),
   },
 };
 void triCount; void scaleFrom; void smooth; void lerp3; void rot; void tuft; void C;
@@ -2005,7 +2012,7 @@ for (const rcp of Object.values(BESTIARY)) {
   rcp.stage = FAMILY[fam]?.stage;
   for (const k of ['build', 'gear']) {
     const fn = rcp[k];
-    if (fn) rcp[k] = (M, t, o) => { M.pal = { ...palOf(fam), ...(rcp.pal || {}) }; return fn(M, t, o); };
+    if (fn) rcp[k] = (M, t, o, part) => { M.pal = { ...palOf(fam), ...(rcp.pal || {}) }; return fn(M, t, o, part); };
   }
 }
 

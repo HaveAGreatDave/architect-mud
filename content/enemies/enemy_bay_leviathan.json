@@ -92,7 +92,9 @@
   "description": "The thing the harbour lurkers are only the children of: a vast, pale, coiling shape that owns the deep water of Coldwater Bay. It rises rarely and feeds enormously.",
   "dodge": 2,
   "faction": null,
-  "flags": {},
+  "flags": {
+    "voice": "beast"
+  },
   "hit": 5,
   "hp_max": 55,
   "id": "enemy_bay_leviathan",

@@ -34,7 +34,7 @@ import { schedule } from '../../server/engine/scheduler.js';
 import { getZoneNpcs, getZoneEnemies, getLivePlayer, world } from '../../server/engine/world.js';
 import { getReputation } from '../../server/engine/ideologies.js';
 import { dispatchAction, registerAction } from '../../server/engine/actions.js';
-import { registerSwingContributor } from '../../server/engine/combat.js';
+import { registerSwingContributor, queuePowerAttack } from '../../server/engine/combat.js';
 import { registerSanityResistor } from '../../server/engine/condition.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { resolve as siftResolve, createSelectionState, formatSelectionPage } from '../../server/engine/sift.js';
@@ -544,7 +544,7 @@ registerSwingContributor((phase, ctx) => {
         ctx.negateLine = `<span class="crit-tag">You saw it coming.</span> You're moving before ${enemy.name} is, and it closes on air.`;
         // The counter rides the engine's OWN swing path, so soak, body parts,
         // crits, injury and loot-on-death all still apply.
-        player._powQueued = true;
+        queuePowerAttack(player);
       }
     }
 

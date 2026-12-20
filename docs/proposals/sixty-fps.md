@@ -2,6 +2,8 @@
 
 **Status: steps 0, 1 and 5 built (three fixes, a bench that measures Lite, and the marks and kit parts kept on the GPU), step 3 done (the first recentre a session still hitches), step 6 measured and not needed; steps 2, 4 and 7 are design. The reflection reuse and Settings → Graphics are built, and so are the 2026-12-07 audit's fixes on foot (kept records out of the frame list, the Works' live part, the arena rebuilt on the GPU, the detail round trip).**
 
+**The next plan is [glass-120.md](glass-120.md) (2026-12-12): 120 Hz at 1080p by changing how GLASS is built, where this one tuned one system at a time.**
+
 A cab on Marrow Street runs at about 15 fps in play. 60 fps is 16.7 ms a frame. This is the plan to get there on a desktop, step by step, each step landing with a route-bench number. It's the CPU half of [gl-core.md](gl-core.md) phase 2, narrowed to one target.
 
 ## Where the frame goes
@@ -170,6 +172,8 @@ In the game on Marrow Street at 916,909 (guest, pane 488×748, Lite, the sea in 
 ## Settings → Graphics (built 2026-11-25)
 
 The tablet's Settings has a Graphics tab: the frame rate for every view (`client/shared/frame-pace.js`, which stands in for `requestAnimationFrame` when the choice isn't Vsync: caps at 60 or 30 on any refresh rate, or Uncapped, a 0 ms timer loop that shows the real paint rate on the perf meter; a browser can't switch vsync off, so the screen still shows frames on its refresh), and GLASS's options through `setGfx` in windshield.js: anti-aliasing (MSAA, FXAA, both, TAA), resolution (`dprMax` as a share of the screen's ratio), reflections, sun shadows, ambient occlusion, bloom, clouds and the scene governor. Each is Automatic by default, meaning the tune this device gets without asking, PHONE_TIER included, taken the first time `setGfx` runs. Renderer, Cel Shading, Shadows, Depth of Field and the Perf Meter moved onto the tab. For a measurement, Uncapped and Adaptive Detail off take the governors out of the number.
+
+**Quality presets (2026-12-16).** A Quality row at the top of the tab sets the rows below it: Low, Medium or High (`TOS_GFX_PRESETS` in tablet-os.js). Medium is the defaults. Nothing is stored for the preset: the row lights the one the settings match, and reads Custom when none does. Cel Shading and Shadows are the look, so no preset touches them. The presets as a whole haven't been benched.
 
 ## Fewer objects, live parts and cheaper rebuilds on foot (built 2026-12-07)
 

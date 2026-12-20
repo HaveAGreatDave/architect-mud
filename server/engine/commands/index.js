@@ -15,6 +15,7 @@ import { emit } from '../events.js';
 import { setPosture } from '../posture.js';
 import { getAlias } from './aliases.js';
 import { getLogTalk } from '../dialogue.js';
+import { clearNextAct } from '../stance.js';
 
 export { describeZone, describeVoidTeleport } from './describe.js';
 export { recomputeArmor, recomputeInsulation, recomputeEquipped, EQUIP_SLOTS } from './inventory.js';
@@ -75,6 +76,7 @@ async function cmdStopAll(args, raw, player, broadcast) {
     player.disengagedUntil = Date.now() + 6000;
     // A wound-up power swing has nothing left to land on.
     player._powQueued = false;
+    clearNextAct(player);   // and nothing chosen for a turn that isn't coming (fight-timeline)
     stopped.push('fighting');
   }
 

@@ -96,6 +96,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "beast",
     "attacks_npcs": false,
     "battle_cries": [
       "$enemy pulls its lips back off grey teeth at $player.",

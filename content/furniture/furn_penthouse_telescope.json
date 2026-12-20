@@ -1,0 +1,28 @@
+{
+  "description": "A brass telescope on a tripod in the corner of the glass. It isn't pointed at the stars. It's pointed at the KSAB building, at the window of the office over his.",
+  "flags": {
+    "aliases": [
+      "telescope",
+      "scope"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "small",
+      "form": "telescope"
+    },
+    "spot": {
+      "at": [
+        -5.3,
+        1.3
+      ],
+      "turn": -35
+    }
+  },
+  "id": "furn_penthouse_telescope",
+  "name": "brass telescope",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_solenne_penthouse_4"
+}

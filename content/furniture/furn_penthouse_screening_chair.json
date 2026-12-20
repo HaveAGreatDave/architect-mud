@@ -1,0 +1,30 @@
+{
+  "description": "A leather wingback angled at the screen. This is where a guest would sit. It has a cushion on it so it doesn't look empty.",
+  "flags": {
+    "aliases": [
+      "wingback",
+      "chair",
+      "armchair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#3a1418",
+      "form": "wingback"
+    },
+    "spot": {
+      "at": [
+        3,
+        5.15
+      ],
+      "turn": 120
+    }
+  },
+  "id": "furn_penthouse_screening_chair",
+  "name": "screening chair",
+  "object_type": "furniture",
+  "price": 1600,
+  "zone_id": "zone_solenne_penthouse_3"
+}

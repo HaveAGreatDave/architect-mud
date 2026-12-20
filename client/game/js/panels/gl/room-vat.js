@@ -560,6 +560,23 @@ export function createVatLayer(gl, { phone = false } = {}) {
   const SLOTS = sim ? 6 : 0;
   const P = (vs, fs, label) => { const p = layerProgram(gl, vs, fs, label), u = {}; return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
   const VOL = P(VOL_VS, VOL_FS, 'vat fluid'), GEAR = P(GEAR_VS, GEAR_FS, 'vat mask and hose');
+  // ── THE GEAR'S UNIFORMS GO TO THE GPU ONLY WHEN THEY CHANGED ─────────────────────────────────────
+  // Every ball, rod, hose and tube window is its own draw with about ten uniforms, most of them what the last part
+  // had (its mode, its half, its glow, a shared colour): the vat hall's calls were its largest cost on the main thread
+  // (2026-12-10). The last value sent per name is kept, and a call with the same numbers is skipped. ⚠ EVERY WRITE OF
+  // A GEAR UNIFORM BY NAME GOES THROUGH THESE (the matrices and the samplers aren't cached and don't), or the cache
+  // says a value the program doesn't hold.
+  const GC = new Map(), GT = [0, 0, 0];
+  const gSame = (n, v, k) => {
+    let o = GC.get(n);
+    if (o) { let i = 0; while (i < k && o[i] === v[i]) i++; if (i === k) return true; } else GC.set(n, o = new Array(k));
+    for (let i = 0; i < k; i++) o[i] = v[i];
+    return false;
+  };
+  const g1f = (n, x) => { GT[0] = x; if (!gSame(n, GT, 1)) gl.uniform1f(GEAR.u(n), x); };
+  const g1i = (n, x) => { GT[0] = x; if (!gSame(n, GT, 1)) gl.uniform1i(GEAR.u(n), x); };
+  const g2f = (n, x, y) => { GT[0] = x; GT[1] = y; if (!gSame(n, GT, 2)) gl.uniform2f(GEAR.u(n), x, y); };
+  const g3v = (n, v) => { if (!gSame(n, v, 3)) gl.uniform3fv(GEAR.u(n), v); };
   const S = sim ? {
     mask: P(PASS_VS, MASK_FS, 'vat mask'), curl: P(PASS_VS, CURL_FS, 'vat curl'), advV: P(PASS_VS, ADV_V_FS, 'vat advect'),
     advS: P(PASS_VS, ADV_S_FS, 'vat scalars'), div: P(PASS_VS, DIV_FS, 'vat divergence'), jac: P(PASS_VS, JAC_FS, 'vat pressure'),
@@ -830,7 +847,7 @@ export function createVatLayer(gl, { phone = false } = {}) {
     if (geared.length) {
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
       gl.useProgram(GEAR.p);
-      gl.uniformMatrix4fv(GEAR.u('uVP'), false, vp); gl.uniform3fv(GEAR.u('uEye'), eye); gl.uniform1f(GEAR.u('uLamp'), 1.0);
+      gl.uniformMatrix4fv(GEAR.u('uVP'), false, vp); g3v('uEye', eye); g1f('uLamp', 1.0);
       for (const { v } of geared) drawGear(v);
     }
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
@@ -882,32 +899,32 @@ export function createVatLayer(gl, { phone = false } = {}) {
     const h3 = [v.c[0] + fh[0] * v.R * 0.3, v.c[1] + v.H + 0.06, v.c[2] + fh[2] * v.R * 0.3];
     const h1 = [h0[0] + f[0] * 0.1 - u[0] * 0.05, h0[1] + f[1] * 0.1 - u[1] * 0.05, h0[2] + f[2] * 0.1 - u[2] * 0.05];
     const h2 = [h3[0] + fh[0] * 0.06, h3[1] - 0.28, h3[2] + fh[2] * 0.06];
-    gl.uniform3fv(GEAR.u('uCol'), C(v.col));
+    g3v('uCol', C(v.col));
     ell(mp, f, u, r, [0.042, 0.034, 0.028], [0.09, 0.11, 0.11], { half: true });
     tubeC(h0, h1, h2, h3, 0.011, [0.05, 0.06, 0.065], { rib: true });
   }
   // the kit's draws (GEAR): an ellipsoid with its axes and radii, a tube along a cubic or a straight run, a glass arc
   function ell(p, f, u, r, radii, base, { half = false, emit = 0 } = {}) {
-    gl.uniform1i(GEAR.u('uMode'), 0); gl.uniform1i(GEAR.u('uHalf'), half ? 1 : 2);
-    gl.uniform3fv(GEAR.u('uMP'), p); gl.uniform3fv(GEAR.u('uMF'), f); gl.uniform3fv(GEAR.u('uMU'), u); gl.uniform3fv(GEAR.u('uMR'), r);
-    gl.uniform3fv(GEAR.u('uRadii'), radii); gl.uniform3fv(GEAR.u('uBase'), C(base)); gl.uniform1f(GEAR.u('uEmit'), emit);
+    g1i('uMode', 0); g1i('uHalf', half ? 1 : 2);
+    g3v('uMP', p); g3v('uMF', f); g3v('uMU', u); g3v('uMR', r);
+    g3v('uRadii', radii); g3v('uBase', C(base)); g1f('uEmit', emit);
     gl.drawArrays(gl.TRIANGLES, 0, 12 * 8 * 6);
   }
   const ball = (p, rad, base, emit = 0) => ell(p, [0, 0, 1], [0, 1, 0], [1, 0, 0], [rad, rad, rad], base, { emit });
   function tubeC(a, b, c, d, rad, base, { rib = false, emit = 0, bulge = null } = {}) {
-    gl.uniform1i(GEAR.u('uMode'), 1);
-    gl.uniform2f(GEAR.u('uBulge'), bulge ? bulge[0] : 0, bulge ? bulge[1] : 1);
-    gl.uniform3fv(GEAR.u('uH0'), a); gl.uniform3fv(GEAR.u('uH1'), b); gl.uniform3fv(GEAR.u('uH2'), c); gl.uniform3fv(GEAR.u('uH3'), d);
-    gl.uniform1f(GEAR.u('uRad'), rad); gl.uniform1f(GEAR.u('uRib'), rib ? 1 : 0); gl.uniform3fv(GEAR.u('uBase'), C(base)); gl.uniform1f(GEAR.u('uEmit'), emit);
+    g1i('uMode', 1);
+    g2f('uBulge', bulge ? bulge[0] : 0, bulge ? bulge[1] : 1);
+    g3v('uH0', a); g3v('uH1', b); g3v('uH2', c); g3v('uH3', d);
+    g1f('uRad', rad); g1f('uRib', rib ? 1 : 0); g3v('uBase', C(base)); g1f('uEmit', emit);
     gl.drawArrays(gl.TRIANGLES, 0, 8 * 28 * 6);
   }
   const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   const rodTo = (a, b, rad, base, o) => tubeC(a, lerp3(a, b, 1 / 3), lerp3(a, b, 2 / 3), b, rad, base, o);
   // a cloth: top edge a to b, bowed by bulge, hanging len, swung by sway (gl GEAR mode 3)
   function sheet(a, b, bulge, sway, len, base, t) {
-    gl.uniform1i(GEAR.u('uMode'), 3);
-    gl.uniform3fv(GEAR.u('uH0'), a); gl.uniform3fv(GEAR.u('uH1'), b); gl.uniform3fv(GEAR.u('uH2'), bulge); gl.uniform3fv(GEAR.u('uH3'), sway);
-    gl.uniform1f(GEAR.u('uRad'), len); gl.uniform1f(GEAR.u('uRib'), t); gl.uniform3fv(GEAR.u('uBase'), C(base)); gl.uniform1f(GEAR.u('uEmit'), 0);
+    g1i('uMode', 3);
+    g3v('uH0', a); g3v('uH1', b); g3v('uH2', bulge); g3v('uH3', sway);
+    g1f('uRad', len); g1f('uRib', t); g3v('uBase', C(base)); g1f('uEmit', 0);
     gl.drawArrays(gl.TRIANGLES, 0, 16 * 12 * 6);
   }
   // a ring round axis `ax` at c, radius r: four quarter cubics
@@ -945,7 +962,17 @@ export function createVatLayer(gl, { phone = false } = {}) {
   }
   const HOSE = [0.2, 0.25, 0.29], RIM = [0.22, 0.25, 0.28];
   // every tube's windows: dark glass with a faint glow of the fluid inside, lit up bright as something goes past
-  function drawTubes() {
+  // ⚠ ONLY THE WINDOWS IN VIEW. Every window of every vat was drawn every frame, two ellipsoids of about ten uniform
+  // calls each, and at the Clone Facility those calls were most of the vats' cost (2026-12-10). A window is tested
+  // against the frame's own matrix with a generous margin (VIEW_PAD of its size), so one at the edge is never cut.
+  const VIEW_PAD = 4;
+  function inView(vp, c, r) {
+    if (!vp) return true;
+    const x = vp[0] * c[0] + vp[4] * c[1] + vp[8] * c[2] + vp[12], y = vp[1] * c[0] + vp[5] * c[1] + vp[9] * c[2] + vp[13];
+    const w = vp[3] * c[0] + vp[7] * c[1] + vp[11] * c[2] + vp[15], m = r * VIEW_PAD;
+    return w > -m && x >= -w - m && x <= w + m && y >= -w - m && y <= w + m;
+  }
+  function drawTubes(vp) {
     const busy = new Map();
     for (const pu of scene?.pulses || []) { const v = byId(pu.id); if (v) (busy.get(v) || busy.set(v, []).get(v)).push(pu); }
     for (const v of vats) {
@@ -953,6 +980,7 @@ export function createVatLayer(gl, { phone = false } = {}) {
       if (!T) continue;
       const ps = busy.get(v) || [];
       for (const w of T.windows) {
+        if (!inView(vp, w.c, 0.14)) continue;
         let g = 0, fl = 0;
         for (const pu of ps) { const k = Math.exp(-(((w.s - pu.s * T.len) / (pu.fluid ? 0.8 : 0.5)) ** 2)); if (pu.fluid) fl = Math.max(fl, k); else g = Math.max(g, k); }
         ell(w.c, w.n, w.side, w.ax, [0.135, 0.085, 0.022], RIM);
@@ -991,10 +1019,10 @@ export function createVatLayer(gl, { phone = false } = {}) {
   function drawScene(vp, eye) {
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
     gl.useProgram(GEAR.p);
-    gl.uniformMatrix4fv(GEAR.u('uVP'), false, vp); gl.uniform3fv(GEAR.u('uEye'), eye); gl.uniform1f(GEAR.u('uLamp'), 1.0);
-    gl.uniform3fv(GEAR.u('uCol'), C([0.85, 0.88, 0.9]));
+    gl.uniformMatrix4fv(GEAR.u('uVP'), false, vp); g3v('uEye', eye); g1f('uLamp', 1.0);
+    g3v('uCol', C([0.85, 0.88, 0.9]));
     drawTrunk();
-    drawTubes();
+    drawTubes(vp);
     if (!scene) return;
     const t = performance.now() / 1000;
     for (const g of gantries) {
@@ -1165,18 +1193,18 @@ export function createVatLayer(gl, { phone = false } = {}) {
     // has the fluid in it, the front half's has the back half)
     gl.disable(gl.BLEND); gl.depthMask(false); gl.enable(gl.DEPTH_TEST);
     gl.useProgram(GEAR.p);
-    gl.uniform2f(GEAR.u('uRes'), w, h);
+    g2f('uRes', w, h);
     const grab = (v) => { const r = rectOf(v, vp, w, h).map((n, i) => Math.max(0, Math.min(i % 2 ? h : w, n + (i < 2 ? -48 : 48)))); if (r[2] > r[0] && r[3] > r[1]) copyRect(w, h, ...r); gl.useProgram(GEAR.p); bindTex(GEAR, 'uScene', 5, copy.t); };
-    gl.uniformMatrix4fv(GEAR.u('uVP'), false, vp); gl.uniform3fv(GEAR.u('uEye'), eye); gl.uniform1f(GEAR.u('uLamp'), 1.0); gl.uniform1i(GEAR.u('uMode'), 2);
+    gl.uniformMatrix4fv(GEAR.u('uVP'), false, vp); g3v('uEye', eye); g1f('uLamp', 1.0); g1i('uMode', 2);
     for (const v of rel) {
       const fr = v.rec.front ? norm3(v.rec.front) : [0, 0, 1], rt = norm3(cross3([0, 1, 0], fr)), open = Math.max(0, Math.min(1, scene?.release?.[v.rec.id]?.open || 0));
-      gl.uniform3fv(GEAR.u('uCol'), C(v.col));
-      gl.uniform3fv(GEAR.u('uMP'), v.c); gl.uniform3fv(GEAR.u('uMR'), rt); gl.uniform3fv(GEAR.u('uMF'), fr);
-      gl.uniform3fv(GEAR.u('uRadii'), [v.R + 0.012, v.rec.crown || v.H, 0]);
-      grab(v); gl.uniform2f(GEAR.u('uArc'), Math.PI * 0.5, Math.PI * 1.5); gl.drawArrays(gl.TRIANGLES, 0, 32 * 6);
-      gl.uniform3fv(GEAR.u('uRadii'), [v.R + 0.02, v.rec.crown || v.H, 0]);
+      g3v('uCol', C(v.col));
+      g3v('uMP', v.c); g3v('uMR', rt); g3v('uMF', fr);
+      g3v('uRadii', [v.R + 0.012, v.rec.crown || v.H, 0]);
+      grab(v); g2f('uArc', Math.PI * 0.5, Math.PI * 1.5); gl.drawArrays(gl.TRIANGLES, 0, 32 * 6);
+      g3v('uRadii', [v.R + 0.02, v.rec.crown || v.H, 0]);
       const turn = open * Math.PI * 0.98;
-      grab(v); gl.uniform2f(GEAR.u('uArc'), -Math.PI * 0.5 + turn, Math.PI * 0.5 + turn); gl.drawArrays(gl.TRIANGLES, 0, 32 * 6);
+      grab(v); g2f('uArc', -Math.PI * 0.5 + turn, Math.PI * 0.5 + turn); gl.drawArrays(gl.TRIANGLES, 0, 32 * 6);
     }
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
   }

@@ -90,8 +90,7 @@ export function openHelm(opts = {}) {
         <span class="helm-chip"><b data-time>--:--</b></span>
         <button class="helm-icon" data-chart title="chart a course">🗺</button>
         <button class="helm-icon" data-seat title="the bridge, stand at the wheel and ride her">⌖</button>
-        <button class="helm-icon" data-hide title="collapse the panel, hide the log">⊟</button>
-        <button class="helm-icon" data-fs title="fullscreen, hide the log + command bar">⛶</button>
+        <button class="helm-icon" data-fs title="fullscreen, hide the command bar too">⛶</button>
         <button class="helm-icon" data-big title="${BIGSCREEN_TITLE}">${BIGSCREEN_GLYPH}</button>
         <button class="helm-icon exit" data-exit title="leave the helm">✕</button>
       </div>
@@ -540,18 +539,17 @@ export function openHelm(opts = {}) {
   sea.addEventListener('wheel', (e) => { e.preventDefault(); ctrl.zoom(e.deltaY > 0 ? 0.08 : -0.08); }, { passive: false });
   bindTouchGestures(sea, { drag: (dx) => ctrl.orbit(dx * 0.4), pinch: (f) => ctrl.zoom(-Math.log(f) * 0.9) });
 
-  // Fullscreen + collapse-panel — the SAME body-class mechanism the flight sim uses (styles.css),
-  // instead of an OS-fullscreen overlay; both are cleared on close.
-  //   ⊟ collapse (seat-hidepanel): folds away just the scrollback log — the command bar stays.
-  //   ⛶ fullscreen (seat-fullscreen): folds the log AND the command bar for the fully immersive view.
-  // They're mutually exclusive (engaging one drops the other), mirroring the flight sim's ⊟ / ⛶ chrome.
-  const fsBtn = q('[data-fs]'), hideBtn = q('[data-hide]');
-  // ⊟ and ⛶ are the shared ladder's (seat-ladder.js), opening on ⊟; the chase reframes after either.
-  bindSeatRungs({ hide: hideBtn, fs: fsBtn });
-  for (const b of [fsBtn, hideBtn]) b.addEventListener('click', () => fitCamera());
+  // Fullscreen — the SAME body-class mechanism the flight sim uses (styles.css),
+  // instead of an OS-fullscreen overlay; cleared on close.
+  //   seat-hidepanel: the scrollback log is folded while the helm is up, and the command bar stays.
+  //   ⛶ fullscreen (seat-fullscreen): folds the command bar too.
+  const fsBtn = q('[data-fs]');
+  // The shared ladder's (seat-ladder.js); the chase reframes after it.
+  bindSeatRungs({ fs: fsBtn });
+  fsBtn.addEventListener('click', () => fitCamera());
   // ⤢ big screen — the rung above ⛶, and a different layer rather than a third mutually-exclusive
   // one: it takes the PAGE (header, sidebar, log, command bar) and the wheelhouse's own chrome with
-  // it, and leaves whatever ⛶/⊟ were set to for when Esc brings you back. bigscreen.js keeps the
+  // it, and leaves ⛶ as it was for when Esc brings you back. bigscreen.js keeps the
   // lit state, since Esc can leave the mode without this button being touched.
   bindBigScreenButton(q('[data-big]'));
   // ⌨ …and the keyboard, which this seat has never taken. Esc leaves the helm and O takes the
@@ -561,9 +559,9 @@ export function openHelm(opts = {}) {
   claimSeatKeyboard(root, { label: 'HELM' });
   q('[data-exit]').addEventListener('click', () => { closeHelm(); onExit(); });
 
-  // Default to the hide-panel view: fold the scrollback log so the helm fills the whole column
+  // The seat ladder folds the scrollback log so the helm fills the whole column
   // (the windowed pane is too short to see the ship with the log up), keeping the command bar so you
-  // can still type. ⊟ toggles back to windowed, ⛶ goes fully immersive; closeHelm() clears the class.
+  // can still type. ⛶ folds that too; closeHelm() clears the class.
   fitCamera();
 
   // Keyboard: Esc exits. (Course is the wheel; the throttle is the telegraph — both are grab-and-drag.)
@@ -636,7 +634,7 @@ export function closeHelm() {
   try { h.fitRO?.disconnect(); } catch {}
   try { h.stopNav?.(); } catch {}
   try { h.stopChart?.(); } catch {}
-  clearSeatRungs();   // ⊟ and ⛶, and big screen, which own the page rather than the pane
+  clearSeatRungs();   // the folded log, ⛶ and big screen, which own the page rather than the pane
   endSeatKeyboard(h.root);   // the keyboard goes back to the command bar with the wheelhouse
   try { h.wheel?.destroy(); } catch {}
   try { h.ctrl?.destroy(); } catch {}

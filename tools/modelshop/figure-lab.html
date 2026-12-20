@@ -82,9 +82,11 @@
   <div class="row" data-for="room">
     <span class="k">figure</span>
     <span class="seg" role="radiogroup" aria-label="figure">
-      <label title="The revised figure (docs/proposals/sculpted-figure.md): on for the TV and Broadcast Studio sequences"><input type="radio" name="fig" value="sculpt" checked><span>sculpted</span></label>
-      <label title="The figure the Room Stage draws today"><input type="radio" name="fig" value="current"><span>current</span></label>
+      <label title="The sculpted figure on its body from before 2026-12-15 (docs/proposals/sculpted-figure.md)"><input type="radio" name="fig" value="sculpt"><span>old body</span></label>
+      <label title="The figure from before the sculpted one"><input type="radio" name="fig" value="current"><span>current</span></label>
       <label title="One person twice under the same light: current on the left, sculpted on the right"><input type="radio" name="fig" value="both"><span>before / after</span></label>
+      <label title="What the game draws: the sculpted figure on the fitted body, its torso, arms and legs measured off the reference mesh (docs/proposals/hd-figure.md, the fitted body)"><input type="radio" name="fig" value="fitted" checked><span>fitted</span></label>
+      <label title="One person twice: the sculpted figure's old body on the left, the fitted body on the right"><input type="radio" name="fig" value="ab"><span>old / fitted</span></label>
     </span>
     <span class="k">who</span>
     <select id="npc" title="Lab people roll off a seed; an NPC with a settled look (flags.figure) is drawn as their content file has them"><option value="">lab people</option></select>
@@ -111,7 +113,8 @@
       <label>build <select id="build"><option value="">by person</option><option>average</option><option>older</option><option>hunched</option><option>woman</option></select></label>
       <label title="ectomorph, mesomorph, endomorph"><span><input type="checkbox" id="useW"> weight</span> <input type="range" id="weight" min="0" max="1" step="0.1" value="0.5"></label>
       <label><span><input type="checkbox" id="useB"> bust</span> <input type="range" id="bust" min="0" max="1" step="0.1" value="0.5"></label>
-      <label><span><input type="checkbox" id="useM"> muscle</span> <input type="range" id="muscle" min="0" max="1" step="0.1" value="1"></label>
+      <label title="muscle definition: how sharply the muscles are drawn"><span><input type="checkbox" id="useM"> tone</span> <input type="range" id="muscle" min="0" max="1" step="0.1" value="1"></label>
+      <label title="how much muscle: the arms, deltoids, thighs, chest and trapezius; 0.5 is the weight's own"><span><input type="checkbox" id="useK"> muscle</span> <input type="range" id="mass" min="0" max="1" step="0.1" value="0.5"></label>
       <label><span><input type="checkbox" id="useT"> butt</span> <input type="range" id="butt" min="0" max="1" step="0.1" value="0.5"></label>
       <label>changes <select id="muts"><option value="">by person</option><option value="all">all of them</option><option value="claws">claws</option><option value="spindly">spindly hands</option><option value="none">none</option></select></label>
     </fieldset>
@@ -145,6 +148,7 @@
       <label>people <input type="number" id="n" value="4" min="1" max="8" style="width:4em"></label>
       <label>seed <input type="number" id="seed" value="7" style="width:5em"></label>
       <label class="tick" title="The street's bake (the same clothes sampled coarsely) beside each person, to judge that the two read as one figure"><input type="checkbox" id="crowd"> crowd body beside</label>
+      <label class="tick" title="The reference body the fitted body is measured off (tools/mesh-gen/out, scripts/shapes/body-fit.mjs), at our stature, standing to the right"><input type="checkbox" id="refBody"> reference beside</label>
       <label class="tick"><input type="checkbox" id="comic"> comic look</label>
       <label class="tick" title="as a player in the mature layer sees them (docs/systems-mis.md)"><input type="checkbox" id="mature" onchange="globalThis.__figureMature = this.checked"> mature</label>
       <label class="tick"><input type="checkbox" id="lamp" checked> lamp</label>
@@ -208,7 +212,7 @@ function writeUrl() {
   const v = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
   if (v('renderer') === 'street') { u.set('renderer', 'street'); if (v('st-shot') !== 'street') u.set('shot', v('st-shot')); }
   else {
-    if (v('fig') !== 'sculpt') u.set('fig', v('fig'));
+    if (v('fig') !== 'fitted') u.set('fig', v('fig'));
     const who = document.getElementById('who').value.trim();
     if (who) u.set('npc', who);
   }
@@ -240,7 +244,7 @@ import { createBatch, vtx, MAT } from '/client/game/js/panels/gl/ballpark-mesh.j
 import { MOUTHS, mouthTrack, textTrack, mouthAt } from '/client/shared/lip-sync.js';
 import { ACTOR_CLIPS, ACTOR_ROOM_CLIPS } from '/client/game/js/panels/actor3d.js';
 import { MOODS } from '/client/shared/expressions.js';
-import { FIGURE_CUT_NAMES, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES } from '/client/game/js/panels/figure.js';
+import { FIGURE_CUT_NAMES, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES, FIGURE_CROWN, SCULPT_BUILDS, bustApex, fittedBody } from '/client/game/js/panels/figure.js';
 import { setClubs } from '/client/game/js/panels/club-crest.js';
 // the leagues' clubs, which the game gets from the server, so a cap's club badge draws its crest here too
 for (const sport of ['baseball', 'hockey']) fetch('/api/league-clubs?sport=' + sport).then((r) => (r.ok ? r.json() : null)).then((b) => b && setClubs(sport, 'lab', b.clubs)).catch(() => {});
@@ -249,7 +253,7 @@ for (const [id, T] of [['bottoms', FIGURE_BOTTOMS], ['hat', FIGURE_HATS], ['scar
 for (const n of FIGURE_CUT_NAMES) { const o = document.createElement('option'); o.textContent = n; document.getElementById('cut').append(o); }
 
 const $ = (id) => document.getElementById(id);
-const figMode = () => document.querySelector('input[name="fig"]:checked')?.value || 'sculpt';
+const figMode = () => document.querySelector('input[name="fig"]:checked')?.value || 'fitted';
 
 // Who: lab people, or an NPC. Picking from the list or entering an id reads their file at once.
 let settled = {};
@@ -286,11 +290,44 @@ quad(solid, [-6, 0, -3], [6, 0, -3], [6, 0, 6], [-6, 0, 6], [0, 1, 0], [0.16, 0.
 quad(solid, [-6, 0, -3], [-6, 3, -3], [6, 3, -3], [6, 0, -3], [0, 0, 1], [0.24, 0.23, 0.22]);
 R.setRoom({ solid, screen: createBatch(1), glass: createBatch(1), view: createBatch(1), textured: new Map() }, () => null);
 
+// the reference body (scripts/shapes/body-fit.mjs's SRC) at our stature, standing to the right, matte grey
+// (a woman's is hers, at a woman's height: body-fit.mjs BODIES, its scale onto our skeleton times her stature's)
+const REFS = {
+  male: { src: '/mesh-refs/image_2026-12-13_205033819/mesh.glb', midX: 0.044, sole: -0.985, scale: 0.8875, z: -0.041 },
+  female: { src: '/mesh-refs/image_2026-12-13_213011382/mesh.glb', midX: -0.004, sole: -1.0, scale: ((0.8875 * 1.977) / 1.991) * (SCULPT_BUILDS.woman.stature / FIGURE_CROWN), z: -0.04 },
+};
+const refTris = {};
+async function showRef(on) {
+  const room = createBatch(64 + (on ? 1 : 0));
+  quad(room, [-6, 0, -3], [6, 0, -3], [6, 0, 6], [-6, 0, 6], [0, 1, 0], [0.16, 0.15, 0.14]);
+  quad(room, [-6, 0, -3], [-6, 3, -3], [6, 3, -3], [6, 0, -3], [0, 0, 1], [0.24, 0.23, 0.22]);
+  if (on) {
+    const sex = $('sex').value === 'female' ? 'female' : 'male', REF_FIT = REFS[sex];
+    if (!refTris[sex]) { const { parseGLB } = await import('/client/shared/glb.js'); refTris[sex] = parseGLB(await (await fetch(REF_FIT.src)).arrayBuffer()); }
+    const T = refTris[sex], x0 = (Math.max(1, +$('n').value || 1) / 2) * 0.85 + 0.55, put = ([x, y, z]) => [(x - REF_FIT.midX) * REF_FIT.scale + x0, (y - REF_FIT.sole) * REF_FIT.scale, z * REF_FIT.scale + REF_FIT.z];
+    const big = createBatch(T.length + 64);
+    for (let i = 0; i < T.length; i += 3) {
+      const a = put(T[i]), b = put(T[i + 1]), c = put(T[i + 2]);
+      if (Math.min(a[1], b[1], c[1]) < 0.002) continue; // the generator's base slab
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
+      for (const p of [a, b, c]) vtx(big, p, n.map((q) => q / l), [0, 0], [0.62, 0.6, 0.58], MAT.MATTE);
+    }
+    quad(big, [-6, 0, -3], [6, 0, -3], [6, 0, 6], [-6, 0, 6], [0, 1, 0], [0.16, 0.15, 0.14]);
+    quad(big, [-6, 0, -3], [-6, 3, -3], [6, 3, -3], [6, 0, -3], [0, 0, 1], [0.24, 0.23, 0.22]);
+    R.setRoom({ solid: big, screen: createBatch(1), glass: createBatch(1), view: createBatch(1), textured: new Map() }, () => null);
+    return;
+  }
+  R.setRoom({ solid: room, screen: createBatch(1), glass: createBatch(1), view: createBatch(1), textured: new Map() }, () => null);
+}
+$('refBody').addEventListener('change', () => showRef($('refBody').checked));
+
 const cam = { yaw: Math.PI, pitch: -0.08, dist: 3.4, fov: 40, at: [0, 1.05, 0] };
 // ?set=id:value,... sets any control on the left as the page opens (a box takes 1 or 0)
 { const st = new URLSearchParams(globalThis.__labQ || location.search).get('set'); for (const kv of (st || '').split(',').filter(Boolean)) { const [k, v] = kv.split(':'), el = document.getElementById(k); if (!el) continue; if (el.type === 'checkbox') el.checked = v === '1'; else el.value = v; } }
 { const g = new URLSearchParams(globalThis.__labQ || location.search).get('grit'); if (g !== null) document.getElementById('grit').value = g; }
 { const qc = (new URLSearchParams(globalThis.__labQ || location.search).get('cam') || '').split(',').map(Number); if (qc.length === 4 && qc.every(Number.isFinite)) { cam.yaw = qc[0]; cam.pitch = qc[1]; cam.dist = qc[2]; cam.at = [0, qc[3], 0]; } }
+// (after ?set=, which can tick it)
+if ($('refBody').checked) showRef(true);
 let spin = 0, drag = null;
 canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', (e) => { if (!drag) return; cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.008; cam.pitch = Math.max(-1.2, Math.min(1.2, drag.pitch - (e.clientY - drag.y) * 0.006)); });
@@ -329,8 +366,10 @@ function bodies() {
   // lying, a row of them on the floor, heads to the right
   const lie = $('pose').value === 'lie', doing = $('doing').value, once = onceOf(doing), m = who ? 1 : n;
   const act = { ...(doing ? { clip: doing } : {}), ...(doing && once ? { phase: Math.min(0.999, ((performance.now() / 1000) % (once + 1.5)) / once) } : {}), ...($('rest').value ? { rest: $('rest').value } : {}), ...($('manner').value ? { manner: $('manner').value } : {}) };
-  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode === 'sculpt', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
+  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode !== 'current', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useK').checked ? { mass: +$('mass').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
   // ?slung=club (a figure.js FIGURE_SLUNG kind): the weapon they've got out, strapped on, as paper-doll.js figureWorn gives it
+  // old / fitted: the one person twice, the old body on the left and the fitted one on the right
+  if (mode === 'ab') { const b = out[0]; out.length = 0; out.push({ ...b, at: [-0.45, 0], ab: 0 }, { ...b, at: [0.45, 0], ab: 1 }); }
   const slung = new URLSearchParams(globalThis.__labQ || location.search).get('slung');
   if (slung) for (const b of out) b.figure = { text: true, ...(b.figure || {}), slung, gear: { ...(b.figure?.gear || {}), strap: !['knife', 'pistol'].includes(slung) } };
   return out;
@@ -348,8 +387,12 @@ function draw(now) {
     const mu = $('muts').value, body = mu === 'all' ? { mighty: 'R', thorn: true, horns: true, claws: true, teeth: true, goggles: true } : mu === 'claws' ? { claws: true } : mu === 'spindly' ? { spindly: true, claws: true } : mu === 'none' ? null : r.key.body;
     const key = { ...r.key, gear, body, faceHd: $('faceHd').checked && r.key.level === 'hd', ...(cut ? { cut: cut === 'each' ? EACH[(i + (+$('seed').value || 0)) % EACH.length] : cut } : {}), ...(hair !== '' ? { style: +hair } : {}), ...(wear ? { wear } : {}) };
     if (g) r = { ...r, gloves: g === 'all' };
+    // which body: the fitted one in 'fitted', the right-hand one in 'old / fitted', the old one otherwise
+    key.anat = figMode() === 'ab' ? (B[i]?.ab ?? 0) : figMode() === 'fitted' ? 1 : 0;
     const face = r.face.slice(); face[2] = key.style;
-    return { ...r, key, face };
+    // (the nipple's place follows the body the lab picked, which figurePeople didn't know)
+    const nip = r.nip && !(key.bust > 0.05) ? [...bustApex(key.bust ?? 0, key.weight ?? null, fittedBody(key)), ...r.nip.slice(2)] : r.nip;
+    return { ...r, key, face, nip };
   });
   // turn everybody on the spot for the turntable: rotate each record's rows about its own feet
   if (spin) for (let i = 0; i < recs.length; i++) {
@@ -378,7 +421,7 @@ function draw(now) {
     win: { p: [-3.2, 1.5, 1.0], n: [1, 0, 0], a: [0, 0, 1.6], b: [0, 1.3, 0] },
   });
   const mode = figMode();
-  $('stats').textContent = `${recs.length} ${recs.length === 1 ? 'person' : 'people'} · ${mode === 'both' ? 'current | sculpted' : mode === 'sculpt' ? 'sculpted' : 'current'} · ${R.figureTris.toLocaleString()} triangles`;
+  $('stats').textContent = `${recs.length} ${recs.length === 1 ? 'person' : 'people'} · ${mode === 'both' ? 'current | sculpted' : mode === 'ab' ? 'old body | fitted body' : mode === 'fitted' ? 'fitted body' : mode === 'sculpt' ? 'sculpted' : 'current'} · ${R.figureTris.toLocaleString()} triangles`;
 }
 // draw(now) renders one frame on demand: a hidden Browser pane runs no animation frames
 window.__fig = { R, cam, bodies, draw };

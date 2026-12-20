@@ -1,5 +1,5 @@
 {
-  "description": "Sal Brennock's window: a grille, a slot and a chalk price for every game on the air. He takes bets on whatever's on the screens and pays at the house's rate. Ask for the odds.",
+  "description": "Sal Brennock's counter: walnut and brass under black marble, a glass screen across it and two lit boards on the wall behind with a price for every game on the air. The big screen between them shows the game. Ask for the odds.",
   "flags": {
     "aliases": [
       "book",
@@ -15,19 +15,13 @@
     ],
     "look": {
       "arche": "surface",
-      "dims": [
-        2.6,
-        0.8,
-        2.6
-      ],
-      "form": "boxoffice",
-      "label": "The Book",
-      "sub": "Deadball · Clusterpuck"
+      "form": "sportsbook",
+      "label": "The Book"
     },
     "spot": {
       "at": [
-        4.5,
-        12.35
+        3,
+        11.475
       ],
       "turn": 0
     }

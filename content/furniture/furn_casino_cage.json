@@ -1,5 +1,5 @@
 {
-  "description": "A brass-barred window bolted to the floor, the brass gone green where hands have rested on it. A slot at the foot for chips and credits, and a sign that says the house does not take markers. The house takes markers.",
+  "description": "A cashier's cage in bronze and green marble, three tall windows with a gilt sunburst over each and a brass tray under the grille. Chips go in one side and credits come out the other, minus whatever the house decides you owe it.",
   "flags": {
     "aliases": [
       "cage",
@@ -13,19 +13,13 @@
     ],
     "look": {
       "arche": "surface",
-      "dims": [
-        2.6,
-        0.8,
-        2.6
-      ],
-      "form": "boxoffice",
-      "label": "Cashier",
-      "sub": "Chips · Markers"
+      "form": "cashcage",
+      "label": "Cashier"
     },
     "spot": {
       "at": [
-        -1.5,
-        12.35
+        -4,
+        11.55
       ],
       "turn": 0
     }

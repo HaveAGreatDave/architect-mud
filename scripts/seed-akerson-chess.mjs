@@ -1,3 +1,6 @@
+// ⚠ NO LONGER NEEDED (2026-12-15): the table's config is `flags.game_config` on its furniture file, and
+// plugins/gametable/tables.js makes the table from that. A row's config wins over the file's, so running this pins it.
+//
 // One-shot: register the chess table in John Akerson's penthouse (the Solenne, floor 35).
 //
 // The table and its two chairs ship through content (furn_penthouse_chess_*). The `game_tables`

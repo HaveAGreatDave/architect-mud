@@ -66,6 +66,20 @@ export const PACE = Object.freeze({
   }),
 });
 
+// ── On foot ─────────────────────────────────────────────────────────────────
+// How long one step of a tile takes on foot in each gear, the same in text and in GLASS
+// (docs/proposals/foot-transit.md). A text step waits this long before it lands (plugins/pacing);
+// a GLASS walker covers the tile in the same time. The street is walked at the true pace a room is
+// (5.5 ft a second, Shift 2.2 times that), so a text step is as slow as the walk it stands for.
+// The true walking pace a room is crossed at (room-walk.js): 5.5 ft a second.
+export const FOOT_TRUE_MPS = 5.5 * FT_M;
+const FOOT_WALK_MS = TILE_M * 1000 / FOOT_TRUE_MPS;
+export const FOOT_STEP_MS = Object.freeze({ walk: Math.round(FOOT_WALK_MS), run: Math.round(FOOT_WALK_MS / 2.2), sprint: Math.round(FOOT_WALK_MS / 2.5) });
+// How many times faster than the true pace a walker crosses the street: none.
+export const FOOT_PACE = 1;
+// Run over walk, as a speed multiplier.
+export const FOOT_RUN_K = FOOT_STEP_MS.walk / FOOT_STEP_MS.run;
+
 // The dial speed that crosses one tile a second in a mode: the pace, as the sims want it. Rounded
 // so the road reads 112 exactly and not 112.00000000000001.
 export const tileMph = (mode) => Math.round(TILE_M / PACE[mode] / MPH_MS * 1e6) / 1e6;

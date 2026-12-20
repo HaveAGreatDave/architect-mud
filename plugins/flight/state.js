@@ -35,6 +35,8 @@ import { gatherHookSync } from '../../server/engine/plugins.js';
 import { isPrivateCraft, indexAircraft, unindexAircraft } from './access.js';
 import { KT_MS, FT_M } from '../../client/shared/world-scale.js';
 import { isHoverCar } from '../../client/shared/hover-cars.js';
+import { isHoverCraft } from '../../client/shared/hover-bikes.js';
+import { parkedNear } from '../../server/engine/vehicle-access.js';
 
 export const TICK_MS = 3000;
 // Overall traversal pace — a single knob that slows the flight down without
@@ -147,7 +149,7 @@ export const PILOT_IP = {
 // Craft flown on the continuous cockpit sim. The whole fleet is here now — the fixed-wing
 // set plus the Dragonfly (VTOL), which flies the client's dedicated hover model (collective
 // + cyclic + pedals) instead of the old modal VTOL-lift deck.
-export const CONTINUOUS_TYPES = new Set(['ac_mayfly', 'ac_mule', 'ac_leviathan', 'ac_reaper', 'ac_carcass', 'ac_dragonfly', 'ac_grasshopper', 'ac_locust', 'ac_viper', 'ac_shrike', 'ac_drake', 'ac_merlin', 'ac_hornet', 'ac_wolverine', 'ac_wraith', 'ac_hedgehog']);
+export const CONTINUOUS_TYPES = new Set(['ac_mayfly', 'ac_mule', 'ac_leviathan', 'ac_reaper', 'ac_carcass', 'ac_dragonfly', 'ac_grasshopper', 'ac_locust', 'ac_viper', 'ac_shrike', 'ac_drake', 'ac_merlin', 'ac_hornet', 'ac_swift', 'ac_wolverine', 'ac_wraith', 'ac_hedgehog']);
 export function isContinuous(live) { return !!live && CONTINUOUS_TYPES.has(live.type?.id); }
 
 // Continuous altitude (ft) → the legacy band the consequence systems still read
@@ -2356,7 +2358,9 @@ function skyWeatherToken(env) {
 const CLIENT_CELL_RANGE = 78;   // 70 (dome-sprite cull) + 8 tiles of drift margin
 function weatherFieldForClient(env, cx = null, cy = null) {
   const snap = getWeatherFieldSnapshot(cx, cy);
-  if (!snap || !snap.bounds || !snap.systems?.length) return null;
+  // ⚠ NO CELLS IS STILL A FIELD. A clear day can seed none, and null there told the canopy nothing about
+  // the sky, so it fell back to the weather word and kept yesterday's cells.
+  if (!snap || !snap.bounds || !snap.systems) return null;
   const falling = env.currentPrecip && env.currentPrecip !== 'none';
   // Prevailing wind as the compass bearing the cells drift TOWARD (renderer convention: 0 = -y
   // north, 90 = +x east), so the HUD wind arrow + flight turbulence share the drift's own wind.
@@ -2697,6 +2701,8 @@ export function airContact(live) {
     ...(live.shape ? { anim: { wings: live.shape.wings, rotorFold: live.shape.rotorFold, ramp: live.shape.ramp, ski: live.shape.ski || 0, skid: live.shape.skid || 0,
       feetGone: live.row.custom_data?.feetGone ? 1 : 0,
       }, gear: live.shape.gear } : null),
+    // A hover bike's rider, as they're dressed (index.js sendFlightSim), so viewers seat them, not a stand-in.
+    ...(live._rider ? { rider: live._rider } : null),
   };
 }
 
@@ -2740,6 +2746,29 @@ export function worldContactsNear(x, y, range = 26, selfId = null) {
   // `gatherHookSync` has already flattened each contributor's list into one list of contacts.
   for (const c of gatherHookSync('vehicle.contacts', x, y, range)) if (c && c.id != null) out.push(c);
   return selfId == null ? out : out.filter((c) => c && c.id !== selfId);
+}
+
+// ── A HOVER CAR OR BIKE LEFT ON THE STREET, FOR THE VIEW ON FOOT ────────────
+// The open-tile index (vehicle-access.js) knows what's parked where, and each hover craft's entry says where she stands
+// (access.js indexAircraft `at`), so this is RAM only. Each is a contact standing still with nobody on her (`empty`,
+// which windshield.js openHullCrews leaves riderless), with `board`, the typed verb that climbs in, when this viewer
+// may: her owner, or anybody when she's unlocked (the server still decides, cmdBoard). Planes on a ramp aren't drawn:
+// only what you'd park in a street. Not part of worldContactsNear, so no cockpit counts a parked bike as traffic.
+export function parkedCraftNear(x, y, range, pid = null) {
+  const out = [];
+  for (const v of parkedNear(x, y, range)) {
+    const at = v.at;
+    if (v.kind !== 'aircraft' || !isHoverCraft(at.cls)) continue;
+    const live = liveAircraft.get(v.id);
+    if (live && (live.row.airborne || live.occupants?.size)) continue;   // somebody's on her: she's a contact of her own
+    const lv = live ? null : normalizeLivery(at.cd || {}, aircraftLiveryModel(at.cls, 0));
+    const c = live ? airContact(live) : { id: v.id, reg: String(v.name || '').toUpperCase().slice(0, 8), cls: at.cls,
+      livery: { base: lv.base, trim: lv.trim, pattern: lv.pattern, finish: lv.finish, variant: lv.variant }, hullPct: 100 };
+    out.push({ ...c, x: at.x, y: at.y, hdg: toDeg(at.hdg), alt: 0, ias: 0, bank: 0, pitch: 0, vs: 0, band: 'ground', onGround: true,
+      firing: false, rider: undefined, empty: true, parked: true,
+      ...(v.ownerId === pid || !v.locked ? { board: `embark ${v.id}` } : null) });
+  }
+  return out;
 }
 
 export function closeHud(pid) { sendToPlayer(pid, { type: 'cockpit_close' }); }

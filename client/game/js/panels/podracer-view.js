@@ -119,7 +119,6 @@ export function openPodracer(ctx = {}) {
     + '<div class="pod-chips">'
     + '<button class="pod-chip pod-cam" type="button" title="seat / near / far (V)">◎ SEAT</button>'
     + '<button class="pod-chip pod-help-btn" type="button" title="controls (?)">?</button>'
-    + '<button class="pod-chip pod-hidebtn" type="button" title="hide the text panel, keep the command bar">⊟</button>'
     + `<button class="pod-chip pod-big" type="button" title="${BIGSCREEN_TITLE}">${BIGSCREEN_GLYPH}</button>`
     + '<button class="pod-chip pod-x" type="button" title="climb out (ESC)">✕</button>'
     + '</div>'
@@ -174,8 +173,7 @@ export function openPodracer(ctx = {}) {
   st.outEl = root.querySelector?.('.pod-out') || null;
   st.brokeEl = root.querySelector?.('.pod-broke') || null;
   bindBigScreenButton(root.querySelector?.('.pod-big'));
-  const hideBtn = root.querySelector?.('.pod-hidebtn');
-  bindSeatRungs({ hide: hideBtn });   // ⊟, opening folded (seat-ladder.js)
+  bindSeatRungs();   // the log folds away and the command bar stays (seat-ladder.js)
   root.querySelector?.('.pod-x')?.addEventListener('click', () => toggleOut());
   root.querySelector?.('.pod-cam')?.addEventListener('click', () => cycleCam());
   root.querySelector?.('.pod-help-btn')?.addEventListener('click', () => toggleHelp());
@@ -752,7 +750,6 @@ function ensurePodStyles() {
   const el = document.getElementById('pod-styles') || document.createElement('style');
   el.id = 'pod-styles';
   el.textContent = `
-    .pod-hidebtn.on{ color:#ffc890; }
     #area-content:has(.pod-root){ height:100%; overflow:hidden; overscroll-behavior:contain; touch-action:none; }
     .pod-root{ position:relative; width:100%; height:100%; min-height:380px; overflow:hidden;
       overscroll-behavior:contain; touch-action:none; background:#0b0605; }

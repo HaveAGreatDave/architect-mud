@@ -1,0 +1,30 @@
+{
+  "description": "A walnut dining chair with a black leather seat, one of four round the table.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#2a2522",
+      "form": "chair",
+      "wear": 0.04,
+      "wood": "#2e2119"
+    },
+    "spot": {
+      "at": [
+        -1.07,
+        5.65
+      ],
+      "turn": 90
+    }
+  },
+  "id": "furn_penthouse_dining_chair_2",
+  "name": "dining chair",
+  "object_type": "furniture",
+  "price": 480,
+  "zone_id": "zone_solenne_penthouse"
+}

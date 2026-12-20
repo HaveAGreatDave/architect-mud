@@ -99,6 +99,7 @@
   "dodge": 2,
   "faction": null,
   "flags": {
+    "voice": "mutant",
     "attacks_npcs": true,
     "battle_cries": [
       "$enemy hawks something up through its mask at $player.",
