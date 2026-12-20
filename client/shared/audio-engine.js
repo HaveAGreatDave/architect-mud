@@ -3983,6 +3983,8 @@ return out;
       qLow:        0.5,    // how deep a yes/no question's low accent (L*) goes before the rise; 1 was the depth before 2026-11-28
       contHold:    1.0,    // a comma's nucleus holds up instead of half-falling (pitchAt); 0 is the old half-fall
       hardOnset:   1.0,    // the glottal catch on a vowel-initial word (see hardOnset); 0 fades every vowel in
+      hardSchwa:   1.0,    // that catch on an unstressed schwa ("a", "about") as a share of hardOnset
+      resyl:       1.0,    // the word gap between a consonant and a vowel-initial word, as a share of its length
       finalAsp:    0.4,    // a stop's aspiration when no vowel follows (word-final, before a consonant or a pause), as a multiple; a long bright breath there reads as /t/ (with vcTrans, NIGEL's Whisper word error 20.2% to 18.7%, 2026-12-06)
       burstVel:    2.5,    // a velar burst's level, as a multiple of its bg: at 1 a /k/ sat 26 dB under its vowel and read as /t/ (with burstLab and velBd, NIGEL's Whisper word error 18.7% to 15.5%, 2026-12-06)
       burstLab:    1.5,    // a labial burst's level, likewise
@@ -5554,6 +5556,9 @@ return out;
       if (p.t === 'P' && code !== '_' && ctx.pause) dur *= ctx.pause;
       if (p.t === 'P' && ctx.gap) dur *= 1 + (ctx.gap - 1) * (ctx.nat ?? 1);
       if (p.t !== 'P' && ctx.quick) dur *= 1 + (0.78 - 1) * (ctx.nat ?? 1);   // a filler, said quick
+      // A word that starts on a vowel takes the consonant before it as its onset ("in a" said
+      // "i-na"), so the word gap there is cut to TUNING.resyl of its length (docs/proposals/oracle-clarity.md).
+      if (code === '_' && TUNING.resyl !== 1 && ctx.nxt && ctx.nxt.t === 'V' && PH[ctx.prevCode] && 'NFSL'.includes(PH[ctx.prevCode].t)) dur *= TUNING.resyl;
       return dur;
     }
 
@@ -7021,7 +7026,9 @@ return out;
           // accent ("I *am*", "*and* then"), and lightly across a hiatus ("the apple").
           // Voicing snaps on instead of fading in, after a short closure mid-phrase, with a
           // few creaky pulses. Taken out of the vowel's own time, so the timing is unmoved.
-          const hard = p.t === 'V' && !p.ownLiq ? hardOnset(i, stressed) * TUNING.hardOnset * nat : 0;
+          let hard = p.t === 'V' && !p.ownLiq ? hardOnset(i, stressed) * TUNING.hardOnset * nat : 0;
+          // an unstressed schwa ("a", "about") is too short to carry a catch and its creak
+          if (hard > 0 && !stressed && code === 'AX') hard *= TUNING.hardSchwa;
           if (hard > 0) {
             // a closure only after a break (1); mid-phrase (under 1) the voicing snaps on
             // from where it is, never through zero, or each catch is a seam between words
