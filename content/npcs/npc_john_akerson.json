@@ -3,33 +3,18 @@
   "behaviour_graph": {
     "_start": "n_start",
     "nodes": {
-      "n_atwork": {
-        "action_type": "AT_WORK",
-        "next": "n_check",
-        "type": "action"
-      },
-      "n_check": {
-        "action_type": "CHECK_WORK",
-        "goToWork": "n_work",
-        "haveLife": "n_life",
-        "type": "action"
-      },
       "n_life": {
         "action_type": "HAVE_LIFE",
-        "next": "n_check",
+        "next": "n_loop",
         "type": "action"
+      },
+      "n_loop": {
+        "next": "n_start",
+        "type": "loop"
       },
       "n_start": {
-        "next": "n_check",
+        "next": "n_life",
         "type": "start"
-      },
-      "n_work": {
-        "action_type": "GO_TO_WORK",
-        "next": "n_atwork",
-        "params": {
-          "zone_id": "zone_studio_1782953094650"
-        },
-        "type": "action"
       }
     }
   },
@@ -44,6 +29,19 @@
       "actions": [],
       "options": [],
       "text": "\"Mm.\" He has already returned to the mirror. \"Tell them I was taller than you expected.\""
+    },
+    "bye_chess": {
+      "_vine": {
+        "x": 1500,
+        "y": 1000
+      },
+      "actions": [
+        {
+          "action": "END_CONVERSATION"
+        }
+      ],
+      "options": [],
+      "text": "\"Don't keep me waiting.\""
     },
     "n_barb": {
       "_vine": {
@@ -62,6 +60,47 @@
         }
       ],
       "text": "\"It *is* a lot of talk. That's the job.\" He seems genuinely pleased with you for the first time. \"But I've fed that pasta to two network heads and a woman who owns a moon, and not one of them left. Say what you like about me, and people do, at length, it's a whole genre. The sauce works.\""
+    },
+    "n_chess_go": {
+      "_vine": {
+        "x": 1140,
+        "y": 1000
+      },
+      "actions": [
+        {
+          "action": "CHESS_CHALLENGE"
+        }
+      ],
+      "options": [
+        {
+          "label": "Right.",
+          "next": "bye_chess"
+        }
+      ],
+      "text": "<span class=\"text-dim\">He looks over at the board by the window.</span>"
+    },
+    "n_chess_talk": {
+      "_vine": {
+        "x": 780,
+        "y": 1000
+      },
+      "actions": [],
+      "options": [
+        {
+          "conditions": [
+            {
+              "chess_home": true
+            }
+          ],
+          "label": "Go on, then.",
+          "next": "n_chess_go"
+        },
+        {
+          "label": "Not today.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Play? I'm *good.* Not famous good, which annoys me, but good.\" He glances at the board by the window. \"I mostly play myself these days. I win every time, and I also lose every time, and it's doing something to me.\"\n\n\"You want a game?\""
     },
     "n_notnow": {
       "_vine": {
@@ -194,12 +233,12 @@
           "next": "n_notnow"
         },
         {
-          "label": "Fancy a game of chess?",
           "conditions": [
             {
               "chess_home": true
             }
           ],
+          "label": "Fancy a game of chess?",
           "next": "n_chess_go"
         },
         {
@@ -215,60 +254,6 @@
         }
       ],
       "text": "Akerson turns from the mirror with the timing of a man who has practised turning from mirrors. <span class=\"text-dim\">The smile arrives before the eye contact does.</span>\n\n\"You know, people say to me, John, how do you do it, and I tell them: you don't *do* it. You *are* it.\" He lets that land on you like it is a gift. \"Anyway. You wanted something.\"\n\n\"Do you watch the show? Be honest. It doesn't hurt me.\""
-    },
-    "n_chess_talk": {
-      "_vine": {
-        "x": 780,
-        "y": 1000
-      },
-      "actions": [],
-      "text": "\"Play? I'm *good.* Not famous good, which annoys me, but good.\" He glances at the board by the window. \"I mostly play myself these days. I win every time, and I also lose every time, and it's doing something to me.\"\n\n\"You want a game?\"",
-      "options": [
-        {
-          "label": "Go on, then.",
-          "conditions": [
-            {
-              "chess_home": true
-            }
-          ],
-          "next": "n_chess_go"
-        },
-        {
-          "label": "Not today.",
-          "next": "root"
-        }
-      ]
-    },
-    "n_chess_go": {
-      "_vine": {
-        "x": 1140,
-        "y": 1000
-      },
-      "actions": [
-        {
-          "action": "CHESS_CHALLENGE"
-        }
-      ],
-      "text": "<span class=\"text-dim\">He looks over at the board by the window.</span>",
-      "options": [
-        {
-          "label": "Right.",
-          "next": "bye_chess"
-        }
-      ]
-    },
-    "bye_chess": {
-      "_vine": {
-        "x": 1500,
-        "y": 1000
-      },
-      "actions": [
-        {
-          "action": "END_CONVERSATION"
-        }
-      ],
-      "options": [],
-      "text": "\"Don't keep me waiting.\""
     }
   },
   "faction": null,
@@ -284,187 +269,6 @@
         "Go on, then. Let me set them up again.",
         "Oh, you play? Sit. I was losing to myself anyway."
       ],
-      "refuse": [
-        "I'm in the middle of something. With myself. It's going very well.",
-        "I don't play people I don't know. You can watch, though. People do."
-      ],
-      "challenged": [
-        "Sit down, then. You can have white.",
-        "Good. I'm sick of beating myself."
-      ],
-      "challengedAway": [
-        "Board's by the window. Go and sit down, I'll be right there.",
-        "Go on through and sit down. I'll bring my good mood."
-      ],
-      "busy": [
-        "There's a game on. Wait your turn."
-      ],
-      "lost": [
-        "That's fine. That's absolutely fine. I wasn't trying.",
-        "Get out of my chair. Actually, stay there, I'm getting up.",
-        "You got lucky and you know it.",
-        "Again. Sit down, we're playing again. No. Tomorrow."
-      ],
-      "won": [
-        "Good game. Mostly for me.",
-        "That's how it's done. Write it down.",
-        "Same again? I've got all night.",
-        "You nearly had me. You didn't, but nearly."
-      ],
-      "sore": [
-        "No. I don't want to play you right now.",
-        "You've had your fun. Leave me alone for a bit."
-      ],
-      "drawYes": [
-        "Fine. A draw. I had you, though.",
-        "Yeah, all right. Nobody won. Tell people that."
-      ],
-      "drawNo": [
-        "A draw? No. I want to win this.",
-        "No. Play it out."
-      ],
-      "yourBlunder": [
-        "Oh, you didn't mean that. You did? Wonderful.",
-        "Thank you. Genuinely. That's a gift.",
-        "I'm going to pretend I didn't see that. No I'm not.",
-        "Are you sure? Too late, you let go of it.",
-        "Oh no. Oh, that's bad for you.",
-        "I had a whole plan. I don't need it now."
-      ],
-      "yourGoodMove": [
-        "Hm. Okay. Who taught you that?",
-        "That's annoying. That's a good move and it's annoying.",
-        "Don't look pleased. It's rude.",
-        "Right. Didn't see that. Don't tell anyone.",
-        "Okay, that one hurt.",
-        "Huh. You've played before."
-      ],
-      "giveCheck": [
-        "Check. Say it with me.",
-        "Check. Take your time, you've earned the panic.",
-        "Check. You might want to move him.",
-        "That's check, by the way."
-      ],
-      "inCheck": [
-        "Yes, I see it. I'm not blind.",
-        "Check. Fine. Rude, but fine.",
-        "Okay, okay. He's moving.",
-        "Check, sure. It doesn't mean anything yet."
-      ],
-      "myCapture": [
-        "I'll have that.",
-        "Mine now. Don't sulk.",
-        "That was never really yours.",
-        "Thanks for the {piece}.",
-        "You weren't using that {piece}, were you?",
-        "One {piece}. Lovely."
-      ],
-      "lostPiece": [
-        "I was done with it anyway.",
-        "That's a sacrifice. You wouldn't understand.",
-        "Fine. Take it. See if I care.",
-        "I liked that {piece}.",
-        "You can have the {piece}. I've got others.",
-        "Enjoy the {piece}. It won't help."
-      ],
-      "winning": [
-        "You can resign, you know. Nobody's filming.",
-        "This is going very well. For me, I mean.",
-        "I'm not saying it's over. I'm just thinking it.",
-        "How are you feeling over there? You look warm.",
-        "Do you want a drink? You look like you want a drink."
-      ],
-      "losing": [
-        "This position's cursed. I'm not losing, the board is.",
-        "Stop humming. You're not humming? Well, stop thinking so loudly.",
-        "It's fine. I play better when I'm behind.",
-        "I'm letting you get comfortable.",
-        "Don't smile. I can see you smiling."
-      ],
-      "giveCheckAgain": [
-        "Check again. He gets about, your king.",
-        "And again. Check.",
-        "Check. I could do this all night."
-      ],
-      "inCheckAgain": [
-        "Again? Leave him alone.",
-        "You keep doing that. It's not working.",
-        "Yes. Check. I know how it works."
-      ],
-      "tookQueen": [
-        "There she goes. Say goodbye to her.",
-        "Your queen. I've got your queen. Look at that.",
-        "That was your queen. Did you know that was your queen?"
-      ],
-      "lostQueen": [
-        "No. No, no. That's my queen.",
-        "You took my queen. In my own house.",
-        "Okay. I don't need her. Plenty of people win without one."
-      ],
-      "iPromote": [
-        "That's a queen now. He worked hard for that.",
-        "New queen. I love this bit."
-      ],
-      "youPromote": [
-        "I should have dealt with him ages ago.",
-        "Great, you've got another one."
-      ],
-      "comeback": [
-        "Look at that. I'm winning again.",
-        "You had me, and you let me go. I'd be furious.",
-        "See? I told you it was fine."
-      ],
-      "slipped": [
-        "Hang on. I was winning a minute ago.",
-        "How did that happen? I was miles ahead.",
-        "Forget how it looked before. That doesn't count."
-      ],
-      "trade": [
-        "Fair swap.",
-        "One each. Fine.",
-        "You take mine, I take yours. Very grown up."
-      ],
-      "iCastle": [
-        "Tucked away. Try and get him now.",
-        "I castle. You should always castle."
-      ],
-      "youCastle": [
-        "Hiding already?",
-        "Sensible. Boring, but sensible.",
-        "He won't be safe there either."
-      ],
-      "openKing": [
-        "King's pawn. Everybody does king's pawn.",
-        "Straight down the middle. Good, I like a fight."
-      ],
-      "openQueen": [
-        "Queen's pawn. This is going to be a long one, isn't it?",
-        "Oh, you're one of those. Fine."
-      ],
-      "openOdd": [
-        "What's that? Is that a thing?",
-        "Interesting. I don't mean good.",
-        "Nobody opens with that. Do they?"
-      ],
-      "myOpening": [
-        "There. Your turn.",
-        "I always do this one. It works."
-      ],
-      "eyeQueen": [
-        "I'd look at your queen, if I were you.",
-        "Your queen's not very happy there.",
-        "Is she all right there, your queen?"
-      ],
-      "eyePiece": [
-        "I like the look of that {piece}.",
-        "Nobody's looking after your {piece}.",
-        "See your {piece} on {square}? I do."
-      ],
-      "endgame": [
-        "Not many of us left.",
-        "Right, this is where it gets serious.",
-        "Nearly empty, that board. I like it like this."
-      ],
       "ahead": [
         "I'm a bit better here, I think.",
         "This is nice. I'm enjoying this.",
@@ -475,6 +279,39 @@
         "Give me a second. No, I'm fine.",
         "You're a bit better than I thought. A bit."
       ],
+      "busy": [
+        "There's a game on. Wait your turn."
+      ],
+      "challenged": [
+        "Sit down, then. You can have white.",
+        "Good. I'm sick of beating myself."
+      ],
+      "challengedAway": [
+        "Board's by the window. Go and sit down, I'll be right there.",
+        "Go on through and sit down. I'll bring my good mood."
+      ],
+      "comeback": [
+        "Look at that. I'm winning again.",
+        "You had me, and you let me go. I'd be furious.",
+        "See? I told you it was fine."
+      ],
+      "drawNo": [
+        "A draw? No. I want to win this.",
+        "No. Play it out."
+      ],
+      "drawYes": [
+        "Fine. A draw. I had you, though.",
+        "Yeah, all right. Nobody won. Tell people that."
+      ],
+      "drawn": [
+        "A draw. So we both lose.",
+        "Nobody won. I was closer, though."
+      ],
+      "endgame": [
+        "Not many of us left.",
+        "Right, this is where it gets serious.",
+        "Nearly empty, that board. I like it like this."
+      ],
       "even": [
         "Close, this.",
         "Nothing in it yet.",
@@ -482,20 +319,150 @@
         "Nice view, isn't it? Don't look at it. Play.",
         "I should get a better chair for that side. Is it all right?"
       ],
+      "eyePiece": [
+        "I like the look of that {piece}.",
+        "Nobody's looking after your {piece}.",
+        "See your {piece} on {square}? I do."
+      ],
+      "eyeQueen": [
+        "I'd look at your queen, if I were you.",
+        "Your queen's not very happy there.",
+        "Is she all right there, your queen?"
+      ],
+      "giveCheck": [
+        "Check. Say it with me.",
+        "Check. Take your time, you've earned the panic.",
+        "Check. You might want to move him.",
+        "That's check, by the way."
+      ],
+      "giveCheckAgain": [
+        "Check again. He gets about, your king.",
+        "And again. Check.",
+        "Check. I could do this all night."
+      ],
+      "iCastle": [
+        "Tucked away. Try and get him now.",
+        "I castle. You should always castle."
+      ],
+      "iPromote": [
+        "That's a queen now. He worked hard for that.",
+        "New queen. I love this bit."
+      ],
+      "inCheck": [
+        "Yes, I see it. I'm not blind.",
+        "Check. Fine. Rude, but fine.",
+        "Okay, okay. He's moving.",
+        "Check, sure. It doesn't mean anything yet."
+      ],
+      "inCheckAgain": [
+        "Again? Leave him alone.",
+        "You keep doing that. It's not working.",
+        "Yes. Check. I know how it works."
+      ],
+      "losing": [
+        "This position's cursed. I'm not losing, the board is.",
+        "Stop humming. You're not humming? Well, stop thinking so loudly.",
+        "It's fine. I play better when I'm behind.",
+        "I'm letting you get comfortable.",
+        "Don't smile. I can see you smiling."
+      ],
+      "lost": [
+        "That's fine. That's absolutely fine. I wasn't trying.",
+        "Get out of my chair. Actually, stay there, I'm getting up.",
+        "You got lucky and you know it.",
+        "Again. Sit down, we're playing again. No. Tomorrow."
+      ],
+      "lostMate": [
+        "Is that mate? Let me look. No, hang on. That's mate.",
+        "Mate. At my own table. Wonderful."
+      ],
+      "lostPiece": [
+        "I was done with it anyway.",
+        "That's a sacrifice. You wouldn't understand.",
+        "Fine. Take it. See if I care.",
+        "I liked that {piece}.",
+        "You can have the {piece}. I've got others.",
+        "Enjoy the {piece}. It won't help."
+      ],
+      "lostQueen": [
+        "No. No, no. That's my queen.",
+        "You took my queen. In my own house.",
+        "Okay. I don't need her. Plenty of people win without one."
+      ],
+      "myCapture": [
+        "I'll have that.",
+        "Mine now. Don't sulk.",
+        "That was never really yours.",
+        "Thanks for the {piece}.",
+        "You weren't using that {piece}, were you?",
+        "One {piece}. Lovely."
+      ],
+      "myOpening": [
+        "There. Your turn.",
+        "I always do this one. It works."
+      ],
+      "openKing": [
+        "King's pawn. Everybody does king's pawn.",
+        "Straight down the middle. Good, I like a fight."
+      ],
+      "openOdd": [
+        "What's that? Is that a thing?",
+        "Interesting. I don't mean good.",
+        "Nobody opens with that. Do they?"
+      ],
+      "openQueen": [
+        "Queen's pawn. This is going to be a long one, isn't it?",
+        "Oh, you're one of those. Fine."
+      ],
+      "refuse": [
+        "I'm in the middle of something. With myself. It's going very well.",
+        "I don't play people I don't know. You can watch, though. People do."
+      ],
+      "slipped": [
+        "Hang on. I was winning a minute ago.",
+        "How did that happen? I was miles ahead.",
+        "Forget how it looked before. That doesn't count."
+      ],
       "slow": [
         "Take your time. I mean it. I've got nowhere to be.",
         "It's you, by the way.",
         "Any of them will do. They're all bad."
+      ],
+      "sore": [
+        "No. I don't want to play you right now.",
+        "You've had your fun. Leave me alone for a bit."
+      ],
+      "tookQueen": [
+        "There she goes. Say goodbye to her.",
+        "Your queen. I've got your queen. Look at that.",
+        "That was your queen. Did you know that was your queen?"
+      ],
+      "trade": [
+        "Fair swap.",
+        "One each. Fine.",
+        "You take mine, I take yours. Very grown up."
       ],
       "verySlow": [
         "Are you still playing? I can't tell.",
         "I could have done a whole show by now.",
         "Just pick one. It's a game, not a wedding."
       ],
-      "yourClock": [
-        "You're nearly out of time.",
-        "Clock. Look at the clock.",
-        "Quick, before it goes for you."
+      "winning": [
+        "You can resign, you know. Nobody's filming.",
+        "This is going very well. For me, I mean.",
+        "I'm not saying it's over. I'm just thinking it.",
+        "How are you feeling over there? You look warm.",
+        "Do you want a drink? You look like you want a drink."
+      ],
+      "won": [
+        "Good game. Mostly for me.",
+        "That's how it's done. Write it down.",
+        "Same again? I've got all night.",
+        "You nearly had me. You didn't, but nearly."
+      ],
+      "wonForfeit": [
+        "You ran out of time. I still count it.",
+        "That's the clock. I win. I'd have won anyway."
       ],
       "wonMate": [
         "Mate. That's mate. Don't get up, I want to enjoy it.",
@@ -506,17 +473,35 @@
         "Good choice. I'd have done the same.",
         "You're giving up? I was just getting going."
       ],
-      "wonForfeit": [
-        "You ran out of time. I still count it.",
-        "That's the clock. I win. I'd have won anyway."
+      "youCastle": [
+        "Hiding already?",
+        "Sensible. Boring, but sensible.",
+        "He won't be safe there either."
       ],
-      "lostMate": [
-        "Is that mate? Let me look. No, hang on. That's mate.",
-        "Mate. At my own table. Wonderful."
+      "youPromote": [
+        "I should have dealt with him ages ago.",
+        "Great, you've got another one."
       ],
-      "drawn": [
-        "A draw. So we both lose.",
-        "Nobody won. I was closer, though."
+      "yourBlunder": [
+        "Oh, you didn't mean that. You did? Wonderful.",
+        "Thank you. Genuinely. That's a gift.",
+        "I'm going to pretend I didn't see that. No I'm not.",
+        "Are you sure? Too late, you let go of it.",
+        "Oh no. Oh, that's bad for you.",
+        "I had a whole plan. I don't need it now."
+      ],
+      "yourClock": [
+        "You're nearly out of time.",
+        "Clock. Look at the clock.",
+        "Quick, before it goes for you."
+      ],
+      "yourGoodMove": [
+        "Hm. Okay. Who taught you that?",
+        "That's annoying. That's a good move and it's annoying.",
+        "Don't look pleased. It's rude.",
+        "Right. Didn't see that. Don't tell anyone.",
+        "Okay, that one hurt.",
+        "Huh. You've played before."
       ]
     },
     "chess_lore": [
@@ -532,6 +517,17 @@
       "Marshall played a queen move against Levitsky so good the crowd threw gold coins on the board. Or so the story goes. Nobody's ever thrown anything at me I could spend.",
       "Morphy beat a duke and a count together in a box at the Paris opera, during the opera. Seventeen moves. He wanted to watch the show."
     ],
+    "chess_persona": {
+      "blunder": 0.03,
+      "book": "john_akerson",
+      "budget": 30000,
+      "depth": 3,
+      "elo": 1200,
+      "engine": "stockfish",
+      "ms": 300,
+      "quiesce": 3,
+      "slip": 0.075
+    },
     "chess_strength": "shark",
     "figure": {
       "age": 0,
@@ -686,17 +682,6 @@
           "topic": "sleep"
         }
       ]
-    },
-    "chess_persona": {
-      "engine": "stockfish",
-      "elo": 1200,
-      "slip": 0.075,
-      "book": "john_akerson",
-      "depth": 3,
-      "quiesce": 3,
-      "budget": 30000,
-      "ms": 300,
-      "blunder": 0.03
     }
   },
   "home_activities": [
@@ -729,5 +714,5 @@
   "vendor_stock_size": 10,
   "wander_zones": [],
   "wanders": 0,
-  "work_zone_id": "zone_studio_1782953094650"
+  "work_zone_id": null
 }
