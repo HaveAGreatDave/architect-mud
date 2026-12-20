@@ -4,6 +4,12 @@ services:
       runtime: node
       plan: free
       buildCommand: npm install
+      # npm start caps the JS heap at 256 MB (package.json). The free instance is killed at
+      # 512 MB for the whole container, esbuild's child included, and Node doesn't always see
+      # that limit: sized for the host instead, V8 let garbage pile up until the kernel killed
+      # it. Emulated at 0.1 CPU / 512 MB (2026-12-20): uncapped and at 288 the boot warm-up
+      # was OOM-killed; at 256 it held. The live heap is ~170 MB idle, ~215 MB with players,
+      # so this is tight: more memory, not a bigger number here, is the real headroom.
       startCommand: npm start
       healthCheckPath: /health
       # ── ONE deploy trigger, not two (2026-07-26) ──

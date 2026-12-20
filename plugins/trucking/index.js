@@ -48,7 +48,7 @@ import { rentStock, rentFee, makeRental, activeRental, reclaimRental, sweepRenta
 import { stampIfMissing, serviceSheet, hornCatalogue, hornPrice, hornOf } from './service.js';
 import { registerZoneReloadHook } from '../../server/engine/world.js';
 import { registerCellOverlay, registerFarRoads } from '../flight/state.js';
-import { worldRoadProvider, roadsNear } from './roadnet.js';
+import { worldRoadProvider, roadsNear, roadNetwork } from './roadnet.js';
 
 // Rim gates derive from tile positions and are memoised, so a zone reload must clear them.
 // ⚠ Cleared wholesale: editing one tile can create or destroy a gate in a neighbouring region.
@@ -60,6 +60,22 @@ registerZoneReloadHook(() => _clearGateCache());
 registerCellOverlay(worldRoadProvider());
 // The same road beyond the 36-tile overlay window, as geometry. Must not reach surfaceAt either.
 registerFarRoads((x, y, radius) => roadsNear(x, y, radius));
+
+// ⚠ ON PROD THE NETWORK IS BUILT HERE, AT BOOT, NOT FOR THE FIRST PLAYER. Plugins load after the world
+// is in memory and before the port opens, so this costs a restart a little longer and no visitor
+// anything. Left to the first caller, the build (~0.6 s of CPU at full speed, plus its garbage) landed
+// on the first player to reach the street after every restart. On the free instance's 0.1 CPU that
+// froze the loop for ~45 s, past Render's health check, and every visitor got a 503 (2026-12-20).
+// Production only, so a test that loads this module with no world in memory pays nothing.
+if (process.env.NODE_ENV === 'production') {
+  const t0 = Date.now();
+  try {
+    const net = roadNetwork();
+    console.log(`  ⇢ road network built at boot: ${net.routes.length} route(s) in ${Date.now() - t0} ms`);
+  } catch (e) {
+    console.error('[trucking] road network prebuild failed (the first caller builds it instead):', e.message);
+  }
+}
 
 // Crossing length, room positions and trail cuts all come off the same gatePair the road anchors
 // on, so room count and geometry can't disagree. gatePair is symmetric, so out and back match.

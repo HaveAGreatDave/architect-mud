@@ -23,7 +23,7 @@ import { TILE_M } from '../../client/shared/world-scale.js';
 import { skillCheck, awardSkillUse, effectiveSkill } from '../../server/engine/skills.js';
 import { hackDifficulty, breachMargin, hasHackDeck, damageHackDeck } from '../../server/engine/hack-gear.js';
 import { visibleIntoxication, drugForItem } from '../../server/engine/drugs.js';
-import { getPowerMap, getZoneVisibility, LIGHT_LADDER } from '../../server/engine/environment.js';
+import { getZoneVisibility, isZonePowered, LIGHT_LADDER } from '../../server/engine/environment.js';
 import { sendToPlayer, sendToZone, getBroadcast } from '../../server/engine/messaging.js';
 import { on, emit } from '../../server/engine/events.js';
 import { getFlag, setFlag, updateFlagById } from '../../server/engine/flags.js';
@@ -63,12 +63,6 @@ const stickyCamTtlRealMs = () => gameMsToReal(STICKY_CAM_TTL_GAME_MS);
 export const __stickyCamTtl = () => ({ gameMs: STICKY_CAM_TTL_GAME_MS, realMs: stickyCamTtlRealMs() });
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-
-function isZonePowered(zoneId) {
-  const map = getPowerMap();
-  const z = map.find(e => e.zoneId === zoneId);
-  return !z || z.status === 'powered' || z.status === 'overloaded';
-}
 
 // A device is drawing power (and thus producing a signal) when it isn't damaged and
 // either has battery left or is wired into a powered zone.

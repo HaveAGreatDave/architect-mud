@@ -57,7 +57,7 @@ import { sendToPlayer, teachVerb } from '../../server/engine/messaging.js';
 import { getLivePlayer, getAllLivePlayers, getZoneFurniture } from '../../server/engine/world.js';
 import { loggedPanelsSync } from '../../server/engine/presentation.js';
 import { hasTag } from '../../server/engine/tags.js';
-import { getPowerMap } from '../../server/engine/environment.js';
+import { isZonePowered } from '../../server/engine/environment.js';
 import { escAttr } from '../../server/engine/text.js';
 import { buildPoster, posterBlock, posterRow, money, listOf, escHtml } from './poster.js';
 import { receptacleOf, line as recLine } from './receptacle.js';
@@ -83,11 +83,10 @@ const BOARD_TAGS = ['wanted_board', 'bulletin'];
 // sheets stay stapled to it when the lights go out. Only the two operations that
 // need the machinery to move are gated.
 //
-// Zones with no generator assigned are absent from the map and treated as
-// powered, which is the same reading plugins/atm uses.
+// Zones with no generator assigned count as powered (isZonePowered), the same
+// reading plugins/atm uses.
 function boardPowered(zoneId) {
-  const z = getPowerMap().find(e => e.zoneId === zoneId);
-  return !z || z.status === 'powered' || z.status === 'overloaded';
+  return isZonePowered(zoneId);
 }
 
 // ── in-memory mirror of the open rows ─────────────────────────────────────────
