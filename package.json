@@ -177,7 +177,7 @@
     "dotenv": "^16.4.5",
     "esbuild": "^0.28.2",
     "pg": "^8.11.3",
-    "ws": "^8.16.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@breezystack/lamejs": "^1.2.7",

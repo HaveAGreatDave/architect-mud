@@ -1,9 +1,12 @@
 # Faction arcs — the 40-slot ladder
 
-**Status: LONG WATCH AND ASCENDANTS BUILT THROUGH SLOT 10; RANKS 1–5 (SLOTS 11–40) DESIGNED, NOT
-AUTHORED.** The shape below is the design every order's questline is built to. Both first ladders are
-filled and gated, and the rank ladder above them is specified. The 59 rank missions themselves, the
-renounce mechanic, and the other three orders are outstanding.
+**Status: Long Watch built through slot 16, Ascendants through slot 17, the Null and Exodus through
+slot 6; Wildblood has no ladder yet; the rest of slots 1–40 designed, not authored.** The shape below
+is the design every order's questline is built to. The Long Watch and Ascendant ladders are filled and
+gated through their first rank missions. The Null and Exodus have slots 1–6 but no `arc_flag` on their
+org, so they get no standing floor. Wildblood's six quests run on their own `wildblood_trust` counter,
+not a ladder. Still outstanding: the rest of the rank missions, the renounce mechanic, the Null and
+Exodus from slot 7, and all of Wildblood's ladder. Counts are from the `*_arc` values set in `content/quests/`.
 
 ---
 
