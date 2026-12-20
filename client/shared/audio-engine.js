@@ -4000,6 +4000,7 @@ return out;
       secondary:   1.0,    // the lexicon's secondary stress ('~'): full length, a little louder and pressed, no accent; 0 drops it as before
       attack:      1.0,    // a vowel after a released stop comes in at 4 ms, not 12; 0 is the old ramp
       lenite:      1.0,    // running-speech voicing: /h/ breathy-voiced and /ð/ mostly voice between voiced sounds, the flap a tap not a closure; 0 is each sound as said alone
+      juncture:    1.0,    // a word that ends on an obstruent holds its own sound through the word gap (a fricative its hiss, a stop its silence); 0 is the old 0.45 of voice there, which said "stuffed chair" as "stuff-uh chair" and "days a" as "days the"
       // Intonation and rhythm against VCTK's North American readers (oracle-teacher.md, "Intonation
       // and rhythm"). glide, downstep, nucFall and stressLen at 1, declFront and preHead at 0, give the
       // rules as they were before 2026-11-24.
@@ -7258,7 +7259,16 @@ return out;
           // neither, and the next vowel came in like a splice: after a sonorant the voice
           // broke voicing at 48% of vowel-initial words to David's 10%.
           const linked = junctureOnly && TUNING.lenite > 0 && prevP && (prevP.t === 'V' || prevP.t === 'N' || prevP.t === 'L');
-          if (!linked) {
+          // After an obstruent the gap holds that sound too (TUNING.juncture): a fricative keeps
+          // its hiss, a voiceless stop its silence, and a voiced stop's release lets go of the
+          // voice. The old relaxed voice (0.45, no hiss, the tract at the consonant's locus) put
+          // a short vowel after every such word: Whisper heard "stuffed chair" as "stuff cares"
+          // and "days a" as "days the". Holding the obstruent took 3 to 4 points of word error off
+          // the gate set's rolled voices and 11 off the fitted one (docs/proposals/oracle-clarity.md).
+          const heldObs = junctureOnly && !linked && TUNING.juncture > 0 && prevP && (prevP.t === 'F' || prevP.t === 'S');
+          if (heldObs) {
+            if (prevP.t === 'S' && prevP.vd) voiced.gain.setTargetAtTime(0, t, 0.012);
+          } else if (!linked) {
             voiced.gain.setTargetAtTime(junctureOnly ? 0.45 : 0, t, junctureOnly ? 0.012 : 0.02);
             // tapered like a final fricative, or it sighs across the boundary
             noiseG.gain.setTargetAtTime(0, t, 0.02 * TUNING.finalTaper ** 2);

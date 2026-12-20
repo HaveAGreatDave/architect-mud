@@ -64,6 +64,8 @@ node tools/voice-fit/render-ab.mjs tools/voice-fit/out/voice.json tools/voice-fi
 | `fit-piriform.mjs` | F4's scale and F5 (`f4K`, `f5Hz`, `f5Bw`), then a zero, fitted to the ripple above 2.2 kHz. The zero didn't help and isn't in the worklet. |
 | `synth.mjs` | The real worklet run in Node, shared by the renders. |
 | `render-ab.mjs` | Says the same lines in a stock voice and in the fitted one, through the real worklet, to `a-stock.wav` and `b-fitted.wav`. |
+| `wer-render.mjs` | Says the 200-line gate set in any voices, with the controllers on, as 16 kHz files for `wer-local.py`. `TUNE`, `VOV` and `STEP` in the environment lay a setting over the engine or the voice, or take every nth line. |
+| `wer-local.py` | Whisper base.en's word error on those files through sherpa-onnx (`pip install numpy sherpa-onnx`, no torch or Hugging Face), and `compare` for two runs with a 95% interval. It matches `ddsp/gate.py` and runs in a cloud session; see [oracle-clarity.md](../../docs/proposals/oracle-clarity.md). |
 
 ## What a fitted voice keeps of the measurements
 
