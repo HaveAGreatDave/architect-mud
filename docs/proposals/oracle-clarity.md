@@ -1,6 +1,6 @@
 # ORACLE: what's lost between words
 
-Status: the word gap built (`TUNING.juncture`, every voice, 2026-12-20); the word-error bench built (`tools/voice-fit/wer-render.mjs` and `wer-local.py`); the rest measured and left.
+Status: the word gap built (`TUNING.juncture`, every voice, 2026-12-20); the article "a" built (`TUNING.resyl` and `TUNING.hardSchwa`, 2026-12-20); the word-error bench built (`tools/voice-fit/wer-render.mjs` and `wer-local.py`); the rest measured and left.
 
 This is the fourth look at ORACLE, after [oracle-naturalness.md](oracle-naturalness.md), [oracle-next.md](oracle-next.md) and [oracle-buzz-and-tune.md](oracle-buzz-and-tune.md). The first three fitted ORACLE to David's recording. This one works without it: a cloud session has no recording, no GPU and no Hugging Face, so it measures what it can measure alone, which is how many words Whisper can make out. A voice that swallows words doesn't sound natural, however good its tune is, so this isn't only about intelligibility.
 
@@ -49,6 +49,33 @@ A flap is a stop in `PH`, so a word-final flap ("get it") lets go of the voice a
 
 `fitted-smoke`'s snapshot was re-taken. The pitch tracks are identical with the change and without it (only `av`, `ah` and `af` differ), but the snapshot's median pitch is taken over voiced frames, and the gaps that are no longer voiced had been some of them: "It's cold out there, isn't it?" now measures 97.6 Hz where it measured 93.4. The A/B, old then new, six lines each in the fitted voice, Nigel and Marguerite, was rendered with the bench as `oracle-juncture-ab.wav`.
 
+## The article "a" (built)
+
+After the word gap, "a" was still the word ORACLE lost most: Whisper got it right 114 times out of 252 over the four voices. Where it went wrong depended on what came before it:
+
+| Before "a" | Right | Heard as "the" | Dropped | eSpeak right |
+|---|---|---|---|---|
+| A line or sentence start (76) | 28 | 8 | 22 | 10 of 19 |
+| A nasal (32) | 8 | 16 | 6 | 6 of 8 |
+| A fricative (60) | 27 | 13 | 9 | 9 of 15 |
+| A stop (60) | 39 | 3 | 0 | 14 of 15 |
+
+Two things did it.
+
+- **The word gap before a vowel.** After a consonant the gap held that consonant for its 30 ms, so "in a" was said with a long /n/, [ɪn nə]. That's how "in the" is said in connected speech, with the /ð/ assimilated to the /n/, and it's what Whisper heard. A word that starts on a vowel takes the consonant before it as its onset ("i-na", "wa-za"), and real speech has no gap there. `TUNING.resyl` scales that gap, between a nasal, fricative, stop, liquid or glide and a vowel-initial word, and it's 0 now. Cutting it to a quarter got most of the gain; taking it out only after nasals got none, since the fricatives were the larger share.
+- **The catch on a line-initial "a".** The hard onset starts a vowel-initial word at a phrase start with a glottal catch and about 40 ms of creak. On a 45 ms schwa that's the whole vowel, and Whisper dropped it. `TUNING.hardSchwa` scales the catch on a lone unstressed schwa (the article; "and", "about" and the rest keep theirs, which `worklet-smoke` checks on "And it was over."), and it's 0 now. Halving it (0.4) did nothing.
+
+| | Pooled word error, four voices | "a" right, of 252 |
+|---|---|---|
+| After the word gap | 32.0% | 114 |
+| `resyl` 0 | -1.35 (-2.43 to -0.34) | 148 |
+| `resyl` 0.25 and `hardSchwa` 0 | -1.71 (-2.84 to -0.62) | 148 |
+| `resyl` 0 and `hardSchwa` 0 (built) | -1.62 (-2.73 to -0.59) | 158 |
+
+As built, "a" after a nasal is right 21 times of 32, after a fricative 39 of 60, and at a line start 37 of 76. The voices scored 40.5% (fitted), 26.7% (Nigel), 26.8% (Marguerite) and 27.5% (Hank).
+
+`resyl` changes timing, unlike the word gap: each such juncture is about 30 ms shorter. `estimateDuration` and the scheduler share `segmentDuration`, so the broadcast holds stay in step. `fitted-smoke`'s snapshot was re-taken for "It's cold out there, isn't it?", 58 ms shorter with two gaps fewer: its median pitch moved to 94.5 Hz from 97.6, since the question's rise is now more of its voiced frames. The A/B, old then new, six lines with "a" in them in the fitted voice, Nigel and Marguerite, was rendered as `oracle-article-ab.wav`.
+
 ## Measured and left
 
 Each is the change in word error over Nigel, Marguerite and Hank against the build before it, with its 95% interval. The first nine rows were run on the int8 model, the rest on full precision.
@@ -82,9 +109,9 @@ On the fitted voice alone (int8, before the word gap), its own `durs` cost 9 poi
 
 ## What's still lost
 
-After the word gap the rolled voices sit near 29% to eSpeak's 19 to 21%. By word and by sound, against eSpeak on the same lines:
+After the word gap and the article the rolled voices sit near 27% to eSpeak's 19 to 21%. By word and by sound, against eSpeak on the same lines:
 
-- **"a"** is still missed 54% of the time to eSpeak's 25%: dropped at the start of a line ("A door as well." heard as "or as well.") or heard as "the" after "in", "was" and "on". After a nasal some of that is fair ("in a" and a reduced "in the" are close in real speech too), but a line-initial "a" that vanishes isn't.
+- **"a"** is missed 37% of the time to eSpeak's 25%, down from 54%. Most of what's left is at a line start, where it's still dropped 12 times of 76 or heard as "the" 10 times.
 - **Words with /dʒ/, and words starting with /ʃ/**, are missed about twice as often as eSpeak's (37% to 15%, and 35% to 10%): "jail" as "gail", "ship" as "city".
 - **"it", "at", "that" and "with"**, mostly before a consonant. A glottal /t/ there wasn't it: turning `glottalT` off changed nothing (-0.4, -1.4 to +0.6, int8, before the word gap).
 
