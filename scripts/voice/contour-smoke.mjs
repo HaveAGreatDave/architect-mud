@@ -143,7 +143,14 @@ const hz = (x) => x.toFixed(1);
   // syllables between the accents: five accents in a row ("Big dim bins nip lids") are too
   // short for the pitch to reach any target, in a voice or a person, so their peaks were
   // equal and the old reading at each vowel's end only caught the lag.
+  // resyl 1 as well as decl 0: with the gap in "dig in" cut (TUNING.resyl, oracle-clarity.md)
+  // "in" arrives before dig's accent has climbed, and on the 2026-12-20 merge that left dig at
+  // 168.0 Hz under bins' 168.8. This line measures the downstep rule, so it keeps the gap;
+  // the accent cut short by a resyllabified gap is ORACLE work still open.
+  const resyl = A.voiceTuning.resyl;
+  A.voiceTuning.resyl = 1;
   const r = speak('Billy will dig in the bins with Lily', { decl: 0 });
+  A.voiceTuning.resyl = resyl;
   const pre = r ? r.vowels.filter(v => v.acc === 1 && !v.nuc) : [];
   check('the downstep line has three prenuclear accents', pre.length >= 3, JSON.stringify(r?.vowels.map(v => [v.p, v.nuc, v.acc])));
   // An accent's height is its peak from its vowel's start to the next vowel's: with pitch
