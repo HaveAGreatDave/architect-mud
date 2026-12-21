@@ -399,6 +399,23 @@ function _mapOverlayMode(settings) {
 // set: 372 of those same tiles. A stale `mapDoors` key in an old saved blob is
 // simply ignored.
 
+// Settings → Graphics → Quality: one press sets every row a preset names. Nothing is stored for the preset
+// itself: the row lights whichever one the settings match, so changing a row below reads as Custom.
+// Cel shading and the shadow style aren't in here: they're the look, not the quality.
+// Medium is the defaults, so it also undoes the other two. A phone's first visit starts on Low (main.js).
+export const GFX_PRESETS = [
+  { v: 'low', g: 'Low', t: 'Low: highest frame rate', set: { glass: 'lite', roomDof: 'off', weatherFx: 'off', frameCap: 'vsync', gfxAa: 'taau', gfxRes: '50',
+    gfxRefl: 'off', gfxSunShadow: 'off', gfxAo: 'off', gfxBloom: 'off', gfxClouds: 'off', gfxGovern: 'on' },
+    phone: { gfxAa: 'off' } },     // the upscaling needs the float target, which a phone doesn't have
+  { v: 'medium', g: 'Medium', t: 'Medium: balanced, what this device gets by default', set: { glass: 'auto', roomDof: 'on', weatherFx: 'on', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto',
+    gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto' } },
+  { v: 'high', g: 'High', t: 'High: best picture, needs a strong graphics card', set: { glass: 'full', roomDof: 'on', weatherFx: 'on', frameCap: 'vsync', gfxAa: 'msaa', gfxRes: 'full',
+    gfxRefl: 'full', gfxSunShadow: 'on', gfxAo: 'on', gfxBloom: 'on', gfxClouds: 'on', gfxGovern: 'off' },
+    phone: { gfxRes: 'auto' } },   // every pixel of a phone's screen is about four times what it draws now
+];
+// What a preset sets on this device: its own keys, with a phone's exceptions over them on a phone.
+export const gfxPresetSet = (p, phone) => ({ ...p.set, ...(phone ? p.phone : null) });
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);

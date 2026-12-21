@@ -258,6 +258,27 @@ function pageLine(now) {
 // A diagnostic line that throws says so in its place, rather than stopping the meter's text where it stood.
 function safeLine(f, now) { try { return f(now); } catch (e) { return `<br><span style="color:#e0605a">${f.name}: ${String(e && e.message || e).replace(/[<>&]/g, ' ').slice(0, 80)}</span>`; } }
 
+// The GL line: the world pass's last error (windshield.js glLastError) and the contexts lost this page (core/lost.js
+// __glLosses), so a phone with no console can read why the city isn't drawing. Empty while neither has happened.
+const plainText = (s, n) => String(s || '').replace(/[<>&]/g, ' ').slice(0, n);
+function glLine() {
+  const losses = Array.isArray(window.__glLosses) ? window.__glLosses : [];
+  const e = isLoaded() ? glLastError() : null;
+  if (!e && !losses.length) return '';
+  let s = '';
+  if (e) {
+    const age = Math.round((Date.now() - e.at) / 1000);
+    // the first frame of the stack that names a file says where it threw
+    const at = String(e.stack || '').split('\n').map((l) => l.match(/([\w.-]+\.js):(\d+)/)).find(Boolean);
+    s += `<br>GL error ${age}s ago · ${plainText(e.where, 30)}: ${plainText(e.message, 220)}${at ? ` (${at[1]}:${at[2]})` : ''}`;
+  }
+  if (losses.length) {
+    const last = losses[losses.length - 1], ago = Math.round((Date.now() - Date.parse(last.at)) / 1000);
+    s += `<br>GL contexts lost: ${losses.length}, last ${Number.isFinite(ago) ? ago + 's ago' : 'at ?'}${last.hidden ? ' (tab hidden)' : ''}`;
+  }
+  return `<span style="display:block;max-width:min(560px,calc(100vw - 40px));white-space:normal;overflow-wrap:anywhere;color:#e0605a">${s.slice(4)}</span>`;
+}
+
 // The seat line: the paint's CPU time over its last 30 paints and the dials. Empty with no seat up.
 function seatLine(now) {
   if (!seatN || now - seatLastAt > 1000) return '';
@@ -314,7 +335,8 @@ function frame(now) {
       + seatLine(now)
       + safeLine(workerLine, now)
       + safeLine(pageLine, now)
-      + `<br><span style="color:#8a94a0">${renderer()}</span>`;
+      + `<br><span style="color:#8a94a0">${renderer()}</span>`
+      + safeLine(glLine, now);
   }
 
   // The graph: newest on the right, height = frame time, guide lines at 16.7 and 33.3 ms.

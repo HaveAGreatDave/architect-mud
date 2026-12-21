@@ -13,6 +13,8 @@ import {
 	initThemeEditorOverlay,
 	listenForSettingsChanges,
 	SETTINGS_KEY,
+	GFX_PRESETS,
+	gfxPresetSet,
 } from "/shared/settings.js";
 import {
 	appendMsg,
@@ -138,6 +140,21 @@ let _hasSavedSettings = false;
 try { _hasSavedSettings = !!localStorage.getItem(SETTINGS_KEY); } catch { /* storage blocked */ }
 if (!_hasSavedSettings && _isMobile()) {
 	settings.fontSize = "19";
+}
+// A PHONE'S FIRST VISIT STARTS ON LOW (Settings → Graphics → Quality): GLASS Lite, half resolution, no
+// reflections, shadows, occlusion, bloom, clouds or room blur. A phone is the device the 3-D view struggles
+// on, and the first thing a new player sees shouldn't be a stalled city. Same test as windshield.js
+// GL_TIER: a coarse pointer and a screen whose short side is under 600 CSS px. Saved at once, so the
+// Settings page lights Low and a later change starts from it; anything the player picks after wins.
+const _isPhone = (() => {
+	try {
+		const shortSide = Math.min(screen.width || 0, screen.height || 0);
+		return !!globalThis.matchMedia?.("(pointer: coarse)")?.matches && shortSide > 0 && shortSide < 600;
+	} catch { return false; }
+})();
+if (!_hasSavedSettings && _isPhone) {
+	Object.assign(settings, gfxPresetSet(GFX_PRESETS.find((p) => p.v === "low"), true));
+	saveSettings(settings);
 }
 // Display density (desktop/mobile layout) is not a player setting — it's fixed
 // to the device, full stop. It is also THE authority for the phone chrome: the
