@@ -668,7 +668,7 @@ With the switch at 1 the blend moves into the mass shader and the hour costs a u
 
 The Modelshop benches can't run on a phone, so the game client measures itself three ways (`client/game/js/fps-meter.js`, `glass-bench.js`):
 
-- **The meter.** F3, or tablet Settings → Layout → Perf Meter, which is the only switch on a phone. It shows fps and frame ms, and while a seat paints, its paint CPU ms, `resStep`, the governor, the pacing step, the renderer and `GL_TIER`.
+- **The meter.** F3, or tablet Settings → Layout → Perf Meter, which is the only switch on a phone. It shows fps and frame ms, and while a seat paints, its paint CPU ms, `resStep`, the governor, the pacing step, the renderer and `GL_TIER`. Under that, in red, the GL pass's last error (`glLastError()`: where, message, age and the file and line it threw at) and how many WebGL contexts the page has lost (`__glLosses`), so a phone with no console can show why the city isn't drawing. Nothing shows while neither has happened.
 - **The seat summary.** Every real paint feeds a 240-sample ring through the tap in `glass-veil.js`, with the meter off. Each ⚑ report carries it as `glass` ([systems-feedback.md](../systems-feedback.md#whats-recorded)).
 - **`await __glassBench()`** over Chrome remote DevTools. It measures the seat's own next 60 paints (`frames`), then times each GPU pass with `glPassTimer` over 30 more (`passes: false` skips that). It returns median and p90 paint ms, frame ms, fps, `gpuPassMs`, the dials at start and end, and `still`. It doesn't pose the camera, because the view object lives in the seat's panel, so park first and check `still`. The last result rides along in the next ⚑ report.
 
