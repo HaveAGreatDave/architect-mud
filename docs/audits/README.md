@@ -77,6 +77,11 @@ are *reusable prompts*; these are the *results* of a sweep):
 - [findings-2026-10-network.md](findings-2026-10-network.md): DB round trips and wire bytes. An empty
   world already costs nothing; the fix pass cut the room re-look (3 queries and 48 KB per look),
   gathering, recorded TV, vehicle map pushes and the login chain. Open items listed in it.
+- [findings-2026-12-six-month-review.md](findings-2026-12-six-month-review.md): the whole project
+  at six months. Where the effort went against [goals.md](../goals.md) (3D took over on
+  2026-09-08; the orders got 1.6% of code churn), the state of the orders' ladders, the thin
+  weapon and armour catalogue, the 13-day red deploy, working-tree commits and doc drift. The
+  quick fixes landed in PR #84; the rest are open, in a recommended order.
 - [emdash-sweep.md](emdash-sweep.md) — running status of the em dash rule ([story.md](../story.md),
   Tone): the dash is a voice marker reserved for the Architect and the Ascendants, so every other
   line has to lose it. Dialogue and broadcast copy are **done** (~2080 fixes); ~3019 occurrences
