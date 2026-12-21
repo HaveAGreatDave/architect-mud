@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "node scripts/kill-orphans.js && node scripts/content/check-stale.mjs --import",
     "dev": "node scripts/dev.mjs",
-    "start": "node --max-old-space-size=288 --max-semi-space-size=8 server/index.js",
+    "start": "node server/index.js",
     "postinstall": "node scripts/chess/fetch-stockfish.mjs",
     "chess:engine": "node scripts/chess/fetch-stockfish.mjs",
     "kill:orphans": "node scripts/kill-orphans.js",

@@ -451,16 +451,9 @@ function modulePreloadBlock() {
 //
 // Top-level names in a classic (non-module) script are globals, and esbuild leaves
 // those alone without a format set. A file esbuild can't parse goes out as written.
-//
-// esbuild is a Go child process, and its memory counts against Render's 512 MB beside ours. At
-// Go's default it reached about 90 MB on vehicle-meshes.js, during this process's own boot peak.
-// Under a 512 MB cgroup that got the server OOM-killed seconds after the port opened (measured
-// 2026-12-21). GOGC makes it collect sooner. The other half is the heap cap on package.json's
-// `start`: about 170 MB of the heap is live after boot, and V8 lets it pass 300 before collecting.
 let _esbuild = null;
 async function minifyAsset(raw, filePath, ext) {
 	try {
-		process.env.GOGC ??= "40";   // read when esbuild starts its child, on the first transform
 		_esbuild ??= await import("esbuild");
 		const name = filePath.split(/[\\/]/).pop();
 		const css = ext === ".css";
