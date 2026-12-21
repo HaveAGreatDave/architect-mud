@@ -3,7 +3,7 @@ services:
       name: architect-mud
       runtime: node
       plan: free
-      buildCommand: npm install
+      buildCommand: npm ci
       startCommand: npm start
       healthCheckPath: /health
       # ── ONE deploy trigger, not two (2026-07-26) ──
