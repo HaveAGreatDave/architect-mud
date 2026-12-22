@@ -10,7 +10,7 @@ import { isClimateExempt, getZoneApparentTemperature } from '../../server/engine
 import { driftBodyTemperature } from '../../server/engine/gameLoop.js';
 import { _test } from './index.js';
 import { enterInstance, instanceOf, dropInstances, copyId, _liveInstances } from '../../server/engine/instances.js';
-import { getZone, getZoneFurniture, getZoneNpcs, templateOf, persistableZone } from '../../server/engine/world.js';
+import { getZone, getZoneFurniture, getZoneNpcs, getNpc, templateOf, persistableZone } from '../../server/engine/world.js';
 import { exitTargets } from '../../server/engine/exits.js';
 
 export default async function regress({ check }) {
@@ -517,15 +517,25 @@ export default async function regress({ check }) {
 
   // ── The attendant waits ─────────────────────────────────────────────────────
   {
-    const { attendantQuiet, armRemark, REMARK_TIMERS, PATIENT_STEPS, Z_COLLAPSE, F_ARCH_SPOKE, raise } = _test;
-    const att = { id: 'npc_attendant_inbetween' };
-    await clearFlag('player', F_ARCH_SPOKE, p).catch(() => {});
-    check('he takes questions in the In Between', (await attendantQuiet({ player: { ...p, current_zone: Z_INBETWEEN }, npc: att })) === undefined);
-    check('he waves them off in the Lattice', (await attendantQuiet({ player: { ...p, current_zone: Z_LATTICE }, npc: att }))?.type === 'emote');
-    check('nobody else is waved off', (await attendantQuiet({ player: { ...p, current_zone: Z_LATTICE }, npc: { id: 'npc_someone' } })) === undefined);
-    await raise(p, F_ARCH_SPOKE);
-    check('after the head has spoken he talks again', (await attendantQuiet({ player: { ...p, current_zone: Z_COLLAPSE }, npc: att })) === undefined);
-    await clearFlag('player', F_ARCH_SPOKE, p).catch(() => {});
+    const { attendantTalk, attendantFollows, armRemark, REMARK_TIMERS, PATIENT_STEPS, Z_COLLAPSE } = _test;
+    const att = getNpc('npc_attendant_inbetween');
+    check('he opens his own tree in the In Between', (await attendantTalk({ player: { ...p, current_zone: Z_INBETWEEN }, npc: att })) === undefined);
+    const onward = await attendantTalk({ player: { ...p, current_zone: Z_LATTICE }, npc: att });
+    check('past it he talks, without the tree that puts the shimmer out', onward?.type === 'dialogue' && onward.node === 'onward' && onward.parley === true, JSON.stringify(onward));
+    check('…in the Collapse too, before the head has spoken', (await attendantTalk({ player: { ...p, current_zone: Z_COLLAPSE }, npc: att }))?.node === 'onward');
+    check('nobody else is claimed', (await attendantTalk({ player: { ...p, current_zone: Z_LATTICE }, npc: { id: 'npc_someone' } })) === undefined);
+    // your own copy of him walks with you, so talk, say and the panel's box find him in every intro room
+    const wp = { id: `prologue_walk_${process.pid}`, handle: 'Walker' };
+    const home = enterInstance(wp, Z_INBETWEEN), mineAtt = copyId('npc_attendant_inbetween', wp.id);
+    check('your copy of him starts in your In Between', getZoneNpcs(home).some((n) => n.id === mineAtt));
+    for (const z of [Z_LATTICE, Z_BROADCAST, Z_COLLAPSE]) {
+      const here = copyId(z, wp.id);
+      attendantFollows(wp, here);
+      check(`he walks with you into ${z}`, getZoneNpcs(here).some((n) => n.id === mineAtt) && !getZoneNpcs(home).some((n) => n.id === mineAtt));
+    }
+    attendantFollows(wp, Z_CLONEVAT);
+    check('he stays behind when you leave the intro', getNpc(mineAtt)?.zone_id === copyId(Z_COLLAPSE, wp.id));
+    dropInstances(wp.id);
     for (const st of PATIENT_STEPS) { armRemark(p, st); check(`no nagging on the ${st} step`, !REMARK_TIMERS.has(p.id)); }
     armRemark(p, 'terminal'); check('the terminal step still nudges', REMARK_TIMERS.has(p.id)); armRemark(p, null);
   }

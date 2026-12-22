@@ -1,6 +1,6 @@
 # Parley: talking to NPCs in your own words
 
-Status: phases 1, 2 and 4 built (beats included, the parser, the dialogue panel's box, ORACLE voicing, generic answers for everybody by personality, small talk on about a hundred everyday topics for everybody (with dancers and BLISS consorts in their own voice), and own lines for thirteen people: Lowry Cormack, Imogen Cardew and Orion Thale at the Embassy Lounge, Molly Darton, Father Jerome, Grady Okonkwo, Wilf Treharne, Claude Merrin, Tom Budge, Oracle-9, Delia Kell, and Ninian and Odile Sabbatini). Phase 3 is design.
+Status: phases 1, 2 and 4 built (beats included, the parser, the dialogue panel's box, ORACLE voicing, generic answers for everybody by personality, small talk on about a hundred everyday topics for everybody (with dancers and BLISS consorts in their own voice), and own lines for fourteen: Lowry Cormack, Imogen Cardew and Orion Thale at the Embassy Lounge, Molly Darton, Father Jerome, Grady Okonkwo, Wilf Treharne, Claude Merrin, Tom Budge, Oracle-9, Delia Kell, Ninian and Odile Sabbatini, and the chrome attendant, who answers in every intro room). Phase 3 is design.
 
 You type what you like to somebody, and they answer what you meant. It works the way Façade (2005) did: no language model, only hand-written patterns that read a line as one of a couple of dozen acts, and hand-written answers chosen by who you are to them. It costs nothing per line and every answer is in the house voice.
 
@@ -51,6 +51,10 @@ What it does to them, unless `effects.<act>` overrides it:
 | apologise | warmth +3, only when they're cold to you |
 
 A deflect changes nothing. A farewell or the third insult ends the conversation.
+
+## Lines by room
+
+A key with `@<room>` after it (`ask_about:next@zone_the_lattice`, `deflect@zone_the_collapse`) answers when the NPC is in that room, before the plain key. It's the authored room, so a player's instanced copy of it counts. It's for somebody who goes with you from room to room: the In Between's attendant walks you through the four intro rooms (plugins/prologue), and "what now?" gets the next step for the room you're both in.
 
 ## Beats
 

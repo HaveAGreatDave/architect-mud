@@ -36,7 +36,8 @@ import { holdPosture } from '../../server/engine/posture.js';
 import { maxHpForEndurance, invalidateSkillCache } from '../../server/engine/ip.js';
 import { registerAction } from '../../server/engine/actions.js';
 import { copyId } from '../../server/engine/instances.js';
-import { getZone, getMinimapData, getLivePlayer, getAllZones, getNpc, getZoneFurniture, templateOf, addPlayerToZone, removePlayerFromZone } from '../../server/engine/world.js';
+import { getZone, getMinimapData, getLivePlayer, getAllZones, getNpc, getZoneFurniture, templateOf, addPlayerToZone, removePlayerFromZone, moveNpcToZone } from '../../server/engine/world.js';
+import { renderDialogueNode } from '../../server/engine/dialogue.js';
 import { skylineEntry } from '../../server/engine/skyline.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { cmdExamine } from '../../server/engine/commands/world.js';
@@ -1727,6 +1728,7 @@ on('zone.entered', async ({ actor, zone, from }) => {
   // Weather/clock on or off, every move, in both directions — including the step
   // out of the collapse into the vat, which is where the real world starts.
   envUnreal(actor, !!getZone(zone)?.flags?.prologue);
+  attendantFollows(actor, zone);
   if (templateOf(zone) === Z_LATTICE) {
     out(actor, `<span class="ambient">The amplifier's sign turns to face you. It wants your hand.</span> <span class="hint">(try: ${teachVerb('use', 'use', 'uplift amplifier')}, or click it, to put your hand on the print)</span>`);
     if (!(await isSet(actor, F_INTERFACED))) { setBeacons(actor, [B_HOLOSIGN]); escortTalk(actor, zone, 'holosign'); }
@@ -2464,18 +2466,34 @@ async function cmdSkipIntro(args, _raw, player, broadcast) {
     zone: Z_CLONEVAT, minimap: getMinimapData(Z_CLONEVAT, 8, player) };
 }
 
-// ── The attendant has nothing more to say on the way out ─────────────────────
-// From leaving the In Between until the head has spoken at the pipe, he talks you on (attendantSays) and takes no
-// questions; before that, and after it, his tree is open. Talk falls through for anybody else.
-async function attendantQuiet({ player, npc }) {
-  if (!String(npc?.id || '').startsWith('npc_attendant_inbetween')) return undefined;
+// ── The attendant walks with you, and you can talk to him anywhere ───────────
+// Your own copy of him (the In Between is instanced, server/engine/instances.js) goes with you room to room, so in
+// every intro room `talk`, `say` and the dialogue panel's box find him, and parley answers in his own words
+// (flags.parley on npc_attendant_inbetween, with lines by room as `<key>@<room>`). The room still draws him as its
+// escort (plugins/roomstage peopleIn), so where he stands doesn't change.
+const ATTENDANT = 'npc_attendant_inbetween';
+const isAttendant = (npc) => npc?.id === ATTENDANT || String(npc?.instance_of || npc?.id || '').startsWith(ATTENDANT);
+function attendantFollows(actor, zone) {
+  if (!actor?.id || !PROLOGUE_ZONES.has(templateOf(zone))) return;
+  const att = getNpc(copyId(ATTENDANT, actor.id));
+  if (!att || att.zone_id === zone) return;
+  moveNpcToZone(att.id, zone);
+  att.home_zone = zone;
+}
+
+// Past the In Between his tree (its root puts the room's shimmer out) stays shut: talking to him there opens
+// `onward`, a line and the box to answer in. Talk falls through for anybody else, and in the In Between.
+async function attendantTalk({ player, npc, broadcast }) {
+  if (!isAttendant(npc)) return undefined;
   const z = templateOf(player.current_zone);
-  if (z === Z_INBETWEEN || !PROLOGUE_ZONES.has(z) || await isSet(player, F_ARCH_SPOKE)) return undefined;
-  return { type: 'emote', message: `The attendant waves the question off. "Not now! Keep going!"` };
+  if (z === Z_INBETWEEN || !PROLOGUE_ZONES.has(z) || !npc.dialogue_tree?.onward) return undefined;
+  const r = await renderDialogueNode(npc, 'onward', player, { broadcast, npc });
+  if (!r) return undefined;
+  return { type: 'dialogue', npcId: npc.id, npcName: npc.name, npcSex: npc.sex || null, node: 'onward', text: r.text, options: r.options, stage: r.stage, mood: r.mood, parley: true };
 }
 
 export const hooks = {
-  'npc.talk': (payload) => attendantQuiet(payload).catch((e) => { console.error('[prologue] attendantQuiet:', e.message); return undefined; }),
+  'npc.talk': (payload) => attendantTalk(payload).catch((e) => { console.error('[prologue] attendantTalk:', e.message); return undefined; }),
 };
 
 export const commands = {
@@ -2502,7 +2520,7 @@ export const _test = {
   coldwaterSkyline, coldwaterShore, speakArrival, readTwocellAdvert, Z_CLONEVAT,
   cmdTabletDone, pointAtAdvert, autoReadAdvert, F_ADVERT, F_ADVERT_READ, F_TABLET,
   NUDGES, NUDGE_DELAYS, NUDGE_TIMERS, armNudge, clearNudge, stepOfBeacon, setBeacons,
-  onTerminalOpened, attendantQuiet, armRemark, REMARK_TIMERS, PATIENT_STEPS,
+  onTerminalOpened, attendantTalk, attendantFollows, armRemark, REMARK_TIMERS, PATIENT_STEPS,
   cmdGearBag, tearGearBag, useGearCabinet, GEAR_SHOW, KIT, F_GEAR_READY, F_GEAR_TORN, F_COLLAPSE_KEY: F_COLLAPSE,
   cmdSkipIntro, skipIntroAllowed, F_OUT, F_LATTICE_GIVEN,
 };

@@ -8,7 +8,7 @@ import { getRelation, relationTier, adjustRelation, relationAtLeast } from '../.
 import { setNpcMood } from '../../server/engine/npc-mood.js';
 import { setFlag } from '../../server/engine/flags.js';
 import { genericLines } from './generic.js';
-import { getZoneNpcs } from '../../server/engine/world.js';
+import { getZoneNpcs, templateOf } from '../../server/engine/world.js';
 import { sportsMention, sportsLine } from './sports.js';
 import { namedPerson, aboutPerson } from './people.js';
 import { politicsMention, politicsLine } from './politics.js';
@@ -217,7 +217,10 @@ export function react(npc, player, parsed, { room = null, rand = Math.random } =
   keys.push(act);
   if (act === 'gibberish') keys.push('unknown');
   let key = null, pool = null, generic = false;
-  for (const k of keys) { pool = poolFor(R[k], tier); if (pool?.length) { key = k; break; } }
+  // Lines by where they are: `<key>@<room>` (the authored room, so an instanced copy counts) before `<key>`.
+  const place = npc.zone_id ? templateOf(npc.zone_id) : null;
+  const own = (k) => (place && poolFor(R[`${k}@${place}`], tier)) || poolFor(R[k], tier);
+  for (const k of keys) { pool = own(k); if (pool?.length) { key = k; break; } }
   if (!pool?.length) {
     const proper = /^\p{Lu}/u.test(String(npc.name || ''));
     for (const k of keys) {
@@ -227,7 +230,7 @@ export function react(npc, player, parsed, { room = null, rand = Math.random } =
   }
   if (!pool?.length) {
     key = 'deflect';
-    pool = poolFor(data.deflect, tier);
+    pool = (place && poolFor(data[`deflect@${place}`], tier)) || poolFor(data.deflect, tier);
     if (!pool?.length) { pool = genericLines(npc, 'deflect'); generic = true; }
   }
 

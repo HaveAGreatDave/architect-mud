@@ -130,6 +130,24 @@ export default async function regress({ check }) {
     !/chrome/i.test(answer({ ...plain, id: 'npc_regress_parley_att', name: 'chrome attendant' }, q, 'what is your name?').line.say));
   check('…but says nothing to a line nobody could read', answer(plain, q, 'the quantum potato manifesto') === null);
   check('…unless it was said to their face', answer(plain, q, 'the quantum potato manifesto', { direct: true })?.key === 'deflect');
+  // Lines by where they are: `<key>@<room>` first, by the authored room (an instanced copy counts as its template).
+  const placed = { id: 'npc_regress_parley_place', name: 'Place Keeper', zone_id: 'zone_the_lattice', flags: { parley: {
+    topics: { next: ['what now'] },
+    react: { 'ask_about:next': ['Anywhere.'], 'ask_about:next@zone_the_lattice': ['The sign.'] } } } };
+  check('a line for the room they are in beats the plain one', answer(placed, q, 'what now?').line.say === 'The sign.');
+  check('…and anywhere else the plain one answers', answer({ ...placed, zone_id: 'zone_regress_parley' }, q, 'what now?').line.say === 'Anywhere.');
+  // The In Between's attendant answers in every intro room, about the room he's in (plugins/prologue walks him along).
+  const att = world.npcs.get('npc_attendant_inbetween');
+  if (att) {
+    const ask = (zone, line) => { _resetTalks(); return answer({ ...att, zone_id: zone }, q, line)?.line.say || ''; };
+    const R = att.flags.parley.react;
+    for (const z of ['zone_the_lattice', 'zone_the_broadcast', 'zone_the_collapse']) {
+      check(`the attendant says what comes next in ${z}`, R[`ask_about:next@${z}`].includes(ask(z, 'what now?')), ask(z, 'what now?'));
+    }
+    check('…and in the In Between', R['ask_about:next'].includes(ask('zone_the_inbetween', 'what do i do?')));
+    check('he knows the pipe in the Collapse', R['ask_about:pipe'].includes(ask('zone_the_collapse', 'what is the pipe?')));
+    check('he has an onward node for the rooms past the In Between', !!att.dialogue_tree?.onward);
+  }
   const barkeep = { ...plain, id: 'npc_regress_parley_bar', flags: { personality: 'bartender' } };
   check('a bartender answers a drinks order as a bartender', /menu|What'll/.test(answer(barkeep, q, 'can i get a beer').line.say));
   check('an own line beats the generic one', answer(NPC, player(), 'hello').generic === false);

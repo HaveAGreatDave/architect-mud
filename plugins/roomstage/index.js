@@ -710,6 +710,9 @@ function peopleIn(zoneId, pieces) {
   const resting = crew ? getZoneNpcs(zoneId).filter((n) => crew.has(n.id) && !(n.onFurniture || n.sittingOn)).map((n) => n.id) : [];
   for (const p of pieces) if (!byName.has(p.name)) byName.set(p.name, p.id);
   const out = [], annex = annexOf(zoneId);
+  // the room's escort (below) is drawn as its escort, even when the NPC has come into the room with you
+  const esc = specOf(zoneId) && getZone(zoneId)?.flags?.room?.escort;
+  const isEscort = (n) => !!esc?.npc && (n.id === esc.npc || n.instance_of === esc.npc);
   for (const [id, inside] of [[zoneId, false], ...(annex ? [[annex.id, true]] : [])]) {
     const mark = inside ? { annex: true } : {};
     for (const pl of getZonePlayers(id)) {
@@ -725,7 +728,7 @@ function peopleIn(zoneId, pieces) {
     }
     for (const n of getZoneNpcs(id)) {
       // an animal (a pet: plugins/pets) is drawn as itself by beastsIn, not as a person
-      if (npcBeastOf(n)) continue;
+      if (npcBeastOf(n) || isEscort(n)) continue;
       // a plugin that has them doing something of its own here says where (`room.npcStage`, sync): the ice crew at a
       // break (plugins/stands crew.js), friends at a party (plugins/outings scenes.js). `hide` leaves them out; anything else is laid over what's worked out below
       const staged = gatherHookSync('room.npcStage', n, id, pieces, specOf(zoneId))[0] || null;
@@ -773,8 +776,9 @@ function peopleIn(zoneId, pieces) {
   }
   // somebody who follows you through a run of rooms (`flags.room.escort`: { npc, at, face }, the In Between's attendant
   // walking you on): drawn standing here as himself, though the NPC stays in his own room. The client prints him into
-  // being as you come in (freelook-view.js owReprint). A look only: the verbs still find him where he is.
-  const esc = specOf(zoneId) && getZone(zoneId)?.flags?.room?.escort, en = esc?.npc && getNpc(esc.npc);
+  // being as you come in (freelook-view.js owReprint). Where he stands is the escort's `at`, whether or not the NPC
+  // has come in too (plugins/prologue walks the player's own copy of the attendant along, so the verbs find him).
+  const en = esc?.npc && (getZoneNpcs(zoneId).find(isEscort) || getNpc(esc.npc));
   if (en && Array.isArray(esc.at) && !out.some((o) => o.id === en.id)) {
     const dressed = dressedAs(en, zoneId, false, feel);
     out.push({ id: en.id, name: en.name, npc: true, escort: true, posture: 'standing', on: null, sex: en.sex, ...(dressed.figure ? { figure: dressed.figure } : {}), ...(dressed.wear ? { wear: dressed.wear } : {}), at: esc.at, face: esc.face || [0, 1], ...(esc.near ? { near: +esc.near } : {}) });

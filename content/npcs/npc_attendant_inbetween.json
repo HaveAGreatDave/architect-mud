@@ -51,6 +51,15 @@
       ],
       "text": "\"The terminal gives you a body. It doesn't give you a self. For that there's a word: type .describe followed by whatever is true about you, and that's what a stranger will see when they look. Leave it unsaid and they'll see nothing at all.\""
     },
+    "onward": {
+      "options": [
+        {
+          "label": "Say nothing.",
+          "next": null
+        }
+      ],
+      "text": "Some of its eyes swing round to you; the rest stay on the way ahead. \"Yes? Ask me anything. I can point and talk at the same time.\""
+    },
     "root": {
       "actions": [
         {
@@ -263,6 +272,94 @@
           "your face",
           "face",
           "looking at me"
+        ],
+        "next": [
+          "what now",
+          "what next",
+          "now what",
+          "what do i do",
+          "what do i do now",
+          "what should i do",
+          "what am i supposed to do",
+          "where do i go",
+          "where now",
+          "which way",
+          "how do i get out",
+          "what is next",
+          "help",
+          "help me",
+          "stuck",
+          "i am stuck"
+        ],
+        "amplifier": [
+          "amplifier",
+          "uplift",
+          "the print",
+          "hand print",
+          "handprint"
+        ],
+        "holocaster": [
+          "holocaster",
+          "x-90",
+          "x90",
+          "x 90",
+          "door gun",
+          "make doors",
+          "makes doors"
+        ],
+        "disc": [
+          "disc",
+          "disk",
+          "the target"
+        ],
+        "chair": [
+          "chair",
+          "the seat",
+          "sit down",
+          "sitting down"
+        ],
+        "screen": [
+          "broadcast",
+          "the set",
+          "screen",
+          "television",
+          "tv",
+          "the film",
+          "the wall"
+        ],
+        "pod": [
+          "pod",
+          "bag",
+          "starter pack",
+          "starter bag",
+          "my gear",
+          "gear",
+          "kit"
+        ],
+        "pipe": [
+          "pipe",
+          "shutter",
+          "green stuff",
+          "green fluid",
+          "fluid",
+          "goo",
+          "slime"
+        ],
+        "head": [
+          "the head",
+          "big head",
+          "giant head",
+          "that head",
+          "huge head",
+          "floating head"
+        ],
+        "vat": [
+          "vat",
+          "clone vat",
+          "clone facility",
+          "wake up",
+          "waking up",
+          "where do i wake"
         ]
       },
       "react": {
@@ -518,6 +615,94 @@
         },
         "small:secret": [
           "*very quietly.* Sometimes I hear the Architect hum. It's out of tune. Don't tell anyone."
+        ],
+        "ask_about:next": [
+          "Use the terminal beside me and tell it what shape you are. If you have, it's north.",
+          "The terminal first, then north. The way won't open until you've been in the terminal."
+        ],
+        "ask_about:next@zone_the_lattice": [
+          "Put your hand on the amplifier's print. Then take the X-90 and fire it at the disc. Then north.",
+          "The sign wants your hand. After that, the X-90 and the disc. It'll make sense when it's in your hand."
+        ],
+        "ask_about:next@zone_the_broadcast": [
+          "Sit in the chair and watch. When it's over, take your bag out of the pod and go through the door.",
+          "Chair, then pod, then door. It's a short list. I believe in you."
+        ],
+        "ask_about:next@zone_the_collapse": [
+          "Listen to the head when it talks. Then into the pipe. There's no other door.",
+          "North, into the pipe. You'll wake up in a vat. It won't be nice, but it'll be yours."
+        ],
+        "ask_about:amplifier": [
+          "It makes you a bit better at everything. The sign's its advert, and for once the advert's true.",
+          "Hand on the print. It doesn't bite. It hums a bit."
+        ],
+        "ask_about:holocaster": [
+          "It makes doors. Point it at the disc and hold it down. It takes a moment.",
+          "Keep it. It's yours now. Don't point it at me, it tickles."
+        ],
+        "ask_about:disc": [
+          "That's where the door goes. There isn't one yet. That's what the X-90's for."
+        ],
+        "ask_about:chair": [
+          "It's a chair. You sit in it. Some people find this the hard part.",
+          "Sit down and watch the wall. It's got something to show you."
+        ],
+        "ask_about:screen": [
+          "It's a broadcast. Everyone gets the same one. Sit in the chair and it starts.",
+          "It's short. It's mostly faces. Pay attention anyway."
+        ],
+        "ask_about:pod": [
+          "Everyone gets the same bag. It isn't personal. Take it, you'll want what's in it.",
+          "The pod by the set. It opens when the broadcast's over."
+        ],
+        "ask_about:pipe": [
+          "That's the way out. You climb into it. It's warm and it's wet, and I wouldn't think about it too long.",
+          "It goes down to the vat. Nobody comes back up it."
+        ],
+        "ask_about:head": [
+          "*every eye on it turns away from the head at once.* That's the Architect. Or the part of it that faces this way. Listen when it talks.",
+          "I don't look at it for long. You shouldn't either. Just listen."
+        ],
+        "ask_about:vat": [
+          "You wake up in a vat in Coldwater. Wet, cold and hungry. Everyone does.",
+          "There's a machine at the vat that fusses. Let it. It means well."
+        ],
+        "ask_about:tube@zone_the_lattice": [
+          "North. There's only one way through here, and it goes that way."
+        ],
+        "ask_about:tube@zone_the_broadcast": [
+          "Through the door, once you've got your bag. North, as always."
+        ],
+        "ask_about:tube@zone_the_collapse": [
+          "The pipe. That's the way out. It goes down, and then you're somewhere real."
+        ],
+        "ask_about:inbetween@zone_the_lattice": [
+          "The Lattice. It's where you get counted. The hum is it counting.",
+          "Everyone stops here. The sign sees to that."
+        ],
+        "ask_about:inbetween@zone_the_broadcast": [
+          "The dark room. It's dark so you'll watch the wall. Nothing else in here wants your attention."
+        ],
+        "ask_about:inbetween@zone_the_collapse": [
+          "The edge. Everything past here is real. You can feel the cold already, I expect."
+        ],
+        "ask_about:lattice@zone_the_lattice": [
+          "This is it. The sign in the middle knows what to say. Go and put your hand on it."
+        ],
+        "ask_about:lattice@zone_the_broadcast": [
+          "Behind us. You did fine in there."
+        ],
+        "ask_about:lattice@zone_the_collapse": [
+          "Behind us. Everything's behind us now except the pipe."
+        ],
+        "ask_about:terminal@zone_the_lattice": [
+          "That's done. Your shape's set. It's hard to change once you're out, so I hope you like it."
+        ],
+        "ask_about:terminal@zone_the_broadcast": [
+          "That's done. Your shape's set. It's hard to change once you're out, so I hope you like it."
+        ],
+        "ask_about:terminal@zone_the_collapse": [
+          "That's done. Your shape's set. It's hard to change once you're out, so I hope you like it."
         ]
       },
       "beats": [
