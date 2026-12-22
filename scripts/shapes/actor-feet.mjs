@@ -40,6 +40,7 @@ const LIFTS = {
   poleClimb: 'climbed up the pole, the legs round it',
   poleInvert: 'upside down on the pole, the legs up it',
   stumble: 'the right foot catches and comes up',
+  hitStep: 'a heavy blow taken: the back foot steps back to catch the weight, and steps back up into the guard',
   shelveCrate: 'the left foot picked up and stepped in under the stack for the push, and back after',
   coldStamp: 'stamping, each foot straight up and down',
   vatFloat: 'floating in the vat',

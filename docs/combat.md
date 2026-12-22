@@ -700,6 +700,9 @@ opens on a heavy and two foes don't heavy together.
 - The messages carry it: `combat_incoming` has `heavy` and `staggered`, `combat_miss` has `heavy` and `opening`,
   and your swing's `combat` has `counter`. The overlay says HEAVY, BRACED, STAGGER, OPENING and COUNTER
   (`fight-feel.js`).
+- `combat_incoming` also has `part`, where the blow landed, and `by`, who threw it (an enemy's instance id, an NPC's
+  id or a player's handle). Your close-up figure takes the blow there (`actor-layers.js` `reactAt`,
+  [animation-blending.md](proposals/animation-blending.md) "A blow taken").
 
 A dodge or brace that isn't set by its beat (the `combat_move` cooldown still running) is refused when you choose it;
 one that a stance change made illegal is a plain swing on the beat. Spending a window lifts no lock: your next beat

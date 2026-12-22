@@ -4712,6 +4712,35 @@ const ROOM_CLIPS = [
   { name: 'hotSag', dur: 8, fn: hotSagPose, face: (p) => ({ open: 0.22 * sagK(p), round: 0.6 }) },
   { name: 'sitFan', dur: 6, fn: sitOf(hotFanPose, -2) }, { name: 'sitBrow', dur: 6, fn: sitOf(hotBrowPose, 4) }, { name: 'sitTug', dur: 6, fn: sitOf(hotTugPose, 2) },
 ];
+// A heavy blow taken (docs/proposals/animation-blending.md "Hit reactions"): rocked back off the guard, the back foot
+// goes a step back to catch the weight, the body sinks onto it, and the foot steps back up into the guard where it
+// was, so the clip ends where the guard is. Only the step: which way the blow went and what it hit are the layer
+// stack's (actor-layers.js reactAt), laid on over this.
+function hitStepPose(p) {
+  const P = newPose(), knock = env(p, 0.0, 0.1, 0.75), mix = (a, b, k) => a + (b - a) * k;
+  // the back foot: up and back (0.06 to 0.3), down and loaded (to 0.56), up and forward again (0.6 to 0.86)
+  const away = smooth(0.04, 0.26, p) * (1 - smooth(0.6, 0.84, p));
+  const arc = (a, b) => (p > a && p < b ? Math.sin(Math.PI * (p - a) / (b - a)) : 0);
+  const lift = 0.05 * arc(0.04, 0.26) + 0.04 * arc(0.6, 0.84);
+  let w = mix(0.42, 0.88, smooth(0.0, 0.05, p));
+  w = mix(w, 0.32, smooth(0.25, 0.4, p));
+  w = mix(w, 0.86, smooth(0.44, 0.6, p));
+  w = mix(w, 0.42, smooth(0.84, 0.97, p));
+  const sinkK = env(p, 0.24, 0.38, 0.6);
+  setR(P, 'pelvis', (2 - 5 * knock) * DEG, -16 * DEG, -2 * DEG);
+  // (the hips only half over whichever foot holds them: they're on their way back, not stood over the front foot)
+  plant(P, { L: GUARD_FEET.L, R: { ...GUARD_FEET.R, z: GUARD_FEET.R.z - 0.24 * away, heel: 14 * arc(0.04, 0.26) + 10 * arc(0.6, 0.84), lift } },
+    { weight: w, shift: 0.5, sink: 0.07 + 0.04 * sinkK, dz: -0.05 * knock });
+  setR(P, 'spine', (6 - 12 * knock + 6 * sinkK) * DEG, -6 * DEG, 2 * DEG);
+  setR(P, 'chest', (5 - 8 * knock + 4 * sinkK) * DEG, -8 * DEG, 0);
+  setR(P, 'neck', (10 - 8 * knock) * DEG, 14 * DEG, 0);
+  setR(P, 'head', (8 - 10 * knock) * DEG, 6 * DEG, -3 * DEG);
+  // the guard thrown open for balance, and brought back up as the feet come back under
+  armAt(P, 'L', armMix(GUARD_ARM.L, [-24, -40, 0.7, -50, 6], knock));
+  armAt(P, 'R', armMix(GUARD_ARM.R, [-20, 46, -0.8, -60, 6], knock));
+  return P;
+}
+ROOM_CLIPS.push({ name: 'hitStep', dur: 1.5, fn: hitStepPose, once: true });
 // What somebody does with nothing to do, as [clip, how often]: gl/room-people.js gives them one for each
 // slot of ten seconds or so, off their id and the clock.
 export const ACTOR_IDLES = {
@@ -4760,6 +4789,12 @@ export const ACTOR_IDLES = {
   machine: [['machine', 4], ['machineLook', 2], ['dominant', 1]],
   guard: [['guard', 4], ['guardScan', 2.5], ['guardEar', 1], ['wait', 1.5], ['idleBehind', 2], ['idleLook', 1], ['idle', 1]],
   rough: [['idle', 3], ['shiver', 1.5], ['idleScratch', 1.5], ['cough', 1], ['idleNeck', 1], ['wait', 1], ['idleSigh', 1]],
+  // stood with their back to a wall near enough to lean on (gl/room-touch.js): leant on it, stood LEAN.wall off it
+  wall: [['leanWall', 1]],
+  // stood at a bar or a counter with nothing to do (gl/room-touch.js): mostly the clips that leave the hands free to rest
+  // on its top (room-touch.js FREE), and now and then one that takes a hand off it
+  atBar: [['idle', 4], ['idleShift', 2], ['idleLook', 3], ['listen', 2], ['idleSway', 1], ['idleSigh', 0.7], ['idleRock', 0.6], ['idleLookUp', 0.4],
+    ['idleScratch', 0.5], ['idleWatch', 0.5], ['idleNeck', 0.5], ['idleCough', 0.3]],
 };
 // How long one of those is held before the next: a sleeper turns over now and then, not every ten seconds.
 // A dancer's is eight bars, so every clip of hers plays a whole number of times in it (gl/room-people.js starts it on a bar).

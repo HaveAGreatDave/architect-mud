@@ -189,6 +189,25 @@ Built 2026-11-16. What a hand holds is held as the thing is shaped, not in one s
 - **Finger contact**: a round grip passes its cylinder to the shader's `uHold`, so skin bent into it lies on its surface, as the batters' hands do on the bat.
 - **The Figure Lab** keeps the last frame's records on `window.__fig.recs`, and a console can give its bodies more through `window.__fig.extra` (a meal: `{ meal: { d: 'eggs', s: 'eat', at: [0, 0, 0.75] } }`), which draws the plate as well.
 
+## Contact with the furniture
+
+Built 2026-12-22. Somebody idling in a room puts their hands or their back on what's round them. [gl/room-touch.js](../../client/game/js/panels/gl/room-touch.js) (`touchOf`, `TOUCH.on`) works out what from the room's layout and where the body stands and faces, nothing else, so it's the same every frame and for anyone stood there. No person is special-cased.
+
+- **At a bar or a counter.** Stood with nothing to do, facing a top 0.85 to 1.25 m high whose edge is 8 to 45 cm in front of their feet: both palms flat on it a hand's width in from the edge, or one (by their id), the fingers forward and turned in a little, and a lean of 0.1 rad onto it. They idle from `atBar` (actor3d.js), mostly the clips that leave the hands free.
+- **At a table or a bar, sat.** A table (not a coffee table) or a counter top 0.62 to 1.2 m high within 0.6 m in front of the seat: the forearms on it, the hands 24 cm in from the edge and close together, the fingers turned in, and a lean of 0.3 rad from the small of the back and the chest with the head brought back up.
+- **In an armchair or at a sofa's end.** The hand on that side on the armrest, 13 cm in front of the hip, fingers forward. The arms' widths and heights are the drawn ones: the armchair 14 cm and 0.6 m (gl/room-fittings.js), the wing chair 14 cm and 0.67 m, the sofa 20 cm and 0.64 m (gl/room-mesh.js), the chesterfield 25 cm and its own height (gl/room-hotel.js).
+- **Back to a wall.** Stood within 18 to 60 cm of a wall, their back square to it within 28° and not in a doorway: they lean on it (`wall`, actor3d.js `leanWall`), stood `LEAN.wall` off it as the street stands its leaners, the body moved back or forward to that.
+
+**How a hand goes on.** room-people.js carries each point into the body's bind space as it places the body (`handsInBind`), and `finishArms` takes them as `touch`: the palm laid flat (`flatFrame`, a flat grip's frame turned so the fingers point where they're asked) and put there by `placeHand`, the shape eased to `flat`. Only a hand the clip leaves free takes it: nothing held, nothing the clip or a reach puts it to, and the idle being one of `touchFree`'s, weighed through the idle's own blend (`touchWeight`), so a hand eases off as a clip that wants it starts. A point out of the shoulder's reach (0.57 m to the palm) is brought in toward the edge, never past it, or left to the clip. The table tops and the walls still have the last word (`onSurfaces`, `offWalls`).
+
+Shots: the Figure Lab, furnished from the console (`__fig.L.placed`, `__fig.L.spec`, a scene of boxes through `R.setRoom`), and the bar at Anchovies in the Room Lab, in GLASS.
+
+Not built: a shoulder on a wall (only the back), an elbow placed on the table as a target of its own (the forearm lies along the top when the table is near, and the hands rest at its edge when it's far), sitting on a bar stool with the feet on the rail, and a lean on a counter for staff (they have the `counter` clip).
+
+## Taking a blow
+
+Built 2026-12-22, as a layer: see [animation-blending.md](animation-blending.md) "5. A blow taken". The spine, neck and head give along the blow and recover on springs, the arms follow, and a heavy blow takes a step back (`hitStep`). It replaces the knock of the bones after the look (`impactBones`) wherever the layer stack runs.
+
 ## What else changed
 
 - **The shoe sole is a rocker** (`shoeSole`): flat under the ball, the old crowd shoe's curve to the toe, rounded at the heel. The root solve pivots on that line (`figureSole`), not on six points along a flat one, and it pins whichever sole is lowest rather than the foot with the lower ankle. With the old rule, in double support it pinned the leading heel while the trailing toe was still the lowest thing on the body, and the toe slid.

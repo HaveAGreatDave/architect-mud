@@ -236,7 +236,7 @@ function beatOnPlayer(player) {
       broadcastFn?.(null, { type: 'output', message: `You scramble to your feet as the attack comes in!` }, null, pvpTarget.id);
     }
     broadcastFn?.(null, { type: 'combat', message: result.attackerMsg, auto: true, crit: !!result.critical, killed: !!result.killed, dmg: result.hit === false ? 0 : (result.damage ?? null), part: result.part || null, power: !!result.power }, null, player.id);
-    broadcastFn?.(null, { type: 'combat_incoming', message: result.defenderMsg, crit: !!result.critical, dmg: result.hit === false ? null : (result.damage ?? null), player_update: { hp: result.defenderHp, hp_max: result.defenderHpMax } }, null, pvpTarget.id);
+    broadcastFn?.(null, { type: 'combat_incoming', message: result.defenderMsg, crit: !!result.critical, dmg: result.hit === false ? null : (result.damage ?? null), part: result.part || null, by: player.handle, player_update: { hp: result.defenderHp, hp_max: result.defenderHpMax } }, null, pvpTarget.id);
     if (result.killed) {
       player.pvpTargetId = null;
       pvpTarget.pvpTargetId = null;
@@ -379,7 +379,7 @@ async function tick() {
         if (result.hit) {
           target.hp = Math.max(0, target.hp - result.damage);
           target._resDirty = true; // coalesced into the 1s flushDirtyResources write
-          broadcastFn?.(null, { type:'combat_incoming', message:result.message, crit: !!result.critical, heavy: !!result.heavy, staggered: !!result.staggered, dmg: result.damage ?? null, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
+          broadcastFn?.(null, { type:'combat_incoming', message:result.message, crit: !!result.critical, heavy: !!result.heavy, staggered: !!result.staggered, dmg: result.damage ?? null, part: result.part || null, by: enemy.instanceId, player_update:{ hp:target.hp, hp_max:target.hp_max } }, null, target.id);
           if (target.hp <= 0) {
             // TAKEN ALIVE. A police manhunt unit (`_takesAlive`, set by
             // surveillance at ≥4★) beats you unconscious instead of killing you.
@@ -491,7 +491,7 @@ async function tick() {
       if (result.hit) {
         target.hp = Math.max(0, target.hp - result.damage);
         target._resDirty = true; // coalesced into the 1s flushDirtyResources write
-        broadcastFn?.(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, heavy: !!result.heavy, staggered: !!result.staggered, dmg: result.damage ?? null, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
+        broadcastFn?.(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, heavy: !!result.heavy, staggered: !!result.staggered, dmg: result.damage ?? null, part: result.part || null, by: npc.id, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
         if (target.hp <= 0) {
           await handlePlayerDeath(target, null, { type: 'combat', label: `Killed by ${npc.name}` });
         } else if (!target.npcCombatTargetId && !((target.disengagedUntil || 0) > Date.now())) {

@@ -198,6 +198,7 @@ import { filmPose, filmAim, filmGaze, filmWalked, filmWalking, filmPath, filmPre
 import { SURGE, SURGE_SHOTS, surgeBody, surgeShake, surgeStep, surgeBanner } from './lattice-surge.js';   // the holosign's touch, shown before the X-90's offered
 import { fightGuard, fightAttack, STANCES as FIGHT_STANCES } from './fight-clips.js';
 import { ACTOR_ROOM_CLIPS, ACTOR_CLIPS,actorStrideM, actorBakeReady, actorBakeStep } from './actor3d.js';
+import { REACT } from './actor-layers.js';   // how long a blow's reaction lasts (selfHitDir, owHits)
 import { closeUpWarm, streetSelf } from './gl/street-hd.js';   // your body's close-up figure, loaded before the In Between opens on it (loadPackMods)   // a shot's clip's length, for its phase (fpSelf); a run's stride (selfClip)
 const CLIP_DUR_S = Object.fromEntries(ACTOR_ROOM_CLIPS.map((c) => [c.name, c.dur]));
 // the fight clips' lengths (actor3d.js CLIPS), for your own body's beats (selfFightClip)
@@ -644,7 +645,14 @@ export function freelookCombatBeat(kind, o = {}) {
     const ld = strikeLoad(clip) ?? 0, ph0 = wa ? ld * windHold((now - wa) / WINDUP_MS, WINDUP_MS) : 0, cp = contactPh(clip);   // where the held wind-up has it (selfFightClip)
     contactMs = cp != null ? Math.max(0, (cp - ph0) * dur * 1000) : 0;
     const tok = fightLockToken() || (st.foes || []).find((f) => f && f.b && f.b.tg && f.b.st !== 'dead')?.t || null;
-    F.swing = { at: now, clip, ph0, tok, part: fightAimPart() || strikeOf(clip)?.part || 'torso', hit: o.dmg == null || o.dmg > 0, crit: !!o.crit, killed: !!o.killed, toContact: contactMs };
+    F.swing = { at: now, clip, ph0, tok, part: fightAimPart() || strikeOf(clip)?.part || 'torso', hit: o.dmg == null || o.dmg > 0, crit: !!o.crit, killed: !!o.killed, toContact: contactMs,
+      pow: !!o.pow, tid: tapeTarget(st) };
+  }
+  // A BLOW ON YOU (combat_incoming): where it landed and how hard, for your body's reaction (actor-layers.js reactAt).
+  // How hard is the share of your health it took, up for a critical or a heavy, down for one you braced.
+  if (kind === 'hit') {
+    const hm = state.player?.hp_max || 100, dk = o.dmg > 0 ? Math.min(0.5, (o.dmg / hm) * 2.5) : 0;
+    F.hit = { part: o.part || 'torso', heavy: !!o.heavy || !!o.crit, k: (0.75 + dk) * (o.crit ? 1.25 : 1) * (o.heavy ? 1.3 : 1) * (o.staggered ? 0.7 : 1), n: F.n };
   }
   if (kind === 'dodge') F.dodgeAt = now;
   // your death holds the picture as a comic page (street-comic.js). An enemy's death doesn't: it got in the way
@@ -749,6 +757,12 @@ function selfFightClip(s, now, walking) {
   }
   const c = F.beat === 'hit' ? (F.crit ? 'hitHard' : 'hit') : F.beat === 'dodge' ? 'dodge' : F.beat === 'swing' ? F.swing?.clip || fightAttack(stanceOf(), s.youGuard, F.sw || 0, selfLow(s)) : null;
   const e = (now - F.at) / 1000;
+  // a heavy blow taken: the close-up figure steps back to catch it (actor3d.js hitStep), the crowd's body plays the
+  // heavy flinch; the blow's reaction goes on top of whatever clip you're in (selfHitDir)
+  if (F.beat === 'hit' && F.hit?.heavy && e < CLIP_DUR_S.hitStep) {
+    const dur = FIGHT_DUR_S.hitHard || 0.85;
+    return { clip: 'hitHard', ph: Math.min(0.999, e / dur), hdClip: 'hitStep', hdPh: Math.min(0.999, e / CLIP_DUR_S.hitStep) };
+  }
   // a swing goes on from where its wind-up held it (freelookCombatBeat `ph0`), on twos with its contact held
   // (fight-strike.js fightClipMs)
   if (c) {
@@ -764,6 +778,26 @@ function selfFightClip(s, now, walking) {
   const g = selfGuard(s);
   if (engaged && !walking) return { clip: g, ph: (now / 1000 / (FIGHT_DUR_S[g] || 2.4)) % 1 };
   return null;
+}
+// THE BLOW ON YOU, as your body takes it (actor-layers.js reactAt, through the close-up figure's `impact`): on your
+// record `rec` (extSelf, fpSelf) for REACT.s after it landed, whatever clip you're in by then. The part it landed on,
+// how hard (freelookCombatBeat), and its way in the tiles' frame. We're never told where the one who threw it stands,
+// so it comes at you from in front, as a fight is faced, a little across: an arm hit from the side it's on, a head hit
+// from either side by turns. `a` is that, radians across toward your left; the record's `hd` is the way it faces (the
+// crowd's heading: forward is (cos hd, sin hd) in tiles), and gl/street-hd.js turns the tiles' (x, y) into its frame.
+function selfHitDir(s, now, rec) {
+  const F = s.fight, H = F?.hit, e = F ? (now - F.at) / 1000 : -1;
+  if (!rec || !H || F.beat !== 'hit' || !(e >= 0) || e >= REACT.s) return rec;
+  const a = H.part === 'left_arm' ? -0.5 : H.part === 'right_arm' ? 0.5 : H.part === 'head' ? ((H.n & 1) ? 0.3 : -0.3) : 0;
+  const yaw = Math.PI / 2 - (rec.hd || 0), bx = Math.sin(a), bz = -Math.cos(a);
+  const d = [bx * Math.cos(yaw) + bz * Math.sin(yaw), -bx * Math.sin(yaw) + bz * Math.cos(yaw)];
+  return { ...rec, impact: { d, part: H.part, k: H.k, tau: e } };
+}
+// The one your blow in a room is at: whoever the tape has on you first (an NPC fighting you; its id is the room's)
+function tapeTarget(s) {
+  if (!roomFight(s)) return null;
+  const f = s.tape.foes.find((q) => q.intent !== 'down' && !q.pc);
+  return f ? String(f.id) : null;
 }
 // WHOSE TURN, on your own line (gl/house-style.js turnInkOf): yellow while you wind up or swing, your stance's tint the
 // rest of a fight, the house ink out of one
@@ -2318,9 +2352,9 @@ function extSelf(s, now) {
   const hands = sprayClipNow(s, now) || heldClipNow(s, now);
   if (hands) return { x: s.gx + E.lx, y: s.gy + E.ly, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k,
     clip: walking ? 'walk' : 'idle', gd: selfGd(E), dir: walking ? E.dir || 0 : 0, twist: -wrapDeg(E.yaw - legs) * Math.PI / 180, ...selfClip(s, E, walking, s.packLook.k), ...(!walking ? selfTurnStep(E) || {} : {}), arms: handsOver(hands), ...owTakeHolds(s, now), ...owAimOf(s) };
-  if (fc) { const lg = fightLunge(s, now), sk = selfStrikeOf(s, fc), tn = selfTurn(s, fc.clip); return { x: s.gx + E.lx + lg.x, y: s.gy + E.ly + lg.y, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k, ...fc, gd: selfGd(E), ...owTakeHolds(s, now), ...(sk ? { strike: sk } : {}), ...(tn ? { turn: tn } : {}) }; }
-  return { x: s.gx + E.lx, y: s.gy + E.ly, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k,
-    clip: walking ? 'walk' : 'idle', gd: selfGd(E), dir: walking ? E.dir || 0 : 0, twist: -wrapDeg(E.yaw - legs) * Math.PI / 180, ...selfClip(s, E, walking, s.packLook.k), ...(!walking ? selfTurnStep(E) || {} : {}), ...owTakeHolds(s, now), ...owAimOf(s) };
+  if (fc) { const lg = fightLunge(s, now), sk = selfStrikeOf(s, fc), tn = selfTurn(s, fc.clip); return selfHitDir(s, now, { x: s.gx + E.lx + lg.x, y: s.gy + E.ly + lg.y, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k, ...fc, gd: selfGd(E), ...owTakeHolds(s, now), ...(sk ? { strike: sk } : {}), ...(tn ? { turn: tn } : {}) }); }
+  return selfHitDir(s, now, { x: s.gx + E.lx, y: s.gy + E.ly, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k,
+    clip: walking ? 'walk' : 'idle', gd: selfGd(E), dir: walking ? E.dir || 0 : 0, twist: -wrapDeg(E.yaw - legs) * Math.PI / 180, ...selfClip(s, E, walking, s.packLook.k), ...(!walking ? selfTurnStep(E) || {} : {}), ...owTakeHolds(s, now), ...owAimOf(s) });
 }
 // RUNNING AND CROUCHING. Shift held, your body runs (actor-gait.js Run); crouched (C), it creeps (Sneak) and stands
 // crouched when you stop. These are the close-up figure's own clips (`hdClip`, gl/street-hd.js), since you're always
@@ -2480,12 +2514,12 @@ function fpSelf(s, now) {
   const hands = sprayClipNow(s, now) || heldClipNow(s, now), sp = hands ? null : selfFightClip(s, now, P.mv > 0.02);
   // a swing: your body steps in with your eyes (fightLunge) and its arm is solved onto the enemy (selfStrikeOf)
   const lg = sp ? fightLunge(s, now) : { x: 0, y: 0 }, sk = selfStrikeOf(s, sp), tn = selfTurn(s, sp?.clip);
-  return { x: s.gx + v.x - Math.sin(Y) * b + lg.x, y: s.gy + v.y + Math.cos(Y) * b + lg.y, z: ground, ...(sk ? { strike: sk } : {}), ...(tn ? { turn: tn } : {}),
+  return selfHitDir(s, now, { x: s.gx + v.x - Math.sin(Y) * b + lg.x, y: s.gy + v.y + Math.cos(Y) * b + lg.y, z: ground, ...(sk ? { strike: sk } : {}), ...(tn ? { turn: tn } : {}),
     hd: Math.atan2(-Math.cos(Y), Math.sin(Y)), o: fpo, k: look.k,
-    clip: sp ? sp.clip : P.mv > 0.02 ? 'walk' : 'idle', ...(sp ? { ph: sp.ph } : {}), gd: P.dir ? selfGd(P) : (P.gw || 0), fp: true, skin: selfLookFor(s.inside?.zone),   // 0.02 tiles a second is about 0.35 m/s
+    clip: sp ? sp.clip : P.mv > 0.02 ? 'walk' : 'idle', ...(sp ? { ph: sp.ph } : {}), ...(sp?.hdClip ? { hdClip: sp.hdClip, hdPh: sp.hdPh } : {}), gd: P.dir ? selfGd(P) : (P.gw || 0), fp: true, skin: selfLookFor(s.inside?.zone),   // 0.02 tiles a second is about 0.35 m/s
     // backwards or sideways, your legs walk that way under you (selfGait)
     ...(!sp && P.mv > 0.02 && P.dir ? { dir: P.dir } : {}), ...(sp ? {} : selfClip(s, P, P.mv > 0.02, look.k)),
-    ...(hands ? { arms: handsOver(hands) } : {}), ...owTakeHolds(s, now), ...owAimOf(s) };
+    ...(hands ? { arms: handsOver(hands) } : {}), ...owTakeHolds(s, now), ...owAimOf(s) });
 }
 // The look the room you're in gives you (flags.room.self_look, or a zone's set by client/shared/self-look.js), or null
 // once what ends it has come (self_look_until)
@@ -7041,7 +7075,7 @@ function owFigTick(s, now) {
   // a scene's cast where it has them, in its acts and faces (room-scene.js), over the talk clip the line gave them
   const sc = s.sceneNow;
   // and whose turn it is, in a fight in the room (owTurns): after the crowd's dressing, which knows its bodies by identity
-  const acted = owTurns(s, sc ? looked.map((b) => { const pt = sc.bodies.get(b.id); return pt ? { ...b, ...pt } : b; }) : looked);
+  const acted = owHits(s, r, owTurns(s, sc ? looked.map((b) => { const pt = sc.bodies.get(b.id); return pt ? { ...b, ...pt } : b; }) : looked), now);
   // your own body, first in the queue, and while a change of it builds (dressed by the vat's gantry, say) the last one
   // that was built, so you don't drop out of the picture for the frames it takes
   const bodies = acted.map((b) => {
@@ -7116,6 +7150,27 @@ function owTurns(s, bodies) {
   const turns = new Map([...by].map(([id, f]) => [id, turnOf(f)]));
   const acting = [...turns.values()].includes('them');
   return bodies.map((b) => { const t = turns.get(String(b.id)); return t ? { ...b, turn: t, dim: acting && t === 'rest' } : b; });
+}
+// YOUR BLOW LANDING, IN A ROOM (docs/proposals/animation-blending.md "Hit reactions"): the one it was thrown at (the
+// tape's, tapeTarget) takes it from the moment it lands, on the part it was aimed at, along the line from your eye to
+// them: the layer stack's reaction (actor-layers.js reactAt, through the body's `impact`), and a power swing or a
+// critical steps them back (actor3d.js hitStep) over whatever they were doing. Nothing is decided here: the server's
+// `combat` line said it landed, and this only plays it where they stand.
+function owHits(s, r, bodies, now) {
+  const sw = s.fight?.swing;
+  if (!sw || !sw.tid || !sw.hit || sw.killed) return bodies;
+  const tau = (now - sw.at - (sw.toContact || 0)) / 1000;
+  if (!(tau >= 0) || tau >= REACT.s) return bodies;
+  const eye = owEyeInRoom(s, r);
+  if (!eye) return bodies;
+  return bodies.map((b) => {
+    if (String(b.id) !== sw.tid || !Array.isArray(b.at) || b.pose === 'lie') return b;
+    const q = r.L.world(b.at[0], b.at[1], 0), dx = q[0] - eye[0], dz = q[2] - eye[2], d = Math.hypot(dx, dz);
+    if (!(d > 1e-3)) return b;
+    const heavy = sw.crit || sw.pow, k = (sw.crit ? 1.5 : sw.pow ? 1.3 : 1);
+    const out = { ...b, impact: { dir: [dx / d, 0, dz / d], part: sw.part || 'torso', k, tau } };
+    return heavy && b.pose !== 'sit' && tau < CLIP_DUR_S.hitStep ? { ...out, clip: 'hitStep', phase: Math.min(0.999, tau / CLIP_DUR_S.hitStep) } : out;
+  });
 }
 // A LINE ACTED OUT (flags.figure.cues: [{ hear, act: 'tilt'|'shift', after, hold }], docs/proposals/the-inbetween.md):
 // when the text of a line shown lately (heard-lines.js) has `hear` in it, the figure does `act`, starting `after`

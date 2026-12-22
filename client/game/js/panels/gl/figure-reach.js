@@ -496,6 +496,14 @@ function placeHand(M, s, L, D, w = 1, elbow = null, lim = 0) {
   return twistOf(M, L) - before;
 }
 // The hand matrix that puts a grip's thing at the frame G (body space)
+// a palm laid flat at `o`, face down, its fingers along `f`. A flat grip's frame runs across the palm tipped FLAT_TIP
+// toward the wrist (figure-grips.js flatIn: [0, 0.24, 1]), which turns the fingers that much off the frame's own
+// forward, so the way asked for is turned back by it first.
+const FLAT_TIP = Math.atan(0.24);
+const flatFrame = (o, f, s) => {
+  const c = Math.cos(s * FLAT_TIP), n = Math.sin(s * FLAT_TIP), Z = unit([f[0] * c + f[2] * n, 0, -f[0] * n + f[2] * c]), d = mul(UP, -1);
+  return frame(o, mul(cross(d, Z), s), d);   // (a right hand is the left mirrored: its frame runs the other way across)
+};
 const handFor = (grip, G) => mulM(frameMat(G), invRigid(frameMat(grip.frame)));
 // Where the goals are, in bind space, on the bone that carries each
 const GOALS = {
@@ -1328,7 +1336,7 @@ export function impactBones(S, imp) {
 // hand has arrived, `on`), and, eating, where the plate is (`plate`, body space) and whether the knife's been put down.
 // `draw`: where their phone is between the pocket and the hand (phoneDraw), or false for none; left out, a phone clip has it out.
 // `pole`: she's at a dancer's pole, where it is in her frame (actor-pole.js POLE), whatever the clip: any hand near it holds it.
-export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, aim = null, mood = null, pole = null, phase = 0, stature = 1, strike = null, draw = null } = {}) {
+export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds = {}, meal = false, t = 0, id = '', lift = 0, table = null, reach = null, aim = null, mood = null, pole = null, phase = 0, stature = 1, strike = null, draw = null, touch = null } = {}) {
   const spec = clipHands(clip), phone = draw || (spec?.phone && !spec.win && draw !== false ? { q: 1, side: 'R', how: spec.phone } : null), shapes = {}, tw = { L: 0, R: 0 }, hold = { L: null, R: null }, on = { L: 0, R: 0 }, gripHold = { L: null, R: null };
   const keyOf = (s) => handScaleOf(key, s);
   let M = S;
@@ -1445,6 +1453,17 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   if (strike && strike.goal && strikeOf(strike.clip)) {
     if (M === S) M = Array.from(S);
     strikeArms(M, strike, { shapes, reached, on, keyOf, hold });
+  }
+  // a hand resting on something (`touch`: { L?, R? }, each { p, the bind-space point the middle of the palm goes on;
+  // f, the bind-space way its fingers point; w, 0..1 }, gl/room-touch.js): laid flat on it, palm down, `w` of the way
+  // from where the clip has it, if the clip's hand is free (nothing held, nothing the clip or a reach takes it to)
+  if (touch) for (const [L, s] of [['L', 1], ['R', -1]]) {
+    const c = touch[L];
+    if (!c || !(c.w > 0) || hold[L] || props[L] || spec?.[L] || reached[L] || on[L] > 0 || phone) continue;
+    if (M === S) M = Array.from(S);
+    out.tw[L] = placeHand(M, s, L, handFor(gripOf('pad', s, keyOf(s)), flatFrame(c.p, c.f, s)), Math.min(1, c.w));
+    shapes[L] = mixShape(shapes[L] || 'relax', 'flat', Math.min(1, c.w));
+    on[L] = c.w;
   }
   // a grip worked out afresh this frame (a meal's tools, the phone) carries its own contact cylinder
   for (const [L, s] of [['L', 1], ['R', -1]]) if (hold[L] && GRIPS[hold[L]] && !gripHold[L]) gripHold[L] = gripOf(hold[L], s, keyOf(s)).hold;
