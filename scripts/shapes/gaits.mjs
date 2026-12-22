@@ -18,6 +18,7 @@
 import { actorStrideM, actorSkinAt } from '../../client/game/js/panels/actor3d.js';
 import { GAIT_NAMES, GAITS } from '../../client/game/js/panels/actor-gait.js';
 import { FIGURE_BONES, figureSole } from '../../client/game/js/panels/figure.js';
+import { MOCAP_CLIPS } from '../../client/game/js/panels/mocap-clips.js';
 
 const B = {};
 FIGURE_BONES.forEach((b, i) => { B[b[0]] = i; });
@@ -72,5 +73,12 @@ for (const name of GAIT_NAMES.map((g) => 'walk' + g)) {
     if (r.slip2 > MAX) problems.push(`${tag}: the planted foot slides at ${r.slip2.toFixed(2)} of the walk's speed`);
     if (r.skid > Math.max(SKID_MIN * r.stride, ahead.skid * SKID_K)) problems.push(`${tag}: the planted foot skids ${(r.skid * 1000).toFixed(0)} mm a cycle, against ${(ahead.skid * 1000).toFixed(0)} mm as authored`);
   }
+}
+// The motion-captured walks (actor-mocap.js, docs/proposals/mocap-clips.md) are held to the same slip limit walking ahead.
+// They have no way but ahead and no stride warping yet, so that's all they're walked.
+for (const name of MOCAP_CLIPS.filter((c) => c.kind === 'walk').map((c) => c.name)) {
+  const ahead = walk(name, 0, name);
+  if (ahead && ahead.slip > MAX) problems.push(`${name}: the planted foot slides at ${ahead.slip.toFixed(2)} of the walk's speed at phase ${ahead.where.toFixed(2)}`);
+  if (process.argv.includes('--report') && ahead) console.log(name, JSON.stringify({ stride: +ahead.stride.toFixed(3), slip: +ahead.slip.toFixed(3), slip2: +ahead.slip2.toFixed(3), skidMm: Math.round(ahead.skid * 1000) }));
 }
 if (problems.length) { console.error(`gaits: ${problems.length} problem(s)\n  ` + problems.join('\n  ')); process.exit(1); }

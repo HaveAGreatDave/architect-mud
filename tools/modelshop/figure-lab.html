@@ -141,6 +141,8 @@
       <label>state <select id="rest"><option value="">awake</option><option value="sleep">asleep</option><option value="out">out cold</option></select></label>
       <label>work <select id="manner"><option value="">none</option><option>bar</option><option>shop</option><option>guard</option><option>rough</option></select></label>
       <label>doing <select id="doing"><option value="">idling</option></select></label>
+      <label title="every other person plays this instead, to compare two clips side by side (a hand-written one and its motion capture)">vs <select id="vs"><option value="">-</option></select></label>
+      <label title="the motion-captured idles and walk in place of the plain idle and the ordinary walk (actor-mocap.js)"><input type="checkbox" id="mocap"> mocap</label>
     </fieldset>
     <fieldset><legend>View</legend>
       <label>level <select id="level"><option>hd</option><option>lite</option></select></label>
@@ -242,7 +244,7 @@ import { heldProps } from '/client/game/js/panels/gl/room-held.js';
 import { mealProps } from '/client/game/js/panels/gl/room-meals.js';
 import { createBatch, vtx, MAT } from '/client/game/js/panels/gl/ballpark-mesh.js';
 import { MOUTHS, mouthTrack, textTrack, mouthAt } from '/client/shared/lip-sync.js';
-import { ACTOR_CLIPS, ACTOR_ROOM_CLIPS } from '/client/game/js/panels/actor3d.js';
+import { ACTOR_CLIPS, ACTOR_ROOM_CLIPS, actorMocap } from '/client/game/js/panels/actor3d.js';
 import { MOODS } from '/client/shared/expressions.js';
 import { FIGURE_CUT_NAMES, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES, FIGURE_CROWN, SCULPT_BUILDS, bustApex, fittedBody } from '/client/game/js/panels/figure.js';
 import { setClubs } from '/client/game/js/panels/club-crest.js';
@@ -338,7 +340,10 @@ canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.ma
 let line = null;
 for (const k of Object.keys(MOUTHS)) $('shape').add(new Option(k));
 // every clip a person in a room can play, to look at one by one; a clip that plays once starts again every few seconds
-for (const c of [...ACTOR_CLIPS, ...ACTOR_ROOM_CLIPS]) $('doing').add(new Option(c.name));
+for (const c of [...ACTOR_CLIPS, ...ACTOR_ROOM_CLIPS]) { $('doing').add(new Option(c.name)); $('vs').add(new Option(c.name)); }
+// the mocap switch (actor-mocap.js): the plain idle and the ordinary walk swapped for the captured ones
+$('mocap').addEventListener('change', () => actorMocap($('mocap').checked));
+if ($('mocap').checked) actorMocap(true);
 // a mood for everybody, as the server sends one (docs/systems-expressions.md)
 for (const m of MOODS) if (m !== 'neutral') $('mood').add(new Option(m));
 // every cut past the street's six and every facial hair the figure knows, off figure.js itself
@@ -367,6 +372,9 @@ function bodies() {
   const lie = $('pose').value === 'lie', doing = $('doing').value, once = onceOf(doing), m = who ? 1 : n;
   const act = { ...(doing ? { clip: doing } : {}), ...(doing && once ? { phase: Math.min(0.999, ((performance.now() / 1000) % (once + 1.5)) / once) } : {}), ...($('rest').value ? { rest: $('rest').value } : {}), ...($('manner').value ? { manner: $('manner').value } : {}) };
   for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode !== 'current', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useK').checked ? { mass: +$('mass').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
+  // vs: every other person is the one before them again, playing the other clip (`fade` keeps their eases apart)
+  const vs = $('vs').value, vsOnce = onceOf(vs);
+  if (vs) for (let i = 1; i < out.length; i += 2) out[i] = { ...out[i - 1], at: out[i].at, clip: vs, fade: out[i - 1].id + ':vs', ...(vsOnce ? { phase: Math.min(0.999, ((performance.now() / 1000) % (vsOnce + 1.5)) / vsOnce) } : { phase: undefined }) };
   // ?slung=club (a figure.js FIGURE_SLUNG kind): the weapon they've got out, strapped on, as paper-doll.js figureWorn gives it
   // old / fitted: the one person twice, the old body on the left and the fitted one on the right
   if (mode === 'ab') { const b = out[0]; out.length = 0; out.push({ ...b, at: [-0.45, 0], ab: 0 }, { ...b, at: [0.45, 0], ab: 1 }); }

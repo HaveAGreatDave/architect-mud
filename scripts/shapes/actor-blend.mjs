@@ -37,6 +37,10 @@ const named = (n) => clips.find((c) => c.name === n) || ACTOR_CLIPS.find((c) => 
 const RUN_PAIRS = [['walkEasy', 'walkChase'], ['walkChase', 'walkEasy'], ['walkChase', 'idle'], ['idle', 'walkChase'], ['walkBrisk', 'walkChase'], ['walkChase', 'talkPlanted']]
   .map(([a, b]) => [named(a), named(b)]).filter(([a, b]) => a && b);
 if (RUN_PAIRS.length < 6) fail.push('the run pairs name a clip that isn\'t there');
+// and the motion-captured clips (actor-mocap.js) with the authored ones they stand in for, and with each other
+const MOCAP_PAIRS = [['idle', 'idleMocap'], ['idleMocap', 'idleMocapB'], ['idleMocapB', 'idleShift'], ['walkEasy', 'walkMocap'], ['walkMocap', 'idleMocap'], ['idleMocapB', 'walkMocap'], ['walkMocap', 'walkChase']]
+  .map(([a, b]) => [named(a), named(b)]).filter(([a, b]) => a && b);
+if (MOCAP_PAIRS.length < 7) fail.push('the mocap pairs name a clip that isn\'t there');
 for (const [a, b] of [...pick.flatMap((a) => pick.map((b) => [a, b])), ...RUN_PAIRS]) {
   if (a === b) continue;
   pairs++;
