@@ -14,7 +14,9 @@ import { sendRaw, sendCmd } from '../net.js';
 import { appendHtml } from '../render.js';
 
 const PTT_CODE = 'F8';
-const GATHER_MS = 2500;
+const GATHER_MS = 2500;        // send what we have by then, if it's anything
+const GATHER_MAX_MS = 8000;    // a cold relay can take seconds to give its first route
+const CONNECT_MS = 20000;      // a pair still not connected by then starts over
 const MUTES_KEY = 'voice.mutes';
 
 const v = {
@@ -78,20 +80,35 @@ function newPc(p) {
   const pc = new RTCPeerConnection({ iceServers: v.ice });
   p.pc = pc;
   pc.ontrack = e => playRemote(p, e.streams[0] || new MediaStream([e.track]));
+  // A description that arrived with no routes leaves a connection at 'new' for
+  // good, and 'failed' never fires, so a pair that hasn't connected in time is
+  // treated as failed.
+  const watchdog = setTimeout(() => {
+    if (p.pc === pc && pc.connectionState !== 'connected') retry(p);
+  }, CONNECT_MS);
   pc.onconnectionstatechange = () => {
     if (p.pc !== pc) return;
+    if (pc.connectionState === 'connected') { clearTimeout(watchdog); p.tries = 0; }
     if (pc.connectionState === 'failed') retry(p);
   };
   return pc;
 }
 
-// Wait for every ICE candidate, so the description sent carries them all.
+const hasCandidate = pc => /\na=candidate:/.test(pc.localDescription?.sdp || '');
+
+// Wait for the ICE candidates, so the description sent carries them. Gathering
+// can take 15 s to finish when a relay address is slow to answer, so we send
+// after GATHER_MS, as long as we have at least one route to send.
 function gathered(pc) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise(resolve => {
-    const done = () => { clearTimeout(t); pc.removeEventListener('icegatheringstatechange', check); resolve(); };
-    const check = () => { if (pc.iceGatheringState === 'complete') done(); };
-    const t = setTimeout(done, GATHER_MS);
+    const t0 = Date.now();
+    const done = () => { clearInterval(t); pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+    const check = () => {
+      const waited = Date.now() - t0;
+      if (pc.iceGatheringState === 'complete' || waited >= GATHER_MAX_MS || (waited >= GATHER_MS && hasCandidate(pc))) done();
+    };
+    const t = setInterval(check, 250);
     pc.addEventListener('icegatheringstatechange', check);
   });
 }
