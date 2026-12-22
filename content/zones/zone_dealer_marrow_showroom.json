@@ -1,13 +1,13 @@
 {
   "ambient_events": [
-    "A turntable creeps round a few degrees and stops.",
+    "The chains on the crane tick as the car on the hook settles.",
     "Somebody on the pavement cups their hands against the glass to look at the Wolverine.",
     "The lift behind the desk hums up to the roof and comes back down."
   ],
   "ambient_theme": "indoors",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "A white floor under a high ceiling, with glass on two sides. Two Brakks stand on turntables by the glass, a Wolverine and a Hedgehog bike, under a big Brakk badge on the back wall. The sales desk is at the back with the showroom computer beside it, and the glass lift, <b>in</b>, goes up to the Sky Pad on the roof, where the cars wait. Marrow Street is <b>south</b> through the glass doors.",
+  "description": "A tall steel hall with glass on two sides. An orange Wolverine and a Hedgehog bike stand on turntables by the glass, and another Wolverine hangs off the crane in grey primer. The sales desk and the showroom computer are at the back, under a freight fan. The lift, <b>in</b>, goes up to the Sky Pad. Marrow Street is <b>south</b>.",
   "exits": {
     "down": "zone_util_zone_dealer_marrow_showroom",
     "in": "zone_dealer_marrow_lift",
@@ -35,23 +35,10 @@
         "rug": false,
         "signs": [
           {
-            "along": -4.75,
-            "font": "Syncopate",
-            "h": 0.21,
-            "hex": "#a8dcff",
-            "icon": "chevron",
-            "style": "halo",
-            "sub": "HOVER CARS",
-            "text": "HIGHER PURCHASE",
-            "track": 0.1,
-            "wall": "back",
-            "y": 4.3
-          },
-          {
-            "along": 2.1,
+            "along": -4.35,
             "emblem": "brakk",
             "font": "Black Ops One",
-            "h": 0.46,
+            "h": 0.42,
             "hex": "#d6e8ff",
             "lit": true,
             "plateHex": "#1a1d22",
@@ -60,7 +47,7 @@
             "sub": "MOTOR WORKS",
             "text": "BRAKK",
             "wall": "back",
-            "y": 3.75
+            "y": 5
           },
           {
             "along": -2.1,
@@ -91,7 +78,23 @@
           {
             "along": "u",
             "at": [
-              -4.6,
+              4.23,
+              2.97
+            ],
+            "len": 1.6
+          },
+          {
+            "along": "u",
+            "at": [
+              -0.81,
+              2.25
+            ],
+            "len": 1.6
+          },
+          {
+            "along": "u",
+            "at": [
+              -5,
               2.6
             ],
             "len": 2.4
@@ -99,39 +102,23 @@
           {
             "along": "u",
             "at": [
-              -4.6,
-              7.4
+              -5,
+              7.6
             ],
             "len": 2.4
           },
           {
             "along": "u",
             "at": [
-              0,
-              2.6
+              0.4,
+              7.6
             ],
             "len": 2.4
           },
           {
             "along": "u",
             "at": [
-              0,
-              7.4
-            ],
-            "len": 2.4
-          },
-          {
-            "along": "u",
-            "at": [
-              4.6,
-              2.6
-            ],
-            "len": 2.4
-          },
-          {
-            "along": "u",
-            "at": [
-              4.6,
+              4.8,
               7.4
             ],
             "len": 2.4
@@ -141,22 +128,22 @@
       "display": [
         {
           "at": [
-            4.59,
-            2.61
+            4.23,
+            2.97
           ],
           "bay": "a",
-          "h": 0.14,
-          "r": 2.16,
+          "h": 0.31,
+          "r": 2.52,
           "turn": 30
         },
         {
           "at": [
-            -0.36,
-            2.61
+            -0.81,
+            2.25
           ],
           "bay": "b",
-          "h": 0.14,
-          "r": 2.16,
+          "h": 0.31,
+          "r": 1.76,
           "turn": -25
         }
       ],
@@ -167,10 +154,10 @@
       "face": 180,
       "finish": "fine",
       "ground": "stone",
-      "h": 5,
+      "h": 6.71,
       "kiosk": {
         "at": [
-          -5.4,
+          0.4,
           9.2
         ],
         "face": "front",
@@ -183,35 +170,35 @@
           "b": -6.5,
           "wall": "front",
           "y0": 0.05,
-          "y1": 4.65
+          "y1": 6.36
         },
         {
           "a": -4.7,
           "b": 7.05,
           "wall": "front",
           "y0": 0.05,
-          "y1": 4.65
+          "y1": 6.36
         },
         {
           "a": 0.15,
           "b": 9.78,
           "wall": "right",
           "y0": 0.05,
-          "y1": 4.65
+          "y1": 6.36
         }
       ],
       "street_door": {
         "glass": "#9fc4d4",
         "kind": "sliding",
-        "trim": "#5c646c",
+        "trim": "#2b2e34",
         "w": 1.62
       },
       "studio": false,
       "tone": {
-        "accent": "#d6e8ff",
-        "ceiling": "#e9eaec",
-        "trim": "#aab2ba",
-        "wall": "#2b2e34"
+        "accent": "#e25c16",
+        "ceiling": "#34373d",
+        "trim": "#8a9098",
+        "wall": "#4a4e56"
       },
       "w": 14.4
     },

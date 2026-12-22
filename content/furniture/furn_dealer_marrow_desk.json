@@ -1,5 +1,5 @@
 {
-  "description": "A long white desk with a dark top, a screen at one end and a tray of key cards at the other. A brochure for each maker is fanned out along the front edge.",
+  "description": "A long steel desk with a dark top, a screen at one end and a tray of key cards at the other. Brakk brochures are fanned out along the front edge.",
   "flags": {
     "aliases": "desk,sales desk,counter,brochures,key cards",
     "dealer_desk": true,
@@ -13,15 +13,14 @@
         0.8,
         1.05
       ],
-      "dress": "hotel",
       "form": "reception"
     },
     "spot": {
       "at": [
-        0.3,
-        9.13
+        3.6,
+        8.5
       ],
-      "turn": 180
+      "turn": 0
     }
   },
   "id": "furn_dealer_marrow_desk",

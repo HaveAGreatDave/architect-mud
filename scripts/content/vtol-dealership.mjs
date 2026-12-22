@@ -2,12 +2,17 @@
  * THE HOVER CAR DEALERSHIP on Marrow Street, and Adequate!'s move to make room for it
  * (docs/proposals/vtol-dealership.md).
  *
- *   node scripts/content/vtol-dealership.mjs [--dry-run]                    the rooms only
+ *   node scripts/content/vtol-dealership.mjs --floor [--dry-run]            the show floor, its fittings, the pad and the front's words
+ *   node scripts/content/vtol-dealership.mjs [--dry-run]                    the rooms only, staff and all
  *   node scripts/content/vtol-dealership.mjs --adequate 911,907 [--dry-run] the move, then the whole building
  *
  * ⚠ THIS WRITES CONTENT. Without `--adequate` it writes only what is the dealership's own: its
  * showroom, plant room, fittings, staff, field row and their power and light. It doesn't touch
  * 912,908 or any other tile, so it's safe to run while Adequate! still stands there.
+ *
+ * `--floor` is the one to run after changing DEALER_PLAN or the words below. It re-lays the showroom
+ * and the Sky Pad, writes the fittings, and sets the facade's description and ambience. It leaves every
+ * flag it doesn't own as it found it, and never touches the staff, the stock or the power and light.
  *
  * With `--adequate x,y` it first moves Adequate! onto that tile, then turns 912,908 into the
  * dealership's facade:
@@ -30,12 +35,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { authorBuilding, loadContentStore, OPPOSITE, VENDOR_GRAPH } from './halcyon/lib.mjs';
-import { DEALER_BAYS, DEALER_FEATURE, DEALER_PLAN } from '../../client/shared/dealer-display.js';
+import { CONTENT_DIR, canonicalJson } from './lib.mjs';
+import { DEALER_FEATURE, DEALER_PLAN, dealerBay } from '../../client/shared/dealer-display.js';
 
 const DRY = process.argv.includes('--dry-run');
 const argOf = (flag) => { const i = process.argv.indexOf(flag); return i >= 0 ? process.argv[i + 1] : null; };
-const MOVE = argOf('--adequate');
-const real = loadContentStore();
+const MOVE = argOf('--adequate'), FLOOR = process.argv.includes('--floor');
+// --floor reads and writes the dealership's own dozen files by name; the whole tree is twenty thousand.
+const byName = () => {
+  const rows = new Map(), file = (t, id) => path.join(CONTENT_DIR, t, `${id}.json`), key = (t, id) => `${t}/${id}`;
+  const get = (t, id) => rows.get(key(t, id))?.row || (fs.existsSync(file(t, id)) ? JSON.parse(fs.readFileSync(file(t, id), 'utf8')) : null);
+  return { get, patch: (t, id, d) => rows.set(key(t, id), { f: file(t, id), row: { ...(get(t, id) || {}), ...d } }),
+    flush: ({ dryRun }) => [...rows.values()].flatMap(({ f, row }) => {
+      const json = canonicalJson(row);
+      if (fs.existsSync(f) && fs.readFileSync(f, 'utf8') === json) return [];
+      if (!dryRun) fs.writeFileSync(f, json);
+      return [f];
+    }) };
+};
+const real = FLOOR ? byName() : loadContentStore();
 const tile = (x, y) => `zone_district_${x}_${y}`;
 
 const NAME = 'Higher Purchase', TRADE = 'HOVER CARS', SLUG = 'dealer_marrow';
@@ -124,40 +142,38 @@ const W = +((P.x1 - P.x0) * M).toFixed(2), D = +((P.yFront - P.yBack) * M).toFix
 const XMID = (P.x0 + P.x1) / 2;
 // ⚠ SEEN FROM INSIDE, facing the street, the party wall is on the left: the room's +u is the arm's -x.
 const U = (x) => +(-(x - XMID) * M).toFixed(2), V = (y) => +((P.yFront - y) * M).toFixed(2);
-const display = DEALER_BAYS.map((bay) => {
-  const t = P.tables[bay.where];
-  return { bay: bay.where, at: [U(t.at[0]), V(t.at[1])], r: +(P.tableR * M).toFixed(2), h: 0.14,
-    turn: Math.round(Math.atan2(-t.nose[0], t.nose[1]) * 180 / Math.PI) };
-});
+const turnOf = (nose) => Math.round(Math.atan2(-nose[0], nose[1]) * 180 / Math.PI);
+const display = Object.entries(P.tables).map(([bay, t]) => ({ bay, at: [U(t.at[0]), V(t.at[1])], r: +(t.r * M).toFixed(2), h: +(t.h * M).toFixed(2), turn: turnOf(t.nose) }));
 const doorU = U(P.doorX), doorHalfM = P.doorHalf * M, glassSide = 'right';   // the arm's -x, the other street
 const room = {
   w: W, d: D, h: H, face: 180, studio: false, balcony: false, finish: 'fine', ground: 'stone',
   // ⚠ A DOOR IS PLACED ALONG THE WORLD'S AXIS, not the room's u: east is positive on a south wall, so it's the
   //    arm's own x. The panes beside it are in u, which runs the other way.
   // and the lift's doors in the back wall, under the SKY PAD sign (zone_dealer_marrow_lift, by `in`)
-  doors: { south: +((P.doorX - XMID) * M).toFixed(2), in: 2.1 },
-  street_door: { kind: 'sliding', w: +(P.doorHalf * 2 * M).toFixed(2), glass: '#9fc4d4', trim: '#5c646c' },
+  doors: { south: +((P.doorX - XMID) * M).toFixed(2), in: +((P.liftX - XMID) * M).toFixed(2) },
+  street_door: { kind: 'sliding', w: +(P.doorHalf * 2 * M).toFixed(2), glass: '#9fc4d4', trim: '#2b2e34' },
   // glass either side of the street door, the whole height of the room bar the head, so the door is glass in glass
   panes: [
     { wall: 'front', a: -(W / 2 - 0.12), b: +(doorU - doorHalfM - 0.11).toFixed(2), y0: 0.05, y1: +(H - 0.35).toFixed(2) },
     { wall: 'front', a: +(doorU + doorHalfM + 0.07).toFixed(2), b: +(W / 2 - 0.15).toFixed(2), y0: 0.05, y1: +(H - 0.35).toFixed(2) },
     { wall: glassSide, a: 0.15, b: +(D - 0.3).toFixed(2), y0: 0.05, y1: +(H - 0.35).toFixed(2) },
   ],
-  tone: { wall: '#2b2e34', ceiling: '#e9eaec', trim: '#aab2ba', accent: '#d6e8ff' },
+  tone: { wall: '#4a4e56', ceiling: '#34373d', trim: '#8a9098', accent: '#e25c16' },
   display,
-  // the showroom's computer beside the sales desk (room-hangar-kiosk.js): every car for sale or hire turning on its
-  // glass, with Buy and Rent; the flight plugin's `aircraft_desk` stand kind answers it
-  kiosk: { at: [-1.9, 9.2], face: 'front', label: 'SHOWROOM', kept: 'On the roof pad' },
+  // the showroom's computer beside the sales desk (room-hangar-kiosk.js), between it and the lift, with the floor
+  // clear in front of its glass; the flight plugin's `aircraft_desk` stand kind answers it
+  kiosk: { at: [0.4, 9.2], face: 'front', label: 'SHOWROOM', kept: 'On the roof pad' },
   // ⚠ the lift (zone_dealer_marrow_lift) and the Sky Pad on the roof (zone_dealer_marrow_pad), with their connections,
-  //    power and lights, were written by hand after this script ran; it doesn't write them. A car bought or hired here
+  //    power and lights, were written by hand after this script ran. `--floor` re-lays the pad and nothing else of them. A car bought or hired here
   //    is parked at this field, and the pad names it as its ramp, so `embark` works up there.
   decor: {
     rug: false,
-    strips: [-4.6, 0, 4.6].flatMap((u) => [2.6, 7.4].map((v) => ({ along: 'u', at: [u, v], len: 2.4 }))),
+    // a batten inside each lit octagon over the plinths, and four over the rest of the floor
+    strips: [...display.map((d) => ({ along: 'u', at: d.at, len: 1.6 })), ...[[-5, 2.6], [-5, 7.6], [0.4, 7.6], [4.8, 7.4]].map((at) => ({ along: 'u', at, len: 2.4 }))],
     signs: [
-      { wall: 'back', along: -4.75, y: 4.3, h: 0.21, text: NAME.toUpperCase(), sub: TRADE, style: 'halo', font: 'Syncopate', icon: 'chevron', hex: '#a8dcff', track: 0.1 },
-      // the one maker on show (DEALER_FEATURE), its badge over the gap between the turntables
-      { wall: 'back', along: 2.1, y: 3.75, h: 0.46, text: DEALER_FEATURE.toUpperCase(), sub: 'MOTOR WORKS', style: 'badge', shape: 'chamfer',
+      // the maker the floor is given over to (DEALER_FEATURE), its badge on the plate wall the door looks at.
+      // The building's own name is on the girder outside and isn't said again in here
+      { wall: 'back', along: -4.35, y: 5.0, h: 0.42, text: DEALER_FEATURE.toUpperCase(), sub: 'MOTOR WORKS', style: 'badge', shape: 'chamfer',
         emblem: DEALER_FEATURE.toLowerCase(), font: 'Black Ops One', hex: '#d6e8ff', plateHex: '#1a1d22', lit: true },
       { wall: 'back', along: -2.1, y: 2.75, h: 0.09, text: 'SKY PAD', style: 'plate', font: 'Overpass', hex: '#d6e8ff', plateHex: '#1a1d22', track: 0.1 },
       { wall: 'left', along: 8.9, y: 2.3, h: 0.1, text: 'STAFF ONLY', style: 'plate', font: 'Overpass', hex: '#f2efe4', plateHex: '#7a1e1e', track: 0.08 },
@@ -169,13 +185,10 @@ const room = {
 // What each turntable says, in the text world, by the car on it (DEALER_BAYS `car`). The cars themselves are
 // docs/proposals/hover-cars.md.
 const BAY_TEXT = {
-  wolverine: 'A Brakk Wolverine in orange on a turntable ringed in white: a blunt two-seater welded round four freight fans, with the bolts left showing. A card on a stand gives the price and says HIRE BY THE HOUR.',
-  merlin: 'A Corvane Merlin in red on a turntable ringed in violet: a low wedge with gull-wing doors and four fans where the wheels would be. A card on a stand gives the price and says HIRE BY THE HOUR.',
-  wraith: 'A Castellan Wraith on a turntable ringed in teal: a long bonnet, a cab set well back and a fastback tail, in dark green over tan hide. The card says every one is built to order.',
-  hedgehog: 'A Brakk Hedgehog on a turntable ringed in white: a squat olive-drab hover bike on two repulsor discs, with a saddle for one and the weld seams left showing. The card says NO DOORS, NO EXCUSES.',
-  hornet: 'A Vex Hornet on a turntable ringed in magenta: a tall little car in mint green with glass most of the way round. The card lists its insurance band, which is the lowest there is.',
+  wolverine: 'A Brakk Wolverine in orange on a black steel turntable with a hazard edge: a blunt two-seater welded round four freight fans, the bolts left showing. A card on a stand gives the price and says HIRE BY THE HOUR.',
+  hedgehog: 'A Brakk Hedgehog on a black steel turntable with a hazard edge: a squat olive-drab hover bike on two repulsor discs, with a saddle for one and the weld seams left showing. The card says NO DOORS, NO EXCUSES.',
 };
-const CAR_KIND = { wolverine: 'car,hover car', merlin: 'car,hover car', wraith: 'car,hover car', hornet: 'car,hover car', hedgehog: 'bike,hover bike' };
+const CAR_KIND = { wolverine: 'car,hover car', hedgehog: 'bike,hover bike' };
 const CAR_NAME = (car) => car[0].toUpperCase() + car.slice(1);
 
 const spec = {
@@ -184,12 +197,12 @@ const spec = {
 
   facade: {
     bgColor: '#161a20', color: '#d6e8ff',
-    description: 'A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A Brakk Wolverine and a Brakk Hedgehog stand on turntables behind the glass. Another Wolverine is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.',
+    description: 'A Brakk showroom on the corner of Marrow Street and Meltwater Row: a tall glass hall held in an orange crane gantry, with BRAKK along the girder in stencil letters. On the corner of the roof a Wolverine noses out through a steel ring. There is a landing pad behind it. The doors are <b>north</b>.',
   },
 
   rooms: [
     { key: 'showroom', name: 'Showroom', floor: 'stone',
-      description: 'A white floor under a high ceiling, with glass on two sides. Two Brakks stand on turntables by the glass, a Wolverine and a Hedgehog bike, under a big Brakk badge on the back wall. The sales desk is at the back with the showroom computer beside it, and the glass lift, <b>in</b>, goes up to the Sky Pad on the roof, where the cars wait. Marrow Street is <b>south</b> through the glass doors.',
+      description: 'A tall steel hall with glass on two sides. An orange Wolverine and a Hedgehog bike stand on turntables by the glass, and another Wolverine hangs off the crane in grey primer. The sales desk and the showroom computer are at the back, under a freight fan. The lift, <b>in</b>, goes up to the Sky Pad. Marrow Street is <b>south</b>.',
       window: {
         name: 'the showroom glass',
         description: 'Floor-to-ceiling glass along Marrow Street and round the corner onto Meltwater Row. People slow down on the pavement to look at the cars, and the cars are angled so they can.',
@@ -204,15 +217,24 @@ const spec = {
 
   props: [
     { key: 'desk', room: 'showroom', name: 'the sales desk', objectType: 'fixture',
-      description: 'A long white desk with a dark top, a screen at one end and a tray of key cards at the other. A brochure for each maker is fanned out along the front edge.',
+      description: 'A long steel desk with a dark top, a screen at one end and a tray of key cards at the other. Brakk brochures are fanned out along the front edge.',
       flags: { aliases: 'desk,sales desk,counter,brochures,key cards', interactions: ['lean'], dealer_desk: true,
-        look: { arche: 'surface', form: 'reception', dims: [3, 0.8, 1.05], dress: 'hotel' }, spot: { at: [0.3, +(D - 0.95).toFixed(2)], turn: 180 } } },
+        look: { arche: 'surface', form: 'reception', dims: [3, 0.8, 1.05] }, spot: { at: [U(P.desk[0]), V(P.desk[1])], turn: 0 } } },
     { key: 'drawer', room: 'showroom', name: 'the desk drawer', objectType: 'fixture',
       description: 'A locked steel drawer under the sales desk, for deposits and spare key cards.',
       flags: { aliases: 'drawer,desk drawer,cash drawer', vendor_safe: true, vendor_npc_id: SALES, hack_difficulty: 4 } },
-    ...DEALER_BAYS.map((bay) => ({ key: `bay_${bay.where}`, room: 'showroom', name: `the ${CAR_NAME(bay.car)} turntable`, objectType: 'decoration',
+    ...Object.keys(P.tables).map(dealerBay).map((bay) => ({ key: `bay_${bay.where}`, room: 'showroom', name: `the ${CAR_NAME(bay.car)} turntable`, objectType: 'decoration',
       description: BAY_TEXT[bay.car],
       flags: { aliases: `${bay.car},${bay.car} turntable,turntable,plinth,${CAR_KIND[bay.car]}` } })),
+    { key: 'crane', room: 'showroom', name: 'the bridge crane', objectType: 'decoration',
+      description: 'An orange bridge crane under the ceiling with a Brakk Wolverine hung off its hook on four chains. The car is in bare grey primer, the way it leaves the welding bay. A tag wired to the bumper says PAINT TO ORDER.',
+      flags: { aliases: 'crane,bridge crane,hook,chains,primer wolverine,hanging car' } },
+    { key: 'fan', room: 'showroom', name: 'the freight fan', objectType: 'decoration',
+      description: 'A Brakk lift fan off a dock crane, four metres across, bolted to the back wall in its eight-sided housing. It is lit from behind and it does not turn.',
+      flags: { aliases: 'fan,freight fan,lift fan,blades' } },
+    { key: 'paints', room: 'showroom', name: 'the paint panels', objectType: 'decoration',
+      description: 'Four sheets of door steel on the wall in the factory colours: orange, black, primer and plum. A card under them says ALL FOUR THE SAME PRICE.',
+      flags: { aliases: 'paints,panels,paint panels,colours,swatches' } },
     { key: 'lift', room: 'showroom', name: 'the lift', objectType: 'decoration',
       description: 'A glass lift in the back wall with SKY PAD over it. It goes up to the roof, where the cars you buy are parked.',
       flags: { aliases: 'lift,glass lift,lift door,elevator,sky pad,pad' } },
@@ -221,17 +243,57 @@ const spec = {
       flags: { aliases: 'chairs,chair,waiting chairs,table', interactions: ['sit'] } },
   ],
 };
+const AMBIENCE = {
+  showroom: [
+    'The chains on the crane tick as the car on the hook settles.',
+    'Somebody on the pavement cups their hands against the glass to look at the Wolverine.',
+    'The lift behind the desk hums up to the roof and comes back down.',
+  ],
+  facade: [
+    'The cars behind the glass catch the light as a cloud moves off.',
+    'A hover car settles onto the roof pad and its fans wind down.',
+    'Somebody stops on the corner to look up at the car in the ring.',
+  ],
+  pad: [
+    'The pad lights breathe a slow pale blue.',
+    'The windsock behind the lift head snaps round and goes slack.',
+    'Somebody down on the corner points up at the car in the ring.',
+  ],
+};
+
+// ── --floor: THE SHOW FLOOR AND THE WORDS, and nothing else ──────────────────────────────────
+if (FLOOR) {
+  const PAD = `zone_${SLUG}_pad`, sz = real.get('zones', SHOWROOM), fz = real.get('zones', FACADE), pz = real.get('zones', PAD), sr = spec.rooms[0];
+  if (!sz || !pz || fz?.flags?.building_name !== NAME) throw new Error('--floor needs the dealership already standing');
+  real.patch('zones', SHOWROOM, { description: sr.description, ambient_events: AMBIENCE.showroom, flags: { ...sz.flags, floor: 'stone', room } });
+  real.patch('zones', FACADE, { description: spec.facade.description, ambient_events: AMBIENCE.facade });
+  // The Sky Pad: the roof from the lift head's face to the girder, and across from the party wall's side to clear of
+  // the ring on the corner (dealership.js D.RING). The landing circle is the middle of the tile, whatever the room's width.
+  // ⚠ The street view stands a building's rooms 0.02 of a tile in front of the model's own glass (doorway-measure.js
+  // BAY_BACK) and on the ground, not on its floor slab. So the circle is that much further back in the room, and the deck
+  // is laid a centimetre over the model's roof, or the model's own H shows beside this one.
+  const w = 11.4, east = 0.4226, mid = east - w / 2 / M, lift = 0.117, inset = 0.02, roof = P.ceil + 0.030;
+  const front = P.yFront + inset - D / M + pz.flags.room.d / M, pad = [+(mid * M).toFixed(2), +(front * M).toFixed(2)], slab = +(roof * M + 0.03 - H).toFixed(2);
+  real.patch('zones', PAD, { ambient_events: AMBIENCE.pad,
+    description: 'The roof of Higher Purchase: a dark plate deck with a landing circle in the middle, ringed in lamps, and a rail round the edge. A big steel ring stands on the corner with a Wolverine halfway out of it. Cars bought downstairs are parked here. The lift down to the showroom is <b>in</b>.',
+    flags: { ...pz.flags, floor: 'metal', room: { ...pz.flags.room, w, slab, ground: 'rubber', doors: { ...pz.flags.room.doors, in: +((lift - mid) * M).toFixed(2) },
+      decor: { ...pz.flags.room.decor, pad: { ...pz.flags.room.decor.pad, at: pad } }, stand: { ...pz.flags.room.stand, at: pad } } } });
+  for (const p of spec.props) {
+    const id = `furn_${SLUG}_${p.key}`, was = real.get('furniture', id);
+    real.patch('furniture', id, { id, name: p.name, object_type: p.objectType, zone_id: SHOWROOM, description: p.description, flags: { ...(was?.flags || {}), ...p.flags } });
+  }
+  const out = real.flush({ dryRun: DRY });
+  console.log(`${DRY ? 'DRY RUN: ' : ''}${out.length} file(s) written`);
+  for (const f of out) console.log('  ' + path.relative(process.cwd(), String(f.file || f.path || f)));
+  process.exit(0);
+}
 const ids = await authorBuilding(store, spec);
 
 // The showroom is the field's own room: it names the facade as its ramp, so the flight plugin's
 // counter is dealt on the way in and `buy`, `rent`, `sell` and `hangaract` work at the desk.
 const sz = real.get('zones', SHOWROOM);
 real.patch('zones', SHOWROOM, { name: `${NAME} Showroom`, bg_color: '#161a20', color: '#d6e8ff',
-  ambient_events: [
-    'A turntable creeps round a few degrees and stops.',
-    'Somebody on the pavement cups their hands against the glass to look at the Wolverine.',
-    'The lift behind the desk hums up to the roof and comes back down.',
-  ],
+  ambient_events: AMBIENCE.showroom,
   // no `hangar_interior`: that opens the full-screen hangar on the way in, and this is walked like any room
   flags: { ...Object.fromEntries(Object.entries(sz.flags).filter(([k]) => k !== 'hangar_interior')), hangar_ramp: FACADE, room } });
 real.patch('zones', PLANT, { name: `${NAME} Plant Room` });
@@ -346,11 +408,7 @@ real.patch('npc_residences', HOME, { zone_id: HOME, npc_id: SALES, note: null })
 if (WHOLE) {
   const f = real.get('zones', FACADE);
   real.patch('zones', FACADE, {
-    ambient_events: [
-      'The cars behind the glass catch the light as a cloud moves off.',
-      'A hover car settles onto the roof pad and its fans wind down.',
-      'Somebody stops on the corner to look up at the car on the pylon.',
-    ],
+    ambient_events: AMBIENCE.facade,
     flags: { ...f.flags, sign_trade: TRADE, airfield_id: FIELD, hangar_interior_zone: SHOWROOM, dealer_stock: 'hover_car, hover_bike' },
   });
   // The garage next door named its old neighbour.

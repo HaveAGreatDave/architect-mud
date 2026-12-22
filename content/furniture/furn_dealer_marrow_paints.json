@@ -1,0 +1,10 @@
+{
+  "description": "Four sheets of door steel on the wall in the factory colours: orange, black, primer and plum. A card under them says ALL FOUR THE SAME PRICE.",
+  "flags": {
+    "aliases": "paints,panels,paint panels,colours,swatches"
+  },
+  "id": "furn_dealer_marrow_paints",
+  "name": "the paint panels",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_marrow_showroom"
+}

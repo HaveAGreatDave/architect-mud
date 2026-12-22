@@ -2,19 +2,19 @@
   "ambient_events": [
     "The pad lights breathe a slow pale blue.",
     "The windsock behind the lift head snaps round and goes slack.",
-    "Somebody down on the corner points up at the car on the pylon."
+    "Somebody down on the corner points up at the car in the ring."
   ],
   "ambient_theme": "urban",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "The roof of Higher Purchase: a pale deck with a landing circle in the middle, ringed in lamps, and a glass rail round the edge. The car on the pylon hangs out over the corner past the rail. Cars bought downstairs are parked here. The lift down to the showroom is <b>in</b>.",
+  "description": "The roof of Higher Purchase: a dark plate deck with a landing circle in the middle, ringed in lamps, and a rail round the edge. A big steel ring stands on the corner with a Wolverine halfway out of it. Cars bought downstairs are parked here. The lift down to the showroom is <b>in</b>.",
   "exits": {
     "in": "zone_dealer_marrow_lift"
   },
   "flags": {
     "always_lit": true,
     "building_name": "Higher Purchase",
-    "floor": "stone",
+    "floor": "metal",
     "hangar_ramp": "zone_district_912_908",
     "is_building": true,
     "is_interior": true,
@@ -26,8 +26,8 @@
         "downlights": false,
         "pad": {
           "at": [
-            1.5,
-            7.4
+            1.91,
+            7.76
           ],
           "hex": "#eef0f2",
           "lamp": "#d6ecff",
@@ -37,33 +37,33 @@
         "rug": false
       },
       "doors": {
-        "in": 0.6
+        "in": 0.2
       },
       "face": 180,
       "finish": "fine",
-      "ground": "stone",
+      "ground": "rubber",
       "h": 3,
       "open": true,
       "parapet": 1.1,
-      "slab": 0.54,
+      "slab": 0.79,
+      "stand": {
+        "at": [
+          1.91,
+          7.76
+        ],
+        "face": "front",
+        "from": "below",
+        "kind": "aircraft",
+        "len": 5.2,
+        "wid": 3
+      },
       "studio": false,
       "tone": {
         "trim": "#aab2ba",
         "wall": "#2b2e34"
       },
-      "w": 12.2,
-      "windowless": true,
-      "stand": {
-        "kind": "aircraft",
-        "at": [
-          1.5,
-          7.4
-        ],
-        "face": "front",
-        "len": 5.2,
-        "wid": 3,
-        "from": "below"
-      }
+      "w": 11.4,
+      "windowless": true
     },
     "world_exit_zone": "zone_district_912_908"
   },

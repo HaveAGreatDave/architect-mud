@@ -2,12 +2,12 @@
   "ambient_events": [
     "The cars behind the glass catch the light as a cloud moves off.",
     "A hover car settles onto the roof pad and its fans wind down.",
-    "Somebody stops on the corner to look up at the car on the pylon."
+    "Somebody stops on the corner to look up at the car in the ring."
   ],
   "ambient_theme": "urban",
   "bg_color": "#161a20",
   "color": "#d6e8ff",
-  "description": "A glass showroom on the corner of Marrow Street and Meltwater Row, under a thin white roof with a black sign band. A Brakk Wolverine and a Brakk Hedgehog stand on turntables behind the glass. Another Wolverine is clamped nose-up on a pylon over the corner, and there is a landing pad on the roof. The doors are <b>north</b>.",
+  "description": "A Brakk showroom on the corner of Marrow Street and Meltwater Row: a tall glass hall held in an orange crane gantry, with BRAKK along the girder in stencil letters. On the corner of the roof a Wolverine noses out through a steel ring. There is a landing pad behind it. The doors are <b>north</b>.",
   "exits": {
     "north": "zone_dealer_marrow_showroom",
     "south": "zone_district_912_909"

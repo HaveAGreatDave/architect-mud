@@ -1,7 +1,10 @@
-// ROOM · A SHOWROOM'S DISPLAY CARS (`flags.room.display`, room-layout.js displaysOf): each a round plinth with a
-// ring in its maker's colour and the car stood on it. Which car is on which bay is client/shared/dealer-display.js,
-// the table the dealership's GLASS arm reads, so the street and the room show the same cars. They're scenery: nothing
-// here is for sale, and the counter says what is.
+// ROOM · A SHOWROOM'S SHOW FLOOR (`flags.room.display`, room-layout.js displaysOf): the cars on their plinths, the
+// one on the crane's hook, and every fixed piece round them. The pieces, and which car is on which bay, are
+// client/shared/dealer-display.js, the table the dealership's GLASS arm reads, so the street and the room show the
+// same floor. They're scenery: nothing here is for sale, and the counter says what is.
+//
+// `flags.room.display` says where the plinths are, which is what keeps people and furniture off them; it has to
+// agree with DEALER_PLAN.tables (scripts/content/vtol-dealership.mjs writes it from there).
 //
 // ⚠ PART OF THE ROOM, NOT OF THE STAND. They used to be drawn by room-hoist.js, which runs only while you stand in
 // the room, so from the street the showroom's glass looked onto bare plinths: the GLASS arm's own cars are cut away
@@ -9,12 +12,13 @@
 // gl/interiors.js as an extra), seen from outside and in alike.
 //
 // The meshes are GLASS's (aircraftFaces' standFaces, liveryPalette, faceBaseRgb), loaded once on the first room that
-// shows one; until then the plinths stand empty, and the batch is made again when the cars arrive.
+// shows one; until then the floor stands without them, and the batch is made again when the cars arrive.
 import { loadAircraft3d, standFaces, faceBaseRgb, liveryPalette } from './aircraft3d-lazy.js';
 import { createBatch, vtx, lin, MAT } from './gl/ballpark-mesh.js';
-import { dealerBay, dealerCar } from '../../../shared/dealer-display.js';
+import { DEALER_PLAN, dealerBay, dealerCar, dealerSet } from '../../../shared/dealer-display.js';
 
 const hex = (c) => '#' + c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const GLOW = 40;   // room-mesh's code for a lamp's own face
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 let ready = false, loading = null, gen = 0;
@@ -38,50 +42,59 @@ function modelOf(car) {
   return m;
 }
 
-// Every display in room layout `L` into batch `b`: the plinths always, the cars once their meshes are loaded.
+// The set's materials (dealerPaints' `m`) as the room's shader has them. A glow is a light's own face.
+const MATS = { plate: MAT.PLATE, steel: MAT.METAL, satin: MAT.SATIN, matte: MAT.MATTE, glow: GLOW };
+
+// A place in the arm's frame (tile units) on this room's floor: DEALER_PLAN's middle is the room's, its front glass v 0.
+const M = DEALER_PLAN.tileM, X_MID = (DEALER_PLAN.x0 + DEALER_PLAN.x1) / 2;
+const uvh = ([x, y, z]) => [(X_MID - x) * M, (DEALER_PLAN.yFront - y) * M, (z - DEALER_PLAN.floor) * M];
+
+// The fixed pieces, laid into the room.
+function drawSet(b, L) {
+  const uv = [0, 0], O = L.world(0, 0, 0);
+  for (const g of dealerSet()) {
+    const q = g.p.map((p) => L.world(...uvh(p))), w = L.world(-g.n[0], -g.n[1], g.n[2]), n = [w[0] - O[0], w[1] - O[1], w[2] - O[2]];
+    const col = lin(hex(g.glow && g.lit ? g.lit : g.c)), mat = MATS[g.m] ?? MAT.SATIN;
+    for (let j = 1; j + 1 < q.length; j++) for (const p of [q[0], q[j], q[j + 1]]) vtx(b, p, n, uv, col, mat);
+  }
+}
+
+// One car with its middle over (u, v), its lowest point `y` up, its nose along F, a unit vector on the floor.
+function standCar(b, L, car, u, v, y, F) {
+  const m = modelOf(car);
+  if (!m) return;
+  const uv = [0, 0], s = (car.metres || 4.6) / Math.max(1e-6, m.f1 - m.f0), Rr = [-F[1], F[0]];
+  const WF = sub(L.world(u + F[0], v + F[1], 0), L.world(u, v, 0)), WR = sub(L.world(u + Rr[0], v + Rr[1], 0), L.world(u, v, 0));
+  const O = L.world(u, v, y);
+  const place = (p) => { const f = (p[0] - m.c[0]) * s, g = (p[1] - m.c[1]) * s, h = (p[2] - m.h0) * s; return [O[0] + WF[0] * f + WR[0] * g, O[1] + h, O[2] + WF[2] * f + WR[2] * g]; };
+  const C = place(m.c);
+  for (const fc of m.faces) {
+    const q = fc.p.map(place);
+    if (q.length < 3) continue;
+    const a = sub(q[1], q[0]), e = sub(q[2], q[0]);
+    let n = [a[1] * e[2] - a[2] * e[1], a[2] * e[0] - a[0] * e[2], a[0] * e[1] - a[1] * e[0]];
+    const nl = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / nl, n[1] / nl, n[2] / nl];
+    const mid = q.reduce((acc, p) => [acc[0] + p[0] / q.length, acc[1] + p[1] / q.length, acc[2] + p[2] / q.length], [0, 0, 0]);
+    if ((mid[0] - C[0]) * n[0] + (mid[1] - C[1]) * n[1] + (mid[2] - C[2]) * n[2] < 0) n = [-n[0], -n[1], -n[2]];
+    const mat = fc.glass ? MAT.GLOSS : MAT.SATIN;
+    for (let j = 1; j + 1 < q.length; j++) for (const p of [q[0], q[j], q[j + 1]]) vtx(b, p, n, uv, fc.col, mat);
+  }
+}
+
+// The show floor of room layout `L` into batch `b`: the pieces always, the cars once their meshes are loaded.
 export function drawDisplays(b, L) {
   const list = L?.spec?.display;
   if (!list?.length) return;
   want();
-  const up = [0, 1, 0], uv = [0, 0], N = 20, steel = lin('#aeb6be'), top = lin('#e6e4de');
+  drawSet(b, L);
+  if (!ready) return;
   for (const d of list) {
-    const bay = dealerBay(d.bay), car = dealerCar(bay), [u, v] = d.at, r = d.r, ph = d.h;
-    const ring = lin(hex(bay ? bay.line : [200, 210, 220]));
-    const at = (a, rr, y) => L.world(u + Math.cos(a) * rr, v + Math.sin(a) * rr, y);
-    for (let i = 0; i < N; i++) {
-      const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2, am = (a0 + a1) / 2;
-      // the plinth's top, the ring let into it, and its steel edge
-      for (const p of [L.world(u, v, ph), at(a0, r * 0.84, ph), at(a1, r * 0.84, ph)]) vtx(b, p, up, uv, top, MAT.SATIN);
-      for (const [ra, rb, col, mat] of [[0.84, 0.9, ring, MAT.GLOSS], [0.9, 1, steel, MAT.SATIN]]) {
-        const q = [at(a0, r * ra, ph), at(a0, r * rb, ph), at(a1, r * rb, ph), at(a1, r * ra, ph)];
-        for (const k of [0, 1, 2, 0, 2, 3]) vtx(b, q[k], up, uv, col, mat);
-      }
-      const o = L.world(0, 0, 0), w = L.world(Math.cos(am), Math.sin(am), 0), n = [w[0] - o[0], 0, w[2] - o[2]];
-      const q = [at(a0, r, 0), at(a1, r, 0), at(a1, r, ph), at(a0, r, ph)];
-      for (const k of [0, 1, 2, 0, 2, 3]) vtx(b, q[k], n, uv, steel, MAT.PLATE);
-    }
-    if (!ready) continue;
-    const m = modelOf(car);
-    if (!m) continue;
-    const s = (car.metres || 4.6) / Math.max(1e-6, m.f1 - m.f0), t = d.turn * Math.PI / 180;
+    const t = d.turn * Math.PI / 180, table = DEALER_PLAN.tables[d.bay];
     // the nose's way on the floor: 0 is toward the front wall (v = 0), turning clockwise seen from above
-    const F = [Math.sin(t), -Math.cos(t)], Rr = [-F[1], F[0]];
-    const WF = sub(L.world(u + F[0], v + F[1], 0), L.world(u, v, 0)), WR = sub(L.world(u + Rr[0], v + Rr[1], 0), L.world(u, v, 0));
-    const O = L.world(u, v, ph + 0.005);
-    const place = (p) => { const f = (p[0] - m.c[0]) * s, g = (p[1] - m.c[1]) * s, h = (p[2] - m.h0) * s; return [O[0] + WF[0] * f + WR[0] * g, O[1] + h, O[2] + WF[2] * f + WR[2] * g]; };
-    const C = place(m.c);
-    for (const fc of m.faces) {
-      const q = fc.p.map(place);
-      if (q.length < 3) continue;
-      const a = sub(q[1], q[0]), e = sub(q[2], q[0]);
-      let n = [a[1] * e[2] - a[2] * e[1], a[2] * e[0] - a[0] * e[2], a[0] * e[1] - a[1] * e[0]];
-      const nl = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / nl, n[1] / nl, n[2] / nl];
-      const mid = q.reduce((acc, p) => [acc[0] + p[0] / q.length, acc[1] + p[1] / q.length, acc[2] + p[2] / q.length], [0, 0, 0]);
-      if ((mid[0] - C[0]) * n[0] + (mid[1] - C[1]) * n[1] + (mid[2] - C[2]) * n[2] < 0) n = [-n[0], -n[1], -n[2]];
-      const mat = fc.glass ? MAT.GLOSS : MAT.SATIN;
-      for (let j = 1; j + 1 < q.length; j++) for (const p of [q[0], q[j], q[j + 1]]) vtx(b, p, n, uv, fc.col, mat);
-    }
+    standCar(b, L, dealerCar(dealerBay(d.bay)), d.at[0], d.at[1], (table ? table.h * M : d.h) + 0.005, [Math.sin(t), -Math.cos(t)]);
   }
+  const H = DEALER_PLAN.hung, [u, v, y] = uvh([...H.at, H.z]);
+  standCar(b, L, dealerCar(dealerBay('hung')), u, v, y, [-H.nose[0], -H.nose[1]]);
 }
 
 // The room's display as a fixed extra for gl/interiors.js ([{ batch, ver }]), or null for a room with none. Made once
